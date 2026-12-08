@@ -213,6 +213,13 @@ class MergeBibTests(unittest.TestCase):
             header + bib(entry("Alpha1999"), entry("Beta2000"), entry("Gamma2001")),
         )
 
+    def test_inline_comment_on_previous_entry_header_stays_with_previous_entry(self) -> None:
+        text = "@article{Alpha2000, % inline\n@article{Beta2000,\n  title = {B}\n}\n"
+        pre, blocks = rbc.split_entries(text, "base")
+        self.assertEqual(pre, "")
+        self.assertEqual(blocks["alpha2000"], "@article{Alpha2000, % inline")
+        self.assertEqual(blocks["beta2000"], "@article{Beta2000,\n  title = {B}\n}")
+
 
 class MergeReportTests(unittest.TestCase):
     TREE = b"a" * 40

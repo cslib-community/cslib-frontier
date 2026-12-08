@@ -2266,6 +2266,47 @@ private def stopHere : Nat := 0
             rec2 = ap.compute_entry_meaning_hash(entry, None, {}, root)
             self.assertNotEqual(rec1["meaning_hash"], rec2["meaning_hash"])
 
+    def test_parse_registry_entry_from_text_handles_import_modifiers_and_primes(self):
+        """`_parse_registry_entry_from_text` reuses `_IMPORT_RE` for all import modifiers."""
+        reg_multi = """module
+-- private import CslibFrontier.Demo.CommentedOut
+import Cslib.Init
+private import CslibFrontier.Demo.Primed'
+public meta import all CslibFrontier.Demo.MetaMod
+private meta import CslibFrontier.Demo.PrivMeta
+private import CslibFrontier.Demo.Primed'
+
+register_result "demo-multi" where
+  theorems := [Cslib.Demo.thm1]
+"""
+        entry = ap._parse_registry_entry_from_text(
+            reg_multi, "CslibFrontierResults/Demo.lean", "demo-multi"
+        )
+        self.assertIsNotNone(entry)
+        self.assertEqual(
+            entry["candidate_modules"],
+            [
+                "CslibFrontier.Demo.Primed'",
+                "CslibFrontier.Demo.MetaMod",
+                "CslibFrontier.Demo.PrivMeta",
+            ],
+        )
+        self.assertEqual(entry["module"], "")
+        self.assertEqual(entry["theorems"], ["Cslib.Demo.thm1"])
+
+        reg_single = """module
+private meta import all CslibFrontier.Demo.Only'
+
+register_result "demo-single" where
+  theorems := [Cslib.Demo.thm2]
+"""
+        single = ap._parse_registry_entry_from_text(
+            reg_single, "CslibFrontierResults/Demo.lean", "demo-single"
+        )
+        self.assertIsNotNone(single)
+        self.assertEqual(single["module"], "CslibFrontier.Demo.Only'")
+        self.assertEqual(single["candidate_modules"], ["CslibFrontier.Demo.Only'"])
+
     def test_parse_bib_fields_escaped_backslashes_and_edge_cases(self):
         """Quoted BibTeX values track escape parity and handle unclosed delimiters."""
         body = (

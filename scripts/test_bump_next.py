@@ -6,6 +6,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -71,6 +72,85 @@ class RequirementRevTests(unittest.TestCase):
         dup_block = '[[require]]\nname = "cslib"\nrev = "1"\n\n[[require]]\nname = "cslib"\nrev = "2"\n'
         with self.assertRaises(bump_next.Failure):
             bump_next.set_requirement_rev(dup_block, "cslib", "3")
+
+    def test_escapes_backslashes_and_quotes_and_round_trips_toml(self) -> None:
+        cases = [
+            ('[[require]]\nname = "cslib"\nrev = "old"\n', r"a\b"),
+            ('[[require]]\nname = "cslib"\nrev = "old"\n', r"a\x"),
+            ('[[require]]\nname = "cslib"\nrev = "old"\n', r'a"b\c'),
+            ("[[require]]\nname = 'cslib'\nrev = 'old'\n", r"a\b"),
+            ("[[require]]\nname = 'cslib'\nrev = 'old'\n", r"a'\b"),
+            ("[[require]]\nname = 'cslib'\nrev = 'old'\n", r'''a'"\x'''),
+        ]
+        for lakefile, rev in cases:
+            with self.subTest(lakefile=lakefile, rev=rev):
+                updated = bump_next.set_requirement_rev(lakefile, "cslib", rev)
+                parsed = tomllib.loads(updated)
+                self.assertEqual(parsed["require"][0]["rev"], rev)
+
+    def test_rejects_control_characters_in_rev(self) -> None:
+        lakefile_double = '[[require]]\nname = "cslib"\nrev = "old"\n'
+        lakefile_single = "[[require]]\nname = 'cslib'\nrev = 'old'\n"
+        for bad in ("v1\n", "v1\r", "v1\x00", "v1\x07", "v1\x08", "v1\t", "v1\x7f"):
+            for lakefile in (lakefile_double, lakefile_single):
+                with self.subTest(bad=bad, single="'old'" in lakefile):
+                    with self.assertRaises(bump_next.Failure):
+                        bump_next.set_requirement_rev(lakefile, "cslib", bad)
+
+    def test_ignores_multiline_toml_strings_containing_fake_require_and_rev(self) -> None:
+        # Fake `rev` and `[other]` inside `"""..."""` (including escaped `\"""` and `""""` close).
+        text_basic = (
+            'note = """\n'
+            '\\"""\n'
+            '[[require]]\n'
+            'name = "cslib"\n'
+            'rev = "fake-top"\n'
+            '""""\n\n'
+            '[[require]]\n'
+            'name = "cslib"\n'
+            'desc = """\n'
+            'rev = "fake-inner"\n'
+            '[other]\n'
+            '"""\n'
+            'rev = "real"\n'
+        )
+        updated = bump_next.set_requirement_rev(text_basic, "cslib", "NEWREV")
+        parsed = tomllib.loads(updated)
+        self.assertEqual(parsed["require"][0]["rev"], "NEWREV")
+        self.assertIn('rev = "fake-top"', parsed["note"])
+        self.assertIn('rev = "fake-inner"', parsed["require"][0]["desc"])
+
+        # Fake `[[require]]` inside `'''...'''` with literal trailing backslash before `'''`.
+        text_literal = (
+            "note = '''\n"
+            '[[require]]\n'
+            'name = "cslib"\n'
+            'rev = "fake-lit"\n'
+            "\\'''\n\n"
+            '[[require]]\n'
+            'name = "cslib"\n'
+            'rev = "real-lit"\n'
+        )
+        updated_lit = bump_next.set_requirement_rev(text_literal, "cslib", "NEWLIT")
+        parsed_lit = tomllib.loads(updated_lit)
+        self.assertEqual(parsed_lit["require"][0]["rev"], "NEWLIT")
+        self.assertIn('rev = "fake-lit"', parsed_lit["note"])
+
+        # Only a fake `rev` inside `"""..."""` (no real `rev`) must fail rather than edit the string.
+        fake_only = (
+            '[[require]]\n'
+            'name = "cslib"\n'
+            'desc = """\n'
+            'rev = "fake-only"\n'
+            '"""\n'
+        )
+        with self.assertRaises(bump_next.Failure):
+            bump_next.set_requirement_rev(fake_only, "cslib", "NEWREV")
+
+    def test_invalid_toml_after_update_fails(self) -> None:
+        broken = '[[require]]\nname = "cslib"\nrev = "old"\nbroken = [\n'
+        with self.assertRaises(bump_next.Failure):
+            bump_next.set_requirement_rev(broken, "cslib", "NEWREV")
 
 
 class MergeTests(unittest.TestCase):

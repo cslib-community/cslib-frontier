@@ -3797,12 +3797,11 @@ def save_meaning_hashes(path: Path, entries_map: Mapping[str, Mapping], depth: i
 def _parse_registry_entry_from_text(text: str, rel: str, slug: str) -> dict | None:
     """Parse one `register_result` block by `slug` from historical registry source text."""
     masked_file = rr.mask_comments_and_strings(text)
-    imports = [
-        m.group(1)
-        for m in re.finditer(
-            r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", masked_file, re.M
+    imports = list(
+        dict.fromkeys(
+            imp for imp in _IMPORT_RE.findall(masked_file) if imp.startswith("CslibFrontier.")
         )
-    ]
+    )
     matches = list(re.finditer(r'^register_result\s+"[^"]*"\s+where\b', masked_file, re.M))
     for idx, match in enumerate(matches):
         start = match.start()

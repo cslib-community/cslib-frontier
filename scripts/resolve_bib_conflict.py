@@ -58,30 +58,6 @@ class Refusal(Exception):
     """The entry merge cannot decide; a person must resolve the conflict."""
 
 
-def _check_bib_matches(text: str, matches: list[re.Match[str]], rel: str = BIB) -> list[str]:
-    """Check that BibTeX keys are unique and sorted case-insensitively in O(n) time."""
-    errors: list[str] = []
-    entries: list[tuple[str, str, int]] = []
-    line = 1
-    prev = 0
-    for m in matches:
-        pos = m.start()
-        line += text.count("\n", prev, pos)
-        prev = pos
-        key = m.group(1)
-        entries.append((key, key.casefold(), line))
-    seen: dict[str, int] = {}
-    for key, folded, lineno in entries:
-        if folded in seen:
-            errors.append(f"{rel}:{lineno}: duplicate key `{key}` (first at line {seen[folded]})")
-        seen.setdefault(folded, lineno)
-    for (before, folded_before, _), (key, folded, lineno) in zip(entries, entries[1:]):
-        if folded < folded_before:
-            errors.append(f"{rel}:{lineno}: entry `{key}` comes after `{before}`; keep entries "
-                          "sorted by key")
-    return errors
-
-
 def _entry_start(text: str, pos: int, floor: int) -> int:
     """Start offset of the entry at `pos`, including immediately preceding `% ...` comment lines."""
     start = pos
@@ -100,19 +76,20 @@ def _entry_start(text: str, pos: int, floor: int) -> int:
 
 def split_entries(text: str, side: str) -> tuple[str, dict[str, str]]:
     """The text before the first entry and each entry block by folded key, for a sorted file."""
-    from check_hygiene import BIB_KEY_RE
+    from check_hygiene import BIB_KEY_RE, check_bibliography
 
-    matches = list(BIB_KEY_RE.finditer(text))
-    errors = _check_bib_matches(text, matches, rel=f"{BIB} ({side})")
+    errors = check_bibliography(text, rel=f"{BIB} ({side})")
     if errors:
         raise Refusal("; ".join(errors))
+    matches = list(BIB_KEY_RE.finditer(text))
     if not matches:
         return text, {}
     starts: list[int] = []
     floor = 0
     for m in matches:
         starts.append(_entry_start(text, m.start(), floor))
-        floor = m.end()
+        nl = text.find("\n", m.end())
+        floor = len(text) if nl == -1 else nl + 1
     starts.append(len(text))
     keys = [m.group(1).casefold() for m in matches]
     blocks = {key: text[a:b].rstrip() for key, a, b in zip(keys, starts, starts[1:])}
@@ -130,7 +107,7 @@ def pick(label: str, base: str | None, ours: str | None, theirs: str | None) -> 
 
 def merge_bib(base: str, ours: str, theirs: str) -> str:
     """Merge three versions of a sorted bibliography, or raise `Refusal`."""
-    from check_hygiene import BIB_KEY_RE
+    from check_hygiene import check_bibliography
 
     (base_pre, base_blocks) = split_entries(base, "base")
     (ours_pre, ours_blocks) = split_entries(ours, "ours")
@@ -143,7 +120,7 @@ def merge_bib(base: str, ours: str, theirs: str) -> str:
         if block is not None:
             merged.append(block)
     text = preamble + "\n\n".join(merged) + ("\n" if merged else "")
-    errors = _check_bib_matches(text, list(BIB_KEY_RE.finditer(text)))
+    errors = check_bibliography(text)
     if errors:  # Unreachable for sorted inputs; kept as a guard on the output.
         raise Refusal("; ".join(errors))
     return text
