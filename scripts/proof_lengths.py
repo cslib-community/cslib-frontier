@@ -275,12 +275,13 @@ COMMAND = re.compile(
 # `open Foo in`, `set_option … in` and `#guard_msgs in` prefix the command that follows.
 COMMAND_PREFIX = re.compile(r"(?<![\w'.!?])in\Z")
 # Tokens that decide where a theorem statement ends: brackets, `:=`, binders in the statement
-# that take their own `:=` or `←` (`do`-bind), `match … with`/`fun` alternatives, a `where` body
-# and equation clauses.
+# that take their own `:=`, `←` (`do`-bind), or equation clauses `| pattern => …`, `match … with`/
+# `fun` alternatives, a `where` body, and equation clauses.
 STATEMENT_TOKEN = re.compile(
-    r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bind_arrow>←)|(?P<bar>\|(?![|>]))"
+    r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bind_arrow>←)"
+    r"|(?P<arrow>=>)|(?P<bar>\|(?![|>]))"
     r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)"
-    r"|(?P<alternatives>match|fun(?=\s*\|))|(?P<where>where)|(?P<with>with))(?![\w'!?])"
+    r"|(?P<alternatives>match|fun(?=\s*\|))|(?P<fun_kw>fun)|(?P<where>where)|(?P<with>with))(?![\w'!?])"
 )
 # The commands that open or close a scope, with the scope's name.
 SCOPE = _DeclMatcher(
@@ -290,8 +291,6 @@ SCOPE = _DeclMatcher(
 # The last character of a complete term, after which a line starting with `|` may begin
 # equation clauses rather than continue the statement (as in `:\n    |x| ≤ 1`).
 TERM_END = "_'!?)]}⟩⦄|⊤⊥∅"
-# What decides whether such a line is an equation clause (see `_starts_equations`).
-CLAUSE_TOKEN = re.compile(r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<arrow>=>)|(?P<assign>:=)")
 GROUPS = [
     ("Circuits: frontier", "Computability/Circuit/Frontier/"),
     ("Circuits: Boolean", "Computability/Circuit/Boolean/"),
@@ -446,89 +445,156 @@ def command_starts(syntax: str) -> list[int]:
     return starts
 
 
-def _starts_equations(statement: str, bar: int) -> bool:
-    """Whether a `|` begins equation clauses `| pattern => …` rather than continuing the
-    statement, as the absolute value in `Eq\n    |x| |x| := rfl` does.
-
-    The `|` must start its line after a complete term, and its first alternative must reach
-    `=>` before any `:=` outside brackets. Mathlib's `|a|` allows no space after the opening
-    bar, so a clause-like line whose `|` is not followed by a space is rejected as ambiguous.
-    """
-    line = statement.rfind("\n", 0, bar) + 1
-    before = statement[:line].rstrip()
-    if statement[line:bar].strip() or not before or not (
-            before[-1].isalnum() or before[-1] in TERM_END):
-        return False
-    depth = 0
-    for token in CLAUSE_TOKEN.finditer(statement, bar + 1):
-        if token.lastgroup == "open":
-            depth += 1
-        elif token.lastgroup == "close":
-            depth = max(0, depth - 1)
-        elif depth:
-            continue
-        elif token.lastgroup == "assign":
-            return False
-        elif statement[bar + 1:bar + 2].isspace():
-            return True
-        else:
-            raise ValueError("Ambiguous `|` starting a statement line: write an absolute value "
-                             "inside parentheses, or an equation clause as `| pattern => …`")
-    return False
-
-
 def signature_end(statement: str) -> tuple[int, int]:
     """Return where a theorem's statement ends and its body begins, in masked source.
 
     The body begins at the first `:=` outside brackets that does not complete a `let`, `letI`,
     `have` or `haveI` in the statement; at a `where` structure-instance body; or at a line that
-    begins equation clauses `| pattern => …`. A `let x ← e` in `do` notation has no `:=`, and
-    a `|` after `match … with` or `fun` begins one of its alternatives; a `|` in the
-    discriminants, as in `match a || b with`, does not. Later alternatives may not start left
-    of the first one, so a line that starts with `|` further left closes that `match`, and once
-    every `match` is closed it may begin the theorem's equation clauses, as after
+    begins equation clauses `| pattern => …`. A `let x ← e` in `do` notation has no `:=`, and a
+    `let`/`letI`/`have`/`haveI` may also be defined by equation clauses `| pattern => …` instead of
+    `:=`. A `|` after `match … with` or `fun` begins one of its alternatives; a `|` in the
+    discriminants, as in `match a || b with`, does not. Later alternatives may not start left of
+    the first one (or, for an inline `let … |`, left of the `let`), so a line that starts with `|`
+    further left closes that block, and once every open binder and alternatives block is closed it
+    may begin the theorem's equation clauses, as after
     `… = match acc with | some x => … | none => …`.
     """
-    # One entry per open `match`/`fun`, innermost last: "with" until a `match` reaches its
-    # `with`, then `None` until its first alternative, then that alternative's column.
-    depth, pending, columns = 0, [], []
-    for token in STATEMENT_TOKEN.finditer(statement):
-        kind, start = token.lastgroup, token.start()
-        if kind == "open":
-            depth += 1
-        elif kind == "close":
-            depth = max(0, depth - 1)
-        elif depth:
-            continue
-        elif kind == "binder":
-            pending.append("let" if token[0].startswith("let") else "have")
+    # Lazy depth-0 token stream with monotonic lookahead so both common-case theorems (stopping at
+    # the first `:=` without scanning the proof body) and adversarial statements stay O(n).
+    token_iter = STATEMENT_TOKEN.finditer(statement)
+    depth = 0
+    tokens: list[tuple[str, int, int, str]] = []
+
+    def token_at(index: int) -> tuple[str, int, int, str] | None:
+        nonlocal depth
+        while len(tokens) <= index:
+            match = next(token_iter, None)
+            if match is None:
+                return None
+            kind = match.lastgroup
+            if kind == "open":
+                depth += 1
+            elif kind == "close":
+                depth = max(0, depth - 1)
+            elif depth == 0:
+                assert kind is not None
+                tokens.append((kind, match.start(), match.end(), match[0]))
+        return tokens[index]
+
+    lookahead_end = -1
+    lookahead_kind: str | None = None
+
+    def next_non_bar_kind(bar_index: int) -> str | None:
+        nonlocal lookahead_end, lookahead_kind
+        if lookahead_end <= bar_index:
+            j = bar_index + 1
+            while True:
+                tok = token_at(j)
+                if tok is None or tok[0] != "bar":
+                    lookahead_end = j
+                    lookahead_kind = tok[0] if tok is not None else None
+                    break
+                j += 1
+        return lookahead_kind
+
+    # Monotonic line/column tracker for `binder` and `bar` tokens (strictly increasing offsets,
+    # where `statement[scan_pos]` is non-whitespace whenever `scan_pos > 0`).
+    scan_pos = 0
+    line_start = 0
+    line_has_nonspace = False
+    prev_line_last_char = ""
+
+    def line_info(pos: int) -> tuple[int, bool, str]:
+        nonlocal scan_pos, line_start, line_has_nonspace, prev_line_last_char
+        nl = statement.rfind("\n", scan_pos, pos)
+        if nl >= 0:
+            seg = statement[scan_pos:nl].rstrip()
+            if seg:
+                prev_line_last_char = seg[-1]
+            line_start = nl + 1
+            line_has_nonspace = bool(statement[line_start:pos].strip())
+        elif not line_has_nonspace:
+            line_has_nonspace = bool(statement[scan_pos:pos].strip())
+        scan_pos = pos
+        return pos - line_start, line_has_nonspace, prev_line_last_char
+
+    # Unified stack of open depth-0 constructs, innermost last:
+    # - `("binder", "let" | "have", col)`: pending `let`/`letI`/`have`/`haveI` waiting for `:=`,
+    #   `←` (for `let`/`letI`), or equation clauses `| pat => …`;
+    # - `("match",)`: open `match` waiting for `with`;
+    # - `("alt", None | int)`: open `match … with`, `fun |`, or `let`/`have |` alternatives block.
+    stack: list[tuple] = []
+    binder_indices: list[int] = []
+    match_indices: list[int] = []
+
+    def truncate(size: int) -> None:
+        del stack[size:]
+        while binder_indices and binder_indices[-1] >= size:
+            binder_indices.pop()
+        while match_indices and match_indices[-1] >= size:
+            match_indices.pop()
+
+    idx = 0
+    while (tok := token_at(idx)) is not None:
+        kind, start, end, text = tok
+        if kind == "binder":
+            col, _, _ = line_info(start)
+            binder_indices.append(len(stack))
+            stack.append(("binder", "let" if text.startswith("let") else "have", col))
         elif kind == "bind_arrow":
-            if pending and pending[-1] == "let":
-                pending.pop()
+            if binder_indices:
+                k = binder_indices[-1]
+                if not (match_indices and match_indices[-1] > k) and stack[k][1] == "let":
+                    truncate(k)
         elif kind == "assign":
-            if not pending:
-                return start, token.end()
-            pending.pop()
+            if not binder_indices:
+                return start, end
+            truncate(binder_indices[-1])
         elif kind == "alternatives":
-            columns.append("with" if token[0] == "match" else None)
+            if text == "match":
+                match_indices.append(len(stack))
+                stack.append(("match",))
+            else:
+                stack.append(("alt", None))
         elif kind == "with":
-            if columns and columns[-1] == "with":
-                columns[-1] = None
+            if match_indices:
+                truncate(match_indices[-1])
+                stack.append(("alt", None))
         elif kind == "where":
-            return start, token.end()
+            return start, end
         elif kind == "bar":
-            if columns and columns[-1] == "with":
+            if stack and stack[-1][0] == "match":
+                idx += 1
                 continue
-            line = statement.rfind("\n", 0, start) + 1
-            column = start - line
-            if columns and columns[-1] is None:
-                columns[-1] = column
+            column, has_code, prev_char = line_info(start)
+            if stack and stack[-1] == ("alt", None):
+                stack[-1] = ("alt", column)
+                idx += 1
                 continue
-            if not statement[line:start].strip():
-                while columns and isinstance(columns[-1], int) and column < columns[-1]:
-                    columns.pop()
-            if not (pending or columns) and _starts_equations(statement, start):
-                return start, start
+            if not has_code:
+                while stack and stack[-1][0] == "alt" and isinstance(stack[-1][1], int) and column < stack[-1][1]:
+                    stack.pop()
+            if stack and stack[-1][0] == "binder":
+                if (
+                    start > 0
+                    and statement[start - 1].isspace()
+                    and statement[start + 1:start + 2].isspace()
+                    and next_non_bar_kind(idx) == "arrow"
+                ):
+                    binder_col = stack[-1][2]
+                    binder_indices.pop()
+                    stack[-1] = ("alt", min(column, binder_col) if has_code else column)
+            elif not stack and not has_code and prev_char and (
+                prev_char.isalnum() or prev_char in TERM_END
+            ):
+                if next_non_bar_kind(idx) == "arrow":
+                    if statement[start + 1:start + 2].isspace():
+                        return start, start
+                    raise ValueError(
+                        "Ambiguous `|` starting a statement line: write an absolute value "
+                        "inside parentheses, or an equation clause as `| pattern => …`"
+                    )
+        idx += 1
     raise ValueError("Theorem has neither a top-level := body nor equation clauses")
 
 
@@ -1471,6 +1537,12 @@ theorem type_let (n : Nat) :
     let j : Nat := k
     j = k := by
   rfl
+theorem let_equations :
+    let f : Nat → Nat
+      | 0 => 0
+      | k + 1 => k + 1
+    f 0 = 0 := by
+  rfl
 @[expose] public def annotated : List Nat := []
 @[simp] public lemma after_annotated : annotated = [] := rfl
 @[expose] def multi_line : List Nat := [0]
@@ -1543,7 +1615,8 @@ end Sample
     rows = scan(sample, "CslibFrontier/Sample.lean")
     assert [(r["name"], r["body_lines"]) for r in rows] == [
         ("short", 1), ("term", 1), ("quoted", 1), ("separate_attribute", 1), ("equations", 2),
-        ("type_let", 1), ("after_annotated", 1), ("after_multi_line", 1), ("do_let", 1),
+        ("type_let", 1), ("let_equations", 1), ("after_annotated", 1), ("after_multi_line", 1),
+        ("do_let", 1),
         ("absolute", 1), ("absolute_argument", 1), ("or_patterns", 2), ("match_statement", 2),
         ("match_lines", 1), ("nested_match", 1), ("bar_discriminant", 1),
         ("match_discriminant", 1), ("structure_body", 1), ("statement_have", 1), ("prefixed", 1),

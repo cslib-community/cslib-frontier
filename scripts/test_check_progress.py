@@ -83,7 +83,8 @@ class ProgressTests(unittest.TestCase):
         child.wait.assert_called_once()
 
     def test_full_audit_requests_progress_even_when_ci_is_set(self):
-        step, = full.LOCAL_STEPS
+        step, = (s for s in full.LOCAL_STEPS
+                 if any("check_cache_restores.py" in cmd for cmd in s.commands))
         self.assertTrue(step.progress)
         self.assertIn("--progress", step.commands[0])
 
