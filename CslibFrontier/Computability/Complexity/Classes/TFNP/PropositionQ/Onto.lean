@@ -53,7 +53,7 @@ the preimages of `true :: x` carry solutions of `x`.
   functions*][FennerFortnowNaikRogers2003]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
