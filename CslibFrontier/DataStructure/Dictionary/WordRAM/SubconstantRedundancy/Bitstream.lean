@@ -63,8 +63,9 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
   bitstream primitives.
-* `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`: `Memory.FramedTriple`
-  specifications of `readBitsAtGenProg` and `writeBitsAtGenProg`.
+* `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`,
+  `writeBitsAtGenProg_framedTriple_unit`: `Memory.FramedTriple` specifications of
+  `readBitsAtGenProg` and `writeBitsAtGenProg`.
 * `realizes_readBitsAtGen`, `realizes_writeBitsAtGen`: uniform parameter-free `Realizes .exact`
   certificates with zero residual local work.
 
@@ -298,6 +299,17 @@ theorem writeBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {val
     ⟨by rw [hst], fun addr _ hnot => by
       rw [hst]
       exact writeBitsAt_outside hw hpos s.mem val (by simpa only [Set.mem_Ico] using hnot)⟩, hst⟩
+
+/-- Unit-result `Memory.FramedTriple` specialization of `writeBitsAtGenProg_framedTriple` over
+explicit stream `base`, total bit length `endBit`, and frontier bound. -/
+theorem writeBitsAtGenProg_framedTriple_unit {w base endBit bitPos width val : ℕ}
+    {s : Memory.State} (hkw : width ≤ w) (hpos : bitPos < endBit) (hwf : Memory.WellFormed w s)
+    (hfr : base + packedWords endBit 1 w ≤ s.frontier) :
+    Memory.FramedTriple w s (writeBitsAtGenProg (⟨base, bitPos, width, w⟩, val)) 4
+      (Set.Ico base (base + packedWords endBit 1 w)) fun r t =>
+      r = () ∧
+        t = { mem := writeBitsAt base bitPos width w s.mem val, frontier := s.frontier } :=
+  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hfr).mono le_rfl fun _ _ h => ⟨rfl, h⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `readBitsAtGenProg`. -/
 theorem realizes_readBitsAtGen :

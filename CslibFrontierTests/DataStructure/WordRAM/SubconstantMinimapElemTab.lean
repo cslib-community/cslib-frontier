@@ -7,9 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ElemTab
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ElemTab
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-public import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
+import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
 /-!
 # Native Word-RAM Tests for `MinimapInit.ElemTab`
@@ -19,7 +19,7 @@ Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` e
 preserved `ChooseTabRep`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapElemTab
 
@@ -34,7 +34,7 @@ open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 open CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
 /-- Concrete `MinimapElemEnv` fixture reusing `testInitEnv` (`idBits = 2, elemOff = 3200`). -/
-abbrev testElemEnv : MinimapElemEnv :=
+private abbrev testElemEnv : MinimapElemEnv :=
   { base := testInitEnv, idBits := 2, elemOff := 3200 }
 
 private def writeChooseArr : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
@@ -139,7 +139,7 @@ private theorem readBitsAt_chooseMem0_3202 : readBitsAt 5 3202 2 64 chooseMem0 =
   simp only [Nat.zero_shiftRight, Nat.zero_and, Nat.zero_shiftLeft, Nat.xor_zero]
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test of `initElemProg` on `U' = 4, n' = 2, X = 2`. -/
-theorem test_native_initElem :
+private theorem test_native_initElem :
     let env := testElemEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
       (src : Fin 18 → Fin r) (c : Code .exact r) (x y : Data r),
@@ -181,5 +181,3 @@ theorem test_native_initElem :
     hmy ▸ hel, hmy ▸ hch, h80, hmn, fun heq => hmn (congrArg Data.mem heq)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapElemTab
-
-end
