@@ -88,9 +88,8 @@ attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_ru
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
-attribute [local wram_arith] offCompItems offDenseToTail offTailToDense offCompGM offCompLM
-  epochHdrWords epochHashSpace epochQBits epochHashB qBits hashB ReducedKWise.tabBase
-  ReducedKWise.seedWords scratchWords mOfSeed
+attribute [local wram_arith] epochHashSpace epochQBits epochHashB qBits ReducedKWise.tabBase
+  ReducedKWise.seedWords mOfSeed offHashParams offCompParams
 
 /-! ## Section 1: Overlapping-Safe Rightward and Leftward Block Copy (`Memory.Prog`) -/
 
@@ -588,8 +587,7 @@ private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed 
     have hu_eq : u_q = ⟨q % 2 ^ quotientBits U N, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ :=
       Fin.ext (Nat.mod_eq_of_lt hq_lt).symm
     rw [hu_eq]
-  exact ⟨hpre, hv, hcost.trans_eq heval_eq, hres_eq, hfr',
-    fun a ha => hout a (by dsimp only [scratchWords]; omega)⟩
+  exact ⟨hpre, hv, hcost.trans_eq heval_eq, hres_eq, hfr', fun a ha => hout a (by wram_omega)⟩
 
 /-- Reconstruct `(u_d, v_d)` at dense slot `idx_d` of the old epoch (`¬ReadsWidth`). -/
 def readOldItemKeyValGenProg :
@@ -1245,9 +1243,9 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
   have hnew_iw_le : compactedItemWords U V w N_new n ≤ migrateArenaWords U V w N_old N_new n :=
     (le_max_right _ _).trans (Nat.le_add_right _ 6)
   have hold_fr₀ : oldItemBase + compactedItemWords U V w N_old n ≤ s₀.frontier := by
-    dsimp only [oldItemBase]; have := henv.arena_le_fr; omega
+    wram_omega [henv.arena_le_fr]
   have hold_meta_le_item : oldMetaBase + offCompItems U w N_old ≤ oldItemBase := by
-    dsimp only [oldItemBase]; have := henv.old_le_newMeta; have := henv.new_le_arena; omega
+    wram_omega [henv.old_le_newMeta, henv.new_le_arena]
   let stepPres (k a : ℕ) : Prop :=
     a < oldMetaBase + 63 ∨ (oldMetaBase + 225 ≤ a ∧ a < newMetaBase + 63) ∨
       arenaBase + compactedItemWords U V w N_new k ≤ a
@@ -1282,7 +1280,7 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
         (N_new := N_new) (n := n) (j := k) hw hk_lt.le
       obtain ⟨hq_old_k, hv_old_k⟩ := unread_old_quot_val_eq (U := U) (V := V) (N_old := N_old)
         (n := n) (oldItemBase := oldItemBase) hw hk_lt
-        (fun a ha _ => hpres_k a (Or.inr <| Or.inr (by dsimp only [oldItemBase] at ha; omega)))
+        (fun a ha _ => hpres_k a (Or.inr <| Or.inr (by wram_omega)))
       have hrec_eq_k : reconstructKeyAt oldMetaBase oldItemBase U V w N_old n θ_old s_k.mem k =
           keyAt k := by
         dsimp only [keyAt]; unfold reconstructKeyAt; rw [hgm_old_k, hdt_old_k, hq_old_k]
@@ -1408,10 +1406,10 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
       (hmeta_eq 7 (by omega)).trans hhdr.hdr_n_init⟩
   have hpar_dst : EpochParamsStored U V w N base s_dst.mem :=
     ⟨fun i => by
-      have h1 := hmeta_eq (offHashParams + i.val) (by unfold offHashParams; omega)
+      have h1 := hmeta_eq (offHashParams + i.val) (by wram_omega)
       rw [← Nat.add_assoc, ← Nat.add_assoc] at h1; exact h1.trans (hpar.hp_eq i),
      fun i => by
-      have h1 := hmeta_eq (offCompParams + i.val) (by unfold offCompParams; omega)
+      have h1 := hmeta_eq (offCompParams + i.val) (by wram_omega)
       rw [← Nat.add_assoc, ← Nat.add_assoc] at h1; exact h1.trans (hpar.cp_eq i)⟩
   obtain ⟨htab_mid, hseed_mid⟩ := epochHashRep_congr hhash (mem' := mem_meta)
     (fun a hlo hhi => hmeta_congr a ⟨by omega, by omega⟩)

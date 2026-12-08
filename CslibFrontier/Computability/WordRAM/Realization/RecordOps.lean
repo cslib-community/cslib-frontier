@@ -237,11 +237,11 @@ theorem concatRecordsProg_spec {w stride srcA srcB srcC : ℕ}
     rw [Nat.mul_add, Nat.mul_add]
   let S := Set.Ico outBase fEnd
   have hsubA : Set.Ico outBase (outBase + stride * rowsA.length) ⊆ S :=
-    fun _ ⟨h1, h2⟩ => ⟨h1, by wram_omega [hmul_tot]⟩
+    Set.Ico_subset_Ico le_rfl (by wram_omega [hmul_tot])
   have hsubB : Set.Ico dstB (dstB + stride * rowsB.length) ⊆ S :=
-    fun _ ⟨h1, h2⟩ => ⟨by omega, by wram_omega [hmul_tot]⟩
+    Set.Ico_subset_Ico (by omega) (by wram_omega [hmul_tot])
   have hsubC : Set.Ico dstC (dstC + stride * rowsC.length) ⊆ S :=
-    fun _ ⟨h1, h2⟩ => ⟨by omega, by wram_omega [hmul_tot]⟩
+    Set.Ico_subset_Ico (by omega) (by wram_omega [hmul_tot])
   have hft : Memory.FramedTriple w s (concatRecordsProg
       ⟨stride, srcA, rowsA.length, srcB, rowsB.length, srcC, rowsC.length⟩)
       ((2 * (stride * rowsA.length) +

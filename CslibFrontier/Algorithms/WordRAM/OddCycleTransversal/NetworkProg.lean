@@ -116,12 +116,10 @@ private theorem readSplitCap_realizes :
     | omega
     | wram_omega
     | (apply hw.of_le
-       first
-       | wram_omega
-       | (have hu : d.1.2 - (d.1.1.1 + 2) < d.1.1.1 := by wram_omega
-          have hmul : (d.1.2 - (d.1.1.1 + 2)) * d.1.1.1 < d.1.1.1 * d.1.1.1 :=
-            Nat.mul_lt_mul_of_pos_right hu (by omega)
-          wram_omega))
+       have hu : d.1.2 - (d.1.1.1 + 2) < d.1.1.1 := by wram_omega
+       have hmul : (d.1.2 - (d.1.1.1 + 2)) * d.1.1.1 < d.1.1.1 * d.1.1.1 :=
+         Nat.mul_lt_mul_of_pos_right hu (by omega)
+       wram_omega)
 
 theorem clientState_readSplitCap (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readSplitCap d) = s := by
@@ -460,8 +458,7 @@ theorem minSepProg_realizes :
     dsimp only
     refine ⟨⟨h, by omega, hc⟩, ?_⟩
     obtain ⟨h1, h2⟩ := clientResult_extractSepStep (d.1, vc) t
-    dsimp only [LoopAccArgs.idx, LoopAccArgs.acc] at h1 h2
-    exact ⟨by omega, by omega⟩
+    exact ⟨by wram_omega, by wram_omega⟩
 
 theorem preservesAt_minSepProg {a : ℕ} {d : ℕ × ℕ} (ha : a < flowBase d.1) :
     PreservesAt a (minSepProg d) := by

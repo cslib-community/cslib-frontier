@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SmallRegime
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Capacity Threshold, Hash-Budget Parameters, and Unified Space Accounting for `k`-Kick Trees
@@ -138,8 +138,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 
-attribute [local wram_arith] SuccinctWhp.cTabWhp SuccinctWhp.qTabWhp SuccinctWhp.cEff
-  SuccinctWhp.bCharWhp
+attribute [local wram_arith] SuccinctWhp.qTabWhp SuccinctWhp.cEff
 
 /-- Number of base-`2 ^ SuccinctWhp.bCharWhp` reduced-key characters
 `SuccinctWhp.cTabWhp (8 * (SuccinctWhp.cEff c + 6) + 1) = 8 * (8 * (max c 1 + 6) + 6)` (`≥ 496`).
@@ -148,16 +147,12 @@ Stage-1 reduced-key bits to absorb multi-seed collision union bounds in Stage A5
 @[local wram_arith, expose] def cTabKick (c : ℕ) : ℕ :=
   SuccinctWhp.cTabWhp (8 * (SuccinctWhp.cEff c + 6) + 1)
 
-private theorem le_cTabKick (c : ℕ) : 496 ≤ cTabKick c := by wram_omega
-
 /-- Double-tabulation expansion parameter
 `SuccinctWhp.qTabWhp (8 * (SuccinctWhp.cEff c + 6)) = 4 * (8 * (max c 1 + 6) + 6) + 2` (`≥ 250`),
 chosen for Thorup's `k`-uniqueness failure rate at the amplified exponent `8 * (cEff c + 6)` in
 Stage A5 (`#5186`). -/
 @[local wram_arith, expose] def qTabKick (c : ℕ) : ℕ :=
   SuccinctWhp.qTabWhp (8 * (SuccinctWhp.cEff c + 6))
-
-private theorem le_qTabKick (c : ℕ) : 250 ≤ qTabKick c := by wram_omega
 
 /-- Double-tabulation intermediate tuple length `2 * qTabKick c * (cTabKick c + 1)`, matching the
 `d = 2 * q * (c_tab + 1)` hypothesis of `BitPackedDoubleTabulation.toOuterMeasure_not_goodTop_le`.
@@ -283,8 +278,8 @@ theorem two_mul_doubleTabCodeBound_kick_le {c n_max : ℕ} (hth : kickThreshold 
   set Q := qTabKick c
   set ell := Dynamic.logLogFactor n_max
   set k := (FeistelQuotient.slabScale n_max) ^ 28
-  have hC1_ge : 500 ≤ C1 := Nat.add_le_add_right (le_cTabKick c) 4
-  have hQ_ge : 250 ≤ Q := le_qTabKick c
+  have hC1_ge : 500 ≤ C1 := by wram_omega
+  have hQ_ge : 250 ≤ Q := by wram_omega
   have hk_pow : k = 2 ^ (28 * ell) := by
     dsimp only [k, ell, FeistelQuotient.slabScale]
     rw [← Nat.pow_mul, Nat.mul_comm]
@@ -348,9 +343,7 @@ private theorem seedFactor_le_codeExpKick_sq (c : ℕ) :
     nlinarith
   have h3 : 16 * C1 ^ 2 * Q ≤ codeExpKick c := by wram_omega
   have h4 : C1 ≤ codeExpKick c := by
-    have hQ1 : 1 ≤ Q := by
-      have := le_qTabKick c
-      omega
+    have hQ1 : 1 ≤ Q := by wram_omega
     have hC1_le : C1 ≤ 16 * C1 ^ 2 * Q := by nlinarith
     exact hC1_le.trans h3
   calc numHashSeeds c * (cTabKick c + 2) * dTabKick c

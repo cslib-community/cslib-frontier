@@ -37,7 +37,7 @@ open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 open scoped BigOperators ENNReal
 
-attribute [local wram_arith] epochHdrWords offScratch
+attribute [local wram_arith] offScratch
 
 /-- Second half of `migrateSetupCode`: grows `[x.frontier, peakF)` with zeroed words, shifts old
 items rightward to `mOldItemDst`, writes new header/params at `mNewMeta`, and sets `mHashBase`. -/

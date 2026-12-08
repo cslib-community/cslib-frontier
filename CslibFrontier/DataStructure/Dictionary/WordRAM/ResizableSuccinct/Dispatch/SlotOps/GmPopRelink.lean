@@ -42,9 +42,6 @@ attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_ru
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
-attribute [local wram_arith] gmQIdx gmSlabTopIdx gmSlabDirIdx gmSlabDirBase gmSlabMetaBase
-  gmSlabOwnerBIdx gmSlabOwnerSIdx gmSlabBelowIdx gmSlabAboveIdx
-
 /-- Write the new top slab pointer `bel_del` and decremented count `q_b - 1` for bucket `b`. -/
 @[expose] def compGmUnlinkWriteProg :
     ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit

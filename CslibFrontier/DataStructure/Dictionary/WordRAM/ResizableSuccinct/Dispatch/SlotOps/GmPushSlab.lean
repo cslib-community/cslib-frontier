@@ -55,9 +55,6 @@ attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_ru
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
-attribute [local wram_arith] gmQIdx gmSlabTopIdx gmSlabDirIdx gmSlabDirBase gmSlabMetaBase
-  gmSlabOwnerBIdx gmSlabAboveIdx globalMetaLen
-
 private def compGmPushReadProg :
     (CompParams × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((cp, metaBase), b) => do

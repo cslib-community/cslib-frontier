@@ -118,7 +118,6 @@ theorem exec {w L m N : ℕ} (hw : 0 < w) (hm : m ≤ L) (x : Data 96)
   obtain ⟨t, het, _, hlookup, hforward, htframe⟩ := exec_tables L m
     (inverseBase L m N) (tableBase L m N) c (by regs_frame) (Nat.le_refl _) (tables_fit hfit)
   have htp : BandParameters L m N t := by regs_frame
-  have h2L := Nat.zero_le (2 ^ L)
   have hinv : inverseBase L m N ≤ catalogueBase L m N := by wram_omega
   have hsnapshot (a : ℕ) (ha : a < inputEnd m N) :
       t.mem (snapshotBase L m N + a) = x.mem a := by

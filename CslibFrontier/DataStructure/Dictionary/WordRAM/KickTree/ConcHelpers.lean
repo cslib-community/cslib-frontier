@@ -14,10 +14,10 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared Bucket-Sizing, Two-Seed Conditioning, and `sPref` Helpers for `k`-Kick Trees
@@ -54,8 +54,7 @@ open Cslib.Probability
 open Finset
 open scoped BigOperators ENNReal
 
-attribute [local wram_arith] qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff SuccinctWhp.bWhp
-  cubbyExp fullQuotBits bucketIndexBits
+attribute [local wram_arith] qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff cubbyExp
 
 /-- Per-bucket router capacity `4 * Dynamic.logLogFactor n_max + 4`. -/
 @[expose] def bktCapKick (n_max : ℕ) : ℕ :=
@@ -649,9 +648,7 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have h640 := bCharWhp_ge_mul_ell hth
-  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold cubbyExp
-    omega
+  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   refine toOuterMeasure_kickSeed_of_bot_dens_le hth hk hsix_le_b 2
     (fun (_ : Unit) => (⟨0, Nat.two_pow_pos _⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)))
     (fun _ _ _ => rfl) _ fun θ₀ => ?_
@@ -674,9 +671,7 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
 theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max := by
   have hm := log_ge_of_kickThreshold hth
-  have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
+  have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   exact (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos hb4)
 
 /-- Product bound `numBucketsWhp n_max * cubbiesPerFac n_max * cubbySize n_max ≤ n_max`. -/

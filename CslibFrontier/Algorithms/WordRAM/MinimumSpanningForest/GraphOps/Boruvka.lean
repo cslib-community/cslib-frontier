@@ -810,8 +810,8 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
             (Set.Ico (selBase + 4 * selLen) (selBase + 4 * selLen + 4)) fun _ s' =>
               s'.frontier = t₁.frontier ∧ Memory.WellFormed w s' ∧
               ∀ q < 4, s'.mem (selBase + 4 * selLen + q) = t₁.mem (edgeBase + 4 * idx + q) :=
-          ((Memory.FramedTriple.copy (.inl (by omega)) (by dsimp only [t₁]; rw [htfr]; omega)
-            (by dsimp only [t₁]; rw [htfr]; omega) (fun _ _ => hwf_t1.mem_fits _)
+          ((Memory.FramedTriple.copy (.inl (by omega)) (by wram_omega [htfr])
+            (by wram_omega [htfr]) (fun _ _ => hwf_t1.mem_fits _)
             (Q := fun _ s' => s'.frontier = t₁.frontier ∧ ∀ q < 4,
               s'.mem (selBase + 4 * selLen + q) = t₁.mem (edgeBase + 4 * idx + q))
             ⟨rfl, fun q hq => ArrayCopy.copyPrefix_read hq⟩).wellFormed hwf_t1).mono

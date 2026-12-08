@@ -218,8 +218,7 @@ public theorem expandLevelProg_spec {w n ws k : ℕ} (x0 : Fin n)
       memoryCost_bind']
     have hr_c : memoryCost (fillExpandRowProg ra) s₀ ≤ 5 * n := hrow.2.2.1
     have hc_c : memoryCost (copyWordsProg ca) s1 ≤ 2 * n := hcopy.2.2.1
-    dsimp only [ra, ca, s1] at hr_c hc_c ⊢
-    omega
+    wram_omega
   · have hcopy_fr := hcopy.2.2.2.1
     dsimp only [s1, ra] at hcopy_fr
     simp only [client_simps, hrep, hqx0, hbx_qx0]
