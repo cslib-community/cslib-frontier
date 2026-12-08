@@ -14,7 +14,7 @@ public import CslibFrontier.DataStructure.SplayTree.Deque.StampedSplay
 /-!
 # Splay deque execution, local invariants, and rotation equivalence
 
-This module defines physical and stamped splay deque executions (`orient`, `Visit`, `step`,
+This module defines physical and stamped splay deque executions (`Visit`, `step`,
 `stampedStep`, `cost`, `rotations`, `stampedRun`), proves initial labeling, validity/potential
 preservation, and the local execution invariant `LocalStep` (`stampedStep_local`), and bridges
 the path-based execution directly to `SplayTree.splayMin`/`SplayTree.splayMax` via `dequeStep`,
@@ -22,7 +22,7 @@ the path-based execution directly to `SplayTree.splayMin`/`SplayTree.splayMax` v
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Deque.orient`, `Visit`, `stepWith`, `step`, `stampedStep`:
+* `Cslib.DataStructure.SplayTree.Deque.Visit`, `step`, `stampedStep`:
   endpoint-oriented push and pop steps.
 * `Cslib.DataStructure.SplayTree.Deque.cost`, `rotations`, `shape`, `stampedRun`: shape-only
   search-path cost, rotation count, and stamped execution trace.
@@ -54,7 +54,7 @@ variable {α β : Type*}
 /-! ### Oriented deque steps, stamped runs, and cost -/
 
 /-- Mirror `t` when operating at the maximum end (`atMin = false`). -/
-@[expose] def orient (atMin : Bool) (t : BinaryTree α) : BinaryTree α :=
+private def orient (atMin : Bool) (t : BinaryTree α) : BinaryTree α :=
   if atMin then t else mirror t
 
 @[simp] private theorem orient_orient (d : Bool) (t : BinaryTree α) :
@@ -95,7 +95,7 @@ private def Visit.map (f : α → β) (v : Visit α) : Visit β :=
 
 /-- Interpret one `DequeOp` using custom parent/grandparent stamping functions for zig-zig
 pairs. -/
-@[expose] def stepWith (p g : α → α) (op : DequeOp) (fresh : α) (t : BinaryTree α) : Visit α :=
+private def stepWith (p g : α → α) (op : DequeOp) (fresh : α) (t : BinaryTree α) : Visit α :=
   if op.isPush then
     ⟨[fresh], orient op.isMin (.node fresh .nil (orient op.isMin t))⟩
   else
@@ -104,11 +104,11 @@ pairs. -/
     | some s => ⟨s.path, orient op.isMin (rebuild p g s.right s.frames)⟩
 
 /-- Unstamped splay deque step. -/
-@[expose] def step (op : DequeOp) (fresh : α) (t : BinaryTree α) : Visit α :=
+def step (op : DequeOp) (fresh : α) (t : BinaryTree α) : Visit α :=
   stepWith id id op fresh t
 
 /-- Date- and eligibility-stamped splay deque step at timestamp `now`. -/
-@[expose] def stampedStep (op : DequeOp) (fresh : α) (now : ℕ) (t : BinaryTree (Entry α)) :
+def stampedStep (op : DequeOp) (fresh : α) (now : ℕ) (t : BinaryTree (Entry α)) :
     Visit (Entry α) :=
   stepWith (Entry.stamp now true) (Entry.stamp now false) op ⟨fresh, now, false⟩ t
 
@@ -147,14 +147,14 @@ private theorem map_stampedStep (f : α → β) (op : DequeOp) (key : α) (now :
     (fun _ => rfl) (fun _ => rfl) op ⟨key, now, false⟩ t
 
 /-- Total visited-path cost of executing `ops` on a shape-only tree `t`. -/
-@[expose] def cost (t : BinaryTree Unit) : List DequeOp → ℕ
+def cost (t : BinaryTree Unit) : List DequeOp → ℕ
   | [] => 0
   | op :: ops =>
     let v := step op () t
     v.path.length + cost v.tree ops
 
 /-- Total edge-rotation count of executing `ops` on a shape-only tree `t`. -/
-@[expose] def rotations (t : BinaryTree Unit) : List DequeOp → ℕ
+def rotations (t : BinaryTree Unit) : List DequeOp → ℕ
   | [] => 0
   | op :: ops =>
     let v := step op () t
@@ -179,12 +179,23 @@ theorem cost_append_le (t : BinaryTree Unit) (xs ys : List DequeOp) :
   t.map fun _ => ()
 
 /-- Execute a keyed deque sequence as stamped steps starting at timestamp `now`. -/
-@[expose] def stampedRun (now : ℕ) (t : BinaryTree (Entry α)) :
+def stampedRun (now : ℕ) (t : BinaryTree (Entry α)) :
     List (KeyedOp α) → List (Visit (Entry α))
   | [] => []
   | ⟨op, key⟩ :: rows =>
     let v := stampedStep op key now t
     v :: stampedRun (now + 1) v.tree rows
+
+/-- On an empty command list, `stampedRun` emits `[]`. -/
+@[simp] theorem stampedRun_nil (now : ℕ) (t : BinaryTree (Entry α)) :
+    stampedRun now t ([] : List (KeyedOp α)) = [] := by rfl
+
+/-- On a nonempty command list, `stampedRun` executes `stampedStep` on the head command. -/
+@[simp] theorem stampedRun_cons (now : ℕ) (t : BinaryTree (Entry α))
+    (op : DequeOp) (key : α) (rows : List (KeyedOp α)) :
+    stampedRun now t (⟨op, key⟩ :: rows) =
+      let v := stampedStep op key now t
+      v :: stampedRun (now + 1) v.tree rows := by rfl
 
 /-- Total visited-path length along a stamped run equals `cost` on the tree shape. -/
 theorem stampedRun_cost (now : ℕ) (t : BinaryTree (Entry α)) (rows : List (KeyedOp α)) :
@@ -245,13 +256,16 @@ private theorem initial_properties (t : BinaryTree α) :
     Valid (t.map initialEntry) ∧ Older 1 (t.map initialEntry) ∧
       potential (t.map initialEntry) = 0 := by
   induction t with
-  | nil => exact ⟨trivial, by simp [Older, BinaryTree.map], rfl⟩
+  | nil => exact ⟨trivial, by simp [Older, Stamped.OlderBy, BinaryTree.map], rfl⟩
   | node a l r hl hr =>
     refine ⟨⟨hl.1, hr.1, ?_⟩, older_node_iff.mpr ⟨Nat.zero_lt_one, hl.2.1, hr.2.1⟩, ?_⟩
     · rintro z (hz | hz)
       · exact ⟨by have := hl.2.1 _ hz; change _ ≤ 0; omega, by simp [initialEntry]⟩
       · exact ⟨by have := hr.2.1 _ hz; change _ ≤ 0; omega, by simp [initialEntry]⟩
-    · simp [BinaryTree.map, potential, initialEntry, hl.2.2, hr.2.2]
+    · simp only [BinaryTree.map, potential, Stamped.treeFlagSum, initialEntry]
+      rw [show Stamped.treeFlagSum Entry.eligible (BinaryTree.map initialEntry l) = 0 from hl.2.2,
+        show Stamped.treeFlagSum Entry.eligible (BinaryTree.map initialEntry r) = 0 from hr.2.2]
+      rfl
 
 /-- Construct an initially valid, zero-potential stamped tree of shape `t` with keys `xs`. -/
 theorem exists_initial (t : BinaryTree Unit) (xs : List α) (hsize : xs.length = t.numNodes) :
@@ -271,7 +285,8 @@ private theorem valid_push (fresh : α) (now : ℕ) (t : BinaryTree (Entry α))
     Valid (.node (⟨fresh, now, false⟩ : Entry α) .nil t) ∧
       Older (now + 1) (.node (⟨fresh, now, false⟩ : Entry α) .nil t) := by
   refine ⟨⟨trivial, hv, ?_⟩,
-    older_node_iff.mpr ⟨Nat.lt_succ_self _, by simp [Older], older_mono ht (by omega)⟩⟩
+    older_node_iff.mpr
+      ⟨Nat.lt_succ_self _, by simp [Older, Stamped.OlderBy], older_mono ht (by omega)⟩⟩
   rintro z (hz | hz)
   · simp at hz
   · exact ⟨(ht z hz).le, fun _ he => ((ht z hz).ne he).elim⟩
@@ -301,7 +316,18 @@ private theorem stampedStep_balance (op : DequeOp) (key : α) (now : ℕ) (t : B
       v.path.length + 2 * potential t := by
   dsimp only
   cases hp : op.isPush with
-  | true => simp [stampedStep_push _ _ _ _ hp, potential]
+  | true =>
+    rw [stampedStep_push _ _ _ _ hp, potential_orient]
+    have hpNode :
+        potential (.node (⟨key, now, false⟩ : Entry α) .nil (orient op.isMin t)) =
+          potential t := by
+      rw [← potential_orient op.isMin t]
+      simp [potential, Stamped.treeFlagSum]
+    have hlen :
+        ([({ key := key, date := now, eligible := false } : Entry α)].filter
+          Entry.eligible).length = 0 := rfl
+    rw [hpNode, hlen]
+    omega
   | false =>
     cases hs : locateMin [] (orient op.isMin t) with
     | none => simp [stampedStep, stepWith, hp, hs]
@@ -352,8 +378,8 @@ private theorem nodup_orient (d : Bool) (t : BinaryTree (Entry ℤ)) {q : Finset
 private theorem endpoint_side {r : LifetimeRow} {m : ℕ} (h : EndpointData r m) {z : ℤ}
     (hz : z ∈ r.live) : side r.op.isMin r.key ≤ side r.op.isMin z := by
   cases he : r.op.isMin with
-  | true => simpa [he, side] using h.min_le he z hz
-  | false => simpa [he, side] using h.le_max he z hz
+  | true => simpa [he, side, LifetimeRow.cmd] using h.allowed.min_le he z hz
+  | false => simpa [he, side, LifetimeRow.cmd] using h.allowed.le_max he z hz
 
 private theorem push_keys (d : Bool) (t u : BinaryTree (Entry ℤ)) (k : ℤ) (q : Finset ℤ)
     (h : OnKeys t q) (hf : k ∉ q) (hmin : ∀ z ∈ q, side d k ≤ side d z)
@@ -429,7 +455,7 @@ private theorem left_endpoint_is_request (r : LifetimeRow) {m : ℕ} (hd : Endpo
   have heLive : s.endpoint.key ∈ r.live := Finset.mem_insert_of_mem (hset ▸ by simp)
   have hrMem : r.key ∈ s.endpoint.key :: (inorder s.after).map Entry.key := by
     rw [← List.mem_toFinset, hset]
-    exact hd.membership.mpr hp
+    exact hd.allowed.membership.mpr hp
   rcases List.mem_cons.mp hrMem with heq | htail
   · exact heq.symm
   · exact ((ho.1 _ htail).not_ge (endpoint_side hd heLive)).elim
@@ -448,15 +474,15 @@ theorem stampedStep_local (r : LifetimeRow) (m now : ℕ) (t : BinaryTree (Entry
   have hbal := stampedStep_balance r.op r.key now t
   cases hp : r.op.isPush with
   | true =>
-    have hf : r.key ∉ r.before := fun hk => by simpa [hp] using hd.membership.mp hk
+    have hf : r.key ∉ r.before := mt hd.allowed.membership.mp (by simp [LifetimeRow.cmd, hp])
     have hstep := stampedStep_push r.op r.key now t hp
     refine ⟨?_, hv', ho', by simp [hstep], ?_, by simp [hstep], ?_, ?_, hbal⟩
-    · simp only [LifetimeRow.after, hp, ↓reduceIte]
+    · simp only [LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp, ↓reduceIte]
       exact push_keys r.op.isMin _ _ _ _ hkeys hf
         (fun _ hz => endpoint_side hd (Finset.mem_insert_of_mem hz)) (by simp [hstep, keyList])
     · intro e he
       simp only [hstep, List.mem_singleton] at he
-      simp [he, LifetimeRow.live]
+      simp [he, LifetimeRow.live, LifetimeRow.cmd, KeyedOp.live]
     · intro e he
       rw [hstep] at he ⊢
       rw [mem_orient, mem_inorder_node] at he
@@ -471,7 +497,7 @@ theorem stampedStep_local (r : LifetimeRow) (m now : ℕ) (t : BinaryTree (Entry
       exact (hn (hvp ▸ rfl)).elim
   | false =>
     let d := r.op.isMin
-    obtain ⟨e, he, _⟩ := hkeys.mem_iff.mp (hd.membership.mpr hp)
+    obtain ⟨e, he, _⟩ := hkeys.mem_iff.mp (hd.allowed.membership.mpr hp)
     obtain ⟨s, hs⟩ := exists_spine_of_member ((mem_orient d t e).2 he)
     have hb : s.before = orient d t := MinSpine.before_eq_orient hs
     have hend := left_endpoint_is_request r hd t hkeys hp s hb
@@ -485,7 +511,8 @@ theorem stampedStep_local (r : LifetimeRow) (m now : ℕ) (t : BinaryTree (Entry
     refine ⟨?_, hv', ho', hpath ▸ s.nodup_path _ hnodup,
       fun v hv => Finset.mem_insert_of_mem (hkeys.mem_iff.mpr ⟨v, hmem v (hpath ▸ hv), rfl⟩),
       by simp [hpath, MinSpine.path, hend], ?_, ?_, hbal⟩
-    · simp only [LifetimeRow.after, hp, Bool.false_eq_true, ↓reduceIte]
+    · simp only [LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp, Bool.false_eq_true,
+        ↓reduceIte]
       apply pop_keys d _ _ _ _ hkeys
       rw [htree, orient_orient, ← hb, ← hend]
       exact s.key_inorder_stamped now
@@ -507,21 +534,22 @@ theorem stampedStep_local (r : LifetimeRow) (m now : ℕ) (t : BinaryTree (Entry
 /-! ### Direct execution via `SplayTree.splayMin`/`splayMax` -/
 
 /-- Execute a single physical deque step directly using `SplayTree.splayMin` and
-`SplayTree.splayMax`, returning `(rotations, nextTree)`. -/
-@[expose] def dequeStep (op : DequeOp) (key : α) (t : BinaryTree α) : ℕ × BinaryTree α :=
+`SplayTree.splayMax`, returning a `SplayTree.SplayResult` (`{ tree, rotations }`). Pushes insert
+`key`, while pops ignore `key` and splay and remove the tree's minimum or maximum node directly. -/
+@[expose] def dequeStep (op : DequeOp) (key : α) (t : BinaryTree α) : SplayTree.SplayResult α :=
   match op with
-  | .pushMin => (0, .node key .nil t)
-  | .pushMax => (0, .node key t .nil)
+  | .pushMin => ⟨.node key .nil t, 0⟩
+  | .pushMax => ⟨.node key t .nil, 0⟩
   | .popMin =>
     let res := SplayTree.splayMin t
-    (res.rotations, match res.tree with | .nil => .nil | .node _ _ r => r)
+    ⟨(match res.tree with | .nil => .nil | .node _ _ r => r), res.rotations⟩
   | .popMax =>
     let res := SplayTree.splayMax t
-    (res.rotations, match res.tree with | .nil => .nil | .node _ l _ => l)
+    ⟨(match res.tree with | .nil => .nil | .node _ l _ => l), res.rotations⟩
 
-/-- `dequeStep` agrees with `(step op key t).path.length - 1` and `(step op key t).tree`. -/
+/-- `dequeStep` agrees with `(step op key t).tree` and `(step op key t).path.length - 1`. -/
 private theorem dequeStep_eq_step (op : DequeOp) (key : α) (t : BinaryTree α) :
-    dequeStep op key t = ((step op key t).path.length - 1, (step op key t).tree) := by
+    dequeStep op key t = ⟨(step op key t).tree, (step op key t).path.length - 1⟩ := by
   cases op with
   | pushMin => rfl
   | pushMax => simp [dequeStep, step, stepWith, DequeOp.isPush, DequeOp.isMin, orient, mirror]
@@ -548,15 +576,7 @@ shape-only tree. -/
   | [] => 0
   | op :: ops =>
     let res := dequeStep op () t
-    res.1 + dequeRotations res.2 ops
-
-/-- Single-step search-path cost (`1` for a push, `rotations + 1` on a non-empty pop, `0` on an
-empty pop). -/
-@[expose] def dequeStepCost (op : DequeOp) (t : BinaryTree α) : ℕ :=
-  if op.isPush then 1
-  else match t with
-  | .nil => 0
-  | .node a l r => (dequeStep op a (.node a l r)).1 + 1
+    res.rotations + dequeRotations res.tree ops
 
 /-- Total search-path cost executed via `SplayTree.splayMin`/`splayMax` on a shape-only tree:
 `1` for each push, and `rotations + 1` (`0` on empty trees) for each pop. -/
@@ -564,7 +584,8 @@ empty pop). -/
   | [] => 0
   | op :: ops =>
     let res := dequeStep op () t
-    dequeStepCost op t + dequeCost res.2 ops
+    (if op.isPush then 1 else match t with | .nil => 0 | .node .. => res.rotations + 1) +
+      dequeCost res.tree ops
 
 /-- `dequeRotations` (via `SplayTree.splayMin`/`splayMax`) equals path-based `rotations`. -/
 theorem dequeRotations_eq_rotations (t : BinaryTree Unit) (ops : List DequeOp) :
@@ -575,33 +596,27 @@ theorem dequeRotations_eq_rotations (t : BinaryTree Unit) (ops : List DequeOp) :
     simp only [dequeRotations, rotations, dequeStep_eq_step]
     rw [ih]
 
-private theorem dequeStepCost_eq_step_length (op : DequeOp) (t : BinaryTree Unit) :
-    dequeStepCost op t = (step op () t).path.length := by
+private theorem dequeStep_visits_eq_length (op : DequeOp) (key : α) (t : BinaryTree α) :
+    (if op.isPush then 1
+      else match t with | .nil => 0 | .node .. => (dequeStep op key t).rotations + 1) =
+      (step op key t).path.length := by
+  have hrot := congrArg SplayTree.SplayResult.rotations (dequeStep_eq_step op key t)
+  rw [hrot]
   cases op with
-  | pushMin | pushMax => simp [dequeStepCost, DequeOp.isPush, step, stepWith]
+  | pushMin | pushMax => simp [DequeOp.isPush, step, stepWith]
   | popMin =>
     cases t with
-    | nil => simp [dequeStepCost, DequeOp.isPush, step, stepWith, orient, locateMin]
+    | nil => simp [DequeOp.isPush, step, stepWith, orient, locateMin]
     | node a l r =>
       obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp (locateMin_node_isSome a l r [])
-      have hrot := congrArg Prod.fst (dequeStep_eq_step .popMin a (.node a l r))
-      have hlen : (step .popMin a (.node a l r)).path.length =
-          (step .popMin () (.node a l r)).path.length := rfl
-      simp only [dequeStepCost, DequeOp.isPush, Bool.false_eq_true, ↓reduceIte]
-      rw [hrot, ← hlen]
-      simp [step, stepWith, orient, hs, MinSpine.path, DequeOp.isPush, DequeOp.isMin]
+      simp [DequeOp.isPush, DequeOp.isMin, step, stepWith, orient, hs, MinSpine.path]
   | popMax =>
     cases t with
-    | nil => simp [dequeStepCost, DequeOp.isPush, step, stepWith, orient, mirror, locateMin]
+    | nil => simp [DequeOp.isPush, step, stepWith, orient, mirror, locateMin]
     | node a l r =>
       obtain ⟨s, hs⟩ :=
         Option.isSome_iff_exists.mp (locateMin_node_isSome a (mirror r) (mirror l) [])
-      have hrot := congrArg Prod.fst (dequeStep_eq_step .popMax a (.node a l r))
-      have hlen : (step .popMax a (.node a l r)).path.length =
-          (step .popMax () (.node a l r)).path.length := rfl
-      simp only [dequeStepCost, DequeOp.isPush, Bool.false_eq_true, ↓reduceIte]
-      rw [hrot, ← hlen]
-      simp [step, stepWith, orient, mirror, hs, MinSpine.path, DequeOp.isPush, DequeOp.isMin]
+      simp [DequeOp.isPush, DequeOp.isMin, step, stepWith, orient, mirror, hs, MinSpine.path]
 
 /-- `dequeCost` (via `SplayTree.splayMin`/`splayMax`) equals path-based `cost`. -/
 theorem dequeCost_eq_cost (t : BinaryTree Unit) (ops : List DequeOp) :
@@ -609,24 +624,30 @@ theorem dequeCost_eq_cost (t : BinaryTree Unit) (ops : List DequeOp) :
   induction ops generalizing t with
   | nil => rfl
   | cons op ops ih =>
-    simp only [dequeCost, cost, dequeStepCost_eq_step_length, dequeStep_eq_step]
-    rw [ih]
+    dsimp only [dequeCost, cost]
+    have hv := dequeStep_visits_eq_length op () t
+    cases hp : op.isPush <;> simp only [hp, Bool.false_eq_true, ↓reduceIte] at hv ⊢
+    · cases t <;> dsimp only at hv ⊢ <;> rw [hv, dequeStep_eq_step, ih]
+    · rw [hv, dequeStep_eq_step, ih]
 
 /-- Total edge rotations executed by `dequeStep` (`SplayTree.splayMin`/`splayMax`) on a keyed
-`BinaryTree α`. -/
+`BinaryTree α`. Pushes insert `KeyedOp.key`, while pops ignore `KeyedOp.key` and pop the tree's
+minimum or maximum node directly (`dequeRotations` on `shape t`). -/
 @[expose] def keyedDequeRotations (t : BinaryTree α) : List (KeyedOp α) → ℕ
   | [] => 0
   | ⟨op, key⟩ :: ops =>
     let res := dequeStep op key t
-    res.1 + keyedDequeRotations res.2 ops
+    res.rotations + keyedDequeRotations res.tree ops
 
 /-- Total search-path cost executed via `SplayTree.splayMin`/`splayMax` on a keyed
-`BinaryTree α`. -/
+`BinaryTree α`. Pushes insert `KeyedOp.key`, while pops ignore `KeyedOp.key` and pop the tree's
+minimum or maximum node directly (`dequeCost` on `shape t`). -/
 @[expose] def keyedDequeCost (t : BinaryTree α) : List (KeyedOp α) → ℕ
   | [] => 0
   | ⟨op, key⟩ :: ops =>
     let res := dequeStep op key t
-    dequeStepCost op t + keyedDequeCost res.2 ops
+    (if op.isPush then 1 else match t with | .nil => 0 | .node .. => res.rotations + 1) +
+      keyedDequeCost res.tree ops
 
 private theorem shape_step (op : DequeOp) (key : α) (t : BinaryTree α) :
     ((step op key t).path.length, shape (step op key t).tree) =
@@ -638,30 +659,19 @@ private theorem shape_step (op : DequeOp) (key : α) (t : BinaryTree α) :
   exact Prod.ext h1 h2
 
 private theorem shape_dequeStep (op : DequeOp) (key : α) (t : BinaryTree α) :
-    ((dequeStep op key t).1, shape (dequeStep op key t).2) =
-      ((dequeStep op () (shape t)).1, (dequeStep op () (shape t)).2) := by
+    (shape (dequeStep op key t).tree, (dequeStep op key t).rotations) =
+      ((dequeStep op () (shape t)).tree, (dequeStep op () (shape t)).rotations) := by
   rw [dequeStep_eq_step, dequeStep_eq_step]
   have h := shape_step op key t
-  have h1 : (step op key t).path.length - 1 = (step op () (shape t)).path.length - 1 :=
-    congrArg (fun p => p.1 - 1) h
-  have h2 : shape (step op key t).tree = (step op () (shape t)).tree :=
-    congrArg Prod.snd h
-  exact Prod.ext h1 h2
+  exact Prod.ext (congrArg Prod.snd h) (congrArg (fun p => p.1 - 1) h)
 
-private theorem shape_dequeStepCost (op : DequeOp) (t : BinaryTree α) :
-    dequeStepCost op t = dequeStepCost op (shape t) := by
-  cases op with
-  | pushMin | pushMax => rfl
-  | popMin | popMax =>
-    cases t with
-    | nil => rfl
-    | node a l r =>
-      simp only [dequeStepCost, DequeOp.isPush, Bool.false_eq_true, ↓reduceIte, shape,
-        BinaryTree.map]
-      have h1 := congrArg Prod.fst (shape_dequeStep .popMin a (.node a l r))
-      have h2 := congrArg Prod.fst (shape_dequeStep .popMax a (.node a l r))
-      simp only [shape, BinaryTree.map] at h1 h2
-      first | exact congrArg (· + 1) h1 | exact congrArg (· + 1) h2
+private theorem shape_dequeStep_tree (op : DequeOp) (key : α) (t : BinaryTree α) :
+    shape (dequeStep op key t).tree = (dequeStep op () (shape t)).tree :=
+  congrArg Prod.fst (shape_dequeStep op key t)
+
+private theorem shape_dequeStep_rotations (op : DequeOp) (key : α) (t : BinaryTree α) :
+    (dequeStep op key t).rotations = (dequeStep op () (shape t)).rotations :=
+  congrArg Prod.snd (shape_dequeStep op key t)
 
 /-- Keyed `keyedDequeRotations` depends only on the tree shape and operation words. -/
 theorem keyedDequeRotations_eq (t : BinaryTree α) (ops : List (KeyedOp α)) :
@@ -669,12 +679,8 @@ theorem keyedDequeRotations_eq (t : BinaryTree α) (ops : List (KeyedOp α)) :
   induction ops generalizing t with
   | nil => rfl
   | cons o ops ih =>
-    rcases o with ⟨op, key⟩
-    simp only [keyedDequeRotations, List.map_cons, dequeRotations]
-    have h := shape_dequeStep op key t
-    have h1 : (dequeStep op key t).1 = (dequeStep op () (shape t)).1 := congrArg Prod.fst h
-    have h2 : shape (dequeStep op key t).2 = (dequeStep op () (shape t)).2 := congrArg Prod.snd h
-    rw [h1, ih, h2]
+    simp only [keyedDequeRotations, List.map_cons, dequeRotations, ih]
+    rw [shape_dequeStep_rotations, shape_dequeStep_tree]
 
 /-- Keyed `keyedDequeCost` depends only on the tree shape and operation words. -/
 theorem keyedDequeCost_eq (t : BinaryTree α) (ops : List (KeyedOp α)) :
@@ -682,10 +688,8 @@ theorem keyedDequeCost_eq (t : BinaryTree α) (ops : List (KeyedOp α)) :
   induction ops generalizing t with
   | nil => rfl
   | cons o ops ih =>
-    rcases o with ⟨op, key⟩
-    simp only [keyedDequeCost, List.map_cons, dequeCost]
-    have h : shape (dequeStep op key t).2 = (dequeStep op () (shape t)).2 :=
-      congrArg Prod.snd (shape_dequeStep op key t)
-    rw [shape_dequeStepCost, ih, h]
+    simp only [keyedDequeCost, List.map_cons, dequeCost, ih, shape_dequeStep_tree]
+    cases o.op <;> cases t <;>
+      first | rfl | exact congrArg (· + 1 + dequeCost _ _) (shape_dequeStep_rotations ..)
 
 end Cslib.DataStructure.SplayTree.Deque

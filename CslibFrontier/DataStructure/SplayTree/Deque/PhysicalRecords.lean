@@ -56,7 +56,7 @@ structure Lift (s : Finset (Fin n)) (ops : List (KeyedOp (Fin n))) (u : Finset �
   /-- Valid signed lifetime trace. -/
   labeled : Labeled u rs
   /-- Order-isomorphic synchronization with the physical execution. -/
-  same : Synchronized s ops u (rs.map fun r => ⟨r.op, r.key⟩)
+  same : Synchronized s ops u (rs.map LifetimeRow.cmd)
 
 namespace Lift
 
@@ -76,12 +76,12 @@ theorem length_eq : ops.length = rs.length := by
 
 /-- Physical keys active during operation `i`. -/
 @[expose] def activeKeys (i : Fin rs.length) : Finset (Fin n) :=
-  live (before s ops i) (L.atOp i)
+  (L.atOp i).live (before s ops i)
 
 include L in
 private theorem targetLive (i : Fin rs.length) :
-    live (before u (rs.map fun r => ⟨r.op, r.key⟩) i)
-      ((rs.map fun r => ⟨r.op, r.key⟩)[i.val]'(by simp)) = rs[i].live := by
+    ((rs.map LifetimeRow.cmd)[i.val]'(by simp)).live
+      (before u (rs.map LifetimeRow.cmd) i) = rs[i].live := by
   rw [before_of_labeled L.labeled i i.isLt, List.getElem_map]
   rfl
 
@@ -92,7 +92,7 @@ noncomputable def label (i : Fin rs.length) : L.activeKeys i ≃o rs[i].live :=
 
 private theorem label_endpoint (i : Fin rs.length) :
     (L.label i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩).val = rs[i].key :=
-  (L.same.endpoint i (L.length_eq.symm ▸ i.isLt)).trans (by simp)
+  (L.same.endpoint i (L.length_eq.symm ▸ i.isLt)).trans (by simp [LifetimeRow.cmd])
 
 /-- Split-column index in `Fin rs.length` assigned to active physical key `x` at row `i`. -/
 @[expose] noncomputable def column (i : Fin rs.length) (x : L.activeKeys i) : Fin rs.length :=
@@ -179,30 +179,30 @@ private theorem core_of_fits {i j : Fin rs.length} (hij : i < j) (x : L.activeKe
   | false =>
     change rs[i.val].op.isPush = false at hp
     exact .inl (Finset.mem_erase.mp (show (L.label i x).val ∈ rs[i].before.erase rs[i].key by
-      simpa [LifetimeRow.after, hp] using hnext)).1
+      simpa [LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp] using hnext)).1
 
 private theorem physical_of_fits {i j : Fin rs.length} (hij : i < j) (x : L.activeKeys i)
     (hf : Fits (L.label i x).val (rs.length - j.val)) :
     ∃ y : before s ops j, y.val = x.val ∧ (L.same.stateEquiv j y).val = (L.label i x).val := by
   let o := L.same.rowEquiv i (L.length_eq.symm ▸ i.isLt)
   let lj := (L.label i x).val
-  have surv : Survives u (rs.map fun r => ⟨r.op, r.key⟩) lj (time i) j := by
+  have surv : Survives u (rs.map LifetimeRow.cmd) lj (time i) j := by
     refine ⟨by unfold time; exact_mod_cast Nat.add_lt_add_right hij 1, ?_⟩
     intro k hkj hlo
     rw [before_of_labeled L.labeled k (lt_of_le_of_lt hkj j.isLt)]
     apply L.labeled.before_of_live i k (by unfold time at hlo; omega) (by omega)
       (L.label i x).property
     exact hf.mono (by omega)
-  have hj' : j.val < (rs.map fun r => KeyedOp.mk r.op r.key).length := by simp
+  have hj' : j.val < (rs.map LifetimeRow.cmd).length := by simp
   let w := L.same.stateEquiv j
-  let v : before u (rs.map fun r => ⟨r.op, r.key⟩) j := ⟨lj, surv.2 j le_rfl surv.1⟩
+  let v : before u (rs.map LifetimeRow.cmd) j := ⟨lj, surv.2 j le_rfl surv.1⟩
   let y := w.symm v
   refine ⟨y, ?_, congrArg Subtype.val (w.apply_symm_apply v)⟩
   have hcont := L.same.symm.row_to_upper (x := lj) hij hj' le_rfl surv (o x).property
   have er : L.same.symm.rowEquiv i (by simp) = o.symm := Subsingleton.elim _ _
   have es : L.same.symm.stateEquiv j = w.symm := Subsingleton.elim _ _
   rw [er, es] at hcont
-  let x' : live (before s ops i.val) (ops[i.val]'(L.length_eq.symm ▸ i.isLt)) := x
+  let x' : (ops[i.val]'(L.length_eq.symm ▸ i.isLt)).live (before s ops i.val) := x
   have hcont' : (o.symm (o x')).val = y.val := hcont
   exact hcont'.symm.trans (congrArg Subtype.val (o.symm_apply_apply x'))
 

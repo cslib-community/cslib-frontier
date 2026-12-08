@@ -71,19 +71,19 @@ private theorem sampleTreeHistory_eq :
   exact Finset.image_id
 
 private instance instDecidableAllowedFin {n : ℕ} (s : Finset (Fin n)) (o : KeyedOp (Fin n)) :
-    Decidable (Physical.Allowed s o) :=
+    Decidable (o.Allowed s) :=
   decidable_of_iff
     ((o.key ∈ s ↔ o.op.isPush = false) ∧
-      (o.op.isMin = true → ∀ z ∈ Physical.live s o, o.key ≤ z) ∧
-      (o.op.isMin = false → ∀ z ∈ Physical.live s o, z ≤ o.key))
+      (o.op.isMin = true → ∀ z ∈ o.live s, o.key ≤ z) ∧
+      (o.op.isMin = false → ∀ z ∈ o.live s, z ≤ o.key))
     ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 private def decidableLegalFin {n : ℕ} :
     ∀ (s : Finset (Fin n)) (ops : List (KeyedOp (Fin n))), Decidable (Physical.Legal s ops)
   | _, [] => isTrue trivial
   | s, o :: ops =>
-    let _ := decidableLegalFin (Physical.next s o) ops
-    inferInstanceAs (Decidable (Physical.Allowed s o ∧ Physical.Legal (Physical.next s o) ops))
+    let _ := decidableLegalFin (o.next s) ops
+    inferInstanceAs (Decidable (o.Allowed s ∧ Physical.Legal (o.next s) ops))
 
 private instance instDecidableLegalFin {n : ℕ} (s : Finset (Fin n))
     (ops : List (KeyedOp (Fin n))) : Decidable (Physical.Legal s ops) :=
@@ -98,9 +98,9 @@ example : [0, 1, 2, 3, 4].map pattern24315 = [1, 3, 2, 0, 4] := by
 
 example :
     dequeStep .popMin 0 sampleLeftTree =
-      (4, .node 3 (.node 1 .nil (.node 2 .nil .nil)) (.node 4 .nil .nil)) ∧
+      ⟨.node 3 (.node 1 .nil (.node 2 .nil .nil)) (.node 4 .nil .nil), 4⟩ ∧
     dequeStep .popMax 0 sampleRightTree =
-      (4, .node 1 (.node 0 .nil .nil) (.node 3 (.node 2 .nil .nil) .nil)) :=
+      ⟨.node 1 (.node 0 .nil .nil) (.node 3 (.node 2 .nil .nil) .nil), 4⟩ :=
   ⟨rfl, rfl⟩
 
 /-! ### Concrete `Legal`, `dequeCost`, and `dequeRotations` -/
@@ -117,7 +117,7 @@ example :
     keyedDequeCost sampleRightTree (sampleOps.map fun op => ⟨op, 99⟩) = 11 ∧
     keyedDequeRotations sampleLeftTree (sampleOps.map fun op => ⟨op, 99⟩) = 5 ∧
     keyedDequeCost sampleLeftTree (sampleOps.map fun op => ⟨op, 99⟩) = 13 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, dequeRotations_eq_rotations _ _, dequeCost_eq_cost _ _, rfl, rfl, rfl, rfl⟩
 
 /-! ### Concrete keyed Greedy deque through `Greedy.treeHistory` -/
 

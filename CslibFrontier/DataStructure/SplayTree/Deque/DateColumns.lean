@@ -277,8 +277,9 @@ theorem marked_nonrequest {path : List (Entry ℤ)} {x : Fin n} (hx : x ∈ (E.r
 private theorem survives {k : ℤ} (hk : k ∈ r.after) : k ≠ r.key ∨ r.op.isPush = true := by
   cases hp : r.op.isPush
   · exact .inl (by
-      simpa [LifetimeRow.after, hp] using (Finset.mem_erase.mp
-        (show k ∈ r.before.erase r.key by simpa [LifetimeRow.after, hp] using hk)).1)
+      simpa [LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp] using (Finset.mem_erase.mp
+        (show k ∈ r.before.erase r.key by
+          simpa [LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp] using hk)).1)
   · exact .inr rfl
 
 /-- Batch row insertion of `(E.record path).marks` at time `t` preserves `DateColumns.Agrees`. -/

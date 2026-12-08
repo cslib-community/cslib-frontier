@@ -24,10 +24,11 @@ histories (`LifetimeRow`, `EndpointData`, `Labeled`), and the geometric address 
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Deque.DequeOp`, `KeyedOp`, `Legal`, `finalCount`, `pushCount`,
-  `drain`: deque operation syntax, keyed commands, size-based legality, and draining suffix.
-* `Cslib.DataStructure.SplayTree.Deque.LifetimeRow`, `Fits`, `EndpointData`, `Labeled`:
-  signed lifetime labeling by remaining rows at deletion.
+* `Cslib.DataStructure.SplayTree.Deque.DequeOp`, `KeyedOp`, `KeyedOp.live`, `KeyedOp.next`,
+  `KeyedOp.Allowed`, `Legal`, `finalCount`, `pushCount`, `drain`: deque operation syntax, keyed
+  commands with endpoint legality, size-based legality, and draining suffix.
+* `Cslib.DataStructure.SplayTree.Deque.LifetimeRow`, `LifetimeRow.cmd`, `Fits`, `EndpointData`,
+  `Labeled`: signed lifetime labeling by remaining rows at deletion.
 * `Cslib.DataStructure.SplayTree.Deque.addresses`, `coreAddress`, `Labeled.book`,
   `Labeled.request`, `Labeled.accesses`: order-isomorphic column encoding of raw timestamps.
 * `Cslib.DataStructure.SplayTree.Deque.pattern24315`: permutation pattern `24315` on `Fin 5`.
@@ -79,13 +80,43 @@ namespace DequeOp
 
 end DequeOp
 
-/-- A physical deque operation paired with its key. -/
+/-- A physical deque operation paired with its key. On splay executions (`dequeStep`,
+`keyedDequeRotations`, `keyedDequeCost`), pushes insert `key` whereas pops ignore `key` and pop
+the tree's minimum or maximum node directly; on physical traces (`KeyedOp.Allowed`,
+`Physical.Legal`), `KeyedOp.Allowed` constrains `key` to the active endpoint of `o.live s`. -/
 structure KeyedOp (α : Type*) where
   /-- The endpoint operation (`pushMin`, `pushMax`, `popMin`, or `popMax`). -/
   op : DequeOp
-  /-- The physical key being pushed or popped. -/
+  /-- The physical key being pushed (and tracked at the popped endpoint by `KeyedOp.Allowed`). -/
   key : α
   deriving Repr, DecidableEq
+
+namespace KeyedOp
+
+section Transitions
+
+variable {α : Type*} [DecidableEq α]
+
+/-- Keys active during a single keyed operation `o` on live set `s`. -/
+@[expose] def live (o : KeyedOp α) (s : Finset α) : Finset α :=
+  insert o.key s
+
+/-- Live set immediately after executing keyed operation `o` on `s`. -/
+@[expose] def next (o : KeyedOp α) (s : Finset α) : Finset α :=
+  if o.op.isPush then insert o.key s else s.erase o.key
+
+/-- Endpoint legality conditions for keyed operation `o` on live set `s`. -/
+structure Allowed [LE α] (o : KeyedOp α) (s : Finset α) : Prop where
+  /-- Pushes introduce a key outside `s`; pops remove a key already in `s`. -/
+  membership : o.key ∈ s ↔ o.op.isPush = false
+  /-- Minimum-end operations act on the least element of `o.live s`. -/
+  min_le : o.op.isMin = true → ∀ z ∈ o.live s, o.key ≤ z
+  /-- Maximum-end operations act on the greatest element of `o.live s`. -/
+  le_max : o.op.isMin = false → ∀ z ∈ o.live s, z ≤ o.key
+
+end Transitions
+
+end KeyedOp
 
 /-- Legality of a deque operation sequence starting from `n` live elements: pops never occur on
 an empty deque. -/
@@ -164,13 +195,17 @@ structure LifetimeRow where
 
 namespace LifetimeRow
 
+/-- View this signed lifetime row as a `KeyedOp ℤ`. -/
+@[expose] def cmd (r : LifetimeRow) : KeyedOp ℤ :=
+  ⟨r.op, r.key⟩
+
 /-- Signed labels active during this row (the incoming live set together with `key`). -/
 @[expose] def live (r : LifetimeRow) : Finset ℤ :=
-  insert r.key r.before
+  r.cmd.live r.before
 
 /-- Signed labels remaining live immediately after this row. -/
 @[expose] def after (r : LifetimeRow) : Finset ℤ :=
-  if r.op.isPush then insert r.key r.before else r.before.erase r.key
+  r.cmd.next r.before
 
 /-- Two adjacent addresses per lifetime key, placing the birth address before the death address. -/
 @[expose] def raw (r : LifetimeRow) : ℤ :=
@@ -189,12 +224,8 @@ theorem Fits.mono {k : ℤ} {s t : ℕ} (h : Fits k s) (hst : s ≤ t) : Fits k 
 
 /-- Local validity of a signed `LifetimeRow` when `t` rows remain after it. -/
 structure EndpointData (r : LifetimeRow) (t : ℕ) : Prop where
-  /-- Pushes introduce a fresh label; pops remove an existing label. -/
-  membership : r.key ∈ r.before ↔ r.op.isPush = false
-  /-- Minimum-end operations act on the least label in `r.live`. -/
-  min_le : r.op.isMin = true → ∀ z ∈ r.live, r.key ≤ z
-  /-- Maximum-end operations act on the greatest label in `r.live`. -/
-  le_max : r.op.isMin = false → ∀ z ∈ r.live, z ≤ r.key
+  /-- Keyed endpoint legality (`r.cmd.Allowed r.before`). -/
+  allowed : r.cmd.Allowed r.before
   /-- All active labels fit within `[-(t + 1), t + 1]`. -/
   bounds : ∀ z ∈ r.live, Fits z (t + 1)
   /-- Deleted labels are stamped with `-(t + 1)` on `popMin` and `+(t + 1)` on `popMax`. -/
@@ -232,13 +263,17 @@ private theorem birthRow {s : Finset ℤ} {rs : List LifetimeRow} (hs : Labeled 
     (hl : op.isMin = true → ∀ z ∈ s, k ≤ z)
     (hr : op.isMin = false → ∀ z ∈ s, z ≤ k) :
     Labeled (s.erase k) (birth op k s :: rs) := by
-  have hlive : (birth op k s).live = s := by simp [birth, LifetimeRow.live, hk]
-  have ha : (birth op k s).after = s := by simp [birth, LifetimeRow.after, hp, hk]
+  have hlive : (birth op k s).live = s := by
+    simp [birth, LifetimeRow.live, LifetimeRow.cmd, KeyedOp.live, hk]
+  have ha : (birth op k s).after = s := by
+    simp [birth, LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp, hk]
   apply Labeled.cons (r := birth op k s) _ (ha.symm ▸ hs)
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp [birth, hp]
-  · rw [hlive]; exact hl
-  · rw [hlive]; exact hr
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  · simp [birth, LifetimeRow.cmd, hp]
+  · change op.isMin = true → ∀ z ∈ (birth op k s).live, k ≤ z
+    rw [hlive]; exact hl
+  · change op.isMin = false → ∀ z ∈ (birth op k s).live, z ≤ k
+    rw [hlive]; exact hr
   · rw [hlive]
     exact fun z hz => (hs.bounds z hz).mono (by omega)
   · simp [birth, hp]
@@ -251,11 +286,13 @@ private theorem deathRow {s : Finset ℤ} {rs : List LifetimeRow} (hs : Labeled 
     unfold Fits
     split at hk <;> omega
   have fresh : k ∉ s := fun e => hnot (hs.bounds k e)
-  have ha : (death op k s).after = s := by simp [death, LifetimeRow.after, hp, fresh]
+  have ha : (death op k s).after = s := by
+    simp [death, LifetimeRow.after, LifetimeRow.cmd, KeyedOp.next, hp, fresh]
   refine ⟨fresh, Labeled.cons (r := death op k s) ?_ (ha.symm ▸ hs)⟩
-  have hlive : (death op k s).live = insert k s := by simp [death, LifetimeRow.live]
-  refine ⟨by simp [death, hp], ?_, ?_, ?_, fun _ => hk⟩
-  · change op.isMin = true → _
+  have hlive : (death op k s).live = insert k s := by
+    simp [death, LifetimeRow.live, LifetimeRow.cmd, KeyedOp.live]
+  refine ⟨⟨by simp [death, LifetimeRow.cmd, hp], ?_, ?_⟩, ?_, fun _ => hk⟩
+  · change op.isMin = true → ∀ z ∈ (death op k s).live, k ≤ z
     intro hm z hz
     rw [hlive, Finset.mem_insert] at hz
     rcases hz with rfl | hz
@@ -264,7 +301,7 @@ private theorem deathRow {s : Finset ℤ} {rs : List LifetimeRow} (hs : Labeled 
       simp only [hm, ↓reduceIte] at hk
       change k ≤ z
       omega
-  · change op.isMin = false → _
+  · change op.isMin = false → ∀ z ∈ (death op k s).live, z ≤ k
     intro hm z hz
     rw [hlive, Finset.mem_insert] at hz
     rcases hz with rfl | hz
@@ -323,7 +360,8 @@ theorem EndpointData.next {r : LifetimeRow} {t : ℕ} (v : EndpointData r t)
     {k : ℤ} (hk : k ∈ r.live) : k ∈ r.after ∨ ¬ Fits k t := by
   by_cases hp : r.op.isPush = true
   · left
-    simpa [LifetimeRow.after, hp, LifetimeRow.live] using hk
+    simpa [LifetimeRow.after, LifetimeRow.live, LifetimeRow.cmd, KeyedOp.next, KeyedOp.live, hp]
+      using hk
   · have hpop : r.op.isPush = false := Bool.eq_false_iff.mpr hp
     by_cases he : k = r.key
     · right
@@ -331,7 +369,8 @@ theorem EndpointData.next {r : LifetimeRow} {t : ℕ} (v : EndpointData r t)
       unfold Fits
       split <;> omega
     · left
-      simpa [LifetimeRow.live, LifetimeRow.after, hpop, he] using hk
+      simpa [LifetimeRow.live, LifetimeRow.after, LifetimeRow.cmd, KeyedOp.live, KeyedOp.next,
+        hpop, he] using hk
 
 namespace Labeled
 
@@ -389,9 +428,10 @@ private theorem death_from_start (h : Labeled s rs) {k : ℤ} (hk : k ∈ s) :
   | nil => simp at hk
   | @cons r rs v _ ih =>
     by_cases he : r.key = k
-    · exact ⟨r, by simp, he, v.membership.mp (he ▸ hk)⟩
+    · exact ⟨r, by simp, he,
+        v.allowed.membership.mp (show r.cmd.key ∈ r.before by simpa [LifetimeRow.cmd, he] using hk)⟩
     · have hn : k ∈ r.after := by
-        unfold LifetimeRow.after
+        unfold LifetimeRow.after LifetimeRow.cmd KeyedOp.next
         split <;> simp [hk, Ne.symm he]
       obtain ⟨d, hd, hdk, hdop⟩ := ih hn
       exact ⟨d, List.mem_cons_of_mem _ hd, hdk, hdop⟩
@@ -414,7 +454,7 @@ private theorem raw_injective (h : Labeled s rs) (i j : ℕ) (hij : i < j) (hj :
   have hbefore : b.key ∈ b.before := by
     rw [← hk]
     exact h.before_of_live i j hij hj haLive (hk ▸ hbfit)
-  have hbpop := (h.atRow j hj).membership.mp hbefore
+  have hbpop := (h.atRow j hj).allowed.membership.mp hbefore
   have hapop : a.op.isPush = false := by
     unfold LifetimeRow.raw at he
     change b.op.isPush = false at hbpop
@@ -457,17 +497,17 @@ private theorem excludesFive (h : Labeled s rs) (i j k l m : Fin rs.length)
   have jb : j.val < k.val := hjk
   by_cases hp : c.op.isPush = true
   · have fresh : c.key ∉ c.before := fun hmem => by
-      have hpop : c.op.isPush = false := v.membership.mp hmem
+      have hpop : c.op.isPush = false := v.allowed.membership.mp hmem
       simp [hp] at hpop
     by_cases hmin : c.op.isMin = true
     · have hfa : Fits a.key (rs.length - k.val) := by unfold Fits at *; omega
       have hab := h.before_of_live i k ia k.isLt (Finset.mem_insert_self a.key a.before) hfa
-      have ha' := v.min_le hmin a.key (Finset.mem_insert_of_mem hab)
+      have ha' := v.allowed.min_le hmin a.key (Finset.mem_insert_of_mem hab)
       change c.key ≤ a.key at ha'
       exact fresh ((show a.key = c.key by omega) ▸ hab)
     · have hfb : Fits b.key (rs.length - k.val) := by unfold Fits at *; omega
       have hbb := h.before_of_live j k jb k.isLt (Finset.mem_insert_self b.key b.before) hfb
-      have hb' := v.le_max (Bool.eq_false_iff.mpr hmin) b.key (Finset.mem_insert_of_mem hbb)
+      have hb' := v.allowed.le_max (Bool.eq_false_iff.mpr hmin) b.key (Finset.mem_insert_of_mem hbb)
       change b.key ≤ c.key at hb'
       exact fresh ((show b.key = c.key by omega) ▸ hbb)
   · have hdel := v.deletion (Bool.eq_false_iff.mpr hp)
@@ -524,13 +564,16 @@ private theorem death_of_live (h : Labeled s rs) (i : ℕ) (hi : i < rs.length) 
     | zero =>
       change k ∈ r.live at hk
       by_cases hp : r.op.isPush = true
-      · have hnext : k ∈ r.after := by simpa [LifetimeRow.after, hp, LifetimeRow.live] using hk
+      · have hnext : k ∈ r.after := by
+          simpa [LifetimeRow.after, LifetimeRow.live, LifetimeRow.cmd, KeyedOp.next, KeyedOp.live,
+            hp] using hk
         obtain ⟨d, hd, hdk, hp⟩ := ht.death_from_start hnext
         exact ⟨d, List.mem_cons_of_mem _ hd, hdk, hp⟩
       · by_cases he : r.key = k
         · exact ⟨r, by simp, he, Bool.eq_false_iff.mpr hp⟩
         · have hnext : k ∈ r.after := by
-            simpa [LifetimeRow.after, hp, LifetimeRow.live, Ne.symm he] using hk
+            simpa [LifetimeRow.after, LifetimeRow.live, LifetimeRow.cmd, KeyedOp.next, KeyedOp.live,
+              hp, Ne.symm he] using hk
           obtain ⟨d, hd, hdk, hp⟩ := ht.death_from_start hnext
           exact ⟨d, List.mem_cons_of_mem _ hd, hdk, hp⟩
 

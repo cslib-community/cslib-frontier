@@ -256,9 +256,11 @@ register_result "splay-bst-deque-linear" where
     dequeCost t ops ≤ C * (t.numNodes + ops.length) and dequeRotations t ops ≤ C * \
     (t.numNodes + ops.length), with keyed versions keyedDequeCost t ops and \
     keyedDequeRotations t ops ≤ C * (t.numNodes + ops.length) for any t : BinaryTree α and \
-    ops : List (KeyedOp α) satisfying Legal t.numNodes (ops.map KeyedOp.op). Execution is \
-    defined directly via SplayTree.splayMin and SplayTree.splayMax; extends the source's \
-    shape-only bounds to arbitrary keyed trees."
+    ops : List (KeyedOp α) satisfying Legal t.numNodes (ops.map KeyedOp.op). Execution \
+    (dequeStep returning SplayTree.SplayResult) is defined directly via SplayTree.splayMin and \
+    SplayTree.splayMax; extends the source's shape-only bounds to arbitrary keyed trees (pushes \
+    insert KeyedOp.key, pops ignore KeyedOp.key and pop the tree's minimum or maximum node, and \
+    the shape legality domain is weaker than KeyedOp.Allowed)."
 
 open Cslib.DataStructure.SplayTree.Deque.Greedy in
 register_result "greedy-bst-deque-linear" where

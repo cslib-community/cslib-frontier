@@ -139,7 +139,7 @@ private theorem raw_mem (i : Fin ops.length) : ops[i].key ∈ touches s H ops i 
   mem_row.mpr (.inl rfl)
 
 private theorem live (i : Fin ops.length) :
-    touches s H ops i ⊆ Physical.live (before s ops i) ops[i] := by
+    touches s H ops i ⊆ ops[i].live (before s ops i) := by
   intro x hx
   rcases mem_row.mp hx with rfl | ⟨_, _, surv, _⟩
   · exact Finset.mem_insert_self ..

@@ -25,7 +25,10 @@ Adapted from [Zhou2026DynamicallySuboptimal]:
 https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
 (definitions at lines 24–66 and 232–305, theorems `Abstract.splay_deque_linear` at lines 444–447
 and `Abstract.splay_deque_rotations_linear` at lines 449–452; bridged directly to
-`SplayTree.splayMin`/`SplayTree.splayMax` and extended with keyed variants on any `BinaryTree α`).
+`SplayTree.splayMin`/`SplayTree.splayMax` and extended with keyed variants on any `BinaryTree α`,
+where pushes insert `KeyedOp.key`, pops ignore `KeyedOp.key` and pop the tree endpoint, and the
+guard `Legal t.numNodes (ops.map KeyedOp.op)` is the shape-only legality domain rather than
+`KeyedOp.Allowed`).
 
 ## Main results
 
@@ -36,7 +39,8 @@ and `Abstract.splay_deque_rotations_linear` at lines 449–452; bridged directly
   for `dequeRotations t ops` (defined via `SplayTree.splayMin` and `SplayTree.splayMax`).
 * `Cslib.DataStructure.SplayTree.Deque.exists_keyed_splay_dequeCost_linear`,
   `Cslib.DataStructure.SplayTree.Deque.exists_keyed_splay_dequeRotations_linear`: keyed versions
-  on any `t : BinaryTree α` under `Legal t.numNodes (ops.map KeyedOp.op)`.
+  on any `t : BinaryTree α` under shape legality `Legal t.numNodes (ops.map KeyedOp.op)` (pops
+  act directly on the tree endpoint and ignore `KeyedOp.key`).
 -/
 
 public section
@@ -55,9 +59,9 @@ private theorem records_for_labels {n : ℕ} (c : DateColumns n)
       MarkedRow.Certified past t (potential u) records ∧
       (records.map fun r => c.address r.request) = rs.map LifetimeRow.raw ∧
       (records.map fun r => r.marks.card).sum =
-        ((stampedRun t u (rs.map fun r => ⟨r.op, r.key⟩)).map fun v => v.path.length).sum := by
+        ((stampedRun t u (rs.map LifetimeRow.cmd)).map fun v => v.path.length).sum := by
   induction h generalizing t u past with
-  | nil => exact ⟨[], trivial, rfl, rfl⟩
+  | nil => exact ⟨[], trivial, rfl, by simp⟩
   | @cons r tail hd ht ih =>
     obtain ⟨E⟩ := encodes r (by simp)
     let v := stampedStep r.op r.key t u
@@ -89,7 +93,7 @@ private theorem records_for_labels {n : ℕ} (c : DateColumns n)
       exact (Nat.mul_le_mul_left 2 (Nat.add_le_add_right hch _)).trans (hcard ▸ step.balance)
     · simpa only [List.map_cons, haddr, List.cons.injEq, and_true, m,
         DateColumns.RowEncoding.record] using E.request_address
-    · simp only [List.map_cons, List.sum_cons, stampedRun]
+    · simp only [List.map_cons, List.sum_cons, LifetimeRow.cmd, stampedRun_cons]
       exact congrArg₂ (· + ·) hcard hsum
 
 private theorem full_drain_bound {s : Finset ℤ} {rs : List LifetimeRow} (h : Labeled s rs)
@@ -162,7 +166,9 @@ private theorem numNodes_shape {α : Type*} (t : BinaryTree α) :
   | node _ l r ihl ihr => exact congrArg (· + 1) (congrArg₂ (· + ·) ihl ihr)
 
 /-- Keyed linear search-path cost bound for `SplayTree.splayMin`/`SplayTree.splayMax` deque
-execution on any `t : BinaryTree α` whose operation sequence satisfies `Legal`. -/
+execution on any `t : BinaryTree α` whose projected operation word satisfies shape legality
+`Legal t.numNodes (ops.map KeyedOp.op)` (strictly weaker than `KeyedOp.Allowed`: pushes insert
+`KeyedOp.key`, while pops ignore `KeyedOp.key` and pop the tree's minimum or maximum node). -/
 theorem exists_keyed_splay_dequeCost_linear :
     ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (KeyedOp α)),
       Legal t.numNodes (ops.map KeyedOp.op) →
@@ -175,7 +181,9 @@ theorem exists_keyed_splay_dequeCost_linear :
   simpa only [hshape, List.length_map] using hC (shape t) (ops.map KeyedOp.op) hlegal
 
 /-- Keyed linear rotation bound for `SplayTree.splayMin`/`SplayTree.splayMax` deque execution on
-any `t : BinaryTree α` whose operation sequence satisfies `Legal`. -/
+any `t : BinaryTree α` whose projected operation word satisfies shape legality
+`Legal t.numNodes (ops.map KeyedOp.op)` (pushes insert `KeyedOp.key`, while pops ignore
+`KeyedOp.key` and pop the tree's minimum or maximum node). -/
 theorem exists_keyed_splay_dequeRotations_linear :
     ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (KeyedOp α)),
       Legal t.numNodes (ops.map KeyedOp.op) →

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.SplayTree.Basic
-public import CslibFrontier.DataStructure.SearchTree.Traversal
+public import CslibFrontier.DataStructure.SplayTree.StampedSplay
 
 /-!
 # Date-stamped endpoint splaying and bridge to `SplayTree.splayMin`/`splayMax`
@@ -297,25 +296,30 @@ structure Entry (α : Type*) where
 @[expose] def MinSpine.stampedAfter (s : MinSpine (Entry α)) (now : ℕ) : BinaryTree (Entry α) :=
   rebuild (Entry.stamp now true) (Entry.stamp now false) s.right s.frames
 
+/-- Embed a left-path `Deque.Frame α` into `Stamped.Frame α`. -/
+private def Frame.toStamped (fr : Frame α) : Stamped.Frame α :=
+  ⟨true, fr.entry, fr.right⟩
+
+private theorem plug_eq_stamped_plug (t : BinaryTree α) (fs : List (Frame α)) :
+    plug t fs = Stamped.plug t (fs.map Frame.toStamped) := by
+  induction fs generalizing t with
+  | nil => rfl
+  | cons f fs ih =>
+    rcases f with ⟨a, r⟩
+    exact ih (.node a t r)
+
 /-- Number of live eligibility flags available to pay for subsequent tied touches. -/
-@[expose] def potential : BinaryTree (Entry α) → ℕ
-  | .nil => 0
-  | .node a l r => a.eligible.toNat + potential l + potential r
+@[expose] def potential : BinaryTree (Entry α) → ℕ :=
+  Stamped.treeFlagSum Entry.eligible
 
 /-- Number of eligible entries along a path `p`. -/
-@[expose] def pathFlags (p : List (Entry α)) : ℕ :=
-  (p.map fun e => e.eligible.toNat).sum
+@[expose] def pathFlags : List (Entry α) → ℕ :=
+  Stamped.listFlagSum Entry.eligible
 
 /-- Number of eligible entries on `p` equals `pathFlags p`. -/
 theorem length_filter_eligible (p : List (Entry α)) :
-    (p.filter Entry.eligible).length = pathFlags p := by
-  induction p with
-  | nil => rfl
-  | cons v vs ih => cases h : v.eligible <;> simp_all [pathFlags, Nat.add_comm]
-
-private def hanging : List (Frame (Entry α)) → ℕ
-  | [] => 0
-  | ⟨_, r⟩ :: fs => potential r + hanging fs
+    (p.filter Entry.eligible).length = pathFlags p :=
+  (Stamped.listFlagSum_eq_length_filter Entry.eligible p).symm
 
 /-- Mirroring preserves potential. -/
 @[simp] theorem potential_mirror (t : BinaryTree (Entry α)) :
@@ -323,31 +327,33 @@ private def hanging : List (Frame (Entry α)) → ℕ
   induction t with
   | nil => rfl
   | node a l r hl hr =>
-    simp only [mirror, potential, hl, hr]
+    simp only [potential, Stamped.treeFlagSum, mirror] at hl hr ⊢
     omega
 
 private theorem potential_plug (t : BinaryTree (Entry α)) (fs : List (Frame (Entry α))) :
-    potential (plug t fs) = potential t + pathFlags (fs.map Frame.entry) + hanging fs := by
-  induction fs generalizing t with
-  | nil => simp [plug, pathFlags, hanging]
-  | cons f fs ih =>
-    rcases f with ⟨a, r⟩
-    simp only [plug, ih, potential, List.map_cons, pathFlags, List.sum_cons, hanging]
-    omega
+    potential (plug t fs) = potential t + pathFlags (fs.map Frame.entry) +
+      Stamped.offFlagSum Entry.eligible (fs.map Frame.toStamped) := by
+  rw [plug_eq_stamped_plug]
+  simpa [potential, pathFlags, List.map_map, Function.comp_def, Frame.toStamped] using
+    Stamped.treeFlagSum_plug Entry.eligible t (fs.map Frame.toStamped)
 
 private theorem potential_rebuild (now : ℕ) (t : BinaryTree (Entry α))
     (fs : List (Frame (Entry α))) :
     potential (rebuild (Entry.stamp now true) (Entry.stamp now false) t fs) =
-      potential t + hanging fs + (fs.length + 1) / 2 := by
+      potential t + Stamped.offFlagSum Entry.eligible (fs.map Frame.toStamped) +
+        (fs.length + 1) / 2 := by
   induction t, fs using rebuild.induct (Entry.stamp now true) (Entry.stamp now false) with
-  | case1 t => simp [rebuild, hanging]
+  | case1 t => simp [rebuild, Stamped.offFlagSum]
   | case2 t a r =>
-    simp only [rebuild, potential, Entry.stamp, Bool.toNat_true, hanging, List.length_singleton]
+    simp only [rebuild, potential, Stamped.treeFlagSum, Entry.stamp, Bool.toNat_true,
+      Stamped.offFlagSum, Frame.toStamped, List.map_singleton, List.sum_singleton,
+      List.length_singleton]
     omega
   | case3 t a r b s fs ih =>
     simp only [rebuild]
     rw [ih]
-    simp only [potential, Entry.stamp, Bool.toNat_true, Bool.toNat_false, hanging, List.length_cons]
+    simp only [potential, Stamped.treeFlagSum, Entry.stamp, Bool.toNat_true, Bool.toNat_false,
+      Stamped.offFlagSum, Frame.toStamped, List.map_cons, List.sum_cons, List.length_cons]
     omega
 
 /-- Exact potential balance on a pop step: at most half the path receives new flags, and every
@@ -356,8 +362,9 @@ theorem MinSpine.potential_balance (s : MinSpine (Entry α)) (now : ℕ) :
     potential (s.stampedAfter now) + pathFlags s.path =
       potential s.before + s.path.length / 2 := by
   simp only [MinSpine.stampedAfter, MinSpine.before, MinSpine.path, potential_rebuild,
-    potential_plug, potential, List.length_cons, List.length_map]
-  simp only [pathFlags, List.map_cons, List.sum_cons]
+    potential_plug]
+  simp only [potential, Stamped.treeFlagSum, pathFlags, Stamped.listFlagSum, List.length_cons,
+    List.length_map, List.map_cons, List.sum_cons]
   omega
 
 /-- Domination invariant: proper descendants are at most as recent as `a`, and a positive tie
@@ -373,23 +380,22 @@ forces `a` to retain its eligibility flag. -/
 
 /-- Every node in `t` has timestamp strictly earlier than `now`. -/
 @[expose] def Older (now : ℕ) (t : BinaryTree (Entry α)) : Prop :=
-  ∀ z ∈ inorder t, z.date < now
+  Stamped.OlderBy Entry.date now t
 
 /-- `Older` is monotone in the timestamp bound. -/
 theorem older_mono {u v : ℕ} {t : BinaryTree (Entry α)} (hu : Older u t) (h : u ≤ v) :
     Older v t :=
-  fun z hz => (hu z hz).trans_le h
+  Stamped.olderBy_mono hu h
 
 /-- `Older t` distributes across a node and its subtrees. -/
 theorem older_node_iff {t : ℕ} {a : Entry α} {l r : BinaryTree (Entry α)} :
-    Older t (.node a l r) ↔ a.date < t ∧ Older t l ∧ Older t r := by
-  simp only [Older, mem_inorder_node]
-  grind
+    Older t (.node a l r) ↔ a.date < t ∧ Older t l ∧ Older t r :=
+  Stamped.olderBy_node_iff
 
 /-- Mirroring preserves `Older now`. -/
 @[simp] theorem older_mirror_iff {now : ℕ} (t : BinaryTree (Entry α)) :
     Older now (mirror t) ↔ Older now t := by
-  simp [Older, inorder_mirror]
+  simp [Older, Stamped.OlderBy, inorder_mirror]
 
 /-- Mirroring preserves `Valid`. -/
 @[simp] theorem valid_mirror_iff (t : BinaryTree (Entry α)) : Valid (mirror t) ↔ Valid t := by
@@ -575,10 +581,6 @@ private def frameOff : List (Frame α) → List α
   | [] => []
   | ⟨_, r⟩ :: fs => inorder r ++ frameOff fs
 
-private theorem swap_blocks (u v w : List α) :
-    (u ++ v ++ w).Perm (v ++ u ++ w) :=
-  List.perm_append_comm.append_right w
-
 private theorem frameKeys_perm (fs : List (Frame α)) :
     (frameKeys fs).Perm (fs.map Frame.entry ++ frameOff fs) := by
   induction fs with
@@ -588,7 +590,9 @@ private theorem frameKeys_perm (fs : List (Frame α)) :
     apply List.Perm.cons a
     apply (ih.append_left (inorder r)).trans
     simpa [List.append_assoc, frameOff] using
-      swap_blocks (inorder r) (fs.map Frame.entry) (frameOff fs)
+      (List.perm_append_comm.append_right (frameOff fs) :
+        (inorder r ++ fs.map Frame.entry ++ frameOff fs).Perm
+          (fs.map Frame.entry ++ inorder r ++ frameOff fs))
 
 /-- Vertices omitted by the left endpoint access, collected from hanging right subtrees. -/
 private def MinSpine.offPath (s : MinSpine α) : List α :=
@@ -601,15 +605,15 @@ private theorem MinSpine.inorder_perm_path_offPath (s : MinSpine α) :
   apply List.Perm.cons s.endpoint
   apply ((frameKeys_perm s.frames).append_left (inorder s.right)).trans
   simpa [List.append_assoc] using
-    swap_blocks (inorder s.right) (s.frames.map Frame.entry) (frameOff s.frames)
+    (List.perm_append_comm.append_right (frameOff s.frames) :
+      (inorder s.right ++ s.frames.map Frame.entry ++ frameOff s.frames).Perm
+        (s.frames.map Frame.entry ++ inorder s.right ++ frameOff s.frames))
 
 /-- When the projected inorder traversal has no duplicate keys, the visited path projection has
 no duplicate keys. -/
 theorem MinSpine.nodup_path (s : MinSpine α) (f : α → β)
-    (h : ((inorder s.before).map f).Nodup) : (s.path.map f).Nodup := by
-  have hn := (s.inorder_perm_path_offPath.map f).nodup_iff.mp h
-  rw [List.map_append, List.nodup_append] at hn
-  exact hn.1
+    (h : ((inorder s.before).map f).Nodup) : (s.path.map f).Nodup :=
+  Stamped.nodup_of_perm_append s.inorder_perm_path_offPath h
 
 private theorem mem_rebuild_source (p g : α → α) (t : BinaryTree α) (fs : List (Frame α))
     {v : α} (hv : v ∈ inorder (rebuild p g t fs)) :
@@ -641,19 +645,10 @@ theorem MinSpine.survivor_date [DecidableEq α] (s : MinSpine (Entry α)) (now :
     (hv : v ∈ inorder (s.stampedAfter now)) :
     ∃ z ∈ inorder s.before, z.key = v.key ∧
       v.date = if v.key ∈ s.path.map Entry.key then now else z.date := by
-  have hperm := s.inorder_perm_path_offPath
-  have hdisj := List.disjoint_of_nodup_append
-    (by simpa only [List.map_append] using (hperm.map Entry.key).nodup_iff.mp hn)
-  have hoff (h : v ∈ s.offPath) : ∃ z ∈ inorder s.before, z.key = v.key ∧
-      v.date = if v.key ∈ s.path.map Entry.key then now else z.date :=
-    ⟨v, hperm.mem_iff.mpr (List.mem_append_right _ h), rfl,
-      (ite_eq_right fun hk => hdisj hk (List.mem_map_of_mem h)).symm⟩
+  apply Stamped.survivor_date_of_perm s.inorder_perm_path_offPath hn
   rcases mem_rebuild_source _ _ _ _ hv with h | h | ⟨u, hu, h⟩
-  · exact hoff (List.mem_append_left _ h)
-  · exact hoff (List.mem_append_right _ h)
-  · have hu' : u ∈ s.path := List.mem_cons_of_mem _ hu
-    have hz : u ∈ inorder s.before := hperm.mem_iff.mpr (List.mem_append_left _ hu')
-    have hk := List.mem_map_of_mem (f := Entry.key) hu'
-    rcases h with rfl | rfl <;> exact ⟨u, hz, rfl, (ite_eq_left hk).symm⟩
+  · exact .inl (List.mem_append_left _ h)
+  · exact .inl (List.mem_append_right _ h)
+  · rcases h with rfl | rfl <;> exact .inr ⟨u, List.mem_cons_of_mem _ hu, rfl, rfl⟩
 
 end Cslib.DataStructure.SplayTree.Deque
