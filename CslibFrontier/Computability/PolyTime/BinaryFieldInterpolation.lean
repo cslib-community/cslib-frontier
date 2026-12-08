@@ -35,6 +35,8 @@ The same conversion allows Horner evaluation directly on the interpolator's outp
 * `Cslib.BinaryField.computableInPolyTime_interpolateWords` certifies the executable
   coefficient-list interpolator.
 * `Cslib.BinaryField.fieldOfBits_evalCoefficientWords` identifies the decoded Horner evaluation.
+* `Cslib.BinaryField.ofCoeffList_nodalWords` identifies the product of linear factors from a node
+  list.
 -/
 
 public section
@@ -98,6 +100,16 @@ private theorem galoisBinaryEquiv_val_bits (tail word : List Bool) :
     galoisBinaryEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat) (word.map Bool.toNat)) =
       BinaryField.fieldOfBits (BinaryField.modulusBasis tail) word := by
   rw [galoisBinaryEquiv_val, map_testBit_zero_map_toNat]
+
+private theorem galoisBinaryEquiv_val_getD_bits (tail : List Bool) (words : List (List Bool))
+    (j : ℕ) :
+    galoisBinaryEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat)
+      ((words.map (List.map Bool.toNat)).getD j [])) =
+      fieldOfBits (modulusBasis tail) (words.getD j []) := by
+  change galoisBinaryEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat)
+    ((words.map (List.map Bool.toNat)).getD j (([] : List Bool).map Bool.toNat))) = _
+  rw [List.getD_map]
+  exact galoisBinaryEquiv_val_bits tail (words.getD j [])
 
 private theorem galoisBinaryEquiv_pval (tail : List Bool) (words : List (List ℕ)) :
     (GaloisRingArith.pval 1 (tail.map Bool.toNat) words).map
@@ -169,6 +181,68 @@ theorem computableInPolyTime_evalCoefficientWords {I : Type} {enc : I ↪ List B
   exact computableInPolyTime_coefficientsToWord.comp (GaloisRingArith.computableInPolyTime_peval
     (const 1) (hword.comp htail) ((map hword).comp hcoefficients) (hword.comp hpoint))
 
+/-- The constant-term-first coefficients of the product of the linear factors at all node
+words, with multiplicity. Nodes use the same modulus-width coordinates as interpolation. -/
+def nodalWords (tail : List Bool) (nodes : List (List Bool)) : List (List Bool) :=
+  let v := nodes.map (List.map Bool.toNat)
+  (GaloisRingArith.basisNum 1 (tail.map Bool.toNat) v v.length).map (List.map (·.testBit 0))
+
+/-- The nodal polynomial has one more coefficient than the number of nodes. -/
+theorem length_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
+    (nodalWords tail nodes).length = nodes.length + 1 := by
+  simp only [nodalWords, List.length_map, GaloisRingArith.length_basisNum, lt_self_iff_false,
+    ↓reduceIte]
+
+/-- The decoded coefficient list is the product of one linear factor per node. -/
+theorem ofCoeffList_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
+    let decode := fieldOfBits (modulusBasis tail)
+    ofCoeffList ((nodalWords tail nodes).map decode) =
+      ∏ j ∈ range nodes.length, (X - C (decode (nodes.getD j []))) := by
+  intro decode
+  let v := nodes.map (List.map Bool.toNat)
+  simp only [nodalWords, List.map_map, Function.comp_def, decode]
+  rw [← galoisBinaryEquiv_pval, GaloisRingArith.pval_basisNum,
+    erase_eq_of_notMem (notMem_range_self : v.length ∉ range v.length), Polynomial.map_prod,
+    show v.length = nodes.length from List.length_map _]
+  apply prod_congr rfl
+  intro j _
+  rw [Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C]
+  change X - C (galoisBinaryEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat)
+    (v.getD j []))) = _
+  rw [galoisBinaryEquiv_val_getD_bits]
+
+/-- Over the binary field, the nodal polynomial vanishes precisely at the decoded nodes. -/
+theorem fieldOfBits_eval_nodalWords_eq_zero_iff (tail : List Bool)
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (nodes : List (List Bool))
+    (point : List Bool) :
+    let decode := fieldOfBits (modulusBasis tail)
+    decode (evalCoefficientWords tail (nodalWords tail nodes) point) = 0 ↔
+      decode point ∈ nodes.map decode := by
+  intro decode
+  dsimp only [decode]
+  rw [fieldOfBits_evalCoefficientWords, ofCoeffList_nodalWords, eval_prod]
+  simp only [prod_eq_zero_iff, mem_range, eval_sub, eval_X, eval_C, sub_eq_zero,
+    List.mem_iff_getElem, List.length_map, List.getElem_map]
+  refine exists_congr fun j => ?_
+  rw [← exists_prop]
+  exact exists_congr fun hj => by rw [List.getD_eq_getElem _ _ hj, eq_comm]
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The nodal coefficient list is computable in polynomial time from the explicit nodes
+and modulus tail. -/
+@[fun_prop]
+theorem computableInPolyTime_nodalWords {I : Type} {enc : I ↪ List Bool}
+    {tail : I → List Bool} {nodes : I → List (List Bool)}
+    (htail : ComputableInPolyTime tail enc encBits)
+    (hnodes : ComputableInPolyTime nodes enc (encList encBits)) :
+    ComputableInPolyTime (fun i => nodalWords (tail i) (nodes i)) enc (encList encBits) := by
+  have hword := computableInPolyTime_boolToNatVector
+  have hnodes' := (map hword).comp hnodes
+  unfold nodalWords
+  exact (map computableInPolyTime_coefficientsToWord).comp
+    (GaloisRingArith.computableInPolyTime_basisNum (const 1) (hword.comp htail)
+      hnodes' hnodes'.length_list')
+
 /-- Interpolate from binary-coordinate node and value words. The modulus is given by its lower
 coefficients with an implicit leading one. Missing values are zero and extra values are
 ignored. The output lists coefficients starting at the constant term. -/
@@ -225,13 +299,7 @@ theorem eval_interpolateWords (tail : List Bool)
   let y := values.map (List.map Bool.toNat)
   let e := galoisBinaryEquiv tail
   have hv : v.length = nodes.length := List.length_map _
-  have hexpand (words : List (List Bool)) (j : ℕ) :
-      e (GaloisRingArith.val 1 fl ((words.map (List.map Bool.toNat)).getD j [])) =
-        decode (words.getD j []) := by
-    change e (GaloisRingArith.val 1 fl ((words.map (List.map Bool.toNat)).getD j
-      (([] : List Bool).map Bool.toNat))) = _
-    rw [List.getD_map]
-    exact galoisBinaryEquiv_val_bits tail (words.getD j [])
+  have hexpand := galoisBinaryEquiv_val_getD_bits tail
   have hinv (j : ℕ) (hj : j < v.length) :
       GaloisRingArith.val 1 fl (GaloisRingArith.basisDen 1 fl v j) *
         GaloisRingArith.val 1 fl (GaloisRingArith.inv 1 fl (GaloisRingArith.basisDen 1 fl v j)) =

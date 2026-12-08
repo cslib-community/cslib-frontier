@@ -30,13 +30,16 @@ example :
       [[false, true], [true]] = [true, true] := rfl
 
 -- Interpolate at zero and the generator of GF(4). Horner returns zero at the node with a
--- missing value and one at the over-width alias of zero.
+-- missing value and one at the over-width alias of zero. The nodal polynomial rejects
+-- the off-grid point one.
 example :
     let coefficients := interpolateWords [true, true] [[], [false, true]] [[true]]
     fieldOfBits (modulusBasis [true, true])
       (evalCoefficientWords [true, true] coefficients [false, true]) = 0 ∧
     fieldOfBits (modulusBasis [true, true])
-      (evalCoefficientWords [true, true] coefficients [false, false, true]) = 1 := by
+      (evalCoefficientWords [true, true] coefficients [false, false, true]) = 1 ∧
+    fieldOfBits (modulusBasis [true, true]) (evalCoefficientWords [true, true]
+      (nodalWords [true, true] [[], [false, true]]) [true]) ≠ 0 := by
   intro coefficients
   let _ : Fact (Irreducible (polyOfBits ([true, true] ++ [true]))) := ⟨by
     change Irreducible (polyOfBits (7 : ℕ).bits)
@@ -50,7 +53,7 @@ example :
     fin_cases i <;> fin_cases j
     all_goals first | rfl | exact ((by decide : ¬ _) hcoord).elim
   have heval := eval_interpolateWords [true, true] [[], [false, true]] [[true]] hnodes
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · have hmissing := heval 1
     change _ = fieldOfBits (modulusBasis [true, true]) [] at hmissing
     rw [fieldOfBits_nil] at hmissing
@@ -71,5 +74,15 @@ example :
     rw [hone] at hsupplied
     rw [fieldOfBits_evalCoefficientWords, halias]
     exact hsupplied
+  · intro h
+    have hnodal := fieldOfBits_eval_nodalWords_eq_zero_iff [true, true] [[], [false, true]] [true]
+    have hmem := hnodal.mp h
+    obtain ⟨word, hword, hdec⟩ := List.mem_map.mp hmem
+    have hcoord := congrArg (fun x => (modulusBasis [true, true]).repr x (0 : Fin 2)) hdec
+    rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hword
+    rcases hword with rfl | rfl
+    · exact (by decide : ¬ _) hcoord
+    · exact (by decide : ¬ _) hcoord
 
 end CslibFrontierTests.PCPBinaryFieldPolynomial
