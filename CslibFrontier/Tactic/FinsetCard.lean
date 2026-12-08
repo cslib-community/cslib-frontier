@@ -993,8 +993,8 @@ private partial def collectGoalFinsets (α goalTy : Expr) : MetaM (Array Expr) :
   go goalTy
   accRef.get
 
-/-- Check whether carrier `α` appears directly in `goalTy` (as `Finset α`, `Fintype.card α`, or
-point equality/membership on `α`). -/
+/-- Check whether carrier `α` appears directly in `goalTy` (as `Finset α`, `Finset.card`,
+`Finset.Nonempty`, `Fintype.card α`, or point equality/membership on `α`). -/
 private partial def carrierInGoal (α goalTy : Expr) : MetaM Bool := do
   let foundRef ← IO.mkRef false
   let checkCand (cand : Expr) : MetaM Unit := do
@@ -1008,7 +1008,8 @@ private partial def carrierInGoal (α goalTy : Expr) : MetaM Bool := do
     let args := ec.getAppArgs
     if fn.isConstOf ``Finset && args.size == 1 then
       checkCand args[0]!
-    else if fn.isConstOf ``Fintype.card && args.size == 2 then
+    else if (fn.isConstOf ``Finset.card || fn.isConstOf ``Finset.Nonempty ||
+        fn.isConstOf ``Fintype.card) && args.size == 2 then
       checkCand args[0]!
     else if (fn.isConstOf ``Eq || fn.isConstOf ``Ne) && args.size == 3 then
       checkCand args[0]!
@@ -1052,7 +1053,12 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr)
 
   let atomPtsRef ← IO.mkRef (#[] : Array Expr)
   if isScoped then
-    for s in initScoped do collectExplicitSingletonPts α s atomPtsRef
+    for s in initScoped do
+      let sc := (← peekFinsetLet s).cleanupAnnotations
+      let fn := sc.getAppFn; let args := sc.getAppArgs
+      if fn.isConstOf ``Singleton.singleton && args.size == 4 then
+        if ← withReducible (isDefEq args[0]! α) then
+          atomPtsRef.modify (pushUniqueExpr · args[3]!)
   else
     for s in cd.cardTerms do collectExplicitSingletonPts α s atomPtsRef
     for r in cd.setRels do
@@ -1374,14 +1380,26 @@ private def classifyArgs (rawArgs : Array Term) :
               continue
     let saved ← saveState
     let e ← try
-      let e0 ← elabTerm stx none
-      Term.synthesizeSyntheticMVarsNoPostponing
-      if (← instantiateMVars (← inferType e0)).isMVar then throwError "" else pure e0
-    catch _ =>
+      withoutRecover do
+        let e0 ← elabTerm stx none
+        Term.synthesizeSyntheticMVarsNoPostponing
+        if (← instantiateMVars (← inferType e0)).isMVar then
+          throwError "finset_card: could not infer type of '{stx}'"
+        pure e0
+    catch origErr =>
       saved.restore
       let u ← mkFreshLevelMVar
       let α ← mkFreshExprMVar (some (mkSort u.succ))
-      elabTerm stx (some (mkApp (mkConst ``Finset [u]) α))
+      try
+        withoutRecover do
+          let e1 ← elabTerm stx (some (mkApp (mkConst ``Finset [u]) α))
+          Term.synthesizeSyntheticMVarsNoPostponing
+          if (← instantiateMVars α).isMVar then
+            throwError "finset_card: ambiguous carrier type for '{stx}'"
+          pure e1
+      catch _ =>
+        saved.restore
+        throw origErr
     let ty ← instantiateMVars (← inferType e)
     if ← isProp ty then
       if !ty.cleanupAnnotations.isAppOf ``Function.Injective then
