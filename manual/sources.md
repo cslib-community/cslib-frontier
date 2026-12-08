@@ -9560,3 +9560,35 @@ Michael Sipser and Daniel A. Spielman.
 *IEEE Transactions on Information Theory* 42(6):1710-1722, 1996.
 Section VI (Lemma 15, pp. 1715-1716) provides the local-to-global distance formula.
 The formalization marks two-code, asymmetric, arbitrary-alphabet, and finite-ring extensions as original adaptations.
+
+<a id="atseriasdalmau2008"></a>
+## atseriasdalmau2008
+
+Albert Atserias and Víctor Dalmau.
+"A Combinatorial Characterization of Resolution Width."
+*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 p. 7).
+Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) for Boolean existential pebble games characterizing Resolution width and unified width lower bounds.
+
+<a id="atseriasfichtethurley2011"></a>
+## atseriasfichtethurley2011
+
+Albert Atserias, Johannes Klaus Fichte and Marc Thurley.
+"Clause-Learning Algorithms with Many Restarts and Bounded-Width Resolution."
+*Journal of Artificial Intelligence Research* 40:353–373, 2011 (bibliography key `AtseriasFichteThurley2011`). https://doi.org/10.1613/jair.3152 ; preprint arXiv:1401.3868 (JAIR 40 typeset PDF, SHA-256 `345a6a50`, inspected 2026-12-07 UTC: §3.5.1 Theorem 13 p. 368, §3.5.2 Theorem 17 p. 370, §4 Corollary 18 p. 371).
+Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) as background context contrasting its randomized decision-order CDCL simulation bounds with the nondeterministic asserting-clause CDCL simulation formalized there.
+
+<a id="bonetgalesi2001"></a>
+## bonetgalesi2001
+
+María Luisa Bonet and Nicola Galesi.
+"Optimality of Size-Width Tradeoffs for Resolution."
+*Computational Complexity* 10(4):261–276, 2001 (bibliography key `BonetGalesi2001`). https://doi.org/10.1007/s000370100000 ; UPC author copy https://www.cs.upc.edu/~bonet/revistas/computational_complexity.pdf (SHA-256 `95513169`, inspected 2026-12-07 UTC: §3 Theorem 3.1 pp. 6–8, Theorem 3.2 p. 9).
+Cited in [OrderingPrinciple.lean](../CslibFrontier/Logics/Propositional/Resolution/OrderingPrinciple.lean) and [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) for polynomial-size Resolution refutations and width context for the ordering principle `GT_n`.
+
+<a id="pipatsrisawatdarwiche2011"></a>
+## pipatsrisawatdarwiche2011
+
+Knot Pipatsrisawat and Adnan Darwiche.
+"On the Power of Clause-Learning SAT Solvers as Resolution Engines."
+*Artificial Intelligence* 175(2):512–525, 2011 (bibliography key `PipatsrisawatDarwiche2011`). https://doi.org/10.1016/j.artint.2010.09.002 . Bibliographic metadata checked via DOI/publisher records on 2026-12-07 UTC; the full PDF was not inspected locally, so citations remain paper-level without internal theorem locators.
+Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) for the polynomial simulation of general Resolution by asserting CDCL with restarts.

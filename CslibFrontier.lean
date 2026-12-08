@@ -6581,6 +6581,7 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.RemoveNoneExtension
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Basic
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Tracks
+public import CslibFrontier.Logics.Propositional.Resolution.CDCLSymmetryAndExactWidth
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Slices
 public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
