@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Combinatorics.Nullstellensatz
@@ -84,21 +85,6 @@ theorem lowDegreeExtension_apply_embed (h : H ↪ F) (f : (Fin m → H) → F) (
     rw [prod_eq_zero (mem_univ i) (Lagrange.eval_basis_of_ne hi (mem_univ _)), mul_zero]
   · exact fun h' => absurd (mem_univ u) h'
 
-/-- A univariate polynomial placed in the variable `i` has degree at most its degree in `i` and
-degree zero in every other variable. -/
-private theorem degreeOf_toMvPolynomial_le (p : Polynomial F) (i j : Fin m) :
-    (p.toMvPolynomial i).degreeOf j ≤ if j = i then p.natDegree else 0 := by
-  conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
-  rw [map_sum]
-  refine (MvPolynomial.degreeOf_sum_le j _ _).trans <| Finset.sup_le fun k hk => ?_
-  rw [map_mul, map_pow, Polynomial.toMvPolynomial_C, Polynomial.toMvPolynomial_X]
-  refine (MvPolynomial.degreeOf_C_mul_le _ j _).trans <|
-    (MvPolynomial.degreeOf_pow_le j _ k).trans ?_
-  rw [MvPolynomial.degreeOf_X]
-  split_ifs
-  · simpa using Nat.lt_succ_iff.1 (mem_range.1 hk)
-  · simp
-
 /-- **Low-degree extension with individual degree**
 [Goldreich, Exercise 7.12][Goldreich2007DraftR4]: for `H ⊆ F` (here embedded by `h`) and every
 `f : H ^ m → F`, there is an `m`-variate polynomial of degree at most `|H| - 1` in each variable
@@ -125,7 +111,7 @@ theorem exists_degreeOf_le_eval_eq_lowDegreeExtension (h : H ↪ F) (f : (Fin m 
     (MvPolynomial.degreeOf_prod_le j _ _).trans ?_
   calc ∑ i, ((L (u i)).toMvPolynomial i).degreeOf j
       ≤ ∑ i, if j = i then Fintype.card H - 1 else 0 :=
-        sum_le_sum fun i _ => (degreeOf_toMvPolynomial_le _ i j).trans <| by rw [hL]
+        sum_le_sum fun i _ => (MvPolynomial.degreeOf_toMvPolynomial_le _ i j).trans <| by rw [hL]
     _ = Fintype.card H - 1 := by simp
 
 /-- **Interpolation on the grid**: for nonempty `H`, a polynomial of degree at most `|H| - 1` in

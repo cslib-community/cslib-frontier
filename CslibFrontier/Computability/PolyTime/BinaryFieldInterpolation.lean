@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import Mathlib.Algebra.Polynomial.CoeffList
+public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -19,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNa
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import Mathlib.Data.List.GetD
 
 /-!
@@ -197,11 +199,11 @@ theorem length_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
 theorem ofCoeffList_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
     let decode := fieldOfBits (modulusBasis tail)
     ofCoeffList ((nodalWords tail nodes).map decode) =
-      ∏ j ∈ range nodes.length, (X - C (decode (nodes.getD j []))) := by
+      Lagrange.nodal (range nodes.length) (fun j => decode (nodes.getD j [])) := by
   intro decode
   let v := nodes.map (List.map Bool.toNat)
   simp only [nodalWords, List.map_map, Function.comp_def, decode]
-  rw [← galoisBinaryEquiv_pval, GaloisRingArith.pval_basisNum,
+  rw [Lagrange.nodal_eq, ← galoisBinaryEquiv_pval, GaloisRingArith.pval_basisNum,
     erase_eq_of_notMem (notMem_range_self : v.length ∉ range v.length), Polynomial.map_prod,
     show v.length = nodes.length from List.length_map _]
   apply prod_congr rfl
@@ -220,12 +222,11 @@ theorem eval_nodalWords_eq_zero_iff (tail : List Bool)
       point ∈ nodes.map decode := by
   intro decode
   dsimp only [decode]
-  rw [ofCoeffList_nodalWords, eval_prod]
-  simp only [prod_eq_zero_iff, mem_range, eval_sub, eval_X, eval_C, sub_eq_zero,
-    List.mem_iff_getElem, List.length_map, List.getElem_map]
+  rw [ofCoeffList_nodalWords, Lagrange.eval_nodal_eq_zero_iff]
+  simp only [mem_range, List.mem_iff_getElem, List.length_map, List.getElem_map]
   refine exists_congr fun j => ?_
   rw [← exists_prop]
-  exact exists_congr fun hj => by rw [List.getD_eq_getElem _ _ hj, eq_comm]
+  exact exists_congr fun hj => by rw [List.getD_eq_getElem _ _ hj]
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The nodal coefficient list is computable in polynomial time from the explicit nodes

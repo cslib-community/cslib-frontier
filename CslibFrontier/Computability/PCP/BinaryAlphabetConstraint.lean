@@ -9,16 +9,22 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
+public import Mathlib.Algebra.MvPolynomial.Equiv
+public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
-import Mathlib.Algebra.MvPolynomial.Equiv
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import Mathlib.Data.List.GetD
 
 /-!
 # Binary alphabet membership constraints
 
 An alphabet supplied as coordinate words gives a polynomial that vanishes precisely on its
-decoded symbols. It supplies the alphabet polynomial $P_{\hat\Sigma}(y_1)$ used at translated
-vertices in [BenSassonSudan2008], §5.2, equation (5.5), p. 583. The local predicates and
-the interpolation combining them with the alphabet check remain open under #8457.
+decoded symbols. Each entry contributes one factor, including entries that decode to the same
+symbol. When the decoded symbols are distinct, it gives the monic alphabet polynomial
+$P_{\hat\Sigma}(y_1)$ used at translated vertices in [BenSassonSudan2008], §5.2, equation (5.5),
+p. 583, with the alphabet cardinality bounding the degree. The local predicates and their
+assembly with the address selectors remain open under #8457.
 
 ## Main definitions
 
@@ -29,6 +35,10 @@ the interpolation combining them with the alphabet check remain open under #8457
 
 * `Cslib.PCP.eval_polynomialOfTerms_alphabetMembershipTerms`: the compiled polynomial
   vanishes exactly on symbols in the decoded alphabet.
+* `Cslib.PCP.polynomialOfTerms_alphabetMembershipTerms_of_nodup`: for distinct decoded symbols,
+  the compiler gives the monic nodal polynomial of their finite set in the chosen slot.
+* `Cslib.PCP.degreeOf_alphabetMembershipTerms_of_nodup`: the same distinctness condition gives
+  the alphabet cardinality bound in the chosen slot and degree zero in every other slot.
 * `Cslib.PCP.computableInPolyTime_alphabetMembershipTerms`: the compiler takes polynomial
   time in the explicit input words and the binary variable index.
 -/
@@ -56,6 +66,56 @@ theorem eval_polynomialOfTerms_alphabetMembershipTerms (tail : List Bool)
   change MvPolynomial.eval x (Polynomial.toMvPolynomial index _) = 0 ↔ _
   simpa only [MvPolynomial.eval_toMvPolynomial] using
     eval_nodalWords_eq_zero_iff tail alphabet (x index)
+
+open Classical in
+/-- With distinct decoded symbols, the compiled polynomial is the monic nodal polynomial of
+their finite set placed in the chosen variable. -/
+theorem polynomialOfTerms_alphabetMembershipTerms_of_nodup (tail : List Bool)
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool)) (index : ℕ) :
+    let decoded := alphabet.map (fieldOfBits (modulusBasis tail))
+    decoded.Nodup →
+      polynomialOfTerms (modulusBasis tail) (alphabetMembershipTerms tail alphabet index) =
+        (Lagrange.nodal decoded.toFinset id).toMvPolynomial index := by
+  intro decoded hnodup
+  let decode := fieldOfBits (modulusBasis tail)
+  let node := fun j => decoded.getD j (decode [])
+  have hlen : decoded.length = alphabet.length := List.length_map _
+  have hnode : (fun j => decode (alphabet.getD j [])) = node := by
+    funext j
+    dsimp only [node, decoded]
+    rw [List.getD_map]
+  have hinj : Set.InjOn node (Finset.range decoded.length) := by
+    intro i hi j hj hij
+    have hi' := Finset.mem_range.mp hi
+    have hj' := Finset.mem_range.mp hj
+    change decoded.getD i (decode []) = decoded.getD j (decode []) at hij
+    rw [List.getD_eq_getElem _ _ hi', List.getD_eq_getElem _ _ hj'] at hij
+    exact congrArg Fin.val (hnodup.injective_get (a₁ := ⟨i, hi'⟩) (a₂ := ⟨j, hj'⟩) hij)
+  have hset : (Finset.range decoded.length).image node = decoded.toFinset := by
+    have h := congrArg List.toFinset (List.map_getD_range decoded (decode []))
+    rw [List.toFinset_map] at h
+    change (Multiset.range decoded.length).toFinset.image node = decoded.toFinset at h
+    simpa only [Multiset.toFinset_range] using h
+  rw [alphabetMembershipTerms, polynomialOfTerms_ofCoefficients, ofCoeffList_nodalWords]
+  change (Lagrange.nodal (Finset.range alphabet.length)
+    (fun j => decode (alphabet.getD j []))).toMvPolynomial index = _
+  rw [← hlen, hnode, ← hset, Lagrange.nodal_eq, Lagrange.nodal_eq, Finset.prod_image hinj]
+  simp only [id_eq]
+
+open Classical in
+/-- The number of distinct alphabet symbols bounds the degree when every decoded symbol occurs
+once. All variables other than the chosen slot have degree zero. -/
+theorem degreeOf_alphabetMembershipTerms_of_nodup (tail : List Bool)
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))
+    (index j : ℕ) :
+    let decoded := alphabet.map (fieldOfBits (modulusBasis tail))
+    decoded.Nodup →
+      (polynomialOfTerms (modulusBasis tail) (alphabetMembershipTerms tail alphabet index)).degreeOf
+        j ≤ if j = index then decoded.toFinset.card else 0 := by
+  intro decoded hnodup
+  rw [polynomialOfTerms_alphabetMembershipTerms_of_nodup tail alphabet index hnodup]
+  simpa only [Lagrange.natDegree_nodal] using
+    MvPolynomial.degreeOf_toMvPolynomial_le (Lagrange.nodal decoded.toFinset id) index j
 
 /-- Compiling the terms takes polynomial time in the modulus tail, explicitly framed alphabet,
 and binary variable index. -/

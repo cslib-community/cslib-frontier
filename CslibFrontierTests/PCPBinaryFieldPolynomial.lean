@@ -11,6 +11,7 @@ module
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
+import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
 
 /-! A checked binary-field constraint evaluation with repeated and absent variables, and
@@ -100,5 +101,18 @@ private theorem alphabetMembershipTerms_selects_slot :
   dsimp only [decode] at hcoord
   rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
   exact (by decide : ¬ _) hcoord
+
+example :
+    let p := polynomialOfTerms (modulusBasis [true, true])
+      (PCP.alphabetMembershipTerms [true, true] [[false, false, true]] 18)
+    p.degreeOf 18 ≤ 1 ∧ p.degreeOf 17 = 0 := by
+  intro p
+  have h := fun j => PCP.degreeOf_alphabetMembershipTerms_of_nodup
+    [true, true] [[false, false, true]] 18 j (by simp)
+  refine ⟨?_, Nat.eq_zero_of_le_zero ?_⟩
+  · have hchosen := h 18
+    simp only [List.map_cons, List.map_nil] at hchosen
+    exact hchosen.trans (@List.toFinset_card_le _ _ _)
+  · simpa [p] using h 17
 
 end CslibFrontierTests.PCPBinaryFieldPolynomial
