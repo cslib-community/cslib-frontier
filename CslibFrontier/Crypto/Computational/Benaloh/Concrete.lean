@@ -24,7 +24,9 @@ games (`Game.IndistinguishableWithin`) and decryption-distinguisher non-vacuity 
   `benalohMul_indistinguishableWithin` are **unconditional information-theoretic** identities
   (`ε = 0` for arbitrary `Within`, even time-unbounded distinguishers).
 * `benalohEncAdvantage_le_rthResAdvantage` is an unconditional pointwise distributional step
-  helper (not the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): it makes no
+  helper (not the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): the source games
+  take the distinguisher directly, so a single `Game.IndistinguishableWithin` assumption on
+  `(benalohRthResGame P, benalohUniformUnitGame P)` bounds both reduced distinguishers. It makes no
   PPT / resource-preservation claim on `benalohShiftDistinguisher`.
 
 ## Main definitions
@@ -32,7 +34,8 @@ games (`Game.IndistinguishableWithin`) and decryption-distinguisher non-vacuity 
 * `Cslib.Crypto.Benaloh.benalohEncGame`: Benaloh encryption experiment sampling uniform unit `u`.
 * `Cslib.Crypto.Benaloh.benalohRthResGame`, `Cslib.Crypto.Benaloh.benalohUniformUnitGame`,
   `Cslib.Crypto.Benaloh.benalohShiftDistinguisher`: fixed-modulus `r`-th residue vs. uniform unit
-  games and explicit message-shift distinguisher.
+  games (taking the distinguisher directly) and the message-shift reduction to `r`-th residuosity
+  distinguishers.
 
 ## Main results
 
@@ -112,38 +115,42 @@ end ExactPrivacy
 
 section ResiduosityTransfer
 
-/-- Real `r`-th residuosity experiment sampling from `rthResidueDist (P n).modulus (P n).r`. -/
-@[expose] noncomputable def benalohRthResGame (P : ℕ → BenalohParams) {Adversary : Type*}
-    (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game) (A : Adversary) (n : ℕ) : Game :=
-  (rthResidueDist (P n).modulus (P n).r).bind (D A n)
+/-- Real `r`-th residuosity experiment: passes a sample of `rthResidueDist (P n).modulus (P n).r` to
+the distinguisher `dist n`. -/
+@[expose] noncomputable def benalohRthResGame (P : ℕ → BenalohParams)
+    (dist : ∀ n, (ZMod (P n).modulus)ˣ → Game) (n : ℕ) : Game :=
+  (rthResidueDist (P n).modulus (P n).r).bind (dist n)
 
-/-- Ideal uniform-unit experiment sampling from `PMF.uniformOfFintype (ZMod (P n).modulus)ˣ`. -/
-@[expose] noncomputable def benalohUniformUnitGame (P : ℕ → BenalohParams) {Adversary : Type*}
-    (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game) (A : Adversary) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (P n).modulus)ˣ).bind (D A n)
+/-- Ideal uniform-unit experiment: passes a uniform unit of `(ZMod (P n).modulus)ˣ` to the
+distinguisher `dist n`. -/
+@[expose] noncomputable def benalohUniformUnitGame (P : ℕ → BenalohParams)
+    (dist : ∀ n, (ZMod (P n).modulus)ˣ → Game) (n : ℕ) : Game :=
+  (PMF.uniformOfFintype (ZMod (P n).modulus)ˣ).bind (dist n)
 
-/-- Explicit message-shift distinguisher `z ↦ D A n ((P n).y ^ (m n) * z)`. -/
+/-- Reduction mapping a ciphertext distinguisher `dist` and message `m` to the `r`-th residuosity
+distinguisher `z ↦ dist n ((P n).y ^ (m n) * z)`. -/
 @[expose] def benalohShiftDistinguisher (P : ℕ → BenalohParams) (m : ℕ → ℕ)
-    {Adversary : Type*} (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game)
-    (A : Adversary) (n : ℕ) (z : (ZMod (P n).modulus)ˣ) : Game :=
-  D A n ((P n).y ^ m n * z)
+    (dist : ∀ n, (ZMod (P n).modulus)ˣ → Game) (n : ℕ) (z : (ZMod (P n).modulus)ˣ) : Game :=
+  dist n ((P n).y ^ m n * z)
 
 /-- **Pointwise Benaloh `r`-th residuosity advantage (`benalohEncAdvantage_le_rthResAdvantage`):**
 fixed-parameter algebraic triangle-inequality step helper (not the cited IND-CPA security theorem;
 see `#4088`, `#5285`, `#5293`). Bounds `benalohEncGame P m₀` vs. `benalohEncGame P m₁` at `(A, n)`
-by the sum of the two `r`-th residue vs. uniform-unit distinguishing advantages of
-`benalohShiftDistinguisher P m₀ D` and `benalohShiftDistinguisher P m₁ D`. Makes no PPT claim;
-compose with `Game.IndistinguishableWithin.of_reduction` for arbitrary `(SourceWithin, mapRes)`. -/
+by the sum of the advantages of the two reduced distinguishers
+`benalohShiftDistinguisher P m₀ (D A)` and `benalohShiftDistinguisher P m₁ (D A)` in the single game
+pair
+`(benalohRthResGame P, benalohUniformUnitGame P)`, so one `Game.IndistinguishableWithin` assumption
+on that pair bounds both summands. Makes no PPT claim on `benalohShiftDistinguisher`. -/
 theorem benalohEncAdvantage_le_rthResAdvantage (P : ℕ → BenalohParams) (m₀ m₁ : ℕ → ℕ)
     {Adversary : Type*} (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game)
     (A : Adversary) (n : ℕ) :
     Game.advantage (benalohEncGame P m₀ D A n) (benalohEncGame P m₁ D A n) ≤
       Game.advantage
-        (benalohRthResGame P (benalohShiftDistinguisher P m₀ D) A n)
-        (benalohUniformUnitGame P (benalohShiftDistinguisher P m₀ D) A n) +
+        (benalohRthResGame P (benalohShiftDistinguisher P m₀ (D A)) n)
+        (benalohUniformUnitGame P (benalohShiftDistinguisher P m₀ (D A)) n) +
       Game.advantage
-        (benalohRthResGame P (benalohShiftDistinguisher P m₁ D) A n)
-        (benalohUniformUnitGame P (benalohShiftDistinguisher P m₁ D) A n) := by
+        (benalohRthResGame P (benalohShiftDistinguisher P m₁ (D A)) n)
+        (benalohUniformUnitGame P (benalohShiftDistinguisher P m₁ (D A)) n) := by
   have hreal := (P n).abs_encryptDist_sub_le_rthResiduosity (m₀ n) (m₁ n) (D A n)
   rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability,
     Game.coe_succProbability, NNReal.coe_add, Game.coe_advantage, Game.coe_succProbability,

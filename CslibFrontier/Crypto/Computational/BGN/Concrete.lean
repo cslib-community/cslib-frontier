@@ -28,21 +28,24 @@ This module builds resource-indexed concrete games (`Game.IndistinguishableWithi
    (`bgnEncAdvantage_le_subgroupAdvantage`):**
    Algebraic `2`-hop step helper (not the cited IND-CPA security theorem; see `#4088`, `#5285`,
    `#5293`) bounding the ciphertext-distinguishing advantage between `m₀ n` and `m₁ n` by the sum
-   of subgroup-decision advantages (`r • P.h` vs. `u • P.g`) of the two explicit message-shift
-   distinguishers `bgnShiftDistinguisher`. It makes no PPT / resource-preservation claim on
+   of the advantages of the two reduced distinguishers `bgnShiftDistinguisher … m₀ (D A)` and
+   `bgnShiftDistinguisher … m₁ (D A)` in the single subgroup-decision game pair
+   (`r • P.h` vs. `u • P.g`). It makes no PPT / resource-preservation claim on
    `bgnShiftDistinguisher`.
 3. **Non-vacuity witnesses (`advantage_bgnEvalDNFGame_ne_count`,
    `advantage_bgnEncGame_trivial_blinding`):**
    Decrypting via `P.decryptT` distinguishes formulas with different satisfied counts modulo `q₂`
-   with exact advantage `1`, and setting `a = 0` (`h = 0`) breaks ciphertext privacy with exact
-   advantage `1`, refuting `Game.IndistinguishableWithin` at any `(Within, ε)` with `ε n r < 1`.
+   with exact advantage `1`, and a trivial blinding element `h = 0` breaks ciphertext privacy with
+   exact advantage `1`, refuting `Game.IndistinguishableWithin` at any `(Within, ε)` with
+   `ε n r < 1`.
 
 ## Main definitions
 
 * `Cslib.Crypto.BGN.bgnEvalDNFGame`: re-randomized 2-DNF evaluation experiment.
 * `Cslib.Crypto.BGN.bgnEncGame`, `Cslib.Crypto.BGN.bgnSubgroupRealGame`,
   `Cslib.Crypto.BGN.bgnSubgroupIdealGame`, `Cslib.Crypto.BGN.bgnShiftDistinguisher`: BGN
-  ciphertext and subgroup-decision games with explicit message-shift distinguisher.
+  ciphertext and subgroup-decision games (the latter taking the distinguisher directly) with the
+  message-shift reduction to subgroup-decision distinguishers.
 
 ## Main results
 
@@ -146,36 +149,39 @@ end ExactPrivacy
 
 section SubgroupTransfer
 
-/-- Real subgroup-decision experiment: passes `r • P.h` for uniform `r : ZMod (k n)`. -/
+/-- Real subgroup-decision experiment: passes `r • P.h` for uniform `r : ZMod (k n)` to the
+distinguisher `dist n`. -/
 @[expose] noncomputable def bgnSubgroupRealGame (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
-    (P : ∀ n, Params (k n) (G n) (GT n)) {Adversary : Type*}
-    (D : Adversary → ∀ n, G n → Game) (A : Adversary) (n : ℕ) : Game :=
-  ((PMF.uniformOfFintype (ZMod (k n))).map (fun r => r • (P n).h)).bind (D A n)
+    (P : ∀ n, Params (k n) (G n) (GT n)) (dist : ∀ n, G n → Game) (n : ℕ) : Game :=
+  ((PMF.uniformOfFintype (ZMod (k n))).map (fun r => r • (P n).h)).bind (dist n)
 
-/-- Ideal subgroup-decision experiment: passes `u • P.g` for uniform `u : ZMod (k n)`. -/
+/-- Ideal subgroup-decision experiment: passes `u • P.g` for uniform `u : ZMod (k n)` to the
+distinguisher `dist n`. -/
 @[expose] noncomputable def bgnSubgroupIdealGame (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
-    (P : ∀ n, Params (k n) (G n) (GT n)) {Adversary : Type*}
-    (D : Adversary → ∀ n, G n → Game) (A : Adversary) (n : ℕ) : Game :=
-  ((PMF.uniformOfFintype (ZMod (k n))).map (fun u => u • (P n).g)).bind (D A n)
+    (P : ∀ n, Params (k n) (G n) (GT n)) (dist : ∀ n, G n → Game) (n : ℕ) : Game :=
+  ((PMF.uniformOfFintype (ZMod (k n))).map (fun u => u • (P n).g)).bind (dist n)
 
-/-- Explicit message-shift distinguisher `z ↦ D A n (m n • P.g + z)`. -/
+/-- Reduction mapping a ciphertext distinguisher `dist` and message `m` to the subgroup-decision
+distinguisher `z ↦ dist n (m n • P.g + z)`. -/
 @[expose] def bgnShiftDistinguisher (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
-    (P : ∀ n, Params (k n) (G n) (GT n)) (m : ∀ n, ZMod (k n)) {Adversary : Type*}
-    (D : Adversary → ∀ n, G n → Game) (A : Adversary) (n : ℕ) (z : G n) : Game :=
-  D A n (m n • (P n).g + z)
+    (P : ∀ n, Params (k n) (G n) (GT n)) (m : ∀ n, ZMod (k n)) (dist : ∀ n, G n → Game)
+    (n : ℕ) (z : G n) : Game :=
+  dist n (m n • (P n).g + z)
 
 /-- **Pointwise BGN subgroup-decision advantage bound (`bgnEncAdvantage_le_subgroupAdvantage`):**
 fixed-parameter algebraic triangle-inequality step helper (not the cited IND-CPA security theorem;
 see `#4088`, `#5285`, `#5293`). Bounds `bgnEncGame P m₀` vs. `bgnEncGame P m₁` at `(A, n)` by the
-sum of subgroup-decision advantages of `bgnShiftDistinguisher k G GT P m₀ D` and
-`bgnShiftDistinguisher k G GT P m₁ D`. Makes no PPT claim; compose with
-`Game.IndistinguishableWithin.of_reduction` for arbitrary `(SourceWithin, mapRes)`. -/
+sum of the advantages of the two reduced distinguishers `bgnShiftDistinguisher k G GT P m₀ (D A)`
+and `bgnShiftDistinguisher k G GT P m₁ (D A)` in the single subgroup-decision game pair
+`(bgnSubgroupRealGame k G GT P, bgnSubgroupIdealGame k G GT P)`, so one
+`Game.IndistinguishableWithin` assumption on that pair bounds both summands. Makes no PPT claim on
+`bgnShiftDistinguisher`. -/
 theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
@@ -183,19 +189,19 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
     {Adversary : Type*} (D : Adversary → ∀ n, G n → Game) (A : Adversary) (n : ℕ) :
     Game.advantage (bgnEncGame k G GT P m₀ D A n) (bgnEncGame k G GT P m₁ D A n) ≤
       Game.advantage
-        (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n)
-        (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n) +
+        (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ (D A)) n)
+        (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ (D A)) n) +
       Game.advantage
-        (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D) A n)
-        (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D) A n) := by
+        (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ (D A)) n)
+        (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ (D A)) n) := by
   have henc_eq : ∀ m : ∀ n, ZMod (k n), bgnEncGame k G GT P m D A n =
-      bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m D) A n := fun m => by
+      bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m (D A)) n := fun m => by
     rw [bgnEncGame, bgnSubgroupRealGame, PMF.bind_map, PMF.bind_map]
     dsimp only [Function.comp_def, bgnShiftDistinguisher]
     rfl
   have hid_eq :
-      bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n =
-        bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D) A n := by
+      bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ (D A)) n =
+        bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ (D A)) n := by
     have hshift : ∀ m : ZMod (k n),
         ((PMF.uniformOfFintype (ZMod (k n))).map fun u => m • (P n).g + u • (P n).g) =
           (PMF.uniformOfFintype (ZMod (k n))).map fun u => u • (P n).g := fun m => by
@@ -214,8 +220,8 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
     rw [hbind (m₀ n), hbind (m₁ n)]
   rw [henc_eq m₀, henc_eq m₁]
   refine (Game.advantage_triangle _
-    (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n) _).trans_eq ?_
-  rw [← hid_eq, Game.advantage_comm (bgnSubgroupIdealGame k G GT P _ A n)]
+    (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ (D A)) n) _).trans_eq ?_
+  rw [← hid_eq, Game.advantage_comm (bgnSubgroupIdealGame k G GT P _ n)]
 
 end SubgroupTransfer
 
@@ -270,21 +276,20 @@ theorem advantage_bgnEvalDNFGame_ne_count (k : ℕ → ℕ) (G GT : ℕ → Type
   rw [hL, hR, Game.advantage_pure_false]
   simp [Game.succProbability]
 
-/-- **Trivial-blinding witness (`a = 0`):** when `(P n).a = 0` (so `h = 0`), `P.enc m r = m • P.g`
-deterministically, so two plaintexts with `(m₀ n) • g ≠ (m₁ n) • g` are distinguished with exact
-advantage `1`, refuting `Game.IndistinguishableWithin` for any `(Within, ε)` with `ε n r < 1` via
-`Game.IndistinguishableWithin.not_of_lt`. -/
+/-- **Trivial-blinding witness (`h = 0`):** when `(P n).h = 0` (e.g. `a = 0`, or `q₂ • g = 0`),
+`P.enc m r = m • P.g` deterministically, so two plaintexts with `(m₀ n) • g ≠ (m₁ n) • g` are
+distinguished with exact advantage `1`, refuting `Game.IndistinguishableWithin` for any
+`(Within, ε)` with `ε n r < 1` via `Game.IndistinguishableWithin.not_of_lt`. -/
 theorem advantage_bgnEncGame_trivial_blinding (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, DecidableEq (G n)] [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
     (P : ∀ n, Params (k n) (G n) (GT n)) (m₀ m₁ : ∀ n, ZMod (k n))
-    {n : ℕ} (ha : (P n).a = 0) (hne : m₀ n • (P n).g ≠ m₁ n • (P n).g) :
+    {n : ℕ} (hh0 : (P n).h = 0) (hne : m₀ n • (P n).g ≠ m₁ n • (P n).g) :
     Game.advantage
       (bgnEncGame k G GT P m₀
         (fun (_ : Unit) j c => PMF.pure (decide (c = m₀ j • (P j).g))) () n)
       (bgnEncGame k G GT P m₁
         (fun (_ : Unit) j c => PMF.pure (decide (c = m₀ j • (P j).g))) () n) = 1 := by
-  have hh0 : (P n).h = 0 := by simp [Params.h, ha]
   have henc : ∀ m r : ZMod (k n), (P n).enc m r = m • (P n).g := fun m r => by
     simp [Params.enc, hh0]
   have heval (m : ∀ j, ZMod (k j)) :

@@ -26,8 +26,10 @@ tightness lower bound.
 * **Single-batch soundness (`Game.SuccWithin`):** parameterized over arbitrary `{Adversary}` and
   `{Resource}` with admissibility predicate `Within`, so bounds are unconditional and
   information-theoretic — holding for unbounded, computationally bounded, or query-bounded
-  adversaries alike (`batchCheckAdd`, `batchVerifySchnorr`, `batchVerifySchnorrSmall`,
-  `batchVerifyPairing`, `batchVerifyPairingShared`).
+  adversaries alike (`batchCheckAdd`, `batchVerifySchnorrSmall`).
+* **Security-parameter tags:** adaptive queries carry their target parameter; both the real and
+  ideal tagged oracles at parameter `n` reject every query tagged with a different parameter, so
+  the real side never consults the ideal predicate.
 * **Adaptive multi-batch oracle soundness (`Game.WithinQueries`):** an adaptive `ProbOracleComp`
   distinguisher submits up to `Q` batches `(m, claim)` dynamically to stateless oracles evaluated
   via `OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle _)` and observes the Boolean
@@ -40,8 +42,10 @@ tightness lower bound.
 
 * `Cslib.Crypto.Protocols.BatchVerify.batchVerifierOracle`,
   `Cslib.Crypto.Protocols.BatchVerify.taggedBatchOracle`,
-  `Cslib.Crypto.Protocols.BatchVerify.idealBatchOracle`: stateless randomized batch-verifier,
-  security-parameter-tagged adaptive batch-verifier, and ideal sound-verifier oracles.
+  `Cslib.Crypto.Protocols.BatchVerify.idealBatchOracle`,
+  `Cslib.Crypto.Protocols.BatchVerify.taggedIdealBatchOracle`: stateless randomized
+  batch-verifier, security-parameter-tagged adaptive batch-verifier, ideal sound-verifier, and
+  security-parameter-tagged ideal sound-verifier oracles.
 * `Cslib.Crypto.Protocols.BatchVerify.TaggedBatchQuery`,
   `Cslib.Crypto.Protocols.BatchVerify.BatchAddQuery`,
   `Cslib.Crypto.Protocols.BatchVerify.SchnorrBatchQuery`,
@@ -110,17 +114,21 @@ structure TaggedBatchQuery (Query : ℕ → Type) where
   query : Query param
 
 /-- Security-parameter-tagged adaptive batch oracle: at parameter `n`, runs `batchVerifierOracle`
-on queries tagged with `n` (`req.param = n`) and falls back to `idealBatchOracle` otherwise. -/
+on queries tagged with `n` (`req.param = n`) and rejects every mismatched tag. -/
 @[expose] noncomputable def taggedBatchOracle {Query : ℕ → Type} (S : ∀ n, Query n → Type)
     [∀ n req, Fintype (S n req)] [∀ n req, Nonempty (S n req)]
-    (check : ∀ n req, S n req → Bool) (valid : ∀ n, Query n → Prop)
-    [∀ n, DecidablePred (valid n)] (n : ℕ) :
+    (check : ∀ n req, S n req → Bool) (n : ℕ) :
     TaggedBatchQuery Query → PMF Bool :=
   fun req =>
-    if req.param = n then
-      batchVerifierOracle (S req.param) (check req.param) req.query
-    else
-      idealBatchOracle (fun r : TaggedBatchQuery Query => valid r.param r.query) req
+    if req.param = n then batchVerifierOracle (S req.param) (check req.param) req.query
+    else PMF.pure false
+
+/-- Security-parameter-tagged ideal sound verifier: at parameter `n`, runs `idealBatchOracle` on
+queries tagged with `n` (`req.param = n`) and rejects every mismatched tag. -/
+@[expose] noncomputable def taggedIdealBatchOracle {Query : ℕ → Type}
+    (valid : ∀ n, Query n → Prop) [∀ n, DecidablePred (valid n)] (n : ℕ) :
+    TaggedBatchQuery Query → PMF Bool :=
+  fun req => if req.param = n then idealBatchOracle (valid req.param) req.query else PMF.pure false
 
 /-- Step closeness for stateless `batchVerifierOracle` vs. `idealBatchOracle`. -/
 private theorem closeTo_batchVerifierOracle {Query : Type} (S : Query → Type)
@@ -148,7 +156,7 @@ private theorem closeTo_batchVerifierOracle {Query : Type} (S : Query → Type)
       ENNReal.toNNReal_mono ENNReal.coe_ne_top (hsound req hv)
 
 /-- Shared adaptive `Q`-query indistinguishability of stateless `taggedBatchOracle` vs.
-`idealBatchOracle` with error `(M n : ℝ≥0)⁻¹`. -/
+`taggedIdealBatchOracle` with error `(M n : ℝ≥0)⁻¹`. -/
 private theorem batchOracle_indistinguishableWithin {Query : ℕ → Type}
     (S : ∀ n, Query n → Type) [∀ n req, Fintype (S n req)] [∀ n req, Nonempty (S n req)]
     (check : ∀ n req, S n req → Bool) (valid : ∀ n, Query n → Prop)
@@ -159,38 +167,27 @@ private theorem batchOracle_indistinguishableWithin {Query : ℕ → Type}
     Game.IndistinguishableWithin
       (fun (D : ℕ → List Bool → ProbOracleComp (fun _ : TaggedBatchQuery Query => Bool) Bool) n =>
         OracleComp.evalWith
-          (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle S check valid n))
-          (D n []))
+          (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle S check n)) (D n []))
       (fun D n => OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (idealBatchOracle fun r : TaggedBatchQuery Query => valid r.param r.query))
-        (D n []))
+        (OracleComp.sumHandler ProbComp.unifOracle (taggedIdealBatchOracle valid n)) (D n []))
       Game.WithinQueries (fun n Q => Q * (M n : ℝ≥0)⁻¹) := fun n Q D hD => by
   have hM0 : (M n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (M n))
   have hstep : ∀ req : TaggedBatchQuery Query,
-      CloseTo (taggedBatchOracle S check valid n req)
-        (idealBatchOracle (fun r : TaggedBatchQuery Query => valid r.param r.query) req)
+      CloseTo (taggedBatchOracle S check n req) (taggedIdealBatchOracle valid n req)
         (((M n : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     rintro ⟨k, q⟩
     by_cases hk : k = n
     · subst hk
-      rw [taggedBatchOracle]
-      simp only [↓reduceIte]
-      have hid : idealBatchOracle (fun r : TaggedBatchQuery Query => valid r.param r.query)
-          ⟨k, q⟩ = idealBatchOracle (valid k) q :=
-        congrArg (fun d => PMF.pure (@decide (valid k q) d)) (Subsingleton.elim _ _)
-      rw [hid]
+      simp only [taggedBatchOracle, taggedIdealBatchOracle, ↓reduceIte]
       exact closeTo_batchVerifierOracle (S k) (check k) (valid k) (fun r s hv => hcomp k r s hv)
         (fun r hv => by simpa only [ENNReal.coe_inv hM0, ENNReal.coe_natCast] using hsound k r hv)
         q
-    · rw [taggedBatchOracle]
-      simp only [hk, ↓reduceIte]
+    · simp only [taggedBatchOracle, taggedIdealBatchOracle, hk, ↓reduceIte]
       exact (CloseTo.refl _).mono zero_le
   refine Game.closeTo_iff_advantage_le.mp ?_
   simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
-    (ProbOracleComp.LipschitzAt.of_isQueryBounded hD (taggedBatchOracle S check valid n))
-      (idealBatchOracle fun r : TaggedBatchQuery Query => valid r.param r.query)
-      ((M n : ℝ≥0)⁻¹ : ℝ≥0) hstep
+    (ProbOracleComp.LipschitzAt.of_isQueryBounded hD (taggedBatchOracle S check n))
+      (taggedIdealBatchOracle valid n) ((M n : ℝ≥0)⁻¹ : ℝ≥0) hstep
 
 /-- Convert an `ℝ≥0∞` unit probability bound into a `Game.SuccWithin` bound over a sampler. -/
 private theorem succWithin_bind_of_le {α : ℕ → Type*} {Adversary Resource : Type*}
@@ -340,11 +337,10 @@ theorem batchAddOracle_indistinguishableWithin (q : ℕ → ℕ) (G : ℕ → Ty
         n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
           (Query := fun k => BatchAddQuery (G k))
           (fun k req => Fin req.size → ZMod (q k))
-          (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs))
-          (fun _ req => ∀ i, req.lhs i = req.rhs i) n)) (D n []))
+          (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs)) n)) (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req : TaggedBatchQuery (fun k => BatchAddQuery (G k)) =>
-          ∀ i, req.query.lhs i = req.query.rhs i)) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => BatchAddQuery (G k))
+          (fun _ req => ∀ i, req.lhs i = req.rhs i) n)) (D n []))
       Game.WithinQueries (fun n Q => Q * (q n : ℝ≥0)⁻¹) := by
   classical
   exact batchOracle_indistinguishableWithin
@@ -366,11 +362,10 @@ theorem batchSchnorrOracle_indistinguishableWithin (q : ℕ → ℕ) (G : ℕ �
         OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
           (Query := fun k => SchnorrBatchQuery (q k) (G k))
           (fun k req => Fin req.size → ZMod (q k))
-          (fun k req s => decide (batchVerifySchnorr (g k) s req.entries))
-          (fun k req => ∀ i, (req.entries i).valid (g k)) n)) (D n []))
+          (fun k req s => decide (batchVerifySchnorr (g k) s req.entries)) n)) (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req : TaggedBatchQuery (fun k => SchnorrBatchQuery (q k) (G k)) =>
-          ∀ i, (req.query.entries i).valid (g req.param))) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => SchnorrBatchQuery (q k) (G k))
+          (fun k req => ∀ i, (req.entries i).valid (g k)) n)) (D n []))
       Game.WithinQueries (fun n Q => Q * (q n : ℝ≥0)⁻¹) := by
   classical
   exact batchOracle_indistinguishableWithin
@@ -393,11 +388,10 @@ theorem batchSchnorrSmallOracle_indistinguishableWithin (q L : ℕ → ℕ) (G :
         OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
           (Query := fun k => SchnorrBatchQuery (q k) (G k))
           (fun k req => Fin req.size → Fin (L k))
-          (fun k req s => decide (batchVerifySchnorrSmall (g k) s req.entries))
-          (fun k req => ∀ i, (req.entries i).valid (g k)) n)) (D n []))
+          (fun k req s => decide (batchVerifySchnorrSmall (g k) s req.entries)) n)) (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req : TaggedBatchQuery (fun k => SchnorrBatchQuery (q k) (G k)) =>
-          ∀ i, (req.query.entries i).valid (g req.param))) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => SchnorrBatchQuery (q k) (G k))
+          (fun k req => ∀ i, (req.entries i).valid (g k)) n)) (D n []))
       Game.WithinQueries (fun n Q => Q * (L n : ℝ≥0)⁻¹) := by
   classical
   exact batchOracle_indistinguishableWithin
@@ -421,12 +415,11 @@ theorem batchPairingOracle_indistinguishableWithin (q : ℕ → ℕ) (G₁ G₂ 
         n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
           (Query := fun k => PairingBatchQuery (G₁ k) (G₂ k))
           (fun k req => Fin req.size → ZMod (q k))
-          (fun k req s => decide (batchVerifyPairing (pair k) (g₂ k) s req.entries))
-          (fun k req => ∀ i, (req.entries i).valid (pair k) (g₂ k)) n)) (D n []))
+          (fun k req s => decide (batchVerifyPairing (pair k) (g₂ k) s req.entries)) n))
+          (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req :
-          TaggedBatchQuery (fun k => PairingBatchQuery (G₁ k) (G₂ k)) =>
-        ∀ i, (req.query.entries i).valid (pair req.param) (g₂ req.param))) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => PairingBatchQuery (G₁ k) (G₂ k))
+          (fun k req => ∀ i, (req.entries i).valid (pair k) (g₂ k)) n)) (D n []))
       Game.WithinQueries (fun n Q => Q * (q n : ℝ≥0)⁻¹) := by
   classical
   exact batchOracle_indistinguishableWithin
@@ -450,14 +443,12 @@ theorem batchPairingSharedOracle_indistinguishableWithin (q : ℕ → ℕ) (G₁
           (Query := fun k => PairingSharedQuery (G₁ k))
           (fun k req => Fin req.size → ZMod (q k))
           (fun k req s => decide (batchVerifyPairingShared (pair k) (g₂ k) (pk k) s req.sigs
-            req.msgHashes))
-          (fun k req => ∀ i, pair k (req.sigs i) (g₂ k) = pair k (req.msgHashes i) (pk k)) n))
+            req.msgHashes)) n))
           (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req :
-          TaggedBatchQuery (fun k => PairingSharedQuery (G₁ k)) => ∀ i,
-            pair req.param (req.query.sigs i) (g₂ req.param) =
-              pair req.param (req.query.msgHashes i) (pk req.param))) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => PairingSharedQuery (G₁ k))
+          (fun k req => ∀ i, pair k (req.sigs i) (g₂ k) = pair k (req.msgHashes i) (pk k)) n))
+          (D n []))
       Game.WithinQueries (fun n Q => Q * (q n : ℝ≥0)⁻¹) := by
   classical
   exact batchOracle_indistinguishableWithin
@@ -533,11 +524,10 @@ theorem batchAddOracle_indistinguishable (q : ℕ → ℕ) (G : ℕ → Type)
         n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
           (Query := fun k => BatchAddQuery (G k))
           (fun k req => Fin req.size → ZMod (q k))
-          (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs))
-          (fun _ req => ∀ i, req.lhs i = req.rhs i) n)) (D n []))
+          (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs)) n)) (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req : TaggedBatchQuery (fun k => BatchAddQuery (G k)) =>
-          ∀ i, req.query.lhs i = req.query.rhs i)) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => BatchAddQuery (G k))
+          (fun _ req => ∀ i, req.lhs i = req.rhs i) n)) (D n []))
       (fun D => ∃ Q : ℕ → ℕ,
         PolynomiallyBounded Q ∧ ∀ᶠ n in Filter.atTop, (D n []).IsQueryBounded (Q n)) :=
   (batchAddOracle_indistinguishableWithin q G).indistinguishable PolynomiallyBounded
@@ -556,11 +546,10 @@ theorem batchSchnorrSmallOracle_indistinguishable (q L : ℕ → ℕ) (G : ℕ �
         OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
           (Query := fun k => SchnorrBatchQuery (q k) (G k))
           (fun k req => Fin req.size → Fin (L k))
-          (fun k req s => decide (batchVerifySchnorrSmall (g k) s req.entries))
-          (fun k req => ∀ i, (req.entries i).valid (g k)) n)) (D n []))
+          (fun k req s => decide (batchVerifySchnorrSmall (g k) s req.entries)) n)) (D n []))
       (fun D n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-        (idealBatchOracle fun req : TaggedBatchQuery (fun k => SchnorrBatchQuery (q k) (G k)) =>
-          ∀ i, (req.query.entries i).valid (g req.param))) (D n []))
+        (taggedIdealBatchOracle (Query := fun k => SchnorrBatchQuery (q k) (G k))
+          (fun k req => ∀ i, (req.entries i).valid (g k)) n)) (D n []))
       (fun D => ∃ Q : ℕ → ℕ,
         PolynomiallyBounded Q ∧ ∀ᶠ n in Filter.atTop, (D n []).IsQueryBounded (Q n)) :=
   (batchSchnorrSmallOracle_indistinguishableWithin q L G g hL).indistinguishable
