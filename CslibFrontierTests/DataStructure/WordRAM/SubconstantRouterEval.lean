@@ -72,6 +72,20 @@ private theorem tabInit_dt_eval_8 :
   rw [dite_eq_left rfl, hcon]
   decide
 
+private theorem tabInit_routerValid_tri :
+    let dp : DoubleTabEvalParams := ⟨16, 1, 13, 2, 2, 2, 4⟩
+    let tp : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, 2, 4⟩
+    RouterRoundValid 16 77 1 ⟨0, dp, tp⟩ tabInitState :=
+  ⟨fun h1 => by simp at h1, fun h1 => by simp at h1, fun h1 => by simp at h1,
+    fun _ => trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide),
+    fun _ => tabInitState_spec.1, fun _ => by decide⟩
+
+private theorem tabInit_tri_eval_9 :
+    (trinomialPolyHash 1 2 64 4
+      (extractTrinomialSeed 1 13 1 3 2 1 16 rfl tabInitState.mem) ⟨5, by decide⟩).val = 9 := by
+  rw [trinomialPolyHash_deg2_val _ _ (by decide), extractSeed_k2_val.1, extractSeed_k2_val.2]
+  exact eval_poly_5_eq_9
+
 /-- Behavioral verification of `routerRoundGenProg_framedTriple` across both double-tabulation
 (`usesDoubleTab = 1`) and trinomial (`usesDoubleTab = 0`) regimes. -/
 theorem test_router_round_regimes :
@@ -82,16 +96,11 @@ theorem test_router_round_regimes :
     (Memory.spec 0).clientResult tabInitState (routerRoundGenProg (rpDt, 11)) = 8 ∧
     (Memory.spec 0).clientResult tabInitState (routerRoundGenProg (rpTri, 5)) = 9 := by
   intro dp tp rpDt rpTri
-  have htw := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
-  have hrTri : RouterRoundValid 16 77 1 rpTri tabInitState :=
-    ⟨fun h1 => by simp [rpTri] at h1, fun h1 => by simp [rpTri] at h1,
-      fun h1 => by simp [rpTri] at h1, fun _ => htw, fun _ => tabInitState_spec.1,
-      fun _ => by decide⟩
   have hdt := routerRoundGenProg_framedTriple tabInit_routerValid_dt (U := 16)
     (z := ⟨11, by decide⟩) (fun h0 => absurd rfl h0) (fun h0 => absurd rfl h0)
     tabInitState_spec.2.2.1
-  have htri := routerRoundGenProg_framedTriple hrTri (U := 64) (z := ⟨5, by decide⟩)
-    (fun _ => by decide) (fun _ => by decide) tabInitState_spec.2.2.1
+  have htri := routerRoundGenProg_framedTriple tabInit_routerValid_tri (U := 64)
+    (z := ⟨5, by decide⟩) (fun _ => by decide) (fun _ => by decide) tabInitState_spec.2.2.1
   obtain ⟨_, _, _, hr_dt, _⟩ := framedTriple_iff.mp hdt
   obtain ⟨_, _, _, hr_tri, _⟩ := framedTriple_iff.mp htri
   rw [clientResult_width] at hr_dt hr_tri
@@ -99,9 +108,7 @@ theorem test_router_round_regimes :
   · exact hr_dt.trans tabInit_dt_eval_8
   · dsimp only [routerRoundEval, rpTri] at hr_tri
     rw [dite_eq_right (by decide)] at hr_tri
-    rw [hr_tri, trinomialPolyHash_deg2_val _ _ (by decide),
-      extractSeed_k2_val.1, extractSeed_k2_val.2]
-    exact eval_poly_5_eq_9
+    exact hr_tri.trans tabInit_tri_eval_9
 
 private theorem id_compressor_step {xL : ℕ} {s : Memory.State}
     (hmod : Memory.Modifies (triScratchSet 16 ⟨16, 1, 13, 10, 2, 18, 1, 3, 2, 4⟩) tabInitState s)
@@ -193,11 +200,8 @@ theorem test_native_router_execWithin :
       y.regs (res 0) = 9 ∧ y.regs f = 26 ∧ y ≠ x := by
   intro dp tp rp
   obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ := runNativeShared realizes_routerRoundGen
-  have htw := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
-  have hr : RouterRoundValid 16 77 1 rp tabInitState :=
-    ⟨fun h1 => by simp [rp] at h1, fun h1 => by simp [rp] at h1,
-      fun h1 => by simp [rp] at h1, fun _ => htw, fun _ => tabInitState_spec.1,
-      fun _ => by decide⟩
+  have hr : RouterRoundValid 16 77 1 rp tabInitState := tabInit_routerValid_tri
+  have htw := hr.tri_vp (by decide)
   have hpre : RouterRoundPre 16 (rp, 5) tabInitState := by
     dsimp only [RouterRoundPre, rp]
     rw [ite_eq_right (by decide)]
@@ -360,8 +364,7 @@ theorem test_router_id_sequential :
       let r₁ ← idCompressorGenProg (tp, (14, 5))
       let r₂ ← routerRoundGenProg (rpDt, 11)
       pure (r₁.1 + r₂)
-    WordEncoding.encode ((Memory.spec 0).clientResult tabInitState p₁) =
-      WordEncoding.encode (LevelCoordWord.mk 8 7 5) ∧
+    WordEncoding.encode ((Memory.spec 0).clientResult tabInitState p₁) = ![8, 7, 5] ∧
     (Memory.spec 0).clientResult tabInitState p₂ = 15 := by
   intro dp tp rpDt p₁ p₂
   have hrDt := tabInit_routerValid_dt
@@ -386,13 +389,65 @@ theorem test_router_id_sequential :
   obtain ⟨_, _, _, hr₂, _⟩ := framedTriple_iff.mp hft₂
   rw [clientResult_width] at hr₁ hr₂
   have hdt8 := tabInit_dt_eval_8
-  have htri9 : (trinomialPolyHash 1 2 64 4
-      (extractTrinomialSeed 1 13 1 3 2 1 16 rfl tabInitState.mem) ⟨5, by decide⟩).val = 9 := by
-    rw [trinomialPolyHash_deg2_val _ _ (by decide), extractSeed_k2_val.1, extractSeed_k2_val.2]
-    exact eval_poly_5_eq_9
+  have htri9 := tabInit_tri_eval_9
   constructor
   · rw [hr₁, hdt8, htri9, show 14 ^^^ 9 = 7 from rfl]
+    funext i
+    fin_cases i <;> rfl
   · rw [hr₂, hdt8, htri9]
+    decide
+
+/-- Sequential `routerThenId_framedTriple` and `idThenRouter_framedTriple` verification in the
+trinomial regime (`usesDoubleTab = 0`) with non-empty `routerScratchSet` and `routerClmulSet`. -/
+theorem test_router_id_sequential_trinomial :
+    let dp : DoubleTabEvalParams := ⟨16, 1, 13, 2, 2, 2, 4⟩
+    let tp : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, 2, 4⟩
+    let rpTri : RouterEvalParams := ⟨0, dp, tp⟩
+    let p₁ : Memory.Prog LevelCoordWord := do
+      let r₁ ← routerRoundGenProg (rpTri, 5)
+      let r₂ ← idCompressorGenProg (tp, (14, 5))
+      pure ⟨r₁, r₂.1, r₂.2⟩
+    let p₂ : Memory.Prog ℕ := do
+      let r₁ ← idCompressorGenProg (tp, (14, 5))
+      let r₂ ← routerRoundGenProg (rpTri, 5)
+      pure (r₁.1 + r₂)
+    WordEncoding.encode ((Memory.spec 0).clientResult tabInitState p₁) = ![9, 7, 5] ∧
+    (Memory.spec 0).clientResult tabInitState p₂ = 16 := by
+  intro dp tp rpTri p₁ p₂
+  have hrTri : RouterRoundValid 16 77 1 rpTri tabInitState := tabInit_routerValid_tri
+  have htw := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
+  have hft₁ := routerThenId_framedTriple (w := 16) (totalBitsR := 77) (t_stepR := 1)
+    (U_R := 64) (U_I := 64) (rp := rpTri) (zR := ⟨5, by decide⟩) (tp_id := tp) (xL' := 14)
+    (zI := ⟨5, by decide⟩) (s₀ := tabInitState) (fun r₁ r₂ => LevelCoordWord.mk r₁ r₂.1 r₂.2)
+    hrTri (fun _ => by decide) (fun _ => by decide) htw tabInitState_spec.1
+    (by decide) (by decide) (by decide) tabInitState_spec.2.2.1
+    (by simpa only [routerScratchSet, rpTri, ite_eq_right (by decide : (0 : ℕ) ≠ 1)] using
+      triScratch_disjoint_stream htw)
+    (by simpa only [routerScratchSet, rpTri, ite_eq_right (by decide : (0 : ℕ) ≠ 1)] using
+      triScratch_disjoint_clmul htw)
+    (fun _ => idCompressorGenProg (tp, (14, 5))) (fun _ _ => rfl)
+  have hft₂ := idThenRouter_framedTriple (w := 16) (totalBitsI := 77) (t_stepI := 1)
+    (U_I := 64) (U_R := 64) (tp_id := tp) (xL' := 14) (zI := ⟨5, by decide⟩) (rp := rpTri)
+    (zR := ⟨5, by decide⟩) (s₀ := tabInitState) (fun x r₂ => x + r₂)
+    htw tabInitState_spec.1 (by decide) (by decide) (by decide) tabInitState_spec.2.2.1 hrTri
+    (fun _ => by decide) (fun _ => by decide)
+    (by simpa only [routerStreamSet, rpTri, ite_eq_right (by decide : (0 : ℕ) ≠ 1)] using
+      triScratch_disjoint_stream htw)
+    (by simpa only [routerClmulSet, rpTri, ite_eq_right (by decide : (0 : ℕ) ≠ 1)] using
+      triScratch_disjoint_clmul htw)
+    (fun _ => routerRoundGenProg (rpTri, 5)) (fun _ _ => rfl)
+  obtain ⟨_, _, _, hr₁, _⟩ := framedTriple_iff.mp hft₁
+  obtain ⟨_, _, _, hr₂, _⟩ := framedTriple_iff.mp hft₂
+  rw [clientResult_width] at hr₁ hr₂
+  have hrt9 : routerRoundEval 16 1 64 rpTri tabInitState.mem hrTri.deg_eq ⟨5, by decide⟩ = 9 := by
+    dsimp only [routerRoundEval, rpTri]
+    rw [dite_eq_right (by decide)]
+    exact tabInit_tri_eval_9
+  constructor
+  · rw [hr₁, hrt9, tabInit_tri_eval_9, show 14 ^^^ 9 = 7 from rfl]
+    funext i
+    fin_cases i <;> rfl
+  · rw [hr₂, hrt9, tabInit_tri_eval_9]
     decide
 
 private theorem trinomialStep_router_eq_one :
@@ -441,8 +496,6 @@ theorem test_level_layout_bridge :
     let tpRt : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, 20, 1⟩
     let tpId : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, 2, 4⟩
     let rp : RouterEvalParams := ⟨0, dp, tpRt⟩
-    Nonempty (RouterLevelLayout smallLayoutTree 1 1 13 1 16 133 rp tabInitState) ∧
-    Nonempty (IdLevelLayout smallLayoutTree 1 1 13 1 16 77 tpId tabInitState) ∧
     Disjoint (routerScratchSet 16 rp) (routerStreamSet 16 133 rp) ∧
     Disjoint (routerScratchSet 16 rp) (routerClmulSet 16 rp) ∧
     Fits 16 (2 * 3 ^ trinomialStep (smallLayoutTree.idCompRightUniv 1)
@@ -478,9 +531,6 @@ theorem test_level_layout_bridge :
           rw [hstepRt]
           decide,
         by
-          rw [hstepRt]
-          decide,
-        by
           rw [FeistelPerm.childRouterHalfInd_eq]
           decide,
         by decide⟩ }
@@ -489,12 +539,9 @@ theorem test_level_layout_bridge :
       cEff_eq := by
         rw [hstepId]
         decide,
-      half_eq := by
-        rw [hstepId]
-        decide,
       kDeg_eq := rfl, sOut_eq := by decide }
   have hrval := routerLevelLayout_valid hrlay
-  exact ⟨⟨hrlay⟩, ⟨hilay⟩, hrval.scratch_disjoint_stream, hrval.scratch_disjoint_clmul,
+  exact ⟨hrval.scratch_disjoint_stream, hrval.scratch_disjoint_clmul,
     idLevelLayout_fit_deg hilay, ⟨hrlay, routerRound_eq_extractRouterSeed hrlay ⟨5, by decide⟩⟩,
     ⟨hilay, idCompressor_eq_extractIdSeed hilay ⟨5, by decide⟩⟩⟩
 
