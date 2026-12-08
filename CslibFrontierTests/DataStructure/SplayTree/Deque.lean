@@ -12,6 +12,7 @@ import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
 import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalLift
 import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
+import Mathlib.Data.Finset.Sort
 
 /-!
 # Concrete witnesses for Splay and Geometric Greedy deque bounds
@@ -64,20 +65,8 @@ private def sampleGreedyOps : List (Greedy.KeyedOp 3) :=
 private theorem sampleTreeHistory_eq :
     Greedy.treeHistory sampleInitSet sampleInitTree = initialStack sampleInitTree := by
   let f := sampleInitSet.orderEmbOfFin rfl
-  let g (i : ℕ) (hi : i < 3) : Fin 3 := f ⟨i, by simpa [sampleInitSet] using hi⟩
-  have h01 : (g 0 (by omega) : ℕ) < (g 1 (by omega) : ℕ) :=
-    f.strictMono (Fin.mk_lt_mk.mpr (by omega))
-  have h12 : (g 1 (by omega) : ℕ) < (g 2 (by omega) : ℕ) :=
-    f.strictMono (Fin.mk_lt_mk.mpr (by omega))
-  have h2 : (g 2 (by omega) : ℕ) < 3 := (g 2 (by omega)).isLt
-  have hord : ∀ x : Fin sampleInitSet.card, f x = x := by
-    intro ⟨i, hi⟩
-    have hi3 : i < 3 := hi
-    ext
-    match i with
-    | 0 => change (g 0 (by omega) : ℕ) = 0; omega
-    | 1 => change (g 1 (by omega) : ℕ) = 1; omega
-    | 2 => change (g 2 (by omega) : ℕ) = 2; omega
+  have hord : ∀ x : Fin sampleInitSet.card, f x = x := fun x =>
+    congrFun (Finset.orderEmbOfFin_unique rfl (fun y => Finset.mem_univ y) strictMono_id).symm x
   simp only [Greedy.treeHistory, f, hord]
   exact Finset.image_id
 

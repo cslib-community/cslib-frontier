@@ -294,5 +294,6 @@ register_result "greedy-bst-deque-linear" where
     covers the larger abstract nonpositive-history row process where s governs Physical.Legal \
     and Physical.Survives separately from H (even H = ∅ on both one-step extreme pops, which \
     no single fixed BST realizes), whereas treeHistory recovers the literal initial-BST model \
-    when SearchTree.Ordered t and SearchTree.elements t = Finset.univ (seeding absent keys in \
-    s at depth 0 via SearchTree.depth / Geometry.initialStack when t is non-full or empty)."
+    when SearchTree.Ordered t and SearchTree.elements t = Finset.univ (for non-full or non-BST \
+    t, Geometry.initialStack fills every rank column from the common floor through its negated \
+    zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil)."

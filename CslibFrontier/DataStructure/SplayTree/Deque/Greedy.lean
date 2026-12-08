@@ -33,8 +33,9 @@ example, with `s = {0, 1}` and `H = ∅`, both one-step extreme pops `(.popMin, 
 `{0, 1}` can realize since one key must lie below the root). The literal full-`Ordered`
 initial-BST geometric encoding is recovered by `treeHistory` when `SearchTree.Ordered t` and
 `SearchTree.elements t = Finset.univ`, while `treeHistory` itself accepts any
-`t : BinaryTree (Fin s.card)` (seeding absent keys in `s` at row `0` via `SearchTree.depth` and
-`Geometry.initialStack`).
+`t : BinaryTree (Fin s.card)` (including every rank in `s` and filling its column from the common
+floor through `-SearchTree.depth t k`, the negated zero-based search depth, for both successful
+and unsuccessful searches; for `.nil`, all such depths are `0`).
 
 Lifting the drained physical touches to a weakly visible grid on split lifetime columns avoiding
 `pattern24315` yields uniform linear bounds for arbitrary nonpositive initial histories
@@ -78,8 +79,10 @@ abbrev KeyedOp (n : ℕ) := DequeOp × Fin n
 /-- Embed the nonpositive common-floor history `Geometry.initialStack t` onto the ordered key
 subset `s : Finset (Fin n)` for an arbitrary `t : BinaryTree (Fin s.card)`. This matches the
 literal initial-BST geometric stack when `SearchTree.Ordered t` and
-`SearchTree.elements t = Finset.univ`; for non-full, non-BST, or empty `t` (with `s.Nonempty`),
-keys in `s` absent from `t` have `SearchTree.depth t k = 0` and are seeded at row `0`. -/
+`SearchTree.elements t = Finset.univ`; for non-full or non-BST `t`, `Geometry.initialStack t`
+still includes every rank in `Fin s.card` and fills its column from `Geometry.commonFloor t`
+through the negated zero-based search depth `-(SearchTree.depth t k : ℤ)`, including unsuccessful
+searches (for `t = .nil`, every depth is `0`). -/
 @[expose] noncomputable def treeHistory {n : ℕ} (s : Finset (Fin n))
     (t : BinaryTree (Fin s.card)) : History n :=
   (initialStack t).image fun p => (s.orderEmbOfFin rfl p.1, p.2)
@@ -381,8 +384,9 @@ theorem exists_greedy_dequeCost_linear :
 /-- Uniform linear touch bound for ordinary geometric Greedy starting from any initial tree
 `t : BinaryTree (Fin s.card)` embedded onto `s : Finset (Fin n)` via `treeHistory` (capturing the
 literal initial-BST model when `SearchTree.Ordered t` and `SearchTree.elements t = Finset.univ`,
-and seeding absent keys in `s` at row `0`), allowing arbitrary legal insertions, deletions, and
-reinsertions of physical keys. -/
+and otherwise filling every rank column through its negated zero-based `SearchTree.depth`,
+including unsuccessful searches; depth `0` for `.nil`), allowing arbitrary legal insertions,
+deletions, and reinsertions of physical keys. -/
 theorem exists_greedy_dequeCost_fromTree_linear :
     ∃ C : ℕ, ∀ {n : ℕ} (s : Finset (Fin n)) (t : BinaryTree (Fin s.card))
       (ops : List (KeyedOp n)), Physical.Legal s ops →
