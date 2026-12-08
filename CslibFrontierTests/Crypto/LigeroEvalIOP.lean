@@ -1,14 +1,13 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroEvalIOP
-import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
 
@@ -34,8 +33,6 @@ unique-decoding boundary `2 * e + k = 4 = 2 ^ d`):
    soundness**: instantiates `rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness` and
    `rsCurveLigeroEvalBCS_romSoundness` (with concrete injective `encLigeroSym17` / `decLigeroSym17`
    and an explicit unsatisfiable query `⟨0, 0, 1⟩`), verifying the concrete bound is `< 1`.
-4. **Same-root evaluation binding**: instantiates `rsLigeroPolyEval_binding_of_same_root` over
-   `ZMod 17`.
 -/
 
 set_option linter.privateModule false
@@ -331,37 +328,5 @@ theorem test_rsCurveLigeroEvalBCS_unsatisfiable_soundness :
     rw [hcard] at hb
     norm_num at hb ⊢
     exact hb
-
-/-! ### 4. Same-root trace evaluation binding check -/
-
-example {H : List Bool → List Bool → List Bool} {key : List Bool}
-    {hFS : (ZMod 17 × ZMod 17) → List (List Bool) → LigeroIOPChal (ZMod 17) 2 3}
-    {tr_MT : List (List Bool × List Bool)} (hfree : TraceCollisionFree tr_MT)
-    {z y₁ y₂ : ZMod 17} {prf₁ prf₂ : BCSProof 2 (LigeroOracleSym (ZMod 17) 2)}
-    (hroot : prf₁.roots 0 = prf₂.roots 0)
-    (hver₁ : bcsVerify (rsCurveLigeroPolyEvalIOP 2 (k := 2) (by omega) pts4_17 3) H key
-      encLigeroSym17 hFS (z, y₁) prf₁ = true)
-    (hver₂ : bcsVerify (rsCurveLigeroPolyEvalIOP 2 (k := 2) (by omega) pts4_17 3) H key
-      encLigeroSym17 hFS (z, y₂) prf₂ = true)
-    (hcov₁ : BCSOpeningsQueriedInTrace H key
-      (rsCurveLigeroPolyEvalIOP 2 (k := 2) (by omega) pts4_17 3)
-      encLigeroSym17 tr_MT (z, y₁) (bcsChallenge hFS (z, y₁) prf₁.roots) prf₁)
-    (hcov₂ : BCSOpeningsQueriedInTrace H key
-      (rsCurveLigeroPolyEvalIOP 2 (k := 2) (by omega) pts4_17 3)
-      encLigeroSym17 tr_MT (z, y₂) (bcsChallenge hFS (z, y₂) prf₂.roots) prf₂)
-    (hd₁ : rsLigeroEvalDoomed 2 (k := 2) (by omega) pts4_17 3 1 (ligeroPowWeights 2)
-      (ligeroPolyEvalQuery 2 2 (z, y₁))
-      (List.ofFn fun j : Fin 2 =>
-        (bcsExtractOracles decLigeroSym17 (Sum.inr (0, 0)) tr_MT 2 prf₁.roots j,
-         bcsChallenge hFS (z, y₁) prf₁.roots j)))
-    (hd₂ : rsLigeroEvalDoomed 2 (k := 2) (by omega) pts4_17 3 1 (ligeroPowWeights 2)
-      (ligeroPolyEvalQuery 2 2 (z, y₂))
-      (List.ofFn fun j : Fin 2 =>
-        (bcsExtractOracles decLigeroSym17 (Sum.inr (0, 0)) tr_MT 2 prf₂.roots j,
-         bcsChallenge hFS (z, y₂) prf₂.roots j))) :
-    y₁ = y₂ :=
-  rsLigeroPolyEval_binding_of_same_root 2 (k := 2) (by omega) pts4_17_injective 3 1 (by omega)
-    (ligeroPowWeights 2) leftInverse_decLigeroSym17 (Sum.inr (0, 0)) hfree hroot hver₁ hver₂
-    hcov₁ hcov₂ hd₁ hd₂
 
 end CslibFrontierTests.Crypto.LigeroEvalIOP

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroBatchIOP
-import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Probability.PMF.UniformBound
-import Mathlib.Algebra.Polynomial.OfFn
 
 /-!
 # Prover-committed column-oracle Ligero evaluation IOP and BCS knowledge soundness
@@ -55,7 +53,7 @@ witness extraction, and univariate polynomial-evaluation gaps toward `#643` and 
    `Cslib.Code.berlekampWelchInterleaved` with zero rewinding, establishing
    `IOPRoundByRoundKnowledgeSoundness` and adaptive two-channel BCS ROM straight-line knowledge
    soundness (and soundness) against arbitrary query-bounded provers.
-3. **Reshaped univariate polynomial evaluation IOP and same-root evaluation binding**
+3. **Reshaped univariate polynomial evaluation IOP and same-root trace consistency**
    (`polyToMatrix`, `matrixToPoly`, `ligeroPolyRowWeights`, `ligeroPolyColWeights`,
    `rsLigeroPolyEvalIOP`, `rsAffineLigeroPolyEvalIOP`, `rsCurveLigeroPolyEvalIOP`,
    `rsLigeroPolyExtract`):
@@ -66,11 +64,11 @@ witness extraction, and univariate polynomial-evaluation gaps toward `#643` and 
    `(z, y) : F × F` with relation `p.degree < (m * k : ℕ) ∧ p.eval z = y`
    (`rsAffineLigeroPolyEvalBCS_romKnowledgeSoundness`,
    `rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness`), and proves commitment-only extraction
-   invariance (`rsLigeroPolyExtract_eq_of_oracle0_eq`), deterministic same-root evaluation binding
-   on collision-free Merkle traces (`rsLigeroPolyEval_binding_of_same_root`), and standard-model
-   same-table collision extraction (`rsLigeroPolyEval_eq_or_collision`).
+   invariance (`rsLigeroPolyExtract_eq_of_oracle0_eq`) and the deterministic trace-level
+   same-root consistency step (`rsLigeroPolyEval_eq_of_same_root_of_doomed`).
 
-Quadratic constraint checks and zero-knowledge row masking remain outside scope here.
+Full `PolyCommitScheme` instantiation with an adversarial ROM binding game, quadratic constraint
+checks, and zero-knowledge row masking remain outside scope here.
 
 ## Main definitions
 
@@ -126,10 +124,9 @@ Quadratic constraint checks and zero-knowledge row masking remain outside scope 
   `Cslib.Crypto.Protocols.rsAffineLigeroPolyEvalBCS_romKnowledgeSoundness`,
   `Cslib.Crypto.Protocols.rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness`,
   `Cslib.Crypto.Protocols.rsLigeroPolyExtract_eq_of_oracle0_eq`,
-  `Cslib.Crypto.Protocols.rsLigeroPolyEval_binding_of_same_root`,
-  `Cslib.Crypto.Protocols.rsLigeroPolyEval_eq_or_collision`: univariate polynomial evaluation
-  completeness, straight-line BCS ROM knowledge soundness, same-root trace evaluation binding, and
-  standard-model collision extraction.
+  `Cslib.Crypto.Protocols.rsLigeroPolyEval_eq_of_same_root_of_doomed`: univariate polynomial
+  evaluation completeness, straight-line BCS ROM knowledge soundness, and deterministic trace-level
+  same-root consistency.
 
 ## References
 
@@ -166,16 +163,12 @@ rather than given in the statement. -/
   /-- Claimed scalar evaluation `w : F`. -/
   value : F
 
-/-- Equivalence between `LigeroEvalQuery F m k` and `(Fin m → F) × (Fin k → F) × F`. -/
-@[expose] def LigeroEvalQuery.equivProd (F : Type) (m k : ℕ) :
-    LigeroEvalQuery F m k ≃ (Fin m → F) × (Fin k → F) × F where
-  toFun x := (x.rowWeights, x.colWeights, x.value)
-  invFun | (b, c, w) => ⟨b, c, w⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
 instance {F : Type} [DecidableEq F] {m k : ℕ} : DecidableEq (LigeroEvalQuery F m k) :=
-  (LigeroEvalQuery.equivProd F m k).decidableEq
+  Equiv.decidableEq
+    { toFun := fun x => (x.rowWeights, x.colWeights, x.value)
+      invFun := fun (b, c, w) => ⟨b, c, w⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- Bilinear evaluation witness relation: `U : Matrix (Fin m) (Fin k) F` satisfies
 `ligeroEval U x.rowWeights x.colWeights = x.value`. -/
@@ -686,6 +679,15 @@ theorem rsLigeroEvalBCS_romKnowledgeSoundness_bound {F BatchChal : Type}
       (rsLigeroEvalIOP_escape_le m hk hα q e hunique weights hrow)
       hdec defaultSym σ hMT hFS hV
 
+private lemma far_interleavedLinear_of_not_mem_ligeroProximityLang {F : Type}
+    [Field F] [DecidableEq F] {m d k e : ℕ} {α : Fin (2 ^ d) → F}
+    {M : Matrix (Fin m) (Fin (2 ^ d)) F}
+    (hM : M ∉ ligeroProximityLang m (reedSolomonGenerator α k) e) :
+    ∀ V ∈ interleavedLinear (Fin m) (reedSolomon α k),
+      e < hammingDist (Function.swap M) V := fun V hV => by
+  by_contra hle
+  exact hM ⟨V, by rwa [codeOfGenerator_reedSolomonGenerator], Nat.le_of_not_lt hle⟩
+
 private lemma rowBound_affine_reedSolomon {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {m d k e : ℕ} {α : Fin (2 ^ d) → F} (hα : Function.Injective α) (hunique : 2 * e + k ≤ 2 ^ d) :
     ∀ M : Matrix (Fin m) (Fin (2 ^ d)) F,
@@ -694,12 +696,9 @@ private lemma rowBound_affine_reedSolomon {F : Type} [Field F] [Fintype F] [Deci
         {b | ∃ cw ∈ reedSolomon α k, hammingDist (b ᵥ* M) cw ≤ e} ≤
         (2 ^ d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   intro M hM
-  have hfar : ∀ V ∈ interleavedLinear (Fin m) (reedSolomon α k),
-      e < hammingDist (Function.swap M) V := fun V hV => by
-    by_contra hle
-    exact hM ⟨V, by rwa [codeOfGenerator_reedSolomonGenerator], Nat.le_of_not_lt hle⟩
   have hb := toOuterMeasure_sum_smul_reedSolomon_close_le hα
-    (by simpa only [Fintype.card_fin] using hunique) hfar
+    (by simpa only [Fintype.card_fin] using hunique)
+    (far_interleavedLinear_of_not_mem_ligeroProximityLang hM)
   simpa only [Matrix.vecMul_eq_sum_smul_swap, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
     using hb
 
@@ -711,12 +710,9 @@ private lemma rowBound_curve_reedSolomon {F : Type} [Field F] [Fintype F] [Decid
         {z | ∃ cw ∈ reedSolomon α k, hammingDist (ligeroPowWeights m z ᵥ* M) cw ≤ e} ≤
         ((((m - 1) * 2 ^ d : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) := by
   intro M hM
-  have hfar : ∀ V ∈ interleavedLinear (Fin m) (reedSolomon α k),
-      e < hammingDist (Function.swap M) V := fun V hV => by
-    by_contra hle
-    exact hM ⟨V, by rwa [codeOfGenerator_reedSolomonGenerator], Nat.le_of_not_lt hle⟩
   have hb := toOuterMeasure_sum_pow_smul_reedSolomon_close_le hα
-    (by simpa only [Fintype.card_fin] using hunique) hfar
+    (by simpa only [Fintype.card_fin] using hunique)
+    (far_interleavedLinear_of_not_mem_ligeroProximityLang hM)
   simpa only [Matrix.vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin] using hb
 
 /-- **Two-channel BCS ROM straight-line knowledge soundness of affine-batched
@@ -843,7 +839,7 @@ theorem rsCurveLigeroEvalBCS_romSoundness {F : Type} [Field F] [Fintype F] [Deci
 
 end CommittedEvalIOP
 
-/-! ### Part 3: Reshaped univariate polynomial evaluation IOP and same-root binding -/
+/-! ### Part 3: Reshaped univariate polynomial evaluation IOP and same-root consistency -/
 
 section PolynomialEvalIOP
 
@@ -878,29 +874,6 @@ polynomial at `z : F`. -/
 @[expose] def ligeroPolyEvalRel {F : Type} [Semiring F] (m k : ℕ) : (F × F) → F[X] → Prop :=
   fun zy p => p.degree < (m * k : ℕ) ∧ p.eval zy.1 = zy.2
 
-private lemma fin_mul_add_inj {m k : ℕ} {i₁ i₂ : Fin m} {t₁ t₂ : Fin k}
-    (h : i₁.val * k + t₁.val = i₂.val * k + t₂.val) : i₁ = i₂ ∧ t₁ = t₂ := by
-  have hi : i₁.val = i₂.val := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have hle : (i₁.val + 1) * k ≤ i₂.val * k := Nat.mul_le_mul_right k hlt
-      rw [Nat.add_mul, Nat.one_mul] at hle
-      have := t₁.isLt
-      omega
-    · have hle : (i₂.val + 1) * k ≤ i₁.val * k := Nat.mul_le_mul_right k hgt
-      rw [Nat.add_mul, Nat.one_mul] at hle
-      have := t₂.isLt
-      omega
-  refine ⟨Fin.ext hi, Fin.ext ?_⟩
-  rw [hi] at h
-  omega
-
-private lemma fin_mul_add_lt {m k : ℕ} (i : Fin m) (t : Fin k) : i.val * k + t.val < m * k := by
-  have hle : (i.val + 1) * k ≤ m * k := Nat.mul_le_mul_right k i.isLt
-  rw [Nat.add_mul, Nat.one_mul] at hle
-  have := t.isLt
-  omega
-
 private lemma coeff_matrixToPoly {F : Type*} [Semiring F] {m k : ℕ}
     (U : Matrix (Fin m) (Fin k) F) (r : ℕ) :
     (matrixToPoly U).coeff r =
@@ -915,7 +888,8 @@ theorem degree_matrixToPoly_lt {F : Type*} [Semiring F] {m k : ℕ}
   intro r hr
   rw [coeff_matrixToPoly]
   refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun t _ => ?_
-  have hlt := fin_mul_add_lt i t
+  have hlt : i.val * k + t.val < m * k := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt i.isLt t.isLt
   exact ite_eq_right (fun h => absurd h (by omega))
 
 /-- `polyToMatrix` is a left inverse to `matrixToPoly`. -/
@@ -927,12 +901,12 @@ theorem polyToMatrix_matrixToPoly {F : Type*} [Semiring F] {m k : ℕ}
   · rw [Finset.sum_eq_single t]
     · simp
     · intro t' _ ht'
-      exact ite_eq_right fun h => absurd (fin_mul_add_inj h).2 ht'
+      exact ite_eq_right fun h => absurd (List.fin_mul_add_inj.mp h).2 ht'
     · intro hnot
       exact absurd (Finset.mem_univ t) hnot
   · intro i' _ hi'
     exact Finset.sum_eq_zero fun t' _ =>
-      ite_eq_right fun h => absurd (fin_mul_add_inj h).1 hi'
+      ite_eq_right fun h => absurd (List.fin_mul_add_inj.mp h).1 hi'
   · intro hnot
     exact absurd (Finset.mem_univ i) hnot
 
@@ -953,12 +927,12 @@ theorem matrixToPoly_polyToMatrix {F : Type*} [Semiring F] {m k : ℕ} {p : F[X]
     · rw [Finset.sum_eq_single t₀]
       · simp [polyToMatrix, hit]
       · intro t' _ ht'
-        exact ite_eq_right fun h => absurd (fin_mul_add_inj (h.trans hit.symm)).2 ht'
+        exact ite_eq_right fun h => absurd (List.fin_mul_add_inj.mp (h.trans hit.symm)).2 ht'
       · intro hnot
         exact absurd (Finset.mem_univ t₀) hnot
     · intro i' _ hi'
       exact Finset.sum_eq_zero fun t' _ =>
-        ite_eq_right fun h => absurd (fin_mul_add_inj (h.trans hit.symm)).1 hi'
+        ite_eq_right fun h => absurd (List.fin_mul_add_inj.mp (h.trans hit.symm)).1 hi'
     · intro hnot
       exact absurd (Finset.mem_univ i₀) hnot
   · have hge : m * k ≤ r := Nat.le_of_not_lt hr
@@ -1043,7 +1017,7 @@ theorem length_rsLigeroPolyEvalIOP_queries {F BatchChal : Type} [Semiring F] [De
   length_rsLigeroEvalIOP_queries m hk α q weights (ligeroPolyEvalQuery m k zy) chals
 
 /-- **Perfect IOP completeness of `rsLigeroPolyEvalIOP`**. -/
-theorem rsLigeroPolyEvalIOP_complete {F BatchChal : Type} [Field F] [DecidableEq F]
+theorem rsLigeroPolyEvalIOP_complete {F BatchChal : Type} [CommSemiring F] [DecidableEq F]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
     (weights : BatchChal → (Fin m → F)) :
     IOPCompleteness (rsLigeroPolyEvalIOP m hk α q weights) (ligeroPolyEvalRel m k) := by
@@ -1055,7 +1029,8 @@ theorem rsLigeroPolyEvalIOP_complete {F BatchChal : Type} [Field F] [DecidableEq
 
 /-- **Two-channel BCS random-oracle completeness of `rsLigeroPolyEvalIOP`**. -/
 theorem rsLigeroPolyEvalBCS_honestROMGame_eq_pure_true {F BatchChal : Type}
-    [Field F] [DecidableEq F] [DecidableEq BatchChal] [Fintype BatchChal] [Nonempty BatchChal]
+    [CommSemiring F] [DecidableEq F] [DecidableEq BatchChal] [Fintype BatchChal]
+    [Nonempty BatchChal]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
     (weights : BatchChal → (Fin m → F)) (encSym : LigeroOracleSym F m → List Bool)
     {zy : F × F} {p : F[X]} (hrel : ligeroPolyEvalRel m k zy p) (σ : ℕ) :
@@ -1167,12 +1142,14 @@ theorem rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness {F : Type}
     hdec defaultSym σ hMT hFS hV
   simpa only [card_ligeroIOPChal] using hb
 
-/-- **Deterministic same-root evaluation binding on collision-free Merkle traces**:
-if two accepted BCS proofs `prf₁` (for `(z, y₁)`) and `prf₂` (for `(z, y₂)`) share the same
-round-`0` commitment root `prf₁.roots 0 = prf₂.roots 0`, both have all opened paths recorded in a
-collision-free Merkle trace `tr_MT` consistent with `H k`, and both extracted transcripts are doomed
-under `rsLigeroEvalDoomed`, then `y₁ = y₂`. -/
-theorem rsLigeroPolyEval_binding_of_same_root {F BatchChal : Type} [Field F] [DecidableEq F]
+/-- **Deterministic trace-level same-root consistency step**: this is a deterministic helper on
+doomed collision-free traces, not an adversarial ROM binding theorem against an arbitrary
+query-bounded prover (which would also bound non-doomed / collision traces). If two accepted BCS
+proofs `prf₁` (for `(z, y₁)`) and `prf₂` (for `(z, y₂)`) share the same round-`0` commitment root
+`prf₁.roots 0 = prf₂.roots 0`, both have all opened paths recorded in a collision-free Merkle
+trace `tr_MT` (`TraceCollisionFree tr_MT`), and both extracted transcripts are already doomed under
+`rsLigeroEvalDoomed`, then `y₁ = y₂`. -/
+theorem rsLigeroPolyEval_eq_of_same_root_of_doomed {F BatchChal : Type} [Field F] [DecidableEq F]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
     (q e : ℕ) (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F))
     {H : List Bool → List Bool → List Bool} {key : List Bool}
@@ -1207,45 +1184,6 @@ theorem rsLigeroPolyEval_binding_of_same_root {F BatchChal : Type} [Field F] [De
     simp only [bcsExtractOracles, hroot]
   have hp_eq := rsLigeroPolyExtract_eq_of_oracle0_eq α e k (z, y₁) (z, y₂) hor0
   exact hrel₁.2.symm.trans (by rw [hp_eq]; exact hrel₂.2)
-
-/-- **Standard-model same-table collision extraction for `rsLigeroPolyEvalIOP`**:
-if two accepted BCS proofs `prf₁` (for `(z, y₁)`) and `prf₂` (for `(z, y₂)`) commit to oracle
-tables sharing the same round-`0` table (`oracles₁ 0 = oracles₂ 0`) and both satisfy
-`IOPKnowledgeSoundnessAt` at their Fiat–Shamir challenges, then either `y₁ = y₂` or
-`bcsExtractTableCollision` extracts an explicit hash collision for `H key`. -/
-theorem rsLigeroPolyEval_eq_or_collision {F BatchChal : Type} [Field F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (q e : ℕ)
-    (weights : BatchChal → (Fin m → F))
-    {H : List Bool → List Bool → List Bool} {key : List Bool}
-    {encSym : LigeroOracleSym F m → List Bool} (hinj : Function.Injective encSym)
-    {hFS : (F × F) → List (List Bool) → LigeroIOPChal BatchChal d q}
-    {z y₁ y₂ : F}
-    {oracles₁ oracles₂ : Fin 2 → OracleTable d (LigeroOracleSym F m)}
-    {prf₁ prf₂ : BCSProof 2 (LigeroOracleSym F m)}
-    (h0 : oracles₁ 0 = oracles₂ 0)
-    (hroots₁ : ∀ j : Fin 2, prf₁.roots j = merkleRoot H key (oracleLeaves encSym d (oracles₁ j)))
-    (hroots₂ : ∀ j : Fin 2, prf₂.roots j = merkleRoot H key (oracleLeaves encSym d (oracles₂ j)))
-    (hver₁ : bcsVerify (rsLigeroPolyEvalIOP m hk α q weights) H key encSym hFS (z, y₁) prf₁ = true)
-    (hver₂ : bcsVerify (rsLigeroPolyEvalIOP m hk α q weights) H key encSym hFS (z, y₂) prf₂ = true)
-    (hks₁ : IOPKnowledgeSoundnessAt (rsLigeroPolyEvalIOP m hk α q weights) (ligeroPolyEvalRel m k)
-      (rsLigeroPolyExtract α e k) (z, y₁) (bcsChallenge hFS (z, y₁) prf₁.roots) oracles₁)
-    (hks₂ : IOPKnowledgeSoundnessAt (rsLigeroPolyEvalIOP m hk α q weights) (ligeroPolyEvalRel m k)
-      (rsLigeroPolyExtract α e k) (z, y₂) (bcsChallenge hFS (z, y₂) prf₂.roots) oracles₂)
-    (n : ℕ) :
-    y₁ = y₂ ∨
-      let col₁ := bcsExtractTableCollision (rsLigeroPolyEvalIOP m hk α q weights)
-        H key encSym hFS (z, y₁) oracles₁ prf₁
-      let col₂ := bcsExtractTableCollision (rsLigeroPolyEvalIOP m hk α q weights)
-        H key encSym hFS (z, y₂) oracles₂ prf₂
-      isCollision H (fun _ _ => true) n key col₁.1 col₁.2 = true ∨
-      isCollision H (fun _ _ => true) n key col₂.1 col₂.2 = true := by
-  rcases bcs_knowledge_or_merkleCollision hinj hroots₁ hver₁ hks₁ n with hrel₁ | hcol₁
-  · rcases bcs_knowledge_or_merkleCollision hinj hroots₂ hver₂ hks₂ n with hrel₂ | hcol₂
-    · left
-      have hp_eq := rsLigeroPolyExtract_eq_of_oracle0_eq α e k (z, y₁) (z, y₂) h0
-      exact hrel₁.2.symm.trans (by rw [hp_eq]; exact hrel₂.2)
-    · exact Or.inr (Or.inr hcol₂)
-  · exact Or.inr (Or.inl hcol₁)
 
 end PolynomialEvalIOP
 
