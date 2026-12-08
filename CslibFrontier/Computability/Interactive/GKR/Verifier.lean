@@ -615,10 +615,6 @@ private theorem remaining_of_mem_layerExecWith {I : Type} (C : I → LayeredCirc
   obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h
   rfl
 
-private noncomputable abbrev layerExec {I : Type} {encI : I ↪ List Bool}
-    (F : UniformGKRFamily I encI) :=
-  layerExecWith F.circuit (fun q => pure (directLineCheck F q))
-
 private noncomputable def outputPrefix (C : LayeredCircuit) (p cw : ℕ)
     (claimedOutput : List ℕ) : WordOracleComp Unit LayerState := do
   let r ← ProbOracleComp.sample (OracleComp.replicate (C.width C.depth) (sampleModNat cw p))
@@ -746,6 +742,37 @@ private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
   obtain ⟨cW, dW, hle⟩ := hsub.exists_le
   exact ⟨cW, dW, fun ι i hi => hle ⟨(ι, i), hi⟩⟩
 
+/-- Send the encoded second component of a pair to the prover with an empty reply. -/
+private lemma sendSnd_ppt {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
+    IsOraclePPTOn (encProd encA encB) encBits
+      (fun q => List.take 0 <$> ProbOracleComp.query ((), encB q.2)) :=
+  IsOraclePPTOn.query_take () (snd encA encB).encoding_comp (const 0)
+
+/-- Shared PPT wrapper for a GKR polynomial-challenge round: query the prover for a
+degree-`deg u` polynomial modulo `p u`, sample a field challenge with `cw u` coins, send it,
+and run `post`. -/
+private lemma polyChallengeRound_ppt {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {p deg cw : α → ℕ}
+    (hp : ComputableInPolyTime p encIn encNat)
+    (hdeg : ComputableInPolyTime deg encIn encUnary)
+    (hcw : ComputableInPolyTime cw encIn encUnary)
+    {post : (((α × List Bool) × ℕ) × List Bool) → WordOracleComp Unit β}
+    (hpost : IsOraclePPTOn (encProd (encProd (encProd encIn encBits) encNat) encBits) encOut post) :
+    IsOraclePPTOn encIn encOut (fun u => do
+      let raw ← List.take (polyLimit (p u) (deg u)) <$> ProbOracleComp.query ((), [])
+      let r ← ProbOracleComp.sample (sampleModNat (cw u) (p u))
+      let ack ← List.take 0 <$> ProbOracleComp.query ((), encNat r)
+      post (((u, raw), r), ack)) := by
+  have hAsk : IsOraclePPTOn encIn encBits
+      (fun u => List.take (polyLimit (p u) (deg u)) <$> ProbOracleComp.query ((), [])) :=
+    IsOraclePPTOn.query_take () (const []) (polyLimit_pt hp hdeg)
+  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
+      (fun q => ProbOracleComp.sample (sampleModNat (cw q.1) (p q.1))) :=
+    (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hp.comp (fst _ _))).isOraclePPTOn
+      (Operation := Unit)
+  exact hAsk.bind_with (hSample.bind_with
+    ((sendSnd_ppt (encProd encIn encBits) encNat).bind_with hpost))
+
 private lemma sumcheckStep_ppt :
     IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
       (fun pair : (ℕ × ℕ) × WordState => sumcheckStep pair.1.1 pair.1.2 pair.2) := by
@@ -758,19 +785,6 @@ private lemma sumcheckStep_ppt :
   have hsc : ComputableInPolyTime
       (fun x : (ℕ × ℕ) × WordState => x.2) encIn encWordState := by
     fun_prop
-  have hAsk : IsOraclePPTOn encIn encBits
-      (fun x => List.take (polyLimit x.1.1 2) <$> ProbOracleComp.query ((), [])) :=
-    IsOraclePPTOn.query_take () (const []) (polyLimit_pt hp (const 2))
-  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
-      (fun u => ProbOracleComp.sample (sampleModNat u.1.1.2 u.1.1.1)) :=
-    (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hp.comp (fst _ _))).isOraclePPTOn
-      (Operation := Unit)
-  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
-      (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
-    IsOraclePPTOn.query_take ()
-      ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        (snd (encProd encIn encBits) encNat))
-      (const 0)
   have hPost : ComputableInPolyTime
       (fun u : ((((ℕ × ℕ) × WordState) × List Bool) × ℕ) × List Bool =>
         let x := u.1.1.1
@@ -785,8 +799,8 @@ private lemma sumcheckStep_ppt :
     have hraw : ComputableInPolyTime (fun u => u.1.1.2) encAll encBits := by fun_prop
     have hr : ComputableInPolyTime (fun u => u.1.2) encAll encNat := by fun_prop
     exact WordState.computableInPolyTime_advance hsc' hp' (decodeResidues_pt hp' (const 2) hraw) hr
-  exact hAsk.bind_with (hSample.bind_with (hSend.bind_with
-    (hPost.isOraclePPTOn (Operation := Unit))))
+  have hRes := polyChallengeRound_ppt hp (const 2) hcw (hPost.isOraclePPTOn (Operation := Unit))
+  exact hRes
 
 -- These are the deterministic operations the layer machine performs on the layer label.
 private structure LayerAccess {I : Type} (encI : I ↪ List Bool) (digits : ℕ ↪ List Bool)
@@ -921,23 +935,8 @@ private lemma lineStepExec_ppt {I : Type} {encI : I ↪ List Bool}
   have hkIn : ComputableInPolyTime
       (fun u => (C u.1.1.index).width (u.2.1.remaining - 1)) encIn encUnary :=
     access.width.comp (ComputableInPolyTime.prod hIdx hLayer)
-  have hAsk : IsOraclePPTOn encIn encBits
-      (fun u =>
-        List.take (polyLimit u.1.1.modulus ((C u.1.1.index).width (u.2.1.remaining - 1)))
-          <$> ProbOracleComp.query ((), [])) :=
-    IsOraclePPTOn.query_take () (const []) (polyLimit_pt hP hkIn)
-  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
-      (fun q => ProbOracleComp.sample (sampleModNat q.1.1.2 q.1.1.1.modulus)) :=
-    (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hP.comp (fst _ _))).isOraclePPTOn
-      (Operation := Unit)
-  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
-      (fun q => List.take 0 <$> ProbOracleComp.query ((), encNat q.2)) :=
-    IsOraclePPTOn.query_take ()
-      ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        (snd (encProd encIn encBits) encNat))
-      (const 0)
-  exact hAsk.bind_with (hSample.bind_with (hSend.bind_with
-    (lineStepExec_post_pt access hcheck)))
+  have hRes := polyChallengeRound_ppt hP hkIn hcw (lineStepExec_post_pt access hcheck)
+  exact hRes
 
 private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} {digits : ℕ ↪ List Bool} (access : LayerAccess encI digits C) :
@@ -1167,9 +1166,7 @@ private theorem binaryPrefix_ppt {I : Type} {encI : I ↪ List Bool} {C : I → 
   have prepare := (id' (encIn := input)).prod cw
   let words := encProd input encNatList
   have sample := ((isPPTOn_sampleModNat cw hm).replicate width).isOraclePPTOn (Operation := Unit)
-  have send : IsOraclePPTOn words encBits (fun p => List.take 0 <$>
-      ProbOracleComp.query ((), encNatList p.2)) :=
-    IsOraclePPTOn.query_take () ((snd input encNatList).encoding_comp) (const 0)
+  have send := sendSnd_ppt input encNatList
   let pair := encProd words encBits
   have inst := (fst input encNatList).comp (fst words encBits)
   have point := (snd input encNatList).comp (fst words encBits)
@@ -1504,12 +1501,7 @@ private theorem finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
           (sampleModNat (coinBits inst.modulus (challengeCount (C inst.index)))
             inst.modulus))) :=
     ((isPPTOn_sampleModNat hcw hP).replicate hkOut).isOraclePPTOn (Operation := Unit)
-  have hSend : IsOraclePPTOn (encProd (encInstance I encI) encNatList) encBits
-      (fun p => List.take 0 <$> ProbOracleComp.query ((), encNatList p.2)) :=
-    IsOraclePPTOn.query_take ()
-      ((of_eq (f := encNatList) (encIn := encNatList) (encOut := encBits) fun _ => rfl).comp
-        (snd (encInstance I encI) encNatList))
-      (const 0)
+  have hSend := sendSnd_ppt (encInstance I encI) encNatList
   let encA := encProd (encProd (encInstance I encI) encNatList) encBits
   have hInst := (fst (encInstance I encI) encNatList).comp (fst (encProd (encInstance I encI)
     encNatList) encBits)
@@ -3112,28 +3104,23 @@ theorem UniformGKRFamily.acceptProb_verifier_sound {I : Type} {encI : I ↪ List
     rw [hzero]
     exact zero_le
 
-private def ChallengeCodecsLawful : {s : Spec} → RoundCodecs s → Prop
-  | [], () => True
-  | .prover _ _ :: _, (_, cs) => ChallengeCodecsLawful cs
-  | .verifier _ :: _, (c, cs) => c.Lawful ∧ ChallengeCodecsLawful cs
-
 private theorem challengeCodecsLawful_append :
     ∀ {s₁ s₂ : Spec} {c₁ : RoundCodecs s₁} {c₂ : RoundCodecs s₂},
-      ChallengeCodecsLawful c₁ → ChallengeCodecsLawful c₂ →
-      ChallengeCodecsLawful (roundCodecsAppend s₁ c₁ c₂)
+      RoundCodecs.ChallengesLawful c₁ → RoundCodecs.ChallengesLawful c₂ →
+      RoundCodecs.ChallengesLawful (roundCodecsAppend s₁ c₁ c₂)
   | [], _, (), _, _, h2 => h2
   | .prover _ _ :: s₁, _, (_, _), _, h1, h2 => challengeCodecsLawful_append (s₁ := s₁) h1 h2
   | .verifier _ :: s₁, _, (_, _), _, ⟨hc, h1⟩, h2 =>
       ⟨hc, challengeCodecsLawful_append (s₁ := s₁) h1 h2⟩
 
 private theorem challengeCodecsLawful_sumcheck (p : ℕ) [Fact p.Prime] :
-    ∀ k, ChallengeCodecsLawful (sumcheckCodecs p k)
+    ∀ k, RoundCodecs.ChallengesLawful (sumcheckCodecs p k)
   | 0 => trivial
   | k + 1 => challengeCodecsLawful_append (challengeCodecsLawful_sumcheck p k)
       ⟨fieldChallengeCodec_lawful, trivial⟩
 
 private theorem challengeCodecsLawful_descend (C : LayeredCircuit) (p : ℕ) [Fact p.Prime] :
-    ∀ m, ChallengeCodecsLawful (descendCodecs C p m)
+    ∀ m, RoundCodecs.ChallengesLawful (descendCodecs C p m)
   | 0 => trivial
   | m + 1 => challengeCodecsLawful_append
       (challengeCodecsLawful_append (challengeCodecsLawful_sumcheck p (C.sumcheckVars m))
@@ -3141,28 +3128,19 @@ private theorem challengeCodecsLawful_descend (C : LayeredCircuit) (p : ℕ) [Fa
       (challengeCodecsLawful_descend C p m)
 
 private theorem challengeCodecsLawful_gkrCodecs (C : LayeredCircuit) (p : ℕ) [Fact p.Prime] :
-    ChallengeCodecsLawful (gkrCodecs C p) :=
+    RoundCodecs.ChallengesLawful (gkrCodecs C p) :=
   challengeCodecsLawful_append ⟨vecChallengeCodec_lawful, trivial⟩
     (challengeCodecsLawful_descend C p C.depth)
-
-private def ValidStrat {α : Type} (Q : α → Prop) :
-    (s : Spec) → RoundCodecs s → ProverStrategy (ProbOracleComp OracleSpec.empty) s α → Prop
-  | [], _, a => Q a
-  | .prover _ _ :: s, (c, cs), st =>
-      ∀ m st', (m, st') ∈ OracleComp.support st →
-        c.decode ((c.encode m).take c.limit) = some m ∧ ValidStrat Q s cs st'
-  | .verifier C :: s, (_, cs), st =>
-      ∀ ch : C, ∀ st' ∈ OracleComp.support (st ch), ValidStrat Q s cs st'
 
 private theorem validStrat_append {α β : Type} {Q : α → Prop} {R : β → Prop} :
     ∀ (s₁ : Spec) {s₂ : Spec} (c₁ : RoundCodecs s₁) (c₂ : RoundCodecs s₂)
       (st₁ : ProverStrategy (ProbOracleComp OracleSpec.empty) s₁ α)
       (next : α → ProbOracleComp OracleSpec.empty
         (ProverStrategy (ProbOracleComp OracleSpec.empty) s₂ β)),
-      ValidStrat Q s₁ c₁ st₁ →
-      (∀ a, Q a → ∀ st₂ ∈ OracleComp.support (next a), ValidStrat R s₂ c₂ st₂) →
+      ProverStrategy.ValidForCodecs Q s₁ c₁ st₁ →
+      (∀ a, Q a → ∀ st₂ ∈ OracleComp.support (next a), ProverStrategy.ValidForCodecs R s₂ c₂ st₂) →
       ∀ st ∈ OracleComp.support (ProverStrategy.append s₁ s₂ st₁ next),
-        ValidStrat R (s₁ ++ s₂) (roundCodecsAppend s₁ c₁ c₂) st
+        ProverStrategy.ValidForCodecs R (s₁ ++ s₂) (roundCodecsAppend s₁ c₁ c₂) st
   | [], _, (), _, a, next, h1, h2, st, hst => h2 a h1 st hst
   | .prover _ _ :: s₁, s₂, (c, cs₁), c₂, st₁, next, h1, h2, st, hst => by
       simp only [ProverStrategy.append, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hst
@@ -3186,9 +3164,9 @@ private theorem validStrat_bindLeaf {α β : Type} {Q : α → Prop} :
     ∀ (s : Spec) (c : RoundCodecs s)
       (st : ProverStrategy (ProbOracleComp OracleSpec.empty) s α)
       (f : Transcript s → α → ProbOracleComp OracleSpec.empty β),
-      ValidStrat Q s c st →
+      ProverStrategy.ValidForCodecs Q s c st →
       ∀ st' ∈ OracleComp.support (ProverStrategy.bindLeaf s st f),
-        ValidStrat (fun _ => True) s c st'
+        ProverStrategy.ValidForCodecs (fun _ => True) s c st'
   | [], (), _, _, _, _, _ => trivial
   | .prover _ _ :: s, (c, cs), st, f, h, st', hst' => by
       simp only [ProverStrategy.bindLeaf, OracleComp.supportWith_pure,
@@ -3209,102 +3187,6 @@ private theorem validStrat_bindLeaf {α β : Type} {Q : α → Prop} :
       simp only [OracleComp.mem_supportWith_bind_iff] at hrest
       obtain ⟨st₁, hst1, hrest'⟩ := hrest
       exact validStrat_bindLeaf s cs st₁ _ (h ch st₁ hst1) rest hrest'
-
-private theorem mem_support_of_mem_plainLaw {α : Type} {p : ProbOracleComp OracleSpec.empty α}
-    {a : α} (ha : a ∈ (plainLaw p).support) : a ∈ OracleComp.support p := by
-  have hsub : (plainLaw p).support ⊆ OracleComp.support p := by
-    rw [plainLaw, ← OracleComp.evalWith_eq_interpret, OracleComp.support_evalWith]
-    exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) p
-  exact hsub ha
-
-private theorem runWith_honestWordState_runWordRounds_embed_of_valid {α : Type} (Q : α → Prop) :
-    ∀ (s : Spec) (codecs : RoundCodecs s), ChallengeCodecsLawful codecs →
-      ∀ (smp : PerChallenge ProbComp s)
-        (P : ProbOracleComp OracleSpec.empty
-          (ProverStrategy (ProbOracleComp OracleSpec.empty) s α))
-        {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool))
-        (embed : HonestWordState α s → State),
-        (∀ q st, respond q (embed st) =
-          (HonestWordState.respond s codecs q st).map (Prod.map id embed)) →
-        (∀ st ∈ OracleComp.support P, ValidStrat Q s codecs st) →
-        (ProbOracleComp.runWith respond (runWordRounds s codecs smp)
-            (embed (HonestWordState.init s P))).map Prod.fst =
-          (plainLaw (P >>= runStrategy s smp)).map (fun r => (true, r.1))
-  | [], (), _, (), P, _, _, _, _, _ => by
-      simp [runWordRounds, runStrategy, PMF.map, Function.comp_def]
-  | .prover _ _ :: s, (c, cs), hChal, smp, P, State, respond, embed, hemb, hValid => by
-      have hemb' : ∀ q st, respond q (embed (.inr st)) =
-          (HonestWordState.respond s cs q st).map (Prod.map id (embed ∘ Sum.inr)) := by
-        intro q st
-        rw [hemb q (.inr st), HonestWordState.respond, PMF.map_comp]
-        rfl
-      rw [runWordRounds, HonestWordState.init, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hemb]
-      simp only [HonestWordState.respond, PMF.bind_map, PMF.map_bind,
-        ProbOracleComp.runWith_map, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-      have hleft :
-          ((plainLaw (P >>= id)).bind fun x : _ × _ =>
-            PMF.map
-              (fun a : (Bool × Transcript s) × State =>
-                ((c.decode ((c.encode x.1).take c.limit)).isSome && a.1.1,
-                  (c.decodeOrDefault ((c.encode x.1).take c.limit), a.1.2)))
-              (ProbOracleComp.runWith respond (runWordRounds s cs smp)
-                (embed (.inr (HonestWordState.init s (pure x.2)))))) =
-          (plainLaw (P >>= id)).bind fun x =>
-            PMF.map (fun r : Transcript s × α => (true, (x.1, r.1)))
-              (plainLaw (pure x.2 >>= runStrategy s smp)) := by
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨m, next⟩ hmx => ?_
-        have hSupp := mem_support_of_mem_plainLaw hmx
-        simp only [OracleComp.mem_supportWith_bind_iff, id_eq] at hSupp
-        obtain ⟨st, hst, hm⟩ := hSupp
-        obtain ⟨hdec, hcont⟩ := hValid st hst m next hm
-        have ih := runWith_honestWordState_runWordRounds_embed_of_valid Q s cs hChal smp (pure next)
-          respond (embed ∘ Sum.inr) hemb'
-          (fun st' hst' => OracleComp.eq_of_mem_supportWith_pure hst' ▸ hcont)
-        have hmap := congrArg (PMF.map fun p : Bool × Transcript s =>
-          ((c.decode ((c.encode m).take c.limit)).isSome && p.1,
-            (c.decodeOrDefault ((c.encode m).take c.limit), p.2))) ih
-        simpa [PMF.map_comp, Function.comp_def, hdec, ProverCodec.decodeOrDefault] using hmap
-      rw [hleft]
-      simp only [runStrategy, plainLaw_bind, id_eq, PMF.bind_bind,
-        plainLaw_pure, PMF.pure_bind, PMF.map, Function.comp_def]
-  | .verifier _ :: s, (c, cs), ⟨hc, hcs⟩, (smp, smps), P, State, respond, embed, hemb, hValid => by
-      have hemb' : ∀ q st, respond q (embed (.inr st)) =
-          (HonestWordState.respond s cs q st).map (Prod.map id (embed ∘ Sum.inr)) := by
-        intro q st
-        rw [hemb q (.inr st), HonestWordState.respond, PMF.map_comp]
-        rfl
-      rw [runWordRounds, HonestWordState.init, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample]
-      simp only [PMF.bind_map, PMF.map_bind, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hemb,
-        HonestWordState.respond, Pure.pure, PMF.pure_map, PMF.pure_bind,
-        PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-      have hleft :
-          ((ProbComp.eval smp).bind fun ch =>
-            PMF.map (fun a : (Bool × Transcript s) × State => (a.1.1, (ch, a.1.2)))
-              (ProbOracleComp.runWith respond (runWordRounds s cs smps)
-                (embed (.inr (HonestWordState.init s
-                  (P >>= fun k => k (c.decode (c.encode ch)))))))) =
-          (ProbComp.eval smp).bind fun ch =>
-            PMF.map (fun r : Transcript s × α => (true, (ch, r.1)))
-              (plainLaw ((P >>= fun k => k ch) >>= runStrategy s smps)) := by
-        refine congrArg (PMF.bind (ProbComp.eval smp)) (funext fun ch => ?_)
-        rw [hc ch]
-        have hch : ∀ st' ∈ OracleComp.support (P >>= fun k => k ch), ValidStrat Q s cs st' := by
-          intro st' hst'
-          obtain ⟨k, hk, hk'⟩ := OracleComp.mem_supportWith_bind_iff.mp hst'
-          exact hValid k hk ch st' hk'
-        have ih := runWith_honestWordState_runWordRounds_embed_of_valid Q s cs hcs smps
-          (P >>= fun k => k ch) respond (embed ∘ Sum.inr) hemb' hch
-        have hmap := congrArg (PMF.map fun p : Bool × Transcript s => (p.1, (ch, p.2))) ih
-        simpa [PMF.map_comp, Function.comp_def] using hmap
-      rw [hleft]
-      simp only [runStrategy, plainLaw_bind, plainLaw_sample, PMF.map_bind, PMF.bind_bind]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind (plainLaw P)) (funext fun k => ?_)
-      refine congrArg (PMF.bind (ProbComp.eval smp)) (funext fun ch => ?_)
-      simp [plainLaw_pure, PMF.map, Function.comp_def]
 
 private def PerChallenge.SuppSub :
     (s : Spec) → PerChallenge ProbComp s → PerChallenge ProbComp s → Prop
@@ -3399,7 +3281,7 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
     (x : (Fin (C.width 0) → Bool) → ZMod p)
     (D : (Fin (C.width C.depth) → Bool) → ZMod p) :
     ∀ st ∈ OracleComp.support ((C.protocol x).prover D ()),
-      ValidStrat (fun _ => True)
+      ProverStrategy.ValidForCodecs (fun _ => True)
         (C.outputSpec (F := ZMod p) ++ C.descendSpec (F := ZMod p) C.depth)
         (gkrCodecs C p) st := by
   have hSumcheck : ∀ {n : ℕ} (P : MvPolynomial (Fin n) (ZMod p)), (∀ v, P.degreeOf v ≤ 2) →
@@ -3408,8 +3290,8 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
           ((Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
             (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
             (Sumcheck.round 2 P) k).prover claim ()) →
-        ValidStrat (fun _ => True) (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-          (sumcheckCodecs p k) st := by
+        ProverStrategy.ValidForCodecs (fun _ => True)
+          (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k) (sumcheckCodecs p k) st := by
     intro n P hP k hk
     induction k with
     | zero => intro _ _ _; trivial
@@ -3438,7 +3320,8 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
       exact decodePoly_take_encodePoly (Sumcheck.natDegree_roundPoly_le 2 P hP (by omega) _)
   have hLayer : ∀ i (claim : LayerClaim C (ZMod p) (i + 1)) st,
         st ∈ OracleComp.support ((C.layer x i).prover claim ()) →
-      ValidStrat (fun _ => True) (C.layerSpec (F := ZMod p) i) (layerCodecs C p i) st := by
+      ProverStrategy.ValidForCodecs (fun _ => True) (C.layerSpec (F := ZMod p) i)
+        (layerCodecs C p i) st := by
     intro i claim st hst
     change st ∈ OracleComp.support
       (((C.sumcheckStage i (C.value x i)).prover claim ()) >>= fun st₁ =>
@@ -3446,7 +3329,7 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
           (Sumcheck.roundSpec (ZMod p)) st₁ fun ⟨endClaim, _⟩ =>
           (C.lineStep i (C.value x i)).prover endClaim ()) at hst
     obtain ⟨st₁, hst₁, hst'⟩ := OracleComp.mem_supportWith_bind_iff.mp hst
-    have hv1 : ValidStrat (fun _ => True)
+    have hv1 : ProverStrategy.ValidForCodecs (fun _ => True)
         (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) (C.sumcheckVars i))
         (sumcheckCodecs p (C.sumcheckVars i)) st₁ := by
       simp only [LayeredCircuit.sumcheckStage, Reduction.bundle,
@@ -3470,7 +3353,8 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
     exact decodePoly_take_encodePoly (natDegree_restrictLine_le _ _ _)
   have hDesc : ∀ m (claim : LayerClaim C (ZMod p) m) st,
         st ∈ OracleComp.support ((C.descend x m).prover claim ()) →
-      ValidStrat (fun _ => True) (C.descendSpec (F := ZMod p) m) (descendCodecs C p m) st := by
+      ProverStrategy.ValidForCodecs (fun _ => True) (C.descendSpec (F := ZMod p) m)
+        (descendCodecs C p m) st := by
     intro m
     induction m with
     | zero => intro _ _ _; trivial
@@ -3534,7 +3418,7 @@ private theorem exactVerifier_complete {I : Type} (circuit : I → LayeredCircui
         (plainLaw (Pcomp >>= runStrategy _ (gkrSamplers C p cw))).map
           (fun r => true && ((C.protocol x).verifier.outputOn D r.1).isSome) := by
     have hEmbed :=
-      runWith_honestWordState_runWordRounds_embed_of_valid (fun _ => True)
+      runWith_honestWordState_runWordRounds_embed_of_valid
         (C.outputSpec (F := ZMod p) ++ C.descendSpec (F := ZMod p) C.depth) (gkrCodecs C p)
         (challengeCodecsLawful_gkrCodecs C p) (gkrSamplers C p cw) Pcomp
         (HonestWordState.respond _ (gkrCodecs C p)) id

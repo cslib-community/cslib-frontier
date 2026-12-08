@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
-public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -45,8 +45,9 @@ where the manuscript gets `ε / 2` by projecting sparse Hamiltonian cycle polyno
 bound also gives the sharper `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))`
 (`Cslib.Circuits.IncidenceCNF.exists_mul_sqrt_le_of_noPortsCutBound`).
 
-This is not Theorem 1: the two bounds are steps of its proof that are not formalized here, adapted
-from the papers as hypotheses. Theorem 12.2 bounds border complexity
+This is not Theorem 1 or Corollaries 2 and 3: the two bounds are steps of the proof of Theorem 1
+that are not formalized here (their proofs remain open under #8623), adapted from the papers as
+hypotheses. Theorem 12.2 bounds border complexity
 uniformly over the fields of a characteristic that admits ports, and Proposition 13 is proved for an
 uncountable algebraically closed field of characteristic two without ports; the case split on
 ports is left to the layer that proves the two bounds.
@@ -57,21 +58,25 @@ ports is left to the layer that proves the two bounds.
 
 ## Main results
 
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`: the `2 ^ (N ^ δ)` bound.
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`: the `2 ^ (N ^ δ)` bound from either
+  case bound (a step of Theorem 1, not Theorem 1).
 * `Cslib.Circuits.IncidenceCNF.rpow_le_size_of_hcBound`: the ports case, for every `δ < ε / 4`.
 * `Cslib.Circuits.IncidenceCNF.exists_mul_sqrt_le_of_noPortsCutBound`: the sharper bound
   `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))` from the cut bound.
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_isDeterministicDecomposable`: for
-  deterministic decomposable circuits (Corollary 2).
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_wireCount_of_isReadOnce`: for read-once parity
-  branching programs over a field of characteristic two (Corollary 3).
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_of_charTwo`: in characteristic two, with the case
-  bounds over a chosen infinite extension field, circuits and read-once parity branching programs.
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_isDeterministicDecomposable_of_bound`: the
+  same step for deterministic decomposable circuits (a step of Corollary 2, not Corollary 2).
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_wireCount_of_isReadOnce_of_bound`: the same step for
+  read-once parity branching programs over a field of characteristic two (a step of Corollary 3, not
+  Corollary 3).
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_of_charTwo_of_bound`: in characteristic two, with the
+  case bounds over a chosen infinite extension field, circuits and read-once parity branching
+  programs (a step of Theorem 1 and Corollary 3, not those results).
 
 ## References
 
 * [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
-  Circuits*, Theorem 1, Proposition 9 and Proposition 13][Anonymous2026MonotoneCNF]
+  Circuits*, Theorem 1, Corollaries 2 and 3, Proposition 9 and
+  Proposition 13][Anonymous2026MonotoneCNF]
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 2.2 and
   Theorem 12.2][OpenAI2026HamiltonianPermanent]
 -/
@@ -315,10 +320,12 @@ private theorem eventually_log_of_noPorts (h : NoPortsCutBound K) :
 
 /-- **The exponential bound from either case of ports.** This is not Theorem 1 of
 [Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K`, the Hamiltonian cycle
-bound of the ports case or the cut bound of the no-ports case, both adapted from the papers. From
-either, for some `δ > 0` and every large `n`, every syntactically multilinear arithmetic circuit
-over a subfield `F` of `K` computing the multilinear representative of the incidence-graph 2-CNF on
-`N = n + n (n - 1) / 2` bits has at least `2 ^ (N ^ δ)` gates. -/
+bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the cut bound of the
+no-ports case (`Cslib.Circuits.NoPortsCutBound`), both adapted from the papers, steps of its proof
+whose proofs remain open under #8623. From either, for some `δ > 0` and every large `n`, every
+syntactically multilinear arithmetic circuit over a subfield `F` of `K` computing the multilinear
+representative of the incidence-graph 2-CNF on `N = n + n (n - 1) / 2` bits has at least
+`2 ^ (N ^ δ)` gates. -/
 theorem exists_rpow_le_size_of_bound (F K : Type) [Field F] [Field K] [Algebra F K] [Infinite K]
     (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1,
@@ -349,24 +356,30 @@ theorem rpow_le_size_of_isDeterministicDecomposable_of_rpow_le (K : Type) [Field
   rw [show (fun z => c.eval Boolean.interpretation z 0) = fn n from funext hf] at hAf
   exact (hn A hA hAf).trans (by exact_mod_cast hs)
 
-/-- **Deterministic decomposable circuits** [Anonymous, Corollary 2][Anonymous2026MonotoneCNF], from
-either bound over an infinite field `K`: for some `δ > 0` and every large `n`, a deterministic
+/-- **Deterministic decomposable circuits, from either case bound.** This is not Corollary 2 of
+[Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K`, the Hamiltonian cycle
+bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the cut bound of the
+no-ports case (`Cslib.Circuits.NoPortsCutBound`), steps of the proof of Theorem 1 whose proofs
+remain open under #8623. From either, for some `δ > 0` and every large `n`, a deterministic
 decomposable circuit computing the 2-CNF on `N = n + n (n - 1) / 2` bits has at least
 `2 ^ (N ^ δ) / 4` gates. -/
-theorem exists_rpow_le_size_of_isDeterministicDecomposable (K : Type) [Field K] [Infinite K]
-    (h : PortsHCBound K ∨ NoPortsCutBound K) :
+theorem exists_rpow_le_size_of_isDeterministicDecomposable_of_bound (K : Type) [Field K]
+    [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ c : Circuit Boolean.signature (n + n.choose 2) 1,
       c.IsDeterministicDecomposable → (∀ z, c.eval Boolean.interpretation z 0 = fn n z) →
         (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 4 * c.size := by
   obtain ⟨δ, hδ, h⟩ := exists_rpow_le_size_of_bound K K h
   exact ⟨δ, hδ, rpow_le_size_of_isDeterministicDecomposable_of_rpow_le K h⟩
 
-/-- **Read-once parity branching programs** [Anonymous, Corollary 3][Anonymous2026MonotoneCNF], from
-either bound over an infinite field `K` of characteristic two: for some `δ > 0` and every large `n`,
-a syntactic read-once parity branching program computing the 2-CNF on `N = n + n (n - 1) / 2` bits
-with `w` wires has `2 ^ (N ^ δ) ≤ 2 + 5 w`. -/
-theorem exists_rpow_le_wireCount_of_isReadOnce (K : Type) [Field K] [Infinite K] [CharP K 2]
-    (h : PortsHCBound K ∨ NoPortsCutBound K) :
+/-- **Read-once parity branching programs, from either case bound.** This is not Corollary 3 of
+[Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K` of characteristic two,
+the Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
+cut bound of the no-ports case (`Cslib.Circuits.NoPortsCutBound`), steps of the proof of Theorem 1
+whose proofs remain open under #8623. From either, for some `δ > 0` and every large `n`, a syntactic
+read-once parity branching program computing the 2-CNF on `N = n + n (n - 1) / 2` bits with `w`
+wires has `2 ^ (N ^ δ) ≤ 2 + 5 w`. -/
+theorem exists_rpow_le_wireCount_of_isReadOnce_of_bound (K : Type) [Field K] [Infinite K]
+    [CharP K 2] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ {k : ℕ}
       (B : BranchingPrograms.NBP (Fin (n + n.choose 2)) Bool k), B.IsReadOnce →
         (∀ z, B.AcceptsParity z ↔ fn n z = true) →
@@ -382,19 +395,20 @@ theorem exists_rpow_le_wireCount_of_isReadOnce (K : Type) [Field K] [Infinite K]
         exact ((Bool.not_eq_true _).mp fun h' => ha ((hf z).mpr h')).symm] at hAf
   exact (hn A hA hAf).trans (by exact_mod_cast hs)
 
-/-- **Characteristic two, relative to HC.** This is not Theorem 1 of
+/-- **Characteristic two, from either case bound.** This is not Theorem 1 or Corollary 3 of
 [Anonymous][Anonymous2026MonotoneCNF]: over a field `F` of characteristic two, it assumes the
-Hamiltonian cycle bound or the cut bound over a chosen infinite extension field `K` of `F` (both
-adapted from the papers). Proposition 13 is posed over an uncountable algebraically closed field of
-characteristic two, which is one choice of `K`; the algebraic closure of `F` is another, countable
-when `F` is finite. From either, for some `δ > 0` and every large `n`, with
-`N = n + n (n - 1) / 2`:
+Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the cut
+bound of the no-ports case (`Cslib.Circuits.NoPortsCutBound`) over a chosen infinite extension field
+`K` of `F`, steps of the proof of Theorem 1 whose proofs remain open under #8623. Proposition 13 is
+posed over an uncountable algebraically closed field of characteristic two, which is one choice of
+`K`; the algebraic closure of `F` is another, countable when `F` is finite. From either, for some
+`δ > 0` and every large `n`, with `N = n + n (n - 1) / 2`:
 * every syntactically multilinear arithmetic circuit over `F` computing the multilinear
-  representative of the 2-CNF has at least `2 ^ (N ^ δ)` gates;
+  representative of the 2-CNF has at least `2 ^ (N ^ δ)` gates (a step of Theorem 1);
 * every syntactic read-once parity branching program computing the 2-CNF with `w` wires has
-  `2 ^ (N ^ δ) ≤ 2 + 5 w` [Anonymous, Corollary 3][Anonymous2026MonotoneCNF]. -/
-theorem exists_rpow_le_of_charTwo (F K : Type) [Field F] [CharP F 2] [Field K] [Algebra F K]
-    [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
+  `2 ^ (N ^ δ) ≤ 2 + 5 w` (a step of Corollary 3). -/
+theorem exists_rpow_le_of_charTwo_of_bound (F K : Type) [Field F] [CharP F 2] [Field K]
+    [Algebra F K] [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop,
       (∀ A : Circuit (arithSignature F) (n + n.choose 2) 1, A.IsSyntacticallyMultilinear →
         A.ComputesMultilinear (fn n) →
@@ -404,7 +418,7 @@ theorem exists_rpow_le_of_charTwo (F K : Type) [Field F] [CharP F 2] [Field K] [
           (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 2 + 5 * B.wireCount := by
   have : CharP K 2 := charP_of_injective_algebraMap (algebraMap F K).injective 2
   obtain ⟨δ₁, hδ₁, h₁⟩ := exists_rpow_le_size_of_bound F K h
-  obtain ⟨δ₂, hδ₂, h₂⟩ := exists_rpow_le_wireCount_of_isReadOnce K h
+  obtain ⟨δ₂, hδ₂, h₂⟩ := exists_rpow_le_wireCount_of_isReadOnce_of_bound K h
   refine ⟨min δ₁ δ₂, lt_min hδ₁ hδ₂, ?_⟩
   filter_upwards [h₁, h₂, eventually_ge_atTop 1] with n hn₁ hn₂ hn
   have hN : (1 : ℝ) ≤ ((n + n.choose 2 : ℕ) : ℝ) := by

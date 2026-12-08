@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Mobius.Fibers
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import Mathlib.Data.List.GetD
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # Values of the incidence network entries
@@ -57,7 +58,7 @@ theorem val_factorCoeffs (P ℓ x : ℕ) :
     ring
   have hlinear := congrArg (eval (x : ℤ)) (parityBaseDigit_eq_C_add_C_mul_X ℓ j)
   simp only [eval_add, eval_C, eval_mul, eval_X] at hlinear
-  rw [evalInt_int, hlinear, Int.natCast_mod, Int.natCast_mul, Int.natCast_pow (x * (x - 1)), hx,
+  rw [evalInt_int, hlinear, Int.natCast_emod, Int.natCast_mul, Int.natCast_pow (x * (x - 1)), hx,
     Int.natCast_add, Int.natCast_mul, Nat.cast_pow, Nat.cast_ofNat]
   simp only [Int.toNat_of_nonneg (Int.emod_nonneg _ (by positivity : (2 : ℤ) ^ P ≠ 0))]
   exact (Int.mod_modEq _ _).trans

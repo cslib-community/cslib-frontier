@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Schedule
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Contraction with entry procedures: the interface
@@ -287,11 +284,8 @@ namespace EntryContraction
 theorem sumInput_polyTime :
     ComputableInPolyTime
       (fun ((P, fl, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => ((P, fl), G)) (encInput encT)
-      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT) :=
-  ((ComputableInPolyTime.fst _ _).prod
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).prod
-    ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
-      (ComputableInPolyTime.snd _ _)))
+      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT) := by
+  polytime
 
 variable (entry) in
 /-- **Direct summation with an entry procedure**: on `(P, fl, r, G)`, the sum over all edge

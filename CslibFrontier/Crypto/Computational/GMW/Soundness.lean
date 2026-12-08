@@ -61,7 +61,9 @@ open scoped NNReal ENNReal
 
 /-! ### Completeness of `gmwVerifier` with `gmwProver` -/
 
-private theorem length_mem_naorCommitSplit_true {generator : List Bool → List Bool} {m : ℕ}
+/-- Every individual commitment produced by `naorCommitSplit` with all open-flags set to `true`
+and length-`m` generator outputs has length `m`. -/
+theorem length_mem_naorCommitSplit_true {generator : List Bool → List Bool} {m : ℕ}
     {r bits : List Bool} {seeds : List (List Bool)} (hseeds : seeds.length = bits.length)
     (hgen : ∀ seed ∈ seeds, (generator seed).length = m) :
     ∀ u ∈ naorCommitSplit generator r (List.replicate bits.length true) bits seeds [],
@@ -73,7 +75,9 @@ private theorem length_mem_naorCommitSplit_true {generator : List Bool → List 
   have hmem : seeds.getD i [] ∈ seeds := by simp [List.getD, List.getElem?_eq_getElem hi_seeds]
   rw [hflag, naorCommitAt_true, length_naorCommit, hgen _ hmem]
 
-private theorem length_flatten_naorCommitSplit_true {generator : List Bool → List Bool} {m : ℕ}
+/-- The flattened commitments of `naorCommitSplit` with all open-flags set to `true` have length
+`bits.length * m`. -/
+theorem length_flatten_naorCommitSplit_true {generator : List Bool → List Bool} {m : ℕ}
     (r : List Bool) {bits : List Bool} {seeds : List (List Bool)}
     (hseeds : seeds.length = bits.length) (hgen : ∀ seed ∈ seeds, (generator seed).length = m) :
     (naorCommitSplit generator (BitString.listRow m 0 r)
@@ -82,7 +86,9 @@ private theorem length_flatten_naorCommitSplit_true {generator : List Bool → L
     (length_mem_naorCommitSplit_true (r := BitString.listRow m 0 r) hseeds hgen), List.map_const']
   simp [naorCommitSplit_eq_map]
 
-private theorem proverReply1_true_eq_flatten {generator : List Bool → List Bool} {m : ℕ}
+/-- When all open-flags are `true` and generator outputs have length `m`, `proverReply1` equals the
+untruncated flattened `naorCommitSplit` list. -/
+theorem proverReply1_true_eq_flatten {generator : List Bool → List Bool} {m : ℕ}
     (r : List Bool) {bits : List Bool} {seeds : List (List Bool)}
     (hseeds : seeds.length = bits.length) (hgen : ∀ seed ∈ seeds, (generator seed).length = m) :
     proverReply1 generator m r (List.replicate bits.length true) bits seeds [] =
@@ -91,13 +97,54 @@ private theorem proverReply1_true_eq_flatten {generator : List Bool → List Boo
   simp [proverReply1,
     List.take_of_length_le (length_flatten_naorCommitSplit_true r hseeds hgen).le]
 
-private theorem length_proverReply1_true {generator : List Bool → List Bool} {m : ℕ}
+/-- Length of `proverReply1` when all open-flags are `true`. -/
+theorem length_proverReply1_true {generator : List Bool → List Bool} {m : ℕ}
     {r bits : List Bool} {seeds : List (List Bool)} (hseeds : seeds.length = bits.length)
     (hgen : ∀ seed ∈ seeds, (generator seed).length = m) :
     (proverReply1 generator m r (List.replicate bits.length true) bits seeds []).length =
       bits.length * m := by
   rw [proverReply1_true_eq_flatten r hseeds hgen,
     length_flatten_naorCommitSplit_true r hseeds hgen]
+
+/-- Any `proverReply1` commitment vector to `bits` passes `verifyCommitments` against any
+`openedBits` that agrees with `bits` at every position opened by `allOpenFlags φ ch bits` together
+with the selected seeds `(naorSelectSeeds s (allOpenFlags φ ch bits) bits seeds).flatten`. -/
+theorem verifyCommitments_proverReply1_true {generator : List Bool → List Bool} {s m : ℕ}
+    {φ : CNF ℕ} {r ch : List Bool} {bits openedBits : List Bool} {seeds : List (List Bool)}
+    (hbits : bits.length = totalLen φ) (hseeds : seeds.length = totalLen φ)
+    (hseed_len : ∀ seed ∈ seeds, seed.length = s)
+    (hgen_len : ∀ seed ∈ seeds, (generator seed).length = m)
+    (hopen : ∀ i < totalLen φ, (allOpenFlags φ ch bits).getD i false = true →
+      openedBits.getD i false = bits.getD i false) :
+    verifyCommitments generator s m φ r (allOpenFlags φ ch bits)
+      (proverReply1 generator m r (List.replicate (totalLen φ) true) bits seeds [])
+      openedBits (naorSelectSeeds s (allOpenFlags φ ch bits) bits seeds).flatten = true := by
+  let flags := allOpenFlags φ ch bits
+  simp only [verifyCommitments, List.all_eq_true, List.mem_range, Bool.or_eq_true,
+    Bool.not_eq_true', beq_iff_eq]
+  intro i hi
+  by_cases hfi : flags.getD i false = true
+  · right
+    have hi_bits : i < bits.length := hbits ▸ hi
+    have hseed_mem : seeds.getD i [] ∈ seeds := by
+      simp [List.getD, List.getElem?_eq_getElem (hseeds ▸ hi)]
+    have hseed_i : BitString.listRow s i (naorSelectSeeds s flags bits seeds).flatten =
+        seeds.getD i [] := by
+      rw [BitString.listRow_flatten (fun w hw => length_mem_naorSelectSeeds hw) (by simp [hi_bits]),
+        getD_naorSelectSeeds s flags bits seeds i hi_bits, hfi]
+      simp only [↓reduceIte, BitString.listRow, Nat.zero_mul, List.drop_zero,
+        List.take_left' (hseed_len _ hseed_mem)]
+    have hcommit_i : BitString.listRow m i
+          (proverReply1 generator m r (List.replicate (totalLen φ) true) bits seeds []) =
+        naorCommit generator (BitString.listRow m 0 r) (bits.getD i false) (seeds.getD i []) := by
+      have hmem := length_mem_naorCommitSplit_true
+        (r := BitString.listRow m 0 r) (hseeds.trans hbits.symm) hgen_len
+      rw [← hbits, proverReply1_true_eq_flatten r (hseeds.trans hbits.symm) hgen_len,
+        BitString.listRow_flatten hmem (by simp [hi_bits]),
+        getD_naorCommitSplit _ _ _ _ _ _ i hi_bits]
+      simp [List.getD, hi_bits, naorCommitAt_true]
+    rw [hopen i hi hfi, hseed_i, hcommit_i]
+  · left; exact Bool.eq_false_iff.mpr hfi
 
 private theorem length_proverReply2 (s : ℕ) (φ : CNF ℕ) {ch bits : List Bool}
     (seeds : List (List Bool)) (hbits : bits.length = totalLen φ) :
@@ -131,31 +178,8 @@ private theorem verifyTranscript_honest {generator : List Bool → List Bool} {s
   refine (Bool.and_eq_true _ _).mpr ⟨by
     simp only [((Bool.and_eq_true _ _).mp hw).1, hmask_eq, gmwCopy0_simBits, gmwCopy1_simBits,
       gmwCopy2_simBits, verifyCopyBits_simCopyBits, Bool.and_self], ?_⟩
-  simp only [verifyCommitments, List.all_eq_true, List.mem_range, Bool.or_eq_true,
-    Bool.not_eq_true', beq_iff_eq]
-  intro i hi
-  by_cases hfi : flags.getD i false = true
-  · right
-    have hi_bits : i < bits.length := hbits_len ▸ hi
-    have hseed_mem : seeds.getD i [] ∈ seeds := by
-      simp [List.getD, List.getElem?_eq_getElem (hseeds ▸ hi)]
-    have hseed_i : BitString.listRow s i (naorSelectSeeds s flags bits seeds).flatten =
-        seeds.getD i [] := by
-      rw [BitString.listRow_flatten (fun w hw => length_mem_naorSelectSeeds hw) (by simp [hi_bits]),
-        getD_naorSelectSeeds s flags bits seeds i hi_bits, hfi]
-      simp only [↓reduceIte, BitString.listRow, Nat.zero_mul, List.drop_zero,
-        List.take_left' (hseed_len _ hseed_mem)]
-    have hcommit_i : BitString.listRow m i
-          (proverReply1 generator m r (List.replicate K true) bits seeds []) =
-        naorCommit generator (BitString.listRow m 0 r) (bits.getD i false) (seeds.getD i []) := by
-      have hmem := length_mem_naorCommitSplit_true
-        (r := BitString.listRow m 0 r) (hseeds.trans hbits_len.symm) hgen_len
-      rw [← hbits_len, proverReply1_true_eq_flatten r (hseeds.trans hbits_len.symm) hgen_len,
-        BitString.listRow_flatten hmem (by simp [hi_bits]),
-        getD_naorCommitSplit _ _ _ _ _ _ i hi_bits]
-      simp [List.getD, hi_bits, naorCommitAt_true]
-    rw [getD_naorMaskBits, hfi, Bool.true_and, hseed_i, hcommit_i]
-  · left; exact Bool.eq_false_iff.mpr hfi
+  exact verifyCommitments_proverReply1_true hbits_len hseeds hseed_len hgen_len fun i _ hfi => by
+    rw [getD_naorMaskBits, hfi, Bool.true_and]
 
 private theorem length_mem_support_replicate_sampleList {K s : ℕ} {seeds : List (List Bool)}
     (hseeds : seeds ∈ (ProbComp.eval (OracleComp.replicate K (BitString.sampleList s))).support) :

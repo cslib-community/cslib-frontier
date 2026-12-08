@@ -45,8 +45,8 @@ open Turing.MultiTapeTM
 Boolean test: every entry has the arity of its operation and reads only inputs and earlier
 gates. -/
 def codeCheck (σ : Signature) (n : ℕ) (gates : List (σ.Op × List ℕ)) : Bool :=
-  gates.zipIdx.all fun g =>
-    decide (g.1.2.length = σ.Arity g.1.1) && g.1.2.all (· < n + g.2)
+  gates.zipIdx.all fun ((op, args), idx) =>
+    decide (args.length = σ.Arity op) && args.all (· < n + idx)
 
 private theorem all_zipIdx_eq_true_iff {σ : Signature} {n : ℕ} (k : ℕ)
     (gates : List (σ.Op × List ℕ)) :

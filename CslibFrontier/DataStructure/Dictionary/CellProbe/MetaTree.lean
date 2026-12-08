@@ -231,7 +231,7 @@ theorem nodeStop_child (T : MetaTree) (ℓ b i : ℕ) :
   simp only [nodeStart, nodeStop, blockSize_succ]
   ring
 
-private theorem nodeStop_succ (T : MetaTree) (ℓ b : ℕ) :
+theorem nodeStop_succ (T : MetaTree) (ℓ b : ℕ) :
     T.nodeStop (ℓ + 1) b = T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ := by
   simp only [nodeStart, nodeStop, blockSize_succ]
   ring

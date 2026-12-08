@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
--- Reads private `representativeBad`, `rowCommand`, and `run_eq_rows`.
-import all CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -39,7 +41,7 @@ open Cslib.Probability Cslib.Quantum ExtendableOutput
   | _ => false
 
 /-- Stop just before the zero-based selected query. Early return reports that it was never made. -/
-private def queryPrefix {C : QuantumSigningForger} {α : Type} :
+@[expose] def queryPrefix {C : QuantumSigningForger} {α : Type} :
     Program C α → ℕ → Program C Bool
   | .pure _, _ => .pure false
   | .liftBind q k, j =>
@@ -58,19 +60,22 @@ private theorem queryPrefix_bounded {C : QuantumSigningForger} {α : Type} {p : 
     · exact .pure true _
     · exact .liftBind q _ n fun a => ih a _
 
-private abbrev Address (C : QuantumSigningForger) := BitString (C.addressBits + 2)
+/-- Bit-string address register supplied to a coherent XOF query by `C`. -/
+abbrev Address (C : QuantumSigningForger) := BitString (C.addressBits + 2)
 
 /-- Measure the argument register of the very placement used by `OracleGateCode.query`. -/
-private noncomputable def addressRead (C : QuantumSigningForger) (result : Bool × State C) :
+@[expose] noncomputable def addressRead (C : QuantumSigningForger) (result : Bool × State C) :
     PMF (Option (Address C)) :=
-  if result.1 then
+  let (found, dev, _) := result
+  if found then
     let A := Fin.castLEEmb (Nat.le_add_right (C.addressBits + 2 + 8 * C.responseBytes) C.workQubits)
-    let dev := result.2.1
     (POVM.basis.measureDensity dev.density dev.isDensityMatrix).map fun z =>
       some ((queryRegisters (a := C.addressBits + 2) (b := 8 * C.responseBytes) A z.1).1)
   else PMF.pure none
 
-private noncomputable def addressLaw (C : QuantumSigningForger) (matrixXof : Xofs) (s : Level)
+/-- Distribution of the measured coherent address just before query `j` under a fixed tape handler
+and key setup. -/
+@[expose] noncomputable def addressLaw (C : QuantumSigningForger) (matrixXof : Xofs) (s : Level)
     {κ : Type} (publicKey : κ → List Byte) (keys : Option κ) {V : Type}
     (fallback : V) (tape : List V)
     (command : κ → V → (q : Request C) → StateT (State C) PMF
@@ -82,12 +87,14 @@ private noncomputable def addressLaw (C : QuantumSigningForger) (matrixXof : Xof
       (command keys)) p).run (C.initial, tape)
     (outcomes.map (fun (found, st, _) => (found, st))).bind (addressRead C)
 
-private noncomputable def actualAddress (C : QuantumSigningForger) (s : Level)
+/-- Measured address law before query `j` in the background-device coupled mask-seed execution. -/
+@[expose] noncomputable def actualAddress (C : QuantumSigningForger) (s : Level)
     (seed : FixedBytes 32) {n : ℕ} (t : Fin n ↪ FixedBytes 32) (p : SigningMaskSeedOracles) :=
   C.addressLaw p.shared s KeyPair.publicKey (p.background.keyGen s seed) (fun _ => 0) (List.ofFn t)
     (fun k => C.hedgeCommand p.background p.shared s k.secretKey)
 
-private noncomputable def rowAddress (C : QuantumSigningForger) (s : Level)
+/-- Measured address law before query `j` when signing reads from independent mask-seed rows. -/
+@[expose] noncomputable def rowAddress (C : QuantumSigningForger) (s : Level)
     (keys : Option KeyPair) {n : ℕ} (rows : SigningMaskSeeds n) (H : Xofs) :=
   C.addressLaw H s KeyPair.publicKey keys (fun _ _ => 0) (List.ofFn fun i μ => rows (i, μ))
     (C.rowCommand H s)
@@ -112,7 +119,8 @@ private theorem actualAddress_eq {C : QuantumSigningForger} {base : Xofs} {s : L
         (run_eq_rows C hp hg (fun m => by_contra fun ne => good ⟨keys, hg, m, ne⟩)
           (queryPrefix_bounded (C := C) (hn keys.publicKey) j))
 
-private def differs (C : QuantumSigningForger) (p : SigningMaskSeedOracles) :
+/-- Test whether the shared and background XOR query tables differ at the measured address. -/
+@[expose] def differs (C : QuantumSigningForger) (p : SigningMaskSeedOracles) :
     Option (Address C) → Bool
   | none => false
   | some addr => decide (p.shared.queryTable C.addressBits C.responseBytes addr ≠
@@ -120,14 +128,14 @@ private def differs (C : QuantumSigningForger) (p : SigningMaskSeedOracles) :
 
 /-- The hedge field of a raw mask-seed input, with an arbitrary default off that domain. -/
 private noncomputable def targetHedge {C : QuantumSigningForger} (key : List Byte)
-    (addr : Option (Address C)) : FixedBytes 32 := by
-  classical
-  let word := addr.bind fun x =>
-    Xofs.unpad (List.ofFn (fun i : Fin (C.addressBits + 1) => x i.succ))
-  exact if h : ∃ (r : FixedBytes 32) (μ : BitString 512),
-    word = some (maskSeedInput key r (List.ofFn μ)) then h.choose else fun _ => 0
+    (addr : Option (Address C)) : FixedBytes 32 :=
+  open Classical in
+  if h : ∃ (r : FixedBytes 32) (μ : BitString 512),
+    Xofs.shake256QueryInput addr = some (maskSeedInput key r (List.ofFn μ))
+  then h.choose else fun _ => 0
 
-private def queryKeyPrefix {C : QuantumSigningForger} (addr : Option (Address C)) :
+/-- Extract the first 256 input bits of a measured SHAKE256 query address as a candidate for `K`. -/
+@[expose] def queryKeyPrefix {C : QuantumSigningForger} (addr : Option (Address C)) :
     Option (List Bool) := (Xofs.shake256QueryInput addr).map (·.take 256)
 
 private theorem seed_hedge_of_differs {C : QuantumSigningForger} {base : Xofs} {s : Level}
@@ -148,12 +156,6 @@ private theorem seed_hedge_of_differs {C : QuantumSigningForger} {base : Xofs} {
       maskSeedInput key (t i) (List.ofFn μ) = x := by
     by_contra! miss
     exact ne (read_eq_of_byteAt_eq fun k _ => off x k (.inr miss))
-  have word : (addr.bind fun v => Xofs.unpad (List.ofFn fun j : Fin (C.addressBits + 1) =>
-      v j.succ)) = some x := by
-    rcases addr with _ | v
-    · contradiction
-    · cases tag : v 0 <;> simp_all only [Xofs.shake256QueryInput, Option.bind_some,
-        Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
   refine ⟨?_, i, ?_⟩
   · have len : (Keccak.bytesToBitsLE key).length = 256 :=
       (Keccak.length_bytesToBitsLE _).trans (congrArg (8 * ·) (signingSeedBytes_length ..))
@@ -163,7 +165,7 @@ private theorem seed_hedge_of_differs {C : QuantumSigningForger} {base : Xofs} {
       List.append_assoc, List.take_left' len]
     rfl
   · unfold targetHedge
-    simp only [word, Option.some.injEq]
+    simp only [decoded, Option.some.injEq]
     split
     next h =>
       obtain ⟨ν, hv⟩ := h.choose_spec
@@ -180,21 +182,25 @@ private noncomputable def fixedQueryGame (C : QuantumSigningForger) (s : Level) 
 /-- Measure the address just before coherent query number `j` (zero based) in the
 background-device experiment. Signing uses the shared programmed XOFs. Return true if the
 two XOR tables differ at the measured address. Early termination and failed setup lose. -/
-noncomputable def maskSeedQueryHit (C : QuantumSigningForger) (s : Level) (base : Xofs)
+@[expose] noncomputable def maskSeedQueryHit (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (hsize : n ≤ 2 ^ 256) (j : ℕ) : Game :=
   withMaskSeedOracles s base ha hb hsize fun t seed p =>
     (C.actualAddress s seed t p j).map (differs C p)
 
 
-private def publicHash (H : Xofs) (pk : Option (List Byte)) : Option (List Byte) :=
+/-- Compute the 64-byte SHAKE256 public-key hash `tr` when key generation succeeds. -/
+@[expose] def publicHash (H : Xofs) (pk : Option (List Byte)) : Option (List Byte) :=
   pk.map fun bytes => H.h256.readBytes bytes 64
 
-private def signingSeedCandidates {C : QuantumSigningForger} (hash : Option (List Byte))
+/-- The at-most-two 256-bit candidates for the private signing seed `K`: the first 32 bytes of the
+public-key hash and the first 256 bits of the measured SHAKE256 query input. -/
+@[expose] def signingSeedCandidates {C : QuantumSigningForger} (hash : Option (List Byte))
     (addr : Option (Address C)) : List (List Bool) :=
   (hash.map (fun tr => Keccak.bytesToBitsLE (tr.take 32))).toList ++
     (queryKeyPrefix (C := C) addr).toList
 
-private noncomputable def fixedPrediction (C : QuantumSigningForger) (s : Level) (base : Xofs)
+/-- Signing-seed prediction game for a fixed setup seed and independent mask-seed rows. -/
+@[expose] noncomputable def fixedPrediction (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (seed : FixedBytes 32) (a b : ℕ) {n : ℕ} (rows : SigningMaskSeeds n) (j : ℕ) : Game :=
   (base.uniformPrefixes a b).bind fun H =>
     let keys := H.keyGen s seed
@@ -208,8 +214,8 @@ The candidates are the first 32 bytes of the public-key hash and the first 256 i
 at the selected SHAKE256 query, using independent mask-seed rows. The experiment makes one extra
 64-byte SHAKE256 read at the published key on successful key generation, independently of the
 forger's register widths. Missing candidates cannot win. -/
-noncomputable def signingSeedPredictionGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
-    (a b n j : ℕ) : Game := do
+@[expose] noncomputable def signingSeedPredictionGame (C : QuantumSigningForger) (s : Level)
+    (base : Xofs) (a b n j : ℕ) : Game := do
   let seed ← PMF.uniformOfFintype (FixedBytes 32)
   let rows ← PMF.uniformOfFintype (SigningMaskSeeds n)
   C.fixedPrediction s base seed a b rows j

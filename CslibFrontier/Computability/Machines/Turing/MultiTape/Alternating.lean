@@ -53,7 +53,6 @@ encoding of instances.
 ## Main results
 
 * `Turing.MultiTapeATM.AcceptsWithin.mono`: acceptance within `n` moves is acceptance within more.
-* `Turing.MultiTapeATM.runsInTime_iff_stepCoins`: time bounds through lists of moves.
 * `Turing.MultiTapeATM.accepts_iff_acceptsWithin`: under a time bound `t`, acceptance is
   acceptance within `t` moves.
 * `Turing.MultiTapeATM.accepts_iff_toNTM_accepts`: without universal states and under a time
@@ -111,13 +110,6 @@ theorem next_of_halted {c : Cfg k Symbol State input} (h : c.state = none) (b : 
 theorem stepCoins_cons (b : Bool) (coins : List Bool) (c : Cfg k Symbol State input) :
     atm.toPTM.stepCoins (b :: coins) c = atm.toPTM.stepCoins coins (atm.next b c) :=
   rfl
-
-/-- A halted configuration ignores every list of moves. -/
-theorem stepCoins_of_halted {c : Cfg k Symbol State input} (h : c.state = none)
-    (coins : List Bool) : atm.toPTM.stepCoins coins c = c := by
-  induction coins with
-  | nil => rfl
-  | cons b coins ih => rw [stepCoins_cons, next_of_halted atm h, ih]
 
 /-! ### Acceptance -/
 
@@ -208,46 +200,12 @@ theorem AcceptsWithin.of_halted_stepCoins {t : ℕ}
 
 end Acceptance
 
-/-! ### Time bounds -/
-
-section Time
-
-variable {atm : MultiTapeATM k Symbol State} {input : List Symbol} {t : ℕ}
-
-/-- Under a time bound `t`, every list of `t` moves from the initial configuration reaches a halted
-configuration. -/
-theorem state_stepCoins_eq_none (h : atm.toPTM.toNTM.RunsInTime input t)
-    {coins : List Bool} (hlen : coins.length = t) :
-    (atm.toPTM.stepCoins coins (atm.toPTM.toNTM.initCfg input)).state = none := by
-  obtain ⟨p, hhead, hp, hlast⟩ :=
-    (atm.toPTM.exists_runPath_toNTM_iff (c := atm.toPTM.toNTM.initCfg input)).mpr
-      ⟨coins, hlen, rfl⟩
-  exact hlast ▸ h ⟨p, hhead⟩
-    (by simp [MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time, hp])
-
-/-- **Time bounds through moves.** Every computation path of at least `t` steps ends halted
-exactly when every list of `t` moves from the initial configuration reaches a halted
-configuration. -/
-theorem runsInTime_iff_stepCoins : atm.toPTM.toNTM.RunsInTime input t ↔
-    ∀ coins : List Bool, coins.length = t →
-      (atm.toPTM.stepCoins coins (atm.toPTM.toNTM.initCfg input)).state = none := by
-  refine ⟨fun h _ => state_stepCoins_eq_none h, fun h p hp => ?_⟩
-  obtain ⟨coins, hlen, hcoins⟩ := atm.toPTM.exists_runPath_toNTM_iff.mp
-    ⟨p.toRunPath.take ⟨t, Nat.lt_succ_of_le hp⟩, RelSeries.head_take .., rfl,
-      RelSeries.last_take _ _⟩
-  have hhalt : (p.toRunPath ⟨t, Nat.lt_succ_of_le hp⟩).Halted := by
-    rw [← hcoins, show p.head = atm.toPTM.toNTM.initCfg input from p.head_eq]
-    exact h coins hlen
-  exact MultiTapeNTM.RunPath.last_eq_of_halted p.toRunPath _ hhalt ▸ hhalt
-
-end Time
-
 /-- **Acceptance under a time bound.** If every computation path of at least `t` steps ends
 halted, the machine accepts exactly when its initial configuration accepts within `t` moves. -/
 theorem accepts_iff_acceptsWithin {atm : MultiTapeATM k Bool State} {input : List Bool} {t : ℕ}
     (h : atm.toPTM.toNTM.RunsInTime input t) :
     atm.Accepts input ↔ atm.AcceptsWithin t (atm.toPTM.toNTM.initCfg input) :=
-  ⟨fun ⟨_, hn⟩ => hn.of_halted_stepCoins fun _ hlen => state_stepCoins_eq_none h hlen,
+  ⟨fun ⟨_, hn⟩ => hn.of_halted_stepCoins fun _ hlen => atm.toPTM.halted_stepCoins h hlen.ge,
     fun ht => ⟨t, ht⟩⟩
 
 /-! ### Machines without universal states -/
@@ -270,8 +228,8 @@ theorem acceptsWithin_iff_exists_stepCoins (h : ∀ q, atm.universal q = false) 
     rcases hs : c.state with _ | q
     · rw [atm.acceptsWithin_of_halted hs]
       exact ⟨fun hout => ⟨List.replicate (n + 1) false, List.length_replicate,
-          by simp [stepCoins_of_halted atm hs, hs, hout]⟩,
-        fun ⟨_, _, _, hout⟩ => by rwa [stepCoins_of_halted atm hs] at hout⟩
+          by simp [atm.toPTM.stepCoins_of_halted hs, hs, hout]⟩,
+        fun ⟨_, _, _, hout⟩ => by rwa [atm.toPTM.stepCoins_of_halted hs] at hout⟩
     · simp only [atm.acceptsWithin_succ_of_existential hs (h q), ih]
       exact ⟨fun ⟨b, coins, hlen, hcoins⟩ => ⟨b :: coins, by simp [hlen], hcoins⟩,
         fun | ⟨b :: coins, hlen, hcoins⟩ => ⟨b, coins, Nat.succ.inj hlen, hcoins⟩⟩
@@ -290,7 +248,7 @@ theorem accepts_iff_toNTM_accepts (h : ∀ q, atm.universal q = false) {t : ℕ}
     exact ⟨⟨p, hhead⟩, hp, hlast ▸ hout⟩
   · obtain ⟨coins, hlen, hcoins⟩ :=
       atm.toPTM.exists_runPath_toNTM_iff.mp ⟨p.toRunPath, p.head_eq, hp, rfl⟩
-    exact ⟨coins, hlen, state_stepCoins_eq_none ht hlen, hcoins ▸ hout⟩
+    exact ⟨coins, hlen, atm.toPTM.halted_stepCoins ht hlen.ge, hcoins ▸ hout⟩
 
 end Existential
 

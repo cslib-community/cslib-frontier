@@ -32,8 +32,7 @@ private def observe (side : Bool) (w L fuel : ℕ) (a : Fin (7 ^ L) → ℤ) :
         y.mem (scratchBase L + 10 ^ L) = 0)), time)
 
 -- Kernel reduction follows the finite form dispatch and all actual signed arithmetic blocks.
--- Its nested code and loop reductions exceed the default elaborator recursion depth.
-set_option maxRecDepth 16384 in
+attribute [local irreducible] observe in
 example : observe false 8 0 2 (fun _ => -3) = some (([-3], true), 31) := by
   decide +kernel
 

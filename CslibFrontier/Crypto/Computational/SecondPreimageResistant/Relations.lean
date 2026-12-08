@@ -22,7 +22,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Implications and separations for second-preimage resistance
@@ -86,7 +85,9 @@ p. 353, and the two strict-separation constructions on bit strings:
   `Cslib.Crypto.isPPT_ignoreHeadBitInverter`, `Cslib.Crypto.OneWayOn.ignoreHeadBit`.
 * `Cslib.Crypto.length_plantEasyBranch`,
   `Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranch`,
-  `Cslib.Crypto.isPPT_plantEasyBranchInverter`, `Cslib.Crypto.not_oneWayOn_plantEasyBranch`.
+  `Cslib.Crypto.isPPT_plantEasyBranchInverter`,
+  `Cslib.Crypto.le_succProbability_inversionOn_plantEasyBranch`,
+  `Cslib.Crypto.not_oneWayOn_plantEasyBranch`.
 
 ## References
 
@@ -435,6 +436,41 @@ theorem isPPT_plantEasyBranchInverter (k : ℕ) :
   exact (by polytime : ComputableInPolyTime (fun d : List Bool => List.replicate k false ++ d.tail)
     encBits encBits).isPPT
 
+/-- Quantitative inversion lower bound for `plantEasyBranchInverter k` on `plantEasyBranch k H`
+([BonehShoup2023], Exercise 8.23(c), p. 353): for every `n ≥ k` where `valid n` accepts all
+`n`-bit words, `plantEasyBranchInverter k` succeeds with probability at least `(1 / 2) ^ k`. -/
+theorem le_succProbability_inversionOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
+    {valid : ℕ → List Bool → Bool} {n : ℕ} (hn : k ≤ n)
+    (hvalid : ∀ x : List Bool, x.length = n → valid n x = true) :
+    ((1 / 2 : ℝ≥0) ^ k : ℝ≥0) ≤
+      Game.succProbability (ProbComp.eval
+        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) := by
+  have hmass : (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) ≤
+      BitString.uniformList k (List.replicate k false) := by
+    rw [ENNReal.coe_pow, one_div, ENNReal.coe_inv_two, ← ENNReal.inv_pow, ← one_div,
+      ← PMF.map_id (BitString.uniformList k), BitString.uniformList_map_apply]
+    gcongr
+    exact_mod_cast Finset.card_pos.mpr ⟨fun _ => false, by simp⟩
+  have hsplit := (congrArg BitString.uniformList (Nat.add_sub_of_le hn).symm).trans
+    (BitString.uniformList_add k (n - k))
+  have henn : (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) ≤
+      ProbComp.eval
+        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n) true := by
+    simp only [inversionGameOn, plantEasyBranchInverter, BitString.eval_sampleList, hsplit,
+      pmf_norm]
+    rw [PMF.bind_apply]
+    refine (mul_one (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞)).symm.trans_le <|
+      (mul_le_mul_of_nonneg_right hmass zero_le).trans <|
+        (le_of_eq ?_).trans (le_tsum _ (List.replicate k false))
+    congr 1
+    rw [PMF.bind_eq_pure_of_forall_mem_support (b := true) fun suf hsuf => by
+      have hlen : (List.replicate k false ++ suf).length = n := by
+        rw [List.length_append, List.length_replicate,
+          BitString.length_of_mem_support_uniformList hsuf, Nat.add_sub_of_le hn]
+      simp [plantEasyBranch, hvalid _ hlen],
+      PMF.pure_apply_self]
+  exact (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) henn).trans_eq' (ENNReal.toNNReal_coe _)
+
 /-- **Exercise 8.23(c) on bit strings, negative half** ([BonehShoup2023], p. 353): for every `k`
 and `H`, `plantEasyBranch k H` is not one-way (Definition 8.6, p. 336) on any domain `valid` that
 contains the `n`-bit words: at length `n ≥ k`, `plantEasyBranchInverter k` returns the sampled
@@ -444,35 +480,11 @@ theorem not_oneWayOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
     ¬ OneWayOn (plantEasyBranch k H) valid := by
   intro hf
   have hneg := hf.negligible (plantEasyBranchInverter k) (isPPT_plantEasyBranchInverter k)
-  have hmass : (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) ≤
-      BitString.uniformList k (List.replicate k false) := by
-    rw [ENNReal.coe_pow, one_div, ENNReal.coe_inv_two, ← ENNReal.inv_pow, ← one_div,
-      ← PMF.map_id (BitString.uniformList k), BitString.uniformList_map_apply]
-    gcongr
-    exact_mod_cast Finset.card_pos.mpr ⟨fun _ => false, by simp⟩
   have hle : ∀ᶠ n in Filter.atTop, ((1 / 2 : ℝ≥0) ^ k : ℝ≥0) ≤
       Game.succProbability (ProbComp.eval
-        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) := by
-    filter_upwards [Filter.eventually_ge_atTop k] with n hn
-    have hsplit := (congrArg BitString.uniformList (Nat.add_sub_of_le hn).symm).trans
-      (BitString.uniformList_add k (n - k))
-    have henn : (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) ≤
-        ProbComp.eval
-          (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n) true := by
-      simp only [inversionGameOn, plantEasyBranchInverter, BitString.eval_sampleList, hsplit,
-        pmf_norm]
-      rw [PMF.bind_apply]
-      refine (mul_one (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞)).symm.trans_le <|
-        (mul_le_mul_of_nonneg_right hmass zero_le).trans <|
-          (le_of_eq ?_).trans (le_tsum _ (List.replicate k false))
-      congr 1
-      rw [PMF.bind_eq_pure_of_forall_mem_support (b := true) fun suf hsuf => by
-        have hlen : (List.replicate k false ++ suf).length = n := by
-          rw [List.length_append, List.length_replicate,
-            BitString.length_of_mem_support_uniformList hsuf, Nat.add_sub_of_le hn]
-        simp [plantEasyBranch, hvalid n _ hlen],
-        PMF.pure_apply_self]
-    exact (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) henn).trans_eq' (ENNReal.toNNReal_coe _)
+        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) :=
+    Filter.eventually_ge_atTop k |>.mono fun n hn =>
+      le_succProbability_inversionOn_plantEasyBranch k H hn (hvalid n)
   exact not_negligible_const (pow_ne_zero k (by norm_num)) (negligible_of_eventually_le hneg hle)
 
 end Cslib.Crypto
