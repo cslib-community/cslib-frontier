@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MartonTransportation
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
@@ -1079,21 +1080,8 @@ private theorem map_pair_finPrefix_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
   rw [map_equiv_apply] at he
   change (P.map fun u => (finPrefix j.succ u, u j.succ))
       ((splitPrefixSucc δ j).symm (a₀, pt), b) = _ at he
-  rw [he, PMF.bind_apply, tsum_eq_single a₀]
-  · congr 1
-    rw [PMF.map_apply, tsum_eq_single (pt, b)]
-    · simp
-    · intro pb hpb
-      have hne : ((a₀, pt), b) ≠ ((a₀, pb.1), pb.2) := fun h => hpb (by cases h; rfl)
-      simp [hne]
-  · intro x₀ hx₀
-    have h0 : (((conditionalSnd P' x₀).map fun ut => (finPrefix j ut, ut j)).map
-        (fun pb => ((x₀, pb.1), pb.2))) ((a₀, pt), b) = 0 := by
-      rw [PMF.map_apply]
-      refine tsum_eq_zero_iff.mpr fun pb => ?_
-      have hne : ((a₀, pt), b) ≠ ((x₀, pb.1), pb.2) := fun h => hx₀ (by cases h; rfl)
-      simp [hne]
-    rw [h0, mul_zero]
+  rw [he]
+  exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => by cases h; exact ⟨rfl, rfl⟩
 
 private theorem condCoordPMF_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
     (P : PMF (∀ i : Fin (n + 1), δ i)) (j : Fin n) (a₀ : δ 0)
@@ -1267,29 +1255,10 @@ private theorem seqCouplingFinSucc_apply {n : ℕ} {δ : Fin (n + 1) → Type*}
   let e := Equiv.prodCongr (splitFinSucc δ).symm (splitFinSucc δ).symm
   change ((ω₀.bind fun ab₀ => (ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))).map e)
       (u, v) = _
-  rw [map_equiv_apply, PMF.bind_apply, tsum_eq_single (u 0, v 0)]
-  · congr 1
-    rw [PMF.map_apply]
-    refine (tsum_eq_single (fun j : Fin n => u j.succ, fun j : Fin n => v j.succ) ?_).trans ?_
-    · intro uvt huvt
-      have hne : e.symm (u, v) ≠ ((u 0, uvt.1), (v 0, uvt.2)) := fun h => by
-        apply huvt
-        have h1 : uvt.1 = fun j : Fin n => u j.succ := (congrArg (fun x => x.1.2) h).symm
-        have h2 : uvt.2 = fun j : Fin n => v j.succ := (congrArg (fun x => x.2.2) h).symm
-        exact Prod.ext h1 h2
-      exact ite_eq_right hne
-    · exact ite_eq_left rfl
-  · intro ab₀ hab₀
-    have h0 : ((ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))) (e.symm (u, v)) = 0 := by
-      rw [PMF.map_apply]
-      refine tsum_eq_zero_iff.mpr fun uvt => ?_
-      have hne : e.symm (u, v) ≠ ((ab₀.1, uvt.1), (ab₀.2, uvt.2)) := fun h => by
-        apply hab₀
-        have h1 : (e.symm (u, v)).1.1 = ab₀.1 := congrArg (fun x => x.1.1) h
-        have h2 : (e.symm (u, v)).2.1 = ab₀.2 := congrArg (fun x => x.2.1) h
-        exact Prod.ext h1.symm h2.symm
-      simp [hne]
-    rw [h0, mul_zero]
+  rw [map_equiv_apply]
+  exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h =>
+    ⟨Prod.ext (congrArg (·.1.1) h) (congrArg (·.2.1) h),
+      Prod.ext (congrArg (·.1.2) h) (congrArg (·.2.2) h)⟩
 
 private theorem conditionalSnd_seqCouplingFinSucc_apply {n : ℕ} {δ : Fin (n + 1) → Type*}
     [∀ i, Finite (δ i)] {P : PMF (∀ i, δ i)} {p : ∀ i, PMF (δ i)}

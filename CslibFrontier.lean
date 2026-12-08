@@ -6783,6 +6783,7 @@ public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.UniformStructure
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance
 public import CslibFrontier.Foundations.Combinatorics.HypergraphCut
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
+public import CslibFrontier.Probability.PMF.Pointwise
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 public import CslibFrontier.Crypto.Computational.Quantum.Mixture
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction

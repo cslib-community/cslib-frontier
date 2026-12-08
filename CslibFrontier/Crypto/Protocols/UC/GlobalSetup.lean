@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Universally Composable Security with Global Setup (EUC / GUC)
@@ -1513,10 +1514,9 @@ theorem gAdvantage_coinSetup_eq_half
     Game.advantage_pure_true_left]
   have hfalse : (uniformCoinBool.bind (fun c =>
       uniformCoinBool.map (fun r => decide (r = c)))) false = (1 / 2 : ℝ≥0∞) := by
-    rw [PMF.bind_apply, tsum_bool]
-    simp only [PMF.map_apply, tsum_bool, uniformCoinBool_apply]
-    simp only [decide_false, Bool.false_eq, decide_true, Bool.true_eq_false, ↓reduceIte,
-      zero_add, add_zero]
+    rw [Cslib.Probability.PMF.bind_bool_apply]
+    simp only [Cslib.Probability.PMF.map_bool_apply, uniformCoinBool_apply, decide_false,
+      Bool.false_eq, decide_true, Bool.true_eq_false, ↓reduceIte, zero_add, add_zero]
     rw [show (1 / 2 : ℝ≥0∞) * (1 / 2) + (1 / 2) * (1 / 2) = (1 / 2 + 1 / 2) * (1 / 2) by ring,
       ENNReal.add_halves, one_mul]
   rw [Game.failProbability, hfalse]
