@@ -1302,10 +1302,8 @@ private theorem blockwiseBoundedSimulator_bound {tagBound : ℕ → ℕ}
     result.1.length ≤ 2 * (2 * request.2.length + tagLen + 1) + 2 ∧
       (encLog result.2).length ≤
         (encLog log).length + (2 * (2 * request.2.length + tagLen + 1) + 2) := by
-  simp only [blockwiseBoundedSimulator, OracleComp.mem_supportWith_bind_iff,
-    ProbOracleComp.support_sample, BitString.eval_sampleList, OracleComp.supportWith_pure,
-    Set.mem_singleton_iff] at hresult
-  obtain ⟨r, hr, tags, htags, rfl⟩ := hresult
+  supp_cases hresult [blockwiseBoundedSimulator] with ⟨r, hr, tags, htags, rfl⟩
+  rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hr
   have htagsLen := (length_encList_of_mem_support_mapM_query_take (tagBound c.1) _ htags).trans
     (Nat.mul_le_mul_right _ (length_blockInputs_le E (M.msgLen c.1) r request.2))
   have : (encTag (r, tags)).length ≤

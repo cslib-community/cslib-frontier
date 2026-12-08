@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -1175,9 +1176,7 @@ theorem length_fst_of_mem_support_shoupComposeChoose {outLen s t : ℕ → ℕ}
     {adversary : TargetCollisionFinder} {n : ℕ} {p : List Bool × List Bool}
     (hp : p ∈ (ProbComp.eval (shoupComposeChoose outLen s t adversary n)).support) :
     p.1.length = outLen n + s n := by
-  simp only [shoupComposeChoose, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
-  obtain ⟨_, _, _, _, _, _, rfl⟩ := hp
+  supp_cases hp [shoupComposeChoose]
   simp only [List.length_append, BitString.length_listRow, length_shoupChunk]
 
 theorem isPPTOn_shoupComposeChoose {outLen s t : ℕ → ℕ} {adversary : TargetCollisionFinder}
@@ -1211,9 +1210,7 @@ theorem length_of_mem_support_shoupComposeFindWith {baseKeyLen outLen s t : ℕ}
     (hw₁ : w₁ ∈ (ProbComp.eval
       (shoupComposeFindWith baseKeyLen outLen s t stepOfKey adversary n savedState k)).support) :
     w₁.length = outLen + s := by
-  simp only [shoupComposeFindWith, pmf_norm, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hw₁
-  obtain ⟨_, _, rfl⟩ := hw₁
+  supp_cases hw₁ [shoupComposeFindWith]
   exact length_shoupStepInput _ _ _ _ _ _
 
 theorem isPPTOn_shoupComposeFindWith

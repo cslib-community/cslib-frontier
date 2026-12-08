@@ -33,6 +33,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -446,11 +447,7 @@ private theorem isOraclePPTOn_clawReductionRunWord {M' : Type} {encM' : M' ↪ L
     (fun _ _ => True) (fun _ => trivial)
     (by simpa only [encUnary_apply, List.length_replicate] using hgrowth.polyBounded_length) ?_
   intro caller req acc _ res hres
-  dsimp only [clawReductionHandlerWord] at hres
-  simp only [OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop,
-    OracleComp.supportWith_pure, Set.mem_singleton_iff] at hres
-  obtain ⟨sig, hsig, rfl⟩ := hres
-  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+  supp_cases hres [clawReductionHandlerWord] with ⟨sig, ⟨raw, -, rfl⟩, rfl⟩
   refine ⟨trivial, ?_⟩
   dsimp only [growth]
   set p := wordPairDecoder.decode caller.2
@@ -1336,8 +1333,7 @@ private theorem mem_support_targetSignLogOracle_length_le (S : WordSignatureSche
       (F := F) (G := G) (encodeState := encodeState) (refundEmbed := refundEmbed)
       S d sk p log).support) :
     r.1.length ≤ boundVal := by
-  simp only [targetSignLogOracle, PMF.mem_support_map_iff] at hr
-  obtain ⟨sig, hsig, rfl⟩ := hr
+  supp_cases hr [targetSignLogOracle] with ⟨sig, hsig, rfl⟩
   have hmsg : encProd (encMsg d) (encTail d)
       (Credit.target (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d))
         p.message p.opening) =
@@ -1490,11 +1486,9 @@ private theorem mem_support_clawLogOracle_length_le
         (UOV.structuredTarget (F d) (G d)) (actEmbed (encodeState d) (refundEmbed d))
         pk p st.1) st.2).map fun x => (x.1.1, x.1.2, x.2)).support) :
     r.1.length ≤ boundVal := by
-  dsimp only [clawReductionHandler] at hr
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_bind,
-    PMF.pure_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hr
-  obtain ⟨sig, hsig, rfl⟩ := hr
+  supp_cases hr [clawReductionHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def] with
+    ⟨sig, hsig, rfl⟩
   have hmsg : encProd (encMsg d) (encTail d)
       (UOV.structuredTarget (F d) (G d) (actEmbed (encodeState d) (refundEmbed d) p.message)
         p.opening) =

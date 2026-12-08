@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Replacing injected noise by the output of a seeded generator
@@ -271,9 +272,7 @@ theorem advantage_leakageGame_add_map_le (secret : PMF Secret) (coins : PMF Coin
   rw [hnoise, leakageGame_add, huniform, leakageGame_add]
   refine advantage_leakageGame_map_le _ _ _ attacker win G seed hattacker
     (fun s hs cx hcx => ?_) hwin hG hseed
-  simp only [monad_bind_eq_bind, monad_pure_eq_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hcx
-  obtain ⟨c, hc, x, -, rfl⟩ := hcx
+  supp_cases hcx with ⟨c, hc, x, -, rfl⟩
   exact (complexity_comp_le (fun r => x + r) (leak s c)).trans
     (Nat.add_le_add (complexity_add_left_le x) (hleak s hs c hc))
 

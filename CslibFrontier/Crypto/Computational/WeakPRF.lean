@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Weak pseudorandom functions
@@ -147,15 +148,9 @@ private theorem isOraclePPTOn_weakSampleQuery :
 
 private theorem length_le_of_mem_support_weakSampleQuery {n : ℕ} {reply : List Bool}
     (hreply : reply ∈ OracleComp.support (weakSampleQuery n)) : reply.length ≤ 2 * n + 2 := by
-  unfold weakSampleQuery at hreply
-  obtain ⟨point, hpoint, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-  change point ∈ OracleComp.support
-    (ProbOracleComp.sample (BitString.sampleList n)) at hpoint
-  rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hpoint
-  obtain ⟨answer, hanswer, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-  obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hanswer
-  rw [OracleComp.eq_of_mem_supportWith_pure hreply, List.length_append,
-    BitString.length_of_mem_support_uniformList hpoint]
+  supp_cases hreply [weakSampleQuery] with ⟨point, hpoint, _, ⟨raw, -, rfl⟩, rfl⟩
+  rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hpoint
+  rw [List.length_append, BitString.length_of_mem_support_uniformList hpoint]
   have := List.length_take_le n raw
   lia
 

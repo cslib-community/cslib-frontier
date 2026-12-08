@@ -28,11 +28,11 @@ import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Two-party distributed point functions and GGM-tree steps
@@ -194,13 +194,9 @@ theorem toPIRScheme_isCorrect {dpf : TwoPartyDPF X R Key} (hcorr : dpf.Correct) 
     (dpf.toPIRScheme (R := R) (M := M)).IsCorrect := by
   rw [PIR.Scheme.isCorrect_iff]
   intro db α r q hq
-  simp only [toPIRScheme, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.exists] at hq
-  rcases hq with ⟨k₀, k₁, hk, hpair⟩
-  obtain ⟨_, hq_eq⟩ := Prod.mk.inj hpair
-  have hfalse : q false = k₀ := by simpa using (congrFun hq_eq false).symm
-  have htrue : q true = k₁ := by simpa using (congrFun hq_eq true).symm
-  dsimp only [toPIRScheme]
-  rw [hfalse, htrue, ← Finset.sum_add_distrib]
+  supp_cases hq [toPIRScheme] with ⟨⟨k₀, k₁⟩, hk, rfl, rfl⟩
+  simp only [toPIRScheme, Bool.false_eq_true, ↓reduceIte]
+  rw [← Finset.sum_add_distrib]
   have hpoint (x : X) : dpf.eval false k₀ x • db x + dpf.eval true k₁ x • db x =
       pointFn α (1 : R) x • db x := by
     rw [← add_smul, hcorr α 1 x k₀ k₁ hk]
@@ -233,11 +229,7 @@ variable {X G : Type} [Fintype X] [DecidableEq X] [AddCommGroup G] [Fintype G] [
 
 theorem tableDPF_correct : (tableDPF X G).Correct := by
   intro α β x k₀ k₁ hk
-  simp only [tableDPF, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hk
-  obtain ⟨r, _, hr₀, hr₁⟩ := hk
-  subst hr₀
-  subst hr₁
+  supp_cases hk [tableDPF]
   exact add_sub_cancel (k₀ x) (pointFn α β x)
 
 private def subPointFnEquiv (α : X) (β : G) : (X → G) ≃ (X → G) where
@@ -655,10 +647,7 @@ theorem treeDPF_correct {κ n : ℕ} {Out : Type} [AddCommGroup Out]
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     (convert : BitString κ → Out) : (treeDPF (n := n) prg convert).Correct := by
   intro α β x k₀ k₁ hk
-  simp only [treeDPF, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨s₀, _, s₁, _, hgen⟩ := hk
-  rcases Prod.mk.inj hgen with ⟨rfl, rfl⟩
+  supp_cases hk [treeDPF] with ⟨s₀, s₁, rfl, rfl⟩
   exact treeDPF_correct_of_seeds prg convert s₀ s₁ α x β
 
 end TreeCorrectness
