@@ -100,34 +100,37 @@ Detected rules:
     without invoking `logspace` in tactic position, or >= 3 manual `ComputableInSpace.*` /
     `budget_*` combinator calls in `ComputableInSpace` declarations (outside the `Space` closure
     and `.../Complexity/InSpace/`) without invoking `space` in tactic position.
-22. `fits-bypass`: manual `Fits.of_le` or `hfit*.of_le`/`hwb*.of_le`/`hw*.of_le` with a linear
-    arithmetic argument (`omega`, `decide`, `linarith`, `Nat.le_add_*`, etc., excluding nonlinear
-    `nlinarith`/`Nat.mul_*`/`Nat.pow_*`) in a theorem/lemma body not invoking `fits` (outside the
-    `Fits` closure and `CslibFrontier/Tactic/`).
+22. `fits-bypass`: manual `Fits.of_le` or `hfit*.of_le`/`hwb*.of_le`/`hw*.of_le` whose balanced
+    argument span (stopping at top-level `,`, `)`, `]`, `⟩`, `}`, `;`, or standalone `|`) uses
+    linear arithmetic (`omega`, `decide`, `linarith`, `Nat.le_add_*`, etc., excluding nonlinear
+    `nlinarith`/`Nat.mul_*`/`Nat.pow_*` and unfolding `unfold`/`dsimp`/`simp`) in a theorem/lemma
+    body not invoking `fits` (outside the `Fits` closure and `CslibFrontier/Tactic/`).
 23. `stride-omega-bypass`: in `WordRAM` theorem/lemma bodies not invoking `stride_omega` (outside
     the `StrideOmega` closure and `CslibFrontier/Tactic/`, excluding `nlinarith`/`ring`/`Nat.clog`/
-    `Nat.log`/`Nat.pow_*`/`Real`/`ℝ`), manual strided-product arithmetic (`Nat.mul_{le,lt}_mul*`
-    paired in-branch with `Nat.{succ_mul,mul_succ,add_one_mul,mul_add_one}`, or a `have` with
-    `Nat.mul_{le,lt}_mul*` followed in-branch by `omega`) or variable-divisor `div`/`mod`
-    reconstruction (`Nat.{div_add_mod,mul_add_div,add_mul_div_*,mul_add_mod,div_lt_of_lt_mul,
-    lt_div_iff_mul_lt,le_div_iff_mul_le}`) paired in-branch with `div`/`mod` support or `omega`.
+    `Nat.log`/`Nat.pow_{add,clog,log,le_pow*,lt_pow*}`/`Real`/`ℝ`), manual single-sided strided
+    product arithmetic (`Nat.mul_{le,lt}_mul_{left,right,of_pos_left,of_pos_right}` paired
+    in-branch with `Nat.{succ_mul,mul_succ,add_one_mul,mul_add_one}`, or a `have` without `^`
+    followed in-branch by a closing `omega`) or variable-divisor `div`/`mod` reconstruction
+    (`Nat.{div_add_mod,mul_add_div,add_mul_div_*,mul_add_mod,div_lt_of_lt_mul,lt_div_iff_mul_lt,
+    le_div_iff_mul_le}`) paired in-branch with `div`/`mod` support or `omega`.
 24. `growth-poly-bypass`: >= 2 `PolyBounded.*` combinator calls (or 1 paired in-branch with a
-    dot-notation `.{add,mul,pow,mono,max,comp}` call) in a theorem/lemma body outside the
-    `growth_poly` closure, `.../ResourceBounds/Polynomial/`, and `CslibFrontier/Tactic/` when the
-    file never invokes `growth_poly` in tactic position.
+    lowercase/expression dot-notation `.{add,mul,pow,mono,max,comp}` call) in a theorem/lemma body
+    outside the `growth_poly` closure, `.../ResourceBounds/Polynomial/`, and
+    `CslibFrontier/Tactic/` when the file never invokes `growth_poly` in tactic position.
 25. `compute-degree-bypass`: in a univariate `Polynomial` file, a theorem/lemma body (not invoking
     `compute_degree` and excluding `MvPolynomial`/`MonomialOrder`/`totalDegree`/`degreeOf`/
-    `MLPoly`) with a combining univariate `(nat)degree_*_le` lemma paired within 8 lines in the
-    same proof scope with another univariate `(nat)degree_*` lemma.
+    `MLPoly`) with a combining univariate `(nat)degree_*_le` lemma supported by `compute_degree`
+    (excluding `Finset.sum`/`Finset.prod`) paired within 8 lines in the same proof scope with
+    another supported univariate `(nat)degree_*` lemma.
 26. `valid-prog-bypass`: in a theorem/lemma body outside the `ValidProg` closure and
-    `CslibFrontier/Tactic/` when the file never invokes `valid_prog` or `prog_cost`, a
-    `simp only`/`rw` bracket with >= 2 non-pure `memoryCost_*` lemmas (or >= 2 `memoryCost_*`
-    lemmas including a non-pure one immediately before `omega`) suggesting `prog_cost`, or >= 3
-    `ValidProg.*`/`validProg_*` combinator calls suggesting `valid_prog`.
+    `CslibFrontier/Tactic/` when the file never invokes `valid_prog` or `prog_cost`, a goal-side
+    (no `at` clause) `simp only`/`rw` bracket with >= 2 non-pure `memoryCost_*` lemmas (or >= 2
+    `memoryCost_*` lemmas including a non-pure one immediately before `omega`) suggesting
+    `prog_cost`, or >= 3 `ValidProg.*`/`validProg_*` combinator calls suggesting `valid_prog`.
 27. `circuit-bound-bypass`: in a theorem/lemma with a `≤` signature not invoking `circuit_bound`
     (outside the `CircuitBound` + `Circuit/Simps` closures and `CslibFrontier/Tactic/`), a
-    qualified `{Circuit,Formula,Unbounded,MonotoneCircuit,ArithmeticCircuit}.{depth,size}_*_le`
-    call paired in the same proof scope with another circuit bound lemma within 8 lines or
+    qualified `{Circuit,Formula,Unbounded}.{depth,size}_*_le` call paired in the same proof scope
+    with another circuit bound lemma within 8 lines or
     `max_le`/`Nat.add_le_add`/`Circuit.{depth,size}_wiring`/`Formula.{depth,size}_toCircuit_le`
     within 6 lines.
 28. `fin-index-bypass`: `simp only [...]` or `rw [...]` with >= 2 `fin_index_simps` lemmas
@@ -792,10 +795,11 @@ _FITS_NONLINEAR_RE = re.compile(
 # Rule 23: stride-omega-bypass
 _STRIDE_OMEGA_CALL_RE = _tactic_call_re(r"stride_omega")
 _STRIDE_EXCL_RE = re.compile(
-    r"\b(?:nlinarith|ring|Nat\.clog|Nat\.log|Nat\.pow_add|Nat\.pow_clog|Nat\.pow_log|Real\.)|ℝ"
+    r"\b(?:nlinarith|ring|Nat\.clog|Nat\.log|"
+    r"Nat\.pow_(?:add|clog|log|le_pow\w*|lt_pow\w*)|Real\.)|ℝ"
 )
 _STRIDE_MUL_RE = re.compile(
-    r"\bNat\.mul_(?:le|lt)_mul(?:_left|_right|_of_pos_left|_of_pos_right)?(?![A-Za-z0-9_'])"
+    r"\bNat\.mul_(?:le|lt)_mul_(?:left|right|of_pos_left|of_pos_right)(?![A-Za-z0-9_'])"
 )
 _STRIDE_SUCC_MUL_RE = re.compile(
     r"\bNat\.(?:succ_mul|mul_succ|add_one_mul|mul_add_one)(?![A-Za-z0-9_'])"
@@ -807,8 +811,8 @@ _STRIDE_DIVMOD_RE = re.compile(
 _STRIDE_DIVMOD_SUP_RE = re.compile(
     r"\b(?:Nat\.div_eq_of_lt|Nat\.mod_lt|Nat\.mul_comm|mul_comm|omega)(?![A-Za-z0-9_'])"
 )
-_STRIDE_OMEGA_TOK_RE = re.compile(r"(?<![A-Za-z0-9_'.])omega(?![A-Za-z0-9_'])")
-_STRIDE_SAME_LINE_OMEGA_RE = re.compile(r";[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])")
+_STRIDE_CLOSING_SEMI_OMEGA_RE = re.compile(r"(?:;|<;>)[ \t]*omega(?![A-Za-z0-9_'])[ \t]*$")
+_STRIDE_SAME_LINE_OMEGA_RE = re.compile(r"(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])")
 _STRIDE_HAVE_RE = re.compile(r"(?<![A-Za-z0-9_'])have(?![A-Za-z0-9_'])")
 
 # Rule 24: growth-poly-bypass
@@ -822,7 +826,10 @@ _GP_QUAL_RE = re.compile(
     r"\bPolyBounded\.(?:const|self|add|mul|pow|mono|of_le|max|comp|ite|cond|dite|"
     r"min_left|min_right|sum|log|clog|sqrt|natLog|log2|sub|div|mod)(?![A-Za-z0-9_'])"
 )
-_GP_DOT_RE = re.compile(r"\.(?:add|mul|pow|mono|max|comp)(?![A-Za-z0-9_'])")
+_GP_DOT_RE = re.compile(
+    r"(?:\.[0-9]+|[\)\]\}]|(?<![A-Za-z0-9_'])[a-z_][A-Za-z0-9_']*)"
+    r"\.(?:add|mul|pow|mono|max|comp)(?![A-Za-z0-9_'])"
+)
 
 # Rule 25: compute-degree-bypass
 _UNIV_POLY_FILE_RE = re.compile(
@@ -831,12 +838,12 @@ _UNIV_POLY_FILE_RE = re.compile(
 _COMPUTE_DEG_CALL_RE = _tactic_call_re(r"compute_degree!?")
 _POLY_DEG_ALL_RE = re.compile(
     r"\b(?:Polynomial\.)?(?:natDegree|degree)_(?:add|sub|mul|pow|C_mul|C|X|X_pow|smul|neg|"
-    r"prod|sum|finset_sum|finset_prod|monomial|X_sub_C|X_add_C|C_mul_X|one|natCast|ofNat|"
+    r"monomial|X_sub_C|X_add_C|C_mul_X|one|natCast|ofNat|"
     r"mul_X_pow|C_mul_X_pow|sub_C|add_C)(?:_le|_eq|_of|_C)?(?![A-Za-z0-9_'])"
 )
 _POLY_DEG_COMB_RE = re.compile(
     r"\b(?:Polynomial\.)?(?:natDegree|degree)_(?:add|sub|mul|pow|C_mul|C_mul_X|X_pow|smul|"
-    r"sum|finset_sum|prod|finset_prod|monomial|X_sub_C|X_add_C)_le(?![A-Za-z0-9_'])"
+    r"monomial|X_sub_C|X_add_C)_le(?![A-Za-z0-9_'])"
 )
 _MV_POLY_RE = re.compile(r"\b(?:MvPolynomial|MonomialOrder|totalDegree|degreeOf|MLPoly)\b")
 
@@ -846,6 +853,7 @@ _VP_IMPORT_RE = re.compile(
     re.M,
 )
 _VP_TACTIC_CALL_RE = _tactic_call_re(r"valid_prog|prog_cost")
+_VP_AT_RE = re.compile(r"^\s+at(?![A-Za-z0-9_'])")
 _PC_LEMMA_RE = re.compile(
     r"\b(?:Realization\.)?memoryCost_(?:pure|bind'?|ite|read|write|alloc|allocDirty)"
     r"(?![A-Za-z0-9_'])"
@@ -861,12 +869,12 @@ _VP_LEMMA_RE = re.compile(
 # Rule 27: circuit-bound-bypass
 _CB_TACTIC_CALL_RE = _tactic_call_re(r"circuit_bound")
 _CB_CORE_RE = re.compile(
-    r"\b(?:(?:Unbounded\.|Circuit\.|Formula\.|MonotoneCircuit\.|ArithmeticCircuit\.)"
+    r"\b(?:(?:Unbounded\.|Circuit\.|Formula\.)"
     r"(?:depth|size)_[A-Za-z0-9_]+_le"
     r"|(?:depth|size)_[A-Za-z0-9_]+Circuit_le)(?![A-Za-z0-9_'])"
 )
 _CB_CIRCUIT_QUAL_RE = re.compile(
-    r"\b(?:Circuit|Formula|Unbounded|MonotoneCircuit|ArithmeticCircuit)\."
+    r"\b(?:Circuit|Formula|Unbounded)\."
     r"(?:depth|size)_[A-Za-z0-9_]+_le(?![A-Za-z0-9_'])"
 )
 _CB_SUPPORT_RE = re.compile(
@@ -906,6 +914,68 @@ _C_UNESCAPE_MAP = {
     "t": 0x09,
     "v": 0x0B,
 }
+
+
+def _fits_of_le_arg_span(text: str, start: int) -> str:
+    """Return the balanced same-line argument span of `Fits.of_le` / `<h>.of_le`.
+
+    Stops at the first top-level separator (`,`, `)`, `]`, `⟩`, `}`, `;`, or a standalone `|`
+    that is not part of `<|`/`|>`) so sibling tuple fields and later arguments on the same line
+    do not bleed into the check.
+    """
+    end = min(len(text), start + 140)
+    line = text[start:end].split("\n", 1)[0]
+    depth = 0
+    for idx, ch in enumerate(line):
+        if ch in "([⟨{":
+            depth += 1
+        elif ch in ")]⟩}":
+            if depth == 0:
+                return line[:idx]
+            depth -= 1
+        elif depth == 0:
+            if ch in ",;":
+                return line[:idx]
+            if ch == "|":
+                prev_ch = line[idx - 1] if idx > 0 else ""
+                next_ch = line[idx + 1] if idx + 1 < len(line) else ""
+                if prev_ch != "<" and next_ch != ">":
+                    return line[:idx]
+    return line
+
+
+def _is_closing_omega_line(line: str) -> bool:
+    """Return True if `line` is a standalone `omega` or non-`have` tactic ending with `; omega`."""
+    if _STANDALONE_OMEGA_RE.match(line):
+        return True
+    if _STRIDE_HAVE_RE.search(line):
+        return False
+    m = _STRIDE_CLOSING_SEMI_OMEGA_RE.search(line)
+    if m is None:
+        return False
+    depth = 0
+    for ch in line[:m.start()]:
+        if ch in "([⟨{":
+            depth += 1
+        elif ch in ")]⟩}":
+            if depth == 0:
+                return False
+            depth -= 1
+    return depth == 0
+
+
+def _has_same_line_closing_omega(tail: str) -> bool:
+    """Return True if `tail` has a top-level `; omega` / `<;> omega` (not inside `(...)`)."""
+    for m in _STRIDE_SAME_LINE_OMEGA_RE.finditer(tail):
+        depth = 0
+        for ch in tail[:m.start()]:
+            if ch in "([⟨{":
+                depth += 1
+            elif ch in ")]⟩}":
+                depth = max(0, depth - 1)
+        if depth == 0:
+            return True
+    return False
 
 
 # --- Data types & helpers -----------------------------------------------------------------------
@@ -3564,12 +3634,10 @@ def scan_file(
                     ):
                         for fm in _FITS_OF_LE_RE.finditer(tb_body):
                             f_ln = _line_of(starts, body_abs + fm.start())
-                            line_tail = tb_body[
-                                fm.end():min(len(tb_body), fm.end() + 140)
-                            ].split("\n", 1)[0]
+                            arg_span = _fits_of_le_arg_span(tb_body, fm.end())
                             if (
-                                _FITS_LINEAR_ARG_RE.search(line_tail)
-                                and not _FITS_NONLINEAR_RE.search(line_tail)
+                                _FITS_LINEAR_ARG_RE.search(arg_span)
+                                and not _FITS_NONLINEAR_RE.search(arg_span)
                                 and _line_in_ranges(f_ln, changed_ranges)
                             ):
                                 findings.append(Finding(
@@ -3606,9 +3674,10 @@ def scan_file(
                             _line_of(starts, body_abs + m.start())
                             for m in _STRIDE_DIVMOD_SUP_RE.finditer(tb_body)
                         ]
-                        om_lines = [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _STRIDE_OMEGA_TOK_RE.finditer(tb_body)
+                        closing_om_lines = [
+                            body_first_line + b_idx
+                            for b_idx, ln_txt in enumerate(body_lines)
+                            if "omega" in ln_txt and _is_closing_omega_line(ln_txt)
                         ]
                         st_hit_ln: int | None = None
                         st_kind = ""
@@ -3628,25 +3697,28 @@ def scan_file(
                                 st_hit_ln = mln
                                 st_kind = "strided product monotonicity + `succ_mul`/`mul_succ`"
                                 break
-                            has_have_ctx = bool(_STRIDE_HAVE_RE.search(m_line)) or (
-                                mln > body_first_line
+                            has_have_same = bool(_STRIDE_HAVE_RE.search(m_line))
+                            has_have_prev = (
+                                not has_have_same
+                                and mln > body_first_line
                                 and bool(_STRIDE_HAVE_RE.search(syntax_lines[mln - 2]))
                                 and _same_branch_within(
                                     syntax_lines, mln - 1, mln, 1, stop_on_calc=True
                                 )
                             )
-                            if "^" not in m_line and has_have_ctx:
+                            has_pow_on_have = "^" in m_line or (
+                                has_have_prev and "^" in syntax_lines[mln - 2]
+                            )
+                            if (has_have_same or has_have_prev) and not has_pow_on_have:
                                 near_om = [
-                                    oln for oln in om_lines
+                                    oln for oln in closing_om_lines
                                     if oln > mln
                                     and _same_branch_within(
                                         syntax_lines, mln, oln, 3, stop_on_calc=True
                                     )
                                 ]
                                 same_line_tail = tb_body[mend:].split("\n", 1)[0]
-                                has_same_om = bool(
-                                    _STRIDE_SAME_LINE_OMEGA_RE.search(same_line_tail)
-                                )
+                                has_same_om = _has_same_line_closing_omega(same_line_tail)
                                 if (
                                     near_om
                                     and any(
@@ -3703,10 +3775,12 @@ def scan_file(
                         elif len(gp_quals) == 1:
                             qm0 = gp_quals[0]
                             q_ln = _line_of(starts, body_abs + qm0.start())
-                            dot_win = tb_body[qm0.end():min(len(tb_body), qm0.end() + 120)]
+                            win_start = qm0.start()
+                            dot_win = tb_body[win_start:min(len(tb_body), qm0.end() + 120)]
                             dot_lines = [
-                                _line_of(starts, body_abs + qm0.end() + dm.start())
+                                _line_of(starts, body_abs + win_start + dm.end() - 1)
                                 for dm in _GP_DOT_RE.finditer(dot_win)
+                                if win_start + dm.end() > qm0.end()
                             ]
                             near_dots = [
                                 dln for dln in dot_lines
@@ -3795,6 +3869,11 @@ def scan_file(
                                 all_pc = _PC_LEMMA_RE.findall(inside)
                                 if not nonpure:
                                     continue
+                                after = tb_body[close_idx + 1:]
+                                nl_pos = after.find("\n")
+                                after_line = after if nl_pos < 0 else after[:nl_pos]
+                                if _VP_AT_RE.match(after_line):
+                                    continue
                                 s_ln = _line_of(starts, body_abs + sm.start())
                                 e_ln = _line_of(starts, body_abs + close_idx)
                                 pc_span_end: int | None = None
@@ -3803,16 +3882,13 @@ def scan_file(
                                 ):
                                     pc_span_end = e_ln
                                 elif len(all_pc) >= 2:
-                                    after = tb_body[close_idx + 1:]
-                                    nl_pos = after.find("\n")
-                                    after_line = after if nl_pos < 0 else after[:nl_pos]
                                     om_ln = _immediately_followed_by_omega(
                                         body_lines,
                                         body_first_line,
                                         s_ln,
                                         e_ln,
                                         after_line,
-                                        allow_at=True,
+                                        allow_at=False,
                                     )
                                     if om_ln is not None and _span_in_ranges(
                                         s_ln, om_ln, changed_ranges

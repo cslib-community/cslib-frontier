@@ -2486,7 +2486,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + pos_fits), ["fits-bypass"])
         self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + pos_hfit), ["fits-bypass"])
 
-        # Negative: nonlinear / definition-unfolding arguments are excluded (not `fits` goals).
+        # Negative: nonlinear / definition-unfolding arguments and sibling tuple/argument bleeding
+        # are excluded (not linear `fits` arguments).
         for neg_arg in (
             "by nlinarith",
             "Nat.mul_le_mul_left _ (by omega)",
@@ -2504,6 +2505,26 @@ class RuleTests(unittest.TestCase):
                 [],
                 f"unexpected fits-bypass for {neg_arg}",
             )
+        for neg_tuple in (
+            "  refine ⟨hfit.of_le ?_, Memory.FramedTriple.pure ⟨?_, rfl⟩⟩\n",
+            "  exact ⟨hfit.of_le h, by omega⟩\n",
+            "  exact foo (hfit.of_le h) (by omega)\n",
+        ):
+            neg_t = "theorem t (hfit : Fits w n) : True := by\n" + neg_tuple
+            self.assertEqual(
+                rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_t),
+                [],
+                f"unexpected fits-bypass for {neg_tuple.strip()}",
+            )
+        # Sibling non-linear `.of_le` followed on the same line by a linear `.of_le` reports the
+        # linear one, not the earlier `region_omega` call.
+        mixed_line = (
+            "theorem t (hws hfit_diff : Fits w n) : True := by\n"
+            "  exact ⟨hws.of_le (by region_omega), hfit_diff.of_le (by omega)⟩\n"
+        )
+        found_mixed = cta.scan_file("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + mixed_line)
+        self.assertEqual([f.rule for f in found_mixed], ["fits-bypass"])
+        self.assertIn("`hfit_diff.of_le`", found_mixed[0].message)
 
         # Body already calling `fits` in tactic position is exempted; `rw [fits]` is NOT a tactic call.
         with_fits = (
@@ -2588,11 +2609,20 @@ class RuleTests(unittest.TestCase):
             ["stride-omega-bypass"],
         )
 
-        # Negative controls: non-WordRAM path, `nlinarith`/`ring`/`Nat.clog`/`ℝ`, `^` on line,
-        # `fits` on line, inline `(by omega)` without trailing `omega`, sibling branch dedent,
+        # Negative controls: non-WordRAM path, `nlinarith`/`ring`/`Nat.clog`/`Nat.pow_le_pow*`/`ℝ`,
+        # bare two-sided `Nat.mul_le_mul`, `^` on mul/have line, `fits` on line, inline/multiline
+        # `(by omega)` or following unrelated `have ... := by omega`, sibling branch dedent,
         # body already invoking `stride_omega`, closure exemption.
         self.assertEqual(rules("CslibFrontier/Algorithms/Other/A.lean", HEADER + p_succ), [])
-        for excl in ("nlinarith", "ring", "Nat.clog 2 n", "Real.log n", "x : ℝ"):
+        for excl in (
+            "nlinarith",
+            "ring",
+            "Nat.clog 2 n",
+            "Nat.pow_le_pow_right h1 h2",
+            "Nat.pow_lt_pow_right h1 h2",
+            "Real.log n",
+            "x : ℝ",
+        ):
             neg_excl = (
                 f"theorem t ({excl if ':' in excl else 'h : True'}) : True := by\n"
                 + ("" if ":" in excl else f"  have _ := {excl}\n")
@@ -2603,20 +2633,41 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(
                 rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_excl), [], excl
             )
+        neg_twosided = (
+            "theorem t (h1 : a ≤ c) (h2 : b ≤ d) : a * b ≤ c * d := by\n"
+            "  have h := Nat.mul_le_mul h1 h2\n"
+            "  omega\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_twosided), []
+        )
         neg_pow = (
             "theorem t (h : a ≤ b) : True := by\n"
             "  have h1 := Nat.mul_le_mul_right (2 ^ k) h\n"
             "  omega\n"
         )
         self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_pow), [])
-        neg_inline_om = (
-            "theorem t : True := by\n"
-            "  have h1 := Nat.mul_le_mul_right s (by omega)\n"
-            "  exact h1\n"
+        neg_pow_prev = (
+            "theorem t (h : a ≤ b) : True := by\n"
+            "  have h1 : a * 2 ^ k ≤ b * 2 ^ k :=\n"
+            "    Nat.mul_le_mul_right _ h\n"
+            "  omega\n"
         )
         self.assertEqual(
-            rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_inline_om), []
+            rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_pow_prev), []
         )
+        for neg_om_body in (
+            "  have h1 := Nat.mul_le_mul_right s (by omega)\n  exact h1\n",
+            "  have h1 := Nat.mul_le_mul_right s\n    (by omega)\n  exact h1\n",
+            "  have h1 := Nat.mul_le_mul_right s h\n  have h2 : x < y := by omega\n  exact h1\n",
+            "  have h1 := foo (Nat.mul_le_mul_right s h) (by simp; omega)\n  exact h1\n",
+        ):
+            neg_inline_om = "theorem t : True := by\n" + neg_om_body
+            self.assertEqual(
+                rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_inline_om),
+                [],
+                neg_om_body.strip(),
+            )
         neg_sibling = (
             "theorem t : True ∧ True := by\n"
             "  constructor\n"
@@ -2701,10 +2752,19 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([f.rule for f in found_imp], ["growth-poly-bypass"])
         self.assertIn("never invoked", found_imp[0].message)
 
-        # Negative: single leaf PolyBounded.self, dot combinator across sibling branch, file using
-        # `growth_poly`, prefix exemption, closure exemption, unrelated `changed_ranges`.
-        neg_single = "theorem t : PolyBounded sz sz := by\n  exact PolyBounded.self\n"
-        self.assertEqual(rules("CslibFrontier/Computability/Area/A.lean", HEADER + neg_single), [])
+        # Negative: single leaf PolyBounded.self, uppercase module paths (Nat.pow / Function.comp),
+        # dot combinator across sibling branch, file using `growth_poly`, prefix exemption,
+        # closure exemption, unrelated `changed_ranges`.
+        for neg_single in (
+            "theorem t : PolyBounded sz sz := by\n  exact PolyBounded.self\n",
+            "theorem t : PolyBounded sz (fun _ => Nat.pow 2 k) := by\n  exact PolyBounded.const (Nat.pow 2 k)\n",
+            "theorem t : PolyBounded sz f := by\n  exact PolyBounded.of_le h (by simp [Function.comp])\n",
+        ):
+            self.assertEqual(
+                rules("CslibFrontier/Computability/Area/A.lean", HEADER + neg_single),
+                [],
+                neg_single.strip(),
+            )
         neg_cross = (
             "theorem t : PolyBounded sz sz ∧ True := by\n"
             "  constructor\n"
@@ -2783,6 +2843,17 @@ class RuleTests(unittest.TestCase):
             "  trivial\n"
         )
         self.assertEqual(rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + neg_zero), [])
+        # Finset.sum / Finset.prod are opaque to Mathlib's `compute_degree`.
+        for neg_bigop in (
+            "  have h1 := degree_sum_le s f\n  have h2 := degree_C_mul_X_pow_le n a\n",
+            "  have h1 := natDegree_prod_le s f\n  have h2 := natDegree_X_sub_C_le a\n",
+        ):
+            neg_bo = "theorem t (p : R[X]) : True := by\n" + neg_bigop + "  trivial\n"
+            self.assertEqual(
+                rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + neg_bo),
+                [],
+                neg_bigop.strip(),
+            )
         neg_branch = (
             "theorem t (p q : R[X]) : True ∧ True := by\n"
             "  constructor\n"
@@ -2859,14 +2930,23 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([f.rule for f in f_imp], ["valid-prog-bypass"])
         self.assertIn("never invoked", f_imp[0].message)
 
-        # Negative: 1 non-pure + memoryCost_pure WITHOUT omega, < 3 ValidProg.*, file invoking
-        # `valid_prog` or `prog_cost`, closure exemption, unrelated `changed_ranges`.
-        neg_no_om = (
+        # Negative: 1 non-pure + memoryCost_pure WITHOUT omega, `at <hyp>` rewrites (unsupported by
+        # `prog_cost`), < 3 ValidProg.*, file invoking `valid_prog`/`prog_cost`, closure exemption,
+        # unrelated `changed_ranges`.
+        for neg_pc in (
             "theorem t : memoryCost p s = memoryCost q s' := by\n"
             "  simp only [memoryCost_bind', memoryCost_pure]\n"
-            "  exact h\n"
-        )
-        self.assertEqual(rules("CslibFrontier/DataStructure/A.lean", HEADER + neg_no_om), [])
+            "  exact h\n",
+            "theorem t : True := by\n"
+            "  rw [memoryCost_bind', memoryCost_read, memoryCost_pure] at hbound\n"
+            "  trivial\n",
+            "theorem t : True := by\n"
+            "  simp only [memoryCost_bind', memoryCost_pure] at h\n"
+            "  omega\n",
+        ):
+            self.assertEqual(
+                rules("CslibFrontier/DataStructure/A.lean", HEADER + neg_pc), [], neg_pc.strip()
+            )
         neg_two_vp = (
             "theorem t : ValidProg w F s p := by\n"
             "  exact ValidProg.bind (ValidProg.read h) fun _ => hrest\n"
