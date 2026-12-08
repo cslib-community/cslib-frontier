@@ -188,6 +188,24 @@ class ProgressTests(unittest.TestCase):
         child.kill.assert_called_once()
         self.assertEqual(child.wait.call_count, 2)
 
+    def test_timeout_regular_file_stdout_falls_back_cleanly_without_eperm_or_kill(self):
+        with tempfile.TemporaryFile() as backing:
+            backing.write(b"retained\nCache-restore audit: from-file\n")
+            backing.seek(0)
+            child = MagicMock()
+            child.__enter__.return_value = child
+            child.stdout = backing
+            child.wait.return_value = 0
+            log = io.BytesIO()
+            out = io.StringIO()
+            with patch.object(progress.subprocess, "Popen", return_value=child):
+                res = progress.run_logged(["unused"], log=log, progress=out, timeout=1.0)
+        self.assertEqual(res.returncode, 0)
+        self.assertIn(b"retained\n", log.getvalue())
+        self.assertIn(b"Cache-restore audit: from-file\n", log.getvalue())
+        self.assertEqual(out.getvalue(), "Cache-restore audit: from-file\n")
+        child.kill.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

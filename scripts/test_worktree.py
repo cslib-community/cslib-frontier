@@ -588,14 +588,22 @@ class WorktreeCreateTests(unittest.TestCase):
         self.assertEqual(git(self.work, "worktree", "list", "--porcelain"), before_wt_list)
 
     def test_help_prints_usage_and_exits_zero(self) -> None:
-        for flag in ("--help", "-h"):
-            res = subprocess.run(
-                ["bash", str(self.work / "scripts/worktree.sh"), flag],
-                cwd=self.work, capture_output=True, text=True, check=False, env=GIT_ENV,
-            )
-            self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertIn("Usage:", res.stdout)
-            self.assertIn("scripts/worktree.sh create", res.stdout)
+        with tempfile.TemporaryDirectory() as nongit_dir:
+            standalone = pathlib.Path(nongit_dir) / "worktree.sh"
+            shutil.copy(SCRIPT, standalone)
+            for script_path, cwd in (
+                (self.work / "scripts/worktree.sh", self.work),
+                (standalone, pathlib.Path(nongit_dir)),
+            ):
+                for flag in ("--help", "-h"):
+                    with self.subTest(script=str(script_path), flag=flag):
+                        res = subprocess.run(
+                            ["bash", str(script_path), flag],
+                            cwd=cwd, capture_output=True, text=True, check=False, env=GIT_ENV,
+                        )
+                        self.assertEqual(res.returncode, 0, res.stderr)
+                        self.assertIn("Usage:", res.stdout)
+                        self.assertIn("scripts/worktree.sh create", res.stdout)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")

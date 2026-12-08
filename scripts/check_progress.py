@@ -39,30 +39,37 @@ def _stream_with_deadline(child, command, *, log: BinaryIO, progress: TextIO,
     deadline = time.monotonic() + timeout
     fd = _selectable_fd(child.stdout)
     if fd is not None:
-        pending = b""
-        with selectors.DefaultSelector() as selector:
-            selector.register(fd, selectors.EVENT_READ)
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or not selector.select(remaining):
-                    if pending:
-                        _emit_line(pending, log, progress)
-                    raise subprocess.TimeoutExpired(command, timeout)
-                chunk = os.read(fd, 65536)
-                if not chunk:
-                    break
-                pending += chunk
-                if b"\n" in pending:
-                    parts = pending.split(b"\n")
-                    pending = parts.pop()
-                    for part in parts:
-                        _emit_line(part + b"\n", log, progress)
-        if pending:
-            _emit_line(pending, log, progress)
+        selector = selectors.DefaultSelector()
         try:
-            return child.wait(timeout=max(0.0, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            raise subprocess.TimeoutExpired(command, timeout) from None
+            selector.register(fd, selectors.EVENT_READ)
+        except (OSError, ValueError):
+            selector.close()
+        else:
+            try:
+                pending = b""
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not selector.select(remaining):
+                        if pending:
+                            _emit_line(pending, log, progress)
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    chunk = os.read(fd, 65536)
+                    if not chunk:
+                        break
+                    pending += chunk
+                    if b"\n" in pending:
+                        parts = pending.split(b"\n")
+                        pending = parts.pop()
+                        for part in parts:
+                            _emit_line(part + b"\n", log, progress)
+                if pending:
+                    _emit_line(pending, log, progress)
+            finally:
+                selector.close()
+            try:
+                return child.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                raise subprocess.TimeoutExpired(command, timeout) from None
 
     timed_out = threading.Event()
 

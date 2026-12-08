@@ -223,9 +223,10 @@ class MapsHardeningTests(unittest.TestCase):
         src = (
             "/-!\nThe\ntheorem is about docstrings.\n-/\n"
             "@[simp [a, b[0]]] public theorem real_thm : True := trivial\n"
+            "@[simp [«a[b»], «c]d», «e\"f», «g/-h»] public theorem guil_thm : True := trivial\n"
             "private theorem hidden_thm : True := trivial\n"
         )
-        self.assertEqual(list(maps_algorithms._iter_public_theorems(src)), [("real_thm", 5)])
+        self.assertEqual(list(maps_algorithms._iter_public_theorems(src)), [("real_thm", 5), ("guil_thm", 6)])
         self.assertEqual(
             maps_algorithms._classify_model("DataStructure/CountMin", "Computability.WordRAM"),
             "Streaming Sketch",
@@ -239,6 +240,7 @@ class MapsHardeningTests(unittest.TestCase):
             "@[a]\n" * 3500,
             "@[a [b]]\n" * 2000,
             "@[" * 8192,
+            "@[«a]\n" * 3000,
             "/- " * 5500,
             "theorem f : " * 1400,
         ):

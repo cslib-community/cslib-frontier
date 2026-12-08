@@ -8,6 +8,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
+import types
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
@@ -110,6 +112,18 @@ class KillSwitchTests(unittest.TestCase):
                 [{"role": "roles/storage.objectAdmin", "members": {"serviceAccount:w@p.iam.gserviceaccount.com"}}],
             )
         self.assertIn("Removed public read from gs://test-bucket", buf.getvalue())
+
+    def test_import_survives_partial_google_cloud_namespace_package(self) -> None:
+        google_ns = types.ModuleType("google")
+        google_ns.__path__ = []
+        cloud_ns = types.ModuleType("google.cloud")
+        cloud_ns.__path__ = []
+        with patch.dict(sys.modules, {"google": google_ns, "google.cloud": cloud_ns}):
+            sys.modules.pop("google.cloud.storage", None)
+            reloaded = _load_kill_switch()
+        self.assertIsNone(reloaded.storage)
+        self.assertFalse(reloaded.should_stop({"incident": None}))
+        self.assertTrue(reloaded.should_stop({"costAmount": 10, "budgetAmount": 10}))
 
 
 if __name__ == "__main__":

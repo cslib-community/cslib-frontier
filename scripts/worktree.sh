@@ -43,6 +43,19 @@
 
 set -euo pipefail
 
+case "${1:-}" in
+  -h|--help)
+    cat <<'EOF'
+Usage:
+  scripts/worktree.sh create <branch> [dir_name] [base_ref] [--copy-cslib | --copy-packages | --source-only] [--force-reset]
+  scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]
+  scripts/worktree.sh list
+  scripts/worktree.sh prune-merged [base_ref] [--dry-run]
+EOF
+    exit 0
+    ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GIT_COMMON_DIR="$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir)"
 ROOT="$(cd "$GIT_COMMON_DIR/.." && pwd)"
@@ -497,15 +510,20 @@ prepare_lake() {
   bootstrap_worktree_cache "$wt_path"
 }
 
-# validate_branch <branch>: require a valid Git branch name without leading '-' or reflog syntax.
-validate_branch() {
-  local branch="$1" checked
-  case "$branch" in
+# check_branch_prefix <branch>: fast option-injection guard before path/git checks.
+check_branch_prefix() {
+  case "$1" in
     ""|-*|@|*$'\n'*)
-      echo "Invalid branch name: $branch" >&2
+      echo "Invalid branch name: $1" >&2
       return 1
       ;;
   esac
+}
+
+# validate_branch <branch>: require a valid Git branch name without leading '-' or reflog syntax.
+validate_branch() {
+  local branch="$1" checked
+  check_branch_prefix "$branch"
   if ! checked="$(git check-ref-format --branch "$branch" 2>/dev/null)" \
       || [ "$checked" != "$branch" ] \
       || ! git check-ref-format "refs/heads/$branch" >/dev/null 2>&1; then
@@ -559,24 +577,10 @@ cmd="${1:-list}"
 shift || true
 
 case "$cmd" in
-  -h|--help)
-    cat <<'EOF'
-Usage:
-  scripts/worktree.sh create <branch> [dir_name] [base_ref] [--copy-cslib | --copy-packages | --source-only] [--force-reset]
-  scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]
-  scripts/worktree.sh list
-  scripts/worktree.sh prune-merged [base_ref] [--dry-run]
-EOF
-    ;;
   create)
     branch="${1:?Usage: scripts/worktree.sh create <branch> [dir_name] [base_ref] [--copy-cslib | --copy-packages | --source-only] [--force-reset]}"
     shift
-    case "$branch" in
-      ""|-*|@|*$'\n'*)
-        echo "Invalid branch name: $branch" >&2
-        exit 1
-        ;;
-    esac
+    check_branch_prefix "$branch"
     dir_name=""
     dir_name_set="false"
     base_ref=""

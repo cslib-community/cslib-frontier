@@ -473,6 +473,13 @@ public theorem filterMap_getElem?_eq_mergeSort : True := trivial
             "@[simp [a, b[0]], aesop safe [constructors]] public theorem real_nested_attr : True := trivial\n"
             "@[doc \"a]b\"]\n"
             "public protected theorem real_multiline_attr : True := trivial\n"
+            "@[simp [«a[b»]]\n"
+            "public theorem after_guil_lbracket : True := trivial\n"
+            "@[simp «a\"b»]\n"
+            "public theorem after_guil_dquote : True := trivial\n"
+            "@[simp «a/-b»]\n"
+            "public theorem after_guil_cmt : True := trivial\n"
+            "@[simp «a]b»] public theorem same_line_guil : True := trivial\n"
             "private theorem secret_private : True := trivial\n"
             "theorem_not_kw := 1\n"
         )
@@ -484,8 +491,13 @@ public theorem filterMap_getElem?_eq_mergeSort : True := trivial
                 ("real_after_dashdashslash", 14),
                 ("real_nested_attr", 15),
                 ("real_multiline_attr", 17),
+                ("after_guil_lbracket", 19),
+                ("after_guil_dquote", 21),
+                ("after_guil_cmt", 23),
+                ("same_line_guil", 24),
             ],
         )
+        self.assertEqual(list(algorithms._iter_public_theorems("@[simp «unclosed]\npublic theorem x : True := trivial\n")), [])
 
         # Streaming Sketch, Abstract/Complexity, and DataStructure/*/WordRAM classification.
         self.assertEqual(

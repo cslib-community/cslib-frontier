@@ -109,7 +109,7 @@ _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.₀-₉'?]*")
 _MODIFIER_RE = re.compile(r"(?:public|protected)(?=[ \t])")
 _BLOCK_STOP_RE = re.compile(r"\n|/-|-/")
 _STR_STOP_RE = re.compile(r'["\\\n]')
-_ATTR_STOP_RE = re.compile(r'[\[\]\n"\'/-]')
+_ATTR_STOP_RE = re.compile(r'[\[\]\n"\'«/-]')
 _NON_BOL_STOP_RE = re.compile(r'[\n/"\'«-]')
 
 
@@ -196,6 +196,12 @@ def _skip_attr_block(text: str, i: int, line: int) -> tuple[int, int, bool]:
         elif ch == "'":
             end = _skip_char_literal(text, pos)
             i = end if end is not None else pos + 1
+        elif ch == "«":
+            close = text.find("»", pos + 1)
+            if close < 0:
+                return n, line, False
+            line += text.count("\n", pos + 1, close)
+            i = close + 1
         elif ch == "/" and pos + 1 < n and text[pos + 1] == "-":
             i, line = _skip_block_comment(text, pos, line)
         elif ch == "-" and pos + 1 < n and text[pos + 1] == "-":
@@ -311,7 +317,7 @@ def _package_key(rel: str) -> str:
     if parts[0] == "DataStructure" and len(parts) >= 3:
         if parts[1] == "WordRAM":
             return "/".join(parts[:3])
-        if any(p == "WordRAM" or p.startswith("WordRAM") for p in parts[2:]):
+        if any(p.startswith("WordRAM") for p in parts[2:]):
             return f"DataStructure/{parts[1]}/WordRAM"
     if parts[0] in ("Algorithms", "DataStructure") and len(parts) >= 2:
         return "/".join(parts[:2])

@@ -18,12 +18,12 @@ import os
 
 try:
     import functions_framework
-except ModuleNotFoundError:  # pragma: no cover - local unit tests without GCP SDK
+except ImportError:  # pragma: no cover - local unit tests without GCP SDK
     functions_framework = None
 
 try:
     from google.cloud import storage
-except ModuleNotFoundError:  # pragma: no cover - local unit tests without GCP SDK
+except ImportError:  # pragma: no cover - local unit tests without GCP SDK
     storage = None
 
 BUCKET = os.environ.get("BUCKET")
