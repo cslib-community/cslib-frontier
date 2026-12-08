@@ -34,7 +34,10 @@ linear top-down pass without splitting `if` branches**:
   handles strided 2D bounds and injectivity `b' * S + s ≠ b * S + q₀`), without triggering
   `linter.unnecessaryWramOmega`.
 * Supports `Data.write` / `Data.set` projections (`(d.write a v).mem`, `(d.set i v).regs`,
-  `(d.write a v).regs`, `(d.set i v).mem`) whenever those declarations are in the environment.
+  `(d.write a v).regs`, `(d.set i v).mem`), general structure projections
+  (`{ s with f := Function.update ... }.f k` and `(if p then s₁ else s₂).f k`), equation-theorem
+  unfolding of recursive definitions, and local/global function or structure equality rewrites
+  passed in `[h₁, h₂, ...]`.
 
 ## Main definitions
 
@@ -124,6 +127,9 @@ private def maxPeelSteps : Nat := 128
 private structure Config where
   /-- Constants unfolded on sight at the head of an applied function or `ite`. -/
   unfoldDefs : NameSet := {}
+  /-- Non-arithmetic function/structure equality proofs (`h : y.mem = ...`,
+  `step_mem : ∀ x, (stepData x).mem = ...`, `hs : s' = ⟨...⟩`) used to rewrite heads. -/
+  eqRewrites : Array (Expr ⊕ Name) := #[]
   /-- Extra arithmetic hint terms passed to `StrideOmega.prove?`. -/
   extraHints : Array Expr := #[]
   /-- Per-check internal heartbeat cap (`1000` per option unit) for arithmetic probes. -/
@@ -134,6 +140,36 @@ private structure Config where
 /-- Test whether `α` is a `Nat`, `Int`, or `Fin n` type amenable to `omega`/`stride_omega`. -/
 private def isArithType (α : Expr) : Bool :=
   α.isConstOf ``Nat || α.isConstOf ``Int || α.isAppOfArity ``Fin 1
+
+/-- Split leading `let` binders `let x₁ := v₁; ...; lhs = rhs` into `(α, lhs', rhs')`,
+substituting the `let` values into `α` and `lhs` while preserving `let` sharing around `rhs`. -/
+private def splitLetEq? (e : Expr) : Option (Expr × Expr × Expr) := Id.run do
+  let mut cur := e.consumeMData
+  let mut lets : Array (Name × Expr × Expr) := #[]
+  while cur.isLet do
+    lets := lets.push (cur.letName!, cur.letType!, cur.letValue!)
+    cur := cur.letBody!.consumeMData
+  let some (α, lhs, rhs) := cur.eq? | return none
+  if lets.isEmpty then
+    return some (α, lhs, rhs)
+  let rhsWrapped := lets.foldr (fun (n, ty, val) acc => .letE n ty val acc false) rhs
+  if !α.hasLooseBVars && !lhs.hasLooseBVars then
+    return some (α, lhs, rhsWrapped)
+  let closedVals := lets.foldl (init := #[]) fun acc (_, _, val) =>
+    acc.push (val.instantiateRev acc)
+  return some (α.instantiateRev closedVals, lhs.instantiateRev closedVals, rhsWrapped)
+
+/-- Check whether `ty` is a function or structure equality (possibly universally quantified). -/
+private def isMapOrStructEqType (ty : Expr) : MetaM Bool := do
+  let ty ← instantiateMVars ty
+  forallTelescopeReducing ty fun _ body => do
+    let some (α, _, _) := splitLetEq? (← instantiateMVars body) | return false
+    let α ← whnf α
+    if isArithType α then return false
+    if α.isForall then return true
+    if let .const n _ := α.getAppFn then
+      return isStructure (← getEnv) n
+    return false
 
 /-- Look up an exact proof of `prop` in the local context (plus symmetric equality/disequality). -/
 private def findExactProof? (prop : Expr) : MetaM (Option Expr) := do
@@ -243,76 +279,146 @@ private def matchIte? (e : Expr) : Option IteApp :=
     some { γ := args[0]!, p := args[1]!, dec := args[2]!, tBranch := args[3]!, eBranch := args[4]! }
   else none
 
-/-- Try checking if `fn` is a `Data.mem` / `Data.regs` projection on `Data.write` / `Data.set`
-or on an `ite` expression, returning a `Simp.Result` reducing the head map. -/
-private def reduceDataProj? (fn : Expr) : MetaM (Option Simp.Result) := do
-  let .const projName _ := fn.getAppFn | return none
-  unless projName == `Cslib.WordRAM.Data.mem || projName == `Cslib.WordRAM.Data.regs do
+/-- Try rewriting `target` using a single equality proof `pf0` (possibly universally quantified). -/
+private def tryRewriteWith (pf0 target : Expr) : MetaM (Option Simp.Result) := do
+  let saved ← saveState
+  try
+    let pfTy ← instantiateMVars (← inferType pf0)
+    let (mvars, _, body) ← forallMetaTelescopeReducing pfTy
+    let body ← instantiateMVars body
+    let some (_, lhs, rhs) := splitLetEq? body | saved.restore; return none
+    if ← withReducible <| isDefEq lhs target then
+      if ← mvars.allM fun m => return (← m.mvarId!.isAssigned) then
+        let pf ← instantiateMVars (mkAppN pf0 mvars)
+        let rhs' ← instantiateMVars rhs
+        if rhs' != target then
+          let pf ← if body.consumeMData.isLet then
+            mkExpectedTypeHint pf (← mkEq target rhs')
+          else
+            pure pf
+          return some { expr := rhs', proof? := some pf }
+    saved.restore
     return none
-  let args := fn.getAppArgs
-  unless args.size == 2 do return none
-  let r := args[0]!
-  let d := args[1]!
-  let isMem := projName == `Cslib.WordRAM.Data.mem
-  -- `(if p then x else y).mem` → `if p then x.mem else y.mem` via `apply_ite`
-  if let some it := matchIte? d then
-    let projFn := mkApp (fn.getAppFn) r
-    let t' := mkApp projFn it.tBranch
-    let e' := mkApp projFn it.eBranch
-    let res ← mkAppM ``ite #[it.p, t', e']
-    let pf ← mkAppOptM ``apply_ite
-      #[some it.γ, none, some projFn, some it.p, some it.dec, some it.tBranch, some it.eBranch]
-    return some { expr := res, proof? := some pf }
-  -- `(x.write a v).mem` / `(x.set i v).mem` / `(x.write a v).regs` / `(x.set i v).regs`
-  if d.isAppOfArity `Cslib.WordRAM.Data.write 4 then
-    let dArgs := d.getAppArgs
-    let x := dArgs[1]!; let a := dArgs[2]!; let v := dArgs[3]!
-    let env ← getEnv
-    if isMem && env.contains `Cslib.WordRAM.Data.write_mem then
-      let pf ← mkAppM `Cslib.WordRAM.Data.write_mem #[x, a, v]
-      let eqTy ← inferType pf
-      let some (_, _, rhs) := eqTy.eq? | return none
-      return some { expr := rhs, proof? := some pf }
-    if !isMem && env.contains `Cslib.WordRAM.Data.write_regs then
-      let pf ← mkAppM `Cslib.WordRAM.Data.write_regs #[x, a, v]
-      let eqTy ← inferType pf
-      let some (_, _, rhs) := eqTy.eq? | return none
-      return some { expr := rhs, proof? := some pf }
-  if d.isAppOfArity `Cslib.WordRAM.Data.set 4 then
-    let dArgs := d.getAppArgs
-    let x := dArgs[1]!; let i := dArgs[2]!; let v := dArgs[3]!
-    let env ← getEnv
-    if isMem && env.contains `Cslib.WordRAM.Data.set_mem then
-      let pf ← mkAppM `Cslib.WordRAM.Data.set_mem #[x, i, v]
-      let eqTy ← inferType pf
-      let some (_, _, rhs) := eqTy.eq? | return none
-      return some { expr := rhs, proof? := some pf }
-    if !isMem && env.contains `Cslib.WordRAM.Data.set_regs then
-      let pf ← mkAppM `Cslib.WordRAM.Data.set_regs #[x, i, v]
-      let eqTy ← inferType pf
-      let some (_, _, rhs) := eqTy.eq? | return none
-      return some { expr := rhs, proof? := some pf }
+  catch _ =>
+    saved.restore
+    return none
+
+/-- Try rewriting `target` using one of the user-supplied function/structure equalities in
+`cfg.eqRewrites`. -/
+private def rewriteExpr? (cfg : Config) (target : Expr) : MetaM (Option Simp.Result) := do
+  if cfg.eqRewrites.isEmpty then return none
+  for item in cfg.eqRewrites do
+    let pf0 ← match item with
+      | .inl e => pure e
+      | .inr name => mkConstWithFreshMVarLevels name
+    if let some r ← tryRewriteWith pf0 target then
+      return some r
   return none
 
-/-- Unfold one head step of `fn` if `fn` is a local `let`-bound `fvar` or a constant in
-`cfg.unfoldDefs`. Returns `some fn'` definitionally equal to `fn`. -/
-private def unfoldHeadMap? (cfg : Config) (fn : Expr) : MetaM (Option Expr) := do
-  match fn.getAppFn with
+/-- Unfold one head step of `e` when `e` is a `let`-bound `fvar` or a constant in `cfg.unfoldDefs`,
+or rewrite `e` via `cfg.eqRewrites`. For `let` `fvar`s, `allow` filters which expanded heads are
+worth unfolding. Recursive definitions unfold via their equation theorems (`getEqnsFor?`) rather
+than raw kernel `brecOn` bodies. -/
+private def unwrapHead? (cfg : Config) (e : Expr) (allow : Expr → MetaM Bool) :
+    MetaM (Option Simp.Result) := do
+  if let some r ← rewriteExpr? cfg e then
+    return some r
+  match e.getAppFn with
   | .fvar fvarId =>
     let some val ← fvarId.getValue? | return none
-    let val ← instantiateMVars val
-    let expanded := val.betaRev fn.getAppRevArgs
-    if expanded.isAppOfArity ``Function.update 6 || expanded.isAppOfArity ``ite 5 ||
-       expanded.isLet || expanded.isLambda then
-      return some expanded
+    let expanded := (← instantiateMVars val).betaRev e.getAppRevArgs
+    if ← allow expanded then
+      return some { expr := expanded, proof? := none }
     return none
   | .const name us =>
     unless cfg.unfoldDefs.contains name do return none
+    if let some eqns ← getEqnsFor? name then
+      for eqn in eqns do
+        let pf0 ← mkConstWithFreshMVarLevels eqn
+        if let some r ← tryRewriteWith pf0 e then
+          return some r
+      return none
     let info ← getConstInfo name
     unless info.hasValue && info.levelParams.length == us.length do return none
     let val ← instantiateValueLevelParams info us
-    return some (val.betaRev fn.getAppRevArgs (useZeta := false))
+    return some { expr := val.betaRev e.getAppRevArgs (useZeta := false), proof? := none }
   | _ => return none
+
+/-- Test whether `e` is an application of a structure projection function or `Expr.proj`. -/
+private def isStructProjApp (e : Expr) : MetaM Bool := do
+  if e.isProj then return true
+  let .const name _ := e.getAppFn | return false
+  let some info ← getProjectionFnInfo? name | return false
+  return !info.fromClass
+
+/-- Reduce `Data.mem` / `Data.regs` projections on `Data.write` / `Data.set` / `ite`, or any
+non-class structure projection on a constructor / `ite` / unfolded-or-rewritten struct.
+Returns `(result, isDataProj)` where `isDataProj` marks `Data.write`/`Data.set`/`ite` steps that
+commit even if the outer index cannot peel further. -/
+private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result × Bool)) := do
+  if let .proj _ idx d := fn then
+    if let some field ← projectCore? d idx then
+      return some ({ expr := field, proof? := none }, false)
+    return none
+  let .const projName _ := fn.getAppFn | return none
+  let some info ← getProjectionFnInfo? projName | return none
+  if info.fromClass then return none
+  let args := fn.getAppArgs
+  let some d := args[info.numParams]? | return none
+  let extra := args.extract (info.numParams + 1) args.size
+  let isData := (projName == `Cslib.WordRAM.Data.mem || projName == `Cslib.WordRAM.Data.regs) &&
+    args.size == 2
+  if isData && (d.isAppOfArity `Cslib.WordRAM.Data.write 4 ||
+      d.isAppOfArity `Cslib.WordRAM.Data.set 4) then
+    let isMem := projName == `Cslib.WordRAM.Data.mem
+    let isWrite := d.isAppOfArity `Cslib.WordRAM.Data.write 4
+    let dArgs := d.getAppArgs
+    let thm := match isWrite, isMem with
+      | true, true => `Cslib.WordRAM.Data.write_mem
+      | true, false => `Cslib.WordRAM.Data.write_regs
+      | false, true => `Cslib.WordRAM.Data.set_mem
+      | false, false => `Cslib.WordRAM.Data.set_regs
+    if (← getEnv).contains thm then
+      let pf ← mkAppM thm #[dArgs[1]!, dArgs[2]!, dArgs[3]!]
+      let some (_, _, rhs) := (← inferType pf).eq? | return none
+      return some ({ expr := rhs, proof? := some pf }, true)
+  if let some field ← projectCore? d info.i then
+    return some ({ expr := mkAppN field extra, proof? := none }, false)
+  if extra.isEmpty then
+    let projFn := mkAppN fn.getAppFn (args.extract 0 info.numParams)
+    if let some it := matchIte? d then
+      let t' := mkApp projFn it.tBranch
+      let e' := mkApp projFn it.eBranch
+      let res ← mkAppM ``ite #[it.p, t', e']
+      let pf ← mkAppOptM ``apply_ite
+        #[some it.γ, none, some projFn, some it.p, some it.dec, some it.tBranch, some it.eBranch]
+      return some ({ expr := res, proof? := some pf }, isData)
+    let allowStruct (e : Expr) : MetaM Bool := do
+      if e.isAppOfArity ``ite 5 || e.isLet then return true
+      if isData && (e.isAppOfArity `Cslib.WordRAM.Data.write 4 ||
+          e.isAppOfArity `Cslib.WordRAM.Data.set 4) then
+        return true
+      if let .const n _ := e.getAppFn then
+        if cfg.unfoldDefs.contains n then return true
+      return (← projectCore? e info.i).isSome
+    if let some rd ← unwrapHead? cfg d allowStruct then
+      let nextFn := mkApp projFn rd.expr
+      let pf? ← rd.proof?.mapM fun p => mkCongrArg projFn p
+      return some ({ expr := nextFn, proof? := pf? }, false)
+  return none
+
+/-- Unfold one head step of `fn` if `fn` is a local `let`-bound `fvar`, a constant in
+`cfg.unfoldDefs`, or matches `cfg.eqRewrites`. -/
+private def unfoldHeadMap? (cfg : Config) (fn : Expr) : MetaM (Option Simp.Result) := do
+  let allowMap (e : Expr) : MetaM Bool := do
+    if e.isAppOfArity ``Function.update 6 || e.isAppOfArity ``ite 5 ||
+       e.isLet || e.isLambda then
+      return true
+    if let .const n _ := e.getAppFn then
+      if cfg.unfoldDefs.contains n then return true
+    if ← isStructProjApp e then return true
+    return (← rewriteExpr? cfg e).isSome
+  unwrapHead? cfg fn allowMap
 
 /-- Compose two `Simp.Result` proofs `lhs = mid` and `mid = rhs` (`none` means `rfl`). -/
 private def composeRes (_lhs : Expr) (r₁ r₂ : Simp.Result) : MetaM Simp.Result := do
@@ -322,18 +428,19 @@ private def composeRes (_lhs : Expr) (r₁ r₂ : Simp.Result) : MetaM Simp.Resu
   | none, some p₂ => return { expr := r₂.expr, proof? := some p₂ }
   | some p₁, some p₂ => return { expr := r₂.expr, proof? := some (← mkEqTrans p₁ p₂) }
 
-/-- Try proving `k = a` or `k ≠ a` via `proveProp?`, using structural checks first. -/
+/-- Try proving `k ≠ a` via exact/reducible-defeq lookup, `decide`, or `StrideOmega.prove?`
+(for arithmetic types). -/
 private def proveNe? (cfg : Config) (α k a : Expr) : MetaM (Option Expr) := do
   let neProp ← mkAppOptM ``Ne #[some α, some k, some a]
   if let some h ← findExactProof? neProp then return some h
-  if !isArithType α then return none
+  if !isArithType (← whnfR α) then return none
   proveProp? cfg neProp
 
 private def proveEq? (cfg : Config) (α k a : Expr) : MetaM (Option Expr) := do
   if k == a then return some (← mkEqRefl k)
   let eqProp ← mkEq k a
   if let some h ← findExactProof? eqProp then return some h
-  if !isArithType α then return none
+  if !isArithType (← whnfR α) then return none
   proveProp? cfg eqProp
 
 /-- Try a conditional proof `p → Q` by opening a local assumption `hp : p`. -/
@@ -393,14 +500,14 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
       | some r => return some { expr := r.expr, proof? := r.proof? }
       | none => return some { expr := reduced, proof? := none }
     return some { expr := reduced, proof? := none }
-  -- 3. `Data.mem` / `Data.regs` projections on `Data.write` / `Data.set` / `ite`.
-  if let some pr ← reduceDataProj? fn then
+  -- 3. `Data.mem`/`Data.regs` and general structure projections (constructors, `ite`, `let`s).
+  if let some (pr, isDataProj) ← reduceProj? cfg fn then
     let nextExpr := mkApp pr.expr k
     let stepPf? ← pr.proof?.mapM fun p => mkCongrFun p k
     let stepRes : Simp.Result := { expr := nextExpr, proof? := stepPf? }
     match ← peelApplied cfg pr.expr k (fuel - 1) with
     | some r₂ => return some (← composeRes (mkApp fn k) stepRes r₂)
-    | none => return some stepRes
+    | none => if isDataProj then return some stepRes else return none
   -- 4. Direct `Function.update f a v k`.
   if let some u := matchNondepUpdate? fn then
     if u.a == k then
@@ -447,27 +554,24 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
       match ← peelApplied cfg it.eBranch k (fuel - 1) with
       | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
       | none => return some step
-    -- Reduce `Data.mem` / `Data.regs` projections inside `then` / `else` branches of `ite`.
-    if let some pr ← reduceDataProj? it.tBranch then
-      if let some p := pr.proof? then
-        let lam ← withLocalDeclD `br it.γ fun br =>
-          mkLambdaFVars #[br] (mkApp5 fn.getAppFn it.γ it.p it.dec br it.eBranch)
-        let pf ← mkCongrFun (← mkCongrArg lam p) k
-        let fn' := mkApp5 fn.getAppFn it.γ it.p it.dec pr.expr it.eBranch
-        let step : Simp.Result := { expr := mkApp fn' k, proof? := some pf }
-        match ← peelApplied cfg fn' k (fuel - 1) with
-        | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
-        | none => return some step
-    if let some pr ← reduceDataProj? it.eBranch then
-      if let some p := pr.proof? then
-        let lam ← withLocalDeclD `br it.γ fun br =>
-          mkLambdaFVars #[br] (mkApp5 fn.getAppFn it.γ it.p it.dec it.tBranch br)
-        let pf ← mkCongrFun (← mkCongrArg lam p) k
-        let fn' := mkApp5 fn.getAppFn it.γ it.p it.dec it.tBranch pr.expr
-        let step : Simp.Result := { expr := mkApp fn' k, proof? := some pf }
-        match ← peelApplied cfg fn' k (fuel - 1) with
-        | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
-        | none => return some step
+    -- Reduce `Data.mem`/`Data.regs` and structure projections inside `then`/`else` branches.
+    let tryBranchProj (inThen : Bool) : MetaM (Option Simp.Result) := do
+      let brExpr := if inThen then it.tBranch else it.eBranch
+      let some (pr, _) ← reduceProj? cfg brExpr | return none
+      let mkIte (br : Expr) := if inThen then
+        mkApp5 fn.getAppFn it.γ it.p it.dec br it.eBranch
+      else
+        mkApp5 fn.getAppFn it.γ it.p it.dec it.tBranch br
+      let pf? ← pr.proof?.mapM fun p => do
+        let lam ← withLocalDeclD `br it.γ fun br => mkLambdaFVars #[br] (mkIte br)
+        mkCongrFun (← mkCongrArg lam p) k
+      let fn' := mkIte pr.expr
+      let step : Simp.Result := { expr := mkApp fn' k, proof? := pf? }
+      match ← peelApplied cfg fn' k (fuel - 1) with
+      | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+      | none => return if pf?.isSome then some step else none
+    if let some r ← tryBranchProj true then return some r
+    if let some r ← tryBranchProj false then return some r
     -- `then` branch is `Function.update f a v`! Collapse under assumption `hp : p` WITHOUT split!
     if let some u := matchNondepUpdate? it.tBranch then
       if let some hfun ← proveUnderHyp? it.p (proveNe? cfg u.α k u.a) then
@@ -527,15 +631,12 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
         let some (_, _, rhs) := rhsEqTy.eq? | return none
         return some { expr := rhs, proof? := some pf }
     return none
-  -- 6. Single-step unfold of a local `let`-bound function `fvar` or user-named `def`.
-  if let some fn' ← unfoldHeadMap? cfg fn then
-    match ← peelApplied cfg fn' k (fuel - 1) with
-    | some r =>
-      match r.proof? with
-      | none => return some { expr := r.expr, proof? := none }
-      | some pf =>
-        let eqTy ← mkEq (mkApp fn k) r.expr
-        return some { expr := r.expr, proof? := some (← mkExpectedTypeHint pf eqTy) }
+  -- 6. Single-step unfold of a `let`-bound `fvar` / user-named `def`, or `eqRewrites` rewrite.
+  if let some pr ← unfoldHeadMap? cfg fn then
+    let stepPf? ← pr.proof?.mapM fun p => mkCongrFun p k
+    let stepRes : Simp.Result := { expr := mkApp pr.expr k, proof? := stepPf? }
+    match ← peelApplied cfg pr.expr k (fuel - 1) with
+    | some r => return some (← composeRes (mkApp fn k) stepRes r)
     | none => return none
   return none
 
@@ -590,10 +691,12 @@ private def simpProp (cfg : Config) (e : Expr) : MetaM Simp.Result := do
   let (r, _) ← Simp.main e ctx (methods := methods)
   return r
 
-/-- Parse the bracket arguments `update_simp [x₁, x₂, ...]` into constant definitions to unfold
-and extra hypothesis/proof terms to supply to `StrideOmega`. -/
-private def parseArgs (args : Array Term) : TacticM (NameSet × Array Expr) := do
+/-- Parse the bracket arguments `update_simp [x₁, x₂, ...]` into constant definitions to unfold,
+non-arithmetic function/structure equality rewrites, and extra arithmetic hints. -/
+private def parseArgs (args : Array Term) :
+    TacticM (NameSet × Array (Expr ⊕ Name) × Array Expr) := do
   let mut defs : NameSet := {}
+  let mut eqRws : Array (Expr ⊕ Name) := #[]
   let mut hints : Array Expr := #[]
   for stx in args do
     if stx.raw.isIdent then
@@ -607,9 +710,17 @@ private def parseArgs (args : Array Term) : TacticM (NameSet × Array Expr) := d
           if info.isDef then
             defs := defs.insert name
             continue
-    let e ← withMainContext <| elabTerm stx none
-    hints := hints.push e
-  return (defs, hints)
+          if ← isMapOrStructEqType info.type then
+            eqRws := eqRws.push (.inr name)
+            continue
+    let (e, isEqRw) ← withMainContext do
+      let e ← elabTerm stx none
+      return (e, ← isMapOrStructEqType (← inferType e))
+    if isEqRw then
+      eqRws := eqRws.push (.inl e)
+    else
+      hints := hints.push e
+  return (defs, eqRws, hints)
 
 /-- Simplify chained and conditional `Function.update` applications without splitting `if` guards.
 
@@ -617,9 +728,9 @@ private def parseArgs (args : Array Term) : TacticM (NameSet × Array Expr) := d
   in the goal using local facts, `decide`, `omega` (with `@[wram_arith]` unfolding), and
   `stride_omega` (strided injectivity and bounds), automatically closing trivial equalities
   `lhs = rhs` when `lhs` and `rhs` become definitionally equal.
-* `update_simp [d₁, d₂, h₁]` additionally unfolds head definitions `d₁, d₂` (such as
-  `gmPushSlab`, `gmCompactSlab`, `gmUnlinkTopSlab`) when applied to an index, and supplies local
-  or global hints `h₁` to the arithmetic solver.
+* `update_simp [d₁, h_eq, h₁]` additionally unfolds head definitions `d₁`, rewrites head maps or
+  projected structures using function/structure equalities `h_eq` (e.g. `ym : y.mem = ...` or
+  `step_mem : ∀ x, (stepData x).mem = ...`), and supplies arithmetic hints `h₁` to `StrideOmega`.
 * `update_simp [...] at h₁ h₂ ⊢` rewrites in the named hypotheses and/or the goal. -/
 syntax (name := updateSimp)
   "update_simp" (" [" term,* "]")? (ppSpace Lean.Parser.Tactic.location)? : tactic
@@ -631,8 +742,8 @@ elab_rules : tactic
     recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.StrideOmega
     recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.UpdateSimp
     let rawArgs := (args.map (·.getElems)).getD #[]
-    let (unfoldDefs, extraHints) ← parseArgs rawArgs
-    let cfg : Config := { unfoldDefs, extraHints }
+    let (unfoldDefs, eqRewrites, extraHints) ← parseArgs rawArgs
+    let cfg : Config := { unfoldDefs, eqRewrites, extraHints }
     let loc := expandOptLocation (Lean.mkNullNode (loc.toArray.map (·.raw)))
     withLocation loc
       (atLocal := fun fvarId => do

@@ -179,6 +179,53 @@ example (f : ℕ → ℕ) (i : ℕ) :
       Function.update f (i + 2) 7 i = 4 + f i := by
   simp only [reduceUpdate]
 
+-- General structure projections (`{ s with f := Function.update ... }.f k` and `let`-bound structs)
+private structure ToyState where
+  arr : ℕ → ℕ
+  tag : ℕ
+
+example (s : ToyState) (a : ℕ) :
+    let s₁ : ToyState := { s with arr := Function.update s.arr (a + 1) 7 }
+    let s₂ : ToyState := { s₁ with arr := Function.update s₁.arr (a + 2) 9 }
+    s₂.arr a = s.arr a ∧ (if a < 5 then s₂ else s₁).arr a = s.arr a := by
+  intro s₁ s₂
+  update_simp
+  exact ⟨rfl, rfl⟩
+
+-- `let`-bound `Data.set` chains (`set y₁ := y.set ...`)
+example (y : Data 4) :
+    let y₁ := y.set 0 10
+    let y₂ := y₁.set 1 20
+    y₂.regs 2 = y.regs 2 ∧ y₂.regs 0 = 10 := by
+  intro y₁ y₂
+  update_simp
+  exact ⟨rfl, rfl⟩
+
+-- Local (including newly introduced) and quantified equality rewrites + recursive defs
+example (x : Data 4) (b k : ℕ)
+    (h : ∃ y : Data 4, y.mem = Function.update (Function.update x.mem b 11) (b + 1) 22)
+    (hk : k < b) :
+    ∃ y : Data 4, y.mem k = x.mem k ∧ y.mem b = 11 := by
+  obtain ⟨y, hym⟩ := h
+  refine ⟨y, ?_, ?_⟩
+  · update_simp [hym]
+  · update_simp [hym]
+
+private def stepToy (s : ToyState) : ToyState :=
+  { s with arr := Function.update (Function.update s.arr 0 1) 1 2 }
+
+private theorem stepToy_eq (s : ToyState) :
+    let next := Function.update s.arr 0 1
+    (stepToy s).arr = Function.update next 1 2 := rfl
+
+private def iterToy : ℕ → ToyState → ToyState
+  | 0, s => s
+  | n + 1, s => stepToy (iterToy n s)
+
+example (s : ToyState) (n k : ℕ) (hk : 2 ≤ k) :
+    (iterToy (n + 1) s).arr k = (iterToy n s).arr k := by
+  update_simp [iterToy, stepToy_eq]
+
 end UpdateSimpTests
 
 /-! ## 3. `PackedSlice`: concrete nonvacuous instances and disjoint slice views -/
