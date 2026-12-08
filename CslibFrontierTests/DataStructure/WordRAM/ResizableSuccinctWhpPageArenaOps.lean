@@ -271,106 +271,17 @@ private theorem twoTailMem_eq_meta {a : ℕ} (ha : a ∈ testPgL.metaSet) :
   rw [writePair_outside (by decide) (by decide) _ hnot,
     writePair_outside (by decide) (by decide) _ hnot]
 
-private theorem twoTailMem_hdr {k : ℕ} (hk : k < 14) :
-    twoTailMem (testPgL.hdrBase + k) = twoTailHeaderMem (testPgL.hdrBase + k) := by
-  have hnt : ¬(testPgL.metaBase + testPgL.offTail ≤ testPgL.hdrBase + k ∧
-      testPgL.hdrBase + k < testPgL.metaBase + testPgL.offTail +
-        packedWords (16 * testPgL.pgB) testPgL.ptrB testPgL.w) := by
-    simpa [PageArenaLayout.tailSet] using
-      Set.disjoint_left.mp valid_testPgL.hdisjHdrTail ⟨Nat.le_add_right _ _, by omega⟩
-  rw [twoTailMem_eq_meta (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))]
+private theorem twoTailMetaMem_eq_header {a : ℕ} (ha : a ∈ testPgL.hdrSet ∪ testPgL.dirSet) :
+    twoTailMetaMem a = twoTailHeaderMem a := by
+  have hna : a ∉ testPgL.tailSet := by
+    rcases ha with ha | ha
+    · exact Set.disjoint_left.mp valid_testPgL.hdisjHdrTail ha
+    · simp only [testPgL, PageArenaLayout.dirSet, PageArenaLayout.tailSet, Set.mem_Ico] at ha ⊢
+      have h16 : packedWords (4 * 4) 10 12 = 16 := by decide
+      omega
   unfold twoTailMetaMem
-  rw [writePacked_outside (by decide) _ (by decide) _ hnt,
-    writePacked_outside (by decide) _ (by decide) _ hnt]
-
-private theorem twoTailMem_dir {a : ℕ} (ha : a ∈ testPgL.dirSet) :
-    twoTailMem a = twoTailHeaderMem a := by
-  have hnt : ¬(testPgL.metaBase + testPgL.offTail ≤ a ∧
-      a < testPgL.metaBase + testPgL.offTail +
-        packedWords (16 * testPgL.pgB) testPgL.ptrB testPgL.w) := fun h => by
-    simp only [testPgL, PageArenaLayout.dirSet, Set.mem_Ico] at ha h
-    have : packedWords (4 * 4) 10 12 = 16 := by decide
-    omega
-  rw [twoTailMem_eq_meta (Or.inl (Or.inr ha))]
-  unfold twoTailMetaMem
-  rw [writePacked_outside (by decide) _ (by decide) _ hnt,
-    writePacked_outside (by decide) _ (by decide) _ hnt]
-
-private theorem twoTailMem_readTail {j : ℕ} (hj : j < 16 * testPgL.pgB) :
-    readPacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w twoTailMem j =
-      if j = 8 * 32 + 1 then 2 else if j = 1 then 1 else 0 := by
-  rw [readPacked_congr (w := testPgL.w) (mem₂ := twoTailMetaMem) (by decide)
-    (fun a ha => twoTailMem_eq_meta (Or.inr ha)) hj]
-  unfold twoTailMetaMem
-  have h2 := congrFun (readPacked_writePacked_bounded
-    (base := testPgL.metaBase + testPgL.offTail) (N := 16 * testPgL.pgB)
-    (k := testPgL.ptrB) (w := testPgL.w) (by decide)
-    (by decide : 8 * 32 + 1 < 16 * testPgL.pgB) (by decide : 2 < 2 ^ testPgL.ptrB)
-    (writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-      twoTailHeaderMem 1 1)) j
-  have h1 := congrFun (readPacked_writePacked_bounded
-    (base := testPgL.metaBase + testPgL.offTail) (N := 16 * testPgL.pgB)
-    (k := testPgL.ptrB) (w := testPgL.w) (by decide)
-    (by decide : 1 < 16 * testPgL.pgB) (by decide : 1 < 2 ^ testPgL.ptrB) twoTailHeaderMem) j
-  simp only [hj, ↓reduceIte, Function.update_apply] at h1 h2
-  have hr0 : readPacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-      twoTailHeaderMem j = 0 := readPacked_twoTailHeaderMem (by decide)
-  rw [h2, h1, hr0]
-
-private theorem twoTailMem_readDir {j : ℕ} (hj : j < 4 * testPgL.maxPages) :
-    readPacked (testPgL.metaBase + testPgL.offDir) testPgL.ptrB testPgL.w twoTailMem j = 0 := by
-  rw [readPacked_congr (w := testPgL.w) (by decide) (fun _ h => twoTailMem_dir h) hj]
-  exact readPacked_twoTailHeaderMem (base := testPgL.metaBase + testPgL.offDir) (idx := j)
-    (by decide)
-
-private theorem twoTailMem_tail_fields :
-    (extractPagePair testPgL twoTailMem).tailRes =
-      (fun s k => if s = false ∧ k = 1 then 1 else 0) ∧
-    (extractPagePair testPgL twoTailMem).tailOwnerSide = (fun _ => false) ∧
-    (extractPagePair testPgL twoTailMem).tailOwnerRing = Function.update (fun _ => 0) 1 1 := by
-  unfold extractPagePair
-  dsimp only
-  refine ⟨?_, ?_, ?_⟩
-  · ext s k
-    by_cases hk : k < 4 * testPgL.pgB
-    · simp only [hk, ↓reduceIte]
-      rw [twoTailMem_readTail (by cases s <;> dsimp only [Bool.rec] <;> omega),
-        show testPgL.pgB = 32 from rfl]
-      have hk128 : k < 128 := hk
-      cases s
-      · change (if 4 * 32 * 0 + k = 8 * 32 + 1 then 2
-          else if 4 * 32 * 0 + k = 1 then 1 else 0) = _
-        by_cases h1 : k = 1 <;> simp [h1, show k ≠ 8 * 32 + 1 by omega]
-      · change (if 4 * 32 * 1 + k = 8 * 32 + 1 then 2
-          else if 4 * 32 * 1 + k = 1 then 1 else 0) = _
-        simp [show 4 * 32 * 1 + k ≠ 8 * 32 + 1 by omega, show 4 * 32 * 1 + k ≠ 1 by omega]
-    · by_cases h1 : s = false ∧ k = 1
-      · obtain ⟨rfl, rfl⟩ := h1
-        exact absurd (by decide : 1 < 4 * testPgL.pgB) hk
-      · simp [hk, h1]
-  · ext res
-    by_cases hr : res < 8 * testPgL.pgB
-    · simp only [hr, ↓reduceIte]
-      rw [twoTailMem_readTail (by omega), show testPgL.pgB = 32 from rfl]
-      split_ifs
-      · rfl
-      · exfalso
-        omega
-      · rfl
-    · simp [hr]
-  · ext res
-    by_cases hr : res < 8 * testPgL.pgB
-    · simp only [hr, ↓reduceIte]
-      rw [twoTailMem_readTail (by omega)]
-      by_cases h1 : res = 1
-      · subst h1
-        simp [testPgL, Function.update]
-      · simp only [Function.update_of_ne h1, show testPgL.pgB = 32 from rfl]
-        split_ifs <;> omega
-    · by_cases h1 : res = 1
-      · subst h1
-        exact absurd (by decide : 1 < 8 * testPgL.pgB) hr
-      · simp [hr, Function.update_of_ne h1]
+  rw [writePacked_outside (by decide) _ (by decide) _ hna,
+    writePacked_outside (by decide) _ (by decide) _ hna]
 
 private theorem extractPagePair_twoTailMem :
     extractPagePair testPgL twoTailMem =
@@ -385,42 +296,57 @@ private theorem extractPagePair_twoTailMem :
         tailOwnerSide := fun _ => false
         tailOwnerRing := Function.update (fun _ => 0) 1 1
         job := .idle } := by
-  obtain ⟨htr, htos, htor⟩ := twoTailMem_tail_fields
-  unfold extractPagePair at htr htos htor ⊢
-  dsimp only at htr htos htor
+  let m1 := writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
+    twoTailHeaderMem 1 1
+  have hhdr : ∀ k < 14, twoTailMetaMem (testPgL.hdrBase + k) =
+      twoTailHeaderMem (testPgL.hdrBase + k) := fun k hk =>
+    twoTailMetaMem_eq_header (Or.inl ⟨Nat.le_add_right _ _, by omega⟩)
+  have hm_eq : extractPagePair testPgL twoTailMem = extractPagePair testPgL twoTailMetaMem :=
+    congrArg PageUnpermState.st (extractPageUnperm_congr (L := testPgL) (by decide)
+      fun _ ha => twoTailMem_eq_meta ha)
+  have h0 := extractPagePair_of_zero_packed twoTailHeaderMem
+    (fun _ => readPacked_twoTailHeaderMem (by decide))
+    (fun _ => readPacked_twoTailHeaderMem (by decide))
+  obtain ⟨ht1_tr, ht1_tos, ht1_tor⟩ := extractPagePair_writeTailRes valid_testPgL
+    twoTailHeaderMem false (k := 1) (val := 1) (by decide) (by decide)
+  obtain ⟨ht2_tr, ht2_tos, ht2_tor⟩ := extractPagePair_writeTailOwner valid_testPgL
+    m1 false (res := 1) (k := 1) (by decide) (by decide)
+  have h1_def : writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
+      twoTailHeaderMem (4 * testPgL.pgB * Bool.rec 0 1 false + 1) 1 = m1 := rfl
+  have h2_def : writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
+      m1 (8 * testPgL.pgB + 1) (2 * 1 + Bool.rec 0 1 false) = twoTailMetaMem := rfl
+  rw [h1_def] at ht1_tr ht1_tos ht1_tor
+  rw [h2_def] at ht2_tr ht2_tos ht2_tor
+  obtain ⟨hpo, hos, hov⟩ := extractPagePair_dir_eq_of (L := testPgL) (m₁ := twoTailMetaMem)
+    (m₂ := twoTailHeaderMem) fun d hd => readPacked_congr (by decide)
+      (fun a ha => twoTailMetaMem_eq_header (Or.inr ha)) hd
+  have htr' := ht2_tr.trans ht1_tr
+  have htos' : (extractPagePair testPgL twoTailMetaMem).tailOwnerSide = fun _ => false := by
+    rw [ht2_tos, ht1_tos, h0]
+    ext
+    simp [Function.update]
+  have htor' := ht2_tor
+  rw [ht1_tor, h0] at htor'
+  rw [h0] at hpo hos hov htr'
+  dsimp only at htr' htor'
+  rw [hm_eq]
+  unfold extractPagePair at hpo hos hov htr' htos' htor' ⊢
   rw [PagePairState.mk.injEq]
-  refine ⟨(twoTailMem_hdr (k := 2) (by decide)).trans (by decide),
-    ?_, ?_, ?_, ?_, ?_, ?_, htr, htos, htor, ?_⟩
+  refine ⟨(hhdr 2 (by decide)).trans (by decide), ?_, ?_, ?_, hpo, hos, hov, htr', htos',
+    htor', ?_⟩
   · ext s
     cases s
-    · exact (twoTailMem_hdr (k := 3) (by decide)).trans (by decide)
-    · exact (twoTailMem_hdr (k := 4) (by decide)).trans (by decide)
+    · exact (hhdr 3 (by decide)).trans (by decide)
+    · exact (hhdr 4 (by decide)).trans (by decide)
   · ext s
     cases s
-    · exact (twoTailMem_hdr (k := 5) (by decide)).trans (by decide)
-    · exact (twoTailMem_hdr (k := 6) (by decide)).trans (by decide)
+    · exact (hhdr 5 (by decide)).trans (by decide)
+    · exact (hhdr 6 (by decide)).trans (by decide)
   · ext s
     cases s
-    · exact (twoTailMem_hdr (k := 7) (by decide)).trans (by decide)
-    · exact (twoTailMem_hdr (k := 8) (by decide)).trans (by decide)
-  · ext s vp
-    by_cases hvp : vp < testPgL.maxPages
-    · have hb : Bool.rec (0 : ℕ) 1 s ≤ 1 := by cases s <;> decide
-      simp only [hvp, ↓reduceIte]
-      rw [twoTailMem_readDir (j := 4 * vp + Bool.rec 0 1 s) (by omega)]
-    · simp [hvp]
-  · ext P
-    by_cases hP : P < testPgL.maxPages
-    · simp only [hP, ↓reduceIte]
-      rw [twoTailMem_readDir (j := 4 * P + 2) (by omega)]
-      decide
-    · simp [hP]
-  · ext P
-    by_cases hP : P < testPgL.maxPages
-    · simp only [hP, ↓reduceIte]
-      rw [twoTailMem_readDir (j := 4 * P + 3) (by omega)]
-    · simp [hP]
-  · rw [twoTailMem_hdr (k := 9) (by decide)]
+    · exact (hhdr 7 (by decide)).trans (by decide)
+    · exact (hhdr 8 (by decide)).trans (by decide)
+  · rw [hhdr 9 (by decide), hhdr 10 (by decide), hhdr 11 (by decide)]
     simp [twoTailHeaderMem, testPgL, decodePageJob]
 
 private theorem pagePairValid_twoTailMem : (extractPagePair testPgL twoTailMem).Valid := by
