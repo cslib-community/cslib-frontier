@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The simulator of Free-XOR garbling
@@ -524,7 +524,7 @@ private theorem simPropStep_polyTime :
         (ℕ × ℕ) => simPropStep p.1.1.1 p.1.1.2.1 p.1.1.2.2.1 p.1.1.2.2.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary (encProd encUnary (encProd encBits encBits)))
         (encList encBits)) (encProd encNat encNat)) (encList encBits) := by
-  polytime [simPropStep]
+  realize_ppt [simPropStep]
 
 /-- `simPropWords` is computed in polynomial time for any polynomial-time topology satisfying the
 circuit ordering bounds. -/
@@ -548,7 +548,7 @@ theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     (par := fun x => (k x, (t x).n, free x, coins x))
     (list := fun x => (t x).gateList)
     (init := fun x => (List.range (t x).n).map (PointPermute.simLabel (k x) (coins x)))
-    (by polytime) hd.snd'.snd' (by polytime) simPropStep_polyTime
+    (by realize_ppt) hd.snd'.snd' (by realize_ppt) simPropStep_polyTime
     (growth := fun x => 2 * (k x + 2) + 1) (by growth_poly)
     (fun x ws gate _ => by
       simp only [simPropStep, length_encList, List.map_append, List.sum_append, List.map_cons,
@@ -580,9 +580,7 @@ theorem nonXorCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hg : ComputableInPolyTime g encIn encUnary) :
     ComputableInPolyTime (fun x => nonXorRank (free x) (g x)) encIn encUnary := by
   simp only [nonXorRank_eq_countP]
-  exact ComputableInPolyTime.countPWithInput
-    ((by polytime : ComputableInPolyTime (fun l : List Bool => l) encBits (encList encBool)).comp
-      (ComputableInPolyTime.bitsTakeWithInput hfree hg)) (by polytime)
+  realize_ppt
 
 attribute [local fun_prop] nonXorCount_polyTime
 
@@ -591,7 +589,7 @@ attribute [local fun_prop] nonXorCount_polyTime
     (hk : ComputableInPolyTime k encIn encUnary)
     (ht : ComputableInPolyTime t encIn encXorTopology) :
     ComputableInPolyTime (fun x => simCoinLen (k x) (t x)) encIn encUnary := by
-  polytime [simCoinLen]
+  realize_ppt [simCoinLen]
 
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
@@ -608,7 +606,7 @@ theorem rowData_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x =>
       (if i x = 0 then [(free x).getD (g x) false] else []) ++
         if (free x).getD (g x) false then [] else body x) encIn encBits := by
-  polytime
+  realize_ppt
 
 include hf in
 @[local fun_prop] private theorem simRowData_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -621,38 +619,32 @@ include hf in
     (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => simRowData hash (k x) (n x) (q x) (free x) (labels x)
       (coins x) (g x) (a x) (b x) (i x)) encIn encBits :=
-  rowData_polyTime hfree hg hi (by polytime [HalfGates.colourWord])
+  rowData_polyTime hfree hg hi (by realize_ppt [HalfGates.colourWord])
 
 include hf in
 private theorem simViewWord_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List Bool × XorTopology) × List Bool =>
       simViewWord hash p.1.1 p.1.2.1 p.1.2.2 p.2) (encProd encSimInput encBits) encPrvView := by
   simp only [simViewWord_eq_data]
-  refine encPrvView_mk_polyTime ?_ (by polytime) (by polytime [HalfGates.colourWord])
+  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [HalfGates.colourWord])
   have hgate : ComputableInPolyTime (fun p : ((ℕ × List Bool × XorTopology) × List Bool) × ℕ =>
       p.1.1.2.2.topo.val.gateList.getD p.2 (0, 0))
       (encProd (encProd encSimInput encBits) encUnary) (encProd encNat encNat) := by
-    polytime
+    realize_ppt
   refine (ComputableInPolyTime.of_eq (encIn := PointPermute.encFn) (encOut := encBits)
     (f := fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn z) fun _ => rfl).comp
-    (ComputableInPolyTime.prod (enc₁ := PointPermute.encHeader) (by polytime)
+    (ComputableInPolyTime.prod (enc₁ := PointPermute.encHeader) (by realize_ppt)
       (PointPermute.bodyWith_polyTime
-        (by polytime) (by polytime) (by polytime) hgate.fst' hgate.snd' ?_))
-  change ComputableInPolyTime
-    (fun p : ((ℕ × List Bool × XorTopology) × List Bool) × ℕ × ℕ × ℕ × ℕ =>
-      simRowData hash p.1.1.1 p.1.1.2.2.topo.val.n p.1.1.2.2.topo.val.q p.1.1.2.2.free
-        (simPropWords p.1.1.1 p.1.1.2.2.topo.val p.1.1.2.2.free p.1.2 p.1.1.2.2.topo.val.q)
-        p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) _ _
-  polytime
+        (by realize_ppt) (by realize_ppt) (by realize_ppt) hgate.fst' hgate.snd'
+        (by realize_ppt)))
 
 include hf in
 /-- **The simulator is PPT** whenever the hash family is computed in polynomial time. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encXorTopology)) encPrvView
       (fun (k, y, t) => simWord hash k y t) := by
-  have := simViewWord_polyTime hf
-  change IsPPTOn encSimInput encPrvView (fun x => simWord hash x.1 x.2.1 x.2.2)
-  ppt [simWord]
+  have _ := simViewWord_polyTime hf
+  realize_ppt [simWord]
 
 end Efficiency
 

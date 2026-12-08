@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayMotion
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-!
 # Native local replay gate with serialized output
@@ -31,30 +32,44 @@ namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Gate
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
-variable {k s : ℕ} {Q : Type}
-
 /-- Positive and negative input-origin parts and the expected direction of every head. -/
-abbrev Context (k : ℕ) := ℕ × ℕ × (Option (Fin k) → SignType)
+structure Context (k : ℕ) where
+  /-- Positive part of the signed input-block origin. -/
+  positive : ℕ
+  /-- Negative part of the signed input-block origin. -/
+  negative : ℕ
+  /-- Expected schedule direction for the input head and each work head. -/
+  expected : Option (Fin k) → SignType
 
 /-- The retained scheduling context and the actual runtime replay configuration. -/
 abbrev State (k : ℕ) (Q : Type) := Context k × Config k Q
 
-/-- Binary origins and a fixed finite family of direction tags. -/
-@[expose] noncomputable def encContext : Context k ↪ List Bool :=
-  encProd encNat (encProd encNat (encPi (encFinite SignType)))
+noncomputable section
+
+variable {k : ℕ}
+
+/-- Binary positive and negative origin parts and fixed finite direction family, in that order;
+the first two fields are framed. -/
+enc_structure encContext : Context k where
+  positive : encNat, negative : encNat,
+  expected : (encPi (Index := Option (Fin k)) (encFinite SignType))
+
+end
+
+variable {k s : ℕ} {Q : Type}
 
 /-- Silent replay with a checked motion tag and exact serialized local output. The fixed
 initial state is a template; callers separately compute actual `runFrom` starting states. -/
 @[expose] noncomputable def machine (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     QueryMachine (State k Q) where
-  init := ((0, 0, fun _ => .zero), (QueryReplay.machine M).init)
+  init := (⟨0, 0, fun _ => .zero⟩, (QueryReplay.machine M).init)
   query := fun (_, q) => (QueryReplay.machine M).query q
   next := fun ((context, q), symbol) => (context, (QueryReplay.machine M).next (q, symbol))
   emit _ := []
   halted := fun (_, q) => (QueryReplay.machine M).halted q
-  finish := fun ((positive, negative, expected), q) =>
+  finish := fun ({ positive, negative, expected }, q) =>
     Encoding.NativeEncode.serialize e
-      (q.width, Motion.valid (positive, negative, expected, q), rawResult q)
+      (q.width, Motion.valid ⟨positive, negative, expected, q⟩, rawResult q)
 
 variable [Finite Q]
 
@@ -98,11 +113,9 @@ theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) := by
   have hcontext := fst (encContext (k := k)) (encConfig (k := k) (Q := Q))
   have hq := snd (encContext (k := k)) (encConfig (k := k) (Q := Q))
-  have hp := hcontext.fst'
-  have hn := hcontext.snd'.fst'
-  have hexpected := hcontext.snd'.snd'
   have hmotion := budget_comp_linear (Motion.valid_inSpace (k := k) (Q := Q))
-    (budget_prod hp (budget_prod hn (budget_prod hexpected hq)))
+    (Motion.encArgs_mk_budget (encContext_positive_budget hcontext)
+      (encContext_negative_budget hcontext) (encContext_expected_budget hcontext) hq)
   have hraw := budget_comp_linear (rawResult_inSpace (k := k) (Q := Q)) hq
   have hwidth := budget_comp_linear (width_inSpace (k := k) (Q := Q)) hq
   exact (budget_comp_linear (Encoding.NativeEncode.serialize_bits_inSpace (k := k) e)

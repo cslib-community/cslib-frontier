@@ -296,51 +296,6 @@ class RecognizedTemplateTests(unittest.TestCase):
                 body = f"<!-- hidden example\n{fence}\n-->\n\n" + CLEAN_BODY
                 self.assertFalse(cqp.check_body(body).needs_notice)
 
-    def test_unclosed_html_comment_does_not_close_on_fenced_marker(self):
-        # An unclosed `<!--` above `Quality pass:` followed by `-->` inside a later fenced code
-        # block (closed or unclosed) must NOT swallow the `Quality pass:` block.
-        for opener, closer in (("```html", "```"), ("~~~xml", "~~~"), ("````markdown", "````")):
-            with self.subTest(opener=opener):
-                body = (
-                    "Intro <!-- unclosed comment\n\n"
-                    + CLEAN_BODY
-                    + f"\n{opener}\n<!-- example -->\n{closer}\n"
-                )
-                self.assertFalse(cqp.check_body(body).needs_notice)
-
-        for label, body in (
-            ("unclosed_fence_mid", "Intro <!-- unclosed\n\n" + CLEAN_BODY + "\n```html\n<!-- x -->\n"),
-            ("unclosed_fence_col0", "<!-- unclosed\n\n" + CLEAN_BODY + "\n```html\n<!-- x -->\n"),
-            ("unclosed_fence_bare", "<!-- unclosed\n\n" + CLEAN_BODY + "\n```html\n-->\n"),
-        ):
-            with self.subTest(label=label):
-                self.assertFalse(cqp.check_body(body).needs_notice, label)
-
-        # A closed HTML comment containing a lone/unclosed fence opener followed by a real fenced
-        # block later in the description must still close at its own `-->` (never pairing its
-        # commented-out opener with the later real fence).
-        for label, body in (
-            ("bash_after", "<!-- example:\n```\n-->\n\n" + CLEAN_BODY + "\n## Validation\n```bash\necho ok\n```\n"),
-            ("plain_after", "<!-- example:\n```\n-->\n\n" + CLEAN_BODY + "\n## Validation\n```\necho ok\n```\n"),
-            ("plain_before", "<!--\n```\n-->\n```\nfoo\n```\n\n" + CLEAN_BODY),
-            ("lean_after", "<!--\n```lean\nfoo\n-->\n\n" + CLEAN_BODY + "\n## Validation\n```lean\nbar\n```\n"),
-            ("tilde_after", "<!--\n~~~\n-->\n\n" + CLEAN_BODY + "\n~~~\nok\n~~~\n"),
-        ):
-            with self.subTest(label=label):
-                self.assertFalse(cqp.check_body(body).needs_notice, label)
-
-        # A closed HTML comment containing a complete fenced block still closes at the outer `-->`.
-        outer_closed = (
-            "<!-- outer comment\n```html\n<!-- inner -->\n```\nouter end -->\n\n"
-            + CLEAN_BODY
-        )
-        self.assertFalse(cqp.check_body(outer_closed).needs_notice)
-
-        # A closed HTML comment spanning a fenced `-->` closes at the later unfenced `-->`, not
-        # prematurely inside the fence.
-        span_fence = "a <!-- start\n```html\n-->\n```\nstill comment -->\nb"
-        self.assertEqual(cqp.strip_fences_and_comments(span_fence), "a \n\nb")
-
 
 class PlaceholderAndStatusTests(unittest.TestCase):
     def test_empty_and_bare_placeholders(self):
@@ -557,10 +512,6 @@ class LinearTimeTests(unittest.TestCase):
             "balanced_parens": "Quality pass:\n- Q1 " + "(a)" * 20_000,
             "checked_slash": "Quality pass:\n- Q1: " + "checked/" * 7_500,
             "checked_colon": "Quality pass:\n- Q1: " + "checked: " * 7_500,
-            "fenced_closes": "<!--\n```html\n<!-- x -->\n```\n" * 2_000,
-            "fenced_closes_blank": "<!--\n\n```html\n<!-- x -->\n```\n" * 1_500,
-            "inline_unclosed_fence": "a <!--\n" * 8_000 + "```html\n<!-- x -->\n```\n",
-            "closed_comment_fences": "<!--\n```\n-->\n" * 3_000,
             "dup_q1_lines": "Quality pass:\n" + "- Q1: checked — reused `Foo`.\n" * 3_000,
             "hr_stars": "Quality pass:\n- Q1: checked — reused `Foo`.\n" + "*" * 60_000 + "!",
             "q1_reuse_label": "Quality pass:\n- Q1: " + "Reuse " * 10_000 + "!",

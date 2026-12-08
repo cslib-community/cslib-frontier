@@ -31,11 +31,11 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparatio
 open Cslib.WordRAM Cslib.WordRAM.Signed
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] catalogueBase tableBase inverseBase matrixAddress catalogueAddress
+
 /-- The two tables and the protected input all precede the output catalogue. -/
 theorem snapshot_le_catalogue (L m N : ℕ) : snapshotBase L m N ≤ catalogueBase L m N := by
-  unfold catalogueBase tableBase inverseBase
-  have := Nat.zero_le (2 ^ L)
-  omega
+  wram_omega
 
 /-- The one-side catalogue end is within the complete allocation. -/
 theorem catalogue_side_end_le (L m N : ℕ) (side : Bool) :
@@ -118,25 +118,22 @@ theorem exec {w L m N : ℕ} (hw : 0 < w) (hm : m ≤ L) (x : Data 96)
   obtain ⟨t, het, _, hlookup, hforward, htframe⟩ := exec_tables L m
     (inverseBase L m N) (tableBase L m N) c (by regs_frame) (Nat.le_refl _) (tables_fit hfit)
   have htp : BandParameters L m N t := by regs_frame
-  have h2L := Nat.zero_le (2 ^ L)
-  have hinv : inverseBase L m N ≤ catalogueBase L m N := by unfold catalogueBase tableBase; omega
+  have hinv : inverseBase L m N ≤ catalogueBase L m N := by wram_omega
   have hsnapshot (a : ℕ) (ha : a < inputEnd m N) :
       t.mem (snapshotBase L m N + a) = x.mem a := by
-    rw [htframe _ (by unfold inverseBase; omega) (by unfold tableBase inverseBase; omega),
+    rw [htframe _ (by wram_omega) (by wram_omega),
       hcmem, hsmem, ArrayCopy.copyPrefix_read ha, hhmem, Nat.zero_add]
   have hmatrix (side : Bool) (r : ℕ) (hr : r < N) (k : ℕ) (hk : k < D m) :
       t.mem (matrixAddress L m N side r k) = encode (matrix side r k) := by
     have hb := matrixAddress_lt_inverse (L := L) side hr hk
-    unfold matrixAddress inverseBase at hb
-    rw [matrixAddress, hsnapshot _ (by omega)]
+    rw [matrixAddress, hsnapshot _ (by wram_omega)]
     exact hmat side r hr k hk
   obtain ⟨l, hel, hlp, hlvalues, hlframe⟩ := exec_encodeBands hw false t htp
     hlookup (matrix false) (hmatrix false) A hA (ha false) hmag hfit
   have hlprotected := band_frame_protected hlframe
   have hinverse (a : ℕ) (ha : a < 2 ^ L) :
       snapshotBase L m N ≤ inverseBase L m N + a ∧
-        inverseBase L m N + a < catalogueBase L m N := by
-    unfold catalogueBase tableBase inverseBase; omega
+        inverseBase L m N + a < catalogueBase L m N := by wram_omega
   obtain ⟨r, her, hrp, hrvalues, hrframe⟩ := exec_encodeBands hw true l hlp
     (fun a ha => (hlprotected _ (hinverse a ha)).trans (hlookup a ha))
     (matrix true)
@@ -159,7 +156,7 @@ theorem exec {w L m N : ℕ} (hw : 0 < w) (hm : m ≤ L) (x : Data 96)
     fun a ha => (hyprotected _ (hinverse a ha)).trans (hlookup a ha), ?_, ?_⟩
   · intro side β hβ p hp
     have := catalogue_le_address L m N β side
-    rw [hrestore _ (by unfold catalogueAddress at *; omega)]
+    rw [hrestore _ (by wram_omega)]
     cases side
     · have : β * 10 ^ L + p < numBands L m N * 10 ^ L := by
         nlinarith only [hβ, hp, Nat.one_le_pow L 10 (by decide)]
@@ -169,13 +166,10 @@ theorem exec {w L m N : ℕ} (hw : 0 < w) (hm : m ≤ L) (x : Data 96)
     · exact hrvalues β hβ p hp
   · intro gh
     have hK : K L m ≤ 2 ^ L := Nat.choose_le_two_pow _ _
-    have := (MaskTable.pairRank gh).isLt
-    exact (hyprotected _ (by unfold catalogueBase tableBase inverseBase; omega)).trans
-      (hforward gh)
+    exact (hyprotected _ (by wram_omega [(MaskTable.pairRank gh).isLt])).trans (hforward gh)
   · intro b hb
     by_cases hbin : b < inputEnd m N
-    · rw [← hsnapshot b hbin, ← hprotected (snapshotBase L m N + b)
-        (by unfold catalogueBase tableBase inverseBase; omega), hymem]
+    · rw [← hsnapshot b hbin, ← hprotected (snapshotBase L m N + b) (by wram_omega), hymem]
       simpa only [Nat.zero_add] using ArrayCopy.copyPrefix_read (mem := r.mem) (dst := 0) hbin
     · have hbig : memoryEnd L m N ≤ b := by omega
       have h1 : snapshotBase L m N + inputEnd m N ≤ memoryEnd L m N := inverse_le_memoryEnd L m N

@@ -1240,7 +1240,7 @@ private theorem realize_phAccept_iff_of_valid {a : EncodedStructure} (ha : v.Wel
   let _ := v.powerStructure a B
   let _ := witnessStackStructure (L₀ := v.powerLanguage) W_prev
   let _ := ESO.varLanguage.structure R_last
-  have hu1 : 1 ≤ u.length := by simp only [u, length_delimit]; omega
+  have hu1 : 1 ≤ u.length := by enc_len [u]
   have hB1 : 1 < B := by omega
   have hlt : ∀ x : Fin 2 → Fin B, RelMap (phLt v (m := m) (State := State) k) x ↔ x 0 < x 1 := by
     intro x
@@ -1329,7 +1329,7 @@ private theorem exists_valid_phAux {a : EncodedStructure} (ha : v.WellFormed a)
   let _ := v.powerStructure a B
   let _ := witnessStackStructure (L₀ := v.powerLanguage) W_prev
   let _ := ESO.varLanguage.structure R_last
-  have hu1 : 1 ≤ u.length := by simp only [u, length_delimit]; omega
+  have hu1 : 1 ≤ u.length := by enc_len [u]
   have hB1 : 1 < B := by omega
   have hbound_u : u.length + (k + 1) * u.length ^ D + 1 < B := hbound
   have hlt : ∀ x : Fin 2 → Fin B, RelMap (phLt v (m := m) (State := State) k) x ↔ x 0 < x 1 := by
@@ -1697,11 +1697,9 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
       t₀ ((2 * N + 1) + (k + 1) * (2 * N + 1) ^ D) + (k + 1) + 1) (by fun_prop)
   refine ⟨d, hd, har, buildPHPrefix v tm D q k 0, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
-  have huLen_eq : (delimit (encStructure a)).length = 2 * (encStructure a).length + 1 :=
-    length_delimit (encStructure a)
   have hbound : (delimit (encStructure a)).length +
       (0 + k + 1) * (delimit (encStructure a)).length ^ D + 1 < a.1 ^ d := by
-    simp only [Nat.zero_add, huLen_eq]; omega
+    enc_len [Nat.zero_add] at hB ⊢
   let _ := v.powerStructure a (a.1 ^ d)
   change a ∈ A ↔
     (letI := witnessStackStructure (L₀ := v.powerLanguage)
@@ -1727,7 +1725,7 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
   let Wp : Fin ps.length → Set (Fin 1 → Fin (a.1 ^ d)) := fun j => W0 (Fin.cast (by omega) j)
   set wPad := packedWord Wp ((2 * (encStructure a).length + 1) ^ D)
   have hW_eq : packedWord W0 ((delimit (encStructure a)).length ^ D) = wPad := by
-    simp only [wPad, packedWord, huLen_eq]
+    simp only [wPad, packedWord, length_delimit]
     exact congrArg List.flatten (List.ext_getElem (by simp [hps]) fun i hi₁ hi₂ => by simp [Wp])
   have hzip : (List.zipWith (fun S n => wordOfUnary S n) Ss
         (ps.map fun p => p.eval (encStructure a).length)).flatten =
@@ -1750,9 +1748,7 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
     rwa [hzip]
   · have hlen_pair : (encProd encStructure encBits (a, wPad)).length =
         (2 * (encStructure a).length + 1) + (k + 1) * (2 * (encStructure a).length + 1) ^ D := by
-      rw [encProd_apply, List.length_append, encBits_apply, length_delimit, length_packedWord]
-      change 2 * (encStructure a).length + 1 + ps.length * _ = _
-      rw [hps]
+      enc_len [wPad, length_packedWord, hps]
     obtain ⟨hhalt, hout⟩ := (htm (a, wPad)).runFrom_of_le (show t₀ (encProd encStructure encBits
         (a, wPad)).length ≤ a.1 ^ d - 1 by rw [hlen_pair]; omega)
     rw [encProd_apply, encBits_apply] at hhalt hout

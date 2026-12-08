@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -1279,9 +1279,9 @@ attribute [local fun_prop] PointPermute.tweak_polyTime PointPermute.simLabel_pol
     (hi : ComputableInPolyTime i encIn encUnary) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun x => slotReq (k x) (n x) (labels x) (ws x) (g x) (a x) (b x)
       (tt x) (i x) (s x)) encIn encBits := by
-  polytime [slotReq, HalfGates.colourWord]
+  realize_ppt [slotReq, HalfGates.colourWord]
 
-private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop] private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k n g : γ → ℕ} {labels : γ → List (List Bool)} {ws : γ → List Bool}
     {gate : γ → ℕ × ℕ × List Bool}
     (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
@@ -1291,10 +1291,7 @@ private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hgate : ComputableInPolyTime gate encIn (encProd encNat (encProd encNat encBits))) :
     ComputableInPolyTime (fun x => gateReqs (k x) (n x) (g x) (labels x) (ws x) (gate x))
       encIn (encList encBits) := by
-  have ha := hgate.fst'
-  have hb := hgate.snd'.fst'
-  have htt := hgate.snd'.snd'
-  polytime [gateReqs]
+  realize_ppt [gateReqs]
 
 @[local fun_prop] private theorem allReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k n : γ → ℕ} {gates : γ → List (ℕ × ℕ × List Bool)}
@@ -1306,11 +1303,7 @@ private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => allReqs (k x) (n x) (gates x) (labels x) (ws x))
       encIn (encList encBits) := by
   simp only [allReqs, ← List.flatMap_def]
-  have hgate : ComputableInPolyTime (fun p : γ × ℕ => (gates p.1).getD p.2 (0, 0, []))
-      (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) := by
-    polytime
-  exact ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp (by polytime))
-    (gateReqs_polyTime (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) hgate)
+  realize_ppt
 
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
@@ -1327,7 +1320,7 @@ include hf in
     (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => redRowData hash (k x) (n x) (free x) (labels x) (rs x)
       (g x) (a x) (b x) (i x)) encIn encBits :=
-  rowData_polyTime hfree hg hi (by polytime [redRow, HalfGates.colourWord])
+  rowData_polyTime hfree hg hi (by realize_ppt [redRow, HalfGates.colourWord])
 
 @[local fun_prop] private theorem validSimPropWords_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {f : γ → ValidCircuit} {coins : γ → List Bool}
@@ -1336,7 +1329,7 @@ include hf in
     (hcoins : ComputableInPolyTime coins encIn encBits) :
     ComputableInPolyTime (fun x => simPropWords (k x) (f x).val.topo (xorFlags (f x).val.gateList)
       (coins x) (f x).val.q) encIn (encList encBits) :=
-  simPropWords_polyTime_of hk (topoData_polyTime.comp (phiTopo_polyTime.comp hfv)) (by polytime)
+  simPropWords_polyTime_of hk (topoData_polyTime.comp (phiTopo_polyTime.comp hfv)) (by realize_ppt)
     hcoins (fun x g => (f x).property.one_le_A g) (fun x g => (f x).property.A_lt_B g)
     (fun x g => (f x).property.B_lt_gate g)
 
@@ -1351,20 +1344,16 @@ include hf in
     ComputableInPolyTime (fun x => redView hash (k x) (f x).val (ws x) (coins x) (rs x))
       encIn encPrvView := by
   unfold redView
-  refine encPrvView_mk_polyTime ?_ (by polytime) (by polytime [HalfGates.colourWord])
+  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [HalfGates.colourWord])
   have hgate : ComputableInPolyTime (fun p : γ × ℕ => (f p.1).val.gateList.getD p.2 (0, 0, []))
       (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) := by
-    polytime
+    realize_ppt
   refine (ComputableInPolyTime.of_eq (encIn := PointPermute.encFn) (encOut := encBits)
     (f := fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn z) fun _ => rfl).comp
-    (ComputableInPolyTime.prod (enc₁ := PointPermute.encHeader) (by polytime)
+    (ComputableInPolyTime.prod (enc₁ := PointPermute.encHeader) (by realize_ppt)
       (PointPermute.bodyWith_polyTime
-        (by polytime) (by polytime) (by polytime) hgate.fst' hgate.snd'.fst' ?_))
-  change ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
-    redRowData hash (k p.1) (f p.1).val.n (xorFlags (f p.1).val.gateList)
-      (simPropWords (k p.1) (f p.1).val.topo (xorFlags (f p.1).val.gateList)
-        (coins p.1) (f p.1).val.q) (rs p.1) p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) _ _
-  polytime
+        (by realize_ppt) (by realize_ppt) (by realize_ppt) hgate.fst' hgate.snd'.fst'
+        (by realize_ppt)))
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}
   (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
@@ -1378,7 +1367,7 @@ variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary Val
     (hcoins : ComputableInPolyTime coins encIn encBits) :
     ComputableInPolyTime (fun p => prvSimReqs (k p) (f p).val (ws p) (coins p))
       encIn (encList encBits) := by
-  polytime [prvSimReqs]
+  realize_ppt [prvSimReqs]
 
 include hf hB in
 /-- Library infrastructure (no cited result): **Efficiency of the reduction.** For every hash
@@ -1388,7 +1377,7 @@ theorem isOraclePPT_prvSimReduction : IsOraclePPT encBool (prvSimReduction hash 
   refine isOraclePPT_prvSimReduction_of_bounded hB 8
     (n := fun f : ValidCircuit => f.val.n) (q := fun f : ValidCircuit => f.val.q)
     (coinLen := fun p : ℕ × ValidCircuit => (p.2.val.n + p.2.val.q) * (p.1 + 2))
-    (by polytime) (by polytime) (by polytime)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun k query state coins => do
       let ws := query.fn.val.wires query.input query.fn.val.q
       let reqs := prvSimReqs k query.fn.val ws coins
@@ -1396,15 +1385,12 @@ theorem isOraclePPT_prvSimReduction : IsOraclePPT encBool (prvSimReduction hash 
       ProbOracleComp.sample ((B k).guess state (some (redView hash k query.fn.val ws coins rs)))) ?_
   dsimp only
   unfold replyStep
+  have _ := hB.guess
   refine (isOraclePPTOn_iterate_replyStepWord
     (req := fun p : (((ℕ × List Bool) × (Query ValidCircuit × σ)) × List Bool) × List (List Bool) =>
       (prvSimReqs p.1.1.1.1 p.1.1.2.1.fn.val
         (p.1.1.2.1.fn.val.wires p.1.1.2.1.input p.1.1.2.1.fn.val.q) p.1.2).getD p.2.length [])
-    ?_ ?_ ?_).bind_with ?_
-  · polytime
-  · polytime
-  · polytime
-  · ppt
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)).bind_with (by realize_ppt)
 
 end Efficiency
 

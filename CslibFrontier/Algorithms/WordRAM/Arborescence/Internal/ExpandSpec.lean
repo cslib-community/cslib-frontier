@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreProg
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Specification for `expandLevelProg` (internal)
@@ -28,6 +29,9 @@ attribute [local client_simps] StateTransitionSpec.clientState
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+
+attribute [local wram_arith] curParentBase nextParentBase frameBase frameParentBase
+  frameMaskBase frameBEntryBase frameBExitBase frameRepAddr wsSize WsFits
 
 private theorem fillExpandRowProg_spec {w n ws k : ℕ} (x0 : Fin n)
     (f q : ParentTable n) (inCycle : Vector Bool n)
@@ -100,21 +104,15 @@ private theorem fillExpandRowProg_spec {w n ws k : ℕ} (x0 : Fin n)
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold expandRowStep
         dsimp only [ra]
-        refine validHistory_read_bind
-          (by dsimp only [wsSize, frameMaskBase, frameBase] at hf hfr_r ⊢; nlinarith)
-          (validHistory_read_bind
-            (by dsimp only [wsSize, frameParentBase, frameBase] at hf hfr_r ⊢; nlinarith)
-            (validHistory_read_bind
-              (by dsimp only [wsSize, curParentBase] at hf hfr_r ⊢; nlinarith)
-              (validHistory_read_bind
-                (by dsimp only [wsSize, frameBEntryBase, frameBase] at hf hfr_r ⊢; nlinarith) ?_)))
-        refine validHistory_write_bind
-          (by dsimp only [wsSize, nextParentBase] at hf hfr_r ⊢; nlinarith) ?_
-          (validHistory_pure w _ _)
+        have hframe := frame_le_frames hk
+        refine validHistory_read_bind (by wram_omega)
+          (validHistory_read_bind (by wram_omega)
+            (validHistory_read_bind (by wram_omega)
+              (validHistory_read_bind (by wram_omega) ?_)))
+        refine validHistory_write_bind (by wram_omega) ?_ (validHistory_pure w _ _)
         rw [hout_eq]
-        exact hws.of_le (by
-          have := ((expandParentTable f inCycle bEntry bExit x0 q)[m]).isLt
-          dsimp only [wsSize]; nlinarith)
+        exact hws.of_le
+          (by wram_omega [((expandParentTable f inCycle bEntry bExit x0 q)[m]).isLt])
       · unfold expandRowStep
         dsimp only [ra]
         rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
@@ -133,23 +131,16 @@ private theorem fillExpandRowProg_spec {w n ws k : ℕ} (x0 : Fin n)
         simp only [client_simps]
         refine ⟨trivial, hfr_r, ?_, ?_, ?_, ?_, ?_⟩
         · intro v
-          have := v.isLt
-          rw [Function.update_of_ne (by dsimp only [curParentBase, nextParentBase]; omega)]
+          rw [Function.update_of_ne (by wram_omega [v.isLt])]
           exact hcur_r v
         · intro v
-          have := v.isLt
-          rw [Function.update_of_ne
-            (by dsimp only [frameParentBase, frameBase, nextParentBase]; omega)]
+          rw [Function.update_of_ne (by wram_omega [v.isLt])]
           exact hfp_r v
         · intro v
-          have := v.isLt
-          rw [Function.update_of_ne
-            (by dsimp only [frameMaskBase, frameBase, nextParentBase]; omega)]
+          rw [Function.update_of_ne (by wram_omega [v.isLt])]
           exact hm_r v
         · intro v
-          have := v.isLt
-          rw [Function.update_of_ne
-            (by dsimp only [frameBEntryBase, frameBase, nextParentBase]; omega)]
+          rw [Function.update_of_ne (by wram_omega [v.isLt])]
           exact hbe_r v
         · intro j hj
           by_cases hjm : j.val = m
@@ -194,19 +185,19 @@ public theorem expandLevelProg_spec {w n ws k : ℕ} (x0 : Fin n)
   have hrow := fillExpandRowProg_spec x0 f q inCycle bEntry bExit s₀ hk hws hf hcur hfp hm hbe
   set s1 := (Memory.spec 0).clientState s₀ (fillExpandRowProg ra)
   let ca : CopyArgs := ⟨nextParentBase ws n, curParentBase ws n, n⟩
+  have hframe := frame_le_frames hk
   have hcopy := copyWordsProg_spec ca s1
-    (by dsimp only [ca, wsSize, nextParentBase] at hf ⊢; rw [hrow.2.2.2.1]; nlinarith)
-    (by dsimp only [ca, wsSize, curParentBase] at hf ⊢; rw [hrow.2.2.2.1]; nlinarith)
-    (Or.inr (by dsimp only [ca, curParentBase, nextParentBase]; omega))
-    (hws.of_le (by dsimp only [ca, wsSize, nextParentBase]; nlinarith))
-    (hws.of_le (by dsimp only [ca, wsSize, curParentBase]; nlinarith))
-    (hws.of_le (by dsimp only [ca, wsSize]; nlinarith))
+    (by wram_omega [hrow.2.2.2.1])
+    (by wram_omega [hrow.2.2.2.1])
+    (Or.inr (by wram_omega))
+    (hws.of_le (by wram_omega))
+    (hws.of_le (by wram_omega))
+    (hws.of_le (by wram_omega))
     (fun i hi => by
       dsimp only [ca]
       rw [hrow.2.2.2.2.2 ⟨i, hi⟩]
-      exact hws.of_le (by
-        have := ((expandParentTable f inCycle bEntry bExit x0 q)[i]).isLt
-        dsimp only [wsSize]; nlinarith))
+      exact hws.of_le
+        (by wram_omega [((expandParentTable f inCycle bEntry bExit x0 q)[i]).isLt]))
   have hsafe : ExpandLevelSafe w la s₀ := by
     dsimp only [ExpandLevelSafe, la]
     rw [hrep, hqx0, hbx_qx0]
@@ -214,15 +205,11 @@ public theorem expandLevelProg_spec {w n ws k : ℕ} (x0 : Fin n)
   unfold expandLevelProg
   dsimp only [la]
   refine ⟨hsafe, ?_, ?_, ?_, ?_, ?_⟩
-  · refine validHistory_read_bind
-      (by dsimp only [wsSize, frameRepAddr, frameBase] at hf ⊢; nlinarith) ?_
+  · refine validHistory_read_bind (by wram_omega) ?_
     rw [hrep]
-    refine validHistory_read_bind
-      (by have := x0.isLt; dsimp only [wsSize, curParentBase] at hf ⊢; nlinarith) ?_
+    refine validHistory_read_bind (by wram_omega [x0.isLt]) ?_
     rw [hqx0]
-    refine validHistory_read_bind
-      (by have := (q[x0.val]).isLt; dsimp only [wsSize, frameBExitBase, frameBase] at hf ⊢;
-          nlinarith) ?_
+    refine validHistory_read_bind (by wram_omega [(q[x0.val]).isLt]) ?_
     rw [hbx_qx0]
     exact validHistory_bind_step hrow.2.1 hcopy.2.1
   · rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hrep,
@@ -231,8 +218,7 @@ public theorem expandLevelProg_spec {w n ws k : ℕ} (x0 : Fin n)
       memoryCost_bind']
     have hr_c : memoryCost (fillExpandRowProg ra) s₀ ≤ 5 * n := hrow.2.2.1
     have hc_c : memoryCost (copyWordsProg ca) s1 ≤ 2 * n := hcopy.2.2.1
-    dsimp only [ra, ca, s1] at hr_c hc_c ⊢
-    omega
+    wram_omega
   · have hcopy_fr := hcopy.2.2.2.1
     dsimp only [s1, ra] at hcopy_fr
     simp only [client_simps, hrep, hqx0, hbx_qx0]
@@ -241,8 +227,8 @@ public theorem expandLevelProg_spec {w n ws k : ℕ} (x0 : Fin n)
     have hcopy_mod := hcopy.2.2.2.2.1
     dsimp only [s1, ra] at hcopy_mod
     simp only [client_simps, hrep, hqx0, hbx_qx0]
-    rw [hcopy_mod addr (by dsimp only [ca, curParentBase, nextParentBase] at haddr ⊢; omega)]
-    exact hrow.2.2.2.2.1 addr (by dsimp only [curParentBase, nextParentBase] at haddr ⊢; omega)
+    rw [hcopy_mod addr (by wram_omega)]
+    exact hrow.2.2.2.2.1 addr (by wram_omega)
   · intro v
     have hcopy_val := hcopy.2.2.2.2.2
     dsimp only [s1, ra] at hcopy_val

@@ -353,11 +353,8 @@ private theorem le_two_mul_of_bound {t : ℝ≥0} {R M A : ℝ≥0∞}
   lift M to ℝ≥0 using hM
   lift A to ℝ≥0 using hA
   norm_cast at hb h ⊢
-  rw [← NNReal.coe_le_coe] at hb ⊢
-  simp only [← NNReal.coe_le_coe] at h
-  push_cast at hb h ⊢
-  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
-    nlinarith [mul_nonneg (sub_nonneg.mpr h1) (sub_nonneg.mpr h2)]
+  rw [← NNReal.coe_le_coe]
+  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> cast_nlinarith
 
 /-- **The prophet inequality, threshold form.** Let `acceptRule a` accept every value above `t`
 and only values of at least `t`, and let `R` be the probability that it accepts no value. If

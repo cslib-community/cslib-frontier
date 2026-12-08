@@ -138,103 +138,30 @@ def changed_library_files(root: Path, base: str) -> list[str]:
     return sorted(p for p in diff.stdout.split("\0") if is_library_path(p))
 
 
-def _fence_marker(line: str) -> tuple[str, int, str] | None:
-    """If `line` starts with a CommonMark fence marker (0–3 leading spaces, >=3 `` ` `` or `~`),
-    return `(char, width, tail)`, else `None`."""
-    marker = line.lstrip(" ")
-    if len(line) - len(marker) <= 3 and marker[:1] in ("`", "~"):
-        ch = marker[0]
-        tail = marker.lstrip(ch)
-        width = len(marker) - len(tail)
-        if width >= 3:
-            return ch, width, tail
-    return None
-
-
 def strip_fences_and_comments(text: str) -> str:
     """Strip fenced code blocks and closed HTML comments in linear time."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    n = len(text)
-    last_raw_close = text.rfind("-->")
-    # Monotonic watermarks guaranteeing linear O(n) total lookahead on unclosed `<!--` markers:
-    # `no_unfenced_from` marks where no unfenced `-->` exists at/after; `no_block_until` marks
-    # a contiguous block-comment span already proven to have no valid closing `-->`.
-    no_unfenced_from = n
-    no_block_until = -1
-
-    def find_close(start: int, line_start: int, line_end: int) -> int | None:
-        nonlocal no_unfenced_from, no_block_until
-        if start + 4 > last_raw_close:
-            return None
-        same_line = text.find("-->", start + 4, line_end)
-        if same_line != -1:
-            return same_line
-        lead = text[line_start:start]
-        block_comment = len(lead) <= 3 and not lead.strip(" ")
-        if block_comment and start < no_block_until:
-            return None
-        if not block_comment and line_end + 1 >= no_unfenced_from:
-            return None
-
-        cur = line_end + 1
-        saw_blank = False
-        first_blank = n
-        inner_fence: tuple[str, int] | None = None
-        while cur < n:
-            if (saw_blank or not block_comment) and inner_fence is None \
-                    and cur >= no_unfenced_from:
-                break
-            nl = text.find("\n", cur)
-            end = n if nl == -1 else nl
-            line = text[cur:end]
-            if inner_fence is None:
-                if not line.strip():
-                    if not saw_blank:
-                        saw_blank = True
-                        first_blank = cur
-                elif (fm := _fence_marker(line)) is not None \
-                        and (fm[0] == "~" or "`" not in fm[2]):
-                    inner_fence = (fm[0], fm[1])
-                elif (idx := line.find("-->")) != -1:
-                    return cur + idx
-            else:
-                fm = _fence_marker(line)
-                if fm is not None and fm[0] == inner_fence[0] and fm[1] >= inner_fence[1] \
-                        and not fm[2].strip(" \t"):
-                    inner_fence = None
-                elif block_comment and not saw_blank:
-                    if not line.strip():
-                        saw_blank = True
-                        first_blank = cur
-                    elif (idx := line.find("-->")) != -1 and line.find("<!--", 0, idx) == -1:
-                        return cur + idx
-            cur = end + 1
-
-        if block_comment:
-            no_block_until = max(no_block_until, first_blank)
-            no_unfenced_from = min(no_unfenced_from, first_blank)
-        else:
-            no_unfenced_from = min(no_unfenced_from, line_end + 1)
-        return None
-
+    last_close = text.rfind("-->")
     out: list[str] = []
     fence: tuple[str, int] | None = None
     pos = 0
-    line_start = 0
     line_end = -1
-    while pos < n:
+    while pos < len(text):
         # Keep the line boundary when skipping multiple comments on the same line.
         if pos > line_end:
-            line_start = pos
             line_end = text.find("\n", pos)
             if line_end == -1:
-                line_end = n
+                line_end = len(text)
         in_fence = fence is not None
         if pos == 0 or text[pos - 1] == "\n":
-            if (fm := _fence_marker(text[pos:line_end])) is not None:
-                ch, width, tail = fm
+            line = text[pos:line_end]
+            marker = line.lstrip(" ")
+            if len(line) - len(marker) <= 3 and marker[:1] in ("`", "~"):
+                ch = marker[0]
+                tail = marker.lstrip(ch)
+                width = len(marker) - len(tail)
                 if fence is None:
-                    if ch == "~" or "`" not in tail:
+                    if width >= 3 and (ch == "~" or "`" not in tail):
                         fence = (ch, width)
                 elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
                     fence = None
@@ -242,14 +169,13 @@ def strip_fences_and_comments(text: str) -> str:
             out.append(text[line_end:line_end + 1])
         else:
             start = text.find("<!--", pos, line_end)
-            if start != -1:
-                end = find_close(start, line_start, line_end)
-                if end is not None:
-                    out.append(text[pos:start])
-                    if text.find("\n", start, end) != -1:
-                        out.append("\n")
-                    pos = end + 3
-                    continue
+            if start != -1 and start + 4 <= last_close:
+                end = text.find("-->", start + 4)
+                out.append(text[pos:start])
+                if text.find("\n", start, end) != -1:
+                    out.append("\n")
+                pos = end + 3
+                continue
             out.append(text[pos:line_end + 1])
         pos = line_end + 1
     return "".join(out)
@@ -360,11 +286,6 @@ def _strip_status_from(text: str, pos: int, pattern: re.Pattern[str]) -> int | N
     return sep.end() if sep else pos
 
 
-def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
-    end = _strip_status_from(answer, 0, pattern)
-    return None if end is None else answer[end:]
-
-
 def _is_bare_placeholder(text: str) -> bool:
     stripped = text.strip()
     if (bul := _LEAD_BULLET_RE.match(stripped)) is not None:
@@ -399,7 +320,7 @@ def is_placeholder(answer: str) -> bool:
 
 def has_status_tag(answer: str) -> bool:
     """True when `answer` starts with a template status word (`STATUS_TAGS`)."""
-    return _strip_status(answer, _STATUS_RE) is not None
+    return _strip_status_from(answer, 0, _STATUS_RE) is not None
 
 
 def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, list[str]]], bool]:

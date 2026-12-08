@@ -143,6 +143,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(
             chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) → g q.2.1 = 0 := sorry\n"),
             [".2.1"])
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) -> g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
         # Subsequent structure fields (including lambda field types and multi-line signatures),
         # `def ... where` fields (including chains in binders and after ASCII `<-`), and
         # `inductive` constructor arms are NOT exempted by an earlier depth-0 efficiency predicate.
@@ -182,8 +185,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(
             [ch for _, ch in c.chains("def f : IsPPTOn e1 e2 (fun p => g p.1.2) := h x.2.1")],
             [".2.1"])
-        # Negative controls: unparenthesized `fun` with `let`, `match ... with | ...`, `fun | ...`,
-        # or arrow-typed binder `fun x : ℕ → ℕ => ...` inside `IsPPTOn` stay exempt.
+        # Negative controls: unparenthesized `fun` with `let`/`have`, `match ... with | ...`,
+        # stacked `|` alternatives, multi-line typed `fun` binders, and connectives inside
+        # unparenthesized binder types stay exempt.
         self.assertEqual(
             chains("theorem t : IsPPTOn e1 e2 fun p => let r := p.2; r.1 := sorry\n"), [])
         self.assertEqual(
@@ -191,10 +195,29 @@ class RuleTests(unittest.TestCase):
                    "    match x with\n"
                    "    | a => a.1.2 := sorry\n"), [])
         self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun x =>\n"
+                   "    match x with\n"
+                   "    | .inl a\n"
+                   "    | .inr a => a.1.2 := sorry\n"), [])
+        self.assertEqual(
             chains("theorem foo : IsPPTOn e1 e2 fun\n"
                    "    | a => a.1.2 := sorry\n"), [])
         self.assertEqual(
+            chains("theorem bar : IsPPTOn e1 e2 fun\n"
+                   "    | .zero\n"
+                   "    | .succ _ => g x.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo :\n"
+                   "    IsPPTOn encIn encOut fun\n"
+                   "      x : (ℕ × ℕ) × ℕ\n"
+                   "      => f x.1.2 := sorry\n"), [])
+        self.assertEqual(
             chains("theorem foo : IsPPTOn e1 e2 fun x : ℕ → ℕ => f x.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun p => have h : A ∧ B := hab; p.1.2 := sorry\n"),
+            [])
+        self.assertEqual(
+            chains("theorem bar : IsPPTOn e1 e2 fun h : A ∧ B => f h.1.2 := sorry\n"), [])
 
     def test_nested_and_mixed_prod_projections_count(self) -> None:
         self.assertEqual(

@@ -14,12 +14,8 @@ public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
 public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Crypto.Computational.OneWay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -561,30 +557,24 @@ include hH hlen hcap in
 theorem isPPT_collisionFinder {adversary : IndexedForger}
     (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
     IsPPT (encProd encBits encBits) (collisionFinder S H depth hH hlen hcap adversary) := by
-  have hkeys : IsPPTOn encUnary (encList (encProd encBits encBits))
-      (fun n => OracleComp.replicate (2 ^ depth n) (S.keyGen n)) :=
-    S.keyGen_ppt.replicate hcap
-  have := computableInPolyTime_publicKey hH hlen
-  have := (scheme S H depth hH hlen hcap).isPPTOn_run_indexedSigningOracle hadversary
-  have := computableInPolyTime_collisionOf hH hlen
+  have _ := S.keyGen_ppt
+  have _ := computableInPolyTime_publicKey hH hlen
+  have _ := (scheme S H depth hH hlen hcap).isPPTOn_run_indexedSigningOracle hadversary
+  have _ := computableInPolyTime_collisionOf hH hlen
   realize_ppt [collisionFinder, secretKey]
 
 include hcap in
 /-- Sampling a uniform leaf is uniformly strict PPT. -/
 theorem isPPTOn_leafIndex : IsPPTOn encUnary encUnary (leafIndex depth) := by
-  unfold leafIndex
-  exact (ComputableInPolyTime.sampleList (computableInPolyTime_depth hcap)).map_with
-    (ComputableInPolyTime.bitsBoundedBinaryValueWithInput
-      (hcap.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
+  have _ := computableInPolyTime_depth hcap
+  realize_ppt [leafIndex]
 
 include hcap in
 private theorem isPPTOn_plantKeys :
     IsPPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits (encList (encProd encBits encBits)))
       (fun c : (ℕ × List Bool) × ℕ => plantKeys S depth c.1.1 c.2 c.1.2) := by
-  have hrep : IsPPTOn (encProd encUnary encUnary) (encList (encProd encBits encBits))
-      (fun p : ℕ × ℕ => OracleComp.replicate p.2 (S.keyGen p.1)) :=
-    (S.isPPTOn_keyGen_comp (.fst encUnary encUnary)).replicate (.snd encUnary encUnary)
+  have _ := S.keyGen_ppt
   realize_ppt [plantKeys]
 
 /-- The encoding of the one-time forger's caller: the parameter, the challenge key, the leaf,

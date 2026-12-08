@@ -868,7 +868,7 @@ def _efficiency_scan_start(text: str) -> int:
 
 def _is_constructor_arm(text: str, bar_pos: int) -> bool:
     """Whether a depth-0 `|` at `bar_pos` begins an `inductive` constructor arm rather than a
-    `match` / `fun` pattern arm (`| pat => ...`)."""
+    `match` / `fun` pattern arm (including stacked alternatives `| p1\n| p2 => ...`)."""
     depth = 0
     n = len(text)
     i = bar_pos + 1
@@ -885,12 +885,6 @@ def _is_constructor_arm(text: str, bar_pos: int) -> bool:
                 return False
             if ch == ":" and not text.startswith((":=", "::"), i):
                 return True
-            if ch == "\n":
-                j = i + 1
-                while j < n and text[j] in " \t":
-                    j += 1
-                if j < n and text[j] == "|" and not text.startswith(("|>", "||"), j):
-                    return True
         i += 1
     return True
 
@@ -972,9 +966,9 @@ def _efficiency_end(text: str, pos: int, first_line_col: int = 0) -> int:
                 return i
             depth -= 1
         elif depth == 0:
-            if ch in "∧∨↔":
-                return i
-            if ch == "→" and pending_let == 0 and pending_fun == 0:
+            if pending_let == 0 and pending_fun == 0 and (
+                ch in "∧∨↔→" or (ch == "-" and i + 1 < n and text[i + 1] == ">")
+            ):
                 return i
             if ch == "↦" or (ch == "=" and i + 1 < n and text[i + 1] == ">"):
                 if pending_fun > 0:
@@ -993,7 +987,7 @@ def _efficiency_end(text: str, pos: int, first_line_col: int = 0) -> int:
                 nxt = _skip_ws(text, fm.end(), n)
                 if nxt < n and text[nxt] != "|":
                     pending_fun += 1
-            elif ch == "\n":
+            elif ch == "\n" and pending_let == 0 and pending_fun == 0:
                 j = i + 1
                 while j < n and text[j] in " \t":
                     j += 1
