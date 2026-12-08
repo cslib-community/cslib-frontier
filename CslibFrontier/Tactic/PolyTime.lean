@@ -91,6 +91,7 @@ attribute [aesop unsafe 95% apply (rule_sets := [PolyTime])] ComputableInPolyTim
 attribute [program_certificate hlist]
   ComputableInPolyTime.anyWithInput ComputableInPolyTime.allWithInput
   ComputableInPolyTime.findWithInput
+  ComputableInPolyTime.filterWithInput
   ComputableInPolyTime.mapWithInput ComputableInPolyTime.flatMapWithInput
   ComputableInPolyTime.countPWithInput
   ComputableInPolyTime.bitsGetElem?

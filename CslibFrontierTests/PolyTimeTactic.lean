@@ -673,6 +673,17 @@ example :
       (encProd (encProd (encList (encList encUnary)) encUnary) (encList encUnary)) encBool := by
   polytime
 
+-- Regression: erasing `List.headD_eq_head?_getD` keeps `(List.filter ...).headD 0` on
+-- `List.filter`, so `filterWithInput` in `program_certificate hlist` discharges `List.filter`
+-- subgoals over `List.range` at `encUnary` (including compound Aesop/local-hypothesis predicates).
+example (pred : ℕ × ℕ → Bool)
+    (hpred : ComputableInPolyTime pred (encProd encNat encUnary) encBool)
+    (bound : ℕ → ℕ) (hbound : ComputableInPolyTime bound encNat encUnary) :
+    ComputableInPolyTime
+      (fun B => ((List.range (bound B)).filter (fun m => pred (B, m) && decide (m = 0))).headD 0)
+      encNat encUnary := by
+  polytime
+
 -- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
 -- does not speculatively bind an unassigned output encoding metavariable to `encNat`.
 example (_opaqueFn : ℕ → ℕ) : True := by
