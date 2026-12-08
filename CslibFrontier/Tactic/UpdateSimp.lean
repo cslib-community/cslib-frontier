@@ -337,7 +337,7 @@ private def unwrapHead? (cfg : Config) (e : Expr) (allow : Expr → MetaM Bool) 
         let pf0 ← mkConstWithFreshMVarLevels eqn
         if let some r ← tryRewriteWith pf0 e then
           return some r
-      return none
+      if ← isRecursiveDefinition name then return none
     let info ← getConstInfo name
     unless info.hasValue && info.levelParams.length == us.length do return none
     let val ← instantiateValueLevelParams info us
@@ -386,12 +386,15 @@ private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result 
     return some ({ expr := mkAppN field extra, proof? := none }, false)
   if extra.isEmpty then
     let projFn := mkAppN fn.getAppFn (args.extract 0 info.numParams)
+    let .forallE _ _ cod _ ← whnf (← inferType projFn) | return none
+    if cod.hasLooseBVars then return none
     if let some it := matchIte? d then
       let t' := mkApp projFn it.tBranch
       let e' := mkApp projFn it.eBranch
-      let res ← mkAppM ``ite #[it.p, t', e']
+      let res ← mkAppOptM ``ite #[some cod, some it.p, some it.dec, some t', some e']
       let pf ← mkAppOptM ``apply_ite
-        #[some it.γ, none, some projFn, some it.p, some it.dec, some it.tBranch, some it.eBranch]
+        #[some it.γ, some cod, some projFn, some it.p, some it.dec,
+          some it.tBranch, some it.eBranch]
       return some ({ expr := res, proof? := some pf }, isData)
     let allowStruct (e : Expr) : MetaM Bool := do
       if e.isAppOfArity ``ite 5 || e.isLet then return true
@@ -557,7 +560,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
     -- Reduce `Data.mem`/`Data.regs` and structure projections inside `then`/`else` branches.
     let tryBranchProj (inThen : Bool) : MetaM (Option Simp.Result) := do
       let brExpr := if inThen then it.tBranch else it.eBranch
-      let some (pr, _) ← reduceProj? cfg brExpr | return none
+      let some (pr, isDataProj) ← reduceProj? cfg brExpr | return none
       let mkIte (br : Expr) := if inThen then
         mkApp5 fn.getAppFn it.γ it.p it.dec br it.eBranch
       else
@@ -569,7 +572,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
       let step : Simp.Result := { expr := mkApp fn' k, proof? := pf? }
       match ← peelApplied cfg fn' k (fuel - 1) with
       | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
-      | none => return if pf?.isSome then some step else none
+      | none => return if isDataProj then some step else none
     if let some r ← tryBranchProj true then return some r
     if let some r ← tryBranchProj false then return some r
     -- `then` branch is `Function.update f a v`! Collapse under assumption `hp : p` WITHOUT split!
@@ -700,19 +703,24 @@ private def parseArgs (args : Array Term) :
   let mut hints : Array Expr := #[]
   for stx in args do
     if stx.raw.isIdent then
-      let name? ← try
-        some <$> realizeGlobalConstNoOverload stx
-      catch _ =>
-        pure none
-      if let some name := name? then
-        let env ← getEnv
-        if let some info := env.find? name then
-          if info.isDef then
-            defs := defs.insert name
-            continue
-          if ← isMapOrStructEqType info.type then
-            eqRws := eqRws.push (.inr name)
-            continue
+      let isLocal ← withMainContext do
+        match (← getLCtx).findFromUserName? stx.raw.getId with
+        | some decl => return !decl.isImplementationDetail
+        | none => return false
+      if !isLocal then
+        let name? ← try
+          some <$> realizeGlobalConstNoOverload stx
+        catch _ =>
+          pure none
+        if let some name := name? then
+          let env ← getEnv
+          if let some info := env.find? name then
+            if info.isDef then
+              defs := defs.insert name
+              continue
+            if ← isMapOrStructEqType info.type then
+              eqRws := eqRws.push (.inr name)
+              continue
     let (e, isEqRw) ← withMainContext do
       let e ← elabTerm stx none
       return (e, ← isMapOrStructEqType (← inferType e))

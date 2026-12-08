@@ -226,6 +226,45 @@ example (s : ToyState) (n k : ℕ) (hk : 2 ≤ k) :
     (iterToy (n + 1) s).arr k = (iterToy n s).arr k := by
   update_simp [iterToy, stepToy_eq]
 
+-- Non-instance `Decidable` and `Classical.propDecidable` on projected `ite`
+example (p : Prop) (d₁ : Decidable p) [Decidable p] (s : ToyState) (a k : ℕ) (h : k ≠ a) :
+    (@ite ToyState p d₁ { s with arr := Function.update s.arr a 7 } s).arr k = s.arr k ∧
+    (@ite ToyState p (Classical.propDecidable p)
+      { s with arr := Function.update s.arr a 7 } s).arr k = s.arr k := by
+  update_simp
+  exact ⟨rfl, rfl⟩
+
+-- Dependent structure projections never crash `apply_ite` or `mkCongrArg`
+private structure DepState where
+  n : ℕ
+  f : Fin n → ℕ
+
+example (p : Prop) [Decidable p] (s₁ s₂ : DepState) (hs : s₁ = s₂)
+    (g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (i : Fin (if p then s₁ else s₂).n) (j : Fin s₁.n) :
+    Function.update g a 7 k + (if p then s₁ else s₂).f i + s₁.f j =
+      g k + (if p then s₁ else s₂).f i + s₁.f j ∧ s₁ = s₂ :=
+  ⟨by update_simp [hs], hs⟩
+
+-- Partially-applied non-recursive `def` still unfolds when `eq_1` has higher arity
+private def testMapParam (f : ℕ → ℕ) (a v k : ℕ) : ℕ := Function.update f a v k
+
+example (f : ℕ → ℕ) (a v k : ℕ) (h : k ≠ a) : testMapParam f a v k = f k := by
+  update_simp [testMapParam]
+
+-- Non-`Data` nested `ite` projection with no `Function.update` makes no spurious progress
+example (p q : Prop) [Decidable p] [Decidable q] (s₁ s₂ : ToyState) (g : ℕ → ℕ) (k : ℕ)
+    (h : (if p then (if q then s₁ else s₂).arr else g) k = 0) :
+    (if p then (if q then s₁ else s₂).arr else g) k = 0 := by
+  fail_if_success update_simp
+  exact h
+
+-- Local equality hypothesis shadows global constant of the same name
+private def shadowMap (x : ℕ) : ℕ := x + 1
+
+example (f g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (shadowMap : f = Function.update g a 7) :
+    f k = g k := by
+  update_simp [shadowMap]
+
 end UpdateSimpTests
 
 /-! ## 3. `PackedSlice`: concrete nonvacuous instances and disjoint slice views -/

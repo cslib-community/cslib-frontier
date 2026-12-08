@@ -822,12 +822,6 @@ private def growLoopRegs (regs : Fin r → ℕ) (result cur idx zero one : Fin r
   let base := Function.update (Function.update (Function.update regs zero 0) one 1) result f
   Function.update (if i = 0 then base else Function.update base cur (f + i)) idx (i + 1)
 
-private theorem growLoopRegs_ne {regs : Fin r → ℕ} {j : Fin r} {f i : ℕ}
-    (hi : j ≠ idx) (hc : j ≠ cur) :
-    growLoopRegs regs result cur idx zero one f i j =
-      Function.update (Function.update (Function.update regs zero 0) one 1) result f j := by
-  update_simp [growLoopRegs]
-
 private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs : Fin r → ℕ} {f : ℕ}
     (Q : ℕ → (ℕ → ℕ) → Prop) (hpos : 0 < regs count) (hL : f + regs count ≤ L_peak)
     (hcd : count ≠ result ∧ count ≠ cur ∧ count ≠ idx ∧ count ≠ zero ∧ count ≠ one) {m₀ : ℕ → ℕ}
@@ -936,7 +930,7 @@ theorem growDirtyCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin
     have hg' : DemonicGrow w f k x.mem y.mem := Nat.sub_add_cancel hpos ▸ hg
     have hg₀ := ((hx.set (i := zero) (fits_zero w)).set (i := one) h1).grow (dst := result) hw hg'
     have hfk' : Fits w (k - 1 + 1) := Nat.sub_add_cancel hpos ▸ hfk
-    refine ⟨?_, hg', hfr, by simp [hr, growLoopRegs_ne hri hrc, hk0, f],
+    refine ⟨?_, hg', hfr, by update_simp [hr, growLoopRegs],
       fun j hjr hjc hji hjz hjo => by update_simp [hr, growLoopRegs]⟩
     cases y
     subst hr hfr
