@@ -114,10 +114,6 @@ example :
         schnorrDecodableGroups.add (d23, schnorrDecodableGroups.encode d23 0, m₁))) := by
     simpa [batchChallengeCts, q, schnorrDecodableGroups.smul_encode] using hEq
   have hadd := congrArg Prod.snd ((encProd encBits encBits).injective hct)
-  have hm0 : schnorrDecodableGroups.isElem (d23, m₀) = true :=
-    schnorrDecodableGroups.isElem_encode d23 0
-  have hm1 : schnorrDecodableGroups.isElem (d23, m₁) = true :=
-    schnorrDecodableGroups.isElem_encode d23 (schnorrDecodableGroups.generator d23)
   simpa [m₀, m₁, schnorrDecodableGroups.add_encode] using hadd
 
 /-! ### Degenerate `0`-user and `0`-challenge boundaries -/
@@ -345,7 +341,7 @@ private theorem isOraclePPT_toyAdaptiveAdversary : IsOraclePPT encBool toyAdapti
   exact hq.map hhead
 
 example {d : ℕ → schnorrDecodableGroups.Desc} {users challenges : ℕ → ℕ}
-    (hd : ComputableInPolyTime d encUnary schnorrDecodableGroups.encDesc)
+    (hd : PolynomiallyBounded fun n => (schnorrDecodableGroups.encDesc (d n)).length)
     (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (PMF.pure ∘ d))
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
