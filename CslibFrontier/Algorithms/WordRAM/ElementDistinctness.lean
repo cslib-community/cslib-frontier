@@ -200,12 +200,12 @@ theorem inputFits (a : Input) (hw : logWidth 2 a.val.length ≤ w) : InputFits w
 
 private theorem setup_spec (hw : Fits w (2 * l.length + 1)) :
     ∃ y, ExecWithin w setup (.init l) y (4 * l.length + 13) ∧ Invariant l y := by
-  have h1 : Fits w 1 := hw.of_le (by omega)
+  have h1 : Fits w 1 := by fits
   refine WP.exists_execWithin ?_
   wram_exec [setup, Data.init_regs, Data.init_mem_zero]
   refine WP.of_execWithin (alloc_exec (w := w) (frontier := front) (count := cnt) (result := base)
     (cur := cur) (zero := zero) (one := one) (by decide) h1
-    (hw.of_le (by wram_simp; omega))).within ?_
+    (by wram_simp; fits)).within ?_
   wram_exec
   refine ⟨by simp +decide, by simp +decide, by simp +decide, by simp +decide,
     fun j hj => by simp +decide [clear, Nat.not_le.mpr hj, List.getD_eq_getElem?_getD,
@@ -280,7 +280,6 @@ theorem answers (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.length + 1)
     (fun x hx hc => body_spec hl hw hx hc) hI
   refine ⟨z, (hy.seq hz).mono ?_, exit_spec hIz hcz⟩
   have := hI.idx_pos
-  have := Nat.mul_le_mul_right (8 + 2) (show l.length + 1 - y.regs idx ≤ l.length by omega)
   omega
 
 /-- **Element distinctness in linear time.** On lists of naturals whose entries are below their

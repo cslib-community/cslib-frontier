@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Word-RAM code for the step choice of the packed `4n - 9d` refuter
@@ -1221,13 +1222,11 @@ records, in the library's Word-RAM cost model. -/
 @[expose] def chooseTime (N E k : ℕ) : ℕ :=
   224 * N + 58 * E + k * (31 * N + 19 * E + 52) + 266
 
+attribute [local wram_arith] chooseTime maskTime
+
 /-- `chooseTime` is monotone in the number of pair records. -/
 theorem chooseTime_mono (N E : ℕ) {k k' : ℕ} (h : k ≤ k') :
-    chooseTime N E k ≤ chooseTime N E k' := by
-  have h₁ : k * (31 * N + 19 * E + 52) ≤ k' * (31 * N + 19 * E + 52) :=
-    Nat.mul_le_mul_right _ h
-  unfold chooseTime
-  omega
+    chooseTime N E k ≤ chooseTime N E k' := by stride_omega
 
 /-- **The step choice on the memory image.** With the base address `b`, the name bound `N` and
 the numbers `E` and `n` of equation words and parameter rows in `Reg.base`, `Reg.argN`,
@@ -1256,8 +1255,7 @@ theorem exec_chooseCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
     have hEq : pChooseStep? N E P = none := by rw [pChooseStep?, ite_eq_left h₁]
     rw [hEq]
     refine ⟨y, (e₀.seq (e₁.seq (ExecWithin.branch_pos hc ey))).mono ?_, hy⟩
-    unfold chooseTime maskTime
-    omega
+    stride_omega
   · have hc : ¬ (Cond.lt c1 c3).Holds x₁ := by rw [Cond.holds_lt, C1, C3]; exact h₁
     cases h₂ : P.params.testBit (P.out / 2 - 2) with
     | true =>
@@ -1268,8 +1266,7 @@ theorem exec_chooseCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       rw [hEq]
       refine ⟨y, (e₀.seq (e₁.seq (ExecWithin.branch_neg hc
         (ExecWithin.branch_pos hc' ey)))).mono ?_, hy⟩
-      unfold chooseTime maskTime
-      omega
+      stride_omega
     | false =>
       obtain ⟨y, ey, hy⟩ := exec_stD1 hV x₁ hC
       have hc' : ¬ (Cond.eq c4 c2).Holds x₁ := by
@@ -1280,8 +1277,7 @@ theorem exec_chooseCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       rw [hEq]
       refine ⟨y, (e₀.seq (e₁.seq (ExecWithin.branch_neg hc
         (ExecWithin.branch_neg hc' ey)))).mono ?_, hy⟩
-      unfold chooseTime maskTime
-      omega
+      stride_omega
 
 /-- **The step choice of the refuter on the memory image.** On the image of a packed state that
 represents a valid state `S`, under the width hypotheses of `exec_chooseCode`, `chooseCode`

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Fibonacci Heap: Shared Primitives, Initialization, Queries, and Insertion
@@ -51,10 +52,8 @@ open Cslib.DataStructure.PriorityQueue.FibonacciHeap (AddsRoot newNode)
 
 theorem owns_arr_addr {n base k idx : ℕ} (hk : k < 8) (hidx : idx < n) :
     base ≤ base + k * n + idx ∧ base + k * n + idx < base + space n := by
-  have hkn : (k + 1) * n ≤ 8 * n := Nat.mul_le_mul_right n hk
-  rw [Nat.add_mul, Nat.one_mul] at hkn
   unfold space
-  omega
+  stride_omega
 
 theorem owns_cons_addr {n base d : ℕ} (hd : d ≤ n) :
     base ≤ base + 8 * n + d ∧ base + 8 * n + d < base + space n := by
