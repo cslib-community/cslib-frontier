@@ -35,7 +35,7 @@ The port uses the standard `Nat.fold` and the existing plain space calculus, wit
 machine or computability predicate.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.ComputableInPolySpace
 
