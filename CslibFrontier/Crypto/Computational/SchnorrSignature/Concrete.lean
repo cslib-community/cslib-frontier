@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete ROM forking reductions and bounds for Schnorr signatures
@@ -219,38 +218,17 @@ private theorem isPPTOn_schnorrConcreteForkRun {k : ℕ} {Control : Type} [Finit
     (machine : MultiTapePTM k Bool Control Bool) :
     IsPPTOn encSchnorrConcretePassInput (encProd (encProd encBits encBits) encSchnorrForkState)
       (schnorrConcreteForkRun machine) := by
-  have hdecode : ComputableInPolyTime
-      (fun p : (List Bool × SchnorrForkState) =>
-        ((Decoder.bits.pair Decoder.bits).decode p.1, p.2))
-      (encProd encBits encSchnorrForkState)
-      (encProd (encProd encBits encBits) encSchnorrForkState) :=
-    ((Decoder.bits.pair Decoder.bits).computableInPolyTime.comp (by fun_prop)).prod (by fun_prop)
-  have hthen := (isPPTOn_schnorrConcreteForkRunRaw machine).map_with
-    (f := fun _ p => ((Decoder.bits.pair Decoder.bits).decode p.1, p.2))
-    (hdecode.comp (ComputableInPolyTime.snd _ _))
-  have helse : IsPPTOn encSchnorrConcretePassInput
-      (encProd (encProd encBits encBits) encSchnorrForkState)
-      (fun _ => pure (([], []), ({ table := [], log := [], count := 0, used := 0 } :
-        SchnorrForkState))) :=
-    (ComputableInPolyTime.const _).isPPTOn
-  exact IsPPTOn.ite (by fun_prop) hthen helse
+  have _ := isPPTOn_schnorrConcreteForkRunRaw machine
+  realize_ppt [schnorrConcreteForkRun]
 
 private theorem isPPTOn_schnorrConcreteForkPass (F : PrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool) :
     IsPPTOn (encProd F.encDesc encSchnorrConcretePassInput)
       (encProd encUnary (encProd encBits encBits))
       (fun (d, input) => F.schnorrConcreteForkPass machine d input) := by
-  have hrun := (isPPTOn_schnorrConcreteForkRun machine).preprocess
-    (input := encProd F.encDesc encSchnorrConcretePassInput)
-    (prepare := fun x : F.Desc × SchnorrConcretePassInput => x.2) (by fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (F.Desc × SchnorrConcretePassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
-        ((p.1.1, p.1.2.2.2.2.2.1, p.1.2.2.2.2.2.2.2.answers), p.2))
-      (encProd (encProd F.encDesc encSchnorrConcretePassInput)
-        (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-        (encProd (encProd encBits encBits) encSchnorrForkState)) := by fun_prop
-  exact (hrun.map_with (F.computableInPolyTime_schnorrForkFinish.comp hprep)).congr fun _ => rfl
+  have _ := isPPTOn_schnorrConcreteForkRun machine
+  have _ := F.computableInPolyTime_schnorrForkFinish
+  realize_ppt [schnorrConcreteForkPass]
 
 end ConcreteForkPass
 
@@ -384,56 +362,19 @@ private theorem isPPTOn_schnorrConcreteForkCore (F : PrimeOrderGroupFamily) {k :
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     IsPPTOn (encProd (encProd encUnary (encProd encUnary encUnary)) F.encDiscreteLogInput)
       encBits (F.schnorrConcreteForkCore machine width) := by
-  let E := encProd (encProd encUnary (encProd encUnary encUnary))
-    (encProd encUnary (encProd F.encDesc encBits))
-  have hm : ComputableInPolyTime (fun a : (ℕ × ℕ × ℕ) × (ℕ × F.Desc × List Bool) => width a.2.1)
-      E encUnary := hwidth.comp (by fun_prop)
-  refine IsPPTOn.bind_with
-    (by fun_prop : ComputableInPolyTime (fun a : _ => a.1.1) E encUnary).sampleList ?_
-  have htr0 : IsPPTOn (encProd E encBits) (encProd encBits (encProd encBits encBits))
-      (fun p => F.schnorrSimulatedTranscript p.1.2.1 p.1.2.2.1 p.1.2.2.2 (width p.1.2.1)) :=
-    F.isPPTOn_schnorrSimulatedTranscript (by fun_prop) (by fun_prop) (by fun_prop)
-      (hm.comp (by fun_prop))
-  refine IsPPTOn.bind_with (htr0.replicate (count := fun p => p.1.1.2.1 + p.1.1.2.1)
-    (by fun_prop)) ?_
-  let E₂ := encProd (encProd E encBits) (encList (encProd encBits (encProd encBits encBits)))
-  have hans := (ComputableInPolyTime.sampleList
-    (hm.comp (by fun_prop : ComputableInPolyTime (fun p : _ => p.1.1) E₂ E))).replicate
-    (count := fun p => p.1.1.1.2.1 + 1) (by fun_prop)
-  refine IsPPTOn.bind_with hans ?_
-  let E₃ := encProd E₂ (encList encBits)
-  have hans' := (ComputableInPolyTime.sampleList
-    (hm.comp (by fun_prop : ComputableInPolyTime (fun p : _ => p.1.1.1) E₃ E))).replicate
-    (count := fun p => p.1.1.1.1.2.1 + 1) (by fun_prop)
-  refine IsPPTOn.bind_with hans' ?_
-  have hpass : IsPPTOn (encProd F.encDesc encSchnorrConcretePassInput)
-      (encProd encUnary (encProd encBits encBits))
-      (fun x : F.Desc × SchnorrConcretePassInput => F.schnorrConcreteForkPass machine x.1 x.2) :=
-    (F.isPPTOn_schnorrConcreteForkPass machine).congr fun _ => rfl
-  let E₄ := encProd E₃ (encList encBits)
-  have hprep₁ : ComputableInPolyTime
-      (fun p : _ => (p.1.1.1.1.2.2.1, (p.1.1.1.1.2.1, p.1.1.1.1.1.1, p.1.1.1.1.1.2.1,
-        p.1.1.1.1.1.2.2, p.1.1.1.1.2.2.2, p.1.1.1.2, ⟨p.1.1.2, p.1.2⟩)))
-      E₄ (encProd F.encDesc encSchnorrConcretePassInput) := by fun_prop
-  refine (hpass.preprocess hprep₁).bind_with ?_
-  let E₅ := encProd E₄ (encProd encUnary (encProd encBits encBits))
-  have htake : ComputableInPolyTime (fun p : _ => p.1.1.2.take (p.2.1 - 1)) E₅ (encList encBits) :=
-    ComputableInPolyTime.listTakeWithInput (by fun_prop) (by fun_prop)
-  have hdrop : ComputableInPolyTime (fun p : _ => p.1.2.drop (p.2.1 - 1)) E₅ (encList encBits) :=
-    ComputableInPolyTime.listDropWithInput (by fun_prop) (by fun_prop)
-  have hprep₂ : ComputableInPolyTime
-      (fun p : _ => (p.1.1.1.1.1.2.2.1, (p.1.1.1.1.1.2.1, p.1.1.1.1.1.1.1, p.1.1.1.1.1.1.2.1,
-        p.1.1.1.1.1.1.2.2, p.1.1.1.1.1.2.2.2, p.1.1.1.1.2,
-        ⟨p.1.1.1.2, p.1.1.2.take (p.2.1 - 1) ++ p.1.2.drop (p.2.1 - 1)⟩)))
-      E₅ (encProd F.encDesc encSchnorrConcretePassInput) := by fun_prop
-  refine (hpass.preprocess hprep₂).bind_with ?_
-  have hprep₃ : ComputableInPolyTime
-      (fun p : _ => (p.1.1.1.1.1.1.2.2.1, p.1.1.1.2, p.1.1.2, p.1.2, p.2))
-      (encProd E₅ (encProd encUnary (encProd encBits encBits)))
-      (encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
-        (encProd (encProd encUnary (encProd encBits encBits))
-          (encProd encUnary (encProd encBits encBits)))))) := by fun_prop
-  exact (F.computableInPolyTime_schnorrForkOutput.comp hprep₃).isPPTOn
+  have htr : IsPPTOn (encProd encUnary F.encDiscreteLogInput)
+      (encList (encProd encBits (encProd encBits encBits)))
+      (fun p : ℕ × ℕ × F.Desc × List Bool => OracleComp.replicate (p.1 + p.1)
+        (F.schnorrSimulatedTranscript p.2.1 p.2.2.1 p.2.2.2 (width p.2.1))) :=
+    (F.isPPTOn_schnorrSimulatedTranscript (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt)).replicate (by realize_ppt)
+  have hans : IsPPTOn (encProd encUnary encUnary) (encList encBits)
+      (fun p : ℕ × ℕ => OracleComp.replicate (p.1 + 1) (BitString.sampleList (width p.2))) :=
+    (by realize_ppt : IsPPTOn (encProd encUnary encUnary) encBits
+      fun p : ℕ × ℕ => BitString.sampleList (width p.2)).replicate (by realize_ppt)
+  have _ := F.isPPTOn_schnorrConcreteForkPass machine
+  have _ := F.computableInPolyTime_schnorrForkOutput
+  realize_ppt [schnorrConcreteForkCore]
 
 /-- **Explicit parameter-independent runtime bound** for `schnorrConcreteForkingAdversary`:
 there exist constants `(C, D)` depending only on `(machine, F, width)` such that for every
@@ -513,11 +454,8 @@ theorem isPPTOn_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun input => F.schnorrConcreteForkingAdversary machine width clock queryBound pkLen
         input.1 input.2) := by
-  let E := encProd encUnary (encProd F.encDesc encBits)
-  have hp : ComputableInPolyTime
-      (fun a : ℕ × F.Desc × List Bool => ((clock, queryBound, pkLen), a))
-      E (encProd (encProd encUnary (encProd encUnary encUnary)) E) := by fun_prop
-  exact ((F.isPPTOn_schnorrConcreteForkCore machine hwidth).preprocess hp).congr fun _ => rfl
+  have _ := F.isPPTOn_schnorrConcreteForkCore machine hwidth
+  realize_ppt [schnorrConcreteForkingAdversary]
 
 /-- Concrete ROM EUF-CMA security error bound for Schnorr signatures with query budget `q`,
 scalar-sampling parameter `n`, challenge bit-width `m`, and discrete-logarithm bound `ε_DL`:
