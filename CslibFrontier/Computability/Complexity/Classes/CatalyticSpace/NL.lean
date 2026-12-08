@@ -456,8 +456,6 @@ private theorem stepSimB_inSpace (dF dB : Desc) :
       fun x => (encStepInput eReduceState x).length :=
     ComputableInSpace.budget_comp_linear unaryToNat_inSpace
       (ComputableInSpace.budget_optionGetD 0 (ComputableInSpace.snd' hresB))
-  have hidCode : ComputableInSpace (fun x => codeFn x % 3) (encStepInput eReduceState) encNat
-      fun x => (encStepInput eReduceState x).length := by space
   have hcdCode : ComputableInSpace (fun x => (codeFn x / 3) % 3) (encStepInput eReduceState) encNat
       fun x => (encStepInput eReduceState x).length := by space
   have houtB := stepSimB_codeOptBool_inSpace (by space : ComputableInSpace (fun x => codeFn x / 18)
@@ -488,10 +486,7 @@ private theorem stepSimB_inSpace (dF dB : Desc) :
       rcases (codeFn x / 3) % 3 with _ | _ | k <;> rfl
   have hrealFlip : ComputableInSpace
       (fun x : StepInput ReduceSimState => decide ((codeFn x / 9) % 2 = 1) && inBoundsFn x)
-      (encStepInput eReduceState) encBool fun x => (encStepInput eReduceState x).length :=
-    ComputableInSpace.budget_boolAnd
-      (by space : ComputableInSpace (fun x => decide ((codeFn x / 9) % 2 = 1))
-        (encStepInput eReduceState) encBool _) hinBounds
+      (encStepInput eReduceState) encBool fun x => (encStepInput eReduceState x).length := by space
   exact (computableInSpace_stepAction_cont eReduceState (by space) (idir := fun _ => .stay)
     (ComputableInSpace.budget_const false) (ComputableInSpace.budget_const false) hrealFlip
     (stepSimB_dirBit0_inSpace hcdCode) hcdBit1).of_enc_eq fun _ => rfl

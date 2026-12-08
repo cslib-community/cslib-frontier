@@ -1217,6 +1217,8 @@ private theorem srSymbol_read (w : List Bool) (s : StreamRangeState) :
   · rw [List.getElem?_append_left h, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]; rfl
   · rw [List.getElem?_append_right (Nat.le_of_not_gt h)]
 
+attribute [local fun_prop] Universal.eCfg_inputPos_budget Universal.eCfg_state_budget
+
 private theorem sr_parts_inSpace (d : Universal.Desc) :
     ComputableInSpace (srMachine d).query encStreamRangeState encNat
       (fun s => (encStreamRangeState s).length) ∧
@@ -1228,45 +1230,37 @@ private theorem sr_parts_inSpace (d : Universal.Desc) :
       (fun s => (encStreamRangeState s).length) ∧
     ComputableInSpace (srMachine d).finish encStreamRangeState encBits
       (fun s => (encStreamRangeState s).length) := by
-  obtain ⟨-, hn, he, hh, -⟩ := VirtualWord.Native.components_inSpace d
-  have hbitsLen : ComputableInSpace (fun l : List Bool => l.length) encBits encNat
+  obtain ⟨-, hn, he, -, -⟩ := VirtualWord.Native.components_inSpace d
+  have hbitsLen : ComputableInSpace (List.length (α := Bool)) encBits encNat
       (fun l => (encBits l).length) := of_inO ComputableInO.lengthNat
-  have hid := budget_id (enc := encStreamRangeState) (.refl _)
-  have hq : ComputableInSpace (srMachine d).query encStreamRangeState encNat
-      (fun s => (encStreamRangeState s).length) :=
-    budget_natSub
-      (budget_natPred (Universal.eCfg_inputPos_budget (encStreamRangeState_cfg_budget hid)))
-      (budget_comp_linear hbitsLen (encStreamRangeState_pre_budget hid))
-  have hhlt : ComputableInSpace (srMachine d).halted encStreamRangeState encBool
-      (fun s => (encStreamRangeState s).length) :=
-    budget_natLe (encStreamRangeState_bound_budget hid) (encStreamRangeState_idx_budget hid)
-  have hfin : ComputableInSpace (srMachine d).finish encStreamRangeState encBits
-      (fun s => (encStreamRangeState s).length) := budget_const []
-  have hp := fst encStreamRangeState (encOption encBool)
-  have hb := snd encStreamRangeState (encOption encBool)
-  have hidx := encStreamRangeState_idx_budget hp
-  have hbound := encStreamRangeState_bound_budget hp
-  have hpre := encStreamRangeState_pre_budget hp
-  have hcfg := encStreamRangeState_cfg_budget hp
-  have hvpos := budget_natPred (Universal.eCfg_inputPos_budget hcfg)
-  have hlt := budget_natLt hvpos (budget_comp_linear hbitsLen hpre)
   have hsym : ComputableInSpace (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
       (QueryMachine.encStateRead encStreamRangeState) (encOption encBool)
+      (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) := by
+    have : ComputableInSpace
+        (fun p : StreamRangeState × Option Bool => p.fst.pre.getD (p.fst.cfg.inputPos - 1) false)
+        (QueryMachine.encStateRead encStreamRangeState) encBool
+        (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
+      budget_comp_linear (f := fun p : StreamRangeState × Option Bool =>
+        (p.fst.pre, p.fst.cfg.inputPos - 1)) (bitsGetD false) (by space)
+    have : ComputableInSpace (fun p : StreamRangeState × Option Bool => p.fst.pre.length)
+        (QueryMachine.encStateRead encStreamRangeState) encNat
+        (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
+      budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.pre) hbitsLen
+        (by space)
+    space [srSymbol, srVpos]
+  have hdel : ComputableInSpace
+      (fun p : StreamRangeState × Option Bool => delimit (encNat (p.fst.idx + 1)))
+      (QueryMachine.encStateRead encStreamRangeState) encBits
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
-    (budget_ite hlt (budget_optionSome (budget_comp_linear (bitsGetD false)
-      (budget_prod hpre hvpos))) hb).of_enc_eq fun p => by
-      unfold srSymbol srVpos
-      by_cases h : p.fst.cfg.inputPos - 1 < p.fst.pre.length <;> simp [h]
-  have hin := budget_prod hcfg hsym
-  have hidx1 := budget_natSucc hidx
-  have hnext_done := encStreamRangeState_mk_budget hidx1 hbound
-    (budget_comp_linear (ComputableInSpace.delimit encNat) hidx1) (budget_const (Universal.init d))
-  have hnext_run := encStreamRangeState_mk_budget hidx hbound hpre (budget_comp_linear hn hin)
-  have hnext := (budget_ite (budget_comp_linear hh hcfg) hnext_done hnext_run).of_enc_eq
-    fun _ => rfl
-  have hemit := (budget_ite (budget_comp_linear hh hcfg) (budget_const [])
-    (budget_comp_linear he hin)).of_enc_eq fun _ => rfl
-  exact ⟨hq, hnext, hemit, hhlt, hfin⟩
+    budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.idx + 1)
+      (ComputableInSpace.delimit encNat) (by space)
+  refine ⟨?_, by dsimp only [srMachine]; space, by dsimp only [srMachine]; space,
+    by dsimp only [srMachine]; space, budget_const []⟩
+  have : ComputableInSpace (fun s : StreamRangeState => s.pre.length) encStreamRangeState encNat
+      (fun s => (encStreamRangeState s).length) :=
+    budget_comp_linear (f := StreamRangeState.pre) hbitsLen (by space)
+  dsimp only [srMachine]
+  space [srQuery, srVpos]
 
 private theorem srMachine_run_spec {α : Type} {encA : α ↪ List Bool}
     (d : Universal.Desc) (count : α → ℕ) (τ : α → ℕ → ℕ)
@@ -2101,10 +2095,6 @@ private theorem msfWeightLeStep_inSpace :
       (fun p => (encMSFReg p.fst).length + Nat.log2 (encWeightedGraphWeightBound p.snd).length) :=
     .refl _
   have hreg := budget_registers hcov
-  have hkc := fst' hreg
-  have hk := fst' hkc
-  have hcarry := snd' hkc
-  have hle := snd' hreg
   have hlen_log : ComputableInLogSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encWeightedGraphWeightBound p.snd).length)
@@ -5022,41 +5012,32 @@ private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
       WriterSpec.encStepIn encGate fun p => wBudget p.fst := by
   obtain ⟨hn, hi⟩ := svStepIn_projs
   obtain ⟨hM, hP, _, _, hcb, hss⟩ := svGeom_inSpace F
-  have ht := budget_natDiv (budget_natSub hi hM) hss
-  have hr := budget_natMod (budget_natSub hi hM) hss
+  have h2P := budget_natMul (budget_const 2) hP
+  have hi' := budget_natSub hi hM
+  have ht := budget_natDiv hi' hss
+  have hr := budget_natMod hi' hss
   have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
       (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
     encCREWIndex_mk_budget hn ht hp
-  have := budget_comp_linear F.inSpace_active (htri hr)
-  have := budget_comp_linear F.inSpace_condCell (htri hr)
+  have hstage0 := budget_ite (budget_natLt hi hn)
+    (binaryGate_inSpace .or hi hi) (budget_const (encB := encGate) (.const false, []))
+  have hact_r := budget_comp_linear F.inSpace_active (htri hr)
+  have hcw_r := svMemWire_inSpace F ht (budget_comp_linear F.inSpace_condCell (htri hr))
+  have hbr_fire := budget_ite hact_r (binaryGate_inSpace .or hcw_r hcw_r)
+    (budget_const (encB := encGate) (.const false, []))
   have hp_val := budget_natSub hr hP
-  have := budget_comp_linear F.inSpace_valOp (htri hp_val)
-  have := budget_comp_linear F.inSpace_arg1 (htri hp_val)
-  have := budget_comp_linear F.inSpace_arg2 (htri hp_val)
-  refine (?_ : ComputableInSpace (fun p =>
-      let n := p.fst.snd.fst
-      let i := p.fst.snd.snd
-      let M := F.memCells n
-      let P := F.numProcs n
-      let cb := svCellBlock P
-      let ss := svStageSize M P
-      if i < M then if i < n then (.or, [i, i]) else (.const false, [])
-      else
-        let t := (i - M) / ss
-        let r := (i - M) % ss
-        if r < P then
-          if F.active n t r then
-            let cw := svMemWire n M P t (F.condCell n t r)
-            (.or, [cw, cw])
-          else (.const false, [])
-        else if r < 2 * P then
-          let p' := r - P
-          crewOpGate (F.valOp n t p')
-            (svMemWire n M P t (F.arg1 n t p')) (svMemWire n M P t (F.arg2 n t p'))
-        else
-          svCellGate F n t ((r - 2 * P) / cb) ((r - 2 * P) % cb))
-      WriterSpec.encStepIn encGate fun p => wBudget p.fst).of_enc_eq fun _ => rfl
-  space
+  have hbr_val := crewOpGate_inSpace
+    (budget_comp_linear F.inSpace_valOp (htri hp_val))
+    (svMemWire_inSpace F ht (budget_comp_linear F.inSpace_arg1 (htri hp_val)))
+    (svMemWire_inSpace F ht (budget_comp_linear F.inSpace_arg2 (htri hp_val)))
+  have hu := budget_natSub hr h2P
+  have hcell_br := svCellGate_inSpace F ht (budget_natDiv hu hcb) (budget_natMod hu hcb)
+  have hbody := budget_ite (budget_natLt hr hP) hbr_fire
+    (budget_ite (budget_natLt hr h2P) hbr_val hcell_br)
+  refine (budget_ite (budget_natLt hi hM) hstage0 hbody).of_enc_eq fun x => ?_
+  congr 1
+  simp only [decide_eq_true_eq]
+  rfl
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInLogSpace (fun n => (⟨n, svCircuit F n⟩ : Σ n, Circuit signature n 1))

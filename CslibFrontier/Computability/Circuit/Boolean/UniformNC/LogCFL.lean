@@ -1646,9 +1646,8 @@ private theorem treeLeaves_inSpace {S : α → ℕ} (hS : ComputableInSpace S en
   refine budget_natPow_variable (budget_const 2) (treeHeight_inSpace hS) ⟨3 * c + 4, fun x => ?_⟩
   have hle : treeHeight (S x) ≤ c * (Bs x + 1) := by
     simpa only [treeHeight, maxFanIn, length_encNat_eq_size] using hc x
-  have hsize_le : (encNat (treeHeight (S x))).length ≤ treeHeight (S x) := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le_self _
+  have hsize_le : (encNat (treeHeight (S x))).length ≤ treeHeight (S x) :=
+    length_encNat_eq_size _ ▸ Nat.size_le_self _
   rw [show (encNat 2).length = 2 by decide]
   nlinarith
 
@@ -1693,6 +1692,14 @@ private theorem quadIdx_inSpace {S u v x y : α → ℕ}
     (hy : ComputableInSpace y encIn encNat Bs) :
     ComputableInSpace (fun a => quadIdx (S a) (u a) (v a) (x a) (y a)) encIn encNat Bs := by
   space [quadIdx]
+
+private theorem quadDecode_inSpace {S q : α → ℕ}
+    (hS : ComputableInSpace S encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs) :
+    ComputableInSpace (fun x => ((q x / S x) / S x) / S x) encIn encNat Bs ∧
+    ComputableInSpace (fun x => ((q x / S x) / S x) % S x) encIn encNat Bs ∧
+    ComputableInSpace (fun x => (q x / S x) % S x) encIn encNat Bs ∧
+    ComputableInSpace (fun x => q x % S x) encIn encNat Bs :=
+  ⟨by space, by space, by space, by space⟩
 
 @[local fun_prop]
 private theorem pWire_inSpace {n S r u v : α → ℕ}
@@ -1745,14 +1752,8 @@ private theorem gateCode_inSpace {n S R i : α → ℕ} {sp : ℕ → Spec}
   have := hpQ hu1 hv1
   have := hpT false hu1 hv1
   have := hpT true hu1 hv1
-  have hu2 : ComputableInSpace
-      (fun a => ((i a - S a * S a) / 6 / S a / S a) / S a) encIn encNat Bs := by space
-  have hv2 : ComputableInSpace
-      (fun a => ((i a - S a * S a) / 6 / S a / S a) % S a) encIn encNat Bs := by space
-  have hx2 : ComputableInSpace
-      (fun a => ((i a - S a * S a) / 6 / S a) % S a) encIn encNat Bs := by space
-  have hy2 : ComputableInSpace
-      (fun a => ((i a - S a * S a) / 6) % S a) encIn encNat Bs := by space
+  obtain ⟨hu2, hv2, hx2, hy2⟩ := quadDecode_inSpace hS
+    (by space : ComputableInSpace (fun a => (i a - S a * S a) / 6) encIn encNat Bs)
   have := hqQ1 hu2 hv2 hx2 hy2
   have := hqQ2 hu2 hv2 hx2 hy2
   have := hqT false false hu2 hv2 hx2 hy2
@@ -3066,14 +3067,8 @@ private theorem acOpTagArity_inSpace {n S R i : α → ℕ} {sp : ℕ → Balanc
   have := hpQ hu1 hv1
   have := hpT false hu1 hv1
   have := hpT true hu1 hv1
-  have hu2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6 / S x / S x) / S x) encIn encNat Bs := by space
-  have hv2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6 / S x / S x) % S x) encIn encNat Bs := by space
-  have hx2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6 / S x) % S x) encIn encNat Bs := by space
-  have hy2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6) % S x) encIn encNat Bs := by space
+  obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS
+    (by space : ComputableInSpace (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
   have := hqQ1 hu2 hv2 hx2 hy2
   have := hqQ2 hu2 hv2 hx2 hy2
   have := hqT false false hu2 hv2 hx2 hy2
@@ -3102,14 +3097,8 @@ private theorem acWireAt_inSpace {n S R i wIdx : α → ℕ} {sp : ℕ → Balan
     ComputableInSpace (fun x => acWireAt (n x) (S x) (R x) (sp (n x)) (i x) (wIdx x))
       encIn encNat Bs := by
   have := hpQ (u := fun x => i x / S x) (v := fun x => i x % S x) (by space) (by space)
-  have hu2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6 / S x / S x) / S x) encIn encNat Bs := by space
-  have hv2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6 / S x / S x) % S x) encIn encNat Bs := by space
-  have hx2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6 / S x) % S x) encIn encNat Bs := by space
-  have hy2 : ComputableInSpace
-      (fun x => ((i x - S x * S x) / 6) % S x) encIn encNat Bs := by space
+  obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS
+    (by space : ComputableInSpace (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
   have := hqQ1 hu2 hv2 hx2 hy2
   have := hqQ2 hu2 hv2 hx2 hy2
   space [acWireAt]
@@ -3280,13 +3269,12 @@ private theorem mem_LogCFL_contraction_spec {A : Language Bool}
       simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff])
   have hn := fst' (snd' hs)
-  have ht_sp := budget_natMul (budget_const At)
-    (budget_natPow (budget_natAdd hn (budget_const 1)) Dt)
   have hR_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => R p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    (budget_natMul (budget_const 6)
-      (log2_add_one_inSpace (budget_natAdd (budget_natMul (budget_const 4) ht_sp)
-        (budget_const 3)))).of_enc_eq fun _ => rfl
+      WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
+    have := log2_add_one_inSpace
+      (by space : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+        4 * (At * (p.1.2.1 + 1) ^ Dt) + 3) WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    space [R, tFn, roundsForSize]
   refine ⟨S, R, sp, Kr, fun n => surfBound_pos k _ _ n (sFn n),
     fun n => startSurfID_lt M' n (sFn n), hS_poly, hR_poly, hKr, fun n x => ?_,
     hn, snd' (snd' hs),
@@ -3367,8 +3355,8 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
   have hSlot_poly : PolynomiallyBounded fun n => acMaxSlot (S n) := by
     unfold acMaxSlot; fun_prop
   have hMS_sp := acMaxSlot_inSpace hS_sp
-  have hgi := budget_natDiv hidx hMS_sp
-  have hslot := budget_natMod hidx hMS_sp
+  have hgi : ComputableInSpace (fun p => p.1.2.2 / acMaxSlot (S p.1.2.1))
+      WriterSpec.encStepIn encNat fun p => wBudget p.1 := by space
   have hopAr_sp := acOpTagArity_inSpace (sp := sp) hn hS_sp hR_sp hgi hacc hpQ hpT hqQ1 hqQ2 hqT
   have hopTag_sp : ComputableInSpace (fun p => acOpTag p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
@@ -3376,12 +3364,6 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
   have harity_sp : ComputableInSpace (fun p => acArity p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := hopAr_sp.snd'
-  have hoN_sp := budget_ite (budget_natIsZero hopTag_sp) (budget_const 0)
-    (budget_ite (budget_natEq hopTag_sp (budget_const 1))
-      (budget_natAdd (budget_natMul (budget_const 2) harity_sp) (budget_const 1))
-      (budget_natAdd (budget_natMul (budget_const 2) harity_sp) (budget_const 2)))
-  have hwIdx_sp := budget_natSub hslot (budget_natAdd hoN_sp (budget_const 1))
-  have hwire_sp := acWireAt_inSpace (sp := sp) hn hS_sp hR_sp hgi hwIdx_sp hst hpQ hqQ1 hqQ2
   refine ⟨fun n => acCircuit n (S n) (R n) (sp n) (hS n) (hstart n),
     2 * Kr + 5, fun n => acNumGates (S n) (R n), fun n => acMaxSlot (S n),
     fun n => acOutWire n (S n) (R n),
@@ -3407,7 +3389,7 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
       dsimp only; nlinarith
     · rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
       exact Prod.ext (List.map_congr_left fun i _ => acGateCode_eq_spec n (S n) (R n) (sp n) i) rfl
-  · exact hwire_sp.of_enc_eq fun _ => by simp only [decide_eq_true_eq]
+  · exact acWireAt_inSpace (sp := sp) hn hS_sp hR_sp hgi (by space) hst hpQ hqQ1 hqQ2
 
 /-- **Non-uniform `LogCFL ⊆ AC¹`** (after [Venkateswaran][Venkateswaran1991]): every language
 decided by a logarithmic-space, polynomial-time `AuxPDA` (`Cslib.Complexity.LogCFL`

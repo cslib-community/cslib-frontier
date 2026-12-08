@@ -139,10 +139,9 @@ private theorem needCore_inSpace :
 /-- Requests have a native certificate linear in the actual encoded runtime state. -/
 theorem need_inSpace :
     ComputableInSpace (fun q : Params × State => need q.1.1 q.1.2.1 q.1.2.2 q.2)
-      encFullState (encSilentOption encNeed) (fun q => (encFullState q).length) := by
-  have := validBank_inSpace
-  have := needCore_inSpace
-  space [need]
+      encFullState (encSilentOption encNeed) (fun q => (encFullState q).length) :=
+  (budget_ite validBank_inSpace needCore_inSpace
+    (budget_const none)).of_enc_eq fun _ => rfl
 
 attribute [local fun_prop] checkedScaleBank_inSpace checkedAddBank_inSpace checkedSubBank_inSpace
   unitInv_inSpace

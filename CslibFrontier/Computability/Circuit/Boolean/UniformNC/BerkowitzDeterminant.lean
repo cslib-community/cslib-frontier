@@ -3749,11 +3749,10 @@ private theorem intMatDim_inSpace :
   let test : ℕ × ℕ → Bool := fun p => decide ((p.1 + 1) * (p.1 + 1) * (p.1 + 2) ≤ p.2)
   have hid : ComputableInSpace id encNat encNat (fun L => (encNat L).length) :=
     of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hp1 := budget_natSucc (fst encNat encNat)
-  have hp2 := budget_natAdd (fst encNat encNat) (budget_const 2)
   have htest : ComputableInSpace test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
-    (budget_natLe (budget_natMul (budget_natMul hp1 hp1) hp2) (snd encNat encNat)).weaken
+    (by space : ComputableInSpace test (encProd encNat encNat) encBool
+      fun p => (encProd encNat encNat p).length).weaken
       (.of_le_linear 2 2 fun p => by simp only [length_encProd]; omega)
   have hcount : ComputableInSpace (fun L => (List.range L).countP fun i => test (i, L))
       encNat encNat (fun L => (encNat L).length) :=
@@ -3763,10 +3762,8 @@ private theorem intMatDim_inSpace :
 
 private theorem detWordWidth_inSpace {n b : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => detWordWidth (n x) (b x)) encIn encNat Bs :=
-  budget_natAdd (budget_natMul hn
-    (budget_natAdd hb (budget_comp_linear natSize (budget_natAdd hn (budget_const 1)))))
-    (budget_const 2)
+    ComputableInSpace (fun x => detWordWidth (n x) (b x)) encIn encNat Bs := by
+  space [detWordWidth]
 
 end SpaceCertificates
 
@@ -4063,9 +4060,9 @@ private theorem berkDetPred_mem_LogspaceUniformNC_two
       WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
     detWordWidth_inSpace hdim_sp hbitW_sp
   have hval_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => valid p.1.2.1)
-      WriterSpec.encStepIn encBool fun p => wBudget p.1 :=
-    budget_boolAnd (budget_natLt (budget_const 0) stepIn_L_inSpace)
-      (budget_natEq (budget_natMul (budget_natMul hdim_sp hdim_sp) hstride_sp) stepIn_L_inSpace)
+      WriterSpec.encStepIn encBool fun p => wBudget p.1 := by
+    have := stepIn_L_inSpace
+    space [valid]
   have hbase_sp : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
         let L := p.1.2.1
@@ -4074,10 +4071,8 @@ private theorem berkDetPred_mem_LogspaceUniformNC_two
         let W := width L
         baseBitGate L ((i - baseOff) / W / n) ((i - baseOff) / W % n) ((i - baseOff) % W))
       WriterSpec.encStepIn encGate fun p => wBudget p.1 := by
-    have hrem := budget_natSub stepIn_i_inSpace (budget_const baseOff)
-    have hpair := budget_natDiv hrem hW_sp
-    exact hbase_body (budget_natDiv hpair hdim_sp) (budget_natMod hpair hdim_sp)
-      (budget_natMod hrem hW_sp)
+    have := stepIn_i_inSpace
+    exact hbase_body (by space) (by space) (by space)
   have hdim_pos : ∀ L, valid L = true → 1 ≤ dim L := fun L hv => by
     simp only [valid, decide_eq_true_eq] at hv
     exact pos_of_sq_mul_eq hv.1 hv.2
@@ -4220,11 +4215,7 @@ private theorem boolMat_LogspaceUniformNC_helper (isZero : Bool) :
             (fun l => evalW (berkGates L n W bg) x (detOutWire L n W l)) hW).symm
       · exact detZeroOut_eval hn hW hwf x)
     hdim_sp (budget_const 1) (budget_const 1)
-    (fun hu hv hl => by
-      have hw := budget_natAdd (budget_natMul hu hdim_sp) hv
-      simpa only [boolBaseBitGate, decide_eq_true_eq] using
-        budget_ite (budget_natEq hl (budget_const 0)) (binaryGate_inSpace .or hw hw)
-          (budget_const (encB := encGate) (Op.const false, [])))
+    (fun hu hv hl => by space [boolBaseBitGate])
     (by
       cases isZero
       · exact detOutWire_inSpace stepIn_L_inSpace hdim_sp hW_sp (budget_const 0)
@@ -4280,10 +4271,7 @@ private theorem signedMat_LogspaceUniformNC_helper (Lang : Language Bool) (dim :
           (fun l => evalW (berkGates L n W bg) x (detOutWire L n W l)) hW).symm
       · exact detZeroOut_eval hn hW hwf x)
     hdim_sp hbitW_sp (budget_natAdd hbitW_sp (budget_const 1))
-    (fun hu hv hl => by
-      have hw := budget_natAdd (budget_natMul (budget_natAdd (budget_natMul hu hdim_sp) hv)
-        (budget_natAdd hbitW_sp (budget_const 1))) (budget_natMin hl hbitW_sp)
-      simpa only [signedBaseBitGate] using binaryGate_inSpace .or hw hw)
+    (fun hu hv hl => by space [signedBaseBitGate])
     (by
       cases isZero
       · exact detNonnegOutWire_inSpace stepIn_L_inSpace hdim_sp hW_sp
