@@ -460,12 +460,12 @@ def FinRankMatroid.toMatroid {E : Type u} [Fintype E] [DecidableEq E]
   E := Set.univ
   IsBase S := ∃ B : Finset E, (B : Set E) = S ∧ M.IsBase B
   Indep S := ∃ I : Finset E, (I : Set E) = S ∧ M.Indep I
-  indep_iff' I := by exact M.toMatroid_indep_iff' I
+  indep_iff' := M.toMatroid_indep_iff'
   exists_isBase := by
     obtain ⟨B, hB, _⟩ := exists_isBase_superset M M.rk_empty
     exact ⟨(B : Set E), B, rfl, hB⟩
-  isBase_exchange := by exact M.toMatroid_isBase_exchange
-  maximality := by exact M.toMatroid_maximality
+  isBase_exchange := M.toMatroid_isBase_exchange
+  maximality := M.toMatroid_maximality
   subset_ground _ _ := Set.subset_univ _
 
 /-- `M.toMatroid` has ground set `Set.univ` and agrees with `M.Indep` and `M.IsBase` on finite

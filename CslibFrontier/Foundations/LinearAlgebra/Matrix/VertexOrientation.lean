@@ -64,18 +64,24 @@ private theorem pivotBasis_mem_erase {T₁ T₂ : Finset κ} (e₁ : ι ≃ T₁
 omit [DecidableEq ι] in
 private theorem pivotBasis_mem_T1 {T₁ T₂ : Finset κ} {l l' : κ}
     (herase : T₁.erase l = T₂.erase l') (y : T₂) (hy : (y : κ) ≠ l') :
-    (y : κ) ∈ T₁ := by
-  have hmem : (y : κ) ∈ T₂.erase l' := Finset.mem_erase.2 ⟨hy, y.property⟩
-  rw [← herase] at hmem
-  exact (Finset.mem_erase.1 hmem).2
+    (y : κ) ∈ T₁.erase l := by
+  rw [herase]
+  exact Finset.mem_erase.2 ⟨hy, y.property⟩
+
+private abbrev pivotBasisToFun {T₁ T₂ : Finset κ} (e₁ : ι ≃ T₁) {l l' : κ}
+    (hl : l ∈ T₁) (hl' : l' ∈ T₂) (herase : T₁.erase l = T₂.erase l') (i : ι) : T₂ :=
+  if hi : i = e₁.symm ⟨l, hl⟩ then ⟨l', hl'⟩
+  else ⟨(e₁ i : κ), (Finset.mem_erase.1 (pivotBasis_mem_erase e₁ hl herase hi)).2⟩
+
+private abbrev pivotBasisInvFun {T₁ T₂ : Finset κ} (e₁ : ι ≃ T₁) {l l' : κ}
+    (hl : l ∈ T₁) (herase : T₁.erase l = T₂.erase l') (y : T₂) : ι :=
+  if hy : (y : κ) = l' then e₁.symm ⟨l, hl⟩
+  else e₁.symm ⟨(y : κ), (Finset.mem_erase.1 (pivotBasis_mem_T1 herase y hy)).2⟩
 
 private theorem pivotBasisEquiv_left_inv {T₁ T₂ : Finset κ} (e₁ : ι ≃ T₁) {l l' : κ}
     (hl : l ∈ T₁) (hl' : l' ∈ T₂) (herase : T₁.erase l = T₂.erase l') (i : ι) :
-    (let y : T₂ :=
-      if hi : i = e₁.symm ⟨l, hl⟩ then ⟨l', hl'⟩
-      else ⟨(e₁ i : κ), (Finset.mem_erase.1 (pivotBasis_mem_erase e₁ hl herase hi)).2⟩
-    if hy : (y : κ) = l' then e₁.symm ⟨l, hl⟩
-    else e₁.symm ⟨(y : κ), pivotBasis_mem_T1 herase y hy⟩) = i := by
+    pivotBasisInvFun e₁ hl herase (pivotBasisToFun e₁ hl hl' herase i) = i := by
+  dsimp only [pivotBasisToFun, pivotBasisInvFun]
   by_cases hi : i = e₁.symm ⟨l, hl⟩
   · simp [hi]
   · have hne' : (e₁ i : κ) ≠ l' := (Finset.mem_erase.1 (pivotBasis_mem_erase e₁ hl herase hi)).1
@@ -83,22 +89,18 @@ private theorem pivotBasisEquiv_left_inv {T₁ T₂ : Finset κ} (e₁ : ι ≃ 
 
 private theorem pivotBasisEquiv_right_inv {T₁ T₂ : Finset κ} (e₁ : ι ≃ T₁) {l l' : κ}
     (hl : l ∈ T₁) (hl' : l' ∈ T₂) (herase : T₁.erase l = T₂.erase l') (y : T₂) :
-    (let i : ι :=
-      if hy : (y : κ) = l' then e₁.symm ⟨l, hl⟩
-      else e₁.symm ⟨(y : κ), pivotBasis_mem_T1 herase y hy⟩
-    if hi : i = e₁.symm ⟨l, hl⟩ then ⟨l', hl'⟩
-    else ⟨(e₁ i : κ), (Finset.mem_erase.1 (pivotBasis_mem_erase e₁ hl herase hi)).2⟩) = y := by
+    pivotBasisToFun e₁ hl hl' herase (pivotBasisInvFun e₁ hl herase y) = y := by
+  dsimp only [pivotBasisToFun, pivotBasisInvFun]
   by_cases hy : (y : κ) = l'
   · simp only [hy, ↓reduceDIte]
     exact Subtype.ext hy.symm
-  · have hne : e₁.symm ⟨(y : κ), pivotBasis_mem_T1 herase y hy⟩ ≠ e₁.symm ⟨l, hl⟩ := by
+  · have hmem := pivotBasis_mem_T1 herase y hy
+    have hne : e₁.symm ⟨(y : κ), (Finset.mem_erase.1 hmem).2⟩ ≠ e₁.symm ⟨l, hl⟩ := by
       intro heq
-      have hval : (e₁ (e₁.symm ⟨(y : κ), pivotBasis_mem_T1 herase y hy⟩) : κ) =
+      have hval : (e₁ (e₁.symm ⟨(y : κ), (Finset.mem_erase.1 hmem).2⟩) : κ) =
           (e₁ (e₁.symm ⟨l, hl⟩) : κ) :=
         congrArg (fun z : T₁ => (z : κ)) (congrArg e₁ heq)
       simp only [Equiv.apply_symm_apply] at hval
-      have hmem : (y : κ) ∈ T₂.erase l' := Finset.mem_erase.2 ⟨hy, y.property⟩
-      rw [← herase] at hmem
       exact (Finset.mem_erase.1 hmem).1 hval
     simp [hy, hne]
 
@@ -106,12 +108,8 @@ private theorem pivotBasisEquiv_right_inv {T₁ T₂ : Finset κ} (e₁ : ι ≃
 `l' ∈ T₂` in an enumeration `e₁ : ι ≃ T₁`. -/
 def pivotBasisEquiv {T₁ T₂ : Finset κ} (e₁ : ι ≃ T₁) {l l' : κ}
     (hl : l ∈ T₁) (hl' : l' ∈ T₂) (herase : T₁.erase l = T₂.erase l') : ι ≃ T₂ where
-  toFun i :=
-    if hi : i = e₁.symm ⟨l, hl⟩ then ⟨l', hl'⟩
-    else ⟨(e₁ i : κ), (Finset.mem_erase.1 (pivotBasis_mem_erase e₁ hl herase hi)).2⟩
-  invFun y :=
-    if hy : (y : κ) = l' then e₁.symm ⟨l, hl⟩
-    else e₁.symm ⟨(y : κ), pivotBasis_mem_T1 herase y hy⟩
+  toFun := pivotBasisToFun e₁ hl hl' herase
+  invFun := pivotBasisInvFun e₁ hl herase
   left_inv := pivotBasisEquiv_left_inv e₁ hl hl' herase
   right_inv := pivotBasisEquiv_right_inv e₁ hl hl' herase
 

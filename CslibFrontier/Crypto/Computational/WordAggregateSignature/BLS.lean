@@ -499,13 +499,23 @@ private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePai
   exact ((hparamEq.bool_and' hlenEq).bool_and' his0).bool_and'
     (ComputableInPolyTime.beq hfold hrhs)
 
+private noncomputable abbrev blsBaseKeyGen (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) : ProbComp (List Bool × List Bool) := do
+  let dn := d n
+  let α ← P.G₀.sampleExp n dn
+  let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
+  return (encProd encUnary encBits (n, pkWord), encProd encUnary encNat (n, α))
+
+private noncomputable abbrev blsBaseSign (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (sk msg : List Bool) :
+    ProbComp (List Bool) :=
+  let dec := (Decoder.unary.pair Decoder.nat).decode sk
+  let dn := d dec.fst
+  pure (P.G₀.smul (dn, dec.snd, P.G₀.encode dn (H dn msg)))
+
 private theorem blsBase_keyGen_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
-    IsPPTOn encUnary (encProd encBits encBits) fun n => do
-      let dn := d n
-      let α ← P.G₀.sampleExp n dn
-      let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
-      return (encProd encUnary encBits (n, pkWord), encProd encUnary encNat (n, α)) := by
+    IsPPTOn encUnary (encProd encBits encBits) (blsBaseKeyGen P d) := by
   have hS : IsPPTOn encUnary encNat fun n => P.G₀.sampleExp n (d n) :=
     P.G₀.isPPTOn_sampleExp .id' hd
   refine hS.bind_with ?_
@@ -521,10 +531,7 @@ private theorem blsBase_sign_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ �
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
     (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
       (encProd P.G₀.encDesc encBits) encBits) :
-    IsPPTOn (encProd encBits encBits) encBits fun p =>
-      let dec := (Decoder.unary.pair Decoder.nat).decode p.1
-      let dn := d dec.fst
-      pure (P.G₀.smul (dn, dec.snd, P.G₀.encode dn (H dn p.2))) := by
+    IsPPTOn (encProd encBits encBits) encBits fun p => blsBaseSign P d H p.1 p.2 := by
   have := hd
   have hh : ComputableInPolyTime (fun p : List Bool × List Bool =>
       P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
@@ -544,17 +551,8 @@ private theorem blsBase_sign_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ �
 
 private theorem blsBase_verify_sign (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
-    (n : ℕ) (pk sk : List Bool)
-    (hkeys : (pk, sk) ∈ (do
-      let dn := d n
-      let α ← P.G₀.sampleExp n dn
-      let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
-      return (encProd encUnary encBits (n, pkWord), encProd encUnary encNat (n, α))).eval.support)
-    (msg sig : List Bool)
-    (hsig : sig ∈ (let dec := (Decoder.unary.pair Decoder.nat).decode sk
-      let dn := d dec.fst
-      (pure (P.G₀.smul (dn, dec.snd, P.G₀.encode dn (H dn msg))) :
-        ProbComp (List Bool))).eval.support) :
+    (n : ℕ) (pk sk : List Bool) (hkeys : (pk, sk) ∈ (blsBaseKeyGen P d n).eval.support)
+    (msg sig : List Bool) (hsig : sig ∈ (blsBaseSign P d H sk msg).eval.support) :
     blsBaseVerify P d H pk msg sig = true := by
   supp_cases hkeys with ⟨α, _, rfl, rfl⟩
   have hdecSk : (Decoder.unary.pair Decoder.nat).decode (encProd encUnary encNat (n, α)) =
@@ -585,15 +583,8 @@ noncomputable def blsBase (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
     (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
       (encProd P.G₀.encDesc encBits) encBits) :
     WordSignatureScheme where
-  keyGen n := do
-    let dn := d n
-    let α ← P.G₀.sampleExp n dn
-    let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
-    return (encProd encUnary encBits (n, pkWord), encProd encUnary encNat (n, α))
-  sign sk msg :=
-    let dec := (Decoder.unary.pair Decoder.nat).decode sk
-    let dn := d dec.fst
-    pure (P.G₀.smul (dn, dec.snd, P.G₀.encode dn (H dn msg)))
+  keyGen := blsBaseKeyGen P d
+  sign := blsBaseSign P d H
   verify := blsBaseVerify P d H
   keyGen_ppt := blsBase_keyGen_ppt P d hd
   sign_ppt := blsBase_sign_ppt P d hd H hH

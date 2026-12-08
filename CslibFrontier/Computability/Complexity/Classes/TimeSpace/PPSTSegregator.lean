@@ -446,12 +446,7 @@ private theorem scheduleMultiPushdownGraph_inDeg_le_one {k q : ℕ} (σ : Schedu
 `1 + 2 * ℓ` and `2 + 2 * ℓ` are the right- and left-excursion return edges on work tape `ℓ`. -/
 def scheduleMultiPushdownGraph {k q : ℕ} (σ : Schedule k q) :
     MultiPushdownGraph (2 * k + 1) q where
-  edge a u v :=
-    if h0 : a.val = 0 then u.val + 1 = v.val
-    else
-      let ℓ : Fin k := ⟨(a.val - 1) / 2, by have := a.isLt; omega⟩
-      let η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
-      u.val + 1 < v.val ∧ ∃ η', prevSlot σ v ℓ η = some (u, η')
+  edge := scheduleEdge σ
   nonCrossing := scheduleMultiPushdownGraph_nonCrossing σ
   inDeg_le_one := scheduleMultiPushdownGraph_inDeg_le_one σ
 
@@ -459,7 +454,7 @@ def scheduleMultiPushdownGraph {k q : ℕ} (σ : Schedule k q) :
 theorem scheduleMultiPushdownGraph_adj_of_succ {k q : ℕ} (σ : Schedule k q)
     {u v : Fin q} (h : u.val + 1 = v.val) :
     (scheduleMultiPushdownGraph σ).Adj u v :=
-  ⟨⟨0, by omega⟩, by simp [scheduleMultiPushdownGraph, h]⟩
+  ⟨⟨0, by omega⟩, by simp [scheduleMultiPushdownGraph, scheduleEdge, h]⟩
 
 /-- Every HPV window dependency `prevSlot σ v ℓ η = some (u, η')` is an edge of
 `scheduleMultiPushdownGraph σ`. -/
@@ -473,7 +468,8 @@ theorem scheduleMultiPushdownGraph_adj_of_prevSlot {k q : ℕ} (σ : Schedule k 
   · have hgap : u.val + 1 < v.val := by omega
     fin_cases η
     · refine ⟨⟨1 + 2 * ℓ.val, by omega⟩, ?_⟩
-      simp only [scheduleMultiPushdownGraph, show 1 + 2 * ℓ.val ≠ 0 by omega, ↓reduceDIte]
+      simp only [scheduleMultiPushdownGraph, scheduleEdge, show 1 + 2 * ℓ.val ≠ 0 by omega,
+        ↓reduceDIte]
       have hdiv : (1 + 2 * ℓ.val - 1) / 2 = ℓ.val := by omega
       have hmod : (1 + 2 * ℓ.val - 1) % 2 = 0 := by omega
       simp only [hmod, ↓reduceIte]
@@ -482,7 +478,8 @@ theorem scheduleMultiPushdownGraph_adj_of_prevSlot {k q : ℕ} (σ : Schedule k 
       exact Fin.ext hdiv
     · exact absurd (prevSlot_one_eq_pred σ hprev) hadj
     · refine ⟨⟨2 + 2 * ℓ.val, by omega⟩, ?_⟩
-      simp only [scheduleMultiPushdownGraph, show 2 + 2 * ℓ.val ≠ 0 by omega, ↓reduceDIte]
+      simp only [scheduleMultiPushdownGraph, scheduleEdge, show 2 + 2 * ℓ.val ≠ 0 by omega,
+        ↓reduceDIte]
       have hdiv : (2 + 2 * ℓ.val - 1) / 2 = ℓ.val := by omega
       have hmod : (2 + 2 * ℓ.val - 1) % 2 ≠ 0 := by omega
       simp only [hmod, ↓reduceIte]

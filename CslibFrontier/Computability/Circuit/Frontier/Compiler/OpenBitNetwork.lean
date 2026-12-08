@@ -132,11 +132,7 @@ public noncomputable def openGraphNetwork :
   src e := .inl (src e)
   tgt e := .inl (tgt e)
   site := graphSite c
-  tensor v α z := match v with
-    | .inl v =>
-      ((network c I fun o => {z (.inr o)}).toTensorNetwork R
-        (fun i => z (.inl i))).tensor v α
-    | .inr _ => 1
+  tensor := openGraphNetworkTensor c I R
   tensor_congr v α β h := by
     funext z
     cases v with
@@ -213,8 +209,8 @@ public theorem openGraphNetwork_weight [Fintype (Vertex c)] (z : (Fin n ⊕ Fin 
       then 1 else 0 := by
   classical
   rw [Fintype.prod_sum_type]
-  simp only [openGraphNetwork, Finset.prod_const_one, mul_one, Network.toTensorNetwork,
-    Fintype.prod_boole]
+  simp only [openGraphNetwork, openGraphNetworkTensor, Finset.prod_const_one, mul_one,
+    Network.toTensorNetwork, Fintype.prod_boole]
   refine if_congr ?_ rfl rfl
   simpa only [Network.Satisfies, Set.mem_singleton_iff] using
     (satisfies_iff (c := c) (I := I) (Acc := fun o => {z (.inr o)})

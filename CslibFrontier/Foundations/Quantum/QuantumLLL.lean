@@ -332,16 +332,13 @@ theorem iInf_liftSubspace {ι : Type*} (I : Finset ι) (S : ι → Finset (Fin n
 
 private theorem combineSplit_restrict_compl (S : Finset (Fin n)) (u : S → Fin q)
     (w : (Sᶜ : Finset (Fin n)) → Fin q) :
-    (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val) = w := by
-  funext i
-  have hi : i.val ∉ S := Finset.mem_compl.mp i.property
-  simp only [combineSplit, hi, dite_false]
+    (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val) = w :=
+  congrArg Prod.snd ((splitEquiv S).right_inv (u, w))
 
 private theorem combineSplit_restrict_mem (S : Finset (Fin n)) (u : S → Fin q)
     (w : (Sᶜ : Finset (Fin n)) → Fin q) :
-    (fun i : S => combineSplit S u w i.val) = u := by
-  funext i
-  simp only [combineSplit, i.property, dite_true]
+    (fun i : S => combineSplit S u w i.val) = u :=
+  congrArg Prod.fst ((splitEquiv S).right_inv (u, w))
 
 private theorem liftSubspaceEquiv_invFun_mem (S : Finset (Fin n))
     (W : Submodule ℂ ((S → Fin q) → ℂ)) (g : ((Sᶜ : Finset (Fin n)) → Fin q) → W) :

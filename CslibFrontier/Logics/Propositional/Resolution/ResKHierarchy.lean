@@ -1152,9 +1152,6 @@ private abbrev liftDuplicatorMem {V : Type*} [DecidableEq V] {k W : ℕ} {φ : C
       xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (τ (v, (ω v).freeCoord)))
       (d.image Prod.fst)
 
-private theorem liftDuplicatorStrategy_xor_cancel (a b : Bool) : xor a (xor a b) = b := by
-  cases a <;> cases b <;> rfl
-
 private theorem liftDuplicatorStrategy_nonempty {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
     (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k) :
     ∃ τ d, liftDuplicatorMem S ω τ d := by
@@ -1167,7 +1164,7 @@ private theorem liftDuplicatorStrategy_nonempty {V : Type*} [DecidableEq V] {k W
       simp
     have heq : (fun v => xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits)
         (xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (σ v))) = σ :=
-      funext fun v => liftDuplicatorStrategy_xor_cancel _ _
+      funext fun v => Bool.bne_self_left _ _
     rw [himg, heq]
     exact hSd
 
@@ -1199,7 +1196,7 @@ private theorem liftDuplicatorStrategy_extend {V : Type*} [DecidableEq V] {k W :
         simp only [τ', hmem, ↓reduceIte]
         exact (hσ'_agree u hu_img).symm
       · simp only [τ', hmem, ↓reduceIte]
-        exact liftDuplicatorStrategy_xor_cancel _ _
+        exact Bool.bne_self_left _ _
     rw [hfun_eq]
     exact hS'
   exact ⟨τ', hτ'_agree, (Finset.card_insert_le _ _).trans hlt, hS'_τ'⟩
@@ -1220,7 +1217,7 @@ private theorem liftDuplicatorStrategy_not_falsifies {V : Type*} [DecidableEq V]
   simp only [projectedLiteral]
   dsimp only at heq
   rw [← heq]
-  exact (liftDuplicatorStrategy_xor_cancel _ _).symm
+  exact (Bool.bne_self_left _ _).symm
 
 /-- **Deterministic `DuplicatorStrategy` preservation**: for every outcome `ω : V → BlockSample k`,
 any `W`-pebble `DuplicatorStrategy` for `φ` lifts directly to a `W`-pebble `DuplicatorStrategy`
