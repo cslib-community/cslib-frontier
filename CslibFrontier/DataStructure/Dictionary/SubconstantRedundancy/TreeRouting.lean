@@ -213,6 +213,15 @@ def childNodeEquiv (ℓ : ℕ) :
     Fin (P.numNodes ℓ) × Fin (2 ^ P.branchBits ℓ) ≃ Fin (P.numNodes (ℓ + 1)) :=
   finProdFinEquiv.trans (finCongr (P.numNodes_succ ℓ).symm)
 
+/-- Value formula for `childNodeEquiv`. -/
+theorem val_childNodeEquiv (ℓ : ℕ) (p : Fin (P.numNodes ℓ))
+    (b : Fin (2 ^ P.branchBits ℓ)) :
+    (P.childNodeEquiv ℓ (p, b)).val = (p.val <<< P.branchBits ℓ) + b.val := by
+  have h : (P.childNodeEquiv ℓ (p, b)).val = (finProdFinEquiv (p, b)).val := rfl
+  rw [h, finProdFinEquiv_apply_val, Nat.shiftLeft_eq]
+  dsimp only
+  ring
+
 /-- Parent node of `u : Fin (P.numNodes (ℓ + 1))` at level `ℓ`. -/
 def parentNode (ℓ : ℕ) (u : Fin (P.numNodes (ℓ + 1))) : Fin (P.numNodes ℓ) :=
   ((P.childNodeEquiv ℓ).symm u).1

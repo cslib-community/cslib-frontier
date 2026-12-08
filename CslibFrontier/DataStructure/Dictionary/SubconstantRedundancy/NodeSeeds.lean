@@ -230,6 +230,30 @@ noncomputable def routerRound (ℓ : ℕ) :
       (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ))
       (P.routerRightUniv ℓ) (P.branchBits ℓ) seed
 
+/-- Evaluation formula for `P.routerRound` in the double-tabulation regime. -/
+@[simp]
+theorem routerRound_doubleTab (ℓ : ℕ) (h : P.usesDoubleTabRouter ℓ)
+    (seed : P.LargeRouterSeed ℓ) (x : Fin (P.routerRightUniv ℓ)) :
+    P.routerRound ℓ (.doubleTab h seed) x =
+      FeistelPerm.childRouterRound
+        (FeistelPerm.childRouterChars P.epsInv)
+        (FeistelPerm.childRouterRep P.epsInv P.alphaInv)
+        (FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+          (P.routerRightUniv ℓ))
+        (P.branchBits ℓ) (P.routerRightUniv ℓ) seed x := by
+  rfl
+
+/-- Evaluation formula for `P.routerRound` in the small-node trinomial regime. -/
+@[simp]
+theorem routerRound_trinomial (ℓ : ℕ) (h : ¬ P.usesDoubleTabRouter ℓ)
+    (seed : P.SmallRouterSeed ℓ) (x : Fin (P.routerRightUniv ℓ)) :
+    P.routerRound ℓ (.trinomial h seed) x =
+      trinomialPolyHash
+        (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
+        (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ))
+        (P.routerRightUniv ℓ) (P.branchBits ℓ) seed x := by
+  rfl
+
 /-- Below `childRouterThreshold`, evaluating `routerRound` on a `.trinomial` seed equals evaluating
 `trinomialPolyHash` at the static degree `smallRouterMaxDegree P.epsInv P.alphaInv` on
 `padSmallRouterSeed ℓ seed`. -/
