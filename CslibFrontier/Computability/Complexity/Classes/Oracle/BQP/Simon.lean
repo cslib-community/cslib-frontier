@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonCircuit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Classical
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
