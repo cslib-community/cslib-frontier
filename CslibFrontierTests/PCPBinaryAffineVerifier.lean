@@ -163,9 +163,7 @@ private theorem gf8Roots (includeLabel : Bool) :
   simp [polyOfBits_nil]
 
 private theorem gf8Card : Nat.card GF8 = 8 := by
-  rw [Nat.card_congr (BinaryField.modulusBasis reedSolomonInput.modulusTail).equivFun.toEquiv,
-    Nat.card_fun, Nat.card_fin, Nat.card_eq_fintype_card, ZMod.card]
-  rfl
+  exact BinaryField.natCard_adjoinRoot_append_true reedSolomonInput.modulusTail
 
 -- A nonzero constant labeling solves the constraint X₀ + 1 at the root 0. The public
 -- completeness theorem supplies one accepting oracle for the canonical paired verifier.

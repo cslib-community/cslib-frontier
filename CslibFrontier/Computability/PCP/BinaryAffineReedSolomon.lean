@@ -18,6 +18,7 @@ import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -302,10 +303,6 @@ local notation "g" => polyOfBits (BinaryAffineVerifierInput.modulusTail p ++ [tr
 local notation "F" => AdjoinRoot g
 local notation "B" => BinaryField.modulusBasis (BinaryAffineVerifierInput.modulusTail p)
 
-private theorem natCard_affineField : Nat.card F = 2 ^ (p).modulusTail.length := by
-  rw [Nat.card_congr (B).equivFun.toEquiv, Nat.card_fun, Nat.card_fin,
-    Nat.card_eq_fintype_card, ZMod.card]
-
 private theorem run_canonicalPairedVerifier_eq [fieldFact : Fact (Irreducible g)]
     (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool)
     (hroots : ((p).roots.map (AdjoinRoot.mk g ∘ polyOfBits)).Nodup) :
@@ -330,7 +327,8 @@ private theorem run_canonicalPairedVerifier_eq [fieldFact : Fact (Irreducible g)
     run_binaryAffineRandomCheck _ _ _ (fun _ : Unit => canonicalPreparation p)
       _ _ () reply (by exact hroots)]
   simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, listSingles_eq_basisWords B,
-    ← hrootCount, nativeCutoff, ← natCard_affineField prepare a, Function.comp_def]
+    ← hrootCount, nativeCutoff, ← BinaryField.natCard_adjoinRoot_append_true (p).modulusTail,
+    Function.comp_def]
 
 /-- For a nonempty set of vanishing points and a satisfying labeling polynomial of degree
 at most `|H| - 1`, there is a fixed oracle that makes the canonical paired affine verifier
@@ -366,7 +364,7 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
     exists_affineComparisonAndQuotient constraint scale offset H hH labeling hlabel
       haddress hanswer hzero
   have hw : 2 ≤ (p).modulusTail.length := by
-    rw [natCard_affineField prepare a] at hlabelCutoff
+    rw [BinaryField.natCard_adjoinRoot_append_true (p).modulusTail] at hlabelCutoff
     by_contra! hwidth
     have hsmall := Nat.pow_le_pow_right (by decide : 0 < 2)
       (show (p).modulusTail.length ≤ 1 by omega)
@@ -480,9 +478,6 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
     (k * answerBound * (H.card - 1))
   let word (data : PairedChannel) (x : F) :=
     BinaryField.fieldOfBits B (reply (data, BinaryField.fieldBits B x))
-  have hdist (data : PairedChannel) (f : F[X]) :
-      Nat.card {x : F | word data x ≠ f.eval x} = hammingDist (word data) f.eval := by
-    simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, Set.mem_ofPred_eq, hammingDist]
   have hmain := @binaryAffineRandomCheck_rejection_ge_of_subcheck_agreement _ Unit
     labelChannel (.inr (.inl ())) quotientChannel (fun _ => prepared)
     labelCheck quotientCheck () fieldFact fieldFintype answerBound bound.toReal bound.toReal
@@ -507,7 +502,7 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
     apply hlabelBound
     intro f hf
     change Nat.card F ≤ (200 + 10 * k) * Nat.card {x : F | word labelChannel x ≠ f.eval x}
-    erw [hdist labelChannel f, Nat.card_eq_fintype_card]
+    erw [natCard_ne_eq_hammingDist (word labelChannel) f.eval, Nat.card_eq_fintype_card]
     refine (hfar f.eval (Code.eval_mem_reedSolomon id hf)).le.trans ?_
     rw [← Nat.mul_assoc]
     exact Nat.mul_le_mul_right _ (show 10 * k ≤ 200 + 10 * k by omega)
@@ -515,7 +510,7 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
     apply hquotientBound
     intro f hf
     change Nat.card F ≤ (200 + 10 * k) * Nat.card {x : F | word quotientChannel x ≠ f.eval x}
-    erw [hdist quotientChannel f, Nat.card_eq_fintype_card]
+    erw [natCard_ne_eq_hammingDist (word quotientChannel) f.eval, Nat.card_eq_fintype_card]
     have hf' := hfar f.eval (Code.eval_mem_reedSolomon id hf)
     change (1 / 200 : ℝ) ≤ (hammingDist (word quotientChannel) f.eval : ℝ) / Fintype.card F at hf'
     have hpos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
