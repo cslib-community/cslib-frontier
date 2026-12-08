@@ -9,41 +9,51 @@ module
 
 public import CslibFrontier.Crypto.Computational.Stretch
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Probability.PMF.Bind
+import Mathlib.Data.Finset.Image
 
 /-!
-# Conditional concrete `(t, ε)` security steps for polynomial PRG stretch
+# Concrete hybrid step, zero-expansion boundary, and exhaustive breaks for PRG stretch
 
-This module lifts the exact hybrid loss (`PRGStretch.advantage_eq`) and linear bound
-(`PRGStretch.advantage_le`) of `CslibFrontier.Crypto.Computational.Stretch` into
-`Game.IndistinguishableWithin`, without modifying existing source files or introducing new hardness
-assumption predicates.
+Concrete finite-resource properties for polynomial PRG stretch `Cslib.Crypto.PRGStretch.stretch`
+([Barak2016PRG], Chapter 3):
 
-The one-bit generator `generator` maps `n`-bit seeds to `(n + 1)`-bit outputs (`hlen`), matching
-the ideal distribution `BitString.uniformList (n + 1)` on challenges of length at most `n + 1`
-(`Game.WithinTimeUpTo encBool (fun n => n + 1)`), while `stretch generator count` produces
-`(n + count n)`-bit outputs matching `Game.WithinTimeUpTo encBool (fun n => n + count n)`. Running
-`count n` seed expansions loses the dyadic sampling range `2 ^ (Nat.log 2 (count n) + 1)` of the
-hop reduction `PRGStretch.reduction` (`≤ 2 * count n` when `0 < count n`; [B. Barak,
-*CS 127: Pseudorandomness*, Chapter 3 ("Pseudorandom generators", length extension)][Barak2016PRG]).
-These are **conditional reduction steps**: the halting-time transfer from `adversary` to
-`PRGStretch.reduction generator count adversary` is taken explicitly (`ht` or `hred`). Because
-pointwise transition-only `Game.WithinTimeUpTo` budgets admit per-parameter lookup machines
-distinguishing an `(n + 1)`-bit PRG output from uniform with constant advantage without code-size
-accounting (#5285), no asymptotic `PseudorandomGenerator` recovery is claimed from pointwise
-`Game.WithinTimeUpTo` premises.
+* **Zero-expansion boundary (`PRGStretch.indistinguishableWithin_stretch_zero`)**: at any parameter
+  `n` with `count n = 0`, `stretch generator count` has distinguishing advantage `0` against
+  `uniformList n` over arbitrary resource predicates `{Within}`.
+* **Exhaustive seed-range lower bound (`PRGStretch.exhaustiveSeedDistinguisher`,
+  `PRGStretch.exhaustiveSeedDistinguisher_advantage_ge`)**: for every deterministic `generator` and
+  `count`, checking whether `word` lies in `{iterate generator n (count n) s | s ∈ {0,1}ⁿ}` achieves
+  distinguishing advantage at least `1 - (2 : ℝ≥0)⁻¹ ^ count n` (at least `2⁻¹` whenever
+  `1 ≤ count n`), proving concretely why computational bounds on `{Within}` are unavoidable for
+  positive stretch.
+* **Concrete-to-asymptotic recovery (`PseudorandomGenerator.of_indistinguishableWithin`)**: lift any
+  concrete `Game.IndistinguishableWithin` bound for `generatorEnsemble generator` against
+  `uniformList ∘ length` along a `PolyResource` schedule class directly to `PseudorandomGenerator`.
+* **Conditional hybrid step (`PRGStretch.indistinguishableWithin_stretch_of_reduction_within`)**:
+  parameterized over arbitrary `{TargetWithin}` and `{SourceWithin}` with explicit `hwithin`, giving
+  the unified linear loss factor `(2 * count n : ℕ)` across all `count : ℕ → ℕ` (including exact
+  `0` at `count n = 0`, without a separate `0 < count n` side condition).
+
+Note on `#5285`: `PRGStretch.indistinguishableWithin_stretch_of_reduction_within` is a conditional
+algebraic hybrid step lifting `PRGStretch.advantage_le` into `Game.IndistinguishableWithin`, with
+no machine halting-time or finite-control description-size certificate (`#4088`, `#5285`).
+
+## Main definitions
+
+* `Cslib.Crypto.PRGStretch.exhaustiveSeedDistinguisher`: non-uniform exhaustive seed-range
+  distinguisher against `stretch generator count`.
 
 ## Main results
 
-* `Cslib.Crypto.PRGStretch.advantage_le_of_reduction_le`,
-  `Cslib.Crypto.PRGStretch.advantage_le_two_mul_of_reduction_le`: step helpers giving per-adversary
-  concrete bounds `2 ^ (Nat.log 2 (count n) + 1) * ε n t` and `2 * count n * ε n t` (via
-  `PRGStretch.advantage_le`) from a `Game.WithinTimeUpTo` hypothesis on `PRGStretch.reduction`.
-* `Cslib.Crypto.PRGStretch.indistinguishableWithin_stretch_of_reduction_within`: step helper via
-  `Game.IndistinguishableWithin.of_reduction` transferring `(Game.WithinTimeUpTo encBool
-  (fun n => n + 1), ε)` one-bit PRG security to `Game.WithinTimeUpTo encBool (fun n => n + count n)`
-  distinguishers, conditional on an explicit reduction-time transfer `hred`.
-* `Cslib.Crypto.PRGStretch.indistinguishableWithin_stretch_zero`: exact zero-expansion boundary
-  with no seed expansions.
+* `Cslib.Crypto.PRGStretch.indistinguishableWithin_stretch_zero`: exact zero-expansion boundary.
+* `Cslib.Crypto.PRGStretch.exhaustiveSeedDistinguisher_advantage_ge`,
+  `Cslib.Crypto.PRGStretch.not_indistinguishableWithin_of_exhaustiveSeed`: concrete positive-stretch
+  lower bound `1 - (2 : ℝ≥0)⁻¹ ^ count n` and refutation of `Game.IndistinguishableWithin`.
+* `Cslib.Crypto.PseudorandomGenerator.of_indistinguishableWithin`: concrete-to-asymptotic PRG
+  recovery.
+* `Cslib.Crypto.PRGStretch.indistinguishableWithin_stretch_of_reduction_within`: polymorphic
+  conditional `Game.IndistinguishableWithin` hybrid step (`#4088`, `#5285`).
 
 ## References
 
@@ -52,96 +62,193 @@ accounting (#5285), no asymptotic `PseudorandomGenerator` recovery is claimed fr
 
 public section
 
-namespace Cslib.Crypto.PRGStretch
+namespace Cslib.Crypto
 
-open ProbComp Probability BitString Turing.MultiTapeTM
-open scoped NNReal
+open Probability BitString Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
-/-- Step helper: exact dyadic per-adversary concrete step for `PRGStretch.stretch`
-([Barak2016PRG], Chapter 3). Assumes the one-bit generator maps `n`-bit seeds to `(n + 1)`-bit
-outputs (`hlen`) and is concretely `(Game.WithinTimeUpTo encBool (fun n => n + 1), ε)`-secure, and
-directly takes the step budget `ht` on `reduction generator count adversary` rather than
-deriving it from `adversary`. -/
-theorem advantage_le_of_reduction_le {generator : List Bool → List Bool} {n t : ℕ}
-    (hlen : ∀ seed : List Bool, seed.length = n → (generator seed).length = n + 1)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame generator a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun n => n + 1) a n))
-      (Game.WithinTimeUpTo encBool (fun n => n + 1)) ε)
-    (count : ℕ → ℕ) (adversary : Distinguisher)
-    (ht : Game.WithinTimeUpTo encBool (fun n => n + 1) n t
-      (reduction generator count adversary)) :
-    Game.advantage (ProbComp.eval (prgRealGame (stretch generator count) adversary n))
-        (ProbComp.eval (prgIdealGame (fun n => n + count n) adversary n)) ≤
-      (2 ^ (Nat.log 2 (count n) + 1) : ℕ) * ε n t := by
-  let _ := hlen
-  rw [advantage_eq]
-  exact mul_le_mul_of_nonneg_left (hprg n t _ ht) zero_le
+/-! ### Concrete-to-asymptotic recovery for `PseudorandomGenerator` -/
 
-/-- Step helper: linear per-adversary concrete step for `PRGStretch.stretch` ([Barak2016PRG],
-Chapter 3), reusing `PRGStretch.advantage_le` when `0 < count n`. Directly takes the step budget
-`ht` on the constructed reduction `reduction generator count adversary`. -/
-theorem advantage_le_two_mul_of_reduction_le {generator : List Bool → List Bool}
-    {n t : ℕ} (hlen : ∀ seed : List Bool, seed.length = n → (generator seed).length = n + 1)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame generator a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun n => n + 1) a n))
-      (Game.WithinTimeUpTo encBool (fun n => n + 1)) ε)
-    (count : ℕ → ℕ) (adversary : Distinguisher) (hpositive : 0 < count n)
-    (ht : Game.WithinTimeUpTo encBool (fun n => n + 1) n t
-      (reduction generator count adversary)) :
-    Game.advantage (ProbComp.eval (prgRealGame (stretch generator count) adversary n))
-        (ProbComp.eval (prgIdealGame (fun n => n + count n) adversary n)) ≤
-      (2 * count n : ℕ) * ε n t := by
-  let _ := hlen
-  exact (advantage_le generator count adversary n hpositive).trans
-    (mul_le_mul_of_nonneg_left (hprg n t _ ht) zero_le)
+/-- Recover asymptotic `PseudorandomGenerator generator length` from a concrete
+`Game.IndistinguishableWithin` bound along any polynomial resource schedule class `PolyResource`.
+-/
+theorem PseudorandomGenerator.of_indistinguishableWithin {Resource : Type*}
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hpoly : ComputableInPolyTime generator encBits encBits)
+    (hlen : ∀ seed : List Bool, (generator seed).length = length seed.length)
+    (hstretch : ∀ n, n < length n)
+    {Within : ℕ → Resource → Distinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (PolyResource : (ℕ → Resource) → Prop)
+    (hind : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (prgRealGame generator A n))
+      (fun A n => ProbComp.eval (prgIdealGame length A n))
+      Within ε)
+    (hsched : ∀ adversary : Distinguisher, IsPPT encBool adversary →
+      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) adversary)
+    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
+    PseudorandomGenerator generator length :=
+  PseudorandomGenerator.of_indistinguishable hpoly hlen hstretch fun adv hadv => by
+    have hcomp := (Game.IndistinguishableWithin.indistinguishable PolyResource hind hsched hneg)
+      adv hadv
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using hcomp
 
-/-- Step helper: conditional `Game.IndistinguishableWithin` reduction transfer for
-`PRGStretch.stretch` ([Barak2016PRG], Chapter 3) via `Game.IndistinguishableWithin.of_reduction`.
-Transfers `(Game.WithinTimeUpTo encBool (fun n => n + 1), ε)` security of an `(n + 1)`-bit
-output-length generator (`hlen`) to `Game.WithinTimeUpTo encBool (fun n => n + count n)`
-distinguishers, conditional on the explicit reduction-time transfer `hred`. -/
-theorem indistinguishableWithin_stretch_of_reduction_within {generator : List Bool → List Bool}
-    (hlen : ∀ n (seed : List Bool), seed.length = n → (generator seed).length = n + 1)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame generator a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun n => n + 1) a n))
-      (Game.WithinTimeUpTo encBool (fun n => n + 1)) ε)
-    (count : ℕ → ℕ) (redTime : ℕ → ℕ → ℕ)
-    (hred : ∀ n t (a : Distinguisher),
-      Game.WithinTimeUpTo encBool (fun n => n + count n) n t a →
-      Game.WithinTimeUpTo encBool (fun n => n + 1) n (redTime n t)
-        (reduction generator count a)) :
+namespace PRGStretch
+
+/-! ### Zero-expansion boundary and exhaustive seed-range lower bound -/
+
+/-- At any security parameter `n` where `count n = 0`, `stretch generator count` equals the identity
+on `n`-bit seeds, so every distinguisher has exact `0` advantage against `uniformList n`. -/
+theorem indistinguishableWithin_stretch_zero {Resource : Type*}
+    (generator : List Bool → List Bool) {count : ℕ → ℕ} (hzero : ∀ n, count n = 0)
+    (Within : ℕ → Resource → Distinguisher → Prop) :
     Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame (stretch generator count) a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun n => n + count n) a n))
-      (Game.WithinTimeUpTo encBool (fun n => n + count n))
-      (fun n t => (2 ^ (Nat.log 2 (count n) + 1) : ℕ) * ε n (redTime n t)) := by
-  let _ := hlen
-  refine (hprg.of_reduction (reduction generator count) redTime
-    (fun n _ => (2 ^ (Nat.log 2 (count n) + 1) : ℕ)) (fun _ _ => 0) hred
-    fun n _ adversary _ => ?_).mono fun _ _ => by simp
-  rw [advantage_eq, add_zero]
-
-/-- **Zero-expansion boundary.** With no seed expansion, the stretched generator is the identity
-on seeds and every adversary, of any resource, has advantage exactly `0`. -/
-theorem indistinguishableWithin_stretch_zero (generator : List Bool → List Bool)
-    {Resource : Type*} (Within : ℕ → Resource → Distinguisher → Prop) :
-    Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame (stretch generator fun _ => 0) a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun n => n + 0) a n))
+      (fun A n => ProbComp.eval (prgRealGame (stretch generator count) A n))
+      (fun A n => ProbComp.eval (prgIdealGame (fun n => n + count n) A n))
       Within (fun _ _ => 0) := by
-  intro n r adversary _
-  have hid : stretch generator (fun _ => 0) = id := funext fun _ => rfl
-  have hens : generatorEnsemble (stretch generator fun _ => 0) n = uniformList (n + 0) := by
-    rw [hid, generatorEnsemble, PMF.map_id]
-    rfl
-  dsimp only
-  rw [eval_prgRealGame, eval_prgIdealGame, hens]
-  exact (Game.advantage_self _).le
+  intro n _ adversary _
+  simp only [eval_prgRealGame, eval_prgIdealGame, distinguishingGame_eq_bind,
+    PMF.monad_bind_eq_bind]
+  rw [← hybrid_zero generator count n]
+  have hreal : hybrid generator n (count n) 0 = BitString.uniformList (n + count n) := by
+    unfold hybrid PRGStretch.iterate
+    simp only [hzero n, Nat.sub_zero, Function.iterate_zero, Nat.add_zero]
+    exact PMF.map_id _
+  simp [hreal]
 
-end Cslib.Crypto.PRGStretch
+/-- Exhaustive seed-range distinguisher testing whether a candidate `word` belongs to the image of
+`BitString n` under `iterate generator n (count n)`. -/
+@[expose] noncomputable def exhaustiveSeedDistinguisher (generator : List Bool → List Bool)
+    (count : ℕ → ℕ) : Distinguisher := fun n word =>
+  pure (decide (∃ s : BitString n, iterate generator n (count n) (List.ofFn s) = word))
+
+/-- For every deterministic `generator` and expansion `count`, `exhaustiveSeedDistinguisher`
+achieves distinguishing advantage at least `1 - (2 : ℝ≥0)⁻¹ ^ count n` at parameter `n` (at least
+`2⁻¹` whenever `1 ≤ count n`), showing unconditionally why computational bounds on `{Within}` are
+needed for positive stretch. -/
+theorem exhaustiveSeedDistinguisher_advantage_ge (generator : List Bool → List Bool)
+    (count : ℕ → ℕ) (n : ℕ) :
+    (1 : ℝ≥0) - ((2 : ℝ≥0)⁻¹) ^ count n ≤ Game.advantage
+      (ProbComp.eval (prgRealGame (stretch generator count)
+        (exhaustiveSeedDistinguisher generator count) n))
+      (ProbComp.eval (prgIdealGame (fun m => m + count m)
+        (exhaustiveSeedDistinguisher generator count) n)) := by
+  classical
+  let img : Finset (List Bool) :=
+    (Finset.univ : Finset (BitString n)).image fun s => iterate generator n (count n) (List.ofFn s)
+  have hreal : ProbComp.eval (prgRealGame (stretch generator count)
+      (exhaustiveSeedDistinguisher generator count) n) = PMF.pure true := by
+    simp only [eval_prgRealGame, distinguishingGame_eq_bind, generatorEnsemble, PMF.bind_map,
+      Function.comp_def, exhaustiveSeedDistinguisher, ProbComp.eval_pure, PMF.monad_bind_eq_bind]
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_).trans
+      (PMF.bind_const _ (PMF.pure true))
+    have hlen := BitString.length_of_mem_support_uniformList hseed
+    have hex : ∃ t : BitString n, iterate generator n (count n) (List.ofFn t) =
+        stretch generator count seed :=
+      ⟨BitString.ofList n seed, by simp [stretch, hlen, BitString.ofFn_ofList hlen]⟩
+    simp [hex]
+  have hideal_true : (ProbComp.eval (prgIdealGame (fun m => m + count m)
+      (exhaustiveSeedDistinguisher generator count) n)) true ≤
+      ((2 : ℕ) ^ n : ENNReal) * ((1 : ENNReal) / (2 : ℕ) ^ (n + count n)) := by
+    have heq : (ProbComp.eval (prgIdealGame (fun m => m + count m)
+        (exhaustiveSeedDistinguisher generator count) n)) true =
+        (BitString.uniformList (n + count n)).toOuterMeasure (img : Set (List Bool)) := by
+      rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+      simp only [exhaustiveSeedDistinguisher, ProbComp.eval_pure]
+      rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
+      refine tsum_congr fun word => ?_
+      by_cases hmem : word ∈ img
+      · have hex : ∃ s : BitString n, iterate generator n (count n) (List.ofFn s) = word := by
+          simpa [img] using hmem
+        simp [Set.indicator_of_mem hmem, hex]
+      · have hex : ¬ ∃ s : BitString n, iterate generator n (count n) (List.ofFn s) = word := by
+          simpa [img] using hmem
+        simp [Set.indicator_of_notMem hmem, hex]
+    rw [heq]
+    refine (BitString.toOuterMeasure_uniformList_finset_le (n + count n) img).trans ?_
+    have hcard : img.card ≤ 2 ^ n :=
+      (Finset.card_image_le).trans (by simp [BitString])
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) zero_le
+  have hideal_nn : Game.succProbability (ProbComp.eval (prgIdealGame (fun m => m + count m)
+      (exhaustiveSeedDistinguisher generator count) n)) ≤ ((2 : ℝ≥0)⁻¹) ^ count n := by
+    have hpow : ((2 : ℕ) ^ n : ENNReal) * ((1 : ENNReal) / (2 : ℕ) ^ (n + count n)) =
+        ((((2 : ℝ≥0)⁻¹ ^ count n : ℝ≥0) : ENNReal)) := by
+      have hne : (2 : ENNReal) ^ n ≠ 0 := pow_ne_zero _ (by norm_num)
+      have htop : (2 : ENNReal) ^ n ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
+      calc ((2 : ℕ) ^ n : ENNReal) * ((1 : ENNReal) / (2 : ℕ) ^ (n + count n))
+          = (2 : ENNReal) ^ n * ((2 : ENNReal) ^ n * (2 : ENNReal) ^ count n)⁻¹ := by
+            rw [pow_add, one_div]; push_cast; rfl
+        _ = (2 : ENNReal) ^ n * ((2 : ENNReal) ^ n)⁻¹ * ((2 : ENNReal) ^ count n)⁻¹ := by
+            rw [ENNReal.mul_inv (Or.inl hne) (Or.inl htop), mul_assoc]
+        _ = ((2 : ENNReal) ^ count n)⁻¹ := by
+            rw [ENNReal.mul_inv_cancel hne htop, one_mul]
+        _ = ((((2 : ℝ≥0)⁻¹ ^ count n : ℝ≥0) : ENNReal)) := by
+            rw [ENNReal.coe_pow, ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat, ENNReal.inv_pow]
+    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top (hideal_true.trans_eq hpow)).trans_eq
+      (ENNReal.toNNReal_coe _)
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
+  exact tsub_le_tsub_left hideal_nn 1
+
+/-- No concrete `Game.IndistinguishableWithin` bound `ε n r < 1 - (2 : ℝ≥0)⁻¹ ^ count n` can hold
+against a predicate admitting `exhaustiveSeedDistinguisher generator count` at `(n, r)`. -/
+theorem not_indistinguishableWithin_of_exhaustiveSeed {Resource : Type*}
+    (generator : List Bool → List Bool) (count : ℕ → ℕ)
+    {Within : ℕ → Resource → Distinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource)
+    (hadmit : Within n r (exhaustiveSeedDistinguisher generator count))
+    (hε : ε n r < 1 - ((2 : ℝ≥0)⁻¹) ^ count n) :
+    ¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (prgRealGame (stretch generator count) A m))
+        (fun A m => ProbComp.eval (prgIdealGame (fun m => m + count m) A m))
+        Within ε :=
+  Game.IndistinguishableWithin.not_of_lt n r (exhaustiveSeedDistinguisher generator count) hadmit
+    (lt_of_lt_of_le hε (exhaustiveSeedDistinguisher_advantage_ge generator count n))
+
+/-! ### Conditional polynomial-stretch hybrid step in `Game.IndistinguishableWithin` -/
+
+/-- **Conditional concrete PRG polynomial-stretch hybrid step** ([Barak2016PRG], Chapter 3) over
+arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: for every `count : ℕ → ℕ`,
+if one-bit expansion `generator` satisfies `Game.IndistinguishableWithin` under `SourceWithin` with
+error `ε` and `reduction generator count` maps `TargetWithin n r` into
+`SourceWithin n (mapRes n r)`,
+then `stretch generator count` satisfies `Game.IndistinguishableWithin` under `TargetWithin` with
+bound `(2 * count n : ℕ) * ε n (mapRes n r)` (which vanishes identically when `count n = 0`).
+
+Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
+certificate for `reduction generator count`, and does not yield an asymptotic reduction if
+instantiated with size-unbounded computational predicates. -/
+theorem indistinguishableWithin_stretch_of_reduction_within
+    {TargetResource SourceResource : Type*}
+    {generator : List Bool → List Bool} (count : ℕ → ℕ)
+    {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
+    {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (hPRG : Game.IndistinguishableWithin
+      (fun B n => ProbComp.eval (prgRealGame generator B n))
+      (fun B n => ProbComp.eval (prgIdealGame (fun n => n + 1) B n))
+      SourceWithin ε)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hwithin : ∀ n r adversary, TargetWithin n r adversary →
+      SourceWithin n (mapRes n r) (reduction generator count adversary)) :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (prgRealGame (stretch generator count) A n))
+      (fun A n => ProbComp.eval (prgIdealGame (fun n => n + count n) A n))
+      TargetWithin (fun n r => ((2 * count n : ℕ) : ℝ≥0) * ε n (mapRes n r)) := by
+  simpa only [add_zero] using
+    Game.IndistinguishableWithin.of_reduction hPRG (reduction generator count) mapRes
+      (fun n _ => ((2 * count n : ℕ) : ℝ≥0)) (fun _ _ => 0) hwithin
+      fun n _ adversary _ => by
+        by_cases hpos : 0 < count n
+        · simpa only [add_zero] using advantage_le generator count adversary n hpos
+        · have hcz : count n = 0 := Nat.eq_zero_of_not_pos hpos
+          simp only [eval_prgRealGame, eval_prgIdealGame, distinguishingGame_eq_bind,
+            PMF.monad_bind_eq_bind]
+          rw [← hybrid_zero generator count n]
+          have hreal : hybrid generator n (count n) 0 = BitString.uniformList (n + count n) := by
+            unfold hybrid PRGStretch.iterate
+            simp only [hcz, Nat.sub_zero, Function.iterate_zero, Nat.add_zero]
+            exact PMF.map_id _
+          simp [hreal]
+
+end PRGStretch
+
+end Cslib.Crypto

@@ -5,373 +5,310 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.OneTimeSignature.Concrete
-public import CslibFrontier.Crypto.Computational.MerkleTree.Concrete
-public import CslibFrontier.Crypto.Computational.TreeSignature.Concrete
-public import CslibFrontier.Crypto.Computational.Stretch.Concrete
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
+import CslibFrontier.Crypto.Computational.MerkleTree.Concrete
+import CslibFrontier.Crypto.Computational.OneTimeSignature.Concrete
+import CslibFrontier.Crypto.Computational.Stretch.Concrete
+import CslibFrontier.Crypto.Computational.TreeSignature.Concrete
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Checked tests for conditional concrete Lamport, Merkle, tree-signature, and PRG-stretch steps
+# Concrete size, query-accounting, impossibility, and conditional-reduction tests
 
-Exercises `CslibFrontier.Crypto.Computational.OneTimeSignature.Concrete`,
-`CslibFrontier.Crypto.Computational.MerkleTree.Concrete`,
-`CslibFrontier.Crypto.Computational.TreeSignature.Concrete`, and
-`CslibFrontier.Crypto.Computational.Stretch.Concrete` through ordinary `module` imports:
-
-1. Non-vacuity: a constant function is not concretely one-way, and a constant hash is not
-   concretely collision resistant, below error `1`, against `Game.WithinTimeUpTo`.
-2. Concrete admitted-adversary instantiations of the retained conditional reduction steps:
-   explicit constant adversaries proved to lie in `Game.WithinTimeUpTo` /
-   `Game.WithinOracleTimeUpTo` via `computableInTimeAndSpace_of_const`, together with the
-   zero-expansion PRG boundary, zero-query tree-signature transfer, and single-point height-`64`
-   tree evaluation via `TreeSignature.succWithin_eufCmaGame_scheme_of_reduction_within`. No test
-   assumes `∀ t` transition-only security bounds or proves asymptotic recovery from
-   `WithinTimeUpTo`.
+Regression tests covering `OneTimeSignature.Concrete`, `MerkleTree.Concrete`, `Stretch.Concrete`,
+and `TreeSignature.Concrete` using non-exported (`private`) declarations and non-trivial
+input-reading witnesses (`#4088`, `#5285`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteOtsTreeMerkleStretch
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Non-vacuity of the concrete hardness predicates -/
+/-! ### Lamport one-time signature concrete bounds and attacks -/
 
-/-- Every uniform strict PPT program runs within some finite number of steps on all auxiliary
-inputs of length at most `auxLen n`. -/
-private theorem exists_withinTimeUpTo_of_isPPT {β : Type} {output : β ↪ List Bool}
-    {program : ℕ → List Bool → ProbComp β} (hprogram : IsPPT output program)
-    (auxLen : ℕ → ℕ) (n : ℕ) : ∃ t, Game.WithinTimeUpTo output auxLen n t program := by
-  obtain ⟨T, -, hT⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp hprogram
-  exact ⟨(Finset.range (auxLen n + 1)).sup (T n), T, fun m hm =>
-    Finset.le_sup (f := T n) (Finset.mem_range.mpr (Nat.lt_succ_of_le hm)), hT⟩
+private def bitNotHash (w : List Bool) : List Bool :=
+  w.map not
 
-/-- Every constant closed program halts within a fixed input-independent step count `t` for every
-`auxLen` and security parameter `n`. -/
-private theorem exists_const_withinTimeUpTo {β : Type} (output : β ↪ List Bool) (b : β) :
-    ∃ t, ∀ auxLen n, Game.WithinTimeUpTo output auxLen n t (fun _ _ => pure b) := by
-  obtain ⟨c, hc⟩ :=
-    computableInTimeAndSpace_of_const (encIn := encProd encUnary encBits) (encOut := output) b
-  exact ⟨c, fun _ _ => ⟨fun _ _ => c, fun _ _ => le_rfl, hc.computesInTimeOn⟩⟩
+private theorem bitNotHash_polyTime : ComputableInPolyTime bitNotHash encBits encBits := by
+  have hmap : ComputableInPolyTime bitNotHash (encList encBool) (encList encBool) :=
+    ComputableInPolyTime.mapWith
+      ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBool) not).comp
+        (ComputableInPolyTime.snd encBool encBool))
+      (ComputableInPolyTime.const true) ComputableInPolyTime.id'
+  exact (bits_encList_polyTime encBool).2.comp (hmap.comp (bits_encList_polyTime encBool).1)
 
-/-- Every constant oracle program making no oracle calls halts within a fixed step count `t` for
-every `pkLen` and security parameter `n`. -/
-private theorem exists_const_withinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]
-    [Finite Operation] (output : β ↪ List Bool) (b : β) :
-    ∃ t, ∀ pkLen n,
-      Game.WithinOracleTimeUpTo (Operation := Operation) output pkLen n t
-        (fun _ _ => pure b) := by
-  obtain ⟨c, hc⟩ :=
-    computableInTimeAndSpace_of_const (encIn := encProd encUnary encBits) (encOut := output) b
-  exact ⟨c, fun _ _ =>
-    ⟨fun _ _ => c, fun _ _ => le_rfl, hc.computesOracleInTimeOn (Operation := Operation)⟩⟩
+private theorem bitNotHash_constOn_eq_false {n : ℕ} (w : List Bool) (hw : w.length = n) :
+    (bitNotHash w).length ≤ n := by
+  simp [bitNotHash, hw]
 
-/-- The inverter that always answers the empty word. -/
-def emptyInverter : Inverter := fun _ _ => pure []
+example {n : ℕ} {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (lamportKeyGen bitNotHash n)).support) :
+    keys.1.length ≤ 2 * n * (2 * n + 1) ∧ keys.2.length = 2 * n * (2 * n + 1) :=
+  ⟨length_pk_lamportKeyGen_le (B := n) bitNotHash_constOn_eq_false hkeys,
+    length_sk_lamportKeyGen hkeys⟩
 
-theorem isPPT_emptyInverter : IsPPT encBits emptyInverter :=
-  (ComputableInPolyTime.const []).isPPT
-
-/-- The constant function `fun _ => []` is not concretely one-way below error `1`: the empty
-answer is always a preimage. -/
-theorem not_succWithin_inversionGameOn_const (auxLen : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0}
-    (hε : ∀ n t, ε n t < 1) :
+example {Resource : Type*} {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (r : Resource) (hadmit : Within 0 r lamportZeroForger) (hε : ε 0 r < 1) :
     ¬ Game.SuccWithin
-      (fun B n => ProbComp.eval (inversionGameOn (fun _ => []) (fun _ _ => true) B n))
-      (Game.WithinTimeUpTo encBits auxLen) ε := by
-  intro h
-  obtain ⟨t, ht⟩ := exists_withinTimeUpTo_of_isPPT isPPT_emptyInverter auxLen 0
-  have hwin := h 0 t emptyInverter ht
-  have heval : ProbComp.eval (inversionGameOn (fun _ => []) (fun _ _ => true) emptyInverter 0) =
-      PMF.pure true := by
-    simp [inversionGameOn, emptyInverter]
-  dsimp only at hwin
-  rw [heval, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hwin
-  exact lt_irrefl _ (hwin.trans_lt (hε 0 t))
+        (fun A m =>
+          ProbComp.eval ((lamportScheme bitNotHash bitNotHash_polyTime).eufOneTimeGame A m))
+        Within ε :=
+  not_succWithin_eufOneTimeGame_lamport_zero bitNotHash_polyTime r hadmit hε
 
-/-- The collision finder that always outputs the pair `([], [true])`. -/
-def constFinder : CollisionFinder := fun _ _ => pure ([], [true])
+private def replicateTrueHash (w : List Bool) : List Bool :=
+  List.replicate w.length true
 
-theorem isPPT_constFinder : IsPPT (encProd encBits encBits) constFinder :=
-  (ComputableInPolyTime.const ([], [true])).isPPT
+private theorem replicateTrueHash_polyTime :
+    ComputableInPolyTime replicateTrueHash encBits encBits := by
+  unfold replicateTrueHash
+  have hrep : ComputableInPolyTime (fun len : ℕ => List.replicate len true) encUnary encBits := by
+    polytime
+  exact hrep.comp (ComputableInPolyTime.length_bits)
 
-/-- The constant hash `fun _ _ => []` is not concretely collision resistant below error `1`. -/
-theorem not_succWithin_collisionGame_const (auxLen : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0}
-    (hε : ∀ n t, ε n t < 1) :
+example (n : ℕ) :
+    Game.succProbability (ProbComp.eval
+      ((lamportScheme replicateTrueHash replicateTrueHash_polyTime).eufOneTimeGame
+        lamportConstForger n)) = 1 :=
+  succProbability_eufOneTimeGame_lamport_eq_one_of_const replicateTrueHash_polyTime fun w hw => by
+    simp [replicateTrueHash, hw]
+
+example {Resource : Type*} {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource) (hadmit : Within n r lamportConstForger) (hε : ε n r < 1) :
     ¬ Game.SuccWithin
-      (fun B n => ProbComp.eval (collisionGame (fun _ _ => []) (fun _ _ => true) B n))
-      (Game.WithinTimeUpTo (encProd encBits encBits) auxLen) ε := by
-  intro h
-  obtain ⟨t, ht⟩ := exists_withinTimeUpTo_of_isPPT isPPT_constFinder auxLen 0
-  have hwin := h 0 t constFinder ht
-  have heval : ProbComp.eval (collisionGame (fun _ _ => []) (fun _ _ => true) constFinder 0) =
-      PMF.pure true := by
-    simp [collisionGame, constFinder, isCollision]
-    rfl
-  dsimp only at hwin
-  rw [heval, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hwin
-  exact lt_irrefl _ (hwin.trans_lt (hε 0 t))
+        (fun A m => ProbComp.eval
+          ((lamportScheme replicateTrueHash replicateTrueHash_polyTime).eufOneTimeGame A m))
+        Within ε :=
+  not_succWithin_eufOneTimeGame_lamport_of_const replicateTrueHash_polyTime n r
+    (fun w hw => by simp [replicateTrueHash, hw]) hadmit hε
 
-/-! ### 2. Concrete admitted-adversary instantiations of the retained conditional transfers -/
+/-- One-query input-reading Lamport forger querying `0^n` and forging with flipped leading bit. -/
+private def oneQueryFlipForger : Forger := fun n pk => do
+  let sig ← ProbOracleComp.query ((), List.replicate n false)
+  return ((!pk.headD false) :: List.replicate (n - 1) false, sig)
 
-/-- Constant zero-query Lamport forger outputting `([], [])`. -/
-def constLamportForger : Forger := fun _ _ => pure ([], [])
+example (n : ℕ) : Game.WithinAllQueries n 1 oneQueryFlipForger := by
+  intro _
+  unfold oneQueryFlipForger
+  have hq : ProbOracleComp.IsQueryBounded
+      (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), List.replicate n false)) 1 :=
+    ProbOracleComp.IsQueryBounded.query _
+  exact (hq.bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-/-- **Concrete Lamport conditional resource transfer on `constLamportForger`.**
+example {TargetResource SourceResource : Type*}
+    {TargetWithin : ℕ → TargetResource → Forger → Prop}
+    {SourceWithin : ℕ → SourceResource → Inverter → Prop}
+    {ε_ow : ℕ → SourceResource → ℝ≥0}
+    (hOW : Game.SuccWithin
+      (fun B m => ProbComp.eval (inversionGameOn bitNotHash (fun k w => decide (w.length = k)) B m))
+      SourceWithin ε_ow)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hwithin : ∀ m r adv, TargetWithin m r adv →
+      SourceWithin m (mapRes m r) (lamportInverter bitNotHash bitNotHash_polyTime adv))
+    (m : ℕ) (r : TargetResource) (hm : TargetWithin m r oneQueryFlipForger) :
+    Game.succProbability
+        (ProbComp.eval
+          ((lamportScheme bitNotHash bitNotHash_polyTime).eufOneTimeGame oneQueryFlipForger m)) ≤
+      (dyadicSize (2 * m) : ℝ≥0) * ε_ow m (mapRes m r) :=
+  succWithin_eufOneTimeGame_lamport_of_reduction_within bitNotHash_polyTime
+    (fun k w hw => by simp [hw]) hOW mapRes hwithin m r oneQueryFlipForger hm
 
-- **Instantiated by this test:** target forger `constLamportForger`, its uniform oracle step
-  witness `t₀` covering `pkLen n := 2 * n * (2 * auxLen n + 1)` via
-  `exists_const_withinOracleTimeUpTo`, and the public-key length bound `hpkLen` across
-  `(lamportScheme f hf).keyGen n` via `length_pk_lamportKeyGen_le`.
-- **Still assumed as parameters:** function `(f, hf, hfLen)`, inversion domain `valid` (`hvalid`),
-  concrete inversion security `hOW`, and the reduction-time transfer `hred` mapping target
-  forgers to `lamportInverter f hf A`. -/
-theorem lamport_constForger_concreteTransfer {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) {valid : ℕ → List Bool → Bool}
-    {auxLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hfLen : ∀ n (x : List Bool), x.length = n → (f x).length ≤ auxLen n)
-    (hOW : Game.SuccWithin (fun B n => ProbComp.eval (inversionGameOn f valid B n))
-      (Game.WithinTimeUpTo encBits auxLen) ε)
-    (hvalid : ∀ n (w : List Bool), w.length = n → valid n w = true)
-    (redTime : ℕ → ℕ → ℕ)
-    (hred : ∀ n t (A : Forger),
-      Game.WithinOracleTimeUpTo (encProd encBits encBits)
-        (fun m => 2 * m * (2 * auxLen m + 1)) n t A →
-      Game.WithinTimeUpTo encBits auxLen n (redTime n t) (lamportInverter f hf A)) :
-    ∃ t₀, ∀ n, Game.succProbability
-        (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame constLamportForger n)) ≤
-      (dyadicSize (2 * n) : ℝ≥0) * ε n (redTime n t₀) := by
-  obtain ⟨t₀, ht₀⟩ :=
-    exists_const_withinOracleTimeUpTo (Operation := Unit) (encProd encBits encBits) ([], [])
-  have hpkLen : ∀ n keys, keys ∈ (ProbComp.eval ((lamportScheme f hf).keyGen n)).support →
-      keys.1.length ≤ 2 * n * (2 * auxLen n + 1) :=
-    fun n _ hkeys => length_pk_lamportKeyGen_le f (hfLen n) hkeys
-  have hsucc := succWithin_eufOneTimeGame_lamport_of_reduction_within hf hOW hvalid hfLen hpkLen
-    redTime hred
-  exact ⟨t₀, fun n => hsucc n t₀ constLamportForger
-    (ht₀ (fun m => 2 * m * (2 * auxLen m + 1)) n)⟩
+/-! ### Merkle position binding: converse collision reduction, pigeonhole, and Theorem 8.8 -/
 
-/-- Constant Merkle position-binding adversary returning `([], 0, ⟨[], []⟩, ⟨[false], []⟩)`. -/
-def constBindingAdversary : MerkleBindingAdversary :=
-  fun _ _ => pure ⟨[], 0, ⟨[], []⟩, ⟨[false], []⟩⟩
+private def tagHash (k x : List Bool) : List Bool :=
+  [k.headD false && !x.isEmpty]
 
-/-- **Concrete Merkle conditional resource transfer on `constBindingAdversary`.**
+private def allLeaves (_ : ℕ) (_ : List Bool) : Bool := true
 
-- **Instantiated by this test:** target binding adversary `constBindingAdversary` and its concrete
-  halting step witness `t₀` on `(fun n => n)`-bit keys via `exists_const_withinTimeUpTo`.
-- **Still assumed as parameters:** hash `(H, hlen)`, `leafSpace`, concrete collision resistance
-  `hCR`, and reduction-time transfer `hred` for `merkleCollisionFinder H`. -/
-theorem merkle_constAdversary_concreteTransfer {H : List Bool → List Bool → List Bool}
-    {leafSpace : ℕ → List Bool → Bool} (hlen : ∀ k x, (H k x).length = k.length)
-    {ε : ℕ → ℕ → ℝ≥0}
+private def tinyLeaves : ℕ → List (List Bool) := fun _ => [[], [false], [true]]
+
+example (n : ℕ) :
+    Game.succProbability (ProbComp.eval (merkleBindingGame tagHash allLeaves
+      (constMerkleBindingAdversary tagHash [false] [true]) n)) = 1 :=
+  succProbability_merkleBindingGame_const_eq_one tagHash allLeaves
+    (by decide) rfl rfl fun k _ => rfl
+
+example {Resource : Type*} {Within : ℕ → Resource → MerkleBindingAdversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
+    (hadmit : Within n r
+      (collisionToBindingAdversary tagHash (bruteForceCollisionFinder tagHash tinyLeaves)))
+    (hlt1 : ε n r < 1) :
+    ¬ Game.SuccWithin (fun A m => ProbComp.eval (merkleBindingGame tagHash allLeaves A m))
+      Within ε :=
+  not_succWithin_merkleBindingGame_of_bruteForce n (ℓ := fun _ => 1) (msgs := tinyLeaves)
+    (fun _ _ _ _ => rfl) (by dsimp [tinyLeaves]; decide) (by dsimp [tinyLeaves]; decide)
+    (fun _ _ => rfl) r hadmit hlt1
+
+/-- Input-reading depth-`0` Merkle adversary built from a key-reading collision finder. -/
+private def keyBitCollisionFinder : CollisionFinder := fun _ k =>
+  pure ([k.headD false], [k.headD false, false])
+
+example {CRResource BindingResource : Type*}
+    {CRWithin : ℕ → CRResource → CollisionFinder → Prop}
+    {BindingWithin : ℕ → BindingResource → MerkleBindingAdversary → Prop}
+    {ε_bind : ℕ → BindingResource → ℝ≥0}
+    (hbind : Game.SuccWithin (fun A m => ProbComp.eval (merkleBindingGame tagHash allLeaves A m))
+      BindingWithin ε_bind)
+    (mapRes : ℕ → CRResource → BindingResource)
+    (hwithin : ∀ m r colFinder, CRWithin m r colFinder →
+      BindingWithin m (mapRes m r) (collisionToBindingAdversary tagHash colFinder))
+    (m : ℕ) (r : CRResource) (hr : CRWithin m r keyBitCollisionFinder) :
+    Game.succProbability
+        (ProbComp.eval (collisionGame tagHash allLeaves keyBitCollisionFinder m)) ≤
+      ε_bind m (mapRes m r) :=
+  succWithin_collisionGame_of_merkleBinding hbind mapRes hwithin m r keyBitCollisionFinder hr
+
+example {BindingResource CRResource : Type*}
+    {H : List Bool → List Bool → List Bool} (hlen : ∀ k x, (H k x).length = k.length)
+    {BindingWithin : ℕ → BindingResource → MerkleBindingAdversary → Prop}
+    {CRWithin : ℕ → CRResource → CollisionFinder → Prop}
+    {ε_cr : ℕ → CRResource → ℝ≥0}
     (hCR : Game.SuccWithin
-      (fun B n => ProbComp.eval (collisionGame H (merkleHashDomain leafSpace) B n))
-      (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n)) ε)
-    (redTime : ℕ → ℕ → ℕ)
-    (hred : ∀ n t (A : MerkleBindingAdversary),
-      Game.WithinTimeUpTo encMerkleBindingOutput (fun n => n) n t A →
-      Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n) n (redTime n t)
-        (merkleCollisionFinder H A)) :
-    ∃ t₀, ∀ n, Game.succProbability
-        (ProbComp.eval (merkleBindingGame H leafSpace constBindingAdversary n)) ≤
-      ε n (redTime n t₀) := by
-  obtain ⟨t₀, ht₀⟩ :=
-    exists_const_withinTimeUpTo encMerkleBindingOutput ⟨[], 0, ⟨[], []⟩, ⟨[false], []⟩⟩
-  have hsucc := succWithin_merkleBindingGame_of_reduction_within hlen hCR redTime hred
-  exact ⟨t₀, fun n => hsucc n t₀ constBindingAdversary (ht₀ (fun n => n) n)⟩
+      (fun B m => ProbComp.eval (collisionGame H (merkleHashDomain allLeaves) B m)) CRWithin ε_cr)
+    (mapRes : ℕ → BindingResource → CRResource)
+    (hwithin : ∀ m r adv, BindingWithin m r adv →
+      CRWithin m (mapRes m r) (merkleCollisionFinder H adv))
+    (m : ℕ) (r : BindingResource) (adv : MerkleBindingAdversary) (hw : BindingWithin m r adv) :
+    Game.succProbability (ProbComp.eval (merkleBindingGame H allLeaves adv m)) ≤
+      ε_cr m (mapRes m r) :=
+  succWithin_merkleBindingGame_of_reduction_within hlen hCR mapRes hwithin m r adv hw
 
-/-- Constant distinguisher always returning `true`. -/
-def constTrueDistinguisher : Distinguisher := fun _ _ => pure true
+/-! ### PRG stretch: zero boundary, exhaustive seed break, and conditional hybrid step -/
 
-/-- **Concrete PRG-stretch conditional resource transfer on `constTrueDistinguisher`.**
+private def prependFalseGen (s : List Bool) : List Bool := false :: s
 
-- **Instantiated by this test:** target distinguisher `constTrueDistinguisher` and its concrete
-  halting step witness `t₀` on `(fun n => n + count n)`-bit words via
-  `exists_const_withinTimeUpTo`.
-- **Still assumed as parameters:** one-bit generator `generator` with length invariant `hlen`,
-  expansion count `count`, concrete one-bit security `hprg`, and reduction-time transfer `hred` for
-  `PRGStretch.reduction generator count`. -/
-theorem stretch_constDistinguisher_concreteTransfer {generator : List Bool → List Bool}
-    (hlen : ∀ n (seed : List Bool), seed.length = n → (generator seed).length = n + 1)
-    (count : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame generator a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun n => n + 1) a n))
-      (Game.WithinTimeUpTo encBool (fun n => n + 1)) ε)
-    (redTime : ℕ → ℕ → ℕ)
-    (hred : ∀ n t (a : Distinguisher),
-      Game.WithinTimeUpTo encBool (fun n => n + count n) n t a →
-      Game.WithinTimeUpTo encBool (fun n => n + 1) n (redTime n t)
-        (PRGStretch.reduction generator count a)) :
-    ∃ t₀, ∀ n, Game.advantage
-        (ProbComp.eval (prgRealGame (PRGStretch.stretch generator count) constTrueDistinguisher n))
-        (ProbComp.eval (prgIdealGame (fun n => n + count n) constTrueDistinguisher n)) ≤
-      (2 ^ (Nat.log 2 (count n) + 1) : ℕ) * ε n (redTime n t₀) := by
-  obtain ⟨t₀, ht₀⟩ := exists_const_withinTimeUpTo encBool true
-  have hind := PRGStretch.indistinguishableWithin_stretch_of_reduction_within hlen hprg count
-    redTime hred
-  exact ⟨t₀, fun n => hind n t₀ constTrueDistinguisher (ht₀ (fun n => n + count n) n)⟩
+/-- Input-reading distinguisher checking the leading bit of the candidate word. -/
+private def headBitDistinguisher : Distinguisher := fun _ word => pure (word.headD false)
 
-/-- Zero expansions of any generator leave every distinguisher with advantage exactly `0`. -/
-theorem stretch_zero_expansions (generator : List Bool → List Bool) (adversary : Distinguisher)
-    (n : ℕ) :
+example {Resource : Type*} (Within : ℕ → Resource → Distinguisher → Prop)
+    (n : ℕ) (r : Resource) (hw : Within n r headBitDistinguisher) :
     Game.advantage
-        (ProbComp.eval (prgRealGame (PRGStretch.stretch generator fun _ => 0) adversary n))
-        (ProbComp.eval (prgIdealGame (fun n => n + 0) adversary n)) = 0 :=
-  le_antisymm (PRGStretch.indistinguishableWithin_stretch_zero generator
-    (fun _ (_ : Unit) _ => True) n () adversary trivial) zero_le
+      (ProbComp.eval (prgRealGame (PRGStretch.stretch prependFalseGen (fun _ => 0))
+        headBitDistinguisher n))
+      (ProbComp.eval (prgIdealGame (fun m => m + 0) headBitDistinguisher n)) ≤ 0 :=
+  PRGStretch.indistinguishableWithin_stretch_zero prependFalseGen (fun _ => rfl) Within
+    n r headBitDistinguisher hw
 
-/-- **Zero-query concrete tree-signature conditional resource transfer on `constLamportForger`.**
+example (n : ℕ) :
+    (2 : ℝ≥0)⁻¹ ≤ Game.advantage
+      (ProbComp.eval (prgRealGame (PRGStretch.stretch prependFalseGen (fun _ => 1))
+        (PRGStretch.exhaustiveSeedDistinguisher prependFalseGen (fun _ => 1)) n))
+      (ProbComp.eval (prgIdealGame (fun m => m + 1)
+        (PRGStretch.exhaustiveSeedDistinguisher prependFalseGen (fun _ => 1)) n)) := by
+  have hge := PRGStretch.exhaustiveSeedDistinguisher_advantage_ge prependFalseGen (fun _ => 1) n
+  have hval : (1 : ℝ≥0) - ((2 : ℝ≥0)⁻¹) ^ 1 = (2 : ℝ≥0)⁻¹ := by
+    rw [pow_one]
+    have h2 : (2 : ℝ≥0) ≠ 0 := by norm_num
+    rw [eq_comm]
+    refine eq_tsub_of_add_eq ?_
+    calc (2 : ℝ≥0)⁻¹ + (2 : ℝ≥0)⁻¹ = 2 * (2 : ℝ≥0)⁻¹ := (two_mul _).symm
+      _ = 1 := mul_inv_cancel₀ h2
+  rwa [hval] at hge
 
-- **Instantiated by this test:** zero-query target forger `constLamportForger`, its concrete oracle
-  halting-time witness `t₀` via `exists_const_withinOracleTimeUpTo`, its exact `0`-query bound
-  `OracleComp.IsCostBounded.pure`, `slotBound := fun _ => 0` with `0 * depth n ≤ 0`, and
-  vanishing birthday term `(0 : ℝ≥0) / 2 ^ (depth n + 1) = 0`.
-- **Still assumed as parameters:** indexed scheme `S`, seeded interface `T`, PRF family `family`,
-  schedules `depth`/`N`/`inv`/`sigCap`/`pkLen`/`treePkLen` and their invariants, concrete security
-  `hprf`/`hsig`, and reduction-budget transfers `hprfRed`/`hsigRed`. -/
-theorem tree_zeroQueryForger_concreteTransfer (S : IndexedSignatureScheme)
-    (T : S.Seeded) (family : List Bool → List Bool → List Bool)
-    (depth N inv sigCap pkLen treePkLen : ℕ → ℕ)
+example {TargetResource SourceResource : Type*}
+    {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
+    {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (hPRG : Game.IndistinguishableWithin
+      (fun B m => ProbComp.eval (prgRealGame prependFalseGen B m))
+      (fun B m => ProbComp.eval (prgIdealGame (fun m => m + 1) B m))
+      SourceWithin ε)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hwithin : ∀ m r adv, TargetWithin m r adv →
+      SourceWithin m (mapRes m r) (PRGStretch.reduction prependFalseGen (fun m => m + 2) adv))
+    (m : ℕ) (r : TargetResource) (hm : TargetWithin m r headBitDistinguisher) :
+    Game.advantage
+        (ProbComp.eval (prgRealGame (PRGStretch.stretch prependFalseGen (fun k => k + 2))
+          headBitDistinguisher m))
+        (ProbComp.eval (prgIdealGame (fun k => k + (k + 2)) headBitDistinguisher m)) ≤
+      ((2 * (m + 2) : ℕ) : ℝ≥0) * ε m (mapRes m r) :=
+  PRGStretch.indistinguishableWithin_stretch_of_reduction_within (fun k => k + 2)
+    hPRG mapRes hwithin m r headBitDistinguisher hm
+
+/-! ### Tree signatures: real 2-query forger, query accounting, and conditional transfer -/
+
+/-- Two-query adaptive tree forger submitting `0^n` and `1^n` before forging `false :: 1^(n-1)`. -/
+private def twoQueryTreeForger : Forger := fun n _ => do
+  let s0 ← ProbOracleComp.query ((), List.replicate n false)
+  let s1 ← ProbOracleComp.query ((), List.replicate n true)
+  return (false :: List.replicate (n - 1) true, if s0.isEmpty then s1 else s0)
+
+private theorem withinAllQueries_twoQueryTreeForger (n : ℕ) :
+    Game.WithinAllQueries n 2 twoQueryTreeForger := by
+  intro _
+  unfold twoQueryTreeForger
+  have hq0 : ProbOracleComp.IsQueryBounded
+      (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), List.replicate n false)) 1 :=
+    ProbOracleComp.IsQueryBounded.query _
+  have hq1 : ProbOracleComp.IsQueryBounded
+      (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), List.replicate n true)) 1 :=
+    ProbOracleComp.IsQueryBounded.query _
+  exact (hq0.bind (m := 1) fun _ =>
+    (hq1.bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono
+    (by omega)
+
+example (S : IndexedSignatureScheme) (T : S.Seeded) (depth slotBound sigCap : ℕ → ℕ)
+    (n : ℕ) (hdepth_pos : 1 ≤ depth n) :
+    Game.WithinAllQueries n (2 * depth n)
+        (TreeSignature.indexedForger S depth slotBound sigCap twoQueryTreeForger) ∧
+      (TreeSignature.simulateTreeGame S T depth twoQueryTreeForger n).IsQueryBounded
+        (1 + 2 * (2 * (depth n - 1) + 2)) :=
+  ⟨TreeSignature.withinAllQueries_indexedForger S depth slotBound sigCap twoQueryTreeForger
+      hdepth_pos (withinAllQueries_twoQueryTreeForger n),
+    TreeSignature.isQueryBounded_simulateTreeGame S T depth twoQueryTreeForger
+      (withinAllQueries_twoQueryTreeForger n)⟩
+
+example {TargetResource PRFResource SigResource : Type*}
+    (S : IndexedSignatureScheme) (T : S.Seeded)
+    (family : List Bool → List Bool → List Bool)
+    (depth N inv slotBound sigCap : ℕ → ℕ)
     (hcoins : ComputableInPolyTime
       (fun ((k, input, length) : List Bool × List Bool × ℕ) => prfCoins family k input length)
       (encProd encBits (encProd encBits encUnary)) encBits)
     (hN : ComputableInPolyTime N encUnary encUnary)
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
-    (hcap : ∀ n, 2 ≤ S.capacity n) (hdepth_pos : ∀ n, 1 ≤ depth n)
-    (hinv : ∀ n, inv (N n) = n)
-    {ε_prf : ℕ → ℕ × ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (prfRealGame id family B m))
-      (fun B m => ProbComp.eval (prfIdealGame id id B m))
-      (Game.WithinTimeAndQueries encBool) ε_prf)
-    {ε_sig : ℕ → ℕ → ℝ≥0}
-    (hsig : Game.SuccWithin (fun B n => ProbComp.eval (S.indexedEufCmaGame B n))
-      (Game.WithinOracleTimeUpTo encIndexedSignedMessage pkLen) ε_sig)
-    (hpkLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, keys.1.length ≤ pkLen n)
-    (htreePkLen : ∀ n, ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (encProd encUnary encBits (n, root.1)).length ≤ treePkLen n)
+    (hcap : ∀ n, 2 ≤ S.capacity n) (hdepth_pos : ∀ n, 1 ≤ depth n) (hinv : ∀ n, inv (N n) = n)
     (hwidth : ∀ n, 2 * depth n + 4 ≤ N n) (hkgBudget : ∀ n, T.keyGenBudget n ≤ N n)
     (hsgBudget : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
       TreeSignature.TreeMsg S n msg → T.signBudget keys.2 u msg ≤ N n)
     (hsigCap : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
       TreeSignature.TreeMsg S n msg →
       ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
-    (prfRes : ℕ → ℕ × ℕ → ℕ × ℕ) (sigTime : ℕ → ℕ × ℕ → ℕ)
-    (hprfRed : ∀ n (r : ℕ × ℕ) (A : Forger),
-      (Game.WithinOracleTimeUpTo (encProd encBits encBits) treePkLen n r.1 A ∧
-        (∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-          (A n (encProd encUnary encBits (n, root.1))).IsQueryBounded r.2) ∧
-        r.2 * depth n ≤ 0) →
-      Game.WithinTimeAndQueries encBool (N n) (prfRes n r)
-        (coinDistinguisher (TreeSignature.treeCoinAdversary S T depth N inv A)))
-    (hsigRed : ∀ n (r : ℕ × ℕ) (A : Forger),
-      (Game.WithinOracleTimeUpTo (encProd encBits encBits) treePkLen n r.1 A ∧
-        (∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-          (A n (encProd encUnary encBits (n, root.1))).IsQueryBounded r.2) ∧
-        r.2 * depth n ≤ 0) →
-      Game.WithinOracleTimeUpTo encIndexedSignedMessage pkLen n (sigTime n r)
-        (TreeSignature.indexedForger S depth (fun _ => 0) sigCap A)) :
-    ∃ t₀, ∀ n, Game.succProbability (ProbComp.eval
-        ((TreeSignature.scheme S T (prfCoins family) N depth hcoins hN hdepth hcap
-          hdepth_pos).eufCmaGame constLamportForger n)) ≤
-      ε_prf (N n) (prfRes n (t₀, 0)) + 2 * ε_sig n (sigTime n (t₀, 0)) := by
-  obtain ⟨t₀, ht₀⟩ :=
-    exists_const_withinOracleTimeUpTo (Operation := Unit) (encProd encBits encBits) ([], [])
-  have hsucc := TreeSignature.succWithin_eufCmaGame_scheme_of_reduction_within S T family depth N
-    inv (fun _ => 0) sigCap hcoins hN hdepth hcap hdepth_pos hinv hprf hsig hpkLen htreePkLen hwidth
-    hkgBudget hsgBudget hsigCap prfRes sigTime hprfRed hsigRed
-  refine ⟨t₀, fun n => ?_⟩
-  have hbound := hsucc n (t₀, 0) constLamportForger
-    ⟨ht₀ treePkLen n, fun _ _ => OracleComp.IsCostBounded.pure _ _, by simp⟩
-  have hdy : dyadicSize 0 = 2 := by rw [dyadicSize]; norm_num
-  simpa [hdy] using hbound
-
-/-- **Single-point height-`64` tree-signature evaluation via
-`TreeSignature.succWithin_eufCmaGame_scheme_of_reduction_within`.**
-
-- **Instantiated by this test:** depth schedule `depth := fun _ => 64`, slot budget
-  `slotBound := fun _ => 2 ^ 20 * 64`, query bound `Q = 2 ^ 20` meeting `2 ^ 20 * 64 ≤ slotBound
-  128`, exact `dyadicSize (2 ^ 20 * 64) = 2 ^ 27`, and the birthday dominator `(2 ^ 20) ^ 2 / 2 ^ 65
-  + (1 + 2 ^ 27) / 2 ^ 128 ≤ 2 ^ (-24)` through the real conditional theorem.
-- **Still assumed as parameters:** scheme/schedule invariants (`S`, `T`, `family`, `N`, `inv`,
-  `sigCap`, `pkLen`, `treePkLen`), concrete security `hprf`/`hsig`, reduction transfers
-  `hprfRed`/`hsigRed`, a target `(t, 2 ^ 20)`-admitted forger `adversary` (`ht`, `hq`), and the
-  single-point mapped error bounds `hPrfPt`/`hSigPt` at `(prfRes 128 (t, 2 ^ 20), sigTime 128
-  (t, 2 ^ 20))` (never quantifying over all time budgets). -/
-theorem tree_height64_concreteTransfer (S : IndexedSignatureScheme)
-    (T : S.Seeded) (family : List Bool → List Bool → List Bool)
-    (N inv sigCap pkLen treePkLen : ℕ → ℕ)
-    (hcoins : ComputableInPolyTime
-      (fun ((k, input, length) : List Bool × List Bool × ℕ) => prfCoins family k input length)
-      (encProd encBits (encProd encBits encUnary)) encBits)
-    (hN : ComputableInPolyTime N encUnary encUnary)
-    (hdepth : ComputableInPolyTime (fun _ : ℕ => 64) encUnary encUnary)
-    (hcap : ∀ n, 2 ≤ S.capacity n) (hdepth_pos : ∀ n, 1 ≤ (fun _ : ℕ => 64) n)
-    (hinv : ∀ n, inv (N n) = n)
-    {ε_prf : ℕ → ℕ × ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (prfRealGame id family B m))
-      (fun B m => ProbComp.eval (prfIdealGame id id B m))
-      (Game.WithinTimeAndQueries encBool) ε_prf)
-    {ε_sig : ℕ → ℕ → ℝ≥0}
-    (hsig : Game.SuccWithin (fun B n => ProbComp.eval (S.indexedEufCmaGame B n))
-      (Game.WithinOracleTimeUpTo encIndexedSignedMessage pkLen) ε_sig)
-    (hpkLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, keys.1.length ≤ pkLen n)
-    (htreePkLen : ∀ n, ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (encProd encUnary encBits (n, root.1)).length ≤ treePkLen n)
-    (hwidth : ∀ n, 2 * 64 + 4 ≤ N n) (hkgBudget : ∀ n, T.keyGenBudget n ≤ N n)
-    (hsgBudget : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
-      TreeSignature.TreeMsg S n msg → T.signBudget keys.2 u msg ≤ N n)
-    (hsigCap : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
-      TreeSignature.TreeMsg S n msg →
-      ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
-    (prfRes : ℕ → ℕ × ℕ → ℕ × ℕ) (sigTime : ℕ → ℕ × ℕ → ℕ)
-    (hprfRed : ∀ n (r : ℕ × ℕ) (A : Forger),
-      (Game.WithinOracleTimeUpTo (encProd encBits encBits) treePkLen n r.1 A ∧
-        (∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-          (A n (encProd encUnary encBits (n, root.1))).IsQueryBounded r.2) ∧
-        r.2 * 64 ≤ 2 ^ 20 * 64) →
-      Game.WithinTimeAndQueries encBool (N n) (prfRes n r)
-        (coinDistinguisher (TreeSignature.treeCoinAdversary S T (fun _ => 64) N inv A)))
-    (hsigRed : ∀ n (r : ℕ × ℕ) (A : Forger),
-      (Game.WithinOracleTimeUpTo (encProd encBits encBits) treePkLen n r.1 A ∧
-        (∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-          (A n (encProd encUnary encBits (n, root.1))).IsQueryBounded r.2) ∧
-        r.2 * 64 ≤ 2 ^ 20 * 64) →
-      Game.WithinOracleTimeUpTo encIndexedSignedMessage pkLen n (sigTime n r)
-        (TreeSignature.indexedForger S (fun _ => 64) (fun _ => 2 ^ 20 * 64) sigCap A))
-    (adversary : Forger) {t : ℕ}
-    (ht : Game.WithinOracleTimeUpTo (encProd encBits encBits) treePkLen 128 t adversary)
-    (hq : ∀ root ∈ (ProbComp.eval (S.keyGen 128)).support,
-      (adversary 128 (encProd encUnary encBits (128, root.1))).IsQueryBounded (2 ^ 20))
-    (hPrfPt : ε_prf (N 128) (prfRes 128 (t, 2 ^ 20)) ≤ 1 / 2 ^ 128)
-    (hSigPt : ε_sig 128 (sigTime 128 (t, 2 ^ 20)) ≤ 1 / 2 ^ 128) :
+    {TargetWithin : ℕ → TargetResource → Forger → Prop}
+    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
+    {SigWithin : ℕ → SigResource → IndexedForger → Prop}
+    {ε_prf : ℕ → PRFResource → ℝ≥0} {ε_sig : ℕ → SigResource → ℝ≥0}
+    (hPRF : Game.IndistinguishableWithin
+      (fun B n => ProbComp.eval (prfRealGame id family B n))
+      (fun B n => ProbComp.eval (prfIdealGame id id B n)) PRFWithin ε_prf)
+    (hSig : Game.SuccWithin (fun B n => ProbComp.eval (S.indexedEufCmaGame B n)) SigWithin ε_sig)
+    (mapPrfRes : ℕ → TargetResource → PRFResource)
+    (mapSigRes : ℕ → TargetResource → SigResource)
+    (hslot : ∀ n (_ : TargetResource), 2 * depth n ≤ slotBound n)
+    (hwithinQ : ∀ n r adv, TargetWithin n r adv → Game.WithinAllQueries n 2 adv)
+    (hprfWithin : ∀ n r adv, TargetWithin n r adv →
+      PRFWithin (N n) (mapPrfRes n r)
+        (coinDistinguisher (TreeSignature.treeCoinAdversary S T depth N inv adv)))
+    (hsigWithin : ∀ n r adv, TargetWithin n r adv →
+      SigWithin n (mapSigRes n r) (TreeSignature.indexedForger S depth slotBound sigCap adv))
+    (n : ℕ) (r : TargetResource) (hr : TargetWithin n r twoQueryTreeForger) :
     Game.succProbability (ProbComp.eval
-        ((TreeSignature.scheme S T (prfCoins family) N (fun _ => 64) hcoins hN hdepth hcap
-          hdepth_pos).eufCmaGame adversary 128)) ≤
-      1 / 2 ^ 24 := by
-  have hsucc := TreeSignature.succWithin_eufCmaGame_scheme_of_reduction_within S T family
-    (fun _ => 64) N inv (fun _ => 2 ^ 20 * 64) sigCap hcoins hN hdepth hcap hdepth_pos hinv hprf
-    hsig hpkLen htreePkLen hwidth hkgBudget hsgBudget hsigCap prfRes sigTime hprfRed hsigRed
-  have hbound := hsucc 128 (t, 2 ^ 20) adversary ⟨ht, hq, le_rfl⟩
-  have hdy : dyadicSize (2 ^ 20 * 64) = 2 ^ 27 := by
-    rw [dyadicSize, show (2 ^ 20 * 64 : ℕ) = 2 ^ 26 by norm_num, Nat.log_pow (by norm_num)]
-  rw [hdy] at hbound
-  refine hbound.trans ?_
-  calc ε_prf (N 128) (prfRes 128 (t, 2 ^ 20)) +
-        ((2 ^ 27 : ℕ) : ℝ≥0) * ε_sig 128 (sigTime 128 (t, 2 ^ 20)) +
-        ((2 ^ 20 : ℕ) ^ 2 : ℝ≥0) / 2 ^ (64 + 1)
-      ≤ 1 / 2 ^ 128 + ((2 ^ 27 : ℕ) : ℝ≥0) * (1 / 2 ^ 128) +
-          ((2 ^ 20 : ℕ) ^ 2 : ℝ≥0) / 2 ^ (64 + 1) := by gcongr
-    _ ≤ 1 / 2 ^ 24 := by
-      rw [← NNReal.coe_le_coe]
-      push_cast
-      norm_num
+      ((TreeSignature.scheme S T (prfCoins family) N depth hcoins hN hdepth hcap
+        hdepth_pos).eufCmaGame twoQueryTreeForger n)) ≤
+      ε_prf (N n) (mapPrfRes n r) +
+        (dyadicSize (slotBound n) : ℝ≥0) * ε_sig n (mapSigRes n r) +
+        ((2 : ℕ) : ℝ≥0) ^ 2 / 2 ^ (depth n + 1) :=
+  TreeSignature.succWithin_eufCmaGame_scheme_of_reduction_within
+    S T family depth N inv slotBound sigCap hcoins hN hdepth hcap hdepth_pos hinv hwidth hkgBudget
+    hsgBudget hsigCap hPRF hSig mapPrfRes mapSigRes (fun _ _ => 2) hslot
+    (fun m r' adv hw _ _ => hwithinQ m r' adv hw _) hprfWithin hsigWithin n r
+    twoQueryTreeForger hr
 
 end CslibFrontierTests.Crypto.ConcreteOtsTreeMerkleStretch

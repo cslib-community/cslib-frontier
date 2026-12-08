@@ -10,48 +10,59 @@ module
 public import CslibFrontier.Crypto.Computational.OneWayToSignature
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
+import Mathlib.Data.List.GetD
 
 /-!
-# Conditional concrete `(t, ε)` one-time security steps for Lamport signatures
+# Concrete size bounds, attacks, and conditional reduction for Lamport signatures
 
-This module lifts the slot-guessing reduction of
-`CslibFrontier.Crypto.Computational.OneWayToSignature` (`succProbability_eufOneTimeGame_lamport_le`)
-from one-time forging of Lamport's basic scheme `lamportScheme f hf` ([BonehShoup2023],
-Section 14.1, pp. 584–585) to inverting `f` on a declared domain `valid` (`inversionGameOn`,
-Section 8.11.1, Definition 8.6) into `Game.SuccWithin`, without modifying existing source files or
-introducing new hardness assumption predicates.
+Concrete finite-resource bounds and structural attacks for Lamport's one-time signature scheme
+`Cslib.Crypto.lamportScheme` ([BonehShoup2023], Section 14.1, pp. 584–585; compared with Theorem
+14.2's PRF key generation and containment-free encodings):
 
-These are **conditional reduction steps**: the reduction `lamportInverter f hf adversary` invokes
-`OracleComp.interpret` against `oneTimeSigningOracle`, whose halting time bound is left explicit as
-a hypothesis (`ht` or `hred`) rather than compiled from an oracle-time witness for `adversary`. To
-cover the actual game inputs, `auxLen n` must bound `(f x).length` for every `n`-bit word `x`, and
-`pkLen n` must bound `keys.1.length` across `(lamportScheme f hf).keyGen n`
-(`length_pk_lamportKeyGen_le` bounds it by `2 * n * (2 * B + 1)`). Because pointwise transition-only
-`Game.WithinTimeUpTo` budgets admit per-parameter lookup machines breaking `inversionGameOn` with
-probability `1` at `3 * n + auxLen n + 3` transitions without code-size accounting (#5285), no
-asymptotic `OneTimeEUFCMA` theorem is claimed from pointwise `Game.WithinTimeUpTo` premises.
+* **Concrete key sizes (`length_pk_lamportKeyGen_le`, `length_sk_lamportKeyGen`)**: exact
+  secret-key bit-length `2 * n * (2 * n + 1)` and verification-key upper bound
+  `2 * n * (2 * B + 1)` whenever `n`-bit words map to at most `B` bits under `f`.
+* **Zero-query attacks and `n = 0` degeneracy (`lamportZeroForger`,
+  `succProbability_eufOneTimeGame_lamport_zero`, `lamportConstForger`,
+  `succProbability_eufOneTimeGame_lamport_eq_one_of_const`)**: at `n = 0`, any `f` can be
+  forged with `0` queries (`probability = 1`), showing `n ≥ 1` is necessary for non-trivial
+  concrete bounds; when `f` collapses all `n`-bit inputs to a single digest, a `0`-query forger
+  breaks `lamportScheme` with probability `1` at parameter `n`.
+* **Conditional reduction step (`succWithin_eufOneTimeGame_lamport_of_reduction_within`)**:
+  parameterized over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}` with
+  explicit admissibility mapping `hwithin`.
 
-Only the basic Lamport scheme of Section 14.1 is treated: [BonehShoup2023], Theorem 14.2 uses
-PRF-based key generation and a containment-free encoding, and the encodings of
-`CslibFrontier.Crypto.Computational.OneTimeSignature.DominationFree` and
-`CslibFrontier.Crypto.Computational.OneTimeSignature.ContainmentFree` have no signature scheme or
-security experiment in the library to lift.
+Note on `#5285`: `succWithin_eufOneTimeGame_lamport_of_reduction_within` is a conditional algebraic
+step lifting `succProbability_eufOneTimeGame_lamport_le` into `Game.SuccWithin`, with no machine
+step-count or finite-control description-size certificate (`#4088`, `#5285`, `#5293`). In
+particular, instantiating `TargetWithin`/`SourceWithin` with size-unbounded computational time
+predicates does not resolve asymptotic security.
+
+## Main definitions
+
+* `Cslib.Crypto.lamportZeroForger`: `0`-query empty-message forger breaking `lamportScheme` at
+  `n = 0`.
+* `Cslib.Crypto.lamportConstForger`: `0`-query constant-block forger when `f` is constant on
+  `n`-bit words.
 
 ## Main results
 
-* `Cslib.Crypto.length_pk_lamportKeyGen_le`: public-key length bound across `lamportKeyGen f n`.
-* `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_le_of_reduction_le`: step helper giving the
-  per-forger bound `dyadicSize (2 * n) * ε n t` from a `Game.WithinTimeUpTo` hypothesis on
-  `lamportInverter f hf adversary`.
-* `Cslib.Crypto.succWithin_eufOneTimeGame_lamport_of_reduction_within`: step helper via
-  `Game.SuccWithin.of_reduction` transferring `(Game.WithinTimeUpTo encBits auxLen, ε)`-one-wayness
-  to `(Game.WithinOracleTimeUpTo (encProd encBits encBits) pkLen)` one-time forgers, conditional
-  on an explicit reduction-time transfer `hred`.
+* `Cslib.Crypto.length_pk_lamportKeyGen_le`, `Cslib.Crypto.length_sk_lamportKeyGen`: verification
+  and secret key lengths in `lamportKeyGen`.
+* `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_zero`,
+  `Cslib.Crypto.not_succWithin_eufOneTimeGame_lamport_zero`: unconditional `n = 0` forgery break.
+* `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_eq_one_of_const`,
+  `Cslib.Crypto.not_succWithin_eufOneTimeGame_lamport_of_const`: `0`-query forgery break for
+  constant-on-`{0,1}ⁿ` functions.
+* `Cslib.Crypto.succWithin_eufOneTimeGame_lamport_of_reduction_within`: polymorphic conditional
+  `Game.SuccWithin` reduction step (`#4088`, `#5285`).
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 8.11.1
-  (Definition 8.6, p. 336) and Section 14.1 (pp. 584–585).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 14.1
+  (pp. 584–585) and Section 14.2 (Theorem 14.2, p. 587).
 -/
 
 public section
@@ -61,83 +72,184 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-- Every public key emitted by `lamportKeyGen f n` has bit length at most `2 * n * (2 * B + 1)`
-whenever every `n`-bit word maps under `f` to a word of length at most `B`. -/
-theorem length_pk_lamportKeyGen_le (f : List Bool → List Bool) {n B : ℕ}
-    (hfLen : ∀ x : List Bool, x.length = n → (f x).length ≤ B)
+/-! ### Concrete key lengths in `lamportKeyGen` -/
+
+private theorem mem_support_lamportKeyGen_iff {f : List Bool → List Bool} {n : ℕ}
+    {keys : List Bool × List Bool} :
+    keys ∈ (ProbComp.eval (lamportKeyGen f n)).support ↔
+      ∃ skWords : List (List Bool),
+        skWords.length = 2 * n ∧ (∀ w ∈ skWords, w.length = n) ∧
+        keys = (encList encBits (skWords.map f), encList encBits skWords) := by
+  simp only [lamportKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff, ProbComp.mem_support_replicate_iff, BitString.eval_sampleList,
+    BitString.mem_support_uniformList_iff]
+  constructor
+  · rintro ⟨skWords, ⟨hlen, hw⟩, rfl⟩
+    exact ⟨skWords, hlen, hw, rfl⟩
+  · rintro ⟨skWords, hlen, hw, rfl⟩
+    exact ⟨skWords, ⟨hlen, hw⟩, rfl⟩
+
+/-- If every `n`-bit word maps under `f` to a digest of length at most `B`, then every Lamport
+public key generated by `lamportKeyGen f n` has encoded bit-length at most `2 * n * (2 * B + 1)`.
+-/
+theorem length_pk_lamportKeyGen_le {f : List Bool → List Bool} {n B : ℕ}
+    (hfLen : ∀ w : List Bool, w.length = n → (f w).length ≤ B)
     {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (lamportKeyGen f n)).support) :
     keys.1.length ≤ 2 * n * (2 * B + 1) := by
-  simp only [lamportKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨skWords, hskWords, rfl⟩ := hkeys
-  obtain ⟨hskLen, hskMem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hskWords
+  obtain ⟨skWords, hlen, hw, rfl⟩ := mem_support_lamportKeyGen_iff.mp hkeys
   rw [Turing.MultiTapeTM.length_encList]
-  have hsum : ∀ l : List (List Bool),
-      (∀ x ∈ l, x.length = n) →
-      ((l.map f).map fun w => 2 * (encBits w).length + 1).sum ≤ l.length * (2 * B + 1) := by
-    intro l hl
-    induction l with
-    | nil => simp
-    | cons x xs ih =>
-      have hx : (f x).length ≤ B := hfLen x (hl x List.mem_cons_self)
-      have hxs := ih fun y hy => hl y (List.mem_cons_of_mem x hy)
-      simp only [List.map_cons, List.sum_cons, List.length_cons, encBits_apply] at hxs ⊢
-      nlinarith
-  have hbound := hsum skWords fun x hx => by
-    have hmem := hskMem x hx
-    rw [BitString.eval_sampleList] at hmem
-    exact BitString.length_of_mem_support_uniformList hmem
-  simpa [hskLen] using hbound
+  refine (List.sum_le_length_nsmul _ (2 * B + 1) fun x hx => ?_).trans_eq (by simp [hlen])
+  simp only [List.mem_map] at hx
+  obtain ⟨y, ⟨w, hw', rfl⟩, rfl⟩ := hx
+  have hf := hfLen w (hw w hw')
+  simp only [encBits_apply]
+  omega
 
-/-- Step helper: per-forger conditional concrete bound for `lamportScheme f hf` ([BonehShoup2023],
-Section 14.1, basic Lamport scheme). Assumes `f` is concretely
-`(Game.WithinTimeUpTo encBits auxLen, ε)`-one-way on `valid` (with `auxLen n` bounding
-`(f x).length` across `n`-bit inputs `x` and `valid n` covering all `n`-bit words), and directly
-takes the step budget `ht` on the constructed reduction `lamportInverter f hf adversary` rather than
-deriving it from a certificate on `adversary`. -/
-theorem succProbability_eufOneTimeGame_lamport_le_of_reduction_le
+/-- Every Lamport secret key generated by `lamportKeyGen f n` has encoded bit-length exactly
+`2 * n * (2 * n + 1)`. -/
+theorem length_sk_lamportKeyGen {f : List Bool → List Bool} {n : ℕ}
+    {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (lamportKeyGen f n)).support) :
+    keys.2.length = 2 * n * (2 * n + 1) := by
+  obtain ⟨skWords, hlen, hw, rfl⟩ := mem_support_lamportKeyGen_iff.mp hkeys
+  exact (Turing.MultiTapeTM.length_encList_of_forall encBits skWords (k := n) fun w hw' => by
+    simp only [encBits_apply, hw w hw']).trans (by rw [hlen])
+
+/-! ### Zero-query structural attacks -/
+
+/-- `0`-query forger submitting `([], [])`, breaking `lamportScheme f hf` at parameter `n = 0` for
+every function `f`. -/
+@[expose] def lamportZeroForger : Forger :=
+  fun _ _ => pure ([], [])
+
+/-- `lamportZeroForger` makes zero signing queries. -/
+theorem withinAllQueries_lamportZeroForger (n : ℕ) :
+    Game.WithinAllQueries n 0 lamportZeroForger :=
+  fun _ => .pure _ 0
+
+/-- At `n = 0`, `lamportZeroForger` succeeds against `lamportScheme f hf` with probability `1` for
+every `f`, demonstrating that non-trivial concrete security bounds require `n ≥ 1`. -/
+theorem succProbability_eufOneTimeGame_lamport_zero {f : List Bool → List Bool}
+    (hf : ComputableInPolyTime f encBits encBits) :
+    Game.succProbability
+      (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportZeroForger 0)) = 1 := by
+  have hframes : frames ([] : List Bool) = [] := by
+    change frames (encList encBits []) = []
+    rw [frames_encList]
+    rfl
+  have hone : ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportZeroForger 0) =
+      PMF.pure true := by
+    have hframesMap : frames (encList encBits (List.map f [])) = [] := by
+      rw [frames_encList]; rfl
+    simp only [SignatureScheme.eufOneTimeGame, lamportScheme, lamportZeroForger, lamportKeyGen,
+      Nat.mul_zero, OracleComp.replicate_zero, ProbComp.eval_bind, ProbComp.eval_pure,
+      interp_norm, StateT.run_pure, PMF.pure_bind, lamportVerify, hframes, hframesMap,
+      List.length_nil, beq_self_eq_true, List.range_zero, List.all_nil, List.contains_nil,
+      Bool.not_false, Bool.and_self]
+  simp [Game.succProbability, hone]
+
+/-- No `Game.SuccWithin` bound `ε 0 r < 1` can hold for `lamportScheme f hf` whenever `Within 0 r`
+admits `lamportZeroForger`. -/
+theorem not_succWithin_eufOneTimeGame_lamport_zero {Resource : Type*}
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
-    {valid : ℕ → List Bool → Bool} {auxLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hOW : Game.SuccWithin (fun B n => ProbComp.eval (inversionGameOn f valid B n))
-      (Game.WithinTimeUpTo encBits auxLen) ε)
-    (hvalid : ∀ n (w : List Bool), w.length = n → valid n w = true)
-    {n t : ℕ} (hauxLen : ∀ x : List Bool, x.length = n → (f x).length ≤ auxLen n)
-    (adversary : Forger)
-    (ht : Game.WithinTimeUpTo encBits auxLen n t (lamportInverter f hf adversary)) :
-    Game.succProbability (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame adversary n)) ≤
-      (dyadicSize (2 * n) : ℝ≥0) * ε n t := by
-  let _ := hauxLen
-  exact (succProbability_eufOneTimeGame_lamport_le hf (hvalid n) adversary).trans
-    (mul_le_mul_of_nonneg_left (hOW n t _ ht) zero_le)
+    {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (r : Resource) (hadmit : Within 0 r lamportZeroForger) (hε : ε 0 r < 1) :
+    ¬ Game.SuccWithin (fun A m => ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A m))
+      Within ε :=
+  Game.SuccWithin.not_of_lt 0 r lamportZeroForger hadmit
+    (by simpa [succProbability_eufOneTimeGame_lamport_zero hf] using hε)
 
-/-- Step helper: conditional `Game.SuccWithin` reduction transfer for `lamportScheme f hf`
-([BonehShoup2023], Section 14.1) via `Game.SuccWithin.of_reduction`. Transfers
-`(Game.WithinTimeUpTo encBits auxLen, ε)`-one-wayness on `valid` (with `auxLen` covering `f` on
-`n`-bit words and `pkLen` covering public keys emitted by `(lamportScheme f hf).keyGen`) to
-`(Game.WithinOracleTimeUpTo (encProd encBits encBits) pkLen)` one-time forgers, conditional on the
-explicit reduction-time transfer `hred`. -/
+/-- `0`-query forger submitting `n` false bits with `n` all-false candidate preimages. -/
+@[expose] def lamportConstForger : Forger := fun n _ =>
+  pure (List.replicate n false, encList encBits (List.replicate n (List.replicate n false)))
+
+/-- `lamportConstForger` makes zero signing queries. -/
+theorem withinAllQueries_lamportConstForger (n : ℕ) :
+    Game.WithinAllQueries n 0 lamportConstForger :=
+  fun _ => .pure _ 0
+
+/-- If every `n`-bit word maps under `f` to `f (List.replicate n false)`, then `lamportConstForger`
+succeeds against `lamportScheme f hf` with probability `1` at `n` using zero queries. -/
+theorem succProbability_eufOneTimeGame_lamport_eq_one_of_const {f : List Bool → List Bool}
+    (hf : ComputableInPolyTime f encBits encBits) {n : ℕ}
+    (hconst : ∀ w : List Bool, w.length = n → f w = f (List.replicate n false)) :
+    Game.succProbability
+      (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportConstForger n)) = 1 := by
+  have hone : ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportConstForger n) =
+      PMF.pure true := by
+    simp only [SignatureScheme.eufOneTimeGame, lamportScheme, lamportConstForger,
+      ProbComp.eval_bind, ProbComp.eval_pure, interp_norm]
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans
+      (PMF.bind_const _ (PMF.pure true))
+    obtain ⟨skWords, hskLen, hw, heq⟩ := mem_support_lamportKeyGen_iff.mp hkeys
+    have hpkEq : keys.1 = encList encBits (skWords.map f) := congrArg Prod.fst heq
+    rw [PMF.pure_bind]
+    have hver : lamportVerify f keys.1 (List.replicate n false)
+        (encList encBits (List.replicate n (List.replicate n false))) = true := by
+      have hfb (l : List (List Bool)) : frames (encList encBits l) = l := by
+        rw [frames_encList]; exact List.map_id l
+      simp only [lamportVerify, hpkEq, hfb, List.length_map, hskLen, List.length_replicate,
+        beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true,
+        beq_iff_eq]
+      intro i hi
+      have hj : 2 * i + ((List.replicate n false).getD i false).toNat < skWords.length := by
+        have := Bool.toNat_le ((List.replicate n false).getD i false)
+        omega
+      have hjmap : 2 * i + ((List.replicate n false).getD i false).toNat <
+          (skWords.map f).length := by
+        simpa using hj
+      have hirep : i < (List.replicate n (List.replicate n false)).length := by simpa using hi
+      rw [List.getD_eq_getElem _ _ hirep, List.getElem_replicate,
+        List.getD_eq_getElem _ _ hjmap, List.getElem_map]
+      exact ⟨List.length_replicate, (hconst _ (hw _ (List.getElem_mem hj))).symm⟩
+    simp [hver]
+  simp [Game.succProbability, hone]
+
+/-- Whenever `f` maps every `n`-bit word to `f (List.replicate n false)` and `Within n r` admits
+`lamportConstForger`, no concrete bound `ε n r < 1` can hold for `lamportScheme f hf`. -/
+theorem not_succWithin_eufOneTimeGame_lamport_of_const {Resource : Type*}
+    {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
+    {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource)
+    (hconst : ∀ w : List Bool, w.length = n → f w = f (List.replicate n false))
+    (hadmit : Within n r lamportConstForger) (hε : ε n r < 1) :
+    ¬ Game.SuccWithin (fun A m => ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A m))
+      Within ε :=
+  Game.SuccWithin.not_of_lt n r lamportConstForger hadmit
+    (by simpa [succProbability_eufOneTimeGame_lamport_eq_one_of_const hf hconst] using hε)
+
+/-! ### Conditional reduction step in `Game.SuccWithin` -/
+
+/-- **Conditional concrete Lamport one-time EUF-CMA reduction step** ([BonehShoup2023], Section
+14.1, pp. 584–585) over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: if
+`f` satisfies `Game.SuccWithin` inversion bound `ε_ow` on `valid` (containing all `n`-bit words)
+under `SourceWithin`, and `lamportInverter f hf` maps every `TargetWithin n r` forger into
+`SourceWithin n (mapRes n r)`, then `lamportScheme f hf` satisfies `Game.SuccWithin` under
+`TargetWithin` with bound `dyadicSize (2 * n) * ε_ow n (mapRes n r)`.
+
+Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
+certificate for `lamportInverter`, and does not yield an asymptotic reduction if instantiated with
+size-unbounded computational predicates. -/
 theorem succWithin_eufOneTimeGame_lamport_of_reduction_within
+    {TargetResource SourceResource : Type*}
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
-    {valid : ℕ → List Bool → Bool} {auxLen pkLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hOW : Game.SuccWithin (fun B n => ProbComp.eval (inversionGameOn f valid B n))
-      (Game.WithinTimeUpTo encBits auxLen) ε)
+    {valid : ℕ → List Bool → Bool}
     (hvalid : ∀ n (w : List Bool), w.length = n → valid n w = true)
-    (hauxLen : ∀ n (x : List Bool), x.length = n → (f x).length ≤ auxLen n)
-    (hpkLen : ∀ n keys, keys ∈ (ProbComp.eval ((lamportScheme f hf).keyGen n)).support →
-      keys.1.length ≤ pkLen n)
-    (redTime : ℕ → ℕ → ℕ)
-    (hred : ∀ n t (A : Forger),
-      Game.WithinOracleTimeUpTo (encProd encBits encBits) pkLen n t A →
-      Game.WithinTimeUpTo encBits auxLen n (redTime n t) (lamportInverter f hf A)) :
+    {TargetWithin : ℕ → TargetResource → Forger → Prop}
+    {SourceWithin : ℕ → SourceResource → Inverter → Prop}
+    {ε_ow : ℕ → SourceResource → ℝ≥0}
+    (hOW : Game.SuccWithin (fun B n => ProbComp.eval (inversionGameOn f valid B n))
+      SourceWithin ε_ow)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hwithin : ∀ n r adversary, TargetWithin n r adversary →
+      SourceWithin n (mapRes n r) (lamportInverter f hf adversary)) :
     Game.SuccWithin
       (fun A n => ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A n))
-      (Game.WithinOracleTimeUpTo (encProd encBits encBits) pkLen)
-      (fun n t => (dyadicSize (2 * n) : ℝ≥0) * ε n (redTime n t)) := by
-  let _ := hauxLen
-  let _ := hpkLen
-  refine (hOW.of_reduction (lamportInverter f hf) redTime
-    (fun n _ => (dyadicSize (2 * n) : ℝ≥0)) (fun _ _ => 0) hred
-    fun n _ adversary _ => ?_).mono fun _ _ => by simp
-  simpa only [add_zero] using succProbability_eufOneTimeGame_lamport_le hf (hvalid n) adversary
+      TargetWithin
+      (fun n r => (dyadicSize (2 * n) : ℝ≥0) * ε_ow n (mapRes n r)) := by
+  simpa only [add_zero] using
+    Game.SuccWithin.of_reduction hOW (lamportInverter f hf) mapRes
+      (fun n _ => (dyadicSize (2 * n) : ℝ≥0)) (fun _ _ => 0) hwithin
+      fun n _ adversary _ =>
+        (succProbability_eufOneTimeGame_lamport_le hf (hvalid n) adversary).trans (by simp)
 
 end Cslib.Crypto
