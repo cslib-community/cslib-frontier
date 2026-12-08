@@ -644,10 +644,6 @@ private def padTo {q : ℕ} (C : Circuit Unbounded.extSignature q 1) (N : ℕ) (
     Circuit Unbounded.extSignature N 1 :=
   C.comp (Circuit.wiring Unbounded.extSignature (Fin.castLE h))
 
-private theorem depth_padTo_le {q : ℕ} (C : Circuit Unbounded.extSignature q 1) (N : ℕ)
-    (h : q ≤ N) : (padTo C N h).depth ≤ C.depth := by
-  circuit_bound [padTo]
-
 private theorem padTo_mem_SignatureCircuitSAT_iff {q : ℕ} (m : ℕ)
     (C : Circuit Unbounded.extSignature q 1) (N : ℕ) (h : q ≤ N) :
     (⟨N, padTo C N h⟩ ∈ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ↔
@@ -682,10 +678,6 @@ private def orExt {n : ℕ} (A B : Circuit Unbounded.extSignature n 1) :
     Circuit Unbounded.extSignature n 1 :=
   orGate.comp (A.append B)
 
-private theorem depth_orExt_le {n : ℕ} (A B : Circuit Unbounded.extSignature n 1) :
-    (orExt A B).depth ≤ max A.depth B.depth + 1 := by
-  circuit_bound [orExt, orGate]
-
 private theorem orExt_mem_SignatureCircuitSAT_iff {n : ℕ} (m : ℕ)
     (A B : Circuit Unbounded.extSignature n 1) :
     (⟨n, orExt A B⟩ ∈ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ↔
@@ -714,12 +706,8 @@ private theorem depth_checkedCircuit_le {q₁ q r : ℕ} (C₁ : Circuit Unbound
     (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (dW : ℕ) (w : List Bool) (N : ℕ)
     (h₁ : q₁ ≤ N) (h₂ : q ≤ N) :
     (checkedCircuit C₁ D dW w N h₁ h₂).depth ≤ max C₁.depth (D.depth + dW + 5) + 1 := by
-  have h := depth_orExt_le (padTo C₁ N h₁) (padTo (certificateCircuitExt D dW w) N h₂)
-  have h3 := depth_padTo_le C₁ N h₁
-  have h4 := depth_padTo_le (certificateCircuitExt D dW w) N h₂
-  have h5 := depth_certificateCircuitExt_le D dW w
-  unfold checkedCircuit
-  omega
+  have := depth_certificateCircuitExt_le D dW w
+  circuit_bound [checkedCircuit, orExt, orGate, padTo]
 
 private theorem checkedCircuit_not_mem_SignatureCircuitSAT_iff {q₁ q r : ℕ} (m : ℕ)
     (C₁ : Circuit Unbounded.extSignature q₁ 1)

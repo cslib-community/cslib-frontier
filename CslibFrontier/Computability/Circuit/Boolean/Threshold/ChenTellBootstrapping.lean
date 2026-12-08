@@ -191,22 +191,7 @@ private theorem eval_eqBlockCircuit {w : ℕ} (target x : BitString w) :
 
 private theorem depth_eqBlockCircuit_le {w : ℕ} (target : BitString w) :
     (eqBlockCircuit target).depth ≤ 2 := by
-  let matchBit : Fin w → Circuit Threshold.signature w 1 := fun j =>
-    if target j then Circuit.wiring Threshold.signature fun _ => j
-    else Circuit.oneGate (σ := Threshold.signature) .not fun _ => j
-  have hpi : (Circuit.pi matchBit).depth ≤ 1 := by
-    refine Circuit.depth_pi_le matchBit fun j => ?_
-    dsimp only [matchBit]
-    split_ifs
-    · simp only [Circuit.depth_wiring, zero_le_one]
-    · exact (Circuit.depth_oneGate _ _).le
-  have hcomp := Circuit.depth_comp_le
-    (Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id) (Circuit.pi matchBit)
-  have hone : (Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id).depth = 1 :=
-    Circuit.depth_oneGate _ _
-  change ((Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id).comp
-    (Circuit.pi matchBit)).depth ≤ 2
-  omega
+  circuit_bound [eqBlockCircuit]
 
 private theorem totalFanIn_eqBlockCircuit_le {w : ℕ} (target : BitString w) :
     (eqBlockCircuit target).totalFanIn ≤ 2 * w := by
@@ -1354,9 +1339,7 @@ theorem Threshold.exists_parity_depth_wire_tradeoff :
   · rw [Subsingleton.elim o 0, Circuit.eval_comp]
     simp only [notG, Circuit.eval_oneGate, Threshold.interpretation_not, id_eq, single_apply]
     rw [congrFun (hDc x) 0, single_apply, slice_groupWordLanguage_encZModTwo, Bool.not_not]
-  · have h1 := Circuit.depth_comp_le notG D
-    have h2 : notG.depth = 1 := Circuit.depth_oneGate _ _
-    omega
+  · circuit_bound [notG]
   · have hnot : (notG.comp D).totalFanIn = D.totalFanIn + 1 := by
       dsimp only [Circuit.totalFanIn]
       rw [Circuit.cost_program_comp]

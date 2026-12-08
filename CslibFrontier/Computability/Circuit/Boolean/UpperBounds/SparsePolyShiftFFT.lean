@@ -16,7 +16,6 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Parallel
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Replication
@@ -3241,12 +3240,9 @@ theorem size_cantorAdditiveFftMonomialB2_le {w k : ℕ} (hw : w ≠ 0)
 theorem depth_cantorAdditiveFftMonomialB2_le {w k : ℕ} (hw : w ≠ 0)
     (β : Fin k → BinaryField w) (ω : BinaryField w) :
     (cantorAdditiveFftMonomialB2 hw β ω).depth ≤ k * (k - 1) + k * (Nat.clog 2 w + 2) := by
-  unfold cantorAdditiveFftMonomialB2
-  refine (Circuit.depth_comp_le _ _).trans ?_
-  have h1 := depth_subspaceAdditiveFftB2_le hw β ω
-  have h2 := (depth_fieldVecLiftB2_le w (monomialToCantorB2 k)).trans
-    (depth_monomialToCantorB2_le k)
-  omega
+  have := depth_subspaceAdditiveFftB2_le hw β ω
+  have := (depth_fieldVecLiftB2_le w (monomialToCantorB2 k)).trans (depth_monomialToCantorB2_le k)
+  circuit_bound [cantorAdditiveFftMonomialB2]
 
 /-- **Pure binary-XOR cost of `cantorAdditiveFftMonomialB2`:** every gate has
 `binaryB2Cost = 1`. -/

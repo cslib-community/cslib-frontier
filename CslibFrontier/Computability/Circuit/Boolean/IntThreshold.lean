@@ -284,10 +284,6 @@ private theorem size_maskWord_le (i : Fin op.arity) : (op.maskWord i).size ≤ o
       ≤ ∑ _j : Fin (op.width + 1), 1 := Finset.sum_le_sum fun j _ => op.size_bitCircuit_le i j
     _ = op.width + 1 := by simp
 
-private theorem depth_maskWord_le (i : Fin op.arity) : (op.maskWord i).depth ≤ 1 := by
-  have := op.depth_bitCircuit_le i
-  circuit_bound [maskWord]
-
 private theorem size_sumCircuit_le :
     op.sumCircuit.size ≤ 21 * (op.width + 2) ^ 2 + 4 + op.arity * (op.width + 2) +
       (op.arity + 1) * (40 * (op.width + 1)) := by
@@ -310,7 +306,8 @@ private theorem depth_sumCircuit_le :
     intro C hC
     simp only [summands, List.mem_append, List.mem_ofFn, List.mem_singleton] at hC
     rcases hC with ⟨i, rfl⟩ | rfl
-    · exact (depth_pairWithZero_le _).trans (max_le (op.depth_maskWord_le i) le_rfl)
+    · have := op.depth_bitCircuit_le i
+      exact (depth_pairWithZero_le _).trans (max_le (by circuit_bound [maskWord]) le_rfl)
     · exact (depth_pairWithZero_le _).trans (max_le (depth_wordConstCircuit_le _ _) le_rfl)
   have hlen : op.summands.length = op.arity + 1 := by simp [summands]
   have h := depth_sumPairs_le _ hD

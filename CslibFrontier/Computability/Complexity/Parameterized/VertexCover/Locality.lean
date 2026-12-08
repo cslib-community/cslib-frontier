@@ -14,7 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.SmallThreshold
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
-import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation

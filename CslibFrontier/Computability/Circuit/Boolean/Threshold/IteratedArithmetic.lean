@@ -206,10 +206,6 @@ private theorem size_andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) 
     (andGate cs).size = (∑ j, (cs j).size) + 1 := by
   simp only [andGate, circuit_simps]
 
-private theorem depth_andGate_le {n m D : ℕ} (cs : Fin m → Circuit signature n 1)
-    (h : ∀ j, (cs j).depth ≤ D) : (andGate cs).depth ≤ D + 1 := by
-  circuit_bound [andGate]
-
 private theorem totalFanIn_andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (andGate cs).totalFanIn = (∑ j, (cs j).totalFanIn) + m := by
   rw [andGate, totalFanIn_comp, totalFanIn_pi, totalFanIn_oneGate]
@@ -226,10 +222,6 @@ private theorem eval_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1)
 private theorem size_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (orGate cs).size = (∑ j, (cs j).size) + 1 := by
   simp only [orGate, circuit_simps]
-
-private theorem depth_orGate_le {n m D : ℕ} (cs : Fin m → Circuit signature n 1)
-    (h : ∀ j, (cs j).depth ≤ D) : (orGate cs).depth ≤ D + 1 := by
-  circuit_bound [orGate]
 
 private theorem totalFanIn_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (orGate cs).totalFanIn = (∑ j, (cs j).totalFanIn) + m := by
@@ -3477,6 +3469,9 @@ namespace Cslib.Circuits.Boolean
 
 open Finset BitString Threshold
 
+attribute [local circuit_bound] Threshold.depth_bitWire Threshold.depth_and2Gate_le
+  Threshold.depth_litBit_le Threshold.depth_iteratedMulCircuit_le
+
 /-- Layout bound ensuring `k` `k`-bit operands plus a `Nat.size (k²)`-bit index fit in `N` bits. -/
 theorem mulLang_layout_le (N : ℕ) :
     Nat.sqrt (N / 2) * Nat.sqrt (N / 2) + Nat.size (Nat.sqrt (N / 2) * Nat.sqrt (N / 2)) ≤ N := by
@@ -3556,16 +3551,7 @@ private theorem bitSelectCircuit_bounds (M idxW : ℕ) :
     (bitSelectCircuit M idxW).size ≤ M * (idxW + 2) + 1 ∧
     (bitSelectCircuit M idxW).totalFanIn ≤ M * (2 * idxW + 3) := by
   refine ⟨?_, ?_, ?_⟩
-  · refine Threshold.depth_orGate_le _ fun t => ?_
-    have h1 := Threshold.depth_and2Gate_le
-      (Threshold.bitWire (n := M + idxW) (Fin.castAdd idxW t))
-      (Threshold.andGate fun r : Fin idxW =>
-        Threshold.litBit (w := M + idxW) (Fin.natAdd M r) (t.val.testBit r.val))
-    have h2 : (Threshold.andGate fun r : Fin idxW =>
-        Threshold.litBit (w := M + idxW) (Fin.natAdd M r) (t.val.testBit r.val)).depth ≤ 2 :=
-      Threshold.depth_andGate_le _ fun r => Threshold.depth_litBit_le _ _
-    rw [Threshold.depth_bitWire] at h1
-    omega
+  · circuit_bound [bitSelectCircuit, Threshold.orGate, Threshold.andGate]
   · rw [bitSelectCircuit, Threshold.size_orGate]
     exact Nat.add_le_add_right (Threshold.sum_fin_le fun t => by
       rw [Threshold.size_and2Gate, Threshold.size_bitWire, zero_add, Threshold.size_andGate]
@@ -3633,13 +3619,7 @@ theorem iteratedMulLanguage_mem_TC0Wires : iteratedMulLanguage ∈ TC0Wires := b
     split_ifs with hlt
     · rw [hyL, decide_eq_true hlt, Bool.true_and]
     · rw [decide_eq_false hlt, Bool.false_and]
-  · have hdp : prodPart.depth ≤ 48 :=
-      (Circuit.depth_append_le _ _).trans (max_le
-        ((Circuit.depth_comp_le _ _).trans
-          (by rw [Circuit.depth_wiring, add_zero]; exact depth_iteratedMulCircuit_le k k (k * k)))
-        (by rw [Circuit.depth_wiring]; omega))
-    have := Circuit.depth_comp_le (bitSelectCircuit (k * k) idxW) prodPart
-    dsimp only [C]; omega
+  · circuit_bound [C, prodPart]
   · have hsp : prodPart.size ≤ iteratedMulWireBound N N (N * N) := by
       simp only [prodPart, circuit_simps, add_zero, zero_add]; exact hsm.trans hmono
     have hsel_bd : (k * k) * (idxW + 2) + 1 ≤ (N * N) * (4 * N + 10) + 10 :=

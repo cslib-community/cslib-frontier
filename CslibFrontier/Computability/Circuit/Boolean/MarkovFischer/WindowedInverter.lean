@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Inversion.Markov
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Parallel
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Replication
@@ -407,7 +406,7 @@ private theorem ksLoop_spec (m r : ℕ) :
     · rw [Circuit.cost_program_comp, Nat.mul_succ]
       omega
     · rw [Circuit.cost_program_comp, hn, hnS]
-    · exact (Circuit.depth_comp_le _ _).trans (by omega)
+    · circuit_bound
     · intro x i
       rw [Circuit.eval_comp, heS]
       apply Bool.eq_iff_iff.2
