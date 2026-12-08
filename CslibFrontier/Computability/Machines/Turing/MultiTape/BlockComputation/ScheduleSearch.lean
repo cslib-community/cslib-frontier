@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
+import CslibFrontier.Tactic.Space
 
 /-!
 # Sequential native search over movement schedules
@@ -161,57 +163,44 @@ variable {E} in
 
 /-- Native initialization stores only arguments, a zero counter and no decision. -/
 theorem initial_inSpace : ComputableInSpace (initial E) encArgs (encState E)
-    (fun a => (encArgs a).length) :=
-  (budget_comp_linear (of_inO (ComputableInO.inl encCaller
-    (encProd encCaller E.encState)))
-    (encCaller_mk_budget (budget_id (.refl _))
-      (budget_const (encB := encNat) 0)
-      (budget_const (encB := encSilentOption encBool) none))).of_enc_eq fun _ => rfl
+    (fun a => (encArgs a).length) := by
+  unfold encState
+  space [initial]
 
 /-- The native guard tests only actual counters and the stored decision. -/
 theorem pending_inSpace (k : ℕ) : ComputableInSpace (pending k) encCaller encBool
     (fun a => (encCaller a).length) := by
-  have hid := budget_id (enc := encCaller) (.refl _)
-  have hvalid := budget_comp_linear (ScheduleCounter.valid_inSpace k)
-    (budget_prod (encCaller_cursor_budget hid)
-      (encArgs_horizon_budget (encCaller_args_budget hid)))
-  have hsome := budget_finite (encC := encBool) (Option.isSome : Option Bool → Bool)
-    (encCaller_result_budget hid)
-  exact (budget_finite (encC := encBool) (fun q : Bool × Bool => !q.1 && q.2)
-    (budget_prod hsome hvalid)).of_enc_eq fun _ => rfl
+  have := budget_comp_linear (ScheduleCounter.valid_inSpace k) (by space : ComputableInSpace
+    (fun a : CallerState => (a.cursor, a.args.horizon)) encCaller (encProd encNat encNat)
+    fun a => (encCaller a).length)
+  space [pending]
 
 /-- The request charges the complete actual runtime arguments. -/
 theorem request_inSpace (k : ℕ) : ComputableInSpace (request E k) encCaller
     (encSilentOption E.encState) (fun a => (encCaller a).length) := by
-  have hid := budget_id (enc := encCaller) (.refl _)
-  have ha := encCaller_args_budget hid
-  have hstart := budget_comp_linear E.start_inSpace
-    (encStartArgs_mk_budget (encArgs_inputLength_budget ha) (encArgs_blockWidth_budget ha)
-      (encCaller_cursor_budget hid) (encArgs_horizon_budget ha))
-  exact (budget_ite (pending_inSpace k) (budget_optionSome hstart)
-    (budget_const (encB := encSilentOption E.encState) none)).of_enc_eq fun _ => rfl
+  have := pending_inSpace k
+  have := E.start_inSpace
+  space [request]
 
 /-- Native resumption retains arguments and either a decision or the incremented counter. -/
 theorem resume_inSpace : ComputableInSpace (fun a : CallerState × E.State => resume E a.1 a.2)
     (encProd encCaller E.encState) encCaller
     (fun a => (encProd encCaller E.encState a).length) := by
-  have hc := fst encCaller E.encState
-  have ha := encCaller_args_budget hc
-  have hσ := encCaller_cursor_budget hc
-  have hout := budget_comp_linear E.outcome_inSpace
-    (budget_prod ha (snd encCaller E.encState))
-  have hσ' := budget_ite
-    (budget_finite (encC := encBool) (Option.isSome : Option Bool → Bool) hout)
-    hσ (budget_natSucc hσ)
-  refine (encCaller_mk_budget ha hσ' hout).of_enc_eq ?_
+  have := budget_comp_linear E.outcome_inSpace (by space : ComputableInSpace
+    (fun a : CallerState × E.State => (a.1.args, a.2)) (encProd encCaller E.encState)
+    (encProd encArgs E.encState) fun a => (encProd encCaller E.encState a).length)
+  refine (by space : ComputableInSpace (fun a : CallerState × E.State =>
+      CallerState.mk a.1.args (if (E.outcome (a.1.args, a.2)).isSome then a.1.cursor
+        else a.1.cursor + 1) (E.outcome (a.1.args, a.2)))
+    (encProd encCaller E.encState) encCaller
+    fun a => (encProd encCaller E.encState a).length).of_enc_eq ?_
   rintro ⟨⟨args, σ, result⟩, returned⟩
   cases ho : E.outcome (args, returned) <;> simp [resume, ho]
 
 /-- Extract the stored caller decision without constructing an output word. -/
 theorem answer_inSpace : ComputableInSpace (answer (E := E)) (encState E)
     (encSilentOption encBool) (fun a => (encState E a).length) :=
-  sumElim (encCaller_result_budget (budget_id (.refl _)))
-    (budget_const (encIn := encProd encCaller E.encState) none)
+  sumElim (by space) (budget_const (encIn := encProd encCaller E.encState) none)
 
 private theorem caller_query_inSpace (k : ℕ) : ComputableInSpace (caller k).query encCaller
     encNat (fun a => (encCaller a).length) := budget_const 0

@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
@@ -346,9 +345,7 @@ private theorem countBit_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α
     (hcnt : ComputableInSpace cnt encIn encNat Bs)
     (hb : ComputableInSpace b encIn encNat Bs) :
     ComputableInSpace (fun x => countBit (cnt x) (b x)) encIn encBool Bs := by
-  have h0 := budget_natEq (budget_natMod hcnt (budget_const 2)) (budget_const 1)
-  have h1 := budget_natEq (budget_natDiv hcnt (budget_const 2)) (budget_const 1)
-  simpa only [countBit, decide_eq_true_eq] using budget_ite (budget_natEq hb (budget_const 0)) h0 h1
+  space [countBit]
 
 private theorem bplBaseBitGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {n u v b : α → ℕ}
@@ -372,8 +369,8 @@ private theorem computableInLogSpace_bplCircuit :
   have hi := snd' encStepIn_pair_inSpace
   have hB := radix_budget (radixExponent State c) hn
   have hV := vertexBound_budget (k := k) hB
-  have hT := budget_natMul (budget_const 2)
-    (budget_natPow (budget_natMul (budget_const 2) (budget_natAdd hn (budget_const 1))) d)
+  have hT : ComputableInSpace (fun p => polyClock d p.1.2.1) WriterSpec.encStepIn encNat
+      fun p => wBudget p.1 := by space [polyClock]
   have hstart := startID_budget M.toNTM hB
   have hrem := budget_natSub hi (budget_const 2)
   have hpair := budget_natDiv hrem (budget_const 2)

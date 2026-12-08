@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.InputBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
+import CslibFrontier.Tactic.Space
 
 /-!
 # Computing the parameters of the Saks–Zhou iteration
@@ -51,6 +52,7 @@ theorem log2_le_saksZhouSpace (n : ℕ) : Nat.log2 n ≤ saksZhouSpace n := by
   simp only [saksZhouSpace]
   nlinarith [Nat.zero_le ((Nat.log2 n + 1) * Nat.sqrt (Nat.log2 n + 1))]
 
+/-- The recursion depth computed from the length of a read-only input. -/
 private theorem clockExponent_inSpace (clk : ℕ) :
     ComputableInSpace (fun w : List Bool => clk * (Nat.log2 w.length + 2) + 1) encBits encNat
       fun w => Nat.log2 w.length :=
@@ -85,12 +87,9 @@ theorem saksZhouDenominator_inSpace (clk : ℕ) :
 theorem saksZhouSeedCount_inSpace (clk : ℕ) :
     ComputableInSpace (fun w : List Bool => saksZhouSeedCount clk w.length) encBits encNat
       fun w => saksZhouSpace w.length := by
-  have hs := (saksZhouLevels_inSpace clk).mono_le fun w => log2_le_saksZhouSpace w.length
-  have hd := (saksZhouPrecision_inSpace clk).mono_le fun w => log2_le_saksZhouSpace w.length
-  refine budget_twoPow (budget_natAdd (budget_natMul hs (budget_natSub
-    (budget_natMul (budget_const 3)
-      (budget_natMul (budget_const 2) (budget_natMul (budget_const 5) hd)))
-      (budget_const 1))) (budget_natMul hs hd)) ⟨155 * (2 * clk + 2) ^ 2, fun w => ?_⟩
+  have := (saksZhouLevels_inSpace clk).mono_le fun w => log2_le_saksZhouSpace w.length
+  have := (saksZhouPrecision_inSpace clk).mono_le fun w => log2_le_saksZhouSpace w.length
+  refine budget_twoPow (by space) ⟨155 * (2 * clk + 2) ^ 2, fun w => ?_⟩
   have h := Cslib.Complexity.saksZhou_seed_budget_le clk (Nat.log2 w.length)
   unfold saksZhouSpace
   dsimp only [saksZhouPrecision, saksZhouLevels] at *
