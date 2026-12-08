@@ -113,7 +113,7 @@ theorem advantage_pmac0RealWordGame_le {p ℓ width digestWidth outWidth : ℕ �
   ac_rfl
 
 /-- The deterministically scheduled strict oracle-PPT word-game specialization of
-[BonehShoup2023], v0.6, §6.11, Theorem 6.11, printed p. 243.
+[BonehShoup2023], v0.6, §6.11, Theorem 6.11, printed p. 244.
 
 From the unary security parameter, deterministic polynomial-time schedules compute the
 prime in binary and the block cap and encoding width in unary. The public system parameters
