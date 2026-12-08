@@ -23,11 +23,24 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 This module defines ordinary geometric Greedy execution on keyed physical deque updates (`KeyedOp`,
 `treeHistory`, `Greedy.row`, `Greedy.past`, `Greedy.touches`, `Greedy.dequeCost`), where each
 operation adds the accessed key and every surviving column spanning an empty rectangle back to a
-prior surviving touch (including nonpositive initial-tree rows). Lifting the drained physical
-touches to a weakly visible grid on split lifetime columns avoiding `pattern24315` yields
-uniform linear bounds for arbitrary nonpositive initial histories (`exists_greedy_dequeCost_linear`)
-and arbitrary initial trees (`exists_greedy_dequeCost_fromTree_linear`), allowing repeated deletion
-and reinsertion of the same physical key.
+prior surviving touch (including nonpositive initial-tree rows).
+
+Model boundary: `exists_greedy_dequeCost_linear` proves a linear bound for the larger abstract
+nonpositive-history row process (`∀ p ∈ H, p.2 ≤ 0`) in which legality (`Physical.Legal s ops`)
+and survival (`Physical.Survives`) are governed by the separate live set `s`, not by `H` (for
+example, with `s = {0, 1}` and `H = ∅`, both one-step extreme pops `(.popMin, 0)` and
+`(.popMax, 1)` yield singleton touch sets `{0}` and `{1}`, which no single fixed initial BST on
+`{0, 1}` can realize since one key must lie below the root). The literal full-`Ordered`
+initial-BST geometric encoding is recovered by `treeHistory` when `SearchTree.Ordered t` and
+`SearchTree.elements t = Finset.univ`, while `treeHistory` itself accepts any
+`t : BinaryTree (Fin s.card)` (seeding absent keys in `s` at row `0` via `SearchTree.depth` and
+`Geometry.initialStack`).
+
+Lifting the drained physical touches to a weakly visible grid on split lifetime columns avoiding
+`pattern24315` yields uniform linear bounds for arbitrary nonpositive initial histories
+(`exists_greedy_dequeCost_linear`) and arbitrary initial trees
+(`exists_greedy_dequeCost_fromTree_linear`), allowing repeated deletion and reinsertion of the
+same physical key.
 
 Adapted from [Zhou2026DynamicallySuboptimal]:
 https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
@@ -63,7 +76,10 @@ open Cslib.DataStructure.SplayTree.Deque.Physical
 abbrev KeyedOp (n : ℕ) := DequeOp × Fin n
 
 /-- Embed the nonpositive common-floor history `Geometry.initialStack t` onto the ordered key
-subset `s : Finset (Fin n)` for an arbitrary `t : BinaryTree (Fin s.card)`. -/
+subset `s : Finset (Fin n)` for an arbitrary `t : BinaryTree (Fin s.card)`. This matches the
+literal initial-BST geometric stack when `SearchTree.Ordered t` and
+`SearchTree.elements t = Finset.univ`; for non-full, non-BST, or empty `t` (with `s.Nonempty`),
+keys in `s` absent from `t` have `SearchTree.depth t k = 0` and are seeded at row `0`. -/
 @[expose] noncomputable def treeHistory {n : ℕ} (s : Finset (Fin n))
     (t : BinaryTree (Fin s.card)) : History n :=
   (initialStack t).image fun p => (s.orderEmbOfFin rfl p.1, p.2)
@@ -337,8 +353,9 @@ end Snapshot
 
 /-! ### Headline Greedy deque theorems -/
 
-/-- Uniform linear touch bound for ordinary geometric Greedy under legal keyed deque updates,
-for any physical key universe and any nonpositive initial history `H`. -/
+/-- Uniform linear touch bound for ordinary geometric Greedy under legal keyed deque updates, for
+the larger abstract nonpositive-history row process (`∀ p ∈ H, p.2 ≤ 0`) in which `Physical.Legal`
+and `Physical.Survives` depend on the separate live key set `s` rather than `H`. -/
 theorem exists_greedy_dequeCost_linear :
     ∃ C : ℕ, ∀ {n : ℕ} (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp n)),
       (∀ p ∈ H, p.2 ≤ 0) → Physical.Legal s ops →
@@ -362,8 +379,10 @@ theorem exists_greedy_dequeCost_linear :
     _ = 2 * C * (s.card + ops.length) := by rw [← Nat.mul_assoc, Nat.mul_comm C 2]
 
 /-- Uniform linear touch bound for ordinary geometric Greedy starting from any initial tree
-`t : BinaryTree (Fin s.card)` embedded onto `s : Finset (Fin n)` via `treeHistory`, allowing
-arbitrary legal insertions, deletions, and reinsertions of physical keys. -/
+`t : BinaryTree (Fin s.card)` embedded onto `s : Finset (Fin n)` via `treeHistory` (capturing the
+literal initial-BST model when `SearchTree.Ordered t` and `SearchTree.elements t = Finset.univ`,
+and seeding absent keys in `s` at row `0`), allowing arbitrary legal insertions, deletions, and
+reinsertions of physical keys. -/
 theorem exists_greedy_dequeCost_fromTree_linear :
     ∃ C : ℕ, ∀ {n : ℕ} (s : Finset (Fin n)) (t : BinaryTree (Fin s.card))
       (ops : List (KeyedOp n)), Physical.Legal s ops →

@@ -20,8 +20,9 @@ This test module provides concrete computed witnesses verifying:
 * `pattern24315` evaluation by `decide`;
 * `dequeStep` agreement with `SplayTree.splayMin` and `SplayTree.splayMax` on concrete trees;
 * `Legal` push/pop sequence `dequeCost` and `dequeRotations` (and keyed variants) by `rfl`;
-* concrete `Physical.Legal` and computable `Greedy.dequeCost` on a keyed sequence with deletion
-  and reinsertion of the same physical key.
+* concrete `Physical.Legal` and computable `Greedy.dequeCost` through `Greedy.treeHistory` on a
+  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion blocking an empty rectangle via
+  `¬ Physical.Survives`.
 -/
 
 set_option linter.privateModule false
@@ -46,23 +47,39 @@ private def sampleRightTree : BinaryTree ℕ :=
 private def sampleOps : List DequeOp :=
   [.pushMin, .popMin, .pushMax, .popMax, .popMin, .popMax, .pushMin, .popMin]
 
-/-- Concrete initial physical key set `{1, 2} ⊆ Fin 4` for Greedy deque tests. -/
-private def sampleInitSet : Finset (Fin 4) := {1, 2}
+/-- Concrete full initial key set `Finset.univ : Finset (Fin 3)` for Greedy deque tests. -/
+private def sampleInitSet : Finset (Fin 3) := Finset.univ
 
-/-- Concrete nonpositive initial history placing `1` at row `-1` and `2` at row `0`. -/
-private def sampleInitHistory : History 4 := {(1, -1), (2, 0)}
+/-- Concrete full right-chain BST `0 → 1 → 2` on `Fin 3`. -/
+private def sampleInitTree : BinaryTree (Fin 3) :=
+  .node 0 .nil (.node 1 .nil (.node 2 .nil .nil))
 
-/-- Concrete keyed deque sequence including deletion and reinsertion of key `1`. -/
-private def sampleGreedyOps : List (Greedy.KeyedOp 4) :=
-  [ (.pushMin, 0)
-  , (.popMin, 0)
-  , (.popMin, 1)
-  , (.pushMin, 1)
-  , (.pushMax, 3)
-  , (.popMax, 3)
+/-- Concrete keyed deque sequence popping both extremes and reinserting key `0`. -/
+private def sampleGreedyOps : List (Greedy.KeyedOp 3) :=
+  [ (.popMin, 0)
   , (.popMax, 2)
-  , (.popMin, 1)
+  , (.pushMin, 0)
   ]
+
+private theorem sampleTreeHistory_eq :
+    Greedy.treeHistory sampleInitSet sampleInitTree = initialStack sampleInitTree := by
+  let f := sampleInitSet.orderEmbOfFin rfl
+  let g (i : ℕ) (hi : i < 3) : Fin 3 := f ⟨i, by simpa [sampleInitSet] using hi⟩
+  have h01 : (g 0 (by omega) : ℕ) < (g 1 (by omega) : ℕ) :=
+    f.strictMono (Fin.mk_lt_mk.mpr (by omega))
+  have h12 : (g 1 (by omega) : ℕ) < (g 2 (by omega) : ℕ) :=
+    f.strictMono (Fin.mk_lt_mk.mpr (by omega))
+  have h2 : (g 2 (by omega) : ℕ) < 3 := (g 2 (by omega)).isLt
+  have hord : ∀ x : Fin sampleInitSet.card, f x = x := by
+    intro ⟨i, hi⟩
+    have hi3 : i < 3 := hi
+    ext
+    match i with
+    | 0 => change (g 0 (by omega) : ℕ) = 0; omega
+    | 1 => change (g 1 (by omega) : ℕ) = 1; omega
+    | 2 => change (g 2 (by omega) : ℕ) = 2; omega
+  simp only [Greedy.treeHistory, f, hord]
+  exact Finset.image_id
 
 private instance instDecidableAllowedFin {n : ℕ} (s : Finset (Fin n)) (o : DequeOp × Fin n) :
     Decidable (Physical.Allowed s o) :=
@@ -113,16 +130,32 @@ example :
     keyedDequeCost sampleLeftTree (sampleOps.map fun op => (op, 99)) = 13 :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-! ### Concrete keyed Greedy deque with deletion and reinsertion -/
+/-! ### Concrete keyed Greedy deque through `Greedy.treeHistory` -/
+
+example :
+    initialStack sampleInitTree =
+      {(0, -2), (0, -1), (0, 0), (1, -2), (1, -1), (2, -2)} := by
+  decide
 
 example : Physical.Legal sampleInitSet sampleGreedyOps := by
   decide
 
 example :
-    Greedy.touches sampleInitSet sampleInitHistory sampleGreedyOps ⟨0, by decide⟩ = {0} ∧
-    Greedy.touches sampleInitSet sampleInitHistory sampleGreedyOps ⟨2, by decide⟩ = {1, 2} ∧
-    Greedy.touches sampleInitSet sampleInitHistory sampleGreedyOps ⟨6, by decide⟩ = {1, 2} ∧
-    Greedy.dequeCost sampleInitSet sampleInitHistory sampleGreedyOps = 10 :=
-  ⟨rfl, rfl, rfl, rfl⟩
+    Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps ⟨0, by decide⟩ = {0} ∧
+    Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps ⟨1, by decide⟩ = {1, 2} ∧
+    Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps ⟨2, by decide⟩ = {0} ∧
+    Greedy.dequeCost sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps = 4 := by
+  rw [sampleTreeHistory_eq]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+example :
+    historyRectangleEmpty (Greedy.past sampleInitSet (initialStack sampleInitTree)
+      sampleGreedyOps 2) 3 0 1 2 ∧
+    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 := by
+  decide
 
 end Cslib.DataStructure.SplayTree.Deque.Tests

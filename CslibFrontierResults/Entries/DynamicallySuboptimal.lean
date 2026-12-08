@@ -250,7 +250,12 @@ register_result "splay-bst-deque-linear" where
     exists_keyed_splay_dequeCost_linear,
     exists_keyed_splay_dequeRotations_linear
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12483 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12483#issuecomment-7513855161) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–66 and 232–305, results lines 444–452) against the headline statements at e9ac0a7bc4 \
+    (preserved verbatim)."
   scope := "There exists a uniform constant C : ℕ such that for any initial tree shape \
     t : BinaryTree Unit and any legal sequence ops : List DequeOp (Legal t.numNodes ops), \
     dequeCost t ops ≤ C * (t.numNodes + ops.length) and dequeRotations t ops ≤ C * \
@@ -282,10 +287,12 @@ register_result "greedy-bst-deque-linear" where
     24–66, 160–203, 261–352, result lines 454–459) against the headline statements at \
     1be6fec777."
   scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial key \
-    set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card) (with no IsBST or \
-    full key-coverage assumption), and any Physical.Legal s ops : List (KeyedOp n), \
-    Greedy.dequeCost s (treeHistory s t) ops ≤ C * (s.card + ops.length), and more generally \
-    Greedy.dequeCost s H ops ≤ C * (s.card + ops.length) for any nonpositive initial history \
-    H : History n (allowing repeated deletion and reinsertion of physical keys). Generalizes \
-    the source's IsBST and full key-coverage assumptions on T and admits arbitrary nonpositive \
-    initial histories."
+    set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card), and any \
+    Physical.Legal s ops : List (KeyedOp n), Greedy.dequeCost s (treeHistory s t) ops ≤ \
+    C * (s.card + ops.length), and more generally Greedy.dequeCost s H ops ≤ \
+    C * (s.card + ops.length) for any nonpositive initial history H : History n. The latter \
+    covers the larger abstract nonpositive-history row process where s governs Physical.Legal \
+    and Physical.Survives separately from H (even H = ∅ on both one-step extreme pops, which \
+    no single fixed BST realizes), whereas treeHistory recovers the literal initial-BST model \
+    when SearchTree.Ordered t and SearchTree.elements t = Finset.univ (seeding absent keys in \
+    s at depth 0 via SearchTree.depth / Geometry.initialStack when t is non-full or empty)."
