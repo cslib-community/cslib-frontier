@@ -168,8 +168,8 @@ private def replayAdvance (width : ℕ) (table : List (List (List Bool)))
     state
 
 /-- Use a saved tape to choose branches and masks, keeping the unused suffix. A terminal
-path leaves the tape untouched. On a short tape the branch defaults to false and a short
-mask uses only the available coefficients. -/
+path leaves the tape untouched. At each nonterminal node the first available bit selects
+the branch. A missing branch bit defaults to false, and missing mask coefficients are zero. -/
 def replayReedSolomonEncodedPath (width : ℕ) (table : List (List (List Bool)))
     (parent : List (List Bool)) : StateM (List Bool) ReedSolomonEncodedPath :=
   fun tape =>
