@@ -2119,7 +2119,9 @@ class RuleTests(unittest.TestCase):
 
         # Negative controls:
         # 1. `not_negligible_` contradiction proof (`Pairing/Assumptions.lean:511`).
-        # 2. Bare `negligible_of_le hneg hle` preceded by `PolynomiallyBounded.id.add` (`Crypto/Game/Concrete.lean:624`).
+        # 2. Bare `negligible_of_le hneg hle` with `PolynomiallyBounded.id.add` either before
+        #    (`Crypto/Game/Concrete.lean:624`) or after (`GeneratorReindex.lean:188`,
+        #    `OneWay/Weak.lean:508`), and non-`@[fun_prop]` `comp_of_polynomial_bound`.
         # 3. `Crypto/Negligible*` prefix, `Negligible` closure, `Tactic/`, and `changed_ranges`.
         for clean in (
             (
@@ -2131,9 +2133,43 @@ class RuleTests(unittest.TestCase):
                 "  have hQ : PolynomiallyBounded Q := hQ0.comp (PolynomiallyBounded.id.add haux)\n"
                 "  exact negligible_of_le (hneg Q hQ) hle\n"
             ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  refine negligible_of_eventually_le (hε.comp_of_polynomial_bound hT\n"
+                "    (hlength.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1))) hle) ?_\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have h1 := Negligible.comp_of_polynomial_bound hε hT hp hle\n"
+                "  exact Negligible.comp_of_polynomial_bound h1 hT hp hle\n"
+            ),
         ):
             with self.subTest(clean=clean.splitlines()[1]):
                 self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + clean), [])
+
+        # `changed_ranges` for upper-bound + combinator: editing only an unrelated trailing line
+        # after `negligible_of_le` must NOT flag, while editing only the `pre_win` combinator line
+        # above `negligible_of_le` MUST flag.
+        scoped_neg = HEADER + (
+            "theorem t : Negligible f := by\n"
+            "  have hsum := h1.add h2\n"
+            "  refine negligible_of_le hsum ?_\n"
+            "  intro n\n"
+            "  exact hle n\n"
+        )
+        comb_ln = next(i for i, ln in enumerate(scoped_neg.splitlines(), 1) if "h1.add h2" in ln)
+        bound_ln = next(i for i, ln in enumerate(scoped_neg.splitlines(), 1) if "negligible_of_le" in ln)
+        tail_ln = next(i for i, ln in enumerate(scoped_neg.splitlines(), 1) if "exact hle n" in ln)
+        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", scoped_neg, [(tail_ln, tail_ln)]), [])
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", scoped_neg, [(comb_ln, comb_ln)]),
+            ["negligible-bypass"],
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", scoped_neg, [(bound_ln, bound_ln)]),
+            ["negligible-bypass"],
+        )
 
         self.assertEqual(rules("CslibFrontier/Crypto/Negligible/Extra.lean", HEADER + sample), [])
         ex_neg = cta.ClosureExemptions(
@@ -2177,16 +2213,66 @@ class RuleTests(unittest.TestCase):
             ["ennreal-to-real-bypass"],
         )
 
+        # Positive scope preservation:
+        # 1. Legitimate term-mode `have hreal : ... :=\n  ENNReal.toReal_mono ...\n` followed by
+        #    `simpa [ENNReal.toReal_sum] using hreal` (`ChaitinOmega.lean:1549`).
+        # 2. Multi-line `· rw [← ENNReal.toReal_le_toReal ...,\n    ENNReal.toReal_ofReal ...]`
+        #    inside a bullet branch (`FacilityLocation/Basic.lean:201`).
+        for pos_scope in (
+            (
+                "theorem t : True := by\n"
+                "  have hreal : a.toReal ≤ b.toReal :=\n"
+                "    ENNReal.toReal_mono (by simp) hmeas\n"
+                "  simpa [ENNReal.toReal_sum] using hreal\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  · rw [← ENNReal.toReal_le_toReal h1 h2,\n"
+                "      ENNReal.toReal_ofReal hnn]\n"
+            ),
+        ):
+            with self.subTest(pos_scope=pos_scope.splitlines()[1]):
+                self.assertEqual(
+                    rules("CslibFrontier/Probability/A.lean", HEADER + pos_scope),
+                    ["ennreal-to-real-bypass"],
+                )
+
         # Negative controls:
         # 1. Only 2 side-condition-free lemmas (`ENNReal.toReal_inv`, `ENNReal.toReal_natCast` — `EvenMansour.lean`).
         # 2. `ENNReal.toReal_mono (PMF.apply_ne_top _ _) h` separated from `toReal` by a `calc` step (`SchoeningMachine.lean`).
-        # 3. Proof already using `ennreal_to_real`, `ENNRealToReal` closure, `Tactic/`, and `changed_ranges`.
+        # 3. Cross-dedent sibling `have ... := by` blocks (`DirectSum.lean:287`, `AdaptiveSigningSimulation.lean:358`),
+        #    `calc` final step exiting to a dedented `have` (`FractionalBlockSensitivity.lean:328`),
+        #    and entering a nested `have ... := by` block (`MinEntropy/Flat.lean:201`).
+        # 4. Proof already using `ennreal_to_real`, `ENNRealToReal` closure, `Tactic/`, and `changed_ranges`.
         for clean in (
             "theorem t : True := by\n  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]\n",
             (
                 "theorem t : True := by\n"
                 "  calc a = b := by rw [ENNReal.toReal_mul]\n"
                 "    _ ≤ c := by exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) h\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have h1 : True := by\n"
+                "    simp [ENNReal.toReal_inv]\n"
+                "  have h2 : True :=\n"
+                "    (ENNReal.ofReal_le_iff_le_toReal hfin).mp h\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have hvi : True := by\n"
+                "    calc a ≤ b := h1\n"
+                "      _ ≤ c := ENNReal.toReal_mono hε h2\n"
+                "  have hfin : x ≠ ⊤ := ENNReal.sum_ne_top.2 fun _ _ => h3\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  rw [← ENNReal.toReal_eq_toReal_iff' h1 h2]\n"
+                "  have hterm : True := by\n"
+                "    rw [ENNReal.toReal_ofReal hnn]\n"
+                "  trivial\n"
             ),
             (
                 "theorem t : True := by\n"
@@ -2222,13 +2308,23 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([h.rule for h in hits_tri], ["game-hop-bypass"])
         self.assertIn("`game_trans`", hits_tri[0].message)
 
-        # Single triangle step paired with `Game.advantage_comm` / `NNReal.coe_le_coe` within 6 lines.
-        tri_sup = (
-            "theorem t : True := by\n"
-            "  have h := NNReal.coe_le_coe.mpr (Game.advantage_triangle g1 g2 g3)\n"
-            "  trivial\n"
-        )
-        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + tri_sup), ["game-hop-bypass"])
+        # Single triangle step paired with `Game.advantage_comm` / `NNReal.coe_le_coe` within 6 lines
+        # (including wrapped continuation line inside `rw [...]` — `DecodeThenExtract.lean:498`).
+        for tri_sup in (
+            (
+                "theorem t : True := by\n"
+                "  have h := NNReal.coe_le_coe.mpr (Game.advantage_triangle g1 g2 g3)\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  rw [h1,\n"
+                "    Game.advantage_comm g2]\n"
+                "  exact Game.advantage_triangle _ _ _\n"
+            ),
+        ):
+            with self.subTest(tri_sup=tri_sup.splitlines()[1]):
+                self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + tri_sup), ["game-hop-bypass"])
 
         # Chained bind-peeling steps -> `peel_binds`.
         peel_chain = (
@@ -2242,11 +2338,19 @@ class RuleTests(unittest.TestCase):
         self.assertIn("`peel_binds`", hits_peel[0].message)
 
         # Negative controls:
-        # 1. Single `Game.advantage_triangle` without coercion/comm plumbing.
+        # 1. Single `Game.advantage_triangle` without same-scope coercion/comm plumbing (including
+        #    `Game.advantage_comm` inside a preceding `have ... := by` subproof — `RerandomizableAsymptotic.lean:1340`).
         # 2. Two single bind-peeling steps in DIFFERENT `have` subproofs (dedent between them — `DDHProb.lean:209`).
         # 3. Proof already invoking `game_trans` / `peel_binds`, `GameHop` closure, `Tactic/`, `changed_ranges`.
         for clean in (
             "theorem t : True := by\n  exact Game.advantage_triangle g1 g2 g3\n",
+            (
+                "theorem t : True := by\n"
+                "  have h01 : True := by\n"
+                "    rw [Game.advantage_comm]\n"
+                "    trivial\n"
+                "  exact Game.advantage_triangle _ _ _\n"
+            ),
             (
                 "theorem t : True := by\n"
                 "  have h1 : True := by\n"
@@ -2315,7 +2419,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([h.rule for h in hits_sp], ["logspace-bypass"])
         self.assertIn("`space`", hits_sp[0].message)
 
-        # Invoking `space` in tactic position suppresses, while a local variable `space = ...`
+        # Invoking `space` in tactic position suppresses (including `⟨by space, by space⟩` in
+        # conjunction theorems), while a local variable `space` in equations or tuple/list literals
         # (`AuxPDA/PrefixQuery.lean:413`) must NOT suppress!
         sp_var = (
             "theorem var_eq : True := by\n"
@@ -2324,19 +2429,26 @@ class RuleTests(unittest.TestCase):
             "  have h2 :\n"
             "      space = 1 := by\n"
             "    dsimp only [space]\n"
+            "  have h3 := [space, 2]\n"
+            "  have h4 := ⟨1,\n"
+            "    space,\n"
+            "    2⟩\n"
             "  trivial\n"
         )
         self.assertEqual(
             rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + sp_var + sp_body),
             ["logspace-bypass"],
         )
-        self.assertEqual(
-            rules(
-                "CslibFrontier/Computability/Circuit/A.lean",
-                HEADER + sp_body + "theorem ok : True := by space [foo]\n",
-            ),
-            [],
-        )
+        for sp_call in (
+            "theorem ok : True := by space [foo]\n",
+            "theorem ok_and : True ∧ True := ⟨by space, by space⟩\n",
+            "theorem ok_seq : True ∧ True := ⟨by intro x; space, by try space⟩\n",
+        ):
+            with self.subTest(sp_call=sp_call.strip()):
+                self.assertEqual(
+                    rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + sp_body + sp_call),
+                    [],
+                )
 
         # Closure, prefix, and `changed_ranges` exemptions.
         ex_ls_sp = cta.ClosureExemptions(

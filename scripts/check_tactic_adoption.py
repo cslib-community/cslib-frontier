@@ -627,7 +627,7 @@ _NEG_COMB_RE = re.compile(
     r"(?:\bNegligible\.(?:add|mul|const_mul|mul_const|div_const|div_const_right|sqrt|pow|shift|"
     r"shift_left|polynomiallyBounded(?:NNReal)?_(?:mul|div)|mul_polynomiallyBounded(?:NNReal)?|"
     r"mul_param_(?:left|right)|sum_range_(?:const|of_le)|inv_mul_(?:left|right)|const_div|"
-    r"div_of_inv|comp_polynomiallyLowerBounded|comp_of_polynomial_bound)"
+    r"div_of_inv|comp_polynomiallyLowerBounded)"
     r"|\bnegligible_(?:inv_two_pow|one_div_two_pow|const_div_two_pow|div_two_pow|mul_inv_two_pow|"
     r"choose_two_(?:mul_inv|div)_two_pow|sqrt_pow_two_div_pow_two|mul_sqrt_pow_two_div_pow_two)"
     r"|\.(?:const_mul|mul_const|div_const|div_const_right|polynomiallyBounded(?:NNReal)?_(?:mul|div)|"
@@ -690,8 +690,13 @@ _SP_IMPORT_RE = re.compile(
     re.M,
 )
 _LS_TACTIC_CALL_RE = _tactic_call_re(r"logspace")
+_SP_EXPLICIT_TACTIC_PREFIX = (
+    r"(?:(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*)"
+    r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
+)
 _SP_TACTIC_CALL_RE = re.compile(
-    rf"{_TACTIC_CALL_PREFIX}space(?=[ \t]*(?:$|;|<;>|\[|\)|\}}))",
+    rf"(?:{_TACTIC_CALL_PREFIX}space(?=[ \t]*(?:$|;|<;>|\[|\)|\}}))"
+    rf"|{_SP_EXPLICIT_TACTIC_PREFIX}space(?=[ \t]*(?:,|⟩)))",
     re.M,
 )
 _LS_CALL_RE = re.compile(
@@ -1345,6 +1350,40 @@ def _realize_ppt_call_lines(
     return (file_lines, max_cmd_calls, best_cmd_first)
 
 
+_ENDS_WITH_BY_RE = re.compile(r"(?<![A-Za-z0-9_'])by\s*$")
+
+
+def _tactic_block_indent(syntax_lines: list[str], ln: int) -> int:
+    """Effective tactic-block indentation for 1-based line `ln`.
+
+    Walks upward from `ln` through wrapped continuation lines (such as a multi-line `rw [...]` or
+    term-mode `have h : ... :=\\n  term`) until hitting the `by`, `calc`, or branch boundary that
+    opened the enclosing tactic block.
+    """
+    if not (1 <= ln <= len(syntax_lines)):
+        return 0
+    best = _proof_indent_of(syntax_lines[ln - 1])
+    for k in range(ln - 1, 0, -1):
+        txt = syntax_lines[k - 1]
+        if not txt.strip():
+            continue
+        if _ENDS_WITH_BY_RE.search(txt):
+            break
+        if _CALC_LINE_RE.match(txt) and _proof_indent_of(txt) < best:
+            break
+        if _BRANCH_BOUNDARY_RE.match(txt):
+            pind = _proof_indent_of(txt)
+            if pind < best:
+                best = pind
+            break
+        ind = _proof_indent_of(txt)
+        if ind < best:
+            best = ind
+            if best == 0:
+                break
+    return best
+
+
 def _same_branch_within(
     syntax_lines: list[str],
     ln_a: int,
@@ -1353,14 +1392,35 @@ def _same_branch_within(
     *,
     stop_on_calc: bool = False,
 ) -> bool:
-    """Whether 1-based lines `ln_a` and `ln_b` lie within `max_dist` without a branch boundary."""
+    """Whether 1-based lines `ln_a` and `ln_b` lie within `max_dist` in the same tactic scope.
+
+    Rejects pairs separated by a branch boundary (`·`/`|`), an optional `calc` header, a dedent
+    exiting the earlier line's enclosing `by`/`calc` block, or an indent entering a nested
+    `by`/`calc` block that encloses only the later line.
+    """
     lo, hi = (ln_a, ln_b) if ln_a <= ln_b else (ln_b, ln_a)
     if hi - lo > max_dist:
         return False
+    if lo == hi:
+        return True
+    n_lines = len(syntax_lines)
     for mid in range(lo + 1, hi + 1):
-        if 1 <= mid <= len(syntax_lines):
+        if 1 <= mid <= n_lines:
             txt = syntax_lines[mid - 1]
             if _BRANCH_BOUNDARY_RE.match(txt) or (stop_on_calc and _CALC_LINE_RE.match(txt)):
+                return False
+    ind_lo = _tactic_block_indent(syntax_lines, lo)
+    for mid in range(lo + 1, hi + 1):
+        if 1 <= mid <= n_lines:
+            txt = syntax_lines[mid - 1]
+            if txt.strip() and _indent_of(txt) < ind_lo:
+                return False
+    ind_hi = _tactic_block_indent(syntax_lines, hi)
+    for mid in range(lo, hi):
+        if 1 <= mid <= n_lines:
+            txt = syntax_lines[mid - 1]
+            ind_m = _proof_indent_of(txt) if mid == lo else _indent_of(txt)
+            if txt.strip() and ind_m < ind_hi:
                 return False
     return True
 
@@ -3035,29 +3095,30 @@ def scan_file(
                         neg_hit_ln: int | None = None
                         neg_kind = ""
                         for bm in bms:
-                            pre_win = tb_body[max(0, bm.start() - 180):bm.start()]
-                            post_win = tb_body[bm.start():min(len(tb_body), bm.end() + 240)]
-                            # Ignore `PolynomiallyBounded` lines above `negligible_of_le` when
-                            # scanning backwards for `.add`/`.mul`, while keeping explicit
-                            # `Negligible` combinators (e.g. `have hsum := h1.add h2`).
-                            pre_clean = "\n".join(
-                                ln for ln in pre_win.splitlines()
-                                if not _NEG_POLY_LINE_RE.search(ln)
-                            )
-                            if (
-                                _NEG_COMB_RE.search(pre_win)
-                                or _NEG_COMB_RE.search(post_win)
-                                or _NEG_NEAR_COMB_RE.search(pre_clean)
-                                or _NEG_NEAR_COMB_RE.search(post_win)
+                            pre_start = max(0, bm.start() - 180)
+                            pre_win = tb_body[pre_start:bm.start()]
+                            post_win = tb_body[bm.end():min(len(tb_body), bm.end() + 240)]
+                            # Ignore `PolynomiallyBounded` lines in both windows when scanning for
+                            # generic `.add`/`.mul` combinators, while keeping explicit `Negligible`
+                            # combinators (e.g. `h.mul_polynomiallyBounded PolynomiallyBounded.id`).
+                            cand_ln = _line_of(starts, body_abs + bm.start())
+                            comb_lines: list[int] = []
+                            for win_off, win_txt in ((pre_start, pre_win), (bm.end(), post_win)):
+                                for m in _NEG_COMB_RE.finditer(win_txt):
+                                    comb_lines.append(_line_of(starts, body_abs + win_off + m.start()))
+                                for m in _NEG_NEAR_COMB_RE.finditer(win_txt):
+                                    mln = _line_of(starts, body_abs + win_off + m.start())
+                                    if 1 <= mln <= len(syntax_lines) and not _NEG_POLY_LINE_RE.search(
+                                        syntax_lines[mln - 1]
+                                    ):
+                                        comb_lines.append(mln)
+                            if comb_lines and any(
+                                _line_in_ranges(ln, changed_ranges)
+                                for ln in (cand_ln, *comb_lines)
                             ):
-                                cand_ln = _line_of(starts, body_abs + bm.start())
-                                end_ln = _line_of(
-                                    starts, body_abs + min(len(tb_body), bm.end() + 240)
-                                )
-                                if _span_in_ranges(cand_ln, end_ln, changed_ranges):
-                                    neg_hit_ln = cand_ln
-                                    neg_kind = "upper-bound + closure combinator"
-                                    break
+                                neg_hit_ln = cand_ln
+                                neg_kind = "upper-bound + closure combinator"
+                                break
                         if neg_hit_ln is None and len(cms) >= 2:
                             cm_lines = [
                                 _line_of(starts, body_abs + cm.start()) for cm in cms
@@ -3217,16 +3278,8 @@ def scan_file(
                         if not emitted_gh and len(peel_lines) >= 2:
                             for p_idx in range(len(peel_lines) - 1):
                                 l1, l2 = peel_lines[p_idx], peel_lines[p_idx + 1]
-                                ind1 = _proof_indent_of(syntax_lines[l1 - 1])
-                                no_dedent = not any(
-                                    syntax_lines[mid - 1].strip()
-                                    and _indent_of(syntax_lines[mid - 1]) < ind1
-                                    for mid in range(l1 + 1, l2 + 1)
-                                    if 1 <= mid <= len(syntax_lines)
-                                )
                                 if (
-                                    no_dedent
-                                    and _same_branch_within(syntax_lines, l1, l2, 15)
+                                    _same_branch_within(syntax_lines, l1, l2, 15)
                                     and (
                                         _line_in_ranges(l1, changed_ranges)
                                         or _line_in_ranges(l2, changed_ranges)
