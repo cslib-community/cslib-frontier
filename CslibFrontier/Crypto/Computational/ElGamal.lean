@@ -1125,11 +1125,10 @@ theorem kdfIdealGame_hashedElGamalToKDFDistinguisher_false_eq_true (setup : ℕ 
     (msgLen : ℕ → ℕ) (adversary : Encryption.WordAdversary) (n : ℕ) :
     F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary false) n =
       F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary true) n := by
-  simp only [kdfIdealGame, hashedElGamalToKDFDistinguisher, ProbComp.eval_bind,
-    PMF.monad_bind_eq_bind, Bool.false_eq_true, ↓reduceIte]
-  congr 1; funext d; congr 1; funext α; congr 1; funext β
-  simp_rw [PMF.bind_comm (Cslib.BitString.uniformList (msgLen n))]
-  congr 1; funext choice
+  simp only [kdfIdealGame, hashedElGamalToKDFDistinguisher, Bool.false_eq_true, ↓reduceIte]
+  peel_binds d α β
+  pmf_hoist (ProbComp.eval (adversary.choose n _))
+  pmf_swap with choice
   let f pad := ProbComp.eval (adversary.guess n choice.2
     (encProd encBits encBits (F.encode d (β • F.generator d), pad)))
   have hpad (m : List Bool) :
