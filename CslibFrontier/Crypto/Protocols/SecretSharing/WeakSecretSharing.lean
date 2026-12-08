@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -654,16 +655,10 @@ theorem berlekampWelch_weak_binding_of_core (params : Params F Party)
     have hdist : hammingDist (fun i => q.eval (params.point i)) w ≤ params.threshold :=
       hammingDist_le_of_berlekampWelch_eq_some hbw
     let agree : Finset Party := G.filter fun i => q.eval (params.point i) = w i
-    let disagree : Finset Party := G.filter fun i => q.eval (params.point i) ≠ w i
+    let disagree : Finset Party := G.filter fun i => ¬ (q.eval (params.point i) = w i)
     have hdisSub : disagree ⊆ Finset.univ.filter fun i => q.eval (params.point i) ≠ w i :=
       fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.mem_filter.mp hi).right⟩
-    have hdisCard : disagree.card ≤ params.threshold := by
-      refine (Finset.card_le_card hdisSub).trans ?_
-      simpa only [hammingDist] using hdist
-    have hpart : agree.card + disagree.card = G.card :=
-      Finset.card_filter_add_card_filter_not (s := G)
-        (fun i => q.eval (params.point i) = w i)
-    have hagreeCard : params.threshold + 1 ≤ agree.card := by omega
+    have hagreeCard : params.threshold + 1 ≤ agree.card := by finset_card [hammingDist]
     have hpA : MatchesPolyOn params agree w p :=
       ⟨hp.left, fun i hi => hp.right i (Finset.mem_filter.mp hi).left⟩
     have hqA : MatchesPolyOn params agree w q :=
@@ -761,17 +756,9 @@ theorem core_ambiguous_at_three_mul_threshold [DecidableEq Party] (params : Para
       (∀ i : honestCore corrupt disputed, share params r₂ s₂ i.val = σ i) ∧
       reconstruct params (Finset.univ \ disputed) (fun i => share params r₁ s₁ i.val) = s₁ ∧
       reconstruct params (Finset.univ \ disputed) (fun i => share params r₂ s₂ i.val) = s₂ := by
-  have hsubD : disputed ⊆ Finset.univ \ corrupt := by
-    intro x hx
-    exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, Finset.disjoint_right.mp hdisj hx⟩
   have hcoreCard : (honestCore corrupt disputed).card = params.threshold := by
-    rw [honestCore, Finset.card_sdiff, Finset.inter_eq_left.mpr hsubD,
-      Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ corrupt), Finset.card_univ]
-    omega
-  have hauth : authorized params (Finset.univ \ disputed) := by
-    rw [authorized, Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ disputed),
-      Finset.card_univ]
-    omega
+    finset_card [honestCore]
+  have hauth : authorized params (Finset.univ \ disputed) := by finset_card [authorized]
   refine ⟨hcoreCard,
     interpCoeffs params (honestCore corrupt disputed) (le_of_eq hcoreCard) s₁ σ,
     interpCoeffs params (honestCore corrupt disputed) (le_of_eq hcoreCard) s₂ σ,

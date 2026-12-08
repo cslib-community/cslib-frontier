@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -665,12 +666,9 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
       · exact ⟨Or.inr hB, hBm⟩
   have hRnmem : R ∉ bigClauses (cs k.castSucc) m := fun hR => hRbig.2 (Finset.mem_filter.1 hR).1
   have hbig_card : (bigClauses (cs k.castSucc) m).card + 1 ≤ s := by
-    rwa [hbig_ins, Finset.card_insert_of_notMem hRnmem] at hwide_succ
-  have hcard_d : d.card ≤ m + (bigClauses (cs k.castSucc) m).card := by
-    rw [hd_eq]
-    exact (Finset.card_union_le _ _).trans
-      (Nat.add_le_add ((card_clauseVars_le_width c₀).trans hc₀w) (hki ▸ hW))
-  have hd_budget : d.card ≤ m + (s - 1) := by omega
+    clear ha₁ ha₂ heq' hRbig; finset_card
+  have hd_budget : d.card ≤ m + (s - 1) := by
+    finset_card [card_clauseVars_le_width c₀, hki ▸ hW]
   have finish_with_lit : ∀ {τ : V → Bool} {e : Finset V},
       S.Mem τ e → Extends σ d τ e → ∀ {l : Literal V}, l ∈ R → l.1 ∈ e → τ l.1 = l.2 →
         WideFwdInv S cs m c₀ σ₀ (k.val + 1) := by
@@ -682,8 +680,7 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
       S.restrict hτ (Finset.union_subset (hext.1.trans hext_τ.1) hW'_sub),
       ⟨Finset.subset_union_left, fun x hx => (hext_τ.2 x (hext.1 hx)).trans (hext.2 x hx)⟩,
       ?_, rfl, fun B hB => ?_⟩
-    · rw [← hks, hbig_ins, Finset.card_insert_of_notMem hRnmem]
-      exact (Finset.card_insert_le _ _).trans (by rw [hki]; exact Nat.add_le_add_right hW 1)
+    · rw [← hks]; finset_card [hki ▸ hW]
     · rw [← hks, hbig_ins, Finset.mem_insert] at hB
       rcases hB with rfl | hB
       · exact ⟨l, hlR, Finset.mem_union_right _ (Finset.mem_insert_self _ _), hτl⟩
@@ -702,9 +699,8 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
         · exact hxv ▸ Finset.mem_union_left _ hvd₁
         · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨hxv, hx⟩)
       have hrest_card : rest.card + 1 ≤ m := by
-        have h1 : rest.card + 1 = (clauseVars a₂).card :=
-          Finset.card_erase_add_one (fst_mem_clauseVars hav₂)
-        exact h1.le.trans ((card_clauseVars_le_width a₂).trans ha₂w)
+        have : v ∈ clauseVars a₂ := fst_mem_clauseVars hav₂
+        clear hd_eq hsub₂ hvd₁; finset_card [card_clauseVars_le_width a₂]
       obtain hbad | ⟨τ₂, hτ₂, hext₂, l₂, hl₂, hl₂e, hτ₂l⟩ :=
         wideSpace_check_small ha₂ ha₂w hτ₁' hsub₂ (by omega)
       · exact Or.inl hbad

@@ -803,10 +803,8 @@ private theorem cc_cons_of_not_reach {E : List (α × α)} {L : Finset α} {x y 
     exact hneCx (heq.symm.trans ((comp_eq_iff hx).mpr (Finset.mem_filter.mp hxCz).2))
   refine ⟨htwo, ?_⟩
   change (L.image (comp ((x, y) :: E) L)).card = Cs.card - 1
-  rw [himg, Finset.card_insert_of_notMem hnotmem,
-    Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hCx_ne_Cy.symm, hCy_mem⟩),
-    Finset.card_erase_of_mem hCx_mem]
-  omega
+  rw [himg]
+  clear himg; clear_value Cs; finset_card [Finset.disjoint_singleton.2 hCx_ne_Cy]
 
 /-- A subset `L ⊆ S` of size `k + 1` is compatible with the strict comparisons `E` if `E` is
 acyclic and `L` is downward-closed under `E`. -/

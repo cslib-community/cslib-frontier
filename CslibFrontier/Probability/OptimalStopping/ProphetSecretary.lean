@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
@@ -270,10 +271,7 @@ private theorem card_perm_before_eq {n : ℕ} (i : Fin n) {S : Finset (Fin n)}
       Nat.factorial S.card * Nat.factorial (n - 1 - S.card) := by
   classical
   set k := S.card
-  have hklt : k < n := by
-    have hle := Finset.card_le_card hS
-    rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin] at hle
-    have := i.isLt; omega
+  have hklt : k < n := by dsimp only [k]; finset_card
   let p : Fin n := ⟨k, hklt⟩
   let A : Finset (Equiv.Perm (Fin n)) := Finset.univ.filter fun σ => σ.symm i = p
   have hA_mul := Cslib.Probability.PMF.card_mul_card_filter_eq_of_equiv Finset.univ

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -687,14 +688,9 @@ private theorem card_not_coprime_le {p q L : ℕ} (hp : p.Prime) (hq : q.Prime) 
     rw [Finset.disjoint_filter]
     intro x _ h1 h2
     exact hpq (h1.symm.trans h2)
-  have hnt := Finset.card_le_card (Finset.union_subset
-    (hclass p hp.one_lt hpN (dvd_mul_right p q)) (hclass q hq.one_lt hqN (dvd_mul_left q p)))
-  rw [Finset.card_union_of_disjoint hdisj] at hnt
-  have hlp := le_card_residueClass (L := L) hpN
-  have hlq := le_card_residueClass (L := L) hqN
-  have h0 := card_residueClass_le (N := N) (L := L) (r := 0)
-  have hsub := (Finset.card_le_card hsplit).trans (Finset.card_union_le _ _)
-  omega
+  finset_card [hclass p hp.one_lt hpN (dvd_mul_right p q),
+    hclass q hq.one_lt hqN (dvd_mul_left q p), le_card_residueClass (L := L) hpN,
+    le_card_residueClass (L := L) hqN, card_residueClass_le (N := N) (L := L) (r := 0)]
 
 /-- For distinct odd primes `p, q` with `2 ≤ 2 ^ L / (p * q)` and any `x'`, at least a third of
 the units `x < 2 ^ L` with `x ^ 2 ≡ x' ^ 2 [MOD p * q]` split `p * q` through
@@ -749,13 +745,9 @@ private theorem rabin_fiber_card_le {p q L x' : ℕ} (hp : p.Prime) (hq : q.Prim
     rw [Finset.disjoint_filter]
     rintro x - h1 h2
     exact not_dvd_add_of_modEq hp hp2 hpx hr₁p (h1.symm.trans h2 ▸ hr₂p)
-  have hlower := Finset.card_le_card (Finset.union_subset
-    (hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q)
-    (hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p))
-  rw [Finset.card_union_of_disjoint hdisj] at hlower
-  have h₁ := le_card_residueClass (N := N) (L := L) hr₁N
-  have h₂ := le_card_residueClass (N := N) (L := L) hr₂N
-  omega
+  finset_card [hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q,
+    hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p,
+    le_card_residueClass (N := N) (L := L) hr₁N, le_card_residueClass (N := N) (L := L) hr₂N]
 
 /-- The counting core of the Rabin-to-factoring reduction, for an arbitrary inverter
 distribution `P`: summed over the `2 ^ L` draws `x`, the probability that `P` inverts
