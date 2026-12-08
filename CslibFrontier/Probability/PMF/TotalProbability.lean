@@ -69,10 +69,9 @@ theorem toOuterMeasure_bind_toReal_le_mul_add_mul (p : PMF α) (kernel : α → 
     ((p.bind kernel).toOuterMeasure event).toReal ≤
       (p.toOuterMeasure pre).toReal * a₁ + (p.toOuterMeasure preᶜ).toReal * a₂ := by
   have hle := toOuterMeasure_bind_le_mul_add_mul p kernel pre event
-    (fun a hs ha => (ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) h₁).mpr
-      (hpre a hs ha))
-    (fun a hs ha => (ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) h₂).mpr
-      (hnot a hs ha))
+    (a₁ := ENNReal.ofReal a₁) (a₂ := ENNReal.ofReal a₂)
+    (fun a hs ha => by ennreal_to_real using hpre a hs ha)
+    (fun a hs ha => by ennreal_to_real using hnot a hs ha)
   ennreal_to_real using hle
 
 end Cslib.Probability.PMF

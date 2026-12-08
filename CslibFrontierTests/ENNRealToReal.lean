@@ -90,6 +90,18 @@ example (p : PMF α) (a : α) (r : ℝ) (h : r ≤ (p a).toReal) : ENNReal.ofRea
 example (p : PMF α) (a : α) (r : ℝ) (h : ENNReal.ofReal r ≤ p a) : r ≤ (p a).toReal := by
   ennreal_to_real using h
 
+-- Strict `<` with `ENNReal.ofReal` on the RHS needs no `0 ≤ r` (and hyp needs no `a ≠ ∞`).
+example (p : PMF α) (a : α) (r : ℝ) (h : (p a).toReal < r) : p a < ENNReal.ofReal r := by
+  ennreal_to_real using h
+
+example (x : ℝ≥0∞) (r : ℝ) (h : x < ENNReal.ofReal r) : x.toReal < r := by
+  ennreal_to_real using h
+
+-- Without `0 ≤ x`, both hypothesis and goal preserve `(ENNReal.ofReal x).toReal < y` losslessly.
+example (x y : ℝ) (h : ENNReal.ofReal x < ENNReal.ofReal y) :
+    ENNReal.ofReal x < ENNReal.ofReal y := by
+  ennreal_to_real using h
+
 -- A strict hypothesis, with a bound `δ : ℝ≥0`.
 example (p : PMF α) (s t : Set α) (δ : NNReal) (h : p.toOuterMeasure s + δ < p.toOuterMeasure t) :
     (p.toOuterMeasure s).toReal + δ < (p.toOuterMeasure t).toReal := by

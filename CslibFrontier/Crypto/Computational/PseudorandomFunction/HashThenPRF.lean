@@ -24,6 +24,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -110,6 +111,29 @@ theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
   split_ifs
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 1
+
+/-- A property of the hash outputs on valid requests holds for every query of the
+word reduction, independently of the challenger's replies. -/
+theorem queriesSatisfy_hashThenPRFWordReduction
+    (keyLen outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    (H : ℕ → List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) {P : List Bool → Prop}
+    (hH : ∀ key word, key.length = keyLen n → valid n word = true → P (H n key word)) :
+    (hashThenPRFWordReduction keyLen outLen valid H A n aux).QueriesSatisfy
+      (fun q => P q.2) := by
+  rw [hashThenPRFWordReduction]
+  change OracleComp.IsCostBounded _ _ (0 + 0)
+  let good (q : Unit × List Bool) := P q.2
+  refine (ProbOracleComp.QueriesSatisfy.sample (p := good) _).bind_on_support ?_
+  intro key hkey
+  rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hkey
+  have hlen := BitString.length_of_mem_support_uniformList hkey
+  refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
+  unfold hashThenPRFWordHandler
+  split_ifs with hrequest
+  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query
+      (q := ((), H n key request.2)) (p := fun q => P q.2) (hH key request.2 hlen hrequest))
+  · exact OracleComp.QueriesSatisfy.pure _
 
 /-- The word reduction is uniform strict oracle PPT when the hash evaluator, domain test and
 unary width schedules are polynomial-time, and the original adversary is strict oracle PPT. -/

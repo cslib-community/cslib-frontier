@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -473,10 +474,8 @@ theorem one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
           have hassoc : ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * (2 * e) =
               ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * 2 * e := by ring
           rw [← sum_mul, ← Nat.cast_sum, hassoc, sum_card_Ioi_mul_two]
-  have h1' : (1 : ℝ) ≤ dens (univ \ B) + dens B := by
-    exact_mod_cast (dens_univ (α := Fin k → ι → Bool)).symm.trans_le dens_le_dens_sdiff_add_dens
-  have h2 : (dens (univ \ B) : ℝ) ≤ dens G := by exact_mod_cast dens_le_dens hsub
-  linarith
+  cast_linarith only [hB, dens_le_dens hsub,
+    (dens_univ (α := Fin k → ι → Bool)).symm.trans_le (dens_le_dens_sdiff_add_dens (t := B))]
 
 /-- The choice of `k`: `(4 + 2β) log n ≤ k (ε² / 2 - ε³ / 3)` gives
 `exp (-(k / 2) (ε² / 2 - ε³ / 3)) ≤ exp (-(2 + β) log n) = n^(-(2 + β))`. -/

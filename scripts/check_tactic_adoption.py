@@ -78,6 +78,28 @@ Detected rules:
     excluding `attribute` and `IsTidyOraclePPT(On)` commands) outside the `RealizePPT` closure and
     `CslibFrontier/Tactic/` when the file never invokes `realize_ppt` in tactic position (merely
     importing `Tactic.RealizePPT` does not exempt).
+18. `negligible-bypass`: manual `negligible_of_(eventually_)(coe_)le` paired nearby with a
+    `Negligible` closure combinator / `Real.toNNReal`, or >= 2 explicit `Negligible`-specific
+    closure combinators in one theorem/lemma body (excluding `not_negligible_` contradiction
+    proofs) outside the `Negligible` closure, `CslibFrontier/Crypto/Negligible*`, and
+    `CslibFrontier/Tactic/` when the file never invokes `negligible` in tactic position.
+19. `ennreal-to-real-bypass`: `simp only [...]` or `rw [...]` with >= 3 distinct `ennreal_toReal`
+    push-through lemmas (or >= 2 including a side-condition-bearing push-through such as
+    `toReal_add`, `toReal_sum`, `toReal_sub_of_le`, `tsum_toReal_eq`, `toReal_ofReal`,
+    `toReal_rpow`), or an `ENNReal` bridge lemma paired within 8 lines in the same proof branch
+    with a push-through or compound `ne_top` proof, in a theorem/lemma body not invoking
+    `ennreal_to_real` outside the `ENNRealToReal` closure and `CslibFrontier/Tactic/`.
+20. `game-hop-bypass`: >= 2 game-hop triangle steps (`advantage_triangle` / `CloseTo.trans`) or a
+    triangle step paired within 6 lines with `NNReal.{coe_le_coe,coe_add}` / `advantage_comm`
+    (suggesting `game_trans`), or >= 2 bind-peeling steps (`advantage_bind_le*` /
+    `CloseTo.bind_right`) within 15 lines in the same proof branch (suggesting `peel_binds`), in a
+    theorem/lemma body not invoking `game_trans`/`peel_binds` outside the `GameHop` closure and
+    `CslibFrontier/Tactic/`.
+21. `logspace-bypass`: >= 3 manual `ComputableInLogSpace.*` combinator calls in
+    `ComputableInLogSpace` declarations (outside the `LogSpace` closure and `.../Complexity/{LogSpace,InSpace}/`)
+    without invoking `logspace` in tactic position, or >= 3 manual `ComputableInSpace.*` /
+    `budget_*` combinator calls in `ComputableInSpace` declarations (outside the `Space` closure
+    and `.../Complexity/InSpace/`) without invoking `space` in tactic position.
 
 Advisory only: always exits 0. With `--github`, writes the Markdown summary to
 `$GITHUB_STEP_SUMMARY` and emits up to `--limit` `::notice` (and incomplete-coverage `::warning`)
@@ -461,6 +483,30 @@ _FITS_CLOSURE_ROOTS = (
 _REALIZE_PPT_CLOSURE_ROOTS = (
     "CslibFrontier/Tactic/RealizePPT.lean",
 )
+_NEGLIGIBLE_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/Negligible.lean",
+)
+_ENNREAL_TO_REAL_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/ENNRealToReal.lean",
+)
+_GAME_HOP_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/GameHop.lean",
+)
+_LOGSPACE_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/LogSpace.lean",
+)
+_SPACE_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/Space.lean",
+)
+_LOGSPACE_EXEMPT_PREFIXES = (
+    "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/",
+    "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/",
+    "CslibFrontier/Tactic/",
+)
+_SPACE_EXEMPT_PREFIXES = (
+    "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/",
+    "CslibFrontier/Tactic/",
+)
 
 # Rule 13: update-simp-bypass
 _UPD_BRACKET_START_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:rw|simp(?:\s+only)?)\s*\[")
@@ -567,6 +613,104 @@ _PPT_DOT_RE = re.compile(
 _PPT_CTX_RE = re.compile(r"\b(?:IsPPT(?:On)?|IsOraclePPT(?:On)?)\b")
 _PPT_TIDY_RE = re.compile(r"\bIsTidyOraclePPT(?:On)?\b")
 
+# Rule 18: negligible-bypass
+_NEG_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?CslibFrontier\.Tactic\.Negligible\b",
+    re.M,
+)
+_NEG_TACTIC_CALL_RE = _tactic_call_re(r"negligible")
+_NEG_BOUND_RE = re.compile(
+    r"\b(?:negligible_of_(?:eventually_)?(?:coe_)?le"
+    r"|Negligible\.of_(?:eventually_)?le)(?![A-Za-z0-9_'])"
+)
+_NEG_COMB_RE = re.compile(
+    r"(?:\bNegligible\.(?:add|mul|const_mul|mul_const|div_const|div_const_right|sqrt|pow|shift|"
+    r"shift_left|polynomiallyBounded(?:NNReal)?_(?:mul|div)|mul_polynomiallyBounded(?:NNReal)?|"
+    r"mul_param_(?:left|right)|sum_range_(?:const|of_le)|inv_mul_(?:left|right)|const_div|"
+    r"div_of_inv|comp_polynomiallyLowerBounded)"
+    r"|\bnegligible_(?:inv_two_pow|one_div_two_pow|const_div_two_pow|div_two_pow|mul_inv_two_pow|"
+    r"choose_two_(?:mul_inv|div)_two_pow|sqrt_pow_two_div_pow_two|mul_sqrt_pow_two_div_pow_two)"
+    r"|\.(?:const_mul|mul_const|div_const|div_const_right|polynomiallyBounded(?:NNReal)?_(?:mul|div)|"
+    r"mul_polynomiallyBounded(?:NNReal)?|mul_param_(?:left|right)|shift_left))(?![A-Za-z0-9_'])"
+)
+_NEG_NEAR_COMB_RE = re.compile(
+    r"(?:\.(?:add|add_fun|mul|sqrt|pow|shift)(?![A-Za-z0-9_'])"
+    r"|\bReal\.toNNReal(?![A-Za-z0-9_'])"
+    r"|\bnegligible_geometric(?![A-Za-z0-9_']))"
+)
+_NEG_POLY_LINE_RE = re.compile(r"\bPolynomiallyBounded\b")
+_NEG_NOT_RE = re.compile(r"\bnot_negligible_")
+
+# Rule 19: ennreal-to-real-bypass
+_ENN_BRIDGE_RE = re.compile(
+    r"\bENNReal\.(?:toReal_mono|toReal_strict_mono|toReal_le_toReal|toReal_lt_toReal|"
+    r"toReal_eq_toReal_iff'?|ofReal_le_iff_le_toReal|le_ofReal_iff_toReal_le)(?![A-Za-z0-9_'])"
+)
+_ENN_PUSH_ALL_RE = re.compile(
+    r"\bENNReal\.(?:toReal_add|toReal_mul|toReal_sum|toReal_prod|toReal_pow|toReal_inv|toReal_div|"
+    r"toReal_natCast|toReal_ofNat|toReal_one|toReal_zero|toReal_ofReal|toReal_sub_of_le|"
+    r"tsum_toReal_eq|coe_toReal|toReal_rpow)(?![A-Za-z0-9_'])"
+)
+_ENN_PUSH_SIDE_RE = re.compile(
+    r"\bENNReal\.(?:toReal_add|toReal_sum|toReal_sub_of_le|tsum_toReal_eq|toReal_ofReal|"
+    r"toReal_rpow)(?![A-Za-z0-9_'])"
+)
+_ENN_PUSH_NONTRIV_RE = re.compile(
+    r"\bENNReal\.(?:toReal_add|toReal_mul|toReal_sum|toReal_prod|toReal_pow|toReal_inv|toReal_div|"
+    r"toReal_ofReal|toReal_sub_of_le|tsum_toReal_eq|toReal_rpow|coe_toReal)(?![A-Za-z0-9_'])"
+)
+_ENN_COMPOUND_NETOP_RE = re.compile(
+    r"\bENNReal\.(?:add_ne_top|mul_ne_top|sum_ne_top|pow_ne_top|inv_ne_top|div_ne_top|"
+    r"prod_ne_top)(?![A-Za-z0-9_'])"
+)
+
+# Rule 20: game-hop-bypass
+_GH_TRIANGLE_RE = re.compile(
+    r"\b(?:(?:Game|Encryption|Experiment)\.(?:advantage_triangle|coe_advantage_triangle_add)|"
+    r"CloseTo\.trans)(?![A-Za-z0-9_'])"
+)
+_GH_PEEL_RE = re.compile(
+    r"\b(?:(?:Game|Encryption|Experiment)\.(?:advantage_bind_le(?:_of_support|_nnreal)?|"
+    r"coe_advantage_bind_le_of_support|coe_advantage_runStatelessOracle_le_of_support|"
+    r"runStatelessOracle_congr_on_support)|"
+    r"CloseTo\.bind_right)(?![A-Za-z0-9_'])"
+)
+_GH_TRI_SUPPORT_RE = re.compile(
+    r"\b(?:NNReal\.(?:coe_le_coe|coe_add)|(?:Game|Encryption|Experiment)\.advantage_comm)"
+    r"(?![A-Za-z0-9_'])"
+)
+
+# Rule 21: logspace-bypass (LogSpace + Space)
+_LS_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?CslibFrontier\.Tactic\.LogSpace\b",
+    re.M,
+)
+_SP_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?CslibFrontier\.Tactic\.Space\b",
+    re.M,
+)
+_LS_TACTIC_CALL_RE = _tactic_call_re(r"logspace")
+_SP_EXPLICIT_TACTIC_PREFIX = (
+    r"(?:(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*)"
+    r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
+)
+_SP_TACTIC_CALL_RE = re.compile(
+    rf"(?:{_TACTIC_CALL_PREFIX}space(?=[ \t]*(?:$|;|<;>|\[|\)|\}}))"
+    rf"|{_SP_EXPLICIT_TACTIC_PREFIX}space(?=[ \t]*(?:,|⟩)))",
+    re.M,
+)
+_LS_CALL_RE = re.compile(
+    r"\bComputableInLogSpace\.(?:comp|pair|prod|fst|snd|id|const|ite|ite_decide|ite_subtype|"
+    r"bool_and|bool_not|bool_or|equal|bitsLength|bitsAppend|listLength|listHeadD|unaryToBinary|"
+    r"optionGetD|mapToBits_range_of_le|of_eq)(?![A-Za-z0-9_'])"
+)
+_SP_CALL_RE = re.compile(
+    r"\b(?:ComputableInSpace\.(?:comp|prod|pair|fst|snd|id|const|ite|budget_const|budget_prod|"
+    r"budget_comp|budget_comp_linear|budget_comp_lin|budget_ite|budget_iteProp|budget_id|"
+    r"budget_natLt|budget_natSucc|budget_natIsZero|budget_optionIsSome)|"
+    r"budget_(?:const|prod|comp|comp_linear|comp_lin|ite|iteProp|id))(?![A-Za-z0-9_'])"
+)
+
 _C_UNESCAPE_MAP = {
     "\\": ord("\\"),
     '"': ord('"'),
@@ -618,6 +762,11 @@ class ClosureExemptions:
     wram_omega: frozenset[str] = frozenset()
     fits: frozenset[str] = frozenset()
     realize_ppt: frozenset[str] = frozenset()
+    negligible: frozenset[str] = frozenset()
+    ennreal_to_real: frozenset[str] = frozenset()
+    game_hop: frozenset[str] = frozenset()
+    logspace: frozenset[str] = frozenset()
+    space: frozenset[str] = frozenset()
 
 
 def _line_starts(text: str) -> list[int]:
@@ -1201,6 +1350,129 @@ def _realize_ppt_call_lines(
     return (file_lines, max_cmd_calls, best_cmd_first)
 
 
+_ENDS_WITH_BY_RE = re.compile(r"(?<![A-Za-z0-9_'])by\s*$")
+
+
+def _tactic_block_indent(syntax_lines: list[str], ln: int) -> int:
+    """Effective tactic-block indentation for 1-based line `ln`.
+
+    Walks upward from `ln` through wrapped continuation lines (such as a multi-line `rw [...]` or
+    term-mode `have h : ... :=\\n  term`) until hitting the `by`, `calc`, or branch boundary that
+    opened the enclosing tactic block.
+    """
+    if not (1 <= ln <= len(syntax_lines)):
+        return 0
+    best = _proof_indent_of(syntax_lines[ln - 1])
+    for k in range(ln - 1, 0, -1):
+        txt = syntax_lines[k - 1]
+        if not txt.strip():
+            continue
+        if _ENDS_WITH_BY_RE.search(txt):
+            break
+        if _CALC_LINE_RE.match(txt) and _proof_indent_of(txt) < best:
+            break
+        if _BRANCH_BOUNDARY_RE.match(txt):
+            pind = _proof_indent_of(txt)
+            if pind < best:
+                best = pind
+            break
+        ind = _proof_indent_of(txt)
+        if ind < best:
+            best = ind
+            if best == 0:
+                break
+    return best
+
+
+def _same_branch_within(
+    syntax_lines: list[str],
+    ln_a: int,
+    ln_b: int,
+    max_dist: int,
+    *,
+    stop_on_calc: bool = False,
+) -> bool:
+    """Whether 1-based lines `ln_a` and `ln_b` lie within `max_dist` in the same tactic scope.
+
+    Rejects pairs separated by a branch boundary (`·`/`|`), an optional `calc` header, a dedent
+    exiting the earlier line's enclosing `by`/`calc` block, or an indent entering a nested
+    `by`/`calc` block that encloses only the later line.
+    """
+    lo, hi = (ln_a, ln_b) if ln_a <= ln_b else (ln_b, ln_a)
+    if hi - lo > max_dist:
+        return False
+    if lo == hi:
+        return True
+    n_lines = len(syntax_lines)
+    for mid in range(lo + 1, hi + 1):
+        if 1 <= mid <= n_lines:
+            txt = syntax_lines[mid - 1]
+            if _BRANCH_BOUNDARY_RE.match(txt) or (stop_on_calc and _CALC_LINE_RE.match(txt)):
+                return False
+    ind_lo = _tactic_block_indent(syntax_lines, lo)
+    for mid in range(lo + 1, hi + 1):
+        if 1 <= mid <= n_lines:
+            txt = syntax_lines[mid - 1]
+            if txt.strip() and _indent_of(txt) < ind_lo:
+                return False
+    ind_hi = _tactic_block_indent(syntax_lines, hi)
+    for mid in range(lo, hi):
+        if 1 <= mid <= n_lines:
+            txt = syntax_lines[mid - 1]
+            ind_m = _proof_indent_of(txt) if mid == lo else _indent_of(txt)
+            if txt.strip() and ind_m < ind_hi:
+                return False
+    return True
+
+
+def _logspace_call_lines(
+    syntax: str,
+    starts: list[int],
+    cmd_spans: list[tuple[int, int]],
+    changed_ranges: list[tuple[int, int]] | None,
+) -> list[int]:
+    """Return changed 1-based line numbers of manual `ComputableInLogSpace.*` combinator calls."""
+    lines_out: list[int] = []
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        if _ATTR_CMD_RE.match(cmd) or "ComputableInLogSpace." not in cmd:
+            continue
+        decl_off = _cmd_decl_offset(cmd)
+        decl = cmd[decl_off:]
+        try:
+            sig_end, _ = signature_end(decl)
+        except ValueError:
+            sig_end = len(decl)
+        # Skip `ComputableInSpace` lemmas that only coerce a `ComputableInLogSpace` primitive via
+        # `.inSpace_context` / `.inSpace_of_length_log`.
+        if "ComputableInLogSpace" not in decl[:sig_end]:
+            continue
+        for m in _LS_CALL_RE.finditer(cmd):
+            ln = _line_of(starts, cmd_start + m.start())
+            if _line_in_ranges(ln, changed_ranges):
+                lines_out.append(ln)
+    return lines_out
+
+
+def _space_call_lines(
+    syntax: str,
+    starts: list[int],
+    cmd_spans: list[tuple[int, int]],
+    changed_ranges: list[tuple[int, int]] | None,
+) -> list[int]:
+    """Return changed 1-based line numbers of manual `ComputableInSpace` / `budget_*` calls."""
+    lines_out: list[int] = []
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        if _ATTR_CMD_RE.match(cmd) or "ComputableInSpace" not in cmd:
+            continue
+        for m in _SP_CALL_RE.finditer(cmd):
+            ln = _line_of(starts, cmd_start + m.start())
+            if _line_in_ranges(ln, changed_ranges):
+                lines_out.append(ln)
+    return lines_out
+
+
 
 def _in_section(offset: int, sections: list[tuple[int, bool]]) -> bool:
     idx = bisect.bisect_right(sections, offset, key=lambda item: item[0]) - 1
@@ -1631,6 +1903,11 @@ def _compute_exemptions(
             wram_omega=closure_at_commit(_WRAM_OMEGA_CLOSURE_ROOTS),
             fits=closure_at_commit(_FITS_CLOSURE_ROOTS),
             realize_ppt=closure_at_commit(_REALIZE_PPT_CLOSURE_ROOTS),
+            negligible=closure_at_commit(_NEGLIGIBLE_CLOSURE_ROOTS),
+            ennreal_to_real=closure_at_commit(_ENNREAL_TO_REAL_CLOSURE_ROOTS),
+            game_hop=closure_at_commit(_GAME_HOP_CLOSURE_ROOTS),
+            logspace=closure_at_commit(_LOGSPACE_CLOSURE_ROOTS),
+            space=closure_at_commit(_SPACE_CLOSURE_ROOTS),
         )
     else:
         def read_text(rel: str) -> str | None:
@@ -1658,6 +1935,13 @@ def _compute_exemptions(
         wram_omega=_compute_import_closure_from_texts(_WRAM_OMEGA_CLOSURE_ROOTS, read_text),
         fits=_compute_import_closure_from_texts(_FITS_CLOSURE_ROOTS, read_text),
         realize_ppt=_compute_import_closure_from_texts(_REALIZE_PPT_CLOSURE_ROOTS, read_text),
+        negligible=_compute_import_closure_from_texts(_NEGLIGIBLE_CLOSURE_ROOTS, read_text),
+        ennreal_to_real=_compute_import_closure_from_texts(
+            _ENNREAL_TO_REAL_CLOSURE_ROOTS, read_text
+        ),
+        game_hop=_compute_import_closure_from_texts(_GAME_HOP_CLOSURE_ROOTS, read_text),
+        logspace=_compute_import_closure_from_texts(_LOGSPACE_CLOSURE_ROOTS, read_text),
+        space=_compute_import_closure_from_texts(_SPACE_CLOSURE_ROOTS, read_text),
     )
 
 
@@ -1770,6 +2054,62 @@ def scan_file(
                 message=ppt_msg,
             ))
 
+    # 21. logspace-bypass (`logspace` for `ComputableInLogSpace`, `space` for `ComputableInSpace`)
+    if (
+        rel_path not in ex.logspace
+        and not rel_path.startswith(_LOGSPACE_EXEMPT_PREFIXES)
+        and "ComputableInLogSpace." in syntax
+        and not _has_tactic_call(syntax, cmd_spans, ("logspace",), _LS_TACTIC_CALL_RE)
+    ):
+        ls_lines = _logspace_call_lines(syntax, starts, cmd_spans, changed_ranges)
+        if len(ls_lines) >= 3:
+            if _LS_IMPORT_RE.search(syntax):
+                ls_msg = (
+                    f"{len(ls_lines)} manual `ComputableInLogSpace` combinator calls added "
+                    "(`CslibFrontier.Tactic.LogSpace` is imported, but `logspace` is never "
+                    "invoked); consider `logspace`."
+                )
+            else:
+                ls_msg = (
+                    f"{len(ls_lines)} manual `ComputableInLogSpace` combinator calls added "
+                    "without invoking `logspace` (from `CslibFrontier.Tactic.LogSpace`); "
+                    "consider `logspace`."
+                )
+            findings.append(Finding(
+                rule="logspace-bypass",
+                path=rel_path,
+                line=ls_lines[0],
+                message=ls_msg,
+            ))
+
+    if (
+        rel_path not in ex.space
+        and not rel_path.startswith(_SPACE_EXEMPT_PREFIXES)
+        and "ComputableInSpace" in syntax
+        and ("budget_" in syntax or "ComputableInSpace." in syntax)
+        and not _has_tactic_call(syntax, cmd_spans, ("space",), _SP_TACTIC_CALL_RE)
+    ):
+        sp_lines = _space_call_lines(syntax, starts, cmd_spans, changed_ranges)
+        if len(sp_lines) >= 3:
+            if _SP_IMPORT_RE.search(syntax):
+                sp_msg = (
+                    f"{len(sp_lines)} manual `ComputableInSpace` / `budget_*` combinator calls "
+                    "added (`CslibFrontier.Tactic.Space` is imported, but `space` is never "
+                    "invoked); consider `space`."
+                )
+            else:
+                sp_msg = (
+                    f"{len(sp_lines)} manual `ComputableInSpace` / `budget_*` combinator calls "
+                    "added without invoking `space` (from `CslibFrontier.Tactic.Space`); "
+                    "consider `space`."
+                )
+            findings.append(Finding(
+                rule="logspace-bypass",
+                path=rel_path,
+                line=sp_lines[0],
+                message=sp_msg,
+            ))
+
     # 8. added-import-all (only when no adjacent comment or module-docstring reason is present)
     import_all_matches = list(_IMPORT_ALL_RE.finditer(syntax))
     if import_all_matches:
@@ -1851,7 +2191,7 @@ def scan_file(
                 message=msg,
             ))
 
-    # Per-command checks (2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16)
+    # Per-command checks (2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 18, 19, 20)
     check_cast_linarith = rel_path not in ex.cast_linarith
     check_pmf_swap = rel_path not in ex.pmf_swap
     check_pmf_norm = rel_path not in ex.pmf_norm
@@ -1886,6 +2226,24 @@ def scan_file(
         and (is_wram_file or bool(local_wram_arith))
     )
     check_fits_suggest = rel_path not in ex.fits
+    check_negligible = (
+        not is_tactic_file
+        and rel_path not in ex.negligible
+        and not rel_path.startswith("CslibFrontier/Crypto/Negligible")
+        and ("Negligible" in syntax or "negligible_" in syntax)
+        and not _has_tactic_call(syntax, cmd_spans, ("negligible",), _NEG_TACTIC_CALL_RE)
+    )
+    has_neg_import = bool(_NEG_IMPORT_RE.search(syntax)) if check_negligible else False
+    check_ennreal_to_real = (
+        not is_tactic_file
+        and rel_path not in ex.ennreal_to_real
+        and "ENNReal." in syntax
+    )
+    check_game_hop = (
+        not is_tactic_file
+        and rel_path not in ex.game_hop
+        and ("advantage_" in syntax or "CloseTo." in syntax)
+    )
     check_mono_type = rel_path.startswith("CslibFrontier/Foundations/")
     check_junk_boundary = (
         "log_zero" in syntax or "logb_zero" in syntax or "div_zero" in syntax
@@ -2399,8 +2757,16 @@ def scan_file(
                                     ),
                                 ))
 
-        # Per-theorem/lemma body checks (13, 14, 15, 16)
-        if check_update_simp or check_enc_len or check_supp_cases or check_wram_omega:
+        # Per-theorem/lemma body checks (13, 14, 15, 16, 18, 19, 20)
+        if (
+            check_update_simp
+            or check_enc_len
+            or check_supp_cases
+            or check_wram_omega
+            or check_negligible
+            or check_ennreal_to_real
+            or check_game_hop
+        ):
             thm_body_m = DECL.match(decl_syntax)
             if thm_body_m:
                 try:
@@ -2713,6 +3079,223 @@ def scan_file(
                                 message=wram_msg,
                             ))
                             seen_wram.add(s_ln)
+
+                    # 18. negligible-bypass
+                    if (
+                        check_negligible
+                        and not _NEG_NOT_RE.search(tb_body)
+                        and (
+                            "negligible_" in tb_body
+                            or "Negligible." in tb_body
+                            or "Negligible" in decl_syntax[:tb_body_off]
+                        )
+                    ):
+                        bms = list(_NEG_BOUND_RE.finditer(tb_body))
+                        cms = list(_NEG_COMB_RE.finditer(tb_body))
+                        neg_hit_ln: int | None = None
+                        neg_kind = ""
+                        for bm in bms:
+                            pre_start = max(0, bm.start() - 180)
+                            pre_win = tb_body[pre_start:bm.start()]
+                            post_win = tb_body[bm.end():min(len(tb_body), bm.end() + 240)]
+                            # Ignore `PolynomiallyBounded` lines in both windows when scanning for
+                            # generic `.add`/`.mul` combinators, while keeping explicit `Negligible`
+                            # combinators (e.g. `h.mul_polynomiallyBounded PolynomiallyBounded.id`).
+                            cand_ln = _line_of(starts, body_abs + bm.start())
+                            comb_lines: list[int] = []
+                            for win_off, win_txt in ((pre_start, pre_win), (bm.end(), post_win)):
+                                for m in _NEG_COMB_RE.finditer(win_txt):
+                                    comb_lines.append(_line_of(starts, body_abs + win_off + m.start()))
+                                for m in _NEG_NEAR_COMB_RE.finditer(win_txt):
+                                    mln = _line_of(starts, body_abs + win_off + m.start())
+                                    if 1 <= mln <= len(syntax_lines) and not _NEG_POLY_LINE_RE.search(
+                                        syntax_lines[mln - 1]
+                                    ):
+                                        comb_lines.append(mln)
+                            if comb_lines and any(
+                                _line_in_ranges(ln, changed_ranges)
+                                for ln in (cand_ln, *comb_lines)
+                            ):
+                                neg_hit_ln = cand_ln
+                                neg_kind = "upper-bound + closure combinator"
+                                break
+                        if neg_hit_ln is None and len(cms) >= 2:
+                            cm_lines = [
+                                _line_of(starts, body_abs + cm.start()) for cm in cms
+                            ]
+                            if any(_line_in_ranges(ln, changed_ranges) for ln in cm_lines):
+                                neg_hit_ln = cm_lines[0]
+                                neg_kind = f"{len(cms)} closure combinators"
+                        if neg_hit_ln is not None:
+                            if has_neg_import:
+                                neg_msg = (
+                                    f"Manual `Negligible` proof ({neg_kind}; "
+                                    "`CslibFrontier.Tactic.Negligible` is imported, but "
+                                    "`negligible` is never invoked); consider `negligible` / "
+                                    "`negligible using`."
+                                )
+                            else:
+                                neg_msg = (
+                                    f"Manual `Negligible` proof ({neg_kind}); consider "
+                                    "`negligible` / `negligible using` from "
+                                    "`CslibFrontier.Tactic.Negligible`."
+                                )
+                            findings.append(Finding(
+                                rule="negligible-bypass",
+                                path=rel_path,
+                                line=neg_hit_ln,
+                                message=neg_msg,
+                            ))
+
+                    # 19. ennreal-to-real-bypass
+                    if (
+                        check_ennreal_to_real
+                        and "ENNReal." in tb_body
+                        and "ennreal_to_real" not in tb_body
+                    ):
+                        seen_enn: set[int] = set()
+                        for em in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
+                            close_idx = _matching_bracket(tb_body, em.end() - 1)
+                            if close_idx is None:
+                                continue
+                            inside = tb_body[em.end():close_idx]
+                            pushes = set(_ENN_PUSH_ALL_RE.findall(inside))
+                            if len(pushes) >= 3 or (
+                                len(pushes) >= 2 and _ENN_PUSH_SIDE_RE.search(inside)
+                            ):
+                                s_ln = _line_of(starts, body_abs + em.start())
+                                e_ln = _line_of(starts, body_abs + close_idx)
+                                if s_ln not in seen_enn and _span_in_ranges(
+                                    s_ln, e_ln, changed_ranges
+                                ):
+                                    findings.append(Finding(
+                                        rule="ennreal-to-real-bypass",
+                                        path=rel_path,
+                                        line=s_ln,
+                                        message=(
+                                            f"Manual `ENNReal.toReal` push-through ({len(pushes)} "
+                                            "lemmas); consider `ennreal_to_real` from "
+                                            "`CslibFrontier.Tactic.ENNRealToReal`."
+                                        ),
+                                    ))
+                                    seen_enn.add(s_ln)
+                        br_hits = [
+                            (_line_of(starts, body_abs + m.start()), m.group(0))
+                            for m in _ENN_BRIDGE_RE.finditer(tb_body)
+                        ]
+                        sup_lines = [
+                            _line_of(starts, body_abs + m.start())
+                            for m in _ENN_PUSH_NONTRIV_RE.finditer(tb_body)
+                        ] + [
+                            _line_of(starts, body_abs + m.start())
+                            for m in _ENN_COMPOUND_NETOP_RE.finditer(tb_body)
+                        ]
+                        if br_hits and sup_lines:
+                            for bln, bname in br_hits:
+                                if bln in seen_enn or any(
+                                    abs(bln - sln) <= 3 for sln in seen_enn
+                                ):
+                                    continue
+                                near_sup = [
+                                    sln for sln in sup_lines
+                                    if _same_branch_within(
+                                        syntax_lines, bln, sln, 8, stop_on_calc=True
+                                    )
+                                ]
+                                if near_sup and any(
+                                    _line_in_ranges(ln, changed_ranges)
+                                    for ln in [bln, *near_sup]
+                                ):
+                                    findings.append(Finding(
+                                        rule="ennreal-to-real-bypass",
+                                        path=rel_path,
+                                        line=bln,
+                                        message=(
+                                            f"Manual `{bname}` transfer paired with `ENNReal` "
+                                            "push-through/finiteness plumbing; consider "
+                                            "`ennreal_to_real` from "
+                                            "`CslibFrontier.Tactic.ENNRealToReal`."
+                                        ),
+                                    ))
+                                    seen_enn.add(bln)
+                                    break
+
+                    # 20. game-hop-bypass
+                    if (
+                        check_game_hop
+                        and ("advantage_" in tb_body or "CloseTo." in tb_body)
+                        and "game_trans" not in tb_body
+                        and "peel_binds" not in tb_body
+                    ):
+                        tri_lines = [
+                            _line_of(starts, body_abs + m.start())
+                            for m in _GH_TRIANGLE_RE.finditer(tb_body)
+                        ]
+                        tri_sup_lines = [
+                            _line_of(starts, body_abs + m.start())
+                            for m in _GH_TRI_SUPPORT_RE.finditer(tb_body)
+                        ]
+                        peel_lines = [
+                            _line_of(starts, body_abs + m.start())
+                            for m in _GH_PEEL_RE.finditer(tb_body)
+                        ]
+                        emitted_gh = False
+                        if len(tri_lines) >= 2 and any(
+                            _line_in_ranges(ln, changed_ranges) for ln in tri_lines
+                        ):
+                            findings.append(Finding(
+                                rule="game-hop-bypass",
+                                path=rel_path,
+                                line=tri_lines[0],
+                                message=(
+                                    f"Chained manual game-hop triangle steps ({len(tri_lines)} "
+                                    "calls); consider `game_trans` from "
+                                    "`CslibFrontier.Tactic.GameHop`."
+                                ),
+                            ))
+                            emitted_gh = True
+                        elif len(tri_lines) == 1:
+                            tln = tri_lines[0]
+                            near_tri_sup = [
+                                sln for sln in tri_sup_lines
+                                if _same_branch_within(syntax_lines, tln, sln, 6)
+                            ]
+                            if near_tri_sup and any(
+                                _line_in_ranges(ln, changed_ranges)
+                                for ln in [tln, *near_tri_sup]
+                            ):
+                                findings.append(Finding(
+                                    rule="game-hop-bypass",
+                                    path=rel_path,
+                                    line=tln,
+                                    message=(
+                                        "Manual game-hop triangle step with symmetry/coercion "
+                                        "plumbing; consider `game_trans` from "
+                                        "`CslibFrontier.Tactic.GameHop`."
+                                    ),
+                                ))
+                                emitted_gh = True
+                        if not emitted_gh and len(peel_lines) >= 2:
+                            for p_idx in range(len(peel_lines) - 1):
+                                l1, l2 = peel_lines[p_idx], peel_lines[p_idx + 1]
+                                if (
+                                    _same_branch_within(syntax_lines, l1, l2, 15)
+                                    and (
+                                        _line_in_ranges(l1, changed_ranges)
+                                        or _line_in_ranges(l2, changed_ranges)
+                                    )
+                                ):
+                                    findings.append(Finding(
+                                        rule="game-hop-bypass",
+                                        path=rel_path,
+                                        line=l1,
+                                        message=(
+                                            "Chained manual bind-peeling steps "
+                                            f"(lines {l1}-{l2}); consider `peel_binds` from "
+                                            "`CslibFrontier.Tactic.GameHop`."
+                                        ),
+                                    ))
+                                    break
 
     findings.sort(key=lambda f: (f.path, f.line, f.rule))
     return findings

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -90,12 +90,12 @@ of `3` is not stated separately. -/
 theorem sum_fourierCoeff_sq_le_three_mul_noiseSensitivity {δ : ℝ} (hδ : δ ≤ 1 / 2) {t : ℕ}
     (ht : 1 ≤ δ * (t + 1)) (f : (ι → Bool) → Bool) :
     ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ 3 * noiseSensitivity δ f := by
-  have hδ0 : 0 ≤ δ := by nlinarith [(Nat.cast_nonneg t : (0 : ℝ) ≤ t)]
+  have hδ0 : 0 ≤ δ := by cast_nlinarith
   have h0 : 0 ≤ 1 - 2 * δ := by linarith
   have h1 : 1 - 2 * δ ≤ 1 := by linarith
   have key (S : Finset ι) (hS : t < #S) : (1 - 2 * δ) ^ #S ≤ 1 / 3 := by
     refine (pow_le_pow_of_le_one h0 h1 (Nat.succ_le_of_lt hS)).trans ?_
-    exact Real.pow_le_one_third h0 le_rfl (by push_cast; nlinarith)
+    exact Real.pow_le_one_third h0 le_rfl (by cast_nlinarith)
   rw [noiseSensitivity_eq_sum, mul_sum]
   calc ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2
       ≤ ∑ S with t < #S,

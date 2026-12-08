@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Mixture
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Advantage
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Hybrid argument over the oracle rounds of a composed protocol
@@ -261,11 +262,11 @@ theorem advantage_kernelRun_le_replacementBound (W₁ : MultiOracleWorld spec₁
   | done output =>
     simp only [kernelRun, Game.advantage_self, ENNReal.coe_zero, zero_le]
   | @message _ _ s₀ r₀ _ _ send next ih =>
-    simp only [kernelRun, replacementBound, PMF.bind_map, Function.comp_def]
+    simp only [kernelRun, replacementBound, pmf_norm]
     exact ih _ _
   | @oracle _ _ op parties rest query next ih =>
     rw [kernelRun_oracle, kernelRun_oracle, replacementBound]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [pmf_norm]
     refine (Game.coe_advantage_bind_bind_le _ _ _ _).trans
       (add_le_add (le_of_eq ?_) (tsum_le_tsum fun r => mul_le_mul' le_rfl (ih _ _)))
     simp only [semiHonestAdvantage, roundDistinguisher, ProbComp.eval_bind, eval_kernelProg]

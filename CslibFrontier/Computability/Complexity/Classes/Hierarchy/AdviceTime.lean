@@ -294,7 +294,7 @@ private theorem computableInO_unframePrefix (advice : ℕ → List Bool) :
       exact hrun.2
     · simp [path, MultiTapeNTM.RunPath.space]
   refine .of_bounds hcomp 4 (fun x => by omega) (fun _ => by omega)
-    (fun x => by simp only [encBits_apply]; omega)
+    (fun x => by enc_len)
 
 /-- **Unconditional advice-ignoring inclusion**: any deterministic time-`t` language
 (`∀ n, n ≤ t n`) lies in `DTIMEWithAdvice t length` for **every** advice length function
@@ -327,8 +327,8 @@ theorem DTIMEWithAdvice_zero_eq_DTIME {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) 
           encBits (encProd encBits encBits) (fun x => x.length) (fun x => x.length) :=
         ((ComputableInO.id' (encMid := encBits)).prod
           (ComputableInO.const ([] : List Bool))).mono 2
-          (fun _ => by simp only [encBits_apply]; omega)
-          (fun _ => by simp only [encBits_apply]; omega)
+          (fun _ => by enc_len)
+          (fun _ => by enc_len)
       exact hp.of_enc_eq fun x => by
         have hempty : advice x.length = [] := List.length_eq_zero_iff.mp (hlen x.length)
         simp [encWithAdvice, hempty]
@@ -431,8 +431,8 @@ private theorem computableInO_unary_add :
       (fun p => p.1 + p.2) (fun p => p.1 + p.2) :=
   ((ComputableInDegree.fst encUnary encUnary).unaryAdd
     (ComputableInDegree.snd encUnary encUnary) le_rfl le_rfl).inO_one.mono 4
-    (fun p => by simp only [length_encProd, encUnary_apply, List.length_replicate]; omega)
-    (fun p => by simp only [length_encProd, encUnary_apply, List.length_replicate]; omega)
+    (fun p => by enc_len)
+    (fun p => by enc_len)
 
 /-! ### 3. Generic linear-in-length streaming map and unary iteration -/
 
@@ -962,11 +962,7 @@ private theorem computableInO_universalAccepts :
   refine (h.of_enc_eq (g := universalAccepts) fun r => by
     simp only [Function.comp_apply, universalAccepts, eq_comm]).mono 64 (fun r => ?_) fun r => ?_
   all_goals
-    have h₁ := length_le_encProd_left (encList encUnary) encBool r
-    have h₂ : (encList encUnary [eBit true]).length = 3 := rfl
-    simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton,
-      h₂] at h₁ ⊢
-    omega
+    enc_len [Function.comp_apply, show eBit true = 1 from rfl]
 
 private theorem exists_computableInO_candDesc :
     ∃ dd ed ce : ℕ,
@@ -1026,27 +1022,7 @@ private theorem computableInO_candSyms :
   have hsym := Universal.computableInO_map_eBit.comp hpairBits
   refine hsym.mono 64 (fun q => ?_) fun q => ?_
   all_goals
-    have h1 : (encProd encBits encBits (q.1.1.1 ++ q.1.1.2, q.1.1.1 ++ q.2.take q.1.2.1)).length ≤
-        3 * q.1.1.1.length + 2 * q.1.1.2.length + q.2.length + 1 := by
-      simp only [length_encProd, encBits_apply, List.length_append]
-      have : (q.2.take q.1.2.1).length ≤ q.2.length := by simp
-      omega
-    have hsub1 : (encCandKey q.1).length ≤ (encProd encCandKey encBits q).length := by
-      simp only [length_encProd]; omega
-    have hsub2 : (encProd encBits encBits q.1.1).length ≤ (encCandKey q.1).length := by
-      simp only [encCandKey, length_encProd]; omega
-    have hsub3 : (encProd encUnary encNat q.1.2).length ≤ (encCandKey q.1).length := by
-      simp only [encCandKey, length_encProd]; omega
-    have hsub4 : (encProd encBits encUnary (q.2, q.1.2.1)).length ≤
-        2 * (encProd encCandKey encBits q).length := by
-      simp only [encCandKey, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-      omega
-    have h2 : q.1.1.1.length + q.1.1.2.length + q.2.length ≤
-        (encProd encCandKey encBits q).length := by
-      simp only [encCandKey, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-      omega
-    simp only [encBits_apply]
-    omega
+    enc_len [encCandKey, List.length_take]
 
 private theorem exists_computableInO_candInput :
     ∃ dd ed ce : ℕ,
@@ -1070,15 +1046,13 @@ private theorem exists_computableInO_candInput :
   all_goals
     have hlen_J := length_encNat_le_of_lt_two_pow
       ((Nat.lt_succ_self q.1.2.2).trans (Nat.lt_pow_succ_log_self (by decide) (q.1.2.2 + 1)))
-    have hsub1 : (encCandKey q.1).length ≤ (encProd encCandKey encBits q).length := by
-      simp only [length_encProd]; omega
+    have hsub1 : (encCandKey q.1).length ≤ (encProd encCandKey encBits q).length := by enc_len
     have hsub2 : (encProd encUnary encNat q.1.2).length ≤ (encCandKey q.1).length := by
-      simp only [encCandKey, length_encProd]; omega
+      enc_len [encCandKey]
     have hlen_in : (encProd encCandKey encBits q).length ≤
         8 * (q.1.1.1.length + q.1.1.2.length + q.1.2.1 + q.2.length +
           (Nat.log 2 (q.1.2.2 + 1) + 1) + 4) := by
-      simp only [encCandKey, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encCandKey]
     omega
 
 private theorem exists_computableInO_candEval :
@@ -1121,9 +1095,7 @@ private theorem exists_computableInO_candEval :
     have hdd : (b + 1) ^ dd ≤ R :=
       (Nat.pow_le_pow_right (Nat.succ_pos b) (by omega)).trans (hbY.trans (Nat.le_add_left _ _))
     have hlen_pair : (encProd encBits encBits (g ++ s, g ++ u.take ra)).length ≤ 3 * R + 1 := by
-      simp only [length_encProd, encBits_apply, List.length_append]
-      have : (u.take ra).length ≤ u.length := by simp
-      omega
+      enc_len [List.length_take]
     have hlen_sym := length_encList_map_eBit_le (encProd encBits encBits (g ++ s, g ++ u.take ra))
     have hdesc_len : descLen (decodeDesc (decodePaddedDesc (u.drop ra))) ≤ ce * (b + 1) ^ ed :=
       (hce _).trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) ed))
@@ -1216,35 +1188,26 @@ private theorem exists_computableInO_minorityBit :
     hnext hfin
     (lMax := fun p => 4 * (Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
       listMax (fun a => a.2.length) p.2 + 4))
-    (fun p j hj => by
-      change (encProd encNat encNat ((p.2.take j).foldl
+    (fun ⟨⟨z, o⟩, L⟩ j hj => by
+      change (encProd encNat encNat ((L.take j).foldl
         (fun (c : ℕ × ℕ) (a : Bool × List Bool) =>
-          if a.1 then (c.1, c.2 + 1) else (c.1 + 1, c.2)) p.1)).length ≤ _
+          if a.1 then (c.1, c.2 + 1) else (c.1 + 1, c.2)) (z, o))).length ≤ _
       rw [foldl_count_eq]
-      have hle1 : ((p.2.take j).filter fun a : Bool × List Bool => !a.1).length ≤ p.2.length :=
+      have hle1 : ((L.take j).filter fun a : Bool × List Bool => !a.1).length ≤ L.length :=
         (List.length_filter_le ..).trans ((List.length_take_le ..).trans hj)
-      have hle2 : ((p.2.take j).filter fun a : Bool × List Bool => a.1).length ≤ p.2.length :=
+      have hle2 : ((L.take j).filter fun a : Bool × List Bool => a.1).length ≤ L.length :=
         (List.length_filter_le ..).trans ((List.length_take_le ..).trans hj)
-      have hlenNat (m : ℕ) (hm : m ≤ p.2.length + p.1.1 + p.1.2) :
-          (encNat m).length ≤ Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) + 1 :=
+      have hlenNat (m : ℕ) (hm : m ≤ L.length + z + o) :
+          (encNat m).length ≤ Nat.log 2 (L.length + z + o + 1) + 1 :=
         (length_encNat_le_of_lt_two_pow
           ((Nat.lt_succ_self m).trans (Nat.lt_pow_succ_log_self (by decide) (m + 1)))).trans
             (Nat.succ_le_succ (Nat.log_mono_right (by omega)))
-      simp only [length_encProd]
-      have h1 := hlenNat (p.1.1 + ((p.2.take j).filter fun p : Bool × List Bool => !p.1).length)
-        (by omega)
-      have h2 := hlenNat (p.1.2 + ((p.2.take j).filter fun p : Bool × List Bool => p.1).length)
-        (by omega)
-      have hcomb := Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 h1) 1) h2
-      refine hcomb.trans ?_
-      have hmul : 4 * (Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
-          listMax (fun a : Bool × List Bool => a.2.length) p.2 + 4) =
-          4 * Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
-          4 * listMax (fun a : Bool × List Bool => a.2.length) p.2 + 16 := by ring
-      omega)
+      have h1 := hlenNat (z + ((L.take j).filter fun p => !p.1).length) (by omega)
+      have h2 := hlenNat (o + ((L.take j).filter fun p => p.1).length) (by omega)
+      enc_len)
     (fun p j hj => by
       have hmem := le_listMax (f := fun a : Bool × List Bool => a.2.length) (List.getElem_mem hj)
-      simp only [length_encProd, encBool_apply, encBits_apply, List.length_singleton]; omega)
+      enc_len)
   have hcomp := hsf.comp ((ComputableInO.const ((0 : ℕ), (0 : ℕ))).prod
     (ComputableInO.id' (encMid := encList (encProd encBool encBits))))
   have h20 : 1 ≤ 20 ^ D := Nat.one_le_pow _ _ (by decide)
@@ -1321,7 +1284,7 @@ private theorem exists_computableInO_filterMatched :
     (fun q j _ => by rw [streamState_const]; simp [encBool_apply])
     (fun q j hj => by
       have hmem := le_listMax (f := fun p : Bool × List Bool => p.2.length) (List.getElem_mem hj)
-      simp only [length_encProd, encBool_apply, encBits_apply, List.length_singleton]; omega)
+      enc_len)
   have hlen_out (q : Bool × List (Bool × List Bool)) :
       (encList encBits (filterMatched q)).length ≤
         (encProd encBool (encList (encProd encBool encBits)) q).length := by
@@ -1333,14 +1296,10 @@ private theorem exists_computableInO_filterMatched :
       | nil => simp [encList_nil]
       | cons p rest ih =>
         rw [List.filter_cons, encList_cons, List.length_append]
-        have hpf : (delimit (encBits p.2)).length ≤
-            (delimit (encProd encBool encBits p)).length := by
-          simp only [length_delimit, length_encProd, encBits_apply, encBool_apply,
-            List.length_singleton]; omega
         split_ifs
-        · rw [List.map_cons, encList_cons, List.length_append]; omega
+        · enc_len [List.map_cons]
         · exact ih.trans (Nat.le_add_left _ _)
-    exact (haux q.2).trans (by simp only [length_encProd]; omega)
+    exact (haux q.2).trans (by enc_len)
   have h5 : 1 ≤ 5 ^ d0 := Nat.one_le_pow _ _ (by decide)
   have hscale (a b : ℕ) (h : a ≤ 5 ^ d0 * b) : c0 * a ≤ (c0 * 5 ^ d0 + 4) * b :=
     (Nat.mul_le_mul_left c0 h).trans
@@ -1599,8 +1558,7 @@ private theorem length_encList_tagged_le (f : List Bool → Bool) (L : List (Lis
       listMax_le fun v hv => le_listMax (List.mem_cons_of_mem _ hv)
     have hf : (delimit (encProd encBool encBits (f u, u))).length ≤
         4 * listMax List.length (u :: rest) + 12 := by
-      simp only [length_delimit, length_encProd, encBool_apply, encBits_apply,
-        List.length_singleton]; omega
+      enc_len
     have ih' := ih.trans (Nat.mul_le_mul_left rest.length (by omega :
       4 * listMax List.length rest + 12 ≤ 4 * listMax List.length (u :: rest) + 12))
     omega
@@ -1648,8 +1606,7 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
   have hlen_key : (encCandKey key).length ≤ 48 * U := by
     have h1 : (encCandKey key).length ≤
         8 * (g.length + s.length + ra + (Nat.log 2 (J + 1) + 1) + 4) := by
-      simp only [encCandKey, key, length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate, ra, J] at hlen_J ⊢; omega
+      enc_len [encCandKey, key, ra, J] at hlen_J ⊢
     omega
   have htagged_len : tagged.length = act.length := List.length_map _
   have htagged_max : listMax (fun p : Bool × List Bool => p.2.length) tagged ≤
@@ -1671,9 +1628,7 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
       have hBD : ((u.drop ra).length + 1) ^ Dc * Y ≤ B ^ D * Y :=
         Nat.mul_le_mul_right Y ((Nat.pow_le_pow_left huB Dc).trans
           (Nat.pow_le_pow_right (by omega) (by omega)))
-      have hpair : (encProd encCandKey encBits (key, u)).length =
-          2 * (encCandKey key).length + 1 + u.length := by simp only [length_encProd, encBits_apply]
-      simp only [encBits_apply]; omega
+      enc_len
   have hmap_prod : (act.length + 1) * ((encCandKey key).length +
       listMax (fun a => (g.length + s.length + ra + a.length + ((a.drop ra).length + 1) ^ Dc * Y +
         (encProd encCandKey encBits (key, a)).length) + (encBits a).length) act + 1) ≤
@@ -1702,11 +1657,9 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
       _ = (act.length + 1) * U := by rw [htagged_len]
   have hsub7 : (encProd encBits encBits (s, posBits)).length ≤
       2 * (s.length + posBits.length + 1) ^ 2 := by
-    have h1 : (encProd encBits encBits (s, posBits)).length =
-        2 * s.length + 1 + posBits.length := by simp only [length_encProd, encBits_apply]
     have h2 : s.length + posBits.length + 1 ≤ (s.length + posBits.length + 1) ^ 2 :=
       Nat.le_self_pow (by decide : 2 ≠ 0) _
-    omega
+    enc_len
   have hprod_eq : (s.length + 1) * (s.length + posBits.length + 1) ≤
       (s.length + posBits.length + 1) ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right _ (by omega)
   exact ⟨hlen_key, htagged_le, hmap_prod, hmul_m, hmul_f, hsub7, hprod_eq,
@@ -1769,26 +1722,23 @@ private theorem exists_computableInO_dyadicRoundStep :
     have hWDm_le := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hmul_m
     have hWDf_le := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hmul_f
     have hsub1 : (encBlockParams st.1).length ≤ (encRoundState st).length := by
-      simp only [encRoundState, length_encProd]; omega
+      enc_len [encRoundState]
     have hsub2 : (encProd encBits encBits st.1.1).length ≤ (encBlockParams st.1).length := by
-      simp only [encBlockParams, length_encProd]; omega
+      enc_len [encBlockParams]
     have hsub3 : (encProd encBits (encProd (encList encBits) encBool) st.2).length ≤
-        (encRoundState st).length := by simp only [encRoundState, length_encProd]; omega
+        (encRoundState st).length := by enc_len [encRoundState]
     have hsub4 : (encProd (encList encBits) encBool st.2.2).length ≤
-        (encProd encBits (encProd (encList encBits) encBool) st.2).length := by
-      simp only [length_encProd]; omega
+        (encProd encBits (encProd (encList encBits) encBool) st.2).length := by enc_len
     have hsub5 : (encList encBits st.2.2.1).length ≤ (encRoundState st).length := by
-      simp only [encRoundState, length_encProd]; omega
-    have hsub6 : st.2.1.length ≤ (encRoundState st).length := by
-      simp only [encRoundState, length_encProd, encBits_apply]; omega
+      enc_len [encRoundState]
+    have hsub6 : st.2.1.length ≤ (encRoundState st).length := by enc_len [encRoundState]
     have hpair_f : (encProd encBool (encList (encProd encBool encBits))
         (minorityBit (st.2.2.1.map fun a => (candEval (((st.1.1.1, st.2.1), st.1.2), a), a)),
           st.2.2.1.map fun a => (candEval (((st.1.1.1, st.2.1), st.1.2), a), a))).length ≤
-        16 * ((st.2.2.1.length + 1) * U) + 4 := by
-      simp only [length_encProd, encBool_apply, List.length_singleton]; omega
+        16 * ((st.2.2.1.length + 1) * U) + 4 := by enc_len
     have hpair_ka : (encProd encCandKey (encList encBits) (((st.1.1.1, st.2.1), st.1.2),
         st.2.2.1)).length ≤ 96 * ((st.2.2.1.length + 1) * U) + (encRoundState st).length + 1 := by
-      simp only [length_encProd]; omega
+      enc_len
     simp only [Function.comp_apply, encBits_apply] at hmap_prod ⊢
     change _ ≤ 1024 * _
     split_ifs <;> omega
@@ -1819,9 +1769,7 @@ private theorem length_encRoundState_iterate_le (st : RoundState) (m : ℕ) :
     exact h1.trans_eq (by ring)
   have hlen_J := length_encNat_le_of_lt_two_pow
     ((Nat.lt_succ_self st.1.2.2).trans (Nat.lt_pow_succ_log_self (by decide) (st.1.2.2 + 1)))
-  simp only [encRoundState, encBlockParams, hp1, length_encProd, encBits_apply,
-    encUnary_apply, encBool_apply, List.length_singleton, List.length_replicate, hs1]
-  omega
+  enc_len [encRoundState, encBlockParams, hp1, hs1]
 
 private theorem dyadicRoundStep_iterate_bounds {Dr : ℕ} (hDr2 : 2 ≤ Dr) (st : RoundState) (i : ℕ) :
     (encRoundState (dyadicRoundStep^[i] st)).length ≤
@@ -2245,7 +2193,7 @@ private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length) :=
     (computableInO_unary_add.comp (hab.prod (ComputableInO.const 2))).mono 4
-      (fun _ => by simp only [encBits_apply]; omega) fun _ => by simp only [encBits_apply]; omega
+      (fun _ => by enc_len) fun _ => by enc_len
   have hr1 : ComputableInO (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
@@ -2264,7 +2212,7 @@ private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
       have hdist : (16 * 2 ^ Dlog + 16) * (x.length + u ^ (Dlog + 1) + 1) =
           16 * (2 ^ Dlog * x.length) + 16 * (2 ^ Dlog * u ^ (Dlog + 1)) + 16 * 2 ^ Dlog +
           16 * x.length + 16 * u ^ (Dlog + 1) + 16 := by ring
-      simp only [Function.comp_apply, encUnary_apply, encBits_apply, List.length_replicate]; omega
+      enc_len [Function.comp_apply]
   refine ⟨hr1, ?_⟩
   have h2' := (computableInO_unary_add.comp (hr1.prod (ComputableInO.const 1))).of_enc_eq
     (g := fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
@@ -2275,7 +2223,7 @@ private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
       Nat.log_le_self 2 _
     have hu1 : α x.length + β x.length + 2 ≤ (α x.length + β x.length + 2) ^ (Dlog + 1) :=
       Nat.le_self_pow (by omega) _
-    simp only [encBits_apply]; omega
+    enc_len
 
 private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : ℕ → ℕ}
     (hr1 : ComputableInO (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
@@ -2325,7 +2273,7 @@ private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : �
       have hlog := Nat.log_le_self 2 (α x.length + β x.length + 2)
       have hu1 : α x.length + β x.length + 2 ≤ (α x.length + β x.length + 2) ^ (Dlog + 1) :=
         Nat.le_self_pow (by omega) _
-      simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate]; omega
+      enc_len
   have hnr : ComputableInO
       (fun x : List Bool => x.length - dyadicBlockExp (α x.length) (β x.length))
       encBits encUnary
@@ -2340,8 +2288,7 @@ private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : �
         unfold dyadicBlockExp; have := Nat.log_le_self 2 (α x.length + β x.length + 2); omega
       have hu1 : α x.length + β x.length + 2 ≤ (α x.length + β x.length + 2) ^ (Dlog + 1) :=
         Nat.le_self_pow (by omega) _
-      simp only [Function.comp_apply, length_encProd, encBits_apply, encUnary_apply,
-        List.length_drop, List.length_replicate]; omega
+      enc_len [Function.comp_apply, List.length_drop]
   have hcut (op : List Bool × ℕ → List Bool)
       (hop : ComputableInDegree op (encProd encBits encUnary) encBits 1 1) :
       ComputableInO
@@ -2350,10 +2297,8 @@ private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : �
         (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
         (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) :=
     (hop.inO_one.comp ((ComputableInO.id' (encMid := encBits)).prod hnr)).mono 16
-      (fun _ => by simp only [length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate]; omega)
-      fun _ => by simp only [length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate]; omega
+      (fun _ => by enc_len)
+      fun _ => by enc_len
   exact ⟨hcond, hcut _ ComputableInDegree.bitsTake, hcut _ ComputableInDegree.bitsDrop⟩
 
 private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
@@ -2412,8 +2357,7 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
     all_goals
       intro x
       have := hr_bd x
-      simp only [Function.comp_apply, encBits_apply]
-      omega
+      enc_len [Function.comp_apply]
   have hallBits : ComputableInO
       (fun x : List Bool =>
         allBitStrings (dyadicBlockExp (α x.length) (β x.length) + α x.length + β x.length + 1))
@@ -2466,8 +2410,7 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
         u * 2 ^ (α x.length + β x.length) * x.length +
         u * 2 ^ (α x.length + β x.length) * u ^ (Da + Dlog + 1) +
         u * 2 ^ (α x.length + β x.length) * J x.length := by ring
-    simp only [encBits_apply]
-    omega
+    enc_len
 
 /-- **Native `MultiTapeTM` complexity of `adviceTimeDiagonal`**:
 there is an absolute exponent `k` such that for any time-constructible clock `J` and any unary

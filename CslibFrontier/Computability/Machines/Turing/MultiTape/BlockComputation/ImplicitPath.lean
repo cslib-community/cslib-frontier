@@ -29,17 +29,26 @@ namespace Turing.MultiTapePTM.BlockComputation.ImplicitPath
 @[expose] def provider (k : ℕ) (a : ℕ × ℕ) (p : Fin (k * 3)) : ℕ :=
   let (σ, n) := a
   let (h, δ) : Fin k × Fin 3 := finProdFinEquiv.symm p
-  ((ScheduleRead.search k (h + 1) (σ, n, δ)).map fun j => j + 1).getD 0
+  ((ScheduleRead.search k (h + 1) ⟨σ, n, δ⟩).map fun j => j + 1).getD 0
 
 /-- The fixed finite family of providers for one interval. -/
 @[expose] def providers (k : ℕ) (a : ℕ × ℕ) : List ℕ :=
   List.ofFn fun p : Fin (k * 3) => provider k a p
 
 /-- Schedule, horizon, current interval index and child number. -/
-abbrev Args := ℕ × ℕ × ℕ × ℕ
+structure Args where
+  /-- Binary schedule number. -/
+  schedule : ℕ
+  /-- Interval horizon. -/
+  horizon : ℕ
+  /-- Current interval index. -/
+  index : ℕ
+  /-- Requested child number. -/
+  child : ℕ
+  deriving @[expose] DecidableEq
 
 /-- Follow one child without constructing the unfolded tree. -/
-@[expose] def child (k : ℕ) : Args → ℕ := fun (σ, q, index, j) =>
+@[expose] def child (k : ℕ) : Args → ℕ := fun ⟨σ, q, index, j⟩ =>
   match index with
   | 0 => 0
   | n + 1 =>
@@ -52,6 +61,6 @@ abbrev WalkArgs := ℕ × ℕ × List ℕ
 
 /-- Fold a path from the root index, retaining one current interval. -/
 @[expose] def walk (k : ℕ) : WalkArgs → ℕ := fun (σ, q, path) =>
-  path.foldl (fun index j => child k (σ, q, index, j)) q
+  path.foldl (fun index j => child k ⟨σ, q, index, j⟩) q
 
 end Turing.MultiTapePTM.BlockComputation.ImplicitPath

@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -226,11 +226,8 @@ theorem oneWay_collapse {g : List Bool → List Bool} (hg : OneWay g) : OneWay (
   refine OneWay.of_inversion_negligible ?_ fun A hA => ?_
   · unfold collapse lowZero mark
     polytime
-  · have hhalf : Negligible fun n => (1 / 2 : ℝ≥0) ^ (n / 2) :=
-      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).div_const
-        (by norm_num : 0 < 2)
-    exact negligible_of_le ((hg.inversion_negligible _ (isPPT_markInverter hA)).add hhalf)
-      (succProbability_inversionGame_collapse_le g A)
+  · have _ := hg.inversion_negligible _ (isPPT_markInverter hA)
+    negligible using succProbability_inversionGame_collapse_le g A
 
 end IterateCounterexample
 

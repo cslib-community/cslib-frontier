@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -453,8 +454,7 @@ theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
       rw [heq]
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind, PMF.bind_map,
-        Function.comp_def]
+        Machine.closeEval_bind, Machine.closeEval_sample, pmf_norm]
       exact congrArg (PMF.bind _) (funext ih)
     | inr e => exact e.elim
 
@@ -531,8 +531,7 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
     simp only [OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.interpret_sample,
       ProbComp.unifFin, OracleComp.interpret_query, H, StateT.run_lift,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_bind, PMF.bind_bind, PMF.pure_bind,
-      Function.comp_def, Prod.map_apply, id_eq]
+      ProbOracleComp.runWith_pure, pmf_norm, Prod.map_apply, id_eq]
     exact congrArg _ (funext fun a => ih a)
   | @query eQ cont s0 s fits _ ih =>
     have hq_eq : PFunctor.FreeM.liftBind (Sum.inr eQ : ℕ ⊕ ιE) cont =
@@ -550,8 +549,7 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
     simp only [OracleComp.interpret_bind, OracleComp.interpret_map, StateT.run_bind,
       StateT.run_map, ProbOracleComp.interpret_query, H]
     simp only [StateT.run, hwh, ProbOracleComp.lowerWith,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, PMF.bind_map, PMF.map_bind,
-      Function.comp_def, Prod.map, id_eq]
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, pmf_norm, Prod.map, id_eq]
     refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
     rw [List.take_of_length_le (fits x hx),
       iE.decodeReply_reply]
@@ -588,7 +586,7 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable
   simp only [wordRun, wordRunFrom, Machine.link, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
-    ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+    pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
   have hstep := congrArg (PMF.map (Prod.map Prod.fst id))
     (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit M iI

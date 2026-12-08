@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.BinaryRec
 import Mathlib.Data.Nat.Bitwise
@@ -239,9 +240,7 @@ private theorem partialBit_inSpace :
   · have := Turing.MultiTapeTM.length_encNat_mono hj
     have := encToeplitzHashArgs_n_length_le q.args
     have := encBitQuery_args_length_le q
-    simp only [length_encProd, encBitReg_apply, encBitRegFields, encBool_apply,
-      List.length_singleton]
-    omega
+    enc_len [encBitReg_apply, encBitRegFields]
 
 /-- The registers of the row loop: the number of rows still to append and the rows appended. -/
 private structure HashReg where
@@ -306,8 +305,7 @@ theorem computableInSpace_toeplitzHashNat :
           (Turing.MultiTapeTM.length_encNat_eq_size q.z).symm)
     have := encToeplitzHashArgs_n_length_le q
     have := encToeplitzHashArgs_z_length_le q
-    simp only [length_encProd, encHashReg_apply, encHashRegFields]
-    omega
+    enc_len [encHashReg_apply, encHashRegFields]
 
 /-- The packed Toeplitz hash `toeplitzHashNat n z o x` within the caller's budget. -/
 @[fun_prop]

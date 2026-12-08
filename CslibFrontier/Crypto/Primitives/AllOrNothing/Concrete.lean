@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.AllOrNothing
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
 
@@ -191,22 +192,14 @@ private theorem revVandermonde_exists_shift {F : Type*} [CommRing F] [Nontrivial
   simp only [Pi.zero_apply, map_zero, zero_mul, Finset.sum_const_zero, add_zero, zero_add]
   exact hmod_eval.trans hrem_eval
 
-private theorem pmf_eq_of_subsingleton {α : Type*} [Subsingleton α] (p q : PMF α) : p = q := by
-  ext x
-  have hp : ∑' y : α, p y = p x :=
-    tsum_eq_single x fun y hy => absurd (Subsingleton.elim y x) hy
-  have hq : ∑' y : α, q y = q x :=
-    tsum_eq_single x fun y hy => absurd (Subsingleton.elim y x) hy
-  rw [← hp, PMF.tsum_coe, ← hq, PMF.tsum_coe]
-
 private theorem revVandermonde_observedDist_eq_zero {F : Type*} [CommRing F] [Fintype F]
     {k r : ℕ} (α : Fin (k + r) → F) {O : Finset (Fin (k + r))} (hcard : O.card ≤ r)
     (m : Fin k → F) :
     observedDist (revVandermonde α) O m = observedDist (revVandermonde α) O 0 := by
   rcases subsingleton_or_nontrivial F with _ | _
-  · exact pmf_eq_of_subsingleton _ _
+  · exact PMF.eq_of_subsingleton _ _
   rcases O.eq_empty_or_nonempty with rfl | hOne
-  · exact pmf_eq_of_subsingleton _ _
+  · exact PMF.eq_of_subsingleton _ _
   obtain ⟨shift, heval_eq⟩ := revVandermonde_exists_shift α hOne hcard m
   have hmap_shift :
       (fun rVec (i : O) => transform (revVandermonde α) m rVec i.val) =

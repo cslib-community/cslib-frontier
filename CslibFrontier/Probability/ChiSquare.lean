@@ -287,16 +287,9 @@ theorem one_add_chiSquare_pi [Fintype ι] {α : ι → Type*} [∀ i, Finite (α
     simp only [mem_support_pi_iff]
     exact fun hu i => h i (hu i)
   have hE := one_add_echiSquare_pi p q
-  have hR : ∏ i, (1 + echiSquare (p i) (q i)) =
-      ENNReal.ofReal (∏ i, (1 + chiSquare (p i) (q i))) := by
-    rw [ENNReal.ofReal_prod_of_nonneg fun _ _ => add_nonneg zero_le_one (chiSquare_nonneg _ _)]
-    exact Finset.prod_congr rfl fun i _ => by
-      rw [echiSquare_eq_ofReal (h i), ← ENNReal.ofReal_one,
-        ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg _ _)]
-  rw [hR, echiSquare_eq_ofReal hpi, ← ENNReal.ofReal_one,
-    ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg _ _)] at hE
-  exact (ENNReal.ofReal_eq_ofReal_iff (add_nonneg zero_le_one (chiSquare_nonneg _ _))
-    (Finset.prod_nonneg fun _ _ => add_nonneg zero_le_one (chiSquare_nonneg _ _))).mp hE
+  have : echiSquare (pi p) (pi q) ≠ ∞ := echiSquare_ne_top_iff.mpr hpi
+  have : ∀ i, echiSquare (p i) (q i) ≠ ∞ := fun i => echiSquare_ne_top_iff.mpr (h i)
+  ennreal_to_real using hE
 
 /-- Multiplicative tensorization of `1 + echiSquare` for `n` i.i.d. draws, valid even when `n = 0`
 or supports are not contained. -/

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
@@ -152,14 +151,10 @@ theorem negligible_roCommitDummyError {saltBits outBits : ℕ → ℕ}
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) (pZ : Polynomial ℕ) :
     Negligible (roCommitDummyError saltBits outBits pZ) := by
-  have hq : PolynomiallyBounded (fun κ => pZ.eval κ) := PolynomiallyBounded.polynomial_eval pZ
-  have h1 : Negligible (fun κ => ((pZ.eval κ - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ) :=
-    Negligible.polynomiallyBounded_div (hq.tsub fun _ => 1)
-      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hSalt)
-  have h2 : Negligible (fun κ => ((pZ.eval κ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ) :=
-    Negligible.polynomiallyBounded_div hq.choose_two
-      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hOut)
-  exact negligible_of_le (h1.add h2) fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+  have _ : PolynomiallyBounded (fun κ => pZ.eval κ) := PolynomiallyBounded.polynomial_eval pZ
+  have _ := negligible_inv_two_pow_of_eventually_le hSalt
+  have _ := negligible_inv_two_pow_of_eventually_le hOut
+  negligible using fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
 
 /-- Asymptotic UC realization of `fcom` by `roCommitProtocol` in the local random-oracle hybrid
 model whenever both the salt length `saltBits κ` and digest length `outBits κ` grow at least as

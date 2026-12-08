@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete Information-Theoretic MAC Bounds for Carter–Wegman Constructions
@@ -78,11 +78,7 @@ theorem negligible_randomNonceSharpBound {cardN cardY Q : ℕ → ℕ} {εDuf : 
     (hY : Negligible fun n => (cardY n : ℝ≥0)⁻¹)
     (hε : Negligible εDuf) :
     Negligible fun n => randomNonceSharpBound (cardN n) (cardY n) (εDuf n) (Q n) := by
-  have h1 : Negligible fun n => (((Q n).choose 2 : ℕ) : ℝ≥0) / (cardN n : ℝ≥0) := by
-    simpa [div_eq_mul_inv] using hN.polynomiallyBounded_mul hQ.choose_two
-  have h2 : Negligible fun n => max (εDuf n) (cardY n : ℝ≥0)⁻¹ :=
-    negligible_of_le (hε.add hY) fun n => max_le le_self_add le_add_self
-  exact h1.add h2
+  negligible using fun n => add_le_add le_rfl (max_le le_self_add le_add_self)
 
 /-! ### Section 2: Information-Theoretic `Game.SuccWithin` Bounds and Refutations -/
 

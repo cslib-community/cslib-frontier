@@ -20,7 +20,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Gap amplification and candidate grid for logarithmic-bit shrinking collision resistance
@@ -396,11 +396,9 @@ private theorem amp_randomCollisionGame_succProbability_le
     (add_le_add htail_ent hpow_out) (by positivity) (by positivity)).trans_eq
       (by ring : _ = 4 * ((n : ℝ) + 1) * (1 / 2 : ℝ) ^ n)
   simp only [randomCollisionGame, hn₁_eq, hm₁_eq, heval₁_eq, t, w₀]
-  rw [← NNReal.coe_le_coe]
   dsimp only [randomCollisionGame, n₁True, m₁True, t, w₀, j₀, Δ]
     at hcoll hrep_esc htail_acc hpow_in hout_term ⊢
-  push_cast at hcoll hrep_esc hpow_in hout_term ⊢
-  linarith [hcoll, hrep_esc, htail_acc, hpow_in, hout_term]
+  cast_linarith only [hcoll, hrep_esc, htail_acc, hpow_in, hout_term]
 
 /-- **`[HHRVW2020]`, Section 5.1.5, Proof of Theorem 5.1, STEPS 1–3 (pp. 30–31) from Definition
 3.9**: every `AdversaryInaccessibleEntropyFamily` yields a uniform polynomial-time

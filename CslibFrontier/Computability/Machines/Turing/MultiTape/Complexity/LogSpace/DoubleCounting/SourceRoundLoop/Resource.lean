@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Source controller resources with the supplied single-round machine
@@ -108,9 +108,8 @@ theorem length_encRegisters_le (encContext : κ ↪ List Bool) {context : κ} {s
   have hk' := length_encNat_mono hk
   have hc' := length_encNat_mono hc
   have hs' := length_encNat_mono hs
-  simp only [encRegisters_apply, encRegistersFields, encTally_apply, encTallyFields,
-    length_encProd, registerStateBound, hr.1]
-  omega
+  enc_len [encRegisters_apply, encRegistersFields, encTally_apply, encTallyFields,
+    registerStateBound, hr.1]
 
 /-- A scalar round's returned update fits the loop's tally, radius and fuel invariant. -/
 theorem admissible_advance_of_round_answer (size source : κ → ℕ)
@@ -217,10 +216,8 @@ theorem roundStateBound_le (r : Registers κ)
       (Nat.add_le_add hs (Nat.mul_le_mul_left _ (Nat.add_le_add_right hk _)))
   have hl := Nat.log_mono_right (b := 2) (Nat.mul_le_mul hv hv)
   simp only [n, ← Nat.log2_eq_log_two] at hl
-  simp only [SourceRound.roundStateBound, SourceRound.callerStateBound, roundContext, hr.1,
-    SourceRound.encContext_apply, SourceRound.encContextFields, encTally_apply, encTallyFields,
-    length_encProd]
-  omega
+  enc_len [SourceRound.roundStateBound, SourceRound.callerStateBound, roundContext, hr.1,
+    SourceRound.encContext_apply, SourceRound.encContextFields, encTally_apply, encTallyFields]
 
 /-- Compose the single-round state envelope with the retained loop and membership states.
 The round callback workspace bound is needed only for in-range requests. -/

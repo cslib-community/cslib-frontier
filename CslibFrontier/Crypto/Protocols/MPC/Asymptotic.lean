@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Asymptotic computational semi-honest security of protocol families
@@ -398,8 +399,7 @@ theorem advantage_idealGame_le {setup : ℕ → PMF P.Desc} {S S' : SimulatorFam
         ((ProbComp.eval (S' n d xI yI)).bind k) ≤ ε)
     (Z : Environment P I) :
     Game.advantage (P.idealGame setup I S Z n) (P.idealGame setup I S' Z n) ≤ ε := by
-  simp only [idealGame, eval_idealJoint, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
+  simp only [idealGame, eval_idealJoint, pmf_norm]
   exact Game.advantage_bind_le_nnreal _ _ _ fun d =>
     Game.advantage_bind_le_nnreal _ _ _ fun _ =>
       Game.advantage_bind_le_nnreal _ _ _ fun _ => h d _ _ _

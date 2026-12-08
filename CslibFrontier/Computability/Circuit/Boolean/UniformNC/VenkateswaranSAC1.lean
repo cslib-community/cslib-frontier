@@ -2690,9 +2690,7 @@ private theorem recomputePda_size_le {σ : Type} {encS : σ ↪ List Bool}
       2 * (encS nxt.1).length + 2 * (eCfg (Universal.run d (x.map eBit) r)).length +
         2 * (encNat (M.query nxt.1 + 1)).length + 12 := by
     have hcnt_len := length_encNat_mono hc_le
-    simp only [eRecomputePda_apply, eRecomputePdaFields, recomputePdaAt, length_encProd,
-      encBool_apply, List.length_singleton]
-    omega
+    enc_len [eRecomputePda_apply, eRecomputePdaFields, recomputePdaAt]
   nlinarith
 
 private theorem recomputePda_validPop {σ : Type} (M : PushdownQueryMachine σ) (d : Desc)
@@ -3406,8 +3404,7 @@ private theorem length_eSacEval_le {B : ℕ} {s : SacEvalState} (h : SacBounded 
   have h11 := length_encNat_mono h.2.2.2.2.2.2.2.2.2.2
   have hp : (encPdaNext s.pending).length ≤ 3 := by
     rcases s.pending with _ | _ | _ | (_ | _ | _ | _) <;> decide
-  simp only [eSacEval_apply, eSacEvalFields, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [eSacEval_apply, eSacEvalFields]
 
 /-! #### 4.2. Bit layout of `(x, ⟨n, C n⟩)` and stack encoding -/
 
@@ -3422,9 +3419,7 @@ private theorem sacInput_size_le {x : List Bool} {C : Circuit Unbounded.signatur
   have h1 := Circuit.size_le_length_encCircuit Unbounded.encOp
     (⟨x.length, C⟩ : Σ n, Circuit Unbounded.signature n 1)
   change C.size ≤ (Unbounded.encCircuit 1 ⟨x.length, C⟩).length at h1
-  rw [sacInput, length_encProd]
-  dsimp only
-  omega
+  enc_len [sacInput]
 
 private theorem sacInput_eq {n : ℕ} (x : List Bool) (C : Circuit Unbounded.signature n 1) :
     sacInput x C =
@@ -3439,36 +3434,36 @@ private theorem sacInput_eq {n : ℕ} (x : List Bool) (C : Circuit Unbounded.sig
 private theorem getElem?_append_frame_even (u w v : List Bool) {i : ℕ} (hi : i < w.length) :
     (u ++ delimit w ++ v)[u.length + 2 * i]? = some true := by
   rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-    List.getElem?_append_left (by simp only [length_delimit]; omega), getElem?_delimit_two_mul hi]
+    List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul hi]
 
 private theorem getElem?_append_frame_odd (u w v : List Bool) {i : ℕ} (hi : i < w.length) :
     (u ++ delimit w ++ v)[u.length + 2 * i + 1]? = some w[i] := by
   rw [List.append_assoc, Nat.add_assoc, List.getElem?_append_right (by omega),
-    Nat.add_sub_cancel_left, List.getElem?_append_left (by simp only [length_delimit]; omega),
+    Nat.add_sub_cancel_left, List.getElem?_append_left (by enc_len),
     getElem?_delimit_two_mul_add_one hi, List.getElem?_eq_getElem hi]
 
 private theorem getElem?_append_frame_end (u w v : List Bool) :
     (u ++ delimit w ++ v)[u.length + 2 * w.length]? = some false := by
   rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-    List.getElem?_append_left (by simp only [length_delimit]; omega),
+    List.getElem?_append_left (by enc_len),
     getElem?_delimit_two_mul_length]
 
 private theorem sacInput_inputBit {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {i : ℕ} (hi : i < x.length) :
     (sacInput x C)[2 * i + 1]? = some x[i] := by
   rw [sacInput_eq, List.append_assoc, List.append_assoc,
-    List.getElem?_append_left (by simp only [length_delimit]; omega),
+    List.getElem?_append_left (by enc_len),
     getElem?_delimit_two_mul_add_one hi, List.getElem?_eq_getElem hi]
 
 private theorem sacInput_gatesPrefix_length (x : List Bool) :
     (delimit x ++ delimit (encUnary x.length)).length = 4 * x.length + 2 := by
-  simp only [List.length_append, length_delimit, encUnary_apply, List.length_replicate]; omega
+  enc_len
 
 private theorem sacInput_outPrefix_length (x : List Bool)
     (C : Circuit Unbounded.signature x.length 1) :
     (delimit x ++ delimit (encUnary x.length) ++ delimit (gatesBits C)).length =
       4 * x.length + 2 + 2 * (gatesBits C).length + 1 := by
-  rw [List.length_append, sacInput_gatesPrefix_length, length_delimit]; omega
+  enc_len [sacInput_gatesPrefix_length]
 
 private theorem sacInput_gates_length_le (x : List Bool)
     (C : Circuit Unbounded.signature x.length 1) :
@@ -3607,14 +3602,11 @@ private theorem sacInput_opTrue {x : List Bool} {C : Circuit Unbounded.signature
     (sacInput x C)[sacGateBit x.length (gateOff C k) (2 * j)]? = some true := by
   have hlt : k < C.code.1.length := C.length_code_fst.symm ▸ hk
   have hq : 2 * j < (Circuit.encGate Unbounded.encOp C.code.1[k]).length := by
-    simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-      List.length_append, length_delimit, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [Circuit.encGate, Unbounded.encOp, Function.Embedding.coeFn_mk]
   rw [sacInput_gateBit hk hq]
   have h : (Circuit.encGate Unbounded.encOp C.code.1[k])[2 * j]? = some true := by
     simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk]
-    rw [List.getElem?_append_left
-        (by simp only [length_delimit, encUnary_apply, List.length_replicate]; omega),
+    rw [List.getElem?_append_left (by enc_len),
       getElem?_delimit_two_mul (by simp only [encUnary_apply, List.length_replicate]; exact hj)]
   rw [List.getElem?_eq_getElem hq] at h
   exact h
@@ -3625,15 +3617,12 @@ private theorem sacInput_opFalse {x : List Bool} {C : Circuit Unbounded.signatur
       (2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat)]? = some false := by
   have hlt : k < C.code.1.length := C.length_code_fst.symm ▸ hk
   have hq : 2 * C.code.1[k].1.toNat < (Circuit.encGate Unbounded.encOp C.code.1[k]).length := by
-    simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-      List.length_append, length_delimit, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [Circuit.encGate, Unbounded.encOp, Function.Embedding.coeFn_mk]
   rw [sacInput_gateBit hk hq]
   have h : (Circuit.encGate Unbounded.encOp C.code.1[k])[2 * C.code.1[k].1.toNat]? =
       some false := by
     simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk]
-    rw [List.getElem?_append_left
-      (by simp only [length_delimit, encUnary_apply, List.length_replicate]; omega)]
+    rw [List.getElem?_append_left (by enc_len)]
     simpa only [encUnary_apply, List.length_replicate] using
       getElem?_delimit_two_mul_length (encUnary C.code.1[k].1.toNat)
   rw [List.getElem?_eq_getElem hq] at h
@@ -3647,9 +3636,7 @@ private theorem wireOff_zero (g : Unbounded.Op × List ℕ) :
 
 private theorem wireOff_succ (g : Unbounded.Op × List ℕ) {r : ℕ} (hr : r < g.2.length) :
     wireOff g (r + 1) = wireOff g r + (2 * (encNat g.2[r]).length + 1) := by
-  simp only [wireOff, List.take_succ_eq_append_getElem hr, encList_append, encList_cons,
-    encList_nil, List.append_nil, List.length_append, length_delimit]
-  omega
+  enc_len [wireOff, List.take_succ_eq_append_getElem hr, encList_append, List.append_nil]
 
 private theorem wireOff_le (g : Unbounded.Op × List ℕ) {r : ℕ} (_hr : r ≤ g.2.length) :
     wireOff g r ≤ (Circuit.encGate Unbounded.encOp g).length := by
@@ -3673,8 +3660,7 @@ private theorem gateOff_encGate_le {n : ℕ} (C : Circuit Unbounded.signature n 
 
 private theorem encOp_length_le_encGate (g : Unbounded.Op × List ℕ) :
     2 * g.1.toNat + 1 ≤ (Circuit.encGate Unbounded.encOp g).length := by
-  simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-    List.length_append, length_delimit, encUnary_apply, List.length_replicate]; omega
+  enc_len [Circuit.encGate, Unbounded.encOp, Function.Embedding.coeFn_mk]
 
 private theorem two_mul_encNat_child_le_encGate (g : Unbounded.Op × List ℕ) {r : ℕ}
     (hr : r < g.2.length) :
@@ -3717,7 +3703,7 @@ private theorem sacInput_gateWire_getElem? {x : List Bool}
     simp only [Circuit.encGate, encProd_apply]
     rw [encList_split_at encNat g.2 hr', ← List.append_assoc, ← List.append_assoc, ← hpre,
       List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-      List.getElem?_append_left (by simp only [length_delimit]; omega)]
+      List.getElem?_append_left (by enc_len)]
   rw [List.getElem?_eq_getElem hq] at h
   exact h
 
@@ -3965,8 +3951,7 @@ private theorem replay_readOut {x : List Bool} {C : Circuit Unbounded.signature 
   set outStart := 4 * x.length + 2 + 2 * G.length + 1
   set bs := encNat w
   have hlenY : outStart + 2 * bs.length + 1 ≤ y.length := by
-    simp only [y, sacInput_eq, List.length_append, length_delimit, encUnary_apply,
-      List.length_replicate, outStart, G, bs, w]; omega
+    enc_len [y, sacInput_eq, outStart, G, bs, w]
   have hw_lt : w < x.length + C.size := Wire.toNat_lt _
   have hx_le : x.length ≤ y.length := by dsimp only [outStart] at hlenY; omega
   have hsize_le : C.size ≤ y.length := sacInput_size_le
@@ -4285,7 +4270,7 @@ private theorem replay_orSkipWire {x : List Bool} {C : Circuit Unbounded.signatu
   have hwo_succ : wireOff g (r + 1) = wireOff g r + (2 * bs.length + 1) := wireOff_succ g hr'
   have hrem_le : g.2.length ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    simp only [Circuit.encGate, encProd_apply, List.length_append]; omega
+    enc_len [Circuit.encGate]
   let f (i : ℕ) : SacEvalState × List EvalStackSym :=
     if i ≤ bs.length then
       (⟨10, x.length, wireOff g r + 2 * i, gateOff C k, rem, 0, 1, cw, rd, 0, 0, .stay, false⟩, st)
@@ -4787,8 +4772,7 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
   have hgo_le := gateOff_encGate_le C hk
   have hm_le : m ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    simp only [Circuit.encGate, encProd_apply, List.length_append] at *
-    omega
+    enc_len [Circuit.encGate]
   have hwo_r := wireOff_le g (by omega : r ≤ g.2.length)
   have hwo_succ := wireOff_succ g (by omega : r < g.2.length)
   have hwo_m := wireOff_mono g (by omega : r + 1 ≤ m) (by omega)
@@ -4875,8 +4859,7 @@ private theorem replay_orChoose_all {x : List Bool} {C : Circuit Unbounded.signa
     simp only [g, hline, Line.length_code_snd, hop']
   have hm_le : m ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    simp only [Circuit.encGate, encProd_apply, List.length_append] at *
-    omega
+    enc_len [Circuit.encGate]
   have hmain : ∀ rem, ∀ (r : ℕ) (hrem : m - r = rem) (hr : r < m) (cs : List Bool),
       let s9 : SacEvalState :=
         ⟨9, x.length, wireOff g r, gateOff C k, m - r, 0, 1, x.length + k, rd, 0, 0, .stay, false⟩
@@ -6255,9 +6238,7 @@ private theorem sacEval_startup_replay {x : List Bool} {C : Circuit Unbounded.si
   have hLstart : Lstart ≤ B := by
     have hlenY : 4 * x.length + 2 + 2 * (gatesBits C).length + 1 +
         2 * (encNat (C.outputs 0).toNat).length + 1 = (sacInput x C).length := by
-      simp only [sacInput_eq, List.length_append, length_delimit, encUnary_apply,
-        List.length_replicate, gatesBits]
-      omega
+      enc_len [sacInput_eq, gatesBits]
     dsimp only [Lstart, B]
     omega
   exact ⟨hLstart, sacReplay_append h1_eq h1_bd h2_eq h2_bd⟩

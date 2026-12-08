@@ -87,6 +87,8 @@ above rank seven remains open in #10719.
 * `exists_reedSolomon_close_of_encoded_rejection`: quantitative soundness.
 * `exists_reedSolomon_close_of_paired_rejection`: smaller-cutoff distance from the original and
   multiplied checks.
+* `exists_polynomial_close_of_canonicalPairedRejection`: proximity in the full quotient field
+  used by affine decoding.
 * `ReedSolomonModulusInput.exists_canonicalVerifier_bounds`: one uniform implementation
   with the field-symbol, encoded resource and correctness guarantees.
 -/
@@ -1251,6 +1253,117 @@ theorem exists_proofs_canonicalPairedCheck_of_degree_lt {Op : Type} {tail : List
     simp [hshifted, reply, hdataShifted.symm, hproofShifted.symm]
   have h := hproof other hreply hproofReply hshiftedReply tape htape
   rwa [hparent] at h
+
+/-- The paired check on the full power basis for the canonical modulus gives a polynomial
+in the affine decoder's quotient field. A sufficiently small rejection probability bounds
+its absolute disagreement with the decoded replies at the reduced degree cutoff. -/
+private theorem exists_polynomial_close_of_canonicalPairedRejection_of_error_budget
+    {Op : Type} {tail : List Bool}
+    (hw : 2 ≤ tail.length) (hmod : tail ++ [true] = BinaryField.modulusBits tail.length)
+    (dataChannel proofChannel shiftedProofChannel : Op) (exponent : ℕ)
+    (reply : Op × List Bool → List Bool) {errors : ℕ} :
+    let w := tail.length
+    let F := AdjoinRoot (polyOfBits (tail ++ [true]))
+    let B := BinaryField.modulusBasis tail
+    let parent := List.ofFn (BinaryField.fieldBits B ∘ B)
+    let n := Nat.card F
+    let rejection := ((BitString.uniformList (reedSolomonTapeBudget w)).bind fun tape =>
+      ProbComp.eval ((reedSolomonEncodedOracleCheckOnTapePaired dataChannel proofChannel
+        shiftedProofChannel w (BinaryField.powerMulTable (tail ++ [true])) parent tape
+        exponent).run (fun q => pure (reply q)))) false
+    2 * errors + (n / 8 + exponent) ≤ n →
+    (880 : ℝ≥0∞) ^ Nat.clog 2 (w - 5) * rejection < ((errors + 1 : ℕ) : ℝ≥0∞) / n →
+    ∃ p : F[X], p.degree < (n / 8 - exponent : ℕ) ∧
+      Nat.card {x : F | BinaryField.fieldOfBits B (reply (dataChannel, BinaryField.fieldBits B x)) ≠
+        p.eval x} ≤ errors := by
+  intro w F B parent n rejection hbudget hreject
+  have hw0 : w ≠ 0 := by omega
+  let canonical := BinaryField.basis hw0
+  obtain ⟨e, hdecode, hencode, hparent, hcard, htable⟩ := canonicalPairedCoordinates hw0 hmod
+  let top := (⊤ : Submodule (ZMod 2) (BinaryField w))
+  let T : top ≃ₗ[ZMod 2] BinaryField w := Submodule.topEquiv
+  let domain := e.toEquiv.trans T.symm.toEquiv
+  have h := exists_reedSolomon_close_of_paired_rejection hw htable (canonicalPairedBasis hw0)
+    dataChannel proofChannel shiftedProofChannel exponent reply (by rwa [hcard])
+  dsimp only at h
+  rw [hcard, hparent] at h
+  obtain ⟨c, hc, herrors⟩ := h hreject
+  obtain ⟨q, hq, rfl⟩ := Code.mem_reedSolomon.mp hc
+  let p := q.map e.symm.toRingHom
+  refine ⟨p, ?_, ?_⟩
+  · have hinj : Function.Injective e.symm.toRingHom := e.symm.injective
+    simpa only [p, Polynomial.degree_map_eq_of_injective hinj] using hq
+  have heval (x : F) : p.eval x = e.symm (q.eval (e x)) := by
+    have hmap := Polynomial.eval_map_apply (p := q) e.symm.toRingHom (e x)
+    change p.eval (e.symm (e x)) = e.symm (q.eval (e x)) at hmap
+    rwa [e.symm_apply_apply] at hmap
+  let decoded (x : F) := BinaryField.fieldOfBits B
+    (reply (dataChannel, BinaryField.fieldBits B x))
+  let decodedCanonical (z : top) := BinaryField.fieldOfBits canonical
+    (reply (dataChannel, BinaryField.fieldBits canonical z.val))
+  let disagreements : {x : F // decoded x ≠ p.eval x} ≃
+      {z : top // decodedCanonical z ≠ q.eval z.val} := Equiv.subtypeEquiv domain fun x => by
+    change decoded x ≠ p.eval x ↔ BinaryField.fieldOfBits canonical
+      (reply (dataChannel, BinaryField.fieldBits canonical (e x))) ≠ q.eval (e x)
+    rw [hencode, ← hdecode, heval, ← e.injective.ne_iff, e.apply_symm_apply]
+  exact (Nat.card_congr disagreements).le.trans herrors
+
+/-- On the canonical full field, a paired check shifted to `cutoff` recovers a polynomial
+with fewer than one disagreement per `denominator` coordinates if rejection is below the
+reciprocal of `denominator` times the native soundness factor. The denominator is at least
+three so the two approximants have enough common points to identify the shifted polynomial.
+Targets above the native cutoff use shift zero and inherit the stronger native degree bound. -/
+theorem exists_polynomial_close_of_canonicalPairedRejection {Op : Type} {tail : List Bool}
+    (hw : 2 ≤ tail.length) (hmod : tail ++ [true] = BinaryField.modulusBits tail.length)
+    (dataChannel proofChannel shiftedProofChannel : Op) (reply : Op × List Bool → List Bool)
+    {cutoff denominator : ℕ} (hdenom : 3 ≤ denominator) :
+    let w := tail.length
+    let F := AdjoinRoot (polyOfBits (tail ++ [true]))
+    let B := BinaryField.modulusBasis tail
+    let parent := List.ofFn (BinaryField.fieldBits B ∘ B)
+    let n := Nat.card F
+    let rejection := ((BitString.uniformList (reedSolomonTapeBudget w)).bind fun tape =>
+      ProbComp.eval ((reedSolomonEncodedOracleCheckOnTapePaired dataChannel proofChannel
+        shiftedProofChannel w (BinaryField.powerMulTable (tail ++ [true])) parent tape
+        (n / 8 - cutoff)).run (fun q => pure (reply q)))) false
+    rejection < 1 / ((denominator : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (w - 5)) →
+    ∃ p : F[X], p.degree < (min cutoff (n / 8) : ℕ) ∧ denominator * Nat.card
+      {x : F | BinaryField.fieldOfBits B
+        (reply (dataChannel, BinaryField.fieldBits B x)) ≠ p.eval x} < n := by
+  intro w F B parent n rejection hreject
+  let _ : Finite F := Finite.of_equiv _ B.equivFun.toEquiv.symm
+  have hn : 0 < n := Nat.card_pos
+  have hd : 0 < denominator := by omega
+  let errors := (n - 1) / denominator
+  have herrors : denominator * errors ≤ n - 1 := Nat.mul_div_le _ _
+  have hround : n ≤ denominator * (errors + 1) := by
+    rw [Nat.mul_add, Nat.mul_one]
+    have hdiv := Nat.div_add_mod (n - 1) denominator
+    change denominator * errors + (n - 1) % denominator = n - 1 at hdiv
+    have hmodlt := Nat.mod_lt (n - 1) hd
+    omega
+  have hbudget : 2 * errors + (n / 8 + (n / 8 - cutoff)) ≤ n := by
+    have hb := (Nat.mul_le_mul_right errors hdenom).trans herrors
+    omega
+  have hn0 : (n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+  have hd0 : (denominator : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hd.ne'
+  have hrelative : (1 : ℝ≥0∞) / denominator ≤ ((errors + 1 : ℕ) : ℝ≥0∞) / n := by
+    refine (ENNReal.le_div_iff_mul_le (Or.inl hn0) (Or.inl (ENNReal.natCast_ne_top _))).mpr ?_
+    rw [mul_comm, ← mul_div_assoc, mul_one]
+    apply (ENNReal.div_le_iff hd0 (ENNReal.natCast_ne_top _)).mpr
+    rw [mul_comm]
+    exact_mod_cast hround
+  let factor := (880 : ℝ≥0∞) ^ Nat.clog 2 (w - 5)
+  have hscaled : factor * rejection < (1 : ℝ≥0∞) / denominator := by
+    refine (ENNReal.lt_div_iff_mul_lt (Or.inl hd0) (Or.inl (ENNReal.natCast_ne_top _))).mpr ?_
+    simpa only [factor, mul_comm, mul_left_comm, mul_assoc] using ENNReal.mul_lt_of_lt_div hreject
+  obtain ⟨p, hp, hdist⟩ := exists_polynomial_close_of_canonicalPairedRejection_of_error_budget
+    hw hmod dataChannel proofChannel shiftedProofChannel (n / 8 - cutoff) reply hbudget
+    (hscaled.trans_le hrelative)
+  refine ⟨p, ?_, (Nat.mul_le_mul_left denominator hdist).trans_lt (herrors.trans_lt ?_)⟩
+  · exact hp.trans_le (by exact_mod_cast
+      (show n / 8 - (n / 8 - cutoff) ≤ min cutoff (n / 8) by omega))
+  · omega
 
 namespace ReedSolomonModulusInput
 

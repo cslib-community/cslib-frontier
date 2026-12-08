@@ -37,8 +37,8 @@ constant first, each a coefficient list of `A_p` (`GaloisRingArith.pval`).
   `GaloisRingArith.inv`. When those inverses are correct, for instance at nodes with unit
   differences in a Galois ring, the result takes the value `y_i` at `v_i`
   (`GaloisRingArith.eval_pval_interp`). The polynomial of the result is that sum with the computed
-  inverses (`GaloisRingArith.pval_interp`), so it has degree below `n`. It has at most `n + 1`
-  coefficients, as each basis numerator does (`GaloisRingArith.length_basisNum_le`). At nodes
+  inverses (`GaloisRingArith.pval_interp`). The list has exactly one coefficient per node
+  (`GaloisRingArith.length_interp`) and the represented polynomial has degree below `n`. At nodes
   with unit differences, a polynomial of degree below `n` is determined by its values there
   (`Lagrange.eq_ringInterpolate`).
 
@@ -63,6 +63,10 @@ This is the interpolation step of the contraction algorithm of [OpenAI2026ETH]
 * `Cslib.GaloisRingArith.pval_padd`, `Cslib.GaloisRingArith.pval_psmul`,
   `Cslib.GaloisRingArith.pval_pmulLinear`, `Cslib.GaloisRingArith.peval_eq`: correctness.
 * `Cslib.GaloisRingArith.eval_pval_interp`: interpolation takes the given values.
+* `Cslib.GaloisRingArith.coeff_pval`: read a decoded coefficient from the list.
+* `Cslib.GaloisRingArith.isUnit_val_basisDen`: unit differences give unit denominators.
+* `Cslib.GaloisRingArith.length_interp` and `Cslib.GaloisRingArith.degree_pval_interp_lt`:
+  exact coefficient count and strict degree bound.
 
 ## References
 
@@ -83,6 +87,15 @@ noncomputable def pval (p : ℕ) (fl : List ℕ) (P : List (List ℕ)) : (Ring p
 
 /-- The empty coefficient list has value zero. -/
 @[simp] theorem val_nil : val p fl [] = 0 := by simp [val, modVal]
+
+/-- The coefficients of a polynomial represented by a list of coefficient lists. -/
+theorem coeff_pval (P : List (List ℕ)) (l : ℕ) :
+    (pval p fl P).coeff l = val p fl (P.getD l []) := by
+  rw [pval, finsetSum_coeff]
+  simp only [coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero, sum_ite_eq, mem_range]
+  split_ifs with h
+  · rfl
+  · rw [List.getD_eq_default _ _ (by omega), val_nil]
 
 /-- Coefficientwise sum, of length the longer length. -/
 def padd (p : ℕ) (fl : List ℕ) (P Q : List (List ℕ)) : List (List ℕ) :=
@@ -215,6 +228,16 @@ theorem val_basisDen (v : List (List ℕ)) (i : ℕ) :
         rw [val_mul, val_sub, ih, erase_insert_of_ne hmi, prod_insert (by simp), mul_comm]
   exact h _
 
+/-- Pairwise unit differences of the decoded nodes make each Lagrange denominator a unit. -/
+theorem isUnit_val_basisDen {v : List (List ℕ)}
+    (hunit : Pairwise fun i j : Fin v.length =>
+      IsUnit (val p fl (v.getD i []) - val p fl (v.getD j []))) (i : Fin v.length) :
+    IsUnit (val p fl (basisDen p fl v i)) := by
+  rw [val_basisDen, IsUnit.prod_iff]
+  intro j hj
+  obtain ⟨hne, hmem⟩ := mem_erase.mp hj
+  exact hunit (i := i) (j := ⟨j, mem_range.mp hmem⟩) fun h => hne (congrArg Fin.val h.symm)
+
 /-- **Interpolation is the Lagrange formula**, with the computed inverses of the denominators. -/
 theorem pval_interp (v y : List (List ℕ)) :
     pval p fl (interp p fl v y) = ∑ i ∈ range v.length,
@@ -334,19 +357,59 @@ theorem small_of_mem_pmulLinear {v : List ℕ} {P : List (List ℕ)} {c : List �
   obtain ⟨k, -, rfl⟩ := List.mem_map.mp h
   exact small_sub _ _
 
-theorem length_basisNum_le (v : List (List ℕ)) (i : ℕ) :
-    (basisNum p fl v i).length ≤ v.length + 1 := by
+/-- The basis numerator has one more coefficient than its number of linear factors. -/
+theorem length_basisNum (v : List (List ℕ)) (i : ℕ) :
+    (basisNum p fl v i).length = if i < v.length then v.length else v.length + 1 := by
   have h (m : ℕ) : ((List.range m).foldl
-      (fun P j => if j = i then P else pmulLinear p fl (v.getD j []) P) [one fl]).length ≤
-        m + 1 := by
+      (fun P j => if j = i then P else pmulLinear p fl (v.getD j []) P) [one fl]).length =
+      if i < m then m else m + 1 := by
     induction m with
     | zero => simp
     | succ m ih =>
       rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      split
-      · omega
-      · rw [length_pmulLinear]; omega
-  exact h _
+      by_cases hmi : m = i
+      · subst i
+        simpa using ih
+      · simp only [hmi, ↓reduceIte]
+        rw [length_pmulLinear, ih]
+        by_cases hm : i < m
+        · simp [hm, Nat.lt_succ_of_lt hm]
+        · simp [hm, show ¬ i < m + 1 by omega]
+  exact h v.length
+
+/-- Interpolation returns one coefficient per node, including any trailing zeros. -/
+theorem length_interp (v y : List (List ℕ)) : (interp p fl v y).length = v.length := by
+  have h (m : ℕ) (hm : m ≤ v.length) : ((List.range m).foldl (fun P i =>
+      padd p fl P (psmul p fl (mul p fl (y.getD i []) (inv p fl (basisDen p fl v i)))
+        (basisNum p fl v i))) []).length = if m = 0 then 0 else v.length := by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      rw [length_padd, length_psmul, length_basisNum, ih (by omega)]
+      simp only [Nat.succ_ne_zero, show m < v.length by omega, ↓reduceIte]
+      split <;> simp
+  rw [interp, h _ le_rfl]
+  split
+  · omega
+  · rfl
+
+/-- Every coefficient returned by interpolation is written at the modulus width. -/
+theorem length_of_mem_interp (v y : List (List ℕ)) {c : List ℕ}
+    (hc : c ∈ interp p fl v y) : c.length = fl.length := by
+  have h : ∀ w ∈ interp p fl v y, w.length = fl.length := by
+    unfold interp
+    refine (List.range v.length).foldlRecOn
+      (motive := fun P : List (List ℕ) => ∀ w ∈ P, w.length = fl.length) _ (by simp) ?_
+    intro P _ i _ w hw
+    exact (small_of_mem_padd hw).1
+  exact h c hc
+
+/-- The degree of the represented interpolant is strictly below the number of nodes. -/
+theorem degree_pval_interp_lt (v y : List (List ℕ)) :
+    (pval p fl (interp p fl v y)).degree < v.length := by
+  rw [← length_interp (p := p) (fl := fl) v y, pval, ← Fin.sum_univ_eq_sum_range]
+  exact degree_sum_fin_lt _
 
 theorem small_of_mem_basisNum {v : List (List ℕ)} {i : ℕ} {c : List ℕ}
     (h : c ∈ basisNum p fl v i) : Small p fl c := by
@@ -542,7 +605,9 @@ theorem computableInPolyTime_interp {p : α → ℕ} {fl : α → List ℕ} {v y
     (fun x consumed P j _ hP => by
       refine ⟨?_, fun c hc => small_of_mem_padd hc⟩
       rw [length_padd, length_psmul]
-      exact max_le hP.1 (length_basisNum_le _ _))
+      refine max_le hP.1 ?_
+      rw [length_basisNum]
+      split <;> omega)
     (by growth_poly : PolyBounded (fun x => (encIn x).length)
       fun x => ((v x).length + 1) * (2 * ((fl x).length * (2 * (p x + 1) + 1)) + 1))
     (fun x _ P _ hP => length_encPoly_le hP.1 hP.2)

@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -437,16 +438,7 @@ private noncomputable def mpParabola (w s m : ℕ) (j : Fin s) : ℝ[X] :=
 private theorem natDegree_mpParabola_le (w s m : ℕ) (j : Fin s) :
     (mpParabola w s m j).natDegree ≤ 2 := by
   dsimp only [mpParabola]
-  split_ifs
-  · refine (natDegree_sub_le _ _).trans (max_le (by simp only [natDegree_C, Nat.zero_le]) ?_)
-    calc ((Polynomial.X - Polynomial.C ((2 * j.val + 1 : ℕ) : ℝ)) ^ 2).natDegree
-        ≤ 2 * (Polynomial.X - Polynomial.C ((2 * j.val + 1 : ℕ) : ℝ)).natDegree :=
-          Polynomial.natDegree_pow_le
-      _ ≤ 2 * 1 := Nat.mul_le_mul_left 2
-          ((natDegree_sub_le _ _).trans (max_le natDegree_X_le (by simp only [natDegree_C,
-            Nat.zero_le])))
-      _ = 2 := mul_one 2
-  · simp only [natDegree_zero, Nat.zero_le]
+  split_ifs <;> compute_degree!
 
 private theorem eval_mpParabola_natCast {w s m t : ℕ} (hmw : (2 * m - 1) ^ 2 ≤ w)
     (ht : t ≤ 2 * m) (j : Fin s) :

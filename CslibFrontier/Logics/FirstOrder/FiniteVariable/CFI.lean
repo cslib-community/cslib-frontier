@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Cai–Fürer–Immerman separation of `C^{k+1}` and `k`-WL from graph isomorphism
@@ -116,10 +117,7 @@ private theorem isBijPebbleBackAndForth_cfiInvariant {d m : ℕ} (hm : 2 * d + 4
       refine Finset.card_biUnion_le.trans ?_
       refine (Finset.sum_le_card_nsmul _ _ 2 fun i _ => (a i).card_support_le_two).trans ?_
       simp [Finset.card_erase_of_mem (Finset.mem_univ j), Nat.mul_comm]
-    have hgt : 1 < (Finset.univ \ insert u T).card := by
-      have := Finset.card_insert_le u T
-      rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin]
-      omega
+    have hgt : 1 < (Finset.univ \ insert u T).card := by finset_card
     obtain ⟨w, hw_mem, w', hw'_mem, hww'⟩ := Finset.one_lt_card.1 hgt
     obtain ⟨⟨hwu, hwT⟩, hw'u, hw'T⟩ : (w ≠ u ∧ w ∉ T) ∧ w' ≠ u ∧ w' ∉ T := by
       simpa [not_or] using And.intro hw_mem hw'_mem

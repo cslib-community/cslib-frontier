@@ -31,6 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PCPBinaryAffineVerifier
 
 open Cslib PCP Probability
+open scoped ENNReal
 
 private def input : BinaryAffineVerifierInput where
   modulusTail := [true, true]
@@ -54,7 +55,7 @@ example (corrupt : Bool) :
         ((0, [true, true]), [!corrupt, true, true]), ((1, [false, true]), [true])]) := by
   cases corrupt <;> rfl
 
-private def reedSolomonInput : BinaryAffineVerifierInput where
+private abbrev reedSolomonInput : BinaryAffineVerifierInput where
   modulusTail := [true, true, false]
   roots := []
   slots := [⟨[true], [true]⟩]
@@ -123,5 +124,112 @@ example :
   · funext _
     change 2 ^ 3 / 8 - 1 * 1 * (1 - 1) = 1
     decide
+
+private abbrev gf8Input (includeLabel : Bool) : BinaryAffineVerifierInput :=
+  { reedSolomonInput with
+    roots := [[]]
+    terms := if includeLabel then [⟨[true], [0]⟩, ⟨[true], []⟩] else [⟨[true], []⟩] }
+
+private noncomputable abbrev gf8Modulus := polyOfBits (reedSolomonInput.modulusTail ++ [true])
+private noncomputable abbrev GF8 := AdjoinRoot gf8Modulus
+
+private theorem gf8Canonical :
+    reedSolomonInput.modulusTail ++ [true] = BinaryField.modulusBits 3 := by decide +kernel
+
+local instance : Fact (Irreducible gf8Modulus) := ⟨by
+  rw [gf8Modulus, gf8Canonical, BinaryField.polyOfBits_modulusBits (by decide : 3 ≠ 0)]
+  exact irreducible_leastIrreducible 3⟩
+
+private noncomputable def gf8Constraint (includeLabel : Bool) : MvPolynomial (Fin 2) GF8 :=
+  if includeLabel then MvPolynomial.X 0 + 1 else 1
+
+private def gf8Degree (includeLabel : Bool) : ℕ := if includeLabel then 1 else 0
+
+private theorem gf8OneResidue : AdjoinRoot.mk gf8Modulus (polyOfBits [true]) = 1 := by
+  simpa only [polyOfBits_cons, BitString.bitEquiv_symm_true, Polynomial.C_1, polyOfBits_nil,
+    mul_zero, add_zero] using map_one (AdjoinRoot.mk gf8Modulus)
+
+private theorem gf8Terms (includeLabel : Bool) :
+    @BinaryField.polynomialOfTerms GF8 _ _ _ (BinaryField.modulusBasis reedSolomonInput.modulusTail)
+      (gf8Input includeLabel).terms = MvPolynomial.rename Fin.val (gf8Constraint includeLabel) := by
+  have hone : BinaryField.fieldOfBits (BinaryField.modulusBasis reedSolomonInput.modulusTail)
+      [true] = 1 := by
+    rw [BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ (by decide)]
+    exact gf8OneResidue
+  cases includeLabel <;> simp [BinaryField.polynomialOfTerms_eq_sum, gf8Constraint, hone]
+
+private theorem gf8Roots (includeLabel : Bool) :
+    ((gf8Input includeLabel).roots.map (AdjoinRoot.mk gf8Modulus ∘ polyOfBits)).toFinset = {0} := by
+  simp [polyOfBits_nil]
+
+private theorem gf8Card : Nat.card GF8 = 8 := by
+  exact BinaryField.natCard_adjoinRoot_append_true reedSolomonInput.modulusTail
+
+-- A nonzero constant labeling solves the constraint X₀ + 1 at the root 0. The public
+-- completeness theorem supplies one accepting oracle for the canonical paired verifier.
+example :
+    ∃ reply : AffineProximityWordOp Bool Bool × List Bool → List Bool,
+      ProbComp.eval ((binaryAffineCanonicalPairedReedSolomonRandomCheck gf8Input gf8Degree true).run
+        (fun q => pure (reply q))) = PMF.pure true := by
+  classical
+  apply binaryAffineCanonicalPairedReedSolomonRandomCheck_complete gf8Input gf8Degree true
+    gf8Canonical (gf8Constraint true) (gf8Terms true) (by simp [gf8Input]) 1
+  · rw [gf8Roots]
+    exact Finset.singleton_nonempty _
+  · rw [gf8Roots, Finset.card_singleton, Polynomial.natDegree_one]
+  · change MvPolynomial.degreeOf (Fin.last 1) (MvPolynomial.X 0 + 1 : MvPolynomial (Fin 2) GF8) ≤
+      (((gf8Input true).roots.map (AdjoinRoot.mk gf8Modulus ∘ polyOfBits)).toFinset).card - 1
+    rw [gf8Roots]
+    exact (MvPolynomial.degreeOf_add_le _ _ _).trans (by simp [MvPolynomial.degreeOf_X])
+  · intro i
+    change Fin 1 at i
+    have hi : i = 0 := Subsingleton.elim _ _
+    subst i
+    change MvPolynomial.degreeOf (0 : Fin 2) (MvPolynomial.X 0 + 1 : MvPolynomial (Fin 2) GF8) ≤ 1
+    exact (MvPolynomial.degreeOf_add_le _ _ _).trans (by simp)
+  · rw [gf8Roots, Finset.card_singleton, gf8Card]
+  · rw [gf8Roots, Finset.card_singleton]
+    exact Nat.zero_le _
+  · intro x _
+    have hone : (1 : GF8) + 1 = 0 := by
+      simpa only [map_add, map_one, map_zero] using
+        congrArg (algebraMap (ZMod 2) GF8) (by decide : (1 : ZMod 2) + 1 = 0)
+    have hindex : (0 : Fin 2) = (0 : Fin 1).castSucc := rfl
+    simp only [affineConstraintEval, gf8Constraint, ite_true, Polynomial.eval_one]
+    change MvPolynomial.eval (Fin.snoc (fun _ => (1 : GF8)) (x : GF8))
+      (MvPolynomial.X (0 : Fin 2) + 1) = 0
+    rw [map_add, MvPolynomial.eval_X, map_one, hindex, Fin.snoc_castSucc, hone]
+
+-- The constant constraint one fails at the same root. The rejection theorem gives a
+-- strictly positive probability bound for every fixed oracle on the prepared verifier.
+example (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    let verdict := ProbComp.eval
+      ((binaryAffineCanonicalPairedReedSolomonRandomCheck gf8Input gf8Degree false).run
+        (fun q => pure (reply q)))
+    (1 : ℝ≥0∞) / 210 ≤ verdict false := by
+  classical
+  have h := binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge gf8Input gf8Degree
+    false (by decide) gf8Canonical (gf8Constraint false) (gf8Terms false) (by simp) reply
+    (fun i => by
+      change Fin 1 at i
+      have hi : i = 0 := Subsingleton.elim _ _
+      subst i
+      change AdjoinRoot.mk gf8Modulus (polyOfBits [true]) ≠ 0
+      exact gf8OneResidue.symm ▸ one_ne_zero)
+    (by
+      rw [show gf8Constraint false = 1 from rfl, MvPolynomial.degreeOf_one]
+      exact Nat.zero_le _)
+    (fun i => (MvPolynomial.degreeOf_one i.castSucc).le)
+    (by
+      rw [gf8Roots, Finset.card_singleton, gf8Card]
+      decide)
+    (fun _ _ => ⟨0, by
+      rw [gf8Roots]
+      exact Finset.mem_singleton_self _,
+      by simp only [affineConstraintEval, gf8Constraint, Bool.false_eq_true,
+      ite_false, map_one, ne_eq, one_ne_zero, not_false_eq_true]⟩)
+  have hdepth : Nat.clog 2 ((gf8Input false).modulusTail.length - 5) = 0 := by decide
+  have hdenominator : 200 + 10 * (gf8Input false).slots.length = 210 := rfl
+  simpa only [hdepth, hdenominator, pow_zero, mul_one, Nat.cast_ofNat] using h
 
 end CslibFrontierTests.PCPBinaryAffineVerifier

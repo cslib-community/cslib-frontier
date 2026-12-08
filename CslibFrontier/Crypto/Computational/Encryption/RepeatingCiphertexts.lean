@@ -13,7 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
@@ -438,9 +438,7 @@ theorem INDCPA.negligible_repeatCiphertextGame {α : Type} {encOut : α ↪ List
     Negligible fun n => Game.succProbability (E.repeatCiphertextGame A n) := by
   obtain ⟨ctBound, hpoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
   have hneg := h (repeatToCPAAdversary ctBound A) (isOraclePPT_repeatToCPAAdversary hpoly hA)
-  refine negligible_of_eventually_le
-    (hneg.polynomiallyBounded_mul (p := fun _ => 2) (by fun_prop)) ?_
-  exact Filter.eventually_atTop.mpr ⟨1, fun n hn =>
+  negligible eventually Filter.eventually_atTop.mpr ⟨1, fun n hn =>
     succProbability_repeatCiphertextGame_le_two_mul_advantage E ctBound A hn (hctBound n)⟩
 
 end Cslib.Crypto.SymmetricCipher

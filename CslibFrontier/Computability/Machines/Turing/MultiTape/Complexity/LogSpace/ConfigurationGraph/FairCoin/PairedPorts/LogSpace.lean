@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -136,17 +137,14 @@ theorem computableInLogSpace_clockedAccept {k : ℕ} {State : Type} [Fintype Sta
         C * (Nat.log2 (encWU x).length + 1) := by
     refine ⟨4, fun x => ?_⟩
     have hw_le : x.1.length ≤ (encWU x).length := by
-      simp only [encWU, length_encProd, encBits_apply]
-      omega
+      enc_len [encWU]
     have hln_le : (encNat x.1.length).length ≤ (encWU x).length :=
       (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self).trans hw_le
     have hlu_le : (encNat x.2).length ≤ (encWU x).length :=
       length_le_encProd_right encBits encNat x
     have h1 := length_encNat_le_log2 hln_le
     have h2 := length_encNat_le_log2 hlu_le
-    rw [length_encProd]
-    dsimp only
-    omega
+    enc_len
   have hguard_space : ComputableInSpace
       (fun p : ℕ × ℕ => decide (p.2 < E * (p.1 + 1) + 1))
       (encProd encNat encNat) encBool fun p => (encProd encNat encNat p).length :=
@@ -171,8 +169,7 @@ theorem computableInLogSpace_clockedAccept {k : ℕ} {State : Type} [Fintype Sta
     have hL : 1 ≤ L := Nat.le_add_left _ _
     have hw_le : s.val.1.length ≤ (encSub s).length := by
       change s.val.1.length ≤ (encWU s.val).length
-      simp only [encWU, length_encProd, encBits_apply]
-      omega
+      enc_len [encWU]
     have hln_le : (encNat s.val.1.length).length ≤ L :=
       length_encNat_le_log2 hw_le
     have hlu_lt : (encNat s.val.2).length ≤ E * (L + 1) := by
@@ -275,8 +272,7 @@ private theorem length_encList_optionBool_le :
   | o :: os => by
     have ho := length_encOption_encBool_le o
     have ih := length_encList_optionBool_le os
-    rw [encList_cons, List.length_append, length_delimit, List.length_cons]
-    omega
+    enc_len
 
 private theorem optionBoolList_length_log {α : Type} {encA : α ↪ List Bool}
     {g : α → List (Option Bool)} (m : ℕ)
@@ -315,15 +311,11 @@ private theorem computableInLogSpace_portGuard (k D d P : ℕ) :
       ∃ C, ∀ x, (encNat (g x)).length ≤ C * (Nat.log2 (encPortQuery x).length + 1) :=
     fun g hg => ⟨1, fun x => by simpa using length_encNat_le_log2 (hg x)⟩
   have hln_len := hfield (fun x => (encNat x.1.length).length) fun ⟨w, a, p⟩ =>
-    (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self).trans (by
-      simp only [encPortQuery, length_encProd, encBits_apply]
-      omega)
+    (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self).trans (by enc_len [encPortQuery])
   have hla_len := hfield (fun x => (encNat (Prod.fst x.2)).length) fun ⟨w, a, p⟩ => by
-    simp only [encPortQuery, length_encProd]
-    omega
+    enc_len [encPortQuery]
   have hlp_len := hfield (fun x => (encNat (Prod.snd x.2)).length) fun ⟨w, a, p⟩ => by
-    simp only [encPortQuery, length_encProd]
-    omega
+    enc_len [encPortQuery]
   have hlengths := ComputableInLogSpace.pair hln (ComputableInLogSpace.pair hla hlp)
   have hlen_bound := pair_length_log hln_len (pair_length_log hla_len hlp_len)
   have hln_s : ComputableInSpace napLen encNAP encNat fun z => (encNAP z).length :=
@@ -377,8 +369,7 @@ private theorem length_lenSub_log (k D d P : ℕ) :
       (encNat (lenSub s)).length ≤ C * (Nat.log2 (encGuardedSub k D d P s).length + 1) := by
   refine ⟨1, fun ⟨⟨w, a, p⟩, _⟩ => ?_⟩
   have hw_le : w.length ≤ (encPortQuery (w, a, p)).length := by
-    simp only [encPortQuery, length_encProd, encBits_apply]
-    omega
+    enc_len [encPortQuery]
   simpa [lenSub] using length_encNat_le_log2 hw_le
 
 private theorem computableInLogSpace_napOfSub (k D d P : ℕ) :

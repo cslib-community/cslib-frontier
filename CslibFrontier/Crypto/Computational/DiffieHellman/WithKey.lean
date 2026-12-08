@@ -109,8 +109,8 @@ theorem mem_support_withKeySetup {setup : ℕ → PMF F.Desc} {keyLen : ℕ → 
 
 /-- **DDH reduction that samples the key**: given a DDH distinguisher for `F.withKey`, draw a
 uniform `keyLen n`-bit key `k` and run it on the group parameters `(d, k)`. -/
-noncomputable def ddhSampleKey (keyLen : ℕ → ℕ) (distinguisher : F.withKey.DDHDistinguisher) :
-    F.DDHDistinguisher :=
+@[expose] noncomputable def ddhSampleKey (keyLen : ℕ → ℕ)
+    (distinguisher : F.withKey.DDHDistinguisher) : F.DDHDistinguisher :=
   fun n d u v w => do
     let k ← BitString.sampleList (keyLen n)
     distinguisher n (d, k) u v w

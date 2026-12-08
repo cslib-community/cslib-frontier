@@ -20,6 +20,7 @@ import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Stepanov polynomial-method character sum bounds
@@ -132,15 +133,6 @@ private theorem natDegree_sum_lt {R ι : Type*} [Semiring R] (s : Finset ι) (f 
     natDegree_sum_le_of_forall_le s f fun i hi => Nat.le_sub_one_of_lt (hf i hi)
   omega
 
-private theorem natDegree_mul_lt_of_le_of_lt {R : Type*} [Semiring R] [NoZeroDivisors R]
-    {P Q : R[X]} {a b : ℕ} (hP : P.natDegree ≤ a) (hQ : Q.natDegree < b) :
-    (P * Q).natDegree < a + b := by
-  by_cases hp0 : P = 0
-  · simp [hp0]; omega
-  · by_cases hq0 : Q = 0
-    · simp [hq0]; omega
-    · exact (natDegree_mul hp0 hq0).trans_lt (by omega)
-
 private theorem card_le_mul_sqrt_of_le_sq {q C : ℕ} (hq : q ≤ C ^ 2) :
     (q : ℝ) ≤ (C : ℝ) * Real.sqrt q := by
   have hsqrt_le : Real.sqrt q ≤ (C : ℝ) := by
@@ -207,16 +199,11 @@ private theorem exists_hasseDeriv_pow_term {R : Type*} [CommRing R] {f : R[X]} {
     · have hexp : N - ij.1 = (N + 1 - (k + 1)) + (ij.2 - 1) := by omega
       rw [hU₁, hexp, pow_add]
       ring
-    · have hdeg_pow : (f ^ (ij.2 - 1)).natDegree ≤ (ij.2 - 1) * t :=
-        natDegree_pow_le.trans (Nat.mul_le_mul_left _ hf)
-      have hdeg_hd : (hasseDeriv ij.2 f).natDegree ≤ t :=
+    · have hdeg_hd : (hasseDeriv ij.2 f).natDegree ≤ t :=
         (natDegree_hasseDeriv_le f ij.2).trans ((Nat.sub_le _ _).trans hf)
-      have hsum : (ij.2 - 1) * t + ij.1 * t + t = (k + 1) * t := by
-        have h : (ij.2 - 1) + ij.1 + 1 = k + 1 := by omega
-        calc (ij.2 - 1) * t + ij.1 * t + t = ((ij.2 - 1) + ij.1 + 1) * t := by ring
-          _ = (k + 1) * t := by rw [h]
-      exact (Polynomial.natDegree_mul_le_of_le
-        (Polynomial.natDegree_mul_le_of_le hdeg_pow hdeg₁) hdeg_hd).trans_eq hsum
+      have h : (ij.2 - 1) + ij.1 + 1 = k + 1 := by omega
+      compute_degree
+      nlinarith
 
 private theorem exists_hasseDeriv_pow {R : Type*} [CommRing R] (f : R[X]) {t : ℕ}
     (hf : f.natDegree ≤ t) :
@@ -248,7 +235,7 @@ private theorem exists_hasseDeriv_pow {R : Type*} [CommRing R] (f : R[X]) {t : �
       exact (natDegree_hasseDeriv_le _ _).trans ((Nat.sub_le _ _).trans
         (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hf)))
 
-private theorem exists_hasseDeriv_mul_pow {R : Type*} [CommRing R] [IsDomain R] {g f : R[X]}
+private theorem exists_hasseDeriv_mul_pow {R : Type*} [CommRing R] {g f : R[X]}
     {J t N k : ℕ} (hg : g.natDegree < J) (hf : f.natDegree ≤ t) (hk : k ≤ N) :
     ∃ W : R[X], hasseDeriv k (g * f ^ N) = f ^ (N - k) * W ∧ W.natDegree < J + k * t := by
   have hJ_pos : 0 < J := (Nat.zero_le _).trans_lt hg
@@ -263,15 +250,10 @@ private theorem exists_hasseDeriv_mul_pow {R : Type*} [CommRing R] [IsDomain R] 
       have hexp : N - ij.2 = (N - k) + ij.1 := by omega
       refine ⟨f ^ ij.1 * U * hasseDeriv ij.1 g, fun _ => ⟨?_, ?_⟩⟩
       · rw [hU, hexp, pow_add]; ring
-      · have hdeg_pow : (f ^ ij.1).natDegree ≤ ij.1 * t :=
-          natDegree_pow_le.trans (Nat.mul_le_mul_left _ hf)
-        have hdeg_g : (hasseDeriv ij.1 g).natDegree < J :=
+      · have hdeg_g : (hasseDeriv ij.1 g).natDegree < J :=
           (natDegree_hasseDeriv_le g ij.1).trans_lt ((Nat.sub_le _ _).trans_lt hg)
-        have hsum : (ij.1 * t + ij.2 * t) + J = J + k * t := by
-          calc (ij.1 * t + ij.2 * t) + J = J + (ij.1 + ij.2) * t := by ring
-            _ = J + k * t := by rw [hij]
-        exact (natDegree_mul_lt_of_le_of_lt
-          (Polynomial.natDegree_mul_le_of_le hdeg_pow hU_deg) hdeg_g).trans_eq hsum
+        compute_degree
+        nlinarith
     · exact ⟨0, fun h => absurd h hij⟩
   choose W hW using hterm
   refine ⟨∑ ij ∈ Finset.antidiagonal k, W ij, ?_,
@@ -306,9 +288,8 @@ private theorem exists_hasseDeriv_pow_mod_self_term {R : Type*} [CommRing R] {G 
         omega
       rw [hAB₁, hZ₂, add_mul, ← hexp, pow_add]
       ring
-    · have hdeg_sum : 2 * ab.1 * t + 2 * ab.2 * t = 2 * k * t := by
-        rw [← Nat.add_mul, ← Nat.mul_add, hab]
-      exact (Polynomial.natDegree_mul_le_of_le hdeg₁ hdeg₂).trans_eq hdeg_sum
+    · compute_degree
+      nlinarith
 
 private theorem exists_sum_antidiagonal_mod_le {R : Type*} [CommRing R]
     {G Q : R[X]} {r k D : ℕ} {f : ℕ × ℕ → R[X]}
@@ -681,14 +662,9 @@ private theorem mul_card_le_fiberBlock_natDegree {F : Type*} [Field F] [Fintype 
       (d - 1) * Fintype.card F := by
     rw [natDegree_expand]
     exact Nat.mul_le_mul_right _ (fiberBlockPoly_natDegree_le v e j)
-  have h2 : ((X - C α) ^ (j : ℕ)).natDegree ≤ E - 1 := by
-    rw [(monic_X_sub_C α).natDegree_pow, natDegree_X_sub_C, mul_one]
-    omega
-  calc (expand F (Fintype.card F) (fiberBlockPoly v e j) *
-        ((X - C α) ^ (j : ℕ) * R e)).natDegree
-      ≤ (d - 1) * Fintype.card F + ((E - 1) + D_R) :=
-        Polynomial.natDegree_mul_le_of_le h1 (Polynomial.natDegree_mul_le_of_le h2 (hR e))
-    _ = (d - 1) * Fintype.card F + (E - 1) + D_R := by omega
+  have := hR e
+  compute_degree
+  omega
 
 /-! ### Quadratic character Stepanov bound -/
 
@@ -875,7 +851,8 @@ private theorem mul_card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F
         hasseDeriv (m : ℕ) ((X - C α) ^ (j : ℕ) * f ^ (M + (e : ℕ) * E)) =
           f ^ (M + (e : ℕ) * E - (m : ℕ)) * W ∧ W.natDegree < E + M * t := fun m e j => by
     have hj_deg : ((X - C α) ^ (j : ℕ)).natDegree < E := by
-      rw [(monic_X_sub_C α).natDegree_pow, natDegree_X_sub_C, mul_one]; exact j.isLt
+      compute_degree
+      exact j.isLt
     obtain ⟨W, hW, hW_deg⟩ :=
       exists_hasseDeriv_mul_pow (N := M + (e : ℕ) * E) (k := (m : ℕ)) hj_deg hf_deg.le (by omega)
     exact ⟨W, hW, hW_deg.trans_le (Nat.add_le_add_left (Nat.mul_le_mul_right t m.isLt.le) E)⟩
@@ -883,15 +860,17 @@ private theorem mul_card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F
   let Φ : Fin M → BlockIdx 2 E d → F[X] := fun m i =>
     C ((c : F) ^ (i.blk : ℕ)) * X ^ (i.deg : ℕ) * W m i.blk i.shift
   have hΦ_deg : ∀ m i, (Φ m i).natDegree < D := fun m i => by
-    have h1 : (C ((c : F) ^ (i.blk : ℕ)) * X ^ (i.deg : ℕ)).natDegree ≤ d - 1 :=
-      (natDegree_C_mul_le _ _).trans ((natDegree_X_pow_le _).trans (by omega))
-    exact (natDegree_mul_lt_of_le_of_lt h1 (hW_deg m i.blk i.shift)).trans_le (by omega)
+    have := hW_deg m i.blk i.shift
+    dsimp only [Φ]
+    compute_degree
+    omega
   obtain ⟨v, hv_ne, hv_ker⟩ :=
     exists_ne_zero_ker_poly (by omega : 0 < D) ((card_blockIdx 2 E d).symm ▸ hdim) Φ hΦ_deg
   have hR_deg : ∀ e : Fin 2, (f ^ (M + (e : ℕ) * E)).natDegree ≤ (M + E) * t := fun e => by
     have he1 : (e : ℕ) ≤ 1 := Nat.le_of_lt_succ e.isLt
-    exact (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hf_deg.le)).trans
-      (Nat.mul_le_mul_right t (Nat.add_le_add_left (by simpa using Nat.mul_le_mul_right E he1) M))
+    compute_degree
+    rw [hf_deg]
+    exact Nat.mul_le_mul_right t (by nlinarith)
   exact mul_card_le_fiberBlock_natDegree hE_pos v (fun e => f ^ (M + (e : ℕ) * E)) hR_deg rfl
     (quadraticChar_auxPoly_ne_zero hα hE_pos h2E hv_ne)
     (fun x hx m hm =>
@@ -1294,19 +1273,13 @@ private theorem hasseDeriv_artinSchreier_term_dvd {F : Type*} [Field F] {p n t M
     rw [hasseDeriv_pow_char_pow, ite_eq_left ⟨s, hs_eq⟩, hdiv_s, hW_eq,
       mul_pow, ← pow_mul, hexp_Q, pow_add]
     ring
-  · have hdeg1 : (Q ^ (b - p ^ i)).natDegree ≤ (b - p ^ i) * t :=
-      natDegree_pow_le.trans (Nat.mul_le_mul_left _ hQ_deg)
-    have hdeg2 : (W ^ (p ^ i)).natDegree ≤ p ^ i * ((s + 1) * t) :=
-      natDegree_pow_le.trans (Nat.mul_le_mul_left _ hW_deg)
-    have hadd : (b - p ^ i) + p ^ i * (s + 1) = 2 * b := by
+  · have hadd : (b - p ^ i) + p ^ i * (s + 1) = 2 * b := by
       have hps : p ^ i * (s + 1) = b + p ^ i := by
         rw [hs_eq]
         ring
       omega
-    calc (Q ^ (b - p ^ i) * W ^ (p ^ i)).natDegree
-        ≤ (b - p ^ i) * t + p ^ i * ((s + 1) * t) := Polynomial.natDegree_mul_le_of_le hdeg1 hdeg2
-      _ = ((b - p ^ i) + p ^ i * (s + 1)) * t := by ring
-      _ = 2 * b * t := by rw [hadd]
+    compute_degree
+    nlinarith [Nat.mul_le_mul_left (b - p ^ i) hQ_deg, Nat.mul_le_mul_left (p ^ i) hW_deg]
 
 private theorem hasseDeriv_artinSchreier_term {F : Type*} [Field F] {p n t M b i : ℕ}
     [Fact p.Prime] [CharP F p] (h2M : 2 * M ≤ p ^ (n - 1))
@@ -1490,8 +1463,6 @@ private theorem artinSchreier_hasseDeriv_GQ_term {F : Type*} [Field F] {G Q : F[
       (by omega : 2 * ab.2 ≤ 2 * M).trans
         ((by simpa only [one_mul] using h2M : 2 * M ≤ 1 * E).trans (Nat.mul_le_mul_right E he_pos))
     obtain ⟨UQ, hUQ_eq, hUQ_deg⟩ := exists_hasseDeriv_pow Q hQ_deg (by omega : ab.2 ≤ (e : ℕ) * E)
-    have hdeg_Qa : (Q ^ ab.2).natDegree ≤ ab.2 * t :=
-      natDegree_pow_le.trans (Nat.mul_le_mul_left _ hQ_deg)
     by_cases he_top : (e : ℕ) = p - 1
     · by_cases hab1 : ab.1 = 0
       · refine ⟨0, Q ^ ab.2 * UQ, ?_, ?_⟩
@@ -1500,10 +1471,8 @@ private theorem artinSchreier_hasseDeriv_GQ_term {F : Type*} [Field F] {G Q : F[
           have hexp : (p - 1) * E - ab.2 = ((p - 1) * E - 2 * k₂) + ab.2 := by omega
           rw [hUQ_eq, he_top, Nat.sub_self, pow_zero, hab1, hasseDeriv_zero,
             LinearMap.id_apply, one_mul, hexp, pow_add]; ring
-        · calc (Q ^ ab.2 * UQ).natDegree ≤ ab.2 * t + ab.2 * t :=
-                Polynomial.natDegree_mul_le_of_le hdeg_Qa hUQ_deg
-            _ = (2 * ab.2) * t := by ring
-            _ ≤ (2 * k₂) * t := Nat.mul_le_mul_right t (by omega)
+        · compute_degree
+          nlinarith
       · refine ⟨0, 0, ?_, by simp⟩
         rw [he_top, Nat.sub_self, pow_zero, hasseDeriv_apply_one ab.1 (Nat.pos_of_ne_zero hab1)]
         ring
@@ -1529,11 +1498,8 @@ private theorem artinSchreier_hasseDeriv_GQ_term {F : Type*} [Field F] {G Q : F[
             _ = Q ^ ((p - 1) * E - 2 * k₂) * (BG * (Q ^ ab.2 * UQ)) := by
                   rw [← pow_add, hexp_tot]
         rw [hpow_comb]; ring
-      · have hdeg_sum : 2 * ab.1 * t + (ab.2 * t + ab.2 * t) = 2 * k₂ * t := by
-          calc 2 * ab.1 * t + (ab.2 * t + ab.2 * t) = 2 * (ab.1 + ab.2) * t := by ring
-            _ = 2 * k₂ * t := by rw [hab]
-        exact (Polynomial.natDegree_mul_le_of_le hBG_deg
-          (Polynomial.natDegree_mul_le_of_le hdeg_Qa hUQ_deg)).trans_eq hdeg_sum
+      · compute_degree
+        nlinarith
 
 private theorem artinSchreier_hasseDeriv_GQ {F : Type*} [Field F] {G Q : F[X]}
     {p t M E : ℕ} (e : Fin p) (h2M : 2 * M ≤ E) (hQ_deg : Q.natDegree ≤ t)
@@ -1576,21 +1542,12 @@ private theorem artinSchreier_hasseDeriv_shift_GQ {F : Type*} [Field F] {G Q : F
       · change J_poly * _ = _
         rw [hB₂_eq, mul_add, hexp_m, pow_add]; ring
       · have hj_deg : J_poly.natDegree < E := by
-          have hpow_j : ((X - C α) ^ (j : ℕ)).natDegree = (j : ℕ) := by
-            rw [(monic_X_sub_C α).natDegree_pow, natDegree_X_sub_C, mul_one]
+          have hpow_j : ((X - C α) ^ (j : ℕ)).natDegree ≤ (j : ℕ) := by compute_degree!
           exact (natDegree_hasseDeriv_le _ _).trans_lt
             ((Nat.sub_le _ _).trans_lt (hpow_j.trans_lt j.isLt))
-        have hdeg_Q1 : (Q ^ (2 * k₁₂.1)).natDegree ≤ 2 * k₁₂.1 * t :=
-          natDegree_pow_le.trans (Nat.mul_le_mul_left _ hQ_deg)
-        calc (Q ^ (2 * k₁₂.1) * B₂ * J_poly).natDegree
-            < (2 * k₁₂.1 * t + 2 * k₁₂.2 * t) + E :=
-              natDegree_mul_lt_of_le_of_lt
-                (Polynomial.natDegree_mul_le_of_le hdeg_Q1 hB₂_deg) hj_deg
-          _ = E + (2 * (k₁₂.1 + k₁₂.2)) * t := by ring
-          _ ≤ E + 2 * M * t := by
-              rw [hk₁₂]
-              exact Nat.add_le_add_left
-                (Nat.mul_le_mul_right t (Nat.mul_le_mul_left 2 m.isLt.le)) E
+        have hm_le : (m : ℕ) ≤ M := m.isLt.le
+        compute_degree
+        nlinarith
     · exact ⟨0, 0, fun h => absurd h hk₁₂⟩
   choose R₄ W₄ hRW₄ using hfull
   refine ⟨∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), R₄ k₁₂,
@@ -1689,19 +1646,16 @@ private theorem artinSchreier_gen_natDegree_le {p n : ℕ} [Fact p.Prime] {F : T
         rw [natDegree_prod_of_monic _ _ fun y' _ => monic_X_sub_C y']
         simp [Finset.card_erase_of_mem hy]
       exact (natDegree_C_mul_le _ _).trans (hprod_deg.le.trans (Nat.sub_le U.card 1))
-    rw [show A_c = P₀ + -(C γ_c * Q) from sub_eq_add_neg _ _]
-    exact (natDegree_add_le _ _).trans
-      (max_le hP₀_deg ((natDegree_neg _).trans_le ((natDegree_C_mul_le _ _).trans hQ_deg.le)))
+    dsimp only [A_c]
+    compute_degree
+    omega
   have hG_deg : G.natDegree ≤ p ^ (n - 1) * U.card :=
     natDegree_sum_le_of_forall_le _ _ fun i hi => by
       have hi_lt : i < n := Finset.mem_range.mp hi
       have hpi_le : p ^ i ≤ p ^ (n - 1) := Nat.pow_le_pow_right (by omega) (by omega)
-      have h1 := natDegree_pow_le.trans (Nat.mul_le_mul_left (p ^ i) hA_deg)
-      have h2 := natDegree_pow_le.trans (Nat.mul_le_mul_left (p ^ (n - 1) - p ^ i) hQ_deg.le)
-      calc (A_c ^ (p ^ i) * Q ^ (p ^ (n - 1) - p ^ i)).natDegree
-          ≤ p ^ i * U.card + (p ^ (n - 1) - p ^ i) * U.card :=
-            Polynomial.natDegree_mul_le_of_le h1 h2
-        _ = p ^ (n - 1) * U.card := by rw [← Nat.add_mul, Nat.add_sub_of_le hpi_le]
+      have hadd : p ^ i + (p ^ (n - 1) - p ^ i) = p ^ (n - 1) := by omega
+      compute_degree
+      nlinarith [Nat.mul_le_mul_left (p ^ i) hA_deg]
   exact ⟨hQ_deg, hA_deg, hG_deg⟩
 
 private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Type*}
@@ -1744,9 +1698,11 @@ private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Ty
   have hG_hd := hasseDeriv_artinSchreier_gen (n := n) h2M hA_deg hQ_deg.le
   choose R_g W hRW using artinSchreier_hasseDeriv_shift_GQ hp2 hE_pos h2M hQ_deg.le hG_hd α
   let Φ : Fin M → BlockIdx p E d → F[X] := fun m i => X ^ (i.deg : ℕ) * W m i.blk i.shift
-  have hΦ_deg : ∀ m i, (Φ m i).natDegree < d + E + 2 * M * t := fun m i =>
-    (natDegree_mul_lt_of_le_of_lt ((natDegree_X_pow_le _).trans (by omega : (i.deg : ℕ) ≤ d - 1))
-      (hRW m i.blk i.shift).2).trans_le (by dsimp only [t]; omega)
+  have hΦ_deg : ∀ m i, (Φ m i).natDegree < d + E + 2 * M * t := fun m i => by
+    have := (hRW m i.blk i.shift).2
+    dsimp only [Φ, t]
+    compute_degree
+    omega
   obtain ⟨v, hv_ne, hv_ker⟩ :=
     exists_ne_zero_ker_poly (by omega) ((card_blockIdx p E d).symm ▸ hdim) Φ hΦ_deg
   have huα : u α ≠ 0 := by rw [hU_def] at hα; exact (Finset.mem_filter.mp hα).2

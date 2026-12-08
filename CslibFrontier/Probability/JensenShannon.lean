@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -204,18 +205,9 @@ theorem jensenShannon_bind_le_sum [Finite ι] [Finite α] (μ : PMF ι) (p q : �
     jensenShannon (μ.bind p) (μ.bind q) ≤ ∑' i, (μ i).toReal * jensenShannon (p i) (q i) := by
   let := Fintype.ofFinite ι
   have h := efDiv_bind_mixture_le isFDivGen_jensenShannonGen μ p q
-  rw [← ofReal_jensenShannon_eq_efDiv, tsum_fintype] at h
-  have hrhs : ∑ i, μ i * efDiv jensenShannonGen (1 / 2) (p i) (q i) =
-      ENNReal.ofReal (∑ i, (μ i).toReal * jensenShannon (p i) (q i)) := by
-    rw [ENNReal.ofReal_sum_of_nonneg
-      (fun i _ => mul_nonneg ENNReal.toReal_nonneg (jensenShannon_nonneg _ _))]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← ofReal_jensenShannon_eq_efDiv, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-      ENNReal.ofReal_toReal (μ.apply_ne_top i)]
-  rw [hrhs] at h
-  rw [tsum_fintype]
-  exact (ENNReal.ofReal_le_ofReal_iff (Finset.sum_nonneg fun i _ =>
-    mul_nonneg ENNReal.toReal_nonneg (jensenShannon_nonneg _ _))).mp h
+  have : ∀ i, 0 ≤ jensenShannon (p i) (q i) := fun i => jensenShannon_nonneg _ _
+  simp only [← ofReal_jensenShannon_eq_efDiv, tsum_fintype] at h ⊢
+  ennreal_to_real using h
 
 /-- Jensen–Shannon divergence (in bits) is at least half the squared Hellinger distance:
 `hellingerSq p q / 2 ≤ jensenShannon p q`, derived from `efDiv_mono_gen`. -/
@@ -224,16 +216,10 @@ theorem half_hellingerSq_le_jensenShannon [Finite α] (p q : PMF α) :
   have h := efDiv_mono_gen (f := hellingerSqGen) (g := jensenShannonGen)
     (recF := 1 / 2) (recG := 1 / 2) (c := 2) zero_le_two
     (fun t ht => by linarith [half_hellingerSqGen_le_jensenShannonGen ht])
-    (by
-      rw [ENNReal.ofReal_ofNat]
-      have h1 : (2 : ℝ≥0∞) * (1 / 2) = 1 := by
-        rw [one_div, ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top]
-      rw [h1]
-      exact ENNReal.div_le_of_le_mul (by norm_num)) p q
-  rw [← ofReal_hellingerSq_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv,
-    ← ENNReal.ofReal_mul zero_le_two] at h
-  have hle :=
-    (ENNReal.ofReal_le_ofReal_iff (mul_nonneg zero_le_two (jensenShannon_nonneg p q))).mp h
+    (by ennreal_to_real; norm_num) p q
+  have := jensenShannon_nonneg p q
+  rw [← ofReal_hellingerSq_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv] at h
+  ennreal_to_real at h
   linarith
 
 private noncomputable def jsGap (x : ℝ) : ℝ :=

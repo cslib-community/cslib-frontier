@@ -140,11 +140,8 @@ theorem pmac0WordEval_eq_table (p ℓ width digestWidth outWidth : ℕ → ℕ)
       (BitString.listXor (digestWidth n) replies)).take (outWidth n)) ?_
     apply List.map_congr_left
     rintro ⟨block, i⟩ hi
-    have hib : i < (rows.take (ℓ n)).length := by
-      simpa only [Nat.zero_add] using List.snd_lt_add_of_mem_zipIdx hi
-    have hlen : (UHF.xorHashTaggedWord (ℓ n) block i).length = ℓ n + width n := by
-      rw [UHF.length_xorHashTaggedWord (hib.le.trans (List.length_take_le _ _)),
-        hblocks block (List.fst_mem_of_mem_zipIdx hi)]
+    have hlen : (UHF.xorHashTaggedWord (ℓ n) block i).length = ℓ n + width n :=
+      length_xorHashTaggedWord_of_mem_pmac0Rows hi
     simp only [BitString.ofFn_ofList hlen]
     rfl
   · simp [hv]

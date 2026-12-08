@@ -37,6 +37,7 @@ into blocks, queries the inner table at position-tagged blocks, and XORs its rep
 * `Cslib.Crypto.PRF.pmac0MessageWordValid_iff`: exact recognition of encoded residue lists.
 * `Cslib.Crypto.PRF.computableInPolyTime_pmac0MessageWordValid`: polynomial-time domain recognition.
 * `Cslib.Crypto.PRF.isOraclePPTOn_pmac0DigestQueries`: the digest program is strict oracle PPT.
+* `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestQueries_length`: exact tagged-request width.
 * `Cslib.Crypto.PRF.run_pmac0DigestQueries`: agreement with the typed XOR digest.
 -/
 
@@ -145,6 +146,24 @@ The caller checks the message domain; this program takes only complete blocks up
 @[expose] def pmac0DigestQueries (ℓ width digestWidth : ℕ) (word : List Bool) :
     WordOracleComp Unit (List Bool) :=
   UHF.xorHashWordQueries ℓ digestWidth (BitString.listRows (word.length / width) width word)
+
+/-- A retained block and its index produce a tag and block of the scheduled total width. -/
+theorem length_xorHashTaggedWord_of_mem_pmac0Rows {ℓ width : ℕ} {word : List Bool}
+    {pair : List Bool × ℕ}
+    (hpair : pair ∈ ((BitString.listRows (word.length / width) width word).take ℓ).zipIdx) :
+    (UHF.xorHashTaggedWord ℓ pair.1 pair.2).length = ℓ + width := by
+  have hidx := List.snd_lt_add_of_mem_zipIdx hpair
+  rw [Nat.zero_add] at hidx
+  have hi := hidx.trans_le (List.length_take_le _ _)
+  have hblock := List.mem_of_mem_take (List.fst_mem_of_mem_zipIdx hpair)
+  rw [UHF.length_xorHashTaggedWord hi.le, BitString.length_of_mem_listRows hblock]
+
+/-- The digest queries have the scheduled width for every raw message and oracle reply. -/
+theorem queriesSatisfy_pmac0DigestQueries_length (ℓ width digestWidth : ℕ) (word : List Bool) :
+    (pmac0DigestQueries ℓ width digestWidth word).QueriesSatisfy
+      (fun q => q.2.length = ℓ + width) :=
+  UHF.queriesSatisfy_xorHashWordQueries (valid := fun q => q.length = ℓ + width)
+    (fun _ hpair => length_xorHashTaggedWord_of_mem_pmac0Rows hpair)
 
 /-- The flat-word digest runs in strict oracle polynomial time, including for short replies. -/
 theorem isOraclePPTOn_pmac0DigestQueries {ℓ width digestWidth : ℕ → ℕ}

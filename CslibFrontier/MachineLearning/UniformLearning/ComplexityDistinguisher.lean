@@ -20,9 +20,7 @@ import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.RandomF
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
@@ -31,6 +29,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Non-trivial learners give complexity distinguishers
@@ -231,42 +230,34 @@ private theorem computableInPolyTime_points :
     ComputableInPolyTime (fun q : ℕ × ℕ => points q.1 q.2) (encProd encUnary encUnary)
       (encList encBits) :=
   .mapWith (f := fun p : ℕ × ℕ => BitString.lowBits p.1 p.2)
-    (.bitsLow (.fst encUnary encNat) (.snd encUnary encNat)) (.fst encUnary encUnary)
-    (ComputableInPolyTime.range_binary.comp (.snd encUnary encUnary))
+    (.bitsLow (by polytime) (by polytime)) (by polytime)
+    (ComputableInPolyTime.range_binary.comp (by polytime))
 
 private theorem computableInPolyTime_accepts (k : ℕ) :
     ComputableInPolyTime
       (fun q : (ℕ × ℕ) × List Bool × List (List Bool) => accepts k q.1 q.2.1 q.2.2)
       (encProd (encProd encUnary encUnary) (encProd encBits (encList encBits))) encBool := by
   let input := encProd (encProd encUnary encUnary) (encProd encBits (encList encBits))
-  have hsize : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List Bool × List (List Bool) => q.1) input
-      (encProd encUnary encUnary) := .fst _ _
-  have hrest : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List Bool × List (List Bool) => q.2) input
-      (encProd encBits (encList encBits)) := .snd _ _
-  have hword : ComputableInPolyTime
+  have _ := computableInPolyTime_points
+  have _ := decGatesOutput.computableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × List Bool × List (List Bool)) × List Bool =>
-        decGatesOutput.decode p.1.2.1) (encProd input encBits)
-      (encProd (encList encGate) encNat) :=
-    decGatesOutput.computableInPolyTime.comp (hrest.fst'.comp (.fst input encBits))
-  have hvalues := ComputableInPolyTime.mapToBitsWithInput
-    (f := fun (q : (ℕ × ℕ) × List Bool × List (List Bool)) x =>
-      evalOutput x (decGatesOutput.decode q.2.1).1 (decGatesOutput.decode q.2.1).2)
-    (computableInPolyTime_points.comp hsize)
-    (computableInPolyTime_evalOutput (.snd input encBits) hword.fst' hword.snd')
-  have hreplies := ComputableInPolyTime.mapToBitsWithInput
-    (f := fun (_ : (ℕ × ℕ) × List Bool × List (List Bool)) r => r.headD false) hrest.snd'
-    (ComputableInPolyTime.listHeadDWithInput (fallback := fun _ => false)
-      (ComputableInPolyTime.bitsToList.comp (.snd input encBits)) (.const false))
-  have hcount := ComputableInPolyTime.bitsCountWithInput
-    (ComputableInPolyTime.bitsZipWithInput (· == ·) hvalues hreplies) (.const true)
-  have hk := (ComputableInPolyTime.unary_pow k).comp hsize.fst'
-  unfold accepts
-  exact ComputableInPolyTime.unary_lt.comp
-    ((ComputableInPolyTime.unary_mul' hcount (ComputableInPolyTime.unary_mul' (.const 2) hk)).prod
-      (ComputableInPolyTime.unary_mul' hsize.snd'
-        (ComputableInPolyTime.unary_add' hk (.const 2))))
+        evalOutput p.2 (decGatesOutput.decode p.1.2.1).1 (decGatesOutput.decode p.1.2.1).2)
+      (encProd input encBits) encBool :=
+    computableInPolyTime_evalOutput (by polytime) (by polytime) (by polytime)
+  have hvalues : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × List Bool × List (List Bool) =>
+        (points q.1.1 q.1.2).map fun x =>
+          evalOutput x (decGatesOutput.decode q.2.1).1 (decGatesOutput.decode q.2.1).2)
+      input encBits := by polytime
+  have hreplies : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × List Bool × List (List Bool) => q.2.2.map fun r => r.headD false)
+      input encBits :=
+    ComputableInPolyTime.mapToBitsWithInput (by polytime)
+      (ComputableInPolyTime.listHeadDWithInput (fallback := fun _ => false)
+        (ComputableInPolyTime.bitsToList.comp (by polytime)) (by polytime))
+  have _ := ComputableInPolyTime.bitsZipWithInput (· == ·) hvalues hreplies
+  polytime [accepts]
 
 /-- On padded instances the learner, run for `2 ^ n` steps, is strict oracle PPT. -/
 private theorem isOraclePPTOn_runOracle_two_pow {j : ℕ} {Control : Type} [Finite Control]
@@ -297,21 +288,16 @@ private theorem isOraclePPTOn_runOracle_two_pow {j : ℕ} {Control : Type} [Fini
 private theorem isOracleExpTimeOn_distinguisher {j : ℕ} {Control : Type} [Finite Control]
     (machine : Turing.MultiTapePTM j Bool Control Unit) (k : ℕ) :
     IsOracleExpTimeOn encUnary encBool (distinguisher machine k) := by
-  have hpad : ComputableInPolyTime (fun n => (n, 2 ^ n)) encPadded (encProd encUnary encUnary) :=
+  have _ : ComputableInPolyTime (fun n => (n, 2 ^ n)) encPadded (encProd encUnary encUnary) :=
     .of_eq fun _ => rfl
+  have _ := computableInPolyTime_points
+  have _ := computableInPolyTime_accepts k
   have hpoints : ComputableInPolyTime (fun p : ℕ × List Bool => points p.1 (2 ^ p.1))
-      (encProd encPadded encBits) (encList encBits) :=
-    computableInPolyTime_points.comp (hpad.comp (.fst encPadded encBits))
+      (encProd encPadded encBits) (encList encBits) := by polytime
   have haccepts : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × List (List Bool) => accepts k (q.1.1, 2 ^ q.1.1) q.1.2 q.2)
-      (encProd (encProd encPadded encBits) (encList encBits)) encBool := by
-    have hfirst := ComputableInPolyTime.fst (encProd encPadded encBits) (encList encBits)
-    exact (computableInPolyTime_accepts k).comp
-      ((hpad.comp ((ComputableInPolyTime.fst encPadded encBits).comp hfirst)).prod
-        (((ComputableInPolyTime.snd encPadded encBits).comp hfirst).prod
-          (.snd (encProd encPadded encBits) (encList encBits))))
-  have hquery := IsOraclePPTOn.mapM_query_take () hpoints
-    (ComputableInPolyTime.const (α := ℕ × List Bool) (encOut := encUnary) 1)
+      (encProd (encProd encPadded encBits) (encList encBits)) encBool := by polytime
+  have hquery := IsOraclePPTOn.mapM_query_take () hpoints (limit := fun _ => 1) (by polytime)
   have hprogram : IsOraclePPTOn encPadded encBool (distinguisher machine k) :=
     (isOraclePPTOn_runOracle_two_pow machine).bind_with (hquery.map_with haccepts)
   obtain ⟨d, S, hwrite⟩ := Cslib.Complexity.exists_computableInO_delimit_append_two_pow

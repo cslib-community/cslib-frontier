@@ -2208,9 +2208,8 @@ private theorem gmLimIntegral_finite_bracket {c M : ℝ} (hc : 0 < c) (hM : 1 < 
           congr 1; field_simp [hM0.ne', (show M + 1 ≠ 0 by positivity)]
         · filter_upwards [ae_restrict_mem measurableSet_Ioi] with w hw
           exact mul_nonneg (by unfold A; positivity) (Real.rpow_nonneg (hM0.trans hw).le _)
-  exact ⟨(ENNReal.ofReal_le_ofReal_iff hlim_nn).mp (hsplit ▸ le_self_add),
-    (ENNReal.ofReal_le_ofReal_iff (add_nonneg hfin_nn (by positivity))).mp <| by
-      rw [hsplit, ENNReal.ofReal_add hfin_nn (by positivity)]; exact add_le_add_right htail _⟩
+  exact ⟨by ennreal_to_real using hsplit ▸ le_self_add,
+    by ennreal_to_real using hsplit ▸ add_le_add_right htail _⟩
 
 /-- Exact partial-fractions + integration-by-parts identity rewriting `gmFiniteIntegral c M` in
 terms of the finite exponential integral `∫_1^M e^{-c w} / w dw`. -/

@@ -1989,6 +1989,14 @@ Amit Chakrabarti.
 *Data Stream Algorithms: Lecture Notes*.
 Dartmouth College, latest update July 1, 2025. https://www.cs.dartmouth.edu/~ac/Teach/data-streams-lecnotes.pdf . Locators checked against that PDF on 2026-11-07 UTC: Unit 1 (Section 1.1 for the MAJORITY and FREQUENT problems, Algorithm 1 and Theorem 1.3.1 for Misra–Gries, Exercise 1-1 for the `(m − m̂)/k` sharpening), Section 2.4 (the median trick) and Section 5.3 (Algorithms 7–8 and equations (5.1)–(5.7) for the Count-Sketch).
 
+<a id="chan2008"></a>
+## chan2008
+
+Timothy M. Chan.
+"All-Pairs Shortest Paths with Real Weights in `O(n^3 / log n)` Time."
+*Algorithmica* 50(2), 236–243, 2008. https://doi.org/10.1007/s00453-007-9062-1 . Bibliographic metadata only (`references.bib`, key `Chan2008`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [UnrestrictedSubquad.lean](../CslibFrontier/Algorithms/WordRAM/ThreeSum/UnrestrictedSubquad.lean) for the slab-decomposition and dominance-search framework yielding `O(t^3 (log log t)^2 / log t)` deterministic Word-RAM time for unrestricted-weight Zero-Weight Triangle (`chanDomZeroTriangleProgram_decidesInTime`, `uniformDecidableInO_chanDomZeroTriangle`) and `O(n^2 (log log n)^2 / log n)` time for unrestricted Convolution-3SUM (`unrestrictedConv3SumProgram_decidesInTime`, `uniformDecidableInO_unrestrictedConv3Sum`).
+
 <a id="chandrafurstlipton1983"></a>
 ## chandrafurstlipton1983
 
@@ -5832,6 +5840,14 @@ Satyanarayana V. Lokam.
 "Complexity Lower Bounds using Linear Algebra."
 *Foundations and Trends in Theoretical Computer Science* 4(1–2), 1–155, 2009 (issue dated 2008; bibliography key `Lokam2009`). https://doi.org/10.1561/0400000011 ; author/course PDF https://www.cs.toronto.edu/~toni/Courses/CommComplexity/Papers/lokam-book.pdf . Checked against that PDF on 2026-11-22 (SHA-256 `8d414a15f21b2e58b6a62f8bbda7abe3e1afca5da3cdca831c1711231618edf2`): §2.1, Definition 2.1 (printed p. 11 / PDF p. 14) and the unnumbered prose immediately after Definition 2.1 (printed pp. 11–12 / PDF pp. 14–15), stating the universal upper bound `R_A^F(r) ≤ (n - r)^2` over any field (some PDF text extractors drop the underline on p. 11 and read `<`, whereas `≤ (n - r)^2` is the true bound and is attained by the `2 × 2` rational Hadamard matrix at `r = 0, 1`) and attributing to [Valiant](#valiant77) (reference `[98]`) the finite-field counting bound `R_A^F(r) = Ω((n - r)^2 / log n)` for almost all `n × n` matrices (fraction tending to `1` as `n → ∞`; formalized in `Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity` with exact floor threshold `(|n| - r)^2 / (4 ⌊log_|K| |n|⌋ + 6)` and probability `> 1 - |K|^(-⌊(|n| - r)^2 / 2⌋)`, which is positive once `4 ⌊log_|K| |n|⌋ + 6 ≤ (|n| - r)^2` and gives Lokam's positive `Ω((n - r)^2 / log n)` order for fixed `K` and `r ≤ (1 - ε) |n|`, `ε > 0`); §2.2, eq. (2.3) and Theorem 2.11 (printed pp. 20–21 / PDF pp. 23–24, attributing [Midrijānis](#midrijanis05)'s block-tiling lower bound `R_{H_k}(r) ≥ n^2 / (4r)` for `n = 2^k` and power-of-two `r ≤ n / 2` over fields of characteristic `≠ 2` — with Lokam's `r = 2^{t-1}`, the `2r ≤ 2^k` restriction `t ≤ k` comes from choosing blocks of side `2^t`, which are `±S_t` by eq. (2.3) rather than that proof sentence's printed index slip `±S_{k-t}`, while Midrijānis states `r ≤ n / 2` explicitly; formalized for `r = 2^t`, `t < k` in `Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow`); and §3.2–3.2.1, Lemma 3.6, Definition 3.3, and Theorem 3.8 (printed pp. 44–46 / PDF pp. 47–49, attributing [de Wolf](#dewolf06)'s submatrix-rank and row-averaging lower bound `R_H(r) ≥ n^2 / (4r)` for generalized complex Hadamard matrices, where Lokam's printed statement of Theorem 3.8 omits `r ≤ n / 2` while selecting `2r` rows in the first sentence of its proof; formalized with `2r ≤ |n|` in `Matrix.IsHadamard.card_mul_le_rank_submatrix`, `Matrix.IsHadamard.card_sq_le_four_mul_rigidity`, `Matrix.IsHadamard.card_sq_le_four_mul_rigidity_of_trivialStar`, and `Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard`).
 Also inspected in the same PDF: §2.1, Definition 2.2 (printed p. 13), Theorem 2.1 and Lemma 2.2 (printed pp. 14–15), and §2.2, Lemmas 2.3–2.4 and Theorem 2.5 (printed pp. 16–17).
+
+<a id="lokshtanovpaturitamakiwilliamsyu2017"></a>
+## lokshtanovpaturitamakiwilliamsyu2017
+
+Daniel Lokshtanov, Ramamohan Paturi, Suguru Tamaki, R. Ryan Williams and Huacheng Yu.
+"Beating Brute Force for Systems of Polynomial Equations over Finite Fields."
+*Proceedings of the Twenty-Eighth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)*, 2190–2202, SIAM, 2017. https://doi.org/10.1137/1.9781611974782.143 . Bibliographic metadata only (`references.bib`, key `LokshtanovPaturiTamakiWilliamsYu2017`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [F2PolySystemSAT.lean](../CslibFrontier/Algorithms/SAT/F2PolySystemSAT.lean) for the degree-`d` `GF(2)` polynomial-system satisfiability algorithm combining random linear isolation, `𝔽₂` Fast Möbius Transform evaluation, and parity-table witness recovery (`lptwyPMF_true_ge_of_satisfiable`, `lptwyProgram_accept_ge_of_satisfiable`, `exists_lptwyWordRAMTime_lt_two_pow`).
 
 <a id="louiabuamara1987"></a>
 ## louiabuamara1987

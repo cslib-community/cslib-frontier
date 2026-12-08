@@ -140,6 +140,23 @@ theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ
   exact ((ComputableInPolyTime.fst encUnary encBits).sampleList.isOraclePPTOn.bind_with
     hrun).isOraclePPT
 
+/-- A deterministic inner oracle can truncate its replies to the digest width. -/
+theorem run_pmac0DigestReduction_take_reply (p ℓ width digestWidth outWidth : ℕ → ℕ)
+    (outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) (aux : List Bool)
+    (table : List Bool → List Bool) :
+    (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).run
+        (fun q => pure ((table q.2).take (digestWidth n))) =
+      (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).run
+        (fun q => pure (table q.2)) := by
+  simp only [pmac0DigestReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_simulate]
+  congr 1 with key
+  congr 1 with request
+  unfold pmac0DigestHandler
+  split_ifs
+  · simp only [ProbOracleComp.run_map, pmac0DigestQueries, UHF.run_xorHashWordQueries_take_reply]
+  · rfl
+
 /-- Against a fixed tagged table, the reduction gives the adversary the exact table
 digest under the sampled outer key. Invalid words receive empty replies. -/
 theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth outWidth : ℕ → ℕ)

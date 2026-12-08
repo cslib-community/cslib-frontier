@@ -23,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product
@@ -79,7 +80,9 @@ and the finite-group bound
 
 ## Main results
 
-* `Cslib.Crypto.isOraclePPT_lubyRackoffAdversary`: the reduction is oracle PPT.
+* `Cslib.Crypto.isQueryBounded_lubyRackoffAdversary`,
+  `Cslib.Crypto.isOraclePPT_lubyRackoffAdversary`: query-blowup and oracle-PPT reduction
+  certificates for the three-round adapter.
 * `Cslib.Crypto.interpret_prfMultiReduction_lubyRackoffAdversary`,
   `Cslib.Crypto.interpret_prfMultiReduction_strongLubyRackoffAdversary`: against every table, the
   word hybrid reductions of the two adapters are the finite reductions
@@ -91,7 +94,8 @@ and the finite-group bound
   `Q`-query adversary has advantage at most `2 * Q.choose 2 / 2 ^ n + Q.choose 2 / 4 ^ n` against a
   uniform permutation.
 * `Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher`: the Luby–Rackoff theorem.
-* `Cslib.Crypto.isOraclePPT_strongLubyRackoffAdversary`,
+* `Cslib.Crypto.isQueryBounded_strongLubyRackoffAdversary`,
+  `Cslib.Crypto.isOraclePPT_strongLubyRackoffAdversary`,
   `Cslib.Crypto.eval_strongPRPRealGame_lubyRackoff4Cipher`,
   `Cslib.Crypto.advantage_lubyRackoff4RandomRounds_strongPRPIdealGame_le`: the four-round
   reduction and the random-round bound `2 * Q.choose 2 / 2 ^ n + 2 * Q.choose 2 / 4 ^ n`.
@@ -507,6 +511,38 @@ private theorem length_le_of_mem_support_feistelNetworkInvQuery (rounds : List (
 
 end Queries
 
+/-- Each Feistel round query issues at most `1` external PRF query. -/
+private theorem isQueryBounded_feistelRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+    (feistelRoundQuery i n block).IsQueryBounded 1 := by
+  simp only [feistelRoundQuery, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
+
+/-- Each inverse Feistel round query issues at most `1` external PRF query. -/
+private theorem isQueryBounded_feistelInvRoundQuery {t : ℕ} (i : Fin t) (n : ℕ)
+    (block : List Bool) :
+    (feistelInvRoundQuery i n block).IsQueryBounded 1 := by
+  simp only [feistelInvRoundQuery, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
+
+/-- Evaluating `feistelNetworkQuery rounds n block` issues at most `rounds.length` PRF queries. -/
+private theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
+    (block : List Bool) : (feistelNetworkQuery rounds n block).IsQueryBounded rounds.length := by
+  induction rounds generalizing block with
+  | nil => exact OracleComp.IsCostBounded.pure block 0
+  | cons i rounds ih =>
+    rw [feistelNetworkQuery, List.foldlM_cons, List.length_cons, Nat.add_comm]
+    exact (isQueryBounded_feistelRoundQuery i n block).bind fun word => ih word
+
+/-- Evaluating `feistelNetworkInvQuery rounds n block` issues at most `rounds.length` queries. -/
+private theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
+    (block : List Bool) : (feistelNetworkInvQuery rounds n block).IsQueryBounded rounds.length := by
+  induction rounds generalizing block with
+  | nil => exact OracleComp.IsCostBounded.pure block 0
+  | cons i rounds ih =>
+    rw [feistelNetworkInvQuery, List.foldrM_cons, List.length_cons]
+    exact (ih block).bind fun word => isQueryBounded_feistelInvRoundQuery i n word
+
 /-- Substituting a stateless handler with its own oracle calls into an oracle-PPT adversary is
 oracle PPT, when the handler is oracle PPT and its replies are bounded by an efficient allowance.
 -/
@@ -569,6 +605,20 @@ theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
   · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
     subst hreply; simp
 
+/-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
+most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
+theorem isQueryBounded_lubyRackoffAdversary {adversary : OracleDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
+    (lubyRackoffAdversary adversary n aux).IsQueryBounded (3 * q) := by
+  rw [lubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 3)
+    (fun req => ?_) (hq.mul_of_le (c := 3) fun req => by cases req <;> simp)
+  dsimp only [lubyRackoffQuery]
+  split_ifs
+  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2] n req.2
+  · exact OracleComp.IsCostBounded.pure [] 3
+
 /-- Interpreting the adapter against deterministic channels runs the block-cipher adversary
 against the word-level Feistel rounds that read the channels. -/
 private theorem interpret_lubyRackoffAdversary (adversary : OracleDistinguisher) (n : ℕ)
@@ -598,8 +648,11 @@ private theorem represents_prfOracle_take {family : List Bool → List Bool → 
 /-- The real chosen-plaintext experiment of the Luby–Rackoff cipher is the real three-key
 experiment of the adapter. -/
 theorem eval_prpRealGame_lubyRackoffCipher {family : List Bool → List Bool → List Bool}
-    (hfamily : PseudorandomFunction family) (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval ((lubyRackoffCipher family hfamily.polyTime hfamily.length_eq).prpRealGame
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : OracleDistinguisher) (n : ℕ) :
+    ProbComp.eval ((lubyRackoffCipher family hpoly hlen).prpRealGame
         adversary n) =
       ProbComp.eval (prfMultiRealGame family 3 (lubyRackoffAdversary adversary) n) := by
   simp only [BlockCipher.prpRealGame, BlockCipher.prpOracle, lubyRackoffCipher, prfMultiRealGame,
@@ -609,9 +662,9 @@ theorem eval_prpRealGame_lubyRackoffCipher {family : List Bool → List Bool →
   rw [interpret_lubyRackoffAdversary]; congr 2; funext request; congr 1
   by_cases hblock : request.2.length = 2 * n
   · simp only [hblock, ↓reduceIte]
-    rw [lubyRackoffEncrypt_eq hfamily.length_eq hkeyLength hblock]
+    rw [lubyRackoffEncrypt_eq hlen hkeyLength hblock]
     conv_rhs => rw [← joinBlock_splitBlock hblock]
-    have hrep {i} (hi : i < 3) := represents_prfOracle_take hfamily.length_eq hkeyLength hi
+    have hrep {i} (hi : i < 3) := represents_prfOracle_take hlen hkeyLength hi
     exact (feistelNetworkWord_joinBlock
       (.cons (hrep (by decide)) (.cons (hrep (by decide)) (.cons (hrep (by decide)) .nil))) _).symm
   · simp only [hblock, ↓reduceIte]
@@ -800,7 +853,7 @@ theorem PseudorandomFunction.prp_lubyRackoffCipher {family : List Bool → List 
       (fun adversary n => ProbComp.eval (prfMultiIdealGame 3 (lubyRackoffAdversary adversary) n))
       (IsOraclePPT encBool) := by
     intro adversary hadversary
-    simpa only [eval_prpRealGame_lubyRackoffCipher hfamily] using
+    simpa only [eval_prpRealGame_lubyRackoffCipher hfamily.polyTime hfamily.length_eq] using
       hfamily.multiKey_constantCount 3 (lubyRackoffAdversary adversary)
         (isOraclePPT_lubyRackoffAdversary hadversary)
   refine hreal.trans (Game.Indistinguishable.of_birthday_queryBounded_real
@@ -951,6 +1004,21 @@ theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguish
   · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
     subst hreply; simp
 
+/-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
+query count by at most `4`. -/
+theorem isQueryBounded_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
+    (strongLubyRackoffAdversary adversary n aux).IsQueryBounded (4 * q) := by
+  rw [strongLubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 4)
+    (fun ⟨inv, block⟩ => ?_) (hq.mul_of_le (c := 4) fun req => by cases req <;> simp)
+  dsimp only [strongLubyRackoffQuery]
+  split_ifs
+  · exact isQueryBounded_feistelNetworkInvQuery [0, 1, 2, 3] n block
+  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2, 3] n block
+  · exact OracleComp.IsCostBounded.pure [] 4
+
 /-- Interpreting the bidirectional adapter against deterministic channels runs the adversary
 against the word-level Feistel rounds that read the channels. -/
 private theorem interpret_strongLubyRackoffAdversary (adversary : StrongPRPDistinguisher)
@@ -978,8 +1046,11 @@ private theorem interpret_strongLubyRackoffAdversary (adversary : StrongPRPDisti
 /-- The real chosen-ciphertext experiment of the four-round cipher is the real four-key
 experiment of the bidirectional adapter. -/
 theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List Bool → List Bool}
-    (hfamily : PseudorandomFunction family) (adversary : StrongPRPDistinguisher) (n : ℕ) :
-    ProbComp.eval ((lubyRackoff4Cipher family hfamily.polyTime hfamily.length_eq).strongPRPRealGame
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : StrongPRPDistinguisher) (n : ℕ) :
+    ProbComp.eval ((lubyRackoff4Cipher family hpoly hlen).strongPRPRealGame
         adversary n) =
       ProbComp.eval (prfMultiRealGame family 4 (strongLubyRackoffAdversary adversary) n) := by
   simp only [BlockCipher.strongPRPRealGame, BlockCipher.strongPRPOracle, lubyRackoff4Cipher,
@@ -987,7 +1058,7 @@ theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List B
     pmf_norm]
   peel_binds key
   have hkeyLength : key.length = 4 * n := BitString.length_of_mem_support_uniformList key_mem
-  have hrep {i} (hi : i < 4) := represents_prfOracle_take hfamily.length_eq hkeyLength hi
+  have hrep {i} (hi : i < 4) := represents_prfOracle_take hlen hkeyLength hi
   have hrounds : List.Forall₂ Represents
       ([0, 1, 2, 3].map fun (i : Fin 4) query =>
         (prfOracle family n (keyBlock n i key) query).take n)
@@ -1001,10 +1072,10 @@ theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List B
     conv_rhs => rw [← joinBlock_splitBlock hblock]
     cases inverse
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [lubyRackoff4Encrypt_eq hfamily.length_eq hkeyLength hblock]
+      rw [lubyRackoff4Encrypt_eq hlen hkeyLength hblock]
       exact (feistelNetworkWord_joinBlock hrounds _).symm
     · simp only [↓reduceIte]
-      rw [lubyRackoff4Decrypt_eq hfamily.length_eq hkeyLength hblock]
+      rw [lubyRackoff4Decrypt_eq hlen hkeyLength hblock]
       exact (feistelNetworkWordInv_joinBlock hrounds _).symm
   · simp only [hblock, ↓reduceIte]
 
@@ -1229,7 +1300,7 @@ theorem PseudorandomFunction.strongPRP_lubyRackoff4Cipher
         ProbComp.eval (prfMultiIdealGame 4 (strongLubyRackoffAdversary adversary) n))
       (IsOraclePPT encBool) := by
     intro adversary hadversary
-    simpa only [eval_strongPRPRealGame_lubyRackoff4Cipher hfamily] using
+    simpa only [eval_strongPRPRealGame_lubyRackoff4Cipher hfamily.polyTime hfamily.length_eq] using
       hfamily.multiKey_constantCount 4 (strongLubyRackoffAdversary adversary)
         (isOraclePPT_strongLubyRackoffAdversary hadversary)
   refine hreal.trans (Game.Indistinguishable.of_birthday_queryBounded_real

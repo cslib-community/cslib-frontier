@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Simulating statistical queries from examples
@@ -216,17 +217,13 @@ theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] 
           ((fun S j k => S (finProdFinEquiv (j, k))) ⁻¹'
             {b | (ε.val : ℝ) < disagreement D c (simulate q b A)}) := by
         refine measure_mono fun S hS => ?_
-        simp only [Set.mem_ofPred_eq, hopt, zero_add, error_labelled,
-          ← ENNReal.ofReal_coe_nnreal] at hS
-        exact (ENNReal.ofReal_lt_ofReal_iff'.1 hS).1
+        simp only [Set.mem_ofPred_eq, hopt, zero_add, error_labelled] at hS
+        ennreal_to_real using hS
     _ = (PMF.pi fun _ : Fin q => PMF.pi fun _ : Fin m => labelled D c).toOuterMeasure
           {b | (ε.val : ℝ) < disagreement D c (simulate q b A)} := by
         rw [← PMF.toOuterMeasure_map_apply, PMF.pi_map_finProdFinEquiv]
     _ ≤ q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) :=
         hA.toOuterMeasure_lt_disagreement_simulate_le hq hτ hc m
-    _ ≤ δ := by
-        rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _),
-          ← ENNReal.ofReal_coe_nnreal]
-        exact ENNReal.ofReal_le_ofReal hm
+    _ ≤ δ := by ennreal_to_real using hm
 
 end Cslib.MachineLearning.StatisticalQuery
