@@ -157,9 +157,10 @@ variable [NeZero b]
 /-- Encode the control record and all window cells with fixed field boundaries. -/
 @[expose] def encodePayload (e : State ≃ Fin s) (view : View k State b) :
     BitString (payloadBits k s b) :=
-  Fin.append (encodeState e view.1.1)
-    (Fin.append (encodeHeads view.1.2.1)
-      (Fin.append (encodeTrack view.1.2.2) (encodeWindows view.2)))
+  let ((state, heads, track), windows) := view
+  Fin.append (encodeState e state)
+    (Fin.append (encodeHeads heads)
+      (Fin.append (encodeTrack track) (encodeWindows windows)))
 
 /-- Read the control fields and window cells at their fixed field boundaries. -/
 @[expose] def decodePayload (e : State ≃ Fin s) (bits : BitString (payloadBits k s b)) :

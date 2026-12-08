@@ -68,7 +68,7 @@ private theorem half_formulaSize_le_rpExpect_andreevFixTable {p : ℝ}
     ∃ j : Fin b, (ρ.free ∩ andreevBlock b m j) = ∅
   let good := badᶜ
   have hsum1 : rpProb p good + rpProb p bad = 1 :=
-    (Finset.sum_compl_add_sum bad (rpWeight p)).trans (sum_rpWeight_eq_one p)
+    (Finset.sum_compl_add_sum bad (rpWeight p)).trans (sum_rpWeight p)
   have hgood_prob : (1 / 2 : ℝ) ≤ rpProb p good := by linarith
   have hgood_lb : ∀ ρ ∈ good,
       (formulaSize h : ℝ) ≤

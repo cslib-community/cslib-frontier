@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.CSP.Vars
+public import CslibFrontier.Logics.Propositional.CSP
 import CslibFrontier.Logics.Propositional.CNF.Occurrence
 import Mathlib.Data.List.OfFn
 
