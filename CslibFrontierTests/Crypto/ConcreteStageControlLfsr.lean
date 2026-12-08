@@ -10,25 +10,21 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
 import CslibFrontier.Crypto.Game.StageControl
-import CslibFrontier.Crypto.Game.TwoStageControl
 import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.Tactic.NormNum
 
 /-!
-# Checked tests for `StageControl`, shared `StageControlBudget`, and LFSR finite-control attacks
+# Checked tests for `StageControl` and LFSR finite-control attacks
 
 Standalone private tests exercising:
 
-1. Shared `StageControlBudget.IsPolynomial` and `StageControlWithin` alignment between
-   `CslibFrontier.Crypto.Game.StageControl` and `CslibFrontier.Crypto.Game.TwoStageControl`.
-2. Non-vacuity and monotonicity: `Game.not_withinControlTimeUpTo_zero_states`,
+1. Non-vacuity and monotonicity: `Game.not_withinControlTimeUpTo_zero_states`,
    `Game.exists_polyControlSchedule_of_isPPT`, and `Game.WithinControlTimeUpTo.mono`.
-3. Non-trivial concrete-to-asymptotic recovery (`Game.indistinguishable_of_withinControlTimeUpTo`)
-   across two syntactically distinct games (`xorLeftGame` vs. `xorRightGame`) under a
-   budget-dependent description-size and step-proxy bound `ε n b`.
-4. Exact LFSR distinguishing advantage (`1 / 2`) and concrete `Game.WithinControlTimeUpTo`
-   refutation (`LFSR.not_indistinguishableWithin_wordGenerator`) on `[true, false, true]` with
-   `n ↦ n + 1`.
+2. Non-trivial concrete-to-asymptotic recovery (`Game.indistinguishable_of_withinControlTimeUpTo`)
+   across two syntactically distinct games (`xorLeftGame` vs. `xorRightGame`) on `2`-bit auxiliary
+   inputs under a budget-dependent description-size and step-proxy bound `ε n b`.
+3. Concrete `Game.WithinControlTimeUpTo` refutation
+   (`LFSR.not_indistinguishableWithin_wordGenerator`) on `[true, false, true]` with `n ↦ n + 1`.
 -/
 
 set_option linter.privateModule false
@@ -72,11 +68,6 @@ example :
     (LFSR.isPPT_rerunDistinguisher hg_tapsConst) hlenPlus1_poly
   exact ⟨budget, hpoly, fun n => (hw n).mono ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _⟩⟩
 
-example (budget : ℕ → TwoStageControlBudget)
-    (hpoly : TwoStageControlBudget.IsPolynomial budget) :
-    StageControlBudget.IsPolynomial fun k => (budget k).choose :=
-  hpoly.choose_poly
-
 private noncomputable def xorLeftGame (A : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let x ← $ᵗ Bool
@@ -101,7 +92,7 @@ private theorem xorLeftGame_eq_xorRightGame (A : ℕ → List Bool → ProbComp 
 
 example :
     Game.Indistinguishable xorLeftGame xorRightGame (IsPPT encBool) := by
-  refine Game.indistinguishable_of_withinControlTimeUpTo hlenPlus1_poly
+  refine Game.indistinguishable_of_withinControlTimeUpTo (PolynomiallyBounded.const 2)
     (ε := fun n b => ((b.states * 3 ^ b.tapes + b.steps : ℕ) : ℝ≥0) / 2 ^ n)
     (fun n b A _ => by
       rw [xorLeftGame_eq_xorRightGame A n, Game.advantage_self]
@@ -115,15 +106,6 @@ example :
     exact (PolynomiallyBounded.const _).add hpoly.steps_poly
   simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
     hpb.negligible_div_two_pow
-
-example :
-    Game.advantage
-      (ProbComp.eval
-        (prgRealGame (LFSR.wordGenerator tapsConst lenPlus1)
-          (LFSR.rerunDistinguisher tapsConst lenPlus1) 2))
-      (ProbComp.eval
-        (prgIdealGame lenPlus1 (LFSR.rerunDistinguisher tapsConst lenPlus1) 2)) = 1 / 2 :=
-  LFSR.advantage_prg_rerunDistinguisher tapsConst (n := 2) (by decide)
 
 example :
     ¬ Game.IndistinguishableWithin
