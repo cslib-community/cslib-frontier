@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
@@ -842,16 +843,13 @@ theorem descendSplitLoopLayoutProg_spec {isRoot : Bool}
     dsimp only [iterate] at *
     rw [clientState_bind, clientResult_bind, hres1, hdesc, hloop]
     refine ⟨ih_fr.trans hfr1, ih_res, ?_, Memory.RWConfined.bind_same hrw1 ?_, ⟨hsafe1, ?_⟩,
-      ih_rep, ih_lf, fun i hi_t hor => ?_,
-      fun i hi_h h1 h2 => (ih_hef i hi_h h1 h2).trans (hhef_step i hi_h h1 h2),
-      fun a ha => (ih_out a ha).trans (hout_step a ha)⟩
+      ih_rep, ih_lf,
+      hnf_step.trans (descendSplitToLeaf_alloc_le r.fpBits r.wValLane r.tMin sl' f cur' q) ih_nf,
+      hhef_step.trans ih_hef, fun a ha => (ih_out a ha).trans (hout_step a ha)⟩
     · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hres1, hloop]
       exact (Nat.add_le_add hmc1 ih_mc).trans (by omega)
     · simpa only [hres1, hloop] using ih_rw
     · simpa only [hres1] using ih_safe
-    · have hp_le := descendSplitToLeaf_alloc_le r.fpBits r.wValLane r.tMin sl' f cur' q
-      exact (ih_nf i hi_t hor).trans
-        (hnf_step i hi_t (by rcases hor with h | h <;> [exact Or.inl h; exact Or.inr (by omega)]))
 
 private theorem descendSplitStep_full_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q cur c0 rk childIdx : ℕ} (sl : BTreeSlice) {s : Memory.State}
@@ -955,25 +953,42 @@ theorem descendSplitLoopLayout_validHistory {isRoot : Bool}
     let prog := descendSplitLoopLayoutProg (((r, q), (sl.alloc, cur)), fuel)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  induction fuel generalizing isRoot cur lo hi sl T s with
-  | zero =>
-    unfold descendSplitLoopLayoutProg
-    exact ⟨trivial, hwf⟩
-  | succ f ih =>
-    obtain ⟨hvh1, hwf1⟩ := descendSplitStep_validHistory hv hwf hfr hrep halloc_fuel
-      hrt hnf hht_le hqlo hqhi hhi hT
-    obtain ⟨_, sl', cur', lo', hi', T', hfr1, hres1, _, _, hrep1, _, ha_fuel', hrt', hnf', hht',
-      hlo', hhi', hhi_lt', hT', _, _, _, _⟩ :=
-      descendSplitStep_one hv hrep halloc_fuel hrt hnf hht_le hqlo hqhi hhi hT (s := s)
-    have hloop : iterate descendSplitStepLayoutProg (r, q) f (sl'.alloc, cur') =
-        descendSplitLoopLayoutProg (((r, q), (sl'.alloc, cur')), f) := by
-      unfold descendSplitLoopLayoutProg
-      rfl
-    unfold descendSplitLoopLayoutProg
-    dsimp only [iterate]
-    rw [validHistory_bind', clientState_bind, hres1, hloop]
-    exact ⟨⟨hvh1, (ih hwf1 (hfr1 ▸ hfr) hrep1 ha_fuel' hrt' hnf' hht' hlo' hhi' hhi_lt' hT').1⟩,
-      (ih hwf1 (hfr1 ▸ hfr) hrep1 ha_fuel' hrt' hnf' hht' hlo' hhi' hhi_lt' hT').2⟩
+  let inv (k : ℕ) (a : ℕ × ℕ) (t : Memory.State) : Prop :=
+    ∃ isR' sl' lo' hi' T',
+      r.MemRep B.nSlice sl' t.mem ∧
+      sl'.alloc = a.1 ∧
+      sl'.alloc + (fuel - k) ≤ B.nSlice ∧
+      T'.rootIdx = a.2 ∧
+      metaCount (sl'.nodes a.2).metaWord < 2 * r.tMin - 1 ∧
+      T'.height ≤ fuel - k ∧
+      lo' ≤ q ∧ q ≤ hi' ∧ hi' < 2 ^ r.fpBits ∧
+      ValidSubtree isR' r.fpBits r.wValLane r.tMin sl'.alloc sl'.nodes lo' hi' mf T' ∧
+      Memory.WellFormed w t
+  have h₀ : inv 0 (sl.alloc, cur) s :=
+    ⟨isRoot, sl, lo, hi, T, hrep, rfl, halloc_fuel, hrt, hnf, hht_le, hqlo, hqhi, hhi, hT, hwf⟩
+  have hstep : ∀ k < fuel, ∀ a t, inv k a t → Memory.Modifies (r.ownedSet B) s t →
+      True ∧ Memory.FramedTriple w t (descendSplitStepLayoutProg ((r, q), a)) 52
+        (r.ownedSet B) (inv (k + 1)) := by
+    intro k hk a t hi_k hm
+    obtain ⟨isR', sl', lo', hi', T', hrep', hal', ha_fuel', hrt', hnf', hht', hlo', hhi',
+      hhi_lt', hT', hwf'⟩ := hi_k
+    rcases a with ⟨al, c⟩
+    dsimp only at hal' hrt' hnf'
+    subst hal'
+    obtain ⟨hvh1, hwf1⟩ := descendSplitStep_validHistory (fuel := fuel - k - 1) hv hwf'
+      (hfr.trans hm.1) hrep' (by omega) hrt' hnf' (by omega) hlo' hhi' hhi_lt' hT'
+    obtain ⟨isR2, sl2, c2, lo2, hi2, T2, _, hres1, hmc1, hrw1, hrep2, _, ha_fuel2, hrt2, hnf2,
+      hht2, hlo2, hhi2, hhi_lt2, hT2, _, _, _, _⟩ := descendSplitStep_one (fuel := fuel - k - 1)
+      hv hrep' (by omega) hrt' hnf' (by omega) hlo' hhi' hhi_lt' hT' (s := t)
+    refine ⟨trivial, framedTriple_iff_realization.mpr ⟨hvh1, hmc1, hrw1.modifies, ?_⟩⟩
+    rw [hres1]
+    exact ⟨isR2, sl2, lo2, hi2, T2, hrep2, rfl, by omega, hrt2, hnf2, by omega, hlo2, hhi2,
+      hhi_lt2, hT2, hwf1⟩
+  obtain ⟨_, hft⟩ := Memory.FramedTriple.iterate (safe := fun _ _ _ => True) inv h₀ hstep
+    fun _ _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hwf'⟩ _ => hwf'
+  obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp hft
+  unfold descendSplitLoopLayoutProg
+  exact ⟨hvh, hwf'⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

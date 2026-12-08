@@ -394,7 +394,12 @@ private theorem init_sib_framedTriple :
   have hv1 : insertRef1.Valid insertBounds 48 :=
     { insertRef0_valid with hhdrIdx := by decide, hnodeRange := by decide }
   have hwf0 : Memory.WellFormed 48 insertZeroState :=
-    ⟨by dsimp only [insertZeroState]; decide, fun _ => by dsimp only [insertZeroState]; decide⟩
+    ⟨by
+      dsimp only [insertZeroState]
+      decide,
+     fun _ => by
+      dsimp only [insertZeroState]
+      decide⟩
   have hfr1 : insertRef1.inFrontier insertBounds insertZeroState.frontier := by
     dsimp only [BTreeSliceRef.inFrontier, BTreeSliceRef.endAddr, insertRef1, insertRef0,
       insertBounds, insertZeroState]
@@ -445,9 +450,12 @@ theorem two_slice_insert_concrete :
   rw [show (2446 : ℕ) = 20 + 2426 from rfl]
   refine Memory.FramedTriple.call init_sib_framedTriple le_rfl ?_
   rintro _ t ⟨hrep0, hrep1, hwf⟩ hmod
+  have hmax : emptyBTreeSlice.alloc + hMaxBTree + 2 ≤ insertBounds.nSlice := by
+    rw [hMaxBTree_eq]
+    decide
   exact two_slice_insert_framedTriple (N1 := 2) (q := 0) (val := 5)
-    rfl rfl rfl rfl rfl rfl rfl rfl (by decide) insertRef0_valid hwf (hfr0.trans hmod.1) hrep0 hrep1
-    (Or.inl ⟨rfl, rfl⟩) (by rw [hMaxBTree_eq]; decide) (by decide) (by decide)
+    rfl rfl rfl rfl rfl rfl rfl rfl (by decide) insertRef0_valid hwf (hfr0.trans hmod.1) hrep0
+    hrep1 (Or.inl ⟨rfl, rfl⟩) hmax (by decide) (by decide)
 
 end ConcreteTwoSliceInsert
 

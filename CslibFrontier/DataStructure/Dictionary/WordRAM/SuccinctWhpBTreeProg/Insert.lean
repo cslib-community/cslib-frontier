@@ -20,8 +20,9 @@ import CslibFrontier.Tactic.Realize
 
 Assembles `ensureAndSplitRootLayoutProg`, `descendSplitLoopLayoutProg`, and
 `finishLeafInsertLayoutProg` into `btreeInsertLayoutProg` and thin wrapper `btreeInsertGenProg`,
-with `O(1)` (`≤ 2426`) specifications, `Memory.RWConfined`/`Memory.FramedTriple` frames, and
-`RealizesBounded .exact` certificates.
+with `O(1)` (`memoryCost ≤ 2426`) specifications, `Memory.RWConfined`/`Memory.FramedTriple`
+frames, and separate `RealizesBounded .exact` native execution certificates (whose instruction
+cost has a uniform realization multiplier).
 
 ## Main definitions
 
@@ -72,14 +73,10 @@ private theorem btreeInsert_frames {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
     (hnf3 : r.NodeEntryFrame B a2 s2.mem s3.mem)
     (hout3 : ∀ a, a ∉ r.nodeOwnedSet B → s3.mem a = s2.mem a) :
     r.NodeEntryFrame B a2 s.mem s3.mem ∧ r.HdrEntryFrame B true s.mem s3.mem := by
-  refine ⟨fun i hi hor => ?_, fun i hi h1 h2 => ?_⟩
-  · have hor1 : i < r.nodeBase ∨ r.nodeBase + a1 ≤ i := by
-      rcases hor with hlt | hge
-      · exact Or.inl hlt
-      · exact Or.inr (by omega)
-    exact (hnf3 i hi hor).trans ((hnf2 i hi hor).trans (hnf1 i hi hor1))
-  · rw [hv.rdHdr_congr_of_nodeOut hi hout3]
-    exact (hhef2 i hi h1 (fun h => by cases h)).trans (hhef1 i hi h1 h2)
+  have hhef3 : r.HdrEntryFrame B true s2.mem s3.mem := fun i hi _ _ =>
+    hv.rdHdr_congr_of_nodeOut hi hout3
+  exact ⟨(hnf1.trans ha12 hnf2).trans le_rfl hnf3,
+    (hhef1.trans hhef2.mono_false).trans hhef3⟩
 
 private theorem btreeInsertLayout_cs_and_mc {r : BTreeSliceRef} {B : BTreePoolBounds}
     {q val : ℕ} {sl : BTreeSlice} {s : Memory.State} :

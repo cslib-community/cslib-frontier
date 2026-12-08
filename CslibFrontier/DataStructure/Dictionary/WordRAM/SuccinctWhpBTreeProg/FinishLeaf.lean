@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
@@ -34,65 +35,69 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 
-private def checkLeafHitBody : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
-  | (((wKey, kw), (rk, cnt)), q) => do
-    let z0 ← pure 0
-    let z1 ← pure 1
-    if rk < cnt then do
-      let k_r ← laneGetGenProg ((wKey, kw), rk)
-      if k_r = q then pure z1 else pure z0
-    else pure z0
+private def finishLeafPrefixProg :
+    (BTreeSliceRef × ℕ) × ℕ → Memory.Prog (BTreeNode × ℕ × ℕ)
+  | ((r, leafIdx), q) => do
+    let nd ← readBTreeNodeLayoutProg (r, leafIdx)
+    let cnt ← pure (nd.metaWord / 2)
+    let rk ← swarRankScalarProg ((r.fpBits, r.tMin), ((cnt, q), nd.keysWord))
+    let wKey ← pure (r.fpBits + 2)
+    let hit ← checkLeafHitGenProg (((wKey, nd.keysWord), (rk, cnt)), q)
+    pure (nd, rk, hit)
 
-private theorem realizesBounded_checkLeafHitBody :
-    RealizesBounded .exact checkLeafHitBody
-      (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
-      (fun w (((wKey, _), (rk, _)), _) _ => 1 < w ∧ wKey < w ∧ Fits w (rk * wKey))
-      (fun _ _ => 0) := by
-  have hlg := realizesBounded_laneGetGen
-  realize
-  all_goals
-    rcases d with ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
-    first
-    | exact Nat.one_lt_two_pow (by omega)
-    | exact h.2.1
-    | exact h.2.2
+private theorem finishLeafPrefix_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w leafIdx q : ℕ} {sl : BTreeSlice} {s : Memory.State}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem) (hleaf_lt : leafIdx < sl.alloc) :
+    let prog := finishLeafPrefixProg ((r, leafIdx), q)
+    let nd := sl.nodes leafIdx
+    let cnt := metaCount nd.metaWord
+    let rk := swarRank r.fpBits (2 * r.tMin) cnt q nd.keysWord
+    let hit := if rk < cnt ∧ laneGet (r.fpBits + 2) nd.keysWord rk = q then 1 else 0
+    Memory.RWConfined (r.nodeOwnedSet B) ∅ s prog ∧
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog = (nd, rk, hit) ∧
+    memoryCost prog s = 6 := by
+  have hrwN := rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hleaf_lt.trans_le hrep.1)
+    hv.hnodeRange
+  have hcsN := clientState_readBTreeNodeLayout (r, leafIdx) s
+  have hresN := clientResult_readBTreeNodeLayout hleaf_lt hrep
+  have hrw : Memory.RWConfined (r.nodeOwnedSet B) ∅ s (finishLeafPrefixProg ((r, leafIdx), q)) := by
+    unfold finishLeafPrefixProg
+    refine Memory.RWConfined.bind_same hrwN ?_
+    rw [hcsN, hresN]
+    simp only [pure_bind]
+    refine Memory.RWConfined.bind_same (rwConfined_swarRankScalarProg _ _ _ _) ?_
+    exact Memory.RWConfined.bind_same (rwConfined_checkLeafHitGenProg _ _ _ _)
+      (Memory.RWConfined.pure _)
+  refine ⟨hrw, hrw.clientState_eq_of_empty, ?_, ?_⟩
+  · unfold finishLeafPrefixProg
+    rw [clientResult_bind, hcsN, hresN]
+    simp only [pure_bind, clientResult_bind, clientResult_swarRankScalarProg,
+      checkLeafHitGenProg_eq_pure, StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+    rfl
+  · unfold finishLeafPrefixProg
+    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeLayout,
+      hcsN, hresN]
+    simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+      memoryCost_swarRankScalarProg, clientResult_swarRankScalarProg,
+      checkLeafHitGenProg_eq_pure, memoryCost_pure]
 
-/-- Opaque helper checking `r < cnt ∧ laneGet wKey keysWord r = q`, returning `1` on hit and
-`0` on miss without putting an `if` on the LHS of `>>=`. -/
-@[irreducible] private def checkLeafHitGenProg
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ :=
-  checkLeafHitBody d
-
-private theorem checkLeafHitGenProg_eq_pure (W kw r cnt q : ℕ) :
-    checkLeafHitGenProg (((W, kw), (r, cnt)), q) =
-      pure (if r < cnt ∧ laneGet W kw r = q then 1 else 0) := by
-  by_cases hrc : r < cnt <;> by_cases hk : laneGet W kw r = q <;>
-    simp [checkLeafHitGenProg, checkLeafHitBody, hrc, hk, laneGetGenProg_eq_pure]
-
-private theorem checkLeafHit_eq_one_imp_lt
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State)
-    (h : (Memory.spec 0).clientResult s (checkLeafHitGenProg d) = 1) :
-    d.1.2.1 < d.1.2.2 := by
-  rcases d with ⟨⟨⟨W, kw⟩, r, cnt⟩, q⟩
-  rw [checkLeafHitGenProg_eq_pure, StateTransitionSpec.clientResult_pure] at h
-  split at h
-  · exact ‹_ ∧ _›.1
-  · contradiction
-
-private theorem rwConfined_checkLeafHitGenProg (R W : Set ℕ) (s : Memory.State)
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) :
-    Memory.RWConfined R W s (checkLeafHitGenProg d) := by
-  rcases d with ⟨⟨⟨W', kw⟩, r, cnt⟩, q⟩
-  rw [checkLeafHitGenProg_eq_pure]
-  exact Memory.RWConfined.pure _
-
-private theorem realizesBounded_checkLeafHitGen :
-    RealizesBounded .exact checkLeafHitGenProg
-      (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
-      (fun w (((wKey, _), (rk, _)), _) _ => 1 < w ∧ wKey < w ∧ Fits w (rk * wKey))
-      (fun _ _ => 0) := by
-  unfold checkLeafHitGenProg
-  exact realizesBounded_checkLeafHitBody
+private theorem framedTriple_finishLeafPrefix {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w leafIdx q : ℕ} {sl : BTreeSlice} {s : Memory.State}
+    (hv : r.Valid B w) (hfr : r.inFrontier B s.frontier)
+    (hrep : r.MemRep B.nSlice sl s.mem) (hleaf_lt : leafIdx < sl.alloc) :
+    let nd := sl.nodes leafIdx
+    let cnt := metaCount nd.metaWord
+    let rk := swarRank r.fpBits (2 * r.tMin) cnt q nd.keysWord
+    let hit := if rk < cnt ∧ laneGet (r.fpBits + 2) nd.keysWord rk = q then 1 else 0
+    Memory.FramedTriple w s (finishLeafPrefixProg ((r, leafIdx), q)) 6 (r.nodeOwnedSet B)
+      fun res t => res = (nd, rk, hit) ∧ t = s := by
+  obtain ⟨hrw, hst, hres, hmc⟩ := finishLeafPrefix_eval hv hrep hleaf_lt
+  refine framedTriple_iff_realization.mpr ⟨Memory.rwConfined_readOnly_validHistory
+    (hrw.mono Set.subset_union_right Set.Subset.rfl) (hv.ownedSet_lt_frontier hfr),
+    le_of_eq hmc, ?_, hres, hst⟩
+  rw [hst]
+  exact Memory.Modifies.refl _ _
 
 /-- Precondition for `finishLeafInsertLayoutProg` (`d = (((r, leafIdx), q), val)`). -/
 @[expose] def FinishLeafLayoutPre (w : ℕ) :
@@ -109,18 +114,15 @@ private theorem realizesBounded_checkLeafHitGen :
 /-- Parameter-free `finishLeafInsert` on `BTreeSliceRef` (`d = (((r, leafIdx), q), val)`). -/
 @[irreducible] def finishLeafInsertLayoutProg : ((BTreeSliceRef × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | (((r, leafIdx), q), val) => do
-    let nd ← readBTreeNodeLayoutProg (r, leafIdx)
-    let cnt ← pure (nd.metaWord / 2)
-    let rk ← swarRankScalarProg ((r.fpBits, r.tMin), ((cnt, q), nd.keysWord))
-    let wKey ← pure (r.fpBits + 2)
-    let hit ← checkLeafHitGenProg (((wKey, nd.keysWord), (rk, cnt)), q)
+    let p ← finishLeafPrefixProg ((r, leafIdx), q)
+    let (nd, rk, hit) := p
     let z1 ← pure 1
     if hit = z1 then do
       let v' ← wordUpdateAtGenProg (((r.wValLane, rk), val), nd.valsWord)
       writeNodeLayoutOpProg ((r, leafIdx), ⟨nd.metaWord, nd.keysWord, v'⟩)
     else do
-      let m' ← pure (1 + 2 * (cnt + 1))
-      let k' ← wordInsertOpProg (((wKey, rk), q), nd.keysWord)
+      let m' ← pure (1 + 2 * (nd.metaWord / 2 + 1))
+      let k' ← wordInsertOpProg (((r.fpBits + 2, rk), q), nd.keysWord)
       let v' ← wordInsertOpProg (((r.wValLane, rk), val), nd.valsWord)
       writeNodeLayoutOpProg ((r, leafIdx), ⟨m', k', v'⟩)
 
@@ -133,17 +135,11 @@ private theorem finishLeaf_rw {isR : Bool}
     Memory.RWConfined (r.nodeOwnedSet B) (r.nodeOwnedSet B) s
       (finishLeafInsertLayoutProg (((r, leafIdx), q), val)) := by
   have hleaf_lt : leafIdx < sl.alloc := hv_leaf.1
-  have hrwN := (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hleaf_lt.trans_le hrep.1)
-    hv.hnodeRange).mono Set.Subset.rfl (Set.empty_subset (r.nodeOwnedSet B))
+  obtain ⟨hrw_pfx, hst_pfx, _, _⟩ := finishLeafPrefix_eval (q := q) hv hrep hleaf_lt
   unfold finishLeafInsertLayoutProg
-  refine Memory.RWConfined.bind_same hrwN ?_
-  rw [clientState_readBTreeNodeLayout, clientResult_readBTreeNodeLayout hleaf_lt hrep]
+  refine Memory.RWConfined.bind_same (hrw_pfx.mono Set.Subset.rfl (Set.empty_subset _)) ?_
+  rw [hst_pfx]
   simp only [pure_bind]
-  refine Memory.RWConfined.bind_same (rwConfined_swarRankScalarProg _ _ _ _) ?_
-  rw [clientState_swarRankScalarProg, clientResult_swarRankScalarProg]
-  refine Memory.RWConfined.bind_same (rwConfined_checkLeafHitGenProg _ _ _ _) ?_
-  rw [checkLeafHitGenProg_eq_pure, StateTransitionSpec.clientState_pure,
-    StateTransitionSpec.clientResult_pure]
   refine Memory.RWConfined.ite (fun _ => ?_) (fun _ => ?_)
   · refine Memory.RWConfined.bind_same (rwConfined_wordUpdateAtGenProg _ _ _ _) ?_
     rw [clientState_wordUpdateAtGenProg]
@@ -270,8 +266,8 @@ private theorem finishLeaf_miss_spec {isR : Bool}
     writeBTreeNodeLayout_inPlace_memRep hv hrep hleaf_lt hm'_lt hk'_lt hv'_lt
 
 private theorem finishLeafInsertLayoutProg_hit_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {leafIdx q val : ℕ} {sl : BTreeSlice} {s : Memory.State}
-    (hrep : r.MemRep B.nSlice sl s.mem) (hleaf_lt : leafIdx < sl.alloc)
+    {w leafIdx q val : ℕ} {sl : BTreeSlice} {s : Memory.State}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem) (hleaf_lt : leafIdx < sl.alloc)
     (hhit : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
         (sl.nodes leafIdx).keysWord < metaCount (sl.nodes leafIdx).metaWord ∧
       laneGet (r.fpBits + 2) (sl.nodes leafIdx).keysWord
@@ -285,34 +281,24 @@ private theorem finishLeafInsertLayoutProg_hit_eval {r : BTreeSliceRef} {B : BTr
     (Memory.spec 0).clientState s prog =
       (Memory.spec 0).clientState s (writeBTreeNodeLayoutProg ((r, leafIdx), nd')) ∧
     memoryCost prog s = 18 := by
-  have hcsN := clientState_readBTreeNodeLayout (r, leafIdx) s
-  have hresN := clientResult_readBTreeNodeLayout hleaf_lt hrep
-  have hcount : (sl.nodes leafIdx).metaWord / 2 = metaCount (sl.nodes leafIdx).metaWord := rfl
+  obtain ⟨_, hst_pfx, hres_pfx, hmc_pfx⟩ := finishLeafPrefix_eval (q := q) hv hrep hleaf_lt
   unfold finishLeafInsertLayoutProg
   dsimp only
   simp only [pure_bind]
   refine ⟨?_, ?_⟩
-  · rw [clientState_bind, hcsN, hresN, hcount, clientState_bind, clientState_swarRankScalarProg,
-      clientResult_swarRankScalarProg, clientState_bind, checkLeafHitGenProg_eq_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+  · rw [clientState_bind, hst_pfx, hres_pfx]
     simp only [hhit.1, hhit.2, and_self, ↓reduceIte]
     rw [clientState_bind, clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg,
       writeNodeLayoutOpProg_eq]
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [memoryCost_readBTreeNodeLayout, hcsN, hresN, hcount, memoryCost_swarRankScalarProg,
-      clientState_swarRankScalarProg, clientResult_swarRankScalarProg,
-      checkLeafHitGenProg_eq_pure, memoryCost_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-    simp only [hhit.1, hhit.2, and_self, ↓reduceIte, memoryCost_bind]
-    rw [memoryCost_wordUpdateAtGenProg, clientState_wordUpdateAtGenProg,
-      clientResult_wordUpdateAtGenProg, writeNodeLayoutOpProg_eq,
+  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmc_pfx, hst_pfx, hres_pfx]
+    simp only [hhit.1, hhit.2, and_self, ↓reduceIte]
+    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_wordUpdateAtGenProg,
+      clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg, writeNodeLayoutOpProg_eq,
       memoryCost_writeBTreeNodeLayout]
 
 private theorem finishLeafInsertLayoutProg_miss_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {leafIdx q val : ℕ} {sl : BTreeSlice} {s : Memory.State}
-    (hrep : r.MemRep B.nSlice sl s.mem) (hleaf_lt : leafIdx < sl.alloc)
+    {w leafIdx q val : ℕ} {sl : BTreeSlice} {s : Memory.State}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem) (hleaf_lt : leafIdx < sl.alloc)
     (hhit : ¬ (swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
         (sl.nodes leafIdx).keysWord < metaCount (sl.nodes leafIdx).metaWord ∧
       laneGet (r.fpBits + 2) (sl.nodes leafIdx).keysWord
@@ -327,17 +313,12 @@ private theorem finishLeafInsertLayoutProg_miss_eval {r : BTreeSliceRef} {B : BT
     (Memory.spec 0).clientState s prog =
       (Memory.spec 0).clientState s (writeBTreeNodeLayoutProg ((r, leafIdx), nd')) ∧
     memoryCost prog s = 18 := by
-  have hcsN := clientState_readBTreeNodeLayout (r, leafIdx) s
-  have hresN := clientResult_readBTreeNodeLayout hleaf_lt hrep
-  have hcount : (sl.nodes leafIdx).metaWord / 2 = metaCount (sl.nodes leafIdx).metaWord := rfl
+  obtain ⟨_, hst_pfx, hres_pfx, hmc_pfx⟩ := finishLeafPrefix_eval (q := q) hv hrep hleaf_lt
   unfold finishLeafInsertLayoutProg
   dsimp only
   simp only [pure_bind]
   refine ⟨?_, ?_⟩
-  · rw [clientState_bind, hcsN, hresN, hcount, clientState_bind, clientState_swarRankScalarProg,
-      clientResult_swarRankScalarProg, clientState_bind, checkLeafHitGenProg_eq_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0), ite_eq_right hhit]
+  · rw [clientState_bind, hst_pfx, hres_pfx, ite_eq_right hhit]
     simp only [zero_ne_one, ↓reduceIte]
     rw [wordInsertOpProg, wordInsertAtGenProg_eq_pure, clientState_bind,
       StateTransitionSpec.clientState_pure (D := Memory.spec 0),
@@ -346,16 +327,9 @@ private theorem finishLeafInsertLayoutProg_miss_eval {r : BTreeSliceRef} {B : BT
       StateTransitionSpec.clientState_pure (D := Memory.spec 0),
       StateTransitionSpec.clientResult_pure (D := Memory.spec 0), writeNodeLayoutOpProg_eq]
     rfl
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [memoryCost_readBTreeNodeLayout, hcsN, hresN, hcount, memoryCost_swarRankScalarProg,
-      clientState_swarRankScalarProg, clientResult_swarRankScalarProg,
-      checkLeafHitGenProg_eq_pure, memoryCost_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0), ite_eq_right hhit]
-    simp only [zero_ne_one, ↓reduceIte, wordInsertOpProg, wordInsertAtGenProg_eq_pure,
-      memoryCost_bind, memoryCost_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0),
+  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmc_pfx, hst_pfx, hres_pfx,
+      ite_eq_right hhit]
+    simp only [zero_ne_one, ↓reduceIte, wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind,
       writeNodeLayoutOpProg_eq, memoryCost_writeBTreeNodeLayout]
 
 theorem finishLeafInsertLayoutProg_spec {isR : Bool}
@@ -384,17 +358,17 @@ theorem finishLeafInsertLayoutProg_spec {isR : Bool}
           (swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
             (sl.nodes leafIdx).keysWord) = q
   · obtain ⟨hfr, hrep', hnf, hout⟩ := finishLeaf_hit_spec hv hrep hcntL hhi hval hv_leaf hhit
-    obtain ⟨h_cs, h_mc⟩ := finishLeafInsertLayoutProg_hit_eval hrep hleaf_lt hhit
+    obtain ⟨h_cs, h_mc⟩ := finishLeafInsertLayoutProg_hit_eval hv hrep hleaf_lt hhit
     dsimp only
     rw [h_cs]
     exact ⟨hfr, h_mc, hrw, hrep', hnf, hout⟩
   · obtain ⟨hfr, hrep', hnf, hout⟩ := finishLeaf_miss_spec hv hrep hcntL hqhi hhi hval hv_leaf hhit
-    obtain ⟨h_cs, h_mc⟩ := finishLeafInsertLayoutProg_miss_eval hrep hleaf_lt hhit
+    obtain ⟨h_cs, h_mc⟩ := finishLeafInsertLayoutProg_miss_eval hv hrep hleaf_lt hhit
     dsimp only
     rw [h_cs]
     exact ⟨hfr, h_mc, hrw, hrep', hnf, hout⟩
 
-private theorem finishLeafInsert_miss_validHistory {isR : Bool}
+private theorem finishLeafInsert_miss_ft {isR : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w leafIdx cntL loL hiL q val : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
@@ -404,25 +378,23 @@ private theorem finishLeafInsert_miss_validHistory {isR : Bool}
       (.leaf leafIdx cntL)) :
     let nd := sl.nodes leafIdx
     let rk := swarRank r.fpBits (2 * r.tMin) (nd.metaWord / 2) q nd.keysWord
-    let prog := do
-      let keys' ← wordInsertOpProg (((r.fpBits + 2, rk), q), nd.keysWord)
-      let vals' ← wordInsertOpProg (((r.wValLane, rk), val), nd.valsWord)
-      writeNodeLayoutOpProg ((r, leafIdx),
-        ⟨1 + 2 * (nd.metaWord / 2 + 1), keys', vals'⟩)
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
+    Memory.FramedTriple w s (do
+      let m' ← pure (1 + 2 * (nd.metaWord / 2 + 1))
+      let k' ← wordInsertOpProg (((r.fpBits + 2, rk), q), nd.keysWord)
+      let v' ← wordInsertOpProg (((r.wValLane, rk), val), nd.valsWord)
+      writeNodeLayoutOpProg ((r, leafIdx), ⟨m', k', v'⟩)) 12 (r.nodeOwnedSet B)
+      fun _ t => Memory.WellFormed w t := by
   obtain ⟨hleaf_lt, hm'_lt, hk'_lt, hv'_lt⟩ :=
     finishLeaf_miss_bits_lt hv hcntL hqhi hhi hval hv_leaf
   dsimp only
-  rw [wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind, wordInsertOpProg,
+  rw [pure_bind, wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind, wordInsertOpProg,
     wordInsertAtGenProg_eq_pure, pure_bind, writeNodeLayoutOpProg_eq]
   have ftW := framedTriple_writeBTreeNodeLayout hv hwf hfr (hleaf_lt.trans_le hrep.1)
     (nd := ⟨mkNodeMeta true (metaCount (sl.nodes leafIdx).metaWord + 1),
       wordInsertAt (r.fpBits + 2) _ q (sl.nodes leafIdx).keysWord,
       wordInsertAt r.wValLane _ val (sl.nodes leafIdx).valsWord⟩)
     hm'_lt hk'_lt hv'_lt
-  obtain ⟨hvhW, _, _, _, _, hwf'⟩ := framedTriple_iff_realization.mp ftW
-  simpa [mkNodeMeta, metaCount] using And.intro hvhW hwf'
+  simpa [mkNodeMeta, metaCount] using ftW.mono le_rfl fun _ _ h => h.2.2
 
 theorem finishLeafInsertLayout_validHistory {isR : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w leafIdx cntL loL hiL q val : ℕ}
@@ -441,36 +413,36 @@ theorem finishLeafInsertLayout_validHistory {isR : Bool}
   dsimp only [BTreeTree.rootIdx] at hleaf_lt hm_lt hkw_cnt hk_lt
   have hcnt_eq : metaCount (sl.nodes leafIdx).metaWord = cntL := by
     rw [hv_leaf.2.1, metaCount_mkNodeMeta]
-  have ftN := framedTriple_readBTreeNodeLayout hv hfr hleaf_lt hrep
-  obtain ⟨hvhN, _, _, hresN, hcsN⟩ := framedTriple_iff_realization.mp ftN
-  unfold finishLeafInsertLayoutProg
-  dsimp only
-  rw [validHistory_bind', hcsN, hresN, clientState_bind, hcsN, hresN]
-  simp only [pure_bind, swarRankScalarProg_eq_pure, checkLeafHitGenProg_eq_pure]
-  by_cases hhit :
-      swarRank r.fpBits (2 * r.tMin) ((sl.nodes leafIdx).metaWord / 2) q
-          (sl.nodes leafIdx).keysWord < (sl.nodes leafIdx).metaWord / 2 ∧
-      laneGet (r.fpBits + 2) (sl.nodes leafIdx).keysWord
-          (swarRank r.fpBits (2 * r.tMin) ((sl.nodes leafIdx).metaWord / 2) q
-            (sl.nodes leafIdx).keysWord) = q
-  · simp only [hhit.1, hhit.2, and_self, ↓reduceIte]
-    set rk := swarRank r.fpBits (2 * r.tMin) ((sl.nodes leafIdx).metaWord / 2) q
-      (sl.nodes leafIdx).keysWord
-    have hdiv : (sl.nodes leafIdx).metaWord / 2 = cntL := hcnt_eq
-    have hrc : rk < cntL := by simpa [rk, hdiv] using hhit.1
-    have hv'_lt : wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord < 2 ^ r.wVals :=
-      btreeUpdate_nd_vals_lt hv hrc (by omega) hval hv_leaf.2.2.2.2.1
-    rw [wordUpdateAtGenProg_eq_pure, pure_bind, writeNodeLayoutOpProg_eq]
-    have ftW := framedTriple_writeBTreeNodeLayout hv hwf hfr (hleaf_lt.trans_le hrep.1)
-      (nd := ⟨(sl.nodes leafIdx).metaWord, (sl.nodes leafIdx).keysWord,
-        wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord⟩)
-      hm_lt (by simpa [hv.hwKeys] using hk_lt) hv'_lt
-    obtain ⟨hvhW, _, _, _, _, hwf'⟩ := framedTriple_iff_realization.mp ftW
-    exact ⟨⟨hvhN, hvhW⟩, hwf'⟩
-  · simp only [hhit, ↓reduceIte, zero_ne_one]
-    obtain ⟨hvhW, hwf'⟩ := finishLeafInsert_miss_validHistory hv hwf hfr hrep hcntL hqhi hhi hval
-      hv_leaf
-    exact ⟨⟨hvhN, hvhW⟩, hwf'⟩
+  have ftAll : Memory.FramedTriple w s (finishLeafInsertLayoutProg (((r, leafIdx), q), val))
+      18 (r.nodeOwnedSet B) fun _ t => Memory.WellFormed w t := by
+    unfold finishLeafInsertLayoutProg
+    dsimp only
+    rw [show (18 : ℕ) = 6 + 12 from rfl]
+    refine Memory.FramedTriple.call_eq (framedTriple_finishLeafPrefix hv hfr hrep hleaf_lt)
+      le_rfl ?_
+    dsimp only
+    rw [pure_bind]
+    by_cases hhit :
+        swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
+            (sl.nodes leafIdx).keysWord < metaCount (sl.nodes leafIdx).metaWord ∧
+        laneGet (r.fpBits + 2) (sl.nodes leafIdx).keysWord
+            (swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
+              (sl.nodes leafIdx).keysWord) = q
+    · simp only [hhit.1, hhit.2, and_self, ↓reduceIte]
+      set rk := swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
+        (sl.nodes leafIdx).keysWord
+      have hrc : rk < cntL := hcnt_eq ▸ hhit.1
+      have hv'_lt : wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord < 2 ^ r.wVals :=
+        btreeUpdate_nd_vals_lt hv hrc (by omega) hval hv_leaf.2.2.2.2.1
+      rw [wordUpdateAtGenProg_eq_pure, pure_bind, writeNodeLayoutOpProg_eq]
+      exact (framedTriple_writeBTreeNodeLayout hv hwf hfr (hleaf_lt.trans_le hrep.1)
+        (nd := ⟨(sl.nodes leafIdx).metaWord, (sl.nodes leafIdx).keysWord,
+          wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord⟩)
+        hm_lt (by simpa [hv.hwKeys] using hk_lt) hv'_lt).mono le_rfl fun _ _ h => h.2.2
+    · simp only [hhit, ↓reduceIte, zero_ne_one]
+      exact finishLeafInsert_miss_ft hv hwf hfr hrep hcntL hqhi hhi hval hv_leaf
+  obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp ftAll
+  exact ⟨hvh, hwf'⟩
 
 private theorem finishLeaf_realize_pre {isR : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w leafIdx cntL loL hiL q val : ℕ}
@@ -511,18 +483,22 @@ private theorem finishLeaf_realize_pre {isR : Bool}
     ⟨cntL, hr_le, (Nat.mul_le_mul_right _ hcnt1_le).trans_lt hv.h2val, hval,
       hv_leaf.2.2.2.2.1⟩⟩
 
-theorem realizesBounded_finishLeafInsertLayout :
-    RealizesBounded .exact finishLeafInsertLayoutProg
-      (encode (α := ((BTreeSliceRef × ℕ) × ℕ) × ℕ)) (encode (α := Unit))
-      FinishLeafLayoutPre (fun _ _ => 0) := by
-  unfold finishLeafInsertLayoutProg
+private theorem realizesBounded_finishLeafPrefix :
+    RealizesBounded .exact finishLeafPrefixProg
+      (encode (α := (BTreeSliceRef × ℕ) × ℕ)) (encode (α := BTreeNode × ℕ × ℕ))
+      (fun w ((r, leafIdx), q) s =>
+        ∃ B sl isR cntL loL hiL mf,
+          r.Valid B w ∧ r.MemRep B.nSlice sl s.mem ∧
+          cntL < 2 * r.tMin - 1 ∧ q ≤ hiL ∧ hiL < 2 ^ r.fpBits ∧
+          ValidSubtree isR r.fpBits r.wValLane r.tMin sl.alloc sl.nodes loL hiL mf
+            (.leaf leafIdx cntL))
+      (fun _ _ => 0) := by
+  unfold finishLeafPrefixProg
   realize [realizesBounded_readBTreeNodeLayout, realizesBounded_swarRankScalar,
-    realizesBounded_checkLeafHitGen, realizesBounded_wordUpdateAtGen,
-    realizesBounded_wordInsertOp, realizesBounded_writeNodeLayoutOp]
+    realizesBounded_checkLeafHitGen]
   all_goals
-    rcases d with ⟨⟨⟨r, leafIdx⟩, q⟩, val⟩
-    obtain ⟨B, sl, isR, cntL, loL, hiL, mf,
-      hv, hrep, hcntL, hqhi, hhi, hval, hv_leaf⟩ := h
+    rcases d with ⟨⟨r, leafIdx⟩, q⟩
+    obtain ⟨B, sl, isR, cntL, loL, hiL, mf, hv, hrep, hcntL, hqhi, hhi, hv_leaf⟩ := h
     rcases hv.hwEq with rfl
     have ht := hv.htMin
     obtain ⟨hleaf_lt, _, _, hkw_cnt, _, _, hlanes⟩ :=
@@ -534,33 +510,79 @@ theorem realizesBounded_finishLeafInsertLayout :
     have hkw_lt : 2 * r.tMin * (r.fpBits + 2) < r.w := hv.hwKeys ▸ hv.wKeys_lt
     simp only [clientState_readBTreeNodeLayout (r, leafIdx) s,
       clientResult_readBTreeNodeLayout hleaf_lt hrep, hdiv_L] at *
+    first
+    | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
+    | exact (by decide : (2 : ℕ) ≠ 0)
+    | exact (hv.twentyfour_le_w.trans' (by decide) : 1 < r.w)
+    | exact hv.two_lt_pow_w
+    | exact (by omega : 2 ≤ r.tMin)
+    | exact hv.h4key
+    | exact (Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt
+    | exact ((Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt).trans Nat.lt_two_pow_self
+    | exact (by omega : cntL < 2 * r.tMin)
+    | exact hqhi.trans_lt hhi
+    | exact hcnt_eq_L ▸ hkw_cnt
+    | exact hcnt_eq_L ▸ hlanes
+    | (have hr_le := swarRank_le_cnt (by omega) hv.hkeyCap (hqhi.trans_lt hhi)
+          (hcnt_eq_L ▸ hkw_cnt) (hcnt_eq_L ▸ hlanes)
+       have hprod : Fits r.w (swarRank r.fpBits (2 * r.tMin) cntL q
+           (sl.nodes leafIdx).keysWord * (r.fpBits + 2)) :=
+         ((Nat.mul_le_mul_right _ (hr_le.trans (by omega : cntL ≤ 2 * r.tMin))).trans_lt
+           hkw_lt).trans Nat.lt_two_pow_self
+       rw [swarRankScalarProg_eq_pure,
+         StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+       exact hprod)
+
+theorem realizesBounded_finishLeafInsertLayout :
+    RealizesBounded .exact finishLeafInsertLayoutProg
+      (encode (α := ((BTreeSliceRef × ℕ) × ℕ) × ℕ)) (encode (α := Unit))
+      FinishLeafLayoutPre (fun _ _ => 0) := by
+  unfold finishLeafInsertLayoutProg
+  realize [realizesBounded_finishLeafPrefix, realizesBounded_wordUpdateAtGen,
+    realizesBounded_wordInsertOp, realizesBounded_writeNodeLayoutOp]
+  all_goals
+    rcases d with ⟨⟨⟨r, leafIdx⟩, q⟩, val⟩
+    obtain ⟨B, sl, isR, cntL, loL, hiL, mf, hv, hrep, hcntL, hqhi, hhi, hval, hv_leaf⟩ := h
+    rcases hv.hwEq with rfl
+    have ht := hv.htMin
+    have hleaf_lt : leafIdx < sl.alloc := hv_leaf.1
+    have hkw_lt : 2 * r.tMin * (r.fpBits + 2) < r.w := hv.hwKeys ▸ hv.wKeys_lt
     try first
-      | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
-      | exact (by decide : (2 : ℕ) ≠ 0)
-      | exact (hv.twentyfour_le_w.trans' (by decide) : 1 < r.w)
+      | exact ⟨B, sl, isR, cntL, loL, hiL, mf, hv, hrep, hcntL, hqhi, hhi, hv_leaf⟩
       | exact hv.one_lt_pow_w
       | exact hv.two_lt_pow_w
-      | exact (by omega : 2 ≤ r.tMin)
-      | exact hv.h4key
-      | exact (Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt
-      | exact ((Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt).trans Nat.lt_two_pow_self
-      | exact (by omega : cntL < 2 * r.tMin)
-      | exact hqhi.trans_lt hhi
-      | exact hcnt_eq_L ▸ hkw_cnt
-      | exact hcnt_eq_L ▸ hlanes
-      | exact (Nat.lt_trans (by omega : cntL + 1 < 4 * r.tMin) hv.four_tMin_lt).trans
+      | exact (by decide : (2 : ℕ) ≠ 0)
+      | exact ((Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * r.tMin)).trans_lt hkw_lt).trans
           Nat.lt_two_pow_self
-      | exact ((Nat.lt_trans (by omega : 1 + 2 * (cntL + 1) < 4 * r.tMin) hv.four_tMin_lt).trans
-          Nat.lt_two_pow_self)
   all_goals
+    obtain ⟨_, hst_pfx, hres_pfx, _⟩ := finishLeafPrefix_eval (q := q) hv hrep hleaf_lt
+    dsimp only at *
+    try rw [hres_pfx]
+    try dsimp only
+    have hcnt_eq_L : metaCount (sl.nodes leafIdx).metaWord = cntL := by
+      rw [hv_leaf.2.1, metaCount_mkNodeMeta]
+    have hdiv_L : (sl.nodes leafIdx).metaWord / 2 = cntL := hcnt_eq_L
+    try rw [hdiv_L]
+    try rw [hcnt_eq_L]
     have hns : 1 ≤ B.nSlice := Nat.le_of_lt_succ (by
       have := hrep.1
       omega)
-    obtain ⟨g1, g2, g3, g4⟩ := finishLeaf_realize_pre hv hns hcntL hqhi hhi hval hv_leaf
-    simp only [swarRankScalarProg_eq_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0)] at *
-    first | exact g1 | exact g2 (checkLeafHit_eq_one_imp_lt _ _ hc) | exact g3 | exact g4
+    obtain ⟨_, g2, g3, g4⟩ := finishLeaf_realize_pre hv hns hcntL hqhi hhi hval hv_leaf
+    first
+    | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
+    | exact (Nat.lt_trans (by omega : cntL + 1 < 4 * r.tMin) hv.four_tMin_lt).trans
+        Nat.lt_two_pow_self
+    | exact ((Nat.lt_trans (by omega : 1 + 2 * (cntL + 1) < 4 * r.tMin) hv.four_tMin_lt).trans
+        Nat.lt_two_pow_self)
+    | exact g3
+    | exact g4
+    | (erw [hres_pfx] at hc
+       dsimp only at hc
+       rw [hcnt_eq_L] at hc
+       apply g2
+       split at hc
+       · exact ‹_ ∧ _›.1
+       · contradiction)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
