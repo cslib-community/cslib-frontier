@@ -114,7 +114,7 @@ canonical-code guard. FAIL and noncanonical labels never initialize a replay sta
 theorem load_label_ofFn (e : Q ≃ Fin s) (N b positive negative : ℕ) [NeZero b]
     (bits : Cslib.BitString (Encoding.width k s b)) (J : Option (Fin k) → ℤ)
     (hinput : J none = (positive : ℤ) - negative) :
-    Label.load e (N, b, (positive, negative), List.ofFn bits) =
+    Label.load e ⟨N, b, (positive, negative), List.ofFn bits⟩ =
       (decodeChecked (Encoding.encode e) (Encoding.decode e) bits).map
         (loadView N b J) := by
   have hd := Encoding.NativeChecked.parse_ofFn e b bits
