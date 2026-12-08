@@ -22,14 +22,22 @@ next-free address must fit even for an empty input; this is not a width-zero ini
 
 ## Main definitions
 
-* `Realization.stripRand`: replaces unreachable `.rand` instructions with no-op register copies so
-  a deterministic `Program B r` satisfies `Program.IsRandFree`.
+* `Realization.stripRand`: replaces `.rand` instructions in a flat `Program B r` with no-op
+  register copies so already successful deterministic runs transfer to a `Program.IsRandFree`
+  program.
+* `Realization.stripRandCode`: replaces `.rand` nodes in structured `Code B r` with `.skip` so
+  already successful deterministic runs transfer to a `Code.IsRandFree` program.
 
 ## Main results
 
 * `Realization.isRandFree_stripRand`, `Realization.not_readsWidth_stripRand`,
   `Realization.step_stripRand_of_halt`, `Realization.runs_stripRand`: `stripRand` produces a
-  rand-free program preserving `¬ReadsWidth`, halting steps, and deterministic `Runs`.
+  rand-free flat program preserving `¬ReadsWidth`, halting steps, and already successful
+  deterministic `Runs`.
+* `Realization.isRandFree_stripRandCode`, `Realization.not_readsWidth_stripRandCode`,
+  `Realization.exec_stripRandCode`, `Realization.execWithin_stripRandCode`: `stripRandCode`
+  produces a rand-free structured program preserving `¬ReadsWidth` and already successful
+  deterministic `Exec` and `ExecWithin` runs.
 * `Realizes.exists_standard_init_program_state_from_words`: one flat program for independent
   raw memory and register arguments, related by their input prefix.
 * `Realizes.exists_standard_basis_init_program_state_from_words`: standard-basis width-blind
@@ -93,7 +101,7 @@ theorem step_stripRand_of_halt {B : Basis} {r w v : ℕ} {p : Program B r} {s : 
     (h : step w p s = .halt v) : step w (stripRand p) s = .halt v := by
   rw [step_stripRand_of_ne_fault (by rw [h]; exact nofun), h]
 
-/-- Deterministic `Runs` of `p` transfer unchanged to `stripRand p`. -/
+/-- Already successful deterministic `Runs` of `p` transfer unchanged to `stripRand p`. -/
 theorem runs_stripRand {B : Basis} {r w : ℕ} {p : Program B r}
     {s t : State r} {m : ℕ} (h : Runs w p s t m) : Runs w (stripRand p) s t m := by
   induction h with
@@ -101,6 +109,67 @@ theorem runs_stripRand {B : Basis} {r w : ℕ} {p : Program B r}
   | tail _ _ _ _ hstep ih =>
     unfold Next at hstep
     exact .tail _ _ _ _ ih ((step_stripRand_of_ne_fault (by rw [hstep]; exact nofun)).trans hstep)
+
+/-- Replace `.rand` nodes in structured `Code B r` with `.skip`, yielding a `Code.IsRandFree`
+program that preserves `¬Code.ReadsWidth` and every already successful deterministic `Exec` /
+`ExecWithin` run. Runs of `c` that would reach `.rand` (and therefore fault under deterministic
+`Exec`) instead execute `.skip`, so transfer holds in the forward direction from successful
+deterministic runs. -/
+def stripRandCode {B : Basis} {r : ℕ} : Code B r → Code B r
+  | .skip => .skip
+  | .op o => .op o
+  | .rand _ _ => .skip
+  | .seq c₁ c₂ => .seq (stripRandCode c₁) (stripRandCode c₂)
+  | .branch cond c₁ c₂ => .branch cond (stripRandCode c₁) (stripRandCode c₂)
+  | .loop cond body => .loop cond (stripRandCode body)
+  | .loopUntil cond body => .loopUntil cond (stripRandCode body)
+
+/-- `stripRandCode c` contains no `.rand` nodes. -/
+theorem isRandFree_stripRandCode {B : Basis} {r : ℕ} (c : Code B r) :
+    (stripRandCode c).IsRandFree := by
+  induction c using Code.induct with
+  | skip | op | rand => trivial
+  | seq _ _ ih1 ih2 => exact ⟨ih1, ih2⟩
+  | branch _ _ _ ih1 ih2 => exact ⟨ih1, ih2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
+
+/-- `stripRandCode` preserves width-blindness (`¬Code.ReadsWidth`). -/
+theorem not_readsWidth_stripRandCode {B : Basis} {r : ℕ} {c : Code B r} (h : ¬c.ReadsWidth) :
+    ¬(stripRandCode c).ReadsWidth := by
+  induction c using Code.induct with
+  | skip | rand => simp [stripRandCode, Code.ReadsWidth]
+  | op _ => simpa [stripRandCode, Code.ReadsWidth] using h
+  | seq _ _ ih1 ih2 =>
+    simp only [stripRandCode, Code.ReadsWidth, not_or] at h ⊢
+    exact ⟨ih1 h.1, ih2 h.2⟩
+  | branch _ _ _ ih1 ih2 =>
+    simp only [stripRandCode, Code.ReadsWidth, not_or] at h ⊢
+    exact ⟨ih1 h.1, ih2 h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih =>
+    simp only [stripRandCode, Code.ReadsWidth] at h ⊢
+    exact ih h
+
+/-- Already successful deterministic `Exec` runs of `c` (which cannot execute `.rand`) transfer
+verbatim to `stripRandCode c`. -/
+theorem exec_stripRandCode {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
+    (h : Exec w c x y n) : Exec w (stripRandCode c) x y n := by
+  induction h with
+  | skip => exact .skip
+  | op ho => exact Exec.op ho
+  | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
+  | branch_pos hc _ ih => exact .branch_pos hc ih
+  | branch_neg hc _ ih => exact .branch_neg hc ih
+  | loop_exit hc => exact .loop_exit hc
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
+  | loopUntil_exit hc => exact .loopUntil_exit hc
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
+
+/-- Already successful deterministic `ExecWithin` runs of `c` transfer verbatim to
+`stripRandCode c`. -/
+theorem execWithin_stripRandCode {B : Basis} {r w T : ℕ} {c : Code B r} {x y : Data r}
+    (h : ExecWithin w c x y T) : ExecWithin w (stripRandCode c) x y T :=
+  let ⟨n, hn, he⟩ := h
+  ⟨n, hn, exec_stripRandCode he⟩
 
 private abbrev registers (k l n : ℕ) : ℕ := 1 + (k + (l + n + 1))
 

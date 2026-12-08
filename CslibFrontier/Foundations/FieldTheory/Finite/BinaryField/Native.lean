@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
@@ -344,25 +344,66 @@ def binaryTable (f : Byte × Byte → Byte) :
     MultiTapeMachine 0 Bool (BinaryControl ⊕ RewindState) Empty Id :=
   (binaryCoreTable f).seq (MultiTapeMachine.rewindInput Bool)
 
-private def binaryCfg (input : List Bool) (state : Option BinaryControl)
-    (position : Fin (input.length + 2)) (output : List Bool) :
-    Cfg 0 Bool BinaryControl input :=
+private def zeroTapeCfg {S : Type*} (input : List Bool) (state : Option S)
+    (position : Fin (input.length + 2)) (output : List Bool) : Cfg 0 Bool S input :=
   { state := state
     inputPos := position
     workTapes := fun i => Fin.elim0 i
     workTapePos := fun i => Fin.elim0 i
     output := output }
 
+private theorem step_zeroTapeCfg {S : Type*} (q₀ : S)
+    (action : S → Option Bool → Action 0 Bool S) (input : List Bool) (state : S)
+    (position : Fin (input.length + 2)) (output : List Bool) :
+    (MultiTapeMachine.ofTr q₀ (fun s sym _ => action s sym)).toTM.step
+        (zeroTapeCfg input (some state) position output) =
+      let act := action state (inputAt input position.val)
+      zeroTapeCfg input act.state (moveInputPos position act.inputTape)
+        (output ++ act.output.toList) := by
+  rw [MultiTapeTM.step_of_state rfl, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr,
+    Cfg.inputSymbol_eq_inputAt]
+  apply Cfg.ext_zero_tapes <;> rfl
+
+/-- Generic tidy-rewind witness for any zero-work-tape core machine that halts at `pos` after
+`coreTime` steps. -/
+private theorem computesTidily_seq_rewind_of_iterate {S : Type}
+    (core : MultiTapeMachine 0 Bool S Empty Id) (q₀ : S) (input output : List Bool)
+    (coreTime totalTime : ℕ) (pos : Fin (input.length + 2))
+    (hq₀ : core.toTM.q₀ = q₀)
+    (hstep : core.toTM.step^[coreTime]
+        (zeroTapeCfg input (some q₀) ⟨1, by omega⟩ []) =
+      zeroTapeCfg input none pos output)
+    (htime : coreTime + (pos.val - 1 + 2) = totalTime) :
+    (core.seq (MultiTapeMachine.rewindInput Bool)).toTM.ComputesTidilyInTimeAndSpace
+      input output totalTime 0 := by
+  let start := core.toTM.initCfg input
+  let path := MultiTapeNTM.RunPath.ofDeterministic core.toTM start coreTime
+  have hstart : start = zeroTapeCfg input (some q₀) ⟨1, by omega⟩ [] := by
+    apply Cfg.ext_zero_tapes
+    · exact congrArg some hq₀
+    · rfl
+    · rfl
+  have hlast : path.last = zeroTapeCfg input none pos output := by
+    rw [MultiTapeTM.runPath_last_eq_runFrom]
+    change core.toTM.step^[coreTime] start = _
+    rw [hstart]
+    exact hstep
+  have htidy := computesTidily_seq_explicitRewind_of_runPath (path := path)
+    (show path.head = wordsCfg input (some core.toTM.q₀) (fun _ => []) [] from
+      core.toTM.initCfg_eq_wordsCfg input)
+    (show path.last.Halted by rw [hlast]; rfl)
+  rw [hlast, show path.time = coreTime from rfl] at htidy
+  dsimp only [zeroTapeCfg] at htidy
+  rw [htime] at htidy
+  simpa only [MultiTapeMachine.toTM_seq] using htidy
+
 private theorem step_binaryCfg (f : Byte × Byte → Byte) (input : List Bool)
     (state : BinaryControl) (position : Fin (input.length + 2)) (output : List Bool) :
-    (binaryCoreTable f).toTM.step (binaryCfg input (some state) position output) =
+    (binaryCoreTable f).toTM.step (zeroTapeCfg input (some state) position output) =
       let action := binaryAction f state (inputAt input position.val)
-      binaryCfg input action.state (moveInputPos position action.inputTape)
-        (output ++ action.output.toList) := by
-  rw [MultiTapeTM.step_of_state rfl, binaryCoreTable, MultiTapeMachine.toTM_ofTr,
-    MultiTapeTM.tr_ofTr]
-  rw [Cfg.inputSymbol_eq_inputAt]
-  apply Cfg.ext_zero_tapes <;> rfl
+      zeroTapeCfg input action.state (moveInputPos position action.inputTape)
+        (output ++ action.output.toList) :=
+  step_zeroTapeCfg _ (binaryAction f) input state position output
 
 private abbrev zeroWord : BitString 8 := fun _ => false
 
@@ -388,9 +429,9 @@ private theorem loadedWord_eq (a : Byte) :
 
 private theorem readLeft_eight (f : Byte × Byte → Byte) (input : Byte × Byte) :
     (binaryCoreTable f).toTM.step^[8]
-        (binaryCfg (pairBits input) (some (.left ⟨0, by omega⟩ zeroWord))
+        (zeroTapeCfg (pairBits input) (some (.left ⟨0, by omega⟩ zeroWord))
           ⟨1, by simp⟩ []) =
-      binaryCfg (pairBits input)
+      zeroTapeCfg (pairBits input)
         (some (.right ((BitString.equivFin 8).symm input.1) ⟨0, by omega⟩ zeroWord))
         ⟨9, by simp⟩ [] := by
   norm_num [Function.iterate_succ_apply', step_binaryCfg, binaryAction, pairBits, bits,
@@ -400,10 +441,10 @@ private theorem readLeft_eight (f : Byte × Byte → Byte) (input : Byte × Byte
 private theorem readRight_eight (f : Byte × Byte → Byte) (input : Byte × Byte) :
     let result := (BitString.equivFin 8).symm (f input)
     (binaryCoreTable f).toTM.step^[8]
-        (binaryCfg (pairBits input)
+        (zeroTapeCfg (pairBits input)
           (some (.right ((BitString.equivFin 8).symm input.1) ⟨0, by omega⟩ zeroWord))
           ⟨9, by simp⟩ []) =
-      binaryCfg (pairBits input) (some (.emit result ⟨1, by omega⟩)) ⟨17, by simp⟩
+      zeroTapeCfg (pairBits input) (some (.emit result ⟨1, by omega⟩)) ⟨17, by simp⟩
         [result ⟨0, by omega⟩] := by
   norm_num [Function.iterate_succ_apply', step_binaryCfg, binaryAction, pairBits, bits,
     lowBits_eq_ofFn_equivFin_symm, Function.update, inputAt, moveInputPos, zeroWord,
@@ -412,38 +453,21 @@ private theorem readRight_eight (f : Byte × Byte → Byte) (input : Byte × Byt
 private theorem emitRemaining_seven (f : Byte × Byte → Byte) (input : Byte × Byte) :
     let result := (BitString.equivFin 8).symm (f input)
     (binaryCoreTable f).toTM.step^[7]
-        (binaryCfg (pairBits input) (some (.emit result ⟨1, by omega⟩)) ⟨17, by simp⟩
+        (zeroTapeCfg (pairBits input) (some (.emit result ⟨1, by omega⟩)) ⟨17, by simp⟩
           [result ⟨0, by omega⟩]) =
-      binaryCfg (pairBits input) none ⟨17, by simp⟩ (List.ofFn result) := by
+      zeroTapeCfg (pairBits input) none ⟨17, by simp⟩ (List.ofFn result) := by
   norm_num [Function.iterate_succ_apply', step_binaryCfg, binaryAction, moveInputPos,
     List.ofFn_succ]
 
 /-- Private tidy witness for the retained binary byte table. -/
 private theorem computesTidily_binaryTable (f : Byte × Byte → Byte) (input : Byte × Byte) :
     (binaryTable f).toTM.ComputesTidilyInTimeAndSpace
-      (pairBits input) (bits (f input)) 41 0 := by
-  let start := (binaryCoreTable f).toTM.initCfg (pairBits input)
-  let path := MultiTapeNTM.RunPath.ofDeterministic (binaryCoreTable f).toTM start 23
-  have hstart : start =
-      binaryCfg (pairBits input) (some (.left ⟨0, by omega⟩ zeroWord)) ⟨1, by simp⟩ [] := by
-    apply Cfg.ext_zero_tapes <;> rfl
-  have hlast : path.last =
-      binaryCfg (pairBits input) none ⟨17, by simp⟩
-        (List.ofFn ((BitString.equivFin 8).symm (f input))) := by
-    rw [MultiTapeTM.runPath_last_eq_runFrom]
-    change (binaryCoreTable f).toTM.step^[23] start = _
-    rw [hstart, show 23 = 7 + (8 + 8) by omega, Function.iterate_add_apply,
-      Function.iterate_add_apply, readLeft_eight, readRight_eight, emitRemaining_seven]
-  have htidy := computesTidily_seq_explicitRewind_of_runPath (path := path)
-    (show path.head = wordsCfg (pairBits input)
-        (some (binaryCoreTable f).toTM.q₀) (fun _ => []) [] by
-      change start = _
-      exact (binaryCoreTable f).toTM.initCfg_eq_wordsCfg (pairBits input))
-    (show path.last.Halted by rw [hlast]; rfl)
-  rw [hlast] at htidy
-  rw [show path.time = 23 by rfl] at htidy
-  simpa [binaryTable, MultiTapeMachine.toTM_seq, binaryCfg, bits,
-    lowBits_eq_ofFn_equivFin_symm] using htidy
+      (pairBits input) (bits (f input)) 41 0 :=
+  computesTidily_seq_rewind_of_iterate (binaryCoreTable f) (.left ⟨0, by omega⟩ zeroWord)
+    (pairBits input) (bits (f input)) 23 41 ⟨17, by simp⟩ rfl (by
+      rw [show 23 = 7 + (8 + 8) by omega, Function.iterate_add_apply,
+        Function.iterate_add_apply, readLeft_eight, readRight_eight, emitRemaining_seven]
+      simp only [bits, lowBits_eq_ofFn_equivFin_symm]) (by simp)
 
 /-- The retained binary byte table consumes sixteen input bits, emits eight result bits, uses no
 work tape and halts within forty-one steps. -/
@@ -556,32 +580,20 @@ def unaryTable (f : Byte → Byte) :
     MultiTapeMachine 0 Bool (UnaryControl ⊕ RewindState) Empty Id :=
   (unaryCoreTable f).seq (MultiTapeMachine.rewindInput Bool)
 
-private def unaryCfg (input : List Bool) (state : Option UnaryControl)
-    (position : Fin (input.length + 2)) (output : List Bool) :
-    Cfg 0 Bool UnaryControl input :=
-  { state := state
-    inputPos := position
-    workTapes := fun i => Fin.elim0 i
-    workTapePos := fun i => Fin.elim0 i
-    output := output }
-
 private theorem step_unaryCfg (f : Byte → Byte) (input : List Bool)
     (state : UnaryControl) (position : Fin (input.length + 2)) (output : List Bool) :
-    (unaryCoreTable f).toTM.step (unaryCfg input (some state) position output) =
+    (unaryCoreTable f).toTM.step (zeroTapeCfg input (some state) position output) =
       let action := unaryAction f state (inputAt input position.val)
-      unaryCfg input action.state (moveInputPos position action.inputTape)
-        (output ++ action.output.toList) := by
-  rw [MultiTapeTM.step_of_state rfl, unaryCoreTable, MultiTapeMachine.toTM_ofTr,
-    MultiTapeTM.tr_ofTr]
-  rw [Cfg.inputSymbol_eq_inputAt]
-  apply Cfg.ext_zero_tapes <;> rfl
+      zeroTapeCfg input action.state (moveInputPos position action.inputTape)
+        (output ++ action.output.toList) :=
+  step_zeroTapeCfg _ (unaryAction f) input state position output
 
 private theorem unary_read_eight (f : Byte → Byte) (input : Byte) :
     let result := (BitString.equivFin 8).symm (f input)
     (unaryCoreTable f).toTM.step^[8]
-        (unaryCfg (bits input) (some (.read ⟨0, by omega⟩ zeroWord))
+        (zeroTapeCfg (bits input) (some (.read ⟨0, by omega⟩ zeroWord))
           ⟨1, by simp⟩ []) =
-      unaryCfg (bits input) (some (.emit result ⟨1, by omega⟩)) ⟨9, by simp⟩
+      zeroTapeCfg (bits input) (some (.emit result ⟨1, by omega⟩)) ⟨9, by simp⟩
         [result ⟨0, by omega⟩] := by
   norm_num [Function.iterate_succ_apply', step_unaryCfg, unaryAction, bits,
     lowBits_eq_ofFn_equivFin_symm, Function.update, inputAt, moveInputPos, zeroWord,
@@ -590,37 +602,20 @@ private theorem unary_read_eight (f : Byte → Byte) (input : Byte) :
 private theorem unary_emitRemaining_seven (f : Byte → Byte) (input : Byte) :
     let result := (BitString.equivFin 8).symm (f input)
     (unaryCoreTable f).toTM.step^[7]
-        (unaryCfg (bits input) (some (.emit result ⟨1, by omega⟩)) ⟨9, by simp⟩
+        (zeroTapeCfg (bits input) (some (.emit result ⟨1, by omega⟩)) ⟨9, by simp⟩
           [result ⟨0, by omega⟩]) =
-      unaryCfg (bits input) none ⟨9, by simp⟩ (List.ofFn result) := by
+      zeroTapeCfg (bits input) none ⟨9, by simp⟩ (List.ofFn result) := by
   norm_num [Function.iterate_succ_apply', step_unaryCfg, unaryAction, moveInputPos,
     List.ofFn_succ]
 
 /-- Private tidy witness for the retained unary byte table. -/
 private theorem computesTidily_unaryTable (f : Byte → Byte) (input : Byte) :
-    (unaryTable f).toTM.ComputesTidilyInTimeAndSpace (bits input) (bits (f input)) 25 0 := by
-  let start := (unaryCoreTable f).toTM.initCfg (bits input)
-  let path := MultiTapeNTM.RunPath.ofDeterministic (unaryCoreTable f).toTM start 15
-  have hstart : start =
-      unaryCfg (bits input) (some (.read ⟨0, by omega⟩ zeroWord)) ⟨1, by simp⟩ [] := by
-    apply Cfg.ext_zero_tapes <;> rfl
-  have hlast : path.last =
-      unaryCfg (bits input) none ⟨9, by simp⟩
-        (List.ofFn ((BitString.equivFin 8).symm (f input))) := by
-    rw [MultiTapeTM.runPath_last_eq_runFrom]
-    change (unaryCoreTable f).toTM.step^[15] start = _
-    rw [hstart, show 15 = 7 + 8 by omega, Function.iterate_add_apply,
-      unary_read_eight, unary_emitRemaining_seven]
-  have htidy := computesTidily_seq_explicitRewind_of_runPath (path := path)
-    (show path.head = wordsCfg (bits input)
-        (some (unaryCoreTable f).toTM.q₀) (fun _ => []) [] by
-      change start = _
-      exact (unaryCoreTable f).toTM.initCfg_eq_wordsCfg (bits input))
-    (show path.last.Halted by rw [hlast]; rfl)
-  rw [hlast] at htidy
-  rw [show path.time = 15 by rfl] at htidy
-  simpa [unaryTable, MultiTapeMachine.toTM_seq, unaryCfg, bits,
-    lowBits_eq_ofFn_equivFin_symm] using htidy
+    (unaryTable f).toTM.ComputesTidilyInTimeAndSpace (bits input) (bits (f input)) 25 0 :=
+  computesTidily_seq_rewind_of_iterate (unaryCoreTable f) (.read ⟨0, by omega⟩ zeroWord)
+    (bits input) (bits (f input)) 15 25 ⟨9, by simp⟩ rfl (by
+      rw [show 15 = 7 + 8 by omega, Function.iterate_add_apply,
+        unary_read_eight, unary_emitRemaining_seven]
+      simp only [bits, lowBits_eq_ofFn_equivFin_symm]) (by simp)
 
 /-- A retained unary byte table consumes eight bits, emits eight bits, uses no work tape and
 halts within twenty-five steps. -/
@@ -741,30 +736,19 @@ private def powCoreTable : MultiTapeMachine 0 Bool PowControl Empty Id :=
 def powTable : MultiTapeMachine 0 Bool (PowControl ⊕ RewindState) Empty Id :=
   powCoreTable.seq (MultiTapeMachine.rewindInput Bool)
 
-private def powCfg (input : List Bool) (state : Option PowControl)
-    (position : Fin (input.length + 2)) (output : List Bool) : Cfg 0 Bool PowControl input :=
-  { state := state
-    inputPos := position
-    workTapes := fun i => Fin.elim0 i
-    workTapePos := fun i => Fin.elim0 i
-    output := output }
-
 private theorem step_powCfg (input : List Bool) (state : PowControl)
     (position : Fin (input.length + 2)) (output : List Bool) :
-    powCoreTable.toTM.step (powCfg input (some state) position output) =
+    powCoreTable.toTM.step (zeroTapeCfg input (some state) position output) =
       let action := powAction state (inputAt input position.val)
-      powCfg input action.state (moveInputPos position action.inputTape)
-        (output ++ action.output.toList) := by
-  rw [MultiTapeTM.step_of_state rfl, powCoreTable, MultiTapeMachine.toTM_ofTr,
-    MultiTapeTM.tr_ofTr]
-  rw [Cfg.inputSymbol_eq_inputAt]
-  apply Cfg.ext_zero_tapes <;> rfl
+      zeroTapeCfg input action.state (moveInputPos position action.inputTape)
+        (output ++ action.output.toList) :=
+  step_zeroTapeCfg _ powAction input state position output
 
 private theorem pow_readBase_eight (input : Byte × ℕ) :
     powCoreTable.toTM.step^[8]
-        (powCfg (powBits input) (some (.base ⟨0, by omega⟩ zeroWord))
+        (zeroTapeCfg (powBits input) (some (.base ⟨0, by omega⟩ zeroWord))
           ⟨1, by simp⟩ []) =
-      powCfg (powBits input)
+      zeroTapeCfg (powBits input)
         (some (.exponent (input.1, ⟨1, by norm_num⟩)))
         ⟨9, by rw [length_powBits]; omega⟩ [] := by
   norm_num [Function.iterate_succ_apply', step_powCfg, powAction, powBits, bits,
@@ -774,10 +758,10 @@ private theorem pow_readBase_eight (input : Byte × ℕ) :
 private theorem pow_scan_prefix (input : Byte × ℕ) (r : ℕ)
     (hr : r ≤ input.2.bits.length) :
     powCoreTable.toTM.step^[r]
-        (powCfg (powBits input)
+        (zeroTapeCfg (powBits input)
           (some (.exponent (input.1, ⟨1, by norm_num⟩)))
           ⟨9, by rw [length_powBits]; omega⟩ []) =
-      powCfg (powBits input)
+      zeroTapeCfg (powBits input)
         (some (.exponent ((input.2.bits.take r).foldl powStep
           (input.1, ⟨1, by norm_num⟩)))) ⟨9 + r, by simp [powBits]; omega⟩ [] := by
   induction r with
@@ -793,8 +777,8 @@ private theorem pow_scan_prefix (input : Byte × ℕ) (r : ℕ)
       simp only [powAction, hsymbol, Option.toList_none, List.append_nil]
       rw [List.take_succ_eq_append_getElem hrlt, List.foldl_append,
         List.foldl_cons, List.foldl_nil]
-      apply congrArg (fun position => powCfg (powBits input)
-        (some (.exponent (powStep ((input.2.bits.take r).foldl powStep
+      apply congrArg (fun position => zeroTapeCfg (powBits input)
+        (some (PowControl.exponent (powStep ((input.2.bits.take r).foldl powStep
           (input.1, ⟨1, by norm_num⟩)) input.2.bits[r]))) position [])
       apply Fin.ext
       rw [val_moveInputPos_eq_moveInputPosNat]
@@ -803,17 +787,17 @@ private theorem pow_scan_prefix (input : Byte × ℕ) (r : ℕ)
 
 private theorem pow_scan_all (input : Byte × ℕ) :
     powCoreTable.toTM.step^[input.2.bits.length]
-        (powCfg (powBits input)
+        (zeroTapeCfg (powBits input)
           (some (.exponent (input.1, ⟨1, by norm_num⟩)))
           ⟨9, by rw [length_powBits]; omega⟩ []) =
-      powCfg (powBits input)
+      zeroTapeCfg (powBits input)
         (some (.exponent (input.2.bits.foldl powStep
           (input.1, ⟨1, by norm_num⟩))))
         ⟨(powBits input).length + 1, by omega⟩ [] := by
   convert pow_scan_prefix input input.2.bits.length le_rfl using 1
   rw [List.take_of_length_le le_rfl]
-  apply congrArg (fun position => powCfg (powBits input)
-    (some (.exponent (input.2.bits.foldl powStep
+  apply congrArg (fun position => zeroTapeCfg (powBits input)
+    (some (PowControl.exponent (input.2.bits.foldl powStep
       (input.1, ⟨1, by norm_num⟩)))) position [])
   apply Fin.ext
   change (powBits input).length + 1 = 9 + input.2.bits.length
@@ -822,12 +806,12 @@ private theorem pow_scan_all (input : Byte × ℕ) :
 
 private theorem step_pow_emit (input : List Bool) (result : BitString 8)
     (index : Fin 8) (position : Fin (input.length + 2)) (output : List Bool) :
-    powCoreTable.toTM.step (powCfg input (some (.emit result index)) position output) =
+    powCoreTable.toTM.step (zeroTapeCfg input (some (.emit result index)) position output) =
       if h : index.val + 1 < 8 then
-        powCfg input (some (.emit result ⟨index.val + 1, h⟩)) position
+        zeroTapeCfg input (some (.emit result ⟨index.val + 1, h⟩)) position
           (output ++ [result index])
       else
-        powCfg input none position (output ++ [result index]) := by
+        zeroTapeCfg input none position (output ++ [result index]) := by
   rw [step_powCfg]
   by_cases h : index.val + 1 < 8
   · simp [powAction, h]
@@ -835,10 +819,10 @@ private theorem step_pow_emit (input : List Bool) (result : BitString 8)
 
 private theorem pow_emitFirst_three (input : Byte × ℕ) (result : BitString 8) :
     powCoreTable.toTM.step^[3]
-        (powCfg (powBits input) (some (.emit result ⟨1, by omega⟩))
+        (zeroTapeCfg (powBits input) (some (.emit result ⟨1, by omega⟩))
           ⟨(powBits input).length + 1, by omega⟩
           [result ⟨0, by omega⟩]) =
-      powCfg (powBits input) (some (.emit result ⟨4, by omega⟩))
+      zeroTapeCfg (powBits input) (some (.emit result ⟨4, by omega⟩))
         ⟨(powBits input).length + 1, by omega⟩
         [result ⟨0, by omega⟩, result ⟨1, by omega⟩,
           result ⟨2, by omega⟩, result ⟨3, by omega⟩] := by
@@ -849,11 +833,11 @@ private theorem pow_emitFirst_three (input : Byte × ℕ) (result : BitString 8)
 
 private theorem pow_emitLast_four (input : Byte × ℕ) (result : BitString 8) :
     powCoreTable.toTM.step^[4]
-        (powCfg (powBits input) (some (.emit result ⟨4, by omega⟩))
+        (zeroTapeCfg (powBits input) (some (.emit result ⟨4, by omega⟩))
           ⟨(powBits input).length + 1, by omega⟩
           [result ⟨0, by omega⟩, result ⟨1, by omega⟩,
             result ⟨2, by omega⟩, result ⟨3, by omega⟩]) =
-      powCfg (powBits input) none ⟨(powBits input).length + 1, by omega⟩
+      zeroTapeCfg (powBits input) none ⟨(powBits input).length + 1, by omega⟩
         (List.ofFn result) := by
   rw [Function.iterate_succ_apply, step_pow_emit, dite_eq_left (by norm_num)]
   rw [Function.iterate_succ_apply, step_pow_emit, dite_eq_left (by norm_num)]
@@ -866,15 +850,15 @@ private theorem pow_finish_eight (input : Byte × ℕ) :
     let foldState := input.2.bits.foldl powStep (input.1, ⟨1, by norm_num⟩)
     let result := (BitString.equivFin 8).symm foldState.2
     powCoreTable.toTM.step^[8]
-        (powCfg (powBits input) (some (.exponent foldState))
+        (zeroTapeCfg (powBits input) (some (.exponent foldState))
           ⟨(powBits input).length + 1, by omega⟩ []) =
-      powCfg (powBits input) none ⟨(powBits input).length + 1, by omega⟩
+      zeroTapeCfg (powBits input) none ⟨(powBits input).length + 1, by omega⟩
         (List.ofFn result) := by
   have hblank : inputAt (powBits input) ((powBits input).length + 1) = none :=
     (inputAt_eq_none_iff (powBits input) _).2 (Or.inr (by omega))
   dsimp only
   change powCoreTable.toTM.step^[7 + 1]
-      (powCfg (powBits input)
+      (zeroTapeCfg (powBits input)
         (some (.exponent (input.2.bits.foldl powStep (input.1, ⟨1, by norm_num⟩))))
         ⟨(powBits input).length + 1, by omega⟩ []) = _
   rw [Function.iterate_add_apply, Function.iterate_one, step_powCfg]
@@ -885,39 +869,16 @@ private theorem pow_finish_eight (input : Byte × ℕ) :
 /-- Private tidy witness for the retained exponentiation table. -/
 private theorem computesTidily_powTable (input : Byte × ℕ) :
     powTable.toTM.ComputesTidilyInTimeAndSpace
-      (powBits input) (bits (pow input)) (2 * (powBits input).length + 10) 0 := by
-  let start := powCoreTable.toTM.initCfg (powBits input)
-  let coreTime := (powBits input).length + 8
-  let path := MultiTapeNTM.RunPath.ofDeterministic powCoreTable.toTM start coreTime
-  have hstart : start =
-      powCfg (powBits input) (some (.base ⟨0, by omega⟩ zeroWord)) ⟨1, by simp⟩ [] := by
-    apply Cfg.ext_zero_tapes <;> rfl
-  have hlast : path.last =
-      powCfg (powBits input) none ⟨(powBits input).length + 1, by omega⟩
-        (List.ofFn ((BitString.equivFin 8).symm (pow input))) := by
-    rw [MultiTapeTM.runPath_last_eq_runFrom]
-    change powCoreTable.toTM.step^[coreTime] start = _
-    rw [show coreTime = 8 + (input.2.bits.length + 8) by
-          simp [coreTime, length_powBits]; omega,
-      hstart, Function.iterate_add_apply, Function.iterate_add_apply,
-      pow_readBase_eight, pow_scan_all, pow_finish_eight]
-    rfl
-  have htidy := computesTidily_seq_explicitRewind_of_runPath (path := path)
-    (show path.head = wordsCfg (powBits input) (some powCoreTable.toTM.q₀) (fun _ => []) [] by
-      change start = _
-      exact powCoreTable.toTM.initCfg_eq_wordsCfg (powBits input))
-    (show path.last.Halted by rw [hlast]; rfl)
-  rw [hlast] at htidy
-  rw [show path.time = coreTime by rfl] at htidy
-  have htime :
-      coreTime + ((powBits input).length + 1 - 1 + 2) =
-        2 * (powBits input).length + 10 := by
-    dsimp [coreTime]
-    omega
-  dsimp only [powCfg] at htidy
-  rw [htime] at htidy
-  simpa [powTable, MultiTapeMachine.toTM_seq, powCfg, pow, coreTime, bits,
-    lowBits_eq_ofFn_equivFin_symm] using htidy
+      (powBits input) (bits (pow input)) (2 * (powBits input).length + 10) 0 :=
+  computesTidily_seq_rewind_of_iterate powCoreTable (.base ⟨0, by omega⟩ zeroWord)
+    (powBits input) (bits (pow input))
+    ((powBits input).length + 8) (2 * (powBits input).length + 10)
+    ⟨(powBits input).length + 1, by omega⟩ rfl (by
+      rw [show (powBits input).length + 8 = 8 + (input.2.bits.length + 8) by
+            simp [length_powBits]; omega,
+        Function.iterate_add_apply, Function.iterate_add_apply,
+        pow_readBase_eight, pow_scan_all, pow_finish_eight]
+      simp only [bits, lowBits_eq_ofFn_equivFin_symm, pow]) (by dsimp; omega)
 
 /-- The retained exponentiation table streams its unframed exponent, emits eight result bits,
 uses no work tape and has exact affine time in the encoded input length. -/

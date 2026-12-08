@@ -8,16 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Instance
-import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
+public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
 import Mathlib.Data.List.OfFn
 
 /-!
 # Serialized MWIS instance result and rooted-decomposition bridge
 
-This module defines `MWISInstance.result` (unexposed) over the private `ℕ`-indexed dynamic
-program in `InstDP`, proves its equivalence with `mwisFPT` and `mwisValue`
-(`MWISInstance.result_ofRooted_eq_mwisFPT`, `MWISInstance.result_ofRooted`), and publicly
-re-exports `IndependentSet.Instance`.
+This module defines `MWISInstance.result` (unexposed, with equation lemma `MWISInstance.result_eq`)
+over the `ℕ`-indexed dynamic program in `InstDP`, proves its equivalence with `mwisFPT` and
+`mwisValue` (`MWISInstance.result_ofRooted_eq_mwisFPT`, `MWISInstance.result_ofRooted`), and
+publicly re-exports `IndependentSet.Instance`.
 
 ## Main definitions
 
@@ -52,6 +52,14 @@ def MWISInstance.result (inst : MWISInstance) : ℕ :=
   let st := tablesInst inst.adj inst.wt inst.numNodes inst.parFin inst.bagAt inst.numNodes
   rootPassInst inst.adj inst.wt (inst.bagAt 0) st[(0 : Fin (inst.numNodes + 1))]
     (2 ^ (inst.bagAt 0).length)
+
+/-- Unfolding equation for `MWISInstance.result` in terms of `tablesInst` and `rootPassInst`. -/
+theorem MWISInstance.result_eq (inst : MWISInstance) :
+    inst.result =
+      let st := tablesInst inst.adj inst.wt inst.numNodes inst.parFin inst.bagAt inst.numNodes
+      rootPassInst inst.adj inst.wt (inst.bagAt 0) st[(0 : Fin (inst.numNodes + 1))]
+        (2 ^ (inst.bagAt 0).length) := by
+  rfl
 
 /-! ### Bridge between `MWISInstance.ofRooted` and `mwisFPT` / `mwisValue` -/
 

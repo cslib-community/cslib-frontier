@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.TuringMachine.StackTuringMachine
 public import Mathlib.Data.Finset.Lattice.Fold
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Restrict
-import all CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Restrict
 
 /-!
 # Head ranges for the Mathlib stack-machine compilation
@@ -107,7 +106,7 @@ end
 @[simp]
 theorem liftCfg_mk {S : Set Q} (q : S) (T : Tape Γ) (p : ℤ) :
     liftCfg (⟨⟨q, T⟩, p⟩ : Cfg Γ S) = (⟨⟨q.val, T⟩, p⟩ : Cfg Γ Q) := by
-  rfl
+  simp only [liftCfg, TM0.liftCfg_mk]
 
 theorem liftCfg_injective {S : Set Q} : Function.Injective (liftCfg (Γ := Γ) (S := S)) := by
   rintro ⟨⟨q, T⟩, p⟩ ⟨⟨q', T'⟩, p'⟩ h
@@ -123,8 +122,8 @@ theorem step_liftCfg (M : TM0.Machine Γ Q) {S : Set Q} (hS : TM0.Supports M S)
     (step (TM0.restrict M hS) c).map liftCfg = step M (liftCfg c) := by
   rcases c with ⟨⟨q, T⟩, p⟩
   rcases hM : M q.val T.head with _ | ⟨q', ⟨_ | _⟩ | a⟩ <;>
-    simp only [step, TM0.restrict, liftCfg, TM0.liftCfg, hM, Option.pmap_none, Option.pmap_some,
-      Option.map_none, Option.map_some]
+    simp only [step, TM0.restrict_apply, liftCfg, TM0.liftCfg_mk, hM, Option.pmap_none,
+      Option.pmap_some, Option.map_none, Option.map_some]
 
 /-- A bounded native path lifts to the machine restricted to any supporting finite control set. -/
 theorem ReachesWithin.restrict {M : TM0.Machine Γ Q} {S : Set Q}

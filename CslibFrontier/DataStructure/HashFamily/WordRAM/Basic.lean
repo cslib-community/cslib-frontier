@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.HashFamily.Spec
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
@@ -806,7 +805,6 @@ specification `⟨HashFamily.Op U, HashFamily.Result m, ValidOpSeq, Contract⟩`
   encode := H.encode
   decode := H.decode
   bounded hinv t ht := (hinv.2 t ht).1
-  arguments_fit o _ := H.arguments_fit o
   clear_nodup := by exact H.clear_nodup_subroutineCode
   params_not_clear := by exact H.params_not_clear_subroutineCode
   incCur_eval {x} hone hfit := by

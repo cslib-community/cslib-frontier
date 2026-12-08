@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.FiniteConfiguration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 public import Mathlib.Logic.Relation
 
@@ -142,45 +143,26 @@ namespace Turing.MultiTapeNTM
 /-- The summary of an output word for acceptance: empty, exactly `[true]`, or `[false]` for every
 other word. -/
 def outputClass (word : List Bool) : List Bool :=
-  if word = [] then [] else if word = [true] then [true] else [false]
+  (OutputSummary.ofList word).toList
 
 /-- The empty word is its own summary. -/
 @[simp] theorem outputClass_nil : outputClass [] = [] := rfl
 
 /-- The summary is `[true]` exactly for the word `[true]`. -/
 theorem outputClass_eq_true_iff {word : List Bool} : outputClass word = [true] ↔ word = [true] := by
-  unfold outputClass
-  split_ifs <;> simp_all
-
-/-- Words of at least two symbols are summarized as `[false]`. -/
-theorem outputClass_of_two_le {word : List Bool} (h : 2 ≤ word.length) :
-    outputClass word = [false] := by
-  have h₁ : word ≠ [] := by rintro rfl; simp at h
-  have h₂ : word ≠ [true] := by rintro rfl; simp at h
-  simp only [outputClass, h₁, h₂, ↓reduceIte]
-
-/-- Nonempty words have a summary of one symbol. -/
-theorem length_outputClass_cons (a : Bool) (word : List Bool) :
-    (outputClass (a :: word)).length = 1 := by
-  unfold outputClass
-  split_ifs <;> simp_all
+  rw [outputClass]
+  refine Iff.trans ?_ OutputSummary.ofList_eq_accept_iff
+  cases OutputSummary.ofList word <;> decide
 
 /-- **The summary is a congruence for appending a symbol.** -/
 theorem outputClass_append (word : List Bool) (symbol : Option Bool) :
     outputClass (outputClass word ++ symbol.toList) = outputClass (word ++ symbol.toList) := by
-  rcases symbol with _ | b
-  · simp only [Option.toList_none, List.append_nil]
-    unfold outputClass
-    split_ifs <;> simp_all
-  · rcases word with _ | ⟨a, word⟩
-    · rfl
-    · rw [outputClass_of_two_le (by simp [length_outputClass_cons]),
-        outputClass_of_two_le (by simp)]
+  simp only [outputClass, OutputSummary.ofList_append, OutputSummary.ofList_toList]
 
 /-- The summary has at most one symbol. -/
 theorem length_outputClass_le (word : List Bool) : (outputClass word).length ≤ 1 := by
   unfold outputClass
-  split_ifs <;> simp
+  cases OutputSummary.ofList word <;> decide
 
 section Views
 

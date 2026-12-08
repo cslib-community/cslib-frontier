@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 
@@ -103,6 +103,8 @@ differences:
   `Cslib.Crypto.Protocols.MPC.SimulatorFamily.IsPPT`: PPT environments and simulator families.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestSecure`: asymptotic computational
   semi-honest security against a static coalition.
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestWithin`: resource-indexed concrete
+  semi-honest security against a static coalition.
 
 ## Main results
 
@@ -114,6 +116,9 @@ differences:
   values, as two-party certificates use it.
 * `Cslib.Crypto.Protocols.MPC.PartyEncoding.encCoalition_apply_polyTime`: reading one member's
   value from the word of a coalition's values, as simulator certificates use it.
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestWithin.mono`, `.of_within`,
+  `.of_perfect`, `.of_close_sim`, `.semiHonestSecure_of_schedule`: algebra and
+  concrete-to-asymptotic transfer for `SemiHonestWithin`.
 
 `CslibFrontier/Crypto/Protocols/MPC/DDHOT/Simulators.lean` proves the notion across all static
 coalitions for DDH oblivious transfer with raw fair-coin bit-string party views from the DDH
@@ -410,6 +415,87 @@ theorem SemiHonestSecure.of_perfect {setup : ℕ → PMF P.Desc} {E : P.Encoding
   ⟨S, hS, fun Z _ => by
     simp only [realGame_eq_idealGame h, Game.advantage_self]
     exact negligible_zero⟩
+
+/-- Concrete `Game.IndistinguishableWithin` semi-honest security of protocol family `P` under setup
+`setup` against coalition `I`, with a uniform strict PPT simulator family for `E` and concrete
+advantage bound `ε n r` against every environment satisfying `Within n r`.
+
+Because `Z` is chosen independently at each `(n, r)`, computational instantiations of `Within` must
+bound encoded description size (control-state count, work-tape count, and retained artifact bits,
+#5285); a bare halting-step bound on `ComputesInTime` collapses against a hardwired lookup trie.
+Statistical and query-only bounds are unaffected. -/
+@[expose] def SemiHonestWithin {Resource : Type*} (P : ProtocolFamily m)
+    (setup : ℕ → PMF P.Desc) (I : Finset (Fin m)) (E : P.Encoding)
+    (Within : ℕ → Resource → Environment P I → Prop) (ε : ℕ → Resource → ℝ≥0) : Prop :=
+  ∃ S : SimulatorFamily P I, S.IsPPT E ∧
+    Game.IndistinguishableWithin (P.realGame setup I) (P.idealGame setup I S) Within ε
+
+/-- Enlarging the concrete error bound preserves `SemiHonestWithin`. -/
+theorem SemiHonestWithin.mono {Resource : Type*} {P : ProtocolFamily m}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
+    (h : P.SemiHonestWithin setup I E Within ε₁) (hle : ∀ n r, ε₁ n r ≤ ε₂ n r) :
+    P.SemiHonestWithin setup I E Within ε₂ :=
+  let ⟨S, hS, hind⟩ := h
+  ⟨S, hS, hind.mono hle⟩
+
+/-- Contravariantly refine the resource predicate and error map of `SemiHonestWithin`. -/
+theorem SemiHonestWithin.of_within {SourceResource TargetResource : Type*}
+    {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {SourceWithin : ℕ → SourceResource → Environment P I → Prop}
+    {TargetWithin : ℕ → TargetResource → Environment P I → Prop}
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (h : P.SemiHonestWithin setup I E SourceWithin ε)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hsub : ∀ n r Z, TargetWithin n r Z → SourceWithin n (mapRes n r) Z) :
+    P.SemiHonestWithin setup I E TargetWithin (fun n r => ε n (mapRes n r)) :=
+  let ⟨S, hS, hind⟩ := h
+  ⟨S, hS, hind.of_within mapRes hsub⟩
+
+/-- Perfect privacy with a PPT simulator family yields `0`-error concrete `SemiHonestWithin`
+for any resource predicate `Within`. -/
+theorem SemiHonestWithin.of_perfect {Resource : Type*} {P : ProtocolFamily m}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {S : SimulatorFamily P I} (hS : S.IsPPT E)
+    (Within : ℕ → Resource → Environment P I → Prop)
+    (h : ∀ n d x, ProbComp.eval (idealJoint (P.functionality n d) I (S n d) x) =
+      (P.protocol n d).realJoint (P.world n d) I x) :
+    P.SemiHonestWithin setup I E Within (fun _ _ => 0) :=
+  ⟨S, hS, fun n _ Z _ => by
+    simp only [realGame_eq_idealGame h, Game.advantage_self, le_rfl]⟩
+
+/-- Replacing the simulator family by a statistically close PPT family adds at most `δ n`. -/
+theorem SemiHonestWithin.of_close_sim {Resource : Type*} {P : ProtocolFamily m}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {S S' : SimulatorFamily P I}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {δ : ℕ → ℝ≥0}
+    (h : Game.IndistinguishableWithin (P.realGame setup I) (P.idealGame setup I S) Within ε)
+    (hS' : S'.IsPPT E)
+    (hclose : ∀ n d xI yI
+      (k : ((i : I) → PartyView (P.In n d) (P.Coins n d) (P.sc n d) i) → Game),
+      Game.advantage ((ProbComp.eval (S n d xI yI)).bind k)
+        ((ProbComp.eval (S' n d xI yI)).bind k) ≤ δ n) :
+    P.SemiHonestWithin setup I E Within (fun n r => ε n r + δ n) := by
+  refine ⟨S', hS', fun n r Z hZ => ?_⟩
+  exact (Game.advantage_triangle _ _ _).trans
+    (add_le_add (h n r Z hZ) (advantage_idealGame_le (hclose n) Z))
+
+/-- General concrete-to-asymptotic bridge for `SemiHonestWithin`: when every PPT environment is
+eventually covered by some resource schedule in `PolyResource` and `ε` is negligible along every
+such schedule, `SemiHonestWithin` implies `ProtocolFamily.SemiHonestSecure`. Computational
+instantiations of `Within` must enforce description-size bounds (#5285). -/
+theorem SemiHonestWithin.semiHonestSecure_of_schedule {Resource : Type*}
+    {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (PolyResource : (ℕ → Resource) → Prop)
+    (h : P.SemiHonestWithin setup I E Within ε)
+    (hsched : ∀ Z, Z.IsPPT E →
+      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) Z)
+    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible fun n => ε n (r n)) :
+    P.SemiHonestSecure setup I E := by
+  obtain ⟨S, hS, hind⟩ := h
+  exact ⟨S, hS, hind.indistinguishable PolyResource hsched hneg⟩
 
 end ProtocolFamily
 

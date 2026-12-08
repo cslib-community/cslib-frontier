@@ -74,6 +74,13 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
    - Note: downstream non-`module` files (e.g., tests or results modules) transitively inherit
      private imports of `module` files in Lean 4, so removing a flagged private import from a
      library module can occasionally require adding a direct `import` to a non-`module` client.
+   - Under `CslibFrontier/`, `--pure-imports` also reports proof-only or unused `public import
+     CslibFrontier.<M>` lines (`public_pure_import`) in library `module` files (not imported via
+     `import all`) when `<M>` is a pure-lemma module (not dynamically probed or in an
+     environment-searching file) whose exported lemmas are referenced only inside top-level
+     `theorem`/`lemma`/`example` proof bodies (or nowhere in the file) and whose `public import`s
+     and opened namespaces are already covered by the file's other `public` non-meta imports. Demote proof-only ones to plain `import`, remove
+     unused ones, or add `-- shake: keep` if downstream clients intentionally rely on re-export.
 
 In the default `--base REF` mode (default `origin/main`), checks 1 and 2 compare the working tree
 against the merge base of `REF` and `HEAD` (or `REF` itself in shallow CI checkouts). It fails
@@ -111,6 +118,7 @@ from proof_lengths import (  # noqa: E402
     escape_github,
     masks,
     scope_prefixes,
+    signature_end,
 )
 try:
     from ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
@@ -448,8 +456,8 @@ class Finding:
 
     path: str
     line: int
-    kind: str  # "private", "import", or "pure_import"
-    name: str  # full declaration name ("private") or imported module ("import" / "pure_import")
+    kind: str  # "private", "import", "pure_import", or "public_pure_import"
+    name: str  # full declaration name ("private") or imported module ("import" / "pure_import" / "public_pure_import")
     detail: str
 
     @property
@@ -1665,6 +1673,231 @@ def unused_pure_lemma_imports(
     return findings
 
 
+_PROOF_DECL_HEADER = re.compile(rf"({_EXT_MODIFIERS})(theorem|lemma|example)(?![\w'!?])")
+
+
+def _proof_decl_offset(cmd: str) -> int | None:
+    """Offset of the `theorem`/`lemma`/`example` header within a top-level command, or None."""
+    pos = _skip_space(cmd, 0)
+    while pos < len(cmd):
+        if cmd.startswith("@[", pos):
+            pos = _skip_space(cmd, _skip_brackets(cmd, pos + 1))
+            continue
+        if _PREFIX_HEAD.match(cmd, pos):
+            depth = 0
+            in_end: int | None = None
+            for tok in _PREFIX_SCAN.finditer(cmd, pos):
+                grp = tok.lastgroup
+                if grp == "open":
+                    depth += 1
+                elif grp == "close":
+                    depth = max(0, depth - 1)
+                elif depth:
+                    continue
+                elif grp == "in":
+                    in_end = tok.end()
+                    break
+                elif grp == "stop":
+                    break
+            if in_end is not None:
+                pos = _skip_space(cmd, in_end)
+                continue
+        break
+    return pos if _PROOF_DECL_HEADER.match(cmd, pos) else None
+
+
+def _mask_proof_bodies(body_code: str, syntax: str, body_off: int) -> str | None:
+    """Mask proof bodies of top-level `theorem`/`lemma`/`example` commands in `body_code`.
+
+    Preserves all signatures (including proof terms in dependent types before `:=`/`where`/`|`)
+    and all non-proof commands (`def`, `abbrev`, `structure`, `inductive`, `class`, `instance`,
+    `notation`, `macro`, `elab`, custom commands). Returns `None` if `signature_end` raises
+    `ValueError` on any top-level proof command.
+    """
+    starts = [body_off + s for s in ext_command_starts(syntax[body_off:])]
+    if not starts:
+        return body_code
+    bounds = starts + [len(syntax)]
+    chars = list(body_code)
+    for start, end in zip(starts, bounds[1:]):
+        cmd = syntax[start:end]
+        decl_off = _proof_decl_offset(cmd)
+        if decl_off is None:
+            continue
+        try:
+            _, body_rel = signature_end(cmd[decl_off:])
+        except ValueError:
+            return None
+        proof_start = start + decl_off + body_rel
+        cmd_end = start + len(cmd.rstrip())
+        if proof_start >= cmd_end:
+            continue
+        if _has_intervening_command(syntax, proof_start, cmd_end, code=body_code):
+            continue
+        for i in range(proof_start, cmd_end):
+            if chars[i] != "\n":
+                chars[i] = " "
+    return "".join(chars)
+
+
+def public_pure_lemma_imports(
+    text: str,
+    rel: str,
+    module_index: ModuleIndex,
+    *,
+    code: str | None = None,
+    syntax: str | None = None,
+    exclude_mods: set[str] | frozenset[str] = frozenset(),
+) -> list[Finding]:
+    """Return proof-only or unused `public import CslibFrontier.<M>` lines for pure-lemma modules."""
+    if (
+        not rel.startswith(LIBRARY_ROOT)
+        or _LIB_MOD_PREFIX not in text
+        or "public" not in text
+        or _SHAKE_KEEP_ALL_RE.search(text)
+        or _has_unsafe_lex_syntax(text)
+    ):
+        return []
+    if code is None or syntax is None:
+        try:
+            code, syntax = masks(text)
+        except ValueError:
+            return []
+    if _is_import_only_hub(syntax):
+        return []
+    is_mod, header_imports, body_off = _iter_header_imports(syntax)
+    if not is_mod or not header_imports:
+        return []
+
+    pub_kept_fixed: set[str] = set()
+    keep_marked: set[str] = set()
+    cand_offsets: dict[str, int] = {}
+    cand_info: dict[str, PureLemmaInfo] = {}
+    for start, _end, is_pub, is_meta, is_all, mod in header_imports:
+        if not is_pub or is_meta:
+            continue
+        line_end = text.find("\n", start)
+        raw_line = text[start:] if line_end == -1 else text[start:line_end]
+        has_keep = bool(_SHAKE_KEEP_LINE_RE.search(raw_line))
+        if has_keep or is_all:
+            keep_marked.add(mod)
+            cand_offsets.pop(mod, None)
+            cand_info.pop(mod, None)
+            if mod not in exclude_mods:
+                pub_kept_fixed.add(mod)
+            continue
+        if mod in TACTIC_IMPORTS or mod in exclude_mods:
+            if mod not in exclude_mods:
+                pub_kept_fixed.add(mod)
+            continue
+        info = module_index.pure_lemma_info(mod)
+        if info is None:
+            pub_kept_fixed.add(mod)
+            continue
+        if mod not in keep_marked and mod not in cand_offsets:
+            cand_offsets[mod] = start
+            cand_info[mod] = info
+
+    if not cand_offsets:
+        return []
+
+    code_chars = list(code)
+    syn_chars = list(syntax)
+    for start, end, *_ in header_imports:
+        span_len = end - start
+        code_chars[start:end] = [" "] * span_len
+        syn_chars[start:end] = [" "] * span_len
+    body_code = "".join(code_chars)
+    body_syntax = "".join(syn_chars)
+
+    if _ENV_SEARCH_TACTIC_RE.search(body_syntax):
+        return []
+
+    non_proof_code = _mask_proof_bodies(body_code, syntax, body_off)
+    if non_proof_code is None:
+        return []
+
+    probe_hits: dict[re.Pattern[str], bool] = {}
+
+    def _uses_tactic(pat: re.Pattern[str]) -> bool:
+        hit = probe_hits.get(pat)
+        if hit is None:
+            hit = pat.search(body_syntax) is not None
+            probe_hits[pat] = hit
+        return hit
+
+    def _is_dynamically_probed(mod: str, info: PureLemmaInfo) -> bool:
+        probe_pat = _DYNAMICALLY_PROBED_MODULES.get(mod)
+        if probe_pat is not None and _uses_tactic(probe_pat):
+            return True
+        return any(
+            _uses_tactic(_DYNAMIC_SHORT_NAME_PROBES[n])
+            for n in info.short_names
+            if n in _DYNAMIC_SHORT_NAME_PROBES
+        ) or (
+            any(n.endswith("_apply") for n in info.short_names) and _uses_tactic(_GROWTH_POLY_RE)
+        )
+
+    pub_remaining: set[str] = set()
+    used_in_proofs: set[str] = set()
+    for mod in sorted(cand_offsets):
+        info = cand_info[mod]
+        ref_pat = module_index.ref_pattern(mod, info)
+        if ref_pat.search(non_proof_code) or _is_dynamically_probed(mod, info):
+            pub_kept_fixed.add(mod)
+            continue
+        if ref_pat.search(body_code):
+            used_in_proofs.add(mod)
+        pub_remaining.add(mod)
+    if not pub_remaining:
+        return []
+
+    open_tokens: frozenset[str] | None = None
+    if any(cand_info[m].namespaces for m in pub_remaining):
+        open_tokens = _extract_open_tokens(body_syntax)
+
+    # Single partition pass over the file's `public` non-meta imports only, keeping simultaneous
+    # demotion/removal sound on diamonds and chains.
+    all_pub_imports = pub_kept_fixed | pub_remaining
+    pub_kept = set(pub_kept_fixed)
+    droppable: list[str] = []
+    for mod in sorted(pub_remaining, key=lambda m: (cand_offsets[m], m)):
+        others = all_pub_imports - {mod}
+        if _is_pure_import_covered(cand_info[mod], others, module_index, open_tokens):
+            droppable.append(mod)
+        else:
+            pub_kept.add(mod)
+
+    findings: list[Finding] = []
+    for mod in droppable:
+        if not _is_pure_import_covered(cand_info[mod], pub_kept, module_index, open_tokens):
+            continue
+        line = text.count("\n", 0, cand_offsets[mod]) + 1
+        if mod in used_in_proofs:
+            detail = (
+                f"proof-only public pure-lemma import `{mod}` (only referenced in "
+                "theorem/lemma/example proof bodies and its public imports are already covered "
+                "by other `public import`s; demote to plain `import`, or add `-- shake: keep` "
+                "if downstream clients intentionally rely on its re-export)"
+            )
+        else:
+            detail = (
+                f"unused public pure-lemma import `{mod}` (none of its exported lemmas appears "
+                "in this file and its public imports are already covered by other `public import`s; "
+                "remove it or add `-- shake: keep` if intentionally re-exported)"
+            )
+        findings.append(
+            Finding(
+                path=rel,
+                line=line,
+                kind="public_pure_import",
+                name=mod,
+                detail=detail,
+            )
+        )
+    return findings
+
+
 def _extract_import_all_targets(text: str) -> set[str]:
     """Return module names imported via uncommented `import all` in the blocking scan."""
     if "import all" not in text:
@@ -1823,6 +2056,17 @@ def scan_text(
                 exclude_mods=tactic_flagged,
             )
         )
+        if rel.startswith(LIBRARY_ROOT):
+            findings.extend(
+                public_pure_lemma_imports(
+                    text,
+                    rel,
+                    module_index,
+                    code=code,
+                    syntax=syntax,
+                    exclude_mods=tactic_flagged,
+                )
+            )
     findings.sort(key=lambda f: (f.line, f.kind, f.name))
     return findings
 
@@ -1967,12 +2211,24 @@ def scan_tree(
                 module_index=index,
             )
         )
+    private_exempt = find_import_all_targets(
+        root,
+        {_module_name(f.path) for f in raw_findings if f.kind == "private"},
+        advisory=False,
+    )
+    pure_exempt = find_import_all_targets(
+        root,
+        {
+            _module_name(f.path)
+            for f in raw_findings
+            if f.kind in ("pure_import", "public_pure_import")
+        },
+        advisory=True,
+    )
     exempt_modules = {
-        kind: find_import_all_targets(
-            root, {_module_name(f.path) for f in raw_findings if f.kind == kind},
-            advisory=(kind == "pure_import"),
-        )
-        for kind in ("private", "pure_import")
+        "private": private_exempt,
+        "pure_import": pure_exempt,
+        "public_pure_import": pure_exempt,
     }
     findings: list[Finding] = []
     for finding in raw_findings:
@@ -2032,7 +2288,9 @@ def check_against_base(
         if show.returncode != 0:
             new_findings.extend(path_findings)
             continue
-        need_base_pure = check_pure_imports and any(f.kind == "pure_import" for f in path_findings)
+        need_base_pure = check_pure_imports and any(
+            f.kind in ("pure_import", "public_pure_import") for f in path_findings
+        )
         if need_base_pure and base_index is None:
             assert current_index is not None
             base_index = current_index.at_git_ref(base)
@@ -2064,9 +2322,11 @@ def format_summary(
     """Format a compact grouped summary for `--report` / `--list`."""
     counts = Counter(f.kind for f in findings)
     if pure_only:
+        pub_count = counts["public_pure_import"]
+        pub_suffix = f", {pub_count} public pure-lemma import(s)" if pub_count else ""
         header = (
             f"Scanned {checked_count} file(s): "
-            f"{counts['pure_import']} unused pure-lemma import(s)."
+            f"{counts['pure_import']} unused pure-lemma import(s){pub_suffix}."
         )
     else:
         header = (
@@ -2091,17 +2351,53 @@ def format_pure_import_markdown(
 ) -> str:
     """Format an advisory Markdown summary for `$GITHUB_STEP_SUMMARY`."""
     scope_word = "unused" if whole_file else "newly unused"
+    pub_count = sum(1 for f in reported if f.kind == "public_pure_import")
+    priv_count = len(reported) - pub_count
+    if pub_count and priv_count:
+        summary_desc = (
+            f"Found **{len(reported)}** pure-lemma import finding(s) "
+            f"({priv_count} {scope_word} plain private, {pub_count} proof-only/unused `public`) "
+            f"across {checked_count} changed Lean file(s) (non-blocking)."
+        )
+    elif pub_count:
+        pub_scope = "proof-only/unused" if whole_file else "newly proof-only/unused"
+        summary_desc = (
+            f"Found **{pub_count}** {pub_scope} `public` pure-lemma import(s) across "
+            f"{checked_count} changed Lean file(s) (non-blocking)."
+        )
+    else:
+        summary_desc = (
+            f"Found **{len(reported)}** {scope_word} plain private pure-lemma import(s) across "
+            f"{checked_count} changed Lean file(s) (non-blocking)."
+        )
+    if pub_count:
+        table_header = [
+            "| File | Line | Kind | Import |",
+            "| --- | ---: | --- | --- |",
+        ]
+        table_rows = [
+            f"| `{finding.path}` | {finding.line} | "
+            f"{'`public import`' if finding.kind == 'public_pure_import' else '`import`'} | "
+            f"`{finding.name}` |"
+            for finding in reported[:_SUMMARY_ROW_LIMIT]
+        ]
+    else:
+        table_header = [
+            "| File | Line | Unused import |",
+            "| --- | ---: | --- |",
+        ]
+        table_rows = [
+            f"| `{finding.path}` | {finding.line} | `{finding.name}` |"
+            for finding in reported[:_SUMMARY_ROW_LIMIT]
+        ]
     lines = [
         "### Unused pure-lemma imports (advisory)",
         "",
-        f"Found **{len(reported)}** {scope_word} plain private pure-lemma import(s) across "
-        f"{checked_count} changed Lean file(s) (non-blocking).",
+        summary_desc,
         "",
-        "| File | Line | Unused import |",
-        "| --- | ---: | --- |",
+        *table_header,
+        *table_rows,
     ]
-    for finding in reported[:_SUMMARY_ROW_LIMIT]:
-        lines.append(f"| `{finding.path}` | {finding.line} | `{finding.name}` |")
     if len(reported) > _SUMMARY_ROW_LIMIT:
         lines.append(
             f"\n*{len(reported) - _SUMMARY_ROW_LIMIT} additional finding(s) omitted; "
@@ -2112,13 +2408,18 @@ def format_pure_import_markdown(
             f"\n*Also noted {preexisting_count} pre-existing unused pure-lemma import(s) in "
             "modified file(s) (already unused at comparison base).*"
         )
-    lines += [
-        "",
+    footer = (
         "Remove genuinely unused private imports, or add `-- shake: keep` on the import line if "
         "probed dynamically. Note: removing a private import from a `module` file can require "
         "adding a direct `import` to a downstream non-`module` file (such as a test) that "
-        "inherited it transitively.",
-    ]
+        "inherited it transitively."
+    )
+    if pub_count:
+        footer += (
+            " For proof-only `public import`s, demote to plain `import` (or add "
+            "`-- shake: keep` if downstream clients intentionally rely on the re-export)."
+        )
+    lines += ["", footer]
     return "\n".join(lines) + "\n"
 
 
@@ -2221,10 +2522,15 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             if args.github:
                 emitted = reported if args.limit == 0 else reported[: args.limit]
                 for finding in emitted:
+                    title = (
+                        "Public pure-lemma import (advisory)"
+                        if finding.kind == "public_pure_import"
+                        else "Unused pure-lemma import (advisory)"
+                    )
                     print(
                         f"::warning file={escape_github(finding.path, prop=True)},"
                         f"line={finding.line},"
-                        f"title=Unused pure-lemma import (advisory)::"
+                        f"title={title}::"
                         f"{escape_github(finding.detail)}"
                     )
                 if args.limit and len(reported) > args.limit:
