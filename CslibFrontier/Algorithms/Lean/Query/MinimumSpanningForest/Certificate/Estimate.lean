@@ -311,9 +311,7 @@ theorem countQueries_estimator_le_real (w : E → W) (γ : ℕ) (inst : Instance
       _ ≤ 3 * √(#I * n) := by
         refine le_of_sq_le_sq ?_ (by positivity)
         rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
-        push_cast
-        have : (0 : ℝ) ≤ (#I : ℝ) * n := by positivity
-        linarith
+        cast_nlinarith only []
     have hceil := Nat.ceil_lt_add_one
       (show 0 ≤ 2 * (t : ℝ) * Real.log #(prefFamily st I) by positivity)
     have hmn : (1 : ℝ) ≤ √(#I * n) := Real.one_le_sqrt.2 (by cast_nlinarith [hm, hn])
@@ -358,9 +356,7 @@ theorem sum_countQueries_estimator_le (hw : Function.Injective w) (hmsf : cfg.Ex
           exact_mod_cast sum_card_acting cfg inst
         simp only [Real.sqrt_one, mul_one, sum_const, card_range, nsmul_eq_mul, hm, Nat.cast_pow,
           Real.sqrt_sq (Nat.cast_nonneg _)] at hcs
-        push_cast
-        nlinarith [mul_le_mul_of_nonneg_right hcs (Real.sqrt_nonneg (n : ℝ)),
-          Nat.cast_nonneg (α := ℝ) t]
+        cast_nlinarith [mul_le_mul_of_nonneg_right hcs (Real.sqrt_nonneg (n : ℝ))]
 
 open scoped Classical in
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the total estimation

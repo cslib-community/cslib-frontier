@@ -29,6 +29,19 @@ Detected rules:
    without a reason comment beside the import or in the module docstring (`CONTRIBUTING.md`).
 9. `foundations-mono-type`: public declaration header in `CslibFrontier/Foundations/` with a
    top-level bare `(X : Type)` or `{X : Type}` binder instead of `Type*`.
+10. `long-inline-def-by`: non-`meta` `def`/`instance` command (excluding top-level
+    `def ... := by` covered by rule 7 and recursive definitions containing `termination_by` or
+    `decreasing_by`) whose body embeds >= 30 non-blank code lines across multi-line (> 3 lines)
+    `by` tactic blocks.
+11. `junk-boundary-lemma`: public `theorem`/`lemma` whose name has no standalone
+    `zero`/`empty`/`bot`/`nil` word segment when its statement mentions `(Real.)?log(b)` and its
+    proof invokes `(Real.)?log(b)_zero`, or its statement contains `/` and its proof invokes
+    a totalized-junk `div_zero` (excluding extended-real `ENNReal.div_zero` / `EReal.div_zero` /
+    `WithTop.div_zero`).
+12. `public-tactic-import`: `public import Mathlib.Tactic.<X>` outside `.../Tactic/...` for pure
+    proof/deriving tactics (`DeriveFintype`, `Linarith`, `Ring`, `Omega`, `NormNum`,
+    `Positivity`, `FieldSimp`, `IntervalCases`, `FinCases`, `SplitIfs`), respecting
+    `-- shake: keep` / `-- shake: keep-all`.
 
 Advisory only: always exits 0. With `--github`, writes the Markdown summary to
 `$GITHUB_STEP_SUMMARY` and emits up to `--limit` `::notice` (and incomplete-coverage `::warning`)
@@ -183,6 +196,53 @@ _TOP_MONO_TYPE_BINDER_RE = re.compile(
 _OPEN_BRACKETS = "([{⟨⦃"
 _CLOSE_BRACKETS = ")]}⟩⦄"
 
+_LONG_INLINE_DEF_BY_MIN_LINES = 30
+_LONG_INLINE_DEF_BY_MIN_BLOCK_LINES = 4
+_EXT_MODIFIERS = (
+    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
+    r"scoped(?:\s*\[[^\]]*\])?|local|meta)\s+)*"
+)
+_PREFIX_HEAD_RE = re.compile(
+    r"(?:open|set_option|unset_option|sudo\s+set_option|include|omit|variable|"
+    r"attribute|unseal|seal|#[A-Za-z_]\w*)\b"
+)
+_PREFIX_SCAN_RE = re.compile(
+    r"(?P<open>[(\[{⟨⦃])|(?P<close>[)\]}⟩⦄])"
+    r"|(?<![\w'.!?])(?P<in>in)(?![\w'!?])"
+    r"|(?<![\w'.!?])(?P<stop>theorem|lemma|def|abbrev|structure|class|inductive|coinductive|"
+    r"instance|opaque|axiom|example|namespace|section|end|mutual)(?![\w'!?])"
+)
+_DEF_OR_INST_HEADER_RE = re.compile(
+    r"^(?:@\[[^\]]*\]\s*)*(" + _EXT_MODIFIERS + r")(def|instance)(?![A-Za-z0-9_'])"
+    r"(?:[ \t]+(?![:(\[{⟨⦃])((?:(?!\.\{)\S)+))?"
+)
+_BY_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_'.«`])by(?![A-Za-z0-9_'»])")
+_RECURSIVE_TERM_RE = re.compile(
+    r"(?<![A-Za-z0-9_'])(?:termination_by|decreasing_by)(?![A-Za-z0-9_'])"
+)
+
+_THM_HEADER_RE = re.compile(
+    r"^(?:@\[[^\]]*\]\s*)*(" + _EXT_MODIFIERS + r")(theorem|lemma)\s+((?:(?!\.\{)\S)+)"
+)
+_JUNK_BOUNDARY_EXEMPT_WORDS = frozenset({"zero", "empty", "bot", "nil"})
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_LOG_STMT_RE = re.compile(r"(?<![A-Za-z0-9_.'])(?:Real\.)?logb?(?![A-Za-z0-9_'])")
+_LOG_ZERO_RE = re.compile(r"(?<![A-Za-z0-9_.'])(?:Real\.)?logb?_zero(?![A-Za-z0-9_'])")
+_DIV_ZERO_RE = re.compile(
+    r"(?<![A-Za-z0-9_.'])(?:(?:Real|Rat|NNReal|Nat|Int|GroupWithZero|DivisionRing|Field)\.)?"
+    r"div_zero(?![A-Za-z0-9_'])"
+)
+
+_PUBLIC_TACTIC_IMPORT_RE = re.compile(
+    r"^[ \t]*public\s+import\s+"
+    r"(Mathlib\.Tactic\.(?:DeriveFintype|Linarith|Ring|Omega|NormNum|Positivity|"
+    r"FieldSimp|IntervalCases|FinCases|SplitIfs))"
+    r"(?![A-Za-z0-9_.])",
+    re.M,
+)
+_SHAKE_KEEP_ALL_RE = re.compile(r"--\s*shake:\s*keep-all\b")
+_SHAKE_KEEP_LINE_RE = re.compile(r"--\s*shake:\s*keep(?![-\w])")
+
 _POLYTIME_EXEMPT_PREFIXES = (
     "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/",
     "CslibFrontier/Tactic/",
@@ -326,23 +386,38 @@ def _enclosing_have_ctx(
     return None
 
 
-def _public_sections(syntax: str) -> list[tuple[int, bool]]:
-    """Return `(offset, in_public_section)` checkpoints across `syntax`."""
+def _modifier_sections(syntax: str, modifier: str) -> list[tuple[int, bool]]:
+    """Return `(offset, in_modifier_section)` checkpoints across `syntax`."""
     checkpoints: list[tuple[int, bool]] = [(0, False)]
-    # Stack entries: True for `public [meta] section`, False for other scopes.
+    # Stack entries: True for `<modifier> section`, False for other scopes.
     scopes: list[bool] = []
+    mod_re = re.compile(rf"\b{modifier}\b")
     for m in _SCOPE_PUBLIC_RE.finditer(syntax):
         mods, kind, name = m[1], m[2], m[3]
         components = name.split(".") if name else [""]
         if kind == "end":
             del scopes[max(0, len(scopes) - len(components)):]
         elif kind == "section":
-            is_pub = bool(re.search(r"\bpublic\b", mods))
-            scopes.append(is_pub)
+            scopes.append(bool(mod_re.search(mods)))
         else:
             scopes.extend([False] * len(components))
         checkpoints.append((m.start(), any(scopes)))
     return checkpoints
+
+
+def _public_sections(syntax: str) -> list[tuple[int, bool]]:
+    """Return `(offset, in_public_section)` checkpoints across `syntax`."""
+    return _modifier_sections(syntax, "public")
+
+
+def _meta_sections(syntax: str) -> list[tuple[int, bool]]:
+    """Return `(offset, in_meta_section)` checkpoints across `syntax`."""
+    return _modifier_sections(syntax, "meta")
+
+
+def _in_section(offset: int, sections: list[tuple[int, bool]]) -> bool:
+    idx = bisect.bisect_right(sections, offset, key=lambda item: item[0]) - 1
+    return sections[idx][1]
 
 
 def _is_public_decl(
@@ -354,8 +429,154 @@ def _is_public_decl(
         return True
     if not has_module:
         return True
-    idx = bisect.bisect_right(pub_sections, offset, key=lambda item: item[0]) - 1
-    return pub_sections[idx][1]
+    return _in_section(offset, pub_sections)
+
+
+def _is_meta_decl(mods: str, offset: int, meta_sections: list[tuple[int, bool]]) -> bool:
+    return bool(re.search(r"\bmeta\b", mods)) or _in_section(offset, meta_sections)
+
+
+def _is_junk_boundary_exempt_name(name: str) -> bool:
+    """Whether `name` contains a standalone `zero`/`empty`/`bot`/`nil` word segment.
+
+    Splits on `.`, `_`, and camelCase boundaries so names like `log_at_zero`, `fooZero`,
+    `bar_empty`, and `eq_bot` are exempted while substrings such as `both`, `nonzero`,
+    `nonempty`, `nonZero`, `nonEmpty`, `bootstrap`, and `subtotal` are not.
+    """
+    for part in re.split(r"[._]+", name):
+        cleaned = part.strip("«»'!?")
+        if not cleaned:
+            continue
+        words = [w.lower() for w in _CAMEL_BOUNDARY_RE.split(cleaned) if w]
+        for idx, word in enumerate(words):
+            if word in _JUNK_BOUNDARY_EXEMPT_WORDS and not (
+                idx > 0 and words[idx - 1] == "non"
+            ):
+                return True
+    return False
+
+
+def _cmd_decl_offset(cmd_syntax: str) -> int:
+    """Offset of the declaration header in `cmd_syntax`, skipping leading `... in` prefixes."""
+    pos = 0
+    n = len(cmd_syntax)
+    while pos < n and cmd_syntax[pos].isspace():
+        pos += 1
+    while pos < n and _PREFIX_HEAD_RE.match(cmd_syntax, pos):
+        depth = 0
+        in_end: int | None = None
+        for tok in _PREFIX_SCAN_RE.finditer(cmd_syntax, pos):
+            grp = tok.lastgroup
+            if grp == "open":
+                depth += 1
+            elif grp == "close":
+                depth = max(0, depth - 1)
+            elif depth:
+                continue
+            elif grp == "in":
+                in_end = tok.end()
+                break
+            elif grp == "stop":
+                break
+        if in_end is None:
+            break
+        pos = in_end
+        while pos < n and cmd_syntax[pos].isspace():
+            pos += 1
+    return pos
+
+
+def _embedded_by_block_lines(
+    body_code: str,
+    body_syntax: str,
+    line0_col_offset: int,
+) -> list[set[int]]:
+    """Return non-blank line-index sets for each top-level embedded `by` block in a body.
+
+    Uses `body_syntax` (comments and strings masked) to detect `by` tokens and track bracket
+    balance, and `body_code` (comments masked, strings kept) to measure non-blank code lines and
+    indentation. Nested `by` blocks inside an already-captured `by` block are folded into the
+    outer block rather than double-counted.
+    """
+    syn_lines = body_syntax.split("\n")
+    code_lines = body_code.split("\n")
+    n = len(syn_lines)
+    line_offs = [0]
+    for ln in syn_lines[:-1]:
+        line_offs.append(line_offs[-1] + len(ln) + 1)
+
+    covered_spans: list[tuple[int, int]] = []
+    blocks: list[set[int]] = []
+    for m in _BY_TOKEN_RE.finditer(body_syntax):
+        if any(a <= m.start() < b for a, b in covered_spans):
+            continue
+        li = bisect.bisect_right(line_offs, m.start()) - 1
+        col_after_by = m.end() - line_offs[li]
+        syn_rest = syn_lines[li][col_after_by:]
+        code_rest = code_lines[li][col_after_by:]
+        blk: set[int] = set()
+        end_off = m.end()
+
+        start_j: int | None = None
+        min_indent = 0
+        depth = 0
+        if code_rest.strip():
+            # Same-line tactic after `by`: block column is the column of the first tactic token.
+            lead = len(code_rest) - len(code_rest.lstrip(" \t"))
+            min_indent = (line0_col_offset if li == 0 else 0) + col_after_by + lead
+            closed_early = False
+            close_idx = len(syn_rest)
+            for idx_c, ch in enumerate(syn_rest):
+                if ch in _OPEN_BRACKETS:
+                    depth += 1
+                elif ch in _CLOSE_BRACKETS:
+                    depth -= 1
+                    if depth < 0:
+                        closed_early = True
+                        close_idx = idx_c
+                        end_off = m.end() + idx_c
+                        break
+            if code_rest[:close_idx].strip():
+                blk.add(li)
+            if not closed_early:
+                end_off = line_offs[li] + len(syn_lines[li])
+                start_j = li + 1
+        else:
+            # `by` at end of line: tactic block starts at the next non-blank line.
+            first_j = next((j for j in range(li + 1, n) if code_lines[j].strip()), None)
+            if first_j is not None and syn_lines[first_j].lstrip(" \t")[:1] not in _CLOSE_BRACKETS:
+                min_indent = _indent_of(code_lines[first_j])
+                start_j = first_j
+
+        if start_j is not None:
+            for j in range(start_j, n):
+                if not code_lines[j].strip():
+                    continue
+                if depth == 0 and _indent_of(code_lines[j]) < min_indent:
+                    break
+                hit_close = False
+                close_j = len(syn_lines[j])
+                for idx_c, ch in enumerate(syn_lines[j]):
+                    if ch in _OPEN_BRACKETS:
+                        depth += 1
+                    elif ch in _CLOSE_BRACKETS:
+                        depth -= 1
+                        if depth < 0:
+                            hit_close = True
+                            close_j = idx_c
+                            break
+                if hit_close:
+                    if code_lines[j][:close_j].strip():
+                        blk.add(j)
+                    end_off = line_offs[j] + close_j
+                    break
+                blk.add(j)
+                end_off = line_offs[j] + len(syn_lines[j])
+
+        if blk:
+            covered_spans.append((m.start(), end_off))
+            blocks.append(blk)
+    return blocks
 
 
 def _top_level_binders(decl_syntax: str, after_name: int) -> list[tuple[int, str]]:
@@ -663,7 +884,7 @@ def scan_file(
     is `None` so callers never mistake an unparsed file for a clean scan.
     """
     try:
-        _, syntax = masks(text)
+        code, syntax = masks(text)
     except ValueError as err:
         if incomplete is not None:
             incomplete.append(f"{rel_path}: could not mask comments/strings ({err})")
@@ -737,14 +958,54 @@ def scan_file(
                     message=msg,
                 ))
 
-    # Per-command checks (2, 3, 4, 5, 6, 7, 9)
+    # 12. public-tactic-import
+    if (
+        "/Tactic/" not in rel_path
+        and "Mathlib.Tactic." in syntax
+        and "public" in syntax
+        and not _SHAKE_KEEP_ALL_RE.search(text)
+    ):
+        for m in _PUBLIC_TACTIC_IMPORT_RE.finditer(syntax):
+            line_no = _line_of(starts, m.start())
+            if not _line_in_ranges(line_no, changed_ranges):
+                continue
+            if _SHAKE_KEEP_LINE_RE.search(raw_lines[line_no - 1]):
+                continue
+            mod = m.group(1)
+            if mod == "Mathlib.Tactic.DeriveFintype":
+                msg = (
+                    f"`public import {mod}` re-exports a pure deriving tactic into the public "
+                    f"module interface; demote to plain `import {mod}` (adding "
+                    "`public import Mathlib.Data.Fintype.Defs` if `Fintype` is not already "
+                    "publicly imported, or add `-- shake: keep` if re-export is intentional; "
+                    "`policy/build-and-files.md`)."
+                )
+            else:
+                msg = (
+                    f"`public import {mod}` re-exports a pure proof/deriving tactic into the "
+                    f"public module interface; demote to plain `import {mod}` (or add "
+                    "`-- shake: keep` if re-export is intentional; `policy/build-and-files.md`)."
+                )
+            findings.append(Finding(
+                rule="public-tactic-import",
+                path=rel_path,
+                line=line_no,
+                message=msg,
+            ))
+
+    # Per-command checks (2, 3, 4, 5, 6, 7, 9, 10, 11)
     check_cast_linarith = rel_path not in ex.cast_linarith
     check_pmf_swap = rel_path not in ex.pmf_swap
     check_pmf_norm = rel_path not in ex.pmf_norm
     check_finset_card = rel_path not in ex.finset_card
     check_mono_type = rel_path.startswith("CslibFrontier/Foundations/")
-    has_module = bool(_MODULE_HEADER_RE.search(syntax)) if check_mono_type else False
-    pub_sections = _public_sections(syntax) if check_mono_type else []
+    check_junk_boundary = (
+        "log_zero" in syntax or "logb_zero" in syntax or "div_zero" in syntax
+    )
+    need_pub_visibility = check_mono_type or check_junk_boundary
+    has_module = bool(_MODULE_HEADER_RE.search(syntax)) if need_pub_visibility else False
+    pub_sections = _public_sections(syntax) if need_pub_visibility else []
+    meta_sections = _meta_sections(syntax) if "meta" in syntax else [(0, False)]
 
     for cmd_start, cmd_end in cmd_spans:
         cmd_syntax = syntax[cmd_start:cmd_end]
@@ -1100,6 +1361,123 @@ def scan_file(
                                         f"`{btext.strip()}` at universe `Type`; prefer "
                                         "`Type*` (or an explicit universe parameter) unless fixed "
                                         "to `Type` by an existing definition."
+                                    ),
+                                ))
+
+        decl_off = _cmd_decl_offset(cmd_syntax)
+        decl_syntax = cmd_syntax[decl_off:]
+
+        # 10. long-inline-def-by
+        if "by" in decl_syntax:
+            di_m = _DEF_OR_INST_HEADER_RE.match(decl_syntax)
+            if (
+                di_m
+                and not _is_meta_decl(di_m[1], cmd_start + decl_off, meta_sections)
+                and not _RECURSIVE_TERM_RE.search(decl_syntax)
+            ):
+                di_kind = di_m[2]
+                di_name = di_m[3] if di_m[3] not in (None, "where", ":=") else None
+                try:
+                    di_sig_start, di_sig_end = signature_end(decl_syntax)
+                except ValueError:
+                    di_sig_start, di_sig_end = None, None
+                if di_sig_start is not None and di_sig_end is not None:
+                    is_top_tactic_def = (
+                        di_kind == "def"
+                        and decl_syntax[di_sig_start:di_sig_end] == ":="
+                        and bool(_BY_PREFIX_RE.match(decl_syntax[di_sig_end:]))
+                    )
+                    if not is_top_tactic_def and "by" in decl_syntax[di_sig_end:]:
+                        body_abs_off = cmd_start + decl_off + di_sig_end
+                        body_start_line = _line_of(starts, body_abs_off)
+                        line0_col_offset = body_abs_off - starts[body_start_line - 1]
+                        decl_code = code[cmd_start + decl_off:cmd_end]
+                        blocks = _embedded_by_block_lines(
+                            decl_code[di_sig_end:],
+                            decl_syntax[di_sig_end:],
+                            line0_col_offset,
+                        )
+                        long_blocks = [
+                            blk for blk in blocks
+                            if len(blk) >= _LONG_INLINE_DEF_BY_MIN_BLOCK_LINES
+                        ]
+                        counted_rel_lines = set().union(*long_blocks) if long_blocks else set()
+                        total_by_lines = len(counted_rel_lines)
+                        if total_by_lines >= _LONG_INLINE_DEF_BY_MIN_LINES:
+                            di_line = _line_of(starts, cmd_start + decl_off + di_m.start(2))
+                            counted_file_lines = [
+                                body_start_line + rel_li for rel_li in counted_rel_lines
+                            ]
+                            if _line_in_ranges(di_line, changed_ranges) or any(
+                                _line_in_ranges(ln, changed_ranges) for ln in counted_file_lines
+                            ):
+                                label = f"{di_kind} {di_name}" if di_name else di_kind
+                                findings.append(Finding(
+                                    rule="long-inline-def-by",
+                                    path=rel_path,
+                                    line=di_line,
+                                    message=(
+                                        f"`{label}` embeds {total_by_lines} non-blank tactic "
+                                        f"line(s) across {len(long_blocks)} multi-line `by` "
+                                        "block(s); extract long embedded proof blocks to "
+                                        f"`private theorem`s so `{di_kind}` stays term-mode and "
+                                        "proof lengths remain visible to `proof_lengths.py`."
+                                    ),
+                                ))
+
+        # 11. junk-boundary-lemma
+        if check_junk_boundary and (
+            "log_zero" in decl_syntax or "logb_zero" in decl_syntax or "div_zero" in decl_syntax
+        ):
+            thm_m = _THM_HEADER_RE.match(decl_syntax)
+            if thm_m:
+                thm_mods, thm_kind, thm_name = thm_m[1], thm_m[2], thm_m[3]
+                if (
+                    _is_public_decl(thm_mods, cmd_start + decl_off, has_module, pub_sections)
+                    and not _is_junk_boundary_exempt_name(thm_name)
+                ):
+                    try:
+                        j_sig_start, j_sig_end = signature_end(decl_syntax)
+                    except ValueError:
+                        j_sig_start, j_sig_end = None, None
+                    if j_sig_start is not None and j_sig_end is not None:
+                        stmt_syntax = decl_syntax[thm_m.end():j_sig_start]
+                        body_syntax = decl_syntax[j_sig_end:]
+                        invoked: list[str] = []
+                        hit_lines: list[int] = []
+                        if _LOG_STMT_RE.search(stmt_syntax):
+                            log_matches = list(_LOG_ZERO_RE.finditer(body_syntax))
+                            if log_matches:
+                                invoked.append(f"`{log_matches[0].group(0)}`")
+                                hit_lines.extend(
+                                    _line_of(starts, cmd_start + decl_off + j_sig_end + m.start())
+                                    for m in log_matches
+                                )
+                        if "/" in stmt_syntax:
+                            div_matches = list(_DIV_ZERO_RE.finditer(body_syntax))
+                            if div_matches:
+                                invoked.append(f"`{div_matches[0].group(0)}`")
+                                hit_lines.extend(
+                                    _line_of(starts, cmd_start + decl_off + j_sig_end + m.start())
+                                    for m in div_matches
+                                )
+                        if invoked:
+                            thm_line = _line_of(starts, cmd_start + decl_off + thm_m.start(2))
+                            stmt_end_line = _line_of(starts, cmd_start + decl_off + j_sig_start)
+                            if _span_in_ranges(thm_line, stmt_end_line, changed_ranges) or any(
+                                _line_in_ranges(ln, changed_ranges) for ln in hit_lines
+                            ):
+                                invoked_str = " and ".join(invoked)
+                                findings.append(Finding(
+                                    rule="junk-boundary-lemma",
+                                    path=rel_path,
+                                    line=min(hit_lines),
+                                    message=(
+                                        f"Public `{thm_kind} {thm_name}` invokes {invoked_str} in "
+                                        "its proof; invoking `log_zero`/`logb_zero`/`div_zero` in "
+                                        "a public proof often masks an omitted domain guard "
+                                        "(`0 < n`, `H.Nonempty`, `d ≠ 0`) via Lean's totalized "
+                                        "junk value (`policy/statements.md`)."
                                     ),
                                 ))
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Communication.Disjointness
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 import CslibFrontier.Computability.Communication.Operations
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -362,10 +363,9 @@ private theorem exists_common_true_of_card_le {n : ℕ} {x y : BitString n} {s :
       exact hp_eq ▸ hp
     have hmem_box : (k - 1, false) ∈ Finset.range k ×ˢ (Finset.univ : Finset Bool) :=
       Finset.mem_product.mpr ⟨Finset.mem_range.mpr (by omega), Finset.mem_univ _⟩
-    have hle := Finset.card_le_card hsub
-    rw [Finset.card_image_of_injective QB hinj, Finset.card_erase_of_mem hmem_box,
-      Finset.card_product, Finset.card_range, Finset.card_univ, Fintype.card_bool] at hle
-    omega
+    finset_card [Finset.card_image_of_injective QB hinj,
+      (by simp [Finset.card_product] :
+        (Finset.range k ×ˢ (Finset.univ : Finset Bool)).card = k * 2)]
   have hx_i₀ : x i₀ = true := by
     have hle := (Finset.mem_filter.mp hi₀_QA).2
     dsimp only [disjDenom] at hle

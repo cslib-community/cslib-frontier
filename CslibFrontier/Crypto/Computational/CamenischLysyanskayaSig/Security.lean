@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -355,8 +355,7 @@ private theorem advantage_clReal_idealOracle_fixed (P : DecodablePairingGroupFam
       (Q : ℝ≥0) / 2 ^ n := by
   simp only [clEufCmaFixedGame, clKeyGenWord, ProbComp.eval_bind, ProbComp.eval_pure,
     pmf_norm, PMF.bind_bind, PMF.pure_bind]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun x =>
-    Game.advantage_bind_le_nnreal _ _ _ fun y => ?_
+  peel_binds x y
   have hpk : (⟨d, P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d)),
         P.G₁.smul (d, y, P.G₁.encode d (P.G₁.generator d))⟩ :
           WordPublicKey P.toPairingGroupFamily) =
@@ -410,20 +409,18 @@ private theorem advantage_clEufCma_lrsw_fixed (P : DecodablePairingGroupFamily) 
     Game.advantage (clEufCmaFixedGame P n d forger)
       (lrswFixedGame P n d (clToLrswAdversary P.toPairingGroupFamily forger)) ≤
       ((Q : ℝ≥0) + 2) / 2 ^ n := by
-  have h1 := advantage_clReal_idealOracle_fixed P n d forger hQ
-  have h2 := P.G₀.advantage_bind_sampleExp_pair_le n d (clIdealFixedGame P n d forger)
-  have h3 : (do
-        let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  game_trans
+    [do let x ← ProbComp.eval (P.G₀.sampleExp n d)
+        let y ← ProbComp.eval (P.G₀.sampleExp n d)
+        clIdealFixedGame P n d forger (x : ZMod (P.G₀.order d)) (y : ZMod (P.G₀.order d)),
+     do let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
         let y ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        clIdealFixedGame P n d forger x y) =
-      lrswFixedGame P n d (clToLrswAdversary P.toPairingGroupFamily forger) := by
-    simp only [lrswFixedGame]
-    congr 1; funext x; congr 1; funext y
-    exact clIdealFixedGame_eq_lrsw_fixed P n d forger x y
-  rw [← h3]
-  calc Game.advantage _ _
-      ≤ (Q : ℝ≥0) / 2 ^ n + 2 / 2 ^ n := (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
-    _ = ((Q : ℝ≥0) + 2) / 2 ^ n := by rw [add_div]
+        clIdealFixedGame P n d forger x y]
+    using [advantage_clReal_idealOracle_fixed P n d forger hQ,
+      P.G₀.advantage_bind_sampleExp_pair_le n d (clIdealFixedGame P n d forger),
+      by unfold lrswFixedGame
+         peel_binds x y
+         exact clIdealFixedGame_eq_lrsw_fixed P n d forger x y]
 
 /-- Concrete adaptive EUF-CMA security bound reducing to `lrswGame`: for any `Q`-query-bounded
 forger at parameter `n`, the EUF-CMA success probability exceeds the LRSW success probability of
@@ -437,12 +434,10 @@ theorem succProbability_clEufCmaGame_le_lrsw (P : DecodablePairingGroupFamily)
         (lrswGame P (fun m => ProbComp.eval (setupGen m))
           (clToLrswAdversary P.toPairingGroupFamily forger) n) +
         ((Q : ℝ≥0) + 2) / 2 ^ n := by
-  have hadv : Game.advantage (clEufCmaGame P setupGen forger n)
-      (lrswGame P (fun m => ProbComp.eval (setupGen m))
-        (clToLrswAdversary P.toPairingGroupFamily forger) n) ≤ ((Q : ℝ≥0) + 2) / 2 ^ n :=
-    Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      advantage_clEufCma_lrsw_fixed P n d forger (hQ d hd)
-  exact Game.succProbability_le_add_of_advantage_le hadv
+  game_trans
+  unfold clEufCmaGame lrswGame
+  peel_binds d
+  exact advantage_clEufCma_lrsw_fixed P n d forger (hQ d d_mem)
 
 /-- Uniform polynomial query-count bound for an oracle-PPT `CLForger` under a polynomially
 length-bounded setup generator. -/

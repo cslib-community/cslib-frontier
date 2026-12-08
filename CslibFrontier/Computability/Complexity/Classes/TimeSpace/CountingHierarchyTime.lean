@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transdu
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
@@ -626,44 +627,6 @@ theorem MajKTIME_one_eq_PPTIME {t : ℕ → ℕ} (ht : TimeConstructible t) (hn 
 
 /-! ### Section 3: Linear-time length division, level inclusion, and slowdown -/
 
-private def lenDivTransducer (k : ℕ) (hk : 0 < k) : Transducer Bool (Fin k) where
-  q₀ := ⟨0, hk⟩
-  step r _ := if h : r.val + 1 < k then (⟨r.val + 1, h⟩, []) else (⟨0, hk⟩, [true])
-  final _ := []
-  length_step_le r _ := by split_ifs <;> simp
-  length_final_le _ := by simp
-
-private lemma lenDivTransducer_run {k : ℕ} (hk : 0 < k) (r : Fin k) (w : List Bool) :
-    (lenDivTransducer k hk).run r w = List.replicate ((r.val + w.length) / k) true := by
-  induction w generalizing r with
-  | nil =>
-    simp [Transducer.run, lenDivTransducer, Nat.div_eq_of_lt r.isLt]
-  | cons b w ih =>
-    have hstep : (lenDivTransducer k hk).step r b =
-        if h : r.val + 1 < k then (⟨r.val + 1, h⟩, []) else (⟨0, hk⟩, [true]) := rfl
-    rw [Transducer.run_cons, hstep]
-    split_ifs with h
-    · simp only [List.nil_append]
-      rw [ih ⟨r.val + 1, h⟩]
-      congr 1
-      simp only [List.length_cons]
-      congr 1
-      omega
-    · simp only [List.singleton_append]
-      rw [ih ⟨0, hk⟩]
-      have hdiv : (r.val + (w.length + 1)) / k = w.length / k + 1 := by
-        rw [show r.val + (w.length + 1) = w.length + k by omega, Nat.add_div_right _ hk]
-      simp only [List.length_cons, zero_add, hdiv, List.replicate_succ]
-
-private theorem computableInO_lenDiv {k : ℕ} (hk : 0 < k) :
-    ComputableInO (fun w : List Bool => w.length / k) encBits encUnary
-      (fun w => w.length) (fun w => w.length) := by
-  have hdeg : ComputableInDegree (fun w : List Bool => w.length / k) encBits encUnary 1 1 :=
-    ComputableInDegree.of_transducer (lenDivTransducer k hk) fun w => by
-      change List.replicate (w.length / k) true = (lenDivTransducer k hk).run ⟨0, hk⟩ w
-      rw [lenDivTransducer_run, Fin.val_mk, zero_add]
-  exact (ComputableInO.of_linear hdeg).mono 1 (fun _ => by simp) fun _ => by simp
-
 private theorem computableInO_bitsTake :
     ComputableInO (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encUnary) encBits
       (fun p => (encProd encBits encUnary p).length)
@@ -817,7 +780,7 @@ theorem MajKTIME_subset_succ {k : ℕ} {t : ℕ → ℕ} :
     let encIn := encProd enc encBits
     have ha := ComputableInO.fst enc encBits
     have hw := ComputableInO.snd enc encBits
-    have hdiv := (computableInO_lenDiv (k := k + 2) (by omega)).comp hw
+    have hdiv := (ComputableInO.bitsLengthDivConst (k := k + 2) (by omega)).comp hw
     have hdrop : ComputableInO (fun p : α × List Bool => p.2.drop (p.2.length / (k + 2)))
         encIn encBits (fun p => (encIn p).length) (fun p => (encIn p).length) := by
       refine (computableInO_bitsDrop.comp (hw.prod hdiv)).mono 8 (fun p => ?_) (fun p => ?_) <;>
@@ -905,7 +868,7 @@ private lemma computableInO_slowdown_inner_parts (k : ℕ) :
     · have heq : (fun p : List Bool × List Bool => slowdownBlkLen k p.1) =
           fun p => (dropDelimited p.1).length / k := funext fun _ => by simp [slowdownBlkLen, hk0]
       rw [heq]
-      refine ((computableInO_lenDiv (Nat.pos_of_ne_zero hk0)).comp hdropF).mono 4
+      refine ((ComputableInO.bitsLengthDivConst (Nat.pos_of_ne_zero hk0)).comp hdropF).mono 4
         (fun p => ?_) (fun p => ?_) <;>
         · have := length_dropDelimited_le p.1
           enc_len [encIn]
@@ -937,7 +900,7 @@ private lemma slowdown_inner_mem_MajKTIME_two (k : ℕ) {V : List Bool × List B
       fun _ => rfl)).comp hz).mono 4 (fun _ => by enc_len [encIn]) fun _ => by enc_len [encIn]
   have hhalfW : ComputableInO (fun p : List Bool × List Bool => p.2.length / 2) encIn encUnary
       (fun p => (encIn p).length) (fun p => (encIn p).length) :=
-    ((computableInO_lenDiv (k := 2) (by omega)).comp hw).mono 4
+    ((ComputableInO.bitsLengthDivConst (k := 2) (by omega)).comp hw).mono 4
       (fun _ => by enc_len [encIn]) fun _ => by enc_len [encIn]
   have htrunc : ComputableInO
       (fun p : List Bool × List Bool =>
@@ -991,7 +954,8 @@ private lemma computableInO_slowdown_blkDiv (k : ℕ) (t : ℕ → ℕ) :
       (encProd encBits encBits) encUnary
       (fun p => p.1.length + t p.1.length + p.2.length)
       (fun p => p.1.length + t p.1.length + p.2.length) :=
-  ((computableInO_lenDiv (k := k + 1) (by omega)).comp (ComputableInO.snd encBits encBits)).mono 4
+  ((ComputableInO.bitsLengthDivConst (k := k + 1) (by omega)).comp
+    (ComputableInO.snd encBits encBits)).mono 4
     (fun _ => by enc_len) fun _ => by enc_len
 
 private lemma computableInO_slowdownMkZ (k c : ℕ) {t : ℕ → ℕ} {L₀ : List Bool → ℕ}
@@ -1388,7 +1352,7 @@ private theorem ratPow2Clock_exp_inO {E D : ℕ} (hD : 0 < D) :
         (fun z : List Bool => List.replicate (E * (z.length.size + 1) + (D - 1)) true) encBits
         encBits (fun z => z.length) (fun z => z.length) :=
       hmul.of_enc_eq fun _ => rfl
-    have hd := ((computableInO_lenDiv hD).comp hbits).of_enc_eq
+    have hd := ((ComputableInO.bitsLengthDivConst hD).comp hbits).of_enc_eq
       (g := fun z : List Bool => (E * (z.length.size + 1) + D - 1) / D) (encC := encUnary)
       fun z => by
         simp only [Function.comp_apply, List.length_replicate, encUnary_apply]

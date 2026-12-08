@@ -61,7 +61,7 @@ theorem realizes_fillConstProg_of_fits :
       (fun w d _ => Fits w (d.1.1 + d.2)) (fun _ _ => 0) := by
     unfold fillConstProg
     realize [realizes_fillConstStep]
-    refine iterationSafe_of_stepInv _ _ w d
+    refine iterationSafe_of_stepInv _ _ w _
       (fun rem (idx : ℕ) _ => idx + rem = d.2) ?_ (Nat.zero_add _)
     intro rem idx t hsum
     dsimp only [fillConstStep]

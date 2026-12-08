@@ -256,20 +256,17 @@ theorem lipschitzAt_stepLaw_of_lipschitzAt_run {enc : List Bool → Query}
     (henc : Function.Injective enc) {K : ℝ≥0} {O : Query → PMF Bool} {n : ℕ}
     (h : LipschitzAt K O ((prefixMachine enc).run n)) :
     LipschitzAt K ((prefixMachine enc).stepLaw O) (output n) := by
-  classical
   intro law' ε hε
   -- The oracle that answers the encoding of a transcript as `law'` answers the transcript.
-  let O' : Query → PMF Bool := fun query =>
-    if hq : ∃ bits, enc bits = query then law' (Classical.choose hq) else O query
+  let O' : Query → PMF Bool := Function.extend enc law' O
   have hO' (query : Query) : Probability.CloseTo (O query) (O' query) ε := by
     by_cases hq : ∃ bits, enc bits = query
-    · have hclose := hε (Classical.choose hq)
-      rw [stepLaw_prefixMachine, Classical.choose_spec hq] at hclose
-      simpa only [O', hq, ↓reduceDIte] using hclose
-    · simpa only [O', hq, ↓reduceDIte] using (Probability.CloseTo.refl (O query)).mono zero_le
-  have hstep : (prefixMachine enc).stepLaw O' = law' := funext fun bits => by
-    have hq : ∃ bits', enc bits' = enc bits := ⟨bits, rfl⟩
-    exact (dite_eq_left hq).trans (congrArg law' (henc (Classical.choose_spec hq)))
+    · obtain ⟨bits, rfl⟩ := hq
+      simpa only [O', henc.extend_apply, stepLaw_prefixMachine] using hε bits
+    · simpa only [O', Function.extend_apply' _ _ _ hq] using
+        (Probability.CloseTo.refl (O query)).mono zero_le
+  have hstep : (prefixMachine enc).stepLaw O' = law' :=
+    funext fun bits => henc.extend_apply law' O bits
   simpa only [← Machine.evalWith_output_stepLaw, hstep] using h O' ε hO'
 
 /-- **Soundness under Definition 6.1 for machines that query the whole transcript.** A step

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.GameTheory.Cooperative.Basic
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DeleteEdges
 import Mathlib.Data.Fintype.Option
@@ -515,11 +516,7 @@ theorem sum_birdShare_le_of_isTree [Finite V] {w : Sym2 (Option V) → ℝ}
     simp only [Fintype.card_option, Fintype.card_coe] at hc
     omega
   have hT'_card : T'.edgeFinset.card + 1 = Fintype.card (Option V) := by
-    rw [hT'_edges, Finset.card_union_of_disjoint hdisj_FL, hF_edges,
-      Finset.card_sdiff_of_subset hE_sub, hE_card, hL_card]
-    have hcT := hT.card_edgeFinset
-    have hle_card : S.card ≤ T.edgeFinset.card := hE_card ▸ Finset.card_le_card hE_sub
-    omega
+    finset_card [hT.card_edgeFinset]
   have hT'_tree : T'.IsTree := by
     rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
       ← edgeFinset_card]

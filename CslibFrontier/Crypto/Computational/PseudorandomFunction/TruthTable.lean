@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -56,8 +57,10 @@ the enumeration `Cslib.BitString.enumList` (`Cslib.BitString.enumList_eq_ofFn`).
 ## Main results
 
 * `Cslib.Crypto.KabanetsCai.isOraclePPTOn_queryTable`,
-  `Cslib.Crypto.KabanetsCai.interpret_queryTable`: asking for a table is strict oracle PPT, and
-  against a deterministic oracle returns the first reply bits.
+  `Cslib.Crypto.KabanetsCai.isQueryBounded_queryTable`,
+  `Cslib.Crypto.KabanetsCai.interpret_queryTable`: asking for a table is strict oracle PPT, makes
+  at most `words.length` external queries, and against a deterministic oracle returns the first
+  reply bits.
 * `Cslib.Crypto.KabanetsCai.map_tableQueries`: the first reply bits form the truth table of the
   restriction.
 * `Cslib.Crypto.KabanetsCai.exists_complexity_restriction_le`: restrictions of a polynomial-time
@@ -113,6 +116,27 @@ theorem isOraclePPTOn_queryTable : IsOraclePPTOn (encList encBits) encBits query
       simp only [queryTableStep, List.isEmpty_cons, Bool.false_eq_true, ite_false] at hnext
       obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       enc_len [List.tail_cons]
+
+/-- `queryTable words` makes at most `words.length` external oracle queries on every run. -/
+theorem isQueryBounded_queryTable (words : List (List Bool)) :
+    (queryTable words).IsQueryBounded words.length := by
+  have hstep : ∀ s, (queryTableStep s).IsQueryBounded 1 := fun s => by
+    unfold queryTableStep
+    split_ifs
+    · exact (OracleComp.IsCostBounded.pure s 0).mono (Nat.zero_le 1)
+    · rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff,
+        OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+  have hiter : ∀ k s, ProbOracleComp.IsQueryBounded (OracleComp.iterate k queryTableStep s) k := by
+    intro k
+    induction k with
+    | zero => intro s; exact .pure s 0
+    | succ k ih =>
+      intro s
+      rw [OracleComp.iterate_succ]
+      exact (ih s).bind fun s' => hstep s'
+  rw [queryTable, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact hiter words.length (words, [])
 
 /-- Against a deterministic oracle, `queryTable` returns the first bits of the replies. -/
 theorem interpret_queryTable {m : Type → Type*} [Monad m] [LawfulMonad m]
@@ -228,8 +252,7 @@ theorem uniformOfFintype_map_restrictTable {n m : ℕ} (hn : 0 < n) (hm : m ≤ 
   have hlen (z : BitString m) : (List.replicate (n - m) false ++ List.ofFn z).length = n := by
     enc_len [List.length_ofFn]
   have hemb : Function.Injective emb := fun z z' h => List.ofFn_injective <|
-    List.append_cancel_left <| by
-      simpa only [emb, BitString.ofFn_ofList (hlen _)] using congrArg List.ofFn h
+    List.append_cancel_left (BitString.ofList_injOn _ (hlen z) (hlen z') h)
   refine ⟨fun x _ => if h : ∃ z, emb z = x then φ h.choose else false, funext fun z => ?_⟩
   have hz : ∃ z', emb z' = emb z := ⟨z, rfl⟩
   change (if h : ∃ z', emb z' = emb z then φ h.choose else false) = φ z

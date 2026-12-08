@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Probability.Entropy.BitString
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
 import CslibFrontier.Crypto.Computational.GeneratorReindex
@@ -677,11 +678,9 @@ private theorem packSeedWords_injective {imgLen : ℕ → ℕ} {d γ_core k n r 
 private def packSeedEmb {imgLen : ℕ → ℕ} {d γ_core k n r : ℕ}
     (hr : r ≤ k) (hfits : coreSeedLen imgLen d γ_core k ≤ n) :
     SeedTuple imgLen d γ_core k n ↪ BitString n :=
-  ⟨fun t => ofList n (packSeedWords r t), fun t t' h => by
-    have h1 := congrArg List.ofFn h
-    rw [ofFn_ofList (length_packSeedWords hr hfits t),
-      ofFn_ofList (length_packSeedWords hr hfits t')] at h1
-    exact packSeedWords_injective h1⟩
+  ⟨fun t => ofList n (packSeedWords r t), fun t t' h =>
+    packSeedWords_injective (ofList_injOn n (length_packSeedWords hr hfits t)
+      (length_packSeedWords hr hfits t') h)⟩
 
 @[simp]
 private theorem ofFn_packSeedEmb {imgLen : ℕ → ℕ} {d γ_core k n r : ℕ}

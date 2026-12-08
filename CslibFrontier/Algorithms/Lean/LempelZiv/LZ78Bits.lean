@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The LZ78 bit code and its length
@@ -262,11 +263,6 @@ theorem exists_length_encodeBits_le [DecidableEq α] (e : α ≃ Fin k) (hk : 2 
     · simp only [h, and_self, ↓reduceIte]
       exact length_encodeBits_le_mul_one_add e hk x h.1 h.2
     · simp only [h, ↓reduceIte]
-      have hbits : ((encodeBits e x).length : ℝ) ≤
-          Nat.clog 2 k * (x.length + 4 * (parse x).length) := by
-        exact_mod_cast length_encodeBits_le_mul_add e hk x
-      have hc : ((parse x).length : ℝ) ≤ x.length := by exact_mod_cast length_parse_le x
-      have hb : (0 : ℝ) ≤ Nat.clog 2 k := Nat.cast_nonneg _
-      nlinarith
+      cast_nlinarith only [length_encodeBits_le_mul_add e hk x, length_parse_le x]
 
 end Cslib.Algorithms.Lean.LempelZiv.LZ78

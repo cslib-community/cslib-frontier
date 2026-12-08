@@ -11,10 +11,9 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict PPT realization of the native VOLE simulator
@@ -130,23 +129,21 @@ theorem computableInPolyTime_checkValue
         ComputableInPolyTime (fun p => p.1.2.1.tags.getD (index p) 0 +
           p.1.2.2.1.getD (index p) 0 * p.1.2.1.key)
           (encProd e (encProd encGate eF)) eF := by
-      have hq : ComputableInPolyTime (fun p => p.1.2.1.tags.getD (index p) 0)
-          (encProd e (encProd encGate eF)) eF :=
-        ComputableInPolyTime.listGetD_binary (encA := eF) 0 (by unfold e; fun_prop) hi
-      have hd : ComputableInPolyTime (fun p => p.1.2.2.1.getD (index p) 0)
-          (encProd e (encProd encGate eF)) eF :=
-        ComputableInPolyTime.listGetD_binary (encA := eF) 0 (by unfold e; fun_prop) hi
-      exact hadd.comp (hq.prod (hmul.comp (hd.prod (by unfold e; fun_prop))))
-    have hl := hlookup (fun p => p.2.1.left) (by fun_prop)
-    have hr := hlookup (fun p => p.2.1.right) (by fun_prop)
-    have ho := hlookup (fun p => p.2.1.output) (by fun_prop)
-    exact hmul.comp ((by unfold e; fun_prop : ComputableInPolyTime _ _ eF).prod
-      (hsub.comp ((hmul.comp (hl.prod hr)).prod
-        (hmul.comp (ho.prod (by unfold e; fun_prop))))))
+      have := ComputableInPolyTime.listGetD_binary (encA := eF) 0
+        (l := fun p : (Input × Share F × List F × List F) × (Gate × F) => p.1.2.1.tags)
+        (by unfold e; realize_ppt) hi
+      have := ComputableInPolyTime.listGetD_binary (encA := eF) 0
+        (l := fun p : (Input × Share F × List F × List F) × (Gate × F) => p.1.2.2.1)
+        (by unfold e; realize_ppt) hi
+      realize_ppt [e]
+    have := hlookup (fun p => p.2.1.left) (by realize_ppt)
+    have := hlookup (fun p => p.2.1.right) (by realize_ppt)
+    have := hlookup (fun p => p.2.1.output) (by realize_ppt)
+    realize_ppt [termFn, e]
   have hsum := (polyTime_sum hadd).comp (ComputableInPolyTime.mapWithInput (f := termFn) hz hterm)
   exact hadd.comp (hsum.prod (show ComputableInPolyTime
     (fun p : Input × Share F × List F × List F => p.2.1.tags.getD p.1.wires 0) e eF by
-      unfold e; fun_prop))
+      unfold e; realize_ppt))
 
 variable {I First State Result : Type}
 
@@ -184,74 +181,18 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
       (fun n => OracleComp.replicate n sample) :=
     (hsample.preprocess (ComputableInPolyTime.const ())).replicate .id'
   have hc := computableInPolyTime_checkValue hadd hsub hmul
-  have hfinish : IsPPTOn
-      (encProd eInput (encProd (encShare eF) (encProd (encList eF)
-        (encProd (encList eF) (encProd eState (encProd eF eF))))))
-      (encView eF eResult)
-      (fun p : I × Share F × List F × List F × State × (F × F) => do
-        let state ← receiver.receive p.1 p.2.1 p.2.2.2.2.1 p.2.2.2.2.2
-        let result ← receiver.terminal p.1 p.2.1 state
-        return ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.2, result⟩) := by
-    apply IsPPTOn.bind_with (left := eState)
-    · exact hreceive.preprocess
-        (prepare := fun p : I × Share F × List F × List F × State × (F × F) =>
-          (p.1, p.2.1, p.2.2.2.2.1, p.2.2.2.2.2)) (by fun_prop)
-    simp only [bind_pure_comp]
-    exact IsPPTOn.map_with
-      (hterminal.preprocess
-        (prepare := fun p : (I × Share F × List F × List F × State × (F × F)) × State =>
-          (p.1.1, p.1.2.1, p.2)) (by fun_prop))
-      (by fun_prop)
-  have hphase2 : IsPPTOn (encProd eInput (encShare eF)) (encView eF eResult)
-      (fun p : I × Share F => do
-        let shape := layout p.1
-        let s ← receiver.init p.1 p.2
-        let d ← OracleComp.replicate shape.wires sample
-        let (r, s) ← receiver.challenge p.1 p.2 s (first p.1 p.2 d)
-        let r := weights shape.gates.length r
-        let a ← sample
-        let reply := (a, checkValue shape p.2 d r - a * p.2.key)
-        let s ← receiver.receive p.1 p.2 s reply
-        let result ← receiver.terminal p.1 p.2 s
-        return ⟨p.2, d, r, reply, result⟩) := by
-    apply IsPPTOn.bind_with (left := eState) hinit
-    apply IsPPTOn.bind_with (left := encList eF)
-      (hsamples.preprocess (encInput_wires_polyTime (hlayout.comp (by fun_prop))))
-    apply IsPPTOn.bind_with (left := encProd (encList eF) eState)
-    · apply hchallenge.preprocess
-        (prepare := fun p : ((I × Share F) × State) × List F =>
-          (p.1.1.1, p.1.1.2, p.1.2, first p.1.1.1 p.1.1.2 p.2))
-      exact .prod (by fun_prop) (.prod (by fun_prop) (.prod (by fun_prop)
-        (hfirst.comp (g := fun p : ((I × Share F) × State) × List F =>
-          (p.1.1.1, p.1.1.2, p.2)) (by fun_prop))))
-    apply IsPPTOn.bind_with (left := eF) (hsample.preprocess (ComputableInPolyTime.const ()))
-    apply hfinish.preprocess (prepare := fun p :
-        ((((I × Share F) × State) × List F) × (List F × State)) × F =>
-      (p.1.1.1.1.1, p.1.1.1.1.2, p.1.1.2,
-        weights (layout p.1.1.1.1.1).gates.length p.1.2.1, p.1.2.2,
-        (p.2, checkValue (layout p.1.1.1.1.1) p.1.1.1.1.2 p.1.1.2
-          (weights (layout p.1.1.1.1.1).gates.length p.1.2.1) - p.2 * p.1.1.1.1.2.key)))
-    let e4 := encProd (encProd (encProd (encProd eInput (encShare eF)) eState) (encList eF))
-      (encProd (encList eF) eState)
-    have hp := ComputableInPolyTime.fst e4 eF
-    have ha := ComputableInPolyTime.snd e4 eF
-    have hinput := hp.fst'.fst'.fst'.fst'
-    have hshare := hp.fst'.fst'.fst'.snd'
-    have hd := hp.fst'.snd'
-    have hshape := hlayout.comp hinput
-    have hr := computableInPolyTime_weights
-      ((ComputableInPolyTime.length_list encGate).comp (encInput_gates_polyTime hshape))
-      hp.snd'.fst'
-    have hvalue := hc.comp (hshape.prod (hshare.prod (hd.prod hr)))
-    have hreply := ha.prod (hsub.comp (hvalue.prod
-      (hmul.comp (ha.prod (encShare_key_polyTime eF hshare)))))
-    exact hinput.prod (hshare.prod (hd.prod (hr.prod (hp.snd'.snd'.prod hreply))))
-  unfold simulate
-  apply IsPPTOn.bind_with (left := eF) (hsample.preprocess (ComputableInPolyTime.const ()))
-  apply IsPPTOn.bind_with (left := encList eF)
-    (hsamples.preprocess (ComputableInPolyTime.unary_succ.comp
-      (encInput_wires_polyTime (hlayout.comp (by fun_prop)))))
-  apply hphase2.preprocess (prepare := fun p : (I × F) × List F => (p.1.1, ⟨p.1.2, p.2⟩))
-  fun_prop
+  have hw : ComputableInPolyTime (fun p : ℕ × List F => weights p.1 p.2)
+      (encProd encUnary (encList eF)) (encList eF) :=
+    computableInPolyTime_weights (.fst _ _) (.snd _ _)
+  have hsample0 : IsPPTOn (encProd eInput encInput) eF (fun _ => sample) :=
+    hsample.preprocess (ComputableInPolyTime.const ())
+  have hsample1 : IsPPTOn
+      (encProd (encProd (encProd (encProd (encProd (encProd (encProd (encProd eInput
+        encInput) eF) (encList eF)) (encShare eF)) eState) (encList eF))
+        (encProd (encList eF) eState)) (encList eF))
+      eF (fun _ => sample) :=
+    hsample.preprocess (ComputableInPolyTime.const ())
+  clear hsample
+  realize_ppt [simulate]
 
 end Cslib.Crypto.Protocols.VOLE.Native

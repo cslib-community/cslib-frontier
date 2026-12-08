@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 
 /-!
 # Security of encrypted CBC
@@ -40,29 +41,21 @@ private theorem multiQueryGame_ecbcDigest {F : List Bool → List Bool → List 
       (PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F)) guess n =
     UHF.multiQueryGame pure (fun _ d => lpBlockValid ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily F (List.ofFn key)) guess n := by
-  simp only [UHF.multiQueryGame, Game.withSetup_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  congr 1
-  funext messages
-  congr 1
-  funext key
-  refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-  have hEq (left right : List Bool) :
-      PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F) n n key left =
-        PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F) n n key right ↔
-      cbcMacFamily F (List.ofFn key) left = cbcMacFamily F (List.ofFn key) right := by
+  refine UHF.multiQueryGame_congr ?_ ?_
+  · intro d hd
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
+    rfl
+  · intro d hd key left right _ _
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
     constructor
     · intro h
-      have hleft : (cbcMacFamily F (List.ofFn key) left).length = n :=
-        (length_cbcMacFamily hlen (List.ofFn key) left).trans List.length_ofFn
-      have hright : (cbcMacFamily F (List.ofFn key) right).length = n :=
-        (length_cbcMacFamily hlen (List.ofFn key) right).trans List.length_ofFn
-      change BitString.ofList n (cbcMacFamily F (List.ofFn key) left) =
-        BitString.ofList n (cbcMacFamily F (List.ofFn key) right) at h
-      simpa only [BitString.ofFn_ofList hleft, BitString.ofFn_ofList hright] using
-        congrArg List.ofFn h
+      have hleft := (length_cbcMacFamily hlen (List.ofFn key) left).trans List.length_ofFn
+      have hright := (length_cbcMacFamily hlen (List.ofFn key) right).trans List.length_ofFn
+      exact BitString.ofList_injOn _ hleft hright h
     · intro h
       simp only [PRF.hashThenPRFWordHash, h]
-  simp only [hEq]
 
 /-- Theorem 6.6 of [BonehShoup2023], v0.6, §6.5.1.1, printed p. 234, in the word model.
 With independent uniform `n`-bit keys, ECBC from a length-preserving PRF is indistinguishable
@@ -95,9 +88,9 @@ theorem PseudorandomFunction.ecbc_indistinguishable
   refine negligible_of_le (hOuter.add hCBC) fun n => ?_
   simpa only [Pi.add_apply, multiQueryGame_ecbcDigest hF.length_eq] using
     PRF.advantage_hashThenPRFWord_le_add_multiQuery (lpBlockValid ℓ)
-      (fun _ => cbcMacFamily F) F
-      (fun _ key msg hk _ => (length_cbcMacFamily hF.length_eq key msg).trans hk)
-      hF.length_eq A n
+      (fun _ => cbcMacFamily F) F n
+      (fun key msg hk _ => (length_cbcMacFamily hF.length_eq key msg).trans hk)
+      hF.length_eq A
 
 /-- Equation (6.19) of [BonehShoup2023], v0.6, §6.5.1.1, printed p. 234, for ECBC in the
 word model. The advantage is the absolute difference of real and ideal acceptance probabilities.
@@ -123,8 +116,8 @@ theorem PRF.advantage_ecbc_le
           (Q n).choose 2 / (2 : ℝ≥0) ^ n) := by
   intro Bouter Binner
   refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (lpBlockValid ℓ)
-    (fun _ => cbcMacFamily F) F
-    (fun _ key msg hk _ => (length_cbcMacFamily hlen key msg).trans hk) hlen A n).trans
+    (fun _ => cbcMacFamily F) F n
+    (fun key msg hk _ => (length_cbcMacFamily hlen key msg).trans hk) hlen A).trans
     (add_le_add le_rfl ?_)
   rw [multiQueryGame_ecbcDigest hlen]
   exact UHF.succProbability_multiQueryGame_cbcMac_le hlen ℓ Q _ (n := n)

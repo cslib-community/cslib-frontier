@@ -14,8 +14,8 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -166,9 +166,7 @@ theorem normalize_close {n : ℕ} (p : ℕ) (hp : 0 < p) (z : Fin n → ℤ)
     have hzero : Q.natAbs = 0 := by omega
     simp only [hzero, Nat.cast_zero] at hQcast
     nlinarith [sq_pos_of_pos hxpos]
-  have hxone : 1 ≤ ‖x‖ := by
-    have hqone : (1 : ℝ) ≤ Q.natAbs := by exact_mod_cast hqpos
-    nlinarith
+  have hxone : 1 ≤ ‖x‖ := by cast_nlinarith [hqpos]
   have heq : (normalize p (List.ofFn z)).toEuclidean n = ((p : ℝ) / d) • x := by
     have hdot : ListMatrix.dotProduct (List.ofFn z).length (List.ofFn z) (List.ofFn z) = Q := by
       rw [List.length_ofFn, ListMatrix.dotProduct_ofFn]

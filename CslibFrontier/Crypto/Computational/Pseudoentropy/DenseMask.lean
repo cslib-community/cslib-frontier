@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
 import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Dense masks against uniform sequence tests
@@ -94,9 +95,7 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
       simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
   obtain ⟨sizeCoeff, sizeDegree, hsize⟩ := hsource.length_le
   let width := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary :=
-    (ComputableInPolyTime.const sizeCoeff).unary_mul'
-      ((ComputableInPolyTime.id'.unary_add' (.const 1)).trans (.unary_pow sizeDegree))
+  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
   have hsize' (n : ℕ) (value : pair.Observation n × Bool)
       (hvalue : value ∈ (pair.joint n).support) : (pair.encode n value.1).length ≤ width n := by
     have h := hsize n (pair.encode n value.1, value.2)
@@ -114,16 +113,12 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   let params := fun (a : ℕ × List Bool) (i : ℕ) =>
     SequenceLearner.parameters a.1 (numerator a.1 i) (densityBound a.1) (inverseGap a.1)
       (SavedPrediction.codeBound (base (a, i)).length (count a.1) c d (width a.1) + 1)
-  have hn_base := (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).fst'
   have hparams : ComputableInPolyTime (fun input : (ℕ × List Bool) × ℕ =>
       params input.1 input.2) base Parameters.encoding :=
-    SequenceLearner.isPolyTime_parameters hn_base
-      ((hn_base.prod (.snd _ _)).trans hnumerator)
-      (hn_base.trans hdensity)
-      (hn_base.trans hinverseGap)
+    SequenceLearner.isPolyTime_parameters (by polytime) (by polytime) (by polytime) (by polytime)
       ((SavedPrediction.isPolyTime_codeBound c d
         (ComputableInPolyTime.encoding_length base)
-        (hn_base.trans hcount) (hn_base.trans hwidth)).unary_add' (.const 1))
+        (by polytime) (by polytime)).unary_add' (.const 1))
   have hrate : ComputableInPolyTime (fun n => (params (n, []) 0).rateBound)
       encUnary encUnary :=
     ((ComputableInPolyTime.const 2).unary_mul' hinverseGap).unary_mul'
@@ -131,13 +126,10 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   let adversary := fun (a : ℕ × List Bool) (i : ℕ) (observation : List Bool) =>
     SequenceLearner.predict evaluate (source a.1) (base (a, i)) (count a.1) c d (width a.1)
       (inverseGap a.1) (params a i) observation
-  have h1 := ComputableInPolyTime.fst base encBits
-  have hn_adv := h1.fst'.fst'
   have hadversary : IsPPTOn (encProd base encBits) encBool
       (fun input => adversary input.1.1 input.1.2 input.2) :=
-    SequenceLearner.isPPTOn_predict c d hevaluate (hsource.preprocess hn_adv)
-      (h1.trans (.of_eq fun _ => rfl)) (.snd base encBits) (hn_adv.trans hcount)
-      (hn_adv.trans hwidth) (hn_adv.trans hinverseGap) (h1.trans hparams)
+    SequenceLearner.isPPTOn_predict c d hevaluate (hsource.preprocess (by polytime))
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
   have htolerance : ComputableInPolyTime
       (fun n => 4 * (params (n, []) 0).predictionInverseTolerance) encUnary encUnary :=
     (ComputableInPolyTime.const 4).unary_mul'
@@ -252,13 +244,12 @@ theorem HasGapWithAdvice.eventually_exists_mask {pair : SamplablePair} {gap : �
           (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
             (fun value => pair.encode n value.1) Prod.snd mask) >>= test (n, advice n))) : ℝ) <
               (dyadicSize (count n) : ℝ) / inverseGap n := by
-  have hp1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary)
-    (encList (encProd encBits encBool))
-  have htest' := htest.preprocess (hp1.fst'.prod (.snd _ _))
-  have hnum' := (ComputableInPolyTime.fst encUnary encUnary).trans hnumerator
-  have h := hpair.eventually_exists_indexed_mask (fun a _ => test a) htest'
+  have h := hpair.eventually_exists_indexed_mask (fun a _ => test a)
+    (htest.preprocess
+      (prepare := fun p : ((ℕ × List Bool) × ℕ) × List (List Bool × Bool) => (p.1.1, p.2))
+      (by polytime))
     (candidates := fun _ => 1) (numerator := fun n _ => numerator n)
-    (.const 1) hcount hnum' hdensity hinverseGap hgap
+    (.const 1) hcount (by polytime) hdensity hinverseGap hgap
   filter_upwards [h] with n hn
   exact hn 0 (by decide)
 

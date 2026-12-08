@@ -15,9 +15,8 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Likelihood-ratio Chernoff bounds and finite-family MLE
@@ -319,8 +318,8 @@ theorem mleFin_hellingerDist_ge_le_of_log [Finite α] {M : ℕ} [NeZero M]
     ((iid (models i₀) n).toOuterMeasure
       {x | r ≤ hellingerDist (models i₀) (models (mleFin models x))}).toReal ≤ δ := by
   refine (mleFin_hellingerDist_ge_le models i₀ n hr).trans ?_
-  have hM : (1 : ℝ) ≤ M := by exact_mod_cast NeZero.pos M
   rw [show -(n : ℝ) * r ^ 2 = -(r ^ 2 * (n : ℝ)) by ring]
-  exact Real.mul_exp_neg_le_of_log (by linarith) (by linarith) (sq_pos_of_pos hr) hδ hn
+  exact Real.mul_exp_neg_le_of_log (by linarith) (by cast_linarith only [NeZero.pos M])
+    (sq_pos_of_pos hr) hδ hn
 
 end Cslib.Probability.HypothesisSelection

@@ -16,11 +16,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import Mathlib.Data.ZMod.Units
 
@@ -346,9 +346,7 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
       (ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
         cont := by
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pk, cont]
-    rw [PMF.bind_comm (ProbComp.eval
-      (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus))]
-    refine congr_arg _ (funext fun choice => ?_)
+    peel_binds choice
     by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
         (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
     · simp only [hv, ↓reduceIte, encrypt, pkModulus_encPK, pkSigma_encPK, pkGen_encPK,
@@ -360,7 +358,7 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
     unfold hrRealExperiment hrDistinguisher
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, apply_ite ProbComp.eval, pk, cont]
-    refine congr_arg _ (funext fun u => congr_arg _ (funext fun choice => ?_))
+    peel_binds u choice
     by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
         (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
     · simp only [hv, ↓reduceIte, ciphertext_val_coe_unit]
@@ -402,10 +400,10 @@ private theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF 
     higherResiduosityRandomGame setup (hrDistinguisher A false) n =
       higherResiduosityRandomGame setup (hrDistinguisher A true) n := by
   unfold higherResiduosityRandomGame Game.withSetup hrRandomExperiment hrDistinguisher
-  refine congr_arg _ (funext fun d => ?_)
+  peel_binds d
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, apply_ite ProbComp.eval]
   rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (ZMod d.modulus)ˣ)]
-  refine congr_arg _ (funext fun choice => ?_)
+  peel_binds choice
   by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
       (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
   · simp only [hv, ↓reduceIte]
@@ -462,24 +460,13 @@ theorem HigherResiduosityHard.indcpaOn {gen : ℕ → ProbComp KeyDesc}
     (hdec.add (hadv0.add hadv1)).add hdec
   refine negligible_of_eventually_le hsum ?_
   filter_upwards [hsize] with n hn
-  have hM : Game.advantage
-      (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n)
-      (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n) ≤
-      Game.advantage
-        (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n)
-        (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-          (hrDistinguisher A false) n) +
-      Game.advantage
-        (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n)
-        (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-          (hrDistinguisher A true) n) := by
-    refine (Game.advantage_triangle _
-      (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-        (hrDistinguisher A false) n) _).trans_eq ?_
-    rw [hrRandomGame_hrDistinguisher_false_eq_true, Game.advantage_comm
-      (higherResiduosityRandomGame _ (hrDistinguisher A true) n)]
-  exact (Game.advantage_four_hop_le
-    (advantage_gameOn_hrRealGame_le gen A false n hn)
-    (advantage_gameOn_hrRealGame_le gen A true n hn)).trans (by gcongr)
+  game_trans
+    [higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n,
+      higherResiduosityRandomGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n,
+      higherResiduosityRandomGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n,
+      higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n]
+    using [advantage_gameOn_hrRealGame_le gen A false n hn, le_rfl,
+      hrRandomGame_hrDistinguisher_false_eq_true _ A n, le_rfl,
+      advantage_gameOn_hrRealGame_le gen A true n hn]
 
 end Cslib.Crypto.NaccacheStern
