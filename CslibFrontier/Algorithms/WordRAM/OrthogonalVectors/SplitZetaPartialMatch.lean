@@ -1761,13 +1761,13 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
     hfit_bound _ (by dsimp only [ovZetaWordBound, d] at hbaseF ⊢; nlinarith)
   obtain ⟨hsc_safe, hsc⟩ := ovScatter_spec p.fst d baseF s₂ rfl
     (by rw [hbaseF, Nat.add_mul]; omega)
-    (fun m hm => clear_of_owns (by dsimp [Block.Owns]; omega))
+    (fun m hm => clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : 4 + i * d + k < baseF := by
         have : (i + 1) * d ≤ p.fst.length * d := Nat.mul_le_mul_right d hi
         rw [hbaseF, Nat.add_mul]
         nlinarith
-      exact (clear_of_not_owns (by dsimp [Block.Owns]; omega)).trans (hmemA i hi k hk))
+      exact (clear_of_not_owns (by wram_omega)).trans (hmemA i hi k hk))
     ⟨hfit_allocF, hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; nlinarith)⟩
   have hsc_mod := (framedTriple_iff_realization.mp hsc).2.2.1
   have hsc_post := hsc.post
@@ -1800,7 +1800,7 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
         (by simp [Set.mem_Ico]; omega)
       have h2 := hsc_mod.2 addr (by dsimp [s₂]; omega) (by simp [Set.mem_Ico]; omega)
       exact (h0.trans (h1.trans h2)).trans
-        ((clear_of_not_owns (by dsimp [Block.Owns]; omega)).trans (hmemB j hj k hk)))
+        ((clear_of_not_owns (by wram_omega)).trans (hmemB j hj k hk)))
     (fun k => (Function.update_of_ne (by dsimp only [d] at *; omega) _ _).trans
       ((hyt_post.2 k).trans (sum_powerset_ovFreq p.fst d k)))
     ⟨hfit_allocOut, hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; nlinarith)⟩
@@ -3776,7 +3776,7 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
         rw [hbaseG, Nat.add_mul]
         nlinarith
       rw [hs₅_mem]
-      exact (clear_of_not_owns (by dsimp only [Block.Owns]; omega)).trans (hmem_db i hi k hk))
+      exact (clear_of_not_owns (by wram_omega)).trans (hmem_db i hi k hk))
     ⟨hfit_3, hfit_G, hfit_n⟩
   have hsc_mod := (framedTriple_iff_realization.mp hsc).2.2.1
   have hsc_post := hsc.post
@@ -3792,7 +3792,7 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
   have h1 := hyt_mod.2 addr (by rw [hsc_post.1]; omega) (by simp only [Set.mem_Ico]; omega)
   have h2 := hsc_mod.2 addr (by omega) (by simp only [Set.mem_Ico]; omega)
   rw [h1, h2, hs₅_mem]
-  exact clear_of_not_owns (by dsimp only [Block.Owns]; omega)
+  exact clear_of_not_owns (by wram_omega)
 
 private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase : ℕ) {w : ℕ}
     (s₀ : Memory.State)
@@ -3848,10 +3848,7 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
     hfit_W _ (by dsimp only [outBase, s₄, bufBase, s₃, W, d] at hbaseG ⊢; nlinarith)
   obtain ⟨hsc_safe, hyt_safe, hsc, hyt, hs₇_fr, hs₇_G, hs₇_lo⟩ :=
     pmScatter_ternYates_spec I d1 dataBase baseG s₀ s₅ (min_le_right _ _) rfl
-      (by
-        have := Nat.one_le_two_pow (n := d2)
-        dsimp only [s₅, outBase, s₄, bufBase, s₃, tableSize, d2, d] at *
-        omega)
+      (by wram_omega)
       hbaseG hmem_db
       (hfit_W 3 (by dsimp only [W]; omega)) hfit_allocG
       (hfit_W (I.db.length + 2) (by dsimp only [W]; nlinarith))

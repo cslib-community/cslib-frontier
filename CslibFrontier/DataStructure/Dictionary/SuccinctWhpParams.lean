@@ -132,9 +132,7 @@ Stage-1 reduced-key character count and the constant height of the `G`/`S` buffe
 
 /-- Character count `cTabWhp c` is at least `48`. -/
 theorem le_cTabWhp (c : ℕ) : 48 ≤ cTabWhp c := by
-  unfold cTabWhp
-  have := one_le_cEff c
-  omega
+  wram_omega [one_le_cEff c]
 
 /-- Double-tabulation expansion parameter `q = 4 * (cEff c + 6) + 2` (`≥ 30`). -/
 @[expose, local wram_arith] def qTabWhp (c : ℕ) : ℕ :=
@@ -142,9 +140,7 @@ theorem le_cTabWhp (c : ℕ) : 48 ≤ cTabWhp c := by
 
 /-- Double-tabulation expansion parameter `qTabWhp c` is at least `30`. -/
 theorem le_qTabWhp (c : ℕ) : 30 ≤ qTabWhp c := by
-  unfold qTabWhp
-  have := one_le_cEff c
-  omega
+  wram_omega [one_le_cEff c]
 
 /-- Double-tabulation intermediate tuple length `d = 2 * qTabWhp c * (cTabWhp c + 1)`. -/
 @[expose] def dTabWhp (c : ℕ) : ℕ :=

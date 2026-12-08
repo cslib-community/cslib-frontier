@@ -1484,9 +1484,7 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
         (s₀ + rem, findSaltInRange fpMem lo len (s₀ + rem)) ∧
       ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   intro crt hrt fbMem qMem fpMem rem s₀ prev₀ hle hprev
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   subst hprev
   unfold findSaltLoopProg
   obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)

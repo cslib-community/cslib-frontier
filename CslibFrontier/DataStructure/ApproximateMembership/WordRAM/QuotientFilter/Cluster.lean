@@ -1699,7 +1699,6 @@ private theorem memoryCost_findCluster_le (d : ClusterInput) (s : Memory.State) 
   rw [memoryCost_bind', memoryCost_bind', clientResult_bind,
     clientResult_bind, clientState_backLen, clientState_fwdLen,
     memoryCost_pure, clientResult_pure]
-  dsimp only [backLenProg, fwdLenProg]
   have hb := memoryCost_countWhile backLenStep d s
     (fun c => (Memory.spec 0).clientResult s (readFullProg (d, d.qVal + d.slotCap - (c + 1))) = 0)
     (fun _ => clientState_backLenStep _ _)
@@ -1713,7 +1712,7 @@ private theorem memoryCost_findCluster_le (d : ClusterInput) (s : Memory.State) 
                  rw [memoryCost_bind, memoryCost_readFull]; split_ifs <;> rfl)
     (fun c r => clientResult_fwdLenStep s (d, (c, r)))
     d.slotCap 0 (d.slotCap - ((Memory.spec 0).clientResult s (backLenProg d)).1)
-  dsimp only [backLenProg] at hf
+  dsimp only [backLenProg, fwdLenProg] at hb hf ⊢
   omega
 
 private theorem memoryCost_copySlot (d : ClusterInput) (src dst next : ℕ) (t : Memory.State) :
