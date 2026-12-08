@@ -3533,7 +3533,6 @@ Allan Grønlund and Seth Pettie.
 "Threesomes, Degenerates, and Love Triangles."
 *Journal of the ACM* 65(4), Article 22, 22:1–22:25, 2018 (bibliography key `GronlundPettie2018`). https://doi.org/10.1145/3185378 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for deterministic 4-linear decision trees solving Real/Integer 3SUM and Convolution-3SUM in `O(n^(3/2) √(log₂ (n + 2)))` queries (`realThreeSetSum4Linear`, `realThreeSum4Linear`, `realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`), plus the `k`-SUM extensions (`realEvenKSum`, `realOddKSum`).
-Also cited in [UnrestrictedSubquad.lean](../CslibFrontier/Algorithms/WordRAM/ThreeSum/UnrestrictedSubquad.lean) for the subquadratic unrestricted-universe 3SUM framework and distinct-position combinatorial ingredients (`hasSolution_iff_compressed`, `exists_distinct_triple_of_four_pairs`, `threeSumBlockSize_asymptotics`).
 
 <a id="grs12"></a>
 ## grs12

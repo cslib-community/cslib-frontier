@@ -9,7 +9,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
 
 /-!
-# Collected results: deterministic subquadratic unrestricted-universe Zero-Weight Triangle and 3SUM
+# Collected results: subquadratic unrestricted Zero-Weight Triangle and Convolution-3SUM
 -/
 
 open Cslib.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
@@ -27,10 +27,9 @@ register_result "chan-unrestricted-zero-triangle-wordram" where
     uniformDecidableInO_chanDomZeroTriangle
   ]
   corollaries := [
-    chanDomZeroTriangleListProgram_computesListInTime,
     tendsto_chanDomZeroTriangleSteps_div_cube_zero,
-    not_readsWidth_chanDomZeroTriangleCode,
-    isRandFree_chanDomZeroTriangleCode
+    not_readsWidth_chanDomZeroTriangleProgram,
+    isRandFree_chanDomZeroTriangleProgram
   ]
   review := .recorded
   scope := "Deterministic (IsRandFree), width-blind (¬ReadsWidth), standard-basis \
@@ -58,10 +57,9 @@ register_result "unrestricted-convolution-3sum-wordram" where
     uniformDecidableInO_unrestrictedConv3Sum
   ]
   corollaries := [
-    unrestrictedConv3SumListProgram_computesListInTime,
     tendsto_unrestrictedConv3SumSteps_div_sq_zero,
-    not_readsWidth_unrestrictedConv3SumCode,
-    isRandFree_unrestrictedConv3SumCode
+    not_readsWidth_unrestrictedConv3SumProgram,
+    isRandFree_unrestrictedConv3SumProgram
   ]
   review := .recorded
   scope := "Deterministic (IsRandFree), width-blind (¬ReadsWidth), standard-basis \
@@ -74,31 +72,3 @@ register_result "unrestricted-convolution-3sum-wordram" where
     Word-RAM instructions (unrestrictedConv3SumSteps_le_div_log, \
     uniformDecidableInO_unrestrictedConv3Sum). Primary-source internal theorem and section \
     locators in Chan2008 and VassilevskaWilliamsWilliams2013 are marked unverified."
-
-register_result "gronlund-pettie-unrestricted-3sum-foundations" where
-  title := "Combinatorial and block-size foundations for subquadratic unrestricted 3SUM"
-  topic := "algorithms"
-  sources := [
-    { paper := GronlundPettie2018, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    hasSolution_iff_compressed,
-    exists_distinct_triple_of_four_pairs,
-    insertSortByCmp_spec,
-    threeSumBlockSize_asymptotics
-  ]
-  corollaries := [
-    indexBucket_collision_bound,
-    threeSumBlockSize_spec,
-    threeSum_tableSize_le_sqrt
-  ]
-  review := .recorded
-  scope := "Pure mathematical and combinatorial foundations for unrestricted-universe \
-    distinct-position 3SUM: run-length compression equivalence (hasSolution_iff_compressed), \
-    the 3-bad-pair distinctness lemma (exists_distinct_triple_of_four_pairs), tie-cycle-safe \
-    insertion sort (insertSortByCmp_spec), bucket collision bound (indexBucket_collision_bound), \
-    and the length-only block schedule threeSumBlockSize achieving √r table size \
-    (threeSum_tableSize_le_sqrt) and O(r (log log r)^(3/2) / √(log r)) block-search factor \
-    (threeSumBlockSize_asymptotics). Only these combinatorial and asymptotic building blocks \
-    are formalized here, not an end-to-end Word-RAM decider for general distinct-position 3SUM. \
-    JACM 2018 internal theorem and section locators are marked unverified."

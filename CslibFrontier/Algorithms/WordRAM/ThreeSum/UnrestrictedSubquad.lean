@@ -8,18 +8,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.ExactTriangle.Defs
-public import CslibFrontier.Algorithms.ThreeSum.Defs
 public import CslibFrontier.Algorithms.ThreeSum.Convolution
-public import CslibFrontier.Computability.WordRAM.Compile
-public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 import CslibFrontier.Algorithms.WordRAM.NatLog
 import CslibFrontier.Algorithms.WordRAM.NatSqrt
+import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.ListArray
@@ -27,11 +24,12 @@ import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Data.Nat.Choose.Bounds
@@ -46,8 +44,7 @@ This module formalizes deterministic (`IsRandFree`, `¬ReadsWidth`), standard-ba
 (`Cslib.WordRAM.Basis.standard`) Word-RAM algorithms over **arbitrary `W`-bit signed integer
 weights** with **no polynomial magnitude restriction** (unlike
 `CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/One9992.lean`, which assumes
-`|z| ≤ (n + 2) ^ κ`), together with the pure combinatorial foundations for unrestricted
-distinct-position 3SUM:
+`|z| ≤ (n + 2) ^ κ`):
 1. **Unrestricted-Weight Zero-Weight Triangle (`chanDomZeroTriangleProgram`):**
    Following `[Chan2008]`, partitions the middle layer into slabs of size
    `d(t) = max 1 (⌊log₂(t + 2)⌋ / (3 * ⌊log₂(⌊log₂(t + 2)⌋ + 2)⌋))` (depending only on `t`,
@@ -62,33 +59,23 @@ distinct-position 3SUM:
    `2 * M + 1`. Decides `Cslib.Algorithms.ThreeSum.Convolution` in
    `O(n² (log log n)² / log n)` Word-RAM instructions and `O(n)` total space for arbitrary signed
    weights satisfying `z.natAbs < 2 ^ (W - 6)` at width `W ≥ max 8 (6 * ⌈log₂(n + 2)⌉)`.
-3. **Combinatorial & Asymptotic Foundations for Unrestricted Distinct-Position 3SUM:**
-   Following `[GronlundPettie2018]`, establishes `threeSumAdmissible`,
-   `hasSolution_iff_compressed`, `exists_distinct_triple_of_four_pairs`, tie-cycle-safe
-   `insertSortByCmp_spec`, `indexBucket_collision_bound`, `threeSumBlockSize_spec`,
-   `threeSum_tableSize_le_sqrt`, and `threeSumBlockSize_asymptotics`
-   (`O(n² (log log n)^(3/2) / √(log n))`).
 ## Main definitions
 * `ZeroTriangleInstance`, `ZeroTriangleInstance.encode`, `ZeroTriangleInstance.Admissible`:
   unrestricted-weight tripartite Zero-Weight Triangle instances and width admissibility.
-* `conv3SumAdmissible`, `threeSumAdmissible`: unrestricted-weight width admissibility for
-  Convolution-3SUM and distinct-position 3SUM over arbitrary `List ℤ`.
-* `chanSlabSize`, `threeSumBlockSize`: length-only discrete parameter schedules.
-* `chanDomZeroTriangleCode`, `chanDomZeroTriangleProgram`: deterministic Word-RAM Zero-Weight
-  Triangle decider.
-* `unrestrictedConv3SumCode`, `unrestrictedConv3SumProgram`: deterministic Word-RAM
-  Convolution-3SUM decider.
+* `conv3SumAdmissible`: unrestricted-weight width admissibility for Convolution-3SUM over
+  arbitrary `List ℤ`.
+* `chanSlabSize`: length-only discrete slab-size schedule.
+* `chanDomZeroTriangleProgram`, `chanDomZeroTriangleSteps`: deterministic Word-RAM Zero-Weight
+  Triangle decider and step bound.
+* `unrestrictedConv3SumProgram`, `unrestrictedConv3SumSteps`: deterministic Word-RAM
+  Convolution-3SUM decider and step bound.
 ## Main results
 * `uniformDecidableInO_chanDomZeroTriangle`: `UniformDecidableInO .standard` certificate for
   unrestricted-weight Zero-Weight Triangle in `O(t³ (log log t)² / log t)`.
 * `uniformDecidableInO_unrestrictedConv3Sum`: `UniformDecidableInO .standard` certificate for
   unrestricted Convolution-3SUM in `O(n² (log log n)² / log n)`.
-* `hasSolution_iff_compressed`, `exists_distinct_triple_of_four_pairs`, `insertSortByCmp_spec`,
-  `indexBucket_collision_bound`, `threeSum_tableSize_le_sqrt`, `threeSumBlockSize_asymptotics`:
-  combinatorial and asymptotic foundations for unrestricted distinct-position 3SUM.
 ## References
 * [T. M. Chan, *All-Pairs Shortest Paths with Real Weights in O(n³ / log n) Time*][Chan2008]
-* [A. Grønlund and S. Pettie, *Threesomes, Degenerates, and Love Triangles*][GronlundPettie2018]
 * [V. Vassilevska Williams and R. Williams, *Finding, minimizing, and counting weighted
   subgraphs*][VassilevskaWilliamsWilliams2013]
 -/
@@ -99,7 +86,7 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
 
 open Cslib.WordRAM
 open Cslib.Algorithms.ExactTriangle (HasZeroTriangle)
-open Cslib.Algorithms.ThreeSum (HasSolution Convolution weightAB weightBC weightAC)
+open Cslib.Algorithms.ThreeSum (Convolution weightAB weightBC weightAC)
 open scoped Finset
 
 /-! ## Part 1: Input Domains, Encodings, and Unrestricted Width Admissibility -/
@@ -116,15 +103,17 @@ structure ZeroTriangleInstance where
   /-- Edge weights between parts `A` and `C`. -/
   wAC : Fin t → Fin t → ℤ
 
-/-- Row-major `Signed.encode` flattening of a `t × t` integer matrix. -/
-@[expose] def encodeMatrix {t : ℕ} (M : Fin t → Fin t → ℤ) : List ℕ :=
+private def encodeMatrix {t : ℕ} (M : Fin t → Fin t → ℤ) : List ℕ :=
   (List.finRange t).flatMap fun a =>
     (List.finRange t).map fun b => Signed.encode (M a b)
 
 /-- Flat unsigned Word-RAM encoding of a `ZeroTriangleInstance`: `t` followed by row-major
 `Signed.encode` entries of `wAB`, `wBC`, and `wAC` (length `1 + 3 * t * t`). -/
 @[expose] def ZeroTriangleInstance.encode (I : ZeroTriangleInstance) : List ℕ :=
-  I.t :: (encodeMatrix I.wAB ++ encodeMatrix I.wBC ++ encodeMatrix I.wAC)
+  let enc (M : Fin I.t → Fin I.t → ℤ) : List ℕ :=
+    (List.finRange I.t).flatMap fun a =>
+      (List.finRange I.t).map fun b => Signed.encode (M a b)
+  I.t :: (enc I.wAB ++ enc I.wBC ++ enc I.wAC)
 
 /-- Unrestricted-weight width admissibility for Zero-Weight Triangle: physical word width
 `W ≥ 6 * ⌈log₂(t + 2)⌉` and arbitrary `W`-bit signed weights with `z.natAbs < 2 ^ (W - 4)`. -/
@@ -140,12 +129,6 @@ structure ZeroTriangleInstance where
 @[expose] def conv3SumAdmissible (input : List ℤ) (W : ℕ) : Prop :=
   max 8 (6 * Nat.clog 2 (input.length + 2)) ≤ W ∧
     ∀ z ∈ input, z.natAbs < 2 ^ (W - 6)
-
-/-- Unrestricted-weight width admissibility for distinct-position 3SUM over an arbitrary integer
-list: `W ≥ 8 * ⌈log₂(n + 2)⌉` and every entry satisfies `z.natAbs < 2 ^ (W - 4)`. -/
-@[expose] def threeSumAdmissible (input : List ℤ) (W : ℕ) : Prop :=
-  8 * Nat.clog 2 (input.length + 2) ≤ W ∧
-    ∀ z ∈ input, z.natAbs < 2 ^ (W - 4)
 
 private def maxAbsList : List ℤ → ℕ
   | [] => 0
@@ -270,8 +253,8 @@ theorem ZeroTriangleInstance.inputFits_of_admissible {I : ZeroTriangleInstance} 
   have hpow_ge : (I.t + 2) ^ 2 ≤ (I.t + 2) ^ 6 := Nat.pow_le_pow_right (by omega) (by decide)
   have hpow_3 : (I.t + 2) ^ 3 ≤ (I.t + 2) ^ 6 := Nat.pow_le_pow_right (by omega) (by decide)
   have hlen : I.encode.length = 1 + 3 * (I.t * I.t) := by
-    simp only [ZeroTriangleInstance.encode, List.length_cons, List.length_append,
-      length_encodeMatrix]
+    change (I.t :: (encodeMatrix I.wAB ++ encodeMatrix I.wBC ++ encodeMatrix I.wAC)).length = _
+    simp only [List.length_cons, List.length_append, length_encodeMatrix]
     omega
   refine ⟨?_, fun v hv => ?_⟩
   · unfold Fits
@@ -280,7 +263,8 @@ theorem ZeroTriangleInstance.inputFits_of_admissible {I : ZeroTriangleInstance} 
       have : (I.t + 2) ^ 3 = I.t * I.t * I.t + 6 * (I.t * I.t) + 12 * I.t + 8 := by ring
       omega
     omega
-  · simp only [ZeroTriangleInstance.encode, List.mem_cons, List.mem_append] at hv
+  · change v ∈ I.t :: (encodeMatrix I.wAB ++ encodeMatrix I.wBC ++ encodeMatrix I.wAC) at hv
+    simp only [List.mem_cons, List.mem_append] at hv
     rcases hv with rfl | ((h1 | h2) | h3)
     · unfold Fits
       have : I.t < (I.t + 2) ^ 2 := by nlinarith
@@ -328,45 +312,13 @@ theorem inputAdmissible_conv3Sum :
       natAbs_lt_two_pow_of_le_maxAbs (le_max_right _ _) (le_maxAbsList hz)⟩
   exact ⟨W, hAd, inputFits_of_conv3SumAdmissible hAd⟩
 
-/-- Every list of integers fits at any `threeSumAdmissible` width `W`. -/
-theorem inputFits_of_threeSumAdmissible {input : List ℤ} {W : ℕ}
-    (hW : threeSumAdmissible input W) : InputFits W (input.map Signed.encode) := by
-  have hclog : 1 ≤ Nat.clog 2 (input.length + 2) := Nat.clog_pos Nat.one_lt_two (by omega)
-  exact inputFits_signedMap (by decide) (by decide) (by have := hW.1; omega) hW.1 hW.2
-
-/-- Every list of integers has a `threeSumAdmissible` fitting width (unrestricted universe). -/
-theorem inputAdmissible_threeSum :
-    InputAdmissible (fun _ (input : List ℤ) => input.map Signed.encode) threeSumAdmissible := by
-  intro input
-  let W := max (8 * Nat.clog 2 (input.length + 2)) (Nat.log 2 (maxAbsList input + 1) + 5)
-  have hAd : threeSumAdmissible input W :=
-    ⟨le_max_left _ _, fun _ hz =>
-      natAbs_lt_two_pow_of_le_maxAbs (le_max_right _ _) (le_maxAbsList hz)⟩
-  exact ⟨W, hAd, inputFits_of_threeSumAdmissible hAd⟩
-
-/-! ## Part 2: Length-Only Discrete Parameter Schedules & Pure Combinatorial Lemmas -/
+/-! ## Part 2: Length-Only Discrete Parameter Schedule & Pure Combinatorial Lemmas -/
 
 /-- `[Chan2008]` slab size `d(t) = max 1 (⌊log₂(t + 2)⌋ / (3 * ⌊log₂(⌊log₂(t + 2)⌋ + 2)⌋))`,
 depending strictly on the matrix dimension `t` (never on physical word width `W`). -/
 @[expose] def chanSlabSize (t : ℕ) : ℕ :=
   let b := Nat.log 2 (t + 2)
   max 1 (b / (3 * Nat.log 2 (b + 2)))
-
-/-- Iterative helper computing the discrete maximizer `s ≥ 1` satisfying
-`5 * s * (s - 1) * (Nat.log 2 s + 1) ≤ budget`. -/
-@[expose] def threeSumBlockSizeAux (budget s : ℕ) : ℕ → ℕ
-  | 0 => s
-  | fuel + 1 =>
-    let s' := s + 1
-    if 5 * s' * (s' - 1) * (Nat.log 2 s' + 1) ≤ budget then
-      threeSumBlockSizeAux budget s' fuel
-    else
-      s
-
-/-- Block size `s(r)` for unrestricted distinct-position 3SUM, depending only on `r`
-(never on physical word width `W`). -/
-@[expose] def threeSumBlockSize (r : ℕ) : ℕ :=
-  threeSumBlockSizeAux (Nat.log 2 r / 2) 1 (Nat.log 2 r / 2)
 
 private def shiftSigned (M : ℕ) (z : ℤ) : ℕ :=
   if z < 0 then M - z.natAbs else M + z.natAbs
@@ -405,10 +357,7 @@ private theorem factorial_le_pow_self : ∀ n : ℕ, n.factorial ≤ n ^ n
     exact Nat.mul_le_mul_left (n + 1)
       ((factorial_le_pow_self n).trans (Nat.pow_le_pow_left (Nat.le_succ n) n))
 
-/-- Pure-`ℕ` key inequality for Chan's slab size: whenever `chanSlabSize t ≥ 2`,
-`d! * (Nat.clog 2 (2 * t) + 2) ^ d * 2 ^ d ≤ t + 2` holds unconditionally with zero
-crossover threshold. -/
-theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
+private theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
     let d := chanSlabSize t; let L := Nat.clog 2 (2 * t)
     d.factorial * (L + 2) ^ d * 2 ^ d ≤ t + 2 := by
   dsimp only
@@ -474,23 +423,18 @@ private theorem clog_half_le {sz : ℕ} (hsz : 2 ≤ sz) :
 
 /-! ### Fisher–Yates Factorial Decoding Bijection -/
 
-/-- One Fisher–Yates swap-and-pop step: given remaining pool `pool` of length `len`, swap
-`pool[q]` with `pool[len - 1]`, yielding `(pool[q], newPoolPrefix)`. -/
-@[expose] def fyStep (pool : List ℕ) (q : ℕ) : ℕ × List ℕ :=
+private def fyStep (pool : List ℕ) (q : ℕ) : ℕ × List ℕ :=
   let v := pool.getD q 0; let last := pool.getD (pool.length - 1) 0
   let p' := (pool.set q last).take (pool.length - 1)
   (v, p')
 
-/-- Decode a factorial-number-system index `idx < n!` into a permutation of `List.range n`
-via Fisher–Yates swaps (matching our `O(n)` Word-RAM loop identically). -/
-@[expose] def fyDecodeLoop : ℕ → List ℕ → ℕ → List ℕ
+private def fyDecodeLoop : ℕ → List ℕ → ℕ → List ℕ
   | 0, _, _ => []
   | k + 1, pool, rem =>
     let q := rem % (k + 1); let (v, pool') := fyStep pool q
     v :: fyDecodeLoop k pool' (rem / (k + 1))
 
-/-- Fisher–Yates decoded permutation of `0 .. n - 1` for `idx < n!`. -/
-@[expose] def fyDecode (n idx : ℕ) : List ℕ :=
+private def fyDecode (n idx : ℕ) : List ℕ :=
   fyDecodeLoop n (List.range n) idx
 private theorem fyStep_perm {pool : List ℕ} {q : ℕ} (hq : q < pool.length) :
     let res := fyStep pool q
@@ -601,18 +545,15 @@ private theorem fyDecodeLoop_injective : ∀ (k : ℕ) (pool : List ℕ),
     rw [hdiv_eq, hmod_eq] at h1
     omega
 
-/-- Every `fyDecode n idx` is a permutation of `List.range n`. -/
-theorem fyDecode_perm (n idx : ℕ) : (fyDecode n idx).Perm (List.range n) :=
+private theorem fyDecode_perm (n idx : ℕ) : (fyDecode n idx).Perm (List.range n) :=
   fyDecodeLoop_perm n (List.range n) idx (List.length_range)
 
-/-- Distinct indices `idx₁, idx₂ < n!` decode to distinct permutations of `List.range n`. -/
-theorem fyDecode_injective {n idx₁ idx₂ : ℕ} (h₁ : idx₁ < n.factorial) (h₂ : idx₂ < n.factorial)
+private theorem fyDecode_injective {n idx₁ idx₂ : ℕ}
+    (h₁ : idx₁ < n.factorial) (h₂ : idx₂ < n.factorial)
     (heq : fyDecode n idx₁ = fyDecode n idx₂) : idx₁ = idx₂ :=
   fyDecodeLoop_injective n (List.range n) List.length_range List.nodup_range idx₁ idx₂ h₁ h₂ heq
 
-/-- Surjectivity of Fisher–Yates decoding: every permutation `p` of `List.range n` arises as
-`fyDecode n idx` for a unique `idx < n!`. -/
-theorem fyDecode_surjective {n : ℕ} {p : List ℕ} (hp : p.Perm (List.range n)) :
+private theorem fyDecode_surjective {n : ℕ} {p : List ℕ} (hp : p.Perm (List.range n)) :
     ∃ idx < n.factorial, fyDecode n idx = p := by
   have aux : ∀ (k : ℕ) (pool p : List ℕ), pool.length = k → p.Perm pool →
       ∃ idx < k.factorial, fyDecodeLoop k pool idx = p := by
@@ -650,10 +591,7 @@ theorem fyDecode_surjective {n : ℕ} {p : List ℕ} (hp : p.Perm (List.range n)
 
 /-! ### Exact Lexicographic Partition Across Slab Permutations -/
 
-/-- The lexicographic-order dominance predicate for permutation `π` of `List.range d` on a
-pair `(a, c)` with edge weights `wAB, wBC`: for every adjacent pair `r, r + 1`, the pair
-`(v(π[r]), π[r]) <lex (v(π[r+1]), π[r+1])` where `v(k) = wAB a k + wBC k c`. -/
-@[expose] def SlabPermMatches (d : ℕ) (v : ℕ → ℤ) (π : List ℕ) : Prop :=
+private def SlabPermMatches (d : ℕ) (v : ℕ → ℤ) (π : List ℕ) : Prop :=
   ∀ r : ℕ, (hr : r + 1 < d) →
     let u := π.getD r 0; let w := π.getD (r + 1) 0
     v u < v w ∨ (v u = v w ∧ u < w)
@@ -695,10 +633,7 @@ private theorem slabPermMatches_iff_shifted {d M : ℕ} {wAB wBC : ℕ → ℤ} 
         exact_mod_cast h
       simp only [Nat.cast_add, hsub1, hsub2] at h1z; omega
 
-/-- For any value function `v : ℕ → ℤ` on `0 .. d - 1`, there exists a **unique** factorial index
-`idx < d!` whose Fisher–Yates permutation `π = fyDecode d idx` satisfies `SlabPermMatches d v π`
-(in particular, `r ↦ v (π[r])` is monotonically non-decreasing). -/
-theorem existsUnique_fyDecode_slabPermMatches (d : ℕ) (v : ℕ → ℤ) :
+private theorem existsUnique_fyDecode_slabPermMatches (d : ℕ) (v : ℕ → ℤ) :
     ∃! idx : ℕ, idx < d.factorial ∧ SlabPermMatches d v (fyDecode d idx) := by
   let leKey : ℕ → ℕ → Bool := fun i j => decide (v i < v j ∨ (v i = v j ∧ i ≤ j))
   let p := (List.range d).mergeSort leKey
@@ -753,9 +688,7 @@ theorem existsUnique_fyDecode_slabPermMatches (d : ℕ) (v : ℕ → ℤ) :
   exact List.Perm.eq_of_pairwise (fun _ _ _ _ _ _ => by omega)
     (hstrict q hq_len hmatch) (hstrict p hp_len hp_match) (hq_perm.trans hp_perm.symm)
 
-/-- If `SlabPermMatches d v π`, then `r ↦ v (π.getD r 0)` is monotonically non-decreasing on
-`0 .. d - 1`. -/
-theorem slabPermMatches_mono {d : ℕ} {v : ℕ → ℤ} {π : List ℕ}
+private theorem slabPermMatches_mono {d : ℕ} {v : ℕ → ℤ} {π : List ℕ}
     (hm : SlabPermMatches d v π) {i j : ℕ} (hij : i ≤ j) (hj : j < d) :
     v (π.getD i 0) ≤ v (π.getD j 0) := by
   induction j with
@@ -768,8 +701,6 @@ theorem slabPermMatches_mono {d : ℕ} {v : ℕ → ℤ} {π : List ℕ}
     · have hprev := ih (by omega) (by omega)
       have hstep := hm j hj
       dsimp only at hstep; omega
-
-/-! ### Pure Combinatorics for Unrestricted Distinct-Position 3SUM -/
 
 private theorem card_filter_getElem_eq_count {α : Type*} [DecidableEq α] (A : List α) (z : α) :
     #(Finset.univ.filter fun p : Fin A.length => A[p.val] = z) = A.count z := by
@@ -788,333 +719,7 @@ private theorem card_filter_getElem_eq_count {α : Type*} [DecidableEq α] (A : 
   rw [List.length_map]
   rfl
 
-/-- Run-length compression correctness: given a duplicate-free value list `V` with positive
-multiplicities `cnt` matching `xs.count` for every value in `V`, `HasSolution xs` splits
-exhaustively into `(0, 0, 0)`, `(a, a, -2a)` with `a ≠ 0`, or three distinct indices in `V`. -/
-theorem hasSolution_iff_compressed {xs : List ℤ} {V : List ℤ} {cnt : List ℕ}
-    (hV_nodup : V.Nodup)
-    (hcnt_eq : ∀ i : Fin V.length, cnt.getD i.val 0 = xs.count V[i.val])
-    (hcnt_pos : ∀ i : Fin V.length, 1 ≤ xs.count V[i.val])
-    (hcover : ∀ z ∈ xs, z ∈ V) :
-    HasSolution (fun i : Fin xs.length => xs[i.val]) ↔
-      (∃ i : Fin V.length, V[i.val] = 0 ∧ 3 ≤ cnt.getD i.val 0) ∨
-      (∃ i j : Fin V.length, V[i.val] ≠ 0 ∧ 2 ≤ cnt.getD i.val 0 ∧
-        2 * V[i.val] + V[j.val] = 0) ∨
-      (∃ i j k : Fin V.length, i ≠ j ∧ j ≠ k ∧ i ≠ k ∧ V[i.val] + V[j.val] + V[k.val] = 0) := by
-  have hV_inj : ∀ a b : Fin V.length, V[a.val] = V[b.val] → a = b := fun a b hab =>
-    Fin.ext ((List.Nodup.getElem_inj_iff hV_nodup).mp hab)
-  constructor
-  · rintro ⟨p, q, r, hpq, hqr, hpr, hsum⟩
-    dsimp only at hsum
-    obtain ⟨ip, hip_lt, hip_eq⟩ := List.getElem_of_mem (hcover _ (List.getElem_mem p.isLt))
-    obtain ⟨iq, hiq_lt, hiq_eq⟩ := List.getElem_of_mem (hcover _ (List.getElem_mem q.isLt))
-    obtain ⟨ir, hir_lt, hir_eq⟩ := List.getElem_of_mem (hcover _ (List.getElem_mem r.isLt))
-    let fi : Fin V.length := ⟨ip, hip_lt⟩
-    let fj : Fin V.length := ⟨iq, hiq_lt⟩
-    let fk : Fin V.length := ⟨ir, hir_lt⟩
-    change V[fi.val] = xs[p.val] at hip_eq
-    change V[fj.val] = xs[q.val] at hiq_eq
-    change V[fk.val] = xs[r.val] at hir_eq
-    have hcnt_le (a : Fin V.length) (S : Finset (Fin xs.length))
-        (hS : ∀ u ∈ S, xs[u.val] = V[a.val]) : #S ≤ cnt.getD a.val 0 :=
-      (hcnt_eq a).symm ▸ (card_filter_getElem_eq_count xs V[a.val]).symm ▸
-        Finset.card_le_card fun u hu => Finset.mem_filter.mpr ⟨Finset.mem_univ u, hS u hu⟩
-    have hpair {a b : Fin xs.length} {fa fb : Fin V.length} (hab : a ≠ b)
-        (hfa : xs[a.val] = V[fa.val]) (hfb : xs[b.val] = V[fa.val])
-        (hsum2 : 2 * V[fa.val] + V[fb.val] = 0) (hne : fa ≠ fb) :
-        ∃ i j : Fin V.length, V[i.val] ≠ 0 ∧ 2 ≤ cnt.getD i.val 0 ∧
-          2 * V[i.val] + V[j.val] = 0 := by
-      have hc := hcnt_le fa {a, b} fun u hu => by
-        rcases Finset.mem_insert.mp hu with rfl | hu'
-        · exact hfa
-        · exact Finset.mem_singleton.mp hu' ▸ hfb
-      have hcard2 : #({a, b} : Finset (Fin xs.length)) = 2 := by finset_card
-      exact ⟨fa, fb, fun h0 => hne (hV_inj fa fb (by omega)), by omega, hsum2⟩
-    by_cases h1 : fi = fj
-    · have hq' : xs[q.val] = V[fi.val] := hiq_eq.symm.trans (congrArg (V[·.val]) h1.symm)
-      by_cases h2 : fj = fk
-      · left
-        have hr' : xs[r.val] = V[fi.val] :=
-          hir_eq.symm.trans (congrArg (V[·.val]) (h1.trans h2).symm)
-        have hc := hcnt_le fi {p, q, r} fun u hu => by
-          simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-          rcases hu with rfl | rfl | rfl
-          · exact hip_eq.symm
-          · exact hq'
-          · exact hr'
-        have hcard3 : #({p, q, r} : Finset (Fin xs.length)) = 3 := by finset_card
-        exact ⟨fi, by omega, by omega⟩
-      · exact Or.inr (Or.inl (hpair hpq hip_eq.symm hq' (by omega) fun e => h2 (h1.symm.trans e)))
-    · by_cases h2 : fj = fk
-      · have hr' : xs[r.val] = V[fj.val] := hir_eq.symm.trans (congrArg (V[·.val]) h2.symm)
-        exact Or.inr (Or.inl (hpair hqr hiq_eq.symm hr' (by omega) (Ne.symm h1)))
-      · by_cases h3 : fi = fk
-        · have hr' : xs[r.val] = V[fi.val] := hir_eq.symm.trans (congrArg (V[·.val]) h3.symm)
-          exact Or.inr (Or.inl (hpair hpr hip_eq.symm hr' (by omega) h1))
-        · exact Or.inr (Or.inr ⟨fi, fj, fk, h1, h2, h3, by omega⟩)
-  · have hpick (a : Fin V.length) : ∃ u : Fin xs.length, xs[u.val] = V[a.val] := by
-      have hpos : 0 < #(Finset.univ.filter fun u : Fin xs.length => xs[u.val] = V[a.val]) := by
-        rw [card_filter_getElem_eq_count]
-        exact hcnt_pos a
-      obtain ⟨u, hu⟩ := Finset.card_pos.mp hpos
-      exact ⟨u, (Finset.mem_filter.mp hu).right⟩
-    rintro (⟨i, hV0, h3⟩ | ⟨i, j, hne0, h2, hsum⟩ | ⟨i, j, k, hij, hjk, hik, hsum⟩)
-    · have hgt : 2 < #(Finset.univ.filter fun p : Fin xs.length => xs[p.val] = V[i.val]) := by
-        rw [card_filter_getElem_eq_count, ← hcnt_eq i]
-        omega
-      obtain ⟨p, hp, q, hq, r, hr, hpq, hpr, hqr⟩ := Finset.two_lt_card.mp hgt
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp hq hr
-      exact ⟨p, q, r, hpq, hqr, hpr, by change xs[p.val] + xs[q.val] + xs[r.val] = 0; omega⟩
-    · have hgt1 : 1 < #(Finset.univ.filter fun p : Fin xs.length => xs[p.val] = V[i.val]) := by
-        rw [card_filter_getElem_eq_count, ← hcnt_eq i]
-        omega
-      obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp hgt1
-      obtain ⟨r, hr⟩ := hpick j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp hq
-      exact ⟨p, q, r, hpq, fun h => by subst h; omega, fun h => by subst h; omega,
-        by change xs[p.val] + xs[q.val] + xs[r.val] = 0; omega⟩
-    · obtain ⟨p, hp⟩ := hpick i
-      obtain ⟨q, hq⟩ := hpick j
-      obtain ⟨r, hr⟩ := hpick k
-      exact ⟨p, q, r, fun e => hij (hV_inj i j (hp.symm.trans (e ▸ hq))),
-        fun e => hjk (hV_inj j k (hq.symm.trans (e ▸ hr))),
-        fun e => hik (hV_inj i k (hp.symm.trans (e ▸ hr))),
-        by change xs[p.val] + xs[q.val] + xs[r.val] = 0; omega⟩
-
-/-- **Exact 3-Bad-Pair Distinctness Lemma:** On any sequence `V` injective on `{0, ..., r - 1}`,
-for any fixed `k`, at most 3 pairs `(i, j)` satisfying `V[i] + V[j] = target` can fail
-`i ≠ j ∧ j ≠ k ∧ i ≠ k`. Hence any set of `≥ 4` distinct pairs `(i, j)` with `V[i] + V[j] = target`
-unconditionally contains a pairwise-distinct triple `(i, j, k)`. -/
-theorem exists_distinct_triple_of_four_pairs {r target k : ℕ} {V : ℕ → ℕ}
-    (hV_inj : ∀ a b, a < r → b < r → V a = V b → a = b)
-    (S : Finset (ℕ × ℕ)) (hS_card : 4 ≤ S.card)
-    (hS_mem : ∀ p ∈ S, p.1 < r ∧ p.2 < r ∧ V p.1 + V p.2 = target) :
-    ∃ p ∈ S, p.1 ≠ p.2 ∧ p.2 ≠ k ∧ p.1 ≠ k := by
-  let B := S.filter fun p => p.1 = p.2 ∨ p.2 = k ∨ p.1 = k
-  have hB1 : #(S.filter fun p => p.1 = p.2) ≤ 1 := by
-    refine Finset.card_le_one.mpr fun p hp q hq => ?_
-    simp only [Finset.mem_filter] at hp hq
-    have hp' := hS_mem p hp.1
-    have hq' := hS_mem q hq.1
-    have h1 : V p.1 = V q.1 := by
-      rw [← hp.2] at hp'
-      rw [← hq.2] at hq'
-      omega
-    have h2 : p.1 = q.1 := hV_inj p.1 q.1 hp'.1 hq'.1 h1
-    exact Prod.ext h2 (by omega)
-  have hB_coord (useFirst : Bool) :
-      #(S.filter fun p => (if useFirst then p.1 else p.2) = k) ≤ 1 := by
-    refine Finset.card_le_one.mpr fun p hp q hq => ?_
-    simp only [Finset.mem_filter] at hp hq
-    have hp' := hS_mem p hp.1
-    have hq' := hS_mem q hq.1
-    cases useFirst <;> simp only [Bool.false_eq_true, ↓reduceIte] at hp hq
-    · have h1 : V p.1 = V q.1 := by
-        rw [hp.2] at hp'
-        rw [hq.2] at hq'
-        omega
-      exact Prod.ext (hV_inj p.1 q.1 hp'.1 hq'.1 h1) (by omega)
-    · have h1 : V p.2 = V q.2 := by
-        rw [hp.2] at hp'
-        rw [hq.2] at hq'
-        omega
-      exact Prod.ext (by omega) (hV_inj p.2 q.2 hp'.2.1 hq'.2.1 h1)
-  have hB2 := hB_coord false
-  have hB3 := hB_coord true
-  simp only [Bool.false_eq_true, ↓reduceIte] at hB2 hB3
-  have hB_le : #B ≤ 3 := by
-    have hsub : B ⊆ (S.filter fun p => p.1 = p.2) ∪
-        ((S.filter fun p => p.2 = k) ∪ (S.filter fun p => p.1 = k)) := by
-      intro p hp
-      simp only [B, Finset.mem_filter, Finset.mem_union] at hp ⊢
-      rcases hp.2 with h1 | h2 | h3
-      · exact Or.inl ⟨hp.1, h1⟩
-      · exact Or.inr (Or.inl ⟨hp.1, h2⟩)
-      · exact Or.inr (Or.inr ⟨hp.1, h3⟩)
-    finset_card
-  have hdiff : (S \ B).Nonempty := by
-    rw [← Finset.ne_empty_iff_nonempty]
-    intro hemp
-    have hsub : S ⊆ B := Finset.sdiff_eq_empty_iff_subset.mp hemp
-    have := Finset.card_le_card hsub
-    omega
-  obtain ⟨p, hp⟩ := hdiff
-  rw [Finset.mem_sdiff] at hp
-  refine ⟨p, hp.1, ?_⟩
-  have hnotB := hp.2
-  simp only [B, Finset.mem_filter, hp.1, true_and, not_or] at hnotB
-  exact ⟨hnotB.1, hnotB.2.1, hnotB.2.2⟩
-
-/-- Right-to-left insertion step scanning a reversed prefix `revPref` into suffix `suf`. -/
-@[expose] def insertByCmpGo {α : Type*} (cmp : α → α → Bool) (x : α) :
-    List α → List α → List α
-  | [], suf => x :: suf
-  | y :: rest, suf =>
-    if cmp x y then insertByCmpGo cmp x rest (y :: suf)
-    else rest.reverse ++ (y :: x :: suf)
-
-/-- **Tie-Cycle Monotonicity Lemma for Right-Scan Insertion:** If a comparator `cmp` preserves all
-strict inequalities of a valuation `val` (`val x < val y → cmp x y = true ∧ cmp y x = false`),
-then even when `cmp` has arbitrary directed cycles among tied elements (`val x = val y`),
-inserting `x` into a `val`-monotone list by scanning from the right preserves `val`-monotonicity. -/
-@[expose] def insertByCmp {α : Type*} (cmp : α → α → Bool) (x : α) : List α → List α
-  | [] => [x]
-  | ys => insertByCmpGo cmp x ys.reverse []
-
-/-- Insertion sort using `insertByCmp` (matching our Word-RAM inner insertion loop). -/
-@[expose] def insertSortByCmp {α : Type*} (cmp : α → α → Bool) : List α → List α
-  | [] => []
-  | x :: xs => insertByCmp cmp x (insertSortByCmp cmp xs)
-private theorem insertByCmp_go_spec {α : Type*} (val : α → ℕ) (cmp : α → α → Bool)
-    (hcmp : ∀ a b, val a < val b → cmp a b = true ∧ cmp b a = false) (x : α)
-    (revPref suf : List α)
-    (hpw : (revPref.reverse ++ suf).Pairwise (fun a b => val a ≤ val b))
-    (hsuf : ∀ z ∈ suf, val x ≤ val z) :
-    (insertByCmpGo cmp x revPref suf).Pairwise (fun a b => val a ≤ val b) ∧
-      (insertByCmpGo cmp x revPref suf).Perm (x :: (revPref.reverse ++ suf)) := by
-  induction revPref generalizing suf with
-  | nil =>
-    simp only [insertByCmpGo, List.reverse_nil, List.nil_append]
-    exact ⟨List.pairwise_cons.mpr ⟨hsuf, hpw⟩, List.Perm.refl _⟩
-  | cons y rest ih =>
-    simp only [insertByCmpGo]
-    have hrew : (y :: rest).reverse ++ suf = rest.reverse ++ (y :: suf) := by
-      simp [List.reverse_cons, List.append_assoc]
-    rw [hrew] at hpw ⊢
-    by_cases hc : cmp x y = true
-    · simp only [hc, ↓reduceIte]
-      have hxy : val x ≤ val y := by
-        by_contra hlt
-        have hfalse := (hcmp y x (by omega)).2
-        rw [hfalse] at hc
-        cases hc
-      refine ih (y :: suf) hpw fun z hz => ?_
-      rcases List.mem_cons.mp hz with rfl | hz'
-      · exact hxy
-      · exact hsuf z hz'
-    · have hcf : cmp x y = false := Bool.eq_false_iff.mpr hc
-      simp only [hcf, Bool.false_eq_true, ↓reduceIte]
-      have hyx : val y ≤ val x := by
-        by_contra hlt
-        exact hc (hcmp x y (by omega)).1
-      obtain ⟨hrest_pw, hysuf_pw, hcross⟩ := List.pairwise_append.mp hpw
-      obtain ⟨hy_suf, hsuf_pw⟩ := List.pairwise_cons.mp hysuf_pw
-      refine ⟨List.pairwise_append.mpr ⟨hrest_pw,
-          List.pairwise_cons.mpr ⟨fun z hz => ?_, List.pairwise_cons.mpr ⟨hsuf, hsuf_pw⟩⟩,
-          fun a ha z hz => ?_⟩,
-        (List.Perm.append_left _ (List.Perm.swap x y suf)).trans List.perm_middle⟩
-      · rcases List.mem_cons.mp hz with rfl | hz'
-        · exact hyx
-        · exact hy_suf z hz'
-      · have hay : val a ≤ val y := hcross a ha y List.mem_cons_self
-        simp only [List.mem_cons] at hz
-        rcases hz with rfl | rfl | hz'
-        · exact hay
-        · exact hay.trans hyx
-        · exact hcross a ha z (List.mem_cons_of_mem y hz')
-
-/-- **Tie-Cycle Monotonicity Theorem:** `insertSortByCmp cmp xs` is always a permutation of `xs`
-and is monotonically non-decreasing in `val`, even when `cmp` contains cycles among equal `val`s. -/
-theorem insertSortByCmp_spec {α : Type*} (val : α → ℕ) (cmp : α → α → Bool)
-    (hcmp : ∀ a b, val a < val b → cmp a b = true ∧ cmp b a = false) (xs : List α) :
-    (insertSortByCmp cmp xs).Pairwise (fun a b => val a ≤ val b) ∧
-      (insertSortByCmp cmp xs).Perm xs := by
-  induction xs with
-  | nil => exact ⟨.nil, .nil⟩
-  | cons x tl ih =>
-    unfold insertSortByCmp
-    cases hys : insertSortByCmp cmp tl with
-    | nil =>
-      rw [hys] at ih; simp only [insertByCmp]
-      exact ⟨List.pairwise_singleton _ _, List.Perm.cons x ih.2⟩
-    | cons y ys =>
-      rw [hys] at ih; unfold insertByCmp
-      have hgo := insertByCmp_go_spec val cmp hcmp x (y :: ys).reverse []
-        (by simpa using ih.1) (fun _ h => by simp at h)
-      refine ⟨hgo.1, hgo.2.trans ?_⟩
-      simpa using List.Perm.cons x ih.2
-
-/-- **Index-Bucketed Collision Bound:** Partitioning `L` sorted differences into `K ≥ 1` equal
-index buckets of size at most `B = (L + K - 1) / K` produces at most `K * B ^ 2` colliding
-ordered pairs, bounded unconditionally by `L ^ 2 / K + 2 * L + K` (even on all-zeros inputs). -/
-theorem indexBucket_collision_bound {L K : ℕ} (hK : 1 ≤ K) :
-    let B := (L + K - 1) / K
-    K * B ^ 2 ≤ L ^ 2 / K + 2 * L + K := by
-  dsimp only
-  set B := (L + K - 1) / K; have hKB : K * B ≤ L + K - 1 := Nat.mul_div_le (L + K - 1) K
-  have hKB_le : K * B ≤ L + K := (by omega); have h1 : K * (K * B ^ 2) = (K * B) ^ 2 := by ring
-  have h2 : (K * B) ^ 2 ≤ (L + K) ^ 2 := Nat.pow_le_pow_left hKB_le 2
-  have h3 : (L + K) ^ 2 = L ^ 2 + 2 * K * L + K * K := by ring
-  have h4 : K * (L ^ 2 / K + 2 * L + K) + (K - 1) ≥ L ^ 2 + 2 * K * L + K * K := by
-    have hdm := Nat.div_add_mod (L ^ 2) K
-    have hmod : L ^ 2 % K ≤ K - 1 := by
-      have := Nat.mod_lt (L ^ 2) (by omega : 0 < K); omega
-    nlinarith
-  have h5 : K * (K * B ^ 2) ≤ K * (L ^ 2 / K + 2 * L + K) + (K - 1) := by omega
-  by_contra hgt
-  push Not at hgt
-  have h6 : K * (L ^ 2 / K + 2 * L + K + 1) ≤ K * (K * B ^ 2) := Nat.mul_le_mul_left K hgt
-  rw [Nat.mul_add, Nat.mul_one] at h6; omega
-
-/-- Properties of `threeSumBlockSize r`: always `≥ 1`, satisfies the table-size budget
-`5 * s * (s - 1) * (Nat.log 2 s + 1) ≤ Nat.log 2 r / 2`, and is maximal. -/
-theorem threeSumBlockSize_spec (r : ℕ) :
-    let s := threeSumBlockSize r
-    1 ≤ s ∧
-    5 * s * (s - 1) * (Nat.log 2 s + 1) ≤ Nat.log 2 r / 2 ∧
-    Nat.log 2 r / 2 < 5 * (s + 1) * s * (Nat.log 2 (s + 1) + 1) := by
-  dsimp only [threeSumBlockSize]; set B := Nat.log 2 r / 2
-  suffices ∀ (fuel s : ℕ), 1 ≤ s → 5 * s * (s - 1) * (Nat.log 2 s + 1) ≤ B → B < s + fuel →
-      let t := threeSumBlockSizeAux B s fuel
-      1 ≤ t ∧ 5 * t * (t - 1) * (Nat.log 2 t + 1) ≤ B ∧
-      B < 5 * (t + 1) * t * (Nat.log 2 (t + 1) + 1) by
-    exact this B 1 le_rfl (by simp) (by omega)
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s hs hle hB; simp only [threeSumBlockSizeAux]; refine ⟨hs, hle, ?_⟩
-    have h1 : 1 ≤ Nat.log 2 (s + 1) + 1 := by omega
-    have h2 : s ≤ 5 * (s + 1) * s := by nlinarith
-    have h3 : 5 * (s + 1) * s ≤ 5 * (s + 1) * s * (Nat.log 2 (s + 1) + 1) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-    omega
-  | succ fuel ih =>
-    intro s hs hle hB; unfold threeSumBlockSizeAux
-    dsimp only
-    split_ifs with hnext
-    · exact ih (s + 1) (by omega) (by simpa using hnext) (by omega)
-    · refine ⟨hs, hle, ?_⟩
-      simpa using (Nat.lt_of_not_ge hnext)
-
-/-- The Four-Russians table size `K ^ (s * (s - 1))` with `K = s ^ 5` and
-`s = threeSumBlockSize r` is unconditionally at most `Nat.sqrt r` for every `r ≥ 1`. -/
-theorem threeSum_tableSize_le_sqrt {r : ℕ} (hr : 1 ≤ r) :
-    let s := threeSumBlockSize r
-    (s ^ 5) ^ (s * (s - 1)) ≤ Nat.sqrt r := by
-  dsimp only
-  set s := threeSumBlockSize r; obtain ⟨hs1, hbud, _⟩ := threeSumBlockSize_spec r
-  have hr0 : r ≠ 0 := by omega
-  have hs_pow : s ≤ 2 ^ (Nat.log 2 s + 1) := le_of_lt (Nat.lt_pow_succ_log_self Nat.one_lt_two s)
-  have htab : (s ^ 5) ^ (s * (s - 1)) ≤ 2 ^ (Nat.log 2 r / 2) := by
-    calc (s ^ 5) ^ (s * (s - 1))
-        = s ^ (5 * (s * (s - 1))) := by rw [← pow_mul]
-      _ ≤ (2 ^ (Nat.log 2 s + 1)) ^ (5 * (s * (s - 1))) := Nat.pow_le_pow_left hs_pow _
-      _ = 2 ^ ((Nat.log 2 s + 1) * (5 * (s * (s - 1)))) := by rw [← pow_mul]
-      _ ≤ 2 ^ (Nat.log 2 r / 2) := Nat.pow_le_pow_right (by decide) (by
-          have hcomm : (Nat.log 2 s + 1) * (5 * (s * (s - 1))) =
-              5 * s * (s - 1) * (Nat.log 2 s + 1) := by ring
-          rw [hcomm]; exact hbud)
-  refine htab.trans (Nat.le_sqrt.mpr ?_)
-  calc 2 ^ (Nat.log 2 r / 2) * 2 ^ (Nat.log 2 r / 2)
-      = 2 ^ (Nat.log 2 r / 2 + Nat.log 2 r / 2) := (pow_add 2 _ _).symm
-    _ ≤ 2 ^ Nat.log 2 r := Nat.pow_le_pow_right (by decide) (by omega)
-    _ ≤ r := Nat.pow_log_le_self 2 hr0
-
-/-! ### Real Asymptotic Bounds for All Three Engines -/
-private theorem log_two_le_one : Real.log 2 ≤ 1 := by
-  have h : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  simpa only [Real.log_exp] using Real.log_le_log (by positivity) h
-
+/-! ### Real Asymptotic Bounds -/
 
 private theorem log_add_four_bounds {n : ℕ} (hn : 16 ≤ n) :
     0 < Real.log (n + 4 : ℝ) ∧ 2 ≤ Real.log (n + 4 : ℝ) ∧
@@ -1162,7 +767,8 @@ private theorem real_log_add_four_le_nat_log {m a : ℕ} (hm : 16 ≤ m) (ha : a
   have h1 : Real.log (m + 4 : ℝ) ≤ Real.log ((2 : ℝ) ^ (Nat.log 2 (m + a) + 2)) :=
     Real.log_le_log (by positivity) (by exact_mod_cast hpow)
   rw [Real.log_pow] at h1
-  nlinarith [log_two_le_one]
+  have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_two_lt_d9]
+  nlinarith
 
 private theorem nat_log_two_le_four_ll {n k : ℕ} (hn : 16 ≤ n) (hk0 : 0 < k)
     (hk : k ≤ Nat.log 2 (n + 2) + 2) :
@@ -1178,11 +784,9 @@ private theorem nat_log_two_le_four_ll {n k : ℕ} (hn : 16 ≤ n) (hk0 : 0 < k)
   have h2 : Real.log (k : ℝ) ≤ Real.log (2 * (Real.log (n + 4 : ℝ) + 2)) :=
     Real.log_le_log (by positivity) hk_le
   rw [Real.log_mul (by norm_num) (by positivity)] at h2
-  linarith [log_two_le_one]
+  linarith [Real.log_two_lt_d9]
 
-/-- Asymptotic lower bound on `chanSlabSize t`: `chanSlabSize t = Ω(log t / log log t)`
-and `Nat.log 2 (chanSlabSize t) + 2 = O(log log t)`. -/
-theorem chanSlabSize_asymptotics :
+private theorem chanSlabSize_asymptotics :
     ∃ C : ℝ, 0 < C ∧ ∀ t ≥ 16,
       (((t + chanSlabSize t - 1) / chanSlabSize t : ℕ) : ℝ) *
         ((Nat.log 2 (chanSlabSize t) + 2 : ℕ) : ℝ) ≤
@@ -1239,95 +843,6 @@ theorem chanSlabSize_asymptotics :
     _ ≤ 1000 * ((t : ℝ) * (Real.log (Real.log (t + 4 : ℝ) + 2)) ^ 2 / Real.log (t + 4 : ℝ)) := by
           gcongr
           norm_num
-
-/-- Asymptotic bound for unrestricted distinct-position 3SUM's `threeSumBlockSize`:
-`r / s * (Nat.log 2 s + 2) = O(r * (log log r)^(3/2) / √(log r))`. -/
-theorem threeSumBlockSize_asymptotics :
-    ∃ C : ℝ, 0 < C ∧ ∀ r ≥ 16,
-      ((r / threeSumBlockSize r + 1 : ℕ) : ℝ) * ((Nat.log 2 (threeSumBlockSize r) + 2 : ℕ) : ℝ) ≤
-        C * ((r : ℝ) * (Real.log (Real.log (r + 4 : ℝ) + 2)) ^ (3 / 2 : ℝ) /
-          Real.sqrt (Real.log (r + 4 : ℝ))) := by
-  refine ⟨2000, by norm_num, fun r hr => ?_⟩
-  set s := threeSumBlockSize r
-  obtain ⟨hs1, hbud, hmax⟩ := threeSumBlockSize_spec r
-  have hr_pos : (0 : ℝ) < (r : ℝ) := by exact_mod_cast (show 0 < r by omega)
-  have hs_pos : (0 : ℝ) < (s : ℝ) := by exact_mod_cast hs1
-  obtain ⟨hlog_r4_pos, _, hll_ge1, _⟩ := log_add_four_bounds hr
-  set b := Nat.log 2 r
-  have hb4 : 4 ≤ b := Nat.le_log_of_pow_le Nat.one_lt_two (by omega : 2 ^ 4 ≤ r)
-  have hlog_r4_le_b : Real.log (r + 4 : ℝ) ≤ 2 * (b : ℝ) := by
-    have h1 : Real.log (r + 4 : ℝ) ≤ ((b + 2 : ℕ) : ℝ) := by
-      simpa only [Nat.add_zero] using real_log_add_four_le_nat_log hr (by decide : 0 ≤ 2)
-    cast_linarith
-  have hs_le_b1 : s ≤ b + 1 := by
-    change 5 * s * (s - 1) * (Nat.log 2 s + 1) ≤ b / 2 at hbud
-    rcases (by omega : s = 1 ∨ 2 ≤ s) with hs1' | hs2
-    · omega
-    · have h1 : 5 * s ≤ 5 * s * (s - 1) * (Nat.log 2 s + 1) :=
-        (Nat.le_mul_of_pos_right _ (by omega)).trans (Nat.le_mul_of_pos_right _ (by omega))
-      omega
-  have hlogs_le : ((Nat.log 2 (s + 1) + 2 : ℕ) : ℝ) ≤ 6 * Real.log (Real.log (r + 4 : ℝ) + 2) := by
-    have hs1_le : s + 1 ≤ Nat.log 2 (r + 2) + 2 := by
-      have : b ≤ Nat.log 2 (r + 2) := Nat.log_mono_right (by omega)
-      omega
-    have h4 := nat_log_two_le_four_ll hr (by omega) hs1_le
-    cast_linarith
-  have hlog_le_sq : Real.log (r + 4 : ℝ) ≤
-      360 * (s : ℝ) ^ 2 * Real.log (Real.log (r + 4 : ℝ) + 2) := by
-    change b / 2 < 5 * (s + 1) * s * (Nat.log 2 (s + 1) + 1) at hmax
-    have hmax' : b / 2 + 1 ≤ 10 * s * s * (Nat.log 2 (s + 1) + 2) :=
-      Nat.succ_le_of_lt (lt_of_lt_of_le hmax (Nat.mul_le_mul (by nlinarith) (by omega)))
-    have hb_nat : b ≤ 20 * s ^ 2 * (Nat.log 2 (s + 1) + 2) := by
-      have h1 : 2 * (b / 2 + 1) ≤ 20 * s ^ 2 * (Nat.log 2 (s + 1) + 2) := by
-        have : 2 * (10 * s * s * (Nat.log 2 (s + 1) + 2)) =
-            20 * s ^ 2 * (Nat.log 2 (s + 1) + 2) := by ring
-        omega
-      omega
-    have hb_r : (b : ℝ) ≤ 20 * (s : ℝ) ^ 2 * ((Nat.log 2 (s + 1) + 2 : ℕ) : ℝ) := by
-      exact_mod_cast hb_nat
-    have : (0 : ℝ) ≤ 20 * (s : ℝ) ^ 2 := by positivity
-    nlinarith
-  have hsqrt_le : Real.sqrt (Real.log (r + 4 : ℝ)) ≤
-      20 * (s : ℝ) * Real.sqrt (Real.log (Real.log (r + 4 : ℝ) + 2)) := by
-    have hsq : Real.log (r + 4 : ℝ) ≤
-        (20 * (s : ℝ) * Real.sqrt (Real.log (Real.log (r + 4 : ℝ) + 2))) ^ 2 := by
-      rw [mul_pow, mul_pow, Real.sq_sqrt (by linarith)]
-      nlinarith [sq_nonneg (s : ℝ)]
-    simpa only [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ 20 * (s : ℝ) *
-      Real.sqrt (Real.log (Real.log (r + 4 : ℝ) + 2)))] using Real.sqrt_le_sqrt hsq
-  have hinv_s : 1 / (s : ℝ) ≤
-      20 * Real.sqrt (Real.log (Real.log (r + 4 : ℝ) + 2)) / Real.sqrt (Real.log (r + 4 : ℝ)) := by
-    rw [div_le_div_iff₀ hs_pos (Real.sqrt_pos.mpr hlog_r4_pos)]
-    linarith
-  have hdiv_le : ((r / s + 1 : ℕ) : ℝ) ≤ 2 * (r : ℝ) / (s : ℝ) := by
-    have hs_le_r : s ≤ r := by
-      have h2b_le : 2 ^ b ≤ r := Nat.pow_log_le_self 2 (by omega : r ≠ 0)
-      have : b < 2 ^ b := Nat.lt_two_pow_self
-      omega
-    rw [le_div_iff₀ hs_pos]
-    have h1 : (r / s + 1) * s ≤ r + s := by
-      rw [Nat.add_mul, Nat.one_mul]
-      exact Nat.add_le_add_right (Nat.div_mul_le_self r s) s
-    exact_mod_cast (by omega : (r / s + 1) * s ≤ 2 * r)
-  have hlogs_mono : ((Nat.log 2 s + 2 : ℕ) : ℝ) ≤ ((Nat.log 2 (s + 1) + 2 : ℕ) : ℝ) := by
-    exact_mod_cast Nat.add_le_add_right (Nat.log_mono_right (Nat.le_succ s)) 2
-  set L := Real.log (Real.log (r + 4 : ℝ) + 2)
-  have hL_pow : L * Real.sqrt L = L ^ (3 / 2 : ℝ) := by
-    calc L * Real.sqrt L = L ^ (1 : ℝ) * L ^ (1 / 2 : ℝ) := by rw [Real.rpow_one, Real.sqrt_eq_rpow]
-      _ = L ^ ((1 : ℝ) + 1 / 2) := (Real.rpow_add (by linarith) 1 (1 / 2)).symm
-      _ = L ^ (3 / 2 : ℝ) := by norm_num
-  have hL_nonneg : 0 ≤ L := by linarith
-  calc ((r / s + 1 : ℕ) : ℝ) * ((Nat.log 2 s + 2 : ℕ) : ℝ)
-      ≤ (2 * (r : ℝ) / (s : ℝ)) * (6 * L) := by
-        gcongr
-        exact hlogs_mono.trans hlogs_le
-    _ = 12 * (r : ℝ) * L * (1 / (s : ℝ)) := by ring
-    _ ≤ 12 * (r : ℝ) * L * (20 * Real.sqrt L / Real.sqrt (Real.log (r + 4 : ℝ))) := by gcongr
-    _ = 240 * ((r : ℝ) * (L * Real.sqrt L) / Real.sqrt (Real.log (r + 4 : ℝ))) := by ring
-    _ = 240 * ((r : ℝ) * L ^ (3 / 2 : ℝ) / Real.sqrt (Real.log (r + 4 : ℝ))) := by rw [hL_pow]
-    _ ≤ 2000 * ((r : ℝ) * L ^ (3 / 2 : ℝ) / Real.sqrt (Real.log (r + 4 : ℝ))) := by
-        gcongr
-        norm_num
 
 /-! ## Part 3: Reusable Unsigned-Shifted Word-RAM Building Blocks -/
 private def decodeShiftCode {r : ℕ} (src dst mag sgn zero two M : Fin r) : Code .standard r := ram[
@@ -2987,11 +2502,6 @@ private theorem exec_fyDecodeCode {w work d ds idx : ℕ} (x : Data 44)
   have hne' : i.val ≠ 23 := fun h => hne (Fin.ext h)
   omega
 
-private theorem fin_mul_add_lt {t : ℕ} (a b : Fin t) : a.val * t + b.val < t * t := by
-  have ha : a.val + 1 ≤ t := a.isLt
-  have hb : b.val < t := b.isLt
-  nlinarith
-
 /-! ### Base-Case Binary Search Subroutine (`O(log d_s)` per `(a, c)` pair) -/
 private def baseCaseEvalSumCode : Code .standard 44 := ram[
   zS8 ← zWork + zS7;
@@ -3331,7 +2841,7 @@ private theorem exec_baseCaseBSearchCode {w bAB bBC bAC M work b0 ds : ℕ}
       shiftSigned M (I.wAB a ⟨b0 + π.getD r 0, hr⟩) + shiftSigned M (I.wBC ⟨b0 + π.getD r 0, hr⟩ c)
     else 0
   have hshAC_le : shiftSigned M (I.wAC a c) ≤ 2 * M := shiftSigned_le_two_mul (hmat.bound a c).2.2
-  have hat_lt := fin_mul_add_lt a c
+  have hat_lt := List.mul_add_lt_sq a.isLt c.isLt
   have hne_hr {r s : Fin 44} (hr : r.val < 26 ∨ r = zS2 ∨ r = zS3)
       (hs : 30 ≤ s.val ∨ s = zS0) : r ≠ s := fun e => by
     have hv := congrArg Fin.val e
@@ -3559,6 +3069,26 @@ private theorem exec_coordKeyDiffCode {w M v1 : ℕ} {z : ℤ} (u : Data 44)
   simp only [coordKeyDiffCode, decodeShiftCode, Code.Preserves, Op.bin, Op.dest, ne_eq,
     Option.some.injEq, h8.symm, h9.symm, h10.symm, h11.symm, not_false_eq_true, and_self]
 
+private theorem exec_decodeShift_coordKey {w M : ℕ} {z : ℤ} (u : Data 44)
+    (hu7 : u.regs zS7 = Signed.encode z) (hz : z.natAbs ≤ M)
+    (hu0 : u.regs zZero = 0) (hu2 : u.regs zTwo = 2) (huM : u.regs zM = M)
+    (hfit : Fits w (8 * M + 4)) :
+    ∃ u₁, ExecWithin w (decodeShiftCode zS7 zS8 zS9 zS10 zZero zTwo zM) u u₁ 7 ∧
+      u₁.regs zS8 = shiftSigned M z ∧ u₁.mem = u.mem ∧
+      (∀ i, i ≠ zS8 → i ≠ zS9 → i ≠ zS10 → u₁.regs i = u.regs i) ∧
+      u₁.regs zZero = 0 ∧ u₁.regs zTwo = 2 ∧ u₁.regs zM = M ∧
+      u₁.regs zTwoM = u.regs zTwoM ∧ u₁.regs zBaseAB = u.regs zBaseAB ∧
+      u₁.regs zBaseBC = u.regs zBaseBC ∧ u₁.regs zT = u.regs zT ∧
+      u₁.regs zS1 = u.regs zS1 ∧ u₁.regs zS2 = u.regs zS2 ∧
+      u₁.regs zS5 = u.regs zS5 ∧ u₁.regs zS6 = u.regs zS6 := by
+  obtain ⟨u₁, hex, hsh, hm, hp⟩ := exec_decodeShiftCode (r := 44) (w := w) (M := M)
+    (src := zS7) (dst := zS8) (mag := zS9) (sgn := zS10)
+    (zero := zZero) (two := zTwo) (regM := zM) (by decide) u hu7 hz hu0 hu2 huM
+    (hfit.of_le (by omega))
+  obtain ⟨h0, h2, hM, hAB, hBC, hT, h1, h2', h5, h6⟩ := regs_after_decodeShift_coordKey hp
+  exact ⟨u₁, hex, hsh, hm, hp, h0.trans hu0, h2.trans hu2, hM.trans huM,
+    hp zTwoM (by decide) (by decide) (by decide), hAB, hBC, hT, h1, h2', h5, h6⟩
+
 private theorem exec_buildCoordKeyRed {w bAB bBC bAC M b0 c pt bu bw ind t : ℕ}
     {I : ZeroTriangleInstance} {π : List ℕ} (s : Data 44) (ht : I.t = t)
     (hmat : MatrixMem I bAB bBC bAC M s.mem) (hred : pt < t)
@@ -3598,22 +3128,14 @@ private theorem exec_buildCoordKeyRed {w bAB bBC bAC M b0 c pt bu bw ind t : ℕ
     refine WP.exists_execWithin ?_
     unfold buildCoordKeyRedCode
     wram_exec (disch := first | assumption | fits | omega) [hss5, hsT, hss1, hsAB, hm_ab1]
-    refine WP.of_spec (exec_decodeShiftCode (r := 44) (w := w) (M := M)
-      (src := zS7) (dst := zS8) (mag := zS9) (sgn := zS10)
-      (zero := zZero) (two := zTwo) (regM := zM) (by decide)
-      _ (by wram_simp) (hmat.bound a fu).1
-      (by wram_simp [hs0]) (by wram_simp [hs2]) (by wram_simp [hsM])
-      (hfit_val.of_le (by omega))) ?_
-    rintro u₁ ⟨hu1_sh, hu1_m, hu1_p⟩
-    obtain ⟨hu1_0, hu1_t2, hu1_M, hu1_AB, _, _, _, hu1_2, _, hu1_6⟩ :=
-      regs_after_decodeShift_coordKey hu1_p
-    wram_simp [hss2, hsAB, hs0, hs2, hsM] at hu1_6 hu1_2 hu1_AB hu1_0 hu1_t2 hu1_M
+    refine WP.of_spec (exec_decodeShift_coordKey _ (by wram_simp) (hmat.bound a fu).1
+      (by wram_simp [hs0]) (by wram_simp [hs2]) (by wram_simp [hsM]) hfit_val) ?_
+    rintro u₁ ⟨hu1_sh, hu1_m, hu1_p, hu1_0, hu1_t2, hu1_M, hu1_2M, hu1_AB, _, _, _, hu1_2, _, hu1_6⟩
+    wram_simp [hss2, hsAB, hs2M] at hu1_6 hu1_2 hu1_AB hu1_2M
     wram_exec (disch := first | assumption | fits | omega) [hu1_6, hu1_2, hu1_AB, hu1_m, hm_ab2]
     refine WP.of_spec (exec_coordKeyDiffCode _ (by wram_simp) (hmat.bound a fw).1
       (by wram_simp [hu1_sh]) hsh1_le (by wram_simp [hu1_0]) (by wram_simp [hu1_t2])
-      (by wram_simp [hu1_M])
-      (by have h := hu1_p zTwoM (by decide) (by decide) (by decide); wram_simp [hs2M] at h; exact h)
-      hfit_val) ?_
+      (by wram_simp [hu1_M]) (by wram_simp [hu1_2M]) hfit_val) ?_
     rintro u₂ ⟨hu2_m, hu2_8, hu2_p⟩
     have hu2_3 : u₂.regs zS3 = ind := by
       have h1 := hu2_p zS3 (by decide) (by decide) (by decide) (by decide)
@@ -3674,23 +3196,16 @@ private theorem exec_buildCoordKeyBlue {w bAB bBC bAC M b0 c pt bu bw t : ℕ}
     refine WP.exists_execWithin ?_
     unfold buildCoordKeyBlueCode
     wram_exec (disch := first | assumption | fits | omega) [hss5, hsT, hss2, hsBC, hm_bc1]
-    refine WP.of_spec (exec_decodeShiftCode (r := 44) (w := w) (M := M)
-      (src := zS7) (dst := zS8) (mag := zS9) (sgn := zS10)
-      (zero := zZero) (two := zTwo) (regM := zM) (by decide)
-      _ (by wram_simp) (hmat.bound fw b).2.1
-      (by wram_simp [hs0]) (by wram_simp [hs2]) (by wram_simp [hsM])
-      (hfit_val.of_le (by omega))) ?_
-    rintro u₁ ⟨hu1_sh, hu1_m, hu1_p⟩
-    obtain ⟨hu1_0, hu1_t2, hu1_M, _, hu1_BC, hu1_T, hu1_1, _, hu1_5, _⟩ :=
-      regs_after_decodeShift_coordKey hu1_p
-    wram_simp [hss1, hsT, hsBC, hs0, hs2, hsM] at hu1_1 hu1_T hu1_5 hu1_BC hu1_0 hu1_t2 hu1_M
+    refine WP.of_spec (exec_decodeShift_coordKey _ (by wram_simp) (hmat.bound fw b).2.1
+      (by wram_simp [hs0]) (by wram_simp [hs2]) (by wram_simp [hsM]) hfit_val) ?_
+    rintro u₁
+      ⟨hu1_sh, hu1_m, hu1_p, hu1_0, hu1_t2, hu1_M, hu1_2M, _, hu1_BC, hu1_T, hu1_1, _, hu1_5, _⟩
+    wram_simp [hss1, hsT, hsBC, hs2M] at hu1_1 hu1_T hu1_5 hu1_BC hu1_2M
     wram_exec (disch := first | assumption | fits | omega)
       [hu1_1, hu1_T, hu1_5, hu1_BC, hu1_m, hm_bc2]
     refine WP.of_spec (exec_coordKeyDiffCode _ (by wram_simp) (hmat.bound fu b).2.1
       (by wram_simp [hu1_sh]) hsh1_le (by wram_simp [hu1_0]) (by wram_simp [hu1_t2])
-      (by wram_simp [hu1_M])
-      (by have h := hu1_p zTwoM (by decide) (by decide) (by decide); wram_simp [hs2M] at h; exact h)
-      hfit_val) ?_
+      (by wram_simp [hu1_M]) (by wram_simp [hu1_2M]) hfit_val) ?_
     rintro u₂ ⟨hu2_m, hu2_8, hu2_p⟩
     have hu2_o : u₂.regs zOne = 1 := by
       have h1 := hu2_p zOne (by decide) (by decide) (by decide) (by decide)
@@ -3716,15 +3231,15 @@ private theorem MatrixMem.of_modifies_ge {I : ZeroTriangleInstance}
     (hdisj : bAB + I.t * I.t ≤ base ∧ bBC + I.t * I.t ≤ base ∧ bAC + I.t * I.t ≤ base) :
     MatrixMem I bAB bBC bAC M m₂ :=
   ⟨fun a b => by
-    have := fin_mul_add_lt a b
+    have := List.mul_add_lt_sq a.isLt b.isLt
     rw [Modifies.block_iff.mp hmod _ (by dsimp only; omega)]
     exact hmat.ab a b,
    fun b c => by
-    have := fin_mul_add_lt b c
+    have := List.mul_add_lt_sq b.isLt c.isLt
     rw [Modifies.block_iff.mp hmod _ (by dsimp only; omega)]
     exact hmat.bc b c,
    fun a c => by
-    have := fin_mul_add_lt a c
+    have := List.mul_add_lt_sq a.isLt c.isLt
     rw [Modifies.block_iff.mp hmod _ (by dsimp only; omega)]
     exact hmat.ac a c,
    hmat.bound⟩
@@ -5064,9 +4579,9 @@ private theorem ChanDomCtx.of_mem_eq {I : ZeroTriangleInstance} {bAB bBC bAC M w
   rcases hregs with ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15⟩
   refine ⟨⟨fun a b => ?_, fun b c => ?_, fun a c => ?_, h.mat.bound⟩, fun q => ?_,
     r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, hans⟩
-  · have := fin_mul_add_lt a b; rw [hmem_lt _ (by omega)]; exact h.mat.ab a b
-  · have := fin_mul_add_lt b c; rw [hmem_lt _ (by omega)]; exact h.mat.bc b c
-  · have := fin_mul_add_lt a c; rw [hmem_lt _ (by omega)]; exact h.mat.ac a c
+  · have := List.mul_add_lt_sq a.isLt b.isLt; rw [hmem_lt _ (by omega)]; exact h.mat.ab a b
+  · have := List.mul_add_lt_sq b.isLt c.isLt; rw [hmem_lt _ (by omega)]; exact h.mat.bc b c
+  · have := List.mul_add_lt_sq a.isLt c.isLt; rw [hmem_lt _ (by omega)]; exact h.mat.ac a c
   · dsimp only [Block.read]
     have hql : q.val < π.length := q.isLt; rw [hmem_lt _ (by omega)]; exact h.π_hold q
 private structure DomFrameValid (I : ZeroTriangleInstance) (M work d b0 ds : ℕ) (π : List ℕ)
@@ -6219,9 +5734,9 @@ private theorem exec_chanDomSlab1Cell {w bAB bBC bAC M : ℕ} {I : ZeroTriangleI
       (v.regs zAns = 1 ↔ u.regs zAns = 1 ∨ I.wAB a b + I.wBC b c + I.wAC a c = 0) ∧
       ∀ r : Fin 44, r.val < 26 → r ≠ zAns → v.regs r = u.regs r := by
   have hfit2M : Fits w (2 * M) := hfit_val.of_le (by omega)
-  have h1ab := fin_mul_add_lt a b
-  have h2bc := fin_mul_add_lt b c
-  have h3ac := fin_mul_add_lt a c
+  have h1ab := List.mul_add_lt_sq a.isLt b.isLt
+  have h2bc := List.mul_add_lt_sq b.isLt c.isLt
+  have h3ac := List.mul_add_lt_sq a.isLt c.isLt
   have hs_ab := shiftSigned_le_two_mul (hmat.bound a b).1
   have hs_bc := shiftSigned_le_two_mul (hmat.bound b c).2.1
   have hs_ac := shiftSigned_le_two_mul (hmat.bound a c).2.2
@@ -6472,13 +5987,12 @@ private def chanDomZeroTriangleSub : Code .standard 44 := ram[
   zB0 ← #0;
   while zB0 < zT do [ ⟪chanDomSlabStepCode⟫ ] ]
 
-/-- Exact non-asymptotic step bound for `chanDomZeroTriangleCode` on a `t × t` instance. -/
+/-- Exact non-asymptotic step bound for `chanDomZeroTriangleProgram` on a `t × t` instance. -/
 @[expose] def chanDomZeroTriangleSteps (t : ℕ) : ℕ :=
   (t / chanSlabSize t + 1) *
     (t * t * (40 * (Nat.log 2 (chanSlabSize t) + 1) + 1600) + 600 * t + 600) + 50 * t * t + 300
 
-/-- Standalone `[Chan2008]` Zero-Weight Triangle structured Word-RAM code. -/
-def chanDomZeroTriangleCode : Code .standard 44 := ram[
+private def chanDomZeroTriangleCode : Code .standard 44 := ram[
   zS0 ← #1; zT ← *zS0;
   zS1 ← zT * zT;
   zBaseAB ← #2; zBaseBC ← zBaseAB + zS1; zBaseAC ← zBaseBC + zS1; zWork ← zBaseAC + zS1;
@@ -6492,28 +6006,13 @@ def chanDomZeroTriangleCode : Code .standard 44 := ram[
 def chanDomZeroTriangleProgram : Program .standard 44 :=
   chanDomZeroTriangleCode.program zAns
 
-/-- List-output wrapper writing `[ans]` at address `0` and halting with address `0`. -/
-def chanDomZeroTriangleListCode : Code .standard 44 := ram[
-  ⟪chanDomZeroTriangleCode⟫;
-  zS0 ← #0; zOne ← #1; *zS0 ← zOne;
-  zS1 ← #1; *zS1 ← zAns ]
+/-- `chanDomZeroTriangleProgram` never reads the physical word width `W`. -/
+theorem not_readsWidth_chanDomZeroTriangleProgram : ¬chanDomZeroTriangleProgram.ReadsWidth :=
+  Code.not_readsWidth_program (by decide) zAns
 
-/-- Compiled list-output `Program .standard 44` for `ExecutesList`. -/
-def chanDomZeroTriangleListProgram : Program .standard 44 :=
-  chanDomZeroTriangleListCode.program zS0
-
-/-- `chanDomZeroTriangleCode` never reads the physical word width `W`. -/
-theorem not_readsWidth_chanDomZeroTriangleCode : ¬chanDomZeroTriangleCode.ReadsWidth := by decide
-
-/-- `chanDomZeroTriangleCode` is completely deterministic (randomness-free). -/
-theorem isRandFree_chanDomZeroTriangleCode : chanDomZeroTriangleCode.IsRandFree := by decide
-
-/-- `chanDomZeroTriangleListCode` never reads the physical word width `W`. -/
-theorem not_readsWidth_chanDomZeroTriangleListCode :
-    ¬chanDomZeroTriangleListCode.ReadsWidth := by decide
-
-/-- `chanDomZeroTriangleListCode` is completely deterministic (randomness-free). -/
-theorem isRandFree_chanDomZeroTriangleListCode : chanDomZeroTriangleListCode.IsRandFree := by decide
+/-- `chanDomZeroTriangleProgram` is completely deterministic (randomness-free). -/
+theorem isRandFree_chanDomZeroTriangleProgram : chanDomZeroTriangleProgram.IsRandFree :=
+  Code.isRandFree_program.mpr (by decide)
 private theorem sum_card_domFramePairs_fyDecode (I : ZeroTriangleInstance) (b0 ds : ℕ) :
     ∑ j ∈ Finset.range ds.factorial,
       (domFramePairs I b0 ds (fyDecode ds j) (List.range (2 * I.t))).card = I.t * I.t := by
@@ -7086,8 +6585,8 @@ private theorem exec_chanDomSlabBody {w bAB bBC bAC M work b0 : ℕ}
     refine ⟨u₁, ⟨n + 1, ?_, Exec.branch_pos (by
         rw [Cond.holds_eq, hu0_ds, hu0_reg.rOne, hds1]) he⟩,
       hu1_m.symm ▸ hu0_mod, hu1_ans, ?_, fun i hi hne => hu1_r i (by omega) hne
-        (fun e => by have := congrArg Fin.val e; dsimp only [zI] at this; omega)
-        (fun e => by have := congrArg Fin.val e; dsimp only [zJ] at this; omega)⟩
+        (fun e => absurd (e ▸ hi) (by decide))
+        (fun e => absurd (e ▸ hi) (by decide))⟩
     · dsimp only [Tslab]
       have h44 : 44 * I.t * I.t ≤ I.t * I.t * (40 * (Nat.log 2 d + 1) + 1600) := by
         calc 44 * I.t * I.t = I.t * I.t * 44 := by ring
@@ -7344,14 +6843,15 @@ private theorem init_zeroTriangle_matrixMem (I : ZeroTriangleInstance) (W : ℕ)
       (Data.init I.encode : Data 44).mem (2 + q) = rawEntries[q]'(hraw_len.symm ▸ hq) := by
     have h1 := Data.init_mem_succ (r := 44) I.encode (q + 1)
     rw [show 2 + q = q + 2 by omega, h1]
-    simp only [ZeroTriangleInstance.encode, List.getD_eq_getElem?_getD, List.getElem?_cons_succ,
-      List.getElem?_eq_getElem (hraw_len.symm ▸ hq), Option.getD_some, rawEntries]
+    change (I.t :: rawEntries).getD (q + 1) 0 = _
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ,
+      List.getElem?_eq_getElem (hraw_len.symm ▸ hq), Option.getD_some]
   let magFn (q : ℕ) : ℕ := (Data.init I.encode : Data 44).mem (2 + q) / 2
   set M := prefixMax magFn (3 * (I.t * I.t))
   have hraw_ab (a b : Fin I.t) :
       (Data.init I.encode : Data 44).mem (2 + (a.val * I.t + b.val)) =
         Signed.encode (I.wAB a b) := by
-    have hlt := fin_mul_add_lt a b
+    have hlt := List.mul_add_lt_sq a.isLt b.isLt
     rw [hinit_raw _ (by omega)]
     have h1 : a.val * I.t + b.val < (encodeMatrix I.wAB).length := hlen_ab ▸ hlt
     have h2 : a.val * I.t + b.val < (encodeMatrix I.wAB ++ encodeMatrix I.wBC).length := by
@@ -7362,7 +6862,7 @@ private theorem init_zeroTriangle_matrixMem (I : ZeroTriangleInstance) (W : ℕ)
   have hraw_bc (b c : Fin I.t) :
       (Data.init I.encode : Data 44).mem (2 + (I.t * I.t + (b.val * I.t + c.val))) =
         Signed.encode (I.wBC b c) := by
-    have hlt := fin_mul_add_lt b c
+    have hlt := List.mul_add_lt_sq b.isLt c.isLt
     rw [hinit_raw _ (by omega)]
     have h1 : (encodeMatrix I.wAB).length ≤ I.t * I.t + (b.val * I.t + c.val) := by
       rw [hlen_ab]
@@ -7377,7 +6877,7 @@ private theorem init_zeroTriangle_matrixMem (I : ZeroTriangleInstance) (W : ℕ)
   have hraw_ac (a c : Fin I.t) :
       (Data.init I.encode : Data 44).mem (2 + (2 * (I.t * I.t) + (a.val * I.t + c.val))) =
         Signed.encode (I.wAC a c) := by
-    have hlt := fin_mul_add_lt a c
+    have hlt := List.mul_add_lt_sq a.isLt c.isLt
     rw [hinit_raw _ (by omega)]
     have h1 : (encodeMatrix I.wAB ++ encodeMatrix I.wBC).length ≤
         2 * (I.t * I.t) + (a.val * I.t + c.val) := by
@@ -7412,7 +6912,7 @@ private theorem init_zeroTriangle_matrixMem (I : ZeroTriangleInstance) (W : ℕ)
         have := (hadm.2 a c).2.2
         omega
     omega
-  · have hlt := fin_mul_add_lt a b
+  · have hlt := List.mul_add_lt_sq a.isLt b.isLt
     have h1 := le_prefixMax (f := magFn) (k := 3 * (I.t * I.t)) (i := a.val * I.t + b.val)
       (by omega)
     have h2 := le_prefixMax (f := magFn) (k := 3 * (I.t * I.t))
@@ -7524,63 +7024,6 @@ theorem chanDomZeroTriangleProgram_decidesInTime :
       (fun I _ => chanDomZeroTriangleSteps I.t + 1) ZeroTriangleInstance.Admissible := by
   intro I W hadm _; obtain ⟨y, ⟨n, hn, he⟩, hans, hiff⟩ := exec_chanDomZeroTriangleCode I W hadm
   exact ⟨y.regs zAns, n + 1, he.executes zAns, by dsimp only; omega, by omega, hiff⟩
-
-private theorem execWithin_singleton_output {B : Basis} {r W steps : ℕ}
-    {c : Code B r} {r0 r1 rOne rAns : Fin r} {input : List ℕ} {P : Prop} [Decidable P]
-    (he : ∃ y : Data r, ExecWithin W c (.init input) y steps ∧
-      y.regs rAns ≤ 1 ∧ (y.regs rAns = 1 ↔ P))
-    (hne01 : r0 ≠ r1) (hne0o : r0 ≠ rOne) (hne0a : r0 ≠ rAns)
-    (hne1a : r1 ≠ rAns) (hneoa : rOne ≠ rAns) (hfit1 : Fits W 1) :
-    ∃ z : Data r, ExecWithin W (ram[ ⟪c⟫; r0 ← #0; rOne ← #1; *r0 ← rOne; r1 ← #1; *r1 ← rAns ])
-        (.init input) z (steps + 5) ∧
-      outputList z.mem (z.regs r0) = [if P then 1 else 0] ∧
-      Fits W (z.regs r0 + [if P then 1 else 0].length) := by
-  obtain ⟨y, hy_ex, hy_ans, hy_iff⟩ := he
-  let z := ((((y.set r0 0).set rOne 1).write 0 1).set r1 1).write 1 (y.regs rAns)
-  have htail : ExecWithin W (ram[ r0 ← #0; rOne ← #1; *r0 ← rOne; r1 ← #1; *r1 ← rAns ] :
-      Code B r) y z 5 := by
-    wram_exec [hfit1, hne01, hne0o, hne0a, hne1a, hneoa]
-  have hz0 : z.regs r0 = 0 := by
-    simp only [z, Data.write_regs, Data.set_regs, Function.update_of_ne hne01,
-      Function.update_of_ne hne0o, Function.update_self]
-  have hbit : y.regs rAns = if P then 1 else 0 := by
-    split_ifs with h
-    · exact hy_iff.mpr h
-    · have hne : y.regs rAns ≠ 1 := fun h1 => h (hy_iff.mp h1)
-      omega
-  refine ⟨z, (hy_ex.seq htail).mono (by omega), ?_, by rw [hz0]; simpa using hfit1⟩
-  rw [outputList_eq_iff, hz0]
-  refine ⟨by simp [z, Data.write_mem, Data.set_mem], fun i => ?_⟩
-  have hi0 : i.val = 0 := by
-    have h := i.isLt
-    simp only [List.length_singleton] at h
-    omega
-  dsimp only [Block.read]
-  rw [hi0, Nat.add_zero]
-  simp [z, Data.write_mem, Data.set_mem, hbit]
-
-/-- **Headline Theorem (Unrestricted-Weight Zero-Weight Triangle `ComputesListInTime` /
-`ExecutesList`):** `chanDomZeroTriangleListProgram` halts with a length-1 list `[0]` or `[1]`
-deciding `HasZeroTriangle` on every admissible unrestricted-weight instance. -/
-theorem chanDomZeroTriangleListProgram_computesListInTime :
-    chanDomZeroTriangleListProgram.ComputesListInTime
-      (fun _ (I : ZeroTriangleInstance) => I.encode)
-      (fun I _ => chanDomZeroTriangleSteps I.t + 6) ZeroTriangleInstance.Admissible
-      (fun I => by classical
-        exact [if ExactTriangle.HasZeroTriangle I.wAB I.wBC I.wAC then 1 else 0]) := by
-  apply Code.computesListInTime_program
-  intro I W hadm _
-  have hfit1 : Fits W 1 := by
-    have h1 : 1 ≤ Nat.clog 2 (I.t + 2) := Nat.clog_pos Nat.one_lt_two (by omega)
-    have h6 : 6 ≤ W := by
-      have := hadm.1
-      omega
-    have : 2 ^ 6 ≤ 2 ^ W := Nat.pow_le_pow_right (by decide) h6
-    unfold Fits
-    omega
-  classical
-  refine execWithin_singleton_output (exec_chanDomZeroTriangleCode I W hadm)
-    ?_ ?_ ?_ ?_ ?_ hfit1 <;> decide
 
 /-- **Asymptotic Subcubic Upper Bound (`O(t^3 (log log t)^2 / log t)`):**
 Every `t ≥ 16` satisfies `chanDomZeroTriangleSteps t ≤ C * t^3 * (log (log (t + 4) +
@@ -7868,14 +7311,12 @@ private def conv3SumInitCode : Code .standard 52 := ram[
   cTwoT ← cT + cT;
   ⟪convBuildABCode⟫ ]
 
-/-- Deterministic, width-oblivious standard Word-RAM algorithm for unrestricted-universe
-Convolution-3SUM in `O(n^2 (log log n)^2 / log n)` instructions via `[Chan2008]`. -/
-def unrestrictedConv3SumCode : Code .standard 52 := ram[
+private def unrestrictedConv3SumCode : Code .standard 52 := ram[
   ⟪conv3SumInitCode⟫;
   cS ← #0;
   while cS < cTwoT do [ ⟪conv3SumIterCode⟫ ] ]
 
-/-- Exact non-asymptotic step bound for `unrestrictedConv3SumCode` on an array of length `N`. -/
+/-- Exact non-asymptotic step bound for `unrestrictedConv3SumProgram` on an array of length `N`. -/
 @[expose] def unrestrictedConv3SumSteps (N : ℕ) : ℕ :=
   let t := Nat.sqrt N + 1
   2 * t * (chanDomZeroTriangleSteps t + 64 * t * t + 40 * t + 60) +
@@ -7885,29 +7326,13 @@ def unrestrictedConv3SumCode : Code .standard 52 := ram[
 def unrestrictedConv3SumProgram : Program .standard 52 :=
   unrestrictedConv3SumCode.program cAns
 
-/-- List-output wrapper writing `[ans]` at address `0` and halting with address `0`. -/
-def unrestrictedConv3SumListCode : Code .standard 52 := ram[
-  ⟪unrestrictedConv3SumCode⟫;
-  cR0 ← #0; cOne ← #1; *cR0 ← cOne;
-  cR1 ← #1; *cR1 ← cAns ]
+/-- `unrestrictedConv3SumProgram` never reads the physical word width `W`. -/
+theorem not_readsWidth_unrestrictedConv3SumProgram : ¬unrestrictedConv3SumProgram.ReadsWidth :=
+  Code.not_readsWidth_program (by decide) cAns
 
-/-- Compiled list-output `Program .standard 52` for `ExecutesList`. -/
-def unrestrictedConv3SumListProgram : Program .standard 52 :=
-  unrestrictedConv3SumListCode.program cR0
-
-/-- `unrestrictedConv3SumCode` never reads the physical word width `W`. -/
-theorem not_readsWidth_unrestrictedConv3SumCode : ¬unrestrictedConv3SumCode.ReadsWidth := by decide
-
-/-- `unrestrictedConv3SumCode` is completely deterministic (randomness-free). -/
-theorem isRandFree_unrestrictedConv3SumCode : unrestrictedConv3SumCode.IsRandFree := by decide
-
-/-- `unrestrictedConv3SumListCode` never reads the physical word width `W`. -/
-theorem not_readsWidth_unrestrictedConv3SumListCode :
-    ¬unrestrictedConv3SumListCode.ReadsWidth := by decide
-
-/-- `unrestrictedConv3SumListCode` is completely deterministic (randomness-free). -/
-theorem isRandFree_unrestrictedConv3SumListCode :
-    unrestrictedConv3SumListCode.IsRandFree := by decide
+/-- `unrestrictedConv3SumProgram` is completely deterministic (randomness-free). -/
+theorem isRandFree_unrestrictedConv3SumProgram : unrestrictedConv3SumProgram.IsRandFree :=
+  Code.isRandFree_program.mpr (by decide)
 private theorem exec_convFill2DLoop {w t dstBase Tcell : ℕ} {F : Finset ℕ}
     {cell : Code .standard 52} {RegInv : Data 52 → Prop} {valFn : Fin t → Fin t → ℕ} (x : Data 52)
     (hT : ∀ s, RegInv s → s.regs cT = t) (h1 : ∀ s, RegInv s → s.regs cOne = 1)
@@ -8036,10 +7461,10 @@ private theorem exec_convBuildABCode {w N t M : ℕ} {input : List ℤ} (x : Dat
     (hReg_set (by decide) (by decide)) (hReg_set (by decide) (by decide))
     (fun a b => by
       simp only [Block.mem_footprint, Block.Owns]
-      have := fin_mul_add_lt a b
+      have := List.mul_add_lt_sq a.isLt b.isLt
       omega)
     (fun u a b huReg hu0 hu1 huMod => by
-      have hlt_tt := fin_mul_add_lt a b
+      have hlt_tt := List.mul_add_lt_sq a.isLt b.isLt
       have huN := (huReg.1 cN (by decide)).trans hrN
       have huT := (huReg.1 cT (by decide)).trans hrT
       have huF := (huReg.1 cFillEnc (by decide)).trans hrFill
@@ -8079,6 +7504,21 @@ private theorem exec_convBuildABCode {w N t M : ℕ} {input : List ℤ} (x : Dat
   have h12 : (9 + 3) * t * t = 12 * t * t := by ring
   omega
 
+private theorem exec_convCell_regs_eq {w T : ℕ} {c : Code .standard 52} {u v : Data 52}
+    (he : ExecWithin w c u v T)
+    (hp : ∀ i : Fin 52, i ∈ [44, 45, 46, 47, 48, 49, 50, 51, cR0, cR1, cR6, cR8, cR9, cR10] →
+      c.Preserves i)
+    (i : Fin 52)
+    (hi : 44 ≤ i.val ∨ i = cR0 ∨ i = cR1 ∨ i = cR6 ∨ i = cR8 ∨ i = cR9 ∨ i = cR10) :
+    v.regs i = u.regs i := he.regs_eq (hp i (by
+  rcases hi with h | rfl | rfl | rfl | rfl | rfl | rfl
+  · have hv : i = 44 ∨ i = 45 ∨ i = 46 ∨ i = 47 ∨ i = 48 ∨ i = 49 ∨ i = 50 ∨ i = 51 := by
+      simp only [Fin.ext_iff]
+      have := i.isLt
+      omega
+    rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  all_goals decide))
+
 private theorem exec_convBCCell {w N t M s : ℕ} {input : List ℤ} {xmem : ℕ → ℕ}
     (u : Data 52) (a b : Fin t)
     (hinp : ∀ q < N, xmem (1 + q) = Signed.encode (input.getD q 0))
@@ -8096,23 +7536,13 @@ private theorem exec_convBCCell {w N t M s : ℕ} {input : List ℤ} {xmem : ℕ
   dsimp only
   let arr := fun q => input.getD q 0
   let fill : ℤ := 2 * (M : ℤ) + 1
-  have hlt_tt := fin_mul_add_lt a b
+  have hlt_tt := List.mul_add_lt_sq a.isLt b.isLt
   have hlt_bt : b.val * t ≤ t * t := Nat.mul_le_mul_right t (le_of_lt b.isLt)
-  have hpres (v : Data 52) (he : ExecWithin w convBCCellCode u v 19) (i : Fin 52)
-      (hi : 44 ≤ i.val ∨ i = cR0 ∨ i = cR1 ∨ i = cR6 ∨ i = cR8 ∨ i = cR9 ∨ i = cR10) :
-      v.regs i = u.regs i := he.regs_eq (by
-    rcases hi with h | rfl | rfl | rfl | rfl | rfl | rfl
-    · have hv : i = 44 ∨ i = 45 ∨ i = 46 ∨ i = 47 ∨ i = 48 ∨ i = 49 ∨ i = 50 ∨ i = 51 := by
-        simp only [Fin.ext_iff]
-        have := i.isLt
-        omega
-      rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    all_goals decide)
   suffices h : ∃ v, ExecWithin w convBCCellCode u v 19 ∧
       v.mem = Function.update u.mem (N + 2 + t * t + (a.val * t + b.val))
         (Signed.encode (Cslib.Algorithms.ThreeSum.weightBC N s arr fill a b)) by
     obtain ⟨v, he, hm⟩ := h
-    exact ⟨v, he, hpres v he, hm⟩
+    exact ⟨v, he, exec_convCell_regs_eq he (by decide), hm⟩
   by_cases hlt_b : b.val * t + s < a.val
   · wram_exec (disch := first | assumption | fits | omega)
       [convBCCellCode, hu0, hu1', huT, huS, huF, hu9, hlt_b]
@@ -8152,25 +7582,15 @@ private theorem exec_convACCell {w N t M s : ℕ} {input : List ℤ} {xmem : ℕ
   dsimp only
   let arr := fun q => input.getD q 0
   let fill : ℤ := 2 * (M : ℤ) + 1
-  have hlt_tt := fin_mul_add_lt a c
+  have hlt_tt := List.mul_add_lt_sq a.isLt c.isLt
   have h2t_le : (a.val + c.val) * t ≤ 2 * (t * t) := by
     have := Nat.mul_le_mul_right t (show a.val + c.val ≤ 2 * t by omega)
     rwa [Nat.mul_assoc] at this
-  have hpres (v : Data 52) (he : ExecWithin w convACCellCode u v 25) (i : Fin 52)
-      (hi : 44 ≤ i.val ∨ i = cR0 ∨ i = cR1 ∨ i = cR6 ∨ i = cR8 ∨ i = cR9 ∨ i = cR10) :
-      v.regs i = u.regs i := he.regs_eq (by
-    rcases hi with h | rfl | rfl | rfl | rfl | rfl | rfl
-    · have hv : i = 44 ∨ i = 45 ∨ i = 46 ∨ i = 47 ∨ i = 48 ∨ i = 49 ∨ i = 50 ∨ i = 51 := by
-        simp only [Fin.ext_iff]
-        have := i.isLt
-        omega
-      rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    all_goals decide)
   suffices h : ∃ v, ExecWithin w convACCellCode u v 25 ∧
       v.mem = Function.update u.mem (N + 2 + t * t + t * t + (a.val * t + c.val))
         (Signed.encode (Cslib.Algorithms.ThreeSum.weightAC N s arr fill a c)) by
     obtain ⟨v, he, hm⟩ := h
-    exact ⟨v, he, hpres v he, hm⟩
+    exact ⟨v, he, exec_convCell_regs_eq he (by decide), hm⟩
   by_cases hin : (a.val + c.val) * t + s < N
   · set e := Signed.encode (arr ((a.val + c.val) * t + s))
     have he_le : e ≤ 2 * M + 1 := Signed.encode_le_two_mul_add_one (hbound _ hin)
@@ -8245,7 +7665,7 @@ private theorem exec_convBuildBCACCode {w N t M s : ℕ} {input : List ℤ} (x :
     (hReg_set (Or.inl rfl)) (hReg_set (Or.inr rfl))
     (fun b c => by
       simp only [F, Block.mem_footprint, Block.Owns]
-      have := fin_mul_add_lt b c
+      have := List.mul_add_lt_sq b.isLt c.isLt
       omega)
     (fun u b c huReg hu0 hu1 huMod => by
       obtain ⟨v, hv_ex, hv_r, hv_m⟩ := exec_convBCCell (xmem := x.mem) u b c hinp hs_lt
@@ -8273,7 +7693,7 @@ private theorem exec_convBuildBCACCode {w N t M s : ℕ} {input : List ℤ} (x :
     (hReg_set (Or.inl rfl)) (hReg_set (Or.inr rfl))
     (fun a c => by
       simp only [F, Block.mem_footprint, Block.Owns, bAC, bBC]
-      have := fin_mul_add_lt a c
+      have := List.mul_add_lt_sq a.isLt c.isLt
       omega)
     (fun u a c huReg hu0 hu1 huMod => by
       have huModX : Modifies F x.mem u.mem := fun addr haddr =>
@@ -8299,7 +7719,7 @@ private theorem exec_convBuildBCACCode {w N t M s : ℕ} {input : List ℤ} (x :
         52 * t * t + 12 * t + 6 := by nlinarith
     omega
   · rw [hyOut (bBC + (b.val * t + c.val)) (fun a' c' => by
-      have := fin_mul_add_lt b c
+      have := List.mul_add_lt_sq b.isLt c.isLt
       dsimp only [bAC, bBC]
       omega)]
     exact hy1BC b c
@@ -8371,7 +7791,7 @@ private theorem exec_conv3SumIter {W N t M s : ℕ} {input : List ℤ} (st : Dat
         Cslib.Algorithms.ThreeSum.weightAC N s arr (2 * (M : ℤ) + 1)⟩
   have hInst_mat : MatrixMem Inst bAB bBC bAC (2 * M + 1) v₁.mem := by
     refine ⟨fun a b => ?_, hv1_BC, hv1_AC, fun a b => ?_⟩
-    · have hlt := fin_mul_add_lt a b
+    · have hlt := List.mul_add_lt_sq a.isLt b.isLt
       rw [Modifies.block_iff.mp hv1_mod _ (by dsimp only [Inst, bAB] at hlt ⊢; omega)]
       exact hsAB a b
     · have hw := Cslib.Algorithms.ThreeSum.weights_abs_le (t := t) (s := s) (Nat.cast_nonneg M)
@@ -8674,7 +8094,7 @@ private theorem exec_unrestrictedConv3SumCode (input : List ℤ) (W : ℕ)
       · simp only [Block.mem_footprint, Block.Owns] at ha
         exact (Modifies.block_iff.mp hy_mod a (by dsimp only [bAB, d] at ha ⊢; omega)).trans
           (hmod a (by simp only [Block.mem_footprint, Block.Owns]; omega))
-      · have hlt := fin_mul_add_lt a b
+      · have hlt := List.mul_add_lt_sq a.isLt b.isLt
         rw [Modifies.block_iff.mp hy_mod _ (by dsimp only [bAB]; omega)]
         exact hsAB a b
       · rw [hyiff, hsiff]
@@ -8716,26 +8136,6 @@ theorem unrestrictedConv3SumProgram_decidesInTime :
   intro input W hadm _
   obtain ⟨y, ⟨n, hn, he⟩, hans, hiff⟩ := exec_unrestrictedConv3SumCode input W hadm
   exact ⟨y.regs cAns, n + 1, he.executes cAns, by dsimp only; omega, by omega, hiff⟩
-
-/-- **Headline Theorem (Unrestricted Convolution-3SUM `ComputesListInTime` / `ExecutesList`):**
-`unrestrictedConv3SumListProgram` halts with `[0]` or `[1]` deciding `Convolution`. -/
-theorem unrestrictedConv3SumListProgram_computesListInTime :
-    unrestrictedConv3SumListProgram.ComputesListInTime
-      (fun _ (input : List ℤ) => input.map Signed.encode)
-      (fun input _ => unrestrictedConv3SumSteps input.length + 6) conv3SumAdmissible
-      (fun input => by classical
-        exact [if Cslib.Algorithms.ThreeSum.Convolution input.length (fun i => input.getD i 0)
-          then 1 else 0]) := by
-  apply Code.computesListInTime_program
-  intro input W hadm _
-  have hfit1 : Fits W 1 := by
-    have h8 : 8 ≤ W := le_trans (le_max_left _ _) hadm.1
-    have : 2 ^ 8 ≤ 2 ^ W := Nat.pow_le_pow_right (by decide) h8
-    unfold Fits
-    omega
-  classical
-  refine execWithin_singleton_output (exec_unrestrictedConv3SumCode input W hadm)
-    ?_ ?_ ?_ ?_ ?_ hfit1 <;> decide
 
 /-- **Asymptotic Subquadratic Upper Bound for Unrestricted Convolution-3SUM
 (`O(n^2 (log log n)^2 / log n)`):** -/

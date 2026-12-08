@@ -8,19 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.Lean.Yates
-public import CslibFrontier.Computability.WordRAM.ListOutput
-public import CslibFrontier.Computability.WordRAM.Notation
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-public import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
-public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Algorithms.Lean.Yates
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.ListOutput
+import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
 import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
@@ -33,144 +33,73 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Matrix.Basic
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Sub-`2 ^ n` `GF(2)` Degree-`d` Polynomial-System `SAT` and Fast Möbius Transform Upper Bounds
+# Sub-`2 ^ n` `GF(2)` Degree-`d` Polynomial-System `SAT` on the Word RAM
 
 Self-contained Lean 4 formalization of the Lokshtanov–Paturi–Tamaki–Williams–Yu (`LPTWY`)
 sub-`2 ^ n` randomized satisfiability algorithm for degree-`d` polynomial systems over `𝔽₂`
-([LokshtanovPaturiTamakiWilliamsYu2017], *SODA* 2017),
-together with an `O(k * 2 ^ k)` `𝔽₂` Fast Möbius Transform (`FMT`) on `Cslib.WordRAM`,
-Chevalley–Warning low-degree sum-vanishing identities, and mathematical low-degree partial-sum
-parity reconstruction and Hamming-ball uniqueness (`m * d < n`):
+([LokshtanovPaturiTamakiWilliamsYu2017], *SODA* 2017) on the width-blind randomized standard-basis
+Word RAM (`Cslib.WordRAM`, `Basis.standard`):
 
-1. **Exact `𝔽₂` Fast Möbius Transform (reusing `Cslib.Algorithms.Lean.Yates`):** over `ZMod 2`,
-   `-1 = 1`, so `subsetMobius` coincides with `subsetZeta` (`subsetMobius_eq_subsetZeta_zmod2`),
-   `Yates.mobius` coincides with `Yates.zeta`, and `Yates.zeta` is an exact involution
-   (`yates_zeta_zeta_zmod2`) mapping any ANF coefficient table to its complete `2 ^ k`-entry truth
-   table (`getElem_yates_zeta_eq_evalANF`) and inversely. For any function of degree at most `K`,
-   two FMT passes around Hamming-weight truncation reconstruct the entire `2 ^ k` truth table from
-   the `∑_{j ≤ K} C(k, j)` inputs of weight at most `K` (`evalLowDegByFMT_eq_truthTable`).
-2. **Low-degree sum-vanishing and Chevalley–Warning over `𝔽₂`:** summing `monomial (ZMod 2) S`
-   over `BitString s` yields `1` if `S = univ` and `0` otherwise (`sum_monomial_zmod2`). Thus
-   summing any degree-`< s` function over `𝔽₂ ^ s` vanishes identically
-   (`sum_cube_eq_zero_of_mem_lowDegree`), partial summation drops degree by `s`
-   (`partialSum_mem_lowDegree`), and any system of polynomials whose degrees sum to less than `n`
-   has an even number of roots (`chevalley_warning_f2`).
-3. **Mathematical low-degree partial-sum parity reconstruction and Hamming-ball uniqueness
-   (`m * d < n`):** pure mathematical `Vector` / `Option` combinators (not lowered to
-   `Cslib.WordRAM`, with `lowWeightIndices` filtering `List.finRange (2 ^ n)`).
-   `detSplitPartialSumTable` expresses all `2 ^ n₁` partial parity sums `x ↦ ∑_y F(x, y)` via the
-   2-FMT low-degree engine (`detSplitPartialSumTable_eq`,
-   `sum_detSplitPartialSumTable_eq_global_parity`), and `detLowDegSAT` / `detLowDegSystemSAT`
-   decide satisfiability and recover an exact witness from the radius-`D` Hamming ball
-   (`detLowDegSAT_spec`, `detLowDegSystemSAT_spec`), whose cardinality `∑_{j ≤ D} C(n, j)` is
-   strictly below `2 ^ n` whenever `D < n` (`length_lowWeightIndices_lt_two_pow`).
-4. **LPTWY probabilistic degree reduction, majority block-isolation, and amplification:** for ANY
-   `m` degree-`≤ d` polynomials (`d : ℕ`), the `r`-fold isolating product
-   `isolatingProduct sys R x = ∏_{j < r} (1 + ∑_{i < m} R j i * P_i(x))` has perfect completeness
-   (`isolatingProduct_eq_one_of_satisfies`) and exact `2 ^ (-r)` soundness
-   (`card_isolatingProduct_eq_one_of_not_satisfies`). Combining `t = 2 * n₂ + 1` independent
-   random `(R_ℓ, G_ℓ)` trials (`r = n₂ + 3`, `n₂ = lptwyBlock n d ≈ 2 n / (6 d + 5)`) with the
-   2-FMT partial-sum evaluator and a capped candidate verifier (`B = 2 ^ (n₁ - n₂)`) yields zero
-   false positives (`lptwyFind_sound`, `lptwyPMF_false_of_not_satisfiable`), detection probability
-   at least `3 / 8` (`lptwyPMF_true_ge_of_satisfiable`), and `k`-fold amplification to
-   `≥ 1 - (5 / 8) ^ k` (`lptwyAmplifiedPMF_true_ge_of_satisfiable`, `≥ 1 - 2 ^ (-k)` for `2 * k`
-   trials), with `∑_{j ≤ (n₂ + 3) * d} C(n₁, j) * 2 ^ n₂ ≤ 2 ^ n₁` proved unconditionally for all
-   `n` and `d` (`lptwy_binomial_budget`).
-5. **Certified width-blind `Cslib.WordRAM` (`Basis.standard`) implementations:**
-   - `f2FmtProgram` compiles the reusable in-place XOR butterfly subroutine `f2FmtSub` into a
-     deterministic width-blind `Basis.standard` Word-RAM program evaluating `Yates.zeta` on any
-     `k`-variable `𝔽₂` table in at most `15 * k * 2 ^ k + 10` instructions
-     (`computesListInTime_f2FmtProgram`).
-   - `lptwyProgram` compiles the full randomized LPTWY solver (reusing `f2FmtSub` and
-     `Cslib.WordRAM.sampleBits`) into a width-blind `Basis.standard` Word-RAM program
-     (`not_readsWidth_lptwyProgram`) running in worst-case `lptwyWordRAMTime d reps sys`
-     instructions (`O((reps + 1) * (n₂ + 1) * (n₁ + (n₂ + 3) * m + sys.syntaxSize + 1) * 2 ^ n₁)`),
-     making at most `lptwyRandCalls d reps` uniform coin flips, with exact acceptance distribution
-     `lptwyAmplifiedPMF reps d sys` (`lptwyProgram_spec`), zero false positives
-     (`lptwyProgram_reject_of_not_satisfiable`), `≥ 1 - (5 / 8) ^ reps` and `≥ 1 - 2 ^ (-k)`
-     detection (`lptwyProgram_accept_ge_of_satisfiable`,
-     `lptwyProgram_accept_two_mul_ge_of_satisfiable`), and strictly `< 2 ^ n` worst-case
-     instruction count (`lptwyWordRAMTime_lt_two_pow`, `exists_lptwyWordRAMTime_lt_two_pow`).
+1. **Syntactic `𝔽₂` multilinear polynomial systems (`F2Poly`, `F2PolySystem`):** represents
+   multilinear polynomials as computable `List (List (Fin n))` monomial lists so that
+   `F2PolySystem.syntaxSize` and the flat Word-RAM input encoding `encodeLptwyInput` are directly
+   computable (unlike the `Finset (Finset ι)` representation in
+   `CslibFrontier/Foundations/BooleanAnalysis/SparseEquations.lean`).
+2. **LPTWY probabilistic degree reduction, majority block-isolation, and amplification:** for ANY
+   `m` degree-`≤ d` polynomials (`d : ℕ`), combines `t = 2 * n₂ + 1` independent random `(R_ℓ, G_ℓ)`
+   trials (`r = n₂ + 3`, `n₂ = lptwyBlock n d ≥ n / (6 * d)` for `d ≥ 1` and large `n`) with an
+   internal 2-FMT partial-sum evaluator (`Cslib.Algorithms.Lean.Yates`) and a capped candidate
+   verifier (`B = 2 ^ (n₁ - n₂)`). Yields zero false positives
+   (`lptwyPMF_false_of_not_satisfiable`) and single-round detection probability at least `3 / 8`
+   (`lptwyPMF_true_ge_of_satisfiable`), amplified over `reps` independent rounds to
+   `lptwyAmplifiedPMF reps d sys`.
+3. **Certified width-blind randomized Word-RAM realization (`lptwyProgram`):** compiles the full
+   LPTWY solver (with an internal in-place `𝔽₂` XOR butterfly subroutine and
+   `Cslib.WordRAM.sampleBits`) into a width-blind `Basis.standard` Word-RAM program
+   (`not_readsWidth_lptwyProgram`) running in worst-case `lptwyWordRAMTime d reps sys`
+   instructions, making at most `lptwyRandCalls d reps` uniform coin flips, with exact acceptance
+   distribution `lptwyAmplifiedPMF reps d sys` (`lptwyProgram_spec`), zero false positives
+   (`lptwyProgram_reject_of_not_satisfiable`), detection probability `≥ 1 - (5 / 8) ^ reps`
+   (`lptwyProgram_accept_ge_of_satisfiable`) and `≥ 1 - 2 ^ (-k)` for `reps = 2 * k`
+   (`lptwyProgram_accept_two_mul_ge_of_satisfiable`), and exponential sub-`2 ^ n` saving
+   `lptwyWordRAMTime d reps sys < 2 ^ (n - n / (12 * max d 1))` for polynomial-size systems
+   (`lptwyWordRAMTime_lt_two_pow`, `exists_lptwyWordRAMTime_lt_two_pow`).
 
-Scope note: this module targets certified `Cslib.WordRAM` randomized one-sided-error (`RP`-style)
-sub-`2 ^ n` `𝔽₂` degree-`d` polynomial-system `SAT` and `O(k * 2 ^ k)` `𝔽₂` FMT evaluation, plus
-pure mathematical partial-sum parity reconstruction and Hamming-ball uniqueness (`m * d < n`).
-Unlike the `Finset (Finset ι)`
-representation (`Cslib.BitString.monomialSum`, `Cslib.BitString.IsCommonZero`) in
-`CslibFrontier/Foundations/BooleanAnalysis/SparseEquations.lean`, this file defines syntactic
-`List (List (Fin n))` types `F2Poly` and `F2PolySystem` so that `F2PolySystem.syntaxSize` and the
-flat Word-RAM list encoding `encodeLptwyInput` are directly computable. Likewise,
-`lowWeightIndices` enumerates the `Fin (2 ^ n)` indices of the radius-`D` Hamming ball (cf.
-`Cslib.BitString.weight` and `Cslib.BitString.ballSize` in
-`CslibFrontier/Foundations/Data/BitString/Weight.lean`).
+Scope note: this module formalizes the `GF(2)` case of [LokshtanovPaturiTamakiWilliamsYu2017]
+(not general `GF(q)`).
 
 ## Main definitions
 
 * `Cslib.Algorithms.SAT.F2Poly`, `Cslib.Algorithms.SAT.F2PolySystem`: explicit multilinear `𝔽₂`
-  polynomials and polynomial systems.
-* `Cslib.Algorithms.SAT.truthTable`, `Cslib.Algorithms.SAT.evalANF`,
-  `Cslib.Algorithms.SAT.evalLowDegByFMT`: `𝔽₂` truth-table and ANF evaluation and 2-FMT low-degree
-  reconstruction.
-* `Cslib.Algorithms.SAT.detSplitPartialSumTable`, `Cslib.Algorithms.SAT.lowWeightIndices`,
-  `Cslib.Algorithms.SAT.detLowDegSAT`, `Cslib.Algorithms.SAT.detLowDegSystemSAT`: pure
-  mathematical split-variable partial-sum parity reconstruction and Hamming-ball witness recovery.
-* `Cslib.Algorithms.SAT.lptwyBlock`, `Cslib.Algorithms.SAT.isolatingProduct`,
-  `Cslib.Algorithms.SAT.lptwyFind`, `Cslib.Algorithms.SAT.lptwyDecide`,
-  `Cslib.Algorithms.SAT.lptwyPMF`, `Cslib.Algorithms.SAT.lptwyAmplifiedPMF`: LPTWY block split,
-  isolating product, randomized solver, and amplified distribution.
-* `Cslib.Algorithms.SAT.f2FmtSub`, `Cslib.Algorithms.SAT.F2FmtInstance`,
-  `Cslib.Algorithms.SAT.f2FmtProgram`: parametric in-place `𝔽₂` FMT Word-RAM subroutine and
-  standalone `Basis.standard` program.
+  polynomials and polynomial systems (`eval`, `degreeBound`, `totalLiterals`, `Satisfies`,
+  `IsSatisfiable`, `syntaxSize`).
+* `Cslib.Algorithms.SAT.lptwyBlock`: LPTWY suffix-block split `n₂ = lptwyBlock n d`.
+* `Cslib.Algorithms.SAT.lptwyPMF`, `Cslib.Algorithms.SAT.lptwyAmplifiedPMF`: single-round and
+  `reps`-round amplified LPTWY acceptance distributions.
 * `Cslib.Algorithms.SAT.encodeLptwyInput`, `Cslib.Algorithms.SAT.lptwyWordBound`,
   `Cslib.Algorithms.SAT.lptwyWordRAMTime`, `Cslib.Algorithms.SAT.lptwyRandCalls`,
-  `Cslib.Algorithms.SAT.lptwyCode`, `Cslib.Algorithms.SAT.lptwyProgram`: LPTWY Word-RAM input
-  encoding, word/time/entropy bounds, and width-blind `Basis.standard` randomized program.
+  `Cslib.Algorithms.SAT.lptwyProgram`: flat Word-RAM input encoding, word/time/entropy bounds, and
+  width-blind `Basis.standard` randomized LPTWY program.
 
 ## Main results
 
-* `Cslib.Algorithms.SAT.subsetMobius_eq_subsetZeta_zmod2`,
-  `Cslib.Algorithms.SAT.yates_mobius_eq_zeta_zmod2`,
-  `Cslib.Algorithms.SAT.yates_zeta_zeta_zmod2`: exact `𝔽₂` FMT involution.
-* `Cslib.Algorithms.SAT.getElem_yates_zeta_eq_evalANF`,
-  `Cslib.Algorithms.SAT.evalANF_yates_zeta_truthTable`,
-  `Cslib.Algorithms.SAT.evalLowDegByFMT_eq_truthTable`: exact ANF-to-truth-table bijection and
-  2-FMT low-degree reconstruction.
-* `Cslib.Algorithms.SAT.sum_monomial_zmod2`,
-  `Cslib.Algorithms.SAT.sum_cube_eq_zero_of_mem_lowDegree`,
-  `Cslib.Algorithms.SAT.partialSum_mem_lowDegree`, `Cslib.Algorithms.SAT.chevalley_warning_f2`,
-  `Cslib.Algorithms.SAT.chevalley_warning_f2_exists_nonzero`: low-degree sum vanishing and
-  Chevalley–Warning over `𝔽₂`.
-* `Cslib.Algorithms.SAT.detSplitPartialSumTable_eq`,
-  `Cslib.Algorithms.SAT.length_lowWeightIndices_lt_two_pow`,
-  `Cslib.Algorithms.SAT.detLowDegSAT_spec`, `Cslib.Algorithms.SAT.detLowDegSystemSAT_spec`: exact
-  mathematical partial-sum parity reconstruction, strict Hamming-ball cardinality bound (`D < n`),
-  and Hamming-ball witness recovery.
-* `Cslib.Algorithms.SAT.lptwy_binomial_budget`, `Cslib.Algorithms.SAT.lptwyBlock_ge_div_six_mul`,
-  `Cslib.Algorithms.SAT.lptwyBlock_ge_div_five_mul`: unconditional pure-`ℕ` LPTWY binomial-tail
-  budget and block bounds.
-* `Cslib.Algorithms.SAT.isolatingProduct_eq_one_of_satisfies`,
-  `Cslib.Algorithms.SAT.card_isolatingProduct_eq_one_of_not_satisfies`: completeness and exact
-  `2 ^ (-r)` soundness of `F_R`.
-* `Cslib.Algorithms.SAT.lptwyFind_sound`,
-  `Cslib.Algorithms.SAT.lptwyPMF_false_of_not_satisfiable`,
-  `Cslib.Algorithms.SAT.lptwyPMF_true_ge_of_satisfiable`,
-  `Cslib.Algorithms.SAT.lptwyAmplifiedPMF_true_ge_of_satisfiable`,
-  `Cslib.Algorithms.SAT.lptwyAmplifiedPMF_two_mul_ge_of_satisfiable`: zero false positives,
-  `≥ 3 / 8` single-round detection, and exponential amplification.
-* `Cslib.Algorithms.SAT.f2FmtSub_spec`, `Cslib.Algorithms.SAT.not_readsWidth_f2FmtProgram`,
-  `Cslib.Algorithms.SAT.isRandFree_f2FmtProgram`,
-  `Cslib.Algorithms.SAT.computesListInTime_f2FmtProgram`: `O(k * 2 ^ k)` width-blind Word-RAM
-  `𝔽₂` Fast Möbius Transform.
+* `Cslib.Algorithms.SAT.lptwyBlock_ge_div_six_mul`,
+  `Cslib.Algorithms.SAT.lptwyBlock_ge_div_five_mul`: asymptotic linear lower bounds on
+  `lptwyBlock n d`.
+* `Cslib.Algorithms.SAT.lptwyPMF_false_of_not_satisfiable`,
+  `Cslib.Algorithms.SAT.lptwyPMF_true_ge_of_satisfiable`: zero false positives and `≥ 3 / 8`
+  single-round detection probability.
 * `Cslib.Algorithms.SAT.lptwyWordRAMTime_lt_two_pow`,
-  `Cslib.Algorithms.SAT.exists_lptwyWordRAMTime_lt_two_pow`,
-  `Cslib.Algorithms.SAT.not_readsWidth_lptwyProgram`, `Cslib.Algorithms.SAT.lptwyCode_law`,
-  `Cslib.Algorithms.SAT.lptwyProgram_spec`,
+  `Cslib.Algorithms.SAT.exists_lptwyWordRAMTime_lt_two_pow`: explicit and asymptotic exponential
+  `2 ^ (n - n / (12 * max d 1))` Word-RAM running-time upper bounds.
+* `Cslib.Algorithms.SAT.not_readsWidth_lptwyProgram`, `Cslib.Algorithms.SAT.lptwyProgram_spec`,
   `Cslib.Algorithms.SAT.lptwyProgram_reject_of_not_satisfiable`,
   `Cslib.Algorithms.SAT.lptwyProgram_accept_ge_of_satisfiable`,
   `Cslib.Algorithms.SAT.lptwyProgram_accept_two_mul_ge_of_satisfiable`: end-to-end sub-`2 ^ n`
@@ -182,7 +111,6 @@ flat Word-RAM list encoding `encodeLptwyInput` are directly computable. Likewise
   Polynomial Equations over Finite Fields*][LokshtanovPaturiTamakiWilliamsYu2017]
 * [A. Björklund, T. Husfeldt, M. Koivisto, *Set Partitioning via
   Inclusion–Exclusion*][BjorklundHusfeldtKoivisto2009]
-* [R. Williams, *Nonuniform ACC Circuit Lower Bounds*][Williams2014]
 -/
 
 public section
@@ -229,12 +157,12 @@ structure F2Poly (n : ℕ) where
 namespace F2Poly
 
 /-- Evaluate a single monomial `mono` on `x : BitString n` in `ZMod 2`. -/
-@[expose] def evalMono {n : ℕ} (mono : List (Fin n)) (x : BitString n) : ZMod 2 :=
+private def evalMono {n : ℕ} (mono : List (Fin n)) (x : BitString n) : ZMod 2 :=
   if mono.all (fun i => x i) then 1 else 0
 
 /-- Evaluate an explicit `𝔽₂` polynomial `p` on `x : BitString n`. -/
 @[expose] def eval {n : ℕ} (p : F2Poly n) (x : BitString n) : ZMod 2 :=
-  (p.monomials.map fun mono => evalMono mono x).sum
+  (p.monomials.map fun mono => if mono.all (fun i => x i) then 1 else 0).sum
 
 /-- Syntactic degree bound: every monomial of `p` lists at most `d` variables. -/
 @[expose] def degreeBound {n : ℕ} (p : F2Poly n) (d : ℕ) : Prop :=
@@ -245,7 +173,7 @@ namespace F2Poly
   (p.monomials.map List.length).sum
 
 /-- `evalMono` agrees with `Cslib.BitString.monomial (ZMod 2)` on the support set of `mono`. -/
-theorem evalMono_eq_monomial {n : ℕ} (mono : List (Fin n)) (x : BitString n) :
+private theorem evalMono_eq_monomial {n : ℕ} (mono : List (Fin n)) (x : BitString n) :
     evalMono mono x = monomial (ZMod 2) mono.toFinset x := by
   rw [evalMono, monomial_apply]
   congr 1
@@ -253,7 +181,7 @@ theorem evalMono_eq_monomial {n : ℕ} (mono : List (Fin n)) (x : BitString n) :
 
 /-- An explicit `𝔽₂` polynomial with `p.degreeBound d` defines a function in
 `lowDegree (ZMod 2) (Fin n) d`. -/
-theorem eval_mem_lowDegree {n d : ℕ} {p : F2Poly n} (hp : p.degreeBound d) :
+private theorem eval_mem_lowDegree {n d : ℕ} {p : F2Poly n} (hp : p.degreeBound d) :
     p.eval ∈ lowDegree (ZMod 2) (Fin n) d := by
   have heval : p.eval = (p.monomials.map fun mono => monomial (ZMod 2) mono.toFinset).sum := by
     funext x
@@ -309,20 +237,12 @@ instance instDecidableIsSatisfiable {n m : ℕ} (sys : F2PolySystem n m) :
 @[expose] def degreeBound {n m : ℕ} (sys : F2PolySystem n m) (d : ℕ) : Prop :=
   ∀ i : Fin m, (sys.polys i).degreeBound d
 
-/-- Total number of monomials across all polynomials in `sys`. -/
-@[expose] def totalMonomials {n m : ℕ} (sys : F2PolySystem n m) : ℕ :=
-  ∑ i : Fin m, (sys.polys i).monomials.length
-
-/-- Total number of variable occurrences across all monomials in `sys`. -/
-@[expose] def totalLiterals {n m : ℕ} (sys : F2PolySystem n m) : ℕ :=
-  ∑ i : Fin m, (sys.polys i).totalLiterals
-
 /-- Exact solution-indicator polynomial `∏ i, (1 + P_i(x))` over `ZMod 2`. -/
-@[expose] def solutionIndicator {n m : ℕ} (sys : F2PolySystem n m) (x : BitString n) : ZMod 2 :=
+private def solutionIndicator {n m : ℕ} (sys : F2PolySystem n m) (x : BitString n) : ZMod 2 :=
   ∏ i : Fin m, (1 + (sys.polys i).eval x)
 
 /-- `solutionIndicator sys x` equals `1` if `sys.Satisfies x` and `0` otherwise. -/
-theorem solutionIndicator_eq_ite {n m : ℕ} (sys : F2PolySystem n m) (x : BitString n) :
+private theorem solutionIndicator_eq_ite {n m : ℕ} (sys : F2PolySystem n m) (x : BitString n) :
     sys.solutionIndicator x = if sys.Satisfies x then 1 else 0 := by
   split_ifs with hs
   · exact Finset.prod_eq_one fun i _ => by rw [hs i, add_zero]
@@ -332,71 +252,27 @@ theorem solutionIndicator_eq_ite {n m : ℕ} (sys : F2PolySystem n m) (x : BitSt
     have hi1 : (sys.polys i).eval x = 1 := ZMod.eq_one_of_ne_zero hi
     exact Finset.prod_eq_zero (Finset.mem_univ i) (by rw [hi1]; decide)
 
-/-- Helper: a product of functions of individual degrees `d i` has degree at most `∑ i, d i`. -/
-private theorem prod_mem_lowDegree_sum {ι α : Type*} (s : Finset α)
-    {d : α → ℕ} {f : α → (ι → Bool) → ZMod 2}
-    (hf : ∀ i ∈ s, f i ∈ lowDegree (ZMod 2) ι (d i)) :
-    ∏ i ∈ s, f i ∈ lowDegree (ZMod 2) ι (∑ i ∈ s, d i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    simpa only [Finset.prod_empty, Finset.sum_empty] using
-      one_mem_lowDegree (R := ZMod 2) (ι := ι) 0
-  | insert i s hi ih =>
-    rw [Finset.prod_insert hi, Finset.sum_insert hi]
-    exact mul_mem_lowDegree (hf i (Finset.mem_insert_self i s))
-      (ih fun j hj => hf j (Finset.mem_insert_of_mem hj))
-
-/-- If each polynomial `sys.polys i` has degree at most `d i`, then `sys.solutionIndicator` has
-degree at most `∑ i, d i`. -/
-theorem solutionIndicator_mem_lowDegree_of_degrees {n m : ℕ} {sys : F2PolySystem n m}
-    {d : Fin m → ℕ} (hdeg : ∀ i : Fin m, (sys.polys i).degreeBound (d i)) :
-    sys.solutionIndicator ∈ lowDegree (ZMod 2) (Fin n) (∑ i : Fin m, d i) := by
-  have hfn : sys.solutionIndicator =
-      ∏ i : Fin m, (1 - (sys.polys i).eval) := by
-    funext x
-    simp only [solutionIndicator, Finset.prod_apply, Pi.sub_apply, Pi.one_apply]
-    refine Finset.prod_congr rfl fun i _ => zmod2_one_add_eq_one_sub _
-  rw [hfn]
-  exact prod_mem_lowDegree_sum Finset.univ fun i _ =>
-    one_sub_mem_lowDegree ((sys.polys i).eval_mem_lowDegree (hdeg i))
-
-/-- Under a uniform degree bound `d`, `sys.solutionIndicator` has degree at most `m * d`. -/
-theorem solutionIndicator_mem_lowDegree {n m d : ℕ} {sys : F2PolySystem n m}
-    (hdeg : sys.degreeBound d) :
-    sys.solutionIndicator ∈ lowDegree (ZMod 2) (Fin n) (m * d) := by
-  have h := solutionIndicator_mem_lowDegree_of_degrees (d := fun _ : Fin m => d) hdeg
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using h
-
 end F2PolySystem
 
-/-! ### Section 2: Exact `𝔽₂` Fast Möbius Transform and 2-FMT Low-Degree Reconstruction -/
+/-! ### Section 2: Internal `𝔽₂` Fast Möbius Transform and 2-FMT Low-Degree Reconstruction -/
 
 /-- Over `ZMod 2`, the subset Möbius transform coincides with the subset zeta transform. -/
-theorem subsetMobius_eq_subsetZeta_zmod2 {ι : Type*} (f : Finset ι → ZMod 2) (S : Finset ι) :
+private theorem subsetMobius_eq_subsetZeta_zmod2 {ι : Type*} (f : Finset ι → ZMod 2)
+    (S : Finset ι) :
     subsetMobius f S = subsetZeta f S := by
   simp only [subsetMobius, subsetZeta]
   exact Finset.sum_congr rfl fun T _ => zmod2_neg_one_pow_zsmul (#S - #T) (f T)
 
 /-- Over `ZMod 2`, the subset zeta transform is an exact involution. -/
-theorem subsetZeta_subsetZeta_zmod2 {ι : Type*} (f : Finset ι → ZMod 2) :
+private theorem subsetZeta_subsetZeta_zmod2 {ι : Type*} (f : Finset ι → ZMod 2) :
     subsetZeta (subsetZeta f) = f := by
   have h : subsetZeta f = subsetMobius f :=
     funext fun S => (subsetMobius_eq_subsetZeta_zmod2 f S).symm
   rw [h, subsetZeta_subsetMobius]
 
-/-- Over `ZMod 2`, `Yates.mobius` and `Yates.zeta` produce identical tables. -/
-theorem yates_mobius_eq_zeta_zmod2 {k : ℕ} (t : Vector (ZMod 2) (2 ^ k)) :
-    Yates.mobius t = Yates.zeta t := by
-  apply Vector.ext
-  intro idx hidx
-  rw [getElem_mobius t (fun S => t[(maskIndex S).val]) (getElem_eq_maskIndex_maskSet t) idx hidx,
-    getElem_zeta t (fun S => t[(maskIndex S).val]) (getElem_eq_maskIndex_maskSet t) idx hidx]
-  exact subsetMobius_eq_subsetZeta_zmod2 _ _
-
 /-- **Exact `𝔽₂` FMT involution:** applying `Yates.zeta` twice on a `Vector (ZMod 2) (2 ^ k)`
 recovers the original table. -/
-theorem yates_zeta_zeta_zmod2 {k : ℕ} (t : Vector (ZMod 2) (2 ^ k)) :
+private theorem yates_zeta_zeta_zmod2 {k : ℕ} (t : Vector (ZMod 2) (2 ^ k)) :
     Yates.zeta (Yates.zeta t) = t := by
   apply Vector.ext
   intro idx hidx
@@ -409,46 +285,16 @@ theorem yates_zeta_zeta_zmod2 {k : ℕ} (t : Vector (ZMod 2) (2 ^ k)) :
   exact (getElem_eq_maskIndex_maskSet t idx hidx).symm
 
 /-- The `2 ^ k`-entry truth table of `f : BitString k → ZMod 2` indexed via `BitString.equivFin`. -/
-@[expose] def truthTable {k : ℕ} (f : BitString k → ZMod 2) : Vector (ZMod 2) (2 ^ k) :=
+private def truthTable {k : ℕ} (f : BitString k → ZMod 2) : Vector (ZMod 2) (2 ^ k) :=
   Vector.ofFn fun idx => f ((BitString.equivFin k).symm idx)
 
-@[simp] theorem getElem_truthTable {k : ℕ} (f : BitString k → ZMod 2) (idx : ℕ)
+private theorem getElem_truthTable {k : ℕ} (f : BitString k → ZMod 2) (idx : ℕ)
     (hidx : idx < 2 ^ k) :
     (truthTable f)[idx] = f ((BitString.equivFin k).symm ⟨idx, hidx⟩) := by
   simp only [truthTable, Vector.getElem_ofFn]
 
-/-- Evaluate the multilinear `𝔽₂` polynomial whose ANF coefficient table is `c` at `x`. -/
-@[expose] def evalANF {k : ℕ} (c : Vector (ZMod 2) (2 ^ k)) (x : BitString k) : ZMod 2 :=
-  ∑ S : Finset (Fin k), c[(maskIndex S).val] * monomial (ZMod 2) S x
-
-/-- **ANF-to-truth-table evaluation via `Yates.zeta`:** for any ANF coefficient table `c`, entry
-`equivFin k x` of `Yates.zeta c` equals `evalANF c x`. -/
-theorem getElem_yates_zeta_eq_evalANF {k : ℕ} (c : Vector (ZMod 2) (2 ^ k)) (x : BitString k) :
-    (Yates.zeta c)[(BitString.equivFin k x).val] = evalANF c x := by
-  set Sx := maskSet k (BitString.equivFin k x).val with hSx
-  have hSx_mem : ∀ i : Fin k, i ∈ Sx ↔ x i = true := by
-    intro i
-    simp only [hSx, mem_maskSet, testBit_equivFin]
-  rw [getElem_zeta c (fun T => c[(maskIndex T).val]) (getElem_eq_maskIndex_maskSet c)
-    (BitString.equivFin k x).val (BitString.equivFin k x).isLt, subsetZeta, evalANF]
-  have hsub : ∀ T : Finset (Fin k), (∀ i ∈ T, x i = true) ↔ T ⊆ Sx := by
-    intro T
-    simp only [Finset.subset_iff, hSx_mem]
-  have hsum : (∑ T : Finset (Fin k), c[(maskIndex T).val] * monomial (ZMod 2) T x) =
-      ∑ T : Finset (Fin k), if T ⊆ Sx then c[(maskIndex T).val] else 0 := by
-    refine Finset.sum_congr rfl fun T _ => ?_
-    rw [monomial_apply, mul_ite, mul_one, mul_zero]
-    by_cases h1 : ∀ i ∈ T, x i = true
-    · rw [ite_eq_left h1, ite_eq_left ((hsub T).mp h1)]
-    · rw [ite_eq_right h1, ite_eq_right (fun h2 => h1 ((hsub T).mpr h2))]
-  rw [hsum, ← Finset.sum_filter]
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext T
-  simp only [Finset.mem_powerset, Finset.mem_filter, Finset.mem_univ, true_and]
-  rfl
-
 /-- `Yates.zeta` maps `truthTable f` to the exact subset Möbius / ANF coefficients of `f`. -/
-theorem getElem_yates_zeta_truthTable_eq_subsetMobius {k : ℕ} (f : BitString k → ZMod 2)
+private theorem getElem_yates_zeta_truthTable_eq_subsetMobius {k : ℕ} (f : BitString k → ZMod 2)
     (S : Finset (Fin k)) :
     (Yates.zeta (truthTable f))[(maskIndex S).val] =
       subsetMobius (fun T => f fun i => decide (i ∈ T)) S := by
@@ -458,15 +304,10 @@ theorem getElem_yates_zeta_truthTable_eq_subsetMobius {k : ℕ} (f : BitString k
   rw [getElem_truthTable]
   exact congrArg f (Equiv.symm_apply_apply (BitString.equivFin k) _)
 
-/-- Evaluating the ANF produced by `Yates.zeta (truthTable f)` recovers `f x` at every input `x`. -/
-theorem evalANF_yates_zeta_truthTable {k : ℕ} (f : BitString k → ZMod 2) (x : BitString k) :
-    evalANF (Yates.zeta (truthTable f)) x = f x := by
-  rw [← getElem_yates_zeta_eq_evalANF, yates_zeta_zeta_zmod2, getElem_truthTable,
-    Equiv.symm_apply_apply]
-
 /-- A function on `BitString k` lies in `lowDegree (ZMod 2) (Fin k) D` iff `Yates.zeta` of its
 truth table vanishes on every subset of cardinality strictly greater than `D`. -/
-theorem mem_lowDegree_iff_yates_zeta_truthTable_eq_zero {k D : ℕ} (f : BitString k → ZMod 2) :
+private theorem mem_lowDegree_iff_yates_zeta_truthTable_eq_zero {k D : ℕ}
+    (f : BitString k → ZMod 2) :
     f ∈ lowDegree (ZMod 2) (Fin k) D ↔
       ∀ idx : Fin (2 ^ k), D < #(maskSet k idx.val) →
         (Yates.zeta (truthTable f))[idx.val] = 0 := by
@@ -496,12 +337,12 @@ private def maskLowDeg (k K : ℕ) (t : Vector (ZMod 2) (2 ^ k)) : Vector (ZMod 
 /-- **2-FMT low-degree batch evaluator:** evaluates `f` only on inputs of Hamming weight `≤ K`,
 recovers all ANF coefficients of degree `≤ K` via one FMT, zeroes higher degrees, and applies a
 second FMT to produce the entire `2 ^ k`-entry truth table. -/
-def evalLowDegByFMT (k K : ℕ) (f : BitString k → ZMod 2) : Vector (ZMod 2) (2 ^ k) :=
+private def evalLowDegByFMT (k K : ℕ) (f : BitString k → ZMod 2) : Vector (ZMod 2) (2 ^ k) :=
   Yates.zeta (maskLowDeg k K (Yates.zeta (truncTable k K f)))
 
 /-- **Exactness of 2-FMT low-degree reconstruction:** for any `f ∈ lowDegree (ZMod 2) (Fin k) K`,
 `evalLowDegByFMT k K f` equals the full truth table `truthTable f`. -/
-theorem evalLowDegByFMT_eq_truthTable {k K : ℕ} {f : BitString k → ZMod 2}
+private theorem evalLowDegByFMT_eq_truthTable {k K : ℕ} {f : BitString k → ZMod 2}
     (hf : f ∈ lowDegree (ZMod 2) (Fin k) K) :
     evalLowDegByFMT k K f = truthTable f := by
   have hmid : maskLowDeg k K (Yates.zeta (truncTable k K f)) = Yates.zeta (truthTable f) := by
@@ -526,79 +367,7 @@ theorem evalLowDegByFMT_eq_truthTable {k K : ℕ} {f : BitString k → ZMod 2}
       exact hzero.symm
   rw [evalLowDegByFMT, hmid, yates_zeta_zeta_zmod2]
 
-/-! ### Section 3: Exact Low-Degree Sum-Vanishing and Chevalley–Warning over `𝔽₂` -/
-
-/-- **Cube-sum of a monomial over `𝔽₂`:** `∑ y, monomial (ZMod 2) S y` equals `1` for the unique
-full-degree monomial `S = univ` and `0` for every proper subset `S ≠ univ`. -/
-theorem sum_monomial_zmod2 {s : ℕ} (S : Finset (Fin s)) :
-    (∑ y : BitString s, monomial (ZMod 2) S y) = if S = Finset.univ then 1 else 0 := by
-  have hcard : (∑ y : BitString s, monomial (ZMod 2) S y) =
-      (#(Finset.univ.filter fun y : BitString s => ∀ j ∈ S, y j = true) : ZMod 2) := by
-    calc (∑ y : BitString s, monomial (ZMod 2) S y)
-        = ∑ y : BitString s, if ∀ j ∈ S, y j = true then (1 : ZMod 2) else 0 := by
-          refine Finset.sum_congr rfl fun y _ => ?_
-          rw [monomial_apply]
-          by_cases hy : ∀ j ∈ S, y j = true
-          · rw [ite_eq_left hy, ite_eq_left hy]
-          · rw [ite_eq_right hy, ite_eq_right hy]
-      _ = ∑ _ ∈ Finset.univ.filter (fun y : BitString s => ∀ j ∈ S, y j = true), (1 : ZMod 2) :=
-          (Finset.sum_filter _ _).symm
-      _ = (#(Finset.univ.filter fun y : BitString s => ∀ j ∈ S, y j = true) : ZMod 2) := by
-          rw [Finset.sum_const, nsmul_eq_mul, mul_one]
-  rw [hcard]
-  have hbij : #(Finset.univ.filter fun y : BitString s => ∀ j ∈ S, y j = true) =
-      2 ^ (s - #S) := by
-    let e : {y : BitString s // ∀ j ∈ S, y j = true} ≃
-        ({j : Fin s // j ∉ S} → Bool) :=
-      { toFun := fun y j => y.val j.val
-        invFun := fun g =>
-          ⟨fun j => if hj : j ∈ S then true else g ⟨j, hj⟩,
-            fun j hj => by simp only [hj, ↓reduceDIte]⟩
-        left_inv := fun y => Subtype.ext <| funext fun j => by
-          by_cases hj : j ∈ S
-          · simp only [hj, ↓reduceDIte, y.property j hj]
-          · simp only [hj, ↓reduceDIte]
-        right_inv := fun g => funext fun j => by simp only [j.property, ↓reduceDIte] }
-    have h1 : #(Finset.univ.filter fun y : BitString s => ∀ j ∈ S, y j = true) =
-        Fintype.card {y : BitString s // ∀ j ∈ S, y j = true} := by
-      rw [Fintype.card_subtype]
-    rw [h1, Fintype.card_congr e, Fintype.card_pi, Finset.prod_const, Fintype.card_bool]
-    have hcompl : Fintype.card {j : Fin s // j ∉ S} = s - #S := by
-      rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_coe]
-    rw [Finset.card_univ, hcompl]
-  rw [hbij]
-  split_ifs with hS
-  · subst hS
-    simp only [Finset.card_univ, Fintype.card_fin, Nat.sub_self, pow_zero, Nat.cast_one]
-  · have hlt : #S < s := by
-      have hle : #S ≤ s := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
-      have hne : #S ≠ s := fun heq =>
-        hS (Finset.eq_univ_of_card S (by simpa only [Fintype.card_fin]))
-      omega
-    have hsub : s - #S = (s - #S - 1) + 1 := by omega
-    rw [hsub, pow_succ, Nat.cast_mul]
-    have h2 : ((2 : ℕ) : ZMod 2) = 0 := by decide
-    rw [h2, mul_zero]
-
-/-- The unique full-degree monomial `∏ j, y_j` sums to `1` over `𝔽₂ ^ s`. -/
-theorem sum_monomial_univ_zmod2 (s : ℕ) :
-    (∑ y : BitString s, monomial (ZMod 2) (Finset.univ : Finset (Fin s)) y) = 1 := by
-  rw [sum_monomial_zmod2, ite_eq_left rfl]
-
-/-- The cube sum `∑ y : BitString s, g y` in `ZMod 2` equals the top ANF coefficient of `g`. -/
-theorem sum_cube_eq_subsetMobius_univ {s : ℕ} (g : BitString s → ZMod 2) :
-    (∑ y : BitString s, g y) = subsetMobius (fun T => g fun j => decide (j ∈ T)) Finset.univ := by
-  simpa only [Finset.compl_univ, Finset.notMem_empty, IsEmpty.forall_iff, implies_true,
-    Finset.filter_true] using (subsetMobius_eq_sum_of_charTwo g Finset.univ).symm
-
-/-- **Exact low-degree sum-vanishing over `𝔽₂ ^ s`:** every function of degree `D < s` sums to `0`
-over `BitString s`. -/
-theorem sum_cube_eq_zero_of_mem_lowDegree {s D : ℕ} {g : BitString s → ZMod 2}
-    (hg : g ∈ lowDegree (ZMod 2) (Fin s) D) (hDs : D < s) :
-    (∑ y : BitString s, g y) = 0 := by
-  rw [sum_cube_eq_subsetMobius_univ]
-  exact subsetMobius_eq_zero_of_mem_lowDegree hg
-    (by simpa only [Finset.card_univ, Fintype.card_fin])
+/-! ### Section 3: Variable-Split Degree Bounds and Low-Weight Index Counting -/
 
 /-- Combine an `n₁`-bit prefix `x` and an `n₂`-bit suffix `y` into an `n`-bit string when
 `n₁ + n₂ = n`, placing `x` on coordinates `< n₁` and `y` on coordinates `≥ n₁`. -/
@@ -722,58 +491,6 @@ private theorem monomial_splitJoin {n₁ n₂ n : ℕ} (h : n₁ + n₂ = n) (U 
     simpa only [splitJoin, show ¬(n₁ + j.val < n₁) by omega, ↓reduceDIte,
       Nat.add_sub_cancel_left] using hz
 
-/-- **Partial-sum degree drop over `𝔽₂`:** if `Q` has total degree at most `D` on `n = n₁ + n₂`
-variables, then `x ↦ ∑ y : BitString n₂, Q (Fin.append x y ∘ Fin.cast h.symm)` has degree at most
-`D - n₂` (and vanishes identically whenever `D < n₂`). -/
-theorem partialSum_mem_lowDegree {n₁ n₂ n D : ℕ} (h : n₁ + n₂ = n)
-    {Q : BitString n → ZMod 2} (hQ : Q ∈ lowDegree (ZMod 2) (Fin n) D) :
-    (fun x : BitString n₁ => ∑ y : BitString n₂, Q (Fin.append x y ∘ Fin.cast h.symm)) ∈
-      lowDegree (ZMod 2) (Fin n₁) (D - n₂) := by
-  have hrew :
-      (fun x : BitString n₁ => ∑ y : BitString n₂, Q (Fin.append x y ∘ Fin.cast h.symm)) =
-      (fun x : BitString n₁ => ∑ y : BitString n₂, Q (splitJoin h x y)) := by
-    funext x
-    simp only [splitJoin_eq_append]
-  rw [hrew]
-  clear hrew
-  induction hQ using Submodule.span_induction with
-  | mem g hg =>
-    obtain ⟨U, hU, rfl⟩ := hg
-    have hU' : #U ≤ D := hU
-    have hfn :
-        (fun x : BitString n₁ => ∑ y : BitString n₂, monomial (ZMod 2) U (splitJoin h x y)) =
-        if rightPart h U = Finset.univ then monomial (ZMod 2) (leftPart h U) else 0 := by
-      funext x
-      simp only [monomial_splitJoin, ← Finset.mul_sum, sum_monomial_zmod2]
-      split_ifs <;> simp
-    rw [hfn]
-    split_ifs with hR
-    · refine monomial_mem_lowDegree ?_
-      have hcard := card_leftPart_add_rightPart h U
-      rw [hR, Finset.card_univ, Fintype.card_fin] at hcard
-      omega
-    · exact Submodule.zero_mem _
-  | zero =>
-    have hzero : (fun _ : BitString n₁ => ∑ _ : BitString n₂, (0 : ZMod 2)) = 0 := by
-      funext _
-      simp only [Finset.sum_const_zero, Pi.zero_apply]
-    simpa only [Pi.zero_apply, hzero] using
-      (Submodule.zero_mem (lowDegree (ZMod 2) (Fin n₁) (D - n₂)))
-  | add g₁ g₂ _ _ hg₁ hg₂ =>
-    have hadd : (fun x : BitString n₁ => ∑ y : BitString n₂, (g₁ + g₂) (splitJoin h x y)) =
-        (fun x => ∑ y, g₁ (splitJoin h x y)) + (fun x => ∑ y, g₂ (splitJoin h x y)) := by
-      funext x
-      simp only [Pi.add_apply, Finset.sum_add_distrib]
-    rw [hadd]
-    exact Submodule.add_mem _ hg₁ hg₂
-  | smul c g _ hg =>
-    have hsmul : (fun x : BitString n₁ => ∑ y : BitString n₂, (c • g) (splitJoin h x y)) =
-        c • (fun x => ∑ y, g (splitJoin h x y)) := by
-      funext x
-      simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
-    rw [hsmul]
-    exact Submodule.smul_mem _ c hg
-
 private theorem restriction_mem_lowDegree {n k D : ℕ} {Q : BitString n → ZMod 2}
     (hQ : Q ∈ lowDegree (ZMod 2) (Fin n) D) (φ : BitString k → BitString n)
     (hmono : ∀ U : Finset (Fin n), #U ≤ D →
@@ -790,24 +507,10 @@ private theorem restriction_mem_lowDegree {n k D : ℕ} {Q : BitString n → ZMo
   | add _ _ _ _ hg₁ hg₂ => exact Submodule.add_mem _ hg₁ hg₂
   | smul c _ _ hg => exact Submodule.smul_mem _ c hg
 
-/-- **Slice-sum vanishing on `n = n₁ + n₂` variables:** if `Q` has total degree `D < n₂`, then
-`∑ y : BitString n₂, Q (Fin.append x y ∘ Fin.cast h.symm) = 0` for every `x : BitString n₁`. -/
-theorem sum_append_eq_zero_of_mem_lowDegree {n₁ n₂ n D : ℕ} (h : n₁ + n₂ = n)
-    {Q : BitString n → ZMod 2} (hQ : Q ∈ lowDegree (ZMod 2) (Fin n) D) (hD : D < n₂)
-    (x : BitString n₁) :
-    (∑ y : BitString n₂, Q (Fin.append x y ∘ Fin.cast h.symm)) = 0 := by
-  have hslice : (fun y : BitString n₂ => Q (Fin.append x y ∘ Fin.cast h.symm)) ∈
-      lowDegree (ZMod 2) (Fin n₂) D :=
-    restriction_mem_lowDegree hQ (fun y => Fin.append x y ∘ Fin.cast h.symm) fun U hU =>
-      ⟨monomial (ZMod 2) (leftPart h U) x, rightPart h U,
-        by have := card_leftPart_add_rightPart h U; omega,
-        funext fun y => by rw [← splitJoin_eq_append h, monomial_splitJoin]; rfl⟩
-  exact sum_cube_eq_zero_of_mem_lowDegree hslice hD
-
 /-- **Weighted partial-sum degree bound:** for any `Q` of total degree at most `D` and ANY weight
 function `G : BitString n₂ → ZMod 2`,
 `x ↦ ∑ y, Q (Fin.append x y ∘ Fin.cast h.symm) * G y` has degree at most `D` in `x`. -/
-theorem weightedPartialSum_mem_lowDegree {n₁ n₂ n D : ℕ} (h : n₁ + n₂ = n)
+private theorem weightedPartialSum_mem_lowDegree {n₁ n₂ n D : ℕ} (h : n₁ + n₂ = n)
     {Q : BitString n → ZMod 2} (hQ : Q ∈ lowDegree (ZMod 2) (Fin n) D)
     (G : BitString n₂ → ZMod 2) :
     (fun x : BitString n₁ => ∑ y : BitString n₂, Q (Fin.append x y ∘ Fin.cast h.symm) * G y) ∈
@@ -827,88 +530,13 @@ theorem weightedPartialSum_mem_lowDegree {n₁ n₂ n D : ℕ} (h : n₁ + n₂ 
   rw [hfn]
   exact Submodule.sum_mem _ fun y _ => Submodule.smul_mem _ (G y) (hslice y)
 
-/-- **Chevalley–Warning theorem over `𝔽₂`:** if `sys` has `m` polynomials of degrees `d i` with
-`∑ i, d i < n`, then the number of common roots in `BitString n` is even. -/
-theorem chevalley_warning_f2 {n m : ℕ} {sys : F2PolySystem n m} {d : Fin m → ℕ}
-    (hdeg : ∀ i : Fin m, (sys.polys i).degreeBound (d i)) (hlt : ∑ i : Fin m, d i < n) :
-    (#(Finset.univ.filter fun x : BitString n => sys.Satisfies x) : ZMod 2) = 0 := by
-  have hsum : (∑ x : BitString n, sys.solutionIndicator x) =
-      (#(Finset.univ.filter fun x : BitString n => sys.Satisfies x) : ZMod 2) := by
-    simp only [F2PolySystem.solutionIndicator_eq_ite]
-    rw [Finset.sum_boole]
-  rw [← hsum]
-  exact sum_cube_eq_zero_of_mem_lowDegree (sys.solutionIndicator_mem_lowDegree_of_degrees hdeg) hlt
-
-/-- **Chevalley–Warning nonzero-root corollary over `𝔽₂`:** if `∑ i, d i < n` and the all-zero
-assignment satisfies `sys`, then `sys` has a nonzero satisfying assignment. -/
-theorem chevalley_warning_f2_exists_nonzero {n m : ℕ} {sys : F2PolySystem n m} {d : Fin m → ℕ}
-    (hdeg : ∀ i : Fin m, (sys.polys i).degreeBound (d i)) (hlt : ∑ i : Fin m, d i < n)
-    (hzero : sys.Satisfies (fun _ => false)) :
-    ∃ x : BitString n, x ≠ (fun _ => false) ∧ sys.Satisfies x := by
-  by_contra hnone
-  push Not at hnone
-  have hfilt :
-      (Finset.univ.filter fun x : BitString n => sys.Satisfies x) = {fun _ => false} := by
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    exact ⟨fun hx => by_contra fun hne => hnone x hne hx, fun hx => hx ▸ hzero⟩
-  have hcw := chevalley_warning_f2 hdeg hlt
-  rw [hfilt, Finset.card_singleton, Nat.cast_one] at hcw
-  exact one_ne_zero hcw
-
-/-! ### Section 4: Mathematical Partial-Sum Parity Reconstruction and Hamming-Ball Uniqueness -/
-
-/-- **Mathematical split-variable partial-sum parity reconstruction:** pure mathematical `Vector`
-combinator (not lowered to `Cslib.WordRAM`). Given `F : BitString n → ZMod 2` of degree at most `D`
-and a split `n₁ + n₂ = n`, reconstructs the table `x ↦ ∑ y, F (Fin.append x y ∘ Fin.cast h.symm)`
-for all `x ∈ BitString n₁` via the 2-FMT low-degree engine at degree `D - n₂` (returning the
-all-zero table immediately when `D < n₂`). -/
-def detSplitPartialSumTable {n₁ n₂ n : ℕ} (h : n₁ + n₂ = n) (D : ℕ)
-    (F : BitString n → ZMod 2) : Vector (ZMod 2) (2 ^ n₁) :=
-  if D < n₂ then Vector.replicate (2 ^ n₁) 0
-  else evalLowDegByFMT n₁ (D - n₂)
-    (fun x => ∑ y : BitString n₂, F (Fin.append x y ∘ Fin.cast h.symm))
-
-/-- Exactness of `detSplitPartialSumTable`: every entry `equivFin n₁ x` equals the partial parity
-sum `∑ y : BitString n₂, F (Fin.append x y ∘ Fin.cast h.symm)`. -/
-theorem detSplitPartialSumTable_eq {n₁ n₂ n D : ℕ} (h : n₁ + n₂ = n)
-    {F : BitString n → ZMod 2} (hF : F ∈ lowDegree (ZMod 2) (Fin n) D) :
-    detSplitPartialSumTable h D F =
-      truthTable (fun x : BitString n₁ =>
-        ∑ y : BitString n₂, F (Fin.append x y ∘ Fin.cast h.symm)) := by
-  unfold detSplitPartialSumTable
-  split_ifs with hlt
-  · apply Vector.ext
-    intro idx hidx
-    rw [Vector.getElem_replicate, getElem_truthTable]
-    exact (sum_append_eq_zero_of_mem_lowDegree h hF hlt _).symm
-  · exact evalLowDegByFMT_eq_truthTable (partialSum_mem_lowDegree h hF)
-
-/-- Summing `detSplitPartialSumTable h D F` over all `2 ^ n₁` entries yields the global parity
-`∑ z : BitString n, F z`. -/
-theorem sum_detSplitPartialSumTable_eq_global_parity {n₁ n₂ n D : ℕ} (h : n₁ + n₂ = n)
-    {F : BitString n → ZMod 2} (hF : F ∈ lowDegree (ZMod 2) (Fin n) D) :
-    (∑ idx : Fin (2 ^ n₁), (detSplitPartialSumTable h D F)[idx.val]) =
-      ∑ z : BitString n, F z := by
-  rw [detSplitPartialSumTable_eq h hF]
-  have h1 : (∑ idx : Fin (2 ^ n₁),
-      (truthTable fun x : BitString n₁ =>
-        ∑ y : BitString n₂, F (Fin.append x y ∘ Fin.cast h.symm))[idx.val]) =
-      ∑ x : BitString n₁, ∑ y : BitString n₂, F (splitJoin h x y) := by
-    simp only [getElem_truthTable]
-    exact Fintype.sum_equiv (BitString.equivFin n₁).symm _ _ fun idx =>
-      Finset.sum_congr rfl fun y _ => by rw [splitJoin_eq_append h]
-  rw [h1, ← Fintype.sum_prod_type']
-  exact Fintype.sum_equiv (splitEquiv h) _ _ fun _ => rfl
-
-/-- Pure mathematical enumeration of the indices `< 2 ^ n` with Hamming weight at most `D`, obtained
-by filtering `List.finRange (2 ^ n)` (not lowered to `Cslib.WordRAM`). -/
-def lowWeightIndices (n D : ℕ) : List (Fin (2 ^ n)) :=
+/-- Enumeration of the indices `< 2 ^ n` with Hamming weight at most `D`. -/
+private def lowWeightIndices (n D : ℕ) : List (Fin (2 ^ n)) :=
   (List.finRange (2 ^ n)).filter fun idx => decide (#(maskSet n idx.val) ≤ D)
 
 /-- Exact count of Hamming-weight-`≤ D` inputs: `(lowWeightIndices n D).length = ∑_{j ≤ D} C(n, j)`
 (truncated at `n`). -/
-theorem length_lowWeightIndices (n D : ℕ) :
+private theorem length_lowWeightIndices (n D : ℕ) :
     (lowWeightIndices n D).length = ∑ j ∈ Finset.range (min D n + 1), n.choose j := by
   have h1 : (lowWeightIndices n D).length =
       #(Finset.univ.filter fun idx : Fin (2 ^ n) => #(maskSet n idx.val) ≤ D) := by
@@ -955,128 +583,7 @@ theorem length_lowWeightIndices (n D : ℕ) :
     rw [Finset.mem_powersetCard] at hi hj
     exact hij (hi.right.symm.trans hj.right)
 
-/-- **Strict Hamming-ball cardinality bound:** whenever `D < n`, the radius-`D` Hamming ball
-`lowWeightIndices n D` has strictly fewer than `2 ^ n` elements. -/
-theorem length_lowWeightIndices_lt_two_pow {n D : ℕ} (hlt : D < n) :
-    (lowWeightIndices n D).length < 2 ^ n := by
-  rw [length_lowWeightIndices, Nat.min_eq_left hlt.le]
-  have hsum_all : ∑ j ∈ Finset.range (n + 1), n.choose j = 2 ^ n := Nat.sum_range_choose n
-  have hsub : Finset.range (D + 1) ⊂ Finset.range (n + 1) := by
-    rw [Finset.ssubset_iff_subset_ne]
-    refine ⟨Finset.range_mono (by omega), fun heq => ?_⟩
-    have hmem : n ∈ Finset.range (D + 1) := heq ▸ Finset.mem_range.mpr (Nat.lt_succ_self n)
-    rw [Finset.mem_range] at hmem
-    omega
-  have hlt_sum : ∑ j ∈ Finset.range (D + 1), n.choose j <
-      ∑ j ∈ Finset.range (n + 1), n.choose j := by
-    refine Finset.sum_lt_sum_of_subset hsub.subset (i := n)
-      (Finset.mem_range.mpr (Nat.lt_succ_self n))
-      (by rw [Finset.mem_range]; omega) (by rw [Nat.choose_self]; omega)
-      (fun _ _ _ => Nat.zero_le _)
-  rwa [hsum_all] at hlt_sum
-
-/-- **Mathematical low-degree Hamming-ball witness recovery:** pure mathematical `Option`
-combinator (not lowered to `Cslib.WordRAM`, filtering `List.finRange (2 ^ n)` via
-`lowWeightIndices n D`) returning the first satisfying assignment of Hamming weight at most `D`, if
-any. -/
-def detLowDegSAT (n D : ℕ) (F : BitString n → ZMod 2) : Option (BitString n) :=
-  ((lowWeightIndices n D).find? fun idx => decide (F ((BitString.equivFin n).symm idx) = 1)).map
-    (BitString.equivFin n).symm
-
-/-- **Hamming-ball uniqueness and witness recovery for `detLowDegSAT`:** for any
-`F ∈ lowDegree (ZMod 2) (Fin n) D`, `detLowDegSAT n D F` returns a valid satisfying assignment iff
-`F` is satisfiable on `BitString n`. -/
-theorem detLowDegSAT_spec {n D : ℕ} {F : BitString n → ZMod 2}
-    (hF : F ∈ lowDegree (ZMod 2) (Fin n) D) :
-    (∀ x, detLowDegSAT n D F = some x → F x = 1) ∧
-      ((detLowDegSAT n D F).isSome ↔ ∃ x : BitString n, F x = 1) := by
-  have hsound : ∀ x, detLowDegSAT n D F = some x → F x = 1 := by
-    intro x hx
-    simp only [detLowDegSAT, Option.map_eq_some_iff] at hx
-    obtain ⟨idx, hfind, rfl⟩ := hx
-    have hp := List.find?_some (p := fun i : Fin (2 ^ n) =>
-      decide (F ((BitString.equivFin n).symm i) = 1)) hfind
-    exact of_decide_eq_true hp
-  refine ⟨hsound, ⟨fun hsome => ?_, fun ⟨x, hx⟩ => ?_⟩⟩
-  · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hsome
-    exact ⟨w, hsound w hw⟩
-  · by_contra hnone
-    have hfindNone :
-        ((lowWeightIndices n D).find? fun idx =>
-          decide (F ((BitString.equivFin n).symm idx) = 1)) = none := by
-      cases hq : (lowWeightIndices n D).find? fun idx =>
-          decide (F ((BitString.equivFin n).symm idx) = 1) with
-      | none => rfl
-      | some idx =>
-        exfalso
-        apply hnone
-        simp only [detLowDegSAT, hq, Option.map_some, Option.isSome_some]
-    have hallZero : ∀ idx : Fin (2 ^ n), #(maskSet n idx.val) ≤ D →
-        F ((BitString.equivFin n).symm idx) = 0 := by
-      intro idx hwt
-      have hmem : idx ∈ lowWeightIndices n D := by
-        simp only [lowWeightIndices, List.mem_filter, List.mem_finRange, true_and,
-          decide_eq_true_eq]
-        exact hwt
-      have hne := List.find?_eq_none.mp hfindNone idx hmem
-      simp only [decide_eq_true_eq] at hne
-      exact ZMod.ne_one_iff_eq_zero.mp hne
-    have htrunc : truncTable n D F = Vector.replicate (2 ^ n) 0 := by
-      apply Vector.ext
-      intro idx hidx
-      simp only [truncTable, Vector.getElem_ofFn, Vector.getElem_replicate]
-      split_ifs with hwt
-      · exact hallZero ⟨idx, hidx⟩ hwt
-      · rfl
-    have hzeta0 : ∀ (t : Vector (ZMod 2) (2 ^ n)),
-        t = Vector.replicate (2 ^ n) 0 → Yates.zeta t = Vector.replicate (2 ^ n) 0 := by
-      rintro _ rfl
-      apply Vector.ext
-      intro idx hidx
-      rw [getElem_zeta (Vector.replicate (2 ^ n) 0) (fun _ => 0)
-        (fun j hj => by simp only [Vector.getElem_replicate]) idx hidx,
-        subsetZeta, Finset.sum_const_zero, Vector.getElem_replicate]
-    have hmask0 : maskLowDeg n D (Vector.replicate (2 ^ n) 0) = Vector.replicate (2 ^ n) 0 := by
-      apply Vector.ext
-      intro idx hidx
-      simp only [maskLowDeg, Vector.getElem_ofFn, Vector.getElem_replicate, ite_self]
-    have heval0 : truthTable F = Vector.replicate (2 ^ n) 0 := by
-      rw [← evalLowDegByFMT_eq_truthTable hF, evalLowDegByFMT, htrunc,
-        hzeta0 _ rfl, hmask0, hzeta0 _ rfl]
-    have hFx : F x = 0 := by
-      have hget := congrArg (fun v : Vector (ZMod 2) (2 ^ n) => v[(BitString.equivFin n x).val])
-        heval0
-      rw [getElem_truthTable, Vector.getElem_replicate] at hget
-      simpa only [Fin.eta, Equiv.symm_apply_apply] using hget
-    rw [hFx] at hx
-    exact zero_ne_one hx
-
-/-- **Mathematical low-degree Hamming-ball witness recovery for polynomial systems:** pure
-mathematical `Option` combinator (not lowered to `Cslib.WordRAM`) applying `detLowDegSAT` to
-`sys.solutionIndicator` on the radius-`m * d` Hamming ball (strictly proper whenever `m * d < n` by
-`length_lowWeightIndices_lt_two_pow`). -/
-def detLowDegSystemSAT {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m) :
-    Option (BitString n) :=
-  detLowDegSAT n (m * d) sys.solutionIndicator
-
-/-- **Exactness of `detLowDegSystemSAT`:** for any system `sys` of `m` degree-`≤ d` polynomials,
-`detLowDegSystemSAT d sys` returns a valid root inside the radius-`m * d` Hamming ball iff
-`sys.IsSatisfiable`. -/
-theorem detLowDegSystemSAT_spec {n m d : ℕ} {sys : F2PolySystem n m}
-    (hdeg : sys.degreeBound d) :
-    (∀ x, detLowDegSystemSAT d sys = some x → sys.Satisfies x) ∧
-      ((detLowDegSystemSAT d sys).isSome ↔ sys.IsSatisfiable) := by
-  obtain ⟨hsound, hiff⟩ := detLowDegSAT_spec (sys.solutionIndicator_mem_lowDegree hdeg)
-  have hsat_iff (x : BitString n) : sys.solutionIndicator x = 1 ↔ sys.Satisfies x := by
-    rw [F2PolySystem.solutionIndicator_eq_ite]
-    split_ifs with hs
-    · exact ⟨fun _ => hs, fun _ => rfl⟩
-    · exact ⟨fun h => absurd h zero_ne_one, fun h => absurd h hs⟩
-  refine ⟨fun x hx => (hsat_iff x).mp (hsound x hx), ?_⟩
-  exact hiff.trans ⟨fun ⟨x, hx⟩ => ⟨x, (hsat_iff x).mp hx⟩,
-    fun ⟨x, hx⟩ => ⟨x, (hsat_iff x).mpr hx⟩⟩
-
-/-! ### Section 5: Pure-`ℕ` Binomial-Tail Bounds and LPTWY Block Parameters -/
+/-! ### Section 4: Pure-`ℕ` Binomial-Tail Bounds and LPTWY Block Parameters -/
 
 /-- Elementary `5 ^ n ≤ 2 ^ ((7 * n + 2) / 3)` bound derived from `5 ^ 3 = 125 < 128 = 2 ^ 7`. -/
 private theorem five_pow_le_two_pow (n : ℕ) : 5 ^ n ≤ 2 ^ ((7 * n + 2) / 3) := by
@@ -1130,7 +637,7 @@ achieving `n₂ ≥ n / (6 * d)` for all `d ≥ 1` (`n ≥ 108 * d + 12`) and `n
   if 18 * d + 2 ≤ 2 * n then (2 * n - (18 * d + 2)) / (6 * d + 5) else 0
 
 /-- `2 * lptwyBlock n d ≤ n` for every `n d : ℕ`, so `n₂ ≤ n₁ = n - n₂`. -/
-theorem two_mul_lptwyBlock_le (n d : ℕ) : 2 * lptwyBlock n d ≤ n := by
+private theorem two_mul_lptwyBlock_le (n d : ℕ) : 2 * lptwyBlock n d ≤ n := by
   unfold lptwyBlock
   split_ifs with h
   · have hmul := Nat.div_mul_le_self (2 * n - (18 * d + 2)) (6 * d + 5)
@@ -1142,14 +649,14 @@ theorem two_mul_lptwyBlock_le (n d : ℕ) : 2 * lptwyBlock n d ≤ n := by
   · omega
 
 /-- `lptwyBlock n d ≤ n` for every `n d : ℕ`. -/
-theorem lptwyBlock_le (n d : ℕ) : lptwyBlock n d ≤ n := by
+private theorem lptwyBlock_le (n d : ℕ) : lptwyBlock n d ≤ n := by
   have := two_mul_lptwyBlock_le n d
   omega
 
 /-- **Unconditional LPTWY binomial budget:** for EVERY `n d : ℕ`, letting
 `n₂ = lptwyBlock n d`, `n₁ = n - n₂`, and `K = (n₂ + 3) * d`, we have
 `(∑_{j ≤ min K n₁} C(n₁, j)) * 2 ^ n₂ ≤ 2 ^ n₁`. -/
-theorem lptwy_binomial_budget (n d : ℕ) :
+private theorem lptwy_binomial_budget (n d : ℕ) :
     (∑ j ∈ Finset.range (min ((lptwyBlock n d + 3) * d) (n - lptwyBlock n d) + 1),
       (n - lptwyBlock n d).choose j) * 2 ^ lptwyBlock n d ≤ 2 ^ (n - lptwyBlock n d) := by
   set n₂ := lptwyBlock n d with hn₂_def
@@ -1219,13 +726,13 @@ theorem lptwyBlock_ge_div_five_mul {n d : ℕ} (hd : 2 ≤ d) (hn : 65 * d ≤ n
 
 /-- **LPTWY `r`-fold randomized isolating product:**
 `F_R(x) = ∏_{j < r} (1 + ∑_{i < m} R j i * P_i(x))` over `ZMod 2`. -/
-@[expose] def isolatingProduct {n m r : ℕ} (sys : F2PolySystem n m)
+private def isolatingProduct {n m r : ℕ} (sys : F2PolySystem n m)
     (R : Matrix (Fin r) (Fin m) (ZMod 2)) (x : BitString n) : ZMod 2 :=
   ∏ j : Fin r, (1 + ∑ i : Fin m, R j i * (sys.polys i).eval x)
 
 /-- **Perfect completeness of `F_R`:** if `x` satisfies every polynomial in `sys`, then
 `isolatingProduct sys R x = 1` for EVERY matrix `R`. -/
-theorem isolatingProduct_eq_one_of_satisfies {n m r : ℕ} {sys : F2PolySystem n m}
+private theorem isolatingProduct_eq_one_of_satisfies {n m r : ℕ} {sys : F2PolySystem n m}
     {x : BitString n} (hx : sys.Satisfies x) (R : Matrix (Fin r) (Fin m) (ZMod 2)) :
     isolatingProduct sys R x = 1 := by
   refine Finset.prod_eq_one fun j _ => ?_
@@ -1235,7 +742,7 @@ theorem isolatingProduct_eq_one_of_satisfies {n m r : ℕ} {sys : F2PolySystem n
 
 /-- Degree bound of `F_R`: under `sys.degreeBound d`, `isolatingProduct sys R` has total degree at
 most `r * d`. -/
-theorem isolatingProduct_mem_lowDegree {n m r d : ℕ} {sys : F2PolySystem n m}
+private theorem isolatingProduct_mem_lowDegree {n m r d : ℕ} {sys : F2PolySystem n m}
     (hdeg : sys.degreeBound d) (R : Matrix (Fin r) (Fin m) (ZMod 2)) :
     isolatingProduct sys R ∈ lowDegree (ZMod 2) (Fin n) (r * d) := by
   have hfn : isolatingProduct sys R =
@@ -1299,7 +806,7 @@ private theorem card_row_dot_zero {m : ℕ} {v : Fin m → ZMod 2} {i₀ : Fin m
 /-- **Exact exponential soundness of `F_R`:** if `¬ sys.Satisfies x`, then the exact fraction of
 matrices `R : Matrix (Fin r) (Fin m) (ZMod 2)` with `isolatingProduct sys R x = 1` is `2 ^ (-r)`,
 expressed as the pure-`ℕ` identity `#good * 2 ^ r = |Matrix (Fin r) (Fin m) (ZMod 2)|`. -/
-theorem card_isolatingProduct_eq_one_of_not_satisfies {n m r : ℕ} {sys : F2PolySystem n m}
+private theorem card_isolatingProduct_eq_one_of_not_satisfies {n m r : ℕ} {sys : F2PolySystem n m}
     {x : BitString n} (hx : ¬ sys.Satisfies x) :
     #(Finset.univ.filter fun R : Matrix (Fin r) (Fin m) (ZMod 2) =>
         isolatingProduct sys R x = 1) * 2 ^ r =
@@ -1369,49 +876,13 @@ theorem card_isolatingProduct_eq_one_of_not_satisfies {n m r : ℕ} {sys : F2Pol
       _ = Fintype.card (Fin m → ZMod 2) * Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) := by
         rw [hrow, ih]
 
-/-- Exact `PMF` soundness of `F_R`: under uniform `R`, `isolatingProduct sys R x = 1` with
-probability `(2⁻¹ : ℝ≥0∞) ^ r` whenever `¬ sys.Satisfies x`. -/
-theorem pmf_isolatingProduct_eq_one_of_not_satisfies {n m r : ℕ} {sys : F2PolySystem n m}
-    {x : BitString n} (hx : ¬ sys.Satisfies x) :
-    ((PMF.uniformOfFintype (Matrix (Fin r) (Fin m) (ZMod 2))).map
-        (fun R => decide (isolatingProduct sys R x = 1))) true = (2⁻¹ : ℝ≥0∞) ^ r := by
-  have hcard := card_isolatingProduct_eq_one_of_not_satisfies (r := r) hx
-  have hpos : (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have htop : (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.natCast_ne_top _
-  rw [PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, eq_comm (a := true), decide_eq_true_eq,
-    Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-    ← div_eq_mul_inv]
-  have hcast : (#(Finset.univ.filter fun R : Matrix (Fin r) (Fin m) (ZMod 2) =>
-      isolatingProduct sys R x = 1) : ℝ≥0∞) * ((2 ^ r : ℕ) : ℝ≥0∞) =
-      (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) := by
-    exact_mod_cast hcard
-  have hinv : ((2 ^ r : ℕ) : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ r = 1 := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← mul_pow,
-      ENNReal.mul_inv_cancel (by norm_num) ENNReal.ofNat_ne_top, one_pow]
-  calc (#(Finset.univ.filter fun R : Matrix (Fin r) (Fin m) (ZMod 2) =>
-          isolatingProduct sys R x = 1) : ℝ≥0∞) /
-          (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞)
-      = (#(Finset.univ.filter fun R : Matrix (Fin r) (Fin m) (ZMod 2) =>
-          isolatingProduct sys R x = 1) : ℝ≥0∞) * (((2 ^ r : ℕ) : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ r) /
-          (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) := by rw [hinv, mul_one]
-    _ = ((#(Finset.univ.filter fun R : Matrix (Fin r) (Fin m) (ZMod 2) =>
-          isolatingProduct sys R x = 1) : ℝ≥0∞) * ((2 ^ r : ℕ) : ℝ≥0∞)) * (2⁻¹ : ℝ≥0∞) ^ r /
-          (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) := by rw [mul_assoc]
-    _ = (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ r /
-          (Fintype.card (Matrix (Fin r) (Fin m) (ZMod 2)) : ℝ≥0∞) := by rw [hcast]
-    _ = (2⁻¹ : ℝ≥0∞) ^ r := by
-          rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel hpos htop, one_mul]
-
 /-- One copy's randomness `(R, G)` for LPTWY block-isolation on block size `n₂` and `m` equations
 (`r = n₂ + 3` linear combinations and a uniform mask `G : BitString n₂ → ZMod 2`). -/
-abbrev LptwyCopyRand (n₂ m : ℕ) :=
+private abbrev LptwyCopyRand (n₂ m : ℕ) :=
   Matrix (Fin (n₂ + 3)) (Fin m) (ZMod 2) × (BitString n₂ → ZMod 2)
 
 /-- Full randomness for one LPTWY round (`t = 2 * n₂ + 1` independent copies). -/
-abbrev LptwyRoundRand (n₂ m : ℕ) :=
+private abbrev LptwyRoundRand (n₂ m : ℕ) :=
   Fin (2 * n₂ + 1) → LptwyCopyRand n₂ m
 
 /-- Weighted partial-sum function `S_{R, G}(x) = ∑ y, F_R(x, y) * G(y)` for one copy `(R, G)`. -/
@@ -1585,7 +1056,7 @@ private theorem cappedVerifyScan_isSome_of_mem {n₁ n₂ n m : ℕ} (h : n₁ +
 polynomials in `n` variables, using split `n₂ = lptwyBlock n d`, `n₁ = n - n₂`,
 `t = 2 * n₂ + 1` independent copies of `(R_ℓ, G_ℓ)`, 2-FMT batch evaluation, and a capped
 candidate verifier of budget `B = 2 ^ (n₁ - n₂)`. -/
-def lptwyFind {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m)
+private def lptwyFind {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m)
     (ω : LptwyRoundRand (lptwyBlock n d) m) : Option (BitString n) :=
   let n₂ := lptwyBlock n d
   let n₁ := n - n₂
@@ -1594,12 +1065,12 @@ def lptwyFind {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m)
     (List.finRange (2 ^ n₁)) (2 ^ (n₁ - n₂))
 
 /-- Boolean decision output of one LPTWY round (`true` iff a verified solution was found). -/
-def lptwyDecide {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m)
+private def lptwyDecide {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m)
     (ω : LptwyRoundRand (lptwyBlock n d) m) : Bool :=
   (lptwyFind d sys ω).isSome
 
 /-- **Zero false positives:** every assignment returned by `lptwyFind` genuinely satisfies `sys`. -/
-theorem lptwyFind_sound {n m : ℕ} {d : ℕ} (sys : F2PolySystem n m)
+private theorem lptwyFind_sound {n m : ℕ} {d : ℕ} (sys : F2PolySystem n m)
     (ω : LptwyRoundRand (lptwyBlock n d) m) {z : BitString n}
     (hz : lptwyFind d sys ω = some z) : sys.Satisfies z :=
   cappedVerifyScan_sound _ sys _ _ _ hz
@@ -1884,7 +1355,7 @@ private theorem card_votes_false_pos_le {n₁ n₂ n m d : ℕ} (h : n₁ + n₂
 
 /-- **Pure-`ℕ` single-round detection count:** when `sys` is satisfiable and has `degreeBound d`,
 at least `3 / 8` of all random tapes cause `lptwyDecide` to return `true`. -/
-theorem card_lptwyDecide_true_ge_of_satisfiable {n m d : ℕ}
+private theorem card_lptwyDecide_true_ge_of_satisfiable {n m d : ℕ}
     {sys : F2PolySystem n m} (hdeg : sys.degreeBound d) (hsat : sys.IsSatisfiable) :
     3 * Fintype.card (LptwyRoundRand (lptwyBlock n d) m) ≤
       8 * #(Finset.univ.filter fun ω : LptwyRoundRand (lptwyBlock n d) m =>
@@ -2006,7 +1477,7 @@ noncomputable def lptwyAmplifiedPMF {n m : ℕ} (k d : ℕ)
 
 /-- **Zero false positives under `k`-fold amplification:** unsatisfiable systems are rejected with
 probability `1`. -/
-theorem lptwyAmplifiedPMF_false_of_not_satisfiable {n m d : ℕ} (k : ℕ)
+private theorem lptwyAmplifiedPMF_false_of_not_satisfiable {n m d : ℕ} (k : ℕ)
     {sys : F2PolySystem n m} (hunsat : ¬ sys.IsSatisfiable) :
     lptwyAmplifiedPMF k d sys = PMF.pure false := by
   have hconst : (fun ωs : Fin k → LptwyRoundRand (lptwyBlock n d) m =>
@@ -2021,7 +1492,7 @@ theorem lptwyAmplifiedPMF_false_of_not_satisfiable {n m d : ℕ} (k : ℕ)
 
 /-- **Exponential error amplification:** running `k` independent LPTWY rounds on a satisfiable
 degree-`≤ d` system fails with probability at most `(5 / 8) ^ k`. -/
-theorem lptwyAmplifiedPMF_false_le_of_satisfiable {n m d : ℕ} (k : ℕ)
+private theorem lptwyAmplifiedPMF_false_le_of_satisfiable {n m d : ℕ} (k : ℕ)
     {sys : F2PolySystem n m} (hdeg : sys.degreeBound d) (hsat : sys.IsSatisfiable) :
     lptwyAmplifiedPMF k d sys false ≤ (5 / 8 : ℝ≥0∞) ^ k := by
   have hgood := card_lptwyDecide_true_ge_of_satisfiable hdeg hsat
@@ -2070,7 +1541,7 @@ theorem lptwyAmplifiedPMF_false_le_of_satisfiable {n m d : ℕ} (k : ℕ)
   exact ennreal_div_le_div_of_mul_le (pow_ne_zero k Fintype.card_ne_zero) (by positivity) hpow_bad
 
 /-- Acceptance probability of `k`-fold amplified LPTWY is at least `1 - (5 / 8) ^ k`. -/
-theorem lptwyAmplifiedPMF_true_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
+private theorem lptwyAmplifiedPMF_true_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
     {sys : F2PolySystem n m} (hdeg : sys.degreeBound d) (hsat : sys.IsSatisfiable) :
     1 - (5 / 8 : ℝ≥0∞) ^ k ≤ lptwyAmplifiedPMF k d sys true := by
   have hsum : lptwyAmplifiedPMF k d sys true + lptwyAmplifiedPMF k d sys false = 1 := by
@@ -2083,7 +1554,7 @@ theorem lptwyAmplifiedPMF_true_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
 
 /-- With `2 * k` independent rounds, LPTWY achieves failure probability at most `2 ^ (-k)`
 (acceptance probability at least `1 - 2 ^ (-k)`), since `(5 / 8) ^ 2 = 25 / 64 ≤ 1 / 2`. -/
-theorem lptwyAmplifiedPMF_two_mul_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
+private theorem lptwyAmplifiedPMF_two_mul_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
     {sys : F2PolySystem n m} (hdeg : sys.degreeBound d) (hsat : sys.IsSatisfiable) :
     1 - (2⁻¹ : ℝ≥0∞) ^ k ≤ lptwyAmplifiedPMF (2 * k) d sys true := by
   have hsq : ((5 / 8 : ℝ≥0∞) ^ 2) ≤ 2⁻¹ := by
@@ -2212,7 +1683,7 @@ private def f2FmtOuterBody {r : ℕ}
 Given `regs zero = 0`, `regs one = 1`, `regs baseReg = base`, `regs powNReg = 2 ^ k`, transforms
 the `0/1` table `t` stored at `[base, base + 2 ^ k)` in place to `Yates.zeta t` in at most
 `15 * k * 2 ^ k + 3` instructions. -/
-def f2FmtSub {r : ℕ}
+private def f2FmtSub {r : ℕ}
     (zero one baseReg powNReg stepReg blkReg jReg loAddr hiAddr aVal bVal : Fin r) :
     Code .standard r := ram[
   stepReg ← one;
@@ -2624,7 +2095,7 @@ transforms `t : Vector (ZMod 2) (2 ^ k)` stored at `[base, base + 2 ^ k)` in pla
 `Yates.zeta t` within `15 * k * 2 ^ k + 3` instructions, preserving memory outside
 `[base, base + 2 ^ k)` and all registers outside `{stepReg, blkReg, jReg, loAddr, hiAddr, aVal,
 bVal}`. -/
-theorem f2FmtSub_spec {r w k base : ℕ}
+private theorem f2FmtSub_spec {r w k base : ℕ}
     {zero one baseReg powNReg stepReg blkReg jReg loAddr hiAddr aVal bVal : Fin r}
     (hnd : [zero, one, baseReg, powNReg, stepReg, blkReg, jReg, loAddr, hiAddr, aVal, bVal].Nodup)
     (t : Vector (ZMod 2) (2 ^ k)) (x : Data r)
@@ -2703,182 +2174,33 @@ theorem f2FmtSub_spec {r w k base : ℕ}
     rw [pow_succ]
     nlinarith
 
-/-! #### 7.3 Standalone deterministic Word-RAM `𝔽₂` Fast Möbius Transform (`f2FmtProgram`) -/
-
-/-- Input instance for the standalone Word-RAM `𝔽₂` Fast Möbius Transform: dimension `k` and a
-`2 ^ k`-entry table over `ZMod 2`. -/
-structure F2FmtInstance where
-  /-- Number of Boolean coordinates `k`. -/
-  k : ℕ
-  /-- `2 ^ k`-entry table over `ZMod 2`. -/
-  entries : Vector (ZMod 2) (2 ^ k)
-
-namespace F2FmtInstance
-
-/-- Flat Word-RAM input `[k] ++ entries.toList.map ZMod.val`. -/
-@[expose] def encode (I : F2FmtInstance) : List ℕ :=
-  I.k :: I.entries.toList.map ZMod.val
-
-/-- Sufficient word-width envelope for `f2FmtProgram`: `O(k)` word bits suffice. -/
-@[expose] def wordBound (I : F2FmtInstance) : ℕ :=
-  2 ^ I.k + 16
-
-/-- Width admissibility predicate for `F2FmtInstance`. -/
-abbrev FitsWidth (I : F2FmtInstance) (w : ℕ) : Prop :=
-  Fits w I.wordBound
-
-@[simp] theorem length_encode (I : F2FmtInstance) : I.encode.length = 2 ^ I.k + 1 := by
-  simp only [encode, List.length_cons, List.length_map, Vector.length_toList]
-
-/-- Every width satisfying `I.FitsWidth w` admits `I.encode`. -/
-theorem inputFits (I : F2FmtInstance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w I.encode := by
-  have h1 : 1 ≤ 2 ^ I.k := Nat.one_le_two_pow
-  refine ⟨hfit.of_le (by rw [length_encode]; unfold wordBound; omega), fun v hv => ?_⟩
-  simp only [encode, List.mem_cons, List.mem_map, Vector.mem_toList_iff] at hv
-  rcases hv with rfl | ⟨z, _, rfl⟩
-  · have hlt : I.k < 2 ^ I.k := Nat.lt_two_pow_self
-    exact hfit.of_le (by unfold wordBound; omega)
-  · have hz := zmod2_val_le_one z
-    exact hfit.of_le (by unfold wordBound; omega)
-
-end F2FmtInstance
-
-namespace FmtReg
-private abbrev r0 : Fin 12 := 0
-private abbrev r1 : Fin 12 := 1
-private abbrev r2 : Fin 12 := 2
-private abbrev r3 : Fin 12 := 3
-private abbrev r4 : Fin 12 := 4
-private abbrev r5 : Fin 12 := 5
-private abbrev r6 : Fin 12 := 6
-private abbrev r7 : Fin 12 := 7
-private abbrev r8 : Fin 12 := 8
-private abbrev r9 : Fin 12 := 9
-private abbrev r10 : Fin 12 := 10
-private abbrev r11 : Fin 12 := 11
-end FmtReg
-
-private def f2FmtSetupCode : Code .standard 12 :=
-  open FmtReg in ram[
-  r0 ← #0;
-  r1 ← #1;
-  r2 ← #2;
-  r11 ← *r1;
-  r3 ← r1 <<< r11 ]
-
-private def f2FmtStandaloneCode : Code .standard 12 :=
-  open FmtReg in ram[
-  ⟪f2FmtSetupCode⟫;
-  ⟪f2FmtSub r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10⟫;
-  *r1 ← r3 ]
-
-/-- Compiled deterministic width-blind `Basis.standard` Word-RAM program for the `𝔽₂` Fast Möbius
-Transform, returning address `1` with length `2 ^ k` followed by `(Yates.zeta I.entries).toList.map
-ZMod.val`. -/
-def f2FmtProgram : Program .standard 12 :=
-  f2FmtStandaloneCode.program (1 : Fin 12)
-
-/-- `f2FmtProgram` does not read the word width (`¬ReadsWidth`). -/
-theorem not_readsWidth_f2FmtProgram : ¬f2FmtProgram.ReadsWidth := by
-  unfold f2FmtProgram f2FmtStandaloneCode f2FmtSetupCode f2FmtSub f2FmtOuterBody f2FmtMidBody
-    f2FmtInnerBody
-  decide
-
-/-- `f2FmtProgram` is deterministic (`IsRandFree`). -/
-theorem isRandFree_f2FmtProgram : f2FmtProgram.IsRandFree := by
-  unfold f2FmtProgram f2FmtStandaloneCode f2FmtSetupCode f2FmtSub f2FmtOuterBody f2FmtMidBody
-    f2FmtInnerBody
-  decide
-
-/-- **Certified `O((k + 1) * 2 ^ k)` Word-RAM `𝔽₂` Fast Möbius Transform:** `f2FmtProgram` computes
-`(Yates.zeta I.entries).toList.map ZMod.val` in at most `15 * I.k * 2 ^ I.k + 10` instructions at
-every word width `w` satisfying `I.FitsWidth w`. -/
-theorem computesListInTime_f2FmtProgram :
-    f2FmtProgram.ComputesListInTime (fun _ I => I.encode)
-      (fun I _ => 15 * I.k * 2 ^ I.k + 10) F2FmtInstance.FitsWidth
-      (fun I => (Yates.zeta I.entries).toList.map ZMod.val) := by
-  intro I w hfit _
-  have hfit_le {a : ℕ} (ha : a ≤ 2 ^ I.k + 16) : Fits w a := hfit.of_le ha
-  have hmem1 : (Data.init I.encode : Data 12).mem 1 = I.k := rfl
-  have hmem_entry (idx : ℕ) (hidx : idx < 2 ^ I.k) :
-      (Data.init I.encode : Data 12).mem (2 + idx) = (I.entries[idx]).val := by
-    have hget := (Block.holdsList_init (r := 12) I.encode).get (idx + 1)
-      (by simp only [F2FmtInstance.length_encode]; omega)
-    rw [show 1 + (idx + 1) = 2 + idx by omega] at hget
-    simpa only [F2FmtInstance.encode, List.getElem_cons_succ, List.getElem_map,
-      Vector.getElem_toList] using hget
-  have h1shl : 1 <<< I.k = 2 ^ I.k := by simp only [Nat.shiftLeft_eq, one_mul]
-  have h1pow : 1 ≤ 2 ^ I.k := Nat.one_le_two_pow
-  have hsetup : ∃ s1, ExecWithin w f2FmtSetupCode (Data.init I.encode) s1 5 ∧
-      s1.regs 0 = 0 ∧ s1.regs 1 = 1 ∧ s1.regs 2 = 2 ∧ s1.regs 3 = 2 ^ I.k ∧
-      s1.mem = (Data.init I.encode : Data 12).mem := by
-    have hfit2 : Fits w 2 := hfit_le (by omega)
-    have hfitpow : Fits w (2 ^ I.k) := hfit_le (by omega)
-    refine WP.exists_execWithin (w := w) ?_
-    wram_exec (disch := first | assumption | fits | omega) [f2FmtSetupCode, hmem1, h1shl]
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨s1, hs1_exec, hr0, hr1, hr2, hr3, hs1_mem⟩ := hsetup
-  obtain ⟨s2, hs2_exec, hs2_mem, _, hs2_regs⟩ := f2FmtSub_spec (w := w) (k := I.k) (base := 2)
-    (zero := FmtReg.r0) (one := FmtReg.r1) (baseReg := FmtReg.r2)
-    (powNReg := FmtReg.r3) (stepReg := FmtReg.r4) (blkReg := FmtReg.r5)
-    (jReg := FmtReg.r6) (loAddr := FmtReg.r7) (hiAddr := FmtReg.r8)
-    (aVal := FmtReg.r9) (bVal := FmtReg.r10)
-    (by decide) I.entries s1 hr0 hr1 hr2 hr3
-    (fun idx hidx => hs1_mem ▸ hmem_entry idx hidx) (hfit_le (by omega))
-  have hr1_s2 : s2.regs 1 = 1 :=
-    (hs2_regs 1 (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide)).trans hr1
-  have hr3_s2 : s2.regs 3 = 2 ^ I.k :=
-    (hs2_regs 3 (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide)).trans hr3
-  let s3 := s2.write 1 (2 ^ I.k)
-  have hs3_exec : ExecWithin (B := .standard) w (.op (.store (1 : Fin 12) (3 : Fin 12))) s2 s3 1 :=
-    ⟨1, le_rfl, Exec.op (by simp only [Op.eval, hr1_s2, hr3_s2, s3])⟩
-  obtain ⟨steps, hsteps_le, hexec⟩ := (hs1_exec.seq (hs2_exec.seq hs3_exec)).mono
-    (show 5 + (15 * I.k * 2 ^ I.k + 3 + 1) ≤ 15 * I.k * 2 ^ I.k + 9 by omega)
-  have hreg1 : s3.regs 1 = 1 := by simp only [s3, Data.write_regs, hr1_s2]
-  have hout : outputList s3.mem (s3.regs 1) = (Yates.zeta I.entries).toList.map ZMod.val := by
-    rw [outputList_eq_iff, hreg1]
-    refine ⟨by simp only [s3, Data.write_mem, Function.update_self, List.length_map,
-      Vector.length_toList], fun idx => ?_⟩
-    have hidx_lt : idx.val < 2 ^ I.k := by
-      simpa only [List.length_map, Vector.length_toList] using idx.isLt
-    simp only [Block.read, s3, Data.write_mem,
-      Function.update_of_ne (by omega : 1 + 1 + idx.val ≠ 1),
-      show 1 + 1 + idx.val = 2 + idx.val by omega, hs2_mem idx.val hidx_lt,
-      Fin.getElem_fin, List.getElem_map, Vector.getElem_toList]
-  have hfit_out : Fits w (s3.regs 1 + (outputList s3.mem (s3.regs 1)).length) := by
-    rw [hout, hreg1, List.length_map, Vector.length_toList]
-    exact hfit_le (by omega)
-  refine ⟨steps + 1, ?_, by dsimp only; omega⟩
-  dsimp only
-  rw [← hout]
-  exact hexec.executesList (1 : Fin 12) hfit_out
-
-/-! #### 7.4 Flat Word-RAM encoding and strict sub-`2 ^ n` LPTWY time bound -/
+/-! #### 7.3 Flat Word-RAM encoding and strict sub-`2 ^ n` LPTWY time bound -/
 
 /-- Flat Word-RAM encoding of a single monomial: `[mono.length] ++ mono.map Fin.val`. -/
-@[expose] def encodeMono {n : ℕ} (mono : List (Fin n)) : List ℕ :=
+private def encodeMono {n : ℕ} (mono : List (Fin n)) : List ℕ :=
   mono.length :: mono.map Fin.val
 
 /-- Flat Word-RAM encoding of a single `F2Poly n`: `[p.monomials.length] ++ flatMap encodeMono`. -/
-@[expose] def encodePoly {n : ℕ} (p : F2Poly n) : List ℕ :=
+private def encodePoly {n : ℕ} (p : F2Poly n) : List ℕ :=
   p.monomials.length :: p.monomials.flatMap encodeMono
 
 /-- Flat Word-RAM encoding of all `m` polynomials in `sys`. -/
-@[expose] def encodePolys {n m : ℕ} (sys : F2PolySystem n m) : List ℕ :=
+private def encodePolys {n m : ℕ} (sys : F2PolySystem n m) : List ℕ :=
   (List.finRange m).flatMap fun i => encodePoly (sys.polys i)
 
 /-- Complete flat Word-RAM input for `reps`-round LPTWY on `sys` at degree bound `d`:
 `[n, d, m, reps] ++ encodePolys sys`. -/
 @[expose] def encodeLptwyInput {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) : List ℕ :=
-  n :: d :: m :: reps :: encodePolys sys
+  n :: d :: m :: reps ::
+    (List.finRange m).flatMap fun i =>
+      (sys.polys i).monomials.length ::
+        (sys.polys i).monomials.flatMap fun mono => mono.length :: mono.map Fin.val
 
-/-- Combined syntactic size of `sys`: `m + sys.totalMonomials + sys.totalLiterals`. -/
+/-- Combined syntactic size of `sys`: `m + totalMonomials + totalLiterals`. -/
 @[expose] def F2PolySystem.syntaxSize {n m : ℕ} (sys : F2PolySystem n m) : ℕ :=
-  m + sys.totalMonomials + sys.totalLiterals
+  m + (∑ i : Fin m, (sys.polys i).monomials.length) + ∑ i : Fin m, (sys.polys i).totalLiterals
 
-theorem length_encodePoly {n : ℕ} (p : F2Poly n) :
+private theorem length_encodePoly {n : ℕ} (p : F2Poly n) :
     (encodePoly p).length = 1 + p.monomials.length + p.totalLiterals := by
   have hflat : ∀ ms : List (List (Fin n)),
       (ms.flatMap encodeMono).length = ms.length + (ms.map List.length).sum := by
@@ -2892,9 +2214,9 @@ theorem length_encodePoly {n : ℕ} (p : F2Poly n) :
   simp only [encodePoly, List.length_cons, F2Poly.totalLiterals, hflat]
   omega
 
-theorem length_encodePolys {n m : ℕ} (sys : F2PolySystem n m) :
+private theorem length_encodePolys {n m : ℕ} (sys : F2PolySystem n m) :
     (encodePolys sys).length = sys.syntaxSize := by
-  unfold encodePolys F2PolySystem.syntaxSize F2PolySystem.totalMonomials F2PolySystem.totalLiterals
+  unfold encodePolys F2PolySystem.syntaxSize
   rw [List.length_flatMap]
   have hsum :
       (List.map (fun i : Fin m => (encodePoly (sys.polys i)).length) (List.finRange m)).sum =
@@ -2908,9 +2230,10 @@ theorem length_encodePolys {n m : ℕ} (sys : F2PolySystem n m) :
   rw [hsum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
 
-@[simp] theorem length_encodeLptwyInput {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) :
+private theorem length_encodeLptwyInput {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) :
     (encodeLptwyInput d reps sys).length = 4 + sys.syntaxSize := by
-  simp only [encodeLptwyInput, List.length_cons, length_encodePolys]
+  change (n :: d :: m :: reps :: encodePolys sys).length = 4 + sys.syntaxSize
+  simp only [List.length_cons, length_encodePolys]
   omega
 
 /-- Sufficient word-width envelope for `lptwyProgram` (`O(n₁ + log(sysSize + m + d + reps + 2))`
@@ -2928,6 +2251,16 @@ rounds on `sys` at degree bound `d`):
       15 * (lptwyBlock n d + 3) + 120) * 2 ^ (n - lptwyBlock n d)) +
     (20 * sys.syntaxSize + 64) * 2 ^ (n - lptwyBlock n d)) + 64
 
+private theorem lptwyWordRAMTime_le_mul_two_pow {n m d reps : ℕ} (sys : F2PolySystem n m) :
+    lptwyWordRAMTime d reps sys ≤
+      (reps * ((2 * lptwyBlock n d + 1) *
+          (50 * (n - lptwyBlock n d) + 20 * sys.syntaxSize +
+            20 * (lptwyBlock n d + 3) * m + 15 * (lptwyBlock n d + 3) + 120) +
+          (20 * sys.syntaxSize + 64)) + 64) * 2 ^ (n - lptwyBlock n d) := by
+  have h1 : 1 ≤ 2 ^ (n - lptwyBlock n d) := Nat.one_le_two_pow
+  unfold lptwyWordRAMTime
+  nlinarith
+
 /-- **Explicit strict sub-`2 ^ n` criterion for `lptwyWordRAMTime`:** whenever the polynomial
 overhead factor is strictly smaller than `2 ^ (lptwyBlock n d)`, `lptwyWordRAMTime` is strictly
 less than `2 ^ n`. -/
@@ -2937,30 +2270,23 @@ theorem lptwyWordRAMTime_lt_two_pow {n m d reps : ℕ} (sys : F2PolySystem n m)
           20 * (lptwyBlock n d + 3) * m + 15 * (lptwyBlock n d + 3) + 120) +
         (20 * sys.syntaxSize + 64)) + 64 < 2 ^ lptwyBlock n d) :
     lptwyWordRAMTime d reps sys < 2 ^ n := by
-  set n₂ := lptwyBlock n d
-  set n₁ := n - n₂
-  have hsplit : n₁ + n₂ = n := Nat.sub_add_cancel (lptwyBlock_le n d)
-  have h1 : 1 ≤ 2 ^ n₁ := Nat.one_le_two_pow
+  have hsplit : n - lptwyBlock n d + lptwyBlock n d = n := Nat.sub_add_cancel (lptwyBlock_le n d)
   calc lptwyWordRAMTime d reps sys
-      = (reps * ((2 * n₂ + 1) * (50 * n₁ + 20 * sys.syntaxSize + 20 * (n₂ + 3) * m +
-          15 * (n₂ + 3) + 120) + (20 * sys.syntaxSize + 64))) * 2 ^ n₁ + 64 := by
-        unfold lptwyWordRAMTime
-        ring
-    _ ≤ (reps * ((2 * n₂ + 1) * (50 * n₁ + 20 * sys.syntaxSize + 20 * (n₂ + 3) * m +
-          15 * (n₂ + 3) + 120) + (20 * sys.syntaxSize + 64)) + 64) * 2 ^ n₁ := by
-        nlinarith
-    _ < 2 ^ n₂ * 2 ^ n₁ := Nat.mul_lt_mul_of_pos_right hdom (by positivity)
+      ≤ _ * 2 ^ (n - lptwyBlock n d) := lptwyWordRAMTime_le_mul_two_pow sys
+    _ < 2 ^ lptwyBlock n d * 2 ^ (n - lptwyBlock n d) :=
+        Nat.mul_lt_mul_of_pos_right hdom (by positivity)
     _ = 2 ^ n := by rw [← pow_add, Nat.add_comm, hsplit]
 
-/-- **Asymptotic strict sub-`2 ^ n` theorem for ALL `d : ℕ`:** for every degree bound `d`,
+/-- **Asymptotic exponential sub-`2 ^ n` theorem for ALL `d : ℕ`:** for every degree bound `d`,
 every polynomial size exponent `c` and constant `A`, and every repetition count `reps`, there
 exists a threshold `N₀` such that for ALL `n ≥ N₀` and ALL polynomial systems
 `sys : F2PolySystem n m` with `m + sys.syntaxSize ≤ A * (n + 1) ^ c`, the actual Word-RAM running
-time `lptwyWordRAMTime d reps sys` is strictly less than `2 ^ n`. -/
+time `lptwyWordRAMTime d reps sys` achieves an exponential `2 ^ (n - Ω(n / max d 1))` saving:
+strictly below `2 ^ (n - n / (12 * max d 1))`. -/
 theorem exists_lptwyWordRAMTime_lt_two_pow (d c A reps : ℕ) :
     ∃ N₀ : ℕ, ∀ (n m : ℕ) (sys : F2PolySystem n m),
       N₀ ≤ n → m + sys.syntaxSize ≤ A * (n + 1) ^ c →
-      lptwyWordRAMTime d reps sys < 2 ^ n := by
+      lptwyWordRAMTime d reps sys < 2 ^ (n - n / (12 * max d 1)) := by
   let C := 250 * (reps + 1) * (A + 1)
   let e := c + 3
   let d' := max d 1
@@ -2969,10 +2295,10 @@ theorem exists_lptwyWordRAMTime_lt_two_pow (d c A reps : ℕ) :
       ((SubexponentiallyBounded.id.add (SubexponentiallyBounded.const 1)).pow e)).add
       (SubexponentiallyBounded.const 1)
   obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp
-    (hsubexp.eventually_le_two_pow_div (6 * d') (by dsimp only [d']; omega))
+    (hsubexp.eventually_le_two_pow_div (12 * d') (by dsimp only [d']; omega))
   refine ⟨max (108 * d' + 12) N₁, fun n m sys hn hsz => ?_⟩
   have hn1 : 108 * d' + 12 ≤ n := (le_max_left _ _).trans hn
-  have hpow_le : C * (n + 1) ^ e + 1 ≤ 2 ^ (n / (6 * d')) := hN₁ n ((le_max_right _ _).trans hn)
+  have hpow_le : C * (n + 1) ^ e + 1 ≤ 2 ^ (n / (12 * d')) := hN₁ n ((le_max_right _ _).trans hn)
   have hblock : n / (6 * d') ≤ lptwyBlock n d := by
     have h1 := lptwyBlock_ge_div_six_mul (n := n) (d := d') (le_max_right d 1) hn1
     rcases Nat.eq_zero_or_pos d with rfl | hdpos
@@ -2990,7 +2316,13 @@ theorem exists_lptwyWordRAMTime_lt_two_pow (d c A reps : ℕ) :
       exact h1
   set n₂ := lptwyBlock n d
   set n₁ := n - n₂
+  set k := n / (12 * d')
   have hn₂_le : n₂ ≤ n := lptwyBlock_le n d
+  have h2k_le : 2 * k ≤ n₂ := by
+    have hmul : (12 * d') * k ≤ n := Nat.mul_div_le n (12 * d')
+    have hk_div : 2 * k ≤ n / (6 * d') :=
+      (Nat.le_div_iff_mul_le (by dsimp only [d']; omega)).mpr (by linarith)
+    exact hk_div.trans hblock
   have hpow1 : 1 ≤ (n + 1) ^ c := Nat.one_le_pow c (n + 1) (by omega)
   have hpow2 : (n + 1) ^ c ≤ (n + 1) ^ (c + 2) := Nat.pow_le_pow_right (by omega) (by omega)
   have hpow3 : 1 ≤ (n + 1) ^ (c + 2) := Nat.one_le_pow _ _ (by omega)
@@ -3032,11 +2364,17 @@ theorem exists_lptwyWordRAMTime_lt_two_pow (d c A reps : ℕ) :
           (20 * sys.syntaxSize + 64)) + 64 ≤ C * (n + 1) ^ e :=
     hreps.trans ((Nat.mul_le_mul_right _ hcoeff).trans_eq (by
       dsimp only [e]; rw [pow_succ (n + 1) (c + 2)]; ring))
-  exact lptwyWordRAMTime_lt_two_pow sys
-    (lt_of_le_of_lt hmul_bound (lt_of_lt_of_le (by omega : C * (n + 1) ^ e < 2 ^ (n / (6 * d')))
-      (Nat.pow_le_pow_right (by decide) hblock)))
+  have hdom : reps * ((2 * n₂ + 1) *
+      (50 * n₁ + 20 * sys.syntaxSize + 20 * (n₂ + 3) * m + 15 * (n₂ + 3) + 120) +
+      (20 * sys.syntaxSize + 64)) + 64 < 2 ^ (n₂ - k) :=
+    lt_of_le_of_lt hmul_bound (lt_of_lt_of_le (by omega : C * (n + 1) ^ e < 2 ^ k)
+      (Nat.pow_le_pow_right (by decide) (by omega : k ≤ n₂ - k)))
+  calc lptwyWordRAMTime d reps sys
+      ≤ _ * 2 ^ n₁ := lptwyWordRAMTime_le_mul_two_pow sys
+    _ < 2 ^ (n₂ - k) * 2 ^ n₁ := Nat.mul_lt_mul_of_pos_right hdom (by positivity)
+    _ = 2 ^ (n - k) := by rw [← pow_add, show n₂ - k + n₁ = n - k by omega]
 
-/-! #### 7.5 LPTWY Word-RAM register file, frame invariant, and deterministic subroutines -/
+/-! #### 7.4 LPTWY Word-RAM register file, frame invariant, and deterministic subroutines -/
 
 namespace LptwyReg
 private abbrev zero : Fin 38 := 0
@@ -3062,7 +2400,7 @@ private abbrev tblBase : Fin 38 := 19
 private abbrev votesBase : Fin 38 := 20
 private abbrev repIdx : Fin 38 := 21
 /-- Final decision output register (`1` iff a verified solution was found). -/
-abbrev foundReg : Fin 38 := 22
+private abbrev foundReg : Fin 38 := 22
 private abbrev copyIdx : Fin 38 := 23
 private abbrev xReg : Fin 38 := 24
 private abbrev yReg : Fin 38 := 25
@@ -3165,41 +2503,6 @@ private theorem votes_end_le_wordBound {n m : ℕ} (d reps : ℕ) (sys : F2PolyS
   have hpow := two_pow_n2_le_two_pow_n1 n d
   unfold lptwyVotesBase lptwyTblBase lptwyGBase lptwyRBase lptwyValsBase lptwyWordBound
   omega
-
-/-- Every width fitting `lptwyWordBound d reps sys` admits `encodeLptwyInput d reps sys`. -/
-theorem inputFits_encodeLptwyInput {n m d reps w : ℕ} (sys : F2PolySystem n m)
-    (hw : Fits w (lptwyWordBound d reps sys)) :
-    InputFits w (encodeLptwyInput d reps sys) := by
-  have : 1 ≤ 2 ^ (n - lptwyBlock n d) := Nat.one_le_two_pow
-  have hwb : lptwyWordBound d reps sys =
-      4 * (sys.syntaxSize + 2 ^ (n - lptwyBlock n d) + (lptwyBlock n d + 3) * m +
-        (lptwyBlock n d + 3) * d + 2 * n + 18 * d + reps + 64) := rfl
-  have hsz : sys.syntaxSize = m + sys.totalMonomials + sys.totalLiterals := rfl
-  refine ⟨hw.of_le (by simp only [length_encodeLptwyInput]; omega), fun v hv => ?_⟩
-  simp only [encodeLptwyInput, List.mem_cons] at hv
-  rcases hv with rfl | rfl | rfl | rfl | hmem
-  · exact hw.of_le (by omega)
-  · exact hw.of_le (by omega)
-  · exact hw.of_le (by omega)
-  · exact hw.of_le (by omega)
-  · simp only [encodePolys, List.mem_flatMap, List.mem_finRange, true_and] at hmem
-    obtain ⟨i, hi⟩ := hmem
-    simp only [encodePoly, List.mem_cons, List.mem_flatMap] at hi
-    rcases hi with rfl | ⟨mono, hmono, hv'⟩
-    · have hle : (sys.polys i).monomials.length ≤ sys.totalMonomials :=
-        Finset.single_le_sum (f := fun j : Fin m => (sys.polys j).monomials.length)
-          (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-      exact hw.of_le (by omega)
-    · simp only [encodeMono, List.mem_cons, List.mem_map] at hv'
-      rcases hv' with rfl | ⟨idx, _, rfl⟩
-      · have hle1 : mono.length ≤ (sys.polys i).totalLiterals :=
-          List.le_sum_of_mem (List.mem_map_of_mem hmono)
-        have hle2 : (sys.polys i).totalLiterals ≤ sys.totalLiterals :=
-          Finset.single_le_sum (f := fun j : Fin m => (sys.polys j).totalLiterals)
-            (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-        exact hw.of_le (by omega)
-      · have hlt := idx.isLt
-        exact hw.of_le (by omega)
 
 /-! ##### Subroutine 1: `popcountCode` (Hamming weight `#(maskSet n₁ xMask)` into `lCnt`) -/
 
@@ -3439,14 +2742,6 @@ private theorem lptwy_xLoop_spec {w n m d reps T : ℕ} (sys : F2PolySystem n m)
       ring_nf
       omega)
   exact WP.of_spec ⟨y, hy', hPN⟩ fun y hPy => ⟨by omega, hPy⟩
-
-private theorem flatToMat_idx_lt {r m : ℕ} (j : Fin r) (i : Fin m) :
-    j.val * m + i.val < r * m := by
-  have hj := j.isLt
-  have hi := i.isLt
-  calc j.val * m + i.val < j.val * m + m := by omega
-    _ = (j.val + 1) * m := by ring
-    _ ≤ r * m := Nat.mul_le_mul_right m hj
 
 private theorem evalLitLoop_spec {w n₁ n₂ n xMask yMask p₀ : ℕ} (hsplit : n₁ + n₂ = n)
     (mono : List (Fin n)) (suffix : List ℕ) (x : Data 38)
@@ -3722,7 +3017,7 @@ private theorem evalPolyBody_spec {w n m d reps xMask yMask idx p₀ : ℕ}
   have hs1_f : s1.regs LptwyReg.fAcc = allZ.val :=
     (hs1regs LptwyReg.fAcc (by decide) (by decide)).trans (by wram_simp [hfAcc])
   have hs1_poly' : s1.regs LptwyReg.polyVal = (curPoly.eval zBit).val := by
-    simpa only [zero_add, F2Poly.eval] using hs1poly
+    simpa only [zero_add, F2Poly.eval, F2Poly.evalMono] using hs1poly
   wram_exec (disch := first | assumption | fits | omega) [hs1_vb, hs1_i, hs1_one, hs1_f, hs1_poly']
   refine ⟨by dsimp only [F2Poly.totalLiterals] at hlen_p2; omega,
     by
@@ -4726,7 +4021,10 @@ private theorem fillTblCode_spec {w n m d reps : ℕ}
         (fun a ha => hsout a (by omega) (by omega))
       have hsR (j : Fin (n₂ + 3)) (i : Fin m) :
           s.mem (lptwyRBase sys + j.val * m + i.val) = (rg.fst j i).val :=
-        (hsout _ (by omega) (by have := flatToMat_idx_lt j i; dsimp only [n₂] at this; omega)).trans
+        (hsout _ (by omega) (by
+          have : j.val * m + i.val < (n₂ + 3) * m := by
+            simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
+          dsimp only [n₂] at this; omega)).trans
           (hR j i)
       have hsG (yIdx : Fin (2 ^ n₂)) :
           s.mem (lptwyGBase d sys + yIdx.val) =
@@ -5260,7 +4558,7 @@ private def lptwySetupCode : Code .standard 38 := ram[
 
 /-- Complete structured randomized LPTWY `reps`-round `GF(2)` degree-`d` polynomial-system `SAT`
 decider on `Code .standard 38`. -/
-def lptwyCode : Code .standard 38 := ram[
+private def lptwyCode : Code .standard 38 := ram[
   ⟪lptwySetupCode⟫;
   ⟪roundsLoop⟫ ]
 
@@ -5295,8 +4593,13 @@ private def flatToMat (r m : ℕ) :
     (Equiv.curry (Fin r) (Fin m) (ZMod 2))
 
 private theorem flatToMat_apply {r m : ℕ} (f : Fin (r * m) → Bool) (j : Fin r) (i : Fin m) :
-    flatToMat r m f j i = if f ⟨j.val * m + i.val, flatToMat_idx_lt j i⟩ then 1 else 0 := by
-  have heq : finProdFinEquiv (j, i) = ⟨j.val * m + i.val, flatToMat_idx_lt j i⟩ :=
+    flatToMat r m f j i =
+      if f ⟨j.val * m + i.val, by
+        simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt⟩
+      then 1 else 0 := by
+  have hlt : j.val * m + i.val < r * m := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
+  have heq : finProdFinEquiv (j, i) = ⟨j.val * m + i.val, hlt⟩ :=
     Fin.ext (by change i.val + m * j.val = j.val * m + i.val; ring)
   change (if f (finProdFinEquiv (j, i)) then (1 : ZMod 2) else 0) = _
   rw [heq]
@@ -5537,7 +4840,8 @@ private theorem copyBody_law {w n m d reps : ℕ} (sys : F2PolySystem n m)
         let Gfn := flatToMask n₂ (bitsAt s2.mem (lptwyGBase d sys) (2 ^ n₂))
         have hs2_R (j : Fin r) (i : Fin m) :
             s2.mem (lptwyRBase sys + j.val * m + i.val) = (Rmat j i).val := by
-          have hlt := flatToMat_idx_lt j i
+          have hlt : j.val * m + i.val < r * m := by
+            simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
           rw [hs2out _ (by dsimp only [r, n₂] at hlt ⊢; omega), Nat.add_assoc]
           dsimp only [Rmat]
           rw [flatToMat_apply]
@@ -6026,7 +5330,7 @@ private theorem lptwySetupCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m
 
 /-- Structured randomized execution law of `lptwyCode` from
 `Data.init (encodeLptwyInput d reps sys)`. -/
-theorem lptwyCode_law {w n m d reps : ℕ} (sys : F2PolySystem n m)
+private theorem lptwyCode_law {w n m d reps : ℕ} (sys : F2PolySystem n m)
     (hw : Fits w (lptwyWordBound d reps sys)) :
     ExecRandLaw w lptwyCode (Data.init (encodeLptwyInput d reps sys))
       (fun y => y.regs LptwyReg.foundReg = (decide (y.regs LptwyReg.foundReg = 1)).toNat)

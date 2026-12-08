@@ -13,20 +13,18 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests and Non-Vacuity Witnesses for `Algorithms/SAT/F2PolySystemSAT`
 
-Ordinary-`import` `module` client verifying concrete `GF(2)` degree-2 and degree-3 satisfiable and
-unsatisfiable polynomial-system witnesses, exact `𝔽₂` Fast Möbius Transform (`FMT`) involution and
-evaluation, Chevalley–Warning sum-vanishing, `F_R` isolation completeness and exact `2 ^ (-r)`
-soundness, mathematical partial-sum parity reconstruction and Hamming-ball witness recovery, and
-explicit strict `< 2 ^ n` Word-RAM running-time instantiations.
+Ordinary-`import` `module` client verifying concrete `GF(2)` degree-0, degree-2, and degree-3
+satisfiable and unsatisfiable polynomial-system witnesses, LPTWY block bounds and `PMF` bounds,
+certified Word-RAM acceptance/rejection witnesses (`lptwyProgram`), and explicit sub-`2 ^ n`
+running-time instantiations (`lptwyWordRAMTime_lt_two_pow`, `exists_lptwyWordRAMTime_lt_two_pow`).
 -/
 
 public section
 
 namespace CslibFrontierTests.Algorithms.SAT.F2PolySystemSAT
 
-open Cslib Cslib.Algorithms.Lean Cslib.Algorithms.Lean.Yates Cslib.Algorithms.SAT
-open Cslib.BitString Cslib.Probability Cslib.WordRAM Finset
-open scoped BigOperators ENNReal
+open Cslib Cslib.Algorithms.SAT Cslib.Probability Cslib.WordRAM
+open scoped ENNReal
 
 /-! ### Concrete `GF(2)` degree-2 and degree-3 polynomial-system witnesses -/
 
@@ -51,8 +49,8 @@ def sysDeg2Unsat4 : F2PolySystem 4 2 where
     | ⟨0, _⟩ => ⟨[[⟨0, by decide⟩, ⟨1, by decide⟩], []]⟩
     | ⟨1, _⟩ => ⟨[[⟨0, by decide⟩]]⟩
 
-/-- `n = 5, m = 1` degree-3 satisfiable Chevalley–Warning system (`m * d = 3 < 5`):
-`P₀(x) = x₀ x₁ x₂ + x₃ x₄`. The all-zero input is a root, so a nonzero root must exist. -/
+/-- `n = 5, m = 1` degree-3 satisfiable system:
+`P₀(x) = x₀ x₁ x₂ + x₃ x₄`. -/
 def sysDeg3Sat5 : F2PolySystem 5 1 where
   polys
     | ⟨0, _⟩ => ⟨[[⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩],
@@ -72,13 +70,6 @@ def sysDeg2Large : F2PolySystem 260 2 where
     | ⟨0, _⟩ => ⟨[[⟨0, by decide⟩, ⟨1, by decide⟩], [⟨2, by decide⟩]]⟩
     | ⟨1, _⟩ => ⟨[[⟨1, by decide⟩, ⟨3, by decide⟩], [⟨4, by decide⟩]]⟩
 
-/-- Concrete `k = 3` `𝔽₂` table for FMT bijection and Word-RAM checks. -/
-def fmtTable3 : Vector (ZMod 2) (2 ^ 3) :=
-  ⟨#[1, 0, 1, 1, 0, 1, 0, 1], by decide⟩
-
-/-- Concrete `k = 3` `F2FmtInstance` wrapping `fmtTable3`. -/
-def fmtInst3 : F2FmtInstance := ⟨3, fmtTable3⟩
-
 /-! ### Kernel-checked executable witnesses -/
 
 /-- `sysDeg2Unsat4` has no satisfying assignment. -/
@@ -86,7 +77,7 @@ theorem not_sat_sysDeg2Unsat4 : ¬ sysDeg2Unsat4.IsSatisfiable := by
   rintro ⟨x, hx⟩
   have h0 := hx ⟨0, by decide⟩
   have h1 := hx ⟨1, by decide⟩
-  simp only [sysDeg2Unsat4, F2Poly.eval, F2Poly.evalMono, List.map_cons, List.map_nil,
+  simp only [sysDeg2Unsat4, F2Poly.eval, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, List.all_cons, List.all_nil, Bool.and_true, add_zero] at h0 h1
   cases hx0 : x ⟨0, by decide⟩ <;> simp only [hx0, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
     zero_add] at h0 h1
@@ -98,7 +89,7 @@ theorem not_sat_sysDeg3Unsat5 : ¬ sysDeg3Unsat5.IsSatisfiable := by
   rintro ⟨x, hx⟩
   have h0 := hx ⟨0, by decide⟩
   have h1 := hx ⟨1, by decide⟩
-  simp only [sysDeg3Unsat5, F2Poly.eval, F2Poly.evalMono, List.map_cons, List.map_nil,
+  simp only [sysDeg3Unsat5, F2Poly.eval, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, List.all_cons, List.all_nil, Bool.and_true, add_zero] at h0 h1
   cases hx0 : x ⟨0, by decide⟩ <;> cases hx1 : x ⟨1, by decide⟩ <;>
     simp only [hx0, hx1, Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
@@ -132,94 +123,7 @@ example : sysDeg3Sat5.Satisfies (fun _ => false) := by
 
 example : ¬ sysDeg3Unsat5.IsSatisfiable := not_sat_sysDeg3Unsat5
 
-/-! ### Exact `𝔽₂` Fast Möbius Transform bijection and involution -/
-
-example : Yates.zeta (Yates.zeta fmtTable3) = fmtTable3 :=
-  yates_zeta_zeta_zmod2 fmtTable3
-
-example : Yates.mobius fmtTable3 = Yates.zeta fmtTable3 :=
-  yates_mobius_eq_zeta_zmod2 fmtTable3
-
-example : evalANF (Yates.zeta (truthTable (sysDeg2Sat4.polys ⟨0, by decide⟩).eval))
-    witnessDeg2Sat4 = 0 := by
-  rw [evalANF_yates_zeta_truthTable]
-  decide
-
-example : evalLowDegByFMT 4 2 (sysDeg2Sat4.polys ⟨0, by decide⟩).eval =
-    truthTable (sysDeg2Sat4.polys ⟨0, by decide⟩).eval :=
-  evalLowDegByFMT_eq_truthTable (F2Poly.eval_mem_lowDegree (by
-    intro mono hmono
-    simp only [sysDeg2Sat4, List.mem_cons, List.not_mem_nil, or_false] at hmono
-    rcases hmono with rfl | rfl | rfl <;> decide))
-
-/-! ### Low-degree sum vanishing and Chevalley–Warning over `𝔽₂` -/
-
-example : (∑ y : BitString 3, monomial (ZMod 2) ({⟨0, by decide⟩, ⟨2, by decide⟩} : Finset (Fin 3))
-    y) = 0 := by
-  rw [sum_monomial_zmod2]
-  decide
-
-example : (∑ y : BitString 3, monomial (ZMod 2) (Finset.univ : Finset (Fin 3)) y) = 1 :=
-  sum_monomial_univ_zmod2 3
-
-example : (∑ x : BitString 4, (sysDeg2Sat4.polys ⟨0, by decide⟩).eval x) = 0 :=
-  sum_cube_eq_zero_of_mem_lowDegree (D := 2)
-    (F2Poly.eval_mem_lowDegree (by
-      intro mono hmono
-      simp only [sysDeg2Sat4, List.mem_cons, List.not_mem_nil, or_false] at hmono
-      rcases hmono with rfl | rfl | rfl <;> decide))
-    (by decide)
-
-example : (#(Finset.univ.filter fun x : BitString 5 => sysDeg3Sat5.Satisfies x) : ZMod 2) = 0 :=
-  chevalley_warning_f2 (d := fun _ => 3)
-    (fun i mono hmono => by
-      fin_cases i
-      simp only [sysDeg3Sat5, List.mem_cons, List.not_mem_nil, or_false] at hmono
-      rcases hmono with rfl | rfl <;> decide)
-    (by decide)
-
-example : ∃ x : BitString 5, x ≠ (fun _ => false) ∧ sysDeg3Sat5.Satisfies x :=
-  chevalley_warning_f2_exists_nonzero (d := fun _ => 3)
-    (fun i mono hmono => by
-      fin_cases i
-      simp only [sysDeg3Sat5, List.mem_cons, List.not_mem_nil, or_false] at hmono
-      rcases hmono with rfl | rfl <;> decide)
-    (by decide)
-    (fun i => by fin_cases i; decide)
-
-/-! ### Mathematical partial-sum parity reconstruction and Hamming-ball witness recovery -/
-
-example : (detLowDegSystemSAT 3 sysDeg3Sat5).isSome ∧
-    (lowWeightIndices 5 (1 * 3)).length < 2 ^ 5 := by
-  have hdeg : sysDeg3Sat5.degreeBound 3 := fun i mono hmono => by
-    fin_cases i
-    simp only [sysDeg3Sat5, List.mem_cons, List.not_mem_nil, or_false] at hmono
-    rcases hmono with rfl | rfl <;> decide
-  obtain ⟨-, hiff⟩ := detLowDegSystemSAT_spec hdeg
-  exact ⟨hiff.mpr ⟨fun _ => false, fun i => by fin_cases i; decide⟩,
-    length_lowWeightIndices_lt_two_pow (by decide)⟩
-
-example : (detLowDegSystemSAT 3 sysDeg3Unsat5).isSome = false := by
-  have hdeg : sysDeg3Unsat5.degreeBound 3 := fun i mono hmono => by
-    fin_cases i <;>
-      simp only [sysDeg3Unsat5, List.mem_cons, List.not_mem_nil, or_false] at hmono <;>
-      rcases hmono with rfl | rfl <;> decide
-  obtain ⟨-, hiff⟩ := detLowDegSystemSAT_spec hdeg
-  cases h : (detLowDegSystemSAT 3 sysDeg3Unsat5).isSome
-  · rfl
-  · exact absurd (hiff.mp h) not_sat_sysDeg3Unsat5
-
-example : (∑ idx : Fin (2 ^ 2),
-      (detSplitPartialSumTable (n₁ := 2) (n₂ := 2) rfl 2
-        (sysDeg2Sat4.polys ⟨0, by decide⟩).eval)[idx.val]) =
-    ∑ z : BitString 4, (sysDeg2Sat4.polys ⟨0, by decide⟩).eval z :=
-  sum_detSplitPartialSumTable_eq_global_parity (n₁ := 2) (n₂ := 2) rfl
-    (F2Poly.eval_mem_lowDegree (by
-      intro mono hmono
-      simp only [sysDeg2Sat4, List.mem_cons, List.not_mem_nil, or_false] at hmono
-      rcases hmono with rfl | rfl | rfl <;> decide))
-
-/-! ### LPTWY isolation completeness, soundness, block bounds, and `PMF` bounds -/
+/-! ### LPTWY block bounds and `PMF` bounds -/
 
 example : lptwyBlock 240 2 ≥ 240 / (6 * 2) :=
   lptwyBlock_ge_div_six_mul (n := 240) (d := 2) (by decide) (by decide)
@@ -229,39 +133,11 @@ example : lptwyBlock 130 2 ≥ 130 / (5 * 2) :=
 
 example : lptwyBlock 260 2 = 28 := by decide
 
-example (R : Matrix (Fin 3) (Fin 2) (ZMod 2)) :
-    isolatingProduct sysDeg2Sat4 R witnessDeg2Sat4 = 1 :=
-  isolatingProduct_eq_one_of_satisfies (fun i => by fin_cases i <;> decide) R
-
-example : #(Finset.univ.filter fun R : Matrix (Fin 3) (Fin 2) (ZMod 2) =>
-      isolatingProduct sysDeg2Sat4 R (fun _ => false) = 1) * (2 ^ 3) =
-    Fintype.card (Matrix (Fin 3) (Fin 2) (ZMod 2)) :=
-  card_isolatingProduct_eq_one_of_not_satisfies (r := 3) (by
-    intro hsat
-    have h0 := hsat ⟨0, by decide⟩
-    exact absurd h0 (by decide))
-
-example : ((PMF.uniformOfFintype (Matrix (Fin 3) (Fin 2) (ZMod 2))).map
-      (fun R => decide (isolatingProduct sysDeg2Sat4 R (fun _ => false) = 1))) true =
-    (2⁻¹ : ℝ≥0∞) ^ 3 :=
-  pmf_isolatingProduct_eq_one_of_not_satisfies (r := 3) (by
-    intro hsat
-    have h0 := hsat ⟨0, by decide⟩
-    exact absurd h0 (by decide))
-
 example : lptwyPMF 2 sysDeg2Unsat4 = PMF.pure false :=
   lptwyPMF_false_of_not_satisfiable not_sat_sysDeg2Unsat4
 
 example : (3 / 8 : ℝ≥0∞) ≤ lptwyPMF 2 sysDeg2Sat4 true :=
   lptwyPMF_true_ge_of_satisfiable
-    (fun i mono hmono => by
-      fin_cases i <;>
-        simp only [sysDeg2Sat4, List.mem_cons, List.not_mem_nil, or_false] at hmono <;>
-        rcases hmono with rfl | rfl | rfl <;> decide)
-    ⟨witnessDeg2Sat4, fun i => by fin_cases i <;> decide⟩
-
-example : 1 - (2⁻¹ : ℝ≥0∞) ^ 4 ≤ lptwyAmplifiedPMF (2 * 4) 2 sysDeg2Sat4 true :=
-  lptwyAmplifiedPMF_two_mul_ge_of_satisfiable 4
     (fun i mono hmono => by
       fin_cases i <;>
         simp only [sysDeg2Sat4, List.mem_cons, List.not_mem_nil, or_false] at hmono <;>
@@ -281,21 +157,7 @@ example : (3 / 8 : ℝ≥0∞) ≤ lptwyPMF 0 sysDeg0Sat2 true :=
       cases hmono)
     ⟨fun _ => false, fun i => by fin_cases i; decide⟩
 
-/-! ### Certified Word-RAM programs and explicit strict `< 2 ^ n` witnesses -/
-
-/-- Concrete `k = 3`, `w = 16` execution witness of `f2FmtProgram` on `fmtInst3`. -/
-example : ∃ n, ExecutesList 16 f2FmtProgram (.init fmtInst3.encode)
-    ((Yates.zeta fmtTable3).toList.map ZMod.val) n ∧ n ≤ 15 * 3 * 2 ^ 3 + 10 := by
-  have hfit : fmtInst3.FitsWidth 16 := by
-    change fmtInst3.wordBound < 2 ^ 16
-    decide
-  exact computesListInTime_f2FmtProgram fmtInst3 16 hfit (fmtInst3.inputFits hfit)
-
-example : fmtInst3.FitsWidth 16 ∧ InputFits 16 fmtInst3.encode := by
-  have hfit : fmtInst3.FitsWidth 16 := by
-    change fmtInst3.wordBound < 2 ^ 16
-    decide
-  exact ⟨hfit, fmtInst3.inputFits hfit⟩
+/-! ### Certified Word-RAM program and explicit strict sub-`2 ^ n` witnesses -/
 
 /-- Explicit concrete strict `< 2 ^ 260` Word-RAM time witness for `d = 2` (`sysDeg2Large`). -/
 example : lptwyWordRAMTime 2 1 sysDeg2Large < 2 ^ 260 := by
@@ -370,9 +232,11 @@ example :
     norm_num
   exact lptwyProgram_reject_of_not_satisfiable not_sat_sysDeg2Unsat4 hw le_rfl
 
-/-- Asymptotic instantiation of `exists_lptwyWordRAMTime_lt_two_pow` for `d = 2, c = 2`. -/
+/-- Asymptotic instantiation of `exists_lptwyWordRAMTime_lt_two_pow` for `d = 2, c = 2`
+showing the exponential `2 ^ (n - n / 24)` saving. -/
 example : ∃ N₀ : ℕ, ∀ (n m : ℕ) (sys : F2PolySystem n m),
-    N₀ ≤ n → m + sys.syntaxSize ≤ 10 * (n + 1) ^ 2 → lptwyWordRAMTime 2 2 sys < 2 ^ n :=
+    N₀ ≤ n → m + sys.syntaxSize ≤ 10 * (n + 1) ^ 2 →
+    lptwyWordRAMTime 2 2 sys < 2 ^ (n - n / (12 * max 2 1)) :=
   exists_lptwyWordRAMTime_lt_two_pow 2 2 10 2
 
 end CslibFrontierTests.Algorithms.SAT.F2PolySystemSAT
