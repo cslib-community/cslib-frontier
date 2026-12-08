@@ -66,11 +66,8 @@ theorem unaryModularList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hf : ComputableInPolyTime f (encProd enc encNat) encNat) :
     ComputableInPolyTime
       (fun w => unaryModularList (count w) (modulus w) (fun i => f (w, i)))
-      enc (encList encNat) := by
-  have _ : ComputableInPolyTime (fun q : α × ℕ => q.2) (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  dsimp only [unaryModularList]
-  exact ComputableInPolyTime.mapWithInput (by polytime)
+      enc (encList encNat) :=
+  ComputableInPolyTime.mapWithInput (by polytime)
     (ComputableInPolyTime.binary_mod' (hf.comp (by polytime)) (by polytime))
 
 /-- All stateful handlers obey the storage bound, because each returned

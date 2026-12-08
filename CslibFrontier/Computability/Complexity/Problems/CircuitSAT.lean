@@ -341,9 +341,6 @@ private theorem computableInPolyTime_circuitBlock :
   have _ : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.1)
       (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
     unary_to_binary.comp (by polytime)
-  have _ : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.2)
-      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
-    unary_to_binary.comp (by polytime)
   polytime [circuitBlock]
 
 /-- Writing the gates of the circuit of a formula is polynomial-time. -/

@@ -98,7 +98,6 @@ theorem isPolyTime_cnfEdge :
     ComputableInPolyTime (fun p : CNF ℕ × (ℕ × Fin 3) => cnfEdge p.1 p.2)
       (encProd (encCNFOver encUnary) (encProd encUnary (encFinEnum (Fin 3))))
       (Edge.encoding encConstraintTable) := by
-  have _ : ComputableInPolyTime (Fin.val (n := 3)) (encFinEnum (Fin 3)) encUnary := .of_finite _
   unfold cnfEdge
   refine Edge.encoding_mk_polyTime _ (by polytime) (by polytime) (pi fun a => pi fun b => ?_)
   have _ : ComputableInPolyTime a (encFinEnum (Fin 3)) encBool := .of_finite _

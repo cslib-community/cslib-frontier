@@ -110,18 +110,6 @@ theorem computableInPolyTime_simonStepCodes {γ : Type} {enc : γ ↪ List Bool}
     _root_.Turing.MultiTapeTM.ComputableInPolyTime
       (fun c => simonStepCodes (ℓ c) (xsB c) (ysB c) (r c) (j c))
       enc (_root_.Cslib.Encoding.encList encOracleGateCode) := by
-  have hload : _root_.Turing.MultiTapeTM.ComputableInPolyTime
-      (fun c => ((List.range (ℓ c)).map fun i => (false, i, [xsB c + (r c * ℓ c + i)])) ++
-        [(false, ℓ c + j c, []), (false, 2 * ℓ c, [])])
-      enc (_root_.Cslib.Encoding.encList encGateCode) := by polytime
-  have _ := computableInPolyTime_toOracleGates hload
-  have hpost : _root_.Turing.MultiTapeTM.ComputableInPolyTime
-      (fun c => (((List.range (ℓ c)).map fun i => (false, i, [xsB c + (r c * ℓ c + i)])) ++
-        [(false, ℓ c + j c, []), (false, 2 * ℓ c, [])]).reverse ++
-        [(false, ysB c + (r c * ℓ c + j c), [2 * ℓ c + 1]),
-         (false, 2 * ℓ c + 1, [ysB c + (r c * ℓ c + j c)])])
-      enc (_root_.Cslib.Encoding.encList encGateCode) := by polytime
-  have _ := computableInPolyTime_toOracleGates hpost
   polytime [simonStepCodes]
 
 theorem isClassical_simonStepCodes {W ℓ xsBase ysBase r j : ℕ}

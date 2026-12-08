@@ -308,20 +308,12 @@ private theorem computableInPolyTime_entryCapped :
   let enc := encProd ColorCoding.encStepInput encNat
   have hmask : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ => q.1.mask) enc encNat :=
     unary_to_binary.comp (by polytime)
-  have hcap : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ =>
-      min q.1.mask (colorOf q.1.input.graph q.1.input.colors q.2)) enc encUnary := by polytime
-  have _ := binary_testBit hmask hcap
   have _ := beq hmask (by polytime : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ =>
       2 ^ min q.1.mask (colorOf q.1.input.graph q.1.input.colors q.2)) enc encNat)
-  have hrow : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ =>
+  have _ : ComputableInPolyTime (fun q : ColorCoding.StepInput × ℕ =>
       q.1.table.getD (q.1.mask - 2 ^ min q.1.mask (colorOf q.1.input.graph q.1.input.colors q.2))
         []) enc (encList encNat) :=
     listGetD_binary (encA := encList encNat) [] (by polytime) (by polytime)
-  have _ := anyWithInput
-    (test := fun (q : ColorCoding.StepInput × ℕ) u => q.1.input.graph.adjBool u q.2) hrow
-    (Graph.computableInPolyTime_adjBool_comp (G := fun p : (ColorCoding.StepInput × ℕ) × ℕ =>
-      p.1.1.input.graph) (u := Prod.snd) (v := fun p => p.1.2) (by polytime) (by polytime)
-      (by polytime))
   polytime [ColorCoding.entryCapped]
 
 open ComputableInPolyTime in
@@ -386,10 +378,6 @@ private theorem computableInPolyTime_colorfulPathPad :
         (decide (y.1.length ≤ y.1.graph.distinctVertices.length) &&
           ColorCoding.lastEntryNonempty ⟨y.1.graph, y.1.colors, y.2⟩))
       (encProd encColorfulPathInstance encUnary) encBool := by
-  have _ : ComputableInPolyTime
-      (fun y : ColorfulPathInstance × ℕ => y.1.graph.distinctVertices.length)
-      (encProd encColorfulPathInstance encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
   have _ := ColorCoding.computableInPolyTime_table.comp
     (by polytime : ComputableInPolyTime
       (fun y : ColorfulPathInstance × ℕ =>

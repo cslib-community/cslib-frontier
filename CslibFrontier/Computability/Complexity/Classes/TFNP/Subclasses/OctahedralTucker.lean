@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Com
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Tactic.PolyTime
@@ -1120,8 +1118,6 @@ private theorem encodeFlagLists_polyTime {α : Type} {enc : α ↪ List Bool}
         binaryWord (chunkBits (n a)) ((ps a).getD i 0)) enc encBits :=
     ComputableInPolyTime.flatMapToBitsWithInput (by polytime)
       (binaryWord_polyTime (by polytime) (by polytime))
-  have _ : ComputableInPolyTime (fun a => binaryWord (chunkBits (n a)) (k a)) enc encBits :=
-    binaryWord_polyTime (by polytime) (ComputableInPolyTime.unary_to_binary.comp hk)
   polytime [encodeFlagLists]
 
 @[local fun_prop]

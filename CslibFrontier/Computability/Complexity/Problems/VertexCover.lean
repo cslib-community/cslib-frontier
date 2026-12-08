@@ -197,8 +197,6 @@ the binary target is compared with it by saturating decoding. -/
 theorem computableInPolyTime_toVertexCover :
     ComputableInPolyTime toVertexCover encIndependentSetInstance
       encVertexCoverInstance := by
-  have _ : ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-      encIndependentSetInstance encNat := unary_to_binary.comp (by polytime)
   unfold toVertexCover
   simp_rw [← Graph.length_distinctVertices]
   polytime
