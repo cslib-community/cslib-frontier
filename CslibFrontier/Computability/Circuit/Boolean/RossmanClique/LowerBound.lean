@@ -265,7 +265,6 @@ private theorem ParamSetup.hδl_pos {k d : ℕ} {η ε : ℝ} (S : ParamSetup k 
 /-- Uniform layer-width and `n ≥ 1` monotonicity bundle for layer `ℓ < d`. -/
 private structure ParamSetup.LayerBounds {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     (n ℓ : ℕ) : Prop where
-  hn1 : 1 ≤ n
   hn_pos : (0 : ℝ) < (n : ℝ)
   hn_one : (1 : ℝ) ≤ (n : ℝ)
   hr_le : widthAt S.s ℓ ≤ S.rD
@@ -276,7 +275,7 @@ private structure ParamSetup.LayerBounds {k d : ℕ} {η ε : ℝ} (S : ParamSet
 private theorem ParamSetup.layerBounds {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d) : S.LayerBounds n ℓ :=
   let hr := widthAt_mono S.hs1 hℓ.le
-  ⟨hn1, Nat.cast_pos.mpr hn1, Nat.one_le_cast.mpr hn1, hr, Nat.mul_le_mul_left (S.s + 1) hr,
+  ⟨Nat.cast_pos.mpr hn1, Nat.one_le_cast.mpr hn1, hr, Nat.mul_le_mul_left (S.s + 1) hr,
     rRaw_widthAt_le S.hs1 hℓ.le, widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le)⟩
 
 private theorem ParamSetup.rPos_sq_mul_δ_le_s {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
@@ -389,8 +388,7 @@ private theorem ParamSetup.two_pow_mul_γShrunk_le {k d : ℕ} {η ε : ℝ} (S 
 /-- Shared truncation/node-weight combination bound used in all four raw/restricted eval and small
 error budgets. -/
 private theorem ParamSetup.eval_budget_combine_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
-    {n g r R : ℕ} {a b c target term : ℝ} (hn1 : 1 ≤ n) (hrR : r ≤ R)
-    (hc : 0 ≤ c) (hterm0 : 0 ≤ term)
+    {n g r R : ℕ} {a b c target term : ℝ} (hn1 : 1 ≤ n) (hrR : r ≤ R) (hc : 0 ≤ c)
     (hg : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η))
     (hterm : term ≤ c * (n : ℝ) ^ b)
     (hexp : ((k : ℝ) + 1) / 4 - S.η₀ + a + b ≤ target) :
@@ -400,7 +398,9 @@ private theorem ParamSetup.eval_budget_combine_le {k d : ℕ} {η ε : ℝ} (S :
   have hg_η₀ : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) :=
     hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith only [S.hη₀_le]))
   have h2r : (2 : ℝ) ^ r ≤ (2 : ℝ) ^ R := pow_le_pow_right₀ (by norm_num) hrR
-  calc _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k *
+  calc _ ≤ (g : ℝ) * (2 : ℝ) ^ r * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ a * (c * (n : ℝ) ^ b) :=
+          mul_le_mul_of_nonneg_left hterm (by positivity)
+    _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k *
           (n : ℝ) ^ a * (c * (n : ℝ) ^ b) := by gcongr
     _ = ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) *
           ((n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (n : ℝ) ^ a * (n : ℝ) ^ b) := by ring
@@ -965,8 +965,7 @@ private theorem ParamSetup.eventually_raw_trW_err {k d : ℕ} {η ε : ℝ} (S :
       mul_le_mul (hCore.hD0W ℓ hℓ)
         ((pow_le_pow_left₀ hW0 (hCore.hW ℓ hℓ) S.s).trans hpow_s) (by positivity) (by norm_num)
     dsimp only [trW]; linarith only [ht1, ht2, ht3]
-  exact (S.eval_budget_combine_le hCore.hn1 (rRaw_widthAt_le S.hs1 hℓ.le) (by norm_num)
-    (by dsimp only [trW, D0W]; positivity) hg htrW
+  exact (S.eval_budget_combine_le hCore.hn1 (rRaw_widthAt_le S.hs1 hℓ.le) (by norm_num) hg htrW
     (by dsimp only [β_max]; linarith only [S.hβ_eta, S.hη₀_pos, S.hη₀_half])).trans hN₁₅
 
 /-- Moment-term bound inside `eventually_raw_batch_err`. -/
@@ -1147,7 +1146,7 @@ private theorem ParamSetup.eventually_restr_eval_err {k d : ℕ} {η ε : ℝ}
         ((pow_le_pow_left₀ (by positivity) h2γ₁ S.s).trans hpow_s)
     dsimp only [trW]; linarith only [ht1, ht2, ht3]
   exact (S.eval_budget_combine_le hCore.hn1 (widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le))
-    (by norm_num) (by dsimp only [trW]; positivity) hg htrW
+    (by norm_num) hg htrW
     (by dsimp only [β_max]; linarith only [S.hβ_eta, S.hη₀_pos, S.hη₀_half])).trans hN₁₉
 
 /-- Asymptotic raw smallness error bound (`hraw_small_err`). -/
@@ -1209,7 +1208,7 @@ private theorem ParamSetup.eventually_raw_small_err {k d : ℕ} {η ε : ℝ} (S
     dsimp only [ndW, cNd]; linarith only [ht1, ht2, ht3]
   have hCM0 := S.C_M_nonneg
   exact (S.eval_budget_combine_le hCore.hn1 (rRaw_widthAt_le S.hs1 hℓ.le)
-    (by dsimp only [cNd]; positivity) (by dsimp only [ndW, D0W]; positivity) hg hndW
+    (by dsimp only [cNd]; positivity) hg hndW
     (by dsimp only [β_max]
         linarith only [S.rPos_sq_mul_δ_le_s, S.hδ_η, S.hβ_eta, S.hη₀_pos])).trans hN₂₀
 
@@ -1254,7 +1253,7 @@ private theorem ParamSetup.eventually_restr_small_err {k d : ℕ} {η ε : ℝ}
         (pow_le_pow_left₀ (by dsimp only [γ₁]; positivity) (by linarith only [h2γ₁]) S.s)
     dsimp only [ndW]; linarith only [ht1, ht2, ht3]
   exact (S.eval_budget_combine_le hCore.hn1 (widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le))
-    (by positivity) (by dsimp only [ndW, γ₁]; positivity) hg hndW
+    (by positivity) hg hndW
     (by dsimp only [β_max]; linarith only [S.hβ_eta, S.hη₀_pos])).trans hN₂₁
 
 /-- Asymptotic instantiation of `ParamsLayerBudget` together with the final output-DNF error
@@ -1444,8 +1443,8 @@ private theorem bernExpect_weight_bad_le {n k : ℕ} {Q δ : ℝ}
         ∑ X ∈ (univ : Finset (Fin n)).powersetCard k,
           if X ⊆ U' then (if ¬Good U' then (1 : ℝ) else 0) else 0 := by
     intro U'
-    rw [← sum_filter, powersetCard_filter_subset (subset_univ U'), sum_const, card_powersetCard,
-      nsmul_eq_mul]
+    rw [← sum_filter, powersetCard_filter_subset_eq_powersetCard (subset_univ U'), sum_const,
+      card_powersetCard, nsmul_eq_mul]
     dsimp only [w]
     split_ifs <;> ring
   rw [bernExpect_congr fun U' _ => hrew U', bernExpect_mul_const, bernExpect_sum]

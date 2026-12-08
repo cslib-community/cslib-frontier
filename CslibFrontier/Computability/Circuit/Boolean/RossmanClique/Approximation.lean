@@ -200,7 +200,7 @@ theorem layerExpect_planted {α : Type*}
           bernExpect (cliqueEdges U) p (fun G_in =>
             ∑ X ∈ U.powersetCard k, if X ⊆ U' then h (G_ext ∪ G_in) X else 0) :=
         (bernExpect_congr fun G_step _ => bernExpect_congr fun G_in _ => by
-          rw [← sum_filter, powersetCard_filter_subset hU']
+          rw [← sum_filter, powersetCard_filter_subset_eq_powersetCard hU']
           exact sum_congr rfl fun _ _ => by rw [union_assoc]).trans
           (bernExpect_cliqueEdges_sdiff_union hU' p _)
       rw [h1, bernExpect_sum]
@@ -1511,7 +1511,8 @@ private theorem oneStep_not_stepGood_plant_le {g : ℕ}
     have hrew : ∀ U', U' ⊆ U → (U'.card.choose P.k : ℝ) * (if Psz U' then 1 else 0) =
         ∑ X ∈ U.powersetCard P.k, if X ⊆ U' then (if Psz U' then (1 : ℝ) else 0) else 0 := by
       intro U' hU'
-      rw [← sum_filter, powersetCard_filter_subset hU', sum_const, card_powersetCard, nsmul_eq_mul]
+      rw [← sum_filter, powersetCard_filter_subset_eq_powersetCard hU', sum_const,
+        card_powersetCard, nsmul_eq_mul]
     rw [bernExpect_congr hrew, bernExpect_sum]
     calc ∑ X ∈ U.powersetCard P.k,
             bernExpect U P.q (fun U' => if X ⊆ U' then (if Psz U' then (1 : ℝ) else 0) else 0)
