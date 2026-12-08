@@ -318,13 +318,15 @@ private theorem abs_intervalIntegral_mul_le' {g v : ℝ → ℝ} {t U : ℝ} (ht
 
 variable {n₂ : Type*} [Fintype n₂] [DecidableEq n₂] {S₂ : LTISystem n₂ m p} {x₂ : ℝ → n₂ → ℝ}
 
+omit [Fintype p] in
 /-- **Waveform distance under a common input.** Let `x` and `x₂` solve the state equations of `S`
 and `S₂` from rest, away from countable sets, driven by the same input `u`, whose entries are
 interval integrable on `[0, t]` with `|u s j| ≤ U j` there. If every kernel difference
 `h τ i j - h₂ τ i j` is integrable on `(0, ∞)`, then the outputs at `i` and time `t ≥ 0` differ
 by at most `∑ⱼ (|D i j - D₂ i j| + ∫₀^∞ |h τ i j - h₂ τ i j| dτ) U j`. -/
-theorem IsSolutionOffCountable.abs_output_sub_apply_le (hx : S.IsSolutionOffCountable u x)
-    (hx₂ : S₂.IsSolutionOffCountable u x₂) (h₀ : x 0 = 0) (h₂₀ : x₂ 0 = 0) {t : ℝ} (ht : 0 ≤ t)
+theorem IsSolutionOffCountable.abs_output_sub_apply_le [Finite p]
+    (hx : S.IsSolutionOffCountable u x) (hx₂ : S₂.IsSolutionOffCountable u x₂) (h₀ : x 0 = 0)
+    (h₂₀ : x₂ 0 = 0) {t : ℝ} (ht : 0 ≤ t)
     (hu : ∀ j, IntervalIntegrable (fun s => u s j) volume 0 t) {U : m → ℝ}
     (hU : ∀ s ∈ Icc 0 t, ∀ j, |u s j| ≤ U j) (i : p)
     (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j - S₂.responseKernel τ i j)
@@ -332,6 +334,7 @@ theorem IsSolutionOffCountable.abs_output_sub_apply_le (hx : S.IsSolutionOffCoun
     |(S.C *ᵥ x t + S.D *ᵥ u t) i - (S₂.C *ᵥ x₂ t + S₂.D *ᵥ u t) i| ≤
       ∑ j, (|S.D i j - S₂.D i j| +
         ∫ τ in Ioi 0, |S.responseKernel τ i j - S₂.responseKernel τ i j|) * U j := by
+  have := Fintype.ofFinite p
   have hK : Continuous fun s => S.responseKernel (t - s) := continuous_pi fun a =>
     continuous_pi fun b =>
       (S.continuous_responseKernel_apply a b).comp (continuous_const.sub continuous_id)
@@ -377,6 +380,7 @@ private theorem intervalIntegrable_zeroOrderHold {T : ℝ} {w : ℕ → m → �
       (Nat.measurable_floor.comp (measurable_id.div_const T))).aestronglyMeasurable
   · exact (Real.norm_eq_abs _).trans_le (hW _)
 
+omit [Fintype p] in
 /-- **Sampled waveform distance under a common held drive.** Two systems `S`, `S₂` start from rest
 and are driven by the same zero-order hold of the drive words `w k`, with clock period `T` and
 `|w k j| ≤ W j`; their states solve the state equations away from countable sets (the clock
@@ -385,7 +389,7 @@ edges). If the kernel differences at `i` are integrable on `(0, ∞)` and
 at rate `fs > 0` at the `d` times `t₀ + k / fs` from `t₀ ≥ 0`, differ by at most `d ε²` in
 squared Euclidean norm. This is the hypothesis of
 `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le` with `a = √d ε`. -/
-theorem IsSolutionOffCountable.sum_sq_sampled_output_sub_le {T : ℝ} {w : ℕ → m → ℝ}
+theorem IsSolutionOffCountable.sum_sq_sampled_output_sub_le [Finite p] {T : ℝ} {w : ℕ → m → ℝ}
     (hx : S.IsSolutionOffCountable (zeroOrderHold T w) x)
     (hx₂ : S₂.IsSolutionOffCountable (zeroOrderHold T w) x₂) (h₀ : x 0 = 0) (h₂₀ : x₂ 0 = 0)
     {W : m → ℝ} (hW : ∀ k j, |w k j| ≤ W j) (i : p)
