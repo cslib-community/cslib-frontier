@@ -190,6 +190,13 @@ theorem fieldOfBits_modulusBasis (l word : List Bool) :
   simp only [listRow, Nat.zero_mul, List.drop_zero, List.take_append, List.take_replicate,
     polyOfBits_append, polyOfBits_replicate_false, mul_zero, add_zero]
 
+/-- The constant coordinate word represents one in the binary quotient. The empty modulus
+tail gives the zero ring, where the empty prefix also represents one. -/
+theorem fieldOfBits_modulusBasis_one (l : List Bool) :
+    fieldOfBits (modulusBasis l) [true] = 1 := by
+  rw [fieldOfBits_modulusBasis]
+  exact mk_polyOfBits_take_one l
+
 /-- A word within the modulus width decodes to its full polynomial residue. -/
 theorem fieldOfBits_modulusBasis_of_length_le (l word : List Bool)
     (h : word.length ≤ l.length) :
@@ -292,10 +299,8 @@ private theorem exactOrder_root_iff {l : List Bool}
       orderOf (AdjoinRoot.root (polyOfBits (l ++ [true]))) = d := by
   let p := polyOfBits (l ++ [true])
   let : Fact (Irreducible p) := ⟨hirr⟩
-  have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
-  have hl : 0 < l.length := hdeg ▸ hirr.natDegree_pos
-  rw [exactOrder_iff (isMulTable_modulusBasis l)
-    (fieldOfBits_one_of_powers hl _ _ (modulusBasis_apply l)) hd, fieldOfBits_modulusBasis,
+  rw [exactOrder_iff (isMulTable_modulusBasis l) (fieldOfBits_modulusBasis_one l) hd,
+    fieldOfBits_modulusBasis,
     List.take_of_length_le (length_modBits l _).le, mk_polyOfBits_modBits]
   rw [show polyOfBits [false, true] = X from (polyOfBits_bits 2).trans polyOfCode_two,
     AdjoinRoot.mk_X]
