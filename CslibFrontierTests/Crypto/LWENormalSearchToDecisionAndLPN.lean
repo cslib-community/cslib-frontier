@@ -3,7 +3,7 @@ import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 
 namespace CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
 
-open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeLWE
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeLWE Turing.MultiTapeTM
 
 /--
 info: 'Cslib.Crypto.PrimeLWE.decisionNormalForm' depends on axioms: [propext, Classical.choice,
@@ -143,7 +143,7 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true) [
     dsimp [Cslib.Encoding.undelimit, Cslib.Encoding.dropDelimited]
     rw [Turing.MultiTapeTM.frames]
     rfl
-  simp [reduceNormalDecision, topBlock, decodeMatrix, gaussInv?, h]
+  simp [reduceNormalDecision, decodeMatrix, gaussInv?_eq, topBlock, h]
 
 -- Genuine encoded singular block
 example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true)
@@ -152,7 +152,7 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true)
     (encMatrix 1 2 2 (Matrix.of ![![0, 0]])) = pure false
   unfold reduceNormalDecision
   rw [decodeMatrix_encMatrix]
-  simp [gaussInv?, topBlock]
+  simp [gaussInv?_eq, topBlock]
 
 -- Genuine encoded invertible block
 example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true)
@@ -161,6 +161,63 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true)
     (encMatrix 1 2 2 (Matrix.of ![![0, 1]])) = pure true
   unfold reduceNormalDecision
   rw [decodeMatrix_encMatrix]
-  simp [gaussInv?, topBlock]
+  simp [gaussInv?_eq, topBlock]
+
+-- Gaussian inversion checks over ZMod 5
+example : ∃ invRows,
+    Cslib.Complexity.ZModLinAlg.invertMatrix? 5 2
+      (Cslib.Complexity.ZModLinAlg.matrixToRows
+        (Matrix.of ![![(1 : ZMod 5), 2], ![3, 4]])) = some invRows ∧
+    Cslib.Complexity.ZModLinAlg.rowsToMatrix 2 5 invRows =
+      Matrix.of ![![(3 : ZMod 5), 1], ![4, 2]] := by
+  obtain ⟨invRows, hinv, hmat⟩ :=
+    (Cslib.Complexity.ZModLinAlg.invertMatrix?_matrixToRows_eq_some_inv (q := 5) (n := 2)
+      (by decide) (Matrix.of ![![(1 : ZMod 5), 2], ![3, 4]])).mp (by decide)
+  refine ⟨invRows, hinv, hmat.trans ?_⟩
+  apply Matrix.inv_eq_right_inv
+  decide
+
+example :
+    Cslib.Complexity.ZModLinAlg.invertMatrix? 5 2
+      (Cslib.Complexity.ZModLinAlg.matrixToRows
+        (Matrix.of ![![(1 : ZMod 5), 2], ![2, 4]])) = none := by
+  cases hinv : Cslib.Complexity.ZModLinAlg.invertMatrix? 5 2
+      (Cslib.Complexity.ZModLinAlg.matrixToRows
+        (Matrix.of ![![(1 : ZMod 5), 2], ![2, 4]])) with
+  | none => rfl
+  | some invRows =>
+    have hne := (Cslib.Complexity.ZModLinAlg.invertMatrix?_spec (by decide) hinv).1
+    rw [Cslib.Complexity.ZModLinAlg.rowsToMatrix_matrixToRows] at hne
+    exact absurd (by decide) hne
+
+example : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+example [Fact (Nat.Prime 5)] :
+    gaussInv? (Matrix.of ![![(1 : ZMod 5), 2], ![3, 4]]) =
+      some (Matrix.of ![![(3 : ZMod 5), 1], ![4, 2]]) := by
+  rw [(gaussInv?_eq_some_inv _).mp (by rw [Matrix.det_fin_two]; decide +revert)]
+  congr 1
+  apply Matrix.inv_eq_right_inv
+  decide +revert
+
+example [Fact (Nat.Prime 5)] :
+    gaussInv? (Matrix.of ![![(1 : ZMod 5), 2], ![2, 4]]) = none := by
+  have hdet : (Matrix.of ![![(1 : ZMod 5), 2], ![2, 4]]).det = 0 := by
+    rw [Matrix.det_fin_two]
+    decide +revert
+  simp [gaussInv?_eq, hdet]
+
+-- Concrete PPT reduction certificates on trivial PPT adversaries
+example : IsPPT encBool (fun (_ : ℕ) word =>
+    reduceNormalDecision (n := 1) (m := 1) (q := 2) (fun _ => pure true) word) :=
+  isPPT_reduceNormalDecision (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+    (ComputableInPolyTime.const true).isPPT
+
+example : IsPPT encBits (fun (_ : ℕ) word =>
+    reduceNormalSearch (n := 1) (m := 1) (q := 2) (fun w => pure w) word) :=
+  isPPT_reduceNormalSearch (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+    (ComputableInPolyTime.snd encUnary encBits).isPPTOn
 
 end CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
