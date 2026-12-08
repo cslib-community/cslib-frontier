@@ -9,14 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.Computability.Complexity.Problems.TSP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A 2-approximation for metric `TSP`
@@ -160,18 +156,7 @@ private theorem flatCompleteEdges_eq (D : List (List ℕ)) :
 
 private theorem computableInPolyTime_flatCompleteEdges :
     ComputableInPolyTime flatCompleteEdges (encList (encList encNat)) (encList encFlatEdge) := by
-  have hrng : ComputableInPolyTime (fun D : List (List ℕ) => List.range D.length)
-      (encList (encList encNat)) (encList encUnary) := by fun_prop
-  refine flatMapWithInput hrng (mapWithInput (hrng.comp (fst _ _)) ?_)
-  have hrow : ComputableInPolyTime
-      (fun p : (List (List ℕ) × ℕ) × ℕ => p.1.1.getD p.1.2 [])
-      (encProd (encProd (encList (encList encNat)) encUnary) encUnary) (encList encNat) := by
-    fun_prop
-  have hw : ComputableInPolyTime
-      (fun p : (List (List ℕ) × ℕ) × ℕ => dist p.1.1 p.1.2 p.2)
-      (encProd (encProd (encList (encList encNat)) encUnary) encUnary) encNat :=
-    listGetDWithInput hrow (snd _ _) 0
-  exact encFlatEdge_mk_polyTime (by fun_prop) (by fun_prop) hw
+  polytime [flatCompleteEdges, dist]
 
 private def flatSortEdges (D : List (List ℕ)) : List FlatEdge :=
   (flatCompleteEdges D).mergeSort fun a b => decide (a.weight ≤ b.weight)
@@ -267,47 +252,30 @@ private theorem length_encList_unary_mergeComp_le (comp : List ℕ) (u v : ℕ) 
     simp only [encUnary_apply, List.length_replicate]
     grind
 
-private theorem computableInPolyTime_mergeComp :
-    ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => mergeComp p.1.1 p.1.2 p.2)
-      (encProd (encProd (encList encUnary) encUnary) encUnary) (encList encUnary) := by
-  unfold mergeComp
-  have hcu : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => p.1.1.getD p.1.2 0)
-      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary := by fun_prop
-  have hcv : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => p.1.1.getD p.2 0)
-      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary := by fun_prop
-  have hm : ComputableInPolyTime
-      (fun p : (List ℕ × ℕ) × ℕ => min (p.1.1.getD p.1.2 0) (p.1.1.getD p.2 0))
-      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary :=
-    unary_min.comp (hcu.prod hcv)
-  refine mapWithInput (by fun_prop) ?_
-  exact ite (by fun_prop) (hm.comp (fst _ _)) (snd _ _)
+@[local fun_prop]
+private theorem computableInPolyTime_mergeComp {α : Type} {encIn : α ↪ List Bool}
+    {comp : α → List ℕ} {u v : α → ℕ}
+    (hcomp : ComputableInPolyTime comp encIn (encList encUnary))
+    (hu : ComputableInPolyTime u encIn encUnary)
+    (hv : ComputableInPolyTime v encIn encUnary) :
+    ComputableInPolyTime (fun x => mergeComp (comp x) (u x) (v x)) encIn (encList encUnary) := by
+  polytime [mergeComp]
 
+@[local fun_prop]
 private theorem computableInPolyTime_scanStep :
     ComputableInPolyTime (fun p : ScanState × FlatEdge => scanStep p.1 p.2)
       (encProd encScanState encFlatEdge) encScanState := by
   unfold scanStep
-  refine ite (by fun_prop) (fst _ _) (encScanState_mk_polyTime ?_ ?_)
-  · exact computableInPolyTime_mergeComp.comp
-      (g := fun p : ScanState × FlatEdge => ((p.1.comp, p.2.u), p.2.v)) (by fun_prop)
-  · fun_prop
+  exact ite (by polytime) (by polytime) (by polytime)
 
 private theorem computableInPolyTime_flatKruskalEdges :
     ComputableInPolyTime flatKruskalEdges (encList (encList encNat)) (encList encFlatEdge) := by
-  have hinit : ComputableInPolyTime
-      (fun D : List (List ℕ) => (⟨List.range D.length, []⟩ : ScanState))
-      (encList (encList encNat)) encScanState :=
-    encScanState_mk_polyTime (by fun_prop) (const [])
-  have hstep : ComputableInPolyTime
-      (fun p : (Bool × ScanState) × FlatEdge => scanStep p.1.2 p.2)
-      (encProd (encProd encBool encScanState) encFlatEdge) encScanState :=
-    computableInPolyTime_scanStep.comp
-      (g := fun p : (Bool × ScanState) × FlatEdge => (p.1.2, p.2)) (by fun_prop)
   have hfold : ComputableInPolyTime
       (fun D : List (List ℕ) => (flatSortEdges D).foldl scanStep ⟨List.range D.length, []⟩)
       (encList (encList encNat)) encScanState := by
     refine foldlWith_of_bounded_growth (encA := encFlatEdge) (encP := encBool)
-      (par := fun _ => false) (step := fun _ s e => scanStep s e) (const false)
-      computableInPolyTime_flatSortEdges hinit hstep
+      (par := fun _ => false) (step := fun _ s e => scanStep s e) (by polytime)
+      computableInPolyTime_flatSortEdges (by polytime) (by polytime)
       (growth := fun D => 2 * (encList encFlatEdge (flatSortEdges D)).length + 1)
       (by growth_poly [computableInPolyTime_flatSortEdges])
       fun D s e he => ?_
@@ -318,8 +286,7 @@ private theorem computableInPolyTime_flatKruskalEdges :
       have helem := SizedListEncoding.length_elem_le (encA := encFlatEdge)
         (encL := encList encFlatEdge) (flatSortEdges D) e he
       enc_len [encScanState_apply, encList_append, List.append_nil]
-  exact (by fun_prop :
-    ComputableInPolyTime ScanState.forest encScanState (encList encFlatEdge)).comp hfold
+  polytime [flatKruskalEdges]
 
 private def flatCrosses (t : List ℕ) (e : FlatEdge) : Bool :=
   decide (e.u ∈ t) != decide (e.v ∈ t)
@@ -413,37 +380,24 @@ private theorem length_encList_unary_insertAfter (u v : ℕ) (t : List ℕ) :
   simpa only [encList_cons, List.length_append, length_delimit, encUnary_apply,
     List.length_replicate] using h
 
-private theorem computableInPolyTime_insertAfter_unary :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => insertAfter p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) (encList encUnary)) (encList encUnary) := by
-  have heq : (fun p : (ℕ × ℕ) × List ℕ => insertAfter p.1.1 p.1.2 p.2) = fun p =>
-      p.2.takeWhile (· != p.1.1) ++ (p.2.dropWhile (· != p.1.1)).take 1 ++
-        p.1.2 :: (p.2.dropWhile (· != p.1.1)).tail :=
-    funext fun p => insertAfter_eq_takeWhile p.1.1 p.1.2 p.2
+@[local fun_prop]
+private theorem computableInPolyTime_insertAfter_unary {α : Type} {encIn : α ↪ List Bool}
+    {u v : α → ℕ} {t : α → List ℕ}
+    (hu : ComputableInPolyTime u encIn encUnary)
+    (hv : ComputableInPolyTime v encIn encUnary)
+    (ht : ComputableInPolyTime t encIn (encList encUnary)) :
+    ComputableInPolyTime (fun x => insertAfter (u x) (v x) (t x)) encIn (encList encUnary) := by
+  have heq : (fun x => insertAfter (u x) (v x) (t x)) = fun x =>
+      (t x).takeWhile (· != u x) ++ ((t x).dropWhile (· != u x)).take 1 ++
+        v x :: ((t x).dropWhile (· != u x)).tail :=
+    funext fun x => insertAfter_eq_takeWhile (u x) (v x) (t x)
   rw [heq]
-  have hdw : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List ℕ => p.2.dropWhile (· != p.1.1))
-      (encProd (encProd encUnary encUnary) (encList encUnary)) (encList encUnary) := by fun_prop
-  exact listAppend' (listAppend' (by fun_prop) (listTakeWithInput hdw (const 1)))
-    (cons' (by fun_prop) ((listTail encUnary).comp hdw))
+  polytime
 
 private theorem computableInPolyTime_flatGrowOnce :
     ComputableInPolyTime (fun p : List FlatEdge × List ℕ => flatGrowOnce p.1 p.2)
       (encProd (encList encFlatEdge) (encList encUnary)) (encList encUnary) := by
-  unfold flatGrowOnce
-  have hfind : ComputableInPolyTime
-      (fun p : List FlatEdge × List ℕ => p.1.find? (flatCrosses p.2))
-      (encProd (encList encFlatEdge) (encList encUnary)) (encSilentOption encFlatEdge) := by
-    refine findWithInput (by fun_prop) ?_
-    unfold flatCrosses
-    fun_prop
-  refine optionElimWithInput hfind (snd _ _) ?_
-  unfold flatGrowStep
-  refine ite_decide (by fun_prop)
-    (computableInPolyTime_insertAfter_unary.comp
-      (g := fun p : (List FlatEdge × List ℕ) × FlatEdge => ((p.2.u, p.2.v), p.1.2)) (by fun_prop))
-    (computableInPolyTime_insertAfter_unary.comp
-      (g := fun p : (List FlatEdge × List ℕ) × FlatEdge => ((p.2.v, p.2.u), p.1.2)) (by fun_prop))
+  polytime [flatGrowOnce, flatCrosses, flatGrowStep]
 
 private theorem length_encList_unary_flatGrowOnce_le (F : List FlatEdge) (t : List ℕ) :
     (encList encUnary (flatGrowOnce F t)).length ≤

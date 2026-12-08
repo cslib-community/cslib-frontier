@@ -232,7 +232,6 @@ private theorem realizes_ftRelaxUpdate : Realizes .exact
   realize [realizes_getKeyProg, realizes_insertProg, realizes_decreaseKeyProg]
   all_goals
     rcases h with ⟨h16, hfh, hm, haux, hew, hy, he, htl, hfr, hdisj, hdec⟩
-    have hfront := hmem.frontier_fits
     have hfr_gk := Memory.frontier_le_clientState (w := 0) s
       (getKeyProg d.ctx.n d.ctx.fhBase d.y)
     have hfr_w : ∀ t a v,
@@ -284,7 +283,6 @@ private theorem realizes_ftRelaxOne : Realizes .exact
   realize [realizes_ftRelaxUpdate]
   all_goals
     rcases h with ⟨h16, hadj, hedge, hstep, h2m, hadj_fr, hedge_fr, haux_fr, hy, he, hupd⟩
-    have hfront := hmem.frontier_fits
     first
     | exact hupd (by assumption)
     | fits
@@ -313,7 +311,6 @@ theorem realizes_ftScanVertex : Realizes .exact
   realize [realizes_ftRelaxOne]
   all_goals
     rcases h with ⟨h16, hoff, h2m, hx, hoff_fr, hp1, hp2, hiter⟩
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs)
     | fits

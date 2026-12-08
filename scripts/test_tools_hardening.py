@@ -40,6 +40,7 @@ for _d in (str(TOOLS_DIR), str(MAPS_DIR), str(VIZ_DIR)):
 
 import _md_links  # noqa: E402
 import agent_activity  # noqa: E402
+import algorithms as maps_algorithms  # noqa: E402
 import audits as viz_audits  # noqa: E402
 import blueprints as maps_blueprints  # noqa: E402
 import common as maps_common  # noqa: E402
@@ -217,6 +218,36 @@ class MapsHardeningTests(unittest.TestCase):
         self.assertLess(_measure_ms(maps_crypto._strip_md, "[a" * 8192), MAX_16K_MS)
         self.assertLess(_measure_ms(maps_crypto._iter_crypto_theorems, "theorem f : a\n" * 1200), MAX_16K_MS)
         self.assertLess(_measure_ms(maps_crypto._iter_crypto_theorems, "@[a]\n" * 3500), MAX_16K_MS)
+
+    def test_algorithms_pub_thm_scanner_linear_time_and_classification(self):
+        src = (
+            "/-!\nThe\ntheorem is about docstrings.\n-/\n"
+            "@[simp [a, b[0]]] public theorem real_thm : True := trivial\n"
+            "@[simp [«a[b»], «c]d», «e\"f», «g/-h»] public theorem guil_thm : True := trivial\n"
+            "private theorem hidden_thm : True := trivial\n"
+        )
+        self.assertEqual(list(maps_algorithms._iter_public_theorems(src)), [("real_thm", 5), ("guil_thm", 6)])
+        self.assertEqual(
+            maps_algorithms._classify_model("DataStructure/CountMin", "Computability.WordRAM"),
+            "Streaming Sketch",
+        )
+        self.assertEqual(
+            maps_algorithms._classify_model("DataStructure/FusionTree/WordRAM", ""),
+            "Certified Word RAM",
+        )
+        self.assertEqual(maps_algorithms.CLI_TOOLS["Languages/SQL"]["exe"], "sql_eval")
+        for payload in (
+            "@[a]\n" * 3500,
+            "@[a [b]]\n" * 2000,
+            "@[" * 8192,
+            "@[«a]\n" * 3000,
+            "/- " * 5500,
+            "theorem f : " * 1400,
+        ):
+            self.assertLess(
+                _measure_ms(lambda s: list(maps_algorithms._iter_public_theorems(s)), payload),
+                MAX_16K_MS,
+            )
 
 
 class VizParsersHardeningTests(unittest.TestCase):
