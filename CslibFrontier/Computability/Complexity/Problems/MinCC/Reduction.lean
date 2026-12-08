@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Complexity.Problems.MinCC.EdgeGadget
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -1635,14 +1636,10 @@ private theorem card_buckets_le (rc : ReducedCover n k N E)
     · exact (Finset.mem_filter.1 h).1
     · obtain ⟨ei, _, htei⟩ := Finset.mem_biUnion.1 h
       exact (Finset.mem_filter.1 htei).1
-  have hcard : ((Ptr ∪ Pis) ∪ (Pv ∪ PX ∪ PeAll)).card =
-      Ptr.card + Pis.card + Pv.card + PX.card + PeAll.card := by
-    rw [Finset.card_union_of_disjoint (Finset.disjoint_union_left.2 ⟨h_tr_FG, h_is_FG⟩),
-      Finset.card_union_of_disjoint h_tr_is,
-      Finset.card_union_of_disjoint (Finset.disjoint_union_left.2 ⟨h_v_e, h_X_e⟩),
-      Finset.card_union_of_disjoint h_v_X, ← add_assoc, ← add_assoc]
-  rw [← hPeAll_card, ← hcard]
-  exact Finset.card_le_card hsub
+  have hFG : (Pv ∪ PX ∪ PeAll).card = Pv.card + PX.card + PeAll.card := by
+    finset_card [Pv, PX, PeAll]
+  change Ptr.card + Pis.card + Pv.card + PX.card + ∑ ei, (Pe ei).card ≤ rc.P.card
+  finset_card [Ptr, Pis, Pv ∪ PX ∪ PeAll, rc.P]
 
 end ReducedCover
 
@@ -1704,7 +1701,6 @@ theorem exists_cover_of_ecomplexityFun_reducedMatrix_le
   have hPtr : r + 1 ≤ (rc.P.filter rc.inTr).card := rc.card_Ptr_ge
   have hPis : s ≤ (rc.P.filter rc.inIs).card := rc.card_Pis_ge
   have hPv := rc.card_Pv_ge
-  have hC0_card : C0.card ≤ PX.card := Finset.card_image_le
   let C : Finset ℕ := C0 ∪ U.image fun ei => (E.getD ei.val (0, 0)).1
   refine ⟨C, ?_, ?_, ?_⟩
   · intro v hv
@@ -1716,9 +1712,7 @@ theorem exists_cover_of_ecomplexityFun_reducedMatrix_le
         exact List.getElem_mem ei.isLt
       have ⟨h1, h2⟩ := hE.2 _ he_mem
       omega
-  · have hC_le : C.card ≤ C0.card + U.card :=
-      (Finset.card_union_le _ _).trans (Nat.add_le_add_left Finset.card_image_le _)
-    omega
+  · finset_card [C0, U.image fun ei => (E.getD ei.val (0, 0)).1]
   · intro e he
     obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem he
     let ei : Fin m := ⟨idx, hidx⟩
