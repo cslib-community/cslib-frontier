@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.SeriesBranchBounds
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Impedance bounds of a parallel bank of series branches, composed from the branches
@@ -107,15 +108,11 @@ theorem quadNonnegOn_spec {A B C : ℚ} {a b : Option ℚ} (h : quadNonnegOn A B
   have hqb' : ∀ y ∈ b, 0 ≤ (A : ℝ) * (y : ℝ) ^ 2 + B * y + C := fun y hy => by
     exact_mod_cast hqb y hy
   split_ifs at h with hA hA'
-  · have hA0 : (0 : ℝ) < A := by exact_mod_cast hA
-    simp only [Bool.or_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
+  · simp only [Bool.or_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
     rcases h with (⟨y, hy, hv⟩ | ⟨y, hy, hv⟩) | hd
-    · have hv' : (0 : ℝ) ≤ 2 * A * y + B := by exact_mod_cast hv
-      nlinarith [ha y hy, hqa' y hy, sq_nonneg (x - y)]
-    · have hv' : (2 * A * y + B : ℝ) ≤ 0 := by exact_mod_cast hv
-      nlinarith [hb y hy, hqb' y hy, sq_nonneg (x - y)]
-    · have hd' : (B : ℝ) * B ≤ 4 * A * C := by exact_mod_cast hd
-      nlinarith [sq_nonneg (2 * (A : ℝ) * x + B)]
+    · cast_nlinarith only [hA, hv, ha y hy, hqa' y hy, sq_nonneg (x - y)]
+    · cast_nlinarith only [hA, hv, hb y hy, hqb' y hy, sq_nonneg (x - y)]
+    · cast_nlinarith only [hA, hd, sq_nonneg (2 * (A : ℝ) * x + B)]
   · have hA0 : (A : ℝ) < 0 := by exact_mod_cast hA'
     simp only [Bool.and_eq_true, Option.isSome_iff_exists] at h
     obtain ⟨⟨y, rfl⟩, ⟨z, rfl⟩⟩ := h
@@ -139,10 +136,8 @@ theorem quadNonnegOn_spec {A B C : ℚ} {a b : Option ℚ} (h : quadNonnegOn A B
     · have hB : (B : ℝ) = 0 := by exact_mod_cast le_antisymm hla hlb
       have hC : (0 : ℝ) ≤ C := by exact_mod_cast hc
       rw [hB, zero_mul, zero_add]; exact hC
-    · have hB : (B : ℝ) ≤ 0 := by exact_mod_cast hla
-      nlinarith [hqb' z rfl, hb z rfl]
-    · have hB : (0 : ℝ) ≤ B := by exact_mod_cast hlb
-      nlinarith [hqa' y rfl, ha y rfl]
+    · cast_nlinarith only [hla, hqb' z rfl, hb z rfl]
+    · cast_nlinarith only [hlb, hqa' y rfl, ha y rfl]
     · rcases le_total 0 (B : ℝ) with hB | hB <;>
         nlinarith [hqa' y rfl, hqb' z rfl, ha y rfl, hb z rfl]
 
@@ -184,13 +179,11 @@ private theorem le_re_mul_inv_of_split {E : ImmittanceBounds} {z : ℂ} {cr ci h
     (hq₁ : quadNonnegOn (-h) cr (-m) (some R₁) (some R₂) = true)
     (hq₂ : quadNonnegOn (-h) ci m E.imLo E.imHi = true) :
     (h : ℝ) ≤ ((⟨cr, ci⟩ : ℂ) * z⁻¹).re := by
-  have hR' : (0 : ℝ) < R₁ := by exact_mod_cast hR
   have hQ₁ := quadNonnegOn_spec hq₁ (x := z.re) (fun y hy => by cases hy; exact hre₁)
     (fun y hy => by cases hy; exact hre₂)
   have hQ₂ := quadNonnegOn_spec hq₂ (x := z.im) h3 h4
-  push_cast at hQ₁ hQ₂
-  rw [re_mul_inv, le_div_iff₀ (by nlinarith [sq_nonneg z.im])]
-  nlinarith
+  rw [re_mul_inv, le_div_iff₀ (by cast_nlinarith only [hR, hre₁, sq_nonneg z.im])]
+  cast_nlinarith only [hQ₁, hQ₂]
 
 /-- **Soundness of `projInvOk`**: if `z` satisfies `E` and `projInvOk` accepts `h` in the
 direction `c = c_r + c_i i`, then `h ≤ Re (c / z)`. -/

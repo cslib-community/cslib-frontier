@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -626,12 +627,11 @@ namespace FreqBand
 theorem sq_mem_bandSet {B : FreqBand} (hlo : 0 ≤ B.lo) {ω : ℝ} (hω : B.Mem ω) :
     ω ^ 2 ∈ Cslib.RealRoot.bandSet (B.lo * B.lo) B.sqHi := by
   obtain ⟨h1, h2⟩ := hω
-  have hlo' : (0 : ℝ) ≤ B.lo := by exact_mod_cast hlo
   refine ⟨?_, fun b hb => ?_⟩
-  · rw [← sq_abs ω]; push_cast; nlinarith
+  · rw [← sq_abs ω]; cast_nlinarith only [h1, hlo]
   · obtain ⟨b, hb', rfl⟩ := Option.mem_map.1 hb
     have := h2 b hb'
-    rw [← sq_abs ω]; push_cast; nlinarith [abs_nonneg ω]
+    rw [← sq_abs ω]; cast_nlinarith only [this, abs_nonneg ω]
 
 /-- A frequency `ω ≥ 0` of the band lies in the set `[B.lo, B.hi]` that `nonnegOn` sees. -/
 theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
@@ -664,21 +664,15 @@ theorem mem_two_pi_mul {B B' : FreqBand} (hlo : B'.lo ≤ 2 * (3141592 / 1000000
   have hp2 := Real.pi_lt_d6
   have hpf : 0 ≤ Real.pi * |f| := mul_nonneg Real.pi_pos.le (abs_nonneg f)
   obtain ⟨h1, h2⟩ := hf
-  have hlo' : (B'.lo : ℝ) ≤ 2 * (3141592 / 1000000) * B.lo := by
-    have := (Rat.cast_le (K := ℝ)).2 hlo; push_cast at this; linarith
   rw [Mem, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 * Real.pi)]
   refine ⟨?_, fun b hb => ?_⟩
   · rcases le_total 0 (B.lo : ℝ) with h0 | h0
-    · have := mul_le_mul_of_nonneg_right hp1.le h0
-      have := mul_le_mul_of_nonneg_left h1 Real.pi_pos.le
-      linarith
-    · linarith
+    · cast_linarith only [hlo, mul_le_mul_of_nonneg_right hp1.le h0,
+        mul_le_mul_of_nonneg_left h1 Real.pi_pos.le]
+    · cast_linarith only [hlo, h0, hpf]
   · obtain ⟨h, hh, hb'⟩ := hhi b hb
-    have hb'' : 2 * (3141593 / 1000000) * (h : ℝ) ≤ b := by
-      have := (Rat.cast_le (K := ℝ)).2 hb'; push_cast at this; linarith
-    have := mul_le_mul_of_nonneg_left (h2 h hh) Real.pi_pos.le
-    have := mul_le_mul_of_nonneg_right hp2.le ((abs_nonneg f).trans (h2 h hh))
-    linarith
+    cast_linarith only [hb', mul_le_mul_of_nonneg_left (h2 h hh) Real.pi_pos.le,
+      mul_le_mul_of_nonneg_right hp2.le ((abs_nonneg f).trans (h2 h hh))]
 
 /-- **A band in hertz as a band of angular frequencies**: the lower edge times `2 · 3.141592`, the
 upper edge times `2 · 3.141593`. If `f` is in `B` then `2 π f` is in `B.ofHertz`
