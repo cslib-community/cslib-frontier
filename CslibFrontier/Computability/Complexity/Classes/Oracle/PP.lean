@@ -256,8 +256,7 @@ theorem ModP_subset_PWithSharpPOracle (k : ℕ) : ModP k enc ⊆ PWithSharpPOrac
   rintro L ⟨f, hf, hL⟩
   obtain ⟨r, hr⟩ := SharpP.exists_le_two_pow hf
   have hred : MetricReducible enc enc encBool encNat (fun a => decide (0 < f a % k)) f :=
-    ⟨id, fun q => decide (0 < q.2 % k), .id',
-      .binary_lt' (.const 0) (.binary_mod' (.snd _ _) (.const k)), fun _ => rfl⟩
+    ⟨id, fun q => decide (0 < q.2 % k), by realize_ppt, by realize_ppt, fun _ => rfl⟩
   obtain ⟨program, hcert, hprogram⟩ := hred.polyTimeOracleProgram (p := r + 1) fun a =>
     (hr a).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by simp))
   exact ⟨α, enc, f, hf, program, hcert, fun A hA a => by

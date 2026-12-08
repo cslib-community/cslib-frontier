@@ -252,23 +252,14 @@ theorem computableInPolyTime_lsbQueries {α : Type} {enc : α ↪ List Bool} {N 
     (hy : ComputableInPolyTime y enc encNat) (hm : ComputableInPolyTime m enc encUnary)
     (hpos : ∀ a, 0 < N a) :
     ComputableInPolyTime (fun a => lsbQueries (N a) (e a) (y a) (m a)) enc (encList encNat) := by
-  have hrange : ComputableInPolyTime (fun a => List.range (m a)) enc (encList encUnary) :=
-    ComputableInPolyTime.range.comp hm
-  have hpow : ComputableInPolyTime
-      (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) % N p.1)
-      (encProd enc encUnary) encNat := by
-    have hk : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd enc encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
-    exact ComputableInPolyTime.binary_powMod (ComputableInPolyTime.const 2)
-      (.binary_mul' (.binary_add' hk (.const 1)) (he.comp (.fst enc encUnary)))
-      (hN.comp (ComputableInPolyTime.fst enc encUnary)) (fun p => hpos p.1)
-  have hstep : ComputableInPolyTime
-      (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) * y p.1 % N p.1)
-      (encProd enc encUnary) encNat := by
-    simpa only [Nat.mod_mul_mod, Function.comp_def] using ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hpow (hy.comp (ComputableInPolyTime.fst enc encUnary)))
-      (hN.comp (ComputableInPolyTime.fst enc encUnary))
-  exact ComputableInPolyTime.mapWithInput hrange hstep
+  have _ : ComputableInPolyTime (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) % N p.1)
+      (encProd enc encUnary) encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      fun p => hpos p.1
+  refine ComputableInPolyTime.mapWithInput (by realize_ppt) ?_
+  simpa only [Nat.mod_mul_mod] using (by realize_ppt : ComputableInPolyTime
+    (fun p : α × ℕ => (2 ^ ((p.2 + 1) * e p.1) % N p.1) * y p.1 % N p.1)
+    (encProd enc encUnary) encNat)
 
 /-- Computing `lsbRecover N m bits = (BitString.binaryValue bits * N + 2 ^ m - 1) / 2 ^ m` is
 computable in polynomial time when `N` is binary and `m` is unary. -/

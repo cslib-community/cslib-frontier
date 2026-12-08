@@ -508,12 +508,9 @@ abbrev withSeed (F : DecodablePrimeOrderGroupFamily) : DecodablePrimeOrderGroupF
   decode d w := F.decode d.1 w
   decode_encode d x := F.decode_encode d.1 x
   encode_eq_of_decode_eq_some h := F.encode_eq_of_decode_eq_some h
-  computableInPolyTime_isElem :=
-    (F.computableInPolyTime_isElem.comp
-      (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encProd F.encDesc encBits) encBits)).prod
-        (ComputableInPolyTime.snd (encProd F.encDesc encBits) encBits))).of_enc_eq
-      fun _ => rfl
+  computableInPolyTime_isElem := by
+    have _ := F.computableInPolyTime_isElem
+    realize_ppt
 
 @[simp] theorem isElem_withSeed (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (s w : List Bool) : F.withSeed.isElem ((d, s), w) = F.isElem (d, w) := rfl

@@ -162,14 +162,10 @@ theorem computableInPolyTime_ctrWordCounter {α : Type} {input : α ↪ List Boo
     (hn : ComputableInPolyTime n input encUnary) (hiv : ComputableInPolyTime iv input encBits)
     (hj : ComputableInPolyTime j input encUnary) :
     ComputableInPolyTime (fun a => ctrWordCounter (n a) (iv a) (j a)) input encBits := by
-  have hvalue : ComputableInPolyTime (fun a => BitString.lsbValue (iv a)) input encNat := by
-    simp only [BitString.lsbValue_eq_binaryValue_reverse]
-    exact ComputableInPolyTime.bitsBinaryValue.comp
-      ((ComputableInPolyTime.bitsReverse).comp hiv)
-  unfold ctrWordCounter
-  exact ComputableInPolyTime.bitsLow hn
-    (ComputableInPolyTime.binary_add' hvalue
-      ((ComputableInPolyTime.unary_to_binary).comp hj))
+  simp only [ctrWordCounter, BitString.lsbValue_eq_binaryValue_reverse]
+  exact ComputableInPolyTime.bitsLow hn (by realize_ppt)
+
+attribute [local fun_prop] computableInPolyTime_ctrWordCounter
 
 /-- The keystream is computable in polynomial time from the family's evaluator. -/
 theorem computableInPolyTime_ctrWordKeystream {family : List Bool → List Bool → List Bool}
@@ -182,11 +178,7 @@ theorem computableInPolyTime_ctrWordKeystream {family : List Bool → List Bool 
     ComputableInPolyTime (fun a => ctrWordKeystream family (n a) (k a) (iv a) (blocks a))
       input encBits := by
   unfold ctrWordKeystream
-  refine ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary)
-    (ComputableInPolyTime.range.comp hblocks) ?_
-  exact hpoly.comp ((hk.comp (ComputableInPolyTime.fst _ _)).prod
-    (computableInPolyTime_ctrWordCounter (hn.comp (ComputableInPolyTime.fst _ _))
-      (hiv.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _)))
+  exact ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt) (by realize_ppt)
 
 /-- The keystream as a function of `(n, k, iv, blocks)` is computable in polynomial time. -/
 private theorem computableInPolyTime_ctrWordKeystream_tuple
