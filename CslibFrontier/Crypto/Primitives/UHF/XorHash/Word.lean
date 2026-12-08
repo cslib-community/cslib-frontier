@@ -87,6 +87,32 @@ theorem isQueryBounded_xorHashWordQueries (ℓ width : ℕ) (blocks : List (List
       (ProbOracleComp.IsQueryBounded.query ((), req))) _ _).mono ?_
   simpa only [List.length_map, List.length_zipIdx, Nat.mul_one] using List.length_take_le ℓ blocks
 
+/-- Every query of the digest is a position-tagged block from its input list, with
+position below the cap. This holds for arbitrary replies. -/
+theorem queriesSatisfy_xorHashWordQueries {ℓ width : ℕ} {blocks : List (List Bool)}
+    {valid : List Bool → Prop}
+    (hvalid : ∀ block ∈ blocks, ∀ i < ℓ, valid (xorHashTaggedWord ℓ block i)) :
+    (xorHashWordQueries ℓ width blocks).QueriesSatisfy (fun q => valid q.2) := by
+  let requests := (blocks.take ℓ).zipIdx.map fun (block, i) => xorHashTaggedWord ℓ block i
+  have hrequests : ∀ q ∈ requests, valid q := by
+    intro q hq
+    obtain ⟨⟨block, i⟩, hi, rfl⟩ := List.mem_map.mp hq
+    have hlt : i < (blocks.take ℓ).length := by
+      simpa only [Nat.zero_add] using List.snd_lt_add_of_mem_zipIdx hi
+    exact hvalid block (List.mem_of_mem_take (List.fst_mem_of_mem_zipIdx hi)) i
+      (hlt.trans_le (List.length_take_le ℓ blocks))
+  let step (acc q : List Bool) : WordOracleComp Unit (List Bool) :=
+    (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
+      ProbOracleComp.query ((), q)
+  change (requests.foldlM step (List.replicate width false)).QueriesSatisfy _
+  have hstep (acc : List Bool) (q : {q // q ∈ requests}) :
+      (step acc q.val).QueriesSatisfy (fun q => valid q.2) :=
+    (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query (q := ((), q.val)) (hrequests q.val q.property))
+  have hfold := OracleComp.IsCostBounded.foldlM hstep (List.replicate width false) requests.attach
+  rw [← List.attach_map_subtype_val requests, List.foldlM_map]
+  simpa only [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, Nat.mul_zero] using hfold
+
 /-- The accumulator can only shrink, so even a malformed oracle cannot expand the digest. -/
 theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
     {blocks : List (List Bool)} {out : List Bool}

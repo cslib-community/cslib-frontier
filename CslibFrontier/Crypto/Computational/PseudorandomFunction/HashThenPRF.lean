@@ -109,6 +109,24 @@ theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 1
 
+/-- A property of the hash outputs on valid requests holds for every query of the
+word reduction, independently of the challenger's replies. -/
+theorem queriesSatisfy_hashThenPRFWordReduction
+    (keyLen outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    (H : ℕ → List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) {P : List Bool → Prop}
+    (hH : ∀ key word, valid n word = true → P (H n key word)) :
+    (hashThenPRFWordReduction keyLen outLen valid H A n aux).QueriesSatisfy
+      (fun q => P q.2) := by
+  rw [hashThenPRFWordReduction]
+  refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun key => ?_
+  refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
+  unfold hashThenPRFWordHandler
+  split_ifs with hrequest
+  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query
+      (q := ((), H n key request.2)) (p := fun q => P q.2) (hH key request.2 hrequest))
+  · exact OracleComp.QueriesSatisfy.pure _
+
 /-- The word reduction is uniform strict oracle PPT when the hash evaluator, domain test and
 unary width schedules are polynomial-time, and the original adversary is strict oracle PPT. -/
 theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
