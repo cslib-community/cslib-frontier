@@ -596,9 +596,8 @@ private lemma length_encList_encWorkOp (ops : List WorkOp) :
   induction ops with
   | nil => rfl
   | cons op ops ih =>
-    simp only [encList_cons, List.length_append, length_delimit, List.length_cons, ih]
     have h6 : (encWorkOp op).length = 6 := encWorkOpFun_len op
-    omega
+    enc_len [ih]
 
 /-- Pure reference semantics for checking a sequence of `WorkOp`s on a single work tape. -/
 private def simWorkTape : List WorkOp → (ℤ → Option Bool) → ℤ → Bool
@@ -986,9 +985,8 @@ private lemma length_encList_encInOp (ops : List InOp) :
   induction ops with
   | nil => rfl
   | cons op ops ih =>
-    simp only [encList_cons, List.length_append, length_delimit, List.length_cons, ih]
     have h4 : (encInOp op).length = 4 := encInOpFun_len op
-    omega
+    enc_len [ih]
 
 /-- Pure reference semantics for checking `InOp`s on binary input `raw`. -/
 private def simInTape (raw : List Bool) : List InOp → ℕ → Bool
@@ -1530,7 +1528,7 @@ private lemma simInTape_inO :
     have hcopy := seg_inCopy raw (ops.flatMap (fun op => encInOp op)) [] raw rfl
     simp only [List.isEmpty_nil, Bool.not_true, List.length_nil, mul_zero, zero_add] at hcopy
     have hdrop_ops : w.drop (2 * raw.length + 2 - 1) = ops.flatMap (fun op => encInOp op) := by
-      rw [hw_eq, show 2 * raw.length + 2 - 1 = (delimit raw).length by rw [length_delimit]; omega,
+      rw [hw_eq, show 2 * raw.length + 2 - 1 = (delimit raw).length by enc_len,
         List.drop_append_of_le_length le_rfl, List.drop_of_length_le le_rfl, List.nil_append]
     obtain ⟨p', h', hrep⟩ := seg_inReplay raw w ops (2 * raw.length + 2) 1 (by omega)
       (by omega) hdrop_ops
@@ -1562,9 +1560,9 @@ private lemma simInTape_inO :
       (fun p => (encProd encBits encFlatIn p).length)
       (fun p => (encProd encBits encFlatIn p).length) :=
     ComputableInO.of_bounds hrun 8
-      (fun p => by simp only [length_encProd, encBits_apply, hflat_len]; omega)
-      (fun p => by simp only [length_encProd, encBits_apply, hflat_len]; omega)
-      (fun _ => by simp only [encBool_apply, List.length_singleton]; omega)
+      (fun p => by enc_len [hflat_len])
+      (fun p => by enc_len [hflat_len])
+      (fun _ => by enc_len)
   have hconv : ComputableInO id (encProd encBits (encList encInOp)) (encProd encBits encFlatIn)
       (fun p => (encProd encBits (encList encInOp) p).length)
       (fun p => (encProd encBits (encList encInOp) p).length) :=
@@ -2283,8 +2281,7 @@ private lemma checkMaxFrameLen_encList_nat (d : Desc) {τ : List ℕ}
     exact (Nat.size_le.mpr Nat.lt_two_pow_self).trans (hτ_lt idx hidx).le
   have htbl : d.table.length ≤ (eDesc d).length := by
     have h1 := length_le_length_encList (encProd eKey eAct) d.table
-    simp only [eDesc_apply, length_encProd]
-    omega
+    enc_len [eDesc_apply]
   simpa only [encBits_apply] using hsz.trans (htbl.trans (Nat.le_succ _))
 
 /-- Completeness of `validTranscript` for `d = desc eS eBit tm`: whenever
@@ -2381,12 +2378,10 @@ private lemma length_encProd_eSym_le_eDesc (d : Desc) (st : Option ℕ)
     (hmem : st = some d.q₀ ∨ ∃ e ∈ d.table, st = e.2.state) :
     (eSym st).length ≤ (eDesc d).length + 2 := by
   rcases hmem with rfl | ⟨e, he, rfl⟩
-  · simp only [eDesc_apply, length_encProd, encOption_some, List.length_cons]
-    omega
+  · enc_len [eDesc_apply, encOption_some]
   · have h1 := SizedListEncoding.length_elem_le (encA := encProd eKey eAct)
       (encL := encList (encProd eKey eAct)) d.table e he
-    simp only [eDesc_apply, length_encProd, eAct_apply] at h1 ⊢
-    omega
+    enc_len [eDesc_apply, eAct_apply] at h1 ⊢
 
 private lemma computableInPolyTime_ctrlMatchFirst :
     ComputableInPolyTime (fun q : Desc × (Key × Act) => ctrlMatchFirst q.1 q.2)
@@ -2541,12 +2536,7 @@ private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card Outp
       omega
   have htr_len : (encFinite OutputSummary s.track).length < C_tr :=
     (length_encFinite_lt s.track).trans (by rw [hC_tr]; omega)
-  have hlen_s : (encCtrlState s).length =
-      2 * (eDesc q.1.desc).length + 1 + (2 * (eSym s.state).length + 1 +
-        (2 * (encFinite OutputSummary s.track).length + 1 + 1)) := by
-    simp only [encCtrlState_apply, encCtrlStateFields, length_encProd, hd,
-      encBool_apply, List.length_singleton]
-  omega
+  enc_len [encCtrlState_apply, encCtrlStateFields, hd] at hst_len ⊢
 
 private lemma checkCtrl_inO :
     ∃ d₁ : ℕ, ComputableInO (fun p : Desc × List (List Bool) => checkCtrl p.1 p.2)
@@ -2565,8 +2555,7 @@ private lemma checkCtrl_inO :
     (fun q j hj => by
       have h1 : q.2[j].length ≤ listMax List.length q.2 :=
         le_listMax (f := List.length) (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]
-      omega)
+      enc_len [lMax])
   let mkInit (p : Desc × List (List Bool)) : CtrlState × List (List Bool) :=
     (⟨p.1, some p.1.q₀, .empty, true⟩, p.2)
   have hinit : ComputableInO mkInit (encProd eDesc (encList encBits))
@@ -2621,9 +2610,7 @@ private lemma checkCtrl_inO :
         (length_encFinite_lt _).trans (by rw [hC_tr]; omega)
       have hq0 : (eSym (some p.1.q₀)).length ≤ (eDesc p.1).length + 2 :=
         length_encProd_eSym_le_eDesc p.1 _ (Or.inl rfl)
-      simp only [mkInit, encCtrlState_apply, encCtrlStateFields, length_encProd,
-        encBool_apply, List.length_singleton]
-      omega
+      enc_len [mkInit, encCtrlState_apply, encCtrlStateFields, -encSilentOption_some]
     have hl : lMax (mkInit p) + 1 ≤ M * ((eDesc p.1).length + listMax List.length p.2 + 1) := by
       dsimp only [lMax, mkInit]
       rw [hM]
@@ -2723,8 +2710,7 @@ private lemma checkInTape_inO :
     (fun q j hj => by
       have h1 : q.2[j].length ≤ listMax List.length q.2 :=
         le_listMax (f := List.length) (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]
-      omega)
+      enc_len [lMax])
     ⟨9, fun q => by
       dsimp only
       rw [length_encList_encInOp, List.length_map]
@@ -2827,14 +2813,11 @@ private lemma checkWorkTapeAt_inO :
     (ComputableInPolyTime.fst (encProd eDesc encUnary) encBits) computableInPolyTime_workOpOfFrame
     (fun q => streamEmit_const_singleton encWorkOp (fun r => workOpOfFrame r.1.1 r.1.2 r.2) q.1 q.2)
     (lMax := lMax) (B := fun q => q.2.length) 1
-    (fun q j _ => by
-      simp only [streamState, List.foldl_fixed, lMax, length_encProd, encUnary_apply,
-        List.length_replicate]; omega)
+    (fun q j _ => by enc_len [streamState, List.foldl_fixed, lMax])
     (fun q j hj => by
       have h1 : q.2[j].length ≤ listMax List.length q.2 :=
         le_listMax (f := List.length) (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]
-      omega)
+      enc_len [lMax])
     ⟨13, fun q => by
       dsimp only
       rw [length_encList_encWorkOp, List.length_map]
@@ -2881,7 +2864,7 @@ private lemma workLoopStep_inO :
     have hlen_arg :
         (encProd (encProd eDesc encUnary) (encList encBits) ((s.1, s.2.2.1), s.2.1)).length ≤
         4 * (eB s).length := by
-      simp only [eB, length_encProd]; omega
+      enc_len [eB]
     have heB : (encProd eDesc (encProd (encList encBits) (encProd encUnary encBool)) s).length =
         (eB s).length := rfl
     simp only [heB]
@@ -3360,7 +3343,7 @@ private lemma linBudget_ge_of_scaleF_big {g : ℕ → ℕ} {c₂ : ℕ} {y v : L
     c₂ * ((encProd encBits encBits (y, v)).length + 1) ≤ linBudget g y.length := by
   have hlen : (encProd encBits encBits (y, v)).length + 1 =
       2 * y.length + 2 + y.length * scaleF g y.length := by
-    simp only [length_encProd, encBits_apply, hv, linCertLen]; omega
+    enc_len [hv, linCertLen]
   rw [hlen, linBudget]
   have h2 : 2 * y.length + 2 + y.length * scaleF g y.length ≤
       (y.length + 1) * (scaleF g y.length + 2) := by
@@ -3399,8 +3382,7 @@ private lemma linLazy_step_iff {g : ℕ → ℕ} {K_desc c_H k P m : ℕ}
       ∃ v : List Bool, v.length = linCertLen g (m + 1) ∧ V (x (m + 1), v) = true) :
     x m ∈ linLazyLanguage g K_desc c_H ↔ x (m + 1) ∈ linLazyLanguage g K_desc c_H := by
   have hxlen (r : ℕ) (hr : P ≤ r) : (x r).length = r := by
-    simp only [hx_eq, List.length_append, length_delimit, List.length_replicate]
-    omega
+    enc_len [hx_eq]
   have hnext : x m ++ [false] = x (m + 1) := by
     simp only [hx_eq, List.append_assoc, ← List.replicate_succ',
       show m - P + 1 = m + 1 - P by omega]
@@ -3514,8 +3496,7 @@ private lemma linLazyVerifier_on_chain {g : ℕ → ℕ} {K_desc c_H M m : ℕ} 
   change shortDescG g K_desc w_desc = true at hshort
   change P ≤ m at hm
   have hlen : xm.length = m := by
-    simp only [xm, List.length_append, length_delimit, List.length_replicate]
-    omega
+    enc_len [xm]
   have hu : undelimit xm = w_desc := undelimit_delimit_append _ _
   have hc : undelimit w_desc = eDesc d := undelimit_delimit_append _ _
   simp only [linLazyVerifier, hu, hc, hshort, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -3579,8 +3560,7 @@ private lemma linLazyLanguage_notMem_NTIME_id {g : ℕ → ℕ}
   set x : ℕ → List Bool := fun m => delimit w_desc ++ List.replicate (m - P) false
   have hwlen : w_desc.length = 2 * code.length + 1 + M := by simp [w_desc]
   have hxlen (m : ℕ) (hm : P ≤ m) : (x m).length = m := by
-    simp only [x, List.length_append, length_delimit, List.length_replicate]
-    omega
+    enc_len [x]
   have hshort : shortDescG g K_desc w_desc = true := by
     rw [shortDescG, decide_eq_true_eq, undelimit_delimit_append]
     have := hf_big w_desc.length (by omega)
@@ -3750,8 +3730,8 @@ private lemma fst_length_poly_inO {f : ℕ → ℕ} (hf : ComputableInPolyTime f
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length) :=
   (hf.nat_inO.comp (ComputableInO.lengthNat.comp_linear (ComputableInO.fst encBits encBits))).mono 4
-    (fun p => by simp only [Function.comp_apply, length_encProd, encBits_apply]; omega)
-    (fun p => by simp only [Function.comp_apply, length_encProd, encBits_apply]; omega)
+    (fun p => by enc_len [Function.comp_apply])
+    (fun p => by enc_len [Function.comp_apply])
 
 private lemma linLazyBelow_inO {g : ℕ → ℕ}
     (hf_bin : ComputableInPolyTime (scaleF g) encNat encNat)
@@ -3944,8 +3924,7 @@ private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
       (fun p => ?_) (fun p => ?_) <;>
     · have := length_undelimit_le p.1
       have := length_undelimit_le (undelimit p.1)
-      have : p.1.length ≤ (encProd encBits encBits p).length := by
-        simp only [length_encProd, encBits_apply]; omega
+      have : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
       simp only [Function.comp_apply, eP]
       omega
   have hhor1 := ((horizonTest_inO c_H 1).comp_linear hx).mono (T' := fun p => (eP p).length)
@@ -4089,9 +4068,7 @@ private lemma linLazy_belowHorizon_bounds {g : ℕ → ℕ} {dd ed d_tr ce K_des
     have hD_le4 : (eDesc (decodeDesc code)).length ≤ (ce + 1) ^ d_tr * ((n + 2) * F ^ 4) :=
       (by omega : (eDesc (decodeDesc code)).length ≤ (ce + 1) ^ d_tr * F).trans
         (Nat.mul_le_mul_left _ hF_le4)
-    simp only [rawInp, length_encProd, encBits_apply, List.length_append, length_delimit,
-      List.length_singleton]
-    omega
+    enc_len [rawInp]
   exact ⟨hdd, hD_mul_rawτ, hβ_mul_D, harg_len⟩
 
 private lemma linLazy_atHorizon_exp_le {g : ℕ → ℕ} {K_bf C_f d_f P₀ c_H n wlen : ℕ}

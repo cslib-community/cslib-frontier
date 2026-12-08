@@ -582,8 +582,7 @@ private theorem length_enc_prepareCliqueCNF_le (φ : CNF ℕ) :
         fun l hl => by
           have hvar := φ.mem_vars_denseRelabel_lt (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)
           have hbits := (Nat.size_le_self l.1).trans (hvar.le.trans hv)
-          rw [length_encProd, length_encNat_eq_size, encBool_apply, List.length_singleton]
-          omega
+          enc_len [length_encNat_eq_size]
       exact henc.trans (by
         have := Nat.mul_le_mul_right (2 * (6 * n + 2) + 1) hlen
         dsimp only [n] at *

@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.BipartiteMatching
 public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 public import Mathlib.LinearAlgebra.Matrix.Permutation
-import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The Edmonds matrix and the randomized perfect-matching test
@@ -93,9 +93,7 @@ theorem map_eval_edmondsMatrix (G : V × V → Bool) (r : V × V → R) :
 theorem totalDegree_edmondsMatrix_le (G : V × V → Bool) (i j : V) :
     (edmondsMatrix (R := R) G i j).totalDegree ≤ 1 := by
   unfold edmondsMatrix
-  split_ifs
-  · exact (totalDegree_monomial_le _ _).trans (by simp)
-  · simp
+  split_ifs <;> total_degree
 
 variable [DecidableEq V]
 

@@ -257,8 +257,7 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
       (ComputableInO.snd encBits encBits))
     exact setOf_exists_mem_NTIME (t := id) (C := 10) ComputableInO.lengthUnary hV' fun x w hw => by
       have := length_undelimit_le x
-      simp only [id_eq, length_encProd, encBits_apply] at hw ⊢
-      omega
+      enc_len [id_eq] at hw ⊢
   obtain ⟨cM, ⟨numTapes, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp (hN hBA_NTIME)
   let padLen (y : List Bool) : ℕ := c * (y.length + 1) ^ k + c
   let ι (y : List Bool) : List Bool := delimit y ++ List.replicate (padLen y) false
@@ -266,8 +265,7 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
     simp only [ι, List.length_append, List.length_replicate]
   have hmem_iff (y : List Bool) : ι y ∈ BA ↔ y ∈ A := by
     simp only [BA, Set.mem_ofPred_eq, ι, undelimit_delimit_append]
-    exact (hc y _ (by
-      simp only [encBits_apply, List.length_append, List.length_replicate, padLen]; omega)).symm
+    exact (hc y _ (by enc_len [padLen])).symm
   have hind (y : List Bool) : indicator BA (ι y) = indicator A y := by
     by_cases hy : y ∈ A <;> simp [indicator, hy, hmem_iff y]
   rw [show A = {y | indicator A y = true} from Set.ext (indicator_eq_iff.mp rfl)]

@@ -899,11 +899,10 @@ private theorem isPPTOn_vesOpacityRun (P : PairingGroupFamily)
       (fun p => 4 * (encBits p.2).length + 2 * (cS * ((EC p.1).length + 1) ^ dS) + 3) := by
     have hL : PolyBounded (fun p : VESOpacityCaller P × List Bool => (encProd EC encBits p).length)
         (fun p => (EC p.1).length) :=
-      PolyBounded.of_forall_le 1 1 fun p => by simp only [length_encProd, pow_one, one_mul]; omega
+      PolyBounded.of_forall_le 1 1 fun p => by enc_len [pow_one, one_mul]
     have hw : PolyBounded (fun p : VESOpacityCaller P × List Bool => (encProd EC encBits p).length)
         (fun p => (encBits p.2).length) :=
-      PolyBounded.of_forall_le 1 1 fun p => by
-        simp only [length_encProd, encBits_apply, pow_one, one_mul]; omega
+      PolyBounded.of_forall_le 1 1 fun p => by enc_len [pow_one, one_mul]
     exact (((PolyBounded.const 4).mul hw).add
       ((PolyBounded.const 2).mul ((PolyBounded.const cS).mul
         ((hL.add (PolyBounded.const 1)).pow dS)))).add (PolyBounded.const 3)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PackedLane
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Bounded-Depth Character Trie Buffer (`BufTrie`) for Deamortized Salt Collisions
@@ -520,8 +521,7 @@ private theorem BufTrieInv.allocStep {cTab bChar cur ch off : ℕ} {tr : BufTrie
       rw [Function.update_of_ne (Nat.ne_of_lt hcur), hdep]
       exact ⟨hcur, hch, rfl, hoff, by simp⟩
     · obtain ⟨hp_lt, hc_lt, hd_eq, hd_le, hchild_eq⟩ := hinv.edge w hw1 (by omega)
-      simp only [Function.update_of_ne hw_eq,
-        Function.update_of_ne (by omega : tr.nodeParent w ≠ u)]
+      update_simp
       exact ⟨hp_lt, hc_lt, hd_eq, hd_le,
         by change tr'.trieChild (tr.nodeParent w) (tr.nodeChar w) = w
            rw [hmono _ _ (by omega), hchild_eq]⟩
@@ -535,8 +535,7 @@ private theorem BufTrieInv.allocStep {cTab bChar cur ch off : ℕ} {tr : BufTrie
     · rw [Function.update_update_apply_of_ne hvc]
       refine ⟨fun hnz => ?_, fun ⟨h1, _⟩ => by omega⟩
       obtain ⟨h1, h2, h3, h4⟩ := (hinv.iff v c).mp hnz
-      have hne_u : tr.trieChild v c ≠ u := Nat.ne_of_lt h2
-      rw [Function.update_of_ne hne_u, Function.update_of_ne hne_u]
+      update_simp
       exact ⟨h1, by omega, h3, h4⟩
   · intro w hw_lt hnz
     dsimp only [tr', depth'] at hw_lt hnz ⊢

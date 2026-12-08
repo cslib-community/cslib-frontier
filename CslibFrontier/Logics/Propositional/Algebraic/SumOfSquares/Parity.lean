@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Order.Ring.Defs
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -133,10 +134,8 @@ private theorem prod_X_eq_monomial (S : Finset σ) :
 /-- The polynomial of an equation with `k` variables has total degree at most `k`. -/
 theorem totalDegree_parityPoly_le (S : Finset σ) (b : Bool) :
     (parityPoly R S b).totalDegree ≤ #S := by
-  refine (totalDegree_sub _ _).trans (max_le ?_ (by rw [totalDegree_C]; exact Nat.zero_le _))
-  refine (totalDegree_finsetProd _ _).trans ?_
-  rw [card_eq_sum_ones]
-  exact sum_le_sum fun i _ => (totalDegree_monomial_le (single i 1) (1 : R)).trans (by simp)
+  unfold parityPoly
+  total_degree
 
 /-- Over a nontrivial ring, the polynomial of an equation with `k` variables has total degree
 exactly `k`. -/

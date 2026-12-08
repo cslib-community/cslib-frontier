@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational oracle codecs and typed-to-word simulation
@@ -302,41 +299,13 @@ theorem IsOraclePPTOn.wordOracle_state
       (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => c.wordOracle (typed caller) request state) := by
   have : Finite External := htyped.finite_operations
-  let EIn := encHandlerCall input opEncoding stateEncoding
-  let EOut := encProd encBits stateEncoding
-  have hcaller : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.1) EIn input := by
-    dsimp only [EIn, encHandlerCall]; fun_prop
-  have hreq : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.2.1) EIn (encProd opEncoding encBits) := by
-    dsimp only [EIn, encHandlerCall]; fun_prop
-  have hstate : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.2.2) EIn stateEncoding := by
-    dsimp only [EIn, encHandlerCall]; fun_prop
-  have hopt : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => c.decodeQuery x.2.1)
-      EIn (encSilentOption queryEncoding) := hdecode.comp hreq
-  have hgetQ : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).getD defaultQuery)
-      EIn queryEncoding := by fun_prop
-  have hcall : IsOraclePPTOn EIn (encProd replyEncoding stateEncoding)
+  refine (by realize_ppt : IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
+      (encProd encBits stateEncoding)
       (fun x : Caller × (Op × List Bool) × State =>
-        typed x.1 ((c.decodeQuery x.2.1).getD defaultQuery) x.2.2) :=
-    htyped.preprocess (hcaller.prod (hgetQ.prod hstate))
-  have hpost : ComputableInPolyTime
-      (fun p : (Caller × (Op × List Bool) × State) × (R × State) =>
-        (c.encodeReply ((c.decodeQuery p.1.2.1).getD defaultQuery) p.2.1, p.2.2))
-      (encProd EIn (encProd replyEncoding stateEncoding)) EOut := by
-    fun_prop
-  refine (IsOraclePPTOn.cond
-    (condition := fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).isSome)
-    (by fun_prop)
-    (hcall.map_with
-      (f := fun x res => (c.encodeReply ((c.decodeQuery x.2.1).getD defaultQuery) res.1, res.2))
-      hpost)
-    (ComputableInPolyTime.isOraclePPTOn
-      (f := fun ⟨_caller, _req, state⟩ => (([] : List Bool), state))
-      (by fun_prop))).congr ?_
+        if (c.decodeQuery x.2.1).isSome then
+          (fun res => (c.encodeReply ((c.decodeQuery x.2.1).getD defaultQuery) res.1, res.2)) <$>
+            typed x.1 ((c.decodeQuery x.2.1).getD defaultQuery) x.2.2
+        else pure ([], x.2.2))).congr ?_
   rintro ⟨caller, request, state⟩ ExtState oracle ext
   refine congrArg (fun p => ProbOracleComp.runWith oracle p ext) ?_
   dsimp only [OracleCodec.wordOracle]

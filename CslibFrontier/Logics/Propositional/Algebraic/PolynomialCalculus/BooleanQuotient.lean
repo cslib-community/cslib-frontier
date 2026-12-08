@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomial calculus on the Boolean cube
@@ -261,9 +261,7 @@ theorem exists_mem_derivable_of_mem_cubeDerivable (hG : ∀ g ∈ G, g.totalDegr
     replace hpd := (mem_restrictTotalDegree _ _ _).1 hpd
     obtain ⟨q, hq, hqg⟩ := mem_lowDegree_iff_exists_totalDegree_le.1 hfd
     refine ⟨q, ⟨?_, (mem_restrictTotalDegree _ _ _).2 hq⟩, hqg⟩
-    have hXp : (X i * p).totalDegree ≤ k + 1 := (totalDegree_mul _ _).trans <| by
-      have := totalDegree_X_le (R := R) i
-      omega
+    have hXp : (X i * p).totalDegree ≤ k + 1 := by total_degree
     exact mem_derivable_of_evalCubeHom_eq (X_mul_mem_derivable hp hXp) hXp (hq.trans k.le_succ)
       (hqg.trans (evalCubeHom_X_mul i p).symm)
 

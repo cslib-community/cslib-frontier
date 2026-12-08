@@ -20,6 +20,7 @@ import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Pow
@@ -215,16 +216,9 @@ theorem exists_largeField_density_le {F : Type*} [Field F] [Fintype F] [Decidabl
   let i0 : Fin n := ⟨0, hn⟩
   let polyOf : Finset F → MvPolynomial (Fin n) F :=
     fun S => ∏ c ∈ S, (MvPolynomial.X i0 - MvPolynomial.C c)
-  have hdeg : ∀ S : Finset F, (polyOf S).totalDegree ≤ S.card := by
-    intro S
-    refine (MvPolynomial.totalDegree_finsetProd S _).trans ?_
-    calc ∑ c ∈ S, (MvPolynomial.X i0 - MvPolynomial.C c : MvPolynomial (Fin n) F).totalDegree
-        ≤ ∑ _c ∈ S, 1 := by
-          refine sum_le_sum fun c _ => ?_
-          refine (MvPolynomial.totalDegree_sub _ _).trans (max_le ?_ ?_)
-          · exact (MvPolynomial.totalDegree_X i0).le
-          · simp
-      _ = S.card := by simp
+  have hdeg : ∀ S : Finset F, (polyOf S).totalDegree ≤ S.card := fun S => by
+    dsimp only [polyOf]
+    total_degree
   have hne : ∀ S : Finset F, polyOf S ≠ 0 := by
     intro S
     refine Finset.prod_ne_zero_iff.2 fun c _ h0 => ?_
@@ -1163,11 +1157,8 @@ private theorem card_filter_eval_linearSpan_ne_zero_ge {F : Type*} [Field F] [Fi
     congr 2
     funext i
     simp [mul_comm]
-  have hQy_deg : Qy.totalDegree ≤ d := by
-    refine (MvPolynomial.totalDegree_aeval_le (fun i => ?_) P).trans hP
-    refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun j _ => ?_)
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    simpa only [MvPolynomial.totalDegree_C, zero_add] using (MvPolynomial.totalDegree_X j).le
+  have hQy_deg : Qy.totalDegree ≤ d :=
+    (MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) P).trans hP
   have hQy_ne : Qy ≠ 0 := by
     intro h0
     have hev0 := iterState_mvStep_eval_zero_of_subspace_zero P aseq 0 fun S => by

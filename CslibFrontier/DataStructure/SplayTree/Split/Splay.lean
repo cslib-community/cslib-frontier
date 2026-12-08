@@ -245,7 +245,8 @@ private theorem component_step {H : History n} {now : ℕ} {dom : Fin n → Prop
   have card : (markedSearchRow s).marks.card = s.path.length :=
     (List.toFinset_card_of_nodup pn).trans (List.length_map _)
   have balance := search_step_balance s now (old ▸ h.valid) pn
-  rw [shape, Stamped.potential, old] at balance
+  rw [shape, old] at balance
+  simp only [Stamped.potential, Stamped.treeFlagSum] at balance ⊢
   refine ⟨markedSearchRow s, l, r, focus, ?_, ?_,
     search_step_facts_of_closed h.ordered h.closed h.valid h.dates hl, by omega, cl, cr⟩
   · intro y hy

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Tactic.EncLen
@@ -157,23 +158,25 @@ variable {α : Type}
 
 /-- The state of the loop over the codes: the input, the current code, the code of the best reply
 so far and its value. -/
-private abbrev BestState (α : Type) := (α × History × List Bool) × List Bool × List Bool × ℕ
+private structure BestState (α : Type) where
+  /-- The input of the best-reply computation, in the state of the loop. -/
+  query : α × History × List Bool
+  /-- The current code of the state of the loop. -/
+  code : List Bool
+  /-- The code of the best reply so far, in the state of the loop. -/
+  bestCode : List Bool
+  /-- The value of the best reply so far, in the state of the loop. -/
+  bestValue : ℕ
 
-/-- The input of the best-reply computation, in the state of the loop. -/
-private abbrev BestState.query (s : BestState α) : α × History × List Bool := s.1
+private instance [Inhabited α] : Inhabited (BestState α) := ⟨⟨default, [], [], 0⟩⟩
 
-/-- The current code of the state of the loop. -/
-private abbrev BestState.code (s : BestState α) : List Bool := s.2.1
-
-/-- The code of the best reply so far, in the state of the loop. -/
-private abbrev BestState.bestCode (s : BestState α) : List Bool := s.2.2.1
-
-/-- The value of the best reply so far, in the state of the loop. -/
-private abbrev BestState.bestValue (s : BestState α) : ℕ := s.2.2.2
-
-/-- States of the loop, encoded by their fields. -/
-private abbrev encBestState (enc : α ↪ List Bool) : BestState α ↪ List Bool :=
-  encProd (encReplyInput enc) (encProd encBits (encProd encBits encNat))
+/-- States of the loop, encoded by their fields `(query, code, bestCode, bestValue)` in field order
+as `encProd (encReplyInput enc) (encProd encBits (encProd encBits encNat))`. -/
+private enc_structure encBestState (enc : α ↪ List Bool) : BestState α where
+  query : (encReplyInput enc),
+  code : encBits,
+  bestCode : encBits,
+  bestValue : encNat
 
 variable (enc : α ↪ List Bool) {k : ℕ} {Control : Type}
   (M : MultiTapePTM k Bool Control Unit) (fuel : α → ℕ)
@@ -183,14 +186,14 @@ keep the best code so far unless the new value is larger, and move to the next c
 private def bestStep (s : BestState α) : BestState α :=
   if decide (s.bestValue < evalFrom enc M fuel
       (s.query.1, s.query.2.1 ++ [(s.query.2.2, decodeWord s.code)])) then
-    (s.query, BitString.increment s.code, s.code,
+    ⟨s.query, BitString.increment s.code, s.code,
       evalFrom enc M fuel
-        (s.query.1, s.query.2.1 ++ [(s.query.2.2, decodeWord s.code)]))
-  else (s.query, BitString.increment s.code, s.bestCode, s.bestValue)
+        (s.query.1, s.query.2.1 ++ [(s.query.2.2, decodeWord s.code)])⟩
+  else ⟨s.query, BitString.increment s.code, s.bestCode, s.bestValue⟩
 
 /-- The start of the loop: the first code, which is the best so far, with value `0`. -/
 private def bestInit (p : α × History × List Bool) : BestState α :=
-  (p, firstCode (fuel p.1), firstCode (fuel p.1), 0)
+  ⟨p, firstCode (fuel p.1), firstCode (fuel p.1), 0⟩
 
 /-- The result of the loop: the word of the best code after all the codes. -/
 private def bestReplyEval (p : α × History × List Bool) : List Bool :=
@@ -205,9 +208,9 @@ private noncomputable def bestF (p : α × History × List Bool) (j : ℕ) : ℕ
 earlier ones. -/
 private theorem iterate_bestStep (p : α × History × List Bool) (j : ℕ) :
     (bestStep enc M fuel)^[j] (bestInit fuel p) =
-      (p, BitString.increment^[j] (firstCode (fuel p.1)),
+      ⟨p, BitString.increment^[j] (firstCode (fuel p.1)),
         BitString.increment^[(firstArgmax (bestF enc M fuel p) j).1] (firstCode (fuel p.1)),
-        (firstArgmax (bestF enc M fuel p) j).2) := by
+        (firstArgmax (bestF enc M fuel p) j).2⟩ := by
   induction j with
   | zero => rfl
   | succ j ih =>
@@ -237,29 +240,27 @@ private theorem computableInPolySpace_bestReplyEval [Finite Control] [Inhabited 
       (encReplyInput enc) encUnary := hfuel.comp (fst _ _)
   have hdec := computableInPolyTime_decodeWord
   have hval : ComputableInPolySpace (fun s : BestState α =>
-      evalFrom enc M fuel (s.1.1, s.1.2.1 ++ [(s.1.2.2, decodeWord s.2.1)]))
+      evalFrom enc M fuel (s.query.1, s.query.2.1 ++ [(s.query.2.2, decodeWord s.code)]))
       (encBestState enc) encNat := by
     refine (computableInPolySpace_evalFrom M hfuel).comp (ComputableInPolySpace.of_polyTime ?_)
     fun_prop
-  have hv : ComputableInPolyTime (fun s : BestState α => s.2.2.2) (encBestState enc) encNat := by
-    fun_prop
+  have hv := encBestState_bestValue_polyTime enc (id' (encIn := encBestState enc))
   have hcond := (ComputableInPolySpace.of_polyTime binary_lt).comp
     ((ComputableInPolySpace.of_polyTime hv).prod hval)
-  have hs1 : ComputableInPolyTime (fun s : BestState α => s.1) (encBestState enc)
-      (encReplyInput enc) := by fun_prop
-  have hu : ComputableInPolyTime (fun s : BestState α => s.2.1) (encBestState enc) encBits := by
-    fun_prop
-  have hinc : ComputableInPolyTime (fun s : BestState α => BitString.increment s.2.1)
-      (encBestState enc) encBits := ComputableInPolyTime.increment.comp hu
+  have hs1 := encBestState_query_polyTime enc (id' (encIn := encBestState enc))
+  have hu := encBestState_code_polyTime enc (id' (encIn := encBestState enc))
+  have hinc := ComputableInPolyTime.increment.comp hu
   have hB : ComputableInPolyTime (fun s : BestState α =>
-      (s.1, BitString.increment s.2.1, s.2.2.1, s.2.2.2)) (encBestState enc)
-      (encBestState enc) := by
+      (⟨s.query, BitString.increment s.code, s.bestCode, s.bestValue⟩ : BestState α))
+      (encBestState enc) (encBestState enc) := by
     fun_prop
   have hstep : ComputableInPolySpace (bestStep enc M fuel) (encBestState enc)
       (encBestState enc) :=
     (ComputableInPolySpace.ite hcond
-      ((ComputableInPolySpace.of_polyTime hs1).prod ((ComputableInPolySpace.of_polyTime hinc).prod
-        ((ComputableInPolySpace.of_polyTime hu).prod hval)))
+      ((ComputableInPolySpace.of_polyTime (encIn := encBestStateFields enc)
+          (f := fun t => (⟨t.1, t.2.1, t.2.2.1, t.2.2.2⟩ : BestState α)) (by fun_prop)).comp
+        ((ComputableInPolySpace.of_polyTime hs1).prod ((ComputableInPolySpace.of_polyTime hinc).prod
+          ((ComputableInPolySpace.of_polyTime hu).prod hval))))
       (ComputableInPolySpace.of_polyTime hB)).congr fun s => rfl
   have hn : ComputableInPolyTime (fun p : α × History × List Bool => codeCount (fuel p.1))
       (encReplyInput enc) encNat := by
@@ -269,9 +270,9 @@ private theorem computableInPolySpace_bestReplyEval [Finite Control] [Inhabited 
     unfold bestInit
     fun_prop
   have hL (q : α × History × List Bool) (a b : List Bool) (v : ℕ) :
-      (encBestState enc (q, a, b, v)).length = 2 * (encReplyInput enc q).length + 1 +
+      (encBestState enc ⟨q, a, b, v⟩).length = 2 * (encReplyInput enc q).length + 1 +
         (2 * a.length + 1 + (2 * b.length + 1 + (encNat v).length)) := by
-    simp only [length_encProd, encBits_apply]
+    simp only [encBestState_apply, length_encProd, encBits_apply]
   have hit := ComputableInPolySpace.iterate hn (ComputableInPolySpace.of_polyTime hinit) hstep
     (B := fun p => 2 * (encReplyInput enc p).length + 5 * fuel p.1 + 8)
     (by growth_poly) (fun p j _ => by
@@ -289,8 +290,7 @@ private theorem computableInPolySpace_bestReplyEval [Finite Control] [Inhabited 
       have hv' := length_encNat_le_of_le_two_pow hvle
       rw [hlen, hlen]
       lia)
-  have hproj : ComputableInPolyTime (fun s : BestState α => s.2.2.1) (encBestState enc)
-      encBits := by fun_prop
+  have hproj := encBestState_bestCode_polyTime enc (id' (encIn := encBestState enc))
   exact ((ComputableInPolySpace.of_polyTime hdec).comp
     ((ComputableInPolySpace.of_polyTime hproj).comp hit)).congr fun p => rfl
 

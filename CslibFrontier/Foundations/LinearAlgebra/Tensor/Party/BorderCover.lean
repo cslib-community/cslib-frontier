@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Algebra.Polynomial.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.RingTheory.PowerSeries.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -289,10 +289,9 @@ private theorem le_of_pow_le_poly {x B C : ℝ} (a : ℕ) (hB : 0 ≤ B)
     rw [div_pow, mul_div_assoc', le_div_iff₀ (pow_pos hx N), one_mul]
     exact h N
   have h2 : C * ((N : ℝ) + 1) ^ a * (B / x) ^ N ≤ C * 2 ^ a * ((N : ℝ) ^ a * (B / x) ^ N) := by
-    have hN' : (1 : ℝ) ≤ N := by exact_mod_cast hN1
     rw [← mul_assoc, mul_assoc C (2 ^ a) _, ← mul_pow]
     gcongr
-    linarith
+    cast_linarith
   linarith
 
 /-- The N-th power of the value at t is at most the number of types times the
@@ -387,9 +386,7 @@ theorem SpectralPoint.apply_le_of_borderCoveredBy (F : SpectralPoint K I)
   · refine le_of_pow_le_poly (C := ((D : ℝ) + 1) ^ Fintype.card I)
       (Fintype.card κ + Fintype.card I) hB fun N => ?_
     refine (pow_le_few F π t ht h hM N).trans (mul_le_mul_of_nonneg_right ?_ (by positivity))
-    have h2 : ((N * D : ℕ) : ℝ) + 1 ≤ ((D : ℝ) + 1) * ((N : ℝ) + 1) := by
-      push_cast
-      nlinarith [Nat.cast_nonneg (α := ℝ) N, Nat.cast_nonneg (α := ℝ) D]
+    have h2 : ((N * D : ℕ) : ℝ) + 1 ≤ ((D : ℝ) + 1) * ((N : ℝ) + 1) := by cast_nlinarith
     calc _ ≤ ((N : ℝ) + 1) ^ Fintype.card κ *
           (((D : ℝ) + 1) * ((N : ℝ) + 1)) ^ Fintype.card I := by gcongr
       _ = _ := by rw [mul_pow, pow_add]; ring

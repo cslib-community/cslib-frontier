@@ -18,10 +18,10 @@ import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Sym.Card
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -448,9 +448,7 @@ private theorem binomialRandom_real_sum_degreeInto_bad_le [Finite V] (p : I)
   have hcard_le : (#(A \ K) : ℝ) ≤ (#A : ℝ) := by
     exact_mod_cast Finset.card_le_card Finset.sdiff_subset
   have hcard_ge : (1 - η / 4) * (#A : ℝ) ≤ (#(A \ K) : ℝ) := by
-    have hreal : (#A : ℝ) ≤ (#(A \ K) : ℝ) + (#K : ℝ) := by
-      exact_mod_cast Finset.card_le_card_sdiff_add_card (s := A) (t := K)
-    linarith
+    cast_linarith [Finset.card_le_card_sdiff_add_card (s := A) (t := K)]
   -- Lower tail via `e(K, A \ K)`.
   have hlow : G(V, p).real {G | ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ) ≤
       (1 - η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ))} ≤
@@ -507,11 +505,8 @@ private theorem binomialRandom_real_sum_degreeInto_bad_le [Finite V] (p : I)
     have hE₂ : G(V, p).real E₂ ≤ Real.exp (-(η ^ 2 * (#K : ℝ) * (#A : ℝ) * (p : ℝ) / 24)) := by
       have hμ₂ : (#(internalPairs K) : ℝ) * (p : ℝ) ≤
           η / 8 * ((#K : ℝ) * (#A : ℝ) * (p : ℝ)) := by
-        have hci : 2 * (#(internalPairs K) : ℝ) ≤ (#K : ℝ) * (#K : ℝ) := by
-          exact_mod_cast card_internalPairs_le K
-        have hkk : (#K : ℝ) * (#K : ℝ) ≤ η / 4 * ((#K : ℝ) * (#A : ℝ)) := by
-          nlinarith [show (0 : ℝ) ≤ (#K : ℝ) by positivity]
-        nlinarith
+        have hkk : (#K : ℝ) * (#K : ℝ) ≤ η / 4 * ((#K : ℝ) * (#A : ℝ)) := by cast_nlinarith
+        cast_nlinarith [card_internalPairs_le K]
       refine (binomialRandom_real_edgeCount_ge_one_add_mul_of_le_one p (internalPairs K)
         (fun _ => not_isDiag_of_mem_internalPairs) hμ₂ (δ := 1) zero_le_one le_rfl).trans ?_
       rw [Real.exp_le_exp, neg_le_neg_iff]
@@ -589,9 +584,8 @@ theorem binomialRandom_real_exists_many_badDegree_le [Fintype V] (p : I) {η : �
     have hA' : a₀ ≤ #A := (Finset.mem_filter.1 hA).2
     have hK' : #K = k := (Finset.mem_powersetCard.1 hK).2
     have hKA : 4 * (#K : ℝ) ≤ η * (#A : ℝ) := by
-      have hA_real : (a₀ : ℝ) ≤ (#A : ℝ) := by exact_mod_cast hA'
       rw [hK']
-      nlinarith
+      cast_nlinarith
     refine (binomialRandom_real_sum_degreeInto_bad_le p K A hη0 hη1 hKA).trans ?_
     rw [hK']
     gcongr
@@ -696,7 +690,7 @@ theorem binomialRandom_real_exists_large_nonNeighborhood_le [Fintype V]
       _ = (Real.exp (Real.log (Real.exp 1 / δ))) ^ t := by rw [Real.exp_log (by positivity)]
       _ = Real.exp ((t : ℝ) * Real.log (Real.exp 1 / δ)) := by rw [← Real.exp_natCast_mul]
   have h3 : (1 - (p : ℝ)) ^ (u * t) ≤ Real.exp (-((u : ℝ) * (t : ℝ) * (p : ℝ))) :=
-    Real.one_sub_pow_le_exp (unitInterval.le_one p) (by push_cast; linarith)
+    Real.one_sub_pow_le_exp (unitInterval.le_one p) (by cast_linarith)
   calc (n.choose u : ℝ) * (n.choose t : ℝ) * (1 - (p : ℝ)) ^ (u * t)
       ≤ Real.exp ((u : ℝ) * Real.log n) * Real.exp ((t : ℝ) * Real.log (Real.exp 1 / δ)) *
           Real.exp (-((u : ℝ) * (t : ℝ) * (p : ℝ))) := by
@@ -715,8 +709,7 @@ theorem binomialRandom_real_exists_large_nonNeighborhood_le [Fintype V]
             linarith
           linarith
         have hterm1 : (u : ℝ) * Real.log n ≤ (u : ℝ) * (t : ℝ) * (p : ℝ) / 3 := by
-          have := mul_le_mul_of_nonneg_left hpt (Nat.cast_nonneg u)
-          linarith
+          cast_nlinarith
         have hterm2 : (t : ℝ) * Real.log (Real.exp 1 / δ) ≤ (u : ℝ) * (t : ℝ) * (p : ℝ) / 3 := by
           have := mul_le_mul_of_nonneg_left (hClog.trans hCu) ht_pos.le
           linarith

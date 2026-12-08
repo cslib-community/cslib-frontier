@@ -94,7 +94,7 @@ private theorem length_encCore_growth {s s' : CorePKEState} {inCap outCap encCap
     · obtain ⟨hpk, hm⟩ := hs'.p1_len pk' m h
       have : (encSilentOption (encProd encBits encBits) (some (pk', m))).length =
           (encProd encBits encBits (pk', m)).length + 1 := rfl
-      rw [this, length_encProd]; simp only [encBits_apply]; omega
+      enc_len [this]
   have hr0 := hs'.r0_len; have hr1 := hs'.r1_len; omega
 
 private theorem length_encOption_ready0_pk (w : List Bool) :
@@ -120,9 +120,7 @@ private theorem length_encPKETable_insert (tbl : List (List Bool × List Bool))
       (encPKETable tbl).length + (4 * c.length + 2 * m.length + 5) := by
   unfold insertTableIfAbsent; split_ifs
   · omega
-  · simp only [encPKETable, encList_cons, List.length_append, length_delimit, length_encProd,
-      encBits_apply]
-    omega
+  · enc_len [encPKETable]
 
 private theorem coreBound_setReady0 {inC outC : ℕ} {s : CorePKEState} (hs : CoreBound inC outC s)
     (r0' : PKEReady0) (ki' : Bool)
@@ -194,7 +192,7 @@ private theorem corePartyStep_bound {inC outC : ℕ} {s : CorePKEState} (hs : Co
       have hpm : pk'.length ≤ inC ∧ m.length ≤ inC := by
         have h1 : (pkeInputPort.query (.encrypt pk' m)).length =
             (encProd encBits encBits (pk', m)).length + 2 := rfl
-        rw [length_encProd] at h1; simp only [encBits_apply] at h1; omega
+        enc_len at h1
       simp only [corePartyStep, one_ne_zero, ↓reduceIte]; split_ifs
       · exact ⟨{ hs with p1_len := fun _ _ h => (by cases h; exact hpm) },
           by rw [hNoneLen]; omega, rfl, rfl⟩

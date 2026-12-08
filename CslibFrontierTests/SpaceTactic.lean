@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner
 
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 open Turing.MultiTapeTM
@@ -35,6 +36,29 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ℕ}
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {o : α → Option ℕ}
     (ho : ComputableInSpace o enc (encOption encNat) S) :
     ComputableInSpace (fun a => (o a).isNone) enc encBool S := by space
+
+-- Tagged sum injections (`InSpace.Sum`) compose under bare `space`.
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ℕ}
+    (hf : ComputableInSpace f enc encNat S) :
+    ComputableInSpace (fun a => (Sum.inl (f a + 1) : ℕ ⊕ Bool))
+      enc (encSum encNat encBool) S := by space
+
+-- Fixed-family coordinate projection (`InSpace.Pi.pi_apply`) composes under `space`.
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → Fin 3 → ℕ}
+    (hf : ComputableInSpace f enc (encPi encNat) S) (i : Fin 3) :
+    ComputableInSpace (fun a => f a i + 1) enc encNat S := by space
+
+-- Negative regressions: neither `Sum.inl` nor `pi_apply` invents an input-length allowance.
+example (_S : ℕ → ℕ) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun n : ℕ => (Sum.inl n : ℕ ⊕ Bool))
+        encNat (encSum encNat encBool) _S := by space
+  trivial
+
+example (_S : (Fin 3 → ℕ) → ℕ) (_i : Fin 3) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun f : Fin 3 → ℕ => f _i) (encPi encNat) encNat _S := by space
+  trivial
 
 -- The same certificate preparation as `polytime` exposes fields and encoding `let`s.
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}

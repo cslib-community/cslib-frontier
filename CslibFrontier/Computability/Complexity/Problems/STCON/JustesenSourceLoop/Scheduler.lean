@@ -115,19 +115,32 @@ noncomputable def justesenSeedSchedulerFor {k : ℕ} {State : Type} [Fintype Sta
     (fun request => justesenSourceLoopEntryOfRequest request field) SourceRoundLoop.reply
 
 /-- The scheduler retains the prepared field alongside its existing state. -/
-abbrev JustesenSeedSchedulerState :=
-  FieldContext × SeedSchedulerMachine.State JustesenSourceLoopState
+structure JustesenSeedSchedulerState where
+  /-- Prepared finite-field context retained for the current input word. -/
+  field : FieldContext
+  /-- Underlying seed-scheduler machine state. -/
+  state : SeedSchedulerMachine.State JustesenSourceLoopState
 
-/-- Frame the retained field before the scheduler state. -/
-def encJustesenSeedSchedulerState : JustesenSeedSchedulerState ↪ List Bool :=
-  encProd encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
+/-- Encoding of `JustesenSeedSchedulerState`, framing the retained `field` (`encFieldContext`)
+before the scheduler `state` (`SeedSchedulerMachine.encState encJustesenSourceLoopState`). -/
+enc_structure encJustesenSeedSchedulerState : JustesenSeedSchedulerState where
+  field : encFieldContext,
+  state : (SeedSchedulerMachine.encState encJustesenSourceLoopState)
+
+private def justesenSeedSchedulerStateEquiv :
+    JustesenSeedSchedulerState ≃
+      FieldContext × SeedSchedulerMachine.State JustesenSourceLoopState where
+  toFun s := (s.field, s.state)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
 
 /-- One query machine for every prepared field and setup. Re-entry supplies the data for
 the actual input word. -/
 noncomputable def justesenSeedScheduler {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     NondeterministicQueryMachine JustesenSeedSchedulerState :=
-  NondeterministicQueryMachine.retain (Equiv.refl _)
+  NondeterministicQueryMachine.retain justesenSeedSchedulerStateEquiv
     (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c []))
     (configurationFieldContext ntm c [])
 
@@ -148,7 +161,7 @@ theorem justesenSeedScheduler_observations_inSpace {k : ℕ} {State : Type} [Fin
   obtain ⟨hq, hh, _, ha⟩ := SeedSchedulerMachine.observations_inSpace
     encJustesenSourceLoopState setup (justesenSeedSchedulerScan ntm c)
     (fun request => justesenSourceLoopEntryOfRequest request field) SourceRoundLoop.reply hscan
-  have hstate := snd encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
+  have hstate := encJustesenSeedSchedulerState_state_budget (budget_id (enc := E) (.refl _))
   refine ⟨(budget_comp_linear hq hstate).of_enc_eq ?_,
     (budget_comp_linear hh hstate).of_enc_eq ?_, (budget_comp_linear ha hstate).of_enc_eq ?_⟩ <;>
     rintro ⟨retained, state⟩ <;>
@@ -170,7 +183,6 @@ theorem justesenSeedScheduler_next_inSpace {k : ℕ} {State : Type} [Fintype Sta
       (fun p => (E p).length) := by
   let setup := configurationSeedSearchSetup ntm c []
   let scan := justesenSeedSchedulerScan ntm c
-  let encState := SeedSchedulerMachine.encState encJustesenSourceLoopState
   have hstart := justesenSourceLoopEntryOfRequest_budget
     (fst encSeedScanRequest encFieldContext) (snd encSeedScanRequest encFieldContext)
   obtain ⟨_, hnext, hhalt, hreply⟩ := justesenSourceLoop_parts_inSpace ntm c
@@ -179,18 +191,18 @@ theorem justesenSeedScheduler_next_inSpace {k : ℕ} {State : Type} [Fintype Sta
     encJustesenSourceLoopState setup scan (fun p => justesenSourceLoopEntryOfRequest p.1 p.2)
     SourceRoundLoop.reply hstart hhalt hreply hnext
   have hstate := fst encJustesenSeedSchedulerState encReadChoice
-  have hfield := budget_comp_linear (fst encFieldContext encState) hstate
-  have hinner := budget_comp_linear (snd encFieldContext encState) hstate
+  have hfield := encJustesenSeedSchedulerState_field_budget hstate
+  have hinner := encJustesenSeedSchedulerState_state_budget hstate
   have hinput := snd encJustesenSeedSchedulerState encReadChoice
   have hnextInner := budget_comp_linear hstep (budget_prod hinner (budget_prod hfield hinput))
-  exact (budget_prod hfield hnextInner).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
+  exact (encJustesenSeedSchedulerState_mk_budget hfield hnextInner).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 /-- Enter candidate zero with the setup and retained field computed on the original word. -/
 noncomputable def configurationJustesenSeedSchedulerEntry {k : ℕ} {State : Type}
     [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ) (w : List Bool) :
     JustesenSeedSchedulerState :=
   let field := configurationFieldContext ntm c w
-  (field, (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c w) field).init)
+  ⟨field, (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c w) field).init⟩
 
 /-- The fixed scheduler's original-word entry uses logarithmic workspace and charges its
 encoded output, including the retained field. -/
@@ -211,7 +223,7 @@ theorem configurationJustesenSeedSchedulerEntry_inSpace {k : ℕ} {State : Type}
   have hinit := SeedSchedulerMachine.init_withContext_budget encFieldContext
     encJustesenSourceLoopState (justesenSeedSchedulerScan ntm c)
     (fun p => justesenSourceLoopEntryOfRequest p.1 p.2) SourceRoundLoop.reply hstart hsetup hfield
-  exact budget_prod hfield hinit
+  exact encJustesenSeedSchedulerState_mk_budget hfield hinit
 
 /-- Every selector replay from an original-word entry retains the field and agrees with
 the scheduler initialized directly for that word, including rejected replays. -/
@@ -220,18 +232,18 @@ theorem configurationJustesenSeedScheduler_replay {k : ℕ} {State : Type} [Fint
     let field := configurationFieldContext ntm c w
     (justesenSeedScheduler ntm c).replay w bits
       (configurationJustesenSeedSchedulerEntry ntm c w) =
-      (field, (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c w) field).run
-        w bits) := by
+      ⟨field, (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c w) field).run
+        w bits⟩ := by
   intro field
   let empty := configurationSeedSearchSetup ntm c []
   let setup := configurationSeedSearchSetup ntm c w
   let family := justesenSeedSchedulerFor ntm c empty
   let entered := justesenSeedSchedulerFor ntm c setup field
-  let e := Equiv.refl JustesenSeedSchedulerState
+  let e := justesenSeedSchedulerStateEquiv
   change (NondeterministicQueryMachine.retain e family (configurationFieldContext ntm c [])).replay
-    w bits (e.symm (field, entered.init)) = (field, entered.run w bits)
+    w bits (e.symm (field, entered.init)) = e.symm (field, entered.run w bits)
   rw [NondeterministicQueryMachine.replay_retain]
-  exact congrArg (fun M : NondeterministicQueryMachine _ => (field, M.run w bits))
+  exact congrArg (fun M : NondeterministicQueryMachine _ => e.symm (field, M.run w bits))
     (SeedSchedulerMachine.machine_withInit empty setup (justesenSeedSchedulerScan ntm c)
       (fun request => justesenSourceLoopEntryOfRequest request field) SourceRoundLoop.reply)
 
@@ -400,7 +412,7 @@ theorem configurationJustesenSeedScheduler_replay_correct
     let setup := configurationSeedSearchSetup ntm c w
     let M := justesenSeedScheduler ntm c
     let entry := configurationJustesenSeedSchedulerEntry ntm c w
-    let reply := fun bits => SeedSchedulerMachine.reply (M.replay w bits entry).2
+    let reply := fun bits => SeedSchedulerMachine.reply (M.replay w bits entry).state
     ∃ (answer : SeedSchedulerMachine.Answer) (bits : List Bool),
       answer.seed < setup.parameters.search.seedLimit ∧
       (layeredDigraph I).IsMinIsolating (generatedWeight (fun j => answer.seed.testBit j.val)) ∧
@@ -443,7 +455,7 @@ theorem configurationJustesenSeedScheduler_replay_correct
   obtain rfl : answer = some selected := hpack.symm
   have hhalt (trace : List Bool) :
       M.FirstHalting w trace entry ↔ entered.FirstHalting w trace entered.init := by
-    let e := Equiv.refl JustesenSeedSchedulerState
+    let e := justesenSeedSchedulerStateEquiv
     change (NondeterministicQueryMachine.retain e family
       (configurationFieldContext ntm c [])).FirstHalting w trace (e.symm (field, entered.init)) ↔ _
     have hinit : (family field).withInit entered.init = entered :=
@@ -452,7 +464,7 @@ theorem configurationJustesenSeedScheduler_replay_correct
       ← (family field).firstHalting_withInit entered.init, hinit]
   have hreply (trace : List Bool) :
       reply trace = SeedSchedulerMachine.reply (entered.run w trace) :=
-    congrArg (fun s => SeedSchedulerMachine.reply s.2)
+    congrArg (fun s => SeedSchedulerMachine.reply s.state)
       (configurationJustesenSeedScheduler_replay ntm c w trace)
   have hseed : selected.seed < setup.parameters.search.seedLimit :=
     (configurationSeedScheduler_seedLimit ntm c w).symm ▸ result.seed.isLt
@@ -492,14 +504,12 @@ theorem configurationJustesenSeedScheduler_length_run_le_log {k : ℕ} {State : 
     rwa [← hreenter] at h
   have hmachine := SeedSchedulerMachine.length_run_le setup scan start SourceRoundLoop.reply
     encJustesenSourceLoopState w (B * bound) hends.1 hroot hcap bits
-  rw [configurationJustesenSeedScheduler_replay ntm c w bits]
-  change (encProd encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
-    (field, (justesenSeedSchedulerFor ntm c setup field).run w bits)).length ≤ _
-  rw [length_encProd]
+  simp only [configurationJustesenSeedScheduler_replay ntm c w bits,
+    encJustesenSeedSchedulerState_apply, length_encProd]
   have hF : (encFieldContext field).length ≤ F * bound := hfield w
   have hA : (encSeedSearchSetup setup).length ≤ A * bound := hsetup w
   have hconst : 22 ≤ 22 * bound := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  dsimp only [justesenSeedSchedulerFor, scan, start] at hmachine ⊢
+  dsimp only [justesenSeedSchedulerFor, scan, start, field, setup] at hmachine hF hA ⊢
   change _ ≤ (2 * F + 24 * A + B + 22) * bound
   simp only [Nat.add_mul, Nat.mul_assoc]
   omega
@@ -589,15 +599,15 @@ theorem configurationJustesenSeedScheduler_acceptCount {k : ℕ} {State : Type}
   let I := configurationInstance ntm c w
   let M := justesenSeedScheduler ntm c
   let entry := configurationJustesenSeedSchedulerEntry ntm c w
-  let reply (trace : List Bool) := SeedSchedulerMachine.reply (M.replay w trace entry).2
+  let reply (trace : List Bool) := SeedSchedulerMachine.reply (M.replay w trace entry).state
   obtain ⟨answer, bits, _, _, _, hreach, hfirst, hreply, hunique⟩ :=
     configurationJustesenSeedScheduler_replay_correct ntm c w
   have haccept (trace : List Bool) : M.accept (M.replay w trace entry) = true ↔
       ∃ a, reply trace = some (some a) ∧ a.reachable = true := by
     let final := M.replay w trace entry
     exact SeedSchedulerMachine.machine_accept_iff (configurationSeedSearchSetup ntm c [])
-      (justesenSeedSchedulerScan ntm c) (fun r => justesenSourceLoopEntryOfRequest r final.1)
-      SourceRoundLoop.reply final.2
+      (justesenSeedSchedulerScan ntm c) (fun r => justesenSourceLoopEntryOfRequest r final.field)
+      SourceRoundLoop.reply final.state
   have htrace (trace : List Bool) :
       (M.FirstHalting w trace entry ∧ M.accept (M.replay w trace entry) = true) ↔
         trace = bits ∧ I ∈ STCON := by

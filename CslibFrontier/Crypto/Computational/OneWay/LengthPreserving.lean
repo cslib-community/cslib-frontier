@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -67,9 +68,7 @@ def fit (k : ℕ) (word : List Bool) : List Bool :=
 /-- Fitting always produces exactly `k` bits. -/
 @[simp]
 theorem length_fit (k : ℕ) (word : List Bool) : (fit k word).length = k := by
-  simp only [fit, BitString.padWord, List.length_take, List.length_append, length_delimit,
-    List.length_replicate]
-  omega
+  enc_len [fit, BitString.padWord, List.length_take]
 
 /-- Words with `2 |word| + 1 ≤ k` are determined by their fitted form. -/
 theorem word_eq_of_fit_eq {k : ℕ} {word word' : List Bool} (hword : 2 * word.length + 1 ≤ k)
@@ -111,13 +110,8 @@ theorem two_mul_length_reindex_add_one_le {g : List Bool → List Bool} {L : ℕ
     simp only [core, hg, List.take_take, List.length_take, schedule]
     congr 1
     omega
-  have hlen : (OneWayReindex.reindex (schedule L) (core g) x).length = 2 * n + 1 + L n := by
-    change (OneWayReindex.wrappedImage n (core g n (x.take (schedule L n)))).length = _
-    simp only [OneWayReindex.wrappedImage, length_encProd]
-    rw [show (encBits (core g n (x.take (schedule L n)))).length = L n from hcore,
-      show (encUnary n).length = n from List.length_replicate]
-  rw [hlen]
-  omega
+  change 2 * (OneWayReindex.wrappedImage n (core g n (x.take (schedule L n)))).length + 1 ≤ x.length
+  enc_len [OneWayReindex.wrappedImage, hcore]
 
 /-- **Inversion reduction.** At every length `M ≥ m(0)`, an inverter for the length-preserving
 function inverts the reindexed function at least as well once its challenge is fitted into `M`

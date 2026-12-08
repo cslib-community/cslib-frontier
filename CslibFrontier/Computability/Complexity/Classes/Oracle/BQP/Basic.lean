@@ -11,12 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Uniform
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 import CslibFrontier.Computability.Complexity.Classes.QMA.NP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Bounded-error quantum polynomial time relative to a language oracle
@@ -171,16 +167,7 @@ private theorem decodeQueryWord_eq_foldl_reverse (q : List Bool) :
 private theorem computableInPolyTime_decodeQueryStep :
     ComputableInPolyTime (fun p : Option (List Bool) × Bool => decodeQueryStep p.1 p.2)
       (encProd (encOption encBits) encBool) (encOption encBits) := by
-  unfold decodeQueryStep
-  exact ComputableInPolyTime.optionElimWithInput
-    (ComputableInPolyTime.fst (encOption encBits) encBool)
-    ((ComputableInPolyTime.snd (encOption encBits) encBool).ite
-      ((ComputableInPolyTime.optionSome encBits).comp (.const [])) (.const none))
-    ((ComputableInPolyTime.optionSome encBits).comp
-      (ComputableInPolyTime.bitsCons
-        ((ComputableInPolyTime.snd (encOption encBits) encBool).comp
-          (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _)))
+  polytime [decodeQueryStep]
 
 private theorem length_encOption_decodeQueryStep (st : Option (List Bool)) (b : Bool) :
     (encOption encBits (decodeQueryStep st b)).length ≤ (encOption encBits st).length + 1 := by
@@ -201,22 +188,7 @@ private theorem length_encOption_decodeQueryStep (st : Option (List Bool)) (b : 
     (ha : ComputableInPolyTime a encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun c => encodeQueryWord (a c) (w c)) encIn encBits := by
-  have hlt : ComputableInPolyTime (fun c => decide ((w c).length < a c)) encIn encBool :=
-    ComputableInPolyTime.unary_lt.comp
-      ((ComputableInPolyTime.length_bits.comp hw).prod ha)
-  have hpad : ComputableInPolyTime
-      (fun c => List.replicate (a c - 1 - (w c).length) false) encIn encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.unary_sub'
-        (ComputableInPolyTime.unary_sub' ha (.const 1))
-        (ComputableInPolyTime.length_bits.comp hw))
-  have hyes : ComputableInPolyTime
-      (fun c => w c ++ true :: List.replicate (a c - 1 - (w c).length) false) encIn encBits :=
-    ComputableInPolyTime.bitsAppend hw (ComputableInPolyTime.bitsCons (.const true) hpad)
-  have hno : ComputableInPolyTime (fun c => List.replicate (a c) false) encIn encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp ha
-  unfold encodeQueryWord
-  exact ComputableInPolyTime.ite_decide hlt hyes hno
+  polytime [encodeQueryWord]
 
 /-! ### Coherent language-oracle table and execution -/
 
@@ -626,41 +598,31 @@ private def UniformOracleCircuitFamily.toPhaseFamilyEmpty
     dropOracleQueries (F.description 0 ℓ).instructions
   computableInPolyTime_width := by
     open scoped OracleInputSize OracleCircuitDescription in
-    have hd := F.computableInPolyTime_description
-    have hin : ComputableInPolyTime (fun ℓ : ℕ => OracleInputSize.mk 0 ℓ)
-        encUnary encOracleInputSize := by fun_prop
-    exact (by fun_prop : ComputableInPolyTime OracleCircuitDescription.width
-      encOracleCircuitDescription encUnary).comp (hd.comp hin)
+    have _ : ComputableInPolyTime (fun ℓ : ℕ => F.description 0 ℓ)
+        encUnary encOracleCircuitDescription :=
+      F.computableInPolyTime_description.comp (g := fun ℓ => OracleInputSize.mk 0 ℓ) (by polytime)
+    polytime
   computableInPolyTime_gates := by
     open scoped OracleInputSize OracleCircuitDescription in
-    have hd := F.computableInPolyTime_description
-    have hin : ComputableInPolyTime (fun ℓ : ℕ => OracleInputSize.mk 0 ℓ)
-        encUnary encOracleInputSize := by fun_prop
-    have hinst : ComputableInPolyTime (fun ℓ : ℕ => (F.description 0 ℓ).instructions)
-        encUnary (encList encOracleGateCode) :=
-      (by fun_prop : ComputableInPolyTime OracleCircuitDescription.instructions
-        encOracleCircuitDescription (encList encOracleGateCode)).comp (hd.comp hin)
-    have hshift := computableInPolyTime_shiftInputRightCodes
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
+    have _ : ComputableInPolyTime (fun ℓ : ℕ => F.description 0 ℓ)
+        encUnary encOracleCircuitDescription :=
+      F.computableInPolyTime_description.comp (g := fun ℓ => OracleInputSize.mk 0 ℓ) (by polytime)
+    have _ := computableInPolyTime_shiftInputRightCodes
+    have _ : ComputableInPolyTime (fun g : GateCode => (false, g))
+        encGateCode encPhaseGateCode := by polytime [encPhaseGateCode]
     have hopt : ComputableInPolyTime
         (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
         encOracleGateCode (encOption encPhaseGateCode) :=
       ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
-    have hstep : ComputableInPolyTime
+    have _ : ComputableInPolyTime
+        (fun g : OracleGateCode => match g with | .gate c => [c] | .query => [])
+        encOracleGateCode (encList encPhaseGateCode) :=
+      (by polytime : ComputableInPolyTime
         (fun g : OracleGateCode =>
           (match g with | .gate c => some c | .query => none).elim
             ([] : List PhaseGateCode) (fun c => [c]))
-        encOracleGateCode (encList encPhaseGateCode) :=
-      ComputableInPolyTime.optionElimWithInput hopt (.const []) (by fun_prop)
-    have hstep' : ComputableInPolyTime
-        (fun g : OracleGateCode => match g with | .gate c => [c] | .query => [])
-        encOracleGateCode (encList encPhaseGateCode) :=
-      hstep.of_enc_eq fun g => by cases g <;> rfl
-    unfold dropOracleQueries
-    fun_prop
+        encOracleGateCode (encList encPhaseGateCode)).of_enc_eq fun g => by cases g <;> rfl
+    polytime [dropOracleQueries]
   le_width ℓ := by
     have h := (F.wellFormed 0 ℓ).input_le
     change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h

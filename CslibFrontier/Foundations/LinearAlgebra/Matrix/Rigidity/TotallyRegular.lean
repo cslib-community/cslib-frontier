@@ -167,10 +167,8 @@ theorem exists_disjoint_product_of_card_lt (S : Finset (α × β)) {r : ℕ}
   have hNcast : ((m - r : ℕ) : ℝ) * n = N := by exact_mod_cast hN
   rw [hNcast] at hS
   obtain ⟨hSN, hlt⟩ := lt_and_mul_pow_lt hn hS
-  have hK' : (n : ℝ) * (N - #S) ^ (r + 1) ≤ r * N ^ (r + 1) := by
-    rw [← Nat.cast_sub hSN.le]
-    exact_mod_cast hK
-  linarith
+  rw [← Nat.cast_sub hSN.le] at hlt
+  cast_linarith
 
 end Cslib
 

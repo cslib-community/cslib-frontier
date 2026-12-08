@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -2576,8 +2576,7 @@ private theorem multiStep_layerErr_le {g : ℕ} (prog : Program Unbounded.signat
         scale ^ (m + 1) * bad U G_ext st + c₁ * (scale ^ (m + 1) * W U) + scale ^ m * c₂ := by
       rw [← hpow]; ring
     rw [hrew] at hmul
-    push_cast
-    linarith only [h1, hmul, hsc_c₂]
+    cast_linarith only [h1, hmul, hsc_c₂]
 
 open scoped Classical in
 /-- Single-layer unplanted error bound for `multiStep_unplanted_le`. -/

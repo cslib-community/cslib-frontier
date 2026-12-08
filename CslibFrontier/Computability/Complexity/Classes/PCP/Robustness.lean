@@ -17,8 +17,7 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
@@ -351,43 +350,22 @@ variable {V}
 /-- `V.repeatAll k` is polynomial-time whenever `V` is. -/
 theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
     (V.repeatAll k).PolyTime enc := by
+  have _ := hV.coins
+  have _ := hV.queries
+  have _ := hV.verdict
   have hwidth : ComputableInPolyTime (fun p : α × List Bool => V.repeatRowWidth p.1 p.2)
-      (encProd enc encBits) encUnary :=
-    ComputableInPolyTime.unary_min.comp
-      ((ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd enc encBits)).prod
-        (hV.coins.comp (ComputableInPolyTime.fst enc encBits)))
+      (encProd enc encBits) encUnary := by polytime [repeatRowWidth]
   have hqueries : ComputableInPolyTime (V.repeatQueries k)
-      (encProd enc encBits) (encList encNat) := by
-    have hp := ComputableInPolyTime.fst (encProd enc encBits) encUnary
-    unfold repeatQueries
-    exact ComputableInPolyTime.flatMapWithInput
-      (.const (encOut := encList encUnary) (List.range k))
-      (hV.queries.comp (hp.fst'.prod
-        (.bitsRowWithInput (hwidth.comp hp) (.snd _ _) hp.snd')))
-  refine { coins := ?_, queries := hqueries, verdict := ?_ }
-  · exact ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const k) hV.coins
-  · have hp := ComputableInPolyTime.fst (encProd (encProd enc encBits) encBits) encUnary
-    have hi := ComputableInPolyTime.snd (encProd (encProd enc encBits) encBits) encUnary
-    have ha := hp.fst'.fst'
-    have hρ := hp.fst'.snd'
-    have hans := hp.snd'
-    have hrow := ComputableInPolyTime.bitsRowWithInput (hwidth.comp hp.fst') hi hρ
-    have hx := ComputableInPolyTime.fst
-      (encProd (encProd (encProd enc encBits) encBits) encUnary) encNat
-    have hmap := ComputableInPolyTime.mapToBitsWithInput
-      (f := fun (x : ((α × List Bool) × List Bool) × ℕ) (addr : ℕ) =>
-        x.1.2.getD ((V.repeatQueries k x.1.1).idxOf addr) false)
-      (hV.queries.comp (ha.prod hrow))
-      ((ComputableInPolyTime.bitsGetD false).comp ((hans.comp hx).prod
-        ((ComputableInPolyTime.idxOf encNat).comp
-          (((hqueries.comp hp.fst').comp hx).prod (.snd _ _)))))
-    simpa only [repeatAll] using ComputableInPolyTime.allWithInput
-      (test := fun (p : (α × List Bool) × List Bool) (i : ℕ) =>
-        V.verdict ((p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2),
-          (V.queries (p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2)).map
-            fun addr => p.2.getD ((V.repeatQueries k p.1).idxOf addr) false))
-      (.const (encOut := encList encUnary) (List.range k))
-      (hV.verdict.comp ((ha.prod hrow).prod hmap))
+      (encProd enc encBits) (encList encNat) :=
+    ComputableInPolyTime.flatMapWithInput (.const (encOut := encList encUnary) (List.range k))
+      (by polytime)
+  refine { coins := by polytime [repeatAll], queries := hqueries, verdict := ?_ }
+  simpa only [repeatAll] using ComputableInPolyTime.allWithInput
+    (test := fun (p : (α × List Bool) × List Bool) (i : ℕ) =>
+      V.verdict ((p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2),
+        (V.queries (p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2)).map
+          fun addr => p.2.getD ((V.repeatQueries k p.1).idxOf addr) false))
+    (.const (encOut := encList encUnary) (List.range k)) (by polytime)
 
 end PCPVerifier
 

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreBound
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -276,14 +277,11 @@ private theorem p1StepBody_growth {E : WordPKEScheme} {C : Finset (Fin 2)}
   · cases htr : coreTrigger pk split req st.core
     · rw [htr, OracleComp.mem_supportWith_map_iff] at hres; rcases hres with ⟨p, hp, rfl⟩
       obtain ⟨hb, hr, hcg⟩ := hStep p hp
-      exact ⟨hb, by simp only [encPKEP1State_apply, length_encProd, hch, length_encList,
-        List.map_cons, List.sum_cons, encBits_apply]; omega⟩
+      exact ⟨hb, by enc_len [encPKEP1State_apply, hch]⟩
     · rw [htr] at hres; cases OracleComp.eq_of_mem_supportWith_pure hres
       dsimp only [coreTrigger] at htr; split_ifs at htr
       have hmLe := (hinv.p1_len _ _ (pending1_of_coreTriggerNoSplit_eq_some htr).1).2
-      exact ⟨hinv, by simp only [encPKEP1State_apply, length_encProd, hch, encSilentOption,
-        Function.Embedding.coeFn_mk, Option.elim_some, Option.elim_none, encBits_apply,
-        List.length_nil, List.length_cons]; omega⟩
+      exact ⟨hinv, by enc_len [encPKEP1State_apply, hch]⟩
   · cases OracleComp.eq_of_mem_supportWith_pure hres; exact ⟨hinv, Nat.le_add_right _ _⟩
 
 private theorem isOraclePPTOn_p1ChooseSplit {E : WordPKEScheme} (hPPT : E.IsPPT)
@@ -378,19 +376,17 @@ private theorem p2StepBody_growth {E : WordPKEScheme} {C : Finset (Fin 2)}
         CoreBound inC outC p.2 ∧ (encPKEP2State ⟨inj, [], p.2⟩).length ≤
           (encPKEP2State ⟨inj, [], core⟩).length + (10 * inC + 8 * outC + 4 * ct.length + 60) := by
       obtain ⟨hb, _, hcg⟩ := hStep p hp
-      exact ⟨hb, by simp only [encPKEP2State_apply, length_encProd]; omega⟩
+      exact ⟨hb, by enc_len [encPKEP2State_apply]⟩
     cases inj <;> simp only [Bool.false_eq_true, ↓reduceIte] at hres
     · cases htr : coreTriggerNoSplit pk req core <;> rw [htr] at hres
       · rcases OracleComp.mem_supportWith_map_iff.mp hres with ⟨p, hp, rfl⟩; exact hstep p hp
       · cases OracleComp.eq_of_mem_supportWith_pure hres
         obtain ⟨hs', hcg⟩ := coreBound_coreInject hinv (c := ct)
           (hinv.p1_len _ _ (pending1_of_coreTriggerNoSplit_eq_some htr).1).2 hct req
-        exact ⟨hs', by simp only [encPKEP2State_apply, length_encProd, encBool_apply,
-          List.length_singleton]; omega⟩
+        exact ⟨hs', by enc_len [encPKEP2State_apply]⟩
     · rcases OracleComp.mem_supportWith_map_iff.mp hres with ⟨p, hp, rfl⟩; exact hstep p hp
   · cases OracleComp.eq_of_mem_supportWith_pure hres
-    exact ⟨hinv, by simp only [encPKEP2State_apply, length_encProd, length_encList, List.map_cons,
-      List.sum_cons]; omega⟩
+    exact ⟨hinv, by enc_len [encPKEP2State_apply]⟩
 
 private theorem isOraclePPTOn_p2Guess {E : WordPKEScheme} (hPPT : E.IsPPT) (hLeak : E.LeakagePPT)
     (C : Finset (Fin 2)) {decBound : ℕ → List Bool → ℕ}
@@ -421,7 +417,7 @@ private theorem isOraclePPTOn_p2Guess {E : WordPKEScheme} (hPPT : E.IsPPT) (hLea
       (by dsimp only [outC, cL]; omega))
     (by have : PolyBounded (fun a => (encP2Caller a).length) cL := PolyBounded.self.mono
           fun ⟨_, _, _⟩ => by
-            simp only [encP2Caller, cL, encPKESavedActive_apply, length_encProd]; omega
+            enc_len [encP2Caller, cL, encPKESavedActive_apply]
         have : PolyBounded (fun a => (encP2Caller a).length) inC := by growth_poly
         have := houtP.comp (g := fun a => ((a.1, a.2.1.pk.length), inC a)) (by dsimp; growth_poly)
         growth_poly)

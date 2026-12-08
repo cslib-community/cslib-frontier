@@ -13,14 +13,9 @@ public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time counting Turing reductions
@@ -149,21 +144,13 @@ private theorem computableInPolyTime_batchNatBitWords (encB : β ↪ List Bool) 
     ComputableInPolyTime (fun p : List β × ℕ => batchNatBitWords encB p.1 p.2)
       (encProd (encList encB) encUnary) (encList encBits) :=
   ComputableInPolyTime.flatMapWith (computableInPolyTime_natBitWords encB)
-    (ComputableInPolyTime.snd (encList encB) encUnary)
-    (ComputableInPolyTime.fst (encList encB) encUnary)
+    (by polytime) (by polytime)
 
 private theorem computableInPolyTime_decodeNatBatch :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => decodeNatBatch p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encBits) (encList encNat) := by
-  have hk : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List Bool) × ℕ => q.1.1.2)
-      (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encUnary := by fun_prop
-  have hstart := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.snd _ _) hk
-  exact ComputableInPolyTime.mapWithInput (by fun_prop) <|
-    ComputableInPolyTime.bitsToNat.comp <|
-      ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput
-          (ComputableInPolyTime.fst _ _).snd' hstart) hk
+      (encProd (encProd encUnary encUnary) encBits) (encList encNat) :=
+  ComputableInPolyTime.mapWithInput (by polytime)
+    (ComputableInPolyTime.bitsToNat.comp (by polytime))
 
 private theorem drop_take_flatMap_eq {γ δ : Type*} (l : List γ) (f : γ → List δ) (K : ℕ)
     (hlen : ∀ x ∈ l, (f x).length = K) {j : ℕ} (hj : j < l.length) :
@@ -229,13 +216,12 @@ theorem PolyTimeOracleProgram.of_batchNatBits
     CountingTuringReducible encA encB f g := by
   refine ⟨batchNatOracleProgram encB queries bound combine, ?_, fun A hA => funext fun a => ?_⟩
   · simp only [batchNatOracleProgram, OracleComp.interpret_map]
-    have hlen := (ComputableInPolyTime.length encB).comp hqueries
+    have _ := computableInPolyTime_decodeNatBatch
     exact (isOraclePPTOn_queryWords.preprocess
-      ((computableInPolyTime_batchNatBitWords encB).comp (hqueries.prod hbound))).map_with <|
-      hcombine.comp <| (ComputableInPolyTime.fst _ _).prod <|
-        computableInPolyTime_decodeNatBatch.comp <|
-          (((hlen.comp (ComputableInPolyTime.fst _ _)).prod
-            (hbound.comp (ComputableInPolyTime.fst _ _)))).prod (ComputableInPolyTime.snd _ _)
+      ((computableInPolyTime_batchNatBitWords encB).comp
+        (g := fun a => (queries a, bound a)) (by polytime))).map_with
+      (f := fun a bits => combine (a, decodeNatBatch (queries a).length (bound a) bits))
+      (by polytime)
   · simp only [batchNatOracleProgram, OracleComp.interpret_map, interpret_queryWords]
     have hmap : (batchNatBitWords encB (queries a) (bound a)).map (fun w => decide (w ∈ A)) =
         (queries a).flatMap fun b => (List.range (bound a)).map (g b).testBit := by

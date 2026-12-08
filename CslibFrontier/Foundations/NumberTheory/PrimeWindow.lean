@@ -41,7 +41,7 @@ coefficient is `Nat.centralBinom_le_pow_card_primes_Ioc`, in
 `CslibFrontier/Foundations/NumberTheory/CentralBinomPrimes.lean`.
 -/
 
-@[expose] public section
+public section
 
 open Finset
 
@@ -127,9 +127,8 @@ private theorem pow_mul_pow_sqrt_le_two_pow {n : ℕ} (hn : 16562 ≤ n) :
   push_cast
   rw [← Real.log_le_log_iff (by positivity) (by positivity),
     Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow, Real.log_pow]
-  push_cast
   -- `6 log n + 6 ⌊√(2n)⌋ log(2n) ≤ 6 (log n + √(2n) log(2n)) ≤ n log 2`
-  linarith [log_add_sqrt_mul_log_le hx,
+  cast_linarith [log_add_sqrt_mul_log_le hx,
     mul_le_mul_of_nonneg_right hsqrt (Real.log_nonneg (by linarith : (1 : ℝ) ≤ 2 * n))]
 
 /-!
@@ -181,9 +180,9 @@ private theorem exists_nat_window {x : ℝ} (hx : 4 ≤ x) :
   have hlt : (⌈x⌉₊ : ℝ) < x + 1 := Nat.ceil_lt_add_one (by linarith)
   have hceil : 4 ≤ ⌈x⌉₊ := by exact_mod_cast hx.trans hle
   obtain ⟨n, hn⟩ : ∃ n, n = (⌈x⌉₊ - 1) / 2 := ⟨_, rfl⟩
-  have hlow : (⌈x⌉₊ : ℝ) ≤ 2 * n + 2 := by exact_mod_cast (by omega : ⌈x⌉₊ ≤ 2 * n + 2)
-  have hhigh : (2 * n + 1 : ℝ) ≤ (⌈x⌉₊ : ℝ) := by exact_mod_cast (by omega : 2 * n + 1 ≤ ⌈x⌉₊)
-  refine ⟨n, by omega, by linarith, by linarith, fun p hnp hp2n => ?_⟩
+  have hlow : ⌈x⌉₊ ≤ 2 * n + 2 := by omega
+  have hhigh : 2 * n + 1 ≤ ⌈x⌉₊ := by omega
+  refine ⟨n, by omega, by cast_linarith, by cast_linarith, fun p hnp hp2n => ?_⟩
   refine ⟨?_, ?_⟩
   · cast_linarith [hp2n, hnp]
   · cast_linarith
@@ -201,11 +200,10 @@ primes: `(x/4) log 2 ≤ n log 2 ≤ 2 k log (2n) ≤ 2 k log x`, and `log 2 ≥
 private theorem div_log_le_card_of_large {x : ℝ} {n : ℕ} {S : Finset ℕ} (hx : 4 ≤ x)
     (hn : 16562 ≤ n) (hn4 : x / 4 ≤ (n : ℝ)) (h2n : 2 * (n : ℝ) < x) (hsub : bertrandPrimes n ⊆ S) :
     x / (12 * Real.log x) ≤ (S.card : ℝ) := by
-  have hcard : ((bertrandPrimes n).card : ℝ) ≤ S.card := by exact_mod_cast card_le_card hsub
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-  have hlog : Real.log (2 * n) ≤ Real.log x := Real.log_le_log (by linarith) h2n.le
-  have hlog0 : 0 ≤ Real.log (2 * n) := Real.log_nonneg (by linarith)
+  have hlog : Real.log (2 * n) ≤ Real.log x := Real.log_le_log (by cast_linarith) h2n.le
+  have hlog0 : 0 ≤ Real.log (2 * n) := Real.log_nonneg (by cast_linarith)
   have hlog2 : 2 / 3 ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
+  have hcard : ((bertrandPrimes n).card : ℝ) ≤ S.card := Nat.cast_le.2 (card_le_card hsub)
   rw [div_le_iff₀ (mul_pos (by norm_num) (Real.log_pos (by linarith)))]
   calc x = 6 * (x / 4 * (2 / 3)) := by ring
     _ ≤ 6 * (n * Real.log 2) := by gcongr
