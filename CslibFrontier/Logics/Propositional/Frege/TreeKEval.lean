@@ -57,7 +57,8 @@ Frege (`AC⁰`-Frege) lower bounds proved by bottom-up matching-tree `k`-evaluat
 
 ## Main results
 
-* `Cslib.Logic.PL.PHP.DMFrege.IsProof.eval`: soundness of unbounded-fan-in `AC⁰`-Frege proofs.
+* `Cslib.Logic.PL.PHP.DMFrege.IsProof.eval`, `Cslib.Logic.PL.CNF.IsProof.dmFrege`: soundness of
+  unbounded-fan-in `AC⁰`-Frege proofs and depth-`1`, linear-line simulation of Resolution.
 * `Cslib.Logic.PL.Frege.Formula.eval_toDM`,
   `Cslib.Logic.PL.Frege.Formula.altDepth_toFormula_clause_le`: semantic faithfulness of
   `Formula.toDM` and constant alternation depth of `Clause.toFormula`.
@@ -1003,6 +1004,55 @@ theorem IsProof.eval {Γ L : List (DMFormula V)} (h : IsProof Γ L) {σ : V → 
 end DMFrege
 
 end Cslib.Logic.PL.PHP
+
+namespace Cslib.Logic.PL.CNF
+
+/-- Depth-`1`, linear-line (`L.length ≤ 4 * ls.length`) simulation of Resolution proofs in
+unbounded-fan-in De Morgan `AC⁰`-Frege (`PHP.DMFrege.IsProof`): each hypothesis emits `1` line and
+each resolution step emits `3` lines (two weakenings moving each pivot ahead of its filtered tail,
+followed by a direct cut producing `ofClause (c₁.resolvent c₂ v)`). -/
+theorem IsProof.dmFrege {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
+    (h : φ.IsProof ls) :
+    ∃ L, PHP.DMFrege.IsProof (φ.map PHP.DMFormula.ofClause) L ∧
+      (∀ c ∈ ls, PHP.DMFormula.ofClause c ∈ L) ∧
+      (∀ f ∈ L, f.depth ≤ 1) ∧ L.length ≤ 4 * ls.length := by
+  induction h with
+  | nil => exact ⟨[], .nil, by simp, by simp, by simp⟩
+  | @mem ls c _ hc ih =>
+    obtain ⟨L, hL, hmem, hdep, hlen⟩ := ih
+    refine ⟨PHP.DMFormula.ofClause c :: L, hL.hyp (List.mem_map_of_mem hc),
+      List.forall_mem_cons.mpr ⟨List.mem_cons_self,
+        fun c' h' => List.mem_cons_of_mem _ (hmem c' h')⟩,
+      List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_ofClause_le c, hdep⟩, ?_⟩
+    simp only [List.length_cons]
+    omega
+  | @resolvent ls c₁ c₂ v _ hc₁ hc₂ _ _ ih =>
+    obtain ⟨L, hL, hmem, hdep, hlen⟩ := ih
+    let lits (c : Clause V) : List (PHP.DMFormula V) := c.map fun l => .lit l.1 l.2
+    let R₁ := lits (c₁.filter (· ≠ (v, true)))
+    let R₂ := lits (c₂.filter (· ≠ (v, false)))
+    have hsub (b : Bool) (c : Clause V) :
+        ∀ x ∈ lits c, x ∈ PHP.DMFormula.lit v b :: lits (c.filter (· ≠ (v, b))) := fun _ hx => by
+      obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
+      by_cases hlv : l = (v, b)
+      · rw [hlv]
+        exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨hl, by simp [hlv]⟩))
+    have hL₁ := hL.weaken (hmem c₁ hc₁) (hsub true c₁)
+    have hL₂ := hL₁.weaken (List.mem_cons_of_mem _ (hmem c₂ hc₂)) (hsub false c₂)
+    have hL₃ := hL₂.cut (a := .lit v true) (gs := R₂) (List.mem_cons_of_mem _ List.mem_cons_self)
+      (by simpa only [PHP.DMFormula.neg_lit, Bool.not_true] using List.mem_cons_self)
+    have hres : PHP.DMFormula.ofClause (c₁.resolvent c₂ v) = .or (R₁ ++ R₂) := by
+      simp [PHP.DMFormula.ofClause, Clause.resolvent, R₁, R₂, lits, List.map_append]
+    refine ⟨_, hL₃, List.forall_mem_cons.mpr ⟨hres ▸ List.mem_cons_self,
+        fun c' h' => by simp [hmem c' h']⟩,
+      List.forall_mem_cons.mpr ⟨hres ▸ PHP.DMFormula.depth_ofClause_le _,
+        List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_ofClause_le ((v, false) :: _),
+          List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_ofClause_le ((v, true) :: _), hdep⟩⟩⟩, ?_⟩
+    simp only [List.length_cons]
+    omega
+
+end Cslib.Logic.PL.CNF
 
 /-! ### Canonical `Cslib.Logic.PL.Frege` translation, `TreeSystem`, and `TreeKEval` engine -/
 

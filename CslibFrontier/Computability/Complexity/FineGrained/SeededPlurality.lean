@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Plurality
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Complexity.AcceptCount.Majority
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Plurality
 
 /-!
@@ -114,13 +115,8 @@ theorem computableInPowerExpTime_amplifySeededPlurality {α β : Type} [Decidabl
   have hrun : PolyBounded budget (R ∘ Prod.fst) :=
     hbudget.mono fun p => Nat.le_add_left _ _
   obtain ⟨k, hlen⟩ := htr.length_le_time
-  have htrials : PolyBounded budget (fun p => 2 * r p.1) :=
-    ((PolyBounded.const k).mul (hTtr.add (.const 1))).mono fun p => by
-      simpa only [encUnary_apply, List.length_replicate] using hlen p
-  have hframe := ((PolyBounded.const 2).mul ((PolyBounded.const c).mul
-    (hrun.add (.const 1)))).add (.const 1)
-  have hbits := htrials.mul hframe
-  exact ((htrials.add (.const 1)).mul (((hsetup.pow d).add hbits).add hrun)).add
-    ((hbits.add (.const 1)).pow e)
+  dsimp only [Function.comp_apply]
+  growth_poly [fun p : α × List Bool => (Nat.le_mul_of_pos_left (r p.1) Nat.two_pos).trans
+    (by simpa only [encUnary_apply, List.length_replicate] using hlen p)]
 
 end Cslib.Complexity

@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-oracle evaluation of XOR-hash
@@ -146,12 +147,10 @@ theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
       out.length ≤ acc.length := by
     induction requests generalizing acc with
     | nil =>
-      obtain rfl : out = acc := by simpa [OracleComp.supportWith_pure] using h
+      supp_cases h [List.foldlM_nil]
       exact le_rfl
     | cons req rest ih =>
-      rw [List.foldlM_cons] at h
-      obtain ⟨_, hnext, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp h
-      obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+      supp_cases h [List.foldlM_cons, step] with ⟨_, ⟨_, _, rfl⟩, hrest⟩
       exact (ih _ hrest).trans (by simp [List.length_zipWith])
   simpa only [List.length_replicate] using hfold _ _ hout
 
@@ -181,7 +180,7 @@ theorem isOraclePPTOn_xorHashWordQueries :
   refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests
     ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop)) hstep (growth := 0)
     fun acc _ _ hnext => ?_
-  obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+  supp_cases hnext with ⟨reply, -, rfl⟩
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length
 

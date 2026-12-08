@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -468,8 +469,7 @@ theorem succProbability_roDictInversionGame_le {P X Y : ℕ → Type}
     Game.succProbability (roDictInversionGame μ input A n) ≤
       ((q + 1 : ℕ) : ℝ≥0) * B_x + ((q + 1 : ℕ) : ℝ≥0) / (Fintype.card (Y n) : ℝ≥0) := by
   have hrhs : (roDictInversionGame μ input A n) true ≤
-      ((((q + 1 : ℕ) : ℝ≥0) * B_x + ((q + 1 : ℕ) : ℝ≥0) / (Fintype.card (Y n) : ℝ≥0) : ℝ≥0) :
-        ℝ≥0∞) := by
+      ((q + 1 : ℕ) : ℝ≥0∞) * B_x + ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card (Y n) := by
     rw [roDictInversionGame, roDictInversion_eq_adaptiveUpdate (μ n) (input n) (A n),
       PMF.bind_apply]
     simp only [PMF.bind_apply]
@@ -492,11 +492,9 @@ theorem succProbability_roDictInversionGame_le {P X Y : ℕ → Type}
               (((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card (Y n)) := by
           gcongr with y₀
           exact eager_evalPure_hit_target_le (input n) y₀ (A n y₀) q (hw y₀)
-      _ = ((((q + 1 : ℕ) : ℝ≥0) * B_x +
-            ((q + 1 : ℕ) : ℝ≥0) / (Fintype.card (Y n) : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+      _ = ((q + 1 : ℕ) : ℝ≥0∞) * B_x + ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card (Y n) := by
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-          simp [ENNReal.coe_div, Nat.cast_ne_zero.mpr Fintype.card_ne_zero]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hrhs).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability] using hrhs
 
 /-- Random-oracle inversion upper bound in `Game.SuccWithin` for deterministic oracle adversaries
 satisfying `WithinDictQueries`. -/

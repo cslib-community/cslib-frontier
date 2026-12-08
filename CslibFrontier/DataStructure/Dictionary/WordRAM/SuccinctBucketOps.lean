@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -601,13 +602,11 @@ private theorem insertNewProg_bucket_spec
       StateTransitionSpec.clientState_bind]
   have hcost_in : memoryCost (insertNewProg U V w₀ n_max h_space d) s ≤
       26 + memoryCost (pushBackSlotProg U V w₀ n_max h_space (((base, b), q_target), v_new)) s := by
-    simp only [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
+    prog_cost [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
       readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk,
       nestedCallBase, nestedCallPair, insertArgQuot, insertArgVal, insertArgMicro,
-      pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-    rw [memoryCost_bind, clientState_readTotalSlotsProg, clientResult_readTotalSlotsProg,
-      ite_eq_left htot, memoryCost_bind, clientState_readBucketCountProg,
-      clientResult_readBucketCountProg (base, b) s hb, memoryCost_bind]
+      clientState_readTotalSlotsProg, clientResult_readTotalSlotsProg, ite_eq_left htot,
+      clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s hb]
     linarith [memoryCost_readTotalSlotsProg_le U V w₀ n_max h_space base s,
       memoryCost_readBucketCountProg_le (U := U) (V := V) (w := w₀) (n_max := n_max)
         (h_space := h_space) (base, b) s,

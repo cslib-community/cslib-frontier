@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -191,8 +192,7 @@ theorem decidableInExpTime (r : SizeSensitiveReduction encA encB μA μB)
   have hX : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
   have hexp : (2 : ℝ) ^ (δ * μB (r.toFun a)) ≤ 2 ^ (δ * r.offset) * X := by
     rw [← Real.rpow_add (by norm_num)]
-    have hm : (μB (r.toFun a) : ℝ) ≤ r.scale * μA a + r.offset := by exact_mod_cast r.measure_le a
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_nlinarith [r.measure_le a])
   push_cast
   rw [pow_mul]
   exact (reduction_add_time_le (C := (2 : ℝ) ^ (δ * r.offset)) hP hX (by positivity)
@@ -530,8 +530,7 @@ private theorem listMax_exp_le (r : DisjointBatchReduction encA encB μA μB)
   refine cast_listMax_le t (r.toBatch a).items (by positivity) fun b hb => ?_
   have hexp : (2 : ℝ) ^ (δ * μB b) ≤ 2 ^ (δ * r.offset) * 2 ^ ((r.scale * δ) * μA a) := by
     rw [← Real.rpow_add (by norm_num)]
-    have hm : (μB b : ℝ) ≤ r.scale * μA a + r.offset := by exact_mod_cast r.measure_mem_le a hb
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_nlinarith [r.measure_mem_le a hb])
   have hpow : (((encB b).length : ℝ) + 1) ^ e ≤
       (((encList encB (r.toBatch a).items).length : ℝ) + 1) ^ e :=
     pow_le_pow_left₀ (by positivity)
@@ -564,8 +563,7 @@ private theorem batch_exp_absorb_le {base itemsLen listLen perItem maxT Cp k e o
   have h₄ : ((listLen : ℝ) + 1) * k ≤ Cp * k * (X * P) :=
     (mul_le_mul_of_nonneg_right (hl_1.trans hXP) (Nat.cast_nonneg k)).trans_eq
       (mul_right_comm _ _ _)
-  push_cast
-  linarith
+  cast_linarith
 
 private theorem batch_poly_exp_le (r : DisjointBatchReduction encA encB μA μB)
     {base perItem : α → ℕ} {t : β → ℕ} {δ : ℝ} (hδ : 0 ≤ δ) {k e : ℕ}
@@ -1190,15 +1188,12 @@ private theorem stack_poly_exp_le
   obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
   set K : ℝ := Cp + (K₀ * 2 ^ K₁ + 1) * (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1))
   refine ⟨⌈K⌉₊, E, fun a => ?_⟩
-  have hCp_a := Nat.cast_le (α := ℝ).mpr (hCp a)
-  push_cast at hCp_a
   have h0 : (0 : ℝ) ≤ ((leafLen a : ℝ) + 1) ^ e := by positivity
   have hll : ((leafLen a : ℝ) + 1) ^ e ≤ Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    linarith [Nat.cast_nonneg (α := ℝ) (A_ov a), Nat.cast_nonneg (α := ℝ) (B_ov a)]
+    cast_linarith [hCp a]
   have habs := stack_exp_absorb (A_ov := A_ov a) hδ (Nat.cast_nonneg Cp)
     (Nat.cast_nonneg (B_ov a)) (Nat.cast_nonneg _)
-    (by linarith [Nat.cast_nonneg (α := ℝ) (B_ov a)])
-    (by linarith [Nat.cast_nonneg (α := ℝ) (A_ov a)])
+    (by cast_linarith [hCp a]) (by cast_linarith [hCp a])
     (rounds_succ_exp_le hrounds hν a) (hleafMax_le a) hll
   push_cast at habs ⊢
   exact habs.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))

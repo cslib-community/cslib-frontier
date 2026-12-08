@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -21,6 +20,7 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Direct `1:1` Reduction and Strict Oracle-PPT Witness for UC Symmetric AE
@@ -358,24 +358,12 @@ theorem isOraclePPT_ucToAEAdversary {Q R : Type} (control : WordPort Q R) (ctBou
       ({ secParam := p.1, replyBound := aeReplyCap ctBound p.1, aux := p.2 } : EnvParam))
       (encProd encUnary encBits) encEnvParam := by
     realize_ppt [aeReplyCap]
-  have hctP : PolyBounded (fun pair : (ℕ × List Bool) × List Bool =>
-      (encProd (encProd encUnary encBits) encBits pair).length) (fun pair => ctBound pair.1.1) := by
-    simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
-      (by realize_ppt : ComputableInPolyTime
-        (fun pair : (ℕ × List Bool) × List Bool => ctBound pair.1.1)
-        (encProd (encProd encUnary encBits) encBits) encUnary).polyBounded_length
-  have hreqP : PolyBounded (fun pair : (ℕ × List Bool) × List Bool =>
-      (encProd (encProd encUnary encBits) encBits pair).length) (fun pair => pair.2.length) := by
-    simpa only [encBits_apply] using
-      (ComputableInPolyTime.snd (encProd encUnary encBits) encBits).polyBounded_length
   have hRun := hZ'.run_interpret_preprocess_open_of_bounded_growth (External := Bool)
     (operationEncoding := encFinite aeExecWire.Channel)
     (handler := fun c req st => aeReductionHandler c.1 (ctBound c.1) req st)
     (initial := fun _ => ({} : AERedState)) hCaller hHandler
     (ComputableInPolyTime.const ({} : AERedState)) (fun _ _ => True) (fun _ => trivial)
-    (growth := fun c req => 4 * ctBound c.1 + 2 * req.length + 4)
-    ((((PolyBounded.const 4).mul hctP).add ((PolyBounded.const 2).mul hreqP)).add
-      (PolyBounded.const 4))
+    (growth := fun c req => 4 * ctBound c.1 + 2 * req.length + 4) (by growth_poly)
     (fun c ⟨ch, req⟩ s _ ⟨r, s'⟩ hs' => ⟨trivial, by
       rcases ch with ⟨⟩ | ⟨⟩
       · exact red_preserve_party c.1 (ctBound c.1) req s r s' hs'

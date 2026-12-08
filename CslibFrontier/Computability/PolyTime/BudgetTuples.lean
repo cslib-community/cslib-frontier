@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -136,9 +137,6 @@ theorem computableInPolyTime_budgetNext :
     encScanState_mk_polyTime hp ((ComputableInPolyTime.length_list _).comp hws)
       (ComputableInPolyTime.const (encOut := encList encNat) [])
       (ComputableInPolyTime.const (encOut := encSilentOption (encList encNat)) none)
-  let size (x : List ℕ × ℕ × List ℕ) : ℕ := 4 * (encBudgetInput x).length + 8
-  have hsize : PolyBounded (fun x => (encBudgetInput x).length) size :=
-    ((PolyBounded.const 4).mul .self).add (.const 8)
   have hproj : ComputableInPolyTime (fun s : ScanState => s.best) encScanState
       (encSilentOption (encList encNat)) := by fun_prop
   refine (hproj.comp (ComputableInPolyTime.foldl_spec (step := scanStep) hlist hinit
@@ -147,7 +145,8 @@ theorem computableInPolyTime_budgetNext :
       s.read = consumed.map Prod.snd ∧
       ∀ l, s.best = some l →
         (encList encNat l).length ≤ (encList encNat x.2.2).length + x.1.length + 2)
-    (fun x => ⟨le_rfl, le_rfl, rfl, fun _ h => by cases h⟩) ?_ hsize ?_).1).of_enc_eq
+    (fun x => ⟨le_rfl, le_rfl, rfl, fun _ h => by cases h⟩) ?_
+    (size := fun x => 4 * (encBudgetInput x).length + 8) (by growth_poly) ?_).1).of_enc_eq
     fun x => ?_
   · -- The invariant is preserved.
     rintro ⟨ws, p, β⟩ consumed s ⟨w, b⟩ hpre ⟨hr, hrest, hcons, hbest⟩
@@ -184,7 +183,7 @@ theorem computableInPolyTime_budgetNext :
       induction ws with
       | nil => simp
       | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
-    enc_len [encScanState_apply, encBudgetInput, size]
+    enc_len [encScanState_apply, encBudgetInput]
   · rw [← budgetNextScan_eq]
     rfl
 

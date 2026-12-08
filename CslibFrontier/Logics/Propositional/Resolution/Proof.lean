@@ -65,10 +65,11 @@ clauses of `ψ` (`Cslib.Logic.PL.CNF.IsProof.comp`).
 * `Cslib.Logic.PL.CNF.IsProof.comp`: composing proofs.
 * `Cslib.Logic.PL.CNF.IsProof.exists_chain`: unfolding a start/step/stop extension-variable chain
   in at most `2 * n + 3` lines and width `max 3 n`.
+* `Cslib.Logic.PL.CNF.RefutableInSize.relabel`, `Cslib.Logic.PL.CNF.RefutableInWidth.relabel`:
+  forward size and width refutation bounds along arbitrary variable maps.
 * `Cslib.Logic.PL.Clause.width_relabel`, `Cslib.Logic.PL.CNF.IsProof.relabel`,
-  `Cslib.Logic.PL.CNF.RefutableInSize.relabel`, `Cslib.Logic.PL.CNF.RefutableInWidth.relabel`,
-  `Cslib.Logic.PL.CNF.RefutableInSize.of_relabel`: injective relabelling of widths, proofs, and
-  refutations.
+  `Cslib.Logic.PL.CNF.RefutableInSize.of_relabel`: exact width, exact proof transport, and reverse
+  size transport along injective variable maps.
 * `Cslib.Logic.PL.CNF.not_refutableInWidth_of_eval`: an assignment satisfying every clause of width
   at most `w` rules out width-`w` refutations.
 * `Cslib.Logic.PL.CNF.IsProof.width_le`: the lines of a proof from `φ` have width at most twice
@@ -227,7 +228,7 @@ theorem mono (h : φ.IsProof ls) (hφψ : φ ⊆ ψ) : ψ.IsProof ls :=
 theorem fst_mem_vars (h : φ.IsProof ls) (hc : c ∈ ls) {l : Literal V} (hl : l ∈ c) :
     l.1 ∈ φ.vars :=
   (isProof_iff_lineProof.1 h).holds (Sem := fun d => ∀ x ∈ d, x.1 ∈ φ.vars)
-    (fun d hd x hx => List.mem_map.2 ⟨x, List.mem_flatten.2 ⟨d, hd, hx⟩, rfl⟩)
+    (fun d hd x hx => CNF.mem_vars.2 ⟨d, hd, x.2, hx⟩)
     (fun _ hr hp' _ hx => resolutionRules_fst_mem hr hp' hx) c hc l hl
 
 /-- A line of a proof from `φ` is at most twice as wide as `φ` has variables. -/
@@ -366,8 +367,8 @@ theorem RefutableInSize.relabel {W : Type*} [DecidableEq W] (f : V → W)
   obtain ⟨ls, hp, hnil, hlen⟩ := h
   obtain ⟨ls', hp', hlen', hup, -⟩ := hp.exists_relabel_subclause f
   obtain ⟨c', hc', hsub⟩ := hup [] hnil
-  have hnil' : c' = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
-    simpa [Clause.relabel] using hsub l hl
+  have hnil' : c' = [] := List.eq_nil_of_subset_nil fun l hl => by
+    simpa only [Clause.relabel, List.map_nil] using hsub l hl
   exact ⟨ls', hp', hnil' ▸ hc', hlen'.trans hlen⟩
 
 /-- **Relabelling forward a width-bounded refutation.** Along any map `f`, a refutation of `φ` gives
@@ -378,12 +379,11 @@ theorem RefutableInWidth.relabel {W : Type*} [DecidableEq W] (f : V → W)
   obtain ⟨ls, hp, hnil, hw⟩ := h
   obtain ⟨ls', hp', -, hup, hdown⟩ := hp.exists_relabel_subclause f
   obtain ⟨c', hc', hsub⟩ := hup [] hnil
-  have hnil' : c' = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
-    simpa [Clause.relabel] using hsub l hl
+  have hnil' : c' = [] := List.eq_nil_of_subset_nil fun l hl => by
+    simpa only [Clause.relabel, List.map_nil] using hsub l hl
   refine ⟨ls', hp', hnil' ▸ hc', fun d hd => ?_⟩
   obtain ⟨c, hc, hd_sub⟩ := hdown d hd
-  have hle : d.width ≤ (c.relabel f).width :=
-    Finset.card_le_card fun l hl => List.mem_toFinset.2 (hd_sub l (List.mem_toFinset.1 hl))
+  have hle : d.width ≤ (c.relabel f).width := Clause.width_le_width hd_sub
   have hrel : (c.relabel f).width ≤ c.width := by
     simp only [Clause.width, Clause.relabel, List.toFinset_map]
     exact Finset.card_image_le
@@ -517,9 +517,10 @@ private theorem exists_chain_prefix {n : ℕ} (ext : Fin (n + 1) → V)
     have htake : ((List.finRange n).take (r + 1)).filterMap item =
         ((List.finRange n).take r).filterMap item ++ (item k).toList := by
       have hlt_len : r < (List.finRange n).length := by simp only [List.length_finRange]; omega
-      rw [List.take_add_one, List.getElem?_eq_getElem hlt_len, Option.toList_some,
-        List.filterMap_append]
-      cases h : item k <;> simp [k, h]
+      rw [List.take_succ_eq_append_getElem hlt_len, List.filterMap_append]
+      congr 1
+      rw [List.filterMap_eq_flatMap_toList]
+      simp [k]
     have hnxt_eq : nxt = ((List.finRange n).take (r + 1)).filterMap item ++
         [(ext ⟨r + 1, by omega⟩, true)] := by
       dsimp only [nxt, Clause.resolvent]
@@ -537,7 +538,7 @@ private theorem exists_chain_prefix {n : ℕ} (ext : Fin (n + 1) → V)
       simp only [List.length_append, List.length_singleton]
       omega
     · rcases List.mem_cons.1 hc with rfl | hc
-      · have hopt : (item k).toList.length ≤ 1 := by cases item k <;> simp
+      · have hopt : (item k).toList.length ≤ 1 := Option.length_toList_le
         refine ((List.toFinset_card_le _).trans ?_).trans (le_max_left 3 n)
         simp only [st, List.cons_append, List.length_cons, List.length_append, List.length_nil]
         omega
@@ -607,19 +608,19 @@ theorem IsProof.exists_chain {n : ℕ} (ext : Fin (n + 1) → V)
       simpa [htail2] using fun a ha => hdisj kLast kLast.castSucc (a, false) ha
     have htake : (List.finRange n).take (n - 1) ++ [kLast] = List.finRange n := by
       have hlt_len : n - 1 < (List.finRange n).length := by simp only [List.length_finRange]; omega
-      have ht := List.take_add_one (l := List.finRange n) (i := n - 1)
-      rw [List.getElem?_eq_getElem hlt_len, show n - 1 + 1 = n by omega,
-        List.take_of_length_le (by simp)] at ht
+      have ht := List.take_succ_eq_append_getElem hlt_len
+      rw [show n - 1 + 1 = n by omega, List.take_of_length_le (by simp)] at ht
       simpa [kLast] using ht.symm
     dsimp only [full, Clause.resolvent]
-    rw [filter_chainPrefix hdisj (by omega : n - 1 < n), hfilt2, ← htake, List.filterMap_append]
-    cases h : item kLast <;> simp [h]
+    rw [filter_chainPrefix hdisj (by omega : n - 1 < n), hfilt2, ← htake,
+      List.filterMap_eq_flatMap_toList, List.filterMap_eq_flatMap_toList]
+    simp
   have hp₃ := hp₂.resolvent (ext kLast.castSucc)
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem₀)))
     List.mem_cons_self (by simp [kLast, Fin.castSucc]) (htail2 ▸ List.mem_cons_self)
   refine ⟨full :: tail2 :: sp :: st :: ls₀, hp₃, by simp only [List.length_cons]; omega,
     fun c hc => ?_, hfull ▸ List.mem_cons_self⟩
-  have hopt : (item kLast).toList.length ≤ 1 := by cases item kLast <;> simp
+  have hopt : (item kLast).toList.length ≤ 1 := Option.length_toList_le
   rcases List.mem_cons.1 hc with rfl | hc
   · rw [hfull]
     exact ((List.toFinset_card_le _).trans ((List.length_filterMap_le _ _).trans

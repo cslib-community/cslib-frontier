@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Languages.Probabilistic.Selection
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict PPT empirical selection
@@ -52,42 +47,26 @@ theorem IsPPTOn.selectBest {α : Type} {input : α ↪ List Bool}
     (htrials : ComputableInPolyTime trials input encUnary) :
     IsPPTOn input encUnary (fun a => OracleComp.selectBest (count a) (trials a) (test a)) := by
   let stateEncoding := encProd encUnary (encProd encUnary encUnary)
-  have htest' : IsPPTOn (encProd input stateEncoding) encBool
-      (fun pair => test pair.1 pair.2.1) :=
-    htest.preprocess (prepare := fun pair : α × (ℕ × ℕ × ℕ) => (pair.1, pair.2.1))
-      (by dsimp only [stateEncoding]; fun_prop)
   have hstep : IsPPTOn (encProd input stateEncoding) stateEncoding
       (fun pair => OracleComp.selectStep (trials pair.1) (test pair.1) pair.2) := by
-    unfold OracleComp.selectStep
-    apply (htest'.countTrue (by fun_prop)).map_with
-    have hupd : ComputableInPolyTime
-        (fun pair : (α × (ℕ × ℕ × ℕ)) × ℕ =>
-          (pair.1.2.1 + 1,
-            if pair.1.2.2.2 ≤ pair.2 then (pair.1.2.1, pair.2) else pair.1.2.2))
-        (encProd (encProd input stateEncoding) encUnary) stateEncoding := by
-      dsimp only [stateEncoding]
-      refine ComputableInPolyTime.prod (ComputableInPolyTime.unary_succ.comp (by fun_prop)) ?_
-      exact ComputableInPolyTime.ite_decide
-        (ComputableInPolyTime.unary_le' (left := fun pair : (α × (ℕ × ℕ × ℕ)) × ℕ => pair.1.2.2.2)
-          (right := fun pair => pair.2) (by fun_prop) (by fun_prop))
-        (by fun_prop) (by fun_prop)
-    exact hupd.of_enc_eq fun ⟨⟨_, ⟨_, _, _⟩⟩, _⟩ => rfl
-  have hloop := (IsPPTOn.iterateWith_spec
+    have _ := (htest.preprocess (input := encProd input stateEncoding)
+      (prepare := fun p : α × (ℕ × ℕ × ℕ) => (p.1, p.2.1))
+      (by realize_ppt [stateEncoding])).countTrue (count := fun p => trials p.1) (by realize_ppt)
+    realize_ppt [OracleComp.selectStep, OracleComp.selectUpdate, stateEncoding]
+  have _ := (IsPPTOn.iterateWith_spec
     (stateEncoding := stateEncoding) (initial := fun _ => (0, 0, 0))
     (step := fun a s => OracleComp.selectStep (trials a) (test a) s)
-    hcount (by dsimp only [stateEncoding]; fun_prop) hstep
+    hcount (by realize_ppt) hstep
     (fun a i state => state.1 = i ∧ state.2.1 ≤ i ∧ state.2.2 ≤ trials a)
     (by simp) (fun a i ⟨next, best, count⟩ _ hstate ⟨next', best', count'⟩ hnext =>
       ProbComp.selectStep_bounded (trials a) (test a) i next best count hstate next' best' count'
         hnext)
     (size := fun a => 4 * count a + trials a + 2)
-    (ComputableInPolyTime.polyBounded (by fun_prop)) (by
+    (ComputableInPolyTime.polyBounded (by realize_ppt)) (by
       intro a i state hi hstate
       dsimp only [stateEncoding]
       enc_len)).1
-  have hproj : ComputableInPolyTime (fun s : ℕ × ℕ × ℕ => s.2.1) stateEncoding encUnary := by
-    dsimp only [stateEncoding]; fun_prop
-  exact hloop.map (hproj.of_enc_eq fun ⟨_, _, _⟩ => rfl)
+  realize_ppt [OracleComp.selectBest]
 
 /-- Selecting from an efficiently computed list charges for the whole list and each test. -/
 @[program_certificate]
@@ -98,13 +77,13 @@ theorem IsPPTOn.selectFrom {α β : Type} {input : α ↪ List Bool} {output : �
     (htest : IsPPTOn (encProd input output) encBool (fun pair => test pair.1 pair.2)) :
     IsPPTOn input output
       (fun a => OracleComp.selectFrom (values a) (trials a) (test a) fallback) := by
-  have hget : ComputableInPolyTime
-      (fun p : α × ℕ => ((values p.1)[p.2]?).getD fallback)
-      (encProd input encUnary) output := by
-    polytime
-  simpa only [OracleComp.selectFrom, bind_pure_comp, Function.comp_def] using
-    (IsPPTOn.selectBest (htest.preprocess ((ComputableInPolyTime.fst input encUnary).prod hget))
-      ((ComputableInPolyTime.length_list output).comp hvalues) htrials).map_with hget
+  have _ := IsPPTOn.selectBest (count := fun a => (values a).length)
+    (test := fun a idx => test a ((values a)[idx]?.getD fallback))
+    (htest.preprocess (input := encProd input encUnary)
+      (prepare := fun p : α × ℕ => (p.1, ((values p.1)[p.2]?).getD fallback))
+      (by realize_ppt))
+    (by realize_ppt) htrials
+  realize_ppt [OracleComp.selectFrom]
 
 /-- Sampling a polynomial candidate pool and selecting empirically is a uniform strict PPT
 program. Both the generator and the validation test may capture the original input. -/
@@ -117,12 +96,10 @@ theorem IsPPTOn.sampleBest {α β : Type} {input : α ↪ List Bool} {output : �
     (htrials : ComputableInPolyTime trials input encUnary) :
     IsPPTOn input output (fun a =>
       OracleComp.sampleBest (count a) (trials a) (source a) (test a) fallback) := by
-  have htest' : IsPPTOn (encProd (encProd input (encList output)) output) encBool
-      (fun p => test p.1.1 p.2) := htest.preprocess
-    (prepare := fun p : (α × List β) × β => (p.1.1, p.2)) (by fun_prop)
-  exact (hsource.replicate hcount).bind_with <|
-    IsPPTOn.selectFrom (test := fun p : α × List β => test p.1) fallback
-      (ComputableInPolyTime.snd input (encList output))
-      (htrials.comp (ComputableInPolyTime.fst input (encList output))) htest'
+  have _ := IsPPTOn.selectFrom (input := encProd input (encList output))
+    (values := Prod.snd) (trials := fun p => trials p.1) (test := fun p => test p.1) fallback
+    (by realize_ppt) (by realize_ppt)
+    (htest.preprocess (prepare := fun p : (α × List β) × β => (p.1.1, p.2)) (by realize_ppt))
+  realize_ppt [OracleComp.sampleBest]
 
 end Cslib.Probability

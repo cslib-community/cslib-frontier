@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -784,6 +785,101 @@ class UnusedTacticImportTests(unittest.TestCase):
         found = self.check(text, rel="CslibFrontierTests/Demo.lean")
         self.assertEqual([(f.line, f.kind, f.name) for f in found], [(1, "import", "Mathlib.Tactic.FieldSimp")])
 
+    def test_same_line_guillemet_multiline_and_comment_pragma_tactic_imports(self) -> None:
+        # Same-line imports after `module` or another import, and guillemet-escaped prefixes,
+        # must still be caught and must not self-satisfy `Tactic.Ring` / `OptionMatch`.
+        cases = [
+            (
+                "module_same_line",
+                "module import CslibFrontier.Tactic.OptionMatch\ntheorem t : True := trivial\n",
+                [(1, "CslibFrontier.Tactic.OptionMatch")],
+            ),
+            (
+                "two_imports_same_line",
+                "module\nimport Init import Mathlib.Tactic.Ring\ntheorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "guillemet_cslib_tactic",
+                "module\nimport «CslibFrontier».Tactic.OptionMatch\ntheorem t : True := trivial\n",
+                [(2, "CslibFrontier.Tactic.OptionMatch")],
+            ),
+            (
+                "guillemet_mathlib_tactic",
+                "module\nimport «Mathlib».Tactic.Ring\ntheorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "fake_keep_all_in_string",
+                'module\nimport Mathlib.Tactic.Ring\ndef msg := "-- shake: keep-all"\n',
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "fake_keep_all_in_docstring",
+                "module\nimport Mathlib.Tactic.Ring\n/-! Mentioning `-- shake: keep-all`. -/\n"
+                "theorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "fake_keep_in_block_comment_same_line",
+                "module\nimport Mathlib.Tactic.Ring /- -- shake: keep -/\n"
+                "theorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "guillemet_dash_dash_does_not_bypass_next_import",
+                "module\nimport «foo--bar»\nimport Mathlib.Tactic.Ring\n"
+                "theorem t : True := trivial\n",
+                [(3, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "same_line_shake_keep_does_not_bleed_left",
+                "module\nimport Mathlib.Tactic.Ring import Init -- shake: keep\n"
+                "theorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "guillemet_shake_keep_does_not_bleed_right",
+                "module\nimport «foo-- shake: keep» import Mathlib.Tactic.Ring\n"
+                "theorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
+        ]
+        for label, text, expected in cases:
+            with self.subTest(label=label):
+                found = self.check(text)
+                self.assertEqual([(f.line, f.name) for f in found], expected)
+
+        # Valid pragmas: multiline import with `-- shake: keep` on the module line, duplicate
+        # import with `-- shake: keep` on the second copy, trailing same-line `-- shake: keep`,
+        # and multi-pragma `-- shake: keep-all`.
+        clean_cases = [
+            (
+                "multiline_shake_keep",
+                "module\nimport\n  Mathlib.Tactic.Ring -- shake: keep\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "same_line_shake_keep_last_import",
+                "module\nimport Init import Mathlib.Tactic.Ring -- shake: keep\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "dup_shake_keep",
+                "module\nimport Mathlib.Tactic.Ring\n"
+                "import Mathlib.Tactic.Ring -- shake: keep\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "multi_pragma_keep_all",
+                "module -- shake: keep-downstream, shake: keep-all\n"
+                "import Mathlib.Tactic.Ring\ntheorem t : True := trivial\n",
+            ),
+        ]
+        for label, text in clean_cases:
+            with self.subTest(clean=label):
+                self.assertEqual(self.check(text), [])
+
 
 class ImportAllTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -880,6 +976,103 @@ class ImportAllTests(unittest.TestCase):
     def test_empty_candidates_skips_scan(self) -> None:
         with mock.patch.object(cdc.ccf, "git", side_effect=AssertionError("should not scan")):
             self.assertEqual(cdc.find_import_all_targets(self.root, set()), set())
+
+    def test_blocking_import_all_handles_whitespace_comments_guillemets_and_root_files(self) -> None:
+        targets = [f"T{i}" for i in range(1, 10)]
+        for name in targets:
+            self.write(
+                f"CslibFrontier/{name}.lean",
+                HEADER + f"private theorem priv_{name} : True := trivial\n",
+            )
+        self.write(
+            "CslibFrontier/StillDead.lean",
+            HEADER + "private theorem still_dead : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/MultiSpace.lean",
+            "module\nimport  all CslibFrontier.T1\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/Tab.lean",
+            "module\nimport\tall CslibFrontier.T2\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/Multiline.lean",
+            "module\nimport\n  all CslibFrontier.T3\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/CommentBetween.lean",
+            "module\nimport /- c -/ all CslibFrontier.T4\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/LeadComment.lean",
+            "/- c -/ import all CslibFrontier.T5\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/SameLineMod.lean",
+            "module import all CslibFrontier.T6\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/SameLineImp.lean",
+            "module\nimport Init import all CslibFrontier.T7\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/Guillemet.lean",
+            "module\nimport all«CslibFrontier».T8\nexample : True := trivial\n",
+        )
+        self.write(
+            "RootConsumer.lean",
+            "import all CslibFrontier.T9\n",
+        )
+        # Unterminated string in body with commented-out `import all` must NOT exempt StillDead.
+        self.write(
+            "CslibFrontierTests/BrokenComment.lean",
+            'module\n-- import all CslibFrontier.StillDead\ndef bad := "unterminated\n',
+        )
+        # AmbiguousHeader fallback must still catch `private import all` and prime-named modules.
+        self.assertEqual(
+            cdc._extract_import_all_targets(
+                "module\nimport «bad/mod»\nprivate import all CslibFrontier.M\n"
+                "import all CslibFrontier.M'\n"
+            ),
+            {"CslibFrontier.M", "CslibFrontier.M'"},
+        )
+        rels = [f"CslibFrontier/{name}.lean" for name in targets] + ["CslibFrontier/StillDead.lean"]
+        # Non-git scan path.
+        found_nogit = cdc.scan_tree(self.root, rels, parallel=False)
+        self.assertEqual(
+            [(f.path, f.name) for f in found_nogit],
+            [("CslibFrontier/StillDead.lean", "still_dead")],
+        )
+        # Git-grep scan path.
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        subprocess.check_call(["git", "init", "-q"], cwd=self.root, env=env)
+        subprocess.check_call(["git", "config", "user.name", "Fixture"], cwd=self.root, env=env)
+        subprocess.check_call(["git", "config", "user.email", "f@example.invalid"], cwd=self.root, env=env)
+        subprocess.check_call(["git", "add", "."], cwd=self.root, env=env)
+        subprocess.check_call(["git", "commit", "-qm", "init"], cwd=self.root, env=env)
+        found_git = cdc.scan_tree(self.root, rels, parallel=False)
+        self.assertEqual(
+            [(f.path, f.name) for f in found_git],
+            [("CslibFrontier/StillDead.lean", "still_dead")],
+        )
+
+    def test_linear_time_on_adversarial_payloads(self) -> None:
+        payloads = [
+            "module\nprivate theorem x : True := by\n" + ("  x\n" * 1500),
+            "open " * 1000,
+            "open (" + ("open " * 1000),
+            "open " + ("(" * 1000) + ("open " * 500) + (")" * 1000),
+            "open Nat in\n" * 1000 + "private theorem f : True := trivial\n",
+            "open scoped " * 1000,
+        ]
+        for payload in payloads:
+            t0 = time.monotonic()
+            cdc.scan_text(payload, "CslibFrontier/Adv.lean", check_private=True, check_imports=True)
+            cdc._extract_open_tokens(payload)
+            cdc.ext_command_starts(payload)
+            cdc._has_open_scoped_violation(payload)
+            self.assertLess(time.monotonic() - t0, 0.25)
 
 
 class ChangedFilesAndCliTests(unittest.TestCase):
@@ -1041,6 +1234,59 @@ class ChangedFilesAndCliTests(unittest.TestCase):
         code, out, err = self.run_main("--base", "HEAD")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("1 changed Lean file(s)", out)
+
+    def test_removing_base_import_all_exposes_newly_dead_private_and_pure_imports(self) -> None:
+        self.write(
+            "CslibFrontier/PureLeaf.lean",
+            "module\npublic section\ntheorem pure_lem : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/WasAllTarget.lean",
+            "module\n"
+            "import CslibFrontier.PureLeaf\n"
+            "import Mathlib.Tactic.Ring\n\n"
+            "private theorem exposed_at_base : True := trivial\n"
+            "public theorem pub_t : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/AllConsumer.lean",
+            "module\nimport all CslibFrontier.WasAllTarget\nexample : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "add import-all target")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        # While `AllConsumer.lean` keeps `import all`, modifying `WasAllTarget.lean` stays exempt
+        # for `private` and `pure_import`, while a newly added unused tactic import still fails.
+        self.write(
+            "CslibFrontier/WasAllTarget.lean",
+            "module\n-- touch\n"
+            "import CslibFrontier.PureLeaf\n"
+            "import Mathlib.Tactic.Ring\n\n"
+            "private theorem exposed_at_base : True := trivial\n"
+            "public theorem pub_t : True := trivial\n",
+        )
+        code_kept, out_kept, err_kept = self.run_main("--base", "origin/main")
+        self.assertEqual((code_kept, err_kept), (0, ""))
+        self.assertIn("Mathlib.Tactic.Ring", out_kept)
+
+        # Now remove `import all` from `AllConsumer.lean`: `exposed_at_base` and `PureLeaf` were
+        # NOT dead at base (exempted by `import all`), so they must now report as NEW findings,
+        # whereas `Mathlib.Tactic.Ring` (never exempted by `import all`) stays pre-existing.
+        self.write(
+            "CslibFrontierTests/AllConsumer.lean",
+            "module\nimport CslibFrontier.WasAllTarget\nexample : True := trivial\n",
+        )
+        code_blk, out_blk, err_blk = self.run_main("--base", "origin/main")
+        self.assertEqual(code_blk, 1)
+        self.assertIn("exposed_at_base", err_blk)
+        self.assertNotIn("Mathlib.Tactic.Ring", err_blk)
+        self.assertIn("Mathlib.Tactic.Ring", out_blk)
+
+        code_pure, out_pure, err_pure = self.run_main("--pure-imports", "--base", "origin/main")
+        self.assertEqual((code_pure, err_pure), (0, ""))
+        self.assertIn("advisory: CslibFrontier/WasAllTarget.lean:3:", out_pure)
+        self.assertIn("CslibFrontier.PureLeaf", out_pure)
 
 
 class UnusedPureLemmaImportTests(unittest.TestCase):

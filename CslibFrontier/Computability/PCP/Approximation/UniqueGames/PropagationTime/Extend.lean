@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Forward/backward constraint composition and preimage inversion (`extendCode`)
@@ -288,13 +289,10 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
         (hSb.stack_mem.frame fun a ha1 ha2 => by
           rw [Function.update_of_ne (by wram_omega), hfr _ (by wram_omega)]).append_one v
     refine ⟨hSb.push_slot hcy hv hn (fun a ha => ?_) ?_ hstk hsl hcl fun a hnr hnv hns => ?_,
-      fun a ha => ?_⟩ <;> rw [hym]
-    · rw [Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
-      exact hrow a ha
-    · rw [Function.update_of_ne (by wram_omega), Function.update_self]
-    · rw [Function.update_of_ne hns, Function.update_of_ne hnv, hfr a hnr]
-    · rw [Function.update_of_ne (by wram_omega), Function.update_of_ne (by omega),
-        hfr _ (by wram_omega), hmb _ (by wram_omega)]
+      fun a ha => ?_⟩ <;> update_simp [hym]
+    · exact hrow a ha
+    · exact hfr a hnr
+    · rw [hfr _ (by wram_omega), hmb _ (by wram_omega)]
   apply WP.exists_execWithin
   wram_exec [extendCode, edgeVisLoad, extendPrep, extendPush, hC.visB, hC.one, hC.zero, hC.regL,
     hC.tabB, hsrc_reg, hdst_reg]

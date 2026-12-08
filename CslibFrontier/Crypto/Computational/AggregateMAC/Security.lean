@@ -26,6 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Fixed-sender signing-only XOR aggregate MAC security
@@ -1128,8 +1129,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacEufCma
   intro adversary hadv
   have hprf := hfamily.secure (prfToAggMacDistinguisher adversary)
     (isOraclePPT_prfToAggMacDistinguisher hadv)
-  exact negligible_of_le (hprf.add negligible_one_div_two_pow)
-    (succProbability_aggMacEufCmaGame_le hfamily.length_eq adversary)
+  negligible using succProbability_aggMacEufCmaGame_le hfamily.length_eq adversary
 
 /-- Quantitative bound for the restricted fixed-sender-count (`t`), signing-only, fixed-width,
 list-batch XOR aggregate-MAC game: any forger's success probability in `aggMacMultiEufCmaGame` is
@@ -1177,24 +1177,15 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacMultiEufCma
   intro adversary hadv
   have hmulti := hfamily.multiKey_constantCount t (prfToAggMacMultiDistinguisher t adversary)
     (isOraclePPT_prfToAggMacMultiDistinguisher hadv)
-  refine negligible_of_le (hmulti.add negligible_one_div_two_pow) fun n => ?_
-  rw [← eval_prfMultiRealGame_prfToAggMacMultiDistinguisher hfamily.length_eq t adversary n,
-    ← Game.advantage_pure_false
-      (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))]
-  calc Game.advantage
-        (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))
-        (PMF.pure false)
-      ≤ Game.advantage
-          (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))
-          (ProbComp.eval (prfMultiIdealGame t (prfToAggMacMultiDistinguisher t adversary) n)) +
-        Game.advantage
-          (ProbComp.eval (prfMultiIdealGame t (prfToAggMacMultiDistinguisher t adversary) n))
-          (PMF.pure false) := Game.advantage_triangle _ _ _
-    _ ≤ _ := by
-          rw [Game.advantage_pure_false]
-          dsimp only [Pi.add_apply]
-          gcongr
-          exact succProbability_prfMultiIdealGame_prfToAggMacMultiDistinguisher_le t adversary n
+  negligible using fun n => by
+    have h := Game.advantage_triangle
+      (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))
+      (ProbComp.eval (prfMultiIdealGame t (prfToAggMacMultiDistinguisher t adversary) n))
+      (PMF.pure false)
+    rewrite [Game.advantage_pure_false, Game.advantage_pure_false] at h
+    rewrite [← eval_prfMultiRealGame_prfToAggMacMultiDistinguisher hfamily.length_eq t adversary n]
+    exact h.trans (add_le_add le_rfl
+      (succProbability_prfMultiIdealGame_prfToAggMacMultiDistinguisher_le t adversary n))
 
 /-! ### Structural boundaries and an insecure family -/
 

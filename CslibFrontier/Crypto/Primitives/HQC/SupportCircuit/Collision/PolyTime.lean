@@ -11,10 +11,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.OrderPolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native generation of collision correction
@@ -39,7 +36,7 @@ public section
 
 namespace Cslib.Crypto.HQC
 
-open Circuits Circuits.Boolean Turing.MultiTapeTM ComputableInPolyTime
+open Circuits Circuits.Boolean Turing.MultiTapeTM
 
 /-- Emit both comparisons, their conjunction, the offset word and the selecting multiplexer. -/
 @[expose] def collisionStepCode (bits offset : ℕ) : List (Op × List ℕ) × List ℕ :=
@@ -80,6 +77,8 @@ theorem collisionStepCode_eq_code (bits offset : ℕ) :
   simp only [compCode_code, appendCode_code]
   rfl
 
+attribute [local fun_prop] computableInPolyTime_wordConstCode
+
 /-- The whole collision step is generated natively in polynomial time from unary parameters. -/
 @[fun_prop] theorem computableInPolyTime_collisionStepCircuit {α : Type}
     {enc : α ↪ List Bool} {bits offset : α → ℕ}
@@ -87,32 +86,17 @@ theorem collisionStepCode_eq_code (bits offset : ℕ) :
     (ho : ComputableInPolyTime offset enc encUnary) :
     ComputableInPolyTime (fun a => (collisionStepCircuit (bits a) (offset a)).code)
       enc encCode := by
-  have hn : ComputableInPolyTime (fun a => bits a + bits a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hp : ComputableInPolyTime (fun a => ([], List.range (bits a))) enc encCode := by
-    have h := unary_to_binary.map.comp (range.comp hb)
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      (const (encOut := encList encGate) []).prod h
-  have hs : ComputableInPolyTime
-      (fun a => ([], (List.range (bits a + bits a)).map
+  have _ : ComputableInPolyTime (fun a => (leCircuit (bits a)).code) enc encCode :=
+    computableInPolyTime_leCircuit.comp hb
+  have _ : ComputableInPolyTime (fun a => (muxCircuit (bits a)).code) enc encCode :=
+    computableInPolyTime_muxCircuit.comp hb
+  have _ : ComputableInPolyTime (fun a => List.range (bits a)) enc (encList encNat) :=
+    (ComputableInPolyTime.range.comp hb).reencodeList ComputableInPolyTime.unary_to_binary
+  have _ : ComputableInPolyTime
+      (fun a => (([] : List (Op × List ℕ)), (List.range (bits a + bits a)).map
         (fun i => if i < bits a then bits a + i else i - bits a))) enc encCode := by
-    have hi : ComputableInPolyTime
-        (fun p : α × ℕ => if p.2 < bits p.1 then bits p.1 + p.2 else p.2 - bits p.1)
-        (encProd enc encUnary) encNat := by
-      have hb' := unary_to_binary.comp (hb.comp (fst enc encUnary))
-      have hi' := unary_to_binary.comp (snd enc encUnary)
-      fun_prop
-    have hr : ComputableInPolyTime (fun a => List.range (bits a + bits a))
-        enc (encList encUnary) := by fun_prop
-    exact (const (encOut := encList encGate) []).prod (mapWithInput hr hi)
-  have hle := computableInPolyTime_leCircuit.comp hb
-  have h := computableInPolyTime_compCode hn (computableInPolyTime_muxCircuit.comp hb)
-    (computableInPolyTime_appendCode hn
-      (computableInPolyTime_compCode hn (const ([(Op.and, [0, 1])], [2]))
-        (computableInPolyTime_appendCode hn hle (computableInPolyTime_compCode hn hle hs)))
-      (computableInPolyTime_appendCode hn
-        (computableInPolyTime_wordConstCode hn hb (unary_to_binary.comp ho)) hp))
-  change ComputableInPolyTime (fun a => collisionStepCode (bits a) (offset a)) enc encCode at h
-  simpa only [collisionStepCode_eq_code] using h
+    realize_ppt
+  simp only [← collisionStepCode_eq_code, collisionStepCode]
+  fun_prop
 
 end Cslib.Crypto.HQC

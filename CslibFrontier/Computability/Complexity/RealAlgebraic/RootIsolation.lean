@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SturmBitBounds
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.EncLen
@@ -559,8 +560,7 @@ private theorem divMod_polyTime :
     (init := fun ab => ([], CoeffList.trim ab.1))
     (step := CoeffList.divModStep)
     (by fun_prop) (by fun_prop) (by fun_prop) divModStep_polyTime
-    (bound := fun ab => 94 * ((encProd encRatPoly encRatPoly ab).length + 1) ^ 4)
-    (PolyBounded.of_forall_le 94 4 fun _ => le_rfl)
+    (bound := fun ab => 94 * ((encProd encRatPoly encRatPoly ab).length + 1) ^ 4) (by growth_poly)
     fun ab i hi => ?_
   set L := (encProd encRatPoly encRatPoly ab).length
   have hLa : (encRatPoly ab.1).length ≤ L := length_le_encProd_left _ _ ab
@@ -718,8 +718,7 @@ theorem sturmSeqList_computableInPolyTime :
         { revPrefix := [], cur := CoeffList.trim cs,
           next := CoeffList.deriv (CoeffList.trim cs) })
     (by fun_prop) (by fun_prop) hstep
-    (bound := fun cs => 431 * ((encRatPoly cs).length + 1) ^ 6)
-    (PolyBounded.of_forall_le 431 6 fun _ => le_rfl)
+    (bound := fun cs => 431 * ((encRatPoly cs).length + 1) ^ 6) (by growth_poly)
     fun cs i hi => by
       set L := (encRatPoly cs).length
       have hN4 := Nat.one_le_pow 4 (L + 1) (by omega)
@@ -803,12 +802,12 @@ theorem evalCoeffList_computableInPolyTime :
   have hfold_eq (x : ℚ) (t : List ℚ) :
       t.reverse.foldl (fun acc a => a + x * acc) 0 = evalCoeffList x t := by
     rw [evalCoeffList, ← List.foldl_reverse]
-  have hfold := foldlWith (encA := encRat) (encB := encRat) (encL := encRatPoly) (encP := encRat)
-    (par := Prod.fst) (list := fun xt : ℚ × List ℚ => xt.2.reverse) (init := fun _ => 0)
+  have hfold := foldlWith (encIn := encProd encRat encRatPoly) (encA := encRat) (encB := encRat)
+    (encL := encRatPoly) (encP := encRat) (par := Prod.fst)
+    (list := fun xt : ℚ × List ℚ => xt.2.reverse) (init := fun _ => 0)
     (step := fun x acc a => a + x * acc)
     (by fun_prop) (by fun_prop) (const 0) (by fun_prop)
-    (B := fun xt => 15 * ((encProd encRat encRatPoly xt).length + 1) ^ 2)
-    (PolyBounded.of_forall_le 15 2 fun _ => le_rfl)
+    (B := fun xt => 15 * ((encProd encRat encRatPoly xt).length + 1) ^ 2) (by growth_poly)
     fun xt i hi => by
       set L := (encProd encRat encRatPoly xt).length
       have hLt : (encRatPoly xt.2).length ≤ L := length_le_encProd_right _ _ xt
@@ -968,8 +967,7 @@ private theorem maxAbsList_polyTime :
   have hfold := foldl' (encA := encRat) (encB := encRat) (encL := encRatPoly)
     (list := id) (init := fun _ => 0) (step := fun acc a => max acc |a|)
     id' (const 0) hstep
-    (B := fun l => (encRatPoly l).length + (encRat (0 : ℚ)).length)
-    (PolyBounded.self.add (.const _))
+    (B := fun l => (encRatPoly l).length + (encRat (0 : ℚ)).length) (by growth_poly)
     fun l i _ => by
       dsimp only [id_eq]
       rcases maxAbsList_foldl_mem_or_zero (l.take i) 0 with h0 | ⟨a, ha, heq⟩
@@ -1031,8 +1029,7 @@ private theorem lcmDens_polyTime :
   have hfold := foldl' (encA := encRat) (encB := encNat) (encL := encRatPoly)
     (list := id) (init := fun _ => 1) (step := fun acc q => Nat.lcm acc q.den)
     id' (const 1) hstep
-    (B := fun cs => 2 * ((encRatPoly cs).length + 1) ^ 2)
-    (PolyBounded.of_forall_le 2 2 fun _ => le_rfl)
+    (B := fun cs => 2 * ((encRatPoly cs).length + 1) ^ 2) (by growth_poly)
     fun cs i _ => by
       let L := (encRatPoly cs).length
       rw [id_eq, ← lcmDens_eq_foldl]
@@ -1198,10 +1195,8 @@ private theorem bisect_iterateWith_polyTime {α π : Type} {encIn : α ↪ List 
           ScaledDyadic D M (i + 1) (step (par a) st).v) :
     ComputableInPolyTime (fun a => (step (par a))^[count a] (init a)) encIn encBisectState := by
   let L : α → ℕ := fun a => S a + count a
-  have hL : PolyBounded (fun a => (encIn a).length) L := hS.add hcount.polyBounded
   refine iterateWith hpar hcount hinit hstep
-    (bound := fun a => 9 * ((k + 2) * L a) + 22)
-    (((PolyBounded.const 9).mul ((PolyBounded.const (k + 2)).mul hL)).add (.const 22))
+    (bound := fun a => 9 * ((k + 2) * L a) + 22) (by growth_poly)
     fun a i hi => ?_
   have hB : HasCoeffBitBound (L a) (seeds a) := fun q hq =>
     num_den_le_of_length_encRat_le ((hseeds_enc a q hq).trans (Nat.le_add_right _ _))
@@ -1686,8 +1681,7 @@ theorem isolateRoots_computableInPolyTime :
           (sturmVariationsList (sturmSeqList cs) (cauchyBoundNat cs : ℚ)))
     (step := fun par => stepFrontier par.1 par.2.1 par.2.2)
     (by fun_prop) (by fun_prop) (by fun_prop) stepFrontier_polyTime
-    (bound := fun cs => 8891 * ((encRatPoly cs).length + 1) ^ 7)
-    (PolyBounded.of_forall_le 8891 7 fun _ => le_rfl)
+    (bound := fun cs => 8891 * ((encRatPoly cs).length + 1) ^ 7) (by growth_poly)
     fun cs k hk => by
       let L := (encRatPoly cs).length
       let N := L + 1

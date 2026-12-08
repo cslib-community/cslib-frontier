@@ -17,6 +17,7 @@ import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -246,14 +247,7 @@ theorem idealGame_zeroResidualDistinguisher_le
             gcongr
         _ = ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ := by
             rw [one_mul])
-  have htop1 : ((q κ : ℝ≥0∞) ^ k κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne0
-  have htop2 : (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))
-      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))
-  refine (ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨htop1, htop2⟩) hcoe).trans_eq ?_
-  rw [ENNReal.toNNReal_add htop1 htop2]
-  simp only [ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_natCast, ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal [Game.succProbability] using hcoe
 
 /-- Concrete security-advantage lower bound for `zeroResidualDistinguisher` on the deterministic
 source `PMF.pure (w₀ κ)`. Combine with `Game.IndistinguishableWithin.not_of_lt` to refute concrete

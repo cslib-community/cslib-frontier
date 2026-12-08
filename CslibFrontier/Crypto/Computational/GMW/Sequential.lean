@@ -30,6 +30,7 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sequential soundness amplification for the 3-copy GMW zero-knowledge protocol
@@ -270,8 +271,7 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
     (hn.prod (ha.prod hz)) hstep.isPPTOn ((ComputableInPolyTime.const false).prod hcoins)
     (fun _ _ => True) (fun _ => trivial) (.const 0)
     (fun _ _ state _ result hresult => ?_)
-  simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hresult
-  subst hresult
+  supp_cases hresult
   have hbool_len (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   rcases hlist : state.2 with _ | ⟨coins, rest⟩
   · simp [seqStep, hlist, encSeqState]
@@ -325,7 +325,7 @@ theorem isOraclePPTOn_replicate_bool {Operation α : Type} [DecidableEq Operatio
   simp only [replicate_eq_iterate]
   refine IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const []) (by ppt)
     (.const 1) fun _ _ _ hnext => ?_
-  obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+  supp_cases hnext
   simp
 
 /-- The sequentially amplified GMW verifier: execute `gmwVerifier` `k n` times and accept iff all
@@ -428,7 +428,7 @@ theorem acceptProb_replicate_all_succ_eq_tsum {Operation : Type}
       ProbOracleComp.acceptProbWith P.respond
         ((fun bs => false && bs.all id) <$> OracleComp.replicate k verifier) s' = 0 := by
     refine acceptProb_eq_zero ⟨P.State, s', P.respond⟩ fun x hx => ?_
-    obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (Prover.run_map _ _ _ _ ▸ hx)
+    supp_cases hx [Prover.run_map]
     rfl
   simp only [hfalse, mul_zero, tsum_zero, zero_add]
   refine tsum_congr fun st => ?_
@@ -641,30 +641,24 @@ theorem mem_support_oneSessionStep {k : ℕ} {Control : Type}
     rem' ≤ rem ∧ q' ≤ q ∧ FiniteConfig.SpaceBound W (T - rem') limit cfg' := by
   simp only [oneSessionStep] at hnext
   split_ifs at hnext with hzero
-  · rcases OracleComp.eq_of_mem_supportWith_pure hnext with ⟨rfl, rfl, rfl⟩
+  · supp_cases hnext
     exact ⟨le_rfl, le_rfl, hcfg⟩
   · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hzero
-    rcases OracleComp.mem_supportWith_map_iff.mp hnext with ⟨p, hp, rfl, rfl, rfl⟩
+    supp_cases hnext with ⟨p, hp, rfl, rfl, rfl⟩
     have hstep : T - (rem - 1) = (T - rem) + 1 := by omega
     cases hs : cfg.tapes.state with
     | none =>
-      simp only [OpenOracleSimulation.step, hs] at hp
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hp
+      supp_cases hp [OpenOracleSimulation.step, hs]
       exact ⟨by omega, le_rfl, hcfg.mono le_rfl (by omega) le_rfl⟩
     | some control =>
-      simp only [OpenOracleSimulation.step, hs] at hp
-      obtain ⟨coin, -, hp⟩ := OracleComp.mem_supportWith_bind_iff.mp hp
+      supp_cases hp [OpenOracleSimulation.step, hs] with ⟨coin, _, hp⟩
       cases htr : machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
           cfg.answerSymbols coin with
       | step action symbol move =>
-        simp only [htr] at hp
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hp
+        supp_cases hp [htr]
         exact ⟨by omega, le_rfl, hstep ▸ hcfg.step action symbol move⟩
       | query channel nextState =>
-        simp only [htr, sessionQueryHandler, Functor.map_map] at hp
-        obtain ⟨⟨ans, q₁⟩, hans, hp⟩ := OracleComp.mem_supportWith_bind_iff.mp hp
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hp
-        rcases OracleComp.mem_supportWith_map_iff.mp hans with ⟨raw, -, rfl, rfl⟩
+        supp_cases hp [htr, sessionQueryHandler, Functor.map_map]
         exact ⟨by omega, by omega,
           hstep ▸ hcfg.receive channel nextState _ (List.length_take_le _ _)⟩
 
@@ -749,8 +743,7 @@ theorem mem_support_sessionStep {k : ℕ} {Control : Type}
     (hcfg : FiniteConfig.SpaceBound W (T - st.1) limit st.2)
     (hst' : st' ∈ OracleComp.support (sessionStep machine limit st.1 q st.2)) :
     st'.1 ≤ T ∧ FiniteConfig.SpaceBound W (T - st'.1) limit st'.2 := by
-  simp only [sessionStep] at hst'
-  obtain ⟨full, hfull, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hst'
+  supp_cases hst' [sessionStep] with ⟨full, hfull, rfl⟩
   exact OracleComp.iterate_invariant
     (fun (_ : ℕ) (s : ℕ × ℕ × FiniteConfig k Bool Control Unit) =>
       s.1 ≤ T ∧ FiniteConfig.SpaceBound W (T - s.1) limit s.2.2)
@@ -850,24 +843,21 @@ theorem mem_support_acceptGuess_runTwoRound {β : Type} (f1 f2 : List Bool → L
     (h : some result ∈
       (ProbComp.eval (acceptGuess ch_guess <$> runTwoRound f1 f2 prog s)).support) :
     result ∈ OracleComp.support prog := by
-  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at h
-  rcases h with ⟨⟨view, st⟩, hp, hacc⟩
+  supp_cases h with ⟨⟨view, st⟩, hp, hacc⟩
   exact (acceptGuess_eq_some.mp hacc).2 ▸ mem_support_runTwoRound f1 f2 prog s st hp
 
 theorem mem_support_gmwSimWithPads {β : Type} (generator : List Bool → List Bool)
     (s m : ℕ) (φ : CNF ℕ) (prog : WordOracleComp Unit β) (pads : List (List Bool)) {result : β}
     (h : some result ∈ (ProbComp.eval (gmwSimWithPads generator s m φ prog pads)).support) :
     result ∈ OracleComp.support prog := by
-  simp only [gmwSimWithPads, ProbComp.eval_bind, PMF.mem_support_bind_iff] at h
-  obtain ⟨ch_guess, -, coins, -, h⟩ := h
-  exact mem_support_acceptGuess_runTwoRound _ _ prog ch_guess _ h
+  supp_cases h [gmwSimWithPads] with ⟨ch_guess, _, coins, _, ⟨view, st⟩, hp, hacc⟩
+  exact (acceptGuess_eq_some.mp hacc).2 ▸ mem_support_runTwoRound _ _ prog _ st hp
 
 theorem mem_support_gmwSimAttempt {β : Type} (generator : List Bool → List Bool)
     (s m : ℕ) (φ : CNF ℕ) (prog : WordOracleComp Unit β) {result : β}
     (h : some result ∈ (ProbComp.eval (gmwSimAttempt generator s m φ prog)).support) :
     result ∈ OracleComp.support prog := by
-  simp only [gmwSimAttempt, ProbComp.eval_bind, PMF.mem_support_bind_iff] at h
-  obtain ⟨pads, -, h⟩ := h
+  supp_cases h [gmwSimAttempt] with ⟨pads, _, h⟩
   exact mem_support_gmwSimWithPads generator s m φ prog pads h
 
 theorem mem_support_gmwRealWithPads {β : Type} (generator : List Bool → List Bool)
@@ -875,9 +865,9 @@ theorem mem_support_gmwRealWithPads {β : Type} (generator : List Bool → List 
     (pads : List (List Bool)) {result : β}
     (h : some result ∈ (ProbComp.eval (gmwRealWithPads generator s m φ w prog pads)).support) :
     result ∈ OracleComp.support prog := by
-  simp only [gmwRealWithPads, ProbComp.eval_bind, PMF.mem_support_bind_iff] at h
-  obtain ⟨ch_guess, -, m₀, -, m₁, -, m₂, -, seeds, -, h⟩ := h
-  exact mem_support_acceptGuess_runTwoRound _ _ prog ch_guess _ h
+  supp_cases h [gmwRealWithPads] with
+    ⟨ch_guess, _, m₀, _, m₁, _, m₂, _, seeds, _, ⟨view, st⟩, hp, hacc⟩
+  exact (acceptGuess_eq_some.mp hacc).2 ▸ mem_support_runTwoRound _ _ prog _ st hp
 
 /-- One session of the honest sequential execution on `(rem, cfg)` with fresh prover coins. -/
 noncomputable def realSessionStep {k : ℕ} {Control : Type}

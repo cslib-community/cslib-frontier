@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -1216,18 +1217,13 @@ theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List B
   refine ⟨T, hT, hExtPPT, fun n => ν₁ n + ν₂ n + ν₃ n, (hν₁.add hν₂).add hν₃, fun n => ?_⟩
   let θ : ℝ := 1 / (((p n + 1) * (n + 1) : ℕ) : ℝ)
   have hθ0 : 0 ≤ θ := by positivity
-  have hθ1 : θ ≤ 1 := by
-    dsimp only [θ]
-    refine div_le_one_of_le₀ ?_ (by positivity)
-    have hge1 : 1 ≤ (p n + 1) * (n + 1) := Nat.succ_le_succ (Nat.zero_le _)
-    exact_mod_cast hge1
+  have hθ1 : θ ≤ 1 := div_le_one_of_le₀ (by cast_nlinarith) (by positivity)
   have hfin := succProbability_kilianAcceptGame_le_extracted (H := H) (V := V) (P := P)
     T num den n (M n) hden hθ0 hθ1 (hM n)
   have hnθ : (n : ℝ) * θ ≤ 1 / ((p n + 1 : ℕ) : ℝ) := by
     dsimp only [θ]
     rw [mul_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
-    push_cast
-    nlinarith
+    cast_nlinarith
   have hexpPow : (1 - θ) ^ T n ≤ (1 / 2 : ℝ) ^ n := by
     have h1θ : 0 ≤ 1 - θ := sub_nonneg.mpr hθ1
     have hstep1 : (1 - θ) ^ T n ≤ (Real.exp (-θ)) ^ T n :=
@@ -1245,10 +1241,8 @@ theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List B
   simp only [Game.succProbability, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv,
     NNReal.coe_natCast, ENNReal.coe_toNNReal_eq_toReal, ν₁, ν₂, ν₃, NNReal.coe_pow,
     NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at hfin ⊢
-  have hMtail : (M n : ℝ) * (1 - θ) ^ T n ≤ (M n : ℝ) * (1 / 2 : ℝ) ^ n :=
-    mul_le_mul_of_nonneg_left hexpPow (Nat.cast_nonneg _)
   rw [one_div] at hnθ
-  linarith
+  cast_nlinarith
 
 /-- **PCP soundness witness consequence for extracted compact tables**: whenever `V` is a PCP
 verifier for `L` with soundness error `≤ 1 / 2` and an extracted `KilianExtractedTable` satisfies

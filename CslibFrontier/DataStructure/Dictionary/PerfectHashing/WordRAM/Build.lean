@@ -918,13 +918,11 @@ private theorem buildOneBucket_empty_step {w w₀ inBase outBase : ℕ}
           exact ⟨hinj, (hup_out _ (by omega)).trans hp0, (hup_out _ (by omega)).trans hp1,
             (hup_out _ (by omega)).trans hp2, fun s hs => (hup_out _ (by omega)).trans (hps s hs)⟩
         · obtain rfl : k = jFin := Fin.ext hkeq
-          exact ⟨fun x hx => absurd (Finset.card_pos.mpr ⟨x, hx⟩) (by omega),
-            by rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-                Function.update_self, Table.wordAt_bucket_relOffset, ite_eq_left hcard0],
-            by rw [hvm, Function.update_of_ne (by omega), Function.update_self,
-                Table.wordAt_bucket_secBits, ite_eq_left hcard0],
-            by rw [hvm, Function.update_self, Table.wordAt_bucket_secSeed, ite_eq_left hcard0],
-            fun s hs => by rw [hw0_j] at hs; omega⟩⟩⟩⟩
+          refine ⟨fun x hx => absurd (Finset.card_pos.mpr ⟨x, hx⟩) (by omega), ?_, ?_, ?_,
+            fun s hs => by rw [hw0_j] at hs; omega⟩ <;>
+            simp only [Table.wordAt_bucket_relOffset, Table.wordAt_bucket_secBits,
+              Table.wordAt_bucket_secSeed, ite_eq_left hcard0] <;>
+            update_simp [hvm]⟩⟩⟩
 
 private theorem wordAt_slot_congr_update_secSeed {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
     (topSeed : Fin (2 ^ (w₀ - 1)))
@@ -1051,8 +1049,7 @@ private theorem bucket_curr_established_of_update {w₀ outBase : ℕ}
       have hs' : s < 2 ^ secBits w₀ (topBucketList keys topSeed jFin.val).length := by
         rwa [canonicalTable_width_eq_of_ne hnd topSeed _ jFin hne] at hs
       have hrel1 : T₁.relOffset keys jFin = T₀.relOffset keys jFin := rfl
-      rw [hrel1, hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), ← hrel1]
+      update_simp [hvm]
       exact slot_eq_wordAt_of_secTryInsert T₁ jFin hs
         (by simpa [T₁, canonicalTable, hsec_sd, hrel1] using (hsl s hs').1)
         (by simpa [T₁, canonicalTable, hsec_sd, hrel1] using (hsl s hs').2)⟩

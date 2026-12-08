@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdvers
 public import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.BitString.WeightInterval
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Telling two weight layers apart by the adversary method
@@ -215,14 +216,10 @@ theorem one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight {ψ₀ : State N W}
   have habs : |(k : ℝ) - k'| = b - a := by
     rw [ha, hb, Nat.cast_max, Nat.cast_min, max_sub_min_eq_abs']
   rw [habs] at hmain ⊢
-  have haR : (a : ℝ) ≤ b := by exact_mod_cast (min_le_max : a ≤ b)
-  have hbR : (b : ℝ) ≤ N := by exact_mod_cast max_le hk hk'
-  have hmR : (a : ℝ) ≤ m := by exact_mod_cast hm
-  have hmR' : (m : ℝ) ≤ b := by exact_mod_cast hm'
   have h₁' : √(N * ((b : ℝ) - a)) ≤ √((N - a) * b) :=
-    Real.sqrt_le_sqrt (by nlinarith [Nat.cast_nonneg (α := ℝ) a])
+    Real.sqrt_le_sqrt (by cast_nlinarith [show b ≤ N from max_le hk hk'])
   have h₂' : √((m : ℝ) * (N - m)) ≤ √((N - a) * b) :=
-    Real.sqrt_le_sqrt (by nlinarith [Nat.cast_nonneg (α := ℝ) m])
+    Real.sqrt_le_sqrt (by cast_nlinarith [show b ≤ N from max_le hk hk'])
   calc (1 - 2 * √(ε * (1 - ε))) * (√(N * ((b : ℝ) - a)) + √(m * (N - m)))
       ≤ (1 - 2 * √(ε * (1 - ε))) * (2 * √((N - a) * b)) :=
         mul_le_mul_of_nonneg_left (by linarith) hc
@@ -246,10 +243,8 @@ theorem one_sub_mul_card_le_four_mul_mul_abs_sub_of_weight {ψ₀ : State N W}
   have hmain := one_sub_mul_sqrt_le_two_mul_mul_abs_sub_of_weight U hψ₀ T S hkk'
     hk hk' h₁ h₂ hε
   have hc := one_sub_two_mul_sqrt_nonneg ε
-  have haR : 2 * ((min k k' : ℕ) : ℝ) ≤ N := by exact_mod_cast hN
-  have hbR : (N : ℝ) ≤ 2 * ((max k k' : ℕ) : ℝ) := by exact_mod_cast hN'
   have hsq : (N : ℝ) / 2 ≤ √((N - (min k k' : ℕ)) * (max k k' : ℕ)) :=
-    Real.le_sqrt_of_sq_le (by nlinarith [Nat.cast_nonneg (α := ℝ) N])
+    Real.le_sqrt_of_sq_le (by cast_nlinarith)
   calc (1 - 2 * √(ε * (1 - ε))) * N
       = 2 * ((1 - 2 * √(ε * (1 - ε))) * (N / 2)) := by ring
     _ ≤ 2 * ((1 - 2 * √(ε * (1 - ε))) * √((N - (min k k' : ℕ)) * (max k k' : ℕ))) := by

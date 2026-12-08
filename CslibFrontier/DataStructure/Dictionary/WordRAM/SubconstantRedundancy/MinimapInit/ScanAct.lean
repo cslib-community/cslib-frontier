@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Shared `Minimap` Active-Set Initialization and Circle-Scan Subroutines on the Word RAM
@@ -720,9 +721,7 @@ private theorem realizes_scanCircleLoop :
         iterationSafe scanCircleStepProg ScanCircleStepPre w er fuel st₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_scanCircleStep fun _ _ => by
-    dsimp only [scanCircleStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    omega
+    prog_cost [scanCircleStepProg, memoryCost_readBitsAtGenProg]
 
 private theorem scanCircleLoop_step_bd {roundIdx k : ℕ} {env : MinimapScanEnv}
     (hrnd : roundIdx < env.elem.base.ctx.env.uLeaf)
@@ -965,10 +964,7 @@ private theorem realizes_clearSubActLoop :
         iterationSafe clearSubActStepProg ClearSubActStepPre w es fuel u₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_clearSubActStep fun _ _ => by
-    dsimp only [clearSubActStepProg]
-    rw [memoryCost_bind', memoryCost_writeBitsAtGenProg, memoryCost_bind',
-      memoryCost_writeBitsAtGenProg, memoryCost_pure]
-    omega
+    prog_cost [clearSubActStepProg, memoryCost_writeBitsAtGenProg]
 
 private theorem clearSubAct_row_act_disjoint {X fr subIdx : ℕ} {env : MinimapScanEnv}
     (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn) :
@@ -1298,9 +1294,7 @@ private theorem realizes_setActBinsLoop :
         iterationSafe setActBinsStepProg SetActBinsStepPre w env fuel b₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_setActBinsStep fun _ _ => by
-    dsimp only [setActBinsStepProg]
-    rw [memoryCost_bind', memoryCost_writeBitsAtGenProg, memoryCost_pure]
-    omega
+    prog_cost [setActBinsStepProg, memoryCost_writeBitsAtGenProg]
 
 private theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s) :
@@ -1481,10 +1475,7 @@ private theorem realizes_setActBallsLoop :
         iterationSafe setActBallsStepProg SetActBallsStepPre w es fuel r₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_setActBallsStep fun _ _ => by
-    dsimp only [setActBallsStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_bind',
-      memoryCost_writeBitsAtGenProg, memoryCost_pure]
-    omega
+    prog_cost [setActBallsStepProg, memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
 
 private theorem setActBallsStepProg_ft {X subIdx r : ℕ} {env : MinimapScanEnv}
     {s : Memory.State} (hv : env.Valid X s.frontier)

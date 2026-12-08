@@ -12,9 +12,8 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
 
@@ -273,9 +272,7 @@ theorem isValidFor_of_mem_support_sampleAdditiveShare2 {q : ℕ} [NeZero q] {x :
     {s : AdditiveShare2 (ZMod q)}
     (hs : s ∈ (ProbComp.eval (sampleAdditiveShare2 q x)).support) :
     s.IsValidFor x := by
-  simp only [sampleAdditiveShare2, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    PMF.mem_support_map_iff] at hs
-  rcases hs with ⟨x0, _, rfl⟩
+  supp_cases hs [sampleAdditiveShare2]
   simp [AdditiveShare2.IsValidFor, AdditiveShare2.reconstruct]
 
 /-- Real-world experiment for secret bit `b : Bool` (`x = if b then 1 else 0`): `P₀` samples a
@@ -569,9 +566,7 @@ theorem isValidFor_of_mem_support_sampleLinearCombAuthVec2 {q k : ℕ} [NeZero q
     {r x : Fin k → ZMod q} {v : LinearCombAuthVec2 (ZMod q) k}
     (hv : v ∈ (ProbComp.eval (sampleLinearCombAuthVec2 q k r x)).support) :
     v.IsValidFor r := by
-  simp only [sampleLinearCombAuthVec2, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-  rcases hv with ⟨x0, _, tag, htag, rfl⟩
+  supp_cases hv [sampleLinearCombAuthVec2] with ⟨x0, tag, htag, rfl⟩
   have htag_valid := isValidFor_of_mem_support_sampleAdditiveShare2 htag
   dsimp only [LinearCombAuthVec2.IsValidFor, LinearCombAuthVec2.macTag,
     LinearCombAuthVec2.secretVec]

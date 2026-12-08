@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Concrete circuit-fooling bounds and attacks for the Nisan–Wigderson generator
@@ -142,12 +143,9 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
     have hnot : ∀ p : _root_.PMF (BitString (m k)),
         ((p.bind fun y => _root_.PMF.pure (!test y)) true).toReal =
           1 - ((p.bind fun y => _root_.PMF.pure (test y)) true).toReal := fun p => by
-      have hp1 : (p.bind fun y => _root_.PMF.pure (!test y)) = p.map fun y => !test y :=
-        (_root_.PMF.bind_pure_comp _ p).symm
-      have hp2 : (p.bind fun y => _root_.PMF.pure (test y)) = p.map test :=
-        (_root_.PMF.bind_pure_comp _ p).symm
-      rw [hp1, PMF.map_not_true, ENNReal.toReal_sub_of_le (_root_.PMF.coe_le_one _ _)
-        ENNReal.one_ne_top, ENNReal.toReal_one, hp2]
+      change ((p.map fun y => !test y) true).toReal = 1 - ((p.map test) true).toReal
+      rw [PMF.map_not_true]
+      ennreal_to_real
     have hnot_r := hnot (generator (D k) (f k)).outputDist
     have hnot_i := hnot (PMF.uniformOfFintype (BitString (m k)))
     change ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (!test y))

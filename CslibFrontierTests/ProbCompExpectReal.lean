@@ -23,3 +23,13 @@ example :
   simp only [ProbComp.expectReal_pure]
   rw [ProbComp.expectReal_eq_tsum, tsum_fintype, Fin.sum_univ_two, ProbComp.eval_unifFin]
   norm_num [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+
+/-- The selected coordinate can have a different type from the other coordinate. -/
+example :
+    let programs : (i : Fin 2) → ProbComp (Fin.cases Bool (fun _ => ℕ) i) :=
+      Fin.cons (pure true) (fun _ => pure (7 : ℕ))
+    ProbComp.expectReal (OracleComp.pi programs)
+      (fun v => -((show ℕ from v (0 : Fin 1).succ) : ℝ)) = -7 := by
+  intro programs
+  exact (ProbComp.expectReal_pi_coord programs (0 : Fin 1).succ
+    (fun n => -((show ℕ from n) : ℝ))).trans (ProbComp.expectReal_pure (7 : ℕ) _)

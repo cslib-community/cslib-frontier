@@ -44,6 +44,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streamin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
@@ -1331,61 +1332,66 @@ private def encBlockParams : BlockParams ↪ List Bool :=
   encProd (encProd encBits encBits) (encProd encUnary encNat)
 
 /-- State carried across the `2 ^ r` halving rounds of a dyadic block. -/
-private abbrev RoundState := BlockParams × (List Bool × List (List Bool) × Bool)
+private structure RoundState where
+  /-- Constant block parameters `((g, posBits), (ra, J))`. -/
+  params : BlockParams
+  /-- Current counter string `s` in the dyadic block. -/
+  pos : List Bool
+  /-- Remaining active candidate strings. -/
+  active : List (List Bool)
+  /-- Recorded output bit once `pos` reaches `posBits`. -/
+  answer : Bool
 
-/-- Binary encoding of `RoundState`. -/
-private def encRoundState : RoundState ↪ List Bool :=
-  encProd encBlockParams (encProd encBits (encProd (encList encBits) encBool))
-
-/-- Extract the recorded output bit from a `RoundState`. -/
-private def roundAnswer (st : RoundState) : Bool :=
-  st.2.2.2
+/-- Binary encoding of `RoundState`, encoding `(params, pos, active, answer)` in field order as
+`encProd encBlockParams (encProd encBits (encProd (encList encBits) encBool))`. -/
+private enc_structure encRoundState : RoundState where
+  params : encBlockParams, pos : encBits, active : (encList encBits), answer : encBool
 
 /-- One dyadic greedy minority-bit round. -/
 private def dyadicRoundStep (st : RoundState) : RoundState :=
-  let params := st.1
-  let key : CandKey := ((params.1.1, st.2.1), params.2)
-  let tagged := st.2.2.1.map fun u => (candEval (key, u), u)
+  let params := st.params
+  let key : CandKey := ((params.1.1, st.pos), params.2)
+  let tagged := st.active.map fun u => (candEval (key, u), u)
   let chosenBit := minorityBit tagged
   let nextActive := filterMatched (chosenBit, tagged)
-  let nextAns := if decide (st.2.1 = params.1.2) then chosenBit else st.2.2.2
-  (params, (Cslib.BitString.increment st.2.1, nextActive, nextAns))
+  let nextAns := if decide (st.pos = params.1.2) then chosenBit else st.answer
+  ⟨params, Cslib.BitString.increment st.pos, nextActive, nextAns⟩
 
 private theorem dyadicRoundStep_snd_eq_greedyMinorityStep (st : RoundState) :
-    let key : CandKey := ((st.1.1.1, st.2.1), st.1.2)
-    (minorityBit (st.2.2.1.map fun u => (candEval (key, u), u)),
-      (dyadicRoundStep st).2.2.1) =
-    greedyMinorityStep (fun u => candEval (key, u)) st.2.2.1 := by
-  set f : List Bool → Bool := fun u => candEval (((st.1.1.1, st.2.1), st.1.2), u)
-  change (minorityBit (st.2.2.1.map fun u => (f u, u)), (dyadicRoundStep st).2.2.1) =
-    greedyMinorityStep f st.2.2.1
+    let key : CandKey := ((st.params.1.1, st.pos), st.params.2)
+    (minorityBit (st.active.map fun u => (candEval (key, u), u)),
+      (dyadicRoundStep st).active) =
+    greedyMinorityStep (fun u => candEval (key, u)) st.active := by
+  set f : List Bool → Bool := fun u => candEval (((st.params.1.1, st.pos), st.params.2), u)
+  change (minorityBit (st.active.map fun u => (f u, u)), (dyadicRoundStep st).active) =
+    greedyMinorityStep f st.active
   dsimp only [dyadicRoundStep, filterMatched, greedyMinorityStep]
-  change (minorityBit (st.2.2.1.map fun u => (f u, u)),
-      ((st.2.2.1.map fun u => (f u, u)).filter fun p =>
-        p.1 == minorityBit (st.2.2.1.map fun u => (f u, u))).map Prod.snd) = _
+  change (minorityBit (st.active.map fun u => (f u, u)),
+      ((st.active.map fun u => (f u, u)).filter fun p =>
+        p.1 == minorityBit (st.active.map fun u => (f u, u))).map Prod.snd) = _
   rw [minorityBit_eq]
-  have hflT : ((st.2.2.1.map fun u => (f u, u)).filter fun p => p.1).length =
-      (st.2.2.1.filter f).length := by rw [List.filter_map, List.length_map]; rfl
-  have hflF : ((st.2.2.1.map fun u => (f u, u)).filter fun p => !p.1).length =
-      (st.2.2.1.filter fun u => !f u).length := by rw [List.filter_map, List.length_map]; rfl
+  have hflT : ((st.active.map fun u => (f u, u)).filter fun p => p.1).length =
+      (st.active.filter f).length := by rw [List.filter_map, List.length_map]; rfl
+  have hflF : ((st.active.map fun u => (f u, u)).filter fun p => !p.1).length =
+      (st.active.filter fun u => !f u).length := by rw [List.filter_map, List.length_map]; rfl
   rw [hflT, hflF]
   have hmap_filt (b : Bool) :
-      ((st.2.2.1.map fun u => (f u, u)).filter fun p => p.1 == b).map Prod.snd =
-        st.2.2.1.filter fun u => f u == b := by
+      ((st.active.map fun u => (f u, u)).filter fun p => p.1 == b).map Prod.snd =
+        st.active.filter fun u => f u == b := by
     rw [List.filter_map, List.map_map]; simp [Function.comp_def]
   rw [hmap_filt]
-  by_cases hlt : (st.2.2.1.filter f).length < (st.2.2.1.filter fun u => !f u).length
+  by_cases hlt : (st.active.filter f).length < (st.active.filter fun u => !f u).length
   · simp [hlt]
   · simp [hlt]
 
 private theorem dyadicRoundStep_iterate_params (st : RoundState) (k : ℕ) :
-    (dyadicRoundStep^[k] st).1 = st.1 := by
+    (dyadicRoundStep^[k] st).params = st.params := by
   induction k with
   | zero => rfl
   | succ k ih => rw [Function.iterate_succ_apply']; exact ih
 
 private theorem dyadicRoundStep_iterate_s (st : RoundState) (k : ℕ) :
-    (dyadicRoundStep^[k] st).2.1 = Cslib.BitString.increment^[k] st.2.1 := by
+    (dyadicRoundStep^[k] st).pos = Cslib.BitString.increment^[k] st.pos := by
   induction k with
   | zero => rfl
   | succ k ih =>
@@ -1393,14 +1399,14 @@ private theorem dyadicRoundStep_iterate_s (st : RoundState) (k : ℕ) :
     exact congrArg Cslib.BitString.increment ih
 
 private theorem dyadicRoundStep_iterate_s_length (st : RoundState) (k : ℕ) :
-    (dyadicRoundStep^[k] st).2.1.length = st.2.1.length := by
+    (dyadicRoundStep^[k] st).pos.length = st.pos.length := by
   rw [dyadicRoundStep_iterate_s]
   induction k with
   | zero => rfl
   | succ k ih => rw [Function.iterate_succ_apply', Cslib.BitString.length_increment, ih]
 
 private theorem dyadicRoundStep_iterate_active_mem (st : RoundState) (k : ℕ) {u : List Bool}
-    (hu : u ∈ (dyadicRoundStep^[k] st).2.2.1) : u ∈ st.2.2.1 := by
+    (hu : u ∈ (dyadicRoundStep^[k] st).active) : u ∈ st.active := by
   induction k generalizing u with
   | zero => exact hu
   | succ k ih =>
@@ -1412,7 +1418,7 @@ private theorem dyadicRoundStep_iterate_active_mem (st : RoundState) (k : ℕ) {
     exact ih hu.1
 
 private theorem dyadicRoundStep_iterate_active_length_le (st : RoundState) (k : ℕ) :
-    (dyadicRoundStep^[k] st).2.2.1.length ≤ st.2.2.1.length / 2 ^ k := by
+    (dyadicRoundStep^[k] st).active.length ≤ st.active.length / 2 ^ k := by
   induction k with
   | zero => simp
   | succ k ih =>
@@ -1422,10 +1428,10 @@ private theorem dyadicRoundStep_iterate_active_length_le (st : RoundState) (k : 
     dsimp only at hstep
     rw [hstep]
     have h1 := greedyMinorityStep_length_le_div_two
-      (fun u => candEval ((( (dyadicRoundStep^[k] st).1.1.1, (dyadicRoundStep^[k] st).2.1),
-        (dyadicRoundStep^[k] st).1.2), u))
-      (dyadicRoundStep^[k] st).2.2.1
-    have h2 : (dyadicRoundStep^[k] st).2.2.1.length / 2 ≤ (st.2.2.1.length / 2 ^ k) / 2 :=
+      (fun u => candEval ((( (dyadicRoundStep^[k] st).params.1.1, (dyadicRoundStep^[k] st).pos),
+        (dyadicRoundStep^[k] st).params.2), u))
+      (dyadicRoundStep^[k] st).active
+    have h2 : (dyadicRoundStep^[k] st).active.length / 2 ≤ (st.active.length / 2 ^ k) / 2 :=
       Nat.div_le_div_right ih
     rw [Nat.div_div_eq_div_mul, ← pow_succ] at h2
     exact h1.trans h2
@@ -1433,7 +1439,7 @@ private theorem dyadicRoundStep_iterate_active_length_le (st : RoundState) (k : 
 private theorem dyadicRoundStep_iterate_ans_of_ne (params : BlockParams) :
     ∀ k (s : List Bool) (act : List (List Bool)) (a : Bool),
       (∀ i < k, Cslib.BitString.increment^[i] s ≠ params.1.2) →
-      (dyadicRoundStep^[k] (params, (s, act, a))).2.2.2 = a := by
+      (dyadicRoundStep^[k] ⟨params, s, act, a⟩).answer = a := by
   intro k
   induction k with
   | zero => intro _ _ _ _; rfl
@@ -1441,10 +1447,9 @@ private theorem dyadicRoundStep_iterate_ans_of_ne (params : BlockParams) :
     intro s act a hne
     rw [Function.iterate_succ_apply]
     have hsne : s ≠ params.1.2 := hne 0 (Nat.zero_lt_succ _)
-    have hst0 : dyadicRoundStep (params, (s, act, a)) =
-        (params, (Cslib.BitString.increment s,
-          (dyadicRoundStep (params, (s, act, a))).2.2.1, a)) := by
-      refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl ?_))
+    have hst0 : dyadicRoundStep ⟨params, s, act, a⟩ =
+        ⟨params, Cslib.BitString.increment s,
+          (dyadicRoundStep ⟨params, s, act, a⟩).active, a⟩ := by
       simp [dyadicRoundStep, hsne]
     rw [hst0]
     exact ihk _ _ a fun i hi heq =>
@@ -1455,11 +1460,11 @@ private theorem dyadicRoundStep_iterate_eq_greedyMinorityRun
     let bits : List (List Bool → Bool) :=
       (List.range m).map fun i u =>
         candEval (((params.1.1, Cslib.BitString.increment^[i] s₀), params.2), u)
-    (dyadicRoundStep^[m] (params, (s₀, active, ans))).2.2.1 =
+    (dyadicRoundStep^[m] ⟨params, s₀, active, ans⟩).active =
       (greedyMinorityRun bits active).2 ∧
     ∀ j, j < m →
       (∀ i < m, Cslib.BitString.increment^[i] s₀ = params.1.2 ↔ i = j) →
-      (dyadicRoundStep^[m] (params, (s₀, active, ans))).2.2.2 =
+      (dyadicRoundStep^[m] ⟨params, s₀, active, ans⟩).answer =
         (greedyMinorityRun bits active).1.getD j false := by
   induction m generalizing s₀ active ans with
   | zero => exact ⟨rfl, fun _ hj _ => absurd hj (Nat.not_lt_zero _)⟩
@@ -1477,21 +1482,18 @@ private theorem dyadicRoundStep_iterate_eq_greedyMinorityRun
       refine congrArg (bit0 :: ·) (List.map_congr_left fun i _ => ?_)
       funext u
       simp [Function.iterate_succ_apply]
-    have hstep := dyadicRoundStep_snd_eq_greedyMinorityStep (params, (s₀, active, ans))
+    have hstep := dyadicRoundStep_snd_eq_greedyMinorityStep ⟨params, s₀, active, ans⟩
     have hbit0_eq :
         minorityBit (active.map fun u => (candEval (((params.1.1, s₀), params.2), u), u)) =
         (greedyMinorityStep bit0 active).1 := congrArg Prod.fst hstep
-    have hact1_eq : (dyadicRoundStep (params, (s₀, active, ans))).2.2.1 =
+    have hact1_eq : (dyadicRoundStep ⟨params, s₀, active, ans⟩).active =
         (greedyMinorityStep bit0 active).2 := congrArg Prod.snd hstep
     have hstep_full :
-        dyadicRoundStep (params, (s₀, active, ans)) =
-        (params, (Cslib.BitString.increment s₀, (greedyMinorityStep bit0 active).2,
-          if decide (s₀ = params.1.2) then (greedyMinorityStep bit0 active).1 else ans)) := by
-      refine Prod.ext rfl (Prod.ext rfl (Prod.ext hact1_eq ?_))
-      change (if decide (s₀ = params.1.2) then
-        minorityBit (active.map fun u => (candEval (((params.1.1, s₀), params.2), u), u))
-        else ans) = _
-      rw [hbit0_eq]
+        dyadicRoundStep ⟨params, s₀, active, ans⟩ =
+        ⟨params, Cslib.BitString.increment s₀, (greedyMinorityStep bit0 active).2,
+          if decide (s₀ = params.1.2) then (greedyMinorityStep bit0 active).1 else ans⟩ := by
+      simp only [dyadicRoundStep, RoundState.mk.injEq, true_and]
+      exact ⟨hact1_eq, by rw [hbit0_eq]⟩
     rw [Function.iterate_succ_apply, hstep_full, hbits_eq]
     have ih' := ih (Cslib.BitString.increment s₀) (greedyMinorityStep bit0 active).2
       (if decide (s₀ = params.1.2) then (greedyMinorityStep bit0 active).1 else ans)
@@ -1565,9 +1567,10 @@ private theorem length_encList_tagged_le (f : List Bool → Bool) (L : List (Lis
 
 private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
     let D := max Dc (max Dm Df) + 2
-    let g := st.1.1.1; let posBits := st.1.1.2; let ra := st.1.2.1; let J := st.1.2.2
-    let s := st.2.1; let act := st.2.2.1
-    let key : CandKey := ((g, s), st.1.2)
+    let g := st.params.1.1; let posBits := st.params.1.2
+    let ra := st.params.2.1; let J := st.params.2.2
+    let s := st.pos; let act := st.active
+    let key : CandKey := ((g, s), st.params.2)
     let tagged := act.map fun a => (candEval (key, a), a)
     let Y := (J + 1) * (Nat.log 2 (J + 1) + 1)
     let U := g.length + s.length + ra +
@@ -1587,11 +1590,10 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
     (encProd encBits encBits (s, posBits)).length ≤ 2 * (s.length + posBits.length + 1) ^ 2 ∧
     (s.length + 1) * (s.length + posBits.length + 1) ≤ (s.length + posBits.length + 1) ^ 2 ∧
     1 ≤ (act.length + 1) * U := by
+  rcases st with ⟨⟨⟨g, posBits⟩, ⟨ra, J⟩⟩, s, act, _⟩
   dsimp only
   set D := max Dc (max Dm Df) + 2
-  set g := st.1.1.1; set posBits := st.1.1.2; set ra := st.1.2.1; set J := st.1.2.2
-  set s := st.2.1; set act := st.2.2.1
-  set key : CandKey := ((g, s), st.1.2)
+  set key : CandKey := ((g, s), (ra, J))
   set tagged := act.map fun a => (candEval (key, a), a)
   set Y := (J + 1) * (Nat.log 2 (J + 1) + 1)
   set W := Nat.log 2 (act.length + 1) + listMax List.length act + 1
@@ -1606,7 +1608,7 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
   have hlen_key : (encCandKey key).length ≤ 48 * U := by
     have h1 : (encCandKey key).length ≤
         8 * (g.length + s.length + ra + (Nat.log 2 (J + 1) + 1) + 4) := by
-      enc_len [encCandKey, key, ra, J] at hlen_J ⊢
+      enc_len [encCandKey, key] at hlen_J ⊢
     omega
   have htagged_len : tagged.length = act.length := List.length_map _
   have htagged_max : listMax (fun p : Bool × List Bool => p.2.length) tagged ≤
@@ -1668,31 +1670,27 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
 private theorem exists_computableInO_dyadicRoundStep :
     ∃ D : ℕ, 2 ≤ D ∧ ComputableInO dyadicRoundStep encRoundState encRoundState
       (fun st => (encRoundState st).length +
-        (st.2.1.length + st.1.1.2.length + 1) ^ 2 +
-        (st.2.2.1.length + 1) *
-          (st.1.1.1.length + st.2.1.length + st.1.2.1 +
-            (Nat.log 2 (st.2.2.1.length + 1) + listMax List.length st.2.2.1 + 1) ^ D +
-            (listMax (fun u => (u.drop st.1.2.1).length) st.2.2.1 + 1) ^ D *
-              ((st.1.2.2 + 1) * (Nat.log 2 (st.1.2.2 + 1) + 1))))
+        (st.pos.length + st.params.1.2.length + 1) ^ 2 +
+        (st.active.length + 1) *
+          (st.params.1.1.length + st.pos.length + st.params.2.1 +
+            (Nat.log 2 (st.active.length + 1) + listMax List.length st.active + 1) ^ D +
+            (listMax (fun u => (u.drop st.params.2.1).length) st.active + 1) ^ D *
+              ((st.params.2.2 + 1) * (Nat.log 2 (st.params.2.2 + 1) + 1))))
       (fun st => (encRoundState st).length +
-        (st.2.1.length + st.1.1.2.length + 1) ^ 2 +
-        (st.2.2.1.length + 1) *
-          (st.1.1.1.length + st.2.1.length + st.1.2.1 +
-            (Nat.log 2 (st.2.2.1.length + 1) + listMax List.length st.2.2.1 + 1) ^ D +
-            (listMax (fun u => (u.drop st.1.2.1).length) st.2.2.1 + 1) ^ D *
-              ((st.1.2.2 + 1) * (Nat.log 2 (st.1.2.2 + 1) + 1)))) := by
+        (st.pos.length + st.params.1.2.length + 1) ^ 2 +
+        (st.active.length + 1) *
+          (st.params.1.1.length + st.pos.length + st.params.2.1 +
+            (Nat.log 2 (st.active.length + 1) + listMax List.length st.active + 1) ^ D +
+            (listMax (fun u => (u.drop st.params.2.1).length) st.active + 1) ^ D *
+              ((st.params.2.2 + 1) * (Nat.log 2 (st.params.2.2 + 1) + 1)))) := by
   obtain ⟨Dc, hcand⟩ := exists_computableInO_candEval
   obtain ⟨Dm, hmin⟩ := exists_computableInO_minorityBit
   obtain ⟨Df, hfilt⟩ := exists_computableInO_filterMatched
   have hmap := computableInO_streamMapWith_inO (hcand.prod (ComputableInO.snd encCandKey encBits))
-  have hparams :=
-    ComputableInO.fst encBlockParams (encProd encBits (encProd (encList encBits) encBool))
-  have hrest :=
-    ComputableInO.snd encBlockParams (encProd encBits (encProd (encList encBits) encBool))
-  have hs := (ComputableInO.fst encBits _).comp_linear hrest
-  have hact_ans := (ComputableInO.snd encBits _).comp_linear hrest
-  have hact := (ComputableInO.fst (encList encBits) encBool).comp_linear hact_ans
-  have hans := (ComputableInO.snd (encList encBits) encBool).comp_linear hact_ans
+  have hparams := encRoundState_params_inO
+  have hs := encRoundState_pos_inO
+  have hact := encRoundState_active_inO
+  have hans := encRoundState_answer_inO
   have hg := (ComputableInO.fst encBits encBits).comp_linear
     ((ComputableInO.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear hparams)
   have hpos := (ComputableInO.snd encBits encBits).comp_linear
@@ -1704,138 +1702,134 @@ private theorem exists_computableInO_dyadicRoundStep :
   have hnextAct := hfilt.comp (hchosen.prod htagged)
   have hinc := ComputableInDegree.increment.inO_one.comp_linear hs
   have hnextAns := (ComputableInO.eq' hs hpos).ite hchosen hans
-  have hall := hparams.prod (hinc.prod (hnextAct.prod hnextAns))
+  have hall := encRoundState_mk_inO hparams hinc hnextAct hnextAns
   set D := max Dc (max Dm Df) + 2
   refine ⟨D, by omega, (hall.of_enc_eq (g := dyadicRoundStep) fun _ => rfl).mono 1024
     (fun st => ?_) fun st => ?_⟩
   all_goals
     obtain ⟨hlen_key, htagged_le, hmap_prod, hmul_m, hmul_f, hsub7, hprod_eq, h1_act⟩ :=
       dyadicRoundStep_sub_bounds Dc Dm Df st
-    set U := st.1.1.1.length + st.2.1.length + st.1.2.1 +
-      (Nat.log 2 (st.2.2.1.length + 1) + listMax List.length st.2.2.1 + 1) ^ D +
-      (listMax (fun u => (u.drop st.1.2.1).length) st.2.2.1 + 1) ^ D *
-        ((st.1.2.2 + 1) * (Nat.log 2 (st.1.2.2 + 1) + 1))
-    have hU_goal : U ≤ (st.2.2.1.length + 1) * U := Nat.le_mul_of_pos_left U (Nat.succ_pos _)
-    have hsub0 :
-        (encProd encBlockParams (encProd encBits (encProd (encList encBits) encBool)) st).length =
-        (encRoundState st).length := rfl
+    set U := st.params.1.1.length + st.pos.length + st.params.2.1 +
+      (Nat.log 2 (st.active.length + 1) + listMax List.length st.active + 1) ^ D +
+      (listMax (fun u => (u.drop st.params.2.1).length) st.active + 1) ^ D *
+        ((st.params.2.2 + 1) * (Nat.log 2 (st.params.2.2 + 1) + 1))
+    have hU_goal : U ≤ (st.active.length + 1) * U := Nat.le_mul_of_pos_left U (Nat.succ_pos _)
     have hWDm_le := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hmul_m
     have hWDf_le := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hmul_f
-    have hsub1 : (encBlockParams st.1).length ≤ (encRoundState st).length := by
-      enc_len [encRoundState]
-    have hsub2 : (encProd encBits encBits st.1.1).length ≤ (encBlockParams st.1).length := by
-      enc_len [encBlockParams]
-    have hsub3 : (encProd encBits (encProd (encList encBits) encBool) st.2).length ≤
-        (encRoundState st).length := by enc_len [encRoundState]
-    have hsub4 : (encProd (encList encBits) encBool st.2.2).length ≤
-        (encProd encBits (encProd (encList encBits) encBool) st.2).length := by enc_len
-    have hsub5 : (encList encBits st.2.2.1).length ≤ (encRoundState st).length := by
-      enc_len [encRoundState]
-    have hsub6 : st.2.1.length ≤ (encRoundState st).length := by enc_len [encRoundState]
+    have hsub1 := encRoundState_params_length_le st
+    have hsub2 : (encProd encBits encBits st.params.1).length ≤
+        (encBlockParams st.params).length := by enc_len [encBlockParams]
+    have hsub5 := encRoundState_active_length_le st
+    have hsub6 : st.pos.length ≤ (encRoundState st).length := encRoundState_pos_length_le st
     have hpair_f : (encProd encBool (encList (encProd encBool encBits))
-        (minorityBit (st.2.2.1.map fun a => (candEval (((st.1.1.1, st.2.1), st.1.2), a), a)),
-          st.2.2.1.map fun a => (candEval (((st.1.1.1, st.2.1), st.1.2), a), a))).length ≤
-        16 * ((st.2.2.1.length + 1) * U) + 4 := by enc_len
-    have hpair_ka : (encProd encCandKey (encList encBits) (((st.1.1.1, st.2.1), st.1.2),
-        st.2.2.1)).length ≤ 96 * ((st.2.2.1.length + 1) * U) + (encRoundState st).length + 1 := by
+        (minorityBit (st.active.map fun a =>
+            (candEval (((st.params.1.1, st.pos), st.params.2), a), a)),
+          st.active.map fun a =>
+            (candEval (((st.params.1.1, st.pos), st.params.2), a), a))).length ≤
+        16 * ((st.active.length + 1) * U) + 4 := by enc_len
+    have hpair_ka : (encProd encCandKey (encList encBits) (((st.params.1.1, st.pos), st.params.2),
+        st.active)).length ≤ 96 * ((st.active.length + 1) * U) + (encRoundState st).length + 1 := by
       enc_len
     simp only [Function.comp_apply, encBits_apply] at hmap_prod ⊢
     change _ ≤ 1024 * _
     split_ifs <;> omega
 
 private def roundStateWeight (Dr : ℕ) (st : RoundState) : ℕ :=
-  st.1.1.1.length + st.1.1.2.length + st.2.1.length + st.1.2.1 +
-    (st.2.1.length + st.1.1.2.length + 1) ^ 2 +
-    (Nat.log 2 (st.2.2.1.length + 1) + listMax List.length st.2.2.1 + 1) ^ Dr +
-    (listMax (fun u => (u.drop st.1.2.1).length) st.2.2.1 + 1) ^ Dr *
-      ((st.1.2.2 + 1) * (Nat.log 2 (st.1.2.2 + 1) + 1)) + 8
+  st.params.1.1.length + st.params.1.2.length + st.pos.length + st.params.2.1 +
+    (st.pos.length + st.params.1.2.length + 1) ^ 2 +
+    (Nat.log 2 (st.active.length + 1) + listMax List.length st.active + 1) ^ Dr +
+    (listMax (fun u => (u.drop st.params.2.1).length) st.active + 1) ^ Dr *
+      ((st.params.2.2 + 1) * (Nat.log 2 (st.params.2.2 + 1) + 1)) + 8
 
 private theorem length_encRoundState_iterate_le (st : RoundState) (m : ℕ) :
     (encRoundState (dyadicRoundStep^[m] st)).length ≤
-      32 * (st.1.1.1.length + st.1.1.2.length + st.2.1.length + st.1.2.1 +
-        (Nat.log 2 (st.1.2.2 + 1) + 1) +
-        (st.2.2.1.length / 2 ^ m) * (listMax List.length st.2.2.1 + 1) + 8) := by
+      32 * (st.params.1.1.length + st.params.1.2.length + st.pos.length + st.params.2.1 +
+        (Nat.log 2 (st.params.2.2 + 1) + 1) +
+        (st.active.length / 2 ^ m) * (listMax List.length st.active + 1) + 8) := by
   have hp1 := dyadicRoundStep_iterate_params st m
   have hs1 := dyadicRoundStep_iterate_s_length st m
   have hact_le := dyadicRoundStep_iterate_active_length_le st m
-  have hmax_le : listMax List.length (dyadicRoundStep^[m] st).2.2.1 ≤
-      listMax List.length st.2.2.1 :=
+  have hmax_le : listMax List.length (dyadicRoundStep^[m] st).active ≤
+      listMax List.length st.active :=
     listMax_le fun u hu => le_listMax (dyadicRoundStep_iterate_active_mem st m hu)
-  have henc_act : (encList encBits (dyadicRoundStep^[m] st).2.2.1).length ≤
-      2 * ((st.2.2.1.length / 2 ^ m) * (listMax List.length st.2.2.1 + 1)) := by
-    have h1 : (encList encBits (dyadicRoundStep^[m] st).2.2.1).length ≤
-        (st.2.2.1.length / 2 ^ m) * (2 * listMax List.length st.2.2.1 + 2) :=
+  have henc_act : (encList encBits (dyadicRoundStep^[m] st).active).length ≤
+      2 * ((st.active.length / 2 ^ m) * (listMax List.length st.active + 1)) := by
+    have h1 : (encList encBits (dyadicRoundStep^[m] st).active).length ≤
+        (st.active.length / 2 ^ m) * (2 * listMax List.length st.active + 2) :=
       (length_encList_bits_le_listMax _).trans (Nat.mul_le_mul hact_le (by omega))
     exact h1.trans_eq (by ring)
   have hlen_J := length_encNat_le_of_lt_two_pow
-    ((Nat.lt_succ_self st.1.2.2).trans (Nat.lt_pow_succ_log_self (by decide) (st.1.2.2 + 1)))
-  enc_len [encRoundState, encBlockParams, hp1, hs1]
+    ((Nat.lt_succ_self st.params.2.2).trans
+      (Nat.lt_pow_succ_log_self (by decide) (st.params.2.2 + 1)))
+  enc_len [encRoundState_apply, encRoundStateFields, encBlockParams, hp1, hs1]
 
 private theorem dyadicRoundStep_iterate_bounds {Dr : ℕ} (hDr2 : 2 ≤ Dr) (st : RoundState) (i : ℕ) :
     (encRoundState (dyadicRoundStep^[i] st)).length ≤
-      64 * ((st.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr st) ∧
+      64 * ((st.active.length / 2 ^ i + 1) * roundStateWeight Dr st) ∧
     (encRoundState (dyadicRoundStep^[i + 1] st)).length ≤
-      64 * ((st.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr st) ∧
-    ((dyadicRoundStep^[i] st).2.1.length + (dyadicRoundStep^[i] st).1.1.2.length + 1) ^ 2 +
-      ((dyadicRoundStep^[i] st).2.2.1.length + 1) *
-        ((dyadicRoundStep^[i] st).1.1.1.length + (dyadicRoundStep^[i] st).2.1.length +
-          (dyadicRoundStep^[i] st).1.2.1 +
-          (Nat.log 2 ((dyadicRoundStep^[i] st).2.2.1.length + 1) +
-            listMax List.length (dyadicRoundStep^[i] st).2.2.1 + 1) ^ Dr +
-          (listMax (fun u => (u.drop (dyadicRoundStep^[i] st).1.2.1).length)
-            (dyadicRoundStep^[i] st).2.2.1 + 1) ^ Dr *
-            (((dyadicRoundStep^[i] st).1.2.2 + 1) *
-              (Nat.log 2 ((dyadicRoundStep^[i] st).1.2.2 + 1) + 1))) ≤
-      2 * ((st.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr st) := by
-  set W0 := Nat.log 2 (st.2.2.1.length + 1) + listMax List.length st.2.2.1 + 1
-  set B0 := listMax (fun u => (u.drop st.1.2.1).length) st.2.2.1 + 1
-  set Y0 := (st.1.2.2 + 1) * (Nat.log 2 (st.1.2.2 + 1) + 1)
+      64 * ((st.active.length / 2 ^ i + 1) * roundStateWeight Dr st) ∧
+    ((dyadicRoundStep^[i] st).pos.length + (dyadicRoundStep^[i] st).params.1.2.length + 1) ^ 2 +
+      ((dyadicRoundStep^[i] st).active.length + 1) *
+        ((dyadicRoundStep^[i] st).params.1.1.length + (dyadicRoundStep^[i] st).pos.length +
+          (dyadicRoundStep^[i] st).params.2.1 +
+          (Nat.log 2 ((dyadicRoundStep^[i] st).active.length + 1) +
+            listMax List.length (dyadicRoundStep^[i] st).active + 1) ^ Dr +
+          (listMax (fun u => (u.drop (dyadicRoundStep^[i] st).params.2.1).length)
+            (dyadicRoundStep^[i] st).active + 1) ^ Dr *
+            (((dyadicRoundStep^[i] st).params.2.2 + 1) *
+              (Nat.log 2 ((dyadicRoundStep^[i] st).params.2.2 + 1) + 1))) ≤
+      2 * ((st.active.length / 2 ^ i + 1) * roundStateWeight Dr st) := by
+  set W0 := Nat.log 2 (st.active.length + 1) + listMax List.length st.active + 1
+  set B0 := listMax (fun u => (u.drop st.params.2.1).length) st.active + 1
+  set Y0 := (st.params.2.2 + 1) * (Nat.log 2 (st.params.2.2 + 1) + 1)
   set Z := roundStateWeight Dr st
-  have hZ_def : Z = st.1.1.1.length + st.1.1.2.length + st.2.1.length + st.1.2.1 +
-      (st.2.1.length + st.1.1.2.length + 1) ^ 2 + W0 ^ Dr + B0 ^ Dr * Y0 + 8 := rfl
+  have hZ_def : Z = st.params.1.1.length + st.params.1.2.length + st.pos.length + st.params.2.1 +
+      (st.pos.length + st.params.1.2.length + 1) ^ 2 + W0 ^ Dr + B0 ^ Dr * Y0 + 8 := rfl
   have hp1 := dyadicRoundStep_iterate_params st i
   have hs1 := dyadicRoundStep_iterate_s_length st i
   have hact_le := dyadicRoundStep_iterate_active_length_le st i
   have hact_orig := hact_le.trans (Nat.div_le_self _ _)
-  have hmax_le : listMax List.length (dyadicRoundStep^[i] st).2.2.1 ≤
-      listMax List.length st.2.2.1 :=
+  have hmax_le : listMax List.length (dyadicRoundStep^[i] st).active ≤
+      listMax List.length st.active :=
     listMax_le fun u hu => le_listMax (dyadicRoundStep_iterate_active_mem st i hu)
-  have hdrop_le : listMax (fun u => (u.drop st.1.2.1).length) (dyadicRoundStep^[i] st).2.2.1 ≤
-      listMax (fun u => (u.drop st.1.2.1).length) st.2.2.1 :=
-    listMax_le fun u hu => le_listMax (f := fun v : List Bool => (v.drop st.1.2.1).length)
+  have hdrop_le : listMax (fun u => (u.drop st.params.2.1).length) (dyadicRoundStep^[i] st).active ≤
+      listMax (fun u => (u.drop st.params.2.1).length) st.active :=
+    listMax_le fun u hu => le_listMax (f := fun v : List Bool => (v.drop st.params.2.1).length)
       (dyadicRoundStep_iterate_active_mem st i hu)
-  have hW0_le : listMax List.length st.2.2.1 + 1 ≤ W0 ^ Dr := by
+  have hW0_le : listMax List.length st.active + 1 ≤ W0 ^ Dr := by
     have := Nat.le_self_pow (by omega : Dr ≠ 0) W0; omega
-  have hlogY0 : Nat.log 2 (st.1.2.2 + 1) + 1 ≤ B0 ^ Dr * Y0 :=
+  have hlogY0 : Nat.log 2 (st.params.2.2 + 1) + 1 ≤ B0 ^ Dr * Y0 :=
     (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans
       (Nat.le_mul_of_pos_left Y0 (Nat.one_le_pow _ _ (by omega)))
-  have hZ_le : Z ≤ (st.2.2.1.length / 2 ^ i + 1) * Z := Nat.le_mul_of_pos_left Z (Nat.succ_pos _)
-  have hW_Z : (st.2.2.1.length / 2 ^ i + 1) * W0 ^ Dr ≤ (st.2.2.1.length / 2 ^ i + 1) * Z :=
+  have hZ_le : Z ≤ (st.active.length / 2 ^ i + 1) * Z := Nat.le_mul_of_pos_left Z (Nat.succ_pos _)
+  have hW_Z : (st.active.length / 2 ^ i + 1) * W0 ^ Dr ≤ (st.active.length / 2 ^ i + 1) * Z :=
     Nat.mul_le_mul_left _ (by omega)
-  have hst_bound (m : ℕ) (hm : st.2.2.1.length / 2 ^ m ≤ st.2.2.1.length / 2 ^ i) :
+  have hst_bound (m : ℕ) (hm : st.active.length / 2 ^ m ≤ st.active.length / 2 ^ i) :
       (encRoundState (dyadicRoundStep^[m] st)).length ≤
-        64 * ((st.2.2.1.length / 2 ^ i + 1) * Z) := by
+        64 * ((st.active.length / 2 ^ i + 1) * Z) := by
     have hmul := (Nat.mul_le_mul (hm.trans (Nat.le_succ _)) hW0_le).trans hW_Z
     exact (length_encRoundState_iterate_le st m).trans (by omega)
-  have hdiv_succ : st.2.2.1.length / 2 ^ (i + 1) ≤ st.2.2.1.length / 2 ^ i :=
+  have hdiv_succ : st.active.length / 2 ^ (i + 1) ≤ st.active.length / 2 ^ i :=
     Nat.div_le_div_left (Nat.pow_le_pow_right (by decide) (Nat.le_succ i)) (Nat.two_pow_pos i)
   refine ⟨hst_bound i le_rfl, hst_bound (i + 1) hdiv_succ, ?_⟩
   rw [hp1, hs1]
-  have hW_i : (Nat.log 2 ((dyadicRoundStep^[i] st).2.2.1.length + 1) +
-      listMax List.length (dyadicRoundStep^[i] st).2.2.1 + 1) ^ Dr ≤ W0 ^ Dr :=
+  have hW_i : (Nat.log 2 ((dyadicRoundStep^[i] st).active.length + 1) +
+      listMax List.length (dyadicRoundStep^[i] st).active + 1) ^ Dr ≤ W0 ^ Dr :=
     Nat.pow_le_pow_left (by
       have := Nat.log_mono_right (b := 2) (Nat.add_le_add_right hact_orig 1); omega) Dr
   have hB_i :
-      (listMax (fun u => (u.drop st.1.2.1).length) (dyadicRoundStep^[i] st).2.2.1 + 1) ^ Dr ≤
+      (listMax (fun u => (u.drop st.params.2.1).length) (dyadicRoundStep^[i] st).active + 1) ^ Dr ≤
       B0 ^ Dr := Nat.pow_le_pow_left (by omega) Dr
-  have hsq_le : (st.2.1.length + st.1.1.2.length + 1) ^ 2 ≤ (st.2.2.1.length / 2 ^ i + 1) * Z :=
-    (by omega : (st.2.1.length + st.1.1.2.length + 1) ^ 2 ≤ Z).trans hZ_le
-  have hstep_le : ((dyadicRoundStep^[i] st).2.2.1.length + 1) *
-      (st.1.1.1.length + st.2.1.length + st.1.2.1 +
-        (Nat.log 2 ((dyadicRoundStep^[i] st).2.2.1.length + 1) +
-          listMax List.length (dyadicRoundStep^[i] st).2.2.1 + 1) ^ Dr +
-        (listMax (fun u => (u.drop st.1.2.1).length) (dyadicRoundStep^[i] st).2.2.1 + 1) ^ Dr *
-          Y0) ≤ (st.2.2.1.length / 2 ^ i + 1) * Z :=
+  have hsq_le : (st.pos.length + st.params.1.2.length + 1) ^ 2 ≤
+      (st.active.length / 2 ^ i + 1) * Z :=
+    (by omega : (st.pos.length + st.params.1.2.length + 1) ^ 2 ≤ Z).trans hZ_le
+  have hstep_le : ((dyadicRoundStep^[i] st).active.length + 1) *
+      (st.params.1.1.length + st.pos.length + st.params.2.1 +
+        (Nat.log 2 ((dyadicRoundStep^[i] st).active.length + 1) +
+          listMax List.length (dyadicRoundStep^[i] st).active + 1) ^ Dr +
+        (listMax (fun u => (u.drop st.params.2.1).length)
+          (dyadicRoundStep^[i] st).active + 1) ^ Dr * Y0) ≤
+      (st.active.length / 2 ^ i + 1) * Z :=
     Nat.mul_le_mul (by omega) (by have := Nat.mul_le_mul_right Y0 hB_i; omega)
   exact (Nat.add_le_add hsq_le hstep_le).trans_eq (by rw [two_mul])
 
@@ -1843,35 +1837,35 @@ private theorem exists_computableInO_dyadicBlockRun :
     ∃ Dr : ℕ, 2 ≤ Dr ∧ ComputableInO (fun p : RoundState × ℕ => dyadicRoundStep^[p.2] p.1)
       (encProd encRoundState encUnary) encRoundState
       (fun p =>
-        (∑ i ∈ Finset.range p.2, 256 * (p.1.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr p.1) +
-        32 * (p.1.1.1.1.length + p.1.1.1.2.length + p.1.2.1.length + p.1.1.2.1 +
-          (Nat.log 2 (p.1.1.2.2 + 1) + 1) +
-          (p.1.2.2.1.length + 1) * (listMax List.length p.1.2.2.1 + 1) + 8) + 1)
+        (∑ i ∈ Finset.range p.2, 256 * (p.1.active.length / 2 ^ i + 1) * roundStateWeight Dr p.1) +
+        32 * (p.1.params.1.1.length + p.1.params.1.2.length + p.1.pos.length + p.1.params.2.1 +
+          (Nat.log 2 (p.1.params.2.2 + 1) + 1) +
+          (p.1.active.length + 1) * (listMax List.length p.1.active + 1) + 8) + 1)
       (fun p =>
-        256 * (p.1.2.2.1.length + 1) * roundStateWeight Dr p.1 +
-        32 * (p.1.1.1.1.length + p.1.1.1.2.length + p.1.2.1.length + p.1.1.2.1 +
-          (Nat.log 2 (p.1.1.2.2 + 1) + 1) +
-          (p.1.2.2.1.length + 1) * (listMax List.length p.1.2.2.1 + 1) + 8) + 1) := by
+        256 * (p.1.active.length + 1) * roundStateWeight Dr p.1 +
+        32 * (p.1.params.1.1.length + p.1.params.1.2.length + p.1.pos.length + p.1.params.2.1 +
+          (Nat.log 2 (p.1.params.2.2 + 1) + 1) +
+          (p.1.active.length + 1) * (listMax List.length p.1.active + 1) + 8) + 1) := by
   obtain ⟨Dr, hDr2, hround⟩ := exists_computableInO_dyadicRoundStep
   refine ⟨Dr, hDr2, computableInO_iterate_unary_sum (enc := encRoundState) hround
     (fun p i _ => ?_) (fun p i _ => ?_) (fun p i _ => ?_)⟩
   · obtain ⟨h1, h2, h3⟩ := dyadicRoundStep_iterate_bounds hDr2 p.1 i
     have hZ : 8 ≤ roundStateWeight Dr p.1 := by unfold roundStateWeight; omega
-    have hpos : 1 ≤ (p.1.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr p.1 :=
+    have hpos : 1 ≤ (p.1.active.length / 2 ^ i + 1) * roundStateWeight Dr p.1 :=
       Nat.mul_pos (Nat.succ_pos _) (by omega)
-    have hassoc : 256 * (p.1.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr p.1 =
-        256 * ((p.1.2.2.1.length / 2 ^ i + 1) * roundStateWeight Dr p.1) := by ring
+    have hassoc : 256 * (p.1.active.length / 2 ^ i + 1) * roundStateWeight Dr p.1 =
+        256 * ((p.1.active.length / 2 ^ i + 1) * roundStateWeight Dr p.1) := by ring
     omega
   · obtain ⟨h1, -, h3⟩ := dyadicRoundStep_iterate_bounds hDr2 p.1 i
     have hdiv := Nat.mul_le_mul_right (roundStateWeight Dr p.1)
-      (Nat.add_le_add_right (Nat.div_le_self p.1.2.2.1.length (2 ^ i)) 1)
-    have hassoc : 256 * (p.1.2.2.1.length + 1) * roundStateWeight Dr p.1 =
-        256 * ((p.1.2.2.1.length + 1) * roundStateWeight Dr p.1) := by ring
+      (Nat.add_le_add_right (Nat.div_le_self p.1.active.length (2 ^ i)) 1)
+    have hassoc : 256 * (p.1.active.length + 1) * roundStateWeight Dr p.1 =
+        256 * ((p.1.active.length + 1) * roundStateWeight Dr p.1) := by ring
     omega
-  · have hdiv : p.1.2.2.1.length / 2 ^ i ≤ p.1.2.2.1.length + 1 :=
+  · have hdiv : p.1.active.length / 2 ^ i ≤ p.1.active.length + 1 :=
       (Nat.div_le_self _ _).trans (Nat.le_succ _)
     exact (length_encRoundState_iterate_le p.1 i).trans (Nat.mul_le_mul_left 32 (by
-      have := Nat.mul_le_mul_right (listMax List.length p.1.2.2.1 + 1) hdiv; omega))
+      have := Nat.mul_le_mul_right (listMax List.length p.1.active + 1) hdiv; omega))
 
 end AdviceTime
 
@@ -1891,9 +1885,9 @@ def adviceTimeDiagonal (J α β : ℕ → ℕ) (x : List Bool) : Bool :=
     let posBits := x.drop (n - r)
     let ra := r + a
     let w := ra + b + 1
-    let init : RoundState := (((g, posBits), (ra, J n)),
-      (List.replicate r false, allBitStrings w, false))
-    roundAnswer (dyadicRoundStep^[2 ^ r] init)
+    let init : RoundState :=
+      ⟨((g, posBits), (ra, J n)), List.replicate r false, allBitStrings w, false⟩
+    (dyadicRoundStep^[2 ^ r] init).answer
   else
     false
 
@@ -1902,8 +1896,8 @@ private def diagInitState (J α β : ℕ → ℕ) (x : List Bool) : RoundState :
   let a := α n
   let b := β n
   let r := dyadicBlockExp a b
-  (((x.take (n - r), x.drop (n - r)), (r + a, J n)),
-    (List.replicate r false, allBitStrings (r + a + b + 1), false))
+  ⟨((x.take (n - r), x.drop (n - r)), (r + a, J n)),
+    List.replicate r false, allBitStrings (r + a + b + 1), false⟩
 
 private def diagInitB (J α β : ℕ → ℕ) (x : List Bool) : ℕ :=
   let n := x.length
@@ -2394,9 +2388,9 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
           (8 * 3 ^ Da) * x.length + (8 * 3 ^ Da) * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) +
           8 * 3 ^ Da + 8 * x.length + 8 * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) + 8 := by ring
       omega
-  have h1 := ((hg.prod hpos).prod (hra.prod hJ.computableInO)).prod
-    ((computableInDegree_replicateFalse.inO_one.comp_linear hr).prod
-      (hallBits.prod (ComputableInO.const (encMid := encBool) false)))
+  have h1 := encRoundState_mk_inO ((hg.prod hpos).prod (hra.prod hJ.computableInO))
+    (computableInDegree_replicateFalse.inO_one.comp_linear hr) hallBits
+    (ComputableInO.const (encMid := encBool) false)
   refine (h1.of_enc_eq (g := diagInitState J α β) fun _ => rfl).mono 16 (fun x => ?_) fun x => ?_
   all_goals
     set u := α x.length + β x.length + 2
@@ -2460,13 +2454,9 @@ theorem exists_computableInO_adviceTimeDiagonal :
       have h2u : 4 * u ≤ 4 * u ^ (Dlog + 2) :=
         Nat.mul_le_mul_left 4 (Nat.le_self_pow (by omega) u)
       omega
-  have hproj : ComputableInO (fun st : RoundState => st.2.2.2) encRoundState encBool
-      (fun st => (encRoundState st).length) (fun st => (encRoundState st).length) :=
-    (ComputableInO.snd (encList encBits) encBool).comp_linear
-      ((ComputableInO.snd encBits (encProd (encList encBits) encBool)).comp_linear
-        (ComputableInO.snd encBlockParams _))
   let C : ℕ := 256 * 64 * (8 ^ Dr + 2 ^ Dr + 3 ^ Da + 32)
-  have hbranch := (hproj.comp_linear (hiter_gen.comp (hinit.prod h2r))).mono (2 * C)
+  have hbranch := (encRoundState_answer_inO.comp_linear
+      (hiter_gen.comp (hinit.prod h2r))).mono (2 * C)
     (fun x => (adviceTimeDiagonal_branch_bounds Da Dr Dlog hDr2 J α β x).1)
     (fun x => (adviceTimeDiagonal_branch_bounds Da Dr Dlog hDr2 J α β x).2)
   have hfull_bd (x : List Bool) :
@@ -2563,7 +2553,7 @@ theorem adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice {J α β t : �
     · rintro rfl; rfl
   have hdiag_x : adviceTimeDiagonal J α β x =
       (greedyMinorityRun bits (allBitStrings (r + a + b + 1))).1.getD j false := by
-    unfold adviceTimeDiagonal roundAnswer
+    unfold adviceTimeDiagonal
     simp only [hx_len, hrn', decide_true, ↓reduceIte, hx_take, hx_drop, a, b, r]
     exact (dyadicRoundStep_iterate_eq_greedyMinorityRun
       ((g, s_j), (r + a, J n)) (List.replicate r false) (allBitStrings (r + a + b + 1)) false

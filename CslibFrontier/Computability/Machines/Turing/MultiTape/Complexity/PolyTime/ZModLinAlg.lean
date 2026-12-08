@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.LinearAlgebra.Span.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.List.GetD
@@ -853,7 +854,7 @@ theorem computableInPolyTime_reduceVec :
     (computableInPolyTime_modVec.comp ((fst _ _).fst'.prod (snd _ _)))
     hstep
     (B := fun x => (encPivotBasisVec x).length * (2 * (encPivotBasisVec x).length + 1))
-    (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1))) ?_
+    (by growth_poly) ?_
   intro x i _
   rcases x with ⟨⟨p, B⟩, v⟩
   set cur := ((B.take i).foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row)
@@ -1041,9 +1042,7 @@ theorem computableInPolyTime_vecListInsert :
     computableInPolyTime_insertBasis
     (growth := fun x => 2 * (2 * (encIn x).length + 1 +
       (encIn x).length * (2 * (encIn x).length + 1)) + 1)
-    (((PolyBounded.const 2).mul
-      ((((PolyBounded.const 2).mul .self).add (.const 1)).add
-        (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1))))).add (.const 1))
+    (by growth_poly)
     ?_
   intro x B v hv
   rcases x with ⟨⟨p, B₀⟩, vs⟩

@@ -41,30 +41,20 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
+open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
+  boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid
+  boundedBlockWordValid_blockCount_le)
 open scoped NNReal
-
-private theorem lpBlockValid_blockCount_le {ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool}
-    (hw : lpBlockValid ℓ n word = true) : word.length / n ≤ ℓ n :=
-  Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using (lpBlockValid_spec hw).2)
-
-private theorem cbcBlockValid_append_of_lpBlockValid {ℓ : ℕ → ℕ} {n : ℕ}
-    {word block : List Bool} (hn : 0 < n) (hw : lpBlockValid ℓ n word = true)
-    (hBlock : block.length = n) : cbcBlockValid (fun k => ℓ k + 1) n (word ++ block) = true := by
-  obtain ⟨halign, hcap⟩ := lpBlockValid_spec hw
-  simp only [cbcBlockValid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-    List.length_append, hBlock, Nat.add_mul, one_mul]
-  refine ⟨⟨Nat.lt_of_lt_of_le hn (Nat.le_add_left _ _), ?_⟩, Nat.add_le_add_right hcap _⟩
-  rw [Nat.add_mod, Nat.mod_eq_zero_of_dvd halign, Nat.mod_self, Nat.zero_add, Nat.zero_mod]
 
 private theorem cbcMacFamily_extend_of_lpBlockValid (family : List Bool → List Bool → List Bool)
     {ℓ : ℕ → ℕ} {n : ℕ} {key left right block : List Bool} (hn : 0 < n)
-    (hKey : key.length = n) (hLeft : lpBlockValid ℓ n left = true)
-    (hRight : lpBlockValid ℓ n right = true) (hBlock : block.length = n)
+    (hKey : key.length = n) (hLeft : boundedBlockWordValid id ℓ n left = true)
+    (hRight : boundedBlockWordValid id ℓ n right = true) (hBlock : block.length = n)
     (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
     cbcMacFamily family key (left ++ block) = cbcMacFamily family key (right ++ block) := by
   simp only [cbcMacFamily, hKey] at hEq ⊢
-  rw [cbcMacWord_append_block family hn key (lpBlockValid_spec hLeft).1 hBlock,
-    cbcMacWord_append_block family hn key (lpBlockValid_spec hRight).1 hBlock, hEq]
+  rw [cbcMacWord_append_block family hn key (boundedBlockWordValid_spec.mp hLeft).1 hBlock,
+    cbcMacWord_append_block family hn key (boundedBlockWordValid_spec.mp hRight).1 hBlock, hEq]
 
 namespace UHF
 
@@ -74,7 +64,7 @@ on the domain with one extra block. -/
 def cbcMacMultiQueryReduction (ℓ Q : ℕ → ℕ)
     (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) : OracleDistinguisher :=
   cbcMacToPrfDistinguisher (fun n => ℓ n + 1)
-    (prefixFreeBatchReduction id id Q (lpBlockValid ℓ) guessBatch)
+    (prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch)
 
 /-- The composed CBC-MAC distinguisher is strict oracle PPT whenever the guesser is strict
 PPT and the block and query caps are polynomial-time computable in unary. -/
@@ -86,7 +76,7 @@ theorem isOraclePPT_cbcMacMultiQueryReduction {ℓ Q : ℕ → ℕ}
     IsOraclePPT encBool (cbcMacMultiQueryReduction ℓ Q guessBatch) :=
   isOraclePPT_cbcMacToPrfDistinguisher (hℓ.unary_add' (ComputableInPolyTime.const 1))
     (isOraclePPT_prefixFreeBatchReduction ComputableInPolyTime.id' ComputableInPolyTime.id'
-      hQ (computableInPolyTime_lpBlockValid hℓ) hGuess)
+      hQ (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' hℓ) hGuess)
 
 /-- The concrete CBC-MAC bound from [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260).
 The CBC term is `Q² * (ℓ + 1)² / (2 * 2^n)` as in (7.10). For the reply collisions,
@@ -99,15 +89,16 @@ theorem succProbability_multiQueryGame_cbcMac_le
       (family key query).length = key.length)
     (ℓ Q : ℕ → ℕ) (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) {n : ℕ}
     (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q n) :
-    Game.succProbability (multiQueryGame pure (fun _ d => lpBlockValid ℓ d)
+    Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guessBatch n) ≤
     Game.advantage
       (ProbComp.eval (prfRealGame id family (cbcMacMultiQueryReduction ℓ Q guessBatch) n))
       (ProbComp.eval (prfIdealGame id id (cbcMacMultiQueryReduction ℓ Q guessBatch) n)) +
       (Q n : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (Q n).choose 2 / (2 : ℝ≥0) ^ n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · rw [multiQueryGame_eq_pure_false_of_zero_width (valid := fun _ d => lpBlockValid ℓ d)
-      (fun _ hw => (lpBlockValid_spec hw).1)]
+  · rw [multiQueryGame_eq_pure_false_of_zero_width
+      (valid := fun _ d => boundedBlockWordValid id ℓ d)
+      (fun _ hw => (boundedBlockWordValid_spec.mp hw).1)]
     simp [Game.succProbability]
   by_cases hSmallAlphabet : 2 ^ n ≤ ℓ n * Q n
   · have hNat : 2 ^ n ≤ Q n * (ℓ n + 1) := hSmallAlphabet.trans
@@ -119,15 +110,17 @@ theorem succProbability_multiQueryGame_cbcMac_le
       exact mul_le_mul (hTwo.trans hSize) hSize (by positivity) (by positivity)
     refine (Game.succProbability_le_one _).trans (hCBC.trans ?_)
     exact (le_add_of_nonneg_left zero_le).trans (le_add_of_nonneg_right zero_le)
-  let batch := prefixFreeBatchReduction id id Q (lpBlockValid ℓ) guessBatch
+  let batch := prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch
   have hBatch := succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (width := id) (outLen := id) (cbcMacFamily family) guessBatch n (ℓ n) hBudget
-    (fun _ hw => lpBlockValid_blockCount_le hw) (Nat.lt_of_not_ge hSmallAlphabet)
-    (cbcBlockValid_append_of_lpBlockValid hn) (cbcMacFamily_extend_of_lpBlockValid family hn)
+    (width := id) (outLen := id) (oracleValid := nonemptyBlockWordValid id (fun k => ℓ k + 1))
+    (cbcMacFamily family) guessBatch n (ℓ n) hBudget
+    (fun _ hw => boundedBlockWordValid_blockCount_le hw) (Nat.lt_of_not_ge hSmallAlphabet)
+    (PRF.nonemptyBlockWordValid_append (width := id) hn)
+    (cbcMacFamily_extend_of_lpBlockValid family hn)
   have hCBC := advantage_cbcMac_le hlen (fun k => ℓ k + 1) batch
-    (isQueryBounded_prefixFreeBatchReduction id id Q (lpBlockValid ℓ) guessBatch n [])
+    (isQueryBounded_prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch n [])
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n
-      (fun _ hw => ⟨hn, (lpBlockValid_spec hw).1⟩))
+      (fun _ hw => ⟨hn, (boundedBlockWordValid_spec.mp hw).1⟩))
   refine hBatch.trans (add_le_add ?_ le_rfl)
   simpa only [cbcMacMultiQueryReduction, batch, Nat.cast_add, Nat.cast_one] using hCBC
 
@@ -140,7 +133,7 @@ theorem succProbability_collisionGame_cbcMac_le
     (ℓ : ℕ → ℕ) (guess : ℕ × ℕ → ProbComp (CollisionGuess (List Bool))) (n : ℕ) :
     let reduction := cbcMacMultiQueryReduction ℓ (fun _ => 2)
       (fun p => collisionPairToBatch (guess p))
-    Game.succProbability (collisionGame pure (fun _ d => lpBlockValid ℓ d)
+    Game.succProbability (collisionGame pure (fun _ d => boundedBlockWordValid id ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guess n) ≤
     Game.advantage
       (ProbComp.eval (prfRealGame id family reduction n))
@@ -160,7 +153,7 @@ PRF. The word model uses uniform `n`-bit keys and a unary polynomial-time block 
 theorem PseudorandomFunction.isMultiQueryUHF_cbcMac
     {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family)
     {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    UHF.IsMultiQueryUHF encUnary encBits pure (fun _ d => lpBlockValid ℓ d)
+    UHF.IsMultiQueryUHF encUnary encBits pure (fun _ d => boundedBlockWordValid id ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guessBatch hGuess
@@ -175,7 +168,7 @@ single-pair adversaries. A secure length-preserving PRF gives a computational UH
 theorem PseudorandomFunction.isComputationalUHF_cbcMac
     {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family)
     {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    UHF.IsComputationalUHF encUnary encBits pure (fun _ d => lpBlockValid ℓ d)
+    UHF.IsComputationalUHF encUnary encBits pure (fun _ d => boundedBlockWordValid id ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) :=
   (hF.isMultiQueryUHF_cbcMac hℓ).isComputationalUHF
 

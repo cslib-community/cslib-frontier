@@ -273,11 +273,11 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
     (hplace : ComputableInPolyTime place encIn (encList (encProd encNat encNat))) :
     ComputableInPolyTime (fun x => (List.range (P x)).map fun q =>
       (childPorts (cedges x) ((groups x).count (g x) + q),
-        (Sum.inr (packetCtx (fl x) (a x) (i x) (pt x) (t x) (ζ x) (g x) q,
+        (Sum.inr ⟨packetCtx (fl x) (a x) (i x) (pt x) (t x) (ζ x) (g x) q,
           (childPorts (cedges x) ((groups x).count (g x) + q)).map fun j =>
             (decide (j < (portEdges (groups x) (g x) (ends x) Prod.fst).length),
               ((place x).getD (parentEdge (groups x) (g x) (ends x) j) (0, 0)).2),
-          betaSlice (i x) (pt x) (β x) q) : VertexDesc T)))
+          betaSlice (i x) (pt x) (β x) q⟩ : VertexDesc T)))
       encIn (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
   let e₁ := encProd encIn encUnary
   have hpq : ComputableInPolyTime (fun p : δ × ℕ =>
@@ -301,13 +301,13 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
     ComputableInPolyTime.mapWithInput hpq (by realize_ppt)
   have hpacket : ComputableInPolyTime (fun p : δ × ℕ =>
       (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2),
-        (Sum.inr (packetCtx (fl p.1) (a p.1) (i p.1) (pt p.1) (t p.1) (ζ p.1) (g p.1) p.2,
+        (Sum.inr ⟨packetCtx (fl p.1) (a p.1) (i p.1) (pt p.1) (t p.1) (ζ p.1) (g p.1) p.2,
           (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)).map fun j =>
             (decide (j < (portEdges (groups p.1) (g p.1) (ends p.1) Prod.fst).length),
               ((place p.1).getD (parentEdge (groups p.1) (g p.1) (ends p.1) j) (0, 0)).2),
-          betaSlice (i p.1) (pt p.1) (β p.1) p.2) : VertexDesc T)))
+          betaSlice (i p.1) (pt p.1) (β p.1) p.2⟩ : VertexDesc T)))
       e₁ (encProd (encList encNat) (VertexDesc.enc encT)) := by
-    realize_ppt [betaSlice, VertexDesc.enc]
+    open scoped NativePacket in realize_ppt [betaSlice, VertexDesc.enc]
   exact ComputableInPolyTime.mapWithInput (by realize_ppt) hpacket
 
 /-- The parts of a native packing. -/
@@ -530,7 +530,7 @@ theorem mem_vertices_nativeChild {v : List ℕ × VertexDesc T}
     (hv : v ∈ (nativeChild fl a i pt t ζ r D pk β g).vertices) :
     (∃ w ∈ D.vertices, v.2 = w.2 ∧ v.1.length = w.1.length) ∨
       ∃ q < packingNumPackets pk, ∃ tags : List (Bool × ℕ),
-        v.2 = .inr (packetCtx fl a i pt t ζ g q, tags, betaSlice i pt β q) ∧
+        v.2 = .inr ⟨packetCtx fl a i pt t ζ g q, tags, betaSlice i pt β q⟩ ∧
           tags.length = v.1.length ∧
             ∀ b ∈ tags, b.2 = 0 ∨ ∃ y ∈ packingPlacements pk, b.2 = y.2 := by
   simp only [nativeChild, List.mem_append, List.mem_map, List.mem_filter, List.mem_range] at hv

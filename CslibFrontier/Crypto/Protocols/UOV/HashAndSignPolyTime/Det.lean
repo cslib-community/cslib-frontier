@@ -13,8 +13,6 @@ import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 -- Reads private `DetPrograms.lean` handlers and typed-forger adapters (`detAdaptHandler`,
 -- `wordDetDecodeSig`, `wordDetProbForgerToTyped`, `wordDetProbForgerToTyped_callBounded`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.DetPrograms
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -744,36 +742,6 @@ theorem wordDetScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPreim
     hPS.negligible psOneW hpsOneW_ppt
   have htargNeg : Negligible fun n => (2 : ℝ≥0)⁻¹ ^ sys.targetLen n :=
     negligible_inv_two_pow_targetLen_of_wordPreimageResistant sys hInv
-  have hbudgetPoly : ComputableInPolyTime budget encUnary encUnary := by
-    unfold budget savedCoinBudget
-    fun_prop
-  have hdyadPoly : ComputableInPolyTime (fun n => dyadicSize (budget n)) encUnary encUnary :=
-    ComputableInPolyTime.unary_dyadicSize.comp hbudgetPoly
-  have hbirthPoly :
-      ComputableInPolyTime (fun n => (budget n + dyadicSize (budget n)) *
-        (budget n + dyadicSize (budget n))) encUnary encUnary := by
-    fun_prop
-  have htermMul :
-      Negligible fun n =>
-        ((dyadicSize (budget n) : ℕ) : ℝ≥0) *
-          (Game.succProbability (ProbComp.eval (wordTargetGame sys invW n)) +
-          Game.advantage (ProbComp.eval (wordPsGameReal sys psOneW n))
-            (ProbComp.eval (wordPsGameSim sys psOneW n))) := by
-    negligible using fun n =>
-      mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (le_refl _)) bot_le
-  have htermBirth :
-      Negligible fun n =>
-        (((budget n + (dyadicSize (budget n) - 1)).choose 2 : ℕ) : ℝ≥0) *
-          (2 : ℝ≥0)⁻¹ ^ sys.targetLen n := by
-    have hchoose : ∀ n, (budget n + (dyadicSize (budget n) - 1)).choose 2 ≤
-        (budget n + dyadicSize (budget n)) * (budget n + dyadicSize (budget n)) := fun n => by
-      have hm : budget n + (dyadicSize (budget n) - 1) ≤ budget n + dyadicSize (budget n) :=
-        Nat.add_le_add_left (Nat.sub_le _ _) _
-      rw [Nat.choose_two_right]
-      exact (Nat.div_le_self _ _).trans
-        (Nat.mul_le_mul hm ((Nat.sub_le _ _).trans hm))
-    negligible using fun n =>
-      mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hchoose n)) bot_le
   have hboundAll :
       ∀ n,
         Game.succProbability (ROMSignature.wordEufCmaGame (encBitString (sys.targetLen n))

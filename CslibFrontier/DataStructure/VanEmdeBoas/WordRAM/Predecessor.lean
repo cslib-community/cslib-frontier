@@ -44,7 +44,7 @@ cluster unwind (`kind = 0`) adds `payload + out`.
 * [E. Demaine, *Divide and conquer: van Emde Boas trees*, Lecture 4][Demaine2015VanEmdeBoas]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.VanEmdeBoas.WordRAM
 
@@ -121,12 +121,9 @@ private theorem predecessorUnwindBody_summary_some_spec {d w stackBase₀ sp₀ 
   dsimp only [Option.isSome_some, ↓reduceIte] at hfound
   have hend := cluster_end_le_span d hj
   dsimp only [clusterOffset] at hend
-  have hj1 : Fits w (j + 1) :=
-    ha.of_le (by have := (universeSize_le_span d).trans (span_le_succ d); omega)
-  have hch2 : Fits w (base + 5 + (j + 1) * span d + 2) :=
-    ha.of_le (by have := five_le_span d; omega)
-  have hans : Fits w (j * universeSize d + cM) :=
-    ha.of_le (by have := index_lt_span hj hcM_lt; omega)
+  have := (universeSize_le_span d).trans (span_le_succ d)
+  have := five_le_span d
+  have := index_lt_span hj hcM_lt
   apply WP.exists_execWithin
   wram_exec [predecessorUnwindBody, popFrame, readAt,
     hz, ho, htwo, hfive, hsp_eq, hfound, hout_eq, hmem, hk, hpay, hqv, htv, hcM,
@@ -153,14 +150,12 @@ private theorem predecessor_summary_unwind {d w stackBase₀ sp₀ base m M : �
           if hj : j < universeSize d then (cluster ⟨j, hj⟩).maximum.map (j * universeSize d + ·)
           else none
         | none => some m) s₁mem s₃ := by
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   have h5_d1 := five_le_span (d + 1)
   cases hsum : summary.predecessor i.val with
   | none =>
     rw [hsum] at hs₂
     have hm_s₁ : s₁mem (base + 1) = m := (hlow (base + 1) (by omega)).trans hr.1.2.1.1
-    exact predecessorUnwindBody_summary_none_spec hs₂ hk hpay hm_s₁
-      (ha.of_le (by omega)) (hfit.of_le (by omega))
+    exact predecessorUnwindBody_summary_none_spec hs₂ hk hpay hm_s₁ (by fits) (by fits)
   | some j =>
     rw [hsum] at hs₂
     have hjspec := (Tree.predecessor_eq_some_iff ht.2.1 i.val j).mp hsum
@@ -177,7 +172,7 @@ private theorem predecessor_summary_unwind {d w stackBase₀ sp₀ base m M : �
       exact (hlow _ (by omega)).trans (by simpa only [Nat.add_assoc] using hh.2.1.2)
     simpa only [dite_eq_left hj, Tree.maximum, k, hck, Option.map_some] using
       predecessorUnwindBody_summary_some_spec hs₂ hk hpay hqv htv hj hcM_s₁ hcM_lt
-        ha (hfit.of_le (by omega))
+        (by fits) (by fits)
 
 /-- Unwind a cluster-return frame (`kind = 0`) when `(cluster i).minimum.any (· < lo) = true`. -/
 private theorem predecessor_cluster_unwind {d w stackBase₀ sp₀ base lo cm cM : ℕ}
@@ -255,16 +250,13 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
       PredecessorRun w d stackBase₀ (sp₀ + 4) (child.predecessor X) next) :
     PredecessorRun w (d + 1) stackBase₀ sp₀
       ((Tree.node (some (m, M)) summary cluster).predecessor query) s := by
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
-  have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span (d + 1); omega)
+  have := five_le_span (d + 1)
   obtain ⟨hpres : s.mem base = 1, ⟨hm, hM⟩, hq, hspan⟩ := hr.header
   obtain ⟨hi, hlo, hend⟩ := le_max_descent_safe (x := query) ht hr (by rw [hM]; omega)
   have hu_le : universeSize d ≤ span (d + 1) := (universeSize_le_span d).trans (span_le_succ d)
   have hqne : universeSize d ≠ 0 := Nat.ne_of_gt (universeSize_pos d)
-  have hw_lo : Fits w (query % universeSize d) := ha.of_le (by omega)
-  have hw_hi1 : Fits w (query / universeSize d + 1) := ha.of_le (by omega)
-  have hw_ch1 : Fits w (base + 5 + (query / universeSize d + 1) * span d + 1) :=
-    ha.of_le (by have := five_le_span d; dsimp only [clusterOffset] at hend; omega)
+  have := five_le_span d
+  dsimp only [clusterOffset] at hend
   let i : Fin (universeSize d) := ⟨query / universeSize d, hi⟩
   let ch := base + clusterOffset d i.val
   have hch_eq : base + 5 + (query / universeSize d + 1) * span d = ch := Nat.add_assoc base 5 _
@@ -285,8 +277,7 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
       rw [hch_eq, hch1]; decide
     have hcm : s.mem (base + 5 + (query / universeSize d + 1) * span d + 1) = cm := hch_eq ▸ hcm_ch
     by_cases hcm_lo : cm < query % universeSize d
-    · have hw_pay : Fits w (query / universeSize d * universeSize d) :=
-        ha.of_le (by have := index_lt_span hi (universeSize_pos d); omega)
+    · have := index_lt_span hi (universeSize_pos d)
       have hch_end : ch + span d ≤ base + span (d + 1) := hend
       rw [show (Tree.node (some (m, M)) summary cluster).predecessor query =
           ((cluster i).predecessor (query % universeSize d)).map (i.val * universeSize d + ·) by
@@ -319,8 +310,7 @@ private theorem predecessor_spec {d w stackBase₀ sp₀ base query : ℕ} {tree
     (hr : Rep tree base s.mem) (hsp_le : stackBase₀ ≤ sp₀)
     (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + 4 * d)) :
     PredecessorRun w d stackBase₀ sp₀ (tree.predecessor query) s := by
-  have ha : Fits w (base + span d) := hfit.of_le (by omega)
-  have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span d; omega)
+  have := five_le_span d
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · have hnone : tree.predecessor query = none := by

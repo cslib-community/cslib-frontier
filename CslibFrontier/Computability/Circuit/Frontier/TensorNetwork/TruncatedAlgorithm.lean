@@ -242,6 +242,274 @@ theorem fastTruncCertificate_correct {entry : T → List Bool → List ℕ}
 
 /-! ### The assembly -/
 
+private theorem ofCore_fast_bound {CoreAdm : ℕ → ℕ → ℕ × DescribedNetwork (SpecDesc T) → Prop}
+    (cc : NativeCertificate core (encCore encT) (encList encNat))
+    {C' D K₀ KE cO cY dY : ℕ} {pM : ℕ → ℕ}
+    (hK₀ : ∀ (s P r : ℕ) (G' : DescribedNetwork (SpecDesc T)), 2 ≤ s →
+      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) → CoreAdm C' s (r, G') →
+        cc.time (P, FastContraction.modulus G'.numEdges, r, G') ≤
+            K₀ * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K₀ *
+              2 ^ (K₀ * s / Nat.sqrt (Nat.log 2 s)) ∧
+          cc.space (P, FastContraction.modulus G'.numEdges, r, G') ≤
+            K₀ * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K₀)
+    (hcO : ∀ q, (encList encNat (core q)).length ≤ cO * (cc.space q + 1))
+    (hKE : ∀ fl P ℓ r G B₁ B₂ B₃,
+      (∀ k ≤ DescribedNetwork.pointCount ℓ G,
+        cc.time (coreInput (fl, P, ℓ, r, G) k) ≤ B₁ ∧
+        cc.space (coreInput (fl, P, ℓ, r, G) k) ≤ B₂ ∧
+        (encList encNat (core (coreInput (fl, P, ℓ, r, G) k))).length ≤ B₃) →
+      (engineCertificate core cc).time (fl, P, ℓ, r, G) ≤
+          (DescribedNetwork.pointCount ℓ G + 1) *
+            (KE * ((encEngine encT (fl, P, ℓ, r, G)).length + B₃ + 1) ^ KE + B₁) ∧
+        (engineCertificate core cc).space (fl, P, ℓ, r, G) ≤
+          KE * ((encEngine encT (fl, P, ℓ, r, G)).length + B₃ + 1) ^ KE + B₂)
+    (bM : ∀ x,
+      (NativeCertificate.ofPolyTime (modulusEdges_polyTime (encT := encT))).time x ≤
+        pM (encTrunc encT x).length ∧
+      (NativeCertificate.ofPolyTime (modulusEdges_polyTime (encT := encT))).space x ≤
+        pM (encTrunc encT x).length)
+    (hY : ∀ x : ℕ × ℕ × ℕ × DescribedNetwork T,
+      (encEngine encT (FastContraction.modulus x.2.2.2.numEdges, x)).length ≤
+        cY * ((encTrunc encT x).length + 1) ^ dY)
+    {s P ℓ r : ℕ} {G : DescribedNetwork T}
+    (hs : 2 ≤ s) (hP : 1 ≤ P) (hPD : P ≤ D * s * (Nat.log 2 s + 1))
+    (hC' : ∀ k, CoreAdm C' s (r, DescribedNetwork.specNet P ℓ (FastContraction.modulus G.numEdges)
+      (FastContraction.digits (FastContraction.modulus G.numEdges).length k) G)) :
+    let n := (encTrunc encT (P, ℓ, r, G)).length
+    let Yf := cY * (n + 1) ^ dY
+    let Qf := K₀ * (9 * (Yf + 1) ^ 2 + 1) ^ K₀
+    let F1 := pM n + (Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf)
+    let Xs := 2 ^ (K₀ * s / Nat.sqrt (Nat.log 2 s))
+    (fastTruncCertificate cc).time (P, ℓ, r, G) ≤ Xs * F1 ∧
+      (fastTruncCertificate cc).space (P, ℓ, r, G) ≤ F1 := by
+  intro n Yf Qf F1 Xs
+  have hXs1 : 1 ≤ Xs := Nat.one_le_two_pow
+  set fl := FastContraction.modulus G.numEdges
+  have hLy : (encEngine encT (fl, P, ℓ, r, G)).length ≤ Yf := hY (P, ℓ, r, G)
+  have hNy : DescribedNetwork.pointCount ℓ G + 1 ≤ Yf * Yf + 2 := by
+    have h1 := pointCount_le (encT := encT) fl P ℓ r G
+    have h2 := Nat.mul_le_mul hLy hLy
+    omega
+  have hcall (k : ℕ) :
+      cc.time (coreInput (fl, P, ℓ, r, G) k) ≤ Qf * Xs ∧
+        cc.space (coreInput (fl, P, ℓ, r, G) k) ≤ Qf ∧
+          (encList encNat (core (coreInput (fl, P, ℓ, r, G) k))).length ≤ cO * (Qf + 1) := by
+    have hc := length_encCore_coreInput_le (encT := encT) (fl, P, ℓ, r, G) k
+    have hci : coreInput (fl, P, ℓ, r, G) k = (P, FastContraction.modulus
+        (DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G).numEdges,
+        r, DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G) := rfl
+    rw [hci] at hc ⊢
+    obtain ⟨hT, hS⟩ := hK₀ s P r _ hs hP hPD (hC' k)
+    have hQ : K₀ * ((encCore encT (P, FastContraction.modulus
+        (DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G).numEdges,
+        r, DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G)).length +
+          1) ^ K₀ ≤ Qf := by
+      refine Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ _)
+      have : 9 * ((encEngine encT (fl, P, ℓ, r, G)).length + 1) ^ 2 ≤ 9 * (Yf + 1) ^ 2 :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+      omega
+    have hS' := hS.trans hQ
+    refine ⟨hT.trans (Nat.mul_le_mul_right _ hQ), hS', ?_⟩
+    exact (hcO _).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right hS' 1))
+  obtain ⟨hTe, hSe⟩ := hKE fl P ℓ r G _ _ _ fun k _ => hcall k
+  have hEng : KE * ((encEngine encT (fl, P, ℓ, r, G)).length + cO * (Qf + 1) + 1) ^ KE ≤
+      KE * (Yf + cO * (Qf + 1) + 1) ^ KE :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+  have hMt : (NativeCertificate.ofPolyTime modulusEdges_polyTime).time (P, ℓ, r, G) ≤ pM n :=
+    (bM (P, ℓ, r, G)).1
+  have hMs : (NativeCertificate.ofPolyTime modulusEdges_polyTime).space (P, ℓ, r, G) ≤ pM n :=
+    (bM (P, ℓ, r, G)).2
+  refine ⟨?_, ?_⟩
+  · simp only [fastTruncCertificate, NativeCertificate.congr, NativeCertificate.comp_time]
+    change (NativeCertificate.ofPolyTime modulusEdges_polyTime).time (P, ℓ, r, G) +
+      (engineCertificate core cc).time (fl, P, ℓ, r, G) ≤ _
+    have hTe' := hTe.trans (Nat.mul_le_mul hNy (Nat.add_le_add_right hEng _))
+    have e1 : (Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf * Xs) ≤
+        Xs * ((Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf)) := by
+      have h1 : KE * (Yf + cO * (Qf + 1) + 1) ^ KE ≤
+          Xs * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE) := Nat.le_mul_of_pos_left _ hXs1
+      calc (Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf * Xs)
+          ≤ (Yf * Yf + 2) * (Xs * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE) + Qf * Xs) :=
+            Nat.mul_le_mul_left _ (by omega)
+        _ = Xs * ((Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf)) := by ring
+    have e2 : pM n ≤ Xs * pM n := Nat.le_mul_of_pos_left _ hXs1
+    have e3 : Xs * F1 = Xs * pM n +
+        Xs * ((Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf)) := by
+      simp only [F1]; ring
+    omega
+  · simp only [fastTruncCertificate, NativeCertificate.congr, NativeCertificate.comp_space]
+    change (NativeCertificate.ofPolyTime modulusEdges_polyTime).space (P, ℓ, r, G) +
+      (engineCertificate core cc).space (fl, P, ℓ, r, G) ≤ _
+    have h1 : KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf ≤
+        (Yf * Yf + 2) * (KE * (Yf + cO * (Qf + 1) + 1) ^ KE + Qf) :=
+      Nat.le_mul_of_pos_left _ (by omega)
+    simp only [F1]
+    omega
+
+private theorem ofCore_direct_bound {entry : T → List Bool → List ℕ}
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
+      (encList encNat))
+    {C D dℓ Ke Kd s P ℓ r : ℕ} {G : DescribedNetwork T}
+    (hKe : ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
+      ce.time (v.2, bs) ≤
+          Ke * ((DescribedNetwork.encDescribed encT G).length + 1) ^ Ke * 2 ^ (Ke * s) ∧
+        ce.space (v.2, bs) ≤ Ke * ((DescribedNetwork.encDescribed encT G).length + 1) ^ Ke)
+    (hKd : ∀ B₁ B₂,
+      (∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
+        ce.time (v.2, bs) ≤ B₁ ∧ ce.space (v.2, bs) ≤ B₂) →
+      (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤
+          Kd * ((encTrunc encT (P, ℓ, r, G)).length + B₂ + 1) ^ Kd * 2 ^ G.numEdges * (B₁ + 1) ∧
+        (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤
+          Kd * ((encTrunc encT (P, ℓ, r, G)).length + B₂ + 1) ^ Kd)
+    (hsm : s ≤ G.numEdges) (hmC : G.numEdges ≤ C * s) (hkC : G.vertices.length ≤ C * s)
+    (hℓD : ℓ ≤ D * (s + 1) ^ dℓ) (hg : truncGuard (P, ℓ, r, G) = false) :
+    let n := (encTrunc encT (P, ℓ, r, G)).length
+    let s₀ := max (C * D) (2 ^ (2 ^ (dℓ + 2)))
+    let Ef := Ke * (n + 1) ^ Ke
+    let F2 := Kd * (n + Ef + 1) ^ Kd * 2 ^ (C * s₀) * (Ef * 2 ^ (Ke * s₀) + 1)
+    (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤ F2 ∧
+      (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤ F2 := by
+  intro n s₀ Ef F2
+  have hss : s < s₀ := by
+    by_contra h
+    have := truncGuard_of_polynomial_le (P := P) (r := r)
+      (show max (C * D) (2 ^ (2 ^ (dℓ + 2))) ≤ s by omega) hℓD hkC hsm
+    rw [this] at hg
+    exact Bool.noConfusion hg
+  have hL : (DescribedNetwork.encDescribed encT G).length ≤ n := by enc_len [n, encTrunc]
+  have hEf : Ke * ((DescribedNetwork.encDescribed encT G).length + 1) ^ Ke ≤ Ef :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+  have h2s : 2 ^ (Ke * s) ≤ 2 ^ (Ke * s₀) :=
+    Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left _ hss.le)
+  obtain ⟨hT, hS⟩ := hKd (Ef * 2 ^ (Ke * s₀)) Ef fun v hv bs hbs => by
+    obtain ⟨h1, h2⟩ := hKe v hv bs hbs
+    exact ⟨h1.trans (Nat.mul_le_mul hEf h2s), h2.trans hEf⟩
+  have h2m : 2 ^ G.numEdges ≤ 2 ^ (C * s₀) :=
+    Nat.pow_le_pow_right (by norm_num) (hmC.trans (Nat.mul_le_mul_left _ hss.le))
+  refine ⟨hT.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h2m)), hS.trans ?_⟩
+  simp only [F2]
+  have h1 : 1 ≤ 2 ^ (C * s₀) * (Ef * 2 ^ (Ke * s₀) + 1) :=
+    Nat.one_le_iff_ne_zero.mpr (by positivity)
+  calc Kd * (n + Ef + 1) ^ Kd ≤ Kd * (n + Ef + 1) ^ Kd *
+        (2 ^ (C * s₀) * (Ef * 2 ^ (Ke * s₀) + 1)) := Nat.le_mul_of_pos_right _ h1
+    _ = _ := by ring
+
+private theorem ofCore_bound_polynomial {entry : T → List Bool → List ℕ}
+    {Adm : ℕ → ℕ → ℕ × DescribedNetwork T → Prop}
+    {CoreAdm : ℕ → ℕ → ℕ × DescribedNetwork (SpecDesc T) → Prop}
+    (cc : NativeCertificate core (encCore encT) (encList encNat))
+    (hval : ∀ (P r : ℕ) (G' : DescribedNetwork (SpecDesc T)),
+      val P (FastContraction.modulus G'.numEdges) (core (P, FastContraction.modulus G'.numEdges,
+        r, G')) =
+        G'.contraction fun d bs =>
+          val P (FastContraction.modulus G'.numEdges) (specEntry entry d bs))
+    (hcore : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P r : ℕ) (G' : DescribedNetwork (SpecDesc T)), 2 ≤ s →
+      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) → CoreAdm C s (r, G') →
+        cc.time (P, FastContraction.modulus G'.numEdges, r, G') ≤
+            K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K *
+              2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
+          cc.space (P, FastContraction.modulus G'.numEdges, r, G') ≤
+            K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K)
+    (htransfer : ∀ C D d : ℕ, ∃ C' : ℕ, ∀ (s P ℓ r k : ℕ) (G : DescribedNetwork T), 2 ≤ s →
+      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) →
+      1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ d → Adm C s (r, G) →
+        CoreAdm C' s (r, DescribedNetwork.specNet P ℓ (FastContraction.modulus G.numEdges)
+          (FastContraction.digits (FastContraction.modulus G.numEdges).length k) G))
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
+      (encList encNat))
+    (hentry : ∀ C : ℕ, ∃ K : ℕ, ∀ (s r : ℕ) (G : DescribedNetwork T), Adm C s (r, G) →
+      ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
+        ce.time (v.2, bs) ≤
+            K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K * 2 ^ (K * s) ∧
+          ce.space (v.2, bs) ≤ K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K)
+    (hshape : ∀ C s r G, Adm C s (r, G) →
+      s ≤ G.numEdges ∧ G.numEdges ≤ C * s ∧ G.vertices.length ≤ C * s)
+    (C D dℓ : ℕ) :
+    let cert : NativeCertificate
+        (fun ((P, ℓ, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G.truncContraction entry P ℓ)
+        (encTrunc encT) (encList encNat) :=
+      (NativeCertificate.branch (NativeCertificate.ofPolyTime truncGuard_polyTime)
+        (fastTruncCertificate cc) (truncDirectCertificate entry ce)).congr fun ⟨P, ℓ, r, G⟩ => by
+          split
+          · next h => exact fastTruncCertificate_correct hval P ℓ r G h
+          · rfl
+    ∃ K : ℕ, ∀ (s P ℓ r : ℕ) (G : DescribedNetwork T), 2 ≤ s → 1 ≤ P →
+      P ≤ D * s * (Nat.log 2 s + 1) → 1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ dℓ → Adm C s (r, G) →
+        cert.time (P, ℓ, r, G) ≤
+            K * ((encTrunc encT (P, ℓ, r, G)).length + 1) ^ K *
+              2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
+          cert.space (P, ℓ, r, G) ≤ K * ((encTrunc encT (P, ℓ, r, G)).length + 1) ^ K := by
+  obtain ⟨C', hC'⟩ := htransfer C D dℓ
+  obtain ⟨K₀, hK₀⟩ := hcore C' D
+  obtain ⟨Ke, hKe⟩ := hentry C
+  obtain ⟨Kd, hKd⟩ := truncDirectCertificate_le entry ce
+  obtain ⟨KE, hKE⟩ := engineCertificate_le (encT := encT) core cc
+  obtain ⟨cO, -, hcO⟩ := cc.computes
+  obtain ⟨pg, hpg, mg, bg⟩ := exists_mono_poly_cert (truncGuard_polyTime (encT := encT))
+  obtain ⟨pM, hpM, mM, bM⟩ := exists_mono_poly_cert (modulusEdges_polyTime (encT := encT))
+  obtain ⟨cY, dY, hY⟩ := (modulusEdges_polyTime (encT := encT)).polyBounded_length.exists_le
+  set s₀ := max (C * D) (2 ^ (2 ^ (dℓ + 2)))
+  let Yf : ℕ → ℕ := fun n => cY * (n + 1) ^ dY
+  let Qf : ℕ → ℕ := fun n => K₀ * (9 * (Yf n + 1) ^ 2 + 1) ^ K₀
+  let F1 : ℕ → ℕ := fun n => pM n + (Yf n * Yf n + 2) *
+    (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n)
+  let Ef : ℕ → ℕ := fun n => Ke * (n + 1) ^ Ke
+  let F2 : ℕ → ℕ := fun n =>
+    Kd * (n + Ef n + 1) ^ Kd * 2 ^ (C * s₀) * (Ef n * 2 ^ (Ke * s₀) + 1)
+  let F : ℕ → ℕ := fun n => pg n + F1 n + F2 n
+  have hFp : PolyBounded id F := by growth_poly
+  obtain ⟨KF, hKF⟩ := hFp.exists_le_succ_pow
+  refine ⟨KF + K₀, fun s P ℓ r G hs hP hPD hℓ hℓD hA => ?_⟩
+  obtain ⟨hsm, hmC, hkC⟩ := hshape C s r G hA
+  set n := (encTrunc encT (P, ℓ, r, G)).length
+  set Xs := 2 ^ (K₀ * s / Nat.sqrt (Nat.log 2 s))
+  have hXs1 : 1 ≤ Xs := Nat.one_le_two_pow
+  have hFn : F n ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) := hKF _ (Nat.le_add_right _ _) n
+  have hK : (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) *
+      2 ^ ((KF + K₀) * s / Nat.sqrt (Nat.log 2 s)) :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num)
+      (Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))))
+  have hgt : (NativeCertificate.ofPolyTime truncGuard_polyTime).time (P, ℓ, r, G) ≤ pg n :=
+    (bg (P, ℓ, r, G)).1
+  have hgs : (NativeCertificate.ofPolyTime truncGuard_polyTime).space (P, ℓ, r, G) ≤ pg n :=
+    (bg (P, ℓ, r, G)).2
+  have hfast : truncGuard (P, ℓ, r, G) = true →
+      (fastTruncCertificate cc).time (P, ℓ, r, G) ≤ Xs * F1 n ∧
+        (fastTruncCertificate cc).space (P, ℓ, r, G) ≤ F1 n := fun _ =>
+    ofCore_fast_bound cc hK₀ hcO hKE bM hY hs hP hPD fun k => hC' s P ℓ r k G hs hP hPD hℓ hℓD hA
+  have hdirect : truncGuard (P, ℓ, r, G) = false →
+      (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤ F2 n ∧
+        (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤ F2 n := fun hg =>
+    ofCore_direct_bound ce (hKe s r G hA) (hKd P ℓ r G) hsm hmC hkC hℓD hg
+  refine ⟨?_, ?_⟩
+  · simp only [NativeCertificate.congr, NativeCertificate.branch_time]
+    have hF : pg n + Xs * F1 n + F2 n ≤ Xs * F n := by
+      have h1 : pg n ≤ Xs * pg n := Nat.le_mul_of_pos_left _ hXs1
+      have h2 : F2 n ≤ Xs * F2 n := Nat.le_mul_of_pos_left _ hXs1
+      have e : Xs * F n = Xs * pg n + Xs * F1 n + Xs * F2 n := by
+        simp only [F]
+        ring
+      omega
+    have hFX : Xs * F n ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs := by
+      calc Xs * F n ≤ Xs * ((KF + K₀) * (n + 1) ^ (KF + K₀)) := Nat.mul_le_mul_left _ hFn
+        _ = (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs := by ring
+    split
+    · next hg =>
+      have := (hfast hg).1
+      omega
+    · next hg =>
+      have := (hdirect (by simpa using hg)).1
+      omega
+  · simp only [NativeCertificate.congr, NativeCertificate.branch_space]
+    have hF : pg n + F1 n + F2 n ≤ F n := le_rfl
+    split
+    · next hg =>
+      have := (hfast hg).2
+      omega
+    · next hg =>
+      have := (hdirect (by simpa using hg)).2
+      omega
+
 /-- **Theorem D.1 at truncation order `ℓ`, from a contraction over `A_P`.** Let `cc` be a native
 contraction over `A_P` of specialized networks that is correct on every network at the modulus
 `FastContraction.modulus m` of its number `m` of edges (`hval`) and meets the interface's bound on
@@ -288,166 +556,6 @@ noncomputable def TruncatedContractionAlgorithm.ofCore {entry : T → List Bool 
         split
         · next h => exact fastTruncCertificate_correct hval P ℓ r G h
         · rfl
-  bound_polynomial C D dℓ := by
-    obtain ⟨C', hC'⟩ := htransfer C D dℓ
-    obtain ⟨K₀, hK₀⟩ := hcore C' D
-    obtain ⟨Ke, hKe⟩ := hentry C
-    obtain ⟨Kd, hKd⟩ := truncDirectCertificate_le entry ce
-    obtain ⟨KE, hKE⟩ := engineCertificate_le (encT := encT) core cc
-    obtain ⟨cO, -, hcO⟩ := cc.computes
-    obtain ⟨pg, hpg, mg, bg⟩ := exists_mono_poly_cert (truncGuard_polyTime (encT := encT))
-    obtain ⟨pM, hpM, mM, bM⟩ := exists_mono_poly_cert (modulusEdges_polyTime (encT := encT))
-    obtain ⟨cY, dY, hY⟩ := (modulusEdges_polyTime (encT := encT)).polyBounded_length.exists_le
-    set s₀ := max (C * D) (2 ^ (2 ^ (dℓ + 2))) with hs₀
-    -- The overheads, as polynomials in the length `n` of the input.
-    let Yf : ℕ → ℕ := fun n => cY * (n + 1) ^ dY
-    let Qf : ℕ → ℕ := fun n => K₀ * (9 * (Yf n + 1) ^ 2 + 1) ^ K₀
-    let F1 : ℕ → ℕ := fun n => pM n + (Yf n * Yf n + 2) *
-      (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n)
-    let Ef : ℕ → ℕ := fun n => Ke * (n + 1) ^ Ke
-    let F2 : ℕ → ℕ := fun n =>
-      Kd * (n + Ef n + 1) ^ Kd * 2 ^ (C * s₀) * (Ef n * 2 ^ (Ke * s₀) + 1)
-    let F : ℕ → ℕ := fun n => pg n + F1 n + F2 n
-    have hFp : PolyBounded id F := by growth_poly
-    obtain ⟨KF, hKF⟩ := hFp.exists_le_succ_pow
-    refine ⟨KF + K₀, fun s P ℓ r G hs hP hPD hℓ hℓD hA => ?_⟩
-    obtain ⟨hsm, hmC, hkC⟩ := hshape C s r G hA
-    set n := (encTrunc encT (P, ℓ, r, G)).length with hn
-    set Xs := 2 ^ (K₀ * s / Nat.sqrt (Nat.log 2 s)) with hXs
-    have hXs1 : 1 ≤ Xs := Nat.one_le_two_pow
-    have hFn : F n ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) := hKF _ (Nat.le_add_right _ _) n
-    have hK : (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) *
-        2 ^ ((KF + K₀) * s / Nat.sqrt (Nat.log 2 s)) :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num)
-        (Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))))
-    have hgt : (NativeCertificate.ofPolyTime truncGuard_polyTime).time (P, ℓ, r, G) ≤ pg n :=
-      (bg (P, ℓ, r, G)).1
-    have hgs : (NativeCertificate.ofPolyTime truncGuard_polyTime).space (P, ℓ, r, G) ≤ pg n :=
-      (bg (P, ℓ, r, G)).2
-    -- The two branches.
-    have hfast : truncGuard (P, ℓ, r, G) = true →
-        (fastTruncCertificate cc).time (P, ℓ, r, G) ≤ Xs * F1 n ∧
-          (fastTruncCertificate cc).space (P, ℓ, r, G) ≤ F1 n := by
-      intro _
-      set fl := FastContraction.modulus G.numEdges with hfl
-      have hLy : (encEngine encT (fl, P, ℓ, r, G)).length ≤ Yf n := hY (P, ℓ, r, G)
-      have hNy : DescribedNetwork.pointCount ℓ G + 1 ≤ Yf n * Yf n + 2 := by
-        have h1 := pointCount_le (encT := encT) fl P ℓ r G
-        have h2 := Nat.mul_le_mul hLy hLy
-        omega
-      have hcall (k : ℕ) :
-          cc.time (coreInput (fl, P, ℓ, r, G) k) ≤ Qf n * Xs ∧
-            cc.space (coreInput (fl, P, ℓ, r, G) k) ≤ Qf n ∧
-              (encList encNat (core (coreInput (fl, P, ℓ, r, G) k))).length ≤
-                cO * (Qf n + 1) := by
-        have hc := length_encCore_coreInput_le (encT := encT) (fl, P, ℓ, r, G) k
-        have hci : coreInput (fl, P, ℓ, r, G) k = (P, FastContraction.modulus
-            (DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G).numEdges,
-            r, DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G) := rfl
-        rw [hci] at hc ⊢
-        obtain ⟨hT, hS⟩ := hK₀ s P r _ hs hP hPD (hC' s P ℓ r k G hs hP hPD hℓ hℓD hA)
-        have hQ : K₀ * ((encCore encT (P, FastContraction.modulus
-            (DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G).numEdges,
-            r, DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G)).length +
-              1) ^ K₀ ≤ Qf n := by
-          refine Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ _)
-          have : 9 * ((encEngine encT (fl, P, ℓ, r, G)).length + 1) ^ 2 ≤ 9 * (Yf n + 1) ^ 2 :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-          omega
-        have hS' := hS.trans hQ
-        refine ⟨hT.trans (Nat.mul_le_mul_right _ hQ), hS', ?_⟩
-        have hout := hcO (P, FastContraction.modulus
-          (DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G).numEdges,
-          r, DescribedNetwork.specNet P ℓ fl (FastContraction.digits fl.length k) G)
-        exact hout.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right hS' 1))
-      obtain ⟨hTe, hSe⟩ := hKE fl P ℓ r G _ _ _ fun k _ => hcall k
-      have hEng : KE * ((encEngine encT (fl, P, ℓ, r, G)).length + cO * (Qf n + 1) + 1) ^ KE ≤
-          KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-      have hMt : (NativeCertificate.ofPolyTime modulusEdges_polyTime).time (P, ℓ, r, G) ≤ pM n :=
-        (bM (P, ℓ, r, G)).1
-      have hMs : (NativeCertificate.ofPolyTime modulusEdges_polyTime).space (P, ℓ, r, G) ≤
-          pM n := (bM (P, ℓ, r, G)).2
-      refine ⟨?_, ?_⟩
-      · simp only [fastTruncCertificate, NativeCertificate.congr, NativeCertificate.comp_time]
-        change (NativeCertificate.ofPolyTime modulusEdges_polyTime).time (P, ℓ, r, G) +
-          (engineCertificate core cc).time (fl, P, ℓ, r, G) ≤ _
-        have hTe' := hTe.trans (Nat.mul_le_mul hNy (Nat.add_le_add_right hEng _))
-        have e1 : (Yf n * Yf n + 2) * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n * Xs) ≤
-            Xs * ((Yf n * Yf n + 2) * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n)) := by
-          have h1 : KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE ≤
-              Xs * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE) := Nat.le_mul_of_pos_left _ hXs1
-          calc (Yf n * Yf n + 2) * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n * Xs)
-              ≤ (Yf n * Yf n + 2) * (Xs * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE) +
-                  Qf n * Xs) := Nat.mul_le_mul_left _ (by omega)
-            _ = Xs * ((Yf n * Yf n + 2) * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n)) := by
-                ring
-        have e2 : pM n ≤ Xs * pM n := Nat.le_mul_of_pos_left _ hXs1
-        have e3 : Xs * F1 n = Xs * pM n +
-            Xs * ((Yf n * Yf n + 2) * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n)) := by
-          simp only [F1]; ring
-        omega
-      · simp only [fastTruncCertificate, NativeCertificate.congr, NativeCertificate.comp_space]
-        change (NativeCertificate.ofPolyTime modulusEdges_polyTime).space (P, ℓ, r, G) +
-          (engineCertificate core cc).space (fl, P, ℓ, r, G) ≤ _
-        have h1 : KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n ≤
-            (Yf n * Yf n + 2) * (KE * (Yf n + cO * (Qf n + 1) + 1) ^ KE + Qf n) :=
-          Nat.le_mul_of_pos_left _ (by omega)
-        simp only [F1]
-        omega
-    have hdirect : truncGuard (P, ℓ, r, G) = false →
-        (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤ F2 n ∧
-          (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤ F2 n := by
-      intro hg
-      have hss : s < s₀ := by
-        by_contra h
-        have := truncGuard_of_polynomial_le (P := P) (r := r)
-          (show max (C * D) (2 ^ (2 ^ (dℓ + 2))) ≤ s by omega) hℓD hkC hsm
-        rw [this] at hg
-        exact Bool.noConfusion hg
-      have hL : (DescribedNetwork.encDescribed encT G).length ≤ n := by
-        enc_len [hn, encTrunc]
-      have hEf : Ke * ((DescribedNetwork.encDescribed encT G).length + 1) ^ Ke ≤ Ef n :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-      have h2s : 2 ^ (Ke * s) ≤ 2 ^ (Ke * s₀) :=
-        Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left _ hss.le)
-      obtain ⟨hT, hS⟩ := hKd P ℓ r G (Ef n * 2 ^ (Ke * s₀)) (Ef n) fun v hv bs hbs => by
-        obtain ⟨h1, h2⟩ := hKe s r G hA v hv bs hbs
-        exact ⟨h1.trans (Nat.mul_le_mul hEf h2s), h2.trans hEf⟩
-      have h2m : 2 ^ G.numEdges ≤ 2 ^ (C * s₀) :=
-        Nat.pow_le_pow_right (by norm_num) (hmC.trans (Nat.mul_le_mul_left _ hss.le))
-      refine ⟨hT.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h2m)), hS.trans ?_⟩
-      simp only [F2]
-      have h1 : 1 ≤ 2 ^ (C * s₀) * (Ef n * 2 ^ (Ke * s₀) + 1) :=
-        Nat.one_le_iff_ne_zero.mpr (by positivity)
-      calc Kd * (n + Ef n + 1) ^ Kd ≤ Kd * (n + Ef n + 1) ^ Kd *
-            (2 ^ (C * s₀) * (Ef n * 2 ^ (Ke * s₀) + 1)) := Nat.le_mul_of_pos_right _ h1
-        _ = _ := by ring
-    refine ⟨?_, ?_⟩
-    · simp only [NativeCertificate.congr, NativeCertificate.branch_time]
-      have hF : pg n + Xs * F1 n + F2 n ≤ Xs * F n := by
-        have h1 : pg n ≤ Xs * pg n := Nat.le_mul_of_pos_left _ hXs1
-        have h2 : F2 n ≤ Xs * F2 n := Nat.le_mul_of_pos_left _ hXs1
-        have e : Xs * F n = Xs * pg n + Xs * F1 n + Xs * F2 n := by simp only [F]; ring
-        omega
-      have hFX : Xs * F n ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs := by
-        calc Xs * F n ≤ Xs * ((KF + K₀) * (n + 1) ^ (KF + K₀)) := Nat.mul_le_mul_left _ hFn
-          _ = (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs := by ring
-      split
-      · next hg =>
-        have := (hfast hg).1
-        omega
-      · next hg =>
-        have := (hdirect (by simpa using hg)).1
-        omega
-    · simp only [NativeCertificate.congr, NativeCertificate.branch_space]
-      have hF : pg n + F1 n + F2 n ≤ F n := le_rfl
-      split
-      · next hg =>
-        have := (hfast hg).2
-        omega
-      · next hg =>
-        have := (hdirect (by simpa using hg)).2
-        omega
+  bound_polynomial := ofCore_bound_polynomial cc hval hcore htransfer ce hentry hshape
 
 end Cslib.Circuits.Frontier

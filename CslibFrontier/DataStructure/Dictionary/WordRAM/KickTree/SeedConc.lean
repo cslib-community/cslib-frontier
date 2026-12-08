@@ -18,7 +18,9 @@ import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.Data.NNRat.BigOperators
@@ -167,14 +169,12 @@ private theorem deltaFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
       omega
     exact (Nat.div_lt_iff_lt_mul (by positivity)).mpr hmul
 
+attribute [local wram_arith] cTabKick qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
+
 private theorem cEff_mul_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     512000000 * (SuccinctWhp.cEff c + 6) ≤ slabScale n_max := by
-  have hC1 : 448 ≤ cTabKick c + 4 := by
-    unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
-    omega
-  have hQ : 32 * (SuccinctWhp.cEff c + 6) ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
+  have hC1 : 448 ≤ cTabKick c + 4 := by stride_omega
+  have hQ : 32 * (SuccinctWhp.cEff c + 6) ≤ qTabKick c := by stride_omega
   set M := 16 * (cTabKick c + 4) ^ 2 * qTabKick c
   have hM_ge : 512000000 * (SuccinctWhp.cEff c + 6) ≤ 16 * M :=
     calc 512000000 * (SuccinctWhp.cEff c + 6)
@@ -428,23 +428,11 @@ private theorem facSpillover_le_capBackFac {n_max n : ℕ} (hδ : 1 ≤ deltaFac
   have hK_pos : 0 < cubbySize n_max := Nat.two_pow_pos _
   have hCfK_lo : n_max / SuccinctWhp.numBucketsWhp n_max ≤
       cubbiesPerFac n_max * cubbySize n_max + 4 * deltaFac n_max + cubbySize n_max := by
-    unfold cubbiesPerFac
-    dsimp only
     change n_max / SuccinctWhp.numBucketsWhp n_max ≤
       (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) / cubbySize n_max *
         cubbySize n_max + 4 * deltaFac n_max + cubbySize n_max
-    have hmod := Nat.div_add_mod
-      (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) (cubbySize n_max)
-    have hlt := Nat.mod_lt
-      (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) hK_pos
-    have hcomm : cubbySize n_max *
-        ((n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) / cubbySize n_max) =
-        (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) / cubbySize n_max *
-          cubbySize n_max := Nat.mul_comm _ _
-    have hsub : n_max / SuccinctWhp.numBucketsWhp n_max ≤
-        (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) + 4 * deltaFac n_max :=
-      le_tsub_add
-    omega
+    stride_omega [Nat.mul_comm (cubbySize n_max)
+      ((n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) / cubbySize n_max)]
   have hhi := (hfac f).1
   have hdiv_le : n / SuccinctWhp.numBucketsWhp n_max ≤ n_max / SuccinctWhp.numBucketsWhp n_max :=
     Nat.div_le_div_right hn
@@ -767,9 +755,7 @@ private theorem goodTop_stage2_term_le {c n_max : ℕ} (hth : kickThreshold c �
       1 / (512 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
   have hm := log_ge_of_kickThreshold hth
   have hcode_c1 := two_mul_doubleTabCodeBound_c1_le hth
-  have hq2 : 2 ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp
-    omega
+  have hq2 : 2 ≤ qTabKick c := by stride_omega
   set C_bd := doubleTabCodeBound (cTabKick c + 1) (dTabKick c) (qTabKick c) (kIndepKick n_max)
   set b := SuccinctWhp.bCharWhp n_max
   have h2C_sq : 2 * C_bd ^ 2 ≤ (2 ^ b) ^ 2 := by
@@ -779,18 +765,12 @@ private theorem goodTop_stage2_term_le {c n_max : ℕ} (hth : kickThreshold c �
       _ ≤ (2 ^ b) ^ 2 := Nat.pow_le_pow_left hcode_c1 2
   have hexp_b : 9 + (SuccinctWhp.cEff c + 4) * (Nat.log 2 n_max + 1) ≤
       2 * ((qTabKick c - 2) * b) := by
-    have hq_sub : qTabKick c - 2 = 4 * (8 * (SuccinctWhp.cEff c + 6) + 6) := by
-      unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-      omega
+    have hq_sub : qTabKick c - 2 = 4 * (8 * (SuccinctWhp.cEff c + 6) + 6) := by stride_omega
     rw [hq_sub]
-    have h4b : Nat.log 2 n_max ≤ 4 * b + 3 := by
-      dsimp only [b, SuccinctWhp.bCharWhp]
-      omega
-    have hb_big : 1000 ≤ b := by
-      dsimp only [b, SuccinctWhp.bCharWhp]
-      omega
+    have h4b : Nat.log 2 n_max ≤ 4 * b + 3 := by stride_omega
+    have hb_big : 1000 ≤ b := by stride_omega
     have h2 : (SuccinctWhp.cEff c + 4) * (Nat.log 2 n_max + 1) ≤
-        (SuccinctWhp.cEff c + 4) * (5 * b) := Nat.mul_le_mul_left _ (by omega)
+        (SuccinctWhp.cEff c + 4) * (5 * b) := by stride_omega
     nlinarith
   have hnat : (2 * C_bd ^ 2) * (512 * n_max ^ (SuccinctWhp.cEff c + 4)) ≤
       (2 ^ ((qTabKick c - 1) * b)) ^ 2 := by
@@ -824,9 +804,7 @@ theorem toOuterMeasure_not_goodTop_single_le {c U n_max : ℕ}
         (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
         (kIndepKick n_max) W s.alpha s.top} ≤
       1 / ((256 * n_max ^ (SuccinctWhp.cEff c + 4) : ℕ) : ℝ≥0∞) := by
-  have hq2 : 2 ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp
-    omega
+  have hq2 : 2 ≤ qTabKick c := by stride_omega
   have hbound_qb : 2 * doubleTabCodeBound (cTabKick c + 1) (dTabKick c) (qTabKick c)
       (kIndepKick n_max) ≤ 2 ^ ((qTabKick c - 1) * SuccinctWhp.bCharWhp n_max) :=
     (two_mul_doubleTabCodeBound_c1_le hth).trans
@@ -1141,15 +1119,11 @@ theorem toOuterMeasure_not_facConc_le {c U n_max : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have hm_ge := log_ge_of_kickThreshold hth
-  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
+  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by stride_omega
   have hb_pos : 0 < SuccinctWhp.bCharWhp n_max := by omega
   have hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max :=
     (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have hcov_out : SuccinctWhp.bWhp n_max ≤ 5 * SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp
-    omega
+  have hcov_out : SuccinctWhp.bWhp n_max ≤ 5 * SuccinctWhp.bCharWhp n_max := by stride_omega
   have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
       cTabKick c * SuccinctWhp.bCharWhp n_max :=
     (min_le_right _ _).trans (redBitsKick_le_cTab_mul_bChar hth)
@@ -1862,9 +1836,7 @@ theorem toOuterMeasure_facConc_and_not_cubbyConc_le {c U n_max : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have hm_ge := log_ge_of_kickThreshold hth
-  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
+  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by stride_omega
   have hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max :=
     (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
   by_cases hb : SuccinctWhp.bWhp n_max ≤ SuccinctWhp.w0Whp U
@@ -1962,17 +1934,12 @@ private theorem cubbyLoad_le_six_of_split {c U n_max : ℕ} (hth : kickThreshold
     cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max := by
   have ha := cubbyLoad_le_three_of_conc hth θ Z_a hZa h1 h2 f cl
   have hb := cubbyLoad_le_three_of_conc hth θ Z_b hZb h3 h4 f cl
-  have hle_ab : cubbyLoad c U n_max θ Z_pot f cl ≤
-      cubbyLoad c U n_max θ Z_a f cl + cubbyLoad c U n_max θ Z_b f cl := by
-    unfold cubbyLoad
-    calc #{u ∈ Z_pot | (encodeKey c U n_max θ u).fac = f.val ∧
-            (encodeKey c U n_max θ u).cLocal = cl.val}
-        ≤ #{u ∈ Z_a ∪ Z_b | (encodeKey c U n_max θ u).fac = f.val ∧
-            (encodeKey c U n_max θ u).cLocal = cl.val} :=
-          Finset.card_le_card (Finset.filter_subset_filter _ hunion)
-      _ = #({u ∈ Z_a | _} ∪ {u ∈ Z_b | _}) := by rw [Finset.filter_union]
-      _ ≤ _ := Finset.card_union_le _ _
-  omega
+  unfold cubbyLoad at ha hb ⊢
+  set P : Fin U → Prop := fun u =>
+    (encodeKey c U n_max θ u).fac = f.val ∧ (encodeKey c U n_max θ u).cLocal = cl.val
+  have hsub : Z_pot.filter P ⊆ Z_a.filter P ∪ Z_b.filter P :=
+    (Finset.filter_subset_filter P hunion).trans_eq (Finset.filter_union P Z_a Z_b)
+  finset_card
 
 /-- **High-probability `6 * cubbySize` load bound for any `#Z_pot ≤ 2 * n_max`**:
 splitting `Z_pot` into two halves of size at most `n_max`, every cubby `(f, cl)` receives at

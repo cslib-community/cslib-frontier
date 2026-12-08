@@ -20,10 +20,10 @@ import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Heavy-branched sparse `k`-CNF leaf model counter (`BranchedSparseCNFCounter`)
@@ -558,8 +558,7 @@ private theorem ceil_subexp_le {C L d d_max : ℕ} {A X : ℝ}
     (by positivity : 0 ≤ ((C : ℕ) : ℝ) * (L + 1 : ℝ) ^ d * (2 : ℝ) ^ (A * X))).le
   have hw := mul_le_mul_of_nonneg_right
     (mul_le_mul_of_nonneg_left hd_le (Nat.cast_nonneg C)) (zero_le_one.trans htwo)
-  have h1 := one_le_mul_of_one_le_of_one_le (one_le_pow₀ hbase (n := d_max)) htwo
-  push_cast; linarith
+  cast_nlinarith [one_le_pow₀ hbase (n := d_max)]
 
 private theorem add_ceil_subexp_le {t C₁ L d₁ d C₂ d₂ : ℕ} {A X : ℝ}
     (ht : t ≤ C₁ * (L + 1) ^ d₁) (hd₁ : d₁ ≤ d) (hd₂ : d₂ ≤ d) (hA : 0 ≤ A) (hX : 0 ≤ X) :
@@ -728,13 +727,11 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
       ((2 ^ (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
           inp.equations).length + 1 : ℕ) : ℝ) ≤
         2 * (2 : ℝ) ^ (32 * interpolationScale N) := by
-    have hpow_le : (2 ^ (HeavyBranchFold.heavyVarList N inp.params.heavyThreshold sys).length : ℝ) ≤
-        (2 : ℝ) ^ (32 * interpolationScale N) :=
-      (pow_le_pow_right₀ one_le_two hS_le_sqrt).trans
-        (ReplacementParams.two_pow_div_sqrt_clog_le_interpolationScale hN16)
-    have h1_32 : (1 : ℝ) ≤ (2 : ℝ) ^ (32 * interpolationScale N) :=
-      Real.one_le_rpow one_le_two (mul_nonneg (by positivity) hrho_nn)
-    rw [hinp1, hinp_sys]; push_cast; linarith only [hpow_le, h1_32]
+    rw [hinp1, hinp_sys]
+    cast_linarith only
+      [(pow_le_pow_right₀ one_le_two hS_le_sqrt).trans
+          (ReplacementParams.two_pow_div_sqrt_clog_le_interpolationScale hN16),
+        Real.one_le_rpow one_le_two (by positivity : 0 ≤ 32 * interpolationScale N)]
   have hsp_r : ((sparsePolyCounterCertificate N₀_top N₀_branch cBranch hbound).time inp : ℝ) ≤
       ((2 * (C_p1 + C_p2 + 1) : ℕ) : ℝ) * (Ly + 1 : ℝ) ^ d_in *
         (2 : ℝ) ^ ((A_sys : ℝ) * interpolationScale N) :=
@@ -867,15 +864,12 @@ private theorem fast_path_arith_bound
     exact subexp_mul_rpow hcand_r hpolR_r (by dsimp only [A_t]; push_cast; ring) (by positivity)
   have hpol_At := nat_poly_le_subexp hPol hd_pol (Nat.cast_nonneg A_t) hrho_nn
   have h1_At := one_le_mul_of_one_le_of_one_le h1_dt htwo_At
-  have hin_cast : (t_in : ℝ) ≤ 2 * ((poly_L : ℝ) + ((2 ^ q_val : ℕ) : ℝ) +
-      (((3 * N + 1) * (candidateTupleCount m P + 1) * (poly_L + R_x) : ℕ) : ℝ) + 1) := by
-    exact_mod_cast hin_le
   have hC_eq : (C_decl : ℝ) = (C_dg : ℝ) + (C_ex0 : ℝ) +
       2 * ((C_pol : ℝ) + (PowE : ℝ) + ((3 * (C_pol + C_R0 + 1) : ℕ) : ℝ) + 1) := by
     rw [hC_decl]; push_cast; ring
   have h0_ex : (0 : ℝ) ≤ C_ex0 * (L + 1 : ℝ) ^ d_t * (2 : ℝ) ^ (A_t * interpolationScale N) :=
     by positivity
-  rw [hC_eq]; linarith only [hdg_r, hin_cast, hpol_At, hqinit_r, hprod_r, h1_At, h0_ex]
+  rw [hC_eq]; cast_linarith only [hdg_r, hin_le, hpol_At, hqinit_r, hprod_r, h1_At, h0_ex]
 
 /-- **Threshold-parametric fast-regime `2 ^ {O_k(interpolationScale N)}` runtime bound
 (§5.5, §6.3 eq. (6.4), §6.4 Proposition 6.4)**: above `N_min ≥ 16384`, both leaf certificates run

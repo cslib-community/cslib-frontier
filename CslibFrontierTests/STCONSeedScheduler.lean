@@ -266,12 +266,13 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
     let setup := configurationSeedSearchSetup ntm c w
     let endState := (justesenSeedScheduler ntm c).replay w bits
       (configurationJustesenSeedSchedulerEntry ntm c w)
-    endState.1 = field ∧
-      SeedSchedulerMachine.reply endState.2 =
+    endState.field = field ∧
+      SeedSchedulerMachine.reply endState.state =
         SeedSchedulerMachine.reply ((justesenSeedSchedulerFor ntm c setup field).run w bits) := by
   intro field setup endState
   have h := configurationJustesenSeedScheduler_replay ntm c w bits
-  exact ⟨congrArg Prod.fst h, congrArg (fun q => SeedSchedulerMachine.reply q.2) h⟩
+  exact ⟨congrArg JustesenSeedSchedulerState.field h,
+    congrArg (fun q => SeedSchedulerMachine.reply q.state) h⟩
 
 /-- The same clock bounds the fixed scheduler at every original-word entry. -/
 example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State)
@@ -348,7 +349,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
     (c : ℕ) (w : List Bool) (hspace : ntm.RunsInSpace w (c * (Nat.log2 w.length + 1))) :
     let M := justesenSeedScheduler ntm c
     let entry := configurationJustesenSeedSchedulerEntry ntm c w
-    let reply := fun trace => SeedSchedulerMachine.reply (M.replay w trace entry).2
+    let reply := fun trace => SeedSchedulerMachine.reply (M.replay w trace entry).state
     ∃ (answer : SeedSchedulerMachine.Answer) (bits : List Bool),
       (answer.reachable = true ↔ ntm.Accepts w) ∧
       M.FirstHalting w bits entry ∧ reply bits = some (some answer) ∧
@@ -392,5 +393,11 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
   refine ⟨R, L, d, fun w => ⟨(h w).1, (h w).2, R.accepts_iff w, fun hspace => ?_⟩⟩
   simpa only [configurationInstance_mem_iff ntm c hspace] using
     configurationJustesenSeedScheduler_acceptCount ntm c R w (h w).2
+
+-- `encJustesenSeedSchedulerState` agrees bit-for-bit with the former pair encoding.
+example (s : JustesenSeedSchedulerState) :
+    encJustesenSeedSchedulerState s =
+      encProd Cslib.Code.JustesenFamily.encFieldContext
+        (SeedSchedulerMachine.encState encJustesenSourceLoopState) (s.field, s.state) := rfl
 
 end CslibFrontierTests.STCONSeedScheduler

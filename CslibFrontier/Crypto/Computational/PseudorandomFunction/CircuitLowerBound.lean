@@ -25,7 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Probability.PMF.Finiteness
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.Negligible
@@ -480,12 +480,10 @@ private theorem uniformOfFintype_exists_le {α ι : Type*} [Fintype α] [Nonempt
     (P : ι → α → Bool) [DecidablePred fun a => ∃ i, P i a = true] :
     ((PMF.uniformOfFintype α).map (fun a => decide (∃ i, P i a = true)) true).toNNReal ≤
       ∑ i : ι, ((PMF.uniformOfFintype α).map (fun a => P i a) true).toNNReal := by
-  have h := ENNReal.toNNReal_mono (by finiteness)
-    (PMF.map_true_le_sum (PMF.uniformOfFintype α) Finset.univ
-      (E := fun a => decide (∃ i, P i a = true)) (F := P) fun a _ ha => by
-        obtain ⟨i, hi⟩ := of_decide_eq_true ha
-        exact ⟨i, Finset.mem_univ i, hi⟩)
-  rwa [ENNReal.toNNReal_sum fun i _ => PMF.apply_ne_top _ _] at h
+  ennreal_to_nnreal using PMF.map_true_le_sum (PMF.uniformOfFintype α) Finset.univ
+    (E := fun a => decide (∃ i, P i a = true)) (F := P) fun a _ ha => by
+      obtain ⟨i, hi⟩ := of_decide_eq_true ha
+      exact ⟨i, Finset.mem_univ i, hi⟩
 
 private theorem uniformOfFintype_hom_forall_fin_eq {α β : Type*} [AddGroup α] [Fintype α]
     [AddGroup β] [Fintype β] {n : ℕ} (hom : α →+ Fin n → β)
@@ -1052,8 +1050,7 @@ theorem negligible_booleanPRFIdealGame_criticalPathDistinguisher :
 private theorem evalBooleanOracle_true_eq_one {d : OracleDistinguisher} {n : ℕ}
     {f : BooleanFunction n} (h : Game.succProbability (evalBooleanOracle d n f) = 1) :
     evalBooleanOracle d n f true = 1 := by
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_one] using congrArg (fun x : ℝ≥0 => (x : ℝ≥0∞)) h
+  ennreal_to_nnreal [Game.succProbability] using h
 
 private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n)
     {f : BooleanFunction n}
@@ -1115,9 +1112,7 @@ theorem prob_complexity_lt_two_mul_sub_two_le_advantage_ideal
           true).toNNReal ≤
         Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) +
           Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) := by
-    simpa only [Game.succProbability,
-      ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
-      ENNReal.toNNReal_mono (by finiteness) htsum
+    ennreal_to_nnreal [Game.succProbability] using htsum
   refine hreal.trans ?_
   have h1 := Game.succProbability_le_add_of_advantage_le
     (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)

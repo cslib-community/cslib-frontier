@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Deterministic Singleton Deletion and Empty-Epoch Collapse (`deleteLastOneCode`)
@@ -258,10 +259,7 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
     exec_shrink hy₇b hfit1 hyf le_rfl hb8_le (by simp [y₇, RData.set])
   set z := shrinkPost mK mIdx mZero mOne y₇
   have hy₄_lt5 : ∀ a < base + 5, y₄.mem a = x.mem a := fun a ha => by
-    dsimp only [y₄, y₃, y₂, y₁, RData.write, RData.set]
-    rw [Function.update_of_ne (by clear * - ha; omega),
-      Function.update_of_ne (by clear * - ha; omega),
-      Function.update_of_ne (by clear * - ha; omega)]
+    update_simp [y₄, y₃, y₂, y₁, RData.write, RData.set]
     exact hy_mem a (fun h => by clear * - ha h; omega)
   have hhdr_z : RootHeaderValid U V w 0 0 0 base z.mem :=
     ⟨hhdr.fits_U, hhdr.pos_U, hhdr.pos_V,

@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
@@ -877,9 +878,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
           B_acc x := by
       have h := length_encJetRows_streamGroupJetSumPrefix_le evalGroupProd
         (J := J x) (ℓ := ℓ x) (M_group := 2 ^ M_bits x) (ctx x) hj fun word hw j' _ u' _ =>
-          hM_le x (ctx x, (d x, word)) (by
-            simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hw]
-            omega) j' u'
+          hM_le x (ctx x, (d x, word)) (by enc_len [hw]) j' u'
       rwa [Nat.size_pow] at h
     have hw := BooleanFold.prefix_width (groupSumBody evalGroupProd) (d x) j
       (((J x, ℓ x), ctx x), zeroJet (J x, ℓ x).1 (J x, ℓ x).2)
@@ -891,7 +890,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
           streamGroupJetSumPrefix evalGroupProd (J x) (ℓ x) (d x) j (ctx x))) :=
       Prod.ext hw (Prod.ext hf rfl)
     rw [hpair]; dsimp only [B_inner, B_acc] at hacc_len ⊢
-    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+    enc_len
   have hcd := NativeCertificate.ofPolyTime_isPolynomial hd
   have hclk_poly := NativeCertificate.comp_isPolynomial BooleanFold.clock (.ofPolyTime hd)
     ⟨.self, .self⟩ hcd
@@ -1148,12 +1147,10 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
             hM_le x ((J x, ℓ x), evalRound (ctx x, idx)) (by
               have hrin : (encProd encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
                 have := length_encNat_mono hlt.le
-                simp only [inRoundLen, length_encProd]; omega
+                enc_len [inRoundLen]
               have hr := (hout_le (ctx x, idx)).trans
                 (Nat.mul_le_mul_left co (Nat.pow_le_pow_left (Nat.add_le_add_right hrin 1) do_))
-              dsimp only [inRoundLen, R_out] at hr ⊢
-              simp only [length_encProd, encUnary_apply, List.length_replicate] at hr ⊢
-              omega) j' u'
+              enc_len [inRoundLen, R_out] at hr ⊢) j' u'
         rwa [Nat.size_pow] at h
       have hf := congrArg Prod.fst
         (streamOuterJetAccumRunPrefix_snd_foldl evalRound (J x) (ℓ x) j (ctx x))
@@ -1161,7 +1158,7 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
           (((J x, ℓ x), ctx x), streamOuterJetAccumPrefix evalRound (J x) (ℓ x) j (ctx x)) :=
         Prod.ext hf rfl
       rw [hpar]; dsimp only [B_state, B_acc] at hacc_len ⊢
-      simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+      enc_len
   let S_st : ι → ℕ := fun x => 2 * (encNat (T_rounds x)).length + 1 + B_state x
   have hSst_pb := (((PolyBounded.const 2).mul hT_pb).add (.const 1)).add hBstate_pb
   obtain ⟨c_b, d_b, hbody_t⟩ := exists_accumStepBodyCertificate_time_le
@@ -1205,7 +1202,7 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
     hcround.2 R_round fun x idx hidx => by
       have hrin : (encProd encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
         have := length_encNat_mono hidx
-        simp only [inRoundLen, length_encProd]; omega
+        enc_len [inRoundLen]
       exact (ht_le (ctx x, idx)).trans
         (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.add_le_add_right hrin 1) dt))
   exact ⟨fun x => R_round x + P x, hR_pb.add hP_pb,

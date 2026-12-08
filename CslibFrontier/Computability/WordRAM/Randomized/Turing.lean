@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Randomized word-RAM time gives probabilistic Turing-machine time
@@ -878,28 +879,17 @@ theorem negligible_game_advantage_of_withinTime_approx
       exact hmul.trans hle)
   have hSimNeg : Crypto.Negligible (fun n => ε n (C * Bnd n 0)) :=
     hneg (fun n => C * Bnd n 0) ((PolynomiallyBounded.const C).mul hBndPoly)
-  have hLossNeg : Crypto.Negligible (fun n => 2 * (steps (n, []) : ℝ≥0) / 2 ^ n) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc] using
-      ((PolynomiallyBounded.const 2).mul hStepsPoly).negligible_div_two_pow
-  have hSum : Crypto.Negligible
-      (fun n => 2 * (steps (n, []) : ℝ≥0) / 2 ^ n + ε n (C * Bnd n 0)) :=
-    hLossNeg.add_fun hSimNeg
-  refine Crypto.negligible_of_eventually_le hSum (Filter.Eventually.of_forall fun n => ?_)
-  have hadv (ctx : γ → Crypto.Game) :
-      Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
-        ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
-    advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
-  have h1 : Crypto.Game.advantage (game1 raw n) (game1 sim n) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n := by
-    rw [hg1 raw n, hg1 sim n]; exact hadv (ctx1 n)
-  have h2 : Crypto.Game.advantage (game1 sim n) (game2 sim n) ≤ ε n (C * Bnd n 0) :=
-    hsec n (C * Bnd n 0) sim (hWithin n)
-  have h3 : Crypto.Game.advantage (game2 sim n) (game2 raw n) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n := by
-    rw [Crypto.Game.advantage_comm, hg2 raw n, hg2 sim n]; exact hadv (ctx2 n)
-  have hadd : (steps (n, []) : ℝ≥0) / 2 ^ n + ε n (C * Bnd n 0) + (steps (n, []) : ℝ≥0) / 2 ^ n =
-      2 * (steps (n, []) : ℝ≥0) / 2 ^ n + ε n (C * Bnd n 0) := by
-    rw [add_right_comm, ← two_mul, mul_div_assoc]
-  exact ((Crypto.Game.advantage_triangle _ _ _).trans (add_le_add
-    ((Crypto.Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)) h3)).trans_eq hadd
+  negligible using fun n => by
+    have hadv (ctx : γ → Crypto.Game) :
+        Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
+          ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
+      advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
+    have h1 := (hg1 raw n).symm ▸ (hg1 sim n).symm ▸ hadv (ctx1 n)
+    have h2 := hsec n (C * Bnd n 0) sim (hWithin n)
+    have h3 := Crypto.Game.advantage_comm (game2 raw n) (game2 sim n) ▸
+      (hg2 raw n).symm ▸ (hg2 sim n).symm ▸ hadv (ctx2 n)
+    exact (Crypto.Game.advantage_triangle _ _ _).trans (add_le_add
+      ((Crypto.Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)) h3)
 
 end Approx
 
