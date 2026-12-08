@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Defects
 import Mathlib.Data.List.TakeDrop
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import Mathlib.Data.List.Flatten
 
 /-!
 # Incidence trails and prefix-valid edge-CSP walks

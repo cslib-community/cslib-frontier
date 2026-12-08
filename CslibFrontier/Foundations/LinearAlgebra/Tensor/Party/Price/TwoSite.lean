@@ -39,7 +39,7 @@ distance between the two sites. Empty fibers give one-dimensional matrix indices
 noncomputable def twoSite (K : Type) [Field K] (e : X ≃ Fin 2) : PricedSpace K X where
   point z := (SpectralPoint.matrixRank K).pull (e ∘ z)
   scale _ := dist (e.symm 0) (e.symm 1)
-  scale_pos _ := dist_pos.mpr (e.symm.injective.ne (by decide))
+  scale_nonneg _ := dist_nonneg
   price_push' z π t := by
     simp only [SpectralPoint.pull_apply, (SpectralPoint.matrixRank K).congr
       (antisymmRel_push_push (e ∘ z) π t)]

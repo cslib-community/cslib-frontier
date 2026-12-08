@@ -9,12 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
--- Reads private `initial` and unexposed `Device` and `Width` definitions.
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
--- Reads private `Xofs.attempt` and unexposed `finishSigningAttempt`.
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
--- Reads private `parsed_of_verifyWithExpansion`, `Xofs.keyGen`, and `Xofs.expandS` defs.
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -93,9 +88,10 @@ private theorem keyRead (s : Level) (G : Xofs) (rho : FixedBytes 32)
   have sep : Keccak.bytesToBitsLE (encodePublic s rho.toList t) ≠
       commitmentInput s w (G.representativeFromTr tr m) := fun e => by
     have len := congrArg List.length e
-    simp only [commitmentInput, Xofs.representativeFromTr, List.length_append, encodePublic,
-      Keccak.length_bytesToBitsLE, G.h256.length_read] at len
-    rw [FixedBytes.length_toList, length_packCoeffs, length_packCoeffs] at len
+    have hμ : (G.representativeFromTr tr m).length = 512 := by
+      simp only [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, G.h256.length_read]
+    rw [Keccak.length_bytesToBitsLE, length_encodePublic, FixedBytes.length_toList,
+      commitmentInput_length s w hμ] at len
     cases s <;> contradiction
   simp [Xofs.writeCommitment, ExtendableOutput.readBytes, ExtendableOutput.withPrefixes, sep]
 
@@ -109,7 +105,9 @@ private theorem repRead (s : Level) (G : Xofs) (tr : List Byte) (ht : tr.length 
     fun overlap => by
       have hl : (Keccak.bytesToBitsLE tr).length = (G.representativeFromTr tr m).length := by
         simp only [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, ht, G.h256.length_read]
-      exact miss (Keccak.bytesToBitsLE_injective (List.append_inj overlap hl).1.symm)
+      have htake := congrArg (List.take (G.representativeFromTr tr m).length) overlap
+      rw [representativeInput, ← hl, List.take_left, hl, take_commitmentInput] at htake
+      exact miss (Keccak.bytesToBitsLE_injective htake.symm)
   simp [Xofs.writeCommitment, ExtendableOutput.withPrefixes, sep]
 
 
@@ -216,7 +214,7 @@ theorem ProgrammedSigningResult.ne_failed_digest {C : QuantumSigningForger} {s :
     (hv : result.trial.xofs.verify s result.trial.publicKey result.trial.forgery.message
       result.trial.forgery.context result.trial.forgery.signature = some true) :
     result.trial.forgery.signature.take (digestBytes s) ≠ w.digest.toList := by
-  obtain ⟨_, σ, c, _, hd, hc, _⟩ := parsed_of_verifyWithExpansion (f := result.trial.forgery) hv
+  obtain ⟨_, σ, c, _, hd, hc, _, _⟩ := parsed_of_verifyWithExpansion (f := result.trial.forgery) hv
   intro same
   rw [← digest_of_sigDecode hd, same, result.stillExhausted w hw failed] at hc
   contradiction
@@ -241,37 +239,44 @@ theorem ProgrammedSigningResult.ne_written_digest_of_newDigestWin {C : QuantumSi
       List.any_eq_true.mpr ⟨_, mem, beq_iff_eq.mpr (pref.trans eq.symm)⟩
     simp [hrep] at fresh
 
-private structure Terminal (s : Level) (H : Xofs) where
+/-- One terminal outcome of a programmed signing attempt: either an accepted signature or
+an expansion exhaustion error at `digest`, together with the commitment point written to `H`. -/
+structure Terminal (s : Level) (H : Xofs) where
+  /-- High-order commitment coefficients of the terminating attempt. -/
   point : Fin s.params.k → Fin 256 → ℤ
+  /-- Fresh digest installed at the commitment address. -/
   digest : FixedBytes (digestBytes s)
+  /-- Encoded signature on acceptance, or `none` on sparse-challenge exhaustion. -/
   reply : Option (List Byte)
+  /-- Exhaustion outcomes witness failure of `sampleInBall` on `digest` under `H`. -/
   exhausted : reply = none → H.sampleInBall s digest.toList = none
+  /-- Accepted signatures begin with `digest`. -/
   signaturePrefix : ∀ sig, reply = some sig → sig.take (digestBytes s) = digest.toList
 
-private def accepted {s : Level} {H : Xofs} (d : FixedBytes (digestBytes s))
+/-- Package an accepted signature with its verified digest prefix as a `Terminal` outcome. -/
+@[expose] def accepted {s : Level} {H : Xofs} (d : FixedBytes (digestBytes s))
     (w : Fin s.params.k → Fin 256 → ℤ) (sig : List Byte)
     (pref : sig.take (digestBytes s) = d.toList) : Terminal s H :=
   ⟨w, d, some sig, by simp, fun _ h => Option.some.inj h ▸ pref⟩
 
-private theorem encoded_prefix (s : Level) (d : FixedBytes (digestBytes s))
-    (z h) : (encodeSignature s ⟨d.toList, z, h⟩).take (digestBytes s) = d.toList := by
-  rw [encodeSignature, List.append_assoc, List.take_left' (FixedBytes.length_toList d)]
-
-private theorem finish_prefix (s : Level) (sk : PrivateKey s) (y w c)
+/-- Any signature produced by `finishSigningAttempt` begins with its supplied digest bytes. -/
+theorem finish_prefix (s : Level) (sk : PrivateKey s) (y w c)
     (d : FixedBytes (digestBytes s)) {sig} (hr :
       (finishSigningAttempt s sk y w d.toList (some c)).join = some sig) :
     sig.take (digestBytes s) = d.toList := by
   simp only [finishSigningAttempt, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
     Option.join_some, Option.map_eq_some_iff] at hr
   obtain ⟨σ, _, rfl⟩ := hr
-  exact encoded_prefix s d σ.z σ.h
+  exact take_encodeSignature s ⟨d.toList, σ.z, σ.h⟩ (FixedBytes.length_toList d)
 
-private def packTranscript (s : Level) (H : Xofs) (d : FixedBytes (digestBytes s))
+/-- Encode a simulated signing transcript together with its digest `d` as a `Terminal`. -/
+@[expose] def packTranscript (s : Level) (H : Xofs) (d : FixedBytes (digestBytes s))
     (t : AttemptTranscript s.params) : Terminal s H :=
   accepted d t.commitment (encodeSignature s ⟨d.toList, t.signature.z, t.signature.h⟩)
-    (encoded_prefix ..)
+    (take_encodeSignature s ⟨d.toList, t.signature.z, t.signature.h⟩ (FixedBytes.length_toList d))
 
-private def recordBytes {s : Level} {H : Xofs} (d : FixedBytes (digestBytes s))
+/-- Convert an optional encoded signature with matching digest prefix into a `Terminal`. -/
+@[expose] def recordBytes {s : Level} {H : Xofs} (d : FixedBytes (digestBytes s))
     (w : Fin s.params.k → Fin 256 → ℤ) (raw : Option (List Byte))
     (h : ∀ sig, raw = some sig → sig.take (digestBytes s) = d.toList) : Option (Terminal s H) :=
   match raw with
@@ -286,7 +291,9 @@ private theorem recordBytes_map {s : Level} (H : Xofs) (d : FixedBytes (digestBy
   subst raw
   cases out <;> rfl
 
-private noncomputable def draw (s : Level) (A : PublicMatrix s) (H : Xofs)
+/-- Sample one fresh digest and handle sparse-challenge exhaustion uniformly, delegating
+successful challenge expansions to `onSuccess`. -/
+@[expose] noncomputable def draw (s : Level) (A : PublicMatrix s) (H : Xofs)
     (onSuccess : (d : FixedBytes (digestBytes s)) → (c : Poly) →
       H.sampleInBall s d.toList = some c → PMF (Option (Terminal s H))) :
     PMF (Option (Terminal s H)) := do
@@ -297,19 +304,23 @@ private noncomputable def draw (s : Level) (A : PublicMatrix s) (H : Xofs)
     return some ⟨highBitsVec s.params (moduleSISMap A y), d, none, fun _ => h, by simp⟩
   | some c => onSuccess d c h
 
-private noncomputable def freshMaskDraw (s : Level) (A : PublicMatrix s) (sk : PrivateKey s)
+/-- One fresh-mask, fresh-digest signing attempt using the secret key `sk`. -/
+@[expose] noncomputable def freshMaskDraw (s : Level) (A : PublicMatrix s) (sk : PrivateKey s)
     (H : Xofs) : PMF (Option (Terminal s H)) := draw s A H fun d c _ => do
   let y ← signingMaskLaw s.params (by cases s <;> decide)
   let w := moduleSISMap A y
   let out := finishSigningAttempt s sk y w d.toList (some c)
   return recordBytes d (highBitsVec s.params w) out.join fun _ h => finish_prefix s sk y w c d h
 
-private noncomputable def publicDraw (s : Level) (pk : MLDSA.PublicKey s.params) (H : Xofs) :
+/-- One fresh-digest signing attempt simulated solely from the full public key pair `(A, t)`. -/
+@[expose] noncomputable def publicDraw (s : Level) (pk : MLDSA.PublicKey s.params) (H : Xofs) :
     PMF (Option (Terminal s H)) := draw s pk.A H fun d c _ => do
   let out ← simulateFreshSigningAttempt s.params 13 (hintLimit s) (by cases s <;> decide) pk c
   return out.map (packTranscript s H d)
 
-private theorem freshMaskDraw_eq (s : Level) (sk : MLDSA.SecretKey s.params)
+/-- For a valid short secret key, `freshMaskDraw` has the exact same distribution as
+`publicDraw` on the corresponding full public key. -/
+theorem freshMaskDraw_eq (s : Level) (sk : MLDSA.SecretKey s.params)
     (rho key tr : List Byte) (H : Xofs)
     (h₁ : ∀ i j, |(sk.s₁ i j).valMinAbs| ≤ s.params.η)
     (h₂ : ∀ i j, |(sk.s₂ i j).valMinAbs| ≤ s.params.η) :
@@ -326,16 +337,26 @@ private theorem freshMaskDraw_eq (s : Level) (sk : MLDSA.SecretKey s.params)
   simp only [finishSigningAttempt, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
     Option.join_some, compressedSignAttempt, hc_get]
 
-private structure History (s : Level) (base : Xofs) (tr : List Byte) where
+/-- Mutable classical state maintained across programmed signing calls: the current XOF pair,
+the accepted forgery log, and the chronological list of terminal commitment writes. -/
+structure History (s : Level) (base : Xofs) (tr : List Byte) where
+  /-- Current shared raw XOF pair after all terminal writes so far. -/
   xofs : Xofs
+  /-- Successful signatures returned to the adversary so far. -/
   log : List Forgery
+  /-- Chronological terminal writes performed so far. -/
   writes : List (TerminalSigningWrite s)
+  /-- Proof that `xofs` arises from `base` by applying `writes`. -/
   trace : TerminalSigningWrite.History s base tr writes xofs
+  /-- Exhausted digests remain exhausted on `xofs`. -/
   exhausted : ∀ w ∈ writes, w.reply = none → xofs.sampleInBall s w.digest.toList = none
+  /-- Accepted writes appear in `log` with their installed digest prefix. -/
   signed : ∀ w ∈ writes, ∀ sig, w.reply = some sig →
     sig.take (digestBytes s) = w.digest.toList ∧ ⟨w.request.context, w.request.message, sig⟩ ∈ log
 
-private noncomputable def signingCall (s : Level) {base : Xofs} (tr : List Byte)
+/-- Process one signing request by running up to 814 independent draws and installing the
+terminating digest write into the shared XOF state. -/
+@[expose] noncomputable def signingCall (s : Level) {base : Xofs} (tr : List Byte)
     (draw : (H : Xofs) → PMF (Option (Terminal s H))) (q : SigningQuery) (st : History s base tr) :
     PMF (Option (List Byte) × History s base tr) := do
   if 255 < q.context.length then return (none, st)
@@ -369,19 +390,23 @@ private noncomputable def signingCall (s : Level) {base : Xofs} (tr : List Byte)
   return (w.reply, ⟨G, q.logReply w.reply st.log, writes,
     st.trace.append q w.point w.digest w.reply input rfl, exhausted, signed⟩)
 
-private noncomputable def programmedCommands (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Combined device-and-signing handler using `signingCall` for classical signing requests. -/
+@[expose] noncomputable def programmedCommands (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (tr : List Byte) (draw : (G : Xofs) → PMF (Option (Terminal s G)))
     (raw : History s H tr → Xofs := (·.xofs)) :=
   C.statefulSigningCommands raw (signingCall s tr draw)
 
-private noncomputable def runSigningProgram (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Execute an arbitrary oracle program `p` against `programmedCommands` from the clean initial
+device and empty signing history. -/
+@[expose] noncomputable def runSigningProgram (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (tr : List Byte) (draw : (G : Xofs) → PMF (Option (Terminal s G))) {α : Type}
     (p : ProbOracleComp (OracleSpec.sum (fun _ : DeviceRequest (Width C) Empty => List Bool)
       (fun _ : SigningQuery => Option (List Byte))) α) : PMF (α × Device C × History s H tr) :=
   ProbOracleComp.runWith (C.programmedCommands s H tr draw) p
     (C.initial.1, ⟨H, [], [], .initial, by simp, by simp⟩)
 
-private noncomputable def runProgrammed (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Run the forger `C` against a programmed signing draw and package the full final state. -/
+@[expose] noncomputable def runProgrammed (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (pk tr : List Byte) (draw : (H : Xofs) → PMF (Option (Terminal s H))) :
     PMF (ProgrammedSigningResult C s H) := do
   let (f, dev, state) ← C.runSigningProgram s H tr draw (C.program pk)
@@ -391,7 +416,7 @@ private noncomputable def runProgrammed (C : QuantumSigningForger) (s : Level) (
 /-- Run the public-pair signing simulator on an externally supplied `(A,t)` and matrix seed.
 Only the rounded encoded key reaches the forger. Every terminal commitment write is visible to
 all subsequent raw queries and to the final verifier. -/
-noncomputable def publicPairSigning (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def publicPairSigning (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) : PMF (ProgrammedSigningResult C s H) :=
   let pk := encodePublic s rho.toList pair.t
   C.runProgrammed s H pair.A pk (H.h256.readBytes pk 64) (publicDraw s pair)
@@ -412,7 +437,7 @@ theorem publicPairSigning_key_of_mem {C : QuantumSigningForger} {s : Level} {bas
 /-- The refreshed signing hybrid initialized from generated byte keys. The signing service
 uses their decoded private fields, its stored public-key hash and the expanded matrix. It draws
 an ideal mask and digest at each attempt and retains terminal commitment writes. -/
-noncomputable def freshMaskSigning (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def freshMaskSigning (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (keys : KeyPair) : PMF (Option (ProgrammedSigningResult C s H)) :=
   match decodePrivate s keys.secretKey with
   | none => pure none

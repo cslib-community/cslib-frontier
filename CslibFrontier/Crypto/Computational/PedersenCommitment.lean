@@ -435,8 +435,9 @@ theorem succProbability_pedersen_bindingExperiment_le {d : F.Desc}
       dlAdvantage (F.order d) (F.generator d) (F.pedersenToDL A) := by
   unfold dlAdvantage
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  simp only [Commitment.Scheme.bindingExperiment, dlExperiment, pedersenToDL, pedersen_keyGen,
-    bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+  simp only [Commitment.Scheme.bindingExperiment, dlExperiment, dlChallenge, pedersenToDL,
+    pedersen_keyGen, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbComp.eval_uniform]
   refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
   refine PMF.bind_apply_mono_on_support _ true fun out _ => ?_
   cases hcoll : (F.pedersen d).isBindingCollision (α • F.generator d) out

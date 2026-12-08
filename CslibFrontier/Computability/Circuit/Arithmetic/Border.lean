@@ -148,20 +148,23 @@ theorem VP_subset_VPBar : VP K ⊆ VPBar K := fun f hf => by
 section Truncate
 
 /-- No coefficient of `u` has a term below `ε ^ t`. -/
-private def OrdGe (t : ℤ) (u : MvPolynomial σ K⸨X⸩) : Prop :=
+@[expose] def OrdGe (t : ℤ) (u : MvPolynomial σ K⸨X⸩) : Prop :=
   ∀ (d : σ →₀ ℕ) (i : ℤ), i < t → (u.coeff d).coeff i = 0
 
-private theorem OrdGe.mono {t t' : ℤ} {u : MvPolynomial σ K⸨X⸩} (h : OrdGe t u) (ht : t' ≤ t) :
+/-- Lowering the order threshold preserves `OrdGe`. -/
+theorem OrdGe.mono {t t' : ℤ} {u : MvPolynomial σ K⸨X⸩} (h : OrdGe t u) (ht : t' ≤ t) :
     OrdGe t' u :=
   fun d i hi => h d i (by omega)
 
-private theorem OrdGe.add {t : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : OrdGe t u) (hv : OrdGe t v) :
+/-- `OrdGe t` is closed under addition. -/
+theorem OrdGe.add {t : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : OrdGe t u) (hv : OrdGe t v) :
     OrdGe t (u + v) :=
   fun d i hi => by
     rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, HahnSeries.coeff_add, hu d i hi, hv d i hi,
       add_zero]
 
-private theorem OrdGe.mul {t t' : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : OrdGe t u)
+/-- Multiplying polynomials of order at least `t` and `t'` has order at least `t + t'`. -/
+theorem OrdGe.mul {t t' : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : OrdGe t u)
     (hv : OrdGe t' v) : OrdGe (t + t') (u * v) := fun d i hi => by
   classical
   rw [coeff_mul, HahnSeries.coeff_sum]
@@ -173,7 +176,8 @@ private theorem OrdGe.mul {t t' : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : Or
   · rw [hu x.1 _ h1, zero_mul]
   · rw [hv x.2 ij.2 (by omega), mul_zero]
 
-private theorem ordGe_zero (t : ℤ) : OrdGe t (0 : MvPolynomial σ K⸨X⸩) :=
+/-- Zero has order at least `t` for every `t`. -/
+theorem ordGe_zero (t : ℤ) : OrdGe t (0 : MvPolynomial σ K⸨X⸩) :=
   fun d i _ => by simp
 
 /-- A constant polynomial has no terms below the order of the constant. -/
@@ -193,7 +197,7 @@ private theorem ordGe_X (j : σ) : OrdGe 0 (X j : MvPolynomial σ K⸨X⸩) := f
   · rfl
 
 /-- Every polynomial over `K⸨X⸩` has bounded poles. -/
-private theorem exists_ordGe (u : MvPolynomial σ K⸨X⸩) : ∃ B : ℤ, 0 ≤ B ∧ OrdGe (-B) u := by
+theorem exists_ordGe (u : MvPolynomial σ K⸨X⸩) : ∃ B : ℤ, 0 ≤ B ∧ OrdGe (-B) u := by
   induction u using MvPolynomial.induction_on' with
   | monomial e a =>
     refine ⟨|a.order|, abs_nonneg _, fun d i hi => ?_⟩
@@ -221,10 +225,11 @@ private theorem OrdGe.rename {t : ℤ} {u : MvPolynomial σ K⸨X⸩} (h : OrdGe
 variable {n g : ℕ}
 
 /-- A constant truncated below `ε ^ T`. -/
-private noncomputable def truncate (T : ℤ) (a : K⸨X⸩) : K[T;T⁻¹] :=
+noncomputable def truncate (T : ℤ) (a : K⸨X⸩) : K[T;T⁻¹] :=
   (LaurentSeries.exists_laurentPolynomial_coeff_eq a T).choose
 
-private theorem coeff_truncate {T : ℤ} (a : K⸨X⸩) {i : ℤ} (hi : i < T) :
+/-- Truncating `a` below `ε ^ T` preserves every coefficient of order `< T`. -/
+theorem coeff_truncate {T : ℤ} (a : K⸨X⸩) {i : ℤ} (hi : i < T) :
     (LaurentPolynomial.toLaurentSeries (truncate T a)).coeff i = a.coeff i :=
   (LaurentSeries.exists_laurentPolynomial_coeff_eq a T).choose_spec i hi
 

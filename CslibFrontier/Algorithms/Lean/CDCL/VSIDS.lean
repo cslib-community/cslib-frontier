@@ -132,8 +132,9 @@ def Activity.bump (A : Activity) (vs : List ℕ) (decay : ℕ := 19) : Activity 
   ⟨A.score, A.inc + A.inc / decay⟩
 
 /-- **Bumping each index of `is`**, which has no repetitions, then growing the increment as
-`Activity.bump` does. For the activities of clauses, whose numbers grow with the run: removing
-repetitions in linear time would cost as much as the greatest number. -/
+`Activity.bump` does. This is used for clause activities, whose indices grow with the run.
+Using `dedupVars` here would initialize a mark at every index through the greatest clause number
+in `is`. -/
 def Activity.bumpEach (A : Activity) (is : List ℕ) (decay : ℕ := 19) : Activity :=
   let A := is.foldl Activity.bumpVar A
   ⟨A.score, A.inc + A.inc / decay⟩

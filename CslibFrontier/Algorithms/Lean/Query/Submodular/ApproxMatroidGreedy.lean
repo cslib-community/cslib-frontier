@@ -299,7 +299,7 @@ theorem countInr_approxMatroidGreedyM
         (xs.toFinset.card - t) := by
   simpa only [approxMatroidGreedyM, approxMatroidGreedy, Finset.card_empty,
     ← Finset.range_eq_Ico, List.length_eraseDups] using
-    countInr_approxLoopM oracle hmem heval hcntR (fun _ => rfl) (List.nodup_eraseDups xs)
+    countInr_approxLoopM oracle hmem heval hcntR (fun _ => rfl) (List.nodup_eraseDups (l := xs))
       xs.eraseDups.length (Finset.empty_subset _) (by simp)
 
 /-- **Exact left-oracle query count for selector-driven `approxMatroidGreedyM`**: when `chooseM`

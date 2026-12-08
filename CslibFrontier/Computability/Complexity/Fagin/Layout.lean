@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.Logics.FirstOrder.Encoding.Power
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Tactic.FirstOrder.Simp
+import Mathlib.Data.List.Flatten
 
 /-!
 # Existential second-order layout of framed structure encodings
