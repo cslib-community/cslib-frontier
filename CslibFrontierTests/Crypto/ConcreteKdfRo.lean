@@ -10,18 +10,20 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.KeyDerivation.Concrete
 import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
-import CslibFrontier.Crypto.Game.HiddenBit
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Probability.BitString.LinearHash
 import CslibFrontier.Probability.Uniform
 
 /-!
-# Checked tests for concrete key derivation and generalized RO query bounds
+# Checked tests for concrete LHL key derivation and generalized RO query bounds
 
 Standalone private regression suite (`0` `public import`s, `0` exported user declarations)
-exercising plain-KDF conditional transfer steps on `ZMod 3`, constant-derivation KDF refutation
-(`1 / 4 < 1 / 2`), Leftover Hash Lemma extraction without `Finite Side` (`1 / 2 ^ 129`),
-unconditional singleton guessing bounds, and generalized `WordRODistinguisher.exists_queryBound`
-on an input-reading oracle-PPT distinguisher.
+exercising `KeyDerivation.indistinguishableWithin_extractorKDF` and
+`KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le` on a concrete growing
+two-universal linear-hash family (`4 * (n + 1) → n + 1` bits via
+`BitString.LinearHash.isTwoUniversal_flat` with `Side := fun _ => ℕ`) in the `< 1` regime and
+its asymptotic bridge, plus generalized `WordRODistinguisher.exists_queryBound` on an
+input-reading oracle-PPT distinguisher.
 -/
 
 set_option linter.privateModule false
@@ -31,114 +33,113 @@ namespace CslibFrontierTests.Crypto.ConcreteKdfRo
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 open scoped NNReal
 
-private noncomputable def zmod3PairLaw : PMF (ZMod 3 × ZMod 3) := do
-  let x ← PMF.uniformOfFintype (ZMod 3)
-  let y ← PMF.uniformOfFintype (ZMod 3)
-  return (x, y)
+private noncomputable def lhlSeed (n : ℕ) : PMF (BitString ((n + 1) * (4 * (n + 1)))) :=
+  PMF.uniformOfFintype _
 
-private theorem realOutput_zmod3_eq (D : ZMod 3 → ZMod 3 → PMF Bool) :
-    KeyDerivation.realOutput zmod3PairLaw Prod.fst (fun p => p.1 + p.2) D =
-      KeyDerivation.idealOutput zmod3PairLaw Prod.fst (PMF.uniformOfFintype (ZMod 3)) D := by
-  simp only [KeyDerivation.realOutput, KeyDerivation.idealOutput, zmod3PairLaw, pmf_norm,
-    PMF.bind_const]
-  exact congrArg _ (funext fun x => PMF.uniformOfFintype_bind_add_left x fun z => D x z)
+private def lhlHash (n : ℕ) (seed : BitString ((n + 1) * (4 * (n + 1))))
+    (x : BitString (4 * (n + 1))) : BitString (n + 1) :=
+  BitString.LinearHash.hash (BitString.blocksEquiv (m := n + 1) (k := 4 * (n + 1)) seed) x
 
-example (encX encZ : ZMod 3 ↪ List Bool) :
-    Game.IndistinguishableWithin
-      (fun W n => distinguishingGame
-        (KeyDerivation.realEnsemble encX encZ (fun _ => zmod3PairLaw) Prod.fst
-          (fun p => p.1 + p.2) n) (W n))
-      (fun W n => distinguishingGame
-        (KeyDerivation.idealEnsemble encX encZ (fun _ => zmod3PairLaw) Prod.fst
-          (fun _ => PMF.uniformOfFintype (ZMod 3)) n) (W n))
-      (fun (_ : ℕ) (_ : Unit) (_ : ℕ → List Bool → ProbComp Bool) => True) (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin
-      (KeyDerivation.realGame (fun _ => zmod3PairLaw)
-        ((fun x : ZMod 3 => decide (x = 0)) ∘ Prod.fst) (fun p => p.1 + p.2))
-      (KeyDerivation.idealGame (fun _ => zmod3PairLaw)
-        ((fun x : ZMod 3 => decide (x = 0)) ∘ Prod.fst)
-        (fun _ => PMF.uniformOfFintype (ZMod 3)))
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
-  have hconc : Game.IndistinguishableWithin
-      (KeyDerivation.realGame (fun _ => zmod3PairLaw) Prod.fst (fun p => p.1 + p.2))
-      (KeyDerivation.idealGame (fun _ => zmod3PairLaw) Prod.fst
-        (fun _ => PMF.uniformOfFintype (ZMod 3)))
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-    fun _ _ D _ => by
-      simp [KeyDerivation.realGame, KeyDerivation.idealGame, realOutput_zmod3_eq]
-  exact
-    ⟨KeyDerivation.indistinguishableWithin_realEnsemble_of_reduction (mapRes := fun _ _ => ())
-        hconc (fun _ _ _ _ => trivial),
-     KeyDerivation.indistinguishableWithin_comp_info_of_reduction (mapRes := fun _ _ => ())
-        hconc (fun _ _ _ _ => trivial)⟩
+private noncomputable def lhlSample (n : ℕ) :
+    PMF (KeyDerivation.ExtractorSample ℕ (BitString (4 * (n + 1)))
+      (BitString ((n + 1) * (4 * (n + 1))))) :=
+  KeyDerivation.extractorSample (PMF.pure n)
+    (fun _ => PMF.uniformOfFintype (BitString (4 * (n + 1)))) (lhlSeed n)
+
+private theorem isSource_lhlInput (n : ℕ) :
+    PMF.IsSource (PMF.uniformOfFintype (BitString (4 * (n + 1)))) (4 * (n + 1) : ℕ) 0 := by
+  rw [PMF.isSource_zero_iff, PMF.minEntropy_uniformOfFintype]
+  have hcard : (Fintype.card (BitString (4 * (n + 1))) : ℝ) = (2 : ℝ) ^ (4 * (n + 1)) := by
+    simp [BitString]
+  rw [hcard, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one]
 
 example :
-    ¬ Game.IndistinguishableWithin
-        (KeyDerivation.realGame (fun _ => PMF.pure ()) id (fun _ => false))
-        (KeyDerivation.idealGame (fun _ => PMF.pure ()) id (fun _ => PMF.uniformOfFintype Bool))
-        (fun (_ : ℕ) (_ : Unit) (_ : KeyDerivation.Distinguisher Unit Bool) => True)
-        (fun _ _ => 1 / 4) := by
-  intro h
-  have hle := h 0 () (fun _ _ z => pure z) trivial
-  have h1 : KeyDerivation.realGame (fun _ => PMF.pure ()) id (fun _ => false)
-      (fun _ _ z => pure z) 0 = PMF.pure false := by
-    simp [KeyDerivation.realGame, KeyDerivation.realOutput]
-  have h2 : KeyDerivation.idealGame (fun _ => PMF.pure ()) (id : Unit → Unit)
-      (fun _ => PMF.uniformOfFintype Bool) (fun _ _ z => pure z) 0 = PMF.uniformOfFintype Bool := by
-    simp [KeyDerivation.idealGame, KeyDerivation.idealOutput]
-  rw [h1, h2] at hle
-  have hadv : Game.advantage (PMF.pure false) (PMF.uniformOfFintype Bool) = 1 / 2 := by
-    apply NNReal.eq
-    rw [Game.coe_guessingAdvantage]
-    simp
-  rw [hadv] at hle
-  exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
-
-example {Side Input Seed : Type} [Fintype Input] [Finite Seed]
-    (side : ℕ → PMF Side) (source : ℕ → Side → PMF Input) (seed : ℕ → PMF Seed)
-    (hash : Seed → Input → BitString 128) (hhash : ∀ n, IsTwoUniversal (seed n) hash)
-    (hsource : ∀ n, ∀ info ∈ (side n).support, PMF.IsSource (source n info) 384 0) :
     Game.IndistinguishableWithin
-      (KeyDerivation.realGame (fun n => KeyDerivation.extractorSample (side n) (source n) (seed n))
-        (fun ((info, _), s) => (info, s)) (fun ((_, x), s) => hash s x))
-      (KeyDerivation.idealGame (fun n => KeyDerivation.extractorSample (side n) (source n) (seed n))
-        (fun ((info, _), s) => (info, s)) (fun _ => PMF.uniformOfFintype (BitString 128)))
-      (fun (_ : ℕ) (_ : Unit) (_ : KeyDerivation.Distinguisher (Side × Seed) (BitString 128)) =>
-        True)
-      (fun _ _ => 1 / 2 ^ 129) := by
-  have hk : ∀ _ : ℕ, Real.logb 2 (Fintype.card (BitString 128)) +
-      2 * Real.logb 2 (((1 : ℝ≥0) / 2 ^ 128 : ℝ≥0) : ℝ)⁻¹ ≤ 384 := by
-    intro _
-    have hcard : (Fintype.card (BitString 128) : ℝ) = (2 : ℝ) ^ (128 : ℕ) := by
-      dsimp only [BitString]
-      rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-    have hinv : (((1 : ℝ≥0) / 2 ^ 128 : ℝ≥0) : ℝ)⁻¹ = (2 : ℝ) ^ (128 : ℕ) := by
+      (fun (D : ∀ n, ℕ × BitString ((n + 1) * (4 * (n + 1))) → BitString (n + 1) → PMF Bool) n =>
+        KeyDerivation.realOutput (lhlSample n)
+          (fun p => (p.sideInfo, p.seed)) (fun p => lhlHash n p.seed p.input) (D n))
+      (fun (D : ∀ n, ℕ × BitString ((n + 1) * (4 * (n + 1))) → BitString (n + 1) → PMF Bool) n =>
+        KeyDerivation.idealOutput (lhlSample n)
+          (fun p => (p.sideInfo, p.seed)) (PMF.uniformOfFintype (BitString (n + 1))) (D n))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun n _ => (1 : ℝ≥0) / 2 ^ (n + 2)) ∧
+    Game.Indistinguishable
+      (fun (D : ∀ n, ℕ × BitString ((n + 1) * (4 * (n + 1))) → BitString (n + 1) → PMF Bool) n =>
+        KeyDerivation.realOutput (lhlSample n)
+          (fun p => (p.sideInfo, p.seed)) (fun p => lhlHash n p.seed p.input) (D n))
+      (fun (D : ∀ n, ℕ × BitString ((n + 1) * (4 * (n + 1))) → BitString (n + 1) → PMF Bool) n =>
+        KeyDerivation.idealOutput (lhlSample n)
+          (fun p => (p.sideInfo, p.seed)) (PMF.uniformOfFintype (BitString (n + 1))) (D n))
+      (fun _ => True) := by
+  have hk : ∀ n : ℕ, Real.logb 2 (Fintype.card (BitString (n + 1))) +
+      2 * Real.logb 2 (((1 : ℝ≥0) / 2 ^ (n + 1) : ℝ≥0) : ℝ)⁻¹ ≤ (4 * (n + 1) : ℕ) := by
+    intro n
+    have hcard : (Fintype.card (BitString (n + 1)) : ℝ) = (2 : ℝ) ^ (n + 1) := by
+      simp [BitString]
+    have hinv : (((1 : ℝ≥0) / 2 ^ (n + 1) : ℝ≥0) : ℝ)⁻¹ = (2 : ℝ) ^ (n + 1) := by
       rw [one_div, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, inv_inv]
-    rw [hcard, hinv, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
-    norm_num
-  refine (KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le side source seed hash hhash
-    (fun _ => 384) (fun _ => 0) (fun _ => 1 / 2 ^ 128) (fun _ => by positivity) hsource hk).mono
-    fun _ _ => by
-      rw [zero_add, div_div, ← pow_succ]
+    rw [hcard, hinv, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one]
+    push_cast
+    linarith
+  have hconc :
+      Game.IndistinguishableWithin
+        (fun (D : ∀ n, ℕ × BitString ((n + 1) * (4 * (n + 1))) → BitString (n + 1) → PMF Bool)
+            n =>
+          KeyDerivation.realOutput (lhlSample n)
+            (fun p => (p.sideInfo, p.seed)) (fun p => lhlHash n p.seed p.input) (D n))
+        (fun (D : ∀ n, ℕ × BitString ((n + 1) * (4 * (n + 1))) → BitString (n + 1) → PMF Bool)
+            n =>
+          KeyDerivation.idealOutput (lhlSample n)
+            (fun p => (p.sideInfo, p.seed)) (PMF.uniformOfFintype (BitString (n + 1))) (D n))
+        (fun (_ : ℕ) (_ : Unit) _ => True)
+        (fun n _ => (1 : ℝ≥0) / 2 ^ (n + 2)) :=
+    (KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le
+      (Side := fun _ => ℕ) (fun n => PMF.pure n)
+      (fun n _ => PMF.uniformOfFintype (BitString (4 * (n + 1))))
+      lhlSeed lhlHash (fun n => BitString.LinearHash.isTwoUniversal_flat (4 * (n + 1)) (n + 1))
+      (fun n => (4 * (n + 1) : ℕ)) (fun _ => 0) (fun n => (1 : ℝ≥0) / 2 ^ (n + 1))
+      (fun _ => by positivity) (fun n _ _ => isSource_lhlInput n) hk).mono
+      fun n _ => by
+        rw [zero_add, div_div, ← pow_succ]
+  refine ⟨hconc, hconc.indistinguishable (fun _ => True)
+    (fun _ _ => ⟨fun _ => (), trivial, Filter.Eventually.of_forall fun _ => trivial⟩) ?_⟩
+  intro _ _
+  refine negligible_of_le negligible_one_div_two_pow fun n => ?_
+  gcongr
+  · exact one_le_two
+  · omega
 
-example (A : KeyDerivation.GuessFamilyAdversary (fun _ => BitString 64)
-    (fun _ => BitString (64 + 128))) :
-    Game.succProbability (KeyDerivation.guessOutput (PMF.uniformOfFintype (BitString (64 + 128)))
-      (Fin.take 64 (Nat.le_add_right 64 128)) (A 0)) ≤ 1 / 2 ^ 128 :=
-  KeyDerivation.succWithin_guessOutput_bitString_take (fun _ => 64) (fun _ => 128) 0 () A trivial
-
-example (A : KeyDerivation.GuessFamilyAdversary (fun _ => Unit) (fun _ => ZMod 11)) :
-    Game.succProbability (KeyDerivation.guessOutput (PMF.uniformOfFintype (ZMod 11))
-      (fun _ => ()) (A 0)) ≤ 1 / 11 := by
-  simpa using KeyDerivation.succWithin_guessOutput_uniform_const
-    (S := fun _ => ZMod 11) (X := fun _ => Unit) (fun _ => ()) 0 () A trivial
-
-example (p : PMF (ZMod 5))
-    (A : KeyDerivation.GuessFamilyAdversary (fun _ => ZMod 5) (fun _ => ZMod 5 × ZMod 11)) :
-    Game.succProbability (KeyDerivation.guessOutput
-      (p.bind fun x => (PMF.uniformOfFintype (ZMod 11)).map (x, ·)) Prod.fst (A 0)) ≤ 1 / 11 := by
-  simpa using KeyDerivation.succWithin_guessOutput_prod_fst
-    (X := fun _ => ZMod 5) (Y := fun _ => ZMod 11) (fun _ => p) 0 () A trivial
+example (n : ℕ) :
+    Game.advantage
+      (KeyDerivation.realOutput (lhlSample n)
+        (fun p => (p.sideInfo, p.seed)) (fun p => lhlHash n p.seed p.input)
+        (fun _ z => PMF.pure (z ⟨0, Nat.succ_pos n⟩)))
+      (KeyDerivation.idealOutput (lhlSample n)
+        (fun p => (p.sideInfo, p.seed)) (PMF.uniformOfFintype (BitString (n + 1)))
+        (fun _ z => PMF.pure (z ⟨0, Nat.succ_pos n⟩))) < 1 := by
+  have hle := KeyDerivation.indistinguishableWithin_extractorKDF
+    (Side := fun _ => ℕ) (fun m => PMF.pure m)
+    (fun m _ => PMF.uniformOfFintype (BitString (4 * (m + 1))))
+    lhlSeed lhlHash (fun m => BitString.LinearHash.isTwoUniversal_flat (4 * (m + 1)) (m + 1))
+    (fun m => (4 * (m + 1) : ℕ)) (fun _ => 0) (fun m _ _ => isSource_lhlInput m)
+    n () (fun _ _ z => PMF.pure (z ⟨0, Nat.succ_pos _⟩)) trivial
+  refine hle.trans_lt ?_
+  dsimp only
+  rw [zero_add, ← NNReal.coe_lt_coe]
+  have hlt1 : Real.sqrt ((Fintype.card (BitString (n + 1)) : ℝ) * 2 ^ (-(4 * (n + 1) : ℕ) : ℝ)) <
+      2 := by
+    have hcard : (Fintype.card (BitString (n + 1)) : ℝ) = (2 : ℝ) ^ (n + 1) := by
+      simp [BitString]
+    have hle1 : (Fintype.card (BitString (n + 1)) : ℝ) * 2 ^ (-(4 * (n + 1) : ℕ) : ℝ) ≤ 1 := by
+      rw [hcard, ← Real.rpow_natCast (2 : ℝ) (n + 1), ← Real.rpow_add two_pos]
+      refine Real.rpow_le_one_of_one_le_of_nonpos one_le_two ?_
+      push_cast
+      linarith
+    exact (Real.sqrt_le_one.mpr hle1).trans_lt (by norm_num)
+  have hnn : 0 ≤ Real.sqrt ((Fintype.card (BitString (n + 1)) : ℝ) *
+      2 ^ (-(4 * (n + 1) : ℕ) : ℝ)) / 2 := by positivity
+  rw [Real.coe_toNNReal _ hnn, NNReal.coe_one]
+  linarith
 
 private def roHeadDistinguisher : KeyDerivation.WordRODistinguisher (fun n => BitString n) :=
   fun _ _ key => pure (key.headD false)
