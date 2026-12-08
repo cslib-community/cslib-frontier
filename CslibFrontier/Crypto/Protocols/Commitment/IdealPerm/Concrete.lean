@@ -209,11 +209,7 @@ theorem permComHiding_indistinguishable_of_queryBounded
   refine (permComHiding_indistinguishableWithin_family spec m₀ m₁).indistinguishable
     PolynomiallyBounded
     (fun A hA => let ⟨Q, hQ, hW⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hW⟩)
-    fun Q hQ => ?_
-  have hsum : Negligible fun n =>
-      (Fintype.card (Opening n) : ℝ≥0)⁻¹ + (Fintype.card (Tail n) : ℝ≥0)⁻¹ := hopen.add htail
-  simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-    hsum.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul hQ)
+    fun _ _ => by negligible
 
 /-- Nonnegative real (`ℝ≥0`) fixed-target preimage success bound clamping at `1` once
 `qFwd + qInv + 1` reaches `stateCard`. -/
@@ -327,8 +323,7 @@ private theorem eventually_le_half_of_negligible_inv
     {qSum : ℕ → ℕ} (hpolySum : PolynomiallyBounded qSum)
     (hstate : Negligible fun n => (Fintype.card (State n) : ℝ≥0)⁻¹) :
     ∀ᶠ n in Filter.atTop, qSum n ≤ Fintype.card (State n) / 2 := by
-  have hnegRatio :
-      Negligible fun n => ↑(2 * qSum n) * (Fintype.card (State n) : ℝ≥0)⁻¹ := by
+  have hnegRatio : Negligible fun n => ↑(2 * qSum n) * (Fintype.card (State n) : ℝ≥0)⁻¹ := by
     negligible
   have htend : Filter.Tendsto
       (fun n => (2 : ℝ) * (qSum n : ℝ) * (Fintype.card (State n) : ℝ)⁻¹)

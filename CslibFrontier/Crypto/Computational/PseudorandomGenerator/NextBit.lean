@@ -708,15 +708,12 @@ theorem computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
       (fun n => BitString.uniformList (length n)) := by
   intro adversary ha
   have hl := PRG.polyTime_length hg hlen
-  have hP : IsPPT encBool (wordNextBitPredictor length adversary) :=
-    isPPT_wordNextBitPredictor hl ha
-  have hadv : Negligible (fun n => Game.guessingAdvantage
-      (nextBitPredictionGame generator length (wordNextBitPredictor length adversary) n)) :=
-    hunpred _ hP
-  refine (hadv.polynomiallyBounded_mul hl.polynomiallyBounded).congr fun n => ?_
-  have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
-  rw [guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary (hpos n),
-    mul_div_cancel₀ _ hLne, eval_prgRealGame, eval_prgIdealGame]
+  have _ := hunpred _ (isPPT_wordNextBitPredictor hl ha)
+  negligible using fun n => by
+    have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hLne).mp
+      (guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor
+        hlen adversary (hpos n)).symm).le
 
 /-- A polynomial-time length-stretching generator that is random-index next-bit unpredictable is a
 `PseudorandomGenerator`. -/

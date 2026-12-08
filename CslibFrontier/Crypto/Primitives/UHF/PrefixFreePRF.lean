@@ -829,25 +829,23 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
   obtain ⟨Q, hQ, hBudget⟩ := exists_computableInPolyTime_batchQueryCap hGuess
   let cap (n : ℕ) := (family (List.replicate n false) (List.replicate (width n) false)).length
   have hCap : ComputableInPolyTime cap encUnary encUnary := by polytime [cap]
-  let red := prefixFreeBatchReduction width cap Q valid guessBatch
-  have hred := hPRF.secure red ⟨isOraclePPT_prefixFreeBatchReduction hwidth hCap hQ hvalid hGuess,
-    fun n => isPrefixFreeOn_prefixFreeBatchReduction guessBatch n (outLen n) (haligned n)⟩
+  have hred := hPRF.secure (prefixFreeBatchReduction width cap Q valid guessBatch)
+    ⟨isOraclePPT_prefixFreeBatchReduction hwidth hCap hQ hvalid hGuess,
+      fun n => isPrefixFreeOn_prefixFreeBatchReduction guessBatch n (outLen n) (haligned n)⟩
   have hRoom : ∀ᶠ n in Filter.atTop, maxBlocks n * Q n < 2 ^ width n :=
     ((show Negligible fun n => (maxBlocks n * Q n : ℝ≥0) / 2 ^ width n by negligible)
       0).eventually_lt_const zero_lt_one |>.mono fun n hn => by
       simp only [pow_zero, one_mul,
         div_lt_iff₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) (width n))] at hn
       exact_mod_cast hn
-  refine negligible_of_eventually_le
-    (δ := fun n => Game.advantage (ProbComp.eval (prfRealGameOn oracleValid family red n))
-      (ProbComp.eval (prfIdealGameOn oracleValid outLen red n)) +
-      ((Q n).choose 2 : ℝ≥0) / 2 ^ outLen n) (by negligible) ?_
+  apply negligible_of_eventually_le
+    (hred.add (show Negligible fun n => ((Q n).choose 2 : ℝ≥0) / 2 ^ outLen n by negligible))
   filter_upwards [hRoom, hProbe] with n hRoomN hProbeN
   have hCapEq : cap n = outLen n := by
     simpa only [cap, List.length_replicate] using
       hPRF.length_eq (List.replicate n false) (List.replicate (width n) false)
         (by simpa using hProbeN)
-  simpa only [red, prfRealGameOn, prfIdealGameOn, prefixFreeBatchReduction, hCapEq] using
+  simpa only [Pi.add_apply, prfRealGameOn, prfIdealGameOn, prefixFreeBatchReduction, hCapEq] using
     succProbability_multiQueryGame_le_prefixFreeBatchReduction (outLen := outLen)
       family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n) hRoomN hDomain hExtend
 
