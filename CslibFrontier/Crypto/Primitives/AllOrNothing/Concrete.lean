@@ -350,78 +350,91 @@ private theorem card_ne_sub_one {F : Type*} [Ring F] {s : ℕ} (j₀ : Fin s) :
   rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique, Nat.cast_sub j₀.pos,
     Nat.cast_one]
 
+private noncomputable abbrev offDiagOnesPunctureCoordInv {F : Type*} [Field F] {s : ℕ}
+    (i j₀ : Fin s) : ({j : Fin s // j ≠ j₀} → F) × F → (Fin s → F) := fun (v, a) =>
+  let S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
+  fun k => if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
+
+private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [Field F] {s : ℕ}
+    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) (x : Fin s → F) :
+    offDiagOnesPunctureCoordInv i j₀ (puncture j₀ (offDiagOnes F s *ᵥ x), x i) = x := by
+  classical
+  have hsum_v : ∑ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
+      ((s : F) - 2) * (∑ m, x m) + x j₀ := by
+    have h1 : ∀ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
+        (∑ m, x m) - x j.val := fun j => offDiagOnes_mulVec_apply x j.val
+    simp_rw [h1, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      card_ne_sub_one j₀]
+    have hsub_x : ∑ j : {j : Fin s // j ≠ j₀}, x j.val = (∑ m, x m) - x j₀ := by
+      rw [← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
+        (p := fun m => m ≠ j₀) (fun _ => by simp)]
+      have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
+      rw [← Finset.filter_ne'] at hsplit
+      exact eq_sub_of_add_eq' hsplit
+    rw [hsub_x]
+    ring
+  have hS : (if hi : i = j₀ then
+      ((s : F) - 2)⁻¹ * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
+      puncture j₀ (offDiagOnes F s *ᵥ x) ⟨i, hi⟩ + x i) = ∑ m, x m := by
+    split_ifs with hi
+    · rw [hi, hsum_v, add_sub_cancel_right, inv_mul_cancel_left₀ hs2]
+    · simp [puncture, offDiagOnes_mulVec_apply x i]
+  funext k
+  dsimp only [offDiagOnesPunctureCoordInv]
+  rw [hS]
+  split_ifs with hk
+  · rw [hk]
+    have h2 : ∑ j : {j : Fin s // j ≠ j₀},
+        ((∑ m, x m) - puncture j₀ (offDiagOnes F s *ᵥ x) j) =
+        ∑ j : {j : Fin s // j ≠ j₀}, x j.val :=
+      Finset.sum_congr rfl fun j _ => by simp [puncture, offDiagOnes_mulVec_apply x j.val]
+    rw [h2, ← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
+      (p := fun m => m ≠ j₀) (fun _ => by simp)]
+    have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
+    rw [← Finset.filter_ne'] at hsplit
+    exact (eq_sub_of_add_eq hsplit).symm
+  · simp [puncture, offDiagOnes_mulVec_apply x k]
+
+private theorem offDiagOnesPunctureCoordEquiv_right_inv {F : Type*} [Field F] {s : ℕ}
+    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) (va : ({j : Fin s // j ≠ j₀} → F) × F) :
+    (puncture j₀ (offDiagOnes F s *ᵥ offDiagOnesPunctureCoordInv i j₀ va),
+      offDiagOnesPunctureCoordInv i j₀ va i) = va := by
+  classical
+  obtain ⟨v, a⟩ := va
+  dsimp only [offDiagOnesPunctureCoordInv]
+  set S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
+  let y : Fin s → F := fun k =>
+    if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
+  have hsum_y : ∑ k, y k = S := by
+    rw [← Finset.add_sum_erase Finset.univ y (Finset.mem_univ j₀), ← Finset.filter_ne']
+    have hy0 : y j₀ = S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by simp [y]
+    have hy_rest : Finset.sum (Finset.univ.filter fun k : Fin s => k ≠ j₀) y =
+        ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by
+      rw [Finset.sum_subtype (Finset.univ.filter fun k : Fin s => k ≠ j₀)
+        (p := fun k => k ≠ j₀) (fun _ => by simp)]
+      exact Finset.sum_congr rfl fun j _ => by simp [j.property]
+    rw [hy0, hy_rest, sub_add_cancel]
+  have hmul : ∀ j : Fin s, (offDiagOnes F s *ᵥ y) j = S - y j := fun j => by
+    rw [offDiagOnes_mulVec_apply, hsum_y]
+  apply Prod.ext
+  · funext ⟨j, hj⟩
+    simp only [puncture, hmul j, y, hj, ↓reduceDIte, sub_sub_cancel]
+  · dsimp only [y]
+    split_ifs with hi
+    · simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+        card_ne_sub_one j₀]
+      have hmul_S : ((s : F) - 2) * S = (∑ j, v j) - a := by
+        simp only [S, hi, ↓reduceDIte, mul_inv_cancel_left₀ hs2]
+      linear_combination -hmul_S
+    · simp only [S, hi, ↓reduceDIte, add_sub_cancel_left]
+
 private noncomputable def offDiagOnesPunctureCoordEquiv {F : Type*} [Field F] {s : ℕ}
     (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) :
     (Fin s → F) ≃ ({j : Fin s // j ≠ j₀} → F) × F where
   toFun x := (puncture j₀ (offDiagOnes F s *ᵥ x), x i)
-  invFun := fun (v, a) =>
-    let S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
-    fun k => if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
-  left_inv x := by
-    classical
-    have hsum_v : ∑ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
-        ((s : F) - 2) * (∑ m, x m) + x j₀ := by
-      have h1 : ∀ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
-          (∑ m, x m) - x j.val := fun j => offDiagOnes_mulVec_apply x j.val
-      simp_rw [h1, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        card_ne_sub_one j₀]
-      have hsub_x : ∑ j : {j : Fin s // j ≠ j₀}, x j.val = (∑ m, x m) - x j₀ := by
-        rw [← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
-          (p := fun m => m ≠ j₀) (fun _ => by simp)]
-        have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
-        rw [← Finset.filter_ne'] at hsplit
-        exact eq_sub_of_add_eq' hsplit
-      rw [hsub_x]
-      ring
-    have hS : (if hi : i = j₀ then
-        ((s : F) - 2)⁻¹ * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
-        puncture j₀ (offDiagOnes F s *ᵥ x) ⟨i, hi⟩ + x i) = ∑ m, x m := by
-      split_ifs with hi
-      · rw [hi, hsum_v, add_sub_cancel_right, inv_mul_cancel_left₀ hs2]
-      · simp [puncture, offDiagOnes_mulVec_apply x i]
-    funext k
-    dsimp only
-    rw [hS]
-    split_ifs with hk
-    · rw [hk]
-      have h2 : ∑ j : {j : Fin s // j ≠ j₀},
-          ((∑ m, x m) - puncture j₀ (offDiagOnes F s *ᵥ x) j) =
-          ∑ j : {j : Fin s // j ≠ j₀}, x j.val :=
-        Finset.sum_congr rfl fun j _ => by simp [puncture, offDiagOnes_mulVec_apply x j.val]
-      rw [h2, ← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
-        (p := fun m => m ≠ j₀) (fun _ => by simp)]
-      have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
-      rw [← Finset.filter_ne'] at hsplit
-      exact (eq_sub_of_add_eq hsplit).symm
-    · simp [puncture, offDiagOnes_mulVec_apply x k]
-  right_inv := fun (v, a) => by
-    classical
-    dsimp only
-    set S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
-    let y : Fin s → F := fun k =>
-      if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
-    have hsum_y : ∑ k, y k = S := by
-      rw [← Finset.add_sum_erase Finset.univ y (Finset.mem_univ j₀), ← Finset.filter_ne']
-      have hy0 : y j₀ = S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by simp [y]
-      have hy_rest : Finset.sum (Finset.univ.filter fun k : Fin s => k ≠ j₀) y =
-          ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by
-        rw [Finset.sum_subtype (Finset.univ.filter fun k : Fin s => k ≠ j₀)
-          (p := fun k => k ≠ j₀) (fun _ => by simp)]
-        exact Finset.sum_congr rfl fun j _ => by simp [j.property]
-      rw [hy0, hy_rest, sub_add_cancel]
-    have hmul : ∀ j : Fin s, (offDiagOnes F s *ᵥ y) j = S - y j := fun j => by
-      rw [offDiagOnes_mulVec_apply, hsum_y]
-    apply Prod.ext
-    · funext ⟨j, hj⟩
-      simp only [puncture, hmul j, y, hj, ↓reduceDIte, sub_sub_cancel]
-    · dsimp only [y]
-      split_ifs with hi
-      · simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          card_ne_sub_one j₀]
-        have hmul_S : ((s : F) - 2) * S = (∑ j, v j) - a := by
-          simp only [S, hi, ↓reduceDIte, mul_inv_cancel_left₀ hs2]
-        linear_combination -hmul_S
-      · simp only [S, hi, ↓reduceDIte, add_sub_cancel_left]
+  invFun := offDiagOnesPunctureCoordInv i j₀
+  left_inv := offDiagOnesPunctureCoordEquiv_left_inv hs2 i j₀
+  right_inv := offDiagOnesPunctureCoordEquiv_right_inv hs2 i j₀
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for `offDiagOnes` whenever
 `(s n : F n) - 2 ≠ 0` (`0 < s n` comes from `i : ∀ n, Fin (s n)`). -/

@@ -1980,76 +1980,104 @@ namespace Turing.MultiTapeTM
 
 open Cslib.BranchingPrograms
 
+private theorem matPair_flat_lt {n : ℕ} (i k : Fin n) : i.val * n + k.val < n * n := by
+  have := k.isLt
+  have : (i.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n i.isLt
+  rw [add_mul, one_mul] at this
+  omega
+
+private theorem matPair_toFun_inl_lt {n : ℕ} (i k : Fin n) : i.val * n + k.val < 2 * n * n := by
+  have := matPair_flat_lt i k
+  nlinarith
+
+private theorem matPair_toFun_inr_lt {n : ℕ} (k j : Fin n) :
+    n * n + (k.val * n + j.val) < 2 * n * n := by
+  have := matPair_flat_lt k j
+  nlinarith
+
+private theorem matPair_pos_of_idx {n : ℕ} (idx : Fin (2 * n * n)) : 0 < n :=
+  Nat.pos_of_ne_zero fun h0 => by
+    subst h0
+    have := idx.isLt
+    simp at this
+
+private theorem matPair_sub_lt {n : ℕ} (idx : Fin (2 * n * n)) (h : ¬ idx.val < n * n) :
+    idx.val - n * n < n * n := by
+  have : idx.val < n * n + n * n := by
+    convert idx.isLt using 1
+    ring
+  omega
+
+private abbrev matPairIndexToFun (n : ℕ) :
+    ((Fin n × Fin n) ⊕ (Fin n × Fin n)) → Fin (2 * n * n)
+  | .inl (i, k) => ⟨i.val * n + k.val, matPair_toFun_inl_lt i k⟩
+  | .inr (k, j) => ⟨n * n + (k.val * n + j.val), matPair_toFun_inr_lt k j⟩
+
+private abbrev matPairIndexInvFun (n : ℕ) (idx : Fin (2 * n * n)) :
+    (Fin n × Fin n) ⊕ (Fin n × Fin n) :=
+  if h : idx.val < n * n then
+    .inl (⟨idx.val / n, Nat.div_lt_of_lt_mul h⟩,
+      ⟨idx.val % n, Nat.mod_lt _ (matPair_pos_of_idx idx)⟩)
+  else
+    let r := idx.val - n * n
+    .inr (⟨r / n, Nat.div_lt_of_lt_mul (matPair_sub_lt idx h)⟩,
+      ⟨r % n, Nat.mod_lt _ (matPair_pos_of_idx idx)⟩)
+
+private theorem matPairIndex_div_mod_pair {n : ℕ} (a b : Fin n) :
+    (⟨(a.val * n + b.val) / n, Nat.div_lt_of_lt_mul (matPair_flat_lt a b)⟩,
+      ⟨(a.val * n + b.val) % n, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h0 => by
+        subst h0
+        exact a.elim0)⟩) = (a, b) := by
+  have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
+    subst h0
+    exact a.elim0
+  apply Prod.ext <;> apply Fin.ext <;> dsimp only
+  · rw [mul_comm a.val n, Nat.mul_add_div hn, Nat.div_eq_of_lt b.isLt, add_zero]
+  · rw [mul_comm a.val n, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt b.isLt]
+
+private theorem matPairIndexEquiv_left_inv (n : ℕ) (s : (Fin n × Fin n) ⊕ (Fin n × Fin n)) :
+    matPairIndexInvFun n (matPairIndexToFun n s) = s := by
+  cases s with
+  | inl ik =>
+    rcases ik with ⟨i, k⟩
+    have hlt : i.val * n + k.val < n * n := matPair_flat_lt i k
+    simp only [matPairIndexInvFun, hlt, ↓reduceDIte]
+    exact congrArg Sum.inl (matPairIndex_div_mod_pair i k)
+  | inr kj =>
+    rcases kj with ⟨k, j⟩
+    have hge : ¬ (n * n + (k.val * n + j.val) < n * n) := by omega
+    simp only [matPairIndexInvFun, hge, ↓reduceDIte, Nat.add_sub_cancel_left]
+    exact congrArg Sum.inr (matPairIndex_div_mod_pair k j)
+
+private theorem matPairIndexEquiv_right_inv (n : ℕ) (idx : Fin (2 * n * n)) :
+    matPairIndexToFun n (matPairIndexInvFun n idx) = idx := by
+  dsimp only [matPairIndexInvFun]
+  by_cases h : idx.val < n * n
+  · simp only [h, ↓reduceDIte, matPairIndexToFun]
+    apply Fin.ext
+    dsimp only
+    rw [mul_comm (idx.val / n) n, Nat.div_add_mod]
+  · simp only [h, ↓reduceDIte, matPairIndexToFun]
+    apply Fin.ext
+    dsimp only
+    rw [mul_comm ((idx.val - n * n) / n) n, Nat.div_add_mod]
+    omega
+
 private def matPairIndexEquiv (n : ℕ) :
     ((Fin n × Fin n) ⊕ (Fin n × Fin n)) ≃ Fin (2 * n * n) where
   toFun
-    | .inl (i, k) => ⟨i.val * n + k.val, by
-        have := k.isLt
-        have : (i.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n i.isLt
-        rw [add_mul, one_mul] at this
-        nlinarith⟩
-    | .inr (k, j) => ⟨n * n + (k.val * n + j.val), by
-        have := j.isLt
-        have : (k.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n k.isLt
-        rw [add_mul, one_mul] at this
-        nlinarith⟩
+    | .inl (i, k) => ⟨i.val * n + k.val, matPair_toFun_inl_lt i k⟩
+    | .inr (k, j) => ⟨n * n + (k.val * n + j.val), matPair_toFun_inr_lt k j⟩
   invFun idx :=
     if h : idx.val < n * n then
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        simp at h
-      .inl (⟨idx.val / n, Nat.div_lt_of_lt_mul h⟩, ⟨idx.val % n, Nat.mod_lt _ hn⟩)
+      .inl (⟨idx.val / n, Nat.div_lt_of_lt_mul h⟩,
+        ⟨idx.val % n, Nat.mod_lt _ (matPair_pos_of_idx idx)⟩)
     else
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        have := idx.isLt
-        simp at this
       let r := idx.val - n * n
-      have hr : r < n * n := by
-        have : idx.val < n * n + n * n := by
-          convert idx.isLt using 1
-          ring
-        change idx.val - n * n < n * n
-        omega
-      .inr (⟨r / n, Nat.div_lt_of_lt_mul hr⟩, ⟨r % n, Nat.mod_lt _ hn⟩)
-  left_inv s := by
-    cases s with
-    | inl ik =>
-      rcases ik with ⟨i, k⟩
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        exact i.elim0
-      have hlt : i.val * n + k.val < n * n := by
-        have : (i.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n i.isLt
-        rw [add_mul, one_mul] at this
-        omega
-      simp only [hlt, ↓reduceDIte]
-      apply congrArg Sum.inl
-      apply Prod.ext <;> apply Fin.ext <;> dsimp only
-      · rw [mul_comm i.val n, Nat.mul_add_div hn, Nat.div_eq_of_lt k.isLt, add_zero]
-      · rw [mul_comm i.val n, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt k.isLt]
-    | inr kj =>
-      rcases kj with ⟨k, j⟩
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        exact k.elim0
-      have hge : ¬ (n * n + (k.val * n + j.val) < n * n) := by omega
-      simp only [hge, ↓reduceDIte, Nat.add_sub_cancel_left]
-      apply congrArg Sum.inr
-      apply Prod.ext <;> apply Fin.ext <;> dsimp only
-      · rw [mul_comm k.val n, Nat.mul_add_div hn, Nat.div_eq_of_lt j.isLt, add_zero]
-      · rw [mul_comm k.val n, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt j.isLt]
-  right_inv idx := by
-    by_cases h : idx.val < n * n
-    · simp only [h, ↓reduceDIte]
-      apply Fin.ext
-      dsimp only
-      rw [mul_comm (idx.val / n) n, Nat.div_add_mod]
-    · simp only [h, ↓reduceDIte]
-      apply Fin.ext
-      dsimp only
-      rw [mul_comm ((idx.val - n * n) / n) n, Nat.div_add_mod]
-      omega
+      .inr (⟨r / n, Nat.div_lt_of_lt_mul (matPair_sub_lt idx h)⟩,
+        ⟨r % n, Nat.mod_lt _ (matPair_pos_of_idx idx)⟩)
+  left_inv := matPairIndexEquiv_left_inv n
+  right_inv := matPairIndexEquiv_right_inv n
 
 private def zmodTwoEquivFinTwo : ZMod 2 ≃ Fin 2 where
   toFun a := ⟨a.val, ZMod.val_lt a⟩
