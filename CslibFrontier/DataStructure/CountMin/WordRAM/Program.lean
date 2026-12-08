@@ -207,30 +207,7 @@ def opCharge (d : ℕ) : CountMinOp → ℕ
   | .update _ _ => 17 * d + 19
   | .query _ => 20 * d + 19
 
-/-! ## Word-fit and running-minimum helper lemmas -/
-
-private theorem fits_two_pow_w0 {w₀ w : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) :
-    Fits w (2 ^ w₀) := by
-  change 2 ^ w₀ < 2 ^ w
-  exact Nat.pow_lt_pow_right (by omega) (by omega)
-
-private theorem fits_two_pow_M {w₀ M w : ℕ} (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) :
-    Fits w (2 ^ M) :=
-  (fits_two_pow_w0 hw₀ hw).of_le (Nat.pow_le_pow_right (by omega) hM)
-
-private theorem fits_three_of_space {base d M w : ℕ} (hfit : Fits w (base + sketchSpace d M)) :
-    Fits w 3 :=
-  hfit.of_le (by unfold sketchSpace; omega)
-
-private theorem mul_odd_lt_two_pow {w₀ : ℕ} (hw₀ : 0 < w₀) {b x : ℕ}
-    (hb : b < 2 ^ (w₀ - 1)) (hx : x < 2 ^ w₀) :
-    (2 * b + 1) * x < 2 ^ (2 * w₀) := by
-  have hodd : 2 * b + 1 < 2 ^ w₀ := by
-    have hpow : 2 * 2 ^ (w₀ - 1) = 2 ^ w₀ := by
-      rw [← pow_succ', Nat.sub_add_cancel hw₀]
-    omega
-  calc (2 * b + 1) * x < 2 ^ w₀ * 2 ^ w₀ := Nat.mul_lt_mul'' hodd hx
-    _ = 2 ^ (2 * w₀) := by rw [← pow_add, two_mul]
+/-! ## Running-minimum helper lemmas -/
 
 /-- Left-associated running minimum over the first `k` values of `f` (meaningful for `k ≥ 1`). -/
 private def minRows (f : ℕ → ℕ) : ℕ → ℕ
@@ -299,19 +276,7 @@ theorem allocSpanCode_exec {base d w₀ M w : ℕ} (hd_pos : 0 < d)
     ∃ x₁, Exec w allocSpanCode x x₁ 8 ∧ x₁.mem = x.mem ∧
       x₁.regs rBase = base ∧ x₁.regs rFrontier = base + sketchSpace d M ∧
       x₁.regs rKey = d ∧ x₁.regs rVal = w₀ ∧ x₁.regs rAns = M := by
-  have h1 : Fits w 1 := (fits_three_of_space hfit).of_le (by omega)
-  have h3 : Fits w 3 := fits_three_of_space hfit
-  have hbase : Fits w base := hfit.of_le (by omega)
-  have h12M : 1 + 2 ^ M ≤ d * (1 + 2 ^ M) := by
-    simpa only [Nat.one_mul] using Nat.mul_le_mul_right (1 + 2 ^ M) hd_pos
-  have h2M : Fits w (2 ^ M) := hfit.of_le (by unfold sketchSpace; omega)
-  have h2M1 : Fits w (2 ^ M + 1) := hfit.of_le (by unfold sketchSpace; omega)
-  have hmul : Fits w (d * (2 ^ M + 1)) := hfit.of_le (by
-    unfold sketchSpace; rw [Nat.add_comm (2 ^ M) 1]; omega)
-  have hsp : Fits w (3 + d * (2 ^ M + 1)) := hfit.of_le (by
-    unfold sketchSpace; rw [Nat.add_comm (2 ^ M) 1]; omega)
-  have hfr' : Fits w (base + (3 + d * (2 ^ M + 1))) := by
-    simpa only [sketchSpace, Nat.add_comm (2 ^ M) 1] using hfit
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
   have hshift : 1 <<< M = 2 ^ M := by simp [Nat.shiftLeft_eq]
   wram_exec [allocSpanCode, hfr, hd, hw0, hM_reg, hshift]
   exact ⟨rfl, by wram_simp, by wram_simp [sketchSpace, Nat.add_comm (2 ^ M) 1],
@@ -328,9 +293,7 @@ theorem initSetupCode_exec {base d w₀ M w : ℕ} (hfit : Fits w (base + sketch
       y.mem base = d ∧ y.mem (base + 1) = w₀ ∧ y.mem (base + 2) = M ∧
       (∀ a, base + 3 ≤ a → y.mem a = x.mem a) ∧
       Modifies (Block.mk base (sketchSpace d M)).footprint x.mem y.mem := by
-  have h1 : Fits w 1 := (fits_three_of_space hfit).of_le (by omega)
-  have hb1 : Fits w (base + 1) := hfit.of_le (by unfold sketchSpace; omega)
-  have hb2 : Fits w (base + 1 + 1) := hfit.of_le (by unfold sketchSpace; omega)
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
   wram_exec [initSetupCode, hb, hd, hw0, hM_reg]
   refine ⟨by wram_simp [hb], by wram_simp [hfr], by wram_simp [hd], by wram_simp [hw0],
     by wram_simp [hM_reg], by wram_simp, by wram_simp, by wram_simp,
@@ -350,21 +313,7 @@ private theorem loadHeaderCode_exec {base d w₀ M w : ℕ}
       y.regs rZero = 0 ∧ y.regs rOne = 1 ∧ y.regs rD = d ∧
       y.regs rWidth = 2 ^ M ∧ y.regs rShift = w₀ - M ∧ y.regs rMask = 2 ^ w₀ - 1 ∧
       y.regs rRowPtr = counterBase base d ∧ y.regs rCur = 0 := by
-  have h0 : Fits w 0 := fits_zero w
-  have h1 : Fits w 1 := (fits_three_of_space hfit).of_le (by omega)
-  have h3 : Fits w 3 := fits_three_of_space hfit
-  have hb1 : Fits w (base + 1) := hfit.of_le (by unfold sketchSpace; omega)
-  have hb2 : Fits w (base + 1 + 1) := hfit.of_le (by unfold sketchSpace; omega)
-  have hb3 : Fits w (base + 3) := hfit.of_le (by unfold sketchSpace; omega)
-  have hcb : Fits w (base + 3 + d) := hfit.of_le (by
-    unfold sketchSpace
-    have : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    omega)
-  have h2w0 : Fits w (2 ^ w₀) := fits_two_pow_w0 hw₀ hw
-  have hmask : Fits w (2 ^ w₀ - 1) := h2w0.of_le (Nat.sub_le _ _)
-  have h2M : Fits w (2 ^ M) := fits_two_pow_M hw₀ hM hw
-  have hsh : Fits w (w₀ - M) := h2w0.of_le (le_trans (Nat.sub_le _ _) Nat.lt_two_pow_self.le)
-  have h1w0 : 1 ≤ 2 ^ w₀ := Nat.one_le_two_pow
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
   have hsM : 1 <<< M = 2 ^ M := by simp [Nat.shiftLeft_eq]
   have hsw0 : 1 <<< w₀ = 2 ^ w₀ := by simp [Nat.shiftLeft_eq]
   have hMm' : x.mem (base + 1 + 1) = M := by simpa only [Nat.add_assoc] using hMm
@@ -385,35 +334,11 @@ private theorem hashRowCode_exec {base d w₀ M w r : ℕ}
     Exec w hashRowCode x
       (x.set rTmp1 (counterAddr base d M r (rowHash w₀ M hM (seeds ⟨r, hr⟩) key).val)) 10 := by
   set b := seeds ⟨r, hr⟩
-  have h3 : Fits w 3 := fits_three_of_space hfit
-  have hb3 : Fits w (base + 3) := hfit.of_le (by unfold sketchSpace; omega)
-  have hsa : Fits w (base + 3 + r) := hfit.of_le (by
-    have := seedAddr_lt_counterBase (base := base) hr
-    unfold seedAddr counterBase sketchSpace at *
-    have : d * (1 + 2 ^ M) = d + d * 2 ^ M := by rw [Nat.mul_add, Nat.mul_one]
-    omega)
-  have h2w0 : Fits w (2 ^ w₀) := fits_two_pow_w0 hw₀ hw
-  have h2b1_lt : 2 * b.val + 1 < 2 ^ w₀ := by
-    have hpow : 2 * 2 ^ (w₀ - 1) = 2 ^ w₀ := by rw [← pow_succ', Nat.sub_add_cancel hw₀]
-    have := b.isLt; omega
-  have hbb : Fits w (b.val + b.val) := h2w0.of_le (by omega)
-  have h2b1 : Fits w (b.val + b.val + 1) := h2w0.of_le (by omega)
-  have hprod : Fits w ((b.val + b.val + 1) * key.val) := by
-    change (b.val + b.val + 1) * key.val < 2 ^ w
-    have hlt := mul_odd_lt_two_pow hw₀ b.isLt key.isLt
-    have heq : (b.val + b.val + 1) * key.val = (2 * b.val + 1) * key.val := by rw [two_mul]
-    have hpow : 2 ^ (2 * w₀) ≤ 2 ^ w := Nat.pow_le_pow_right (by omega) hw
-    omega
-  have hand : ((b.val + b.val + 1) * key.val) &&& (2 ^ w₀ - 1) =
-      (2 * b.val + 1) * key.val % 2 ^ w₀ := by
-    rw [Nat.and_two_pow_sub_one_eq_mod, two_mul]
-  have hlow : Fits w (((b.val + b.val + 1) * key.val) &&& (2 ^ w₀ - 1)) := by
-    rw [hand]; exact h2w0.of_le (Nat.mod_lt _ (by positivity)).le
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
   have hsh : (((b.val + b.val + 1) * key.val) &&& (2 ^ w₀ - 1)) >>> (w₀ - M) =
       (rowHash w₀ M hM b key).val := by
-    rw [hand, Nat.shiftRight_eq_div_pow]; rfl
-  have hh_fit : Fits w ((((b.val + b.val + 1) * key.val) &&& (2 ^ w₀ - 1)) >>> (w₀ - M)) := by
-    rw [hsh]; exact (fits_two_pow_M hw₀ hM hw).of_le (rowHash w₀ M hM b key).isLt.le
+    rw [Nat.and_two_pow_sub_one_eq_mod, ← two_mul, Nat.shiftRight_eq_div_pow]
+    rfl
   have haddr : Fits w (counterBase base d + r * 2 ^ M + (rowHash w₀ M hM b key).val) :=
     hfit.of_le (counterAddr_lt_base_add_space hr (rowHash w₀ M hM b key).isLt).le
   have hseed' : x.mem (base + 3 + r) = b.val := hseed

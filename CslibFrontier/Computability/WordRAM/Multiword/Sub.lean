@@ -83,8 +83,7 @@ theorem exec_cell {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4))
   let t := radix w + x.regs d - x.regs b - x.regs borrow
   have hβ : 1 < radix w := one_lt_radix hw
   have h1 := fits_one (w := w) (by omega)
-  have hsum : Fits w (radix w + x.regs d) := by
-    have hs := radix_sq_le w; unfold Fits; nlinarith
+  have hsum : Fits w (radix w + x.regs d) := by fits [radix_sq_le w]
   have hquot : t / radix w ≤ 1 :=
     Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul (by omega)).mpr (by dsimp only [t]; omega))
   have heq : t + x.regs b + x.regs borrow = radix w + x.regs d := by dsimp only [t]; omega
