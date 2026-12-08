@@ -328,26 +328,6 @@ theorem boundedWhile_invariant_of {δ σ : Type}
     · simp only [hg, ↓reduceIte]
       exact hi
 
-/-- A loop domain from an invariant of the reached states, indexed by the number of iterations
-done: it holds at the start, and from each of the first `n` reached states the body's domain
-holds and the invariant is re-established at the body's result and final memory. -/
-theorem iterationSafe_of_invariant {δ σ : Type} {body : δ × σ → Memory.Prog σ}
-    {safe : ℕ → δ × σ → Memory.State → Prop} {w : ℕ} {d : δ} {n : ℕ} {a : σ}
-    {s : Memory.State} (I : ℕ → σ → Memory.State → Prop) (h₀ : I 0 a s)
-    (hstep : ∀ k < n, ∀ a t, I k a t → safe w (d, a) t ∧
-      I (k + 1) ((Memory.spec 0).clientResult t (body (d, a)))
-        ((Memory.spec 0).clientState t (body (d, a)))) :
-    iterationSafe body safe w d n a s := by
-  suffices ∀ j k a t, k + j = n → I k a t → iterationSafe body safe w d j a t from
-    this n 0 a s (Nat.zero_add n) h₀
-  intro j
-  induction j with
-  | zero => intro _ _ _ _ _; trivial
-  | succ j ih =>
-    intro k a t hk hI
-    obtain ⟨hs, hI'⟩ := hstep k (by omega) a t hI
-    exact ⟨hs, ih (k + 1) _ _ (by omega) hI'⟩
-
 /-- A step-indexed invariant `I j a s` preserved by `body` establishes `iterationSafe`. -/
 theorem iterationSafe_of_stepInv {δ σ : Type}
     (body : δ × σ → Memory.Prog σ) (safe : ℕ → δ × σ → Memory.State → Prop)
@@ -363,6 +343,22 @@ theorem iterationSafe_of_stepInv {δ σ : Type}
   | succ n ih =>
     obtain ⟨hs, hi'⟩ := hstep n a s hi
     exact ⟨hs, ih hi'⟩
+
+/-- A loop domain from an invariant of the reached states, indexed by the number of iterations
+done: it holds at the start, and from each of the first `n` reached states the body's domain
+holds and the invariant is re-established at the body's result and final memory. -/
+theorem iterationSafe_of_invariant {δ σ : Type} {body : δ × σ → Memory.Prog σ}
+    {safe : ℕ → δ × σ → Memory.State → Prop} {w : ℕ} {d : δ} {n : ℕ} {a : σ}
+    {s : Memory.State} (I : ℕ → σ → Memory.State → Prop) (h₀ : I 0 a s)
+    (hstep : ∀ k < n, ∀ a t, I k a t → safe w (d, a) t ∧
+      I (k + 1) ((Memory.spec 0).clientResult t (body (d, a)))
+        ((Memory.spec 0).clientState t (body (d, a)))) :
+    iterationSafe body safe w d n a s := by
+  refine iterationSafe_of_stepInv body safe w d (fun j x t => j ≤ n ∧ I (n - j) x t) ?_
+    ⟨le_rfl, by simpa only [Nat.sub_self] using h₀⟩
+  intro j x t ⟨hj, hI⟩
+  have ⟨hs, hnext⟩ := hstep (n - (j + 1)) (by omega) x t hI
+  exact ⟨hs, by omega, by rwa [show n - j = n - (j + 1) + 1 by omega]⟩
 
 /-- A counter loop whose step precondition holds below `N` at every state and whose step
 increments the counter is safe from any start `i₀` with `i₀ + rem ≤ N`. -/

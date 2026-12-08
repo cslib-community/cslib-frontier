@@ -13,7 +13,7 @@ import CslibFrontier.Tactic.Realize
 client's own step and environment (F3), loop-invariant environment glue computed once (F8),
 discarded results (F10), query-paid loops whose body queries after a certified call (F4), named
 projections and environment destructuring (F1, `realize … cases`), conditions shared by branches
-(F2). -/
+(F2), and loop domains from entry-context invariants (`realize … using I`). -/
 
 set_option linter.privateModule false
 
@@ -187,5 +187,45 @@ example (m : ℕ × ℕ → Memory.Prog ℕ)
   realize [hm]
   · decide
   · exact h
+
+/-- A doubling step. -/
+def dblStep : ℕ × ℕ → Memory.Prog ℕ
+  | (_, b) => pure (2 * b)
+
+/-- Its domain. -/
+def DblFits (w : ℕ) (x : ℕ × ℕ) (_ : Memory.State) : Prop := Fits w (2 * x.2)
+
+theorem realizes_dblStep :
+    Realizes .exact dblStep WordEncoding.encode WordEncoding.encode DblFits (fun _ _ => 0) := by
+  realize
+  exact h
+
+/-- R17: the loop's domain is stated for the client's own step `dblStep` and environment
+`d.1 + 1` (`realize.clientLoopDomains`), so a loop lemma for `dblStep` applies with its
+parameters inferred by first-order unification, without `(X := …)` or `fun _ => rfl`. -/
+example (hloop : ∀ {w X n : ℕ} {s : Memory.State}, Fits w (2 ^ (n + 1)) →
+      iterationSafe dblStep DblFits w X n 1 s) :
+    Realizes .exact (fun d : ℕ × ℕ => iterate dblStep (d.1 + 1) d.2 1) WordEncoding.encode
+      WordEncoding.encode (fun w d _ => Fits w (d.1 + 1) ∧ Fits w (2 ^ (d.2 + 1)))
+      (fun d s => iterationWork dblStep (fun _ _ => 0) (d.1 + 1) d.2 1 s) := by
+  set_option realize.stageLoopEnv true in realize [realizes_dblStep]
+  · exact h.1
+  · exact h.1.of_le (by omega)
+  · exact hloop h.2
+
+/-- The domain of an `iterate` loop from the invariant "after `k` iterations the state is `2 ^ k`
+and the memory is unchanged" (`iterationSafe_of_invariant`). -/
+example : Realizes .exact (fun d : ℕ × ℕ => iterate dblStep d.1 d.2 1) WordEncoding.encode
+      WordEncoding.encode (fun w d _ => Fits w (2 ^ (d.2 + 1)))
+      (fun d s => iterationWork dblStep (fun _ _ => 0) d.1 d.2 1 s) := by
+  realize [realizes_dblStep] using fun k a t => a = 2 ^ k ∧ t = s
+  · exact h.of_le (Nat.le_self_pow (by omega) _ |>.trans' (by omega))
+  · exact ⟨rfl, rfl⟩
+  · rintro k hk a t ⟨rfl, rfl⟩
+    refine ⟨h.of_le ?_, ?_, ?_⟩
+    · rw [← Nat.pow_succ']
+      exact Nat.pow_le_pow_right (by omega) (by omega)
+    · simp only [dblStep, client_simps, Nat.pow_succ']
+    · simp only [dblStep, client_simps]
 
 end CslibFrontierTests.WordRAMRealizeFriction

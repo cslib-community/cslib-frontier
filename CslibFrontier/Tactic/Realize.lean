@@ -1014,14 +1014,8 @@ def encodingOf (α : Expr) : MetaM Expr := do
   let e ← mkAppOptM ``WordEncoding.encode #[α, inst]
   return (← unfoldProjInst? e).getD e
 
-/-- `Bind.bind (pure a) cont` in `Memory.Prog`. -/
-private def bindPure (a cont : Expr) : MetaM Expr := do
-  let prog := mkConst ``Memory.Prog
-  let pa ← mkAppOptM ``Pure.pure #[prog, none, mkConst ``Nat, a]
-  mkAppOptM ``Bind.bind #[prog, none, mkConst ``Nat, none, pa, cont]
-
 /-- `Bind.bind (pure a) cont` in `Memory.Prog`, for an answer of any type. -/
-private def bindPureAny (a cont : Expr) : MetaM Expr := do
+private def bindPure (a cont : Expr) : MetaM Expr := do
   let prog := mkConst ``Memory.Prog
   let pa ← mkAppOptM ``Pure.pure #[prog, none, ← inferType a, a]
   mkAppOptM ``Bind.bind #[prog, none, none, none, pa, cont]
@@ -1076,7 +1070,7 @@ private def stageLoopEnv? (atoms : Array Expr) (D : Expr)
   let coords ← encodingAtoms enc D k
   if ← coords.allM fun c => do return (← findAtom atoms c).isSome then return none
   let cont ← withLocalDeclD `e Δ fun e => do mkLambdaFVars #[e] (← loop e)
-  return some (← bindPureAny D cont)
+  return some (← bindPure D cont)
 
 /-- Prove `∀ d i, output (f d) i = g i (input d)` for `i : Fin l` by `Fin.cases`, with one `rfl` per
 coordinate. Both sides are the same coordinate by construction of `g` (`coordinates`, `analyze`);
@@ -1426,10 +1420,6 @@ private partial def queryPaidProof? (prog s : Expr) (fuel : Nat := 48) : MetaM (
   let hint (pf : Expr) : MetaM (Option Expr) := do
     return some (← mkExpectedTypeHint pf goal)
   if let some pf ← matchLocalMemoryCost prog s goal then return some pf
-  if prog.isAppOfArity ``PFunctor.FreeM.lift 2 then
-    if let some pf ← tryBacktrack? (do
-        hint (← mkAppM ``one_le_memoryCost_lift #[← whnfR prog.appArg!, s])) then
-      return some pf
   if prog.isAppOfArity ``PFunctor.FreeM.liftBind 4 then
     if let some pf ← tryBacktrack? (do
         hint (← mkAppM ``one_le_memoryCost_liftBind #[prog.getArg! 2, prog.getArg! 3, s])) then
@@ -2699,7 +2689,7 @@ def projNf (e : Expr) : MetaM Expr := do
   etaContractStructures (← reduceProjections (← Core.betaReduce e))
 
 /-- Present an entry obligation in the same source context as its domain and work budget. -/
-def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
+private def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
   let (xs, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, historyName?.getD `hv, `h]
   let g ← if historyName?.isSome then pure g else g.clear xs[5]!
   g.withContext do
@@ -2884,7 +2874,8 @@ elab_rules : tactic
             let new ← getGoals
             setGoals (gs.flatMap fun g' => if g' == g then new else [g'])
             return true
-          catch _ =>
+          catch ex =>
+            if ex.isInterrupt then throw ex
             saved.restore
             return false
         -- by name: `RandomValid` is imported by the randomized entry, not here
