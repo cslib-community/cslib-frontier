@@ -126,6 +126,64 @@ class BagAndTranslationTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 2)
             self.assertIn("sql_eval", proc.stderr)
 
+    def test_bag_field_rejects_mismatched_row_lengths_and_bool_multiplicity(self) -> None:
+        self.assertEqual(
+            dts.bag_from_json_bag_field([{"row": [1, "a"], "count": 2}], ["int", "text"]),
+            Counter({(("int", 1), ("text", "a")): 2}),
+        )
+        # Extra columns and short rows must be rejected rather than truncated by `zip`.
+        for bad_row in ([1], [1, "a", True], "not-a-list"):
+            with self.subTest(bad_row=bad_row), self.assertRaises(ValueError):
+                dts.bag_from_json_bag_field([{"row": bad_row, "count": 1}], ["int", "text"])
+        # Booleans are `int` subclasses in Python and must be rejected as multiplicities.
+        for bad_count in (True, False, 0, -1, "1"):
+            with self.subTest(bad_count=bad_count), self.assertRaises(ValueError):
+                dts.bag_from_json_bag_field([{"row": [1], "count": bad_count}], ["int"])
+        # `verify_one_result` records bag schema errors as failures instead of crashing.
+        sample = dts.curated_cases()[0]
+        bad_out = {
+            "status": "ok",
+            "wellTyped": True,
+            "schema": [{"name": "a", "type": "int"}],
+            "rows": [[1]],
+            "bag": [{"row": [1, 2], "count": 1}],
+        }
+        _, _, err = dts.verify_one_result(sample, 0, bad_out)
+        self.assertIsNotNone(err)
+        self.assertIn("bag row length", err)
+        bad_bool_out = {**bad_out, "bag": [{"row": [1], "count": True}]}
+        _, _, err2 = dts.verify_one_result(sample, 0, bad_bool_out)
+        self.assertIsNotNone(err2)
+        self.assertIn("multiplicity", err2)
+
+    def test_invoke_and_suite_handle_timeout_and_invalid_json_cleanly(self) -> None:
+        sample = dts.curated_cases()[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_json_bin = Path(tmp) / "bad_json.py"
+            bad_json_bin.write_text("#!/usr/bin/env python3\nprint('not valid json')\n", encoding="utf-8")
+            bad_json_bin.chmod(0o755)
+            code, out, _ = dts.invoke_sql_eval(bad_json_bin, sample.spec, timeout=5.0)
+            self.assertEqual(code, -1)
+            self.assertEqual(out.get("error"), "invalidJson")
+
+            batch_res = dts.invoke_sql_eval_batch(bad_json_bin, [sample.spec], timeout=5.0)
+            self.assertEqual(batch_res[0][0], -1)
+            self.assertEqual(batch_res[0][1].get("error"), "invalidJson")
+
+            slow_bin = Path(tmp) / "slow.py"
+            slow_bin.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(5)\n", encoding="utf-8")
+            slow_bin.chmod(0o755)
+            tcode, tout, _ = dts.invoke_sql_eval(slow_bin, sample.spec, timeout=0.05)
+            self.assertEqual(tcode, -1)
+            self.assertEqual(tout.get("error"), "timeout")
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                dts.invoke_sql_eval_batch(slow_bin, [sample.spec], timeout=0.05)
+
+            # `run_suite` records failures cleanly without raising unhandled exceptions.
+            report = dts.run_suite(bad_json_bin, random_count=0, seed=1, use_batch=True)
+            self.assertFalse(report.ok)
+            self.assertTrue(any("batch:" in f or "invalidJson" in f for f in report.failures))
+
 
 @unittest.skipUnless(dts.DEFAULT_SQL_EVAL.is_file(), "sql_eval binary not built")
 class LiveSqlEvalDifferentialTests(unittest.TestCase):

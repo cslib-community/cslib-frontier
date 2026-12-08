@@ -136,7 +136,7 @@ def split_top_level(text: str) -> list[str]:
         if char in "([{":
             depth += 1
         elif char in ")]}":
-            depth -= 1
+            depth = max(0, depth - 1)
         elif char == "," and not depth:
             items.append(text[start:i])
             start = i + 1
@@ -169,7 +169,11 @@ def header_info(header: str) -> tuple[str | None, set[str]]:
 def matches(name: str, token: str) -> bool:
     """Whether `token` denotes `name`: the name or one of its suffixes on a component boundary,
     ignoring a private prefix."""
-    plain = re.sub(r"^_private\.[^0-9]*\.0\.", "", name)
+    plain = name
+    if name.startswith("_private."):
+        sep = name.find(".0.", 9)
+        if sep > 9 and ".." not in name[9:sep] and not any(ch.isspace() for ch in name[9:sep]):
+            plain = name[sep + 3:]
     return plain == token or plain.endswith("." + token)
 
 
@@ -296,8 +300,18 @@ def location(decl: dict) -> str:
     return f"CslibFrontier/{decl['path']}:{line}"
 
 
+def _matches_prefix(path: str, prefix: str) -> bool:
+    norm = prefix.removeprefix("./")
+    if not norm or norm == ".":
+        return True
+    if norm.endswith("/"):
+        base = norm.rstrip("/")
+        return bool(base) and path.startswith(base + "/")
+    return path == norm or path == norm + ".lean" or path.startswith(norm + "/")
+
+
 def under(path: str, prefixes: list[str]) -> bool:
-    return not prefixes or path.startswith(tuple(prefixes))
+    return not prefixes or any(_matches_prefix(path, prefix) for prefix in prefixes)
 
 
 def reference_lines(decls: dict[str, dict], prefixes: list[str], unused: bool) -> list[str]:

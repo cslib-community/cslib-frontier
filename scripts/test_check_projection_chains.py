@@ -89,11 +89,39 @@ class RuleTests(unittest.TestCase):
         # A qualified name that only ends in an efficiency predicate's prefix is no exception.
         self.assertEqual(chains("theorem t : Foo.ComputableBar (fun c => c.1.2) := sorry\n"),
                          [".1.2"])
-        # Named accessors are the remedy.
+        # Named accessors are the remedy: their body is exempt, but chains in their signature count.
         self.assertEqual(chains("abbrev Ctx.desc (c : Ctx) : D := c.1.1\n"
                                 "def Ctx.cfg : Ctx → C := fun c => c.1.2\n"), [])
         self.assertEqual(chains("def Ctx.both (c : Ctx) : D × C := (c.1.1, c.1.2)\n"),
                          [".1.1", ".1.2"])
+        self.assertEqual(
+            chains("def bad (c : (ℕ × ℕ) × ℕ) (h : c.1.2 = 0) : ℕ := c.1.2\n"
+                   "abbrev bad2 (p : (ℕ × ℕ) × ℕ) : { n // n = p.2.1 } := p.1.2\n"),
+            [".1.2", ".2.1"])
+        # Nested-bracket attributes (`@[simp [foo], program_certificate]`) stay exempt, while
+        # certificate names nested inside another attribute's arguments do not exempt.
+        self.assertEqual(
+            chains("@[simp [foo], program_certificate] theorem t :\n"
+                   "    Foo (fun c => c.1.2) := sorry\n"
+                   "@[aesop safe (rule_sets := [PolyTime]), fun_prop] theorem u :\n"
+                   "    Foo (fun c => c.1.2) := sorry\n"), [])
+        self.assertEqual(
+            chains("@[simp (x := [a, program_certificate])] theorem t :\n"
+                   "    Foo (fun c => c.1.2) := sorry\n"), [".1.2"])
+        # Multi-line `omit` / `universe` / `attribute` `… in` prefixes recover declarations.
+        self.assertEqual(
+            chains("omit [DecidableEq α]\n  [Fintype α] in\n"
+                   "theorem t (c : (ℕ × ℕ) × ℕ) : c.1.2 = 0 := sorry\n"
+                   "universe u in\n"
+                   "theorem u (c : (ℕ × ℕ) × ℕ) : c.2.1 = 0 := sorry\n"),
+            [".1.2", ".2.1"])
+
+    def test_deeply_nested_prod_peeling_is_iterative(self) -> None:
+        depth = 1500
+        expr = "Prod.fst (" * depth + "p" + ")" * depth
+        hits = c.chains(f"def f := {expr}")
+        self.assertEqual(len(hits), 1)
+        self.assertTrue(hits[0][1].startswith("Prod.fst (Prod.fst ("))
 
     def test_efficiency_ignores_decl_name_prefixes_and_member_lookups(self) -> None:
         # Efficiency-like names in declaration headers, `attribute ... in` prefixes, dotted lemma
