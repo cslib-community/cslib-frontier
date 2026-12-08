@@ -14,8 +14,6 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Owner-Lookup Metadata Program for `BlockPoolState`
@@ -363,6 +361,7 @@ private theorem realizesBounded_ownerOfTail :
   realize
   all_goals
     rcases d with ⟨L, tIdx⟩
+    dsimp only at *
     obtain ⟨bp, hval, hfr, hrep, hcv, ht⟩ := h
     have hK := hrep.K_eq
     have hns_fit : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
@@ -385,7 +384,7 @@ private theorem realizesBounded_ownerOfTail :
     repeat first
       | rw [clientState_rdTailOwnerProg] at *
       | rw [clientState_rdBktMetaProg] at *
-    simp only [clientResult_rdTailOwnerProg, clientResult_rdBktMetaProg,
+    try simp only [clientResult_rdTailOwnerProg, clientResult_rdBktMetaProg,
       hto_b, hto_rk, hq_eq, hhd_eq]
   all_goals first
     | exact hval

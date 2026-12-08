@@ -9,15 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg
-public import CslibFrontierTests.DataStructure.ResizableSuccinctWhpBlockPool
 public import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaPopBack
-public import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
-import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Tactic.Realize
+import CslibFrontierTests.DataStructure.ResizableSuccinctWhpBlockPool
+import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /- Tests for `LargeBlockPoolMetaProg.OwnerOf` and `LargeBlockPoolMetaProg.TopClean`. -/
 
@@ -34,7 +31,8 @@ open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 private theorem append1_topClean_facts :
     let bp₂ := (BlockPoolState.empty 2 64 2).rawPostAppend 1
-    bp₂.StepInv 0 0 ∧ bp₂.nSide = 1 ∧ bp₂.bktCount 1 = 1 ∧ bp₂.ownerOf 0 = (1, 0) ∧
+    bp₂.CoreValid ∧ (∀ b < bp₂.M, bp₂.bktCount b ≤ bp₂.maxSlabs * bp₂.K) ∧
+    bp₂.nSide = 1 ∧ bp₂.bktCount 1 = 1 ∧ bp₂.ownerOf 0 = (1, 0) ∧
     bp₂.topCleanOne = (bp₂, none) := by
   have hbal0 := BlockPoolState.empty_balanced (M := 2) (K := 64) (maxSlabs := 2)
     (by decide) (by decide)
@@ -52,17 +50,7 @@ private theorem append1_topClean_facts :
     unfold BlockPoolState.topCleanOne BlockPoolState.bFull
     have hK : ((BlockPoolState.empty 2 64 2).rawPostAppend 1).K = 64 := rfl
     rw [hns, hK, ite_eq_left (by decide)]
-  refine ⟨⟨hstep.1.core, hstep.1.bktCount_le, Nat.zero_le _, fun _ => by
-      unfold BlockPoolState.BktHyst BlockPoolState.rawPostAppend BlockPoolState.rem
-        BlockPoolState.bindTailSlot BlockPoolState.empty Function.update
-      decide, fun b' hb' _ => by
-      by_cases hb1 : b' = 1
-      · subst hb1
-        unfold BlockPoolState.BktHyst BlockPoolState.rawPostAppend BlockPoolState.rem
-          BlockPoolState.bindTailSlot BlockPoolState.empty Function.update
-        decide
-      · exact hstep.1.hyst_other b' hb' hb1, hstep.1.low_blk, hstep.1.low_swap⟩,
-    hns, hcnt, hown, htc⟩
+  exact ⟨hstep.1.core, hstep.1.bktCount_le, hns, hcnt, hown, htc⟩
 
 private theorem append1_mem_facts :
     let s₁ := (Memory.spec 14).clientState popTestInitState (initMetaProg popTestLayout)
@@ -96,12 +84,11 @@ public theorem init_append_ownerOf_topClean_framed_client :
     (Memory.spec 14).clientResult s₃ (readNSideProg popTestLayout) = 1 ∧
     (Memory.spec 14).clientResult s₃ (readBktCountProg (popTestLayout, 1)) = 1 := by
   obtain ⟨hw2, hfr2, hrep2, hbo12, hsent2, f12⟩ := append1_mem_facts
-  obtain ⟨hsi0, hns2, hcnt2, hown2, htc_eq⟩ := append1_topClean_facts
+  obtain ⟨hcv2, hcap2, hns2, hcnt2, hown2, htc_eq⟩ := append1_topClean_facts
   have hown_r := (framedTriple_iff_realization.mp (ownerOfProg_framedTriple popTestLayout_valid
-    hfr2 hrep2 hsi0.core (p := 0) (hns2 ▸ by decide))).2.2.2.1
+    hfr2 hrep2 hcv2 (p := 0) (hns2 ▸ by decide))).2.2.2.1
   obtain ⟨hr3, ft3, _, hrep3, hbo3⟩ := (framedTriple_iff_realization.mp
-    (topCleanOneMetaProg_framedTriple popTestLayout_valid hw2 hfr2 hrep2 hsi0.core
-      hsi0.bktCount_le)).2.2.2
+    (topCleanOneMetaProg_framedTriple popTestLayout_valid hw2 hfr2 hrep2 hcv2 hcap2)).2.2.2
   have hfr3 := ft3.symm ▸ hfr2
   have hns := (framedTriple_iff_realization.mp (readNSideProg_framedTriple (w := 14)
     ((ft3.trans f12) ▸ (by decide : popTestLayout.hdrBase < 3500)))).2.2.2.1
@@ -171,12 +158,12 @@ public theorem native_ownerOf_exec_witness :
         (Memory.spec 14).clientState (memoryState fr x) (ownerOfProg (popTestLayout, 0)) ∧
       y.regs (out 0) = 1 ∧ y.regs (out 1) = 0 ∧ y ≠ x := by
   obtain ⟨hw2, hfr2, hrep2, _⟩ := append1_mem_facts
-  obtain ⟨hsi0, hns2, _, hown2, _⟩ := append1_topClean_facts
-  have hft := ownerOfProg_framedTriple popTestLayout_valid hfr2 hrep2 hsi0.core (p := 0)
+  obtain ⟨hcv2, _, hns2, _, hown2, _⟩ := append1_topClean_facts
+  have hft := ownerOfProg_framedTriple popTestLayout_valid hfr2 hrep2 hcv2 (p := 0)
     (hns2 ▸ by decide)
   obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hxin, hxout, hy, hm, hout⟩ :=
     runNativeBounded realizesBounded_ownerOf hw2.frontier_fits hw2.mem_fits native_ownerOf_hd
-      ⟨_, popTestLayout_valid, hfr2, hrep2, hsi0.core, hns2 ▸ by decide⟩
+      ⟨_, popTestLayout_valid, hfr2, hrep2, hcv2, hns2 ▸ by decide⟩
       (framedTriple_iff_realization.mp hft).1
   have hr := (framedTriple_iff_realization.mp hft).2.2.2.1
   rw [clientResult_width 14, (Memory.State.ext hxmem hxfr : memoryState fr x = _)] at hout
