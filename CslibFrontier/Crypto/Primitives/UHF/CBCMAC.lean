@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.CBCMAC
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -46,15 +47,6 @@ open scoped NNReal
 private theorem lpBlockValid_blockCount_le {ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool}
     (hw : lpBlockValid ℓ n word = true) : word.length / n ≤ ℓ n :=
   Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using (lpBlockValid_spec hw).2)
-
-private theorem cbcBlockValid_append_of_lpBlockValid {ℓ : ℕ → ℕ} {n : ℕ}
-    {word block : List Bool} (hn : 0 < n) (hw : lpBlockValid ℓ n word = true)
-    (hBlock : block.length = n) : cbcBlockValid (fun k => ℓ k + 1) n (word ++ block) = true := by
-  obtain ⟨halign, hcap⟩ := lpBlockValid_spec hw
-  simp only [cbcBlockValid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-    List.length_append, hBlock, Nat.add_mul, one_mul]
-  refine ⟨⟨Nat.lt_of_lt_of_le hn (Nat.le_add_left _ _), ?_⟩, Nat.add_le_add_right hcap _⟩
-  rw [Nat.add_mod, Nat.mod_eq_zero_of_dvd halign, Nat.mod_self, Nat.zero_add, Nat.zero_mod]
 
 private theorem cbcMacFamily_extend_of_lpBlockValid (family : List Bool → List Bool → List Bool)
     {ℓ : ℕ → ℕ} {n : ℕ} {key left right block : List Bool} (hn : 0 < n)
@@ -128,9 +120,13 @@ theorem succProbability_multiQueryGame_cbcMac_le
     exact (le_add_of_nonneg_left zero_le).trans (le_add_of_nonneg_right zero_le)
   let batch := prefixFreeBatchReduction id id Q (lpBlockValid ℓ) guessBatch
   have hBatch := succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (width := id) (outLen := id) (cbcMacFamily family) guessBatch n (ℓ n) hBudget
+    (width := id) (outLen := id) (oracleValid := cbcBlockValid (fun k => ℓ k + 1))
+    (cbcMacFamily family) guessBatch n (ℓ n) hBudget
     (fun _ hw => lpBlockValid_blockCount_le hw) (Nat.lt_of_not_ge hSmallAlphabet)
-    (cbcBlockValid_append_of_lpBlockValid hn) (cbcMacFamily_extend_of_lpBlockValid family hn)
+    (fun hw hb => by
+      simpa only [cbcBlockValid, PRF.boundedBlockWordValid, id_eq, Bool.and_assoc] using
+        PRF.boundedBlockWordValid_append_nonempty (width := id) hn hw hb)
+    (cbcMacFamily_extend_of_lpBlockValid family hn)
   have hCBC := advantage_cbcMac_le hlen (fun k => ℓ k + 1) batch
     (isQueryBounded_prefixFreeBatchReduction id id Q (lpBlockValid ℓ) guessBatch n [])
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n

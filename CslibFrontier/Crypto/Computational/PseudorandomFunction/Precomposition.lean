@@ -350,6 +350,19 @@ theorem boundedBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ} {word b
     Nat.add_mul, Nat.one_mul]
   exact Nat.add_le_add_right hBlocks _
 
+/-- Appending a block of positive width gives a nonempty word valid at the next block cap. -/
+theorem boundedBlockWordValid_append_nonempty {width ℓ : ℕ → ℕ} {n : ℕ}
+    {word block : List Bool} (hPositive : 0 < width n)
+    (hw : boundedBlockWordValid width ℓ n word = true) (hb : block.length = width n) :
+    (decide (0 < (word ++ block).length) &&
+      boundedBlockWordValid width (fun k => ℓ k + 1) n (word ++ block)) = true := by
+  obtain ⟨halign, hlen⟩ := boundedBlockWordValid_spec hw
+  have hNonempty : 0 < (word ++ block).length := by
+    rw [List.length_append, hb]
+    exact hPositive.trans_le (Nat.le_add_left _ _)
+  exact Bool.and_eq_true_iff.mpr
+    ⟨decide_eq_true hNonempty, boundedBlockWordValid_append halign hlen hb⟩
+
 private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
     {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :
     boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
