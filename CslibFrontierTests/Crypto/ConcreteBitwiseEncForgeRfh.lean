@@ -28,13 +28,13 @@ Exercises the concrete encryption modules on finite parameters and non-restateme
 * `CslibFrontier/Crypto/Computational/Encryption/EncForge/Concrete.lean` and
   `CslibFrontier/Languages/Probabilistic/Oracle/QueryBoundedSimulation.lean`: `keyTagXorCipher`
   concrete `0`-query `(1 / 16 : ℝ≥0)` bound at `n = 4` vs. `Game.WithinQueries n 1` refutation
-  below `1`, `not_keyTagXorCipher_encForge`, zero-query oracle invariance via
+  below `1` (and exact `0` boundary at `n = 0`), zero-query oracle invariance via
   `ProbOracleComp.runWith_of_isQueryBounded_zero`, and hypothesis-free concrete `0`-query
-  instantiations of `encForge_succWithin_of_ci` (`keyTagXorCipher`) and
-  `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma` (`plainIdCipher`, `xorPadMAC`);
+  instantiation of `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma`
+  (`plainIdCipher`, `xorPadMAC`);
 * `CslibFrontier/Crypto/Computational/Encryption/RandomFunctionHybrid/Concrete.lean`: exact
-  `15 / 16` advantage at `n = 4`, boundary `0` advantage at `n = 0`, and direct `IsQueryBounded 2`
-  refutation via `Game.IndistinguishableWithin.not_of_lt`.
+  `15 / 16` advantage at `n = 4`, exact `1` repetition-flag probability, boundary `0` advantage at
+  `n = 0`, and direct `IsQueryBounded 2` refutation via `Game.IndistinguishableWithin.not_of_lt`.
 -/
 
 namespace Cslib.Crypto.Tests
@@ -118,6 +118,18 @@ private theorem encForge_keyTagXor_oneQuery_refutes_withinQueries_4 :
     (SymmetricCipher.isQueryBounded_maulCIAdversary _ _ _ 4 []) ?_
   rw [succProbability_encForgeGame_keyTagXorCipher_oneQuery 4 (by decide)]
   norm_num
+
+private theorem encForge_keyTagXor_oneQuery_n0_vs_n1 :
+    Game.succProbability
+        (ProbComp.eval (keyTagXorCipher.encForgeGame
+          (SymmetricCipher.maulCIAdversary (fun n ct => ct.take n ++ flipHeadBit (ct.drop n))
+            false (fun n => 2 * n)) 0)) = 0 ∧
+      Game.succProbability
+        (ProbComp.eval (keyTagXorCipher.encForgeGame
+          (SymmetricCipher.maulCIAdversary (fun n ct => ct.take n ++ flipHeadBit (ct.drop n))
+            false (fun n => 2 * n)) 1)) = 1 :=
+  ⟨succProbability_encForgeGame_keyTagXorCipher_oneQuery_zero,
+    succProbability_encForgeGame_keyTagXorCipher_oneQuery 1 le_rfl⟩
 
 private theorem eval_ciGame_eq_encForgeGame_zero {E : SymmetricCipher} {A : CIAdversary}
     {n : ℕ} (hq : Game.WithinQueries n 0 A) :
@@ -237,21 +249,11 @@ private theorem succProbability_xorPadMAC_eufCma_zero (A : Forger) (n : ℕ)
     hle).trans_eq ?_
   simp [ENNReal.toNNReal_ofNat]
 
-private theorem encForge_ci_and_etm_concrete_zeroQuery :
-    Game.SuccWithin (fun A n => ProbComp.eval (keyTagXorCipher.encForgeGame A n))
-      Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else 1) ∧
+private theorem encForge_etm_concrete_zeroQuery :
     Game.SuccWithin (fun A n =>
         ProbComp.eval ((encryptThenMAC plainIdCipher xorPadMAC
           plainIdCipher_ciphertextLength).encForgeGame A n))
       Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else 1) := by
-  have hci : Game.SuccWithin (fun A n => ProbComp.eval (keyTagXorCipher.ciGame A n))
-      Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else 1) := by
-    intro n q A hq
-    by_cases hq0 : q = 0
-    · subst hq0
-      simpa only [↓reduceIte, eval_ciGame_eq_encForgeGame_zero hq] using
-        succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le A n hq
-    · simpa [hq0] using Game.succProbability_le_one _
   have hmac : Game.SuccWithin (fun A n => ProbComp.eval (xorPadMAC.eufCmaGame A n))
       Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else 1) := by
     intro n q A hq
@@ -259,14 +261,13 @@ private theorem encForge_ci_and_etm_concrete_zeroQuery :
     · subst hq0
       simpa using succProbability_xorPadMAC_eufCma_zero A n hq
     · simpa [hq0] using Game.succProbability_le_one _
-  exact ⟨keyTagXorCipher.encForge_succWithin_of_ci hci,
-    encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma plainIdCipher xorPadMAC
-      plainIdCipher_ciphertextLength hmac⟩
+  exact encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma plainIdCipher xorPadMAC
+    plainIdCipher_ciphertextLength hmac
 
 private theorem encForge_etm_concrete_n4_lt_one (A : CIAdversary) (hq : Game.WithinQueries 4 0 A) :
     Game.succProbability (ProbComp.eval ((encryptThenMAC plainIdCipher xorPadMAC
       plainIdCipher_ciphertextLength).encForgeGame A 4)) < (1 : ℝ≥0) := by
-  have hle := encForge_ci_and_etm_concrete_zeroQuery.2 4 0 A hq
+  have hle := encForge_etm_concrete_zeroQuery 4 0 A hq
   simp only [↓reduceIte] at hle
   exact hle.trans_lt (by norm_num)
 
@@ -300,21 +301,10 @@ private theorem rfh_twoQuery_boundary_n_zero :
   rw [advantage_twoQueryRepeatDistinguisher_eq 0]
   simp
 
-private theorem rfh_twoQuery_freshStep_bound_comparison :
-    ((15 / 16 : ℝ≥0) : ℝ) =
-      Game.advantage (ProbComp.eval (PRF.idealExperiment (twoQueryRepeatDistinguisher 4)))
-        ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
-          ([], false)).map Prod.fst) ∧
-      (Game.advantage (ProbComp.eval (PRF.idealExperiment (twoQueryRepeatDistinguisher 4)))
-          ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
-            ([], false)).map Prod.fst) : ℝ) <
-        ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
-          ([], false)).toOuterMeasure {x | x.2.repeated = true}).toReal := by
-  have hle := advantage_idealExperiment_freshStep_le (twoQueryRepeatDistinguisher 4)
-  have hmeas := toOuterMeasure_repeated_freshStep_twoQueryRepeat 4
-  rw [rfh_twoQuery_advantage_15_16] at hle ⊢
-  rw [hmeas, ENNReal.toReal_one] at hle ⊢
-  exact ⟨rfl, by norm_num⟩
+private theorem rfh_twoQuery_freshStep_repeated_one :
+    ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
+        ([], false)).toOuterMeasure {x | x.2.repeated = true}).toReal = 1 := by
+  rw [toOuterMeasure_repeated_freshStep_twoQueryRepeat 4, ENNReal.toReal_one]
 
 private theorem rfh_twoQuery_refutes_isQueryBounded_4 :
     ¬ Game.IndistinguishableWithin

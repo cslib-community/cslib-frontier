@@ -15,7 +15,9 @@ import CslibFrontier.Probability.PMF.UniformPoint
 # Concrete `2`-query separation for the lazy-vs-fresh random function hybrid
 
 A certified `2`-query repeated-input distinguisher `twoQueryRepeatDistinguisher` separating
-`PRF.idealExperiment` from `freshStep` with exact advantage `1 - ((2 : ℝ≥0) ^ n)⁻¹`.
+`PRF.idealExperiment` from `freshStep` with exact advantage `1 - ((2 : ℝ≥0) ^ n)⁻¹` (an original
+example comparing the exact distinguishing advantage against the general repetition-flag bound
+`advantage_idealExperiment_freshStep_le`, which evaluates to `1`).
 
 ## Main definitions
 
@@ -27,16 +29,19 @@ A certified `2`-query repeated-input distinguisher `twoQueryRepeatDistinguisher`
 * `Cslib.Crypto.isQueryBounded_twoQueryRepeatDistinguisher`: `2`-query budget certificate
   `IsQueryBounded 2`.
 * `Cslib.Crypto.toOuterMeasure_repeated_freshStep_twoQueryRepeat`: exact probability `1` of
-  triggering the repetition flag under `freshStep` (matching the
-  `advantage_idealExperiment_freshStep_le` upper bound).
+  triggering the repetition flag under `freshStep` (showing that the general
+  `advantage_idealExperiment_freshStep_le` upper bound evaluates to `1`, whereas
+  `advantage_twoQueryRepeatDistinguisher_eq` gives the strictly smaller exact advantage
+  `1 - ((2 : ℝ≥0) ^ n)⁻¹`).
 * `Cslib.Crypto.advantage_twoQueryRepeatDistinguisher_eq`: exact distinguishing advantage
   `1 - ((2 : ℝ≥0) ^ n)⁻¹`.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 3.6.3 (Definition 3.22, Theorem 3.33).
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 4.
+  Section 3.4.3 (Definition 3.22; cf. Section 3.6.3, Theorem 3.33; locator not verified).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
+  Section 4.4.2 (lazy random-function sampling).
 -/
 
 public section
@@ -50,7 +55,6 @@ open scoped ENNReal NNReal
 
 /-- Explicit `2`-query random-function distinguisher querying `(0 : BitString n)` twice and
 checking whether the two replies coincide. -/
-@[expose]
 def twoQueryRepeatDistinguisher (n : ℕ) : PRF.Adversary (BitString n) (BitString n) :=
   show ProbOracleComp (fun _ : BitString n => BitString n) Bool from do
     let y₁ ← ProbOracleComp.query (0 : BitString n)
@@ -78,7 +82,9 @@ private theorem eval_idealExperiment_twoQueryRepeatDistinguisher (n : ℕ) :
   simp [twoQueryRepeatDistinguisher, OracleComp.interpret_bind]
 
 /-- Under fresh sampling `freshStep`, `twoQueryRepeatDistinguisher n` sets the repetition flag on
-every execution (`toOuterMeasure {repeated = true} = 1`). -/
+every execution (`toOuterMeasure {repeated = true} = 1`), so the general
+`advantage_idealExperiment_freshStep_le` upper bound evaluates to `1` while the exact advantage
+`1 - ((2 : ℝ≥0) ^ n)⁻¹` is strictly smaller (`15 / 16 < 1` at `n = 4`). -/
 theorem toOuterMeasure_repeated_freshStep_twoQueryRepeat (n : ℕ) :
     (ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher n) ([], false)).toOuterMeasure
         {x | x.2.repeated = true} = 1 := by

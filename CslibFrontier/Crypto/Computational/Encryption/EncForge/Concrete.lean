@@ -25,17 +25,15 @@ import CslibFrontier.Tactic.PPT
 /-!
 # Concrete security of fresh-message encryption unforgeability (`EncForge`)
 
-Concrete `Game.SuccWithin` transfers and certified `0`-query vs. `1`-query forgery separations for
+Concrete `Game.SuccWithin` transfer and certified `0`-query vs. `1`-query forgery separation for
 `Cslib.Crypto.SymmetricCipher.encForgeGame` and `Cslib.Crypto.SymmetricCipher.EncForge`:
 
-* **Concrete `CI ⇒ EncForge` transfer:** `encForge_succWithin_of_ci` transfers concrete
-  `(Within, ε)` ciphertext-integrity bounds to `encForgeGame` with zero overhead and zero loss.
 * **Concrete Encrypt-then-MAC `EUFCMA ⇒ EncForge` transfer:**
   `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma` **preserves the query budget** `q`
   under time-unbounded `Game.WithinQueries` via `isQueryBounded_etmToMACForger` (`etmToMACHandler`
-  can skip a signing query on malformed ciphertext input), transferring fresh-plaintext ordinary
-  `EUFCMA` (distinct from Boneh–Shoup §9.4.1 ciphertext integrity, which uses strong MAC
-  unforgeability).
+  skips signing when the submitted plaintext does not have length `n`), transferring
+  fresh-plaintext ordinary `EUFCMA` (distinct from Boneh–Shoup §9.4.1 ciphertext integrity, which
+  uses strong MAC unforgeability).
 * **Certified `0`-query-`2⁻ⁿ` vs. `1`-query-`1` separation (`keyTagXorCipher`):** a keyed-tag
   one-time XOR scheme without ciphertext freshness protection achieves concrete `0`-query security
   `≤ (2 ^ n)⁻¹` (`succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`), yet is broken with
@@ -49,22 +47,21 @@ Concrete `Game.SuccWithin` transfers and certified `0`-query vs. `1`-query forge
 
 ## Main results
 
-* `Cslib.Crypto.SymmetricCipher.encForge_succWithin_of_ci`: concrete zero-loss ciphertext-integrity
-  to `encForgeGame` transfer.
 * `Cslib.Crypto.encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma`: concrete query-bounded
   Encrypt-then-MAC transfer from `EUFCMA`.
 * `Cslib.Crypto.succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`: `2⁻ⁿ` concrete
   `0`-query bound for `keyTagXorCipher`.
 * `Cslib.Crypto.succProbability_encForgeGame_keyTagXorCipher_oneQuery`,
+  `Cslib.Crypto.succProbability_encForgeGame_keyTagXorCipher_oneQuery_zero`,
   `Cslib.Crypto.not_keyTagXorCipher_encForge`: exact `1` forgery probability in `1` query for
-  `n ≥ 1` and asymptotic `EncForge` refutation.
+  `n ≥ 1`, exact `0` boundary at `n = 0`, and asymptotic `EncForge` refutation.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 5.2 (Definition 5.2, p. 151) and Exercise 5.5 (p. 165).
+  Section 5.2 (Definition 5.2, Construction 5.6, and Exercise 5.5).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 9.1 and 9.4.1 (pp. 358–368).
+  Version 0.6][BonehShoup2023], Sections 9.1 and 9.4.1 (Theorem 9.2, pp. 358–368).
 -/
 
 public section
@@ -73,20 +70,6 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
-
-namespace SymmetricCipher
-
-/-! ### Concrete `CI ⇒ EncForge` transfer -/
-
-/-- Zero-loss, zero-overhead concrete `CI ⇒ EncForge` transfer over any resource predicate `Within`.
--/
-theorem encForge_succWithin_of_ci {Resource : Type*} (E : SymmetricCipher)
-    {Within : ℕ → Resource → CIAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (hci : Game.SuccWithin (fun A n => ProbComp.eval (E.ciGame A n)) Within ε) :
-    Game.SuccWithin (fun A n => ProbComp.eval (E.encForgeGame A n)) Within ε :=
-  fun n r A hw => (E.succProbability_encForgeGame_le_ciGame A n).trans (hci n r A hw)
-
-end SymmetricCipher
 
 /-! ### Concrete Encrypt-then-MAC `EUFCMA ⇒ EncForge` transfer -/
 
@@ -258,6 +241,29 @@ theorem succProbability_encForgeGame_keyTagXorCipher_oneQuery (n : ℕ) (hn : 1 
     have hinv := congrArg (List.zipWith xor k₂) heq
     rw [BitString.zipWith_xor_self_left k₂ (flipHeadBit pay) (by rw [hk₂Len, hflipLen])] at hinv
     exact flipHeadBit_ne_self pay (hinv.trans (by simp [pay, hk₁Len]))
+  rw [hgame]
+  simp [Game.succProbability]
+
+/-- At `n = 0`, the same `1`-query mauling adversary fails with probability `0` (`flipHeadBit [] =
+[true]` has length `1 ≠ 2 * 0`, so `keyTagXorDecrypt 0 k [true] = none`), showing `1 ≤ n` is
+sharp. -/
+theorem succProbability_encForgeGame_keyTagXorCipher_oneQuery_zero :
+    Game.succProbability
+        (ProbComp.eval (keyTagXorCipher.encForgeGame
+          (SymmetricCipher.maulCIAdversary (fun n ct => ct.take n ++ flipHeadBit (ct.drop n))
+            false (fun n => 2 * n)) 0)) =
+      0 := by
+  have hgame : ProbComp.eval (keyTagXorCipher.encForgeGame
+      (SymmetricCipher.maulCIAdversary (fun n ct => ct.take n ++ flipHeadBit (ct.drop n))
+        false (fun n => 2 * n)) 0) = PMF.pure false := by
+    simp only [SymmetricCipher.encForgeGame, SymmetricCipher.maulCIAdversary, keyTagXorCipher,
+      keyTagXorKeyGen, keyTagXorEncrypt, keyTagXorDecrypt, BitString.eval_sampleList, interp_norm,
+      pmf_norm]
+    rw [← PMF.bind_const (BitString.uniformList 0) (PMF.pure false)]
+    refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
+    rw [← PMF.bind_const (BitString.uniformList 0) (PMF.pure false)]
+    refine PMF.bind_congr_on_support _ _ _ fun k₂ _ => ?_
+    simp [SymmetricCipher.encForgeOracle, StateT.run, flipHeadBit]
   rw [hgame]
   simp [Game.succProbability]
 

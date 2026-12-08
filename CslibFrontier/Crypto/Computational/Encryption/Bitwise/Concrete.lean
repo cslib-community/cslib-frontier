@@ -38,7 +38,8 @@ Zero-loss single-bit converse reduction for `Cslib.Crypto.Encryption.bitwiseEncr
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 11.2 (Attack Game 11.1, p. 436).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 12.2.2 (locator not verified).
+  Section 12.2.2 (Claim 12.7 is the forward coordinate-hybrid construction complementary to this
+  single-bit converse).
 -/
 
 public section
@@ -52,7 +53,6 @@ open scoped NNReal
 
 /-- Embed any single-bit adversary `D : Adversary` into `WordAdversary` by lifting its bit pair
 `(b₀, b₁)` to `([b₀], [b₁])` and extracting the first framed ciphertext in `guess`. -/
-@[expose]
 def singleToWordAdversary (D : Adversary) : WordAdversary where
   choose n pk := do
     let choice ← D.choose n pk
