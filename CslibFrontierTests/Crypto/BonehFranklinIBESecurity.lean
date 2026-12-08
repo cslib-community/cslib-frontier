@@ -17,9 +17,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
@@ -371,61 +371,34 @@ example : ¬ BFSelectiveROMSecure primePairing primeTargetMembership constSetupG
     intro b n
     unfold bfSelectiveROMGame breakAdversary constSetupGen
     simp only [ProbComp.eval_pure, PMF.pure_bind]
-    have hbind_eq : ∀ (s : ℕ), s ∈ (ProbComp.eval (primePairing.G₀.sampleExp n d7)).support →
-        ((ProbOracleComp.runWith (realROMOracle primePairing d7 (s : ZMod 7) [true])
-            (do
-              let qStar ← List.take 3 <$> ProbOracleComp.query
-                (spec := fun _ : Bool × List Bool => List Bool) (false, [true])
-              let s_1 := findSecretMod7 (encProd encPrime encBits
-                (d7, primePairing.G₀.smul (d7, s, primePairing.G₀.encode d7
-                  (primePairing.G₀.generator d7))))
-              return ((primePairing.GT.encode d7 (0 : ZMod 7),
-                primePairing.GT.encode d7 (1 : ZMod 7)),
-                extractFromPoint primePairing d7 s_1 qStar))
-            (fun _ => none, false)).bind fun x =>
-          if primeTargetMembership.isElemT d7 x.1.1.1 &&
-              primeTargetMembership.isElemT d7 x.1.1.2 then
-            (lookupOrSampleG₁ primePairing d7 [true] x.2.1).bind fun qStar =>
-              (ProbComp.eval (encryptToPoint primePairing n d7
-                (primePairing.G₀.smul (d7, s, primePairing.G₀.encode d7
-                  (primePairing.G₀.generator d7)))
-                (primePairing.G₁.encode d7 qStar.1)
-                (if b then x.1.1.2 else x.1.1.1))).bind fun ct =>
-                (ProbOracleComp.runWith (realROMOracle primePairing d7 (s : ZMod 7) [true])
-                  (pure (decryptWord primePairing d7 x.1.2 ct ==
-                    primePairing.GT.encode d7 (1 : ZMod 7))) (qStar.2, x.2.2)).map fun y =>
-                  y.1 && !y.2.2
-          else PMF.pure false) = PMF.pure b := by
-      intro s hs
-      have hs_lt : s < 7 := by
-        simp only [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat,
-          PMF.mem_support_map_iff] at hs
-        obtain ⟨r, _, rfl⟩ := hs
-        exact Nat.mod_lt _ (primePairing.G₀.prime_order d7).pos
-      rw [primePairing.G₀.smul_encode, findSecretMod7_encode s hs_lt]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realROMOracle, lookupOrSampleG₁,
-        ↓reduceIte, Bool.false_eq_true, Prod.map, id_eq, Function.comp_def, htake3,
-        Function.update_self, hvalid01.1, hvalid01.2, Bool.and_self, PMF.pure_bind, PMF.bind_map,
-        PMF.pure_map, PMF.bind_bind]
-      rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b), PMF.bind_const]
-      intro γ _
-      rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b), PMF.bind_const]
-      intro ct hct
-      have hct' : ct ∈ (ProbComp.eval (encryptToPoint primePairing n d7
-          (primePairing.G₀.encode d7 ((s : ZMod 7) • primePairing.G₀.generator d7))
-          (primePairing.G₁.encode d7 (γ • primePairing.G₁.generator d7))
-          (primePairing.GT.encode d7 (if b then (1 : ZMod 7) else 0)))).support := by
-        cases b <;> simpa using hct
-      have hdec := decryptWord_encryptToPoint primePairing n d7 s
-        (γ • primePairing.G₁.generator d7) (if b then (1 : ZMod 7) else 0) hct'
-      change decryptWord primePairing d7
-        (extractFromPoint primePairing d7 s (ZMod.val (γ • (1 : ZMod 7))).bits) ct =
-        (if b = true then (1 : ZMod 7) else 0).val.bits at hdec
-      rw [hdec]
-      cases b <;> exact congrArg PMF.pure (by decide)
-    rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) hbind_eq,
-      PMF.bind_const]
+    rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b), PMF.bind_const]
+    intro s hs
+    have hs_lt : s < 7 := primePairing.G₀.lt_order_of_mem_support_sampleExp hs
+    have hsmul : primeSMul (d7, s, (ZMod.val (1 : ZMod 7)).bits) =
+        primePairing.G₀.encode d7 ((s : ZMod 7) • primePairing.G₀.generator d7) :=
+      primePairing.G₀.smul_encode d7 s (primePairing.G₀.generator d7)
+    rw [hsmul, findSecretMod7_encode s hs_lt]
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realROMOracle, lookupOrSampleG₁,
+      ↓reduceIte, Bool.false_eq_true, Prod.map, id_eq, Function.comp_def, htake3,
+      Function.update_self, hvalid01.1, hvalid01.2, Bool.and_self, PMF.pure_bind, PMF.bind_map,
+      PMF.pure_map, PMF.bind_bind]
+    rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b), PMF.bind_const]
+    intro γ _
+    rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b), PMF.bind_const]
+    intro ct hct
+    have hct' : ct ∈ (ProbComp.eval (encryptToPoint primePairing n d7
+        (primePairing.G₀.encode d7 ((s : ZMod 7) • primePairing.G₀.generator d7))
+        (primePairing.G₁.encode d7 (γ • primePairing.G₁.generator d7))
+        (primePairing.GT.encode d7 (if b then (1 : ZMod 7) else 0)))).support := by
+      cases b <;> simpa using hct
+    have hdec := decryptWord_encryptToPoint primePairing n d7 s
+      (γ • primePairing.G₁.generator d7) (if b then (1 : ZMod 7) else 0) hct'
+    change decryptWord primePairing d7
+      (extractFromPoint primePairing d7 s (ZMod.val (γ • (1 : ZMod 7))).bits) ct =
+      (if b = true then (1 : ZMod 7) else 0).val.bits at hdec
+    rw [hdec]
+    cases b <;> exact congrArg PMF.pure (by decide)
   have hadv : ∀ n, Game.advantage
       (bfSelectiveROMGame primePairing primeTargetMembership constSetupGen breakAdversary false n)
       (bfSelectiveROMGame primePairing primeTargetMembership constSetupGen breakAdversary true n)

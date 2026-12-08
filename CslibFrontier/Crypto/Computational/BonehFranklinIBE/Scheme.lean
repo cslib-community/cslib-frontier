@@ -92,9 +92,9 @@ private def toParams (P : PairingGroupFamily) (d : P.G₀.Desc) :
 /-- Polynomial-time membership predicate recognizing canonical target-group encodings
 `Set.range (P.GT.encode d)`, used for challenge-message admissibility in `BasicIdent`.
 
-Only canonical-encoding membership testing `isElemT` in polynomial time is required here, so this
-membership-only record is used instead of requiring a full polynomial-time `decode` function via
-`DecodablePrimeOrderGroupFamily` on `P.GT.toFamily`. -/
+Only canonical-encoding membership testing `isElemT` is needed here, so this record omits the
+`decode` partial-inverse field and round-trip equations of `DecodablePrimeOrderGroupFamily`
+on `P.GT.toFamily` (and keeps `isElemT` directly computable without `Classical.choice`). -/
 structure TargetMembership (P : PairingGroupFamily) where
   /-- Test whether a bit string is the canonical encoding of an element of `P.GT.Carrier d`. -/
   isElemT : P.G₀.Desc → List Bool → Bool

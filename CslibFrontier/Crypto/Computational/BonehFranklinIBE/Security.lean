@@ -33,10 +33,8 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -73,7 +71,7 @@ Given a Decision BDH challenge `(n, d, u₀, u₁, v₀, w₁, z)` where `u₀ =
    `isPPT_bfDBDHDistinguisher` follows directly from `IsOraclePPTOn.isPPTOn_runState`.
 2. **Hop 1 (approximate exponent sampling):** replacing `P.G₀.sampleExp n d` inside `simROMOracle`
    with exact uniform `ZMod q` moves each stage by at most `Q / 2 ^ n` via
-   `OracleComp.closeTo_run_interpret_simulation` and `closeTo_uniform_sampleExp`.
+   `ProbOracleComp.closeTo_runWith_map_of_isQueryBounded` and `closeTo_uniform_sampleExp`.
 3. **Hop 2 (real game = ideal DBDH real world):** replacing `setup` and `encryptToPoint` exponent
    draws by exact uniform `α, β` costs `2 / 2 ^ n`; pre-sampling `H₁(id*) = γ • g₁` commutes
    exactly with the lazy random oracle `H₁`, and identical-until-bad absorption on
@@ -318,14 +316,6 @@ private theorem isPPTOn_simROMOracle (P : PairingGroupFamily) :
   dsimp only [encHandlerCall, encSimCaller, encSimState]
   realize_ppt
 
-/-- Every supported output of `P.G₀.sampleExp n d` is strictly below `P.G₀.order d`. -/
-private theorem lt_order_of_mem_support_sampleExp (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    {t : ℕ} (ht : t ∈ (ProbComp.eval (P.G₀.sampleExp n d)).support) : t < P.G₀.order d := by
-  simp only [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.mem_support_map_iff]
-    at ht
-  obtain ⟨r, _, rfl⟩ := ht
-  exact Nat.mod_lt _ (P.G₀.prime_order d).pos
-
 /-- Resource-allowance function for `simROMOracle`. -/
 private def simResourceBound (P : PairingGroupFamily) (c₁ k₁ co ko : ℕ) (d : P.G₀.Desc)
     (r : List Bool) : ℕ :=
@@ -379,7 +369,7 @@ private theorem simROMOracle_preserve (P : PairingGroupFamily)
         ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
         Set.mem_singleton_iff] at hres
       obtain ⟨t, ht, rfl⟩ := hres
-      have htLen := (length_encNat_mono (lt_order_of_mem_support_sampleExp P n d ht).le).trans
+      have htLen := (length_encNat_mono (P.G₀.lt_order_of_mem_support_sampleExp ht).le).trans
         (hord d)
       have hsm := hsmulLen t req.1
       dsimp only
@@ -635,29 +625,9 @@ private theorem closeTo_runState_sim_ideal (P : PairingGroupFamily) (n : ℕ) (d
         fun x => (x.1, castSimState P d x.2))
       (ProbOracleComp.runWith (idealSimOracle P d u₁ w₁ idStar) prog (castSimState P d state))
       ((Q : ℝ≥0∞) * (1 / 2 ^ n)) := by
-  have hsim := OracleComp.closeTo_run_interpret_simulation
-    (cost := Sum.elim (fun _ => 0) (fun _ => 1))
-    (oracle := OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-      (fun req s => ProbComp.eval
-        (simROMOracle P n d (P.G₁.encode d u₁) (P.G₁.encode d w₁) idStar req s)))
-    (oracle' := OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-      (idealSimOracle P d u₁ w₁ idStar))
-    (relate := fun s => PMF.pure (castSimState P d s)) (ε := 1 / 2 ^ n)
-    (step := fun q s => by
-      cases q with
-      | inl m =>
-        simp only [OracleComp.sumHandler, StateT.lift, PMF.monad_bind_eq_bind,
-          PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.pure_map, Sum.elim_inl,
-          Nat.cast_zero, zero_mul]
-        exact (CloseTo.refl _).mono le_rfl
-      | inr req =>
-        simp only [OracleComp.sumHandler, PMF.pure_bind, Sum.elim_inr, Nat.cast_one, one_mul,
-          PMF.map]
-        exact closeTo_simROMOracle_idealSimOracle P n d u₁ w₁ idStar req s)
-    prog hQ state
-  rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_eq_run_interpret,
-    ProbOracleComp.runWith_eq_run_interpret]
-  simpa only [PMF.pure_bind, PMF.map, PMF.bind_bind, Function.comp_def] using hsim
+  rw [ProbOracleComp.eval_runState]
+  exact ProbOracleComp.closeTo_runWith_map_of_isQueryBounded _ _ (castSimState P d) (1 / 2 ^ n)
+    (closeTo_simROMOracle_idealSimOracle P n d u₁ w₁ idStar) hQ state
 
 /-- Pre-sampling `H₁(idStar)` commutes with `realROMOracle`. -/
 private noncomputable def preloadTarget (P : PairingGroupFamily) (d : P.G₀.Desc)
