@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
@@ -22,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.List.GetD
@@ -108,6 +110,8 @@ endpoint is reached by exactly one bit sequence.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
   translate form the subspace of one wider coefficient block in the target quotient.
+* `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain_enumList`: the fixed-width coefficient
+  words enumerate the evaluation domain without duplicate residues.
 * `Cslib.PCP.val_wrappedDeBruijnWalk_snd`: a walk of length `t` advances the layer by `t`.
 * `Cslib.PCP.wrappedDeBruijnWalk_fst`: after `k + 1` steps the word is the starting word plus
   the reversed bits.
@@ -961,6 +965,60 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
         change e v + AdjoinRoot.root q ^ n = AdjoinRoot.mk q r
         rw [htranslate]
         simp [heq, ha]
+
+/-- The fixed-width coefficient words enumerate the evaluation domain of the wrapped de Bruijn
+coloring without duplicate residues. They can be supplied as the verifier's vanishing points
+when the quotient modulus can hold the packed vertex and one additional coefficient. -/
+theorem wrappedDeBruijnEmbedding_evaluationDomain_enumList {p q : (ZMod 2)[X]}
+    [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
+    (horder : orderOf g + 1 = 2 ^ p.natDegree)
+    (hdeg : p.natDegree + k + 1 < q.natDegree) :
+    let n := p.natDegree + k + 1
+    let e := wrappedDeBruijnEmbedding q g (k := k)
+    let roots := (BitString.enumList (n + 1)).map (AdjoinRoot.mk q ∘ polyOfBits)
+    roots.Nodup ∧ {x | x ∈ roots} =
+      Set.range e ∪ Set.range (fun v => e v + AdjoinRoot.root q ^ n) := by
+  intro n e roots
+  have hroots : roots = List.ofFn (fun i : Fin (2 ^ (n + 1)) =>
+      AdjoinRoot.mk q (polyOfCode i)) := by
+    dsimp only [roots]
+    rw [BitString.enumList_eq_ofFn, List.map_ofFn]
+    congr 1
+    funext i
+    change AdjoinRoot.mk q (polyOfBits (List.ofFn _)) = AdjoinRoot.mk q (polyOfCode i)
+    rw [← polyOfBits_lowBits i.isLt, BitString.lowBits_eq_ofFn]
+    exact congrArg (fun w => AdjoinRoot.mk q (polyOfBits (List.ofFn w)))
+      (funext (BitString.equivFin_symm_apply i))
+  have hmonic := Cslib.monic_of_ne_zero (show q ≠ 0 by rintro rfl; simp at hdeg)
+  have hremainder (i : Fin (2 ^ (n + 1))) :
+      AdjoinRoot.modByMonicHom hmonic (AdjoinRoot.mk q (polyOfCode i)) = polyOfCode i := by
+    rw [AdjoinRoot.modByMonicHom_mk, modByMonic_eq_self_iff hmonic]
+    exact (degree_polyOfCode_lt i.isLt).trans_le
+      (by rw [degree_eq_natDegree hmonic.ne_zero]; exact_mod_cast hdeg)
+  rw [hroots]
+  constructor
+  · apply List.nodup_ofFn_ofInjective
+    intro i j hij
+    apply Fin.ext
+    apply polyOfCode_injective
+    simpa only [hremainder] using congrArg (AdjoinRoot.modByMonicHom hmonic) hij
+  · rw [(wrappedDeBruijnEmbedding_evaluationDomain (q := q) g horder hdeg).2]
+    ext x
+    simp only [Set.mem_ofPred_eq, List.mem_ofFn, SetLike.mem_coe, Submodule.mem_map]
+    constructor
+    · rintro ⟨i, rfl⟩
+      exact ⟨_, mem_degreeLT.mpr (degree_polyOfCode_lt i.isLt), rfl⟩
+    · rintro ⟨f, hf, rfl⟩
+      obtain ⟨m, rfl⟩ := polyOfCode_surjective f
+      have hm : m < 2 ^ (n + 1) := by
+        rcases eq_or_ne m 0 with rfl | hm
+        · positivity
+        apply (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) hm).mp
+        rw [← natDegree_polyOfCode hm]
+        have h := mem_degreeLT.mp hf
+        rw [degree_eq_natDegree (polyOfCode_ne_zero_and_natDegree hm).1] at h
+        exact_mod_cast h
+      exact ⟨⟨m, hm⟩, rfl⟩
 
 /-- Algebraic step toward the short PCP arithmetization tracked in #8457.
 The successor uses one of sixteen shifts because the clock includes zero. This repairs

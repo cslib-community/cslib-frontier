@@ -13,6 +13,7 @@ import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 
 namespace CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
 
+open Cslib Polynomial
 open Cslib.PCP
 
 -- With one-bit words and one layer, the zero edge at the zero word is a loop, so the
@@ -62,5 +63,17 @@ example : ∀ w₀ w₁ w₂ b₀ b₁ b₂ c₀ c₁ c₂ : ZMod 2,
       (wrappedDeBruijnWalk ((![w₀, w₁, w₂], 0) : WrappedDeBruijnVertex 2 0) ![c₀, c₁, c₂]).1 →
       b₀ = c₀ ∧ b₁ = c₁ ∧ b₂ = c₂ := by
   decide
+
+-- A two-layer clock and one payload bit give eight distinct points in a degree-three quotient.
+example :
+    ((BitString.enumList 3).map (AdjoinRoot.mk ((X : (ZMod 2)[X]) ^ 3) ∘ polyOfBits)).Nodup := by
+  let p : (ZMod 2)[X] := X - C 1
+  let _ : Fact (Irreducible p) := ⟨irreducible_X_sub_C 1⟩
+  have hdegree : p.natDegree = 1 := natDegree_X_sub_C 1
+  have horder : orderOf (1 : (AdjoinRoot p)ˣ) + 1 = 2 ^ p.natDegree := by simp [hdegree]
+  have hwidth : p.natDegree + 0 + 1 < ((X : (ZMod 2)[X]) ^ 3).natDegree := by
+    simp [hdegree]
+  simpa only [hdegree] using (wrappedDeBruijnEmbedding_evaluationDomain_enumList
+    (k := 0) (1 : (AdjoinRoot p)ˣ) horder hwidth).1
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
