@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Evaluating a `SYM ∘ AND` circuit on all inputs
@@ -743,8 +744,7 @@ private theorem computableInO_countMasks :
   have hM : ∀ x : SymAndInstance, ∀ p ∈ taggedMasks x,
       (encProd encBits encBool p).length ≤ 2 * x.n + 8 := fun x p hp => by
     have hp1 := fst_length_mem_taggedMasks hp
-    rw [length_encProd, encBits_apply, encBool_apply, List.length_singleton, hp1]
-    omega
+    enc_len [hp1]
   let sorted (x : SymAndInstance) := radixSortLSB x.n (taggedMasks x)
   have hlen_tag (x : SymAndInstance) :
       (taggedMasks x).length + 1 ≤ 2 ^ x.n + ((encSymAndInstance x).length + 1) := by
@@ -1020,8 +1020,7 @@ private theorem computableInO_yatesZeta :
     have hwrap := (ComputableInO.constZero (encMid := encUnit) ()).prod
       (ComputableInO.id' (encMid := encList encNat))
     refine (hpo0.comp hwrap).mono 3 (fun L => ?_) (fun L => ?_) <;>
-    · simp only [encStreamInput, length_encProd, encUnit_apply, List.length_nil, mul_zero,
-        zero_add]; omega
+    · enc_len [encStreamInput, encUnit_apply, zero_add]
   let D_st := max d_ev (max d_po 1)
   have hyst : ComputableInO yatesStep (encList encNat) (encList encNat)
       (fun L => (encList encNat L).length +
@@ -1167,10 +1166,7 @@ private theorem evalBits_bits_of_le {v s : ℕ} (hv : v ≤ s) :
 private theorem length_encJoinItem_le (key : List Bool) (isQ : Bool) (k : ℕ) (bit : Bool) :
     (encJoinItem (key, (isQ, (k, bit)))).length ≤
       2 * key.length + 4 * (encNat k).length + 24 := by
-  have hb1 : (encBool isQ).length ≤ 2 := by cases isQ <;> simp
-  have hb2 : (encBool bit).length ≤ 2 := by cases bit <;> simp
-  simp only [encJoinItem, length_encProd, encBits_apply]
-  omega
+  enc_len [encJoinItem]
 
 private theorem queryEntriesFrom_streamEmit (k : ℕ) (g : List ℕ) :
     encList encJoinItem (queryEntriesFrom k g) =
@@ -1434,8 +1430,7 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
       (Nat.mul_le_mul hkA (by omega : 2 * (2 * A + 24) + 1 ≤ 53 * A)).trans_eq (by ring)
     have hA_sq : A ≤ A ^ 2 := Nat.le_self_pow (by decide) A
     change (encProd encNat (encList encJoinItem) ((tabulateStep out)^[k] (0, []))).length ≤ _
-    rw [length_encProd, hf, hl]
-    omega
+    enc_len [hf, hl]
   have hit := ComputableInO.iterate hs_nat
     (ComputableInO.const (encIn := encSymAndInstance) (encMid := encTab)
       ((0 : ℕ), ([] : List JoinItem)))
@@ -1602,7 +1597,7 @@ private theorem computableInO_extractMatched :
     (lMax := fun L => listMax (fun p : JoinItem => (encJoinItem p).length) L)
     (B := fun L => (L.length + 1) *
       (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) 1
-    (fun _ _ _ => by simp only [encBool_apply, List.length_singleton]; omega)
+    (fun _ _ _ => by enc_len)
     (fun L j hj => by
       have := le_listMax (f := fun p : JoinItem => (encJoinItem p).length) (List.getElem_mem hj)
       omega)
@@ -1615,9 +1610,7 @@ private theorem computableInO_extractMatched :
         have hmem : (encJoinItem p).length ≤ width :=
           le_listMax (f := fun p => (encJoinItem p).length) hp
         have hba : (Nat.bits p.2.2.1).length = (encNat p.2.2.1).length := rfl
-        rw [length_encProd, encBits_apply, encBool_apply, List.length_singleton, he]
-        simp only [encJoinItem, length_encProd, encBits_apply] at hmem
-        omega
+        enc_len [encJoinItem, he] at hmem ⊢
       have henc := length_encList_le (encProd encBits encBool) (extractMatched false L)
         (b := width + 2) hm
       calc _ ≤ L.length * (2 * (width + 2) + 1) := henc.trans (Nat.mul_le_mul_right _ hl)
@@ -1779,8 +1772,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
     have hk_enc : r.1.length ≤ x.n + 1 := by
       rw [hr1, ← encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
       exact hk_lt.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-    rw [length_encProd, encBits_apply, encBool_apply, List.length_singleton]
-    omega
+    enc_len
   have hlen_ex (x : SymAndInstance) :
       (extracted x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)) := by
     exact (Nat.succ_le_succ (hextract_bounds x).1).trans (length_joined_le out x)

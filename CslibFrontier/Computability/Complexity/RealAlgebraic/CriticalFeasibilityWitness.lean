@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Fixed-width witnesses for critical feasibility
@@ -106,15 +107,11 @@ private theorem exists_padded_witness {D N e : ℕ} (L : List (Fin D × SignType
   have hlength : length ≤ 2 * (N * (4 * D.size + 7)) + 1 + D.size := by
     have := length_encRootLabelCode_encodeRootLabel_le L hL
     have := Nat.size_le_size he
-    simp only [length, w, encCriticalFeasibilityWitness_apply, encCriticalFeasibilityWitnessFields,
-      length_encProd, encNat_apply, Nat.size_eq_bits_len]
-    omega
+    enc_len [length, w, encCriticalFeasibilityWitness_apply, encCriticalFeasibilityWitnessFields,
+      encNat_apply, Nat.size_eq_bits_len]
   refine ⟨encPaddedCriticalFeasibilityWitness (w, padding), ?_,
     decodeCriticalFeasibilityWitness_enc w padding⟩
-  rw [encPaddedCriticalFeasibilityWitness, length_encProd]
-  simp only [encBits_apply, padding, List.length_replicate, width,
-    criticalFeasibilityWitnessWidth]
-  omega
+  enc_len [encPaddedCriticalFeasibilityWitness, padding, width, criticalFeasibilityWitnessWidth]
 
 /-- The determinant at the bounded derivative-sign label and shift read from a witness word. -/
 @[expose] noncomputable def criticalFeasibilityDeterminant {n ell : ℕ} (hell : 1 ≤ ell) (b : ℕ)
