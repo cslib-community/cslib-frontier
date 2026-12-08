@@ -9561,22 +9561,6 @@ Michael Sipser and Daniel A. Spielman.
 Section VI (Lemma 15, pp. 1715-1716) provides the local-to-global distance formula.
 The formalization marks two-code, asymmetric, arbitrary-alphabet, and finite-ring extensions as original adaptations.
 
-<a id="atseriasdalmau2008"></a>
-## atseriasdalmau2008
-
-Albert Atserias and Víctor Dalmau.
-"A Combinatorial Characterization of Resolution Width."
-*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Definition 2 and Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 pp. 7–8).
-Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding).
-
-<a id="bonetgalesi2001"></a>
-## bonetgalesi2001
-
-María Luisa Bonet and Nicola Galesi.
-"Optimality of Size-Width Tradeoffs for Resolution."
-*Computational Complexity* 10(4):261–276, 2001 (bibliography key `BonetGalesi2001`). https://doi.org/10.1007/s000370100000 ; UPC author copy https://www.cs.upc.edu/~bonet/revistas/computational_complexity.pdf (SHA-256 `95513169`, inspected 2026-12-07 UTC: §3 Theorem 3.1 pp. 6–8, Theorem 3.2 p. 9).
-Cited in [OrderingPrinciple.lean](../CslibFrontier/Logics/Propositional/Resolution/OrderingPrinciple.lean) and [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for polynomial-size Resolution refutations of `GT_n` (§3 Theorem 3.1; their width lower bound concerns `MGT_n`).
-
 <a id="cayley1849"></a>
 ## cayley1849
 
@@ -9609,11 +9593,3 @@ Marcel-Paul Schützenberger.
 "On finite monoids having only trivial subgroups."
 *Information and Control* 8(2):190–194, 1965 (bibliography key `Schutzenberger1965`). https://doi.org/10.1016/S0019-9958(65)90108-7 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full journal PDF was not inspected locally, so citations remain paper-level.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the characterization of star-free languages by finite aperiodic monoids.
-
-<a id="urquhart1999"></a>
-## urquhart1999
-
-Alasdair Urquhart.
-"The Symmetry Rule in Propositional Logic."
-*Discrete Applied Mathematics* 96–97:177–193, 1999 (bibliography key `Urquhart1999`). https://doi.org/10.1016/S0166-218X(99)00039-6 . Section 2 and Section 3 Theorem 3.2 (pp. 178–180) present the global variable-permutation symmetry rule and credit Krishnamurthy (`Krishnamurthy1985`) with the polynomial-size pigeonhole refutation, counting inferences on the bipartite perfect-matching CNF.
-Cited in [SymRes.lean](../CslibFrontier/Logics/Propositional/Resolution/SymRes.lean) for global symmetry-rule Resolution (`SymRes`) and polynomial-size pigeonhole refutations.

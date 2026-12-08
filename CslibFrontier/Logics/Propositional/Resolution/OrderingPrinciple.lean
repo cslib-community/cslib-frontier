@@ -533,7 +533,7 @@ private theorem unfold_chain_one (n : ℕ) (j : Fin n) :
   let item : Fin n → Option (Literal (OrdExtVar n)) :=
     fun k => if k = j then none else some (.inl (k, j), true)
   obtain ⟨ls, hp, hlen, -, hmem⟩ := IsProof.exists_chain (φ := orderingExt n)
-    (Fin.pos j) (fun k => .inr (j, k)) item
+    (fun k => .inr (j, k)) item
     (fun k r l h => by
       dsimp only [item] at h
       split_ifs at h

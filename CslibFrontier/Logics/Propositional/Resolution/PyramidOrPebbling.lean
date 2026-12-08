@@ -1686,8 +1686,8 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
     rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
     rw [Clause.width_relabel e.injective]
     exact hwid c₀ hc₀
-  · exact hsize.relabel e.injective
-  · exact hrwid.relabel e.injective
+  · exact hsize.relabel e
+  · exact hrwid.relabel e
   · exact treeLike_size_lb_relabel_of_injective e.injective htree
   · exact dpll_leafCount_lb_relabel_of_injective e.injective hdpll
 

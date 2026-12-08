@@ -293,6 +293,20 @@ theorem not_refutableInWidth_of_eval {w : ℕ} {σ : V → Bool}
     (fun r hr hp' => resolutionRules_sound hr hp')
   simpa using hholds [] hnil
 
+/-- Helper: lines of `ls'` with literals in `c₁` and in `c₂` give a line of `ls'`, or a resolvent
+of two lines of `ls'` on `u`, with literals in `c₁.resolvent c₂ u`. -/
+private theorem exists_subset_resolvent {ls' : List (Clause V)} {c₁ c₂ c₁' c₂' : Clause V}
+    {u : V} (hc₁' : c₁' ∈ ls') (hc₂' : c₂' ∈ ls') (hsub₁ : ∀ l ∈ c₁', l ∈ c₁)
+    (hsub₂ : ∀ l ∈ c₂', l ∈ c₂) :
+    ∃ c', (c' ∈ ls' ∨ ∃ c₁' c₂', c₁' ∈ ls' ∧ c₂' ∈ ls' ∧ (u, true) ∈ c₁' ∧
+      (u, false) ∈ c₂' ∧ c' = c₁'.resolvent c₂' u) ∧ ∀ l ∈ c', l ∈ c₁.resolvent c₂ u := by
+  by_cases hu₁' : (u, true) ∈ c₁'
+  · by_cases hu₂' : (u, false) ∈ c₂'
+    · exact ⟨_, Or.inr ⟨c₁', c₂', hc₁', hc₂', hu₁', hu₂', rfl⟩,
+        Clause.resolvent_subset_resolvent hsub₁ hsub₂⟩
+    · exact ⟨c₂', Or.inl hc₂', Clause.subset_resolvent_right hsub₂ hu₂'⟩
+  · exact ⟨c₁', Or.inl hc₁', Clause.subset_resolvent_left hsub₁ hu₁'⟩
+
 /-- Along an injective map `f`, relabelling every line of a proof from `φ` yields a proof from
 `φ.relabel f`. -/
 theorem IsProof.relabel {W : Type*} [DecidableEq W] {f : V → W} (hf : Function.Injective f)
@@ -305,26 +319,75 @@ theorem IsProof.relabel {W : Type*} [DecidableEq W] {f : V → W} (hf : Function
     exact ih.resolvent (f v) (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
       (Clause.mem_relabel_iff.2 ⟨v, hv₁, rfl⟩) (Clause.mem_relabel_iff.2 ⟨v, hv₂, rfl⟩)
 
-/-- **Relabelling forward a size-bounded refutation.** Along an injective map `f`, a refutation of
-`φ` gives a refutation of `φ.relabel f` with the same number of lines. -/
-theorem RefutableInSize.relabel {W : Type*} [DecidableEq W] {f : V → W}
-    (hf : Function.Injective f) {s : ℕ} (h : φ.RefutableInSize s) :
+/-- Along an arbitrary map `f`, a proof from `φ` maps to a proof from `φ.relabel f` of at most as
+many lines whose clauses are subclauses of relabelled lines of `ls`, covering every line of `ls`. -/
+private theorem IsProof.exists_relabel_subclause {W : Type*} [DecidableEq W] (f : V → W)
+    (h : φ.IsProof ls) :
+    ∃ ls' : List (Clause W), (φ.relabel f).IsProof ls' ∧ ls'.length ≤ ls.length ∧
+      (∀ c ∈ ls, ∃ c' ∈ ls', ∀ l ∈ c', l ∈ c.relabel f) ∧
+      ∀ c' ∈ ls', ∃ c ∈ ls, ∀ l ∈ c', l ∈ c.relabel f := by
+  induction h with
+  | nil => exact ⟨[], .nil, le_rfl, by simp, by simp⟩
+  | @mem ls c _ hc ih =>
+    obtain ⟨ls', h', hlen, hup, hdown⟩ := ih
+    refine ⟨c.relabel f :: ls', h'.mem (List.mem_map_of_mem hc), Nat.succ_le_succ hlen,
+      List.forall_mem_cons.2 ⟨⟨c.relabel f, List.mem_cons_self, fun _ hl => hl⟩,
+        fun e he => List.exists_mem_cons_of_exists (hup e he)⟩,
+      List.forall_mem_cons.2 ⟨⟨c, List.mem_cons_self, fun _ hl => hl⟩,
+        fun e he => List.exists_mem_cons_of_exists (hdown e he)⟩⟩
+  | @resolvent ls c₁ c₂ v _ h₁ h₂ _ _ ih =>
+    obtain ⟨ls', h', hlen, hup, hdown⟩ := ih
+    obtain ⟨c₁', hc₁', hsub₁⟩ := hup c₁ h₁
+    obtain ⟨c₂', hc₂', hsub₂⟩ := hup c₂ h₂
+    obtain ⟨d', hd', hd'_sub⟩ := exists_subset_resolvent (u := f v) hc₁' hc₂' hsub₁ hsub₂
+    have hd'_rel : ∀ l ∈ d', l ∈ (c₁.resolvent c₂ v).relabel f := fun ⟨w, b⟩ hl => by
+      rcases Clause.mem_resolvent.1 (hd'_sub _ hl) with ⟨hl₁, hne⟩ | ⟨hl₂, hne⟩
+      · obtain ⟨u, hu, rfl⟩ := Clause.mem_relabel_iff.1 hl₁
+        exact Clause.mem_relabel_iff.2 ⟨u, Clause.mem_resolvent.2 (Or.inl ⟨hu, fun heq =>
+          hne (congrArg (Prod.map f id) heq)⟩), rfl⟩
+      · obtain ⟨u, hu, rfl⟩ := Clause.mem_relabel_iff.1 hl₂
+        exact Clause.mem_relabel_iff.2 ⟨u, Clause.mem_resolvent.2 (Or.inr ⟨hu, fun heq =>
+          hne (congrArg (Prod.map f id) heq)⟩), rfl⟩
+    rcases hd' with hd'_mem | ⟨a, b, ha, hb, hva, hvb, rfl⟩
+    · exact ⟨ls', h', hlen.trans (Nat.le_succ _),
+        List.forall_mem_cons.2 ⟨⟨d', hd'_mem, hd'_rel⟩, hup⟩,
+        fun e he => List.exists_mem_cons_of_exists (hdown e he)⟩
+    · exact ⟨a.resolvent b (f v) :: ls', h'.resolvent (f v) ha hb hva hvb, Nat.succ_le_succ hlen,
+        List.forall_mem_cons.2 ⟨⟨_, List.mem_cons_self, hd'_rel⟩,
+          fun e he => List.exists_mem_cons_of_exists (hup e he)⟩,
+        List.forall_mem_cons.2 ⟨⟨_, List.mem_cons_self, hd'_rel⟩,
+          fun e he => List.exists_mem_cons_of_exists (hdown e he)⟩⟩
+
+/-- **Relabelling forward a size-bounded refutation.** Along any map `f`, a refutation of `φ` gives
+a refutation of `φ.relabel f` with at most as many lines. -/
+theorem RefutableInSize.relabel {W : Type*} [DecidableEq W] (f : V → W)
+    {s : ℕ} (h : φ.RefutableInSize s) :
     (φ.relabel f).RefutableInSize s := by
   obtain ⟨ls, hp, hnil, hlen⟩ := h
-  exact ⟨ls.map (Clause.relabel f), hp.relabel hf, List.mem_map.2 ⟨[], hnil, rfl⟩,
-    by simpa only [List.length_map] using hlen⟩
+  obtain ⟨ls', hp', hlen', hup, -⟩ := hp.exists_relabel_subclause f
+  obtain ⟨c', hc', hsub⟩ := hup [] hnil
+  have hnil' : c' = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
+    simpa [Clause.relabel] using hsub l hl
+  exact ⟨ls', hp', hnil' ▸ hc', hlen'.trans hlen⟩
 
-/-- **Relabelling forward a width-bounded refutation.** Along an injective map `f`, a refutation of
-`φ` gives a refutation of `φ.relabel f` with the same width bound. -/
-theorem RefutableInWidth.relabel {W : Type*} [DecidableEq W] {f : V → W}
-    (hf : Function.Injective f) {w : ℕ} (h : φ.RefutableInWidth w) :
+/-- **Relabelling forward a width-bounded refutation.** Along any map `f`, a refutation of `φ` gives
+a refutation of `φ.relabel f` with at most the same width bound. -/
+theorem RefutableInWidth.relabel {W : Type*} [DecidableEq W] (f : V → W)
+    {w : ℕ} (h : φ.RefutableInWidth w) :
     (φ.relabel f).RefutableInWidth w := by
   obtain ⟨ls, hp, hnil, hw⟩ := h
-  refine ⟨ls.map (Clause.relabel f), hp.relabel hf, List.mem_map.2 ⟨[], hnil, rfl⟩, ?_⟩
-  intro c hc
-  obtain ⟨c₀, hc₀, rfl⟩ := List.mem_map.1 hc
-  rw [Clause.width_relabel hf]
-  exact hw c₀ hc₀
+  obtain ⟨ls', hp', -, hup, hdown⟩ := hp.exists_relabel_subclause f
+  obtain ⟨c', hc', hsub⟩ := hup [] hnil
+  have hnil' : c' = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
+    simpa [Clause.relabel] using hsub l hl
+  refine ⟨ls', hp', hnil' ▸ hc', fun d hd => ?_⟩
+  obtain ⟨c, hc, hd_sub⟩ := hdown d hd
+  have hle : d.width ≤ (c.relabel f).width :=
+    Finset.card_le_card fun l hl => List.mem_toFinset.2 (hd_sub l (List.mem_toFinset.1 hl))
+  have hrel : (c.relabel f).width ≤ c.width := by
+    simp only [Clause.width, Clause.relabel, List.toFinset_map]
+    exact Finset.card_image_le
+  exact (hle.trans hrel).trans (hw c hc)
 
 /-- Along an injective map `f`, a proof from `φ.relabel f` is a relabelled proof from `φ`. -/
 private theorem IsProof.exists_of_relabel {W : Type*} [DecidableEq W] {f : V → W}
@@ -358,20 +421,6 @@ theorem RefutableInSize.of_relabel {W : Type*} [DecidableEq W] {f : V → W}
   exact ⟨ls', h', hc, by simpa using hlen⟩
 
 /-! ### Restricting and lifting proofs -/
-
-/-- Helper: lines of `ls'` with literals in `c₁` and in `c₂` give a line of `ls'`, or a resolvent
-of two lines of `ls'` on `u`, with literals in `c₁.resolvent c₂ u`. -/
-private theorem exists_subset_resolvent {ls' : List (Clause V)} {c₁ c₂ c₁' c₂' : Clause V}
-    {u : V} (hc₁' : c₁' ∈ ls') (hc₂' : c₂' ∈ ls') (hsub₁ : ∀ l ∈ c₁', l ∈ c₁)
-    (hsub₂ : ∀ l ∈ c₂', l ∈ c₂) :
-    ∃ c', (c' ∈ ls' ∨ ∃ c₁' c₂', c₁' ∈ ls' ∧ c₂' ∈ ls' ∧ (u, true) ∈ c₁' ∧
-      (u, false) ∈ c₂' ∧ c' = c₁'.resolvent c₂' u) ∧ ∀ l ∈ c', l ∈ c₁.resolvent c₂ u := by
-  by_cases hu₁' : (u, true) ∈ c₁'
-  · by_cases hu₂' : (u, false) ∈ c₂'
-    · exact ⟨_, Or.inr ⟨c₁', c₂', hc₁', hc₂', hu₁', hu₂', rfl⟩,
-        Clause.resolvent_subset_resolvent hsub₁ hsub₂⟩
-    · exact ⟨c₂', Or.inl hc₂', Clause.subset_resolvent_right hsub₂ hu₂'⟩
-  · exact ⟨c₁', Or.inl hc₁', Clause.subset_resolvent_left hsub₁ hu₁'⟩
 
 /-- The lines of a proof from a formula with `v` fixed do not mention `v`. -/
 theorem IsProof.fst_ne_of_restrict {v : V} {b : Bool} (h : (φ.restrict v b).IsProof ls)
@@ -494,7 +543,29 @@ private theorem exists_chain_prefix {n : ℕ} (ext : Fin (n + 1) → V)
         omega
       · exact hw₀ c hc
 
-/-- **Unfolding an extension-variable start/step/stop chain.** Given `n ≥ 1`, an extension-variable
+private theorem exists_chain_zero (ext : Fin 1 → V) (item : Fin 0 → Option (Literal V))
+    (hstart : [(ext 0, true)] ∈ φ) (hstop : [(ext (Fin.last 0), false)] ∈ φ) :
+    ∃ ls : List (Clause V), φ.IsProof ls ∧ ls.length ≤ 3 ∧
+      (∀ c ∈ ls, c.width ≤ max 3 0) ∧ (List.finRange 0).filterMap item ∈ ls := by
+  let r : Clause V := Clause.resolvent [(ext 0, true)] [(ext 0, false)] (ext 0)
+  have hres : r = [] := by simp [r, Clause.resolvent]
+  have hmem : (List.finRange 0).filterMap item ∈ [r, [(ext 0, false)], [(ext 0, true)]] := by
+    rw [List.finRange_zero, List.filterMap_nil, ← hres]
+    exact List.mem_cons_self
+  refine ⟨[r, [(ext 0, false)], [(ext 0, true)]],
+    ((IsProof.nil.mem hstart).mem hstop).resolvent (ext 0)
+      (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      List.mem_cons_self List.mem_cons_self,
+    le_rfl, fun c hc => ?_, hmem⟩
+  rcases List.mem_cons.1 hc with rfl | hc
+  · rw [hres]
+    exact Nat.zero_le _
+  · rcases List.mem_cons.1 hc with rfl | hc
+    · exact (List.toFinset_card_le _).trans (by simp)
+    · rw [List.mem_singleton.1 hc]
+      exact (List.toFinset_card_le _).trans (by simp)
+
+/-- **Unfolding an extension-variable start/step/stop chain.** Given `n : ℕ`, an extension-variable
 family `ext : Fin (n + 1) → V`, and optional item literals `item : Fin n → Option (Literal V)`
 disjoint from `ext`, if `φ` contains the start clause `[(ext 0, true)]`, the stop clause
 `[(ext (Fin.last n), false)]`, and every step clause
@@ -502,7 +573,7 @@ disjoint from `ext`, if `φ` contains the start clause `[(ext 0, true)]`, the st
 proof of at most `2 * n + 3` lines, all of width at most `max 3 n`, deriving
 `(List.finRange n).filterMap item`. Resolving the final step clause with the stop clause first
 avoids overshooting width `n` on the last step. -/
-theorem IsProof.exists_chain {n : ℕ} (hn : 1 ≤ n) (ext : Fin (n + 1) → V)
+theorem IsProof.exists_chain {n : ℕ} (ext : Fin (n + 1) → V)
     (item : Fin n → Option (Literal V))
     (hdisj : ∀ k r l, item k = some l → l.1 ≠ ext r)
     (hstart : [(ext 0, true)] ∈ φ) (hstop : [(ext (Fin.last n), false)] ∈ φ)
@@ -510,6 +581,8 @@ theorem IsProof.exists_chain {n : ℕ} (hn : 1 ≤ n) (ext : Fin (n + 1) → V)
       ((ext k.castSucc, false) :: (item k).toList ++ [(ext k.succ, true)]) ∈ φ) :
     ∃ ls : List (Clause V), φ.IsProof ls ∧ ls.length ≤ 2 * n + 3 ∧
       (∀ c ∈ ls, c.width ≤ max 3 n) ∧ (List.finRange n).filterMap item ∈ ls := by
+  rcases eq_or_ne n 0 with rfl | hn0
+  · exact exists_chain_zero ext item hstart hstop
   obtain ⟨ls₀, hp₀, hlen₀, hw₀, hmem₀⟩ :=
     exists_chain_prefix ext item hdisj hstart hstep (n - 1) le_rfl
   let kLast : Fin n := ⟨n - 1, by omega⟩
