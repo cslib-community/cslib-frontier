@@ -36,6 +36,15 @@ local instance : Fact (Irreducible (polyOfBits ([true, true] ++ [true]))) := ⟨
   rw [polyOfBits_bits]
   exact (isIrreducibleCode_iff 7).mp (by decide)⟩
 
+private theorem decode_overWidth_zero :
+    fieldOfBits (modulusBasis [true, true]) [false, false, true] =
+      fieldOfBits (modulusBasis [true, true]) [] := by
+  apply (modulusBasis [true, true]).repr.injective
+  apply DFunLike.ext _ _
+  intro i
+  rw [repr_fieldOfBits, repr_fieldOfBits]
+  fin_cases i <;> rfl
+
 -- Interpolate at zero and the generator of GF(4). Horner returns zero at the node with a
 -- missing value and one at the over-width alias of zero.
 example :
@@ -59,12 +68,7 @@ example :
     rw [fieldOfBits_nil] at hmissing
     rw [fieldOfBits_evalCoefficientWords]
     exact hmissing
-  · have halias : fieldOfBits (modulusBasis [true, true]) [false, false, true] =
-        fieldOfBits (modulusBasis [true, true]) [] := by
-      rw [fieldOfBits_modulusBasis, fieldOfBits_nil]
-      change AdjoinRoot.mk _ (polyOfBits [false, false]) = 0
-      rw [show polyOfBits [false, false] = 0 from polyOfBits_replicate_false 2, map_zero]
-    have hone : fieldOfBits (modulusBasis [true, true]) [true] = 1 := by
+  · have hone : fieldOfBits (modulusBasis [true, true]) [true] = 1 := by
       rw [fieldOfBits_modulusBasis]
       change AdjoinRoot.mk _ (polyOfBits [true]) = 1
       rw [show polyOfBits [true] = 1 by
@@ -72,29 +76,29 @@ example :
     have hsupplied := heval 0
     change _ = fieldOfBits (modulusBasis [true, true]) [true] at hsupplied
     rw [hone] at hsupplied
-    rw [fieldOfBits_evalCoefficientWords, halias]
+    rw [fieldOfBits_evalCoefficientWords, decode_overWidth_zero]
     exact hsupplied
 
--- In GF(4) the same alphabet accepts the zero in slot 17 and rejects the one in slot 18.
+-- In GF(4) an over-width X² word in the alphabet is decoded as zero. It accepts zero in
+-- slot 17 and rejects X + 1 in slot 18, the value of the full residue of X².
 private theorem alphabetMembershipTerms_selects_slot :
     let decode := fieldOfBits (modulusBasis [true, true])
-    let x := fun i : ℕ => decode (if i = 18 then [true] else [])
+    let x := fun i : ℕ => decode (if i = 18 then [true, true] else [])
     let compare := fun i => MvPolynomial.eval x (polynomialOfTerms (modulusBasis [true, true])
-      (PCP.alphabetMembershipTerms [true, true] [[], [false, true]] i))
+      (PCP.alphabetMembershipTerms [true, true] [[false, false, true]] i))
     compare 17 = 0 ∧ compare 18 ≠ 0 := by
   intro decode x compare
   have hcompare := PCP.eval_polynomialOfTerms_alphabetMembershipTerms
-    [true, true] [[], [false, true]]
+    [true, true] [[false, false, true]]
   refine ⟨(hcompare 17 x).mpr ?_, fun h => ?_⟩
-  · exact List.mem_map.mpr ⟨[], List.mem_cons_self, rfl⟩
+  · exact List.mem_map.mpr ⟨[false, false, true], List.mem_cons_self, decode_overWidth_zero⟩
   obtain ⟨word, hword, hdec⟩ := List.mem_map.mp ((hcompare 18 x).mp h)
-  change decode word = decode [true] at hdec
+  have hw := List.mem_singleton.mp hword
+  subst word
+  change decode [false, false, true] = decode [true, true] at hdec
   have hcoord := congrArg (fun y => (modulusBasis [true, true]).repr y (0 : Fin 2)) hdec
   dsimp only [decode] at hcoord
   rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hword
-  rcases hword with rfl | rfl
-  · exact (by decide : ¬ _) hcoord
-  · exact (by decide : ¬ _) hcoord
+  exact (by decide : ¬ _) hcoord
 
 end CslibFrontierTests.PCPBinaryFieldPolynomial
