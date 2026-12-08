@@ -460,6 +460,57 @@ class RuleTests(unittest.TestCase):
             chains("theorem t : ComputableInPolyTime (fun p => let r := p.2; r.1) e e := sorry\n"
                    "theorem u : True := by\n  let r := p.2\n  exact r.1\n"), [])
 
+    def test_pipe_comma_detection_and_linear_worst_cases(self) -> None:
+        # `<|` chains ending at `,`/`;`/`)` must be detected, without false positives on single steps.
+        self.assertEqual(
+            chains("def f (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| Prod.snd <| p + q, 0)\n"),
+            ["Prod.fst (Prod.snd …)"],
+        )
+        self.assertEqual(
+            chains("def f (p q : (ℕ × ℕ) × ℕ) := let a := Prod.fst <| Prod.snd <| p + q; a\n"),
+            ["Prod.fst (Prod.snd …)"],
+        )
+        self.assertEqual(
+            chains("def f (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| Prod.snd <| p + q).1\n"),
+            ["(Prod.fst (Prod.snd …)).1"],
+        )
+        self.assertEqual(
+            chains("def a (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| p + q, 0)\n"
+                   "def b (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| p + q, 0).1\n"
+                   "def c (p q : (ℕ × ℕ) × ℕ) := Prod.fst <| Prod.snd p |> Prod.swap\n"
+                   "def d (p q : (ℕ × ℕ) × ℕ) := Prod.fst <| (Prod.snd <| p + q) |> Prod.swap\n"),
+            [],
+        )
+        # Nested `let ... := let ...; ... in ...`: inner dedented binding (`anchor=4`) expires
+        # at indent 3 even after an outer `let` (`anchor=2`) activates on the same line, while
+        # the outer `a` (`anchor=2`) stays live.
+        self.assertEqual(
+            chains("def f (p : (ℕ × ℕ) × ℕ) :=\n"
+                   "  let a := p.1\n"
+                   "  let c :=\n"
+                   "    let b := p.2; b in 0\n"
+                   "   b.1 + a.2\n"),
+            ["a.2 (via let a := ….1)"],
+        )
+        # Worst-case inputs for `_peel_prod_app`, `_let_alias_chains`, and `_is_accessor_body`
+        # complete quickly with exact results.
+        pipe_hits = c.chains("Prod.fst <| " * 1000 + "p + q , x")
+        self.assertEqual(len(pipe_hits), 1)
+        self.assertEqual(pipe_hits[0][0], 0)
+        self.assertEqual(c.chains("Prod.fst (" * 1000 + "p" + " + q)" * 1000), [])
+        let_src = (
+            "def f (p : ℕ × ℕ) :=\n"
+            + "".join(f"  let x{i} := p.1\n" for i in range(1000))
+            + "  x0.2\n"
+        )
+        self.assertEqual(chains(let_src), ["x0.2 (via let x0 := ….1)"])
+        self.assertFalse(c._is_accessor_body(":= " + ".1" * 2000 + "x"))
+        self.assertFalse(c._is_accessor_body(":= c" + ".1" * 2000 + "x"))
+        self.assertFalse(c._is_accessor_body(":= " + " " * 2000 + "!"))
+        self.assertFalse(c._is_accessor_body(":= .1.2.3"))
+        self.assertTrue(c._is_accessor_body(":= c" + ".1" * 2000))
+        self.assertTrue(c._is_accessor_body(":= fun c => (c.1.2)"))
+
 
 class RatchetTests(unittest.TestCase):
     def setUp(self) -> None:

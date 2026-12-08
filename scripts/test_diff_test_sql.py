@@ -184,6 +184,73 @@ class BagAndTranslationTests(unittest.TestCase):
             self.assertFalse(report.ok)
             self.assertTrue(any("batch:" in f or "invalidJson" in f for f in report.failures))
 
+    def test_malformed_json_shapes_rejected_cleanly(self) -> None:
+        # Strings and non-list/non-dict containers must never be iterated as rows or bag entries.
+        for bad_rows in (["ab"], "x", {}):
+            with self.subTest(bad_rows=bad_rows), self.assertRaises(ValueError):
+                dts.bag_from_json_rows(bad_rows, ["text", "text"])  # type: ignore[arg-type]
+        for bad_entries in ({}, [123], "bad"):
+            with self.subTest(bad_entries=bad_entries), self.assertRaises(ValueError):
+                dts.bag_from_json_bag_field(bad_entries, ["int"])  # type: ignore[arg-type]
+        for bad_tbl_rows in (["ab"], "ab"):
+            spec = {
+                "tables": [{
+                    "name": "t",
+                    "columns": [{"name": "a", "type": "text"}, {"name": "b", "type": "text"}],
+                    "rows": bad_tbl_rows,
+                }],
+                "query": {"op": "table", "name": "t"},
+            }
+            with self.subTest(bad_tbl_rows=bad_tbl_rows), self.assertRaises(ValueError):
+                dts.execute_sqlite(spec)
+
+        # `verify_one_result` returns clean errors for non-dict `simplified`, bad `equijoinSizes`,
+        # non-list `schema`, or non-dict top-level `out` instead of raising AttributeError/TypeError.
+        sample = dts.curated_cases()[0]
+        valid_base = {
+            "status": "ok",
+            "wellTyped": True,
+            "schema": [{"name": "a", "type": "int"}],
+            "rows": [[1]],
+            "bag": [{"row": [1], "count": 1}],
+            "simplified": {
+                "status": "ok",
+                "matchesRaw": True,
+                "changed": False,
+                "rows": [[1]],
+                "ast": sample.spec["query"],
+            },
+            "equijoinSizes": [],
+        }
+        malformed_outputs: list[tuple[str, object]] = [
+            ("non_dict_out", []),
+            ("non_bool_well_typed", {**valid_base, "wellTyped": 1}),
+            ("bad_schema", {**valid_base, "schema": "not-a-list"}),
+            ("simplified_list", {**valid_base, "simplified": []}),
+            ("equijoin_none", {**valid_base, "equijoinSizes": None}),
+            ("equijoin_int_item", {**valid_base, "equijoinSizes": [123]}),
+        ]
+        for label, bad_out in malformed_outputs:
+            with self.subTest(label=label):
+                _, _, err = dts.verify_one_result(sample, 0, bad_out)  # type: ignore[arg-type]
+                self.assertIsNotNone(err)
+
+        # `run_suite` boundary checks reject float `rowCount` and non-dict `simplified` cleanly.
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = Path(tmp) / "fake_boundary.py"
+            fake_bin.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "sys.stdin.read()\n"
+                "print(json.dumps({'status': 'ok', 'rowCount': 1.0, 'simplified': []}))\n",
+                encoding="utf-8",
+            )
+            fake_bin.chmod(0o755)
+            report = dts.run_suite(fake_bin, random_count=0, seed=1, use_batch=False)
+            self.assertFalse(report.ok)
+            self.assertTrue(any("rowCount 1.0" in f for f in report.failures))
+            self.assertTrue(any("simplifier changed evaluation" in f for f in report.failures))
+
 
 @unittest.skipUnless(dts.DEFAULT_SQL_EVAL.is_file(), "sql_eval binary not built")
 class LiveSqlEvalDifferentialTests(unittest.TestCase):

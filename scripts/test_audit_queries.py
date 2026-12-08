@@ -57,6 +57,12 @@ class HelperTests(unittest.TestCase):
         self.assertFalse(at("  rw [show a = b from "))
         self.assertFalse(at("  exact ⟨"))
         self.assertFalse(at("  refine foo ["))
+        # Linear-time scanning on long repeated tactic tokens (no regex backtracking).
+        self.assertFalse(at("unfold a " * 1000 + "x"))
+        self.assertTrue(at("unfold a " * 1000))
+        self.assertFalse(at("unfold a " * 1000 + "; "))
+        self.assertFalse(at("simp " * 1000 + "] ["))
+        self.assertFalse(at("rw [" + " " * 1000 + "x"))
 
     def test_attributes_and_keywords(self) -> None:
         keyword, attrs = aq.header_info(
@@ -68,6 +74,14 @@ class HelperTests(unittest.TestCase):
                          {"deprecated"})
         self.assertEqual(aq.header_info("noncomputable instance")[0], "instance")
         self.assertEqual(aq.attribute_names("scoped simp, simps!"), {"simp", "simps"})
+        self.assertEqual(aq.attribute_names("scoped[MyNS] simp"), {"simp"})
+        self.assertEqual(aq.attribute_names("scoped [MyNS.Sub] simps!"), {"simps"})
+        self.assertEqual(aq.attribute_names("local[MyNS] simp, local [Other] ext"), set())
+        self.assertEqual(aq.attribute_names("scoped[MyNS]"), set())
+        self.assertEqual(aq.attribute_names("scoped_attr"), {"scoped_attr"})
+        self.assertEqual(
+            aq.attribute_names("scoped[MyNS] simp [foo, bar], local[Other] aesop"), {"simp"}
+        )
         # Unbalanced closing brackets must not drive depth negative and swallow later commas.
         self.assertEqual(aq.split_top_level("foo), bar, (a, b), baz"),
                          ["foo)", "bar", "(a, b)", "baz"])

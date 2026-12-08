@@ -60,11 +60,12 @@ NOTATION_COMMAND = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)?(?:(?:scoped|local)\s+)?"
     r"(?:notation3?|infixl?|infixr|prefix|postfix|macro|macro_rules|syntax|elab|elab_rules)\b",
     re.M)
-UNFOLD_TACTIC = re.compile(r"\b(?:unfold|delta|unfold_let)\b(?:\s+[^\s;⟨(\[\],]+)*\s+$")
-REWRITE_HEAD = re.compile(
+_UNFOLD_KEYWORD = re.compile(r"\b(?:unfold|delta|unfold_let)\b(?=\s)")
+_REWRITE_HEAD_KW = re.compile(
     r"\b(?:simp|simp_all|dsimp|simp_rw|rw|rwa|rewrite|erw|nth_rewrite|nth_rw|simpa|simp_arith|"
-    r"field_simp|norm_num|grind|unfold)\b[^\[\]\n]*$")
-LIST_ELEMENT = re.compile(r"\s*(?:←|<-)?\s*")
+    r"field_simp|norm_num|grind|unfold)\b")
+LIST_ELEMENT = re.compile(r"\s*(?:(?:←|<-)\s*)?")
+_ATTR_SCOPE = re.compile(r"^(local|scoped)(?:\s*\[[^\]]*\])?(?=\s|$)\s*")
 
 
 # --- Pure helpers (unit-tested in scripts/test_audit_queries.py) --------------------------------
@@ -103,11 +104,22 @@ def utf16_index(line: str, column: int) -> int:
     return len(line)
 
 
+def _has_unfold_head(before: str) -> bool:
+    """Whether `before` ends with `unfold`/`delta`/`unfold_let` followed by arguments and space,
+    checked in linear time without regex backtracking."""
+    if not before or not before[-1].isspace():
+        return False
+    i = len(before) - 1
+    while i >= 0 and before[i] not in ";⟨([],":
+        i -= 1
+    return _UNFOLD_KEYWORD.search(before, i + 1) is not None
+
+
 def unfolds_at(lines: list[str], line: int, index: int) -> bool:
     """Whether the identifier at `lines[line][index]` (masked code) is an argument of `unfold` or
     `delta`, or an element of the lemma list of a rewriting or simplifying tactic."""
     before = lines[line][:index]
-    if UNFOLD_TACTIC.search(before):
+    if _has_unfold_head(before):
         return True
     text = "\n".join(lines[max(0, line - 8):line] + [before])
     depth, element = 0, None
@@ -122,7 +134,8 @@ def unfolds_at(lines: list[str], line: int, index: int) -> bool:
             if char != "[" or not LIST_ELEMENT.fullmatch(text[i + 1:] if element is None
                                                           else element):
                 return False
-            return REWRITE_HEAD.search(text[text.rfind("\n", 0, i) + 1:i]) is not None
+            head_start = max(text.rfind("\n", 0, i), text.rfind("[", 0, i), text.rfind("]", 0, i))
+            return _REWRITE_HEAD_KW.search(text, head_start + 1, i) is not None
         elif char == "," and not depth and element is None:
             element = text[i + 1:]
             if not LIST_ELEMENT.fullmatch(element):
@@ -148,11 +161,13 @@ def attribute_names(attrs: str) -> set[str]:
     """Attribute names in the body of `@[…]` or `attribute […]`, without `local` ones."""
     names = set()
     for item in split_top_level(attrs):
+        if m := _ATTR_SCOPE.match(item):
+            if m[1] == "local":
+                continue
+            item = item[m.end():]
+            if not item:
+                continue
         words = item.split()
-        if words[0] == "local":
-            continue
-        if words[0] == "scoped" and len(words) > 1:
-            words = words[1:]
         names.add(words[0].rstrip("!?"))
     return names
 
