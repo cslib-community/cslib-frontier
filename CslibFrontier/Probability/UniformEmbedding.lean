@@ -12,10 +12,10 @@ public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.DescFactorial
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -407,17 +407,14 @@ theorem uniform_embedding_sameBin_le {t m e : ℕ} (ht : 1 ≤ t) (htm : t ≤ 2
     rw [Set.mem_iUnion₂]
     refine ⟨⟨(emb i0).val / 2 ^ e, div_two_pow_lt_sub he (emb i0)⟩, Finset.mem_univ _, fun i => ?_⟩
     exact (mem_dyadicBinFinset_iff he _ (emb i)).mpr (hemb i)
-  let μ := (PMF.uniformOfFintype (Fin t ↪ Fin (2 ^ m))).toOuterMeasure
-  have hm1 := (MeasureTheory.measure_mono (μ := μ) hsub).trans
-    (MeasureTheory.measure_biUnion_finset_le (μ := μ) Finset.univ EvQ)
-  have hmeas := (ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun _ _ =>
-    toOuterMeasure_ne_top _ _) hm1).trans_eq
-    (ENNReal.toReal_sum fun _ _ => toOuterMeasure_ne_top _ _)
+  let p := PMF.uniformOfFintype (Fin t ↪ Fin (2 ^ m))
+  have hmeas := (PMF.toOuterMeasure_toReal_mono p hsub).trans
+    (PMF.toOuterMeasure_toReal_biUnion_finset_le p Finset.univ EvQ)
   have hq_le (q : Fin (2 ^ (m - e))) :
-      (μ (EvQ q)).toReal ≤ ((2 ^ e : ℝ) / (2 ^ m : ℝ)) ^ t := by
+      (p.toOuterMeasure (EvQ q)).toReal ≤ ((2 ^ e : ℝ) / (2 ^ m : ℝ)) ^ t := by
     have hp := prob_uniformOfFintype_embedding_forall_mem_le (T := Fin t) (α := Fin (2 ^ m))
       (by simpa) (dyadicBinFinset he q)
-    simpa only [μ, EvQ, card_dyadicBinFinset, Fintype.card_fin, Nat.cast_pow,
+    simpa only [p, EvQ, card_dyadicBinFinset, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat] using hp
   refine hmeas.trans ((Finset.sum_le_sum fun q _ => hq_le q).trans_eq ?_)
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]

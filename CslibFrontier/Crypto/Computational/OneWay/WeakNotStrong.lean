@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -121,12 +122,8 @@ theorem succProbability_inversionGame_succ_le (f : List Bool → List Bool) (adv
         exact PMF.coe_le_one _ _
       · rw [beq_false_of_ne hz]
         simp
-  have hfin : 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true ≠ ∞ :=
-    ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨by simp, hfin⟩) h
-  rw [ENNReal.toReal_add (by simp) hfin, ENNReal.toReal_mul,
-    ENNReal.toReal_inv] at hreal
-  simpa [Game.coe_succProbability] using hreal
+  ennreal_to_real at h
+  simpa [Game.coe_succProbability] using h
 
 /-- Returning the challenge inverts `easyHalf f` with probability at least one half at every
 positive length. -/

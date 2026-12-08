@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Fiat–Shamir signatures
@@ -412,16 +413,13 @@ theorem succProbability_eufCmaGame_le_fork_of_closeTo [Nonempty T] [Nonempty Z] 
               fun ((_, outcome), _) => outcome.won) true + err₂) + err₁ :=
         add_le_add_left hsim err₁
       _ = _ := by rw [add_assoc, add_comm err₂ err₁]
-  have herr₁ : err₁ ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  have herr₂ : err₂ ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  have herr : err₁ + err₂ ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨herr₁, herr₂⟩
   have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first (signer hashPoint)
     (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
-    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2) herr hA'
+    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2) (by finiteness) hA'
     hfork hsucc
-  simp only [ENNReal.toReal_add herr₁ herr₂, err₁, err₂, Game.succProbability,
-    ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-    ENNReal.coe_toReal] at h ⊢
+  dsimp only [err₁, err₂] at h
+  ennreal_to_real at h
+  rw [Game.coe_succProbability]
   push_cast at h ⊢
   linarith
 

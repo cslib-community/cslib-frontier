@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -429,10 +430,8 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
       2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by
     calc (μ.toOuterMeasure (⋃ i : α, bad i)).toReal
         ≤ ∑ i : α, (μ.toOuterMeasure (bad i)).toReal := by
-          rw [← ENNReal.toReal_sum fun i _ => toOuterMeasure_ne_top μ (bad i)]
-          exact ENNReal.toReal_mono
-            (ENNReal.sum_ne_top.2 fun i _ => toOuterMeasure_ne_top μ (bad i))
-            (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure bad)
+          simpa only [Finset.mem_univ, Set.iUnion_true] using
+            toOuterMeasure_toReal_biUnion_finset_le μ Finset.univ bad
       _ ≤ ∑ _i : α, 2 * Real.exp (-2 * (k : ℝ) * δ ^ 2) :=
           sum_le_sum fun i _ => hbad_each i
       _ = 2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by

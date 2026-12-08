@@ -28,6 +28,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -1726,11 +1727,8 @@ private theorem succProbability_lhsRealBody_le_clean (P : DecodablePairingGroupF
   have hbadReal : ((ProbOracleComp.runWith (lhsRealOracle P desc d m idLen gs sk) prog
       (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true}).toReal ≤
       ((Q.choose 2 : ℕ) : ℝ) / 2 ^ idLen := by
-    have hle := ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))) hbad
-    simpa only [gs, pk, prog, lhsRealInit, Nat.mul_zero, Nat.zero_add, ENNReal.toReal_mul,
-      ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-      div_eq_mul_inv] using hle
+    ennreal_to_real at hbad
+    simpa only [gs, pk, prog, lhsRealInit, Nat.mul_zero, Nat.zero_add, div_eq_mul_inv] using hbad
   have hnoCollEq :
       (ProbOracleComp.runWith (lhsRealOracle P desc d m idLen gs sk) prog
           (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true} =
