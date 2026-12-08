@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Distinguishing environment and PPT certificate for the UC signature converse
@@ -262,19 +263,12 @@ private theorem isOraclePPTOn_envRun {forger : Forger}
         (OracleComp.interpret (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
           (envSignWord a.1.replyBound)) (forger a.1.secParam a.2)).run []) := by
-  have hGrowth : PolyBounded (fun p : (EnvParam × List Bool) × List Bool =>
-      (encProd (encProd encEnvParam encBits) encBits p).length) (fun p => 2 * p.2.length + 2) := by
-    have hlen : ComputableInPolyTime (fun p : (EnvParam × List Bool) × List Bool => p.2.length)
-        (encProd (encProd encEnvParam encBits) encBits) encUnary := by polytime
-    exact ((PolyBounded.const 2).mul (by
-      simpa only [encUnary_apply, List.length_replicate] using hlen.polyBounded_length)).add
-      (PolyBounded.const 2)
   refine IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     (stateEncoding := encList encBits) (operationEncoding := encFinite Unit)
     (prepare := fun a : EnvParam × List Bool => (a.1.secParam, a.2))
     (initial := fun _ => ([] : List (List Bool))) (growth := fun _ w => 2 * w.length + 2)
     hforger.on (by polytime) isOraclePPTOn_envSignWord (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) hGrowth fun _ _ _ _ _ hres => ⟨trivial, ?_⟩
+    (fun _ _ => True) (fun _ => trivial) (by growth_poly) fun _ _ _ _ _ hres => ⟨trivial, ?_⟩
   simp only [envSignWord, OracleComp.mem_supportWith_bind_iff] at hres
   obtain ⟨_, _, _, _, _, _, hpure⟩ := hres
   obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure

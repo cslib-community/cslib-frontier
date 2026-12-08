@@ -1214,13 +1214,11 @@ theorem refutableInDegree_two_subsetSumPoly_one_of_lt_zero [Fintype ι]
     Finset.univ.toList.map fun i => (c, X i)
   refine RefutableInDegree.of_list L (fun p hp => ?_) sqs (fun p hp => ?_) (fun p hp => ?_) ?_
   · rcases List.mem_cons.1 hp with rfl | hp
-    · refine ⟨by simp, (totalDegree_mul _ _).trans ?_⟩
-      rw [totalDegree_C, zero_add]
-      exact (totalDegree_subsetSumPoly_le _ _).trans (by omega)
+    · exact ⟨by simp,
+        (totalDegree_C_mul_le _ _).trans ((totalDegree_subsetSumPoly_le _ _).trans (by omega))⟩
     · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
-      refine ⟨List.mem_append_right _ (boolAxiom_mem_boolAxioms i), (totalDegree_mul _ _).trans ?_⟩
-      rw [totalDegree_C, zero_add]
-      exact totalDegree_boolAxiom_le i
+      exact ⟨List.mem_append_right _ (boolAxiom_mem_boolAxioms i),
+        (totalDegree_C_mul_le _ _).trans (totalDegree_boolAxiom_le i)⟩
   · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
     exact hc.le
   · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
@@ -1418,12 +1416,10 @@ private lemma exists_normalized_descPochhammer_certificate [Fintype ι]
     exists_boolAxiom_linComb_descPochhammer_sub (ι := ι) (F := F) hp m
   refine ⟨c, C c * q, fun i => C c * b i, hc, ?_, ?_, ?_⟩
   · rw [mul_assoc]
-    exact (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]
-      exact hqdeg.trans (Nat.le_mul_of_pos_left m (by omega)))
+    exact (totalDegree_C_mul_le _ _).trans (hqdeg.trans (Nat.le_mul_of_pos_left m (by omega)))
   · intro i
     rw [mul_assoc]
-    exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hbdeg i)
+    exact (totalDegree_C_mul_le _ _).trans (hbdeg i)
   · simp only [mul_assoc, ← Finset.mul_sum, map_mul, hq, ← Finset.prod_pow, ← hb]
     linear_combination C_inv_neg_mul_C (ι := ι) hneg.ne
 
@@ -1774,8 +1770,7 @@ private theorem Psatz.refutableInDegree_one_subsetSumPoly_one_of_lt_zero [Fintyp
     (fun _ => C c) (fun _ => subsetSumPoly (fun _ : ι => (1 : F)) r)
     (fun i => ⟨{X i}, c, 1⟩)
     (fun _ => Set.mem_insert _ _)
-    (fun _ => (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]; exact totalDegree_subsetSumPoly_le _ _))
+    (fun _ => (totalDegree_C_mul_le _ _).trans (totalDegree_subsetSumPoly_le _ _))
     (fun i => by simp [Psatz.X_mem_boxIneqs])
     (fun _ => hc.le)
     (fun i => by simp [Psatz.Summand.degree_def, totalDegree_X])

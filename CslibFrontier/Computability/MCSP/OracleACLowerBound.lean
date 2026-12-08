@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.NNRat.BigOperators
 
@@ -335,11 +336,10 @@ private theorem dens_filter_not_shallow_query_le (hn : 4 ≤ n) (hn0 : n ≠ 0) 
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, Shallow, heq]
     omega
   have hbase : 2 * Real.exp 1 ^ 2 / ((n ^ 2 : ℕ) * (n ^ 2 : ℕ)) ≤ 1 / 2 := by
-    have hs' : (16 : ℝ) ≤ (n ^ 2 : ℕ) := by exact_mod_cast hs
     have he := Real.exp_one_lt_d9
     have he0 := Real.exp_pos 1
     rw [div_le_iff₀ (by positivity)]
-    nlinarith
+    cast_nlinarith
   refine (pow_le_pow_left₀ (by positivity) hbase _).trans ?_
   rw [div_pow, one_pow]
   exact div_le_div_of_nonneg_right (by norm_num) (by positivity)
@@ -855,11 +855,9 @@ private theorem exists_rounds_shallowUpTo {g d : ℕ}
       hμbig)
   -- few gates are deep with probability at most `3 / 8`
   have hdeep' : (#{k | P.depthsWith cost k ≤ d} : ℝ) * (3 / 2 ^ n ^ 2) ≤ 3 / 8 := by
-    have h : (8 : ℝ) * #{k | P.depthsWith cost k ≤ d} ≤ 2 ^ n ^ 2 := by
-      exact_mod_cast (Nat.mul_le_mul_left 8
-        ((card_le_univ _).trans_eq (Fintype.card_fin _))).trans hsize
     rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
-    linarith
+    cast_linarith [show 8 * #{k | P.depthsWith cost k ≤ d} ≤ 2 ^ n ^ 2 from
+      (Nat.mul_le_mul_left 8 ((card_le_univ _).trans_eq (Fintype.card_fin _))).trans hsize]
   -- some choice of rounds avoids both events
   obtain ⟨cs, hgood, hmany⟩ : ∃ cs : Fin T → Fin K → BinaryField n,
       ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs)) ∧
@@ -875,9 +873,8 @@ private theorem exists_rounds_shallowUpTo {g d : ℕ}
       by_cases hg : ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs))
       · exact Or.inr ⟨mem_univ _, h cs hg⟩
       · exact Or.inl ⟨mem_univ _, hg⟩
-    have h1 := NNRat.cast_le (K := ℝ).2 ((dens_le_dens hcover).trans (dens_union_le _ _))
-    rw [dens_univ, NNRat.cast_one, NNRat.cast_add] at h1
-    linarith [hdeep.trans hdeep']
+    cast_linarith [dens_univ.symm.le.trans ((dens_le_dens hcover).trans (dens_union_le _ _)),
+      hdeep.trans hdeep']
   refine ⟨b, List.ofFn cs, by simpa using hTn, hgood, ?_⟩
   have : ((n ^ 6888 : ℕ) : ℝ) ≤ 2 * #(polynomialRestrictions hn0 b (List.ofFn cs)).free := by
     linarith

@@ -13,9 +13,7 @@ import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Lagrange interpolation, and interpolation in the exponent, in polynomial time
@@ -187,14 +185,8 @@ theorem computableInPolyTime_lagrangeWeightNat {α : Type} {input : α ↪ List 
     (hd.prod (hj.prod hx)) hnodes (.const 1) ?_
     (growth := fun a => (encNat (F.order (d a))).length)
     hq.polyBounded_length ?_
-  · let E := encProd (encProd (encProd F.encDesc (encProd encNat encNat)) encNat) encNat
-    have hq' : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => F.order p.1.1.1) E
-        encNat := F.computableInPolyTime_order.comp (by fun_prop)
-    exact ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.binary_mod' (by fun_prop) hq')
-        (ComputableInPolyTime.binary_mod' (by fun_prop) hq'))
-      (by fun_prop) (ComputableInPolyTime.binary_mod' (by fun_prop) hq')
+  · have _ := F.computableInPolyTime_order
+    realize_ppt
   · intro a state value _
     split_ifs
     · exact Nat.le_add_right _ _

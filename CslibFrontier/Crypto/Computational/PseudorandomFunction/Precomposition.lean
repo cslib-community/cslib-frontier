@@ -313,6 +313,27 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
     exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
 
+/-- The collision reductions require positive width on every admitted word. -/
+@[expose] def positiveBlockDomain (width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    (n : ℕ) (word : List Bool) : Bool :=
+  decide (0 < width n) && valid n word
+
+/-- Guard a polynomial-time word domain by positive block width. -/
+theorem computableInPolyTime_positiveBlockDomain
+    {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
+    (hIn : ComputableInPolyTime width encUnary encUnary)
+    (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
+      (encProd encUnary encBits) encBool) :
+    ComputableInPolyTime (fun p : ℕ × List Bool => positiveBlockDomain width valid p.1 p.2)
+      (encProd encUnary encBits) encBool :=
+  ((ComputableInPolyTime.const 0).unary_lt' (hIn.comp (.fst _ _))).bool_and' hValid
+
+/-- An accepted word has positive block width and lies in the original domain. -/
+theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
+    {n : ℕ} {word : List Bool} (h : positiveBlockDomain width valid n word = true) :
+    0 < width n ∧ valid n word = true :=
+  ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp h).1, (Bool.and_eq_true_iff.mp h).2⟩
+
 /-- Test whether the bit length fits the block limit. At width zero all words are rejected. -/
 @[expose] def boundedBitWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
     (word : List Bool) : Bool :=

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
-import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 
 /-!
 # Security of encrypted CBC
@@ -34,29 +33,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid computableInPolyTime_boundedBlockWordValid)
 open scoped NNReal
-
-private theorem multiQueryGame_ecbcDigest {F : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length → (F key query).length = key.length)
-    (ℓ : ℕ → ℕ) (guess : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ) :
-    UHF.multiQueryGame pure (fun k _ => boundedBlockWordValid id ℓ k)
-      (PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F)) guess n =
-    UHF.multiQueryGame pure (fun _ d => boundedBlockWordValid id ℓ d)
-      (fun _ d (key : BitString d) => cbcMacFamily F (List.ofFn key)) guess n := by
-  refine UHF.multiQueryGame_congr ?_ ?_
-  · intro d hd
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
-    subst d
-    rfl
-  · intro d hd key left right _ _
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
-    subst d
-    constructor
-    · intro h
-      have hleft := (length_cbcMacFamily hlen (List.ofFn key) left).trans List.length_ofFn
-      have hright := (length_cbcMacFamily hlen (List.ofFn key) right).trans List.length_ofFn
-      exact BitString.ofList_injOn _ hleft hright h
-    · intro h
-      simp only [PRF.hashThenPRFWordHash, h]
 
 /-- Theorem 6.6 of [BonehShoup2023], v0.6, §6.5.1.1, printed p. 234, in the word model.
 With independent uniform `n`-bit keys, ECBC from a length-preserving PRF is indistinguishable
@@ -91,7 +67,10 @@ theorem PseudorandomFunction.ecbc_indistinguishable
   refine negligible_of_le (hOuter.add hCBC) fun n => ?_
   have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
     (length_cbcMacFamily hF.length_eq key msg).trans hk
-  simpa only [Pi.add_apply, multiQueryGame_ecbcDigest hF.length_eq] using
+  simpa only [Pi.add_apply, id_eq,
+    PRF.multiQueryGame_hashThenPRFWordHash_eq (keyLen := id) (inLen := id)
+      (H := fun _ => cbcMacFamily F) (valid := boundedBlockWordValid id ℓ) _ n
+      (fun key msg hk _ => hDigestWidth key msg hk)] using
     PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) (inLen := id) (outLen := id)
       (boundedBlockWordValid id ℓ)
       (fun _ => cbcMacFamily F) F n
@@ -134,7 +113,9 @@ theorem PRF.advantage_ecbc_le
     (fun key hashKey msg hk hh _ =>
       hk ▸ (hlen key _ ((hDigestWidth hashKey msg hh).trans hk.symm)).le) A).trans
     (add_le_add le_rfl ?_)
-  rw [multiQueryGame_ecbcDigest hlen]
+  rw [PRF.multiQueryGame_hashThenPRFWordHash_eq (keyLen := id) (inLen := id)
+      (H := fun _ => cbcMacFamily F) (valid := boundedBlockWordValid id ℓ) _ n
+      (fun key msg hk _ => hDigestWidth key msg hk)]
   exact UHF.succProbability_multiQueryGame_cbcMac_le hlen ℓ Q _ (n := n)
     (fun _ => PRF.length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)
 

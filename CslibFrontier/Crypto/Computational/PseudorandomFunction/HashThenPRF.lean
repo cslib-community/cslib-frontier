@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -373,6 +374,48 @@ The public setup supplies the key and digest widths. -/
     (H : ℕ → List Bool → List Bool → List Bool) (n d : ℕ)
     (key : BitString (keyLen d)) (msg : List Bool) : BitString (inLen d) :=
   BitString.ofList (inLen d) (H n (List.ofFn key) msg)
+
+/-- Encoding exact-width word digests as bit strings preserves the batch collision game.
+Only digests of valid messages need the specified width. -/
+theorem multiQueryGame_hashThenPRFWordHash_eq {keyLen inLen : ℕ → ℕ}
+    {valid : ℕ → List Bool → Bool} {H : ℕ → List Bool → List Bool → List Bool}
+    (guess : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ)
+    (hwidth : ∀ key msg, key.length = keyLen n → valid n msg = true →
+      (H n key msg).length = inLen n) :
+    UHF.multiQueryGame pure (fun k _ => valid k) (hashThenPRFWordHash keyLen inLen H) guess n =
+    UHF.multiQueryGame pure (fun _ d => valid d)
+      (fun k d (key : BitString (keyLen d)) msg => H k (List.ofFn key) msg) guess n := by
+  refine UHF.multiQueryGame_congr ?_ ?_
+  · intro d hd
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
+    rfl
+  · intro d hd key m m' hm hm'
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
+    constructor
+    · intro h
+      have hleft := hwidth (List.ofFn key) m List.length_ofFn hm
+      have hright := hwidth (List.ofFn key) m' List.length_ofFn hm'
+      exact BitString.ofList_injOn _ hleft hright h
+    · exact congrArg (BitString.ofList (inLen n))
+
+/-- Exact-width encoding preserves computational single-pair UHF security. -/
+theorem isComputationalUHF_hashThenPRFWordHash_iff {keyLen inLen : ℕ → ℕ}
+    {valid : ℕ → List Bool → Bool} {H : ℕ → List Bool → List Bool → List Bool}
+    (hwidth : ∀ n key msg, key.length = keyLen n → valid n msg = true →
+      (H n key msg).length = inLen n) :
+    UHF.IsComputationalUHF encUnary encBits pure (fun k _ => valid k)
+        (hashThenPRFWordHash keyLen inLen H) ↔
+      UHF.IsComputationalUHF encUnary encBits pure (fun _ d => valid d)
+        (fun k d (key : BitString (keyLen d)) msg => H k (List.ofFn key) msg) := by
+  have hGame (guess : ℕ × ℕ → ProbComp (UHF.CollisionGuess (List Bool))) (n : ℕ) :
+      UHF.collisionGame pure (fun k _ => valid k) (hashThenPRFWordHash keyLen inLen H) guess n =
+      UHF.collisionGame pure (fun _ d => valid d)
+        (fun k d (key : BitString (keyLen d)) msg => H k (List.ofFn key) msg) guess n := by
+    rw [← UHF.multiQueryGame_collisionPairToBatch, ← UHF.multiQueryGame_collisionPairToBatch]
+    exact multiQueryGame_hashThenPRFWordHash_eq _ n (hwidth n)
+  simp only [UHF.IsComputationalUHF, funext₂ hGame]
 
 /-- For any hash width schedule matching `inLen n` on valid queries and any fixed oracle table
 `T : BitString (inLen n) → BitString (outLen n)`, running `hashThenPRFWordReduction` against

@@ -126,9 +126,6 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
   obtain ⟨L, hL⟩ : ∃ L, Nat.log 2 N = L := ⟨_, rfl⟩
   have hLN : L < N := hL ▸ Nat.log_lt_self 2 (by omega)
   have hLpos : 1 ≤ L := hL ▸ Nat.le_log_of_pow_le one_lt_two (by omega)
-  have hfitN : Fits w N := hfit.of_le (by omega)
-  have h2 : Fits w 2 := hfit.of_le (by omega)
-  have h1 : Fits w 1 := hfit.of_le (by omega)
   let Good (b : ℕ) : Prop := ∃ c, 2 ≤ c ∧ c < b ∧ Nat.nthRoot c N ^ c = N
   let P (j : ℕ) (y : Data 14) : Prop := y.regs n = N ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
     y.regs lim = L + 1 ∧ 2 ≤ j ∧
@@ -141,14 +138,11 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
     obtain ⟨b, hb⟩ : ∃ b, y.regs k = b := ⟨_, rfl⟩
     have hkL' : b ≤ L := by rw [hb] at hlt; omega
     rw [hb] at hk2 hyf
-    have hbfit : Fits w b := hfitN.of_le (by omega)
     set a := Nat.nthRoot b N
     have hb0 : b ≠ 0 := by omega
     have hale : a ^ b ≤ N := Nat.pow_nthRoot_le_iff.mpr (Or.inl hb0)
     have ha1 : 1 ≤ a := (Nat.le_nthRoot_iff hb0).mpr (by rw [one_pow]; omega)
     have haN : a ≤ N := (Nat.le_self_pow hb0 a).trans hale
-    have hprod_le : N * a ≤ N * N + 2 * N + 2 :=
-      (Nat.mul_le_mul_left N haN).trans (by omega)
     have hgood : Good (b + 1) ↔ Good b ∨ a ^ b = N := by
       constructor
       · rintro ⟨c, hc2, hcb, hc⟩
@@ -161,11 +155,11 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
     apply WP.exists_execWithin
     unfold body
     wram_call (NatNthRoot.exec (w := w)) renamed rootMap_injective
-      [hb, hyn, show 1 ≤ b by omega, hbfit, hfit]
+      [hb, hyn, show 1 ≤ b by omega, hfit]
       with y₁ ⟨⟨hy₁lo, hy₁n, hy₁k, hy₁o, hy₁t, hy₁m⟩, hout₁⟩
     wram_simp [hb, hyn] at hy₁lo hy₁n hy₁k hy₁o hy₁t
     wram_call (NatNthRoot.CapPow.exec (w := w)) renamed
-      [hy₁lo, hy₁k, hy₁n, ha1, h1, hbfit, hfit.of_le hprod_le]
+      [hy₁lo, hy₁k, hy₁n, ha1]
       with y₂ ⟨⟨-, hpeq, -, hy₂k, hy₂n, hy₂o, hy₂m⟩, hout₂⟩
     wram_simp [hy₁lo, hy₁k, hy₁n] at hpeq hy₂k hy₂n hy₂o
     have hy₂p : y₂.regs p = a ^ b := hpeq hale
@@ -179,8 +173,7 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
       { wram_simp [P, hT₀, hy₁k, hy₂n, hy₂o, hy₂t, hy₂l, hy₂f, hy₂m', hb, hyn, hgood]
         simp [hc]; omega }
   wram_exec [program, hN]
-  wram_call (NatLog.exec (w := w)) renamed
-    [hL, h2, hfitN, hfitN.of_le (by omega : L + 1 ≤ N)]
+  wram_call (NatLog.exec (w := w)) renamed [hL]
     with y₁ ⟨⟨hy₁r, hy₁m, hy₁o, hy₁t⟩, hout₁⟩
   wram_simp [hL] at hy₁r hy₁o hy₁t
   have hy₁n : y₁.regs n = N := by regs_frame

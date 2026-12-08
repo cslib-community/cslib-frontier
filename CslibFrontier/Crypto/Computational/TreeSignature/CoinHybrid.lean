@@ -656,13 +656,11 @@ theorem length_le_of_mem_support_signAtO {path sk msg σ : List Bool} {u K L : �
     σ.length ≤ sigBound cs ds cB dB K L := by
   obtain ⟨coins, hcoins, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
   have hlen := (length_le_of_mem_support_coinRequest hcoins).trans (hsb sk u msg)
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hlen
   refine (hsg sk u msg coins).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left ?_ ds))
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
   have hpow : cB * (2 * sk.length + 1 + (2 * u + 1 + msg.length) + 1) ^ dB ≤
       cB * (2 * K + L + 5) ^ dB :=
     Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (by omega) dB)
-  omega
+  enc_len at hlen ⊢
 
 variable (hdepth : ComputableInPolyTime depth encUnary encUnary)
 
@@ -759,10 +757,9 @@ private theorem isOraclePPTOn_chain :
     hsize.polyBounded ?_
   rintro a i ⟨path, key, certs⟩ hi ⟨hpath, hpk, hsk, hlen, hcerts⟩
   have hlist := length_encList_le (encProd encBits encBits) certs
-    (b := 2 * K a + 1 + B a) fun e he => by
-    obtain ⟨h1, h2⟩ := hcerts e he; simp only [length_encProd, encBits_apply, K, B]; omega
+    (b := 2 * K a + 1 + B a) fun e he =>
+      match hcerts e he with | ⟨_, _⟩ => by enc_len [K, B]
   have hmul := Nat.mul_le_mul_right (2 * (2 * K a + 1 + B a) + 1) (hi.trans (Nat.sub_le _ _))
-  dsimp only at hpath hlen
   enc_len [encCertState_apply, hpath, hlen, K, B] at hpk hsk hlist hmul ⊢
 
 omit hkg hkb hsg hsb hdepth in
@@ -834,13 +831,11 @@ private theorem isOraclePPTOn_signO_aux :
       dsimp only at hsk hlen hcerts hσ'
       let K3 := 3 * savedCoinBudget ck dk cb db p.1
       have hlist := length_encList_le (encProd encBits encBits) certs
-        (b := 2 * K3 + 1 + sigBound cs ds cB dB K3 K3) fun e he => by
-        obtain ⟨h1, h2⟩ := hcerts e he; simp only [length_encProd, encBits_apply, K3]; omega
+        (b := 2 * K3 + 1 + sigBound cs ds cB dB K3 K3) fun e he =>
+          match hcerts e he with | ⟨_, _⟩ => by enc_len [K3]
       have hmul := Nat.mul_le_mul_right (2 * (2 * K3 + 1 + sigBound cs ds cB dB K3 K3) + 1)
         (Nat.sub_le (depth p.1) 1)
-      simp only [encodeSignature, length_encProd, encBits_apply, sigWordBound, hleafLen, hlen, K3]
-        at hsk hlist hmul ⊢
-      omega
+      enc_len [encodeSignature, sigWordBound, hleafLen, hlen, K3] at hsk hlist hmul ⊢
     · rw [OracleComp.eq_of_mem_supportWith_pure hsig]
       exact Nat.zero_le _
 
@@ -876,7 +871,7 @@ private theorem isOraclePPTOn_simulateTreeGame_aux {adversary : Forger}
       dsimp only at hsigLen
       refine ⟨trivial, by change sig.length ≤ _; omega, ?_⟩
       change (encList encBits (request.2 :: queried)).length ≤ _
-      simp only [encList_cons, List.length_append, length_delimit, encBits_apply]; omega
+      enc_len
   have := computableInPolyTime_verify (S := S) (depth := depth) hdepth
   realize_ppt [simulateTreeGame]
 

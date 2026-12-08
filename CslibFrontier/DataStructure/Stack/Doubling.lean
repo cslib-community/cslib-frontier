@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Memory.Alloc
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.DataStructure.Memory.Field
 public import CslibFrontier.DataStructure.Stack.Spec
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # A stack in a doubling array over the memory oracle
@@ -307,8 +308,7 @@ theorem push_not_full {s : State} (hs : Inv hdr w C s) (h : count hdr s ≠ capa
 
 /-- After growing, the array starts at the old frontier. -/
 theorem base_grown (n : ℕ) (s : State) : base hdr (grown hdr n s) = s.frontier := by
-  simp only [base, grown]
-  rw [Function.update_of_ne (by omega), Function.update_self]
+  update_simp [base, grown]
 
 /-- A push into a full array moves the items to a fresh array of twice the capacity at the
 frontier, writes the item and the count, and keeps every other allocated cell. -/
@@ -647,10 +647,9 @@ theorem create_header (s : State) :
       capacity s.frontier ((Memory.spec w).clientState s create) = 1 ∧
       base s.frontier ((Memory.spec w).clientState s create) = s.frontier + 3 := by
   simp only [StateTransitionSpec.clientState, runClient_create, count, capacity, base]
-  refine ⟨?_, ?_, Function.update_self ..⟩
-  · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      clear_of_owns (show s.frontier ≤ s.frontier ∧ s.frontier < s.frontier + 3 by omega)]
-  · rw [Function.update_of_ne (by omega), Function.update_self]
+  refine ⟨?_, by update_simp, Function.update_self ..⟩
+  update_simp
+  exact clear_of_owns (show s.frontier ≤ s.frontier ∧ s.frontier < s.frontier + 3 by omega)
 
 /-- **The doubling stack as an allocator**: an empty stack in four cells at a memory cost of
 seven units, reserving `4 C + 4` cells for itself and its growth to capacity `2 C`. -/

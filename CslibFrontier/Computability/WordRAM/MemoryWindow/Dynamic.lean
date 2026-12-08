@@ -180,21 +180,14 @@ theorem exec_withDynamicModulus {R W widthCoeff S tCont : ℕ}
     dynamicWidth_fits hc hS ((Nat.zero_add (4 * dynamicWindowSize widthCoeff S)).symm ▸ hfit)
   have hlog_le : Nat.clog 2 S ≤ dynamicWidth widthCoeff S := Nat.le_mul_of_pos_left _ hc
   have hwin_ge2 : 2 ≤ dynamicWindowSize widthCoeff S := hS.trans hSle
-  have h2 : Fits W 2 := hfit.of_le (by omega)
-  have hc_fit : Fits W widthCoeff := hfit.of_le (by omega)
-  have hS1 : Fits W (S + 1) := hfit.of_le (by omega)
-  have hlog1 : Fits W (Nat.clog 2 S + 1) := hfit.of_le (by omega)
-  have hexp : Fits W (Nat.clog 2 S * widthCoeff) :=
-    Nat.mul_comm widthCoeff _ ▸ (hfit.of_le (by omega) : Fits W (dynamicWidth widthCoeff S))
-  have hpfit : Fits W (2 ^ dynamicWidth widthCoeff S + dynamicWidth widthCoeff S + 2) :=
-    hfit.of_le (by change dynamicWindowSize widthCoeff S + _ + 2 ≤ _; omega)
+  have hexp_eq : Nat.clog 2 S * widthCoeff = dynamicWidth widthCoeff S := Nat.mul_comm _ _
   let clogScratch : Fin 4 → Fin R := fun i => scratch (i.castAdd 1)
   have hclog_inj : Function.Injective clogScratch :=
     hscratch.comp (Fin.castAdd_injective 4 1)
   have harg0 : (x.comap clogScratch).regs NatClog.arg = S := hxS
   obtain ⟨l, hl, ⟨hl_res, hl_mem, -, -⟩, hl_frame⟩ :=
-    ExecWithin.rename_post hclog_inj (NatClog.exec (x.comap clogScratch) h2
-      (by simpa only [harg0] using hS1) (by simpa only [harg0] using hlog1))
+    ExecWithin.rename_post hclog_inj (NatClog.exec (w := W) (x.comap clogScratch) (by fits)
+      (by rw [harg0]; fits) (by rw [harg0]; fits))
   rw [harg0] at hl
   have hl_val : l.regs (scratch 1) = Nat.clog 2 S := hxS ▸ hl_res
   have h12 : scratch 1 ≠ scratch 2 := hscratch.ne (by decide)
@@ -202,12 +195,12 @@ theorem exec_withDynamicModulus {R W widthCoeff S tCont : ℕ}
   refine WP.exists_execWithin ?_
   dsimp only [withDynamicModulus, modulusArgs]
   refine WP.seq (WP.of_execWithin hl ?_)
-  wram_exec [hl_val]
+  wram_exec [hl_val, hexp_eq]
   refine WP.name fun a ha => ?_
   obtain ⟨z, hz, hz_val, -, -, hz_mem, -, -, hz_frame⟩ :=
-    Power.exec_rename scratch hscratch 2 (dynamicWidth widthCoeff S) (by decide) a
-      (by wram_simp [ha, Power.base]) (by wram_simp [ha, Power.exponent]; exact Nat.mul_comm _ _)
-      hpfit
+    Power.exec_rename (w := W) scratch hscratch 2 (dynamicWidth widthCoeff S) (by decide) a
+      (by wram_simp [ha, Power.base]) (by wram_simp [ha, Power.exponent])
+      (by dsimp only [dynamicWindowSize] at hfit; fits)
   refine WP.of_execWithin hz ?_
   obtain ⟨y, hy, hQ⟩ := hcont z (by rw [hz_mem, ha]; exact hl_mem) hz_val fun i hi => by
     have := (hi 2).symm
@@ -256,11 +249,10 @@ theorem exec_dynamicSetup {r W b widthCoeff S : ℕ}
       (view (dynamicWidth widthCoeff S) b y).Bounded (dynamicWidth widthCoeff S) := by
   obtain ⟨-, hw, -, -, -, -⟩ := dynamicWidth_fits hc hS hfit
   refine (exec_withDynamicModulus (tCont := 1 + (r + 1)) hscratch hc hS hxS
-    (hfit.of_le (by omega)) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
+    (by fits) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
     ⟨hy.mono (by omega), hpost⟩
   have hzb : z.regs Reg.base = b := (hz_frame Reg.base hbase).trans hb
   have hbm := base_ne_modulus (r := r)
-  refine WP.exists_execWithin ?_
   wram_exec [hz_val]
   refine WP.name fun z' hz' => ?_
   obtain ⟨y, hnorm, hymem, hymatch, hybound, -⟩ := exec_normalizeRegisters (b := b) z'
@@ -329,12 +321,11 @@ theorem exec_dynamicSetupBank {r R W b widthCoeff S : ℕ}
   obtain ⟨-, hw, -, -, -, -⟩ := dynamicWidth_fits hc hS hfit
   dsimp only [dynamicSetupBank]
   refine (exec_withDynamicModulus (tCont := 2 + (r + 1)) hscratch hc hS hxS
-    (hfit.of_le (by omega)) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
+    (by fits) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
     ⟨hy.mono (by omega), hpost⟩
   have hzb : z.regs baseReg = b := (hz_frame baseReg hbase).trans hb
   have hbm := hwin.ne (base_ne_modulus (r := r))
   have hmod' := hmod.symm
-  refine WP.exists_execWithin ?_
   wram_exec [hzb, hz_val]
   refine WP.name fun z₂ hz₂ => ?_
   obtain ⟨y, hnorm, ⟨hymem, hymatch, hybound, -⟩, hyframe⟩ :=

@@ -17,10 +17,8 @@ import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native word forgers in the typed random-oracle signature world
@@ -325,18 +323,9 @@ including the security parameter, public key, and arbitrary saved tape. -/
     (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ) :
     IsOraclePPTOn encReplayInput (encProd encBits encBits)
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) := by
-  change IsOraclePPTOn encReplayInput (encProd encBits encBits) fun p : ℕ × List Bool × List Bool =>
-    savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD
-      (p.1, p.2.1, p.2.2)
-  simp only [savedWordReplay]
-  refine IsOraclePPTOn.ite (by fun_prop)
-    (IsOraclePPTOn.map ?_ (Decoder.bits.pair Decoder.bits).computableInPolyTime) (by fun_prop)
-  refine machine.isOraclePPTOn_runCoins.preprocess
-    (prepare := fun p : ℕ × List Bool × List Bool =>
-      (p.2.2.take (c * ((encProd encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
-        encProd encUnary encBits (p.1, p.2.1))) ?_
-  exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)).prod
-    (ComputableInPolyTime.encoding_comp (by fun_prop))
+  have _ := machine.isOraclePPTOn_runCoins
+  have _ := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  realize_ppt [savedWordReplay]
 
 /-- The raw calls of a native word forger: a channel bit and a request word, answered by a word. -/
 abbrev RawWordSpec : OracleSpec (Bool × List Bool) := fun _ => List Bool

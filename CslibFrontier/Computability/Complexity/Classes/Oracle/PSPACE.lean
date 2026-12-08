@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpac
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -213,11 +214,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolySpace.computableInPolySpaceWit
     (hf : ComputableInPolySpace f input output) (A : Set (List Bool)) :
     ComputableInPolySpaceWithOracle A f input output := by
   obtain ⟨t, s, hs_poly, ⟨k, State, hfin, tm, htm⟩, hout_len⟩ := hf
-  have hs_pb : PolyBounded (fun a => (input a).length) (fun a => s (input a).length) :=
-    PolyBounded.of_polynomiallyBounded _ hs_poly
   refine ⟨k, State, hfin, MultiTapePTM.ofDeterministic tm,
-    fun a => 4 * s (input a).length + 1,
-    ((PolyBounded.const 4).mul hs_pb).add (.const 1), fun a => ?_⟩
+    fun a => 4 * s (input a).length + 1, by growth_poly, fun a => ?_⟩
   obtain ⟨⟨u, hhalt, hout⟩, -, hspace⟩ := htm a
   refine ⟨⟨u, ?_⟩, by dsimp only; exact (hout_len a).trans (by omega), fun m => ?_⟩
   · obtain ⟨hst_u, hout_u, -, -⟩ := answerStep_ofDeterministic_iterate tm A (input a) u
@@ -397,9 +395,6 @@ theorem ComputableInPolySpaceWithOracle.computableInPolySpace {A : Set (List Boo
     ⟨MultiTapeMachine.FiniteConfig.init machine.initial []⟩
   set ans : Unit × List Bool → List Bool := fun q => [g q.2]
   set B_poly : α → ℕ := fun a => cf * ((input a).length + c * ((input a).length + 1) ^ d + 1)
-  have hB_pb : PolyBounded (fun a => (input a).length) B_poly :=
-    (PolyBounded.const cf).mul
-      ((PolyBounded.self.add (PolyBounded.of_forall_le c d fun _ => le_rfl)).add (.const 1))
   have hcfg_len (a : α) (m : ℕ) :
       (encFiniteConfig ((machine.answerStep ans)^[m]
         (MultiTapeMachine.FiniteConfig.init machine.initial (input a)))).length ≤ B_poly a := by
@@ -451,7 +446,8 @@ theorem ComputableInPolySpaceWithOracle.computableInPolySpace {A : Set (List Boo
         (MultiTapeMachine.FiniteConfig.init machine.initial (input a)))
       input encFiniteConfig :=
     ComputableInPolySpace.iterate hn (finiteConfig_init_ps input machine.initial)
-      (computableInPolySpace_answerStep machine hg) hB_pb fun a m _ => hcfg_len a m
+      (computableInPolySpace_answerStep machine hg) (B := B_poly) (by growth_poly)
+      fun a m _ => hcfg_len a m
   have hraw : ComputableInPolySpace
       (fun a => ((machine.answerStep ans)^[2 ^ (B_poly a + 1)]
         (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.output)
@@ -592,8 +588,7 @@ theorem ComputableInPolyTimeWithOracle.computableInPolySpaceWithOracle {A : Set 
   obtain ⟨prog, hcert, hprog⟩ := hf
   obtain ⟨_, k, State, hfin, machine, c, d, htidy⟩ := hcert.oraclePhase
   let T : α → ℕ := fun a => c * ((input a).length + 1) ^ d
-  refine ⟨k, State, hfin, machine, fun a => T a + 2,
-    (PolyBounded.of_forall_le c d fun _ => le_rfl).add (.const 2), fun a => ?_⟩
+  refine ⟨k, State, hfin, machine, fun a => T a + 2, by growth_poly, fun a => ?_⟩
   obtain ⟨h_in, cfg, hrep, hmem⟩ := exists_represents_mem_support machine A (T a)
     (MultiTapeMachine.FiniteConfig.init machine.initial (input a))
     (machine.initialConfig (input a)) (MultiTapeMachine.FiniteConfig.represents_init _ _)

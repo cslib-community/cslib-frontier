@@ -11,7 +11,7 @@ public import Cslib.Init
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -373,10 +373,7 @@ theorem eval_rerandSubgroup_encSubgroup {p q : ℕ} [NeZero (modulus p q)] (g : 
   have hcongr : ∀ c ∈ (ProbComp.eval (encSubgroup g hUnit m)).support,
       ProbComp.eval (rerandSubgroup hUnit c) = ProbComp.eval (encSubgroup g hUnit m) := by
     intro c hc
-    simp only [encSubgroup, rerandSubgroup, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
-      PMF.mem_support_pure_iff] at hc
-    obtain ⟨u₀, rfl⟩ := hc
+    supp_cases hc [encSubgroup, rerandSubgroup] with ⟨u₀, rfl⟩
     exact eval_rerandSubgroup_of_mem g hUnit m u₀
   rw [Cslib.Probability.PMF.bind_congr_on_support _ _ _ hcongr, PMF.bind_const]
 
@@ -390,10 +387,7 @@ theorem dec_of_mem_support_encSubgroup {p q : ℕ} [Fact p.Prime] [NeZero (modul
     dec p q (gUnit : ZMod (modulus p q)) c = m := by
   classical
   have hq0 : 0 < q := Nat.pos_of_ne_zero (right_ne_zero_of_mul (NeZero.ne (modulus p q)))
-  simp only [encSubgroup, rerandSubgroup, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
-    PMF.mem_support_pure_iff] at hc
-  obtain ⟨u, rfl⟩ := hc
+  supp_cases hc [encSubgroup, rerandSubgroup] with ⟨u, rfl⟩
   obtain ⟨k, hk⟩ := (isOfFinOrder_of_finite (publicHUnit p q gUnit)).mem_powers_iff_mem_zpowers.mpr
     u.prop
   have hcoe : (u.val : ZMod (modulus p q)) = (publicH p q (gUnit : ZMod (modulus p q))) ^ k := by

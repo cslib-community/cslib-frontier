@@ -105,9 +105,7 @@ theorem realizesBounded_effBlk :
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have henc := hval.fits_encode
     try dsimp only
-  all_goals
-    unfold Fits
-    omega
+  all_goals fits
 
 /-- State preservation of `effBlkProg`. -/
 theorem clientState_effBlkProg (p : BlockPoolLayout × (ℕ × ℕ)) (s : Memory.State) :
@@ -464,10 +462,8 @@ private theorem toPhysProg_realize_tail {w b loc : ℕ} {L : BlockPoolLayout} {b
     rw [← hK]
     omega
   have hsum : bp.head b + (loc - bp.q b * L.K) < 16 * L.M * L.K := by
-    have h12 : 12 * L.K ≤ 16 * L.M * L.K := (by omega : 12 * L.K ≤ 16 * 1 * L.K).trans
-      (Nat.mul_le_mul_right L.K (Nat.mul_le_mul_left 16 hval.hM))
     rw [hK] at hhd_lt hr_lt
-    omega
+    nlinarith [hval.hM]
   have hrk := BlockPoolLayout.tailRing_idx_lt hb
     (rk := (bp.head b + (loc - bp.q b * L.K)) % (6 * L.K))
     (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos))
@@ -657,9 +653,7 @@ private theorem realizesBounded_initHdr :
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have h11 := hval.eleven_le_w
     have hf : d.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
-  all_goals
-    unfold Fits
-    omega
+  all_goals fits
 
 private def initBktBody : BlockPoolLayout × ℕ → Memory.Prog ℕ
   | (L, b) => do

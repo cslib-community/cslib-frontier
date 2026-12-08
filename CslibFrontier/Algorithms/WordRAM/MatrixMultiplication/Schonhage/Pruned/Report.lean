@@ -67,21 +67,16 @@ theorem exec_report {w N capacity : ℕ} (x : Data registers) (codes : ℕ → �
     have ho := hfrozen output (by decide)
     have hread' : y.mem (x.regs queries + y.regs index) = codes (y.regs index) :=
       hread (y.regs index) hk
+    have hcode_lt := hcodes (y.regs index) hk
     have hval' : y.mem (x.regs values + codes (y.regs index)) =
         x.mem (x.regs values + codes (y.regs index)) :=
-      hvalue (codes (y.regs index)) (hcodes (y.regs index) hk)
-    have hqa : Fits w (x.regs queries + y.regs index) := hw.of_le (by omega)
-    have hva : Fits w (x.regs values + codes (y.regs index)) :=
-      hw.of_le (by have := hcodes (y.regs index) hk; omega)
-    have hoa : Fits w (x.regs output + y.regs index) := hw.of_le (by omega)
-    have hki : Fits w (y.regs index + 1) := hw.of_le (by omega)
+      hvalue (codes (y.regs index)) hcode_lt
     have hawaySrc (i : ℕ) (hi : i < N) : x.regs queries + i ≠ x.regs output + y.regs index := by
       rcases hsrc with h | h <;> omega
     have hawayVal (q : ℕ) (hq' : q < capacity) :
         x.regs values + q ≠ x.regs output + y.regs index := by
       rcases hvals with h | h <;> omega
-    refine WP.exists_execWithin ?_
-    wram_exec * [reportStep, hread', hval', hqa, hva, hoa, hki]
+    wram_exec * [reportStep, hread', hval']
     refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, by wram_simp⟩
     · intro i hi
       by_cases he : i = y.regs index
@@ -111,7 +106,6 @@ theorem exec_report {w N capacity : ℕ} (x : Data registers) (codes : ℕ → �
       rcases hi with ⟨h1', h2', h3', h4'⟩
       wram_simp
       exact hfrozen i (by simp [ReportLocal, h1', h2', h3', h4'])
-  refine WP.exists_execWithin ?_
   wram_exec [report]
   wram_call (ExecWithin.loop_count P
     (fun _ ⟨_, _, _, _, hf⟩ => (hf queryCount (by decide)).trans hN)

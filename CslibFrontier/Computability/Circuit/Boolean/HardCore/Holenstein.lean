@@ -18,6 +18,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1403,11 +1404,7 @@ private theorem card_subcubeParityWitness_disagree_of_flip_inv (m S r : ℕ) (hr
   have hflip_fst : ∀ x, BitString.fstBits (flip x) = BitString.fstBits x := fun x => by
     funext i
     simp only [BitString.fstBits_apply, flip]
-    refine Function.update_of_ne ?_ _ _
-    intro h
-    have hv := congrArg Fin.val h
-    simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
-    omega
+    exact Function.update_of_ne (by fin_index) _ _
   have hflip_parity : ∀ x,
       parity (2 * S + 2) (BitString.sndBits (flip x)) =
         !(parity (2 * S + 2) (BitString.sndBits x)) := fun x => by
@@ -1418,10 +1415,7 @@ private theorem card_subcubeParityWitness_disagree_of_flip_inv (m S r : ℕ) (hr
       by_cases hi : i = k
       · subst hi
         simp
-      · have hne : Fin.natAdd m i ≠ Fin.natAdd m k := fun h =>
-          hi (Fin.ext (by
-            simp only [Fin.ext_iff, Fin.val_natAdd] at h
-            omega))
+      · have hne : Fin.natAdd m i ≠ Fin.natAdd m k := by fin_index
         rw [Function.update_of_ne hne, Function.update_of_ne hi]
         exact (BitString.sndBits_apply x i).symm
     rw [hsnd, parity_update_not]
@@ -1492,9 +1486,7 @@ theorem card_eq_subcubeParityWitness_le (m S r : ℕ) (hr : r ≤ 2 ^ m)
   let suff : Finset (Fin (m + (2 * S + 2))) :=
     univ.image (Fin.natAdd m : Fin (2 * S + 2) → Fin (m + (2 * S + 2)))
   have hsuff_card : suff.card = 2 * S + 2 := by
-    have hinj : Function.Injective (Fin.natAdd m : Fin (2 * S + 2) → Fin (m + (2 * S + 2))) :=
-      fun _ _ h => Fin.ext (by simp only [Fin.ext_iff, Fin.val_natAdd] at h; omega)
-    rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
+    rw [card_image_of_injective _ (Fin.natAdd_injective _ _), card_univ, Fintype.card_fin]
   have hmiss : (suff \ c.inputSupport).Nonempty := by
     rw [← card_pos]
     have hs := card_sdiff_add_card_inter suff c.inputSupport

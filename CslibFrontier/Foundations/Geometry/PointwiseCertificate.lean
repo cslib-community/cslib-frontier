@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.CommonSuppliers
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Geometry.LampGraph
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -235,10 +236,7 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
     fun f => K.symmetrize_norm_sq_le _ fun h => hZ' (eD f, h), fun f i hi => ?_⟩
   refine K.le_pairing_symmetrize S U (fun f h => Z' (eD f, h)) β
     (fun f h j hj => hβ (eD f, h) j (by simpa [hS'def, mem_translate] using hj)) ?_ f hi
-  have hd0 : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-  have : √(M.c₀ * m) / 8 ≤ (κ / √((B * r : ℕ) : ℝ) - √b) / 2 := by linarith
-  have := mul_le_mul_of_nonneg_right this hd0
-  linarith
+  cast_nlinarith
 
 /-! ### The parameters for large `d` -/
 
@@ -278,8 +276,7 @@ private theorem four_mul_le_log {d N : ℕ} {S : ℝ} (hdR : (2 : ℝ) ≤ d) (h
     have := Real.logb_le_logb_of_le one_lt_two (by positivity)
       (show 2 * (d : ℝ) ^ 2 * N ≤ (2 * d * N) ^ 2 by nlinarith)
     rw [Real.logb_pow] at this
-    push_cast at this
-    linarith
+    cast_linarith
   have hlb : logb 2 (2 * d * N) ≤ 2 * log (2 * d * N) := by
     rw [logb, div_le_iff₀ (by linarith)]
     have := Real.log_nonneg h1
@@ -390,9 +387,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     rw [hm, hQ]
     exact Real.logb_le_logb_of_le one_lt_two (by linarith) (by nlinarith)
   obtain ⟨r, hr1, hSlo, hShi⟩ := exists_digits hm0 hQm
-  have hr1' : (1 : ℝ) ≤ r := by exact_mod_cast hr1
-  have hJR : ((B * r : ℕ) : ℝ) = B * r := by push_cast; ring
-  have hJ1 : (1 : ℝ) ≤ ((B * r : ℕ) : ℝ) := by rw [hJR]; nlinarith
+  have hJ1 : (1 : ℝ) ≤ ((B * r : ℕ) : ℝ) := by cast_nlinarith
   obtain ⟨b, hb⟩ : ∃ b, b = logb 2 (2 * ((B * r : ℕ) : ℝ) * t) + 3 := ⟨_, rfl⟩
   have hJt : (1 : ℝ) ≤ 2 * ((B * r : ℕ) : ℝ) * t := by nlinarith
   have hb1 : 1 ≤ b := by rw [hb]; linarith [Real.logb_nonneg one_lt_two hJt]
@@ -405,8 +400,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
       have hQle : Q ≤ (1 + max Cη 1) * (d : ℝ) ^ η := by
         rw [hQ, Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by norm_num)
           (by positivity), Real.logb_self_eq_one one_lt_two, Real.logb_pow, ← hm]
-        push_cast
-        nlinarith [hN ▸ hD,
+        cast_nlinarith [hN ▸ hD,
           mul_le_mul_of_nonneg_right (le_max_left Cη 1) (by positivity : 0 ≤ (d : ℝ) ^ η)]
       have := Real.logb_le_logb_of_le one_lt_two (by linarith) hQle
       rwa [Real.logb_mul (by positivity) (by positivity),
@@ -414,8 +408,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     have hlogJ : logb 2 ((B * r : ℕ) : ℝ) ≤ logb 2 (3 * (B : ℝ)) + logb 2 Q := by
       rw [← Real.logb_mul (by positivity) (by linarith)]
       refine Real.logb_le_logb_of_le one_lt_two (by linarith) ?_
-      rw [hJR]
-      nlinarith [mul_le_mul_of_nonneg_left hShi (by linarith : (0 : ℝ) ≤ B),
+      cast_nlinarith [mul_le_mul_of_nonneg_left hShi (by linarith : (0 : ℝ) ≤ B),
         mul_le_mul_of_nonneg_left hm1 (by positivity : (0 : ℝ) ≤ B * r)]
     have hKm : K ≤ c' * m - α * m - η * m := by
       have := (div_le_iff₀ hδ).1 hdK
@@ -424,7 +417,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
       (by positivity), Real.logb_self_eq_one one_lt_two]
     linarith
   -- The certificate.
-  have hbS : b ≤ r * m := by nlinarith [mul_le_mul_of_nonneg_right hr1' hm0.le]
+  have hbS : b ≤ r * m := by cast_nlinarith
   have hgap : b ≤ M.c₀ * m / 16 := by linarith [mul_le_mul_of_nonneg_right hc'c hm0.le]
   have hk1 : ((Fintype.card (D × Fin d) : ℝ) + 1) * (2 : ℝ) ^ (-((r : ℝ) * m)) ≤ 1 / 4 := by
     rw [Fintype.card_prod, Fintype.card_fin, ← hN, Nat.cast_mul]

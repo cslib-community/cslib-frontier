@@ -51,9 +51,7 @@ private def step (x : Data 6) : Data 6 :=
 private theorem body_exec (w : ℕ) (x : Data 6) (h₁ : x.regs one = 1) (h₃ : x.regs three = 3)
     (hp : Fits w (x.regs ptr + 1)) (hs : Fits w (x.regs slot + 3))
     (hc : Fits w (x.regs left)) (hl : 0 < x.regs left) : Exec w body x (step x) 4 := by
-  have hsub := hc.of_le (Nat.sub_le (x.regs left) 1)
-  refine WP.Exact.exec ?_
-  wram_exec [body, h₁, h₃, hp, hs, hsub, hl]
+  wram_exec [body, h₁, h₃, hp, hs, hl]
   rfl
 
 /-- Native state after installing the stated prefix of output incidences. -/
@@ -99,20 +97,7 @@ theorem code_exec (w base count : ℕ) (m : ℕ → ℕ)
     simp [Cond.Holds, hc, hz]
   · intro i hi
     obtain ⟨hp, hs, hc, h₃, h₁, _⟩ := regs_after base count m i
-    have hp' := hbase.of_le (show (afterCells i (initial base count m)).regs ptr + 1 ≤
-      base + count by
-      rw [hp]
-      omega)
-    have hs' := hslots.of_le (show (afterCells i (initial base count m)).regs slot + 3 ≤
-      3 * count + 2 by
-      rw [hs]
-      omega)
-    apply body_exec w _ h₁ h₃ hp' hs'
-    · exact hbase.of_le (by
-        rw [hc]
-        omega)
-    · rw [hc]
-      omega
+    exact body_exec w _ h₁ h₃ (by fits) (by fits) (by fits) (by omega)
 
 private theorem memory_after (base count : ℕ) (m : ℕ → ℕ) (k a : ℕ) :
     (afterCells k (initial base count m)).mem a =
@@ -212,16 +197,10 @@ theorem initializedCode_pairs_terminal (w : ℕ) (L : Layout) (m : ℕ → ℕ) 
   let y := a.extend initBank x
   let b := afterUses L.count (initial L y.mem)
   let result := b.extend sweepBank y
-  have h₀ : Fits w (L.tableBase + L.wireCount) := hfit.of_le (by
-    have hd : L.pairBase + 4 * L.count ≤ L.endBound := le_max_left ..
-    have hs := hsep.2
-    omega)
-  have h₁ : Fits w (3 * L.wireCount + 2) := hfit.of_le (by
-    have hj : 3 * (L.wireCount + L.count) ≤ L.endBound := le_max_right ..
-    omega)
   have ha : Exec w Initialize.code (x.comap initBank) a (6 * L.wireCount + 2) := by
     rw [initializedData_init]
-    exact Initialize.code_exec w L.tableBase L.wireCount m h₀ h₁
+    dsimp only [Layout.endBound] at hfit
+    exact Initialize.code_exec w L.tableBase L.wireCount m (by fits [hsep.2]) (by fits)
   have hy : y.comap sweepBank = initial L y.mem := by
     ext j : 2
     · have hj : sweepBank j ∉ Set.range initBank := by

@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Ring.Pow
@@ -29,7 +30,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1013,9 +1013,7 @@ theorem PublicCoin.oneSided_richness_lemma {X Y : Type*} [Fintype X] [Fintype Y]
         exact not_congr eq_comm
     rw [hfilt, div_le_iff₀ (Nat.cast_pos.mpr hM_ne.card_pos)] at hp_err
     have hfail : 2 * (M.filter fun xy => ¬ p.run xy.1 xy.2 = true).card ≤ M.card :=
-      Nat.cast_le (α := ℝ).mp (by
-        push_cast
-        linarith)
+      Nat.cast_le (α := ℝ).mp (by cast_linarith)
     have hpart := Finset.card_filter_add_card_filter_not (s := M) (fun xy => p.run xy.1 xy.2 = true)
     omega
   -- Markov across columns `y ∈ R`: at least `v / 4` columns have `≥ u / 4` accepted entries.
@@ -1996,8 +1994,7 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
         rw [Finset.not_nonempty_iff_eq_empty] at hne
         have h0 : ∑ q : PrefixIdx k a X, wF q = 0 := by
           simpa [hne] using (hS_eq (fun _ => 1)).symm
-        have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr hk
-        linarith
+        cast_linarith
       obtain ⟨q, hq, hle⟩ := Finset.exists_le_of_sum_le hS_ne
         (by rwa [hS_eq, hS_eq] : ∑ q ∈ S, wF q * (P' q).distError ν f ≤ ∑ q ∈ S, wF q * target)
       exact ⟨P' q, le_of_mul_le_mul_left hle (mem_filter.mp hq).2⟩

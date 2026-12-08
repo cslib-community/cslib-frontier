@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Computed virtual width and register normalization
@@ -54,9 +55,7 @@ theorem exec_setup {W b N Q : ℕ} (x : Data 163) (hb : x.regs Reg.base = b)
     wram_simp
     exact hb
   have hbase_ne (k : Fin 5) : powerBank k ≠ MemoryWindow.Reg.base := by
-    have hk := k.isLt
-    simp only [powerBank, MemoryWindow.Reg.base, ne_eq, Fin.ext_iff, Fin.val_castAdd]
-    omega
+    fin_index [powerBank, MemoryWindow.Reg.base]
   obtain ⟨y, hy, ym, ymatch, ybound⟩ :=
     MemoryWindow.exec_dynamicSetup (r := 160) (Fin.castAdd_injective 5 158) hbase_ne
       (by decide : 1 ≤ 128) (by omega : 2 ≤ N + Q + 3) s sb ss

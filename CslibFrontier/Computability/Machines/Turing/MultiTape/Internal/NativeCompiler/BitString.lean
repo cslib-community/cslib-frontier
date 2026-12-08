@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BitListCodec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Retained lookup and prefix copying on raw bit words
@@ -73,23 +74,17 @@ noncomputable def takeBits :
 theorem time_takeBits_expanded (input : List Bool × ℕ) :
     takeBits.time input =
       124 * input.1.length + 21 * input.2 + 24 * (input.1.take input.2).length + 135 := by
-  simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
-    NativeCompiler.comp, NativeCompiler.pair, first, second,
-    ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_delimit,
-    length_encList_encBool,
-    length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
+    NativeCompiler.comp, NativeCompiler.pair, first, second, ofTransducer, takeUnary, takeDropUnary,
+    NativeCompiler.ofOutputEq, id_eq, length_encList_encBool]
 
 /-- Fully expanded exact workspace in the raw-word length, unary count and emitted-prefix length. -/
 theorem workspace_takeBits_expanded (input : List Bool × ℕ) :
     takeBits.workspace input =
       60 * input.1.length + 13 * input.2 + 15 * (input.1.take input.2).length + 268 := by
-  simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
-    NativeCompiler.comp, NativeCompiler.pair, first, second,
-    ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_delimit,
-    length_encList_encBool,
-    length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
+    NativeCompiler.comp, NativeCompiler.pair, first, second, ofTransducer, takeUnary, takeDropUnary,
+    NativeCompiler.ofOutputEq, id_eq, length_encList_encBool]
 
 /-- A direct linear clock bound in the actual raw-word length and unary count. -/
 theorem time_takeBits_le (input : List Bool × ℕ) :

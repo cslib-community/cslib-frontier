@@ -16,6 +16,7 @@ public import Mathlib.Data.Multiset.Sort
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Analysis.Polynomial.CauchyBound
@@ -772,9 +773,7 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
     intro j
     have hs1 := hpts_sign j.castSucc
     have hs2 := hpts_sign j.succ
-    have hexp : n - j.castSucc.val = (n - j.succ.val) + 1 := by
-      simp only [Fin.val_castSucc, Fin.val_succ]
-      omega
+    have hexp : n - j.castSucc.val = (n - j.succ.val) + 1 := by fin_index
     rw [hexp, pow_succ, mul_assoc] at hs1
     have hprod_neg : P.eval (pts j.castSucc) * P.eval (pts j.succ) < 0 := by
       have hmul := mul_pos hs1 hs2
@@ -1179,10 +1178,7 @@ private theorem wronskian_eval_eq_zero_of_double_root_convex {p₀ p₁ : Polyno
   set P := Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁
   let i₁ : Fin P.natDegree := ⟨k, by rw [hdt]; omega⟩
   let i₂ : Fin P.natDegree := ⟨k + 1, by rw [hdt]; exact hk⟩
-  have hi_ne : i₁ ≠ i₂ := fun h => by
-    have := congrArg Fin.val h
-    dsimp only [i₁, i₂] at this
-    omega
+  have hi_ne : i₁ ≠ i₂ := by fin_index [i₁, i₂]
   have hsq_dvd : (Polynomial.X - Polynomial.C c) ^ 2 ∣ P := by
     refine ⟨∏ j ∈ (Finset.univ : Finset (Fin P.natDegree)) \ {i₁, i₂},
       (Polynomial.X - Polynomial.C (orderedRoot P j.val)), ?_⟩

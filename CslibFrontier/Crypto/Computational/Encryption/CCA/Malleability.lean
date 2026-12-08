@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Malleable encryption is not CCA secure
@@ -89,19 +87,8 @@ theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encProd encUnary encBits)
       encBits) :
     (maulAdversary msg₀ msg₁ maul target).IsPPT encMsg where
-  choose :=
-    ((hmsg₀.prod hmsg₁).prod (ComputableInPolyTime.snd encUnary encBits)).isOraclePPTOn.isOraclePPT
-  guess := by
-    have hst : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1))
-        encGuessInput (encProd encUnary encBits) := by
-      fun_prop
-    have ht := htarget.comp hst
-    have hout : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool) × List Bool => p.2 == target p.1.1 p.1.2.1)
-        (encProd encGuessInput encBits) encBool :=
-      (ComputableInPolyTime.snd encGuessInput encBits).beq
-        (ht.comp (ComputableInPolyTime.fst encGuessInput encBits))
-    exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
+  choose := by realize_ppt [maulAdversary]
+  guess := by realize_ppt [maulAdversary]
 
 /-- The malleability attacker `maulAdversary` makes `0` Phase 1 decryption queries and at most `1`
 Phase 2 decryption query. -/

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.List.GetD
@@ -1158,10 +1159,7 @@ private theorem eventually_polylogBound_le (C : ℕ) {δ : ℝ} (hδ : 0 < δ) :
   filter_upwards [tendsto_natCast_atTop_atTop.eventually hlog, eventually_ge_atTop 484]
     with ℓ hℓ h484
   have hsqrt : (Nat.sqrt ℓ + 22 : ℝ) ≤ 2 * √ℓ := by
-    have h22 : 22 ≤ Nat.sqrt ℓ := Nat.le_sqrt.2 (by omega)
-    have h1 : (Nat.sqrt ℓ : ℝ) ≤ √ℓ := Real.nat_sqrt_le_real_sqrt
-    have h2 : (22 : ℝ) ≤ Nat.sqrt ℓ := by exact_mod_cast h22
-    linarith
+    cast_linarith [Nat.le_sqrt.2 (by omega : 22 * 22 ≤ ℓ), Real.nat_sqrt_le_real_sqrt (a := ℓ)]
   have hlogℓ : Real.log ℓ ≤ δ * Real.log 2 / (2 * K) * √ℓ := by
     rwa [Real.norm_of_nonneg (Real.log_natCast_nonneg ℓ),
       Real.norm_of_nonneg (Real.rpow_nonneg (Nat.cast_nonneg ℓ) _), ← Real.sqrt_eq_rpow] at hℓ

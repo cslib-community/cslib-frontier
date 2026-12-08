@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.WordRAM.Auction.RowScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Single Gauss–Seidel bid step for Word-RAM auction
@@ -256,8 +257,7 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
   · have hstack_mid : Block.HoldsList ws.bStack (rest.reverse.map Fin.val) s_mid.mem := by
       apply htail.frame
       intro a hlo _
-      dsimp only [s_mid]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      update_simp [s_mid]
     have hbeforeStack {address : ℕ} (h : address < ws.bStack) :
         afterBid.mem address = s_mid.mem address := by
       unfold afterBid
@@ -266,21 +266,18 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
     refine ⟨fun i j => ?_, fun j => ?_, fun j => ?_, ?_⟩
     · have hlt_ij : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
       rw [hbeforeStack (show ws.bC + (i.val * ws.n + j.val) < ws.bStack by omega)]
-      dsimp only [s_mid]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      update_simp [s_mid]
       exact ham.hC i j
     · have hj_lt := j.isLt
       rw [hbeforeStack (by omega)]
-      dsimp only [s_mid]
       rcases eq_or_ne j j₀ with rfl | hj
-      · simp
-      · rw [Function.update_of_ne (by simpa using Fin.val_ne_of_ne hj),
-          Function.update_of_ne (by omega), Function.update_of_ne hj]
+      · update_simp [s_mid]
+      · have := Fin.val_ne_of_ne hj
+        update_simp [s_mid]
         exact ham.hOwner j
     · have hj_lt := j.isLt
       rw [hbeforeStack (by omega)]
-      dsimp only [s_mid]
-      rw [Function.update_of_ne (by omega)]
+      update_simp [s_mid]
       rcases eq_or_ne j j₀ with rfl | hj
       · simp
       · simp [hj, Fin.val_ne_of_ne hj, ham.hPrice j]

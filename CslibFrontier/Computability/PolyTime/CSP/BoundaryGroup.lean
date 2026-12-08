@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Plain native cost of closing one metadata run
@@ -113,22 +114,17 @@ private theorem scale_poly (encRel : Rel ↪ List Bool) :
   have _ := computableInPolyTime_vars encRel encNat
   have hn : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.vars ++ p.1.ports)
       (encStateMetadata encRel) (encList encNat) := by polytime
-  have hQ : PolyBounded (fun p => (encStateMetadata encRel p).length)
-      (fun p => p.1.body.length) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by polytime : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.length)
-        (encStateMetadata encRel) encUnary).polyBounded_length
-  have hM : PolyBounded (fun p => (encStateMetadata encRel p).length)
-      (fun p => p.1.body.occurrences.length) := by
-    simpa only [Function.comp_apply, encUnary_apply, List.length_replicate,
-      CSP.vars_length_eq_occurrences] using ((computableInPolyTime_length_vars encRel encNat).comp
-        (encState_body_polyTime encRel (.fst _ _))).polyBounded_length
-  have hP : PolyBounded (fun p => (encStateMetadata encRel p).length)
-      (fun p => p.1.ports.length) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by polytime : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.ports.length)
-        (encStateMetadata encRel) encUnary).polyBounded_length
-  exact ((((PolyBounded.self.add hn.polyBounded_length).add hQ).add hM).add hP).add (.const 1)
+  have hQ : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.length)
+      (encStateMetadata encRel) encUnary := by polytime
+  have hM : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
+      (encStateMetadata encRel) encUnary := by
+    simpa only [Function.comp_def, CSP.vars_length_eq_occurrences] using
+      (computableInPolyTime_length_vars encRel encNat).comp
+        (encState_body_polyTime encRel (.fst _ _))
+  have hP : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.ports.length)
+      (encStateMetadata encRel) encUnary := by polytime
+  unfold scale
+  growth_poly
 
 private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ)
     (ts : List ℕ) (hp : ts <+: tasks p) :
@@ -209,7 +205,7 @@ theorem computableInPolyTime_closeFirstMetadataRun (encRel : Rel ↪ List Bool) 
     (fun p consumed J => J = consumed.foldl (fun J _ => fuseHead J) p.1)
     (fun _ => rfl)
     (fun _ c J _ _ hJ => by simp only [hJ, List.foldl_append, List.foldl_cons, List.foldl_nil])
-    ((PolyBounded.const 512).mul ((scale_poly encRel).pow 3))
+    (size := fun p => 512 * (scale encRel p) ^ 3) (by growth_poly [scale_poly encRel])
     (fun p c J hp hJ => hJ ▸ prefix_size encRel p c hp)).1
   have hclosed := (computableInPolyTime_hideHead encRel).comp hfold
   refine (ComputableInPolyTime.ite_decide

@@ -11,10 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Selective
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Finset.Tournament
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Set.Finite.List
 
@@ -111,17 +110,8 @@ theorem exists_advice_polyTime_of_mem_PSel {α : Type} {enc : α ↪ List Bool} 
   classical
   obtain ⟨f, hf, hsel⟩ := hA
   obtain ⟨adv, hadv⟩ := hsel.exists_advice enc
-  refine ⟨fun p => p.1.any fun y => decide (f p.2 y = p.2 ∨ f y p.2 = p.2), ?_, adv,
+  refine ⟨fun p => p.1.any fun y => decide (f p.2 y = p.2 ∨ f y p.2 = p.2), by polytime, adv,
     fun n => ?_, fun a => ?_⟩
-  · have hx : ComputableInPolyTime (fun q : (List α × α) × α => q.1.2)
-        (encProd (encProd (encList enc) enc) enc) enc :=
-      (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-    have hy : ComputableInPolyTime (fun q : (List α × α) × α => q.2)
-        (encProd (encProd (encList enc) enc) enc) enc := ComputableInPolyTime.snd _ _
-    exact ComputableInPolyTime.anyWithInput (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.decide_or
-        (ComputableInPolyTime.decide_eq' (hf.comp (hx.prod hy)) hx)
-        (ComputableInPolyTime.decide_eq' (hf.comp (hy.prod hx)) hx))
   · rw [length_encList]
     refine (List.sum_le_length_nsmul _ (2 * n + 1) fun x hx => ?_).trans
       ((List.length_map _).symm ▸ smul_eq_mul ((adv n).length) _ ▸
