@@ -170,16 +170,13 @@ binary. -/
 theorem computableInPolyTime_table (hp : ComputableInPolyTime A.proofLen encBits encNat) :
     ComputableInPolyTime (fun a : List Bool × List Bool => A.table a.1 a.2) encWordCert
       encBits := by
-  have h := ComputableInPolyTime.bitsDropWithInput (ComputableInPolyTime.snd _ _)
-    (ComputableInPolyTime.binary_min_unary'
-      (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _))
-      (hp.comp (ComputableInPolyTime.fst _ _)))
   have heq : (fun a : List Bool × List Bool => A.table a.1 a.2) =
       fun a => a.2.drop (min a.2.length (A.proofLen a.1)) := by
     funext a
     rw [table, List.drop_eq_drop_min, min_comm]
   rw [heq]
-  exact h
+  exact ComputableInPolyTime.bitsDropWithInput (by polytime)
+    (ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime))
 
 /-- **Arthur's test is computable in polynomial time** in the word, the certificate and the coin
 string, when the proof length is (in binary) and the test is. -/

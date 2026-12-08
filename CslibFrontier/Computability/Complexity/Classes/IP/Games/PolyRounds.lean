@@ -526,6 +526,7 @@ private theorem computableInPolyTime_gsK {g₁ : ℕ → GameShape} {ρ₀ : ℕ
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsK g₁ ρ₀) encUnary encUnary := by polytime [gsK, Emulation.threshold]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsRep {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
@@ -584,10 +585,6 @@ private theorem computableInPolyTime_gsVAM {enc : α ↪ List Bool} {g₀ : ℕ 
   have hg₁ := computableInPolyTime_truncShape hgp₀
   have hdec₁ := computableInPolyTime_truncDec hgp₀ hmsg₀ hdec₀
   have hR := computableInPolyTime_gsR hg₁ hρ
-  have _ := computableInPolyTime_gsB hg₁ hρ
-  have _ := computableInPolyTime_gsZ hg₁ hρ
-  have _ := computableInPolyTime_gsK hg₁ hρ
-  have _ := computableInPolyTime_gsRep hg₁ hρ
   exact computableInPolyTime_check (by polytime) (by polytime) (by polytime) (by polytime)
     (fun {q} hq => computableInPolyTime_gsReveal hg₁ hρ hR hmsg₀ hdec₁ hq)
     (by polytime) (by polytime) (by polytime)

@@ -91,6 +91,7 @@ private theorem computableInPolyTime_tableBits :
   ComputableInPolyTime.unary_max' R.variableBits_polyTime R.addressBits_polyTime
 
 /-- **The table check is polynomial-time.** -/
+@[local fun_prop]
 private theorem computableInPolyTime_satCheck :
     ComputableInPolyTime (fun a : List Bool × List Bool => R.satCheck a.1 a.2)
       (encProd encBits encBits) encBool := by
@@ -234,7 +235,6 @@ theorem computableInPolyTime_tableLen {ok : List Bool → Bool}
 theorem computableInPolyTime_tableVerifier {ok : List Bool → Bool}
     (hok : ComputableInPolyTime ok encBits encBool) :
     ComputableInPolyTime (R.tableVerifier ok) (encProd encBits encBits) encBool := by
-  have _ := R.computableInPolyTime_satCheck
   polytime [tableVerifier]
 
 /-- **The instances in `H` have accepted tables**, on every padded word that passes the test. -/

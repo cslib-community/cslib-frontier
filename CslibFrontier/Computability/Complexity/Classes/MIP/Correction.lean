@@ -153,8 +153,7 @@ theorem isOraclePPTOn_correctAt {α : Type} {enc : α ↪ List Bool} {p n : α �
     IsOraclePPTOn enc (encSilentOption encUnary)
       (fun a => correctAt (p a) (n a) (point a) (direction a)) := by
   have hkey : ComputableInPolyTime (fun a => correctionKey (point a) (direction a)) enc encBits :=
-    .bitsCons (.const _) (.bitsCons (.const _)
-      (.bitsCons (.const _) (.encoding_comp (by polytime))))
+    .bitsCons (.const _) (.bitsCons (.const _) (.bitsCons (.const _) (.encoding_comp (hx.prod hv))))
   have hkeys : ComputableInPolyTime (fun a => pointKeys (p a) (n a) (point a) (direction a))
       enc (encList encBits) := by
     unfold pointKeys
@@ -179,13 +178,13 @@ theorem isOraclePPTOn_correctPoint {α : Type} {enc : α ↪ List Bool} {p n pre
     (hx : ComputableInPolyTime point enc (encList encUnary)) :
     IsOraclePPTOn enc (encSilentOption encUnary)
       (fun a => correctPoint (p a) (n a) (precision a) (point a)) := by
-  have hnsize := ComputableInPolyTime.binary_size.comp
-    (ComputableInPolyTime.unary_to_binary.comp hn)
-  have hpsize := ComputableInPolyTime.binary_size.comp
-    (ComputableInPolyTime.unary_to_binary.comp hp)
-  have hdir := (isPPTOn_sampleModIndex ((hnsize.unary_add' hpsize).unary_add' hq) hp).replicate hn
+  have hbits : ComputableInPolyTime (fun a => (n a).size + (p a).size + precision a)
+      enc encUnary := by
+    have _ := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hn)
+    have _ := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hp)
+    polytime
+  have hdir := (isPPTOn_sampleModIndex hbits hp).replicate hn
   exact hdir.isOraclePPTOn.bind_with (second := fun a v => correctAt (p a) (n a) (point a) v)
-    (isOraclePPTOn_correctAt (hp.comp (.fst _ _)) (hn.comp (.fst _ _))
-      (hx.comp (.fst _ _)) (.snd _ _))
+    (isOraclePPTOn_correctAt (by polytime) (by polytime) (by polytime) (by polytime))
 
 end Cslib.Complexity.MIP

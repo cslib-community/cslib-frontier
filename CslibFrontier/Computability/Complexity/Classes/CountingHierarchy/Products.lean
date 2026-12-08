@@ -255,14 +255,13 @@ theorem primeFieldRangeProduct_mem (D : Decoder enc) {p n : α → ℕ} {value :
     (hv : value ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun x => primeFieldRangeProduct (p x) (n x) (fun i => value (x, i))) ∈
       CountingFunction (a + 3) enc encNat := by
-  have hfst := ComputableInPolyTime.fst enc encBits
-  have hi : ComputableInPolyTime (fun q : α × List Bool => BitString.binaryValue q.2)
-      (encProd enc encBits) encNat := by fun_prop
-  have hvalue := preprocess hv (hfst.prod hi)
-  have htest := nat_lt (a := a) (of_polyTime hi) (of_polyTime (hn.comp hfst))
-  have hfactor := ite htest hvalue (of_polyTime (ComputableInPolyTime.const 1))
+  let b := BitString.binaryValue
   simpa only [primeFieldRangeProduct, decide_eq_true_eq, Function.comp_apply] using
-    primeFieldProduct_mem D hfactor hp (ComputableInPolyTime.binary_size.comp hn)
+    primeFieldProduct_mem D
+      (f := fun q => if decide (b q.2 < n q.1) then value (q.1, b q.2) else 1)
+      (ite (nat_lt (of_polyTime (by polytime)) (of_polyTime (by polytime)))
+        (preprocess hv (g := fun q : α × List Bool => (q.1, b q.2)) (by polytime))
+        (of_polyTime (.const 1))) hp (ComputableInPolyTime.binary_size.comp hn)
 
 /-- Short-index prime-field products of F_a factors lie in F_(a+4), with total zero default
 on every nonprime modulus. The modulus is polynomial-time binary, and width polynomial-time

@@ -408,12 +408,10 @@ theorem _root_.Cslib.Crypto.NonuniformPRG.circuitSecurePRG {G : List Bool → Li
     pure (evalOutput q.2 (readCertificate q.2.length (q.1.1 ^ c) q.1.2).1
       (readCertificate q.2.length (q.1.1 ^ c) q.1.2).2)
   have htest : IsPPTOn encAdvisedInput encBool test := by
-    have hread := computableInPolyTime_readCertificate
-      (ComputableInPolyTime.length_bits.comp (.snd _ _))
-      (by fun_prop : ComputableInPolyTime (fun q => q.1.1 ^ c) encAdvisedInput encUnary)
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-    exact (computableInPolyTime_evalOutput (.snd _ _) ((ComputableInPolyTime.fst _ _).comp hread)
-      ((ComputableInPolyTime.snd _ _).comp hread)).isPPTOn
+    have _ : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool =>
+        readCertificate q.2.length (q.1.1 ^ c) q.1.2) encAdvisedInput _ :=
+      computableInPolyTime_readCertificate (by polytime) (by polytime) (by polytime)
+    exact (computableInPolyTime_evalOutput (by polytime) (by polytime) (by polytime)).isPPTOn
   have hneg := hG.secure advice hadvice test htest
   -- its advantage at seed length `k` is that of the chosen circuit
   have hadv (k : ℕ) : (Game.advantage

@@ -191,11 +191,11 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_mul {𝒞 : Set (Set (List
 
 private theorem computableInPolyTime_mod_ne_zero (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 % k ≠ 0))
-      (encProd encNat encNat) encBool := by
-  have h : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % k) (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_mod.comp (g := fun p : ℕ × ℕ => (p.1, k)) (by polytime)
-  have _ := h.decide_eq' (.const 0)
-  polytime
+      (encProd encNat encNat) encBool :=
+  ComputableInPolyTime.decide_not (p := fun p : ℕ × ℕ => p.1 % k = 0)
+    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_mod.comp
+      ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.const k)))
+      (ComputableInPolyTime.const 0))
 
 /-- `Mod_kTIME[T]` problems are decided by tests of counts in `SharpTIME enc T`. -/
 private theorem ModTIME_forall_mem_SharpTIME {k : ℕ} {A : Set α} (hA : A ∈ ModTIME k enc T) :
