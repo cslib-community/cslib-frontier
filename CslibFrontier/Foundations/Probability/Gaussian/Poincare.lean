@@ -784,6 +784,28 @@ theorem integral_sub_mean_sq_sup'_inner_le {α ι : Type*} [Fintype ι]
 
 /-! ### 3. Gaussian finite-maximum expectation upper bound -/
 
+private theorem integrable_exp_mul_inner_stdGaussian {ι : Type*} [Fintype ι]
+    (u : EuclideanSpace ℝ ι) (t : ℝ) :
+    Integrable (fun z : EuclideanSpace ℝ ι => Real.exp (t * ⟪u, z⟫))
+      (stdGaussian (EuclideanSpace ℝ ι)) := by
+  have hm : AEMeasurable (fun z : EuclideanSpace ℝ ι => ⟪u, z⟫)
+      (stdGaussian (EuclideanSpace ℝ ι)) :=
+    (continuous_const.inner continuous_id).aemeasurable
+  have hc : Continuous fun r : ℝ => Real.exp (t * r) :=
+    Real.continuous_exp.comp (continuous_const.mul continuous_id)
+  refine (integrable_map_measure hc.aestronglyMeasurable hm).1 ?_
+  rw [stdGaussian_map_inner]
+  exact integrable_exp_mul_gaussianReal t
+
+private theorem integral_exp_mul_inner_stdGaussian {ι : Type*} [Fintype ι]
+    (u : EuclideanSpace ℝ ι) (t : ℝ) :
+    ∫ z, Real.exp (t * ⟪u, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) =
+      Real.exp (‖u‖ ^ 2 * t ^ 2 / 2) := by
+  have hlaw : HasLaw (fun z : EuclideanSpace ℝ ι => ⟪u, z⟫)
+      (gaussianReal 0 (‖u‖₊ ^ 2)) (stdGaussian (EuclideanSpace ℝ ι)) :=
+    ⟨(continuous_const.inner continuous_id).aemeasurable, stdGaussian_map_inner u⟩
+  simpa only [mgf, zero_mul, zero_add, NNReal.coe_pow, coe_nnNorm] using mgf_gaussianReal hlaw t
+
 /-- **Gaussian maximum expectation bound:** for any nonempty finite set `S` and vectors
 `v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ^ 2 ≤ R`,
 `E[max_{w ∈ S} ⟪v w, z⟫] ≤ √(2 * R * log |S|)`. -/
@@ -792,13 +814,15 @@ theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
     (hv : ∀ w ∈ S, ‖v w‖ ^ 2 ≤ R) :
     ∫ z, S.sup' hS (fun w => ⟪v w, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) ≤
       Real.sqrt (2 * R * Real.log S.card) := by
-  have hR : 0 ≤ R := let ⟨w, hw⟩ := hS; (sq_nonneg ‖v w‖).trans (hv w hw)
+  have hR : 0 ≤ R := hS.elim fun w hw => (sq_nonneg ‖v w‖).trans (hv w hw)
   have hL : ∀ w ∈ S, ‖v w‖ ≤ Real.sqrt R := fun w hw => by
-    rw [← Real.sqrt_sq (norm_nonneg _)]; exact Real.sqrt_le_sqrt (hv w hw)
+    rw [← Real.sqrt_sq (norm_nonneg _)]
+    exact Real.sqrt_le_sqrt (hv w hw)
   have hF_int : Integrable (fun z : EuclideanSpace ℝ ι => S.sup' hS (fun w => ⟪v w, z⟫))
       (stdGaussian (EuclideanSpace ℝ ι)) :=
     integrable_of_linear_growth_stdGaussian (continuous_sup'_inner hS v) fun z => by
-      rw [zero_add]; exact sup'_inner_abs_le hS v hL z
+      rw [zero_add]
+      exact sup'_inner_abs_le hS v hL z
   rcases hR.eq_or_lt with rfl | hRpos
   · have h0 : (fun z : EuclideanSpace ℝ ι => S.sup' hS (fun w => ⟪v w, z⟫)) = fun _ => 0 :=
       funext fun z => abs_nonpos_iff.1 (by
@@ -818,27 +842,6 @@ theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
     · have hlog_pos : 0 < Real.log S.card := Real.log_pos (by exact_mod_cast hcard2)
       set t : ℝ := Real.sqrt (2 * Real.log S.card / R)
       have ht_pos : 0 < t := Real.sqrt_pos.2 (by positivity)
-      have hexp_int : ∀ w : α,
-          Integrable (fun z : EuclideanSpace ℝ ι => Real.exp (t * ⟪v w, z⟫))
-            (stdGaussian (EuclideanSpace ℝ ι)) := fun w => by
-        have hm : AEMeasurable (fun z : EuclideanSpace ℝ ι => ⟪v w, z⟫)
-            (stdGaussian (EuclideanSpace ℝ ι)) :=
-          (continuous_const.inner continuous_id).aemeasurable
-        have hc : Continuous fun r : ℝ => Real.exp (t * r) :=
-          Real.continuous_exp.comp (continuous_const.mul continuous_id)
-        have hcomp : Integrable ((fun r : ℝ => Real.exp (t * r)) ∘ fun z => ⟪v w, z⟫)
-            (stdGaussian (EuclideanSpace ℝ ι)) :=
-          (integrable_map_measure hc.aestronglyMeasurable hm).1
-            (by rw [stdGaussian_map_inner]; exact integrable_exp_mul_gaussianReal t)
-        exact hcomp
-      have hexp_val : ∀ w : α,
-          ∫ z, Real.exp (t * ⟪v w, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) =
-            Real.exp (‖v w‖ ^ 2 * t ^ 2 / 2) := fun w => by
-        have hlaw : HasLaw (fun z : EuclideanSpace ℝ ι => ⟪v w, z⟫)
-            (gaussianReal 0 (‖v w‖₊ ^ 2)) (stdGaussian (EuclideanSpace ℝ ι)) :=
-          ⟨(continuous_const.inner continuous_id).aemeasurable, stdGaussian_map_inner (v w)⟩
-        simpa only [mgf, zero_mul, zero_add, NNReal.coe_pow, coe_nnNorm] using
-          mgf_gaussianReal hlaw t
       have hle_sum : ∀ z : EuclideanSpace ℝ ι,
           Real.exp (t * S.sup' hS (fun w => ⟪v w, z⟫)) ≤ ∑ w ∈ S, Real.exp (t * ⟪v w, z⟫) :=
         fun z => by
@@ -849,11 +852,12 @@ theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
       have hexpF : Integrable
           (fun z : EuclideanSpace ℝ ι => Real.exp (t * S.sup' hS (fun w => ⟪v w, z⟫)))
           (stdGaussian (EuclideanSpace ℝ ι)) :=
-        (integrable_finsetSum S fun w _ => hexp_int w).mono'
+        (integrable_finsetSum S fun w _ => integrable_exp_mul_inner_stdGaussian (v w) t).mono'
           (Real.continuous_exp.comp
             (continuous_const.mul (continuous_sup'_inner hS v))).aestronglyMeasurable
           (ae_of_all _ fun z => by
-            rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos _)]; exact hle_sum z)
+            rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos _)]
+            exact hle_sum z)
       have hj := convexOn_exp.map_integral_le (μ := stdGaussian (EuclideanSpace ℝ ι))
         Real.continuous_exp.continuousOn isClosed_univ
         (ae_of_all _ fun _ => Set.mem_univ _) (hF_int.const_mul t) hexpF
@@ -861,11 +865,13 @@ theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
       have hup : ∫ z, Real.exp (t * S.sup' hS (fun w => ⟪v w, z⟫))
           ∂stdGaussian (EuclideanSpace ℝ ι) ≤ (S.card : ℝ) * Real.exp (R * t ^ 2 / 2) :=
         calc _ ≤ ∫ z, ∑ w ∈ S, Real.exp (t * ⟪v w, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) :=
-              integral_mono hexpF (integrable_finsetSum S fun w _ => hexp_int w) hle_sum
+              integral_mono hexpF
+                (integrable_finsetSum S fun w _ => integrable_exp_mul_inner_stdGaussian (v w) t)
+                hle_sum
           _ = ∑ w ∈ S, ∫ z, Real.exp (t * ⟪v w, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) :=
-              integral_finsetSum S fun w _ => hexp_int w
+              integral_finsetSum S fun w _ => integrable_exp_mul_inner_stdGaussian (v w) t
           _ ≤ ∑ _w ∈ S, Real.exp (R * t ^ 2 / 2) := sum_le_sum fun w hw => by
-              rw [hexp_val w]
+              rw [integral_exp_mul_inner_stdGaussian]
               exact Real.exp_le_exp.2 (div_le_div_of_nonneg_right
                 (mul_le_mul_of_nonneg_right (hv w hw) (sq_nonneg t)) zero_le_two)
           _ = (S.card : ℝ) * Real.exp (R * t ^ 2 / 2) := by rw [sum_const, nsmul_eq_mul]
@@ -874,11 +880,14 @@ theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
         Real.log_exp] at hlog
       have htsq : t ^ 2 = 2 * Real.log S.card / R := Real.sq_sqrt (by positivity)
       have h2l : Real.log S.card + R * t ^ 2 / 2 = 2 * Real.log S.card := by
-        rw [htsq]; field_simp [hRpos.ne']; ring
+        rw [htsq]
+        field_simp [hRpos.ne']
+        ring
       rw [h2l] at hlog
       refine ((le_div_iff₀' ht_pos).2 hlog).trans_eq ?_
       have hsq : (2 * Real.log S.card / t) ^ 2 = 2 * R * Real.log S.card := by
-        rw [div_pow, htsq]; field_simp [hRpos.ne', hlog_pos.ne']
+        rw [div_pow, htsq]
+        field_simp [hRpos.ne', hlog_pos.ne']
       rw [← hsq, Real.sqrt_sq (by positivity)]
 
 end Cslib.Probability.Gaussian

@@ -843,6 +843,62 @@ end CharacterSum
 
 section ChristoffelDarboux
 
+private theorem poly_C_inv_two_mul_two : Polynomial.C ((2 : ℝ)⁻¹) * (2 : Polynomial ℝ) = 1 := by
+  rw [← Polynomial.C_ofNat, ← Polynomial.C_mul, inv_mul_cancel₀ (by norm_num), Polynomial.C_1]
+
+private theorem krawtchouk_three_term_zero (n : ℕ) :
+    Polynomial.X * krawtchouk n 0 =
+      Polynomial.C (-((((0 : ℕ) : ℝ) + 1) / 2)) * krawtchouk n 1 +
+        Polynomial.C ((n : ℝ) / 2) * krawtchouk n 0 := by
+  rw [krawtchouk_zero, krawtchouk_one, Nat.cast_zero, zero_add, div_eq_inv_mul, div_eq_inv_mul,
+    Polynomial.C_neg, Polynomial.C_mul, Polynomial.C_mul, Polynomial.C_1, mul_one]
+  linear_combination -Polynomial.X * poly_C_inv_two_mul_two
+
+private theorem krawtchouk_three_term (n k : ℕ) (hk1 : 1 ≤ k) :
+    Polynomial.X * krawtchouk n k =
+      Polynomial.C (-(((k : ℝ) + 1) / 2)) * krawtchouk n (k + 1) +
+        Polynomial.C ((n : ℝ) / 2) * krawtchouk n k +
+        Polynomial.C (-(((n : ℝ) - (k : ℝ) + 1) / 2)) * krawtchouk n (k - 1) := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
+  have hrec : Polynomial.C ((m : ℝ) + 2) * krawtchouk n (m + 2) =
+      (Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (m + 1) -
+        Polynomial.C ((n : ℝ) - (m : ℝ)) * krawtchouk n m := by
+    have hm2 : (m : ℝ) + 2 ≠ 0 := by positivity
+    rw [krawtchouk, ← mul_assoc, ← Polynomial.C_mul, mul_inv_cancel₀ hm2, Polynomial.C_1, one_mul]
+  rw [Nat.succ_eq_add_one, Nat.add_sub_cancel]
+  have h1 : Polynomial.C (-((((m + 1 : ℕ) : ℝ) + 1) / 2)) =
+      -Polynomial.C (2⁻¹ : ℝ) * Polynomial.C ((m : ℝ) + 2) := by
+    push_cast
+    rw [show (m : ℝ) + 1 + 1 = (m : ℝ) + 2 by ring, Polynomial.C_neg, div_eq_inv_mul,
+      Polynomial.C_mul]
+    ring
+  have h2 : Polynomial.C ((n : ℝ) / 2) = Polynomial.C (2⁻¹ : ℝ) * Polynomial.C (n : ℝ) := by
+    rw [div_eq_inv_mul, Polynomial.C_mul]
+  have h3 : Polynomial.C (-(((n : ℝ) - ((m + 1 : ℕ) : ℝ) + 1) / 2)) =
+      -Polynomial.C (2⁻¹ : ℝ) * Polynomial.C ((n : ℝ) - (m : ℝ)) := by
+    push_cast
+    rw [show (n : ℝ) - ((m : ℝ) + 1) + 1 = (n : ℝ) - (m : ℝ) by ring, Polynomial.C_neg,
+      div_eq_inv_mul, Polynomial.C_mul]
+    ring
+  rw [h1, h2, h3, show m + 1 + 1 = m + 2 from rfl]
+  linear_combination Polynomial.C (2⁻¹ : ℝ) * hrec -
+    (Polynomial.X * krawtchouk n (m + 1)) * poly_C_inv_two_mul_two
+
+private theorem krawtchouk_dualWeight_mul_c (n k : ℕ) (hk : k < n) :
+    (n.choose (k + 1) : ℝ)⁻¹ * -(((n : ℝ) - ((k + 1 : ℕ) : ℝ) + 1) / 2) =
+      (n.choose k : ℝ)⁻¹ * -(((k : ℝ) + 1) / 2) := by
+  have hck_pos : (0 : ℝ) < (n.choose k : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hk.le)
+  have hck1_pos : (0 : ℝ) < (n.choose (k + 1) : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hk)
+  have hratio : ((k : ℝ) + 1) * (n.choose (k + 1) : ℝ) =
+      ((n : ℝ) - (k : ℝ)) * (n.choose k : ℝ) := by
+    have hnat : (k + 1) * n.choose (k + 1) = (n - k) * n.choose k := by
+      linarith [Nat.choose_succ_right_eq n k]
+    rw [← Nat.cast_add_one, ← Nat.cast_sub hk.le]
+    exact_mod_cast hnat
+  push_cast
+  field_simp [hck_pos.ne', hck1_pos.ne']
+  linarith
+
 /-- Binary Krawtchouk polynomials `krawtchouk n` bundled as a
 `Cslib.ThreeTermOrthogonal.DiscreteThreeTermFamily n` with `a_k = -(k + 1) / 2`, `b_k = n / 2`,
 `c_k = -(n - k + 1) / 2`, discrete weights `C(n, i)`, and dual weights `C(n, k)⁻¹`. -/
@@ -856,9 +912,7 @@ noncomputable def krawtchoukFamily (n : ℕ) :
   dualWeight k := (n.choose k : ℝ)⁻¹
   poly_zero := krawtchouk_zero n
   natDegree_poly k _ := natDegree_krawtchouk n k
-  eval_zero_pos k hk := by
-    rw [krawtchouk_eval_zero]
-    exact Nat.cast_pos.mpr (Nat.choose_pos hk)
+  eval_zero_pos k hk := (krawtchouk_eval_zero n k).symm ▸ Nat.cast_pos.mpr (Nat.choose_pos hk)
   weight_nonneg i _ := Nat.cast_nonneg _
   weight_zero_pos := by simp
   orth_poly hk hQ := sum_choose_mul_krawtchouk_mul_poly_eq_zero hQ
@@ -866,51 +920,9 @@ noncomputable def krawtchoukFamily (n : ℕ) :
   dualWeight_pos k hk := inv_pos.mpr (Nat.cast_pos.mpr (Nat.choose_pos hk))
   a_neg k _ := neg_lt_zero.mpr (by positivity)
   c_neg k _ hk := by cast_linarith
-  three_term_zero _ := by
-    have hhalf : Polynomial.C ((2 : ℝ)⁻¹) * (2 : Polynomial ℝ) = 1 := by
-      rw [← Polynomial.C_ofNat, ← Polynomial.C_mul, inv_mul_cancel₀ (by norm_num), Polynomial.C_1]
-    rw [krawtchouk_zero, krawtchouk_one, Nat.cast_zero, zero_add, div_eq_inv_mul, div_eq_inv_mul,
-      Polynomial.C_neg, Polynomial.C_mul, Polynomial.C_mul, Polynomial.C_1, mul_one]
-    linear_combination -Polynomial.X * hhalf
-  three_term k hk1 _ := by
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-    have hhalf : Polynomial.C ((2 : ℝ)⁻¹) * (2 : Polynomial ℝ) = 1 := by
-      rw [← Polynomial.C_ofNat, ← Polynomial.C_mul, inv_mul_cancel₀ (by norm_num), Polynomial.C_1]
-    have hrec : Polynomial.C ((m : ℝ) + 2) * krawtchouk n (m + 2) =
-        (Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (m + 1) -
-          Polynomial.C ((n : ℝ) - (m : ℝ)) * krawtchouk n m := by
-      have hm2 : (m : ℝ) + 2 ≠ 0 := by positivity
-      rw [krawtchouk, ← mul_assoc, ← Polynomial.C_mul, mul_inv_cancel₀ hm2, Polynomial.C_1, one_mul]
-    rw [Nat.succ_eq_add_one, Nat.add_sub_cancel]
-    have h1 : Polynomial.C (-((((m + 1 : ℕ) : ℝ) + 1) / 2)) =
-        -Polynomial.C (2⁻¹ : ℝ) * Polynomial.C ((m : ℝ) + 2) := by
-      push_cast
-      rw [show (m : ℝ) + 1 + 1 = (m : ℝ) + 2 by ring, Polynomial.C_neg, div_eq_inv_mul,
-        Polynomial.C_mul]
-      ring
-    have h2 : Polynomial.C ((n : ℝ) / 2) = Polynomial.C (2⁻¹ : ℝ) * Polynomial.C (n : ℝ) := by
-      rw [div_eq_inv_mul, Polynomial.C_mul]
-    have h3 : Polynomial.C (-(((n : ℝ) - ((m + 1 : ℕ) : ℝ) + 1) / 2)) =
-        -Polynomial.C (2⁻¹ : ℝ) * Polynomial.C ((n : ℝ) - (m : ℝ)) := by
-      push_cast
-      rw [show (n : ℝ) - ((m : ℝ) + 1) + 1 = (n : ℝ) - (m : ℝ) by ring, Polynomial.C_neg,
-        div_eq_inv_mul, Polynomial.C_mul]
-      ring
-    rw [h1, h2, h3, show m + 1 + 1 = m + 2 from rfl]
-    linear_combination Polynomial.C (2⁻¹ : ℝ) * hrec -
-      (Polynomial.X * krawtchouk n (m + 1)) * hhalf
-  dualWeight_mul_c k hk := by
-    have hck_pos : (0 : ℝ) < (n.choose k : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hk.le)
-    have hck1_pos : (0 : ℝ) < (n.choose (k + 1) : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hk)
-    have hratio : ((k : ℝ) + 1) * (n.choose (k + 1) : ℝ) =
-        ((n : ℝ) - (k : ℝ)) * (n.choose k : ℝ) := by
-      have hnat : (k + 1) * n.choose (k + 1) = (n - k) * n.choose k := by
-        linarith [Nat.choose_succ_right_eq n k]
-      rw [← Nat.cast_add_one, ← Nat.cast_sub hk.le]
-      exact_mod_cast hnat
-    push_cast
-    field_simp [hck_pos.ne', hck1_pos.ne']
-    linarith
+  three_term_zero _ := krawtchouk_three_term_zero n
+  three_term k hk1 _ := krawtchouk_three_term n k hk1
+  dualWeight_mul_c k hk := krawtchouk_dualWeight_mul_c n k hk
 
 @[simp] theorem krawtchoukFamily_poly (n : ℕ) : (krawtchoukFamily n).poly = krawtchouk n := by rfl
 @[simp] theorem krawtchoukFamily_a (n k : ℕ) :

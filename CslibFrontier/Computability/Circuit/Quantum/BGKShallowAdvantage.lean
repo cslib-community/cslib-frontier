@@ -2868,88 +2868,61 @@ private theorem bgkWorkEmb_val (N : ℕ) (q : Fin (bgkQubits N)) :
   change (blockEmb (3 * N) (le_refl _) q : ℕ) = q.val + 3 * N
   simp
 
+/-- Underlying block-diagonal matrix of `ctrlGate U`: acts as `U c` on target wires
+`k, …, k + m - 1` when the `k`-bit control string is `c`, and is `0` off the control diagonal. -/
+private noncomputable def ctrlGateMatrix {k m : ℕ} (U : (Fin k → Bool) → Gate m) :
+    Matrix (Fin (k + m) → Bool) (Fin (k + m) → Bool) ℂ :=
+  Matrix.of fun y x =>
+    if (fun i : Fin k => y ⟨i.val, by omega⟩) = (fun i : Fin k => x ⟨i.val, by omega⟩) then
+      (U (fun i : Fin k => x ⟨i.val, by omega⟩) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)
+        (fun j : Fin m => y ⟨k + j.val, by omega⟩)
+        (fun j : Fin m => x ⟨k + j.val, by omega⟩)
+    else 0
+
+private theorem ctrlGateMatrix_mem_unitaryGroup {k m : ℕ} (U : (Fin k → Bool) → Gate m) :
+    ctrlGateMatrix U ∈ Matrix.unitaryGroup (Fin (k + m) → Bool) ℂ := by
+  rw [Matrix.mem_unitaryGroup_iff]
+  ext y x
+  rw [Matrix.mul_apply, Matrix.one_apply]
+  simp only [ctrlGateMatrix, Matrix.star_apply, Matrix.of_apply]
+  let eqv : (Fin (k + m) → Bool) ≃ (Fin k → Bool) × (Fin m → Bool) :=
+    (finSumFinEquiv.arrowCongr (Equiv.refl Bool)).symm.trans
+      (Equiv.sumArrowEquivProdArrow (Fin k) (Fin m) Bool)
+  have heqv₁ : ∀ z, (fun i : Fin k => z ⟨i.val, by omega⟩) = (eqv z).1 := fun _ => rfl
+  have heqv₂ : ∀ z, (fun j : Fin m => z ⟨k + j.val, by omega⟩) = (eqv z).2 := fun _ => rfl
+  let term : (Fin k → Bool) × (Fin m → Bool) → ℂ := fun p =>
+    (if (eqv y).1 = p.1 then (U p.1 : Matrix _ _ ℂ) (eqv y).2 p.2 else 0) *
+      star (if (eqv x).1 = p.1 then (U p.1 : Matrix _ _ ℂ) (eqv x).2 p.2 else 0)
+  have hsum :
+      (∑ z : Fin (k + m) → Bool, term (eqv z)) =
+        ∑ c : Fin k → Bool, ∑ w : Fin m → Bool, term (c, w) :=
+    (Fintype.sum_equiv eqv _ term fun _ => rfl).trans (Fintype.sum_prod_type term)
+  simp only [heqv₁, heqv₂]
+  change (∑ z : Fin (k + m) → Bool, term (eqv z)) = _
+  rw [hsum, if_congr (eqv.injective.eq_iff.symm.trans Prod.ext_iff) rfl rfl]
+  by_cases hcx : (eqv y).1 = (eqv x).1
+  · rw [Finset.sum_eq_single (eqv x).1]
+    · simp only [term, hcx, ↓reduceIte, true_and]
+      have hU := congrFun (congrFun (Matrix.mem_unitaryGroup_iff.mp (U (eqv x).1).property)
+        (eqv y).2) (eqv x).2
+      rw [Matrix.mul_apply, Matrix.one_apply] at hU
+      simpa [Matrix.star_apply] using hU
+    · intro c _ hne
+      simp [term, hcx, Ne.symm hne]
+    · intro h
+      exact absurd (mem_univ _) h
+  · rw [ite_eq_right (fun h => hcx h.1)]
+    refine Finset.sum_eq_zero fun c _ => Finset.sum_eq_zero fun w _ => ?_
+    by_cases hy : (eqv y).1 = c
+    · have hx : (eqv x).1 ≠ c := fun h => hcx (hy.trans h.symm)
+      simp [term, hy, hx]
+    · simp [term, hy]
+
 /-- Block-diagonal controlled gate on `k + m` qubits: reads the `k`-bit control string on wires
 `0, …, k - 1` (leaving them unchanged) and applies the unitary `U c : Gate m` to target wires
 `k, …, k + m - 1`. -/
 private noncomputable def ctrlGate {k m : ℕ} (U : (Fin k → Bool) → Gate m) : Gate (k + m) :=
-  ⟨Matrix.of fun y x =>
-      if (fun i : Fin k => y ⟨i.val, by omega⟩) = (fun i : Fin k => x ⟨i.val, by omega⟩) then
-        (U (fun i : Fin k => x ⟨i.val, by omega⟩) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)
-          (fun j : Fin m => y ⟨k + j.val, by omega⟩)
-          (fun j : Fin m => x ⟨k + j.val, by omega⟩)
-      else 0, by
-    rw [Matrix.mem_unitaryGroup_iff]
-    ext y x
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    simp only [Matrix.star_apply, Matrix.of_apply]
-    let eqv : (Fin (k + m) → Bool) ≃ (Fin k → Bool) × (Fin m → Bool) :=
-      { toFun := fun z => (fun i => z ⟨i.val, by omega⟩, fun j => z ⟨k + j.val, by omega⟩)
-        invFun := fun p i =>
-          if h : i.val < k then p.1 ⟨i.val, h⟩ else p.2 ⟨i.val - k, by have := i.isLt; omega⟩
-        left_inv := fun z => by
-          ext i; dsimp; split_ifs with h
-          · rfl
-          · congr 1; exact Fin.ext (by dsimp; omega)
-        right_inv := fun ⟨a, b⟩ => by
-          ext i
-          · simp [i.isLt]
-          · have h : ¬ k + i.val < k := by omega
-            simp [h] }
-    have hsum : (∑ z : Fin (k + m) → Bool,
-        (if (fun i : Fin k => y ⟨i.val, by omega⟩) = (fun i : Fin k => z ⟨i.val, by omega⟩) then
-          (U (fun i : Fin k => z ⟨i.val, by omega⟩) : Matrix _ _ ℂ)
-            (fun j : Fin m => y ⟨k + j.val, by omega⟩) (fun j : Fin m => z ⟨k + j.val, by omega⟩)
-        else 0) *
-        star (if (fun i : Fin k => x ⟨i.val, by omega⟩) = (fun i : Fin k => z ⟨i.val,
-            by omega⟩) then
-          (U (fun i : Fin k => z ⟨i.val, by omega⟩) : Matrix _ _ ℂ)
-            (fun j : Fin m => x ⟨k + j.val, by omega⟩) (fun j : Fin m => z ⟨k + j.val, by omega⟩)
-        else 0)) =
-        ∑ c : Fin k → Bool, ∑ w : Fin m → Bool,
-          (if (fun i : Fin k => y ⟨i.val, by omega⟩) = c then
-            (U c : Matrix _ _ ℂ) (fun j : Fin m => y ⟨k + j.val, by omega⟩) w
-          else 0) *
-          star (if (fun i : Fin k => x ⟨i.val, by omega⟩) = c then
-            (U c : Matrix _ _ ℂ) (fun j : Fin m => x ⟨k + j.val, by omega⟩) w
-          else 0) :=
-      (Fintype.sum_equiv eqv _ (fun p =>
-        (if (fun i : Fin k => y ⟨i.val, by omega⟩) = p.1 then
-          (U p.1 : Matrix _ _ ℂ) (fun j : Fin m => y ⟨k + j.val, by omega⟩) p.2
-        else 0) *
-        star (if (fun i : Fin k => x ⟨i.val, by omega⟩) = p.1 then
-          (U p.1 : Matrix _ _ ℂ) (fun j : Fin m => x ⟨k + j.val, by omega⟩) p.2
-        else 0)) (fun _ => rfl)).trans (Fintype.sum_prod_type _)
-    rw [hsum]
-    set yc : Fin k → Bool := fun i => y ⟨i.val, by omega⟩
-    set xc : Fin k → Bool := fun i => x ⟨i.val, by omega⟩
-    set yt : Fin m → Bool := fun j => y ⟨k + j.val, by omega⟩
-    set xt : Fin m → Bool := fun j => x ⟨k + j.val, by omega⟩
-    have hyx_iff : y = x ↔ yc = xc ∧ yt = xt := by
-      constructor
-      · intro h; subst h; exact ⟨rfl, rfl⟩
-      · rintro ⟨hc, ht⟩
-        funext i
-        by_cases hi : i.val < k
-        · exact congrFun hc ⟨i.val, hi⟩
-        · have := congrFun ht ⟨i.val - k, by have := i.isLt; omega⟩
-          have heq : (⟨k + (i.val - k), by omega⟩ : Fin (k + m)) = i := Fin.ext (by dsimp; omega)
-          simpa [yt, xt, heq] using this
-    rw [if_congr hyx_iff rfl rfl]
-    by_cases hcx : yc = xc
-    · rw [Finset.sum_eq_single xc]
-      · simp only [hcx, ↓reduceIte, true_and]
-        have hU := congrFun (congrFun (Matrix.mem_unitaryGroup_iff.mp (U xc).property) yt) xt
-        rw [Matrix.mul_apply, Matrix.one_apply] at hU
-        simpa [Matrix.star_apply] using hU
-      · intro c _ hne
-        simp [hcx, Ne.symm hne]
-      · intro h; exact absurd (mem_univ _) h
-    · rw [ite_eq_right (fun h => hcx h.1)]
-      refine Finset.sum_eq_zero fun c _ => Finset.sum_eq_zero fun w _ => ?_
-      by_cases hy : yc = c
-      · have hx : xc ≠ c := fun h => hcx (hy.trans h.symm)
-        simp [hy, hx]
-      · simp [hy]⟩
+  ⟨ctrlGateMatrix U, ctrlGateMatrix_mem_unitaryGroup U⟩
 
 /-- The 2-qubit Clifford unitary applied to the even-position pair `(0, 2s), (1, 2s)` at a site
 carrying tag `tag`. -/
