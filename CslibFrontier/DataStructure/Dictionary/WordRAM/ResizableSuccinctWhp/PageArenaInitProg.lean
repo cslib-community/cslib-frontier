@@ -69,7 +69,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Direct `extractPagePair` Update Lemmas for Initializer Writes -/
 
-private theorem extractPagePair_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update the directory components of `extractPagePair` after writing one `pageOf` slot. -/
+theorem extractPagePair_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {vp val : ℕ} (hvp : vp < L.maxPages)
     (hval : val < 2 ^ L.ptrB) :
     let m' := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem
@@ -111,7 +112,8 @@ private theorem extractPagePair_writePageOf {L : PageArenaLayout} (hvL : L.Valid
     dsimp only [extractPagePair]
     simp only [hread 3 (Or.inr rfl)]
 
-private theorem extractPagePair_writeOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update the directory components of `extractPagePair` after writing an owner pair. -/
+theorem extractPagePair_writeOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) {P sb vp : ℕ} (hP : P < L.maxPages) (hsb : sb < 2 ^ L.ptrB)
     (hvp : vp < 2 ^ L.ptrB) :
     let m₁ := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem (4 * P + 2) sb
@@ -148,7 +150,8 @@ private theorem extractPagePair_writeOwner {L : PageArenaLayout} (hvL : L.Valid 
       rw [readPacked_writePacked_of_ne hw _ (by omega) vp,
         readPacked_writePacked_of_ne hw mem (by omega) sb]
 
-private theorem extractPagePair_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update the tail components of `extractPagePair` after writing one `tailRes` slot. -/
+theorem extractPagePair_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {k val : ℕ} (hk : k < 4 * L.pgB) (hval : val < 2 ^ L.ptrB) :
     let m' := writePacked (L.metaBase + L.offTail) L.ptrB L.w mem
       (4 * L.pgB * Bool.rec 0 1 side + k) val

@@ -49,7 +49,7 @@ virtual-to-physical translation (`pageToPhysBoundedProg`, `pageReadVirtBoundedPr
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.extractPageUnperm_congr`,
-  `arenaPairAt_congr`.
+  `extractPagePair_dir_eq_of`, `extractPagePair_tail_eq_of`, `arenaPairAt_congr`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_pageToPhys`,
   `pageToPhysBoundedProg_framedTriple`, `realizesBounded_pageReadVirt`,
   `pageReadVirtBoundedProg_framedTriple`, `realizesBounded_pageWriteVirt`,
@@ -330,7 +330,8 @@ end PageArenaLayout
   (pairQuotAt L.itemBase L.qBits L.vBits L.w mem p,
    pairValAt L.itemBase L.qBits L.vBits L.w mem p)
 
-private theorem extractPagePair_dir_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
+/-- Equality of the directory components of `extractPagePair` under equal `offDir` reads. -/
+theorem extractPagePair_dir_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
     (hd : ∀ d < 4 * L.maxPages,
       readPacked (L.metaBase + L.offDir) L.ptrB L.w m₁ d =
         readPacked (L.metaBase + L.offDir) L.ptrB L.w m₂ d) :
@@ -355,7 +356,8 @@ private theorem extractPagePair_dir_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ
     · exact hd _ (by omega)
     · rfl
 
-private theorem extractPagePair_tail_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
+/-- Equality of the tail-ring components of `extractPagePair` under equal `offTail` reads. -/
+theorem extractPagePair_tail_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
     (ht : ∀ t < 16 * L.pgB,
       readPacked (L.metaBase + L.offTail) L.ptrB L.w m₁ t =
         readPacked (L.metaBase + L.offTail) L.ptrB L.w m₂ t) :
