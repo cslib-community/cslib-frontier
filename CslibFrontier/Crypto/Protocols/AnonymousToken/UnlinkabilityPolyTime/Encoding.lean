@@ -27,10 +27,8 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 -- `import all`: reads private `Unlinkability` definitions (`PauseResult`, `runPause`,
 -- `resumeAfterCom`, `preLoopSim`, `challengeLoopSim`) for exact law equalities.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition

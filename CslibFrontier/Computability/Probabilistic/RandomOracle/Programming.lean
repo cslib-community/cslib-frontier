@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -334,7 +333,7 @@ private theorem isPPTOn_programWordHandlerWith {input : Caller ↪ List Bool}
       (compute := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
         fun _ => dist p.1)
       (query := fun p => p.2.1.2) (cache := fun p => p.2.2.cache)
-      (Probability.IsPPTOn.preprocess hdist (by realize_ppt)) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
   have hall : Probability.IsPPTOn callEncoding (encProd encBits (encProgrammingState Log encLog))
       (fun p => if p.2.1.1 == ProgrammingOp.program then
         if active p.1 p.2.1.2 then do

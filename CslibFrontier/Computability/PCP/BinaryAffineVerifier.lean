@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 

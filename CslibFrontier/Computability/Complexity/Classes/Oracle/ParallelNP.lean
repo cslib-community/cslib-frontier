@@ -17,12 +17,8 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.FewQueries
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
@@ -367,28 +363,26 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
           ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])).2)
       (encProd enc encUnary) (encList encBits) := by
   let _ := Fintype.ofFinite Operation
-  open ComputableInPolyTime in
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
   let EIn := encProd enc encUnary
   let ESt := encProd (encProd (encFiniteConfig (k := k) (State := Control) (Oracle := Operation))
     encBits) (encList encBits)
   have hcount : ComputableInPolyTime (fun x : α × ℕ => cm * ((enc x.1).length + 1) ^ dm)
-      EIn encUnary :=
-    (((unary_eval (Polynomial.C cm * (Polynomial.X + 1) ^ dm)).comp
-      (encoding_length enc)).comp (fst _ _)).of_enc_eq fun x => by simp
+      EIn encUnary := by
+    realize_ppt [EIn]
   have hbits : ComputableInPolyTime (fun x : α × ℕ => Nat.bits x.2) EIn encBits :=
-    (of_eq (encIn := encNat) (encOut := encBits) (f := Nat.bits) fun _ => rfl).comp
-      (unary_to_binary.comp (snd _ _))
+    (ComputableInPolyTime.of_eq (encIn := encNat) (encOut := encBits) (f := Nat.bits)
+      fun _ => rfl).comp (ComputableInPolyTime.unary_to_binary.comp (.snd _ _))
   have hcfgInit : ComputableInPolyTime
       (fun x : α × ℕ =>
         MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Operation)
           machine.initial (enc x.1)) EIn encFiniteConfig :=
-    finiteConfig_init (by fun_prop) machine.initial
+    ComputableInPolyTime.finiteConfig_init (by realize_ppt [EIn]) machine.initial
   have hinit : ComputableInPolyTime
       (fun x : α × ℕ =>
         ((MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Operation)
-          machine.initial (enc x.1), Nat.bits x.2), ([] : List (List Bool)))) EIn ESt :=
-    (hcfgInit.prod hbits).prod (const [])
+          machine.initial (enc x.1), Nat.bits x.2), ([] : List (List Bool)))) EIn ESt := by
+    realize_ppt [EIn, ESt]
   have hinv (x : α × ℕ) (i : ℕ) :
       let st := (popTraceStep machine)^[i]
         ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])
@@ -429,8 +423,8 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
           (EIn x).length) + 1 +
         (cm * ((EIn x).length + 1) ^ dm) * (2 * (cm * ((EIn x).length + 1) ^ dm) + 1)) := by
     growth_poly
-  have hit := iterate hcount hinit (computableInPolyTime_popTraceStep machine) hbound
-    fun x i hi => by
+  have hit := ComputableInPolyTime.iterate hcount hinit (computableInPolyTime_popTraceStep machine)
+    hbound fun x i hi => by
     obtain ⟨hsb, hslen, hqlen, hqw⟩ := hinv x i
     set L := (EIn x).length
     set T := cm * (L + 1) ^ dm
@@ -456,7 +450,7 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
       · exact Nat.mul_le_mul_right _ (hqlen.trans hiT)
     simp only [ESt, length_encProd, encBits_apply]
     omega
-  exact (snd _ _).comp hit
+  exact hit.snd'
 
 private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Unit)
@@ -469,26 +463,14 @@ private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪
           ((machine.listReplyStep (enc x.1, yesList))^[cm * ((enc x.1).length + 1) ^ dm] []) =
             [true]))
       (encProd enc encBits) encBool := by
-  open ComputableInPolyTime in
-  have hyesList : ComputableInPolyTime
-      (fun x : α × List Bool => (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst)
-      (encProd enc encBits) (encList encBits) := by
-    realize_ppt
-  have hT : ComputableInPolyTime
-      (fun x : α × List Bool => cm * ((enc x.1).length + 1) ^ dm)
-      (encProd enc encBits) encUnary :=
-    (((unary_eval (Polynomial.C cm * (Polynomial.X + 1) ^ dm)).comp
-      (encoding_length enc)).comp (fst _ _)).of_enc_eq fun x => by simp
-  have hinput' : ComputableInPolyTime (fun x : α × List Bool => enc x.1)
-      (encProd enc encBits) encBits := (fst enc encBits).encoding_comp
   have _ : ComputableInPolyTime
       (fun x : α × List Bool =>
         (machine.listReplyStep
           (enc x.1, (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst))^[
             cm * ((enc x.1).length + 1) ^ dm] [])
       (encProd enc encBits) encBits :=
-    iterateWith_of_bounded_growth (hinput'.prod hyesList) hT (const [])
-      machine.computableInPolyTime_listReplyStep (.const 1) fun _ _ => by
+    ComputableInPolyTime.iterateWith_of_bounded_growth (by realize_ppt) (by realize_ppt)
+      (.const []) machine.computableInPolyTime_listReplyStep (.const 1) fun _ _ => by
         simp [MultiTapePTM.listReplyStep]
   have _ := machine.computableInPolyTime_replayOutput
   realize_ppt
@@ -525,10 +507,8 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
   let gen : α → List (List Bool) := fun a =>
     (List.range (P.eval (enc a).length)).flatMap (fun j => traceQ (a, j))
   have hgen : ComputableInPolyTime gen enc (encList encBits) := by
-    open ComputableInPolyTime in
-    exact flatMapWithInput
-      (range.comp ((unary_eval P).comp (encoding_length enc)))
-      (computableInPolyTime_traceQueries machine cm dm)
+    have _ := computableInPolyTime_traceQueries (enc := enc) machine cm dm
+    realize_ppt [gen, traceQ]
   let yesList : α × List Bool → List (List Bool) := fun x =>
     (((gen x.1).zip (x.2 : List Bool)).filter Prod.snd).map Prod.fst
   let dec : α × List Bool → Bool := fun x =>
@@ -607,15 +587,6 @@ private def checkOptWitnesses (pA : Polynomial ℕ) (VA : List Bool × List Bool
   decide (ws.length = qs.length) &&
     (qs.zip ws).all fun p =>
       p.2.elim true fun cert => decide (cert.length = pA.eval p.1.length) && VA (p.1, cert)
-
-private theorem computableInPolyTime_checkOptWitnesses {α : Type} {enc : α ↪ List Bool}
-    {pA : Polynomial ℕ} {VA : List Bool × List Bool → Bool}
-    (hVA : ComputableInPolyTime VA (encProd encBits encBits) encBool)
-    {qs : α → List (List Bool)} {ws : α → List (Option (List Bool))}
-    (hqs : ComputableInPolyTime qs enc (encList encBits))
-    (hws : ComputableInPolyTime ws enc (encList (encOption encBits))) :
-    ComputableInPolyTime (fun a => checkOptWitnesses pA VA (qs a) (ws a)) enc encBool := by
-  realize_ppt [checkOptWitnesses]
 
 /-- If every `some` entry of `ws` passes `checkOptWitnesses` against `VA`, then every index where
 `ws` is `some` corresponds to a member of `A`. -/
@@ -773,14 +744,8 @@ private theorem countP_isSome_eq_of_map_eq {qs : List (List Bool)} {p : List Boo
 
 private theorem computableInPolyTime_optWitness_count_nat {α : Type} {enc : α ↪ List Bool} :
     ComputableInPolyTime (fun x : α × List (Option (List Bool)) => x.2.countP Option.isSome)
-      (encProd enc (encList (encOption encBits))) encNat :=
-  ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.countPWithInput (.snd _ _)
-      ((ComputableInPolyTime.optionIsSome (.snd _ _)).of_enc_eq fun _ => rfl))
-
-private theorem computableInPolyTime_optWitness_mask {α : Type} {enc : α ↪ List Bool} :
-    ComputableInPolyTime (fun x : α × List (Option (List Bool)) => x.2.map Option.isSome)
-      (encProd enc (encList (encOption encBits))) encBits := by
+      (encProd enc (encList (encOption encBits))) encNat := by
+  simp only [List.countP_eq_length_filter]
   realize_ppt
 
 private theorem optWitnesses_bound_of_poly {α : Type} {enc : α ↪ List Bool}
@@ -841,11 +806,8 @@ private theorem censusLang_mem_NP {A : Set (List Bool)} (hA : A ∈ NP encBits) 
     checkOptWitnesses pA VA x.1.1 x.2 &&
       decide (x.1.2 ≤ x.2.countP Option.isSome)
   have hcheck : ComputableInPolyTime check (encProd EIn (encList (encOption encBits))) encBool := by
-    open ComputableInPolyTime in
-    exact bool_and'
-      (computableInPolyTime_checkOptWitnesses hVA ((fst _ _).comp (fst _ _)) (snd _ _))
-      (binary_le' ((snd _ _).comp (fst _ _))
-        (computableInPolyTime_optWitness_count_nat (enc := EIn)))
+    have _ := computableInPolyTime_optWitness_count_nat (enc := EIn)
+    realize_ppt [check, EIn, checkOptWitnesses]
   let D : Decoder (encList (encOption encBits)) := .list (.option .bits)
   let boundP : Polynomial ℕ := Polynomial.X * (2 * (pA + 1) + 1)
   refine mem_NP_of_check (p := boundP) D hcheck (fun ⟨qs, t⟩ ws h => ?_) (fun ⟨qs, t⟩ hx => ?_)
@@ -890,14 +852,8 @@ private theorem finalParallelLang_mem_NP {α : Type} {enc : α ↪ List Bool}
       decide (x.2.countP Option.isSome = x.1.2) &&
       dec (x.1.1, x.2.map Option.isSome)
   have hcheck : ComputableInPolyTime check (encProd EIn (encList (encOption encBits))) encBool := by
-    open ComputableInPolyTime in
-    have ha : ComputableInPolyTime (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.1)
-        (encProd EIn (encList (encOption encBits))) enc := (fst _ _).comp (fst _ _)
-    exact bool_and'
-      (bool_and' (computableInPolyTime_checkOptWitnesses hVA (hgen.comp ha) (snd _ _))
-        (decide_eq' (encB := encNat) (computableInPolyTime_optWitness_count_nat (enc := EIn))
-          ((snd _ _).comp (fst _ _))))
-      (hdec.comp (ha.prod (computableInPolyTime_optWitness_mask (enc := EIn))))
+    have _ := computableInPolyTime_optWitness_count_nat (enc := EIn)
+    realize_ppt [check, EIn, checkOptWitnesses]
   obtain ⟨pg, hpg⟩ := hgen.polyBounded_length.exists_polynomial
   let D : Decoder (encList (encOption encBits)) := .list (.option .bits)
   let boundP : Polynomial ℕ := pg * (2 * (pA.comp pg + 1) + 1)
@@ -952,14 +908,10 @@ private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
   let req₁ : α → ℕ → List Bool := fun a m => encCNF (r₁ (gen a, m))
   have hreq₁ : ComputableInPolyTime (fun q : OracleThresholdQuery α => req₁ q.inst q.target)
       (encOracleThresholdQuery enc) encBits := by
-    open ComputableInPolyTime in
-    exact (of_eq (encIn := encCNF) (encOut := encBits) fun _ => rfl).comp
-      (hr₁.comp ((hgen.comp (encOracleThresholdQuery_inst_polyTime id')).prod
-        (encOracleThresholdQuery_target_polyTime id')))
+    realize_ppt [req₁]
   let rBis : ℕ → ℕ := fun n => (dg + cg + 2) * Nat.log 2 n + (dg + cg + 2)
   have hhi : ComputableInPolyTime (fun a : α => (gen a).length + 1) enc encNat := by
-    open ComputableInPolyTime in
-    exact binary_add' (unary_to_binary.comp ((length_list encBits).comp hgen)) (const 1)
+    realize_ppt
   have hbis := computableInPolyTimeWithOracleQueries_bisect (r := rBis) SATImg hreq₁
     (ComputableInPolyTime.const 1) hhi hlog_gen
   have hbis_eq (a : α) :
@@ -970,9 +922,7 @@ private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
       simp only [decide_eq_true_eq, req₁, hSAT_iff, ← hr₁_iff, censusLang, Set.mem_ofPred_eq]
   let req₂ : α × ℕ → List Bool := fun p => encCNF (r₂ (p.1, p.2 - 1))
   have hreq₂ : ComputableInPolyTime req₂ (encProd enc encNat) encBits := by
-    open ComputableInPolyTime in
-    exact (of_eq (encIn := encCNF) (encOut := encBits) fun _ => rfl).comp
-      (hr₂.comp ((fst _ _).prod (binary_sub' (snd _ _) (const 1))))
+    realize_ppt [req₂]
   let midLen : ℕ → ℕ := fun n => 2 * n + 1 + (cg * (n + 1) ^ dg + 1)
   have hmid (a : α) :
       (encProd enc encNat
@@ -1033,11 +983,7 @@ theorem OddMaxSAT_mem_PNPLog : OddMaxSAT ∈ PNPLog encCNF := by
   let req : CNF ℕ → ℕ → List Bool := fun φ m => encCNF (r ⟨φ, m⟩)
   have hreq : ComputableInPolyTime (fun q : OracleThresholdQuery (CNF ℕ) => req q.inst q.target)
       (encOracleThresholdQuery encCNF) encBits := by
-    open ComputableInPolyTime in
-    exact (of_eq (encIn := encCNF) (encOut := encBits) fun _ => rfl).comp
-      (hr.comp (encMaxSATQuery_mk_polyTime
-        (encOracleThresholdQuery_inst_polyTime id')
-        (encOracleThresholdQuery_target_polyTime id')))
+    realize_ppt [req]
   have hr_bound (φ : CNF ℕ) :
       (φ.length + 1 - 1).size ≤ 1 * Nat.log 2 (encCNF φ).length + 1 := by
     rw [Nat.add_sub_cancel, one_mul]
@@ -1047,13 +993,11 @@ theorem OddMaxSAT_mem_PNPLog : OddMaxSAT ∈ PNPLog encCNF := by
     exact (Nat.size_le_size hlen).trans
       (Nat.size_le.2 (Nat.lt_pow_succ_log_self (by omega) (encCNF φ).length))
   have hhi : ComputableInPolyTime (fun φ : CNF ℕ => φ.length + 1) encCNF encNat := by
-    open ComputableInPolyTime in
-    exact binary_add' (unary_to_binary.comp (SAT.computableInPolyTime_length id')) (const 1)
+    realize_ppt
   have hbis := computableInPolyTimeWithOracleQueries_bisect
     (r := fun n => 1 * Nat.log 2 n + 1) SATImg hreq (ComputableInPolyTime.const 1) hhi hr_bound
   have hodd_pt : ComputableInPolyTime (fun k : ℕ => (k - 1).testBit 0) encNat encBool := by
-    open ComputableInPolyTime in
-    exact binary_testBit (binary_sub' id' (const 1)) (const 0)
+    realize_ppt
   refine mem_PNPLog_of_mem_PWithOracleQueries image_SAT_mem_NP (c := 1)
     ⟨_, hbis.map hodd_pt, fun φ => ?_⟩
   obtain ⟨hmax_le, ⟨σ₀, hσ₀⟩, hupper⟩ := MaxSAT.maxClauseScore_spec φ
@@ -1261,20 +1205,8 @@ private theorem wagnerLang_mem_NP {α : Type} {enc : α ↪ List Bool}
       else
         decide (c + 1 ≤ cnt) || (decide (cnt = c) && !dec (x.1.1, x.2.map Option.isSome))
   have hcheck : ComputableInPolyTime check (encProd EIn (encList (encOption encBits))) encBool := by
-    open ComputableInPolyTime in
-    have ha : ComputableInPolyTime (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.1)
-        (encProd EIn (encList (encOption encBits))) enc := (fst _ _).comp (fst _ _)
-    have ht : ComputableInPolyTime (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.2)
-        (encProd EIn (encList (encOption encBits))) encNat := (snd _ _).comp (fst _ _)
-    have hcnt := computableInPolyTime_optWitness_count_nat (enc := EIn)
-    have hc := binary_shiftRight' ht (const 1)
-    have hbranch := ite' (bool_not.comp (binary_testBit ht (const 0)))
-      (binary_le' hc hcnt)
-      (bool_or' (binary_le' (binary_add' hc (const 1)) hcnt)
-        (bool_and' (decide_eq' (encB := encNat) hcnt hc)
-          (bool_not.comp
-            (hdec.comp (ha.prod (computableInPolyTime_optWitness_mask (enc := EIn)))))))
-    exact bool_and' (computableInPolyTime_checkOptWitnesses hVA (hgen.comp ha) (snd _ _)) hbranch
+    have _ := computableInPolyTime_optWitness_count_nat (enc := EIn)
+    realize_ppt [check, EIn, checkOptWitnesses]
   obtain ⟨pg, hpg⟩ := hgen.polyBounded_length.exists_polynomial
   let D : Decoder (encList (encOption encBits)) := .list (.option .bits)
   let boundP : Polynomial ℕ := pg * (2 * (pA.comp pg + 1) + 1)
