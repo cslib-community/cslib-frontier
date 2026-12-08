@@ -229,6 +229,7 @@ import CslibFrontierResults.Entries.StieltjesConcentration
 import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
 import CslibFrontierResults.Entries.LSHNoiseStability
+import CslibFrontierResults.Entries.MinCCHardness
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
 import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative

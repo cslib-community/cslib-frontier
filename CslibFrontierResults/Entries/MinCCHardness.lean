@@ -1,0 +1,29 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Olivia Daniels
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Problems.MinCC.Hardness
+
+/-! # `NP`-completeness of deterministic communication complexity -/
+
+register_result "mincc-np-complete" where
+  title := "Deterministic communication complexity is NP-complete (Hirahara–Ilango–Loff)"
+  topic := "communication complexity"
+  sources := [
+    { paper := HiraharaIlangoLoff2025, theorem := "main result, stated in the abstract",
+      locator := "arXiv:2507.10426v1, abstract" }
+  ]
+  theorems := [Cslib.Complexity.MinCC_npComplete]
+  corollaries := [Cslib.Complexity.MinCC_npHard,
+    Cslib.Complexity.polyTimeReducible_VertexCover_MinCC]
+  scope := "The problem is MinCC of the entry mincc-mem-np: a Boolean matrix listed row by row \
+    and a bound in binary, a member when it is rectangular and its deterministic communication \
+    complexity (protocol-tree depth) is at most the bound. NP-hardness is by a polynomial-time \
+    many-one reduction from Vertex Cover through the block-diagonal matrix of the entry \
+    mincc-vertex-cover-combinatorial-reduction; membership in NP is that of mincc-mem-np. Only \
+    exact computation is covered: nothing is claimed about approximating the communication \
+    complexity or about other cost measures such as the number of leaves."

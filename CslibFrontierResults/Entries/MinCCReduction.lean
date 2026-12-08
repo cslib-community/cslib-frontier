@@ -29,5 +29,5 @@ register_result "mincc-vertex-cover-combinatorial-reduction" where
     constructs the explicit Boolean matrix reducedMatrix n E k and threshold \
     reducedDepth n E.length = Nat.clog 2 (n + 4 * E.length + 1) + 2 such that \
     Protocol.ecomplexityFun (reducedMatrix n E k) ≤ reducedDepth n E.length iff (n, E) admits a \
-    vertex cover of size ≤ k. Polynomial-time Turing-machine computability of the encoding map \
-    (needed for NPHard of MinCC) is tracked in #12320."
+    vertex cover of size ≤ k. This entry is the combinatorial step; the polynomial-time \
+    reduction and NP-completeness of the encoded problem are the entry mincc-np-complete."
