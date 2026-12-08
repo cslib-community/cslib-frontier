@@ -1609,51 +1609,32 @@ private lemma isBitSym_map_eBit (b : Option Bool) : isBitSym (b.map eBit) = true
 private lemma optNatToBit_map_eBit_left (b : Option Bool) : optNatToBit (b.map eBit) = b := by
   rcases b with _ | (_ | _) <;> rfl
 
-private lemma computableInPolyTime_isBitSym : ComputableInPolyTime isBitSym eSym encBool := by
-  have h : ComputableInPolyTime
-      (fun o : Option ℕ => o.elim true (fun n => decide (n ≤ 1))) eSym encBool := by
-    refine ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-      (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.unary_le' (ComputableInPolyTime.snd eSym encUnary)
-        (ComputableInPolyTime.const 1))
-  exact h.of_enc_eq fun o => by
-    rcases o with _ | (_ | (_ | n)) <;> simp [isBitSym]
+private lemma computableInPolyTime_isBitSym : ComputableInPolyTime isBitSym eSym encBool :=
+  (by polytime : ComputableInPolyTime
+      (fun o : Option ℕ => o.elim true (fun n => decide (n ≤ 1))) eSym encBool).of_enc_eq
+    fun o => by rcases o with _ | (_ | (_ | n)) <;> simp [isBitSym]
 
 private lemma computableInPolyTime_optNatToBit :
-    ComputableInPolyTime optNatToBit eSym (encOption encBool) := by
-  have h : ComputableInPolyTime
+    ComputableInPolyTime optNatToBit eSym (encOption encBool) :=
+  (by polytime : ComputableInPolyTime
       (fun o : Option ℕ => o.elim (none : Option Bool) (fun n => some (!decide (n ≤ 0))))
-      eSym (encOption encBool) := by
-    refine ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-      (ComputableInPolyTime.const none)
-      ((ComputableInPolyTime.optionSome encBool).comp
-        (ComputableInPolyTime.bool_not.comp
-          (ComputableInPolyTime.unary_le' (ComputableInPolyTime.snd eSym encUnary)
-            (ComputableInPolyTime.const 0))))
-  exact h.of_enc_eq fun o => by
+      eSym (encOption encBool)).of_enc_eq fun o => by
     rcases o with _ | (_ | n) <;> simp [optNatToBit]
 
 private lemma computableInPolyTime_isBitTapeAct :
     ComputableInPolyTime isBitTapeAct eTA encBool := by
-  have h : ComputableInPolyTime
-      (fun a : Option (Option ℕ) × SignType => a.1.elim true isBitSym) eTA encBool :=
-    ComputableInPolyTime.optionElimWithInput (ComputableInPolyTime.fst (encOption eSym) encSign)
-      (ComputableInPolyTime.const true)
-      (computableInPolyTime_isBitSym.comp (ComputableInPolyTime.snd eTA eSym))
-  exact h.of_enc_eq fun a => by
-    cases ha : a.1 <;> simp [isBitTapeAct, ha]
+  have _ := computableInPolyTime_isBitSym
+  exact (by polytime : ComputableInPolyTime
+      (fun a : Option (Option ℕ) × SignType => a.1.elim true isBitSym) eTA encBool).of_enc_eq
+    fun a => by cases ha : a.1 <;> simp [isBitTapeAct, ha]
 
 private lemma computableInPolyTime_optOptNatToBit :
     ComputableInPolyTime optOptNatToBit (encOption eSym) (encOption (encOption encBool)) := by
-  have h : ComputableInPolyTime
+  have _ := computableInPolyTime_optNatToBit
+  exact (by polytime : ComputableInPolyTime
       (fun w : Option (Option ℕ) => w.elim (none : Option (Option Bool))
-        (fun o => some (optNatToBit o))) (encOption eSym) (encOption (encOption encBool)) :=
-    ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-      (ComputableInPolyTime.const none)
-      ((ComputableInPolyTime.optionSome (encOption encBool)).comp
-        (computableInPolyTime_optNatToBit.comp
-          (ComputableInPolyTime.snd (encOption eSym) eSym)))
-  exact h.of_enc_eq fun w => by cases w <;> rfl
+        (fun o => some (optNatToBit o))) (encOption eSym) (encOption (encOption encBool))).of_enc_eq
+    fun w => by cases w <;> rfl
 
 /-- Control/table/output state threaded through `ComputableInO.streamFold_pair_final`. -/
 private structure CtrlState where

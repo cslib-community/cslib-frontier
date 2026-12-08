@@ -823,15 +823,7 @@ theorem computableInPolyTime_findQueryInTrace
     (hdigest : ComputableInPolyTime digest encIn encBits) :
     ComputableInPolyTime (fun a => findQueryInTrace (tr a) (digest a)) encIn
       (encSilentOption encBits) := by
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun a (p : List Bool × List Bool) => p.2 == digest a) htr
-    (ComputableInPolyTime.beq
-      ((ComputableInPolyTime.snd encBits encBits).comp
-        (ComputableInPolyTime.snd encIn (encProd encBits encBits)))
-      (hdigest.comp (ComputableInPolyTime.fst encIn (encProd encBits encBits))))
-  exact hfind.optionMapWithInput (f := fun _ p => p.1)
-    ((ComputableInPolyTime.fst encBits encBits).comp
-      (ComputableInPolyTime.snd encIn (encProd encBits encBits)))
+  polytime [findQueryInTrace]
 
 /-- Inverting an internal-node digest in a Merkle trace takes polynomial time. -/
 @[program_certificate]
@@ -841,10 +833,7 @@ theorem computableInPolyTime_findPreimageInTrace
     (hdigest : ComputableInPolyTime digest encIn encBits) :
     ComputableInPolyTime (fun a => findPreimageInTrace (tr a) (digest a)) encIn
       (encSilentOption (encProd encBits encBits)) := by
-  have hq := ComputableInPolyTime.snd encIn encBits
-  exact (computableInPolyTime_findQueryInTrace htr hdigest).optionMapWithInput
-    (f := fun _ q => (undelimit q, dropDelimited q))
-    ((ComputableInPolyTime.undelimit.comp hq).prod (ComputableInPolyTime.dropDelimited.comp hq))
+  polytime [findPreimageInTrace]
 
 /-- Walking a fixed number of levels `d` down from `rt` in a Merkle trace takes polynomial time. -/
 @[program_certificate]
@@ -856,27 +845,18 @@ theorem computableInPolyTime_extractNodeFromTrace (d : ℕ)
     ComputableInPolyTime (fun a => extractNodeFromTrace (tr a) d (rt a) (i a)) encIn
       (encSilentOption encBits) := by
   induction d generalizing γ rt i with
-  | zero =>
-    exact (ComputableInPolyTime.optionSome encBits).comp hrt
+  | zero => polytime [extractNodeFromTrace]
   | succ d ih =>
-    have hpre := computableInPolyTime_findPreimageInTrace htr hrt
-    have hfst := ComputableInPolyTime.fst encIn (encProd encBits encBits)
-    have hsnd := ComputableInPolyTime.snd encIn (encProd encBits encBits)
-    have hleft := (ComputableInPolyTime.fst encBits encBits).comp hsnd
-    have hright := (ComputableInPolyTime.snd encBits encBits).comp hsnd
-    have hbit : ComputableInPolyTime
-        (fun p : γ × (List Bool × List Bool) => decide ((i p.1 / 2 ^ d) % 2 = 0))
-        (encProd encIn (encProd encBits encBits)) encBool := by
-      have hi' := hi.comp hfst
-      polytime
-    have hchild := ComputableInPolyTime.ite hbit hleft hright
-    have hstep := ih (htr.comp hfst) hchild (hi.comp hfst)
-    convert hpre.optionElimWithInput (body := fun a (p : List Bool × List Bool) =>
-      extractNodeFromTrace (tr a) d (if decide ((i a / 2 ^ d) % 2 = 0) then p.1 else p.2) (i a))
-      (ComputableInPolyTime.const none) hstep using 1
-    funext a
-    simp only [extractNodeFromTrace_succ]
-    cases findPreimageInTrace (tr a) (rt a) <;> simp
+    have hstep := ih (encIn := encProd encIn (encProd encBits encBits))
+      (tr := fun p : γ × (List Bool × List Bool) => tr p.1)
+      (rt := fun p => if decide ((i p.1 / 2 ^ d) % 2 = 0) then p.2.1 else p.2.2)
+      (i := fun p => i p.1) (by polytime) (by polytime) (by polytime)
+    refine (by polytime : ComputableInPolyTime
+      (fun a => (findPreimageInTrace (tr a) (rt a)).elim none fun p =>
+        extractNodeFromTrace (tr a) d (if decide ((i a / 2 ^ d) % 2 = 0) then p.1 else p.2) (i a))
+      encIn (encSilentOption encBits)).of_enc_eq fun a => by
+      simp only [extractNodeFromTrace_succ]
+      cases findPreimageInTrace (tr a) (rt a) <;> simp
 
 /-- Extracting a leaf at a fixed depth `d` from a Merkle trace takes polynomial time. -/
 @[program_certificate]
@@ -887,15 +867,12 @@ theorem computableInPolyTime_extractLeafFromTrace (d : ℕ)
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun a => extractLeafFromTrace (tr a) d (rt a) (i a)) encIn
       (encSilentOption encBits) := by
-  have hnode := computableInPolyTime_extractNodeFromTrace d htr hrt hi
-  have hstep := computableInPolyTime_findQueryInTrace
-    (htr.comp (ComputableInPolyTime.fst encIn encBits))
-    (ComputableInPolyTime.snd encIn encBits)
-  convert hnode.optionElimWithInput (body := fun a leafDigest => findQueryInTrace (tr a) leafDigest)
-    (ComputableInPolyTime.const none) hstep using 1
-  funext a
-  unfold extractLeafFromTrace
-  cases extractNodeFromTrace (tr a) d (rt a) (i a) <;> rfl
+  refine (by polytime : ComputableInPolyTime
+      (fun a => (extractNodeFromTrace (tr a) d (rt a) (i a)).elim none
+        fun leafDigest => findQueryInTrace (tr a) leafDigest)
+      encIn (encSilentOption encBits)).of_enc_eq fun a => by
+    unfold extractLeafFromTrace
+    cases extractNodeFromTrace (tr a) d (rt a) (i a) <;> rfl
 
 /-- Extracting the full `2 ^ d`-entry leaf table at a fixed depth `d` from a Merkle trace takes
 polynomial time. -/
@@ -907,14 +884,7 @@ theorem computableInPolyTime_extractTableFromTrace (d : ℕ)
     (hdef : ComputableInPolyTime defaultLeaf encIn encBits) :
     ComputableInPolyTime (fun a => extractTableFromTrace (tr a) d (rt a) (defaultLeaf a)) encIn
       (encList encBits) := by
-  have hrange : ComputableInPolyTime (fun _ : γ => List.range (2 ^ d)) encIn
-      (encList encUnary) :=
-    ComputableInPolyTime.range.comp (ComputableInPolyTime.const (2 ^ d))
-  have hfst := ComputableInPolyTime.fst encIn encUnary
-  have hi := ComputableInPolyTime.snd encIn encUnary
-  exact ComputableInPolyTime.mapWithInput hrange
-    ((computableInPolyTime_extractLeafFromTrace d (htr.comp hfst) (hrt.comp hfst)
-      hi).optionGetDWithInput (hdef.comp hfst))
+  polytime [extractTableFromTrace]
 
 /-- Extracting a collision from a Merkle trace when an opening disagrees with trace extraction takes
 polynomial time. -/

@@ -260,13 +260,6 @@ theorem collapse_polyTime (hvalid : ComputableInPolyTime H.valid encBits encBool
   let idx : List Bool → ℕ := fun r =>
     ((List.range (r.length + 1)).find? (fun k => H.valid (r.take k))).getD 0
   let findHdr : List Bool → List Bool := fun r => r.take (idx r)
-  have hidx : ComputableInPolyTime idx encBits encUnary :=
-    ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.findWithInput
-        (ComputableInPolyTime.range.comp (by polytime))
-        (by polytime))
-      (ComputableInPolyTime.const 0)
-  have hfindHdr_pt : ComputableInPolyTime findHdr encBits encBits := by polytime
   have hpoly : ComputableInPolyTime (fun r =>
       if H.valid r then findHdr r ++ List.replicate (r.length - (findHdr r).length) true
       else r)

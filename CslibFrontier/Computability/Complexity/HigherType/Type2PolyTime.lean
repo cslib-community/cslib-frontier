@@ -318,20 +318,7 @@ private def compMachine {SΦ SΨ : Type}
       (computableInPolyTime_oracleAction_halt (by polytime))
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_query (by polytime) (by polytime)))
-  resume_poly := by
-    let encBig := encSum MΨ.encState MΦ.encState
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × (SΨ ⊕ SΦ) =>
-          p.2.elim (fun r => (.inl (MΨ.resume r p.1) : SΨ ⊕ SΦ))
-            (fun r => .inr (MΦ.resume r p.1)))
-        (encProd encNat encBig) encBig :=
-      ComputableInPolyTime.sumElimSnd
-        (left := fun a (r : SΨ) => (.inl (MΨ.resume r a) : SΨ ⊕ SΦ))
-        (right := fun a (r : SΦ) => (.inr (MΦ.resume r a) : SΨ ⊕ SΦ))
-        (by polytime) (by polytime)
-    have hswap : ComputableInPolyTime (fun p : (SΨ ⊕ SΦ) × ℕ => (p.2, p.1))
-        (encProd encBig encNat) (encProd encNat encBig) := by polytime
-    exact hbody.comp hswap
+  resume_poly := by polytime
 
 private def pairMachine {SΦ SΨ : Type}
     (MΦ : FunctionOracleMachine SΦ) (MΨ : FunctionOracleMachine SΨ) :
@@ -359,20 +346,7 @@ private def pairMachine {SΦ SΨ : Type}
       (computableInPolyTime_oracleAction_halt (by polytime))
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_query (by polytime) (by polytime)))
-  resume_poly := by
-    let encBig := encSum (encProd encNat MΦ.encState) (encProd encNat MΨ.encState)
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × ((ℕ × SΦ) ⊕ (ℕ × SΨ)) =>
-          p.2.elim (fun q => (.inl (q.1, MΦ.resume q.2 p.1) : (ℕ × SΦ) ⊕ (ℕ × SΨ)))
-            (fun q => .inr (q.1, MΨ.resume q.2 p.1)))
-        (encProd encNat encBig) encBig :=
-      ComputableInPolyTime.sumElimSnd
-        (left := fun a (q : ℕ × SΦ) => (.inl (q.1, MΦ.resume q.2 a) : (ℕ × SΦ) ⊕ (ℕ × SΨ)))
-        (right := fun a (q : ℕ × SΨ) => (.inr (q.1, MΨ.resume q.2 a) : (ℕ × SΦ) ⊕ (ℕ × SΨ)))
-        (by polytime) (by polytime)
-    have hswap : ComputableInPolyTime (fun p : ((ℕ × SΦ) ⊕ (ℕ × SΨ)) × ℕ => (p.2, p.1))
-        (encProd encBig encNat) (encProd encNat encBig) := by polytime
-    exact hbody.comp hswap
+  resume_poly := by polytime
 
 private def compOracleMachine {SΦ SΨ : Type}
     (MΦ : FunctionOracleMachine SΦ) (MΨ : FunctionOracleMachine SΨ) :
@@ -399,19 +373,7 @@ private def compOracleMachine {SΦ SΨ : Type}
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_query (by polytime) (by polytime)))
-  resume_poly := by
-    let encBig := encSum MΦ.encState (encProd MΦ.encState MΨ.encState)
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × (SΦ ⊕ (SΦ × SΨ)) =>
-          p.2.elim (fun s => (.inl s : SΦ ⊕ (SΦ × SΨ))) (fun q => .inr (q.1, MΨ.resume q.2 p.1)))
-        (encProd encNat encBig) encBig :=
-      ComputableInPolyTime.sumElimSnd
-        (left := fun _ (s : SΦ) => (.inl s : SΦ ⊕ (SΦ × SΨ)))
-        (right := fun a (q : SΦ × SΨ) => (.inr (q.1, MΨ.resume q.2 a) : SΦ ⊕ (SΦ × SΨ)))
-        (by polytime) (by polytime)
-    have hswap : ComputableInPolyTime (fun p : (SΦ ⊕ (SΦ × SΨ)) × ℕ => (p.2, p.1))
-        (encProd encBig encNat) (encProd encNat encBig) := by polytime
-    exact hbody.comp hswap
+  resume_poly := by polytime
 
 
 /-! ### Base generators and closure properties of `Type2PolyTime` -/
