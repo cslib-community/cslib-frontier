@@ -52,6 +52,8 @@ above rank seven remains open in #10719.
 ## Main results
 
 * `isOraclePPTOn_reedSolomonEncodedOracleCheck`: strict multitape oracle time.
+* `isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape`: strict multitape oracle time with a
+  supplied tape.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
@@ -217,6 +219,18 @@ private theorem eval_run_reedSolomonEncodedOracleCheck_of_split
   cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true,
     uniformLabel, PMF.bind_map] <;> rfl
 
+open ComputableInPolyTime in
+private theorem isOraclePPTOn_checkEncodedPath {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {path : γ → ReedSolomonEncodedPath}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hpath : ComputableInPolyTime path input ReedSolomonEncodedPath.enc) :
+    IsOraclePPTOn input encBool (fun x => checkEncodedPath (width x) (table x) (path x)) :=
+  isOraclePPTOn_reedSolomonLeafOracleCheck htable
+    (ReedSolomonLeafRequestPlan.computableInPolyTime_ofPathFrames hwidth htable
+      (ReedSolomonEncodedPath.enc_frames_polyTime hpath)
+      (ReedSolomonEncodedPath.enc_basis_polyTime hpath))
+
 /-- The entire check is strict oracle PPT. The input preparation computes the unary width,
 table and root basis, and every external reply is processed at the supplied width. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheck {γ : Type} {input : γ ↪ List Bool}
@@ -230,12 +244,22 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheck {γ : Type} {input : γ ↪ 
   refine IsOraclePPTOn.bind_with
     (isPPTOn_sampleReedSolomonEncodedPath hwidth htable hparent).isOraclePPTOn ?_
   have hinput := ComputableInPolyTime.fst input ReedSolomonEncodedPath.enc
-  have hpath := ComputableInPolyTime.snd input ReedSolomonEncodedPath.enc
-  exact isOraclePPTOn_reedSolomonLeafOracleCheck (htable.comp hinput)
-    (ReedSolomonLeafRequestPlan.computableInPolyTime_ofPathFrames
-      (hwidth.comp hinput) (htable.comp hinput)
-      (ReedSolomonEncodedPath.enc_frames_polyTime hpath)
-      (ReedSolomonEncodedPath.enc_basis_polyTime hpath))
+  exact isOraclePPTOn_checkEncodedPath (hwidth.comp hinput) (htable.comp hinput)
+    (ComputableInPolyTime.snd input ReedSolomonEncodedPath.enc)
+
+/-- The fixed-tape verifier is strict oracle PPT in the prepared unary width, table, framed
+root basis and tape. The certificate permits arbitrary encodings and tape lengths. -/
+theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
+    {tape : γ → List Bool}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hparent : ComputableInPolyTime parent input (encList encBits))
+    (htape : ComputableInPolyTime tape input encBits) :
+    IsOraclePPTOn input encBool
+      (fun x => reedSolomonEncodedOracleCheckOnTape (width x) (table x) (parent x) (tape x)) :=
+  isOraclePPTOn_checkEncodedPath hwidth htable
+    (computableInPolyTime_replayReedSolomonEncodedPath hwidth htable hparent htape).fst'
 
 /-- Explicit binary modulus coefficients and ordered evaluation-domain basis words. -/
 structure ReedSolomonModulusInput where
