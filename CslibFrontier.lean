@@ -9358,6 +9358,7 @@ public import CslibFrontier.Computability.QueryComplexity.Degree
 public import CslibFrontier.Computability.Complexity.Classes.Ladner
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Tensorization
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.ProgramChoices
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.QueriedPairs
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HananiTutte
