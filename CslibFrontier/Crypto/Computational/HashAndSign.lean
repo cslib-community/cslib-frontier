@@ -94,6 +94,8 @@ collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide un
   `CompressionFamily` via the one-bit-per-block Merkle–Damgård instance `merkleDamgard`.
 * `Cslib.Crypto.HashAndSign.not_eufCMA_scheme_of_collision`: key-independent collisions break the
   scheme.
+* `Cslib.Crypto.HashAndSign.isQueryBounded_baseForger`: exact factor-`1` signing-query
+  preservation for `baseForger`.
 
 ## References
 
