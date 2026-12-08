@@ -11,9 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -36,7 +33,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open ComputableInPolyTime (fst snd id' ite optionIsSome sumInl sumInr)
+open ComputableInPolyTime (id' sumInl sumInr)
 
 attribute [local fun_prop] SymmetricCipher.computable_decryptChecked
 

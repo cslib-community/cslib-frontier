@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Ch
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT

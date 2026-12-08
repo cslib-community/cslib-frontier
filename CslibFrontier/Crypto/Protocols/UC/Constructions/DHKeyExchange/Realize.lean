@@ -15,13 +15,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Redu
 -- `DhFlags.{started,setStarted,released,setReleased}`, `dhTupleChallenge`, `answerTuple`,
 -- `dhTupleContext`) without exporting internal helpers from `Reduction.lean`.
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -257,9 +255,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
         realize_ppt [eX, encHandlerCall]
   refine ⟨{
     codec := fun _ _ => WordCodec.ofDecoder dhFlagsDecoder
-    init := by
-      simp only [HybridFunctionality.toMachine, dhTupleChallenge, map_pure]
-      realize_ppt
+    init := by realize_ppt [HybridFunctionality.toMachine, dhTupleChallenge]
     handle := ?_
     normalize := WordCodec.computable_normalize_ofDecoder dhFlagsDecoder
     growth := fun _ _ => 0

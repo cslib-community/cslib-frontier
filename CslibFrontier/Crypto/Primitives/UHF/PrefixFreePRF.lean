@@ -11,12 +11,10 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFreePair
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -482,7 +480,6 @@ theorem isOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ → ℕ}
     (list := fun p : (ℕ × List Bool) × List (List Bool) =>
       prefixFreeBatchQueries (width p.1.1) (Q p.1.1) (valid p.1.1) p.2)
     (limit := fun p => outLen p.1.1) (by realize_ppt) (by realize_ppt)
-  have _ := ComputableInPolyTime.decide_nodup_bits (.id' (encIn := encList encBits))
   realize_ppt [prefixFreeBatchReduction]
 
 /-- On complete positive-width blocks, the batch wrapper is prefix-free for every oracle reply

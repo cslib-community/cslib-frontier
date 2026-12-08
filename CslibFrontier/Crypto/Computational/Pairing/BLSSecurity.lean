@@ -10,12 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.CloseTo
@@ -354,9 +349,6 @@ attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_leftZero_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_leftOne_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_rightZero_polyTime
-  PrimeOrderGroupFamily.isPPTOn_sampleExp
-  DecodablePairingGroupFamily.computableInPolyTime_isElem₀_app
-  PrimeOrderGroupFamily.computableInPolyTime_encode_zero
 
 /-- **The explicit banked co-CDH reduction is uniform strict PPT** (`[BonehShoup2023]`,
 Theorem 15.1, pp. 628–629). -/

@@ -21,14 +21,11 @@ import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.S
 -- `import all`: reads private `Unlinkability` simulator hybrids (`challengeLoopPause`,
 -- `preLoopPause`, `runPause`, `resumeAfterCom`, `preLoopSim`, `challengeLoopSim`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Uniform.DyadicSum
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 
@@ -177,8 +174,6 @@ private theorem isPPTOn_chalPauseStepBody (preRounds : ℕ → ℕ)
       (fun p => chalPauseStepBody preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have := isPPTOn_simChalStepAfterOpen preRounds hpreRounds Com tag htag S bound hbound
     sys adv hadv
-  have := hadv.chooseChallenge
-  have := Com.openSample_ppt
   realize_ppt [chalPauseStepBody]
 
 /-- Iteration step of `runChalPauseWord` on `WordSimChalState ⊕ WordPauseResult`. -/
@@ -563,8 +558,6 @@ private theorem isPPTOn_prePauseStepBody
       (encSum encWordSimPreState encWordPauseResult)
       (fun p => prePauseStepBody Com tag S bound sys nfGen adv p.1 p.2) := by
   have := isPPTOn_simPreStepAfterOpen Com tag htag S bound hbound sys adv hadv
-  have := hadv.choosePre
-  have := Com.openSample_ppt
   realize_ppt [prePauseStepBody]
 
 /-- Iteration step of `runPrePauseWord` on `WordSimPreState ⊕ WordPauseResult`. -/
@@ -858,9 +851,6 @@ private theorem isPPTOn_runPauseAfterNf1Word
       (runPauseAfterNf1Word Com tag S bound sys nfGen preRounds challengeSpends adv) := by
   have := isPPTOn_runPrePauseWord Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  have := Com.openSample_ppt
-  have := sys.simulate_ppt
-  have := hadv.issue
   realize_ppt [runPauseAfterNf1Word]
 
 /-- Top-level pause prefix matching `Unlinkability.runPause`. -/
@@ -910,9 +900,6 @@ private theorem isPPTOn_runPauseWord
       (runPauseWord Com tag S bound sys nfGen preRounds challengeSpends adv) := by
   have := isPPTOn_runPauseAfterNf1Word Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  have := hadv.init
-  have := Com.openSample_ppt
-  have := sys.simulate_ppt
   realize_ppt [runPauseWord]
 
 private theorem eval_runPauseWord_eq

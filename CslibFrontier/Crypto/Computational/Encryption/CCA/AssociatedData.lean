@@ -427,12 +427,8 @@ theorem ADCCA2AdversaryOf.IsPPT.restrict {Msg AD : Type} {encMsg : Msg ↪ List 
       (encChallengePairInput encMsg) encBool)
     {adversary : ADCCA2AdversaryOf Msg AD} (hA : adversary.IsPPT encMsg encAD) :
     (adversary.restrict valid).IsPPT encMsg encAD where
-  choose := by
-    have := hA.choose.on
-    realize_ppt [ADCCA2AdversaryOf.restrict]
-  guess := by
-    have := hA.guess
-    realize_ppt [ADCCA2AdversaryOf.restrict]
+  choose := by realize_ppt [ADCCA2AdversaryOf.restrict]
+  guess := by realize_ppt [ADCCA2AdversaryOf.restrict]
 
 /-- Running the unrestricted `cca2ADGame` on `adversary.restrict valid` has the exact same law as
 running `cca2ADGameOn valid` on `adversary`. -/
@@ -535,9 +531,7 @@ theorem CCA2AdversaryOf.IsPPT.toADFramed {Msg AD : Type} {encMsg : Msg ↪ List 
     {encAD : AD ↪ List Bool} {ad₀ : AD} {adversary : CCA2AdversaryOf Msg}
     (hA : adversary.IsPPT encMsg) :
     (adversary.toADFramed encAD ad₀).IsPPT encMsg encAD where
-  choose := (isOraclePPTOn_frameADProgram encAD ad₀ (by
-    have := hA.choose.on
-    realize_ppt)).isOraclePPT
+  choose := (isOraclePPTOn_frameADProgram encAD ad₀ (by realize_ppt)).isOraclePPT
   guess := isOraclePPTOn_frameADProgram encAD ad₀ hA.guess
 
 private theorem runWith_frameADProgram {α State AD : Type}

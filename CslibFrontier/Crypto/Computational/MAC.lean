@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -1244,31 +1243,8 @@ noncomputable def prfMACOver (msgLen : ℕ → ℕ)
   sign sk msg := pure (prfOracle family (msgLen sk.length) sk msg)
   verify sk msg tag := (msg.length == msgLen sk.length) && (family sk msg == tag)
   keyGen_ppt := by exact isPPTOn_sampleList
-  sign_ppt := by
-    have hwidth : ComputableInPolyTime
-        (fun p : List Bool × List Bool => msgLen p.1.length) (encProd encBits encBits) encUnary :=
-      hmsgLen.comp (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst _ _))
-    have hbody : ComputableInPolyTime
-        (fun p : List Bool × List Bool => prfOracle family (msgLen p.1.length) p.1 p.2)
-        (encProd encBits encBits) encBits := by
-      have heq : (fun p : List Bool × List Bool => prfOracle family (msgLen p.1.length) p.1 p.2) =
-          (fun p : List Bool × List Bool =>
-            if p.2.length == msgLen p.1.length then family p.1 p.2 else []) := by
-        funext p
-        simp [prfOracle]
-      rw [heq]
-      fun_prop
-    exact hbody.isPPTOn
-  verify_polyTime := by
-    have hwidth : ComputableInPolyTime
-        (fun p : List Bool × List Bool × List Bool => msgLen p.1.length)
-        encBitsTriple encUnary :=
-      hmsgLen.comp (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst _ _))
-    have hcall : ComputableInPolyTime
-        (fun p : List Bool × List Bool × List Bool => family p.1 p.2.1)
-        (encProd encBits (encProd encBits encBits)) encBits :=
-      hpoly.comp (g := fun p : List Bool × List Bool × List Bool => (p.1, p.2.1)) (by fun_prop)
-    fun_prop
+  sign_ppt := by realize_ppt [prfOracle]
+  verify_polyTime := by realize_ppt
   verify_sign := by
     intro n sk hsk msg hmsg tag htag
     rw [BitString.eval_sampleList] at hsk

@@ -725,31 +725,8 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun p => hybViewWord family (k p) (f p).val (x p) (j p) (kc p) (sc p) (rs p))
       encIn encPrvView := by
   simp only [hybViewWord_eq_data]
-  have hws : ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
-    wires_polyTime.comp (hf'.prod hx)
-  have hgate : ComputableInPolyTime
-      (fun p : γ × ℕ => (f p.1).val.gateList.getD p.2 (0, 0, []))
-      (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
-  have hrow : ComputableInPolyTime
-      (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
-        hybRowData (family := family) (k p.1) (f p.1).val.n (f p.1).val.gateList.length
-          (j p.1) ((f p.1).val.wires (x p.1) (f p.1).val.q) (kc p.1) (sc p.1) (rs p.1)
-          p.2.2.1 p.2.2.2.1 ((f p.1).val.gateList.getD p.2.1 (0, 0, [])).2.2 p.2.1 p.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-      encBits := by
-    have hws' : ComputableInPolyTime
-        (fun p : γ × ℕ × ℕ × ℕ × ℕ => (f p.1).val.wires (x p.1) (f p.1).val.q)
-        (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-        encBits :=
-      hws.comp (ComputableInPolyTime.fst _ _)
-    have ht : ComputableInPolyTime
-        (fun p : γ × ℕ × ℕ × ℕ × ℕ => ((f p.1).val.gateList.getD p.2.1 (0, 0, [])).2.2)
-        (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-        encBits :=
-      (ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) (0, 0, [])).snd'.snd'
-    unfold hybRowData hiddenBit maskWord targetBit actBit plainWord
-    fun_prop
+  have _ := wires_polyTime
+  have _ := decInfoWord_polyTime
   have hbody := bodyWith_polyTime (encIn := encIn)
     (n := fun p => (f p).val.n) (q := fun p => (f p).val.gateList.length)
     (cap := fun p => ((f p).val.wires (x p) (f p).val.q).length + 1)
@@ -759,9 +736,8 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       hybRowData (family := family) (k p) (f p).val.n (f p).val.gateList.length (j p)
         ((f p).val.wires (x p) (f p).val.q) (kc p) (sc p) (rs p) a b
         ((f p).val.gateList.getD g (0, 0, [])).2.2 g i)
-    (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd'.fst' hrow
-  have hdec : ComputableInPolyTime (fun p => decInfoWord (f p).val (kc p)) encIn encBits :=
-    decInfoWord_polyTime.comp (hf'.prod hkc)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [hybRowData, hiddenBit, maskWord, targetBit, actBit, plainWord])
   realize_ppt
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}

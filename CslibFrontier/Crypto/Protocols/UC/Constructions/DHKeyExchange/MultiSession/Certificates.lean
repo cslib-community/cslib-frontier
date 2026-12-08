@@ -1038,7 +1038,6 @@ private theorem computable_SSP.allocSlotVal {SID Γ : Type} [DecidableEq SID]
   have hidx : ComputableInPolyTime (fun x => (seen x).idxOf? (sid x)) encIn
       (encSilentOption encUnary) := by
     simp_rw [list_idxOf?_eq_zipIdx]
-    have _ := (ComputableInPolyTime.zipIdx encSID).comp hseen
     realize_ppt
   refine (by realize_ppt : ComputableInPolyTime (fun x =>
       ((seen x).idxOf? (sid x)).elim

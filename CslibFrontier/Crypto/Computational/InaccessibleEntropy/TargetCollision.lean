@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
 public import CslibFrontier.Crypto.Computational.ShoupComposition
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.BitString.List
@@ -357,9 +356,7 @@ theorem computableInPolyTime_rompelCompressionEval (G : ShrinkingCollisionGrid) 
     ComputableInPolyTime
       (fun ⟨n, K, x⟩ => rompelCompressionEval G n K x)
       (encProd encUnary (encProd encBits encBits)) encBits := by
-  unfold rompelCompressionEval
-  exact ComputableInPolyTime.flatMapToBitsWithInput
-    (ComputableInPolyTime.unary_range' (by fun_prop)) (by realize_ppt)
+  realize_ppt [rompelCompressionEval]
 
 /-- **Rompel / HHRVW halving `KeyedCompressionFamily`** (adapting `[Shoup2000]`;
 `[HHRVW2020]`, Section 5.1.5, STEP 4 and STEP 5(ii–iii), pp. 31–32): compresses

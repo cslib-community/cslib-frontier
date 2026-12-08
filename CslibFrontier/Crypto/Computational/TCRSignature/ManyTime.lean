@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
@@ -186,7 +184,6 @@ private theorem isOraclePPTOn_manyTimeHandler (H : KeyedHashFamily) {sigBound : 
         (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
       (encProd encBits (encFinEnum Unit))
       (fun ⟨caller, request, state⟩ => manyTimeHandler H sigBound caller.1 request state) := by
-  have := H.keyLen_polyTime
   realize_ppt [manyTimeHandler]
 
 private theorem isOraclePPTOn_run_manyTimeHandler (H : KeyedHashFamily) {sigBound : ℕ → ℕ}
@@ -426,7 +423,6 @@ private theorem isPPTOn_appendTraceStep {k : ℕ} {Control α : Type} [Finite Co
     IsPPTOn input (encList encTraceStep)
       (fun a => appendTraceStep S H machine (n a) (otsk a) (limit a) (word a)
         (trace a) (b a) (hashKey a)) := by
-  have := S.sign_ppt
   have := computableInPolyTime_queryOf_comp machine
     (computableInPolyTime_replayCfg_comp machine hlimit hword htrace) hb
   realize_ppt [appendTraceStep]
@@ -594,7 +590,6 @@ private theorem isPPTOn_tcrMultiAdversary_choose {k : ℕ} {Control : Type} [Fin
     (machine : MultiTapePTM k Bool Control Unit) (ckg dkg c d : ℕ) :
     IsPPTOn encUnary (encProd encBits encBits)
       (tcrMultiAdversary S H machine ckg dkg c d).choose := by
-  have := S.keyGen_ppt
   have := computableInPolyTime_otsParam H
   have := computableInPolyTime_fuelUpper H ckg dkg c d
   have := computableInPolyTime_replayCfg_raw machine

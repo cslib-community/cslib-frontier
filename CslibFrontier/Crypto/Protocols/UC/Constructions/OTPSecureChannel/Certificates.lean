@@ -154,8 +154,6 @@ private theorem poly_equiv {α β : Type} (e : α ≃ β) (enc : β ↪ List Boo
 private theorem poly_clean (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} (h : P.Efficient gen) :
     PTime (fun x : PPTParam 2 × PadSimState => x.2.clean P x.1.secParam x.1.corrupted)
       (encProd encP encPadSimState) encPadSimState := by
-  have _ := h.ctDom_poly
-  have _ := h.keyDom_poly
   refine (by realize_ppt : PTime (fun x : PPTParam 2 × PadSimState =>
       PadSimState.mk
         { secParam := x.1.secParam,
@@ -198,7 +196,6 @@ private theorem poly_keRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool
     (h : P.Efficient gen) :
     PTime (fun x : (F2 × KeState) × KeQ => keRouted P.keyDom x.1.1 x.2 x.1.2)
       (encProd (encProd encF2 encKeState) keNet.query) (encProd keNet.reply encKeState) := by
-  have _ := h.keyDom_poly
   have _ := poly_equiv KeBackdoor.equivOptionSum (encSilentOption (encSum encBool encBits))
   refine (by realize_ppt [keNet, WordPort.sum, keParty, WordPort.party, keIn, keBack] :
       PTime (fun x : (F2 × KeState) × KeQ =>

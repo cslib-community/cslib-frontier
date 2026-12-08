@@ -30,16 +30,6 @@ namespace ModLeveledChoiceJob
 @[expose] public def index (bound width : ℕ) (seed : List Bool) :=
   min bound (BitString.binaryValue (seed.take width) % bound)
 
-@[local fun_prop]
-private theorem index_poly {α : Type} {input : α ↪ List Bool} {bound width : α → ℕ}
-    {seed : α → List Bool} (hb : ComputableInPolyTime bound input encUnary)
-    (hw : ComputableInPolyTime width input encUnary)
-    (hs : ComputableInPolyTime seed input encBits) :
-    ComputableInPolyTime (fun x => index (bound x) (width x) (seed x)) input encUnary :=
-  ComputableInPolyTime.binary_min_unary' hb (ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.bitsBinaryValue.comp (hs.bitsTakeWithInput hw)).prod
-      (ComputableInPolyTime.unary_to_binary.comp hb)))
-
 /-- All key seeds presented to the original link choice, in their actual order. -/
 @[expose] public def linkSeeds (j : ModLeveledChoiceJob) : List (List Bool) :=
   let m := j.primitive
@@ -72,13 +62,13 @@ public theorem exists_link_time_bound :
   let valid := fun j : ModLeveledChoiceJob =>
     decide (r j < j.primitive.depth ∧ k j < j.primitive.capacity)
   have htest : ComputableInPolyTime valid encModLeveledChoiceJob encBool := by
-    realize_ppt [valid, r, k]
+    realize_ppt [valid, r, k, index]
   obtain ⟨g, _, htdeg⟩ := htest.exists_degree
   obtain ⟨P, hP, d, hlink⟩ := linkChoice_time_bound
     (n := fun j : ModLeveledChoiceJob => j.primitive.n) (before := before) (after := r)
     (width := fun j => j.primitive.keyCoins) (cut := k) (pk := ModLeveledChoiceJob.pk)
-    (tape := tape) (by realize_ppt) (by realize_ppt [before, r]) (by realize_ppt [r])
-    (by realize_ppt) (by realize_ppt [k]) (by realize_ppt) (by realize_ppt [tape])
+    (tape := tape) (by realize_ppt) (by realize_ppt [before, r, index]) (by realize_ppt [r, index])
+    (by realize_ppt) (by realize_ppt [k, index]) (by realize_ppt) (by realize_ppt [tape])
   obtain ⟨c, e, hbase⟩ := polynomiallyBounded_iff_le.mp hP
   let post := fun s : ℕ => 2*s + 1 + (s+1)*(2*s+1) + 1
   let F := fun s : ℕ => (s+1)^g + s + c*(s+1)^e + (s+2)*((s+1)*(s+1)) + (post s)^d

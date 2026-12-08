@@ -205,7 +205,6 @@ def rsaHashToRSA (A : CollisionFinderFor RSAHashKey) : RSAInverter := fun n pk y
       (rsaHashDecoder.decode pair.2).2, rsaHashRoot_lt y.pos _ _ _ _ _ _⟩) <$> A n ⟨pk, y⟩
 
 attribute [local fun_prop]
-  ComputableInPolyTime.binary_mod' ComputableInPolyTime.binary_modInv'
   computableInPolyTime_commonRoot computableInPolyTime_powMod
 
 /-- `rsaHashRoot` is computable in polynomial time whenever its seven inputs are. -/
