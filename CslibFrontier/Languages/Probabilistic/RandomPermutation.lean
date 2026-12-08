@@ -13,14 +13,11 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Lazy sampling of random permutations and the PRP/PRF switching lemma
@@ -93,8 +90,10 @@ with polymorphic bidirectional query deduplication over arbitrary `[DecidableEq 
   `Cslib.RandomPermutation.uniform_interpret_eq_lazy`: exact eager/lazy equivalence for
   bidirectional random permutations.
 * `Cslib.RandomPermutation.card_unusedDomain_ge`, `Cslib.RandomPermutation.card_unusedRange_ge`,
-  `Cslib.RandomPermutation.uniformPerm_swap_eq_uniform`: cache cardinality lower bounds and
-  invariance of a uniform permutation under left-swap rerandomization.
+  `Cslib.RandomPermutation.uniformPerm_swap_eq_uniform`,
+  `Cslib.RandomPermutation.uniformPerm_map_apply_eq_uniform`: cache cardinality lower bounds,
+  invariance of a uniform permutation under left-swap rerandomization, and uniformity of evaluating
+  at a fixed point.
 * `Cslib.RandomPermutation.uniformPerm_bind_apply_le_forgetful`,
   `Cslib.RandomPermutation.forgetfulAnswer_bind_apply_le_uniformPerm`,
   `Cslib.RandomPermutation.toOuterMeasure_forgetfulAnswer_le_pairwise_and_length_le_add`,
@@ -1637,6 +1636,15 @@ theorem uniformPerm_swap_eq_uniform (x₀ : α) :
     exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
       (ENNReal.natCast_ne_top _)
   rw [hcount, mul_one]
+
+/-- Evaluating a uniformly random permutation at a fixed point `x₀` yields a uniformly random
+element of `α`. -/
+theorem uniformPerm_map_apply_eq_uniform (x₀ : α) :
+    (PMF.uniformOfFintype (Equiv.Perm α)).map (fun π => π x₀) = PMF.uniformOfFintype α := by
+  rw [← uniformPerm_swap_eq_uniform x₀, PMF.map_bind]
+  simp only [PMF.map_comp, Function.comp_def, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
+    PMF.bind_const]
+  exact PMF.map_id _
 
 end Finite
 

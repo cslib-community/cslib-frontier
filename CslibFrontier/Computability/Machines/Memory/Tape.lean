@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Memory.Basic
-public import Cslib.Computability.Machines.Turing.MultiTape.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 
 /-!
 # Tapes as memory modules
@@ -66,15 +66,13 @@ operation moves the head by at most one cell without leaving these positions. -/
 @[expose] def boundedInput (input : List Symbol) :
     MemoryModule (Fin (input.length + 2)) (Option Symbol) SignType where
   tr := Turing.moveInputPos
-  read p := if p.val = 0 then none else input[p.val - 1]?
+  read p := Turing.inputAt input p.val
 
 /-- The input tape read by `boundedInput` is the one read by a `Turing.Cfg`. -/
 theorem boundedInput_read {k : ℕ} {State : Type*} {input : List Symbol}
     (cfg : Turing.Cfg k Symbol State input) :
-    (boundedInput input).read cfg.inputPos = cfg.inputSymbol := by
-  have := cfg.inputPos.isLt
-  simp only [boundedInput, Turing.Cfg.inputSymbol]
-  split_ifs with h₀ h₁ h₂ <;> grind
+    (boundedInput input).read cfg.inputPos = cfg.inputSymbol :=
+  cfg.inputSymbol_eq_inputAt.symm
 
 variable (Symbol)
 

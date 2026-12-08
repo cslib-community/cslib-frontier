@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # Finite sets counted by componentwise numerical Euler

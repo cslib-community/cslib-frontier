@@ -128,14 +128,6 @@ theorem WhpLargeEnv.packed_safe_true {c U V w n_max base off N k idx : ℕ}
     ∃ N', True ∧ 0 < w ∧ k ≤ w ∧ idx < N' ∧ Fits w (base + off + packedWords N' k w) :=
   (henv.packed_safe_of_le hk hidx hseg).imp fun _ h => ⟨trivial, h.2⟩
 
-/-- Injectivity of row-major index encoding `a * B + b` for `b < B`. -/
-theorem mul_add_inj_right {B a₁ b₁ a₂ b₂ : ℕ} (hb₁ : b₁ < B) (hb₂ : b₂ < B)
-    (heq : a₁ * B + b₁ = a₂ * B + b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
-  rcases lt_trichotomy a₁ a₂ with h | rfl | h
-  · linarith [Nat.add_mul a₁ 1 B, Nat.mul_le_mul_right B h]
-  · exact ⟨rfl, by omega⟩
-  · linarith [Nat.add_mul a₂ 1 B, Nat.mul_le_mul_right B h]
-
 /-- Congruence for the 10 scalar bucket-metadata fields in `offBktMeta`. -/
 theorem bktMeta_congr_of_readPacked {base c U V w n_max b : ℕ} {fs : FastState}
     {mem₁ mem₂ : ℕ → ℕ}

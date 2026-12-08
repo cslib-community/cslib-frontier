@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Massey
 public import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
@@ -19,19 +20,18 @@ Concrete checked instances and negative witnesses for
 `CslibFrontier.Computability.Circuit.SpanProgram.Composition`:
 
 * `[4, 2]` MDS code over `ZMod 5` (`mds42 = !![1, 1, 1, 1; 0, 1, 2, 3]`):
-  - Non-degeneracy witness `masseyTargetCol mds42 ≠ 0`, linear independence of rows
-    (`mds42_linearIndependent`), and codeword reconstruction on `{0, 2}`.
+  - Non-degeneracy witness `masseyTargetCol mds42 ≠ 0` and codeword reconstruction on `{0, 2}`.
   - Normalized dual codewords (`IsMasseyDualCodeword`: `![1, 3, 1, 0]`, `![1, 1, 0, 3]`,
     `![1, 0, 2, 2]`), singleton non-authorization, and exact equivalence
     `masseyAccessStructure mds42 = AccessStructure.threshold (Fin 3) 2`.
-  - Distributional privacy on unauthorized `{0}` (`mds42_masseyViewDist_singleton_eq`), full-rank
-    codeword uniformity (`mds42_masseyCodewordDist_uniform`), and negative/boundary witness showing
-    authorized `{0, 2}` distinguishes secrets `0` and `1` (`mds42_masseyViewDist_authorized_ne`).
-* Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` over `ZMod 5` on `Fin 4`
-  (`formulaMSP`):
-  - Exact row-count sum (`rowDim i = 1`, total `4` rows).
-  - Exact access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)` and negative
-    witness `{0, 2}` non-acceptance.
+  - `mds42_distributional_witness`: `masseySecretVectorFinset` has `5` elements,
+    `linearUniformAccessScheme (masseyMSP mds42 _)` has the threshold access structure, and the
+    view of the unauthorized `{0}` has `mutualInfo = 0` with the secret.
+* Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` on `Fin 4`:
+  - Over `ZMod 5` (`formulaMSP`): exact row-count sum (`rowDim i = 1`, total `4` rows),
+    access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)`, and negative `{0, 2}`.
+  - Over `ZMod 2` (`formulaBin` via `posFormulaMSP`): `tailDim = 2`, one row per party, the
+    access structure of the formula, and `mutualInfo = 0` on `{0, 2}`.
 -/
 
 public section
@@ -42,9 +42,12 @@ namespace CslibFrontierTests.Crypto.Massey
 
 open Finset
 open Cslib.Circuits
+open Cslib.Circuits.Boolean (PosFormula)
 open Cslib.Circuits.MonotoneSpanProgram
 open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability.PMF (mutualInfo uniformOfFintype)
 
+local instance : Fact (Nat.Prime 2) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-! ### `[4, 2]` MDS code over `ZMod 5` -/
@@ -205,61 +208,6 @@ theorem mds42_accessStructure_eq_threshold :
     · exact (massey_authorized_iff_exists_dualCodeword mds42 A).mpr
         ⟨![1, 0, 2, 2], mds42_dual_12.left, mds42_dual_12.right ▸ h12⟩
 
-/-- Rows of `mds42` are linearly independent over `ZMod 5` (full-rank `[4, 2]` generator). -/
-theorem mds42_linearIndependent : LinearIndependent (ZMod 5) mds42 := by
-  refine Fintype.linearIndependent_iff.mpr fun g hg i => ?_
-  have h0 : (∑ r : Fin 2, g r • mds42 r) 0 = 0 := congrFun hg 0
-  have h1 : (∑ r : Fin 2, g r • mds42 r) 1 = 0 := congrFun hg 1
-  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Fin.sum_univ_two, mds42,
-    Matrix.of_apply, Matrix.cons_val_zero, Matrix.cons_val_one, mul_one, mul_zero,
-    add_zero] at h0 h1
-  have hg1 : g 1 = 0 := by simpa [h0] using h1
-  fin_cases i
-  · exact h0
-  · exact hg1
-
-/-- Unauthorized singleton `{0}` has identical `masseyViewDist` for secrets `0` and `3`. -/
-theorem mds42_masseyViewDist_singleton_eq :
-    masseyViewDist mds42 mds42_target_ne_zero {0} 0 =
-      masseyViewDist mds42 mds42_target_ne_zero {0} 3 :=
-  masseyViewDist_eq_of_not_authorized mds42 mds42_target_ne_zero
-    (mds42_not_authorized_singleton 0) 0 3
-
-/-- Full-rank codeword uniformity for `mds42` on secret `2`. -/
-theorem mds42_masseyCodewordDist_uniform :
-    let _ : Nonempty (MasseyCodewordFiber mds42 2) :=
-      nonempty_masseyCodewordFiber mds42 mds42_target_ne_zero 2
-    (masseyShareDist mds42 mds42_target_ne_zero 2).map (Fin.cons (α := fun _ => ZMod 5) 2) =
-      (Cslib.Probability.PMF.uniformOfFintype (MasseyCodewordFiber mds42 2)).map Subtype.val :=
-  masseyCodewordDist_eq_uniform_of_linearIndependent mds42 mds42_target_ne_zero
-    mds42_linearIndependent 2
-
-/-- Boundary witness: authorized coalition `{0, 2}` distinguishes secrets `0` and `1` under
-`masseyViewDist` because its explicit linear combiner `4 * sh 0 + 2 * sh 2` recovers the secret
-deterministically. -/
-theorem mds42_masseyViewDist_authorized_ne :
-    masseyViewDist mds42 mds42_target_ne_zero {0, 2} 0 ≠
-      masseyViewDist mds42 mds42_target_ne_zero {0, 2} 1 := by
-  intro h
-  let comb : (({0, 2} : Finset (Fin 3)) → ZMod 5) → ZMod 5 :=
-    fun v => 4 * v ⟨0, by decide⟩ + 2 * v ⟨2, by decide⟩
-  have hmap := congrArg (PMF.map comb) h
-  have heval (m : ZMod 5) :
-      (masseyViewDist mds42 mds42_target_ne_zero {0, 2} m).map comb = PMF.pure m := by
-    let _ : Nonempty (MasseyMessageFiber mds42 m) :=
-      nonempty_masseyMessageFiber mds42 mds42_target_ne_zero m
-    rw [masseyViewDist, masseyShareDist, PMF.map_comp, PMF.map_comp]
-    have hconst :
-        ((comb ∘ fun sh (i : ({0, 2} : Finset (Fin 3))) => sh i.val) ∘
-            fun (u : MasseyMessageFiber mds42 m) (i : Fin 3) => (u.val ᵥ* mds42) i.succ) =
-          Function.const (MasseyMessageFiber mds42 m) m := by
-      funext ⟨u, hu⟩
-      simpa [comb, hu] using mds42_codeword_reconstruct_02 u
-    rw [hconst, PMF.map_const]
-  rw [heval 0, heval 1] at hmap
-  have h01 := congrArg (fun p : PMF (ZMod 5) => p 0) hmap
-  simp [PMF.pure_apply] at h01
-
 /-! ### Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` -/
 
 /-- Monotone span program computing `(P0 ∧ P1) ∨ (P2 ∧ P3)` on `Fin 4` over `ZMod 5`. -/
@@ -285,5 +233,56 @@ theorem formulaMSP_not_accepts_02 : ¬ formulaMSP.Accepts {0, 2} := by
   change ¬ formulaMSP.accessStructure.authorized {0, 2}
   rw [formulaMSP_authorized_iff]
   decide
+
+/-! ### Distributional witnesses for `mds42` and for a positive formula over `ZMod 2` -/
+
+/-- Checks for `mds42` over `ZMod 5`: the encoding vectors of each secret number `5`,
+`linearUniformAccessScheme (masseyMSP mds42 _)` has the threshold access structure, and the secret
+has vanishing mutual information with the view of `{0}`. -/
+theorem mds42_distributional_witness (secret : ZMod 5) (secretDist : PMF (ZMod 5)) :
+    (masseySecretVectorFinset mds42 secret).card = 5 ∧
+    (linearUniformAccessScheme (masseyMSP mds42 mds42_target_ne_zero)).access =
+      AccessStructure.threshold (Fin 3) 2 ∧
+    mutualInfo
+        (jointSecretView (uniformOfFintype (LinearKey (masseyMSP mds42 mds42_target_ne_zero)))
+          (linearUniformAccessScheme (masseyMSP mds42 mds42_target_ne_zero)).share
+          {0} secretDist) =
+      0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [card_masseySecretVectorFinset mds42 mds42_target_ne_zero secret, ZMod.card, pow_one]
+  · rw [linearUniformAccessScheme_access, masseyMSP_accessStructure,
+      mds42_accessStructure_eq_threshold]
+  · refine (linearUniformAccessScheme
+      (masseyMSP mds42 mds42_target_ne_zero)).mutualInfo_view_eq_zero rfl ?_ secretDist
+    rw [linearUniformAccessScheme_access, masseyMSP_accessStructure]
+    exact mds42_not_authorized_singleton 0
+
+/-- Positive Boolean formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` compiled over `ZMod 2`, where threshold
+polynomial interpolation fails (`2 ≤ maxFanin`). -/
+@[expose] def formulaBin : PosFormula 4 :=
+  ((PosFormula.var 0).and (.var 1)).or ((PosFormula.var 2).and (.var 3))
+
+/-- Checks for the span program of `formulaBin` over `ZMod 2`: `tailDim = 2`, one row per party,
+the access structure of the formula, and vanishing mutual information on `{0, 2}`. -/
+theorem formulaBin_msp_distributional (secretDist : PMF (ZMod 2)) :
+    (posFormulaMSP (ZMod 2) formulaBin).tailDim = 2 ∧
+    (∀ p : Fin 4, (posFormulaMSP (ZMod 2) formulaBin).rowDim p = 1) ∧
+    (linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).access =
+      formulaBin.accessStructure ∧
+    mutualInfo
+        (jointSecretView (uniformOfFintype (LinearKey (posFormulaMSP (ZMod 2) formulaBin)))
+          (linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).share
+          {0, 2} secretDist) =
+      0 := by
+  refine ⟨by rw [posFormulaMSP_tailDim]; rfl, ?_, ?_, ?_⟩
+  · intro p
+    rw [posFormulaMSP_rowDim]
+    fin_cases p <;> rfl
+  · rw [linearUniformAccessScheme_access, posFormulaMSP_accessStructure]
+  · refine (linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).mutualInfo_view_eq_zero
+      rfl ?_ secretDist
+    rw [linearUniformAccessScheme_access, posFormulaMSP_accessStructure,
+      PosFormula.authorized_accessStructure_iff]
+    decide
 
 end CslibFrontierTests.Crypto.Massey

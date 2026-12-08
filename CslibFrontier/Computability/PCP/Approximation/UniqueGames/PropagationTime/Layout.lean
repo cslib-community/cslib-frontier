@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Model
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
-import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
@@ -38,8 +38,7 @@ frame/transition lemmas, and shared edge-header / row-pointer subroutines (`edge
   `Cslib.Complexity.UniqueGames.Propagation.AdjChain`,
   `Cslib.Complexity.UniqueGames.Propagation.BucketsAt`: input, register, and incidence-list
   invariants.
-* `Cslib.Complexity.UniqueGames.Propagation.statePotential`,
-  `Cslib.Complexity.UniqueGames.Propagation.TableStateAt`,
+* `Cslib.Complexity.UniqueGames.Propagation.TableStateAt`,
   `Cslib.Complexity.UniqueGames.Propagation.StateAt`: inter-component and intra-component search
   state invariants.
 * `Cslib.Complexity.UniqueGames.Propagation.edgeVisLoad`,
@@ -411,10 +410,6 @@ theorem BucketsAt.frame {L : ℕ} {g : Graph (Fin L → Fin L)} {mem mem' : ℕ 
 
 /-! ## Component search-state invariants and shared subroutines -/
 
-/-- Unvisited-plus-stack potential matching `State.potential` via public `State` projections. -/
-@[expose] def statePotential {α : Type} (S : State α) : ℕ :=
-  ((Finset.range S.table.length).filter fun v => (S.get v).isNone).card + S.stack.length
-
 /-- Memory and constant-register invariant between connected components. -/
 structure TableStateAt {L : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))
     (x : Data 34) : Prop where
@@ -437,7 +432,7 @@ structure TableStateAt {L : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L
 structure StateAt {L : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))
     (x : Data 34) : Prop extends TableStateAt g S x where
   /-- Search potential never exceeds `slots g`. -/
-  pot_le : statePotential S ≤ slots g
+  pot_le : S.potential ≤ slots g
   /-- Candidate bitmask cells match `S.cand`. -/
   cand_mem : ∀ a (ha : a < L), x.mem (candBase g + a) = (S.cand ⟨a, ha⟩).toNat
   /-- `rStackLen` tracks `S.stack.length`. -/
@@ -559,7 +554,7 @@ theorem StateAt.push_slot {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fi
     omega
   refine ⟨hS.toTableStateAt.set_slot hu hc rfl nofun (fun _ h => by cases h; exact ⟨hvis, hrow⟩)
       fun a _ hrow hvis => hframe a hrow hvis (by wram_omega),
-    (step_push (hS.len_table ▸ hu) hnone f).potential_le.trans hS.pot_le,
+    (potential_push (hS.len_table ▸ hu) hnone f).le.trans hS.pot_le,
     fun a ha => (hframe _ (by omega) (by wram_omega) (by wram_omega)).trans (hS.cand_mem a ha),
     by simpa only [push, List.length_cons] using hstk_len,
     fun v hv => (List.mem_cons.mp hv).elim (fun h => h ▸ hu) (hS.stack_lt v),

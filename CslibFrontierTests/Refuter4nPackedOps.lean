@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
-public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
 public import CslibFrontierTests.Refuter4nCircuits
 public meta import CslibFrontierTests.Refuter4nCircuits
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 
 /-!
 # Tests for the packed operations and steps of the `4n - 9d` refuter

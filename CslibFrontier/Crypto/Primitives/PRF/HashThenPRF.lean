@@ -18,8 +18,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -293,23 +293,8 @@ theorem toOuterMeasure_collision_le_advantage_collisionDistinguisher [Fintype K�
   have hideal :
       ProbComp.eval (idealExperiment (collisionDistinguisher (Z := Z) m₀ m₁)) true =
         (Fintype.card Z : ℝ≥0∞)⁻¹ := by
-    let e : Bool ↪ M := ⟨fun b => bif b then m₀ else m₁, fun a b hab => by
-      cases a <;> cases b <;> first | rfl | exact absurd hab hm | exact absurd hab hm.symm⟩
-    have hmap : ((PMF.uniformOfFintype (M → Z)).bind fun f => PMF.pure (decide (f m₀ = f m₁))) =
-        (PMF.uniformOfFintype (Bool → Z)).bind fun g => PMF.pure (decide (g true = g false)) := by
-      rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-      rfl
-    have hpair : ((PMF.uniformOfFintype (Bool → Z)).bind fun g =>
-        PMF.pure (decide (g true = g false))) =
-        (PMF.uniformOfFintype (Z × Z)).bind fun p => PMF.pure (decide (p.1 = p.2)) := by
-      rw [← Probability.PMF.uniformOfFintype_map_equiv
-        ((Equiv.boolArrowEquivProd Z).trans (Equiv.prodComm Z Z)), PMF.bind_map]
-      rfl
-    rw [eval_idealExperiment_collisionDistinguisher, hmap, hpair,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    refine Probability.PMF.bind_apply_of_forall _ fun z₀ => ?_
-    simpa only [PMF.bind_map, Function.comp_def] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true z₀
+    rw [eval_idealExperiment_collisionDistinguisher]
+    exact Probability.PMF.eval_uniformOfFintype_pi_eq_pair hm
   have hreal : (PMF.uniformOfFintype K₁).toOuterMeasure {k | H k m₀ = H k m₁} ≤
       ProbComp.eval (realExperiment (hashThenPRF H F) (collisionDistinguisher m₀ m₁)) true := by
     rw [eval_realExperiment_collisionDistinguisher, Probability.PMF.bind_pure_decide_apply_true,

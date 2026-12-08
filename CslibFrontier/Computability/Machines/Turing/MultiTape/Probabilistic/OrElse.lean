@@ -20,7 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 # Running a second fair-coin machine when the first does not accept
 
 `first.orElse second` runs `first` on its own block of work tapes, with its output suppressed and
-summarized in the control state by `Turing.MultiTapeNTM.outputClass`. If `first` halts with
+summarized in the control state by `Turing.OutputSummary`. If `first` halts with
 output `[true]`, the machine outputs `true` and halts. Otherwise it moves the input head back to
 the first input symbol and runs `second` on a separate, blank block of work tapes, with fresh coins.
 One more work tape holds a flag recording that `first` accepted; the two phases are joined by
@@ -148,28 +148,6 @@ private theorem funext_layout {g h : Fin (k₁ + k₂ + 1) → α}
     g = h := by
   exact funext <| Fin.addCases (Fin.addCases h₁ h₂) fun i => Fin.fin_one_eq_zero i ▸ hf
 
-/-! ### Output classes -/
-
-/-- The class of an output word: `none` for the empty word, `some true` for `[true]`, and
-`some false` for every other word. -/
-private def outClass (word : List Bool) : Option Bool := (MultiTapeNTM.outputClass word).head?
-
-@[simp] private theorem outClass_nil : outClass [] = none := rfl
-
-private theorem toList_outClass (word : List Bool) :
-    (outClass word).toList = MultiTapeNTM.outputClass word := by
-  unfold outClass MultiTapeNTM.outputClass
-  split_ifs <;> rfl
-
-private theorem outClass_append (word : List Bool) (symbol : Option Bool) :
-    outClass ((outClass word).toList ++ symbol.toList) = outClass (word ++ symbol.toList) := by
-  rw [toList_outClass, outClass, MultiTapeNTM.outputClass_append]; rfl
-
-private theorem outClass_eq_some_true {word : List Bool} :
-    outClass word = some true ↔ word = [true] := by
-  rw [← MultiTapeNTM.outputClass_eq_true_iff, ← toList_outClass]
-  cases outClass word <;> simp
-
 /-! ### The first phase -/
 
 variable {S₁ S₂ : Type} {input : List Bool}
@@ -177,16 +155,19 @@ variable {S₁ S₂ : Type} {input : List Bool}
 /-- The flag tape after the first machine has accepted. -/
 private def flagWord : ℤ → Option Bool := Function.update (fun _ => none) 0 (some true)
 
-/-- An action of the first machine on its block of tapes, with the output suppressed and its class
-kept in the control state. A halting action that accepts writes the flag. -/
+/-- An action of the first machine on its block of tapes, with the output suppressed and its
+`Turing.OutputSummary` kept in the control state as an `Option Bool`. A halting action that
+accepts writes the flag. -/
 private def trackAction (o : Option Bool) (a : Turing.Action k₁ Bool S₁) :
     Turing.Action (k₁ + k₂ + 1) Bool (S₁ × Option Bool) where
   inputTape := a.inputTape
   workTapes := layout a.workTapes (fun _ => (none, 0))
-    (if a.state.isNone = true ∧ outClass (o.toList ++ a.output.toList) = some true then
+    (if a.state.isNone = true ∧
+        (OutputSummary.ofList (o.toList ++ a.output.toList)).toOption = some true then
       (some (some true), 0) else (none, 0))
   output := none
-  state := a.state.map fun q => (q, outClass (o.toList ++ a.output.toList))
+  state := a.state.map fun q =>
+    (q, (OutputSummary.ofList (o.toList ++ a.output.toList)).toOption)
 
 /-- The first phase: run `first` on its block of tapes, tracking the class of its output instead
 of writing it, and record acceptance on the flag tape. -/
@@ -206,7 +187,7 @@ private def flagOf (c : Cfg k₁ Bool S₁ input) : ℤ → Option Bool :=
 /-- A configuration of the first machine as a configuration of the first phase. -/
 private def embed₁ (k₂ : ℕ) (c : Cfg k₁ Bool S₁ input) :
     Cfg (k₁ + k₂ + 1) Bool (S₁ × Option Bool) input where
-  state := c.state.map fun q => (q, outClass c.output)
+  state := c.state.map fun q => (q, (OutputSummary.ofList c.output).toOption)
   inputPos := c.inputPos
   workTapes := layout c.workTapes (fun _ _ => none) (flagOf c)
   workTapePos := layout c.workTapePos (fun _ => 0) 0
@@ -218,16 +199,18 @@ private theorem workTapeSymbols_embed₁ (c : Cfg k₁ Bool S₁ input) (i : Fin
 
 private theorem apply_trackAction (c : Cfg k₁ Bool S₁ input) (hc : c.state.isSome = true)
     (a : Turing.Action k₁ Bool S₁) :
-    (trackAction (k₂ := k₂) (outClass c.output) a).apply (embed₁ k₂ c) = embed₁ k₂ (a.apply c) := by
+    (trackAction (k₂ := k₂) (OutputSummary.ofList c.output).toOption a).apply (embed₁ k₂ c) =
+      embed₁ k₂ (a.apply c) := by
   have hnone : c.state.isNone = false := by
     simpa [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using hc
-  refine Cfg.ext (by simp [trackAction, embed₁, outClass_append]) rfl ?_ ?_
+  refine Cfg.ext (by simp [trackAction, embed₁, OutputSummary.ofList_toOption_append]) rfl ?_ ?_
     (by simp [trackAction, embed₁])
   · refine funext_layout (fun _ => by simp [trackAction, embed₁, Turing.Action.apply_workTapes])
       (fun _ => by simp [trackAction, embed₁, Turing.Action.apply_workTapes]) ?_
     simp only [trackAction, embed₁, flagOf, Turing.Action.apply_workTapes, layout_flagTape,
       hnone, Bool.false_eq_true, false_and, ite_false, Turing.Action.apply_state,
-      Turing.Action.apply_output, outClass_append, outClass_eq_some_true]
+      Turing.Action.apply_output, OutputSummary.ofList_toOption_append,
+      OutputSummary.toOption_eq_some_true_iff, OutputSummary.ofList_eq_accept_iff]
     split_ifs <;> rfl
   · apply funext_layout <;> simp only [trackAction, embed₁, Turing.Action.apply_workTapePos,
       layout_tape₁, layout_tape₂, layout_flagTape] <;> (try split_ifs) <;> simp
@@ -245,7 +228,8 @@ private theorem step_track (first : MultiTapePTM k₁ Bool S₁) (bit : Bool)
   cases hs : c.tapes.state with
   | none => simp [MultiTapeMachine.step, liftCfg, embed₁, hs]
   | some q =>
-    have hstate : (liftCfg (embed₁ k₂) c).tapes.state = some (q, outClass c.tapes.output) := by
+    have hstate : (liftCfg (embed₁ k₂) c).tapes.state =
+        some (q, (OutputSummary.ofList c.tapes.output).toOption) := by
       simp [liftCfg, embed₁, hs]
     have hwork : (fun i => (liftCfg (embed₁ k₂) c).tapes.workTapeSymbols (tape₁ k₂ i)) = _ :=
       funext (workTapeSymbols_embed₁ c.tapes)

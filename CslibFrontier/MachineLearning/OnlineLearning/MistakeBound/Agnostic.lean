@@ -213,6 +213,22 @@ noncomputable def agnosticSOA (C : ConceptClass α Bool) (T d : ℕ) : Randomize
   hedgeLearner (√(Real.log (Fintype.card (flipSets T d)) / T))
     fun I : flipSets T d => flipExpert (soa C) I
 
+/-- On any sequence of at most `T` rounds labelled by a concept `c ∈ C`, the mistake rounds of
+`soa C` belong to `flipSets T d` whenever `littlestoneDim C ≤ d`. -/
+theorem mistakeRounds_soa_mem_flipSets {C : ConceptClass α Bool} {d T : ℕ}
+    (hC : littlestoneDim C ≤ d) (S : List (α × Bool)) (hS : S.length ≤ T)
+    {c : α → Bool} (hc : c ∈ C) :
+    mistakeRounds (soa C) (S.map fun p => (p.1, c p.1)) ∈ flipSets T d := by
+  refine mem_flipSets.mpr ⟨fun t ht => mem_range.mpr ?_, ?_⟩
+  · have hlt := (mem_mistakeRounds.mp ht).1
+    rw [List.length_map] at hlt
+    omega
+  · rw [card_mistakeRounds]
+    have h1 := mistakesFrom_soa_le C [] (S.map fun p => (p.1, c p.1))
+      (by simpa [List.map_map, Function.comp_def] using realizable_map hc (S.map Prod.fst))
+    rw [versionSpace_nil] at h1
+    exact ENat.natCast_le_natCast.mp (h1.trans hC)
+
 /-- **Agnostic online learning**, the upper half of [BenDavidPalShalevShwartz2009, §1.1,
 Theorem 1] in its Littlestone-dimension form: if `littlestoneDim C ≤ d`, then on every labelled
 sequence `S` of at most `T` rounds, with arbitrary labels, the agnostic learner makes at most
@@ -223,17 +239,7 @@ theorem expectedMistakes_agnosticSOA_le {C : ConceptClass α Bool} {d : ℕ}
     {c : α → Bool} (hc : c ∈ C) :
     expectedMistakes (agnosticSOA C T d) S ≤
       (S.countP fun p => c p.1 ≠ p.2) + 2 * √(T * d * Real.log (T + 1)) := by
-  set Sc := S.map fun p => (p.1, c p.1) with hSc
-  have hI : mistakeRounds (soa C) Sc ∈ flipSets T d := by
-    refine mem_flipSets.mpr ⟨fun t ht => mem_range.mpr ?_, ?_⟩
-    · have := (mem_mistakeRounds.mp ht).1
-      rw [hSc, List.length_map] at this
-      omega
-    · rw [card_mistakeRounds]
-      have h1 := mistakesFrom_soa_le C [] Sc
-        (by simpa [hSc, List.map_map, Function.comp_def] using realizable_map hc (S.map Prod.fst))
-      rw [versionSpace_nil] at h1
-      exact ENat.natCast_le_natCast.mp (h1.trans hC)
+  have hI := mistakeRounds_soa_mem_flipSets hC S hS hc
   have hNpos : (0 : ℝ) < Fintype.card (flipSets T d) := by exact_mod_cast Fintype.card_pos
   have hN : Real.log (Fintype.card (flipSets T d)) ≤ T :=
     calc Real.log (Fintype.card (flipSets T d)) ≤ Real.log ((2 : ℝ) ^ T) :=
@@ -251,10 +257,7 @@ theorem expectedMistakes_agnosticSOA_le {C : ConceptClass α Bool} {d : ℕ}
       _ = d * Real.log (T + 1) := Real.log_pow _ _
   have h := expectedMistakes_hedgeLearner_le (fun I : flipSets T d => flipExpert (soa C) I) hN
     S hS ⟨_, hI⟩
-  have hm : (mistakes (flipExpert (soa C) (mistakeRounds (soa C) Sc)) S : ℝ) =
-      (S.countP fun p => c p.1 ≠ p.2 : ℕ) := by
-    rw [hSc, mistakes_flipExpert_mistakeRounds]
-  rw [hm] at h
+  rw [mistakes_flipExpert_mistakeRounds] at h
   refine h.trans (add_le_add_right ?_ _)
   rw [mul_assoc (T : ℝ)]
   gcongr
