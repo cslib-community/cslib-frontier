@@ -16,10 +16,10 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -381,8 +381,7 @@ private lemma potential_indicator_eq {w : ℕ} (S : Finset (Fin w)) :
     (Finset.sum_add_sum_compl S f).symm
   have hcardC : (#Sᶜ : ℝ) = (w : ℝ) - #S := by
     have h : #S + #Sᶜ = w := by rw [Finset.card_add_card_compl, Fintype.card_fin]
-    have h' : (#S : ℝ) + (#Sᶜ : ℝ) = (w : ℝ) := by exact_mod_cast h
-    linarith
+    cast_linarith
   change potential χ = _
   unfold potential
   rw [hsplit]
@@ -482,8 +481,7 @@ private lemma potential_step_add_weight_le_of_indicator {w : ℕ}
   have hb_sq : (#B : ℝ) ≤ (#B : ℝ) ^ 2 / 2 := by
     rcases hb_even with hb0 | hb2
     · simp [hb0]
-    · have : (2 : ℝ) ≤ (#B : ℝ) := by exact_mod_cast hb2
-      nlinarith
+    · cast_nlinarith
   have hpot_chi : potential χ = 2 * (#S : ℝ) * ((w : ℝ) - #S) := potential_indicator_eq S
   have hwt : ∑ v : Fin w, |χ (f₀ v) - χ (f₁ v)| = (#B : ℝ) := by
     have hdisjAB_C : Disjoint (A ∪ B) C := Finset.disjoint_union_left.2 ⟨hdisjAC, hdisjBC⟩
@@ -531,11 +529,9 @@ private lemma potential_step_add_weight_le_of_indicator {w : ℕ}
     rw [hrow A 1 hgA, hrow B (1 / 2) hgB, hrow C 0 hgC]
     norm_num
     ring
-  have hcard_real : (#A : ℝ) + (#B : ℝ) + (#C : ℝ) = (w : ℝ) := by exact_mod_cast hcard_sum
-  have hdeg_real : 2 * (#A : ℝ) + (#B : ℝ) = 2 * (#S : ℝ) := by exact_mod_cast hdeg_count
   rw [show potential (fun v => (χ (f₀ v) + χ (f₁ v)) / 2) = potential g from rfl, hpot_g, hwt,
     hpot_chi]
-  nlinarith
+  cast_nlinarith
 
 /-- Telescoping identity on `Fin (w' + 1)` for a sorted sequence `y`. -/
 private lemma sorted_eq_add_sum_cuts {w' : ℕ} (y : Fin (w' + 1) → ℝ) (k : Fin (w' + 1)) :

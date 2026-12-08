@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Cutting the two ends of a finite polygonal route
@@ -178,11 +179,11 @@ theorem position_cutEnds_eq_of_source_position_eq {p : Route} {s t u v : ℝ}
         (p.cutEnds s t).position i u = (p.cutEnds s t).position j v := by
       have hi := p.cutTime_mem_of_bounds i (hbounds i) hu
       have hj := p.cutTime_mem_of_bounds j (hbounds j) hv
-      have hcast : (i.val : ℝ) + 1 ≤ j.val := by exact_mod_cast hij
-      have hi1 : p.cutTime s t i u = 1 := by dsimp [position] at heq; linarith [hi.2, hj.1]
-      have hj0 : p.cutTime s t j v = 0 := by dsimp [position] at heq; linarith [hi.2, hj.1]
+      dsimp [position] at heq
+      have hi1 : p.cutTime s t i u = 1 := by cast_linarith [hij, hi.2, hj.1]
+      have hj0 : p.cutTime s t j v = 0 := by cast_linarith [hij, hi.2, hj.1]
       rw [cutTime_eq_one p i (hbounds i) hu hi1, cutTime_eq_zero p j (hbounds j) hv hj0]
-      dsimp [position] at heq ⊢
+      dsimp [position]
       linarith
     rcases lt_or_gt_of_ne (show i.val ≠ j.val from fun h => hij (Fin.ext h)) with hij | hij
     · exact side hu hv hij heq
@@ -195,16 +196,14 @@ theorem atEnd_cutEnds_of_atEnd {p : Route} {s t u : ℝ}
     (i : Fin p.segments) (hu : u ∈ Set.Icc 0 1) (b : Bool)
     (heq : p.AtEnd i (p.cutTime s t i u) b) : (p.cutEnds s t).AtEnd i u b := by
   have hi := p.cutTime_mem hs ht hst i hu
-  have hi0 : 0 ≤ (i.val : ℝ) := Nat.cast_nonneg _
-  have hi1 : (i.val : ℝ) + 1 ≤ p.segments := by exact_mod_cast i.isLt
   cases b
-  · have hu0 : p.cutTime s t i u = 0 := by dsimp [AtEnd, position] at heq; linarith [hi.1]
+  · dsimp [AtEnd, position] at heq ⊢
+    have hu0 : p.cutTime s t i u = 0 := by cast_linarith [hi.1]
     rw [cutTime_eq_zero p i (p.cut_bounds hs ht hst i) hu hu0]
-    dsimp [AtEnd, position] at heq ⊢
     linarith
-  · have hu1 : p.cutTime s t i u = 1 := by dsimp [AtEnd, position] at heq; linarith [hi.2]
+  · dsimp [AtEnd, position, cutEnds, segments] at heq ⊢
+    have hu1 : p.cutTime s t i u = 1 := by cast_linarith [i.isLt, hi.2]
     rw [cutTime_eq_one p i (p.cut_bounds hs ht hst i) hu hu1]
-    dsimp [AtEnd, position, cutEnds, segments] at heq ⊢
     linarith
 
 /-- Cutting the two end segments preserves continuous simplicity, also for a closed loop

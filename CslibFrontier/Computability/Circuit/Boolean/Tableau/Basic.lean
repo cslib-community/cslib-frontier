@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Layout
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # The uniform tableau circuit of a multi-tape machine
@@ -395,13 +396,13 @@ private theorem resolve_table_lt {n T t c : ℕ} (ht : 1 ≤ t) {l : Loc k State
       | succ i =>
         simp only [table, Fin.cases_succ]
         refine ⟨resolve_cur_lt fun _ => ?_, hlast _ _⟩
-        simp only [Loc.offset, GlobLoc.idx, Fin.val_castSucc, Fin.val_succ]; omega
+        fin_index [Loc.offset, GlobLoc.idx]
     · cases j using Fin.cases with
       | zero => exact ⟨resolve_fls_lt, resolve_fls_lt⟩
       | succ j =>
         simp only [table, Fin.cases_succ]
         refine ⟨resolve_cur_lt fun _ => ?_, ?_⟩
-        · simp only [Loc.offset, GlobLoc.idx, Fin.val_castSucc, Fin.val_succ]; omega
+        · fin_index [Loc.offset, GlobLoc.idx]
         · split_ifs
           · refine resolve_cur_lt fun _ => ?_
             simp only [Loc.offset, GlobLoc.idx, Fin.val_last]
@@ -413,14 +414,12 @@ private theorem resolve_table_lt {n T t c : ℕ} (ht : 1 ≤ t) {l : Loc k State
     · exact gfTerms_lt ht (List.getD_mem_or _ _ _)
     · exact resolve_orChain_lt (mk := .gf f)
         (by simp only [Loc.offset, gadgetIdx, Bool.toNat_false, Bool.toNat_true]; omega)
-        (fun j' _ => by
-          simp only [Loc.offset, gadgetIdx, Bool.toNat_true, Fin.val_castSucc, Fin.val_succ]; omega)
+        (fun j' _ => by fin_index [Loc.offset, gadgetIdx, Bool.toNat_true])
   · rcases b with _ | _
     · exact colTerms_lt ht hc (List.getD_mem_or _ _ _)
     · exact resolve_orChain_lt (mk := .col f)
         (by simp only [Loc.offset, gadgetIdx, Bool.toNat_false, Bool.toNat_true]; omega)
-        (fun j' _ => by
-          simp only [Loc.offset, gadgetIdx, Bool.toNat_true, Fin.val_castSucc, Fin.val_succ]; omega)
+        (fun j' _ => by fin_index [Loc.offset, gadgetIdx, Bool.toNat_true])
 
 /-! ### The gate list is the code of a circuit -/
 

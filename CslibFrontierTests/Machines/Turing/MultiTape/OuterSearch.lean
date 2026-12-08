@@ -50,23 +50,28 @@ abbrev params : OuterSearch.Parameters := BalancedParameters.parameters
 example : params.blockWidth 17 = 16 := by decide
 example : params.horizon 17 = 2 := by decide
 
-example : OuterSearch.initial evaluator 0 = .inl (0, 1, none) := rfl
-example : OuterSearch.resume evaluator (3, 4, none)
-    (.inl ((3, 4, 1), 0, some false)) = (3, 4, some false) := rfl
-example : OuterSearch.resume evaluator (3, 4, none)
-    (.inl ((3, 4, 1), 0, some true)) = (3, 4, some true) := rfl
-example : OuterSearch.resume evaluator (3, 4, none)
-    (.inl ((3, 4, 1), 0, none)) = (3, 5, none) := rfl
-example : OuterSearch.caller.halted (3, 4, some false) = true := rfl
-example : OuterSearch.caller.halted (3, 4, none) = false := rfl
-example : OuterSearch.caller.finish (3, 4, some false) = [false] := rfl
-example : OuterSearch.caller.finish (3, 4, some true) = [true] := rfl
+-- Named records retain the former binary field order and all framing bit-for-bit.
+example (c : OuterSearch.CallerState) : OuterSearch.encCaller c =
+    encProd encNat (encProd encNat (encSilentOption encBool))
+      (c.inputLength, c.guess, c.result) := rfl
 
-example : (Driver.machine evaluator 0 params).run [] 1 = .inl (0, true) := rfl
+example : OuterSearch.initial evaluator 0 = .inl ⟨0, 1, none⟩ := rfl
+example : OuterSearch.resume evaluator ⟨3, 4, none⟩
+    (.inl ⟨⟨3, 4, 1⟩, 0, some false⟩) = ⟨3, 4, some false⟩ := rfl
+example : OuterSearch.resume evaluator ⟨3, 4, none⟩
+    (.inl ⟨⟨3, 4, 1⟩, 0, some true⟩) = ⟨3, 4, some true⟩ := rfl
+example : OuterSearch.resume evaluator ⟨3, 4, none⟩
+    (.inl ⟨⟨3, 4, 1⟩, 0, none⟩) = ⟨3, 5, none⟩ := rfl
+example : OuterSearch.caller.halted ⟨3, 4, some false⟩ = true := rfl
+example : OuterSearch.caller.halted ⟨3, 4, none⟩ = false := rfl
+example : OuterSearch.caller.finish ⟨3, 4, some false⟩ = [false] := rfl
+example : OuterSearch.caller.finish ⟨3, 4, some true⟩ = [true] := rfl
+
+example : (Driver.machine evaluator 0 params).run [] 1 = .inl ⟨0, true⟩ := rfl
 example : (Driver.machine evaluator 0 params).run [] 2 =
     .inr (OuterSearch.initial evaluator 0) := rfl
 example : (Driver.machine evaluator 0 params).run [true, false] 2 =
-    .inl (2, false) := rfl
+    .inl ⟨2, false⟩ := rfl
 example : (Driver.machine evaluator 0 params).run [true, false] 4 =
     .inr (OuterSearch.initial evaluator 2) := rfl
 

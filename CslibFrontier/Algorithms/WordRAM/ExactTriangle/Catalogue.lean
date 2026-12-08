@@ -182,7 +182,7 @@ theorem exec_at {w : ℕ} (n D g p : ℕ) (values : ℕ → ℤ) (initial : Data
   unfold program deliverParameters parameters deliverChunks
   refine WP.seq ?_
   wram_call (ResidueClasses.exec_at (w := w) 3 n p values initial hnHeader hpHeader hinput hp hmod
-    hvalues (hbudget.of_le (by dsimp [ResidueClasses.addressBoundAt, N]; nlinarith only [])))
+    hvalues (by unfold ResidueClasses.addressBoundAt; fits))
     with a ⟨har, hac, haq, hares, hacounts, hapairs, haframe⟩
   change a.regs ResidueClasses.counts = countBase at hac
   change a.regs ResidueClasses.queries = queryBase at haq
@@ -195,15 +195,11 @@ theorem exec_at {w : ℕ} (n D g p : ℕ) (values : ℕ → ℤ) (initial : Data
     with c ⟨hvs, hvq, hvB, hvH, hvn, _, _, hvm⟩
   wram_simp at hvq hvB hvH hvn hvm
   have hc4 : c.mem 4 = p := (congrFun hvm 4).trans ha4
-  have h2Np : Fits (w + 2) ((n * n + n * n) * p) := hbudget.of_le (by dsimp [N]; nlinarith only [])
-  have hOut : Fits (w + 2) ((n * n + n * n) * p + queryBase) :=
-    hbudget.of_le (by dsimp [N, queryBase, countBase]; nlinarith only [])
   wram_exec [hac, haq, hvn, hvq, hvB, hvH, hc4]
   have hout_eq : (n * n + n * n) * p + queryBase = out := by dsimp [out, N]; nlinarith only []
   have hq := one_le_queryCap hD hDn
   wram_call (ChunkCatalogue.exec _ C _ _ _ (by wram_simp; dsimp [queryBase]; omega)
-    (by wram_simp; nlinarith only [])
-    (by wram_simp; exact hbudget.of_le (by dsimp [queryBase, countBase, N]; nlinarith only [])))
+    (by wram_simp; nlinarith only []) (by wram_simp; fits))
     framed [hvm] with vy my ⟨hycount, hyheap, -, hycells, hyframe⟩
   rw [hout_eq] at hyheap hycells hyframe
   have hyold (a' : ℕ) (ha' : a' < out) : my a' = a.mem a' := hyframe a' (by omega)

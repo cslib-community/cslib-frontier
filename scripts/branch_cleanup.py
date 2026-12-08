@@ -68,24 +68,35 @@ QUEUE_PREFIX = "gh-readonly-queue/"
 NOTICE_MARKER = "<!-- branch-cleanup-notice -->"
 NOTICE_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|.*\|\s*`([0-9a-f]{40})`\s*\|\s*$", re.MULTILINE)
 NOTICE_LIMIT = 60000  # characters per comment; GitHub accepts 65536
+SHA_RE = re.compile(r"[0-9a-fA-F]{40}")
+LOCAL_COMMIT_CHUNK = 1000
 
 
 def local_commits(shas: list[str], git_dir: Path | None) -> dict[str, tuple[datetime, str]]:
     """Committer date and author name of the commits the local object database has."""
-    if not shas:
+    valid = [sha for sha in dict.fromkeys(shas) if isinstance(sha, str) and SHA_RE.fullmatch(sha)]
+    if not valid:
         return {}
-    command = ["git", "-C", str(git_dir or ROOT), "log", "--no-walk=unsorted", "--ignore-missing",
-               "--format=%H%x1f%cI%x1f%an", *shas]
-    try:
-        out = subprocess.run(command, check=True, capture_output=True, text=True, timeout=120,
-                             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}).stdout
-    except (OSError, subprocess.SubprocessError):
-        return {}
-    found = {}
-    for line in out.splitlines():
-        parts = line.split("\x1f")
-        if len(parts) == 3:
-            found[parts[0]] = (gr.parse_time(parts[1]), parts[2])
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    base_cmd = ["git", "-C", str(git_dir or ROOT), "log", "--no-walk=unsorted", "--ignore-missing",
+                "--format=%H%x1f%cI%x1f%an", "--end-of-options"]
+    found: dict[str, tuple[datetime, str]] = {}
+    for start in range(0, len(valid), LOCAL_COMMIT_CHUNK):
+        chunk = valid[start:start + LOCAL_COMMIT_CHUNK]
+        try:
+            out = subprocess.run(
+                [*base_cmd, *chunk, "--"], check=True, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=120, env=env,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            break
+        for line in out.splitlines():
+            parts = line.split("\x1f")
+            if len(parts) == 3:
+                try:
+                    found[parts[0]] = (gr.parse_time(parts[1]), parts[2])
+                except ValueError:
+                    continue
     return found
 
 
@@ -98,13 +109,26 @@ def commit_info(gh: gr.GitHub, shas: list[str], git_dir: Path | None,
 
     def fetch(sha: str) -> tuple[datetime, str] | None:
         try:
-            commit = gh.get(f"repos/{gh.repo}/commits/{sha}")["commit"]
+            payload = gh.get(f"repos/{gh.repo}/commits/{sha}")
         except gr.GitHubError as error:
             if error.status in (404, 422):
                 return None
             raise
-        return gr.parse_time(commit["committer"]["date"]), (commit.get("author") or {}).get(
-            "name", "")
+        if not isinstance(payload, dict) or not isinstance(payload.get("commit"), dict):
+            raise gr.GitHubError(f"unexpected commit payload for {sha}")
+        commit = payload["commit"]
+        committer = commit.get("committer")
+        date = committer.get("date") if isinstance(committer, dict) else None
+        if not isinstance(date, str):
+            raise gr.GitHubError(f"unexpected committer date for {sha}")
+        try:
+            parsed_date = gr.parse_time(date)
+        except ValueError as error:
+            raise gr.GitHubError(f"invalid committer date for {sha}: {date!r}") from error
+        author = commit.get("author")
+        author_name = (author.get("name")
+                       if isinstance(author, dict) and isinstance(author.get("name"), str) else "")
+        return parsed_date, author_name
 
     for sha, info in zip(missing, gr.parallel(fetch, missing, jobs)):
         if info:
@@ -270,9 +294,72 @@ def restore_command(repo: str, record: dict) -> str:
 
 
 def write_log(path: Path, log: dict) -> None:
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(log, indent=2) + "\n")
-    temporary.replace(path)
+    payload = json.dumps(log, indent=2) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+        os.replace(tmp_path, path)
+    except BaseException:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _ref_sha(current: object, branch: str) -> str | None:
+    """The commit SHA of `branch` from `/git/ref/heads/...`, or None if GitHub returned a
+    prefix-only sibling list. Raises `GitHubError` on malformed or mismatched payloads."""
+    target = f"refs/heads/{branch}"
+    if isinstance(current, list):
+        for item in current:
+            if not isinstance(item, dict) or not isinstance(item.get("ref"), str):
+                raise gr.GitHubError(f"unexpected ref list item for {branch!r}")
+            if item["ref"] == target:
+                obj = item.get("object")
+                if not isinstance(obj, dict) or not isinstance(obj.get("sha"), str):
+                    raise gr.GitHubError(f"unexpected ref object for {branch!r}")
+                return obj["sha"]
+        return None
+    if not isinstance(current, dict):
+        raise gr.GitHubError(f"unexpected ref response for {branch!r}")
+    if "ref" in current and current["ref"] != target:
+        raise gr.GitHubError(f"unexpected ref {current['ref']!r} for {branch!r}")
+    obj = current.get("object")
+    if not isinstance(obj, dict) or not isinstance(obj.get("sha"), str):
+        raise gr.GitHubError(f"unexpected ref object for {branch!r}")
+    return obj["sha"]
+
+
+def _open_pr_branches(fresh: object, repo_lower: str) -> set[str]:
+    """Branch names used as head or base of any open PR; fails closed on malformed items."""
+    if not isinstance(fresh, list):
+        raise gr.GitHubError("unexpected open pull request listing")
+    used: set[str] = set()
+    for pr in fresh:
+        if not isinstance(pr, dict):
+            raise gr.GitHubError("unexpected open pull request item")
+        base = pr.get("base")
+        head = pr.get("head")
+        if (not isinstance(base, dict) or not isinstance(base.get("ref"), str)
+                or not isinstance(head, dict) or not isinstance(head.get("ref"), str)):
+            raise gr.GitHubError("unexpected open pull request head/base")
+        used.add(base["ref"])
+        if "repo" not in head:
+            raise gr.GitHubError("unexpected open pull request head.repo")
+        head_repo = head["repo"]
+        if head_repo is None:
+            continue
+        if not isinstance(head_repo, dict) or not isinstance(head_repo.get("full_name"), str):
+            raise gr.GitHubError("unexpected open pull request head.repo")
+        if head_repo["full_name"].lower() == repo_lower:
+            used.add(head["ref"])
+    return used
 
 
 def delete(gh: gr.GitHub, plan: list[dict], log: dict, path: Path,
@@ -280,11 +367,7 @@ def delete(gh: gr.GitHub, plan: list[dict], log: dict, path: Path,
     """Delete each planned branch that is unchanged and unused; log every outcome."""
     out = out or sys.stdout
     fresh = gh.open_pulls()
-    repo_lower = gh.repo.lower()
-    used = ({p["head"]["ref"] for p in fresh
-             if (((p.get("head") or {}).get("repo") or {}).get("full_name") or "").lower()
-             == repo_lower}
-            | {p["base"]["ref"] for p in fresh})
+    used = _open_pr_branches(fresh, gh.repo.lower())
     ok = True
     for entry in plan:
         name = entry["branch"]
@@ -295,8 +378,10 @@ def delete(gh: gr.GitHub, plan: list[dict], log: dict, path: Path,
         else:
             try:
                 current = gh.get(gh.ref_path(name).replace("/git/refs/", "/git/ref/", 1))
-                sha = ((current or {}).get("object") or {}).get("sha")
-                if sha != entry["sha"]:
+                sha = _ref_sha(current, name)
+                if sha is None:
+                    entry["status"] = "already gone"
+                elif sha != entry["sha"]:
                     entry["status"] = f"kept: it moved to {sha}"
                 else:
                     gh.write("DELETE", gh.ref_path(name))
@@ -395,7 +480,12 @@ def main(argv: list[str] | None = None) -> int:
     gh = gr.GitHub(args.repo)
     try:
         gh.require_budget(args.min_remaining)
-        default = gh.get(f"repos/{args.repo}")["default_branch"]
+        repo_info = gh.get(f"repos/{args.repo}")
+        if (not isinstance(repo_info, dict)
+                or not isinstance(repo_info.get("default_branch"), str)
+                or not repo_info["default_branch"]):
+            raise gr.GitHubError(f"unexpected repository metadata for {args.repo}")
+        default = repo_info["default_branch"]
         branches = gh.get_all(f"repos/{args.repo}/branches?per_page=100")
         pulls = gh.get_all(f"repos/{args.repo}/pulls?state=all&per_page=100")
         unlinked = categorize(branches, pulls, args.repo, default, {})
@@ -440,11 +530,17 @@ def main(argv: list[str] | None = None) -> int:
         for number, body in enumerate(
                 notice_bodies(rows, args.repo, args.identity, args.older_than, args.notice_wait), 1):
             notice_files.append(directory / f"notice-{number}.md")
-            notice_files[-1].write_text(body + "\n")
+            notice_files[-1].write_text(body + "\n", encoding="utf-8")
     ok = True
     if args.apply:
-        path = args.log or Path(tempfile.gettempdir()) / (
-            f"branch-cleanup-{now.strftime('%Y%m%dT%H%M%SZ')}.json")
+        if args.log:
+            path = args.log
+        else:
+            with tempfile.NamedTemporaryFile(
+                prefix=f"branch-cleanup-{now.strftime('%Y%m%dT%H%M%SZ')}-",
+                suffix=".json", delete=False,
+            ) as handle:
+                path = Path(handle.name)
         log = {"repo": args.repo, "started_at": gr.fmt_time(now), "delete": args.delete,
                "older_than": args.older_than, "notice_issue": args.notice_issue,
                "branches": plan}

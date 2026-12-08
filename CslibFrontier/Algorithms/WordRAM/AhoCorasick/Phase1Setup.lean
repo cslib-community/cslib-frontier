@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Code
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.TrieModel
 import CslibFrontier.Computability.WordRAM.Allocation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Phase 1: Setup, Workspace Zero-Fill, and `TrieMem` Invariant
@@ -87,47 +87,24 @@ private theorem exec_setupCode (inp : Input) (w : ℕ) (hw : Fits w inp.wordBoun
     (hm4 : d₀.mem 4 = inp.text.length) :
     ∃ x₀, ExecWithin w setupCode d₀ x₀ 25 ∧
       LayoutInv inp x₀ ∧ x₀.regs r1 = inp.trieBase ∧ x₀.mem = d₀.mem := by
-  obtain ⟨hmaxS_eq, htb_eq, htr_eq, hdb_eq, hfb_eq, hdp_eq, htm_eq, hoh_eq, hon_eq, hqb_eq,
-    hob_eq⟩ := layout_order inp
+  obtain ⟨hmaxS, htb, htr, hdb, hfb, hdp, htm, hoh, hon, hqb, hob⟩ := layout_order inp
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
-  have hf_qb := hf_ob.of_le (hob_eq ▸ Nat.le_add_right _ _)
-  have hf_on := hf_qb.of_le (hqb_eq ▸ Nat.le_add_right _ _)
-  have hf_oh := hf_on.of_le (hon_eq ▸ Nat.le_add_right _ _)
-  have hf_tm := hf_oh.of_le (hoh_eq ▸ Nat.le_add_right _ _)
-  have hf_dp := hf_tm.of_le (htm_eq ▸ Nat.le_add_right _ _)
-  have hf_fb := hf_dp.of_le (hdp_eq ▸ Nat.le_add_right _ _)
-  have hf_db := hf_fb.of_le (hfb_eq ▸ Nat.le_add_right _ _)
-  have hf_tr := hf_db.of_le (hdb_eq ▸ Nat.le_add_right _ _)
-  have hf_tb2 : Fits w (5 + inp.patterns.length + totalPatternLen inp.patterns) :=
-    htb_eq ▸ hf_tr.of_le (htr_eq ▸ Nat.le_add_right _ _)
-  have hf_tb1 := hf_tb2.of_le (Nat.le_add_right _ _)
-  have hf5 := hf_tb1.of_le (Nat.le_add_right _ _)
-  have hf_maxS' : Fits w (totalPatternLen inp.patterns + 1) :=
-    hmaxS_eq ▸ hf_ob.of_le (hob_eq ▸ Nat.le_add_left _ _)
-  obtain ⟨x₁, he₁, hz1, ho1, hsig1, hnp1, htp1, htl1, hms1, hpb1, hmem1⟩ :
-      ∃ x₁, ExecWithin w setupHeaderCode d₀ x₁ 12 ∧
-        x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧
-        x₁.regs sigma = inp.alphabetSize ∧ x₁.regs numPat = inp.patterns.length ∧
-        x₁.regs totPat = totalPatternLen inp.patterns ∧ x₁.regs textLen = inp.text.length ∧
-        x₁.regs maxS = inp.maxS ∧ x₁.regs patBase = 5 ∧ x₁.mem = d₀.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [setupHeaderCode, hf5.of_le (Nat.le_of_ble_eq_true rfl : 1 ≤ 5),
-      hf5.of_le (Nat.le_of_ble_eq_true rfl : 2 ≤ 5),
-      hf5.of_le (Nat.le_of_ble_eq_true rfl : 3 ≤ 5),
-      hf5.of_le (Nat.le_of_ble_eq_true rfl : 4 ≤ 5), hf5, hm1, hm2, hm3, hm4, hf_maxS']
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp [hmaxS_eq], by wram_simp, by wram_simp⟩
-  obtain ⟨x₀, he₂, hL₀, hr1₀, hmem0⟩ : ∃ x₀, ExecWithin w setupBaseCode x₁ x₀ 13 ∧
-      LayoutInv inp x₀ ∧ x₀.regs r1 = inp.trieBase ∧ x₀.mem = x₁.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [setupBaseCode,
-      hpb1, hnp1, htp1, htl1, hms1, hsig1, hf_tb1, hf_tb2, htb_eq.symm, hf_tr,
-      htr_eq.symm, hf_db.of_le (hdb_eq ▸ Nat.le_add_left _ _), hf_db, hdb_eq.symm, hf_fb,
-      hfb_eq.symm, hf_dp, hdp_eq.symm, hf_tm, htm_eq.symm, hf_oh, hoh_eq.symm, hf_on,
-      hon_eq.symm, hf_qb, hqb_eq.symm, hf_ob, hob_eq.symm]
-    refine ⟨?_, by wram_simp, by wram_simp⟩
-    constructor <;> wram_simp <;> assumption
-  exact ⟨x₀, he₁.seq he₂, hL₀, hr1₀, hmem0.trans hmem1⟩
+  clear hw
+  refine WP.exists_execWithin ?_
+  unfold setupCode
+  wram_call (show ∃ x₁, ExecWithin w setupHeaderCode d₀ x₁ 12 ∧
+      x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧
+      x₁.regs sigma = inp.alphabetSize ∧ x₁.regs numPat = inp.patterns.length ∧
+      x₁.regs totPat = totalPatternLen inp.patterns ∧ x₁.regs textLen = inp.text.length ∧
+      x₁.regs maxS = inp.maxS ∧ x₁.regs patBase = 5 ∧ x₁.mem = d₀.mem from
+    WP.exists_execWithin <| by
+      wram_exec * [setupHeaderCode, hm1, hm2, hm3, hm4, ← hmaxS]
+      exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+        by wram_simp, by wram_simp, by wram_simp, rfl⟩)
+    with x₁ ⟨hz1, ho1, hsig1, hnp1, htp1, htl1, hms1, hpb1, hmem1⟩
+  wram_exec * [setupBaseCode, hpb1, hnp1, htp1, htl1, hms1, hsig1,
+    ← htb, ← htr, ← hdb, ← hfb, ← hdp, ← htm, ← hoh, ← hon, ← hqb, ← hob]
+  exact ⟨by constructor <;> wram_simp <;> assumption, by wram_simp, hmem1⟩
 
 private theorem trieMem_of_clear_init {inp : Input} {mem : ℕ → ℕ}
     (hpats : Block.HoldsList 5 (encodePatterns inp.patterns) mem)
@@ -160,8 +137,6 @@ theorem exec_setupAndClear (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound) :
       LayoutInv inp y ∧
       TrieMem inp PTrie.init y.mem := by
   have hlo := layout_order inp
-  have hob : inp.outBase = inp.trieBase + (2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS) := by
-    omega
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
   generalize hd₀ : (Data.init inp.encode : Data 26) = d₀
   have hinit_list : Block.HoldsList 1
@@ -170,27 +145,22 @@ theorem exec_setupAndClear (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound) :
     rw [← hd₀]
     exact (outputList_eq_iff.mp (outputList_init inp.encode)).2
   obtain ⟨hm1, hinit1⟩ := Block.holdsList_cons_iff.mp hinit_list
-  obtain ⟨hm2', hinit2⟩ := Block.holdsList_cons_iff.mp hinit1
-  obtain ⟨hm3', hinit3⟩ := Block.holdsList_cons_iff.mp hinit2
-  obtain ⟨hm4', hinit4⟩ := Block.holdsList_cons_iff.mp hinit3
+  obtain ⟨hm2, hinit2⟩ := Block.holdsList_cons_iff.mp hinit1
+  obtain ⟨hm3, hinit3⟩ := Block.holdsList_cons_iff.mp hinit2
+  obtain ⟨hm4, hinit4⟩ := Block.holdsList_cons_iff.mp hinit3
   obtain ⟨hpats0, htxt0⟩ := Block.holdsList_append_iff.mp hinit4
-  have heq : 1 + 1 + 1 + 1 + 1 + (inp.patterns.length + totalPatternLen inp.patterns) =
-      inp.textBase := by omega
   have htxt0' : Block.HoldsList inp.textBase inp.text d₀.mem := by
-    rwa [length_encodePatterns, heq] at htxt0
-  obtain ⟨x₀, he₀, hL₀, hr1₀, hm₀⟩ := exec_setupCode inp w hw d₀ hm1 hm2' hm3' hm4'
+    rwa [length_encodePatterns, (by omega : 1 + 1 + 1 + 1 + 1 +
+      (inp.patterns.length + totalPatternLen inp.patterns) = inp.textBase)] at htxt0
+  refine WP.exists_execWithin ?_
+  unfold setupAndClearCode
+  wram_call (exec_setupCode inp w hw d₀ hm1 hm2 hm3 hm4) with x₀ ⟨hL₀, hr1₀, hm₀⟩
   have hzf := (zeroFill_exec (w := w) (cur := r1) (stop := out) (zero := zero) (one := one)
     (x := x₀) (by decide) (by decide) (by decide) hL₀.h_zero hL₀.h_one
     (by rw [hr1₀, hL₀.h_out]; omega) (by rw [hL₀.h_out]; exact hf_ob)).within
-  have he_tot : ExecWithin w setupAndClearCode d₀
-      ⟨Function.update x₀.regs r1 (x₀.regs out),
-        Cslib.WordRAM.clear x₀.mem (x₀.regs r1) (x₀.regs out - x₀.regs r1)⟩
-      (8 * inp.maxS * inp.alphabetSize + 24 * inp.maxS + 31) := by
-    refine (he₀.seq hzf).mono ?_
-    rw [hr1₀, hL₀.h_out, hob, Nat.mul_assoc]
-    omega
-  refine ⟨_, he_tot, hL₀.of_preserves hzf, ?_⟩
-  dsimp only
+  wram_call hzf with y hy
+  subst hy
+  refine ⟨by rw [hr1₀, hL₀.h_out, Nat.mul_assoc]; omega, by regs_frame, ?_⟩
   have hsub : inp.outBase - inp.trieBase = 2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS := by
     omega
   rw [hm₀, hr1₀, hL₀.h_out, hsub]

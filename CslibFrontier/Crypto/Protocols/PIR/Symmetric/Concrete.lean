@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete privacy bounds and batch attacks for symmetric PIR with preprocessing
@@ -196,16 +197,11 @@ private theorem privacyGame_toyEqualityAttack_eq_pure
     ← PMF.map_id ((ProbComp.eval ((toyScheme (n κ) (k κ)).serverView _ Q)).bind _),
     Cslib.Probability.PMF.map_eq_pure_iff]
   intro v hv
-  simp only [PMF.mem_support_bind_iff] at hv
-  rcases hv with ⟨⟨_, _, τu, _⟩, hsupp, hv⟩
-  simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hsupp
-  rcases hsupp with ⟨_, _, π, _, htu⟩
-  have hτ : τu = ⇑π ∘ Q := congrArg (fun x => x.2.2.1) htu
-  rw [hτ] at hv
-  simp only [toyEqualityAttack, hk, ↓reduceDIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hv
-  exact hv.trans (hb π)
+  supp_cases hv with ⟨_, hsupp, hv⟩
+  supp_cases hsupp [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind] with
+    ⟨_, π, rfl⟩
+  supp_cases hv [toyEqualityAttack, hk]
+  exact hb π
 
 /-- Exact `Scheme.privacyAdvantage` `1` for `toyEqualityAttack` against `toyScheme (n κ) (k κ)`
 whenever `2 ≤ n κ` and `2 ≤ k κ`. Combine with `Game.IndistinguishableWithin.not_of_lt` to refute

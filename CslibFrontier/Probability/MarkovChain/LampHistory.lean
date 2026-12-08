@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.MarkovChain.PathLaw
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The lazy physical walk as a schedule of moves
@@ -292,13 +293,9 @@ private theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin
     rw [this, PMF.pure_bind]
     rfl
   | succ t ih =>
-    rw [histWalk, ih, pi_fin_succ, PMF.bind_bind, PMF.bind_bind]
-    congr 1
-    funext ω
-    rw [PMF.bind_comm, PMF.bind_map]
-    congr 1
-    funext x
-    simp only [Function.comp_apply, detWalk, Fin.init_snoc, Fin.snoc_last]
+    rw [histWalk, ih, pi_fin_succ]
+    pmf_swap with ω x
+    simp only [detWalk, Fin.init_snoc, Fin.snoc_last]
 
 /-! ### Counting moves -/
 
@@ -479,22 +476,16 @@ theorem zLaw_lazy_pow [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P : V → P
   have h1 : zLaw (PMF.pi fun _ : Fin r => π) ((physWalk P hash).lazy ^ t) =
       ((startLaw (A := A) (r := r) (m := m) T π).bind (histWalk T P hash t)).map
         (fun st => (project T st).2) := by
-    rw [zLaw, startLaw, PMF.bind_map, PMF.map_bind]
-    congr 1
-    funext u
-    simp only [Function.comp_apply]
-    rw [← hstart u, ← map_project_histWalk, PMF.map_comp]
-    rfl
+    rw [zLaw, startLaw]
+    pmf_swap with u
+    rw [← hstart u, ← map_project_histWalk]
+    pmf_swap
   rw [h1, show histWalk T P hash t = fun st =>
       (PMF.pi fun _ : Fin t => moveLaw r m).bind fun ω => detWalk T P hash t ω st from
     funext fun st => histWalk_eq T P hash t st]
-  rw [PMF.bind_comm, PMF.map_bind]
-  congr 1
-  funext ω
-  rw [show ((startLaw T π).bind fun a => detWalk T P hash t ω a) =
-      (startLaw T π).bind (detWalk T P hash t ω) from rfl,
-    startLaw_bind_detWalk T π P hash ω ht, PMF.map_comp]
-  rfl
+  pmf_swap with ω
+  rw [← PMF.bind_bind, startLaw_bind_detWalk T π P hash ω ht]
+  pmf_swap
 
 end History
 

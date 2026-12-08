@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Justesen dimensions and coordinate decoding in native space
@@ -88,9 +89,7 @@ private theorem logCapacity_le (p : ℕ × ℕ) :
   have hm := Nat.size_mul_le p.1 (p.2 + 1)
   have hsucc := Nat.size_add_le_max p.2 1
   change (p.2 + 1).size ≤ max p.2.size 1 + 1 at hsucc
-  simp only [Nat.log2_eq_size_sub_one, encDimensions, length_encProd,
-    length_encNat_eq_size]
-  omega
+  enc_len [Nat.log2_eq_size_sub_one, encDimensions, length_encNat_eq_size]
 
 private theorem length_threshold_le (p : ℕ × ℕ) :
     threshold p ≤ 512 * ((encDimensions p).length + 1) :=
@@ -127,16 +126,14 @@ private theorem length_iterate_le (p : ℕ × ℕ) (i : ℕ) :
   rw [iterate_advance hpass hsmall]
   have hj := Nat.min_le_right i s
   have hT := length_threshold_le p
-  simp only [encDimensions, length_encProd] at hT
   have hp := power_le hsmall (min i s) hj
   have hlen (n : ℕ) : (encNat n).length ≤ n :=
     length_encNat_eq_size n ▸ Nat.size_le_self n
   have hpower := (hlen _).trans hp
-  simp only [encCapacityState_apply, encCapacityStateFields, length_encProd]
-  dsimp only [atScale, scaleDegree] at *
   have hd := hlen (16 * (min i s + 1))
   have ht := hlen (threshold p)
-  omega
+  enc_len [encDimensions, encCapacityState_apply, encCapacityStateFields, atScale, scaleDegree]
+    at hT hpower ⊢
 
 private theorem threshold_inSpace : ComputableInSpace threshold encDimensions encNat
     (fun p => (encDimensions p).length) := by
@@ -291,9 +288,7 @@ theorem decodePointWord_inSpace :
   have hdegreeLength :
       (fun p : (ℕ × ℕ) × ℕ => fieldDegree p.1.1 p.1.2) ≼
         fun p => (encProd (encProd encNat encNat) encNat p).length :=
-    (fieldDegree_le_linear.comp Prod.fst).trans (.of_le fun p => by
-      simp only [encDimensions, length_encProd]
-      omega)
+    (fieldDegree_le_linear.comp Prod.fst).trans (.of_le fun p => by enc_len [encDimensions])
   have hcoord := budget_comp decodeCoordinateWord_inSpace hargs
     (hdegreeLength.add hargs.length_le)
   exact (encCoordinateWord_point_budget hcoord).of_enc_eq fun _ => rfl

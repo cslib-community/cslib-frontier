@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -20,6 +19,8 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -829,10 +830,7 @@ theorem succProbability_vqForgeExperiment_le_mul {PK SK M Sig : Type} [Inhabited
       rw [add_zero, hj_val, ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)])
     hA
   rw [add_zero] at hle
-  simp only [Experiment.succProbability, Game.succProbability]
-  rw [← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_mul]
-  exact ENNReal.toNNReal_mono
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) hle
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hle
 
 /-- Finite query-bounded step toward [BonehShoup2023], Section 6.2, Theorem 6.1 (pp. 221–223) for
 unrestricted signers (`Signer.ofSign`), without machine running-time certificates (not the cited
@@ -1196,10 +1194,7 @@ private theorem succProbability_forgeExperiment_uniformFunction_le {D R : Type} 
       rw [PMF.bind_apply, tsum_eq_single σ fun r hr => by simp [hr]]
       simp [PMF.uniformOfFintype_apply]
     · simp [hfresh]
-  simp only [Experiment.succProbability, Game.succProbability]
-  rw [heq, htest_eq]
-  exact (ENNReal.toNNReal_mono (ENNReal.inv_ne_top.mpr (by simp [Fintype.card_ne_zero]))
-    hbound).trans_eq (by rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast])
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, heq, htest_eq] using hbound
 
 /-- Finite query-bounded step toward [BonehShoup2023], Section 6.14, Exercise 6.2 (p. 246),
 without machine running-time certificates (not the cited computational result; see
@@ -1263,17 +1258,8 @@ theorem succProbability_vqForgeExperiment_prf_le {Key D R : Type} [Fintype Key] 
       exact zero_le
   change Game.succProbability (ProbComp.eval (vqForgeExperiment _ _ _ A)) ≤ _
   rw [← hreal]
-  calc Game.succProbability (ProbComp.eval (PRF.realExperiment F (vqMacToPrfAdversary A)))
-      = Game.advantage (ProbComp.eval (PRF.realExperiment F (vqMacToPrfAdversary A)))
-          (PMF.pure false) := (Game.advantage_pure_false _).symm
-    _ ≤ PRF.advantage F (vqMacToPrfAdversary A) +
-          Game.advantage (ProbComp.eval (PRF.idealExperiment (vqMacToPrfAdversary A)))
-            (PMF.pure false) := Game.advantage_triangle _ _ _
-    _ = PRF.advantage F (vqMacToPrfAdversary A) +
-          Experiment.succProbability (PRF.idealExperiment (vqMacToPrfAdversary A)) := by
-        rw [Game.advantage_pure_false]
-    _ ≤ PRF.advantage F (vqMacToPrfAdversary A) + Q_v / Fintype.card R :=
-        add_le_add le_rfl hideal_le
+  unfold PRF.advantage
+  game_trans using [le_rfl, hideal_le]
 
 /-- Finite query-bounded step of [BonehShoup2023], v0.6, Theorem 6.2 (printed p. 224).
 For a keyed function on finite types, embed the strong MAC forger as a single-verification

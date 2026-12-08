@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Forking oracle programs
@@ -375,10 +376,8 @@ theorem toReal_le_add_sqrt_fork_of_le (first : PMF S)
     p.toReal ≤ q / Fintype.card H + √(q * succ.toReal) + ε.toReal := by
   have h := le_add_sqrt_fork first program default hq
   simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure] at h
-  have hp := (ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hε⟩) hacc).trans_eq
-    (ENNReal.toReal_add (PMF.apply_ne_top _ _) hε)
-  linarith [Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (ENNReal.toReal_mono hsucc hfork)
-    (Nat.cast_nonneg q))]
+  ennreal_to_real at hacc hfork
+  linarith [Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hfork (Nat.cast_nonneg q))]
 
 /-- A successful fork of a program reruns it on the same coins with answers that agree before the
 named position `j` and differ at it. Both runs name `j`, ask the same first `j + 1` queries, and

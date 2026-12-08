@@ -189,4 +189,11 @@ example : ComputableInPolyTime
 
 example : (default : GeneralizedGeographyInstance) = ⟨default, default⟩ := rfl
 
+-- `encPlay` preserves the exact encoded words of the former tuple encoding.
+example (st : GeneralizedGeography.Play) :
+    GeneralizedGeography.encPlay st =
+      encProd (encSilentOption encBool) (encProd encBool (encProd (encList encNat) encNat))
+        (st.outcome, st.first, st.visited, st.current) :=
+  rfl
+
 end CslibFrontierTests.GapGraphsGeography

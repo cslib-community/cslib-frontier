@@ -15,6 +15,7 @@ public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.SetTheory.Cardinal.ENat
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 
@@ -109,26 +110,19 @@ private theorem card_univ_le_two_mul_bad_labelings [DecidableEq α] {W : Finset 
     rw [hsame] at hb2
     set h := A (fun i => ((xs i).val, b (xs i)))
     let U : Finset ↥W := Finset.univ \ seen
-    have hU_card : W.card - m ≤ U.card := by
-      have hseen : seen.card ≤ m := Finset.card_image_le.trans (by simp)
-      have hpart := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ seen)
-      rw [Finset.card_univ, Fintype.card_coe] at hpart
-      dsimp only [U]; omega
+    have hU_card : W.card - m ≤ U.card := by finset_card [Fintype.card_coe W]
     have herr (g : ↥W → Bool) :
         (U.filter fun w => h w.val ≠ g w).card ≤ (W.filter fun x => h x ≠ cOf g x).card :=
       Finset.card_le_card_of_injOn Subtype.val
         (fun w hw => Finset.mem_filter.mpr
           ⟨w.property, by simpa [hcOf g w] using (Finset.mem_filter.mp hw).right⟩)
         fun _ _ _ _ => Subtype.ext
-    have hcovU : U.card ≤ (U.filter fun w => h w.val ≠ b w).card +
-        (U.filter fun w => h w.val ≠ flip b w).card := by
-      refine (Finset.card_le_card fun w hw => ?_).trans (Finset.card_union_le _ _)
-      have hwn : w ∉ seen := (Finset.mem_sdiff.mp hw).right
-      simp only [Finset.mem_union, Finset.mem_filter, hw, true_and, flip, hwn, ↓reduceIte]
-      cases h w.val <;> cases b w <;> simp
-    have h1 := herr b
-    have h2 := herr (flip b)
-    omega
+    have hsubU : U ⊆ (U.filter fun w => h w.val ≠ b w) ∪ (U.filter fun w => h w.val ≠ flip b w) :=
+      fun w hw => by
+        have hwn : w ∉ seen := (Finset.mem_sdiff.mp hw).right
+        simp only [Finset.mem_union, Finset.mem_filter, hw, true_and, flip, hwn, ↓reduceIte]
+        cases h w.val <;> cases b w <;> simp
+    finset_card [herr b, herr (flip b)]
   let Bad : Finset (↥W → Bool) := Finset.univ.filter isBad
   have hcov : (Finset.univ : Finset (↥W → Bool)) ⊆ Bad ∪ Bad.image flip := fun b _ => by
     rcases hpair b with hb | hfb
@@ -136,11 +130,7 @@ private theorem card_univ_le_two_mul_bad_labelings [DecidableEq α] {W : Finset 
     · refine Finset.mem_union_right _ (Finset.mem_image.mpr
         ⟨flip b, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfb⟩, ?_⟩)
       funext w; dsimp only [flip]; split_ifs <;> simp
-  calc 2 ^ W.card = (Finset.univ : Finset (↥W → Bool)).card := by simp
-    _ ≤ (Bad ∪ Bad.image flip).card := Finset.card_le_card hcov
-    _ ≤ Bad.card + (Bad.image flip).card := Finset.card_union_le _ _
-    _ ≤ Bad.card + Bad.card := Nat.add_le_add_left Finset.card_image_le _
-    _ = 2 * Bad.card := (two_mul _).symm
+  finset_card [(by simp : (Finset.univ : Finset (↥W → Bool)).card = 2 ^ W.card)]
 
 /-- Combinatorial double-counting core of No-Free-Lunch: when `C` shatters a nonempty finite set
 `W` with `2 * m ≤ W.card`, some concept `c ∈ C` incurs at least `W.card / 4` errors on `W` for

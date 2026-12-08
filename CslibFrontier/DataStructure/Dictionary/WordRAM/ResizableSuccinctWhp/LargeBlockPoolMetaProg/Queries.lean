@@ -37,11 +37,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-private theorem actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
-    (if bp.actCode b = 0 then 0
-      else if bp.actCode b ≤ K then bp.actCode b - 1 else bp.actCode b - K) = bp.actCur b := by
-  rw [BlockPoolState.actCur, hK]
-
 /-- Read `nSide` from `L.hdrBase`. -/
 def readNSideProg (L : BlockPoolLayout) : Memory.Prog ℕ :=
   Memory.read L.hdrBase
@@ -110,9 +105,7 @@ theorem realizesBounded_effBlk :
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have henc := hval.fits_encode
     try dsimp only
-  all_goals
-    unfold Fits
-    omega
+  all_goals fits
 
 /-- State preservation of `effBlkProg`. -/
 theorem clientState_effBlkProg (p : BlockPoolLayout × (ℕ × ℕ)) (s : Memory.State) :
@@ -469,10 +462,8 @@ private theorem toPhysProg_realize_tail {w b loc : ℕ} {L : BlockPoolLayout} {b
     rw [← hK]
     omega
   have hsum : bp.head b + (loc - bp.q b * L.K) < 16 * L.M * L.K := by
-    have h12 : 12 * L.K ≤ 16 * L.M * L.K := (by omega : 12 * L.K ≤ 16 * 1 * L.K).trans
-      (Nat.mul_le_mul_right L.K (Nat.mul_le_mul_left 16 hval.hM))
     rw [hK] at hhd_lt hr_lt
-    omega
+    nlinarith [hval.hM]
   have hrk := BlockPoolLayout.tailRing_idx_lt hb
     (rk := (bp.head b + (loc - bp.q b * L.K)) % (6 * L.K))
     (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos))
@@ -536,6 +527,7 @@ private theorem realizesBounded_toPhysTail :
   realize
   all_goals
     rcases d with ⟨L, ⟨b, ⟨q, loc⟩⟩⟩
+    dsimp only at h
     obtain ⟨bp, hval, hfr, hrep, hcv, hb, hloc, rfl, hnsl, hnka⟩ := h
     have htail := toPhysProg_realize_tail hval hrep hcv hb hloc hnsl hnka
     obtain ⟨htr_res, htp_eq, htb_fit, htb_w, heff_lt⟩ :=
@@ -583,7 +575,7 @@ theorem realizesBounded_toPhys :
         bp.actCode b := hrep.bkt_actCode b hb
     repeat first | rw [clientState_rdBktMetaProg] at * | rw [clientState_rdSlabOfIdxProg] at *
     simp only [clientResult_rdBktMetaProg, clientResult_rdSlabOfIdxProg, BlockPoolLayout.rdBktMeta,
-      clientResult_effBlkProg hrep, hq_r, hac_r, actCur_of_K hrep.K_eq] at *
+      clientResult_effBlkProg hrep, hq_r, hac_r, BlockPoolState.actCur_of_K hrep.K_eq] at *
     have h_b0 := Nat.mul_lt_mul_of_pos_left hb (lt_of_lt_of_le (by decide) hval.hbktStride)
     try unfold Fits at h_loc_f h_qK_f ⊢
   all_goals first
@@ -661,9 +653,7 @@ private theorem realizesBounded_initHdr :
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have h11 := hval.eleven_le_w
     have hf : d.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
-  all_goals
-    unfold Fits
-    omega
+  all_goals fits
 
 private def initBktBody : BlockPoolLayout × ℕ → Memory.Prog ℕ
   | (L, b) => do

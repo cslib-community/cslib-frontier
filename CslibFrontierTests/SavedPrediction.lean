@@ -37,13 +37,20 @@ example (encoding : List Bool ↪ List Bool)
   fail_if_success (clear hencoding; fun_prop)
   fun_prop
 
+-- Encoded words match the former right-nested tuple encoding.
+example (desc : SavedPrediction.Description) :
+    SavedPrediction.Description.encoding desc =
+      encProd encBool (encProd encBool (encProd encBits (encProd encBits encBits)))
+        (desc.active, desc.trial, desc.front, desc.back, desc.coins) := rfl
+
 -- Truncated descriptions are total, and padding rejects independently of the supplied test.
 example : SavedPrediction.Description.decode [true] = ⟨false, false, [], [], []⟩ := rfl
 
 example (raw : List Bool → List Bool → List Bool) (trial : Bool) (observation : List Bool) :
     SavedPrediction.evaluate raw
       (SavedPrediction.Description.encoding ⟨false, trial, [], [], []⟩) observation = !trial := by
-  simp [SavedPrediction.evaluate]
+  simp [SavedPrediction.evaluate, SavedPrediction.Description.decode_encoding,
+    -SavedPrediction.Description.encoding_apply]
 
 example (raw : List Bool → List Bool → List Bool)
     (hraw : ComputableInPolyTime (fun pair => raw pair.1 pair.2)

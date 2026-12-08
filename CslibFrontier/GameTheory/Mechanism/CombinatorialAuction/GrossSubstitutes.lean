@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.Algorithms.Lean.Submodular.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -16,8 +17,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Set.Countable
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -623,9 +622,8 @@ theorem IsEpsWalrasianEquilibrium.welfare_le {N M : Type*} [Fintype N] [Fintype 
     welfare v b - (Fintype.card M : ℝ) * ε ≤ welfare v a := by
   have hdisj_b : Set.PairwiseDisjoint (univ : Finset N) b.bundle :=
     fun i₁ _ i₂ _ hne => b.disjoint hne
-  have hcard_le : (∑ i : N, ((b.bundle i).card : ℝ)) ≤ (Fintype.card M : ℝ) := by
-    exact_mod_cast (card_biUnion hdisj_b).symm.le.trans (card_le_univ (univ.biUnion b.bundle))
-  linarith [heq.welfare_sub_sum_card_le hε b, mul_le_mul_of_nonneg_right hcard_le hε]
+  cast_nlinarith [heq.welfare_sub_sum_card_le hε b,
+    (card_biUnion hdisj_b).symm.le.trans (card_le_univ (univ.biUnion b.bundle))]
 
 /-- When comparing against an allocation `b` that assigns each bidder at most one item
 (`∀ i, (b.bundle i).card ≤ 1`, as in unit-demand environments), the `|N| * ε` bound printed in
@@ -928,8 +926,7 @@ private theorem kelsoCrawfordLoop_terminates {N M : Type*} [Fintype N] [Fintype 
         exact hi_not hD_dem
       obtain ⟨hst', hinc⟩ := hst.kelsoCrawfordUpdate hgs hε hD_dem hSD hne
       refine ih _ hst' ?_
-      push_cast at hlt
-      linarith
+      cast_linarith
     · push Not at hex
       rw [kelsoCrawfordLoop_eq_self _ hex]
       exact ⟨⟨hst.price_nonneg, hex, hst.unallocated_price_zero⟩, hst.price_le⟩
@@ -1074,16 +1071,12 @@ theorem demandReductionVal_truthful_equilibrium :
     · simp
     · obtain ⟨b, -, hb_eq⟩ := exists_mem_unitDemandValuation_eq
         (w := fun _ : Bool => (4 : ℝ)) (fun _ => by norm_num) hS
-      have hcard : (1 : ℝ) ≤ (S.card : ℝ) := by exact_mod_cast Finset.card_pos.2 hS
       rw [hb_eq, sum_const, nsmul_eq_mul]
-      linarith
+      cast_linarith only [Finset.card_pos.2 hS]
   · -- Bob (`true`): `5 * |S| - 4 * |S| = |S| ≤ 2 = 10 - 8`.
     simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
       sum_const, nsmul_eq_mul]
-    have hcard : (S.card : ℝ) ≤ ((univ : Finset Bool).card : ℝ) := by
-      exact_mod_cast card_le_univ S
-    have huniv : ((univ : Finset Bool).card : ℝ) = 2 := by simp
-    linarith
+    cast_linarith only [Finset.card_le_card (subset_univ S)]
 
 /-- Stronger Example 11.32 property: in **every** truthful Walrasian equilibrium `(p, a)` of
 `demandReductionVal`, Bob's quasilinear payoff is **at most `2`** (`p false ≥ 4` and `p true ≥ 4`),
@@ -1124,8 +1117,7 @@ theorem demandReduction_manipulation :
       have hbob_val : demandReductionVal true (a.bundle true) ≤ 5 := by
         simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
           sum_const, nsmul_eq_mul]
-        have : ((a.bundle true).card : ℝ) ≤ 1 := by exact_mod_cast hbob_le
-        linarith
+        cast_linarith only [hbob_le]
       rw [hwOpt] at hw_ge
       unfold welfare at hw_ge
       rw [Fintype.sum_bool, halice_val] at hw_ge

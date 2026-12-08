@@ -492,6 +492,46 @@ private theorem DirectionRuns.weightedSum_eq {p : Program signature n g} {B : �
     rw [hspec input, mul_assoc]
   · simp [DirectionRuns.slope, hm, inputWeight_eq_zero_of_not_mem p hm]
 
+private theorem DirectionRuns.toBlockDecomposition_step (p : Program signature n g) {B : ℕ}
+    (R : DirectionRuns p B) (i : ℕ) :
+    BlockKind.Step (.oneDim (2 ^ R.size i - 1))
+      (fun x gate => if R.run gate < i then p.eval interpretation x gate else false)
+      (fun x gate => if R.run gate < i + 1 then p.eval interpretation x gate else false) := by
+  classical
+  let fixed : Finset (Fin g) := Finset.univ.filter fun gate => R.run gate < i
+  refine ⟨R.dir i, fun η t gate => if R.run gate < i + 1 then
+    evalFrom p fixed η (fun k => R.slope i k * t) gate else false, ?_, ?_⟩
+  · intro η
+    have hp := (piecesAtMost_evalFrom p fixed η (R.slope i)).comp
+      (fun v gate => if R.run gate < i + 1 then v gate else false)
+    have hcount : (Finset.univ.filter fun gate => gate ∉ fixed ∧ R.slope i gate ≠ 0).card ≤
+        R.size i := by
+      unfold DirectionRuns.size
+      apply Finset.card_le_card
+      intro gate hgate
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hgate ⊢
+      have hc : R.run gate = i ∧ gate ∈ inputGates p := by
+        by_contra hc
+        exact hgate.2 (ite_eq_right hc)
+      exact ⟨hc.2, hc.1⟩
+    exact (hp.mono (Nat.pow_le_pow_right Nat.two_pos hcount)).changesAtMost
+  · intro x
+    funext gate
+    by_cases hgate : R.run gate < i + 1
+    · simp only [hgate, ite_true]
+      symm
+      apply evalFrom_eq_eval
+      · intro prior _ hpf
+        simp only [fixed, Finset.mem_filter, Finset.mem_univ, true_and] at hpf
+        simp [hpf]
+      · intro prior hle hpf
+        simp only [fixed, Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hpf
+        have hrun : R.run prior = i := by
+          have := R.monotone hle
+          omega
+        exact (R.weightedSum_eq hrun x).symm
+    · simp [hgate]
+
 /-- The block decomposition of a program along a split into direction runs: the history after
 `i` blocks holds the values of the gates of the first `i` runs, and the output applies `readout`
 to the complete gate valuation. -/
@@ -505,41 +545,7 @@ noncomputable def DirectionRuns.toBlockDecomposition (p : Program signature n g)
   history_zero x y := by
     funext gate
     simp
-  step i _ := by
-    classical
-    let fixed : Finset (Fin g) := Finset.univ.filter fun gate => R.run gate < i
-    refine ⟨R.dir i, fun η t gate => if R.run gate < i + 1 then
-      evalFrom p fixed η (fun k => R.slope i k * t) gate else false, ?_, ?_⟩
-    · intro η
-      have hp := (piecesAtMost_evalFrom p fixed η (R.slope i)).comp
-        (fun v gate => if R.run gate < i + 1 then v gate else false)
-      have hcount : (Finset.univ.filter fun gate => gate ∉ fixed ∧ R.slope i gate ≠ 0).card ≤
-          R.size i := by
-        unfold DirectionRuns.size
-        apply Finset.card_le_card
-        intro gate hgate
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hgate ⊢
-        have hc : R.run gate = i ∧ gate ∈ inputGates p := by
-          by_contra hc
-          exact hgate.2 (ite_eq_right hc)
-        exact ⟨hc.2, hc.1⟩
-      exact (hp.mono (Nat.pow_le_pow_right Nat.two_pos hcount)).changesAtMost
-    · intro x
-      funext gate
-      by_cases hgate : R.run gate < i + 1
-      · simp only [hgate, ite_true]
-        symm
-        apply evalFrom_eq_eval
-        · intro prior _ hpf
-          simp only [fixed, Finset.mem_filter, Finset.mem_univ, true_and] at hpf
-          simp [hpf]
-        · intro prior hle hpf
-          simp only [fixed, Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hpf
-          have hrun : R.run prior = i := by
-            have := R.monotone hle
-            omega
-          exact (R.weightedSum_eq hrun x).symm
-      · simp [hgate]
+  step i _ := by exact R.toBlockDecomposition_step p i
   output_history x := by
     congr 1
     funext gate

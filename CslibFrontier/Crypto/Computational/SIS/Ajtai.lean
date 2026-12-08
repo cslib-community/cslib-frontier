@@ -11,12 +11,11 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Ajtai's hash function and collision finding
@@ -255,19 +254,14 @@ private theorem computableInPolyTime_encodeVec_binaryVec_sub :
         SIS.encodeVec (binaryVec p.1 p.2.1 - binaryVec p.1 p.2.2))
       (encProd encUnary (encProd encBits encBits)) encBits := by
   have hbit : ComputableInPolyTime (fun b : Bool => (b.toNat : ℤ)) encBool encIntBin := .of_finite _
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary (encProd encBits encBits)) encUnary)
-  have hleft := hp.fst'.snd'.fst'.bitsGetDWithInput hp.snd' false
-  have hright := hp.fst'.snd'.snd'.bitsGetDWithInput hp.snd' false
   have h : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
       (List.range p.1).map fun i =>
         ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
       (encProd encUnary (encProd encBits encBits)) (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput
-      (f := fun p i => ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
-      (ComputableInPolyTime.range.comp
-        (ComputableInPolyTime.fst encUnary (encProd encBits encBits)))
-      (ComputableInPolyTime.intBin_sub' (hbit.comp hleft) (hbit.comp hright))
+    ComputableInPolyTime.mapWithInput (encA := encUnary)
+      (f := fun (p : ℕ × List Bool × List Bool) (i : ℕ) =>
+        ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
+      (by polytime) (by polytime)
   convert h.encoding_comp using 1
   funext ⟨m, s₁, s₂⟩
   refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun _ _ _ => ?_)
@@ -280,13 +274,12 @@ theorem isPPT_ajtaiWordCollisionToSIS (hm : ComputableInPolyTime P.m encUnary en
     (hF : IsPPTOn (encProd encUnary P.encInput) (encProd encBits encBits) fun p => F p.1 p.2) :
     (ajtaiWordCollisionToSIS P F).IsPPT := by
   have hsec := SISParams.computableInPolyTime_secParam (P := P)
+  have hsub := computableInPolyTime_encodeVec_binaryVec_sub
   have hpost : ComputableInPolyTime
       (fun p : P.Input × List Bool × List Bool =>
         SIS.encodeVec (binaryVec (P.m p.1.secParam) p.2.1 - binaryVec (P.m p.1.secParam) p.2.2))
-      (encProd P.encInput (encProd encBits encBits)) encBits :=
-    computableInPolyTime_encodeVec_binaryVec_sub.comp
-      (((hm.comp hsec).comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
-  exact ((hF.preprocess (hsec.prod ComputableInPolyTime.id')).map_with
+      (encProd P.encInput (encProd encBits encBits)) encBits := by polytime
+  exact ((hF.preprocess (prepare := fun x : P.Input => (x.secParam, x)) (by polytime)).map_with
     (f := fun x w =>
       SIS.encodeVec (binaryVec (P.m x.secParam) w.1 - binaryVec (P.m x.secParam) w.2)) hpost).congr
     fun _ => by simp [ajtaiWordCollisionToSIS, collisionToSIS]

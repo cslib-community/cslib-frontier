@@ -60,7 +60,7 @@ private theorem meet_body {R S : Set (Fin 2 → Bool)} (g : PPGadget arity sem R
 original body rows and disjoint auxiliary blocks. Every join guard is derived internally. -/
 noncomputable def GadgetWitness.binaryMeet {R S : Set (Fin 2 → Bool)}
     {g : PPGadget arity sem R} {h : PPGadget arity sem S}
-    (w : GadgetWitness g) (v : GadgetWitness h) : GadgetWitness (g.conj h) := by
+    (w : GadgetWitness g) (v : GadgetWitness h) : GadgetWitness (g.conj h) :=
   let w' : Witness g.body ([] ++ Sum.inl (0 : Fin 2) :: [Sum.inl 1]) :=
     ⟨w.certificate, w.accepted⟩
   let v' : Witness h.body [Sum.inl (0 : Fin 2), Sum.inl 1] :=
@@ -73,16 +73,15 @@ noncomputable def GadgetWitness.binaryMeet {R S : Set (Fin 2 → Bool)}
       (attachPortLabel 2 g.numAux h.numAux 0 0)) [Sum.inl 2, Sum.inl 0, Sum.inl 1] := first
   let rotated := first'.unrotateSnoc (ports := [Sum.inl 2, Sum.inl 0]) (p := Sum.inl 1) (by simp)
   let second := rotated.identifyHead (meetSecond (g.numAux + h.numAux)) (by simp)
-    (by intro a _ b _; exact meetSecond_kernel (g.numAux + h.numAux) a b) (by simp [meetSecond])
+    (fun a _ b _ => meetSecond_kernel (g.numAux + h.numAux) a b) (by simp [meetSecond])
   let second' : Witness _ [Sum.inl (1 : Fin 2), Sum.inl 0] := second
   let result := second'.rotateCons (by simp)
   let certificate := result.certificate
-  refine ⟨certificate, ?_⟩
-  have hacc := result.accepted
-  change verify _ [Sum.inl (0 : Fin 2), Sum.inl 1] certificate = true at hacc
-  have he := congrArg (fun F : CSP Rel (Fin 2 ⊕ Fin (g.numAux + h.numAux)) =>
-    verify F [Sum.inl 0, Sum.inl 1] certificate) (meet_body g h)
-  have ht := he ▸ hacc
-  exact ht
+  ⟨certificate, by
+    have hacc := result.accepted
+    change verify _ [Sum.inl (0 : Fin 2), Sum.inl 1] certificate = true at hacc
+    have he := congrArg (fun F : CSP Rel (Fin 2 ⊕ Fin (g.numAux + h.numAux)) =>
+      verify F [Sum.inl 0, Sum.inl 1] certificate) (meet_body g h)
+    exact he ▸ hacc⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

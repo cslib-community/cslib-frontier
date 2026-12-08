@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -27,9 +28,10 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Probability.PMF.Finiteness
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Crypto.Game.Order
 import Mathlib.Data.List.GetD
 
@@ -512,16 +514,10 @@ theorem computableInPolyTime_naorYungCascade
   -- Bound reachable prefix states explicitly: the state may initially exceed the final width,
   -- while the unconsumed input suffix never grows.
   let stateBound (a : γ) : ℕ := 2 * ((state a).length + (n a + 1)) + 1 + (rest a).length
-  have hpoly : PolyBounded (fun a => (encIn a).length) stateBound := by
-    have hs := hstate.polyBounded_length
-    have hr := hrest.polyBounded_length
-    have hn_b := hn.polyBounded_length
-    simp only [encBits_apply, encUnary_apply, List.length_replicate] at hs hr hn_b
-    exact (((PolyBounded.const 2).mul (hs.add (hn_b.add (.const 1)))).add (.const 1)).add hr
   refine (ComputableInPolyTime.foldlWith
     (encA := encBits) (encL := encList encBits) (encP := encUnary) (encB := encProd encBits encBits)
     (par := n) (step := naorYungCascadeStep f)
-    hn hsubkeys (hstate.prod hrest) hstep (B := stateBound) hpoly fun a i _ => ?_).fst'
+    hn hsubkeys (hstate.prod hrest) hstep (B := stateBound) (by growth_poly) fun a i _ => ?_).fst'
   let pair := ((subkeys a).take i).foldl (naorYungCascadeStep f (n a)) (state a, rest a)
   change (encProd encBits encBits pair).length ≤ stateBound a
   have h1 : pair.1.length ≤ (state a).length + (n a + 1) :=
@@ -841,11 +837,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hcover :
       ∀ t ∈ μ.support, W t = true → ∃ s : Fin (dyadicSize (n + 1)), Wi s t = true := by
     rintro ⟨choice, K, x₁⟩ ht hW
-    simp only [μ, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ht
-    obtain ⟨choice', _, K', _, ⟨x₁', _, htuple⟩⟩ := ht
-    injection htuple with h1 h23
-    injection h23 with h2 h3
-    subst h1 h2 h3
+    supp_cases ht [μ] with ⟨choice', -, K', -, x₁', -, rfl, rfl, rfl⟩
     rw [isCollision_eq_true_iff] at hW
     obtain ⟨hx₀_v, hx₁_v, hne, hcol⟩ := hW
     obtain ⟨i, hi_lt, hw_ne, hw_col⟩ :=
@@ -880,8 +872,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hpos : (0 : ℝ≥0) < dyadicSize (n + 1) := by exact_mod_cast dyadicSize_pos (n + 1)
   rw [hcomp_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin,
     mul_div_cancel₀ _ hpos.ne']
-  have hmono := ENNReal.toNNReal_mono (by finiteness) hsum_le
-  rwa [ENNReal.toNNReal_sum fun s _ => PMF.apply_ne_top _ _] at hmono
+  ennreal_to_nnreal using hsum_le
 
 /-- **Naor–Yung `KeyedCompressionFamily`** ([NaorYung1989], Section 3; [Goldreich2004],
 Section 6.4.3.2): compresses `2(n + 1)`-bit blocks to `(n + 1)`-bit blocks under

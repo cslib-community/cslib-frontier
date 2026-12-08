@@ -14,7 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.Entropy.Pi
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Order.Filter.AtTopBot.Basic
 
 /-!
@@ -165,10 +165,9 @@ theorem logb_card_le_add_fano [Fintype M] [Nonempty M] (p : I) (E : M → ι →
   have hPe : ((J.map Prod.swap).toOuterMeasure {z | D z.1 ≠ z.2}).toReal =
       𝔼 m, decodingError p E D m := by
     rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_bind_apply, tsum_fintype]
-    simp only [PMF.toOuterMeasure_map_apply, Probability.PMF.uniformOfFintype_apply,
-      ← Finset.mul_sum, ENNReal.toReal_mul, ENNReal.toReal_sum fun _ _ => toOuterMeasure_ne_top _ _,
-      Finset.expect_eq_sum_div_card, Finset.card_univ, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      inv_mul_eq_div, decodingError_def]
+    simp only [PMF.toOuterMeasure_map_apply, uniformOfFintype_apply, ← Finset.mul_sum]
+    ennreal_to_real
+    simp only [Finset.expect_eq_sum_div_card, Finset.card_univ, inv_mul_eq_div, decodingError_def]
     rfl
   have hF := hPe ▸ conditionalEntropy_le_binEntropy_add_mul_logb (J.map Prod.swap) D
   rw [conditionalEntropy, entropy_map_of_injective J Prod.swap_injective, PMF.map_comp] at hF

@@ -12,8 +12,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Tableau.Succinct
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearReduction
 import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -127,49 +127,27 @@ private theorem size_two_mul_tT_le (c c' : ℕ) (x : List Bool) :
 
 private theorem computableInPolyTime_tN (c : ℕ) :
     ComputableInPolyTime (fun x : List Bool => tN c x) encBits encNat := by
-  have hlen : ComputableInPolyTime (fun x : List Bool => x.length) encBits encUnary := by
-    fun_prop
-  have hpow : ComputableInPolyTime (fun x : List Bool => 2 ^ x.length) encBits encNat :=
-    binary_two_pow.comp hlen
-  have hfl : ComputableInPolyTime (fun x : List Bool => 2 * x.length + 1) encBits encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have : (fun x : List Bool => tN c x) =
-      fun x => (2 * x.length + 1) + (c * 2 ^ x.length + c) := by
-    funext x
-    simp only [tN, length_delimit]
-  rw [this]
-  exact binary_add' hfl (binary_add' (binary_mul' (const c) hpow) (const c))
+  simp only [tN, length_delimit]
+  polytime
 
 private theorem computableInPolyTime_tT (c c' : ℕ) :
     ComputableInPolyTime (fun x : List Bool => tT c c' x) encBits encNat := by
   have hN := computableInPolyTime_tN c
   exact binary_mul' (const (c' + 1)) (binary_add' hN (const 1))
 
-/-- The width `a + ((s + colBits T) + timeBits T)`, with `T = tT c c' x`, is polynomial-time in
-unary from the instance. -/
-private theorem computableInPolyTime_widthBits (a s c c' : ℕ) :
-    ComputableInPolyTime (fun x : List Bool =>
-      a + ((s + Nat.size (2 * tT c c' x)) + Nat.size (tT c c' x))) encBits encUnary := by
-  have hT := computableInPolyTime_tT c c'
-  have h1 : ComputableInPolyTime (fun x : List Bool => Nat.size (tT c c' x)) encBits encUnary :=
-    binary_size.comp hT
-  have h2 : ComputableInPolyTime (fun x : List Bool => Nat.size (2 * tT c c' x)) encBits encUnary :=
-    binary_size.comp (binary_mul' (const 2) hT)
-  exact unary_add' (const a) (unary_add' (unary_add' (const s) h2) h1)
-
 private theorem computableInPolyTime_clauseBits (k : ℕ) (State : Type) [Fintype State]
     (c c' : ℕ) :
     ComputableInPolyTime (fun x : List Bool => clauseBits k State (tT c c' x))
       encBits encUnary := by
-  unfold clauseBits colBits timeBits
-  exact computableInPolyTime_widthBits 4 (slotBits k State) c c'
+  have := computableInPolyTime_tT c c'
+  polytime [clauseBits, colBits, timeBits]
 
 private theorem computableInPolyTime_labelBits (k : ℕ) (State : Type) [Fintype State]
     (c c' : ℕ) :
     ComputableInPolyTime (fun x : List Bool => labelBits k State (tT c c' x))
       encBits encUnary := by
-  unfold labelBits colBits timeBits
-  exact computableInPolyTime_widthBits 2 (slotBits k State) c c'
+  have := computableInPolyTime_tT c c'
+  polytime [labelBits, colBits, timeBits]
 
 /-- The code of the decoder of the tableau formula of the instance is polynomial-time
 computable from the instance. -/
@@ -177,10 +155,10 @@ private theorem computableInPolyTime_decoderCode_tT {k : ℕ} {State : Type} [Fi
     [DecidableEq State] (tm : MultiTapeTM k Bool State) (c c' : ℕ) :
     ComputableInPolyTime
       (fun x : List Bool => Tableau.Decoder.decoderCode tm (delimit x, tN c x, tT c c' x))
-      encBits encCode :=
-  (MIP.computableInPolyTime_decoderCode tm).comp
-    (ComputableInPolyTime.delimit.prod
-      ((computableInPolyTime_tN c).prod (computableInPolyTime_tT c c')))
+      encBits encCode := by
+  have := computableInPolyTime_tN c
+  have := computableInPolyTime_tT c c'
+  exact (MIP.computableInPolyTime_decoderCode tm).comp (by polytime)
 
 /-! ### The reduction -/
 

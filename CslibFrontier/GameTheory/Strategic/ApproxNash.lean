@@ -15,8 +15,9 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -401,8 +402,7 @@ theorem lmmSampleSize_le (M N : Type*) [Fintype M] [Fintype N] [Nonempty M] [Non
       Nat.mul_pos zero_lt_two (add_pos (Fintype.card_pos (α := M)) (Fintype.card_pos (α := N)))
   have hnn : 0 ≤ 2 * Real.log (2 * (Fintype.card M + Fintype.card N)) / ε ^ 2 := by positivity
   dsimp only [lmmSampleSize]
-  push_cast
-  linarith [Nat.floor_le hnn]
+  cast_linarith [Nat.floor_le hnn]
 
 /-- Probabilistic empirical-sampling lemma: for a mixed strategy `p` on `β`, a `[0, 1]`-valued
 family of functions `g : α → β → ℝ` indexed by finite `α`, `δ > 0`, and `k : ℕ` with
@@ -428,17 +428,11 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
         (fun _ b _ => hg i b) hδ.le
   have hunion_le : (μ.toOuterMeasure (⋃ i : α, bad i)).toReal ≤
       2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by
-    calc (μ.toOuterMeasure (⋃ i : α, bad i)).toReal
-        ≤ ∑ i : α, (μ.toOuterMeasure (bad i)).toReal := by
-          rw [← ENNReal.toReal_sum fun i _ => toOuterMeasure_ne_top μ (bad i)]
-          exact ENNReal.toReal_mono
-            (ENNReal.sum_ne_top.2 fun i _ => toOuterMeasure_ne_top μ (bad i))
-            (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure bad)
-      _ ≤ ∑ _i : α, 2 * Real.exp (-2 * (k : ℝ) * δ ^ 2) :=
-          sum_le_sum fun i _ => hbad_each i
-      _ = 2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
-          ring
+    refine (toOuterMeasure_toReal_le_card_mul μ Finset.univ bad
+      (fun _ hω => (Set.mem_iUnion.1 hω).imp fun i hi => ⟨Finset.mem_univ i, hi⟩)
+      (fun i _ => hbad_each i)).trans_eq ?_
+    rw [Finset.card_univ]
+    ring
   have hcompl_pos : 0 < (μ.toOuterMeasure (⋃ i : α, bad i)ᶜ).toReal := by
     linarith [toOuterMeasure_toReal_add_compl μ (⋃ i : α, bad i)]
   obtain ⟨ω, hω_good, hω_supp⟩ := (toOuterMeasure_toReal_pos_iff μ _).1 hcompl_pos

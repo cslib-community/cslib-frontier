@@ -655,19 +655,27 @@ p. 171): if `¬ LocalNeighborhoodEquiv G σ τ`, there exists a graphical game o
 payoffs under which `σ` and `τ` are not expected-payoff equivalent. -/
 theorem exists_graphicalGame_not_expectedPayoffEquiv {G : SimpleGraph ι}
     {σ τ : Convexity.StdSimplex ℝ (∀ i, S i)} (h : ¬ LocalNeighborhoodEquiv G σ τ) :
-    ∃ M : GraphicalGame ι S, M.graph = G ∧ ¬ M.ExpectedPayoffEquiv σ τ := by
+    ∃ M : GraphicalGame ι S, M.graph = G ∧
+      (∀ i u, M.localPayoff i u = 0 ∨ M.localPayoff i u = 1) ∧
+      ¬ M.ExpectedPayoffEquiv σ τ := by
   classical
   obtain ⟨i₀, u₀, hne⟩ : ∃ i u, _ ≠ _ := by simpa only [LocalNeighborhoodEquiv, not_forall] using h
   refine ⟨⟨G, fun i u =>
     if hi : i = i₀ then if (hi ▸ u : ∀ j : ClosedNeighborhood G i₀, S j.val) = u₀ then 1 else 0
-    else 0⟩, rfl, fun hep => hne ?_⟩
-  have hval (ρ : Convexity.StdSimplex ℝ (∀ i, S i)) :
-      ρ.weights.sum (fun s w =>
-        w * (if (fun j : ClosedNeighborhood G i₀ => s j.val) = u₀ then (1 : ℝ) else 0)) =
-        neighborhoodMarginal G ρ i₀ u₀ := by
-    rw [neighborhoodMarginal_def]
-    exact Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
-  simpa only [GraphicalGame.payoff_eq_localPayoff, ↓reduceDIte, hval] using hep i₀
+    else 0⟩, rfl, fun i u => ?_, fun hep => hne ?_⟩
+  · dsimp only
+    split
+    · split
+      · exact Or.inr rfl
+      · exact Or.inl rfl
+    · exact Or.inl rfl
+  · have hval (ρ : Convexity.StdSimplex ℝ (∀ i, S i)) :
+        ρ.weights.sum (fun s w =>
+          w * (if (fun j : ClosedNeighborhood G i₀ => s j.val) = u₀ then (1 : ℝ) else 0)) =
+          neighborhoodMarginal G ρ i₀ u₀ := by
+      rw [neighborhoodMarginal_def]
+      exact Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
+    simpa only [GraphicalGame.payoff_eq_localPayoff, ↓reduceDIte, hval] using hep i₀
 
 /-- **Local neighborhood equivalence preserves approximate correlated equilibria** ([Kearns2007],
 Lemma 7.10, p. 171, generalized to additive slack `ε`). -/

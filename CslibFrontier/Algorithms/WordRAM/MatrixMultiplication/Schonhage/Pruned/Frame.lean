@@ -55,14 +55,8 @@ theorem exec_locate {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
       y.regs stamps = x.regs scratch + 4 * (x.regs inputDepth + 1) +
         2 * (x.regs inputDepth + 1) * x.regs span ∧
       (∀ i, ¬LocateLocal i → y.regs i = x.regs i) := by
-  have hds : Fits w ((x.regs inputDepth + 1) * x.regs span) := hw.of_le (by nlinarith)
-  have hv : Fits w (x.regs scratch + 4 * (x.regs inputDepth + 1) +
-      (x.regs inputDepth + 1) * x.regs span) := hw.of_le (by nlinarith)
-  have hs : Fits w (x.regs scratch + 4 * (x.regs inputDepth + 1) +
-      (x.regs inputDepth + 1) * x.regs span + (x.regs inputDepth + 1) * x.regs span) :=
-    hw.of_le (by nlinarith)
   refine WP.exists_execWithin_preserves locate_preserves ?_
-  wram_exec [locate, h1, h4, hds, hv, hs]
+  wram_exec [locate, h1, h4]
   intro hregs
   wram_simp
   exact ⟨by ring, by ring, by ring, hregs⟩
@@ -125,13 +119,7 @@ theorem exec_loadFrame {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
   have uframe : u.regs frame = x.regs frames + 4 * x.regs level :=
     (huregs frame (by decide)).trans (by wram_simp; ring)
   have hf0 : x.regs frames + x.regs level * 4 = x.regs frames + 4 * x.regs level := by ring
-  wram_exec [u1, ulev, uspan, ulists, uvals,
-    show Fits w (x.regs level * x.regs span) from hw.of_le (by nlinarith),
-    show Fits w ((x.regs level + 1) * x.regs span) from hw.of_le (by nlinarith),
-    show Fits w (x.regs lists + x.regs level * x.regs span) from hw.of_le (by nlinarith),
-    show Fits w (x.regs values + x.regs level * x.regs span) from hw.of_le (by nlinarith),
-    show Fits w (x.regs lists + (x.regs level + 1) * x.regs span) from hw.of_le (by nlinarith),
-    show Fits w (x.regs values + (x.regs level + 1) * x.regs span) from hw.of_le (by nlinarith)]
+  wram_exec [u1, ulev, uspan, ulists, uvals]
   intro hregs
   wram_simp [uframe, humem]
   exact ⟨by simpa [frameFields, hf0] using hufields 0,

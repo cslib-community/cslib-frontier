@@ -82,9 +82,7 @@ def computeThreshProgSafe (w : ℕ) (d : ℕ × ℕ) (_ : Memory.State) : Prop :
 
 private theorem computeThresh_realize_iterSafe {w : ℕ} {d : ℕ × ℕ} {steps : ℕ} {s : Memory.State}
     (h : computeThreshProgSafe w d s) :
-    iterationSafe (fun x : ((ℕ × ℕ) × ℕ) × ℕ => threshStep (x.1.1.1, x.2))
-      (fun w x s => threshStepSafe w (x.1.1.1, x.2) s) w (d, steps)
-      (if d.1 < steps then d.1 else steps) 1 s := by
+    iterationSafe threshStep threshStepSafe w d.1 (if d.1 < steps then d.1 else steps) 1 s := by
   refine (FramedTriple.iterate (s := s) (c := 0) (S := ∅) (Q := fun _ _ => True)
     (fun _ k _ => k ≤ d.1) h.2.2 (fun _ _ k _ hk _ => ⟨⟨h.2.1, hk, h.2.2⟩, ?_⟩)
     fun _ _ _ _ => trivial).1
@@ -234,7 +232,6 @@ private theorem realizes_ftRelaxUpdate : Realizes .exact
   realize [realizes_getKeyProg, realizes_insertProg, realizes_decreaseKeyProg]
   all_goals
     rcases h with ⟨h16, hfh, hm, haux, hew, hy, he, htl, hfr, hdisj, hdec⟩
-    have hfront := hmem.frontier_fits
     have hfr_gk := Memory.frontier_le_clientState (w := 0) s
       (getKeyProg d.ctx.n d.ctx.fhBase d.y)
     have hfr_w : ∀ t a v,
@@ -286,7 +283,6 @@ private theorem realizes_ftRelaxOne : Realizes .exact
   realize [realizes_ftRelaxUpdate]
   all_goals
     rcases h with ⟨h16, hadj, hedge, hstep, h2m, hadj_fr, hedge_fr, haux_fr, hy, he, hupd⟩
-    have hfront := hmem.frontier_fits
     first
     | exact hupd (by assumption)
     | fits
@@ -315,7 +311,6 @@ theorem realizes_ftScanVertex : Realizes .exact
   realize [realizes_ftRelaxOne]
   all_goals
     rcases h with ⟨h16, hoff, h2m, hx, hoff_fr, hp1, hp2, hiter⟩
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs)
     | fits

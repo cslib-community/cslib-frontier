@@ -325,7 +325,7 @@ theorem admissibleExponent_three : AdmissibleExponent K 3 := by
   have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have h3 : (n : ℝ) ^ (3 : ℕ) ≤ (n : ℝ) ^ (3 + ε) := by
     rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le hn' (by push_cast; linarith)
+    exact Real.rpow_le_rpow_of_exponent_le hn' (by cast_linarith)
   have h1 : (1 : ℝ) ≤ (n : ℝ) ^ (3 : ℕ) := one_le_pow₀ hn'
   calc (C.size : ℝ) ≤ ((2 * n ^ 3 + 1 : ℕ) : ℝ) := by exact_mod_cast hsize
     _ = 2 * (n : ℝ) ^ (3 : ℕ) + 1 := by push_cast; ring
@@ -708,7 +708,7 @@ theorem admissibleExponent_of_rank {v r : ℕ} (hv : 2 ≤ v) (hr : Rank r (mm v
     hτ.trans_lt (Real.rpow_lt_rpow_of_exponent_lt hv1 (by linarith))
   have hv2R : (v : ℝ) ^ 2 ≤ R := by
     rw [hR, ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le hv1.le (by push_cast; linarith)
+    exact Real.rpow_le_rpow_of_exponent_le hv1.le (by cast_linarith)
   have hR1 : 1 ≤ R := le_trans (by nlinarith) hv2R
   have hR0 : 0 < R := by linarith
   have hRr : 0 < R - r := by linarith
@@ -751,7 +751,6 @@ theorem admissibleExponent_of_rank {v r : ℕ} (hv : 2 ≤ v) (hr : Rank r (mm v
   obtain ⟨s, hs, hsR⟩ := step j
   obtain ⟨C, hC, hCs⟩ := hasCircuit_of_le hnj.le hs
   refine ⟨C, hC, ?_⟩
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
   have hn1 : (1 : ℝ) ≤ (n : ℝ) ^ (τ + ε) :=
     Real.one_le_rpow (by exact_mod_cast hn) (by linarith)
   have hRj : R ^ j = ((v ^ j : ℕ) : ℝ) ^ (τ + ε) := by
@@ -761,8 +760,7 @@ theorem admissibleExponent_of_rank {v r : ℕ} (hv : 2 ≤ v) (hr : Rank r (mm v
     rfl
   have hle : ((v ^ j : ℕ) : ℝ) ^ (τ + ε) ≤ ((v * n : ℕ) : ℝ) ^ (τ + ε) :=
     Real.rpow_le_rpow (by positivity) (by exact_mod_cast hjn) (by linarith)
-  calc (C.size : ℝ) ≤ s + 1 := by exact_mod_cast hCs
-    _ ≤ Cc * R ^ j + 1 := by linarith
+  calc (C.size : ℝ) ≤ Cc * R ^ j + 1 := by cast_linarith
     _ ≤ Cc * ((v * n : ℕ) : ℝ) ^ (τ + ε) + 1 := by
       rw [hRj]
       exact add_le_add (mul_le_mul_of_nonneg_left hle hCc0.le) le_rfl

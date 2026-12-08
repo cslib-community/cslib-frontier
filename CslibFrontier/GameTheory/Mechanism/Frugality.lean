@@ -1359,13 +1359,7 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
           · have hx_in : x ∈ ({f} : Finset E) := hf_eq ▸ Finset.mem_sdiff.2 ⟨hxR, hxS⟩
             rw [Finset.mem_singleton.1 hx_in]
             exact Finset.mem_insert_self f _
-        have hcard_eq' : R.card = (insert f (S.erase e)).card := by
-          have hf_not_er : f ∉ S.erase e := fun h => hfS (Finset.mem_of_mem_erase h)
-          rw [Finset.card_insert_of_notMem hf_not_er, Finset.card_erase_of_mem heS,
-            hequicard R hRF S hSF]
-          have hSpos : 1 ≤ S.card := Finset.card_pos.2 ⟨e, heS⟩
-          omega
-        have hReq : R = insert f (S.erase e) := Finset.eq_of_subset_of_card_le hRsub' hcard_eq'.ge
+        have hReq : R = insert f (S.erase e) := by finset_card [hequicard R hRF S hSF]
         exact hno f (Finset.mem_sdiff.2 ⟨hfT, hfS⟩) (hReq ▸ hRF)
       calc (2 : ℝ) ≤ ((R \ S).card : ℝ) := by exact_mod_cast hRS_ge2
         _ = ∑ _x ∈ R \ S, (1 : ℝ) := by simp
@@ -1415,12 +1409,12 @@ section SpanningTree
 
 variable {V : Type*}
 
+open Classical in
 /-- The feasible family of spanning trees of a finite simple graph `G`, represented as subsets of
 its edge set `G.edgeSet` ([HartlineKarlin2007], Example 13.51, p. 351; Exercise 13.12, p. 361). -/
 @[expose] noncomputable def spanningTreeFamily (G : SimpleGraph V) [Fintype G.edgeSet] :
-    Finset (Finset G.edgeSet) := by
-  classical
-  exact Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
+    Finset (Finset G.edgeSet) :=
+  Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
 
 theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (S : Finset G.edgeSet) :
@@ -1429,10 +1423,10 @@ theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
     SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
 
+open Classical in
 private noncomputable def edgeFinsetOfSubgraph {G H : SimpleGraph V} [Fintype G.edgeSet] :
-    Finset G.edgeSet := by
-  classical
-  exact Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
+    Finset G.edgeSet :=
+  Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
 
 private theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
     [Fintype G.edgeSet] :

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -86,20 +87,14 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_simWord
     rw [encXorAndCircuit_apply] at h₂
     simp only [XorAndCircuit.circuit, P] at h₁ ⊢
     omega
-  have hbound : ∀ k, (4 * (k + 1)) ^ d = 4 ^ d * (k + 1) ^ d := fun k => mul_pow _ _ _
   have hsmall : PolynomiallyBounded fun k => 2 * P k := by
-    refine polynomiallyBounded_iff_le.mpr ⟨2 * c * 4 ^ d, d, fun k => ?_⟩
-    simp only [P, hbound]
-    ring_nf
-    exact le_rfl
-  have hev : ∀ᶠ k in atTop, 2 * P k ≤ 2 ^ k :=
-    hsmall.eventually_lt_two_pow.mono fun _ hk => hk.le
+    dsimp only [P]
+    fun_prop
   have hneg := h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
     (isTweakUnique_prvSimReduction hash B)
-  refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hev] with k hk
-  rw [prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
-    (Nat.mul_le_mul_left 2 (hP k query state hmem)).trans hk]
+  negligible eventually (hsmall.eventually_lt_two_pow.mono fun k hk =>
+    (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
+      (Nat.mul_le_mul_left 2 (hP k query state hmem)).trans hk.le).le)
 
 /-- **Half-gates garbling is `prv.sim` secure with the side information `Φ_circ`**, for every
 circular correlation robust hash family `hash`: for every uniform strict PPT adversary there is a

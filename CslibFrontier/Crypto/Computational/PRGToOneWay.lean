@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -161,8 +162,7 @@ probability at most `2 ^ (1 - n)`. -/
 theorem PseudorandomGenerator.oneWay {generator : List Bool → List Bool} {ℓ : ℕ → ℕ}
     (hgenerator : PseudorandomGenerator generator ℓ) (hℓ : ∀ n, 2 * n ≤ ℓ n) :
     OneWay generator := by
-  have hε : Negligible fun n => (1 / 2 : ℝ≥0) ^ n + (1 / 2) ^ n :=
-    (negligible_geometric (by norm_num)).add (negligible_geometric (by norm_num))
+  have hε : Negligible fun n => (1 / 2 : ℝ≥0) ^ n + (1 / 2) ^ n := by negligible
   refine hgenerator.oneWay_of_card_le hε
     (fun n => BitString.shortWords (ℓ n - n)) (fun n x hx => BitString.mem_shortWords.2 ?_)
     fun n => ?_

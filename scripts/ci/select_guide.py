@@ -232,20 +232,21 @@ class HeaderImport(NamedTuple):
     is_all: bool = False
 
 
-def parse_header_details_text(
+def parse_header_spans_text(
     text: str, *, resolve_module_paths: bool = True,
-) -> tuple[bool, list[HeaderImport]]:
-    """Return `(has_module_kw, imports)` parsed from a Lean 4 module header.
+) -> tuple[bool, list[tuple[int, HeaderImport]]]:
+    """Return `(has_module_kw, [(start_offset, directive), ...])` from a Lean 4 module header.
 
     Supports Lean's token-based header grammar: optional `module` / `prelude` followed by
     `[public | private] [meta] import [all] <module>`, including line breaks, `--` comments,
     nested `/- ... -/` block comments, full Lean identifier characters (`'`, `!`, `?`, `_`,
-    Unicode letters/subscripts), and single-segment `«...»` escapes. Raises `AmbiguousHeader` on
-    any unsupported continuation, malformed modifier ordering, or ambiguous quoted component.
-    Guide selection requires unambiguous paths. Advisory mode accepts quoted dots and treats
-    `all` as a modifier only at a token boundary.
+    Unicode letters/subscripts), and single-segment `«...»` escapes. Each `start_offset` is the
+    0-based character offset in `text` where that import directive begins (its first modifier or
+    `import` keyword). Raises `AmbiguousHeader` on any unsupported continuation, malformed
+    modifier ordering, or ambiguous quoted component. Guide selection requires unambiguous paths.
+    Advisory mode accepts quoted dots and treats `all` as a modifier only at a token boundary.
     """
-    imports: list[HeaderImport] = []
+    imports: list[tuple[int, HeaderImport]] = []
     pos = 0
     seen_import = False
     seen_module = False
@@ -271,6 +272,7 @@ def parse_header_details_text(
             seen_prelude = True
             pos = nxt
             continue
+        stmt_start = pos
         cur = nxt
         is_public = False
         if word in ("public", "private"):
@@ -329,11 +331,23 @@ def parse_header_details_text(
                 if ended:
                     raise AmbiguousHeader("missing module name after 'import all'")
         mod, cur = _parse_module_ident(text, cur, allow_quoted_dots=not resolve_module_paths)
-        imports.append(
-            HeaderImport(module=mod, is_public=is_public, is_meta=is_meta, is_all=is_all)
-        )
+        imports.append((
+            stmt_start,
+            HeaderImport(module=mod, is_public=is_public, is_meta=is_meta, is_all=is_all),
+        ))
         pos = cur
     return seen_module, imports
+
+
+def parse_header_details_text(
+    text: str, *, resolve_module_paths: bool = True,
+) -> tuple[bool, list[HeaderImport]]:
+    """Return `(has_module_kw, imports)` parsed from a Lean 4 module header.
+
+    See `parse_header_spans_text` for the supported header grammar and ambiguity rules.
+    """
+    seen_module, spans = parse_header_spans_text(text, resolve_module_paths=resolve_module_paths)
+    return seen_module, [imp for _, imp in spans]
 
 
 def parse_header_imports_text(text: str) -> list[str]:

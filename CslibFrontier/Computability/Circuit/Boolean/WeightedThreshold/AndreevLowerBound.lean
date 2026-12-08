@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Algebra.Order.Field.GeomSum
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Depth-two threshold gate and wire lower bounds for Andreev's function
@@ -386,14 +387,13 @@ theorem andreevWeightScale_sq (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
 theorem sqrt_two_pow_div_two_le_andreevWeightScale (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     Real.sqrt ((2 : ℝ) ^ b) / 2 ≤ andreevWeightScale b M := by
   have hlog := Real.log_nonneg (by exact_mod_cast hM : (1 : ℝ) ≤ M)
-  have hb0 : (0 : ℝ) ≤ b := Nat.cast_nonneg b
   rw [show Real.sqrt ((2 : ℝ) ^ b) / 2 = Real.sqrt ((2 : ℝ) ^ b / 4) by
     rw [Real.sqrt_div' _ (by norm_num : (0 : ℝ) ≤ 4),
       show Real.sqrt 4 = 2 from (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr
         (by norm_num)]]
   exact Real.sqrt_le_sqrt (by
     linarith only [mul_le_mul_of_nonneg_left
-      (show (1 : ℝ) / 4 ≤ (b : ℝ) + 2 + Real.log M by linarith only [hlog, hb0])
+      (show (1 : ℝ) / 4 ≤ (b : ℝ) + 2 + Real.log M by cast_linarith only [hlog])
       (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ b)])
 
 /-- At slope `α = andreevWeightScale b M` and offset `β = (b + 2) * √(2 ^ b)`, the simultaneous
@@ -519,7 +519,7 @@ theorem excess_ge_of_three_mul_div_sqrt_le {b M : ℕ} (hM : 1 ≤ M) {ε : ℝ}
     simp only [one_div, inv_pow] at hp ⊢
     refine hp.trans ((inv_anti₀ hs hs_le).trans ?_)
     rw [← one_div]
-    exact div_le_div_of_nonneg_right (by linarith only [(Nat.cast_nonneg b : (0 : ℝ) ≤ b)]) hs.le
+    exact div_le_div_of_nonneg_right (by cast_linarith only) hs.le
   have hε' := (div_le_iff₀ hs).mp hε
   have hβ : 3 * (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤ (2 : ℝ) ^ b * ε := by
     calc 3 * (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b))
@@ -666,7 +666,8 @@ private theorem card_eval_eq_andreev_of_computes {b m : ℕ}
       (#{w : BitString (2 ^ b + b * m) | c.eval interpretation w 0 = andreev b m w} : ℝ) := by
   have hall : (univ.filter fun w => c.eval interpretation w 0 = andreev b m w) = univ :=
     filter_true_of_mem fun w _ => congrFun (hcomp w) 0
-  rw [hall, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; push_cast; linarith
+  rw [hall, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+  cast_linarith
 
 /-- Exact computation specializes the improved average-case bound at `ε = 1 / 2`. -/
 theorem size_ge_of_computes_andreev {b m : ℕ} (hm : 0 < m)
@@ -697,8 +698,7 @@ private theorem resource_bound_of_log_bound (b r : ℕ) {A ε D : ℝ} (_ : 0 �
     A * (2 : ℝ) ^ b * ε ^ 2 ≤ 144 * ((b : ℝ) + 2) * r * D := by
   by_cases hr : r < 2 ^ (3 * b)
   · have hlog : Real.log ((r : ℝ) + 1) ≤ 3 * (b : ℝ) := by
-      have hr' : (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) := by
-        exact_mod_cast (show r + 1 ≤ 2 ^ (3 * b) by omega)
+      have hr' : (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) := by cast_linarith
       simpa only [Real.log_exp, Nat.cast_mul, Nat.cast_ofNat] using
         Real.log_le_log (by positivity : (0 : ℝ) < (r : ℝ) + 1)
           (hr'.trans (Real.two_pow_le_exp (3 * b)))
@@ -714,8 +714,7 @@ private theorem resource_bound_of_log_bound (b r : ℕ) {A ε D : ℝ} (_ : 0 �
       _ = (2 : ℝ) ^ (3 * b) * D := by rw [Nat.mul_comm 3 b, pow_mul]; ring
       _ ≤ (r : ℝ) * D := mul_le_mul_of_nonneg_right hr' hD
       _ ≤ 144 * ((b : ℝ) + 2) * r * D := mul_le_mul_of_nonneg_right
-          (le_mul_of_one_le_left (Nat.cast_nonneg r)
-            (by linarith only [(Nat.cast_nonneg b : (0 : ℝ) ≤ b)])) hD
+          (le_mul_of_one_le_left (Nat.cast_nonneg r) (by cast_linarith only)) hD
 
 /-- Explicit gate bound with a linear counting loss in `b`, valid when `m ≤ 2 ^ b`.
 At `b * m = 2 ^ b` this gives `Ω(ε² n^(3/2) / log² n)`. -/

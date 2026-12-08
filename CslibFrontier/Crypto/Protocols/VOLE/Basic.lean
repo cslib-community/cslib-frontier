@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Vector Oblivious Linear Evaluation (VOLE), IT-MACs, and a Linear Sigma Protocol
@@ -186,9 +187,7 @@ noncomputable def voleIdealDist (R : Type u) [CommRing R] [Fintype R] [Nonempty 
 theorem valid_of_mem_support_voleIdealDist [Fintype R] [Nonempty R]
     {c : VOLECorrelation R n} (hc : c ∈ (voleIdealDist R n).support) :
     c.Valid := by
-  simp only [voleIdealDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  obtain ⟨u, -, v, -, delta, -, rfl⟩ := hc
+  supp_cases hc [voleIdealDist] with ⟨u, v, delta, rfl⟩
   exact valid_voleSample u v delta
 
 /-- A correlation belongs to the support of `voleIdealDist R n` if and only if it is `Valid`. -/

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandHeader
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCount
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandRoot
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCount
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandRoot
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Data.Nat.Choose.Bounds
 

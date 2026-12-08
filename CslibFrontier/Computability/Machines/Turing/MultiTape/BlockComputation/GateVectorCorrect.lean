@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVector
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolationBounds
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 
 /-!
@@ -33,7 +32,7 @@ variable {k s : ℕ} {Q : Type}
 
 /-- Completed-coordinate prefixes, used only to specify the streamed execution. -/
 @[expose] def prefixState (params : Params) (values : ℕ → ℕ) (j : ℕ) : CallerState :=
-  (params, j, List.ofFn fun i : Fin j => values i % params.1.grid.modulus)
+  ⟨params, j, List.ofFn fun i : Fin j => values i % params.1.grid.modulus⟩
 
 /-- Returning the requested scalar extends exactly one coordinate prefix. -/
 theorem resume_prefix (params : Params) (values : ℕ → ℕ) (j : ℕ)

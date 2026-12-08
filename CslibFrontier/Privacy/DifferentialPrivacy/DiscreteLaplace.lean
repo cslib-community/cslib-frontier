@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -248,8 +249,7 @@ theorem twoSidedGeometric_apply_le (h0 : 0 < α) (h1 : α < 1) {Δ : ℝ} (z d :
   rw [Real.log_inv]
   have hlog : Real.log α < 0 := Real.log_neg h0 h1
   have hdR : (d.natAbs : ℝ) ≤ Δ := by rwa [Nat.cast_natAbs, Int.cast_abs]
-  have htri : ((z + d).natAbs : ℝ) ≤ z.natAbs + d.natAbs := by exact_mod_cast Int.natAbs_add_le z d
-  nlinarith
+  cast_nlinarith [Int.natAbs_add_le z d]
 
 /-- The `α`-geometric mechanism [GhoshRoughgardenSundararajan2012, Example 2.1]: adding
 two-sided geometric noise with ratio `α ∈ (0, 1)` to an integer-valued query of sensitivity `Δ`

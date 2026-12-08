@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
-import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 
@@ -109,9 +109,8 @@ private theorem isLittleO_comp_linear {s : ℕ → ℝ}
   · refine (hs.comp_tendsto (tendsto_atTop_mono (fun n => (Nat.le_mul_of_pos_left n hc).trans
       (Nat.le_add_right _ d)) tendsto_id)).trans_isBigO
       (IsBigO.of_bound (c + d) (eventually_atTop.2 ⟨1, fun n hn => ?_⟩))
-    have : (1 : ℝ) ≤ n := by exact_mod_cast hn
     simp only [Function.comp, Real.norm_natCast]
-    push_cast; nlinarith
+    cast_nlinarith
 
 /-! ### Single-machine subexponential decision and function computation -/
 
@@ -236,10 +235,10 @@ theorem computableInSingleSubexpTime_iff_exists_machine {f : α → β} {encIn :
       (L := (encIn a).length) (e := e) (hK (μ a))) (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀)
     have hpos := mul_nonneg (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀)
       (by positivity : (0 : ℝ) ≤ 2 ^ (δ * μ a) * (((encIn a).length : ℝ) + 1) ^ e)
-    push_cast; linarith
+    cast_linarith
   · rintro ⟨t, sp, e, hcomp, h⟩
     obtain ⟨s, hnn, hs_o, hbound⟩ := exists_isLittleO_of_forall_exp_bound h
-    exact ⟨s, e, hnn, hs_o, 1, t, sp, fun a => by push_cast; linarith [hbound a], hcomp⟩
+    exact ⟨s, e, hnn, hs_o, 1, t, sp, fun a => by cast_linarith [hbound a], hcomp⟩
 
 /-- **Machine-quantifier characterization of `DecidableInSingleSubexpTime`.** Single-machine
 `2 ^ o(μ)` decision is equivalent to having *one* machine (`DecidableInTimeAndSpace A enc t sp`)
@@ -274,7 +273,7 @@ theorem ComputableInSingleSubexpTime.mono_measure {f : α → β} {encIn : α �
     hO.mono 1 (fun a => ?_) fun _ => by positivity⟩
   have h := two_rpow_mul_pow_le_two_rpow_mul_pow (L := (encIn a).length) (d := e) (e := e)
     ((hle (μ a)).trans (hmono (hμ a))) le_rfl
-  push_cast; linarith
+  cast_linarith
 
 /-- Single-machine subexponential decision transfers to any parameter at least linear in `μ`. -/
 theorem DecidableInSingleSubexpTime.mono_measure {A : Set α} {enc : α ↪ List Bool}
@@ -451,8 +450,7 @@ theorem ComputableInSingleSubexpTime.of_uniformFamily {f : α → β} {μ : α �
             _ ≤ N + δ * μ a := by
               linarith [mul_le_mul_of_nonneg_right hM_rate (Nat.cast_nonneg (μ a)),
                 (Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
-        · have hμ : (μ a : ℝ) ≤ N := by exact_mod_cast (not_le.1 hμN).le
-          linarith [div_le_self (Nat.cast_nonneg (μ a))
+        · cast_linarith [(not_le.1 hμN).le, div_le_self (Nat.cast_nonneg (μ a))
             (le_add_of_nonneg_left (Nat.cast_nonneg _) : (1 : ℝ) ≤ sched a + 1)]
       rw [← Real.rpow_natCast, ← Real.rpow_add two_pos]
       exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hdiv_le
@@ -477,7 +475,7 @@ theorem ComputableInSingleSubexpTime.of_uniformFamily {f : α → β} {μ : α �
         X + (c : ℝ) * ((C_sched * 2 ^ N : ℝ) * X) + (c : ℝ) * X := by ring
     have hnn_rem : (0 : ℝ) ≤ (c : ℝ) * X + (1 + c * C_sched * 2 ^ N) := by positivity
     dsimp only [C_total, L1, X] at hT_le hc_prod hdp_le hring hnn_rem ⊢
-    push_cast at hc_prod ⊢; linarith
+    cast_linarith
   obtain ⟨s, hnn, hs_o, hbound⟩ := exists_isLittleO_of_forall_exp_bound hforall
   exact ⟨s, dp + ds * d + e, hnn, hs_o, ComputableInTimeO.of_computableInO hfO hbound⟩
 

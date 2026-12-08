@@ -174,6 +174,65 @@ private def OrdExtPos (n : ℕ) (σ : OrdExtVar n → Bool) (d : Finset (OrdExtV
       (∀ j k, .inr (j, k) ∈ d → r (pred j) < r j) ∧
       ∀ x ∈ d, σ x = ordExtAssign r pred x
 
+private theorem orderingExtStrategy_extend (n : ℕ) {σ : OrdExtVar n → Bool}
+    {d : Finset (OrdExtVar n)} (h : OrdExtPos n σ d) (hd : #d < n / 2) (v : OrdExtVar n) :
+    ∃ τ : OrdExtVar n → Bool, (∀ x ∈ d, τ x = σ x) ∧ OrdExtPos n τ (insert v d) := by
+  obtain ⟨-, r, pred, hr, hσ⟩ := h
+  have hcard' : #(insert v d) ≤ n / 2 := (Finset.card_insert_le v d).trans hd
+  rcases v with ⟨i, j⟩ | ⟨j, k⟩
+  · refine ⟨ordExtAssign r pred, fun x hx => (hσ x hx).symm, hcard', r, pred, ?_, fun _ _ => rfl⟩
+    intro j' k' hmem
+    rcases Finset.mem_insert.1 hmem with h | h
+    · cases h
+    · exact hr j' k' h
+  · by_cases hj : ∃ k', .inr (j, k') ∈ d
+    · obtain ⟨k', hk'⟩ := hj
+      refine ⟨ordExtAssign r pred, fun x hx => (hσ x hx).symm, hcard', r, pred, ?_,
+        fun _ _ => rfl⟩
+      intro j' k'' hmem
+      rcases Finset.mem_insert.1 hmem with h | h
+      · rcases Sum.inr.inj h with ⟨rfl, rfl⟩
+        exact hr j k' hk'
+      · exact hr j' k'' h
+    · let P : Finset (Fin n) := d.biUnion (protectedElements pred)
+      have hPcard : #(insert j P) < n := by
+        have h1 : #(insert j P) ≤ #P + 1 := Finset.card_insert_le j P
+        have h2 : #P ≤ 2 * #d := card_biUnion_protectedElements_le pred d
+        omega
+      obtain ⟨u, hu⟩ : ∃ u : Fin n, u ∉ insert j P := by
+        by_contra! hall
+        have hle : Fintype.card (Fin n) ≤ #(insert j P) := by
+          rw [← Finset.card_univ]
+          exact Finset.card_le_card fun u _ => hall u
+        rw [Fintype.card_fin] at hle
+        omega
+      have huj : u ≠ j := fun heq => hu (heq ▸ Finset.mem_insert_self j P)
+      have huP : u ∉ P := fun hmem => hu (Finset.mem_insert_of_mem hmem)
+      let r' : Fin n → ℕ := fun x => if x = u then 0 else r x + 1
+      let pred' : Fin n → Fin n := Function.update pred j u
+      refine ⟨ordExtAssign r' pred', fun x hx => ?_, hcard', r', pred', ?_, fun _ _ => rfl⟩
+      · rw [hσ x hx]
+        rcases x with ⟨a, b⟩ | ⟨a, b⟩
+        · have ha : a ≠ u := fun heq => huP <|
+            Finset.mem_biUnion.2 ⟨.inl (a, b), hx, by simp [protectedElements, heq]⟩
+          have hb : b ≠ u := fun heq => huP <|
+            Finset.mem_biUnion.2 ⟨.inl (a, b), hx, by simp [protectedElements, heq]⟩
+          simp [ordExtAssign, r', ha, hb]
+        · have ha : a ≠ j := fun heq => hj ⟨b, heq ▸ hx⟩
+          simp [ordExtAssign, pred', Function.update_of_ne ha]
+      · intro j' k' hmem
+        rcases Finset.mem_insert.1 hmem with h | h
+        · rcases Sum.inr.inj h with ⟨rfl, rfl⟩
+          have hj_ne : j ≠ u := huj.symm
+          simp [r', pred', hj_ne]
+        · have hj'_ne_j : j' ≠ j := fun heq => hj ⟨k', heq ▸ h⟩
+          have hj'_ne_u : j' ≠ u := fun heq => huP <|
+            Finset.mem_biUnion.2 ⟨.inr (j', k'), h, by simp [protectedElements, heq]⟩
+          have hp_ne_u : pred j' ≠ u := fun heq => huP <|
+            Finset.mem_biUnion.2 ⟨.inr (j', k'), h, by simp [protectedElements, heq]⟩
+          have hlt := hr j' k' h
+          simpa [r', pred', Function.update_of_ne hj'_ne_j, hj'_ne_u, hp_ne_u] using hlt
+
 /-- **Bonet–Galesi `⌊n / 2⌋`-pebble Duplicator strategy on `EGT_n`** [BonetGalesi2001]
 [AtseriasDalmau2008]: partial assignments on at most `n / 2` variables agreeing with some rank
 function `r` and predecessor pointer `pred` with `r (pred j) < r j` on every pebbled extension
@@ -182,69 +241,12 @@ def orderingExtStrategy (n : ℕ) : DuplicatorStrategy (orderingExt n) (n / 2) w
   Mem := OrdExtPos n
   nonempty := ⟨fun _ => false, ∅, Nat.zero_le _, fun _ => 0, id, by simp, by simp⟩
   card_le h := h.1
-  restrict := by
-    rintro σ d e ⟨hcard, r, pred, hr, hσ⟩ hed
-    exact ⟨(Finset.card_le_card hed).trans hcard, r, pred,
+  restrict := fun ⟨hcard, r, pred, hr, hσ⟩ hed =>
+    ⟨(Finset.card_le_card hed).trans hcard, r, pred,
       fun j k hjk => hr j k (hed hjk), fun x hx => hσ x (hed hx)⟩
-  extend := by
-    rintro σ d ⟨-, r, pred, hr, hσ⟩ hd v
-    have hcard' : #(insert v d) ≤ n / 2 := (Finset.card_insert_le v d).trans hd
-    rcases v with ⟨i, j⟩ | ⟨j, k⟩
-    · refine ⟨ordExtAssign r pred, fun x hx => (hσ x hx).symm, hcard', r, pred, ?_, fun _ _ => rfl⟩
-      intro j' k' hmem
-      rcases Finset.mem_insert.1 hmem with h | h
-      · cases h
-      · exact hr j' k' h
-    · by_cases hj : ∃ k', .inr (j, k') ∈ d
-      · obtain ⟨k', hk'⟩ := hj
-        refine ⟨ordExtAssign r pred, fun x hx => (hσ x hx).symm, hcard', r, pred, ?_,
-          fun _ _ => rfl⟩
-        intro j' k'' hmem
-        rcases Finset.mem_insert.1 hmem with h | h
-        · rcases Sum.inr.inj h with ⟨rfl, rfl⟩
-          exact hr j k' hk'
-        · exact hr j' k'' h
-      · let P : Finset (Fin n) := d.biUnion (protectedElements pred)
-        have hPcard : #(insert j P) < n := by
-          have h1 : #(insert j P) ≤ #P + 1 := Finset.card_insert_le j P
-          have h2 : #P ≤ 2 * #d := card_biUnion_protectedElements_le pred d
-          omega
-        obtain ⟨u, hu⟩ : ∃ u : Fin n, u ∉ insert j P := by
-          by_contra! hall
-          have hle : Fintype.card (Fin n) ≤ #(insert j P) := by
-            rw [← Finset.card_univ]
-            exact Finset.card_le_card fun u _ => hall u
-          rw [Fintype.card_fin] at hle
-          omega
-        have huj : u ≠ j := fun heq => hu (heq ▸ Finset.mem_insert_self j P)
-        have huP : u ∉ P := fun hmem => hu (Finset.mem_insert_of_mem hmem)
-        let r' : Fin n → ℕ := fun x => if x = u then 0 else r x + 1
-        let pred' : Fin n → Fin n := Function.update pred j u
-        refine ⟨ordExtAssign r' pred', fun x hx => ?_, hcard', r', pred', ?_, fun _ _ => rfl⟩
-        · rw [hσ x hx]
-          rcases x with ⟨a, b⟩ | ⟨a, b⟩
-          · have ha : a ≠ u := fun heq => huP <|
-              Finset.mem_biUnion.2 ⟨.inl (a, b), hx, by simp [protectedElements, heq]⟩
-            have hb : b ≠ u := fun heq => huP <|
-              Finset.mem_biUnion.2 ⟨.inl (a, b), hx, by simp [protectedElements, heq]⟩
-            simp [ordExtAssign, r', ha, hb]
-          · have ha : a ≠ j := fun heq => hj ⟨b, heq ▸ hx⟩
-            simp [ordExtAssign, pred', Function.update_of_ne ha]
-        · intro j' k' hmem
-          rcases Finset.mem_insert.1 hmem with h | h
-          · rcases Sum.inr.inj h with ⟨rfl, rfl⟩
-            have hj_ne : j ≠ u := huj.symm
-            simp [r', pred', hj_ne]
-          · have hj'_ne_j : j' ≠ j := fun heq => hj ⟨k', heq ▸ h⟩
-            have hj'_ne_u : j' ≠ u := fun heq => huP <|
-              Finset.mem_biUnion.2 ⟨.inr (j', k'), h, by simp [protectedElements, heq]⟩
-            have hp_ne_u : pred j' ≠ u := fun heq => huP <|
-              Finset.mem_biUnion.2 ⟨.inr (j', k'), h, by simp [protectedElements, heq]⟩
-            have hlt := hr j' k' h
-            simpa [r', pred', Function.update_of_ne hj'_ne_j, hj'_ne_u, hp_ne_u] using hlt
-  not_falsifies := by
-    rintro σ d ⟨-, r, pred, hr, hσ⟩ c hc hf
-    exact not_falsifies_ordExtAssign hr hc (hf.congr fun x hx => (hσ x hx).symm)
+  extend := orderingExtStrategy_extend n
+  not_falsifies := fun ⟨_, _, _, hr, hσ⟩ _ hc hf =>
+    not_falsifies_ordExtAssign hr hc (hf.congr fun x hx => (hσ x hx).symm)
 
 /-! ### Resolution width, clause space, and tree-like size lower bounds for `EGT_n` -/
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Norms
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Rules
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.StartLoads
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.GeomSum
 
 /-!
@@ -128,11 +129,10 @@ private theorem moveCount_le_moveCap (hρ : StageRate FL ρ) (hρ1 : ρ ≤ 1)
     moveCount lhat n o mv ≤ moveCap FL U0 Uu A lhat := by
   have hk := normBound_nonneg (FL := FL) (Uu := Uu) (A := A) (lhat := lhat)
   have hceil := Nat.le_ceil (3 * (b : ℝ) * normBound FL Uu A lhat)
-  have hb : (1 : ℝ) ≤ b := by exact_mod_cast hρ.b_pos
   have hedge (j : Fin (J + 1)) (e : T.Ed j) :
       load lhat n o (.edge j e) ≤ ⌈3 * (b : ℝ) * normBound FL Uu A lhat⌉₊ := by
     have := load_edge_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 j e
-    exact_mod_cast this.trans ((by nlinarith : 2 * normBound FL Uu A lhat ≤
+    exact_mod_cast this.trans ((by cast_nlinarith [hρ.b_pos] : 2 * normBound FL Uu A lhat ≤
       3 * b * normBound FL Uu A lhat).trans hceil)
   unfold moveCap
   rcases mv with ⟨⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e, hx⟩ | l
@@ -145,9 +145,7 @@ private theorem moveCount_le_moveCap (hρ : StageRate FL ρ) (hρ1 : ρ ≤ 1)
     omega
   · exact ((moveCount_relay_le _ hx).trans (hedge (Fin.last J) e)).trans (Nat.le_add_left _ _)
   · refine (moveCount_vertex_le l).trans (Nat.cast_le (α := ℝ) |>.1 ?_)
-    push_cast
-    linarith [minUnits_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 l,
-      (U0.cast_nonneg : (0 : ℝ) ≤ U0)]
+    cast_linarith [minUnits_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 l]
 
 /-- **The tower plan obeys the rules** ([AnthropicVPVNP2026], proof of Theorem H.2, pp. 46–48),
 with the bound `moveCap` for the numbers of units of its moves; the rate `ρ ≤ 1` bounds the norms
@@ -259,9 +257,7 @@ theorem normBound_le (hm : 1 ≤ m) (hUu : Uu ≤ 2 * Fintype.card (T.X 0) * m)
     Uu * (lhat / X + 2 * A) ≤ 2 * X * m * (lhat / X + 2 * X) := by gcongr
     _ = 2 * m * (X * (lhat / X) + 2 * X ^ 2) := by ring
     _ ≤ _ := by gcongr; exact Nat.mul_div_le lhat X
-  have h1 : (1 : ℝ) ≤ m * (lhat + 2 * (X : ℝ) ^ 2) := by
-    nlinarith [(mod_cast hX : (1 : ℝ) ≤ X), (mod_cast hm : (1 : ℝ) ≤ m),
-      (lhat.cast_nonneg : (0 : ℝ) ≤ lhat)]
+  have h1 : (1 : ℝ) ≤ m * (lhat + 2 * (X : ℝ) ^ 2) := by cast_nlinarith
   have p1 : √h * (r * X / 2) * startBound T Uu A lhat ≤
       √h * (r * X / 2) * (2 * m * (lhat + 2 * (X : ℝ) ^ 2)) :=
     mul_le_mul_of_nonneg_left (by exact_mod_cast hn) (by positivity)

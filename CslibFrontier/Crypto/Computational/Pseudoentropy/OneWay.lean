@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
 import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # The pseudoentropy prediction gap from one-wayness
@@ -116,15 +116,14 @@ theorem eventually_prediction_entropy_le_withAdvice {f : List Bool → List Bool
         ((ℕ × List Bool) × List Bool) × List Bool)
     (encProd (encProd encAdvisedInput (encProd encUnary encBits))
       encBits) (encProd encAdvisedInput encBits) by fun_prop)
+  have := hhard.inversion_negligible _ (isPPTOn_wordInverter (evaluate := advisedEvaluate)
+    (parameter := fun ((n, _), _) => n) (image := fun ((_, _), image) => image) hf hevaluate
+    (by fun_prop) (by fun_prop) c' d' 3)
   have hloss : Negligible (fun n => 128 * (dyadicSize (16 * hashCount n) : ℝ≥0) ^ 2 *
       Game.succProbability (ProbComp.eval (inversionGame f
         (fun n image => wordInverter f (advisedEvaluate ((n, advice n), image)) c' d' 3 n image)
           n))) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using
-      (hhard.inversion_negligible _ (isPPTOn_wordInverter (evaluate := advisedEvaluate)
-        (parameter := fun ((n, _), _) => n) (image := fun ((_, _), image) => image) hf hevaluate
-        (by fun_prop) (by fun_prop) c' d' 3)).polynomiallyBounded_mul
-        (show PolynomiallyBounded (fun n => 128 * dyadicSize (16 * hashCount n) ^ 2) by fun_prop)
+    negligible
   filter_upwards [hloss.eventually_le_inv_polynomial hashCount_polynomiallyBounded
     (fun n => Nat.pos_of_ne_zero (NeZero.ne (hashCount n))), eventually_ge_atTop 8]
     with n hsmall hn

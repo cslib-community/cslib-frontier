@@ -71,9 +71,9 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
 /-! ## Hamming Weight, Sparsity, and Systematic Matroid Invariants -/
 
 /-- Hamming weight `wt(v)` of a vector `v : Fin n → F` (without requiring `[DecidableEq F]`). -/
-@[expose] noncomputable def hammingWeight {n : ℕ} {F : Type*} [Zero F] (v : Fin n → F) : ℕ := by
-  classical
-  exact (Finset.univ.filter (fun i => v i ≠ 0)).card
+@[expose] noncomputable def hammingWeight {n : ℕ} {F : Type*} [Zero F] (v : Fin n → F) : ℕ :=
+  open scoped Classical in
+  (Finset.univ.filter (fun i => v i ≠ 0)).card
 
 /-- `hammingWeight` agrees with Mathlib's `hammingNorm` whenever `[DecidableEq F]` is available. -/
 @[simp] theorem hammingWeight_eq_hammingNorm {n : ℕ} {F : Type*} [Zero F] [DecidableEq F]
@@ -86,9 +86,9 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
 
 /-- Number of nonzero entries `‖M‖₀` of a matrix `M : Matrix (Fin m) (Fin n) F`. -/
 @[expose] noncomputable def matrixNNZ {m n : ℕ} {F : Type*} [Zero F]
-    (M : Matrix (Fin m) (Fin n) F) : ℕ := by
-  classical
-  exact (Finset.univ.filter (fun p : Fin m × Fin n => M p.1 p.2 ≠ 0)).card
+    (M : Matrix (Fin m) (Fin n) F) : ℕ :=
+  open scoped Classical in
+  (Finset.univ.filter (fun p : Fin m × Fin n => M p.1 p.2 ≠ 0)).card
 
 /-- Systematic parity-check matrix `H_M = [-I_m | M]` on ground set `Fin m ⊕ Fin n`. -/
 @[expose] def systematicMatrix {m n : ℕ} {F : Type*} [Ring F]
@@ -290,9 +290,9 @@ termination_by u.val
 /-- Output set `Y₀(X₀, C) ⊆ Fin m` reachable from `X₀` in `G - C`. -/
 @[expose] noncomputable def LinearDAG.outReachable {F : Type*} [Semiring F] {m n : ℕ}
     (G : LinearDAG F m n) (X₀ : Finset (Fin n)) (C : Finset (Fin G.numInternal)) :
-    Finset (Fin m) := by
-  classical
-  exact Finset.univ.filter fun i =>
+    Finset (Fin m) :=
+  open scoped Classical in
+  Finset.univ.filter fun i =>
     (∃ j ∈ X₀, G.inToOut i j ≠ 0) ∨
       ∃ u : Fin G.numInternal, G.intToOut i u ≠ 0 ∧ G.intReachable X₀ C u
 

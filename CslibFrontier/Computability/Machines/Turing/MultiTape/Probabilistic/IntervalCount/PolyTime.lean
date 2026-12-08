@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Interval counts in polynomial time
@@ -287,8 +288,7 @@ private theorem length_encBiTape_step_le (t : BiTape Bool)
   rw [hwr] at h4 h6 h7
   rw [hstep]
   rcases a with ⟨_, _ | _ | _⟩ <;>
-  simp only [encBiTape_apply, length_encProd, BiTape.moveLeft, BiTape.moveRight, hwl, hwr] <;>
-  omega
+    enc_len [encBiTape_apply, BiTape.moveLeft, BiTape.moveRight, hwl, hwr]
 
 /-- A table of values that each grow by at most `c` grows by at most `2 c` per entry. -/
 private theorem length_encPi_le_add {Index Value : Type} [Fintype Index]
@@ -341,9 +341,8 @@ private theorem length_encLocalCfg_localCoinStep_le (input : List Bool) (l : Loc
     (machine.localCoinStep input l bit).workTapePos 2
     fun h => length_encIntBin_add_sign_le (l.workTapePos h) (a.workTapes h).2
   simp only [Fintype.card_fin] at htapes hcoords
-  simp only [encLocalCfg, encOfEquiv_apply, LocalCfg.equivProd, Equiv.coe_fn_mk, length_encProd,
-    encUnary_apply, List.length_replicate, stepGrowth] at hstate htrack ⊢
-  omega
+  enc_len [encLocalCfg, encOfEquiv_apply, LocalCfg.equivProd, Equiv.coe_fn_mk,
+    stepGrowth] at hstate htrack ⊢
 
 end Growth
 
@@ -553,6 +552,14 @@ the offsets in unary. -/
 noncomputable def encControlData : ControlData k State ↪ List Bool :=
   encProd (encFinite (Option State)) (encProd (encPi encUnary) (encFinite OutputSummary))
 
+/-- Unfolding equation for `encControlData`. -/
+theorem encControlData_apply (c : ControlData k State) :
+    encControlData c =
+      encProd (encFinite (Option State))
+        (encProd (encPi encUnary) (encFinite OutputSummary)) c := by
+  unfold encControlData
+  rfl
+
 /-- **The encoding of the arguments of an interval count**: the input, the block length in unary,
 the block indices in binary, the movements by their ranks, and the records and window cells. -/
 noncomputable def encIntervalData : IntervalData k State ↪ List Bool :=
@@ -692,6 +699,22 @@ private theorem computableInPolyTime_stepTest [DecidableEq State] :
   · exact allConst _ fun h _ => decide_eq'
       (localCfg_windowCellsAt hb ((pi_apply _ (some h)).comp hJ) hl h) ((pi_apply _ h).comp hw)
 
+/-- **Deciding `LocalIntervalStepData` is polynomial-time** in the computed interval arguments and
+coin string: it builds the embedded local storage, replays the coins, and checks the endpoint
+conditions. -/
+theorem computableInPolyTime_localIntervalStepData [DecidableEq State]
+    (machine : MultiTapePTM k Bool State) {d : α → IntervalData k State} {coins : α → List Bool}
+    (hd : ComputableInPolyTime d input encIntervalData)
+    (hcoins : ComputableInPolyTime coins input encBits) :
+    ComputableInPolyTime (fun a =>
+      decide (machine.LocalIntervalStepData (d a).b (d a).input (d a).J (d a).δ
+        (d a).cIn (d a).wIn (d a).cOut (d a).wOut (coins a))) input encBool := by
+  have hword : ComputableInPolyTime (fun a => (d a).input) input encBits :=
+    (intervalData_parts.comp hd).fst'
+  have hrun := computableInPolyTime_localRun machine hword hcoins (localStartData' hd)
+  simp only [stepTest_eq]
+  simpa only [Function.comp_def] using computableInPolyTime_stepTest.comp (hd.prod hrun)
+
 /-- **Interval counts are polynomial-time** in their computed arguments, provided that the `2 ^ b`
 coin strings, with their encodings, are polynomially many in the input: the count enumerates them
 and replays each on the finite storage of the embedded window. -/
@@ -704,20 +727,8 @@ theorem computableInPolyTime_localIntervalCount [DecidableEq State]
   have hb : ComputableInPolyTime (fun a => (d a).b) input encUnary :=
     (intervalData_parts.comp hd).snd'.fst'
   have hlist := bitsEnumList hb hsize hbudget
-  have hfst := fst input encBits
-  have hrun : ComputableInPolyTime (fun p : α × List Bool => machine.localRun (d p.1).input p.2
-      (localStartData (d p.1).b (d p.1).input (d p.1).J (d p.1).cIn (d p.1).wIn))
-      (encProd input encBits) encLocalCfg :=
-    computableInPolyTime_localRun machine ((intervalData_parts.comp (hd.comp hfst)).fst')
-      (snd _ _) (localStartData' (hd.comp hfst))
-  have htest : ComputableInPolyTime (fun p : α × List Bool =>
-      decide (machine.LocalIntervalStepData (d p.1).b (d p.1).input (d p.1).J (d p.1).δ
-        (d p.1).cIn (d p.1).wIn (d p.1).cOut (d p.1).wOut p.2)) (encProd input encBits)
-        encBool := by
-    simp only [stepTest_eq]
-    simpa only [Function.comp_def] using computableInPolyTime_stepTest.comp
-      ((hd.comp hfst).prod hrun)
-  exact countPWithInput hlist htest
+  exact countPWithInput hlist
+    (computableInPolyTime_localIntervalStepData machine (hd.comp (fst input encBits)) (snd _ _))
 
 end Count
 

@@ -11,10 +11,10 @@ public import CslibFrontier.GameTheory.Bimatrix.CostGame
 public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.GameTheory.Bimatrix.ZeroSum
 public import CslibFrontier.GameTheory.Strategic.ApproxNash
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.GameTheory.Bimatrix.PPAD
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -586,40 +586,10 @@ def toThreePlayerZeroSumCode (c : BimatrixCode) : ThreePlayerZeroSumCode :=
   else
     ⟨[], [], []⟩
 
-private theorem wrapMat_polytime :
-    ComputableInPolyTime wrapMat (encList (encList encRat)) encRatTensor := by
-  have hsingle : ComputableInPolyTime (fun q : ℚ => [q]) encRat (encList encRat) := by
-    fun_prop
-  have hrow : ComputableInPolyTime (fun row : List ℚ => row.map fun q => [q])
-      (encList encRat) (encList (encList encRat)) :=
-    ComputableInPolyTime.map hsingle
-  exact ComputableInPolyTime.map hrow
-
-private theorem negSumMat_polytime :
-    ComputableInPolyTime (fun p : List (List ℚ) × List (List ℚ) => negSumMat p.1 p.2)
-      (encProd (encList (encList encRat)) (encList (encList encRat))) encRatTensor := by
-  have hcell : ComputableInPolyTime (fun pq : ℚ × ℚ => [-(pq.1 + pq.2)])
-      (encProd encRat encRat) (encList encRat) := by
-    fun_prop
-  have hrow : ComputableInPolyTime (fun p : List ℚ × List ℚ => negSumRow p.1 p.2)
-      (encProd (encList encRat) (encList encRat)) (encList (encList encRat)) :=
-    (ComputableInPolyTime.map hcell).comp (ComputableInPolyTime.zip encRat encRat)
-  exact (ComputableInPolyTime.map hrow).comp
-    (ComputableInPolyTime.zip (encList encRat) (encList encRat))
-
 @[fun_prop]
 theorem toThreePlayerZeroSumCode_polytime :
     ComputableInPolyTime toThreePlayerZeroSumCode encBimatrix encThreePlayerZeroSum := by
-  unfold toThreePlayerZeroSumCode
-  have hA : ComputableInPolyTime (fun c : BimatrixCode => wrapMat c.matA)
-      encBimatrix encRatTensor := wrapMat_polytime.comp (by fun_prop)
-  have hB : ComputableInPolyTime (fun c : BimatrixCode => wrapMat c.matB)
-      encBimatrix encRatTensor := wrapMat_polytime.comp (by fun_prop)
-  have hAB : ComputableInPolyTime (fun c : BimatrixCode => (c.matA, c.matB))
-      encBimatrix (encProd (encList (encList encRat)) (encList (encList encRat))) := by fun_prop
-  have hC : ComputableInPolyTime (fun c : BimatrixCode => negSumMat c.matA c.matB)
-      encBimatrix encRatTensor := negSumMat_polytime.comp hAB
-  fun_prop
+  polytime [toThreePlayerZeroSumCode, wrapMat, negSumMat, negSumRow]
 
 private theorem getD_wrapMat (M : List (List ℚ)) (i j : ℕ) :
     ThreePlayerZeroSumCode.entry (wrapMat M) i j 0 = (M.getD i []).getD j 0 := by

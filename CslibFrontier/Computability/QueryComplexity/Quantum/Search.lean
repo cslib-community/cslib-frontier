@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Measurement
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -284,8 +285,7 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
         (B.card : ℝ) * (1 / 3) = ∑ _z ∈ B, (1 / 3 : ℝ) := by rw [sum_const, nsmul_eq_mul]
         _ < ∑ z ∈ B, regProb φ z :=
           sum_lt_sum_of_nonempty hne fun z hz => (mem_filter.mp hz).2
-    have : (3 : ℝ) ≤ B.card := by exact_mod_cast (by omega : 3 ≤ B.card)
-    linarith
+    cast_linarith [Nat.lt_of_not_le h]
   -- Every other index forces a distance of at least `1 / 6`.
   have hfar : ∀ z ∉ B, (1 / 36 : ℝ) ≤ ‖run U ψ₀ (marked z) T - φ‖ ^ 2 := by
     intro z hz
@@ -302,9 +302,8 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
         sum_le_sum fun z hz => hfar z (mem_sdiff.mp hz).2
       _ ≤ ∑ z, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 :=
         sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
-  have hB' : (B.card : ℝ) ≤ 2 := Nat.cast_le.mpr hB
   rw [card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin,
     Nat.cast_sub ((card_le_univ B).trans_eq (Fintype.card_fin N))] at hcompl
-  linarith
+  cast_linarith
 
 end Cslib.Quantum

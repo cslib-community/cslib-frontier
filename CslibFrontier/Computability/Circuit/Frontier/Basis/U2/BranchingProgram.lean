@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Card
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Order.Prod.Lex.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.LRATTauto
@@ -788,10 +788,7 @@ private theorem effective_cut_le {lam B_sup : ℝ} (hlam0 : 0 ≤ lam) (hlam1 : 
   have hident : ((D.singleCut t).ncard : ℝ) + (1 + lam) * ((D.actPairs t).ncard : ℝ) =
       (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) -
         (1 - lam) * ((D.actPairs t).ncard : ℝ) := by
-    have h := D.ncard_singleCut_add_actPairs t
-    have hR : ((D.singleCut t).ncard : ℝ) + 2 * ((D.actPairs t).ncard : ℝ) =
-        (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) := by exact_mod_cast h
-    linarith
+    cast_linarith [D.ncard_singleCut_add_actPairs t]
   rw [hident]
   rcases lt_or_ge t (Nat.card D.StepNode) with ht | ht
   · let x := D.stepLayout.symm ⟨t, ht⟩
@@ -835,18 +832,8 @@ private theorem effective_cut_le {lam B_sup : ℝ} (hlam0 : 0 ≤ lam) (hlam1 : 
           exact he.2 ⟨hinr_t, hpast_eq ▸ hB_t, hpast_eq ▸ hD_t⟩)
     have hsup_s := hsup s
     dsimp only at hsup_s
-    have hcut_R : (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) ≤
-        ((D.Q.quotient.edgeCut P_s).ncard : ℝ) + ((graph c).edgeCut T_part).ncard := by
-      exact_mod_cast hcut_le
-    have hact_R : ((D.Q.quotient.activeCleanPairs D.M D.M D.score P_s).ncard : ℝ) ≤
-        ((D.actPairs t).ncard : ℝ) + ((graph c).edgeCut T_part).ncard := by
-      exact_mod_cast hact_split.trans (Nat.add_le_add_left hLost_le _)
-    have hT_R : (((graph c).edgeCut T_part).ncard : ℝ) ≤
-        3 * Nat.log 2 (Nat.card (Vertex c)) := by exact_mod_cast hT_cut
-    have hm1 := mul_le_mul_of_nonneg_left hact_R h1lam
-    have hm2 := mul_le_mul_of_nonneg_right h1lam_le
-      (Nat.cast_nonneg ((graph c).edgeCut T_part).ncard)
-    linarith
+    cast_nlinarith [hact_split.trans (Nat.add_le_add_left hLost_le _),
+      Nat.cast_nonneg (α := ℝ) ((graph c).edgeCut T_part).ncard]
   · have hp_univ : D.pastVerts t = univ := D.pastVerts_of_card_le ht
     have hc0 : (graph c).edgeCut (D.pastVerts t) = ∅ := by ext g; simp [hp_univ]
     have ha0 : D.actPairs t = ∅ := by ext e; simp [actPairs, hc0]
@@ -1441,10 +1428,8 @@ theorem size_branchingProgram_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
           simp
       _ ≤ 24576 * (Nat.card (Vertex c) : ℝ) *
             (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-          have hcard : (Nat.card D.StepNode : ℝ) ≤ Nat.card (Vertex c) := by
-            exact_mod_cast D.card_stepNode_le
           have hrpos : 0 ≤ (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by positivity
-          nlinarith
+          cast_nlinarith [D.card_stepNode_le]
   · exact_mod_cast D.ncard_edges_last_le N
 
 omit hG in
@@ -1472,14 +1457,13 @@ theorem mul_size_branchingProgram_le_rpow [Finite ι]
   have hsize := D.size_branchingProgram_le N hclean_N hdeg hm hsup'
   have hV1 : (1 : ℝ) ≤ V := by exact_mod_cast hV_pos
   have hK1 : (1 : ℝ) ≤ K := by exact_mod_cast hK
-  have huR : (2 : ℝ) ^ N.readᶜ.ncard ≤ K := by exact_mod_cast hu
   have hpow1 : (1 : ℝ) ≤ (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) :=
     Real.one_le_rpow (by norm_num) (add_nonneg (le_max_left 0 B_sup) (by positivity))
   have hsize' : ((D.branchingProgram N).size : ℝ) ≤
       24577 * K * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by
     have hVK : (1 : ℝ) ≤ V * K := by nlinarith
     have hpow0 : 0 ≤ (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by positivity
-    nlinarith [mul_le_mul_of_nonneg_right hVK hpow0,
+    cast_nlinarith [mul_le_mul_of_nonneg_right hVK hpow0,
       mul_le_mul_of_nonneg_left hK1 (by positivity : 0 ≤ 24576 * (V : ℝ) *
         (2 : ℝ) ^ (B' + 6 * Nat.log 2 V))]
   have hKsq : (((K - 1 : ℕ) ^ 2 : ℕ) : ℝ) ≤ (K : ℝ) ^ 2 := by
@@ -1584,10 +1568,8 @@ theorem sq_correlation_quadForm_le {n : ℕ} {c : Circuit σ n 1}
     rw [Real.rpow_sub (by norm_num), Real.rpow_natCast]
     exact (le_div_iff₀ hpos).mpr hmul_le
   have hcut_rk := hQ (P₁.revealed t) hX
-  have h2div : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
-    exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-  exact hdiv.trans
-    (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [hcut_rk, h2div]))
+  exact hdiv.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+    (by cast_linarith [hcut_rk, show n ≤ 2 * (n / 2) + 1 by omega]))
 
 end U2PairData
 

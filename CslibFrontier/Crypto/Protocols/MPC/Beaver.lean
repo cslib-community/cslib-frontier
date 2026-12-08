@@ -14,6 +14,8 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -520,20 +522,8 @@ theorem one_le_add_advantage_tamperedOpening {p : ℕ} [NeZero p] (hp : 2 ≤ p)
   have h1 : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
     rw [Game.advantage_pure_false_left]
     simp [Game.succProbability]
-  calc (1 : ℝ≥0)
-      = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) := by
-          rw [hreal0, hreal1, h1]
-    _ ≤ Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p blindGuess)
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) :=
-          Game.advantage_triangle _ _ _
-    _ = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 1))
-          (tamperedOpeningTestOne p blindGuess) := by
-          rw [Game.advantage_comm (tamperedOpeningTestOne p blindGuess)]
+  rw [← h1, ← hreal0, ← hreal1]
+  game_trans [tamperedOpeningTestOne p blindGuess] using [le_rfl, le_rfl]
 
 /-- Standalone hidden-bit game for `tamperedOpeningReal`: samples a uniform secret bit `b` for
 party `0`'s input `x ∈ {0, 1}`, runs `tamperedOpeningReal p x`, and tests whether the extracted
@@ -579,15 +569,9 @@ theorem le_advantage_tamperedOpeningBitGame {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     · by_cases hg1 : g = 1
       · simp [PMF.uniformOfFintype_apply, hg1]
       · simp [PMF.uniformOfFintype_apply, hg0, hg1]
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hreal]
-  have hsucc_real : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.succProbability]
-  have hsucc_ideal :
-      (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ) ≤ 1 / 2 := by
-    rw [Game.coe_succProbability]
-    have htr := ENNReal.toReal_mono (by simp) hideal_le
-    simpa [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] using htr
-  rw [hsucc_real, show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num]
-  linarith [le_abs_self (1 - (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ))]
+  ennreal_to_real at hideal_le
+  rw [← NNReal.coe_le_coe, hreal, Game.coe_advantage_pure_true_left]
+  push_cast
+  linarith
 
 end Cslib.Crypto.Protocols.MPC.Beaver

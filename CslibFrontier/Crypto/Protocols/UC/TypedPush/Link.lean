@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Single-Token Execution Engine and Delivery-Isolation Laws for `UC.TypedPush`
@@ -547,25 +548,20 @@ private theorem support_step_cases (S : TypedSystem envSig nodeSig)
   unfold step at hmem
   cases ho : ts.output with
   | some _ =>
-    simp only [ho, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact Or.inl hmem
+    supp_cases hmem [ho] with ⟨hts, hst⟩
+    exact Or.inl ⟨hts, hst⟩
   | none =>
-    simp only [ho] at hmem
+    rw [ho] at hmem
     cases ht : ts.token with
     | env d =>
-      simp only [ht, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨⟨out, e'⟩, hsup, hts, hst⟩
+      supp_cases hmem [ht] with ⟨⟨out, e'⟩, hsup, hts, hst⟩
       exact Or.inr (Or.inl ⟨d, out, e', rfl, rfl, hsup, hts, hst⟩)
     | node i input =>
-      simp only [ht] at hmem
+      rw [ht] at hmem
       by_cases hh : i ∈ ts.halted
-      · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hmem.1, hmem.2⟩))
-      · simp only [hh, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨⟨out, s'⟩, hsup, hts, hst⟩
+      · supp_cases hmem [hh] with ⟨hts, hst⟩
+        exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hts, hst⟩))
+      · supp_cases hmem [hh] with ⟨⟨out, s'⟩, hsup, hts, hst⟩
         exact Or.inr (Or.inr (Or.inr ⟨i, input, out, s', rfl, rfl, hh, hsup, hts, hst⟩))
 
 /-- Multi-step monotonicity: over any `fuel` steps, `halted` only grows while `trace` and
@@ -600,8 +596,7 @@ theorem support_runFull_tokenWired [FinEnum Node] (S : TypedSystem envSig nodeSi
     {ts : SchedulerState envSig nodeSig} {st : SystemState S}
     (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support) :
     ts.TokenWired S.wiring aux := by
-  simp only [runFull, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-  rcases hmem with ⟨st₀, -, hrun⟩
+  supp_cases hmem [runFull] with ⟨st₀, _, hrun⟩
   refine ProbComp.iterate_invariant fuel (fun x => step S x.1 x.2)
     (SchedulerState.initial aux, st₀) (fun _ x => x.1.TokenWired S.wiring aux)
     (Or.inl rfl) (fun _ _ ⟨ts₁, st₁⟩ hInv ⟨ts₂, st₂⟩ hstep => ?_) (ts, st) hrun

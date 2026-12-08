@@ -160,16 +160,13 @@ private theorem init_mem_entry {reg : ℕ} (inst : PosetInstance) (u v : Fin ins
 
 theorem inputFits_encode {w : ℕ} (inst : PosetInstance) (hw : Fits w inst.wordBound) :
     InputFits w inst.encode := by
+  have hw' : Fits w (2 * (inst.n * inst.n) + 16 * inst.n + 16) := by
+    simpa only [wordBound, Nat.mul_assoc] using hw
   rw [PosetInstance.encode, ← List.singleton_append]
   exact InputFits.flatMap_finRange [inst.n] (fun u v => if inst.lt (u, v) then 1 else 0)
-    (hw.of_le (by simp only [List.length_singleton]; unfold wordBound; nlinarith))
-    (fun x hx => by
-      simp only [List.mem_singleton] at hx; subst hx
-      exact hw.of_le (by unfold wordBound; nlinarith))
-    (fun _ _ => by
-      split_ifs
-      · exact hw.of_le (by unfold wordBound; nlinarith)
-      · exact fits_zero w)
+    (by simp only [List.length_singleton]; fits)
+    (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; fits)
+    (fun _ _ => by split_ifs <;> fits)
 
 end PosetInstance
 
@@ -303,12 +300,14 @@ private theorem exec_posetCoreCode {w : ℕ} (inst : PosetInstance) (hw : Fits w
         y.mem ((2 + inst.n * inst.n) + inst.n + 1 + (posetSparse inst).numEdges +
             inst.n + inst.n + u.val) =
           match vget (posetLoopRes inst).dist u with | none => 0 | some j => j + 1) := by
+  have hw' : Fits w (2 * (inst.n * inst.n) + 16 * inst.n + 16) := by
+    simpa only [PosetInstance.wordBound, Nat.mul_assoc] using hw
   have hfit_all : Fits w ((2 + inst.n * inst.n) + 7 * inst.n + 6 * inst.n +
-      inst.n * inst.n + 8) := hw.of_le (by unfold PosetInstance.wordBound; nlinarith)
+      inst.n * inst.n + 8) := by fits
   obtain ⟨y₁, he_setup, hb₁, hcsr₁⟩ :=
-    exec_matrixSetupCode (m := inst.n) (r := inst.n) true (fun _ => rfl) inst.lt inst.encode
-      inst.init_mem_n (fun h => by cases h)
-      (fun u v => inst.init_mem_entry u v) (hfit_all.of_le (by simp; omega))
+    exec_matrixSetupCode (w := w) (m := inst.n) (r := inst.n) true (fun _ => rfl) inst.lt
+      inst.encode inst.init_mem_n (fun h => by cases h)
+      (fun u v => inst.init_mem_entry u v) (by simp only [↓reduceIte]; fits)
   have hE_le : (posetSparse inst).numEdges ≤ inst.n * inst.n := inst.toDense.numEdges_toSparse_le
   have hnu_le : (posetSparse inst).maxMatchingCard ≤ inst.n := by
     simpa using (posetSparse inst).maxMatchingCard_le_min
@@ -318,7 +317,7 @@ private theorem exec_posetCoreCode {w : ℕ} (inst : PosetInstance) (hw : Fits w
       5 * (posetSparse inst).r + (posetSparse inst).numEdges + 8) := by
     change Fits w ((2 + inst.n * inst.n) + 7 * inst.n + 5 * inst.n +
       (posetSparse inst).numEdges + 8)
-    exact hfit_all.of_le (by omega)
+    fits
   obtain ⟨y, he_core, hby, _, hmate_y, hdist_y, _⟩ :=
     core_exec (posetSparse inst) y₁ hb₁ hcsr₁ hfit_core
   have hcore_le : coreTime inst.n inst.n (posetSparse inst).numEdges
@@ -361,7 +360,6 @@ private theorem exec_scatterRowMateCode {w bOff : ℕ} (inst : PosetInstance)
           encodeOptFin (rowMateOf mate i) := by
   obtain ⟨bCol, hbCol⟩ : ∃ b, bOff + inst.n + 1 + (posetSparse inst).numEdges = b := ⟨_, rfl⟩
   simp only [hbCol] at hmate ⊢
-  have hf (t : ℕ) (ht : t ≤ bCol + inst.n + inst.n) : Fits w t := hfit.of_le (by omega)
   have hrmR : x.regs rm = inst.n := hb.hrm
   have hone : x.regs one = 1 := hb.hone
   have hzero : x.regs zero = 0 := hb.hzero
@@ -373,13 +371,12 @@ private theorem exec_scatterRowMateCode {w bOff : ℕ} (inst : PosetInstance)
     obtain ⟨y, he, -, -, hmem⟩ := Cslib.WordRAM.fillConst_exec (w := w)
       (base := bMLReg) (len := rm) (val := rm) (one := one) (idx := idx) (addr := addr)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) hone (by rw [hmlR, hrmR]; exact hf _ le_rfl)
-      (by rw [hrmR]; exact hf _ (by omega))
+      (by decide) (by decide) hone (by rw [hmlR, hrmR]; fits) (by rw [hrmR]; fits)
     exact ⟨y, hrmR ▸ he.within, by rw [hmem, hmlR, hrmR]⟩
   refine WP.exists_execWithin ?_
-  wram_exec [scatterRowMateCode]
+  wram_exec * [scatterRowMateCode]
   wram_call hfill framed with v₁ m₁ rfl
-  wram_exec
+  wram_exec *
   -- Scatter: the column `j` matched to the row `i` is stored at `bML + i`.
   wram_fold (fun rest z => z.regs idx + rest.length = inst.n ∧
       (∀ j i : Fin inst.n, j.val < z.regs idx → vget mate j = some i →
@@ -404,7 +401,7 @@ private theorem exec_scatterRowMateCode {w bOff : ℕ} (inst : PosetInstance)
     cases hmj : vget mate ⟨v idx, hlt⟩ with
     | none =>
       rw [hmj, encodeOptFin] at hcm
-      wram_exec [scatterRowMateBody, hcolR, hrmR, hzero, hone, hcm, hf]
+      wram_exec * [scatterRowMateBody, hcolR, hrmR, hzero, hone, hcm]
       refine ⟨by wram_simp; omega, fun j i hj hm => ?_, fun i hall => ?_, fun a ha => ?_⟩
       · wram_simp at hj ⊢
         have hj' : j.val ≠ v idx := fun h => by
@@ -417,7 +414,7 @@ private theorem exec_scatterRowMateCode {w bOff : ℕ} (inst : PosetInstance)
         exact hfr a ha
     | some i₀ =>
       rw [hmj, encodeOptFin] at hcm
-      wram_exec [scatterRowMateBody, hcolR, hmlR, hrmR, hone, hcm, i₀.isLt, hf]
+      wram_exec * [scatterRowMateBody, hcolR, hmlR, hrmR, hone, hcm, i₀.isLt]
       refine ⟨by wram_simp; omega, fun j i hj hm => ?_, fun i hall => ?_,
         fun a ha => by wram_simp; exact hfr a ha⟩
       · wram_simp at hj
@@ -472,7 +469,7 @@ stored after `b`. -/
 private theorem exec_mergeInner {w b n old new : ℕ} (x : Data 34) (hb : x.regs outBase = b)
     (hone : x.regs one = 1) (hzero : x.regs zero = 0) (hn : x.regs rm = n)
     (hidx : x.regs idx = 0) (hnew : x.regs val = new) (hold : x.regs val2 = old)
-    (hfit : ∀ t ≤ b + 1 + n, Fits w t) :
+    (hfit : Fits w (b + 1 + n)) :
     ∃ y, ExecWithin w (.loop (.lt idx rm) mergeInnerBody) x y (n * 9 + 2) ∧
       ∀ a, y.mem a = if b + 1 ≤ a ∧ a < b + 1 + n ∧ x.mem a = old then new else x.mem a := by
   wram_fold (fun rest y => y.regs idx + rest.length = n ∧ ∀ a,
@@ -485,7 +482,7 @@ private theorem exec_mergeInner {w b n old new : ℕ} (x : Data 34) (hb : x.regs
     have hcur : m (b + 1 + v idx) = x.mem (b + 1 + v idx) := by
       rw [hm]; exact ite_eq_right (by omega)
     refine ⟨by rw [hn]; omega, ?_⟩
-    wram_exec [mergeInnerBody, hb, hone, hzero, hnew, hold, hcur, hfit]
+    wram_exec * [mergeInnerBody, hb, hone, hzero, hnew, hold, hcur]
     all_goals
       refine ⟨by wram_simp; omega, fun a => ?_⟩
       by_cases ha : a = b + 1 + v idx
@@ -498,10 +495,10 @@ private theorem exec_mergeInner {w b n old new : ℕ} (x : Data 34) (hb : x.regs
 /-- `initLabelsCode` stores the length `n` at `b`, followed by the identity labels
 `0, …, n - 1`. -/
 private theorem exec_initLabelsCode {w b n : ℕ} (x : Data 34) (hb : x.regs outBase = b)
-    (hone : x.regs one = 1) (hn : x.regs rm = n) (hfit : ∀ t ≤ b + 1 + n, Fits w t) :
+    (hone : x.regs one = 1) (hn : x.regs rm = n) (hfit : Fits w (b + 1 + n)) :
     ∃ y, ExecWithin w initLabelsCode x y (n * 6 + 5) ∧ y.mem b = n ∧
       (∀ k < n, y.mem (b + 1 + k) = k) ∧ ∀ a < b, y.mem a = x.mem a := by
-  wram_exec [initLabelsCode, hb, hn, hfit]
+  wram_exec * [initLabelsCode, hb, hn]
   wram_fold (fun rest y => y.regs idx + rest.length = n ∧
       (∀ k < y.regs idx, y.mem (b + 1 + k) = k) ∧
       ∀ a, ¬(b + 1 ≤ a ∧ a < b + 1 + y.regs idx) → y.mem a = Function.update x.mem b n a)
@@ -512,7 +509,7 @@ private theorem exec_initLabelsCode {w b n : ℕ} (x : Data 34) (hb : x.regs out
   case step =>
     rintro _ as v m ⟨hk, hpre, hfr⟩
     refine ⟨by rw [hn]; omega, ?_⟩
-    wram_exec [initLabelsBody, hb, hone, hfit]
+    wram_exec * [initLabelsBody, hb, hone]
     exact ⟨by wram_simp; omega, prefix_write_step (e := id) hpre hfr (by
       simp only [Data.write_mem, Data.set_mem, Data.havoc_mem, id])⟩
   case post =>
@@ -529,10 +526,11 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
     ∃ z, ExecWithin w chainLabelsTail y z (9 * inst.n * inst.n + 35 * inst.n + 17) ∧
       outputList z.mem (z.regs outBase) = inst.chainLabelsList ∧
       Fits w (z.regs outBase + inst.chainLabelsList.length) := by
+  have hw' : Fits w (2 * (inst.n * inst.n) + 16 * inst.n + 16) := by
+    simpa only [PosetInstance.wordBound, Nat.mul_assoc] using hw
   have hE_le : (posetSparse inst).numEdges ≤ inst.n * inst.n := inst.toDense.numEdges_toSparse_le
   have hfit_all : Fits w ((2 + inst.n * inst.n) + 7 * inst.n + 6 * inst.n +
-      (posetSparse inst).numEdges + 8) :=
-    hw.of_le (by unfold PosetInstance.wordBound; nlinarith)
+      (posetSparse inst).numEdges + 8) := by fits
   have hM : IsMatching (posetSparse inst).graph (mateMatching (posetLoopRes inst).mate) := by
     have hc := (hopcroftKarp_correct (posetSparse inst).bipAdjValid_graph).1.1
     rwa [hopcroftKarp_matching_eq_mateMatching] at hc
@@ -544,20 +542,20 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
   obtain ⟨bOut, hbOut⟩ : ∃ b, (2 + inst.n * inst.n) + inst.n + 1 + (posetSparse inst).numEdges +
       4 * inst.n + 6 * inst.n + 6 = b := ⟨_, rfl⟩
   have hml_out : bML + inst.n ≤ bOut := by omega
-  have hf (t : ℕ) (ht : t ≤ bOut + 1 + inst.n) : Fits w t := hfit_all.of_le (by omega)
+  have hfit_out : Fits w (bOut + 1 + inst.n) := by fits
   have hrmR : y.regs rm = inst.n := hby.hrm
   have hone : y.regs one = 1 := hby.hone
   have hzero : y.regs zero = 0 := hby.hzero
   have hmlR : y.regs bMLReg = bML := hbML ▸ hby.hbML
   have houtR : y.regs outBase = bOut := hbOut ▸ hby.houtBase
   refine WP.exists_execWithin ?_
-  wram_exec [chainLabelsTail]
+  wram_exec * [chainLabelsTail]
   wram_call (exec_scatterRowMateCode inst (posetLoopRes inst).mate hM y hby hmate_y hfit_all)
     framed with v₁ m₁ hrow
   rw [hbML, ← hrowMate] at hrow
-  wram_exec
+  wram_exec *
   wram_call (exec_initLabelsCode (b := bOut) (n := inst.n) _ ..) framed with v₂ m₂ ⟨hhd, hid, hfr⟩
-  wram_exec [mergeLabelsCode]
+  wram_exec * [mergeLabelsCode]
   -- Merge the chains along the matched pairs, one row at a time.
   wram_fold (fun rest z => z.regs qHead + rest.length = inst.n ∧ z.mem bOut = inst.n ∧
       (∀ i : Fin inst.n, z.mem (bML + i) = encodeOptFin (rowMate i)) ∧
@@ -578,7 +576,7 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
     cases hr : rowMate ⟨v qHead, hlt⟩ with
     | none =>
       simp only [hr, encodeOptFin] at hrd hsucc
-      wram_exec [mergeOuterBody, hmlR, hrd, hrmR, hzero, hone, hf]
+      wram_exec * [mergeOuterBody, hmlR, hrd, hrmR, hzero, hone]
       exact ⟨by wram_simp; omega, by wram_simp [hhd], fun i => by wram_simp [hrowm],
         fun t => by wram_simp [hsucc, hlab]⟩
     | some j =>
@@ -586,13 +584,13 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
       have hnew : m (bOut + 1 + v qHead) =
           (vget (mergedLabels rowMate (v qHead)) ⟨v qHead, hlt⟩).val := hlab ⟨_, hlt⟩
       have hold : m (bOut + 1 + j) = (vget (mergedLabels rowMate (v qHead)) j).val := hlab j
-      wram_exec [mergeOuterBody, mergeBranchTrue, hmlR, hrd, hrmR, houtR, hone, j.isLt,
-        hnew, hold, hf]
+      wram_exec * [mergeOuterBody, mergeBranchTrue, hmlR, hrd, hrmR, houtR, hone, j.isLt,
+        hnew, hold]
       wram_call (exec_mergeInner (b := bOut) (n := inst.n)
         (old := (vget (mergedLabels rowMate (v qHead)) j).val)
         (new := (vget (mergedLabels rowMate (v qHead)) ⟨v qHead, hlt⟩).val) _ ..)
         framed with v₂ m₂ hm₂
-      wram_exec [hone, hf]
+      wram_exec * [hone]
       refine ⟨by wram_simp; omega, ?_, fun i => ?_, fun t => ?_⟩
       · wram_simp [hm₂, hhd]
         exact ite_eq_right (by omega)
@@ -623,7 +621,7 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
       rw [hlab ⟨i.val, hi_lt⟩, hlab_full]
       simp [PosetInstance.chainLabelsList]
     · wram_simp [houtR, hcl_len]
-      exact hf _ (by omega)
+      fits
 
 private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
     (hw : Fits w inst.wordBound) (y : Data 34)
@@ -640,10 +638,11 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
     ∃ z, ExecWithin w maxAntichainTail y z (16 * inst.n + 6) ∧
       outputList z.mem (z.regs outBase) = inst.antichainList ∧
       Fits w (z.regs outBase + inst.antichainList.length) := by
+  have hw' : Fits w (2 * (inst.n * inst.n) + 16 * inst.n + 16) := by
+    simpa only [PosetInstance.wordBound, Nat.mul_assoc] using hw
   have hE_le : (posetSparse inst).numEdges ≤ inst.n * inst.n := inst.toDense.numEdges_toSparse_le
   have hfit_all : Fits w ((2 + inst.n * inst.n) + 7 * inst.n + 6 * inst.n +
-      (posetSparse inst).numEdges + 8) :=
-    hw.of_le (by unfold PosetInstance.wordBound; nlinarith)
+      (posetSparse inst).numEdges + 8) := by fits
   let hk := hopcroftKarpDense inst.lt
   have huncov_iff : ∀ i : Fin inst.n,
       i ∈ hk.cover.uncovered ↔
@@ -671,7 +670,6 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
       ∃ b, (2 + inst.n * inst.n) + inst.n + 1 + (posetSparse inst).numEdges = b := ⟨_, rfl⟩
   obtain ⟨bOut, hbOut⟩ : ∃ b, bCol + 4 * inst.n + 6 * inst.n + 6 = b := ⟨_, rfl⟩
   simp only [hbCol] at hmate_y hdist_y
-  have hf (t : ℕ) (ht : t ≤ bOut + 1 + inst.n) : Fits w t := hfit_all.of_le (by omega)
   have hrmR : y.regs rm = inst.n := hby.hrm
   have hone : y.regs one = 1 := hby.hone
   have hzero : y.regs zero = 0 := hby.hzero
@@ -679,7 +677,7 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
   have hdistR : y.regs bDistReg = bCol + inst.n + inst.n := hbCol ▸ hby.hbDist
   have houtR : y.regs outBase = bOut := hbOut ▸ hbCol ▸ hby.houtBase
   refine WP.exists_execWithin ?_
-  wram_exec [maxAntichainTail]
+  wram_exec * [maxAntichainTail]
   wram_fold (fun rest z => z.regs idx + rest.length = inst.n ∧
       z.regs acc = (ac (z.regs idx)).length ∧ Block.HoldsList (bOut + 1) (ac (z.regs idx)) z.mem ∧
       ∀ a < bOut, z.mem a = y.mem a)
@@ -724,7 +722,7 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
     | none =>
       rw [hd_i] at hdi
       have hnunc := fun h => ((huncov_iff ⟨v idx, hlt⟩).mp h).1 hd_i
-      wram_exec [maxAntichainBody, hdistR, hzero, hone, hdi, hf]
+      wram_exec * [maxAntichainBody, hdistR, hzero, hone, hdi]
       exact skip hnunc _ (by wram_simp) (by wram_simp [hacc]) (by wram_simp)
     | some j =>
       rw [hd_i] at hdi
@@ -733,7 +731,7 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
         rw [hm_i, encodeOptFin] at hmi
         have hunc : ⟨v idx, hlt⟩ ∈ hk.cover.uncovered := (huncov_iff _).mpr
           ⟨by simp [hd_i], fun _ hw₀ => by rw [hm_i] at hw₀; cases hw₀⟩
-        wram_exec [maxAntichainBody, hdistR, hcolR, houtR, hrmR, hzero, hone, hacc, hdi, hmi, hf]
+        wram_exec * [maxAntichainBody, hdistR, hcolR, houtR, hrmR, hzero, hone, hacc, hdi, hmi]
         exact emit hunc _ (by wram_simp) (by wram_simp) (by wram_simp)
       | some w₀ =>
         rw [hm_i, encodeOptFin] at hmi
@@ -746,24 +744,24 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
           rw [hd_w] at hdw₀
           have hunc : ⟨v idx, hlt⟩ ∈ hk.cover.uncovered := (huncov_iff _).mpr
             ⟨by simp [hd_i], fun w' hw' => by rw [hm_i] at hw'; obtain ⟨rfl⟩ := hw'; exact hd_w⟩
-          wram_exec [maxAntichainBody, hdistR, hcolR, houtR, hrmR, hzero, hone, hacc, hdi, hmi,
-            w₀.isLt, hdw₀, hf]
+          wram_exec * [maxAntichainBody, hdistR, hcolR, houtR, hrmR, hzero, hone, hacc, hdi, hmi,
+            w₀.isLt, hdw₀]
           exact emit hunc _ (by wram_simp) (by wram_simp) (by wram_simp)
         | some j' =>
           rw [hd_w] at hdw₀
           have hnunc : ⟨v idx, hlt⟩ ∉ hk.cover.uncovered := fun h => by
             simpa [hd_w] using ((huncov_iff _).mp h).2 w₀ hm_i
-          wram_exec [maxAntichainBody, hdistR, hcolR, hrmR, hzero, hone, hdi, hmi, w₀.isLt,
-            hdw₀, hf]
+          wram_exec * [maxAntichainBody, hdistR, hcolR, hrmR, hzero, hone, hdi, hmi, w₀.isLt,
+            hdw₀]
           exact skip hnunc _ (by wram_simp) (by wram_simp [hacc]) (by wram_simp)
   case post =>
     rintro v m ⟨hkk, hacc, hblk, -⟩
     have hv : v idx = inst.n := by omega
     rw [hv, hac_full] at hacc hblk
     have hlen : inst.antichainList.length ≤ inst.n := hac_full ▸ hac_len inst.n
-    wram_exec [houtR, hacc, hf]
+    wram_exec * [houtR, hacc]
     refine ⟨by simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]; omega, ?_,
-      by wram_simp [houtR]; exact hf _ (by omega)⟩
+      by wram_simp [houtR]; fits⟩
     wram_simp [houtR]
     exact outputList_eq_iff.mpr
       ⟨by simp, hblk.frame fun a h _ => Function.update_of_ne (by omega) _ _⟩

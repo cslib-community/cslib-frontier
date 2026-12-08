@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Prepared catalogue readback after workspace reuse
@@ -43,14 +44,12 @@ theorem Output.reframe {n D g p : ℕ} (values : ℕ → ℤ) {initial y z : Dat
   have hh : y.regs heap = stop := h.2.2.2.2.2.1
   have mem_eq (a : ℕ) (ha : a < stop) : z.mem a = y.mem a :=
     hmem (by simpa only [Set.mem_Iio, hh] using ha)
-  have desc_lt {i : ℕ} (hi : i < K) : desc + 3 * i + 2 < stop := by
-    have : 3 * (i + 1) ≤ 3 * K := Nat.mul_le_mul_left 3 hi
-    omega
+  have desc_lt {i : ℕ} (hi : i < K) : desc + 3 * i + 2 < stop := by omega
   have query_lt {rho q : ℕ} (hrho : rho < p) (hq : q < N) :
       5 + 6 * N + p + 2 * N * rho + 2 * Nat.count (fun k => R k = rho) q + 1 < stop := by
     have := Nat.count_le (fun k => R k = rho) (n := q)
-    have hm := Nat.mul_le_mul_left (2 * N) (Nat.succ_le_of_lt hrho)
-    rw [Nat.mul_succ] at hm; dsimp only [stop, out, desc]; omega
+    dsimp only [stop, out, desc]
+    stride_omega
   dsimp only [stop, out, desc, K, H, C, R, N] at mem_eq desc_lt query_lt
   struct_frame h
   · rw [mem_eq _ (by have := query_lt ‹_› ‹_›; omega)]; exact ‹_›
@@ -59,18 +58,14 @@ theorem Output.reframe {n D g p : ℕ} (values : ℕ → ℤ) {initial y z : Dat
   · rw [mem_eq _ (by have := desc_lt (ChunkCatalogue.before_add_lt _ _ ‹_› ‹_›); omega)]; exact ‹_›
   · rw [mem_eq _ (desc_lt (ChunkCatalogue.before_add_lt _ _ ‹_› ‹_›))]; exact ‹_›
   all_goals
-    have hH : 0 < numPieces n D g := Nat.pos_of_ne_zero fun hz => by
-      have hi : _ < _ * numPieces n D g := ‹_›; simp [hz] at hi
     have hlt : _ < _ * numPieces n D g := ‹_›
-    have hd := desc_lt ((Nat.div_lt_iff_lt_mul hH).mpr hlt)
-    have hm := Nat.mul_le_mul_right (6 + 2 * (n * D)) (Nat.succ_le_of_lt hlt)
-    rw [Nat.succ_mul] at hm
+    have hd := desc_lt (Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hlt))
     dsimp only [Block.Realizes]
     intro j
     have hj := j.isLt
     change z.mem _ = _
     dsimp only
-    rw [mem_eq _ (by omega)]
+    rw [mem_eq _ (by stride_omega)]
     rw [mem_eq (5 + 6 * (n * n) + p + 2 * (n * n) * p +
       3 * (_ / numPieces n D g)) (by omega)]
     try rw [mem_eq (5 + 6 * (n * n) + p + 2 * (n * n) * p +
@@ -121,11 +116,10 @@ theorem Output.heap_le_budget {n D g p : ℕ} (values : ℕ → ℤ) {initial y 
     exact Nat.pos_of_ne_zero fun hz => by rw [hz, Nat.zero_mul] at hc; omega
   have hH : H ≤ n := (Nat.ceilDiv_le_iff hB).mpr (Nat.le_mul_of_pos_right n hB)
   have hKH := Nat.mul_le_mul hK hH
-  have hprod := Nat.mul_le_mul_right (6 + 2 * (n * D)) hKH
   obtain ⟨-, -, -, -, -, hh, -⟩ := h
   change y.regs heap = 5 + 6 * (n * n) + p + 2 * (n * n) * p + 3 * K +
     (K * H) * (6 + 2 * (n * D)) at hh
   dsimp only [budget]
-  omega
+  stride_omega
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.Instances

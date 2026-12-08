@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.QuarterUpdate
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual partial Strassen accumulations
@@ -31,19 +32,6 @@ open Cslib.WordRAM Cslib.WordRAM.Signed
   if done s then
     Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue p k (phase.val + 1) u v s r
   else Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue p k phase.val u v s r
-
-/-- Quarters with zero contribution need no native write to reach the next partial sum. -/
-theorem progressValue_eq_next (p k : ℕ) (phase : Fin 7) (done : Fin 4 → Bool)
-    (u v : ℕ → ℤ) (s : Fin 4) (j : ℕ)
-    (hzero : done s = false →
-      Cslib.Algorithms.MatrixMultiplication.Strassen.contribution phase s = 0) :
-    progressValue p k phase done u v s j =
-      Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue p k (phase.val + 1) u v s j := by
-  cases hd : done s
-  · simp only [progressValue, hd, Bool.false_eq_true, ite_false,
-      Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue_succ, hzero hd,
-      zero_mul, add_zero]
-  · simp only [progressValue, hd, ite_true]
 
 /-- Both sides of the intra-stage invariant inherit the proved four-contribution bound. -/
 theorem progressValue_natAbs_le {p k A B j : ℕ} (phase : Fin 7) (done : Fin 4 → Bool)
@@ -106,9 +94,7 @@ theorem exec_accumulate_progress {w p k A B a b out scratch frames frame : ℕ}
       cases subtract <;> simp [sub_eq_add_neg]
     · simp only [he, ite_false, progressValue, Function.update_of_ne he]
   · rw [memory _ (Or.inr ?_), hprod j hj]
-    have ht := Nat.mul_le_mul_right (4 ^ k * p) (Nat.succ_le_of_lt t.isLt)
     have ho := hl.output_before
-    rw [Nat.succ_mul] at ht
-    rw [pow_succ, Nat.mul_comm (4 ^ k) 4, Nat.mul_assoc] at ho; omega
+    rw [pow_succ', Nat.mul_assoc] at ho; stride_omega [t.isLt]
 
 end Cslib.Algorithms.WordRAM.Strassen

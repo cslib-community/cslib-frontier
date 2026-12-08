@@ -9,18 +9,13 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
 # Native polynomial-time rotation-certificate verification
@@ -84,14 +79,13 @@ theorem computableInPolyTime_walk :
       encRotationWalk encNat := by
   have hpar : ComputableInPolyTime
       (fun x : (List ℕ × ℕ) × ℕ => x.1.1) encRotationWalk (encList encNat) := by
-    unfold encRotationWalk
-    fun_prop
+    polytime [encRotationWalk]
   unfold walk
   refine ComputableInPolyTime.iterateWith_of_bounded_growth
     (count := fun x => x.1.2) (init := fun x => x.2)
     (step := fun table i => table.getD i 0) (encState := encNat) hpar
-    (by unfold encRotationWalk; fun_prop) (by unfold encRotationWalk; fun_prop)
-    (by fun_prop) hpar.polyBounded_length fun x state => ?_
+    (by polytime [encRotationWalk]) (by polytime [encRotationWalk])
+    (by polytime) hpar.polyBounded_length fun x state => ?_
   by_cases hi : state < x.1.1.length
   · rw [List.getD_eq_getElem _ _ hi]
     exact (SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat)
@@ -158,11 +152,7 @@ encodings, without an assumed checker, recognizer, or well-formedness hypothesis
 @[fun_prop] theorem computableInPolyTime_verifyRotation :
     ComputableInPolyTime (fun x : Graph × RotationCertificate => verifyRotation x.1 x.2)
       encGraphRotationCertificate encBool := by
-  unfold verifyRotation encGraphRotationCertificate
-  apply ComputableInPolyTime.bool_and' (by fun_prop)
-  apply ComputableInPolyTime.allWithInput (encA := encNat) (by fun_prop)
-  apply ComputableInPolyTime.allWithInput (encA := encNat) (by fun_prop)
-  fun_prop
+  polytime [verifyRotation, encGraphRotationCertificate]
 
 private theorem componentStep_polyTime :
     ComputableInPolyTime (fun p : Graph × List ℕ => componentStep p.1 p.2)
@@ -191,18 +181,15 @@ private theorem componentBool_polyTime {α : Type} {enc : α ↪ List Bool}
     {G : α → Graph} {root v : α → ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (hr : ComputableInPolyTime root enc encNat) (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun x => componentBool (G x) (root x) (v x)) enc encBool := by
-  unfold componentBool
-  apply ComputableInPolyTime.anyWithInput
-    (computableInPolyTime_componentVertices.comp (hG.prod hr))
-  fun_prop
+  have := computableInPolyTime_componentVertices
+  polytime [componentBool]
 
 attribute [local fun_prop] componentBool_polyTime
 
 private theorem reverseIndex_polyTime : ComputableInPolyTime reverseIndex encNat encNat := by
-  have hmod : ComputableInPolyTime (fun i : ℕ => i % 2) encNat encNat :=
-    ComputableInPolyTime.binary_mod' ComputableInPolyTime.id' (ComputableInPolyTime.const 2)
-  unfold reverseIndex
-  fun_prop
+  have heq : ComputableInPolyTime (fun i : ℕ => decide (i % 2 = 0)) encNat encBool :=
+    (ComputableInPolyTime.binary_mod' .id' (.const 2)).decide_eq' (.const 0)
+  polytime [reverseIndex]
 
 attribute [local fun_prop] reverseIndex_polyTime
 
@@ -227,11 +214,7 @@ private theorem faceTable_polyTime_comp {α : Type} {enc : α ↪ List Bool}
 private theorem faceRepBool_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List ℕ) × ℕ => faceRepBool p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encList encNat)) encNat) encBool := by
-  unfold faceRepBool
-  apply ComputableInPolyTime.allWithInput (encA := encNat) (by fun_prop)
-  exact ComputableInPolyTime.bool_or'
-    (ComputableInPolyTime.bool_not.comp (by fun_prop))
-    (ComputableInPolyTime.binary_le' (by fun_prop) (by fun_prop))
+  polytime [faceRepBool]
 
 private theorem faceRepBool_polyTime' {α : Type} {enc : α ↪ List Bool}
     {n i : α → ℕ} {table : α → List ℕ} (hn : ComputableInPolyTime n enc encUnary)
@@ -242,36 +225,18 @@ private theorem faceRepBool_polyTime' {α : Type} {enc : α ↪ List Bool}
 
 attribute [local fun_prop] faceTable_polyTime_comp faceRepBool_polyTime'
 
-private theorem faceCount_polyTime :
-    ComputableInPolyTime (fun p : (Graph × RotationCertificate) × ℕ =>
-      (List.range (2 * p.1.1.edges.length)).countP fun i =>
-        componentBool p.1.1 p.2 (p.1.1.incidenceVertices.getD i 0) &&
-          faceRepBool (2 * p.1.1.edges.length) (faceTable p.1.1 p.1.2) i)
-      (encProd encGraphRotationCertificate encNat) encUnary := by
-  unfold encGraphRotationCertificate
-  apply ComputableInPolyTime.countPWithInput (encA := encNat) (by fun_prop)
-  fun_prop
-
 /-- Componentwise Euler verification is native polynomial-time in the actual encoded graph
 and successor table. No connectivity, permutation, or index-bound premise is required. -/
 @[fun_prop] theorem computableInPolyTime_verifyEuler :
     ComputableInPolyTime (fun p : Graph × RotationCertificate => verifyEuler p.1 p.2)
       encGraphRotationCertificate encBool := by
-  have hf := faceCount_polyTime
-  unfold verifyEuler encGraphRotationCertificate
-  apply ComputableInPolyTime.allWithInput (encA := encNat) (by fun_prop)
-  apply ComputableInPolyTime.ite (by fun_prop)
-    (ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.unary_add' (by fun_prop) hf)
-      (ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 2)))
-    (ComputableInPolyTime.const true)
+  polytime [verifyEuler, encGraphRotationCertificate]
 
 /-- The full finite supplied-certificate verifier has a native polynomial-time certificate. -/
 @[fun_prop] theorem computableInPolyTime_verifyGenusZero :
     ComputableInPolyTime (fun p : Graph × RotationCertificate => verifyGenusZero p.1 p.2)
       encGraphRotationCertificate encBool := by
-  unfold verifyGenusZero
-  exact computableInPolyTime_verifyRotation.bool_and' computableInPolyTime_verifyEuler
+  polytime [verifyGenusZero]
 
 /-- Verifying a computed graph against a computed rotation certificate runs in native
 polynomial time. -/

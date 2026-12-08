@@ -28,20 +28,16 @@ namespace Cslib.PermutationPattern.Tests
 
 open Cslib.PermutationPattern
 
-/-- Asymmetric 3-cycle `231` (`0 ↦ 1, 1 ↦ 2, 2 ↦ 0`), distinct from its inverse `312`. -/
-@[expose] def perm231 : Equiv.Perm (Fin 3) :=
-  (Equiv.swap (0 : Fin 3) 1).trans (Equiv.swap (0 : Fin 3) 2)
-
-/-- The point set `{(1, 0), (2, 1), (0, 2)}` in `(col, row)` coordinates realizes `perm231`. -/
+/-- The point set `{(1, 0), (2, 1), (0, 2)}` in `(col, row)` coordinates realizes `pattern231`. -/
 @[expose] def set231 : Finset (Fin 3 × Fin 3) := {(1, 0), (2, 1), (0, 2)}
 
-/-- Positive containment witness for `perm231`. -/
-theorem contains_perm231 : ContainsPermutation perm231 set231 :=
+/-- Positive containment witness for `pattern231`. -/
+theorem contains_perm231 : ContainsPermutation pattern231 set231 :=
   ⟨id, id, strictMono_id, strictMono_id, by decide⟩
 
-/-- Asymmetry boundary check: `set231` avoids `perm231.symm` (`312`), ruling out swapped
+/-- Asymmetry boundary check: `set231` avoids `pattern231.symm` (`312`), ruling out swapped
 `(col, row)` conventions. -/
-theorem avoids_perm312 : AvoidsPermutation perm231.symm set231 := by
+theorem avoids_perm312 : AvoidsPermutation pattern231.symm set231 := by
   rintro ⟨r, c, hr, hc, hmem⟩
   have hbij : ∀ f : Fin 3 → Fin 3, StrictMono f → f = id := fun f hf => by
     funext i

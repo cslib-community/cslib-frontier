@@ -49,9 +49,7 @@ theorem realizes_addRoot : Realizes .exact
     (.refl _) (WordEncoding.encode (α := Unit))
     (fun w d _ => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0) (fun _ _ => 0) := by
   realize with hv
-  all_goals try first
-    | exact h.1.of_le (by have := h.2; omega)
-    | omega
+  all_goals try first | fits | omega
   all_goals
     simp only [DataStructure.link, addRoot, spliceAfter, rd, wr,
       PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write,
@@ -106,11 +104,7 @@ theorem realizes_insert : Realizes .exact
         addRoot (d 2)) >>= fun _ => incrementSize (d 0, d 1)) := by
     simp only [incrementSize, DataStructure.link, insert, PFunctor.FreeM.liftM_bind, bind_assoc]
   realize [realizes_addRoot, realizes_incrementSize] rewriting [hins]
-  all_goals first
-    | exact h.1
-    | exact h.2
-    | exact h.1.of_le (by have := h.2; omega)
-    | (have := h.2; omega)
+  all_goals obtain ⟨hfit, hlt⟩ := h; first | fits | omega
 
 /-- Unlink a child using runtime `[capacity, base, child, parent]`. Exact subtraction uses
 the existing positive-parent-degree premise; this certificate does not assert a valid cut
@@ -122,10 +116,7 @@ theorem realizes_unlink : Realizes .exact
     (fun w d s => Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
       1 ≤ s.mem (d 1 + 5 * d 0 + d 3)) (fun _ _ => 0) := by
   realize with hv
-  all_goals try first
-    | exact h.1.of_le (by have := h.2.1; have := h.2.2.1; omega)
-    | exact h.2.2.2
-    | omega
+  all_goals try first | exact h.2.2.2 | fits [h.1, h.2.1, h.2.2.1] | omega
   all_goals
     have hdeg := h.2.2.2
     clear h
@@ -152,10 +143,7 @@ theorem realizes_setKey : Realizes .exact
   all_goals
     have haddr : d 1 + 9 * d 0 + 1 ≠ d 1 + d 2 := by have := h.2.1; omega
     try simp only [Function.update_of_ne haddr] at *
-  all_goals try first
-    | exact h.1.of_le (by have := h.2.1; omega)
-    | exact h.2.2
-    | omega
+  all_goals try first | fits [h.1, h.2.1] | exact h.2.2 | omega
   clear h
   simp only [DataStructure.link, setKey, rd, wr, IndexedMinPQ.RawPrioLT,
     PFunctor.FreeM.liftM_bind, Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
@@ -181,11 +169,7 @@ theorem realizes_toRoot : Realizes .exact
   all_goals
     rcases h with ⟨hfit, hz, hmpos, hmn, hr, hmark⟩
     try simp (disch := omega) only [Function.update_of_ne] at *
-  all_goals try first
-    | exact hfit.of_le (by omega)
-    | exact hmpos
-    | exact hmark
-    | omega
+  all_goals try first | fits | exact hmpos | exact hmark | omega
   simp only [DataStructure.link, toRoot, spliceAfter, rd, wr, PFunctor.FreeM.liftM_bind,
     Record.Layout.lift_read, Record.Layout.lift_write, layout] at hv
   simp (disch := omega) only [StateTransitionSpec.clientHistory, bind_assoc,

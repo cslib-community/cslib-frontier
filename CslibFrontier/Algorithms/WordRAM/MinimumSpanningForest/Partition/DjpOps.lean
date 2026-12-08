@@ -80,7 +80,6 @@ private theorem realizes_partTryInsertEdge_history : Realizes .exact
   realize [realizes_shInsert]
   all_goals
     obtain ⟨⟨h16, hfuel, hbuf_fit, hst_lt, hbr⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ne_eq, ite_true, not_false_eq_true,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
@@ -150,7 +149,6 @@ private theorem realizes_partExpandStep_history : Realizes .exact
   realize [realizes_partTryInsertEdge]
   all_goals
     obtain ⟨⟨h16, hj1, hadj_lt, htry⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -211,14 +209,11 @@ private theorem realizes_partExpandVertex_history : Realizes .exact
   realize [realizes_partExpandStep]
   all_goals
     obtain ⟨⟨h16, hoff_lt, hle, hiter⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
-  all_goals first
-    | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs)
-    | fits
+  all_goals fits
 
 /-- `partExpandVertex` is uniformly realized with `work = 0`. -/
 theorem realizes_partExpandVertex : Realizes .exact
@@ -269,7 +264,6 @@ theorem realizes_partWriteStride4 : Realizes .exact
   all_goals
     have h16 := h.1
     have hlt := h.2
-    have hfront := hmem.frontier_fits
     fits
 
 /-- Unfolding equation for `partWriteStride4`. -/
@@ -310,7 +304,6 @@ theorem realizes_partCopyIndexedEdge : Realizes .exact
     have h16 := h.1
     have hs := h.2.1
     have hd := h.2.2
-    have hfront := hmem.frontier_fits
     first | exact ⟨h16, hd⟩ | fits
 
 /-- Unfolding equation for `partCopyIndexedEdge`. -/
@@ -412,7 +405,6 @@ private theorem realizes_partDjpAddVert_history : Realizes .exact
   realize [realizes_partCopyIndexedEdge, realizes_partDjpMaybeExpand]
   all_goals
     obtain ⟨⟨h16, hsz, htl, _, hcopy, hlt1, hlt2, hlt3, hlt4, hme⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [Memory.write]
   all_goals fits
@@ -496,7 +488,6 @@ private theorem realizes_partDjpDispatch_history : Realizes .exact
   realize [realizes_partDjpAddVert]
   all_goals
     obtain ⟨⟨h16, he_lt, hu_lt, hv_lt, hadd⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -568,7 +559,6 @@ private theorem realizes_partDjpStep_history : Realizes .exact
   realize [realizes_shExtractMin, realizes_partDjpDispatch]
   all_goals
     obtain ⟨⟨h16, hfuel, hbuf_lt, hext, hdisp⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -639,7 +629,6 @@ private theorem realizes_partRoundInit_history : Realizes .exact
   realize [realizes_partExpandVertex]
   all_goals
     obtain ⟨⟨h16, h1, h2, h3, hexp⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -696,11 +685,7 @@ theorem realizes_partDjpLoop : Realizes .exact
   realize [realizes_partDjpStep]
   all_goals first
     | (have h16 := h.1; fits)
-    | (intro _; exact whileSafe_imp (fun _ (s : PartDjpState) => s.cont ≠ 0)
-        (fun _ (s : PartDjpState) => s.cont ≠ 0)
-        (safe := partDjpStepSafe)
-        (safe' := fun w x s => partDjpStepSafe w (⟨d.env, d.cid⟩, x.2) s)
-        (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs) (h.2 (by omega)))
+    | (intro _; exact h.2 (by omega))
 
 /-- Unfolding equation for `partDjpLoop`. -/
 theorem partDjpLoop_def (d : PartDjpLoopArgs) : partDjpLoop d =
@@ -753,7 +738,6 @@ theorem realizes_partSetup : Realizes .exact
   realize [realizes_buildUndirCSR, realizes_allocPool, realizes_fillConstProg]
   all_goals
     obtain ⟨h16, hin_lt, hfit_csr, hedges, hfit_pool, hfit_buf, h2n, hm⟩ := h
-    have hfront := hmem.frontier_fits
     have hrt : partRankThreshold = 8 := rfl
     let s₁ := (Memory.spec 0).clientState s (buildUndirCSR ⟨d.n, d.m, d.edgeBase⟩)
     let s₂ := (Memory.spec 0).clientState s₁ (allocPool (2 * d.m) (4 * d.m))

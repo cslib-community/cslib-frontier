@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimVar
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Sequential Elimination Loop (`elimOrderLoop`)
@@ -154,19 +154,18 @@ private theorem elimOrderStep_spec {w : ℕ} (env : ElimLoopEnv) {R M SW W B x :
   obtain ⟨hvp_val, hvp_pres, hvp_fr, hvp_es, hvp_cost⟩ := hvp
   unfold elimOrderStep
   dsimp only
-  refine ⟨validHistory_read_bind hrd_lt ?_, ?_⟩
-  · rw [hm_x]
-    exact validHistory_bind_step hvp_val (validHistory_pure w _ _)
+  refine ⟨?_, ?_⟩
+  · valid_prog
+    simpa only [hm_x] using hvp_val
   rw [clientState_bind_read, clientResult_bind_read, hm_x, StateTransitionSpec.clientState_bind,
     StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_pure,
-    StateTransitionSpec.clientResult_pure, memoryCost_bind', memoryCost_read, clientState_read,
-    clientResult_read, hm_x, memoryCost_bind', memoryCost_pure]
+    StateTransitionSpec.clientResult_pure]
   refine ⟨hvp_pres, hvp_fr, rfl, ⟨wellFormed_clientState hwf hvp_val, ?_, hvp_es,
     (length_elimVar_live_le env.dom x es).trans hM,
     (length_elimVar_remaining_le env.dom x es).trans hR,
     scope_elimVar_le_of_le env.dom x es hSW hW.1 hW_SW, hW.2,
     (Nat.mul_le_mul_left _ (stateCap_elimVar_le env.dom x es)).trans hcap₁,
-    hfit.of_le (by rw [Nat.add_one_mul]; omega)⟩, by omega⟩
+    hfit.of_le (by rw [Nat.add_one_mul]; omega)⟩, by prog_cost [hm_x]⟩
   simpa only [Nat.add_assoc] using hord_tail.mono_frontier hvp_pres
 
 private theorem elimOrderLoop_aux {w : ℕ} (env : ElimLoopEnv) {R M SW W B : ℕ}

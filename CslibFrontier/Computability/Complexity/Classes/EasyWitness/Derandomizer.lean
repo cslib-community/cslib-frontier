@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The derandomizing language of the easy-witness lemma
@@ -155,34 +154,29 @@ private theorem computableInPolyTime_take {α : Type} {input : α ↪ List Bool}
     rw [List.take_eq_take_min, min_comm]
   rw [heq]
   exact ComputableInPolyTime.bitsTakeWithInput hl
-    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hl) hm)
+    (ComputableInPolyTime.binary_min_unary' (by polytime) hm)
 
 /-- The length of a certificate is computable in polynomial time, in binary, when the domain is,
 the proof length is (in binary) and the number of table bits is (in unary). -/
 theorem computableInPolyTime_certLength (hok : ComputableInPolyTime A.domain encBits encBool)
     (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (hb : ComputableInPolyTime A.tableBits encBits encUnary) :
-    ComputableInPolyTime A.certLength encBits encNat :=
-  ComputableInPolyTime.ite' hok
-    (ComputableInPolyTime.binary_add' hp (ComputableInPolyTime.binary_two_pow.comp hb))
-    (ComputableInPolyTime.const 0)
+    ComputableInPolyTime A.certLength encBits encNat := by
+  have _ := ComputableInPolyTime.binary_two_pow.comp hb
+  polytime [certLength]
 
 /-- **The table in a certificate is computable in polynomial time** when the proof length is, in
 binary. -/
 theorem computableInPolyTime_table (hp : ComputableInPolyTime A.proofLen encBits encNat) :
     ComputableInPolyTime (fun a : List Bool × List Bool => A.table a.1 a.2) encWordCert
       encBits := by
-  have hc : ComputableInPolyTime (fun a : List Bool × List Bool => a.2) encWordCert encBits :=
-    ComputableInPolyTime.snd _ _
-  have h := ComputableInPolyTime.bitsDropWithInput hc
-    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hc)
-      (hp.comp (ComputableInPolyTime.fst _ _)))
   have heq : (fun a : List Bool × List Bool => A.table a.1 a.2) =
       fun a => a.2.drop (min a.2.length (A.proofLen a.1)) := by
     funext a
     rw [table, List.drop_eq_drop_min, min_comm]
   rw [heq]
-  exact h
+  exact ComputableInPolyTime.bitsDropWithInput (by polytime)
+    (ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime))
 
 /-- **Arthur's test is computable in polynomial time** in the word, the certificate and the coin
 string, when the proof length is (in binary) and the test is. -/
@@ -192,14 +186,11 @@ theorem computableInPolyTime_arthurOnCert (hp : ComputableInPolyTime A.proofLen 
     ComputableInPolyTime
       (fun a : (List Bool × List Bool) × List Bool => A.arthurOnCert a.1.1 a.1.2 a.2)
       (encProd encWordCert encBits) encBool := by
-  have hw : ComputableInPolyTime (fun a : (List Bool × List Bool) × List Bool => a.1.1)
-      (encProd encWordCert encBits) encBits :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hc : ComputableInPolyTime (fun a : (List Bool × List Bool) × List Bool => a.1.2)
-      (encProd encWordCert encBits) encBits :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-  exact htest.comp (hw.prod ((computableInPolyTime_take hc (hp.comp hw)).prod
-    (ComputableInPolyTime.snd _ _)))
+  have _ := computableInPolyTime_take (input := encProd encWordCert encBits)
+    (l := fun a : (List Bool × List Bool) × List Bool => a.1.2)
+    (m := fun a => A.proofLen a.1.1) (by polytime) (by polytime)
+  exact htest.comp (g := fun a : (List Bool × List Bool) × List Bool =>
+    (a.1.1, a.1.2.take (A.proofLen a.1.1), a.2)) (by polytime)
 
 /-- **The check against a verifier.** If the check of a table is a verifier `V` on the instance
 `undelimit w` and the first `ℓ (undelimit w)` bits of the table, with `ℓ` computable in polynomial
@@ -217,7 +208,7 @@ theorem exists_computableInO_check {ℓ : List Bool → ℕ} {V : List Bool × L
         (fun a => SG a + S (undelimit a.1, (A.table a.1 a.2).take (ℓ (undelimit a.1)))) ∧
       ∀ a, TG a ≤ C * ((encWordCert a).length + 1) ^ d := by
   have hx : ComputableInPolyTime (fun a : List Bool × List Bool => undelimit a.1) encWordCert
-      encBits := ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
+      encBits := by polytime
   have htake' := computableInPolyTime_take (A.computableInPolyTime_table hp) (hℓ.comp hx)
   obtain ⟨TG, SG, hTG, -, hGO⟩ := (hx.prod htake').exists_computableInO
   obtain ⟨C, d, hTGle⟩ := hTG.exists_le
@@ -253,18 +244,16 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
       ∀ w c : List Bool, T (w, c) ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
         if A.domain w = true then Tc (w, c) + Cs * 2 ^ (Ds * A.seedBits w) *
           ((encWordCert (w, c)).length + 1) ^ Ds else 0 := by
-  have hw : ComputableInPolyTime (fun a : List Bool × List Bool => a.1) encWordCert encBits :=
-    ComputableInPolyTime.fst _ _
-  obtain ⟨TO, SO, hTO, -, hOO⟩ := (hok.comp hw).exists_computableInO
+  obtain ⟨TO, SO, hTO, -, hOO⟩ := (by polytime : ComputableInPolyTime
+      (fun a : List Bool × List Bool => A.domain a.1) encWordCert encBool).exists_computableInO
   obtain ⟨CO, dO, hTOle⟩ := hTO.exists_le
-  have h0 : ComputableInPolyTime (fun _ : List Bool × List Bool => false) encWordCert encBool :=
-    ComputableInPolyTime.const false
-  obtain ⟨T0, S0, hT0, -, h0O⟩ := h0.exists_computableInO
+  obtain ⟨T0, S0, hT0, -, h0O⟩ := (by polytime : ComputableInPolyTime
+      (fun _ : List Bool × List Bool => false) encWordCert encBool).exists_computableInO
   obtain ⟨C0, d0, hT0le⟩ := hT0.exists_le
   obtain ⟨Cs, Ds, hSD⟩ := exists_computableInO_seedDecider (α := List Bool × List Bool)
     (enc := encWordCert) (V := Function.uncurry (Function.uncurry A.arthurOnCert))
     (gen := Function.uncurry A.generator) (seed := fun a => A.seedBits a.1) gen' harthur hgen
-    hgen' (hseed.comp hw)
+    hgen' (by polytime)
   have hIte := ComputableInO.ite (ComputableInO.ite hOO hcheck h0O) hSD h0O
   have hacc : (fun a : List Bool × List Bool => A.accepts a.1 a.2) = fun a =>
       if (if A.domain a.1 = true then A.check a.1 (A.table a.1 a.2) else false) = true then
@@ -278,7 +267,6 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
   refine ⟨_, _, CO + 2 * C0, max dO d0, Cs, Ds, hIte, fun w c => ?_⟩
   have h3 := hTOle (w, c)
   have h4 := hT0le (w, c)
-  simp only [Function.comp_apply]
   generalize hX : (encWordCert (w, c)).length + 1 = X at h3 h4 ⊢
   have hX1 : 1 ≤ X := by omega
   have h1 : CO * X ^ dO ≤ CO * X ^ max dO d0 :=

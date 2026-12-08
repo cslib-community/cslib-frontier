@@ -11,12 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Uniform
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 import CslibFrontier.Computability.Complexity.Classes.QMA.NP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Bounded-error quantum polynomial time relative to a language oracle
@@ -171,16 +167,7 @@ private theorem decodeQueryWord_eq_foldl_reverse (q : List Bool) :
 private theorem computableInPolyTime_decodeQueryStep :
     ComputableInPolyTime (fun p : Option (List Bool) × Bool => decodeQueryStep p.1 p.2)
       (encProd (encOption encBits) encBool) (encOption encBits) := by
-  unfold decodeQueryStep
-  exact ComputableInPolyTime.optionElimWithInput
-    (ComputableInPolyTime.fst (encOption encBits) encBool)
-    ((ComputableInPolyTime.snd (encOption encBits) encBool).ite
-      ((ComputableInPolyTime.optionSome encBits).comp (.const [])) (.const none))
-    ((ComputableInPolyTime.optionSome encBits).comp
-      (ComputableInPolyTime.bitsCons
-        ((ComputableInPolyTime.snd (encOption encBits) encBool).comp
-          (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _)))
+  polytime [decodeQueryStep]
 
 private theorem length_encOption_decodeQueryStep (st : Option (List Bool)) (b : Bool) :
     (encOption encBits (decodeQueryStep st b)).length ≤ (encOption encBits st).length + 1 := by
@@ -201,22 +188,7 @@ private theorem length_encOption_decodeQueryStep (st : Option (List Bool)) (b : 
     (ha : ComputableInPolyTime a encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun c => encodeQueryWord (a c) (w c)) encIn encBits := by
-  have hlt : ComputableInPolyTime (fun c => decide ((w c).length < a c)) encIn encBool :=
-    ComputableInPolyTime.unary_lt.comp
-      ((ComputableInPolyTime.length_bits.comp hw).prod ha)
-  have hpad : ComputableInPolyTime
-      (fun c => List.replicate (a c - 1 - (w c).length) false) encIn encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.unary_sub'
-        (ComputableInPolyTime.unary_sub' ha (.const 1))
-        (ComputableInPolyTime.length_bits.comp hw))
-  have hyes : ComputableInPolyTime
-      (fun c => w c ++ true :: List.replicate (a c - 1 - (w c).length) false) encIn encBits :=
-    ComputableInPolyTime.bitsAppend hw (ComputableInPolyTime.bitsCons (.const true) hpad)
-  have hno : ComputableInPolyTime (fun c => List.replicate (a c) false) encIn encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp ha
-  unfold encodeQueryWord
-  exact ComputableInPolyTime.ite_decide hlt hyes hno
+  polytime [encodeQueryWord]
 
 /-! ### Coherent language-oracle table and execution -/
 
@@ -420,6 +392,61 @@ private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ
     ← F.languageRun_eq,
     measureProb_eval_not (F.width_zero_pos x.length) _ (F.norm_languageRun A x)]
 
+private theorem ofBQP_computableInPolyTime_description (F : UniformCircuitFamily) :
+    ComputableInPolyTime
+      (fun s : OracleInputSize =>
+        ({ width := 2 * s.securityParameter + 1 + F.width s.classicalInputLength
+           queryWidth := 0
+           responseWidth := 0
+           quantumInputWidth := 0
+           outputWidth := 1
+           instructions :=
+             ((F.gates s.classicalInputLength).map (GateCode.shift (2 * s.securityParameter + 1)) ++
+               GateCode.swapCodes (2 * s.securityParameter + 1)).map fun g => .gate (false, g) } :
+          OracleCircuitDescription))
+      encOracleInputSize encOracleCircuitDescription := by
+  open scoped OracleInputSize OracleCircuitDescription in
+  have hw := F.computableInPolyTime_width
+  have hg := F.computableInPolyTime_gates
+  have hshift : ComputableInPolyTime
+      (fun s : OracleInputSize =>
+        (F.gates s.classicalInputLength).map (GateCode.shift (2 * s.securityParameter + 1)))
+      encOracleInputSize (encList encGateCode) := by
+    have hshiftDef (o : ℕ) :
+        GateCode.shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
+    simp only [hshiftDef]
+    fun_prop
+  have hswap : ComputableInPolyTime
+      (fun s : OracleInputSize => GateCode.swapCodes (2 * s.securityParameter + 1))
+      encOracleInputSize (encList encGateCode) := by
+    unfold GateCode.swapCodes GateCode.swapWireCodes
+    fun_prop
+  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
+      encGateCode encPhaseGateCode := by
+    unfold encPhaseGateCode
+    fun_prop
+  fun_prop
+
+private theorem ofBQP_wellFormed (F : UniformCircuitFamily) (n ℓ : ℕ) :
+    ({ width := 2 * n + 1 + F.width ℓ
+       queryWidth := 0
+       responseWidth := 0
+       quantumInputWidth := 0
+       outputWidth := 1
+       instructions :=
+         ((F.gates ℓ).map (GateCode.shift (2 * n + 1)) ++
+           GateCode.swapCodes (2 * n + 1)).map fun g => .gate (false, g) } :
+      OracleCircuitDescription).WellFormed ⟨n, ℓ⟩ := by
+  have hle := F.le_width ℓ
+  have hpos := F.width_pos ℓ
+  refine ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, fun inst hinst => ?_⟩
+  dsimp only at hinst ⊢
+  obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hinst
+  rcases List.mem_append.mp hg with hg | hg
+  · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+    exact (F.wellFormed ℓ g₀ hg₀).shift (by omega)
+  · exact (GateCode.isClassical_swapCodes (by omega) (by omega) g hg).2
+
 /-- Embed an ordinary `UniformCircuitFamily` into `UniformOracleCircuitFamily` by running its
 gates on the shifted input block `2 * n + 1 .. 2 * n + F.width ℓ` and swapping the output wire
 into qubit `0`. -/
@@ -433,38 +460,8 @@ into qubit `0`. -/
       instructions :=
         ((F.gates ℓ).map (GateCode.shift (2 * n + 1)) ++
           GateCode.swapCodes (2 * n + 1)).map fun g => .gate (false, g) }
-  computableInPolyTime_description := by
-    open scoped OracleInputSize OracleCircuitDescription in
-    have hw := F.computableInPolyTime_width
-    have hg := F.computableInPolyTime_gates
-    have hshift : ComputableInPolyTime
-        (fun s : OracleInputSize =>
-          (F.gates s.classicalInputLength).map (GateCode.shift (2 * s.securityParameter + 1)))
-        encOracleInputSize (encList encGateCode) := by
-      have hshiftDef (o : ℕ) :
-          GateCode.shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
-      simp only [hshiftDef]
-      fun_prop
-    have hswap : ComputableInPolyTime
-        (fun s : OracleInputSize => GateCode.swapCodes (2 * s.securityParameter + 1))
-        encOracleInputSize (encList encGateCode) := by
-      unfold GateCode.swapCodes GateCode.swapWireCodes
-      fun_prop
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    fun_prop
-  wellFormed n ℓ := by
-    have hle := F.le_width ℓ
-    have hpos := F.width_pos ℓ
-    refine ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, fun inst hinst => ?_⟩
-    dsimp only at hinst ⊢
-    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hinst
-    rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-      exact (F.wellFormed ℓ g₀ hg₀).shift (by omega)
-    · exact (GateCode.isClassical_swapCodes (by omega) (by omega) g hg).2
+  computableInPolyTime_description := by exact ofBQP_computableInPolyTime_description F
+  wellFormed n ℓ := by exact ofBQP_wellFormed F n ℓ
 
 @[simp] theorem languageAcceptProb_ofBQP (F : UniformCircuitFamily) (A : Set (List Bool))
     (x : List Bool) : (ofBQP F).languageAcceptProb A x = F.acceptProb x := by
@@ -617,6 +614,68 @@ private theorem eval_toCircuit_false (a b m : ℕ) (codes : OracleCircuit) (ψ :
         exact ih ψ
       · exact ih ψ
 
+private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTime_width
+    (F : UniformOracleCircuitFamily) :
+    ComputableInPolyTime (fun ℓ : ℕ => (F.description 0 ℓ).width) encUnary encUnary := by
+  open scoped OracleInputSize OracleCircuitDescription in
+  have _ : ComputableInPolyTime (fun ℓ : ℕ => F.description 0 ℓ)
+      encUnary encOracleCircuitDescription :=
+    F.computableInPolyTime_description.comp (g := fun ℓ => OracleInputSize.mk 0 ℓ) (by polytime)
+  polytime
+
+private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTime_gates
+    (F : UniformOracleCircuitFamily) :
+    ComputableInPolyTime
+      (fun ℓ : ℕ => (shiftInputRightCodes ℓ).map (false, ·) ++
+        dropOracleQueries (F.description 0 ℓ).instructions)
+      encUnary (encList encPhaseGateCode) := by
+  open scoped OracleInputSize OracleCircuitDescription in
+  have _ : ComputableInPolyTime (fun ℓ : ℕ => F.description 0 ℓ)
+      encUnary encOracleCircuitDescription :=
+    F.computableInPolyTime_description.comp (g := fun ℓ => OracleInputSize.mk 0 ℓ) (by polytime)
+  have _ := computableInPolyTime_shiftInputRightCodes
+  have _ : ComputableInPolyTime (fun g : GateCode => (false, g))
+      encGateCode encPhaseGateCode := by polytime [encPhaseGateCode]
+  have hopt : ComputableInPolyTime
+      (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
+      encOracleGateCode (encOption encPhaseGateCode) :=
+    ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
+  have _ : ComputableInPolyTime
+      (fun g : OracleGateCode => match g with | .gate c => [c] | .query => [])
+      encOracleGateCode (encList encPhaseGateCode) :=
+    (by polytime : ComputableInPolyTime
+      (fun g : OracleGateCode =>
+        (match g with | .gate c => some c | .query => none).elim
+          ([] : List PhaseGateCode) (fun c => [c]))
+      encOracleGateCode (encList encPhaseGateCode)).of_enc_eq fun g => by cases g <;> rfl
+  polytime [dropOracleQueries]
+
+private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_le_width
+    (F : UniformOracleCircuitFamily) (ℓ : ℕ) : ℓ ≤ (F.description 0 ℓ).width := by
+  have h := (F.wellFormed 0 ℓ).input_le
+  change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h
+  omega
+
+private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_wellFormed
+    (F : UniformOracleCircuitFamily) (ℓ : ℕ) (c : PhaseGateCode)
+    (hc : c ∈ (shiftInputRightCodes ℓ).map (false, ·) ++
+      dropOracleQueries (F.description 0 ℓ).instructions) :
+    PhaseGateCode.WellFormed (F.description 0 ℓ).width c := by
+  rcases List.mem_append.mp hc with hc | hc
+  · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hc
+    have hle : ℓ + 1 ≤ (F.description 0 ℓ).width := by
+      have h := (F.wellFormed 0 ℓ).input_le
+      change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤
+        (F.description 0 ℓ).width at h
+      omega
+    exact (isClassical_shiftInputRightCodes hle g hg).2
+  · obtain ⟨inst, hinst, hmem⟩ := List.mem_flatMap.mp hc
+    cases inst with
+    | gate c' =>
+      rw [List.mem_singleton.mp hmem]
+      exact (F.wellFormed 0 ℓ).instructions (.gate c') hinst
+    | query => simp at hmem
+
 /-- Convert a `UniformOracleCircuitFamily` run against the empty oracle into an ordinary
 `UniformPhaseCircuitFamily`. -/
 private def UniformOracleCircuitFamily.toPhaseFamilyEmpty
@@ -624,63 +683,11 @@ private def UniformOracleCircuitFamily.toPhaseFamilyEmpty
   width ℓ := (F.description 0 ℓ).width
   gates ℓ := (shiftInputRightCodes ℓ).map (false, ·) ++
     dropOracleQueries (F.description 0 ℓ).instructions
-  computableInPolyTime_width := by
-    open scoped OracleInputSize OracleCircuitDescription in
-    have hd := F.computableInPolyTime_description
-    have hin : ComputableInPolyTime (fun ℓ : ℕ => OracleInputSize.mk 0 ℓ)
-        encUnary encOracleInputSize := by fun_prop
-    exact (by fun_prop : ComputableInPolyTime OracleCircuitDescription.width
-      encOracleCircuitDescription encUnary).comp (hd.comp hin)
-  computableInPolyTime_gates := by
-    open scoped OracleInputSize OracleCircuitDescription in
-    have hd := F.computableInPolyTime_description
-    have hin : ComputableInPolyTime (fun ℓ : ℕ => OracleInputSize.mk 0 ℓ)
-        encUnary encOracleInputSize := by fun_prop
-    have hinst : ComputableInPolyTime (fun ℓ : ℕ => (F.description 0 ℓ).instructions)
-        encUnary (encList encOracleGateCode) :=
-      (by fun_prop : ComputableInPolyTime OracleCircuitDescription.instructions
-        encOracleCircuitDescription (encList encOracleGateCode)).comp (hd.comp hin)
-    have hshift := computableInPolyTime_shiftInputRightCodes
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hopt : ComputableInPolyTime
-        (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
-        encOracleGateCode (encOption encPhaseGateCode) :=
-      ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
-    have hstep : ComputableInPolyTime
-        (fun g : OracleGateCode =>
-          (match g with | .gate c => some c | .query => none).elim
-            ([] : List PhaseGateCode) (fun c => [c]))
-        encOracleGateCode (encList encPhaseGateCode) :=
-      ComputableInPolyTime.optionElimWithInput hopt (.const []) (by fun_prop)
-    have hstep' : ComputableInPolyTime
-        (fun g : OracleGateCode => match g with | .gate c => [c] | .query => [])
-        encOracleGateCode (encList encPhaseGateCode) :=
-      hstep.of_enc_eq fun g => by cases g <;> rfl
-    unfold dropOracleQueries
-    fun_prop
-  le_width ℓ := by
-    have h := (F.wellFormed 0 ℓ).input_le
-    change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h
-    omega
+  computableInPolyTime_width := F.toPhaseFamilyEmpty_computableInPolyTime_width
+  computableInPolyTime_gates := F.toPhaseFamilyEmpty_computableInPolyTime_gates
+  le_width := F.toPhaseFamilyEmpty_le_width
   width_pos ℓ := F.width_zero_pos ℓ
-  wellFormed ℓ c hc := by
-    rcases List.mem_append.mp hc with hc | hc
-    · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hc
-      have hle : ℓ + 1 ≤ (F.description 0 ℓ).width := by
-        have h := (F.wellFormed 0 ℓ).input_le
-        change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤
-          (F.description 0 ℓ).width at h
-        omega
-      exact (isClassical_shiftInputRightCodes hle g hg).2
-    · obtain ⟨inst, hinst, hmem⟩ := List.mem_flatMap.mp hc
-      cases inst with
-      | gate c' =>
-        rw [List.mem_singleton.mp hmem]
-        exact (F.wellFormed 0 ℓ).instructions (.gate c') hinst
-      | query => simp at hmem
+  wellFormed := F.toPhaseFamilyEmpty_wellFormed
 
 private theorem UniformOracleCircuitFamily.acceptProb_realify_toPhaseFamilyEmpty
     (F : UniformOracleCircuitFamily) (x : List Bool) :

@@ -762,7 +762,7 @@ theorem countP_range_valid_lt {n : ℕ} {valid : ℕ → Bool}
 
 /-- Construct the canonical `DyadicSpine` for `mStar < mHi ≤ 2 ^ r`. -/
 @[expose] def mkDyadicSpine (r mStar mHi : ℕ) (hm1 : mStar < mHi) (hm2 : mHi ≤ 2 ^ r) :
-    DyadicSpine r mStar mHi := by
+    DyadicSpine r mStar mHi :=
   let exps := dyadicExps r mStar
   let pref : ℕ → ℕ := fun j => sumTwoPow (exps.take j)
   have hsum_all : sumTwoPow exps = mStar := sumTwoPow_dyadicExps r mStar (by omega)
@@ -779,42 +779,35 @@ theorem countP_range_valid_lt {n : ℕ} {valid : ℕ → Bool}
   have hs_le : s ≤ exps.length := by
     simpa only [List.length_range] using
       List.countP_le_length (p := valid) (l := List.range exps.length)
-  refine
-    { len := s
-      exp := fun j => exps[j.val]'(by omega)
-      pref := pref
-      exp_lt := fun j => mem_dyadicExps_lt (List.getElem_mem _)
-      pref_zero := by simp [pref, sumTwoPow]
-      pref_succ := fun j => dyadicExps_pref_succ r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
-      dvd_pref := fun j => dyadicExps_dvd_pref r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
-      mHi_le_sibling := fun j => by
-        have hv := countP_range_valid_lt hvalid_down j.isLt
-        dsimp only [valid] at hv
-        rw [dite_eq_left (by omega : j.val < exps.length), decide_eq_true_eq] at hv
-        exact hv
-      pref_end_le := by
-        have htake : exps = exps.take s ++ exps.drop s := (List.take_append_drop s exps).symm
-        have hsum : mStar = pref s + sumTwoPow (exps.drop s) := by
-          conv_lhs => rw [← hsum_all, htake]
-          rw [sumTwoPow_append]
-        omega
-      pref_end_eq_of_succ := fun hsucc => by
-        have hall_valid : ∀ j ∈ List.range exps.length, valid j = true := by
-          intro j hj
-          rw [List.mem_range] at hj
-          have hlast : valid (exps.length - 1) = true := by
-            dsimp only [valid]
-            rw [dite_eq_left (by omega : exps.length - 1 < exps.length), decide_eq_true_eq]
-            have h1 : exps.length - 1 + 1 = exps.length := by omega
-            rw [h1, show pref exps.length = mStar by simp [pref, hsum_all], hsucc]
-            have : 1 ≤ 2 ^ exps[exps.length - 1]'(by omega) := Nat.one_le_two_pow
-            omega
-          exact hvalid_down j (exps.length - 1) (by omega) hlast
-        have hs_eq : s = exps.length := by
-          have := List.countP_eq_length.mpr hall_valid
-          simpa only [List.length_range] using this
-        rw [hs_eq]
-        simp only [pref, List.take_length, hsum_all] }
+  { len := s
+    exp := fun j => exps[j.val]'(by omega)
+    pref := pref
+    exp_lt := fun j => mem_dyadicExps_lt (List.getElem_mem _)
+    pref_zero := by simp [pref, sumTwoPow]
+    pref_succ := fun j => dyadicExps_pref_succ r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
+    dvd_pref := fun j => dyadicExps_dvd_pref r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
+    mHi_le_sibling := fun j => by
+      have hv := countP_range_valid_lt hvalid_down j.isLt
+      simpa only [valid, show j.val < exps.length by omega, ↓reduceDIte, decide_eq_true_eq] using hv
+    pref_end_le := Nat.le.intro (by
+      rw [← sumTwoPow_append, List.take_append_drop, hsum_all] :
+        pref s + sumTwoPow (exps.drop s) = mStar)
+    pref_end_eq_of_succ := fun hsucc => by
+      have hall_valid : ∀ j ∈ List.range exps.length, valid j = true := by
+        intro j hj
+        rw [List.mem_range] at hj
+        have hlast : valid (exps.length - 1) = true := by
+          dsimp only [valid]
+          rw [dite_eq_left (by omega : exps.length - 1 < exps.length), decide_eq_true_eq]
+          have h1 : exps.length - 1 + 1 = exps.length := by omega
+          rw [h1, show pref exps.length = mStar by simp [pref, hsum_all], hsucc]
+          have : 1 ≤ 2 ^ exps[exps.length - 1]'(by omega) := Nat.one_le_two_pow
+          omega
+        exact hvalid_down j (exps.length - 1) (by omega) hlast
+      have hs_eq : s = exps.length := by
+        simpa only [List.length_range] using List.countP_eq_length.mpr hall_valid
+      rw [hs_eq]
+      simp only [pref, List.take_length, hsum_all] }
 
 /-- Sibling-split expectation along spine block `j`: for any `F` depending on the `j`-th block
 `[pref j, pref (j + 1))` and `H` depending on `[pref (j + 1), mHi)`, the expectation under `T`

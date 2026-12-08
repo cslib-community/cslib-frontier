@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.List.GetD
 
@@ -70,7 +71,9 @@ theorem argumentPositions_nodup (F : CSP Rel V) : (argumentPositions F).Nodup :=
   obtain rfl : j = l := Fin.ext (congrArg Prod.snd hab)
   rfl
 
-private theorem getElem_argumentPositions (o : F.Occurrence) :
+/-- Indexing `argumentPositions` at an occurrence's edge index recovers its constraint and
+argument positions. -/
+theorem getElem_argumentPositions (o : F.Occurrence) :
     (argumentPositions F)[incidenceEdgeIndex o]'(by
       simpa only [argumentPositions, List.length_map, incidenceGraph_edges]
         using incidenceEdgeIndex_lt o) = (o.1.val, o.2.val) := by
@@ -189,13 +192,13 @@ any fixed relation and variable encodings, including binary natural variable nam
 theorem polyBounded_rotationCertificateBound (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) :
     PolyBounded (fun F : CSP Rel V => (encCSP encRel encV F).length)
-      (fun F => 10 * ((encGraph (incidenceGraph F)).length + 1) ^ 2) :=
-  (PolyBounded.const 10).mul
-    (((computableInPolyTime_incidenceGraph encRel encV).polyBounded_length.add
-      (PolyBounded.const 1)).pow 2)
+      (fun F => 10 * ((encGraph (incidenceGraph F)).length + 1) ^ 2) := by
+  growth_poly [computableInPolyTime_incidenceGraph encRel encV]
 
 omit [DecidableEq V] in
-private theorem argumentPositions_polyTime (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
+/-- Computing the list of `(constraint, argument)` position pairs of all occurrences is
+polynomial-time in unary coordinates. -/
+theorem argumentPositions_polyTime (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (argumentPositions (Rel := Rel) (V := V)) (encCSP encRel encV)
       (encList (encProd encUnary encUnary)) := by
   unfold argumentPositions

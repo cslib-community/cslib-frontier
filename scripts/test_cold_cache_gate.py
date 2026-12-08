@@ -176,5 +176,59 @@ class DeadlineTests(unittest.TestCase):
         self.assertLessEqual(5 * 60 + elapsed + gate.COLD_BUILD + gate.MARGIN, 180 * 60)
 
 
+class HardeningTests(unittest.TestCase):
+    def test_snapshot_exists_url_encodes_prefix(self):
+        captured = []
+
+        def fake_gh(endpoint):
+            captured.append(endpoint)
+            return {"total_count": 1}
+
+        prefix = "lake-0&per_page=100#frag+a b/c%20"
+        with mock.patch.object(gate, "gh", side_effect=fake_gh):
+            self.assertTrue(gate.snapshot_exists("owner/repo", prefix))
+        self.assertEqual(
+            captured,
+            [
+                "repos/owner/repo/actions/caches?ref=refs/heads/main&per_page=1"
+                "&key=lake-0%26per_page%3D100%23frag%2Ba%20b%2Fc%2520"
+            ],
+        )
+
+    def test_main_exits_zero_when_required_env_vars_are_missing(self):
+        cases = (
+            {},
+            {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_EVENT_NAME": "pull_request"},
+            {"LAKE_KEY_PREFIX": "lake-0", "GITHUB_EVENT_NAME": "pull_request"},
+            {"GITHUB_REPOSITORY": "owner/repo", "LAKE_KEY_PREFIX": "lake-0"},
+            {
+                "GITHUB_REPOSITORY": "owner/repo",
+                "LAKE_KEY_PREFIX": "lake-0",
+                "GITHUB_EVENT_NAME": "merge_group",
+            },
+            {
+                "GITHUB_REPOSITORY": "   ",
+                "LAKE_KEY_PREFIX": "lake-0",
+                "GITHUB_EVENT_NAME": "pull_request",
+            },
+        )
+        for env in cases:
+            with self.subTest(env=env), \
+                    mock.patch.dict(gate.os.environ, env, clear=True), \
+                    mock.patch.object(gate, "gate", side_effect=AssertionError("must not probe")), \
+                    mock.patch("builtins.print") as mock_print:
+                self.assertEqual(gate.main(), 0)
+                self.assertTrue(any("missing environment variable" in str(call)
+                                    for call in mock_print.call_args_list))
+
+    def test_merge_group_deadline_rejects_empty_or_non_numeric_run_id(self):
+        for bad_run_id in ("", "../123", "abc"):
+            with self.subTest(run_id=bad_run_id), \
+                    mock.patch.object(gate, "gh", side_effect=AssertionError("must not call gh")), \
+                    mock.patch.object(gate.time, "monotonic", lambda: 1000), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(gate.deadline("owner/repo", "merge_group", bad_run_id), 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

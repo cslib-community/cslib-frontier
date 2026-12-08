@@ -323,8 +323,7 @@ theorem exists_rectangleBias {K : ℕ} {b : ℝ} (hb : 0 < b)
         exp (-(2 * K)) := by
       refine (mul_le_mul_of_nonneg_right (two_pow_le_exp _) (exp_pos _).le).trans ?_
       rw [← exp_add, exp_le_exp]
-      push_cast
-      nlinarith [mul_le_mul_of_nonneg_left hk₁' (by positivity : (0 : ℝ) ≤ b ^ 2 * k₂),
+      cast_nlinarith [mul_le_mul_of_nonneg_left hk₁' (by positivity : (0 : ℝ) ≤ b ^ 2 * k₂),
         mul_le_mul_of_nonneg_left hk₂' (by positivity : (0 : ℝ) ≤ b ^ 2 * k₁),
         mul_le_mul_of_nonneg_right hK (by positivity : (0 : ℝ) ≤ k₁),
         mul_le_mul_of_nonneg_right hK (by positivity : (0 : ℝ) ≤ k₂)]

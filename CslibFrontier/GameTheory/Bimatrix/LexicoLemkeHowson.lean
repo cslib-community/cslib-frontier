@@ -14,6 +14,7 @@ public import Mathlib.Data.Matrix.ColumnRowPartitioned
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import CslibFrontier.GameTheory.Bimatrix.RationalVertex
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Rat.Cast.Order
@@ -389,20 +390,11 @@ label `l ∉ basisP ∪ basisQ` (with `l ≠ k`). -/
 private theorem existsUnique_notMem_union_of_not_cl {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     {k : Fin m ⊕ Fin n} {u : LexNode A B k} (hncl : ¬ u.IsCompletelyLabeled) :
     u.basisP ∩ u.basisQ = {k} ∧ ∃! l : Fin m ⊕ Fin n, l ∉ u.basisP ∧ l ∉ u.basisQ := by
-  have hne : (u.basisP ∩ u.basisQ).Nonempty := Finset.not_disjoint_iff_nonempty_inter.1 hncl
   have hinter : u.basisP ∩ u.basisQ = {k} := by
-    obtain ⟨x, hx⟩ := hne
-    have hxk : x = k := Finset.mem_singleton.1 (u.almostCL hx)
-    subst hxk
-    exact Finset.Subset.antisymm u.almostCL (Finset.singleton_subset_iff.2 hx)
-  have hcardU : (u.basisP ∪ u.basisQ).card + 1 = m + n := by
-    have h := Finset.card_union_add_card_inter u.basisP u.basisQ
-    rw [lexNode_card_basisP, lexNode_card_basisQ, hinter, Finset.card_singleton] at h
-    omega
+    finset_card [u.almostCL, LexNode.IsCompletelyLabeled]
   have hcardSdiff : (Finset.univ \ (u.basisP ∪ u.basisQ)).card = 1 := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_sum,
-      Fintype.card_fin, Fintype.card_fin]
-    omega
+    finset_card [lexNode_card_basisP u, lexNode_card_basisQ u,
+      (by simp : Fintype.card (Fin m ⊕ Fin n) = m + n)]
   obtain ⟨l, hl⟩ := Finset.card_eq_one.1 hcardSdiff
   refine ⟨hinter, l, ?_, ?_⟩
   · have hmem : l ∈ Finset.univ \ (u.basisP ∪ u.basisQ) := hl ▸ Finset.mem_singleton_self l

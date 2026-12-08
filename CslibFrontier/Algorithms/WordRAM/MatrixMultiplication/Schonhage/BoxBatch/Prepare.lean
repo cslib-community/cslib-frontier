@@ -25,6 +25,10 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] originalAddressBound valueBase recordBase directoryBase queryBase
+  BoxQuery.directoryBase preparationTime BoxQuery.preparationTime outputBase stackBase
+  BoxQuery.stackCapacity
+
 /-- Keep every original wanted code before the shared geometry allocation. -/
 @[expose] def relocateDirectory : Code .standard registers := ram[
   BoxTable.Reg.directory ← BoxTable.Reg.directory + BoxQuery.Reg.query ]
@@ -79,11 +83,8 @@ theorem exec_prepare {w L m t N A B : ℕ} (hmL : m ≤ L) (x : Data registers)
   have hS := Nat.mul_le_mul_right (10 ^ L) (by omega : m - t + 1 ≤ L + 1)
   have hcurFit : Fits (w + 2)
       (100 * (L + N + valueBase L m t N + (boxes L m t).card + (L + 1) * 10 ^ L + 64)) :=
-    haddr.of_le (by
-      unfold originalAddressBound valueBase recordBase directoryBase queryBase
-      omega)
-  have hfReloc : Fits (w + 2) (BoxQuery.directoryBase L + N) :=
-    haddr.of_le (by unfold BoxQuery.directoryBase originalAddressBound; omega)
+    haddr.of_le (by wram_omega)
+  have hfReloc : Fits (w + 2) (BoxQuery.directoryBase L + N) := haddr.of_le (by wram_omega)
   have htable : GenericRAM.Signed.Fits w (A + B + 10 ^ L * (A * B) : ℕ) :=
     hmag.of_natAbs_le (by
       simpa only [← Int.natCast_add, ← Int.natCast_mul, ← Int.natCast_pow,
@@ -91,7 +92,7 @@ theorem exec_prepare {w L m t N A B : ℕ} (hmL : m ≤ L) (x : Data registers)
   refine WP.exists_execWithin ?_
   unfold prepare
   wram_call (BoxQuery.exec_loadInput (L := L) (m := m) (t := t) (Q := N) x hL hm ht hN
-    (haddr.of_le (by unfold originalAddressBound; omega)))
+    (haddr.of_le (by wram_omega)))
     with u ⟨uL, um, ut, uN, uA, uB, uD, uμ⟩
   have hreloc : ∃ v, ExecWithin (w + 2) relocateDirectory u v 1 ∧
       v = u.set BoxTable.Reg.directory (BoxQuery.directoryBase L + N) := by
@@ -102,9 +103,8 @@ theorem exec_prepare {w L m t N A B : ℕ} (hmL : m ≤ L) (x : Data registers)
     (fun τ => a (Encoding.leafIndex τ)) (fun τ => b (Encoding.leafIndex τ))
     (fun τ => ha _) (fun τ => hb _)
     (by wram_simp [uL]) (by wram_simp [um]) (by wram_simp [ut])
-    (by wram_simp; unfold directoryBase queryBase BoxQuery.directoryBase; omega)
-    (by wram_simp [uA]) (by wram_simp [uB])
-    (by unfold directoryBase queryBase; omega) (by unfold directoryBase queryBase; omega)
+    (by wram_simp; wram_omega) (by wram_simp [uA]) (by wram_simp [uB])
+    (by wram_omega) (by wram_omega)
     (fun i => by simpa only [Data.set_mem, uμ, BoxTable.leafIndex_leafAt] using hleft i)
     (fun i => by simpa only [Data.set_mem, uμ, BoxTable.leafIndex_leafAt] using hright i)
     (haddr.of_le (constructor_address_le L m t N hmL)) htable)
@@ -112,26 +112,24 @@ theorem exec_prepare {w L m t N A B : ℕ} (hmL : m ≤ L) (x : Data registers)
   have zN : z.regs BoxQuery.Reg.query = N := by regs_frame
   have zV' : z.regs BoxTable.Reg.values = valueBase L m t N := zV
   wram_exec [initializeCursors, zB, zT, zN, zL, zV', zK]
-  refine ⟨by unfold preparationTime BoxQuery.preparationTime; omega,
+  refine ⟨by wram_omega,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame, by regs_frame, by regs_frame, ?_, ?_, ?_, ?_, ?_⟩
-  · wram_simp; unfold queryBase; omega
-  · wram_simp; unfold queryBase; omega
-  · wram_simp; unfold outputBase stackBase BoxQuery.stackCapacity; omega
+    by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+    by wram_simp; wram_omega, by wram_simp; wram_omega, by wram_simp; wram_omega, ?_, ?_⟩
   · constructor
     · intro i
       wram_simp
-      rw [zframe _ (by unfold directoryBase queryBase; have := i.isLt; omega)]
+      rw [zframe _ (by wram_omega [i.isLt])]
       simpa only [Data.set_mem, uμ, BoxTable.leafIndex_leafAt] using hleft i
     · intro i
       wram_simp
-      rw [zframe _ (by unfold directoryBase queryBase; have := i.isLt; omega)]
+      rw [zframe _ (by wram_omega [i.isLt])]
       simpa only [Data.set_mem, uμ, BoxTable.leafIndex_leafAt] using hright i
     · intro s hs; wram_simp; exact zdir s hs
     · intro s hs hv; wram_simp; exact zvalues s hs hv
   · intro p hp'
     wram_simp
-    rw [zframe p (by unfold stackBase valueBase recordBase at hp'; omega)]
+    rw [zframe p (by wram_omega)]
     exact congrFun uμ p
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch

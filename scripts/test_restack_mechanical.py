@@ -38,7 +38,7 @@ LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\
 # import.
 SCRIPTS = ("check_restack.py", "resolve_bib_conflict.py", "resolve_aggregate_conflict.py",
            "aggregate_order.py", "resolve_sources_conflict.py", "sources_format.py",
-           "check_hygiene.py", "proof_lengths.py", "upstream.py")
+           "check_hygiene.py", "proof_lengths.py", "upstream.py", "ci/select_guide.py")
 # `manual/sources.md` before its conversion to one sentence per line.
 SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one. Alpha two. Alpha three.\n'
 
@@ -394,6 +394,31 @@ class RestackMechanicalTests(unittest.TestCase):
         push.assert_called_once()
         self.assertEqual(push.call_args.args[1:4],
                          ("git@github.com:alice/fork.git", "feature", approved))
+
+    def test_abbreviated_approved_head_resolves_in_fresh_clone(self) -> None:
+        approved = self.aggregate_conflict()
+        fresh = self.tmp / "fresh"
+        subprocess.run(["git", "clone", "-q", "--no-local", "--single-branch", "--branch", "main",
+                        str(self.origin), str(fresh)], check=True)
+        probe = subprocess.run(["git", "-C", str(fresh), "rev-parse", "--verify", "--quiet",
+                                f"{approved[:12]}^{{commit}}"], capture_output=True)
+        self.assertNotEqual(probe.returncode, 0)
+        info = {"number": 7, "state": "OPEN", "baseRefName": "main", "headRefName": "feature",
+                "headRefOid": approved, "isCrossRepository": False}
+        output = io.StringIO()
+        with mock.patch.object(restack_mechanical, "pr_info", return_value=info), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            code = restack_mechanical.main(["7", "--approved-head", approved[:12],
+                                            "--repo", str(fresh), "--push"])
+        out = output.getvalue()
+        self.assertEqual(code, 0, out)
+        new = self.remote()
+        self.assertNotEqual(new, approved)
+        self.assertEqual(self.git("rev-parse", f"{new}^1", f"{new}^2", root=fresh).split(),
+                         [approved, self.remote("refs/heads/main")])
+        self.assertEqual(self.git("show", f"{new}:CslibFrontier.lean", root=fresh),
+                         aggregate("Ant", "Bee", "Bees", "Cap", "Emu").rstrip("\n"))
+        self.assertEqual(self.git("worktree", "list", root=fresh).count("\n"), 0)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")

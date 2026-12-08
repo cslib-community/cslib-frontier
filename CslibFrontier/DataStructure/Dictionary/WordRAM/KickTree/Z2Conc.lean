@@ -16,6 +16,7 @@ import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -81,6 +82,8 @@ index. -/
 /-- Intra-facility Zone-2 sub-bucket bit-width `10 * Dynamic.logLogFactor n_max + 2`. -/
 @[expose] def z2SubBits (n_max : ℕ) : ℕ :=
   10 * Dynamic.logLogFactor n_max + 2
+
+attribute [local wram_arith] z2BucketBits z2SubBits bktCapKick
 
 /-- Static cell count `bktTableCells (bktCapKick n_max + 1)` per Zone-2 bucket table. -/
 @[expose] def z2TableCells (n_max : ℕ) : ℕ :=
@@ -148,10 +151,7 @@ theorem numZ2Buckets_le_two_mul {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
   have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
   have h640 := bCharWhp_ge_mul_ell hth
   have hell := sixtyFive_le_logLogFactor hth
-  have hbits : z2BucketBits n_max ≤ Nat.log 2 n_max := by
-    unfold SuccinctWhp.bCharWhp at h640
-    unfold z2BucketBits
-    omega
+  have hbits : z2BucketBits n_max ≤ Nat.log 2 n_max := by wram_omega
   calc numZ2Buckets n_max ≤ 2 ^ Nat.log 2 n_max := Nat.pow_le_pow_right two_pos hbits
     _ ≤ n_max := Nat.pow_log_le_self 2 hn0
     _ ≤ 2 * n_max := by omega
@@ -159,9 +159,7 @@ theorem numZ2Buckets_le_two_mul {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
 /-- Above `kickThreshold c`, `SuccinctWhp.bWhp n_max + z2SubBits n_max = z2BucketBits n_max`. -/
 theorem facBits_add_z2SubBits_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     SuccinctWhp.bWhp n_max + z2SubBits n_max = z2BucketBits n_max := by
-  have h640 := bCharWhp_ge_mul_ell hth
-  unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp z2SubBits z2BucketBits at *
-  omega
+  wram_omega [bCharWhp_ge_mul_ell hth]
 
 private theorem pow_six_le_two_pow : ∀ n : ℕ, 30 ≤ n → n ^ 6 ≤ 2 ^ n := by
   intro n hn
@@ -202,13 +200,9 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
   have hcells_le : z2TableCells n_max ≤ 4000 * ell ^ 3 :=
     calc z2TableCells n_max ≤ 32 * (bktCapKick n_max + 1) ^ 3 :=
-          (bktTableCells_bounds (by
-            unfold bktCapKick
-            omega)).2
+          (bktTableCells_bounds (by wram_omega)).2
       _ ≤ 32 * (5 * ell) ^ 3 :=
-          Nat.mul_le_mul_left 32 (Nat.pow_le_pow_left (by
-            unfold bktCapKick
-            omega) 3)
+          Nat.mul_le_mul_left 32 (Nat.pow_le_pow_left (by wram_omega) 3)
       _ = 4000 * ell ^ 3 := by ring
   have htail : 4 * (z2TableCells n_max * (Nat.log 2 n_max + 2)) ≤ L ^ 2 := by
     have hell65 : 65 ≤ ell := hell
@@ -240,47 +234,9 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
 /-- `encodeKey` is independent of any seed coordinate `24 ≤ j.val`. -/
 theorem encodeKey_update_eq {c U n_max : ℕ} {j : Fin 32} (h24 : 24 ≤ j.val)
     (θ : KickSeedPrefix c U n_max 32) (s : SingleKickSeed c U n_max) (u : Fin U) :
-    encodeKey c U n_max (Function.update θ j s) u = encodeKey c U n_max θ u := by
-  have hsingle (i : Fin 32) (hi : i.val < 24) (salt xWord sOut : ℕ) :
-      evalSingleSeed c U n_max i (Function.update θ j s) salt xWord sOut =
-        evalSingleSeed c U n_max i θ salt xWord sOut := by
-    have hij : i ≠ j := fun h => by
-      have hv := congrArg Fin.val h
-      omega
-    unfold evalSingleSeed
-    rw [Function.update_of_ne hij]
-  have hfac (x : ℕ) :
-      evalFacSeed c U n_max (Function.update θ j s) x = evalFacSeed c U n_max θ x := by
-    have h0j : (0 : Fin 32) ≠ j := fun h => by
-      have hv := congrArg Fin.val h
-      omega
-    unfold evalFacSeed
-    rw [Function.update_of_ne h0j]
-  have hnr (pfx : ℕ) :
-      intraNREquiv c U n_max (Function.update θ j s) pfx = intraNREquiv c U n_max θ pfx := by
-    unfold intraNREquiv
-    refine congrArg (nrComposedEquiv (cubbyExp n_max) 7) (funext fun r => ?_)
-    have hr := r.isLt
-    have hmk : ∀ a b : NRBlockFuncs (cubbyExp n_max),
-        a.f₀ = b.f₀ → a.f₁ = b.f₁ → a.f₂ = b.f₂ → a = b := by
-      rintro ⟨_, _, _⟩ ⟨_, _, _⟩ h0 h1 h2
-      cases h0
-      cases h1
-      cases h2
-      rfl
-    refine hmk _ _
-      (funext fun lo => Fin.ext (hsingle ⟨3 + 3 * r.val, by omega⟩ (by
-        dsimp only
-        omega) 0 _ _))
-      (funext fun hi => Fin.ext (hsingle ⟨3 + 3 * r.val + 1, by omega⟩ (by
-        dsimp only
-        omega) 0 _ _))
-      (funext fun lo => Fin.ext (hsingle ⟨3 + 3 * r.val + 2, by omega⟩ (by
-        dsimp only
-        omega) 0 _ _))
-  unfold encodeKey
-  dsimp only
-  simp only [hfac, hsingle 1 (by decide), hsingle 2 (by decide), hnr]
+    encodeKey c U n_max (Function.update θ j s) u = encodeKey c U n_max θ u :=
+  encodeKey_congr_seeds24 (Function.update θ j s) θ
+    (fun idx hi => Function.update_of_ne (Fin.ne_of_val_ne (by omega)) s θ) u
 
 /-- `GoodTop` predicate at seed coordinate `idx : Fin 32` for `KickSeedPrefix c U n_max 32`. -/
 @[expose] def GoodSeedAt {c U n_max : ℕ} (idx : Fin 32)
@@ -702,9 +658,7 @@ theorem z2_seed_bits_cond {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
   have h640 := bCharWhp_ge_mul_ell hth
   have hs3 : 3 < 2 ^ SuccinctWhp.bCharWhp n_max :=
     lt_of_lt_of_le (by decide : 3 < 2 ^ 4) (Nat.pow_le_pow_right two_pos (by omega))
-  have hsub_le_b : z2SubBits n_max ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold z2SubBits
-    omega
+  have hsub_le_b : z2SubBits n_max ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   exact ⟨hs3, hsub_le_b⟩
 
 private def maskSaltedSeed24 {c U n_max : ℕ} (s24 : SingleKickSeed c U n_max)
@@ -889,9 +843,7 @@ private theorem z2CubeSumTrunc_budget_nat {c n_max : ℕ} (hth : kickThreshold c
     have hr_sq := z2CapKick_le_slabScale_sq hth
     have h640 := bCharWhp_ge_mul_ell hth
     have hL6_F : (slabScale n_max) ^ 6 ≤ F := by
-      have hbw : 6 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bWhp n_max := by
-        unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp at *
-        omega
+      have hbw : 6 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bWhp n_max := by wram_omega
       exact (Nat.pow_le_pow_right two_pos hbw).trans_eq' (by
         simp [slabScale, ← Nat.pow_mul, Nat.mul_comm _ 6])
     calc 320 * mConc c n_max * rCap ^ 2
@@ -1142,17 +1094,6 @@ private theorem z2CubeSumTrunc_mem_bad24 {c U n_max : ℕ} (hth : kickThreshold 
   rw [← hcard]
   simp only [hcap, and_true]
 
-private theorem z2_mConc_scale_le_kIndep {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    2 * mConc c n_max * (4 * (slabScale n_max) ^ 10) ≤ kIndepKick n_max := by
-  have h8 := mConc_scaled_le_slabScale_sq hth (k := 8) (by decide)
-  have hL12 : (slabScale n_max) ^ 12 ≤ kIndepKick n_max :=
-    Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  calc 2 * mConc c n_max * (4 * (slabScale n_max) ^ 10)
-      = (8 * mConc c n_max) * (slabScale n_max) ^ 10 := by ring
-    _ ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 10 := Nat.mul_le_mul_right _ h8
-    _ = (slabScale n_max) ^ 12 := by ring
-    _ ≤ kIndepKick n_max := hL12
-
 private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U)) (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
     (hinv24 : ∀ θ s, Z2Of (Function.update θ 24 s) = Z2Of θ) :
@@ -1165,7 +1106,9 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
-  refine toOuterMeasure_kickSeed_of_bot_dens_le hth (z2_mConc_scale_le_kIndep hth) hsub_le_b 24
+  refine toOuterMeasure_kickSeed_of_bot_dens_le hth
+    (mConc_mul_scale_pow_le_kIndepKick hth (a := 4) (p := 10) (by decide) (by decide))
+    hsub_le_b 24
     (fun (_ : Unit) => ⟨3, hs3⟩) (fun _ _ _ => rfl) _ fun θ₀ => ?_
   by_cases hfac : ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10

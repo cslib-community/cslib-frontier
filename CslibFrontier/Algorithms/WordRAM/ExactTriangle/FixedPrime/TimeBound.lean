@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Bounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -116,12 +117,8 @@ theorem timeBound_le {k n g p : ℕ} (hn : 0 < n) (values : List ℤ) (mem : ℕ
     (card_instanceIndices_le (fun u v : Fin n => V (pairIndex (u, v))) hD hDn hg hp)
     (Nat.cast_nonneg extra : (0 : ℝ) ≤ extra)
   have hprod := products_time_le hn V mem hD hg hp hN
-  have hcast := (Nat.cast_le (α := ℝ)).mpr hterms
-  dsimp only [I, qs] at hcast hprod
-  push_cast at hcast hprod
   dsimp only [timeBound]
-  dsimp only [I, V, extra] at hcast hextra hprod hprep ⊢
-  push_cast at hcast hextra hprod ⊢
-  linarith only [hcast, hextra, hprod, hprep]
+  dsimp only [I, V, extra, qs] at hterms hextra hprod hprep ⊢
+  cast_linarith only [hterms, hextra, hprod, hprep]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.FixedPrime

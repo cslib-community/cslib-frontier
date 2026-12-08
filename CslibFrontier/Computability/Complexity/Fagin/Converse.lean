@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.Fagin.Verifier
 public import CslibFrontier.Computability.Complexity.Fagin.Power
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
 import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # NP classes are existential second-order definable (Fagin's theorem)
@@ -143,17 +144,13 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
     (fun n => 2 * n + 1 + p.eval n + 1 + t₀ (2 * n + 1 + p.eval n)) (by fun_prop)
   refine ⟨k, hk, har, v.npPowerSentence tm, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
-  rw [v.realize_npPowerSentence tm ha (by rw [length_delimit]; omega),
+  rw [v.realize_npPowerSentence tm ha (by enc_len at hB ⊢),
     hV.exists_strictVerifier_eq_true_iff]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
-  · have hlen_pair : (encProd encStructure encBits (a, w)).length =
-        2 * (encStructure a).length + 1 + p.eval (encStructure a).length := by
-      rw [encProd_apply, List.length_append, encBits_apply, length_delimit,
-        length_eq_of_strictVerifier_eq_true hw]
-    obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
-      (show t₀ (encProd encStructure encBits (a, w)).length ≤ a.1 ^ k - 1 by rw [hlen_pair]; omega)
+  · obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
+      (show t₀ _ ≤ a.1 ^ k - 1 by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢)
     simp only [encProd_apply, encBits_apply, hw, encBool_apply] at hhalt hout
-    exact ⟨w.length, by rw [length_delimit, length_eq_of_strictVerifier_eq_true hw]; omega,
+    exact ⟨w.length, by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢,
       CookLevin.tableau_satisfiable_iff.2 ⟨w, rfl, hhalt, hout⟩⟩
   · obtain ⟨w, -, hhalt, hout⟩ := CookLevin.tableau_satisfiable_iff.1 hsat
     have hcomp := (htm (a, w)).1

@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Straight-line VOLEitH ROM bridges to `AnonymousToken`
@@ -164,10 +165,7 @@ theorem bind_tsum_add_voleithKSBound_toNNReal {Keys : Type}
           rw [tsum_add]
       _ = _ := by
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hprob_le
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hnn
-  exact hnn
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hprob_le
 
 /-- Evaluating `runState` against `voleithMemoizeProg` equals `runWith voleithMemoize`. -/
 private theorem eval_runState_voleithMemoizeProg {d sdLen comLen rowLen : ℕ}

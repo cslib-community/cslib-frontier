@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The decisional composite residuosity assumption
@@ -186,23 +186,17 @@ private theorem computableInPolyTime_dcrTotientTest {α : Type} {enc : α ↪ Li
     (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => dcrTotientTest (N x) (y x) (a x) (b x)) enc encBool := by
-  unfold dcrTotientTest
-  have hN_pos : ∀ x, 0 < (if N x = 0 then 1 else N x ^ 2) := fun x => by
-    split_ifs with h0
-    · omega
-    · exact pow_pos (Nat.pos_of_ne_zero h0) 2
-  have hN2 : ComputableInPolyTime (fun x => if N x = 0 then 1 else N x ^ 2) enc encNat := by
-    simp only [sq]
-    fun_prop
-  have hpow : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => y x ^ ((a x - 1) * (b x - 1)) % (if N x = 0 then 1 else N x ^ 2)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) hN2 hN_pos
-  have hcheck : ∀ {r : α → ℕ}, ComputableInPolyTime r enc encNat →
-      ComputableInPolyTime
-        (fun x => decide (1 < a x ∧ 1 < b x ∧ a x * b x = N x ∧ r x = 1)) enc encBool := by
-    intro r hr
-    fun_prop
-  exact hcheck hpow
+    ComputableInPolyTime.binary_powMod hy (by fun_prop)
+      (by
+        simp only [sq]
+        fun_prop)
+      fun x => by
+        split_ifs with h0
+        · omega
+        · exact pow_pos (Nat.pos_of_ne_zero h0) 2
+  realize_ppt [dcrTotientTest]
 
 /-- `factorToDCR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
@@ -210,12 +204,8 @@ theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool
       (fun input => factorToDCR F input.1 input.2) := by
-  unfold factorToDCR
-  have htest := @computableInPolyTime_dcrTotientTest
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
+  have _ := @computableInPolyTime_dcrTotientTest
+  realize_ppt [factorToDCR]
 
 /-- `powSelfHom N b` has order dividing `φ(N)`. -/
 theorem powSelfHom_pow_totient (N : ℕ) [NeZero N] (b : (ZMod N)ˣ) :

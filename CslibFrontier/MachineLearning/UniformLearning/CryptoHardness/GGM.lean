@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
 import Cslib.Crypto.Primitives.PRG.Basic
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Nonuniform subexponential-generator steps toward cryptographic hardness of learning
@@ -204,9 +205,8 @@ theorem exists_eventually_not_learns_of_isSubexponentiallySecure
   filter_upwards [h (c + 4), hsmall, eventually_ge_atTop 4] with n hn hn' hn4 Ω A μ q S hA hq hS hL
   have hb := hn A μ _ ε δ q _ hA.hasCircuitTests (testSize_le hn4 hq hS) hL (fun _ hf => hf) hε hδ
   have hq' : (q : ℝ) / 2 ^ (n + 1) ≤ 1 / 4 := by
-    have : (2 * q : ℝ) ≤ 2 ^ n := by exact_mod_cast hq
     rw [div_le_iff₀ (by positivity), pow_succ]
-    linarith
+    cast_linarith
   have hpow : ((2 : ℝ) ^ ((c + 4) * n))⁻¹ ≤ ((2 : ℝ) ^ n)⁻¹ :=
     inv_anti₀ (by positivity) (pow_le_pow_right₀ one_le_two (Nat.le_mul_of_pos_left n (by omega)))
   linarith

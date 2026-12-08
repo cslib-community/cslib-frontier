@@ -225,18 +225,18 @@ theorem map_val_entry_child_inr [DecidableEq V] {T : Type} {ev : T → List Bool
       {e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
         (N.tgt e) = g} → Bool) :
     ψ (val c.p c.fl (VertexDesc.entry ev
-        (.inr (c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd))
+        (.inr ⟨c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd⟩)
         (cs.map y))) =
       ((cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').child β g).tensor
         (.inr q) y := by
   subst ha hi ht' hnb
   have key := VertexDesc.map_val_entry_inr ev
-    (c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd) (cs.map y)
+    ⟨c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd⟩ (cs.map y)
     ψ hp κ hL hia htiles ht hti hti' fun _ hx => by
       obtain ⟨e, -, rfl⟩ := List.mem_map.mp hx
       exact hslot _
-  have hgoal : ψ (val c.p c.fl (VertexDesc.entry ev (.inr (c, cs.map fun e => (e.isLeft,
-    slot (Sum.elim Subtype.val Subtype.val e)), βd)) (cs.map y))) = _ := key
+  have hgoal : ψ (val c.p c.fl (VertexDesc.entry ev (.inr ⟨c, cs.map fun e => (e.isLeft,
+    slot (Sum.elim Subtype.val Subtype.val e)), βd⟩) (cs.map y))) = _ := key
   rw [hgoal]
   dsimp only
   obtain ⟨hrows, hrows'⟩ := nodup_and_mem_filterMap_val

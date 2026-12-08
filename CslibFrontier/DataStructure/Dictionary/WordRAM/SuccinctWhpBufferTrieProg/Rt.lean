@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Flat `BufRt` Descriptor, `BufRt.Valid`, `BufEpFrame`, and Admissibility Preconditions
@@ -48,6 +49,8 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] maxTrieNodesWhp trieChildEntriesWhp
 
 /-- Flat 14-word scalar runtime parameter descriptor for an epoch character-trie buffer. -/
 structure BufRt where
@@ -97,9 +100,9 @@ variable (rt : BufRt)
 /-- Entry count `maxNodes * powBChar` of the child-pointer array. -/
 abbrev childEntries := rt.maxNodes * rt.powBChar
 /-- Entry count `6 * maxNodes` of the per-node metadata array. -/
-abbrev metaEntries := 6 * rt.maxNodes
+@[local wram_arith] abbrev metaEntries := 6 * rt.maxNodes
 /-- Entry count `6 * qEp + 6` of the item-log and dirty-buckets array. -/
-abbrev itemsEntries := 6 * rt.qEp + 6
+@[local wram_arith] abbrev itemsEntries := 6 * rt.qEp + 6
 
 /-- Packed read of child `(u, ch)`. -/
 abbrev rdChild (m : ℕ → ℕ) (u ch : ℕ) :=
@@ -124,7 +127,8 @@ abbrev seg (off N : ℕ) : Set ℕ :=
 /-- Disjoint union of all words owned by `rt`. -/
 @[expose] def ownedSet : Set ℕ := rt.hdrSet ∪ rt.childSet ∪ rt.metaSet ∪ rt.itemsSet
 /-- Exclusive upper bound of the buffer layout in memory. -/
-@[expose] def endAddr := rt.base + rt.offItems + packedWords rt.itemsEntries rt.gBits rt.w
+@[expose, local wram_arith] def endAddr :=
+  rt.base + rt.offItems + packedWords rt.itemsEntries rt.gBits rt.w
 /-- All owned addresses lie below frontier `fr`. -/
 @[expose] def inFrontier (fr : ℕ) := rt.endAddr ≤ fr
 
@@ -163,8 +167,7 @@ structure Valid (wM : ℕ) : Prop where
 
 theorem items_seg_le_end :
     rt.base + rt.offItems + packedWords rt.itemsEntries rt.gBits rt.w ≤ rt.endAddr := by
-  unfold endAddr
-  omega
+  wram_omega
 
 namespace Valid
 
@@ -197,16 +200,13 @@ theorem four_le_w (hv : rt.Valid wM) : 4 ≤ wM := by
       rw [hwe] at this
       exact this
     have : 2 ≤ rt.endAddr := by
-      unfold endAddr
       have := hv.hdisjCM
       have := hv.hdisjMI
-      omega
+      wram_omega
     omega
   have hitem_div : 2 ≤ (rt.itemsEntries * rt.gBits + rt.w - 1) / rt.w := by
     have hnum : 6 ≤ rt.itemsEntries * rt.gBits := by
-      have h6 : 6 ≤ rt.itemsEntries := by
-        dsimp only [itemsEntries]
-        omega
+      have h6 : 6 ≤ rt.itemsEntries := by wram_omega
       exact h6.trans (Nat.le_mul_of_pos_right _ hg1)
     have hrw : rt.w ≤ 3 := hv.hwEq ▸ hw3
     exact (Nat.le_div_iff_mul_le hw_pos).mpr (by omega)
@@ -218,10 +218,9 @@ theorem four_le_w (hv : rt.Valid wM) : 4 ≤ wM := by
     unfold packedWords
     exact Nat.add_le_add_right hitem_div 2
   have h10 : 10 ≤ rt.endAddr := by
-    unfold endAddr
     have := hv.hdisjCM
     have := hv.hdisjMI
-    omega
+    wram_omega
   have hpow : 2 ^ wM ≤ 8 := Nat.pow_le_pow_right (by decide) hw3
   have hfit : rt.endAddr < 2 ^ wM := hv.hfitEnd
   exact absurd (h10.trans_lt (hfit.trans_le hpow)) (by decide)
@@ -276,46 +275,36 @@ private theorem fits_mul_le_end (hv : rt.Valid wM) {k N : ℕ} (entries : ℕ)
     exact hv.hfitEnd.of_le (hdiv.trans hent_le)
 
 theorem hdrNA_lt_end (hv : rt.Valid wM) : rt.base + rt.hdrNA < rt.endAddr := by
-  unfold endAddr
   have := hv.hhdrNA
   have := hv.hdisjCM
   have := hv.hdisjMI
-  omega
+  wram_omega
 
 theorem hdrIA_lt_end (hv : rt.Valid wM) : rt.base + rt.hdrIA < rt.endAddr := by
-  unfold endAddr
   have := hv.hhdrIA
   have := hv.hdisjCM
   have := hv.hdisjMI
-  omega
+  wram_omega
 
 theorem child_seg_le_end (hv : rt.Valid wM) :
     rt.base + rt.offChild + packedWords rt.childEntries rt.gBits rt.w ≤ rt.endAddr := by
-  unfold endAddr
   have := hv.hdisjCM
   have := hv.hdisjMI
-  omega
+  wram_omega
 
 theorem meta_seg_le_end (hv : rt.Valid wM) :
     rt.base + rt.offMeta + packedWords rt.metaEntries rt.gBits rt.w ≤ rt.endAddr := by
-  unfold endAddr
   have := hv.hdisjMI
-  omega
+  wram_omega
 
 theorem fits_four_maxNodes (hv : rt.Valid wM) : Fits wM (4 * rt.maxNodes) :=
-  hv.fits_mul_le_end rt.metaEntries (by decide) hv.hmaxNodesCap
-    (by
-      dsimp only [metaEntries]
-      omega)
+  hv.fits_mul_le_end rt.metaEntries (by decide) hv.hmaxNodesCap (by wram_omega)
     (by
       have := hv.meta_seg_le_end
       omega)
 
 theorem fits_three_qEp (hv : rt.Valid wM) : Fits wM (3 * rt.qEp) :=
-  hv.fits_mul_le_end rt.itemsEntries (by decide) hv.hqEpCap
-    (by
-      dsimp only [itemsEntries]
-      omega)
+  hv.fits_mul_le_end rt.itemsEntries (by decide) hv.hqEpCap (by wram_omega)
     (by
       have := rt.items_seg_le_end
       omega)
@@ -524,9 +513,7 @@ theorem mkBufRt_valid {c U V w₀ n_max w base ep : ℕ}
   dsimp only [trieChildEntriesWhp] at hch
   have hfit_end : Fits w (mkBufRt c U V w n_max base ep).endAddr :=
     henv.fits_largeSpace.of_le (mkBufRt_endAddr_le hep)
-  have hmn_pos : 1 ≤ maxTrieNodesWhp c n_max := by
-    unfold maxTrieNodesWhp
-    omega
+  have hmn_pos : 1 ≤ maxTrieNodesWhp c n_max := by wram_omega
   rcases hep with rfl | rfl <;>
     refine ⟨rfl, hgk, hbc_le, rfl, rfl, hmn_pos,
       hmt_lt.trans hpow_g, hq_lt.trans hpow_g, henv.fits_of_le_n_max htc_n, ?_, ?_, ?_, ?_, ?_,
@@ -586,9 +573,8 @@ theorem bufEpFrame_of_rwConfined {c U V w n_max base ep : ℕ} {α : Type}
   refine ⟨fun a h1 h2 h3 h4 h5 => hnot a ?_, fun idx hlo hhi => ?_⟩
   · unfold BufRt.ownedSet BufRt.hdrSet BufRt.childSet BufRt.metaSet BufRt.itemsSet BufRt.seg
     simp only [Set.mem_union, Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico]
-    dsimp only [mkBufRt, trieChildEntriesWhp] at h1 h2 h3 h4 h5
-    dsimp only [rt, mkBufRt, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries]
-    omega
+    dsimp only [rt, mkBufRt, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries] at *
+    wram_omega
   · rcases hep with rfl | rfl
     · exact htail idx hlo hhi
     · have hch := largeOffsetChain c U V w n_max

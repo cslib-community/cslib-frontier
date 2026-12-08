@@ -82,6 +82,22 @@ example {f g : ℕ → ℕ} (_hp : PolynomiallyBounded (fun n => f n + g n))
     Negligible fun n => 3 * ((f n + g n : ℕ) : ℝ≥0)⁻¹ := by
   negligible
 
+/-- Pointwise maxima of negligible bounds (including composite game leaves) close directly and
+through `negligible using`. -/
+example {g₁ g₂ : ℕ → Game} {f : ℕ → ℝ≥0}
+    (hadv : Negligible fun n => Game.advantage (g₁ n) (g₂ n)) (hδ : Negligible δ)
+    (hle : ∀ n, f n ≤ max (Game.advantage (g₁ n) (g₂ n)) (δ n)) :
+    Negligible (fun n => max (Game.advantage (g₁ n) (g₂ n)) (δ n)) ∧ Negligible f :=
+  ⟨by negligible, by negligible using hle⟩
+
+/-- Local `let` polynomial hypotheses match inside truncated subtraction `-` and `Nat.choose`. -/
+example {base : ℕ → ℕ} {f : ℕ → ℝ≥0} (hε : Negligible ε) (hQ : PolynomiallyBounded base)
+    (hle : ∀ n, f n ≤ (((base n + (base n - 1)).choose 2 : ℕ) : ℝ≥0) * ε n) : Negligible f := by
+  let budget := base
+  have _ : PolynomiallyBounded budget := hQ
+  have hle' : ∀ n, f n ≤ (((budget n + (budget n - 1)).choose 2 : ℕ) : ℝ≥0) * ε n := hle
+  negligible using hle'
+
 /-! ### Local `let` definitions and unary `ComputableInPolyTime` certificates -/
 
 example (c d : ℕ) (hε : Negligible ε) :

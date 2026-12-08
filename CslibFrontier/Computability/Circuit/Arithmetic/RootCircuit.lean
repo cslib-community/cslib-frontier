@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Roots
@@ -319,14 +320,13 @@ private theorem hasCircuit_coeff_lastVariableEquiv {m s r : ℕ}
         exact (HasCircuit.X v).mono (Nat.zero_le 1)
     exact (hp.aeval _ hsub).mono (by omega)
   · rw [hlag]
-    refine totalDegree_finsetSum_le fun j _ => ?_
-    refine (totalDegree_smul_le _ _).trans ?_
+    total_degree
     refine totalDegree_aeval_le (fun u => ?_) p
     refine Fin.lastCases ?_ (fun v => ?_) u
-    · rw [Fin.lastCases_last, totalDegree_C]
-      exact Nat.zero_le 1
+    · rw [Fin.lastCases_last]
+      total_degree
     · rw [Fin.lastCases_castSucc]
-      exact (totalDegree_X v).le
+      total_degree
 
 private theorem hasCircuit_truncateTotalDegree {m s r : ℕ} {p : MvPolynomial (Fin m) K}
     (hp : HasCircuit p s) (hr : p.totalDegree ≤ r) (d : ℕ) :
@@ -363,7 +363,7 @@ private theorem hasCircuit_derivLast {m s D : ℕ} {Q : MvPolynomial (Fin (m + 1
     refine Fin.lastCases ?_ (fun k => ?_) u
     · dsimp only [addSub]
       rw [Fin.lastCases_last]
-      exact (totalDegree_add _ _).trans (max_le (totalDegree_X _).le (totalDegree_X _).le)
+      total_degree
     · dsimp only [addSub]
       rw [Fin.lastCases_castSucc]
       exact (totalDegree_X _).le
@@ -500,10 +500,8 @@ private theorem hasCircuit_lagrange_sum {K : Type u} [Field K] [CharZero K] {m s
       unfold sPow
       exact Nat.add_le_add_left (Nat.mul_le_mul_right (sG0 m s D + 1) hn_le) 1
     have hpow_deg : (g₀ ^ (n + 1)).totalDegree ≤ rDeg D := by
-      calc (g₀ ^ (n + 1)).totalDegree
-          ≤ (n + 1) * g₀.totalDegree := totalDegree_pow g₀ (n + 1)
-        _ ≤ (2 * (D + 1)) * (D + 1) := Nat.mul_le_mul hn_le hg₀_deg
-        _ = rDeg D := by unfold rDeg; ring
+      total_degree
+      exact (Nat.mul_le_mul_right (D + 1) hn_le).trans_eq (by unfold rDeg; ring)
     have hpow_natDeg : (lastVariableEquiv K m (g₀ ^ (n + 1))).natDegree ≤ rDeg D := by
       rw [natDegree_lastVariableEquiv]
       exact (degreeOf_le_totalDegree _ _).trans hpow_deg
@@ -540,10 +538,7 @@ private theorem exists_hasCircuit_of_root_small {K : Type u} [Field K] [CharZero
     dsimp only [g₀]
     rw [smul_eq_C_mul, map_sub, map_mul, lastVariableEquiv_X_last, lastVariableEquiv_C,
       hq_shift_eq]
-  have hg₀_deg : g₀.totalDegree ≤ D + 1 := by
-    refine (totalDegree_sub _ _).trans (max_le ?_ ?_)
-    · exact (totalDegree_X _).le.trans (Nat.le_add_left 1 D)
-    · exact ((totalDegree_smul_le _ _).trans hq_shift_deg).trans (Nat.le_succ D)
+  have hg₀_deg : g₀.totalDegree ≤ D + 1 := by total_degree
   have hg₀_circ : HasCircuit g₀ (sG0 m s D) := by
     unfold sG0
     exact (hasCircuit_sub (HasCircuit.X (Fin.last m))

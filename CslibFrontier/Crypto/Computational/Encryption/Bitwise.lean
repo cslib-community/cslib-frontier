@@ -18,12 +18,12 @@ import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Data.List.GetD
@@ -536,10 +536,8 @@ theorem eval_game_bitwiseToSingle
           ProbComp.eval
             (game keyGen encrypt (bitwiseToSingleAt valid encrypt maxLen adversary i.val) bit n)
         else PMF.pure false := by
-  simp only [game, gameOn, bitwiseToSingle, pmf_norm, ↓reduceIte]
-  rw [PMF.bind_comm]
-  simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun i => ?_)
+  simp only [game, gameOn, bitwiseToSingle, ProbComp.eval_sampleDyadicIndex, pmf_norm, ↓reduceIte]
+  pmf_swap with i
   by_cases hi : i.val < maxLen n
   · exact (ite_eq_left hi).symm
   · simp only [ite_eq_right hi, bitwiseToSingleAt, decide_eq_false hi, Bool.and_false,

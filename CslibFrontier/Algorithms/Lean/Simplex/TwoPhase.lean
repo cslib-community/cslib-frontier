@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -372,41 +373,12 @@ private theorem embedIndex_natAdd (i : Fin m) :
   Fin.addCases_right i
 
 private theorem embedIndex_ne_x₀ (k : Fin (n + m)) : embedIndex k ≠ x₀Index m n := by
-  induction k using Fin.addCases with
-  | left j =>
-    rw [embedIndex_castAdd]
-    exact fun h => Fin.castSucc_ne_last j (Fin.castAdd_injective (n + 1) m h)
-  | right i =>
-    rw [embedIndex_natAdd]
-    intro h
-    have hval := congrArg Fin.val h
-    simp only [x₀Index, Fin.val_natAdd, Fin.val_castAdd, Fin.val_last] at hval
-    omega
+  induction k using Fin.addCases <;> fin_index [embedIndex_castAdd, embedIndex_natAdd, x₀Index]
 
 private theorem embedIndex_injective : Function.Injective (@embedIndex m n) := by
   intro a b hab
-  induction a using Fin.addCases with
-  | left j₁ =>
-    induction b using Fin.addCases with
-    | left j₂ =>
-      rw [embedIndex_castAdd, embedIndex_castAdd] at hab
-      exact congrArg (Fin.castAdd m)
-        (Fin.castSucc_injective n (Fin.castAdd_injective (n + 1) m hab))
-    | right i₂ =>
-      rw [embedIndex_castAdd, embedIndex_natAdd] at hab
-      have hval := congrArg Fin.val hab
-      simp only [Fin.val_castAdd, Fin.val_castSucc, Fin.val_natAdd] at hval
-      omega
-  | right i₁ =>
-    induction b using Fin.addCases with
-    | left j₂ =>
-      rw [embedIndex_natAdd, embedIndex_castAdd] at hab
-      have hval := congrArg Fin.val hab
-      simp only [Fin.val_castAdd, Fin.val_castSucc, Fin.val_natAdd] at hval
-      omega
-    | right i₂ =>
-      rw [embedIndex_natAdd, embedIndex_natAdd] at hab
-      exact congrArg (Fin.natAdd n) (Fin.natAdd_injective m (n + 1) hab)
+  induction a using Fin.addCases <;> induction b using Fin.addCases <;>
+    fin_index [embedIndex_castAdd, embedIndex_natAdd]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem liftVec_embedIndex (x : Fin (n + m) → K) (k : Fin (n + m)) :

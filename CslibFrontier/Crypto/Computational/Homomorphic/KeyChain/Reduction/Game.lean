@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.Game
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Exact games of the encrypted-link reduction
@@ -124,12 +124,10 @@ theorem eval_linkAdversary (depth capacity : ℕ → ℕ)
         E.keyChainHybridGame n (depth n) width (capacity n) (test n) bit := by
   simp only [pmf_norm, Encryption.game, Encryption.gameOn, ↓reduceIte, linkAdversary, bind_assoc,
     eval_sampleDyadicIndex, keyChainHybridGame]
-  rw [PMF.bind_comm]
-  congr 1 with i : 1
-  rw [PMF.bind_comm]
+  pmf_swap with i
   by_cases hi : i.val < depth n
   · simp only [hi, ↓reduceIte]
-    congr 1 with j : 1
+    pmf_swap with j
     simpa only [Encryption.game, Encryption.gameOn, ↓reduceIte,
       linkAdversaryAt, ProbComp.eval_bind, PMF.monad_pure_eq_pure] using
       E.eval_linkAdversaryAt (fun _ => depth n - i.val - 1) (fun _ => i.val)

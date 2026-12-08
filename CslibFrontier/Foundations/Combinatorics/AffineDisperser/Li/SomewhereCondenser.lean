@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineS
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -225,11 +225,10 @@ private theorem basicCond_rate_algebra {d : ℕ} (hd : 3 ≤ d) {α : ℝ} (hα0
     (ht : t ≤ α / (4 * (d : ℝ)) * k)
     (hexp : (1 + α) * x ≤ y + (d : ℝ) * (M + t - y)) :
     (1 / 2 + α / (8 * (d : ℝ))) * k ≤ M := by
-  have hd_real : (3 : ℝ) ≤ d := by exact_mod_cast hd
-  have hd_pos : (0 : ℝ) < d := by linarith
+  have hd_pos : (0 : ℝ) < d := by cast_linarith
   have h1 : (1 + α) * x + ((d : ℝ) - 1) * y = ((d : ℝ) - 1) * k + (2 + α - (d : ℝ)) * x := by
     rw [← hxy]; ring
-  have hneg : 2 + α - (d : ℝ) ≤ 0 := by linarith
+  have hneg : 2 + α - (d : ℝ) ≤ 0 := by cast_linarith
   have h3 : (2 + α - (d : ℝ)) * (k / 2) ≤ (2 + α - (d : ℝ)) * x := by nlinarith
   have hmul : (d : ℝ) * ((1 / 2 + 4 * (α / (8 * (d : ℝ)))) * k) =
       ((d : ℝ) - 1) * k + (2 + α - (d : ℝ)) * (k / 2) := by field_simp; ring
@@ -418,9 +417,7 @@ private theorem basicCond_subspace_boost {m d : ℕ} (hm : 0 < m) (hd : 3 ≤ d)
     rwa [hmap1]
   push Not at hP2_big
   have ht_lt : (t : ℝ) ≤ α / (4 * (d : ℝ)) * (k : ℝ) := by
-    have hsr_r : (s : ℝ) + (r : ℝ) = k := by exact_mod_cast hsr
-    have hP2_r : (finrank Bool P2 : ℝ) = (r : ℝ) + (t : ℝ) := by exact_mod_cast hP2_dim
-    linarith [show α / (4 * (d : ℝ)) * k = 2 * (α / (8 * (d : ℝ)) * k) by ring]
+    cast_linarith [show α / (4 * (d : ℝ)) * k = 2 * (α / (8 * (d : ℝ)) * k) by ring]
   have hP2_eq : V.map (projRight m) = B ⊔ C := hC_sup.symm.trans (sup_comm C B)
   rcases le_or_gt (2 * s) k with hs_half | hr_half
   · obtain ⟨idx, hidx⟩ := basicCond_subspace_boost_case1 hd hα0 hα1 hT V B C rfl hP2_eq
@@ -454,7 +451,7 @@ theorem isAffineSomewhereCondenser_basicCond {m d : ℕ} (hd : 3 ≤ d) {α δ :
       obtain ⟨V', hV'_le, hV'_dim⟩ :=
         exists_submodule_finrank_eq_bool A.direction m hk_le.le
       have hge' : δ * ((m + m : ℕ) : ℝ) ≤ finrank Bool V' := by
-        rw [hV'_dim]; push_cast; nlinarith [(Nat.cast_nonneg m : (0 : ℝ) ≤ m)]
+        rw [hV'_dim]; cast_nlinarith
       obtain ⟨idx, hidx⟩ := basicCond_subspace_boost hm hd hα0 hα1 hδ0 hδhalf hT V'
         hV'_dim.le hge'
       exact ⟨idx, hidx.trans (by exact_mod_cast Submodule.finrank_mono (Submodule.map_mono hV'_le))⟩

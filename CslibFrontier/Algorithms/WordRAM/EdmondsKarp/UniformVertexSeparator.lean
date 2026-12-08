@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -350,28 +351,14 @@ private theorem sepProg_realizes :
 private theorem memoryCost_sepMain_le (n : ℕ) (s : Memory.State) :
     memoryCost (sepMain n) s ≤ 5200 * (n + 1) ^ 5 := by
   have hv : ∀ (v : ℕ) t, memoryCost (sepVertStep (n, v)) t ≤ 6 := fun _ _ => by
-    unfold sepVertStep
-    refine (memoryCost_read_bind_le (k := 5) fun _ _ =>
-      (memoryCost_read_bind_le (k := 4) fun _ _ =>
-        (memoryCost_read_bind_le (k := 3) fun _ _ =>
-          (memoryCost_write_bind_le (k := 2) fun _ _ =>
-            (memoryCost_write_bind_le (k := 1) fun _ _ => le_refl 1).trans
-              (by omega)).trans (by omega)).trans (by omega)).trans (by omega)).trans (by omega)
+    prog_cost [sepVertStep]
   have hei : ∀ u v t, memoryCost (sepEdgeInner ((n, u), v)) t ≤ 2 := fun _ _ _ => by
-    unfold sepEdgeInner
-    exact memoryCost_read_bind_le fun _ _ => le_refl 1
+    prog_cost [sepEdgeInner]
   have heo : ∀ (u : ℕ) t, memoryCost (sepEdgeOuter (n, u)) t ≤ 1 + 2 * n := fun u t => by
-    unfold sepEdgeOuter
-    refine (memoryCost_read_bind_le (k := 2 * n) fun _ t' => ?_).trans (by omega)
-    have hit := memoryCost_iterate_le_of sepEdgeInner 2 (n, u) (hei u) n 0 t'
-    exact (memoryCost_bind_le (k₂ := 0) hit fun _ _ => le_refl 0).trans (by omega)
+    have hit := memoryCost_iterate_le_of sepEdgeInner 2 (n, u) (hei u) n 0 t
+    prog_cost [sepEdgeOuter, StateTransitionSpec.clientState, runClient_read]
   have hex : ∀ (v : ℕ) t, memoryCost (sepExtractStep (n, v)) t ≤ 5 := fun _ _ => by
-    unfold sepExtractStep
-    refine (memoryCost_read_bind_le (k := 4) fun _ _ =>
-      (memoryCost_read_bind_le (k := 3) fun _ _ =>
-        (memoryCost_read_bind_le (k := 2) fun _ _ =>
-          (memoryCost_write_bind_le (k := 1) fun _ _ => le_refl 1).trans
-            (by omega)).trans (by omega)).trans (by omega)).trans (by omega)
+    prog_cost [sepExtractStep]
   have htot : memoryCost (sepMain n) s ≤
       (sepScratch n + 1) + (sepNodes n * sepNodes n + (6 * n + ((1 + 2 * n) * n +
         (ekCost (sepNodes n) + (5 * n + 0))))) := by
@@ -430,13 +417,10 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
         List.mul_add_lt_sq (by wram_omega) (by wram_omega)
       have h2 : (v + 2) * sepNodes n + (v + n + 2) < sepNodes n * sepNodes n :=
         List.mul_add_lt_sq (by wram_omega) (by wram_omega)
-      iterate 3 refine validHistory_read_bind (by wram_omega [ht.2]) ?_
-      refine validHistory_write_bind (by wram_omega [ht.2])
-        (by split_ifs <;> first | exact fits_zero w | exact hn1fit) ?_
-      refine validHistory_write_bind (by wram_omega [ht.2])
-        (by split_ifs <;> first | exact fits_zero w | exact hn1fit) ?_
-      exact validHistory_write_bind (by wram_omega [ht.2])
-        (by split_ifs <;> first | exact h1fit | exact fits_zero w) (validHistory_pure _ _ _)
+      valid_prog
+      all_goals first
+        | wram_omega [ht.2]
+        | (split_ifs <;> first | exact fits_zero w | exact hn1fit | exact h1fit)
     · rfl
   refine validHistory_bind_step hvert ?_
   set s3 := (Memory.spec 0).clientState s2 (iterate sepVertStep n n 0)
@@ -453,9 +437,10 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
         have h1 : u * n + v < n * n := List.mul_add_lt_sq (by omega) (by omega)
         have h2 : (u + n + 2) * sepNodes n + (v + 2) < sepNodes n * sepNodes n :=
           List.mul_add_lt_sq (by wram_omega) (by wram_omega)
-        refine validHistory_read_bind (by wram_omega [ht'.2]) ?_
-        exact validHistory_write_bind (by wram_omega [ht'.2])
-          (by split_ifs <;> first | exact fits_zero w | exact hn1fit) (validHistory_pure _ _ _)
+        valid_prog
+        all_goals first
+          | wram_omega [ht'.2]
+          | (split_ifs <;> first | exact fits_zero w | exact hn1fit)
       · rfl
     · exact clientResult_sepEdgeOuter _ t
   refine validHistory_bind_step hedge ?_
@@ -472,11 +457,10 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
       ((Memory.spec w).clientHistory s5 (iterate sepExtractStep n n 0)) := by
     refine validHistory_iterate_nat (Inv := SepReady w n) n 0 (fun v hv t ht => ⟨?_, ?_⟩) hs5
     · unfold sepExtractStep
-      iterate 3 refine validHistory_read_bind (by wram_omega [ht.2]) ?_
-      refine validHistory_write_bind (by wram_omega [ht.2])
-        (by split_ifs <;> first | exact h1fit | exact fits_zero w) ?_
-      exact validHistory_write_bind (by wram_omega [ht.2])
-        (by split_ifs <;> first | exact h1fit | exact fits_zero w) (validHistory_pure _ _ _)
+      valid_prog
+      all_goals first
+        | wram_omega [ht.2]
+        | (split_ifs <;> first | exact h1fit | exact fits_zero w)
     · rfl
   exact validHistory_bind_step hex (validHistory_pure _ _ _)
 
@@ -815,11 +799,9 @@ theorem exists_minSeparator_program :
   have hymem : y.mem = st5.mem := by
     rw [← hst_prog]; exact congrArg Memory.State.mem hmem
   have hmc : memoryCost (sepProg ()) st ≤ 5202 * (n + 1) ^ 5 := by
-    unfold sepProg
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, h1]
     have h1p : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
     have := memoryCost_sepMain_le n st
-    omega
+    prog_cost [sepProg, clientResult_read, StateTransitionSpec.clientState, runClient_read, h1]
   have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
   refine ⟨y, steps, (Memory.spec 0).clientResult st (sepProg ()), out, hruns, hhalt, ?_,
     separatorOfCut_nodup_sep Z S,

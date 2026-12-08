@@ -12,8 +12,9 @@ public import CslibFrontier.Probability.Azuma
 public import CslibFrontier.Probability.BennettStep
 public import Mathlib.Data.Fin.Tuple.Take
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -315,12 +316,11 @@ theorem seqProcess_exists_prefix_ge_and_var_le_bennett (step : ∀ t : ℕ, (Fin
     refine ⟨k, hk, ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr ?_)⟩
     have hX' : ε ≤ X k (Fin.take k hk h) - X 0 Fin.elim0 := by linarith
     linarith [mul_le_mul_of_nonneg_left hX' hs, mul_le_mul_of_nonneg_left hV_le hψ_nn]
-  have hm := ENNReal.toReal_mono ENNReal.one_ne_top
-    ((mul_le_mul_left (MeasureTheory.measure_mono hsub) c).trans hville)
-  rw [ENNReal.toReal_one, ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos _).le] at hm
-  refine ((le_div_iff₀ (Real.exp_pos _)).mpr hm).trans_eq ?_
-  rw [one_div, ← Real.exp_neg, ← hexp_eq]
-  exact congrArg Real.exp (by dsimp only [ψ]; ring)
+  have hm := (mul_le_mul_left (MeasureTheory.measure_mono hsub) c).trans hville
+  dsimp only [c] at hm
+  ennreal_to_real at hm
+  rw [← le_div_iff₀ (Real.exp_pos _), one_div, ← Real.exp_neg] at hm
+  exact hm.trans_eq (hexp_eq ▸ congrArg Real.exp (by dsimp only [ψ]; ring))
 
 private theorem le_zero_on_support_of_step_nonpos (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) :
@@ -368,8 +368,7 @@ theorem seqProcess_exists_prefix_ge_and_var_le (step : ∀ t : ℕ, (Fin t → �
       ENNReal.toReal_zero]
     exact (Real.exp_pos _).le
   rcases eq_or_lt_of_le hε with rfl | hε_pos
-  · simpa only [zero_pow two_ne_zero, neg_zero, zero_div, Real.exp_zero, ENNReal.toReal_one] using
-      ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ E)
+  · simpa using toOuterMeasure_toReal_le_one _ E
   · rcases eq_or_lt_of_le hb with rfl | hb_pos
     · refine hzero_of_disj fun h hh ⟨k, hk, hge, _⟩ => ?_
       linarith [le_zero_on_support_of_step_nonpos step X
@@ -449,10 +448,9 @@ theorem seqProcess_bernstein_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
       Real.exp (-ε ^ 2 / (2 * ((∑ k ∈ Finset.range n, vStep k) + b * ε / 3))) := by
   set v := ∑ k ∈ Finset.range n, vStep k
   have hv : 0 ≤ v := Finset.sum_nonneg fun k hk => hvStep k (Finset.mem_range.mp hk)
-  refine (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _) (MeasureTheory.measure_mono ?_)).trans
-    (seqProcess_bernstein_maximal_ge_le step X (fun k _ => vStep k) hb hv hε n hmean hbdd hvar)
-  exact fun h hh => ⟨n, le_rfl, (take_self_eq le_rfl h).symm ▸ hh,
-    (Fin.sum_univ_eq_sum_range vStep n).le⟩
+  exact (seqProcess_bernstein_maximal_ge_le step X (fun k _ => vStep k) hb hv hε n hmean hbdd
+    hvar).trans' (toOuterMeasure_toReal_mono _ fun h hh =>
+      ⟨n, le_rfl, (take_self_eq le_rfl h).symm ▸ hh, (Fin.sum_univ_eq_sum_range vStep n).le⟩)
 
 /-- **Sequential Bernstein inequality, lower tail** for submartingales with bounded increments. -/
 theorem seqProcess_bernstein_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)

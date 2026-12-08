@@ -39,7 +39,7 @@ obligations they cannot prove as goals; their references say which.
 | `enc_inductive eT : T where …` (command) | `Computability.Machines.Turing.MultiTape.Encodings.Inductive` | declares the encoding of an inductive type and its rules | [Choose a model](../workflows/choosing-models.md#write-the-contract-before-the-proof) |
 | `enc_len`, `enc_len [l] at h ⊢` | `Tactic.EncLen` | a linear bound on encoded lengths | [Close encoded-length arithmetic](#close-encoded-length-arithmetic) |
 | `fits`, `fits [h]` | `Tactic.Fits` | `Fits w v` or `v < 2 ^ w` | [Close word-size bounds](#close-word-size-bounds) |
-| `cast_linarith`, `cast_nlinarith`, with the arguments of `linarith` | `Tactic.LinarithCast` | a linear (or, for `cast_nlinarith`, polynomial) bound in an ordered field that uses facts about natural numbers or integers | [Use counting facts in a real bound](#use-counting-facts-in-a-real-bound) |
+| `cast_linarith`, `cast_nlinarith`, with the arguments of `linarith` | `Tactic.LinarithCast` | a linear (or, for `cast_nlinarith`, polynomial) bound in an ordered field that uses facts in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0` | [Use counting facts in a real bound](#use-counting-facts-in-a-real-bound) |
 
 **Word-RAM and counter programs**
 
@@ -527,14 +527,17 @@ The tactic neither invents a growth bound nor searches for an encoding definitio
 
 ## Use counting facts in a real bound
 
-A bound in `ℝ` often rests on facts proved in `ℕ`, such as `hk : k < n` or a cardinality estimate.
-`linarith` casts those facts to `ℤ` only, so before it can use them in `ℝ` each is restated by
-hand, as in `have hk' : (k : ℝ) + 1 ≤ n := by exact_mod_cast hk`. Import
+A bound in `ℝ` often rests on facts proved in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0`, such as `hk : k < n`,
+a rational certificate inequality, or a density or `ℝ≥0` bound. `linarith` casts `ℕ` facts to `ℤ`
+only (and handles `ℝ≥0` only when `Mathlib.Tactic.Linarith.NNRealPreprocessor` is imported), so
+before it can use them in `ℝ` each is restated by hand, as in
+`have hk' : (k : ℝ) + 1 ≤ n := by exact_mod_cast hk`. Import
 `CslibFrontier.Tactic.LinarithCast` and call `cast_linarith` instead: it is `linarith` with a
-preprocessing step that also casts each comparison of natural numbers or integers among the
-hypotheses and supplied terms into the ordered field of the problem, and pushes the casts to the
-leaves with `push_cast`. It strengthens a strict comparison `a < b` to `(a : ℝ) + 1 ≤ b` first, a
-fact the field does not know, and `linarith` adds `0 ≤ (x : ℝ)` for each cast natural number `x`.
+preprocessing step that also casts each comparison in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0` among the
+hypotheses and supplied terms into each ordered field of the problem (`ℝ≥0` into `ℝ`, `ℚ` into
+other fields), and pushes the casts to the leaves with `push_cast`. It strengthens a strict
+comparison `a < b` of natural numbers or integers to `(a : ℝ) + 1 ≤ b` first, a fact the field
+does not know, and `linarith` adds `0 ≤ (x : ℝ)` for each cast natural number `x`.
 `cast_nlinarith` puts the same step in front of `nlinarith`.
 
 ```lean

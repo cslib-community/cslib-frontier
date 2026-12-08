@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Selective failure attacks on cryptographic protocols
@@ -187,10 +188,8 @@ private theorem game_advantage_eq_zero_iff (g₁ g₂ : Game) :
   have hfail : Game.failProbability g₁ = Game.failProbability g₂ := by
     rw [Game.failProbability_eq, Game.failProbability_eq, h]
   ext (_ | _)
-  · exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top g₁ false)
-      (PMF.apply_ne_top g₂ false)).mp hfail
-  · exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top g₁ true)
-      (PMF.apply_ne_top g₂ true)).mp h
+  · ennreal_to_nnreal [Game.failProbability] using hfail
+  · ennreal_to_nnreal [Game.succProbability] using h
 
 /-- `IsSelectiveFailureFree` holds iff for every deviation `dev`, the failure game distribution
 `M.failureGame dev w` is independent of the secret `w`. -/
