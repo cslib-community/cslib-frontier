@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.MeasureTheory.Integral.Lebesgue.Add
@@ -404,13 +405,9 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
             Finset.sum_le_sum fun i _ => hcap i
         _ = (d₀ : ℝ≥0∞) * (ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r)) := by
             rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    have hfin : (d₀ : ℝ≥0∞) * (ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r)) ≠ ⊤ :=
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-        (ENNReal.mul_ne_top ENNReal.ofReal_ne_top measure_ball_lt_top.ne)
-    have hreal := ENNReal.toReal_mono hfin hle
-    simp only [ENNReal.toReal_mul, ENNReal.toReal_natCast,
-      ENNReal.toReal_ofReal (by positivity : (0 : ℝ) ≤ (s : ℝ) / (16 * d₀)),
-      ← measureReal_def] at hreal
+    have hball : μ (Metric.ball (0 : E) r) ≠ ⊤ := measure_ball_lt_top.ne
+    ennreal_to_real at hle
+    simp only [← measureReal_def] at hle
     have hs4 : (s : ℝ) ≤ 4 * ((s / 4 + 1 : ℕ) : ℝ) := by
       exact_mod_cast (by omega : s ≤ 4 * (s / 4 + 1))
     have hbad_le : μ.real (bad S) ≤ (1 / 4) * μ.real (Metric.ball (0 : E) r) := by
@@ -420,7 +417,7 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
             rw [← mul_assoc]
             exact mul_le_mul_of_nonneg_right hs4 measureReal_nonneg
         _ ≤ 4 * ((d₀ : ℝ) * ((s : ℝ) / (16 * d₀) * μ.real (Metric.ball (0 : E) r))) :=
-            mul_le_mul_of_nonneg_left hreal (by norm_num)
+            mul_le_mul_of_nonneg_left hle (by norm_num)
         _ = (s : ℝ) * ((1 / 4) * μ.real (Metric.ball (0 : E) r)) := by
             field_simp [hd_pos.ne']; norm_num
     have hbad_sub : bad S ⊆ Metric.ball (v S) r := fun z hz => by
@@ -491,23 +488,22 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
       _ = (D_max : ℝ≥0∞) * μ (Metric.ball (0 : E) (R + r)) := by
           rw [lintegral_indicator Metric.isOpen_ball.measurableSet, lintegral_const,
             Measure.restrict_apply_univ]
-  have hreal_sum := ENNReal.toReal_mono
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) measure_ball_lt_top.ne) hint_le
-  rw [ENNReal.toReal_sum fun S _ =>
-      (measure_mono (Set.sdiff_subset (t := bad S)) |>.trans_lt measure_ball_lt_top).ne,
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hreal_sum
+  have hG_ne (S : Finset (Fin d₀)) : μ (G S) ≠ ⊤ :=
+    (measure_mono (Set.sdiff_subset (t := bad S)) |>.trans_lt measure_ball_lt_top).ne
+  have hball_ne : μ (Metric.ball (0 : E) (R + r)) ≠ ⊤ := measure_ball_lt_top.ne
+  ennreal_to_real at hint_le
   have hsum_lb : (ℱ.card : ℝ) * ((1 / 2) * μ.real (Metric.ball (0 : E) r)) ≤
       ∑ S ∈ ℱ, μ.real (G S) := by
     simpa only [Finset.sum_const, nsmul_eq_mul] using
       Finset.sum_le_sum fun S (_ : S ∈ ℱ) => hG_meas_ge S
   have hball_scale : μ.real (Metric.ball (0 : E) (R + r)) =
       ((R + r) / r) ^ k * μ.real (Metric.ball (0 : E) r) := by
-    rw [measureReal_def]
+    rw [measureReal_def, measureReal_def]
     conv_lhs => rw [show R + r = ((R + r) / r) * r by field_simp [hr.ne']]
-    rw [μ.addHaar_ball_mul_of_pos 0 (div_pos (add_pos_of_nonneg_of_pos hR hr) hr), hfinrank,
-      ENNReal.toReal_mul, ENNReal.toReal_ofReal (by positivity), ← measureReal_def]
+    rw [μ.addHaar_ball_mul_of_pos 0 (div_pos (add_pos_of_nonneg_of_pos hR hr) hr), hfinrank]
+    ennreal_to_real
   have hdiv_r : (ℱ.card : ℝ) ≤ 2 * (D_max : ℝ) * ((R + r) / r) ^ k := by
-    have h := hsum_lb.trans (by simpa only [← measureReal_def] using hreal_sum)
+    have h := hsum_lb.trans (by simpa only [← measureReal_def] using hint_le)
     rw [hball_scale] at h
     have hcancel : (ℱ.card : ℝ) * (1 / 2) ≤ (D_max : ℝ) * ((R + r) / r) ^ k :=
       le_of_mul_le_mul_right (by simpa only [mul_assoc] using h) hBr_pos

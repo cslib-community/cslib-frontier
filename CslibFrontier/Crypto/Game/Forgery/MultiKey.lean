@@ -24,6 +24,7 @@ import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -504,9 +505,7 @@ theorem multiKeyVqForgeExperiment_eq_mul_single {K M Tag : Type} [Inhabited Tag]
     Pr[multiKeyVqForgeExperiment keyGen sign verify A] = ((count + 1 : ℕ) : ℝ) *
       Pr[vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
         (fun () => multiKeyVqToSingleForger keyGen sign verify A)] := by
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using
-    congrArg ENNReal.toReal
-      (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A)
+  ennreal_to_real using multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A
 
 /-- Use fair bits to guess one of the `count + 1` slots, padding the range to
 `Probability.dyadicSize count`. A padding index returns before drawing keys or making queries.
@@ -650,8 +649,6 @@ theorem multiKeyVqForgeExperimentWithSetup_le_mul_single {K M Tag : Type} [Inhab
     refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun choice hchoice => ?_
     exact (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify choice.forger).le.trans
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hKeys choice hchoice)) zero_le)
-  have hfinite := ENNReal.mul_ne_top (ENNReal.natCast_ne_top maxKeys)
-    (PMF.apply_ne_top reduced.eval true)
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using ENNReal.toReal_mono hfinite hmass
+  ennreal_to_real using hmass
 
 end Cslib.Crypto

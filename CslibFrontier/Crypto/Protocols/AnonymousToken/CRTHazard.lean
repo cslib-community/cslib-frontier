@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.CharP.Two
 
 /-!
@@ -702,9 +703,7 @@ theorem crtIssueSpendAdversary_advantage_ge {IV : Type} [Fintype IV] [DecidableE
   have htrue_succR : (Game.succProbability (g true) : ℝ) ≤
       (2 : ℝ)⁻¹ ^ (nMask * rSub) + (2 : ℝ)⁻¹ ^ lam := by
     rw [Game.coe_succProbability]
-    have hfin : (2 : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr two_ne_zero
-    simpa [ENNReal.toReal_add, ENNReal.toReal_pow] using ENNReal.toReal_mono
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.pow_ne_top hfin, ENNReal.pow_ne_top hfin⟩) htrue_le
+    ennreal_to_real using htrue_le
   rw [Game.coe_advantage, hfalse_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 
@@ -945,11 +944,8 @@ theorem crtSpendBalancePrefix_advantage_ge {IV : Type} [Fintype IV] [DecidableEq
   have htrue_succR : (Game.succProbability (g true) : ℝ) ≤
       (2 : ℝ) ^ wRand * ((2 : ℝ)⁻¹ ^ (nMask * rSub) + (2 : ℝ)⁻¹ ^ (wBal + wRand)) := by
     rw [Game.coe_succProbability]
-    have hfin : (2 : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr two_ne_zero
-    simpa [ENNReal.toReal_mul, ENNReal.toReal_add, ENNReal.toReal_pow] using ENNReal.toReal_mono
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-        (ENNReal.add_ne_top.mpr ⟨ENNReal.pow_ne_top hfin, ENNReal.pow_ne_top hfin⟩))
-      htrue_le
+    ennreal_to_real at htrue_le
+    simpa only [Nat.cast_pow, Nat.cast_ofNat] using htrue_le
   rw [Game.coe_advantage, hfalse_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 
@@ -1133,8 +1129,7 @@ theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
     exact le_rfl
   have hsim_succR : (Game.succProbability gSim : ℝ) ≤ (2 : ℝ)⁻¹ ^ (nMask * rSub) := by
     rw [Game.coe_succProbability]
-    simpa [ENNReal.toReal_pow] using
-      ENNReal.toReal_mono (ENNReal.pow_ne_top (by norm_num)) hsim_val
+    ennreal_to_real using hsim_val
   rw [Game.coe_advantage, hreal_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 

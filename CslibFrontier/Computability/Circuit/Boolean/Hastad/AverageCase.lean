@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -642,12 +643,8 @@ theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM :
           (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal +
           (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false).toReal =
             1 := by
-        have h' := congrArg ENNReal.toReal
-          (apply_true_add_apply_false
-            (μ.bind fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)))
-        rw [ENNReal.toReal_add (_root_.PMF.apply_ne_top _ _) (_root_.PMF.apply_ne_top _ _),
-          ENNReal.toReal_one] at h'
-        exact h'
+        ennreal_to_real using apply_true_add_apply_false
+          (μ.bind fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0))
       have hflip :
           (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true) =
           (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false) := by
