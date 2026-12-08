@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Monotone Memory Predicates, `memScan`, and `writeDesc`
@@ -375,11 +376,9 @@ theorem writeDesc_frame (args : WriteDescArgs) (t : Memory.State) :
     ∀ a, a < args.dst ∨ args.dst + 4 ≤ a →
       ((Memory.spec 0).clientState t (writeDesc args)).mem a = t.mem a := by
   refine ⟨rfl, fun a ha => ?_⟩
-  change Function.update (Function.update (Function.update (Function.update t.mem
-    args.dst args.scPtr) (args.dst + 1) args.scLen) (args.dst + 2) args.enPtr)
-    (args.dst + 3) args.enLen a = t.mem a
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  unfold writeDesc
+  rw [clientState_bind_write, clientState_bind_write, clientState_bind_write, clientState_write]
+  update_simp
 
 /-- An admissible `writeDesc` meets a framed triple of cost `4` that changes only cells at or
 above any `F ≤ args.dst` and fixes its result and final state. -/

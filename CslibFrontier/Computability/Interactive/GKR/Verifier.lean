@@ -524,11 +524,7 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
   have hB : PolyBounded size (fun x => x.1.width + x.1.modulus.log2) :=
     hQ.mono fun x => by
       have h := Nat.log2_le_size x.1.modulus
-      rw [← Nat.size_eq_bits_len] at h
-      simpa only [encTablePoint_apply, length_encProd, encNat_apply, encUnary_apply,
-        List.length_replicate] using (by omega :
-          x.1.width + x.1.modulus.log2 ≤ 2 * x.1.modulus.bits.length + 1 +
-            (2 * x.1.width + 1 + (encNatList x.1.point).length))
+      enc_len [encTablePoint_apply, encNat_apply, Nat.size_eq_bits_len]
   have hI := (hQ.add (.const 1)).pow e
   have hR := (hB.add (.const 8)).pow d
   exact (hm.computableInPolyTime (hI.add ((hV.add (.const 1)).mul hR))
@@ -1118,17 +1114,11 @@ private theorem exists_time_binary_layerLoop {I : Type} {encI : I ↪ List Bool}
         apply h.trans
         apply Nat.mul_le_mul_left
         apply Nat.pow_le_pow_left
-        simp only [length_encProd]
-        omega
+        enc_len
       have hpt : (encNatList b.2.point).length ≤ widthCap L * (2 * L + 1) :=
         length_encList_le_mul encNat hwi fun v hv => (hvals v hv).trans hmod
       change (E b).length ≤ bound L
-      dsimp only [E, bound]
-      rw [length_encProd, hcap]
-      have hst : (encLayerState encNat b.2).length ≤
-          2 * L + 2 * (widthCap L * (2 * L + 1)) + 2 * (L + 1) + 5 := by
-        enc_len [encLayerState_apply, encLayerStateFields]
-      omega)
+      enc_len [E, bound, hcap, encLayerState_apply, encLayerStateFields] at harg ⊢)
   have boundPoly : Cslib.PolynomiallyBounded bound := by dsimp [bound, widthCap]; fun_prop
   have heq (a : (Instance I × ℕ) × LayerState) :
       OracleComp.iterate a.2.remaining step a =
@@ -1471,9 +1461,7 @@ private theorem inputTableClaim_inO :
         _ ≤ (w + 2) * (2 * w + 2) := Nat.mul_le_mul (by omega) (by omega)
         _ ≤ 4 * (w + 1) ^ 2 := by nlinarith
         _ ≤ 4 * big := Nat.mul_le_mul_left _ hsq
-    simp only [Function.comp_apply, inputTableBudget, length_encProd] at *
-    dsimp only [big, w, n, s] at *
-    omega
+    enc_len [Function.comp_apply, inputTableBudget, big, w, n, s] at *
 
 private theorem finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)

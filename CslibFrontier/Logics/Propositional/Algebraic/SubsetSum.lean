@@ -360,13 +360,7 @@ private theorem aeval_sub_mem_derivable {L : List (MvPolynomial ι F)} {d : ℕ}
   · rw [← geom_sum₂_mul]
     refine PC.mul_mem_derivable hYZ ?_
     have hYZd : (Y - Z).totalDegree ≤ 1 := by total_degree
-    have hgs : (∑ j ∈ Finset.range (k + 1), Y ^ j * Z ^ (k - j)).totalDegree ≤ k := by
-      total_degree
-      rename_i j hj
-      have hjlt : j < k + 1 := Finset.mem_range.1 hj
-      have := Nat.mul_le_mul_left j hY
-      have := Nat.mul_le_mul_left (k - j) hZ
-      omega
+    have hgs : (∑ j ∈ Finset.range (k + 1), Y ^ j * Z ^ (k - j)).totalDegree ≤ k := by total_degree
     simpa only [Nat.add_sub_cancel] using (Nat.add_le_add hYZd hgs).trans (by omega)
 
 omit [Fintype ι] in

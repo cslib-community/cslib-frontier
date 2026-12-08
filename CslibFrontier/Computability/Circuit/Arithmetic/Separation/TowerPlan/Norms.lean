@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Counts
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.StartLoads
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -321,9 +322,6 @@ theorem norm_load_le (hr : 0 < r) (hb : 0 < b) (hh : 0 < h) (hbD : b ≤ 2 * D) 
     (fun ν => L (.edge j.succ ((T.nr j.isLt _).symm (ω, ν)).val) ^ 2)] at h1
   have h2 := mul_le_mul_of_nonneg_right FL.lengthBound_le
     (sq_nonneg ((⟨j, _, ω, d₀ ω⟩ : VertexMove FL).minUnits L : ℝ))
-  have h3 : (r * b * ∑ ν, (L (.edge j.succ ((T.nr j.isLt _).symm (ω, ν)).val) : ℝ) ^ 2) ≤
-      FL.lengthBound * ((⟨j, _, ω, d₀ ω⟩ : VertexMove FL).minUnits L : ℝ) ^ 2 := by
-    exact_mod_cast h1
-  linarith
+  cast_linarith
 
 end Cslib.Circuits.Arithmetic.Separation.TowerPlan

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Merkle signatures
@@ -140,9 +141,7 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
     ∃ k otsKeys, k.length = n ∧ otsKeys.length = 2 ^ depth n ∧
       (∀ x ∈ otsKeys, x ∈ (ProbComp.eval (S.keyGen n)).support) ∧
       keys = (publicKey H k otsKeys, secretKey k otsKeys) := by
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, BitString.eval_sampleList] at h
-  obtain ⟨k, hk, otsKeys, hotsKeys, rfl⟩ := h
+  supp_cases h [keyGen, BitString.eval_sampleList] with ⟨k, hk, otsKeys, hotsKeys, rfl⟩
   obtain ⟨hlen, hmem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hotsKeys
   exact ⟨k, otsKeys, BitString.length_of_mem_support_uniformList hk, hlen, hmem, rfl⟩
 
@@ -153,9 +152,7 @@ theorem verify_sign (hlen : ∀ k m, (H k m).length = k.length) (n : ℕ)
     (hsig : sig ∈ (ProbComp.eval (sign S H keys.2 u msg)).support) :
     verify S H depth keys.1 u msg sig = true := by
   obtain ⟨k, otsKeys, hk, hotsLen, hots, rfl⟩ := mem_support_keyGen hkeys
-  simp only [sign, secretKey, secretKeyDecoder.decode_enc, signWith, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
-  obtain ⟨ots, hots_sig, rfl⟩ := hsig
+  supp_cases hsig [sign, secretKey, secretKeyDecoder.decode_enc, signWith] with ⟨ots, hots_sig, rfl⟩
   have hu' : u < otsKeys.length := hotsLen ▸ hu
   have hkey : otsKeys.getD u ([], []) ∈ (ProbComp.eval (S.keyGen n)).support :=
     List.getD_eq_getElem otsKeys ([], []) hu' ▸ hots _ (List.getElem_mem hu')

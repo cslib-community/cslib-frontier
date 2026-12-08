@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -730,12 +731,10 @@ theorem half_le_advantage_xorEavesdropper {n : ℕ} (hn : n ≠ 0) :
       true ≤ 2⁻¹ :=
     (idealGame_xorEavesdropper_true_le n).trans
       (one_div ((2 : ℝ≥0∞) ^ n) ▸ ENNReal.inv_le_inv.mpr (le_self_pow₀ (by norm_num) hn))
-  have hreal := ENNReal.toReal_mono (by simp) hle
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, realGame_xorEavesdropper]
-  simp only [Game.coe_succProbability, PMF.pure_apply, ite_true, ENNReal.toReal_one,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat] at hreal ⊢
-  rw [abs_of_nonneg (by linarith)]
-  push_cast; linarith
+  ennreal_to_real at hle
+  rw [← NNReal.coe_le_coe, realGame_xorEavesdropper, Game.coe_advantage_pure_true_left]
+  push_cast
+  linarith
 
 /-- The XOR eavesdropper is uniform strict PPT. -/
 theorem isPPT_xorEavesdropper : xorEavesdropper.IsPPT encXorTranscript fun _ => encBits := by

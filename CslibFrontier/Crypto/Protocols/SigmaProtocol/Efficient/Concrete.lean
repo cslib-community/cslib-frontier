@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 
@@ -315,18 +316,15 @@ theorem inv_card_le_succProbability_impersonationDirectGame
     (M : ℝ≥0)⁻¹ ≤ Game.succProbability
       (impersonationDirectGame P keyGen setup (familyGuessingImpersonator simulate) n) := by
   obtain ⟨i₀, hi₀⟩ := (setup n).support_nonempty
-  have hMnz : M ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le Fintype.card_pos (hM i₀ hi₀))
-  have hMnzR : (M : ℝ≥0) ≠ 0 := by exact_mod_cast hMnz
+  have hMpos : 0 < M := lt_of_lt_of_le Fintype.card_pos (hM i₀ hi₀)
   have hpos : ∀ i ∈ (setup n).support, (M : ℝ≥0∞)⁻¹ ≤
       (P i).directAttack (keyGen i) (guessingImpersonator (simulate i)) true := by
     intro i hi
     have hcard := inv_card_le_succProbability_directAttack_guessingImpersonator (P i)
       (hsim i hi) (keyGen i)
-    have hcnz : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
     have hcoe : (Fintype.card (C i) : ℝ≥0∞)⁻¹ ≤
         (P i).directAttack (keyGen i) (guessingImpersonator (simulate i)) true := by
-      have h1 := ENNReal.coe_le_coe.mpr hcard
-      rwa [Game.coe_succProbability_ennreal, ENNReal.coe_inv hcnz, ENNReal.coe_natCast] at h1
+      ennreal_to_nnreal [Game.succProbability] using hcard
     refine le_trans ?_ hcoe
     rw [ENNReal.inv_le_inv]
     exact_mod_cast hM i hi
@@ -334,9 +332,7 @@ theorem inv_card_le_succProbability_impersonationDirectGame
       (impersonationDirectGame P keyGen setup (familyGuessingImpersonator simulate) n) true := by
     simp only [impersonationDirectGame, familyGuessingImpersonator, PMF.monad_bind_eq_bind]
     exact Probability.PMF.le_bind_apply_on_support _ hpos
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_inv hMnzR,
-    ENNReal.coe_natCast]
-  exact hbind
+  ennreal_to_nnreal [Game.succProbability] using hbind
 
 /-- Concrete **`(M : ℝ≥0)⁻¹` guessing soundness sharpness refutation** over arbitrary `{Within}`:
 no `SuccWithin` bound strictly below `(M : ℝ≥0)⁻¹` can hold when `Within` admits
@@ -463,10 +459,8 @@ theorem one_sub_div_card_le_wordAcceptanceGame
     {errBound : ℝ≥0} (hδ : δ i ≤ errBound) (n : ℕ) :
     (1 - errBound) / Fintype.card (C i) ≤ Game.succProbability
       (wordAcceptanceGame P enc i y (wordGuessingProver enc sampleChallenge wordSim) n) := by
-  have hne : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_div hne,
-    ENNReal.coe_natCast]
-  exact one_sub_div_card_le_wordAcceptanceGame_true y hsim hword hδ n
+  ennreal_to_nnreal [Game.succProbability] using
+    one_sub_div_card_le_wordAcceptanceGame_true y hsim hword hδ n
 
 /-- Statement-distribution averaged `(1 - errBound) / Fintype.card (C i)` guessing lower bound
 over `μ : PMF (Y i)` for `wordGuessingProver`. -/
@@ -484,11 +478,9 @@ theorem one_sub_div_card_le_bind_wordAcceptanceGame
     (1 - errBound) / Fintype.card (C i) ≤ Game.succProbability
       (μ.bind fun y =>
         wordAcceptanceGame P enc i y (wordGuessingProver enc sampleChallenge wordSim) n) := by
-  have hne : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_div hne,
-    ENNReal.coe_natCast]
-  exact Probability.PMF.le_bind_apply_on_support _ fun y hy =>
-    one_sub_div_card_le_wordAcceptanceGame_true y (hsim y hy) hword hδ n
+  ennreal_to_nnreal [Game.succProbability] using
+    Probability.PMF.le_bind_apply_on_support _ fun y hy =>
+      one_sub_div_card_le_wordAcceptanceGame_true y (hsim y hy) hword hδ n
 
 /-- Concrete `Game.SuccWithin` refutation strictly below `(1 - errBound) / Fintype.card (C i)`
 using the certified strict PPT `wordGuessingProver` over arbitrary `{Within}`. -/
@@ -620,9 +612,7 @@ theorem wordAcceptanceGame_wordGuessingProver_eq_inv_card
     exact le_antisymm
       (Probability.PMF.bind_apply_le_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).le)
       (Probability.PMF.le_bind_apply_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).ge)
-  rw [Game.succProbability, hprob]
-  have hne : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv hne, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal [Game.succProbability] using hprob
 
 end Guessing
 

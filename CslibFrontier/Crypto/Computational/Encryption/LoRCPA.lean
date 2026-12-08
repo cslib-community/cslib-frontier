@@ -15,7 +15,9 @@ import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Adaptive multi-challenge left-or-right chosen-plaintext security
@@ -442,9 +444,8 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
   · intro a
     simp [invariant]
   · intro a i loopState hi hinv next hnext
-    simp only [lorStepOn, apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hnext
-    obtain ⟨choice, hchoice_supp, c, hc_supp, rfl⟩ := hnext
+    supp_cases hnext [lorStepOn, apply_ite ProbComp.eval] with
+      ⟨choice, hchoice_supp, c, hc_supp, rfl⟩
     have hst := hstLen (security a) loopState.1 loopState.2 choice hchoice_supp
     have hst_le : loopState.1.length ≤ stMax a :=
       hinv.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi.le) _)
@@ -452,10 +453,7 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
       (hmsgLen (security a) loopState.1 loopState.2 choice hchoice_supp).trans
         (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
     have hct : c.length ≤ ctMax a := by
-      cases hval : valid (security a) (pk a) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) <;>
-        simp only [hval, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff] at hc_supp
-      · subst hc_supp
-        exact Nat.zero_le _
+      rcases hc_supp with ⟨_, hc_supp⟩ | ⟨_, rfl⟩
       · have hm_le :
             (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
               msgMax a := by
@@ -463,18 +461,17 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
               (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
                 (encProd encMsg encMsg (ChoiceOut.msgs choice)).length := by
             cases bit a <;>
-              simp only [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, encProd_apply,
-                List.length_append, length_delimit, Bool.false_eq_true, ↓reduceIte] <;> omega
+              enc_len [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, Bool.false_eq_true,
+                ↓reduceIte]
           exact hm_pair.trans hmsg_pair
         have hkeyed : (encKeyedInput encMsg
             (security a, pk a,
               if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length + 1 ≤
             2 * security a + 2 * (pk a).length + msgMax a + 3 := by
-          simp only [encKeyedInput, encProd_apply, encUnary_apply, encBits_apply,
-            List.length_append, List.length_replicate, length_delimit]
-          omega
+          enc_len [encKeyedInput]
         exact (hencLen (security a, pk a, _) c hc_supp).trans
           (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left hkeyed de))
+      · exact Nat.zero_le _
     refine ⟨?_, ?_⟩
     · dsimp only
       have hmul : (i + 1) * stBound (security a) =
@@ -482,16 +479,13 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
         Nat.succ_mul i (stBound (security a))
       omega
     · dsimp only
-      simp only [encList_cons, encBits_apply, List.length_append, length_delimit]
       have hmul : (i + 1) * (2 * ctMax a + 1) = i * (2 * ctMax a + 1) + (2 * ctMax a + 1) :=
         Nat.succ_mul i (2 * ctMax a + 1)
-      omega
+      enc_len
   · intro a i loopState hi hinv
-    simp only [encLoRLoopState, encProd_apply, encBits_apply, List.length_append, length_delimit,
-      size, stMax]
     have h1 := Nat.mul_le_mul_right (stBound (security a)) hi
     have h2 := Nat.mul_le_mul_right (2 * ctMax a + 1) hi
-    omega
+    enc_len [encLoRLoopState, size, stMax]
 
 /-- Parameterized uniform strict PPT certificate for `lorDistinguisherOn` when `valid` is
 computable in polynomial time, encryption is strict PPT, `Q` is computable in polynomial time, and

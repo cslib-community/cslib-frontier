@@ -258,75 +258,61 @@ abbrev encArgs : (ℕ × List Bool) ↪ List Bool := encProd encNat encBits
 theorem trackOffset_inSpace : ComputableInSpace
     (fun p : ℕ × List Bool => trackOffset k s p.1) encArgs encNat
     (fun p => (encArgs p).length) := by
-  have hb := fst encNat encBits
-  have hsize := budget_comp_linear natSize hb
-  exact budget_natAdd (budget_const (1 + (s + 1).size))
-    (budget_natMul (budget_const (k + 1)) hsize)
+  space [trackOffset]
 
 private theorem payload_inSpace (e : Q ≃ Fin s) : ComputableInSpace
     (fun p : ℕ × List Bool => payload (k := k) e p.1 p.2) encArgs encRawResult
     (fun p => (encArgs p).length) := by
   classical
-  have hb := fst encNat encBits
-  have hw := snd encNat encBits
-  have hsize := budget_comp_linear natSize hb
-  have hstateRead := budget_comp_linear readNat_inSpace
-    (budget_prod hw (budget_prod (budget_const 1)
-      (budget_const (s + 1).size)))
-  have hstate := budget_comp_linear (state_inSpace e) hstateRead
-  have hheads := pi_linear (Index := Option (Fin k)) fun i =>
-    budget_natMod (budget_comp_linear readNat_inSpace
-      (budget_prod hw (budget_prod
-        (budget_natAdd (budget_const (1 + (s + 1).size))
-          (budget_natMul (budget_const ((finSuccEquiv k).symm i).val) hsize))
-        hsize))) hb
-  have htrack0 := budget_comp_linear (bitsGetD false)
-    (budget_prod hw (trackOffset_inSpace (k := k) (s := s)))
-  have htrack1 := budget_comp_linear (bitsGetD false)
-    (budget_prod hw (budget_natSucc (trackOffset_inSpace (k := k) (s := s))))
-  have htrack := budget_finite (encC := encFinite OutputSummary)
-    (fun q : Bool × Bool => if q.2 then .other else if q.1 then .accept else .empty)
-    (budget_prod htrack0 htrack1)
-  have hwindowSize := budget_natMul (budget_const (encB := encNat) 6) hb
-  have hcells := pi_linear (Index := Fin k) fun i =>
-    budget_comp_linear cells_inSpace (budget_comp_linear slice_inSpace
-      (budget_prod hw (budget_prod
-        (budget_natAdd (budget_natAdd (trackOffset_inSpace (k := k) (s := s))
-          (budget_const 2))
-          (budget_natMul (budget_const i.val) hwindowSize)) hwindowSize)))
-  exact (budget_prod hstate (budget_prod hheads (budget_prod htrack hcells))).of_enc_eq
-    fun _ => rfl
+  have := state_inSpace e
+  have := trackOffset_inSpace (k := k) (s := s)
+  have := cells_inSpace
+  have := budget_comp_linear (encIn := encArgs) readNat_inSpace
+    (f := fun p : ℕ × List Bool => (p.2, 1, (s + 1).size)) (by space)
+  have := budget_comp_linear (encIn := encArgs) (bitsGetD false)
+    (f := fun p : ℕ × List Bool => (p.2, trackOffset k s p.1)) (by space)
+  have := budget_comp_linear (encIn := encArgs) (bitsGetD false)
+    (f := fun p : ℕ × List Bool => (p.2, trackOffset k s p.1 + 1)) (by space)
+  have hheads : ComputableInSpace (fun p : ℕ × List Bool => (payload (k := k) e p.1 p.2).2.1)
+      encArgs (encPi (Index := Option (Fin k)) encNat) (fun p => (encArgs p).length) :=
+    pi_linear fun i => by
+      dsimp only [payload]
+      have := budget_comp_linear (encIn := encArgs) readNat_inSpace
+        (f := fun p : ℕ × List Bool =>
+          (p.2, 1 + (s + 1).size + ((finSuccEquiv k).symm i).val * p.1.size, p.1.size)) (by space)
+      space
+  have hcells : ComputableInSpace (fun p : ℕ × List Bool => (payload (k := k) e p.1 p.2).2.2.2)
+      encArgs (encPi (Index := Fin k) (encList encNat)) (fun p => (encArgs p).length) :=
+    pi_linear fun i => by
+      dsimp only [payload]
+      exact budget_comp_linear cells_inSpace (budget_comp_linear (encIn := encArgs) slice_inSpace
+        (f := fun p : ℕ × List Bool =>
+          (p.2, trackOffset k s p.1 + 2 + i.val * (6 * p.1), 6 * p.1)) (by space))
+  dsimp only [payload] at hheads hcells
+  unfold encRawResult
+  space [payload]
 
 /-- Uniform native parser. Zero width, malformed length and FAIL all return `none`. -/
 theorem parse_inSpace (e : Q ≃ Fin s) : ComputableInSpace (parse (k := k) e) encArgs
     (encSilentOption encRawResult) (fun p => (encArgs p).length) := by
-  have hb := fst encNat encBits
-  have hw := snd encNat encBits
-  have hsize := budget_comp_linear natSize hb
-  have hwidth := budget_natAdd
-    (budget_natAdd (budget_const (1 + (s + 1).size))
-      (budget_natMul (budget_const (k + 1)) hsize))
-    (budget_natAdd (budget_const 2)
-      (budget_natMul (budget_const (6 * k)) hb))
-  have hlength := budget_comp_linear wordLength_inSpace hw
-  have hbad := budget_finite (encC := encBool) (fun q : Bool × Bool => q.1 || !q.2)
-    (budget_prod (budget_natIsZero hb) (budget_natEq hlength hwidth))
-  have htag : ComputableInSpace (fun p : ℕ × List Bool => p.2.headD false) encArgs encBool
-      (fun p => (encArgs p).length) :=
-    budget_comp_linear (of_inO (.of_linear (ListEncoding.headD false))) hw
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
-      (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one)
-        (payload_inSpace (k := k) e)
-  have hnone : ComputableInSpace (fun _ : ℕ × List Bool =>
-      (none : Option (RawResult k Q))) encArgs (encSilentOption encRawResult)
-      (fun p => (encArgs p).length) := budget_const none
-  refine (budget_ite hbad hnone (budget_ite htag hsome hnone)).of_enc_eq ?_
-  intro p
-  have hwidth : 1 + (s + 1).size + (k + 1) * p.1.size + (2 + 6 * k * p.1) =
-      width k s p.1 := by rw [width_eq]; omega
-  simp only [parse, hwidth, Bool.or_eq_true, Bool.not_eq_true', Bool.decide_iff,
-    decide_eq_false_iff_not]
+  have := budget_comp_linear (encIn := encArgs) wordLength_inSpace (snd encNat encBits)
+  have := budget_comp_linear (encIn := encArgs)
+    (of_inO (.of_linear (ListEncoding.headD (enc₁ := encBool) (enc := encBits) false)))
+    (snd encNat encBits)
+  have := payload_inSpace (k := k) e
+  have hwidth (p : ℕ × List Bool) :
+      width k s p.1 = 1 + (s + 1).size + (k + 1) * p.1.size + (2 + 6 * k * p.1) := by
+    rw [width_eq]
+    omega
+  refine (by space : ComputableInSpace
+    (fun p : ℕ × List Bool =>
+      if (p.1 = 0 || !decide (p.2.length =
+          1 + (s + 1).size + (k + 1) * p.1.size + (2 + 6 * k * p.1))) then
+        none
+      else if p.2.headD false then some (payload (k := k) e p.1 p.2) else none)
+    encArgs (encSilentOption encRawResult) fun p => (encArgs p).length).of_enc_eq fun p => by
+      simp only [parse, ← hwidth p, Bool.or_eq_true, Bool.not_eq_true', Bool.decide_iff,
+        decide_eq_false_iff_not]
 
 private theorem cellOfCode_cellCode (first second : Bool) :
     cellOfCode (cellCode first second) = if first then some second else none := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Certification of anonymous-token witnesses
@@ -103,8 +104,7 @@ theorem issue_correct (S : Signature.Scheme PK SK Target Sig)
     (payload : Payload Message Opening) {token : Token Message Opening Sig}
     (htoken : token ∈ (ProbComp.eval (issue S target keys.2 payload)).support) :
     token.valid S target keys.1 = true := by
-  simp only [issue, ProbComp.eval_map, PMF.mem_support_map_iff] at htoken
-  obtain ⟨signature, hsignature, rfl⟩ := htoken
+  supp_cases htoken [issue] with ⟨signature, hsignature, rfl⟩
   exact hS keys hkeys (target payload.message payload.opening) signature hsignature
 
 /-- The private witness of an issuer-hidden redemption. Its issuer selector is bounded by the
@@ -222,9 +222,7 @@ theorem execution_log_length_le (S : Signature.Scheme PK SK Target Sig)
     (target : Message → Opening → Target) (A : ExtractedForger PK Message Opening Sig) {q : Nat}
     (hA : ∀ pk, (A pk).IsQueryBounded q) {run : Execution PK Message Opening Sig}
     (hrun : run ∈ (ProbComp.eval (runExtracted S target A)).support) : run.log.length ≤ q := by
-  simp only [runExtracted, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, result, hresult, rfl⟩ := hrun
+  supp_cases hrun [runExtracted] with ⟨keys, -, result, hresult, rfl⟩
   exact (hA keys.1).length_runLog_le _ result hresult
 
 private def targetAccept [DecidableEq Target] (S : Signature.Scheme PK SK Target Sig)

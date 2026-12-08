@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -227,13 +228,12 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
   have hY6 : Y ^ 6 = x ^ α := by rw [hYdef, ← rpow_mul_natCast hx0.le]; congr 1; push_cast; ring
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by nlinarith)
   have h2x : 2 * x ≤ 27 * (n : ℝ) ^ 2 * (A.size + 1) := by
-    have : x ≤ n := hx ▸ (by exact_mod_cast (show d ≤ n by nlinarith))
-    nlinarith [le_self_pow₀ hn1 two_ne_zero,
-      mul_nonneg (sq_nonneg (n : ℝ)) (Nat.cast_nonneg A.size)]
+    rw [hx]
+    cast_nlinarith [show d ≤ n by nlinarith, le_self_pow₀ hn1 two_ne_zero]
   generalize hU : 27 * (n : ℝ) ^ 2 * (A.size + 1) = U at h2x ⊢
   -- The goal follows from `Y ^ 2 ≤ log U`, since `x ≥ √n / 8`.
   suffices hσ : Y ^ 2 ≤ log U by
-    have hxn : (n : ℝ) ^ (1 / 2 : ℝ) / 8 ≤ x := by rw [hx, hd]; push_cast; linarith
+    have hxn : (n : ℝ) ^ (1 / 2 : ℝ) / 8 ≤ x := by rw [hx, hd]; cast_linarith
     have hl20 : log 2 ≠ 0 := by positivity
     calc 1 / (8 ^ (α / 3) * log 2) * (n : ℝ) ^ (α / 6) * log 2
         = (n : ℝ) ^ ((1 / 2 : ℝ) * (α / 3)) / 8 ^ (α / 3) := by
@@ -250,7 +250,7 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
   have hax : (a : ℝ) ≤ x := by
     have hY3 : Y ^ 3 ≤ √x := by
       rw [hYdef, ← rpow_mul_natCast hx0.le, sqrt_eq_rpow]
-      exact rpow_le_rpow_of_exponent_le (by linarith) (by push_cast; linarith)
+      exact rpow_le_rpow_of_exponent_le (by linarith) (by cast_linarith)
     have hs2 : 2 ≤ √x := by nlinarith [sq_sqrt hx0.le, sqrt_nonneg x]
     have := Nat.ceil_lt_add_one (div_nonneg (pow_nonneg (by linarith : (0 : ℝ) ≤ Y) 3) two_pos.le)
     push_cast [ha]
@@ -281,10 +281,8 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
     linarith [mul_le_mul_of_nonneg_left hl2 (sq_nonneg Y)]
   have hℓ : log (2 * L) ≤ 1 + 4 * x * a / Y ^ 4 := by
     have hk : ((2 * (d * a / t) : ℕ) : ℝ) * Y ^ 6 ≤ 4 * x * a := by
-      have h1 : ((d * a / t : ℕ) : ℝ) * t ≤ x * a :=
-        hx ▸ (by exact_mod_cast Nat.div_mul_le_self (d * a) t)
-      push_cast
-      linarith [mul_le_mul_of_nonneg_left ht2 (Nat.cast_nonneg (d * a / t) : (0 : ℝ) ≤ _)]
+      rw [hx]
+      cast_nlinarith [Nat.div_mul_le_self (d * a) t, ht2]
     have hkY : ((2 * (d * a / t) : ℕ) : ℝ) * log U ≤ 4 * x * a / Y ^ 4 := by
       rw [le_div_iff₀ (by positivity)]
       calc _ ≤ ((2 * (d * a / t) : ℕ) : ℝ) * Y ^ 2 * Y ^ 4 := by gcongr

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Indexed signature schemes
@@ -223,9 +224,7 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
   rw [show requestDecoder.decode request.2 =
       ((undelimit request.2).length, dropDelimited request.2) from rfl] at hresult
   split_ifs at hresult with hguard
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hresult
-    obtain ⟨sig, hsig, rfl⟩ := hresult
+  · supp_cases hresult with ⟨sig, hsig, rfl⟩
     have hsigLen := hlen (caller.2.2, (undelimit request.2).length, dropDelimited request.2) sig
       hsig
     simp only [encBits_apply, encUnary_apply, length_encProd, List.length_replicate] at hsigLen
@@ -235,8 +234,7 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
           (dropDelimited request.2).length) + 1 ≤
         2 * caller.2.2.length + 3 * request.2.length + 4 by omega) d)
     dsimp only; omega
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst hresult
+  · supp_cases hresult
     exact ⟨trivial, by simp, by lia⟩
 
 /-- The whole indexed EUF-CMA experiment is uniformly strict PPT in its unary security parameter

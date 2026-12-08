@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
@@ -29,6 +30,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -222,9 +224,7 @@ private def encPadded : ℕ ↪ List Bool :=
     fun _ _ h => congrArg Prod.fst ((encProd encUnary encUnary).injective h)⟩
 
 private theorem two_pow_le_length_encPadded (n : ℕ) : 2 ^ n ≤ (encPadded n).length := by
-  change 2 ^ n ≤ (encProd encUnary encUnary (n, 2 ^ n)).length
-  simp only [length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [show encPadded n = encProd encUnary encUnary (n, 2 ^ n) from rfl]
 
 private theorem computableInPolyTime_points :
     ComputableInPolyTime (fun q : ℕ × ℕ => points q.1 q.2) (encProd encUnary encUnary)
@@ -271,18 +271,9 @@ private theorem isOraclePPTOn_runOracle_two_pow {j : ℕ} {Control : Type} [Fini
       (encOut := encProd encUnary encUnary) fun _ => rfl).fst'
   obtain ⟨t, s, ht, -, hn⟩ := hn.exists_bounds
   refine (ComputesOracleInTimeOn.preprocess hrun hn).isOraclePPTOn ?_
-  have hsize : PolyBounded (fun a => (encPadded a).length) fun a => 2 ^ a :=
-    .of_forall_le 1 1 fun a => by
-      have := two_pow_le_length_encPadded a
-      rw [one_mul, pow_one]
-      omega
-  have hread := PolyBounded.of_polynomiallyBounded (fun a => (encPadded a).length) ht
-  refine (((PolyBounded.const 2).mul hread).add (((PolyBounded.const c).mul
-    ((((PolyBounded.const C).mul hsize).add (hsize.mul hsize)).add hsize |>.add
-      (PolyBounded.const 1))).add (PolyBounded.const 4))).mono fun a => le_of_eq ?_
-  simp only [encUnary_apply, List.length_replicate, show (4 : ℕ) ^ a = 2 ^ a * 2 ^ a from
-    mul_pow 2 2 a]
-  ring
+  simp only [encUnary_apply, List.length_replicate,
+    show ∀ a : ℕ, (4 : ℕ) ^ a = 2 ^ a * 2 ^ a from fun a => mul_pow 2 2 a]
+  growth_poly [two_pow_le_length_encPadded]
 
 /-- The distinguisher runs in time `2 ^ O(n)`. -/
 private theorem isOracleExpTimeOn_distinguisher {j : ℕ} {Control : Type} [Finite Control]

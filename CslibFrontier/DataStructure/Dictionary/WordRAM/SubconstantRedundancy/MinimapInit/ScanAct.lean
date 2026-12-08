@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared `Minimap` Active-Set Initialization and Circle-Scan Subroutines on the Word RAM
@@ -125,6 +126,10 @@ instance : WordEncoding MinimapScanEnv := ⟨20, encMinimapScanEnv⟩
 @[expose] def MinimapScanEnv.endBit (env : MinimapScanEnv) : ℕ :=
   max env.schemeEndBit env.writeEndBit
 
+attribute [local wram_arith] MinimapScanEnv.schemeEndBit MinimapScanEnv.actEndBit
+  MinimapScanEnv.writeEndBit MinimapElemEnv.writeEndBit MinimapInitEnv.writeEndBit
+  mmTablesEndOff mmRelocOff mmTransMetaOff mmLookupEndOff mmSubTabOff DisjointIntervals
+
 /-- Conservative word footprint (`Set.Ico streamBase (streamBase + packedWords writeEndBit 1 w)`)
 covering Stage 4a (`ScanAct`) and `subTab` initialization (a superset of the words actually written
 in `subTab` and `[actOff, actEndBit)`). Bit-level `readBitsAt` invariance holds on any bit
@@ -207,9 +212,8 @@ theorem MinimapScanEnv.Valid.subTab_hi_le_tables {env : MinimapScanEnv} {X fr su
   have h2 : mmSubTabOff env.elem.base.ctx.env +
       env.elem.base.chooseUn * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
       mmTablesEndOff env.elem.base.ctx.env env.elem.base.ctx.layout := by
-    dsimp only [mmTablesEndOff, mmRelocOff, mmTransMetaOff, mmLookupEndOff]
     rw [hv.chooseUn_eq]
-    omega
+    wram_omega
   have := hv.subTabOff_eq
   dsimp only [mmSubTabOff] at *
   simp only [Nat.add_mul, Nat.one_mul, Nat.mul_assoc] at *
@@ -220,14 +224,11 @@ private theorem MinimapScanEnv.Valid.subTab_writeEnd {env : MinimapScanEnv} {X f
     env.elem.base.ctx.env.subTabOff +
       (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
       env.writeEndBit := by
-  have hhi := (hv.subTab_hi_le_tables hsub).2
-  have htbl := le_max_left (mmTablesEndOff env.elem.base.ctx.env env.elem.base.ctx.layout)
-    env.elem.base.chooseEndBit
-  have hwe := le_max_left env.elem.base.writeEndBit env.elem.elemEndBit
-  have hw2 := le_max_left env.elem.writeEndBit env.actEndBit
-  dsimp only [MinimapScanEnv.writeEndBit, MinimapElemEnv.writeEndBit,
-    MinimapInitEnv.writeEndBit] at *
-  omega
+  wram_omega [(hv.subTab_hi_le_tables hsub).2,
+    le_max_left (mmTablesEndOff env.elem.base.ctx.env env.elem.base.ctx.layout)
+      env.elem.base.chooseEndBit,
+    le_max_left env.elem.base.writeEndBit env.elem.elemEndBit,
+    le_max_left env.elem.writeEndBit env.actEndBit]
 
 private theorem readBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) {bitPos width : ℕ} (hpos : bitPos < env.endBit) :
@@ -665,6 +666,7 @@ private theorem realizes_scanCircleStep :
     rcases d with ⟨⟨se, roundIdx, pa⟩, z, fg, mgp, mgz, map_, maz⟩
     obtain ⟨env, X, hse, hew, hv, hrnd, hpa, hz, hfg, hmgp, hmgz, hmap, hmaz⟩ := h
     subst hse hew
+    dsimp only [MinimapScanEnv.toScanCircleEnv] at hrnd hz
     have := hv.scanEndBit_fits
     have := env.actEndBit_le_writeEndBit
     have := env.schemeEndBit_le_endBit
@@ -673,9 +675,7 @@ private theorem realizes_scanCircleStep :
     have := Nat.le_mul_of_pos_right
       (roundIdx * (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) + z)
       (Nat.succ_pos env.elem.idBits)
-    have ha_bd : env.actOff + z < env.endBit := by
-      dsimp only [MinimapScanEnv.actEndBit, MinimapScanEnv.toScanCircleEnv] at *
-      omega
+    have ha_bd : env.actOff + z < env.endBit := by wram_omega
     have hp_bd : env.schemeOff +
         (roundIdx * (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) + z) *
           (env.elem.idBits + 1) < env.endBit := by
@@ -683,12 +683,8 @@ private theorem realizes_scanCircleStep :
         (s := env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) hrnd
       have hi : roundIdx * (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) + z <
           env.elem.base.ctx.env.uLeaf *
-            (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) := by
-        dsimp only [MinimapScanEnv.toScanCircleEnv] at *
-        omega
-      have := StrideOmega.mul_add_le_of_lt (s := env.elem.idBits + 1) hi
-      dsimp only [MinimapScanEnv.schemeEndBit] at *
-      omega
+            (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) := by omega
+      wram_omega [StrideOmega.mul_add_le_of_lt (s := env.elem.idBits + 1) hi]
     have hpz_lt : readBitsAt env.elem.base.ctx.env.streamBase
         (env.schemeOff +
           (roundIdx * (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) + z) *
@@ -731,20 +727,15 @@ private theorem scanCircleLoop_step_bd {roundIdx k : ℕ} {env : MinimapScanEnv}
       (roundIdx * (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) + k) *
         (env.elem.idBits + 1) < env.endBit := by
   have h1 : env.actOff + k < env.endBit := by
-    have := env.actEndBit_le_writeEndBit
-    have := env.writeEndBit_le_endBit
-    dsimp only [MinimapScanEnv.actEndBit] at *
-    omega
+    wram_omega [env.actEndBit_le_writeEndBit, env.writeEndBit_le_endBit]
   have hsr := StrideOmega.mul_add_le_of_lt
     (s := env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) hrnd
   have hi : roundIdx * (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) + k <
       env.elem.base.ctx.env.uLeaf *
         (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf) := by
     omega
-  have := StrideOmega.mul_add_le_of_lt (s := env.elem.idBits + 1) hi
-  have := env.schemeEndBit_le_endBit
-  dsimp only [MinimapScanEnv.schemeEndBit] at *
-  exact ⟨h1, by omega⟩
+  exact ⟨h1, by wram_omega [StrideOmega.mul_add_le_of_lt (s := env.elem.idBits + 1) hi,
+    env.schemeEndBit_le_endBit]⟩
 
 private theorem scanCircleLoopProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEnv}
     {s : Memory.State} (hv : env.Valid X s.frontier)
@@ -853,9 +844,9 @@ theorem realizes_scanCircleNext :
     subst hew
     have hft := scanCircleLoopProg_ft hv hrnd hpa
     have := hv.uLeaf_add_nLeaf_lt_pow
-    dsimp only [Fits] at *
     first
       | omega
+      | wram_omega
       | exact hft.1
 
 /-- `scanCircleNextProg` leaves memory state unchanged. -/
@@ -940,11 +931,7 @@ private theorem realizes_clearSubActStep :
       have hsub_end := hv.subTab_writeEnd hsub
       omega
     have ha_bd : env.actOff + u < env.endBit := by
-      have := env.actEndBit_le_writeEndBit
-      have := env.writeEndBit_le_endBit
-      have := hv.nLeaf_pos
-      dsimp only [MinimapScanEnv.actEndBit] at *
-      omega
+      wram_omega [env.actEndBit_le_writeEndBit, env.writeEndBit_le_endBit, hv.nLeaf_pos]
     try repeat rw [clientState_writeBitsAtGenProg] at *
     dsimp only [BitAccessPre, Fits] at *
     have h6 : 1 ≤ env.elem.base.ctx.env.w := by
@@ -976,12 +963,7 @@ private theorem clearSubAct_row_act_disjoint {X fr subIdx : ℕ} {env : MinimapS
           subIdx * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits := by
   have hda := hv.tables_act_disjoint
   obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
-  dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hda
-  rcases hda with hle | hle
-  · left
-    omega
-  · right
-    omega
+  wram_omega
 
 private theorem clearSubActStepProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
@@ -1043,9 +1025,7 @@ private theorem clearSubActStepProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv}
       env.elem.base.ctx.env.subEntryBits env.elem.base.ctx.env.w s.mem 0
     frontier := s.frontier }
   have hhi_act : env.actOff + env.elem.base.ctx.env.uLeaf ≤ env.writeEndBit := by
-    have := env.actEndBit_le_writeEndBit
-    dsimp only [MinimapScanEnv.actEndBit] at *
-    omega
+    wram_omega [env.actEndBit_le_writeEndBit]
   have h1w : 1 ≤ env.elem.base.ctx.env.w := by
     have := hv.six_le_w
     omega
@@ -1274,9 +1254,7 @@ private theorem realizes_setActBinsStep :
     have := hv.scanEndBit_fits
     have := env.writeEndBit_le_endBit
     have ha_bd : env.actOff + env.elem.base.ctx.env.uLeaf + b < env.endBit := by
-      have := env.actEndBit_le_writeEndBit
-      dsimp only [MinimapScanEnv.actEndBit] at *
-      omega
+      wram_omega [env.actEndBit_le_writeEndBit]
     have h6 : 1 ≤ env.elem.base.ctx.env.w := by
       have := hv.six_le_w
       omega
@@ -1332,12 +1310,9 @@ private theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memo
         have := hv.six_le_w
         omega
       have hact_bd : env.actOff + env.elem.base.ctx.env.uLeaf + k + 1 ≤ env.actEndBit := by
-        dsimp only [MinimapScanEnv.actEndBit]
-        omega
+        wram_omega
       have hact_we : env.actOff + env.elem.base.ctx.env.uLeaf + k < env.writeEndBit := by
-        have := env.actEndBit_le_writeEndBit
-        dsimp only [MinimapScanEnv.actEndBit] at *
-        omega
+        wram_omega [env.actEndBit_le_writeEndBit]
       have hr := writeBitsAt_region_step env hv.w_pos hwft h1w (Nat.le_add_right _ _) hact_bd
         (bitPos := env.actOff + env.elem.base.ctx.env.uLeaf + k) (width := 1) (val := 1)
       have hw := writeBitsAt_scan_ft hv_t hwft h1w hact_we
@@ -1446,11 +1421,7 @@ private theorem realizes_setActBallsStep :
     have ha_bd : env.actOff + readBitsAt env.elem.base.ctx.env.streamBase
         (env.elem.elemOff + (subIdx * env.elem.base.ctx.env.nLeaf + r) * env.elem.idBits)
         env.elem.idBits env.elem.base.ctx.env.w s.mem < env.endBit := by
-      have := env.actEndBit_le_writeEndBit
-      have := env.writeEndBit_le_endBit
-      have := hv.nLeaf_pos
-      dsimp only [MinimapScanEnv.actEndBit] at *
-      omega
+      wram_omega [env.actEndBit_le_writeEndBit, env.writeEndBit_le_endBit, hv.nLeaf_pos]
     have := hv.uLeaf_add_nLeaf_lt_pow
     have hfit : env.endBit < 2 ^ env.elem.base.ctx.env.w := hv.scanEndBit_fits
     have hw1 : 1 < 2 ^ env.elem.base.ctx.env.w :=
@@ -1505,9 +1476,7 @@ private theorem setActBallsStepProg_ft {X subIdx r : ℕ} {env : MinimapScanEnv}
   have hread := (readBitsAt_scan_ft hv hel_bd (width := env.elem.idBits)).mono le_rfl
     fun _ _ h => And.intro (h.1.trans ha_eq) h.2
   have hhi_act : env.actOff + env.elem.base.ctx.env.uLeaf ≤ env.writeEndBit := by
-    have := env.actEndBit_le_writeEndBit
-    dsimp only [MinimapScanEnv.actEndBit] at *
-    omega
+    wram_omega [env.actEndBit_le_writeEndBit]
   have h1w : 1 ≤ env.elem.base.ctx.env.w := by
     have := hv.six_le_w
     omega
@@ -1528,21 +1497,11 @@ private theorem elemTabRep_of_act_disjoint {X : ℕ} {env : MinimapScanEnv}
       readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w t.mem =
         readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) :
     ElemTabRep env.elem t.mem := fun si' r' => by
-  have ha_disj := hv.elem_act_disjoint
   have hsi : si'.val < env.elem.base.chooseUn := by
     rw [hv.chooseUn_eq]
     exact si'.isLt
   obtain ⟨_, hhi, hend⟩ := env.elem.elemEntry_bounds hsi r'.isLt
-  have hle : env.elem.elemOff ≤
-      env.elem.elemOff + (si'.val * env.elem.base.ctx.env.nLeaf + r'.val) * env.elem.idBits :=
-    Nat.le_add_right _ _
-  rw [hdisj _ _ (by
-    dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at ha_disj
-    rcases ha_disj with hle | hle
-    · left
-      omega
-    · right
-      omega)]
+  rw [hdisj _ _ (by wram_omega [hv.elem_act_disjoint])]
   exact helem si' r'
 
 private theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}

@@ -161,6 +161,80 @@ class TenderReportTests(unittest.TestCase):
         self.assertEqual(report["ready"], [])
         self.assertEqual([e["number"] for e in report["needs_check"]], sorted(cases))
 
+    def test_supersedes_and_unlabelled_or_formal_change_requests(self):
+        cases = {
+            # Supersedes clears a prior REQUEST_CHANGES by rev-a -> ready!
+            31: [comment(f"**REQUEST_CHANGES** at {sha(31)} by rev-a", 0.5),
+                 approve(31, hours=1, extra="\n\nSupersedes: rev-a — fixed the nit")],
+            # Unlabelled **REQUEST_CHANGES** (reviewer=="") without Supersedes -> needs_check!
+            32: [comment(f"**REQUEST_CHANGES** at {sha(32)}", 0.5),
+                 approve(32, hours=1)],
+            # Unlabelled **REQUEST_CHANGES** (reviewer=="") WITH Supersedes -> ready!
+            33: [comment(f"**REQUEST_CHANGES** at {sha(33)}", 0.5),
+                 approve(33, hours=1, extra="\n\nSupersedes: addressed all comments")],
+            # Formal CHANGES_REQUESTED whose body is unlabelled **REQUEST_CHANGES** -> needs_check!
+            34: [review("changes_requested", sha(34), 0.5,
+                        body=f"**REQUEST_CHANGES** at {sha(34)}", login="rev"),
+                 approve(34, hours=1)],
+            # Formal CHANGES_REQUESTED by another reviewer without Supersedes -> needs_check!
+            35: [review("changes_requested", sha(35), 0.5, body="Fix edge case.", login="rev-a"),
+                 approve(35, hours=1)],
+            # Formal CHANGES_REQUESTED cleared by Supersedes -> ready!
+            36: [review("changes_requested", sha(36), 0.5, body="Fix edge case.", login="rev-a"),
+                 approve(36, hours=1, extra="\n\nSupersedes: rev-a — edge case fixed")],
+            # Fenced Supersedes does NOT clear REQUEST_CHANGES -> needs_check!
+            37: [comment(f"**REQUEST_CHANGES** at {sha(37)} by rev-a", 0.5),
+                 approve(37, hours=1, extra="\n\n```\nSupersedes: rev-a — quoted\n```")],
+        }
+        gh = fake_github(routes(
+            [pr(n) for n in cases], cases,
+            checks={n: runs() for n in cases},
+            mergeable={n: {"mergeable": True} for n in cases},
+        ))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        self.assertEqual([e["number"] for e in report["ready"]], [31, 33, 36])
+        self.assertEqual([e["number"] for e in report["needs_check"]], [32, 34, 35, 37])
+        # Direct check for a formal CHANGES_REQUESTED Verdict with reviewer=="" + another's APPROVE.
+        item = pr(38)
+        rev_post = gr.Post(NOW - timedelta(hours=2), "", "", "https://x/r/1", "review", seq=1,
+                           state="changes_requested", commit=sha(38), writer=True)
+        app_post = gr.Post(NOW - timedelta(hours=1), "SamuelSchlesinger",
+                           f"**APPROVE** at {sha(38)} by rev-38", "https://x/c/2", "comment",
+                           seq=2, writer=True)
+        fake_verdicts = [
+            gr.Verdict("REQUEST_CHANGES", sha(38), rev_post, formal=True, reviewer=""),
+            gr.Verdict("APPROVE", sha(38), app_post, formal=False, reviewer="rev-38"),
+        ]
+        with mock.patch.object(tr.gr, "posts", return_value=[rev_post, app_post]), \
+             mock.patch.object(tr.gr, "verdicts", return_value=fake_verdicts), \
+             mock.patch.object(tr.gr, "current_approval", return_value=fake_verdicts[1]):
+            analysis = tr.analyze(item, [], lambda _: True)
+        self.assertTrue(analysis.at_head)
+        self.assertEqual(len(analysis.notes), 1)
+        self.assertIn("Supersedes:", analysis.notes[0])
+
+    def test_other_approval_ignores_fenced_code_blocks(self):
+        cases = {
+            51: [comment(f"Example:\n```\nAPPROVED {sha(51)}\n```", 1)],
+            52: [comment(f"Example:\n~~~text\nAPPROVED at {sha(52)}\n~~~", 1)],
+            53: [comment(f"1. Note:\n   ```markdown\n   APPROVED {sha(53)}\n   ```", 1)],
+            54: [comment(f"APPROVED\n```\n{sha(54)}\n```", 1)],
+            55: [comment(f"```foo``` inline\n\nAgent review: APPROVED {sha(55)}", 1)],
+        }
+        gh = fake_github(routes(
+            [pr(n) for n in cases], cases,
+            checks={n: runs() for n in cases},
+            mergeable={n: {"mergeable": True} for n in cases},
+        ))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        self.assertEqual(report["ready"], [])
+        self.assertEqual([e["number"] for e in report["needs_check"]], [55])
+        self.assertEqual([e["number"] for e in report["needs_review"]], [51, 52, 53, 54, 55])
+        for n in (51, 52, 53, 54):
+            items = gr.posts(pr(n), cases[n], lambda _: True)
+            self.assertIsNone(tr.other_approval(items, sha(n)), f"PR {n} should not match")
+        self.assertIsNotNone(tr.other_approval(gr.posts(pr(55), cases[55], lambda _: True), sha(55)))
+
     def test_records_from_accounts_without_write_access_do_not_count(self):
         release = "HOLD-RELEASED by=maintainer reason=fine"
         held = "HOLD owner=maintainer until=2026-11-22T00:00Z reason=statement review"
@@ -577,14 +651,28 @@ class ImprovementShareTests(unittest.TestCase):
 
         out = io.StringIO()
         fake_proc = mock.Mock(stdout=log)
-        with mock.patch.object(tr.subprocess, "run", return_value=fake_proc), \
+        with mock.patch.object(tr.subprocess, "run", return_value=fake_proc) as run_mock, \
                 contextlib.redirect_stdout(out):
             self.assertEqual(tr.main(["--share", "--json"]), 0)
+        cmd = run_mock.call_args.args[0]
+        self.assertIn("--end-of-options", cmd)
+        self.assertLess(cmd.index("--end-of-options"), cmd.index("origin/main"))
+        self.assertEqual(cmd[-1], "--")
         payload = json.loads(out.getvalue())
         self.assertTrue(payload["advisory"])
         self.assertIn("title-based per-author proxy", payload["basis"])
         self.assertEqual(payload["exempt_below"], tr.SHARE_EXEMPT_BELOW)
         self.assertEqual(len(payload["authors"]), 4)
+
+    def test_share_ref_rejects_flag_injection(self):
+        for bad_ref in ("--output=/tmp/pwned", "-n1", "--all", "", "main\n--all"):
+            err = io.StringIO()
+            with self.subTest(bad_ref=bad_ref), \
+                 mock.patch.object(tr.subprocess, "run") as run_mock, \
+                 contextlib.redirect_stderr(err):
+                self.assertEqual(tr.main(["--share", f"--ref={bad_ref}"]), 2)
+            run_mock.assert_not_called()
+            self.assertIn("cannot read", err.getvalue())
 
 
 if __name__ == "__main__":

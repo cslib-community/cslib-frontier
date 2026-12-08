@@ -71,13 +71,14 @@ BIB_ENTRY_RE = re.compile(r"^\s*@\w+\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 REF_DEF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?\s*$")
 HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
-HR_RE = re.compile(r"^(?: {0,3}[-*_][ \t]*){3,}$")
+HR_RE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$")
 LIST_ITEM_RE = re.compile(r"^( *)([-+*]|[0-9]{1,9}[.)])[ \t]+(.*)$")
 ALERT_RE = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$", re.IGNORECASE)
-CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1", re.DOTALL)
 HTML_ANCHOR_RE = re.compile(r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>', re.IGNORECASE)
 REF_LINK_RE = re.compile(r"\[([^\[\]]+)\]\[([^\[\]\n]*)\]")
+_WORD_CHAR_RE = re.compile(r"\w")
+_PLACEHOLDER_NONCE_RE = re.compile(r"\x00T(\d+):")
 
 DOCGEN_SHELL_PAGES = (
     "api.html",
@@ -2186,74 +2187,225 @@ def strip_markdown_inline(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def scan_inline_links(text: str, render_cb) -> str:
-    """Replace Markdown `[label](url)` links (handling balanced parentheses in URLs)."""
+def _pick_placeholder_prefix(raw: str) -> str:
+    """Return a short `\\x00`-framed prefix guaranteed absent from `raw` in O(n) time."""
+    if "\x00" not in raw:
+        return "\x00T"
+    used = {m.group(1) for m in _PLACEHOLDER_NONCE_RE.finditer(raw)}
+    nonce = 0
+    while str(nonce) in used:
+        nonce += 1
+    return f"\x00T{nonce}:"
+
+
+def _replace_code_spans(text: str, render_cb) -> str:
+    """Replace CommonMark inline code spans (matching maximal backtick runs) in O(n) time."""
+    if "`" not in text:
+        return text
+    n = len(text)
+    last_by_len: dict[int, int] = {}
+    next_run: dict[int, int] = {}
+    run_len: dict[int, int] = {}
+    i = 0
+    while i < n:
+        bt = text.find("`", i)
+        if bt == -1:
+            break
+        end = bt + 1
+        while end < n and text[end] == "`":
+            end += 1
+        k = end - bt
+        run_len[bt] = k
+        prev = last_by_len.get(k)
+        if prev is not None:
+            next_run[prev] = bt
+        last_by_len[k] = bt
+        i = end
+
+    out: list[str] = []
+    i = 0
+    while i < n:
+        bt = text.find("`", i)
+        if bt == -1:
+            out.append(text[i:])
+            break
+        out.append(text[i:bt])
+        k = run_len[bt]
+        close = next_run.get(bt)
+        if close is not None:
+            out.append(render_cb(text[bt + k:close]))
+            i = close + k
+        else:
+            out.append(text[bt:bt + k])
+            i = bt + k
+    return "".join(out)
+
+
+def _replace_bold(text: str, *, allow_newline: bool = True) -> str:
+    """Replace `**...**` strong spans in a single O(n) pass."""
+    if "**" not in text:
+        return text
     out: list[str] = []
     i = 0
     n = len(text)
+    while i < n:
+        open_idx = text.find("**", i)
+        if open_idx == -1:
+            out.append(text[i:])
+            break
+        close_idx = text.find("**", open_idx + 3)
+        if close_idx == -1:
+            out.append(text[i:])
+            break
+        if not allow_newline and text.find("\n", open_idx + 2, close_idx) != -1:
+            out.append(text[i:open_idx + 2])
+            i = open_idx + 2
+            continue
+        out.append(text[i:open_idx])
+        out.append(f"<strong>{text[open_idx + 2:close_idx]}</strong>")
+        i = close_idx + 2
+    return "".join(out)
+
+
+def _replace_italic(text: str, *, allow_newline: bool = True) -> str:
+    """Replace single-`*` emphasis spans in a single O(n) pass."""
+    if "*" not in text:
+        return text
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        star = text.find("*", i)
+        if star == -1:
+            out.append(text[i:])
+            break
+        if star + 1 < n and text[star + 1] == "*":
+            end = star + 2
+            while end < n and text[end] == "*":
+                end += 1
+            out.append(text[i:end])
+            i = end
+            continue
+        if (
+            (star == 0 or (text[star - 1] != "*" and not _WORD_CHAR_RE.match(text[star - 1])))
+            and star + 1 < n
+            and not text[star + 1].isspace()
+            and text[star + 1] != "*"
+        ):
+            close = text.find("*", star + 1)
+            if (
+                close != -1
+                and not text[close - 1].isspace()
+                and (
+                    close + 1 == n
+                    or (text[close + 1] != "*" and not _WORD_CHAR_RE.match(text[close + 1]))
+                )
+                and (allow_newline or text.find("\n", star + 1, close) == -1)
+            ):
+                out.append(text[i:star])
+                out.append(f"<em>{text[star + 1:close]}</em>")
+                i = close + 1
+                continue
+        out.append(text[i:star + 1])
+        i = star + 1
+    return "".join(out)
+
+
+def scan_inline_links(text: str, render_cb) -> str:
+    """Replace Markdown `[label](url)` links (handling balanced parentheses in URLs) in O(n) time."""
+    if "](" not in text:
+        return text
+    n = len(text)
+    # Precompute matching brackets and parentheses in one O(n) pass each so unclosed openers never
+    # trigger O(n^2) rescans.
+    match_bracket: dict[int, int] = {}
+    bstack: list[int] = []
+    match_paren: dict[int, int] = {}
+    pstack: list[int] = []
+    for idx, ch in enumerate(text):
+        if ch == "[":
+            bstack.append(idx)
+        elif ch == "]" and bstack:
+            match_bracket[bstack.pop()] = idx
+        elif ch == "(":
+            pstack.append(idx)
+        elif ch == ")" and pstack:
+            match_paren[pstack.pop()] = idx
+
+    last_rparen = text.rfind(")")
+    angle_fail_until = -1
+    out: list[str] = []
+    i = 0
     while i < n:
         lb = text.find("[", i)
         if lb == -1:
             out.append(text[i:])
             break
         out.append(text[i:lb])
-        # Find matching `]` without nested unescaped `[`.
-        depth = 1
-        j = lb + 1
-        while j < n and depth > 0:
-            if text[j] == "[":
-                depth += 1
-            elif text[j] == "]":
-                depth -= 1
-            j += 1
-        if depth != 0 or j >= n or text[j] != "(":
+        rb = match_bracket.get(lb)
+        j = rb + 1 if rb is not None else n
+        if rb is None or j >= n or text[j] != "(":
             out.append("[")
             i = lb + 1
             continue
-        label = text[lb + 1:j - 1]
         k = j + 1
         while k < n and text[k] in " \t\n":
             k += 1
         if k < n and text[k] == "<":
-            gt = text.find(">", k + 1)
-            if gt == -1:
+            if k < angle_fail_until or k > last_rparen:
                 out.append("[")
                 i = lb + 1
                 continue
-            url = text[k + 1:gt].strip()
+            gt = text.find(">", k + 1)
+            if gt == -1:
+                angle_fail_until = n
+                out.append("[")
+                i = lb + 1
+                continue
             end = text.find(")", gt + 1)
+            if end == -1:
+                angle_fail_until = max(angle_fail_until, gt)
+                out.append("[")
+                i = lb + 1
+                continue
+            label = text[lb + 1:rb]
+            url = text[k + 1:gt].strip()
+            out.append(render_cb(label, url))
+            i = end + 1
+            continue
+        if k >= n or k > last_rparen or text[k] == ")":
+            out.append("[")
+            i = lb + 1
+            continue
+        url_start = k
+        failed_url = False
+        while k < n:
+            ch = text[k]
+            if ch in " \t\n" or ch == ")":
+                break
+            if ch == "(":
+                close_p = match_paren.get(k)
+                if close_p is None:
+                    failed_url = True
+                    break
+                k = close_p + 1
+                continue
+            k += 1
+        if failed_url or k >= n or k == url_start:
+            out.append("[")
+            i = lb + 1
+            continue
+        url_end = k
+        if text[k] != ")":
+            # Skip optional link title until closing `)`.
+            end = text.find(")", k)
             if end == -1:
                 out.append("[")
                 i = lb + 1
                 continue
-            out.append(render_cb(label, url))
-            i = end + 1
-            continue
-        pdepth = 1
-        url_start = k
-        while k < n and pdepth > 0:
-            ch = text[k]
-            if ch in " \t\n" and pdepth == 1:
-                break
-            if ch == "(":
-                pdepth += 1
-            elif ch == ")":
-                pdepth -= 1
-                if pdepth == 0:
-                    break
-            k += 1
-        url = text[url_start:k]
-        # Skip optional link title until closing `)`.
-        while k < n and pdepth > 0:
-            if text[k] == ")":
-                pdepth -= 1
-                if pdepth == 0:
-                    break
-            k += 1
-        if pdepth != 0 or not url:
-            out.append("[")
-            i = lb + 1
-            continue
+            k = end
+        label = text[lb + 1:rb]
+        url = text[url_start:url_end]
         out.append(render_cb(label, url))
         i = k + 1
     return "".join(out)
@@ -2302,6 +2454,8 @@ class WorkflowLinkRewriter:
         frag = f"#{split.fragment}" if split.fragment else ""
         if not rel_path:
             return frag or None
+        if "\x00" in rel_path:
+            return None
         target = (source_md.parent / rel_path).resolve()
         try:
             repo_rel = target.relative_to(self.repo).as_posix()
@@ -2330,33 +2484,37 @@ def render_inline(
     rewriter: WorkflowLinkRewriter,
 ) -> str:
     """Render inline Markdown to safe HTML, protecting code spans and explicit `<a id>` anchors."""
+    prefix = _pick_placeholder_prefix(raw)
+    placeholder_re = re.compile(re.escape(prefix) + r"(\d+)\x00")
     tokens: list[str] = []
 
     def stash(rendered_html: str) -> str:
         idx = len(tokens)
         tokens.append(rendered_html)
-        return f"\x00T{idx}\x00"
+        return f"{prefix}{idx}\x00"
 
     def restore(s: str) -> str:
-        return re.sub(r"\x00T(\d+)\x00", lambda m: tokens[int(m.group(1))], s)
+        if prefix not in s:
+            return s
+        return placeholder_re.sub(lambda m: tokens[int(m.group(1))], s)
 
     work = HTML_ANCHOR_RE.sub(lambda m: stash(f'<a id="{esc(m.group(1))}"></a>'), raw)
-    code_plain: dict[str, str] = {}
+    code_plain: dict[int, str] = {}
 
-    def replace_code(m: re.Match[str]) -> str:
-        body = m.group(2)
+    def replace_code(body: str) -> str:
         if len(body) >= 2 and body.startswith(" ") and body.endswith(" ") and body.strip():
             body = body[1:-1]
+        idx = len(tokens)
         ph = stash(f"<code>{esc(body)}</code>")
-        code_plain[ph] = body
+        code_plain[idx] = body
         return ph
 
-    work = CODE_SPAN_RE.sub(replace_code, work)
+    work = _replace_code_spans(work, replace_code)
 
     def format_label(label_text: str) -> str:
         escaped = esc(label_text)
-        escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-        escaped = re.sub(r"(?<!\w)\*([^\s*](?:.*?[^\s*])?)\*(?!\w)", r"<em>\1</em>", escaped)
+        escaped = _replace_bold(escaped, allow_newline=False)
+        escaped = _replace_italic(escaped, allow_newline=False)
         return restore(escaped)
 
     def build_link(label: str, url: str) -> str:
@@ -2371,8 +2529,13 @@ def render_inline(
     def replace_ref_link(m: re.Match[str]) -> str:
         label = m.group(1)
         raw_key = m.group(2) or label
-        for ph, plain in code_plain.items():
-            raw_key = raw_key.replace(ph, f"`{plain}`")
+        if prefix in raw_key:
+            raw_key = placeholder_re.sub(
+                lambda pm: f"`{code_plain[int(pm.group(1))]}`"
+                if int(pm.group(1)) in code_plain
+                else pm.group(0),
+                raw_key,
+            )
         key = " ".join(raw_key.split()).casefold()
         url = ref_defs.get(key)
         if url is None:
@@ -2381,12 +2544,8 @@ def render_inline(
 
     work = REF_LINK_RE.sub(replace_ref_link, work)
     escaped = esc(work)
-    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped, flags=re.DOTALL)
-    escaped = re.sub(
-        r"(?<![\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?![\w*])",
-        r"<em>\1</em>",
-        escaped,
-    )
+    escaped = _replace_bold(escaped, allow_newline=True)
+    escaped = _replace_italic(escaped, allow_newline=True)
     return restore(escaped)
 
 

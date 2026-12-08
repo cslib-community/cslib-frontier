@@ -24,7 +24,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Bounded-prefix raw Micali verification, native ROM verifier runtime, and raw ROM soundness
@@ -162,7 +164,7 @@ theorem micaliHasRootPrefix_encMicaliProof {σ : ℕ} (prf : MicaliProof)
       delimit prf.root ++
         (encKilianResponse prf.response).take (2 * σ + 1 - (delimit prf.root).length) := by
     simp only [encMicaliProof_apply, encProd_apply, encBits_apply]
-    rw [List.take_append, List.take_of_length_le (by rw [length_delimit]; omega)]
+    rw [List.take_append, List.take_of_length_le (by enc_len)]
   simp only [micaliHasRootPrefix, hpfx, undelimit_delimit_append, hroot, decide_true, Bool.true_and,
     beq_iff_eq]
   rw [List.take_append, length_delimit, Nat.sub_self, List.take_zero, List.append_nil,
@@ -551,7 +553,7 @@ theorem computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params
     by fun_prop,
     by fun_prop, htm, fun m x rawProof => ?_⟩
   have hlen_in : (encProd encUnary enc (m, x)).length + 1 ≤ 2 * (m + (enc x).length) + 2 := by
-    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+    enc_len
   have hp := htm ((m, x), rawProof)
   exact ⟨hp.1,
     hp.2.1.mono ((htle _).trans (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left hlen_in dt))),
@@ -1120,9 +1122,7 @@ private theorem merkleWordStep_preserve (p : ℕ × (List (List Bool) × List Bo
     (hinv : merkleWordLoopInv p j st) (next : List (List Bool) × List Bool × ℕ)
     (hnext : next ∈ OracleComp.support (merkleWordStep p.1 st)) :
     merkleWordLoopInv p (j + 1) next := by
-  unfold merkleWordStep at hnext
-  obtain ⟨node, hnode, rfl⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-  obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnode
+  supp_cases hnext [merkleWordStep] with ⟨node, ⟨reply, -, rfl⟩, rfl⟩
   have hsib : (st.1.headD []).length ≤ (encList encBits p.2.1).length := by
     cases hrem : st.1 with
     | nil => simp
@@ -1137,9 +1137,7 @@ private theorem merkleWordStep_preserve (p : ℕ × (List (List Bool) × List Bo
   have htakeLen : (reply.take p.1).length ≤ p.1 := List.length_take_le _ _
   refine ⟨by rw [hinv.1, List.tail_drop, Nat.add_comm], (Nat.div_le_self _ _).trans hinv.2.1, ?_⟩
   dsimp only
-  split_ifs <;>
-  · simp only [length_encProd, encBits_apply]
-    omega
+  split_ifs <;> enc_len
 
 private theorem merkleWordLoop_bound (p : ℕ × (List (List Bool) × List Bool × ℕ))
     (j : ℕ) (st : List (List Bool) × List Bool × ℕ) (_ : j ≤ p.2.1.length)
@@ -1148,9 +1146,8 @@ private theorem merkleWordLoop_bound (p : ℕ × (List (List Bool) × List Bool 
       14 * ((encProd encUnary merkleStateEnc) p).length + 14 := by
   have hremLen : (encList encBits st.1).length ≤ (encList encBits p.2.1).length :=
     hinv.1 ▸ SizedListEncoding.length_drop_le (encA := encBits) (encL := encList encBits) p.2.1 j
-  simp only [merkleStateEnc, length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
   obtain ⟨_, _⟩ := hinv.2
-  omega
+  enc_len [merkleStateEnc]
 
 private theorem isOraclePPTOn_merkleWordLoop :
     IsOraclePPTOn (encProd encUnary merkleStateEnc) merkleStateEnc
@@ -1573,9 +1570,7 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
   rintro ⟨inp, rawProof⟩
   set u := inp.sigma + inp.reps + (enc inp.stmt).length
   have hhdr : (encMicaliRawInput enc inp).length ≤ 4 * u + 4 := by
-    simp only [encMicaliRawInput_apply, encProd_apply, encUnary_apply, length_delimit,
-      List.length_append, List.length_replicate, u]
-    omega
+    enc_len [encMicaliRawInput_apply, u]
   have htf_bound : tf (encMicaliRawInput enc inp).length ≤ ctf * (4 * u + 4 + 1) ^ dtf :=
     (htf_le _).trans (Nat.mul_le_mul_left ctf (Nat.pow_le_pow_left (by omega) dtf))
   have hcap_u : micaliMaxProofCap V inp.sigma inp.reps d inp.stmt ≤ c₁ * (4 * u + 4 + 1) ^ d₁ := by
@@ -1585,8 +1580,7 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
   have hprep_len : (E_in (prepare (inp, rawProof))).length + 1 ≤
       2 * (4 * u + 4) + 1 + (c₁ * (4 * u + 4 + 1) ^ d₁ + 1) + 1 := by
     have := List.length_take_le (micaliMaxProofCap V inp.sigma inp.reps d inp.stmt + 1) rawProof
-    simp only [E_in, prepare, length_encProd, encBits_apply]
-    omega
+    enc_len [E_in, prepare]
   have htp_bound :
       tp₀ (prepare (inp, rawProof)) ≤
         c₀ * (2 * (4 * u + 4) + 1 + (c₁ * (4 * u + 4 + 1) ^ d₁ + 1) + 1) ^ d₀ :=
@@ -1722,9 +1716,8 @@ private theorem map_fst_runWith_micaliVerifyRawBounded_le {State : Type}
     split_ifs at hmem with hhas
     · simp at hmem
     · have hhas' : micaliHasRootPrefix σ rawProof = true := by simpa using hhas
-      simp only [OracleComp.runWith_bind, OracleComp.liftRight_query, OracleComp.runWith_query,
-        PMF.mem_support_bind_iff] at hmem
-      obtain ⟨⟨ρs, s₁⟩, _, hrest⟩ := hmem
+      supp_cases hmem [OracleComp.runWith_bind, OracleComp.liftRight_query,
+        OracleComp.runWith_query] with ⟨⟨ρs, s₁⟩, _, hrest⟩
       dsimp only at hrest
       have ⟨hch', hle, hst'⟩ :
           (ρs.length = m ∧ ∀ ρ ∈ ρs, ρ.length = V.coins x) ∧
@@ -1769,8 +1762,7 @@ theorem micaliRawSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set 
   have hV' : ∀ x proof, (x, proof) ∈ P'.support →
       OracleComp.IsCostBounded micaliMTCost (micaliVerify V x proof) q_V := by
     intro x proof hmem
-    obtain ⟨⟨x₀, rawProof⟩, hmemP, hEq⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hEq)
+    supp_cases hmem [P'] with ⟨⟨x₀, rawProof⟩, hmemP, rfl, rfl⟩
     exact (isCostBounded_micaliMTCost_micaliVerify_sanitizeRaw V σ m d x rawProof).mono
       (hdepth x rawProof hmemP)
   refine le_trans ?_ (micaliSoundness_bound_of_prover_verifier V L σ m hsound

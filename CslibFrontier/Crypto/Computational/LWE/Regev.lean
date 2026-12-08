@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Regev public-key encryption
@@ -148,12 +148,8 @@ theorem keyGen_encrypt_correct {n m w η : ℕ} (hw : 0 < w) (hmargin : 4 * (m *
     (hkeys : keys ∈ (ProbComp.eval (LWE.keyGen n m w η)).support)
     (μ : Bool) {c : Ciphertext n w} (hc : c ∈ (ProbComp.eval (encrypt keys.1 μ)).support) :
     decrypt keys.2 c = μ := by
-  simp only [LWE.keyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨inputs, hinputs, rfl⟩ := hkeys
-  simp only [eval_encrypt, PMF.mem_support_map_iff, PMF.mem_support_uniformOfFintype,
-    true_and] at hc
-  obtain ⟨x, rfl⟩ := hc
+  supp_cases hkeys [LWE.keyGen] with ⟨inputs, hinputs, rfl⟩
+  supp_cases hc [eval_encrypt] with ⟨x, rfl⟩
   exact decrypt_encryptWithCoins _ _ _ μ x hw
     ((LWE.mem_support_sampleKeyInputs_iff _ _ _ _ _).mp hinputs) hmargin
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -326,11 +327,8 @@ private theorem realizesBounded_compResolveMultiSlotGen :
   rw [clientResult_readCompGMGenProg hdir_lt, slabDir_read_eq hslot hb_pos hb hj_cap ‹_›]
   have hp_lt := (hslot.multi_slab hb_pos).nslabs_eq ▸
     (hslot.multi_slab hb_pos).ptr_lt b hb _ ((Nat.div_lt_iff_lt_mul hK).2 ‹_›)
-  have h1 := Nat.add_one_mul
-    (slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N)) (slabSize N) ▸
-    Nat.mul_le_mul_right (slabSize N) hp_lt
   have hSN := hslot.multi_total_le hb_pos
-  exact lt_of_le_of_lt (by omega) hU
+  exact lt_of_le_of_lt (by stride_omega) hU
 
 /-- Precondition for resolving indexed slot entries. -/
 @[expose] def CompResolveIndexedSlotPre (w : ℕ) :

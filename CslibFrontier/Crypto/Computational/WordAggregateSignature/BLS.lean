@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Naive BLS aggregate signatures and the rogue-key attack
@@ -545,23 +546,18 @@ noncomputable def blsBase (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
       (encProd encBits encBits) encBits)
   verify_polyTime := computableInPolyTime_blsBaseVerify P hd hH
   verify_sign n pk sk hkeys msg sig hsig := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hkeys
-    rcases hkeys with ⟨α, _, hpair⟩
-    cases hpair
+    supp_cases hkeys with ⟨α, _, rfl, rfl⟩
     have hdecSk : (Decoder.unary.pair Decoder.nat).decode (encProd encUnary encNat (n, α)) =
         (n, α) :=
       Decoder.decode_enc _ _
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
-    rw [hdecSk] at hsig
-    subst hsig
+    supp_cases hsig
     have hdecPk : (Decoder.unary.pair Decoder.bits).decode
         (encProd encUnary encBits
           (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n))))) =
         (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n)))) :=
       Decoder.decode_enc _ _
     dsimp only [blsBaseVerify]
-    rw [hdecPk]
+    rw [hdecSk, hdecPk]
     have hs : P.isElem₀ (d n, P.G₀.encode (d n)
         ((α : ZMod (P.G₀.order (d n))) • H (d n) msg)) = true :=
       P.toDecodableG₀.isElem_encode (d n) _
@@ -606,10 +602,7 @@ theorem blsParamIdx_of_mem_support_blsBase_keyGen (P : BiDecodablePairingGroupFa
     {n : ℕ} {pk sk : List Bool}
     (hmem : (pk, sk) ∈ (ProbComp.eval ((blsBase P d hd H hH).keyGen n)).support) :
     blsParamIdx pk = n := by
-  simp only [blsBase, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hmem
-  rcases hmem with ⟨_, _, hpair⟩
-  cases hpair
+  supp_cases hmem [blsBase]
   exact blsParamIdx_enc _ _ _
 
 /-- Definitional equation unfolding `(naiveBLS P d hd H hH).setup`. -/
@@ -778,18 +771,13 @@ theorem aggregateVerify_aggregate_naiveBLS (P : BiDecodablePairingGroupFamily)
     (hsigAg : sigAg ∈
       (ProbComp.eval ((naiveBLS P d hd H hH).aggregate param pks ms sigs)).support) :
     (naiveBLS P d hd H hH).aggregateVerify param pks ms sigAg = true := by
-  simp only [naiveBLS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hparam
-  subst hparam
+  supp_cases hparam [naiveBLS]
   obtain ⟨totalSig, hfoldSig, hfoldGT⟩ := foldl_blsAggregate_and_verify P d H n pks ms sigs
     hlen₁ hlen₂ hpks hver 0 0 (by simp only [map_zero, LinearMap.zero_apply])
-  simp only [naiveBLS_aggregate_eq, naiveBLSAggregateWord, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at hsigAg
-  rw [blsParamIdx_enc] at hsigAg
   rw [blsAggregateStep_eq] at hfoldSig
-  simp only [hfoldSig, Option.getD_some] at hsigAg
-  subst hsigAg
+  supp_cases hsigAg [naiveBLS_aggregate_eq, naiveBLSAggregateWord]
   simp only [naiveBLS_aggregateVerify_eq, naiveBLSAggregateVerify]
-  rw [blsParamIdx_enc]
+  rw [blsParamIdx_enc, hfoldSig, Option.getD_some]
   rw [blsAggregateVerifyStep_eq] at hfoldGT
   rw [hfoldGT]
   have hsig : P.isElem₀ (d n, P.G₀.encode (d n) totalSig) = true :=

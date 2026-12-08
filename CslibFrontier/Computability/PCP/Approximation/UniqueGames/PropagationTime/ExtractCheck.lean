@@ -205,15 +205,9 @@ theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
             (e.constraint (σ e.src)).val := by
           rw [hzMem]
           simpa only [Fin.eta] using hinp.edge_val j hj (σ e.src).val hsrc_ltL
-        have : Fits w (j * (L + 2)) := hw.of_le (by omega)
-        have : Fits w (4 + j * (L + 2)) := hw.of_le (by omega)
-        have : Fits w (4 + j * (L + 2) + 1) := hw.of_le (by omega)
         have : Fits w (outBaseAddr g + 2) := fits_top hw (by wram_omega)
         have : Fits w (outBaseAddr g + 2 + e.src) := fits_top hw (by wram_omega)
         have : Fits w (outBaseAddr g + 2 + e.dst) := fits_top hw (by wram_omega)
-        have : Fits w ((σ e.src).val + 2) := hw.of_le (by omega)
-        have : Fits w (4 + j * (L + 2) + ((σ e.src).val + 2)) := hw.of_le (by omega)
-        have : Fits w (j + 1) := hw.of_le (by omega)
         have hall_next : ((g.edges.take (j + 1)).all fun d =>
               decide (d.constraint (σ d.src) = σ d.dst)) =
             (((g.edges.take j).all fun d => decide (d.constraint (σ d.src) = σ d.dst)) &&

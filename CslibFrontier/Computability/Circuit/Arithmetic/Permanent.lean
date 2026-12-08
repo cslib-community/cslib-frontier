@@ -76,8 +76,6 @@ theorem totalDegree_ryserPoly_le (n : ℕ) : (ryserPoly R n).totalDegree ≤ 3 *
   rw [ryserPoly]
   simp_rw [two_mul]
   total_degree
-  simp only [card_univ, Fintype.card_fin]
-  omega
 
 /-- The polynomial family of Ryser inner polynomials over `R`. -/
 private noncomputable def ryserFamily (R : Type u) [CommRing R] : PolynomialFamily R where

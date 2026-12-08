@@ -49,7 +49,7 @@ nonempty cluster's cached maximum.
 * [E. Demaine, *Divide and conquer: van Emde Boas trees*, Lecture 4][Demaine2015VanEmdeBoas]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.VanEmdeBoas.WordRAM
 
@@ -117,12 +117,10 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
       Rep (.node (some (newMin, Tree.clusterMax newMin s' c')) s' c') base z.mem ∧
       (∀ a, a ≠ base + 2 → z.mem a = s.mem a) := by
   have ⟨h0, h1, h2, h3, h4, h5, _, hsp_eq⟩ := hs
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   have h5_d := five_le_span d
   have h5_d1 := five_le_span (d + 1)
   have hsum_end := summary_end_le_span d
   dsimp only [summaryOffset] at hsum_end
-  have hf_b5 : Fits w (base + 5) := ha.of_le (by omega)
   have finish (M' : ℕ) (hstep : ∃ z, ExecWithin w eraseUnwindBody s z 22 ∧
       EraseUnwindState stackBase₀ sp₀ z ∧ z.mem = Function.update s.mem (base + 2) M')
       (hM'_eq : M' = Tree.clusterMax newMin s' c') :
@@ -160,12 +158,8 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
       simpa only [Nat.add_assoc] using hh.2.1.2
     have hend_k := cluster_end_le_span d hsM_lt
     dsimp only [clusterOffset] at hend_k
-    have hf_sM1 : Fits w (sM' + 1) :=
-      ha.of_le (by have := (universeSize_le_span d).trans (span_le_succ d); omega)
-    have hf_ch2 : Fits w (base + 5 + (sM' + 1) * span d + 2) := ha.of_le (by omega)
-    have hf_mx : Fits w (sM' * universeSize d + cM') :=
-      ha.of_le (by have := index_lt_span hsM_lt hcM_lt; omega)
-    have hf_sum2 : Fits w (base + 5 + 2) := ha.of_le (by omega)
+    have := (universeSize_le_span d).trans (span_le_succ d)
+    have := index_lt_span hsM_lt hcM_lt
     refine finish (sM' * universeSize d + cM') ?_
       (by simp [Tree.clusterMax, Tree.maximum, hbs, hsM_lt, k, hck])
     apply WP.exists_execWithin
@@ -250,7 +244,6 @@ private theorem exists_execWithin_eraseBody_internal
       y.mem = Function.update s.mem (base + 1) newMin →
       WP w eraseTail y fun z T' => T' ≤ 16 ∧ P z) :
     ∃ z, ExecWithin w eraseDescentBody s z 50 ∧ P z := by
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   have h5_d := five_le_span d
   have h5_d1 := five_le_span (d + 1)
   have hsum_end := summary_end_le_span d
@@ -261,7 +254,6 @@ private theorem exists_execWithin_eraseBody_internal
   have hnot_lt_m : ¬key < m := not_lt.mpr hge
   have hnot_gt_M : ¬M < key := not_lt.mpr hle
   have hm_ne_M : m ≠ M := Nat.ne_of_lt hm_lt
-  have hbase5 : Fits w (base + 5) := ha.of_le (by omega)
   apply WP.exists_execWithin
   unfold eraseDescentBody readAt writeAt
   wram_exec* -split [hpres, hm, hM, hq, hspan, splitSize, childSpan,
@@ -285,11 +277,7 @@ private theorem exists_execWithin_eraseBody_internal
       dsimp only [clusterOffset] at hend_i
       have hce := (ht.2.2.1 i).extrema_of_bounds hbi
       have hlow_lt : lo < universeSize d := hce.1.trans_lt hce.2.1
-      have hf_sum1 : Fits w (base + 5 + 1) := ha.of_le (by omega)
-      have hf_hi1 : Fits w (i.val + 1) := ha.of_le (by omega)
-      have hf_ch1 : Fits w (base + 5 + (i.val + 1) * span d + 1) := ha.of_le (by omega)
-      have hf_new : Fits w (i.val * universeSize d + lo) :=
-        ha.of_le (by have := index_lt_span i.isLt hlow_lt; omega)
+      have := index_lt_span i.isLt hlow_lt
       wram_exec* [hxm, hsm_mem, hcm_mem]
       exact ⟨by struct_frame hs, by wram_simp, by wram_simp,
         by wram_simp [clusterOffset, Nat.add_assoc], by wram_simp, by wram_simp,
@@ -297,9 +285,6 @@ private theorem exists_execWithin_eraseBody_internal
     · obtain ⟨hnew, hi_eq, hlo_eq⟩ := hcase_ne hxm
       obtain ⟨hdiv, hmod, hend_i⟩ := le_max_descent_safe (x := key) ht hr (by rw [hM]; omega)
       dsimp only [clusterOffset] at hend_i
-      have hf_lo : Fits w (key % universeSize d) := ha.of_le (by omega)
-      have hf_hi1 : Fits w (key / universeSize d + 1) := ha.of_le (by omega)
-      have hf_ch : Fits w (base + 5 + (key / universeSize d + 1) * span d) := ha.of_le (by omega)
       wram_exec* [coordinates, hxm, hqne]
       exact ⟨by struct_frame hs, by wram_simp [hi_eq], by wram_simp [hlo_eq],
         by wram_simp [clusterOffset, hi_eq, Nat.add_assoc], by wram_simp, by wram_simp,
@@ -316,7 +301,6 @@ private theorem erase_leaf_spec {w stackBase₀ sp₀ base key m M : ℕ} {s : D
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have hMlt : M < 2 := (ht.extrema_of_bounds rfl).2.1
   have h5_le := five_le_span 0
-  have hbase4 : Fits w (base + 4) := ha.of_le (by omega)
   obtain ⟨hpres : s.mem base = 1, ⟨hm, hM⟩, hq, hspan⟩ := hr.header
   apply erase_finish hs
   by_cases hxm : key = m
@@ -397,8 +381,6 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
   have hsum_end := summary_end_le_span d
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
-  have hf_ch2 : Fits w (base + clusterOffset d i.val + 2) := ha.of_le (by omega)
   let c' := Function.update cluster i ((cluster i).withBounds none)
   let s' := summary.erase i.val
   have her : (Tree.node (some (m, M)) summary cluster).erase key =
@@ -477,11 +459,9 @@ private theorem erase_node_cluster_spec {d w stackBase₀ sp₀ base key m M new
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   let ch := base + clusterOffset d i.val
   have hch_lo : base + 5 ≤ ch := by dsimp only [ch, clusterOffset]; omega
   have hch_hi : ch + span d ≤ base + span (d + 1) := by dsimp only [ch]; omega
-  have hf_ch2 : Fits w (ch + 2) := ha.of_le (by omega)
   let c' := Function.update cluster i ((cluster i).erase lo)
   have her : (Tree.node (some (m, M)) summary cluster).erase key =
       Tree.node (some (newMin, Tree.clusterMax newMin summary c')) summary c' := by
@@ -569,12 +549,10 @@ private theorem erase_node_spec {d w stackBase₀ sp₀ base key m M : ℕ}
       EraseRun w stackBase₀ (sp₀ + 1) P (child.erase X) s') :
     EraseRun w stackBase₀ sp₀ base ((Tree.node (some (m, M)) summary cluster).erase key) s := by
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   obtain ⟨newMin, i, lo, htarget, hcase_eq, hcase_ne⟩ :=
     eraseTarget_spec ht hm_lt (not_lt.mp hgt_M)
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
-  have hf_ch2 : Fits w (base + clusterOffset d i.val + 2) := ha.of_le (by omega)
   rcases hcb : (cluster i).bounds with _ | ⟨cm, cM⟩
   · refine erase_node_noop hs ht hr hm_lt hlt_m hgt_M hcase_eq hcase_ne
       (hcase_ne fun h => by obtain ⟨_, _, _, hbi, _⟩ := hcase_eq h; simp [hcb] at hbi).1
@@ -613,9 +591,7 @@ private theorem erase_spec {d w stackBase₀ sp₀ base key : ℕ} {tree : Tree 
     (hr : Rep tree base s.mem) (hsp_le : stackBase₀ ≤ sp₀)
     (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + d)) :
     EraseRun w stackBase₀ sp₀ base (tree.erase key) s := by
-  have ha : Fits w (base + span d) := hfit.of_le (by omega)
   have h5_le := five_le_span d
-  have hbase4 : Fits w (base + 4) := ha.of_le (by omega)
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · have h0 : s.mem base = 0 := hheader.1
@@ -647,7 +623,7 @@ private theorem erase_spec {d w stackBase₀ sp₀ base key : ℕ} {tree : Tree 
   cases tree with
   | leaf b =>
     obtain rfl : b = some (m, M) := hb
-    exact erase_leaf_spec hs ht hr hm_lt hlt_m hgt_M ha
+    exact erase_leaf_spec hs ht hr hm_lt hlt_m hgt_M (by fits)
   | @node d b summary cluster =>
     obtain rfl : b = some (m, M) := hb
     exact erase_node_spec hs ht hr hm_lt hlt_m hgt_M hsp_le hdisj hfit

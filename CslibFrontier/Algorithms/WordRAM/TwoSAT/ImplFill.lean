@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.EquivDFS
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Layout
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Implication-graph CSR edge backfill (`implFillBody`, `implFillLoop_spec`)
@@ -42,15 +43,8 @@ def implFillBody : Code .standard 28 := ram[
     pReg ← pReg + cOne ];
   iReg ← iReg + cOne ]
 
-/-- The negated literal code `litCodeBy Fin.val a ^^^ 1` fits the word width. -/
-private theorem fits_litCode_xor_one (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound)
-    (a : Literal (Fin G.n)) : Fits w (litCodeBy Fin.val a ^^^ 1) :=
-  G.fits_of_le hfit (by
-    rw [show litCodeBy Fin.val a ^^^ 1 = (litEquiv G.n a.negate).val from
-      litCodeBy_xor_one Fin.val a]
-    have := (litEquiv G.n a.negate).isLt
-    unfold Instance.wordBound
-    omega)
+attribute [local wram_arith] Instance.wordBound Instance.workBase Instance.outAddrBase kCurAddr
+  kEdgeAddr
 
 theorem implFillLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
     ∀ (cs : CNF (Fin G.n)) (g : Literal (Fin G.n) → List (Literal (Fin G.n)))
@@ -84,11 +78,12 @@ theorem implFillLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
     obtain ⟨hc, hrest⟩ := List.forall_mem_cons.mp hcs
     set curBase := kCurAddr G.workBase (2 * G.n) (2 * G.φ.length)
     set edgeBase := kEdgeAddr G.workBase (2 * G.n)
+    have hge := G.encode_length
     have hdisj : edgeBase + 2 * G.φ.length ≤ curBase := by
       simp only [edgeBase, curBase, kEdgeAddr, kCurAddr]; omega
+    have hfit_cur : Fits w (curBase + 2 * G.n + 2 * G.φ.length + 1) := by wram_omega
     obtain ⟨hlen_p, hlit_p, hcm_rest⟩ := clauseMemAt_cons hcm
     simp only [List.flatMap_cons, List.length_append, length_encodeClauseBy] at hp
-    have hf_i1 : Fits w (idx + 1) := G.fits_of_le hfit (by unfold Instance.wordBound; lia)
     have htarget' : cs.foldl addClauseEdges (addClauseEdges g c) = implicationAdj G.φ :=
       htarget.resolve_left fun hnil => by simp [hnil] at hidx
     have hroom (g' : Literal (Fin G.n) → List (Literal (Fin G.n))) (l : Literal (Fin G.n))
@@ -97,24 +92,6 @@ theorem implFillLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
           (G.adjFin (litEquiv G.n l)).length := by
       have hfold := htarget' ▸ length_le_foldl_addClauseEdges cs (addClauseEdges g c) l
       simpa [Instance.adjFin, mapAdj] using hle.trans hfold
-    have step (g' : Literal (Fin G.n) → List (Literal (Fin G.n))) (u v : Literal (Fin G.n))
-        (st : Data 28) (hle : (g' u.negate).length + 1 ≤ (addClauseEdges g c u.negate).length)
-        (hc1' : st.regs cOne = 1) (hcur' : st.regs curB = curBase)
-        (hedge' : st.regs edgeB = edgeBase)
-        (hpcsr' : PartialCSRAt G.adjFin (mapAdj (litEquiv G.n) g') curBase edgeBase st.mem) :=
-      backfillStepCode_spec G.adjFin (mapAdj (litEquiv G.n) g') curBase edgeBase
-        (2 * G.φ.length) hdisj (csrOffset_adjFin_le G)
-        (G.fits_of_le hfit (by
-          simp only [curBase, kCurAddr, Instance.workBase, Instance.outAddrBase,
-            G.encode_length, Instance.wordBound]
-          omega))
-        (litEquiv G.n u.negate) (litEquiv G.n v) (hroom g' u.negate hle)
-        (x := (st.set vReg (litCodeBy Fin.val u ^^^ 1)).set uReg (litCodeBy Fin.val v))
-        (by wram_simp [hc1'])
-        (by wram_simp [hcur'])
-        (by wram_simp [hedge'])
-        (by simp [litEquiv, Data.set_regs, litCodeBy_xor_one])
-        (by simp [litEquiv, Data.set_regs]) hpcsr'
     obtain ⟨x₁, hx₁_ex, hx₁_p_csr, hx₁_out, hx₁_i, hx₁_p, hx₁_fr⟩ :
         ∃ x₁, ExecWithin w implFillBody x x₁ 26 ∧
           PartialCSRAt G.adjFin (mapAdj (litEquiv G.n) (addClauseEdges g c))
@@ -127,61 +104,52 @@ theorem implFillLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
       · simp at hc
       · have hmem_a : x.mem (p + 1) = litCodeBy Fin.val a := by
           simpa using hlit_p 0 (Nat.zero_lt_succ _)
-        have hf_na := fits_litCode_xor_one G hfit a
+        have hxor_a : litCodeBy Fin.val a ^^^ 1 = (litEquiv G.n a.negate).val :=
+          litCodeBy_xor_one Fin.val a
+        have ha_lt := (litEquiv G.n a.negate).isLt
+        refine WP.exists_execWithin ?_
         rcases rest with _ | ⟨b, _ | _⟩
-        · have hf_p2 : Fits w (p + 1 + 1) :=
-            G.fits_of_le hfit (by have := G.encode_length; unfold Instance.wordBound; omega)
-          let st_v := ((x.set jReg 1).set pReg (p + 1)).set oldFinReg (litCodeBy Fin.val a)
-          obtain ⟨y₁, hy₁_ex, hy₁_p, hy₁_out, hy₁_fr⟩ :=
-            step g a a st_v (by simp [addClauseEdges])
-              (by wram_simp [st_v, hc1])
-              (by wram_simp [st_v, hcur])
-              (by wram_simp [st_v, hedge]) hpcsr
-          simp only [List.length_cons, List.length_nil] at hlen_p
-          wram_exec [implFillBody, hc1, hpR, hi, hlen_p, hmem_a, hf_na]
-          refine WP.of_execWithin hy₁_ex ?_
-          wram_exec [hy₁_fr, st_v, hc1, hi, hf_p2, hf_i1]
-          refine ⟨?_, fun addr_a ha => ?_, by wram_simp, ?_, fun r hr => ?_⟩
-          · wram_simp
-            rwa [mapAdj_addClauseEdges_one]
-          · wram_simp [hy₁_out addr_a ha, st_v]
-          · wram_simp [List.length_cons, List.length_nil]
-          · wram_simp [hy₁_fr r (by reg_ne) (by reg_ne), st_v]
+        · simp only [List.length_cons, List.length_nil] at hlen_p
+          wram_exec * [implFillBody, hc1, hpR, hi, hlen_p, hmem_a, hxor_a]
+          wram_call (backfillStepCode_spec G.adjFin (mapAdj (litEquiv G.n) g) curBase edgeBase
+            (2 * G.φ.length) hdisj (csrOffset_adjFin_le G) hfit_cur
+            (litEquiv G.n a.negate) (litEquiv G.n a) (hroom g a.negate (by simp [addClauseEdges])))
+            [hc1, hcur, hedge, litEquiv, hpcsr] with y₁ ⟨hy₁_p, hy₁_out, hy₁_fr⟩
+          wram_exec * [hy₁_fr, hc1, hi]
+          refine ⟨?_, fun addr_a ha => by wram_simp [hy₁_out addr_a ha], by wram_simp,
+            by wram_simp [List.length_cons, List.length_nil],
+            fun r hr => by wram_simp [hy₁_fr r (by reg_ne) (by reg_ne)]⟩
+          wram_simp
+          rwa [mapAdj_addClauseEdges_one]
         · have hmem_b : x.mem (p + 1 + 1) = litCodeBy Fin.val b := by
             simpa [Nat.add_assoc] using hlit_p 1 (by simp)
+          have hxor_b : litCodeBy Fin.val b ^^^ 1 = (litEquiv G.n b.negate).val :=
+            litCodeBy_xor_one Fin.val b
+          have hb_lt := (litEquiv G.n b.negate).isLt
           simp only [List.length_cons, List.length_nil] at hlen_p
           let g₁ := Function.update g a.negate (b :: g a.negate)
           have hg₁_map := (mapAdj_update_cons (litEquiv G.n) g a.negate b).symm
-          have hf_p3 : Fits w (p + 1 + 1 + 1) :=
-            G.fits_of_le hfit (by have := G.encode_length; unfold Instance.wordBound; omega)
-          have hf_nb := fits_litCode_xor_one G hfit b
-          let st_v1 := ((((x.set jReg 2).set pReg (p + 1)).set
-            oldFinReg (litCodeBy Fin.val a)).set pReg (p + 1 + 1)).set
-            jReg (litCodeBy Fin.val b)
-          obtain ⟨y₁, hy₁_ex, hy₁_p, hy₁_out, hy₁_fr⟩ :=
-            step g a b st_v1
-              (by by_cases hab : a.negate = b.negate <;> simp [addClauseEdges, hab])
-              (by wram_simp [st_v1, hc1])
-              (by wram_simp [st_v1, hcur])
-              (by wram_simp [st_v1, hedge]) hpcsr
-          obtain ⟨y₂, hy₂_ex, hy₂_p, hy₂_out, hy₂_fr⟩ :=
-            step g₁ b a y₁ (by simp [addClauseEdges, g₁])
-              (by wram_simp [hy₁_fr, st_v1, hc1])
-              (by wram_simp [hy₁_fr, st_v1, hcur])
-              (by wram_simp [hy₁_fr, st_v1, hedge]) (hg₁_map.symm ▸ hy₁_p)
-          wram_exec [implFillBody, hc1, hpR, hi, hlen_p, hmem_a, hmem_b, hf_na]
-          refine WP.of_execWithin hy₁_ex ?_
-          wram_exec [hy₁_fr, st_v1, hc1, hf_nb]
-          refine WP.of_execWithin hy₂_ex ?_
-          wram_exec [hy₂_fr, hy₁_fr, st_v1, hc1, hi, hf_p3, hf_i1]
-          refine ⟨?_, fun addr_a ha => ?_, by wram_simp, ?_, fun r hr => ?_⟩
-          · wram_simp
-            rwa [mapAdj_addClauseEdges_two, ← hg₁_map]
-          · wram_simp [(hy₂_out addr_a ha).trans (hy₁_out addr_a ha), st_v1]
-          · wram_simp [List.length_cons, List.length_nil]
-          · have hra : r ≠ addr := by reg_ne
-            have hrj : r ≠ jEndReg := by reg_ne
-            wram_simp [hy₂_fr r hra hrj, hy₁_fr r hra hrj, st_v1]
+          wram_exec * [implFillBody, hc1, hpR, hi, hlen_p, hmem_a, hmem_b, hxor_a]
+          wram_call (backfillStepCode_spec G.adjFin (mapAdj (litEquiv G.n) g) curBase edgeBase
+            (2 * G.φ.length) hdisj (csrOffset_adjFin_le G) hfit_cur (litEquiv G.n a.negate)
+            (litEquiv G.n b) (hroom g a.negate
+              (by by_cases hab : a.negate = b.negate <;> simp [addClauseEdges, hab])))
+            [hc1, hcur, hedge, litEquiv, hpcsr] with y₁ ⟨hy₁_p, hy₁_out, hy₁_fr⟩
+          wram_exec * [hy₁_fr, hc1, hxor_b]
+          wram_call (backfillStepCode_spec G.adjFin (mapAdj (litEquiv G.n) g₁) curBase edgeBase
+            (2 * G.φ.length) hdisj (csrOffset_adjFin_le G) hfit_cur
+            (litEquiv G.n b.negate) (litEquiv G.n a)
+            (hroom g₁ b.negate (by simp [addClauseEdges, g₁])))
+            [hy₁_fr, hc1, hcur, hedge, litEquiv, hg₁_map.symm ▸ hy₁_p]
+            with y₂ ⟨hy₂_p, hy₂_out, hy₂_fr⟩
+          wram_exec * [hy₂_fr, hy₁_fr, hc1, hi]
+          refine ⟨?_,
+            fun addr_a ha => by wram_simp [(hy₂_out addr_a ha).trans (hy₁_out addr_a ha)],
+            by wram_simp, by wram_simp [List.length_cons, List.length_nil],
+            fun r hr => by
+              wram_simp [hy₂_fr r (by reg_ne) (by reg_ne), hy₁_fr r (by reg_ne) (by reg_ne)]⟩
+          wram_simp
+          rwa [mapAdj_addClauseEdges_two, ← hg₁_map]
         · simp at hc
     have hcm_x₁ : ClauseMemAt x₁.mem (p + 1 + c.length) cs := fun k hk => by
       refine (hx₁_out _ ?_).trans (hcm_rest k hk)

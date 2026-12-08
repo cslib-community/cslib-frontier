@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Polynomial
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.HashFamily.MatrixKernel
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.NormNum.Prime
@@ -179,17 +180,15 @@ theorem closeTo_uniformMatrix_of_guessProbability (s : Level) (count : ℕ)
       (11 / 10) / Real.sqrt (2 ^ s.commitmentBoxBits) :=
     (expect_le_expect fun A _ => Real.le_sqrt_of_sq_le <| by
       nlinarith [ENNReal.toReal_nonneg (a := p A),
-        show (p A).toReal ≤ 1 by simpa using ENNReal.toReal_mono ENNReal.one_ne_top (hp A)]).trans
+        show (p A).toReal ≤ 1 by ennreal_to_real using hp A]).trans
       (mean_sqrt_commitmentGuessProbability_le s)
   refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (PublicMatrix s))
     (err := fun A => count * p A) (fun A _ => h A)).mono ?_
   rw [tsum_fintype]
   simp only [PMF.uniformOfFintype_apply, mul_left_comm _ (count : ℝ≥0∞), ← mul_sum]
-  refine mul_le_mul_of_nonneg_left ((ENNReal.le_ofReal_iff_toReal_le
-    (ENNReal.mul_ne_top (by simp) (ENNReal.sum_ne_top.mpr fun a _ => hf a)) (by positivity)).2 ?_)
-    zero_le
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_sum fun a _ => hf a, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, Fintype.expect_eq_sum_div_card, div_eq_inv_mul] using hmean
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  ennreal_to_real
+  simpa only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul] using hmean
 
 /-- The adaptive ideal-mask signing simulation under a uniform FIPS matrix, for a digest
 expander that always returns a sparse challenge. The error counts all signing attempts and hash

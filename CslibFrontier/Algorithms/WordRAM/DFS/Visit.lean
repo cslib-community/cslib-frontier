@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.LoopPrefix
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -145,9 +146,8 @@ private theorem visAt_insert {N : ℕ} {vis : Finset (Fin N)} {visAddr : ℕ} {m
   intro w
   by_cases hw : w = v
   · subst hw; simp
-  · have hne : visAddr + w.val ≠ visAddr + v.val := fun heq => hw (Fin.ext (by omega))
-    rw [Function.update_of_ne hne, h w]
-    simp [hw]
+  · update_simp
+    simp [hw, h w]
 
 private theorem dfsStepBody_pop {N w : ℕ} (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
@@ -183,7 +183,7 @@ private theorem dfsStepBody_pop {N w : ℕ} (adj : Fin N → List (Fin N))
   have hu_lt := u.isLt
   have hstk2' : x.mem (stkAddr + 3 * d + 1 + 1) = csrOffset adj (u.val + 1) := by
     simpa [Nat.add_assoc] using hstk2
-  wram_exec [dfsStepBody,
+  wram_exec * [dfsStepBody,
     hregs.czero, hregs.cone, hregs.cthree, hregs.hoff, hregs.hedge, hregs.hvis,
     hregs.hfin, hregs.hstk, hp, hfc, hstk0, hstk1', hstk2']
   refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun v => ?_, by wram_simp,
@@ -242,7 +242,7 @@ private theorem dfsStepBody_skip {N w : ℕ} (adj : Fin N → List (Fin N))
   have hv_lt := v.isLt
   have hstk2' : x.mem (stkAddr + 3 * d + 1 + 1) = csrOffset adj (u.val + 1) := by
     simpa [Nat.add_assoc] using hstk2
-  wram_exec [dfsStepBody,
+  wram_exec * [dfsStepBody,
     hregs.czero, hregs.cone, hregs.cthree, hregs.hoff, hregs.hedge, hregs.hvis,
     hregs.hfin, hregs.hstk, hp, hfc, hstk0, hstk1, hstk2', hedge_j, hvis_v1, hj_lt_end]
   refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun v => ?_, by wram_simp,
@@ -299,7 +299,7 @@ private theorem dfsStepBody_push {N w : ℕ} (adj : Fin N → List (Fin N))
     simpa [Nat.add_assoc] using hcsr.1 (v.val + 1) (by omega)
   have hstk2' : x.mem (stkAddr + 3 * d + 1 + 1) = csrOffset adj (u.val + 1) := by
     simpa [Nat.add_assoc] using hstk2
-  wram_exec [dfsStepBody,
+  wram_exec * [dfsStepBody,
     hregs.czero, hregs.cone, hregs.cthree, hregs.hoff, hregs.hedge, hregs.hvis,
     hregs.hfin, hregs.hstk, hp, hfc, hstk0, hstk1, hstk2', hedge_j, hvis_v0, hj_lt_end,
     hoff_v0, hoff_v1]
@@ -517,7 +517,7 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
   · have hvis_1 : x.mem (visAddr + r.val) = 1 := by simpa [hmem] using hvis_r
     have hs_eq : visit adj N r ⟨vis, []⟩ = ⟨vis, []⟩ :=
       (congrArg (fun fuel => visit adj fuel r ⟨vis, []⟩) hkN).trans (visit_of_mem hmem)
-    wram_exec [visitRootCode, hregs.czero, hregs.hvis, hu, hvis_1]
+    wram_exec * [visitRootCode, hregs.czero, hregs.hvis, hu, hvis_1]
     dsimp only [RootPost]
     rw [hs_eq]
     exact ⟨dfsRegs_of_frame hregs fun reg hreg => by wram_simp, by mem_upd; exact hcsr,
@@ -548,7 +548,7 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
           x₁.mem a = x.mem a) ∧
         (∀ reg : Fin 28, (reg.val < 19 ∨ reg = compIdxReg ∨ reg = oldFinReg) →
           x₁.regs reg = x.regs reg) := by
-      wram_exec [dfsPushRoot, hregs.cone, hregs.hoff, hregs.hstk, hu, hoff_r0, hoff_r1]
+      wram_exec * [dfsPushRoot, hregs.cone, hregs.hoff, hregs.hstk, hu, hoff_r0, hoff_r1]
       refine ⟨dfsRegs_of_frame hregs fun reg hreg => by wram_simp, ?_, fun w_v => ?_, by wram_simp,
         by wram_simp [hfc], by wram_simp, by wram_simp, by wram_simp, fun a ha => by wram_simp,
         fun reg hreg => by rcases hreg with hreg | rfl | rfl <;> wram_simp⟩
@@ -582,9 +582,7 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
       simp only [dfsFrameTime, List.length_cons, outDegreeSum, List.map_cons,
         List.sum_cons] at ht_loop ⊢
       omega
-    wram_exec [visitRootCode, hregs.czero, hregs.hvis, hu, hvis_0]
-    refine WP.of_execWithin hx₁_ex ?_
-    refine WP.of_execWithin ⟨t_loop, le_rfl, he_loop⟩ ?_
-    exact ⟨by omega, hRz⟩
+    wram_exec * [visitRootCode, hregs.czero, hregs.hvis, hu, hvis_0]
+    exact WP.of_execWithin hx₁_ex (WP.of_execWithin ⟨t_loop, le_rfl, he_loop⟩ ⟨by omega, hRz⟩)
 
 end Cslib.Algorithms.WordRAM.DFS

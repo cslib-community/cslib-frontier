@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Interval counts in polynomial time
@@ -287,8 +288,7 @@ private theorem length_encBiTape_step_le (t : BiTape Bool)
   rw [hwr] at h4 h6 h7
   rw [hstep]
   rcases a with ⟨_, _ | _ | _⟩ <;>
-  simp only [encBiTape_apply, length_encProd, BiTape.moveLeft, BiTape.moveRight, hwl, hwr] <;>
-  omega
+    enc_len [encBiTape_apply, BiTape.moveLeft, BiTape.moveRight, hwl, hwr]
 
 /-- A table of values that each grow by at most `c` grows by at most `2 c` per entry. -/
 private theorem length_encPi_le_add {Index Value : Type} [Fintype Index]
@@ -341,9 +341,8 @@ private theorem length_encLocalCfg_localCoinStep_le (input : List Bool) (l : Loc
     (machine.localCoinStep input l bit).workTapePos 2
     fun h => length_encIntBin_add_sign_le (l.workTapePos h) (a.workTapes h).2
   simp only [Fintype.card_fin] at htapes hcoords
-  simp only [encLocalCfg, encOfEquiv_apply, LocalCfg.equivProd, Equiv.coe_fn_mk, length_encProd,
-    encUnary_apply, List.length_replicate, stepGrowth] at hstate htrack ⊢
-  omega
+  enc_len [encLocalCfg, encOfEquiv_apply, LocalCfg.equivProd, Equiv.coe_fn_mk,
+    stepGrowth] at hstate htrack ⊢
 
 end Growth
 

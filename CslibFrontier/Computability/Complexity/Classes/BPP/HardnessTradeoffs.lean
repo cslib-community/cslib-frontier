@@ -40,7 +40,6 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -358,43 +357,27 @@ private theorem computableInPolyTime_encodedProgramAt
     ComputableInPolyTime (fun x : List Bool × ℕ => encodedProgramAt (m x) gL x.1 (b x))
       (encProd encBits encUnary) encBool := by
   have h2pad : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ padLength x) := by
-    refine (PolyBounded.self.add (.const 1)).mono fun x => ?_
-    have hx2 : x.2 ≤ (encProd encBits encUnary x).length := by enc_len
-    rcases Nat.eq_zero_or_pos x.2 with h0 | hpos
-    · simp [padLength, h0]
-    · exact (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans
-        ((Nat.pow_log_le_self 2 hpos.ne').trans (by omega))
+      (fun x => 2 ^ padLength x) := by unfold padLength; growth_poly
+  have hb_le (x : List Bool × ℕ) : b x ≤ padLength x := by have := h4b_le x; omega
   have h4b : ComputableInPolyTime (fun x => 4 * b x) (encProd encBits encUnary) encUnary := by
     fun_prop
   have hMb : ComputableInPolyTime (fun x => m x * b x) (encProd encBits encUnary) encUnary := by
     fun_prop
-  have hpow_4b : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ (4 * b x)) :=
-    h2pad.mono fun x => Nat.pow_le_pow_right two_pos (h4b_le x)
-  have hpow_b : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ b x) :=
-    hpow_4b.mono fun x => Nat.pow_le_pow_right two_pos (by omega)
-  have hpow_Mb : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ (m x * b x)) :=
-    h2pad.mono fun x => Nat.pow_le_pow_right two_pos (hmb_le x)
-  have hpow_kMb : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ (k * (m x * b x))) :=
-    (hpow_Mb.pow k).mono fun x => by rw [← pow_mul, mul_comm k]
   have hE : ComputableInPolyTime (fun x => BitString.enumList (b x))
       (encProd encBits encUnary) (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded hb hpow_b
+    ComputableInPolyTime.bitsEnumList_of_polyBounded hb (by growth_poly [hb_le])
   have hEn : ComputableInPolyTime (fun x => BitString.enumList (m x * b x))
       (encProd encBits encUnary) (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded hMb hpow_Mb
+    ComputableInPolyTime.bitsEnumList_of_polyBounded hMb (by growth_poly [hmb_le])
   have htest := ComputableInO.computableInPolyTime_take
-    (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgL hMb hpow_kMb
+    (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgL hMb
+    (by growth_poly [hmb_le])
   have hpts : ComputableInPolyTime
       (fun x : List Bool × ℕ =>
         (BitString.enumList (m x * b x)).filter fun z => gL (z.take (m x * b x)))
       (encProd encBits encUnary) (encList encBits) :=
     ComputableInPolyTime.filterWithInput hEn htest
-  have htab := BinaryField.computableInPolyTime_fieldTable h4b hpow_4b
+  have htab := BinaryField.computableInPolyTime_fieldTable h4b (by growth_poly [hb_le])
   have hxs : ComputableInPolyTime
       (fun x : List Bool × ℕ =>
         (List.range (m x)).map fun i => (x.1.drop (i * (4 * b x))).take (4 * b x))
@@ -574,15 +557,6 @@ private theorem computableInO_scheduled_nwGenerator
       (ComputableInPolyTime.binary_two_pow.comp hnwA_pt)
       (bound := fun p => p.2 + 1) (by fun_prop) fun p =>
         (Nat.pow_le_pow_right two_pos (hnwA_le_pad p)).trans (h2pad p)
-  have hp2_le (p : List Bool × ℕ) : p.2 ≤ (encProd encBits encUnary p).length := by enc_len
-  have hseedB : PolyBounded (fun p : List Bool × ℕ => (encProd encBits encUnary p).length)
-      (fun p => 2 ^ padLength p) :=
-    (PolyBounded.self.add (.const 1)).mono fun p => (h2pad p).trans (by have := hp2_le p; omega)
-  have hblockB : PolyBounded (fun p : List Bool × ℕ => (encProd encBits encUnary p).length)
-      (fun p => 2 ^ (kH * nwB (padLength p))) :=
-    (hseedB.pow kH).mono fun p => by
-      rw [← pow_mul, mul_comm kH]
-      exact Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right kH (hb_le (padLength p)))
   have hgen_pt : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
         listGenerator gH (nwB (padLength p))
@@ -590,10 +564,10 @@ private theorem computableInO_scheduled_nwGenerator
             (2 ^ nwA (padLength p))) p.1)
       (encProd encBits encUnary) encBits := by
     have hmasks := ComputableInPolyTime.listTakeWithInput
-      (computableInPolyTime_greedyMasks hpad hnwB_pt hnwA_pt hseedB) h2A_pt
+      (computableInPolyTime_greedyMasks hpad hnwB_pt hnwA_pt (by growth_poly [padLength])) h2A_pt
     exact computableInPolyTime_listGenerator
       (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left kH h))
-      hgHO hnwB_pt hmasks (.fst _ _) hblockB
+      hgHO hnwB_pt hmasks (.fst _ _) (by growth_poly [padLength, hb_le])
   have hGpad_pt : ComputableInPolyTime Gpad (encProd encBits encUnary) encBits :=
     ComputableInPolyTime.ite_decide
       (ComputableInPolyTime.unary_lt' hpad (.const ℓ₀)) (.const []) hgen_pt
@@ -1255,18 +1229,9 @@ private theorem shiftLanguage_mem_E {L : Language Bool}
   have hdrop : ComputableInPolyTime (fun x : List Bool × ℕ => x.1.drop s)
       (encProd encBits encUnary) encBits :=
     ComputableInPolyTime.bitsDropWithInput (.fst _ _) (.const s)
-  have h2log : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ (k * Nat.log 2 x.2)) := by
-    refine ((PolyBounded.self.add (.const 1)).pow k).mono fun x => ?_
-    have hx2 : x.2 ≤ (encProd encBits encUnary x).length := by enc_len
-    have h2 : 2 ^ Nat.log 2 x.2 ≤ x.2 + 1 := by
-      rcases Nat.eq_zero_or_pos x.2 with h | h
-      · simp [h]
-      · exact (Nat.pow_log_le_self 2 h.ne').trans (Nat.le_succ _)
-    rw [mul_comm k, pow_mul]
-    exact Nat.pow_le_pow_left (h2.trans (by omega)) k
   have htake := ComputableInO.computableInPolyTime_take
-    (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgLO hlog h2log
+    (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgLO hlog
+    (by growth_poly)
   have hpad : ComputableInPolyTime
       (fun x : List Bool × ℕ => gL ((x.1.drop s).take (Nat.log 2 x.2)))
       (encProd encBits encUnary) encBool :=
@@ -1409,7 +1374,6 @@ private theorem exists_len_bOf_eq {K b : ℕ} (hK : 1 ≤ K) (hb : K * (K + 2) �
 private theorem computableInPolyTime_io_nw_seedDecider
     {β : Type} {encB : β ↪ List Bool} {lenFn : β → ℕ}
     (hlen_pt : ComputableInPolyTime lenFn encB encUnary)
-    (hlen_le : ∀ x, lenFn x ≤ (encB x).length)
     {gEnc : List Bool → Bool} {k_enc M e K bDes : ℕ} (hK1 : 1 ≤ K)
     (hgEncO : ComputableInO gEnc encBits encBool
       (fun y => 2 ^ (k_enc * y.length)) (fun y => 2 ^ (k_enc * y.length)))
@@ -1445,34 +1409,12 @@ private theorem computableInPolyTime_io_nw_seedDecider
     ComputableInPolyTime.unary_sub' hτ_pt (.const 1)
   have hout_pt : ComputableInPolyTime (fun x => p.eval (lenFn x)) encB encUnary :=
     (ComputableInPolyTime.unary_eval p).comp hlen_pt
-  have h2log_poly (C A : ℕ) : PolyBounded (fun x => (encB x).length)
-      (fun x => 2 ^ (C * Nat.log 2 (lenFn x) + A)) := by
-    refine ((PolyBounded.const (2 ^ A)).mul ((PolyBounded.self.add (.const 1)).pow C)).mono
-      fun x => ?_
-    have h2l : 2 ^ Nat.log 2 (lenFn x) ≤ (encB x).length + 1 := by
-      rcases Nat.eq_zero_or_pos (lenFn x) with h0 | hpos
-      · simp [h0]
-      · exact (Nat.pow_log_le_self 2 hpos.ne').trans ((hlen_le x).trans (Nat.le_succ _))
-    rw [pow_add, mul_comm C, pow_mul, mul_comm (2 ^ A)]
-    exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left h2l C)
-  have hseed_poly : PolyBounded (fun x => (encB x).length) (fun x => 2 ^ seedFn x) :=
-    (h2log_poly ((bDes + 1) * e) ((bDes + 1) * (3 + e))).mono fun x =>
-      Nat.pow_le_pow_right two_pos (by
-        change (bDes + 1) * (3 + e * (Nat.log 2 (lenFn x) + 1)) ≤
-          (bDes + 1) * e * Nat.log 2 (lenFn x) + (bDes + 1) * (3 + e)
-        nlinarith only)
+  have hseed_poly : PolyBounded (fun x => (encB x).length) (fun x => 2 ^ seedFn x) := by
+    growth_poly
   have hblock_poly : PolyBounded (fun x => (encB x).length)
-      (fun x => 2 ^ (k_enc * (4 * (M + 1) * bOf (lenFn x)))) :=
-    (h2log_poly (k_enc * 4 * (M + 1) * K) (k_enc * 4 * (M + 1) * (2 * K))).mono fun x => by
-      have hmod : lenFn x % K < K := Nat.mod_lt _ (by omega)
-      refine Nat.pow_le_pow_right two_pos ?_
-      change k_enc * (4 * (M + 1) * (K * (Nat.log 2 (lenFn x) + 1) + lenFn x % K)) ≤
-        k_enc * 4 * (M + 1) * K * Nat.log 2 (lenFn x) + k_enc * 4 * (M + 1) * (2 * K)
-      calc k_enc * (4 * (M + 1) * (K * (Nat.log 2 (lenFn x) + 1) + lenFn x % K))
-          ≤ k_enc * (4 * (M + 1) * (K * (Nat.log 2 (lenFn x) + 1) + K)) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.add_le_add_left hmod.le _))
-        _ = k_enc * 4 * (M + 1) * K * Nat.log 2 (lenFn x) + k_enc * 4 * (M + 1) * (2 * K) := by
-            ring
+      (fun x => 2 ^ (k_enc * (4 * (M + 1) * bOf (lenFn x)))) := by
+    have hmod (x : β) : lenFn x % K ≤ K := (Nat.mod_lt _ (by omega)).le
+    growth_poly [hmod]
   have hgen_pt : ComputableInPolyTime (fun q : β × List Bool => gen q.1 q.2)
       (encProd encB encBits) encBits :=
     computableInPolyTime_listGenerator_greedyMasks
@@ -1606,7 +1548,6 @@ private theorem exists_io_nw_decider
       (2 : ℝ) ^ (γ * n) ≤ complexity interpretation (single (L.slice n)))
     {β : Type} (encB : β ↪ List Bool) (lenFn : β → ℕ)
     (hlen_pt : ComputableInPolyTime lenFn encB encUnary)
-    (hlen_le : ∀ x, lenFn x ≤ (encB x).length)
     (Valid : β → Prop)
     (p : Polynomial ℕ) {V : β × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encB encBits) encBool)
@@ -1652,7 +1593,7 @@ private theorem exists_io_nw_decider
       ((greedyMasks (seedFn x) (4 * (M + 1) * bOf (lenFn x)) (τ (lenFn x) - 1)).take
         (p.eval (lenFn x))) z
   have hf_pt : ComputableInPolyTime (seedDecider V gen seedFn) encB encBool :=
-    computableInPolyTime_io_nw_seedDecider hlen_pt hlen_le hK1 hgEncO p hV
+    computableInPolyTime_io_nw_seedDecider hlen_pt hK1 hgEncO p hV
   refine ⟨seedDecider V gen seedFn, hf_pt, ?_⟩
   set Cs : ℕ := 2 ^ 27 * M ^ 3 + 4608 * M + 128
   have hev_sched := Nat.eventually_mul_pow_le_pow_div Cs 6 4 one_lt_two (by positivity)
@@ -1704,7 +1645,7 @@ theorem PromiseBPP_subset_ioPromiseP_of_frequently_two_pow_le_complexity
   have hTcpoly : PolynomiallyBounded Tc :=
     (mem_PPoly.1 hL').comp (g := fun N => 2 * N + 1 + p.eval N) (by fun_prop)
   obtain ⟨f, hf, hfreq⟩ := exists_io_nw_decider hL hγ hard enc (fun x => (enc x).length)
-    (ComputableInPolyTime.encoding_length enc) (fun _ => le_rfl) (fun _ => True) p hV Tc hTcpoly
+    (ComputableInPolyTime.encoding_length enc) (fun _ => True) p hV Tc hTcpoly
     fun x _ => by
       have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl
         (f := fun r : BitString (p.eval (enc x).length) => V (x, List.ofFn r)) fun r => by
@@ -1769,10 +1710,8 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
   have hlen_pt : ComputableInPolyTime (fun z : α × List Bool => (enc z.1).length)
       (encProd enc encBits) encUnary :=
     (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  have hlen_le (z : α × List Bool) : (enc z.1).length ≤ (encProd enc encBits z).length := by
-    enc_len
   obtain ⟨f, hf, hfreq⟩ := exists_io_nw_decider hL hγ hard (encProd enc encBits)
-    (fun z => (enc z.1).length) hlen_pt hlen_le
+    (fun z => (enc z.1).length) hlen_pt
     (fun z => z.2.length = q.eval (enc z.1).length) p hV' Tc hTcpoly
     fun z hz => by
       have hlen_pre : (delimit (enc z.1) ++ z.2).length =

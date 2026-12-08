@@ -31,6 +31,35 @@ class FreshnessTests(unittest.TestCase):
                 self.assertEqual(p.outputs_current(), current)
                 probe.assert_called_once_with(("CslibFrontier",))
 
+    def test_outputs_current_uses_non_default_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            other = pathlib.Path(tmp)
+            (other / "CslibFrontier").mkdir()
+            (other / "CslibFrontier/Mod.lean").write_text("def x := 1\n")
+            expected_build = other / ".lake/build/lib/lean"
+            with mock.patch.object(p.lo, "lake_outputs_current") as default_probe, \
+                    mock.patch.object(p.lo, "module_outputs_present", return_value=False) as present, \
+                    mock.patch.object(p.subprocess, "run") as run:
+                self.assertFalse(p.outputs_current(other))
+                default_probe.assert_not_called()
+                present.assert_called_once_with(expected_build, "CslibFrontier")
+                run.assert_not_called()
+            done = subprocess.CompletedProcess([], 0)
+            with mock.patch.object(p.lo, "lake_outputs_current") as default_probe, \
+                    mock.patch.object(p.lo, "module_outputs_present", return_value=True) as present, \
+                    mock.patch.object(p.subprocess, "run", return_value=done) as run:
+                self.assertTrue(p.outputs_current(other))
+                default_probe.assert_not_called()
+                self.assertEqual(
+                    present.call_args_list,
+                    [mock.call(expected_build, "CslibFrontier"),
+                     mock.call(expected_build, "CslibFrontier.Mod")],
+                )
+                run.assert_called_once_with(
+                    ["lake", "build", "--no-build", "CslibFrontier"],
+                    cwd=other, capture_output=True,
+                )
+
 
 def pair(a: str, b: str, size: int, sizes: tuple[int, int], am: str = "CslibFrontier.New",
          bm: str = "CslibFrontier.Old", private: bool = False, constants: tuple[str, ...] = ()
@@ -116,6 +145,18 @@ class ChangedLinesTests(unittest.TestCase):
         with mock.patch.object(p.subprocess, "run", return_value=done):
             self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4),
                              [{"examined": 0, "modules": 1, "missing": []}])
+
+    def test_reader_output_ignores_non_json_lines_starting_with_brace(self) -> None:
+        stdout = ("ParallelDefs.lean:10:0: warning: unused variable\n"
+                  "{α : Type} (x : α)\n"
+                  "{not valid json}\n"
+                  '{"examined": 0, "modules": 1, "missing": []}\n')
+        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
+        other = pathlib.Path("/tmp/non-default-root")
+        with mock.patch.object(p.subprocess, "run", return_value=done) as proc:
+            self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4, root=other),
+                             [{"examined": 0, "modules": 1, "missing": []}])
+        self.assertEqual(proc.call_args.kwargs["cwd"], other)
 
 
 class SelectionTests(unittest.TestCase):
@@ -428,6 +469,39 @@ class DriverTests(unittest.TestCase):
         self.assertIn("**Incomplete comparison:**", self.summary.read_text())
         self.assertIn("`CslibFrontier.Unbuilt`", self.summary.read_text())
 
+    def test_driver_threads_root_to_outputs_current_and_run_reader(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        rows = [{"examined": 1, "modules": 1, "missing": []}]
+        out = io.StringIO()
+        with mock.patch.object(p, "outputs_current", return_value=True) as current, \
+                mock.patch.object(p, "run_reader", return_value=rows) as reader, \
+                contextlib.redirect_stdout(out):
+            code = p.main([], root=self.root, build_dir=self.build)
+        self.assertEqual(code, 0)
+        current.assert_called_once_with(self.root)
+        self.assertEqual(reader.call_args.kwargs["root"], self.root)
+
+    def test_extra_dot_in_filename_checks_exact_olean_path(self) -> None:
+        (self.root / "CslibFrontier/Foo.Bar.lean").write_text("def y := 2\n")
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        # Creating `Foo.olean` must not satisfy `Foo.Bar.lean` (`.with_suffix` bug).
+        (self.build / "CslibFrontier/Foo.olean").write_text("")
+        rows = [{"examined": 1, "modules": 1, "missing": []}]
+        with mock.patch.object(p, "changed_ranges",
+                               lambda root, ref: {"CslibFrontier/Foo.Bar.lean": None}):
+            code, out = self.run_main()
+            self.assertEqual(code, 0)
+            self.assertIn(
+                "skipped: 1 changed module(s) are not built, e.g. CslibFrontier/Foo.Bar.lean",
+                out,
+            )
+            (self.build / "CslibFrontier/Foo.Bar.olean").write_text("")
+            with mock.patch.object(p, "run_reader", return_value=rows) as reader:
+                code, out = self.run_main()
+            self.assertEqual(code, 0)
+            reader.assert_called_once()
+
 
 # A compiled module for `CompiledFixtureTests`. Declarations from `-- new` on are examined.
 FIXTURE = """module
@@ -534,6 +608,29 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(aliases, [{"alias": "aliasBounded", "am": "ParallelFixture", "al": line,
                                     "b": "oldBounded", "bm": "ParallelFixture", "bl": 5,
                                     "bp": False}])
+
+    def test_duplicate_env_and_lines_deduplicates_module(self) -> None:
+        first = FIXTURE.splitlines().index("-- new") + 1
+        last = len(FIXTURE.splitlines())
+        for stdin in (
+            f"env ParallelFixture\nlines ParallelFixture {first}-{last}\n",
+            f"lines ParallelFixture {first}-{last}\nenv ParallelFixture\n",
+            f"env ParallelFixture\nenv ParallelFixture\nlines ParallelFixture {first}-{last}\n",
+        ):
+            with self.subTest(stdin=stdin):
+                rows = p.run_reader(self.build, stdin, 20, 4)
+                self.assertEqual(rows, self.rows)
+
+    def test_incomplete_split_outputs_fail_closed(self) -> None:
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with self.subTest(drop=drop), tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                for src in self.build.glob("ParallelFixture.*"):
+                    if not any(src.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(src, inc / src.name)
+                with self.assertRaises(RuntimeError) as raised:
+                    p.run_reader(inc, "lines ParallelFixture *\n", 20, 4)
+                self.assertIn("incomplete split module outputs", str(raised.exception))
 
 
 def _find_colliding_const_names() -> tuple[str, str]:
@@ -835,6 +932,57 @@ class CompiledStatementFixtureTests(unittest.TestCase):
                          [[("hyp_ab", True), ("hyp_ba", False)]])
         self.assertEqual(rows[-1]["examined"], 1)
         self.assertEqual(rows[-1]["external"], 0)
+
+    def test_env_and_lines_for_same_module_no_self_duplicate(self) -> None:
+        bump_line = self.line("bump_eq")
+        hyp_line = self.line("hyp_ab")
+        # Sending `env M` alongside `lines M ...` must not load `M` twice or flag `[T, T]`.
+        for stdin in (
+            f"theorems\nenv StatementFixture\nlines StatementFixture {bump_line}-{bump_line}\n",
+            f"theorems\nlines StatementFixture {bump_line}-{bump_line}\nenv StatementFixture\n",
+        ):
+            with self.subTest(stdin=stdin):
+                rows = p.run_reader(self.build, stdin, 0, 0)
+                self.assertEqual([r for r in rows if "thms" in r], [])
+                self.assertEqual(rows[-1]["examined"], 1)
+                self.assertEqual(rows[-1]["theorems"], 14)
+                self.assertEqual(rows[-1]["modules"], 1)
+        # Multiple `lines` directives for the same module merge ranges without duplicating `M`.
+        rows = p.run_reader(
+            self.build,
+            f"theorems\nenv StatementFixture\nlines StatementFixture {bump_line}-{bump_line}\n"
+            f"lines StatementFixture {hyp_line}-{hyp_line}\n",
+            0, 0,
+        )
+        self.assertEqual([[(t["n"], t["x"]) for t in r["thms"]] for r in rows if "thms" in r],
+                         [[("hyp_ab", True), ("hyp_ba", False)]])
+        self.assertEqual(rows[-1]["examined"], 2)
+        self.assertEqual(rows[-1]["theorems"], 14)
+        self.assertEqual(rows[-1]["modules"], 1)
+
+    def test_theorems_mode_rejects_incomplete_split_outputs_and_accepts_classic(self) -> None:
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with self.subTest(drop=drop), tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                for src in self.build.glob("StatementFixture.*"):
+                    if not any(src.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(src, inc / src.name)
+                with self.assertRaises(RuntimeError) as raised:
+                    p.run_reader(inc, "theorems\nlines StatementFixture *\n", 0, 0)
+                self.assertIn("incomplete split module outputs", str(raised.exception))
+        # Control: a classic non-`module` `.olean` (no `.server`/`.private`) still succeeds.
+        with tempfile.TemporaryDirectory() as classic_dir:
+            root = pathlib.Path(classic_dir)
+            build = root / "build"
+            build.mkdir()
+            (root / "ClassicThm.lean").write_text("theorem classic_ok : 1 = 1 := rfl\n")
+            subprocess.run(["lake", "env", "lean", f"--root={root}", "-o",
+                            str(build / "ClassicThm.olean"), str(root / "ClassicThm.lean")],
+                           cwd=p.ROOT, check=True, capture_output=True)
+            rows = p.run_reader(build, "theorems\nlines ClassicThm *\n", 0, 0)
+            self.assertEqual(rows[-1]["modules"], 1)
+            self.assertEqual(rows[-1]["theorems"], 1)
+            self.assertEqual(rows[-1]["examined"], 1)
 
 
 # The statements from #4466, including the Fin-index notation and generated additive theorem.

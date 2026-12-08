@@ -923,30 +923,38 @@ private theorem mem_map_compVertsEmb {G : SimpleGraph V} {U Br : Finset V}
   exact ⟨hx, hxS⟩
 
 open scoped Classical in
-/-- Star-glued tree partition on `Option (Σ c, Fin (nc c))` assembling a root bag `Br` with child
-tree partitions `Pc` on the connected components of `U \ Br`. -/
-private noncomputable def gluedTreePartition [Fintype V] {G : SimpleGraph V} {U Br : Finset V}
+private noncomputable abbrev gluedTreePartitionBag {G : SimpleGraph V} {U Br : Finset V}
+    (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
+    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c))) :
+    Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c)) →
+      Finset {v : V // v ∈ U}
+  | none => Finset.univ.filter fun v => v.val ∈ Br
+  | some ⟨c, i⟩ => ((Pc c).bag i).map (compVertsEmb c)
+
+open scoped Classical in
+private theorem gluedTreePartition_exists_mem_bag {G : SimpleGraph V} {U Br : Finset V}
     (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
     (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
-    (rc : ∀ c, Fin (nc c))
-    (hrootc : ∀ c (v : {v : V // v ∈ compVerts G U Br c}),
-      (∃ u ∈ Br, G.Adj u v.val) → v ∈ (Pc c).bag (rc c)) :
-    (G.induce (U : Set V)).TreePartition
-      (Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c))) where
-  tree := glueTrees (fun c => (Pc c).tree) rc
-  isTree := glueTrees_isTree (fun c => (Pc c).tree) rc fun c => (Pc c).isTree
-  bag
-    | none => Finset.univ.filter fun v => v.val ∈ Br
-    | some ⟨c, i⟩ => ((Pc c).bag i).map (compVertsEmb c)
-  exists_mem_bag := fun ⟨v, hvU⟩ => by
-    by_cases hvBr : v ∈ Br
-    · exact ⟨none, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvBr⟩⟩
-    · have hvr : v ∈ U \ Br := Finset.mem_sdiff.mpr ⟨hvU, hvBr⟩
-      let c := (G.induce ((U \ Br : Finset V) : Set V)).connectedComponentMk ⟨v, hvr⟩
-      have hvc : v ∈ compVerts G U Br c := Finset.mem_filter.mpr ⟨hvr, hvr, rfl⟩
-      obtain ⟨i, hi⟩ := (Pc c).exists_mem_bag ⟨v, hvc⟩
-      exact ⟨some ⟨c, i⟩, mem_map_compVertsEmb.mpr ⟨hvc, hi⟩⟩
-  pairwise_disjoint := fun a b hab => Finset.disjoint_left.mpr fun v hva hvb => by
+    (v : {v : V // v ∈ U}) :
+    ∃ a, v ∈ gluedTreePartitionBag nc Pc a := by
+  rcases v with ⟨v, hvU⟩
+  by_cases hvBr : v ∈ Br
+  · exact ⟨none, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvBr⟩⟩
+  · have hvr : v ∈ U \ Br := Finset.mem_sdiff.mpr ⟨hvU, hvBr⟩
+    let c := (G.induce ((U \ Br : Finset V) : Set V)).connectedComponentMk ⟨v, hvr⟩
+    have hvc : v ∈ compVerts G U Br c := Finset.mem_filter.mpr ⟨hvr, hvr, rfl⟩
+    obtain ⟨i, hi⟩ := (Pc c).exists_mem_bag ⟨v, hvc⟩
+    exact ⟨some ⟨c, i⟩, mem_map_compVertsEmb.mpr ⟨hvc, hi⟩⟩
+
+open scoped Classical in
+private theorem gluedTreePartition_pairwise_disjoint {G : SimpleGraph V}
+    {U Br : Finset V}
+    (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
+    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    {a b : Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c))}
+    (hab : a ≠ b) :
+    Disjoint (gluedTreePartitionBag nc Pc a) (gluedTreePartitionBag nc Pc b) :=
+  Finset.disjoint_left.mpr fun _ hva hvb => by
     rcases a with _ | ⟨c₁, i₁⟩ <;> rcases b with _ | ⟨c₂, i₂⟩
     · exact hab rfl
     · exact (Finset.mem_sdiff.mp (Finset.filter_subset _ _ (mem_map_compVertsEmb.mp hvb).1)).2
@@ -959,29 +967,59 @@ private noncomputable def gluedTreePartition [Fintype V] {G : SimpleGraph V} {U 
         (Finset.mem_filter.mp hv₂).2.choose_spec
       exact Finset.disjoint_left.mp
         ((Pc c₁).pairwise_disjoint fun h => hab (by rw [h])) hi₁ hi₂
-  adj_or_eq := fun u v hadj a b hua hvb => by
-    have hroot_eq : ∀ {c} {i : Fin (nc c)} {x y : V} (hy : y ∈ compVerts G U Br c),
-        ⟨y, hy⟩ ∈ (Pc c).bag i → x ∈ Br → G.Adj x y → i = rc c := fun hy hyi hx hxy => by
-      by_contra hne
-      exact Finset.disjoint_left.mp ((Pc _).pairwise_disjoint hne) hyi
-        (hrootc _ ⟨_, hy⟩ ⟨_, hx, hxy⟩)
-    rcases a with _ | ⟨c₁, i₁⟩ <;> rcases b with _ | ⟨c₂, i₂⟩
+
+open scoped Classical in
+private theorem gluedTreePartition_adj_or_eq {G : SimpleGraph V} {U Br : Finset V}
+    (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
+    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    (rc : ∀ c, Fin (nc c))
+    (hrootc : ∀ c (v : {v : V // v ∈ compVerts G U Br c}),
+      (∃ u ∈ Br, G.Adj u v.val) → v ∈ (Pc c).bag (rc c))
+    {u v : {v : V // v ∈ U}} (hadj : (G.induce (U : Set V)).Adj u v)
+    (a b : Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c)))
+    (hua : u ∈ gluedTreePartitionBag nc Pc a) (hvb : v ∈ gluedTreePartitionBag nc Pc b) :
+    a = b ∨ (glueTrees (fun c => (Pc c).tree) rc).Adj a b := by
+  have hroot_eq : ∀ {c} {i : Fin (nc c)} {x y : V} (hy : y ∈ compVerts G U Br c),
+      ⟨y, hy⟩ ∈ (Pc c).bag i → x ∈ Br → G.Adj x y → i = rc c := fun hy hyi hx hxy => by
+    by_contra hne
+    exact Finset.disjoint_left.mp ((Pc _).pairwise_disjoint hne) hyi
+      (hrootc _ ⟨_, hy⟩ ⟨_, hx, hxy⟩)
+  rcases a with _ | ⟨c₁, i₁⟩ <;> rcases b with _ | ⟨c₂, i₂⟩
+  · exact Or.inl rfl
+  · obtain ⟨hv, hvi⟩ := mem_map_compVertsEmb.mp hvb
+    exact Or.inr (hroot_eq hv hvi (Finset.mem_filter.mp hua).2 hadj)
+  · obtain ⟨hu, hui⟩ := mem_map_compVertsEmb.mp hua
+    exact Or.inr (hroot_eq hu hui (Finset.mem_filter.mp hvb).2 hadj.symm)
+  · obtain ⟨hu₁, hui₁⟩ := mem_map_compVertsEmb.mp hua
+    obtain ⟨hv₂, hvi₂⟩ := mem_map_compVertsEmb.mp hvb
+    obtain ⟨hur, hc₁⟩ := (Finset.mem_filter.mp hu₁).2
+    obtain ⟨hvr, hc₂⟩ := (Finset.mem_filter.mp hv₂).2
+    have hadjr : (G.induce ((U \ Br : Finset V) : Set V)).Adj ⟨u.val, hur⟩ ⟨v.val, hvr⟩ := hadj
+    obtain rfl : c₁ = c₂ :=
+      hc₁.symm.trans ((ConnectedComponent.sound hadjr.reachable).trans hc₂)
+    have hadjc : (G.induce (compVerts G U Br c₁ : Set V)).Adj ⟨u.val, hu₁⟩ ⟨v.val, hv₂⟩ := hadj
+    rcases (Pc c₁).adj_or_eq hadjc i₁ i₂ hui₁ hvi₂ with rfl | hadjT
     · exact Or.inl rfl
-    · obtain ⟨hv, hvi⟩ := mem_map_compVertsEmb.mp hvb
-      exact Or.inr (hroot_eq hv hvi (Finset.mem_filter.mp hua).2 hadj)
-    · obtain ⟨hu, hui⟩ := mem_map_compVertsEmb.mp hua
-      exact Or.inr (hroot_eq hu hui (Finset.mem_filter.mp hvb).2 hadj.symm)
-    · obtain ⟨hu₁, hui₁⟩ := mem_map_compVertsEmb.mp hua
-      obtain ⟨hv₂, hvi₂⟩ := mem_map_compVertsEmb.mp hvb
-      obtain ⟨hur, hc₁⟩ := (Finset.mem_filter.mp hu₁).2
-      obtain ⟨hvr, hc₂⟩ := (Finset.mem_filter.mp hv₂).2
-      have hadjr : (G.induce ((U \ Br : Finset V) : Set V)).Adj ⟨u.val, hur⟩ ⟨v.val, hvr⟩ := hadj
-      obtain rfl : c₁ = c₂ :=
-        hc₁.symm.trans ((ConnectedComponent.sound hadjr.reachable).trans hc₂)
-      have hadjc : (G.induce (compVerts G U Br c₁ : Set V)).Adj ⟨u.val, hu₁⟩ ⟨v.val, hv₂⟩ := hadj
-      rcases (Pc c₁).adj_or_eq hadjc i₁ i₂ hui₁ hvi₂ with rfl | hadjT
-      · exact Or.inl rfl
-      · exact Or.inr ⟨rfl, hadjT⟩
+    · exact Or.inr ⟨rfl, hadjT⟩
+
+open scoped Classical in
+/-- Star-glued tree partition on `Option (Σ c, Fin (nc c))` assembling a root bag `Br` with child
+tree partitions `Pc` on the connected components of `U \ Br`. -/
+private noncomputable def gluedTreePartition [Fintype V] {G : SimpleGraph V} {U Br : Finset V}
+    (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
+    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    (rc : ∀ c, Fin (nc c))
+    (hrootc : ∀ c (v : {v : V // v ∈ compVerts G U Br c}),
+      (∃ u ∈ Br, G.Adj u v.val) → v ∈ (Pc c).bag (rc c)) :
+    (G.induce (U : Set V)).TreePartition
+      (Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c))) where
+  tree := glueTrees (fun c => (Pc c).tree) rc
+  isTree := glueTrees_isTree (fun c => (Pc c).tree) rc fun c => (Pc c).isTree
+  bag := gluedTreePartitionBag nc Pc
+  exists_mem_bag := gluedTreePartition_exists_mem_bag nc Pc
+  pairwise_disjoint := fun _ _ hab => gluedTreePartition_pairwise_disjoint nc Pc hab
+  adj_or_eq := fun _ _ hadj a b hua hvb =>
+    gluedTreePartition_adj_or_eq nc Pc rc hrootc hadj a b hua hvb
 
 open scoped Classical in
 /-- Star-glue a root bag `Br ⊆ U` of size at most `W` with child tree partitions of width at most
@@ -1007,7 +1045,7 @@ private theorem glueComponentPartitions [Finite V] {G : SimpleGraph V} {U A Br :
     | none => (Finset.card_le_card_of_injOn Subtype.val
         (fun _ hx => (Finset.mem_filter.mp hx).2) Subtype.val_injective.injOn).trans hBr_card
     | some ⟨c, i⟩ => by
-        simpa only [Pnew, gluedTreePartition, Finset.card_map] using
+        simpa only [Pnew, gluedTreePartition, gluedTreePartitionBag, Finset.card_map] using
           ((Pc c).card_bag_le i).trans (hWc c)
   let e := Fintype.equivFin (Option (Σ c : Comp, Fin (nc c)))
   refine ⟨_, Pnew.reindex e, e none, (Pnew.width_reindex e).trans_le hwidth, fun v hvA => ?_⟩

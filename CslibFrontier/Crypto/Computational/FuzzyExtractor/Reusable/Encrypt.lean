@@ -31,6 +31,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Encryption-based strongly reusable fuzzy extractor from LWE
@@ -1286,15 +1287,13 @@ private theorem isPPTOn_queryWords (hm : ComputableInPolyTime m encUnary encUnar
     fun p request k _ result hresult => ⟨trivial, by
       simp only [blockOracle] at hresult
       split_ifs at hresult
-      · simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbComp.eval_uniform,
-          PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hresult
-        obtain ⟨coins, _, key, ⟨r, _, rfl⟩, rfl⟩ := hresult
+      · supp_cases hresult with ⟨coins, _, key, ⟨r, rfl⟩, rfl⟩
         have := length_leakWordOf_le (m p.1.secParam) (n p.1.secParam) (l p.1.secParam)
           (w p.1.secParam) (t p.1.secParam) k
           (Cslib.Matrix.toBinary (LWE.augmentedMatrix p.1.matrix p.1.target)) coins r request.2
         simp only [encBitString_apply, encUnary_apply, List.length_replicate, bound]; omega
-      · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-        subst hresult; simp only [List.length_nil, encUnary_apply, List.length_replicate]; omega⟩
+      · supp_cases hresult
+        simp only [List.length_nil, encUnary_apply, List.length_replicate]; omega⟩
   exact (hrun.map (ComputableInPolyTime.fst encBits encUnary)).congr fun _ => rfl
 
 /-- **`LWEFamily.encryptRealReduction` is PPT.** When `m, n, l, w, t` are computable in polynomial

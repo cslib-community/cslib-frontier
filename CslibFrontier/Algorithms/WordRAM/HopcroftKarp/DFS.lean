@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFSStep
 import CslibFrontier.Computability.WordRAM.LoopPrefix
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -445,19 +446,17 @@ private theorem exec_dfsRootsLoop {w bOff k : ℕ} {inst : SparseInstance}
       · rcases hres : hkDfs inst.graph inst.adj mate dist k 0 u vis [] with ⟨vis₁, q⟩
         refine ⟨vis₁, augPairs ++ q.getD [], (q.map (· ++ pureAcc)).getD pureAcc,
           WP.exists_execWithin ?_⟩
-        wram_exec [dfsRootBody, dfsRootSetup, hb.hbDist, hqh, hdM u, hdu0, encodeDist, hb.hone,
+        wram_exec * [dfsRootBody, dfsRootSetup, hb.hbDist, hqh, hdM u, hdu0, encodeDist, hb.hone,
           hb.hbStackU, hb.hbOff, hb.hbStackPos, hcsr.hoff u.isLt.le]
         wram_call (exec_dfsRoot (bOff := bOff) hk_le augPairs u vis vis₁ q hres ..)
           framed with v m ⟨hpot, hal', hcov', hvis', haug', hf'⟩
-        · wram_exec [hqh, hb.hone]
+        · wram_exec * [hqh, hb.hone]
           wram_simp [hqh, hb.hone]
           refine ⟨by simp only [List.length_append, Nat.add_sub_cancel_left]; omega, hpot,
             by simp, hal', hcov', by cases q <;> simp [hfin_eq, Finset.union_comm],
-            hvis', haug', fun a ha => ?_, ?_⟩
-          · rw [hf' a ha]
-            wram_simp
-          · simp only [hkDfsRoots, hdu0, ↓reduceIte]
-            rw [hkDfs_acc, hres]
+            hvis', haug', fun a ha => (hf' a ha).trans (by wram_simp), ?_⟩
+          simp only [hkDfsRoots, hdu0, ↓reduceIte]
+          rw [hkDfs_acc, hres]
         · exact { hplen := rfl
                   hcovers := by simpa using hcovers
                   hb := hb.of_eq fun i hi => by wram_simp
@@ -476,7 +475,7 @@ private theorem exec_dfsRootsLoop {w bOff k : ℕ} {inst : SparseInstance}
       · have hne : encodeDist (vget dist u) ≠ 1 := fun h =>
           hdu0 (by revert h; cases vget dist u <;> simp [encodeDist])
         refine ⟨vis, augPairs, pureAcc, WP.exists_execWithin ?_⟩
-        wram_exec [dfsRootBody, hb.hbDist, hqh, hdM u, hne, hb.hone, hb.hzero]
+        wram_exec * [dfsRootBody, hb.hbDist, hqh, hdM u, hne, hb.hone, hb.hzero]
         wram_simp [hal]
         exact ⟨le_rfl, le_rfl, hcovers, hfin_eq, hvisM, haugM,
           fun _ _ => trivial, by simp [hkDfsRoots, hdu0]⟩
@@ -507,7 +506,7 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + inst.r) → y.mem a = x.mem a) := by
   refine WP.exists_execWithin ?_
-  wram_exec [applyAugCode]
+  wram_exec * [applyAugCode]
   wram_fold (fun rest y => y.regs idx + rest.length = augPairs.length ∧
       MateMem inst bOff (hkApplyEdges mate (augPairs.take (y.regs idx))) y.mem ∧
       ∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
@@ -520,7 +519,7 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
     have hlt : v idx < augPairs.length := by omega
     have hv_lt := (augPairs[v idx]'hlt).2.isLt
     refine ⟨by rw [hal]; omega, ?_⟩
-    wram_exec [applyAugBody, hb.hbAugU, hb.hbAugV, hb.hbColMate, hb.hone,
+    wram_exec * [applyAugBody, hb.hbAugU, hb.hbAugV, hb.hbColMate, hb.hone,
       (hf_y _ (by omega)).trans (haugM (v idx) hlt).1,
       (hf_y _ (by omega)).trans (haugM (v idx) hlt).2]
     wram_simp
@@ -529,8 +528,8 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
     simp only [hkApplyEdges, List.foldl_append, List.foldl_cons, List.foldl_nil]
     rcases eq_or_ne v₀ (augPairs[v idx]'hlt).2 with rfl | hne
     · simp [encodeOptFin]
-    · rw [Function.update_of_ne (by have := Fin.val_ne_of_ne hne; omega),
-        vget_vset_ne _ _ hne.symm]
+    · update_simp
+      rw [vget_vset_ne _ _ hne.symm]
       exact hmate_y v₀
   case post =>
     rintro v m ⟨hk, hmate', hf'⟩
@@ -553,11 +552,11 @@ theorem exec_dfsPhaseCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  obtain ⟨y₁, he₁, hr₁, hzero₁, hkeep₁⟩ := exec_clearAt bVisReg rr (by decide) (by decide) x
-    hb.hzero hb.hone hb.hbVis hb.hrr (hfit.of_le (by omega))
+  obtain ⟨y₁, he₁, hr₁, hzero₁, hkeep₁⟩ := exec_clearAt (w := w) bVisReg rr (by decide)
+    (by decide) x hb.hzero hb.hone hb.hbVis hb.hrr (by fits)
   have he₂ : ExecWithin w (.seq (ram[ augLen ← #0 ]) (ram[ qHead ← #0 ]) : Code .standard 34)
       y₁ ((y₁.set augLen 0).set qHead 0) 2 := by
-    wram_exec
+    wram_exec *
   have hb₂ : BaseRegs inst bOff ((y₁.set augLen 0).set qHead 0) :=
     hb.of_eq fun i hi => by wram_simp [hr₁ i (by omega)]
   have hcov₀ : VisCovers (Vector.replicate inst.r false) ([] : List (Fin inst.m × Fin inst.r)) :=

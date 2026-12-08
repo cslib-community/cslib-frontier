@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 
 /-!
@@ -931,11 +932,9 @@ private theorem log_innerPool_budget_le {U V n m g w : ℕ} {γ R t pW : ℝ}
     (mul_pos hγ hm_pos).le
   have hγ_U := mul_nonneg (mul_pos hγ hm_pos).le
     (Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr (show 1 ≤ U by omega)))
-  have hm_ge2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast (show 2 ≤ m by omega)
-  have hmg_le : ((m - g : ℕ) : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.sub_le m g
   have hlog_pW : Real.logb 2 pW ≤ (-γ * (m : ℝ)) * Real.logb 2 U := by
-    linarith only [hineq, hlog_tgt, h_mg, h_Um, h_Umg1, h_Umg2, hhalf_Umg, h_nm, hm_logm, hbudget,
-      hγ_nU, hγ_U, hm_ge2, hmg_le]
+    cast_linarith [hineq, hlog_tgt, h_mg, h_Um, h_Umg1, h_Umg2, hhalf_Umg, h_nm, hm_logm, hbudget,
+      hγ_nU, hγ_U, show 2 ≤ m by omega, Nat.sub_le m g]
   rw [← Real.logb_rpow_eq_mul_logb_of_pos hU_pos] at hlog_pW
   have hrpow := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hlog_pW
   rwa [Real.rpow_logb (by norm_num) (by norm_num) hpW_pos,
@@ -1425,11 +1424,10 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
       refine (PMF.sum_toReal_mul_mono_support p (g := fun _ => 2 * (m : ℝ) * t)
         fun ω hω => ?_).trans_eq (by rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul])
       obtain ⟨_, hSA_c, hSB_c⟩ := hp_supp ω hω
-      have hsd : ((innerProbedPair D_det hp ω).2.card : ℝ) ≤
-          ((D_det.probedCellsInterval (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
-            (innerOpsA ω.1 t₀ m)).card : ℝ) :=
-        Nat.cast_le.mpr (Finset.card_le_card Finset.sdiff_subset)
-      push_cast; linarith only [hsd, hSA_c, hSB_c]
+      cast_linarith [show (innerProbedPair D_det hp ω).2.card ≤
+          (D_det.probedCellsInterval (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
+            (innerOpsA ω.1 t₀ m)).card from Finset.card_le_card Finset.sdiff_subset,
+        hSA_c, hSB_c]
     linarith only [hsep_len, hcard]
   set C_const := Real.logb 2 (U.choose m) + (m : ℝ) * Real.logb 2 V + ((cells * w : ℕ) : ℝ) +
     Real.logb 2 ((n + m).choose m) + Real.logb 2 (n.choose m) +

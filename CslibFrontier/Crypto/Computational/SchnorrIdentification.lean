@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
@@ -265,9 +266,7 @@ private theorem specialSoundOn (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ} {n
       (wordExtract F (k n)) := by
   rintro ⟨x, d, u⟩ hkey t c z c' z' hc hz hz'
   have hd : d ∈ (setup n).support := by
-    simp only [wordKeyGen, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-      Prod.mk.injEq, Sigma.mk.injEq] at hkey
-    obtain ⟨_, hd', -, -, -, rfl, -⟩ := hkey
+    supp_cases hkey [wordKeyGen, Sigma.mk.injEq] with ⟨_, hd', _, -, rfl, -⟩
     exact hd'
   simp only [SigmaProtocol.Accepts, wordProtocol, decide_eq_true_eq] at hz hz'
   have hcne : (ofBits (List.ofFn c) : ZMod (F.order d)) ≠ ofBits (List.ofFn c') :=

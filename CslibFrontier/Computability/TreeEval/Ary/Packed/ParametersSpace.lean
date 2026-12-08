@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Uniform native initialization of packed field parameters
@@ -36,9 +37,8 @@ open Turing MultiTapeTM ComputableInSpace
 /-- Runtime chunk width is computed by measuring the binary product, not by a finite lookup. -/
 theorem chunkWidth_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => chunkWidth q.1 q.2)
-      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) :=
-  (budget_comp_linear natSize
-    (budget_natMul (fst encNat encNat) (snd encNat encNat))).of_enc_eq fun _ => rfl
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
+  space [chunkWidth]
 
 /-- Ceiling division uses binary addition, predecessor and division at runtime. -/
 theorem chunkCount_inSpace :
@@ -83,15 +83,13 @@ The hidden constant is uniform in both runtime parameters. -/
 theorem fieldModulus_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => fieldModulus q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
-  have hsucc := budget_natSucc gateDegree_inSpace
-  have hlo := budget_natSucc hsucc
-  have hbound := budget_natAdd hsucc hsucc
-  refine (budget_comp_linear PrimeSearch.boundedFirstPrime_inSpace
-    (budget_prod hlo hbound)).of_enc_eq ?_
-  intro q
-  have hboundeq : 2 * (gateDegree q.1 q.2 + 1) =
-      (gateDegree q.1 q.2 + 1) + (gateDegree q.1 q.2 + 1) := by omega
-  rw [fieldModulus_eq_boundedFirstPrime, hboundeq]
+  have := gateDegree_inSpace
+  have := PrimeSearch.boundedFirstPrime_inSpace
+  refine (by space : ComputableInSpace
+      (fun q : ℕ × ℕ => PrimeSearch.boundedFirstPrime (gateDegree q.1 q.2 + 2)
+        (2 * (gateDegree q.1 q.2 + 1)))
+      (encProd encNat encNat) encNat fun q => (encProd encNat encNat q).length).of_enc_eq fun q =>
+    congrArg encNat (fieldModulus_eq_boundedFirstPrime q.1 q.2)
 
 /-- Width, chunk count, alphabet size and modulus, all initialized from runtime parameters. -/
 @[expose] def parameters (d b : ℕ) : ℕ × ℕ × ℕ × ℕ :=

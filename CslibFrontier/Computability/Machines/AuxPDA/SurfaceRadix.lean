@@ -13,12 +13,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.Balanced
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -999,30 +998,22 @@ private theorem log2_add_one_eq_ite_size (n : ℕ) :
 
 theorem log2_add_one_inSpace {n : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs) :
     ComputableInSpace (fun a => Nat.log2 (n a) + 1) encIn encNat Bs := by
-  have h := budget_ite (budget_natIsZero hn) (budget_const 1) (budget_comp_linear natSize hn)
-  exact h.of_enc_eq fun a => by
-    congr 1
-    rw [log2_add_one_eq_ite_size]
-    simp only [decide_eq_true_eq]
+  simp only [log2_add_one_eq_ite_size]
+  space
 
 private theorem pow3_le_window_inSpace {n e : α → ℕ} (c : ℕ)
     (hn : ComputableInSpace n encIn encNat Bs)
     (he : ComputableInSpace e encIn encNat Bs)
     (hle : ∀ a, e a ≤ 2 * (c * (Nat.log2 (n a) + 1)) + 1) :
     ComputableInSpace (fun a => 3 ^ e a) encIn encNat Bs := by
-  refine budget_natPow_variable (budget_const 3) he ?_
+  refine budget_natPow_constBase 3 he ?_
   obtain ⟨K, hK⟩ := hn.length_le
-  refine ⟨3 * (2 * c + 1) * K + 3 * (2 * c + 1) + 6, fun a => ?_⟩
+  refine ⟨(2 * c + 1) * K + 2 * c + 2, fun a => ?_⟩
   have hnLen : (encNat (n a)).length ≤ K * Bs a + K := hK a
   have hlogLe : Nat.log2 (n a) + 1 ≤ (encNat (n a)).length + 1 := by
     rw [log2_add_one_eq_ite_size, length_encNat_eq_size]
     split_ifs <;> omega
-  have heLe : e a ≤ (2 * c + 1) * ((encNat (n a)).length + 1) := by
-    have := hle a; nlinarith
-  have heLen : (encNat (e a)).length ≤ e a := by
-    rw [length_encNat_eq_size]; exact Nat.size_le_self _
-  have h3 : (encNat 3).length = 2 := by decide
-  rw [h3]
+  have := hle a
   nlinarith
 
 private theorem surfRadix_inSpace (mState' mStack c : ℕ) {n : α → ℕ}
@@ -1030,16 +1021,11 @@ private theorem surfRadix_inSpace (mState' mStack c : ℕ) {n : α → ℕ}
     ComputableInSpace
       (fun a => surfRadix mState' mStack (n a) (c * (Nat.log2 (n a) + 1)))
       encIn encNat Bs := by
-  have hs := budget_natMul (budget_const c) (log2_add_one_inSpace hn)
-  have hW := budget_natAdd (budget_natMul (budget_const 2) hs) (budget_const 1)
-  have hP3 := pow3_le_window_inSpace c hn hW fun _ => le_rfl
-  exact budget_natAdd
-    (budget_natAdd
-      (budget_natAdd
-        (budget_natAdd (budget_natAdd hn (budget_const 2)) (budget_const (mState' + 1)))
-        (budget_const (mStack + 1)))
-      (budget_const 3))
-    hP3
+  have hW : ComputableInSpace (fun a => 2 * (c * (Nat.log2 (n a) + 1)) + 1) encIn encNat Bs := by
+    have := log2_add_one_inSpace hn
+    space
+  have := pow3_le_window_inSpace c hn hW fun _ => le_rfl
+  space [surfRadix]
 
 theorem surfBound_inSpace (k mState' mStack c : ℕ) {n : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) :
@@ -1054,14 +1040,12 @@ private theorem setTernaryDigit_inSpace (c : ℕ) {n T p : α → ℕ} (v : ℕ)
     (hp : ComputableInSpace p encIn encNat Bs)
     (hle : ∀ a, p a ≤ 2 * (c * (Nat.log2 (n a) + 1)) + 1) :
     ComputableInSpace (fun a => setTernaryDigit (T a) (p a) v) encIn encNat Bs := by
-  have hP := pow3_le_window_inSpace c hn hp hle
-  have h3P := budget_natMul (budget_const 3) hP
-  exact budget_natAdd
-    (budget_natAdd (budget_natMul (budget_natDiv hT h3P) h3P) (budget_natMul (budget_const v) hP))
-    (budget_natMod hT hP)
+  have := pow3_le_window_inSpace c hn hp hle
+  space [setTernaryDigit]
 
 variable {k : ℕ} {StackSym State' : Type} [Fintype StackSym] [Fintype State']
 
+@[local fun_prop]
 private theorem readSurfReg_inSpace {B u : α → ℕ}
     (hB : ComputableInSpace B encIn encNat Bs)
     (hu : ComputableInSpace u encIn encNat Bs) (reg : SurfReg k) :
@@ -1076,20 +1060,16 @@ private theorem validSurface_inSpace (c : ℕ) {n u : α → ℕ}
         (n a) (c * (Nat.log2 (n a) + 1)) (u a))
       encIn encBool Bs := by
   have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
-  have hs := budget_natMul (budget_const c) (log2_add_one_inSpace hn)
-  have hW := budget_natAdd (budget_natMul (budget_const 2) hs) (budget_const 1)
+  have hW : ComputableInSpace (fun a => 2 * (c * (Nat.log2 (n a) + 1)) + 1) encIn encNat Bs := by
+    have := log2_add_one_inSpace hn
+    space
   have hP3 := pow3_le_window_inSpace c hn hW fun _ => le_rfl
   have hr := readSurfReg_inSpace (k := k) hB hu
+  have := surfBound_inSpace k (Fintype.card State') (Fintype.card StackSym) c hn
   have hwork := all_inSpace (List.ofFn fun i : Fin k => i) fun i =>
     budget_boolAnd (budget_natLt (hr (.workPos i)) hW) (budget_natLt (hr (.workTape i)) hP3)
-  refine (budget_boolAnd (budget_boolAnd (budget_boolAnd (budget_boolAnd (budget_boolAnd
-    (budget_natLt hu (surfBound_inSpace k (Fintype.card State') (Fintype.card StackSym) c hn))
-    (budget_natLt (hr .inputPos) (budget_natAdd hn (budget_const 2))))
-    (budget_natLt (hr .state) (budget_const (Fintype.card (Option State')))))
-    (budget_natLt (hr .topSym) (budget_const (Fintype.card (Option StackSym)))))
-    (budget_natLt (hr .output) (budget_const 3))) hwork).of_enc_eq fun a => ?_
-  congr 1
-  simp [validSurface, List.map_ofFn, Function.comp_def]
+  simp only [List.map_ofFn, Function.comp_def] at hwork
+  space [validSurface]
 
 private theorem surfMatches_inSpace (c : ℕ) {n : α → ℕ} {r : α → SurfReg k → ℕ} (bIn : Bool)
     (t : AuxInstruction k StackSym State')
@@ -1097,28 +1077,21 @@ private theorem surfMatches_inSpace (c : ℕ) {n : α → ℕ} {r : α → SurfR
     (hr : ∀ reg, ComputableInSpace (fun a => r a reg) encIn encNat Bs) :
     ComputableInSpace (fun a => surfMatches (n a) (c * (Nat.log2 (n a) + 1)) (r a) bIn t)
       encIn encBool Bs := by
-  have hs := budget_natMul (budget_const c) (log2_add_one_inSpace hn)
-  have hW := budget_natAdd (budget_natMul (budget_const 2) hs) (budget_const 1)
-  have hst := budget_natEq (hr .state) (budget_const (optStateCode (some t.1)))
-  have hinpCond := budget_boolOr (budget_natIsZero (hr .inputPos))
-    (budget_natEq (hr .inputPos) (budget_natSucc hn))
-  have hinpSym : ComputableInSpace
-      (fun a => inputSymbol (n a) (r a .inputPos) (some bIn)) encIn (encOption encBool) Bs := by
-    simpa only [inputSymbol, Bool.or_eq_true, decide_eq_true_eq] using
-      budget_ite hinpCond (budget_const none) (budget_const (some bIn))
-  have hinp := budget_finite (encC := encBool) (fun b : Option Bool => decide (b = t.2.1)) hinpSym
-  have htop := budget_natEq (hr .topSym) (budget_const (optStackCode t.2.2.2.1))
+  have hW : ComputableInSpace (fun a => 2 * (c * (Nat.log2 (n a) + 1)) + 1) encIn encNat Bs := by
+    have := log2_add_one_inSpace hn
+    space
+  have := hr .state
+  have := hr .inputPos
+  have := hr .topSym
   have hwork := all_inSpace (List.ofFn fun i : Fin k => i)
     (f := fun i a => decide (readWorkHeadCode (c * (Nat.log2 (n a) + 1)) (r a) i =
       symbolCode (t.2.2.1 i))) fun i => by
-    have hp := budget_natMin (hr (.workPos i)) hW
-    have hpow := pow3_le_window_inSpace c hn hp fun _ => Nat.min_le_right _ _
-    have hdig := budget_natMod (budget_natDiv (hr (.workTape i)) hpow) (budget_const 3)
-    exact budget_natEq hdig (budget_const (symbolCode (t.2.2.1 i)))
-  refine (budget_boolAnd (budget_boolAnd (budget_boolAnd hst hinp) htop) hwork).of_enc_eq
-    fun a => ?_
-  congr 1
-  simp [surfMatches, List.map_ofFn, Function.comp_def]
+    have := hr (.workTape i)
+    have := pow3_le_window_inSpace c hn (budget_natMin (hr (.workPos i)) hW)
+      fun _ => Nat.min_le_right _ _
+    space [readWorkHeadCode]
+  simp only [List.map_ofFn, Function.comp_def] at hwork
+  space [surfMatches, inputSymbol]
 
 omit [Fintype StackSym] [Fintype State'] in
 private theorem actionFitsWindow_inSpace (c : ℕ) {n : α → ℕ} {r : α → SurfReg k → ℕ}
@@ -1127,18 +1100,14 @@ private theorem actionFitsWindow_inSpace (c : ℕ) {n : α → ℕ} {r : α → 
     (hr : ∀ reg, ComputableInSpace (fun a => r a reg) encIn encNat Bs) :
     ComputableInSpace (fun a => actionFitsWindow (c * (Nat.log2 (n a) + 1)) (r a) act)
       encIn encBool Bs := by
-  have hs := budget_natMul (budget_const c) (log2_add_one_inSpace hn)
-  have h2s := budget_natMul (budget_const 2) hs
-  have hall := all_inSpace (List.ofFn fun i : Fin k => i)
+  have := log2_add_one_inSpace hn
+  have hall := all_inSpace (encIn := encIn) (Bs := Bs) (List.ofFn fun i : Fin k => i)
     (f := fun i a => workMoveFits (c * (Nat.log2 (n a) + 1)) (r a (.workPos i))
       (act.workTapes i).2) fun i => by
-    cases hd : (act.workTapes i).2 with
-    | neg => exact budget_natLt (budget_const 0) (hr (.workPos i))
-    | zero => exact budget_const true
-    | pos => exact budget_natLt (hr (.workPos i)) h2s
-  refine hall.of_enc_eq fun a => ?_
-  congr 1
-  simp [actionFitsWindow, List.map_ofFn, Function.comp_def]
+    have := hr (.workPos i)
+    cases (act.workTapes i).2 <;> space [workMoveFits]
+  simp only [List.map_ofFn, Function.comp_def] at hall
+  simpa only [actionFitsWindow] using hall
 
 private theorem nextSurfRegs_inSpace (c : ℕ) {n newTop : α → ℕ} {r : α → SurfReg k → ℕ}
     (act : Turing.Action k Bool State')
@@ -1150,36 +1119,48 @@ private theorem nextSurfRegs_inSpace (c : ℕ) {n newTop : α → ℕ} {r : α �
       encIn encNat Bs := by
   cases reg with
   | inputPos =>
-    cases hm : act.inputTape with
-    | neg => simpa only [nextSurfRegs, hm, inputMove] using budget_natPred (hr .inputPos)
-    | zero => simpa only [nextSurfRegs, hm, inputMove] using hr .inputPos
-    | pos =>
-      simpa only [nextSurfRegs, hm, inputMove] using
-        budget_natMin (budget_natSucc (hr .inputPos)) (budget_natSucc hn)
-  | state => exact budget_const _
-  | topSym => exact htop
+    have := hr .inputPos
+    cases h : act.inputTape <;> simp only [nextSurfRegs, h, inputMove, Nat.min_def] <;> space
+  | state | topSym => space [nextSurfRegs]
   | output =>
-    cases ho : act.output with
-    | none => simpa only [nextSurfRegs, ho, outputStep] using hr .output
-    | some b =>
-      simpa only [nextSurfRegs, ho, outputStep, decide_eq_true_eq] using
-        budget_ite (budget_natIsZero (hr .output))
-          (budget_const (encB := encNat) (if b then 1 else 2)) (budget_const 2)
+    have := hr .output
+    cases h : act.output <;> simp only [nextSurfRegs, h, outputStep] <;> space
   | workPos i =>
-    cases hm : (act.workTapes i).2 with
-    | neg => simpa only [nextSurfRegs, hm, workMovePos] using budget_natPred (hr (.workPos i))
-    | zero => simpa only [nextSurfRegs, hm, workMovePos] using hr (.workPos i)
-    | pos => simpa only [nextSurfRegs, hm, workMovePos] using budget_natSucc (hr (.workPos i))
+    have := hr (.workPos i)
+    cases h : (act.workTapes i).2 <;> simp only [nextSurfRegs, h, workMovePos] <;> space
   | workTape i =>
     cases hw : (act.workTapes i).1 with
     | none => simpa only [nextSurfRegs, hw] using hr (.workTape i)
     | some sym =>
-      have hs := budget_natMul (budget_const c) (log2_add_one_inSpace hn)
-      have hW := budget_natAdd (budget_natMul (budget_const 2) hs) (budget_const 1)
-      have hp := budget_natMin (hr (.workPos i)) hW
+      have hW : ComputableInSpace (fun a => 2 * (c * (Nat.log2 (n a) + 1)) + 1)
+          encIn encNat Bs := by
+        have := log2_add_one_inSpace hn
+        space
       simpa only [nextSurfRegs, hw] using
-        setTernaryDigit_inSpace c (symbolCode sym) hn (hr (.workTape i)) hp
-          fun _ => Nat.min_le_right _ _
+        setTernaryDigit_inSpace c (symbolCode sym) hn (hr (.workTape i))
+          (budget_natMin (hr (.workPos i)) hW) fun _ => Nat.min_le_right _ _
+
+open scoped Classical in
+private theorem surfStepEntry_inSpace (c : ℕ) (bIn : Bool) (op : StackOp StackSym)
+    (t : AuxInstruction k StackSym State') {n B target topCode : α → ℕ}
+    {r : α → SurfReg k → ℕ} (hn : ComputableInSpace n encIn encNat Bs)
+    (hB : ComputableInSpace B encIn encNat Bs)
+    (htarget : ComputableInSpace target encIn encNat Bs)
+    (hr : ∀ reg, ComputableInSpace (fun a => r a reg) encIn encNat Bs)
+    (htop : ComputableInSpace topCode encIn encNat Bs) :
+    ComputableInSpace
+      (fun a =>
+        let (_, _, _, _, act) := t
+        decide (act.stackOp = op) &&
+        surfMatches (n a) (c * (Nat.log2 (n a) + 1)) (r a) bIn t &&
+        actionFitsWindow (c * (Nat.log2 (n a) + 1)) (r a) act.tape &&
+        decide (target a = Cslib.Radix.pack (B a) (nextSurfRegs (n a) (c * (Nat.log2 (n a) + 1))
+          (r a) act.tape (topCode a))))
+      encIn encBool Bs := by
+  have := surfMatches_inSpace c bIn t hn hr
+  have := actionFitsWindow_inSpace c t.2.2.2.2.tape hn hr
+  have := pack_inSpace hB (nextSurfRegs_inSpace c t.2.2.2.2.tape hn hr htop)
+  space
 
 theorem staySurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (bIn : Bool)
     {n u v : α → ℕ}
@@ -1192,23 +1173,11 @@ theorem staySurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (bIn 
   classical
   have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
   have hr := readSurfReg_inSpace (k := k) hB hu
-  have hh := budget_boolAnd
-    (budget_natEq (hr .state) (budget_const (optStateCode (none : Option State'))))
-    (budget_natEq hv hu)
-  have hentry (t : AuxInstruction k StackSym State') :=
-    let hnxt := nextSurfRegs_inSpace c t.2.2.2.2.tape hn hr (hr .topSym)
-    budget_boolAnd
-      (budget_boolAnd
-        (budget_boolAnd (budget_const (decide (t.2.2.2.2.stackOp = .stay)))
-          (surfMatches_inSpace c bIn t hn hr))
-        (actionFitsWindow_inSpace c t.2.2.2.2.tape hn hr))
-      (budget_natEq hv (pack_inSpace hB hnxt))
-  refine (budget_boolAnd
-    (budget_boolAnd
-      (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu)
-      (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv))
-    (budget_boolOr hh (any_inSpace (auxInstructions M) hentry))).of_enc_eq fun a => ?_
-  congr 1
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv
+  have := any_inSpace (auxInstructions M) fun t =>
+    surfStepEntry_inSpace c bIn .stay t hn hB hv hr (hr .topSym)
+  space [staySurfBool]
 
 theorem pushPopSurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (b1 b2 : Bool)
     {n u u' v' v : α → ℕ}
@@ -1224,38 +1193,16 @@ theorem pushPopSurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (b
   have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
   have hru := readSurfReg_inSpace (k := k) hB hu
   have hrv' := readSurfReg_inSpace (k := k) hB hv'
-  refine any_inSpace (Finset.univ.toList : List StackSym) fun γ => ?_
-  have hpushEntry (t : AuxInstruction k StackSym State') :=
-    let hnxt := nextSurfRegs_inSpace c t.2.2.2.2.tape hn hru
-      (budget_const (optStackCode (some γ)))
-    budget_boolAnd
-      (budget_boolAnd
-        (budget_boolAnd (budget_const (decide (t.2.2.2.2.stackOp = .push γ)))
-          (surfMatches_inSpace c b1 t hn hru))
-        (actionFitsWindow_inSpace c t.2.2.2.2.tape hn hru))
-      (budget_natEq hu' (pack_inSpace hB hnxt))
-  have hpush := budget_boolAnd
-    (budget_boolAnd
-      (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu)
-      (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu'))
-    (any_inSpace (auxInstructions M) hpushEntry)
-  have hpopEntry (t : AuxInstruction k StackSym State') :=
-    let hnxt := nextSurfRegs_inSpace c t.2.2.2.2.tape hn hrv' (hru .topSym)
-    budget_boolAnd
-      (budget_boolAnd
-        (budget_boolAnd (budget_const (decide (t.2.2.2.2.stackOp = .pop)))
-          (surfMatches_inSpace c b2 t hn hrv'))
-        (actionFitsWindow_inSpace c t.2.2.2.2.tape hn hrv'))
-      (budget_natEq hv (pack_inSpace hB hnxt))
-  have hpop := budget_boolAnd
-    (budget_boolAnd
-      (budget_boolAnd
-        (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv')
-        (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv))
-      (budget_natEq (hrv' .topSym) (budget_const (optStackCode (some γ)))))
-    (any_inSpace (auxInstructions M) hpopEntry)
-  refine (budget_boolAnd hpush hpop).of_enc_eq fun a => ?_
-  congr 1
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu'
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv'
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv
+  refine any_inSpace (Finset.univ.toList : List StackSym) fun γ => by
+    have := any_inSpace (auxInstructions M) fun t =>
+      surfStepEntry_inSpace c b1 (.push γ) t hn hB hu' hru (budget_const (optStackCode (some γ)))
+    have := any_inSpace (auxInstructions M) fun t =>
+      surfStepEntry_inSpace c b2 .pop t hn hB hv hrv' (hru .topSym)
+    space [pushSurfBool, popSurfBool]
 
 theorem acceptSurfBool_inSpace (c : ℕ) {n v : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
@@ -1264,15 +1211,9 @@ theorem acceptSurfBool_inSpace (c : ℕ) {n v : α → ℕ}
       (fun a => acceptSurfBool (k := k) (StackSym := StackSym) (State' := State')
         (n a) (c * (Nat.log2 (n a) + 1)) (v a))
       encIn encBool Bs := by
-  have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
-  have hr := readSurfReg_inSpace (k := k) hB hv
-  exact budget_boolAnd
-    (budget_boolAnd
-      (budget_boolAnd
-        (validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv)
-        (budget_natEq (hr .state) (budget_const (optStateCode (none : Option State')))))
-      (budget_natEq (hr .output) (budget_const 1)))
-    (budget_natEq (hr .topSym) (budget_const (optStackCode (none : Option StackSym))))
+  have := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
+  have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv
+  space [acceptSurfBool]
 
 theorem startSurfID_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) {n : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) :
@@ -1280,11 +1221,8 @@ theorem startSurfID_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) {n : �
       (fun a => startSurfID M (n a) (c * (Nat.log2 (n a) + 1)))
       encIn encNat Bs := by
   have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
-  have hs := budget_natMul (budget_const c) (log2_add_one_inSpace hn)
-  exact pack_inSpace hB fun reg => by
-    cases reg with
-    | inputPos | state | topSym | output | workTape _ => exact budget_const _
-    | workPos _ => exact hs
+  have := log2_add_one_inSpace hn
+  exact pack_inSpace hB fun reg => by cases reg <;> space
 
 theorem surfQueryIdx_inSpace (c : ℕ) {n u : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
@@ -1292,9 +1230,9 @@ theorem surfQueryIdx_inSpace (c : ℕ) {n u : α → ℕ}
     ComputableInSpace
       (fun a => surfQueryIdx (k := k) (StackSym := StackSym) (State' := State')
         (n a) (c * (Nat.log2 (n a) + 1)) (u a))
-      encIn encNat Bs :=
-  budget_natPred (readSurfReg_inSpace (k := k)
-    (surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn) hu .inputPos)
+      encIn encNat Bs := by
+  have := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
+  space [surfQueryIdx]
 
 end SurfaceSpace
 

@@ -21,7 +21,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -750,10 +750,7 @@ theorem williamsTime_le (I : BinaryCSP) :
     have h := CountPrime.cost_le_subcubic M 4
     linarith
   have hpow1 : (1 : ℝ) ≤ ((M : ℝ) + 1) ^ (281 / 100 : ℝ) :=
-    Real.one_le_rpow (by linarith [Nat.cast_nonneg (α := ℝ) M]) (by norm_num)
-  have hM2_nn : (0 : ℝ) ≤ (M : ℝ) ^ 2 := sq_nonneg _
-  have hm_nn : (0 : ℝ) ≤ (I.m : ℝ) := Nat.cast_nonneg _
-  have hn_nn : (0 : ℝ) ≤ (I.n : ℝ) := Nat.cast_nonneg _
+    Real.one_le_rpow (by linarith) (by norm_num)
   have hwt : (williamsTime I : ℝ) =
       15 * ((I.n : ℝ) + 1) + 3 * ((60 * (I.m : ℝ) + 22) * ((M : ℝ) * (M : ℝ)) + 30) +
         (CountPrime.cost M 4 : ℝ) + 200 := by
@@ -761,8 +758,7 @@ theorem williamsTime_le (I : BinaryCSP) :
     push_cast
     rfl
   have hcp' : (CountPrime.cost M 4 : ℝ) ≤ 92600 * ((M : ℝ) + 1) ^ (281 / 100 : ℝ) := by
-    push_cast at hcp
-    linarith
+    cast_linarith
   have hmul : (180 * (I.m : ℝ) + 66) * (M : ℝ) ^ 2 ≤ 180 * ((I.m : ℝ) + 1) * (M : ℝ) ^ 2 := by
     nlinarith
   nlinarith
@@ -779,9 +775,7 @@ theorem williamsTime_le_rpow (I : BinaryCSP) (hd : 1 ≤ I.d) :
   have hM_ge : (1 : ℝ) ≤ (M : ℝ) := by
     exact_mod_cast Nat.one_le_pow (blockB I.n) I.d (by omega)
   have hb_le : ((blockB I.n : ℕ) : ℝ) ≤ ((I.n : ℝ) + 2) / 3 := by
-    have hnat : 3 * blockB I.n ≤ I.n + 2 := by unfold blockB; omega
-    have hreal : (3 : ℝ) * (blockB I.n : ℝ) ≤ (I.n : ℝ) + 2 := by exact_mod_cast hnat
-    linarith
+    cast_linarith [show 3 * blockB I.n ≤ I.n + 2 by unfold blockB; omega]
   have hM_rpow : (M : ℝ) ^ (281 / 100 : ℝ) ≤
       (I.d : ℝ) ^ 2 * (I.d : ℝ) ^ ((281 / 300 : ℝ) * (I.n : ℝ)) := by
     calc (M : ℝ) ^ (281 / 100 : ℝ)
@@ -820,10 +814,8 @@ theorem williamsTime_le_rpow (I : BinaryCSP) (hd : 1 ≤ I.d) :
     one_le_mul_of_one_le_of_one_le (by nlinarith)
       (Real.one_le_rpow hdR (by positivity))
   set B := (I.d : ℝ) ^ 2 * (I.d : ℝ) ^ ((281 / 300 : ℝ) * (I.n : ℝ))
-  have hn_nn : (0 : ℝ) ≤ (I.n : ℝ) := Nat.cast_nonneg _
-  have hm_nn : (0 : ℝ) ≤ (I.m : ℝ) := Nat.cast_nonneg _
   have h1 := williamsTime_le I
-  have h2 : (I.n : ℝ) ≤ (I.n : ℝ) * B := le_mul_of_one_le_right hn_nn hbase_ge
+  have h2 : (I.n : ℝ) ≤ (I.n : ℝ) * B := le_mul_of_one_le_right (Nat.cast_nonneg _) hbase_ge
   have h3 : ((I.m : ℝ) + 1) * (M : ℝ) ^ 2 ≤ ((I.m : ℝ) + 1) * B :=
     mul_le_mul_of_nonneg_left hM2_le (by positivity)
   nlinarith

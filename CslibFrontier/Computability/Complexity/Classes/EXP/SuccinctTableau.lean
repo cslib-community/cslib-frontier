@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.EXP.PaddedP
 import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The succinct tableau of a problem in `EXP`
@@ -186,8 +187,7 @@ theorem nonempty_expTableau_of_mem_EXP {α : Type} {enc : α ↪ List Bool} {A :
     · exact fun ha => ⟨_, by simp [n], List.prefix_append _ _, hacc a ha⟩
     · rintro ⟨y, hy, ⟨u, rfl⟩, hy'⟩
       refine (hpad' a u ?_).1 ((hout a hy).1 hy')
-      simp only [n, List.length_append, length_delimit] at hy
-      omega
+      enc_len [n] at hy
   -- the polynomial-time computation of the data
   have hlen : ComputableInPolyTime (fun a => (enc a).length) enc encUnary := encoding_length enc
   have hdel : ComputableInPolyTime (fun a => (delimit (enc a)).length) enc encNat := by

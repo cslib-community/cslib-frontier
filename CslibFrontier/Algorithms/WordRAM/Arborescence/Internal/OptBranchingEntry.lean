@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Super-root reduction and `optimumBranchingProg` entry (internal)
@@ -364,15 +365,10 @@ private theorem superRootProg_spec {w n ws : ℕ}
           (by dsimp only [wsSize, m] at hk ⊢; nlinarith), hrow.1⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold superRootOuterStep
-        dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_bind_step hrow.2.1 (validHistory_pure w _ _))
-      · unfold superRootOuterStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind']
-        have hc_r : memoryCost (fillSuperRootRowProg ⟨n, k, ws⟩) s ≤ 5 * m := hrow.2.2.1
-        simp only [client_simps]
+        valid_prog [hrow.2.1]
         omega
+      · have hc_r : memoryCost (fillSuperRootRowProg ⟨n, k, ws⟩) s ≤ 5 * m := hrow.2.2.1
+        prog_cost [superRootOuterStep]
       · unfold superRootOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1
@@ -491,15 +487,11 @@ private theorem extractBranchingProg_spec {w : ℕ} (a : ExtractArgs) (s₀ : Me
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold extractBranchingStep
         dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_write_bind (by omega)
-            (by split_ifs <;> exact hfit_n.of_le (by omega))
-            (validHistory_pure w _ _))
-      · unfold extractBranchingStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+        valid_prog
+        · omega
+        · omega
+        · split_ifs <;> exact hfit_n.of_le (by omega)
+      · prog_cost [extractBranchingStep]
       · simp [extractBranchingStep, client_simps, hfr]
       · intro addr haddr
         simp only [extractBranchingStep, client_simps]
@@ -656,12 +648,11 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
     exact validHistory_write_bind (by rw [hs4_fr]; dsimp only [outAddr, ws, m]; omega)
       (hfit_top.of_le (by dsimp only [outAddr, ws, m]; omega))
       (validHistory_bind_step hext.2.1 (validHistory_pure w _ _))
-  · rw [memoryCost_bind', memoryCost_allocDirty]
-    simp only [memoryCost_write, client_simps]
-    have cSr := hsr.2.2.1
+  · have cSr := hsr.2.2.1
     have cCore := hcore.2.2.1
     have cExt := hext.2.2.1
     dsimp only [s4w, s4, s3, s1, ca, extA, outAddr, ws, m, I] at cSr cCore cExt ⊢
+    prog_cost [clientState_allocDirty, clientState_write]
     have hid : 1 + (1 + ((5 * (n + 1) + 1) * (n + 1) +
         ((43 * (n + 1) ^ 3 + 18 * (n + 1) ^ 2 + 6 * (n + 1)) + (1 + (2 * n + 0))))) + 2 =
         43 * (n + 1) ^ 3 + 23 * (n + 1) ^ 2 + 9 * (n + 1) + 3 := by ring

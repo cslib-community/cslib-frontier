@@ -242,10 +242,6 @@ private theorem initIndexedEdges_word_spec {w inBase count : ℕ} {s : Memory.St
         s'.mem (outBase + 4 * i + 2) = s.mem (inBase + 3 * i + 2) ∧
         s'.mem (outBase + 4 * i + 3) = i := by
   let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * count)
-  have hfit_m1 : Fits w (count + 1) := by
-    rcases count with _ | m
-    · exact h16.of_le (by omega)
-    · exact hfit.of_le (by omega)
   obtain ⟨hsafe, hit⟩ := Memory.FramedTriple.iterate (w := w)
     (s := ⟨s.mem, s.frontier + 4 * count⟩) (body := initIndexedEdgesStep)
     (safe := initIndexedEdgesStepSafe) (d := ⟨inBase, s.frontier⟩) (c := 7) (n := count)
@@ -261,8 +257,7 @@ private theorem initIndexedEdges_word_spec {w inBase count : ℕ} {s : Memory.St
       subst a
       have hin_eq : ∀ q < 3, t.mem (inBase + 3 * k + q) = s.mem (inBase + 3 * k + q) :=
         fun q hq => hframe _ (by dsimp only; omega) (by region_omega)
-      have hfit_k1 : Fits w (k + 1) := hfit_m1.of_le (by omega)
-      refine ⟨⟨h16, hfit_k1⟩, Memory.FramedTriple.wellFormed hwt ?_⟩
+      refine ⟨⟨h16, by fits⟩, Memory.FramedTriple.wellFormed hwt ?_⟩
       unfold initIndexedEdgesStep
       framed_walk
       all_goals try exact hwt.mem_fits _
@@ -442,7 +437,6 @@ private theorem emitEdgeStep_iterate_framed (copyId : Bool) {w : ℕ}
       t.mem (srcBase + emitStride copyId * s.mem (selBase + k) + q) =
         s.mem (srcBase + emitStride copyId * s.mem (selBase + k) + q) :=
     fun q hq => hframe _ (by omega) (hsrc_disj k hk q hq)
-  have hfit_k1 : Fits w (k + 1) := hfit_cnt.of_le (by omega)
   have hft : Memory.FramedTriple w t (emitEdgeStep copyId (⟨srcBase, selBase, outBase⟩, k))
       (emitStepCost copyId) S fun a' t' =>
         a' = k + 1 ∧ t'.frontier = s.frontier ∧ Memory.WellFormed w t' ∧
@@ -476,7 +470,7 @@ private theorem emitEdgeStep_iterate_framed (copyId : Bool) {w : ℕ}
             first | omega | (update_simp; simp_all)
         · have hp := hpref j (by omega) q hq
           update_simp; exact hp
-  exact ⟨⟨h16, hfit_k1⟩, hft⟩
+  exact ⟨⟨h16, by fits⟩, hft⟩
 
 /-- Materialize `d.count` selected raw edges (`d = { srcBase, selBase, count }`) from
 stride-3 `d.srcBase` and indices at `d.selBase` into a length-prefixed `Kruskal.encodeEdges`
@@ -505,12 +499,10 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
   let S₀ : Set ℕ := Set.Ico s.frontier (s.frontier + (3 * d.count + 1))
   let s₁ : Memory.State :=
     ⟨Function.update s.mem s.frontier (3 * d.count), s.frontier + (3 * d.count + 1)⟩
-  have hfit_cnt : Fits w (d.count + 1) := hfit.of_le (by omega)
-  have hfit_3cnt : Fits w (3 * d.count) := hfit.of_le (by omega)
   have hwf₁ : Memory.WellFormed w s₁ := by
     refine ⟨hfit, fun a => ?_⟩
     by_cases ha : a = s.frontier <;> simp only [s₁, Function.update_apply, ha, ↓reduceIte]
-    · exact hfit_3cnt
+    · fits
     · exact hwf.mem_fits a
   have hs₁_sel : ∀ j < d.count, s₁.mem (d.selBase + j) = s.mem (d.selBase + j) := fun j hj => by
     simp only [s₁, Function.update_of_ne (by omega : d.selBase + j ≠ s.frontier)]
@@ -521,7 +513,7 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
     simp only [s₁, Function.update_of_ne (by omega : d.srcBase + 3 * s.mem (d.selBase + j) + q ≠
       s.frontier)]
   obtain ⟨hsafe, hft_it⟩ := emitEdgeStep_iterate_framed false d.srcBase d.selBase s.frontier d.count
-    h16 hwf₁ hfit_cnt
+    h16 hwf₁ (by fits)
     (by dsimp only [s₁, emitDstOff, emitStride, cond]; omega) (by dsimp only [s₁]; omega)
     (fun j hj => by simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt]; omega)
     (fun j hj => by
@@ -565,7 +557,7 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
         ∀ j < d.count, ∀ q < 3,
           s'.mem (outBase + 1 + 3 * j + q) =
             s.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) :=
-    Memory.FramedTriple.write_bind_of_mem (S := S₀) (by dsimp only [s₀]; omega) hfit_3cnt
+    Memory.FramedTriple.write_bind_of_mem (S := S₀) (by dsimp only [s₀]; omega) (by fits)
       (by simp only [S₀, Set.mem_Ico]; omega)
       ((Memory.FramedTriple.bind_same hiter_ft).frame_mono (S' := S₀) fun x hx => by
         simp only [S, S₀, Set.mem_Ico] at hx ⊢; omega)
@@ -675,13 +667,9 @@ private theorem emitIndexedEdgesFromIdxs_word_spec {w : ℕ} {d : SelectedEdgesA
       ∀ j < d.count, ∀ q < 4,
         s'.mem (outBase + 4 * j + q) = s.mem (d.srcBase + 4 * s.mem (d.selBase + j) + q) := by
   let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * d.count)
-  have hfit_cnt : Fits w (d.count + 1) := by
-    rcases Nat.eq_zero_or_pos d.count with h0 | hpos
-    · rw [h0]; exact h16.of_le (by decide)
-    · exact hfit.of_le (by omega)
   have hwf₁ : Memory.WellFormed w ⟨s.mem, s.frontier + 4 * d.count⟩ := ⟨hfit, hwf.mem_fits⟩
   obtain ⟨hsafe, hft_it⟩ := emitEdgeStep_iterate_framed true d.srcBase d.selBase s.frontier d.count
-    h16 hwf₁ hfit_cnt
+    h16 hwf₁ (by cases h : d.count <;> fits)
     (by dsimp only [emitDstOff, emitStride, cond]; omega) (by dsimp only; omega)
     (fun j hj => by simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt]; omega)
     (fun j hj => by have := hsrc_lt j hj; dsimp only [emitStride, cond]; omega)

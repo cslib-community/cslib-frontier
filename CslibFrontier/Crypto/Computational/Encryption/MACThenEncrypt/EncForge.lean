@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Plaintext integrity of MAC-then-Encrypt
@@ -207,10 +208,7 @@ theorem isOraclePPT_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
     intro caller request state _ result hresult
     unfold mteToMACHandler at hresult
     split_ifs at hresult with hlenEq
-    · obtain ⟨tag, htag, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨rawTag, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
-      obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult with ⟨tag, ⟨rawTag, _, rfl⟩, ct, hct, rfl⟩
       change ct ∈ OracleComp.support
         (ProbOracleComp.sample (E.encrypt (ptLen caller.1.1) caller.2
           (encProd encBits encBits (request.2, List.take (tagBound caller.1.1) rawTag)))) at hct
@@ -226,7 +224,7 @@ theorem isOraclePPT_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
         enc_len
       refine ⟨trivial, ?_, by simp⟩
       exact hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult
       exact ⟨trivial, by simp, by simp⟩
   unfold mteToMACForger
   exact (hke.bind_with (hrun.map_with

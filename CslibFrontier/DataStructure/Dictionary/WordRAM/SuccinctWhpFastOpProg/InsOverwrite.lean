@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Fast Insertion Overwrite Branch (`fastInsertOverwriteGenProg`)
@@ -45,6 +46,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 theorem keyQuotient_lt_pow_quotBits {U n_max : ℕ} (u : Fin U) :
     keyQuotient (bWhp n_max) u.val < 2 ^ quotBitsWhp U n_max := by
@@ -115,11 +118,9 @@ private theorem fastInsertWriteOvGenProg_fastStep {c U V w n_max base b loc v_va
   dsimp only
   unfold fastInsertWriteOvGenProg
   dsimp only
-  refine ⟨?_, validProg_bind hps_vp ?_, ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hps_st, hps_res]
-    omega
-  · rwa [hps_st, hps_res]
-  · rwa [clientState_bind, hps_st, hps_res]
+  refine ⟨by prog_cost [hps_st, hps_res],
+    by valid_prog [hps_vp, hwv_vp] with [hps_st, hps_res], ?_⟩
+  rwa [clientState_bind, hps_st, hps_res]
 
 /-- Hit branch of `fastInsert`: overwrite `valArr[physSlot b loc] := v_val` and run `overmarsStep`,
 returning `1` (`d = (((wp, base), (b, loc)), v_val)`). -/
@@ -205,15 +206,13 @@ theorem fastInsertOverwriteGenProg_spec {c U V w n_max base b loc v_val : ℕ}
       (OvermarsBucketStepBounds.of_core_and_pre hv.toCore hb (hv.overmars_valid b hb).toPre)
   obtain ⟨hom_mc, hom_vp, hom_step⟩ :=
     overmarsStepGenProg_fastStep (fs := fs_ov) henv hbnds_ov hwv_step.2.1 hwv_step.2.2.1 (s := s1)
-  dsimp only
   unfold fastInsertOverwriteGenProg
   dsimp only
   rw [hwp1]
-  refine ⟨?_, ?_, validProg_bind hwv_vp (validProg_bind hom_vp (validProg_pure _)), ?_⟩
-  · rw [clientResult_bind, clientResult_bind, clientResult_pure_whp]
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
-    dsimp only [s1, cp] at hwv_mc hom_mc ⊢
-    omega
+  refine ⟨by rw [clientResult_bind, clientResult_bind, clientResult_pure_whp], ?_,
+    by valid_prog [hwv_vp, hom_vp], ?_⟩
+  · dsimp only [s1, cp] at hwv_mc hom_mc ⊢
+    prog_cost
   · rw [clientState_bind, clientState_bind, clientState_pure_whp]
     exact hwv_step.trans hom_step
 

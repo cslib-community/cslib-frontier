@@ -211,6 +211,136 @@ class RestatementTests(unittest.TestCase):
     def test_files_without_examples_pass(self) -> None:
         self.assertFalse(c.restatement_only(self.HEADER + "theorem t : True := trivial\n"))
 
+    def test_variable_and_wildcard_application_restatements_fail(self) -> None:
+        cases = (
+            ("binder_vars", "example (x y : Nat) : P x y := Demo.foo x y\n"),
+            ("by_exact_var", "example (x : Nat) : P x := by exact Demo.foo x\n"),
+            ("by_apply_bare", "example (x : Nat) : P x := by apply Demo.foo\n"),
+            ("by_apply_var", "example (x : Nat) : P x := by apply Demo.foo x\n"),
+            ("explicit_at_wild_var", "example (x : Nat) : P x := @Demo.foo _ x\n"),
+            ("wild_with_binder", "example (x : Nat) : P x := Demo.foo _\n"),
+            ("fun_eta", "example : ∀ x y : Nat, P x y := fun x y => Demo.foo x y\n"),
+            ("by_intro_exact", "example : ∀ x : Nat, P x := by intro x; exact Demo.foo x\n"),
+            ("by_multi_intro_semi", "example : ∀ x y : Nat, P x y := by intro x; intro y; exact Demo.foo x y\n"),
+            ("by_multi_intro_nl", "example : ∀ x y : Nat, P x y := by\n  intro x\n  intro y\n  exact Demo.foo x y\n"),
+            ("default_binder_var_restatement", "example (g := winGame) : P g := Demo.foo g\n"),
+            ("dot_receiver_var", "example {G : Type} (r : G) (a b : Nat) : a = b := r.inj a b\n"),
+            ("public_example", "public example (x : Nat) : P x := Demo.foo x\n"),
+            ("open_in_example", "open Nat in\nexample (x : Nat) : P x := Demo.foo x\n"),
+            ("multiline_attr_example", "@[simp,\n  local]\nexample (x : Nat) : P x := Demo.foo x\n"),
+        )
+        for label, body in cases:
+            with self.subTest(label=label):
+                self.assertTrue(c.restatement_only(self.HEADER + body))
+
+    def test_reflexive_rfl_tautologies_fail_while_defeq_and_eval_pass(self) -> None:
+        tautologies = (
+            ("var_eq_rfl", "example (x : Nat) : x = x := rfl\n"),
+            ("literal_ident_eq_rfl", 'example : "a" = "a" := rfl\n'),
+            ("forall_literal_ident_eq_rfl", 'example : ∀ _ : Nat, "a" = "a" := fun _ => rfl\n'),
+            ("at_rfl_two_args", "example (x : Nat) : x = x := @rfl Nat x\n"),
+            ("at_rfl_wildcards", "example (x : Nat) : x = x := @rfl _ _\n"),
+            ("at_eq_refl_two_args", "example (x : Nat) : x = x := @Eq.refl Nat x\n"),
+            ("const_eq_by_rfl", "example : a = a := by rfl\n"),
+            ("var_eq_by_exact_rfl", "example (x : Nat) : x = x := by exact rfl\n"),
+            ("var_eq_refl_arg", "example (x : Nat) : x = x := Eq.refl x\n"),
+            ("forall_eq_rfl", "example : ∀ x : Nat, x = x := fun x => rfl\n"),
+            ("heq_rfl", "example (x : Nat) : x ≍ x := HEq.rfl\n"),
+            ("heq_refl", "example (x : Nat) : x ≍ x := HEq.refl x\n"),
+            ("heq_by_rfl", "example (x : Nat) : x ≍ x := by rfl\n"),
+            ("iff_rfl", "example (P : Prop) : P ↔ P := Iff.rfl\n"),
+            ("iff_refl_wild", "example (x : Nat) : P x ↔ P x := Iff.refl _\n"),
+            ("iff_by_rfl", "example (P : Prop) : P ↔ P := by rfl\n"),
+            ("le_rfl", "example (x : Nat) : x ≤ x := le_rfl\n"),
+            ("le_refl_wild", "example (x : Nat) : foo x ≤ foo x := le_refl _\n"),
+            ("le_by_rfl", "example (x : Nat) : x ≤ x := by rfl\n"),
+            ("same_ws_literal_rfl", 'example : collapse "a  b" = collapse "a  b" := rfl\n'),
+            ("outer_ws_only_diff_rfl", 'example : collapse   "a  b" = collapse "a  b" := rfl\n'),
+        )
+        for label, body in tautologies:
+            with self.subTest(tautology=label):
+                self.assertTrue(c.restatement_only(self.HEADER + body))
+
+        legitimate = (
+            ("defeq_enc", "example (x : S) : encS x = encProd x.a x.b := rfl\n"),
+            ("concrete_eval", "example : 1 + 1 = 2 := by rfl\n"),
+            ("distinct_string_rfl", 'example : normalize "A" = normalize "a" := rfl\n'),
+            ("distinct_string_by_rfl", 'example : normalize "A" = normalize "a" := by rfl\n'),
+            ("distinct_string_ws_rfl", 'example : collapse "a  b" = collapse "a b" := rfl\n'),
+            ("distinct_string_ws_by_rfl", 'example : collapse "a  b" = collapse "a b" := by rfl\n'),
+            ("distinct_string_tab_rfl", 'example : collapse "a\tb" = collapse "a b" := rfl\n'),
+            ("distinct_string_spaces_rfl", 'example : trim "  " = trim " " := rfl\n'),
+            ("distinct_char_rfl", "example : toLower 'A' = toLower 'a' := rfl\n"),
+            ("distinct_char_tab_space_rfl", "example : f '\\t' = f ' ' := rfl\n"),
+            ("distinct_raw_string_rfl", 'example : parse r#"foo"# = parse r#"bar"# := rfl\n'),
+            ("distinct_raw_string_ws_rfl", 'example : parse r#"a  b"# = parse r#"a b"# := rfl\n'),
+            ("distinct_interp_string_ws_rfl", 'example (x : Nat) : s!"a  {x}" = s!"a {x}" := rfl\n'),
+            ("distinct_string_eq_refl", 'example : normalize "A" = normalize "a" := Eq.refl _\n'),
+            ("distinct_string_iff_rfl", 'example : P "A" ↔ P "a" := Iff.rfl\n'),
+            ("distinct_string_le_rfl", 'example : f "A" ≤ f "a" := le_rfl\n'),
+            ("distinct_string_heq_rfl", 'example : f "A" ≍ f "a" := HEq.rfl\n'),
+            ("defeq_iff", "example (x : Nat) : P x ↔ Q x := Iff.rfl\n"),
+            ("defeq_iff_refl_wild", "example (x : Nat) : P x ↔ Q x := Iff.refl _\n"),
+            ("defeq_le", "example (x : Nat) : foo x ≤ bar x := le_rfl\n"),
+            ("defeq_le_refl_wild", "example (x : Nat) : foo x ≤ bar x := le_refl _\n"),
+        )
+        for label, body in legitimate:
+            with self.subTest(legitimate=label):
+                self.assertFalse(c.restatement_only(self.HEADER + body))
+
+    def test_typeclass_synthesis_concrete_witnesses_and_guards_pass(self) -> None:
+        legitimate = (
+            ("infer_instance", "example : Inhabited Demo := inferInstance\n"),
+            ("by_exact_infer_instance", "example : DecidableEq Demo := by exact inferInstance\n"),
+            ("concrete_fixture_arg", "example : P winGame := Demo.foo winGame\n"),
+            ("concrete_string_arg", 'example : P "bar" := Demo.foo "bar"\n'),
+            ("untyped_default_binder_concrete", "example (g := winGame) : P g := Demo.foo winGame\n"),
+            ("no_binder_wildcard", "example : P 3 := Demo.foo _\n"),
+            ("mixed_binder_concrete", "example (x : Nat) : P x 3 := Demo.foo x 3\n"),
+            ("guard_alongside", "#guard Demo.run 3 == 5\nexample (x : Nat) : P x := Demo.foo x\n"),
+            ("run_cmd_alongside", "run_cmd do pure ()\nexample := @Demo.foo\n"),
+            ("concrete_thm_alongside",
+             "theorem concrete_case : Demo.run 3 = 5 := by decide\n"
+             "example (x : Nat) : P x := Demo.foo x\n"),
+        )
+        for label, body in legitimate:
+            with self.subTest(label=label):
+                self.assertFalse(c.restatement_only(self.HEADER + body))
+
+    def test_restatement_scanner_is_linear_on_adversarial_payloads(self) -> None:
+        payloads = (
+            "example " + ("(" * 4000) + " : True := foo\n",
+            "example " + ("(" * 2000) + "x : Nat" + (")" * 2000) + " : True := foo x\n",
+            "example : " + ("∀ x " * 1000) + " : True := rfl\n",
+            "example : " + ("∀ (x : Nat), " * 300) + "x = x := rfl\n",
+            "example : True := " + ("fun x " * 800) + "foo x\n",
+            "example : True := " + ("fun x => " * 450) + "foo x\n",
+            "@[" + ("[" * 4000) + "\nexample : True := foo\n",
+            "@[" + ("[" * 2000) + ("]" * 2000) + "] example : True := foo\n",
+            ("open Nat in " * 350) + "example : True := foo\n",
+            ("open Nat in\n" * 1600) + "example : True := foo\n",
+            "example (x : Nat) : P x := foo" + (" x" * 2000) + "\n",
+            "example : " + ("(" * 2000) + "x" + (")" * 2000) + " = "
+            + ("(" * 2000) + "x" + (")" * 2000) + " := rfl\n",
+            "example : " + ("(" * 4000) + " = " + ("(" * 4000) + " := rfl\n",
+        )
+        for payload in payloads:
+            t0 = time.monotonic()
+            c.restatement_only(payload)
+            self.assertLess(time.monotonic() - t0, 0.25)
+
+        # Two-point linear scaling guard on newline-separated `open Nat in\n` chains.
+        p400 = ("open Nat in\n" * 400) + "example : True := foo\n"
+        p1600 = ("open Nat in\n" * 1600) + "example : True := foo\n"
+        t0 = time.monotonic()
+        self.assertTrue(c.restatement_only(p400))
+        t400 = time.monotonic() - t0
+        t0 = time.monotonic()
+        self.assertTrue(c.restatement_only(p1600))
+        t1600 = time.monotonic() - t0
+        self.assertLess(t1600, 0.25)
+        self.assertLess(t1600 / max(t400, 0.005), 6.0)
+
 
 class ExposeSectionTests(unittest.TestCase):
     HEADER = "module\n-- upstream: candidate\n\npublic import CslibFrontier.Init\n\n"
@@ -515,6 +645,150 @@ class ChangedFileTests(unittest.TestCase):
         self.write("CslibFrontierTests/Old.lean", "example : 1 + 1 = 2 := rfl\n")
         self.assertEqual(self.run_main("--source-only"), (0, ""))
         self.assertEqual(self.run_main(), (0, ""))
+
+    def test_modified_test_file_flags_only_newly_added_restatement_examples(self) -> None:
+        # Touching a comment or helper in a modified test file must NOT flag pre-existing
+        # restatement `example := @kept`.
+        self.write("CslibFrontierTests/Old.lean",
+                   "-- untouched pre-existing restatement\nexample := @kept -- note\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+
+        # Adding a brand-new variable-application restatement `example` fails with exact line.
+        self.write("CslibFrontierTests/Old.lean",
+                   "example := @kept\n"
+                   "example (x : Nat) : P x := Demo.foo x\n")
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("ERROR"), 1)
+        self.assertIn("CslibFrontierTests/Old.lean:2: newly added example(s) only restate", err)
+
+        # Adding a brand-new `x = x := rfl` tautology also fails.
+        self.write("CslibFrontierTests/Old.lean",
+                   "example := @kept\n"
+                   "example (x : Nat) : x = x := rfl\n")
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Old.lean:2: newly added example(s) only restate", err)
+
+        # Adding a restatement API check ALONGSIDE a concrete `example` or `#guard` passes.
+        self.write("CslibFrontierTests/Old.lean",
+                   "example := @kept\n"
+                   "example (x : Nat) : P x := Demo.foo x\n"
+                   "example : Demo.foo 3 = 5 := by decide\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+
+        self.write("CslibFrontierTests/Old.lean",
+                   "example := @kept\n"
+                   "example (x : Nat) : P x := Demo.foo x\n"
+                   "#guard Demo.run 3 == 5\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+
+        # Appending a duplicate copy of an untouched pre-existing restatement MUST fail
+        # (the untouched copy consumes its own base count first).
+        self.write("CslibFrontierTests/Old.lean",
+                   "example := @kept\n"
+                   "example := @kept\n")
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Old.lean:2: newly added example(s) only restate", err)
+
+        # In-place 1-line rename of a pre-existing restatement passes, while reformatting it AND
+        # adding a second restatement in the same hunk fails (no double-counting).
+        self.write("CslibFrontierTests/Old.lean", "example := @keptRenamed\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+        self.write("CslibFrontierTests/Old.lean",
+                   "example  := @kept\n"
+                   "example (x : Nat) : P x := Demo.foo x\n")
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Old.lean:2: newly added example(s) only restate", err)
+
+    def test_modified_test_file_allows_inplace_multiline_refactor_and_catches_concrete_replacement(self) -> None:
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n\n"
+            "example : 1 + 1 = 2 := by decide\n",
+        )
+        self.git("add", "CslibFrontierTests/Refactor.lean")
+        self.git("commit", "-qm", "add multiline test")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        # Partial in-place refactor (e.g. type rename on one line of a multi-line example) passes.
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : NewType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n\n"
+            "example : 1 + 1 = 2 := by decide\n",
+        )
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+
+        # Verbatim move of a pre-existing restatement example passes.
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example : 1 + 1 = 2 := by decide\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n",
+        )
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+
+        # Replacing a pre-existing concrete test with a restatement fails.
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n\n"
+            "example (x : Nat) : P x := Demo.foo x\n",
+        )
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Refactor.lean:9: newly added example(s) only restate", err)
+
+        # Same-hunk partial edit + append of a brand-new restatement MUST fail (the surviving
+        # partially-edited multiline example cannot also grant `local_budget` to the appended one).
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.bar x h\n"
+            "example (y : Nat) : Q y := Demo.baz y\n\n"
+            "example : 1 + 1 = 2 := by decide\n",
+        )
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Refactor.lean:8: newly added example(s) only restate", err)
+
+        # Cross-hunk partial edit + verbatim append of the pre-edit restatement MUST fail (the
+        # surviving partially-edited multiline example never enters `remaining_base_keys`).
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : NewType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n\n"
+            "example : 1 + 1 = 2 := by decide\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n",
+        )
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Refactor.lean:11: newly added example(s) only restate", err)
 
     def test_only_changed_files_get_the_expose_lint(self) -> None:
         noop = "@[expose] public section\n\ntheorem t : True := trivial\n"

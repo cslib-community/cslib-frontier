@@ -20,13 +20,13 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -221,9 +221,8 @@ private theorem signerMode1Ideal_factor (d : F.Desc) {pk z : F.Carrier d}
     · simp only [← hsk]; module
     · simp
   simp only [Function.comp_def, hcm]
-  rw [PMF.bind_comm]
+  pmf_swap with q
   simp only [signerMode1IdealPair, e, Equiv.coe_fn_symm_mk]
-  refine congrArg _ (funext fun q => ?_)
   conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft q.1), PMF.bind_map]
   simp only [Function.comp_def, Equiv.subLeft_apply, sub_sub_cancel]
 
@@ -1476,22 +1475,22 @@ private theorem pbsIdealAdversaryGame_eq {k : ℕ} {Control : Type}
               fun g => decide (g = .inl x) := by
     intro coin; cases coin
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      refine congrArg _ (funext fun x => congrArg _ (funext fun α => ?_))
+      pmf_swap with x α
       have hmap := map_eval_pbsForkPairFromKey machine c e keyC keyD width n d hm
         (x • F.generator d, α • F.generator d) false
       simp only [Bool.false_eq_true, ↓reduceIte] at hmap
       rw [← hmap, PMF.map_comp]
       simp [Function.comp_def]
     · simp only [↓reduceIte]
-      rw [PMF.bind_comm]
-      refine congrArg _ (funext fun x => congrArg _ (funext fun α => ?_))
+      pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (F.order d)))
+      pmf_swap with x α
       have hmap := map_eval_pbsForkPairFromKey machine c e keyC keyD width n d hm
         (x • F.generator d, α • F.generator d) true
       simp only [↓reduceIte] at hmap
       rw [← hmap, PMF.map_comp]
       simp [Function.comp_def]
-  simp only [pbsIdealAdversaryGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))) (PMF.uniformOfFintype Bool)]
+  simp only [pbsIdealAdversaryGame, pmf_norm]
+  pmf_hoist (PMF.uniformOfFintype Bool)
   rw [PMF.bind_apply]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool,
     Bool.false_eq_true, ↓reduceIte]

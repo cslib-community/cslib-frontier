@@ -23,12 +23,14 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.SuppCases
@@ -1128,12 +1130,9 @@ theorem exists_blockwiseSign_length_bound (hE : IsPolyTimeEncoder E) :
   refine ⟨fun n ℓ => cs * (2 * n + 2 * (2 * (ck * (n + 1) ^ dk) + ℓ + 1) + 4) ^ ds,
     by realize_ppt, fun n sk hsk m tag htag => ?_⟩
   have hkeyLen := hlenk n sk hsk
-  simp only [encUnary_apply, List.length_replicate, encBits_apply] at hkeyLen
   have htagLen := hlens (n, sk, m) tag htag
-  have : (encSignInput (n, sk, m)).length = 2 * n + 2 * sk.length + m.length + 2 := by
-    simp only [encSignInput, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-    omega
-  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds))
+  exact htagLen.trans (Nat.mul_le_mul_left cs
+    (Nat.pow_le_pow_left (by enc_len [encSignInput] at hkeyLen ⊢) ds))
 
 variable (E) in
 /-- Word-oracle wrapper around `blockwiseSigningOracle`: tags `request.2` using `blockwiseSign`,
@@ -1182,9 +1181,7 @@ private theorem run_interpret_blockwiseSigningOracle_toAdversary (F : BlockwiseM
 private theorem length_encLog_cons (m : List Bool) (tag : Tag) (log : List (List Bool × Tag)) :
     (encLog ((m, tag) :: log)).length =
       2 * (2 * m.length + (encTag tag).length + 1) + 1 + (encLog log).length := by
-  simp only [encLog, encForgerOutput, encList_cons, List.length_append, length_delimit,
-    length_encProd, encBits_apply]
-  omega
+  enc_len [encLog, encForgerOutput]
 
 /-- `blockwiseGame E F.toAdversary` is strict PPT on the security parameter `n` whenever `E` is
 a polynomial-time encoder and `F` is a strict oracle-PPT blockwise forger. -/
@@ -1305,17 +1302,13 @@ private theorem blockwiseBoundedSimulator_bound {tagBound : ℕ → ℕ}
     result.1.length ≤ 2 * (2 * request.2.length + tagLen + 1) + 2 ∧
       (encLog result.2).length ≤
         (encLog log).length + (2 * (2 * request.2.length + tagLen + 1) + 2) := by
-  simp only [blockwiseBoundedSimulator, OracleComp.mem_supportWith_bind_iff,
-    ProbOracleComp.support_sample, BitString.eval_sampleList, OracleComp.supportWith_pure,
-    Set.mem_singleton_iff] at hresult
-  obtain ⟨r, hr, tags, htags, rfl⟩ := hresult
+  supp_cases hresult [blockwiseBoundedSimulator] with ⟨r, hr, tags, htags, rfl⟩
+  rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hr
   have htagsLen := (length_encList_of_mem_support_mapM_query_take (tagBound c.1) _ htags).trans
     (Nat.mul_le_mul_right _ (length_blockInputs_le E (M.msgLen c.1) r request.2))
   have : (encTag (r, tags)).length ≤
       2 * fieldWidth (M.msgLen c.1) + request.2.length * (2 * tagBound c.1 + 2) + 1 := by
-    simp only [encTag, length_encProd, encBits_apply,
-      BitString.length_of_mem_support_uniformList hr]
-    omega
+    enc_len [encTag, BitString.length_of_mem_support_uniformList hr]
   have := length_encLog_cons request.2 (r, tags) log
   dsimp only
   exact ⟨by omega, by omega⟩
@@ -1417,14 +1410,8 @@ theorem succProbability_blockwiseGame_le (F : BlockwiseMACForger) (tagBound : �
       Game.succProbability
         (ProbComp.eval (M.eufCmaGame (M.blockwiseBoundedReduction fullEncoder tagBound F) n)) +
         ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0) / 2 ^ fieldWidth (M.msgLen n) := by
-  have hle := M.blockwiseGame_le_blockwiseBoundedReduction F tagBound n Q hF htagBound
-  have herr : ((↑(((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0) / 2 ^ fieldWidth (M.msgLen n)) : ℝ≥0∞)) =
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / 2 ^ fieldWidth (M.msgLen n) := by
-    simp [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-  rw [← herr] at hle
-  have hm := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hle
-  rwa [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hm
+  ennreal_to_nnreal [Game.succProbability] using
+    M.blockwiseGame_le_blockwiseBoundedReduction F tagBound n Q hF htagBound
 
 /-! ### Uniform asymptotic security and separations -/
 

@@ -85,8 +85,7 @@ theorem universeSize_le_span (d : ℕ) : universeSize d ≤ span d := by
   | zero => decide
   | succ d ih =>
     rw [universeSize_succ, span_succ]
-    have := (Nat.mul_le_mul_left (universeSize d) ih).trans
-      (Nat.mul_le_mul_right (span d) (by omega : universeSize d ≤ universeSize d + 1))
+    have := Nat.mul_le_mul (Nat.le_add_right (universeSize d) 1) ih
     omega
 
 /-- Every smaller record size is bounded by its parent record size. -/

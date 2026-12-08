@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete composition bounds and tightness for `Cslib.Crypto.Protocols.MPC.Composition`
@@ -333,9 +334,7 @@ theorem semiHonestAdvantage_compose_le_add_mul {m : ℕ} {spec₁ spec₂ : Mult
     Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun _ =>
       replacementCost_const_le_oracleRounds_mul _ ε
         (fun op J q D' => ENNReal.coe_le_coe.mpr (hε op J q D')) W₁ W₂ Sub S₂ I P.steps _ _
-  have hle := hmain.trans (add_le_add le_rfl hsum)
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add, ENNReal.coe_le_coe] at hle
-  exact hle
+  ennreal_to_nnreal using hmain.trans (add_le_add le_rfl hsum)
 
 /-- Conditional reduction step helper: transfers an `(OuterWithin, εOuter)` bound on outer
 protocol `P` plus a uniform per-oracle-round subprotocol bound `εSub` (over all unbounded
@@ -813,9 +812,8 @@ private theorem bind_decide_le_succ_succProbability (L j : ℕ) (hj : j + 1 < 2 
       · simp [h2]
       · have hnot : ¬ c ≤ j + 1 := by omega
         simp [h1, h2, hnot]
-  rw [Game.succProbability, Game.succProbability, hmass, eval_sampleBinaryNat_point L (j + 1) hj,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ true) (by simp)]
-  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+  rw [Game.succProbability, Game.succProbability, hmass, eval_sampleBinaryNat_point L (j + 1) hj]
+  ennreal_to_nnreal
 
 /-- Exact composed advantage for `(tightOuter L).compose fun _ => tightSub`: equals `1` for every
 `L : ℕ` (including `L = 0`, where `2 ^ 0 - 1 = 0` oracle rounds). -/

@@ -16,8 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
@@ -440,14 +439,13 @@ theorem HigherResiduosityHard.indcpaOn {gen : ℕ → ProbComp KeyDesc}
       ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) :
     Encryption.INDCPAOn validMessages encNat (keyGen gen) encrypt := by
   intro A hA
-  have hadv0 := hhr (hrDistinguisher A false) (isPPTOn_hrDistinguisher hA false)
-  have hadv1 := hhr (hrDistinguisher A true) (isPPTOn_hrDistinguisher hA true)
-  have hdec : Negligible (fun n : ℕ => (5 : ℝ≥0) / 2 ^ n) := by
-    simpa only [div_eq_mul_inv] using negligible_inv_two_pow.const_mul 5
-  refine negligible_of_eventually_le ((hdec.add (hadv0.add hadv1)).add hdec) ?_
-  filter_upwards [hsize] with n hn
-  game_trans using [advantage_gameOn_hrRealGame_le gen A false n hn, le_rfl,
-    hrRandomGame_hrDistinguisher_false_eq_true (fun k => ProbComp.eval (gen k)) A n, le_rfl,
-    advantage_gameOn_hrRealGame_le gen A true n hn]
+  have _ := hhr (hrDistinguisher A false) (isPPTOn_hrDistinguisher hA false)
+  have h1 := hhr (hrDistinguisher A true) (isPPTOn_hrDistinguisher hA true)
+  simp_rw [Game.advantage_comm (higherResiduosityRealGame _ _ _)] at h1
+  negligible eventually (hsize.mono fun n hn => by
+    game_trans using [advantage_gameOn_hrRealGame_le gen A false n hn, le_rfl,
+      hrRandomGame_hrDistinguisher_false_eq_true (fun k => ProbComp.eval (gen k)) A n, le_rfl,
+      advantage_gameOn_hrRealGame_le gen A true n hn]
+    exact le_rfl)
 
 end Cslib.Crypto.NaccacheStern

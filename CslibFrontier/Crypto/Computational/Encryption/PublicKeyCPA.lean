@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Chosen-plaintext attacks on public-key encryption
@@ -324,9 +325,7 @@ theorem isPPTOn_runWithEncryption {Caller α β : Type} {input : Caller ↪ List
       (fun _ _ => True) (fun _ => trivial) hresources
       (fun a request _ _ result hresult => ?_)).congr fun _ _ _ _ => ?_).isPPTOn
     · have hsupp := (ProbOracleComp.support_sample _).subset hresult
-      simp only [encryptionOracle, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsupp
-      obtain ⟨ciphertext, hciphertext, rfl⟩ := hsupp
+      supp_cases hsupp [encryptionOracle] with ⟨ciphertext, hciphertext, rfl⟩
       refine ⟨trivial, (hlen (param a, pk a, request.2) ciphertext hciphertext).trans
         (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)), Nat.le_add_right _ _⟩
       change (encProd encUnary (encProd encBits encBits) (param a, pk a, request.2)).length + 1 ≤ _

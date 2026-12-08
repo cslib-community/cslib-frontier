@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
+import CslibFrontier.Tactic.Space
 
 /-!
 # Bundled linear-space certificates for query machines
@@ -100,14 +101,12 @@ theorem LinearSpace.sumHandoff {σ τ : Type} (init : σ ⊕ τ)
        finish := finish } : QueryMachine (σ ⊕ τ)).LinearSpace (encSum encS encT) where
   query := sumElim hquery₁ hquery₂
   next := by
-    have hs := fst encS (encSilentOption encBool)
-    have hinl := of_inO (ComputableInO.inl encS encT)
-    have hinr := of_inO (ComputableInO.inr encS encT)
-    exact sumElimFst
-      (budget_ite (budget_comp_linear hhalted₁ hs)
-        (budget_comp_linear hinr (budget_comp_linear hresume hs))
-        (budget_comp_linear hinl hnext₁))
-      (budget_comp_linear hinr hnext₂)
+    refine (sumElimFst
+      (f := fun p : σ × Option Bool =>
+        if M₁.halted p.1 then (Sum.inr (resume p.1) : σ ⊕ τ) else Sum.inl (M₁.next p))
+      (g := fun p : τ × Option Bool => (Sum.inr (M₂.next p) : σ ⊕ τ)) ?_ ?_)
+    · space
+    · space
   emit := budget_const []
   halted := sumElim (budget_const (encIn := encS) false) hhalted₂
   finish := hfinish

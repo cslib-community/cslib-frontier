@@ -790,13 +790,13 @@ namespace Cslib.Probability.PMF
 open MeasureTheory
 open scoped BigOperators ENNReal unitInterval
 
+open Classical in
 /-- Cumulative number of successes along a history `h : Fin n → α` for predicates
 `E t : (Fin t → α) → Set α`. -/
 @[expose]
 noncomputable def seqCount {α : Type*} (E : ∀ t : ℕ, (Fin t → α) → Set α) (n : ℕ)
-    (h : Fin n → α) : ℕ := by
-  classical
-  exact ∑ t : Fin n,
+    (h : Fin n → α) : ℕ :=
+  ∑ t : Fin n,
     if h t ∈ E t.val (fun j : Fin t.val => h (Fin.castLT j (lt_trans j.isLt t.isLt))) then 1 else 0
 
 @[simp]

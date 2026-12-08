@@ -184,6 +184,68 @@ end Matroid
 
 namespace SimpleGraph
 
+open Classical in
+private theorem cycleMatroid_indep_aug {V : Type*} [Finite V] (G : SimpleGraph V)
+    (I J : Finset (Sym2 V))
+    (hI : (I : Set (Sym2 V)) ⊆ G.edgeSet ∧ (SimpleGraph.fromEdgeSet (I : Set (Sym2 V))).IsAcyclic)
+    (hJ : (J : Set (Sym2 V)) ⊆ G.edgeSet ∧ (SimpleGraph.fromEdgeSet (J : Set (Sym2 V))).IsAcyclic)
+    (hlt : I.card < J.card) :
+    ∃ e ∈ J, e ∉ I ∧
+      ((insert e I : Finset (Sym2 V)) : Set (Sym2 V)) ⊆ G.edgeSet ∧
+        (SimpleGraph.fromEdgeSet ((insert e I : Finset (Sym2 V)) : Set (Sym2 V))).IsAcyclic := by
+  let GI := SimpleGraph.fromEdgeSet (I : Set (Sym2 V))
+  let GJ := SimpleGraph.fromEdgeSet (J : Set (Sym2 V))
+  have hEdge_eq : ∀ {K : Finset (Sym2 V)}, (K : Set (Sym2 V)) ⊆ G.edgeSet →
+      (SimpleGraph.fromEdgeSet (K : Set (Sym2 V))).edgeSet = (K : Set (Sym2 V)) := by
+    intro K hK
+    rw [SimpleGraph.edgeSet_fromEdgeSet, sdiff_eq_left]
+    rw [Set.disjoint_left]
+    intro e heK heD
+    exact G.not_isDiag_of_mem_edgeSet (hK heK) heD
+  have hcI : I.card + Nat.card GI.ConnectedComponent = Nat.card V := by
+    have h := hI.2.ncard_edgeSet_add_card_connectedComponent
+    rwa [hEdge_eq hI.1, Set.ncard_coe_finset] at h
+  have hcJ : J.card + Nat.card GJ.ConnectedComponent = Nat.card V := by
+    have h := hJ.2.ncard_edgeSet_add_card_connectedComponent
+    rwa [hEdge_eq hJ.1, Set.ncard_coe_finset] at h
+  have hcc_lt : Nat.card GJ.ConnectedComponent < Nat.card GI.ConnectedComponent := by omega
+  have hex : ∃ e ∈ J, ∃ u v : V, e = s(u, v) ∧ ¬ GI.Reachable u v := by
+    by_contra hnone
+    push Not at hnone
+    have hreach_imp : ∀ x y : V, GJ.Reachable x y → GI.Reachable x y := by
+      intro x y ⟨p⟩
+      induction p with
+      | nil => exact SimpleGraph.Reachable.rfl
+      | @cons a b c hadj _ ih =>
+        rw [SimpleGraph.fromEdgeSet_adj] at hadj
+        exact (hnone s(a, b) hadj.1 a b rfl).trans ih
+    let φ : GJ.ConnectedComponent → GI.ConnectedComponent :=
+      Quot.lift (fun x => GI.connectedComponentMk x) fun x y hxy =>
+        SimpleGraph.ConnectedComponent.eq.mpr (hreach_imp x y hxy)
+    have hsurj : Function.Surjective φ := fun c => by
+      obtain ⟨x, rfl⟩ := c.exists_rep
+      exact ⟨GJ.connectedComponentMk x, rfl⟩
+    have : Finite GJ.ConnectedComponent :=
+      Finite.of_surjective GJ.connectedComponentMk fun c => c.exists_rep
+    have hle := Nat.card_le_card_of_surjective φ hsurj
+    omega
+  obtain ⟨e, heJ, u, v, rfl, hnotreach⟩ := hex
+  have huv : u ≠ v := fun h => hnotreach (h ▸ SimpleGraph.Reachable.rfl)
+  have heI : s(u, v) ∉ I := fun hmem => by
+    have hadj : GI.Adj u v := by
+      rw [SimpleGraph.fromEdgeSet_adj]
+      exact ⟨hmem, huv⟩
+    exact hnotreach hadj.reachable
+  refine ⟨s(u, v), heJ, heI, ?_, ?_⟩
+  · rw [Finset.coe_insert]
+    exact Set.insert_subset (hJ.1 heJ) hI.1
+  · have hsup : SimpleGraph.fromEdgeSet ((insert s(u, v) I : Finset (Sym2 V)) : Set (Sym2 V)) =
+        GI ⊔ SimpleGraph.edge u v := by
+      rw [Finset.coe_insert, Set.insert_eq, SimpleGraph.fromEdgeSet_union, sup_comm]
+      rfl
+    rw [hsup]
+    exact hI.2.sup_edge_of_not_reachable hnotreach
+
 /-- The cycle (graphic) matroid of a finite simple graph `G` on ground set `G.edgeSet`:
 an edge set `I : Set (Sym2 V)` is independent iff `I ⊆ G.edgeSet` and
 `SimpleGraph.fromEdgeSet I` is acyclic. -/
@@ -196,57 +258,7 @@ noncomputable def cycleMatroid {V : Type*} [Finite V] (G : SimpleGraph V) : Matr
     (fun _ _ hJ hsub =>
       ⟨(Finset.coe_subset.mpr hsub).trans hJ.1,
         hJ.2.anti (SimpleGraph.fromEdgeSet_mono (Finset.coe_subset.mpr hsub))⟩)
-    (fun I J hI hJ hlt => by
-      let GI := SimpleGraph.fromEdgeSet (I : Set (Sym2 V))
-      let GJ := SimpleGraph.fromEdgeSet (J : Set (Sym2 V))
-      have hEdge_eq : ∀ {K : Finset (Sym2 V)}, (K : Set (Sym2 V)) ⊆ G.edgeSet →
-          (SimpleGraph.fromEdgeSet (K : Set (Sym2 V))).edgeSet = (K : Set (Sym2 V)) := by
-        intro K hK
-        rw [SimpleGraph.edgeSet_fromEdgeSet, sdiff_eq_left]
-        rw [Set.disjoint_left]
-        intro e heK heD
-        exact G.not_isDiag_of_mem_edgeSet (hK heK) heD
-      have hcI : I.card + Nat.card GI.ConnectedComponent = Nat.card V := by
-        have h := hI.2.ncard_edgeSet_add_card_connectedComponent
-        rwa [hEdge_eq hI.1, Set.ncard_coe_finset] at h
-      have hcJ : J.card + Nat.card GJ.ConnectedComponent = Nat.card V := by
-        have h := hJ.2.ncard_edgeSet_add_card_connectedComponent
-        rwa [hEdge_eq hJ.1, Set.ncard_coe_finset] at h
-      have hcc_lt : Nat.card GJ.ConnectedComponent < Nat.card GI.ConnectedComponent := by omega
-      have hex : ∃ e ∈ J, ∃ u v : V, e = s(u, v) ∧ ¬ GI.Reachable u v := by
-        by_contra hnone
-        push Not at hnone
-        have hreach_imp : ∀ x y : V, GJ.Reachable x y → GI.Reachable x y := by
-          intro x y ⟨p⟩
-          induction p with
-          | nil => exact SimpleGraph.Reachable.rfl
-          | @cons a b c hadj _ ih =>
-            rw [SimpleGraph.fromEdgeSet_adj] at hadj
-            exact (hnone s(a, b) hadj.1 a b rfl).trans ih
-        let φ : GJ.ConnectedComponent → GI.ConnectedComponent :=
-          Quot.lift (fun x => GI.connectedComponentMk x) fun x y hxy =>
-            SimpleGraph.ConnectedComponent.eq.mpr (hreach_imp x y hxy)
-        have hsurj : Function.Surjective φ := fun c => by
-          obtain ⟨x, rfl⟩ := c.exists_rep
-          exact ⟨GJ.connectedComponentMk x, rfl⟩
-        have : Finite GJ.ConnectedComponent :=
-          Finite.of_surjective GJ.connectedComponentMk fun c => c.exists_rep
-        have hle := Nat.card_le_card_of_surjective φ hsurj
-        omega
-      obtain ⟨e, heJ, u, v, rfl, hnotreach⟩ := hex
-      have huv : u ≠ v := fun h => hnotreach (h ▸ SimpleGraph.Reachable.rfl)
-      have heI : s(u, v) ∉ I := fun hmem => by
-        have hadj : GI.Adj u v := by rw [SimpleGraph.fromEdgeSet_adj]; exact ⟨hmem, huv⟩
-        exact hnotreach hadj.reachable
-      refine ⟨s(u, v), heJ, heI, ?_, ?_⟩
-      · rw [Finset.coe_insert]
-        exact Set.insert_subset (hJ.1 heJ) hI.1
-      · have hsup : SimpleGraph.fromEdgeSet ((insert s(u, v) I : Finset (Sym2 V)) : Set (Sym2 V)) =
-            GI ⊔ SimpleGraph.edge u v := by
-          rw [Finset.coe_insert, Set.insert_eq, SimpleGraph.fromEdgeSet_union, sup_comm]
-          rfl
-        rw [hsup]
-        exact hI.2.sup_edge_of_not_reachable hnotreach)
+    (fun I J hI hJ hlt => by exact cycleMatroid_indep_aug G I J hI hJ hlt)
     (fun _ hI => hI.1)).matroid
 
 /-- The ground set of `G.cycleMatroid` is `G.edgeSet`. -/

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native schedule direction rows
@@ -59,9 +60,7 @@ theorem suffix_inSpace (k : ℕ) :
       (encNat ((fun n : ℕ => n / 3 ^ (k + 1))^[j] a.1)).length ≤
         (encState a).length := by
     have hmono := length_encNat_mono (suffix_le k a.1 j)
-    change (encNat (suffix k (a.1, j))).length ≤ _
-    simp only [encState, length_encProd]
-    omega
+    enc_len [encState, suffix] at hmono ⊢
   exact (budget_iterate (snd encNat encNat) (fst encNat encNat) hnext hstates
     (.refl _)).of_enc_eq fun _ => rfl
 

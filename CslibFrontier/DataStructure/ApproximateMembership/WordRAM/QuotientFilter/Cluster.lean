@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Bitwise
@@ -383,9 +384,7 @@ private theorem realizes_writeRunStart :
 
 private theorem rem_sh_add_le (idx : ℕ) {w mask f : ℕ} (hm : (mask + 1) * f ≤ w) :
     (idx &&& mask) * f + f ≤ w := by
-  have := Nat.mul_le_mul_right f (Nat.and_le_right (n := idx) (m := mask))
-  rw [Nat.add_one_mul] at hm
-  omega
+  stride_omega [Nat.and_le_right (n := idx) (m := mask), Nat.add_one_mul mask f]
 
 /-- Read an `f`-bit remainder entry from `d.remBase` at slot index `x.2 &&& d.slotMask`. -/
 private def readRemProg (x : ClusterInput × ℕ) : Memory.Prog ℕ := do
@@ -1757,8 +1756,7 @@ private theorem memoryCost_insertAfterScan_le
     unfold insertWriteNewProg
     prog_cost [memoryCost_writeRunStart, memoryCost_writeRem,
       memoryCost_writeOcc, memoryCost_writeFull]
-  have : 6 * (ℓ - s_idx) ≤ 6 * ℓ := Nat.mul_le_mul_left 6 (Nat.sub_le _ _)
-  omega
+  stride_omega
 
 private theorem memoryCost_deleteAfterScan_le
     (x : (ClusterInput × ℕ) × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
@@ -1782,9 +1780,7 @@ private theorem memoryCost_deleteAfterScan_le
     have hclr : memoryCost (deleteClearEndProg ((d, o), e)) s₃ = 6 := by
       unfold deleteClearEndProg
       prog_cost [memoryCost_writeFull, memoryCost_writeRunStart, memoryCost_writeRem]
-    have : 6 * (e - 1 - s_idx) ≤ 6 * e :=
-      Nat.mul_le_mul_left 6 ((Nat.sub_le _ _).trans (Nat.sub_le _ _))
-    omega
+    stride_omega
   · simp
 
 private theorem memoryCost_clusterOp_le (d : ClusterInput) (s : Memory.State) :

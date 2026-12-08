@@ -20,8 +20,7 @@ import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.Paillier.Finite
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.UniformSubset
@@ -317,10 +316,7 @@ theorem DCR.indcpaOn_of_closeTo
     INDCPAOn validMessages encNat keyGen encrypt := by
   intro adversary hA
   have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
-  have herr : Negligible (fun n => 2 * ε n + 10 / 2 ^ n) :=
-    (hneg.const_mul 2).add (negligible_const_div_two_pow 10)
-  exact negligible_of_le (((hD false).add (hD true)).add herr) fun n =>
-    advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
+  negligible using fun n => advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
 
 /-- **Paillier encryption is IND-CPA secure under DCR** ([KatzLindell2020], Theorem 15.13): if
 the decisional composite residuosity problem is hard relative to the generator's law, then

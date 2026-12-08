@@ -26,6 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -1042,11 +1043,7 @@ private theorem succProbability_idealChannelGame_le {K : Type} [Fintype K] [Deci
       idealPost_true_prob_le n z.2 z.1
         (runWith_answer_phase1_cache_mem n d (adversary n []) [] (fun _ => none)
           (fun q h => by simp at h) hz)
-  calc Game.succProbability _
-      ≤ ((2 ^ n : ℝ≥0∞)⁻¹).toNNReal := ENNReal.toNNReal_mono (by simp) henn
-    _ = 1 / 2 ^ n := by
-        rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, show (2 : ℝ≥0∞).toNNReal = 2 from rfl,
-          one_div]
+  ennreal_to_nnreal [Game.succProbability, one_div] using henn
 
 /-- In `prfIdealGame id id`, `prfToAggMacDistinguisher adversary` outputs `true` with
 probability at most `1 / 2 ^ n`. -/

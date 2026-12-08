@@ -26,6 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -1921,20 +1922,14 @@ private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFami
           Game.coe_advantage_bind_le_tsum setup f g
       _ ≤ ∑' d, setup d * ((a : ℝ≥0∞) + (b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
           refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
-          have hd := ENNReal.coe_le_coe.mpr (h d)
-          have hne0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-          simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hne0,
-            ENNReal.coe_natCast] using hd
+          have := (P.G₀.prime_order d).ne_zero
+          ennreal_to_nnreal using h d
       _ = ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹)) :=
           tsum_congr fun _ => mul_add _ _ _
       _ = (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
           rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul, hE]
           congr 1; rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun _ => by ring
-  simpa only [ENNReal.toNNReal_coe, ENNReal.toNNReal_add ENNReal.coe_ne_top
-    (ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top), ENNReal.toNNReal_mul] using
-    ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top⟩)
-      hstep
+  ennreal_to_nnreal using hstep
 
 private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (hpos : 0 < B n) (isReal : Bool) :

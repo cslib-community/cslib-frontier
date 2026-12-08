@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Almost uniform sampling gives approximate counting for self-reducible families
@@ -280,9 +281,7 @@ theorem mem_support_step {S : α → ℕ → ProbComp (Option (List Bool))} {ℓ
     {s s' : State α} (h : s' ∈ (ProbComp.eval (R.step S ℓ p t s)).support) :
     ∃ c₀ c₁, c₀ ≤ sampleCount ℓ p t ∧ c₁ ≤ sampleCount ℓ p t ∧
       s' = R.next (sampleCount ℓ p t) s c₀ c₁ := by
-  simp only [step, ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_map,
-    PMF.mem_support_map_iff] at h
-  obtain ⟨c₀, hc₀, c₁, hc₁, rfl⟩ := h
+  supp_cases h [step] with ⟨c₀, hc₀, c₁, hc₁, rfl⟩
   exact ⟨c₀, c₁, ProbComp.countTrue_le _ _ hc₀, ProbComp.countTrue_le _ _ hc₁, rfl⟩
 
 /-- **One level fails with probability at most `2 · 2 ^ (-(t + ℓ + 1))`**, from the invariant and

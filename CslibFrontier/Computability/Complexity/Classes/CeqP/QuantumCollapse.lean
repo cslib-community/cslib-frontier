@@ -43,10 +43,8 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Counting
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting-class non-uniform collapses, oracle inclusions, and Köbler–Watanabe (`PH = ZPP^NP`)
@@ -178,14 +176,10 @@ private theorem PP_subset_PPolyOn_of_CeqP_subset_PPolyOn (hCeq : CeqP encBits �
       decide (2 ^ p.eval q.1.length < 2 * BitString.binaryValue q.2)
     have htest : ComputableInPolyTime test (encProd encBits encBits) encBool := by
       open ComputableInPolyTime in
-      have hlen : ComputableInPolyTime (fun q : List Bool × List Bool => p.eval q.1.length)
-          (encProd encBits encBits) encUnary :=
-        (unary_eval p).comp (length_bits.comp (fst encBits encBits))
-      have hpow : ComputableInPolyTime (fun q : List Bool × List Bool => 2 ^ p.eval q.1.length)
-          (encProd encBits encBits) encNat := binary_two_pow.comp hlen
-      have hval : ComputableInPolyTime (fun q : List Bool × List Bool => BitString.binaryValue q.2)
-          (encProd encBits encBits) encNat := bitsBinaryValue.comp (snd encBits encBits)
-      exact binary_lt' hpow (binary_mul' (const 2) hval)
+      have := unary_eval p
+      have := binary_two_pow
+      have := bitsBinaryValue
+      exact binary_lt' (by polytime) (binary_mul' (const 2) (by polytime))
     exact ⟨test, htest, fun q => by simp only [R_gt, test, Set.mem_ofPred_eq, decide_eq_true_eq]⟩
   have hR_eq_Ceq : R_eq ∈ CeqP (encProd encBits encBits) := by
     refine mem_CeqP_iff_exists_SharpP.mpr ⟨fun q => acceptCount V q.1 (p.eval q.1.length),
@@ -200,9 +194,9 @@ private theorem PP_subset_PPolyOn_of_CeqP_subset_PPolyOn (hCeq : CeqP encBits �
       ⟨encProd encBits encBits, .of_eq fun _ => rfl, fun q =>
         (encProd encBits encBits).injective.mem_set_image.symm⟩
       (hCeq (mem_CeqP_image (Decoder.pair Decoder.bits Decoder.bits) hR_Ceq))
-  have hN : ComputableInPolyTime (fun x : List Bool => p.eval x.length + 1) encBits encUnary :=
-    ComputableInPolyTime.unary_add'
-      ((ComputableInPolyTime.unary_eval p).comp ComputableInPolyTime.length_bits) (.const 1)
+  have hN : ComputableInPolyTime (fun x : List Bool => p.eval x.length + 1) encBits encUnary := by
+    have := ComputableInPolyTime.unary_eval p
+    polytime
   have hEx : {x : List Bool | ∃ u : List Bool, u.length = p.eval x.length + 1 ∧
       (x, u) ∈ R_gt ∩ R_eq} ∈ PPolyOn encBits :=
     PPolyOn.exists_of_computableInPolyTime_length hNP hN hR_PPoly
@@ -274,8 +268,7 @@ private theorem inter_mem_MA_of_mem_P {α : Type} {enc : α ↪ List Bool} {A B 
     (hA : A ∈ P enc) (hB : B ∈ MA enc) : A ∩ B ∈ MA enc := by
   obtain ⟨d, hd, hAd⟩ := hA
   obtain ⟨q, p, V, hV, hVB⟩ := hB
-  refine ⟨q, p, fun z => d z.1 && V z,
-    ComputableInPolyTime.bool_and' (hd.comp (.fst enc encBits)) hV, fun a => ⟨?_, ?_⟩⟩
+  refine ⟨q, p, fun z => d z.1 && V z, by polytime, fun a => ⟨?_, ?_⟩⟩
   · rintro ⟨haA, haB⟩
     have hda : d a = true := (hAd a).1 haA
     obtain ⟨y, hy⟩ := (hVB a).1 haB
@@ -302,14 +295,10 @@ private theorem exists_mem_MA {α : Type} {enc : α ↪ List Bool} {k : Polynomi
   let V' : α × List Bool → Bool := fun z =>
     let cut := k.eval (enc z.1).length
     V ((z.1, z.2.take cut), z.2.drop cut)
-  have hcut : ComputableInPolyTime (fun z : α × List Bool => k.eval (enc z.1).length)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.unary_eval k).comp
-      ((ComputableInPolyTime.encoding_length enc).comp (.fst enc encBits))
-  have hV' : ComputableInPolyTime V' (encProd enc encBits) encBool :=
-    hV.comp (((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits) hcut)).prod
-      (ComputableInPolyTime.bitsDropWithInput (.snd enc encBits) hcut))
+  have hV' : ComputableInPolyTime V' (encProd enc encBits) encBool := by
+    have := ComputableInPolyTime.unary_eval k
+    have := ComputableInPolyTime.encoding_length enc
+    polytime [V']
   refine ⟨k + q.comp L, p.comp L, V', hV', fun a => ?_⟩
   have hq' : (k + q.comp L).eval (enc a).length =
       k.eval (enc a).length + q.eval (L.eval (enc a).length) := by
@@ -387,22 +376,17 @@ private theorem mem_MA_of_SharpP_testBit_of_PP_subset_PPolyOn {α : Type} {enc :
   obtain ⟨B_len, hB_len⟩ :=
     ((ComputableInPolyTime.encoding_length encCNF).comp' hr).polyBounded.exists_polynomial
   let K_bits : Polynomial ℕ := B_len + 1
-  have hK : ComputableInPolyTime (fun z : α × List Bool => BitString.binaryValue z.2)
-      (encProd enc encBits) encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp' (.snd enc encBits)
+  have := ComputableInPolyTime.bitsBinaryValue
+  have := ComputableInPolyTime.unary_eval q
+  have := ComputableInPolyTime.encoding_length enc
   have hbit_P : {z : α × List Bool |
       (BitString.binaryValue z.2).testBit (q.eval (enc z.1).length) = true} ∈
       P (encProd enc encBits) :=
-    ⟨_, ComputableInPolyTime.binary_testBit hK
-      ((ComputableInPolyTime.unary_eval q).comp'
-        ((ComputableInPolyTime.encoding_length enc).comp' (.fst enc encBits))),
-      fun _ => Iff.rfl⟩
+    ⟨_, ComputableInPolyTime.binary_testBit (by polytime) (by polytime), fun _ => Iff.rfl⟩
   have hsat_MA : {z : α × List Bool | ⟨r z.1, BitString.binaryValue z.2⟩ ∈ SharpSATExact} ∈
       MA (encProd enc encBits) :=
     PolyTimeReducible.mem_MA
-      ⟨fun z => ⟨r z.1, BitString.binaryValue z.2⟩,
-        encSharpSATTarget_mk_polyTime (hr.comp' (.fst enc encBits)) hK,
-        fun _ => Iff.rfl⟩
+      ⟨fun z => ⟨r z.1, BitString.binaryValue z.2⟩, by polytime, fun _ => Iff.rfl⟩
       (SharpSATExact_mem_MA_of_PP_subset_PPolyOn hPP)
   have hEx : {a : α | ∃ w : List Bool, w.length = K_bits.eval (enc a).length ∧
       (a, w) ∈ {z : α × List Bool |
@@ -475,22 +459,22 @@ theorem PP_subset_NPWithOracle_image_SharpSATExact {α : Type} (enc : α ↪ Lis
     let K := BitString.binaryValue z.2
     K.testBit (q.eval (enc z.1).length) &&
       decide (encSharpSATTarget ⟨r z.1, K⟩ ∈ encSharpSATTarget '' SharpSATExact)
-  have hK : ComputableInPolyTime (fun z : α × List Bool => BitString.binaryValue z.2)
-      (encProd enc encBits) encNat := bitsBinaryValue.comp' (snd enc encBits)
+  have := unary_eval q
+  have := encoding_length enc
+  have := bitsBinaryValue
   have hbit : ComputableInPolyTime
       (fun z : α × List Bool => (BitString.binaryValue z.2).testBit (q.eval (enc z.1).length))
       (encProd enc encBits) encBool :=
-    binary_testBit hK ((unary_eval q).comp' ((encoding_length enc).comp' (fst enc encBits)))
-  have hreq : ComputableInPolyTime
-      (fun z : α × List Bool => encSharpSATTarget ⟨r z.1, BitString.binaryValue z.2⟩)
-      (encProd enc encBits) encBits :=
-    encoding_comp (encSharpSATTarget_mk_polyTime (hr.comp' (fst enc encBits)) hK)
+    binary_testBit (by polytime) (by polytime)
   have hmem : ComputableInPolyTimeWithOracle (encSharpSATTarget '' SharpSATExact)
       (fun z : α × List Bool =>
         decide (encSharpSATTarget ⟨r z.1, BitString.binaryValue z.2⟩ ∈
           encSharpSATTarget '' SharpSATExact))
       (encProd enc encBits) encBool :=
-    (computableInPolyTimeWithOracle_mem (encSharpSATTarget '' SharpSATExact)).preprocess hreq
+    (computableInPolyTimeWithOracle_mem (encSharpSATTarget '' SharpSATExact)).preprocess
+      (encoding_comp (input := encProd enc encBits) (output := encSharpSATTarget)
+        (f := fun z : α × List Bool => (⟨r z.1, BitString.binaryValue z.2⟩ : SharpSATTarget))
+        (by polytime))
   have hV : ComputableInPolyTimeWithOracle (encSharpSATTarget '' SharpSATExact) V
       (encProd enc encBits) encBool :=
     (hbit.computableInPolyTimeWithOracle _ |>.prod hmem).map bool_and

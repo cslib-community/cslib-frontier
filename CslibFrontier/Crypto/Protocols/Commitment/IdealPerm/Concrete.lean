@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete query-bounded security and attacks for ideal-permutation commitments
@@ -208,11 +209,7 @@ theorem permComHiding_indistinguishable_of_queryBounded
   refine (permComHiding_indistinguishableWithin_family spec m₀ m₁).indistinguishable
     PolynomiallyBounded
     (fun A hA => let ⟨Q, hQ, hW⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hW⟩)
-    fun Q hQ => ?_
-  have hsum : Negligible fun n =>
-      (Fintype.card (Opening n) : ℝ≥0)⁻¹ + (Fintype.card (Tail n) : ℝ≥0)⁻¹ := hopen.add htail
-  simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-    hsum.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul hQ)
+    fun _ _ => by negligible
 
 /-- Nonnegative real (`ℝ≥0`) fixed-target preimage success bound clamping at `1` once
 `qFwd + qInv + 1` reaches `stateCard`. -/
@@ -326,9 +323,8 @@ private theorem eventually_le_half_of_negligible_inv
     {qSum : ℕ → ℕ} (hpolySum : PolynomiallyBounded qSum)
     (hstate : Negligible fun n => (Fintype.card (State n) : ℝ≥0)⁻¹) :
     ∀ᶠ n in Filter.atTop, qSum n ≤ Fintype.card (State n) / 2 := by
-  have hnegRatio :
-      Negligible fun n => ↑(2 * qSum n) * (Fintype.card (State n) : ℝ≥0)⁻¹ :=
-    hstate.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul hpolySum)
+  have hnegRatio : Negligible fun n => ↑(2 * qSum n) * (Fintype.card (State n) : ℝ≥0)⁻¹ := by
+    negligible
   have htend : Filter.Tendsto
       (fun n => (2 : ℝ) * (qSum n : ℝ) * (Fintype.card (State n) : ℝ)⁻¹)
       Filter.atTop (nhds 0) := by
@@ -387,19 +383,11 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     hsched fun r ⟨hfwd, hinv⟩ => ?_
   have heventuallyHalf := eventually_le_half_of_negligible_inv ((hfwd.add hinv).add (.const 1))
     hstate
-  have hdom : Negligible fun n =>
-      (2 : ℝ≥0) * (((r n).1 + 1 : ℕ) : ℝ≥0) *
-          ((Fintype.card (Tail n) : ℝ≥0) / (Fintype.card (State n) : ℝ≥0)) +
-        (2 : ℝ≥0) * ((r n).2 : ℝ≥0) *
-          (((Valid n).card : ℝ≥0) / (Fintype.card (State n) : ℝ≥0)) := by
-    have h1 := htail.polynomiallyBounded_mul
-      ((PolynomiallyBounded.const 2).mul (hfwd.add (.const 1)))
-    have h2 := hvalid.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul hinv)
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, mul_assoc] using Negligible.add_fun h1 h2
-  refine negligible_of_eventually_le hdom ?_
-  filter_upwards [heventuallyHalf] with n hn
-  refine (targetPreimageBound_le_two_mul hn Fintype.card_pos).trans_eq ?_
-  ring
+  clear hstate
+  negligible eventually (by
+    filter_upwards [heventuallyHalf] with n hn
+    simpa only [mul_add, add_mul, mul_assoc] using
+      targetPreimageBound_le_two_mul hn Fintype.card_pos)
 
 /-! ### Concrete hiding and target-preimage attacks -/
 

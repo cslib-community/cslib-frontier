@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabBijection
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -495,8 +496,6 @@ theorem gmRelinkMovedSlab_preserves_meta {n_max : ℕ} (gmA : ℕ → ℕ) {p_de
   dsimp only
   set b₀ := gmA (gmSlabOwnerBIdx n_max p_last)
   set s₀ := gmA (gmSlabOwnerSIdx n_max p_last)
-  have hmul := Nat.mul_le_mul_right (dirSlabsPerBucket n_max) hb_last
-  rw [Nat.add_one_mul] at hmul
   have hpres (idx : ℕ) (ht : idx ≠ gmSlabTopIdx b₀)
       (hd : s₀ < dirSlabsPerBucket n_max → idx ≠ gmSlabDirIdx n_max b₀ s₀) :
       gmRelinkMovedSlab n_max gmA p_del p_last idx = gmA idx := by
@@ -509,7 +508,7 @@ theorem gmRelinkMovedSlab_preserves_meta {n_max : ℕ} (gmA : ℕ → ℕ) {p_de
   simp only [gmQIdx, gmSlabTopIdx, gmSlabDirIdx, gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase,
     gmSlabDirBase] at hpres ⊢
   exact ⟨hpres 0 (by omega) fun _ => by omega, hpres _ (by omega) fun _ => by omega,
-    fun idx hidx => hpres idx (by omega) fun _ => by omega⟩
+    fun idx hidx => hpres idx (by omega) fun _ => by stride_omega⟩
 
 theorem gmCompactSlab_eq_parts {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
     (hlt : p_del < gmA 0 - 1)
@@ -1049,8 +1048,7 @@ theorem gmUnlinkTopSlab_compactBounds {n_max b : ℕ} {gm : ℕ → ℕ}
       0 < bucketBits n_max) := by
   intro p_del gm'
   rcases gmUnlinkTopSlab_fields gm hb with ⟨hu0, _, _, huQ, _, huGe, _⟩
-  have hdir_le : gmSlabDirBase n_max ≤ gmSlabMetaBase n_max := by
-    unfold gmSlabMetaBase gmTailOwnerBase gmTailPtrBase gmSlabDirBase; omega
+  have hdir_le : gmSlabDirBase n_max ≤ gmSlabMetaBase n_max := by wram_omega
   obtain ⟨hB, hS, hBel, hAbv⟩ := gmSlabMeta_ge n_max (gm 0 - 1)
   have hp_del_lt : p_del < gm 0 := hslab.top_lt hb hq_pos
   dsimp only [gm']

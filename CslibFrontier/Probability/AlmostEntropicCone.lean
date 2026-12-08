@@ -10,6 +10,7 @@ public import CslibFrontier.Probability.NonShannon
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Probability.Entropy.Fano
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Topology.Algebra.Module.FiniteDimension
@@ -365,12 +366,10 @@ private theorem uniform_pair_entropy_of_bool_balanced {β : Type} [Finite β]
     funext xy
     exact hfg xy
   have htrue : (((PMF.uniformOfFintype (Bool × Bool)).map b) true).toReal = 1 / 2 := by
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-      eq_comm (a := true), ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard]
-    have h4 : (Fintype.card (Bool × Bool) : ℝ≥0∞) = 4 := by norm_num
-    rw [h4, Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat,
-      ENNReal.toReal_ofNat]
-    norm_num
+    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, eq_comm (a := true),
+      ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard]
+    ennreal_to_real
+    norm_num [Fintype.card_prod]
   rw [hcomp, entropy_map_of_injective _ hg, entropy_bool, htrue,
     Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
   have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'

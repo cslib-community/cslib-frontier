@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.SeparationFsmt
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Unconditional non-erasing separation for `bhOTPChannel.withWriteOnce .nonErasing`
@@ -917,13 +918,11 @@ theorem advantage_bhOTP_withWriteOnce_ge_one_sub_inv (F : DecodablePrimeOrderGro
       ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing)
       (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) S
       (bhWriteOnceSepEnvGen F d M) κ z := by
-  have hfin : ((M : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr M.ne_zero)
   have hideal : Game.succProbability
       (adaptiveExec .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S
         (bhWriteOnceSepEnvGen F d M) κ z).eval ≤ ((M : ℕ) : ℝ≥0)⁻¹ := by
-    simpa [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-      ENNReal.toNNReal_mono hfin
-        (eval_adaptiveExec_bhWriteOnceSepEnvGen_ideal_le F d S κ hMq z)
+    ennreal_to_nnreal [Game.succProbability] using
+      eval_adaptiveExec_bhWriteOnceSepEnvGen_ideal_le F d S κ hMq z
   rw [adaptiveAdvantage, eval_adaptiveExec_bhWriteOnceSepEnvGen_real F d M κ z,
     Game.advantage_pure_true_left, Game.failProbability_eq]
   have hle1 : Game.succProbability

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Evaluating a game of single-bit moves within linear space
@@ -171,10 +172,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
       T (((c, u), ()), x) ≤ 8 * m x + 40 + Nat.log2 (encIn x).length + Q x + 2 * r +
         CallStack.cost encBool u := by
     have h := hspace x u hu
-    obtain ⟨b, _ | v⟩ := c <;>
-      simp only [T, length_encProd, length_encList_encBool, encSilentOption_none,
-        encSilentOption_some,
-        encBool_apply, encUnit_apply, List.length_nil, List.length_cons] <;> omega
+    obtain ⟨b, _ | v⟩ := c <;> enc_len [T, length_encList_encBool, encUnit_apply]
   -- a position with `r` moves left
   have hruns (x : α) (r : ℕ) : ∀ u : List Bool, u.length + r = m x →
       Runs (gameBody L V P) T encBool x u ((false, none), ())
@@ -196,8 +194,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
         have h₀ := ih (false :: u) (by rw [List.length_cons]; omega)
         have h₁ := ih (true :: u) (by rw [List.length_cons]; omega)
         refine .call (saved := false) (child := false) (s' := ()) (by simp [gameBody, hL'])
-          (hf _) h₀ ?_ (by simp only [encBool_apply, List.length_singleton]; omega)
-          le_rfl
+          (hf _) h₀ ?_ (by enc_len) le_rfl
         generalize BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u)) r
           (false :: u) = v₀ at *
         generalize BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u)) r
@@ -207,8 +204,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
           subst hv
           cases hP' : P (x, u) <;> simp [gameBody, hP']
         · refine .call (saved := true) (child := false) (s' := ()) (by simp [gameBody, hv])
-            (hf _) h₁ (.ret ?_ (hf _))
-            (by simp only [encBool_apply, List.length_singleton]; omega) le_rfl
+            (hf _) h₁ (.ret ?_ (hf _)) (by enc_len) le_rfl
           cases hP' : P (x, u) <;> cases v₀ <;> simp_all [gameBody]
   refine ((recWithRuns (S := fun _ => 0) (budget_const (false, ())) (gameBody_inSpace hL hV hP)
     (fun x => hruns x (m x) [] (by simp))).fst').weaken ⟨50, fun x => ?_⟩

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
 import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 import Batteries.Data.Vector.Lemmas
 
 /-!
@@ -180,9 +181,7 @@ theorem Xofs.read_mask_of_mem_sampleWithMasks {base H : Xofs} {s : Level} {a b :
     H.h256.readBytes (nonceInput seed.toList nonce) (maskPolyBytes s) =
       packSigned (s.params.γ₁.log2 + 1) s.params.γ₁ (fun _ : Fin 1 => fun j =>
         ((masks (maskAddress seed nonce) j).val : ZMod 8380417)) := by
-  simp only [Xofs.sampleWithMasks, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨t₂, _, t₁, _, rfl⟩ := h
+  supp_cases h [Xofs.sampleWithMasks] with ⟨t₂, _, t₁, _, rfl⟩
   exact (read_mask_row ha hb base.h256 t₂ masks seed nonce).trans (packRow_list ..)
 
 /-- At every oracle in the sampled pair, the actual Algorithm 34 decoder returns the

@@ -15,39 +15,19 @@ public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.ZMod.CRTUnits
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import CslibFrontier.Tactic.Negligible
 
@@ -319,29 +299,27 @@ def decrypt (sk ct : List Bool) : Bool :=
 def mulCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
   encNat (mulCiphertextsNat (ofBits (undelimit pk)) (ofBits ct₁) (ofBits ct₂))
 
+attribute [local fun_prop] computableInPolyTime_powMod
+  isPPTOn_sampleModNat computableInPolyTime_unitOrOne
+
 /-- `ciphertext` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool}
     {N z : α → ℕ} {m : α → Bool} {r : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hz : ComputableInPolyTime z input encNat)
     (hm : ComputableInPolyTime m input encBool) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => ciphertext (N a) (z a) (m a) (r a)) input encNat := by
-  unfold ciphertext
-  exact .binary_mod' (.binary_mul' (hm.ite hz (.const 1))
-    (computableInPolyTime_powMod hN hr (.const 2))) hN
+  realize_ppt [ciphertext]
 
 /-- `isQuadResidueNat` is computable in polynomial time. -/
 theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
     ComputableInPolyTime (fun a => isQuadResidueNat (p a) (q a) (c a)) input encBool := by
-  unfold isQuadResidueNat
-  exact ComputableInPolyTime.bool_and.comp
-    (((computableInPolyTime_powMod hp hc
-        (.binary_div' (.binary_sub' hp (.const 1)) (.const 2))).beq (.const 1)).prod
-      ((computableInPolyTime_powMod hq hc
-        (.binary_div' (.binary_sub' hq (.const 1)) (.const 2))).beq (.const 1)))
+  realize_ppt [isQuadResidueNat]
 
 /-- `decryptNat` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
@@ -351,58 +329,30 @@ theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
-  unfold keyGen
-  have hk := (ComputableInPolyTime.of_eq (f := KeyDesc.toTriple)
-    (encIn := encKeyDesc) (encOut := encProd (encProd encNat encNat) encNat) fun _ => rfl).comp
-    (ComputableInPolyTime.snd encUnary encKeyDesc)
-  have hp := hk.fst'.fst'; have hq := hk.fst'.snd'; have hz := hk.snd'
-  have hN : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.modulus)
-      (encProd encUnary encKeyDesc) encNat := .binary_mul' hp hq
-  exact hgen.bind_with ((hN.prod hz).encoding_comp.prod (hp.prod hq).encoding_comp).isPPTOn
+  have hk : ComputableInPolyTime KeyDesc.toTriple encKeyDesc
+      (encProd (encProd encNat encNat) encNat) := .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun k : KeyDesc => k.p) encKeyDesc encNat := hk.fst'.fst'
+  have _ : ComputableInPolyTime (fun k : KeyDesc => k.q) encKeyDesc encNat := hk.fst'.snd'
+  have _ : ComputableInPolyTime (fun k : KeyDesc => k.z) encKeyDesc encNat := hk.snd'
+  realize_ppt [keyGen, KeyDesc.modulus]
 
 /-- `encrypt` is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPTOn_encrypt :
     IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encKeyedInput encBool
-  have hpk := (ComputableInPolyTime.snd encUnary (encProd encBits encBool)).fst'
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × Bool => ofBits (undelimit x.2.1))
-      E encNat := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hpk)
-  have hz : ComputableInPolyTime (fun x : ℕ × List Bool × Bool => ofBits (dropDelimited x.2.1))
-      E encNat := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp'
-        hpk)
-  have hwidth := (ComputableInPolyTime.fst encUnary (encProd encBits encBool)).unary_add'
-    ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hp1 := ComputableInPolyTime.fst E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext (hN.comp' hp1) (hz.comp' hp1)
-      ((ComputableInPolyTime.snd encUnary (encProd encBits encBool)).snd'.comp' hp1)
-      (computableInPolyTime_unitOrOne (hN.comp' hp1)
-        (ComputableInPolyTime.snd E encNat))).encoding_comp.isPPTOn
+  realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBool := by
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  unfold decrypt
-  exact computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.snd encBits encBits))
+  realize_ppt [decrypt]
 
 /-- `mulCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_mulCiphertexts :
     ComputableInPolyTime (fun ⟨pk, ct₁, ct₂⟩ => mulCiphertexts pk ct₁ ct₂)
       (encProd encBits (encProd encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encProd encBits (encProd encBits encBits))
-  simpa only [mulCiphertexts, mulCiphertextsNat, encNat_apply, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.bitsToNat.comp hp.snd'.fst')
-        (ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'))
-      (ComputableInPolyTime.bitsToNat.comp
-        (ComputableInPolyTime.undelimit.comp hp.fst'))).encoding_comp
+  realize_ppt [mulCiphertexts, mulCiphertextsNat]
 
 /-! ### Support-level correctness and XOR homomorphism -/
 
@@ -734,15 +684,12 @@ theorem computableInPolyTime_blumPublicKey :
 theorem isPPTOn_blumKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (blumKeyGen gen) := by
-  unfold blumKeyGen
-  have hd := (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair)
-    (encIn := encModulusDesc) (encOut := encProd encNat encNat) fun _ => rfl).comp
-    (ComputableInPolyTime.snd encUnary encModulusDesc)
-  have hp := hd.fst'; have hq := hd.snd'
-  have hN : ComputableInPolyTime (fun x : ℕ × ModulusDesc => x.2.p * x.2.q)
-      (encProd encUnary encModulusDesc) encNat := ComputableInPolyTime.binary_mul' hp hq
-  exact hgen.bind_with
-    ((computableInPolyTime_blumPublicKey.comp hN).prod (hp.prod hq).encoding_comp).isPPTOn
+  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc (encProd encNat encNat) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
+  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  have _ := computableInPolyTime_blumPublicKey
+  realize_ppt [blumKeyGen]
 
 /-- **Perfect correctness of Blum-modulus Goldwasser–Micali encryption** whenever `gen n` draws
 Blum moduli. -/
@@ -776,56 +723,9 @@ noncomputable def blumQRDistinguisher (adversary : Encryption.Adversary) (n : �
 theorem isPPTOn_blumQRDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
       (fun input => blumQRDistinguisher adversary input.1 input.2) := by
-  let E := encQRInput
-  let E₁ := encProd E (encChoiceOut encBool)
-  let E₂ := encProd E₁ encBits
-  have hn := ComputableInPolyTime.fst encUnary (encProd encNat encNat)
-  have hsd := ComputableInPolyTime.snd encUnary (encProd encNat encNat)
-  have hpk := computableInPolyTime_blumPublicKey.comp hsd.fst'
-  -- Message selection on `(1ⁿ, blumPublicKey N)`.
-  have hchoose : IsPPTOn E (encChoiceOut encBool)
-      (fun x : ℕ × ℕ × ℕ => adversary.choose x.1 (blumPublicKey x.2.1)) :=
-    hA.choose.on.preprocess (hn.prod hpk)
-  -- Honest encryption of `m₀`.
-  have hx := ComputableInPolyTime.fst E (encChoiceOut encBool)
-  have hc := ComputableInPolyTime.snd E (encChoiceOut encBool)
-  have hencrypt : IsPPTOn E₁ encBits (fun p : (ℕ × ℕ × ℕ) × ChoiceOut Bool =>
-      encrypt p.1.1 (blumPublicKey p.1.2.1) (ChoiceOut.msg₀ p.2)) :=
-    isPPTOn_encrypt.preprocess
-      (prepare := fun p : (ℕ × ℕ × ℕ) × ChoiceOut Bool =>
-        (p.1.1, blumPublicKey p.1.2.1, ChoiceOut.msg₀ p.2))
-      ((hn.comp hx).prod ((hpk.comp hx).prod hc.fst'.fst'))
-  -- Guessing on the multiplied ciphertext.
-  have hp := ComputableInPolyTime.fst E₁ encBits
-  have hw : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-        encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1))
-      E₂ encBits :=
-    (ComputableInPolyTime.ite' (by fun_prop) ((hsd.snd'.comp hx).comp hp) (.const 1)).encoding_comp
-  have hmul : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-        mulCiphertexts (blumPublicKey q.1.1.2.1) q.2
-          (encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1)))
-      E₂ encBits := by
-    simpa only [Function.comp_def] using computableInPolyTime_mulCiphertexts.comp
-      (((hpk.comp hx).comp hp).prod ((ComputableInPolyTime.snd E₁ encBits).prod hw))
-  have hguess : IsPPTOn E₂ encBool (fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-      adversary.guess q.1.1.1 (ChoiceOut.state q.1.2)
-        (mulCiphertexts (blumPublicKey q.1.1.2.1) q.2
-          (encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1)))) :=
-    hA.guess.preprocess
-      (prepare := fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-        (q.1.1.1, ChoiceOut.state q.1.2, mulCiphertexts (blumPublicKey q.1.1.2.1) q.2
-          (encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1))))
-      (((hn.comp hx).comp hp).prod ((hc.comp hp).snd'.prod hmul))
-  have hlast : IsPPTOn E₁ encBool (fun p : (ℕ × ℕ × ℕ) × ChoiceOut Bool => do
-      let ct ← encrypt p.1.1 (blumPublicKey p.1.2.1) (ChoiceOut.msg₀ p.2)
-      adversary.guess p.1.1 (ChoiceOut.state p.2)
-        (mulCiphertexts (blumPublicKey p.1.2.1) ct
-          (encNat (if ChoiceOut.msg₀ p.2 ^^ ChoiceOut.msg₁ p.2 then p.1.2.2 else 1)))) :=
-    hencrypt.bind_with hguess
-  unfold blumQRDistinguisher
-  exact hchoose.bind_with hlast
+  have _ := computableInPolyTime_blumPublicKey
+  have _ := computableInPolyTime_mulCiphertexts
+  realize_ppt [blumQRDistinguisher]
 
 /-- **Quantitative IND-CPA bound for Blum-modulus Goldwasser–Micali.** When `gen n` draws Blum
 moduli with `n`-bit primes, every adversary's IND-CPA advantage against `(blumKeyGen gen, encrypt)`
@@ -1229,13 +1129,8 @@ def jacobiAttackAdversary : Encryption.Adversary where
 
 /-- `jacobiAttackAdversary` is a certified uniform strict-PPT `Encryption.Adversary`. -/
 theorem jacobiAttackAdversary_isPPT : jacobiAttackAdversary.IsPPT where
-  choose := ((ComputableInPolyTime.const (encIn := encProd encUnary encBits) (false, true)).prod
-    (ComputableInPolyTime.undelimit.comp' (ComputableInPolyTime.snd encUnary encBits))).isPPTOn
-  guess := by
-    have hs := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-    exact ((ComputableInPolyTime.binary_jacobiSym' (ComputableInPolyTime.bitsToNat.comp' hs.snd')
-      (ComputableInPolyTime.bitsToNat.comp' hs.fst')).decide_eq'
-      (ComputableInPolyTime.const (-1 : ℤ))).isPPTOn
+  choose := by realize_ppt [jacobiAttackAdversary]
+  guess := by realize_ppt [jacobiAttackAdversary]
 
 /-- **Necessity of `z ∈ QNR_N^{+1}`** ([KatzLindell2020], Section 15.4.4): if `z ∈ jacobiNegSet p q`
 (`J_N(z) = -1`), `jacobiAttackAdversary` distinguishes `encrypt` of `false` from `true` with exact

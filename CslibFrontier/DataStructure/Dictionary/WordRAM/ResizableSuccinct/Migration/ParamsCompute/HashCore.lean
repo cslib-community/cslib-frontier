@@ -10,8 +10,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Primitives
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Runtime Trinomial-Step, Power-of-Three, and `HashParams` Core Evaluators
@@ -159,10 +157,8 @@ private theorem pow3Loop_spec {w hdrAddr e : ℕ} {s₀ : Memory.State}
     (Q := fun r t => t = s₀ ∧ r = 3 ^ e) (fun k acc t => t = s₀ ∧ acc = 3 ^ k) ⟨rfl, rfl⟩
     (fun k hk acc t ⟨ht, hacc⟩ _ => by
       subst ht hacc
-      have hle : 3 * 3 ^ k ≤ 3 ^ e := by
-        calc 3 * 3 ^ k = 3 ^ (k + 1) := by rw [pow_succ']
-          _ ≤ 3 ^ e := Nat.pow_le_pow_right (by decide) hk
-      refine ⟨⟨hfr, hfit.of_le hle⟩, ?_⟩
+      refine ⟨⟨hfr, hfit.of_le ((pow_succ' 3 k).symm.le.trans
+        (Nat.pow_le_pow_right (by decide) hk))⟩, ?_⟩
       dsimp only [pow3StepProg]
       framed_triple)
     (fun _ _ h _ => h)
@@ -213,11 +209,9 @@ private theorem pow3Prog_spec {w hdrAddr e : ℕ} {s₀ : Memory.State}
 private theorem fits_hashShifts {w t : ℕ} (hc_lt : 2 * reducedChunkBits t < w)
     (h225 : Fits w 225) :
     Fits w (3 ^ (t - 3)) ∧ Fits w (3 ^ min t 3) ∧
-      Fits w (min (2 * reducedChunkBits t) (Nat.log 2 (w / (2 * reducedChunkBits t))) + 1) := by
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
-  exact ⟨hw_fit.of_le ((Nat.le_mul_of_pos_left _ two_pos).trans hc_lt.le),
-    h225.of_le ((reducedHalfLimbs_le t).trans (by decide)),
-    hw_fit.of_le (lt_of_le_of_lt (Nat.min_le_left _ _) hc_lt)⟩
+      Fits w (min (2 * reducedChunkBits t) (Nat.log 2 (w / (2 * reducedChunkBits t))) + 1) :=
+  ⟨by fits [show 3 ^ (t - 3) = reducedChunkBits t from rfl],
+    h225.of_le ((reducedHalfLimbs_le t).trans (by decide)), by fits⟩
 
 /-- Pure arithmetic invariants for `computeHashCoreProg` and `writeHashParamsSubProg`. -/
 theorem computeHashCore_arith {w U N dstMetaBase : ℕ}
@@ -338,13 +332,12 @@ private theorem computeHashShiftsProg_exec {w hdrBase t : ℕ} {s : Memory.State
       (reducedChunkBits t, (reducedHalfLimbs t, reducedPackShift t w)) ∧
     memoryCost (computeHashShiftsProg d) s ≤ t + 2 * reducedChunkBits t + 3 := by
   intro d
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
   obtain ⟨hc_fit, hl0_fit, hp_fit⟩ := fits_hashShifts hc_lt h225
   obtain ⟨_, hv_p1, hc_p1, hst_p1, hres_p1⟩ := pow3Prog_spec (e := t - 3) hhdr hc_fit
   obtain ⟨_, hv_p2, hc_p2, hst_p2, hres_p2⟩ := pow3Prog_spec (e := min t 3) hhdr hl0_fit
   obtain ⟨_, hv_lg, hc_lg, hst_lg, hres_lg⟩ :=
     log2CapProg_spec (K := 2 * reducedChunkBits t) (x₀ := w / (2 * reducedChunkBits t)) hhdr
-      (hw_fit.of_le (Nat.div_le_self _ _)) hp_fit
+      (by fits) hp_fit
   have h2c_sum : 3 ^ (t - 3) + 3 ^ (t - 3) = 2 * reducedChunkBits t := (two_mul _).symm
   dsimp only [d, computeHashShiftsProg]
   iterate 5 (
@@ -375,13 +368,12 @@ private theorem realizesBounded_computeHashShifts :
     obtain ⟨hw, hwVal, hhdr, hc_lt, h225⟩ := h
     subst wVal
     try dsimp only at *
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
     obtain ⟨hc_fit, hl0_fit, hp_fit⟩ := fits_hashShifts hc_lt h225
     repeat rw [clientState_subSatProg]
     repeat rw [clientResult_subSatProg]
     repeat rw [clientState_minNatProg]
     repeat rw [clientResult_minNatProg])
-  all_goals try exact h225.of_le (by decide)
+  all_goals try fits
   all_goals try exact ⟨hhdr, hc_fit⟩
   all_goals (
     obtain ⟨_, _, _, hst_p1, hres_p1⟩ := pow3Prog_spec (e := t - 3) hhdr hc_fit
@@ -393,12 +385,10 @@ private theorem realizesBounded_computeHashShifts :
     have h2c_sum : 3 ^ (t - 3) + 3 ^ (t - 3) = 2 * reducedChunkBits t := (two_mul _).symm
     repeat rw [hst_p2]
     repeat rw [h2c_sum])
-  all_goals try exact ⟨hhdr, hw_fit.of_le (Nat.div_le_self _ _), hp_fit⟩
-  all_goals (
+  all_goals try exact ⟨hhdr, by fits, hp_fit⟩
+  all_goals
     have hc_pos := reducedChunkBits_pos t
-    first
-    | omega
-    | exact hw_fit.of_le (by omega))
+    first | omega | fits
 
 /-- Read-only core evaluator computing `((w0, minW0), (c, (l0, p)))` for `mkHashParams`. -/
 def computeHashCoreProg :

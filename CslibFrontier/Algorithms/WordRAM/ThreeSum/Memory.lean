@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Algorithms.ThreeSum.Convolution
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Memory layout of the Convolution-3SUM graph builder
@@ -120,21 +122,19 @@ theorem filled_succ (A : Args) (mem : ℕ → ℕ) {q : ℕ}
         (A.ab + q) (A.valueAB q)) (A.bc + q) (A.valueBC q)) (A.ac + q) (A.valueAC q) := by
   funext a
   by_cases hab : a = A.ab + q
-  · subst a
-    rw [A.filled_ab mem (q + 1) (Nat.lt_succ_self q), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_self]
+  · rw [hab, A.filled_ab mem (q + 1) (Nat.lt_succ_self q)]
+    update_simp
   by_cases hbc' : a = A.bc + q
-  · subst a
-    rw [A.filled_bc mem (q + 1) (by omega) (Nat.lt_succ_self q), Function.update_of_ne (by omega),
-      Function.update_self]
+  · rw [hbc', A.filled_bc mem (q + 1) (by omega) (Nat.lt_succ_self q)]
+    update_simp
   by_cases hac' : a = A.ac + q
-  · subst a
-    rw [A.filled_ac mem (q + 1) (by omega) (by omega) (Nat.lt_succ_self q), Function.update_self]
+  · rw [hac', A.filled_ac mem (q + 1) (by omega) (by omega) (Nat.lt_succ_self q)]
+    update_simp
   have habiff : (A.ab ≤ a ∧ a < A.ab + (q + 1)) ↔ (A.ab ≤ a ∧ a < A.ab + q) := by omega
   have hbciff : (A.bc ≤ a ∧ a < A.bc + (q + 1)) ↔ (A.bc ≤ a ∧ a < A.bc + q) := by omega
   have haciff : (A.ac ≤ a ∧ a < A.ac + (q + 1)) ↔ (A.ac ≤ a ∧ a < A.ac + q) := by omega
-  simp only [filled, Function.update_of_ne hac', Function.update_of_ne hbc',
-    Function.update_of_ne hab, habiff, hbciff, haciff]
+  update_simp
+  simp only [filled, habiff, hbciff, haciff]
 
 /-- Cells outside the three written prefixes retain their old contents. -/
 theorem outside_filled (A : Args) (mem : ℕ → ℕ) (q a : ℕ)
@@ -158,10 +158,7 @@ theorem matrices_filled (A : Args) (mem : ℕ → ℕ)
         encode (weightBC A.N A.s A.values A.filler b c) ∧
     A.filled mem (A.t * A.t) (A.ac + a.val * A.t + c.val) =
         encode (weightAC A.N A.s A.values A.filler a c) := by
-  have hcell (i j : Fin A.t) : i.val * A.t + j.val < A.t * A.t := by
-    refine (Nat.add_lt_add_left j.isLt _).trans_le ?_
-    rw [← Nat.succ_mul]
-    exact Nat.mul_le_mul_right A.t i.isLt
+  have hcell (i j : Fin A.t) : i.val * A.t + j.val < A.t * A.t := by stride_omega [i.isLt, j.isLt]
   refine ⟨?_, ?_, ?_⟩
   · rw [Nat.add_assoc, A.filled_ab mem _ (hcell a b), weightAB_eq_pick]
     rfl

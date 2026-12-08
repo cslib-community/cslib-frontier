@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
@@ -20,6 +19,7 @@ import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -374,16 +374,13 @@ theorem eval_gameOn_lorToSingle {Msg : Type}
           ProbComp.eval
             (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary i.val) bit n)
         else PMF.pure false := by
-  simp only [gameOn, lorToSingle, pmf_norm]
-  rw [PMF.bind_comm]
-  simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-  congr 1 with i
+  simp only [gameOn, lorToSingle, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+  pmf_swap with i
   by_cases hi : i.val < Q n
   · simp only [hi, ↓reduceIte]; rfl
   · rw [ite_eq_right_of_eq_false (c := i.val < Q n) (h := eq_false hi)]
     simp only [lorToSingleAt, decide_eq_false hi, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_pure, PMF.pure_bind, apply_ite ProbComp.eval, ProbComp.eval_bind,
-      decode_rejectLoRToSingleState, PMF.bind_const, ite_self]
+      apply_ite ProbComp.eval, decode_rejectLoRToSingleState, pmf_norm, PMF.bind_const, ite_self]
 
 /-- Both exact identities at once: the cut index is uniform on `Fin capacity` with
 `Q n ≤ capacity`, and indices `≥ Q n` output `false`. -/

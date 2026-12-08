@@ -56,10 +56,9 @@ variable {F : Type*} [Field F]
 private theorem degree_eval_C_lt_of_coeff_degree_lt (Q : F[X][Y]) (y : F) {d : ℕ}
     (hcoeff : ∀ i, (Q.coeff i).degree < d) : (Q.eval (C y)).degree < d := by
   rw [eval_eq_sum, Polynomial.sum]
-  refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe d)).2 ?_)
-  intro i _
-  rw [← map_pow]
-  exact ((degree_mul_le _ _).trans (add_le_of_nonpos_right degree_C_le)).trans_lt (hcoeff i)
+  refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe d)).2 fun i _ => ?_)
+  have := hcoeff i
+  compute_degree!
 
 open Classical in
 /-- Transfer a bivariate fit on the common columns `A` to the enlarged row `B`, using a

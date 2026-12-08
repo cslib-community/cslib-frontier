@@ -168,8 +168,6 @@ private theorem fetch_spec {w T cap a p F : ℕ} {rest : List (CopyTask)} {x : D
   have hr : ∀ i, ¬WordStack.PopLocal rTop rCursor ![rCur, rSlot] i → y₁.regs i = x.regs i := hr₁
   have f₁ : y₁.regs rFree = F := by rw [hr _ (by decide), hF]
   have o₁ : y₁.regs rOne = 1 := by rw [hr _ (by decide), hone]
-  have fa : Fits w (a + 1) := hfit.of_le (by omega)
-  have fF : Fits w (F + 1) := hfit.of_le (by omega)
   have ma : y₁.mem a = x.mem a := by rw [hm₁]
   have ma1 : y₁.mem (a + 1) = x.mem (a + 1) := by rw [hm₁]
   have hpa : a ≠ p := by omega
@@ -178,7 +176,7 @@ private theorem fetch_spec {w T cap a p F : ℕ} {rest : List (CopyTask)} {x : D
   have hh : ExecWithin w header y₁ (((((((y₁.write p F).set rTag (x.mem a)).write F
       (x.mem a)).set rTmp (a + 1)).set rLen (x.mem (a + 1))).set rTmp (F + 1)).write (F + 1)
       (x.mem (a + 1))) 7 := by
-    wram_exec [header, c₁, s₁, f₁, o₁, ma, ma1, fa, fF, hpa, hpa1, hFa1]
+    wram_exec [header, c₁, s₁, f₁, o₁, ma, ma1, hpa, hpa1, hFa1]
   have hpF1 : p ≠ F + 1 := by omega
   have hFF1 : F ≠ F + 1 := by omega
   have hpF' : p ≠ F := by omega
@@ -206,13 +204,9 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
       (∀ m, m ≠ F + 2 → m < T ∨ T + cap * 2 ≤ m → y.mem m = x.mem m) ∧
       ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rSlot → i ≠ rTmp → i ≠ rVal → i ≠ rFree →
         y.regs i = x.regs i := by
-  have fa : Fits w (a + 4) := hfit.of_le (by omega)
-  have fF : Fits w (F + 5) := hfit.of_le (by omega)
-  have f4 : Fits w 4 := hfit.of_le (by omega)
-  have f5 : Fits w 5 := hfit.of_le (by omega)
   have ha4 : a + 4 ≠ F + 2 := by omega
   unfold nodeCode
-  wram_exec [hcur, htwo, hF, fa, fF, f4, ha4]
+  wram_exec [hcur, htwo, hF, ha4]
   wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
     ![rVal, rSlot] rest ⟨x.mem (a + 4), F + 4⟩ _ (by decide) (by decide) (by decide) (by decide)
     (by wram_simp [hT]) (by wram_simp [htop]) (by wram_simp [htwo]) (by wram_simp [hone])
@@ -232,7 +226,7 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
     hs₁ (by simp; omega) hfit)
     with y₂ ⟨htop₂, hs₂, hm₂, hr₂⟩
   have hF₂ : y₂.regs rFree = F := by regs_frame
-  wram_exec [hF₂, f5, fF]
+  wram_exec [hF₂]
   have hm : ∀ b, b < T ∨ T + cap * 2 ≤ b → y₂.mem b = (x.write (F + 2) (x.mem (a + 2))).mem b :=
     fun b hb => by rw [hm₂ b hb]; wram_simp; rw [hm₁ b hb]; rfl
   refine ⟨by wram_simp [htop₂]; rfl, hs₂, by wram_simp, ?_, fun m h₁ h₂ => ?_,
@@ -247,12 +241,8 @@ private theorem setup_spec {w T cap a A : ℕ} {x : Data 16} (hfit : Fits w (T +
       WordStack.Holds taskSpec T [⟨a, A⟩] y.mem ∧ y.regs rFree = A + 1 ∧ y.regs rStack = T ∧
       y.regs rOne = 1 ∧ y.regs rTwo = 2 ∧ y.regs rZero = 0 ∧
       ∀ m, m < T ∨ T + cap * 2 ≤ m → y.mem m = x.mem m := by
-  have f1 : Fits w 1 := hfit.of_le (by omega)
-  have f2 : Fits w 2 := hfit.of_le (by omega)
-  have fA : Fits w (A + 1) := hfit.of_le (by omega)
-  have f0 : Fits w 0 := hfit.of_le (by omega)
   unfold setup
-  wram_exec [hF, f1, f2, fA, f0]
+  wram_exec [hF]
   wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
     ![rCur, rSlot] [] ⟨a, A⟩ _ (by decide) (by decide) (by decide) (by decide)
     (by wram_simp [hT]) (by wram_simp; rfl) (by wram_simp) (by wram_simp)
@@ -412,8 +402,7 @@ private theorem leafLoop_spec (hs : s.Spec w g R Q c S len)
     intro hpos hend hdst hone hb hsrc
     have hj' : j < xs.length := by omega
     obtain ⟨x₃, h₃, hR₃, p₃, d₃, w₃, hm₃, hr₃⟩ := elem_spec (res := res) hs hread hpos hdst hone
-      (hsrc j hj') (hQ _ (List.getElem_mem hj')) hb (hfit.of_le (by omega))
-      (hfit.of_le (by omega)) (by omega)
+      (hsrc j hj') (hQ _ (List.getElem_mem hj')) hb (by fits) (by fits) (by omega)
     obtain ⟨z, hz, hRz, hdz, hwz, hmz, hrz⟩ := ih (j + 1) x₃ (g b xs[j]) (by omega) (by omega)
       (by rw [p₃]; omega) ((hr₃ _ (by decide) (by decide)).trans hend) (by rw [d₃]; omega)
       ((hr₃ _ (by decide) (by decide)).trans hone) hR₃ fun k hk => by
@@ -526,9 +515,8 @@ private theorem empty_case (hs : s.Spec w g R Q c S len) {L A T cap : ℕ}
   obtain ⟨-, h0, h1⟩ := hI.enc
   have hFT : F + 2 ≤ T := hI.FT
   have := hI.pF
-  have fF : Fits w (F + 2) := hfit.of_le (by omega)
   have hop : ExecWithin w (ram[ free ← free + two ]) x₁ (x₁.set free (F + 2)) 1 := by
-    wram_exec [hfree, hx₁.two, fF]
+    wram_exec [hfree, hx₁.two]
   have hd : ExecWithin w (dispatch s res) x₁ (x₁.set free (F + 2)) 5 :=
     ExecWithin.branch_neg (by simp [Cond.holds_lt, hx₁.one, htag, h0])
       (ExecWithin.branch_neg (by simp [Cond.holds_eq, hx₁.one, htag, h0]) hop)
@@ -560,11 +548,9 @@ private theorem leafCode_spec (hs : s.Spec w g R Q c S len)
       (∀ m, m < F + 2 ∨ F + 2 + xs.length ≤ m → m < S ∨ S + len ≤ m → y.mem m = x₁.mem m) ∧
       ∀ k : Fin 16, k ≠ MapLocal.rFree → k ≠ MapLocal.rPos → k ≠ MapLocal.rDst →
         k ≠ MapLocal.rEnd → y.regs (own k) = x₁.regs (own k) := by
-  have fa : Fits w (a + 2 + xs.length) := hfit.of_le (by omega)
   have hpre : ExecWithin w leafPre x₁ (((x₁.set pos (a + 2)).set dst (F + 2)).set fin
       (a + 2 + xs.length)) 3 := by
-    wram_exec [leafPre, hcur, htwo, hfree, hlen, hfit.of_le (by omega : F + 2 ≤ _),
-      fa.of_le (by omega : a + 2 ≤ _), fa]
+    wram_exec [leafPre, hcur, htwo, hfree, hlen]
   set x₂ := ((x₁.set pos (a + 2)).set dst (F + 2)).set fin (a + 2 + xs.length) with hx₂
   have hreg : ∀ (k k' : Fin 16) (v : ℕ) (y : Data (16 + r)), k ≠ k' →
       (y.set (own k') v).regs (own k) = y.regs (own k) := fun k k' v y h => by

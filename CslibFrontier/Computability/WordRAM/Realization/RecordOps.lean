@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -64,10 +65,7 @@ theorem congr {stride base : ℕ} {rows : List (Fin stride → ℕ)} {m₁ m₂ 
     (heq : ∀ a, base ≤ a → a < base + stride * rows.length → m₂ a = m₁ a)
     (h : HoldsRecords stride base rows m₁) : HoldsRecords stride base rows m₂ := by
   intro i hi j
-  have hlt : stride * i + j.val < stride * rows.length := by
-    have hmul : stride * (i + 1) ≤ stride * rows.length := Nat.mul_le_mul_left stride hi
-    rw [Nat.mul_add, Nat.mul_one] at hmul
-    omega
+  have hlt : stride * i + j.val < stride * rows.length := by stride_omega [j.isLt]
   exact (heq (base + stride * i + j.val) (by omega) (by omega)).trans (h i hi j)
 
 /-- A `HoldsRecords` predicate on an allocated block disjoint from `S` survives
@@ -133,10 +131,7 @@ theorem copy {w stride src dst : ℕ} {rows : List (Fin stride → ℕ)} {s : Me
   refine (hcopy.wellFormed hwf).mono le_rfl fun _ s' ⟨hs', hwf'⟩ => ?_
   subst hs'
   refine ⟨rfl, hwf', fun i hi j => ?_⟩
-  have hlt : stride * i + j.val < stride * rows.length := by
-    have hmul : stride * (i + 1) ≤ stride * rows.length := Nat.mul_le_mul_left stride hi
-    rw [Nat.mul_add, Nat.mul_one] at hmul
-    omega
+  have hlt : stride * i + j.val < stride * rows.length := by stride_omega [j.isLt]
   dsimp only
   rw [Nat.add_assoc, ArrayCopy.copyPrefix_read hlt, ← Nat.add_assoc]
   exact hrows i hi j

@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Combinatorics.SharedSummaries
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.List.GetD
 
 /-!
@@ -49,7 +50,7 @@ The proofs build on the Stage-1 and Stage-2 scope and local-assignment lemmas of
   Proposition 5.3, and Appendix B.2–B.3.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
@@ -95,12 +96,7 @@ private noncomputable def gradedDegSubring (n' : ℕ) :
   carrier := {Q | ∀ j, (Q.coeff j).totalDegree ≤ j}
   mul_mem' {P Q} hP hQ j := by
     rw [Polynomial.coeff_mul]
-    refine MvPolynomial.totalDegree_finsetSum_le fun ab hab =>
-      (MvPolynomial.totalDegree_mul _ _).trans ?_
-    have := Finset.HasAntidiagonal.mem_antidiagonal.mp hab
-    have := hP ab.1
-    have := hQ ab.2
-    omega
+    total_degree
   one_mem' j := by rw [Polynomial.coeff_one]; split_ifs <;> simp
   add_mem' {P Q} hP hQ j := by
     rw [Polynomial.coeff_add]
@@ -110,9 +106,8 @@ private noncomputable def gradedDegSubring (n' : ℕ) :
 
 private theorem const_mem_gradedDegSubring (n' : ℕ) (c : ℤ) :
     Polynomial.C (MvPolynomial.C c) ∈ gradedDegSubring n' := fun j => by
-  by_cases hj : j = 0
-  · subst hj; simp only [Polynomial.coeff_C_zero, MvPolynomial.totalDegree_C, le_rfl]
-  · simp only [Polynomial.coeff_C, hj, ↓reduceIte, MvPolynomial.totalDegree_zero, Nat.zero_le]
+  rw [Polynomial.coeff_C]
+  split_ifs <;> total_degree
 
 private theorem formalClearedMonomialSum_mem_gradedDegSubring {n' : ℕ} (dDen : ℤ) (k' : ℕ)
     (rows : Fin n' → Fin n' → Polynomial ℤ) (node : ℤ) (x : BitString n')

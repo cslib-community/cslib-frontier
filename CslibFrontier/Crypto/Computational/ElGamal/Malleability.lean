@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -153,13 +153,9 @@ theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : �
 theorem computableInPolyTime_elGamalMaulCiphertext :
     ComputableInPolyTime (fun p : F.Desc × List Bool => F.elGamalMaulCiphertext p.1 p.2)
       (encProd F.encDesc encBits) encBits := by
-  have hd := ComputableInPolyTime.fst F.encDesc encBits
-  have hct := ComputableInPolyTime.snd F.encDesc encBits
-  have hadd := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.dropDelimited.comp hct).prod
-      (F.computableInPolyTime_generator.comp hd)))
-  unfold elGamalMaulCiphertext
-  fun_prop
+  have _ := F.computableInPolyTime_add
+  have _ := F.computableInPolyTime_generator
+  realize_ppt [elGamalMaulCiphertext]
 
 /-- **The 1CCA malleability adversary against multiplicative ElGamal** ([BonehShoup2023],
 Exercise 12.1, p. 512): the generic `Encryption.maulAdversary` with messages `(msg₀ n, msg₁ n)`,
@@ -184,15 +180,9 @@ private theorem computableInPolyTime_elGamalMaulTarget {Msg : Type} {encMsg : Ms
       (fun p : ℕ × List Bool => encSilentOption encBits (some (F.add (d p.1,
         encodeMsg (d p.1) (msg₁ p.1), F.encode (d p.1) (F.generator (d p.1))))))
       (encProd encUnary encBits) encBits := by
-  have hn := ComputableInPolyTime.fst encUnary encBits
-  have hdn := hd.comp hn
-  have hw : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        F.add (d p.1, encodeMsg (d p.1) (msg₁ p.1), F.encode (d p.1) (F.generator (d p.1))))
-      (encProd encUnary encBits) encBits :=
-    F.computableInPolyTime_add.comp (hdn.prod ((hencMsg.comp (hdn.prod (hmsg₁.comp hn))).prod
-      (F.computableInPolyTime_generator.comp hdn)))
-  fun_prop
+  have _ := F.computableInPolyTime_add
+  have _ := F.computableInPolyTime_generator
+  realize_ppt
 
 /-- The transformation of `elGamalMaulAdversary` is computable in polynomial time. -/
 private theorem computableInPolyTime_elGamalMaul {d : ℕ → F.Desc}
@@ -200,13 +190,8 @@ private theorem computableInPolyTime_elGamalMaul {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => F.elGamalMaulCiphertext (d p.1) p.2.2)
       encGuessInput encBits := by
-  have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) encGuessInput
-      encUnary := by
-    fun_prop
-  have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) encGuessInput
-      encBits := by
-    fun_prop
-  exact F.computableInPolyTime_elGamalMaulCiphertext.comp ((hd.comp hn).prod hct)
+  have _ := F.computableInPolyTime_elGamalMaulCiphertext
+  realize_ppt
 
 /-- `elGamalMaulAdversary` is strict oracle PPT whenever the group family, the message encoder
 and both message choices are computable in polynomial time. -/

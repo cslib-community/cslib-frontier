@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
 
 set_option linter.privateModule false
 
@@ -28,6 +29,12 @@ outer replies, longer inner replies on residues and congruence at modulus zero.
 namespace Cslib.Crypto.PRF.Tests
 
 open Cslib.Probability
+
+example : pmac0ResidueWordValid 5 3 [true, false, false] = true := by decide
+
+example : pmac0ResidueWordValid 5 3 [true, false, true] = false := by decide
+
+example : pmac0ResidueWordValid 5 3 [true, false] = false := by decide
 
 example : pmac0MessageWordValid 5 2 3 [] = true := by decide
 

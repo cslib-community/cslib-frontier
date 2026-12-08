@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Real/Ideal Authenticated Encryption
@@ -249,10 +250,9 @@ theorem isOraclePPT_cpaToAEAdversary {ctBound : ℕ → ℕ}
     intro result hresult
     unfold cpaToAEHandler at hresult
     split at hresult
-    · obtain ⟨ct, hct, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨rawCt, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
+    · supp_cases hresult
       exact List.length_take_le _ _
-    · cases OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult
       simp
   have _ := isOraclePPTOn_run_unitHandler (handler := fun n => cpaToAEHandler n (ctBound n) bit)
     (bound := fun n _ => ctBound n) hadversary hhandler (by realize_ppt) hreply
@@ -433,9 +433,7 @@ theorem isOraclePPT_ciToAEAdversary {ctBound : ℕ → ℕ}
       ∀ result ∈ OracleComp.support (ciToAEHandler (ctBound n) request state),
         result.1.length ≤ ctBound n := by
     intro result hresult
-    unfold ciToAEHandler at hresult
-    obtain ⟨ct, hct, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    obtain ⟨rawCt, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
+    supp_cases hresult [ciToAEHandler]
     exact List.length_take_le _ _
   have _ := isOraclePPTOn_run_unitHandler (handler := fun n => ciToAEHandler (ctBound n))
     (bound := fun n _ => ctBound n) hadversary hhandler (by realize_ppt) hreply
@@ -623,13 +621,9 @@ private theorem length_of_mem_support_aeToCCAHandler {ctBound : ℕ → ℕ}
     ∀ result ∈ OracleComp.support (aeToCCAHandler n (ctBound n) decBound request state),
       result.1.length ≤ ctBound n + decBound n request.2 := by
   intro result hresult
-  unfold aeToCCAHandler at hresult
-  cases hreq : request.1 <;>
-    simp only [hreq, Bool.false_eq_true, ↓reduceIte, OracleComp.mem_supportWith_map_iff] at hresult
-  · rcases hresult with ⟨_, ⟨_, _, rfl⟩, rfl⟩
-    exact (List.length_take_le _ _).trans (Nat.le_add_right _ _)
-  · rcases hresult with ⟨_, ⟨_, _, rfl⟩, rfl⟩
-    exact (List.length_take_le _ _).trans (Nat.le_add_left _ _)
+  cases hreq : request.1 <;> supp_cases hresult [aeToCCAHandler, hreq, Bool.false_eq_true]
+  · exact (List.length_take_le _ _).trans (Nat.le_add_right _ _)
+  · exact (List.length_take_le _ _).trans (Nat.le_add_left _ _)
 
 /-- `aeToCCAAdversary` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_aeToCCAAdversary {ctBound : ℕ → ℕ} {decBound : ℕ → List Bool → ℕ}

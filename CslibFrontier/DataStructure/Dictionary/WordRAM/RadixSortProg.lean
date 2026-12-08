@@ -18,6 +18,8 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Ring
 
@@ -82,15 +84,10 @@ private theorem mod_pow_succ_mul (k rB p : ℕ) :
     rw [Nat.add_mul, Nat.one_mul, Nat.add_comm, Nat.pow_add]
   have hmod := Nat.div_add_mod (k / 2 ^ (p * rB)) (2 ^ rB)
   have hdiv := Nat.div_add_mod k (2 ^ (p * rB))
-  have hlt1 : k % 2 ^ (p * rB) < 2 ^ (p * rB) := Nat.mod_lt k (Nat.two_pow_pos _)
-  have hlt2 : (k / 2 ^ (p * rB)) % 2 ^ rB < 2 ^ rB := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have hmul_le : ((k / 2 ^ (p * rB)) % 2 ^ rB + 1) * 2 ^ (p * rB) ≤ 2 ^ rB * 2 ^ (p * rB) :=
-    Nat.mul_le_mul_right _ hlt2
   have hmul_lt : ((k / 2 ^ (p * rB)) % 2 ^ rB) * 2 ^ (p * rB) + k % 2 ^ (p * rB) <
       2 ^ ((p + 1) * rB) := by
-    rw [Nat.add_one_mul] at hmul_le
     rw [hpow]
-    omega
+    stride_omega
   have hdiv_eq : k = 2 ^ ((p + 1) * rB) * (k / 2 ^ (p * rB) / 2 ^ rB) +
       (((k / 2 ^ (p * rB)) % 2 ^ rB) * 2 ^ (p * rB) + k % 2 ^ (p * rB)) := by
     calc k = 2 ^ (p * rB) * (k / 2 ^ (p * rB)) + k % 2 ^ (p * rB) := hdiv.symm
@@ -119,15 +116,9 @@ private theorem radixSortPasses_perm_and_mod (rB passes : ℕ) (xs : List (ℕ �
     refine List.Pairwise.imp (fun {a b} hab => ?_)
       (countingSortPure_stable (2 ^ rB) (fun x : ℕ × ℕ => d x.1) hpair)
     rw [mod_pow_succ_mul a.1 rB p, mod_pow_succ_mul b.1 rB p]
-    have hlt : a.1 % 2 ^ (p * rB) < 2 ^ (p * rB) := Nat.mod_lt _ (Nat.two_pow_pos _)
     rcases hab with hlt_d | ⟨heq_d, hle_m⟩
-    · have : (d a.1 + 1) * 2 ^ (p * rB) ≤ d b.1 * 2 ^ (p * rB) := Nat.mul_le_mul_right _ hlt_d
-      rw [Nat.add_one_mul] at this
-      change d a.1 * 2 ^ (p * rB) + a.1 % 2 ^ (p * rB) ≤ d b.1 * 2 ^ (p * rB) + b.1 % 2 ^ (p * rB)
-      omega
-    · have heq : d a.1 = d b.1 := heq_d
-      change d a.1 * 2 ^ (p * rB) + a.1 % 2 ^ (p * rB) ≤ d b.1 * 2 ^ (p * rB) + b.1 % 2 ^ (p * rB)
-      rw [heq]
+    · stride_omega
+    · rw [show (a.1 / 2 ^ (p * rB)) % 2 ^ rB = (b.1 / 2 ^ (p * rB)) % 2 ^ rB from heq_d]
       omega
 
 /-- `radixSortPasses rB passes xs` permutes `xs` and sorts pairs in nondecreasing key order when
@@ -1348,20 +1339,15 @@ private theorem scatterStepProg_cost_pos (x : (RadixSortEnv × ℕ) × ℕ) (s :
 
 private theorem countingPassAuxProg_cost_pos (e : RadixSortEnv) (sh : ℕ) (s : Memory.State) :
     1 ≤ memoryCost (countingPassAuxProg e sh) s := by
-  unfold countingPassAuxProg
-  rw [memoryCost_bind', memoryCost_bind', memoryCost_bind']
   have hpow : 0 < 1 <<< e.radBits := by
     rw [Nat.one_shiftLeft]
     exact Nat.two_pow_pos _
   obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hpow.ne'
-  rw [hm, show iterate prefixStepProg e (m + 1) (0, 0) =
-    (prefixStepProg (e, (0, 0)) >>= fun st' => iterate prefixStepProg e m st') from rfl,
-    memoryCost_bind']
   have := prefixStepProg_cost_pos (e, (0, 0))
     ((Memory.spec 0).clientState
       ((Memory.spec 0).clientState s (fillConstProg e.cntBase 0 e.cntWords))
       (iterate countStepProg (e, sh) e.len 0))
-  omega
+  prog_cost [countingPassAuxProg, hm, iterate]
 
 private theorem countingPassProg_cost_pos (e : RadixSortEnv) (rev sh : ℕ) (s : Memory.State) :
     1 ≤ memoryCost (countingPassProg e rev sh) s := by
@@ -1423,7 +1409,7 @@ private theorem realizes_prefixStepProg :
     have hfit_r : Fits w (2 ^ e.radBits) := Nat.pow_lt_pow_right Nat.one_lt_two hv.radBits_lt
     simp only [readPackedGenProg, clientResult_readPackedProg, Nat.add_zero] at *
     first
-    | exact hfit_r.of_le (by omega)
+    | fits
     | exact hfit_len.of_le (by simpa [hw] using hacc)
     | exact ⟨2 ^ e.radBits, hw.symm, hv.w_pos, hv.cntBits_le, hb,
         hmem.frontier_fits.of_le (hv.cntWords_eq ▸ hbd.2.2.2.2)⟩
@@ -1730,7 +1716,7 @@ private theorem realizes_hasAdjDupStepProg :
     obtain ⟨⟨hw, hw_pos, hkb, hfit_len, hfr⟩, hidx⟩ := h
     simp only [readPackedGenProg, clientResult_readPackedProg, Nat.add_zero] at *
     first
-    | exact hfit_len.of_le (by omega)
+    | fits
     | exact ⟨e.len, hw.symm, hw_pos, hkb, hidx, hmem.frontier_fits.of_le hfr⟩
 
 /-- Exact-basis uniform realization of `hasAdjDupProg`. -/

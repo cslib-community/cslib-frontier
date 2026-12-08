@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -454,14 +455,7 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
         · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hprev j hlt
         · exact readPacked_writePacked_self _ _ _ _ _ hv_pow
       · rw [← hoth b' hb' hne j hj]
-        have hne_idx : b' * cb + j ≠ b * cb + k := by
-          intro heq
-          have hcb_pos : 0 < cb := by omega
-          have hd1 : (b' * cb + j) / cb = b' := by
-            rw [mul_comm, Nat.mul_add_div hcb_pos, Nat.div_eq_of_lt hj, Nat.add_zero]
-          have hd2 : (b * cb + k) / cb = b := by
-            rw [mul_comm, Nat.mul_add_div hcb_pos, Nat.div_eq_of_lt hk, Nat.add_zero]
-          exact hne (by rw [← hd1, heq, hd2])
+        have hne_idx : b' * cb + j ≠ b * cb + k := by stride_omega
         exact readPacked_writePacked_of_ne hw _ hne_idx _
       · rw [← hout a ha]
         dsimp only [M, cb] at hidx hbp_end

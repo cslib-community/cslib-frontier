@@ -28,6 +28,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -265,15 +266,10 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
           (length_decodeWord_le_length _).trans (by simp only [List.length_take]; omega)
         have hdrop : (rem.drop (2 * t x + 3)).length = rem.length - (2 * t x + 3) :=
           List.length_drop
-        simp only [Interaction.encHistory, encList_append, encList_cons, encList_nil,
-          List.append_nil, List.length_append, length_delimit, length_encProd, encBits_apply] at *
-        omega
+        enc_len [Interaction.encHistory, encList_append, List.append_nil] at *
       · exact hs)
     (((PolyBounded.const 12).mul hp.polyBounded_length).add (.const 6))
-    (fun x _ st _ hs => by
-      simp only [encExtractState_apply, encExtractStateFields, length_encProd,
-        encBits_apply, encBool_apply, List.length_singleton] at *
-      omega)
+    (fun x _ st _ hs => by enc_len [encExtractState_apply, encExtractStateFields] at *)
   exact encExtractState_hist_polyTime hspec.1
 
 private theorem foldl_extractStep_false (t k : ℕ) (rem : List Bool) (hist : Interaction.History) :
@@ -1159,9 +1155,7 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
           (GameShape.transcriptLength_le_length_encGameShape (g (enc ac.1).length))
         conv_rhs => rw [← List.take_append_drop (2 * i) (g (enc ac.1).length)]
         simp only [GameShape.transcriptLength, List.map_append, List.sum_append, Nat.le_add_right]
-      simp only [encSimState_apply, encSimStateFields, length_encProd, encUnary_apply,
-        List.length_replicate, encBits_apply]
-      omega)
+      enc_len [encSimState_apply, encSimStateFields])
   have hdecPPT : IsOraclePPTOn (Operation := Unit) (encProd encAC encSimState) encBool
       (fun x : (α × List Bool) × SimState => pure (dec (x.1.1, x.1.2, x.2.transcript))) :=
     (hdec.comp ((ComputableInPolyTime.fst _ _).fst'.prod

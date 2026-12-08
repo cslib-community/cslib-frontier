@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Scan
 
 /-!
@@ -79,7 +80,7 @@ theorem OnlyAsg.update (T c v : ℕ) (mem : ℕ → ℕ) :
     OnlyAsg T mem (Function.update mem (acell T c) v) := fun a h => by
   by_cases ha : a = acell T c
   · exact ⟨c, ha⟩
-  · exact (h (Function.update_of_ne ha _ _)).elim
+  · exact absurd (by update_simp) h
 
 theorem OnlyAsg.eq_of_lt {T : ℕ} {mem mem' : ℕ → ℕ} (h : OnlyAsg T mem mem') {a : ℕ} (ha : a < T) :
     mem' a = mem a := by
@@ -117,7 +118,7 @@ theorem TrailAt.update {mem : ℕ → ℕ} {T s : ℕ} {trail : List (Literal �
       intro he
       simp only [acell] at he
       exact hl (litCodeBy_injective Function.injective_id (show litCode l' = litCode l by omega))
-    rw [Function.update_of_ne this]
+    update_simp
     simpa [hl] using h l'
 
 /-! ### Work -/
@@ -152,9 +153,8 @@ theorem scanClause_spec (F : Literal ℕ → Bool) (c : Clause ℕ) (x : Data 28
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs tbase = x.regs tbase ∧
       y.regs stamp = x.regs stamp := by
   obtain ⟨hlen, hlits⟩ := holdsList_cons_iff.mp hcl
-  have : Fits w (x.regs cl + 1) := hlw.of_le (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec [scanClause, hlen, hone, hzero]
+  wram_exec * [scanClause, hlen, hone, hzero]
   wram_call (litLoop_spec (w := w) F c ⟨false, 0, false⟩ _ M)
     [hzero, hone, hlits, hM, hw, hlw]
     with y ⟨hym, hyh, hyu, hyb, -, hy0, hy1, hyt, hys, -⟩
@@ -202,9 +202,9 @@ theorem hintLoop_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail 
     unfold hintBody
     rcases hfind : db.find? (·.1 == h) with _ | e
     · have h0 : x.mem (T + (h + h)) = 0 := (htab h).1 hfind
-      wram_exec [hlit, hone, hT, h0, hzero]
-      refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
-      wram_simp
+      wram_exec * [hlit, hone, hT, h0, hzero]
+      refine WP.loop_exit (by wram_simp [Cond.holds_lt, hhe]) ?_
+      wram_simp [hhe]
       exact ⟨by simp only [List.length_cons]; omega,
         by simp [hres, CNF.propagateHints_cons, hfind], OnlyAsg.refl _ _, ⟨trail, htr⟩,
         hzero, hone, hT, hst⟩
@@ -212,7 +212,7 @@ theorem hintLoop_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail 
       simp only [tcell] at hpos hltT hcl
       have he : e ∈ db := List.mem_of_find?_eq_some hfind
       have hne : x.mem (T + (h + h)) ≠ 0 := by omega
-      wram_exec [hlit, hone, hT, hzero, hne]
+      wram_exec * [hlit, hone, hT, hzero, hne]
       wram_call (scanClause_spec (w := w) (falseOn trail) e.2 _ M)
         [hzero, hone, hT, hst, hcl, hdbM e he, hw]
         with y ⟨hym, hyh, hyu, hyb, hy0, hy1, hyt, hys⟩
@@ -228,12 +228,12 @@ theorem hintLoop_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail 
         rcases hf : e.2.filter (fun l => !trail.contains (Std.Sat.Literal.negate l)) with
           _ | ⟨l, ls⟩
         · simp only [hf, scanOf, Bool.toNat_false] at hyh hyu hyb
-          wram_exec [hyb, hyh, hy0, hy1]
-          refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
-          wram_simp
+          wram_exec * [hyb, hyh, hy0, hy1]
+          refine WP.loop_exit (by wram_simp [Cond.holds_lt, hyhe, hhe]) ?_
+          wram_simp [hhe]
           exact ⟨by rw [hwork]; simp only [List.length_cons]; omega,
-            by simp only [CNF.propagateHints_cons, hfind, Clause.residual, hf]; rfl, hyhe,
-            hym' ▸ OnlyAsg.refl _ _, ⟨trail, hym' ▸ htr⟩, hy0, hy1, hyT, hys', hyhe⟩
+            by simp only [CNF.propagateHints_cons, hfind, Clause.residual, hf]; rfl,
+            hym' ▸ OnlyAsg.refl _ _, ⟨trail, hym' ▸ htr⟩, hy0, hy1, hyT, hys', hyhe.trans hhe⟩
         · have hlM :=
             hdbM e he l (List.mem_of_mem_filter (l := e.2) (hf ▸ List.mem_cons_self ..))
           by_cases hall : ls.all (· == l) = true
@@ -242,7 +242,7 @@ theorem hintLoop_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail 
             have hyptr : y.regs ptr = x.regs ptr + 1 := by regs_frame
             have hOA : OnlyAsg T x.mem (Function.update x.mem (acell T (litCode l)) s) :=
               OnlyAsg.update T _ s x.mem
-            wram_exec [hyb, hyh, hy0, hy1, hyu, hyT, hys']
+            wram_exec * [hyb, hyh, hy0, hy1, hyu, hyT, hys']
             wram_call (ih (l :: trail) _)
               [hy0, hy1, hyT, hys', hyres, hyptr, hyhe, hhe, hym', htab.of_onlyAsg hOA,
                 htr.update l, hw]
@@ -259,14 +259,14 @@ theorem hintLoop_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail 
             · exact fun h' hh' => hhM h' (by simp [hh'])
           · simp only [hf, scanOf, hall, Bool.not_false, Bool.toNat_true] at hyh hyu hyb
             simp only [Bool.not_eq_true] at hall
-            wram_exec [hyb, hy0, hy1]
-            refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
-            wram_simp
+            wram_exec * [hyb, hy0, hy1]
+            refine WP.loop_exit (by wram_simp [Cond.holds_lt, hyhe, hhe]) ?_
+            wram_simp [hhe]
             exact ⟨by rw [hwork]; simp only [List.length_cons]; omega,
               by
                 rw [hyres]
                 simp only [CNF.propagateHints_cons, hfind, Clause.residual, hf, hall]; rfl,
-              hyhe, hym' ▸ OnlyAsg.refl _ _, ⟨trail, hym' ▸ htr⟩, hy0, hy1, hyT, hys', hyhe⟩
+              hym' ▸ OnlyAsg.refl _ _, ⟨trail, hym' ▸ htr⟩, hy0, hy1, hyT, hys', hyhe.trans hhe⟩
       · intro l _; wram_simp [hT, hst]; exact htr.falseOn_iff l
 
 /-- **Unit propagation along hints**: from the hints `encodeNums hints` at `ptr`, `propagate`
@@ -288,7 +288,7 @@ theorem propagate_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs tbase = T ∧ y.regs stamp = s := by
   obtain ⟨hlen, hrest⟩ := holdsList_cons_iff.mp hl
   refine WP.exists_execWithin ?_
-  wram_exec [propagate, hlen, hone, hzero]
+  wram_exec * [propagate, hlen, hone, hzero]
   wram_call (hintLoop_spec (w := w) db hints trail _ M T s)
     [hzero, hone, hT, hst, hrest, htab, htr, hhM, hdbM, hw]
     with y ⟨hyres, hyptr, hyoa, hytr, hy0, hy1, hyT, hys, -⟩

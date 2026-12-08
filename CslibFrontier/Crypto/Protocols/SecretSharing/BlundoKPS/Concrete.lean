@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Sum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete security of bivariate key predistribution against adaptive adversaries
@@ -599,13 +600,10 @@ theorem advantage_keyGame_interpolationAttack (corrupt : F → Bool) {xs : List 
         (Fintype.card F : ℝ≥0∞)⁻¹ := fun A => by
     simp only [Bool.false_eq_true, ite_false, PMF.map_decide_eq_apply_true,
       PMF.uniformOfFintype_apply]
-  have hrand : (keyGame t false (PMF.pure (interpolationAttack corrupt xs u v))) true =
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    rw [keyGame, PMF.pure_bind, keyRun_interpolationAttack false corrupt hxs hlen hu hv,
-      PMF.bind_apply]
-    simp only [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability, hrand,
-    ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
+  ennreal_to_nnreal [Game.succProbability, keyGame, PMF.pure_bind,
+    keyRun_interpolationAttack false corrupt hxs hlen hu hv, PMF.bind_apply, hinner,
+    ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 end Fixed
 

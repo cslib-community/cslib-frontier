@@ -646,11 +646,9 @@ noncomputable def carterWegmanRandomMAC (msgLen : ℕ → ℕ)
     fun_prop
   verify_sign := by
     intro n sk hsk msg hmsg fullTag htag
-    simp only [carterWegmanKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsk htag
-    rcases hsk with ⟨k, -, prfKey, hprfKey, rfl⟩
+    supp_cases hsk [carterWegmanKeyGen, BitString.eval_sampleList] with ⟨k, -, prfKey, hprfKey, rfl⟩
     have hprfLen : prfKey.length = n := BitString.length_of_mem_support_uniformList hprfKey
-    rcases htag with ⟨nonce, hnonce, rfl⟩
+    supp_cases htag [BitString.eval_sampleList] with ⟨nonce, hnonce, rfl⟩
     simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append, undelimit_delimit_append,
       hprfLen, hmsg, beq_self_eq_true, ↓reduceIte] at hnonce ⊢
     have hnonceLen : nonce.length = n := BitString.length_of_mem_support_uniformList hnonce
@@ -816,9 +814,7 @@ private theorem isPPTOn_randomNonceSimulateForger {msgLen : ℕ → ℕ} {advers
   intro n request log _ result hresult
   simp only [cwRandomNonceSimWordStep] at hresult
   split_ifs at hresult
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, BitString.eval_sampleList] at hresult
-    obtain ⟨nonce, hnonce, tag, htag, rfl⟩ := hresult
+  · supp_cases hresult [BitString.eval_sampleList] with ⟨nonce, hnonce, tag, htag, rfl⟩
     have hn := BitString.length_of_mem_support_uniformList hnonce
     have ht := BitString.length_of_mem_support_uniformList htag
     exact ⟨trivial, by dsimp only; enc_len [hn, ht], by dsimp only [encLog]; enc_len [hn, ht]⟩

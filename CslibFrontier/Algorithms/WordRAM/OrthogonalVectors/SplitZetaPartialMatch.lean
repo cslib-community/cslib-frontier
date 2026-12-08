@@ -29,9 +29,11 @@ import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
@@ -720,8 +722,8 @@ private theorem inputFits_flatEncoding {α β : Type*} {w table d : ℕ}
   · simp only [List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range] at hv
     rcases hv with (hv | ⟨a, _, k, _, rfl⟩) | ⟨b, _, k, _, rfl⟩
     · exact hfit.of_le (by have := hhdr v hv; nlinarith)
-    · exact hfit.of_le (by have := hfx a k; omega)
-    · exact hfit.of_le (by have := hfy b k; omega)
+    · fits [hfx a k]
+    · fits [hfy b k]
 
 /-- Every width satisfying `I.FitsWidth splitDim w` admits `I.encodeFlat splitDim`. -/
 theorem PartialMatchInstance.inputFits (I : PartialMatchInstance) (splitDim : ℕ) {w : ℕ}
@@ -1480,25 +1482,16 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
   subst cur
   have hvec_mem : ∀ k < d, t.mem (4 + i * d + k) = (A[i].getD k false).toNat := by
     intro k hk
-    have hlt_base : 4 + i * d + k < baseF := by
-      have : i * d + k < A.length * d := by
-        calc i * d + k < i * d + d := Nat.add_lt_add_left hk _
-          _ = (i + 1) * d := by ring
-          _ ≤ A.length * d := Nat.mul_le_mul_right d hi
-      omega
+    have hlt_base : 4 + i * d + k < baseF := by stride_omega
     rw [hframe (4 + i * d + k) (by omega) (by simp [Set.mem_Ico]; omega)]
     exact hmemA i hi k hk
   have hrad_dig : ∀ k < d, t.mem (4 + i * d + k) < 2 := by
     intro k hk; rw [hvec_mem k hk]; cases A[i].getD k false <;> decide
-  have hrad_fr : 4 + i * d + d ≤ t.frontier := by
-    have : (i + 1) * d ≤ A.length * d := Nat.mul_le_mul_right d hi
-    linarith
+  have hrad_fr : 4 + i * d + d ≤ t.frontier := by stride_omega
   obtain ⟨hr_safe, hr_ft⟩ := radixEncodeProg_spec (w := w) ⟨2, d, 4 + i * d⟩ t (by dsimp; omega)
     hrad_fr hrad_dig
-    (hfit_env.1.of_le (by
-      have : (i + 1) * d ≤ A.length * d := Nat.mul_le_mul_right d hi
-      dsimp only; linarith))
-    (hfit_env.1.of_le (by dsimp only; omega))
+    (hfit_env.1.of_le (by dsimp only; stride_omega))
+    (by fits)
   have hr_post := hr_ft.post
   rw [clientResult_width, clientState_width] at hr_post
   let mask := ovVecMask d A[i]
@@ -1513,21 +1506,14 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
     rw [hr_post.1, hr_post.2]
     dsimp only at hmask_eq ⊢
     rw [hmask_eq]
-    exact ⟨hfit_env.1.of_le (by omega),
-      hfit_env.1.of_le (by
-        have : i * d ≤ A.length * d := Nat.mul_le_mul_right d hi.le
-        linarith),
-      hr_safe,
-      hfit_env.1.of_le (by omega),
-      hfit_env.2.of_le (by omega),
-      hfit_env.2.of_le (by omega)⟩
+    exact ⟨by fits, hfit_env.1.of_le (by stride_omega), hr_safe, by fits, by fits, by fits⟩
   refine ⟨hs_step, ?_⟩
   have hfr0_pos : 0 < t.frontier := by omega
   have hr_ft' : Memory.FramedTriple w t (radixEncodeProg ⟨2, d, 4 + i * d⟩) d ∅
       fun r t' => r = mask ∧ t' = t := by
     simpa only [hmask_eq] using hr_ft
   have hcell_lt : baseF + mask < t.frontier := by omega
-  have hfit_inc : Fits w (t.mem (baseF + mask) + 1) := hfit_env.2.of_le (by omega)
+  have hfit_inc : Fits w (t.mem (baseF + mask) + 1) := by fits
   unfold ovScatterStep
   framed_triple
   refine ⟨rfl, ht_fr, fun k => ?_⟩
@@ -3163,14 +3149,10 @@ private theorem addPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
   have haddr_lt : bufBase + k < u.frontier := by
     have : 2 ^ r ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr.le
     omega
-  refine ⟨⟨hfit_buf.of_le (by
-      dsimp only
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le; omega),
-    hfit_buf.of_le (by dsimp only; omega),
-    hfit_buf.of_le (by
-      dsimp only
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le; omega)⟩, ?_⟩
-  have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := hfit_buf.of_le (by omega)
+  refine ⟨⟨by dsimp only; fits [Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le],
+    by dsimp only; fits,
+    by fits [Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le]⟩, ?_⟩
+  have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := by fits
   unfold addPowStep
   simp only [pure_bind]
   framed_triple
@@ -3223,9 +3205,8 @@ private theorem dupPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
     rw [huk, hpow]; rw [pow_succ'] at hpow2_le; omega
   have hr_fr : bufBase + k < u.frontier := by omega
   have hw_fr : bufBase + prev.length + k < u.frontier := by omega
-  have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := hfit_buf.of_le (by omega)
-  refine ⟨⟨hfit_buf.of_le (by dsimp only; omega), hfit_wr,
-    hfit_buf.of_le (by dsimp only; omega)⟩, ?_⟩
+  have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := by fits
+  refine ⟨⟨by dsimp only; fits, hfit_wr, by dsimp only; fits⟩, ?_⟩
   unfold dupPowStep
   framed_triple
   refine ⟨rfl, hu_fr, fun m hm => ?_, fun m hlt_k hm => ?_⟩
@@ -3425,10 +3406,8 @@ private theorem matchesSplitPass_full_iff (u : List WildcardSym) (d1 d2 b : ℕ)
         (x.getD k false).toNat = symCodeNat (u.getD k .star)) ∧
       packRadix 2 d2 (fun r => (x.getD (d1 + r) false).toNat) = b := by
   intro ternU
-  have hdiv_tern : (ternU * 2 ^ d2 + b) / 2 ^ d2 = ternU := by
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos d2), Nat.div_eq_of_lt hb, zero_add]
-  have hmod_bin : (ternU * 2 ^ d2 + b) % 2 ^ d2 = b := by
-    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hb]
+  have hdiv_tern : (ternU * 2 ^ d2 + b) / 2 ^ d2 = ternU := by stride_omega
+  have hmod_bin : (ternU * 2 ^ d2 + b) % 2 ^ d2 = b := by stride_omega
   have htern_dig : ∀ k < d1, (ternU / 3 ^ k) % 3 = symCodeNat (u.getD k .star) :=
     fun k hk => packRadix_field (by decide) _ (fun _ _ => symCodeNat_lt_three _) hk
   unfold MatchesSplitPass
@@ -3772,9 +3751,8 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
       exact clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : dataBase + i * d + k < baseG := by
-        have : (i + 1) * d ≤ I.db.length * d := Nat.mul_le_mul_right d hi
         rw [hbaseG, Nat.add_mul]
-        nlinarith
+        stride_omega
       rw [hs₅_mem]
       exact (clear_of_not_owns (by wram_omega)).trans (hmem_db i hi k hk))
     ⟨hfit_3, hfit_G, hfit_n⟩
@@ -3783,7 +3761,7 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
   rw [clientState_width] at hsc_post
   obtain ⟨hyt_safe, hyt⟩ := pmTernYates_spec I.db d1 d2 baseG s₆
     (by rw [hsc_post.1]; exact hs₅_fr)
-    hsc_post.2 ⟨hfit_3, hfit_G, hfit_n.of_le (by omega)⟩
+    hsc_post.2 ⟨hfit_3, hfit_G, by fits⟩
   have hyt_mod := (framedTriple_iff_realization.mp hyt).2.2.1
   have hyt_post := hyt.post
   rw [clientState_width] at hyt_post

@@ -157,9 +157,6 @@ private theorem visitListLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L))
           x1.mem = x.mem := by
       have hed := edge_end_le_wordBound hj
       have : Fits w (x.regs rCurNode + 1) := fits_top hw (by wram_omega)
-      have : Fits w (j * (L + 2)) := hw.of_le (by omega)
-      have : Fits w (4 + j * (L + 2)) := hw.of_le (by omega)
-      have : Fits w (4 + j * (L + 2) + 1) := hw.of_le (by omega)
       wram_exec [visitListHead, hS.consts.one, hS.consts.stride, hS.consts.edgeB, hp0,
         hS.inp.edge_src j hj, hS.inp.edge_dst j hj]
       exact ⟨hS.of_eq (by wram_simp [hS.consts]) (by wram_simp [hS.stack_len])
@@ -310,7 +307,6 @@ private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : 
           ∃ z1, ExecWithin w (ram[ rRem ← rRem - rOne ] : Code .standard 34) z z1 1 ∧
             StateAt g S' z1 ∧ z1.regs rRem = k ∧ z1.regs rOuterIdx = z.regs rOuterIdx := by
         have hke := edges_lt_wordBound g
-        have : Fits w k := hw.of_le (by omega)
         wram_exec [hS'.consts.one, hrem']
         exact ⟨hState_rem hS' _,
           by wram_simp,
@@ -364,10 +360,7 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
     set e := g.edges[j]
     have hs_lt : e.src < slots g := src_lt_slots (List.getElem_mem hj)
     have hed := edge_end_le_wordBound hj
-    have : Fits w (j * (L + 2)) := hw.of_le (by omega)
-    have : Fits w (4 + j * (L + 2)) := hw.of_le (by omega)
     have : Fits w (visBase g + e.src) := fits_top hw (by wram_omega)
-    have : Fits w (j + 1) := hw.of_le (by omega)
     have hinc (S' : State (Fin L)) (z4 : Data 34) (hz4T : TableStateAt g S' z4)
         (hz4Idx : z4.regs rOuterIdx = j) :
         ∃ y, ExecWithin w (ram[ rOuterIdx ← rOuterIdx + rOne ] : Code .standard 34) z4 y 1 ∧

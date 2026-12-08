@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -140,15 +141,12 @@ theorem advantage_prg_generatorImageDist_ge (generator : List Bool → List Bool
       (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n)) ≤
         ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) := by
     have htrue : ProbComp.eval (prgIdealGame length (generatorImageDist generator) n) true ≤
-        (((2 : ℝ≥0) ^ n / (2 : ℝ≥0) ^ length n : ℝ≥0) : ℝ≥0∞) := by
+        (2 : ℝ≥0∞) ^ n / (2 : ℝ≥0∞) ^ length n := by
       rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
       simp only [generatorImageDist, ProbComp.eval_pure]
       rw [Probability.PMF.bind_pure_decide_apply_true _ (· ∈ generatorImage generator n)]
-      refine (toOuterMeasure_uniformList_generatorImage_le generator n (length n)).trans_eq ?_
-      rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_pow,
-        ENNReal.coe_ofNat]
-    rw [Game.succProbability]
-    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top htrue).trans_eq (ENNReal.toNNReal_coe _)
+      exact toOuterMeasure_uniformList_generatorImage_le generator n (length n)
+    ennreal_to_nnreal [Game.succProbability] using htrue
   rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq]
   exact tsub_le_tsub_left hideal 1
 
@@ -340,8 +338,7 @@ theorem advantage_hardCore_generatorImageDist_eq {f : List Bool → List Bool}
     change ((hardCoreIdeal f n).toOuterMeasure
       (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool))).toNNReal =
       1 / 2
-    rw [toOuterMeasure_hardCoreIdeal_generatorImage predicate hf, ENNReal.toNNReal_inv,
-      ENNReal.toNNReal_ofNat, one_div]
+    ennreal_to_nnreal [toOuterMeasure_hardCoreIdeal_generatorImage predicate hf, one_div]
   rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq,
     hideal]
   exact (eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))).symm
