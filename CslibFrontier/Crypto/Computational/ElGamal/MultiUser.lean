@@ -1128,6 +1128,28 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
             List.map_map, Function.comp_def, List.getD_cons_zero, List.getD_cons_succ] using htail
       _ = ((rest.length + 1 : ℕ) : ℝ≥0) / 2 ^ n := by push_cast; ring
 
+/-- Sampling `u` public-key exponents with `F.sampleExp` instead of exactly uniformly costs at
+most `u / 2 ^ n` in advantage, for any continuation `k` on the exponent list. -/
+private theorem advantage_replicate_sampleExp_iid_le (d : ℕ → F.Desc) (u n : ℕ)
+    (k : List (ZMod (F.order (d n))) → Game) :
+    Game.advantage
+      ((ProbComp.eval (OracleComp.replicate u (F.sampleExp n (d n)))).bind
+        (k ∘ List.map Nat.cast))
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) u).bind fun α =>
+        k (List.ofFn α)) ≤ (u : ℝ≥0) * (1 / 2 ^ n) := by
+  have hmap := Game.advantage_replicate_iid_le u
+    ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
+    (PMF.uniformOfFintype (ZMod (F.order (d n))))
+    (fun k => by
+      rw [ProbComp.eval_map, PMF.bind_map]
+      exact F.advantage_bind_sampleExp_le n (d n) k) k
+  have hrep_map :
+      ProbComp.eval (OracleComp.replicate u
+        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
+      (ProbComp.eval (OracleComp.replicate u (F.sampleExp n (d n)))).map (List.map Nat.cast) := by
+    simp [OracleComp.replicate_map, ProbComp.eval_map]
+  rwa [hrep_map, PMF.bind_map] at hmap
+
 private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
@@ -1146,42 +1168,18 @@ private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
         k_α (List.ofFn α)) ≤
       (users n : ℝ≥0) * (1 / 2 ^ n) := by
   intro k_α
-  have hmap := Game.advantage_replicate_iid_le (users n)
-    ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
-    (PMF.uniformOfFintype (ZMod (F.order (d n))))
-    (fun k => by
-      rw [ProbComp.eval_map, PMF.bind_map]
-      exact F.advantage_bind_sampleExp_le n (d n) k) k_α
-  have hrep_map :
-      ProbComp.eval (OracleComp.replicate (users n)
-        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
-      (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).map
-        (List.map Nat.cast) := by
-    induction (users n) with
-    | zero => simp [OracleComp.replicate_zero]
-    | succ m ih =>
-      simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
-        PMF.map_bind, PMF.bind_map, Function.comp_def, ih]
-      congr 1; funext a
-      rw [PMF.map_comp, PMF.map_comp]
-      rfl
-  have hrep_eq :
-      ((ProbComp.eval (OracleComp.replicate (users n)
-        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n)))).bind
-        fun x => k_α x) =
-      ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n) := by
-    rw [hrep_map, PMF.bind_map]
+  have hlhs : ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n) =
+      (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).bind
+        (k_α ∘ List.map Nat.cast) := by
     simp only [multiUserBatchProbGame, k_α, ProbComp.eval_bind, Function.comp_def]
     congr 1; funext α
-    have hdo (x : List ℕ) :
-        (do let a ← x; pure (↑a : ZMod (F.order (d n)))) = x.map Nat.cast := by
-      induction x with
-      | nil => rfl
-      | cons a t ih => exact congrArg (List.cons (a : ZMod (F.order (d n)))) ih
+    have hdo : (do let a ← α; pure (↑a : ZMod (F.order (d n)))) = α.map Nat.cast := by
+      simp [List.map_eq_flatMap]
     rw [hdo]
     simp [List.map_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_bind,
       ProbComp.eval_pure]
-  simpa [hrep_eq] using hmap
+  rw [hlhs]
+  exact F.advantage_replicate_sampleExp_iid_le d (users n) n k_α
 
 private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
@@ -2769,23 +2767,10 @@ private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d 
       (fun req st =>
         ProbComp.eval (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit req st))
       (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)) 0).map Prod.fst
-  have hrep_map :
-      ProbComp.eval (OracleComp.replicate (users n)
-        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
-      (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).map
-        (List.map Nat.cast) := by
-    simp [OracleComp.replicate_map, ProbComp.eval_map]
   have hkeys : Game.advantage
       (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind
         fun α => k_α (List.ofFn α)) ≤ (users n : ℝ≥0) * (1 / 2 ^ n) := by
-    have hmap := Game.advantage_replicate_iid_le (users n)
-      ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
-      (PMF.uniformOfFintype (ZMod (F.order (d n))))
-      (fun k => by
-        rw [ProbComp.eval_map, PMF.bind_map]
-        exact F.advantage_bind_sampleExp_le n (d n) k) k_α
-    rw [hrep_map, PMF.bind_map] at hmap
     have hlhs : ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n) =
         (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).bind
           (k_α ∘ List.map Nat.cast) := by
@@ -2798,7 +2783,7 @@ private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d 
       rw [hm, List.map_map]
       rfl
     rw [hlhs]
-    exact hmap
+    exact F.advantage_replicate_sampleExp_iid_le d (users n) n k_α
   have hq : Game.advantage
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind
         fun α => k_α (List.ofFn α))
