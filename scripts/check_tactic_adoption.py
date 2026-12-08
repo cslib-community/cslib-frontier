@@ -109,7 +109,9 @@ _OPEN_POLYTIME_CMD_RE = re.compile(
     r"^[ \t]*open(?:\s+scoped)?\b[^\n]*\bComputableInPolyTime\b"
 )
 _TRAILING_IN_RE = re.compile(r"(?<![A-Za-z0-9_'.!?])in\Z")
-_NON_POLYTIME_COMP_RE = re.compile(r"\bComputableIn(?:LogSpace|Space|TimeSpace|O)\b")
+_NON_POLYTIME_COMP_RE = re.compile(
+    r"\bComputableIn(?:LogSpace|Space|PolySpace|TimeAndSpace|Time|Degree|O)\b"
+)
 _POLYTIME_IMPORT_RE = re.compile(
     r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?"
     r"CslibFrontier\.Tactic\.(?:PolyTime|PPT|RealizePPT)\b",
