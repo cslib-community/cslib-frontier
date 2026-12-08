@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -140,8 +141,7 @@ theorem multiQueryGame_eq_pure_false_of_subsingleton_valid
       valid n d u = true → valid n d v = true → u = v) :
     multiQueryGame setup valid H A n = PMF.pure false := by
   simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [← PMF.bind_const (ProbComp.eval (setup n)) (PMF.pure false)]
-  refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  refine PMF.bind_eq_pure_of_forall_mem_support fun d hd => ?_
   have hNoCollision (guesses : List M) (key : K d) :
       ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n d u = true ∧ valid n d v = true ∧
         H n d key u = H n d key v :=
