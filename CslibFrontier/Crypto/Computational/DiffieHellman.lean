@@ -444,11 +444,8 @@ theorem succProbability_cdhGame_le_advantage_ddh_add (setup : ℕ → PMF F.Desc
     Game.succProbability (F.cdhGame setup adversary n) ≤
       Game.advantage (F.ddhRealGame setup (F.cdhToDDHDistinguisher adversary) n)
         (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) + 1 / m := by
-  game_trans
-    [F.ddhRealGame setup (F.cdhToDDHDistinguisher adversary) n,
-     F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n]
-    using [F.ddhRealGame_cdhToDDHDistinguisher setup adversary n, le_rfl,
-      F.succProbability_ddhRandomGame_cdhToDDHDistinguisher_le setup adversary n m hm0 hm]
+  game_trans using [F.ddhRealGame_cdhToDDHDistinguisher setup adversary n, le_rfl,
+    F.succProbability_ddhRandomGame_cdhToDDHDistinguisher_le setup adversary n m hm0 hm]
 
 /-- The CDH-to-DDH reduction is uniform strict PPT when the CDH adversary is. -/
 theorem isPPT_cdhToDDHDistinguisher {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :

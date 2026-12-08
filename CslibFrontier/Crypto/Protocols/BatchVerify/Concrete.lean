@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Map
 
@@ -196,12 +197,9 @@ private theorem succWithin_bind_of_le {α : ℕ → Type*} {Adversary Resource :
     {Within : ℕ → Resource → Adversary → Prop} (batches : Adversary → ∀ n, ProbComp (α n))
     (step : ∀ n, α n → Game) (ε : ℕ → ℝ≥0)
     (h : ∀ n a, Game.succProbability (step n a) ≤ ε n) :
-    Game.SuccWithin (fun A n => (batches A n).eval.bind (step n)) Within (fun n _ => ε n) := by
-  intro n _ A _
-  rw [← Game.advantage_pure_false, ← (batches A n).eval.bind_const (PMF.pure false)]
-  refine Game.advantage_bind_le_nnreal (batches A n).eval (step n) (fun _ => PMF.pure false) ?_
-  intro a
-  simpa only [Game.advantage_pure_false] using h n a
+    Game.SuccWithin (fun A n => (batches A n).eval.bind (step n)) Within (fun n _ => ε n) :=
+  fun n _ A _ => Game.succProbability_bind_le_of_support (batches A n).eval (step n) fun a _ =>
+    h n a
 
 end OracleHelpers
 

@@ -1265,13 +1265,7 @@ theorem advantage_equalPlaintextsReencrypt_le_ddh (setup : ℕ → PMF F.Desc)
     unfold equalPlaintextsReencryptRealGame PrimeOrderGroupFamily.ddhRealGame Game.withSetup
     peel_binds d
     simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
-    game_trans
-      [(ProbComp.eval (F.sampleExp n d)).bind fun α =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun β =>
-          reencryptSimBody F A n d ((α : ZMod (F.order d)) • F.generator d)
-            ((β : ZMod (F.order d)) • F.generator d)
-            ((β : ZMod (F.order d)) • ((α : ZMod (F.order d)) • F.generator d))]
-      using [F.reencryptReal_simHop_le A n d, F.reencryptReal_sampleExp_le A n d]
+    game_trans using [F.reencryptReal_simHop_le A n d, F.reencryptReal_sampleExp_le A n d]
   have hs :
       Game.advantage
         (F.toPrimeOrderGroupFamily.ddhRandomGame setup (F.equalPlaintextsReencryptToDDH A) n)
@@ -1281,10 +1275,7 @@ theorem advantage_equalPlaintextsReencrypt_le_ddh (setup : ℕ → PMF F.Desc)
     peel_binds d
     simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
     exact F.reencryptSim_sampleExp_le A n d
-  game_trans
-    [F.toPrimeOrderGroupFamily.ddhRealGame setup (F.equalPlaintextsReencryptToDDH A) n,
-      F.toPrimeOrderGroupFamily.ddhRandomGame setup (F.equalPlaintextsReencryptToDDH A) n]
-    using [hr, le_rfl, hs]
+  game_trans using [hr, le_rfl, hs]
 
 /-- **Original re-encryption + interactive honest-verifier proof witness security under `DDH`**
 (not cited from `[BonehShoup2023]`): for any decodable prime-order group family satisfying

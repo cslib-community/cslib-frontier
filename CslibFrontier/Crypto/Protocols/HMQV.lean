@@ -535,12 +535,7 @@ theorem advantage_eavGame_hmqvKeyExchangeProb_le (F : PrimeOrderGroupFamily) {Id
       fun w => ProbComp.eval (adversary n
         ⟨⟨d, (a : ZMod (F.order d)) • F.generator d, (b : ZMod (F.order d)) • F.generator d,
           x • F.generator d, y • F.generator d⟩, w⟩)).symm
-  game_trans
-    [hmqvHybridReal F H idA idB setup adversary n,
-      F.ddhRealGame setup (hmqvEavToDDH F H idA idB adversary) n,
-      F.ddhRandomGame setup (hmqvEavToDDH F H idA idB adversary) n,
-      hmqvHybridIdeal F setup adversary n]
-    using [hreal, hmidReal, le_rfl, hmidRand, hideal]
+  game_trans using [hreal, hmidReal, le_rfl, hmidRand, hideal]
 
 /-- Under DDH and efficient challenge maps `H`, `hmqvKeyExchangeProb` is passively secure against
 uniform strict PPT eavesdroppers relative to the uniform group-element ideal key. -/

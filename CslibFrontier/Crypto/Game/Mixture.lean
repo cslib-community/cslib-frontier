@@ -24,8 +24,9 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
   first stage is at most the expected advantage of the second stages.
 * `Cslib.Crypto.Game.coe_advantage_bind_bind_le`: replacing both stages costs at most the advantage
   of replacing the first stage plus the expected advantage of replacing the second.
-* `Cslib.Crypto.Game.le_succProbability_bind_of_support`: a pointwise lower bound on every
-  supported second-stage game transfers to the bound game.
+* `Cslib.Crypto.Game.le_succProbability_bind_of_support`,
+  `Cslib.Crypto.Game.succProbability_bind_le_of_support`: pointwise lower and upper bounds on every
+  supported second-stage game transfer to the bound game.
 -/
 
 public section
@@ -95,5 +96,14 @@ theorem le_succProbability_bind_of_support {P : Type*} (setup : PMF P) (step : P
   have hc : c ≤ 1 := (h p₀ hp₀).trans (succProbability_le_one _)
   rwa [PMF.bind_const, advantage_pure_true_left, failProbability_eq,
     tsub_le_tsub_iff_left hc] at hle
+
+/-- An upper bound on the success probability of a game at every supported parameter gives an
+upper bound on the success probability of the bound game. -/
+theorem succProbability_bind_le_of_support {P : Type*} (setup : PMF P) (step : P → Game)
+    {c : ℝ≥0} (h : ∀ p ∈ setup.support, succProbability (step p) ≤ c) :
+    succProbability (setup.bind step) ≤ c := by
+  have hle := advantage_bind_le_of_support setup step (fun _ => PMF.pure false) (ε := c)
+    fun p hp => by simpa only [advantage_pure_false] using h p hp
+  rwa [PMF.bind_const, advantage_pure_false] at hle
 
 end Cslib.Crypto.Game

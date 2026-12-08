@@ -444,29 +444,10 @@ theorem HigherResiduosityHard.indcpaOn {gen : ℕ → ProbComp KeyDesc}
   have hadv1 := hhr (hrDistinguisher A true) (isPPTOn_hrDistinguisher hA true)
   have hdec : Negligible (fun n : ℕ => (5 : ℝ≥0) / 2 ^ n) := by
     simpa only [div_eq_mul_inv] using negligible_inv_two_pow.const_mul 5
-  have hsum : Negligible (fun n : ℕ =>
-      5 / 2 ^ n +
-        (Game.advantage
-            (higherResiduosityRealGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A false) n)
-            (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A false) n) +
-          Game.advantage
-            (higherResiduosityRealGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A true) n)
-            (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A true) n)) +
-        5 / 2 ^ n) :=
-    (hdec.add (hadv0.add hadv1)).add hdec
-  refine negligible_of_eventually_le hsum ?_
+  refine negligible_of_eventually_le ((hdec.add (hadv0.add hadv1)).add hdec) ?_
   filter_upwards [hsize] with n hn
-  game_trans
-    [higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n,
-      higherResiduosityRandomGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n,
-      higherResiduosityRandomGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n,
-      higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n]
-    using [advantage_gameOn_hrRealGame_le gen A false n hn, le_rfl,
-      hrRandomGame_hrDistinguisher_false_eq_true _ A n, le_rfl,
-      advantage_gameOn_hrRealGame_le gen A true n hn]
+  game_trans using [advantage_gameOn_hrRealGame_le gen A false n hn, le_rfl,
+    hrRandomGame_hrDistinguisher_false_eq_true (fun k => ProbComp.eval (gen k)) A n, le_rfl,
+    advantage_gameOn_hrRealGame_le gen A true n hn]
 
 end Cslib.Crypto.NaccacheStern

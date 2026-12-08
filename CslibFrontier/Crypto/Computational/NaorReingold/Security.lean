@@ -1807,8 +1807,7 @@ theorem DDH.negligible_naorReingoldHashedProbGame {F : PrimeOrderGroupFamily}
     ((negligible_add_one_div_two_pow hinLen).add
       (hDDH.negligible_naorReingoldHashedGame_ideal hinLen houtLen hbound_poly hdesc_poly hdesc
         hbound hq0 hq hneg hadversary)) fun n => ?_
-  game_trans [F.naorReingoldHashedRealGame setup inLen outLen bound adversary n]
-    using [hprob_le n, le_rfl]
+  game_trans using [hprob_le n, le_rfl]
 
 /-- Ideal-key-sampling step with constant output length, not the cited result: for any constant
 output length `c : ℕ` (including `c = 1`), under `F.DDH setup`, the only hardness assumption,

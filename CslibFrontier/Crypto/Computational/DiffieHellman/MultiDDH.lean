@@ -322,13 +322,8 @@ theorem advantage_multiDDH_le (d : F.Desc) (ι : Type*) [Fintype ι] [DecidableE
       ((F.ddhRandomTupleLaw d).bind fun (u, v, w) =>
         (F.multiDDHRerandomizeLaw d ι u v w).bind (test u)) +
       (F.order d : ℝ≥0)⁻¹ := by
-  game_trans
-    [(F.ddhRealTupleLaw d).bind fun (u, v, w) =>
-       (F.multiDDHRerandomizeLaw d ι u v w).bind (test u),
-     (F.ddhRandomTupleLaw d).bind fun (u, v, w) =>
-       (F.multiDDHRerandomizeLaw d ι u v w).bind (test u)]
-    using [F.ddhRealTupleLaw_bind_multiDDHRerandomizeLaw d ι test, le_rfl,
-      F.advantage_ddhRandomTupleLaw_multiDDHRerandomizeLaw_le d ι test]
+  game_trans using [F.ddhRealTupleLaw_bind_multiDDHRerandomizeLaw d ι test, le_rfl,
+    F.advantage_ddhRandomTupleLaw_multiDDHRerandomizeLaw_le d ι test]
 
 /-! ### Executable fixed-$u$ DDH random self-reduction (Exercise 10.8) -/
 
@@ -662,12 +657,7 @@ private theorem advantage_four_hop {gReal exactReal ddhReal ddhRandom exactRando
     (hsamp_random : Game.advantage ddhRandom exactRandom ≤ s)
     (hideal : Game.advantage exactRandom gRandom ≤ ord) :
     Game.advantage gReal gRandom ≤ Game.advantage ddhReal ddhRandom + ord + 2 * s := by
-  rw [hreal]
-  refine (show Game.advantage exactReal gRandom ≤
-      s + (Game.advantage ddhReal ddhRandom + (s + ord)) by
-    game_trans [ddhReal, ddhRandom, exactRandom] using
-      [hsamp_real, le_rfl, hsamp_random, hideal]).trans_eq ?_
-  ring
+  game_trans using [hreal, hsamp_real, le_rfl, hsamp_random, hideal]
 
 private theorem ddhRealGame_eq_bind_ddhRealTupleLaw (setup : ℕ → PMF F.Desc)
     (distinguisher : F.DDHDistinguisher) (n : ℕ) :
