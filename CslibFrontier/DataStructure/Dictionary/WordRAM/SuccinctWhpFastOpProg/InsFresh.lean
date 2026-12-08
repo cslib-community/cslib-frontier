@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsAllocWrite
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Fast Insertion Fresh Commit & Overmars Step (`insCommitFreshGenProg`)
@@ -187,8 +188,8 @@ private theorem fastInsertFreshGenProg_fastStep
   set s2 := (Memory.spec 0).clientState s1
     (insWriteQVAtGenProg ((((cp, base), b), X), (q_val, v_val)))
   dsimp only
-  unfold fastInsertFreshGenProg fastInsertFresh; dsimp only; simp only [pure_bind]
-  rw [clientState_bind, clientState_bind, memoryCost_bind', memoryCost_bind']
+  simp only [fastInsertFreshGenProg.eq_1, fastInsertFresh, pure_bind]
+  rw [clientState_bind, clientState_bind]
   cases hasFpCollision with
   | true =>
     simp only [↓reduceIte]
@@ -196,7 +197,7 @@ private theorem fastInsertFreshGenProg_fastStep
     obtain ⟨hfc_mc, hfc_vp, hfc_step⟩ :=
       insFinishCollisionGenProg_fastStep (fs := fsQV) henv hce hb hX_tl hna_cap hia_cap hv_cur
         hwq_step.2.1 hwq_step.2.2.1 (rKey := rKey) (s := s2)
-    exact ⟨by dsimp only [s1, s2, cp] at hal_mc hwq_mc hfc_mc ⊢; omega,
+    exact ⟨by dsimp only [s1, s2, cp] at hwq_mc hfc_mc ⊢; prog_cost,
       validProg_bind hal_vp (validProg_bind hwq_vp hfc_vp),
       (hal_step.trans hwq_step).trans hfc_step⟩
   | false =>
@@ -205,7 +206,7 @@ private theorem fastInsertFreshGenProg_fastStep
     obtain ⟨hfd_mc, hfd_vp, hfd_step⟩ :=
       insFinishDirectGenProg_fastStep (fs := fsQV) henv hb hX_tl hlIdx_eq hlIdx hfp_lt hlic hv_l
         hwq_step.2.1 hwq_step.2.2.1 (s := s2)
-    exact ⟨by dsimp only [s1, s2, cp] at hal_mc hwq_mc hfd_mc ⊢; omega,
+    exact ⟨by dsimp only [s1, s2, cp] at hwq_mc hfd_mc ⊢; prog_cost,
       validProg_bind hal_vp (validProg_bind hwq_vp hfd_vp),
       (hal_step.trans hwq_step).trans hfd_step⟩
 
@@ -415,12 +416,9 @@ theorem insCommitFreshGenProg_spec {c U V w n_max base b q_val v_val rKey fp : �
   obtain ⟨hom_mc, hom_vp, hom_step⟩ :=
     overmarsStepGenProg_fastStep henv hbnds_ins hfr_step.2.1 hfr_step.2.2.1
   dsimp only
-  unfold insCommitFreshGenProg
-  dsimp only
-  rw [hwp1, clientResult_bind, clientResult_bind,
-    clientResult_pure_whp, clientState_bind, clientState_bind, clientState_pure_whp,
-    memoryCost_bind', memoryCost_bind', memoryCost_pure]
-  exact ⟨rfl, by omega,
+  rw [insCommitFreshGenProg.eq_1, hwp1, clientResult_bind, clientResult_bind,
+    clientResult_pure_whp, clientState_bind, clientState_bind, clientState_pure_whp]
+  exact ⟨rfl, by prog_cost,
     validProg_bind hfr_vp (validProg_bind hom_vp (validProg_pure _)), hfr_step.trans hom_step⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

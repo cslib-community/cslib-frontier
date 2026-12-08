@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Single-Tape Block Copy, New-Epoch Metadata Initialization, and Streaming Rebuild (`Memory.Prog`)
@@ -476,17 +477,11 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
     by rw [hs'_eq, hfr_zw', hfr_tab], hrep_hash, htot₀, hpot₀', ⟨s_fix₀, hinv₀, hcpl₀⟩,
     fun a ha => ?_⟩
   · dsimp only [prog, d, initNewEpochMetaProg, offCompLM, epochHdrWords]
-    simp only [pure_bind, cpHashSpace_mk, cpOffItems_mk]
-    rw [validHistory_bind']
-    refine ⟨hv_tab, ?_⟩
-    rw [validHistory_bind']
-    exact ⟨hv_zw, trivial⟩
-  · dsimp only [prog, d, initNewEpochMetaProg, offCompLM, epochHdrWords]
-    simp only [pure_bind, cpHashSpace_mk, cpOffItems_mk]
-    rw [Realization.memoryCost_bind', Realization.memoryCost_bind', memoryCost_pure]
-    change memoryCost (initTableGenProg _) s₀ +
-      (memoryCost (iterate zeroWordsStepProg (newMetaBase + offLM) metaWords 0) s₁ + 0) ≤ _
-    wram_omega
+    simp only [cpHashSpace_mk, cpOffItems_mk]
+    valid_prog [hv_tab, hv_zw]
+  · dsimp only [offLM, metaWords, offCompLM, epochHdrWords, s₁] at hc_zw
+    prog_cost [prog, d, initNewEpochMetaProg, offCompLM, epochHdrWords,
+      cpHashSpace_mk, cpOffItems_mk]
   · rw [hs'_eq, hframe_zw a (by wram_omega)]
     rcases lt_or_ge a (newMetaBase + 225) with hlt | hge
     · exact hframe_tab a (Or.inl (by wram_omega))
@@ -932,12 +927,11 @@ theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v :
     rw [hres_eh, (hc_ro _ _).2.2.2]
     simp only [pure_bind]
     exact validProg_compInsertAppendNewGen hpre_app
-  · dsimp only [prog, d, streamInsertFreshGenProg]
-    rw [(hq_ro _ _).2.2.1, memoryCost_compExtractQuotGenProg, zero_add,
-      Realization.memoryCost_bind', hres_eh, (hc_ro _ _).2.2.1,
-      memoryCost_compFeistelCoordsProg, zero_add]
-    simp only [pure_bind]
-    rw [hs'_eq]
+  · prog_cost [prog, d, streamInsertFreshGenProg, clientState_compExtractQuotGenProg,
+      clientResult_compExtractQuotGenProg U V w N u s₀, memoryCost_compExtractQuotGenProg,
+      hres_eh, clientState_compFeistelCoordsProg,
+      clientResult_compFeistelCoordsProg U V w N u (hValOfSeed U N θ q) s₁,
+      memoryCost_compFeistelCoordsProg, hs'_eq]
     rw [hgm₁] at hcost_app
     rw [show feistelBucket (bucketBits N) (fun _ => hValOfSeed U N θ q) u = b from rfl]
     wram_omega
@@ -1106,11 +1100,8 @@ private theorem memoryCost_streamStep_ge_one
     (s : Memory.State) :
     1 ≤ memoryCost (streamStepProg x) s := by
   rcases x with ⟨⟨⟨⟨oldHp, oldCp⟩, ⟨oldMetaBase, oldItemBase⟩⟩, newCtx⟩, k⟩
-  dsimp only [streamStepProg, readOldItemKeyValGenProg]
-  rw [Realization.memoryCost_bind',
-    memoryCost_bind_of_clientState_eq (clientState_readCompQuotGenProg _ s) _,
+  prog_cost [streamStepProg, readOldItemKeyValGenProg, clientState_readCompQuotGenProg,
     memoryCost_readCompQuotGenProg]
-  omega
 
 /-- Stream `n` items starting from index `a` (`0` for a full epoch migration) from
 `(oldMetaBase, oldItemBase)` into `(newMetaBase, arenaBase)` (`¬ReadsWidth`). -/
@@ -1338,8 +1329,8 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
           fun a ha => ?_⟩⟩
       · dsimp only [pot]
         rw [hs_next_eq]
-        dsimp only [streamStepProg, env]
-        rw [Realization.memoryCost_bind', hres_ro, Realization.memoryCost_bind', memoryCost_pure]
+        dsimp only [s_mid] at hc_si ⊢
+        prog_cost [streamStepProg, env, hres_ro]
         rw [hgm_new_mid] at hc_si
         wram_omega
       · have := henv.new_le_arena
