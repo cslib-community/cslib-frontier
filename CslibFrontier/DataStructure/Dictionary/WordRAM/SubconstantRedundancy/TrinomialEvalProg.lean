@@ -70,7 +70,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalProg
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.FourRussians
+open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
@@ -395,7 +396,7 @@ private def triWriteProd (x : (HornerEnv × ℕ) × ℕ) : Memory.Prog Unit :=
   writePackedGenProg ((((x.1.1.aux4, 0), (x.1.1.c, x.1.1.aux0)), 2 * x.1.1.L0 + x.1.2), x.2)
 
 private def triReadClmul (x : HornerEnv × ℕ) : Memory.Prog ℕ :=
-  readPackedGenProg (((x.1.aux3, 0), (2 * x.1.bShift, x.1.aux0)), x.2)
+  StorageBackend.bitPacked.lookupProg (clmulLayout x.1.aux3 x.1.bShift x.1.aux0, x.2)
 
 private def triReadSeedLimb (x : (HornerEnv × ℕ) × ℕ) : Memory.Prog ℕ :=
   readBitsAtGenProg
@@ -417,7 +418,11 @@ private def triHornerOps : HornerOps where
   readAcc_cost := fun _ _ => by
     unfold triReadAcc readPackedGenProg; rw [memoryCost_readPackedProg]; omega
   readClmul_cost := fun _ _ => by
-    unfold triReadClmul readPackedGenProg; rw [memoryCost_readPackedProg]; omega
+    unfold triReadClmul
+    rw [StorageBackend.bitPacked_lookupProg]
+    unfold readPackedGenProg
+    rw [memoryCost_readPackedProg]
+    omega
   readSeedLimb_cost := fun _ _ => by
     unfold triReadSeedLimb; rw [memoryCost_readBitsAtGenProg]; omega
   zeroProd_cost := fun _ _ => by
@@ -508,6 +513,8 @@ private theorem realizes_triWriteProd :
 private theorem realizes_triReadClmul :
     Realizes .exact triReadClmul (WordEncoding.encode (α := HornerEnv × ℕ))
       (WordEncoding.encode (α := ℕ)) triSrc (fun _ _ => 0) := by
+  unfold triReadClmul
+  simp only [StorageBackend.bitPacked_lookupProg]
   realize [realizes_readPackedGen]
   all_goals (rcases d with ⟨env, idx⟩
              obtain ⟨hw, hw_pos, h2b, hidx, hfit2b, _, _, hfit⟩ := h; subst hw)
@@ -679,10 +686,12 @@ private theorem triReadClmul_ft {w totalBits t_step zVal u v : ℕ} {tp : Trinom
   obtain ⟨hvp, _, _, htab, _⟩ := ht
   obtain ⟨htab_lt, _⟩ := clmul_limb_bounds hvp.cEff_le_bTri hu hv
   unfold triHornerOps triReadClmul; dsimp only [triHornerEnv]; rw [hvp.w_eq]
-  have hR := framedTriple_readPackedGen (N := 2 ^ (2 * tp.bTri)) (base := tp.clmulBase)
-    (offset := 0) (k := 2 * tp.bTri) (idx := (u <<< tp.bTri) + v) hvp.w_pos htab_lt
-    (by simpa only [Nat.add_zero] using hvp.clmul_le_frontier)
-  refine hR.mono le_rfl fun r t' ⟨hr, ht'⟩ => ⟨?_, ht'⟩
+  have hok : (clmulLayout tp.clmulBase tp.bTri w).Ok StorageBackend.bitPacked.toStorageOps
+      t.frontier := by
+    simp only [StorageBackend.bitPacked_ok, clmulLayout]
+    exact ⟨hvp.w_pos, hvp.two_bTri_lt_w.le, hvp.clmul_le_frontier⟩
+  have hR := StorageBackend.bitPacked.triple_lookup hok htab_lt
+  refine hR.mono StorageBackend.bitPacked_lookupCost.le fun r t' ⟨hr, ht'⟩ => ⟨?_, ht'⟩
   have hu_b := hu.trans_le (Nat.pow_le_pow_right two_pos hvp.cEff_le_bTri)
   have hv_b := hv.trans_le (Nat.pow_le_pow_right two_pos hvp.cEff_le_bTri)
   have hhi : ((u <<< tp.bTri) + v) >>> tp.bTri = u := by
@@ -691,7 +700,9 @@ private theorem triReadClmul_ft {w totalBits t_step zVal u v : ℕ} {tp : Trinom
   have hlo : ((u <<< tp.bTri) + v) &&& (2 ^ tp.bTri - 1) = v := by
     rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.add_comm,
       Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hv_b]
-  rw [hr, Nat.add_zero, htab _ htab_lt, hhi, hlo]
+  rw [hr, htab _ htab_lt]
+  dsimp only [clmulSpec]
+  rw [hhi, hlo]
 
 private theorem triReadSeed_ft {w totalBits t_step zVal m : ℕ} {tp : TrinomialEvalParams}
     {s₀ t : Memory.State} (hvp₀ : TrinomialParamsValid w totalBits t_step tp s₀)

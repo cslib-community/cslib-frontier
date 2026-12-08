@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.FourRussians.Table
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
@@ -57,8 +59,9 @@ runtime chunk width `b_tri` (including `b_tri = 0`) over a 3-word `ClmulInitEnv`
 
 * `clmulChunkExp`, `clmulChunkBits`, `effLimbExp`, `effChunkBits`, `effHalfLimbs`: power-of-3
   Four-Russians chunk schedule reused across trinomial evaluation and tree routing.
-* `ClmulTabRep`: representation invariant asserting every entry `idx < 2 ^ (2 * b_tri)` holds
-  `clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))`.
+* `clmulLayout`, `clmulSpec`, `ClmulTabRep`: Four-Russians `TableLayout`, entry specification, and
+  representation invariant specializing `TableRep StorageBackend.bitPacked` to every entry
+  `idx < 2 ^ (2 * b_tri)` holding `clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))`.
 * `ClmulInitEnv`, `encClmulInitEnv`: minimal 3-word register environment `(clmulBase, bTri, w)`.
 * `initClmulStepGenProg`, `InitClmulStepPre`, `initClmulTabGenProg`: single DP step,
   frontier-independent safety domain, and bounded loop populating the full table.
@@ -69,6 +72,7 @@ runtime chunk width `b_tri` (including `b_tri = 0`) over a 3-word `ClmulInitEnv`
   `effChunkBits_le_clmulChunkBits`, `effHalfLimbs_mul_effChunkBits`,
   `two_mul_effHalfLimbs_mul_effChunkBits`: basic positivity and factorization identities for the
   power-of-3 chunk schedule.
+* `ClmulTabRep.congr`: heap-frame congruence via `TableRep.congr` on `StorageBackend.bitPacked`.
 * `realizes_initClmulTabGen`: uniform parameter-free `Realizes .exact` certificate with zero
   residual local work.
 * `initClmulTabGenProg_framedTriple`: `iterationSafe` and `Memory.FramedTriple` specification with
@@ -85,7 +89,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.FourRussians
+open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-- Largest base-3 exponent `k_c` with `3 ^ k_c ≤ max 1 (⌊log₂ (max n 2)⌋ / 3)`. -/
@@ -134,13 +139,21 @@ theorem two_mul_effHalfLimbs_mul_effChunkBits (n t : ℕ) :
     2 * effHalfLimbs n t * effChunkBits n t = 2 * 3 ^ t := by
   rw [Nat.mul_assoc, effHalfLimbs_mul_effChunkBits]
 
+/-- Table descriptor for a bit-packed Four-Russians `clmul` table of `2 ^ (2 * b_tri)` entries
+of `2 * b_tri` bits at word address `clmulBase` and machine word width `w`. -/
+abbrev clmulLayout (clmulBase b_tri w : ℕ) : TableLayout :=
+  ⟨clmulBase, 2 ^ (2 * b_tri), 2 * b_tri, w⟩
+
+/-- Pure specification for entry `idx` of the Four-Russians `clmul` table:
+`clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))`. -/
+abbrev clmulSpec (b_tri idx : ℕ) : ℕ :=
+  clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))
+
 /-- Representation invariant for a bit-packed Four-Russians carryless multiplication table at
-`clmulBase`: for every `idx < 2 ^ (2 * b_tri)`, entry `idx` holds
-`clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))` packed in `2 * b_tri` bits. -/
+`clmulBase`: specializes `TableRep StorageBackend.bitPacked` to `clmulLayout clmulBase b_tri w`
+and `clmulSpec b_tri`. -/
 @[expose] def ClmulTabRep (clmulBase b_tri w : ℕ) (mem : ℕ → ℕ) : Prop :=
-  ∀ idx < 2 ^ (2 * b_tri),
-    readPacked clmulBase (2 * b_tri) w mem idx =
-      clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))
+  TableRep StorageBackend.bitPacked (clmulLayout clmulBase b_tri w) (clmulSpec b_tri) mem
 
 /-- `ClmulTabRep` depends only on words in
 `[clmulBase, clmulBase + packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w)`. -/
@@ -149,7 +162,9 @@ theorem ClmulTabRep.congr {clmulBase b_tri w : ℕ} {mem mem' : ℕ → ℕ}
     (heq : ∀ a, clmulBase ≤ a → a < clmulBase + packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w →
       mem' a = mem a) :
     ClmulTabRep clmulBase b_tri w mem' :=
-  fun idx hidx => (readPacked_congr hw (fun a ⟨h1, h2⟩ => heq a h1 h2) hidx).trans (h idx hidx)
+  TableRep.congr hw h fun a ha => by
+    simp only [StorageBackend.bitPacked_region, clmulLayout, Set.mem_Ico] at ha
+    exact heq a ha.1 ha.2
 
 /-- Runtime environment for building a bit-packed Four-Russians `clmul` table. -/
 structure ClmulInitEnv where
@@ -368,7 +383,9 @@ theorem initClmulTabGenProg_framedTriple {w clmulBase b_tri : ℕ} {s₀ : Memor
       obtain ⟨hsafe, hft⟩ := initClmulStep_framedTriple hk hwf_t (hfr_t.symm ▸ hfr) hprev_t
       exact ⟨hsafe, hft.mono le_rfl fun r t' ⟨hr, hfr', hwf', htab'⟩ =>
         ⟨hr, hfr'.trans hfr_t, hwf', htab'⟩⟩)
-    (fun r t ⟨hr, hfr_t, hwf_t, htab⟩ _ => ⟨hr, hfr_t, hwf_t, htab⟩)
+    (fun r t ⟨hr, hfr_t, hwf_t, htab⟩ _ =>
+      ⟨hr, hfr_t, hwf_t, fun i hi => by
+        simpa only [StorageBackend.bitPacked_read] using htab i hi⟩)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 
