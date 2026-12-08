@@ -14,7 +14,8 @@ register_result "ffnr-q-paddable-degrees" where
   title := "Under Q, one-one reductions from paddable languages can be made length increasing"
   topic := "structural complexity"
   sources := [
-    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+    { paper := FennerFortnowNaikRogers2003, theorem := "Theorem 11",
+      locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), §5, p. 8" }
   ]
   theorems := [
     Cslib.Complexity.PropositionQ.polyTimeLengthIncreasingOneOneReducible

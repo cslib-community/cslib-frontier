@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Q and paddable degrees
 
 If Q holds, a one-one reduction from a paddable language can be made length increasing
-([FennerFortnowNaikRogers2003], Theorem 11: every one-one paddable degree is a one-one
+([FennerFortnowNaikRogers2003], 1995 version, Theorem 11: every one-one paddable degree is a one-one
 length-increasing degree). For a one-one reduction `f` of `A` to `B` and the padding `pad` of `A`,
 the instances `f (pad x (delimit (encA x) ++ u))` for the `2 ^ (n + 2)` words `u` of length `n + 2`,
 where `n` is the length of the encoding of `x`, are pairwise distinct, and fewer than `2 ^ (n + 1)`
@@ -34,6 +34,10 @@ asks that the padding function be invertible in both arguments; carrying `encA x
 word makes up for the difference. The source's languages are languages of words; here instances are
 typed and read back from words by a polynomial-time `Decoder`, as in the library's paddability
 results. Q is assumed relative to an oracle in `P`, which includes the unrelativized statement.
+
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
 
 ## Main results
 
@@ -72,8 +76,8 @@ private theorem exists_length_lt_of_injective {φ : List Bool → β}
   exact hne (hφ (encB.injective heq))
 
 /-- **Under Q, one-one reductions from paddable languages can be made length increasing**
-([FennerFortnowNaikRogers2003], Theorem 11), for Q relative to an oracle in `P`, in particular
-without an oracle. -/
+([FennerFortnowNaikRogers2003], 1995 version, Theorem 11), for Q relative to an oracle in `P`, in
+particular without an oracle. -/
 theorem PropositionQ.polyTimeLengthIncreasingOneOneReducible {O : Set (List Bool)}
     (hQ : PropositionQ O) (hO : O ∈ P encBits) (D : Decoder encA) (hA : Paddable encA A)
     (h : PolyTimeOneOneReducible encA encB A B) :
