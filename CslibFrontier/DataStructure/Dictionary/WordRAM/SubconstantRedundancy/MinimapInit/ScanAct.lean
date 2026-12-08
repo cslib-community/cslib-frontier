@@ -19,9 +19,9 @@ import CslibFrontier.Tactic.StrideOmega
 Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024];
 [arXiv:2310.20536v1, §3.4, Lemma 3.7](https://arxiv.org/html/2310.20536v1#S3.SS4)), compiling
 and verifying Stage 4a (`ScanAct`) of `MinimapInit` over `MinimapScanEnv`: clearing a `subTab` row
-and active bitmask (`clearSubActLoopProg`), marking active bins (`setActBinsLoopProg`) and active
-subset elements from `ElemTabRep` (`setActBallsLoopProg`), and scanning a sampled `RoundPerm`
-circle in sorted order (`scanCircleNextProg`). The remaining `MinimapInit` round-matching stages
+and active bitmask (`clearSubActProg`), marking active bins (`setActBinsProg`) and active subset
+elements from `ElemTabRep` (`setActBallsProg`), and scanning a sampled `RoundPerm` circle in
+sorted order (`scanCircleNextProg`). The remaining `MinimapInit` round-matching stages
 and the full dynamic dictionary tree remain open under `#5349`; the `WordEncoding` wrapper,
 validity bundle, and Word-RAM realizations here are original formalization infrastructure.
 
@@ -1419,15 +1419,10 @@ private theorem elemTab_bit_lt_endBit {X fr subIdx r : ℕ} {env : MinimapScanEn
     (hr : r < env.elem.base.ctx.env.nLeaf) :
     env.elem.elemOff + (subIdx * env.elem.base.ctx.env.nLeaf + r) * env.elem.idBits <
       env.endBit := by
-  have hsr := StrideOmega.mul_add_le_of_lt (s := env.elem.base.ctx.env.nLeaf) hsub
-  have hi : subIdx * env.elem.base.ctx.env.nLeaf + r <
-      env.elem.base.chooseUn * env.elem.base.ctx.env.nLeaf := by
-    omega
-  have := StrideOmega.mul_add_le_of_lt (s := env.elem.idBits) hi
+  obtain ⟨_, hhi, hend⟩ := env.elem.elemEntry_bounds hsub hr
   have := env.elemEndBit_le_writeEndBit
   have := env.writeEndBit_le_endBit
   have := hv.idBits_pos
-  dsimp only [MinimapElemEnv.elemEndBit] at *
   omega
 
 private theorem realizes_setActBallsStep :
@@ -1546,13 +1541,12 @@ private theorem elemTabRep_of_act_disjoint {X : ℕ} {env : MinimapScanEnv}
   have hsi : si'.val < env.elem.base.chooseUn := by
     rw [hv.chooseUn_eq]
     exact si'.isLt
-  have hsr := StrideOmega.mul_add_le_of_lt (s := env.elem.base.ctx.env.nLeaf) hsi
-  have hi : si'.val * env.elem.base.ctx.env.nLeaf + r'.val <
-      env.elem.base.chooseUn * env.elem.base.ctx.env.nLeaf := by
-    omega
-  have hmul := StrideOmega.mul_add_le_of_lt (s := env.elem.idBits) hi
+  obtain ⟨_, hhi, hend⟩ := env.elem.elemEntry_bounds hsi r'.isLt
+  have hle : env.elem.elemOff ≤
+      env.elem.elemOff + (si'.val * env.elem.base.ctx.env.nLeaf + r'.val) * env.elem.idBits :=
+    Nat.le_add_right _ _
   rw [hdisj _ _ (by
-    dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit, MinimapElemEnv.elemEndBit] at *
+    dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at ha_disj
     rcases ha_disj with hle | hle
     · left
       omega
@@ -1633,14 +1627,10 @@ private theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {
         · exact ⟨j, hjlt, heq⟩)
     (fun _ t ⟨_, hwft, hfrt, hact_t, hdisjt⟩ _ => ⟨hwft, hfrt, fun u => by
       rw [hact_t u]
-      have hiff : (∃ j : Fin env.elem.base.ctx.env.nLeaf, j.val < env.elem.base.ctx.env.nLeaf ∧
-          S.val.orderEmbOfFin S.property j = u) ↔ u ∈ S.val := by
-        refine ⟨fun ⟨j, _, heq⟩ => heq ▸ S.val.orderEmbOfFin_mem S.property j, fun hu => ?_⟩
-        let j := (S.val.orderIsoOfFin S.property).symm ⟨u, hu⟩
-        refine ⟨j, j.isLt, ?_⟩
-        change ((S.val.orderIsoOfFin S.property) j).val = u
-        simp [j]
-      simp only [hiff], hdisjt⟩)
+      congr 1
+      ext
+      simp only [Fin.isLt, true_and, ← Finset.mem_coe, ← S.val.range_orderEmbOfFin S.property,
+        Set.mem_range], hdisjt⟩)
 
 /-- Parameter-free Word-RAM program marking all active balls of subset `subIdx` from `elemTab`
 into `act[0..uLeaf)`. -/
