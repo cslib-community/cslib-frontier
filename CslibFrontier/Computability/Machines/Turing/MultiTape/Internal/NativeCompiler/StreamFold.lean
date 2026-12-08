@@ -199,7 +199,7 @@ this function only over `Finset.range input.2.length`. -/
 /-- Correctness of `streamFoldPairTable`: on every encoded `(state, list)` pair, the stream
 machine tidily computes the concatenated emissions and finalizer output within
 `streamFoldPairTime` steps and `streamFoldPairWorkspace` cells. -/
-theorem computesTidily_streamFoldPairTable
+private theorem computesTidily_streamFoldPairTable
     {Alpha Sigma Epsilon Phi Omega : Type*}
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon}
     {finish : Sigma → Phi} {result : Sigma × List Alpha → Omega}
@@ -232,51 +232,28 @@ theorem computesTidily_streamFoldPairTable
   let unframedFinish := streamUnframedFinish finishCompiler
   let M := emitCompiler.tapeCount + framedNext.tapeCount + unframedFinish.tapeCount + 8
   let K := streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler
-  let V : Fin K := ⟨M, by
-    simp only [K, streamFoldPairTapeCount, M, framedNext, unframedFinish]; omega⟩
-  let N : Fin K := ⟨M + 1, by
-    simp only [K, streamFoldPairTapeCount, M, framedNext, unframedFinish]; omega⟩
-  let F : Fin K := ⟨M + 2, by
-    simp only [K, streamFoldPairTapeCount, M, framedNext, unframedFinish]; omega⟩
+  have hK : K = M + 3 := rfl
+  let V : Fin K := ⟨M, by omega⟩
+  let N : Fin K := ⟨M + 1, by omega⟩
+  let F : Fin K := ⟨M + 2, by omega⟩
   have hVN : V ≠ N := by simp [V, N, Fin.ext_iff]
   have hVF : V ≠ F := by simp [V, F, Fin.ext_iff]
   have hNF : N ≠ F := by simp [N, F, Fin.ext_iff]
   let emitSource := Fin.natAdd emitCompiler.tapeCount (0 : Fin 2)
   let nextSource := Fin.natAdd (framedNext.tapeCount + 1) (0 : Fin 2)
   let nextTarget := (Fin.last framedNext.tapeCount).castAdd 2
-  have hNextSourceTarget : nextSource ≠ nextTarget := by
-    simp [nextSource, nextTarget, Fin.ext_iff]
+  have hNextSourceTarget : nextSource ≠ nextTarget := by simp [nextSource, nextTarget, Fin.ext_iff]
   let finishSource := Fin.natAdd unframedFinish.tapeCount (0 : Fin 2)
-  have hEmit : emitCompiler.tapeCount + 2 ≤ K := by
-    simp only [K, streamFoldPairTapeCount]; omega
-  have hNext : framedNext.tapeCount + 1 + 2 ≤ K := by
-    simp only [K, streamFoldPairTapeCount, framedNext]; omega
-  have hFinish : unframedFinish.tapeCount + 2 ≤ K := by
-    simp only [K, streamFoldPairTapeCount, unframedFinish]; omega
+  have hEmit : emitCompiler.tapeCount + 2 ≤ K := by omega
+  have hNext : framedNext.tapeCount + 1 + 2 ≤ K := by omega
+  have hFinish : unframedFinish.tapeCount + 2 ≤ K := by omega
   let emitEmbedding := Fin.embeddingAt hEmit emitSource V
   let nextEmbedding := Fin.embeddingAt₂ hNext nextSource nextTarget V N
   let finishEmbedding := Fin.embeddingAt hFinish finishSource V
-  have emitInput : emitEmbedding (Fin.natAdd emitCompiler.tapeCount (0 : Fin 2)) = V := by
-    simpa only [emitEmbedding, emitSource, K] using
-      Fin.embeddingAt_source hEmit emitSource V
-  have nextInput :
-      nextEmbedding (Fin.natAdd (framedNext.tapeCount + 1) (0 : Fin 2)) = V := by
-    simpa only [nextEmbedding, nextSource, framedNext, K] using
-      Fin.embeddingAt₂_first hNext hNextSourceTarget hVN
-  have nextOutput : nextEmbedding ((Fin.last framedNext.tapeCount).castAdd 2) = N := by
-    simpa only [nextEmbedding, nextTarget, framedNext, K] using
-      Fin.embeddingAt₂_second hNext nextSource nextTarget V N
-  have finishInput :
-      finishEmbedding (Fin.natAdd unframedFinish.tapeCount (0 : Fin 2)) = V := by
-    simpa only [finishEmbedding, finishSource, unframedFinish, K] using
-      Fin.embeddingAt_source hFinish finishSource V
   let initializer := rawFrameReader.appendReadTable V
-  let emitter :=
-    (emitCompiler.table.inputFromWord true).extendTapes emitEmbedding
-  let nextMachine :=
-    (MultiTapeMachine.onWords framedNext.table true).extendTapes nextEmbedding
-  let finalizer :=
-    (unframedFinish.table.inputFromWord true).extendTapes finishEmbedding
+  let emitter := (emitCompiler.table.inputFromWord true).extendTapes emitEmbedding
+  let nextMachine := (MultiTapeMachine.onWords framedNext.table true).extendTapes nextEmbedding
+  let finalizer := (unframedFinish.table.inputFromWord true).extendTapes finishEmbedding
   let finalState := streamState input.1 next input.2 input.2.length
   have hreadInit : rawFrameReader.read rawFrameReader.q₀
       ((encProd encS (encList encA) input).drop 0) =
@@ -292,14 +269,13 @@ theorem computesTidily_streamFoldPairTable
     (Q' := fun _ _ _ p' ws' e => p'.val = 1 + (delimit (encS input.1)).length ∧
       ws' = Function.update (fun _ => []) V (delimit (encS input.1)) ∧ e = [])
     (fun _ _ ws ⟨hin, hp, hws⟩ => ⟨hin, hp, by simp [hws]⟩)
-    (by
-      rintro _ _ ws _ _ _ ⟨_, _, rfl⟩ ⟨hp, hws, hem⟩
-      exact ⟨hp, hws, hem⟩)
+    (fun _ _ _ _ _ _ ⟨_, _, rfl⟩ ⟨hp, hws, hem⟩ => ⟨hp, hws, hem⟩)
     le_rfl le_rfl
   have hE := fun pair => MultiTapeMachine.transformsTapes_inputFromWord_extendTapes true
-    (emitCompiler.computes pair) emitInput
+    (emitCompiler.computes pair) (Fin.embeddingAt_source hEmit emitSource V)
   have hN := fun pair => MultiTapeMachine.transformsTapes_onWords_extendTapes true
-    (framedNext.computes pair) nextInput nextOutput
+    (framedNext.computes pair) (Fin.embeddingAt₂_first hNext hNextSourceTarget hVN)
+    (Fin.embeddingAt₂_second hNext nextSource nextTarget V N)
   have hloop := transformsTapesAt_streamLoop_encoded_after_of_round
     (round := (MultiTapeMachine.streamRound frameValueReader emitter nextMachine
       V N F hVN hVF hNF).toTM)
@@ -316,13 +292,11 @@ theorem computesTidily_streamFoldPairTable
       simp only [streamFoldPairRoundCost, hj, dite_true, inputFromWordTime, onWordsTime,
         framedNext, streamFramedNext, encBits_apply]
       rw [streamState_succ input.1 next input.2 hj])
-    (by
-      intro j hj
-      simpa only [inputFromWordWorkspace, onWordsWorkspace, framedNext] using
-        hspace input j hj)
+    (fun j hj => by
+      simpa only [inputFromWordWorkspace, onWordsWorkspace, framedNext] using hspace input j hj)
     (hstate input) (helem input)
   have hF := MultiTapeMachine.transformsTapes_inputFromWord_extendTapes true
-    (unframedFinish.computes finalState) finishInput
+    (unframedFinish.computes finalState) (Fin.embeddingAt_source hFinish finishSource V)
   rw [← MultiTapeMachine.toTM_whileInput
     (MultiTapeMachine.streamRound frameValueReader emitter nextMachine
       V N F hVN hVF hNF)] at hloop
@@ -335,11 +309,9 @@ theorem computesTidily_streamFoldPairTable
     (streamEmit next (fun pair => encE (emit pair)) input.1 input.2)
     (encF (finish finalState)) hinit' hloop hF
   rw [hresult input]
-  have hencList :
-      encList encA input.2 =
-        List.flatMap (fun value => delimit (encA value)) input.2 := rfl
   refine h.mono ?_ ?_
-  · simp only [streamFoldPairTime, inputFromWordTime, finalState, hencList, unframedFinish]
+  · simp only [streamFoldPairTime, inputFromWordTime, finalState, unframedFinish]
+    rw [show encList encA input.2 = input.2.flatMap (fun value => delimit (encA value)) from rfl]
     omega
   · simp only [streamFoldPairWorkspace, inputFromWordWorkspace, finalState, unframedFinish]
     exact le_rfl
@@ -406,7 +378,8 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     stateEncoding := stateEncoding
     time := streamFoldPairTime nextCompiler emitCompiler finishCompiler
     workspace := streamFoldPairWorkspace nextCompiler emitCompiler finishCompiler sMax lMax
-    computes := computesTidily_streamFoldPairTable nextCompiler emitCompiler finishCompiler
-      hresult sMax lMax hspace hstate helem }
+    computes := by
+      exact computesTidily_streamFoldPairTable nextCompiler emitCompiler finishCompiler
+        hresult sMax lMax hspace hstate helem }
 
 end Turing.MultiTapeTM.Internal.NativeCompiler
