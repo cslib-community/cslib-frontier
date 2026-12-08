@@ -38,7 +38,8 @@ from the first by `Cslib.ProbOracleComp.runWith_eq_run_interpret`.
 * `Cslib.ProbOracleComp.run_interpret_readOnly`: preserve a fixed external environment.
 * `Cslib.ProbOracleComp.run_interpret_run_interpret`: a handler with private coins and external
   calls, followed by the external oracle, is one stateful handler on the joint state.
-* `Cslib.ProbOracleComp.runWith_readOnly`, `Cslib.ProbOracleComp.runWith_invariant`,
+* `Cslib.ProbOracleComp.runWith_readOnly`, `Cslib.ProbOracleComp.runWith_if_ext`,
+  `Cslib.ProbOracleComp.runWith_invariant`,
   `Cslib.ProbOracleComp.runWith_simulation_of_invariant`,
   `Cslib.ProbOracleComp.runWith_map_fst_simulation_of_invariant`,
   `Cslib.ProbOracleComp.runWith_simulation`, `Cslib.ProbOracleComp.runWith_map_state_of_invariant`,
@@ -80,6 +81,14 @@ theorem runWith_readOnly (oracle : (q : Query) → State → PMF (spec q))
         (·, s) := by
   rw [runWith_eq_run_interpret, run_interpret_readOnly,
     OracleComp.evalWith_eq_interpret]
+
+/-- Pulling an `if` branch out of `runWith` as a function over initial states. -/
+theorem runWith_if_ext (oracle : (q : Query) → StateT State PMF (spec q))
+    (P : Prop) [Decidable P] (x y : ProbOracleComp spec α) :
+    runWith oracle (if P then x else y) =
+      fun s => if P then runWith oracle x s else runWith oracle y s := by
+  funext s
+  split_ifs <;> rfl
 
 /-- An external oracle's invariant is unaffected by the client's private sampling. -/
 theorem run_interpret_invariant (oracle : (q : Query) → StateT State PMF (spec q))

@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 
 /-!
 # Tests for polynomial-time reduction witnesses in `AnonymousToken.PolyTime`
@@ -39,7 +40,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.AnonymousTokenPolyTime
 
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Conservation
-open Cslib.Probability Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 
 /-! ### 1. Decoder round-trips and injectivity boundaries -/
 
@@ -286,29 +287,6 @@ private theorem isOraclePPT_collidingSpendAdversary :
     ComputableInPolyTime.const _
   simpa only [collidingSpendAdversary, bind_pure_comp, bind_assoc] using
     (hq1.bind_with (hq2.map hret)).isOraclePPT
-
-private def idHash (_ m : List Bool) : List Bool := m
-
-private theorem computableInPolyTime_idHash :
-    ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.snd _ _
-
-private theorem collisionResistant_idHash : CollisionResistant idHash := by
-  refine CollisionResistantOn.of_negligible fun adv _ => ?_
-  have hfalse : ∀ n k m₁ m₂, isCollision idHash (fun _ _ => true) n k m₁ m₂ = false := by
-    intro n k m₁ m₂
-    by_contra h
-    rw [Bool.not_eq_false, isCollision_eq_true_iff] at h
-    exact h.2.2.1 h.2.2.2
-  have hzero : (fun n => Game.succProbability
-      (ProbComp.eval (collisionGame idHash (fun _ _ => true) adv n))) = fun _ => 0 := by
-    funext n
-    simp only [Game.succProbability, collisionGame, hfalse, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_apply_of_forall _ fun _ =>
-      Cslib.Probability.PMF.bind_apply_of_forall _ fun _ => rfl]
-    simp
-  simpa only [hzero] using negligible_zero
 
 /-! ### 3. Concrete reduction witnesses, `eval` equalities, and collision witness -/
 

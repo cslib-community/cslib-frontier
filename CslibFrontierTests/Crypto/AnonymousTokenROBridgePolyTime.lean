@@ -6,7 +6,6 @@ Authors: Samuel Schlesinger, Karn Seth
 
 module
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
@@ -17,7 +16,9 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -42,10 +43,11 @@ conditional single-repetition transfer bounds via a `module` client with ordinar
 * concrete `.leaf`, `.fs`, and `.sign` oracle-PPT adversaries with explicit channel query bounds
   exercising `isOraclePPT_extractedForgerWordOfROM`, `isOraclePPT_extractedAdversaryWordOfROM`,
   `romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError`, and
-  `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with a
-  non-rejecting word MAC check compiler (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit
-  `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness) and the
-  `ε_rel = 0` boundary.
+  `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with
+  shared `AnonymousTokenTestSupport` (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit
+  `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness), the
+  `ε_rel = 0` boundary (`rejectAllCheckRel`), and `ProbOracleComp.runWith_if_ext` /
+  `runWith_map_state_of_budget`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -54,7 +56,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.AnonymousTokenROBridgePolyTime
 
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.Protocols.VOLE
-open Cslib.Probability Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 open scoped ENNReal NNReal
 
 /-! ### 1. Word-level encodings, decoder round-trips, and clamping/normalization boundaries -/
@@ -252,46 +254,6 @@ example :
 
 /-! ### 3. Concrete PPT adversaries and ROM bridge instantiations -/
 
-private def idHash (_ m : List Bool) : List Bool := m
-
-private theorem computableInPolyTime_idHash :
-    ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.snd _ _
-
-private theorem collisionResistant_idHash : CollisionResistant idHash := by
-  refine CollisionResistantOn.of_negligible fun adv _ => ?_
-  have hfalse : ∀ n k m₁ m₂, isCollision idHash (fun _ _ => true) n k m₁ m₂ = false := by
-    intro n k m₁ m₂
-    by_contra h
-    rw [Bool.not_eq_false, isCollision_eq_true_iff] at h
-    exact h.2.2.1 h.2.2.2
-  have hzero : (fun n => Game.succProbability
-      (ProbComp.eval (collisionGame idHash (fun _ _ => true) adv n))) = fun _ => 0 := by
-    funext n
-    simp only [Game.succProbability, collisionGame, hfalse, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_apply_of_forall _ fun _ =>
-      Cslib.Probability.PMF.bind_apply_of_forall _ fun _ => rfl]
-    simp
-  simpa only [hzero] using negligible_zero
-
-private theorem isOraclePPTOn_constROMQuery {α : Type} {encIn : α ↪ List Bool}
-    (op : ROMWordOp) (arg : List Bool) (k : ℕ) :
-    IsOraclePPTOn (Operation := ROMWordOp) encIn encBits
-      (fun _ : α =>
-        List.take k <$>
-          ProbOracleComp.query (spec := fun _ : ROMWordOp × List Bool => List Bool) (op, arg)) :=
-  IsOraclePPTOn.query_take op (ComputableInPolyTime.const arg) (ComputableInPolyTime.const k)
-
-private theorem isCostBounded_constROMQuery (op costOp : ROMWordOp) (arg : List Bool) (k : ℕ) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
-      (List.take k <$>
-        ProbOracleComp.query (spec := fun _ : ROMWordOp × List Bool => List Bool) (op, arg))
-      (if op = costOp then 1 else 0) := by
-  rw [OracleComp.isCostBounded_map_iff]
-  simpa [ProbOracleComp.query, romWordOpCost] using
-    (ProbOracleComp.isCostBounded_query (cost := romWordOpCost costOp) (op, arg))
-
 private def idSigCap (_ : ℕ) (_ _ _ : List Bool) : ℕ := 16
 
 private theorem computableInPolyTime_idSigCap :
@@ -299,57 +261,6 @@ private theorem computableInPolyTime_idSigCap :
       (fun p : ℕ × List Bool × List Bool × List Bool => idSigCap p.1 p.2.1 p.2.2.1 p.2.2.2)
       encTargetArgs encUnary :=
   ComputableInPolyTime.const 16
-
-private def chalEmptyCheckRel (_ : ℕ) (_ _ : List Bool) (_ : Fin 2 → List Bool)
-    (_ _ chal : List Bool) : Bool :=
-  decide (chal = [])
-
-private theorem computableInPolyTime_chalEmptyCheckRelToken :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × (Fin 2 → List Bool) ×
-          List Bool × List Bool × List Bool =>
-        match p with
-        | (n, ck, stmt, cols, uVec, preMsg, chal) =>
-          chalEmptyCheckRel n ck stmt cols uVec preMsg chal)
-      (encProd encUnary (encProd encBits (encProd encBits
-        (encProd (encPi encBits) encVOLECheckTail))))
-      encBool := by
-  have hchal :
-      ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × (Fin 2 → List Bool) ×
-            List Bool × List Bool × List Bool =>
-          match p with
-          | (_, _, _, _, _, _, chal) => chal)
-        (encProd encUnary (encProd encBits (encProd encBits
-          (encProd (encPi encBits) encVOLECheckTail))))
-        encBits :=
-    ComputableInPolyTime.snd _ _ |>.comp (ComputableInPolyTime.snd _ _)
-      |>.comp (ComputableInPolyTime.snd _ _) |>.comp (ComputableInPolyTime.snd _ _)
-      |>.comp (ComputableInPolyTime.snd _ _) |>.comp (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.decide_eq' hchal (ComputableInPolyTime.const [])
-
-private theorem computableInPolyTime_chalEmptyCheckRelCons :
-    ComputableInPolyTime
-      (fun ⟨⟨n, ck⟩, stmt, cols, uVec, preMsg, chal⟩ =>
-        chalEmptyCheckRel n ck stmt cols uVec preMsg chal)
-      (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail)))
-      encBool := by
-  have hchal :
-      ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × List Bool × (Fin 2 → List Bool) ×
-            List Bool × List Bool × List Bool =>
-          match p with
-          | (_, _, _, _, _, chal) => chal)
-        (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail)))
-        encBits :=
-    ComputableInPolyTime.snd _ _ |>.comp (ComputableInPolyTime.snd _ _)
-      |>.comp (ComputableInPolyTime.snd _ _) |>.comp (ComputableInPolyTime.snd _ _)
-      |>.comp (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.decide_eq' hchal (ComputableInPolyTime.const [])
-
-private def rejectAllCheckRel (_ : ℕ) (_ _ : List Bool) (_ : Fin 2 → List Bool)
-    (_ _ _ : List Bool) : Bool :=
-  false
 
 /-- Concrete `WordROMTokenAdversary` querying `.leaf`, `.fs`, and `.sign`. -/
 private def toyROMTokenWordAdv : WordROMTokenAdversary := fun _ _ => do
@@ -376,10 +287,10 @@ private theorem isOraclePPT_toyROMTokenWordAdv :
       encBits encWordToken :=
     ComputableInPolyTime.const _
   simpa only [toyROMTokenWordAdv, bind_pure_comp, bind_assoc] using
-    ((isOraclePPTOn_constROMQuery .leaf
+    ((isOraclePPTOn_constQuery ROMWordOp.leaf
         (encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩) 4).bind_with
-      ((isOraclePPTOn_constROMQuery .fs (encWordFSQuery sampleFSQuery) 2).bind_with
-        ((isOraclePPTOn_constROMQuery .sign
+      ((isOraclePPTOn_constQuery ROMWordOp.fs (encWordFSQuery sampleFSQuery) 2).bind_with
+        ((isOraclePPTOn_constQuery ROMWordOp.sign
             (encWordROMTokenRequest tokReq) 16).map hret))).isOraclePPT
 
 private theorem isCostBounded_toyROMTokenWordAdv (costOp : ROMWordOp) (n : ℕ) (inp : List Bool) :
@@ -392,13 +303,14 @@ private theorem isCostBounded_toyROMTokenWordAdv (costOp : ROMWordOp) (n : ℕ) 
   have hb :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
         (toyROMTokenWordAdv n inp)
-        ((if ROMWordOp.leaf = costOp then 1 else 0) +
-          ((if ROMWordOp.fs = costOp then 1 else 0) +
-            ((if ROMWordOp.sign = costOp then 1 else 0) + 0))) :=
-    (isCostBounded_constROMQuery .leaf costOp leafArg 4).bind fun _ =>
-      (isCostBounded_constROMQuery .fs costOp fsArg 2).bind fun _ =>
-        (isCostBounded_constROMQuery .sign costOp (encWordROMTokenRequest req) 16).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
+        (romWordOpCost costOp (.leaf, leafArg) +
+          (romWordOpCost costOp (.fs, fsArg) +
+            (romWordOpCost costOp (.sign, encWordROMTokenRequest req) + 0))) :=
+    (isCostBounded_constQuery (romWordOpCost costOp) .leaf leafArg 4).bind fun _ =>
+      (isCostBounded_constQuery (romWordOpCost costOp) .fs fsArg 2).bind fun _ =>
+        (isCostBounded_constQuery (romWordOpCost costOp) .sign
+          (encWordROMTokenRequest req) 16).bind fun _ =>
+            OracleComp.IsCostBounded.pure _ 0
   refine hb.mono ?_
   cases costOp <;> decide
 
@@ -431,12 +343,12 @@ private theorem isOraclePPT_toyROMConsWordAdv :
   have hret : ComputableInPolyTime (fun _ : List Bool => ([true] : List Bool)) encBits encBits :=
     ComputableInPolyTime.const [true]
   simpa only [toyROMConsWordAdv, bind_pure_comp, bind_assoc] using
-    ((isOraclePPTOn_constROMQuery .leaf
+    ((isOraclePPTOn_constQuery ROMWordOp.leaf
         (encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩) 4).bind_with
-      ((isOraclePPTOn_constROMQuery .fs (encWordFSQuery sampleFSQuery) 2).bind_with
-        ((isOraclePPTOn_constROMQuery .sign
+      ((isOraclePPTOn_constQuery ROMWordOp.fs (encWordFSQuery sampleFSQuery) 2).bind_with
+        ((isOraclePPTOn_constQuery ROMWordOp.sign
             (encWordROMConservationRequest issueReq) 16).bind_with
-          ((isOraclePPTOn_constROMQuery .sign
+          ((isOraclePPTOn_constQuery ROMWordOp.sign
               (encWordROMConservationRequest spendReq) 16).map hret)))).isOraclePPT
 
 private theorem isCostBounded_toyROMConsWordAdv (costOp : ROMWordOp) (n : ℕ) (inp : List Bool) :
@@ -451,15 +363,15 @@ private theorem isCostBounded_toyROMConsWordAdv (costOp : ROMWordOp) (n : ℕ) (
   have hb :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
         (toyROMConsWordAdv n inp)
-        ((if ROMWordOp.leaf = costOp then 1 else 0) +
-          ((if ROMWordOp.fs = costOp then 1 else 0) +
-            ((if ROMWordOp.sign = costOp then 1 else 0) +
-              ((if ROMWordOp.sign = costOp then 1 else 0) + 0)))) :=
-    (isCostBounded_constROMQuery .leaf costOp leafArg 4).bind fun _ =>
-      (isCostBounded_constROMQuery .fs costOp fsArg 2).bind fun _ =>
-        (isCostBounded_constROMQuery .sign costOp (encWordROMConservationRequest issueReq) 16).bind
-          fun _ =>
-            (isCostBounded_constROMQuery .sign costOp
+        (romWordOpCost costOp (.leaf, leafArg) +
+          (romWordOpCost costOp (.fs, fsArg) +
+            (romWordOpCost costOp (.sign, encWordROMConservationRequest issueReq) +
+              (romWordOpCost costOp (.sign, encWordROMConservationRequest spendReq) + 0)))) :=
+    (isCostBounded_constQuery (romWordOpCost costOp) .leaf leafArg 4).bind fun _ =>
+      (isCostBounded_constQuery (romWordOpCost costOp) .fs fsArg 2).bind fun _ =>
+        (isCostBounded_constQuery (romWordOpCost costOp) .sign
+          (encWordROMConservationRequest issueReq) 16).bind fun _ =>
+            (isCostBounded_constQuery (romWordOpCost costOp) .sign
               (encWordROMConservationRequest spendReq) 16).bind fun _ =>
                 OracleComp.IsCostBounded.pure _ 0
   refine hb.mono ?_
@@ -530,349 +442,6 @@ example (d rowLen : ℕ) {Stmt PreMsg Chal Wit : Type} [Fintype Chal] [Nonempty 
   simpa using hle
 
 /-! ### 4. Non-rejecting word MAC check compiler and unconditional-`ε_rel` instantiations -/
-
-private def xorBits (width : ℕ) (a b : List Bool) : List Bool :=
-  (normWordBits width a).zipWith Bool.xor (normWordBits width b)
-
-private theorem xorBits_encBitString (width : ℕ) (x y : BitString width) :
-    xorBits width (encBitString width x) (encBitString width y) = encBitString width (x + y) := by
-  rw [xorBits, normWordBits_encBitString, normWordBits_encBitString]
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  simp [encBitString_apply, Pi.add_apply, Bool.add_eq_xor]
-
-private theorem xorBits_left_encBitString (width : ℕ) (raw : List Bool) (y : BitString width) :
-    xorBits width raw (encBitString width y) =
-      encBitString width (BitString.ofList width raw + y) := by
-  rw [xorBits, normWordBits_eq_encBitString, normWordBits_encBitString]
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  simp [encBitString_apply, Pi.add_apply, Bool.add_eq_xor]
-
-private theorem computableInPolyTime_xorBits {α : Type} {encIn : α ↪ List Bool}
-    {width : α → ℕ} {a b : α → List Bool}
-    (hw : ComputableInPolyTime width encIn encUnary)
-    (ha : ComputableInPolyTime a encIn encBits)
-    (hb : ComputableInPolyTime b encIn encBits) :
-    ComputableInPolyTime (fun x => xorBits (width x) (a x) (b x)) encIn encBits :=
-  ComputableInPolyTime.bitsZipWithInput Bool.xor
-    (computableInPolyTime_normWordBits hw ha)
-    (computableInPolyTime_normWordBits hw hb)
-
-private def macChalToIdx (_ : ℕ) (w : List Bool) : Fin (2 ^ 2) :=
-  ⟨(if w.getD 0 false then 1 else 0) + 2 * (if w.getD 1 false then 1 else 0), by
-    cases w.getD 0 false <;> cases w.getD 1 false <;> decide⟩
-
-private theorem equivFin_symm_macChalToIdx (n : ℕ) (delta : BitString 2) :
-    (BitString.equivFin 2).symm (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta) =
-      delta := by
-  ext j
-  rw [BitString.equivFin_symm_apply]
-  have h0 : (encBitString 2 delta).getD 0 false = delta 0 := rfl
-  have h1 : (encBitString 2 delta).getD 1 false = delta 1 := rfl
-  dsimp only [wordChalToIdxBit, macChalToIdx]
-  rw [h0, h1]
-  rcases j with ⟨_ | _ | j, hj⟩
-  · rw [show (⟨0, hj⟩ : Fin 2) = 0 from Fin.ext rfl]
-    cases delta 0 <;> cases delta 1 <;> decide
-  · rw [show (⟨0 + 1, hj⟩ : Fin 2) = 1 from Fin.ext rfl]
-    cases delta 0 <;> cases delta 1 <;> decide
-  · omega
-
-private theorem computableInPolyTime_macChalToIdx :
-    ComputableInPolyTime (fun p : ℕ × List Bool => macChalToIdx p.1 p.2)
-      encParamInput (encFinEnum (Fin (2 ^ 2))) := by
-  let g : Bool × Bool → Fin (2 ^ 2) := fun b =>
-    ⟨(if b.1 then 1 else 0) + 2 * (if b.2 then 1 else 0), by
-      cases b.1 <;> cases b.2 <;> decide⟩
-  have hg : ComputableInPolyTime g (encProd encBool encBool) (encFinEnum (Fin (2 ^ 2))) :=
-    ComputableInPolyTime.of_finite g
-  have hbits :
-      ComputableInPolyTime (fun p : ℕ × List Bool => (p.2.getD 0 false, p.2.getD 1 false))
-        encParamInput (encProd encBool encBool) := by
-    have hp2 : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) encParamInput encBits :=
-      ComputableInPolyTime.snd _ _
-    exact (ComputableInPolyTime.bitsGetDWithInput hp2 (ComputableInPolyTime.const 0) false).prod
-      (ComputableInPolyTime.bitsGetDWithInput hp2 (ComputableInPolyTime.const 1) false)
-  simpa only [Function.comp_def, g, macChalToIdx] using hg.comp hbits
-
-private def macPreMsgDecoder : Decoder (encProd (encProd encBits encBits) encBits) :=
-  Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits
-
-private def wordMACCheckRel (rowLen : ℕ → ℕ)
-    (rel : ℕ → List Bool → List Bool → List Bool → Bool)
-    (n : ℕ) (ck stmtW : List Bool) (cols : Fin 2 → List Bool)
-    (dCorr preMsg chal : List Bool) : Bool :=
-  let ((p0, p1), wit) := macPreMsgDecoder.decode preMsg
-  let w := normWordBits (rowLen n) wit
-  let x := xorBits (rowLen n) dCorr w
-  rel n ck stmtW w &&
-    decide (normWordBits (rowLen n) (cols 0) =
-      if chal.getD 0 false then xorBits (rowLen n) p0 x else normWordBits (rowLen n) p0) &&
-    decide (normWordBits (rowLen n) (cols 1) =
-      if chal.getD 1 false then xorBits (rowLen n) p1 x else normWordBits (rowLen n) p1)
-
-private theorem computableInPolyTime_wordMACCheckRelCons (rowLen : ℕ → ℕ)
-    (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
-    (rel : ℕ → List Bool → List Bool → List Bool → Bool)
-    (hrel : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool => rel p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd encParamInput (encProd encBits encBits)) encBool) :
-    ComputableInPolyTime
-      (fun ⟨⟨n, ck⟩, stmt, cols, uVec, preMsg, chal⟩ =>
-        wordMACCheckRel rowLen rel n ck stmt cols uVec preMsg chal)
-      (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail)))
-      encBool := by
-  let E := encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail))
-  have hid := ComputableInPolyTime.id' (encIn := E)
-  have hparam := hid.fst'
-  have hn := hparam.fst'
-  have hck := hparam.snd'
-  have hrest := hid.snd'
-  have hstmt := hrest.fst'
-  have hcols := hrest.snd'.fst'
-  have htail := hrest.snd'.snd'
-  have hu := htail.fst'
-  have hpre := htail.snd'.fst'
-  have hchal := htail.snd'.snd'
-  have hwLen := hrowLen.comp hn
-  have hdec := macPreMsgDecoder.computableInPolyTime.comp hpre
-  have hp0 := hdec.fst'.fst'
-  have hp1 := hdec.fst'.snd'
-  have hw := computableInPolyTime_normWordBits hwLen hdec.snd'
-  have hx := computableInPolyTime_xorBits hwLen hu hw
-  have hr := hrel.comp (hparam.prod (hstmt.prod hw))
-  have hc0 : ComputableInPolyTime
-      (fun a : (ℕ × List Bool) × List Bool × (Fin 2 → List Bool) ×
-          List Bool × List Bool × List Bool =>
-        normWordBits (rowLen a.1.1) (a.2.2.1 0)) E encBits :=
-    computableInPolyTime_normWordBits hwLen
-      ((ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 0).comp hcols)
-  have hc1 : ComputableInPolyTime
-      (fun a : (ℕ × List Bool) × List Bool × (Fin 2 → List Bool) ×
-          List Bool × List Bool × List Bool =>
-        normWordBits (rowLen a.1.1) (a.2.2.1 1)) E encBits :=
-    computableInPolyTime_normWordBits hwLen
-      ((ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 1).comp hcols)
-  have hb0 := ComputableInPolyTime.bitsGetDWithInput hchal (ComputableInPolyTime.const 0) false
-  have hb1 := ComputableInPolyTime.bitsGetDWithInput hchal (ComputableInPolyTime.const 1) false
-  have he0 := ComputableInPolyTime.ite' hb0
-    (computableInPolyTime_xorBits hwLen hp0 hx) (computableInPolyTime_normWordBits hwLen hp0)
-  have he1 := ComputableInPolyTime.ite' hb1
-    (computableInPolyTime_xorBits hwLen hp1 hx) (computableInPolyTime_normWordBits hwLen hp1)
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      (hr.prod (ComputableInPolyTime.decide_eq' hc0 he0))).prod
-      (ComputableInPolyTime.decide_eq' hc1 he1))
-
-private theorem computableInPolyTime_wordMACCheckRelToken (rowLen : ℕ → ℕ)
-    (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
-    (rel : ℕ → List Bool → List Bool → List Bool → Bool)
-    (hrel : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool => rel p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd encParamInput (encProd encBits encBits)) encBool) :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × (Fin 2 → List Bool) ×
-          List Bool × List Bool × List Bool =>
-        match p with
-        | (n, ck, stmt, cols, uVec, preMsg, chal) =>
-          wordMACCheckRel rowLen rel n ck stmt cols uVec preMsg chal)
-      (encProd encUnary (encProd encBits (encProd encBits
-        (encProd (encPi encBits) encVOLECheckTail))))
-      encBool := by
-  let E := encProd encUnary (encProd encBits (encProd encBits
-    (encProd (encWordCols 2) encVOLECheckTail)))
-  have hid := ComputableInPolyTime.id' (encIn := E)
-  have hreassoc : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × (Fin 2 → List Bool) ×
-          List Bool × List Bool × List Bool =>
-        ((p.1, p.2.1), p.2.2.1, p.2.2.2.1, p.2.2.2.2))
-      E (encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail))) :=
-    (hid.fst'.prod hid.snd'.fst').prod hid.snd'.snd'
-  exact (computableInPolyTime_wordMACCheckRelCons rowLen hrowLen rel hrel).comp hreassoc
-
-private theorem bool_add_false_mul (a b : Bool) : a + false * b = a := by
-  cases a <;> cases b <;> rfl
-
-private theorem bool_add_true_mul (a b : Bool) : a + true * b = a + b := by
-  cases a <;> cases b <;> rfl
-
-private theorem wordMACCheckRel_sound_error {Stmt Wit : Type} {encStmt : Stmt ↪ List Bool}
-    (rowLen : ℕ → ℕ) (decWitBit : ∀ n, BitString (rowLen n) → Wit)
-    (Rel : ℕ → List Bool → Stmt → Wit → Bool)
-    (rel : ℕ → List Bool → List Bool → List Bool → Bool)
-    (hrel : ∀ n ck stmt (u : BitString (rowLen n)),
-      rel n ck (encStmt stmt) (encBitString (rowLen n) u) = Rel n ck stmt (decWitBit n u))
-    (n : ℕ) (ck : List Bool) :
-    VOLEITHSoundnessError (decWitBit n) (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n)
-      (Rel n ck)
-      (wordVOLECheckRelBit 2 rowLen (fun _ => 2) encStmt (wordMACCheckRel rowLen rel) n ck)
-      ((1 : ℝ≥0) / 4) := by
-  intro stmt rows dCorr preMsg hFalse
-  let u := (FAEST.convertExpandedRows 2 rows).u
-  let v := (FAEST.convertExpandedRows 2 rows).columns
-  let p0 := BitString.ofList (rowLen n) (macPreMsgDecoder.decode preMsg).1.1
-  let p1 := BitString.ofList (rowLen n) (macPreMsgDecoder.decode preMsg).1.2
-  let w := BitString.ofList (rowLen n) (macPreMsgDecoder.decode preMsg).2
-  have hp0 :
-      normWordBits (rowLen n) (macPreMsgDecoder.decode preMsg).1.1 = encBitString (rowLen n) p0 :=
-    normWordBits_eq_encBitString _ _
-  have hp1 :
-      normWordBits (rowLen n) (macPreMsgDecoder.decode preMsg).1.2 = encBitString (rowLen n) p1 :=
-    normWordBits_eq_encBitString _ _
-  have hw :
-      normWordBits (rowLen n) (macPreMsgDecoder.decode preMsg).2 = encBitString (rowLen n) w :=
-    normWordBits_eq_encBitString _ _
-  have heval : ∀ (delta : BitString 2),
-      wordVOLECheckRelBit 2 rowLen (fun _ => 2) encStmt (wordMACCheckRel rowLen rel) n ck stmt
-          (FAEST.convertExpandedRows 2
-            (FAEST.verifierRows rows
-              (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
-          dCorr preMsg delta = true →
-      Rel n ck stmt (decWitBit n w) = true ∧
-        (if delta 0 then v 0 + u else v 0) = (if delta 0 then p0 + (dCorr + w) else p0) ∧
-        (if delta 1 then v 1 + u else v 1) = (if delta 1 then p1 + (dCorr + w) else p1) := by
-    intro delta hchk
-    dsimp only [wordVOLECheckRelBit, wordMACCheckRel] at hchk
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hchk
-    rcases hchk with ⟨⟨hr, h0⟩, h1⟩
-    rw [hw, hrel] at hr
-    have hq0 :
-        (FAEST.convertExpandedRows 2
-          (FAEST.verifierRows rows
-            (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 0 =
-          if delta 0 then v 0 + u else v 0 := by
-      rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-      cases hdb : delta 0 <;> ext k <;>
-        simp [v, u, bool_add_false_mul, bool_add_true_mul]
-    have hq1 :
-        (FAEST.convertExpandedRows 2
-          (FAEST.verifierRows rows
-            (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 1 =
-          if delta 1 then v 1 + u else v 1 := by
-      rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-      cases hdb : delta 1 <;> ext k <;>
-        simp [v, u, bool_add_false_mul, bool_add_true_mul]
-    have hd0 : (encBitString 2 delta).getD 0 false = delta 0 := rfl
-    have hd1 : (encBitString 2 delta).getD 1 false = delta 1 := rfl
-    rw [normWordBits_encBitString, hq0, hd0, hw] at h0
-    rw [normWordBits_encBitString, hq1, hd1, hw] at h1
-    have h0' :
-        (if delta 0 then v 0 + u else v 0) = if delta 0 then p0 + (dCorr + w) else p0 := by
-      apply (encBitString (rowLen n)).injective
-      cases hdb : delta 0 <;> simp only [hdb, ↓reduceIte] at h0 ⊢
-      · rwa [hp0] at h0
-      · rwa [xorBits_encBitString, xorBits_left_encBitString] at h0
-    have h1' :
-        (if delta 1 then v 1 + u else v 1) = if delta 1 then p1 + (dCorr + w) else p1 := by
-      apply (encBitString (rowLen n)).injective
-      cases hdb : delta 1 <;> simp only [hdb, ↓reduceIte] at h1 ⊢
-      · rwa [hp1] at h1
-      · rwa [xorBits_encBitString, xorBits_left_encBitString] at h1
-    exact ⟨hr, h0', h1'⟩
-  let S_acc : Set (BitString 2) := {delta : BitString 2 |
-    wordVOLECheckRelBit 2 rowLen (fun _ => 2) encStmt (wordMACCheckRel rowLen rel) n ck stmt
-      (FAEST.convertExpandedRows 2
-        (FAEST.verifierRows rows (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
-      dCorr preMsg delta = true}
-  have hsub : S_acc.Subsingleton := by
-    intro d₁ hd₁ d₂ hd₂
-    rcases heval d₁ hd₁ with ⟨hr1, hd10, hd11⟩
-    rcases heval d₂ hd₂ with ⟨_, hd20, hd21⟩
-    have hwne : dCorr + u ≠ w := fun heq => by
-      rw [← heq, hFalse] at hr1
-      cases hr1
-    have hneq0 : u ≠ dCorr + w := fun heq => hwne (by
-      funext k
-      have hk := congrFun heq k
-      simp only [Pi.add_apply, Bool.add_eq_xor] at hk ⊢
-      rw [hk, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor])
-    ext j
-    rcases j with ⟨_ | _ | j, hj⟩
-    · rw [show (⟨0, hj⟩ : Fin 2) = 0 from Fin.ext rfl]
-      cases h1b : d₁ 0 <;> cases h2b : d₂ 0
-      · rfl
-      · simp only [h1b, h2b, Bool.false_eq_true, ↓reduceIte] at hd10 hd20
-        rw [← hd10] at hd20
-        exact False.elim (hneq0 (add_left_cancel hd20))
-      · simp only [h1b, h2b, Bool.false_eq_true, ↓reduceIte] at hd10 hd20
-        rw [← hd20] at hd10
-        exact False.elim (hneq0 (add_left_cancel hd10))
-      · rfl
-    · rw [show (⟨1, hj⟩ : Fin 2) = 1 from Fin.ext rfl]
-      cases h1b : d₁ 1 <;> cases h2b : d₂ 1
-      · rfl
-      · simp only [h1b, h2b, Bool.false_eq_true, ↓reduceIte] at hd11 hd21
-        rw [← hd11] at hd21
-        exact False.elim (hneq0 (add_left_cancel hd21))
-      · simp only [h1b, h2b, Bool.false_eq_true, ↓reduceIte] at hd11 hd21
-        rw [← hd21] at hd11
-        exact False.elim (hneq0 (add_left_cancel hd11))
-      · rfl
-    · omega
-  by_cases hne : ∃ δ, δ ∈ S_acc
-  · rcases hne with ⟨δ, hδ⟩
-    change (PMF.uniformOfFintype (BitString 2)).toOuterMeasure S_acc ≤
-      (((1 : ℝ≥0) / 4 : ℝ≥0) : ℝ≥0∞)
-    rw [hsub.eq_singleton_of_mem hδ, PMF.toOuterMeasure_apply_singleton]
-    simp only [PMF.uniformOfFintype_apply, BitString, Fintype.card_fun, Fintype.card_fin,
-      Fintype.card_bool]
-    norm_num
-  · have hemp : S_acc = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun x hx => hne ⟨x, hx⟩
-    change (PMF.uniformOfFintype (BitString 2)).toOuterMeasure S_acc ≤
-      (((1 : ℝ≥0) / 4 : ℝ≥0) : ℝ≥0∞)
-    rw [hemp]
-    simp
-
-private theorem wordMACCheckRel_complete {Stmt Wit : Type} {encStmt : Stmt ↪ List Bool}
-    (rowLen : ℕ → ℕ) (decWitBit : ∀ n, BitString (rowLen n) → Wit)
-    (Rel : ℕ → List Bool → Stmt → Wit → Bool)
-    (rel : ℕ → List Bool → List Bool → List Bool → Bool)
-    (hrel : ∀ n ck stmt (u : BitString (rowLen n)),
-      rel n ck (encStmt stmt) (encBitString (rowLen n) u) = Rel n ck stmt (decWitBit n u))
-    (n : ℕ) (ck : List Bool) (stmt : Stmt) (rows : Fin (2 ^ 2) → BitString (rowLen n))
-    (dCorr : BitString (rowLen n))
-    (hTrue : Rel n ck stmt (decWitBit n (dCorr + (FAEST.convertExpandedRows 2 rows).u)) = true) :
-    let v := (FAEST.convertExpandedRows 2 rows).columns
-    let w := dCorr + (FAEST.convertExpandedRows 2 rows).u
-    let preMsg := encProd (encProd encBits encBits) encBits
-      ((encBitString (rowLen n) (v 0), encBitString (rowLen n) (v 1)),
-        encBitString (rowLen n) w)
-    ∀ delta : BitString 2,
-      wordVOLECheckRelBit 2 rowLen (fun _ => 2) encStmt (wordMACCheckRel rowLen rel) n ck stmt
-        (FAEST.convertExpandedRows 2
-          (FAEST.verifierRows rows (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
-        dCorr preMsg delta = true := by
-  intro v w preMsg delta
-  simp only [wordVOLECheckRelBit, wordMACCheckRel, preMsg, macPreMsgDecoder.decode_enc]
-  rw [normWordBits_encBitString, hrel, hTrue, Bool.true_and, xorBits_encBitString]
-  have hsum : dCorr + w = (FAEST.convertExpandedRows 2 rows).u := by
-    ext k
-    simp only [w, Pi.add_apply, Bool.add_eq_xor]
-    rw [← Bool.xor_assoc, Bool.xor_self, Bool.false_xor]
-  rw [hsum]
-  have hq0 :
-      (FAEST.convertExpandedRows 2
-        (FAEST.verifierRows rows
-          (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 0 =
-        if delta 0 then v 0 + (FAEST.convertExpandedRows 2 rows).u else v 0 := by
-    rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-    cases delta 0 <;> ext k <;>
-      simp [v, bool_add_false_mul, bool_add_true_mul]
-  have hq1 :
-      (FAEST.convertExpandedRows 2
-        (FAEST.verifierRows rows
-          (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 1 =
-        if delta 1 then v 1 + (FAEST.convertExpandedRows 2 rows).u else v 1 := by
-    rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-    cases delta 1 <;> ext k <;>
-      simp [v, bool_add_false_mul, bool_add_true_mul]
-  have hd0 : (encBitString 2 delta).getD 0 false = delta 0 := rfl
-  have hd1 : (encBitString 2 delta).getD 1 false = delta 1 := rfl
-  rw [hq0, hq1, hd0, hd1]
-  cases delta 0 <;> cases delta 1 <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, normWordBits_encBitString,
-      xorBits_encBitString, decide_true, Bool.and_self]
 
 private def macTokenRel (n : ℕ) (ck stmtW w : List Bool) : Bool :=
   romTokenRel (wordPayloadTarget idHash n ck) ((Decoder.bits.pair Decoder.bits).decode stmtW) w
@@ -1320,5 +889,43 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
       (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .leaf n (encWordPair (pk, ck)))
       (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .fs n (encWordPair (pk, ck)))
   simpa using hMain
+
+example (b : Bool) :
+    ProbOracleComp.runWith (fun (_ : Unit) (s : ℕ) => PMF.pure ((), s + 1))
+        (if b then (ProbOracleComp.query () : ProbOracleComp (fun _ : Unit => Unit) Unit)
+          else pure ()) 0 =
+      if b then PMF.pure ((), 1) else PMF.pure ((), 0) := by
+  rw [ProbOracleComp.runWith_if_ext]
+  cases b <;> simp
+
+example :
+    (ProbOracleComp.runWith
+        (fun (_ : Unit) (s : ℕ) => PMF.pure ((), if s < 2 then s + 1 else s))
+        ((ProbOracleComp.query () : ProbOracleComp (fun _ : Unit => Unit) Unit) >>=
+          fun _ => ProbOracleComp.query ()) 0).map
+        (fun (a, s') => (a, decide (s' % 2 = 0))) =
+      PMF.pure ((), true) := by
+  have hmap := ProbOracleComp.runWith_map_state_of_budget
+    (fun (_ : Unit) (s : ℕ) => PMF.pure ((), if s < 2 then s + 1 else s))
+    (fun (_ : Unit) (b : Bool) => PMF.pure ((), !b))
+    (fun s => decide (s % 2 = 0))
+    (fun rem s => s + rem ≤ 2) (fun _ => True)
+    (fun _ rem s hinv _ a s' hs' => by
+      simp only [PMF.mem_support_pure_iff] at hs'
+      have hs : s' = if s < 2 then s + 1 else s := (Prod.mk.inj hs').2
+      split_ifs at hs <;> omega)
+    (fun _ rem s hinv _ => by
+      rcases s with _ | _ | s
+      · simp
+      · simp
+      · omega)
+    ((ProbOracleComp.query () : ProbOracleComp (fun _ : Unit => Unit) Unit) >>=
+      fun _ => ProbOracleComp.query ()) 2 0
+    (OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query ())
+      fun _ => ProbOracleComp.IsQueryBounded.query ())
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
+    (by omega)
+  rw [hmap]
+  simp
 
 end CslibFrontierTests.Crypto.AnonymousTokenROBridgePolyTime

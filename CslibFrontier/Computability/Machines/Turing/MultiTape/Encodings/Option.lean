@@ -25,6 +25,11 @@ write nothing, as for halting signals and silent protocol replies. Until the cli
 ## Main definitions
 
 * `Turing.MultiTapeTM.encSilentOption`: options with `none` encoded by the empty word.
+
+## Main results
+
+* `Turing.MultiTapeTM.list_take_succ_encSilentOption`: taking `cap + 1` bits leaves
+  `encSilentOption enc opt` unchanged when every `some` payload fits within `cap` bits.
 -/
 
 namespace Turing.MultiTapeTM
@@ -45,6 +50,19 @@ public lemma encSilentOption_none : encSilentOption enc none = [] := rfl
 
 @[simp]
 public lemma encSilentOption_some (a : α) : encSilentOption enc (some a) = true :: enc a := rfl
+
+/-- Prefix truncation of `encSilentOption enc opt` at `cap + 1` leaves the encoding unchanged
+whenever every `some x` payload has encoded length at most `cap`. -/
+public lemma list_take_succ_encSilentOption {cap : ℕ} {opt : Option α}
+    (hopt : ∀ x, opt = some x → (enc x).length ≤ cap) :
+    List.take (cap + 1) (encSilentOption enc opt) = encSilentOption enc opt := by
+  refine List.take_of_length_le ?_
+  cases opt with
+  | none => simp [encSilentOption_none]
+  | some x =>
+      have hlen := hopt x rfl
+      rw [encSilentOption_some, List.length_cons]
+      omega
 
 public instance : OptionEncoding enc (encSilentOption enc) where
   none_eq := rfl

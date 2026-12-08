@@ -14,6 +14,9 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 
 /-!
 # Tests for polynomial-time draft-issuer bridge witnesses (`IssuerBridgePolyTime`)
@@ -23,16 +26,19 @@ Exercises `Cslib.Crypto.AnonymousToken.IssuerBridge` word-level definitions, PPT
 * `rfl` word-layout checks for `encDraftIssueRequest`, `encDraftSpendRequest`, `encIssueAgreement`,
   `encSpendReply`, `encAgreedTicket`, and `encIssuerState`;
 * total-decoder round-trips (`draftIssueRequestDecoder`, `draftSpendRequestDecoder`,
-  `draftQueryDecoder`) and explicit non-codeword behavior for `draftQueryDecoder`;
+  `draftQueryDecoder`, `issueAgreementDecoder`, `spendReplyDecoder`), explicit non-codeword
+  behavior for `draftQueryDecoder`, and `list_take_succ_encSilentOption`;
 * both a stateless (`constPolicy`) and a genuinely stateful (`histPolicy`, tracking cumulative
   context length in `ℕ` under `encUnary` and sampling its initial state via `ProbComp.uniform Bool`)
   `WordIssuerPolicy` certified via `WordIssuerPolicy.IsPPT`;
 * concrete `WordDraftAdversary` fixtures (`simpleDraftAdversary`, `collidingDraftAdversary`)
   exercising `isOraclePPT_bridgeAdversaryWord`, `eval_bridgeAdversaryWord_eq`, and
-  `eval_extractedDraftConservationWordGame_eq`;
+  `eval_extractedDraftConservationWordGame_eq`, plus a two-channel (`Bool`) exercise of the shared
+  handlers and `isOraclePPT_runDraftBridgeHandler`;
 * concrete `extractedDraftConservationWordGame` evaluations (probability-`1` overspend under
   `constHash` and probability-`0` honest run under `histPolicy`), plus concrete `idHash`/adversary
-  instantiations of `negligible_extractedDraftConservationWordGame` from `S.EUFCMA`.
+  (`AnonymousTokenTestSupport`) instantiations of `negligible_extractedDraftConservationWordGame`
+  from `S.EUFCMA`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -42,6 +48,7 @@ namespace CslibFrontierTests.Crypto.AnonymousTokenIssuerBridgePolyTime
 
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.IssuerBridge
 open Cslib.Crypto.AnonymousToken.Conservation Cslib.Probability Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 
 /-! ### 1. Word-layout equalities, total decoding, and malformed input behavior -/
 
@@ -122,6 +129,24 @@ example :
       .spend sampleSpendDraftReq :=
   draftQueryDecoder.decode_enc _
 
+example :
+    issueAgreementDecoder.decode (encIssueAgreement ⟨7, 42⟩) = ⟨7, 42⟩ :=
+  issueAgreementDecoder.decode_enc _
+
+example :
+    spendReplyDecoder.decode (encSpendReply ⟨3, [true, false]⟩) = ⟨3, [true, false]⟩ :=
+  spendReplyDecoder.decode_enc _
+
+example :
+    list_take_succ_encSilentOption (cap := 2) (enc := encBits) (opt := none)
+      (fun _ h => by cases h) = rfl :=
+  rfl
+
+example :
+    List.take (2 + 1) (encSilentOption encBits (some [true, false])) =
+      encSilentOption encBits (some [true, false]) :=
+  list_take_succ_encSilentOption fun _ h => by obtain rfl := Option.some.inj h; decide
+
 -- Truncated non-codeword `[false]` is outside the range of `encDraftQuery` yet total decoding maps
 -- it cleanly to `.agreeIssue [] []`.
 example :
@@ -175,29 +200,6 @@ private theorem computableInPolyTime_constHash :
       (encProd encBits encBits) encBits := by
   unfold constHash
   polytime
-
-private def idHash (_ m : List Bool) : List Bool := m
-
-private theorem computableInPolyTime_idHash :
-    ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.snd _ _
-
-private theorem collisionResistant_idHash : CollisionResistant idHash := by
-  refine CollisionResistantOn.of_negligible fun adv _ => ?_
-  have hfalse : ∀ n k m₁ m₂, isCollision idHash (fun _ _ => true) n k m₁ m₂ = false := by
-    intro n k m₁ m₂
-    by_contra h
-    rw [Bool.not_eq_false, isCollision_eq_true_iff] at h
-    exact h.2.2.1 h.2.2.2
-  have hzero : (fun n => Game.succProbability
-      (ProbComp.eval (collisionGame idHash (fun _ _ => true) adv n))) = fun _ => 0 := by
-    funext n
-    simp only [Game.succProbability, collisionGame, hfalse, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_apply_of_forall _ fun _ =>
-      Cslib.Probability.PMF.bind_apply_of_forall _ fun _ => rfl]
-    simp
-  simpa only [hzero] using negligible_zero
 
 /-- Stateless issuer policy agreeing to initial balance `1` and refund `0`. -/
 private def constPolicy : WordIssuerPolicy Bool encBool where
@@ -446,6 +448,106 @@ example (n : ℕ) :
           histPolicy rangeBound collidingDraftAdversary) n) :=
   eval_extractedDraftConservationWordGame_eq idSigBound identitySigScheme idSigBound_holds
     constHash histPolicy rangeBound collidingDraftAdversary n
+
+-- Concrete two-channel (`Operation := Bool`, `External := Bool`) exercise of the shared
+-- channel-parameterized handlers and `isOraclePPT_runDraftBridgeHandler`.
+private def twoChannelDraftHandler (n : ℕ) (keys : List Bool) (req : Bool × List Bool)
+    (st : BridgeState Bool) : WordOracleComp Bool (List Bool × BridgeState Bool) :=
+  let ck := (wordPairDecoder.decode keys).2
+  if req.1 then
+    (fun raw => (raw, st)) <$> List.take 16 <$>
+      ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, req.2)
+  else
+    match draftQueryDecoder.decode req.2 with
+    | .agreeIssue ctx hint => agreeIssueBranchHandler constPolicy n ck ctx hint st
+    | .issue ireq => issueBranchHandler false idSigBound (wordNoteCom constHash) wordTag
+        rangeBound n ck ireq st
+    | .spend sreq => spendRefundTailHandler false idSigBound wordTag constPolicy rangeBound
+        n ck sreq st
+
+private theorem isOraclePPTOn_twoChannelDraftHandler :
+    IsOraclePPTOn (encHandlerCall encParamInput (encFinEnum Bool) (encIssuerState encBool))
+      (encProd encBits (encIssuerState encBool))
+      (fun ⟨caller, req, st⟩ => twoChannelDraftHandler caller.1 caller.2 req st) := by
+  dsimp only [twoChannelDraftHandler, encHandlerCall]
+  have hcond : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × (Bool × List Bool) × BridgeState Bool) => p.2.1.1)
+      (encProd encParamInput (encProd (encProd (encFinEnum Bool) encBits)
+        (encIssuerState encBool))) encBool :=
+    (ComputableInPolyTime.of_finite (encIn := encFinEnum Bool) (encOut := encBool) id).comp
+      ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
+        (ComputableInPolyTime.snd _ _)))
+  have hTrue :
+      IsOraclePPTOn
+        (encProd encParamInput (encProd (encProd (encFinEnum Bool) encBits)
+          (encIssuerState encBool)))
+        (encProd encBits (encIssuerState encBool))
+        (fun p => (fun raw => (raw, p.2.2)) <$> List.take 16 <$>
+          ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
+            (true, p.2.1.2)) := by
+    realize_ppt
+  have hFalse :
+      IsOraclePPTOn
+        (encProd encParamInput (encProd (encProd (encFinEnum Bool) encBits)
+          (encIssuerState encBool)))
+        (encProd encBits (encIssuerState encBool))
+        (fun p => match draftQueryDecoder.decode p.2.1.2 with
+          | .agreeIssue ctx hint =>
+              agreeIssueBranchHandler constPolicy p.1.1 (wordPairDecoder.decode p.1.2).2
+                ctx hint p.2.2
+          | .issue ireq =>
+              issueBranchHandler false idSigBound (wordNoteCom constHash) wordTag rangeBound
+                p.1.1 (wordPairDecoder.decode p.1.2).2 ireq p.2.2
+          | .spend sreq =>
+              spendRefundTailHandler false idSigBound wordTag constPolicy rangeBound p.1.1
+                (wordPairDecoder.decode p.1.2).2 sreq p.2.2) := by
+    refine isOraclePPTOn_draftQueryCases
+      (q := fun p : (ℕ × List Bool) × (Bool × List Bool) × BridgeState Bool =>
+        draftQueryDecoder.decode p.2.1.2)
+      (by fun_prop) ?_ ?_ ?_
+    · have _ := isOraclePPTOn_agreeIssueBranchHandler (Operation := Bool)
+        constPolicy constPolicy_isPPT
+      realize_ppt
+    · have _ := isOraclePPTOn_issueBranchHandler (encP := encBool) false idSigBound
+        (wordNoteCom constHash) wordTag rangeBound computableInPolyTime_idSigBound
+        (computableInPolyTime_wordNoteCom computableInPolyTime_constHash)
+        computableInPolyTime_wordTag computableInPolyTime_rangeBound
+      realize_ppt
+    · have _ := isOraclePPTOn_spendRefundTailHandler false idSigBound wordTag constPolicy
+        rangeBound computableInPolyTime_idSigBound computableInPolyTime_wordTag
+        constPolicy_isPPT computableInPolyTime_rangeBound
+      realize_ppt
+  exact IsOraclePPTOn.cond hcond hTrue hFalse
+
+example (A : ℕ → List Bool → WordOracleComp Bool (List Bool)) (hA : IsOraclePPT encBits A) :
+    IsOraclePPTOn (encProd encParamInput encBool) (encProd encBits (encIssuerState encBool))
+      fun ⟨⟨n, keys⟩, pst₀⟩ => (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (twoChannelDraftHandler n keys))
+        (A n keys)).run ⟨pst₀, [], [], []⟩ := by
+  refine isOraclePPT_runDraftBridgeHandler constPolicy_isPPT hA twoChannelDraftHandler
+    isOraclePPTOn_twoChannelDraftHandler
+    fun n keys pst₀ k req st {qBound pStep polMax ticketMax maxOut res}
+      hqdec hagree hrefund htick hmax hinv hres => ?_
+  dsimp only [twoChannelDraftHandler] at hres
+  split_ifs at hres with hchan
+  · supp_cases hres [OracleComp.support] with ⟨raw, -, rfl⟩
+    exact hinv.keep
+  · cases hq : draftQueryDecoder.decode req.2 <;>
+      simp only [hq, encDraftQuery, draftQueryEquiv, Function.Embedding.trans_apply,
+        Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl, encSum_inr,
+        List.length_cons] at hqdec <;>
+      simp only [hq] at hres
+    case agreeIssue ctx hint =>
+      exact agreeIssueBranchHandler_step_inv (qBound := qBound) (by omega)
+        (hagree _ _ · (by omega)) htick (by omega) hinv hres
+    case issue ireq =>
+      exact issueBranchHandler_step_inv (qBound := qBound) (by omega) (by omega) hinv hres
+    case spend sreq =>
+      have hs : (encDraftSpendRequest sreq).length ≤ qBound := by omega
+      exact spendRefundTailHandler_step_inv (qBound := qBound) hs (hrefund _ · hs)
+        (by omega) hinv hres
 
 /-! ### 4. Concrete word-game evaluations and headline instantiations -/
 

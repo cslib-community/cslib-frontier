@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Simulation
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Support
 
@@ -31,6 +32,8 @@ bounded cache for every query still to come. Private samples use none.
   external query on the remaining budget is kept by a query-bounded program.
 * `Cslib.ProbOracleComp.IsQueryBounded.run_interpret_invariant`: a budget-indexed invariant kept by
   every external query holds after a query-bounded program.
+* `Cslib.ProbOracleComp.runWith_map_state_of_budget`: deterministic state representation
+  commuting with external calls under a query budget and query predicate.
 -/
 
 public section
@@ -119,5 +122,47 @@ theorem IsQueryBounded.run_interpret_invariant {σ : Type}
   (hq.run_interpret_bind_comm_of_invariant h (fun _ => h) (fun _ => PMF.pure ()) id inv hweaken
     (fun rem q s hs => ⟨by simp only [PMF.pure_bind, PMF.pure_map]; rfl, hstep rem q s hs⟩)
     hinv).2
+
+/-- Query-budget sibling of `Cslib.ProbOracleComp.runWith_map_state_of_invariant`: when `program`
+makes at most `rem` queries, all satisfying `P`, and every `P`-query from a state satisfying
+`invariant (r + 1)` preserves `invariant r` and commutes with `represent`, `runWith` commutes
+with `represent` from any state satisfying `invariant rem`. -/
+theorem runWith_map_state_of_budget {State State' : Type}
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (oracle' : (q : Query) → StateT State' PMF (spec q))
+    (represent : State → State') (invariant : ℕ → State → Prop) (P : Query → Prop)
+    (preserve : ∀ q rem s, invariant (rem + 1) s → P q →
+      ∀ a s', (a, s') ∈ (oracle q s).support → invariant rem s')
+    (step : ∀ q rem s, invariant (rem + 1) s → P q →
+      (oracle q s).map (fun (a, s') => (a, represent s')) = oracle' q (represent s))
+    (program : ProbOracleComp spec α) (rem : ℕ) (s : State)
+    (hB : program.IsQueryBounded rem) (hP : program.QueriesSatisfy P) (hs : invariant rem s) :
+    (runWith oracle program s).map (fun (a, s') => (a, represent s')) =
+      runWith oracle' program (represent s) := by
+  induction program using ProbOracleComp.induction generalizing rem s with
+  | pure a => simp [runWith_pure, PMF.pure_map]
+  | sample_bind m cont ih =>
+      rw [runWith_sample_bind, runWith_sample_bind, PMF.map_bind]
+      rw [sample_unifFin] at hB hP
+      have hsub : PFunctor.FreeM.liftBind (Sum.inl m) cont =
+          (OracleComp.query (Sum.inl m) : ProbOracleComp spec _) >>= cont := by
+        simp [OracleComp.query]
+      have hB' := (OracleComp.IsCostBounded.liftBind_iff.mp (hsub ▸ hB)).2
+      have hP' := (OracleComp.QueriesSatisfy.liftBind_iff.mp (hsub ▸ hP)).2
+      simp only [Sum.elim_inl, Nat.sub_zero] at hB'
+      exact congrArg (PMF.bind _) (funext fun i => ih i rem s (hB' i) (hP' i) hs)
+  | query_bind q cont ih =>
+      rw [runWith_bind, runWith_query, runWith_bind, runWith_query, PMF.map_bind]
+      have hsub : PFunctor.FreeM.liftBind (Sum.inr q) cont = query q >>= cont := by
+        simp [query, OracleComp.query]
+      obtain ⟨hle, hB'⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hsub ▸ hB)
+      obtain ⟨hqP, hP'⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp (hsub ▸ hP)
+      simp only [Sum.elim_inr] at hle hB' hqP
+      obtain ⟨r, rfl⟩ : ∃ r, rem = r + 1 := ⟨rem - 1, by omega⟩
+      have hB'' : ∀ a, (cont a).IsQueryBounded r := by
+        simpa only [Nat.add_sub_cancel] using hB'
+      rw [← step q r s hs hqP, PMF.bind_map]
+      exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ hmem =>
+        ih a r s' (hB'' a) (hP' a) (preserve q r s hs hqP a s' hmem)
 
 end Cslib.ProbOracleComp
