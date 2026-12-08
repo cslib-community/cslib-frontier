@@ -497,10 +497,11 @@ theorem ReplacementDesign.evalReplacementRow_nodePoint_eq_of_eq_on_varGroup {F :
         (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec x') :
     evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e (nodePoint t) x =
       evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e (nodePoint t) x' := by
-  refine evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup Q r A₀ R D.place
-    (scopeVarOf scope) D.varAssign (fun e' => congrArg Prod.fst (D.place_snd e')) e t x x' ?_
-    hmeas
-  rwa [D.place_snd e]
+  have hgrp' : ∀ v ∈ varGroup D.varAssign t ((D.place e).2.2 t), x v = x' v := by
+    rwa [D.place_snd e]
+  exact evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup Q r A₀ R D.place
+    (scopeVarOf scope) D.varAssign (fun e' => congrArg Prod.fst (D.place_snd e')) e t x x'
+    hgrp' hmeas
 
 /-- **Lemma 4.7 (Algebraic existence of a Section 4 replacement design, pp. 33–34)**:
 Suppose `1 ≤ n`, `1 ≤ b`, `1 ≤ w`, `2 ≤ r`, `1 ≤ R`, `R < Q`, `0 ≤ τ`, every factor scope

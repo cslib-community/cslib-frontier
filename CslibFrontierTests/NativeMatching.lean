@@ -92,7 +92,7 @@ example (G : Graph) {edges : List (ℕ × ℕ)} (h : G.perfectMatching = some ed
 example : ComputableInPolyTime maximumMatching encGraph encMatching :=
   computableInPolyTime_maximumMatching
 
-example : ComputableInPolyTime perfectMatching encGraph (encOption encMatching) :=
+example : ComputableInPolyTime perfectMatching encGraph (encSilentOption encMatching) :=
   computableInPolyTime_perfectMatching
 
 example : perfectMatchingProblem ∈ P encGraph := perfectMatchingProblem_mem_P

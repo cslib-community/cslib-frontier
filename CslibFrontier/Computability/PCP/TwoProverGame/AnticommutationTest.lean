@@ -95,7 +95,7 @@ theorem chshAnticommConst_nonneg : 0 ≤ chshAnticommConst := by
 
 variable {𝒜 : Type*} [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
 
 /-- The squared anticommutation defect of the first player's observables in a CHSH strategy is at
 most `K ε` when it wins with probability at least `cos²(π/8) - ε`. -/

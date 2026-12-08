@@ -560,7 +560,7 @@ private theorem isAffineSomewhereCondenser_sCond_aux {d : ℕ} (hd : 3 ≤ d) {�
       have hcast : idx.cast (@Nat.pow_succ' (2 * d + 2) h) = finProdFinEquiv (i₁, i₂) := by
         ext; simp only [idx, Fin.val_cast]
       simp only [sCond, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.comp_apply,
-        LinearEquiv.coe_coe, hcast, finProdFinEquiv.symm_apply_apply]
+        LinearEquiv.coe_toLinearMap, hcast, finProdFinEquiv.symm_apply_apply]
       rfl
     rw [hmap]
     exact hX₂

@@ -93,9 +93,11 @@ private theorem isPolyTime_edges_pow (encG : γ ↪ List Bool) (k : ℕ) :
         (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) => consEdge p.1 p.2)
         (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG))))
         (Edge.encoding (encPi (encPi encG))) :=
-      Edge.isPolyTime_mk (by polytime) (by polytime) (hc.comp (by polytime : ComputableInPolyTime
-        (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) => (p.1.constraint, p.2.constraint))
-        (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG)))) _))
+      Edge.encoding_mk_polyTime _ (by polytime) (by polytime)
+        (hc.comp (by polytime : ComputableInPolyTime
+          (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) =>
+            (p.1.constraint, p.2.constraint))
+          (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG)))) _))
     simp only [edges_pow_succ]
     refine ComputableInPolyTime.flatMapWithInput (by polytime)
       (ComputableInPolyTime.mapWithInput (by polytime) ?_)
@@ -121,7 +123,7 @@ theorem isPolyTime_pow (encG : γ ↪ List Bool) (k : ℕ) :
   have hverts : ComputableInPolyTime (fun g : Graph (β → γ) => tupleCode k fun _ => g.vertices)
       (Graph.encoding (encPi encG)) encUnary :=
     (isPolyTime_tupleCode_const k).comp (by polytime)
-  exact Graph.isPolyTime_mk (by polytime) (isPolyTime_edges_pow encG k)
+  exact Graph.encoding_mk_polyTime _ (by polytime) (isPolyTime_edges_pow encG k)
 
 end Cslib.PCP.Encoded.LabelCoverRepetition
 

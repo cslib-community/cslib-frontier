@@ -1422,11 +1422,6 @@ private theorem natCast_mulMod {p : ℕ} (hp : 0 < p) (x y : ℕ) :
   rw [mulMod]
   simp only [Nat.ne_of_gt hp, ↓reduceIte, ZMod.natCast_mod, Nat.cast_mul]
 
-private theorem foldl_mulMod_le {ι : Type} (p : ℕ) (f : ι → ℕ) (l : List ι)
-    {init : ℕ} (hinit : init ≤ p) :
-    l.foldl (fun prod a => mulMod p prod (f a)) init ≤ p :=
-  l.foldlRecOn (motive := (· ≤ p)) _ hinit (fun n _ a _ => mulMod_le p n (f a))
-
 private theorem foldl_mulMod_eq {ι : Type} {p : ℕ} (hp : 0 < p) (f : ι → ℕ) (l : List ι)
     (init : ℕ) :
     ((l.foldl (fun prod a => mulMod p prod (f a)) init : ℕ) : ZMod p) =

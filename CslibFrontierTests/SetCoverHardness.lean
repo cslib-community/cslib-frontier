@@ -38,6 +38,26 @@ open Turing.MultiTapeTM
 
 /-! ### 1. Concrete unweighted and weighted set systems -/
 
+-- Wire-layout preservation and generated `enc_structure` polynomial-time rules.
+example (x : SetCoverInstance) :
+    encSetCover x = encProd encSetSystem encNat (x.system, x.budget) := rfl
+
+example (x : WeightedSetCoverInstance) :
+    encWeightedSetCover x = encProd encWeightedSetSystem encNat (x.system, x.budget) := rfl
+
+example : ComputableInPolyTime (fun x : SetCoverInstance => x.system.sets)
+    encSetCover encNatSetList := by fun_prop
+
+example : ComputableInPolyTime (fun x : SetSystem × ℕ => SetCoverInstance.mk x.1 x.2)
+    (encProd encSetSystem encNat) encSetCover := by fun_prop
+
+example : ComputableInPolyTime (fun x : WeightedSetCoverInstance => x.system.sets)
+    encWeightedSetCover (encList encWeightedSet) := by fun_prop
+
+example : ComputableInPolyTime
+    (fun x : WeightedSetSystem × ℕ => WeightedSetCoverInstance.mk x.1 x.2)
+    (encProd encWeightedSetSystem encNat) encWeightedSetCover := by fun_prop
+
 /-- Coverable 3-element system whose minimum cover uses sets `1` and `2`. -/
 def sysSample : SetSystem :=
   ⟨[1, 2, 3], [[1], [1, 2], [2, 3]]⟩
@@ -59,7 +79,7 @@ example : ¬ sysUncoverable.Coverable := by
   revert hb
   decide
 
-example : (sysSample, 2) ∈ SetCover := by
+example : (⟨sysSample, 2⟩ : SetCoverInstance) ∈ SetCover := by
   rw [mem_SetCover_iff_optCoverSize]
   refine ⟨(SetSystem.coverableBool_eq_true_iff _).1 (by decide), ?_⟩
   let i₁ : Fin sysSample.sets.length := ⟨1, by simp [sysSample]⟩
@@ -78,7 +98,7 @@ example : (sysSample, 2) ∈ SetCover := by
       by simp only [i₂, sysSample, Fin.getElem_fin, List.getElem_cons_succ,
         List.getElem_cons_zero, List.mem_cons, List.not_mem_nil, or_false, or_true]⟩
 
-example : (sysSample, 1) ∉ SetCover := by
+example : (⟨sysSample, 1⟩ : SetCoverInstance) ∉ SetCover := by
   intro ⟨C, hC, hk⟩
   have hmem1 : ∃ i ∈ C, 1 ∈ sysSample.sets[i] := hC 1 (by decide)
   have hmem3 : ∃ i ∈ C, 3 ∈ sysSample.sets[i] := hC 3 (by decide)
@@ -97,6 +117,7 @@ example : (sysSample, 1) ∉ SetCover := by
     calc 2 = ({i₁, i₃} : Finset (Fin sysSample.sets.length)).card := by
             rw [Finset.card_pair hne]
       _ ≤ C.card := Finset.card_le_card hsub
+  dsimp only at hk
   omega
 
 /-- Empty-ground boundary systems (`ground = []` has optimal cost `0`). -/
@@ -138,7 +159,7 @@ example : ¬ wSysUncoverable.Coverable := by
   revert hb
   decide
 
-example : (wSysSample, 3) ∈ WeightedSetCover := by
+example : (⟨wSysSample, 3⟩ : WeightedSetCoverInstance) ∈ WeightedSetCover := by
   let i₀ : Fin wSysSample.sets.length := ⟨0, by simp [wSysSample]⟩
   let i₁ : Fin wSysSample.sets.length := ⟨1, by simp [wSysSample]⟩
   let C : Finset (Fin wSysSample.sets.length) := {i₀, i₁}
@@ -162,7 +183,7 @@ example : (wSysSample, 3) ∈ WeightedSetCover := by
     rw [WeightedSetSystem.coverWeight]
     exact hsum.le
 
-example : (wSysSample, 2) ∉ WeightedSetCover := by
+example : (⟨wSysSample, 2⟩ : WeightedSetCoverInstance) ∉ WeightedSetCover := by
   intro ⟨C, hC, hwt⟩
   have hmem1 : ∃ i ∈ C, 1 ∈ wSysSample.sets[i].elements := hC 1 (by decide)
   have hmem3 : ∃ i ∈ C, 3 ∈ wSysSample.sets[i].elements := hC 3 (by decide)
@@ -223,7 +244,7 @@ example {A : WeightedSetSystem → List ℕ}
 
 example : PromiseProblem.PolyTimeReducible encSetCover encWeightedSetCover
     (GapSetCover 3) (GapWeightedSetCover 3) ∧
-    (sysSample.toWeighted, 2) ∈ (GapWeightedSetCover 2).yes := by
+    (⟨sysSample.toWeighted, 2⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCover 2).yes := by
   refine ⟨polyTimeReducible_GapSetCover_GapWeightedSetCover 3, ?_⟩
   rw [GapWeightedSetCover, mem_yes_GapWeightedSetCoverFn]
   refine ⟨(coverable_toWeighted_iff _).2
@@ -402,9 +423,11 @@ example : let t := logGapThreshold (1 / 4 : ℝ) 3 satGraph.edges.length (Fintyp
     let k := 2 * List.length satGraph.edges
     S.Coverable ∧
     (1 ≤ 1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) →
-      (S, k) ∈ (GapSetCoverFn fun X => (1 / 4 : ℝ) * Real.log (List.length X.ground)).yes) ∧
+      (⟨S, k⟩ : SetCoverInstance) ∈
+        (GapSetCoverFn fun X => (1 / 4 : ℝ) * Real.log (List.length X.ground)).yes) ∧
     (1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
-      (S, k) ∈ (GapSetCoverFn fun X => (1 / 4 : ℝ) * Real.log (List.length X.ground)).no) :=
+      (⟨S, k⟩ : SetCoverInstance) ∈
+        (GapSetCoverFn fun X => (1 / 4 : ℝ) * Real.log (List.length X.ground)).no) :=
   exists_setCover_log_gap (c := (1 / 4 : ℝ)) (by norm_num) quarter_lt_inv_four_log_two
     satGraph (by simp [satGraph]) le_rfl
 
@@ -417,10 +440,10 @@ example : let t := logGapThreshold (1 / 4 : ℝ) 1 satGraph.edges.length (Fintyp
     let k := 2 * List.length satGraph.edges
     W.Coverable ∧
     (1 ≤ 1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) →
-      (W, k) ∈ (GapWeightedSetCoverFn fun X =>
+      (⟨W, k⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCoverFn fun X =>
         (1 / 4 : ℝ) * Real.log (List.length X.ground)).yes) ∧
     (1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
-      (W, k) ∈ (GapWeightedSetCoverFn fun X =>
+      (⟨W, k⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCoverFn fun X =>
         (1 / 4 : ℝ) * Real.log (List.length X.ground)).no) :=
   exists_weightedSetCover_log_gap (c := (1 / 4 : ℝ)) (by norm_num) quarter_lt_inv_four_log_two
     satGraph (by simp [satGraph]) le_rfl
@@ -611,7 +634,8 @@ example : let t := 41
       let S := setSystemOf bs gs (Classical.arbitrary (Fin 2048)) G shiftGraph2048
       let k := 2 * List.length shiftGraph2048.edges
       S.Coverable ∧
-      (S, k) ∈ (GapSetCoverFn fun X => (1 / 8 : ℝ) * Real.log (List.length X.ground)).no := by
+      (⟨S, k⟩ : SetCoverInstance) ∈
+        (GapSetCoverFn fun X => (1 / 8 : ℝ) * Real.log (List.length X.ground)).no := by
   have ht : logGapThreshold (1 / 8 : ℝ) 3 shiftGraph2048.edges.length
       (Fintype.card (Fin 2048)) ≤ 41 := logGapThreshold_shift2048_le
   obtain ⟨_, G, hsep, _, hcov, _, hno⟩ := exists_setCover_log_gap (c := (1 / 8 : ℝ))

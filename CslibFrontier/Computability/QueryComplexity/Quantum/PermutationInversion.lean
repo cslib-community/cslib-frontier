@@ -103,7 +103,8 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
     I₁.image fun j => (π, π * Equiv.swap (π.symm target) j)
 
 omit [Fintype ι] in
-private theorem symm_mul_swap_self (π : Equiv.Perm ι) (j target : ι) :
+/-- Applying `Equiv.swap (π.symm target) j` on the right moves the preimage of `target` to `j`. -/
+theorem symm_mul_swap_self (π : Equiv.Perm ι) (j target : ι) :
     (π * Equiv.swap (π.symm target) j).symm target = j := by
   rw [Equiv.symm_apply_eq, Equiv.Perm.mul_apply, Equiv.swap_apply_right, Equiv.apply_symm_apply]
 
@@ -242,7 +243,9 @@ end PermRelation
 
 section QuantumLowerBounds
 
-private def permPairEmb (ι : Type*) : (Equiv.Perm ι × Equiv.Perm ι) ↪ ((ι → ι) × (ι → ι)) where
+/-- Embedding of permutation pairs `(π, σ)` as pairs of raw functions `(⇑π, ⇑σ)` for use with
+value-query adversary relations. -/
+def permPairEmb (ι : Type*) : (Equiv.Perm ι × Equiv.Perm ι) ↪ ((ι → ι) × (ι → ι)) where
   toFun p := (⇑p.1, ⇑p.2)
   inj' p₁ p₂ h := by
     obtain ⟨a₁, b₁⟩ := p₁
@@ -250,8 +253,9 @@ private def permPairEmb (ι : Type*) : (Equiv.Perm ι × Equiv.Perm ι) ↪ ((ι
     simp only [Prod.mk.injEq] at h
     exact Prod.ext (DFunLike.coe_injective h.1) (DFunLike.coe_injective h.2)
 
-@[simp] private theorem permPairEmb_apply {ι : Type*} (p : Equiv.Perm ι × Equiv.Perm ι) :
-    permPairEmb ι p = (⇑p.1, ⇑p.2) :=
+/-- Evaluation of `permPairEmb` on a permutation pair. -/
+@[simp] theorem permPairEmb_apply {ι : Type*} (p : Equiv.Perm ι × Equiv.Perm ι) :
+    permPairEmb ι p = (⇑p.1, ⇑p.2) := by
   rfl
 
 /-- **Partition-form overlap bound for permutation inversion**: for disjoint `I₀, I₁ : Finset ι`,

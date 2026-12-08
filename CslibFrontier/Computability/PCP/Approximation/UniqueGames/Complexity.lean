@@ -77,7 +77,7 @@ private noncomputable abbrev encUGEdge (L : ℕ) : Edge (Fin L → Fin L) ↪ Li
   Edge.encoding (encUGFn L)
 
 private noncomputable abbrev encUGTable (L : ℕ) : List (Option (Fin L → Fin L)) ↪ List Bool :=
-  encList (encOption (encUGFn L))
+  encList (encSilentOption (encUGFn L))
 
 private noncomputable def encUGCand (L : ℕ) : (Fin L → Bool) ↪ List Bool :=
   encPi encBool
@@ -140,14 +140,14 @@ private theorem poly_state_mk {L : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
   ((htable.prod hcand).prod (hstack.prod hcomp)).of_enc_eq fun _ => rfl
 
 private lemma optBound_spec (L : ℕ) (o : Option (Fin L → Fin L)) :
-    (encOption (encUGFn L) o).length ≤ L * (2 * L + 1) + 1 := by
+    (encSilentOption (encUGFn L) o).length ≤ L * (2 * L + 1) + 1 := by
   cases o with
-  | none => simp [encOption_none]
+  | none => simp [encSilentOption_none]
   | some f =>
     have hpi : (encUGFn L f).length ≤ Fintype.card (Fin L) * (2 * L + 1) :=
       length_encPi_le (encFinEnum (Fin L)) f fun i =>
         (length_encFinEnum_lt (f i)).le.trans (by simp)
-    simp only [Fintype.card_fin, encUGFn, encOption_some, List.length_cons] at hpi ⊢
+    simp only [Fintype.card_fin, encUGFn, encSilentOption_some, List.length_cons] at hpi ⊢
     omega
 
 private lemma candBound_spec (L : ℕ) (c : Fin L → Bool) :
@@ -158,10 +158,10 @@ private lemma candBound_spec (L : ℕ) (c : Fin L → Bool) :
   omega
 
 private lemma length_encList_replicate_none {α : Type} (n : ℕ) (enc : α ↪ List Bool) :
-    (encList (encOption enc) (List.replicate n none)).length = n := by
+    (encList (encSilentOption enc) (List.replicate n none)).length = n := by
   induction n with
   | zero => simp
-  | succ n ih => simp [List.replicate_succ, encList_cons, encOption_none, ih]
+  | succ n ih => simp [List.replicate_succ, encList_cons, encSilentOption_none, ih]
 
 private lemma length_encUGState_eq (L : ℕ) (S : State (Fin L)) :
     (encUGState L S).length =
@@ -171,7 +171,7 @@ private lemma length_encUGState_eq (L : ℕ) (S : State (Fin L)) :
 
 private lemma length_encUGTable_le_mul (L : ℕ) (t : List (Option (Fin L → Fin L))) :
     (encUGTable L t).length ≤ t.length * (2 * (L * (2 * L + 1) + 1) + 1) :=
-  length_encList_le (encOption (encUGFn L)) t fun o _ => optBound_spec L o
+  length_encList_le (encSilentOption (encUGFn L)) t fun o _ => optBound_spec L o
 
 @[local fun_prop]
 private theorem poly_slots (L : ℕ) :
@@ -225,7 +225,7 @@ private theorem poly_get {L : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {s : γ → State (Fin L)} {v : γ → ℕ}
     (hs : ComputableInPolyTime s encIn (encUGState L))
     (hv : ComputableInPolyTime v encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).get (v x)) encIn (encOption (encUGFn L)) := by
+    ComputableInPolyTime (fun x => (s x).get (v x)) encIn (encSilentOption (encUGFn L)) := by
   polytime [State.get]
 
 private theorem scan_eq_elim {α : Type} [DecidableEq α] (labels : List α)
@@ -298,9 +298,9 @@ private def visitGrowth (L : ℕ) (n : ℕ) : ℕ :=
 private lemma length_encUGState_push_le (L : ℕ) (S : State (Fin L)) (w : ℕ) (f : Fin L → Fin L) :
     (encUGState L (push S w f)).length ≤
       (encUGState L S).length + 4 * (2 * (L * (2 * L + 1) + 1) + 1) + 2 * (2 * w + 1) := by
-  have htab := length_encList_set_le (encOption (encUGFn L)) S.table w (some f)
+  have htab := length_encList_set_le (encSilentOption (encUGFn L)) S.table w (some f)
   change (encUGTable L (S.table.set w (some f))).length ≤
-    (encUGTable L S.table).length + 2 * (encOption (encUGFn L) (some f)).length + 1 at htab
+    (encUGTable L S.table).length + 2 * (encSilentOption (encUGFn L) (some f)).length + 1 at htab
   have hopt := optBound_spec L (some f)
   have hst : (encUGVerts (w :: S.stack)).length = 2 * w + 1 + (encUGVerts S.stack).length := by
     simp [encUGVerts, encList_cons, length_delimit, encUnary_apply]
@@ -370,7 +370,7 @@ private theorem poly_settle (L : ℕ) [NeZero L] :
       (by fun_prop)
   have hfreeze : ComputableInPolyTime
       (fun p : Fin L × Option (Fin L → Fin L) => freeze p.1 p.2)
-      (encProd (encFinEnum (Fin L)) (encOption (encUGFn L))) (encOption (encUGFn L)) :=
+      (encProd (encFinEnum (Fin L)) (encSilentOption (encUGFn L))) (encSilentOption (encUGFn L)) :=
     of_finite _
   have htable : ComputableInPolyTime
       (fun S : State (Fin L) => S.comp.foldl
@@ -387,12 +387,12 @@ private theorem poly_settle (L : ℕ) [NeZero L] :
       (growth := fun _ => 2 * (L * (2 * L + 1) + 1) + 1)
       (PolyBounded.const _) fun S t v _ => ?_
     · polytime
-    · have hle := length_encList_set_le (encOption (encUGFn L)) t v
+    · have hle := length_encList_set_le (encSilentOption (encUGFn L)) t v
         (freeze (((List.finRange L).find? S.cand).getD default) (t.getD v none))
       have hopt := optBound_spec L
         (freeze (((List.finRange L).find? S.cand).getD default) (t.getD v none))
-      change (encList (encOption (encUGFn L)) _).length ≤
-        (encList (encOption (encUGFn L)) t).length + (2 * (L * (2 * L + 1) + 1) + 1)
+      change (encList (encSilentOption (encUGFn L)) _).length ≤
+        (encList (encSilentOption (encUGFn L)) t).length + (2 * (L * (2 * L + 1) + 1) + 1)
       omega
   polytime
 
@@ -572,7 +572,7 @@ private theorem poly_checkTable (L : ℕ) [NeZero L] :
       (encProd (encUGTable L) (encUGGraph L)) encBool := by
   have hval : ComputableInPolyTime
       (fun o : Option (Fin L → Fin L) => o.elim default fun f => f default)
-      (encOption (encUGFn L)) (encFinEnum (Fin L)) := of_finite _
+      (encSilentOption (encUGFn L)) (encFinEnum (Fin L)) := of_finite _
   have hchk : ComputableInPolyTime
       (fun r : (Fin L → Fin L) × (Fin L × Fin L) => decide (r.1 r.2.1 = r.2.2))
       (encProd (encUGFn L) (encProd (encFinEnum (Fin L)) (encFinEnum (Fin L)))) encBool :=

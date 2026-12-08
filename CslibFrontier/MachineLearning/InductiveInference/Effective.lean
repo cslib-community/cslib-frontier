@@ -71,10 +71,10 @@ the effective condition adds exactly the uniform enumerability of the telltales.
 The results here are not presented as verified formalizations of [Angluin1980]: its theorem and
 condition numbers, its learner and convergence conventions and its definition of finite thickness
 have not been checked at the source. The forward direction uses pauses, so its hypothesis is a
-learner that succeeds on texts with pauses. For families of nonempty languages, a learner for
-pause-free texts could be made pause-tolerant by repeating the last string; this conversion is not
-formalized. That check and the conversion are tracked in #8452. An original family separating the
-effective from the ineffective condition is in
+learner that succeeds on texts with pauses. A learner for texts without pauses is made
+pause-tolerant by repeating the last string, in the module
+`CslibFrontier.MachineLearning.InductiveInference.Pauses`. The source check is tracked in #8452.
+An original family separating the effective from the ineffective condition is in
 `CslibFrontier.MachineLearning.InductiveInference.Diagonal`; Angluin's own example was not
 checked.
 
@@ -646,9 +646,9 @@ total learner.
 
 Model differences that may separate this from the source: texts may contain pauses and the
 empty language is allowed. The forward direction uses pauses (a string outside `L i` is replaced
-by one), so it assumes a learner that succeeds on texts with pauses. For families of nonempty
-languages, a learner for pause-free texts could be made pause-tolerant by repeating the last
-string; this conversion is not formalized (#8452). -/
+by one), so it assumes a learner that succeeds on texts with pauses. A learner for texts without
+pauses is made pause-tolerant by repeating the last string (module
+`CslibFrontier.MachineLearning.InductiveInference.Pauses`). -/
 theorem effectivelyIdentifiable_iff {L : ℕ → Set α} (hL : UniformlyDecidable L) :
     EffectivelyIdentifiable L ↔ ∃ T : ℕ → Set α, (REPred fun p : ℕ × α => p.2 ∈ T p.1) ∧
       ∀ i, IsTelltale (range L) (L i) (T i) :=

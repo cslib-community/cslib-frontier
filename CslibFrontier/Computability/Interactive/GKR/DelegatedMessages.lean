@@ -41,7 +41,7 @@ namespace LineEquation
 /-- A delegated request. The absence of a payload asks the prover whether it endorses the
 equation. A present payload is one of the subprotocol's ordinary word requests. -/
 def requestWord (q : LineEquation I) (msg : Option (List Bool)) : List Bool :=
-  delimit [false] ++ encProd (encLineEquation I encI) (encOption encBits) (q, msg) ++ [false]
+  delimit [false] ++ encProd (encLineEquation I encI) (encSilentOption encBits) (q, msg) ++ [false]
 
 theorem requestWord_injective : Function.Injective
     (fun x : LineEquation I × Option (List Bool) => requestWord encI x.1 x.2) := by
@@ -77,7 +77,7 @@ theorem requestWord_ne_encNatList (q : LineEquation I) (msg : Option (List Bool)
 open ComputableInPolyTime in
 private theorem requestWord_pt {α : Type} {enc : α ↪ List Bool} {q : α → LineEquation I}
     {msg : α → Option (List Bool)} (hq : ComputableInPolyTime q enc (encLineEquation I encI))
-    (hm : ComputableInPolyTime msg enc (encOption encBits)) :
+    (hm : ComputableInPolyTime msg enc (encSilentOption encBits)) :
     ComputableInPolyTime (fun a => requestWord encI (q a) (msg a)) enc encBits := by
   unfold requestWord
   exact bitsAppend (bitsAppend (const _) (hq.prod hm).encoding_comp) (const [false])

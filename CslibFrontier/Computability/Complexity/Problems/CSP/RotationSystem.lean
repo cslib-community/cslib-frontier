@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Incidence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem
-public import Mathlib.Logic.Equiv.Fin.Rotate
+public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 
 /-!
 # Cyclic argument order in CSP incidence rotations
@@ -27,7 +27,6 @@ embedding reduction or full planar CSP definition.
 ## Main definitions
 
 * `Cslib.Complexity.CSP.incidenceDart`: indexed end of an argument's incidence edge.
-* `Cslib.Complexity.CSP.argumentSuccessor`: next argument in the same ordered scope.
 * `Cslib.Complexity.CSP.RespectsArgumentOrder`: constraint-side cyclic-order compatibility.
 -/
 
@@ -67,25 +66,6 @@ theorem exists_incidenceDart (d : Graph.Dart (incidenceGraph F)) :
   obtain ⟨o, ho⟩ := exists_incidenceEdgeIndex d.1 d.1.isLt
   refine ⟨o, ?_⟩
   exact Prod.ext (Fin.ext ho) rfl
-
-/-- Next position in the same scope, with last-to-first wraparound. -/
-@[expose] def argumentSuccessor (o : F.Occurrence) : F.Occurrence :=
-  ⟨o.1, finRotate _ o.2⟩
-
-omit [DecidableEq V] in
-/-- The next argument belongs to the same constraint position. -/
-@[simp] theorem argumentSuccessor_constraint (o : F.Occurrence) :
-    (argumentSuccessor o).1 = o.1 := rfl
-
-omit [DecidableEq V] in
-/-- The scope's cyclic permutation makes argument succession injective. -/
-theorem argumentSuccessor_injective : Function.Injective (argumentSuccessor (F := F)) := by
-  rintro ⟨i, j⟩ ⟨k, l⟩ h
-  have hi : i = k := congrArg Sigma.fst h
-  subst k
-  have hj : finRotate _ j = finRotate _ l := by
-    exact eq_of_heq (Sigma.mk.inj h).2
-  exact congrArg (Sigma.mk i) ((finRotate _).injective hj)
 
 /-- The cyclic rotation at every constraint follows its ordered argument positions.
 Rotations at variable vertices are governed only by the graph rotation-system contract. -/

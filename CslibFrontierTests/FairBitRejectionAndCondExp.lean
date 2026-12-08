@@ -122,7 +122,7 @@ theorem subset_and_ppt_rejection_checks :
     have hS : S.Nonempty := ⟨1, by decide⟩
     (subsetDyadicSpec 6 id S).toDDGTree.Generates (PMF.uniformOfFinset S hS) ∧
       (subsetDyadicSpec 6 id S).toDDGTree.expectedFlips = 8 ∧
-      IsPPTOn (encProd encUnary encUnary) (encOption encBits)
+      IsPPTOn (encProd encUnary encUnary) (encSilentOption encBits)
         (fun p : ℕ × ℕ => ProbComp.sampleBlockTrials
           ⟨p.1, fun bits => some (bits.take 2)⟩ p.2) := by
   intro S hS

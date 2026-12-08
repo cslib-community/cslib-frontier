@@ -92,7 +92,7 @@ example :
         findHeavyVar x.1.1 x.1.2 (restrictSystem x.2.1.1 x.2.1.2 x.2.2))
       (encProd (encProd encUnary encNat)
         (encProd (encProd encNat encBool) (encList (encList (encList encNat)))))
-      (encOption encNat) ∧
+      (encSilentOption encNat) ∧
     ComputableInPolyTime
       (fun x : CNF ℕ × (List Bool × List Bool) =>
         xorEquation (compileParityRowBounded 3 x.1 x.2.1)

@@ -157,7 +157,7 @@ private theorem subtractSums_eq (p c : ℕ) (t : Fin 3) (acc : List ℕ) (R : Re
 
 /-- The encoding of the arguments of `subElem`. -/
 private abbrev encSubArg : (ℕ × ℕ) × ℕ × Option ℕ ↪ List Bool :=
-  encProd (encProd encNat encNat) (encProd encNat (encOption encNat))
+  encProd (encProd encNat encNat) (encProd encNat (encSilentOption encNat))
 
 /-- The encoding of the parameters, the register and the sums. -/
 private abbrev encSubInput : (ℕ × ℕ) × List ℕ × List ℕ ↪ List Bool :=
@@ -173,7 +173,7 @@ private theorem length_subElem_le (p c v a : ℕ) :
 
 private theorem subElem_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ) × ℕ × Option ℕ => some (subElem q.1 q.2.1 q.2.2)) encSubArg
-      (encOption encNat) fun q => (encSubArg q).length := by
+      (encSilentOption encNat) fun q => (encSubArg q).length := by
   space [subElem, addMod, negMod, mulMod]
 
 private theorem length_encList_mapIdx_le (l : List ℕ) (f : ℕ → ℕ → ℕ) (P : ℕ)

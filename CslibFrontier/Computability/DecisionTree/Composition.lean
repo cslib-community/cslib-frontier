@@ -35,8 +35,9 @@ including empty blocks. No multiplicative lower bound is asserted.
 
 ## Main results
 
-* `Cslib.DecisionTree.eval_seqFin`, `Cslib.DecisionTree.depth_seqFin_le`: the outputs and the
-  depth of a sequence of trees.
+* `Cslib.DecisionTree.eval_seqFin`, `Cslib.DecisionTree.depth_seqFin_le`,
+  `Cslib.DecisionTree.queries_seqFin`: the outputs, the depth and the queries of a sequence of
+  trees.
 * `Cslib.DecisionTree.eval_substitute`: query substitution computes function composition.
 * `Cslib.DecisionTree.weightedCost_substitute`: exact input-dependent composition cost.
 * `Cslib.DecisionTree.weightedDepth_substitute_le`: composition with heterogeneous query costs.
@@ -143,6 +144,29 @@ theorem depth_seqFin_le {k d : ℕ} (t : Fin k → DecisionTree ι β) (ht : ∀
     have := ht 0
     rw [Nat.succ_mul]
     omega
+
+section Queries
+
+variable [DecidableEq ι]
+
+/-- Leaf substitution queries the variables of the first tree and those of the selected
+continuation. -/
+theorem queries_bind (t : DecisionTree ι β) (k : β → DecisionTree ι γ) (x : ι → Bool) :
+    (t.bind k).queries x = t.queries x ∪ (k (t.eval x)).queries x := by
+  induction t with
+  | leaf => simp
+  | node i _ _ ihl ihr => cases h : x i <;> simp [h, ihl, ihr, Finset.insert_union]
+
+/-- Running trees in sequence queries the variables that the trees query. -/
+theorem queries_seqFin {k : ℕ} (t : Fin k → DecisionTree ι β) (x : ι → Bool) :
+    (seqFin t).queries x = Finset.univ.biUnion fun j => (t j).queries x := by
+  induction k with
+  | zero => simp [seqFin]
+  | succ k ih =>
+    ext i
+    simp [seqFin, queries_bind, ih, Fin.exists_fin_succ]
+
+end Queries
 
 /-- Replace a query of `i` by the Boolean subroutine `s i`, then follow its answer.
 Every occurrence is replaced independently; answers are not memoized. -/

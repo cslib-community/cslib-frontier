@@ -95,7 +95,7 @@ private def rankWeight : Query (ℕ × ℕ) → ℕ :=
 /-- The subdivision kernel accepts the native retained-rank source weight as its return
 routine. This example uses a one-bit seed and a constant code-bit routine. -/
 example :
-    let enc := encCallback (encProd encNat encNat) (encOption encBool)
+    let enc := encCallback (encProd encNat encNat) (encSilentOption encBool)
     ComputableInSpace
       (callback readFirst (fun _ : Query (ℕ × ℕ) => none) rankWeight
         (fun t => t.getD false)).next
@@ -108,11 +108,11 @@ example :
       (fst encNat encNat) (snd encNat encNat) (budget_const 1)
       (BigOLe.const 1 _) (budget_const false)
   have ha := budget_optionGetD false
-    (budget_id (enc := encOption encBool) (.refl _))
+    (budget_id (enc := encSilentOption encBool) (.refl _))
   have hnext := budget_optionSome (budget_optionGetD false
-    (snd (encOption encBool) (encOption encBool)))
-  have hhalt := budget_optionIsSome (budget_id (enc := encOption encBool) (.refl _))
-  exact (callback_parts_inSpace encCtx (encOption encBool) readFirst
+    (snd (encSilentOption encBool) (encSilentOption encBool)))
+  have hhalt := budget_optionIsSome (budget_id (enc := encSilentOption encBool) (.refl _))
+  exact (callback_parts_inSpace encCtx (encSilentOption encBool) readFirst
     (fun _ => none) rankWeight (fun t => t.getD false)
     (budget_const none) hw ha (budget_const 0) hnext hhalt).2.1
 

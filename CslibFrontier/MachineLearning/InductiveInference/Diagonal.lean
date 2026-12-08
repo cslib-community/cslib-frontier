@@ -7,7 +7,7 @@ Authors: Matthew Doty, Alexandre Rademaker
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.InductiveInference.Effective
+public import CslibFrontier.MachineLearning.InductiveInference.Pauses
 import CslibFrontier.Foundations.Computability.ComputablePred
 
 /-!
@@ -17,8 +17,8 @@ A uniformly decidable family on `ℕ × ℕ`. Each of its languages has a finite
 uniformly r.e. family of telltales exists. The telltale condition of `identifiable_iff` thus
 holds without the effectivity Angluin's condition adds [Angluin1980]. The family is identifiable
 in the limit, but its telltales cannot be enumerated uniformly in the index. By
-`effectivelyIdentifiable_iff`, no partial computable learner identifies it by indices, on the
-texts with pauses of this library's model.
+`effectivelyIdentifiable_iff`, no partial computable learner identifies it by indices, whether
+on the texts with pauses of this library's model or only on texts without pauses.
 
 The family is an original diagonal construction, not the example of [Angluin1980], which was not
 consulted. Column `e`, the strings `(e, x)`, defeats the `e`-th r.e. relation `W` on
@@ -392,12 +392,18 @@ theorem not_exists_rePred_isTelltale_diagonalFamily :
 
 /-- No partial computable learner identifies `diagonalFamily` by indices: by
 `effectivelyIdentifiable_iff`, it would have uniformly r.e. telltales. Its range is still
-identifiable by a noncomputable learner (`identifiable_range_diagonalFamily`).
-
-Texts here may contain pauses, so this rules out learners that succeed on such texts. A learner
-required to succeed only on pause-free texts is not covered (#8452). -/
+identifiable by a noncomputable learner (`identifiable_range_diagonalFamily`). Texts here may
+contain pauses. -/
 theorem not_effectivelyIdentifiable_diagonalFamily : ¬EffectivelyIdentifiable diagonalFamily :=
   fun h ↦ not_exists_rePred_isTelltale_diagonalFamily <|
     (effectivelyIdentifiable_iff uniformlyDecidable_diagonalFamily).mp h
+
+/-- No partial computable learner identifies `diagonalFamily` by indices even on texts without
+pauses, since such a learner would give one for all texts. This strengthens
+`not_effectivelyIdentifiable_diagonalFamily`. -/
+theorem not_effectivelyIdentifiableWithoutPauses_diagonalFamily :
+    ¬EffectivelyIdentifiableWithoutPauses diagonalFamily :=
+  fun h ↦ not_effectivelyIdentifiable_diagonalFamily <|
+    h.effectivelyIdentifiable
 
 end Cslib.MachineLearning.InductiveInference
