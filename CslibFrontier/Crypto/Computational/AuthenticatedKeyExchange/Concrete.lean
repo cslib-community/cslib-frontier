@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1177,13 +1178,9 @@ theorem staticAdvantage_singleDeliver_predictableKey_fresh_eq (P : Protocol) (n 
     predict_step_key_length P n user msg msgOut user k₀ hstep
   have h0 := eval_predictable_real P n user user msg msgOut k₀ huser hmsg hstep
   have h1 := eval_predictable_ideal_fresh P n pf user msg msgOut k₀ huser hmsg hstep hfresh
-  have hsucc0 : Game.succProbability (ProbComp.eval (P.run none adv n)) = 1 := by
-    rw [h0]; simp [Game.succProbability]
-  have hsucc1 : Game.succProbability (ProbComp.eval (P.run (some { partner := pf n }) adv n)) =
-      (2 ^ P.keyLength n : ℝ≥0)⁻¹ := by
-    rw [h1, Game.succProbability, eval_fresh_eq_inv_pow hk₀]
-    rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
-  rw [Protocol.staticAdvantage, Game.advantage, NNReal.nnDist_eq, hsucc0, hsucc1]
+  rw [Protocol.staticAdvantage, Game.advantage, NNReal.nnDist_eq, Game.succProbability,
+    Game.succProbability, h0, h1, eval_fresh_eq_inv_pow hk₀]
+  ennreal_to_nnreal [PMF.pure_apply_self]
   have hinv_le : (2 ^ P.keyLength n : ℝ≥0)⁻¹ ≤ 1 := by
     have hpow : (1 : ℝ≥0) ≤ 2 ^ P.keyLength n := one_le_pow₀ (by norm_num)
     exact inv_le_one_of_one_le₀ hpow

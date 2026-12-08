@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -269,9 +270,8 @@ theorem falsePositiveCount_add_one_mul_pieceSize_le {κ : ℝ} (wAB wBC wAC : Fi
     ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) * (pieceSize D g : ℝ)
       ≤ (2 * falsePositiveConst + 2) * (κ * (n : ℝ) ^ 3 * Real.log n / (g : ℝ)) := by
   have hsqrt : 4 ≤ Real.sqrt (D : ℝ) := Real.four_le_sqrt_natCast hD
-  have hn : (16 : ℝ) ≤ n := by exact_mod_cast hD.trans hDn
-  have hlog : 1 ≤ Real.log n :=
-    (Real.le_log_iff_exp_le (by linarith)).2 (Real.exp_one_lt_three.le.trans (by linarith))
+  have hlog : 1 ≤ Real.log n := (Real.le_log_iff_exp_le (by cast_linarith)).2
+    (Real.exp_one_lt_three.le.trans (by cast_linarith))
   set B := κ * (n : ℝ) ^ 3 * Real.log n
   -- The two terms: `F(p) √D = O(B)` by the bound on `F(p)`, and `√D ≤ n ≤ n³ ≤ B`.
   have hfalse : (falsePositiveCount wAB wBC wAC p : ℝ) * Real.sqrt D ≤
@@ -279,10 +279,8 @@ theorem falsePositiveCount_add_one_mul_pieceSize_le {κ : ℝ} (wAB wBC wAC : Fi
     have hF := falsePositiveCount_le_const_mul hD hDn hκ wAB wBC wAC hT hp
     rwa [← mul_div_assoc, le_div_iff₀ (by linarith)] at hF
   have hone : Real.sqrt D ≤ B :=
-    calc Real.sqrt D ≤ D :=
-          Real.sqrt_le_self_iff.mpr (Or.inr (by exact_mod_cast (by omega : 1 ≤ D)))
-      _ ≤ n := by exact_mod_cast hDn
-      _ ≤ (n : ℝ) ^ 3 := le_self_pow₀ (by linarith) (by norm_num)
+    calc Real.sqrt D ≤ n := Real.sqrt_le_iff.mpr ⟨by positivity, by cast_nlinarith⟩
+      _ ≤ (n : ℝ) ^ 3 := le_self_pow₀ (by cast_linarith) (by norm_num)
       _ ≤ κ * (n : ℝ) ^ 3 := le_mul_of_one_le_left (by positivity) hκ
       _ ≤ B := le_mul_of_one_le_right (by positivity) hlog
   calc ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) * (pieceSize D g : ℝ)

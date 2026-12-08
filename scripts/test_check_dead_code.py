@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import pathlib
+import random
 import re
 import subprocess
 import sys
@@ -424,13 +425,105 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].name, "Foo.Bar.orphan")
 
-    def test_test_files_do_not_flag_private_declarations(self) -> None:
+    def test_test_files_flag_orphaned_private_def_and_abbrev_only(self) -> None:
         body = (
             "private def witness : Nat := 42\n"
-            "private theorem test_case : 1 + 1 = 2 := rfl\n"
+            "private noncomputable abbrev alias := Nat\n"
+            "private def usedHelper : Nat := 7\n"
+            "private theorem test_case : usedHelper = 7 := rfl\n"
+            "private lemma test_lemma : 1 + 1 = 2 := rfl\n"
         )
-        self.assertEqual(self.check(body, rel="CslibFrontierTests/Sample.lean"), [])
-        self.assertEqual(self.check(body, rel="CslibFrontierKiCadTests/Sample.lean"), [])
+        for rel in ("CslibFrontierTests/Sample.lean", "CslibFrontierKiCadTests/Sample.lean"):
+            found = self.check(body, rel=rel)
+            self.assertEqual([(f.kind, f.name) for f in found], [("private", "witness"), ("private", "alias")])
+            self.assertIn("turn a witness into `example`", found[0].detail)
+
+    def test_test_file_private_def_exemptions(self) -> None:
+        body = (
+            "private def unitCheck : Unit := ()\n"
+            "private def unitWithBinders (n : Nat) : Unit := by exact ()\n"
+            "private def punitCheck : PUnit := PUnit.unit\n"
+            "private def rootUnitCheck : _root_.Unit := ()\n"
+            "@[simp] private def attrDef : Nat := 1\n"
+            "-- shake: keep\n"
+            "private def keptAbove : Nat := 2\n"
+            "private def keptInline : Nat := 3 -- shake: keep\n"
+            "structure Bundled where\n"
+            "  val : Nat\n"
+            "/-- Concrete non-vacuity witness for `Bundled`. -/\n"
+            "private def sampleBundled : Bundled where\n"
+            "  val := 1\n"
+            "open Nat in\n"
+            "/-- Prefixed concrete witness for `Bundled`. -/\n"
+            "private def prefixedWitness : Bundled where\n"
+            "  val := 1\n"
+            "set_option linter.unusedVariables false in\n"
+            "/-- Prefixed witness with intervening line comment. -/\n"
+            "-- ordinary comment between docstring and decl\n"
+            "private noncomputable def prefixedWithNote : Bundled where\n"
+            "  val := 1\n"
+            "-- shake: keep\n"
+            "/-- Kept via pragma directly above docstring. -/\n"
+            "private def keptAboveDoc : Bundled := ⟨1⟩\n"
+            "-- Non-exempt cases that MUST still be flagged:\n"
+            "private abbrev unitAbbrev : Unit := ()\n"
+            "private def envOfUnit : List Unit := [()]\n"
+            "private def fnFromUnit : Unit → Nat := fun _ => 0\n"
+            "private def undocWhere : Bundled where\n"
+            "  val := 2\n"
+            "open Nat in\n"
+            "private def prefixedUndocWhere : Bundled where\n"
+            "  val := 3\n"
+            "/-- Documented parameterized helper is NOT a ground witness. -/\n"
+            "private def paramWhere (k : Nat) : Bundled where\n"
+            "  val := k\n"
+            "def prevCmd : Nat := 0 -- shake: keep\n"
+            "private def notKeptByPrevTrailing : Nat := 4\n"
+            "-- shake: keep\n"
+            "\n"
+            "private def notKeptAcrossBlankLine : Nat := 5\n"
+        )
+        found = self.check(body, rel="CslibFrontierTests/Exemptions.lean")
+        self.assertEqual(
+            [f.name for f in found],
+            [
+                "unitAbbrev",
+                "envOfUnit",
+                "fnFromUnit",
+                "undocWhere",
+                "prefixedUndocWhere",
+                "paramWhere",
+                "notKeptByPrevTrailing",
+                "notKeptAcrossBlankLine",
+            ],
+        )
+
+    def test_live_test_files_unit_and_witness_have_no_false_positives(self) -> None:
+        for rel in (
+            "CslibFrontierTests/SpaceTactic.lean",
+            "CslibFrontierTests/DataStructure/SplayTree/Geometry/MarkerBundles.lean",
+        ):
+            text = (cdc.ROOT / rel).read_text(encoding="utf-8")
+            self.assertEqual(cdc.orphaned_private_decls(text, rel), [], msg=rel)
+
+    def test_internal_bang_question_and_guillemet_ref_index_parity(self) -> None:
+        body = (
+            "private def foo : Nat := 1\n"
+            "private def bar : Nat := 2\n"
+            "private def baz : Nat := 3\n"
+            "private def qux : Nat := 4\n"
+            "private def «escaped space» : Nat := 5\n"
+            "private def «plainEsc» : Nat := 6\n"
+            "private def «dot.name» : Nat := 7\n"
+            "private def deadNum : Nat := 8\n"
+            "private def deadBang : Nat := 9\n"
+            "def uses : Nat :=\n"
+            "  !foo + other!bar + other?baz + a!qux!qux +\n"
+            "  «escaped space» + plainEsc + «dot.name» +\n"
+            "  0deadNum + deadBang!\n"
+        )
+        found = self.check(body)
+        self.assertEqual([f.name for f in found], ["deadNum", "deadBang"])
 
 
 class UnusedTacticImportTests(unittest.TestCase):
@@ -865,12 +958,6 @@ class UnusedTacticImportTests(unittest.TestCase):
                 "theorem t : True := trivial\n",
             ),
             (
-                "dup_shake_keep",
-                "module\nimport Mathlib.Tactic.Ring\n"
-                "import Mathlib.Tactic.Ring -- shake: keep\n"
-                "theorem t : True := trivial\n",
-            ),
-            (
                 "multi_pragma_keep_all",
                 "module -- shake: keep-downstream, shake: keep-all\n"
                 "import Mathlib.Tactic.Ring\ntheorem t : True := trivial\n",
@@ -879,6 +966,18 @@ class UnusedTacticImportTests(unittest.TestCase):
         for label, text in clean_cases:
             with self.subTest(clean=label):
                 self.assertEqual(self.check(text), [])
+        # Duplicate tactic import where the second line carries `-- shake: keep`:
+        # `unused_tactic_imports` stays silent (no `"import"`), while `duplicate_imports`
+        # still flags the exact duplicate on line 3.
+        dup_keep = (
+            "module\nimport Mathlib.Tactic.Ring\n"
+            "import Mathlib.Tactic.Ring -- shake: keep\n"
+            "theorem t : True := trivial\n"
+        )
+        self.assertEqual(
+            [(f.line, f.kind, f.name) for f in self.check(dup_keep)],
+            [(3, "duplicate_import", "Mathlib.Tactic.Ring")],
+        )
 
 
 class ImportAllTests(unittest.TestCase):
@@ -1507,7 +1606,6 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
             ("meta_import", "module\nmeta import CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
             ("import_all", "module\nimport all CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
             ("shake_keep", "module\nimport CslibFrontier.Leaf -- shake: keep\n\ntheorem t : True := trivial\n"),
-            ("shake_keep_dup", "module\nimport CslibFrontier.Leaf\nimport CslibFrontier.Leaf -- shake: keep\n\ntheorem t : True := trivial\n"),
             ("shake_keep_all", "module -- shake: keep-all\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
             ("hub_file", "module\nimport CslibFrontier.Leaf\nimport CslibFrontier.Init\n"),
             ("non_module_importer", "import CslibFrontier.Leaf\n\nexample : True := trivial\n"),
@@ -1541,6 +1639,20 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
                 rel = f"CslibFrontier/Skip_{label}.lean"
                 self.write(rel, text)
                 self.assertEqual(self.scan(rel), [])
+
+        # Duplicate pure import where the second line carries `-- shake: keep`:
+        # `unused_pure_lemma_imports` skips it (no `pure_import`), while `duplicate_imports`
+        # still flags the exact duplicate on line 3.
+        dup_keep_rel = "CslibFrontier/Skip_shake_keep_dup.lean"
+        self.write(
+            dup_keep_rel,
+            "module\nimport CslibFrontier.Leaf\nimport CslibFrontier.Leaf -- shake: keep\n\n"
+            "theorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [(f.line, f.kind, f.name) for f in self.scan(dup_keep_rel)],
+            [(3, "duplicate_import", "CslibFrontier.Leaf")],
+        )
 
         # Importer itself imported via `import all` exposes its private imports -> exempted.
         self.write(
@@ -1677,15 +1789,16 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
         )
         self.assertEqual(self.scan("CslibFrontier/ChainUnused.lean"), [])
 
-        # Duplicate plain import reported once.
+        # Duplicate plain import: `pure_import` reported once (line 3), plus exact
+        # `duplicate_import` reported on line 4.
         self.write(
             "CslibFrontier/Dup.lean",
             "module\nimport Mathlib.Shared\nimport CslibFrontier.M1\nimport CslibFrontier.M1\n\n"
             "theorem t : True := trivial\n",
         )
         self.assertEqual(
-            [(f.line, f.name) for f in self.scan("CslibFrontier/Dup.lean")],
-            [(3, "CslibFrontier.M1")],
+            [(f.line, f.kind, f.name) for f in self.scan("CslibFrontier/Dup.lean")],
+            [(3, "pure_import", "CslibFrontier.M1"), (4, "duplicate_import", "CslibFrontier.M1")],
         )
 
         # Flagged unused tactic import does not count toward covering a pure-lemma import.
@@ -2920,6 +3033,713 @@ class PublicPureLemmaImportTests(unittest.TestCase):
         rep_code, rep_out, _ = run_main("--pure-imports", "--report")
         self.assertEqual(rep_code, 0)
         self.assertIn("1 unused pure-lemma import(s), 2 public pure-lemma import(s).", rep_out)
+
+
+class DuplicateImportTests(unittest.TestCase):
+    def check(self, text: str, rel: str = "CslibFrontier/Demo.lean") -> list[cdc.Finding]:
+        return cdc.scan_text(text, rel)
+
+    def test_preserves_valid_lean4_incomparable_and_cross_phase_pairs(self) -> None:
+        valid_cases = [
+            (
+                "public_and_import_all",
+                "module\npublic import CslibFrontier.Core\nimport all CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "import_all_then_public",
+                "module\nimport all CslibFrontier.Core\npublic import CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "public_meta_and_meta_import_all",
+                "module\npublic meta import CslibFrontier.Core\nmeta import all CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "import_and_meta_import",
+                "module\nimport CslibFrontier.Core\nmeta import CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "public_import_and_meta_import",
+                "module\npublic import CslibFrontier.Core\nmeta import CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "public_import_and_public_meta_import",
+                "module\npublic import CslibFrontier.Core\npublic meta import CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "import_all_and_meta_import_all",
+                "module\nimport all CslibFrontier.Core\nmeta import all CslibFrontier.Core\n\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "public_and_all_and_meta_triple",
+                "module\npublic import CslibFrontier.Core\nimport all CslibFrontier.Core\n"
+                "meta import CslibFrontier.Core\n\ntheorem t : True := trivial\n",
+            ),
+        ]
+        for label, text in valid_cases:
+            with self.subTest(label=label):
+                self.assertEqual(self.check(text), [])
+
+    def test_flags_exact_and_same_phase_subsumed_duplicates(self) -> None:
+        cases = [
+            (
+                "exact_plain",
+                "module\nimport CslibFrontier.A\nimport CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "duplicate `import CslibFrontier.A` (already imported on line 2",
+            ),
+            (
+                "exact_public",
+                "module\npublic import CslibFrontier.A\npublic import CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "duplicate `public import CslibFrontier.A` (already imported on line 2",
+            ),
+            (
+                "exact_private_and_plain",
+                "module\nprivate import CslibFrontier.A\nimport CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "duplicate `import CslibFrontier.A` (already imported on line 2",
+            ),
+            (
+                "exact_meta",
+                "module\nmeta import CslibFrontier.A\nmeta import CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "duplicate `meta import CslibFrontier.A` (already imported on line 2",
+            ),
+            (
+                "public_subsumes_plain_after",
+                "module\npublic import CslibFrontier.A\nimport CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "redundant `import CslibFrontier.A` is subsumed by `public import CslibFrontier.A` on line 2",
+            ),
+            (
+                "public_subsumes_plain_before",
+                "module\nimport CslibFrontier.A\npublic import CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(2, "duplicate_import", "CslibFrontier.A")],
+                "redundant `import CslibFrontier.A` is subsumed by `public import CslibFrontier.A` on line 3",
+            ),
+            (
+                "import_all_subsumes_plain_before",
+                "module\nimport CslibFrontier.A\nimport all CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(2, "duplicate_import", "CslibFrontier.A")],
+                "redundant `import CslibFrontier.A` is subsumed by `import all CslibFrontier.A` on line 3",
+            ),
+            (
+                "import_all_subsumes_plain_after",
+                "module\nimport all CslibFrontier.A\nimport CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "redundant `import CslibFrontier.A` is subsumed by `import all CslibFrontier.A` on line 2",
+            ),
+            (
+                "public_meta_subsumes_meta",
+                "module\nmeta import CslibFrontier.A\npublic meta import CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(2, "duplicate_import", "CslibFrontier.A")],
+                "redundant `meta import CslibFrontier.A` is subsumed by `public meta import CslibFrontier.A` on line 3",
+            ),
+            (
+                "meta_all_subsumes_meta",
+                "module\nmeta import all CslibFrontier.A\nmeta import CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(3, "duplicate_import", "CslibFrontier.A")],
+                "redundant `meta import CslibFrontier.A` is subsumed by `meta import all CslibFrontier.A` on line 2",
+            ),
+            (
+                "line_wrapped_subsumed",
+                "module\npublic import\n  CslibFrontier.A\nimport CslibFrontier.A\n\ntheorem t : True := trivial\n",
+                [(4, "duplicate_import", "CslibFrontier.A")],
+                "subsumed by `public import CslibFrontier.A` on line 2",
+            ),
+        ]
+        for label, text, expected, snippet in cases:
+            with self.subTest(label=label):
+                found = self.check(text)
+                self.assertEqual([(f.line, f.kind, f.name) for f in found], expected)
+                self.assertIn(snippet, found[0].detail)
+
+    def test_format_summary_includes_duplicate_import_count_only_when_nonzero(self) -> None:
+        clean_summary = cdc.format_summary([], 5)
+        self.assertEqual(
+            clean_summary,
+            "Scanned 5 file(s): 0 orphaned private declaration(s), 0 unused tactic import(s).",
+        )
+        dup_finding = cdc.Finding("CslibFrontier/A.lean", 3, "duplicate_import", "M", "dup")
+        dup_summary = cdc.format_summary([dup_finding], 5)
+        self.assertIn(
+            "0 orphaned private declaration(s), 0 unused tactic import(s), 1 duplicate/subsumed import(s).",
+            dup_summary,
+        )
+
+
+class LineWrappedHeaderAndOverlapTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_line_wrapped_and_private_imports_parsed_completely(self) -> None:
+        self.write(
+            "CslibFrontier/Base.lean",
+            "module\npublic section\nnamespace Demo\ndef x : Nat := 1\nend Demo\n",
+        )
+        # Wrapped `public import` inside a pure-lemma module must NOT truncate classification.
+        self.write(
+            "CslibFrontier/WrappedPure.lean",
+            "module\n"
+            "public import\n"
+            "  CslibFrontier.Base\n"
+            "private import Mathlib.Data.Nat.Basic\n\n"
+            "public section\n"
+            "theorem wrapped_lem : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/UnusedLeaf.lean",
+            "module\npublic import CslibFrontier.Base\npublic section\ntheorem unused_lem : True := trivial\n",
+        )
+        # Client with line-wrapped `public import` followed by `private import` and unused pure import.
+        self.write(
+            "CslibFrontier/Client.lean",
+            "module\n"
+            "public import\n"
+            "  CslibFrontier.Base\n"
+            "public import\n"
+            "  CslibFrontier.WrappedPure\n"
+            "private import CslibFrontier.UnusedLeaf\n\n"
+            "theorem t : True := wrapped_lem\n",
+        )
+        # Line-wrapped import-only hub must still be recognized as a hub (0 findings).
+        self.write(
+            "CslibFrontier/WrappedHub.lean",
+            "module\npublic import\n  CslibFrontier.WrappedPure\n",
+        )
+        # Both `module\nprelude` and `prelude\nmodule` must be rejected by `_iter_header_imports`.
+        self.assertEqual(cdc._iter_header_imports("module\nprelude\npublic import Foo\n")[0], False)
+        self.assertEqual(cdc._iter_header_imports("prelude\nmodule\npublic import Foo\n")[0], False)
+
+        idx = cdc.ModuleIndex(self.root)
+        wp = idx.pure_lemma_info("CslibFrontier.WrappedPure")
+        self.assertIsNotNone(wp)
+        assert wp is not None
+        self.assertEqual(wp.pub_imports, ("CslibFrontier.Base",))
+
+        found = cdc.scan_tree(
+            self.root,
+            ["CslibFrontier/Client.lean", "CslibFrontier/WrappedHub.lean"],
+            parallel=False,
+            check_private=False,
+            check_imports=False,
+            check_pure_imports=True,
+            module_index=idx,
+        )
+        self.assertEqual(
+            [(f.path, f.kind, f.name) for f in found],
+            [
+                ("CslibFrontier/Client.lean", "public_pure_import", "CslibFrontier.WrappedPure"),
+                ("CslibFrontier/Client.lean", "pure_import", "CslibFrontier.UnusedLeaf"),
+            ],
+        )
+
+    def test_parse_header_stops_before_doc_comments_matching_select_guide(self) -> None:
+        # Doc comments (`/-!`, `/--` excluding `/---`) begin the body; they must NOT be skipped
+        # when checking for `prelude` or computing `body_off`.
+        self.assertEqual(cdc._parse_header("/-! Doc -/\nprelude\n"), (False, False, [], 0))
+        self.assertEqual(cdc._parse_header("module\n/-! Doc -/\nprelude\n"), (True, False, [], 6))
+        self.assertEqual(cdc._parse_header("module\n/-- Doc -/\nprelude\n"), (True, False, [], 6))
+        # Ordinary block comments (`/- ... -/`) and `/---` dividers ARE header comments.
+        is_mod, has_pre, imps, body_off = cdc._parse_header("module\n/--- divider ---/\nprelude\n")  # type: ignore[misc]
+        self.assertEqual((is_mod, has_pre, imps), (True, True, []))
+        self.assertEqual(body_off, len("module\n/--- divider ---/\nprelude"))
+        is_mod2, has_pre2, imps2, _ = cdc._parse_header("module\n/- note -/\nprelude\n")  # type: ignore[misc]
+        self.assertEqual((is_mod2, has_pre2, imps2), (True, True, []))
+
+    def test_find_matched_pure_refs_nested_and_differential_fuzz_parity(self) -> None:
+        cands = {
+            "CslibFrontier.M0": cdc.PureLemmaInfo(("lem0",), (), frozenset()),
+            "CslibFrontier.A": cdc.PureLemmaInfo(("lemA",), (), frozenset()),
+            "CslibFrontier.A.B": cdc.PureLemmaInfo(("lemAB",), (), frozenset()),
+            "CslibFrontier.B": cdc.PureLemmaInfo(("lemB",), (), frozenset()),
+            "CslibFrontier.Rényi": cdc.PureLemmaInfo(("r_lem!", "q_lem?"), (), frozenset()),
+        }
+
+        def exact_ref_matches(body: str) -> set[str]:
+            hit: set[str] = set()
+            for mod, info in cands.items():
+                alts = "|".join(re.escape(n) for n in (*info.short_names, mod))
+                pat = re.compile(
+                    rf"(?<![{cdc._ADVISORY_ID_LOOKBEHIND}])(?:{alts})(?![{cdc._ADVISORY_ID_REST}])"
+                )
+                if pat.search(body):
+                    hit.add(mod)
+            return hit
+
+        targeted = [
+            "CslibFrontier.Foo.CslibFrontier.M0",
+            "CslibFrontier.CslibFrontier.M0",
+            "CslibFrontier.A!CslibFrontier.B",
+            "CslibFrontier.A?CslibFrontier.B",
+            "CslibFrontier.A.foo!CslibFrontier.B",
+            "CslibFrontier.A.B!tail",
+            "foo!CslibFrontier.A.B",
+            "myCslibFrontier.M0",
+            "CslibFrontier.A.CslibFrontier.A.B",
+            "x!lem0 y?r_lem! z!q_lem? CslibFrontier.Rényi.extra",
+            "CslibFrontier." * 40 + "M0",
+        ]
+        for snippet in targeted:
+            with self.subTest(snippet=snippet):
+                self.assertEqual(
+                    cdc._find_matched_pure_refs(snippet, cands),
+                    exact_ref_matches(snippet),
+                )
+
+        # Randomized differential fuzz against the exact reference regex (3,000 trials).
+        rng = random.Random(20261208)
+        atoms = [
+            "CslibFrontier",
+            "M0",
+            "A",
+            "B",
+            "Foo",
+            "Rényi",
+            "lem0",
+            "lemA",
+            "lemB",
+            "r_lem!",
+            "q_lem?",
+            "x",
+            "my",
+            "0",
+        ]
+        seps = [".", "!", "?", " ", "\n", "(", ")", "'", "_"]
+        for _ in range(3000):
+            pieces: list[str] = []
+            for _ in range(rng.randint(2, 10)):
+                pieces.append(rng.choice(atoms))
+                pieces.append(rng.choice(seps))
+            body = "".join(pieces)
+            got = cdc._find_matched_pure_refs(body, cands)
+            exp = exact_ref_matches(body)
+            self.assertEqual(got, exp, msg=f"mismatch on {body!r}")
+
+    def test_duplicate_import_overlap_in_pure_imports(self) -> None:
+        self.write(
+            "CslibFrontier/PureWithDep.lean",
+            "module\npublic import Mathlib.OnlyHere\npublic section\n"
+            "namespace PrivOnly\nprivate theorem secret : True := trivial\nend PrivOnly\n"
+            "theorem pure_lem : True := trivial\n",
+        )
+        # `public import PureWithDep` + plain `import PureWithDep` where `PureWithDep` is unused:
+        # `kept_fixed` retains `PureWithDep` via `public import`, so plain `import` IS covered and flagged.
+        self.write(
+            "CslibFrontier/OverlapUnused.lean",
+            "module\npublic import CslibFrontier.PureWithDep\nimport CslibFrontier.PureWithDep\n\n"
+            "open PrivOnly\ntheorem t : True := trivial\n",
+        )
+        # Same overlap with `import all` + plain `import`.
+        self.write(
+            "CslibFrontier/OverlapAll.lean",
+            "module\nimport all CslibFrontier.PureWithDep\nimport CslibFrontier.PureWithDep\n\n"
+            "theorem t : True := trivial\n",
+        )
+        # `public import PureWithDep` + `import PureWithDep` where `pure_lem` IS used in a proof
+        # and `Mathlib.OnlyHere` is covered by another `public import`: `public_pure_lemma_imports`
+        # advises removing (NOT demoting to plain `import`, which would create a duplicate).
+        self.write(
+            "CslibFrontier/OverlapProofOnly.lean",
+            "module\npublic import Mathlib.OnlyHere\npublic import CslibFrontier.PureWithDep\n"
+            "import CslibFrontier.PureWithDep\n\ntheorem t : True := pure_lem\n",
+        )
+        idx = cdc.ModuleIndex(self.root)
+        unused_found = cdc.unused_pure_lemma_imports(
+            (self.root / "CslibFrontier/OverlapUnused.lean").read_text(),
+            "CslibFrontier/OverlapUnused.lean",
+            idx,
+        )
+        self.assertEqual([(f.line, f.name) for f in unused_found], [(3, "CslibFrontier.PureWithDep")])
+
+        all_found = cdc.unused_pure_lemma_imports(
+            (self.root / "CslibFrontier/OverlapAll.lean").read_text(),
+            "CslibFrontier/OverlapAll.lean",
+            idx,
+        )
+        self.assertEqual([(f.line, f.name) for f in all_found], [(3, "CslibFrontier.PureWithDep")])
+
+        pub_found = cdc.public_pure_lemma_imports(
+            (self.root / "CslibFrontier/OverlapProofOnly.lean").read_text(),
+            "CslibFrontier/OverlapProofOnly.lean",
+            idx,
+        )
+        self.assertEqual([(f.line, f.name) for f in pub_found], [(3, "CslibFrontier.PureWithDep")])
+        self.assertIn("a private import already exists", pub_found[0].detail)
+        self.assertNotIn("demote to plain `import`", pub_found[0].detail)
+
+
+class GitBatchRefAndRenameTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "diff.renames", "true")
+
+    def git(self, *args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=self.root, env=self.env, text=True)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cdc.main(list(argv), root=self.root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_read_git_batch_unicode_crlf_empty_missing_and_non_blob(self) -> None:
+        self.write("CslibFrontier/Unicode.lean", "module\n-- ℕ ≤ → «quoted»\ndef x : ℕ := 0\n")
+        self.write("CslibFrontier/Empty.lean", "")
+        (self.root / "CslibFrontier/CrLf.lean").write_bytes(b"module\r\ndef a := 1\r\n")
+        self.write("CslibFrontier/Space Name.lean", "module\ndef s := 2\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "init")
+        head = self.git("rev-parse", "HEAD").strip()
+
+        self.assertEqual(cdc._read_git_batch(self.root, []), [])
+        specs = [
+            f"{head}:CslibFrontier/Unicode.lean",
+            f"{head}:CslibFrontier/Empty.lean",
+            f"{head}:CslibFrontier/CrLf.lean",
+            f"{head}:CslibFrontier/Space Name.lean",
+            f"{head}:CslibFrontier/DoesNotExist.lean",
+            f"{head}:CslibFrontier",  # tree object -> None
+            head,  # commit object -> None
+            f"{head}:bad\nspec",  # invalid spec with newline -> None
+        ]
+        res = cdc._read_git_batch(self.root, specs)
+        self.assertEqual(res[0], "module\n-- ℕ ≤ → «quoted»\ndef x : ℕ := 0\n")
+        self.assertEqual(res[1], "")
+        self.assertEqual(res[2], "module\ndef a := 1\n")
+        self.assertEqual(res[3], "module\ndef s := 2\n")
+        self.assertIsNone(res[4])
+        self.assertIsNone(res[5])
+        self.assertIsNone(res[6])
+        self.assertIsNone(res[7])
+
+    def test_find_import_all_targets_at_ref_batches_without_git_show(self) -> None:
+        self.write("RootFile.lean", "module\nimport all CslibFrontier.RootTarget\n")
+        self.write("CslibFrontier/ClientA.lean", "module\nimport all CslibFrontier.TargetA\n")
+        self.write("CslibFrontierTests/ClientB.lean", "module\nimport all CslibFrontier.TargetB\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "init")
+        head = self.git("rev-parse", "HEAD").strip()
+
+        orig_git = cdc.ccf.git
+        git_cmds: list[tuple[str, ...]] = []
+
+        def spy_git(root: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
+            git_cmds.append(args)
+            return orig_git(root, *args)
+
+        with mock.patch.object(cdc.ccf, "git", side_effect=spy_git):
+            found = cdc._find_import_all_targets_at_ref(self.root, head, None, advisory=False)
+            found_adv = cdc._find_import_all_targets_at_ref(self.root, head, None, advisory=True)
+        expected = {"CslibFrontier.RootTarget", "CslibFrontier.TargetA", "CslibFrontier.TargetB"}
+        self.assertEqual(found, expected)
+        self.assertEqual(found_adv, expected)
+        # Must NOT spawn per-file `git show` subprocesses!
+        self.assertFalse(any(cmd and cmd[0] == "show" for cmd in git_cmds))
+
+    def test_ref_flag_audits_committed_revision_independent_of_working_tree(self) -> None:
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic section\ntheorem leaf_lem : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/Mod.lean",
+            "module\npublic import CslibFrontier.Init\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "theorem live : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/ModTest.lean",
+            "module\nprivate def old_test_dead : Nat := 1\n"
+            "private theorem ok_test : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        base_sha = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", base_sha)
+
+        self.git("checkout", "-qb", "pr-branch")
+        self.write(
+            "CslibFrontier/Mod.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n"
+            "import CslibFrontier.Leaf\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "private theorem new_dead : True := trivial\n"
+            "theorem live : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/ModTest.lean",
+            "module\nprivate def old_test_dead : Nat := 1\n"
+            "private def new_test_dead : Nat := 2\n"
+            "private theorem ok_test : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "pr changes")
+        pr_sha = self.git("rev-parse", "HEAD").strip()
+
+        # Switch back to base AND dirty the working tree with unrelated dead code.
+        self.git("checkout", "-q", base_sha)
+        self.write(
+            "CslibFrontier/DirtyUnrelated.lean",
+            "module\nprivate theorem dirty_only : True := trivial\n",
+        )
+
+        # `--base origin/main --ref <pr_sha>` audits ONLY the committed PR, ignoring dirty WT.
+        code, out, err = self.run_main("--base", "origin/main", "--ref", pr_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("old_dead", out)
+        self.assertIn("old_test_dead", out)
+        self.assertIn("new_dead", err)
+        self.assertIn("new_test_dead", err)
+        self.assertIn("subsumed by `public import CslibFrontier.Init`", err)
+        self.assertNotIn("dirty_only", out + err)
+
+        # `--pure-imports --base origin/main --ref <pr_sha>` also works read-only.
+        p_code, p_out, p_err = self.run_main(
+            "--pure-imports", "--base", "origin/main", "--ref", pr_sha
+        )
+        self.assertEqual((p_code, p_err), (0, ""))
+        self.assertIn("CslibFrontier.Leaf", p_out)
+
+        # `--report --ref`, `--all --ref`, and `--list --ref` inspect the committed tree.
+        rep_code, rep_out, _ = self.run_main("--report", "--ref", pr_sha)
+        self.assertEqual(rep_code, 0)
+        self.assertIn("new_dead", rep_out)
+        self.assertNotIn("dirty_only", rep_out)
+
+        all_code, all_out, _ = self.run_main("--all", "--ref", pr_sha)
+        self.assertEqual(all_code, 1)
+        self.assertIn("new_test_dead", all_out)
+
+        lst_code, lst_out, _ = self.run_main("--list", "CslibFrontierTests", "--ref", pr_sha)
+        self.assertEqual(lst_code, 0)
+        self.assertIn("new_test_dead", lst_out)
+        self.assertNotIn("new_dead", lst_out)
+
+        # Invalid `--ref` exits non-zero cleanly.
+        with self.assertRaises(SystemExit):
+            self.run_main("--base", "origin/main", "--ref", "no-such-ref-xyz")
+
+    def test_git_mv_rename_preserves_preexisting_findings_and_catches_new_ones(self) -> None:
+        self.write(
+            "CslibFrontier/Old.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n"
+            "import Mathlib.Tactic.Ring\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "theorem live_a : True := trivial\n"
+            "theorem live_b : True := trivial\n"
+            "theorem live_c : True := trivial\n"
+            "theorem live_d : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/WasAllExempt.lean",
+            "module\nprivate theorem hidden_dead : True := trivial\n"
+            "theorem keep1 : True := trivial\n"
+            "theorem keep2 : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/AllUser.lean",
+            "module\nimport all CslibFrontier.WasAllExempt\nexample : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        base_sha = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", base_sha)
+
+        # Pure `git mv` (staged): all 3 pre-existing findings stay non-blocking notes!
+        self.git("mv", "CslibFrontier/Old.lean", "CslibFrontier/New.lean")
+        code_staged, out_staged, err_staged = self.run_main("--base", "origin/main")
+        self.assertEqual((code_staged, err_staged), (0, ""))
+        self.assertIn("Note: 3 pre-existing dead-code finding(s)", out_staged)
+        self.assertIn("old_dead", out_staged)
+        self.assertIn("Mathlib.Tactic.Ring", out_staged)
+
+        # Committed rename + 1 brand-new dead private: pre-existing stays Note, new blocks!
+        self.write(
+            "CslibFrontier/New.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n"
+            "import Mathlib.Tactic.Ring\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "private theorem brand_new_dead : True := trivial\n"
+            "theorem live_a : True := trivial\n"
+            "theorem live_b : True := trivial\n"
+            "theorem live_c : True := trivial\n"
+            "theorem live_d : True := trivial\n",
+        )
+        self.git("add", "CslibFrontier/New.lean")
+        self.git("commit", "-qm", "rename with new dead decl")
+        pr_sha = self.git("rev-parse", "HEAD").strip()
+        code_new, out_new, err_new = self.run_main("--base", "origin/main", "--ref", pr_sha)
+        self.assertEqual(code_new, 1)
+        self.assertIn("old_dead", out_new)
+        self.assertIn("brand_new_dead", err_new)
+        self.assertNotIn("old_dead", err_new)
+
+        # Renaming a file that was `import all`-exempt at base while removing `import all`
+        # must expose `hidden_dead` as a NEW blocking error (using base_rel module name!).
+        self.git("mv", "CslibFrontier/WasAllExempt.lean", "CslibFrontier/NowUnexempt.lean")
+        self.write("CslibFrontierTests/AllUser.lean", "module\nexample : True := trivial\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "rename and drop import all")
+        pr2_sha = self.git("rev-parse", "HEAD").strip()
+        code_ex, _, err_ex = self.run_main("--base", "origin/main", "--ref", pr2_sha)
+        self.assertEqual(code_ex, 1)
+        self.assertIn("hidden_dead", err_ex)
+
+    def test_duplicate_import_multiset_ratchet_catches_additional_duplicate(self) -> None:
+        # Base already has 1 subsumed duplicate of `CslibFrontier.Init`.
+        self.write(
+            "CslibFrontier/MultiDup.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n\n"
+            "theorem live : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "base with one duplicate")
+        base_sha = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", base_sha)
+
+        # PR adds a SECOND duplicate `import CslibFrontier.Init`: must report 1 pre-existing + 1 new!
+        self.write(
+            "CslibFrontier/MultiDup.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n"
+            "import CslibFrontier.Init\n\n"
+            "theorem live : True := trivial\n",
+        )
+        new_f, pre_f, _ = cdc.check_against_base(self.root, "origin/main")
+        self.assertEqual([(f.kind, f.name) for f in pre_f], [("duplicate_import", "CslibFrontier.Init")])
+        self.assertEqual([(f.kind, f.name) for f in new_f], [("duplicate_import", "CslibFrontier.Init")])
+        code, out, err = self.run_main("--base", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertIn("Note: 1 pre-existing dead-code finding(s)", out)
+        self.assertIn("ERROR: CslibFrontier/MultiDup.lean:4:", err)
+
+
+class LinearScalingRegressionTests(unittest.TestCase):
+    @staticmethod
+    def _min_cpu_time(fn: object, repeats: int = 3) -> float:
+        best = float("inf")
+        for _ in range(repeats):
+            t0 = time.process_time()
+            fn()  # type: ignore[operator]
+            best = min(best, time.process_time() - t0)
+        return best
+
+    def test_orphaned_private_decls_scales_linearly_4k_16k_64k(self) -> None:
+        for mode in ("dead", "used_at_end", "bang_adversarial"):
+            with self.subTest(mode=mode):
+                times: list[float] = []
+                for k in (100, 400, 1600):
+                    if mode == "dead":
+                        text = "module\n" + "".join(
+                            f"private theorem p_{i} : True := trivial\n" for i in range(k)
+                        )
+                    elif mode == "used_at_end":
+                        text = (
+                            "module\n"
+                            + "".join(f"private def p_{i} : Nat := {i}\n" for i in range(k))
+                            + "def all := "
+                            + " + ".join(f"p_{i}" for i in range(k))
+                            + "\n"
+                        )
+                    else:
+                        text = (
+                            "module\n"
+                            + "".join(f"private def p_{i} : Nat := {i}\n" for i in range(k))
+                            + "def s := "
+                            + ("!a" * (k * 20))
+                            + "\n"
+                        )
+                    found: list[cdc.Finding] = []
+
+                    def run(src: str = text) -> None:
+                        nonlocal found
+                        found = cdc.orphaned_private_decls(src, "CslibFrontier/Bench.lean")
+
+                    times.append(self._min_cpu_time(run))
+                    if mode == "dead":
+                        self.assertEqual(len(found), k)
+                    elif mode == "used_at_end":
+                        self.assertEqual(found, [])
+                # Old O(K * N) code took ~3.5s at k=1600 with ~9x 4x-step growth; linear is ~20ms (~4x).
+                self.assertLess(times[2], 0.25)
+                self.assertLess(times[2] / max(times[1], 1e-4), 7.0)
+
+    def test_pure_lemma_imports_scale_linearly_m_20_80_320(self) -> None:
+        for fn_name in ("unused_pure_lemma_imports", "public_pure_lemma_imports"):
+            with self.subTest(fn=fn_name):
+                times: list[float] = []
+                for m in (20, 80, 320):
+                    pub_map: dict[str, tuple[str, ...]] = {
+                        f"CslibFrontier.B{k}": () for k in range(5)
+                    }
+                    pure_map: dict[str, cdc.PureLemmaInfo | None] = {
+                        f"CslibFrontier.B{k}": None for k in range(5)
+                    }
+                    pub_ns = {
+                        f"CslibFrontier.B{k}": (
+                            frozenset({f"Ns{i}" for i in range(m)}) if k == 0 else frozenset()
+                        )
+                        for k in range(5)
+                    }
+                    for i in range(m):
+                        mod = f"CslibFrontier.L{i}"
+                        deps = tuple(f"CslibFrontier.B{k}" for k in range(5))
+                        pub_map[mod] = deps
+                        pure_map[mod] = cdc.PureLemmaInfo(
+                            short_names=(f"lem_{i}",),
+                            pub_imports=deps,
+                            namespaces=frozenset({f"Ns{i}"}),
+                        )
+                        pub_ns[mod] = frozenset({f"Ns{i}"})
+                    idx = cdc.ModuleIndex(
+                        cdc.ROOT, preloaded_pub=pub_map, preloaded_pure=pure_map
+                    )
+                    idx._pub_ns_cache.update(pub_ns)
+                    prefix = "public import " if fn_name == "public_pure_lemma_imports" else "import "
+                    hdr = (
+                        "module\n"
+                        + "".join(f"{prefix}CslibFrontier.B{k}\n" for k in range(5))
+                        + "".join(f"{prefix}CslibFrontier.L{i}\n" for i in range(m))
+                    )
+                    open_line = "open " + " ".join(f"Ns{i}" for i in range(m)) + "\n"
+                    text = hdr + "\n" + open_line + "theorem t : True := trivial\n"
+                    fn = getattr(cdc, fn_name)
+                    found: list[cdc.Finding] = []
+
+                    def run(f: object = fn, src: str = text, mi: cdc.ModuleIndex = idx) -> None:
+                        nonlocal found
+                        found = f(src, "CslibFrontier/Client.lean", mi)  # type: ignore[operator]
+
+                    times.append(self._min_cpu_time(run))
+                    self.assertEqual(len(found), m)
+                # Old O(M^2 * C) code took ~170ms at m=320 with ~13x growth; linear is ~8ms (~3.8x).
+                self.assertLess(times[2], 0.15)
+                self.assertLess(times[2] / max(times[1], 1e-4), 7.0)
 
 
 if __name__ == "__main__":

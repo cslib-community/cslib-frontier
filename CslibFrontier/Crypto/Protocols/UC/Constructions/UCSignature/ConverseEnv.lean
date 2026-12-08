@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certificates
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -141,7 +138,7 @@ private theorem computable_replySum :
     ComputableInPolyTime (fun o : Option SigOutput => sigOutputEquiv (o.getD (.verified false)))
       sigPartyPort.reply (encSum encBits (encSum encBits encBool)) :=
   (ComputableInPolyTime.of_eq (f := (sigOutputEquiv : SigOutput → _)) fun _ => rfl).comp
-    ((by polytime : ComputableInPolyTime (fun o : Option SigOutput => o.getD (.verified false))
+    ((by realize_ppt : ComputableInPolyTime (fun o : Option SigOutput => o.getD (.verified false))
       (encSilentOption sigIOPort.reply) sigIOPort.reply).of_enc_eq fun _ => rfl)
 
 private theorem computable_replyHasKey :
@@ -174,7 +171,7 @@ private theorem computable_signQuery :
     ComputableInPolyTime (fun msg : List Bool => ((0 : Fin 2), SigInput.sign msg))
       encBits sigPartyPort.query := by
   change ComputableInPolyTime _ encBits (encProd (encFinEnum (Fin 2)) encSigInput)
-  polytime
+  realize_ppt
 
 private theorem computable_verifyQuery :
     ComputableInPolyTime
@@ -182,24 +179,7 @@ private theorem computable_verifyQuery :
         ((1 : Fin 2), SigInput.verify t.1 t.2.1 t.2.2))
       (encProd encBits (encProd encBits encBits)) sigPartyPort.query := by
   change ComputableInPolyTime _ _ (encProd (encFinEnum (Fin 2)) encSigInput)
-  polytime
-
-/-- One lowered three-step pull handshake `q1 → tick → q2` is uniform strict oracle PPT. -/
-private theorem isOraclePPTOn_handshake {α : Type} {encIn : α ↪ List Bool}
-    {q1 : α → Fin 2 × SigInput} (tick : SigNetQ) (q2 : Fin 2 × SigInput) {limit : α → ℕ}
-    (hq1 : ComputableInPolyTime q1 encIn sigPartyPort.query)
-    (hlim : ComputableInPolyTime limit encIn encUnary) :
-    IsOraclePPTOn encIn sigPartyPort.reply (fun a =>
-      envPartyCall (limit a) (q1 a) >>= fun _ =>
-        envTickCall (limit a) tick >>= fun _ => envPartyCall (limit a) q2) :=
-  ((IsOraclePPTOn.query_take (Sum.inl () : Unit ⊕ Unit) hq1.encoding_comp hlim).map
-    sigPartyPort.replyDecoder.computableInPolyTime).seq
-    (((IsOraclePPTOn.query_take (Sum.inr () : Unit ⊕ Unit)
-      (ComputableInPolyTime.const (sigRealNetPort.query (.inr tick))) hlim).map
-      sigRealNetPort.replyDecoder.computableInPolyTime).seq
-      ((IsOraclePPTOn.query_take (Sum.inl () : Unit ⊕ Unit)
-        (ComputableInPolyTime.const (sigPartyPort.query q2)) hlim).map
-        sigPartyPort.replyDecoder.computableInPolyTime))
+  realize_ppt
 
 private theorem lowerWith_run_interpret {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
@@ -243,17 +223,9 @@ private theorem isOraclePPTOn_envSignWord :
       (encProd encBits (encList encBits))
       (fun x : (EnvParam × List Bool) × (Unit × List Bool) × List (List Bool) =>
         envSignWord x.1.1.replyBound x.2.1 x.2.2) := by
-  let encH := encHandlerCall (encProd encEnvParam encBits) (encFinite Unit) (encList encBits)
   have _ := computable_signQuery
   have _ := computable_replyGetSig
-  have hhs := isOraclePPTOn_handshake (encIn := encH)
-    (q1 := fun x : (EnvParam × List Bool) × (Unit × List Bool) × List (List Bool) =>
-      ((0 : Fin 2), SigInput.sign x.2.1.2))
-    .tickSign (0, .pollSign) (limit := fun x => x.1.1.replyBound)
-    (by polytime [encH, encHandlerCall]) (by polytime [encH, encHandlerCall])
-  exact (hhs.map_with (f := fun x r => (replyGetSig r, x.2.1.2 :: x.2.2))
-    (by polytime [encH, encHandlerCall])).of_eq
-    fun _ => by simp only [envSignWord, map_eq_bind_pure_comp, bind_assoc]; rfl
+  realize_ppt [envSignWord, encHandlerCall]
 
 private theorem isOraclePPTOn_envRun {forger : Forger}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
@@ -267,7 +239,7 @@ private theorem isOraclePPTOn_envRun {forger : Forger}
     (stateEncoding := encList encBits) (operationEncoding := encFinite Unit)
     (prepare := fun a : EnvParam × List Bool => (a.1.secParam, a.2))
     (initial := fun _ => ([] : List (List Bool))) (growth := fun _ w => 2 * w.length + 2)
-    hforger.on (by polytime) isOraclePPTOn_envSignWord (ComputableInPolyTime.const [])
+    hforger.on (by realize_ppt) isOraclePPTOn_envSignWord (ComputableInPolyTime.const [])
     (fun _ _ => True) (fun _ => trivial) (by growth_poly) fun _ _ _ _ _ hres => ⟨trivial, ?_⟩
   simp only [envSignWord, OracleComp.mem_supportWith_bind_iff] at hres
   obtain ⟨_, _, _, _, _, _, hpure⟩ := hres
@@ -286,26 +258,9 @@ private theorem isOraclePPTOn_envPost :
     IsOraclePPTOn
       (encProd (encProd encEnvParam encBits) (encProd (encProd encBits encBits) (encList encBits)))
       encBool envPost := by
-  let encPost :=
-    encProd (encProd encEnvParam encBits) (encProd (encProd encBits encBits) (encList encBits))
   have _ := computable_verifyQuery
-  have hVerify : IsOraclePPTOn encPost encBool
-      (fun p : (EnvParam × List Bool) × (List Bool × List Bool) × List (List Bool) =>
-        replyGetVer <$> (envPartyCall p.1.1.replyBound (1, .verify p.1.2 p.2.1.1 p.2.1.2) >>=
-          fun _ => envTickCall p.1.1.replyBound .tickVerify >>=
-          fun _ => envPartyCall p.1.1.replyBound (1, .pollVerify))) :=
-    (isOraclePPTOn_handshake (encIn := encPost)
-      (q1 := fun p : (EnvParam × List Bool) × (List Bool × List Bool) × List (List Bool) =>
-        ((1 : Fin 2), SigInput.verify p.1.2 p.2.1.1 p.2.1.2))
-      .tickVerify (1, .pollVerify) (limit := fun p => p.1.1.replyBound)
-      (by polytime [encPost]) (by polytime [encPost])).map computable_replyGetVer
-  have hContains : ComputableInPolyTime
-      (fun p : (EnvParam × List Bool) × (List Bool × List Bool) × List (List Bool) =>
-        p.2.2.contains p.2.1.1) encPost encBool :=
-    (ComputableInPolyTime.decide_mem (encIn := encPost) (encA := encBits)
-      (list := fun p => p.2.2) (value := fun p => p.2.1.1)
-      (by polytime [encPost]) (by polytime [encPost])).of_enc_eq fun _ => by simp
-  exact IsOraclePPTOn.cond hContains (ComputableInPolyTime.const false).isOraclePPTOn hVerify
+  have _ := computable_replyGetVer
+  realize_ppt [envPost]
 
 private def envBody (forger : Forger) (a : EnvParam × List Bool) :
     WordOracleComp (Unit ⊕ Unit) Bool :=
@@ -322,21 +277,11 @@ private def envWord (forger : Forger) (e : EnvParam) : WordOracleComp (Unit ⊕ 
 private theorem isOraclePPTOn_envWord {forger : Forger}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     IsOraclePPTOn encEnvParam encBool (envWord forger) := by
-  have hBody : IsOraclePPTOn (encProd encEnvParam encBits) encBool (envBody forger) :=
-    (isOraclePPTOn_envRun hforger).bind_with
-      (second := fun a out => envPost (a, out)) isOraclePPTOn_envPost
+  have _ := isOraclePPTOn_envRun hforger
+  have _ := isOraclePPTOn_envPost
   have _ := computable_replyHasKey
   have _ := computable_replyGetKey
-  have hKey := isOraclePPTOn_handshake (encIn := encEnvParam)
-    (q1 := fun _ : EnvParam => ((0 : Fin 2), SigInput.keyGen)) .tickKeyGen (0, .pollKey)
-    (limit := fun e : EnvParam => e.replyBound) (.const _) (by polytime)
-  exact hKey.bind_with
-    (second := fun e kr =>
-      if replyHasKey kr then envBody forger (e, replyGetKey kr) else pure false)
-    (IsOraclePPTOn.cond (by polytime)
-      (hBody.preprocess (prepare := fun p : EnvParam × Option SigOutput => (p.1, replyGetKey p.2))
-        (by polytime))
-      (ComputableInPolyTime.const false).isOraclePPTOn)
+  realize_ppt [envWord, envBody]
 
 private theorem envWord_eq_lowerWith (forger : Forger) (e : EnvParam) :
     envWord forger e = ProbOracleComp.lowerWith (WordInterface.exec sigPartyPort sigRealNetPort)

@@ -151,6 +151,18 @@ theorem mem_dotOrthogonal_iff {κ K : Type*} [Fintype κ] [Field K]
 private def suppCard {κ K : Type*} [Fintype κ] [Field K] [LinearOrder K] (z : κ → K) : ℕ :=
   #{j : κ | z j ≠ 0}
 
+private theorem suppCard_lt_of_subset_of_zero {κ K : Type*} [Fintype κ] [Field K] [LinearOrder K]
+    {u v : κ → K} (hsub : ∀ j, u j ≠ 0 → v j ≠ 0) {j₁ : κ} (hv : v j₁ ≠ 0) (hu : u j₁ = 0) :
+    suppCard u < suppCard v :=
+  Finset.card_lt_card <|
+    (Finset.ssubset_iff_of_subset fun j hj => by simpa using hsub j (by simpa using hj)).mpr
+      ⟨j₁, by simpa using hv, by simp [hu]⟩
+
+private theorem dotProduct_transpose_mulVec_eq_zero {ι κ K : Type*} [Fintype ι] [Fintype κ]
+    [CommRing K] {A : Matrix ι κ K} {v : κ → K} (hv : A *ᵥ v = 0) (y : ι → K) :
+    v ⬝ᵥ (Aᵀ *ᵥ y) = 0 := by
+  rw [dotProduct_mulVec, vecMul_transpose, hv, zero_dotProduct]
+
 private theorem list_sum_apply {κ K : Type*} [AddCommMonoid K] (pcs : List (κ → K)) (i : κ) :
     pcs.sum i = (pcs.map (· i)).sum := by
   induction pcs with
@@ -163,100 +175,65 @@ private theorem exists_conformal_circuit_of_ne_zero {κ K : Type*} [Finite κ]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     (W : Submodule K (κ → K)) {z : κ → K} (hz_mem : z ∈ W) (hz_ne : z ≠ 0) :
     ∃ g : κ → K, IsSubspaceCircuit W g ∧ ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j := by
+  classical
   let _ : Fintype κ := Fintype.ofFinite κ
   let Conformal (u : κ → K) : Prop :=
     u ∈ W ∧ u ≠ 0 ∧ ∀ j, u j ≠ 0 → z j ≠ 0 ∧ 0 < u j * z j
-  have hz_conf : Conformal z := ⟨hz_mem, hz_ne, fun j hj => ⟨hj, mul_self_pos.mpr hj⟩⟩
-  -- Strong induction on `suppCard u` among `Conformal u` finds one of minimal support.
-  have hex_min : ∀ n, ∀ u, Conformal u → suppCard u ≤ n →
-      ∃ g, Conformal g ∧ ∀ v, Conformal v → suppCard g ≤ suppCard v := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro u hu hle
-      by_cases hmin : ∀ v, Conformal v → suppCard u ≤ suppCard v
-      · exact ⟨u, hu, hmin⟩
-      · push Not at hmin
-        obtain ⟨v, hv, hlt⟩ := hmin
-        exact ih (suppCard v) (hlt.trans_le hle) v hv le_rfl
-  obtain ⟨g, ⟨hg_mem, hg_ne, hg_conf⟩, hg_min⟩ := hex_min (suppCard z) z hz_conf le_rfl
+  have hex : ∃ s, ∃ u, Conformal u ∧ suppCard u = s :=
+    ⟨suppCard z, z, ⟨hz_mem, hz_ne, fun j hj => ⟨hj, mul_self_pos.mpr hj⟩⟩, rfl⟩
+  obtain ⟨g, ⟨hg_mem, hg_ne, hg_conf⟩, hg_card⟩ := Nat.find_spec hex
+  have hg_min : ∀ v, Conformal v → suppCard g ≤ suppCard v := fun v hv =>
+    hg_card ▸ Nat.find_min' hex ⟨v, hv, rfl⟩
   refine ⟨g, ⟨hg_mem, hg_ne, fun h hh_mem hh_ne hsub => ?_⟩, hg_conf⟩
   obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hh_ne
   have hj₀' : h j₀ ≠ 0 := by simpa using hj₀
   have hgj₀ : g j₀ ≠ 0 := hsub j₀ hj₀'
-  -- Orient `h` to `h'` so that `0 < h' j₀ / g j₀`.
-  obtain ⟨h', hh'_mem, hh'_sub, hh'_pos₀, hh'_supp⟩ :
-      ∃ h' : κ → K, h' ∈ W ∧ (∀ j, h' j ≠ 0 → g j ≠ 0) ∧
-        0 < h' j₀ / g j₀ ∧ (∀ j, h' j ≠ 0 ↔ h j ≠ 0) := by
-    have hdiv_ne : h j₀ / g j₀ ≠ 0 := div_ne_zero hj₀' hgj₀
-    rcases lt_or_gt_of_ne hdiv_ne with hneg | hpos
-    · refine ⟨-h, W.neg_mem hh_mem, fun j hj => hsub j (neg_ne_zero.mp hj), ?_,
-        fun j => neg_ne_zero⟩
+  wlog hh_pos : 0 < h j₀ / g j₀ generalizing h
+  · have hneg : 0 < (-h) j₀ / g j₀ := by
       rw [Pi.neg_apply, neg_div]
-      exact neg_pos.mpr hneg
-    · exact ⟨h, hh_mem, hsub, hpos, fun _ => Iff.rfl⟩
-  let S : Finset κ := {j | g j ≠ 0 ∧ 0 < h' j / g j}
-  have hS_ne : S.Nonempty := ⟨j₀, by simp [S, hgj₀, hh'_pos₀]⟩
-  obtain ⟨j₁, hj₁S, hj₁_max⟩ := Finset.exists_max_image S (fun j => h' j / g j) hS_ne
-  have hj₁_prop : g j₁ ≠ 0 ∧ 0 < h' j₁ / g j₁ := by simpa [S] using hj₁S
-  have hh'j₁ : h' j₁ ≠ 0 := fun h0 => by simp [h0] at hj₁_prop
-  let t : K := g j₁ / h' j₁
+      exact neg_pos.mpr ((lt_or_gt_of_ne (div_ne_zero hj₀' hgj₀)).resolve_right hh_pos)
+    intro j hgj
+    exact neg_ne_zero.mp (this (-h) (W.neg_mem hh_mem) (neg_ne_zero.mpr hh_ne)
+      (fun k hk => hsub k (neg_ne_zero.mp hk)) (by simpa using hj₀') (neg_ne_zero.mpr hj₀') hneg
+      j hgj)
+  let S : Finset κ := {j | g j ≠ 0}
+  obtain ⟨j₁, hj₁S, hj₁_max⟩ := Finset.exists_max_image S (fun j => h j / g j)
+    ⟨j₀, by simp [S, hgj₀]⟩
+  have hgj₁ : g j₁ ≠ 0 := by simpa [S] using hj₁S
+  have hmax_pos : 0 < h j₁ / g j₁ := hh_pos.trans_le (hj₁_max j₀ (by simp [S, hgj₀]))
+  have hhj₁ : h j₁ ≠ 0 := fun h0 => by simp [h0] at hmax_pos
+  let t : K := g j₁ / h j₁
   have ht_pos : 0 < t := by
-    have hinv : t = (h' j₁ / g j₁)⁻¹ := (inv_div (h' j₁) (g j₁)).symm
-    rw [hinv]
-    exact inv_pos.mpr hj₁_prop.right
-  let g' : κ → K := g - t • h'
-  have hg'_j₁ : g' j₁ = 0 := by
-    simp [g', t, div_mul_cancel₀ _ hh'j₁]
+    dsimp only [t]
+    rw [← inv_div]
+    exact inv_pos.mpr hmax_pos
+  let g' : κ → K := g - t • h
+  have hg'_j₁ : g' j₁ = 0 := by simp [g', t, div_mul_cancel₀ _ hhj₁]
   have hg'_eq_zero : g' = 0 := by
     by_contra hg'_ne
-    have hg'_sub : ∀ j, g' j ≠ 0 → g j ≠ 0 := fun j hj => by
-      by_contra hgj0
-      have hh'j0 : h' j = 0 := by_contra fun hnz => hh'_sub j hnz hgj0
-      apply hj
-      simp [g', hgj0, hh'j0]
-    have hg'_lt : suppCard g' < suppCard g := Finset.card_lt_card
-      ⟨fun j hj => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-        exact hg'_sub j hj,
-       fun hall => by
-        have hmem : j₁ ∈ ({j : κ | g j ≠ 0} : Finset κ) := by simp [hj₁_prop.left]
-        have hmem' := hall hmem
-        simp [hg'_j₁] at hmem'⟩
-    have hg'_conf : Conformal g' := by
-      refine ⟨W.sub_mem hg_mem (W.smul_mem t hh'_mem), hg'_ne, fun j hgj' => ?_⟩
-      have hgj : g j ≠ 0 := hg'_sub j hgj'
-      obtain ⟨hzj, hgz_pos⟩ := hg_conf j hgj
-      refine ⟨hzj, ?_⟩
-      -- Show `0 < g' j / g j`, so `g' j` has the exact same sign as `g j`.
-      have hratio_pos : 0 < g' j / g j := by
-        have hdecomp : g' j / g j = 1 - t * (h' j / g j) := by
+    have hg'_sub : ∀ j, g' j ≠ 0 → g j ≠ 0 := fun j hj hgj0 => hj <| by
+      have hhj0 : h j = 0 := by_contra fun hnz => hsub j hnz hgj0
+      simp [g', hgj0, hhj0]
+    have hg'_conf : Conformal g' :=
+      ⟨W.sub_mem hg_mem (W.smul_mem t hh_mem), hg'_ne, fun j hgj' => by
+        have hgj : g j ≠ 0 := hg'_sub j hgj'
+        obtain ⟨hzj, hgz_pos⟩ := hg_conf j hgj
+        have hdecomp : g' j / g j = 1 - t * (h j / g j) := by
           simp only [g', Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
           field_simp [hgj]
-        have hne_zero : g' j / g j ≠ 0 := div_ne_zero hgj' hgj
-        rw [hdecomp] at hne_zero ⊢
-        rcases le_or_gt (h' j / g j) 0 with hle0 | hgt0
-        · have hnonpos : t * (h' j / g j) ≤ 0 := mul_nonpos_of_nonneg_of_nonpos ht_pos.le hle0
-          linarith
-        · have hjS : j ∈ S := by simp [S, hgj, hgt0]
-          have hmax := hj₁_max j hjS
-          have hprod_le : t * (h' j / g j) ≤ 1 := by
-            have hmul := mul_le_mul_of_nonneg_left hmax ht_pos.le
-            have h1 : t * (h' j₁ / g j₁) = 1 := by
-              dsimp only [t]
-              field_simp [hj₁_prop.left, hh'j₁]
-            linarith
-          exact lt_of_le_of_ne (by linarith) hne_zero.symm
-      have hsame : g' j * z j = (g' j / g j) * (g j * z j) := by field_simp [hgj]
-      rw [hsame]
-      exact mul_pos hratio_pos hgz_pos
-    exact absurd (hg_min g' hg'_conf) (not_le.mpr hg'_lt)
-  intro j hgj
-  have hgj_eq : g j = t * h' j := by
-    have h0 : g' j = 0 := congrFun hg'_eq_zero j
-    simp only [g', Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at h0
-    linarith
-  exact (hh'_supp j).mp fun hh'0 => hgj (by simp [hgj_eq, hh'0])
+        have hprod_le : t * (h j / g j) ≤ 1 := by
+          calc t * (h j / g j) ≤ t * (h j₁ / g j₁) :=
+                mul_le_mul_of_nonneg_left (hj₁_max j (by simp [S, hgj])) ht_pos.le
+            _ = 1 := by
+                dsimp only [t]
+                field_simp [hgj₁, hhj₁]
+        have hratio_pos : 0 < g' j / g j :=
+          lt_of_le_of_ne (by linarith) (div_ne_zero hgj' hgj).symm
+        have hsame : g' j * z j = (g' j / g j) * (g j * z j) := by field_simp [hgj]
+        exact ⟨hzj, hsame ▸ mul_pos hratio_pos hgz_pos⟩⟩
+    exact (hg_min g' hg'_conf).not_gt (suppCard_lt_of_subset_of_zero hg'_sub hgj₁ hg'_j₁)
+  intro j hgj hhj0
+  exact hgj (by simpa [g', hhj0] using congrFun hg'_eq_zero j)
 
 /-- **Conformal circuit decomposition:** over any linearly ordered field, every `z ∈ W` is a sum of
 at most `Fintype.card κ` circuits of `W`, each supported inside `supp(z)` and strictly sign-aligned
@@ -270,92 +247,66 @@ theorem exists_conformal_circuit_sum {κ K : Type*} [Fintype κ]
       ∀ g ∈ pcs, IsSubspaceCircuit W g ∧
         ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j := by
   suffices haux : ∀ s, ∀ z : κ → K, z ∈ W → suppCard z = s →
-      ∃ pcs : List (κ → K),
-        pcs.length ≤ s ∧
-        pcs.sum = z ∧
-        ∀ g ∈ pcs, IsSubspaceCircuit W g ∧
-          ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j by
+      ∃ pcs : List (κ → K), pcs.length ≤ s ∧ pcs.sum = z ∧
+        ∀ g ∈ pcs, IsSubspaceCircuit W g ∧ ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j by
     obtain ⟨pcs, hlen, hsum, hmem⟩ := haux (suppCard z) z hz rfl
-    have hcard : suppCard z ≤ Fintype.card κ := Finset.card_filter_le _ _
-    exact ⟨pcs, hlen.trans hcard, hsum, hmem⟩
+    exact ⟨pcs, hlen.trans (Finset.card_filter_le _ _), hsum, hmem⟩
   intro s
   induction s using Nat.strong_induction_on with
   | ind s ih =>
     intro z hz hs
     by_cases hz0 : z = 0
-    · subst hz0
-      exact ⟨[], Nat.zero_le _, List.sum_nil, fun _ h => nomatch h⟩
+    · exact ⟨[], Nat.zero_le _, hz0 ▸ List.sum_nil, fun _ h => nomatch h⟩
     · obtain ⟨g₀, hg₀_circ, hg₀_conf⟩ := exists_conformal_circuit_of_ne_zero W hz hz0
       obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hg₀_circ.ne_zero
-      have hj₀' : g₀ j₀ ≠ 0 := by simpa using hj₀
       let S : Finset κ := {j | g₀ j ≠ 0}
-      have hS_ne : S.Nonempty := ⟨j₀, by simp [S, hj₀']⟩
-      obtain ⟨j₁, hj₁S, hj₁_min⟩ := Finset.exists_min_image S (fun j => z j / g₀ j) hS_ne
+      obtain ⟨j₁, hj₁S, hj₁_min⟩ := Finset.exists_min_image S (fun j => z j / g₀ j)
+        ⟨j₀, by simpa [S] using hj₀⟩
       have hgj₁ : g₀ j₁ ≠ 0 := by simpa [S] using hj₁S
-      have hratio_pos : ∀ j, g₀ j ≠ 0 → 0 < z j / g₀ j := fun j hgj => by
-        obtain ⟨_, hpos⟩ := hg₀_conf j hgj
-        have heq : z j / g₀ j = (g₀ j * z j) / (g₀ j ^ 2) := by field_simp [hgj]
-        rw [heq]
-        exact div_pos hpos (sq_pos_of_ne_zero hgj)
       let α : K := z j₁ / g₀ j₁
-      have hα_pos : 0 < α := hratio_pos j₁ hgj₁
+      have hα_pos : 0 < α := by
+        have heq : α = (g₀ j₁ * z j₁) / (g₀ j₁ ^ 2) := by
+          dsimp only [α]
+          field_simp [hgj₁]
+        exact heq ▸ div_pos (hg₀_conf j₁ hgj₁).2 (sq_pos_of_ne_zero hgj₁)
       let g₁ : κ → K := α • g₀
       let z' : κ → K := z - g₁
       have hg₁_circ : IsSubspaceCircuit W g₁ := hg₀_circ.smul hα_pos.ne'
       have hg₁_conf : ∀ j, g₁ j ≠ 0 → z j ≠ 0 ∧ 0 < g₁ j * z j := fun j hgj₁' => by
         have hgj₀ : g₀ j ≠ 0 := fun h0 => hgj₁' (by simp [g₁, h0])
         obtain ⟨hzj, hpos⟩ := hg₀_conf j hgj₀
-        refine ⟨hzj, ?_⟩
-        simp only [g₁, Pi.smul_apply, smul_eq_mul, mul_assoc]
-        exact mul_pos hα_pos hpos
-      have hz'_j₁ : z' j₁ = 0 := by
-        simp [z', g₁, α, div_mul_cancel₀ _ hgj₁]
+        exact ⟨hzj, by
+          simp only [g₁, Pi.smul_apply, smul_eq_mul, mul_assoc]
+          exact mul_pos hα_pos hpos⟩
+      have hz'_j₁ : z' j₁ = 0 := by simp [z', g₁, α, div_mul_cancel₀ _ hgj₁]
       have hz'_align : ∀ j, z' j ≠ 0 → z j ≠ 0 ∧ 0 < z' j * z j := fun j hzj' => by
         by_cases hgj : g₀ j = 0
         · have heq : z' j = z j := by simp [z', g₁, hgj]
-          rw [← heq] at *
-          exact ⟨hzj', mul_self_pos.mpr hzj'⟩
+          exact ⟨heq ▸ hzj', heq ▸ mul_self_pos.mpr (heq ▸ hzj')⟩
         · obtain ⟨hzj, hgz_pos⟩ := hg₀_conf j hgj
-          have hjS : j ∈ S := by simp [S, hgj]
-          have hle : α ≤ z j / g₀ j := hj₁_min j hjS
-          have hdiff_ne : z j / g₀ j - α ≠ 0 := by
-            intro h0
-            apply hzj'
-            have h1 : z j = α * g₀ j := by
-              have hdiv : z j / g₀ j = α := sub_eq_zero.mp h0
-              rw [← hdiv, div_mul_cancel₀ _ hgj]
-            simp [z', g₁, h1]
-          have hdiff_pos : 0 < z j / g₀ j - α := lt_of_le_of_ne (sub_nonneg.mpr hle) hdiff_ne.symm
-          have hprod : z' j * z j = (z j / g₀ j - α) * (g₀ j * z j) := by
+          have hfac : z' j = (z j / g₀ j - α) * g₀ j := by
             simp only [z', g₁, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
             field_simp [hgj]
-          exact ⟨hzj, hprod ▸ mul_pos hdiff_pos hgz_pos⟩
-      have hz'_lt : suppCard z' < s := by
-        rw [← hs]
-        refine Finset.card_lt_card ⟨fun j hj => ?_, fun hall => ?_⟩
-        · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-          exact (hz'_align j hj).left
-        · have hzj₁ : z j₁ ≠ 0 := (hg₀_conf j₁ hgj₁).left
-          have hmem : j₁ ∈ ({j : κ | z j ≠ 0} : Finset κ) := by simp [hzj₁]
-          have hmem' := hall hmem
-          simp [hz'_j₁] at hmem'
+          have hdiff_pos : 0 < z j / g₀ j - α :=
+            lt_of_le_of_ne (sub_nonneg.mpr (hj₁_min j (by simp [S, hgj])))
+              (fun h0 => hzj' (by rw [hfac, ← h0, zero_mul]))
+          exact ⟨hzj, by
+            rw [hfac, mul_assoc]
+            exact mul_pos hdiff_pos hgz_pos⟩
+      have hz'_lt : suppCard z' < s :=
+        hs ▸ suppCard_lt_of_subset_of_zero (fun j hj => (hz'_align j hj).1)
+          (hg₀_conf j₁ hgj₁).1 hz'_j₁
       obtain ⟨pcs', hlen', hsum', hmem'⟩ :=
         ih (suppCard z') hz'_lt z' (W.sub_mem hz hg₁_circ.mem) rfl
-      refine ⟨g₁ :: pcs', by simp; omega, ?_, ?_⟩
-      · rw [List.sum_cons, hsum']
-        simp [z']
-      · intro g hg
-        rcases List.mem_cons.mp hg with rfl | hg_in
-        · exact ⟨hg₁_circ, hg₁_conf⟩
-        · obtain ⟨hg_c, hg_z'⟩ := hmem' g hg_in
-          refine ⟨hg_c, fun j hgj => ?_⟩
-          obtain ⟨hz'j, hpos'⟩ := hg_z' j hgj
-          obtain ⟨hzj, halign⟩ := hz'_align j hz'j
-          refine ⟨hzj, ?_⟩
-          have hid : g j * z j = (g j * z' j) * (z' j * z j) / (z' j ^ 2) := by
-            field_simp [hz'j]
-          rw [hid]
-          exact div_pos (mul_pos hpos' halign) (sq_pos_of_ne_zero hz'j)
+      refine ⟨g₁ :: pcs', by simp; omega, by simp [z', hsum'], fun g hg => ?_⟩
+      rcases List.mem_cons.mp hg with rfl | hg_in
+      · exact ⟨hg₁_circ, hg₁_conf⟩
+      · obtain ⟨hg_c, hg_z'⟩ := hmem' g hg_in
+        refine ⟨hg_c, fun j hgj => ?_⟩
+        obtain ⟨hz'j, hpos'⟩ := hg_z' j hgj
+        obtain ⟨hzj, halign⟩ := hz'_align j hz'j
+        have hid : g j * z j = (g j * z' j) * (z' j * z j) / (z' j ^ 2) := by field_simp [hz'j]
+        exact ⟨hzj, hid ▸ div_pos (mul_pos hpos' halign) (sq_pos_of_ne_zero hz'j)⟩
 
 /-! ### Orthogonal Complement Duality over Linearly Ordered Fields -/
 
@@ -672,8 +623,7 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
   refine ⟨by exact_mod_cast hΔ1, fun g hg i j hgj => ?_⟩
   by_cases hij : i = j
   · subst hij
-    have h1K : (1 : K) ≤ (Δ : K) := by exact_mod_cast hΔ1
-    simpa using mul_le_mul_of_nonneg_right h1K (abs_nonneg (g i))
+    simpa using mul_le_mul_of_nonneg_right (by exact_mod_cast hΔ1 : (1 : K) ≤ Δ) (abs_nonneg (g i))
   by_cases hgi : g i = 0
   · simp only [hgi, abs_zero]
     positivity
@@ -682,55 +632,40 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
   let e : Fin k ≃ S' := (Fintype.equivFinOfCardEq (Fintype.card_coe S')).symm
   let cSub : Fin k → κ := fun a => (e a).val
   have hcSub_inj : Function.Injective cSub := fun a b hab => e.injective (Subtype.ext hab)
-  have hj_not_cSub : ∀ a : Fin k, cSub a ≠ j := fun a ha =>
-    (Finset.mem_erase.mp (e a).property).left ha
+  have hj_not_cSub : ∀ a : Fin k, cSub a ≠ j := fun a => (Finset.mem_erase.mp (e a).property).1
   have hcol_li := circuit_support_erase_linearIndependent AK hg hgj hcSub_inj
-    (fun a => (Finset.mem_filter.mp (Finset.mem_of_mem_erase (e a).property)).right) hj_not_cSub
+    (fun a => (Finset.mem_filter.mp (Finset.mem_of_mem_erase (e a).property)).2) hj_not_cSub
   obtain ⟨rSub, hrSub_inj, hBK_det_ne⟩ := exists_nonsing_rowSub_of_col_li AK hcol_li
   let B : Matrix (Fin k) (Fin k) ℤ := A.submatrix rSub cSub
   let BK : Matrix (Fin k) (Fin k) K := AK.submatrix rSub cSub
-  have hdet_cast : ∀ f : Fin k → κ, (AK.submatrix rSub f).det =
-      (((A.submatrix rSub f).det : ℤ) : K) := fun f => by
-    have hmap : AK.submatrix rSub f = (A.submatrix rSub f).map (Int.castRingHom K) := by
-      ext u v
-      simp [AK]
-    rw [hmap]
+  have hdet_cast (f : Fin k → κ) :
+      (AK.submatrix rSub f).det = (((A.submatrix rSub f).det : ℤ) : K) := by
+    rw [show AK.submatrix rSub f = (A.submatrix rSub f).map (Int.castRingHom K) from rfl]
     exact ((Int.castRingHom K).map_det (A.submatrix rSub f)).symm
   have hB_abs_ge : (1 : K) ≤ |(B.det : K)| := by
     have hB_det_ne : B.det ≠ 0 := fun h0 => hBK_det_ne (by rw [hdet_cast cSub, h0, Int.cast_zero])
     exact_mod_cast Int.one_le_abs hB_det_ne
-  have hi_mem : i ∈ S' :=
-    Finset.mem_erase.mpr ⟨hij, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hgi⟩⟩
-  let a₀ : Fin k := e.symm ⟨i, hi_mem⟩
+  let a₀ : Fin k := e.symm ⟨i, Finset.mem_erase.mpr ⟨hij, Finset.mem_filter.mpr ⟨mem_univ i, hgi⟩⟩⟩
   have hcSub_a₀ : cSub a₀ = i := by simp [cSub, a₀]
   let colJ : Fin k → K := fun t => -g j * AK (rSub t) j
   have hBg : BK *ᵥ (fun a : Fin k => g (cSub a)) = colJ := by
     have hker : AK *ᵥ g = 0 := by simpa using hg.mem
     ext t
     have hrow : ∑ c : κ, AK (rSub t) c * g c = 0 := congrFun hker (rSub t)
-    have hsplit : ∑ c : κ, AK (rSub t) c * g c =
-        AK (rSub t) j * g j + ∑ a : Fin k, AK (rSub t) (cSub a) * g (cSub a) := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j)]
-      congr 1
-      rw [← Finset.sum_subset (show S' ⊆ univ.erase j from fun c hc =>
-        Finset.mem_erase.mpr ⟨(Finset.mem_erase.mp hc).left, Finset.mem_univ c⟩)]
-      · rw [← Finset.sum_coe_sort S', ← Equiv.sum_comp e]
-      · intro c hc_er hc_notS'
-        have hgc0 : g c = 0 := by
-          by_contra hnz
-          exact hc_notS' (Finset.mem_erase.mpr
-            ⟨(Finset.mem_erase.mp hc_er).left, Finset.mem_filter.mpr ⟨mem_univ c, hnz⟩⟩)
-        simp [hgc0]
-    rw [hsplit] at hrow
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j),
+      ← Finset.sum_subset (show S' ⊆ univ.erase j from
+        Finset.erase_subset_erase j (Finset.subset_univ _))
+        (fun c hc_er hc_not => by
+          have hgc : g c = 0 := by_contra fun hnz =>
+            hc_not (Finset.mem_erase.mpr
+              ⟨(Finset.mem_erase.mp hc_er).1, Finset.mem_filter.mpr ⟨mem_univ c, hnz⟩⟩)
+          simp [hgc]),
+      ← Finset.sum_coe_sort S', ← Equiv.sum_comp e] at hrow
     change ∑ a : Fin k, AK (rSub t) (cSub a) * g (cSub a) = -g j * AK (rSub t) j
     linarith
-  have hcramer : BK.det * g (cSub a₀) = (BK.updateCol a₀ colJ).det := by
-    have hinv : g (cSub a₀) = (BK⁻¹ *ᵥ colJ) a₀ := by
-      have h1 : BK⁻¹ *ᵥ (BK *ᵥ fun a => g (cSub a)) = BK⁻¹ *ᵥ colJ := congrArg (BK⁻¹ *ᵥ ·) hBg
-      rw [mulVec_mulVec, nonsing_inv_mul BK (isUnit_iff_ne_zero.mpr hBK_det_ne), one_mulVec] at h1
-      exact congrFun h1 a₀
-    rw [hinv, ← cramer_apply, ← det_smul_inv_mulVec_eq_cramer BK colJ
-      (isUnit_iff_ne_zero.mpr hBK_det_ne)]
+  have hcramer : BK.det * g i = (BK.updateCol a₀ colJ).det := by
+    rw [← hcSub_a₀, ← cramer_apply, ← hBg, cramer_eq_adjugate_mulVec, mulVec_mulVec, adjugate_mul,
+      smul_mulVec, one_mulVec]
     rfl
   let cSub' : Fin k → κ := Function.update cSub a₀ j
   have hcSub'_inj : Function.Injective cSub' := fun u v huv => by
@@ -750,16 +685,15 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
         simp [colJ, cSub']
       · simp [BK, cSub', hb]
     rw [hmat, det_updateCol_smul, updateCol_eq_self, hdet_cast cSub']
-  rw [hcSub_a₀, hupd_eq] at hcramer
   calc |g i| = 1 * |g i| := (one_mul _).symm
     _ ≤ |(B.det : K)| * |g i| := mul_le_mul_of_nonneg_right hB_abs_ge (abs_nonneg _)
     _ = |BK.det * g i| := by rw [← hdet_cast cSub, abs_mul]
-    _ = |(-g j) * (((A.submatrix rSub cSub').det : ℤ) : K)| := by rw [hcramer]
-    _ = |g j| * |(((A.submatrix rSub cSub').det : ℤ) : K)| := by rw [abs_mul, abs_neg]
-    _ ≤ |g j| * (Δ : K) :=
-        mul_le_mul_of_nonneg_left (by exact_mod_cast hsubdet k rSub cSub' hrSub_inj hcSub'_inj)
-          (abs_nonneg _)
-    _ = (Δ : K) * |g j| := mul_comm _ _
+    _ = |g j| * |(((A.submatrix rSub cSub').det : ℤ) : K)| := by
+        rw [hcramer, hupd_eq, abs_mul, abs_neg]
+    _ ≤ (Δ : K) * |g j| := by
+        rw [mul_comm]
+        exact mul_le_mul_of_nonneg_right
+          (by exact_mod_cast hsubdet k rSub cSub' hrSub_inj hcSub'_inj) (abs_nonneg _)
 
 /-! ## Section 2: Convex QP KKT Cross-Monotonicity & Circuit-Imbalance Active-Set Crossover -/
 
@@ -914,11 +848,11 @@ theorem optimal_eq_zero_of_circuit_slack_gt {ι κ K : Type*} [Fintype ι] [Fint
     xStar i = 0 := by
   obtain ⟨yDiff, hyDiff⟩ := hDual
   have horth_xs : (x - xStar) ⬝ᵥ (s - sStar) = 0 := by
-    rw [← hyDiff, mulVecLin_apply, dotProduct_mulVec, vecMul_transpose, mulVec_sub, hAx, hAxStar,
-      sub_self, zero_dotProduct]
+    rw [← hyDiff, mulVecLin_apply]
+    exact dotProduct_transpose_mulVec_eq_zero (by rw [mulVec_sub, hAx, hAxStar, sub_self]) yDiff
   have hg_orth : g ⬝ᵥ (s - sStar) = 0 := by
-    have hAg : A *ᵥ g = 0 := by simpa using hg.mem
-    rw [← hyDiff, mulVecLin_apply, dotProduct_mulVec, vecMul_transpose, hAg, zero_dotProduct]
+    rw [← hyDiff, mulVecLin_apply]
+    exact dotProduct_transpose_mulVec_eq_zero (by simpa using hg.mem) yDiff
   exact active_set_zero_of_subspace_circuit hκ hg hgi hs_nonneg hx_pos hsStar_nonneg
     hxStar_nonneg horth_xs hg_orth hComp hCert
 
@@ -942,12 +876,11 @@ theorem optimal_slack_eq_zero_of_cocircuit_primal_gt {ι κ K : Type*}
   obtain ⟨yDiff, hyDiff⟩ := hDual
   obtain ⟨yH, hyH⟩ := hh.mem
   have horth_sx : (s - sStar) ⬝ᵥ (x - xStar) = 0 := by
-    rw [dotProduct_comm, ← hyDiff, mulVecLin_apply, dotProduct_mulVec, vecMul_transpose,
-      mulVec_sub, hAx, hAxStar, sub_self, zero_dotProduct]
+    rw [dotProduct_comm, ← hyDiff, mulVecLin_apply]
+    exact dotProduct_transpose_mulVec_eq_zero (by rw [mulVec_sub, hAx, hAxStar, sub_self]) yDiff
   have hh_orth : h ⬝ᵥ (x - xStar) = 0 := by
-    change Aᵀ *ᵥ yH = h at hyH
-    rw [← hyH, dotProduct_comm, dotProduct_mulVec, vecMul_transpose, mulVec_sub, hAx, hAxStar,
-      sub_self, zero_dotProduct]
+    rw [← hyH, mulVecLin_apply, dotProduct_comm]
+    exact dotProduct_transpose_mulVec_eq_zero (by rw [mulVec_sub, hAx, hAxStar, sub_self]) yH
   exact active_set_zero_of_subspace_circuit ((circuitImbalance_eq_dual A κBound).mp hκ) hh hhi
     hx_nonneg hs_pos hxStar_nonneg hsStar_nonneg horth_sx hh_orth
     (by rwa [dotProduct_comm]) (by simpa only [dotProduct_comm s x] using hCert)
@@ -1044,29 +977,23 @@ private theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fint
     positivity
   set cT : κ → K := fun j => (tardosCeilObj κBound p j : K)
   let r : κ → K := fun j => cT j - (M / vecInfNorm p) * p j
-  have hr_bd : ∀ j, 0 ≤ r j ∧ r j < 1 := tardosCeilObj_rem_bounds κBound p
   have hp_sTilde : p ⬝ᵥ sTilde = p ⬝ᵥ cT := by
-    have hs_eq : sTilde = cT - Aᵀ *ᵥ yTilde := eq_sub_of_add_eq' hDualTilde
-    rw [hs_eq, dotProduct_sub, dotProduct_mulVec, vecMul_transpose, hp_ker, zero_dotProduct,
-      sub_zero]
+    rw [← hDualTilde, dotProduct_add, dotProduct_transpose_mulVec_eq_zero hp_ker, zero_add]
   have hp_self_ge : vecInfNorm p ^ 2 ≤ p ⬝ᵥ p := by
     rw [← hj₀_max, sq_abs, sq]
-    change p j₀ * p j₀ ≤ ∑ k : κ, p k * p k
     exact Finset.single_le_sum (fun k _ => mul_self_nonneg (p k)) (Finset.mem_univ j₀)
   have hp_r_ge : -((n : K) * vecInfNorm p) ≤ p ⬝ᵥ r := by
-    have hsum : ∑ _k : κ, -vecInfNorm p ≤ ∑ k : κ, p k * r k := by
-      refine Finset.sum_le_sum fun k _ => ?_
+    have hsum : ∑ _k : κ, -vecInfNorm p ≤ ∑ k : κ, p k * r k := Finset.sum_le_sum fun k _ => by
+      obtain ⟨hr0, hr1⟩ := tardosCeilObj_rem_bounds κBound p k
       have hpk : -vecInfNorm p ≤ p k := neg_le_of_abs_le (abs_le_vecInfNorm p k)
       rcases le_or_gt 0 (p k) with hp0 | hp0
-      · exact (neg_nonpos.mpr (vecInfNorm_nonneg p)).trans (mul_nonneg hp0 (hr_bd k).1)
-      · have h1 : p k * 1 ≤ p k * r k := mul_le_mul_of_nonpos_left (hr_bd k).2.le hp0.le
-        linarith
-    change -((n : K) * vecInfNorm p) ≤ ∑ k : κ, p k * r k
-    simpa [n, Finset.sum_const, nsmul_eq_mul] using hsum
+      · exact (neg_nonpos.mpr (vecInfNorm_nonneg p)).trans (mul_nonneg hp0 hr0)
+      · linarith [mul_le_mul_of_nonpos_left hr1.le hp0.le]
+    simpa [dotProduct, n, Finset.sum_const, nsmul_eq_mul] using hsum
   have hp_cT_ge : ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) ≤ p ⬝ᵥ cT := by
     have hcT_split : p ⬝ᵥ cT = (M / vecInfNorm p) * (p ⬝ᵥ p) + p ⬝ᵥ r := by
-      have heq : cT = (M / vecInfNorm p) • p + r := by ext k; simp [r]
-      rw [heq, dotProduct_add, dotProduct_smul, smul_eq_mul]
+      rw [show cT = (M / vecInfNorm p) • p + r from funext fun k => by simp [r],
+        dotProduct_add, dotProduct_smul, smul_eq_mul]
     have h1 : M * vecInfNorm p ≤ (M / vecInfNorm p) * (p ⬝ᵥ p) := by
       have hmul := mul_le_mul_of_nonneg_left hp_self_ge (div_pos hM_pos hpMax_pos).le
       have hsimp : (M / vecInfNorm p) * vecInfNorm p ^ 2 = M * vecInfNorm p := by
@@ -1078,20 +1005,17 @@ private theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fint
       ring
     linarith
   by_contra! hall_lt
-  have hle1 : p ⬝ᵥ sTilde ≤ ∑ k : κ, vecInfNorm p * sTilde k := by
-    refine Finset.sum_le_sum fun k _ => ?_
-    calc p k * sTilde k ≤ |p k| * sTilde k :=
-          mul_le_mul_of_nonneg_right (le_abs_self _) (hsTilde_nonneg k)
-      _ ≤ vecInfNorm p * sTilde k :=
-          mul_le_mul_of_nonneg_right (abs_le_vecInfNorm p k) (hsTilde_nonneg k)
-  have hlt2 : ∑ k : κ, vecInfNorm p * sTilde k <
-      ∑ _k : κ, vecInfNorm p * ((n : K) * κBound + 1) :=
-    Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty_iff.mpr ⟨j₀⟩) fun k _ =>
-      mul_lt_mul_of_pos_left (hall_lt k) hpMax_pos
-  have heq3 : (∑ _k : κ, vecInfNorm p * ((n : K) * κBound + 1)) =
-      ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) := by
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, n]
-    ring
+  have hlt : p ⬝ᵥ sTilde < ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) :=
+    calc p ⬝ᵥ sTilde
+        ≤ ∑ k : κ, vecInfNorm p * sTilde k := Finset.sum_le_sum fun k _ =>
+          mul_le_mul_of_nonneg_right ((le_abs_self _).trans (abs_le_vecInfNorm p k))
+            (hsTilde_nonneg k)
+      _ < ∑ _k : κ, vecInfNorm p * ((n : K) * κBound + 1) :=
+          Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty_iff.mpr ⟨j₀⟩) fun k _ =>
+            mul_lt_mul_of_pos_left (hall_lt k) hpMax_pos
+      _ = ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) := by
+          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, n]
+          ring
   linarith [hp_sTilde]
 
 /-- **Tardos ceiling-rounding contraction theorem:** projecting `c` onto `0 ≠ p ∈ ker(A)`
@@ -1134,9 +1058,9 @@ theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype
   let r : κ → K := fun j => cT j - (M / vecInfNorm p) * p j
   by_contra hxStar_ne
   have hxStar_i_pos : 0 < xStar i := lt_of_le_of_ne (hxStar_nonneg i) (Ne.symm hxStar_ne)
-  have hsTilde_i_pos : 0 < sTilde i := (mul_pos (Nat.cast_pos.mpr hn_pos) hκ_pos).trans hsi
   have hxTilde_i_zero : xTilde i = 0 :=
-    eq_zero_of_dotProduct_eq_zero_of_pos hxTilde_nonneg hsTilde_nonneg hCompTilde hsTilde_i_pos
+    eq_zero_of_dotProduct_eq_zero_of_pos hxTilde_nonneg hsTilde_nonneg hCompTilde
+      ((mul_pos (Nat.cast_pos.mpr hn_pos) hκ_pos).trans hsi)
   let z : κ → K := xStar - xTilde
   have hz_ker : z ∈ LinearMap.ker A.mulVecLin := by
     rw [LinearMap.mem_ker, mulVecLin_apply, mulVec_sub, hAxStar, hAxTilde, sub_self]
@@ -1144,53 +1068,46 @@ theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype
   obtain ⟨g, hg_circ, hg_conf, hgi_ne⟩ :=
     exists_conformal_circuit_ne_zero_at (LinearMap.ker A.mulVecLin) hz_ker hzi_pos.ne'
   have hAg : A *ᵥ g = 0 := by simpa using hg_circ.mem
-  have hgi_pos : 0 < g i := pos_of_mul_pos_left (hg_conf i hgi_ne).right hzi_pos.le
-  have hsTilde_zero_of_neg : ∀ k, g k < 0 → sTilde k = 0 := fun k hgk => by
-    have hzk_neg : xStar k - xTilde k < 0 := neg_of_mul_pos_right (hg_conf k hgk.ne).right hgk.le
-    have hxSk0 : (0 : K) ≤ xStar k := hxStar_nonneg k
-    have hxTk_pos : 0 < xTilde k := by linarith
-    exact eq_zero_of_dotProduct_eq_zero_of_pos hsTilde_nonneg hxTilde_nonneg
-      (by rwa [dotProduct_comm]) hxTk_pos
-  have hsStar_zero_of_pos : ∀ k, 0 < g k → sStar k = 0 := fun k hgk => by
-    have hzk_pos : 0 < xStar k - xTilde k := pos_of_mul_pos_right (hg_conf k hgk.ne').right hgk.le
-    have hxTk0 : (0 : K) ≤ xTilde k := hxTilde_nonneg k
-    have hxSk_pos : 0 < xStar k := by linarith
-    exact eq_zero_of_dotProduct_eq_zero_of_pos hsStar_nonneg hxStar_nonneg
-      (by rwa [dotProduct_comm]) hxSk_pos
+  have hgi_pos : 0 < g i := pos_of_mul_pos_left (hg_conf i hgi_ne).2 hzi_pos.le
+  have hAtg (y : ι → K) : (Aᵀ *ᵥ y) ⬝ᵥ g = 0 := by
+    rw [dotProduct_comm]
+    exact dotProduct_transpose_mulVec_eq_zero hAg y
   have hcT_g_gt : (n : K) * κBound * g i < cT ⬝ᵥ g := by
-    have hcT_eq : cT ⬝ᵥ g = sTilde ⬝ᵥ g := by
-      rw [← hDualTilde, add_dotProduct, dotProduct_comm (Aᵀ *ᵥ yTilde) g, dotProduct_mulVec,
-        vecMul_transpose, hAg, zero_dotProduct, zero_add]
+    rw [← hDualTilde, add_dotProduct, hAtg yTilde, zero_add]
     have hle_sum : sTilde i * g i ≤ sTilde ⬝ᵥ g :=
       Finset.single_le_sum (f := fun k => sTilde k * g k) (fun k _ => by
         rcases lt_trichotomy (g k) 0 with hneg | hzero | hpos
-        · rw [hsTilde_zero_of_neg k hneg, zero_mul]
-        · rw [hzero, mul_zero]
+        · have hxTk_pos : 0 < xTilde k :=
+            lt_of_le_of_lt (hxStar_nonneg k)
+              (sub_neg.mp (neg_of_mul_pos_right (hg_conf k hneg.ne).2 hneg.le))
+          have h0 := eq_zero_of_dotProduct_eq_zero_of_pos hsTilde_nonneg hxTilde_nonneg
+            (by rwa [dotProduct_comm]) hxTk_pos
+          simp [h0]
+        · simp [hzero]
         · exact mul_nonneg (hsTilde_nonneg k) hpos.le) (Finset.mem_univ i)
-    have hstrict : (n : K) * κBound * g i < sTilde i * g i :=
-      mul_lt_mul_of_pos_right hsi hgi_pos
-    linarith
+    exact (mul_lt_mul_of_pos_right hsi hgi_pos).trans_le hle_sum
   have hp_g_nonpos : p ⬝ᵥ g ≤ 0 := by
     obtain ⟨y₀, hy₀⟩ := hcp_range
-    have hp_eq : p = c - Aᵀ *ᵥ y₀ := by
+    have hp_eq : p = sStar + Aᵀ *ᵥ (yStar - y₀) := by
+      rw [mulVec_sub]
       ext k
-      have hk := congrFun hy₀ k
-      simp only [mulVecLin_apply, Pi.sub_apply] at hk ⊢
+      have h1 := congrFun hy₀ k
+      have h2 := congrFun hDualStar k
+      simp only [mulVecLin_apply, Pi.add_apply, Pi.sub_apply] at h1 h2 ⊢
       linarith
-    have hpc : p ⬝ᵥ g = sStar ⬝ᵥ g := by
-      rw [hp_eq, sub_dotProduct, dotProduct_comm (Aᵀ *ᵥ y₀) g, dotProduct_mulVec,
-        vecMul_transpose, hAg, zero_dotProduct, sub_zero, ← hDualStar, add_dotProduct,
-        dotProduct_comm (Aᵀ *ᵥ yStar) g, dotProduct_mulVec, vecMul_transpose, hAg,
-        zero_dotProduct, zero_add]
-    rw [hpc]
+    rw [hp_eq, add_dotProduct, hAtg, add_zero]
     refine Finset.sum_nonpos fun k _ => ?_
     rcases lt_trichotomy (g k) 0 with hneg | hzero | hpos
     · exact mul_nonpos_of_nonneg_of_nonpos (hsStar_nonneg k) hneg.le
     · simp [hzero]
-    · simp [hsStar_zero_of_pos k hpos]
+    · have hxSk_pos : 0 < xStar k :=
+        lt_of_le_of_lt (hxTilde_nonneg k)
+          (sub_pos.mp (pos_of_mul_pos_right (hg_conf k hpos.ne').2 hpos.le))
+      have h0 := eq_zero_of_dotProduct_eq_zero_of_pos hsStar_nonneg hxStar_nonneg
+        (by rwa [dotProduct_comm]) hxSk_pos
+      simp [h0]
   have hr_g_le : r ⬝ᵥ g ≤ (n : K) * κBound * g i := by
-    have hle : ∑ k : κ, r k * g k ≤ ∑ _k : κ, κBound * g i := by
-      refine Finset.sum_le_sum fun k _ => ?_
+    have hle : ∑ k : κ, r k * g k ≤ ∑ _k : κ, κBound * g i := Finset.sum_le_sum fun k _ => by
       have hgk_abs : |g k| ≤ κBound * g i := by
         simpa [abs_of_pos hgi_pos] using hκ.right g hg_circ k i hgi_ne
       obtain ⟨hr0, hr1⟩ := tardosCeilObj_rem_bounds κBound p k
@@ -1199,8 +1116,8 @@ theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype
         _ ≤ κBound * g i := by simpa using hgk_abs
     simpa [dotProduct, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, n, mul_assoc] using hle
   have hrel : cT ⬝ᵥ g = (M / vecInfNorm p) * (p ⬝ᵥ g) + r ⬝ᵥ g := by
-    have heq : cT = (M / vecInfNorm p) • p + r := by ext k; simp [r]
-    rw [heq, add_dotProduct, smul_dotProduct, smul_eq_mul]
+    rw [show cT = (M / vecInfNorm p) • p + r from funext fun k => by simp [r],
+      add_dotProduct, smul_dotProduct, smul_eq_mul]
   have hscaled_nonpos : (M / vecInfNorm p) * (p ⬝ᵥ g) ≤ 0 :=
     mul_nonpos_of_nonneg_of_nonpos (div_pos hM_pos hpMax_pos).le hp_g_nonpos
   linarith

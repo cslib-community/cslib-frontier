@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The state of the joint-state signature simulator as a word
@@ -161,18 +157,9 @@ private theorem computable_tagIndex {α : Type} {encIn : α ↪ List Bool} (m : 
     {w : α → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => tagIndex m (w a)) encIn
       (encSilentOption (encFinEnum (Fin m))) := by
-  have hl := computable_leadingOnes.comp hw
-  have hfin : ComputableInPolyTime
-      (fun a => (⟨leadingOnes (w a) % m, Nat.mod_lt _ (NeZero.pos m)⟩ : Fin m))
-      encIn (encFinEnum (Fin m)) :=
-    (ComputableInPolyTime.unary_finMod (NeZero.pos m) (encFinEnum (Fin m))).comp hl
-  have hany : ComputableInPolyTime (fun a => (w a).any fun b => !b) encIn encBool :=
-    ComputableInPolyTime.anyWithInput (test := fun _ b => !b)
-      (ComputableInPolyTime.bitsToList.comp hw) (by fun_prop)
-  have hlt : ComputableInPolyTime (fun a => decide (leadingOnes (w a) < m)) encIn encBool := by
-    fun_prop
-  unfold tagIndex
-  fun_prop
+  have _ := computable_leadingOnes
+  have _ := ComputableInPolyTime.unary_finMod (NeZero.pos m) (encFinEnum (Fin m))
+  realize_ppt [tagIndex]
 
 @[local fun_prop]
 private theorem computable_subBackdoor {α : Type} {encIn : α ↪ List Bool} {m : ℕ} [NeZero m]
@@ -204,14 +191,8 @@ theorem computable_sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) :
       (encProd (encSilentOption sigIOPort.reply) jucSigSimCodec.enc) := by
   change ComputableInPolyTime _ (encProd encSigState sigIOPort.query)
     (encProd (encSilentOption sigIOPort.reply) encSigState)
-  by_cases h : i ∈ C
-  · simp only [sigRoutedCall, h, ↓reduceIte]
-    fun_prop
-  · simp only [sigRoutedCall, h, ↓reduceIte]
-    exact computable_fsigOnInput.comp
-      ((((ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) i).prod
-        (ComputableInPolyTime.snd encSigState sigIOPort.query)).prod
-        (ComputableInPolyTime.fst encSigState sigIOPort.query)))
+  have _ := computable_fsigOnInput
+  by_cases h : i ∈ C <;> simp only [sigRoutedCall, h, ↓reduceIte] <;> realize_ppt
 
 /-- Library infrastructure (no cited result): a network query to the shared copy of `fsig`
 behind the routing for `C` is polynomial time in the state word and the query. -/
@@ -222,25 +203,15 @@ theorem computable_sigRoutedNet (C : Finset (Fin 2)) :
       (encProd sigIdealNetPort.reply jucSigSimCodec.enc) := by
   change ComputableInPolyTime _ (encProd encSigState sigIdealNetPort.query)
     (encProd sigIdealNetPort.reply encSigState)
-  have hparty : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : SigState × (Fin 2 × SigInput) => sigRoutedNet C (.inl p.2) p.1)
       (encProd encSigState (encProd (encFinEnum (Fin 2)) sigIOPort.query))
       (encProd sigIdealNetPort.reply encSigState) :=
     computable_onFin (f := fun s i x => sigRoutedNet C (.inl (i, x)) s) fun i => by
-      have hin := computable_fsigOnInput.comp
-        ((((ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) i).prod
-          (ComputableInPolyTime.snd encSigState sigIOPort.query)).prod
-          (ComputableInPolyTime.fst encSigState sigIOPort.query)))
-      by_cases h : i ∈ C
-      · simp only [sigRoutedNet_inl, h, ↓reduceIte]
-        exact ((ComputableInPolyTime.sumInl sigPartyPort.reply sigBackPort.reply).comp
-          ((ComputableInPolyTime.fst (encSilentOption sigIOPort.reply) encSigState).comp hin)).prod
-          ((ComputableInPolyTime.snd (encSilentOption sigIOPort.reply) encSigState).comp hin)
-      · simp only [sigRoutedNet_inl, h, ↓reduceIte]
-        exact (ComputableInPolyTime.const (encOut := sigIdealNetPort.reply) (Sum.inl none)).prod
-          (ComputableInPolyTime.fst encSigState sigIOPort.query)
+      have _ := computable_fsigOnInput
+      by_cases h : i ∈ C <;> simp only [sigRoutedNet_inl, h, ↓reduceIte] <;> realize_ppt
   have _ := computable_fsigOnBackdoor
-  refine (by polytime : ComputableInPolyTime
+  refine (by realize_ppt : ComputableInPolyTime
       (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ =>
         p.2.elim (fun x => sigRoutedNet C (.inl x) p.1)
           fun b => (Sum.inr (fsigOnBackdoor b p.1).1, (fsigOnBackdoor b p.1).2))
@@ -310,7 +281,7 @@ theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     · simp only [jucForward_deliverSign, h0, ↓reduceIte]
       exact ComputableInPolyTime.const none
     · simp only [jucForward_deliverSign, h0, ↓reduceIte]
-      polytime [fwdSign]
+      realize_ppt [fwdSign]
   have hverify : ComputableInPolyTime
       (fun p : SigState × Bool => jucForward (m := m) C p.1 (.inr (.deliverVerify p.2)))
       (encProd encSigState encBool) (encSilentOption (jucBackPort m).query) := by
@@ -318,7 +289,7 @@ theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     · simp only [jucForward_deliverVerify, h1, ↓reduceIte]
       exact ComputableInPolyTime.const none
     · simp only [jucForward_deliverVerify, h1, ↓reduceIte]
-      polytime [fwdVerify]
+      realize_ppt [fwdVerify]
   have hback : ComputableInPolyTime
       (fun p : SigState × SigBackQ => jucForward (m := m) C p.1 (.inr p.2))
       (encProd encSigState encSigBackQ) (encSilentOption (jucBackPort m).query) :=

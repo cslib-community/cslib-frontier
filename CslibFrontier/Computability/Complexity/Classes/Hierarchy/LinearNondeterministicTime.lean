@@ -22,8 +22,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.LogStar
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
@@ -52,7 +52,6 @@ import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -2383,6 +2382,7 @@ private lemma length_encProd_eSym_le_eDesc (d : Desc) (st : Option ℕ)
       (encL := encList (encProd eKey eAct)) d.table e he
     enc_len [eDesc_apply, eAct_apply] at h1 ⊢
 
+@[local fun_prop]
 private lemma computableInPolyTime_ctrlMatchFirst :
     ComputableInPolyTime (fun q : Desc × (Key × Act) => ctrlMatchFirst q.1 q.2)
       (encProd eDesc (encProd eKey eAct)) encBool := by
@@ -2404,94 +2404,44 @@ private lemma computableInPolyTime_ctrlMatchFirst :
     apply Bool.eq_iff_iff.mpr
     simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
+attribute [local fun_prop]
+  computableInPolyTime_isBitSym computableInPolyTime_isBitTapeAct
+  computableInPolyTime_optNatToBit computableInPolyTime_optOptNatToBit
+  encCtrlState_desc_polyTime encCtrlState_state_polyTime encCtrlState_track_polyTime
+  encCtrlState_ok_polyTime encCtrlState_mk_polyTime
+
+@[local fun_prop]
 private lemma computableInPolyTime_ctrlOkStep :
     ComputableInPolyTime (fun q : CtrlState × (Key × Act) => ctrlOkStep q.1 q.2)
       (encProd encCtrlState (encProd eKey eAct)) encBool := by
-  let eQ := encProd encCtrlState (encProd eKey eAct)
-  have hs := ComputableInPolyTime.fst encCtrlState (encProd eKey eAct)
-  have he := ComputableInPolyTime.snd encCtrlState (encProd eKey eAct)
-  have hd := encCtrlState_desc_polyTime hs
-  have hst := encCtrlState_state_polyTime hs
-  have htapes : ComputableInPolyTime (fun q : CtrlState × (Key × Act) => q.1.desc.tapes)
-      eQ encUnary := by
-    have : ComputableInPolyTime Desc.tapes eDesc encUnary := by fun_prop
-    exact this.comp hd
-  have hks : ComputableInPolyTime (fun q : CtrlState × (Key × Act) => q.2.1.state) eQ encUnary := by
-    have : ComputableInPolyTime Key.state eKey encUnary := by fun_prop
-    exact this.comp he.fst'
-  have hki : ComputableInPolyTime (fun q : CtrlState × (Key × Act) => q.2.1.input) eQ eSym := by
-    have : ComputableInPolyTime Key.input eKey eSym := by fun_prop
-    exact this.comp he.fst'
-  have hkw : ComputableInPolyTime (fun q : CtrlState × (Key × Act) => q.2.1.work)
-      eQ (encList eSym) := by
-    have : ComputableInPolyTime Key.work eKey (encList eSym) := by fun_prop
-    exact this.comp he.fst'
-  have haw : ComputableInPolyTime (fun q : CtrlState × (Key × Act) => q.2.2.workTapes)
-      eQ (encList eTA) := by
-    have : ComputableInPolyTime Act.workTapes eAct (encList eTA) := by fun_prop
-    exact this.comp he.snd'
-  have hao : ComputableInPolyTime (fun q : CtrlState × (Key × Act) => q.2.2.output) eQ eSym := by
-    have : ComputableInPolyTime Act.output eAct eSym := by fun_prop
-    exact this.comp he.snd'
-  have h1 := ComputableInPolyTime.decide_eq' hst
-    ((ComputableInPolyTime.optionSome encUnary).comp hks)
-  have h2 := computableInPolyTime_ctrlMatchFirst.comp (hd.prod he)
-  have h3 := ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.length eSym).comp hkw) htapes
-  have h4 := ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.length eTA).comp haw) htapes
-  have h5 := computableInPolyTime_isBitSym.comp hki
-  have h6 := ComputableInPolyTime.allWithInput (test := fun _ s => isBitSym s) hkw
-    (computableInPolyTime_isBitSym.comp (ComputableInPolyTime.snd eQ eSym))
-  have h7 := ComputableInPolyTime.allWithInput (test := fun _ a => isBitTapeAct a) haw
-    (computableInPolyTime_isBitTapeAct.comp (ComputableInPolyTime.snd eQ eTA))
-  have h8 := computableInPolyTime_isBitSym.comp hao
-  exact ((((((h1.bool_and' h2).bool_and' h3).bool_and' h4).bool_and' h5).bool_and' h6).bool_and'
-    h7).bool_and' h8
+  unfold ctrlOkStep
+  repeat apply ComputableInPolyTime.bool_and'
+  all_goals first
+    | polytime
+    | (refine ComputableInPolyTime.decide_eq' (?_ : ComputableInPolyTime _ _ encUnary) ?_;
+        all_goals polytime)
 
 private lemma computableInPolyTime_ctrlStep :
     ComputableInPolyTime ctrlStep (encProd encCtrlState encBits) encCtrlState := by
-  let eIn := encProd encCtrlState encBits
-  have hfst := ComputableInPolyTime.fst encCtrlState encBits
-  have hf := ComputableInPolyTime.snd encCtrlState encBits
-  have hd := encCtrlState_desc_polyTime hfst
-  have hst := encCtrlState_state_polyTime hfst
-  have htr := encCtrlState_track_polyTime hfst
-  have hok := encCtrlState_ok_polyTime hfst
-  have hidx : ComputableInPolyTime (fun p : CtrlState × List Bool => ofBits p.2) eIn encNat :=
-    Decoder.nat.computableInPolyTime.comp hf
-  have htbl : ComputableInPolyTime (fun p : CtrlState × List Bool => p.1.desc.table)
-      eIn (encList (encProd eKey eAct)) := by
-    have : ComputableInPolyTime Desc.table eDesc (encList (encProd eKey eAct)) := by fun_prop
-    exact this.comp hd
+  have _ : ComputableInPolyTime (fun q : OutputSummary × Option Bool => q.1.append q.2)
+      (encProd (encFinite OutputSummary) (encOption encBool)) (encFinite OutputSummary) :=
+    ComputableInPolyTime.of_finite _
   have htblLen : ComputableInPolyTime (fun p : CtrlState × List Bool => p.1.desc.table.length)
-      eIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.length (encProd eKey eAct)).comp htbl)
-  have hlt := ComputableInPolyTime.binary_lt' hidx htblLen
-  have hentry : ComputableInPolyTime
-      (fun p : CtrlState × List Bool => p.1.desc.table.getD (ofBits p.2) default)
-      eIn (encProd eKey eAct) :=
-    ComputableInPolyTime.listGetD_binary default htbl hidx
-  have hao : ComputableInPolyTime (fun p : CtrlState × List Bool =>
-      (p.1.desc.table.getD (ofBits p.2) default).2.output) eIn eSym := by
-    have : ComputableInPolyTime Act.output eAct eSym := by fun_prop
-    exact this.comp hentry.snd'
-  have has : ComputableInPolyTime (fun p : CtrlState × List Bool =>
-      (p.1.desc.table.getD (ofBits p.2) default).2.state) eIn eSym := by
-    have : ComputableInPolyTime Act.state eAct eSym := by fun_prop
-    exact this.comp hentry.snd'
-  have hokStep := computableInPolyTime_ctrlOkStep.comp (hfst.prod hentry)
-  have htrNext : ComputableInPolyTime
-      (fun p : CtrlState × List Bool =>
-        p.1.track.append (optNatToBit (p.1.desc.table.getD (ofBits p.2) default).2.output))
-      eIn (encFinite OutputSummary) :=
-    (ComputableInPolyTime.of_finite (encIn := encProd (encFinite OutputSummary) (encOption encBool))
-      (encOut := encFinite OutputSummary) (fun q => q.1.append q.2)).comp
-      (htr.prod (computableInPolyTime_optNatToBit.comp hao))
-  have hmkGood := encCtrlState_mk_polyTime hd has htrNext hok
-  have hmkBad := encCtrlState_mk_polyTime hd hst htr (ComputableInPolyTime.const false)
-  have hstep3 := (ComputableInPolyTime.bool_not.comp hok).ite hfst
-    ((ComputableInPolyTime.bool_not.comp hlt).ite hmkBad (hokStep.ite hmkGood hmkBad))
-  exact hstep3.of_enc_eq fun p => by simp only [ctrlStep, Function.comp_apply]
+      (encProd encCtrlState encBits) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp' (by polytime)
+  have h : ∀ tlen : CtrlState × List Bool → ℕ,
+      ComputableInPolyTime tlen (encProd encCtrlState encBits) encNat →
+      ComputableInPolyTime (fun p : CtrlState × List Bool =>
+        if !p.1.ok then p.1
+        else if !(ofBits p.2 < tlen p) then ⟨p.1.desc, p.1.state, p.1.track, false⟩
+        else
+          let entry := p.1.desc.table.getD (ofBits p.2) default
+          if ctrlOkStep p.1 entry then
+            ⟨p.1.desc, entry.2.state, p.1.track.append (optNatToBit entry.2.output), p.1.ok⟩
+          else ⟨p.1.desc, p.1.state, p.1.track, false⟩)
+        (encProd encCtrlState encBits) encCtrlState :=
+    fun _ _ => by polytime
+  exact h _ htblLen
 
 private lemma ctrlStep_foldl_inv (ys : List (List Bool)) (s : CtrlState) :
     let r := ys.foldl (fun s f => ctrlStep (s, f)) s
@@ -2674,29 +2624,7 @@ private lemma checkInTape_inO :
   have hemit : ComputableInPolyTime
       (fun q : Desc × List Bool => [inOpOfFrame q.1 q.2])
       (encProd eDesc encBits) (encList encInOp) := by
-    have hd := ComputableInPolyTime.fst eDesc encBits
-    have hf := ComputableInPolyTime.snd eDesc encBits
-    have htbl : ComputableInPolyTime (fun q : Desc × List Bool => q.1.table)
-        (encProd eDesc encBits) (encList (encProd eKey eAct)) := by
-      have : ComputableInPolyTime Desc.table eDesc (encList (encProd eKey eAct)) := by fun_prop
-      exact this.comp hd
-    have hent := ComputableInPolyTime.listGetD_binary (encA := encProd eKey eAct)
-      (encL := encList (encProd eKey eAct)) default htbl
-      (Decoder.nat.computableInPolyTime.comp hf)
-    have hki : ComputableInPolyTime (fun q : Desc × List Bool =>
-        (q.1.table.getD (ofBits q.2) default).1.input) (encProd eDesc encBits) eSym := by
-      have : ComputableInPolyTime Key.input eKey eSym := by fun_prop
-      exact this.comp hent.fst'
-    have hai : ComputableInPolyTime (fun q : Desc × List Bool =>
-        (q.1.table.getD (ofBits q.2) default).2.inputTape) (encProd eDesc encBits) encSign := by
-      have : ComputableInPolyTime Act.inputTape eAct encSign := by fun_prop
-      exact this.comp hent.snd'
-    have hop : ComputableInPolyTime (fun q : Desc × List Bool => inOpOfFrame q.1 q.2)
-        (encProd eDesc encBits) encInOp :=
-      (ComputableInPolyTime.of_finite (encIn := encProd (encOption encBool) encSign)
-        (encOut := encInOp) fun r => ⟨r.1, r.2⟩).comp
-        ((computableInPolyTime_optNatToBit.comp hki).prod hai)
-    exact (ComputableInPolyTime.cons encInOp).comp (hop.prod (ComputableInPolyTime.const []))
+    polytime [inOpOfFrame]
   let lMax (q : Desc × List (List Bool)) : ℕ := (eDesc q.1).length + listMax List.length q.2 + 9
   obtain ⟨d, hextr⟩ := ComputableInO.streamFold
     (encA := encBits) (encS := eDesc) (encB := encInOp) (encIn := encProd eDesc (encList encBits))
@@ -2742,52 +2670,23 @@ private lemma computableInPolyTime_workSymAct :
         ((q.1.1.table.getD (ofBits q.2) default).1.work.getD q.1.2 none,
          (q.1.1.table.getD (ofBits q.2) default).2.workTapes.getD q.1.2 (none, (0 : SignType))))
       (encProd (encProd eDesc encUnary) encBits) (encProd eSym eTA) := by
-  let eQ := encProd (encProd eDesc encUnary) encBits
-  have hd := (ComputableInPolyTime.fst (encProd eDesc encUnary) encBits).fst'
-  have hj := (ComputableInPolyTime.fst (encProd eDesc encUnary) encBits).snd'
-  have hf := ComputableInPolyTime.snd (encProd eDesc encUnary) encBits
-  have htbl : ComputableInPolyTime (fun q : (Desc × ℕ) × List Bool => q.1.1.table)
-      eQ (encList (encProd eKey eAct)) := by
-    have : ComputableInPolyTime Desc.table eDesc (encList (encProd eKey eAct)) := by fun_prop
-    exact this.comp hd
-  have hent := ComputableInPolyTime.listGetD_binary (encA := encProd eKey eAct)
-    (encL := encList (encProd eKey eAct)) default htbl
-    (Decoder.nat.computableInPolyTime.comp hf)
-  have hkw : ComputableInPolyTime (fun q : (Desc × ℕ) × List Bool =>
-      (q.1.1.table.getD (ofBits q.2) default).1.work) eQ (encList eSym) := by
-    have : ComputableInPolyTime Key.work eKey (encList eSym) := by fun_prop
-    exact this.comp hent.fst'
-  have haw : ComputableInPolyTime (fun q : (Desc × ℕ) × List Bool =>
-      (q.1.1.table.getD (ofBits q.2) default).2.workTapes) eQ (encList eTA) := by
-    have : ComputableInPolyTime Act.workTapes eAct (encList eTA) := by fun_prop
-    exact this.comp hent.snd'
-  exact (ComputableInPolyTime.listGetDWithInput hkw hj none).prod
-    (ComputableInPolyTime.listGetDWithInput haw hj (none, (0 : SignType)))
+  polytime
 
 private lemma computableInPolyTime_encWorkOp :
     ComputableInPolyTime
       (fun r : Option ℕ × (Option (Option ℕ) × SignType) =>
         [(⟨optNatToBit r.1, optOptNatToBit r.2.1, r.2.2⟩ : WorkOp)])
       (encProd eSym eTA) (encList encWorkOp) := by
-  have h1 := computableInPolyTime_optNatToBit.comp (ComputableInPolyTime.fst eSym eTA)
-  have h2 := computableInPolyTime_optOptNatToBit.comp (ComputableInPolyTime.snd eSym eTA).fst'
-  have h3 := (ComputableInPolyTime.snd eSym eTA).snd'
-  have he1 : ComputableInPolyTime encOptBool (encOption encBool) encBits :=
-    ComputableInPolyTime.of_finite encOptBool
-  have he2 : ComputableInPolyTime encOptOptBool (encOption (encOption encBool)) encBits :=
-    ComputableInPolyTime.of_finite encOptOptBool
-  have he3 : ComputableInPolyTime encSign2 encSign encBits :=
-    ComputableInPolyTime.of_finite encSign2
-  have hopBits := ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsAppend (he1.comp h1) (he2.comp h2)) (he3.comp h3)
   have hop : ComputableInPolyTime
       (fun r : Option ℕ × (Option (Option ℕ) × SignType) =>
         (⟨optNatToBit r.1, optOptNatToBit r.2.1, r.2.2⟩ : WorkOp))
       (encProd eSym eTA) encWorkOp :=
-    hopBits.of_enc_eq fun r => by
-      simp only [encWorkOp, Function.Embedding.coeFn_mk, encWorkOpFun, Function.comp_apply,
-        encBits_apply]
-  exact (ComputableInPolyTime.cons encWorkOp).comp (hop.prod (ComputableInPolyTime.const []))
+    (by polytime : ComputableInPolyTime
+        (fun r : Option ℕ × (Option (Option ℕ) × SignType) =>
+          encOptBool (optNatToBit r.1) ++ encOptOptBool (optOptNatToBit r.2.1) ++ encSign2 r.2.2)
+        (encProd eSym eTA) encBits).of_enc_eq fun r => by
+      simp only [encWorkOp, Function.Embedding.coeFn_mk, encWorkOpFun, encBits_apply]
+  polytime
 
 private lemma computableInPolyTime_workOpOfFrame :
     ComputableInPolyTime (fun q : (Desc × ℕ) × List Bool => [workOpOfFrame q.1.1 q.1.2 q.2])
@@ -3619,26 +3518,17 @@ private lemma horizonTest_inO (c_H shift : ℕ) :
   have htest_pt : ComputableInPolyTime
       (fun p : ℕ × ℕ => decide (Nat.size (Nat.size (p.1 + shift) - 1) ≤ 2 * p.2 + 1 + c_H))
       (encProd encNat encNat) encBool := by
-    have h1 := ComputableInPolyTime.fst encNat encNat
-    have h2 := ComputableInPolyTime.snd encNat encNat
     have hs1 : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.size (p.1 + shift))
         (encProd encNat encNat) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.binary_size.comp
-          (ComputableInPolyTime.binary_add' h1 (ComputableInPolyTime.const shift)))
+      ComputableInPolyTime.unary_to_binary.comp' (by polytime)
     have hs2 : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.size (Nat.size (p.1 + shift) - 1))
         (encProd encNat encNat) encNat :=
       ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.binary_size.comp
-          (ComputableInPolyTime.binary_sub' hs1 (ComputableInPolyTime.const 1)))
-    have hr : ComputableInPolyTime (fun p : ℕ × ℕ => 2 * p.2 + 1 + c_H)
-        (encProd encNat encNat) encNat :=
-      ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.binary_add'
-          (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) h2)
-          (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.const c_H)
-    exact ComputableInPolyTime.binary_le' hs2 hr
+        (ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_sub' hs1 (.const 1)))
+    have h : ∀ s2 : ℕ × ℕ → ℕ, ComputableInPolyTime s2 (encProd encNat encNat) encNat →
+        ComputableInPolyTime (fun p : ℕ × ℕ => decide (s2 p ≤ 2 * p.2 + 1 + c_H))
+          (encProd encNat encNat) encBool := fun _ _ => by polytime
+    exact h _ hs2
   have hres := (htest_pt.natPair_inO.comp (hlen.prod hulen)).of_enc_eq (encC := encBool)
     (g := fun x : List Bool =>
       decide (Nat.size (x.length + shift) ≤ linHorizon c_H (2 * (undelimit x).length + 1)))
@@ -3667,53 +3557,26 @@ private lemma linHorizonAny_inO {g : ℕ → ℕ}
         !Diagonal.verdict (universal (decodeDesc (undelimit q.1),
           (delimit (delimit q.1) ++ q.2).map eBit, linBudget g (2 * q.1.length + 1))))
       (encProd encBits encBits) encBool := by
-    let eQ := encProd encBits encBits
-    have hw := ComputableInPolyTime.fst encBits encBits
-    have hv := ComputableInPolyTime.snd encBits encBits
-    have hdesc : ComputableInPolyTime (fun q : List Bool × List Bool => decodeDesc (undelimit q.1))
-        eQ eDesc :=
-      computableInPolyTime_decodeDesc.comp (ComputableInPolyTime.undelimit.comp hw)
-    have hword :
-        ComputableInPolyTime (fun q : List Bool × List Bool => delimit (delimit q.1) ++ q.2)
-          eQ encBits :=
-      ComputableInPolyTime.bitsAppend
-        (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.delimit.comp hw)) hv
-    have hsym : ComputableInPolyTime
-        (fun q : List Bool × List Bool => (delimit (delimit q.1) ++ q.2).map eBit)
-        eQ (encList encUnary) :=
-      computableInPolyTime_map_eBit.comp hword
-    have hP_un : ComputableInPolyTime (fun q : List Bool × List Bool => 2 * q.1.length + 1)
-        eQ encUnary :=
-      ComputableInPolyTime.unary_add'
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-          (ComputableInPolyTime.length_bits.comp hw))
-        (ComputableInPolyTime.const 1)
     have hfP : ComputableInPolyTime (fun q : List Bool × List Bool => scaleF g (2 * q.1.length + 1))
-        eQ encUnary :=
-      hf_pt.comp (ComputableInPolyTime.unary_to_binary.comp hP_un)
-    have hbud_un : ComputableInPolyTime
-        (fun q : List Bool × List Bool => linBudget g (2 * q.1.length + 1)) eQ encUnary :=
-      (ComputableInPolyTime.unary_mul'
-        (ComputableInPolyTime.unary_add' hP_un (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.unary_mul' hfP hfP)).of_enc_eq fun q => by
-        congr 1; unfold linBudget; ring
-    have hU := computableInPolyTime_universal.comp (hdesc.prod (hsym.prod hbud_un))
+        (encProd encBits encBits) encUnary :=
+      hf_pt.comp (ComputableInPolyTime.unary_to_binary.comp' (by polytime))
+    have hbud : ComputableInPolyTime
+        (fun q : List Bool × List Bool => linBudget g (2 * q.1.length + 1))
+        (encProd encBits encBits) encUnary :=
+      (by polytime : ComputableInPolyTime
+          (fun q : List Bool × List Bool =>
+            (2 * q.1.length + 1 + 1) * (scaleF g (2 * q.1.length + 1) *
+              scaleF g (2 * q.1.length + 1))) (encProd encBits encBits) encUnary).of_enc_eq
+        fun q => by congr 1; unfold linBudget; ring
     have hverd : ComputableInPolyTime (fun r : List ℕ × Bool => !Diagonal.verdict r)
         eOut encBool :=
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.snd (encList encUnary) encBool)
-        (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst (encList encUnary) encBool)
-          (ComputableInPolyTime.const [eBit true]))).of_enc_eq fun r => by
-        simp only [Diagonal.verdict, Bool.not_not]
-    exact hverd.comp hU
+      (by polytime : ComputableInPolyTime (fun r : List ℕ × Bool =>
+        r.2 && decide (r.1 = [eBit true])) eOut encBool).of_enc_eq fun r => by
+          simp only [Diagonal.verdict, Bool.not_not]
+    exact hverd.comp' (by polytime)
   have hℓ_bf : ComputableInPolyTime
       (fun w : List Bool => linCertLen g (2 * w.length + 1)) encBits encUnary := by
-    have hP_un : ComputableInPolyTime (fun w : List Bool => 2 * w.length + 1) encBits encUnary :=
-      ComputableInPolyTime.unary_add'
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-          ComputableInPolyTime.length_bits)
-        (ComputableInPolyTime.const 1)
-    exact ComputableInPolyTime.unary_mul' hP_un
-      (hf_pt.comp (ComputableInPolyTime.unary_to_binary.comp hP_un))
+    polytime [linCertLen]
   obtain ⟨Tbf, Sbf, hTbf, hSbf, hbfO⟩ := hbf_test.exists_computableInO
   exact exists_computableInO_any_enumList hbfO hTbf hSbf hℓ_bf
 

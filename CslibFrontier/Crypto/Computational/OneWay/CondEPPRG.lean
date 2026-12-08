@@ -25,7 +25,7 @@ import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 
@@ -560,42 +560,14 @@ private theorem computableInPolyTime_rawGen {g : List Bool → List Bool} {imgLe
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (d γ_core γ : ℕ) :
     ComputableInPolyTime (rawGen g imgLen d γ_core γ) encBits encBits := by
-  have hk : ComputableInPolyTime
-      (fun z : List Bool => GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length)
-      encBits encUnary :=
-    GeneratorReindex.isPolyTime_parameter
-      (computableInPolyTime_coreSeedLen himgLen d γ_core (.id' (encIn := encUnary)))
-      .length_bits
-  have hw := computableInPolyTime_regWidth hk
-  have hid := ComputableInPolyTime.id' (encIn := encBits)
-  have hr := ComputableInPolyTime.bitsBoundedBinaryValueWithInput hk
-    (.bitsTakeWithInput hid hw)
-  have hx := ComputableInPolyTime.bitsTakeWithInput (.bitsDropWithInput hid hw) hk
-  have hh1Size := ComputableInPolyTime.unary_mul' hk (himgLen.comp hk)
-  have hh1 := ComputableInPolyTime.bitsTakeWithInput
-    (.bitsDropWithInput hid (.unary_add' hw hk)) hh1Size
-  have hh2 := ComputableInPolyTime.bitsTakeWithInput
-    (.bitsDropWithInput hid (.unary_add' (.unary_add' hw hk) hh1Size))
-    (.unary_mul' (computableInPolyTime_h2Rows d γ_core hk) hk)
-  have hpad := ComputableInPolyTime.bitsDropWithInput hid
-    (computableInPolyTime_coreSeedLen himgLen d γ_core hk)
-  have hd1 := LinearHash.computableInPolyTime_wordHash
-    (computableInPolyTime_l1Val d hk hr) hh1 (hg.comp hx)
-  have hd2 := LinearHash.computableInPolyTime_wordHash
-    (.unary_add' (computableInPolyTime_l2Val d hk hr)
-      (computableInPolyTime_mActual d γ hk .length_bits)) hh2 hx
-  exact .bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend hpad hh1) hd1) hh2) hd2
+  realize_ppt [rawGen]
 
 private theorem computableInPolyTime_fullGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
     (hg : ComputableInPolyTime g encBits encBits)
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (d γ_core γ : ℕ) :
-    ComputableInPolyTime (fullGen g imgLen d γ_core γ) encBits encBits :=
-  let hn := ComputableInPolyTime.length_bits
-  let htarget := ComputableInPolyTime.unary_add' hn
-    (.unary_mul' (.const γ) (ComputableInPolyTime.unary_log_two.comp hn))
-  .bitsTakeWithInput (.bitsAppend (computableInPolyTime_rawGen hg himgLen d γ_core γ)
-    ((ComputableInPolyTime.bitsReplicate false).comp htarget)) htarget
+    ComputableInPolyTime (fullGen g imgLen d γ_core γ) encBits encBits := by
+  realize_ppt [fullGen]
 
 /-! ### Seed packing and conditioning events $E_n$ -/
 
@@ -1105,9 +1077,8 @@ private theorem computableInPolyTime_spliceMatrixWord {α : Type} {encode : α �
     (hh2 : ComputableInPolyTime h2 encode encBits)
     (hquery : ComputableInPolyTime query encode encBits) :
     ComputableInPolyTime
-      (fun a => spliceMatrixWord (k a) (idx a) (h2 a) (query a)) encode encBits :=
-  .bitsAppend (.bitsAppend (.bitsTakeWithInput hh2 (.unary_mul' hidx hk)) hquery)
-    (.bitsDropWithInput hh2 (.unary_mul' (.unary_add' hidx (.const 1)) hk))
+      (fun a => spliceMatrixWord (k a) (idx a) (h2 a) (query a)) encode encBits := by
+  realize_ppt [spliceMatrixWord]
 
 /-- Assemble the word challenge fed to the PRG distinguisher at hybrid step `idx = m2 + j`. -/
 private def wordChallenge (k m1 idx : ℕ) (pad h1 image h2 digest r_word z_tail query : List Bool) :
@@ -1131,10 +1102,8 @@ private theorem computableInPolyTime_wordChallenge {α : Type} {encode : α ↪ 
     (hquery : ComputableInPolyTime query encode encBits) :
     ComputableInPolyTime
       (fun a => wordChallenge (k a) (m1 a) (idx a) (pad a) (h1 a) (image a)
-        (h2 a) (digest a) (r_word a) (z_tail a) (query a)) encode encBits :=
-  .bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend hpad hh1)
-    (LinearHash.computableInPolyTime_wordHash hm1 hh1 himage))
-    (computableInPolyTime_spliceMatrixWord hk hidx hh2 hquery)) hdigest) hr_word) hz_tail
+        (h2 a) (digest a) (r_word a) (z_tail a) (query a)) encode encBits := by
+  realize_ppt [wordChallenge]
 
 /-- Convert the saved-coin distinguisher into a signed parity predictor for row `idx` of `h2`. -/
 private def wordStepPredictor (evaluate : (ℕ × List Bool) → List Bool → Bool)
@@ -1172,17 +1141,7 @@ private theorem computableInPolyTime_wordStepPredictor {α : Type} {encode : α 
       (fun a => wordStepPredictor evaluate (n a) (k a) (m1 a) (idx a) (pad a) (h1 a)
         (image a) (h2 a) (digest a) (r_word a) (pol_word a) (z_tail a) (coins a) (query a))
       encode encBool := by
-  -- `fun_prop` takes seconds to find this composition through the case split.
-  have heval : ComputableInPolyTime
-      (fun a => evaluate (n a, wordChallenge (k a) (m1 a) (idx a) (pad a) (h1 a) (image a) (h2 a)
-        (digest a) (r_word a) (z_tail a) (query a)) (coins a)) encode encBool :=
-    hevaluate.comp' ((hn.prod (computableInPolyTime_wordChallenge hk hm1 hidx hpad hh1
-      himage hh2 hdigest hr_word hz_tail hquery)).prod hcoins)
-  have hr_bit : ComputableInPolyTime (fun a => (r_word a).headD false) encode encBool :=
-    (ComputableInPolyTime.headD false).comp' hr_word
-  exact ComputableInPolyTime.bool_xor.comp'
-    ((heval.ite hr_bit (ComputableInPolyTime.bool_not.comp' hr_bit)).prod
-      ((ComputableInPolyTime.headD (encA := encBool) false).comp' hpol_word))
+  realize_ppt [wordStepPredictor]
 
 /-- Coin budget for the PRG distinguisher on an output of length `n + γ * Nat.log 2 n` at
 security parameter `n`. -/
@@ -1234,8 +1193,7 @@ private theorem isPPTOn_innerGuessInverter {α : Type} {encode : α ↪ List Boo
     IsPPTOn encode encBits (fun a => innerGuessInverter g evaluate d γ_core deg
       (n a) (k a) (r_val a) (j a) (pad a) (h1 a) (image a)
       (r_word a) (pol_word a) (z_tail a) (coins a)) := by
-  unfold innerGuessInverter
-  fun_prop
+  realize_ppt [innerGuessInverter]
 
 /-- Sample the auxiliary hybrid randomness (`pad`, `h1`, `r_word`, `pol_word`, `z_tail`, `coins`)
 and invoke `innerGuessInverter`. -/
@@ -1272,8 +1230,7 @@ private theorem isPPTOn_stepAuxInverter {α : Type} {encode : α ↪ List Bool}
     (himage : ComputableInPolyTime image encode encBits) :
     IsPPTOn encode encBits (fun a => stepAuxInverter g imgLen evaluate d γ_core γ
       c_eval d_eval deg (k a) (r_val a) (n_offset a) (j a) (image a)) := by
-  unfold stepAuxInverter
-  fun_prop
+  realize_ppt [stepAuxInverter]
 
 /-- Complete uniform PPT inverter reducing conditional PRG distinguishing to inverting `g`:
 samples `r_val`, `n_offset`, and hybrid step `j` in dyadic ranges and runs `stepAuxInverter`. -/
@@ -1295,8 +1252,7 @@ private theorem isPPT_condInverter {g : List Bool → List Bool} {imgLen : ℕ �
       (encProd (encProd encUnary encBits) encBits) encBool)
     (d γ_core γ c_eval d_eval deg : ℕ) :
     IsPPT encBits (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) := by
-  unfold condInverter
-  fun_prop
+  realize_ppt [condInverter]
 
 /-- Typed finite predictor matching `wordStepPredictor`. -/
 private def stepPredictor (evaluate : (ℕ × List Bool) → List Bool → Bool)

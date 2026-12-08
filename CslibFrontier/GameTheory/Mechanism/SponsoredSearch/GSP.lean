@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Logic.Embedding.Set
@@ -207,10 +208,8 @@ private theorem gspPerClickPrice_le_update_of_le [Fintype ι] [DecidableEq ι] {
     rw [dite_eq_left hne, hjval]
     refine le_gspPerClickPrice_of_card_le hσ' hsx (T := insert jstar ((Finset.univ.map σ).erase x))
       (mt Finset.mem_insert.mp (not_or.mpr ⟨hjx.symm, Finset.notMem_erase _ _⟩)) ?_ fun y hy => ?_
-    · rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hjnot),
-        Finset.card_erase_of_mem (Finset.mem_map.mpr ⟨t, Finset.mem_univ t, htx⟩),
-        Finset.card_map, Finset.card_fin]
-      omega
+    · have hx : x ∈ Finset.univ.map σ := Finset.mem_map.mpr ⟨t, Finset.mem_univ t, htx⟩
+      finset_card
     · rcases Finset.mem_insert.mp hy with rfl | hy'
       · rw [Function.update_of_ne hjx]
       · obtain ⟨r, -, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy')

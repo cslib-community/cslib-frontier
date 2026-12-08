@@ -249,7 +249,6 @@ private theorem realizes_boruvkaUpdateEnd : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hm, hk, hwt, hx, hcur⟩ := h
-    have hfront := hmem.frontier_fits
     have hmc := hmem.mem_fits (d.minIdxBase + d.vert)
     first
     | (have hcw := hmem.mem_fits (d.edgeBase + 4 * s.mem (d.minIdxBase + d.vert) + 2)
@@ -336,7 +335,6 @@ private theorem realizes_boruvkaMinStep : Realizes .exact
   realize [realizes_boruvkaUpdateEnd]
   all_goals
     obtain ⟨h16, hm, hk1, hbound, hne⟩ := h
-    have hfront := hmem.frontier_fits
     have hmu := hmem.mem_fits (d.1.edgeBase + 4 * d.2)
     have hmv := hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 1)
     first
@@ -698,7 +696,6 @@ private theorem realizes_boruvkaCollectStep : Realizes .exact
   realize [realizes_copy]
   all_goals
     obtain ⟨h16, hm, hu1, hsl1, hmin_lt, hguard⟩ := h
-    have hfront := hmem.frontier_fits
     have hmidx := hmem.mem_fits (d.1.minIdxBase + d.2.vertIdx)
     first
     | (have hg := hguard (by assumption)
@@ -1431,7 +1428,6 @@ theorem realizes_boruvkaShrinkProg : Realizes .exact
   realize [realizes_contractEdgesProg, realizes_dedupSimpleEdgesProg, realizes_compactVerticesProg]
   all_goals
     obtain ⟨h16, hin_lt, hcomp_disj, hfit, hedges, hcomp⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact h16 | exact hfit.of_le (by omega)
     | (intro j hj; exact ⟨by omega, by have := (hedges j hj).1; omega,

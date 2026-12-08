@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Bridge from Public-Coin Interactive Reductions to `IP`
@@ -923,43 +924,14 @@ theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
       IsOraclePPTOn encIn (encProd encBool encs.transcript)
         (fun _ : α => runWordRounds s codecs smp)
   | [], (), (), (), _ => by
-      change IsOraclePPTOn encIn (encProd encBool encUnit) (fun _ : α => pure (true, ()))
-      exact (ComputableInPolyTime.const (true, ())).isOraclePPTOn
+      realize_ppt [runWordRounds, RoundEncodings.transcript]
   | .prover M _ :: s, (encM, encs), (c, cs), smp, ⟨⟨hValid, hDec⟩, hcs⟩ => by
-      simp only [runWordRounds, RoundEncodings.transcript]
-      have hq : IsOraclePPTOn encIn encBits
-          (fun _ : α => List.take c.limit <$> ProbOracleComp.query ((), [])) :=
-        IsOraclePPTOn.query_take () (ComputableInPolyTime.const [])
-          (ComputableInPolyTime.const c.limit)
       have hrest := isOraclePPTOn_runWordRounds (encProd encIn encBits) s encs cs smp hcs
-      have hpost : ComputableInPolyTime
-          (fun p : (α × List Bool) × (Bool × Transcript s) =>
-            ((c.decode p.1.2).isSome && p.2.1, (c.decodeOrDefault p.1.2, p.2.2)))
-          (encProd (encProd encIn encBits) (encProd encBool encs.transcript))
-          (encProd encBool (encProd encM encs.transcript)) := by
-        have hp12 : ComputableInPolyTime
-            (fun p : (α × List Bool) × (Bool × Transcript s) => p.1.2)
-            (encProd (encProd encIn encBits) (encProd encBool encs.transcript)) encBits := by
-          fun_prop
-        exact ((hValid.comp hp12).bool_and' (by fun_prop)).prod
-          ((hDec.comp hp12).prod (by fun_prop))
-      exact hq.bind_with (hrest.map_with hpost)
+      realize_ppt [runWordRounds, RoundEncodings.transcript]
   | .verifier C :: s, (encC, encs), (c, cs), (smp, smps), ⟨⟨hsmp, hEnc⟩, hcs⟩ => by
-      simp only [runWordRounds, RoundEncodings.transcript]
-      have hsample : IsOraclePPTOn encIn encC (fun _ : α => ProbOracleComp.sample smp) :=
-        (hsmp.isOraclePPTOn (Operation := Unit)).preprocess (ComputableInPolyTime.const ())
-      have hsend : IsOraclePPTOn (encProd encIn encC) encBits
-          (fun p : α × C => List.take 0 <$> ProbOracleComp.query ((), c.encode p.2)) :=
-        IsOraclePPTOn.query_take () (hEnc.comp (by fun_prop)) (.const 0)
       have hrest := isOraclePPTOn_runWordRounds
         (encProd (encProd encIn encC) encBits) s encs cs smps hcs
-      have hpost : ComputableInPolyTime
-          (fun p : ((α × C) × List Bool) × (Bool × Transcript s) =>
-            (p.2.1, (p.1.1.2, p.2.2)))
-          (encProd (encProd (encProd encIn encC) encBits) (encProd encBool encs.transcript))
-          (encProd encBool (encProd encC encs.transcript)) :=
-        by fun_prop
-      exact hsample.bind_with (hsend.bind_with (hrest.map_with hpost))
+      realize_ppt [runWordRounds, RoundEncodings.transcript]
 
 /-- If the round codecs and challenge samplers of `s` are polynomial-time and the verifier's
 acceptance predicate `(V.outputOn x τ).isSome` is polynomial-time in `(x, τ)`, then the compiled
@@ -972,12 +944,8 @@ theorem Verifier.isOraclePPTOn_wordVerifierWith
       (fun p : Statement × Transcript s => (V.outputOn p.1 p.2).isSome)
       (encProd encStmt encs.transcript) encBool) :
     IsOraclePPTOn encStmt encBool (V.wordVerifierWith codecs smp) := by
-  have hp122 : ComputableInPolyTime
-      (fun p : Statement × (Bool × Transcript s) => (p.1, p.2.2))
-      (encProd encStmt (encProd encBool encs.transcript))
-      (encProd encStmt encs.transcript) := by fun_prop
-  exact (isOraclePPTOn_runWordRounds encStmt s encs codecs smp hRounds).map_with <|
-    ComputableInPolyTime.bool_and' (by fun_prop) (hDecide.comp hp122)
+  have hrun := isOraclePPTOn_runWordRounds encStmt s encs codecs smp hRounds
+  realize_ppt [Verifier.wordVerifierWith]
 
 /-- Special case of `Verifier.isOraclePPTOn_wordVerifierWith` when `smp = V.samplers`. -/
 theorem Verifier.isOraclePPTOn_wordVerifier

@@ -15,10 +15,10 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -757,18 +757,6 @@ private theorem isOraclePPTOn_cbcMacQueries :
       omega)
   exact IsOraclePPTOn.map hloop (f := Prod.snd) (by realize_ppt)
 
-private theorem length_le_of_mem_support_cbcMacQueries (n : ℕ) (msg reply : List Bool)
-    (hreply : reply ∈ OracleComp.support (cbcMacQueries n msg)) :
-    reply.length ≤ n := by
-  supp_cases hreply [cbcMacQueries] with ⟨⟨_, tag⟩, hstate, rfl⟩
-  exact OracleComp.iterate_invariant
-    (invariant := fun _ (_, s) => s.length ≤ n)
-    (by simp)
-    (fun _ _ _ _ next hnext => by
-      supp_cases hnext [cbcMacStep] with ⟨c, ⟨raw, -, rfl⟩, rfl⟩
-      exact List.length_take_le n raw)
-    _ hstate
-
 /-- Answer a word request to basic CBC-MAC on `nonemptyBlockWordValid id ℓ n`: valid nonempty
 bounded
 whole-block messages are evaluated block-by-block via `cbcMacQueries n`, and invalid requests
@@ -859,46 +847,16 @@ theorem isQueryBounded_lengthPrependedToPrfDistinguisher (L : ℕ → ℕ)
   · exact (isQueryBounded_cbcMacQueries n _).mono (prepend_div_le_of_lpBlockValid hv)
   · exact OracleComp.IsCostBounded.pure [] (L n + 1)
 
-private theorem isOraclePPT_interpret_wordGuard
-    {valid : ℕ → List Bool → Bool}
-    (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
-      (encProd encUnary encBits) encBool)
-    {call : ℕ × List Bool → WordOracleComp Unit (List Bool)}
-    (hcall : IsOraclePPTOn (encProd encUnary encBits) encBits call)
-    (hlen : ∀ n msg reply, reply ∈ OracleComp.support (call (n, msg)) → reply.length ≤ n)
-    {handler : ℕ → Unit × List Bool → WordOracleComp Unit (List Bool)}
-    (hdef : ∀ n req, handler n req = if valid n req.2 then call (n, req.2) else pure [])
-    {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (fun n aux =>
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-          (handler n))
-        (adversary n aux)) := by
-  have hhandler : IsOraclePPTOn
-      (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun c : (ℕ × List Bool) × (Unit × List Bool) => handler c.1.1 c.2) := by
-    simp only [hdef]
-    realize_ppt
-  refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (handler := fun c => handler c.1) (prepare := id) (resources := fun c _ => c.1)
-    ComputableInPolyTime.id' hhandler
-    (by realize_ppt) fun caller request reply hreply => ?_).isOraclePPT
-  rw [hdef] at hreply
-  split_ifs at hreply
-  · exact hlen caller.1 request.2 reply hreply
-  · supp_cases hreply
-    exact Nat.zero_le _
-
 /-- `cbcMacToPrfDistinguisher ℓ adversary` is uniform strict oracle PPT whenever `ℓ` is unary
 polynomial-time and `adversary` is uniform strict oracle PPT. -/
 theorem isOraclePPT_cbcMacToPrfDistinguisher {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cbcMacToPrfDistinguisher ℓ adversary) :=
-  isOraclePPT_interpret_wordGuard
+  hadversary.interpret_wordGuard
     (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id' hℓ)
-    isOraclePPTOn_cbcMacQueries length_le_of_mem_support_cbcMacQueries
-    (fun _ _ => rfl) hadversary
+    isOraclePPTOn_cbcMacQueries
+    (fun _ _ => rfl)
 
 private theorem isOraclePPTOn_cbcMacQueries_prependLengthWord :
     IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
@@ -912,12 +870,10 @@ theorem isOraclePPT_lengthPrependedToPrfDistinguisher {L : ℕ → ℕ}
     (hL : ComputableInPolyTime L encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (lengthPrependedToPrfDistinguisher L adversary) :=
-  isOraclePPT_interpret_wordGuard
+  hadversary.interpret_wordGuard
     (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' hL)
     isOraclePPTOn_cbcMacQueries_prependLengthWord
-    (fun n msg reply h =>
-      length_le_of_mem_support_cbcMacQueries n (prependLengthWord n msg) reply h)
-    (fun _ _ => rfl) hadversary
+    (fun _ _ => rfl)
 
 private theorem cbcMacWord_prfOracle_eq {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
@@ -1259,12 +1215,9 @@ theorem PseudorandomFunction.prfOn_lengthPrependedCbcMac
     negligible eventually hL.polynomiallyBounded.eventually_lt_two_pow.mono fun n hLn =>
       advantage_lengthPrependedCbcMac_le hF.length_eq L adversary hLn (hQ n)
 
-private def restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
-  if request.2.length == inLen n then
-    List.take n <$> ProbOracleComp.query request
-  else
-    pure []
+private abbrev restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ) :
+    Unit × List Bool → WordOracleComp Unit (List Bool) :=
+  guardWordOracleQuery (fun word => word.length == inLen n) (List.take n)
 
 /-- Restricting queries to a single input length `inLen n` drops non-matching queries cleanly. -/
 def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDistinguisher) :
@@ -1279,26 +1232,17 @@ def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDisting
 theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (restrictLengthDistinguisher inLen adversary) :=
-  isOraclePPT_interpret_wordGuard
-    (valid := fun n msg => msg.length == inLen n)
-    (call := fun a : ℕ × List Bool => List.take a.1 <$> ProbOracleComp.query ((), a.2))
-    (handler := restrictLengthQuery inLen)
-    (by realize_ppt) (by realize_ppt)
-    (fun n _ _ hreply => by
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-      exact List.length_take_le n raw)
-    (fun _ _ => rfl) hadversary
+    IsOraclePPT encBool (restrictLengthDistinguisher inLen adversary) := by
+  unfold restrictLengthDistinguisher
+  simpa only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret] using
+    isOraclePPT_simulate_guardWordOracleQuery hadversary
+      (valid := fun n msg => msg.length == inLen n) (by realize_ppt) ComputableInPolyTime.id'
 
 private theorem queriesSatisfy_restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ)
     (request : Unit × List Bool) :
     (restrictLengthQuery inLen n request).QueriesSatisfy (fun q => q.2.length = inLen n) := by
-  unfold restrictLengthQuery
-  split
-  next hlen =>
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      (ProbOracleComp.QueriesSatisfy.query (beq_iff_eq.mp hlen))
-  next => exact OracleComp.QueriesSatisfy.pure []
+  simpa only [beq_iff_eq] using
+    queriesSatisfy_guardWordOracleQuery (fun word => word.length == inLen n) (List.take n) request
 
 private theorem restrictLengthDistinguisher_eq_simulate (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
@@ -1329,28 +1273,16 @@ theorem eval_prfRealGameOn_restrictLengthDistinguisher
     (adversary : OracleDistinguisher) :
     ProbComp.eval
       (prfRealGameOn valid tagFamily (restrictLengthDistinguisher inLen adversary) n) =
-    ProbComp.eval (prfRealGame inLen tagFamily adversary n) :=
-  eval_sampleKey_interpret_wordHandler (prfOracleOn (valid n) tagFamily)
-    (prfOracle tagFamily (inLen n)) (restrictLengthQuery inLen n) (adversary n [])
-    fun key hkey req => by
-      unfold restrictLengthQuery prfOracleOn prfOracle
-      by_cases hq : req.2.length = inLen n
-      · have hv : valid n req.2 = true := hsub req.2 hq
-        have htLen : (tagFamily key req.2).length = n :=
-          hkey ▸ hlen key req.2 (hkey.symm ▸ hv)
-        simp [hq, hv, ProbOracleComp.run_map, ProbOracleComp.run_query,
-          List.take_of_length_le htLen.le]
-      · simp [hq]
-
-private theorem lookup_map_take {n : ℕ} (q : List Bool) :
-    ∀ cache : List (List Bool × List Bool),
-      (cache.map fun (k, v) => (k, v.take n)).lookup q = (cache.lookup q).map (List.take n)
-  | [] => rfl
-  | (k, v) :: rest => by
-    simp only [List.map_cons, List.lookup_cons]
-    cases q == k
-    · exact lookup_map_take q rest
-    · rfl
+    ProbComp.eval (prfRealGame inLen tagFamily adversary n) := by
+  rw [← eval_prfRealGameOn_length_eq]
+  unfold restrictLengthDistinguisher
+  simpa only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, restrictLengthQuery,
+    id_eq] using
+    eval_prfRealGameOn_simulate_guard (valid := valid) (cap := id)
+      (guard := fun m word => word.length == inLen m) (n := n)
+      (fun word h => hsub word (beq_iff_eq.mp h))
+      (fun key word hk h => (hk ▸ hlen key word (hk.symm ▸ hsub word (beq_iff_eq.mp h))).le)
+      adversary
 
 /-- Evaluating `prfIdealGameOn` through `restrictLengthDistinguisher inLen` agrees with
 `prfIdealGame inLen`. -/
@@ -1361,45 +1293,12 @@ theorem eval_prfIdealGameOn_restrictLengthDistinguisher
     ProbComp.eval (prfIdealGameOn valid id (restrictLengthDistinguisher inLen adversary) n) =
       ProbComp.eval (prfIdealGame inLen id adversary n) := by
   rw [← eval_prfIdealGameOn_length_eq]
-  simp only [prfIdealGameOn, id_eq, ProbComp.eval_map, restrictLengthDistinguisher_eq_simulate,
-    ProbOracleComp.eval_run_interpret]
-  rw [ProbOracleComp.interpret_simulate, ← ProbOracleComp.runWith_eq_run_interpret,
-    ← ProbOracleComp.runWith_eq_run_interpret]
-  let rep : List (List Bool × List Bool) → List (List Bool × List Bool) :=
-    List.map fun (k, v) => (k, v.take n)
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun req =>
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (fun r state => (cachedRandomFunctionOracle (valid n) n r.2 state).eval))
-        (restrictLengthQuery inLen n req))
-    (oracle' := fun req s =>
-      (cachedRandomFunctionOracle (fun q => q.length == inLen n) n req.2 s).eval)
-    (represent := rep)
-    (step := fun req cache => by
-      change (StateT.run (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-            (fun r state => (cachedRandomFunctionOracle (valid n) n r.2 state).eval))
-          (restrictLengthQuery inLen n req)) cache).map _ = _
-      rw [← ProbOracleComp.runWith_eq_run_interpret]
-      unfold restrictLengthQuery cachedRandomFunctionOracle cachedSamplerOracle
-      by_cases hq : req.2.length = inLen n
-      · have hv : valid n req.2 = true := hsub req.2 hq
-        simp only [hq, beq_self_eq_true, ↓reduceIte, hv, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbComp.eval_memoize,
-          BitString.eval_sampleList, PMF.map_comp]
-        rw [memoize, memoize, lookup_map_take]
-        cases cache.lookup req.2 with
-        | some v => simp [rep, PMF.pure_map]
-        | none =>
-          simp only [← PMF.bind_pure_comp, pmf_norm]
-          refine PMF.bind_congr_on_support _ _ _ fun v hvMem => ?_
-          have hvLen : v.length = n := BitString.length_of_mem_support_uniformList hvMem
-          simp [rep, List.take_of_length_le hvLen.le]
-      · simp [hq, ProbOracleComp.runWith_pure, ProbComp.eval_pure])
-    (adversary n []) []
-  have hfst := congrArg (PMF.map Prod.fst) hsim
-  simpa only [PMF.map_comp, Function.comp_def, rep, List.map_nil] using hfst
+  unfold restrictLengthDistinguisher
+  simpa only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, restrictLengthQuery,
+    id_eq] using
+    eval_prfIdealGameOn_simulate_guard (valid := valid) (outLen := id)
+      (guard := fun m word => word.length == inLen m) (n := n)
+      (fun word h => hsub word (beq_iff_eq.mp h)) adversary
 
 /-- **Fixed-block-count CBC-MAC is a pseudorandom function** ([BonehShoup2023], Section 6.4.1,
 Theorem 6.3, printed pp. 226–229, specialized to fixed positive block count `ℓ n`): for any
@@ -1845,7 +1744,7 @@ theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
     (restrictLengthDistinguisher inLen adversary n aux).IsQueryBounded Q := by
   rw [restrictLengthDistinguisher_eq_simulate]
   refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hQ
-  unfold restrictLengthQuery ProbOracleComp.IsQueryBounded
+  unfold restrictLengthQuery guardWordOracleQuery ProbOracleComp.IsQueryBounded
   split_ifs
   · rw [OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.isCostBounded_query _ _

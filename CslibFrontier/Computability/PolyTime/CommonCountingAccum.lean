@@ -14,13 +14,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
@@ -323,13 +322,7 @@ theorem rowEntry_extractCoordNodeJets_eq_taylor {J ℓ : ℕ} {K : Type*} [CommR
     (hnodeJets : ComputableInPolyTime nodeJets encIn (encList encIntTable)) :
     ComputableInPolyTime (fun x => extractCoordNodeJets (J x) (u x) (nodeJets x))
       encIn encIntTable := by
-  have h1 := ComputableInPolyTime.fst (encProd encIn encUnary) encUnary
-  have hget :=
-    (ComputableInPolyTime.listGetD (encA := encIntTable) []).comp
-      ((hnodeJets.comp h1.fst').prod h1.snd')
-  exact computableInPolyTime_tabulateTable
-    ((ComputableInPolyTime.length_list encIntTable).comp hnodeJets) hJ
-    (computableInPolyTime_rowEntry hget (.snd (encProd encIn encUnary) encUnary) (hu.comp h1.fst'))
+  polytime [extractCoordNodeJets]
 
 @[fun_prop] theorem computableInPolyTime_extractAllCoordNodeJets {α : Type} {encIn : α ↪ List Bool}
     {J ℓ : α → ℕ} {nodeJets : α → List JetRows}
@@ -337,10 +330,7 @@ theorem rowEntry_extractCoordNodeJets_eq_taylor {J ℓ : ℕ} {K : Type*} [CommR
     (hnodeJets : ComputableInPolyTime nodeJets encIn (encList encIntTable)) :
     ComputableInPolyTime (fun x => extractAllCoordNodeJets (J x) (ℓ x) (nodeJets x))
       encIn (encList encIntTable) := by
-  have hfst := ComputableInPolyTime.fst encIn encUnary
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hℓ)
-    (computableInPolyTime_extractCoordNodeJets (hJ.comp hfst) (.snd encIn encUnary)
-      (hnodeJets.comp hfst))
+  polytime [extractAllCoordNodeJets]
 
 /-- Truncated `r`-fold product in `ℤ[V]/(V^ℓ)[z]/(z^J)` from `constJet J ℓ 1`
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], eq. (3.11) and Appendix B.2,
@@ -618,8 +608,7 @@ theorem prepareAccumEval_polyTime :
     ComputableInPolyTime
       (fun ((w, ((_, ctx), _)) : ω × (((ℕ × ℕ) × α) × JetRows)) => (ctx, w))
       (encProd encΩ (encJetAccum encCtx)) (encProd encCtx encΩ) := by
-  exact (ComputableInPolyTime.snd encΩ (encJetAccum encCtx)).fst'.snd'.prod
-    (.fst encΩ (encJetAccum encCtx))
+  polytime [encJetAccum]
 /-- Polynomial-time combinator predicate for encoded accumulator updates. -/
 abbrev CombPoly (combine : (ℕ × ℕ) → JetRows → ρ → JetRows) (encΡ : ρ ↪ List Bool) : Prop :=
   ComputableInPolyTime
@@ -631,10 +620,9 @@ theorem applyAccumCombine_polyTime (combine : (ℕ × ℕ) → JetRows → ρ �
     ComputableInPolyTime
       (fun (((_, ((dims, _), acc)), y) : (ω × (((ℕ × ℕ) × α) × JetRows)) × ρ) =>
         combine dims acc y)
-      (encProd (encProd encΩ (encJetAccum encCtx)) encΡ) encIntTable := by
-  have h1 := (ComputableInPolyTime.fst (encProd encΩ (encJetAccum encCtx)) encΡ).snd'
-  exact hcomb.comp
-    ((h1.fst'.fst'.prod h1.snd').prod (.snd (encProd encΩ (encJetAccum encCtx)) encΡ))
+      (encProd (encProd encΩ (encJetAccum encCtx)) encΡ) encIntTable :=
+  hcomb.comp (g := fun p : (ω × (((ℕ × ℕ) × α) × JetRows)) × ρ => ((p.1.2.1.1, p.1.2.2), p.2))
+    (by polytime [encJetAccum, encJetWithDims])
 
 /-- Generic single-step `NativeCertificate` updating the `JetRows` accumulator component. -/
 noncomputable def accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
@@ -1043,10 +1031,7 @@ theorem combineOuterRound_polyTime :
       (fun ((((J, ℓ), acc), wy) : ((ℕ × ℕ) × JetRows) × (ℤ × List JetRows)) =>
         combineOuterRound J ℓ acc wy)
       (encProd encJetWithDims encRoundOutput) encIntTable := by
-  have h1 := ComputableInPolyTime.fst encJetWithDims encRoundOutput
-  have h2 := ComputableInPolyTime.snd encJetWithDims encRoundOutput
-  exact computableInPolyTime_addJet h1.fst'.fst' h1.fst'.snd' h1.snd'
-    (computableInPolyTime_weightedProdJet h1.fst'.fst' h1.fst'.snd' h2.fst' h2.snd')
+  polytime [combineOuterRound, encJetWithDims, encRoundOutput]
 
 /-- Single-step `IndexFold` body certificate for `streamOuterJetAccum`. -/
 noncomputable abbrev outerAccumBodyCertificate {evalRound : α × ℕ → ℤ × List JetRows}

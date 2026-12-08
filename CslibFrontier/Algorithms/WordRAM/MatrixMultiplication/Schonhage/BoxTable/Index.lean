@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.CatalogueState
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Exact canonical-box indexing of the native directory
@@ -41,9 +42,8 @@ open Finset Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 @[simp] theorem recordStars_slot {L : ℕ} (e : ℕ) (c : Fin (10 ^ L)) :
     recordStars L (e * 10 ^ L + c.val) = e := by
-  rw [recordStars, Nat.mul_comm e (10 ^ L), Nat.add_comm,
-    Nat.add_mul_div_left _ _ (pow_pos (by decide) L),
-    Nat.div_eq_of_lt c.isLt, Nat.zero_add]
+  unfold recordStars
+  stride_omega [c.isLt]
 
 @[simp] theorem completionAt_slot {L : ℕ} (e : ℕ) (c : Fin (10 ^ L)) :
     completionAt L (e * 10 ^ L + c.val) = leafAt c := by
@@ -79,11 +79,8 @@ theorem cubeSlot_slotCube {L H s : ℕ} (h : Eligible L H s) :
 theorem cubeSlot_lt {L m t : ℕ} {π : Cube L} (hπ : IsBox m t π) :
     cubeSlot π < (m - t + 1) * 10 ^ L := by
   have he : π.starLevels.card ≤ m - t := (Nat.le_add_right _ _).trans hπ.1
-  calc
-    cubeSlot π < π.starLevels.card * 10 ^ L + 10 ^ L :=
-      Nat.add_lt_add_left (Encoding.leafIndex π.starsToP0).isLt _
-    _ = (π.starLevels.card + 1) * 10 ^ L := by rw [Nat.add_mul, Nat.one_mul]
-    _ ≤ (m - t + 1) * 10 ^ L := Nat.mul_le_mul_right _ (Nat.succ_le_succ he)
+  unfold cubeSlot
+  stride_omega [(Encoding.leafIndex π.starsToP0).isLt]
 
 /-- A box's recovered slot satisfies both actual digit-loop eligibility tests. -/
 theorem eligible_cubeSlot {L m t : ℕ} {π : Cube L} (hπ : IsBox m t π) :

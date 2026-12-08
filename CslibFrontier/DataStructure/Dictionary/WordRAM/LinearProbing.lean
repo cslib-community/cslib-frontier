@@ -1458,6 +1458,87 @@ theorem opCode_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
 
 /-! ## Section 4: `Randomized.StateTransitionImpl` certificate and expected-time sequence theorem -/
 
+private theorem impl_arguments_fit {U V n_max w : ℕ}
+    (hw : 2 * trinomialDeg U (tableLog n_max) ≤ w) (hfit_V : Fits w V)
+    {s : Dictionary.State U} {o : Dictionary.Op U}
+    (hvalid : (Dictionary.spec U V n_max).valid s o) (i : Fin rLP) :
+    Fits w (encodeOp o i) := by
+  have := fits_U_of_hw hw
+  cases o with
+  | query u =>
+    dsimp only [encodeOp]
+    split_ifs <;> fits
+  | insert u v =>
+    have := hvalid.2
+    dsimp only [encodeOp]
+    split_ifs <;> fits
+
+private theorem impl_step_exec {U V n_max w base : ℕ}
+    (hw : 2 * trinomialDeg U (tableLog n_max) ≤ w)
+    (hfit_space : Fits w (base + space n_max)) (hfit_V : Fits w V)
+    {s : Dictionary.State U} {o : Dictionary.Op U} {ν : PMF (Seed U n_max × Data rLP)}
+    (hvalid : (Dictionary.spec U V n_max).valid s o)
+    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * seedLaw U n_max θ)
+    (hsupp : ∀ p ∈ ν.support, Rep U V n_max w base p.1 s p.2 ∧ argMatchOp o p.2.regs) :
+    ∃ (μ_step : Seed U n_max × Data rLP → PMF (Seed U n_max × Data rLP))
+      (T : Seed U n_max × Data rLP → ℝ≥0∞),
+      (∀ p ∈ ν.support,
+        ExecCodeDist w (subroutineCode U n_max).code p.2 ((μ_step p).map Prod.snd) (T p) ∧
+        ∀ q ∈ (μ_step p).support,
+          decodeOp o q.2.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
+          Rep U V n_max w base q.1 ((Dictionary.spec U V n_max).stepFn s o).1 q.2 ∧
+          Modifies (Block.mk base (space n_max)).footprint p.2.mem q.2.mem) ∧
+      (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤ 1 * seedLaw U n_max θ') ∧
+      (∑' p, ν p * (T p + ∑' q, μ_step p q * ((0 : ℕ) : ℝ≥0∞))) ≤
+        (charge U n_max : ℝ≥0∞) + ∑' p, ν p * ((0 : ℕ) : ℝ≥0∞) := by
+  classical
+  let u := opKey o
+  let y (p : Seed U n_max × Data rLP) : Data rLP :=
+    if hp : p ∈ ν.support then
+      Classical.choose (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid
+        (hsupp p hp).2)
+    else p.2
+  let T_probe (p : Seed U n_max × Data rLP) : ℕ :=
+    if hp : p ∈ ν.support then (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u)
+    else 0
+  refine ⟨fun p => PMF.pure (p.1, y p),
+    fun p => (KWise.evalSteps n_max U (tableLog n_max) 5 + 12 * T_probe p + 27 : ℕ),
+    ?_, fun θ' => ?_, ?_⟩
+  · intro p hp
+    obtain ⟨hex, hdec, hrep', hmod⟩ := Classical.choose_spec
+      (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2)
+    have hy : y p = Classical.choose
+        (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2) := by
+      simp only [y, hp, ↓reduceDIte]
+    have hT : T_probe p = (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u) := by
+      simp only [T_probe, hp, ↓reduceDIte]
+    refine ⟨(ExecCodeDist.of_execWithin hex).congr_dist (by simp [hy]) ?_, fun q hq => ?_⟩
+    · dsimp only
+      rw [hT]
+    · obtain rfl : q = (p.1, y p) := by simpa using hq
+      exact ⟨by simpa only [hy] using hdec, by simpa only [hy] using hrep',
+        by simpa only [hy] using hmod⟩
+  · have hmap : (ν.bind fun p => PMF.pure (p.1, y p)).map Prod.fst = ν.map Prod.fst := by
+      rw [PMF.map_bind]
+      simp only [PMF.pure_map]
+      rfl
+    rw [hmap]
+    exact hseed θ'
+  · simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero]
+    have hprobe : (∑' p, ν p * (T_probe p : ℝ≥0∞)) ≤ 288 :=
+      tsum_probeLen_le (V := V) (base := base) (s := s) u ν
+        (fun θ => by simpa only [one_mul] using hseed θ) T_probe
+        fun p hp => ⟨p.2.mem, (hsupp p hp).1.table_inv,
+          by simp only [T_probe, hp, ↓reduceDIte, le_rfl]⟩
+    simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+    simp_rw [add_comm (KWise.evalSteps n_max U (tableLog n_max) 5 : ℝ≥0∞), add_assoc]
+    rw [Cslib.Probability.PMF.tsum_mul_affine]
+    calc _ ≤ 12 * 288 + (KWise.evalSteps n_max U (tableLog n_max) 5 + 27 : ℝ≥0∞) := by gcongr
+      _ = (charge U n_max : ℝ≥0∞) := by
+          dsimp only [charge]
+          push_cast
+          ring
+
 /-- **`StateTransitionImpl` certificate for open-addressed linear probing on the randomized Word
 RAM**
 over `Cslib.WordRAM.Basis.exact`:
@@ -1489,74 +1570,26 @@ over `Cslib.WordRAM.Basis.exact`:
     (argMatch := argMatchOp)
     (decode := decodeOp)
     (bounded := fun h => h.bounded)
-    (arguments_fit := fun {s} o hvalid i hi => by
-      have := fits_U_of_hw hw
-      cases o with
-      | query u =>
-        dsimp only [encodeOp]
-        split_ifs <;> fits
-      | insert u v =>
-        have := hvalid.2
-        dsimp only [encodeOp]
-        split_ifs <;> fits)
+    (arguments_fit := by exact fun _ hvalid i _ => impl_arguments_fit hw hfit_V hvalid i)
     (encode_matches := fun o _ => by
       cases o with
       | query _ => exact ⟨rfl, rfl⟩
       | insert _ _ => exact ⟨rfl, rfl, rfl⟩)
     (rep_supported := fun hregs hmem hbdd hrep => hrep.supported hregs hmem hbdd)
     (potential_supported := fun _ _ _ => rfl)
-    (clear_nodup := by dsimp only [subroutineCode]; decide)
+    (clear_nodup := by
+      dsimp only [subroutineCode]
+      decide)
     (params_not_clear := fun j => j.elim0)
-    (incCur_eval := fun {x} h20 hfit => by
+    (incCur_eval := fun h20 hfit => by
       dsimp only [subroutineCode] at h20 hfit ⊢
       simp [Op.exactBin, Op.eval, StandardOp.evalExact, Data.put, h20, hfit])
     (span_exec := fun _ hfr _ => by
       obtain ⟨x₁, hex, hmem, hb, hfr'⟩ := allocSpan_execWithin hfr hfit_space
       exact ⟨x₁, hex, hmem, hb, hfr', fun j => j.elim0⟩)
     (setup_exec := fun hx₁ hb hfr _ hz => initSetup_exec hw hfit_space hx₁ hb hfr hz)
-    (step_exec := fun {s} o ν hvalid hseed hsupp => by
-      classical
-      let u := opKey o
-      let y (p : Seed U n_max × Data rLP) : Data rLP :=
-        if hp : p ∈ ν.support then
-          Classical.choose (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid
-            (hsupp p hp).2)
-        else p.2
-      let T_probe (p : Seed U n_max × Data rLP) : ℕ :=
-        if hp : p ∈ ν.support then (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u)
-        else 0
-      refine ⟨fun p => PMF.pure (p.1, y p),
-        fun p => (KWise.evalSteps n_max U (tableLog n_max) 5 + 12 * T_probe p + 27 : ℕ),
-        ?_, fun θ' => by
-          have : (ν.bind fun p => PMF.pure (p.1, y p)).map Prod.fst = ν.map Prod.fst := by
-            rw [PMF.map_bind]; simp only [PMF.pure_map]; rfl
-          rw [this]; exact hseed θ', ?_⟩
-      · intro p hp
-        obtain ⟨hex, hdec, hrep', hmod⟩ := Classical.choose_spec
-          (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2)
-        have hy : y p = Classical.choose
-            (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2) := by
-          simp only [y, hp, ↓reduceDIte]
-        have hT : T_probe p = (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u) := by
-          simp only [T_probe, hp, ↓reduceDIte]
-        refine ⟨(ExecCodeDist.of_execWithin hex).congr_dist (by simp [hy])
-          (by dsimp only; rw [hT]), fun q hq => ?_⟩
-        obtain rfl : q = (p.1, y p) := by simpa using hq
-        exact ⟨by simpa only [hy] using hdec, by simpa only [hy] using hrep',
-          by simpa only [hy] using hmod⟩
-      · simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero]
-        have hprobe : (∑' p, ν p * (T_probe p : ℝ≥0∞)) ≤ 288 :=
-          tsum_probeLen_le (V := V) (base := base) (s := s) u ν
-            (fun θ => by simpa only [one_mul] using hseed θ) T_probe
-            fun p hp => ⟨p.2.mem, (hsupp p hp).1.table_inv,
-              by simp only [T_probe, hp, ↓reduceDIte, le_rfl]⟩
-        simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-        simp_rw [add_comm (KWise.evalSteps n_max U (tableLog n_max) 5 : ℝ≥0∞),
-          add_assoc]
-        rw [Cslib.Probability.PMF.tsum_mul_affine]
-        calc _ ≤ 12 * 288 + (KWise.evalSteps n_max U (tableLog n_max) 5 + 27 : ℝ≥0∞) := by
-              gcongr
-          _ = (charge U n_max : ℝ≥0∞) := by dsimp only [charge]; push_cast; ring)
+    (step_exec := by
+      exact fun _ _ hvalid hseed hsupp => impl_step_exec hw hfit_space hfit_V hvalid hseed hsupp)
 
 /-- Standard-basis (`Basis.standard`) `StateTransitionImpl` certificate for linear probing,
 transported

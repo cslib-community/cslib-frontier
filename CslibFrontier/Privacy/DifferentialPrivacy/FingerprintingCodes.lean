@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -561,16 +562,8 @@ private def swapLastTwo (n : ℕ) : Fin (n + 2) ≃ Fin (n + 2) :=
   Equiv.swap (Fin.last n).castSucc (Fin.last (n + 1))
 
 private theorem swapLastTwo_castSucc_castSucc {n : ℕ} (i : Fin n) :
-    swapLastTwo n i.castSucc.castSucc = i.castSucc.castSucc := by
-  have h1 : i.castSucc.castSucc ≠ (Fin.last n).castSucc := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  have h2 : i.castSucc.castSucc ≠ Fin.last (n + 1) := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    swapLastTwo n i.castSucc.castSucc = i.castSucc.castSucc :=
+  Equiv.swap_apply_of_ne_of_ne (by fin_index) (by fin_index)
 
 private theorem fingerprinting_col_lower_bound_two_extra {n : ℕ} (hn : 1 ≤ n) (g : BitString n → ℝ)
     {γ : ℝ} (hγ : ∀ x, |g x - (BitString.weight x : ℝ) / (n : ℝ)| ≤ γ) :
@@ -685,26 +678,12 @@ private def swapRowShadow (i : Fin n) : Fin (n + 2) ≃ Fin (n + 2) :=
   Equiv.swap i.castSucc.castSucc (Fin.last (n + 1))
 
 private theorem swapRowShadow_apply_ne {i r : Fin n} (hr : r ≠ i) :
-    swapRowShadow i r.castSucc.castSucc = r.castSucc.castSucc := by
-  have h1 : r.castSucc.castSucc ≠ i.castSucc.castSucc := fun h =>
-    hr (Fin.ext (by simpa using congrArg Fin.val h))
-  have h2 : r.castSucc.castSucc ≠ Fin.last (n + 1) := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    swapRowShadow i r.castSucc.castSucc = r.castSucc.castSucc :=
+  Equiv.swap_apply_of_ne_of_ne (by fin_index) (by fin_index)
 
 private theorem swapRowShadow_apply_fresh (i : Fin n) :
-    swapRowShadow i (Fin.last n).castSucc = (Fin.last n).castSucc := by
-  have h1 : (Fin.last n).castSucc ≠ i.castSucc.castSucc := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  have h2 : (Fin.last n).castSucc ≠ Fin.last (n + 1) := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    swapRowShadow i (Fin.last n).castSucc = (Fin.last n).castSucc :=
+  Equiv.swap_apply_of_ne_of_ne (by fin_index) (by fin_index)
 
 private def flipAllCols (i : Fin n) :
     (κ → BitString (n + 2)) ≃ (κ → BitString (n + 2)) where

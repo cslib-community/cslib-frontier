@@ -114,9 +114,7 @@ theorem Step.Spec.frame (hs : s.Spec w g R Q c S len) {x y : Data n} (hb : R b (
 /-- Setting a register that holds no part of the step's state keeps the state. -/
 theorem Step.Spec.set (hs : s.Spec w g R Q c S len) {x : Data n} (hb : R b (x.comap f))
     {i : Fin n} (hi : ∀ j, j ≠ s.arg → f j ≠ i) (v : ℕ) : R b ((x.set i v).comap f) :=
-  hs.congr b _ _ hb (fun j hj => by
-    simp only [Data.comap, Data.set_regs, Function.comp_apply]
-    rw [Function.update_of_ne (hi j hj)]) fun _ _ _ => rfl
+  hs.congr b _ _ hb (fun j hj => Data.set_regs_of_ne (hi j hj) _) fun _ _ _ => rfl
 
 /-- One call of the step in the injective bank `f`, on the element in `f s.arg`. -/
 theorem Step.Spec.call (hs : s.Spec w g R Q c S len) (hf : f.Injective) {x : Data n} {a : ℕ}
@@ -136,11 +134,11 @@ theorem Step.Spec.load_call (hs : s.Spec w g R Q c S len) (hf : f.Injective) {x 
       ∀ j, (∀ k, f k ≠ j) → y.regs j = x.regs j := by
   have hl : ExecWithin w (Code.op (B := .standard) (.load (f s.arg) i)) x
       (x.set (f s.arg) a) 1 := by
-    wram_exec [hi, hm]
+    wram_exec * [hi, hm]
   obtain ⟨y, hy, hres, hmem, hfr⟩ := hs.call hf (hs.set hb (fun _ hj => hf.ne hj) a) hQ
     (by simp [Data.set_regs])
-  refine ⟨y, (hl.seq hy).mono (by omega), hres, hmem, fun j hj => ?_⟩
-  rw [hfr j hj, Data.set_regs, Function.update_of_ne (hj s.arg).symm]
+  refine ⟨y, (hl.seq hy).mono (by omega), hres, hmem, fun j hj =>
+    (hfr j hj).trans (Data.set_regs_of_ne (hj s.arg).symm _)⟩
 
 end Bank
 
@@ -260,11 +258,11 @@ private theorem foldlLoop_spec {r w c S len O : ℕ} {σ : Type*} {g : σ → �
     have p₁ : y₁.regs rPos = O + j := (ho₁ 14).trans hpos
     have o₁ : y₁.regs rOne = 1 := (ho₁ 16).trans hone
     have hinc : ExecWithin w (ram[ rPos ← rPos + rOne ]) y₁ (y₁.set rPos (O + j + 1)) 1 := by
-      wram_exec [p₁, o₁]
-    have e₂ : (y₁.set rPos (O + j + 1)).regs rEnd = O + xs.length := by
-      rw [Data.set_regs, Function.update_of_ne rEnd_ne_rPos]; exact (ho₁ 15).trans hend
-    have o₂ : (y₁.set rPos (O + j + 1)).regs rOne = 1 := by
-      rw [Data.set_regs, Function.update_of_ne rOne_ne_rPos]; exact o₁
+      wram_exec * [p₁, o₁]
+    have e₂ : (y₁.set rPos (O + j + 1)).regs rEnd = O + xs.length :=
+      (Data.set_regs_of_ne rEnd_ne_rPos _).trans ((ho₁ 15).trans hend)
+    have o₂ : (y₁.set rPos (O + j + 1)).regs rOne = 1 :=
+      (Data.set_regs_of_ne rOne_ne_rPos _).trans o₁
     obtain ⟨z, hz, hres, hmz⟩ := ih (j + 1) (y₁.set rPos (O + j + 1)) (g b xs[j]) (by omega)
       (by omega) (by wram_simp; omega) e₂ o₂ (hs.set hres₁ (own_free 14) _) (hbuf.keep hm₁)
     refine ⟨z, ((h₁.seq hinc).loop_iter (by simp [Cond.holds_lt, hpos, hend]; omega) hz).mono
@@ -290,17 +288,12 @@ private theorem foldrLoop_spec {r w c S len O : ℕ} {σ : Type*} {g : σ → �
     intro x b hk hpos hend hone hb hbuf
     have hk' : k < xs.length := by omega
     have hdec : ExecWithin w (ram[ rPos ← rPos - rOne ]) x (x.set rPos (O + k)) 1 := by
-      have : O + (k + 1) - 1 = O + k := by omega
-      wram_exec [hpos, hone, this]
+      wram_exec * [hpos, hone, show O + (k + 1) - 1 = O + k by omega]
     have p₁ : (x.set rPos (O + k)).regs rPos = O + k := by wram_simp
     obtain ⟨y, hy, hres, hm, ho⟩ := visit_spec hs p₁ (hbuf.holds k hk') (hs.set hb (own_free 14) _)
       (hQ _ (List.getElem_mem hk'))
-    have e₂ : y.regs rEnd = O := (ho 15).trans (by
-      change (x.set rPos (O + k)).regs rEnd = O
-      rw [Data.set_regs, Function.update_of_ne rEnd_ne_rPos]; exact hend)
-    have o₂ : y.regs rOne = 1 := (ho 16).trans (by
-      change (x.set rPos (O + k)).regs rOne = 1
-      rw [Data.set_regs, Function.update_of_ne rOne_ne_rPos]; exact hone)
+    have e₂ : y.regs rEnd = O := (ho 15).trans ((Data.set_regs_of_ne rEnd_ne_rPos _).trans hend)
+    have o₂ : y.regs rOne = 1 := (ho 16).trans ((Data.set_regs_of_ne rOne_ne_rPos _).trans hone)
     obtain ⟨z, hz, hres', hmz⟩ := ih y (g b xs[k]) (by omega) ((ho 14).trans p₁) e₂ o₂ hres
       (hbuf.keep hm)
     refine ⟨z, ((hdec.seq hy).loop_iter (by simp [Cond.holds_lt, hpos, hend]) hz).mono
@@ -346,13 +339,13 @@ theorem foldlCode_spec {r w c S len L S₀ O a : ℕ} {σ : Type*} {g : σ → �
       R (t.foldl g z) (y.comap bank) ∧
       ∀ m, (m < S₀ ∨ S₀ + t.structuralHeight + 1 ≤ m ∧ m < O ∨ O + t.toList.length ≤ m) →
         (m < S ∨ S + len ≤ m) → y.mem m = x.mem m := by
-  wram_exec [foldlCode, hout]
+  wram_exec * [foldlCode, hout]
   wram_call (toList_phase (x := x.set rPos O) hLS hSO hfit he (by wram_simp [hcur])
     (by wram_simp [hstack]) (by wram_simp [hout])) with y₁ ⟨hout₁, hbuf, hfr₁, hr₁⟩
   have p₁ : y₁.regs rPos = O := (hr₁ rPos (tl_not_own 14 (by decide))).trans (by wram_simp)
   have z₁ : R z (y₁.comap bank) := hs.of_toList (hs.set hz (own_free 14) O) hSO hsep hstk
     (fun i => hr₁ _ (tl_not_bank i)) hfr₁
-  wram_exec [hout₁]
+  wram_exec * [hout₁]
   wram_call (foldlLoop_spec hs hQ hfit 0 _ z (by omega) (by wram_simp [p₁]) (by wram_simp)
     (by wram_simp) (hs.set (hs.set z₁ (own_free 15) _)
       (own_free 16) _) ⟨hbuf.holds, hsep⟩) with y ⟨hres, hm⟩
@@ -377,13 +370,13 @@ theorem foldrCode_spec {r w c S len L S₀ O a : ℕ} {σ : Type*} {g : σ → �
       R (t.foldr (fun a b => g b a) z) (y.comap bank) ∧
       ∀ m, (m < S₀ ∨ S₀ + t.structuralHeight + 1 ≤ m ∧ m < O ∨ O + t.toList.length ≤ m) →
         (m < S ∨ S + len ≤ m) → y.mem m = x.mem m := by
-  wram_exec [foldrCode, hout]
+  wram_exec * [foldrCode, hout]
   wram_call (toList_phase (x := x.set rEnd O) hLS hSO hfit he (by wram_simp [hcur])
     (by wram_simp [hstack]) (by wram_simp [hout])) with y₁ ⟨hout₁, hbuf, hfr₁, hr₁⟩
   have e₁ : y₁.regs rEnd = O := (hr₁ rEnd (tl_not_own 15 (by decide))).trans (by wram_simp)
   have z₁ : R z (y₁.comap bank) := hs.of_toList (hs.set hz (own_free 15) O) hSO hsep hstk
     (fun i => hr₁ _ (tl_not_bank i)) hfr₁
-  wram_exec [hout₁]
+  wram_exec * [hout₁]
   wram_call (foldrLoop_spec hs hQ hfit t.toList.length _ z le_rfl (by wram_simp)
     (by wram_simp [e₁]) (by wram_simp) (hs.set (hs.set z₁ (own_free 14) _)
       (own_free 16) _)

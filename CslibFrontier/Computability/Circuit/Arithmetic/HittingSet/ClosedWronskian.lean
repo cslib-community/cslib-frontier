@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LogCurve
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.LinearAlgebra.Basis.Defs
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Trace
 import Mathlib.RingTheory.Finiteness.Nilpotent
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # The Wronskian of a derivative-closed space
@@ -53,19 +53,14 @@ open Finset Matrix
 variable {F : Type*} [Field F] [CharZero F] {n : ℕ}
 
 omit [CharZero F] in
-private theorem natDegree_one_add_C_mul_X_le (a : F) :
-    (1 + Polynomial.C a * Polynomial.X : F[X]).natDegree ≤ 1 := by
-  compute_degree!
+private theorem natDegree_logDenom_le : (logDenom F n).natDegree ≤ n := by
+  rw [logDenom]
+  nat_degree
 
 omit [CharZero F] in
-private theorem natDegree_logDenom_le : (logDenom F n).natDegree ≤ n :=
-  (Polynomial.natDegree_prod_le _ _).trans
-    ((sum_le_sum fun _ _ => natDegree_one_add_C_mul_X_le _).trans (by simp))
-
-omit [CharZero F] in
-private theorem natDegree_logCoeff_le (i : Fin n) : (logCoeff F n i).natDegree ≤ n :=
-  (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans
-    ((sum_le_sum fun _ _ => natDegree_one_add_C_mul_X_le _).trans (by simp)))
+private theorem natDegree_logCoeff_le (i : Fin n) : (logCoeff F n i).natDegree ≤ n := by
+  rw [logCoeff]
+  nat_degree
 
 omit [CharZero F] in
 /-- `D` raises the degree in `t` of every coefficient by at most `n`. -/
@@ -73,17 +68,9 @@ private theorem natDegree_coeff_logDeriv_le {g : MvPolynomial (Fin n) F[X]} {k :
     (h : ∀ μ, (g.coeff μ).natDegree ≤ k) (μ : Fin n →₀ ℕ) :
     ((logDeriv F n g).coeff μ).natDegree ≤ k + n := by
   rw [coeff_logDeriv]
-  refine Polynomial.natDegree_add_le_of_degree_le ?_ ?_
-  · have := (Polynomial.natDegree_derivative_le (g.coeff μ)).trans (Nat.sub_le _ _)
-    have := h μ
-    have := natDegree_logDenom_le (F := F) (n := n)
-    compute_degree
-    omega
-  · refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
-    have := h (μ + Finsupp.single i 1)
-    have := natDegree_logCoeff_le (F := F) i
-    compute_degree
-    omega
+  have := natDegree_logDenom_le (F := F) (n := n)
+  have := natDegree_logCoeff_le (F := F) (n := n)
+  nat_degree
 
 omit [CharZero F] in
 private theorem natDegree_coeff_iterate_logDeriv_le (p : MvPolynomial (Fin n) F) (m : ℕ)
@@ -101,12 +88,8 @@ rows. -/
 private theorem natDegree_det_le {r : ℕ} (N : Matrix (Fin r) (Fin r) F[X]) (b : Fin r → ℕ)
     (h : ∀ i j, (N i j).natDegree ≤ b i) : N.det.natDegree ≤ ∑ i, b i := by
   rw [det_apply']
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun σ _ => ?_
-  refine Polynomial.natDegree_mul_le.trans ?_
-  rw [Polynomial.natDegree_intCast, zero_add]
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  rw [← Equiv.sum_comp σ b]
-  exact sum_le_sum fun i _ => h (σ i) i
+  nat_degree
+  exact (Equiv.sum_comp _ b).le
 
 variable {V : Submodule F (MvPolynomial (Fin n) F)}
   (hV : ∀ i, ∀ p ∈ V, MvPolynomial.pderiv i p ∈ V)

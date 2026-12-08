@@ -399,6 +399,60 @@ private theorem exists_isBase_superset {E : Type u} [Fintype E] [DecidableEq E]
   rw [Finset.union_sdiff_of_subset (Finset.subset_univ B), hB_ind] at hunion
   exact hunion.symm
 
+private theorem FinRankMatroid.toMatroid_indep_iff' {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) (I : Set E) :
+    (∃ I' : Finset E, (I' : Set E) = I ∧ M.Indep I') ↔
+      ∃ B : Set E, (∃ B' : Finset E, (B' : Set E) = B ∧ M.IsBase B') ∧ I ⊆ B := by
+  constructor
+  · rintro ⟨I', rfl, hI'⟩
+    obtain ⟨B, hB, hIB⟩ := exists_isBase_superset M hI'
+    exact ⟨(B : Set E), ⟨B, rfl, hB⟩, Finset.coe_subset.mpr hIB⟩
+  · rintro ⟨_, ⟨B, rfl, hB⟩, hIB⟩
+    let _ : DecidablePred (· ∈ I) := Classical.decPred _
+    let I' : Finset E := Finset.univ.filter (· ∈ I)
+    have hI_eq : (I' : Set E) = I := by
+      ext x
+      simp only [I', Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
+    exact ⟨I', hI_eq, indep_subset hB.left (Finset.coe_subset.mp (hI_eq.symm ▸ hIB))⟩
+
+private theorem FinRankMatroid.toMatroid_isBase_exchange {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) :
+    Matroid.ExchangeProperty (fun S : Set E => ∃ B : Finset E, (B : Set E) = S ∧ M.IsBase B) := by
+  rintro _ _ ⟨B₁, rfl, hB₁⟩ ⟨B₂, rfl, hB₂⟩ a ⟨ha₁, ha₂⟩
+  have ha₁' : a ∈ B₁ := Finset.mem_coe.mp ha₁
+  have ha₂' : a ∉ B₂ := fun h => ha₂ (Finset.mem_coe.mpr h)
+  obtain ⟨b, hb, _, hswap⟩ :=
+    brualdi_symm_exchange M hB₂.left hB₁.left (hB₂.right.trans hB₁.right.symm) ha₁' ha₂'
+  rcases Finset.mem_sdiff.mp hb with ⟨hb₂, hb₁⟩
+  refine ⟨b, ⟨Finset.mem_coe.mpr hb₂, fun h => hb₁ (Finset.mem_coe.mp h)⟩,
+    insert b (B₁.erase a), ?_, hswap, ?_⟩
+  · ext x
+    simp only [Finset.coe_insert, Finset.coe_erase, Set.mem_insert_iff, Set.mem_sdiff,
+      Finset.mem_coe, Set.mem_singleton_iff]
+  · have hbc := hB₁.right
+    finset_card
+
+private theorem FinRankMatroid.toMatroid_maximality {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) :
+    ∀ X ⊆ Set.univ, Matroid.ExistsMaximalSubsetProperty
+      (fun S : Set E => ∃ I : Finset E, (I : Set E) = S ∧ M.Indep I) X := by
+  rintro X _ _ ⟨I, rfl, hI⟩ hIX
+  let _ : DecidablePred (fun J : Finset E => M.Indep J ∧ I ⊆ J ∧ (J : Set E) ⊆ X) :=
+    Classical.decPred _
+  let cands : Finset (Finset E) :=
+    Finset.univ.filter fun J => M.Indep J ∧ I ⊆ J ∧ (J : Set E) ⊆ X
+  have hne : cands.Nonempty :=
+    ⟨I, Finset.mem_filter.mpr ⟨Finset.mem_univ I, hI, Finset.Subset.refl I, hIX⟩⟩
+  obtain ⟨J, hJ_mem, hJ_max⟩ := cands.exists_max_image Finset.card hne
+  rcases (Finset.mem_filter.mp hJ_mem).right with ⟨hJ_ind, hIJ, hJX⟩
+  refine ⟨(J : Set E), Finset.coe_subset.mpr hIJ, ⟨⟨J, rfl, hJ_ind⟩, hJX⟩, ?_⟩
+  rintro _ ⟨⟨K, rfl, hK_ind⟩, hKX⟩ hJK
+  have hJK' : J ⊆ K := Finset.coe_subset.mp hJK
+  have hK_mem : K ∈ cands :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ K, hK_ind, hIJ.trans hJK', hKX⟩
+  have heq : J = K := Finset.eq_of_subset_of_card_le hJK' (hJ_max K hK_mem)
+  exact Finset.coe_subset.mpr heq.symm.subset
+
 /-- Convert a computable finite rank matroid `M : FinRankMatroid E` into the corresponding
 Mathlib `Matroid E` on ground set `Set.univ`. -/
 def FinRankMatroid.toMatroid {E : Type u} [Fintype E] [DecidableEq E]
@@ -406,55 +460,12 @@ def FinRankMatroid.toMatroid {E : Type u} [Fintype E] [DecidableEq E]
   E := Set.univ
   IsBase S := ∃ B : Finset E, (B : Set E) = S ∧ M.IsBase B
   Indep S := ∃ I : Finset E, (I : Set E) = S ∧ M.Indep I
-  indep_iff' I := by
-    constructor
-    · rintro ⟨I', rfl, hI'⟩
-      obtain ⟨B, hB, hIB⟩ := exists_isBase_superset M hI'
-      exact ⟨(B : Set E), ⟨B, rfl, hB⟩, Finset.coe_subset.mpr hIB⟩
-    · rintro ⟨_, ⟨B, rfl, hB⟩, hIB⟩
-      let _ : DecidablePred (· ∈ I) := Classical.decPred _
-      let I' : Finset E := Finset.univ.filter (· ∈ I)
-      have hI_eq : (I' : Set E) = I := by
-        ext x
-        simp only [I', Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨I', hI_eq, indep_subset hB.left (Finset.coe_subset.mp (hI_eq.symm ▸ hIB))⟩
+  indep_iff' := M.toMatroid_indep_iff'
   exists_isBase := by
     obtain ⟨B, hB, _⟩ := exists_isBase_superset M M.rk_empty
     exact ⟨(B : Set E), B, rfl, hB⟩
-  isBase_exchange := by
-    rintro _ _ ⟨B₁, rfl, hB₁⟩ ⟨B₂, rfl, hB₂⟩ a ⟨ha₁, ha₂⟩
-    have ha₁' : a ∈ B₁ := Finset.mem_coe.mp ha₁
-    have ha₂' : a ∉ B₂ := fun h => ha₂ (Finset.mem_coe.mpr h)
-    obtain ⟨b, hb, _, hswap⟩ :=
-      brualdi_symm_exchange M hB₂.left hB₁.left (hB₂.right.trans hB₁.right.symm) ha₁' ha₂'
-    rcases Finset.mem_sdiff.mp hb with ⟨hb₂, hb₁⟩
-    refine ⟨b, ⟨Finset.mem_coe.mpr hb₂, fun h => hb₁ (Finset.mem_coe.mp h)⟩,
-      insert b (B₁.erase a), ?_, hswap, ?_⟩
-    · ext x
-      simp only [Finset.coe_insert, Finset.coe_erase, Set.mem_insert_iff, Set.mem_sdiff,
-        Finset.mem_coe, Set.mem_singleton_iff]
-    · have hb_er : b ∉ B₁.erase a := fun h => hb₁ (Finset.mem_of_mem_erase h)
-      have hpos : 1 ≤ B₁.card := Finset.card_pos.mpr ⟨a, ha₁'⟩
-      rw [Finset.card_insert_of_notMem hb_er, Finset.card_erase_of_mem ha₁']
-      have hbc := hB₁.right
-      omega
-  maximality := by
-    rintro X _ _ ⟨I, rfl, hI⟩ hIX
-    let _ : DecidablePred (fun J : Finset E => M.Indep J ∧ I ⊆ J ∧ (J : Set E) ⊆ X) :=
-      Classical.decPred _
-    let cands : Finset (Finset E) :=
-      Finset.univ.filter fun J => M.Indep J ∧ I ⊆ J ∧ (J : Set E) ⊆ X
-    have hne : cands.Nonempty :=
-      ⟨I, Finset.mem_filter.mpr ⟨Finset.mem_univ I, hI, Finset.Subset.refl I, hIX⟩⟩
-    obtain ⟨J, hJ_mem, hJ_max⟩ := cands.exists_max_image Finset.card hne
-    rcases (Finset.mem_filter.mp hJ_mem).right with ⟨hJ_ind, hIJ, hJX⟩
-    refine ⟨(J : Set E), Finset.coe_subset.mpr hIJ, ⟨⟨J, rfl, hJ_ind⟩, hJX⟩, ?_⟩
-    rintro _ ⟨⟨K, rfl, hK_ind⟩, hKX⟩ hJK
-    have hJK' : J ⊆ K := Finset.coe_subset.mp hJK
-    have hK_mem : K ∈ cands :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ K, hK_ind, hIJ.trans hJK', hKX⟩
-    have heq : J = K := Finset.eq_of_subset_of_card_le hJK' (hJ_max K hK_mem)
-    exact Finset.coe_subset.mpr heq.symm.subset
+  isBase_exchange := M.toMatroid_isBase_exchange
+  maximality := M.toMatroid_maximality
   subset_ground _ _ := Set.subset_univ _
 
 /-- `M.toMatroid` has ground set `Set.univ` and agrees with `M.Indep` and `M.IsBase` on finite
@@ -2468,84 +2479,96 @@ theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype E]
 
 /-! ### 3. Graphic matroid, Nash-Williams (1961) spanning-tree packing, & `2k`-edge-connectivity -/
 
+private abbrev sumCopiesRk {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) (k : ℕ) (S : Finset (Fin k × E)) : ℕ :=
+  ∑ i : Fin k, M.rk ((S.filter fun p => p.fst = i).image Prod.snd)
+
+private theorem sumCopiesMatroid_rk_insert_le {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) (k : ℕ) (p : Fin k × E) (X : Finset (Fin k × E)) :
+    sumCopiesRk M k (insert p X) ≤ sumCopiesRk M k X + 1 := by
+  have hle : ∀ i : Fin k,
+      M.rk (((insert p X).filter fun q => q.fst = i).image Prod.snd) ≤
+      M.rk ((X.filter fun q => q.fst = i).image Prod.snd) + (if p.fst = i then 1 else 0) := by
+    intro i
+    by_cases hpi : p.fst = i
+    · simp only [hpi, ↓reduceIte]
+      have hf : ((insert p X).filter fun q => q.fst = i) =
+          insert p (X.filter fun q => q.fst = i) := by
+        ext q
+        simp only [Finset.mem_filter, Finset.mem_insert]
+        exact ⟨fun ⟨h1, h2⟩ => h1.elim (fun r => Or.inl r) (fun hX => Or.inr ⟨hX, h2⟩),
+          fun h => h.elim (fun r => ⟨Or.inl r, r ▸ hpi⟩) (fun ⟨hX, h2⟩ => ⟨Or.inr hX, h2⟩)⟩
+      rw [hf, Finset.image_insert]
+      exact M.rk_insert_le p.snd _
+    · simp only [hpi, ↓reduceIte, add_zero]
+      have hf : ((insert p X).filter fun q => q.fst = i) =
+          X.filter fun q => q.fst = i := by
+        ext q
+        simp only [Finset.mem_filter, Finset.mem_insert]
+        exact ⟨fun ⟨h1, h2⟩ => ⟨h1.elim (fun r => absurd (r ▸ h2) hpi) id, h2⟩,
+          fun ⟨hX, h2⟩ => ⟨Or.inr hX, h2⟩⟩
+      rw [hf]
+  calc sumCopiesRk M k (insert p X)
+      ≤ ∑ i : Fin k,
+          (M.rk ((X.filter fun q => q.fst = i).image Prod.snd) +
+            if p.fst = i then 1 else 0) :=
+        Finset.sum_le_sum fun i _ => hle i
+    _ = sumCopiesRk M k X + 1 := by
+        rw [Finset.sum_add_distrib]
+        congr 1
+        simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+
+private theorem sumCopiesMatroid_rk_submod {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) (k : ℕ) (X Y : Finset (Fin k × E)) :
+    sumCopiesRk M k (X ∪ Y) + sumCopiesRk M k (X ∩ Y) ≤
+      sumCopiesRk M k X + sumCopiesRk M k Y := by
+  have hpt : ∀ i : Fin k,
+      M.rk (((X ∪ Y).filter fun q => q.fst = i).image Prod.snd) +
+        M.rk (((X ∩ Y).filter fun q => q.fst = i).image Prod.snd) ≤
+      M.rk ((X.filter fun q => q.fst = i).image Prod.snd) +
+        M.rk ((Y.filter fun q => q.fst = i).image Prod.snd) := by
+    intro i
+    rw [Finset.filter_union, Finset.image_union]
+    have hi : ((X ∩ Y).filter fun q => q.fst = i).image Prod.snd ⊆
+        ((X.filter fun q => q.fst = i).image Prod.snd) ∩
+          ((Y.filter fun q => q.fst = i).image Prod.snd) := by
+      intro e he
+      obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp he
+      rcases Finset.mem_filter.mp hq with ⟨hqXY, hqi⟩
+      rcases Finset.mem_inter.mp hqXY with ⟨hqX, hqY⟩
+      exact Finset.mem_inter.mpr
+        ⟨Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hqX, hqi⟩, rfl⟩,
+         Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hqY, hqi⟩, rfl⟩⟩
+    have hm := M.rk_mono hi
+    have hs := M.rk_submod ((X.filter fun q => q.fst = i).image Prod.snd)
+      ((Y.filter fun q => q.fst = i).image Prod.snd)
+    omega
+  calc sumCopiesRk M k (X ∪ Y) + sumCopiesRk M k (X ∩ Y)
+      = ∑ i : Fin k,
+          (M.rk (((X ∪ Y).filter fun q => q.fst = i).image Prod.snd) +
+            M.rk (((X ∩ Y).filter fun q => q.fst = i).image Prod.snd)) :=
+        Finset.sum_add_distrib.symm
+    _ ≤ ∑ i : Fin k,
+          (M.rk ((X.filter fun q => q.fst = i).image Prod.snd) +
+            M.rk ((Y.filter fun q => q.fst = i).image Prod.snd)) :=
+        Finset.sum_le_sum fun i _ => hpt i
+    _ = sumCopiesRk M k X + sumCopiesRk M k Y :=
+        Finset.sum_add_distrib
+
 /-- Direct sum of `k` copies of `M` on `Fin k × E` (private stepping stone for `k`-matroid
 partition and base packing; general matroid union on Mathlib's `Matroid` lives in
 `CslibFrontier/Algorithms/Lean/Matroid/Union.lean`). -/
 private def sumCopiesMatroid {E : Type u} [Fintype E] [DecidableEq E]
     (M : FinRankMatroid E) (k : ℕ) : FinRankMatroid (Fin k × E) where
-  rk S := ∑ i : Fin k, M.rk ((S.filter fun p => p.fst = i).image Prod.snd)
+  rk := sumCopiesRk M k
   rk_empty := by
-    simp only [Finset.filter_empty, Finset.image_empty, M.rk_empty, Finset.sum_const_zero]
+    simp only [sumCopiesRk, Finset.filter_empty, Finset.image_empty, M.rk_empty,
+      Finset.sum_const_zero]
   rk_mono X Y hXY :=
     Finset.sum_le_sum fun i _ =>
       M.rk_mono (Finset.image_subset_image (Finset.filter_subset_filter _ hXY))
-  rk_insert_le p X := by
-    have hle : ∀ i : Fin k,
-        M.rk (((insert p X).filter fun q => q.fst = i).image Prod.snd) ≤
-        M.rk ((X.filter fun q => q.fst = i).image Prod.snd) + (if p.fst = i then 1 else 0) := by
-      intro i
-      by_cases hpi : p.fst = i
-      · simp only [hpi, ↓reduceIte]
-        have hf : ((insert p X).filter fun q => q.fst = i) =
-            insert p (X.filter fun q => q.fst = i) := by
-          ext q
-          simp only [Finset.mem_filter, Finset.mem_insert]
-          exact ⟨fun ⟨h1, h2⟩ => h1.elim (fun r => Or.inl r) (fun hX => Or.inr ⟨hX, h2⟩),
-            fun h => h.elim (fun r => ⟨Or.inl r, r ▸ hpi⟩) (fun ⟨hX, h2⟩ => ⟨Or.inr hX, h2⟩)⟩
-        rw [hf, Finset.image_insert]
-        exact M.rk_insert_le p.snd _
-      · simp only [hpi, ↓reduceIte, add_zero]
-        have hf : ((insert p X).filter fun q => q.fst = i) =
-            X.filter fun q => q.fst = i := by
-          ext q
-          simp only [Finset.mem_filter, Finset.mem_insert]
-          exact ⟨fun ⟨h1, h2⟩ => ⟨h1.elim (fun r => absurd (r ▸ h2) hpi) id, h2⟩,
-            fun ⟨hX, h2⟩ => ⟨Or.inr hX, h2⟩⟩
-        rw [hf]
-    calc (∑ i : Fin k, M.rk (((insert p X).filter fun q => q.fst = i).image Prod.snd))
-        ≤ ∑ i : Fin k,
-            (M.rk ((X.filter fun q => q.fst = i).image Prod.snd) +
-              if p.fst = i then 1 else 0) :=
-          Finset.sum_le_sum fun i _ => hle i
-      _ = (∑ i : Fin k, M.rk ((X.filter fun q => q.fst = i).image Prod.snd)) + 1 := by
-          rw [Finset.sum_add_distrib]
-          congr 1
-          simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  rk_submod X Y := by
-    have hpt : ∀ i : Fin k,
-        M.rk (((X ∪ Y).filter fun q => q.fst = i).image Prod.snd) +
-          M.rk (((X ∩ Y).filter fun q => q.fst = i).image Prod.snd) ≤
-        M.rk ((X.filter fun q => q.fst = i).image Prod.snd) +
-          M.rk ((Y.filter fun q => q.fst = i).image Prod.snd) := by
-      intro i
-      rw [Finset.filter_union, Finset.image_union]
-      have hi : ((X ∩ Y).filter fun q => q.fst = i).image Prod.snd ⊆
-          ((X.filter fun q => q.fst = i).image Prod.snd) ∩
-            ((Y.filter fun q => q.fst = i).image Prod.snd) := by
-        intro e he
-        obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp he
-        rcases Finset.mem_filter.mp hq with ⟨hqXY, hqi⟩
-        rcases Finset.mem_inter.mp hqXY with ⟨hqX, hqY⟩
-        exact Finset.mem_inter.mpr
-          ⟨Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hqX, hqi⟩, rfl⟩,
-           Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hqY, hqi⟩, rfl⟩⟩
-      have hm := M.rk_mono hi
-      have hs := M.rk_submod ((X.filter fun q => q.fst = i).image Prod.snd)
-        ((Y.filter fun q => q.fst = i).image Prod.snd)
-      omega
-    calc (∑ i : Fin k, M.rk (((X ∪ Y).filter fun q => q.fst = i).image Prod.snd)) +
-          ∑ i : Fin k, M.rk (((X ∩ Y).filter fun q => q.fst = i).image Prod.snd)
-        = ∑ i : Fin k,
-            (M.rk (((X ∪ Y).filter fun q => q.fst = i).image Prod.snd) +
-              M.rk (((X ∩ Y).filter fun q => q.fst = i).image Prod.snd)) :=
-          Finset.sum_add_distrib.symm
-      _ ≤ ∑ i : Fin k,
-            (M.rk ((X.filter fun q => q.fst = i).image Prod.snd) +
-              M.rk ((Y.filter fun q => q.fst = i).image Prod.snd)) :=
-          Finset.sum_le_sum fun i _ => hpt i
-      _ = (∑ i : Fin k, M.rk ((X.filter fun q => q.fst = i).image Prod.snd)) +
-            ∑ i : Fin k, M.rk ((Y.filter fun q => q.fst = i).image Prod.snd) :=
-          Finset.sum_add_distrib
+  rk_insert_le := sumCopiesMatroid_rk_insert_le M k
+  rk_submod := sumCopiesMatroid_rk_submod M k
 
 /-- Unit-capacity partition matroid on `Prod.snd : Fin k × E → E`. -/
 private def projSndPartitionMatroid (E : Type u) [Fintype E] [DecidableEq E] (k : ℕ) :

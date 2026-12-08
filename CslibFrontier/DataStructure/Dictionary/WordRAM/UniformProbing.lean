@@ -364,6 +364,7 @@ theorem extractSlots_eq_some_iff {base c_exp U n_max : ℕ} {mem : ℕ → ℕ}
   rcases hwf j with ⟨h0 | h1, hkey⟩ <;> simp [extractSlots, Fin.ext_iff, *]
 
 attribute [local wram_arith] slotOffset space singleTabSpace tupleLen DoubleTabulation.provableD
+  probeCount unsuccessfulProbes
 
 /-- Every slot-array cell (`k ∈ {0, 1, 2}` for `used`, `key`, `val`) lies in the allocated
 footprint `[base, base + space c_exp n_max)`. -/
@@ -1151,22 +1152,20 @@ def opCode (c_exp n_max : ℕ) : Code .exact 16 :=
 /-- Exact pathwise instruction budget
 `13 * probeCount T u (probePerm θ u) + hashEvalSteps c_exp + 8` for `opCode c_exp n_max` on table
 `T` and key `u`. -/
-noncomputable def opPathSteps (c_exp U n_max : ℕ) (θ : Seed c_exp n_max)
+@[local wram_arith] noncomputable def opPathSteps (c_exp U n_max : ℕ) (θ : Seed c_exp n_max)
     (T : UniformProbing.Table U (numBuckets n_max)) (u : Fin U) : ℕ :=
   13 * probeCount T u (probePerm θ u) + hashEvalSteps c_exp + 8
 
 /-- Worst-case instruction bound `13 * numBuckets n_max + hashEvalSteps c_exp + 8` for
 `opCode`. -/
-def opSteps (c_exp n_max : ℕ) : ℕ :=
+@[local wram_arith] def opSteps (c_exp n_max : ℕ) : ℕ :=
   13 * numBuckets n_max + hashEvalSteps c_exp + 8
 
 theorem opPathSteps_le_opSteps {c_exp U n_max : ℕ} (θ : Seed c_exp n_max)
     (T : UniformProbing.Table U (numBuckets n_max)) (u : Fin U)
     (hO : (otherOccupiedSlots T u).card < numBuckets n_max) :
     opPathSteps c_exp U n_max θ T u ≤ opSteps c_exp n_max := by
-  dsimp only [opPathSteps, opSteps, probeCount, unsuccessfulProbes]
-  have hlt := missedProbes_lt_of_card_lt hO (probePerm θ u)
-  omega
+  wram_omega [missedProbes_lt_of_card_lt hO (probePerm θ u)]
 
 /-- Key extracted from a `Dictionary.Op U`. -/
 def opKey {U : ℕ} : Dictionary.Op U → Fin U
@@ -1228,7 +1227,7 @@ theorem opCode_execWithin {w base c_exp U V n_max : ℕ} {θ : Seed c_exp n_max}
     wram_exec * [opTag]
     wram_call (finishQueryCode_execWithin hS hV hrep u₀ hO) with y ⟨hy_mem, hy_base, hy_op⟩
     intro hbdd
-    exact ⟨by dsimp only [opPathSteps, probeCount, unsuccessfulProbes, opKey]; omega,
+    exact ⟨by wram_omega,
       hrep.congr hbdd (hy_base.trans hrep.regs_base.symm) fun a _ => by rw [hy_mem],
       hy_op, fun a _ => hy_mem ▸ rfl⟩
   | insert u₀ v₀ =>
@@ -1237,7 +1236,7 @@ theorem opCode_execWithin {w base c_exp U V n_max : ℕ} {θ : Seed c_exp n_max}
     wram_call (finishInsertCode_execWithin hS hrep u₀ v₀ hvalid hO)
       with y ⟨hy_base, hy_op, hy_prim, hy_str, hy_wf, hy_trep, hy_dom, hy_vals, hy_mod⟩
     intro hbdd
-    exact ⟨by dsimp only [opPathSteps, probeCount, unsuccessfulProbes, opKey]; omega,
+    exact ⟨by wram_omega,
       ⟨hbdd, hy_base, hy_prim, hy_str, hy_wf, hy_trep, hy_dom, hy_vals⟩, hy_op, hy_mod⟩
 
 /-! ## Section 5: `SubroutineCode`, `StateTransitionImpl`, and Expected Probe / Collision Bounds -/
@@ -1318,7 +1317,7 @@ private theorem decodeOp_eq_step {U V n_max : ℕ} {s : Dictionary.State U}
 `13 * doubleTabThreshold c_exp + hashEvalSteps c_exp + 8 = O_{c_exp}(1)` for both `query` and
 `insert` (independent of `n_max` and `U`). It bounds `charge c_exp n_max` at every capacity
 (`charge_le_expectedOpCharge`). -/
-def expectedOpCharge (c_exp : ℕ) : ℕ :=
+@[local wram_arith] def expectedOpCharge (c_exp : ℕ) : ℕ :=
   13 * doubleTabThreshold c_exp + hashEvalSteps c_exp + 8
 
 /-- Expected probe-count bound at capacity `n_max`: `3` once `doubleTabThreshold c_exp ≤ n_max`
@@ -1331,7 +1330,7 @@ def probeBound (c_exp n_max : ℕ) : ℕ :=
 `13 * probeBound c_exp n_max + hashEvalSteps c_exp + 8` at capacity `n_max`, for both `query` and
 `insert`. It is at most `expectedOpCharge c_exp` for every `n_max`, and equals the threshold-free
 `hashEvalSteps c_exp + 47` once `doubleTabThreshold c_exp ≤ n_max` (`charge_of_le`). -/
-def charge (c_exp n_max : ℕ) : ℕ :=
+@[local wram_arith] def charge (c_exp n_max : ℕ) : ℕ :=
   13 * probeBound c_exp n_max + hashEvalSteps c_exp + 8
 
 theorem probeBound_le_doubleTabThreshold (c_exp n_max : ℕ) :
@@ -1342,8 +1341,7 @@ theorem probeBound_le_doubleTabThreshold (c_exp n_max : ℕ) :
 
 theorem charge_le_expectedOpCharge (c_exp n_max : ℕ) :
     charge c_exp n_max ≤ expectedOpCharge c_exp := by
-  have := probeBound_le_doubleTabThreshold c_exp n_max
-  dsimp only [charge, expectedOpCharge]; omega
+  wram_omega [probeBound_le_doubleTabThreshold c_exp n_max]
 
 /-- Above the Double Tabulation threshold the per-operation charge is
 `13 * 3 + hashEvalSteps c_exp + 8`, independent of `doubleTabThreshold c_exp`. -/

@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Log
@@ -1985,19 +1986,11 @@ private theorem refine_step_inv {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : �
         rw [moveToFront_eq_cons hget] at hgx
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hgx
         exact hgx ▸ hex_u_le)
-      (by
-        have h1 := Nat.mul_le_mul_right (n - 1) hsum_inc
-        rw [Nat.add_mul, one_mul] at h1
-        have := hinv.nspBound
-        omega)
+      (by stride_omega [hinv.nspBound])
     obtain ⟨htw1, htw2⟩ := htw_eq (moveToFront st.ord st.pos) 1
     refine ⟨hinv', ?_, htw1, htw2, by simp only [remRel]; omega⟩
-    have hmul := Nat.mul_le_mul_right n
-      (show 3 * n * (n - 1) - ∑ v : Fin n, res.relCount v + 1 ≤
-        3 * n * (n - 1) - ∑ v : Fin n, st.relCount v by omega)
-    rw [Nat.add_mul, one_mul] at hmul
-    simp only [refineRank]
-    omega
+    unfold refineRank
+    stride_omega
 
 private theorem refineLoop_spec {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (hε : 0 < ε)
     {f₀ : M.Flow} {π₀ : Fin n → ℤ} (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ))) :
@@ -4627,8 +4620,7 @@ private theorem phase2CompactFlowPart_spec (inst : CostFlowInstance) {w : ℕ}
     simpa only [Data.set_mem] using (ht_done u v huv).2.2
   · have hgt_dst : ku * inst.n + kv < u.val * (inst.n + 1) + v.val := by
       rcases huv with hgt | ⟨hu_eq, hge⟩
-      · have h1 : (ku + 1) * inst.n ≤ u.val * inst.n := Nat.mul_le_mul_right _ hgt
-        nlinarith
+      · stride_omega
       · rw [hu_eq]
         nlinarith
     rw [Data.write_mem_of_ne (Ne.symm (cap_ne_flow hlt_dst)),
@@ -6837,9 +6829,7 @@ private theorem dischargeLoop_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
         have h1 := Int.natAbs_sub_le (π₀ z) ((r.relCount z : ℤ) * (ε : ℤ))
         have h2 : ((r.relCount z : ℤ) * (ε : ℤ)).natAbs = r.relCount z * ε := by
           rw [Int.natAbs_mul, Int.natAbs_natCast, Int.natAbs_natCast]
-        have h3 : r.relCount z * ε ≤ 3 * (N - 1) * ε := Nat.mul_le_mul_right ε (hinv.relBound z)
-        have h4 := hpi0_bound z
-        omega
+        stride_omega [hinv.relBound z, hpi0_bound z]
       let r₁ := discharge (scaledNetwork M) ε u 1 r
       obtain ⟨hinv₁, hrank₁, hdrop_or_done, huw₁, _⟩ :=
         discharge_step_inv hε hopt₀ hget r hinv hact

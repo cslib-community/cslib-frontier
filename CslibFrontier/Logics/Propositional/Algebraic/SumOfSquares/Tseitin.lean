@@ -264,9 +264,8 @@ private theorem scaleSubst_finsetProd_one (S : Finset (MvPolynomial σ R))
   induction S using Finset.induction_on with
   | empty => simp [scaleSubst_one]
   | insert a t ha ih =>
-    have hdeg_prod : (∏ f ∈ t, f).totalDegree ≤ #t :=
-      (totalDegree_finsetProd_le_card_mul (s := t) (f := id) (d := 1) fun f hf =>
-        hS f (mem_insert_of_mem hf)).trans_eq (mul_one _)
+    have : ∀ f ∈ t, f.totalDegree ≤ 1 := fun f hf => hS f (mem_insert_of_mem hf)
+    have hdeg_prod : (∏ f ∈ t, f).totalDegree ≤ #t := by total_degree
     rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.card_insert_of_notMem ha,
       Nat.add_comm #t 1, scaleSubst_mul (hS a (mem_insert_self a t)) hdeg_prod,
       ih fun f hf => hS f (mem_insert_of_mem hf)]
@@ -466,9 +465,9 @@ private theorem totalDegree_sqs_sum_le {d : ℕ} (sqs : List (R × MvPolynomial 
     (hsqs : ∀ q ∈ sqs, 2 * q.2.totalDegree ≤ d) :
     (sqs.map fun q : R × MvPolynomial σ R => C q.1 * q.2 ^ 2).sum.totalDegree ≤ d := by
   refine totalDegree_listSum_le _ fun g hg => ?_
-  rw [List.mem_map] at hg
-  obtain ⟨q, hqq, rfl⟩ := hg
-  exact (totalDegree_C_mul_le _ _).trans ((totalDegree_pow _ _).trans (hsqs q hqq))
+  obtain ⟨q, hqq, rfl⟩ := List.mem_map.1 hg
+  have := hsqs q hqq
+  total_degree
 
 private theorem sosDecomp_totalDegree_le {F : List (MvPolynomial σ R)} {d : ℕ}
     {p : MvPolynomial σ R} (hp : SOSDecomp F d p) : p.totalDegree ≤ d := by

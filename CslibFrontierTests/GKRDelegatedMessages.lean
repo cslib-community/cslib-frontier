@@ -8,13 +8,12 @@ module
 -- upstream: local-only (test driver)
 
 -- This execution test unfolds the implementation of the framed message handler.
-public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import all CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 
 /-! # Truncation and prover state at a delegated GKR query -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GKRDelegatedMessages
 

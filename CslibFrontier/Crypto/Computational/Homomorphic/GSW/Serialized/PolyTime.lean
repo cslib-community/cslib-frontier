@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform native computation of serialized GSW encryption
@@ -34,11 +34,9 @@ public section
 
 namespace Cslib.Crypto.Homomorphic.GSW
 
-open Probability Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open Probability Turing.MultiTapeTM
 
 variable {α : Type} {input : α ↪ List Bool} {n m w i k j : α → ℕ}
-
-attribute [local fun_prop] flatMapToBitsWithInput
 
 /-- Compute a binary entry of the masked public matrix plus the message gadget. -/
 @[fun_prop]
@@ -56,15 +54,7 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (m a) (w a) (publicWord a) (message a) (coins a)
         (i a) (k a) (j a)) input encNat := by
-  unfold encryptEntry
-  have hrow : ComputableInPolyTime
-      (fun a => ((coins a).getD (i a) []).getD (k a) []) input encBits := by fun_prop
-  refine binary_mod' (binary_add' ?_ (binary_sum.comp (mapWithInput (by fun_prop) ?_)))
-    (by fun_prop)
-  · exact ite_decide (by fun_prop)
-      (binary_mul' ((of_finite Bool.toNat).comp hmessage) (by fun_prop)) (const 0)
-  · exact (bitsGetDWithInput (hrow.comp (by fun_prop)) (by fun_prop) false).ite'
-      (by fun_prop) (const 0)
+  realize_ppt [encryptEntry]
 
 /-- Encrypt from arbitrary public words and coins, charging the complete ciphertext output. -/
 @[fun_prop]
@@ -79,7 +69,7 @@ theorem computableInPolyTime_encryptWithCoinsSerialized
     ComputableInPolyTime
       (fun a => encryptWithCoinsSerialized (n a) (m a) (w a) (publicWord a) (message a) (coins a))
       input encBits := by
-  polytime [encryptWithCoinsSerialized]
+  realize_ppt [encryptWithCoinsSerialized]
 
 /-- The complete encryption program is strict PPT on arbitrary public words and messages. -/
 @[fun_prop]
@@ -91,6 +81,6 @@ theorem isPPTOn_encryptSerialized {publicWord : α → List Bool} {message : α 
     (hmessage : ComputableInPolyTime message input encBool) :
     IsPPTOn input encBits
       (fun a => encryptSerialized (n a) (m a) (w a) (publicWord a) (message a)) := by
-  ppt [encryptSerialized]
+  realize_ppt [encryptSerialized]
 
 end Cslib.Crypto.Homomorphic.GSW

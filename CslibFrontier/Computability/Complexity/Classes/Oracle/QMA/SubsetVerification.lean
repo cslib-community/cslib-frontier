@@ -626,46 +626,51 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
   dsimp only
   fun_prop
 
+open scoped UnitaryOracleCircuitDescription in
+private theorem computableInPolyTime_preimageVerifierDesc :
+    ComputableInPolyTime preimageVerifierDesc encUnary encUnitaryOracleCircuitDescription := by
+  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
+      encGateCode encPhaseGateCode := by
+    unfold encPhaseGateCode
+    fun_prop
+  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
+      encGateCode encUnitaryOracleGateCode := by fun_prop
+  have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (5 * n) n)
+      encUnary (encList encGateCode) := by
+    unfold GateCode.checkAllTrueCodes
+    fun_prop
+  have hfin : ComputableInPolyTime preimageFinalAndCodes encUnary (encList encGateCode) := by
+    unfold preimageFinalAndCodes copyAncBase GateCode.swapWireCodes
+    fun_prop
+  have h0 := computableInPolyTime_copyInstructions 0
+  have h1 := computableInPolyTime_copyInstructions 1
+  have h2 := computableInPolyTime_copyInstructions 2
+  have h3 := computableInPolyTime_copyInstructions 3
+  have hinst : ComputableInPolyTime preimageVerifierInstructions
+      encUnary (encList encUnitaryOracleGateCode) := by
+    unfold preimageVerifierInstructions
+    fun_prop
+  have hcond0 : ComputableInPolyTime (fun ℓ : ℕ => decide (ℓ = 0)) encUnary encBool :=
+    (ComputableInPolyTime.unary_lt.comp
+      ((ComputableInPolyTime.id' (α := ℕ)).prod (.const 1))).of_enc_eq fun ℓ =>
+      congrArg encBool (by by_cases h : ℓ = 0 <;> simp [h])
+  have hcond6 : ComputableInPolyTime (fun ℓ : ℕ => decide (ℓ < 6)) encUnary encBool :=
+    ComputableInPolyTime.unary_lt.comp ((ComputableInPolyTime.id' (α := ℕ)).prod (.const 6))
+  have hswap_small : ComputableInPolyTime
+      (fun ℓ : ℕ => (GateCode.swapWireCodes 0 ℓ).map fun g =>
+        UnitaryOracleGateCode.gate (false, g))
+      encUnary (encList encUnitaryOracleGateCode) := by
+    unfold GateCode.swapWireCodes
+    fun_prop
+  unfold preimageVerifierDesc
+  exact ComputableInPolyTime.ite_decide hcond0 (.const _)
+    (ComputableInPolyTime.ite_decide hcond6 (by fun_prop) (by fun_prop))
+
 /-- **The 4-query polynomial-time uniform forward-only `QMA` verifier family** for
 `permPreimageLanguage D` [Fefferman and Kimmel][FeffermanKimmel2018]. -/
 def subsetPreimageVerifier : UniformUnitaryOracleVerifierFamily where
   description := preimageVerifierDesc
-  computableInPolyTime_description := by
-    open scoped UnitaryOracleCircuitDescription in
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode; fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by fun_prop
-    have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (5 * n) n)
-        encUnary (encList encGateCode) := by
-      unfold GateCode.checkAllTrueCodes; fun_prop
-    have hfin : ComputableInPolyTime preimageFinalAndCodes encUnary (encList encGateCode) := by
-      unfold preimageFinalAndCodes copyAncBase GateCode.swapWireCodes
-      fun_prop
-    have h0 := computableInPolyTime_copyInstructions 0
-    have h1 := computableInPolyTime_copyInstructions 1
-    have h2 := computableInPolyTime_copyInstructions 2
-    have h3 := computableInPolyTime_copyInstructions 3
-    have hinst : ComputableInPolyTime preimageVerifierInstructions
-        encUnary (encList encUnitaryOracleGateCode) := by
-      unfold preimageVerifierInstructions
-      fun_prop
-    have hcond0 : ComputableInPolyTime (fun ℓ : ℕ => decide (ℓ = 0)) encUnary encBool :=
-      (ComputableInPolyTime.unary_lt.comp
-        ((ComputableInPolyTime.id' (α := ℕ)).prod (.const 1))).of_enc_eq fun ℓ =>
-        congrArg encBool (by by_cases h : ℓ = 0 <;> simp [h])
-    have hcond6 : ComputableInPolyTime (fun ℓ : ℕ => decide (ℓ < 6)) encUnary encBool :=
-      ComputableInPolyTime.unary_lt.comp ((ComputableInPolyTime.id' (α := ℕ)).prod (.const 6))
-    have hswap_small : ComputableInPolyTime
-        (fun ℓ : ℕ => (GateCode.swapWireCodes 0 ℓ).map fun g =>
-          UnitaryOracleGateCode.gate (false, g))
-        encUnary (encList encUnitaryOracleGateCode) := by
-      unfold GateCode.swapWireCodes
-      fun_prop
-    unfold preimageVerifierDesc
-    exact ComputableInPolyTime.ite_decide hcond0 (.const _)
-      (ComputableInPolyTime.ite_decide hcond6 (by fun_prop) (by fun_prop))
+  computableInPolyTime_description := computableInPolyTime_preimageVerifierDesc
   wellFormed := preimageVerifierDesc_wellFormed
 
 /-- `subsetPreimageVerifier` is strictly forward-only (`inv = false` on every query). -/

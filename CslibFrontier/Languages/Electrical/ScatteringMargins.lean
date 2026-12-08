@@ -254,48 +254,63 @@ def witness2 (h11 h22 : ℚ) (h12 : ℚi) : List ℚi :=
   else if 0 < h11 then [-h12, ⟨h11, 0⟩]
   else [((h22 + 1) / (2 * QuadraticAlgebra.norm h12)) • -h12, 1]
 
+private theorem twoPort_le_sound (c : ℚ) (C : Matrix (Fin 2) (Fin 2) ℚi)
+    (h : decide (0 ≤ c - (columnGram C).first ∧ 0 ≤ c - (columnGram C).second ∧
+      QuadraticAlgebra.norm (columnGram C).cross ≤
+        (c - (columnGram C).first) * (c - (columnGram C).second)) = true)
+    (v : Fin 2 → ℂ) :
+    ‖WithLp.toLp 2 (C.map toComplex *ᵥ v)‖ ^ 2 ≤ c * ‖WithLp.toLp 2 v‖ ^ 2 := by
+  obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
+  obtain ⟨e1, e2, e3⟩ := cast_columnGram C
+  have h1' : (0 : ℝ) ≤ c - ((columnGram C).first : ℝ) := by exact_mod_cast h1
+  have h2' : (0 : ℝ) ≤ c - ((columnGram C).second : ℝ) := by exact_mod_cast h2
+  have h3' : ‖-toComplex (columnGram C).cross‖ ^ 2 ≤
+      (c - ((columnGram C).first : ℝ)) * (c - ((columnGram C).second : ℝ)) := by
+    rw [norm_neg, Complex.sq_norm, normSq_toComplex]
+    exact_mod_cast h3
+  have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
+  rw [sq_norm_mulVec_two, sq_norm_two]
+  simp only [map_apply]
+  rw [e1, e2, e3] at q
+  have : (starRingEnd ℂ (v 0) * -(starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
+      starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re =
+      -(starRingEnd ℂ (v 0) * (starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
+      starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re := by
+    rw [← neg_re]
+    ring_nf
+  rw [this] at q
+  nlinarith
+
+private theorem twoPort_ge_sound (c : ℚ) (C : Matrix (Fin 2) (Fin 2) ℚi)
+    (h : decide (0 ≤ (columnGram C).first - c ∧ 0 ≤ (columnGram C).second - c ∧
+      QuadraticAlgebra.norm (columnGram C).cross ≤
+        ((columnGram C).first - c) * ((columnGram C).second - c)) = true)
+    (v : Fin 2 → ℂ) :
+    c * ‖WithLp.toLp 2 v‖ ^ 2 ≤ ‖WithLp.toLp 2 (C.map toComplex *ᵥ v)‖ ^ 2 := by
+  obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
+  obtain ⟨e1, e2, e3⟩ := cast_columnGram C
+  have h1' : (0 : ℝ) ≤ ((columnGram C).first : ℝ) - c := by exact_mod_cast h1
+  have h2' : (0 : ℝ) ≤ ((columnGram C).second : ℝ) - c := by exact_mod_cast h2
+  have h3' : ‖toComplex (columnGram C).cross‖ ^ 2 ≤
+      (((columnGram C).first : ℝ) - c) * (((columnGram C).second : ℝ) - c) := by
+    rw [Complex.sq_norm, normSq_toComplex]
+    exact_mod_cast h3
+  have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
+  rw [sq_norm_mulVec_two, sq_norm_two]
+  simp only [map_apply]
+  rw [e1, e2, e3] at q
+  nlinarith
+
 /-- The `2 × 2` oracle, by the closed form for `c 1 - Cᴴ C ⪰ 0` and `Cᴴ C - c 1 ⪰ 0`. -/
 def GainOracle.twoPort : GainOracle 2 where
   le c C := decide (0 ≤ c - (columnGram C).first ∧ 0 ≤ c - (columnGram C).second ∧
     QuadraticAlgebra.norm (columnGram C).cross ≤
       (c - (columnGram C).first) * (c - (columnGram C).second))
-  le_sound c C h v := by
-    obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
-    obtain ⟨e1, e2, e3⟩ := cast_columnGram C
-    have h1' : (0 : ℝ) ≤ c - ((columnGram C).first : ℝ) := by exact_mod_cast h1
-    have h2' : (0 : ℝ) ≤ c - ((columnGram C).second : ℝ) := by exact_mod_cast h2
-    have h3' : ‖-toComplex (columnGram C).cross‖ ^ 2 ≤
-        (c - ((columnGram C).first : ℝ)) * (c - ((columnGram C).second : ℝ)) := by
-      rw [norm_neg, Complex.sq_norm, normSq_toComplex]
-      exact_mod_cast h3
-    have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
-    rw [sq_norm_mulVec_two, sq_norm_two]
-    simp only [map_apply]
-    rw [e1, e2, e3] at q
-    have : (starRingEnd ℂ (v 0) * -(starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
-        starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re =
-        -(starRingEnd ℂ (v 0) * (starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
-        starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re := by
-      rw [← neg_re]; ring_nf
-    rw [this] at q
-    nlinarith
+  le_sound c C h v := by exact twoPort_le_sound c C h v
   ge c C := decide (0 ≤ (columnGram C).first - c ∧ 0 ≤ (columnGram C).second - c ∧
     QuadraticAlgebra.norm (columnGram C).cross ≤
       ((columnGram C).first - c) * ((columnGram C).second - c))
-  ge_sound c C h v := by
-    obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
-    obtain ⟨e1, e2, e3⟩ := cast_columnGram C
-    have h1' : (0 : ℝ) ≤ ((columnGram C).first : ℝ) - c := by exact_mod_cast h1
-    have h2' : (0 : ℝ) ≤ ((columnGram C).second : ℝ) - c := by exact_mod_cast h2
-    have h3' : ‖toComplex (columnGram C).cross‖ ^ 2 ≤
-        (((columnGram C).first : ℝ) - c) * (((columnGram C).second : ℝ) - c) := by
-      rw [Complex.sq_norm, normSq_toComplex]
-      exact_mod_cast h3
-    have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
-    rw [sq_norm_mulVec_two, sq_norm_two]
-    simp only [map_apply]
-    rw [e1, e2, e3] at q
-    nlinarith
+  ge_sound c C h v := by exact twoPort_ge_sound c C h v
   witnessLe c C :=
     witness2 (c - (columnGram C).first) (c - (columnGram C).second) (-(columnGram C).cross)
   witnessGe c C :=

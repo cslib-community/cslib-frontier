@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
@@ -331,20 +332,10 @@ private theorem lagrangeLift_symm [DecidableEq Party] {t : ℕ} {S : Finset Part
   let Qb : _root_.Polynomial F :=
     ∑ l ∈ S, _root_.Polynomial.C ((_root_.Lagrange.basis S α l).coeff b.val) * f l
   have hPb_deg : Pb.degree < S.card := _root_.Lagrange.degree_interpolate_lt _ hα
-  have hQb_deg : Qb.degree < S.card := by
-    refine (_root_.Polynomial.degree_sum_le S _).trans_lt
-      ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun l hl => ?_)
-    rw [← _root_.Polynomial.smul_eq_C_mul]
-    refine (_root_.Polynomial.degree_smul_le _ _).trans_lt ?_
-    rw [hS]
-    exact _root_.Polynomial.degree_le_natDegree.trans_lt
-      (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg l hl)))
+  have hQb_deg : Qb.degree < S.card := by nat_degree
   have hagree : ∀ u ∈ S, Pb.eval (α u) = Qb.eval (α u) := by
     intro u hu
-    have hfu_deg : (f u).degree < S.card := by
-      rw [hS]
-      exact _root_.Polynomial.degree_le_natDegree.trans_lt
-        (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg u hu)))
+    have hfu_deg : (f u).degree < S.card := by nat_degree
     have hpoly : f u = _root_.Lagrange.interpolate S α (fun l => (f l).eval (α u)) := by
       rw [_root_.Lagrange.eq_interpolate hα hfu_deg]
       exact _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun l hl => hcons u hu l hl
@@ -405,10 +396,7 @@ theorem existsUnique_of_pairwiseConsistent (t : ℕ) {H : Finset Party} {α : Pa
     intro i hi
     have hpdeg : (P.rowPoly (α i)).degree < S.card := by
       rw [hS]; exact P.degree_rowPoly_lt (α i)
-    have hfdeg : (f i).degree < S.card := by
-      rw [hS]
-      exact _root_.Polynomial.degree_le_natDegree.trans_lt
-        (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg i hi)))
+    have hfdeg : (f i).degree < S.card := by nat_degree
     rw [_root_.Lagrange.eq_interpolate hαS hpdeg, _root_.Lagrange.eq_interpolate hαS hfdeg]
     refine _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun u hu => ?_
     rw [P.pairwise_consistent, hP_S u hu, hcons u (hSH hu) i hi]
@@ -612,9 +600,7 @@ private theorem vanishUnivar_natDegree_le {F Party : Type*} [Field F] [Fintype P
     (params : Params F Party) (T : Finset Party) :
     (vanishUnivar params T).natDegree ≤ T.card := by
   unfold vanishUnivar
-  refine (_root_.Polynomial.natDegree_smul_le _ _).trans ?_
-  refine (_root_.Polynomial.natDegree_prod_le _ _).trans ?_
-  simp
+  nat_degree
 
 /-- Normalized symmetric degree-`(t, t)` bivariate polynomial vanishing on every row `i ∈ T`
 whenever `T.card ≤ params.threshold` while having constant-term secret `1`. -/

@@ -9,20 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Single-key challenge program for cascade child channels
@@ -129,33 +122,21 @@ private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool
     IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
       (fun x : ChallengeCall => cascadeChildChallengeHandler family x.params.width x.params.security
         x.params.count x.params.selected x.params.keys x.request x.state) := by
-  have hchannelBin : ComputableInPolyTime (fun x : ChallengeCall => x.request.1)
-      encChallengeCall encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  simp only [cascadeChildChallengeHandler]
-  refine IsOraclePPTOn.ite (by polytime) ?_
-    (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
-  refine IsOraclePPTOn.ite (hchannelBin.binary_lt' (by polytime)) ?_ ?_
-  · have hsample := IsPPTOn.memoize (input := encChallengeCall)
-      (keyEncoding := encCascadeChildRequest)
-      (compute := fun (x : ChallengeCall) (_ : ℕ × List Bool) =>
-        BitString.sampleList x.params.security)
-      (query := fun x => (x.request.1, BitString.listRow x.params.width 0 x.request.2))
-      (cache := fun x => x.state.idealAnswers)
-      (ComputableInPolyTime.sampleList (by polytime)) (by polytime) (by polytime)
-    simpa only [ProbOracleComp.sample_map, bind_pure_comp] using
-      (hsample.isOraclePPTOn (Operation := Unit)).map_with
-        (f := fun x out =>
-          (out.1, CascadeChildChallengeState.mk (max x.state.assigned (x.request.1 + 1)) out.2))
-        (by polytime)
-  · refine IsOraclePPTOn.ite (hchannelBin.decide_eq' (by polytime)) ?_ ?_
-    · simpa only [bind_pure_comp, Functor.map_map, Function.comp_def] using
-        (IsOraclePPTOn.query_take (input := encChallengeCall) ()
-          (request := fun x : ChallengeCall => BitString.listRow x.params.width 0 x.request.2)
-          (limit := fun x => x.params.security) (by polytime) (by polytime)).map_with
-          (f := fun (x : ChallengeCall) reply =>
-            (reply, { x.state with assigned := max x.state.assigned (x.request.1 + 1) }))
-          (by polytime)
-    · exact (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
+  have _ : ComputableInPolyTime (fun x : ChallengeCall => x.request.1)
+      encChallengeCall encNat := ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  have _ : IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
+      (fun x : ChallengeCall => do
+        let reply ← ProbOracleComp.query ((), BitString.listRow x.params.width 0 x.request.2)
+        pure (reply.take x.params.security,
+          { x.state with assigned := max x.state.assigned (x.request.1 + 1) })) := by
+    simpa only [bind_pure_comp, Functor.map_map, Function.comp_def] using
+      (IsOraclePPTOn.query_take (input := encChallengeCall) ()
+        (request := fun x : ChallengeCall => BitString.listRow x.params.width 0 x.request.2)
+        (limit := fun x => x.params.security) (by realize_ppt) (by realize_ppt)).map_with
+        (f := fun (x : ChallengeCall) reply =>
+          (reply, { x.state with assigned := max x.state.assigned (x.request.1 + 1) }))
+        (by realize_ppt)
+  realize_ppt [cascadeChildChallengeHandler]
 
 private theorem challengeHandler_bounds (family : List Bool → List Bool → List Bool)
     (width n count selected : ℕ) (keys : List Bool) (request : ℕ × List Bool)
@@ -242,18 +223,18 @@ private theorem isOraclePPTOn_challengeAt {α : Type} {input : α ↪ List Bool}
       (fun x => handler x.1 x.2.1 x.2.2) :=
     (isOraclePPTOn_challengeHandler hEval).preprocess (input := encCall)
       (prepare := fun x => ⟨x.1.2, decodeChildRequest x.2.1.2, x.2.2⟩)
-      (by polytime [decodeChildRequest])
+      (by realize_ppt [decodeChildRequest])
   have hrun := hprogram.run_interpret_preprocess_open
     (operationEncoding := encFinEnum Unit) (stateEncoding := encChallengeState)
     (handler := handler) (prepare := Prod.fst) (initial := fun _ => ⟨0, []⟩)
     (resources := fun x _ => 4 * (2 * x.2.count + 1 + x.2.width) + 2 * x.2.security + 5)
-    (by polytime) hhandler (.const _)
+    (by realize_ppt) hhandler (.const _)
     (fun x state => ∀ entry ∈ state.idealAnswers, entry.2.length ≤ x.2.security)
-    (fun _ => by simp) (by polytime) (fun x request state hcache result hresult => by
+    (fun _ => by simp) (by realize_ppt) (fun x request state hcache result hresult => by
       obtain ⟨hcache', hreply, hgrowth⟩ := challengeHandler_bounds family x.2.width x.2.security
         x.2.count x.2.selected x.2.keys (decodeChildRequest request.2) state result hcache hresult
       exact ⟨hcache', by omega, hgrowth⟩)
-  refine (hrun.map (f := Prod.fst) (by polytime)).congr ?_
+  refine (hrun.map (f := Prod.fst) (by realize_ppt)).congr ?_
   intro x State oracle state
   unfold cascadeChildChallengeAtProgram
   rw [ProbOracleComp.interpret_simulate]
@@ -285,11 +266,10 @@ theorem isOraclePPTOn_cascadeChildChallengeWithIndex {α : Type} {input : α ↪
     IsOraclePPTOn input encBool
       (fun a => cascadeChildChallengeWithIndex family (width a) (n a) (count a)
         (selected a) (program a)) := by
-  exact ((ComputableInPolyTime.sampleList (count := fun a => count a * n a)
-    (by polytime)).isOraclePPTOn (Operation := Unit)).bind_with
-    ((isOraclePPTOn_challengeAt hEval hprogram).preprocess (input := encProd input encBits)
-      (prepare := fun p : α × List Bool => (p.1, ⟨width p.1, n p.1, count p.1, selected p.1, p.2⟩))
-      (by polytime))
+  have _ := (isOraclePPTOn_challengeAt hEval hprogram).preprocess (input := encProd input encBits)
+    (prepare := fun p : α × List Bool => (p.1, ⟨width p.1, n p.1, count p.1, selected p.1, p.2⟩))
+    (by realize_ppt)
+  realize_ppt [cascadeChildChallengeWithIndex]
 
 /-- Sample a challenge index from `indexBits` fair bits. If it is in range, draw one private
 `n`-bit key per channel and run the client with the simulated child oracle. An out-of-range
@@ -319,15 +299,11 @@ theorem isOraclePPTOn_cascadeChildChallengeProgram {α : Type} {input : α ↪ L
     (hbits : ComputableInPolyTime indexBits input encUnary) :
     IsOraclePPTOn input encBool (fun a =>
       cascadeChildChallengeProgram family (width a) (n a) (count a) (indexBits a) (program a)) := by
-  unfold cascadeChildChallengeProgram
-  exact ((hbits.sampleBinaryNat).isOraclePPTOn (Operation := Unit)).bind_with (IsOraclePPTOn.ite
-    (ComputableInPolyTime.binary_lt' (by polytime)
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-    (isOraclePPTOn_cascadeChildChallengeWithIndex hEval
-      (hprogram.preprocess (input := encProd input encNat) (prepare := Prod.fst) (by polytime))
-      (width := fun p => width p.1) (n := fun p => n p.1) (count := fun p => count p.1)
-      (selected := Prod.snd) (by polytime) (by polytime) (by polytime) (by polytime))
-    ((ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn))
+  have _ := isOraclePPTOn_cascadeChildChallengeWithIndex hEval
+    (hprogram.preprocess (input := encProd input encNat) (prepare := Prod.fst) (by realize_ppt))
+    (width := fun p => width p.1) (n := fun p => n p.1) (count := fun p => count p.1)
+    (selected := Prod.snd) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [cascadeChildChallengeProgram]
 
 private theorem isQueryBounded_cascadeChildChallengeHandler
     (family : List Bool → List Bool → List Bool) (width n count selected : ℕ)

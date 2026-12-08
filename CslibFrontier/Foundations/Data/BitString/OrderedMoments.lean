@@ -13,7 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Basic
 import CslibFrontier.Foundations.LinearAlgebra.ThresholdMoments
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Positional moments determine words with bounded alternation
@@ -78,10 +78,8 @@ private theorem cutoffPolynomial_natDegree (cuts : List (Fin (n + 1))) :
   induction cuts with
   | nil => simp [cutoffPolynomial]
   | cons c cuts ih =>
-      have hlinear : (C (2 * (c.val : ℝ) - 1) - C 2 * X).natDegree ≤ 1 := by
-        compute_degree!
-      exact natDegree_mul_le.trans <| by
-        simpa only [List.length_cons, Nat.add_comm] using add_le_add hlinear ih
+      simp only [cutoffPolynomial, List.length_cons]
+      nat_degree
 
 private theorem cutoffPolynomial_sign (cuts : List (Fin (n + 1))) (i : Fin n) :
     0 < signVal (cutoffWord cuts i) * (cutoffPolynomial cuts).eval (i.val : ℝ) := by

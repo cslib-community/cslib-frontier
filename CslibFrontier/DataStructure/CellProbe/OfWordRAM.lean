@@ -212,6 +212,59 @@ private theorem rep_potential_unpack_pack_zero
   exact ⟨C.rep_supported hpers hmem (L.unpack_bounded (fun _ _ => fits_zero w) _) hy,
     C.potential_supported hpers hmem hy⟩
 
+private theorem toCellProbeLayout_step_exec (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    {regCells wCell : ℕ} (L : RegLayout r_ds P.input base C.space w regCells wCell)
+    {s : D.State} {m : Mem (C.space + regCells) wCell} (o : D.Op)
+    (hr : L.ValidMem m ∧ C.rep s (L.unpack (fun _ => 0) m)) (hv : D.valid s o) :
+    let tree := simProgDetAuto L (P.code.program P.output) (C.encode o)
+      (fun _ regs => C.decode o regs) (default : D.Result o)
+    ∃ s' : D.State,
+      D.step s o s' (tree.run m).1 ∧
+      (L.ValidMem (tree.run m).2 ∧ C.rep s' (L.unpack (fun _ => 0) (tree.run m).2)) ∧
+      tree.probes m + C.potential (L.unpack (fun _ => 0) (tree.run m).2) ≤
+        C.charge s o + L.overhead + C.potential (L.unpack (fun _ => 0) m) := by
+  rcases hr with ⟨hm_val, hr_can⟩
+  let x_op := L.unpack (C.encode o) m
+  have harg_fit : ∀ i, P.input i = true → Fits w (C.encode o i) := C.arguments_fit o hv
+  have hx_bdd : x_op.Bounded w := L.unpack_bounded harg_fit m
+  have hpers_eq : ∀ i, P.input i = false → x_op.regs i = (L.unpack (fun _ => 0) m).regs i :=
+    fun i hi => L.unpack_regs_pers (C.encode o) (fun _ => 0) m i hi
+  have hmem_eq : ∀ a ∈ (Block.mk base C.space).footprint,
+      x_op.mem a = (L.unpack (fun _ => 0) m).mem a :=
+    fun a _ => (L.unpack_mem (C.encode o) m a).trans (L.unpack_mem (fun _ => 0) m a).symm
+  have hr_op : C.rep s x_op := C.rep_supported hpers_eq hmem_eq hx_bdd hr_can
+  have hpot_op : C.potential x_op = C.potential (L.unpack (fun _ => 0) m) :=
+    C.potential_supported hpers_eq hmem_eq hr_can
+  have hregs_prep :
+      x_op.regs = fun i =>
+        if P.input i then C.encode o i else (L.unpack (fun _ => 0) m).regs i := by
+    funext i
+    by_cases hi : P.input i = true
+    · simp only [hi, ↓reduceIte]
+      exact L.unpack_regs_input (C.encode o) m i hi
+    · have hif : P.input i = false := Bool.eq_false_iff.mpr hi
+      simp [hif, hpers_eq i hif]
+  have harg_match : C.argMatch o x_op.regs := by
+    rw [hregs_prep]
+    exact C.encode_matches o (L.unpack (fun _ => 0) m).regs
+  obtain ⟨y, s', a, n, he, hdstep, hdec, hr_y, _, hamort⟩ := C.step_exec o hr_op hv harg_match
+  have hhalt :
+      step w (P.code.program P.output) ⟨0 + P.code.size, y⟩ = .halt (y.regs P.output) :=
+    step_halt (by simp [Code.program])
+  obtain ⟨hrun_sim, hpr_sim⟩ :=
+    simProgDetAuto_spec L (P.code.program P.output) (C.encode o)
+      (fun _ regs => C.decode o regs) (default : D.Result o) hm_val harg_fit
+      (he.runs (pc := 0) (p := P.code.program P.output) (Program.Contains.self _).append_left)
+      hhalt
+  rw [hdec, Option.getD_some] at hrun_sim
+  obtain ⟨hr_pack, hpot_pack⟩ := C.rep_potential_unpack_pack_zero L hr_y
+  dsimp only
+  rw [hrun_sim]
+  refine ⟨s', hdstep, ⟨L.validMem_pack y, hr_pack⟩, ?_⟩
+  dsimp only
+  rw [hpot_pack, ← hpot_op]
+  omega
+
 /-- Unified deterministic `WordRAM.StateTransitionImpl` → `CellProbe.StateTransitionImpl` simulation
 over an arbitrary `RegLayout`: uses `rep_supported` and `potential_supported` with `zeroOutside` so
 no extra read-footprint hypothesis is needed on `C`. -/
@@ -239,49 +292,7 @@ noncomputable def toCellProbeLayout (C : WordRAM.StateTransitionImpl P D w base 
     charge := fun s o => C.charge s o + L.overhead
     init_rep := ⟨L.validMem_pack y₀, (C.rep_potential_unpack_pack_zero L hy₀_rep).1⟩
     init_potential := (C.rep_potential_unpack_pack_zero L hy₀_rep).2.le.trans hy₀_pot
-    step_exec := by
-      intro s m o ⟨hm_val, hr_can⟩ hv
-      let x_op := L.unpack (C.encode o) m
-      have harg_fit : ∀ i, P.input i = true → Fits w (C.encode o i) := C.arguments_fit o hv
-      have hx_bdd : x_op.Bounded w := L.unpack_bounded harg_fit m
-      have hpers_eq : ∀ i, P.input i = false → x_op.regs i = (L.unpack (fun _ => 0) m).regs i :=
-        fun i hi => L.unpack_regs_pers (C.encode o) (fun _ => 0) m i hi
-      have hmem_eq : ∀ a ∈ (Block.mk base C.space).footprint,
-          x_op.mem a = (L.unpack (fun _ => 0) m).mem a :=
-        fun a _ => (L.unpack_mem (C.encode o) m a).trans (L.unpack_mem (fun _ => 0) m a).symm
-      have hr_op : C.rep s x_op := C.rep_supported hpers_eq hmem_eq hx_bdd hr_can
-      have hpot_op : C.potential x_op = C.potential (L.unpack (fun _ => 0) m) :=
-        C.potential_supported hpers_eq hmem_eq hr_can
-      have hregs_prep :
-          x_op.regs = fun i =>
-            if P.input i then C.encode o i else (L.unpack (fun _ => 0) m).regs i := by
-        funext i
-        by_cases hi : P.input i = true
-        · simp only [hi, ↓reduceIte]
-          exact L.unpack_regs_input (C.encode o) m i hi
-        · have hif : P.input i = false := Bool.eq_false_iff.mpr hi
-          simp [hif, hpers_eq i hif]
-      have harg_match : C.argMatch o x_op.regs := by
-        rw [hregs_prep]
-        exact C.encode_matches o (L.unpack (fun _ => 0) m).regs
-      obtain ⟨y, s', a, n, he, hdstep, hdec, hr_y, _, hamort⟩ := C.step_exec o hr_op hv harg_match
-      have hhalt :
-          step w (P.code.program P.output) ⟨0 + P.code.size, y⟩ = .halt (y.regs P.output) :=
-        step_halt (by simp [Code.program])
-      obtain ⟨hrun_sim, hpr_sim⟩ :=
-        simProgDetAuto_spec L (P.code.program P.output) (C.encode o)
-          (fun _ regs => C.decode o regs) (default : D.Result o) hm_val harg_fit
-          (he.runs (pc := 0) (p := P.code.program P.output) (Program.Contains.self _).append_left)
-          hhalt
-      change (P_cp.step o).run m = _ at hrun_sim
-      change (P_cp.step o).probes m ≤ _ at hpr_sim
-      rw [hdec, Option.getD_some] at hrun_sim
-      obtain ⟨hr_pack, hpot_pack⟩ := C.rep_potential_unpack_pack_zero L hr_y
-      rw [hrun_sim]
-      refine ⟨s', hdstep, ⟨L.validMem_pack y, hr_pack⟩, ?_⟩
-      dsimp only
-      rw [hpot_pack, ← hpot_op]
-      omega
+    step_exec := fun o hr hv => C.toCellProbeLayout_step_exec L o hr hv
   }, ⟨rfl, fun _ _ => rfl⟩⟩⟩
 
 /-- **Bridge 1 (Deterministic `WordRAM.StateTransitionImpl.toCellProbe`):**

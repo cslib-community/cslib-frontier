@@ -370,41 +370,52 @@ private theorem length_encCorrupt (n : ℕ) (C : Finset (Fin (n + 1))) :
   change ((List.finRange (n + 1)).map fun i => decide (i ∈ C)).length = n + 1
   simp only [List.length_map, List.length_finRange]
 
+private abbrev corruptDecode (n : ℕ) (w : List Bool) : Finset (Fin (n + 1)) :=
+  Finset.univ.filter fun i : Fin (n + 1) => w.getD i.val false
+
+private theorem corruptDecoder_decode_enc (n : ℕ) (C : Finset (Fin (n + 1))) :
+    corruptDecode n (encCorrupt n C) = C := by
+  ext i
+  simp only [corruptDecode, Finset.mem_filter, Finset.mem_univ, true_and,
+    List.getD_eq_getElem?_getD]
+  change (((List.finRange (n + 1)).map fun j => decide (j ∈ C))[i.val]?).getD false = true ↔
+    i ∈ C
+  rw [List.getElem?_eq_getElem (by simp [i.isLt])]
+  simp only [List.getElem_map, List.getElem_finRange, Fin.cast_mk, Fin.eta, Option.getD_some,
+    decide_eq_true_eq]
+
+private theorem corruptDecoder_computable (n : ℕ) :
+    ∃ d e, ComputableInDegree (corruptDecode n) encBits (encCorrupt n) d e := by
+  have hpad : ComputableInPolyTime
+      (fun w : List Bool =>
+        w.take (n + 1) ++ (List.replicate (n + 1) false).take (n + 1 - w.length))
+      encBits encBits := by realize_ppt
+  refine (hpad.of_enc_eq fun w => ?_).exists_degree
+  simp only [encBits_apply]
+  refine List.ext_getElem
+    (by
+      simp only [length_encCorrupt, List.length_append, List.length_take, List.length_replicate]
+      omega)
+    fun k hk₁ hk₂ => ?_
+  simp only [length_encCorrupt] at hk₁
+  have hlhs : (encCorrupt n (corruptDecode n w))[k] = decide (w[k]?.getD false = true) := by
+    change ((List.finRange (n + 1)).map fun i =>
+      decide (i ∈ Finset.univ.filter fun j : Fin (n + 1) => w.getD j.val false))[k] = _
+    simp only [List.getElem_map, List.getElem_finRange, Fin.cast_mk, Finset.mem_filter,
+      Finset.mem_univ, true_and, List.getD_eq_getElem?_getD]
+  rw [hlhs]
+  by_cases hkw : k < w.length
+  · rw [List.getElem_append_left (by simp only [List.length_take]; omega), List.getElem_take,
+      List.getElem?_eq_getElem hkw, Option.getD_some]
+    simp
+  · rw [List.getElem_append_right (by simp only [List.length_take]; omega), List.getElem_take,
+      List.getElem_replicate, List.getElem?_eq_none (Nat.le_of_not_lt hkw), Option.getD_none]
+    rfl
+
 private def corruptDecoder (n : ℕ) : Decoder (encCorrupt n) where
-  decode w := Finset.univ.filter fun i : Fin (n + 1) => w.getD i.val false
-  decode_enc C := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.getD_eq_getElem?_getD]
-    change (((List.finRange (n + 1)).map fun j => decide (j ∈ C))[i.val]?).getD false = true ↔
-      i ∈ C
-    rw [List.getElem?_eq_getElem (by simp [i.isLt])]
-    simp only [List.getElem_map, List.getElem_finRange, Fin.cast_mk, Fin.eta, Option.getD_some,
-      decide_eq_true_eq]
-  computable := by
-    have hpad : ComputableInPolyTime
-        (fun w : List Bool =>
-          w.take (n + 1) ++ (List.replicate (n + 1) false).take (n + 1 - w.length))
-        encBits encBits := by realize_ppt
-    refine (hpad.of_enc_eq fun w => ?_).exists_degree
-    simp only [encBits_apply]
-    refine List.ext_getElem
-      (by simp only [length_encCorrupt, List.length_append, List.length_take,
-        List.length_replicate]; omega)
-      fun k hk₁ hk₂ => ?_
-    simp only [length_encCorrupt] at hk₁
-    have hlhs : (encCorrupt n (Finset.univ.filter fun i : Fin (n + 1) => w.getD i.val false))[k] =
-        decide (w[k]?.getD false = true) := by
-      change ((List.finRange (n + 1)).map fun i =>
-        decide (i ∈ Finset.univ.filter fun j : Fin (n + 1) => w.getD j.val false))[k] = _
-      simp only [List.getElem_map, List.getElem_finRange, Fin.cast_mk, Finset.mem_filter,
-        Finset.mem_univ, true_and, List.getD_eq_getElem?_getD]
-    rw [hlhs]
-    by_cases hkw : k < w.length
-    · rw [List.getElem_append_left (by simp only [List.length_take]; omega), List.getElem_take,
-        List.getElem?_eq_getElem hkw, Option.getD_some]; simp
-    · rw [List.getElem_append_right (by simp only [List.length_take]; omega), List.getElem_take,
-        List.getElem_replicate, List.getElem?_eq_none (Nat.le_of_not_lt hkw), Option.getD_none]
-      rfl
+  decode := corruptDecode n
+  decode_enc := corruptDecoder_decode_enc n
+  computable := corruptDecoder_computable n
 
 private enc_structure encACTState (n : ℕ) : ACTState n where
   secParam : encUnary,

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared Register Context, Retained Witnesses, and Active-Epoch Prologues
@@ -57,6 +58,8 @@ open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise
 open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
+
+attribute [local wram_arith] offScratch offHashParams offCompParams
 
 /-! ## Section 1: Retained `RealizesBounded` Witnesses, Register Layout, and Exchange Factor -/
 
@@ -1112,9 +1115,7 @@ private theorem params_hash_of_agree {U V w N base : ℕ} {θ : QuotHashSeed U N
   refine ⟨⟨fun i => (hout _ ?_ ?_ ?_).trans (hpar.hp_eq i),
       fun i => (hout _ ?_ ?_ ?_).trans (hpar.cp_eq i)⟩,
     epochHashRep_congr hhash fun a hlo hhi => hout a (by omega) hhi (Or.inr hlo)⟩
-  all_goals dsimp only [offHashParams, offCompParams, offScratch, offCompLM, epochHashSpace, qBits,
-    hashB, epochQBits, epochHashB] at *
-  all_goals omega
+  all_goals wram_omega
 
 theorem compactedSplitRep_of_scratch_mod {U V w N n n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s₀ s₁ : Memory.State}
@@ -1129,9 +1130,8 @@ theorem compactedSplitRep_of_scratch_mod {U V w N n n_init base : ℕ}
     fun a _ _ h => hout a h
   obtain ⟨hgm, hcpl₁⟩ := fixedCoupled_of_above_lm hw le_rfl hcpl
     fun a ha => hout a (Or.inr (by omega))
-  exact ⟨rootHeaderValid_of_agree hsplit.root_hdr fun a ha => hout a (Or.inl (by
-      unfold offScratch; omega)), hpar, hhash, hsplit.card_eq, hsplit.vals_lt, s_fix, hinv,
-    hgm ▸ htot, hcpl₁⟩
+  exact ⟨rootHeaderValid_of_agree hsplit.root_hdr fun a ha => hout a (Or.inl (by wram_omega)),
+    hpar, hhash, hsplit.card_eq, hsplit.vals_lt, s_fix, hinv, hgm ▸ htot, hcpl₁⟩
 
 theorem hdr_params_hash_of_opFrame {U V w N n n_init m_cap base : ℕ}
     {θ : QuotHashSeed U N} {s s' : Memory.State}
@@ -1175,7 +1175,7 @@ theorem update_hdr_n_preserves_split {U V w N n_old n_new n_init base : ℕ}
     Function.update_of_ne hne n_new mem
   obtain ⟨hpar', hhash'⟩ := params_hash_of_agree hpar hhash fun a h _ _ => hout a (by omega)
   obtain ⟨hgm, hcpl'⟩ := fixedCoupled_of_above_lm (s₁ := ⟨mem', fr⟩) hw le_rfl hcpl fun a ha =>
-    hout a (by unfold epochHdrWords at h₀; omega)
+    hout a (by wram_omega)
   refine ⟨⟨?_, hpar', hhash', hcard, hvals, s_fix, hinv, ?_, hcpl'⟩, hgm⟩
   · obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, -, h₁₁⟩ := hhdr
     refine ⟨h₁, h₂, h₃, ?_, ?_, ?_, ?_, ?_, ?_, Function.update_self .., ?_⟩ <;>
@@ -1221,14 +1221,14 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
   obtain ⟨x₁, hex₁, hx₁b, hx₁m, hx₁f, hx₁_hp, hx₁_reg⟩ :=
     loadBlockUpTo_exec rBase rCur (eReg_ne (by decide)) hpReg hpReg_inj
       (fun i => hpReg_ne_eReg i (by decide)) (fun i => hpReg_ne_eReg i (by decide))
-      offHashParams 18 (by decide) hx hL hbase (by unfold offHashParams; omega)
+      offHashParams 18 (by decide) hx hL hbase (by wram_omega)
   have hx₁_base : x₁.regs rBase = base :=
     (hx₁_reg rBase (eReg_ne (by decide)) (fun i => hpReg_ne_eReg i (by decide))).trans hbase
   obtain ⟨x₂, hex₂, hx₂b, hx₂m, hx₂f, hx₂_cp, hx₂_reg⟩ :=
     loadBlockUpTo_exec rBase rCur (eReg_ne (by decide)) cpReg cpReg_inj
       (fun i => cpReg_ne_eReg i (by decide)) (fun i => cpReg_ne_eReg i (by decide))
       offCompParams 35 (by decide) hx₁b (hx₁f.le.trans hL) hx₁_base
-      (by unfold offCompParams; omega)
+      (by wram_omega)
   have hx₂_hp : ∀ i : Fin 19, x₂.regs (hpReg i) =
       mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i := fun i => by
     have hne : ∀ j : Fin 36, cpReg j ≠ hpReg i := fun j h => by
@@ -1294,17 +1294,15 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
     (hpres₄_eReg (c := 0) (by decide) (by decide) (by decide)).trans hbase
   have hx₄_ff : x₄.frontier = x.frontier := hx₄f.trans (hx₂f.trans hx₁f)
   have hx₄_hL : x₄.frontier ≤ L_peak := hx₄_ff.le.trans hL
-  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL
-    (by unfold offScratch; fits)
+  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL (by wram_omega)
   set x₅ := x₄.set rIdx offScratch
   obtain ⟨s6, hx₆b⟩ := RDemonicExec.add_bdd rScratchBase rBase rIdx (base + offScratch)
-    hx₅b hx₄_hL (by simp [x₅, hx₄_base]) (by unfold offScratch; fits)
+    hx₅b hx₄_hL (by simp [x₅, hx₄_base]) (by wram_omega)
   set x₆ := x₅.set rScratchBase (base + offScratch)
-  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL
-    (by unfold epochHdrWords; fits)
+  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL (by wram_omega)
   set x₇ := x₆.set rIdx epochHdrWords
   obtain ⟨s8, hx₈b⟩ := RDemonicExec.add_bdd rHashBase rBase rIdx (base + epochHdrWords)
-    hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) (by unfold epochHdrWords; fits)
+    hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) (by wram_omega)
   set x₈ := x₇.set rHashBase (base + epochHdrWords)
   obtain ⟨s9, hx₉b⟩ := RDemonicExec.add_bdd rItemBase rBase (cpReg ⟨34, by decide⟩)
     (base + offCompItems U w N) hx₈b hx₄_hL
@@ -1358,22 +1356,20 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
     have : 225 < 2 ^ w := lt_of_le_of_lt (by omega) hfit_fr
     omega
   have hfr_h : (base + epochHdrWords) +
-      ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ x.frontier := by
-    have := offCompLM_le_offCompItems U w N
-    dsimp only [offCompLM, epochHashSpace, qBits, hashB, epochQBits, epochHashB] at *
-    omega
+      ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ x.frontier :=
+    ((Nat.add_assoc base epochHdrWords _).symm ▸
+      Nat.add_le_add_left (offCompLM_le_offCompItems U w N) base).trans (by omega)
   have hfit_h : Fits w ((base + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3) := hfit_fr.of_le hfr_h
   have hc_lt : 2 * reducedChunkBits
       (reducedTrinomialStep (qBits U N) (hashB N) (totalMicroBits N)) < w :=
     ReducedKWise.two_mul_reducedChunkBits_lt_of_fits_space
       (two_mul_reducedChunkBits_hash_le hw2 hNU hU.le) hfit_h
-  have hfr_s : (base + offScratch) + scratchWords ≤ x.frontier := by
-    unfold offScratch scratchWords; omega
+  have hfr_s : (base + offScratch) + scratchWords ≤ x.frontier := by wram_omega
   have hdisj : (base + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ base + offScratch ∨
       (base + offScratch) + scratchWords ≤ base + epochHdrWords :=
-    Or.inr (by unfold offScratch scratchWords epochHdrWords; omega)
+    Or.inr (by wram_omega)
   have hms_eq : memoryState rFr x.toData = ⟨x.mem, x.frontier⟩ :=
     Memory.State.ext rfl hrFr
   let u_q : Fin (2 ^ quotientBits U N) := ⟨q, hq_lt⟩

@@ -14,13 +14,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Finite
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Nested encryption
@@ -395,6 +393,7 @@ enc_structure encNestedReductionState (encK : K ↪ List Bool) (encσ : σ ↪ L
   keys : (encFinFn n encK),
   admissible : encBool
 
+@[local fun_prop]
 private theorem computable_finTail {α K : Type} {encIn : α ↪ List Bool} {encK : K ↪ List Bool}
     {n : ℕ} {ks : α → Fin (n + 1) → K}
     (hks : ComputableInPolyTime ks encIn (encFinFn (n + 1) encK)) :
@@ -407,19 +406,10 @@ private theorem computable_revealKeys {α K : Type} {encIn : α ↪ List Bool} {
     (hd : ComputableInPolyTime d encIn (encFinEnum (Fin n)))
     (hks : ComputableInPolyTime ks encIn (encFinFn n encK)) :
     ComputableInPolyTime (fun a => revealKeys (d a) (ks a)) encIn
-      (encFinFn n (encSilentOption encK)) := by
-  refine ComputableInPolyTime.finFn fun i => ?_
-  have h : ComputableInPolyTime (fun a => if i = d a then none else some (ks a i)) encIn
-      (encSilentOption encK) := by
-    refine (ComputableInPolyTime.finite_cases hd
-      (branch := fun d0 a => if i = d0 then none else some (ks a i))
-      fun d0 => ?_)
-    by_cases hi : i = d0
-    · simpa [hi] using ComputableInPolyTime.const (none : Option K)
-    · simpa [hi, Function.comp_def] using
-        (ComputableInPolyTime.optionSome encK).comp
-          ((ComputableInPolyTime.finFn_apply encK i).comp hks)
-  simpa only [← revealKeys_apply] using h
+      (encFinFn n (encSilentOption encK)) :=
+  ComputableInPolyTime.finFn fun i =>
+    (by realize_ppt : ComputableInPolyTime (fun a => if i = d a then none else some (ks a i)) encIn
+      (encSilentOption encK)).of_enc_eq fun a => by rw [revealKeys_apply]
 
 private theorem isPPTOn_nestedEncrypt {α K M : Type} {encIn : α ↪ List Bool}
     {encK : K ↪ List Bool} {encM : M ↪ List Bool} {E : α → Cipher K M M}
@@ -433,14 +423,10 @@ private theorem isPPTOn_nestedEncrypt {α K M : Type} {encIn : α ↪ List Bool}
       IsPPTOn encB encM fun b => (E (toA b)).nestedEncrypt n (ks b) (msg b)
   | 0, _, _, _, _, _, _, _, hmsg => hmsg.isPPTOn
   | n + 1, _, encB, toA, ks, msg, hA, hks, hmsg => by
-    have hhead : IsPPTOn encB encM fun b => (E (toA b)).encrypt (ks b 0) (msg b) :=
-      hencrypt.preprocess (hA.prod (((ComputableInPolyTime.finFn_apply encK 0).comp hks).prod hmsg))
-    have htail : IsPPTOn (encProd encB encM) encM fun p =>
+    have _ : IsPPTOn (encProd encB encM) encM fun p =>
         (E (toA p.1)).nestedEncrypt n (Fin.tail (ks p.1)) p.2 :=
-      isPPTOn_nestedEncrypt hencrypt n (hA.comp (ComputableInPolyTime.fst _ _))
-        (computable_finTail (hks.comp (ComputableInPolyTime.fst _ _)))
-        (ComputableInPolyTime.snd _ _)
-    exact IsPPTOn.bind_pair hhead htail
+      isPPTOn_nestedEncrypt hencrypt n (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    realize_ppt [Cipher.nestedEncrypt]
 
 private theorem isPPTOn_nestedPrefix_const {α K M : Type} {encIn : α ↪ List Bool}
     {encK : K ↪ List Bool} {encM : M ↪ List Bool} {E : α → Cipher K M M}
@@ -457,15 +443,11 @@ private theorem isPPTOn_nestedPrefix_const {α K M : Type} {encIn : α ↪ List 
     induction d using Fin.cases with
     | zero => simpa [Cipher.nestedPrefix] using hmsg.isPPTOn
     | succ i =>
-      have hhead : IsPPTOn encB encM fun b => (E (toA b)).encrypt (ks b 0) (msg b) :=
-        hencrypt.preprocess
-          (hA.prod (((ComputableInPolyTime.finFn_apply encK 0).comp hks).prod hmsg))
-      have htail : IsPPTOn (encProd encB encM) encM fun p =>
+      have _ : IsPPTOn (encProd encB encM) encM fun p =>
           (E (toA p.1)).nestedPrefix i (Fin.tail (ks p.1)) p.2 :=
-        isPPTOn_nestedPrefix_const hencrypt i (hA.comp (ComputableInPolyTime.fst _ _))
-          (computable_finTail (hks.comp (ComputableInPolyTime.fst _ _)))
-          (ComputableInPolyTime.snd _ _)
-      simpa [Cipher.nestedPrefix] using IsPPTOn.bind_pair hhead htail
+        isPPTOn_nestedPrefix_const hencrypt i (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      simp only [Cipher.nestedPrefix, Fin.cases_succ]
+      realize_ppt
 
 @[local fun_prop]
 private theorem isPPTOn_nestedPrefix {ι α K M : Type} {n : ℕ} {encIdx : ι ↪ List Bool}
@@ -534,12 +516,8 @@ theorem isPPT_nestedToSingleAdversary {K M σ : Type} {encK : K ↪ List Bool}
     TwoStage.IsPPT encUnit (encMessagePair encM) encM encBool
       (encNestedReductionState encK encσ n)
       (fun sec => nestedToSingleAdversary (E sec) (sampleKey sec) (valid sec) n (A sec)) where
-  choose := by
-    have hchoose := hA.choose
-    ppt [nestedToSingleAdversary]
-  guess := by
-    have hguess := hA.guess
-    ppt [nestedToSingleAdversary]
+  choose := by realize_ppt [nestedToSingleAdversary]
+  guess := by realize_ppt [nestedToSingleAdversary]
 
 /-- Corrected form of Theorem 2.12 ([BonehShoup2023], §2.4, p. 37), with the admissibility
 hypothesis `PreservesValid` that the book does not state and without which the theorem fails

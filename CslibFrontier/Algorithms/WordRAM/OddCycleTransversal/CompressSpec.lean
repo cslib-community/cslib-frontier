@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutines
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.MinSep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -443,15 +444,7 @@ private theorem eq_of_base3At_eq {m₁ m₂ : ℕ → ℕ} {base : ℕ} :
       Nat.min_eq_left (h2 L (by omega))] at heq
     have hlt1 := base3At_lt m₁ base L
     have hlt2 := base3At_lt m₂ base L
-    have hmul (a b : ℕ) (h : a < b) : a * 3 ^ L + 3 ^ L ≤ b * 3 ^ L :=
-      Nat.succ_mul a (3 ^ L) ▸ Nat.mul_le_mul_right (3 ^ L) h
-    have hd_eq : m₁ (base + L) = m₂ (base + L) := by
-      rcases lt_trichotomy (m₁ (base + L)) (m₂ (base + L)) with h | h | h
-      · have := hmul _ _ h
-        omega
-      · exact h
-      · have := hmul _ _ h
-        omega
+    have hd_eq : m₁ (base + L) = m₂ (base + L) := by stride_omega
     rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hj' | rfl
     · exact eq_of_base3At_eq (fun i hi => h1 i (by omega)) (fun i hi => h2 i (by omega))
         (Nat.add_right_cancel (hd_eq ▸ heq)) j hj'

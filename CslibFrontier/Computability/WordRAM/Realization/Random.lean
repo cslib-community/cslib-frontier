@@ -242,6 +242,78 @@ variable {q : δ × α → ProbOracleComp Memory.Op.Result β} {answer : α ↪ 
   {safeP : ℕ → δ → Memory.State → Prop} {safeQ : ℕ → δ × α → Memory.State → Prop}
   {timeP callsP : δ → Memory.State → ℕ} {timeQ callsQ : δ × α → Memory.State → ℕ}
 
+private theorem witness_bind_spec (hP : Witness B p input answer safeP timeP callsP)
+    (hQ : Witness B q (appendWords input answer) output safeQ timeQ callsQ)
+    (T R : δ → Memory.State → ℕ) :
+    RealizesRand.Spec B (fun d => p d >>= fun a => q (d, a)) input output
+      (fun w d s => safeP w d s ∧ ∀ a s',
+        (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run (p d) s).support →
+          safeQ w (d, a) s' ∧ timeQ (d, a) s' ≤ T d s ∧ callsQ (d, a) s' ≤ R d s)
+      (fun d s => timeP d s + T d s + 1) (fun d s => callsP d s + R d s)
+      (l + max hP.scratchSize hQ.scratchSize) (max hP.factor hQ.factor)
+      (fun frontier src tmp =>
+        .seq (hP.code frontier src (tmp ∘ bindSharedRight))
+          (hQ.code frontier
+            (Fin.append src (fun i => tmp (bindSharedRight (Fin.castAdd (hP.scratchSize + 1) i))))
+            (tmp ∘ bindSharedLeft))) := by
+  intro r frontier src tmp hi hd hf hs
+  let n₁ := hP.scratchSize
+  let n₂ := hQ.scratchSize
+  let C₂ := hQ.factor
+  let N := l + max n₁ n₂
+  let left : Fin (m + n₂ + 1) → Fin (m + N + 1) := bindSharedLeft
+  let right : Fin (l + n₁ + 1) → Fin (m + N + 1) := bindSharedRight
+  obtain ⟨hright, hleft, hnextDisjoint, hnextFrontier⟩ := bindShared_layout hi hd hf hs
+  let nextSrc : Fin (k + l) → Fin r :=
+    Fin.append src (fun i => tmp (right (Fin.castAdd (n₁ + 1) i)))
+  obtain ⟨hnwP, hrunP⟩ := hP.code_spec frontier src (tmp ∘ right) hright
+    (fun i j => hd i (right j)) (fun j => hf (right j)) hs
+  obtain ⟨hnwQ, hrunQ⟩ := hQ.code_spec frontier nextSrc (tmp ∘ left) hleft hnextDisjoint
+    (fun j => hf (left j)) hnextFrontier
+  refine ⟨fun h => h.elim hnwP hnwQ, fun w d x hx hin hsafe hv => ?_⟩
+  let s := memoryState frontier x
+  let D := (Memory.spec w).toRandomized.withCoins
+  have hv' : D.toSpec.DemonicValid s ((p d).bind fun a => q (d, a)) := hv
+  obtain ⟨hvP, hvQ⟩ := StateTransitionSpec.DemonicValid.of_bind hv'
+  obtain ⟨⟨a₀, -⟩, -⟩ := (D.run (p d) s).support_nonempty
+  have : Nonempty α := ⟨a₀⟩
+  have hdecode : ∀ a, Function.invFun answer (answer a) = a :=
+    Function.leftInverse_invFun answer.injective
+  let κ : (Fin l → ℕ) × Memory.State → PMF ((Fin m → ℕ) × Memory.State) := fun (v, s') =>
+    (D.run (q (d, Function.invFun answer v)) s').map fun (b, s'') => (output b, s'')
+  have h₁ := ((hrunP w d x hx hin hsafe.1 hvP).withBounded hx).withSupport
+  have h := ExecRandLaw.seq (κ := κ)
+    (Q := fun y => ∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i)
+    (T₂ := C₂ * (T d s + 1)) (R₂ := R d s)
+    (f := fun y => (fun i : Fin m => y.regs (tmp (Fin.castAdd (N + 1) i)),
+      memoryState frontier y)) h₁ fun z ⟨⟨hframe, hzb⟩, hzsup⟩ => by
+    obtain ⟨⟨a, s'⟩, hmem, hz⟩ := (PMF.mem_support_map_iff _ _ _).mp hzsup
+    have hzout : (fun i : Fin l => z.regs ((tmp ∘ right) (Fin.castAdd (n₁ + 1) i))) = answer a :=
+      (congrArg Prod.fst hz).symm
+    have hzs : memoryState frontier z = s' := (congrArg Prod.snd hz).symm
+    have hinQ : z.regs ∘ nextSrc = (appendWords input answer) (d, a) :=
+      bindShared_appendWords hin hframe hd hs (congrFun hzout)
+    obtain ⟨hsafeQ, htime, hcalls⟩ := hsafe.2 a s' hmem
+    obtain ⟨tr, hrun⟩ := D.exists_clientRun_of_mem_support hvP hmem
+    have hQ := hrunQ w (d, a) z hzb hinQ (hzs ▸ hsafeQ) (hzs ▸ hvQ a s' tr hrun)
+    rw [hzs] at hQ
+    have hκ : κ (answer a, s') = (D.run (q (d, a)) s').map fun (b, s'') => (output b, s'') := by
+      simp only [κ, hdecode]
+    change ExecRandLaw w _ z _ _ _ _
+      (κ ((fun i : Fin l => z.regs ((tmp ∘ right) (Fin.castAdd (n₁ + 1) i))),
+        memoryState frontier z))
+    rw [hzout, hzs, hκ]
+    exact hQ.mono (fun y hy i hif htmp => (hy i hif fun j => htmp (left j)).trans
+      (hframe i hif fun j => htmp (right j)))
+      (Nat.mul_le_mul_left C₂ (Nat.add_le_add_right htime 1)) hcalls
+  refine (h.mono (fun _ h => h) (bind_cost_le le_rfl) le_rfl).congr_law ?_
+  change ((D.run (p d) s).map fun (a, s') => (answer a, s')).bind κ =
+    (D.run (p d >>= fun a => q (d, a)) s).map fun (b, s'') => (output b, s'')
+  rw [PMF.bind_map, RandomizedSpec.run_bind, PMF.map_bind]
+  congr 1
+  funext ⟨a, s'⟩
+  simp only [Function.comp_apply, κ, hdecode]
+
 /-- **Sequencing.** One uniform continuation emitter consumes the original environment and the
 first computation's answer. Its domain and budgets must hold at every supported intermediate
 answer and state, within the uniform budgets `T` and `R`; these obligations join the visible
@@ -266,58 +338,7 @@ def Witness.bind (hP : Witness B p input answer safeP timeP callsP)
     .seq (hP.code frontier src (tmp ∘ right))
       (hQ.code frontier
         (Fin.append src (fun i => tmp (right (Fin.castAdd (n₁ + 1) i)))) (tmp ∘ left))
-  ⟨N, max C₁ C₂, emit, by
-    intro r frontier src tmp hi hd hf hs
-    obtain ⟨hright, hleft, hnextDisjoint, hnextFrontier⟩ := bindShared_layout hi hd hf hs
-    let nextSrc : Fin (k + l) → Fin r :=
-      Fin.append src (fun i => tmp (right (Fin.castAdd (n₁ + 1) i)))
-    obtain ⟨hnwP, hrunP⟩ := hP.code_spec frontier src (tmp ∘ right) hright
-      (fun i j => hd i (right j)) (fun j => hf (right j)) hs
-    obtain ⟨hnwQ, hrunQ⟩ := hQ.code_spec frontier nextSrc (tmp ∘ left) hleft hnextDisjoint
-      (fun j => hf (left j)) hnextFrontier
-    refine ⟨fun h => h.elim hnwP hnwQ, fun w d x hx hin hsafe hv => ?_⟩
-    let s := memoryState frontier x
-    let D := (Memory.spec w).toRandomized.withCoins
-    have hv' : D.toSpec.DemonicValid s ((p d).bind fun a => q (d, a)) := hv
-    obtain ⟨hvP, hvQ⟩ := StateTransitionSpec.DemonicValid.of_bind hv'
-    obtain ⟨⟨a₀, -⟩, -⟩ := (D.run (p d) s).support_nonempty
-    have : Nonempty α := ⟨a₀⟩
-    have hdecode : ∀ a, Function.invFun answer (answer a) = a :=
-      Function.leftInverse_invFun answer.injective
-    let κ : (Fin l → ℕ) × Memory.State → PMF ((Fin m → ℕ) × Memory.State) := fun (v, s') =>
-      (D.run (q (d, Function.invFun answer v)) s').map fun (b, s'') => (output b, s'')
-    have h₁ := ((hrunP w d x hx hin hsafe.1 hvP).withBounded hx).withSupport
-    have h := ExecRandLaw.seq (κ := κ)
-      (Q := fun y => ∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i)
-      (T₂ := C₂ * (T d s + 1)) (R₂ := R d s)
-      (f := fun y => (fun i : Fin m => y.regs (tmp (Fin.castAdd (N + 1) i)),
-        memoryState frontier y)) h₁ fun z ⟨⟨hframe, hzb⟩, hzsup⟩ => by
-      obtain ⟨⟨a, s'⟩, hmem, hz⟩ := (PMF.mem_support_map_iff _ _ _).mp hzsup
-      have hzout : (fun i : Fin l => z.regs ((tmp ∘ right) (Fin.castAdd (n₁ + 1) i))) = answer a :=
-        (congrArg Prod.fst hz).symm
-      have hzs : memoryState frontier z = s' := (congrArg Prod.snd hz).symm
-      have hinQ : z.regs ∘ nextSrc = (appendWords input answer) (d, a) :=
-        bindShared_appendWords hin hframe hd hs (congrFun hzout)
-      obtain ⟨hsafeQ, htime, hcalls⟩ := hsafe.2 a s' hmem
-      obtain ⟨tr, hrun⟩ := D.exists_clientRun_of_mem_support hvP hmem
-      have hQ := hrunQ w (d, a) z hzb hinQ (hzs ▸ hsafeQ) (hzs ▸ hvQ a s' tr hrun)
-      rw [hzs] at hQ
-      have hκ : κ (answer a, s') = (D.run (q (d, a)) s').map fun (b, s'') => (output b, s'') := by
-        simp only [κ, hdecode]
-      change ExecRandLaw w _ z _ _ _ _
-        (κ ((fun i : Fin l => z.regs ((tmp ∘ right) (Fin.castAdd (n₁ + 1) i))),
-          memoryState frontier z))
-      rw [hzout, hzs, hκ]
-      exact hQ.mono (fun y hy i hif htmp => (hy i hif fun j => htmp (left j)).trans
-        (hframe i hif fun j => htmp (right j)))
-        (Nat.mul_le_mul_left C₂ (Nat.add_le_add_right htime 1)) hcalls
-    refine (h.mono (fun _ h => h) (bind_cost_le le_rfl) le_rfl).congr_law ?_
-    change ((D.run (p d) s).map fun (a, s') => (answer a, s')).bind κ =
-      (D.run (p d >>= fun a => q (d, a)) s).map fun (b, s'') => (output b, s'')
-    rw [PMF.bind_map, RandomizedSpec.run_bind, PMF.map_bind]
-    congr 1
-    funext ⟨a, s'⟩
-    simp only [Function.comp_apply, κ, hdecode]⟩
+  ⟨N, max C₁ C₂, emit, by exact witness_bind_spec hP hQ T R⟩
 
 /-- The existential sequential realization supplied by the shared-bank constructor. -/
 theorem bind (hP : RealizesRand B p input answer safeP timeP callsP)
