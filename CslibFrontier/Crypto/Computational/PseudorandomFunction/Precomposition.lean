@@ -11,17 +11,12 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomai
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pseudorandom functions under injective precomposition
@@ -216,20 +211,14 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     IsOraclePPT encBool (reduction valid encode outLen A) := by
   let E := encProd encUnary encBits
   let ERequest := encProd (encFinEnum Unit) encBits
-  let en := (ComputableInPolyTime.fst E ERequest).fst'
-  let emsg := (ComputableInPolyTime.snd E ERequest).snd'
   have hhandler : IsOraclePPTOn (encProd E ERequest) encBits
       (fun p => forward (valid p.1.1) (encode p.1.1) (outLen p.1.1) p.2) := by
-    unfold forward
-    exact IsOraclePPTOn.ite (hvalid.comp (en.prod emsg))
-      (IsOraclePPTOn.query_take () (hencode.comp (en.prod emsg)) (houtLen.comp en))
-      (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn
+    realize_ppt [forward]
   apply IsOraclePPTOn.isOraclePPT
   simp only [reduction, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
   exact IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
     (prepare := id) (resources := fun (p : ℕ × List Bool) _ => outLen p.1)
-    hA.on .id' hhandler
-    (houtLen.comp (ComputableInPolyTime.fst E encBits).fst') (by
+    hA.on .id' hhandler (by realize_ppt) (by
       intro p request reply hreply
       unfold forward at hreply
       split_ifs at hreply
@@ -254,10 +243,7 @@ private theorem precompose {Admissible : OracleDistinguisher → Prop}
     (hi : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
     (hB : ∀ A, IsOraclePPT encBool A → Admissible (reduction valid encode outLen A)) :
     PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) where
-  polyTime := hpolyTime.comp
-    ((ComputableInPolyTime.fst encBits encBits).prod (hencode.comp
-      ((ComputableInPolyTime.fst encBits encBits).length_bits_comp.prod
-        (ComputableInPolyTime.snd encBits encBits))))
+  polyTime := by realize_ppt
   length_eq key query hquery := hlen key _ (ht key.length query hquery)
   secure := by
     intro A hA
@@ -325,8 +311,8 @@ theorem computableInPolyTime_positiveBlockDomain
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
       (encProd encUnary encBits) encBool) :
     ComputableInPolyTime (fun p : ℕ × List Bool => positiveBlockDomain width valid p.1 p.2)
-      (encProd encUnary encBits) encBool :=
-  ((ComputableInPolyTime.const 0).unary_lt' (hIn.comp (.fst _ _))).bool_and' hValid
+      (encProd encUnary encBits) encBool := by
+  realize_ppt [positiveBlockDomain]
 
 /-- An accepted word has positive block width and lies in the original domain. -/
 theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
@@ -368,9 +354,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.toBitwise {blockWidth maxBloc
   refine hF.precompose_injective ?_ ?_ hout
     (fun _ _ hword => boundedBlockWordValid_pad10star hword)
     (fun n => (BitString.pad10star_injective (blockWidth n)).injOn)
-  · unfold boundedBitWordValid
-    polytime
-  · unfold BitString.pad10star
-    polytime
+  · realize_ppt [boundedBitWordValid]
+  · realize_ppt [BitString.pad10star]
 
 end Cslib.Crypto.PRF
