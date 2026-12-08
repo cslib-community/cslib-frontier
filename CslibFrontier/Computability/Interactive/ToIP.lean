@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Bridge from Public-Coin Interactive Reductions to `IP`
@@ -398,8 +399,7 @@ theorem runWith_honestWordState_runWordRounds_embed_of_valid {α : Type} {Q : α
         rfl
       rw [runWordRounds, HonestWordState.init, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hemb]
-      simp only [HonestWordState.respond, PMF.bind_map, PMF.map_bind,
-        ProbOracleComp.runWith_map, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
+      simp only [HonestWordState.respond, ProbOracleComp.runWith_map, Prod.map, id_eq, pmf_norm]
       have hleft :
           ((plainLaw (P >>= id)).bind fun x : _ × _ =>
             PMF.map
@@ -436,10 +436,9 @@ theorem runWith_honestWordState_runWordRounds_embed_of_valid {α : Type} {Q : α
         rfl
       rw [runWordRounds, HonestWordState.init, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_sample]
-      simp only [PMF.bind_map, PMF.map_bind, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hemb,
-        HonestWordState.respond, Pure.pure, PMF.pure_map, PMF.pure_bind,
-        PMF.map_comp, Function.comp_def, Prod.map, id_eq]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, hemb, HonestWordState.respond, Pure.pure,
+        Prod.map, id_eq, pmf_norm]
       have hleft :
           ((ProbComp.eval smp).bind fun ch =>
             PMF.map (fun a : (Bool × Transcript s) × State => (a.1.1, (ch, a.1.2)))
@@ -461,11 +460,8 @@ theorem runWith_honestWordState_runWordRounds_embed_of_valid {α : Type} {Q : α
         have hmap := congrArg (PMF.map fun p : Bool × Transcript s => (p.1, (ch, p.2))) ih
         simpa [PMF.map_comp, Function.comp_def] using hmap
       rw [hleft]
-      simp only [runStrategy, plainLaw_bind, plainLaw_sample, PMF.map_bind, PMF.bind_bind]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind (plainLaw P)) (funext fun k => ?_)
-      refine congrArg (PMF.bind (ProbComp.eval smp)) (funext fun ch => ?_)
-      simp [plainLaw_pure, PMF.map, Function.comp_def]
+      simp only [runStrategy, plainLaw_bind, plainLaw_sample, plainLaw_pure, pmf_norm]
+      pmf_swap
 
 private theorem RoundCodecs.Lawful.challengesLawful :
     ∀ {s : Spec} {codecs : RoundCodecs s}, codecs.Lawful → codecs.ChallengesLawful
