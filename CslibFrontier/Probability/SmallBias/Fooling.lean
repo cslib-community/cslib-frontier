@@ -9,6 +9,7 @@ module
 
 public import Cslib.Crypto.Primitives.PRG.Defs
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
+public import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
@@ -404,25 +405,24 @@ end Cube
 /-! ### Explicit `m`-wise independent and sparse weight-matching generators -/
 
 /-- Canonical `m`-wise independent generator on `BitString (m + 1)` appending the overall parity
-bit to an `m`-bit seed. -/
+bit to an `m`-bit seed: the completion `parityComplete false` to even parity. -/
 @[expose] def evenParityGen (m : ℕ) :
     Crypto.PRG.Generator (BitString m) (BitString (m + 1)) :=
-  ⟨fun s => Fin.snoc s (parity m s)⟩
+  ⟨parityComplete false⟩
 
 /-- `evenParityGen m` has image cardinality `2 ^ m` (half of `BitString (m + 1)`). -/
 theorem card_image_evenParityGen (m : ℕ) :
     #(univ.image (evenParityGen m)) = 2 ^ m := by
   have hinj : Function.Injective (evenParityGen m) := fun s₁ s₂ h => by
     funext i
-    simpa only [evenParityGen, Crypto.PRG.Generator.coe_mk, Fin.snoc_castSucc] using
-      congrFun h i.castSucc
+    simpa only [evenParityGen, Crypto.PRG.Generator.coe_mk, parityComplete, Fin.snoc_castSucc]
+      using congrFun h i.castSucc
   rw [card_image_of_injective _ hinj, card_univ, BitString.card]
 
 /-- Every output of `evenParityGen m` has even total parity (`parity (m + 1) = false`). -/
 @[simp] theorem parity_evenParityGen (m : ℕ) (s : BitString m) :
-    parity (m + 1) (evenParityGen m s) = false := by
-  change parity (m + 1) (Fin.snoc s (parity m s)) = false
-  rw [parity_snoc, Bool.xor_self]
+    parity (m + 1) (evenParityGen m s) = false :=
+  parity_parityComplete false s
 
 /-- The output distribution of `evenParityGen m` is `m`-wise independent on `BitString (m + 1)`. -/
 theorem isKWiseIndependent_outputDist_evenParityGen (m : ℕ) :
@@ -441,7 +441,7 @@ theorem isKWiseIndependent_outputDist_evenParityGen (m : ℕ) :
     · rw [mem_coe, mem_erase] at hj
       obtain ⟨i, rfl⟩ := Fin.exists_castSucc_eq.2 hj.1
       exact ⟨i, mem_coe.2 (mem_filter.2 ⟨mem_univ i, hj.2⟩), rfl⟩
-    · simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, Fin.snoc_castSucc]
+    · simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, parityComplete, Fin.snoc_castSucc]
   by_cases hlast : Fin.last m ∈ S
   · have hneC : S'ᶜ.Nonempty := by
       have hneU : S ≠ univ := fun hU => by
@@ -459,8 +459,8 @@ theorem isKWiseIndependent_outputDist_evenParityGen (m : ℕ) :
         chi ℝ S (evenParityGen m s) = chi ℝ (S'ᶜ) s := by
       rw [chi, ← mul_prod_erase _ _ hlast, hcast s]
       have hlv : (-1 : ℝ) ^ (evenParityGen m s (Fin.last m)).toNat = chi ℝ univ s := by
-        simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, Fin.snoc_last, parity,
-          chi_eq_signVal_parityOn, signVal]
+        simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, parityComplete, Fin.snoc_last,
+          Bool.false_xor, parity, chi_eq_signVal_parityOn, signVal]
         cases parityOn univ s <;> norm_num
       rw [hlv, chi_mul_chi]
       congr 1

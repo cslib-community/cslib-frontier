@@ -49,6 +49,7 @@ circuit lower bounds, following Hrubeš, Wigderson, and Yehudayoff
   element of `FreeAlgebra K (Fin q)`.
 * `Cslib.Circuits.Arithmetic.BalancedInterval`: contiguous balanced subintervals `[start, stop)`
   with `d / 3 < stop - start ≤ 2 * d / 3`.
+* `Cslib.Circuits.Arithmetic.permWord`: the word of a permutation, a tuple of `n` variables.
 * `Cslib.Circuits.Arithmetic.noncommPermanent`, `Cslib.Circuits.Arithmetic.cayleyDeterminant`:
   ordered row-by-row noncommutative permanent and Cayley determinant in
   `FreeAlgebra K (Fin (N * N))`.
@@ -917,13 +918,25 @@ end DoubledWires
 
 section PermAndDet
 
+/-- The word of a permutation `σ`, in row order: `x_{0,σ 0} x_{1,σ 1} ⋯ x_{n-1,σ(n-1)}`, as a
+tuple of `n` variables of the free algebra on `Fin (n * n)`, the variable `n * i + j` standing for
+the entry in row `i` and column `j` (`finProdFinEquiv`). -/
+@[expose] def permWord {n : ℕ} (σ : Equiv.Perm (Fin n)) : Fin n → Fin (n * n) :=
+  fun i => finProdFinEquiv (i, σ i)
+
+@[simp] theorem permWord_apply {n : ℕ} (σ : Equiv.Perm (Fin n)) (i : Fin n) :
+    permWord σ i = finProdFinEquiv (i, σ i) := rfl
+
+/-- The word of a permutation determines the permutation. -/
+theorem permWord_injective {n : ℕ} : Function.Injective (permWord (n := n)) := fun _ _ h =>
+  Equiv.ext fun i => (Prod.mk.inj (finProdFinEquiv.injective (congrFun h i))).2
+
 /-- Ordered row-by-row noncommutative permanent
 `Per_N^{nc}(X) = ∑_{σ ∈ S_N} X_{0, σ(0)} ⋯ X_{N-1, σ(N-1)}` in `FreeAlgebra K (Fin (N * N))`
 (variables indexed in row-major order via `finProdFinEquiv`, matching `genericMatrix K N`). -/
 @[expose] noncomputable def noncommPermanent (K : Type*) [CommSemiring K] (N : ℕ) :
     FreeAlgebra K (Fin (N * N)) :=
-  ∑ σ : Equiv.Perm (Fin N),
-    FreeMonoid.lift (ι K) (FreeMonoid.ofFn fun i : Fin N => finProdFinEquiv (i, σ i))
+  ∑ σ : Equiv.Perm (Fin N), FreeMonoid.lift (ι K) (FreeMonoid.ofFn (permWord σ))
 
 /-- Ordered row-by-row Cayley noncommutative determinant
 `Det_N^{nc}(X) = ∑_{σ ∈ S_N} sgn(σ) · X_{0, σ(0)} ⋯ X_{N-1, σ(N-1)}` in
@@ -932,7 +945,7 @@ section PermAndDet
     FreeAlgebra K (Fin (N * N)) :=
   ∑ σ : Equiv.Perm (Fin N),
     (Equiv.Perm.sign σ : ℤ) •
-      FreeMonoid.lift (ι K) (FreeMonoid.ofFn fun i : Fin N => finProdFinEquiv (i, σ i))
+      FreeMonoid.lift (ι K) (FreeMonoid.ofFn (permWord σ))
 
 private theorem lift_lift_ofFn {K : Type*} [CommSemiring K] {A : Type*} [Semiring A] [Algebra K A]
     {M : ℕ} (sub : Fin M → A) :
@@ -1640,13 +1653,13 @@ theorem lift_detProjEntry_cayleyDeterminant (K : Type*) [CommRing K] {m N : ℕ}
     simp
   rw [cayleyDeterminant, map_sum, doubled_eq_sum, sum_perm_eq_sum_wordPerm hmN]
   · refine sum_congr rfl fun u _ => ?_
-    simp only [map_zsmul, lift_lift_ofFn]
+    simp only [map_zsmul, lift_lift_ofFn, permWord_apply]
     simp_rw [detProjEntry_eq_rowSign_smul_permProjEntry K hmN u]
     rw [zsmul_prod_list_ofFn, smul_smul, sign_wordPerm_mul_prod_detProjRowSign hN hmN u, one_smul,
       ← lift_lift_ofFn (K := K)]
     exact lift_permProjEntry_wordPerm K hmN u
   · intro σ hnot
-    rw [map_zsmul, lift_lift_ofFn]
+    simp only [map_zsmul, lift_lift_ofFn, permWord_apply]
     suffices h0 :
         (List.ofFn fun i : Fin N => detProjEntry K m N hmN (finProdFinEquiv (i, σ i))).prod = 0 by
       rw [h0, smul_zero]

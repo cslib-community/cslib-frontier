@@ -15,6 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -35,10 +37,14 @@ the goal and local certificates, converts `Option` and `Sum` matches via `option
 `sum_match_to_elim`, shares computed `let` bindings via `comp'`/`preprocess`, handles encoding
 coercions (`encoding_comp`, `unary_to_binary`), decoders, capped queries
 (`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, monadic `bind`/`map`
-(certifying the first stage first so intermediate encodings are uniquely determined), lists,
-options, sums, conditionals (`cond`/`ite`), single-step `@[fun_prop]` head-constant dispatch
-(picking up `enc_structure`, `enc_inductive`, and domain `@[fun_prop]` certificates), and
-bottom-up finite-domain subterm factoring (`of_finite`), with no hidden encoding typeclasses.
+(certifying the first stage first so intermediate encodings are uniquely determined), bitstring and
+framed-list operations (`++`, `::`, `map`, `flatMap`, `filter`, `find?`, `reverse`, `all`, `any`,
+`contains`, `count`, `getD`, `zip`, `range`, `take`, `drop`, `tail`, `replicate`), unary and binary
+arithmetic (`+`, `-`, `*`, `/`, `%`), Boolean and `decide` comparisons (`∧`, `∨`, `¬`, `=`, `≠`,
+`∈`, `<`, `≤`), options, sums, conditionals (`cond`/`ite` across plain, `IsPPTOn`, and
+`IsOraclePPTOn`), single-step `@[fun_prop]` head-constant dispatch (picking up `enc_structure`,
+`enc_inductive`, and domain `@[fun_prop]` certificates), and bottom-up finite-domain subterm
+factoring (`of_finite`), with no hidden encoding typeclasses.
 
 ## Main definitions
 
@@ -208,14 +214,27 @@ private meta def runPlainFunProp (goal : MVarId) (maxSteps : Nat := 128) : MetaM
     Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary maxSteps).run'
   unless rem.isEmpty do throwError "fun_prop left open goals"
 
+private meta def isConstCompWithMVarOut (ty : Expr) : MetaM Bool := do
+  let ty := (← whnfR ty).consumeMData
+  unless ty.isAppOfArity ``ComputableInPolyTime 5 do return false
+  unless (← instantiateMVars ty.getAppArgs[4]!).hasExprMVar do return false
+  let prog ← Core.betaReduce (← etaExpand ty.getAppArgs[2]!)
+  lambdaTelescope prog fun xs b =>
+    pure (xs.size == 1 && !b.consumeMData.containsFVar xs[0]!.fvarId!)
+
 private meta def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MVarId) :
     MetaM Unit := do
+  let mut constDeferred := #[]
   let mut deferred := #[]
   for sg in sgs do
     if ← sg.isAssigned then continue
     let ty ← instantiateMVars (← sg.getType)
     if (← isClass? ty).isSome || !(← isProp ty) then deferred := deferred.push sg
+    else if ← sg.withContext (isConstCompWithMVarOut ty) then constDeferred := constDeferred.push sg
     else recSolve sg
+  for sg in constDeferred do
+    if ← sg.isAssigned then continue
+    recSolve sg
   for dg in deferred do
     if ← dg.isAssigned then continue
     let ty ← instantiateMVars (← dg.getType)
@@ -465,31 +484,56 @@ private meta def tryOracleSumElim (goal : MVarId)
 
 private meta def compRuleTable (encOut : Expr) : Array (Name × Array Name) :=
   let bits := encOut.isConstOf ``encBits
+  let bitsOrMVar := bits || encOut.hasExprMVar
   let natOrMVar := encOut.isConstOf ``encNat || encOut.hasExprMVar
   let unaryOrMVar := encOut.isConstOf ``encUnary || encOut.hasExprMVar
+  let natPair (u b : Name) :=
+    (if unaryOrMVar then #[u] else #[]) ++ (if natOrMVar then #[b] else #[])
+  let bitsOrList (b l : Name) :=
+    (if bitsOrMVar then #[b] else #[]) ++ (if !bits then #[l] else #[])
   let sumRules := if encOut.hasExprMVar then #[] else
     #[(``Sum.inl, #[``Internal.sumInlComp]), (``Sum.inr, #[``Internal.sumInrComp])]
   #[ (``Prod.mk, #[``ComputableInPolyTime.prod]),
      (``ite, #[``ComputableInPolyTime.ite, ``ComputableInPolyTime.ite_decide]),
-     (``and, #[``ComputableInPolyTime.bool_and']), (``BEq.beq, #[``ComputableInPolyTime.beq]),
-     (``HAdd.hAdd, (if natOrMVar then #[``ComputableInPolyTime.binary_add'] else #[]) ++
-       (if unaryOrMVar then #[``ComputableInPolyTime.unary_add'] else #[])),
-     (``HMul.hMul,
-       if encOut.isConstOf ``encUnary then #[``ComputableInPolyTime.unary_mul'] else #[]),
+     (``and, #[``ComputableInPolyTime.bool_and']),
+     (``or, #[``ComputableInPolyTime.bool_or']),
+     (``BEq.beq, #[``ComputableInPolyTime.beq]),
+     (``HAdd.hAdd, natPair ``ComputableInPolyTime.unary_add' ``ComputableInPolyTime.binary_add'),
+     (``HSub.hSub, natPair ``ComputableInPolyTime.unary_sub' ``ComputableInPolyTime.binary_sub'),
+     (``HMul.hMul, natPair ``ComputableInPolyTime.unary_mul' ``ComputableInPolyTime.binary_mul'),
+     (``HDiv.hDiv, natPair ``ComputableInPolyTime.unary_div' ``ComputableInPolyTime.binary_div'),
+     (``HMod.hMod, natPair ``ComputableInPolyTime.unary_mod' ``ComputableInPolyTime.binary_mod'),
      (``Option.elim, #[``ComputableInPolyTime.optionElimWithInput]),
      (``Option.map, #[``ComputableInPolyTime.optionMapWithInput]),
      (``Option.getD, #[``ComputableInPolyTime.optionGetDWithInput]),
      (``Sum.elim, #[``ComputableInPolyTime.sumElimWithInput]),
-     (``List.map, if bits then #[``ComputableInPolyTime.mapToBitsWithInput]
-       else #[``ComputableInPolyTime.mapWithInput]),
+     (``List.map, bitsOrList ``ComputableInPolyTime.mapToBitsWithInput
+       ``ComputableInPolyTime.mapWithInput),
+     (``List.flatMap, bitsOrList ``ComputableInPolyTime.flatMapToBitsWithInput
+       ``ComputableInPolyTime.flatMapWithInput),
+     (``List.filter, if !bits then #[``ComputableInPolyTime.filterWithInput] else #[]),
+     (``List.find?, #[``ComputableInPolyTime.findWithInput]),
+     (``List.reverse, bitsOrList ``ComputableInPolyTime.bitsReverseWithInput
+       ``ComputableInPolyTime.listReverseWithInput),
      (``List.all, #[``ComputableInPolyTime.allWithInput]),
+     (``List.any, #[``ComputableInPolyTime.bitsAnyWithInput,
+       ``ComputableInPolyTime.anyWithInput]),
      (``List.contains, #[``ComputableInPolyTime.contains]),
+     (``List.count, if unaryOrMVar then #[``ComputableInPolyTime.bitsCountWithInput] else #[]),
+     (``List.getD, #[``ComputableInPolyTime.bitsGetDWithInput,
+       ``ComputableInPolyTime.listGetDWithInput]),
      (``List.zip, #[``Internal.zipWithInput]),
-     (``List.take, if bits then #[``ComputableInPolyTime.bitsTakeWithInput]
-       else #[``ComputableInPolyTime.listTakeWithInput]),
-     (``List.drop, if bits then #[``ComputableInPolyTime.bitsDropWithInput] else #[]),
-     (``HAppend.hAppend, #[``ComputableInPolyTime.listAppend']),
-     (``List.cons, #[``ComputableInPolyTime.cons']) ] ++ sumRules
+     (``List.range, if !bits then #[``ComputableInPolyTime.unary_range'] else #[]),
+     (``List.take, bitsOrList ``ComputableInPolyTime.bitsTakeWithInput
+       ``ComputableInPolyTime.listTakeWithInput),
+     (``List.drop, bitsOrList ``ComputableInPolyTime.bitsDropWithInput
+       ``ComputableInPolyTime.listDropWithInput),
+     (``HAppend.hAppend, bitsOrList ``ComputableInPolyTime.bitsAppend
+       ``ComputableInPolyTime.listAppend'),
+     (``List.append, bitsOrList ``ComputableInPolyTime.bitsAppend
+       ``ComputableInPolyTime.listAppend'),
+     (``List.cons, bitsOrList ``ComputableInPolyTime.bitsCons
+       ``ComputableInPolyTime.cons') ] ++ sumRules
 
 /-- Syntax-directed certificate prover (`IsOraclePPTOn`, `IsPPTOn`, `ComputableInPolyTime`). -/
 private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
@@ -536,7 +580,7 @@ private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
           if ← tryOracleSumElim goal recSolve then return
         for (h, rs) in #[(``Pure.pure, #[``ComputableInPolyTime.isOraclePPTOn]),
             (``ProbOracleComp.sample, #[``IsPPTOn.isOraclePPTOn]),
-            (``ite, #[``IsOraclePPTOn.cond]),
+            (``ite, #[``IsOraclePPTOn.cond, ``IsOraclePPTOn.ite]),
             (``Option.elim, #[``IsOraclePPTOn.optionElim]),
             (``Bind.bind, #[``IsOraclePPTOn.bind_with]),
             (``Functor.map, #[``IsOraclePPTOn.map_with])] do
@@ -559,6 +603,7 @@ private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
               applyCertWithArg goal h 4 0 2 ``IsPPTOn.preprocess recSolve
           then return
         for (h, rs) in #[(``Pure.pure, #[``ComputableInPolyTime.isPPTOn]),
+            (``ite, #[``IsPPTOn.cond, ``IsPPTOn.ite]),
             (``Option.elim, #[``IsPPTOn.optionElim]),
             (``Sum.elim, #[``Internal.pptSumElim]),
             (``Bind.bind, #[``IsPPTOn.bind_with]), (``Functor.map, #[``IsPPTOn.map_with])] do
@@ -575,11 +620,12 @@ private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
         let tryRules := tryRulesOn goal
         let recordFail := recordFailOn target
         let dom := target.getAppArgs[0]!
-        let encOut := (← instantiateMVars target.getAppArgs[4]!).consumeMData
+        let encOut := (← whnfR (← instantiateMVars target.getAppArgs[4]!)).consumeMData
         let prog ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
-        let (isId, isConst, body) ← lambdaTelescope prog fun xs b => do
+        let (isId, isConst, xFVar?, body) ← lambdaTelescope prog fun xs b => do
           let b := b.consumeMData
-          pure (xs.size == 1 && b == xs[0]!, xs.size == 1 && !b.containsFVar xs[0]!.fvarId!, b)
+          pure (xs.size == 1 && b == xs[0]!, xs.size == 1 && !b.containsFVar xs[0]!.fvarId!,
+            if xs.size == 1 then some xs[0]!.fvarId! else none, b)
         let outTy ← whnfR (← instantiateMVars target.getAppArgs[1]!)
         if isId then
           if ← tryM do
@@ -653,17 +699,35 @@ private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
           if ← tryComp1 (mkAppM ``Decoder.computableInPolyTime #[body.getAppArgs[2]!]) then return
         if body.isAppOf ``not then
           if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bool_not)) then return
+        if body.isAppOf ``xor then
+          if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bool_xor)) then return
         if body.isAppOf ``Option.some then
           if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.optionSome #[none, none]) then return
         if body.isAppOf ``List.length then
           if ← tryRule ``ComputableInPolyTime.length_bits_comp then return
           if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.length_list #[none, none]) then return
+        if body.isAppOf ``List.tail then
+          let bits := encOut.isConstOf ``encBits
+          if bits || encOut.hasExprMVar then
+            if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bitsTail)) then return
+          if !bits then
+            if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.listTail #[none, none]) then return
+        if body.isAppOfArity ``List.replicate 3 &&
+            (encOut.isConstOf ``encBits || encOut.hasExprMVar) then
+          let bit := body.getAppArgs[2]!
+          if !(xFVar?.any (bit.containsFVar ·)) then
+            if ← tryComp1 (mkAppM ``ComputableInPolyTime.bitsReplicate #[bit]) then return
         if body.isAppOf ``decide then
           let p := body.getAppArgs[0]!.consumeMData
-          for (h, r) in #[(``And, ``ComputableInPolyTime.decide_and),
-              (``Eq, ``ComputableInPolyTime.decide_eq'),
-              (``LT.lt, ``ComputableInPolyTime.binary_lt')] do
-            if p.isAppOf h then if ← tryRule r then return
+          for (h, rs) in #[(``And, #[``ComputableInPolyTime.decide_and]),
+              (``Or, #[``ComputableInPolyTime.decide_or]),
+              (``Not, #[``ComputableInPolyTime.decide_not]),
+              (``Eq, #[``ComputableInPolyTime.decide_eq']),
+              (``Ne, #[``ComputableInPolyTime.decide_ne]),
+              (``Membership.mem, #[``ComputableInPolyTime.decide_mem]),
+              (``LT.lt, #[``ComputableInPolyTime.unary_lt', ``ComputableInPolyTime.binary_lt']),
+              (``LE.le, #[``ComputableInPolyTime.unary_le', ``ComputableInPolyTime.binary_le'])] do
+            if p.isAppOf h then if ← tryRules rs then return
         for (head, rs) in compRuleTable encOut do
           if body.isAppOf head then if ← tryRules rs then return
         if ← tryFunPropHead goal ``ComputableInPolyTime 5 2 0 3 ``ComputableInPolyTime.comp'

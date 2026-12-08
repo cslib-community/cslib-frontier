@@ -35,6 +35,7 @@ The integral form needs neither real powers nor an asymptotic convention.
 
 * `Finset.card_filter_powerset_card_le_eq_sum_choose`: count bounded-size subsets of a finset.
 * `Finset.card_filter_card_le_eq_sum_choose`: the specialization to a finite type.
+* `Finset.card_powersetCard_filter_subset`: count `k`-subsets of `s` containing a fixed `t ⊆ s`.
 * `Finset.card_filter_card_le_mul_pow_le`: the weighted bound for any size threshold.
 * `Finset.card_filter_card_le_third_pow_three_mul_four_pow_le`: the one-third bound.
 -/
@@ -96,5 +97,27 @@ theorem card_filter_card_le_third_pow_three_mul_four_pow_le (s : Finset α) :
       (mul_pow _ _ _).symm
     _ ≤ (3 ^ #s) ^ 3 := Nat.pow_le_pow_left h 3
     _ = 27 ^ #s := pow_right_comm 3 #s 3
+
+/-- Counting `k`-element subsets of `s` that contain a fixed subset `t ⊆ s`: removing `t` gives a
+bijection with `(k - #t)`-element subsets of `s \ t`. -/
+theorem card_powersetCard_filter_subset [DecidableEq α] {s t : Finset α} {k : ℕ}
+    (hts : t ⊆ s) (htk : #t ≤ k) :
+    #{A ∈ s.powersetCard k | t ⊆ A} = (#s - #t).choose (k - #t) := by
+  have hbij : #{A ∈ s.powersetCard k | t ⊆ A} = #((s \ t).powersetCard (k - #t)) := by
+    refine card_bij (fun A _ ↦ A \ t) ?_ ?_ ?_
+    · intro A hA
+      simp only [mem_filter, mem_powersetCard] at hA ⊢
+      exact ⟨sdiff_subset_sdiff hA.1.1 Subset.rfl, by rw [card_sdiff_of_subset hA.2, hA.1.2]⟩
+    · intro A₁ hA₁ A₂ hA₂ heq
+      simp only [mem_filter] at hA₁ hA₂
+      rw [← sdiff_union_of_subset hA₁.2, ← sdiff_union_of_subset hA₂.2, heq]
+    · intro B hB
+      rw [mem_powersetCard] at hB
+      have hdisj : Disjoint B t := disjoint_of_subset_left hB.1 sdiff_disjoint
+      refine ⟨B ∪ t, ?_, union_sdiff_cancel_right hdisj⟩
+      simp only [mem_filter, mem_powersetCard]
+      exact ⟨⟨union_subset (hB.1.trans sdiff_subset) hts,
+        by rw [card_union_of_disjoint hdisj, hB.2]; omega⟩, subset_union_right⟩
+  rw [hbij, card_powersetCard, card_sdiff_of_subset hts]
 
 end Finset

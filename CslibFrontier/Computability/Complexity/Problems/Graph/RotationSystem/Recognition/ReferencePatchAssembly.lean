@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDetourPlacement
-public import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
-public import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.List.Nodup

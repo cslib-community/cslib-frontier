@@ -639,24 +639,17 @@ theorem TropCircuit.belowMask_eq [DecidableEq Var] (Γ : TropCircuit Var)
 
 theorem TropCircuit.belowMask_empty [DecidableEq Var] (Γ : TropCircuit Var) (w : Fin Γ.size) :
     Γ.belowMask ∅ w = (Γ.belowPoly w).monomialSet := by
-  induction hw : w.val using Nat.strong_induction_on generalizing w with
-  | _ k ih =>
-    subst hw
-    rw [TropCircuit.belowMask_eq, TropCircuit.belowPoly_eq]
-    simp only [Finset.notMem_empty, ↓reduceIte]
-    cases h : Γ.gates w with
-    | constZero => simp [TropPoly.monomialSet]
-    | var x => simp [TropPoly.monomialSet]
-    | maxGate u v hu hv =>
-      have ihu := ih u.val hu u rfl
-      have ihv := ih v.val hv v rfl
-      ext m
-      simp [TropPoly.monomialSet, ihu, ihv]
-    | plusGate u v hu hv =>
-      have ihu := ih u.val hu u rfl
-      have ihv := ih v.val hv v rfl
-      ext m
-      simp [TropPoly.monomialSet, mem_monomialFinsetMul, Finset.mem_image₂, ihu, ihv]
+  fun_induction Γ.belowMask ∅ w with
+  | case1 w hw => exact (Finset.notMem_empty _ hw).elim
+  | case2 w _ hgate => simp [TropCircuit.belowPoly_constZero hgate, TropPoly.monomialSet]
+  | case3 w _ x hgate => simp [TropCircuit.belowPoly_var hgate, TropPoly.monomialSet]
+  | case4 w _ u v _ _ hgate ihu ihv =>
+    ext m
+    simp [TropCircuit.belowPoly_max hgate, TropPoly.monomialSet, ihu, ihv]
+  | case5 w _ u v _ _ hgate ihu ihv =>
+    ext m
+    simp [TropCircuit.belowPoly_plus hgate, TropPoly.monomialSet, mem_monomialFinsetMul,
+      Finset.mem_image₂, ihu, ihv]
 
 /-- Relative above-set from target node `t` down to source node `u₀`, representing all monomials `a`
 such that `a + B(u₀)` contributes to `B(t)`. Defined by recursion on `t.1`. -/
@@ -675,104 +668,57 @@ such that `a + B(u₀)` contributes to `B(t)`. Defined by recursion on `t.1`. -/
 termination_by t.val
 decreasing_by all_goals simp_wf; assumption
 
-private theorem TropCircuit.relAbove_eq [DecidableEq Var] (Γ : TropCircuit Var)
-    (dead : Finset (Fin Γ.size)) (u₀ t : Fin Γ.size) :
-    Γ.relAbove dead u₀ t =
-      if t ∈ dead then ∅
-      else if t = u₀ then {0}
-      else
-        match Γ.gates t with
-        | .constZero => ∅
-        | .var _ => ∅
-        | .maxGate u v _ _ => Γ.relAbove dead u₀ u ∪ Γ.relAbove dead u₀ v
-        | .plusGate u v _ _ =>
-          monomialFinsetMul (Γ.relAbove dead u₀ u) (Γ.belowMask dead v) ∪
-            monomialFinsetMul (Γ.relAbove dead u₀ v) (Γ.belowMask dead u) := by
-  conv_lhs => rw [TropCircuit.relAbove]
-
 theorem TropCircuit.belowMask_split [DecidableEq Var] (Γ : TropCircuit Var)
-    (dead : Finset (Fin Γ.size)) (u₀ t : Fin Γ.size) (hu₀ : u₀ ∉ dead) :
+    (dead : Finset (Fin Γ.size)) (u₀ t : Fin Γ.size) (_hu₀ : u₀ ∉ dead) :
     Γ.belowMask dead t =
       monomialFinsetMul (Γ.relAbove dead u₀ t) (Γ.belowMask dead u₀) ∪
         Γ.belowMask (insert u₀ dead) t := by
-  induction ht : t.val using Nat.strong_induction_on generalizing t with
-  | _ k ih =>
-    subst ht
-    by_cases htd : t ∈ dead
-    · rw [TropCircuit.belowMask_eq (dead := dead),
-        TropCircuit.relAbove_eq,
-        TropCircuit.belowMask_eq (dead := insert u₀ dead)]
-      simp [htd, monomialFinsetMul]
-    · by_cases htu : t = u₀
-      · subst htu
-        rw [TropCircuit.relAbove_eq, TropCircuit.belowMask_eq (dead := insert t dead)]
-        simp only [htd, ↓reduceIte, Finset.mem_insert_self]
-        ext m
-        simp [mem_monomialFinsetMul]
-      · have ihu : ∀ {u : Fin Γ.size}, u.val < t.val →
-            Γ.belowMask dead u =
-              monomialFinsetMul (Γ.relAbove dead u₀ u) (Γ.belowMask dead u₀) ∪
-                Γ.belowMask (insert u₀ dead) u := fun {u} hu => ih u.val hu u rfl
-        rw [TropCircuit.belowMask_eq (dead := dead),
-          TropCircuit.relAbove_eq,
-          TropCircuit.belowMask_eq (dead := insert u₀ dead)]
-        simp only [htd, htu, ↓reduceIte, Finset.mem_insert, false_or]
-        cases hgate : Γ.gates t with
-        | constZero => dsimp only; simp [monomialFinsetMul]
-        | var x => dsimp only; simp [monomialFinsetMul]
-        | maxGate u v hu hv =>
-          dsimp only
-          rw [ihu hu, ihu hv]
-          ext m
-          simp only [Finset.mem_union, mem_monomialFinsetMul]
-          constructor
-          · rintro ((⟨a, ha, b, hb, rfl⟩ | hmu) | (⟨a, ha, b, hb, rfl⟩ | hmv))
-            · exact Or.inl ⟨a, Or.inl ha, b, hb, rfl⟩
-            · exact Or.inr (Or.inl hmu)
-            · exact Or.inl ⟨a, Or.inr ha, b, hb, rfl⟩
-            · exact Or.inr (Or.inr hmv)
-          · rintro (⟨a, ha | ha, b, hb, rfl⟩ | (hmu | hmv))
-            · exact Or.inl (Or.inl ⟨a, ha, b, hb, rfl⟩)
-            · exact Or.inr (Or.inl ⟨a, ha, b, hb, rfl⟩)
-            · exact Or.inl (Or.inr hmu)
-            · exact Or.inr (Or.inr hmv)
-        | plusGate u v hu hv =>
-          dsimp only
-          have hsub_u : Γ.belowMask (insert u₀ dead) u ⊆ Γ.belowMask dead u := by
-            intro m hm
-            rw [ihu hu]
-            exact Finset.mem_union_right _ hm
-          have hsub_v : Γ.belowMask (insert u₀ dead) v ⊆ Γ.belowMask dead v := by
-            intro m hm
-            rw [ihu hv]
-            exact Finset.mem_union_right _ hm
-          ext m
-          simp only [Finset.mem_union, mem_monomialFinsetMul]
-          constructor
-          · rintro ⟨x, hx, y, hy, rfl⟩
-            rw [ihu hu, Finset.mem_union, mem_monomialFinsetMul] at hx
-            rcases hx with ⟨a, ha, b, hb, rfl⟩ | hxu
-            · left
-              refine ⟨a + y, Or.inl ⟨a, ha, y, hy, rfl⟩, b, hb, ?_⟩
-              rw [add_assoc, add_comm y b, ← add_assoc]
-            · rw [ihu hv, Finset.mem_union, mem_monomialFinsetMul] at hy
-              rcases hy with ⟨a, ha, b, hb, rfl⟩ | hyv
-              · left
-                refine ⟨a + x, Or.inr ⟨a, ha, x, hsub_u hxu, rfl⟩, b, hb, ?_⟩
-                abel
-              · right
-                exact ⟨x, hxu, y, hyv, rfl⟩
-          · rintro (⟨c, hc, b, hb, rfl⟩ | ⟨x, hx, y, hy, rfl⟩)
-            · rcases hc with ⟨a, ha, y, hy, rfl⟩ | ⟨a, ha, x, hx, rfl⟩
-              · refine ⟨a + b, ?_, y, hy, ?_⟩
-                · rw [ihu hu]
-                  exact Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩)
-                · abel
-              · refine ⟨x, hx, a + b, ?_, ?_⟩
-                · rw [ihu hv]
-                  exact Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩)
-                · abel
-            · exact ⟨x, hsub_u hx, y, hsub_v hy, rfl⟩
+  fun_induction Γ.relAbove dead u₀ t with
+  | case1 t htd =>
+    rw [TropCircuit.belowMask_eq (dead := dead), TropCircuit.belowMask_eq (dead := insert u₀ dead)]
+    simp [htd]
+  | case2 htd =>
+    rw [TropCircuit.belowMask_eq (dead := insert u₀ dead)]
+    simp only [Finset.mem_insert_self, ↓reduceIte, Finset.union_empty]
+    ext m
+    simp [mem_monomialFinsetMul]
+  | case3 t htd htu hgate =>
+    rw [TropCircuit.belowMask_eq (dead := dead), TropCircuit.belowMask_eq (dead := insert u₀ dead)]
+    simp [htd, htu, hgate]
+  | case4 t htd htu x hgate =>
+    rw [TropCircuit.belowMask_eq (dead := dead), TropCircuit.belowMask_eq (dead := insert u₀ dead)]
+    simp [htd, htu, hgate]
+  | case5 t htd htu u v _ _ hgate ihu ihv =>
+    rw [TropCircuit.belowMask_eq (dead := dead), TropCircuit.belowMask_eq (dead := insert u₀ dead)]
+    simp only [htd, htu, Finset.mem_insert, false_or, ↓reduceIte, hgate, ihu, ihv,
+      monomialFinsetMul, Finset.image₂_union_left]
+    ext m
+    simp only [Finset.mem_union, or_assoc]
+    exact or_congr_right or_left_comm
+  | case6 t htd htu u v _ _ hgate ihu ihv =>
+    rw [TropCircuit.belowMask_eq (dead := dead), TropCircuit.belowMask_eq (dead := insert u₀ dead)]
+    simp only [htd, htu, Finset.mem_insert, false_or, ↓reduceIte, hgate]
+    have hsub_u : Γ.belowMask (insert u₀ dead) u ⊆ Γ.belowMask dead u :=
+      ihu ▸ Finset.subset_union_right
+    have hsub_v : Γ.belowMask (insert u₀ dead) v ⊆ Γ.belowMask dead v :=
+      ihv ▸ Finset.subset_union_right
+    ext m
+    simp only [Finset.mem_union, mem_monomialFinsetMul]
+    constructor
+    · rintro ⟨x, hx, y, hy, rfl⟩
+      rw [ihu, Finset.mem_union, mem_monomialFinsetMul] at hx
+      rcases hx with ⟨a, ha, b, hb, rfl⟩ | hxu
+      · exact Or.inl ⟨a + y, Or.inl ⟨a, ha, y, hy, rfl⟩, b, hb, by abel⟩
+      · rw [ihv, Finset.mem_union, mem_monomialFinsetMul] at hy
+        rcases hy with ⟨a, ha, b, hb, rfl⟩ | hyv
+        · exact Or.inl ⟨a + x, Or.inr ⟨a, ha, x, hsub_u hxu, rfl⟩, b, hb, by abel⟩
+        · exact Or.inr ⟨x, hxu, y, hyv, rfl⟩
+    · rintro (⟨c, ⟨a, ha, y, hy, rfl⟩ | ⟨a, ha, x, hx, rfl⟩, b, hb, rfl⟩ | ⟨x, hx, y, hy, rfl⟩)
+      · exact ⟨a + b, ihu ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩),
+          y, hy, by abel⟩
+      · exact ⟨x, hx, a + b,
+          ihv ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩), by abel⟩
+      · exact ⟨x, hsub_u hx, y, hsub_v hy, rfl⟩
 
 /-- Shared threshold-gate selection for subadditive monomial-set measures: whenever the masked
 output exceeds threshold `B`, there is a live gate `u₀ ∉ dead` whose masked monomial set is
@@ -862,43 +808,43 @@ private theorem TropCircuit.rect_mask_decomp_aux [DecidableEq Var] {Γ : TropCir
           Finset.univ.biUnion (fun i => monomialFinsetMul (g i) (h i)) ∧
         ∀ i, R (g i) (h i) := by
   intro n
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
+  induction n with
+  | zero =>
+    intro dead _ hcard hne
+    have hout : Γ.output ∈ dead := by
+      by_contra hnot
+      have : 0 < (Finset.univ \ dead).card :=
+        Finset.card_pos.mpr ⟨Γ.output, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hnot⟩⟩
+      omega
+    rw [TropCircuit.belowMask_eq] at hne
+    simp [hout] at hne
+  | succ n ih =>
     intro dead hP hcard hne
     rcases hstep dead hP hne with hbase | ⟨u₀, hu₀_ndead, g₀, h₀, hrect_eq, hrect_R⟩
-    · have hnpos : 1 ≤ n := by
-        rw [← hcard]
-        refine Finset.card_pos.mpr ⟨Γ.output, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, ?_⟩⟩
-        intro hout
-        rw [TropCircuit.belowMask_eq] at hne
-        simp [hout] at hne
-      refine ⟨1, hnpos, fun _ => Γ.belowMask dead Γ.output, fun _ => {0}, ?_, fun _ => hbase⟩
+    · refine ⟨1, by omega, fun _ => Γ.belowMask dead Γ.output, fun _ => {0}, ?_, fun _ => hbase⟩
       ext m
       simp [mem_monomialFinsetMul]
     · have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
       let dead' := insert u₀ dead
-      have hcard' : (Finset.univ \ dead').card = n - 1 := by
+      have hcard' : (Finset.univ \ dead').card = n := by
         have hsub : Finset.univ \ dead' = (Finset.univ \ dead).erase u₀ := by
           ext z
           simp [dead', Finset.mem_sdiff, Finset.mem_erase]
         rw [hsub, Finset.card_erase_of_mem (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀_ndead⟩),
           hcard]
-      have hn_pos : 1 ≤ n := by
-        rw [← hcard]
-        exact Finset.card_pos.mpr ⟨u₀, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀_ndead⟩⟩
+        omega
       by_cases hne' : (Γ.belowMask dead' Γ.output).Nonempty
       · have hP' : P (Γ.belowMask dead' Γ.output) :=
           hP_mono (fun m hm => hsplit ▸ Finset.mem_union_right _ hm) hP
-        obtain ⟨r', hr', g', h', heq', hR'⟩ := ih (n - 1) (by omega) dead' hP' hcard' hne'
-        refine ⟨r' + 1, by omega, Fin.cons g₀ g', Fin.cons h₀ h', ?_, ?_⟩
-        · ext m
-          rw [hsplit, ← hrect_eq, heq']
-          simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_univ, true_and,
-            Fin.exists_fin_succ, Fin.cons_zero, Fin.cons_succ]
-        · intro i
-          exact Fin.cases hrect_R hR' i
+        obtain ⟨r', hr', g', h', heq', hR'⟩ := ih dead' hP' hcard' hne'
+        refine ⟨r' + 1, by omega, Fin.cons g₀ g', Fin.cons h₀ h', ?_,
+          fun i => Fin.cases hrect_R hR' i⟩
+        ext m
+        rw [hsplit, ← hrect_eq, heq']
+        simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_univ, true_and,
+          Fin.exists_fin_succ, Fin.cons_zero, Fin.cons_succ]
       · have hemp' : Γ.belowMask dead' Γ.output = ∅ := Finset.not_nonempty_iff_eq_empty.mp hne'
-        refine ⟨1, hn_pos, fun _ => g₀, fun _ => h₀, ?_, fun _ => hrect_R⟩
+        refine ⟨1, by omega, fun _ => g₀, fun _ => h₀, ?_, fun _ => hrect_R⟩
         rw [hsplit, hemp', Finset.union_empty, ← hrect_eq]
         ext m
         simp
@@ -1150,47 +1096,33 @@ theorem TropCircuit.mapVars_eval {Var₁ Var₂ : Type*} (Γ : TropCircuit Var�
     (f : Var₁ → Option Var₂) (v : Var₂ → ℝ) :
     (Γ.mapVars f).eval v = Γ.eval (fun x => match f x with | some y => v y | none => 0) := by
   let w : Var₁ → ℝ := fun x => match f x with | some y => v y | none => 0
-  have hbelow : ∀ m : ℕ, ∀ node : Fin Γ.size, node.val = m →
-      ((Γ.mapVars f).belowPoly node).eval v = (Γ.belowPoly node).eval w := by
-    intro m
-    induction m using Nat.strong_induction_on with
-    | _ m ih =>
-      intro node hm
-      cases hgate : Γ.gates node with
-      | constZero =>
-        have hgate' : (Γ.mapVars f).gates node = .constZero := by
-          change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
-        rw [TropCircuit.belowPoly_constZero hgate, TropCircuit.belowPoly_constZero hgate']
-        simp
-      | var x =>
-        have hgate' : (Γ.mapVars f).gates node = (TropGate.var x).mapVars f := by
-          change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
-        rw [TropCircuit.belowPoly_var hgate]
-        dsimp only [TropGate.mapVars] at hgate'
-        cases hfx : f x with
-        | none =>
-          rw [hfx] at hgate'
-          dsimp only at hgate'
-          rw [TropCircuit.belowPoly_constZero hgate']
-          simp [w, hfx]
-        | some y =>
-          rw [hfx] at hgate'
-          dsimp only at hgate'
-          rw [TropCircuit.belowPoly_var hgate']
-          simp [w, hfx]
-      | maxGate a b ha hb =>
-        have hgate' : (Γ.mapVars f).gates node = .maxGate a b ha hb := by
-          change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
-        rw [TropCircuit.belowPoly_max hgate, TropCircuit.belowPoly_max hgate']
-        simp only [TropPoly.eval_add]
-        rw [ih a.val (by omega) a rfl, ih b.val (by omega) b rfl]
-      | plusGate a b ha hb =>
-        have hgate' : (Γ.mapVars f).gates node = .plusGate a b ha hb := by
-          change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
-        rw [TropCircuit.belowPoly_plus hgate, TropCircuit.belowPoly_plus hgate']
-        simp only [TropPoly.eval_mul]
-        rw [ih a.val (by omega) a rfl, ih b.val (by omega) b rfl]
-  exact hbelow Γ.output.val Γ.output rfl
+  suffices ∀ node : Fin Γ.size,
+      ((Γ.mapVars f).belowPoly node).eval v = (Γ.belowPoly node).eval w from this Γ.output
+  intro node
+  fun_induction Γ.belowPoly node with
+  | case1 node hgate =>
+    have hgate' : (Γ.mapVars f).gates node = .constZero := by
+      change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
+    simp [TropCircuit.belowPoly_constZero hgate']
+  | case2 node x hgate =>
+    have hgate' : (Γ.mapVars f).gates node = (TropGate.var x).mapVars f := by
+      change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
+    dsimp only [TropGate.mapVars] at hgate'
+    cases hfx : f x with
+    | none =>
+      rw [hfx] at hgate'
+      simp [TropCircuit.belowPoly_constZero hgate', w, hfx]
+    | some y =>
+      rw [hfx] at hgate'
+      simp [TropCircuit.belowPoly_var hgate', w, hfx]
+  | case3 node a b ha hb hgate iha ihb =>
+    have hgate' : (Γ.mapVars f).gates node = .maxGate a b ha hb := by
+      change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
+    rw [TropCircuit.belowPoly_max hgate', TropPoly.eval_add, TropPoly.eval_add, iha, ihb]
+  | case4 node a b ha hb hgate iha ihb =>
+    have hgate' : (Γ.mapVars f).gates node = .plusGate a b ha hb := by
+      change (Γ.gates node).mapVars f = _; rw [hgate]; rfl
+    rw [TropCircuit.belowPoly_plus hgate', TropPoly.eval_mul, TropPoly.eval_mul, iha, ihb]
 
 end Circuits
 

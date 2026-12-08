@@ -12,9 +12,7 @@ public import Mathlib.Topology.Homeomorph.Defs
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
-import Mathlib.Data.List.NodupEquivFin
 import Mathlib.Data.List.GetD
-import Mathlib.Topology.Algebra.InfiniteSum.Basic
 import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Topology.Order.MonotoneContinuity
 
@@ -100,10 +98,11 @@ private theorem centerBlocks_separated {I : FixedRotationInput} (hI : Valid I) {
 private theorem fixed_end_word {I : FixedRotationInput} (hI : Valid I) (d : Dart I.graph)
     (hd : (I.orders.getD d.vertex none).isSome = true) :
     ∃ word, I.orders.getD d.vertex none = some word ∧ d.index ∈ word := by
+  have ⟨_, _, _, hordSpec⟩ := hI
   cases hw : I.orders.getD d.vertex none with
   | none => simp only [hw, Option.isSome_none, Bool.false_eq_true] at hd
   | some word =>
-    exact ⟨word, rfl, ((hI.2.2.2 d.vertex word hw).2 d.index).mpr (index_mem_fiber d)⟩
+    exact ⟨word, rfl, ((hordSpec d.vertex word hw).2 d.index).mpr (index_mem_fiber d)⟩
 
 private theorem fixed_end_reference_spec {I : FixedRotationInput} (hI : Valid I)
     (d : Dart I.graph) (hd : (I.orders.getD d.vertex none).isSome = true) :
@@ -113,10 +112,10 @@ private theorem fixed_end_reference_spec {I : FixedRotationInput} (hI : Valid I)
       (referenceOrder I).idxOf d.vertex <
         (referenceOrder I).idxOf (I.graph.vertices.length + d.index) := by
   obtain ⟨word, hw, hm⟩ := fixed_end_word hI d hd
+  have ⟨_, _, hordLen, _⟩ := hI
   have hv : d.vertex < I.graph.vertices.length := by
     by_contra hn
-    have ho : I.orders.length ≤ d.vertex := by rw [hI.2.2.1]; omega
-    rw [List.getD_eq_default _ _ ho] at hw
+    rw [List.getD_eq_default _ _ (by omega)] at hw
     contradiction
   have hleaf : I.graph.vertices.length + d.index ∈
       (fixedWord I d.vertex).reverse.map (fun k => I.graph.vertices.length + k) := by
@@ -136,8 +135,8 @@ private theorem eval_from_original_end (I : FixedRotationInput) (d : Dart I.grap
         (referenceDrawing I).germ (subdivisionDart I d) := by
   let p := (referenceDrawing I).route (subdivisionDart I d).1
   have hi : i = p.endSegment d.2 := Subsingleton.elim (α := Fin 1) _ _
-  have htt : Route.endTime d.2 (Route.endTime d.2 t) = t := by
-    cases d.2 <;> simp only [Route.endTime, Bool.false_eq_true, ↓reduceIte]; ring
+  have htt : Route.endTime d.2 (Route.endTime d.2 t) = t :=
+    match d.2 with | false => rfl | true => sub_sub_cancel 1 t
   rw [hi]
   calc
     _ = p.endpoint d.2 + Route.endTime d.2 t • p.germ d.2 := by
@@ -229,52 +228,52 @@ theorem exists_frozen_reference_strips {I : FixedRotationInput} (hI : Valid I) :
     obtain ⟨hv, _, _, hmem, _⟩ := fixed_end_reference_spec hI d hd
     exact ⟨h.1, h.2.trans_lt (hbound _ _ hv hmem)⟩
 
-private noncomputable def stripRamp (a b c x : ℝ) : ℝ :=
-  min (max 0 (x - a)) (max 0 (((b - a) / (c - b)) * (c - x)))
+private noncomputable def stripRamp (a b x : ℝ) : ℝ :=
+  min (max 0 (x - a)) (max 0 ((b - a) * (1 + 8 * (b - x))))
 
-private theorem stripRamp_nonneg (a b c x : ℝ) : 0 ≤ stripRamp a b c x :=
+private theorem stripRamp_nonneg (a b x : ℝ) : 0 ≤ stripRamp a b x :=
   le_min (le_max_left _ _) (le_max_left _ _)
 
-private theorem stripRamp_eq_zero {a b c x : ℝ} (hab : a < b) (hbc : b < c)
-    (hx : x ∉ Set.Ioo a c) : stripRamp a b c x = 0 := by
+private theorem stripRamp_eq_zero {a b x : ℝ} (hab : a < b)
+    (hx : x ∉ Set.Ioo a (b + 1 / 8)) : stripRamp a b x = 0 := by
   by_cases hax : a < x
-  · have hcx : c ≤ x := le_of_not_gt fun h => hx ⟨hax, h⟩
-    have hk := div_nonneg (sub_nonneg.mpr hab.le) (sub_nonneg.mpr hbc.le)
-    rw [stripRamp, max_eq_left (mul_nonpos_of_nonneg_of_nonpos hk (sub_nonpos.mpr hcx)),
-      min_eq_right (le_max_left _ _)]
-  · rw [stripRamp, max_eq_left (sub_nonpos.mpr (le_of_not_gt hax)),
-      min_eq_left (le_max_left _ _)]
+  · have hcx : b + 1 / 8 ≤ x := le_of_not_gt fun h => hx ⟨hax, h⟩
+    have h0 : (b - a) * (1 + 8 * (b - x)) ≤ 0 :=
+      mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr hab.le) (by linarith only [hcx])
+    rw [stripRamp, max_eq_left h0, min_eq_right (le_max_left _ _)]
+  · have h0 : x - a ≤ 0 := by linarith only [hax]
+    rw [stripRamp, max_eq_left h0, min_eq_left (le_max_left _ _)]
 
-private theorem stripRamp_eq_sub {a b c x : ℝ} (hab : a < b) (hbc : b < c)
-    (hx : x ∈ Set.Icc a b) : stripRamp a b c x = x - a := by
-  have hk := div_nonneg (sub_nonneg.mpr hab.le) (sub_nonneg.mpr hbc.le)
-  have hb : ((b - a) / (c - b)) * (c - b) = b - a :=
-    div_mul_cancel₀ _ (sub_ne_zero.mpr hbc.ne')
-  have hle := mul_le_mul_of_nonneg_left (sub_le_sub_left hx.2 c) hk
-  rw [stripRamp, max_eq_right (sub_nonneg.mpr hx.1)]
-  apply min_eq_left
-  exact (show x - a ≤ ((b - a) / (c - b)) * (c - x) by linarith only [hx.2, hb, hle]).trans
-    (le_max_right _ _)
+private theorem stripRamp_eq_sub {a b x : ℝ} (hab : a < b)
+    (hx : x ∈ Set.Icc a b) : stripRamp a b x = x - a := by
+  have h0 : 0 ≤ x - a := sub_nonneg.mpr hx.1
+  have h1 : x - a ≤ (b - a) * (1 + 8 * (b - x)) :=
+    (sub_le_sub_right hx.2 a).trans
+      (le_mul_of_one_le_right (sub_nonneg.mpr hab.le) (by linarith only [hx.2]))
+  rw [stripRamp, max_eq_right h0, min_eq_left (h1.trans (le_max_right _ _))]
 
-private theorem stripRamp_increment {a b c x y : ℝ} (hab : a < b) (hbc : b < c)
-    (hxy : x ≤ y) : stripRamp a b c y ≤ stripRamp a b c x + (y - x) := by
-  let k := (b - a) / (c - b)
-  have hk : 0 ≤ k := div_nonneg (sub_nonneg.mpr hab.le) (sub_nonneg.mpr hbc.le)
-  have hdiff := sub_nonneg.mpr hxy
-  have hRise : max 0 (y - a) ≤ max 0 (x - a) + (y - x) := by
-    apply max_le
-    · exact add_nonneg (le_max_left _ _) hdiff
-    · have h := le_max_right (0 : ℝ) (x - a)
-      linarith only [h]
-  have hFall : max 0 (k * (c - y)) ≤ max 0 (k * (c - x)) :=
-    max_le_max le_rfl (mul_le_mul_of_nonneg_left (sub_le_sub_left hxy c) hk)
-  change min (max 0 (y - a)) (max 0 (k * (c - y))) ≤
-    min (max 0 (x - a)) (max 0 (k * (c - x))) + (y - x)
-  rcases le_total (max 0 (x - a)) (max 0 (k * (c - x))) with h | h
+private theorem stripRamp_eq_fall {a b x : ℝ} (hab : a < b)
+    (hx : x ∈ Set.Icc b (b + 1 / 8)) : stripRamp a b x = (b - a) * (1 + 8 * (b - x)) := by
+  have h0 : 0 ≤ (b - a) * (1 + 8 * (b - x)) :=
+    mul_nonneg (sub_nonneg.mpr hab.le) (by linarith only [hx.2])
+  have h1 : (b - a) * (1 + 8 * (b - x)) ≤ x - a :=
+    (mul_le_of_le_one_right (sub_nonneg.mpr hab.le) (by linarith only [hx.1])).trans
+      (sub_le_sub_right hx.1 a)
+  rw [stripRamp, max_eq_right h0, min_eq_right (h1.trans (le_max_right _ _))]
+
+private theorem stripRamp_increment {a b x y : ℝ} (hab : a < b) (hxy : x ≤ y) :
+    stripRamp a b y ≤ stripRamp a b x + (y - x) := by
+  have hRise : max 0 (y - a) ≤ max 0 (x - a) + (y - x) :=
+    max_le (add_nonneg (le_max_left _ _) (sub_nonneg.mpr hxy))
+      (by linarith only [le_max_right (0 : ℝ) (x - a)])
+  have hFall : max 0 ((b - a) * (1 + 8 * (b - y))) ≤ max 0 ((b - a) * (1 + 8 * (b - x))) :=
+    max_le_max le_rfl (mul_le_mul_of_nonneg_left (by linarith only [hxy]) (sub_nonneg.mpr hab.le))
+  change min (max 0 (y - a)) _ ≤ min (max 0 (x - a)) _ + (y - x)
+  rcases le_total (max 0 (x - a)) (max 0 ((b - a) * (1 + 8 * (b - x)))) with h | h
   · rw [min_eq_left h]
     exact (min_le_left _ _).trans hRise
   · rw [min_eq_right h]
-    exact (min_le_right _ _).trans (hFall.trans (le_add_of_nonneg_right hdiff))
+    exact (min_le_right _ _).trans (hFall.trans (le_add_of_nonneg_right (sub_nonneg.mpr hxy)))
 
 private noncomputable def stripPlateau (a b x : ℝ) : ℝ :=
   min (max 0 (min 1 (8 * (x - a) + 1))) (max 0 (min 1 (8 * (b - x) + 1)))
@@ -283,53 +282,40 @@ private theorem stripPlateau_eq_zero {a b x : ℝ}
     (hx : x ∉ Set.Ioo (a - 1 / 8) (b + 1 / 8)) : stripPlateau a b x = 0 := by
   by_cases hax : a - 1 / 8 < x
   · have hbx : b + 1 / 8 ≤ x := le_of_not_gt fun h => hx ⟨hax, h⟩
-    have h : 8 * (b - x) + 1 ≤ 0 := by linarith only [hbx]
-    rw [stripPlateau, max_eq_left ((min_le_right _ _).trans h), min_eq_right (le_max_left _ _)]
-  · have hax' := le_of_not_gt hax
-    have h : 8 * (x - a) + 1 ≤ 0 := by linarith only [hax']
-    rw [stripPlateau, max_eq_left ((min_le_right _ _).trans h), min_eq_left (le_max_left _ _)]
+    have h0 : min 1 (8 * (b - x) + 1) ≤ 0 := (min_le_right _ _).trans (by linarith only [hbx])
+    rw [stripPlateau, max_eq_left h0, min_eq_right (le_max_left _ _)]
+  · have h0 : min 1 (8 * (x - a) + 1) ≤ 0 := (min_le_right _ _).trans (by linarith only [hax])
+    rw [stripPlateau, max_eq_left h0, min_eq_left (le_max_left _ _)]
 
 private theorem stripPlateau_eq_one {a b x : ℝ} (hx : x ∈ Set.Icc a b) :
     stripPlateau a b x = 1 := by
-  have ha : 1 ≤ 8 * (x - a) + 1 := by linarith only [hx.1]
-  have hb : 1 ≤ 8 * (b - x) + 1 := by linarith only [hx.2]
-  rw [stripPlateau, min_eq_left ha, min_eq_left hb, max_eq_right zero_le_one, min_self]
+  have h1 : (1 : ℝ) ≤ 8 * (x - a) + 1 := by linarith only [hx.1]
+  have h2 : (1 : ℝ) ≤ 8 * (b - x) + 1 := by linarith only [hx.2]
+  rw [stripPlateau, min_eq_left h1, min_eq_left h2, max_eq_right zero_le_one, min_self]
 
 private theorem interval_on_one_side {x y k : ℝ}
-    (hk : k ∉ Set.Ioo (min x y) (max x y)) : max x y ≤ k ∨ k ≤ min x y := by
-  by_cases h : max x y ≤ k
-  · exact Or.inl h
-  · exact Or.inr (le_of_not_gt fun h' => hk ⟨h', lt_of_not_ge h⟩)
+    (hk : k ∉ Set.Ioo (min x y) (max x y)) : max x y ≤ k ∨ k ≤ min x y :=
+  or_iff_not_imp_left.mpr fun h => le_of_not_gt fun h' => hk ⟨h', lt_of_not_ge h⟩
 
-private theorem stripRamp_eq_fall {a b c x : ℝ} (hab : a < b) (hbc : b < c)
-    (hx : x ∈ Set.Icc b c) : stripRamp a b c x = ((b - a) / (c - b)) * (c - x) := by
-  have hk := div_nonneg (sub_nonneg.mpr hab.le) (sub_nonneg.mpr hbc.le)
-  have hb : ((b - a) / (c - b)) * (c - b) = b - a :=
-    div_mul_cancel₀ _ (sub_ne_zero.mpr hbc.ne')
-  have hle := mul_le_mul_of_nonneg_left (sub_le_sub_left hx.1 c) hk
-  rw [stripRamp, max_eq_right (mul_nonneg hk (sub_nonneg.mpr hx.2))]
-  exact min_eq_right ((show ((b - a) / (c - b)) * (c - x) ≤ x - a by
-    linarith only [hx.1, hb, hle]).trans (le_max_right _ _))
-
-private theorem stripRamp_affine_on {a b c x y : ℝ} (hab : a < b) (hbc : b < c)
+private theorem stripRamp_affine_on {a b x y : ℝ} (hab : a < b)
     (ha : a ∉ Set.Ioo (min x y) (max x y)) (hb : b ∉ Set.Ioo (min x y) (max x y))
-    (hc : c ∉ Set.Ioo (min x y) (max x y)) :
-    ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, stripRamp a b c z = m * z + d := by
+    (hc : b + 1 / 8 ∉ Set.Ioo (min x y) (max x y)) :
+    ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, stripRamp a b z = m * z + d := by
   rcases interval_on_one_side ha with h | h
-  · refine ⟨0, 0, fun z hz => ?_⟩
-    simpa only [zero_mul, zero_add] using
-      stripRamp_eq_zero hab hbc (Set.notMem_Ioo_of_le (hz.2.trans h))
+  · exact ⟨0, 0, fun z hz => by
+      simpa only [zero_mul, zero_add] using
+        stripRamp_eq_zero hab (Set.notMem_Ioo_of_le (hz.2.trans h))⟩
   rcases interval_on_one_side hb with h' | h'
-  · refine ⟨1, -a, fun z hz => ?_⟩
-    simpa only [one_mul, sub_eq_add_neg] using
-      stripRamp_eq_sub hab hbc ⟨h.trans hz.1, hz.2.trans h'⟩
+  · exact ⟨1, -a, fun z hz => by
+      simpa only [one_mul, sub_eq_add_neg] using
+        stripRamp_eq_sub hab ⟨h.trans hz.1, hz.2.trans h'⟩⟩
   rcases interval_on_one_side hc with h'' | h''
-  · refine ⟨-((b - a) / (c - b)), ((b - a) / (c - b)) * c, fun z hz => ?_⟩
-    rw [stripRamp_eq_fall hab hbc ⟨h'.trans hz.1, hz.2.trans h''⟩]
+  · refine ⟨-(8 * (b - a)), (b - a) * (1 + 8 * b), fun z hz => ?_⟩
+    rw [stripRamp_eq_fall hab ⟨h'.trans hz.1, hz.2.trans h''⟩]
     ring
-  · refine ⟨0, 0, fun z hz => ?_⟩
-    simpa only [zero_mul, zero_add] using
-      stripRamp_eq_zero hab hbc (Set.notMem_Ioo_of_ge (h''.trans hz.1))
+  · exact ⟨0, 0, fun z hz => by
+      simpa only [zero_mul, zero_add] using
+        stripRamp_eq_zero hab (Set.notMem_Ioo_of_ge (h''.trans hz.1))⟩
 
 private theorem stripPlateau_affine_on {a b x y : ℝ} (hab : a ≤ b)
     (h₁ : a - 1 / 8 ∉ Set.Ioo (min x y) (max x y))
@@ -337,9 +323,9 @@ private theorem stripPlateau_affine_on {a b x y : ℝ} (hab : a ≤ b)
     (h₄ : b + 1 / 8 ∉ Set.Ioo (min x y) (max x y)) :
     ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, stripPlateau a b z = m * z + d := by
   rcases interval_on_one_side h₁ with h | h
-  · refine ⟨0, 0, fun z hz => ?_⟩
-    simpa only [zero_mul, zero_add] using stripPlateau_eq_zero
-      (a := a) (b := b) (Set.notMem_Ioo_of_le (hz.2.trans h))
+  · exact ⟨0, 0, fun z hz => by
+      simpa only [zero_mul, zero_add] using
+        stripPlateau_eq_zero (a := a) (b := b) (Set.notMem_Ioo_of_le (hz.2.trans h))⟩
   rcases interval_on_one_side h₂ with h' | h'
   · refine ⟨8, 1 - 8 * a, fun z hz => ?_⟩
     have hl : 0 ≤ 8 * (z - a) + 1 := by linarith only [h.trans hz.1]
@@ -349,8 +335,8 @@ private theorem stripPlateau_affine_on {a b x y : ℝ} (hab : a ≤ b)
       max_eq_right zero_le_one, min_eq_left hu]
     ring
   rcases interval_on_one_side h₃ with h'' | h''
-  · refine ⟨0, 1, fun z hz => ?_⟩
-    simpa only [zero_mul, zero_add] using stripPlateau_eq_one ⟨h'.trans hz.1, hz.2.trans h''⟩
+  · exact ⟨0, 1, fun z hz => by
+      simpa only [zero_mul, zero_add] using stripPlateau_eq_one ⟨h'.trans hz.1, hz.2.trans h''⟩⟩
   rcases interval_on_one_side h₄ with h''' | h'''
   · refine ⟨-8, 8 * b + 1, fun z hz => ?_⟩
     have hl : 0 ≤ 8 * (b - z) + 1 := by linarith only [hz.2.trans h''']
@@ -359,17 +345,16 @@ private theorem stripPlateau_affine_on {a b x y : ℝ} (hab : a ≤ b)
     simp only [stripPlateau, max_eq_right hl, min_eq_left hr,
       max_eq_right zero_le_one, min_eq_right hu]
     ring
-  · refine ⟨0, 0, fun z hz => ?_⟩
-    simpa only [zero_mul, zero_add] using stripPlateau_eq_zero
-      (a := a) (b := b) (Set.notMem_Ioo_of_ge (h'''.trans hz.1))
+  · exact ⟨0, 0, fun z hz => by
+      simpa only [zero_mul, zero_add] using
+        stripPlateau_eq_zero (a := a) (b := b) (Set.notMem_Ioo_of_ge (h'''.trans hz.1))⟩
 
 private theorem map_lineMap_of_affine_on {φ : ℝ → ℝ} {x y t : ℝ}
     (hφ : ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, φ z = m * z + d) (ht : t ∈ Set.Icc 0 1) :
     φ (AffineMap.lineMap x y t) = AffineMap.lineMap (φ x) (φ y) t := by
   obtain ⟨m, d, h⟩ := hφ
-  have hp : AffineMap.lineMap x y t ∈ Set.uIcc x y := by
-    rw [← segment_eq_uIcc]
-    exact lineMap_mem_segment ℝ x y ht
+  have hp : AffineMap.lineMap x y t ∈ Set.uIcc x y :=
+    segment_eq_uIcc x y ▸ lineMap_mem_segment ℝ x y ht
   rw [h _ hp, h _ Set.left_mem_uIcc, h _ Set.right_mem_uIcc]
   simp only [AffineMap.lineMap_apply_ring]
   ring
@@ -397,95 +382,80 @@ theorem exists_frozen_reference_compression {I : FixedRotationInput} (hI : Valid
       ∀ z w : ℂ, (∀ x ∈ cuts, x ∉ Set.Ioo (min z.re w.re) (max z.re w.re)) →
         ∀ t ∈ Set.Icc (0 : ℝ) 1,
           F.symm (AffineMap.lineMap z w t) = AffineMap.lineMap (F.symm z) (F.symm w) t := by
-  classical
   obtain ⟨right, hright, hsep, hstrip⟩ := exists_frozen_reference_strips hI
   let V := I.graph.vertices.toFinset
   let a (v : ℕ) := (referencePoint I v).re
   let band (v : ℕ) := Set.Ioo (a v - 1 / 8) (right v + 1 / 8)
-  let ramp (v : ℕ) := stripRamp (a v) (right v) (right v + 1 / 8)
+  let ramp (v : ℕ) := stripRamp (a v) (right v)
   let offset (v : ℕ) (x : ℝ) := ((1 - s) * (referencePoint I v).im) *
     stripPlateau (a v) (right v) x
   have hmem {v : ℕ} : v ∈ V ↔ v ∈ I.graph.vertices := List.mem_toFinset
-  have hgap (v : ℕ) : right v < right v + 1 / 8 := by linarith
+  have hright' {v : ℕ} (hv : v ∈ V) : a v < right v := hright v (hmem.mp hv)
   have hband {u v : ℕ} {x : ℝ} (hu : u ∈ V) (hv : v ∈ V) (hne : u ≠ v)
       (hxu : x ∈ band u) (hxv : x ∈ band v) : False := by
     rcases lt_or_gt_of_ne hne with h | h
     · linarith only [hsep u (hmem.mp hu) v (hmem.mp hv) h, hxu.2, hxv.1]
     · linarith only [hsep v (hmem.mp hv) u (hmem.mp hu) h, hxv.2, hxu.1]
   have hramp {v : ℕ} (hv : v ∈ V) {x : ℝ} (hx : x ∉ band v) : ramp v x = 0 :=
-    stripRamp_eq_zero (hright v (hmem.mp hv)) (hgap v)
-      (fun h => hx ⟨by linarith only [h.1], h.2⟩)
+    stripRamp_eq_zero (hright' hv) (fun h => hx ⟨by linarith only [h.1], h.2⟩)
   have hoffset {v : ℕ} {x : ℝ} (hx : x ∉ band v) : offset v x = 0 := by
     simp only [offset, stripPlateau_eq_zero hx, mul_zero]
   have hsum (k : ℕ → ℝ → ℝ) (hzero : ∀ v ∈ V, ∀ x ∉ band v, k v x = 0)
-      {v : ℕ} (hv : v ∈ V) {x : ℝ} (hx : x ∈ band v) :
-      (∑ w ∈ V, k w x) = k v x := by
-    apply Finset.sum_eq_single v
-    · exact fun w hw hne => hzero w hw x (fun hxw => hband hw hv hne hxw hx)
-    · exact fun h => (h hv).elim
+      {v : ℕ} (hv : v ∈ V) {x : ℝ} (hx : x ∈ band v) : (∑ w ∈ V, k w x) = k v x :=
+    Finset.sum_eq_single v (fun w hw hne => hzero w hw x fun hxw => hband hw hv hne hxw hx)
+      (fun h => (h hv).elim)
   let f (x : ℝ) := x - (1 - s) * (∑ v ∈ V, ramp v x)
   let g (x : ℝ) := ∑ v ∈ V, offset v x
   have hfix (x : ℝ) (hx : ∀ v ∈ V, x ∉ band v) : f x = x := by
-    have hz : (∑ v ∈ V, ramp v x) = 0 := Finset.sum_eq_zero fun v hv => hramp hv (hx v hv)
-    simp only [f, hz, mul_zero, sub_zero]
-  have hmono : StrictMono f := by
-    intro x y hxy
+    simp only [f, Finset.sum_eq_zero fun v hv => hramp hv (hx v hv), mul_zero, sub_zero]
+  have hmono : StrictMono f := fun x y hxy => by
     have hfx : f x ≤ x := sub_le_self _ (mul_nonneg (sub_nonneg.mpr hs.2)
-      (Finset.sum_nonneg fun v _ => stripRamp_nonneg (a v) (right v) (right v + 1 / 8) x))
+      (Finset.sum_nonneg fun v _ => stripRamp_nonneg (a v) (right v) x))
     by_cases hy : ∃ v ∈ V, y ∈ band v
     · obtain ⟨v, hv, hyv⟩ := hy
       have hy' : f y = y - (1 - s) * ramp v y := by
-        simp only [f, hsum ramp (fun w hw _ hxw => hramp hw hxw) hv hyv]
+        simp only [f, hsum ramp (fun _ hw _ => hramp hw) hv hyv]
       have hx' : f x ≤ x - (1 - s) * ramp v x := by
         by_cases hx : x ∈ band v
-        · simp only [f, hsum ramp (fun w hw _ hxw => hramp hw hxw) hv hx]
-          exact le_rfl
+        · simp only [f, hsum ramp (fun _ hw _ => hramp hw) hv hx, le_rfl]
         · rwa [hramp hv hx, mul_zero, sub_zero]
-      have hstep : ramp v y ≤ ramp v x + (y - x) :=
-        stripRamp_increment (hright v (hmem.mp hv)) (hgap v) hxy.le
-      have hmul := mul_le_mul_of_nonneg_left hstep (sub_nonneg.mpr hs.2)
+      have hmul := mul_le_mul_of_nonneg_left
+        (stripRamp_increment (hright' hv) hxy.le) (sub_nonneg.mpr hs.2)
       rw [hy']
       nlinarith only [hx', hmul, mul_pos hs.1 (sub_pos.mpr hxy)]
     · rw [hfix y (fun v hv h => hy ⟨v, hv, h⟩)]
       exact hfx.trans_lt hxy
-  have hf : Continuous f :=
-    continuous_id.sub (continuous_const.mul (continuous_finsetSum _ fun v _ => by
-      unfold ramp stripRamp
-      fun_prop))
-  have hg : Continuous g := continuous_finsetSum _ fun v _ => by
-    unfold offset stripPlateau
+  have hf : Continuous f := by
+    unfold f ramp stripRamp
     fun_prop
-  obtain ⟨lo, hlo⟩ := (V.image fun v => a v - 1 / 8).finite_toSet.bddBelow
-  obtain ⟨hi, hhi⟩ := (V.image fun v => right v + 1 / 8).finite_toSet.bddAbove
-  have hsurj : Function.Surjective f := by
-    intro x
+  have hg : Continuous g := by
+    unfold g offset stripPlateau
+    fun_prop
+  obtain ⟨lo, hlo⟩ := (V.finite_toSet.image fun v => a v - 1 / 8).bddBelow
+  obtain ⟨hi, hhi⟩ := (V.finite_toSet.image fun v => right v + 1 / 8).bddAbove
+  have hsurj : Function.Surjective f := fun x => by
     have hfl : f (min lo x) = min lo x := hfix _ fun v hv hx =>
-      not_lt_of_ge ((min_le_left lo x).trans (hlo (Finset.mem_image.mpr ⟨v, hv, rfl⟩))) hx.1
+      not_lt_of_ge ((min_le_left lo x).trans (hlo ⟨v, hv, rfl⟩)) hx.1
     have hfu : f (max hi x) = max hi x := hfix _ fun v hv hx =>
-      not_lt_of_ge ((hhi (Finset.mem_image.mpr ⟨v, hv, rfl⟩)).trans (le_max_left hi x)) hx.2
-    obtain ⟨y, _, hy⟩ := intermediate_value_Icc (min_le_right lo x |>.trans (le_max_right hi x))
-      hf.continuousOn (show x ∈ Set.Icc (f (min lo x)) (f (max hi x)) by
-        rw [hfl, hfu]; exact ⟨min_le_right lo x, le_max_right hi x⟩)
+      not_lt_of_ge ((hhi ⟨v, hv, rfl⟩).trans (le_max_left hi x)) hx.2
+    obtain ⟨y, _, hy⟩ := intermediate_value_Icc ((min_le_right lo x).trans (le_max_right hi x))
+      hf.continuousOn (by
+        rw [hfl, hfu]
+        exact ⟨min_le_right lo x, le_max_right hi x⟩)
     exact ⟨y, hy⟩
   let e : ℝ ≃o ℝ := hmono.orderIsoOfSurjective f hsurj
   let F : ℂ ≃ₜ ℂ :=
     { toFun := fun z => ⟨f z.re, s * z.im + g z.re⟩
       invFun := fun z => ⟨e.symm z.re, (z.im - g (e.symm z.re)) / s⟩
-      left_inv := by
-        intro z
-        have h : e.symm (f z.re) = z.re := e.symm_apply_apply _
-        apply Complex.ext h
+      left_inv := fun z => by
+        have he : e.symm (f z.re) = z.re := e.symm_apply_apply z.re
+        apply Complex.ext he
         change (s * z.im + g z.re - g (e.symm (f z.re))) / s = z.im
-        rw [h]
-        apply (div_eq_iff hs.1.ne').mpr
-        ring
-      right_inv := by
-        intro z
-        have h : f (e.symm z.re) = z.re := e.apply_symm_apply _
-        apply Complex.ext h
+        rw [he, add_sub_cancel_right, mul_div_cancel_left₀ z.im hs.1.ne']
+      right_inv := fun z => by
+        apply Complex.ext (e.apply_symm_apply z.re)
         change s * ((z.im - g (e.symm z.re)) / s) + g (e.symm z.re) = z.im
-        have hc := div_mul_cancel₀ (z.im - g (e.symm z.re)) hs.1.ne'
-        linarith only [hc]
+        rw [mul_div_cancel₀ _ hs.1.ne', sub_add_cancel]
       continuous_toFun := by
         change Continuous (fun z : ℂ =>
           Complex.equivRealProdCLM.symm (f z.re, s * z.im + g z.re))
@@ -493,8 +463,8 @@ theorem exists_frozen_reference_compression {I : FixedRotationInput} (hI : Valid
           ((hf.comp Complex.continuous_re).prodMk
             ((continuous_const.mul Complex.continuous_im).add (hg.comp Complex.continuous_re)))
       continuous_invFun := by
-        change Continuous (fun z : ℂ => Complex.equivRealProdCLM.symm
-          (e.symm z.re, (z.im - g (e.symm z.re)) / s))
+        change Continuous (fun z : ℂ =>
+          Complex.equivRealProdCLM.symm (e.symm z.re, (z.im - g (e.symm z.re)) / s))
         have he := e.symm.continuous.comp Complex.continuous_re
         exact Complex.equivRealProdCLM.symm.continuous.comp
           (he.prodMk ((Complex.continuous_im.sub (hg.comp he)).div_const s)) }
@@ -502,21 +472,21 @@ theorem exists_frozen_reference_compression {I : FixedRotationInput} (hI : Valid
       F z = referencePoint I v + s • (z - referencePoint I v) := by
     have hz' : z.re ∈ band v := ⟨by linarith only [hz.1], by linarith only [hz.2]⟩
     have hre : f z.re = z.re - (1 - s) * (z.re - a v) := by
-      simp only [f, hsum ramp (fun w hw _ hxw => hramp hw hxw) hv hz']
-      have hexact : stripRamp (a v) (right v) (right v + 1 / 8) z.re = z.re - a v :=
-        stripRamp_eq_sub (hright v (hmem.mp hv)) (hgap v) hz
-      simp only [ramp, hexact]
+      simp only [f, hsum ramp (fun _ hw _ => hramp hw) hv hz', ramp,
+        stripRamp_eq_sub (hright' hv) hz]
     have him : g z.re = (1 - s) * (referencePoint I v).im := by
-      simp only [g, hsum offset (fun _ _ _ h => hoffset h) hv hz']
-      simp only [offset, stripPlateau_eq_one hz, mul_one]
+      simp only [g, hsum offset (fun _ _ _ => hoffset) hv hz', offset,
+        stripPlateau_eq_one hz, mul_one]
     apply Complex.ext
-    · change f z.re = (referencePoint I v + s • (z - referencePoint I v)).re
-      rw [hre, Complex.add_re, Complex.smul_re, Complex.sub_re]
-      change z.re - (1 - s) * (z.re - (referencePoint I v).re) = _
+    · change f z.re = _
+      rw [hre]
+      simp only [Complex.add_re, Complex.smul_re, Complex.sub_re, a]
       ring
-    · change s * z.im + g z.re = (referencePoint I v + s • (z - referencePoint I v)).im
-      rw [him, Complex.add_im, Complex.smul_im, Complex.sub_im]
+    · change s * z.im + g z.re = _
+      rw [him]
+      simp only [Complex.add_im, Complex.smul_im, Complex.sub_im]
       ring
+  classical
   let knots (v : ℕ) : Finset ℝ := {a v - 1 / 8, a v, right v, right v + 1 / 8}
   let levels := V.biUnion knots
   have hforward (z w : ℂ)
@@ -526,66 +496,60 @@ theorem exists_frozen_reference_compression {I : FixedRotationInput} (hI : Valid
     have hlocalCut {v : ℕ} (hv : v ∈ V) {k : ℝ} (hk : k ∈ knots v) :
         k ∉ Set.Ioo (min z.re w.re) (max z.re w.re) :=
       hcut k (Finset.mem_biUnion.mpr ⟨v, hv, hk⟩)
-    have hR := sum_map_lineMap V ramp z.re w.re t (fun v hv => by
-      have h : a v < right v := hright v (hmem.mp hv)
-      exact map_lineMap_of_affine_on
-        (stripRamp_affine_on h (hgap v) (hlocalCut hv (by simp [knots]))
-          (hlocalCut hv (by simp [knots])) (hlocalCut hv (by simp [knots]))) ht)
-    have hG : g (AffineMap.lineMap z.re w.re t) = AffineMap.lineMap (g z.re) (g w.re) t := by
-      apply sum_map_lineMap
-      intro v hv
-      obtain ⟨m, d, h⟩ := stripPlateau_affine_on (a := a v) (b := right v)
-        (x := z.re) (y := w.re) (hright v (hmem.mp hv)).le
-        (hlocalCut hv (by simp [knots])) (hlocalCut hv (by simp [knots]))
-        (hlocalCut hv (by simp [knots])) (hlocalCut hv (by simp [knots]))
-      let c := (1 - s) * (referencePoint I v).im
-      apply map_lineMap_of_affine_on (t := t) _ ht
-      refine ⟨c * m, c * d, fun x hx => ?_⟩
-      change c * stripPlateau (a v) (right v) x = _
-      rw [h x hx]
-      ring
-    have hreal (p q : ℂ) : (AffineMap.lineMap p q t).re = AffineMap.lineMap p.re q.re t :=
+    have hR := sum_map_lineMap V ramp z.re w.re t fun v hv =>
+      map_lineMap_of_affine_on (stripRamp_affine_on (hright' hv)
+        (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)))
+        (hlocalCut hv
+          (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))))
+        (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
+          (Finset.mem_insert_of_mem (Finset.mem_singleton_self _)))))) ht
+    have hG : g (AffineMap.lineMap z.re w.re t) = AffineMap.lineMap (g z.re) (g w.re) t :=
+      sum_map_lineMap V offset z.re w.re t fun v hv => by
+        have hp := map_lineMap_of_affine_on (stripPlateau_affine_on (hright' hv).le
+          (hlocalCut hv (Finset.mem_insert_self _ _))
+          (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)))
+          (hlocalCut hv
+            (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))))
+          (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
+            (Finset.mem_insert_of_mem (Finset.mem_singleton_self _)))))) ht
+        simp only [offset]
+        rw [hp]
+        simp only [AffineMap.lineMap_apply_ring]
+        ring
+    have hre (p q : ℂ) : (AffineMap.lineMap p q t).re = AffineMap.lineMap p.re q.re t :=
       AffineMap.apply_lineMap Complex.reCLM.toLinearMap.toAffineMap p q t
-    have himag (p q : ℂ) : (AffineMap.lineMap p q t).im = AffineMap.lineMap p.im q.im t :=
+    have him (p q : ℂ) : (AffineMap.lineMap p q t).im = AffineMap.lineMap p.im q.im t :=
       AffineMap.apply_lineMap Complex.imCLM.toLinearMap.toAffineMap p q t
     apply Complex.ext
     · change f (AffineMap.lineMap z w t).re = (AffineMap.lineMap (F z) (F w) t).re
-      rw [hreal, hreal]
-      change f (AffineMap.lineMap z.re w.re t) = AffineMap.lineMap (f z.re) (f w.re) t
+      rw [hre, hre]
+      change f _ = AffineMap.lineMap (f z.re) (f w.re) t
       simp only [f]
       rw [hR]
       simp only [AffineMap.lineMap_apply_ring]
       ring
     · change s * (AffineMap.lineMap z w t).im + g (AffineMap.lineMap z w t).re =
         (AffineMap.lineMap (F z) (F w) t).im
-      rw [hreal, himag, himag, hG]
-      change s * AffineMap.lineMap z.im w.im t + AffineMap.lineMap (g z.re) (g w.re) t =
-        AffineMap.lineMap (s * z.im + g z.re) (s * w.im + g w.re) t
+      rw [hre, him, him, hG]
+      change s * _ + _ = AffineMap.lineMap (s * z.im + g z.re) (s * w.im + g w.re) t
       simp only [AffineMap.lineMap_apply_ring]
       ring
-  refine ⟨F, levels.image f, ?_, ?_, ?_⟩
-  · intro v hv
-    simpa only [sub_self, smul_zero, add_zero] using
-      hlocal (z := referencePoint I v) (hmem.mpr hv) ⟨le_rfl, (hright v hv).le⟩
-  · intro d hd z hz
-    have hv : d.vertex ∈ V :=
-      hmem.mpr (hI.1 ▸ List.mem_range.mpr (fixed_end_reference_spec hI d hd).1)
-    have hz' := hstrip d hd z hz
-    exact hlocal hv ⟨hz'.1, hz'.2.le⟩
-  · intro z w hz t ht
-    have hcut (k : ℝ) (hk : k ∈ levels) :
-        k ∉ Set.Ioo (min (F.symm z).re (F.symm w).re) (max (F.symm z).re (F.symm w).re) := by
-      intro h
-      have hresz : f (F.symm z).re = z.re := congrArg Complex.re (F.apply_symm_apply z)
-      have hresw : f (F.symm w).re = w.re := congrArg Complex.re (F.apply_symm_apply w)
-      have hl := hmono h.1
-      have hr := hmono h.2
-      rw [hmono.monotone.map_min, hresz, hresw] at hl
-      rw [hmono.monotone.map_max, hresz, hresw] at hr
-      exact hz _ (Finset.mem_image.mpr ⟨k, hk, rfl⟩) ⟨hl, hr⟩
-    have h := hforward (F.symm z) (F.symm w) hcut ht
-    rw [F.apply_symm_apply, F.apply_symm_apply] at h
-    exact F.injective ((F.apply_symm_apply _).trans h.symm)
+  refine ⟨F, levels.image f,
+    fun v hv => by
+      simpa only [sub_self, smul_zero, add_zero] using
+        hlocal (z := referencePoint I v) (hmem.mpr hv) ⟨le_rfl, (hright v hv).le⟩,
+    fun d hd z hz =>
+      hlocal (hmem.mpr (hI.1 ▸ List.mem_range.mpr (fixed_end_reference_spec hI d hd).1))
+        ⟨(hstrip d hd z hz).1, (hstrip d hd z hz).2.le⟩,
+    fun z w hz t ht => ?_⟩
+  have hcut (k : ℝ) (hk : k ∈ levels) :
+      k ∉ Set.Ioo (min (F.symm z).re (F.symm w).re) (max (F.symm z).re (F.symm w).re) := fun h => by
+    have hres (p : ℂ) : f (F.symm p).re = p.re := congrArg Complex.re (F.apply_symm_apply p)
+    exact hz (f k) (Finset.mem_image_of_mem f hk)
+      ⟨by simpa only [hmono.monotone.map_min, hres] using hmono h.1,
+       by simpa only [hmono.monotone.map_max, hres] using hmono h.2⟩
+  exact F.injective <| by
+    rw [F.apply_symm_apply, hforward _ _ hcut ht, F.apply_symm_apply, F.apply_symm_apply]
 
 private theorem same_center_contacts {I : FixedRotationInput} (hI : Valid I)
     (a b : Dart I.graph) (ha : (I.orders.getD a.vertex none).isSome = true)
@@ -617,8 +581,9 @@ private theorem same_center_contacts {I : FixedRotationInput} (hI : Valid I)
   simp only [Complex.real_smul, Complex.arg_ofReal_mul hσpos _,
     Complex.arg_ofReal_mul hτpos _] at harg
   obtain ⟨word, hw, ham⟩ := fixed_end_word hI a ha
+  have ⟨_, _, _, hordSpec⟩ := hI
   have hbm : b.index ∈ word :=
-    ((hI.2.2.2 a.vertex word hw).2 b.index).mpr (by simpa only [hv] using index_mem_fiber b)
+    ((hordSpec a.vertex word hw).2 b.index).mpr (by simpa only [hv] using index_mem_fiber b)
   have he := referenceDrawing_fixedWord_directions_injective hI hw ham hbm
     (congrArg (fun x : ℝ => (x : Real.Angle)) harg)
   exact (hab (congrArg (fun d => (subdivisionDart I d).1) he)).elim
@@ -670,17 +635,16 @@ theorem referenceDrawing_frozen_edge_contacts {I : FixedRotationInput} (hI : Val
 
 private noncomputable def frozenIndexData (I : FixedRotationInput) :
     { f : Fin ((subdivide I).filter Segment.frozen).length ↪o Fin (subdivide I).length //
-      ∀ i, ((subdivide I).filter Segment.frozen).get i = (subdivide I).get (f i) } := by
-  have h := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp
+      ∀ i, ((subdivide I).filter Segment.frozen).get i = (subdivide I).get (f i) } :=
+  let h := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp
     (List.filter_sublist (p := Segment.frozen) (l := subdivide I))
-  exact ⟨Classical.choose h, Classical.choose_spec h⟩
+  ⟨Classical.choose h, Classical.choose_spec h⟩
 
 private noncomputable def frozenIndex (I : FixedRotationInput)
-    (e : Fin (frozenGraph I).edges.length) : Fin (subdivisionGraph I).edges.length := by
-  let i : Fin ((subdivide I).filter Segment.frozen).length :=
+    (e : Fin (frozenGraph I).edges.length) : Fin (subdivisionGraph I).edges.length :=
+  let j := (frozenIndexData I).val
     ⟨e.val, by simpa only [frozenGraph, List.length_map] using e.isLt⟩
-  let j := (frozenIndexData I).val i
-  exact ⟨j.val, by simpa only [subdivisionGraph, List.length_map] using j.isLt⟩
+  ⟨j.val, by simpa only [subdivisionGraph, List.length_map] using j.isLt⟩
 
 private theorem frozenIndex_get (I : FixedRotationInput)
     (e : Fin (frozenGraph I).edges.length) :

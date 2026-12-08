@@ -110,7 +110,9 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 `RatLTI.dcGain` is `D + c₀⁻¹ C Y₀ B`, which is `D - C A⁻¹ B` since `-A Y₀ = c₀ I`.
 `RatLTI.dcCheck` checks the resolvent and `c₀ ≠ 0`; acceptance proves that `A` is invertible, that
 `D - C A⁻¹ B` is `dcGain` exactly (`RatLTI.dcGain_eq`) and that `H 0` is its image in `ℂ`
-(`RatLTI.transferFunction_zero_eq`).
+(`RatLTI.transferFunction_zero_eq`). For a single-input single-output model whose DC gain is the
+singleton `[[v]]`, this gives `H 0 = v`, sign included
+(`RatLTI.transferFunction_zero_eq_of_dcGain_eq`).
 
 ## Main definitions
 
@@ -139,7 +141,8 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 * `FreqBand.mem_two_pi_mul`, `FreqBand.mem_ofHertz`: from hertz to angular frequency.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
-* `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
+* `RatLTI.isUnit_of_gainGe`, `RatLTI.isUnit_of_gainLe`: no pole on the band of an accepted gain
+  check.
 * `RatLTI.norm_le_db_of_gainLe`, `RatLTI.rpow_le_norm_of_gainGe`, `RatLTI.db_le_of_gainGe`:
   decibel forms.
 * `Cslib.LinearAlgebra.dbLe_eq_true_iff`, `Cslib.LinearAlgebra.dbGe_eq_true_iff`: the decibel
@@ -149,7 +152,8 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
   `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.gainLeVerdict_violated`: an
   upper gain violation names an accepted point; `RatLTI.dbGeVerdict_violated`: a lower
   decibel violation has a positive gain below `10 ^ (L / 20)`.
-* `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`: the DC gain.
+* `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`,
+  `RatLTI.transferFunction_zero_eq_of_dcGain_eq`: the DC gain.
 -/
 
 public section
@@ -785,16 +789,31 @@ theorem gainDen_pos_of_rootFreeOn (hc : G.resolventOk = true) {B : FreqBand} (hl
   rw [gainDen, ← normSq_aeval]
   exact normSq_nonneg _
 
+/-- The root-free part shared by `gainLe` and `gainGe`: the resolvent is accepted, the band
+starts at `ω = 0` or above, and `Q` has no root on the squared band. -/
+private abbrev RootFree (B : FreqBand) : Bool :=
+  G.resolventOk && decide (0 ≤ B.lo) && rootFreeOn G.gainDen (B.lo * B.lo) B.sqHi
+
+/-- From the root-free part of a gain check, `Q (ω²) > 0` and `i ω I - A` is invertible on the
+band. -/
+private theorem rootFree_band {B : FreqBand} (h : G.RootFree B = true) {ω : ℝ} (hω : B.Mem ω) :
+    0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [RootFree, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact G.gainDen_pos_of_rootFreeOn h.1.1 h.1.2 h.2 hω
+
 /-- The common part of the gain checks: on the band, `Q (ω²) > 0`,
 `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)`, and the checked polynomial `P` is nonnegative at `ω²`. -/
-private theorem band_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 ≤ B.lo)
-    (hQ : rootFreeOn G.gainDen (B.lo * B.lo) B.sqHi = true) {P : List ℚ}
+private theorem band_facts {B : FreqBand} (h : G.RootFree B = true) {P : List ℚ}
     (hP : nonnegOn P (B.lo * B.lo) B.sqHi = true) (i : Fin p) (j : Fin m) {ω : ℝ}
     (hω : B.Mem ω) :
     0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
       ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 =
         aeval (ω ^ 2) (ofCoeffList (G.gainNum i j)) / aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
       0 ≤ aeval (ω ^ 2) (ofCoeffList P) := by
+  simp only [RootFree, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨hc, hlo⟩, hQ⟩ := h
   obtain ⟨hQpos, hunit⟩ := G.gainDen_pos_of_rootFreeOn hc hlo hQ hω
   refine ⟨hQpos, G.sq_norm_transferFunction hc i j hunit, ?_⟩
   rw [← eval_real]
@@ -804,9 +823,8 @@ private theorem band_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 �
 theorem sq_norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
     (h : G.gainLe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
     ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 ≤ γsq := by
-  simp only [gainLe, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, hP⟩ := h
-  obtain ⟨hQpos, hH, hP'⟩ := G.band_facts hc hlo hQ hP i j hω
+  obtain ⟨hQpos, hH, hP'⟩ := G.band_facts (Bool.and_eq_true_iff.1 h).1
+    (Bool.and_eq_true_iff.1 h).2 i j hω
   simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
     eq_ratCast, sub_nonneg] at hP'
   rw [hH, div_le_iff₀ hQpos]
@@ -816,9 +834,8 @@ theorem sq_norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
 theorem le_sq_norm_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
     (h : G.gainGe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
     (γsq : ℝ) ≤ ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 := by
-  simp only [gainGe, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, hP⟩ := h
-  obtain ⟨hQpos, hH, hP'⟩ := G.band_facts hc hlo hQ hP i j hω
+  obtain ⟨hQpos, hH, hP'⟩ := G.band_facts (Bool.and_eq_true_iff.1 h).1
+    (Bool.and_eq_true_iff.1 h).2 i j hω
   simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
     eq_ratCast, sub_nonneg] at hP'
   rw [hH, le_div_iff₀ hQpos]
@@ -829,10 +846,16 @@ of the band, so the transfer function there is not a junk value. -/
 theorem isUnit_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
     (h : G.gainGe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
     IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
-      G.toSystem.A.map (algebraMap ℝ ℂ)) := by
-  simp only [gainGe, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
-  exact (G.gainDen_pos_of_rootFreeOn hc hlo hQ hω).2
+      G.toSystem.A.map (algebraMap ℝ ℂ)) :=
+  (G.rootFree_band (Bool.and_eq_true_iff.1 h).1 hω).2
+
+/-- **The upper gain check excludes poles from the band**: `i ω I - A` is invertible at every
+`ω` of the band. -/
+theorem isUnit_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
+    (h : G.gainLe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
+    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+      G.toSystem.A.map (algebraMap ℝ ℂ)) :=
+  (G.rootFree_band (Bool.and_eq_true_iff.1 h).1 hω).2
 
 /-- **Upper gain bound** `‖H (ω * I) i j‖ ≤ γ` on the band, from `gainLe` with `γ²`. -/
 theorem norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ} (hγ : 0 ≤ γ)
@@ -940,6 +963,11 @@ theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 
   congr 1
   push_cast
   ring
+
+/-- Decibel levels add: `10 ^ (L₁ / 20) · 10 ^ (L₂ / 20) = 10 ^ ((L₁ + L₂) / 20)`. -/
+theorem ten_rpow_mul (L₁ L₂ : ℝ) :
+    (10 : ℝ) ^ (L₁ / 20) * (10 : ℝ) ^ (L₂ / 20) = (10 : ℝ) ^ ((L₁ + L₂) / 20) := by
+  rw [← Real.rpow_add (by norm_num), add_div]
 
 namespace RatLTI
 
@@ -1055,6 +1083,14 @@ theorem transferFunction_zero_eq (h : G.dcCheck = true) :
     cplx_toSystem_D, zero_smul, zero_sub, hinv, Matrix.mul_neg, Matrix.neg_mul, add_comm,
     ← sub_eq_add_neg, cplx, cplx, cplx, map_dcGain]
   ext; simp [ratMat]
+
+/-- **The DC gain of a single-input single-output model**: if the accepted DC check returns the
+singleton `[[v]]`, then `H 0 = v`, sign included. -/
+theorem transferFunction_zero_eq_of_dcGain_eq (G : RatLTI n 1 1) {v : ℚ}
+    (hc : G.dcCheck = true) (hv : G.dcGain = [[v]]) :
+    G.toSystem.transferFunction 0 0 0 = v := by
+  rw [G.transferFunction_zero_eq hc, hv]
+  norm_num [ofLists_apply, ofList_apply]
 
 end RatLTI
 
