@@ -201,7 +201,7 @@ _MASKED_REGISTER_CMD_RE = re.compile(r'^[ \t]*register_result\s+"[^"]*"\s+where\
 _REGISTER_PREFIX_RE = re.compile(r"[ \t]*register_result\s+")
 _REGISTER_WHERE_RE = re.compile(r"\s+where\b")
 _IMPORT_RE = re.compile(
-    r"^[ \t]*(?:(?:public|private|meta)[ \t]+)*import[ \t]+(?:all[ \t]+)?(CslibFrontier\.[A-Za-z0-9_.]+)",
+    r"^[ \t]*(?:(?:public|private|meta)[ \t]+)*import\s+(?:all\s+)?(CslibFrontier\.[A-Za-z0-9_.]+)",
     re.M,
 )
 

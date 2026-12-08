@@ -799,6 +799,9 @@ register_result "example" where
             "public import all CslibFrontier.Example",
             "public /- note -/ import CslibFrontier.Example",
             "public\nimport CslibFrontier.Example",
+            "import\n  CslibFrontier.Example",
+            "public import\n  CslibFrontier.Example",
+            "import all\n  CslibFrontier.Example",
             "public import CslibFrontier.Example\nmeta import CslibFrontier.Example",
         ):
             reg_file.write_text(
@@ -827,6 +830,9 @@ register_result "mod-imports" where
             "public\n" * 12000,
             "public " * 12000,
             "private\tmeta\n" * 6000,
+            "import" + "\n" * 12000,
+            "import\n" * 12000,
+            "import all\n" * 12000,
         ):
             with self.subTest(prefix=text[:20]):
                 start = time.process_time()
