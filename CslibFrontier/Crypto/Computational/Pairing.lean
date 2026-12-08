@@ -68,6 +68,8 @@ Diffie–Hellman key exchange ([BonehShoup2023], Sections 15.4–15.6 and 15.8) 
 
 * `Cslib.Crypto.PairingGroupFamily.pair_right_generator_injective`: pairing with `g₁` is
   injective on `G₀`.
+* `Cslib.Crypto.PairingGroupFamily.pairEncoded_smul_smul_self`: encoded pairing of generator
+  multiples for symmetric pairings `P.G₁ = P.G₀.self`.
 * `Cslib.Crypto.PairingGroupFamily.computableInPolyTime_encode_pair`: `fun_prop` certificate showing
   that the encoded pairing of polynomial-time computed elements is computable in polynomial time
   (original infrastructure).
@@ -347,6 +349,21 @@ equality (p. 625), with `e(g₀, g₁)` written as the generator of the target g
 theorem pair_smul_generator_smul_generator {d : P.G₀.Desc} (α β : ZMod (P.G₀.order d)) :
     P.pair d (α • P.G₀.generator d) (β • P.G₁.generator d) = (α * β) • P.GT.generator d := by
   rw [pair_smul_smul, P.pair_generator]
+
+/-- For a symmetric pairing (`P.G₁ = P.G₀.self`), `P.pairEncoded` on encoded multiples of the
+generator yields the encoded product multiple of `P.GT.generator`. -/
+theorem pairEncoded_smul_smul_self (hsym : P.G₁ = P.G₀.self) (d : P.G₀.Desc)
+    (α β : ZMod (P.G₀.order d)) :
+    P.pairEncoded (d, P.G₀.encode d (α • P.G₀.generator d),
+        P.G₀.encode d (β • P.G₀.generator d)) =
+      P.GT.encode d ((α * β) • P.GT.generator d) := by
+  obtain ⟨G₀, G₁, GT, pair, hgen, pe, hpe, _⟩ := P
+  dsimp only at hsym
+  subst hsym
+  change pe (d, G₀.encode d (α • G₀.generator d), G₀.self.encode d (β • G₀.generator d)) =
+    GT.encode d ((α * β) • GT.generator d)
+  rw [hpe d (α • G₀.generator d) (β • G₀.generator d)]
+  simp only [map_smul, LinearMap.smul_apply, hgen, smul_smul, mul_comm β α]
 
 /-- The pairing of the two generators is not the identity of the target group. -/
 theorem pair_generator_ne_zero {d : P.G₀.Desc} :
