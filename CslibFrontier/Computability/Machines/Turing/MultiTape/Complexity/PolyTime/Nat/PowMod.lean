@@ -41,6 +41,8 @@ compose (`Turing.MultiTapeTM.powMod_powMod`), and powers of a unit are units
   binary values with a positive modulus.
 * `Turing.MultiTapeTM.computableInPolyTime_powMod`: `powMod` of computed binary values, with no
   condition on the modulus.
+* `Turing.MultiTapeTM.natCast_powMod`: for a nonzero modulus `M`, `powMod M x e` casts to
+  `(x : ZMod M) ^ e` in `ZMod M`.
 * `Turing.MultiTapeTM.powMod_sub_two_zmod`: `powMod q u.val (q - 2)` computes `u⁻¹` in `ZMod q`
   for prime `q` and nonzero `u`.
 
@@ -145,6 +147,11 @@ instead of the unreduced power, so that it is computable in polynomial time on e
 theorem powMod_of_ne_zero {M : ℕ} (hM : M ≠ 0) (x e : ℕ) : powMod M x e = x ^ e % M := by
   simp [powMod, hM]
 
+/-- For a nonzero modulus `M`, `powMod M x e` casts to `(x : ZMod M) ^ e` in `ZMod M`. -/
+theorem natCast_powMod {M : ℕ} (hM : M ≠ 0) (x e : ℕ) :
+    ((powMod M x e : ℕ) : ZMod M) = (x : ZMod M) ^ e := by
+  rw [powMod_of_ne_zero hM, ZMod.natCast_mod, Nat.cast_pow]
+
 /-- Raising `powMod N g a` to the power `b` modulo `N` is `powMod N g (a * b)`. -/
 theorem powMod_powMod (N g a b : ℕ) : powMod N (powMod N g a) b = powMod N g (a * b) := by
   by_cases hN : N = 0 <;> simp [powMod, hN, Nat.pow_mod, pow_mul]
@@ -180,7 +187,7 @@ theorem powMod_sub_two_zmod {q : ℕ} [Fact q.Prime] (u : ZMod q) (hu : u ≠ 0)
     (powMod q u.val (q - 2) : ZMod q) = u⁻¹ := by
   have hq : q ≠ 0 := (Fact.out : q.Prime).ne_zero
   have hq2 : 2 ≤ q := (Fact.out : q.Prime).two_le
-  rw [powMod_of_ne_zero hq, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val]
+  rw [natCast_powMod hq, ZMod.natCast_zmod_val]
   have h1 : u * u ^ (q - 2) = 1 := by
     calc u * u ^ (q - 2) = u ^ (1 + (q - 2)) := by rw [pow_add, pow_one]
       _ = u ^ (q - 1) := by congr 1; omega

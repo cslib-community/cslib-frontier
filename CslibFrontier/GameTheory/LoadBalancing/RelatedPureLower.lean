@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -19,7 +20,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -222,18 +222,13 @@ theorem isPureNash_relatedPureLowerNE (k : ℕ) :
   rw [relatedPureLowerNE, load_relatedPureLowerNE, load_relatedPureLowerNE]
   simp only [relatedPureLower, Fin.val_succ]
   by_cases hrt : t.val + 1 ≤ r.val
-  · have hrt' : (t.val : ℝ) + 1 ≤ (r.val : ℝ) := by exact_mod_cast hrt
-    push_cast
-    linarith [show (0 : ℝ) ≤ (2 : ℝ) ^ t.val / (2 : ℝ) ^ r.val by positivity]
+  · cast_linarith [show (0 : ℝ) ≤ (2 : ℝ) ^ t.val / (2 : ℝ) ^ r.val by positivity]
   · set d : ℕ := t.val - r.val
     have htr : t.val = r.val + d := by omega
     have hdiv : (2 : ℝ) ^ t.val / (2 : ℝ) ^ r.val = (2 : ℝ) ^ d := by
       rw [htr, pow_add, mul_div_cancel_left₀ _ (by positivity)]
-    have h2d : (d : ℝ) + 1 ≤ (2 : ℝ) ^ d := by exact_mod_cast (Nat.lt_two_pow_self : d + 1 ≤ 2 ^ d)
-    have htr' : (t.val : ℝ) = (r.val : ℝ) + (d : ℝ) := by exact_mod_cast htr
     rw [hdiv]
-    push_cast
-    linarith
+    cast_linarith [htr, (Nat.lt_two_pow_self : d + 1 ≤ 2 ^ d)]
 
 /-- The pure Nash equilibrium `relatedPureLowerNE k` has exact makespan `k`. -/
 theorem makespan_relatedPureLowerNE (k : ℕ) :
@@ -343,12 +338,8 @@ private theorem exp_lt_card_relatedPureLowerMachine {k : ℕ} (hk : 2 ≤ k) :
   have hexpk : Real.exp (k : ℝ) < (2.72 : ℝ) ^ k := by
     rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
     exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
-  have h4 : (4 : ℝ) ^ k ≤ 2 * ((2 ^ k * k.factorial : ℕ) : ℝ) := by
-    exact_mod_cast Nat.four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k)
-  have hcard :
-      ((2 ^ k * k.factorial : ℕ) : ℝ) ≤ (Fintype.card (relatedPureLowerMachine k) : ℝ) := by
-    exact_mod_cast tierCount_zero_le_card k
-  linarith
+  cast_linarith [Nat.four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k),
+    tierCount_zero_le_card k]
 
 /-- **Asymptotic pure PoA lower bound along the `k`-tier family**: for every `k ≥ 2`,
 `relatedPureLowerNE k` achieves makespan at least
@@ -415,9 +406,7 @@ theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] 
       rw [load_relatedPureLowerNE]
       simp only [relatedPureLower_weight, relatedPureLowerNE_apply, Fin.val_succ, one_div,
         div_inv_eq_mul]
-      have hlt_k : (t.val : ℝ) + 1 ≤ (k : ℝ) := by exact_mod_cast t.isLt
-      push_cast
-      nlinarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := t.val)]
+      cast_nlinarith [t.isLt, one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := t.val)]
   have hmsA : G.makespan A = (k : ℝ) :=
     (makespan_padIdle ..).trans (makespan_relatedPureLowerNE k)
   have hopt_le1 : G.optMakespan ≤ 1 :=

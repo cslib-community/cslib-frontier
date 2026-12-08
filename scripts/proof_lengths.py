@@ -70,20 +70,29 @@ FILE_SUMMARY_LIMIT = 15
 LARGE_FILE_DELTA = 100
 # Advisory semicolon-packing thresholds (policy/workflow.md, "Targeting long proofs").
 SEMICOLON_MIN_BODY_LINES = 20
-SEMICOLON_MOD_CROSSING_MIN = 3
+SEMICOLON_MOD_CROSSING_MIN = 1
 SEMICOLON_MOD_CROSSING_DELTA = 2
-SEMICOLON_NEW_CROSSING_MIN = 3
+SEMICOLON_NEW_CROSSING_MIN = 1
 SEMICOLON_MOD_JUMP_MIN = 4
 SEMICOLON_NEW_HEAVY_MIN = 8
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
 MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
+OPEN_IN_PREFIX = (
+    r"(?:open(?:[ \t]+scoped)?[ \t]+"
+    r"(?:(?!(?<![\w'!?«.`])in(?![\w'!?»]))[^\n])+"
+    r"[ \t]+in[ \t]+)+"
+)
 DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)", re.M  # without `.{u}`
+    r"^(?:@\[[^\]\n]*\]\s*)*(?:" + OPEN_IN_PREFIX + r"(?:@\[[^\]\n]*\]\s*)*)?"
+    + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)",
+    re.M,  # without `.{u}`
 )
 EXAMPLE_DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))", re.M
+    r"^(?:@\[[^\]\n]*\]\s*)*(?:" + OPEN_IN_PREFIX + r"(?:@\[[^\]\n]*\]\s*)*)?"
+    + MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))",
+    re.M,
 )
 EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
 COMMAND = re.compile(
@@ -666,14 +675,31 @@ def _select_semicolon_packed(
         unpacked = row["unpacked_lines"]
         old_packed = prev["packed_semicolons"] if prev is not None else None
         old_lines = prev["body_lines"] if prev is not None else None
+        old_unpacked = prev["unpacked_lines"] if prev is not None else None
         delta_packed = packed - old_packed if old_packed is not None else None
         crossed = tuple(t for t in thresholds if body_lines <= t < unpacked)
         if old_packed is not None:
+            newly_crossed = old_unpacked is not None and any(
+                old_unpacked <= t < unpacked for t in crossed
+            )
+            grew_crossing = (
+                bool(crossed)
+                and old_lines is not None
+                and old_unpacked is not None
+                and body_lines > old_lines
+                and unpacked > old_unpacked
+            )
             crossing_trigger = (
                 bool(crossed)
                 and packed >= SEMICOLON_MOD_CROSSING_MIN
-                and delta_packed is not None
-                and delta_packed >= SEMICOLON_MOD_CROSSING_DELTA
+                and (
+                    newly_crossed
+                    or grew_crossing
+                    or (
+                        delta_packed is not None
+                        and delta_packed >= SEMICOLON_MOD_CROSSING_DELTA
+                    )
+                )
             )
             heavy_trigger = (
                 body_lines >= SEMICOLON_MIN_BODY_LINES
@@ -1167,6 +1193,8 @@ theorem statement_have (i : Fin 3) :
 set_option maxRecDepth 1000 in
 theorem prefixed : True := by
   trivial
+open Classical in private theorem inline_open_prefixed : True := by
+  trivial
 private meta def excluded_meta : Nat :=
   1 +
   2
@@ -1188,7 +1216,7 @@ end Sample
         ("absolute", 1), ("absolute_argument", 1), ("or_patterns", 2), ("match_statement", 2),
         ("match_lines", 1), ("nested_match", 1), ("bar_discriminant", 1),
         ("match_discriminant", 1), ("structure_body", 1), ("statement_have", 1), ("prefixed", 1),
-        ("before_meta_section", 1)
+        ("inline_open_prefixed", 1), ("before_meta_section", 1)
     ]
     for row in rows[-3:]:
         assert row["name"] in sample.splitlines()[row["line"] - 1]

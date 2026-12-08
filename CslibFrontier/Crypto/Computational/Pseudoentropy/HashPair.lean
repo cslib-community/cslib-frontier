@@ -17,10 +17,9 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.HashIsolation
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The hashed parity pair
@@ -214,21 +213,8 @@ noncomputable def sample (f : List Bool → List Bool) (n : ℕ) : ProbComp (Lis
 @[program_certificate]
 theorem isPPTOn_sample (f : List Bool → List Bool)
     (hf : ComputableInPolyTime f encBits encBits) :
-    IsPPTOn encUnary (encProd encBits encBool) (sample f) :=
-  let e1 := encProd encUnary encUnary; let e2 := encProd e1 encBits; let e3 := encProd e2 encBits
-  let p0 := ComputableInPolyTime.fst e3 encBits; let p1 := p0.trans (.fst e2 encBits)
-  let q0 := ComputableInPolyTime.fst encUnary encUnary
-  let q1 := ComputableInPolyTime.fst e1 encBits
-  let hinput := ComputableInPolyTime.snd e3 encBits; let hquery := p0.trans (.snd e2 encBits)
-  let hmatrix := p1.trans (.snd e1 encBits); let hindex := (p1.trans q1).trans (.snd _ _)
-  (isPPTOn_sampleDyadicIndex (ComputableInPolyTime.id'.unary_add' (.const 6))).bind_with
-    (((computableInPolyTime_hashCount q0).unary_mul' q0).sampleList.bind_with
-      ((q1.trans q0).sampleList.bind_with
-        ((((ComputableInPolyTime.fst e2 encBits).trans q1).trans q0).sampleList.bind_with
-          ((computableInPolyTime_wordObservation (hinput.trans hf) hindex hmatrix
-            (LinearHash.computableInPolyTime_wordHash
-              (hindex.unary_add' (.const 1)) hmatrix hinput) hquery).prod
-            (hinput.bitsListDot hquery)).isPPTOn)))
+    IsPPTOn encUnary (encProd encBits encBool) (sample f) := by
+  realize_ppt [sample]
 
 /-- The executable observation and hidden bit have exactly the finite joint distribution. -/
 theorem eval_sample {n : ℕ} {Image : Type*} (f : List Bool → List Bool)

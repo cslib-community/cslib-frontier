@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -20,7 +21,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -265,9 +265,8 @@ theorem expectedMaxOccupancy_le {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
     expectedMaxOccupancy n m ≤
       12 * (Real.log (m : ℝ) / Real.log (1 + (m : ℝ) / (n : ℝ) * Real.log (m : ℝ))) := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-  have hm_ge2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
-  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by linarith)
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by cast_linarith only [hm])
   set μ : ℝ := (n : ℝ) / (m : ℝ)
   have hμ_pos : 0 < μ := div_pos hn_pos hm_pos
   set x : ℝ := (m : ℝ) / (n : ℝ) * Real.log (m : ℝ)
@@ -321,7 +320,7 @@ theorem expectedMaxOccupancy_le {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
       (fun _ _ _ => by simp only [unitBallsGame_weight, unitBallsGame_speed, div_one, le_rfl])
       hmean hm_pos ?_
     calc ((2 * (r + 1) : ℕ) : ℝ) * Real.log (m : ℝ)
-        ≤ ((r + 1 : ℕ) : ℝ) * (3 * Real.log (m : ℝ)) := by push_cast; nlinarith
+        ≤ ((r + 1 : ℕ) : ℝ) * (3 * Real.log (m : ℝ)) := by cast_nlinarith
       _ = tr * (Real.log (1 + x) / 2) := by
           simp only [tr, T]
           field_simp [hlogx_pos.ne']
@@ -395,7 +394,7 @@ private theorem one_le_expected_count_general {n m d : ℕ} (hn : 1 ≤ n) (hm :
     1 ≤ (m : ℝ) * (((n.choose d : ℝ) * ((m - 1 : ℕ) : ℝ) ^ (n - d)) / (m : ℝ) ^ n) := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
   have hm_ge2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
   have hm1_pos : (0 : ℝ) < ((m - 1 : ℕ) : ℝ) := by
     exact_mod_cast (by omega : 0 < m - 1)
   have hd_pos_r : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr hd_pos
@@ -514,9 +513,8 @@ theorem expectedMaxOccupancy_ge {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
     (1 / 47 : ℝ) * (Real.log (m : ℝ) / Real.log (1 + (m : ℝ) / (n : ℝ) * Real.log (m : ℝ))) ≤
       expectedMaxOccupancy n m := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-  have hm_ge2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
-  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by linarith)
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by cast_linarith only [hm])
   set x : ℝ := (m : ℝ) / (n : ℝ) * Real.log (m : ℝ)
   have hx_pos : 0 < x := by positivity
   have hlogx_pos : 0 < Real.log (1 + x) := Real.log_pos (by linarith)

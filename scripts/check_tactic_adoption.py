@@ -9,9 +9,13 @@ using pure Python without invoking Lean. Comments and string literals are masked
 `proof_lengths.masks`, except when checking for a reason comment or module docstring on `import all`.
 
 Detected rules:
-1. `polytime-bypass`: >= 3 `ComputableInPolyTime.{comp,prod,fst,snd}` calls added in one file
-   outside the import closure of `CslibFrontier.Tactic.{PolyTime,RealizePPT}` that does not import
-   `CslibFrontier.Tactic.{PolyTime,PPT,RealizePPT}`.
+1. `polytime-bypass`: >= 3 manual `ComputableInPolyTime` combinator calls added in one file
+   (qualified `ComputableInPolyTime.{comp,prod,fst,snd,fst',snd',unary_add',unary_mul'}`,
+   dot-notation `.{fst',snd',unary_add',unary_mul'}` inside a `ComputableInPolyTime` command, or
+   under `open ... ComputableInPolyTime`, unqualified `fst`/`snd`/`fst'`/`snd'`/`unary_add'`/
+   `unary_mul'` or body-side lowercase/paren `.comp`/`.prod`) outside the import closure of
+   `CslibFrontier.Tactic.{PolyTime,RealizePPT}` when the file never invokes `polytime`, `ppt`,
+   or `realize_ppt` in tactic position (merely importing `Tactic.PolyTime` does not exempt).
 2. `cast-linarith-bypass`: in an ordered-field proof (`ℝ`/`ℚ`/`Field`), `push_cast` (without extra
    rewrite arguments or a trailing closing tactic) at matching proof indentation immediately before
    `(n)linarith`, or a field-casting `have ... := by exact_mod_cast` in the same proof scope
@@ -38,10 +42,10 @@ Detected rules:
     proof invokes `(Real.)?log(b)_zero`, or its statement contains `/` and its proof invokes
     a totalized-junk `div_zero` (excluding extended-real `ENNReal.div_zero` / `EReal.div_zero` /
     `WithTop.div_zero`).
-12. `public-tactic-import`: `public import Mathlib.Tactic.<X>` outside `.../Tactic/...` for pure
-    proof/deriving tactics (`DeriveFintype`, `Linarith`, `Ring`, `Omega`, `NormNum`,
-    `Positivity`, `FieldSimp`, `IntervalCases`, `FinCases`, `SplitIfs`), respecting
-    `-- shake: keep` / `-- shake: keep-all`.
+12. `public-tactic-import`: `public import` of pure proof/deriving tactics outside `.../Tactic/...`
+    and non-tactic-defining files (covering allowlisted `Mathlib.Tactic.*` and strictly pure-proof
+    `CslibFrontier.Tactic.*` modules, excluding `.Init`, attribute-defining, and internal meta
+    helper modules), respecting `-- shake: keep` / `-- shake: keep-all`.
 
 Advisory only: always exits 0. With `--github`, writes the Markdown summary to
 `$GITHUB_STEP_SUMMARY` and emits up to `--limit` `::notice` (and incomplete-coverage `::warning`)
@@ -86,10 +90,39 @@ _CSLIB_IMPORT_RE = re.compile(
     re.M,
 )
 
-_POLYTIME_CALL_RE = re.compile(r"\bComputableInPolyTime\.(?:comp|prod|fst|snd)\b")
+_POLYTIME_CALL_RE = re.compile(
+    r"\bComputableInPolyTime\.(?:comp|prod|fst|snd|fst'|snd'|unary_add'|unary_mul')(?![A-Za-z0-9_'])"
+)
+_POLYTIME_DOT_PRIMED_RE = re.compile(
+    r"\.(?:fst'|snd'|unary_add'|unary_mul')(?![A-Za-z0-9_'])"
+)
+_POLYTIME_BARE_PRIMED_RE = re.compile(
+    r"(?<![A-Za-z0-9_'.])(?:fst'|snd'|unary_add'|unary_mul')(?![A-Za-z0-9_']|\s*(?::|=>))"
+)
+_POLYTIME_BARE_FST_SND_RE = re.compile(
+    r"(?<![A-Za-z0-9_'.])(?:fst|snd)(?![A-Za-z0-9_']|\s*(?::|=>|\)|,|\}|\]|⟩))"
+)
+_POLYTIME_DOT_COMP_PROD_RE = re.compile(r"\.(?:comp|prod)(?![A-Za-z0-9_'])")
+_UPPER_IDENT_END_RE = re.compile(r"(?<![A-Za-z0-9_'])[A-Z][A-Za-z0-9_']*$")
+_OPEN_POLYTIME_RE = re.compile(r"(?<![A-Za-z0-9_'])open\b[^\n]*\bComputableInPolyTime\b")
+_OPEN_POLYTIME_CMD_RE = re.compile(
+    r"^[ \t]*open(?:\s+scoped)?\b[^\n]*\bComputableInPolyTime\b"
+)
+_NON_POLYTIME_COMP_RE = re.compile(
+    r"\bComputableIn(?:LogSpace|Space|PolySpace|TimeAndSpace|Time|Degree|O)\b"
+)
 _POLYTIME_IMPORT_RE = re.compile(
     r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?"
     r"CslibFrontier\.Tactic\.(?:PolyTime|PPT|RealizePPT)\b",
+    re.M,
+)
+_POLYTIME_TACTIC_CALL_RE = re.compile(
+    r"(?:(?:^[ \t]*(?:·[ \t]*)*"
+    r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
+    r"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{[ \t]*|\[[ \t]*"
+    r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
+    r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
+    r"(?:polytime|ppt|realize_ppt)(?![A-Za-z0-9_']|[ \t]*(?::|=>))",
     re.M,
 )
 
@@ -233,11 +266,77 @@ _DIV_ZERO_RE = re.compile(
     r"div_zero(?![A-Za-z0-9_'])"
 )
 
+# Strictly pure-proof `CslibFrontier.Tactic.*` modules whose public import is never needed by
+# ordinary (non-tactic-defining) library interfaces. Excludes all `.Init` attribute/simp-set
+# modules, attribute-defining `PositivityLemma`, and internal meta helper libraries (`BindChain`,
+# `CertificatePreparation`, `FailureNote`, `KernelExplain`, `WramOmega.Prove`).
+_CSLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
+    "CircuitBound",
+    "CommuteLeft",
+    "DecideParse",
+    "DecideStepBand",
+    "Degree",
+    "ENNRealToReal",
+    "EncLen",
+    "FOOperator",
+    "FinIndex",
+    "FinsetCard",
+    "FirstOrder",
+    "FirstOrder.Simp",
+    "Fits",
+    "GameHop",
+    "LRATTauto",
+    "LinarithCast",
+    "LogSpace",
+    "Negligible",
+    "OptionMatch",
+    "PMFSwap",
+    "PPT",
+    "PolyTime",
+    "Realize",
+    "RealizePPT",
+    "Space",
+    "StrideOmega",
+    "SumMatch",
+    "SuppCases",
+    "Synthesis",
+    "UniformRelabel",
+    "UpdateSimp",
+    "ValidProg",
+    "WramOmega",
+)
+# Companion `.Init` modules for allowlisted `CslibFrontier.Tactic.*` modules that expose
+# attributes, simp sets, or Aesop rule sets through a separate lightweight `.Init` module.
+_CSLIB_TACTIC_INIT_COMPANION: dict[str, str] = {
+    "CslibFrontier.Tactic.CircuitBound": "CslibFrontier.Tactic.CircuitBound.Init",
+    "CslibFrontier.Tactic.ENNRealToReal": "CslibFrontier.Tactic.ENNRealToReal.Init",
+    "CslibFrontier.Tactic.FOOperator": "CslibFrontier.Tactic.FOOperator.Init",
+    "CslibFrontier.Tactic.FinIndex": "CslibFrontier.Tactic.FinIndex.Init",
+    "CslibFrontier.Tactic.FirstOrder": "CslibFrontier.Tactic.FirstOrder.Init",
+    "CslibFrontier.Tactic.FirstOrder.Simp": "CslibFrontier.Tactic.FirstOrder.Init",
+    "CslibFrontier.Tactic.Fits": "CslibFrontier.Tactic.WramOmega.Init",
+    "CslibFrontier.Tactic.LogSpace": "CslibFrontier.Tactic.LogSpace.Init",
+    "CslibFrontier.Tactic.PPT": "CslibFrontier.Tactic.PPT.Init",
+    "CslibFrontier.Tactic.PolyTime": "CslibFrontier.Tactic.PolyTime.Init",
+    "CslibFrontier.Tactic.StrideOmega": "CslibFrontier.Tactic.WramOmega.Init",
+    "CslibFrontier.Tactic.SuppCases": "CslibFrontier.Tactic.SuppCases.Init",
+    "CslibFrontier.Tactic.ValidProg": "CslibFrontier.Tactic.ValidProg.Init",
+    "CslibFrontier.Tactic.WramOmega": "CslibFrontier.Tactic.WramOmega.Init",
+}
+_CSLIB_PURE_TACTIC_ALTS = "|".join(
+    re.escape(name) for name in sorted(_CSLIB_PURE_PROOF_TACTICS, key=len, reverse=True)
+)
 _PUBLIC_TACTIC_IMPORT_RE = re.compile(
     r"^[ \t]*public\s+import\s+"
     r"(Mathlib\.Tactic\.(?:DeriveFintype|Linarith|Ring|Omega|NormNum|Positivity|"
-    r"FieldSimp|IntervalCases|FinCases|SplitIfs))"
+    r"FieldSimp|IntervalCases|FinCases|SplitIfs)"
+    rf"|CslibFrontier\.Tactic\.(?:{_CSLIB_PURE_TACTIC_ALTS}))"
     r"(?![A-Za-z0-9_.])",
+    re.M,
+)
+_PUBLIC_TACTIC_DEF_RE = re.compile(
+    r"^[ \t]*(?:(?:public|scoped)\s+)*(?:(?:syntax|macro|elab)\b[^\n]*:\s*tactic\b"
+    r"|elab_rules\s*:\s*tactic\b|d?simproc\b)",
     re.M,
 )
 _SHAKE_KEEP_ALL_RE = re.compile(r"--\s*shake:\s*keep-all\b")
@@ -413,6 +512,105 @@ def _public_sections(syntax: str) -> list[tuple[int, bool]]:
 def _meta_sections(syntax: str) -> list[tuple[int, bool]]:
     """Return `(offset, in_meta_section)` checkpoints across `syntax`."""
     return _modifier_sections(syntax, "meta")
+
+
+def _has_polytime_tactic_call(syntax: str, cmd_spans: list[tuple[int, int]]) -> bool:
+    """Whether `syntax` invokes `polytime`, `ppt`, or `realize_ppt` inside a `by` tactic block."""
+    if not any(tok in syntax for tok in ("polytime", "ppt", "realize_ppt")):
+        return False
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        if not any(tok in cmd for tok in ("polytime", "ppt", "realize_ppt")):
+            continue
+        by_m = _BY_TOKEN_RE.search(cmd)
+        if by_m is None:
+            continue
+        if _POLYTIME_TACTIC_CALL_RE.search(cmd[by_m.start():]):
+            return True
+    return False
+
+
+def _open_polytime_sections(
+    syntax: str, cmd_spans: list[tuple[int, int]]
+) -> list[tuple[int, bool]]:
+    """Return `(offset, in_open_polytime_scope)` checkpoints for persistent `open ... ComputableInPolyTime`."""
+    checkpoints: list[tuple[int, bool]] = [(0, False)]
+    # Scope stack entries track whether `open ... ComputableInPolyTime` was opened in that scope.
+    # Slot 0 is the file-level scope outside any namespace/section/mutual.
+    scopes: list[bool] = [False]
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        sm = _SCOPE_PUBLIC_RE.match(cmd)
+        if sm:
+            kind, name = sm[2], sm[3]
+            components = name.split(".") if name else [""]
+            if kind == "end":
+                keep = max(1, len(scopes) - len(components))
+                del scopes[keep:]
+            else:
+                scopes.extend([False] * len(components))
+            checkpoints.append((cmd_start, any(scopes)))
+            continue
+        if _OPEN_POLYTIME_CMD_RE.match(cmd) and _cmd_decl_offset(cmd) == 0:
+            scopes[-1] = True
+            checkpoints.append((cmd_start, True))
+    return checkpoints
+
+
+def _collect_polytime_manual_lines(
+    syntax: str,
+    starts: list[int],
+    cmd_spans: list[tuple[int, int]],
+    changed_ranges: list[tuple[int, int]] | None,
+) -> list[int]:
+    """Return sorted line numbers of manual `ComputableInPolyTime` combinator calls in changed ranges."""
+    if "ComputableInPolyTime" not in syntax:
+        return []
+    hit_offsets: set[int] = set()
+    qual_spans: list[tuple[int, int]] = []
+    for m in _POLYTIME_CALL_RE.finditer(syntax):
+        qual_spans.append((m.start(), m.end()))
+        hit_offsets.add(m.start())
+
+    has_any_open = bool(_OPEN_POLYTIME_RE.search(syntax))
+    open_sections = _open_polytime_sections(syntax, cmd_spans) if has_any_open else [(0, False)]
+
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        if "ComputableInPolyTime" not in cmd or _NON_POLYTIME_COMP_RE.search(cmd):
+            continue
+        cmd_has_open = _in_section(cmd_start, open_sections) or bool(_OPEN_POLYTIME_RE.search(cmd))
+        # Dot-notation primed combinators (`.fst'`, `.snd'`, `.unary_add'`, `.unary_mul'`) apply
+        # even without `open ComputableInPolyTime`.
+        for m in _POLYTIME_DOT_PRIMED_RE.finditer(cmd):
+            abs_off = cmd_start + m.start()
+            if not any(a <= abs_off < b for a, b in qual_spans):
+                hit_offsets.add(abs_off)
+        if not cmd_has_open:
+            continue
+        for pat in (_POLYTIME_BARE_PRIMED_RE, _POLYTIME_BARE_FST_SND_RE):
+            for m in pat.finditer(cmd):
+                abs_off = cmd_start + m.start()
+                if not any(a <= abs_off < b for a, b in qual_spans):
+                    hit_offsets.add(abs_off)
+        try:
+            _, body_off = signature_end(cmd)
+        except ValueError:
+            body_off = len(cmd)
+        for m in _POLYTIME_DOT_COMP_PROD_RE.finditer(cmd, body_off):
+            abs_off = cmd_start + m.start()
+            if any(a <= abs_off < b for a, b in qual_spans):
+                continue
+            # Exclude capitalized namespace/type qualifiers (`Function.comp`, `Finset.prod`, etc.).
+            if _UPPER_IDENT_END_RE.search(cmd[:m.start()]):
+                continue
+            hit_offsets.add(abs_off)
+
+    return [
+        _line_of(starts, off)
+        for off in sorted(hit_offsets)
+        if _line_in_ranges(_line_of(starts, off), changed_ranges)
+    ]
 
 
 def _in_section(offset: int, sections: list[tuple[int, bool]]) -> bool:
@@ -899,27 +1097,34 @@ def scan_file(
     boundaries = command_starts(syntax) + [len(syntax)]
     cmd_spans = list(zip(boundaries, boundaries[1:]))
 
-    # 1. polytime-bypass
+    # 1. polytime-bypass (exempt only when `polytime`/`ppt`/`realize_ppt` is actually invoked)
     if (
         rel_path not in ex.polytime
         and not rel_path.startswith(_POLYTIME_EXEMPT_PREFIXES)
-        and not _POLYTIME_IMPORT_RE.search(syntax)
+        and "ComputableInPolyTime" in syntax
+        and not _has_polytime_tactic_call(syntax, cmd_spans)
     ):
-        poly_lines = [
-            _line_of(starts, m.start())
-            for m in _POLYTIME_CALL_RE.finditer(syntax)
-            if _line_in_ranges(_line_of(starts, m.start()), changed_ranges)
-        ]
+        poly_lines = _collect_polytime_manual_lines(syntax, starts, cmd_spans, changed_ranges)
         if len(poly_lines) >= 3:
+            if _POLYTIME_IMPORT_RE.search(syntax):
+                poly_msg = (
+                    f"{len(poly_lines)} manual `ComputableInPolyTime` combinator calls added "
+                    "(`CslibFrontier.Tactic.{PolyTime,PPT,RealizePPT}` is imported, but "
+                    "`polytime`/`ppt`/`realize_ppt` is never invoked); consider "
+                    "`polytime` / `ppt` / `realize_ppt`."
+                )
+            else:
+                poly_msg = (
+                    f"{len(poly_lines)} manual `ComputableInPolyTime` combinator calls added "
+                    "without invoking `polytime`/`ppt`/`realize_ppt` (from "
+                    "`CslibFrontier.Tactic.{PolyTime,PPT,RealizePPT}`); consider "
+                    "`polytime` / `ppt` / `realize_ppt`."
+                )
             findings.append(Finding(
                 rule="polytime-bypass",
                 path=rel_path,
                 line=poly_lines[0],
-                message=(
-                    f"{len(poly_lines)} manual `ComputableInPolyTime.{{comp,prod,fst,snd}}` calls "
-                    "added without importing `CslibFrontier.Tactic.PolyTime`, `Tactic.PPT`, or "
-                    "`Tactic.RealizePPT`; consider `polytime` / `realize_ppt`."
-                ),
+                message=poly_msg,
             ))
 
     # 8. added-import-all (only when no adjacent comment or module-docstring reason is present)
@@ -961,9 +1166,10 @@ def scan_file(
     # 12. public-tactic-import
     if (
         "/Tactic/" not in rel_path
-        and "Mathlib.Tactic." in syntax
+        and ("Mathlib.Tactic." in syntax or "CslibFrontier.Tactic." in syntax)
         and "public" in syntax
         and not _SHAKE_KEEP_ALL_RE.search(text)
+        and not _PUBLIC_TACTIC_DEF_RE.search(syntax)
     ):
         for m in _PUBLIC_TACTIC_IMPORT_RE.finditer(syntax):
             line_no = _line_of(starts, m.start())
@@ -972,12 +1178,21 @@ def scan_file(
             if _SHAKE_KEEP_LINE_RE.search(raw_lines[line_no - 1]):
                 continue
             mod = m.group(1)
+            init_mod = _CSLIB_TACTIC_INIT_COMPANION.get(mod)
             if mod == "Mathlib.Tactic.DeriveFintype":
                 msg = (
                     f"`public import {mod}` re-exports a pure deriving tactic into the public "
                     f"module interface; demote to plain `import {mod}` (adding "
                     "`public import Mathlib.Data.Fintype.Defs` if `Fintype` is not already "
                     "publicly imported, or add `-- shake: keep` if re-export is intentional; "
+                    "`policy/build-and-files.md`)."
+                )
+            elif init_mod is not None:
+                msg = (
+                    f"`public import {mod}` re-exports a pure proof tactic into the public "
+                    f"module interface; demote to plain `import {mod}` (using "
+                    f"`public import {init_mod}` only if a public declaration registers its "
+                    "attribute/simp set, or add `-- shake: keep` if re-export is intentional; "
                     "`policy/build-and-files.md`)."
                 )
             else:

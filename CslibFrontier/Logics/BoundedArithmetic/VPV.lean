@@ -1006,10 +1006,10 @@ end VPVModel
 
 /-! ### 4. Standard Model `(ℕ, ℕ)` of `VPV` -/
 
+open Classical in
 /-- Encode the prefix `{z < n | P z}` as a natural number via bitwise OR of powers of two. -/
-private noncomputable def natCompStr (n : ℕ) (P : ℕ → Prop) : ℕ := by
-  classical
-  exact match n with
+private noncomputable def natCompStr (n : ℕ) (P : ℕ → Prop) : ℕ :=
+  match n with
   | 0 => 0
   | k + 1 => if P k then natCompStr k P ||| 2 ^ k else natCompStr k P
 
@@ -1028,10 +1028,10 @@ private theorem natCompStr_testBit (n : ℕ) (P : ℕ → Prop) (z : ℕ) :
       exact ⟨fun ⟨_, hPz⟩ => ⟨by omega, hPz⟩,
         fun ⟨_, hPz⟩ => ⟨Nat.lt_of_le_of_ne (by omega) fun hk => hPk (hk ▸ hPz), hPz⟩⟩
 
+open Classical in
 /-- Least `z < n` satisfying `P`, or `n` if none exists. -/
-private noncomputable def natMinNum (n : ℕ) (P : ℕ → Prop) : ℕ := by
-  classical
-  exact if h : ∃ z < n, P z then Nat.find h else n
+private noncomputable def natMinNum (n : ℕ) (P : ℕ → Prop) : ℕ :=
+  if h : ∃ z < n, P z then Nat.find h else n
 
 private theorem natMinNum_le (n : ℕ) (P : ℕ → Prop) : natMinNum n P ≤ n := by
   classical

@@ -127,7 +127,7 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
       (PRF.boundedBlockWordValid width ℓ)
       (PRF.nmacDigest width F) F n
       (fun key msg hk _ => PRF.length_nmacDigest hF.length_eq (hk.trans_le (hFits n)) msg)
-      hF.length_eq A
+      (fun key block hk hb => hk ▸ (hF.length_eq key block (hk.symm ▸ hb)).le) A
 
 /-- Conditional pointwise bound toward (6.20) of [BonehShoup2023], v0.6, §6.5.1.2,
 printed p. 234, under the fresh-block room premise of (7.11) at positive width.
@@ -177,7 +177,8 @@ theorem PRF.advantage_nmac_le_of_freshBlockRoom
   refine ⟨inner, hppt, hQuery, ?_⟩
   refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) valid
     (PRF.nmacDigest width F) F n
-    (fun key msg hk _ => PRF.length_nmacDigest hLen (hk.trans_le hFits) msg) hLen A).trans ?_
+    (fun key msg hk _ => PRF.length_nmacDigest hLen (hk.trans_le hFits) msg)
+    (fun key block hk hb => hk ▸ (hLen key block (hk.symm ▸ hb)).le) A).trans ?_
   rw [multiQueryGame_nmacDigest hLen ℓ guess n hFits]
   exact add_le_add le_rfl hCollision
 

@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -794,10 +793,9 @@ theorem exists_strictPureNash_parallelNetwork_mul_lt {k : ℕ} (hk : k ≠ 0) {r
             (Function.update (parallelExpensiveProfile k ε) i a)) ∧
       r * (parallelNetwork k ε).toCostGame.socialCost (parallelCheapProfile k ε) <
         (parallelNetwork k ε).toCostGame.socialCost (parallelExpensiveProfile k ε) := by
-  have hkpos : (0 : ℝ) < k := by exact_mod_cast Nat.pos_of_ne_zero hk
   obtain ⟨ε, hε, hlt⟩ : ∃ ε > 0, r * (1 + ε) < k := by
     rcases le_or_gt r 0 with hr0 | hr0
-    · exact ⟨1, one_pos, by nlinarith⟩
+    · exact ⟨1, one_pos, by cast_nlinarith only [hr0, Nat.pos_of_ne_zero hk]⟩
     · refine ⟨(k - r) / (2 * r), div_pos (by linarith) (by linarith), ?_⟩
       have : r * (1 + (k - r) / (2 * r)) = (r + k) / 2 := by field_simp; ring
       rw [this]
