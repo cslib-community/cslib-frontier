@@ -208,6 +208,49 @@ class ChangedLinesTests(unittest.TestCase):
         )
         self.assertEqual(p._parse_batched_diff(diff), {'CslibFrontier/Q"Name.lean': [(1, 2)]})
 
+    def test_parse_batched_diff_does_not_split_on_non_lf_characters(self) -> None:
+        # Bare CR, form feed, vertical tab, NEL, and Unicode line separators inside hunk bodies
+        # must never inject fake hunk headers or reset the active file.
+        for sep in ("\r", "\x0c", "\x0b", "\x85", "\u2028", "\u2029"):
+            with self.subTest(sep=repr(sep)):
+                diff = (
+                    "diff --git a/CslibFrontier/A.lean b/CslibFrontier/A.lean\n"
+                    "--- a/CslibFrontier/A.lean\n"
+                    "+++ b/CslibFrontier/A.lean\n"
+                    "@@ -1,1 +1,1 @@\n"
+                    "-old\n"
+                    f"+-- text{sep}@@ -1 +500,10 @@\n"
+                    f"+-- text{sep}diff --git a/CslibFrontier/B.lean b/CslibFrontier/B.lean\n"
+                    "@@ -10,1 +10,1 @@\n"
+                    "-x\n"
+                    "+y\n"
+                )
+                self.assertEqual(p._parse_batched_diff(diff),
+                                 {"CslibFrontier/A.lean": [(1, 1), (10, 10)]})
+
+        # End-to-end check on a real git repo with `\x0c` and `\u2028` inside modified Lean lines.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+
+            def git(*args: str) -> None:
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier/CtrlChar.lean").write_text("a\nb\nc\nd\n", encoding="utf-8")
+            git("init", "-q")
+            git("config", "user.name", "Fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            git("add", ".")
+            git("commit", "-qm", "base")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            (root / "CslibFrontier/CtrlChar.lean").write_text(
+                "a\n-- note\x0c@@ -1,1 +999,5 @@\n"
+                "-- sep\u2028diff --git a/X b/X\nc\nd\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(p.changed_ranges(root, "origin/main"),
+                             {"CslibFrontier/CtrlChar.lean": [(2, 3)]})
+
     def test_reader_output_ignores_other_lines(self) -> None:
         # Review 6400055370: an elaboration message from `lean --run` must not break parsing.
         stdout = ("ParallelDefs.lean:1:0: warning: something new in this toolchain\n"

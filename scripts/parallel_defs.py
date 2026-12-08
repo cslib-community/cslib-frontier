@@ -220,14 +220,17 @@ def _parse_batched_diff(diff: str) -> dict[str, list[tuple[int, int]]]:
     by_file: dict[str, list[tuple[int, int]]] = {}
     current: str | None = None
     in_header = False
-    for line in diff.splitlines():
+    for line in diff.split("\n"):
         if line.startswith("diff --git "):
             current = None
             in_header = True
             continue
         if in_header:
             if line.startswith("+++ "):
-                current = _parse_diff_dst_path(line[4:])
+                raw_dst = line[4:]
+                if raw_dst.endswith("\r"):
+                    raw_dst = raw_dst[:-1]
+                current = _parse_diff_dst_path(raw_dst)
                 in_header = False
             elif line.startswith("@@ "):
                 in_header = False

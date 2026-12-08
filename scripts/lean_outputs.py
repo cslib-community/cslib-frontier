@@ -242,7 +242,9 @@ def parse_json_lines(output: str) -> list[dict]:
     """Parse JSON object rows from `lean --run` standard output, ignoring blank lines and
     non-JSON diagnostic/warning lines emitted during script elaboration."""
     rows: list[dict] = []
-    for line in output.splitlines():
+    for line in output.split("\n"):
+        if line.endswith("\r"):
+            line = line[:-1]
         if not line.startswith("{"):
             continue
         try:

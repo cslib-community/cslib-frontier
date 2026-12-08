@@ -282,7 +282,8 @@ class ParseTests(unittest.TestCase):
                 c.scan(c.ROOT, c.ROOT, c.ROOT)
         self.assertIn("no summary row", str(raised.exception.code))
 
-        # `registered_result_theorems(..., check_build=False)` also tolerates leading warnings.
+        # `registered_result_theorems(..., check_build=False)` also tolerates leading warnings
+        # and fails cleanly when stdout is valid non-dict JSON.
         reg_stdout = ("ExportResults.lean:1:0: warning: note\n"
                       + json.dumps({"schema_version": 1,
                                     "results": [{"id": "x", "theorems": ["Cslib.Crypto.t"]}]}))
@@ -290,6 +291,13 @@ class ParseTests(unittest.TestCase):
         with mock.patch.object(c.subprocess, "run", return_value=reg_proc):
             self.assertEqual(c.registered_result_theorems(c.ROOT, check_build=False),
                              {"Cslib.Crypto.t"})
+        for bad_json in ("[1, 2, 3]\n", "null\n", '"just a string"\n'):
+            bad_proc = subprocess.CompletedProcess([], 0, stdout=bad_json, stderr="")
+            with self.subTest(bad_json=bad_json.strip()), \
+                    mock.patch.object(c.subprocess, "run", return_value=bad_proc), \
+                    self.assertRaises(SystemExit) as raised:
+                c.registered_result_theorems(c.ROOT, check_build=False)
+            self.assertIn("no valid registry JSON", str(raised.exception.code))
 
 
 class CheckTests(unittest.TestCase):
@@ -558,6 +566,14 @@ class CheckTests(unittest.TestCase):
                 ),
                 ["Test.lean"],
             )
+            # CommonMark §2.4 / §6.3: backslash escapes only ASCII punctuation, never whitespace,
+            # so a trailing backslash before a space does not swallow a link title or validate an
+            # unbracketed space in a destination.
+            self.assertEqual(c._extract_inline_links(r'[t](foo.lean\ "title")'), ["foo.lean\\"])
+            self.assertEqual(c._extract_inline_links(r"[t](a\ b.lean)"), [])
+            self.assertEqual(c._extract_inline_links(r'[t](foo\(1\).lean "ok \"title\"")'),
+                             ["foo(1).lean"])
+            self.assertEqual(c._extract_inline_links(r"[t](<foo\>bar.lean>)"), ["foo>bar.lean"])
             for missing_cell in (
                 '[t](missing.lean "title")',
                 "[t](missing.lean 'title')",

@@ -129,6 +129,7 @@ STEP = re.compile(r"\b(?:step|helper)\b", re.I)
 THEOREM = re.compile(r"\btheorem\b", re.I)
 SENTENCE_END = re.compile(r"[.!?][*_)\"']*(?:\s|$)")
 _URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+_ASCII_PUNCT = frozenset(r"""!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~""")
 _COMMONMARK_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
 BIB_KEY = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,", re.M)
 
@@ -318,10 +319,12 @@ def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> s
         try:
             manifest = json.loads(exported.stdout)
         except json.JSONDecodeError:
+            manifest = None
+        if not isinstance(manifest, dict):
             rows = lo.parse_json_lines(exported.stdout)
             manifest = next((row for row in reversed(rows) if "results" in row), None)
-            if manifest is None:
-                sys.exit("scripts/ExportResults.lean returned no valid registry JSON")
+        if not isinstance(manifest, dict):
+            sys.exit("scripts/ExportResults.lean returned no valid registry JSON")
     return exported_result_theorems(manifest)
 
 
@@ -441,7 +444,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
         dest_start = j
         while j < n:
             ch = text[j]
-            if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
+            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
                 j += 2
             elif ch == ">":
                 dest = text[dest_start:j]
@@ -458,7 +461,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
         depth = 0
         while j < n:
             ch = text[j]
-            if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
+            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
                 j += 2
             elif ch in (" ", "\t", "\n", "\r") or ord(ch) < 0x20:
                 break
@@ -491,7 +494,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
     saw_nl = False
     while j < n:
         ch = text[j]
-        if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
+        if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
             saw_nl = False
             j += 2
         elif ch == close_ch:

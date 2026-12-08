@@ -71,7 +71,7 @@ TRANSIENT_ERROR = re.compile(
     r"i/o timeout|broken pipe",
     re.IGNORECASE,
 )
-_HTTP_STATUS_LINE = re.compile(r"^HTTP/\d+(?:\.\d+)? \d{3}(?:[ \t].*)?$")
+_HTTP_STATUS_LINE = re.compile(r"^HTTP/\d+(?:\.\d+)? (\d{3})(?:[ \t]+(.*?))?[ \t]*$")
 _RATELIMIT_REMAINING = re.compile(r"^x-ratelimit-remaining:\s*(\d+)", re.I | re.M)
 _LINK_HEADER = re.compile(r"^link:(.*)$", re.I | re.M)
 _NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')
@@ -89,9 +89,22 @@ class GitHubError(RuntimeError):
         self.status = status
 
 
+def _allows_next_header_block(status_line: str) -> bool:
+    """Whether an HTTP response status line permits a subsequent response header block
+    (interim 1xx, redirect 3xx, or proxy CONNECT `200 Connection established`)."""
+    match = _HTTP_STATUS_LINE.match(status_line)
+    if not match:
+        return False
+    code = int(match.group(1))
+    if 100 <= code < 200 or 300 <= code < 400:
+        return True
+    reason = (match.group(2) or "").strip().lower()
+    return code == 200 and reason == "connection established"
+
+
 def _split_http_response(raw: str) -> tuple[str, str]:
     """Split `gh api --include` output into `(final_headers, body)`, skipping any leading
-    interim/proxy/redirect `HTTP/...` header blocks."""
+    interim (1xx), redirect (3xx), or proxy CONNECT (`200 Connection established`) header blocks."""
     lines = raw.split("\n")
     n = len(lines)
     start = 0
@@ -100,7 +113,9 @@ def _split_http_response(raw: str) -> tuple[str, str]:
         while end < n and lines[end].strip("\r"):
             end += 1
         next_start = end + 1
-        if next_start < n and _HTTP_STATUS_LINE.match(lines[next_start].rstrip("\r")):
+        if (next_start < n
+                and _allows_next_header_block(lines[start].rstrip("\r"))
+                and _HTTP_STATUS_LINE.match(lines[next_start].rstrip("\r"))):
             start = next_start
             continue
         headers = "\n".join(line.rstrip("\r") for line in lines[start + 1:end])
@@ -126,7 +141,8 @@ class GitHub:
         self._lock = threading.Lock()
         self._writers: dict[str, bool] = {}
 
-    def _gh(self, args: list[str], stdin: str | None = None) -> str:
+    def _gh(self, args: list[str], stdin: str | None = None,
+            *, retry_transient: bool = False) -> str:
         rate_attempts = 0
         transient_attempts = 0
         while True:
@@ -141,10 +157,11 @@ class GitHub:
                     rate_attempts += 1
                     self._sleep(self._backoff)
                     continue
-                status_match = HTTP_STATUS.search(stderr)
-                status_code = int(status_match.group(1)) if status_match else None
-                is_transient = (status_code in TRANSIENT_STATUSES) or (
-                    status_code is None and bool(TRANSIENT_ERROR.search(stderr))
+                status_matches = HTTP_STATUS.findall(stderr)
+                status_code = int(status_matches[-1]) if status_matches else None
+                is_transient = retry_transient and (
+                    (status_code in TRANSIENT_STATUSES)
+                    or (status_code is None and bool(TRANSIENT_ERROR.search(stderr)))
                 )
                 if transient_attempts < self._transient_retries and is_transient:
                     delay = self._transient_backoff * (2 ** transient_attempts)
@@ -155,7 +172,9 @@ class GitHub:
 
     def _page(self, url: str) -> tuple[object, str | None]:
         """One GET with its headers: the decoded body and the next page's URL."""
-        headers, body = _split_http_response(self._gh(["-H", ACCEPT, "--include", url]))
+        headers, body = _split_http_response(
+            self._gh(["-H", ACCEPT, "--include", url], retry_transient=True)
+        )
         if left := _RATELIMIT_REMAINING.search(headers):
             self.remaining_seen = int(left.group(1))
         link = _LINK_HEADER.search(headers)
@@ -180,14 +199,14 @@ class GitHub:
         args = ["-H", ACCEPT, "--method", method, endpoint]
         if body is not None:
             args += ["--input", "-"]
-        out = self._gh(args, None if body is None else json.dumps(body))
+        out = self._gh(args, None if body is None else json.dumps(body), retry_transient=False)
         return json.loads(out) if out.strip() else None
 
     def graphql(self, query: str, **variables: str) -> dict:
         args = ["graphql", "-f", f"query={query}"]
         for key, value in variables.items():
             args += ["-f", f"{key}={value}"]
-        return json.loads(self._gh(args))
+        return json.loads(self._gh(args, retry_transient=False))
 
     def remaining(self) -> tuple[int, datetime]:
         """REST calls left on the account and when the budget resets (not itself counted)."""
@@ -287,6 +306,7 @@ def excerpt(line: str, limit: int = 160) -> str:
 
 _LIST_MARKER = re.compile(r"([-*+]|[0-9]{1,9}[.)])([ \t]+|$)")
 _ATX_HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
+_SETEXT_UNDERLINE = re.compile(r"(?:=+|-+)[ \t]*$")
 
 
 def _visual_indent(line: str, pos: int = 0, start_col: int = 0) -> tuple[int, int]:
@@ -356,7 +376,8 @@ def unfenced_lines(body: str) -> list[tuple[int, str]]:
     indented (§4.4) code blocks (including blocks nested inside list items)."""
     out: list[tuple[int, str]] = []
     fence: tuple[str, int, int] | None = None
-    list_indents: list[int] = []
+    # Stack of active list items as `(content_col, marker_kind, is_empty)`.
+    list_stack: list[tuple[int, str, bool]] = []
     in_paragraph = False
     for index, raw in enumerate(body.splitlines()):
         length = len(raw)
@@ -379,16 +400,22 @@ def unfenced_lines(body: str) -> list[tuple[int, str]]:
 
         if pos == length:
             in_paragraph = False
+            # CommonMark §5.2: an empty list item cannot begin with more than one blank line,
+            # so a blank line closes any trailing empty list items.
+            while list_stack and list_stack[-1][2]:
+                list_stack.pop()
             out.append((index, raw))
             continue
 
-        while list_indents and list_indents[-1] > indent:
-            list_indents.pop()
+        popped_kind: str | None = None
+        while list_stack and list_stack[-1][0] > indent:
+            _, popped_kind, _ = list_stack.pop()
 
         cur_col, cur_pos = indent, pos
         tb_bounds: tuple[int, int] | None = None
+        opened_list = False
         while True:
-            base_col = list_indents[-1] if list_indents else 0
+            base_col = list_stack[-1][0] if list_stack else 0
             if cur_col - base_col > 3:
                 break
             match = _LIST_MARKER.match(raw, cur_pos)
@@ -398,28 +425,55 @@ def unfenced_lines(body: str) -> list[tuple[int, str]]:
                 tb_bounds = _thematic_break_suffix(raw)
             if tb_bounds[0] <= cur_pos <= tb_bounds[1]:
                 break
-            in_paragraph = False
-            marker_len = len(match.group(1))
+            marker = match.group(1)
+            marker_kind = marker[-1]
+            marker_len = len(marker)
             marker_end = cur_col + marker_len
             ws_col, body_pos = _visual_indent(raw, cur_pos + marker_len, marker_end)
+            sibling = cur_pos == pos and popped_kind == marker_kind
+            if in_paragraph and not sibling:
+                # CommonMark §5.2: only a non-empty list item (and for ordered lists, starting
+                # with 1) may interrupt a paragraph.
+                if body_pos == length:
+                    break
+                if marker[0].isdigit() and int(marker[:-1]) != 1:
+                    break
+            opened_list = True
+            in_paragraph = False
+            if list_stack and list_stack[-1][2]:
+                c, k, _ = list_stack[-1]
+                list_stack[-1] = (c, k, False)
             spaces = ws_col - marker_end
-            if body_pos == length or spaces >= 5:
-                list_indents.append(marker_end + 1)
+            if body_pos == length:
+                list_stack.append((marker_end + 1, marker_kind, True))
                 cur_col, cur_pos = ws_col, body_pos
                 break
-            list_indents.append(ws_col)
+            if spaces >= 5:
+                list_stack.append((marker_end + 1, marker_kind, False))
+                cur_col, cur_pos = ws_col, body_pos
+                break
+            list_stack.append((ws_col, marker_kind, False))
             cur_col, cur_pos = ws_col, body_pos
+
+        if not opened_list and list_stack and list_stack[-1][2]:
+            c, k, _ = list_stack[-1]
+            list_stack[-1] = (c, k, False)
 
         if cur_pos == length:
             in_paragraph = False
             out.append((index, raw))
             continue
 
-        base_col = list_indents[-1] if list_indents else 0
+        base_col = list_stack[-1][0] if list_stack else 0
         if cur_col - base_col >= 4:
             if not in_paragraph:
                 # CommonMark §4.4 indented code block (cannot interrupt a paragraph).
                 continue
+            out.append((index, raw))
+            continue
+
+        if in_paragraph and _SETEXT_UNDERLINE.match(raw, cur_pos):
+            in_paragraph = False
             out.append((index, raw))
             continue
 

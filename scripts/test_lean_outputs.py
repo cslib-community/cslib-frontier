@@ -58,6 +58,12 @@ class ParseJsonLinesTests(unittest.TestCase):
         self.assertEqual(constants, {"Cslib.A.f": const_row})
         self.assertEqual(duplicates, [dup_row])
 
+        # Unescaped Unicode line separators (`\u2028`/`\u2029`) inside a JSON string must not split
+        # the JSON line; CRLF endings still parse cleanly.
+        row_u = {"n": "Cslib.U.f", "doc": "line1\u2028line2\u2029line3"}
+        raw_u = json.dumps(row_u, ensure_ascii=False) + "\r\n"
+        self.assertEqual(lo.parse_json_lines(raw_u), [row_u])
+
 
 class OutputCheckTests(unittest.TestCase):
     def setUp(self) -> None:

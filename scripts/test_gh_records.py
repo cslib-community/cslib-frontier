@@ -184,21 +184,51 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual((caught.exception.status, sleeps2, gh2.calls),
                                  (expected_status, [0.5, 1.0], 3))
 
-        # Non-transient errors (403 non-rate-limit, 404 even mentioning connection reset, 422, 500)
-        # pass through immediately with zero retries.
+        # Non-transient errors (403 non-rate-limit, 404 even mentioning connection reset, 422, 500,
+        # and trailing-status 422 whose body mentions `(HTTP 502)`) pass through immediately.
         for stderr, status in (
             ("gh: Forbidden (HTTP 403)", 403),
             ("gh: Not Found: connection reset (HTTP 404)", 404),
             ("gh: Validation Failed (HTTP 422)", 422),
+            ("gh: Validation Failed: saw (HTTP 502) in body (HTTP 422)", 422),
             ("gh: Internal Server Error (HTTP 500)", 500),
         ):
-            with self.subTest(non_transient=status):
+            with self.subTest(non_transient=stderr):
                 err = subprocess.CalledProcessError(1, "gh", stderr=stderr)
                 sleeps3: list[float] = []
                 gh3 = gr.GitHub(REPO, run=FakeRun({"repos/o/r": err}), sleep=sleeps3.append)
                 with self.assertRaises(gr.GitHubError) as caught:
                     gh3.get("repos/o/r")
                 self.assertEqual((caught.exception.status, sleeps3, gh3.calls), (status, [], 1))
+
+    def test_mutations_do_not_retry_transient_errors(self):
+        for label, stderr, status in (
+            ("502", "gh: Bad Gateway (HTTP 502)", 502),
+            ("conn-reset", 'Post "https://api.github.com/x": connection reset by peer', None),
+        ):
+            err = subprocess.CalledProcessError(1, "gh", stderr=stderr)
+            with self.subTest(method="POST", label=label):
+                sleeps: list[float] = []
+                run = FakeRun({f"POST repos/{REPO}/issues/3/comments": Seq(err, {"id": 9})})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh.write("POST", f"repos/{REPO}/issues/3/comments", {"body": "hi"})
+                self.assertEqual((caught.exception.status, sleeps, gh.calls), (status, [], 1))
+            with self.subTest(method="DELETE", label=label):
+                sleeps = []
+                run = FakeRun({f"DELETE repos/{REPO}/git/refs/heads/x": Seq(err, None)})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh.write("DELETE", f"repos/{REPO}/git/refs/heads/x")
+                self.assertEqual((caught.exception.status, sleeps, gh.calls), (status, [], 1))
+            with self.subTest(method="graphql", label=label):
+                sleeps = []
+                run = FakeRun({"graphql": Seq(err, {"data": {}})})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh.graphql("mutation($id: ID!) { convertPullRequestToDraft(input:{pullRequestId:$id}) { pullRequest { id } } }",
+                               id="PR_1")
+                self.assertEqual((caught.exception.status, sleeps, gh.calls), (status, [], 1))
 
     def test_page_skips_multi_header_interim_proxy_and_redirect_blocks(self):
         after = "https://api.github.com/repositories/1/pulls?page=2"
@@ -245,6 +275,33 @@ class ClientTests(unittest.TestCase):
                 body, nxt = gh._page("repos/o/r")
                 self.assertEqual((body, nxt, gh.remaining_seen),
                                  (expected_body, expected_next, expected_rem))
+
+    def test_split_http_response_preserves_final_200_body_starting_with_http_line(self):
+        raw1 = (
+            "HTTP/2 200\r\nx-ratelimit-remaining: 4500\r\ncontent-type: text/plain\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nX-Fake: yes\r\n\r\nreal body"
+        )
+        headers1, body1 = gr._split_http_response(raw1)
+        self.assertEqual(headers1, "x-ratelimit-remaining: 4500\ncontent-type: text/plain")
+        self.assertEqual(body1, "HTTP/1.1 200 OK\r\nX-Fake: yes\r\n\r\nreal body")
+
+        raw2 = (
+            "HTTP/1.1 200 OK\r\nx-ratelimit-remaining: 4500\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nnot-a-header"
+        )
+        headers2, body2 = gr._split_http_response(raw2)
+        self.assertEqual(headers2, "x-ratelimit-remaining: 4500")
+        self.assertEqual(body2, "HTTP/1.1 200 OK\r\nnot-a-header")
+
+        # Case-insensitive proxy CONNECT reason still advances to the real 200 block.
+        raw3 = (
+            "HTTP/1.1 200 CONNECTION ESTABLISHED\r\n\r\n"
+            "HTTP/2 200\r\nx-ratelimit-remaining: 4123\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nliteral body"
+        )
+        headers3, body3 = gr._split_http_response(raw3)
+        self.assertEqual(headers3, "x-ratelimit-remaining: 4123")
+        self.assertEqual(body3, "HTTP/1.1 200 OK\r\nliteral body")
 
     def test_budget_floor_refuses_before_scanning(self):
         with self.assertRaisesRegex(gr.GitHubError, "12 REST calls left"):
@@ -648,6 +705,30 @@ class HoldTests(unittest.TestCase):
         )
         [live_hold] = gr.holds(thread(list_indented))
         self.assertEqual((live_hold.owner, live_hold.reason), ("rev-live", "real"))
+
+    def test_commonmark_setext_heading_non_one_ordered_list_and_empty_list_boundaries(self):
+        hold = "HOLD owner=a until=2026-12-01T00:00Z reason=x"
+        # CommonMark §4.3: setext heading underlines end the paragraph so a following 4-space
+        # block is excluded as indented code.
+        for underline in ("===", "--", "-"):
+            with self.subTest(underline=underline):
+                body = f"Heading\n{underline}\n    {hold}\n"
+                self.assertEqual(gr.unfenced_lines(body), [(0, "Heading"), (1, underline)])
+                self.assertEqual(gr.free_text_holds(thread(body), None), [])
+        # CommonMark §5.2: an ordered list item with start != 1 cannot interrupt a paragraph.
+        self.assertEqual(
+            gr.unfenced_lines("See section\n2.     rev-1\n"),
+            [(0, "See section"), (1, "2.     rev-1")],
+        )
+        # Sibling ordered list item `2.` after `1.` still opens its list item so its fenced block
+        # stays fenced.
+        sibling_ordered = f"1. First\n2. Second\n   ```text\n   {hold}\n   ```\n"
+        self.assertEqual(gr.holds(thread(sibling_ordered)), [])
+        # CommonMark §5.2: an empty list item followed by a blank line closes, so a following
+        # 4-space block is top-level indented code and is excluded.
+        empty_item = f"-\n\n    {hold}\n"
+        self.assertEqual(gr.unfenced_lines(empty_item), [(0, "-"), (1, "")])
+        self.assertEqual(gr.free_text_holds(thread(empty_item), None), [])
 
 
 class ReleaseRecordTests(unittest.TestCase):
