@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.NRProbeBound
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCode
+import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.NRProbeBound
 import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
-import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
@@ -156,33 +156,20 @@ private abbrev ProbeBots (c n_max : ℕ) : Type :=
   Fin 23 → DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
 
 private def probeEquiv23 (c U n_max : ℕ) :
-    (Fin 23 → SingleKickSeed c U n_max) ≃ ProbeTops c U n_max × ProbeBots c n_max where
-  toFun τ := (fun j => ((τ j).1, (τ j).2.1), fun j => (τ j).2.2)
-  invFun p j := ((p.1 j).1, ((p.1 j).2, p.2 j))
-  left_inv _ := funext fun _ => Prod.ext rfl (Prod.ext rfl rfl)
-  right_inv _ := rfl
+    (Fin 23 → SingleKickSeed c U n_max) ≃ ProbeTops c U n_max × ProbeBots c n_max :=
+  (Equiv.piCongrRight fun _ => (Equiv.prodAssoc _ _ _).symm).trans
+    (Equiv.arrowProdEquivProdArrow _ _ _)
 
 private theorem map_uniform_projProbeJ {c U n_max : ℕ} (j : Fin 23) :
     (PMF.uniformOfFintype (ProbeTops c U n_max × ProbeBots c n_max)).map
         (fun p => (((p.1 j).1, ((p.1 j).2, p.2 j)) : SingleKickSeed c U n_max)) =
       PMF.uniformOfFintype (SingleKickSeed c U n_max) := by
-  let evalJ : Fin 1 ↪ Fin 23 := ⟨fun _ => j, fun a b _ => Subsingleton.elim a b⟩
-  have hmap1 :
-      (PMF.uniformOfFintype (Fin 23 → SingleKickSeed c U n_max)).map (fun τ => τ j) =
-        PMF.uniformOfFintype (SingleKickSeed c U n_max) := by
-    let e1 : (Fin 1 → SingleKickSeed c U n_max) ≃ SingleKickSeed c U n_max :=
-      ⟨fun f => f 0, fun x _ => x, fun f => funext fun i => congrArg f (Subsingleton.elim 0 i),
-        fun _ => rfl⟩
-    have hcomp : (fun τ : Fin 23 → SingleKickSeed c U n_max => τ j) =
-        e1 ∘ fun τ k => τ (evalJ k) := rfl
-    rw [hcomp, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding evalJ,
-      PMF.uniformOfFintype_map_equiv e1]
   have hcomp :
       (fun p : ProbeTops c U n_max × ProbeBots c n_max =>
         (((p.1 j).1, ((p.1 j).2, p.2 j)) : SingleKickSeed c U n_max)) =
-      (fun τ => τ j) ∘ (probeEquiv23 c U n_max).symm := rfl
+      (fun τ : Fin 23 → SingleKickSeed c U n_max => τ j) ∘ (probeEquiv23 c U n_max).symm := rfl
   rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (probeEquiv23 c U n_max).symm]
-  exact hmap1
+  exact Cslib.Probability.PMF.uniformOfFintype_pi_map_eval j
 
 private theorem toOuterMeasure_not_goodGlob_le {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (W_glob : Fin 23 → Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
@@ -230,71 +217,7 @@ private theorem toOuterMeasure_not_goodGlob_le {c U n_max : ℕ}
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one_div]
   norm_num
 
-/-! ### Section 2: Independent `Sigma`-domain gluing and shared salted bottom-table evaluation -/
-
-private noncomputable def sigmaFiber {J : Type*} {W : J → Type*}
-    (T : Finset (Σ j : J, W j)) (j : J) : Finset (W j) :=
-  open scoped Classical in
-  T.biUnion fun p => if h : p.1 = j then {h ▸ p.2} else ∅
-
-private theorem mem_sigmaFiber_iff {J : Type*} {W : J → Type*}
-    {T : Finset (Σ j : J, W j)} {j : J} {w : W j} :
-    w ∈ sigmaFiber T j ↔ (⟨j, w⟩ : Σ j : J, W j) ∈ T := by
-  classical
-  simp only [sigmaFiber, Finset.mem_biUnion]
-  constructor
-  · rintro ⟨⟨j', w'⟩, hmem, hw⟩
-    split_ifs at hw with h
-    · subst h
-      rw [Finset.mem_singleton.mp hw]
-      exact hmem
-    · simp at hw
-  · intro hmem
-    exact ⟨⟨j, w⟩, hmem, by simp⟩
-
-private theorem sum_card_sigmaFiber {J : Type*} [Fintype J] {W : J → Type*}
-    (T : Finset (Σ j : J, W j)) : ∑ j : J, #(sigmaFiber T j) = #T := by
-  classical
-  have hfib : ∀ j : J, #(sigmaFiber T j) = #{p ∈ T | p.1 = j} := fun j =>
-    Finset.card_bij (fun w _ => (⟨j, w⟩ : Σ j : J, W j))
-      (fun w hw => Finset.mem_filter.mpr ⟨mem_sigmaFiber_iff.mp hw, rfl⟩)
-      (fun _ _ _ _ h => eq_of_heq (Sigma.mk.inj h).2)
-      fun p hp => by
-        rcases p with ⟨j', w'⟩
-        rcases Finset.mem_filter.mp hp with ⟨hmem, rfl : j' = j⟩
-        exact ⟨w', mem_sigmaFiber_iff.mpr hmem, rfl⟩
-  rw [Finset.sum_congr rfl fun j _ => hfib j]
-  exact (Finset.card_eq_sum_card_fiberwise (f := fun p : Σ j : J, W j => p.1)
-    fun _ _ => Finset.mem_univ _).symm
-
-private theorem isKWiseIndependentHash_pi_sigma {J : Type*} [Fintype J] [DecidableEq J]
-    {Bot : Type*} [Fintype Bot] {W : J → Type*}
-    {Y : Type*} [Fintype Y] [DecidableEq Y]
-    {k : ℕ} {H : ∀ j : J, Bot → W j → Y} (hh : ∀ j, IsKWiseIndependentHash k (H j)) :
-    IsKWiseIndependentHash k
-      (fun (θ : J → Bot) (p : Σ j : J, W j) => H p.1 (θ p.1) p.2) where
-  dens_filter_restrict_eq {T} hT y := by
-    classical
-    let yj (j : J) (w : sigmaFiber T j) : Y := y ⟨⟨j, w.val⟩, mem_sigmaFiber_iff.mp w.property⟩
-    have hcard_sum := sum_card_sigmaFiber T
-    have hset : ({θ : J → Bot | T.restrict (fun p => H p.1 (θ p.1) p.2) = y} :
-          Finset (J → Bot)) =
-        Fintype.piFinset fun j => {b : Bot | (sigmaFiber T j).restrict (H j b) = yj j} := by
-      ext θ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset, funext_iff,
-        Finset.restrict]
-      exact ⟨fun hθ j ⟨w, hw⟩ => hθ ⟨⟨j, w⟩, mem_sigmaFiber_iff.mp hw⟩,
-        fun hθ ⟨⟨j, w⟩, hmem⟩ => hθ j ⟨w, mem_sigmaFiber_iff.mpr hmem⟩⟩
-    rw [hset, Fintype.dens_piFinset]
-    have hprod :
-        ∏ j : J, (Finset.dens {b : Bot | (sigmaFiber T j).restrict (H j b) = yj j} : ℚ≥0) =
-          ∏ j : J, ((Fintype.card Y : ℚ≥0) ^ #(sigmaFiber T j))⁻¹ :=
-      Finset.prod_congr rfl fun j _ =>
-        (hh j).dens_filter_restrict_eq
-          ((Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)).trans
-            (hcard_sum ▸ hT))
-          (yj j)
-    rw [hprod, Finset.prod_inv_distrib, Finset.prod_pow_eq_pow_sum, hcard_sum]
+/-! ### Section 2: Shared salted bottom-table evaluation on `ProbeWGlob` -/
 
 private structure ProbeWGlob (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max)
     (U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U))
@@ -509,14 +432,6 @@ private noncomputable def botHCap {c U k n_max : ℕ}
         (cubbyKickDepth k)).capBits) :=
   evalMaskCap wg (saltedBotEval wg.W_glob tops j22Fin b24)
 
-private theorem nrBotHalfLow_eq (n_max : ℕ) :
-    nrHalfLow (6 * Dynamic.logLogFactor n_max) = 3 * Dynamic.logLogFactor n_max := by
-  unfold nrHalfLow; omega
-
-private theorem nrBotHalfHigh_eq (n_max : ℕ) :
-    nrHalfHigh (6 * Dynamic.logLogFactor n_max) = 3 * Dynamic.logLogFactor n_max := by
-  unfold nrHalfHigh; omega
-
 private noncomputable def botH₀ {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
@@ -526,7 +441,7 @@ private noncomputable def botH₀ {c U n_max : ℕ}
     DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) →
       Fin (2 ^ nrHalfLow (6 * Dynamic.logLogFactor n_max)) →
       Fin (2 ^ nrHalfHigh (6 * Dynamic.logLogFactor n_max)) :=
-  nrBotMaskFn wg fc tops r 0 (nrBotHalfLow_eq n_max)
+  nrBotMaskFn wg fc tops r 0 (nrHalfLow_six_mul _)
 
 private noncomputable def botH₁ {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -537,7 +452,7 @@ private noncomputable def botH₁ {c U n_max : ℕ}
     DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) →
       Fin (2 ^ nrHalfHigh (6 * Dynamic.logLogFactor n_max)) →
       Fin (2 ^ nrHalfLow (6 * Dynamic.logLogFactor n_max)) :=
-  nrBotMaskFn wg fc tops r 1 (nrBotHalfHigh_eq n_max)
+  nrBotMaskFn wg fc tops r 1 (nrHalfHigh_six_mul _)
 
 private noncomputable def botH₂ {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -548,7 +463,7 @@ private noncomputable def botH₂ {c U n_max : ℕ}
     DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) →
       Fin (2 ^ nrHalfLow (6 * Dynamic.logLogFactor n_max)) →
       Fin (2 ^ nrHalfHigh (6 * Dynamic.logLogFactor n_max)) :=
-  nrBotMaskFn wg fc tops r 2 (nrBotHalfLow_eq n_max)
+  nrBotMaskFn wg fc tops r 2 (nrHalfLow_six_mul _)
 
 private noncomputable def cubbyHashFromEval {c U k n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -563,9 +478,9 @@ private noncomputable def cubbyHashFromEval {c U k n_max : ℕ}
   botCubbyHash (Dynamic.logLogFactor n_max) (cubbyKickDepth k)
     (botInPre wg fc x0) (botUSlot (n_max := n_max)) (botCapArg wg fc x22)
     (fun _ => evalMask2 wg (ev 0))
-    (fun r _ => evalMaskNR wg fc r 0 (nrBotHalfLow_eq n_max) (ev _))
-    (fun r _ => evalMaskNR wg fc r 1 (nrBotHalfHigh_eq n_max) (ev _))
-    (fun r _ => evalMaskNR wg fc r 2 (nrBotHalfLow_eq n_max) (ev _))
+    (fun r _ => evalMaskNR wg fc r 0 (nrHalfLow_six_mul _) (ev _))
+    (fun r _ => evalMaskNR wg fc r 1 (nrHalfHigh_six_mul _) (ev _))
+    (fun r _ => evalMaskNR wg fc r 2 (nrHalfLow_six_mul _) (ev _))
     (fun _ => evalMaskCap wg (ev j22Fin))
     (fun _ => Unit.unit)
 
@@ -749,8 +664,8 @@ private theorem expect_botHashFromWg_le {c U k n_max : ℕ}
   have hell10 : 10 ≤ Dynamic.logLogFactor n_max := by
     have := sixtyFive_le_logLogFactor hth
     omega
-  have hhl := nrBotHalfLow_eq n_max
-  have hhh := nrBotHalfHigh_eq n_max
+  have hhl := nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
+  have hhh := nrHalfHigh_six_mul (Dynamic.logLogFactor n_max)
   obtain ⟨_, hinj_u01⟩ := inPre01Seed_disj_and_inj hth wg.hkey01 wg.hs5 s0 s1
   change 𝔼 bots : ProbeBots c n_max,
       ((BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
@@ -831,18 +746,6 @@ private theorem expect_snapCubby_bot_le {c U k n_max : ℕ}
       (hsub_Sx ha)
 
 /-! ### Section 4: Cross-cubby `2m`-th moment probe-sum concentration -/
-
-private theorem conc_algebra_hk {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    2 * mConc c n_max * (3 * (slabScale n_max) ^ 12) ≤ kIndepKick n_max := by
-  have hL_ge := le_slabScale_of_kickThreshold hth
-  have hm_L2 : 6 * mConc c n_max ≤ (slabScale n_max) ^ 2 :=
-    mConc_scaled_le_slabScale_sq hth (by decide)
-  calc 2 * mConc c n_max * (3 * (slabScale n_max) ^ 12)
-      = (6 * mConc c n_max) * (slabScale n_max) ^ 12 := by ring
-    _ ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 12 := Nat.mul_le_mul_right _ hm_L2
-    _ = (slabScale n_max) ^ 14 := by ring
-    _ ≤ (slabScale n_max) ^ 28 := Nat.pow_le_pow_right (by omega) (by decide)
-    _ = kIndepKick n_max := rfl
 
 private theorem cubbyCap_le_seven_pow7 (n_max : ℕ) :
     (cubbySize n_max : ℝ) * ((1 + cubbyExp n_max : ℕ) : ℝ) ≤ 7 * (slabScale n_max : ℝ) ^ 7 := by
@@ -1208,8 +1111,9 @@ private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
         Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
     unfold probeDomainFc
     exact Finset.mem_union_left _ (Finset.mem_union_right _
-      (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩,
-        ⟨v, hv⟩), Finset.mem_univ _, sigma_wg_ext (Fin.ext (by dsimp only; omega)) rfl⟩))
+      (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩, ⟨v, hv⟩),
+        Finset.mem_univ _,
+        sigma_wg_ext (Fin.ext (Nat.add_assoc 1 (3 * r.val) d.val).symm) rfl⟩))
   have hp22 : (⟨j22Fin, x22⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
     unfold probeDomainFc
     exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩)
@@ -1223,35 +1127,46 @@ private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
   exact (cubbyKickHash_overSeeds01_eq_botCubbyHash hth hkey wg fc hcubby_fc tops bots x0 x22
     hu).symm
 
+private theorem sum_card_le_nMax_of_le_cubbySize {U n_max : ℕ}
+    (A : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U))
+    (hA_card : ∀ fc, #(A fc) ≤ cubbySize n_max) :
+    (∑ fc, #(A fc)) ≤ n_max := by
+  calc (∑ fc, #(A fc))
+      ≤ ∑ _ : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
+          cubbySize n_max := Finset.sum_le_sum fun fc _ => hA_card fc
+    _ = SuccinctWhp.numBucketsWhp n_max * (cubbiesPerFac n_max * cubbySize n_max) := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
+          Fintype.card_fin, smul_eq_mul, mul_assoc]
+    _ ≤ SuccinctWhp.numBucketsWhp n_max * (n_max / SuccinctWhp.numBucketsWhp n_max) := by
+        refine Nat.mul_le_mul_left _ ?_
+        dsimp only [cubbiesPerFac]
+        exact (Nat.div_mul_le_self _ _).trans (Nat.sub_le _ _)
+    _ ≤ n_max := Nat.mul_div_le _ _
+
 private structure SnapOpsCtx (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max) where
-  /-- Per-cubby primary operation sequence witnessing the active set. -/
-  opsFc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) →
-    List (BallsToSlots.Op (Fin U))
-  /-- Per-key pre-insertion operation sequence witnessing the snapshot set. -/
-  preOf : ∀ fc, BallsToSlots.activeSet (opsFc fc) → List (BallsToSlots.Op (Fin U))
-  /-- Per-cubby universe support containing `insert x.val (activeSet (preOf fc x))`. -/
+  /-- Per-cubby surviving active key sets. -/
+  A : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)
+  /-- Per-key insertion-time active-set upper bounds `S fc x` (`x.val ∉ S fc x`). -/
+  S : ∀ fc, A fc → Finset (Fin U)
+  /-- Per-cubby universe support containing `insert x.val (S fc x)`. -/
   U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)
   /-- Global active double-tabulation evaluation support across `Seeds 2..24`. -/
   wg : ProbeWGlob c U n_max s0 s1 U_fc
-  hval_fc : ∀ fc, BallsToSlots.ValidOpSeq (cubbySize n_max) (opsFc fc)
-  hpre_spec : ∀ fc (x : BallsToSlots.activeSet (opsFc fc)),
-    x.val ∉ BallsToSlots.activeSet (preOf fc x) ∧
-      #(BallsToSlots.activeSet (preOf fc x)) < cubbySize n_max
-  hU_sub_x : ∀ fc (x : BallsToSlots.activeSet (opsFc fc)),
-    insert x.val (BallsToSlots.activeSet (preOf fc x)) ⊆ U_fc fc
+  hA_card : ∀ fc, #(A fc) ≤ cubbySize n_max
+  hS_spec : ∀ fc (x : A fc), x.val ∉ S fc x ∧ #(S fc x) < cubbySize n_max
+  hU_sub_x : ∀ fc (x : A fc), insert x.val (S fc x) ⊆ U_fc fc
   hU_card : ∀ fc, #(U_fc fc) ≤ cubbySize n_max * cubbySize n_max
   hcubby_fc : ∀ fc, ∀ u ∈ U_fc fc,
     facOfSeed0 wg.hs5 s0 u = fc.1.val ∧ cLoc01Seed wg.hs5 s0 s1 u = fc.2.val
   hU_disj : ((Finset.univ : Finset (Fin (SuccinctWhp.numBucketsWhp n_max) ×
       Fin (cubbiesPerFac n_max))) : Set _).Pairwise fun f₁ f₂ => Disjoint (U_fc f₁) (U_fc f₂)
-  hact_le : (∑ fc, #(BallsToSlots.activeSet (opsFc fc))) ≤ n_max
 
 private noncomputable def snapCubbyScore {c U k n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max} (ctx : SnapOpsCtx c U n_max s0 s1)
     (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
     (h : Fin U → Fin (2 ^ (cubbyKickParams k n_max).hashBits)) : ℕ :=
-  ∑ x ∈ (BallsToSlots.activeSet (ctx.opsFc fc)).attach,
-    (cubbyKickParams k n_max).snapshotProbeBound h (BallsToSlots.activeSet (ctx.preOf fc x)) x.val
+  ∑ x ∈ (ctx.A fc).attach,
+    (cubbyKickParams k n_max).snapshotProbeBound h (ctx.S fc x) x.val
 
 private theorem snapCubbyScore_hashFromRestr_eq {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1293,23 +1208,23 @@ private theorem snapCubby_score_mean_le {c U k n_max : ℕ}
       (𝔼 bots : ProbeBots c n_max, (snapCubbyScore (k := k) ctx fc
           (hashFromRestr ctx.wg fc ((probeDomainFc ctx.wg fc).restrict (H_pi bots))) : ℝ) /
           M_cap) * M_cap ≤
-        1148 * (#(BallsToSlots.activeSet (ctx.opsFc fc)) : ℝ) *
-          ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) := by
+        1148 * (#(ctx.A fc) : ℝ) * ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) := by
     rw [← Finset.expect_div, div_mul_cancel₀ _ hM_cap_pos.ne']
     dsimp only [H_pi]
     simp_rw [snapCubbyScore_hashFromRestr_eq hth hkey ctx fc tops, snapCubbyScore, Nat.cast_sum]
-    rw [Finset.expect_sum_comm Finset.univ (BallsToSlots.activeSet (ctx.opsFc fc)).attach]
+    rw [Finset.expect_sum_comm Finset.univ (ctx.A fc).attach]
     refine (Finset.sum_le_sum fun x _ => expect_snapCubby_bot_le hth hkey ctx.wg fc
-      (ctx.hcubby_fc fc) tops hg (BallsToSlots.activeSet (ctx.preOf fc x)) x.val
-      (ctx.hpre_spec fc x).1 (ctx.hpre_spec fc x).2 (ctx.hU_sub_x fc x)).trans_eq ?_
+      (ctx.hcubby_fc fc) tops hg (ctx.S fc x) x.val
+      (ctx.hS_spec fc x).1
+      (ctx.hS_spec fc x).2 (ctx.hU_sub_x fc x)).trans_eq ?_
     rw [Finset.sum_const, Finset.card_attach, nsmul_eq_mul, Nat.cast_max, Nat.cast_one]
     ring
   refine (Finset.sum_le_sum fun fc _ => hfc_exp fc).trans ?_
-  have hact_r : (∑ fc, (#(BallsToSlots.activeSet (ctx.opsFc fc)) : ℝ)) ≤ n_max := by
-    exact_mod_cast ctx.hact_le
-  rw [show (∑ fc, 1148 * (#(BallsToSlots.activeSet (ctx.opsFc fc)) : ℝ) *
+  have hact_r : (∑ fc, (#(ctx.A fc) : ℝ)) ≤ n_max := by
+    exact_mod_cast sum_card_le_nMax_of_le_cubbySize ctx.A ctx.hA_card
+  rw [show (∑ fc, 1148 * (#(ctx.A fc) : ℝ) *
         ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ)) =
-      1148 * (∑ fc, (#(BallsToSlots.activeSet (ctx.opsFc fc)) : ℝ)) *
+      1148 * (∑ fc, (#(ctx.A fc) : ℝ)) *
         ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) by
     simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul]]
   exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hact_r (by norm_num)) (by positivity)
@@ -1354,11 +1269,11 @@ private theorem snapCubby_dens_abs_le {c U k n_max : ℕ} (hth : kickThreshold c
     refine (Finset.sum_le_sum (g := fun _ => ((1 + cubbyExp n_max : ℕ) : ℝ)) fun x _ => by
       exact_mod_cast (cubbyKickParams k n_max).snapshotProbeBound_le _ _ x.val).trans ?_
     rw [Finset.sum_const, Finset.card_attach, nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_right
-      (by exact_mod_cast BallsToSlots.card_activeSet_le (ctx.hval_fc fc)) (by positivity)
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast ctx.hA_card fc) (by positivity)
   have hconc := dens_abs_sum_restrict_sub_expect_le (one_le_mConc c n_max)
-    (isKWiseIndependentHash_pi_sigma (isKWise_saltedBotEval hth ctx.wg.W_glob tops hg))
-    (conc_algebra_hk hth) Finset.univ (probeDomainFc ctx.wg)
+    (IsKWiseIndependentHash.pi_sigma (isKWise_saltedBotEval hth ctx.wg.W_glob tops hg))
+    (mConc_mul_scale_pow_le_kIndepKick hth (a := 3) (p := 12) (by decide) (by decide))
+    Finset.univ (probeDomainFc ctx.wg)
     (fun fc _ => card_probeDomainFc_le hth ctx.wg ctx.hU_card fc)
     (pairwise_disjoint_probeDomainFc hth ctx.wg ctx.hcubby_fc ctx.hU_disj)
     (fun fc ρ => (snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc ρ) : ℝ) / M_cap)
@@ -1517,20 +1432,13 @@ private theorem mkProbeWGlob_card_le {c U n_max : ℕ} (hth : kickThreshold c �
       FeistelQuotient.keyBits U)
     (s0 s1 : SingleKickSeed c U n_max)
     (U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U))
-    (hAllU : #(Finset.univ.biUnion U_fc) ≤ 4 * n_max) (j : Fin 23) :
+    (hAllU : #(Finset.univ.biUnion U_fc) ≤ 8 * n_max) (j : Fin 23) :
     #((mkProbeWGlob hth hkey s0 s1 U_fc).W_glob j) ≤ 8 * n_max := by
   dsimp only [mkProbeWGlob]
   split_ifs
-  · exact Finset.card_image_le.trans (hAllU.trans (by omega))
+  · exact Finset.card_image_le.trans hAllU
   · exact Finset.card_image_le.trans (wglob_card_nr_le hth)
-  · exact Finset.card_image_le.trans (hAllU.trans (by omega))
-
-private theorem validOpSeq_toList_insert {U : ℕ} (M : ℕ) {B : Finset (Fin U)} (hB : #B ≤ M) :
-    BallsToSlots.ValidOpSeq M (B.toList.map BallsToSlots.Op.insert) ∧
-      BallsToSlots.activeSet (B.toList.map BallsToSlots.Op.insert) = B := by
-  obtain ⟨hv, hact, _⟩ := BallsToSlots.KickTree.validOpSeq_map_insert (M := M)
-    (Finset.nodup_toList B) (by rw [Finset.length_toList]; exact hB)
-  exact ⟨hv, by rwa [Finset.toList_toFinset] at hact⟩
+  · exact Finset.card_image_le.trans hAllU
 
 private noncomputable def mkSnapOpsCtx {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
@@ -1544,17 +1452,10 @@ private noncomputable def mkSnapOpsCtx {c U n_max : ℕ} (hth : kickThreshold c 
       ∀ θ : KickSeedPrefix c U n_max 32,
         θ 0 = s0 → θ 1 = s1 →
         (encodeKey c U n_max θ u).fac = fc.1.val ∧
-          (encodeKey c U n_max θ u).cLocal = fc.2.val)
-    (hact_le : (∑ fc, #(A fc)) ≤ n_max) : SnapOpsCtx c U n_max s0 s1 :=
+          (encodeKey c U n_max θ u).cLocal = fc.2.val) :
+    SnapOpsCtx c U n_max s0 s1 :=
   open scoped Classical in
   let K := cubbySize n_max
-  let opsFc fc := (A fc).toList.map BallsToSlots.Op.insert
-  let hops fc := validOpSeq_toList_insert K (hA_card fc)
-  let xOf fc (y : BallsToSlots.activeSet (opsFc fc)) : A fc := ⟨y.val, (hops fc).2 ▸ y.property⟩
-  let preOf fc (y : BallsToSlots.activeSet (opsFc fc)) :=
-    (S fc (xOf fc y)).toList.map BallsToSlots.Op.insert
-  let hpre_act fc y : BallsToSlots.activeSet (preOf fc y) = S fc (xOf fc y) :=
-    (validOpSeq_toList_insert K (hS_spec fc (xOf fc y)).2.le).2
   let U_fc fc : Finset (Fin U) := (A fc).attach.biUnion fun x => insert x.val (S fc x)
   let wg := mkProbeWGlob hth hkey s0 s1 U_fc
   let θBase := overSeeds01 c U n_max s0 s1 (fun _ => s0)
@@ -1564,18 +1465,14 @@ private noncomputable def mkSnapOpsCtx {c U n_max : ℕ} (hth : kickThreshold c 
     obtain ⟨hf, hc⟩ := hcubby_u fc x u hux θBase rfl rfl
     exact ⟨(encodeKey_fac_eq_facOfSeed0 wg.hs5 θBase u).symm.trans hf,
       (encodeKey_cLocal_eq_cLoc01Seed hth wg.hs5 θBase u).symm.trans hc⟩
-  { opsFc := opsFc
-    preOf := preOf
+  { A := A
+    S := S
     U_fc := U_fc
     wg := wg
-    hval_fc := fun fc => (hops fc).1
-    hpre_spec := fun fc y => by
-      rw [hpre_act]
-      exact hS_spec fc _
-    hU_sub_x := fun fc y => by
-      rw [hpre_act]
-      exact Finset.subset_biUnion_of_mem (fun x : A fc => insert x.val (S fc x))
-        (Finset.mem_attach _ (xOf fc y))
+    hA_card := hA_card
+    hS_spec := hS_spec
+    hU_sub_x := fun fc x =>
+      Finset.subset_biUnion_of_mem (fun y : A fc => insert y.val (S fc y)) (Finset.mem_attach _ x)
     hU_card := fun fc => Finset.card_biUnion_le.trans ((Finset.sum_le_sum (g := fun _ => K)
       fun x _ => (Finset.card_insert_le _ _).trans (Nat.succ_le_of_lt (hS_spec fc x).2)).trans
       (by
@@ -1585,11 +1482,7 @@ private noncomputable def mkSnapOpsCtx {c U n_max : ℕ} (hth : kickThreshold c 
     hU_disj := fun f₁ _ f₂ _ hne => Finset.disjoint_left.mpr fun u hu₁ hu₂ => hne (by
       obtain ⟨hf₁, hc₁⟩ := hcubby_fc f₁ u hu₁
       obtain ⟨hf₂, hc₂⟩ := hcubby_fc f₂ u hu₂
-      exact Prod.ext (Fin.ext (hf₁.symm.trans hf₂)) (Fin.ext (hc₁.symm.trans hc₂)))
-    hact_le := by
-      dsimp only [opsFc]
-      simp_rw [fun fc => (hops fc).2]
-      exact hact_le }
+      exact Prod.ext (Fin.ext (hf₁.symm.trans hf₂)) (Fin.ext (hc₁.symm.trans hc₂))) }
 
 private theorem toOuterMeasure_overSeeds01_snapshotProbeSum_gt_le {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1605,10 +1498,9 @@ private theorem toOuterMeasure_overSeeds01_snapshotProbeSum_gt_le {c U k n_max :
         θ 0 = s0 → θ 1 = s1 →
         (encodeKey c U n_max θ u).fac = fc.1.val ∧
           (encodeKey c U n_max θ u).cLocal = fc.2.val)
-    (hact_le : (∑ fc, #(A fc)) ≤ n_max)
     (hballs_le :
       #(Finset.univ.biUnion fun fc => (A fc).attach.biUnion fun x => insert x.val (S fc x)) ≤
-        4 * n_max) :
+        8 * n_max) :
     (PMF.uniformOfFintype (Fin 23 → SingleKickSeed c U n_max)).toOuterMeasure
       {τ | 1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
         ∑ fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
@@ -1617,9 +1509,7 @@ private theorem toOuterMeasure_overSeeds01_snapshotProbeSum_gt_le {c U k n_max :
       23 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) +
         1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
   classical
-  let ctx := mkSnapOpsCtx hth hkey s0 s1 A S hA_card hS_spec hcubby_u hact_le
-  have hact_fc fc : BallsToSlots.activeSet (ctx.opsFc fc) = A fc :=
-    (validOpSeq_toList_insert (cubbySize n_max) (hA_card fc)).2
+  let ctx := mkSnapOpsCtx hth hkey s0 s1 A S hA_card hS_spec hcubby_u
   refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_cond_le (probeEquiv23 c U n_max)
     (fun tops => ∀ j : Fin 23, BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U)
       (SuccinctWhp.w0Whp U) (redBitsKick c n_max) (cTabKick c) (dTabKick c)
@@ -1630,44 +1520,14 @@ private theorem toOuterMeasure_overSeeds01_snapshotProbeSum_gt_le {c U k n_max :
     exact toOuterMeasure_not_goodGlob_le hth ctx.wg.W_glob
       (mkProbeWGlob_card_le hth hkey s0 s1 ctx.U_fc hballs_le)
   · intro tops hg
-    refine (MeasureTheory.measure_mono (t := {bots |
-        1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
-          ∑ fc, snapCubbyScore ctx fc (cubbyKickHash c U k n_max
-            (overSeeds01 c U n_max s0 s1 ((probeEquiv23 c U n_max).symm (tops, bots))))})
-      fun bots hlt => Set.mem_ofPred.mpr (lt_of_lt_of_le (Set.mem_ofPred.mp hlt)
-        (Finset.sum_le_sum fun fc _ => le_of_eq ?_))).trans
-      (toOuterMeasure_evSnap_fiber_le (k := k) hth hkey ctx tops hg)
-    refine Finset.sum_bij (fun x _ => (⟨x.val, (hact_fc fc).symm ▸ x.property⟩ :
-        BallsToSlots.activeSet (ctx.opsFc fc)))
-      (fun _ _ => Finset.mem_attach _ _)
-      (fun _ _ _ _ h => Subtype.ext (Subtype.mk.inj h))
-      (fun y _ => ⟨⟨y.val, hact_fc fc ▸ y.property⟩, Finset.mem_attach _ _, Subtype.ext rfl⟩)
-      (fun x _ => ?_)
-    have hpre : BallsToSlots.activeSet (ctx.preOf fc ⟨x.val, (hact_fc fc).symm ▸ x.property⟩) =
-        S fc x :=
-      (validOpSeq_toList_insert (cubbySize n_max) (hS_spec fc x).2.le).2
-    rw [hpre]
+    exact toOuterMeasure_evSnap_fiber_le (k := k) hth hkey ctx tops hg
 
 private def proj25Equiv (c U n_max : ℕ) : KickSeedPrefix c U n_max 25 ≃
     (SingleKickSeed c U n_max × SingleKickSeed c U n_max) ×
-      (Fin 23 → SingleKickSeed c U n_max) where
-  toFun g := ((g 0, g 1), fun j => g ⟨2 + j.val, by omega⟩)
-  invFun q i :=
-    if i.val = 0 then q.1.1
-    else if i.val = 1 then q.1.2
-    else q.2 ⟨i.val - 2, by omega⟩
-  left_inv g := funext fun ⟨v, hv⟩ => by
-    by_cases h0 : v = 0
-    · subst h0; rfl
-    · by_cases h1 : v = 1
-      · subst h1; simp only [h0, ↓reduceIte]; rfl
-      · simp only [h0, h1, ↓reduceIte]; exact congrArg g (Fin.ext (by dsimp only; omega))
-  right_inv := fun ⟨⟨_, _⟩, _⟩ => Prod.ext rfl (funext fun j => by
-    have hj := j.isLt
-    have h0 : 2 + j.val ≠ 0 := by omega
-    have h1 : 2 + j.val ≠ 1 := by omega
-    simp only [h0, h1, ↓reduceIte]
-    exact congrArg _ (Fin.ext (Nat.add_sub_cancel_left 2 j.val)))
+      (Fin 23 → SingleKickSeed c U n_max) :=
+  ((Equiv.arrowCongr (finSumFinEquiv (m := 2) (n := 23)).symm (Equiv.refl _)).trans
+    (Equiv.sumArrowEquivProdArrow _ _ _)).trans
+    (Equiv.prodCongr (finTwoArrowEquiv _) (Equiv.refl _))
 
 private theorem ennreal_24_div_256_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     (23 : ℝ≥0∞) / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) +
@@ -1735,11 +1595,10 @@ private theorem toOuterMeasure_snapshotProbeSum_gt_le_of_keyBits {c U k n_max : 
           θ 0 = s0 → θ 1 = s1 →
           (encodeKey c U n_max θ u).fac = fc.1.val ∧
             (encodeKey c U n_max θ u).cLocal = fc.2.val)
-    (hact_sum : ∀ s0 s1, (∑ fc, #(AOf s0 s1 fc)) ≤ n_max)
     (hballs_sum : ∀ s0 s1,
       #(Finset.univ.biUnion fun fc =>
           (AOf s0 s1 fc).attach.biUnion fun x => insert x.val (SOf s0 s1 fc x)) ≤
-        4 * n_max) :
+        8 * n_max) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ : KickSeedPrefix c U n_max 32 |
         1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
@@ -1778,7 +1637,7 @@ private theorem toOuterMeasure_snapshotProbeSum_gt_le_of_keyBits {c U k n_max : 
     (by rw [zero_add]; exact ennreal_24_div_256_le hth)
   rintro ⟨s0, s1⟩ _
   exact toOuterMeasure_overSeeds01_snapshotProbeSum_gt_le hth hkey s0 s1 (AOf s0 s1) (SOf s0 s1)
-    (hA_card s0 s1) (hS_spec s0 s1) (hcubby s0 s1) (hact_sum s0 s1) (hballs_sum s0 s1)
+    (hA_card s0 s1) (hS_spec s0 s1) (hcubby s0 s1) (hballs_sum s0 s1)
 
 private theorem universe_mul_slot_le_nMax_of_lt_keyBits {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1856,10 +1715,10 @@ private theorem snapshotProbeSum_le_of_lt_keyBits {c U k n_max : ℕ}
 /-- **Cross-cubby `snapshotProbeBound` sum concentration**:
 for any `(Seed 0, Seed 1)`-determined active sets `AOf s0 s1 fc : Finset (Fin U)` and per-key
 insertion-time active-set upper bounds `SOf s0 s1 fc : AOf s0 s1 fc → Finset (Fin U)` such that
-`#(AOf s0 s1 fc) ≤ cubbySize n_max`, `∑ fc, #(AOf s0 s1 fc) ≤ n_max`,
-`x.val ∉ SOf s0 s1 fc x`, `#(SOf s0 s1 fc x) < cubbySize n_max`, every key in `AOf s0 s1 fc` or
-`SOf s0 s1 fc x` maps to cubby `fc` under `(s0, s1)`, and the global union across `fc` has size
-`≤ 4 * n_max`, the sum of `snapshotProbeBound` across all `fc` and `x ∈ AOf s0 s1 fc` is at most
+`#(AOf s0 s1 fc) ≤ cubbySize n_max`, `x.val ∉ SOf s0 s1 fc x`,
+`#(SOf s0 s1 fc x) < cubbySize n_max`, every key in `AOf s0 s1 fc` or `SOf s0 s1 fc x` maps to
+cubby `fc` under `(s0, s1)`, and the global union across `fc` has size `≤ 8 * n_max`, the sum of
+`snapshotProbeBound` across all `fc` and `x ∈ AOf s0 s1 fc` is at most
 `1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1` outside probability
 `1 / (16 * n_max ^ (SuccinctWhp.cEff c + 3))`. -/
 theorem toOuterMeasure_snapshotProbeSum_gt_le {c U k n_max : ℕ}
@@ -1876,11 +1735,10 @@ theorem toOuterMeasure_snapshotProbeSum_gt_le {c U k n_max : ℕ}
           θ 0 = s0 → θ 1 = s1 →
           (encodeKey c U n_max θ u).fac = fc.1.val ∧
             (encodeKey c U n_max θ u).cLocal = fc.2.val)
-    (hact_sum : ∀ s0 s1, (∑ fc, #(AOf s0 s1 fc)) ≤ n_max)
     (hballs_sum : ∀ s0 s1,
       #(Finset.univ.biUnion fun fc =>
           (AOf s0 s1 fc).attach.biUnion fun x => insert x.val (SOf s0 s1 fc x)) ≤
-        4 * n_max) :
+        8 * n_max) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ : KickSeedPrefix c U n_max 32 |
         1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
@@ -1892,7 +1750,7 @@ theorem toOuterMeasure_snapshotProbeSum_gt_le {c U k n_max : ℕ}
   by_cases hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
       FeistelQuotient.keyBits U
   · exact toOuterMeasure_snapshotProbeSum_gt_le_of_keyBits hth hkey AOf SOf hA_card hS_spec hcubby
-      hact_sum hballs_sum
+      hballs_sum
   · have hlt := not_le.mp hkey
     have hemp : {θ : KickSeedPrefix c U n_max 32 |
         1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
@@ -1904,32 +1762,13 @@ theorem toOuterMeasure_snapshotProbeSum_gt_le {c U k n_max : ℕ}
     rw [hemp, MeasureTheory.measure_empty]
     exact zero_le
 
-private theorem slotBinExpSum_run_le_snapshot {α : Type*} [DecidableEq α]
-    (P : BallsToSlots.KickTree.Params) (h : α → Fin (2 ^ P.hashBits))
-    {ops : List (BallsToSlots.Op α)} (hval : BallsToSlots.ValidOpSeq P.slotCount ops) :
-    BallsToSlots.KickTree.slotBinExpSum P (P.run h ops) ≤
-      ∑ x ∈ (BallsToSlots.activeSet ops).attach,
-        P.snapshotProbeBound h
-          (BallsToSlots.activeSet
-            (BallsToSlots.exists_split_last_insert_of_mem_activeSet hval x.property).choose)
-          x.val := by
-  rw [BallsToSlots.KickTree.slotBinExpSum_eq_sum_present, P.present_run h hval,
-    ← Finset.sum_attach (BallsToSlots.activeSet ops)]
-  refine Finset.sum_le_sum fun x _ => ?_
-  obtain ⟨suf, heq, hpre, hx_pre, hlt_pre, hsuf⟩ :=
-    (BallsToSlots.exists_split_last_insert_of_mem_activeSet hval x.property).choose_spec
-  rw [P.assignedDepth_run_of_split h heq hpre hx_pre hlt_pre hsuf]
-  exact BallsToSlots.KickTree.one_add_binExp_le_snapshotProbeBound
-    (BallsToSlots.KickTree.Params.ValidState.run P h _) (P.present_run h hpre)
-    Finset.Subset.rfl x.val
-
 /-- **Cross-cubby `SlotMeta` bin-exponent sum concentration**:
 for any family of cubby operation histories `opsOf s0 s1 fc` depending ONLY on `(Seed 0, Seed 1)`
 such that every `opsOf s0 s1 fc` is a valid `cubbySize n_max`-slot operation sequence whose balls
-all map to cubby `fc` under `(s0, s1)`, `∑ fc, #(activeSet (opsOf s0 s1 fc)) ≤ n_max`, and
-`∑ fc, #(opsBalls (opsOf s0 s1 fc)) ≤ 4 * n_max`, the total `BallsToSlots.KickTree.slotBinExpSum`
-across all `numBucketsWhp n_max * cubbiesPerFac n_max` cubbies is at most
-`1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1` outside probability
+all map to cubby `fc` under `(s0, s1)` and the union of surviving keys and their insertion-time
+`epochPreSet ∅` snapshots has size at most `8 * n_max`, the total
+`BallsToSlots.KickTree.slotBinExpSum` across all `numBucketsWhp n_max * cubbiesPerFac n_max` cubbies
+is at most `1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1` outside probability
 `1 / (16 * n_max ^ (SuccinctWhp.cEff c + 3))`. -/
 theorem toOuterMeasure_cubbyBinExpSum_gt_le {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1942,10 +1781,11 @@ theorem toOuterMeasure_cubbyBinExpSum_gt_le {c U k n_max : ℕ}
         θ 0 = s0 → θ 1 = s1 →
         (encodeKey c U n_max θ u).fac = fc.1.val ∧
           (encodeKey c U n_max θ u).cLocal = fc.2.val)
-    (hact_sum : ∀ s0 s1,
-      (∑ fc, #(BallsToSlots.activeSet (opsOf s0 s1 fc))) ≤ n_max)
-    (hballs_sum : ∀ s0 s1,
-      (∑ fc, #(BallsToSlots.opsBalls (opsOf s0 s1 fc))) ≤ 4 * n_max) :
+    (hsnap_sum : ∀ s0 s1,
+      #(Finset.univ.biUnion fun fc =>
+          (BallsToSlots.activeSet (opsOf s0 s1 fc)).biUnion fun x =>
+            insert x (BallsToSlots.KickTree.epochPreSet ∅ (opsOf s0 s1 fc) x)) ≤
+        8 * n_max) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ : KickSeedPrefix c U n_max 32 |
         1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
@@ -1958,32 +1798,33 @@ theorem toOuterMeasure_cubbyBinExpSum_gt_le {c U k n_max : ℕ}
   classical
   let AOf s0 s1 fc := BallsToSlots.activeSet (opsOf s0 s1 fc)
   let SOf s0 s1 fc (x : AOf s0 s1 fc) : Finset (Fin U) :=
-    BallsToSlots.activeSet
-      (BallsToSlots.exists_split_last_insert_of_mem_activeSet (hval s0 s1 fc) x.property).choose
+    BallsToSlots.KickTree.epochPreSet ∅ (opsOf s0 s1 fc) x.val
+  have hsp s0 s1 fc := BallsToSlots.KickTree.slotBinExpSum_run_append_le
+    (cubbyKickParams k n_max) (fun _ => ⟨0, Nat.two_pow_pos _⟩) (A₀ := ∅)
+    (epochOps := opsOf s0 s1 fc) (by simp) (hval s0 s1 fc)
   have hsub_balls s0 s1 fc (x : AOf s0 s1 fc) :
       insert x.val (SOf s0 s1 fc x) ⊆ BallsToSlots.opsBalls (opsOf s0 s1 fc) := fun u hu => by
-    obtain ⟨_, heq, _, _, _, _⟩ :=
-      (BallsToSlots.exists_split_last_insert_of_mem_activeSet
-        (hval s0 s1 fc) x.property).choose_spec
-    rcases Finset.mem_insert.mp hu with rfl | hu_pre
+    rcases Finset.mem_insert.mp hu with rfl | hu_ep
     · exact BallsToSlots.activeSet_subset_opsBalls _ x.property
-    · rw [heq, BallsToSlots.opsBalls_append]
-      exact Finset.mem_union_left _ (BallsToSlots.activeSet_subset_opsBalls _ hu_pre)
+    · have hsub := (hsp s0 s1 fc).1 x.val x.property |>.2.2
+      rw [Finset.empty_union] at hsub
+      exact hsub hu_ep
   refine (MeasureTheory.OuterMeasure.mono _ fun θ hlt =>
-    lt_of_lt_of_le hlt (Finset.sum_le_sum fun fc _ =>
-      slotBinExpSum_run_le_snapshot (cubbyKickParams k n_max) _ (hval _ _ fc))).trans
-    (toOuterMeasure_snapshotProbeSum_gt_le hth AOf SOf
+    lt_of_lt_of_le hlt (Finset.sum_le_sum fun fc _ => by
+      have hrun := (BallsToSlots.KickTree.slotBinExpSum_run_append_le (cubbyKickParams k n_max)
+        (cubbyKickHash c U k n_max θ) (A₀ := ∅) (epochOps := opsOf (θ 0) (θ 1) fc)
+        (by simp) (hval _ _ fc)).2 [] List.nodup_nil List.toFinset_nil
+      change _ ≤ ∑ x ∈ AOf (θ 0) (θ 1) fc, _ at hrun
+      rwa [← Finset.sum_attach (AOf (θ 0) (θ 1) fc)] at hrun)).trans
+    (toOuterMeasure_snapshotProbeSum_gt_le (k := k) hth AOf SOf
       (fun s0 s1 fc => BallsToSlots.card_activeSet_le (hval s0 s1 fc))
-      (fun s0 s1 fc x => by
-        obtain ⟨_, _, _, hx_pre, hlt_pre, _⟩ :=
-          (BallsToSlots.exists_split_last_insert_of_mem_activeSet
-            (hval s0 s1 fc) x.property).choose_spec
-        exact ⟨hx_pre, hlt_pre⟩)
+      (fun s0 s1 fc x =>
+        ⟨(hsp s0 s1 fc).1 x.val x.property |>.1, (hsp s0 s1 fc).1 x.val x.property |>.2.1⟩)
       (fun s0 s1 fc x u hu => hcubby s0 s1 fc u (hsub_balls s0 s1 fc x hu))
-      hact_sum
-      (fun s0 s1 => Finset.card_biUnion_le.trans
-        ((Finset.sum_le_sum fun fc _ => Finset.card_le_card
-          (Finset.biUnion_subset.mpr fun x _ => hsub_balls s0 s1 fc x)).trans (hballs_sum s0 s1))))
+      fun s0 s1 => (Finset.card_le_card <| Finset.biUnion_subset.mpr fun fc _ =>
+        Finset.biUnion_subset.mpr fun x _ _ hu =>
+          Finset.mem_biUnion.mpr ⟨fc, Finset.mem_univ _,
+            Finset.mem_biUnion.mpr ⟨x.val, x.property, hu⟩⟩).trans (hsnap_sum s0 s1))
 
 /-- **Cross-cubby `SlotMeta` probe-complexity concentration** (immediate corollary of
 `toOuterMeasure_cubbyBinExpSum_gt_le` via
@@ -1999,10 +1840,11 @@ theorem toOuterMeasure_cubbyProbeSum_gt_le {c U k n_max : ℕ}
         θ 0 = s0 → θ 1 = s1 →
         (encodeKey c U n_max θ u).fac = fc.1.val ∧
           (encodeKey c U n_max θ u).cLocal = fc.2.val)
-    (hact_sum : ∀ s0 s1,
-      (∑ fc, #(BallsToSlots.activeSet (opsOf s0 s1 fc))) ≤ n_max)
-    (hballs_sum : ∀ s0 s1,
-      (∑ fc, #(BallsToSlots.opsBalls (opsOf s0 s1 fc))) ≤ 4 * n_max) :
+    (hsnap_sum : ∀ s0 s1,
+      #(Finset.univ.biUnion fun fc =>
+          (BallsToSlots.activeSet (opsOf s0 s1 fc)).biUnion fun x =>
+            insert x (BallsToSlots.KickTree.epochPreSet ∅ (opsOf s0 s1 fc) x)) ≤
+        8 * n_max) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ : KickSeedPrefix c U n_max 32 |
         1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
@@ -2016,7 +1858,7 @@ theorem toOuterMeasure_cubbyProbeSum_gt_le {c U k n_max : ℕ}
     lt_of_lt_of_le hlt (Finset.sum_le_sum fun _ _ =>
       BallsToSlots.KickTree.totalProbeComplexity_le_slotBinExpSum
         (BallsToSlots.KickTree.Params.ValidState.run (cubbyKickParams k n_max) _ _))).trans
-    (toOuterMeasure_cubbyBinExpSum_gt_le hth opsOf hval hcubby hact_sum hballs_sum)
+    (toOuterMeasure_cubbyBinExpSum_gt_le hth opsOf hval hcubby hsnap_sum)
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 
