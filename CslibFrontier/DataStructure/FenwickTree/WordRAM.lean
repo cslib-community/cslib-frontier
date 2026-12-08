@@ -701,7 +701,7 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
     rw [hy_ans, zero_add, htake_eq]
 
 private theorem impl_arguments_fit {w : ℕ} (hw : 0 < w) {s : List ℕ} (o : PrefixSums.Op ℕ)
-    (hv : (spec w).valid s o) (i : Fin 12) (_ : subroutineCode.input i = true) :
+    (hv : (spec w).valid s o) (i : Fin 12) :
     Fits w (encodeOp o i) := by
   cases o with
   | add pos δ =>
@@ -739,7 +739,7 @@ private theorem impl_incCur_eval {w : ℕ} {x : Data 12} (h1 : x.regs subroutine
   exact Data.put_of_fits hfit
 
 private theorem impl_span_exec {w b n : ℕ} (hfit_addr : Fits w (b + n)) {x : Data 12}
-    (_ : x.Bounded w) (hfr : x.regs subroutineCode.frontierReg = b)
+    (hfr : x.regs subroutineCode.frontierReg = b)
     (hpar : ∀ j : Fin 1, x.regs (subroutineCode.initParams j) = (![n] : Fin 1 → ℕ) j) :
     ∃ x₁, ExecWithin w subroutineCode.allocSpan x x₁ 2 ∧
       x₁.mem = x.mem ∧
@@ -791,14 +791,14 @@ def impl {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n)) :
     (argMatch := argMatch)
     (decode := decodeOp)
     (bounded := Rep.bounded)
-    (arguments_fit := fun o hv i hi => by exact impl_arguments_fit hw o hv i hi)
+    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hw o hv i)
     (encode_matches := fun o regs => by cases o <;> simp +decide [argMatch, encodeOp])
     (rep_supported := fun hreg hmem hbdd hr => by exact impl_rep_supported hreg hmem hbdd hr)
     (potential_supported := fun _ _ _ => rfl)
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j; decide)
     (incCur_eval := fun h1 hfit => by exact impl_incCur_eval h1 hfit)
-    (span_exec := fun hbdd hfr hpar => by exact impl_span_exec hfit_addr hbdd hfr hpar)
+    (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit_addr hfr hpar)
     (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
       exact impl_setup_exec hbdd₁ hb₁ hfr₁ hpar₁ hzero)
     (step_exec := fun o hr hv harg => by

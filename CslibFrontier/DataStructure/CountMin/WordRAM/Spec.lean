@@ -62,7 +62,7 @@ private theorem fits_of_lt_two_pow_w0 {w₀ w x : ℕ} (hw₀ : 0 < w₀) (hw : 
 private theorem impl_arguments_fit {w base d w₀ M : ℕ} [NeZero d] (hw₀ : 0 < w₀) (hM : M ≤ w₀)
     (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
     {s : SketchState d w₀ M} (o : CountMinOp) (hv : (spec w d w₀ M hM).valid s o)
-    (i : Fin rCM) (_ : subroutineCode.input i = true) : Fits w (encodeOp o i) := by
+    (i : Fin rCM) : Fits w (encodeOp o i) := by
   have h1 : Fits w 1 := hfit.of_le (by unfold sketchSpace; omega)
   cases o with
   | update x c =>
@@ -91,7 +91,7 @@ private theorem impl_incCur_eval {w : ℕ} {x : Data rCM} (h1 : x.regs subroutin
 
 private theorem impl_span_exec {w base d w₀ M : ℕ} [NeZero d]
     (hfit : Fits w (base + sketchSpace d M)) {x : Data rCM}
-    (_ : x.Bounded w) (hfr : x.regs subroutineCode.frontierReg = base)
+    (hfr : x.regs subroutineCode.frontierReg = base)
     (hpar : ∀ j : Fin 3, x.regs (subroutineCode.initParams j) = (![d, w₀, M] : Fin 3 → ℕ) j) :
     ∃ x₁, ExecWithin w subroutineCode.allocSpan x x₁ 8 ∧
       x₁.mem = x.mem ∧
@@ -142,14 +142,14 @@ def impl {w base d w₀ M : ℕ} [NeZero d]
     (argMatch := argMatch)
     (decode := decodeOp)
     (bounded := Rep.bounded)
-    (arguments_fit := fun o hv i hi => by exact impl_arguments_fit hw₀ hM hw hfit o hv i hi)
+    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hw₀ hM hw hfit o hv i)
     (encode_matches := fun o regs => by cases o <;> simp +decide [argMatch, encodeOp])
     (rep_supported := fun hreg hmem hbdd hr => hr.congr (hreg rBase rfl) hmem hbdd)
     (potential_supported := fun _ _ _ => rfl)
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j <;> decide)
     (incCur_eval := fun h1 hfit_inc => by exact impl_incCur_eval h1 hfit_inc)
-    (span_exec := fun hbdd hfr hpar => by exact impl_span_exec hfit hbdd hfr hpar)
+    (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit hfr hpar)
     (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
       exact impl_setup_exec hM hfit hbdd₁ hb₁ hfr₁ hpar₁ hzero)
     (step_exec := fun o hr hv harg => by

@@ -2526,14 +2526,7 @@ private theorem extendFlowToPhase1_balance_eq (inst : CostFlowInstance)
 
 private def extendFlowToPhase1 (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow) :
     (phase1Network inst).Flow where
-  toFun u v :=
-    if hu : u.val < inst.n then
-      if hv : v.val < inst.n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
-      else if inst.balance ⟨u.val, hu⟩ < 0 then (-inst.balance ⟨u.val, hu⟩).toNat else 0
-    else
-      if hv : v.val < inst.n then
-        if 0 < inst.balance ⟨v.val, hv⟩ then (inst.balance ⟨v.val, hv⟩).toNat else 0
-      else 0
+  toFun := extendFlowToPhase1Fn inst f
   le_cap := extendFlowToPhase1_le_cap inst f
   balance_eq := extendFlowToPhase1_balance_eq inst f
 
@@ -2601,11 +2594,11 @@ theorem CostFlowInstance.solve_eq_none_iff (inst : CostFlowInstance) :
         have he1 : ∀ v : Fin inst.n,
             (extendFlowToPhase1 inst f) r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ =
               M₁.cap r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ := fun v => by
-          simp [extendFlowToPhase1, M₁, phase1Network, r, v.isLt]
+          simp [extendFlowToPhase1, extendFlowToPhase1Fn, M₁, phase1Network, r, v.isLt]
         have he2 : ∀ v : Fin inst.n,
             (extendFlowToPhase1 inst f) ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ r =
               M₁.cap ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ r := fun v => by
-          simp [extendFlowToPhase1, M₁, phase1Network, r, v.isLt]
+          simp [extendFlowToPhase1, extendFlowToPhase1Fn, M₁, phase1Network, r, v.isLt]
         have hcap_art : ∀ v : Fin inst.n,
             (g r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ : ℤ) ≤
               (M₁.cap r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ : ℤ) ∧
@@ -8408,12 +8401,7 @@ private theorem extendMaxFlow_balance_eq {n : ℕ} (N : Network (Fin n)) (hst : 
 private def extendMaxFlow {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
     (f : N.Flow) (hnonneg : 0 ≤ f.value) :
     (ofMaxFlowInstance N).toCostNetwork.Flow where
-  toFun u v :=
-    if hu : u.val < n then
-      if hv : v.val < n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
-      else if u.val = N.t.val then f.value.toNat else 0
-    else
-      if v.val = N.s.val then f.value.toNat else 0
+  toFun := extendMaxFlowFn N f
   le_cap := extendMaxFlow_le_cap N hst f hnonneg
   balance_eq := extendMaxFlow_balance_eq N hst f hnonneg
 
@@ -8474,7 +8462,7 @@ theorem maxFlow_of_costScaling {n : ℕ} (N : Network (Fin n)) {w : ℕ}
           have hext_rs :
               (extendMaxFlow N hst h hnonneg).toFun ⟨n, Nat.lt_succ_self _⟩
                 ⟨N.s.val, Nat.lt_succ_of_lt N.s.isLt⟩ = h.value.toNat := by
-            simp [extendMaxFlow]
+            simp [extendMaxFlow, extendMaxFlowFn]
           have hcast : (h.value.toNat : ℤ) = h.value := Int.toNat_of_nonneg hnonneg
           dsimp only [r, s'] at hval_f
           have hcmp' : -(g.toFun ⟨n, Nat.lt_succ_self _⟩

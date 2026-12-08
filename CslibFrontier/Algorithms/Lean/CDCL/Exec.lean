@@ -937,11 +937,6 @@ private theorem analyzeGo_step_not_zero {T : ATrail} {p k : ℕ}
   absurd (hdec (T.entry (p + 1 + k)) (by rw [ATrail.seg_succ]; exact List.mem_cons_self))
     (by rw [ATrail.entry_of_rsn_zero hr]; simp)
 
-private theorem analyzeGo_step_seg {T : ATrail} {p k r : ℕ}
-    (hr : T.rsns.getD (p + 1 + k) 0 = r + 1) :
-    T.seg (p + 1) (k + 1) = .implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k := by
-  rw [ATrail.seg_succ, ATrail.entry_of_rsn_succ hr]
-
 private theorem analyzeGo_step_nodup_fresh {T : ATrail} {p k r : ℕ}
     (hnd : (Trail.vars (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k ++
       XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup) :
@@ -1079,7 +1074,7 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
     -- implication point
     let v := T.lits.getD (p + 1 + k) 0 / 2
     have hN : T.seg (p + 1) (k + 1) = .implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k := by
-      exact analyzeGo_step_seg hr
+      rw [ATrail.seg_succ, ATrail.entry_of_rsn_succ hr]
     have hA : Trail.lits (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
         [⟨T.lit p, true⟩]) ⊆ Trail.lits (T.level p) := hN ▸ hA
     have hcurA : cur.Agrees (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++

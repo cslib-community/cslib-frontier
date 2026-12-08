@@ -493,7 +493,7 @@ private theorem DirectionRuns.weightedSum_eq {p : Program signature n g} {B : �
   · simp [DirectionRuns.slope, hm, inputWeight_eq_zero_of_not_mem p hm]
 
 private theorem DirectionRuns.toBlockDecomposition_step (p : Program signature n g) {B : ℕ}
-    (R : DirectionRuns p B) (i : ℕ) (_ : i < B) :
+    (R : DirectionRuns p B) (i : ℕ) :
     BlockKind.Step (.oneDim (2 ^ R.size i - 1))
       (fun x gate => if R.run gate < i then p.eval interpretation x gate else false)
       (fun x gate => if R.run gate < i + 1 then p.eval interpretation x gate else false) := by
@@ -545,7 +545,7 @@ noncomputable def DirectionRuns.toBlockDecomposition (p : Program signature n g)
   history_zero x y := by
     funext gate
     simp
-  step i hi := by exact R.toBlockDecomposition_step p i hi
+  step i _ := by exact R.toBlockDecomposition_step p i
   output_history x := by
     congr 1
     funext gate

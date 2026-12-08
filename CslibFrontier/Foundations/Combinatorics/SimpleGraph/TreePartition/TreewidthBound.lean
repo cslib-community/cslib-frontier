@@ -1015,9 +1015,7 @@ private noncomputable def gluedTreePartition [Fintype V] {G : SimpleGraph V} {U 
       (Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c))) where
   tree := glueTrees (fun c => (Pc c).tree) rc
   isTree := glueTrees_isTree (fun c => (Pc c).tree) rc fun c => (Pc c).isTree
-  bag
-    | none => Finset.univ.filter fun v => v.val ∈ Br
-    | some ⟨c, i⟩ => ((Pc c).bag i).map (compVertsEmb c)
+  bag := gluedTreePartitionBag nc Pc
   exists_mem_bag := gluedTreePartition_exists_mem_bag nc Pc
   pairwise_disjoint := fun _ _ hab => gluedTreePartition_pairwise_disjoint nc Pc hab
   adj_or_eq := fun _ _ hadj a b hua hvb =>
@@ -1047,7 +1045,7 @@ private theorem glueComponentPartitions [Finite V] {G : SimpleGraph V} {U A Br :
     | none => (Finset.card_le_card_of_injOn Subtype.val
         (fun _ hx => (Finset.mem_filter.mp hx).2) Subtype.val_injective.injOn).trans hBr_card
     | some ⟨c, i⟩ => by
-        simpa only [Pnew, gluedTreePartition, Finset.card_map] using
+        simpa only [Pnew, gluedTreePartition, gluedTreePartitionBag, Finset.card_map] using
           ((Pc c).card_bag_le i).trans (hWc c)
   let e := Fintype.equivFin (Option (Σ c : Comp, Fin (nc c)))
   refine ⟨_, Pnew.reindex e, e none, (Pnew.width_reindex e).trans_le hwidth, fun v hvA => ?_⟩

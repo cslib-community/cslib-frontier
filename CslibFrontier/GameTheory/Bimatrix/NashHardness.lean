@@ -1158,40 +1158,20 @@ private theorem gzEquiv_right_inv (φ : CNF ℕ)
 private def gzEquiv (φ : CNF ℕ) :
     Fin (gilboaZemelCode φ).rows ≃
       GilboaZemelStrategy (paddedNumVars φ) (paddedCNFFin φ).length where
-  toFun i :=
-    let N := paddedNumVars φ
-    if h0 : i.val = 0 then .default
-    else if h1 : i.val < 1 + 2 * N then
-      .lit ⟨(i.val - 1) / 2, by omega⟩ (decide ((i.val - 1) % 2 = 0))
-    else if h2 : i.val < 1 + 3 * N then
-      .var ⟨i.val - (1 + 2 * N), by omega⟩
-    else
-      .cl ⟨i.val - (1 + 3 * N), by
-        have hi : i.val < 1 + 3 * N + (paddedCNF φ).length := gilboaZemelCode_rows φ ▸ i.isLt
-        rw [paddedCNFFin_length]
-        omega⟩
-  invFun s :=
-    let N := paddedNumVars φ
-    have hrows := gilboaZemelCode_rows φ
-    have hlen := paddedCNFFin_length φ
-    match s with
-    | .default => ⟨0, by rw [hrows]; omega⟩
-    | .lit v true => ⟨1 + 2 * v.val, by rw [hrows]; omega⟩
-    | .lit v false => ⟨1 + 2 * v.val + 1, by rw [hrows]; omega⟩
-    | .var v => ⟨1 + 2 * N + v.val, by rw [hrows]; omega⟩
-    | .cl c => ⟨1 + 3 * N + c.val, by rw [hrows, ← hlen]; omega⟩
+  toFun := gzEquivToFun φ
+  invFun := gzEquivInvFun φ
   left_inv := gzEquiv_left_inv φ
   right_inv := gzEquiv_right_inv φ
 
 private theorem gzEquiv_zero (φ : CNF ℕ) :
     gzEquiv φ ⟨0, by rw [gilboaZemelCode_rows]; omega⟩ = .default := by
-  simp [gzEquiv]
+  simp [gzEquiv, gzEquivToFun]
 
 private theorem gzEquiv_one (φ : CNF ℕ) :
     gzEquiv φ ⟨1, by rw [gilboaZemelCode_rows]; have := paddedNumVars_ge_three φ; omega⟩ =
       .lit ⟨0, by have := paddedNumVars_ge_three φ; omega⟩ true := by
   have h1 : 1 < 1 + 2 * paddedNumVars φ := by have := paddedNumVars_ge_three φ; omega
-  simp [gzEquiv, h1]
+  simp [gzEquiv, gzEquivToFun, h1]
 
 private theorem gilboaZemelCode_A_eq (φ : CNF ℕ) (i j : Fin (gilboaZemelCode φ).rows) :
     (gilboaZemelCode φ).toSymGame.A i j =
@@ -1207,7 +1187,7 @@ private theorem gilboaZemelCode_A_eq (φ : CNF ℕ) (i j : Fin (gilboaZemelCode 
     change (((gzMatA (paddedNumVars φ) (paddedCNF φ) _).getD i.val []).getD j.val 0 : ℝ) = _
     rw [gzMatA_getD hi hj]
   rw [hA_lhs]
-  dsimp only [gzEquiv, Equiv.coe_fn_mk, gzEntry]
+  dsimp only [gzEquiv, gzEquivToFun, Equiv.coe_fn_mk, gzEntry]
   by_cases hi0 : i.val = 0
   · simp [hi0]
   · simp only [hi0, ↓reduceIte, ↓reduceDIte]

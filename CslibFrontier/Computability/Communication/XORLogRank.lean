@@ -763,9 +763,6 @@ private theorem splitEquiv_sum_erase {κ : Type*} [Fintype κ] [DecidableEq κ] 
     (fun j hj => ⟨j.val, Finset.mem_erase.mpr ⟨j.property, (Finset.mem_filter.mp hj).2⟩, rfl⟩)
     (fun j hj => hfg j (Finset.mem_erase.mp hj).1)
 
-private theorem bool_add_cancel_right (a b : Bool) : a + b + b = a := by
-  cases a <;> cases b <;> rfl
-
 private theorem splitEquiv_left_inv {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
     (i₀ : κ) (hi₀ : i₀ ∈ S) (x : κ → Bool) :
     (fun i => if _ : i = i₀ then
@@ -777,7 +774,7 @@ private theorem splitEquiv_left_inv {κ : Type*} [Fintype κ] [DecidableEq κ] (
     simp only [↓reduceDIte]
     rw [parityOn_eq_sum, ← Finset.add_sum_erase S x hi₀,
       splitEquiv_sum_erase S i x (fun j => x j.val) (fun _ _ => rfl)]
-    exact bool_add_cancel_right _ _
+    rw [add_assoc, BooleanRing.add_self, add_zero]
   · simp [hi]
 
 private theorem splitEquiv_right_inv {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
@@ -794,7 +791,7 @@ private theorem splitEquiv_right_inv {κ : Type*} [Fintype κ] [DecidableEq κ] 
     rw [parityOn_eq_sum, ← Finset.add_sum_erase S _ hi₀]
     simp only [↓reduceDIte]
     rw [splitEquiv_sum_erase S i₀ _ y (fun _ hj => dite_eq_right hj)]
-    exact bool_add_cancel_right _ _
+    rw [add_assoc, BooleanRing.add_self, add_zero]
   · rename_i j
     simp [j.property]
 
