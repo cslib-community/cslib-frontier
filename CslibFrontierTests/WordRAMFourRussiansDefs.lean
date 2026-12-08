@@ -14,9 +14,8 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 /-!
 # Four-Russians BitOp Predicates and Concrete Witness Tests
 
-Covers prefix-sentinel arithmetic (`prefixIndex`), runtime input-width capping and
-out-of-domain faults in `extendBitOps` / `capBitOps`, and concrete non-trivial `BitOp`
-witnesses (`popcountBitOp`, `countZerosBitOp`, `superexp`).
+Covers runtime input-width capping and out-of-domain faults in `extendBitOps` / `capBitOps`,
+and concrete non-trivial `BitOp` evaluations (`popcountBitOp`, `countZerosBitOp`, `superexp`).
 -/
 
 set_option linter.privateModule false
@@ -27,11 +26,7 @@ open Cslib.WordRAM Cslib.WordRAM.FourRussians
 
 private def sampleBitOp : BitOp := fun k x => k + x.val % 2
 
-/-! ## Prefix indexing and runtime `capBitOps` fault semantics -/
-
-example : prefixIndex 0 0 = 1 := rfl
-example : prefixIndex 2 3 = 7 := rfl
-example : prefixIndex 2 3 ≠ prefixIndex 3 3 := by decide
+/-! ## Runtime `capBitOps` fault semantics and concrete `BitOp` checks -/
 
 example : (extendBitOps .standard ![sampleBitOp] (some 2)).interp 16 (.inr 0) ![3, 5] = none :=
   rfl
@@ -47,26 +42,11 @@ example : (capBitOps 1 (.op (.alu (.inr 0) 0 ![1, 2])) :
       ((Data.init []).set 1 2 |>.set 2 3) = none := by
   decide
 
-example (kMax q : ℕ) (ops : Fin q → BitOp) (nReg : ℕ)
-    (c : Code (extendBitOps .standard ops none) nReg)
-    (hreg : IsRegOnlyCode c) (hnw : ¬c.ReadsWidth) :
-    IsRegOnlyCode (capBitOps kMax c) ∧ ¬(capBitOps kMax c).ReadsWidth :=
-  ⟨(capBitOps_isRegOnly kMax c).mpr hreg, (capBitOps_not_readsWidth kMax c).mpr hnw⟩
-
-/-! ## Concrete `BitOp` witnesses (`popcountBitOp`, `countZerosBitOp`, `superexp`) -/
-
 example : popcountBitOp 0 ⟨0, by decide⟩ = 0 := by decide
 example : popcountBitOp 4 ⟨13, by decide⟩ = 3 := by decide
 example : countZerosBitOp 0 ⟨0, by decide⟩ = 0 := by decide
 example : countZerosBitOp 4 ⟨13, by decide⟩ = 1 := by decide
-
-example : LookupTableCompatible popcountBitOp := popcountBitOp_lookupTableCompatible
-example : LookupTableCompatible countZerosBitOp := countZerosBitOp_lookupTableCompatible
-example : NonAdaptiveFriendly popcountBitOp := popcountBitOp_nonAdaptiveFriendly
-example : LookupTableFriendly popcountBitOp := popcountBitOp_lookupTableFriendly
-
-example : countZerosBitOp 2 ⟨1, by decide⟩ ≠ countZerosBitOp 4 ⟨1, by decide⟩ ∧
-    ¬LookupTableCompatible (fun k _ => 2 ^ (k * k)) :=
-  ⟨countZerosBitOp_two_ne_four, superexp_not_lookupTableCompatible⟩
+example : countZerosBitOp 2 ⟨1, by decide⟩ = 1 := by decide
+example : countZerosBitOp 4 ⟨1, by decide⟩ = 3 := by decide
 
 end CslibFrontierTests.WordRAMFourRussiansDefs

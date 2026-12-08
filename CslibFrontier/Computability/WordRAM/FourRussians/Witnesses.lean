@@ -31,8 +31,12 @@ super-exponential non-compatible separation (`superexp_not_lookupTableCompatible
 
 * `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableCompatible`,
   `Cslib.WordRAM.FourRussians.popcountBitOp_nonAdaptiveFriendly`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableFriendly`: positive compatibility and
-  1-round parallel / adaptive reducibility certificates for `popcountBitOp`.
+  `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableFriendly`,
+  `Cslib.WordRAM.FourRussians.popcountBitOp_atCap_half`,
+  `Cslib.WordRAM.FourRussians.popcountBitOp_atSize_sqrt`,
+  `Cslib.WordRAM.FourRussians.popcountBitOp_atWordWidth_sqrt`: positive compatibility,
+  1-round parallel / adaptive reducibility certificates, and concrete envelopes for
+  `popcountBitOp`.
 * `Cslib.WordRAM.FourRussians.countZerosBitOp_lookupTableCompatible`,
   `Cslib.WordRAM.FourRussians.countZerosBitOp_two_ne_four`: explicit width `k`-dependence
   witnesses for `countZerosBitOp`.
@@ -113,13 +117,6 @@ private def popcountCode : Code .exact 7 :=
 private theorem popcountCode_not_readsWidth : ¬popcountCode.ReadsWidth := by
   simp [popcountCode, popcountBodyCode, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin]
 
-private theorem execWithin_exactBin {w r : ℕ} {f : BinOp} {d i j : Fin r} {x : Data r}
-    {v : ℕ} (hf : f.evalExact (x.regs i) (x.regs j) = some v) (hv : Fits w v) :
-    ExecWithin (B := .exact) w (.op (.exactBin f d i j)) x (x.set d v) 1 :=
-  ExecWithin.op (by
-    rw [Op.eval_exactBin, hf]
-    simp [Data.put, hv, Data.set])
-
 private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
     ∀ k x acc (d : Data 7), d.regs 0 = k → d.regs 1 = x → d.regs 2 = acc →
       d.regs 4 = 1 → d.regs 5 = 0 →
@@ -136,12 +133,9 @@ private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
   | succ m ih =>
     intro x acc d h0 h1 h2 h4 h5 hx hacc hk
     have hc : Cond.Holds (.lt 5 0) d := by simp [Cond.Holds, h0, h5]
-    have hf : ∀ v ≤ 1, Fits w v := fun v hv => (by omega : v < 2 ^ 4).trans_le
-      (Nat.pow_le_pow_right two_pos hw)
-    have hbit_lt : (x &&& 1) ≤ 1 := by
-      rw [Nat.and_one_is_mod]
-      omega
-    have hbit_fit : Fits w (x &&& 1) := hf _ hbit_lt
+    have hbit_fit : Fits w (x &&& 1) :=
+      (by rw [Nat.and_one_is_mod]; omega : (x &&& 1) < 2 ^ 4).trans_le
+        (Nat.pow_le_pow_right two_pos hw)
     have hsucc := popcount_mod_succ m x
     have hacc1_lt : acc + (x &&& 1) < 2 ^ w := by
       rw [hsucc] at hacc
@@ -149,28 +143,13 @@ private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
     have hshr_fit : Fits w (x >>> 1) := (Nat.div_le_self x 2).trans_lt
       (by simpa [Nat.shiftRight_eq_div_pow] using hx)
     have hm_fit : Fits w m := Nat.lt_of_succ_lt hk
-    let d₁ := d.set 3 (x &&& 1)
-    let d₂ := d₁.set 2 (acc + (x &&& 1))
-    let d₃ := d₂.set 1 (x >>> 1)
-    let d₄ := d₃.set 0 m
-    have hs1 : ExecWithin (B := .exact) w (.op (.exactBin .and 3 1 4)) d d₁ 1 :=
-      execWithin_exactBin (by simp [BinOp.evalExact, h1, h4]) hbit_fit
-    have hs2 : ExecWithin (B := .exact) w (.op (.exactBin .add 2 2 3)) d₁ d₂ 1 :=
-      execWithin_exactBin (by simp [BinOp.evalExact, d₁, Data.set, h2]) hacc1_lt
-    have hs3 : ExecWithin (B := .exact) w (.op (.exactBin .shiftRight 1 1 4)) d₂ d₃ 1 :=
-      execWithin_exactBin (by simp [BinOp.evalExact, d₂, d₁, Data.set, h1, h4]) hshr_fit
-    have hs4 : ExecWithin (B := .exact) w (.op (.exactBin .sub 0 0 4)) d₃ d₄ 1 :=
-      execWithin_exactBin (by simp [BinOp.evalExact, d₃, d₂, d₁, Data.set, h0, h4]) hm_fit
-    have hbody : ExecWithin w popcountBodyCode d d₄ 4 :=
-      hs1.seq (hs2.seq (hs3.seq hs4))
-    obtain ⟨y, hy, hy2, hy6⟩ := ih (x >>> 1) (acc + (x &&& 1)) d₄ (by simp [d₄, Data.set])
-      (by simp [d₄, d₃, Data.set]) (by simp [d₄, d₃, d₂, Data.set])
-      (by simp [d₄, d₃, d₂, d₁, Data.set, h4]) (by simp [d₄, d₃, d₂, d₁, Data.set, h5])
-      hshr_fit (by omega) hm_fit
-    refine ⟨y, (ExecWithin.loop_iter hc hbody hy).mono (by omega), ?_, ?_⟩
-    · rw [hy2, hsucc]
-      omega
-    · simpa [d₄, d₃, d₂, d₁, Data.set] using hy6
+    refine WP.exists_execWithin (WP.loop_iter hc ?_)
+    wram_exec [popcountBodyCode, h0, h1, h2, h4]
+    · refine Exists.elim
+        (ih (x >>> 1) (acc + (x &&& 1)) _ ?_ ?_ ?_ ?_ ?_ hshr_fit (by omega) hm_fit)
+        fun y ⟨hy, hy2, hy6⟩ =>
+          WP.of_execWithin hy ⟨by omega, by rw [hy2, hsucc]; omega, by simpa [Data.set] using hy6⟩
+      all_goals first | rfl | exact h4 | exact h5
 
 private theorem popcountCode_exec (k : ℕ) (x : Fin (2 ^ k)) :
     ∃ y, ExecWithin (4 * (k + 1)) popcountCode (.init [k, x.val]) y (6 * k + 9) ∧
@@ -184,40 +163,15 @@ private theorem popcountCode_exec (k : ℕ) (x : Fin (2 ^ k)) :
   have hx_lt : x.val < 2 ^ w := x.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
   have hm1 : (Data.init (r := 7) [k, x.val]).mem 1 = k := by simp [Data.init_mem_succ]
   have hm2 : (Data.init (r := 7) [k, x.val]).mem 2 = x.val := by simp [Data.init_mem_succ]
-  let d₁ := (Data.init (r := 7) [k, x.val]).set 4 1
-  let d₂ := d₁.set 0 k
-  let d₃ := d₂.set 3 2
-  let d₄ := d₃.set 1 x.val
-  let d₅ := d₄.set 6 k
-  let d₆ := d₅.set 2 0
-  let d₇ := d₆.set 5 0
-  have hl1 : ExecWithin (B := .exact) w (.op (.const 4 1)) (.init [k, x.val]) d₁ 1 :=
-    ExecWithin.const (B := .exact) h1_fit
-  have hl2 : ExecWithin (B := .exact) w (.op (.load 0 4)) d₁ d₂ 1 := by
-    simpa [d₂, d₁, Data.set, hm1] using
-      ExecWithin.load (B := .exact) (w := w) (d := 0) (a := 4) (x := d₁)
-  have hl3 : ExecWithin (B := .exact) w (.op (.const 3 2)) d₂ d₃ 1 :=
-    ExecWithin.const (B := .exact) h2_fit
-  have hl4 : ExecWithin (B := .exact) w (.op (.load 1 3)) d₃ d₄ 1 := by
-    simpa [d₄, d₃, d₂, d₁, Data.set, hm2] using
-      ExecWithin.load (B := .exact) (w := w) (d := 1) (a := 3) (x := d₃)
-  have hl5 : ExecWithin (B := .exact) w (.op (.copy 6 0)) d₄ d₅ 1 := by
-    simpa [d₅, d₄, d₃, d₂, Data.set] using
-      ExecWithin.copy (B := .exact) (w := w) (d := 6) (s := 0) (x := d₄)
-  have hl6 : ExecWithin (B := .exact) w (.op (.const 2 0)) d₅ d₆ 1 :=
-    ExecWithin.const (B := .exact) h0_fit
-  have hl7 : ExecWithin (B := .exact) w (.op (.const 5 0)) d₆ d₇ 1 :=
-    ExecWithin.const (B := .exact) h0_fit
   have hsum_lt : 0 + (x.val % 2 ^ k).bitIndices.length < 2 ^ w :=
     (Nat.zero_add _).symm ▸ (popcount_mod_le k x.val).trans_lt hk_lt
-  obtain ⟨y, hy, hy2, hy6⟩ := popcountLoop_exec hw4 k x.val 0 d₇
-    (by simp [d₇, d₆, d₅, d₄, d₃, d₂, Data.set]) (by simp [d₇, d₆, d₅, d₄, Data.set])
-    (by simp [d₇, d₆, Data.set]) (by simp [d₇, d₆, d₅, d₄, d₃, d₂, d₁, Data.set])
-    (by simp [d₇, Data.set]) hx_lt hsum_lt hk_lt
-  have hrun := hl1.seq (hl2.seq (hl3.seq (hl4.seq (hl5.seq (hl6.seq (hl7.seq hy))))))
-  refine ⟨y, hrun.mono (by omega), ?_, ?_⟩
-  · simpa [popcountBitOp, Nat.mod_eq_of_lt x.isLt, Nat.zero_add] using hy2
-  · simpa [d₇, d₆, d₅, Data.set] using hy6
+  refine WP.exists_execWithin ?_
+  wram_exec [popcountCode, hm1, hm2]
+  · refine Exists.elim
+      (popcountLoop_exec hw4 k x.val 0 _ rfl rfl rfl rfl rfl hx_lt hsum_lt hk_lt)
+      fun y ⟨hy, hy2, hy6⟩ => WP.of_execWithin hy
+        ⟨by omega, by simpa [popcountBitOp, Nat.mod_eq_of_lt x.isLt] using hy2,
+          by simpa [Data.set] using hy6⟩
 
 private theorem six_mul_add_ten_le_pow (k : ℕ) :
     6 * k + 10 ≤ 2 ^ (4 * (k + 1)) - 1 := by
@@ -241,7 +195,6 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
     simp [Code.ReadsWidth, Op.ReadsWidth, Op.exactBin] at h
   refine LookupTableCompatible.of_exact (c := 4) code 2 hnw ?_
   intro k x
-  obtain ⟨y, hy, hy2, hy6⟩ := popcountCode_exec k x
   have hle : popcountBitOp k x ≤ k := by
     rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
     exact popcount_mod_le k x.val
@@ -249,11 +202,12 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
     have hk_lt : k < 2 ^ (4 * (k + 1)) :=
       Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
     omega
-  have hop : ExecWithin (4 * (k + 1)) (.op (Op.exactBin .sub 2 6 2)) y
-      (y.set 2 (k - popcountBitOp k x)) 1 :=
-    execWithin_exactBin (by simp [BinOp.evalExact, hy6, hy2, hle]) hsub
-  refine ⟨y.set 2 (k - popcountBitOp k x), (hy.seq hop).mono (six_mul_add_ten_le_pow k), ?_⟩
-  simp [Data.set, countZerosBitOp, popcountBitOp]
+  obtain ⟨y, hy, hy2, hy6⟩ := popcountCode_exec k x
+  refine WP.exists_execWithin ?_
+  wram_exec
+  refine WP.of_execWithin hy ?_
+  wram_exec [hy6, hy2]
+  exact ⟨le_trans (by omega) (six_mul_add_ten_le_pow k), by simp [countZerosBitOp, popcountBitOp]⟩
 
 /-! ## `NonAdaptiveFriendly` and `LookupTableFriendly` for `popcountBitOp` -/
 
@@ -338,10 +292,6 @@ private theorem pcCombineAux_reg_nw (r : ℕ) :
     obtain ⟨h1, h2⟩ := pcCombineAux_reg_nw r t (Nat.le_of_lt ht)
     refine ⟨⟨h1, trivial⟩, fun h => by
       simp [pcCombineAux, Code.ReadsWidth, Op.ReadsWidth, Op.bin, h2] at h⟩
-
-private theorem fin_ne_of_val {n : ℕ} (a b : ℕ) (ha : a < n) (hb : b < n) (hne : a ≠ b) :
-    (⟨a, ha⟩ : Fin n) ≠ ⟨b, hb⟩ :=
-  fun h => hne (congrArg Fin.val h)
 
 private theorem pcPrefixChunks_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 2 ≤ r)
     (hw : max L (max r 2) ≤ w) :
@@ -490,13 +440,12 @@ private theorem pcSplitCode_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 1 ≤ r)
 
 private theorem popcount_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) :
     (Finset.range r).sum (fun j =>
-      if j < r - 1 then
-        (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+      if j < r - 1 then ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length
       else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r + L % r)).bitIndices.length) =
         popcountBitOp L x := by
   have hprefix : ∀ t ≤ r - 1,
       (Finset.range t).sum (fun j =>
-          (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length) +
+          ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length) +
         ((x.val / 2 ^ (t * (L / r))) % 2 ^ (L - t * (L / r))).bitIndices.length =
         (x.val % 2 ^ L).bitIndices.length := by
     intro t
@@ -522,9 +471,7 @@ private theorem popcount_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) 
       have hdiv : (x.val / 2 ^ (m * (L / r))) / 2 ^ (L / r) = x.val / 2 ^ ((m + 1) * (L / r)) := by
         rw [Nat.div_div_eq_div_mul, ← pow_add, show m * (L / r) + L / r = (m + 1) * (L / r) by ring]
       rw [hdiv] at hadd
-      have hmod2 : ((x.val / 2 ^ (m * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r) =
-          (x.val / 2 ^ (m * (L / r))) % 2 ^ (L / r) := Nat.mod_mod _ _
-      rw [Finset.sum_range_succ, Nat.add_assoc, hmod2, ← hadd]
+      rw [Finset.sum_range_succ, Nat.add_assoc, ← hadd]
       exact ih (Nat.le_of_lt hm)
   have hlast : L - (r - 1) * (L / r) = L / r + L % r := by
     refine Nat.sub_eq_of_eq_add ?_
@@ -534,17 +481,16 @@ private theorem popcount_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) 
   nth_rw 1 [← Nat.sub_add_cancel hr]
   rw [Finset.sum_range_succ, ← hlast]
   have hpre_sum : (Finset.range (r - 1)).sum (fun j =>
-      if j < r - 1 then
-        (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+      if j < r - 1 then ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length
       else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length) =
       (Finset.range (r - 1)).sum (fun j =>
-        (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length) :=
+        ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length) :=
     Finset.sum_congr rfl fun j hj => by
       split_ifs with hlt
       · rfl
       · exact absurd (Finset.mem_range.mp hj) hlt
   have htail_ite : (if r - 1 < r - 1
-      then (((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+      then ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r)).bitIndices.length
       else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length) =
       ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length := by
     split_ifs with hlt
@@ -568,8 +514,8 @@ private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f 
     have h0 : Fits w 0 := Nat.two_pow_pos _
     refine ⟨d.set ⟨2, by omega⟩ 0, ExecWithin.const (B := .standard) h0, by simp [Data.set],
       fun j => ?_⟩
-    have hne := fin_ne_of_val (n := 8 + 3 * r) (8 + 2 * r + j.val) 2
-      (by omega) (by omega) (by omega)
+    have hne : (⟨8 + 2 * r + j.val, by omega⟩ : Fin (8 + 3 * r)) ≠ ⟨2, by omega⟩ :=
+      Fin.ne_of_val_ne (by dsimp; omega)
     simp [Data.set, hne, hans j]
   | succ m ih =>
     intro ht hsum_le
@@ -600,8 +546,8 @@ private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f 
       rwa [hy2, hy_ans] at hex
     refine ⟨y₁.set ⟨2, by omega⟩ (sum_prev + f ⟨m, ht⟩), hy₁.seq hstep,
       by simp [Data.set, hsum_step], fun j => ?_⟩
-    have hne := fin_ne_of_val (n := 8 + 3 * r) (8 + 2 * r + j.val) 2
-      (by omega) (by omega) (by omega)
+    have hne : (⟨8 + 2 * r + j.val, by omega⟩ : Fin (8 + 3 * r)) ≠ ⟨2, by omega⟩ :=
+      Fin.ne_of_val_ne (by dsimp; omega)
     simp [Data.set, hne, hyans j]
 
 private theorem pcLastChunk_lt {r L x : ℕ} (hr : 1 ≤ r) (hx : x < 2 ^ L) :
@@ -619,7 +565,7 @@ private theorem pcLastChunk_lt {r L x : ℕ} (hr : 1 ≤ r) (hx : x < 2 ^ L) :
 
 private def pcChunk (L r : ℕ) (x : Fin (2 ^ L)) (j : Fin r) : ℕ :=
   if j.val < r - 1 then
-    (((x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+    ((x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)).bitIndices.length
   else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r + L % r)).bitIndices.length
 
 private theorem pcChunk_le (L r : ℕ) (hr : 1 ≤ r) (x : Fin (2 ^ L)) (j : Fin r) :
@@ -646,10 +592,12 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
   obtain ⟨hregC, hnwC⟩ := pcCombineAux_reg_nw r r le_rfl
   refine ⟨r, r - 1, 3 * r + 7, r + 1, max r 2, 8 + 3 * r, fun _ => 0,
     ⟨0, by omega⟩, ⟨1, by omega⟩, ⟨2, by omega⟩, qK, qX, qAns,
-    pcSplitCode r hr, pcCombineAux r r le_rfl, fin_ne_of_val 0 1 _ _ (by omega),
+    pcSplitCode r hr, pcCombineAux r r le_rfl, Fin.ne_of_val_ne (by dsimp; omega),
     fun j₁ j₂ h => Fin.ext (by simpa [qAns, Fin.ext_iff] using h),
-    fun j => ⟨fin_ne_of_val _ 0 _ _ (by omega), fin_ne_of_val _ 1 _ _ (by omega)⟩,
-    fun j₁ j₂ => ⟨fin_ne_of_val _ _ _ _ (by omega), fin_ne_of_val _ _ _ _ (by omega)⟩,
+    fun j => ⟨Fin.ne_of_val_ne (by dsimp [qAns]; omega),
+      Fin.ne_of_val_ne (by dsimp [qAns]; omega)⟩,
+    fun j₁ j₂ => ⟨Fin.ne_of_val_ne (by dsimp [qAns, qK]; omega),
+      Fin.ne_of_val_ne (by dsimp [qAns, qX]; omega)⟩,
     hregS, hnwS, hregC, hnwC, fun L w x d hw _ hL hX => ?_⟩
   have hw' : max L (max r 2) ≤ w := by simpa [one_mul] using hw
   obtain ⟨y₁, hy₁, hyL, hyX, hyK, hyXchunks⟩ := pcSplitCode_exec hr hw' hL hX
@@ -671,7 +619,10 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
         rw [hyK j, hyXchunks j]
         have := pcChunk_le L r hr x j
         dsimp only [pcChunk] at this
-        split_ifs at this ⊢ <;> exact this
+        split_ifs
+        · rw [Nat.mod_mod]
+          simpa [*] using this
+        · simpa [*] using this
       simpa [popcountBitOp, Nat.mod_eq_of_lt hlt] using hmod_le
     exact ⟨hcap, hlt, hfit.trans_lt (Nat.lt_two_pow_self.trans_le
       (Nat.pow_le_pow_right two_pos (by omega)))⟩
@@ -687,7 +638,7 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
     simp only [Matrix.cons_val_zero, popcountBitOp]
     rw [hyXchunks j, pcChunk]
     split_ifs
-    · rw [Nat.mod_mod]
+    · rfl
     · rw [Nat.mod_eq_of_lt (pcLastChunk_lt hr x.isLt)]
   have hpop_le : popcountBitOp L x ≤ L := by
     rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
@@ -700,6 +651,58 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
 `popcountBitOp_nonAdaptiveFriendly`. -/
 theorem popcountBitOp_lookupTableFriendly : LookupTableFriendly popcountBitOp :=
   popcountBitOp_nonAdaptiveFriendly.toLookupTableFriendly
+
+/-- Concrete `O(2 ^ (L / 2))`-space and build-work lookup-table envelope for `popcountBitOp` via
+`LookupTableFriendly.atCap`. -/
+theorem popcountBitOp_atCap_half :
+    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
+      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
+      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
+      (∀ i, CompatibleAt cMax (ops i)) ∧
+      ∀ L w k (x : Fin (2 ^ k)) (d : Data nReg),
+        k ≤ L → max (a * L) w₀ ≤ w → d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
+        let kMax := L / r + s
+        cMax * (kMax + 1) < w ∧
+        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤
+          (C : ℝ) * (2 : ℝ) ^ ((1 / 2 : ℝ) * L) ∧
+        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤
+          (C : ℝ) * (2 : ℝ) ^ ((1 / 2 : ℝ) * L) ∧
+        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = popcountBitOp k x :=
+  popcountBitOp_lookupTableFriendly.atCap (by norm_num)
+
+/-- Concrete `O(√n)` lookup-table envelope for `popcountBitOp` on `k ≤ 2 * Nat.log 2 n` via
+`LookupTableFriendly.atSize`. -/
+theorem popcountBitOp_atSize_sqrt :
+    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
+      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
+      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
+      (∀ i, CompatibleAt cMax (ops i)) ∧
+      ∀ n w k (x : Fin (2 ^ k)) (d : Data nReg),
+        1 ≤ n → k ≤ 2 * Nat.log 2 n → max (a * (2 * Nat.log 2 n)) w₀ ≤ w →
+        d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
+        let kMax := (2 * Nat.log 2 n) / r + s
+        cMax * (kMax + 1) < w ∧
+        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) ∧
+        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) ∧
+        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = popcountBitOp k x :=
+  popcountBitOp_lookupTableFriendly.atSize 2 (by norm_num : (0 : ℝ) < 1 / 2)
+
+/-- Concrete `O(√M)` word-width lookup-table envelope for `popcountBitOp` on `k ≤ L ≤ logWidth 1 M`
+via `LookupTableFriendly.atWordWidth`. -/
+theorem popcountBitOp_atWordWidth_sqrt :
+    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
+      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
+      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
+      (∀ i, CompatibleAt cMax (ops i)) ∧
+      ∀ M L w k (x : Fin (2 ^ k)) (d : Data nReg),
+        1 ≤ M → L ≤ logWidth 1 M → k ≤ L → max (a * L) w₀ ≤ w →
+        d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
+        let kMax := L / r + s
+        cMax * (kMax + 1) < w ∧
+        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (M : ℝ) ^ (1 / 2 : ℝ) ∧
+        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (M : ℝ) ^ (1 / 2 : ℝ) ∧
+        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = popcountBitOp k x :=
+  popcountBitOp_lookupTableFriendly.atWordWidth 1 (by norm_num : (0 : ℝ) < 1 / 2)
 
 /-! ## Non-vacuity separations -/
 

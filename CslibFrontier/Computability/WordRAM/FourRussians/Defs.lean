@@ -25,12 +25,8 @@ predicates or implicit `w = O(log n)` assumptions.
 ## Main definitions
 
 * `Cslib.WordRAM.FourRussians.BitOp`: width-indexed pure bit operation `(k : ℕ) → Fin (2 ^ k) → ℕ`.
-* `Cslib.WordRAM.FourRussians.prefixIndex`: zero-padding-free prefix-sentinel index `2 ^ k + x`.
-* `Cslib.WordRAM.FourRussians.extendBitOps`, `Cslib.WordRAM.FourRussians.capBitOps`,
-  `Cslib.WordRAM.FourRussians.baseHomExtendBitOps`,
-  `Cslib.WordRAM.FourRussians.cappedSimulatesExtend`,
-  `Cslib.WordRAM.FourRussians.cappedSimulatesCapped`: fixed-family `BitOp` basis extension and
-  runtime input-width cap morphisms/simulations.
+* `Cslib.WordRAM.FourRussians.extendBitOps`, `Cslib.WordRAM.FourRussians.capBitOps`: fixed-family
+  `BitOp` basis extension and runtime input-width cap morphism.
 * `Cslib.WordRAM.FourRussians.CompatibleAt`, `Cslib.WordRAM.FourRussians.LookupTableCompatible`:
   `n`-free single-exponent compatibility predicate.
 * `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
@@ -39,8 +35,9 @@ predicates or implicit `w = O(log n)` assumptions.
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.prefixIndex_pos`, `Cslib.WordRAM.FourRussians.prefixIndex_lt`,
-  `Cslib.WordRAM.FourRussians.prefixIndex_injective`: bounds and injectivity of `prefixIndex`.
+* `Cslib.WordRAM.FourRussians.capBitOps_isRegOnly`,
+  `Cslib.WordRAM.FourRussians.capBitOps_not_readsWidth`: register-only and width-blindness
+  preservation for `capBitOps`.
 * `Cslib.WordRAM.FourRussians.lookupTableCompatible_iff_bounds`,
   `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_exact`,
   `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_polyTime`: equivalence and constructors for
@@ -67,52 +64,11 @@ namespace Cslib.WordRAM.FourRussians
 
 open Cslib.WordRAM
 
-/-! ## Width-indexed bit operations and prefix indexing -/
+/-! ## Width-indexed bit operations -/
 
 /-- Width-indexed bit operation taking an explicit bit width `k` and a `k`-bit argument
 `Fin (2 ^ k)` without implicit zero-padding. -/
 abbrev BitOp : Type := (k : ℕ) → Fin (2 ^ k) → ℕ
-
-/-- Prefix-sentinel index `2 ^ k + x` mapping `(k, x)` for `x < 2 ^ k` into `[1, 2 ^ (k + 1))`. -/
-@[expose] def prefixIndex (k x : ℕ) : ℕ := 2 ^ k + x
-
-/-- Every prefix index is positive (leaving index `0` unused as a sentinel). -/
-theorem prefixIndex_pos (k x : ℕ) : 0 < prefixIndex k x := by
-  unfold prefixIndex
-  positivity
-
-/-- For `k ≤ kMax` and `x < 2 ^ k`, `prefixIndex k x` lies strictly below `2 ^ (kMax + 1)`. -/
-theorem prefixIndex_lt {k x kMax : ℕ} (hk : k ≤ kMax) (hx : x < 2 ^ k) :
-    prefixIndex k x < 2 ^ (kMax + 1) := by
-  have h1 : prefixIndex k x < 2 ^ (k + 1) := by
-    unfold prefixIndex
-    rw [pow_succ']
-    omega
-  exact h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.add_le_add_right hk 1))
-
-/-- `prefixIndex` is injective on pairs `(k, x)` with `x < 2 ^ k`. -/
-theorem prefixIndex_injective {k₁ k₂ x₁ x₂ : ℕ} (h₁ : x₁ < 2 ^ k₁) (h₂ : x₂ < 2 ^ k₂)
-    (heq : prefixIndex k₁ x₁ = prefixIndex k₂ x₂) : k₁ = k₂ ∧ x₁ = x₂ := by
-  have hk : k₁ = k₂ := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hlt
-    · have ha : prefixIndex k₁ x₁ < 2 ^ (k₁ + 1) := by
-        unfold prefixIndex
-        rw [pow_succ']
-        omega
-      have hb : 2 ^ (k₁ + 1) ≤ prefixIndex k₂ x₂ :=
-        (Nat.pow_le_pow_right two_pos hlt).trans (Nat.le_add_right _ _)
-      omega
-    · have ha : prefixIndex k₂ x₂ < 2 ^ (k₂ + 1) := by
-        unfold prefixIndex
-        rw [pow_succ']
-        omega
-      have hb : 2 ^ (k₂ + 1) ≤ prefixIndex k₁ x₁ :=
-        (Nat.pow_le_pow_right two_pos hlt).trans (Nat.le_add_right _ _)
-      omega
-  subst hk
-  unfold prefixIndex at heq
-  exact ⟨rfl, by omega⟩
 
 /-! ## Extending bases with a fixed finite family of bit operations -/
 
@@ -142,37 +98,15 @@ capped to `k ≤ kMax` when `cap? = some kMax`. None of the added operations rea
     | inl g => exact B.interp_mono_of_not_readsWidth g hf hw h hv
     | inr _ => exact h
 
-/-- Inclusion homomorphism from `B` into `extendBitOps B ops cap?`. -/
-@[expose] def baseHomExtendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
+private def baseHomExtendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
     (cap? : Option ℕ := none) : B.Hom (extendBitOps B ops cap?) where
   toFun := Sum.inl
   arity_eq _ := rfl
   preserves _ _ _ := rfl
   readsWidth_of_map _ h := h
 
-/-- Simulation from a capped extension `extendBitOps B ops (some kMax)` into the uncapped
-extension `extendBitOps B ops none`. -/
-def cappedSimulatesExtend (B : Basis) {q : ℕ} (ops : Fin q → BitOp) (kMax : ℕ) :
-    (extendBitOps B ops (some kMax)).Simulates (extendBitOps B ops none) where
-  toFun := id
-  arity_eq _ := rfl
-  eval_some w f args {v} h := by
-    cases f with
-    | inl g => exact h
-    | inr i =>
-      dsimp only [extendBitOps] at args
-      change (if h : (decide (args 0 ≤ kMax) = true) ∧ args 1 < 2 ^ args 0 then
-        some (ops i (args 0) ⟨args 1, h.2⟩) else none) = some v at h
-      change (if h : (true = true) ∧ args 1 < 2 ^ args 0 then
-        some (ops i (args 0) ⟨args 1, h.2⟩) else none) = some v
-      split_ifs at h with c1
-      split_ifs with c2
-      · exact h
-      · exact absurd ⟨rfl, c1.2⟩ c2
-  readsWidth_of_map _ h := h
-
-/-- Simulation enlarging the input-width cap `k₁ ≤ k₂` in `extendBitOps`. -/
-def cappedSimulatesCapped (B : Basis) {q : ℕ} (ops : Fin q → BitOp) {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂) :
+private def cappedSimulatesCapped (B : Basis) {q : ℕ} (ops : Fin q → BitOp) {k₁ k₂ : ℕ}
+    (hk : k₁ ≤ k₂) :
     (extendBitOps B ops (some k₁)).Simulates (extendBitOps B ops (some k₂)) where
   toFun := id
   arity_eq _ := rfl
@@ -217,11 +151,6 @@ changing its instruction structure or size. -/
       | .load d a => .load d a
       | .store a s => .store a s) id) id
 
-/-- `capBitOps` preserves program size. -/
-theorem capBitOps_size {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
-    (c : Code (extendBitOps B ops none) r) : (capBitOps kMax c).size = c.size :=
-  Cslib.Program.Code.size_map _ _ _
-
 /-- `capBitOps` preserves register-only code. -/
 theorem capBitOps_isRegOnly {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
     (c : Code (extendBitOps B ops none) r) :
@@ -249,24 +178,6 @@ theorem capBitOps_not_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp}
     | branch _ _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
     | loop _ _ ih | loopUntil _ _ ih => exact ih
   exact not_congr hr
-
-/-- Mapping `capBitOps kMax c` along `cappedSimulatesExtend` recovers `c`. -/
-theorem capBitOps_mapSimulates {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
-    (c : Code (extendBitOps B ops none) r) :
-    (capBitOps kMax c).mapSimulates (cappedSimulatesExtend B ops kMax) = c := by
-  dsimp only [capBitOps, Code.mapSimulates]
-  have h1 : ∀ o : Op (extendBitOps B ops none) r ⊕ Fin r × Fin r,
-      Sum.map (Op.mapSimulates (cappedSimulatesExtend B ops kMax)) id
-        (Sum.map (fun
-          | .const d v => .const d v
-          | .copy d s => .copy d s
-          | .alu f d args => .alu f d args
-          | .load d a => .load d a
-          | .store a s => .store a s) id o) = o := by
-    rintro (o | _)
-    · cases o <;> rfl
-    · rfl
-  exact (code_map_comp_eq h1 c).trans (Cslib.Program.Code.map_id c)
 
 private theorem capBitOps_mapSimulates_capped {B : Basis} {q r : ℕ} {ops : Fin q → BitOp}
     {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂) (c : Code (extendBitOps B ops none) r) :
@@ -329,21 +240,18 @@ theorem LookupTableCompatible.output_lt {f : BitOp} (hf : LookupTableCompatible 
   let ⟨c, hc⟩ := hf
   ⟨c, hc, hc.output_lt⟩
 
-/-- Equivalence between `LookupTableCompatible` and decoupled output/time/width bounds `(a, c, d)`.
--/
+/-- Equivalence between `LookupTableCompatible` and decoupled time/width bounds `(c, d)`. -/
 theorem lookupTableCompatible_iff_bounds {f : BitOp} :
     LookupTableCompatible f ↔
-      ∃ (a c d r : ℕ) (p : Program .standard r), ¬p.ReadsWidth ∧
-        ∀ k (x : Fin (2 ^ k)), f k x < 2 ^ (a * (k + 1)) ∧
-          ∃ t ≤ 2 ^ (c * (k + 1)),
-            Executes (d * (k + 1)) p (.init [k, x.val]) (f k x) t := by
+      ∃ (c d r : ℕ) (p : Program .standard r), ¬p.ReadsWidth ∧
+        ∀ k (x : Fin (2 ^ k)), ∃ t ≤ 2 ^ (c * (k + 1)),
+          Executes (d * (k + 1)) p (.init [k, x.val]) (f k x) t := by
   constructor
-  · rintro ⟨c, hc, r, p, hnw, hrun⟩
-    exact ⟨c, c, c, r, p, hnw, fun k x =>
-      ⟨CompatibleAt.output_lt ⟨hc, r, p, hnw, hrun⟩ k x, hrun k x⟩⟩
-  · rintro ⟨_, c₀, d, r, p, hnw, hrun⟩
+  · rintro ⟨c, _, r, p, hnw, hrun⟩
+    exact ⟨c, c, r, p, hnw, hrun⟩
+  · rintro ⟨c₀, d, r, p, hnw, hrun⟩
     refine ⟨max 2 (max c₀ d), le_max_left _ _, r, p, hnw, fun k x => ?_⟩
-    obtain ⟨_, t, ht, hex⟩ := hrun k x
+    obtain ⟨t, ht, hex⟩ := hrun k x
     exact ⟨t, ht.trans (Nat.pow_le_pow_right two_pos
         (Nat.mul_le_mul_right _ (le_max_of_le_right (le_max_left _ _)))),
       hex.mono_width hnw
