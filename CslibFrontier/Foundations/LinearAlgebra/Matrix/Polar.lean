@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.UnitaryGroup
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Unitary extension and polar decomposition of matrices
@@ -75,12 +76,9 @@ theorem exists_unitary_extension {n ι : Type*} [Fintype n] [DecidableEq n] [Dec
 /-- Unitary diagonalization of a Hermitian matrix, with `Uᴴ` on the right. -/
 private theorem exists_unitary_eq_diagonal {n : Type*} [Fintype n] [DecidableEq n]
     {A : Matrix n n ℂ} (hA : A.IsHermitian) : ∃ U : Matrix n n ℂ, Uᴴ * U = 1 ∧ U * Uᴴ = 1 ∧
-      A = U * diagonal (fun k => (hA.eigenvalues k : ℂ)) * Uᴴ := by
-  refine ⟨hA.eigenvectorUnitary, ?_, ?_, ?_⟩
-  · rw [← star_eq_conjTranspose]; exact Unitary.coe_star_mul_self _
-  · rw [← star_eq_conjTranspose]; exact Unitary.coe_mul_star_self _
-  · conv_lhs => rw [hA.spectral_theorem]
-    simp [Unitary.conjStarAlgAut_apply, star_eq_conjTranspose, Function.comp_def]
+      A = U * diagonal (fun k => (hA.eigenvalues k : ℂ)) * Uᴴ :=
+  ⟨hA.eigenvectorUnitary, Unitary.coe_star_mul_self _, Unitary.coe_mul_star_self _,
+    hA.eq_mul_diagonal_conjTranspose⟩
 
 
 /-- In a right eigenbasis of the Gram matrix, the nonzero columns normalize to an

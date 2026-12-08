@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 public import CslibFrontier.Foundations.Quantum.POVM.Density
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
@@ -141,36 +142,16 @@ theorem traceNorm_isometry_conj [DecidableEq m] [DecidableEq p] {V : Matrix p m 
 /-- The trace norm of a Hermitian matrix is the sum of the absolute values of its eigenvalues. -/
 theorem IsHermitian.traceNorm_eq_sum_abs_eigenvalues [DecidableEq n] {H : Matrix n n ℂ}
     (hH : H.IsHermitian) : H.traceNorm = ∑ i : n, |hH.eigenvalues i| := by
-  let U := star hH.eigenvectorUnitary
-  let e := hH.eigenvalues
-  let D : Matrix n n ℂ := diagonal fun i => (e i : ℂ)
-  have hUD : Unitary.conjStarAlgAut ℂ _ U H = D := hH.conjStarAlgAut_star_eigenvectorUnitary
-  rw [← traceNorm_conjStarAlgAut U H, hUD]
   unfold traceNorm
-  let Aabs : Matrix n n ℂ := diagonal fun i => ((|e i| : ℝ) : ℂ)
-  have hAabs_psd : Aabs.PosSemidef := by
-    let R : Matrix n n ℂ := diagonal fun i => (Real.sqrt |e i| : ℂ)
-    have hR : Rᴴ * R = Aabs := by
-      unfold R Aabs
-      rw [diagonal_conjTranspose, diagonal_mul_diagonal]
-      congr 1
-      funext i
-      rw [Pi.star_apply, Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul,
-        Real.mul_self_sqrt (abs_nonneg _)]
-    exact hR ▸ posSemidef_conjTranspose_mul_self R
-  have hsqrt : CFC.sqrt (Dᴴ * D) = Aabs := by
-    apply CFC.sqrt_unique _ hAabs_psd.nonneg
-    unfold Aabs D
-    rw [diagonal_conjTranspose, diagonal_mul_diagonal, diagonal_mul_diagonal]
-    congr 1
-    funext i
-    rw [Pi.star_apply, Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul,
-      ← Complex.ofReal_mul, abs_mul_abs_self]
+  have hsq : Hᴴ * H = cfc (fun x : ℝ => x ^ 2) H := by
+    rw [hH.eq, ← sq, cfc_pow_id (R := ℝ) H 2 hH.isSelfAdjoint]
+  have hsqrt : CFC.sqrt (Hᴴ * H) = cfc (fun x : ℝ => |x|) H := by
+    rw [(posSemidef_conjTranspose_mul_self H).cfc_sqrt_eq_cfc, hsq,
+      ← cfc_comp Real.sqrt (fun x : ℝ => x ^ 2) H hH.isSelfAdjoint
+        Real.continuous_sqrt.continuousOn (continuous_pow 2).continuousOn]
+    exact cfc_congr fun x _ => Real.sqrt_sq_eq_abs x
   rw [hsqrt]
-  unfold Aabs
-  rw [trace_diagonal, Complex.re_sum]
-  simp only [Complex.ofReal_re]
-  rfl
+  exact hH.re_trace_cfc fun x => |x|
 
 end TraceNorm
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Mixed-state no-cloning under Kraus channels
@@ -171,28 +172,12 @@ end Extremal
 
 section KroneckerAndKraus
 
-private theorem posSemidef_kronecker {ι₁ ι₂ : Type*} [Finite ι₁] [Finite ι₂]
-    {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
-    (hA : A.PosSemidef) (hB : B.PosSemidef) : (A ⊗ₖ B).PosSemidef := by
-  classical
-  let _ := Fintype.ofFinite ι₁
-  let _ := Fintype.ofFinite ι₂
-  let R₁ := CFC.sqrt A
-  let R₂ := CFC.sqrt B
-  have hR₁ : R₁ᴴ = R₁ := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.eq
-  have hR₂ : R₂ᴴ = R₂ := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B)).isHermitian.eq
-  have hfac : (R₁ ⊗ₖ R₂)ᴴ * (R₁ ⊗ₖ R₂) = A ⊗ₖ B := by
-    rw [conjTranspose_kronecker, hR₁, hR₂, ← mul_kronecker_mul,
-      CFC.sqrt_mul_sqrt_self _ hA.nonneg, CFC.sqrt_mul_sqrt_self _ hB.nonneg]
-  exact hfac ▸ posSemidef_conjTranspose_mul_self (R₁ ⊗ₖ R₂)
-
 open Classical in
 private theorem sqrt_kronecker {ι₁ ι₂ : Type*} [Fintype ι₁] [Fintype ι₂]
     {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
     (hA : A.PosSemidef) (hB : B.PosSemidef) :
     CFC.sqrt (A ⊗ₖ B) = CFC.sqrt A ⊗ₖ CFC.sqrt B := by
-  apply CFC.sqrt_unique _ (posSemidef_kronecker
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A))
+  apply CFC.sqrt_unique _ ((Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).kronecker
     (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B))).nonneg
   rw [← mul_kronecker_mul, CFC.sqrt_mul_sqrt_self _ hA.nonneg,
     CFC.sqrt_mul_sqrt_self _ hB.nonneg]
@@ -205,11 +190,13 @@ private theorem traceNorm_kronecker_square {ι₁ ι₂ : Type*} [Fintype ι₁]
     rw [conjTranspose_kronecker, mul_kronecker_mul]
   rw [hAB, sqrt_kronecker (posSemidef_conjTranspose_mul_self A)
     (posSemidef_conjTranspose_mul_self B), trace_kronecker]
-  have h₁ := (Complex.nonneg_iff.mp
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))).trace_nonneg).2
-  have h₂ := (Complex.nonneg_iff.mp
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Bᴴ * B))).trace_nonneg).2
-  rw [Complex.mul_re, ← h₁, ← h₂, mul_zero, sub_zero]
+  have h₁ :=
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))).isHermitian.ofReal_re_trace
+  have h₂ :=
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Bᴴ * B))).isHermitian.ofReal_re_trace
+  rw [← h₁, ← h₂]
+  simp only [RCLike.re_to_complex, RCLike.ofReal_eq_complex_ofReal, ← Complex.ofReal_mul,
+    Complex.ofReal_re]
 
 /-- **Multiplicativity of root fidelity** under Kronecker products of positive semidefinite
 matrices. -/

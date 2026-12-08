@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Matrix.Order
@@ -219,29 +220,8 @@ private theorem cfc_quad_eq {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (a b c :
     rw [continuousOn_iff_continuous_domRestrict]
     fun_prop
   rw [cfc_add A (fun x : ℝ ↦ a + b * x) (fun x : ℝ ↦ c * x ^ 2) (hcont _) (hcont _),
-    cfc_const_add a (fun x : ℝ ↦ b * x) A (hcont _) hA.isSelfAdjoint,
-    Algebra.algebraMap_eq_smul_one, cfc_const_mul_id b A hA.isSelfAdjoint,
-    cfc_const_mul c (fun x : ℝ ↦ x ^ 2) A (hcont _),
+    hA.cfc_affine a b, cfc_const_mul c (fun x : ℝ ↦ x ^ 2) A (hcont _),
     cfc_pow_id (R := ℝ) A 2 hA.isSelfAdjoint, sq]
-
-omit [DecidableEq ι] in
-/-- A Hermitian complex matrix with `Tr(A ^ 2).re = 0` is zero (Frobenius norm identity). -/
-private theorem eq_zero_of_isHermitian_trace_mul_self_eq_zero {A : Matrix ι ι ℂ}
-    (hA : A.IsHermitian) (htr : (A * A).trace.re = 0) : A = 0 := by
-  have hfrob : (A * A).trace.re = ∑ u, ∑ w, Complex.normSq (A u w) := by
-    conv_lhs => rw [show A * A = Aᴴ * A by rw [hA.eq]]
-    simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, Matrix.conjTranspose_apply,
-      Complex.re_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun u _ ↦ Finset.sum_congr rfl fun w _ ↦ ?_
-    rw [Complex.star_def, ← Complex.normSq_eq_conj_mul_self, Complex.ofReal_re]
-  rw [hfrob] at htr
-  ext r c
-  have hle : Complex.normSq (A r c) ≤ ∑ u, ∑ w, Complex.normSq (A u w) :=
-    (Finset.single_le_sum (fun w _ ↦ Complex.normSq_nonneg _) (Finset.mem_univ c)).trans
-      (Finset.single_le_sum (fun u _ ↦ Finset.sum_nonneg fun w _ ↦ Complex.normSq_nonneg _)
-        (Finset.mem_univ r))
-  exact Complex.normSq_eq_zero.mp (le_antisymm (hle.trans_eq htr) (Complex.normSq_nonneg _))
 
 /-- Zero-variance degenerate case of Matrix Bernstein: if `∑_k E[X_k^2] ⪯ 0`, every supported
 summand vanishes, so the upper tail at any `t > 0` has probability `0`. -/
@@ -280,7 +260,7 @@ private theorem matrix_bernstein_tail_of_var_zero {m : ℕ} {α : Fin m → Type
           (fun k' _ ↦ Finset.sum_nonneg fun a' _ ↦ hterm_nn k' a') (Finset.mem_univ k))
     have htr_ka := (mul_eq_zero.mp (le_antisymm (hle.trans_eq hsum_tr) (hterm_nn k a))).resolve_left
       hpne
-    exact eq_zero_of_isHermitian_trace_mul_self_eq_zero (hX k a) htr_ka
+    exact (hX k a).eq_zero_of_re_trace_mul_self_eq_zero htr_ka
   rw [toOuterMeasure_toReal_eq_sum_ite]
   refine Finset.sum_eq_zero fun ω _ ↦ ?_
   by_cases hm : ∃ i : ι, t ≤ (isHermitian_finset_sum Finset.univ (fun k ↦ X k (ω k))

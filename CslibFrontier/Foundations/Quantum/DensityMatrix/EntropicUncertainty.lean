@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Foundations.Quantum.Naimark
@@ -98,12 +99,8 @@ private theorem trace_mul_eq_ofReal_re_of_isHermitian {ι : Type*} [Fintype ι]
 
 private theorem trace_eq_ofReal_re_of_isHermitian {ι : Type*} [Fintype ι]
     {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
-    A.trace = (A.trace.re : ℂ) := by
-  have hstar : star A.trace = A.trace := by
-    rw [← Matrix.trace_conjTranspose, hA.eq]
-  have him : (star A.trace).im = A.trace.im := congrArg Complex.im hstar
-  rw [Complex.star_def, Complex.conj_im] at him
-  exact Complex.ext rfl (by rw [Complex.ofReal_im]; linarith)
+    A.trace = (A.trace.re : ℂ) :=
+  hA.ofReal_re_trace.symm
 
 private theorem trace_mul_re_le_of_le {ι : Type*} [Fintype ι]
     {A B R : Matrix ι ι ℂ} (hAB : A ≤ B) (hR : R.PosSemidef) :

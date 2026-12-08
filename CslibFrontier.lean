@@ -4078,6 +4078,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Gates
 public import CslibFrontier.Computability.Complexity.Classes.QMA.NP
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PSPACE
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Tape
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 public import CslibFrontier.Foundations.Analysis.SublinearEnvelope
 public import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
