@@ -14,7 +14,7 @@ import CslibFrontier.Tactic.RealizeRand
 
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.WordRAMRealizeRandLoops
+namespace CslibFrontierTests.WordRAMRealizeRandCalls
 
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
@@ -81,4 +81,4 @@ example (h : RealizesRand .exact wideTail WordEncoding.encode WordEncoding.encod
       (fun _ _ => 1) := by
   realize [h]
 
-end CslibFrontierTests.WordRAMRealizeRandLoops
+end CslibFrontierTests.WordRAMRealizeRandCalls

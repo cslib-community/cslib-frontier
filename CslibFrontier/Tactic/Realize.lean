@@ -139,9 +139,8 @@ are tried in context order; the remaining rule selection follows the client synt
 searching for bounds. An unsupported form is reported with its subterm.
 
 `realize [certificate₁, …] using I₁, …` then proves the loop domains, in order, from
-invariants `Iᵢ j a s` indexed by the number of iterations done (`realize_using`): an `iterate`
-domain by `iterationSafe_of_invariant`, a `randIterate` reached-state domain by
-`forall_reached_of_inv`, leaving the invariant at the start and its preservation.
+invariants `Iᵢ j a s` indexed by the number of iterations done (`realize_using`). The rule
+`iterationSafe_of_invariant` leaves initialization and preservation obligations.
 
 `realize [certificate₁, …]` first adds the supplied proof terms as local facts in list order,
 then runs the same tactic. Existing local certificates retain priority. Scalar theorem parameters
@@ -2856,11 +2855,8 @@ macro_rules
     return script
 
 /-- `realize_using I₁, …` proves loop domains left by `realize` from invariants indexed by the
-number of iterations done: for each `Iᵢ` in turn, the first remaining goal that is the domain of
-a `randIterate` loop (`∀ j < n, ∀ b s', (b, s') ∈ (run (randIterate …) s).support → P b s'`) or
-of an `iterate` loop (`iterationSafe body safe w d n a s`) is reduced by
-`forall_reached_of_inv Iᵢ` (respectively `iterationSafe_of_invariant Iᵢ`) to the invariant at the
-start, its preservation by the body, and (for `randIterate`) the domain from the invariant. -/
+number of iterations done. Each `iterationSafe` goal is reduced to initialization and preservation
+by `iterationSafe_of_invariant`. -/
 scoped syntax "realize_using " term,+ : tactic
 
 open Lean Elab Tactic in
@@ -2882,11 +2878,6 @@ elab_rules : tactic
             if ex.isInterrupt then throw ex
             saved.restore
             return false
-        -- by name: `RandomLoop` is imported by the randomized entry, not here
-        let reached := mkIdent `Cslib.WordRAM.Realization.forall_reached_of_inv
-        if ← attempt (evalTactic (← `(tactic| refine $reached $inv _ ?_ ?_ ?_))) then
-          done := true
-          break
         if (← instantiateMVars (← g.getType)).isAppOf ``Cslib.WordRAM.Realization.iterationSafe then
           if ← attempt (evalTactic (← `(tactic|
               refine Cslib.WordRAM.Realization.iterationSafe_of_invariant $inv ?_ ?_))) then

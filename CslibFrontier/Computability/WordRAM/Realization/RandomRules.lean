@@ -19,11 +19,11 @@ that hold at every supported intermediate outcome. This module supplies the cano
 so that composed certificates need no invented bounds:
 
 * `RealizesRand.bindMax`: the continuation's budgets are maximized over the first client's
-  outcomes by `pathMax`, which unfolds by `simp` on every client form
+  outcomes by `pathMax`
   (`CslibFrontier.Computability.WordRAM.Realization.RandomCost`); only the continuation's domain
   remains quantified over the support.
-* `RealizesRand.bind_of_run`: a first client with one outcome, such as a lifted deterministic
-  client (`run_liftRight_eq`), passes its answer and memory in closed form.
+* `RealizesRand.bind_of_run`: a first client with one outcome passes its answer and memory
+  in closed form.
 * `RealizesRand.bind_coinWord`: after a coin `coinWord n` the continuation is required at every
   `i ≤ n`, and its budgets are maximized over `Finset.range (n + 1)`.
 
@@ -38,10 +38,6 @@ maximizes the two sequential parts separately.
 * `RealizesRand.bindMax`, `RealizesRand.bind_of_run`, `RealizesRand.bind_coinWord`:
   sequencing with canonical budgets.
 * `RealizesRand.coinWord₀`: a coin over a live word with constant time absorbed.
-* `run_liftRight_eq`, `run_pure_eq`, `mem_support_run_coinWord`,
-  `mem_support_run_coinWord_bind`, `mem_support_run_pure`: closed forms of runs and supports.
-
-The rules are original derived infrastructure over `RealizesRand`.
 -/
 
 public section
@@ -52,21 +48,8 @@ open Cslib.DataStructure
 
 variable {B : Basis} {ε δ α β : Type} {k l m : ℕ}
 
-/-- A lifted deterministic client has one outcome at every width: the interpreter's. -/
-theorem run_liftRight_eq (w : ℕ) (p : Memory.Prog α) (s : Memory.State) :
-    (Memory.spec w).toRandomized.withCoins.run (OracleComp.liftRight p) s =
-      PMF.pure ((Memory.spec 0).clientResult s p, (Memory.spec 0).clientState s p) := by
-  rw [RandomizedSpec.withCoins_run_liftRight, StateTransitionSpec.run_toRandomized]
-  unfold Cslib.DataStructure.eval
-  rw [clientResult_width, clientState_width]
-
-/-- A returned value has one outcome and leaves memory unchanged. -/
-theorem run_pure_eq (w : ℕ) (a : α) (s : Memory.State) :
-    (Memory.spec w).toRandomized.withCoins.run
-      (pure a : ProbOracleComp Memory.Op.Result α) s = PMF.pure (a, s) := rfl
-
 /-- A coin's outcomes are the words `i ≤ n`, with memory unchanged. -/
-theorem mem_support_run_coinWord {w n a : ℕ} {s s' : Memory.State} :
+private theorem mem_support_run_coinWord {w n a : ℕ} {s s' : Memory.State} :
     (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run (coinWord n) s).support ↔
       a ≤ n ∧ s' = s := by
   rw [coinWord, RandomizedSpec.run_map, RandomizedSpec.withCoins_run_sample,
@@ -77,25 +60,6 @@ theorem mem_support_run_coinWord {w n a : ℕ} {s s' : Memory.State} :
     exact ⟨Nat.lt_succ_iff.mp c.isLt, rfl⟩
   · rintro ⟨ha, rfl⟩
     exact ⟨⟨a, Nat.lt_succ_of_le ha⟩, by simp, rfl⟩
-
-/-- The outcomes after a coin are the continuation's outcomes at some word `i ≤ n`. -/
-theorem mem_support_run_coinWord_bind {w n : ℕ} {k : ℕ → ProbOracleComp Memory.Op.Result α}
-    {s s' : Memory.State} {b : α} :
-    (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run (coinWord n >>= k) s).support ↔
-      ∃ i ≤ n, (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run (k i) s).support := by
-  rw [RandomizedSpec.run_bind, PMF.mem_support_bind_iff]
-  constructor
-  · rintro ⟨⟨i, t⟩, hi, hm⟩
-    obtain ⟨hle, rfl⟩ := mem_support_run_coinWord.mp hi
-    exact ⟨i, hle, hm⟩
-  · rintro ⟨i, hi, hm⟩
-    exact ⟨(i, s), mem_support_run_coinWord.mpr ⟨hi, rfl⟩, hm⟩
-
-/-- The outcome of a returned value. -/
-theorem mem_support_run_pure {w : ℕ} {a b : α} {s s' : Memory.State} :
-    (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
-      (pure a : ProbOracleComp Memory.Op.Result α) s).support ↔ b = a ∧ s' = s := by
-  rw [run_pure_eq, PMF.mem_support_pure_iff, Prod.mk.injEq]
 
 namespace Realizes
 
@@ -212,9 +176,8 @@ theorem bindMax (hP : RealizesRand B p input answer safeP timeP callsP)
       le_pathMax (g := fun a => callsQ (_, a)) hm⟩⟩,
       le_rfl, le_rfl⟩
 
-/-- **Sequencing after a client with one outcome**, such as a lifted deterministic client
-(`run_liftRight_eq`) or a returned value: the continuation runs at its answer and memory, given
-in closed form. -/
+/-- **Sequencing after a client with one outcome.** The continuation runs at its answer and
+memory, given in closed form. -/
 theorem bind_of_run (hP : RealizesRand B p input answer safeP timeP callsP)
     (hQ : RealizesRand B q (appendWords input answer) output safeQ timeQ callsQ)
     (reply : δ → Memory.State → α) (next : δ → Memory.State → Memory.State)
