@@ -596,9 +596,8 @@ private lemma length_encList_encWorkOp (ops : List WorkOp) :
   induction ops with
   | nil => rfl
   | cons op ops ih =>
-    simp only [encList_cons, List.length_append, length_delimit, List.length_cons, ih]
     have h6 : (encWorkOp op).length = 6 := encWorkOpFun_len op
-    omega
+    enc_len [ih]
 
 /-- Pure reference semantics for checking a sequence of `WorkOp`s on a single work tape. -/
 private def simWorkTape : List WorkOp → (ℤ → Option Bool) → ℤ → Bool
@@ -986,9 +985,8 @@ private lemma length_encList_encInOp (ops : List InOp) :
   induction ops with
   | nil => rfl
   | cons op ops ih =>
-    simp only [encList_cons, List.length_append, length_delimit, List.length_cons, ih]
     have h4 : (encInOp op).length = 4 := encInOpFun_len op
-    omega
+    enc_len [ih]
 
 /-- Pure reference semantics for checking `InOp`s on binary input `raw`. -/
 private def simInTape (raw : List Bool) : List InOp → ℕ → Bool
@@ -2538,12 +2536,7 @@ private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card Outp
       omega
   have htr_len : (encFinite OutputSummary s.track).length < C_tr :=
     (length_encFinite_lt s.track).trans (by rw [hC_tr]; omega)
-  have hlen_s : (encCtrlState s).length =
-      2 * (eDesc q.1.desc).length + 1 + (2 * (eSym s.state).length + 1 +
-        (2 * (encFinite OutputSummary s.track).length + 1 + 1)) := by
-    simp only [encCtrlState_apply, encCtrlStateFields, length_encProd, hd,
-      encBool_apply, List.length_singleton]
-  omega
+  enc_len [encCtrlState_apply, encCtrlStateFields, hd] at hst_len ⊢
 
 private lemma checkCtrl_inO :
     ∃ d₁ : ℕ, ComputableInO (fun p : Desc × List (List Bool) => checkCtrl p.1 p.2)
@@ -2562,8 +2555,7 @@ private lemma checkCtrl_inO :
     (fun q j hj => by
       have h1 : q.2[j].length ≤ listMax List.length q.2 :=
         le_listMax (f := List.length) (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]
-      omega)
+      enc_len [lMax])
   let mkInit (p : Desc × List (List Bool)) : CtrlState × List (List Bool) :=
     (⟨p.1, some p.1.q₀, .empty, true⟩, p.2)
   have hinit : ComputableInO mkInit (encProd eDesc (encList encBits))
@@ -2718,8 +2710,7 @@ private lemma checkInTape_inO :
     (fun q j hj => by
       have h1 : q.2[j].length ≤ listMax List.length q.2 :=
         le_listMax (f := List.length) (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]
-      omega)
+      enc_len [lMax])
     ⟨9, fun q => by
       dsimp only
       rw [length_encList_encInOp, List.length_map]
@@ -2826,8 +2817,7 @@ private lemma checkWorkTapeAt_inO :
     (fun q j hj => by
       have h1 : q.2[j].length ≤ listMax List.length q.2 :=
         le_listMax (f := List.length) (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]
-      omega)
+      enc_len [lMax])
     ⟨13, fun q => by
       dsimp only
       rw [length_encList_encWorkOp, List.length_map]

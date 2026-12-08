@@ -691,9 +691,7 @@ private theorem length_encBTTState_le {k N : ℕ} {st : BTTState} (h : StateBoun
         2 * (encProd encUnary encBool p).length + 1 ≤ 2 * (2 * N + 3) + 1 := by
       intro p hp
       have hpN := hass p hp
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      have hb : (encBool p.2).length = 1 := by cases p.2 <;> rfl
-      omega
+      enc_len
     exact (List.sum_le_sum hpbound).trans (by
       simp only [List.map_const', List.sum_replicate, smul_eq_mul]
       exact Nat.mul_le_mul_right _ haleN)
@@ -1411,9 +1409,7 @@ private theorem computableInPolyTime_bttEnumList :
   ComputableInPolyTime.bitsEnumList_of_polyBounded computableInPolyTime_bttPayloadLen
     (PolyBounded.of_forall_le 1 1 fun p => by
       have h := two_pow_bttPayloadLen_le p
-      simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, one_mul,
-        pow_one]
-      omega)
+      enc_len [one_mul, pow_one])
 
 /-- Enumerated length-`L_eff` block of words sharing `w`'s decoded prefix. -/
 private def bttWords (p : List Bool × ℕ) : List (List Bool) :=

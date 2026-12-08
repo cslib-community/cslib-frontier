@@ -367,9 +367,7 @@ theorem exists_bounds (sys : WordTrapdoorPreimageSystem) :
     dsimp [psBound, inputBound, keyBound]; fun_prop, ?_, ?_, ?_⟩
   · intro n keys hkeys
     have hle := hk n keys hkeys
-    simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hle
-    dsimp only [keyBound]
-    exact ⟨by omega, by omega⟩
+    constructor <;> enc_len [keyBound] at hle ⊢
   · intro n keys hkeys p hp
     have hkl := hk n keys hkeys
     have hlen : (encProd encUnary encBits (n, keys.2)).length ≤ inputBound n := by
@@ -725,16 +723,13 @@ private theorem exists_preimageLengthBounds (sys : WordTrapdoorPreimageSystem) :
     by dsimp [samplePreBound, sampleIn, keyB]; fun_prop, ?_, ?_⟩
   · intro n keys hkeys y s hs_sup
     have hkl := hk n keys hkeys
-    simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkl
     have hinv := hi (n, keys.2, encBitString (sys.targetLen n) y) (some s) hs_sup
     have hylen : (encBitString (sys.targetLen n) y).length = sys.targetLen n := by
       simp [encBitString_apply]
     have hin : (encProd encUnary (encProd encBits encBits)
         (n, keys.2, encBitString (sys.targetLen n) y)).length ≤ invIn n := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
-        hylen, invIn, keyB]
       have htl := ht n
-      omega
+      enc_len [hylen, invIn, keyB] at hkl ⊢
     have hs_len : s.length ≤ (encSilentOption encBits (some s)).length := by simp
     exact hs_len.trans (hinv.trans (Nat.mul_le_mul_left ci
       (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) di)))
@@ -985,9 +980,7 @@ private theorem exists_savedWordReplay_outBound (sys : WordTrapdoorPreimageSyste
     enc_len [ROMSignature.encReplayInput, hcoins, inBound]
   have hle := (hout (n, pk, coins) State oracle s s' res hres).trans
     (Nat.mul_le_mul_left cOut (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) dOut))
-  simp only [length_encProd, encBits_apply] at hle
-  dsimp only [outBound]
-  omega
+  enc_len [outBound] at hle ⊢
 
 private theorem clipPreimageWord_map_val_eq (bound : ℕ) {xOpt : Option (List Bool)}
     (hx : ∀ s, xOpt = some s → s.length ≤ bound) :
@@ -1297,11 +1290,6 @@ private theorem negligible_inv_two_pow_targetLen_of_wordPreimageResistant
     rw [← ENNReal.coe_inj, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
     exact hsucc
   simpa only [heq] using hneg
-
-
-private theorem length_encList_cons_eq {α : Type} (enc : α ↪ List Bool) (a : α) (l : List α) :
-    (encList enc (a :: l)).length = (encList enc l).length + (2 * (enc a).length + 1) := by
-  enc_len
 
 private def filterGoodCache {Q V V' : Type} (parse : List Bool → Option Q) (g : V → V')
     (cache : List (List Bool × V)) : List (Q × V') :=

@@ -1565,9 +1565,7 @@ private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
     rw [encBits_apply, ← hbeq]; rfl
   have hwl :
       (encProd (loopStateEnc B r) encBits (s, bits)).length + 1 ≤ 2 * (L + w + prec + 1) := by
-    rw [length_encProd, encBits_apply]
-    dsimp only
-    omega
+    enc_len
   have hdrop : word.drop (delimit (loopStateEnc B r s)).length = bits := by
     rw [← hbeq]; exact List.drop_left
   rw [hword, hdrop]

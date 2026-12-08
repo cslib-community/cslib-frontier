@@ -669,9 +669,7 @@ private theorem simState_growth_raw (sb ob : ℕ → ℕ) (p : PPTParam 2) (q : 
   · have := length_encNat_le_of_lt_two_pow hh
     have := len_sim_sameOpen (s := s) (s' := { s with simCommit := some h })
       (dc := ob p.secParam + 1) (dr := 0) (de := 0) (dca := 0) rfl
-      (by simp only [hsc, encN, encSilentOption_none, encSilentOption_some, List.length_nil,
-        List.length_cons]
-          omega) le_rfl le_rfl le_rfl
+      (by enc_len [hsc, encN]) le_rfl le_rfl le_rfl
     rw [hr, hs]
     change (true :: false :: true :: false :: true :: encNat h).length ≤ _ ∧ _
     simp only [List.length_cons]

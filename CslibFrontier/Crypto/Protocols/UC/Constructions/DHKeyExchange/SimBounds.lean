@@ -178,14 +178,7 @@ theorem length_encDhSimState_of_rel {F : DecodablePrimeOrderGroupFamily}
       (encAuthSlot s0.auth.slot0).length + 2 * (max (B.shareCap p.replyBound) mw + 1) := hslot 0
   have hs1 : (encAuthSlot s.auth.slot1).length ≤
       (encAuthSlot s0.auth.slot1).length + 2 * (max (B.shareCap p.replyBound) mw + 1) := hslot 1
-  have hlen (st : DhSimState) : (encDhSimState st).length =
-      2 * (encSilentOption encDhExps st.exps).length + 1 +
-        (2 * (encNat st.auth.secParam).length + 1 +
-          (2 * (encAuthSlot st.auth.slot0).length + 1 + (encAuthSlot st.auth.slot1).length)) := by
-    simp only [encDhSimState_apply, encDhSimStateFields, encDuplexState_apply, encDuplexStateFields,
-      length_encProd]
-  rw [hlen s, hlen s0]
-  omega
+  enc_len [encDhSimState_apply, encDhSimStateFields, encDuplexState_apply, encDuplexStateFields]
 
 /-- Upper bound on the encoded optional slot message lengths of `s` under `DhSimRel`. -/
 theorem slotLen_le_of_rel {F : DecodablePrimeOrderGroupFamily}

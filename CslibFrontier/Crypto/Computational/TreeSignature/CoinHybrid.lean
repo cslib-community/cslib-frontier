@@ -757,11 +757,9 @@ private theorem isOraclePPTOn_chain :
     hsize.polyBounded ?_
   rintro a i ⟨path, key, certs⟩ hi ⟨hpath, hpk, hsk, hlen, hcerts⟩
   have hlist := length_encList_le (encProd encBits encBits) certs
-    (b := 2 * K a + 1 + B a) fun e he => by
-    obtain ⟨h1, h2⟩ := hcerts e he
-    enc_len [K, B]
+    (b := 2 * K a + 1 + B a) fun e he =>
+      match hcerts e he with | ⟨_, _⟩ => by enc_len [K, B]
   have hmul := Nat.mul_le_mul_right (2 * (2 * K a + 1 + B a) + 1) (hi.trans (Nat.sub_le _ _))
-  dsimp only at hpath hlen
   enc_len [encCertState_apply, hpath, hlen, K, B] at hpk hsk hlist hmul ⊢
 
 omit hkg hkb hsg hsb hdepth in
@@ -833,9 +831,8 @@ private theorem isOraclePPTOn_signO_aux :
       dsimp only at hsk hlen hcerts hσ'
       let K3 := 3 * savedCoinBudget ck dk cb db p.1
       have hlist := length_encList_le (encProd encBits encBits) certs
-        (b := 2 * K3 + 1 + sigBound cs ds cB dB K3 K3) fun e he => by
-        obtain ⟨h1, h2⟩ := hcerts e he
-        enc_len [K3]
+        (b := 2 * K3 + 1 + sigBound cs ds cB dB K3 K3) fun e he =>
+          match hcerts e he with | ⟨_, _⟩ => by enc_len [K3]
       have hmul := Nat.mul_le_mul_right (2 * (2 * K3 + 1 + sigBound cs ds cB dB K3 K3) + 1)
         (Nat.sub_le (depth p.1) 1)
       enc_len [encodeSignature, sigWordBound, hleafLen, hlen, K3] at hsk hlist hmul ⊢

@@ -878,9 +878,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
           B_acc x := by
       have h := length_encJetRows_streamGroupJetSumPrefix_le evalGroupProd
         (J := J x) (ℓ := ℓ x) (M_group := 2 ^ M_bits x) (ctx x) hj fun word hw j' _ u' _ =>
-          hM_le x (ctx x, (d x, word)) (by
-            simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hw]
-            omega) j' u'
+          hM_le x (ctx x, (d x, word)) (by enc_len [hw]) j' u'
       rwa [Nat.size_pow] at h
     have hw := BooleanFold.prefix_width (groupSumBody evalGroupProd) (d x) j
       (((J x, ℓ x), ctx x), zeroJet (J x, ℓ x).1 (J x, ℓ x).2)

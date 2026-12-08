@@ -526,8 +526,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_4 =>
     rintro ⟨d, x, t, b⟩ i - j -
     have := length_eSSt_le' d x b t i j
-    rw [length_encProd, encBool_apply, List.length_singleton]
-    dsimp only; omega
+    enc_len at this ⊢
   case refine_5 =>
     rintro ⟨d, x, t, b⟩ i -
     have h₁ := length_eSSt_le' d x b t i (inTr.events (eInS (d, x, t, b))).length

@@ -187,9 +187,7 @@ private theorem poly_slots (L : ℕ) :
     (encL := encList (encUGEdge L)) g.edges e he
   have hle : (encList (encUGEdge L) g.edges).length ≤ (encUGGraph L g).length := by
     change _ ≤ (encProd encUnary (encList (encUGEdge L)) (g.vertices, g.edges)).length
-    rw [length_encProd]
-    dsimp only
-    omega
+    enc_len
   have hend : e.src + 1 ≤ (encUGEdge L e).length ∧ e.dst + 1 ≤ (encUGEdge L e).length := by
     rw [show (encUGEdge L e).length =
         (encProd encUnary (encProd encUnary (encUGFn L)) (e.src, e.dst, e.constraint)).length

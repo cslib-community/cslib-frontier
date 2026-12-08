@@ -1027,8 +1027,8 @@ private theorem length_encProofQuery_le (pk ctx nf : List Bool)
         2 * cPrime.length + 2 * (encNat bal).length + 2 * r.length + 2 * (encNat ref).length +
         2 * sig.length + 2 * nfPrime.length + 2 * (encNat tPrime).length + rPrime.length + 21 := by
   enc_len [encProofQuery_apply, encProofStatement, encProofWitness, encOfEquiv_apply,
-    proofStatementEquivSum, proofWitnessEquivSum, Equiv.coe_fn_mk, length_encSum, Sum.elim_inr,
-    encSpendStmt_apply, encSpendWit_apply]
+    proofStatementEquivSum, proofWitnessEquivSum, Equiv.coe_fn_mk, encSpendStmt_apply,
+    encSpendWit_apply]
 
 /-- `spendAdmissible` is computable in polynomial time. -/
 @[fun_prop]
@@ -1282,7 +1282,7 @@ private theorem simStep_cPrime_stmt_pi_st_bounds
     exact hevalBound.trans (Nat.mul_le_mul_left ceval (Nat.pow_le_pow_left harg deval))
   have hstmt : (encProofStatement (.spend ⟨pk, ctx, nf, debit, cPrime⟩)).length ≤ qMax := by
     enc_len [encProofStatement, encOfEquiv_apply, proofStatementEquivSum, Equiv.coe_fn_mk,
-      length_encSum, Sum.elim_inr, encSpendStmt_apply, qMax, simQMax]
+      encSpendStmt_apply, qMax, simQMax]
   have hpi : pi.length ≤ piMax := by
     have harg : (encProd encUnary (encProd encBits encBits)
         (n, ck, encProofStatement (.spend ⟨pk, ctx, nf, debit, cPrime⟩))).length + 1 ≤

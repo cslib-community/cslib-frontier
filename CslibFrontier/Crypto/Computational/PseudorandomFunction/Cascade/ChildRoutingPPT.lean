@@ -182,8 +182,7 @@ private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
       refine ⟨hwidth, (length_cascadeFamily hLen _ _).trans_le (List.length_take_le _ _), ?_⟩
       split
       · have h := List.length_take_le' (depth * inLen n) query
-        enc_len [encRouterState_apply, length_encList, List.map_append, List.map_cons,
-          List.map_nil, List.sum_append, List.sum_cons, List.sum_nil]
+        enc_len [encRouterState_apply, encList_append]
       · change (encRouterState state).length ≤ _
         omega
     · obtain ⟨⟨label, cache⟩, hcache, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
