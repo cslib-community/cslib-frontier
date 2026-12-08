@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -561,16 +562,6 @@ def flowProgram : Program .standard 32 :=
 
 section Helpers
 
-private theorem getElem_flatMap_finRange {n : ℕ} (f : Fin n → Fin n → ℕ) (u v : Fin n)
-    (h : u.val * n + v.val <
-      ((List.finRange n).flatMap fun a => (List.finRange n).map (f a)).length) :
-    ((List.finRange n).flatMap fun a => (List.finRange n).map (f a))[u.val * n + v.val]'h =
-      f u v := by
-  have hget := List.getD_flatMap_ofFn f 0 u v
-  simp only [List.ofFn_eq_map, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h,
-    Option.getD_some] at hget
-  exact hget
-
 private theorem dischargeLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → List (Fin n))
     (u : Fin n) :
     ∀ (fuel : ℕ) (s : CAState N),
@@ -747,7 +738,7 @@ private theorem outputList_eq_answerWords (inst : Instance) (mem : ℕ → ℕ)
       simp only [List.length_map, List.length_finRange]; omega
     change mem _ = _
     rw [haddr, hflow u v]
-    have hget := getElem_flatMap_finRange (fun a b => inst.out.flow a b) u v (hk ▸ i.isLt)
+    have hget := List.getElem_flatMap_finRange (fun a b => inst.out.flow a b) u v (hk ▸ i.isLt)
     exact (hget.symm).trans (getElem_congr_idx hk)
 
 end Helpers

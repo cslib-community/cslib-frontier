@@ -39,6 +39,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
@@ -1567,8 +1568,10 @@ private lemma nep_rStep_honest_eq {d : Desc} {k_s c_step D L : ℕ} {Q_s : Type}
   have hcfg_le : (eCfg c.1).length ≤ L := by
     simp only [eCfgOut, length_encProd] at hl
     omega
-  have hwtime := wTime_le d c.1 (fastInputSymbol (x, c.1.inputPos))
-    (fastInputSymbol_eq x c.1.inputPos ▸ length_eSym_inputSymbol_le x c.1.inputPos) ht_w
+  have htab := table_le d
+  have hwtime := wTime_le_of_tapes_add_table_le d c.1 (fastInputSymbol (x, c.1.inputPos))
+    (fastInputSymbol_eq x c.1.inputPos ▸ length_eSym_inputSymbol_le x c.1.inputPos)
+    (K := 2 * descLen d + 1) (by omega)
   have hpair_pos : (encProd encBits encNat (x, c.1.inputPos)).length ≤ 3 * x.length + 3 := by
     have h1 : (encNat c.1.inputPos).length ≤ x.length + 1 :=
       (length_encNat_eq_size _ ▸ Nat.size_le.mpr Nat.lt_two_pow_self).trans hp_w

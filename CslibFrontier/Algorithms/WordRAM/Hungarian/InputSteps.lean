@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Instance
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.MemLayout
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import Mathlib.Algebra.BigOperators.Fin
@@ -83,46 +84,19 @@ def sumCostCode : Code .standard 28 :=
               val2 ← acc - val; acc ← two * val2 ] ]))
 
 
+private theorem wordBound_fits_layout {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound) :
+    Fits w (2 + inst.n * inst.n + inst.n * inst.n + 8 * inst.n + 4 * inst.maxMag + 2) :=
+  hw.of_le (by unfold Instance.wordBound; nlinarith)
+
 theorem exec_setupCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound) :
     ∃ y₁, ExecWithin w setupCode (Data.init inst.encode) y₁ 16 ∧
       BaseRegs inst.n (2 + inst.n * inst.n) 0 y₁ ∧
       y₁.mem = (Data.init inst.encode : Data 28).mem := by
-  have hmem1 : (Data.init inst.encode : Data 28).mem 1 = inst.n := inst.init_mem_n
-  have hf1 : Fits w 1 := hw.of_le (by unfold Instance.wordBound; omega)
-  have hf2 : Fits w 2 := hw.of_le (by unfold Instance.wordBound; omega)
-  have hf_nn : Fits w (inst.n * inst.n) := hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bC : Fits w (2 + inst.n * inst.n) := hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bY : Fits w (2 + inst.n * inst.n + inst.n * inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bNZ : Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bCM : Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bU : Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bT :
-      Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n + inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bM : Fits w
-      (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n + inst.n + inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bB : Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n + inst.n +
-      inst.n + inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_out : Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n + inst.n +
-      inst.n + inst.n + inst.n + inst.n) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf_bRM : Fits w (2 + inst.n * inst.n + inst.n * inst.n + inst.n + inst.n + inst.n +
-      inst.n + inst.n + inst.n + inst.n + 1) :=
-    hw.of_le (by unfold Instance.wordBound; nlinarith)
+  have hfit_lay := wordBound_fits_layout inst hw
   refine WP.exists_execWithin ?_
-  wram_exec [setupCode, hmem1, hf1, hf2, hf_nn, hf_bC, hf_bY, hf_bNZ, hf_bCM, hf_bU, hf_bT, hf_bM,
-    hf_bB, hf_out, hf_bRM]
+  wram_exec * [setupCode, inst.init_mem_n]
   refine ⟨?_, rfl⟩
-  exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-    by wram_simp, by wram_simp, by wram_simp, by wram_simp; omega,
-    by wram_simp; omega, by wram_simp; omega, by wram_simp; omega,
-    by wram_simp; omega, by wram_simp; omega, by wram_simp; omega⟩
+  constructor <;> first | (wram_simp; done) | (wram_simp; omega)
 
 theorem exec_scanMaxCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound)
     (y₁ : Data 28) (hb₁ : BaseRegs inst.n (2 + inst.n * inst.n) 0 y₁)
@@ -135,90 +109,46 @@ theorem exec_scanMaxCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound
   let n := inst.n
   let bC := 2 + n * n
   let x₀ : Data 28 := Data.init inst.encode
+  have hfit_lay := wordBound_fits_layout inst hw
+  have hpres : ∀ i : Fin 28, i.val < 16 → i ≠ rM → scanMaxBody.Preserves i := by decide
   let PM (k : ℕ) (y : Data 28) : Prop :=
-    (∀ i : Fin 28, i.val < 16 → i ≠ rM → y.regs i = y₁.regs i) ∧
-      y.mem = x₀.mem ∧
-      y.regs rM ≤ inst.maxMag ∧
+    y.mem = x₀.mem ∧ y.regs rM ≤ inst.maxMag ∧
       (∀ q : ℕ, (hq : q < k) → (hq' : q < n * n) →
         (inst.cost (finProdFinEquiv.symm ⟨q, hq'⟩)).natAbs ≤ y.regs rM)
-  have hbodyM (y : Data 28) (hy : PM (y.regs idx) y) (hlt : y.regs idx < n * n) :
-      ∃ z, ExecWithin w scanMaxBody y z 7 ∧ PM (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, hmem, hM_le, hM_ge⟩ := hy
-    let p := finProdFinEquiv.symm ⟨y.regs idx, hlt⟩
-    let u := p.1
-    let v := p.2
-    have hp_mul : u.val * n + v.val = y.regs idx :=
+  refine WP.exists_execWithin ?_
+  wram_exec * [scanMaxCode]
+  refine WP.loop_count (N := n * n) (T := 7) PM (by decide) (by wram_simp [hb₁.hrnn]; rfl)
+    (by wram_simp [Nat.zero_le])
+    ⟨hmem₁, by wram_simp [Nat.zero_le], fun _ hq _ => by wram_simp at hq⟩ ?_ ?_
+  · intro k hk v m hidx ⟨hmem, hM_le, hM_ge⟩
+    wram_simp [PM, Data.havoc_mem] at hidx hmem hM_le hM_ge
+    let p := finProdFinEquiv.symm ⟨k, hk⟩
+    have hp_mul : p.1.val * n + p.2.val = k :=
       (Cslib.Matrix.pairIndex_eq_val_finProdFinEquiv p).trans
-        (congrArg Fin.val (finProdFinEquiv.apply_symm_apply ⟨y.regs idx, hlt⟩))
-    have htwo_y : y.regs two = 2 := (hr two (by decide) (by decide)).trans hb₁.htwo
-    have hzero_y : y.regs zero = 0 := (hr zero (by decide) (by decide)).trans hb₁.hzero
-    have hone_y : y.regs one = 1 := (hr one (by decide) (by decide)).trans hb₁.hone
-    have hload : y.mem (2 + y.regs idx) = Signed.encode (inst.cost (u, v)) := by
-      rw [hmem, ← hp_mul]
-      exact inst.init_mem_cost u v
-    have hdiv : Signed.encode (inst.cost (u, v)) / 2 = (inst.cost (u, v)).natAbs :=
-      Signed.encode_div_two _
-    have hmag_le : (inst.cost (u, v)).natAbs ≤ inst.maxMag := inst.natAbs_cost_le_maxMag u v
-    have hf1 : Fits w (2 + y.regs idx) :=
-      hw.of_le (by unfold Instance.wordBound; simp only [n] at hlt; nlinarith)
-    have hf2 : Fits w ((inst.cost (u, v)).natAbs) :=
-      hw.of_le (by unfold Instance.wordBound; nlinarith)
-    have hf3 : Fits w (y.regs idx + 1) :=
-      hw.of_le (by unfold Instance.wordBound; simp only [n] at hlt; nlinarith)
-    refine WP.exists_execWithin ?_
-    unfold scanMaxBody
-    by_cases hcmp : y.regs rM < (inst.cost (u, v)).natAbs
-    · wram_exec [htwo_y, hzero_y, hone_y, hload, hdiv, hcmp, hf1, hf2, hf3]
-      refine ⟨⟨fun i hi hne => by wram_simp [hr i hi hne], hmem,
-        by wram_simp; exact hmag_le, fun q hq hq' => ?_⟩, by wram_simp⟩
+        (congrArg Fin.val (finProdFinEquiv.apply_symm_apply ⟨k, hk⟩))
+    have hload : x₀.mem (2 + k) = Signed.encode (inst.cost p) := by
+      rw [← hp_mul]; exact inst.init_mem_cost p.1 p.2
+    have hdiv : Signed.encode (inst.cost p) / 2 = (inst.cost p).natAbs := Signed.encode_div_two _
+    have hmag_le : (inst.cost p).natAbs ≤ inst.maxMag := inst.natAbs_cost_le_maxMag p.1 p.2
+    wram_exec * [scanMaxBody, hidx, hmem, hload, hdiv]
+    all_goals
+      refine ⟨by wram_simp, by wram_simp [hmem], by wram_simp [hmag_le, hM_le], fun q hq hq' => ?_⟩
       wram_simp
-      rcases eq_or_ne q (y.regs idx) with rfl | hne
-      · exact le_rfl
-      · exact (hM_ge q (by omega) hq').trans (le_of_lt hcmp)
-    · wram_exec [htwo_y, hzero_y, hone_y, hload, hdiv, hcmp, hf1, hf2, hf3]
-      refine ⟨⟨fun i hi hne => by wram_simp [hr i hi hne], hmem,
-        by wram_simp; exact hM_le, fun q hq hq' => ?_⟩, by wram_simp⟩
-      wram_simp
-      rcases eq_or_ne q (y.regs idx) with rfl | hne
-      · exact le_of_not_gt hcmp
-      · exact hM_ge q (by omega) hq'
-  have hs₀ : ∃ s₀,
-      ExecWithin w (ram[ rM ← #0; idx ← #0 ] : Code .standard 28) y₁ s₀ 2 ∧
-      PM 0 s₀ ∧ s₀.regs idx = 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec
-    exact ⟨⟨fun i hi hne => by wram_simp, hmem₁, by wram_simp; exact Nat.zero_le _,
-      fun _ hq _ => by omega⟩, by wram_simp⟩
-  obtain ⟨s₀, hes₀, hPs₀, hidxs₀⟩ := hs₀
-  obtain ⟨y₂, hl₂, hPn₂, _⟩ := ExecWithin.loop_count PM
-    (fun y hy => (hy.1 rnn (by decide) (by decide)).trans hb₁.hrnn) hbodyM
-    (by omega) (hidxs₀ ▸ hPs₀)
-  obtain ⟨hr₂, hm₂, hM_le₂, hM_ge₂⟩ := hPn₂
-  have hb₂ : BaseRegs n bC (y₂.regs rM) y₂ :=
-    ⟨(hr₂ zero (by decide) (by decide)).trans hb₁.hzero,
-     (hr₂ one (by decide) (by decide)).trans hb₁.hone,
-     (hr₂ two (by decide) (by decide)).trans hb₁.htwo,
-     (hr₂ rn (by decide) (by decide)).trans hb₁.hrn,
-     (hr₂ rnn (by decide) (by decide)).trans hb₁.hrnn,
-     rfl,
-     (hr₂ baseC (by decide) (by decide)).trans hb₁.hbaseC,
-     (hr₂ baseY (by decide) (by decide)).trans hb₁.hbaseY,
-     (hr₂ baseNZ (by decide) (by decide)).trans hb₁.hbaseNZ,
-     (hr₂ baseColMate (by decide) (by decide)).trans hb₁.hbaseColMate,
-     (hr₂ baseUsed (by decide) (by decide)).trans hb₁.hbaseUsed,
-     (hr₂ baseTree (by decide) (by decide)).trans hb₁.hbaseTree,
-     (hr₂ baseMinv (by decide) (by decide)).trans hb₁.hbaseMinv,
-     (hr₂ baseBestRow (by decide) (by decide)).trans hb₁.hbaseBestRow,
-     (hr₂ outBase (by decide) (by decide)).trans hb₁.houtBase,
-     (hr₂ baseRowMate (by decide) (by decide)).trans hb₁.hbaseRowMate⟩
-  refine ⟨y₂, (hes₀.seq hl₂).mono (by rw [hidxs₀, Nat.sub_zero]; nlinarith),
-    hb₂, hm₂, hM_le₂, fun u v => ?_⟩
-  have hq : u.val * n + v.val < n * n := Cslib.Matrix.pairIndex_lt (u, v)
-  have h := hM_ge₂ (u.val * n + v.val) hq hq
-  have hp_eq : (⟨u.val * n + v.val, hq⟩ : Fin (n * n)) = finProdFinEquiv (u, v) :=
-    Fin.ext (Cslib.Matrix.pairIndex_eq_val_finProdFinEquiv (u, v))
-  rwa [hp_eq, finProdFinEquiv.symm_apply_apply] at h
+      rcases eq_or_ne q k with rfl | hne
+      · first | exact le_rfl | exact le_of_not_gt ‹_›
+      · first | exact (hM_ge q (by omega) hq').trans (le_of_lt ‹_›) | exact hM_ge q (by omega) hq'
+  · intro v m _ ⟨hmem, hM_le, hM_ge⟩
+    wram_simp [PM, Data.havoc_mem] at hmem hM_le hM_ge ⊢
+    have hregs : ∀ i : Fin 28, i.val < 16 → i ≠ rM →
+        (((y₁.set rM 0).set idx 0).havoc scanMaxBody v m).regs i = y₁.regs i :=
+      fun i hi hne => by rw [Data.havoc_regs_of_preserves (hpres i hi hne)]; wram_simp [hne]
+    have hrM_eq : (((y₁.set rM 0).set idx 0).havoc scanMaxBody v m).regs rM = v rM := by wram_simp
+    refine ⟨by nlinarith, by regs_frame, hmem, hM_le, fun u v' => ?_⟩
+    have hq : u.val * n + v'.val < n * n := Cslib.Matrix.pairIndex_lt (u, v')
+    have h := hM_ge (u.val * n + v'.val) hq hq
+    have hp_eq : (⟨u.val * n + v'.val, hq⟩ : Fin (n * n)) = finProdFinEquiv (u, v') :=
+      Fin.ext (Cslib.Matrix.pairIndex_eq_val_finProdFinEquiv (u, v'))
+    rwa [hp_eq, finProdFinEquiv.symm_apply_apply] at h
 
 theorem exec_fillCCode {w M : ℕ} (inst : Instance) (hw : Fits w inst.wordBound)
     (hM_le : M ≤ inst.maxMag) (hM_ge : ∀ u v : Fin inst.n, (inst.cost (u, v)).natAbs ≤ M)
@@ -230,61 +160,33 @@ theorem exec_fillCCode {w M : ℕ} (inst : Instance) (hw : Fits w inst.wordBound
   let n := inst.n
   let bC := 2 + n * n
   let C : Fin n × Fin n → ℕ := fun p => (inst.cost p + (M : ℤ)).toNat
+  have hfit_lay := wordBound_fits_layout inst hw
   refine (exec_prefixWriteLoop (T := 10) (d := bC) y₂ (fun q => C (finProdFinEquiv.symm q))
     hb₂.hrnn (by decide) ?_).imp fun y₃ ⟨he₃, hr₃, hm₃, _⟩ =>
       ⟨he₃.mono (by nlinarith), hb₂.of_eq (fun i hi => hr₃ i (by omega)), fun u v => ?_⟩
   · intro y hr hlt hf
-    have hby : BaseRegs n bC M y := hb₂.of_eq fun i hi => hr i (by omega)
     set p := finProdFinEquiv.symm ⟨y.regs idx, hlt⟩
-    let u := p.1
-    let v := p.2
-    have hp_mul : u.val * n + v.val = y.regs idx :=
+    have hp_mul : p.1.val * n + p.2.val = y.regs idx :=
       (Cslib.Matrix.pairIndex_eq_val_finProdFinEquiv p).trans
         (congrArg Fin.val (finProdFinEquiv.apply_symm_apply ⟨y.regs idx, hlt⟩))
-    have hload : y.mem (2 + y.regs idx) = Signed.encode (inst.cost (u, v)) := by
+    have hload : y.mem (2 + y.regs idx) = Signed.encode (inst.cost p) := by
       rw [hf _ (by simp only [bC]; omega), hmem₂, ← hp_mul]
-      exact inst.init_mem_cost u v
-    have hdiv : Signed.encode (inst.cost (u, v)) / 2 = (inst.cost (u, v)).natAbs :=
-      Signed.encode_div_two _
-    have hmod : Signed.encode (inst.cost (u, v)) % 2 = if inst.cost (u, v) < 0 then 1 else 0 :=
+      exact inst.init_mem_cost p.1 p.2
+    have hdiv : Signed.encode (inst.cost p) / 2 = (inst.cost p).natAbs := Signed.encode_div_two _
+    have hmod : Signed.encode (inst.cost p) % 2 = if inst.cost p < 0 then 1 else 0 :=
       Signed.encode_mod_two _
-    have hmag_M : (inst.cost (u, v)).natAbs ≤ M := hM_ge u v
-    have hf1 : Fits w (2 + y.regs idx) :=
-      hw.of_le (by unfold Instance.wordBound; simp only [n] at hlt; nlinarith)
-    have hf2 : Fits w ((inst.cost (u, v)).natAbs) :=
-      hw.of_le (by unfold Instance.wordBound; nlinarith)
-    have hf3 : Fits w (bC + y.regs idx) :=
-      hw.of_le (by unfold Instance.wordBound; simp only [bC, n] at hlt ⊢; nlinarith)
-    have hf4 : Fits w (y.regs idx + 1) :=
-      hw.of_le (by unfold Instance.wordBound; simp only [n] at hlt; nlinarith)
+    have hmag_M : (inst.cost p).natAbs ≤ M := hM_ge p.1 p.2
+    have hmag_le : (inst.cost p).natAbs ≤ inst.maxMag := inst.natAbs_cost_le_maxMag p.1 p.2
     refine WP.exists_execWithin ?_
-    unfold fillCBody
-    by_cases hneg : inst.cost (u, v) < 0
-    · have hmod1 : (if inst.cost (u, v) < 0 then 1 else 0) = 1 := ite_eq_left hneg
-      have heq_e : M - (inst.cost (u, v)).natAbs = C p := by
-        change _ = C (u, v)
-        simp only [C]
-        omega
-      have hsub_M : M - (inst.cost (u, v)).natAbs ≤ inst.maxMag :=
-        (Nat.sub_le _ _).trans hM_le
-      have hf_sub : Fits w (M - (inst.cost (u, v)).natAbs) :=
-        hw.of_le (by unfold Instance.wordBound; nlinarith)
-      wram_exec [hby.htwo, hby.hzero, hby.hone, hby.hrM, hby.hbaseC,
-        hload, hdiv, hmod, hmod1, hmag_M, hf1, hf2, hf3, hf4, hf_sub]
-      exact ⟨by wram_simp [heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-    · have hmod0 : (if inst.cost (u, v) < 0 then 1 else 0) = 0 := ite_eq_right hneg
-      have heq_e : M + (inst.cost (u, v)).natAbs = C p := by
-        change _ = C (u, v)
-        simp only [C]
-        omega
-      have hadd_M : M + (inst.cost (u, v)).natAbs ≤ 2 * inst.maxMag := by
-        have := inst.natAbs_cost_le_maxMag u v
-        omega
-      have hf_add : Fits w (M + (inst.cost (u, v)).natAbs) :=
-        hw.of_le (by unfold Instance.wordBound; nlinarith)
-      wram_exec [hby.htwo, hby.hzero, hby.hone, hby.hrM, hby.hbaseC,
-        hload, hdiv, hmod, hmod0, hf1, hf2, hf3, hf4, hf_add]
-      exact ⟨by wram_simp [heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
+    by_cases hneg : inst.cost p < 0
+    · simp only [hneg, ↓reduceIte] at hmod
+      wram_exec * [fillCBody, hload, hdiv, hmod]
+      have heq : M - (inst.cost p).natAbs = (inst.cost p + M).toNat := by omega
+      exact ⟨by wram_simp [bC, C, heq]; rfl, fun i hi => by wram_simp [hr i hi], by wram_simp⟩
+    · simp only [hneg, ↓reduceIte] at hmod
+      wram_exec * [fillCBody, hload, hdiv, hmod]
+      have heq : M + (inst.cost p).natAbs = (inst.cost p + M).toNat := by omega
+      exact ⟨by wram_simp [bC, C, heq]; rfl, fun i hi => by wram_simp [hr i hi], by wram_simp⟩
   · have h := hm₃ (finProdFinEquiv (u, v))
     rw [finProdFinEquiv.symm_apply_apply,
       ← Cslib.Matrix.pairIndex_eq_val_finProdFinEquiv] at h
@@ -307,128 +209,62 @@ theorem exec_sumCostCode {w M : ℕ} (inst : Instance) (hw : Fits w inst.wordBou
   let n := inst.n
   let bC := 2 + n * n
   let C : Fin n × Fin n → ℕ := fun p => (inst.cost p + (M : ℤ)).toNat
-  have hfit_core : Fits w (bC + n * n + 8 * n + 2 * (2 * M) + 2) :=
-    hw.of_le (by unfold Instance.wordBound; simp only [bC, n]; nlinarith)
+  have hfit_lay := wordBound_fits_layout inst hw
+  have hfit_enc : Fits w (2 * (n * (2 * inst.maxMag)) + 1) :=
+    hw.of_le (by unfold Instance.wordBound; simp only [n]; nlinarith)
+  have hpres : ∀ i : Fin 28, i.val < 21 → sumCostBody.Preserves i := by decide
   let PS (k : ℕ) (y : Data 28) : Prop :=
-    (∀ i : Fin 28, i.val < 21 → y.regs i = y₄.regs i) ∧
-      y.mem = y₄.mem ∧
+    y.mem = y₄.mem ∧
       y.regs acc = (((List.finRange n).take k).map fun u => C (u, inst.assignedCol u)).sum ∧
       y.regs acc ≤ k * (2 * M)
-  have hbodyS (y : Data 28) (hy : PS (y.regs idx) y) (hlt : y.regs idx < n) :
-      ∃ z, ExecWithin w sumCostBody y z 8 ∧ PS (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, hmem, hacc_eq, hacc_le⟩ := hy
-    let u : Fin n := ⟨y.regs idx, hlt⟩
-    let v := inst.assignedCol u
-    have hby : BaseRegs n bC M y := hb₄.of_eq fun i hi => hr i (by omega)
-    have hrm_u : y.mem (bC + n * n + 7 * n + 1 + y.regs idx) = v.val := by
-      rw [hmem]
-      exact hrm_eq u
-    have hmul : y.regs idx * n + v.val < n * n := Cslib.Matrix.pairIndex_lt (u, v)
-    have hC_uv : y.mem (bC + (y.regs idx * n + v.val)) = C (u, v) := by
-      rw [hmem]
-      exact hC₄ u v
-    have hC_uv_le : C (u, v) ≤ 2 * M := hC_le u v
-    have hf1 : Fits w (bC + n * n + 7 * n + 1 + y.regs idx) := hfit_core.of_le (by omega)
-    have hf2 : Fits w (y.regs idx * n) := hfit_core.of_le (by omega)
-    have hf3 : Fits w (y.regs idx * n + v.val) := hfit_core.of_le (by omega)
-    have hf4 : Fits w (bC + (y.regs idx * n + v.val)) := hfit_core.of_le (by omega)
-    have hf5 : Fits w (y.regs acc + C (u, v)) :=
-      hw.of_le (by
-        have h1 : y.regs acc + C (u, v) ≤ (y.regs idx + 1) * (2 * M) := by nlinarith
-        have h2 : (y.regs idx + 1) * (2 * M) ≤ n * (2 * inst.maxMag) :=
-          Nat.mul_le_mul (by omega) (by omega)
-        unfold Instance.wordBound
-        simp only [n] at h2
-        nlinarith)
-    have hf6 : Fits w (y.regs idx + 1) := hfit_core.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [sumCostBody, hby.hbaseRowMate, hby.hrn, hby.hbaseC, hby.hone,
-      hrm_u, hC_uv, hf1, hf2, hf3, hf4, hf5, hf6]
-    refine ⟨⟨fun i hi => by wram_simp [hr i hi], hmem, ?_, ?_⟩, by wram_simp⟩
-    · wram_simp
-      rw [List.take_succ_finRange hlt, List.map_append, List.sum_append, List.map_singleton,
-        List.sum_singleton, ← hacc_eq]
-    · wram_simp
-      nlinarith
-  have hs_init : ∃ s₀,
-      ExecWithin w (ram[ acc ← #0; idx ← #0 ] : Code .standard 28) y₄ s₀ 2 ∧
-      PS 0 s₀ ∧ s₀.regs idx = 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec
-    exact ⟨⟨fun i hi => by wram_simp, rfl, by wram_simp; simp,
-      by wram_simp; exact Nat.zero_le _⟩, by wram_simp⟩
-  obtain ⟨s₀_sum, hes_sum, hPS₀, hidx_sum⟩ := hs_init
-  obtain ⟨y₅, hl_sum, hPSn, _⟩ := ExecWithin.loop_count PS
-    (fun y hy => (hy.1 rn (by decide)).trans hb₄.hrn) hbodyS (by omega) (hidx_sum ▸ hPS₀)
-  obtain ⟨hr₅, hmem₅, hacc₅, hacc₅_le⟩ := hPSn
-  have hb₅ : BaseRegs n bC M y₅ := hb₄.of_eq fun i hi => hr₅ i (by omega)
-  have hsum_z : (y₅.regs acc : ℤ) =
-      matchingCost inst.cost (hungarian inst.cost).matching + (n * M : ℕ) := by
-    have htake : (List.finRange n).take n = List.finRange n :=
-      List.take_of_length_le (by simp)
-    have hfin_sum : ((List.finRange n).map fun u => C (u, inst.assignedCol u)).sum =
-        ∑ u : Fin n, C (u, inst.assignedCol u) := by
-      rw [← Fin.sum_univ_def]
-    rw [htake, hfin_sum] at hacc₅
-    rw [hacc₅, Nat.cast_sum]
-    simp only [C, hC_cast]
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      inst.sum_cost_assignedCol]
-    push_cast
-    ring
-  set opt := matchingCost inst.cost (hungarian inst.cost).matching
-  have hf_nM : Fits w (n * M) :=
-    hw.of_le (by
-      have : n * M ≤ n * inst.maxMag := Nat.mul_le_mul_left n hM_le
-      unfold Instance.wordBound; simp only [n] at this; nlinarith)
-  have hstep_enc : ∃ y₆,
-      ExecWithin w
-        (ram[ val ← rn * rM;
-              if acc < val then [
-                val2 ← val - acc; acc ← two * val2; acc ← acc + one
-              ] else [
-                val2 ← acc - val; acc ← two * val2 ] ] : Code .standard 28) y₅ y₆ 6 ∧
-      (∀ i : Fin 28, i.val < 16 → y₆.regs i = y₅.regs i) ∧
-      y₆.mem = y₄.mem ∧
-      y₆.regs acc = Signed.encode opt := by
-    refine WP.exists_execWithin ?_
-    by_cases hlt_opt : y₅.regs acc < n * M
-    · have hopt_neg : opt < 0 := by omega
-      have hsub_le : y₅.regs acc ≤ n * M := le_of_lt hlt_opt
-      have habs : opt.natAbs = n * M - y₅.regs acc := by omega
-      have h_sub1 : n * M - y₅.regs acc ≤ n * inst.maxMag :=
-        (Nat.sub_le _ _).trans (Nat.mul_le_mul_left n hM_le)
-      have hf_d : Fits w (n * M - y₅.regs acc) :=
-        hw.of_le (by unfold Instance.wordBound; simp only [n] at h_sub1; nlinarith)
-      have hf_2d : Fits w (2 * (n * M - y₅.regs acc)) :=
-        hw.of_le (by unfold Instance.wordBound; simp only [n] at h_sub1; nlinarith)
-      have hf_2d1 : Fits w (2 * (n * M - y₅.regs acc) + 1) :=
-        hw.of_le (by unfold Instance.wordBound; simp only [n] at h_sub1; nlinarith)
-      wram_exec [hb₅.hrn, hb₅.hrM, hb₅.htwo, hb₅.hone, hlt_opt, hsub_le,
-        hf_nM, hf_d, hf_2d, hf_2d1]
-      refine ⟨fun i hi => by wram_simp, hmem₅, ?_⟩
-      wram_simp
-      unfold Signed.encode
-      rw [habs, ite_eq_left hopt_neg]
-    · have hopt_nonneg : ¬opt < 0 := by omega
-      have hsub_le : n * M ≤ y₅.regs acc := le_of_not_gt hlt_opt
-      have habs : opt.natAbs = y₅.regs acc - n * M := by omega
-      have h_sub2 : y₅.regs acc - n * M ≤ n * (2 * inst.maxMag) :=
-        (Nat.sub_le _ _).trans (hacc₅_le.trans (Nat.mul_le_mul_left n (by omega)))
-      have hf_d : Fits w (y₅.regs acc - n * M) :=
-        hw.of_le (by unfold Instance.wordBound; simp only [n] at h_sub2; nlinarith)
-      have hf_2d : Fits w (2 * (y₅.regs acc - n * M)) :=
-        hw.of_le (by unfold Instance.wordBound; simp only [n] at h_sub2; nlinarith)
-      wram_exec [hb₅.hrn, hb₅.hrM, hb₅.htwo, hb₅.hone, hlt_opt, hsub_le,
-        hf_nM, hf_d, hf_2d]
-      refine ⟨fun i hi => by wram_simp, hmem₅, ?_⟩
-      wram_simp
-      unfold Signed.encode
-      rw [habs, ite_eq_right hopt_nonneg, Nat.add_zero]
-  obtain ⟨y₆, he_enc, hr₆, hmem₆, hacc₆⟩ := hstep_enc
-  exact ⟨y₆, (hes_sum.seq (hl_sum.seq he_enc)).mono (by rw [hidx_sum]; omega),
-    hb₅.of_eq hr₆, hmem₆, hacc₆⟩
+  refine WP.exists_execWithin ?_
+  unfold sumCostCode
+  wram_exec *
+  refine WP.loop_count (N := n) (T := 8) PS (by decide) (by wram_simp [hb₄.hrn]; rfl)
+    (by wram_simp [Nat.zero_le]) ⟨rfl, by wram_simp; rfl, by wram_simp [Nat.zero_le]⟩ ?_ ?_
+  · intro k hk v m hidx ⟨hmem, hacc_eq, hacc_le⟩
+    wram_simp [PS, Data.havoc_mem] at hidx hmem hacc_eq hacc_le
+    let u : Fin n := ⟨k, hk⟩
+    let v' := inst.assignedCol u
+    have hrm_u : y₄.mem (2 + inst.n * inst.n + inst.n * inst.n + 7 * inst.n + 1 + k) = v'.val :=
+      hrm_eq u
+    have hmul : k * inst.n + v'.val < inst.n * inst.n := Cslib.Matrix.pairIndex_lt (u, v')
+    have hC_uv : y₄.mem (2 + inst.n * inst.n + (k * inst.n + v'.val)) = C (u, v') := hC₄ u v'
+    have hC_uv_le : C (u, v') ≤ 2 * M := hC_le u v'
+    have hacc_next : v acc + C (u, v') ≤ inst.n * (2 * inst.maxMag) := by
+      have h1 : v acc + C (u, v') ≤ (k + 1) * (2 * M) := by nlinarith
+      exact h1.trans (Nat.mul_le_mul (by omega) (by omega))
+    wram_exec * [sumCostBody, hidx, hmem, hrm_u, hC_uv]
+    refine ⟨by wram_simp, by wram_simp [hmem], ?_, by wram_simp; nlinarith⟩
+    wram_simp
+    rw [List.take_succ_finRange hk, List.map_append, List.sum_append, List.map_singleton,
+      List.sum_singleton, ← hacc_eq]
+  · intro v m _ ⟨hmem, hacc₅, hacc₅_le⟩
+    wram_simp [PS, Data.havoc_mem] at hmem hacc₅ hacc₅_le
+    have hregs : ∀ i : Fin 28, i.val < 21 →
+        (((y₄.set acc 0).set idx 0).havoc sumCostBody v m).regs i = y₄.regs i :=
+      fun i hi => by rw [Data.havoc_regs_of_preserves (hpres i hi)]; wram_simp
+    have hsum_z : (v acc : ℤ) =
+        matchingCost inst.cost (hungarian inst.cost).matching + (inst.n * M : ℕ) := by
+      rw [List.take_of_length_le (by simp), ← Fin.sum_univ_def] at hacc₅
+      rw [hacc₅, Nat.cast_sum]
+      simp only [C, hC_cast]
+      rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+        inst.sum_cost_assignedCol]
+      push_cast
+      ring
+    set opt := matchingCost inst.cost (hungarian inst.cost).matching
+    have hnM_le : inst.n * M ≤ inst.n * (2 * inst.maxMag) := Nat.mul_le_mul_left inst.n (by omega)
+    have hacc_ub : v acc ≤ inst.n * (2 * inst.maxMag) :=
+      hacc₅_le.trans (Nat.mul_le_mul_left inst.n (by omega))
+    wram_exec *
+    all_goals
+      refine ⟨hb₄.of_eq fun i hi => ?_, by wram_simp [hmem], ?_⟩
+      · have : i.val < 21 := by omega
+        wram_simp [hregs i this]
+      · wram_simp
+        unfold Instance.encodedMinCost Signed.encode
+        split_ifs <;> omega
 
 
 end Cslib.Algorithms.WordRAM.Hungarian
