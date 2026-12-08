@@ -39,7 +39,8 @@ The source's numbered items map to this module as follows.
 * Definition 7: `stage` (`s_i = 2 ^ 2 ^ i`), `stages` (`S`) and `searchLengths`
   (`D = {s_i + 1}`).
 * Claim 8: `stage_succ` (S1), `stage_add_one_lt_stage_succ` (S2) and
-  `disjoint_stages_searchLengths` (S3). Claim 9, `k ≤ 2 ^ k`, follows from core's `Nat.lt_two_pow_self`.
+  `disjoint_stages_searchLengths` (S3). Claim 9, `k ≤ 2 ^ k`, follows from core's
+  `Nat.lt_two_pow_self`.
 * Claim 11 is used in the proofs of Claims 60 and 61 only to decide whether `|x| ∈ D`. That test
   is `computableInPolyTime_decide_mem_searchLengths`, a multi-tape Turing machine theorem on unary
   input. It checks `m = 2 ^ ⌊log₂ m⌋` and `⌊log₂ m⌋ = 2 ^ ⌊log₂ ⌊log₂ m⌋⌋` for `m = n - 1`
