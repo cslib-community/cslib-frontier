@@ -1420,6 +1420,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Multigraph
 public import CslibFrontier.Probability.Product.Reindex
 public import CslibFrontier.Foundations.Combinatorics.FiniteCover
 public import CslibFrontier.Probability.BitString.LazyRandomWalk
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Peeling
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryTrace
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch.Bounds
@@ -3160,6 +3161,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
 public import CslibFrontier.Computability.Circuit.Complexity
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.LinearizationLimits
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
 public import CslibFrontier.Computability.PCP.TwoProverGame.ProjectiveAgreement
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Connectivity
@@ -7018,6 +7020,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingOccurrences
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.SharpFamilies
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothDiscrete
@@ -8328,6 +8331,7 @@ public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalanc
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
 public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Defs
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Rows
@@ -11351,6 +11355,7 @@ public import CslibFrontier.Logics.Propositional.CNF.TwoCNF
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Zero
 public import CslibFrontier.GameTheory.Bayesian.Mediated
 public import CslibFrontier.Languages.Probabilistic.Transcript
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.SourceBounds
 public import CslibFrontier.Probability.BitString.Chaining
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
