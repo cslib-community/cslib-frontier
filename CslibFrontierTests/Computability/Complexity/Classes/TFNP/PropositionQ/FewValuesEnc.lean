@@ -7,17 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private encoding symbols read: `BelowVerifyIn`, `encBelowVerifyIn`, `BelowOracleOut`,
--- `encBelowOracleOut`.
+-- Private encoding symbols read: `BelowVerifyIn`, `encBelowVerifyIn`.
 import all CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
 
 /-!
 # PropositionQ FewValues Private Encoding Layout Tests
 
-Checks the `enc_structure` wire layouts of the private encoding helpers in
+Checks the `enc_structure` wire layout of the private encoding helper in
 `CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues`:
-`BelowVerifyIn` (`encBelowVerifyIn`) and `BelowOracleOut` (`encBelowOracleOut`), both purely
-private flattened right-nested helpers inside `mem_NPMVWithOracle_below`.
+`BelowVerifyIn` (`encBelowVerifyIn`), a purely private flattened right-nested helper inside
+`mem_NPMVWithOracle_below`.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.TFNP.PropositionQ.FewValuesEnc
@@ -27,11 +26,6 @@ open Cslib.Complexity Turing.MultiTapeTM
 example (word value cert : List Bool) :
     encBelowVerifyIn ⟨word, value, cert⟩ =
       encProd encBits (encProd encBits encBits) (word, (value, cert)) :=
-  rfl
-
-example (leftOk rightOk : Bool) (code : List Bool) :
-    encBelowOracleOut ⟨leftOk, rightOk, code⟩ =
-      encProd encBool (encProd encBool encBits) (leftOk, (rightOk, code)) :=
   rfl
 
 end CslibFrontierTests.Computability.Complexity.Classes.TFNP.PropositionQ.FewValuesEnc

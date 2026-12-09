@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private encoding symbols read: `EvalState`, `encEvalState`, `StepState`, `encStepState`.
+-- Private encoding symbols read: `encReingoldEval`, `encStateFlat`.
 import all CslibFrontier.Computability.USTCON.Reader.Cert
 
 /-!
@@ -15,8 +15,8 @@ import all CslibFrontier.Computability.USTCON.Reader.Cert
 
 Checks the `enc_structure` wire layouts of the private encoding helpers in
 `CslibFrontier.Computability.USTCON.Reader.Cert`:
-`EvalState` (`encEvalState`, bit-for-bit identical to `encEval`) and `StepState`
-(`encStepState`, purely private flattened right-nested helper replacing the nested `Tuple`
+`ReingoldEvalState (ℕ × ℕ) Label` (`encReingoldEval`, bit-for-bit identical to `encEval`) and
+`State` (`encStateFlat`, purely private flattened right-nested helper replacing the nested `Tuple`
 encoding inside the step-certificate proofs).
 -/
 
@@ -25,14 +25,14 @@ namespace CslibFrontierTests.Computability.USTCON.Reader.CertEnc
 open Cslib.USTCON.Reader Cslib.RotationMap Cslib.Reachability.Reingold Turing.MultiTapeTM
 
 example (v : ℕ × ℕ) (low : List Label) (fr : List (ReingoldPc × Label)) :
-    encEvalState ⟨v, low, fr⟩ = encEval (v, low, fr) :=
+    encReingoldEval ⟨v, low, fr⟩ = encEval (v, low, fr) :=
   rfl
 
-example (ctl : Ctl) (cnt n s t depth len c w j : ℕ) (ev : EvalState) :
-    encStepState ⟨ctl, cnt, n, s, t, depth, len, c, w, j, ev⟩ =
+example (ctl : Ctl) (cnt n s t depth len c w j : ℕ) (ev : ReingoldEvalState (ℕ × ℕ) Label) :
+    encStateFlat ⟨ctl, cnt, n, s, t, depth, len, c, w, j, ev⟩ =
       encProd encCtl (encProd encNat (encProd encNat (encProd encNat (encProd encNat
         (encProd encNat (encProd encNat (encProd encNat (encProd encNat
-          (encProd encNat encEvalState)))))))))
+          (encProd encNat encReingoldEval)))))))))
         (ctl, (cnt, (n, (s, (t, (depth, (len, (c, (w, (j, ev)))))))))) :=
   rfl
 

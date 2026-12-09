@@ -316,13 +316,6 @@ private enc_structure encProgramCall (Caller : Type) (Log : Type) (input : Calle
   caller : input, op : encProgrammingOp, word : encBits,
   state : (encProgrammingState Log encLog)
 
-attribute [local fun_prop]
-  encProgramCall_mk_polyTime
-  encProgramCall_caller_polyTime
-  encProgramCall_op_polyTime
-  encProgramCall_word_polyTime
-  encProgramCall_state_polyTime
-
 private theorem isPPTOn_programWordHandlerWith {input : Caller ↪ List Bool}
     {encLog : Log ↪ List Bool} {dist : Caller → ProbComp (List Bool)}
     {active : Caller → List Bool → Bool}
