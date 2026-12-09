@@ -33,7 +33,7 @@ for fixed `i`, it is computable in polynomial time from `v`; its exact length do
   of Claim 11.
 * `Cslib.Complexity.EgidyGlasserPleyer.code`: `code(i, v)` [EgidyGlasserPleyer2026, Definition 12].
   The source's definition of the padding length `m` writes `⟨i, x⟩` for `⟨i, v⟩`, a typo.
-* `Cslib.Complexity.EgidyGlasserPleyer.codewordsFor`, `.codewords`: the sets `C_j` and `C` of
+* `Cslib.Complexity.EgidyGlasserPleyer.codewordsFor`, `.codewords`: the sets *C_j* and `C` of
   Definition 12.
 * `Cslib.Complexity.EgidyGlasserPleyer.codeArgs`: recovers `(j, u)` from a codeword `code(j, u)`.
 
