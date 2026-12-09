@@ -63,7 +63,8 @@ register_result "nexp-eq-exp-of-nexp-subset-ppoly" where
   sources := [
     { paper := AroraBarak07, theorem := "Lemma 16.26",
       locator := "web draft dated 2007-01-08, printed p. 295 (PDF p. 311)" },
-    { paper := ImpagliazzoKabanetsWigderson2002, theorem := unverified, locator := unverified }
+    { paper := ImpagliazzoKabanetsWigderson2002, theorem := "Theorem 24 and Corollary 25",
+      locator := "authors' version dated May 22, 2002, Section 4.1, p. 12" }
   ]
   theorems := [Cslib.Complexity.NEXP_eq_EXP_of_NEXP_subset_PPoly]
   corollaries := [Cslib.Complexity.NEXP_eq_MA_of_NEXP_subset_PPoly]
