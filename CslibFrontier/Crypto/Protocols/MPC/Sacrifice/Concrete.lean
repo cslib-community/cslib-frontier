@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Sacrifice
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -101,12 +102,10 @@ theorem sacrificeCheck_succWithin {Resource : Type*}
       (∀ n, ProbComp (ZMod (q n) × ZMod (q n) × ZMod (q n))) → Prop) :
     Game.SuccWithin (sacrificeCheckAdvGame q a b c) Within (fun n _ => (q n : ℝ≥0)⁻¹) := by
   intro n _ A _
-  have hle : (sacrificeCheckAdvGame q a b c A n) true ≤ (q n : ℝ≥0∞)⁻¹ := by
-    simp only [sacrificeCheckAdvGame, ProbComp.eval_bind]
-    apply Cslib.Probability.PMF.bind_apply_le_on_support
-    intro ⟨f, g, h⟩ _
-    exact (eval_sacrificeCheckGame_true_eq_inv_of_invalid (habc n) f g h).le
-  ennreal_to_nnreal [Game.succProbability] using hle
+  simp only [sacrificeCheckAdvGame, ProbComp.eval_bind]
+  refine (Game.succProbability_bind_eq_of_support _ fun ⟨f, g, h⟩ _ => ?_).le
+  ennreal_to_nnreal [Game.succProbability] using
+    eval_sacrificeCheckGame_true_eq_inv_of_invalid (habc n) f g h
 
 /-- Corrupted-triple adversary picking `(0, 0, 0)` independently of the challenge. -/
 @[expose] def sacrificeConstCheatAdv (q : ℕ → ℕ) :
@@ -143,12 +142,10 @@ theorem sacrificeBatchCheck_succWithin {Resource : Type*}
     Game.SuccWithin (sacrificeBatchCheckAdvGame q k a b c) Within
       (fun n _ => ((q n : ℝ≥0)⁻¹) ^ k n) := by
   intro n _ A _
-  have hle : (sacrificeBatchCheckAdvGame q k a b c A n) true ≤ ((q n : ℝ≥0∞)⁻¹) ^ k n := by
-    simp only [sacrificeBatchCheckAdvGame, ProbComp.eval_bind]
-    apply Cslib.Probability.PMF.bind_apply_le_on_support
-    intro ⟨f, g, h⟩ _
-    exact (eval_sacrificeBatchCheckGame_true_eq_inv_pow_of_invalid (habc n) f g h).le
-  ennreal_to_nnreal [Game.succProbability] using hle
+  simp only [sacrificeBatchCheckAdvGame, ProbComp.eval_bind]
+  refine (Game.succProbability_bind_eq_of_support _ fun ⟨f, g, h⟩ _ => ?_).le
+  ennreal_to_nnreal [Game.succProbability] using
+    eval_sacrificeBatchCheckGame_true_eq_inv_pow_of_invalid (habc n) f g h
 
 /-- Corrupted-triple adversary choosing `(0, 0, 0)` across all `k n` parallel sacrifices. -/
 @[expose] def sacrificeBatchConstCheatAdv (q k : ℕ → ℕ) :
@@ -164,12 +161,9 @@ theorem succProbability_sacrificeBatchCheckAdvGame_const (q k : ℕ → ℕ)
     Game.succProbability
         (sacrificeBatchCheckAdvGame q k a b c (sacrificeBatchConstCheatAdv q k) n) =
       ((q n : ℝ≥0)⁻¹) ^ k n := by
-  have heval : (sacrificeBatchCheckAdvGame q k a b c (sacrificeBatchConstCheatAdv q k) n) true =
-      ((q n : ℝ≥0∞)⁻¹) ^ k n := by
-    simp only [sacrificeBatchCheckAdvGame, sacrificeBatchConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind]
-    exact eval_sacrificeBatchCheckGame_true_eq_inv_pow_of_invalid habc 0 0 0
-  ennreal_to_nnreal [Game.succProbability] using heval
+  ennreal_to_nnreal [Game.succProbability, sacrificeBatchCheckAdvGame, sacrificeBatchConstCheatAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+    eval_sacrificeBatchCheckGame_true_eq_inv_pow_of_invalid (k := k n) habc 0 0 0
 
 /-- Counterexample baseline where adversary `A` sees challenge `t` BEFORE choosing `(f, g, h)`. -/
 noncomputable def sacrificeAdaptiveTripleGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -197,9 +191,9 @@ theorem succProbability_sacrificeAdaptiveTripleGame_cheat (q : ℕ → ℕ) [∀
     refine decide_eq_true ?_
     rw [sacrificeTau_eq]
     ring
-  simp only [sacrificeAdaptiveTripleGame, sacrificeAdaptiveCheatAdv, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind, hall, PMF.bind_const,
-    Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  simp only [Game.succProbability_eq_one_iff, sacrificeAdaptiveTripleGame,
+    sacrificeAdaptiveCheatAdv, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.pure_bind, hall, PMF.bind_const]
 
 /-! ### 2. Opening uniformity and transcript simulation privacy (`Game.IndistinguishableWithin`) -/
 
@@ -281,8 +275,7 @@ theorem advantage_sacrificeTranscriptGame_cheat (q : ℕ → ℕ) [∀ n, NeZero
     simp only [sacrificeTranscriptSimGame, sacrificeTranscriptTauDistinguisher, ProbComp.eval_bind,
       eval_sacrificeTranscriptSim, PMF.bind_map, Function.comp_def, ProbComp.eval_pure,
       decide_true, PMF.bind_const]
-  rw [hreal, hsim, Game.advantage_pure_false_left]
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  rw [hreal, hsim, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-! ### 3. SPDZ MAC-authenticated sacrifice check (`authSacrificeTau` tampering) -/
 

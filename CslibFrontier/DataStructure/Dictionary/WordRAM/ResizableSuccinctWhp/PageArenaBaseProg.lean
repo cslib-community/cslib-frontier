@@ -18,6 +18,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfi
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bit-Packed Page-Arena Layout, Accessors, and `O(1)` Virtual Translation (`PageArenaBaseProg`)
@@ -796,9 +797,7 @@ theorem clientState_pageReadScalarPairProg (x : ℕ × ℕ) (s : Memory.State) :
 @[simp] theorem memoryCost_pageReadScalarPairProg (x : ℕ × ℕ) (s : Memory.State) :
     memoryCost (pageReadScalarPairProg x) s = 2 := by
   rcases x with ⟨a₁, a₂⟩
-  unfold pageReadScalarPairProg
-  rw [Realization.memoryCost_bind', memoryCost_read, clientState_read,
-    Realization.memoryCost_bind', memoryCost_read, memoryCost_pure]
+  prog_cost [pageReadScalarPairProg]
 
 private theorem clientResult_bind_pageReadScalarPairProg {α : Type} (a₁ a₂ : ℕ) (s : Memory.State)
     (k : ℕ × ℕ → Memory.Prog α) :
@@ -837,9 +836,7 @@ def pageWriteScalarTripleProg : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ)) �
     (x : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     memoryCost (pageWriteScalarTripleProg x) s = 3 := by
   rcases x with ⟨⟨_, _, _⟩, ⟨_, _, _⟩⟩
-  unfold pageWriteScalarTripleProg
-  rw [Realization.memoryCost_bind', memoryCost_write, Realization.memoryCost_bind',
-    memoryCost_write, memoryCost_write]
+  prog_cost [pageWriteScalarTripleProg]
 
 theorem rwConfined_pageWriteScalarTripleProg {a₁ a₂ a₃ v₁ v₂ v₃ : ℕ} {R W : Set ℕ}
     {s : Memory.State} (h₁ : a₁ ∈ W) (h₂ : a₂ ∈ W) (h₃ : a₃ ∈ W) :

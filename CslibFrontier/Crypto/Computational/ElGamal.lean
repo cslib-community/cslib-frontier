@@ -10,14 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.ElGamal.Algebra
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -475,8 +469,6 @@ theorem isPPT_elGamalMsgToDDHDistinguisherWith {Msg : Type} {encMsg : Msg ↪ Li
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary bit).IsPPT := by
-  have := hA.choose.on
-  have := hA.guess
   realize_ppt [DDHDistinguisher.IsPPT, elGamalMsgToDDHDistinguisherWith,
     Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
 
@@ -1113,8 +1105,6 @@ exactly. -/
 theorem isPPT_hashedElGamalToKDFDistinguisher {adversary : Encryption.WordAdversary}
     (hA : adversary.IsPPT) (bit : Bool) :
     (F.hashedElGamalToKDFDistinguisher adversary bit).IsPPT := by
-  have := hA.choose.on
-  have := hA.guess
   realize_ppt [KDFDistinguisher.IsPPT, hashedElGamalToKDFDistinguisher,
     Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
 

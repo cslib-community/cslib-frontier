@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -195,12 +196,10 @@ theorem hasSum_loopExitRDensity {cond : Cond r} {I Q : RData r → Prop}
     have hsum : (N : ℝ≥0∞) * (1 - b) ≤ loopActiveRSteps cond μ_body N x := by
       rw [loopActiveRSteps]
       conv_lhs => rw [← Finset.card_range N, ← nsmul_eq_mul, ← Finset.sum_const]
-      refine Finset.sum_le_sum fun K _ => tsub_le_iff_left.mpr ?_
-      have hc := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal
-        (loopIterRPMF cond μ_body K x) {z : RData r | cond.Holds z.toData}
-      rw [add_comm]
-      exact hc.ge.trans (add_le_add le_rfl (le_iSup (fun J =>
-        (loopIterRPMF cond μ_body J x).toOuterMeasure {z : RData r | ¬cond.Holds z.toData}) K))
+      refine Finset.sum_le_sum fun K _ =>
+        Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ _ <|
+          le_iSup (fun J => (loopIterRPMF cond μ_body J x).toOuterMeasure
+            {z : RData r | ¬cond.Holds z.toData}) K
     exact hsum.trans <| (loopActiveRSteps_le hp_pos hp_top hinv hp_exit N hx).trans
       (by split_ifs <;> simp)
   exact ENNReal.div_ne_top ENNReal.one_ne_top hp_pos.ne' <| top_le_iff.mp <| by

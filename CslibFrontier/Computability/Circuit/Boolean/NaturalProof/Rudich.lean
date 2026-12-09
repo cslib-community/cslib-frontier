@@ -17,13 +17,12 @@ import Cslib.Crypto.Primitives.PRG.Basic
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -759,9 +758,8 @@ theorem rudichConjecture_of_nondetPRG
 /-- Checking whether a bit-string's length is a power of two is computable in polynomial time. -/
 theorem computableInPolyTime_isPow2Length :
     ComputableInPolyTime (fun w : List Bool => decide (w.length = 2 ^ Nat.log 2 w.length))
-      encBits encBool :=
-  decide_eq' (unary_to_binary.comp length_bits)
-    (binary_two_pow.comp (binary_log_two.comp (unary_to_binary.comp length_bits)))
+      encBits encBool := by
+  polytime
 
 /-- Restricting any `NP/poly` language `A` to words of power-of-two length preserves membership in
 `NP/poly` and equals `truthTableLanguage` of the induced Boolean-function property. -/
@@ -772,14 +770,8 @@ theorem truthTableLanguage_mem_NPPoly_of_mem_NPPoly {A : Set (List Bool)}
   obtain ⟨adv, hadv, B, ⟨q, V, hV, hVB⟩, hAB⟩ := hA
   let V' : (List Bool × List Bool) × List Bool → Bool := fun z =>
     decide (z.1.2.length = 2 ^ Nat.log 2 z.1.2.length) && V z
-  have hpow2 : ComputableInPolyTime
-      (fun z : (List Bool × List Bool) × List Bool =>
-        decide (z.1.2.length = 2 ^ Nat.log 2 z.1.2.length))
-      (encProd (encProd encBits encBits) encBits) encBool :=
-    computableInPolyTime_isPow2Length.comp
-      ((snd encBits encBits).comp (fst (encProd encBits encBits) encBits))
-  have hV' : ComputableInPolyTime V' (encProd (encProd encBits encBits) encBits) encBool :=
-    bool_and' hpow2 hV
+  have hV' : ComputableInPolyTime V' (encProd (encProd encBits encBits) encBits) encBool := by
+    polytime [V']
   let B' : Set (List Bool × List Bool) :=
     {p | p.2.length = 2 ^ Nat.log 2 p.2.length ∧ p ∈ B}
   have hB' : B' ∈ NP (encProd encBits encBits) := by

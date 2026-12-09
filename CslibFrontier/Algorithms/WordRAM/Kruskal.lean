@@ -351,8 +351,7 @@ private theorem ufValid_link_eq {n : ℕ} {p : Partition n}
       omega
     · rw [Function.update_of_ne hx_v] at hx ⊢
       have hx_ne_u : x ≠ repOf u := fun hxu => hx (hxu ▸ hru_par)
-      rw [Function.update_of_ne hx_ne_u]
-      exact (h.rnk_strict x hx).trans_le (hrnk_le (par x))
+      update_simp using (h.rnk_strict x hx).trans_le (hrnk_le (par x))
   · by_cases hx_u : x = repOf u
     · subst hx_u
       simp [h.rep_of_root _ hru_par, hneq]
@@ -584,7 +583,6 @@ private theorem kruskalSetup_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
       KruskalRegs n es.length x₁ := by
   have hm1 : (Data.init (encode es) : Data 26).mem 1 = n := by simp [encode]
   have hm2 : (Data.init (encode es) : Data 26).mem 2 = es.length := by simp [encode]
-  refine WP.exists_execWithin ?_
   wram_exec [kruskalSetup, Data.init_regs, hm1, hm2]
   refine ⟨rfl, ?_⟩
   constructor <;> wram_simp <;> omega
@@ -598,7 +596,6 @@ private theorem keys_exec {w n : ℕ} (es : List (WeightedEdge n ℕ)) (x : Data
   let I (s : ℕ) (v : Data 26) : Prop :=
     Modifies (Block.mk (3 + 3 * es.length) es.length).footprint x.mem v.mem ∧
     ∀ j, j < s → (hj : j < es.length) → v.mem (3 + 3 * es.length + j) = es[j].weight
-  refine WP.exists_execWithin ?_
   wram_exec * [keysCode]
   wram_loop_count I limit es.length cost 9
   · exact Modifies.refl _ _
@@ -613,8 +610,7 @@ private theorem keys_exec {w n : ℕ} (es : List (WeightedEdge n ℕ)) (x : Data
     by_cases hjeq : j = s
     · subst hjeq
       exact Function.update_self _ _ _
-    · rw [Function.update_of_ne (by omega)]
-      exact hkeys j (by omega) hj'
+    · update_simp using hkeys j (by omega) hj'
   · intro v m _ ⟨hmod, hkeys⟩
     refine ⟨by omega, hmod, fun j => ?_⟩
     have hj : j.val < es.length := by simpa using j.isLt
@@ -646,7 +642,6 @@ private theorem ufInit_exec {w n m : ℕ} (x : Data 26)
     Modifies (Block.mk (3 + 6 * m) (2 * n)).footprint x.mem v.mem ∧
     (∀ i, i < s → v.mem (3 + 6 * m + i) = i) ∧
     (∀ i, i < s → v.mem (3 + 6 * m + n + i) = 0)
-  refine WP.exists_execWithin ?_
   wram_exec * [ufInitCode]
   wram_loop_count I limit n cost 5
   · exact Modifies.refl _ _
@@ -734,7 +729,6 @@ private theorem findRoot_exec {w n pb : ℕ} {p : Partition n}
         by rw [hdst_v, ← hrep_v, huf.rep_of_root cur hcur_root.symm]⟩
   have hread_u : x.mem (pb + u.val) = (par u).val := hpar_mem u
   have := u.isLt
-  refine WP.exists_execWithin ?_
   wram_exec * [findRoot, hread_u, hd_pb, hd_pb.symm, hd_addr, hd_tmp1, hd_flag]
   all_goals
     refine (hloop _ ?_ ?_ ?_).mono fun _ _ ⟨ht, hm, hd⟩ => ⟨by omega, hm, hd⟩
@@ -936,7 +930,6 @@ private theorem kruskalScan_exec {w n : ℕ}
       Modifies (Block.mk (3 + 6 * es.length) (2 * n + 1 + 3 * es.length)).footprint yU.mem yF.mem ∧
       outputList yF.mem (yF.regs out) =
         encodeEdges (kruskalScan (Partition.discrete n) sorted) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [kruskalScanCode]
   wram_loop_count (ScanInv sorted es.length yU.mem) limit es.length cost (16 * Nat.log 2 n + 51)
   · refine ⟨Modifies.refl _ _, Partition.discrete n, id, (fun _ => 0), id, [],
@@ -982,7 +975,6 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
   wram_call (kruskalSetup_exec es hfit) framed with v₁ m₁ ⟨hm₁, hregs₁⟩
   have hes₁ : HoldsEdges 3 es m₁ := hm₁ ▸ holdsEdges_init es
   wram_call (keys_exec es _ hregs₁ ..) framed [hes₁] with vK mK ⟨hmodK, hkeys⟩
-  refine WP.seq ?_
   wram_call (MergeSort.mergeSortPerm_exec (kb := 3 + 3 * es.length) (pb := 3 + 4 * es.length)
       (bb := 3 + 5 * es.length) (es.map WeightedEdge.weight)) renamed sortMap_injective
       [List.length_map] with yS ⟨⟨perm, hmodS, hperm_mem, hperm_range, hperm_stable, _,

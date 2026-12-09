@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DPF
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Tests for distributed point functions and 2-server PIR
@@ -21,6 +22,8 @@ Concrete checks for `CslibFrontier.Crypto.Protocols.MPC.DPF`:
    `x = α` and all 7 off-path `x ≠ α`).
 3. Negative boundary witness: flipping a single correction-word control bit (`ctrlL`) breaks
    off-path cancellation (`¬ brokenTreeDPF.Correct`).
+4. `treeDPF_word_indistinguishable_of_sampler` instantiated at a uniform depth-`κ` point that is
+   appended in the clear after the key, so its side conditions are satisfiable.
 -/
 
 public section
@@ -133,5 +136,24 @@ theorem not_brokenTreeDPF_correct : ¬ brokenTreeDPF.Correct := by
   have hpoint : pointFn targetAlpha (1 : ZMod 2) xOff = 0 := pointFn_of_ne 1 hxne
   rw [hpoint] at heval
   exact hnonzero heval
+
+/-! ### 4. Sampled targets: a uniform point revealed to the distinguisher -/
+
+/-- A uniform depth-`κ` point with the all-zero payload, appended in the clear after party `b`'s
+key, is hidden by the key: the key word is indistinguishable from uniform even given the point. -/
+example {generator : List Bool → List Bool}
+    (hprg : PseudorandomGenerator generator (fun κ => 2 * κ + 2)) (b : Bool) :
+    ComputationallyIndistinguishable
+      (fun κ => ProbComp.eval (treeDPFSampledKeyWord generator b BitString.sampleList
+        (fun _ r => r) (fun κ _ => List.replicate κ false) (fun _ r => r) κ))
+      (fun κ => ProbComp.eval (do
+        let r ← BitString.sampleList κ
+        let key ← BitString.sampleList (κ + κ * (κ + 2) + κ)
+        return key ++ r)) :=
+  treeDPF_word_indistinguishable_of_sampler hprg b (depth := fun κ => κ)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (fun _ _ hr => BitString.length_of_mem_support_uniformList
+      (by simpa only [BitString.eval_sampleList] using hr))
+    (fun _ _ _ => List.length_replicate)
 
 end CslibFrontierTests.Crypto.MPCDPF

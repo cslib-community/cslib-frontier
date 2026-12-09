@@ -7,9 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDeleteOps
 public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
@@ -34,8 +34,10 @@ Word-RAM `Code` via `Realizes.code_spec`.
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_iterate_of_inv`,
-  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_iterate_readOnly`: loop safety,
-  admissibility and a final invariant from a step-indexed invariant, and its read-only form.
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_iterate_readOnly`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_forRangeFold_of_inv`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_forRangeFold_readOnly`: loop safety,
+  admissibility and a final invariant from a step-indexed invariant, and their read-only forms.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_queryBody`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_insertBody`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_deletePrep`,
@@ -195,6 +197,58 @@ theorem validProg_iterate_readOnly {δ σ : Type} {w F : ℕ}
       (Memory.spec 0).clientResult s (iterate body d n (f 0)) = f n :=
   validProg_iterate_of_inv (fun k a t => t = s ∧ a = f k)
     (fun k hk _ _ ⟨ht, ha⟩ => by subst ht ha; exact hstep k hk) ⟨rfl, rfl⟩
+
+/-- Indexed fold invariant induction for `ValidProg`: if each step `k < n`, from any accumulator
+and state satisfying `inv k a t`, is safe and admissible and establishes `inv (k + 1)` on the
+step's result and state, then `forRangeFoldProg body env n init` is safe and admissible and ends
+in `inv n`. -/
+theorem validProg_forRangeFold_of_inv {Env Acc : Type}
+    {body : (Env × ℕ) × Acc → Memory.Prog Acc}
+    {safe : ℕ → (Env × ℕ) × Acc → Memory.State → Prop}
+    {w F n : ℕ} {env : Env} {init : Acc} {s : Memory.State}
+    (inv : ℕ → Acc → Memory.State → Prop) (h₀ : inv 0 init s)
+    (hstep : ∀ k < n, ∀ a t, inv k a t →
+      safe w ((env, k), a) t ∧
+      ValidProg w F t (body ((env, k), a)) ∧
+      inv (k + 1) ((Memory.spec 0).clientResult t (body ((env, k), a)))
+        ((Memory.spec 0).clientState t (body ((env, k), a)))) :
+    forRangeFoldSafe body safe w env n init s ∧
+    ValidProg w F s (forRangeFoldProg body env n init) ∧
+    inv n ((Memory.spec 0).clientResult s (forRangeFoldProg body env n init))
+      ((Memory.spec 0).clientState s (forRangeFoldProg body env n init)) :=
+  ⟨forRangeFoldSafe_of_inv inv h₀ fun k hk a t hi =>
+      let ⟨hs, _, hi'⟩ := hstep k hk a t hi
+      ⟨hs, hi'⟩,
+    fun hvm => validHistory_forRangeFoldProg (fun k a t => ValidMem w F t ∧ inv k a t) ⟨hvm, h₀⟩
+      fun k hk a t ⟨hvm_t, hi⟩ =>
+        let ⟨_, hvp, hi'⟩ := hstep k hk a t hi
+        ⟨hvp hvm_t, validMem_clientState hvm_t hvp, hi'⟩,
+    forRangeFoldProg_inv inv h₀ fun k hk a t hi => (hstep k hk a t hi).2.2⟩
+
+/-- Read-only indexed fold induction for `ValidProg`: if each step `k < n`, from `f k` at the fixed
+state `s`, is safe and admissible, leaves `s` unchanged, and returns `f (k + 1)`, then
+`forRangeFoldProg body env n (f 0)` is safe and admissible, preserves `s`, and returns `f n`. -/
+theorem validProg_forRangeFold_readOnly {Env Acc : Type}
+    {body : (Env × ℕ) × Acc → Memory.Prog Acc}
+    {safe : ℕ → (Env × ℕ) × Acc → Memory.State → Prop}
+    {w F n : ℕ} {env : Env} {s : Memory.State} (f : ℕ → Acc)
+    (hstep : ∀ k < n,
+      safe w ((env, k), f k) s ∧
+      ValidProg w F s (body ((env, k), f k)) ∧
+      (Memory.spec 0).clientState s (body ((env, k), f k)) = s ∧
+      (Memory.spec 0).clientResult s (body ((env, k), f k)) = f (k + 1)) :
+    forRangeFoldSafe body safe w env n (f 0) s ∧
+    ValidProg w F s (forRangeFoldProg body env n (f 0)) ∧
+    (Memory.spec 0).clientState s (forRangeFoldProg body env n (f 0)) = s ∧
+    (Memory.spec 0).clientResult s (forRangeFoldProg body env n (f 0)) = f n := by
+  obtain ⟨hs, hvp, hr, hst⟩ := validProg_forRangeFold_of_inv (body := body) (safe := safe)
+    (w := w) (F := F) (n := n) (env := env) (init := f 0) (s := s)
+    (fun k a t => a = f k ∧ t = s) ⟨rfl, rfl⟩ fun k hk _ _ ⟨ha, ht⟩ => by
+      subst ha
+      subst ht
+      obtain ⟨hs, hvp, hst, hr⟩ := hstep k hk
+      exact ⟨hs, hvp, hr, hst⟩
+  exact ⟨hs, hvp, hst, hr⟩
 
 theorem validProg_boundedWhile {δ σ : Type} {w F : ℕ}
     {guard : δ → σ → Prop} [∀ d a, Decidable (guard d a)]

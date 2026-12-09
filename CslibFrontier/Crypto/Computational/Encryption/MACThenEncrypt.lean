@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
@@ -856,30 +857,16 @@ theorem isQueryBounded_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ �
   unfold mteToCPAAdversary
   dsimp only
   split_ifs with hmatch
-  · have hkm : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-        (ProbOracleComp.sample (M.keyGen (GeneratorReindex.parameter ptLen m))) 0 :=
-      ProbOracleComp.IsQueryBounded.sample _
-    rw [← Nat.zero_add q]
-    refine hkm.bind fun km => ?_
+  · refine ProbOracleComp.isCostBounded_sample_bind fun km => ?_
     rw [← OracleComp.substitute_eq_interpret]
-    change ProbOracleComp.IsQueryBounded
-      (ProbOracleComp.simulate
-        (mteToCPAHandler M (GeneratorReindex.parameter ptLen m) (ctBound m) km)
-        (adv (GeneratorReindex.parameter ptLen m) [])) q
     refine (hq (beq_iff_eq.mp hmatch)).simulate fun req => ?_
-    unfold mteToCPAHandler
-    dsimp only
+    dsimp only [mteToCPAHandler]
     split_ifs
-    · have hs0 : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-          (ProbOracleComp.sample (M.sign km (undelimit req.2))) 0 :=
-        ProbOracleComp.IsQueryBounded.sample _
-      have hs1 : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-          (ProbOracleComp.sample (M.sign km (dropDelimited req.2))) 0 :=
-        ProbOracleComp.IsQueryBounded.sample _
-      simpa [Nat.zero_add] using hs0.bind fun _ => hs1.bind fun _ =>
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
-  · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le q)
+    · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    · exact OracleComp.IsCostBounded.pure _ 1
+  · exact OracleComp.IsCostBounded.pure _ q
 
 /-- `macThenEncryptExtendCIAdversary` issues at most `1` encryption-oracle query. -/
 theorem isQueryBounded_macThenEncryptExtendCIAdversary

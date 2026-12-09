@@ -71,6 +71,11 @@ set_option linter.hashCommand false in
   wrappedDeBruijnCorrectionBits 2 3 3 [true, true, false, false] true ==
     [true, true, true, false]
 
+-- The zero and one successors use different slots, including on the wrap to layer zero.
+set_option linter.hashCommand false in
+#guard List.ofFn (wrappedDeBruijnLocalQueryIndices 2 3 2 [false, true, true, false]) == [0, 4, 8] &&
+  List.ofFn (wrappedDeBruijnLocalQueryIndices 2 3 3 [true, true, false, true]) == [0, 17, 13]
+
 -- The packed successor agrees on an ordinary transition and on the transition to layer zero.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnNeighborWord [true, true] 3 2 [false, true, true, false] true ==

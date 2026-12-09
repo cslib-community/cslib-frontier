@@ -1,0 +1,403 @@
+/-
+Copyright (c) 2026 Daniel M. Borkhus. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine, Daniel M. Borkhus
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
+import CslibFrontier.Foundations.Combinatorics.BitGateProduct
+import CslibFrontier.Foundations.Data.List.Flatten
+import Mathlib.Logic.Equiv.Fin.Rotate
+
+/-!
+# Routing permutations on the wrapped de Bruijn graph
+
+A descending gate schedule (`downSchedule (k + 1)`) writes every permutation of `(k + 1)`-bit
+words as `(k + 1) ^ 2` single-target gates (`isGateProduct_downSchedule`). One step of the wrapped
+de Bruijn graph rotates a word and adds the switch bit at the front, which is a last-bit gate
+pulled back along that rotation. Because a vertex carries its layer, the stage is the cyclic
+offset of that layer from the starting layer, computed in `Fin (m + 1)`. The route may wrap.
+
+`(k + 1) ^ 2 ≤ m + 1` is enough layers: the switch is read on the first `(k + 1) ^ 2` steps and
+not at the endpoint, and those steps stay at distinct offsets from the start. One setting then
+sends every word `w` to `π w` from any starting layer, and the routes are injective at every
+intermediate step.
+
+This is a step toward the routing in [BenSassonSudan2008], §5.2. Wire constraints and the circuit
+reduction are not proved here (#8457).
+
+## Main results
+
+* `Cslib.PCP.exists_wrappedDeBruijnRoute_perm`: one static switch setting routes every word by a
+  permutation in `(k + 1) ^ 2` steps, and the routes are injective at every step.
+
+## References
+
+* [E. Ben-Sasson and M. Sudan, *Short PCPs with Polylog Query Complexity*][BenSassonSudan2008],
+  §5.2.
+* [A. Polishchuk and D. A. Spielman, *Nearly-linear size holographic proofs*]
+  [PolishchukSpielman1994].
+-/
+
+public section
+
+namespace Cslib.PCP
+
+open Cslib
+
+variable {k m : ℕ}
+
+/-- Index read by one de Bruijn word step: output `j` comes from `j - 1`. -/
+private def wrappedDeBruijnRead (k : ℕ) : Equiv.Perm (Fin (k + 1)) :=
+  (finRotate (k + 1)).symm
+
+private theorem read_pow_apply (k s : ℕ) (j : Fin (k + 1)) :
+    (wrappedDeBruijnRead k ^ s) j = j - Fin.ofNat (k + 1) s := by
+  induction s generalizing j with
+  | zero => simp
+  | succ s ih =>
+    rw [pow_succ, Equiv.Perm.mul_apply]
+    have hstep : wrappedDeBruijnRead k j = j - 1 := by
+      rw [wrappedDeBruijnRead, finRotate_symm_apply]
+    rw [hstep, ih, sub_sub]
+    refine congrArg (fun x => j - x) ?_
+    apply Fin.ext
+    rw [Fin.val_add, Fin.val_one', Fin.val_ofNat, Fin.val_ofNat, Nat.add_comm s 1]
+    exact (Nat.add_mod 1 s (k + 1)).symm
+
+/-- `(read ^ s)` sends `Fin.last` to the bit of value `k - s % (k + 1)`. -/
+private theorem val_read_pow_last (k s : ℕ) :
+    ((wrappedDeBruijnRead k ^ s) (Fin.last k)).val = k - s % (k + 1) := by
+  have hle : Fin.ofNat (k + 1) s ≤ Fin.last k := by
+    rw [Fin.le_def, Fin.val_last, Fin.val_ofNat]
+    exact Nat.le_of_lt_succ (Nat.mod_lt _ (Nat.succ_pos k))
+  rw [read_pow_apply, (Fin.coe_sub_iff_le).mpr hle, Fin.val_last, Fin.val_ofNat]
+
+private theorem read_pow_width (k : ℕ) : wrappedDeBruijnRead k ^ (k + 1) = 1 := by
+  ext j
+  rw [read_pow_apply, Equiv.Perm.one_apply]
+  have h0 : Fin.ofNat (k + 1) (k + 1) = 0 := by
+    ext
+    simp
+  rw [h0, sub_zero]
+
+private theorem read_pow_depth (k : ℕ) : wrappedDeBruijnRead k ^ ((k + 1) ^ 2) = 1 := by
+  rw [sq, pow_mul, read_pow_width, one_pow]
+
+/-- Act on a word by permuting positions (`wordPerm σ w j = w (σ j)`). -/
+private def wordPerm (σ : Equiv.Perm (Fin (k + 1))) (w : Fin (k + 1) → ZMod 2) :
+    Fin (k + 1) → ZMod 2 :=
+  fun j => w (σ j)
+
+private theorem wordPerm_one (w : Fin (k + 1) → ZMod 2) :
+    wordPerm (1 : Equiv.Perm (Fin (k + 1))) w = w := by
+  funext j
+  simp [wordPerm]
+
+private theorem wordPerm_mul (σ τ : Equiv.Perm (Fin (k + 1))) (w : Fin (k + 1) → ZMod 2) :
+    wordPerm σ (wordPerm τ w) = wordPerm (τ * σ) w := by
+  funext j
+  simp [wordPerm, Equiv.Perm.mul_apply]
+
+private theorem wordPerm_injective (σ : Equiv.Perm (Fin (k + 1))) :
+    Function.Injective (wordPerm σ) := by
+  intro w w' h
+  funext j
+  have h' := congrFun h (σ.symm j)
+  simpa [wordPerm] using h'
+
+/-- The word rotation of one de Bruijn step. -/
+private def wordRot : (Fin (k + 1) → ZMod 2) → Fin (k + 1) → ZMod 2 :=
+  wordPerm (wrappedDeBruijnRead k)
+
+/-- One layer step is rotation after a gate on the bit that leaves the word. -/
+private theorem wordStep_eq_rot_bitGate (h : (Fin (k + 1) → ZMod 2) → ZMod 2)
+    (w : Fin (k + 1) → ZMod 2) :
+    wrappedDeBruijnWordStep (h w) w = wordRot (bitGate (Fin.last k) h w) := by
+  funext j
+  have hlast : (-1 : Fin (k + 1)) = Fin.last k := by
+    apply Fin.ext
+    simp [Fin.coe_neg_one, Fin.val_last]
+  refine Fin.cases ?_ (fun i => ?_) j
+  · simp [wrappedDeBruijnWordStep, wordRot, wordPerm, bitGate, Function.update,
+      wrappedDeBruijnRead, finRotate_symm_apply, Fin.cases_zero, hlast]
+  · have hsub : (Fin.succ i : Fin (k + 1)) - 1 = i.castSucc := by
+      apply Fin.ext
+      simp [Fin.val_succ, Fin.val_castSucc, Fin.coe_sub_one]
+    simp [wrappedDeBruijnWordStep, wordRot, wordPerm, bitGate, Function.update,
+      wrappedDeBruijnRead, finRotate_symm_apply, Fin.cases_succ, hsub]
+
+/-- Conjugating a bit gate by a position permutation moves the target bit. -/
+private theorem conjugate_bitGate_wordPerm (σ : Equiv.Perm (Fin (k + 1))) (i : Fin (k + 1))
+    (h : (Fin (k + 1) → ZMod 2) → ZMod 2) (w : Fin (k + 1) → ZMod 2) :
+    wordPerm σ.symm (bitGate i h (wordPerm σ w)) =
+      bitGate (σ i) (fun v => h (wordPerm σ v)) w := by
+  funext j
+  by_cases hj : j = σ i
+  · simp [wordPerm, bitGate, Function.update, hj, Equiv.symm_apply_apply]
+  · have hne : σ.symm j ≠ i := by
+      intro hσ
+      exact hj (by rw [← Equiv.apply_symm_apply σ j, hσ])
+    simp [wordPerm, bitGate, Function.update, hj, hne]
+
+/-- A last-bit gate whose control is `η` pulled back along `read ^ s` is the rotation of the
+abstract gate on `(read ^ s) (Fin.last k)`. -/
+private theorem bitGate_last_eq_read_conjugate (s : ℕ) (η : (Fin (k + 1) → ZMod 2) → ZMod 2)
+    (w : Fin (k + 1) → ZMod 2) :
+    bitGate (Fin.last k) (fun u => η (wordPerm (wrappedDeBruijnRead k ^ s).symm u))
+        (wordPerm (wrappedDeBruijnRead k ^ s) w) =
+      wordPerm (wrappedDeBruijnRead k ^ s)
+        (bitGate ((wrappedDeBruijnRead k ^ s) (Fin.last k)) η w) := by
+  let σ := wrappedDeBruijnRead k ^ s
+  let hfun : (Fin (k + 1) → ZMod 2) → ZMod 2 := fun u => η (wordPerm σ.symm u)
+  have hconj := conjugate_bitGate_wordPerm σ (Fin.last k) hfun w
+  have hinv : σ.symm = σ⁻¹ := rfl
+  have hctrl : (fun v => hfun (wordPerm σ v)) = η := by
+    funext v
+    rw [show hfun (wordPerm σ v) = η (wordPerm σ.symm (wordPerm σ v)) from rfl, wordPerm_mul, hinv,
+      mul_inv_cancel, wordPerm_one]
+  have hpush := congrArg (wordPerm σ) hconj
+  rw [wordPerm_mul, hinv, inv_mul_cancel, wordPerm_one, hctrl] at hpush
+  simpa [hfun, σ] using hpush
+
+/-- Entry `i` of `downSchedule n` is bit `n - 1 - i % n`. -/
+private theorem val_downSchedule {n i : ℕ} (hi : i < n ^ 2) :
+    ((downSchedule n)[i]'(by simpa [length_downSchedule] using hi) : ℕ) = n - 1 - i % n := by
+  have hn : 0 < n := by
+    cases n with
+    | zero => simp [Nat.zero_pow (by decide : 0 < 2)] at hi
+    | succ n => exact Nat.succ_pos n
+  set block : List (Fin n) := (List.finRange n).reverse
+  have hlen : block.length = n := by simp [block]
+  have hiBlock : i < n * block.length := by simpa [hlen, sq] using hi
+  have hflat : (downSchedule n)[i]? = block[i % block.length]? := by
+    have hrep := List.getElem?_flatten_replicate block n i
+    rw [ite_eq_left hiBlock] at hrep
+    simpa [downSchedule, block] using hrep
+  have hdi : i < (downSchedule n).length := by simpa [length_downSchedule] using hi
+  have hbi : i % block.length < block.length :=
+    Nat.mod_lt _ (by simpa [hlen] using hn)
+  rw [List.getElem?_eq_getElem hdi, List.getElem?_eq_getElem hbi] at hflat
+  have hget : (downSchedule n)[i]'hdi = block[i % block.length]'hbi :=
+    Option.some_injective _ hflat
+  rw [hget]
+  simp [block]
+
+/-- Bit moved by stage `s`: `(read ^ s) (Fin.last k)`. -/
+private def stageTarget (k s : ℕ) : Fin (k + 1) :=
+  (wrappedDeBruijnRead k ^ s) (Fin.last k)
+
+private theorem stageTarget_eq_downSchedule (i : ℕ) (hi : i < (k + 1) ^ 2) :
+    stageTarget k i = (downSchedule (k + 1))[i]'(by simpa [length_downSchedule] using hi) := by
+  apply Fin.ext
+  rw [stageTarget, val_read_pow_last, val_downSchedule hi]
+  omega
+
+/-- Word obtained by `t` de Bruijn steps whose edge bit at step `s` is `dir s` of the current
+word. -/
+private def wordRoute (dir : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (w : Fin (k + 1) → ZMod 2) :
+    ℕ → (Fin (k + 1) → ZMod 2)
+  | 0 => w
+  | t + 1 =>
+    wrappedDeBruijnWordStep (dir t (wordRoute dir w t)) (wordRoute dir w t)
+
+/-- Gates `bitGate (stageTarget s) (η s)` for `s < t`, the first gate acting first. -/
+private def prefixGates (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) :
+    ℕ → (Fin (k + 1) → ZMod 2) → Fin (k + 1) → ZMod 2
+  | 0 => id
+  | s + 1 => bitGate (stageTarget k s) (η s) ∘ prefixGates η s
+
+/-- Physical switch bit: control `η s` on the word pulled back along `read ^ s`. -/
+private def pulled (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (s : ℕ)
+    (u : Fin (k + 1) → ZMod 2) : ZMod 2 :=
+  η s (wordPerm (wrappedDeBruijnRead k ^ s).symm u)
+
+/-- After `t` steps with physical control `η s ∘ wordPerm (read ^ s)⁻¹`, the word is `read ^ t`
+applied after the abstract gate product. -/
+private theorem wordRoute_eq_rot_prefix (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (t : ℕ)
+    (w : Fin (k + 1) → ZMod 2) :
+    wordRoute (pulled η) w t =
+      wordPerm (wrappedDeBruijnRead k ^ t) (prefixGates η t w) := by
+  induction t generalizing w with
+  | zero => simp [wordRoute, prefixGates, wordPerm_one]
+  | succ t ih =>
+    rw [wordRoute, ih, pulled]
+    have hstep := wordStep_eq_rot_bitGate
+      (fun u => η t (wordPerm (wrappedDeBruijnRead k ^ t).symm u))
+      (wordPerm (wrappedDeBruijnRead k ^ t) (prefixGates η t w))
+    rw [hstep, bitGate_last_eq_read_conjugate, wordRot, wordPerm_mul, pow_succ, prefixGates]
+    rfl
+
+/-- Gate product written by peeling the earliest gate, starting at read-power `start`. -/
+private def prefixFront (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (start len : ℕ) :
+    (Fin (k + 1) → ZMod 2) → Fin (k + 1) → ZMod 2 :=
+  match len with
+  | 0 => id
+  | len + 1 =>
+    prefixFront (fun i => η (i + 1)) (start + 1) len ∘ bitGate (stageTarget k start) (η 0)
+
+private theorem prefixFront_succ_last (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (start t : ℕ) :
+    prefixFront η start (t + 1) =
+      bitGate (stageTarget k (start + t)) (η t) ∘ prefixFront η start t := by
+  induction t generalizing η start with
+  | zero => rfl
+  | succ t ih =>
+    rw [prefixFront, ih, Function.comp_assoc]
+    conv_rhs => rw [prefixFront]
+    have hidx : start + 1 + t = start + (t + 1) := by omega
+    simp [hidx, stageTarget]
+
+private theorem prefixFront_eq_prefixGates (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (t : ℕ) :
+    prefixFront η 0 t = prefixGates η t := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    rw [prefixGates, prefixFront_succ_last, ih]
+    simp [stageTarget]
+
+/-- Each of the first `len` controls ignores its stage target, counting stages from `start`. -/
+private def controlsIgnore (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (start len : ℕ) : Prop :=
+  ∀ i < len, ∀ w, η i (flipBit (stageTarget k (start + i)) w) = η i w
+
+/-- A gate product whose `i`-th target is `stageTarget (start + i)` is the front-peeled product
+of controls that ignore those targets. -/
+private theorem exists_prefixFront_of_isGateProduct {ts : List (Fin (k + 1))}
+    {F : (Fin (k + 1) → ZMod 2) → Fin (k + 1) → ZMod 2} (h : IsGateProduct ts F) (start : ℕ)
+    (halign : ∀ i (hi : i < ts.length), ts[i] = stageTarget k (start + i)) :
+    ∃ η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2,
+      F = prefixFront η start ts.length ∧ controlsIgnore η start ts.length := by
+  induction h generalizing start with
+  | nil =>
+    exact ⟨fun _ _ => 0, rfl, fun i hi => (Nat.not_lt_zero i hi).elim⟩
+  | cons hG hF ih =>
+    rename_i t ts G F
+    obtain ⟨ctrl, hctrl, rfl⟩ := hG
+    have ht : t = stageTarget k start := by
+      have h0 := halign 0 (by simp)
+      rw [List.getElem_cons_zero] at h0
+      simpa [Nat.add_zero, stageTarget] using h0
+    have htail : ∀ i (hi : i < ts.length),
+        ts[i] = stageTarget k (start + 1 + i) := by
+      intro i hi
+      have hget := halign (i + 1) (by simp [hi])
+      have hidx : start + (i + 1) = start + 1 + i := by omega
+      simpa [List.getElem_cons_succ, hidx, stageTarget] using hget
+    subst ht
+    obtain ⟨ηtail, ihEq, ihIgn⟩ := ih (start + 1) htail
+    let η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2 := fun i =>
+      match i with
+      | 0 => ctrl
+      | i + 1 => ηtail i
+    refine ⟨η, ?_, ?_⟩
+    · have hη0 : η 0 = ctrl := rfl
+      have hηs : (fun i => η (i + 1)) = ηtail := by
+        funext i
+        rfl
+      rw [ihEq, ← hη0, ← hηs]
+      rfl
+    · intro i hi w
+      cases i with
+      | zero => simpa [η, stageTarget] using hctrl w
+      | succ i =>
+        have hi' : i + 1 < ts.length + 1 := by
+          simpa [Nat.succ_eq_add_one, List.length_cons] using hi
+        have hstep := ihIgn i (by omega) w
+        have hidx : start + (i + 1) = start + 1 + i := by omega
+        simpa [η, hidx, stageTarget] using hstep
+
+private theorem exists_factorization (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) :
+    ∃ η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2,
+      (π : (Fin (k + 1) → ZMod 2) → Fin (k + 1) → ZMod 2) =
+        prefixGates η ((k + 1) ^ 2) ∧
+        controlsIgnore η 0 ((k + 1) ^ 2) := by
+  have h : IsGateProduct (downSchedule (k + 1)) (π : (Fin (k + 1) → ZMod 2) → _) :=
+    isGateProduct_downSchedule π
+  have halign : ∀ i (hi : i < (downSchedule (k + 1)).length),
+      (downSchedule (k + 1))[i] = stageTarget k (0 + i) := by
+    intro i hi
+    have hi' : i < (k + 1) ^ 2 := by simpa [length_downSchedule] using hi
+    simpa [Nat.zero_add, stageTarget] using (stageTarget_eq_downSchedule i hi').symm
+  obtain ⟨η, hfront, hign⟩ := exists_prefixFront_of_isGateProduct h 0 halign
+  refine ⟨η, ?_, ?_⟩
+  · rw [hfront, prefixFront_eq_prefixGates]
+    simp [length_downSchedule]
+  · simpa [length_downSchedule] using hign
+
+private theorem bitGate_injective {n : ℕ} {i : Fin n} {h : (Fin n → ZMod 2) → ZMod 2}
+    (hh : ∀ w, h (flipBit i w) = h w) : Function.Injective (bitGate i h) :=
+  Function.LeftInverse.injective (bitGate_bitGate hh)
+
+private theorem prefixGates_injective (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (t : ℕ)
+    (h : ∀ s < t, ∀ w, η s (flipBit (stageTarget k s) w) = η s w) :
+    Function.Injective (prefixGates η t) := by
+  induction t with
+  | zero =>
+    intro w w' hw
+    simpa [prefixGates] using hw
+  | succ t ih =>
+    have hfun : prefixGates η (t + 1) =
+        bitGate (stageTarget k t) (η t) ∘ prefixGates η t := by
+      rw [prefixGates]
+    rw [hfun]
+    exact (bitGate_injective (h t (Nat.lt_succ_self t))).comp
+      (ih fun s hs => h s (Nat.lt_succ_of_lt hs))
+
+/-- Static switch setting. The stage is the cyclic layer offset `v.2 - ℓ₀`. -/
+private def stageSwitch (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (ℓ₀ : Fin (m + 1))
+    (v : WrappedDeBruijnVertex k m) : ZMod 2 :=
+  pulled η ((v.2 - ℓ₀ : Fin (m + 1)) : ℕ) v.1
+
+private theorem route_word (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (ℓ₀ : Fin (m + 1))
+    (hm : (k + 1) ^ 2 ≤ m + 1) (w : Fin (k + 1) → ZMod 2) (t : ℕ)
+    (ht : t ≤ (k + 1) ^ 2) :
+    (wrappedDeBruijnRoute (stageSwitch η ℓ₀) (w, ℓ₀) t).1 =
+      wordRoute (pulled η) w t := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    have htle : t ≤ (k + 1) ^ 2 := Nat.le_of_lt (Nat.lt_of_lt_of_le (Nat.lt_succ_self t) ht)
+    have htlt : t < m + 1 := by omega
+    rw [wordRoute, wrappedDeBruijnRoute, wrappedDeBruijnSuccessor, ih htle, stageSwitch]
+    have hlayer : (wrappedDeBruijnRoute (stageSwitch η ℓ₀) (w, ℓ₀) t).2 =
+        ℓ₀ + Fin.ofNat (m + 1) t := by
+      apply Fin.ext
+      rw [val_wrappedDeBruijnRoute_snd, Fin.val_add, Fin.val_ofNat, Nat.mod_eq_of_lt htlt]
+    have hs : (((wrappedDeBruijnRoute (stageSwitch η ℓ₀) (w, ℓ₀) t).2 -
+        ℓ₀ : Fin (m + 1)) : ℕ) = t := by
+      rw [hlayer, add_sub_cancel_left, Fin.val_ofNat, Nat.mod_eq_of_lt htlt]
+    rw [hs, ih htle]
+
+/-- Every permutation of `(k + 1)`-bit words is realized by one static switch setting on the
+wrapped de Bruijn graph. With `(k + 1) ^ 2 ≤ m + 1` layers, the stage at a vertex is the cyclic
+offset of its layer from `ℓ₀`, so the route may wrap. The setting sends every word `w` to `π w`
+in `(k + 1) ^ 2` steps, and the routes are injective at every step `s ≤ (k + 1) ^ 2`.
+
+The switch at stage `s` is the stage-`s` gate of a `downSchedule (k + 1)` factorization of `π`,
+pulled back along the de Bruijn rotation. This is a step toward the routing in
+[BenSassonSudan2008], §5.2; the wire constraints are not proved here (#8457). -/
+theorem exists_wrappedDeBruijnRoute_perm (π : Equiv.Perm (Fin (k + 1) → ZMod 2))
+    (ℓ₀ : Fin (m + 1)) (hm : (k + 1) ^ 2 ≤ m + 1) :
+    ∃ dir : WrappedDeBruijnVertex k m → ZMod 2,
+      (∀ w, (wrappedDeBruijnRoute dir (w, ℓ₀) ((k + 1) ^ 2)).1 = π w) ∧
+        ∀ s ≤ (k + 1) ^ 2, Function.Injective fun w => wrappedDeBruijnRoute dir (w, ℓ₀) s := by
+  obtain ⟨η, hπ, hign⟩ := exists_factorization (k := k) π
+  refine ⟨stageSwitch η ℓ₀, ?_, ?_⟩
+  · intro w
+    rw [route_word η ℓ₀ hm w _ le_rfl, wordRoute_eq_rot_prefix, read_pow_depth, wordPerm_one]
+    exact (congrFun hπ w).symm
+  · intro s hs w w' h
+    have hw := route_word η ℓ₀ hm w s hs
+    have hw' := route_word η ℓ₀ hm w' s hs
+    have hfst : wordRoute (pulled η) w s = wordRoute (pulled η) w' s := by
+      rw [← hw, ← hw']
+      exact congrArg Prod.fst h
+    rw [wordRoute_eq_rot_prefix, wordRoute_eq_rot_prefix] at hfst
+    have hign_s : ∀ i < s, ∀ u, η i (flipBit (stageTarget k i) u) = η i u := by
+      intro i hi u
+      simpa [Nat.zero_add, stageTarget] using hign i (Nat.lt_of_lt_of_le hi hs) u
+    exact prefixGates_injective η s hign_s (wordPerm_injective _ hfst)
+
+end Cslib.PCP

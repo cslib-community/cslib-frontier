@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
@@ -668,11 +669,8 @@ theorem uniformOfFintype_map_rowPoly_eq {F Party : Type*} [Field F] [Fintype F]
       conv_lhs => rw [hsec, ofSecret_add, heq]
     rw [hpoly, rowPoly_add]
     simp only [Δ, rowPoly_smul, rowPoly_vanishSym params hT i.property, smul_zero, add_zero]
-  have hcomp :
-      (fun r (i : T) => (ofSecret s₂ (r + rΔ)).rowPoly (params.point i)) =
-        (fun r (i : T) => (ofSecret s₂ r).rowPoly (params.point i)) ∘ Equiv.addRight rΔ := rfl
-  rw [← hshift, hcomp, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.addRight rΔ)]
+  rw [← hshift]
+  relabel_uniform (Equiv.addRight rΔ)
 
 /-- Unconditioned marginal equivalence for `ofSecret` on unauthorized coalitions (building block
 toward #5684): for any `s : F` and `T` with `T.card ≤ params.threshold`, the sub-share polynomial
@@ -685,31 +683,12 @@ theorem uniformOfFintype_map_rowPoly_eq_unconditioned {F Party : Type*} [Field F
         (fun r (i : T) => (ofSecret s r).rowPoly (params.point i)) =
       (Cslib.Probability.PMF.uniformOfFintype (SymBivarPoly F params.threshold)).map
         (fun P (i : T) => P.rowPoly (params.point i)) := by
-  let view : SymBivarPoly F params.threshold → T → _root_.Polynomial F :=
-    fun P i => P.rowPoly (params.point i)
-  have hsymm : ∀ sr : F × SymBivarRandomness F params.threshold,
-      (equivProd F params.threshold).symm sr = ofSecret sr.fst sr.snd := fun _ => by
-    unfold equivProd; rfl
-  have heq :
-      (Cslib.Probability.PMF.uniformOfFintype (SymBivarPoly F params.threshold)).map view =
-        (Cslib.Probability.PMF.uniformOfFintype (F × SymBivarRandomness F params.threshold)).map
-          (fun sr => view (ofSecret sr.fst sr.snd)) := by
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (equivProd F params.threshold).symm,
-      PMF.map_comp]
-    simp only [Function.comp_def, hsymm]
-  rw [heq, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  have hrow :
-      (fun s₀ : F =>
-        ((Cslib.Probability.PMF.uniformOfFintype (SymBivarRandomness F params.threshold)).map
-          fun r => (s₀, r)).map (fun sr => view (ofSecret sr.fst sr.snd))) =
-      fun _ : F =>
-        (Cslib.Probability.PMF.uniformOfFintype (SymBivarRandomness F params.threshold)).map
-          (fun r => view (ofSecret s r)) := by
-    funext s₀
-    rw [PMF.map_comp]
-    exact uniformOfFintype_map_rowPoly_eq params T hT s₀ s
-  rw [hrow]
-  exact (PMF.bind_const _ _).symm
+  trans (Cslib.Probability.PMF.uniformOfFintype F).bind fun s₀ =>
+      (Cslib.Probability.PMF.uniformOfFintype (SymBivarRandomness F params.threshold)).map
+        (fun r (i : T) => (ofSecret s₀ r).rowPoly (params.point i))
+  · drop_uniform ← with s₀
+    exact (uniformOfFintype_map_rowPoly_eq params T hT s₀ s).symm
+  · relabel_uniform (equivProd F params.threshold).symm
 
 end Privacy
 

@@ -50,7 +50,8 @@ from the public MIT CSAIL scan and remains unread (`#11037`).
    `GradecastSchedule` fixes the corrupted set `F` (`F.card ≤ t`) and message table
    `(byzR1, byzR2, byzR3)` upfront. Because honest transitions are deterministic, quantifying over
    all `sched : GradecastSchedule n Val` captures dynamic rushing message choices on a fixed
-   corrupted set `F` (analogous to `Cslib.Distributed.Byzantine.Protocol.adaptiveState_eq_state`),
+   corrupted set `F` (analogous to
+   `Cslib.Distributed.Byzantine.SyncProtocol.adaptiveState_eq_state`),
    while adaptive corruption chosen mid-execution is covered only by reducing to the final
    corrupted set.
 5. **Optional honest-dealer input (`Option Val`):** `dealerInput : Option Val` allows an honest
@@ -69,10 +70,11 @@ from the public MIT CSAIL scan and remains unread (`#11037`).
 
 ## Model choice and sibling placement
 
-* **Why a dedicated model alongside `Protocol`, `MultivaluedProtocol`, `AuthProtocol`, and
-  `AsyncByzantine.Protocol`:** `Cslib.Distributed.Byzantine.Protocol` and `MultivaluedProtocol`
-  model unauthenticated arbitrary-round consensus where every process starts with a local input
-  (`P → V`) and outputs an ungraded value; `Cslib.Distributed.Byzantine.AuthProtocol` models
+* **Why a dedicated model alongside `SyncProtocol`, `AuthProtocol`, and
+  `AsyncByzantine.Protocol`:** `Cslib.Distributed.Byzantine.SyncProtocol` (and its binary
+  abbreviation `Protocol`) models unauthenticated arbitrary-round protocols where every process
+  starts with a local input (`P → In`) and produces a per-process output;
+  `Cslib.Distributed.Byzantine.AuthProtocol` models
   authenticated signature chains (`DolevStrong`); and `Cslib.Distributed.AsyncByzantine.Protocol`
   models unbounded asynchronous executions. Gradecast is a fixed 3-round unauthenticated
   synchronous dealer-broadcast primitive with an asymmetric `Option Val` dealer, per-round

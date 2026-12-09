@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -157,12 +156,12 @@ difference of a collision in `[0, β]^m` is a SIS solution with bound `β`. -/
 theorem ajtaiAdvantage_le_sisAdvantage (β : ℕ)
     (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp ((Fin m → ℤ) × (Fin m → ℤ))) :
     ajtaiAdvantage q β F ≤ sisAdvantage q β (collisionToSIS F) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  simp only [ajtaiCollisionExperiment, sisExperiment, collisionToSIS, bind_assoc,
-    ProbComp.eval_bind]
-  exact PMF.bind_apply_mono_on_support _ _ fun A _ =>
-    PMF.bind_apply_mono_on_support _ _ fun ⟨x, y⟩ _ => by
-      by_cases h : IsAjtaiCollision A β x y <;> simp [h, IsAjtaiCollision.isSolution_sub]
+  simp only [ajtaiAdvantage, sisAdvantage, ajtaiCollisionExperiment, sisExperiment,
+    collisionToSIS, bind_assoc, ProbComp.eval_bind]
+  exact Game.succProbability_bind_mono_on_support _ fun A _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨x, y⟩ _ => by
+      by_cases h : IsAjtaiCollision A β x y <;>
+        simp [Game.succProbability, h, IsAjtaiCollision.isSolution_sub]
 
 end Experiment
 
@@ -230,19 +229,18 @@ theorem succProbability_collisionGameFor_ajtaiWordHash_le (F : CollisionFinderFo
     Game.succProbability (collisionGameFor (ajtaiSetup P) (ajtaiWordHash P)
         (fun _ d s => s.length == P.m d.secParam) F κ) ≤
       sisAdvantage (P.q κ) (P.β κ) (ajtaiWordCollisionToSIS P F κ) := by
-  refine (Game.succProbability_mono ?_).trans (ajtaiAdvantage_le_sisAdvantage (P.q κ) (P.β κ) _)
-  simp only [collisionGameFor, Game.withSetup, collisionExperiment, ajtaiSetup,
+  refine le_trans ?_ (ajtaiAdvantage_le_sisAdvantage (P.q κ) (P.β κ) _)
+  simp only [collisionGameFor, Game.withSetup, collisionExperiment, ajtaiSetup, ajtaiAdvantage,
     ajtaiCollisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
     PMF.bind_map, Function.comp_def]
-  refine PMF.bind_apply_mono_on_support _ _ fun A _ =>
-    PMF.bind_apply_mono_on_support _ _ fun (s₁, s₂) _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun A _ =>
+    Game.succProbability_bind_mono_on_support _ fun (s₁, s₂) _ => ?_
   by_cases hcol : isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) κ
       ⟨κ, A⟩ s₁ s₂ = true
   · obtain ⟨h₁, h₂, hne, hH⟩ := isCollisionFor_eq_true_iff.mp hcol
     have hA := isAjtaiCollision_binaryVec hβ (beq_iff_eq.mp h₁) (beq_iff_eq.mp h₂) hne hH
     simp only [hcol, hA, decide_true, le_refl]
-  · simp only [Bool.eq_false_iff.mpr hcol, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      zero_le]
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hcol]
 
 /-- Subtracting the 0/1 vectors of two words and encoding the result as a SIS answer takes
 polynomial time in the unary length and the two words. -/
