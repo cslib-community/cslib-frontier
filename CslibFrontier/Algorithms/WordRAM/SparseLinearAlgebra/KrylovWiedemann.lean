@@ -2289,16 +2289,7 @@ private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     refine ⟨by omega, by omega, by omega, ?_, fun i hi => ?_⟩
     · rw [show u.regs 15 + 1 - cBase = j + 1 by omega, Finset.sum_range_succ, hu14]
       exact zmod_val_add_mul _ _ _
-    · have hne : ∀ k : Fin 21, 14 ≤ k.val → k.val ≤ 19 → i ≠ k := fun k hk1 hk2 heq => by
-        subst heq
-        rcases hi with hi | rfl <;> omega
-      rw [Data.set_regs_of_ne (hne 15 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 14 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 14 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 18 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 19 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 18 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 16 (by decide) (by decide))]
+    · update_simp
       exact hpres i hi
   · omega
   · dsimp only [P]
@@ -2382,17 +2373,13 @@ private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Pri
       · rw [Function.update_of_ne (by omega)]
         simpa only [show (shift ≤ j ∧ j - shift < v.regs 15 + 1 - bBase) ↔
           (shift ≤ j ∧ j - shift < k) by omega] using hCv j hj
-    · rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi15, Data.write_regs_apply,
-        Data.set_regs_of_ne hiS, Data.set_regs_of_ne hiS, Data.set_regs_of_ne hiS,
-        Data.set_regs_of_ne hi19, Data.set_regs_of_ne hi19]
+    · update_simp
       exact hpres i hiS hi15 hi16 hi17 hi19
   · wram_simp; omega
   · dsimp only [P]
     wram_simp [h1, h12, h18]
     refine ⟨le_rfl, by omega, fun j hj => by simpa using hC.2 j hj, Modifies.refl _ _,
-      fun i _ hi15 hi16 hi17 _ => ?_⟩
-    rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi17, Data.set_regs_of_ne hi17,
-      Data.set_regs_of_ne hi15]
+      fun i _ hi15 hi16 hi17 _ => by update_simp⟩
   · rintro v1 ⟨⟨-, -, -, -, -, -, -, hCv, hv1m, hpres⟩, -⟩
     refine ⟨by wram_simp; omega, ⟨hC'_deg, fun j hj => ?_⟩, hv1m, hpres⟩
     have hCj := hCv j hj
@@ -2489,15 +2476,14 @@ private theorem bmUpdateJump_exec {w M p N L degB shift cBase bBase tBase : ℕ}
         exact Function.update_self _ _ _
       · rw [Function.update_of_ne (by omega)]
         exact hcop i (by omega)
-    · rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi15, Data.write_regs_apply,
-        Data.set_regs_of_ne hi19]
+    · update_simp
       exact hpres i hi15 hi16 hi19
   · wram_simp
     omega
   · dsimp only [Pcopy]
     wram_simp
     refine ⟨le_rfl, by omega, fun _ h => False.elim h, Modifies.refl _ _,
-      fun i hi15 hi16 _ => by rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi15]⟩
+      fun i hi15 hi16 _ => by update_simp⟩
   · rintro v1 ⟨⟨-, -, -, hcop, hv1m, hpres1⟩, -⟩
     have hT_holds : HoldsPoly tBase L p v1.mem C := ⟨hC_deg, fun k hk => hcop k (by omega)⟩
     have hC1 := holdsPoly_frame hC
@@ -4321,8 +4307,8 @@ private theorem packWiedemannOutput_exec {w status : ℕ} (S : SparseModPSystem)
     holdsVec_frame hx (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨k, hk⟩ => ?_⟩
-  · rw [hmod_c _ (Block.notMem_footprint (by omega)),
-      Function.update_of_ne (show outBase ≠ outBase + 1 by omega), Function.update_self]
+  · rw [hmod_c _ (Block.notMem_footprint (by omega))]
+    update_simp
     simp
   · cases k with
     | zero =>

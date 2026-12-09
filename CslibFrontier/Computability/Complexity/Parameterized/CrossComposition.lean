@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized.Compression
 public import CslibFrontier.Computability.Complexity.Parameterized.Distillation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Cross-composition and kernelization lower bounds
@@ -172,10 +172,8 @@ private theorem log_length_select_le [DecidableEq α] (r : α × α → Bool) {l
 /-- Selecting related entries without repeats is computable in polynomial time. -/
 private theorem select_computableInPolyTime [DecidableEq α] {r : α × α → Bool}
     (hr : ComputableInPolyTime r (encProd enc enc) encBool) :
-    ComputableInPolyTime (select r) (encList enc) (encList enc) :=
-  eraseDupsByWithInput
-    (filterWithInput id' (allWithInput (fst _ _) (hr.comp ((fst _ _).snd'.prod (snd _ _)))))
-    (decide_eq' ((fst _ _).snd') (snd _ _))
+    ComputableInPolyTime (select r) (encList enc) (encList enc) := by
+  polytime [select]
 
 /-! ### From a cross-composition and a compression to an OR-compression -/
 

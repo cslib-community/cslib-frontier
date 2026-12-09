@@ -581,19 +581,6 @@ namespace Cslib.Logic.FO.Interpretation
 
 open FirstOrder Language Structure ESO SO
 
-private theorem modelRel_surjective {L : Language.{u, v}} {L' : Language.{u', v'}}
-    {κ : Type} [Finite κ] {I : Interpretation L L' κ} {M : Type w} [L.Structure M]
-    {ι : Type} {arity : ι → ℕ} :
-    Function.Surjective (modelRel (I := I) (M := M) (arity := arity)) := by
-  have hflat : ∀ {n : ℕ}, Function.Injective (flatten (I := I) (M := M) (n := n)) := by
-    intro n x y h
-    funext a
-    refine Model.ext (funext fun j => ?_)
-    have := congrFun h ((blockEquiv κ n).symm (a, j))
-    simp only [flatten, Equiv.apply_symm_apply] at this
-    exact this
-  exact fun R => ⟨fun i => flatten '' R i, funext fun _ => Set.preimage_image_eq _ hflat⟩
-
 /-- Pull back a prenex alternating second-order sentence along a first-order interpretation `I`,
 multiplying every relation variable's arity by `Nat.card κ` while preserving exact `(q, k)`. -/
 noncomputable def onPrefixSentence :

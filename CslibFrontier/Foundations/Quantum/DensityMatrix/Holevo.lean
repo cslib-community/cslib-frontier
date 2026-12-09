@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEn
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
@@ -183,12 +184,7 @@ private theorem supportLE_conj_isometry_iff {V : Matrix κ ι ℂ} (hV : Vᴴ * 
 omit [DecidableEq κ] in
 private theorem trace_conj_isometry_mul {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
     (A B : Matrix ι ι ℂ) : ((V * A * Vᴴ) * (V * B * Vᴴ)).trace = (A * B).trace := by
-  calc
-    ((V * A * Vᴴ) * (V * B * Vᴴ)).trace
-        = (V * (A * (Vᴴ * V) * B) * Vᴴ).trace := by simp only [Matrix.mul_assoc]
-    _ = (Vᴴ * (V * (A * (Vᴴ * V) * B))).trace := trace_mul_comm _ Vᴴ
-    _ = ((Vᴴ * V) * (A * (Vᴴ * V) * B)).trace := by rw [← Matrix.mul_assoc Vᴴ V]
-    _ = (A * B).trace := by rw [hV, Matrix.one_mul, Matrix.mul_one]
+  rw [isometry_mul_conjTranspose_mul hV, trace_isometry_mul_conjTranspose hV]
 
 private theorem relativeEntropyReal_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
     {ρ σ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) (hσ : σ.IsHermitian) :
@@ -600,13 +596,9 @@ private theorem conjTranspose_eigenvectorUnitary_mul {μ : Type*} [Fintype μ] [
     {M : Matrix μ μ ℂ} (hM : M.IsHermitian) :
     (hM.eigenvectorUnitary : Matrix μ μ ℂ)ᴴ * M * (hM.eigenvectorUnitary : Matrix μ μ ℂ) =
       diagonal fun j => (hM.eigenvalues j : ℂ) := by
-  let Z : Matrix μ μ ℂ := hM.eigenvectorUnitary
-  have hZZ : Zᴴ * Z = 1 := Unitary.coe_star_mul_self hM.eigenvectorUnitary
-  change Zᴴ * M * Z = _
-  conv_lhs => rw [show M = Z * diagonal (fun j => (hM.eigenvalues j : ℂ)) * Zᴴ from
-    hM.spectral_theorem]
-  simp only [← Matrix.mul_assoc, hZZ, Matrix.one_mul]
-  rw [Matrix.mul_assoc, hZZ, Matrix.mul_one]
+  simpa only [Unitary.conjStarAlgAut_apply, Unitary.coe_star, star_star, star_eq_conjTranspose,
+    conjTranspose_conjTranspose, Function.comp_def, RCLike.ofReal_eq_complex_ofReal] using
+    hM.conjStarAlgAut_star_eigenvectorUnitary
 
 /-- **Subadditivity of von Neumann entropy** ([Watrous][Watrous2018], Theorem 5.24):
 `S(ρ_{AB}) ≤ S(ρ_A) + S(ρ_B)` for every bipartite density matrix `ρ`. -/

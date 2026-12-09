@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Crypto.Computational.NaorReingold.Security
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
@@ -423,23 +424,15 @@ private theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsPPT encBool (prfTapeDistinguisher F desc bound expWidth adversary) := by
   unfold prfTapeDistinguisher
-  refine (hadversary.run_interpret_preprocess (input := encProd encUnary encBits) (State := Unit)
-    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
+  exact (hadversary.run_interpret_preprocess_of_finite (input := encProd encUnary encBits)
+    (State := Unit) (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
     (handler := fun (p : ℕ × List Bool) (request : Unit × List Bool) (_ : Unit) =>
       pure (if request.2.length = p.1 then
         F.evalNaorReingoldTape id id desc bound expWidth p.1 p.2 request.2
       else [], ()))
     (prepare := fun p : ℕ × List Bool => (p.1, []))
-    (initial := fun _ => ()) (resources := fun p _ => p.1)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
-    (by realize_ppt)
-    (fun a request _ _ result hresult => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-      subst result
-      refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
-      by_cases hq : request.2.length = a.1
-      · simp only [hq, ↓reduceIte]; unfold evalNaorReingoldTape; simp
-      · simp [hq])).map (ComputableInPolyTime.fst encBool (encFinEnum Unit))
+    (initial := fun _ => ()) (by realize_ppt) (by realize_ppt) (by realize_ppt)).map
+    (ComputableInPolyTime.fst encBool (encFinEnum Unit))
 
 private theorem eval_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound : F.Desc → ℕ) (expWidth : ℕ → ℕ)

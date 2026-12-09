@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Union
 
 /-!
@@ -188,17 +189,12 @@ theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
       (PMF.uniformOfFintype (Fin (2 ^ bits κ - 1 + 1))).map Fin.val := by
     simp only [dyadicSample, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
     rfl
-  rw [heval, PMF.map_apply]
+  rw [heval]
   split_ifs with hy
-  · let x₀ : Fin (2 ^ bits κ - 1 + 1) := ⟨y, by omega⟩
-    rw [tsum_eq_single x₀]
-    · simp [x₀, PMF.uniformOfFintype_apply, hcard]
-    · intro x hx
-      have hne : y ≠ x.val := fun h => hx (Fin.ext h.symm)
-      simp [hne]
-  · refine tsum_eq_zero_iff.mpr fun x => ?_
-    have hne : y ≠ x.val := by omega
-    simp [hne]
+  · rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, by omega⟩) rfl
+      fun _ _ h => Fin.ext h]
+    simp [PMF.uniformOfFintype_apply, hcard]
+  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => hy (by omega)
 
 /-- Every outcome of `dyadicSample` has probability at most `2 ^ (-bits κ)`. -/
 theorem eval_dyadicSample_le (bits : ℕ → ℕ) (κ y : ℕ) :

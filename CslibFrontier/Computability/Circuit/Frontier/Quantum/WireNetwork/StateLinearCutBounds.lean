@@ -54,9 +54,7 @@ private theorem sign_dotProduct_eq_prod {α : Type*} (s : Finset α)
       cases decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) <;> norm_num
 
 open Classical in
-/-- Across any vertex cut `P` of a `CappedWireNet` `G`, the transition amplitude
-`(C.run (Quantum.glue e x x₀)).ofLp (Quantum.glue e y x₀)` factors across `(X, Xᶜ)` and `(Y, Yᶜ)`
-into `2 ^ |G.edgeCut P|` rank-one complex terms. -/
+/-- Transition-amplitude cut factorization across any vertex cut `P` of a `CappedWireNet`. -/
 private theorem exists_run_glue_cut_factorization {n N : ℕ}
     {C : Quantum.Circuit N} {e : Fin n ↪ Fin N} (x₀ : Fin N → Bool)
     {A : Set (Fin N)} (heA : Set.range e ⊆ A)
@@ -88,42 +86,100 @@ private theorem exists_run_glue_cut_factorization {n N : ℕ}
   intro X Y Ecut
   obtain ⟨Φ, Ψ, hamp⟩ := amplitude_cut_factorization G inVert outVert F
     hcontract hloc_in hloc_out hloc_edge P
-  let glueX := (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm
-  let glueY := (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm
   let c_inact : ℂ :=
     ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (x₀ q.val) (x₀ q.val)
-  obtain ⟨liftXP, liftXPc, hdom_XP', hdom_XPc'⟩ :=
+  obtain ⟨liftXP, liftXPc, hdom_XP, hdom_XPc⟩ :=
     exists_lift_domRestrict_glue e x₀ heA {q | inVert q ∈ P}
-  obtain ⟨liftYP, liftYPc, hdom_YP', hdom_YPc'⟩ :=
+  obtain ⟨liftYP, liftYPc, hdom_YP, hdom_YPc⟩ :=
     exists_lift_domRestrict_glue e x₀ heA {q | outVert q ∈ P}
-  have hdom_XP (a : X → Bool) (b : ↥Xᶜ → Bool) :
-      {q | inVert q ∈ P}.domRestrict (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀)) =
-        liftXP a := hdom_XP' a b
-  have hdom_XPc (a : X → Bool) (b : ↥Xᶜ → Bool) :
-      {q | inVert q ∈ P}ᶜ.domRestrict (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀)) =
-        liftXPc b := hdom_XPc' a b
-  have hdom_YP (yP : Y → Bool) (yPc : ↥Yᶜ → Bool) :
-      {q | outVert q ∈ P}.domRestrict (A.domRestrict (Quantum.glue e (glueY (yP, yPc)) x₀)) =
-        liftYP yP := hdom_YP' yP yPc
-  have hdom_YPc (yP : Y → Bool) (yPc : ↥Yᶜ → Bool) :
-      {q | outVert q ∈ P}ᶜ.domRestrict (A.domRestrict (Quantum.glue e (glueY (yP, yPc)) x₀)) =
-        liftYPc yPc := hdom_YPc' yP yPc
   refine ⟨fun xP yP τ => c_inact * Φ (liftXP xP) (liftYP yP) τ,
     fun xPc yPc τ => Ψ (liftXPc xPc) (liftYPc yPc) τ, fun xP xPc yP yPc => ?_⟩
-  have hamp1 :=
-    hamp (A.domRestrict (Quantum.glue e (glueX (xP, xPc)) x₀))
-      (A.domRestrict (Quantum.glue e (glueY (yP, yPc)) x₀))
-  rw [hdom_XP xP xPc, hdom_XPc xP xPc, hdom_YP yP yPc, hdom_YPc yP yPc] at hamp1
+  have hamp1 := hamp
+    (A.domRestrict (Quantum.glue e
+      ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (xP, xPc)) x₀))
+    (A.domRestrict (Quantum.glue e
+      ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm (yP, yPc)) x₀))
+  erw [hdom_XP xP xPc, hdom_XPc xP xPc, hdom_YP yP yPc, hdom_YPc yP yPc] at hamp1
   rw [Quantum.Circuit.run, Quantum.Circuit.eval_ket_apply, hsplit, hamp1]
-  have hcin : (∏ q : {q : Fin N // q ∉ A},
-      (inactU q : Matrix Bool Bool ℂ) (Quantum.glue e (glueY (yP, yPc)) x₀ q.val)
-        (Quantum.glue e (glueX (xP, xPc)) x₀ q.val)) = c_inact :=
+  have hcin : (∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ)
+      (Quantum.glue e ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm (yP, yPc))
+        x₀ q.val)
+      (Quantum.glue e ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (xP, xPc))
+        x₀ q.val)) = c_inact :=
     Finset.prod_congr rfl fun q _ => by
       rw [Quantum.glue_of_not e _ x₀ (fun i hi => q.property (heA ⟨i, hi⟩)),
         Quantum.glue_of_not e _ x₀ (fun i hi => q.property (heA ⟨i, hi⟩))]
   rw [hcin, mul_comm _ c_inact, Finset.mul_sum]
   exact Finset.sum_congr rfl fun _ _ => by ring
 
+open Classical in
+private theorem signMatrix_quadForm_ofReal {n : ℕ} (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    (Y : Set (Fin n)) (a : Y → Bool) (b : ↥Yᶜ → Bool) :
+    ((Communication.signMatrix ℝ
+        (fun a' b' => BitString.quadForm Q
+          ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm (a', b'))) a b : ℝ) : ℂ) =
+      if BitString.quadForm Q
+          ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm (a, b)) then -1 else 1 := by
+  simp only [Communication.signMatrix_apply]
+  cases BitString.quadForm Q ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm (a, b)) <;>
+    simp
+
+open Classical in
+/-- Complex single-cut Frobenius inequality against the `±1` quadratic-form sign matrix on `Y`. -/
+private theorem sq_norm_sum_sign_cutFactor_le {n : ℕ} {E_fin : Type}
+    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (Y : Set (Fin n))
+    (Ecut : Set E_fin) [Fintype Ecut] [DecidableEq Ecut]
+    (Φ : (Y → Bool) → (Ecut → Bool) → ℂ) (Ψ : (↥Yᶜ → Bool) → (Ecut → Bool) → ℂ) :
+    let glueY := (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm
+    let S := Communication.signMatrix ℝ (fun a b => BitString.quadForm Q (glueY (a, b)))
+    ‖∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
+        ((S a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ a τ * Ψ b τ‖ ^ 2 *
+        (2 : ℝ) ^ (Q + Qᵀ).cutRank Y ≤
+      2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n *
+        ∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool, ‖∑ τ : Ecut → Bool, Φ a τ * Ψ b τ‖ ^ 2 := by
+  intro glueY S
+  let U_re := realCutLeft Φ
+  let V_re := realCutRight Ψ
+  let U_im := realCutLeft (fun a τ => -Complex.I * Φ a τ)
+  let V_im := realCutRight Ψ
+  set S_re : ℝ := ∑ a, ∑ b, S a b * (U_re * V_re) a b
+  set S_im : ℝ := ∑ a, ∑ b, S a b * (U_im * V_im) a b
+  have hsum_eq : (∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
+        ((S a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ a τ * Ψ b τ) =
+      (S_re : ℂ) + Complex.I * (S_im : ℂ) := by
+    dsimp only [S_re, S_im]
+    push_cast
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [← Complex.re_add_im (∑ τ, Φ a τ * Ψ b τ),
+      ← realCutLeft_mul_realCutRight_apply Φ Ψ a b,
+      ← realCutLeft_neg_I_mul_realCutRight_apply Φ Ψ a b]
+    ring
+  have hnorm_lhs : ‖∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
+        ((S a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ a τ * Ψ b τ‖ ^ 2 = S_re ^ 2 + S_im ^ 2 := by
+    rw [hsum_eq, ← Complex.normSq_eq_norm_sq, Complex.normSq_apply]
+    simp [sq]
+  have hnorm_rhs (a : Y → Bool) (b : ↥Yᶜ → Bool) :
+      ‖∑ τ : Ecut → Bool, Φ a τ * Ψ b τ‖ ^ 2 = (U_re * V_re) a b ^ 2 + (U_im * V_im) a b ^ 2 := by
+    rw [realCutLeft_mul_realCutRight_apply, realCutLeft_neg_I_mul_realCutRight_apply,
+      ← Complex.normSq_eq_norm_sq, Complex.normSq_apply]
+    ring
+  have hfrob (U_m : Matrix (Y → Bool) ((Ecut → Bool) × Bool) ℝ)
+      (V_m : Matrix ((Ecut → Bool) × Bool) (↥Yᶜ → Bool) ℝ) :
+      (∑ a, ∑ b, S a b * (U_m * V_m) a b) ^ 2 * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y ≤
+        2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n * ∑ a, ∑ b, (U_m * V_m) a b ^ 2 :=
+    (Communication.sq_sum_mul_signMatrix_quadForm_le_card_of_mul Q Y U_m V_m).trans_eq
+      (by rw [Fintype.card_fin, card_cut_prod_bool Ecut])
+  rw [hnorm_lhs, add_mul]
+  calc _ ≤ 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n * ∑ a, ∑ b, (U_re * V_re) a b ^ 2 +
+          2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n * ∑ a, ∑ b, (U_im * V_im) a b ^ 2 :=
+        add_le_add (hfrob U_re V_re) (hfrob U_im V_im)
+    _ = 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n *
+          ∑ a, ∑ b, ‖∑ τ : Ecut → Bool, Φ a τ * Ψ b τ‖ ^ 2 := by
+        rw [← mul_add]
+        simp_rw [← Finset.sum_add_distrib, ← hnorm_rhs]
 
 open Classical in
 /-- Single-cut state-preparation fidelity inequality for `phaseState Q e x₀`: across any cut `P`
@@ -148,7 +204,6 @@ theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
     let Y : Set (Fin n) := {i | outVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P}
     ‖inner ℂ (phaseState Q e x₀) (C.run x₀)‖ ^ 2 * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y ≤
       4 * (2 : ℝ) ^ (G.edgeCut P).ncard := by
-  classical
   intro Y
   let X : Set (Fin n) := {i | inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P}
   let Ecut : Set E_fin := G.edgeCut P
@@ -164,42 +219,33 @@ theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
       rw [Equiv.symm_apply_apply]
       ext q
       by_cases h : ∃ i, e i = q
-      · obtain ⟨i, rfl⟩ := h; exact Quantum.glue_apply_emb e (x₀ ∘ e) x₀ i
+      · obtain ⟨i, rfl⟩ := h
+        exact Quantum.glue_apply_emb e (x₀ ∘ e) x₀ i
       · exact Quantum.glue_of_not e (x₀ ∘ e) x₀ fun i hi => h ⟨i, hi⟩
     have hrc := hrun_cut p₀.1 p₀.2 a b
     dsimp only [amp, glueY]
     rwa [Prod.mk.eta, hx₀] at hrc
-  let U_re := realCutLeft (Φ' p₀.1)
-  let V_re := realCutRight (Ψ' p₀.2)
-  let U_im := realCutLeft (fun a τ => -Complex.I * Φ' p₀.1 a τ)
-  let V_im := realCutRight (Ψ' p₀.2)
-  have hUV_re (a : Y → Bool) (b : ↥Yᶜ → Bool) : (U_re * V_re) a b = (amp (glueY (a, b))).re := by
-    rw [hamp_z, realCutLeft_mul_realCutRight_apply]
-  have hUV_im (a : Y → Bool) (b : ↥Yᶜ → Bool) : (U_im * V_im) a b = (amp (glueY (a, b))).im := by
-    rw [hamp_z, realCutLeft_neg_I_mul_realCutRight_apply]
-  have hnorm_sum_le : (∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
-      ((U_re * V_re) a b ^ 2 + (U_im * V_im) a b ^ 2)) ≤ 1 := by
-    have h1 (a : Y → Bool) (b : ↥Yᶜ → Bool) :
-        (U_re * V_re) a b ^ 2 + (U_im * V_im) a b ^ 2 = ‖amp (glueY (a, b))‖ ^ 2 := by
-      rw [hUV_re, hUV_im, ← Complex.normSq_eq_norm_sq, Complex.normSq_apply]
-      ring
-    simp_rw [h1]
-    have hbij : (∑ p : (Y → Bool) × (↥Yᶜ → Bool), ‖amp (glueY (p.1, p.2))‖ ^ 2) =
-        ∑ z : Fin n → Bool, ‖(C.run x₀).ofLp (Quantum.glue e z x₀)‖ ^ 2 :=
-      Fintype.sum_equiv glueY _ _ fun p => by simp only [Prod.mk.eta, amp]
-    rw [← Fintype.sum_prod_type', hbij, ← Finset.sum_image (f := fun y => ‖(C.run x₀).ofLp y‖ ^ 2)
-      (fun _ _ _ _ h => Function.LeftInverse.injective (g := (· ∘ e))
-        (Quantum.glue_comp e · x₀) h)]
-    calc ∑ y ∈ Finset.univ.image (fun z => Quantum.glue e z x₀), ‖(C.run x₀).ofLp y‖ ^ 2
-        ≤ Quantum.measureProb (C.run x₀) Finset.univ :=
+  have hnorm_sum_le :
+      (∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool, ‖∑ τ : Ecut → Bool, Φ' p₀.1 a τ * Ψ' p₀.2 b τ‖ ^ 2) ≤
+        1 := by
+    simp_rw [← hamp_z]
+    rw [show (∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool, ‖amp (glueY (a, b))‖ ^ 2) =
+        ∑ z : Fin n → Bool, ‖amp z‖ ^ 2 by
+          rw [← Fintype.sum_equiv glueY (fun p => ‖amp (glueY p)‖ ^ 2) _ (fun _ => rfl),
+            Fintype.sum_prod_type]
+          rfl,
+      ← Finset.sum_image (f := fun y => ‖(C.run x₀).ofLp y‖ ^ 2)
+        (fun _ _ _ _ h => Function.LeftInverse.injective (g := (· ∘ e))
+          (Quantum.glue_comp e · x₀) h)]
+    calc _ ≤ Quantum.measureProb (C.run x₀) Finset.univ :=
           Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => by positivity
       _ = ‖C.run x₀‖ ^ 2 := Quantum.measureProb_univ _
       _ = 1 := by rw [Quantum.Circuit.norm_run, one_pow]
   set S_mat := Communication.signMatrix ℝ (fun a' b' => BitString.quadForm Q (glueY (a', b')))
   have hinner_eq : inner ℂ (phaseState Q e x₀) (C.run x₀) =
       (((1 / √2) ^ n : ℝ) : ℂ) *
-        (((∑ a, ∑ b, S_mat a b * (U_re * V_re) a b : ℝ) : ℂ) +
-          Complex.I * ((∑ a, ∑ b, S_mat a b * (U_im * V_im) a b : ℝ) : ℂ)) := by
+        ∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
+          ((S_mat a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ' p₀.1 a τ * Ψ' p₀.2 b τ := by
     rw [PiLp.inner_apply]
     have hite (y : Fin N → Bool) :
         inner ℂ ((phaseState Q e x₀).ofLp y) ((C.run x₀).ofLp y) =
@@ -209,66 +255,28 @@ theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
       rw [phaseState, Quantum.embedState_apply]
       split_ifs <;> simp_all
     simp_rw [hite]
-    rw [Quantum.sum_agreeOff e x₀]
-    refine (Finset.sum_congr rfl (g := fun z => (((1 / √2) ^ n : ℝ) : ℂ) *
-        ((if BitString.quadForm Q z then -1 else 1) * amp z)) fun z _ => ?_).trans ?_
-    · rw [Quantum.glue_comp, RCLike.inner_apply, map_mul, Complex.conj_ofReal]
-      cases BitString.quadForm Q z <;> simp [amp] <;> ring
-    rw [← Finset.mul_sum]
-    congr 1
-    refine (Fintype.sum_equiv (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool) _
-      (fun p => (if BitString.quadForm Q (glueY p) then (-1 : ℂ) else 1) * amp (glueY p))
-      (fun z => congrArg (fun w => (if BitString.quadForm Q w then (-1 : ℂ) else 1) * amp w)
-        ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm_apply_apply z).symm)).trans ?_
-    rw [Fintype.sum_prod_type]
-    push_cast
+    rw [Quantum.sum_agreeOff e x₀, ← Fintype.sum_equiv glueY _ _ (fun _ => rfl),
+      Fintype.sum_prod_type, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun a _ => ?_
     rw [Finset.mul_sum]
-    simp_rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    have hsign_eq : (if BitString.quadForm Q (glueY (a, b)) then (-1 : ℂ) else 1) =
-        ((S_mat a b : ℝ) : ℂ) := by
-      simp only [S_mat, Communication.signMatrix_apply]
-      cases BitString.quadForm Q (glueY (a, b)) <;> simp
-    rw [← Complex.re_add_im (amp (glueY (a, b))), hUV_re, hUV_im, hsign_eq]
-    ring
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [Quantum.glue_comp, RCLike.inner_apply, map_mul, Complex.conj_ofReal,
+      signMatrix_quadForm_ofReal, ← hamp_z]
+    cases BitString.quadForm Q (glueY (a, b)) <;> simp [amp] <;> ring
   have hnorm_inner : ‖inner ℂ (phaseState Q e x₀) (C.run x₀)‖ ^ 2 =
       (1 / (2 : ℝ) ^ n) *
-        ((∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 +
-          (∑ a, ∑ b, S_mat a b * (U_im * V_im) a b) ^ 2) := by
+        ‖∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
+          ((S_mat a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ' p₀.1 a τ * Ψ' p₀.2 b τ‖ ^ 2 := by
     rw [hinner_eq, norm_mul, mul_pow, Complex.norm_real,
       Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ (1 / √2) ^ n),
-      sq_one_div_sqrt_two_pow, div_pow, one_pow, ← Complex.normSq_eq_norm_sq]
-    simp only [Complex.normSq_apply, Complex.add_re, Complex.ofReal_re, Complex.mul_re,
-      Complex.I_re, zero_mul, Complex.I_im, Complex.ofReal_im, mul_zero, sub_zero, add_zero,
-      Complex.add_im, Complex.mul_im, one_mul, zero_add]
-    ring
-  have hfrob (U_m : Matrix (Y → Bool) ((Ecut → Bool) × Bool) ℝ)
-      (V_m : Matrix ((Ecut → Bool) × Bool) (↥Yᶜ → Bool) ℝ) :
-      (∑ a, ∑ b, S_mat a b * (U_m * V_m) a b) ^ 2 * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y ≤
-        (2 * (2 : ℝ) ^ Ecut.ncard) * (2 : ℝ) ^ n * ∑ a, ∑ b, (U_m * V_m) a b ^ 2 :=
-    (Communication.sq_sum_mul_signMatrix_quadForm_le_card_of_mul Q Y U_m V_m).trans_eq
-      (by rw [Fintype.card_fin, card_cut_prod_bool Ecut])
-  rw [hnorm_inner]
-  have hsum_frob : ((∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 +
-        (∑ a, ∑ b, S_mat a b * (U_im * V_im) a b) ^ 2) * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y ≤
-      2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n := by
-    calc ((∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 +
-            (∑ a, ∑ b, S_mat a b * (U_im * V_im) a b) ^ 2) * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y
-        ≤ 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n *
-            (∑ a, ∑ b, (U_re * V_re) a b ^ 2 + ∑ a, ∑ b, (U_im * V_im) a b ^ 2) := by
-          rw [add_mul, mul_add]
-          exact add_le_add (hfrob U_re V_re) (hfrob U_im V_im)
-      _ = 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n *
-            ∑ a, ∑ b, ((U_re * V_re) a b ^ 2 + (U_im * V_im) a b ^ 2) := by
-          simp_rw [Finset.sum_add_distrib]
-      _ ≤ 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n * 1 := by gcongr
-      _ = 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n := mul_one _
-  calc 1 / (2 : ℝ) ^ n *
-        ((∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 +
-          (∑ a, ∑ b, S_mat a b * (U_im * V_im) a b) ^ 2) *
-        (2 : ℝ) ^ (Q + Qᵀ).cutRank Y
-      = 1 / (2 : ℝ) ^ n * (((∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 +
-          (∑ a, ∑ b, S_mat a b * (U_im * V_im) a b) ^ 2) * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y) := by ring
+      sq_one_div_sqrt_two_pow, div_pow, one_pow]
+  have hfrob := (sq_norm_sum_sign_cutFactor_le Q Y Ecut (Φ' p₀.1) (Ψ' p₀.2)).trans
+    ((mul_le_mul_of_nonneg_left hnorm_sum_le (by positivity)).trans_eq (mul_one _))
+  calc ‖inner ℂ (phaseState Q e x₀) (C.run x₀)‖ ^ 2 * (2 : ℝ) ^ (Q + Qᵀ).cutRank Y
+      = 1 / (2 : ℝ) ^ n *
+          (‖∑ a : Y → Bool, ∑ b : ↥Yᶜ → Bool,
+              ((S_mat a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ' p₀.1 a τ * Ψ' p₀.2 b τ‖ ^ 2 *
+            (2 : ℝ) ^ (Q + Qᵀ).cutRank Y) := by rw [hnorm_inner]; ring
     _ ≤ 1 / (2 : ℝ) ^ n * (2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ n) := by gcongr
     _ = 2 * (2 : ℝ) ^ Ecut.ncard := by field_simp
     _ ≤ 4 * (2 : ℝ) ^ Ecut.ncard := by linarith [pow_pos (two_pos : (0 : ℝ) < 2) Ecut.ncard]
@@ -302,7 +310,6 @@ theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
     (P : Set V_fin) :
     (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank {k | leaf2n k ∈ P} ≤
       (G.edgeCut P).ncard + 1 := by
-  classical
   let Ecut : Set E_fin := G.edgeCut P
   let U : Set (Fin (2 * n)) := {k | leaf2n k ∈ P}
   let X : Set (Fin n) := {i | inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P}
@@ -330,12 +337,13 @@ theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
     simp only [glueU, Equiv.piEquivPiSubtypeProd_symm_apply]
     by_cases hi : i ∈ S
     · simp only [hi, (hemb i).mpr hi, ↓reduceDIte]
-    · have hiU : emb i ∉ U := fun h => hi ((hemb i).mp h)
-      simp only [hi, hiU, ↓reduceDIte]
+    · simp only [hi, show emb i ∉ U from fun h => hi ((hemb i).mp h), ↓reduceDIte]
   have hinl_mem (i : Fin n) : inl2n n i ∈ U ↔ i ∈ X := by
-    change leaf2n (inl2n n i) ∈ P ↔ inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P; rw [hleaf_in]
+    change leaf2n (inl2n n i) ∈ P ↔ inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P
+    rw [hleaf_in]
   have hinr_mem (j : Fin n) : inr2n n j ∈ U ↔ j ∈ Y := by
-    change leaf2n (inr2n n j) ∈ P ↔ outVert ⟨e j, heA ⟨j, rfl⟩⟩ ∈ P; rw [hleaf_out]
+    change leaf2n (inr2n n j) ∈ P ↔ outVert ⟨e j, heA ⟨j, rfl⟩⟩ ∈ P
+    rw [hleaf_out]
   let x_of_a (a : U → Bool) : X → Bool :=
     fun i => a ⟨inl2n n i.val, (hinl_mem i.val).mpr i.property⟩
   let y_of_a (a : U → Bool) : Y → Bool :=
@@ -372,81 +380,57 @@ theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
       rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun wPc _ => ?_
       rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun τ _ => by ring
-    rw [hswap]
-    simp_rw [← hamp_wx (x_of_a a) (x_of_b b)]
+      exact Finset.sum_congr rfl fun _ _ => by ring
     have hprod_y (wP : Y → Bool) (wPc : ↥Yᶜ → Bool) :
         (∏ j : Y, if y_of_a a j && wP j then (-1 : ℂ) else 1) *
           (∏ j : ↥Yᶜ, if y_of_b b j && wPc j then (-1 : ℂ) else 1) =
         ∏ j : Fin n, if glueU (a, b) (inr2n n j) && glueY (wP, wPc) j then (-1 : ℂ) else 1 := by
-      rw [← Fintype.prod_subtype_mul_prod_subtype (· ∈ Y)
-        (fun j => if glueU (a, b) (inr2n n j) && glueY (wP, wPc) j then (-1 : ℂ) else 1)]
-      congr 1
-      · refine Finset.prod_congr rfl fun j _ => ?_
-        simp only [hglue_inr, glueY, Equiv.piEquivPiSubtypeProd_symm_apply, j.property, ↓reduceDIte]
-      · refine Finset.prod_congr rfl fun j _ => ?_
-        have hnj : j.val ∉ Y := j.property
-        simp only [hglue_inr, glueY, Equiv.piEquivPiSubtypeProd_symm_apply, hnj, ↓reduceDIte]; rfl
-    simp_rw [hprod_y, ← Fintype.sum_prod_type']
-    refine (Fintype.sum_equiv (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool)
-      (fun w =>
-        (∏ j : Fin n, if glueU (a, b) (inr2n n j) && w j then (-1 : ℂ) else 1) *
-          if w = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0)
-      (fun p =>
-        (∏ j : Fin n, if glueU (a, b) (inr2n n j) && glueY (p.1, p.2) j then (-1 : ℂ) else 1) *
-          if glueY (p.1, p.2) = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0)
-      (fun w => congrArg
-        (fun z => (∏ j : Fin n, if glueU (a, b) (inr2n n j) && z j then (-1 : ℂ) else 1) *
-          if z = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0)
-        ((Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm_apply_apply w).symm)).symm.trans
-      ?_
+      rw [← Fintype.prod_subtype_mul_prod_subtype (· ∈ Y)]
+      congr 1 <;> refine Finset.prod_congr rfl fun j _ => ?_
+      · simp only [hglue_inr, glueY, Equiv.piEquivPiSubtypeProd_symm_apply, j.property, ↓reduceDIte]
+      · simp only [hglue_inr, glueY, Equiv.piEquivPiSubtypeProd_symm_apply,
+          show j.val ∉ Y from j.property, ↓reduceDIte]
+        rfl
+    rw [hswap]
+    simp_rw [← hamp_wx (x_of_a a) (x_of_b b), hprod_y]
+    rw [show (∑ wP : Y → Bool, ∑ wPc : ↥Yᶜ → Bool,
+        (∏ j : Fin n, if glueU (a, b) (inr2n n j) && glueY (wP, wPc) j then (-1 : ℂ) else 1) *
+          if glueY (wP, wPc) = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0) =
+        ∑ w : Fin n → Bool,
+          (∏ j : Fin n, if glueU (a, b) (inr2n n j) && w j then (-1 : ℂ) else 1) *
+            if w = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0 by
+      rw [← Fintype.sum_equiv glueY _ _ (fun _ => rfl), Fintype.sum_prod_type]
+      rfl]
     simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
       ← hglue_inl a b]
     have hquad := BitString.quadForm_eq_of_submatrix (inr2n_injective n) (inl2n_injective n)
       (Matrix.submatrix_extendBlock (inr2n_injective n) (inl2n_injective n) R)
       (fun _ _ h => Matrix.extendBlock_eq_zero R h) (glueU (a, b))
     change BitString.quadForm (linBlockMatrix n R) (glueU (a, b)) = _ at hquad
-    have hsgn := sign_dotProduct_eq_prod Finset.univ (fun j => glueU (a, b) (inr2n n j))
-      (R *ᵥ fun i => BitString.bitVal (ZMod 2) (glueU (a, b) (inl2n n i)))
+    refine (sign_dotProduct_eq_prod Finset.univ (fun j => glueU (a, b) (inr2n n j))
+      (R *ᵥ fun i => BitString.bitVal (ZMod 2) (glueU (a, b) (inl2n n i)))).symm.trans ?_
     simp only [dotProduct] at hquad
-    refine hsgn.symm.trans ?_
-    rw [← hquad]
-    simp only [S_mat, Communication.signMatrix_apply]
-    cases BitString.quadForm (linBlockMatrix n R) (glueU (a, b)) <;> simp
-  let U_re := realCutLeft Φ_lin
-  let V_re := realCutRight Ψ_lin
-  have hUV (a : U → Bool) (b : ↥Uᶜ → Bool) : (U_re * V_re) a b = S_mat a b := by
-    rw [realCutLeft_mul_realCutRight_apply, hsum_τ, Complex.ofReal_re]
-  have hfrob : (∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 *
-      (2 : ℝ) ^ (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U ≤
-      2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ (2 * n) * ∑ a, ∑ b, (U_re * V_re) a b ^ 2 :=
-    (Communication.sq_sum_mul_signMatrix_quadForm_le_card_of_mul (linBlockMatrix n R) U U_re
-      V_re).trans_eq (by rw [Fintype.card_fin, card_cut_prod_bool Ecut])
+    rw [← hquad, ← signMatrix_quadForm_ofReal]
   have hS_sq (a : U → Bool) (b : ↥Uᶜ → Bool) : S_mat a b ^ 2 = 1 := by
     simp only [S_mat, Communication.signMatrix_apply]
     cases BitString.quadForm (linBlockMatrix n R) (glueU (a, b)) <;> norm_num
-  have hsum1 : (∑ a : U → Bool, ∑ b : ↥Uᶜ → Bool, S_mat a b * (U_re * V_re) a b) =
-      (2 : ℝ) ^ (2 * n) := by
-    simp_rw [hUV, ← sq, hS_sq]
-    exact sum_prod_subtype_compl_one U
-  have hsum2 : (∑ a : U → Bool, ∑ b : ↥Uᶜ → Bool, (U_re * V_re) a b ^ 2) =
-      (2 : ℝ) ^ (2 * n) := by
-    simp_rw [hUV, hS_sq]
-    exact sum_prod_subtype_compl_one U
+  have h_lhs : ‖∑ a : U → Bool, ∑ b : ↥Uᶜ → Bool,
+        ((S_mat a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ_lin a τ * Ψ_lin b τ‖ ^ 2 =
+      ((2 : ℝ) ^ (2 * n)) ^ 2 := by
+    simp_rw [hsum_τ, ← Complex.ofReal_mul, ← sq, hS_sq, ← Complex.ofReal_sum,
+      sum_prod_subtype_compl_one U]
+    rw [Complex.norm_real, Real.norm_of_nonneg (by positivity)]
+  have h_rhs : (∑ a : U → Bool, ∑ b : ↥Uᶜ → Bool,
+        ‖∑ τ : Ecut → Bool, Φ_lin a τ * Ψ_lin b τ‖ ^ 2) = (2 : ℝ) ^ (2 * n) := by
+    simp_rw [hsum_τ, Complex.norm_real, Real.norm_eq_abs, sq_abs, hS_sq,
+      sum_prod_subtype_compl_one U]
+  have hfrob := sq_norm_sum_sign_cutFactor_le (linBlockMatrix n R) U Ecut Φ_lin Ψ_lin
+  dsimp only at hfrob
+  rw [h_lhs, h_rhs] at hfrob
   have hpow_r : (2 : ℝ) ^ (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U ≤
-      (2 : ℝ) ^ (Ecut.ncard + 1) := by
-    refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < ((2 : ℝ) ^ (2 * n)) ^ 2)
-    calc ((2 : ℝ) ^ (2 * n)) ^ 2 *
-            (2 : ℝ) ^ (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U
-        = (∑ a, ∑ b, S_mat a b * (U_re * V_re) a b) ^ 2 *
-            (2 : ℝ) ^ (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U :=
-          congrArg (fun x => x ^ 2 * _) hsum1.symm
-      _ ≤ 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ (2 * n) *
-            ∑ a, ∑ b, (U_re * V_re) a b ^ 2 := hfrob
-      _ = 2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ (2 * n) * (2 : ℝ) ^ (2 * n) :=
-          congrArg (2 * (2 : ℝ) ^ Ecut.ncard * (2 : ℝ) ^ (2 * n) * ·) hsum2
-      _ = ((2 : ℝ) ^ (2 * n)) ^ 2 * (2 : ℝ) ^ (Ecut.ncard + 1) := by
-          rw [pow_succ' (2 : ℝ) Ecut.ncard]; ring
+      (2 : ℝ) ^ (Ecut.ncard + 1) :=
+    le_of_mul_le_mul_left (hfrob.trans_eq (by rw [pow_succ' (2 : ℝ) Ecut.ncard]; ring))
+      (by positivity : (0 : ℝ) < ((2 : ℝ) ^ (2 * n)) ^ 2)
   exact (Nat.pow_le_pow_iff_right one_lt_two).mp (by exact_mod_cast hpow_r)
 
 

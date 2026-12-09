@@ -420,30 +420,18 @@ private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (
         StateTransitionSpec.clientState_pure]
     · rw [ite_eq_right hX, ite_eq_right hX, clientState_bind_write,
         StateTransitionSpec.clientState_pure]
+  clear h2par h2fr
   refine ⟨fun a ha => ?_, fun z hz => ?_, fun z hz => ?_⟩
   · update_simp [key]
     exact hlow2 a ha
-  · by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
-    · rw [key, ite_eq_left hX]
-      simp only [Function.update_apply, hX, ↓reduceIte]
-      by_cases hzk : z = k
-      · subst hzk; split_ifs <;> first | omega | wram_omega
-      by_cases hzt : z = t
-      · subst hzt; split_ifs <;> first | omega | wram_omega
-      rw [hP2 z hz]; split_ifs <;> first | omega | wram_omega
-    · rw [key, ite_eq_right hX]
-      dsimp only
-      rw [Function.update_of_ne (by wram_omega), hP2 z hz]
-      by_cases hzk : z = k
-      · subst hzk; simp [htdef, hX]
-      · by_cases hzt : z = t
-        · subst hzt; simp [hzk, hX]
-        · simp [hzk, hzt]
-  · by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
-    all_goals
-      rw [key]
-      simp only [hX, ↓reduceIte, Function.update_apply, hW2 z hz]
-      split_ifs <;> first | omega | wram_omega
+  · have := hP2 z hz
+    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n <;>
+      rcases eq_or_ne z k with rfl | hzk <;> rcases eq_or_ne z t with rfl | hzt <;>
+        update_simp [key, hX] <;> simp [*]
+  · have := hW2 z hz
+    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n <;>
+      rcases eq_or_ne z k with rfl | hzk <;> rcases eq_or_ne z t with rfl | hzt <;>
+        update_simp [key, hX] <;> simp [*]
 
 /-! ### Gusfield's algorithm on prefixes of the vertex order -/
 

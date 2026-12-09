@@ -40,6 +40,7 @@ import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -655,46 +656,21 @@ private theorem map_pi_of_injective {ι : Type} [Fintype ι] {A B : ι → Type}
     (PMF.pi p).map (fun f i => inj i (f i)) = PMF.pi fun i => (p i).map (inj i) := by
   classical
   ext g
-  rw [PMF.map_apply, PMF.pi_apply]
   by_cases hg : ∃ f : ∀ i, A i, (fun i => inj i (f i)) = g
   · obtain ⟨f, rfl⟩ := hg
-    trans (PMF.pi p f)
-    · rw [tsum_eq_single f]
-      · split_ifs with heq
-        · rfl
-        · exact absurd rfl heq
-      · intro a ha
-        split_ifs with heq
-        · exact absurd (funext fun i => hinj i (congrFun heq i).symm) ha
-        · rfl
-    · rw [PMF.pi_apply]
-      refine Finset.prod_congr rfl fun i _ => ?_
-      rw [PMF.map_apply, tsum_eq_single (f i)]
-      · split_ifs with heq
-        · rfl
-        · exact absurd rfl heq
-      · intro a ha
-        split_ifs with heq
-        · exact absurd (hinj i heq.symm) ha
-        · rfl
-  · trans 0
-    · refine (tsum_congr fun a => ?_).trans tsum_zero
-      split_ifs with heq
-      · exact absurd ⟨a, heq.symm⟩ hg
-      · rfl
-    · have hmiss : ∃ i, ∀ a : A i, inj i a ≠ g i := by
-        by_contra hall
-        push Not at hall
-        choose f hf using hall
-        exact hg ⟨f, funext hf⟩
-      obtain ⟨i₀, hi₀⟩ := hmiss
-      have hpzero : ((p i₀).map (inj i₀)) (g i₀) = 0 := by
-        rw [PMF.map_apply]
-        refine (tsum_congr fun a => ?_).trans tsum_zero
-        split_ifs with heq
-        · exact absurd heq.symm (hi₀ a)
-        · rfl
-      exact (Finset.prod_eq_zero (Finset.mem_univ i₀) hpzero).symm
+    rw [PMF.map_apply_eq_of_unique _ rfl fun a _ h => funext fun i => hinj i (congrFun h i),
+      PMF.pi_apply, PMF.pi_apply]
+    refine Finset.prod_congr rfl fun i _ => ?_
+    exact (PMF.map_apply_eq_of_unique (p i) rfl fun _ _ h => hinj i h).symm
+  · rw [PMF.map_apply_eq_zero_of_forall_ne _ fun a _ h => hg ⟨a, h⟩, PMF.pi_apply]
+    have hmiss : ∃ i, ∀ a : A i, inj i a ≠ g i := by
+      by_contra hall
+      push Not at hall
+      choose f hf using hall
+      exact hg ⟨f, funext hf⟩
+    obtain ⟨i₀, hi₀⟩ := hmiss
+    exact (Finset.prod_eq_zero (Finset.mem_univ i₀)
+      (PMF.map_apply_eq_zero_of_forall_ne (p i₀) (f := inj i₀) (b := g i₀) fun a _ => hi₀ a)).symm
 
 private theorem exists_preimageLengthBounds (sys : WordTrapdoorPreimageSystem) :
     ∃ (invBound samplePreBound : ℕ → ℕ),

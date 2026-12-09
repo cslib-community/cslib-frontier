@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 public import CslibFrontier.Crypto.Protocols.OT.Tetrahedral
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -513,41 +514,24 @@ private theorem idealROT_apply (k : ℕ) (y : (i : Fin 2) → Fin k → Bool × 
       if ∀ j : Fin k, y 1 j = ((y 1 j).1, otSelect (y 0 j) (y 1 j).1)
       then ((8 ^ k : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
   classical
-  rw [idealROT_eq_map, PMF.map_apply, tsum_fintype]
+  rw [idealROT_eq_map]
   split_ifs with hy
-  · rw [Finset.sum_eq_single (y 0, fun j => (y 1 j).1)]
-    · have heq : Fin.cases (y 0) (fun _ j => ((y 1 j).1, otSelect (y 0 j) (y 1 j).1)) = y := by
-        funext i; fin_cases i
-        · rfl
-        · funext j; exact (hy j).symm
-      split_ifs with h1
-      · simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, Fintype.card_fun,
-          Fintype.card_bool, Fintype.card_fin]
-        rw [← mul_pow]
-        norm_num
-      · exact absurd heq.symm h1
-    · intro sc _ hsc
-      have hne : y ≠ Fin.cases sc.1 fun _ j => (sc.2 j, otSelect (sc.1 j) (sc.2 j)) := by
-        intro heq
-        exact hsc (Prod.ext (congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 0) heq.symm)
-          (funext fun j => congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => (f 1 j).1)
-            heq.symm))
-      split_ifs with h1
-      · exact absurd h1 hne
+  · rw [PMF.map_apply_eq_of_unique _ (a₀ := (y 0, fun j => (y 1 j).1))]
+    · simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, Fintype.card_fun,
+        Fintype.card_bool, Fintype.card_fin]
+      rw [← mul_pow]
+      norm_num
+    · funext i; fin_cases i
       · rfl
-    · simp
-  · refine Finset.sum_eq_zero fun sc _ => ?_
-    have hne : y ≠ Fin.cases sc.1 fun _ j => (sc.2 j, otSelect (sc.1 j) (sc.2 j)) := by
-      intro heq
-      apply hy
-      intro j
-      have h0 : y 0 j = sc.1 j := congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 0 j) heq
-      have h1 : y 1 j = (sc.2 j, otSelect (sc.1 j) (sc.2 j)) :=
-        congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 1 j) heq
-      rw [h0, h1]
-    split_ifs with h1
-    · exact absurd h1 hne
-    · rfl
+      · funext j; exact (hy j).symm
+    · intro sc _ heq
+      exact Prod.ext (congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 0) heq)
+        (funext fun j => congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => (f 1 j).1) heq)
+  · refine PMF.map_apply_eq_zero_of_forall_ne _ fun sc _ heq => hy fun j => ?_
+    have h0 : sc.1 j = y 0 j := congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 0 j) heq
+    have h1 : (sc.2 j, otSelect (sc.1 j) (sc.2 j)) = y 1 j :=
+      congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 1 j) heq
+    rw [← h1, h0]
 
 private theorem realCorrelated_deal211ROTProto_map_snd :
     (realCorrelated deal211ROTProto deal211).map Prod.snd = idealROT 1 := by
@@ -603,15 +587,9 @@ private theorem idealROT_one_fiber_sim_eq_real {α : Type} [DecidableEq α]
   classical
   ext ⟨v, out⟩
   rw [PMF.uniformOfFintype_map_apply, Nat.card_eq_fintype_card, Fintype.card_subtype,
-    Fintype.card_fin, Nat.cast_ofNat, div_eq_mul_inv, mul_comm, PMF.bind_apply, tsum_eq_single out
-      fun y hy => by
-        have hz : (((PMF.uniformOfFintype {k : Fin 24 // key y k}).map fun k => V k.val).map
-            (·, y)) (v, out) = 0 := by
-          rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun a => by
-            have hne : (v, out) ≠ (a, y) := fun h => hy (congrArg Prod.snd h).symm
-            simp [hne]]
-        rw [hz, mul_zero]]
-  rw [PMF.map_apply_of_injective _ (fun _ _ h => (Prod.mk.inj h).1) v,
+    Fintype.card_fin, Nat.cast_ofNat, div_eq_mul_inv, mul_comm,
+    PMF.bind_map_apply_eq_of_unique (idealROT 1) rfl fun _ _ _ _ h =>
+      ⟨(Prod.mk.inj h).2, (Prod.mk.inj h).1⟩,
     PMF.uniformOfFintype_map_apply, Nat.card_eq_fintype_card, Fintype.card_subtype,
     Fintype.card_subtype, hcard out, Nat.cast_ofNat, div_eq_mul_inv, mul_comm _ (6 : ℝ≥0∞)⁻¹,
     idealROT_apply 1]

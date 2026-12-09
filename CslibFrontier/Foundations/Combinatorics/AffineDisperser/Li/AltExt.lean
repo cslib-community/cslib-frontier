@@ -25,6 +25,7 @@ import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Alternating extraction and polynomial `𝔽₂`-linear correlation breakers
@@ -176,10 +177,7 @@ theorem dist_strongExtractor_nearUniform_seed_add_le
       (PY.bind fun y => (PMF.uniformOfFintype (BitString m)).map fun u => (y, u)).map e := by
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, e, Equiv.coe_fn_mk]
     refine congrArg (PY.bind ·) (funext fun y => ?_)
-    have hshift : ((PMF.uniformOfFintype (BitString m)).map fun u => (y, u + shift y)) =
-        ((PMF.uniformOfFintype (BitString m)).map (Equiv.addRight (shift y))).map (y, ·) :=
-      (PMF.map_comp _ _ _).symm
-    rw [hshift, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform (fun u => u + shift y)
   rw [hL, hR]
   exact (dist_map_le _ _ e).trans
     (dist_strongExtractor_nearUniform_seed_le hext hPX PY seed)

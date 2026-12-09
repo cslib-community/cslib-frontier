@@ -228,36 +228,46 @@ theorem invariant_init : Invariant G (init : State V) where
   disjoint := by simp [init]
   dominated := by simp [init]
 
-/-- A phase preserves the invariant, whatever the ranking. -/
-theorem Invariant.step {s : State V} (h : Invariant G s) (σ : Ranking V) :
-    Invariant G (LubyMIS.step G s σ) := by
+omit [Fintype V] [DecidableRel G.Adj] in
+/-- Adding an independent subset `J ⊆ s.live` of joiners to `s.chosen` and removing `J` and its
+neighbours from `s.live` preserves `Invariant`. -/
+theorem Invariant.of_joiners {s : State V} (h : Invariant G s) {J : Finset V}
+    [DecidablePred fun v => v ∉ J ∧ ∀ u ∈ J, ¬ G.Adj u v]
+    (hJ_live : J ⊆ s.live) (hJ_ind : G.IsIndepSet (J : Set V)) :
+    Invariant G ⟨s.chosen ∪ J, {v ∈ s.live | v ∉ J ∧ ∀ u ∈ J, ¬ G.Adj u v}⟩ := by
   refine ⟨?_, ?_, ?_⟩
   · intro u hu v hv huv hadj
-    rw [mem_coe, step_chosen, mem_union] at hu hv
+    rw [mem_coe, mem_union] at hu hv
     rcases hu with hu | hu <;> rcases hv with hv | hv
     · exact h.isIndepSet hu hv huv hadj
-    · exact (h.disjoint v ((mem_joiners G).1 hv).1 u hu).1 hadj
-    · exact (h.disjoint u ((mem_joiners G).1 hu).1 v hv).1 hadj.symm
-    · exact lt_asymm (((mem_joiners G).1 hu).2 v ((mem_joiners G).1 hv).1 hadj)
-        (((mem_joiners G).1 hv).2 u ((mem_joiners G).1 hu).1 hadj.symm)
+    · exact (h.disjoint v (hJ_live hv) u hu).1 hadj
+    · exact (h.disjoint u (hJ_live hu) v hv).1 hadj.symm
+    · exact hJ_ind hu hv huv hadj
   · intro v hv u hu
-    rw [mem_step_live] at hv
-    rw [step_chosen, mem_union] at hu
+    rw [mem_filter] at hv
+    rw [mem_union] at hu
     rcases hu with hu | hu
     · exact h.disjoint v hv.1 u hu
     · exact ⟨hv.2.2 u hu, fun huv => hv.2.1 (huv ▸ hu)⟩
   · intro v hv
-    rw [mem_step_live] at hv
+    rw [mem_filter] at hv
     simp only [not_and, not_forall, not_not] at hv
-    rw [step_chosen, mem_union]
+    rw [mem_union]
     by_cases hL : v ∈ s.live
-    · by_cases hJ : v ∈ joiners G s σ
+    · by_cases hJ : v ∈ J
       · exact Or.inl (Or.inr hJ)
       · obtain ⟨u, hu, hadj⟩ := hv hL hJ
         exact Or.inr ⟨u, mem_union_right _ hu, hadj⟩
     · rcases h.dominated v hL with hv | ⟨u, hu, hadj⟩
       · exact Or.inl (Or.inl hv)
       · exact Or.inr ⟨u, mem_union_left _ hu, hadj⟩
+
+/-- A phase preserves the invariant, whatever the ranking. -/
+theorem Invariant.step {s : State V} (h : Invariant G s) (σ : Ranking V) :
+    Invariant G (LubyMIS.step G s σ) :=
+  h.of_joiners G (fun _ hv => ((mem_joiners G).1 hv).1) fun u hu v hv _ hadj =>
+    lt_asymm (((mem_joiners G).1 hu).2 v ((mem_joiners G).1 hv).1 hadj)
+      (((mem_joiners G).1 hv).2 u ((mem_joiners G).1 hu).1 hadj.symm)
 
 omit [Fintype V] [DecidableEq V] [DecidableRel G.Adj] in
 /-- A chosen set satisfying the invariant is maximal exactly when no vertex is live. -/

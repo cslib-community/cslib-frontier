@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import Mathlib.Data.Nat.Bitwise
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.EncLen
@@ -44,7 +45,7 @@ problem `{(b, k) | k ≤ f b}` is in `PP`, by the characterisation through `GapP
 (`Cslib.Complexity.PWithSharpPOracle_subset_PWithPPOracle`): every request of a `P^#P` program
 for bit `i` of `f b`, sent as the code `(b, i)`, is answered by a binary search
 (`Cslib.Complexity.BinarySearch.bitQuery`), substituted into the program by stateless open
-oracle substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open'`). The search reads
+oracle substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open`). The search reads
 the code of `b` and the position `i` from the request without decoding `b`, and runs for
 `r (n) + 1` rounds, for the length `n` of the request and `f b ≤ 2 ^ r (|b|)`.
 
@@ -216,13 +217,9 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
         (by realize_ppt) (by realize_ppt)
       simp only [bitQuery, OracleComp.interpret_map]
       realize_ppt
-    have h := hcert.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+    have h := hcert.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
       (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (bitQuery r q))
-      (prepare := id) (resources := fun _ _ => 1) ComputableInPolyTime.id'
-      (by realize_ppt) (ComputableInPolyTime.const 1) fun _ _ reply hreply => by
-        rw [bitQuery, OracleComp.interpret_map] at hreply
-        obtain ⟨lo, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        simp
+      (prepare := id) ComputableInPolyTime.id' (by realize_ppt)
     convert h using 2 with a
     simp only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query]
   · -- the bits answered by the handler

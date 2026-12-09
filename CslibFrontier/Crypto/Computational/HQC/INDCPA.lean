@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game.HiddenBit
 public import CslibFrontier.Crypto.Primitives.HQC.PKE
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # IND-CPA security of the ideal HQC public-key encryption core
@@ -327,9 +328,7 @@ private theorem uniformMaskGame_eq_uniform {State : Type}
       PMF.pure (guess == bit)) = PMF.uniformOfFintype Bool := by
   rw [PMF.bind_comm (PMF.uniformOfFintype (Codeword P))
     (ProbComp.eval (adversary.choose pk))]
-  conv_rhs =>
-    rw [← PMF.bind_const (ProbComp.eval (adversary.choose pk)) (PMF.uniformOfFintype Bool)]
-  refine congrArg (ProbComp.eval (adversary.choose pk)).bind (funext fun choice => ?_)
+  drop_uniform with choice
   rw [PMF.bind_comm (PMF.uniformOfFintype (Codeword P)) (PMF.uniformOfFintype Bool)]
   have hmask (bit : Bool) :
       (PMF.uniformOfFintype (Codeword P)).bind (fun mask =>
@@ -338,9 +337,7 @@ private theorem uniformMaskGame_eq_uniform {State : Type}
         PMF.pure (guess == bit)) =
       ((PMF.uniformOfFintype (Codeword P)).bind fun value =>
         ProbComp.eval (adversary.guess choice.2 ⟨u, value⟩)).map (· == bit) := by
-    conv_rhs =>
-      rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft (encode (choice.1.select bit)))]
-    simp [PMF.map, PMF.bind_bind, Function.comp_def]
+    relabel_uniform (fun mask => encode (choice.1.select bit) + mask)
   rw [congrArg (PMF.uniformOfFintype Bool).bind (funext hmask)]
   exact Game.uniform_bool_bind_map_beq_const _
 

@@ -86,25 +86,35 @@ private theorem not_int_bounds_of_lt {x : ℝ} {a b : ℤ} (h : a < b)
     (ha : x ≤ (a : ℝ)) (hb : (b : ℝ) ≤ x) : False :=
   not_lt_of_ge (hb.trans ha) (Int.cast_lt.mpr h)
 
-/-- The finite checker controls every real intersection, not only lattice intersections. -/
-theorem segmentContactCheck_sound {allowed : List Point} {a b c d : Point}
+/-- The finite checker controls every real point of `segment a b` lying inside the integer bounding
+box of `c` and `d`. -/
+theorem segmentContactCheck_sound_of_bounds {allowed : List Point} {a b c d : Point}
     (h : segmentContactCheck allowed a b c d = true) {p : ℝ × ℝ}
-    (hab : p ∈ segment a b) (hcd : p ∈ segment c d) :
+    (hab : p ∈ segment a b)
+    (hx : ((min c.1 d.1 : ℤ) : ℝ) ≤ p.1 ∧ p.1 ≤ ((max c.1 d.1 : ℤ) : ℝ))
+    (hy : ((min c.2 d.2 : ℤ) : ℝ) ≤ p.2 ∧ p.2 ≤ ((max c.2 d.2 : ℤ) : ℝ)) :
     ∃ q ∈ allowed, p = realPoint q := by
   have ha := mem_segment_int_bounds hab
-  have hc := mem_segment_int_bounds hcd
   let lx := max (min a.1 b.1) (min c.1 d.1)
   let ux := min (max a.1 b.1) (max c.1 d.1)
   let ly := max (min a.2 b.2) (min c.2 d.2)
   let uy := min (max a.2 b.2) (max c.2 d.2)
-  have hx : (lx : ℝ) ≤ p.1 ∧ p.1 ≤ (ux : ℝ) := coord_mem_box ⟨ha.1, ha.2.1⟩ ⟨hc.1, hc.2.1⟩
-  have hy : (ly : ℝ) ≤ p.2 ∧ p.2 ≤ (uy : ℝ) := coord_mem_box ha.2.2 hc.2.2
+  have hx' : (lx : ℝ) ≤ p.1 ∧ p.1 ≤ (ux : ℝ) := coord_mem_box ⟨ha.1, ha.2.1⟩ hx
+  have hy' : (ly : ℝ) ≤ p.2 ∧ p.2 ≤ (uy : ℝ) := coord_mem_box ha.2.2 hy
   rcases of_decide_eq_true h with h | h | ⟨hxy, hyy, hmem⟩
-  · exact False.elim (not_int_bounds_of_lt h hx.2 hx.1)
-  · exact False.elim (not_int_bounds_of_lt h hy.2 hy.1)
+  · exact False.elim (not_int_bounds_of_lt h hx'.2 hx'.1)
+  · exact False.elim (not_int_bounds_of_lt h hy'.2 hy'.1)
   · exact ⟨(lx, ly), hmem, Prod.ext
-      (le_antisymm (hx.2.trans_eq (congrArg Int.cast hxy.symm)) hx.1)
-      (le_antisymm (hy.2.trans_eq (congrArg Int.cast hyy.symm)) hy.1)⟩
+      (le_antisymm (hx'.2.trans_eq (congrArg Int.cast hxy.symm)) hx'.1)
+      (le_antisymm (hy'.2.trans_eq (congrArg Int.cast hyy.symm)) hy'.1)⟩
+
+/-- The finite checker controls every real intersection, not only lattice intersections. -/
+theorem segmentContactCheck_sound {allowed : List Point} {a b c d : Point}
+    (h : segmentContactCheck allowed a b c d = true) {p : ℝ × ℝ}
+    (hab : p ∈ segment a b) (hcd : p ∈ segment c d) :
+    ∃ q ∈ allowed, p = realPoint q :=
+  have hc := mem_segment_int_bounds hcd
+  segmentContactCheck_sound_of_bounds h hab ⟨hc.1, hc.2.1⟩ hc.2.2
 
 /-- A route without repeated listed points is simple when every pair of distinct segments passes
 the contact check whose only allowed contact is their consecutive shared bend. -/
