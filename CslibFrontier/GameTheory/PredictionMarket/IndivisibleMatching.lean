@@ -26,6 +26,7 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.NormNum
@@ -500,8 +501,7 @@ private theorem hasDivisibleMatch_iff_exists_intOrderPayoff (O : List CompoundOr
   -- Under `α = d * y` the auctioneer surplus is the negated integer-scaled trader payoff.
   have hpay (y : Fin O.length → ℝ) (ω : ℕ → Bool) :
       auctioneerPayoff O (fun i => d i * y i) ω = -∑ i, (intOrderPayoff O[i] ω : ℝ) * y i := by
-    simp only [auctioneerPayoff, intOrderPayoff_cast_eq, ← sum_neg_distrib]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring [auctioneerPayoff, intOrderPayoff_cast_eq]
   constructor
   · rintro ⟨α, hα, ⟨i₀, hi₀⟩, hαpay⟩
     have hαβ : α = fun i => d i * (α i / d i) :=
@@ -713,8 +713,7 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
           Fin.getElem_fin, Fin.val_cast, Fin.val_succ, List.getElem_cons_succ, List.getElem_map,
           orderPayoff_half, hev0, Rat.cast_neg, Rat.cast_natCast]
         cases b (some i) <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
-      rw [Fintype.sum_option, h0, Finset.sum_congr rfl fun i _ => htail i, ← Finset.mul_sum]
-      ring
+      sum_ring [Fintype.sum_option, h0, htail]
     have hcond (b : Option (Fin pos.length) → Bool) :
         (∀ ω : ℕ → Bool,
             0 ≤ ∑ i : Option (Fin pos.length), if b i then -orderPayoff O[e i] ω else 0) ↔
@@ -1034,8 +1033,7 @@ private theorem sigmaTwoOrders_payoff_modeFalse {m : ℕ} (hm : 1 ≤ m) (φ : C
         ((((b (.inr (j, false))).toNat + (b (.inr (j, true))).toNat : ℕ) : ℝ) *
           (3 ^ (j.val + 1) : ℝ)) := by
     push_cast; ring
-  rw [Finset.sum_congr rfl fun j _ => htail j, ← Finset.mul_sum]
-  ring
+  sum_ring [htail, neg_mul, mul_neg]
 
 private theorem sigmaTwoOrders_payoff_modeTrue {m : ℕ} (hm : 1 ≤ m) (φ : CNF ℕ)
     (u : Fin m → Bool) (ω : ℕ → Bool) (hg : ω modeVar = true) :

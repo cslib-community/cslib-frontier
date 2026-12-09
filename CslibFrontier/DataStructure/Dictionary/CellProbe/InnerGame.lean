@@ -18,6 +18,7 @@ import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.UniformEval
@@ -1421,8 +1422,7 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     have hcard : ∑ ω, (p ω).toReal *
         (((innerProbedPair D_det hp ω).1.card + (innerProbedPair D_det hp ω).2.card : ℕ) : ℝ) ≤
         2 * (m : ℝ) * t := by
-      refine (PMF.sum_toReal_mul_mono_support p (g := fun _ => 2 * (m : ℝ) * t)
-        fun ω hω => ?_).trans_eq (by rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul])
+      refine PMF.sum_toReal_mul_le_of_support p fun ω hω => ?_
       obtain ⟨_, hSA_c, hSB_c⟩ := hp_supp ω hω
       cast_linarith [show (innerProbedPair D_det hp ω).2.card ≤
           (D_det.probedCellsInterval (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
@@ -1455,8 +1455,7 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     simp only [innerPoolMsg, List.length_append, length_encodeMemFinset, Nat.cast_add]
     dsimp only [C_const] at hm2 hm3 hmdiff ⊢
     linarith only [hm2, hm3, hmdiff, hclog_Um, hclog_nm, hclog_n]
-  simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul] at hpt
-  rw [PMF.sum_toReal p, one_mul] at hpt
+  simp only [mul_add, Finset.sum_add_distrib, PMF.sum_toReal_mul_const] at hpt
   rw [Nat.cast_add]; dsimp only [C_const] at hpt
   linarith only [hpt, hspace, hsep_exp]
 

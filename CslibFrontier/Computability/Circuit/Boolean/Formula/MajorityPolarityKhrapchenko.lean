@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Khrapchenko
 public import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
@@ -150,9 +150,7 @@ theorem Formula.totalPosLeaves_add_totalNegLeaves (F : Formula signature n) :
         Fin.sum_univ_one]
       rw [← ih 0]; exact Finset.sum_congr rfl fun _ _ => add_comm _ _
     | and | or =>
-      simp only [Formula.polarityLeafCount, Formula.leafSize_gate, Fin.sum_univ_two]
-      rw [← ih 0, ← ih 1, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring [Formula.polarityLeafCount, Formula.leafSize_gate, Fin.sum_univ_two, ← ih 0, ← ih 1]
 
 @[simp] theorem Formula.totalPosLeaves_nnf_false (F : Formula signature n) :
     (F.nnf false).totalPosLeaves = F.totalPosLeaves := by
@@ -629,8 +627,7 @@ theorem amhm_integrality_le_totalPosLeaves_of_separates_weightLayer {n k : ℕ}
       simp [Formula.totalPosLeaves]
     calc ((n : ℝ) * (2 * (q : ℝ) + 1) - (F.totalPosLeaves : ℝ)) / ((q : ℝ) * ((q : ℝ) + 1))
         = ∑ i : Fin n, (2 * (q : ℝ) + 1 - (F.posLeafCount i : ℝ)) / ((q : ℝ) * ((q : ℝ) + 1)) := by
-          rw [htot, ← Finset.sum_div, Finset.sum_sub_distrib, Finset.sum_const, card_univ,
-            Fintype.card_fin, nsmul_eq_mul]
+          sum_ring [htot, sub_div, card_univ, Fintype.card_fin]
       _ ≤ ∑ i : Fin n, ((F.posLeafCount i : ℝ))⁻¹ := Finset.sum_le_sum fun i _ => hsec i
       _ ≤ (n : ℝ) ^ 2 / (K : ℝ) := by simpa [K, Nat.cast_mul] using hharm
   have hcross : (K : ℝ) * ((n : ℝ) * (2 * (q : ℝ) + 1) - (F.totalPosLeaves : ℝ)) ≤

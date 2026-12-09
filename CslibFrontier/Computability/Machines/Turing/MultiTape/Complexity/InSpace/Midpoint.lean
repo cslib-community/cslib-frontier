@@ -72,7 +72,37 @@ structure Frame where
 private enc_structure encFrame : Frame where
   level : encNat, src : encBits, dst : encBits, mid : encBits, phase : encBool
 
+/-- Active frame together with an optional child return bit. -/
+private structure AnswerConfig where
+  /-- Active Savitch midpoint search frame. -/
+  frame : Frame
+  /-- Return bit from the just-completed child subproblem, if any. -/
+  childVal : Option Bool
+
+/-- Private right-nested `encProd` framing for `AnswerConfig`: `frame` (`encFrame`) and
+`childVal` (`encSilentOption encBool`) in field order, matching
+`encProd encFrame (encSilentOption encBool)` bit-for-bit. -/
+private enc_structure encAnswerConfig : AnswerConfig logspace where
+  frame : encFrame, childVal : (encSilentOption encBool)
+
 variable {α : Type}
+
+/-- **The answer of a frame**, on a structured `AnswerConfig` and input. -/
+private def answerOn (edge : α → List Bool → List Bool → Bool) (w : α → ℕ)
+    (p : AnswerConfig × α) : (Frame × Frame) ⊕ Bool :=
+  if p.1.childVal.isSome then
+    if p.1.childVal.getD false then
+      if p.1.frame.phase then .inr true
+      else .inl (⟨p.1.frame.level, p.1.frame.src, p.1.frame.dst, p.1.frame.mid, true⟩,
+        ⟨p.1.frame.level - 1, p.1.frame.mid, p.1.frame.dst, [], false⟩)
+    else if p.1.frame.mid.all id then .inr false
+    else .inl (⟨p.1.frame.level, p.1.frame.src, p.1.frame.dst, increment p.1.frame.mid, false⟩,
+      ⟨p.1.frame.level - 1, p.1.frame.src, increment p.1.frame.mid, [], false⟩)
+  else if p.1.frame.level = 0 then
+    .inr (decide (p.1.frame.src = p.1.frame.dst) || edge p.2 p.1.frame.src p.1.frame.dst)
+  else .inl
+    (⟨p.1.frame.level, p.1.frame.src, p.1.frame.dst, List.replicate (w p.2) false, false⟩,
+      ⟨p.1.frame.level - 1, p.1.frame.src, List.replicate (w p.2) false, [], false⟩)
 
 /-- **The answer of a frame**, from the frame, the value returned to it and the input.
 * A fresh call at level `0` returns whether its target is its source or one edge away.
@@ -83,18 +113,7 @@ variable {α : Type}
   after the last midpoint the frame returns `false`. -/
 def answer (edge : α → List Bool → List Bool → Bool) (w : α → ℕ)
     (p : (Frame × Option Bool) × α) : (Frame × Frame) ⊕ Bool :=
-  if p.1.2.isSome then
-    if p.1.2.getD false then
-      if p.1.1.phase then .inr true
-      else .inl (⟨p.1.1.level, p.1.1.src, p.1.1.dst, p.1.1.mid, true⟩,
-        ⟨p.1.1.level - 1, p.1.1.mid, p.1.1.dst, [], false⟩)
-    else if p.1.1.mid.all id then .inr false
-    else .inl (⟨p.1.1.level, p.1.1.src, p.1.1.dst, increment p.1.1.mid, false⟩,
-      ⟨p.1.1.level - 1, p.1.1.src, increment p.1.1.mid, [], false⟩)
-  else if p.1.1.level = 0 then
-    .inr (decide (p.1.1.src = p.1.1.dst) || edge p.2 p.1.1.src p.1.1.dst)
-  else .inl (⟨p.1.1.level, p.1.1.src, p.1.1.dst, List.replicate (w p.2) false, false⟩,
-    ⟨p.1.1.level - 1, p.1.1.src, List.replicate (w p.2) false, [], false⟩)
+  answerOn edge w (⟨p.1.1, p.1.2⟩, p.2)
 
 /-! ### What a frame returns -/
 
@@ -214,7 +233,7 @@ theorem answer_call {saved child : Frame} (hc : Reach (w a) D c)
       child.level + 1 = c.1.level ∧ saved.level = c.1.level := by
   obtain ⟨⟨l, u, v, m, ph⟩, o⟩ := c
   obtain ⟨h₁, h₂, h₃, h₄, h₆⟩ := hc
-  unfold answer at hb
+  unfold answer answerOn at hb
   dsimp only at h₁ h₂ h₃ h₄ h₆ hb
   generalize w a = W at *
   generalize edge a = e at *
@@ -280,17 +299,17 @@ theorem answer_ret {r : Bool} (hc : Reach (w a) D c) (hb : answer edge w (c, a) 
   rcases o with _ | b
   · by_cases h0 : l = 0
     · subst h0
-      simpa [answer, val, reach] using hb
-    · simp [answer, h0] at hb
+      simpa [answer, answerOn, val, reach] using hb
+    · simp [answer, answerOn, h0] at hb
   · obtain ⟨-, hm⟩ := h₆ rfl
     cases b
     · by_cases hall : m.all id = true
       · have := later_eq_false_of_all (edge := edge a) (l - 1) u v hm hall
-        cases ph <;> simpa [answer, val, hall, this] using hb
-      · simp [answer, hall] at hb
+        cases ph <;> simpa [answer, answerOn, val, hall, this] using hb
+      · simp [answer, answerOn, hall] at hb
     · cases ph
-      · simp [answer] at hb
-      · simpa [answer, val] using hb
+      · simp [answer, answerOn] at hb
+      · simpa [answer, answerOn, val] using hb
 
 /-- A reachable frame is encoded within the width of its words and the size of the depth. -/
 theorem length_encFrame_le (hc : Reach (w a) D c) :
@@ -331,21 +350,32 @@ theorem answer_inSpace (hw : ComputableInSpace w encA encUnary S)
       (encProd (encProd encBits encBits) encA) encBool T) :
     ComputableInSpace (answer edge w) (encProd (encProd encFrame (encSilentOption encBool)) encA)
       (encSum (encProd encFrame encFrame) encBool) (answerBudget encA S T) := by
-  have hctx : CoversContext (encProd encFrame (encSilentOption encBool)) encA
-    (answerBudget encA S T) :=
-    .of_le fun p => by dsimp only [answerBudget]; omega
+  let Bs (p : AnswerConfig × α) :=
+    answerBudget encA S T ((p.1.frame, p.1.childVal), p.2)
+  have hctx : CoversContext encAnswerConfig encA Bs :=
+    .of_le fun p => by
+      have hlen : (encAnswerConfig p.1).length =
+          (encProd encFrame (encSilentOption encBool) (p.1.frame, p.1.childVal)).length := rfl
+      dsimp only [Bs, answerBudget]
+      omega
   have hreg := budget_registers hctx
-  have hwidth := budget_ofInput hw hctx (.of_le fun p => by dsimp only [answerBudget]; omega)
+  have hwidth := budget_ofInput hw hctx (.of_le fun p => by dsimp only [Bs, answerBudget]; omega)
   have hframe : ComputableInLogSpace
-      (fun p : (Frame × Option Bool) × α =>
-        (p.1.1.level, p.1.1.src, p.1.1.dst, p.1.1.mid, p.1.1.phase))
-      (encProd (encProd encFrame (encSilentOption encBool)) encA) encFrameFields :=
+      (fun p : AnswerConfig × α =>
+        (p.1.frame.level, p.1.frame.src, p.1.frame.dst, p.1.frame.mid, p.1.frame.phase))
+      (encProd encAnswerConfig encA) encFrameFields :=
     (ComputableInLogSpace.of_eq (f := fun f : Frame => (f.level, f.src, f.dst, f.mid, f.phase))
       fun f => (encFrame_apply f).symm).comp'
-      ((ComputableInLogSpace.fst encFrame _).comp' (.fst _ encA))
+      (encAnswerConfig_frame_logSpace.comp' (.fst _ encA))
   have hedge' := budget_subst hedge (hframe.snd'.fst'.pair hframe.snd'.snd'.fst') hctx
-    (.of_le fun p => by dsimp only [answerBudget]; omega)
-  space [answer]
+    (.of_le fun p => by dsimp only [Bs, answerBudget]; omega)
+  have hstruct : ComputableInSpace (answerOn edge w) (encProd encAnswerConfig encA)
+      (encSum (encProd encFrame encFrame) encBool) Bs := by
+    space [answerOn]
+  exact hstruct.of_encIn_eq
+    (encIn' := encProd (encProd encFrame (encSilentOption encBool)) encA)
+    (fun p : (Frame × Option Bool) × α => ((⟨p.1.1, p.1.2⟩ : AnswerConfig), p.2))
+    fun _ => rfl
 
 end Certificate
 

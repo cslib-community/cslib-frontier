@@ -217,8 +217,7 @@ theorem ddhFixedURerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)
       F.ddhFixedURandomLaw d := by
   simp only [ddhFixedURerandomizeLaw, ddhFixedURandomLaw, ddhFixedURerandomize_smul_generator,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  relabel_uniform (fun p : ZMod (F.order d) × ZMod (F.order d) =>
-    (p.1 + p.2 * β, α * (p.1 + p.2 * β) + p.2 * (γ - α * β)))
+  relabel_uniform (fun p => (p.1 + p.2 * β, α * (p.1 + p.2 * β) + p.2 * (γ - α * β)))
   rintro ⟨σ₁, τ₁⟩ ⟨σ₂, τ₂⟩ h
   simp only [Prod.mk.injEq] at h
   have hτ : τ₁ = τ₂ := by

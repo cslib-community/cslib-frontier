@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.List.GetD
@@ -440,13 +441,10 @@ theorem acceptProb_verifier_eq (hψ : ψ.Closed) (P : Prover Unit) :
 /-- The samples of the protocol give every residue probability at most `2 / p`. -/
 theorem eval_samplerOf_le (I : LoopInput) (z : ZMod I.modulus) :
     ProbComp.eval (samplerOf I) z ≤ 2 / I.modulus := by
-  rw [samplerOf, ProbComp.eval_map, PMF.map_apply, tsum_eq_single z.val]
-  · split_ifs
-    exacts [eval_sampleMod_le _, zero_le]
-  · intro n hn
-    split_ifs with hz
-    exacts [(PMF.apply_eq_zero_iff _ _).mpr fun hsupp =>
-      hn (by rw [hz, ZMod.val_natCast, Nat.mod_eq_of_lt (lt_of_mem_support_sampleMod hsupp)]), rfl]
+  rw [samplerOf, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (ZMod.natCast_zmod_val z) fun n hsupp hn => by
+      rw [← hn, ZMod.val_natCast, Nat.mod_eq_of_lt (lt_of_mem_support_sampleMod hsupp)]]
+  exact eval_sampleMod_le _
 
 /-- **Soundness of the verifier**: on a formula outside `TQBF`, every prover is accepted with
 probability at most `1 / 3`. -/

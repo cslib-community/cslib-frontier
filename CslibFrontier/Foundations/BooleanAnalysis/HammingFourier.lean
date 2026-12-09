@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Hamming distance in the Fourier basis
@@ -113,11 +114,7 @@ theorem noiseDist_eq_noiseStability (ρ : ℝ) (f g : (ι → Bool) → Bool) :
       noiseStability (ρ ^ 2) (fun x => signVal (f x) - signVal (g x)) / 4 := by
   rw [noiseDist, ← expect_div]
   simp only [← noiseOp_sub]
-  rw [expect_sq_eq_sum_fourierCoeff_sq, noiseStability_eq_sum]
-  congr 1
-  refine sum_congr rfl fun S _ => ?_
-  rw [fourierCoeff_noiseOp]
-  ring
+  sum_ring [expect_sq_eq_sum_fourierCoeff_sq, noiseStability_eq_sum, fourierCoeff_noiseOp]
 
 /-- **The Fourier formula for the noise distance**:
 `D_ρ(f, g) = 1 / 4 ∑_S ρ ^ (2 |S|) (F̂(S) - Ĝ(S)) ^ 2`. -/
@@ -189,10 +186,8 @@ noncomputable def noiseEmbedding (ρ : ℝ) (f : (ι → Bool) → Bool) : Eucli
 /-- The noise distance is the squared Euclidean distance between the embedded functions. -/
 theorem noiseDist_eq_dist_sq (ρ : ℝ) (f g : (ι → Bool) → Bool) :
     noiseDist ρ f g = dist (noiseEmbedding ρ f) (noiseEmbedding ρ g) ^ 2 := by
-  rw [EuclideanSpace.dist_sq_eq, noiseDist_eq_sum, mul_sum]
-  refine sum_congr rfl fun S _ => ?_
-  rw [Real.dist_eq, sq_abs, noiseEmbedding, noiseEmbedding, pow_mul]
-  ring
+  sum_ring [EuclideanSpace.dist_sq_eq, noiseDist_eq_sum, Real.dist_eq, sq_abs, noiseEmbedding,
+    pow_mul]
 
 /-- **The square root of the noise distance is a Euclidean distance.** -/
 theorem dist_noiseEmbedding (ρ : ℝ) (f g : (ι → Bool) → Bool) :

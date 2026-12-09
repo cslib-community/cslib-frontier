@@ -24,6 +24,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
@@ -741,16 +742,14 @@ theorem mr07GIVPReduction_succProb_ge
       have hT : ‖cols T‖ ≤ 8 * (P.β κ : ℝ) * Real.sqrt n * φ (intLattice B) :=
         (pi_norm_le_iff_of_nonneg (by positivity)).mpr hSol.norm_le
       have hzero : (ProbComp.eval (step T)).toOuterMeasure {T' | ¬ inv (i + 1) T'} = 0 :=
-        (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <| Set.disjoint_left.mpr fun T' hT' hbad =>
+        Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun T' hT' hbad =>
           have ⟨hGood', hle⟩ := hstep T hGood T' hT'
           hbad ⟨hGood', Or.inl ⟨hGood'.2.2.2.1, hGood'.2.2.2.2,
             fun j => (norm_le_pi_norm _ j).trans (hle.trans hT)⟩⟩
       rw [hzero, ENNReal.toReal_zero]
       exact herr0
-    · refine (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-        (PMF.toOuterMeasure_mono _ (s := {T' | ¬ inv (i + 1) T'})
-          (t := {T' | ¬ potential T' ≤ ρ * potential T})
-          fun T' hT' hle => hT'.1 ⟨(hstep T hGood T' hT'.2).1, Or.inr ?_⟩)).trans
+    · refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _
+          fun T' hT' (hbad : ¬ inv (i + 1) T') hle => hbad ⟨(hstep T hGood T' hT').1, Or.inr ?_⟩)
         (mr07GIVPShortenStep_drop_failure_le P c F κ hn hm hβ hqR hadv B hB T hGood
           fun h => hSol (by rw [← mul_assoc] at h; exact h))
       calc potential T' ≤ ρ * potential T := hle
