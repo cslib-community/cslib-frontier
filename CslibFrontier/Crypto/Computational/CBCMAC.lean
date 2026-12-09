@@ -1590,9 +1590,9 @@ theorem eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger
   simp [hval2, hne, cbcMacFamily_zero_append_tag hlen hn hskLen]
 
 /-- CBC-MAC length-extension step for #5801 after [BonehShoup2023], Section 6.4.3 (printed
-pp. 230–231). For every length-preserving `family` (including any `PseudorandomFunction`), unmodified
-`cbcMacFamily family` fails `MACSUFCMAOn (boundedBlockWordValid id (fun _ => 2))` and hence
-`MACEUFCMAOn` by `macSufCmaOn_iff_macEufCmaOn`. -/
+pp. 230–231). For any length-preserving `family`, basic `cbcMacFamily family` fails
+`MACSUFCMAOn (boundedBlockWordValid id (fun _ => 2))`. This also rules out `MACEUFCMAOn` by
+`macSufCmaOn_iff_macEufCmaOn`. -/
 theorem not_macSufCmaOn_cbcMacFamily {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length) :
