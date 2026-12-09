@@ -1184,8 +1184,7 @@ theorem sum_eval_greedySummandPoly [Fintype V] [DecidableEq V] (φ : CNF V) :
 theorem totalDegree_greedySummandPoly_le [Fintype V] [DecidableEq V] {φ : CNF V} {w : ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ w) :
     (greedySummandPoly (R := R) φ).totalDegree ≤ 1 + φ.length * w + 2 * Fintype.card V := by
-  unfold greedySummandPoly bitMatchPoly
-  total_degree
+  total_degree [greedySummandPoly, bitMatchPoly]
   rename_i i _
   have hci : ((φ.get i).toBoolPoly R).totalDegree ≤ w :=
     (Clause.totalDegree_toBoolPoly_le _).trans (hw _ (List.get_mem φ i))
@@ -1351,9 +1350,8 @@ theorem CNF.greedyCertificateFamily_mem_VNP {v : ℕ → ℕ} (φ : ∀ n, CNF (
     · refine ((PolynomiallyBounded.const 1).add
           ((hm.mul ((PolynomiallyBounded.const 2).mul hv)).add
             ((PolynomiallyBounded.const 2).mul hv))).mono_of_le fun n => ?_
-      have := IPS.totalDegree_greedySummandPoly_le (R := R) (hw n)
       dsimp only
-      total_degree
+      total_degree [IPS.totalDegree_greedySummandPoly_le (R := R) (hw n)]
     · exact fun n =>
         (φ n).length * (6 * (2 * v n) + (φ n).length * (6 * (2 * v n) + 6) + 16 * v n + 8) + 1
     · fun_prop

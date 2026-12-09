@@ -12,7 +12,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Statistically far yet computationally indistinguishable ensembles
@@ -166,14 +166,10 @@ theorem PseudorandomGenerator.exists_far_indistinguishable
       ComputationallyIndistinguishable (fun n => ProbComp.eval (X n))
         (fun n => ProbComp.eval (Y n)) ∧
       ∀ n ε, CloseTo (ProbComp.eval (X n)) (ProbComp.eval (Y n)) ε → 1 / 2 ≤ ε := by
-  have hg := h.polyTime
-  have hl := h.polyTime_length
   refine ⟨fun n => generator <$> BitString.sampleList n,
-    fun n => BitString.sampleList (length n), ?_, ?_,
+    fun n => BitString.sampleList (length n), by realize_ppt, by realize_ppt,
     by simpa only [eval_map_sampleList, BitString.eval_sampleList] using h.indistinguishable,
     fun n ε hε => ?_⟩
-  · ppt
-  · ppt
   · simp only [eval_map_sampleList, BitString.eval_sampleList] at hε
     refine le_trans ?_ (one_sub_div_le_of_closeTo_generatorEnsemble generator n (length n) hε)
     have hpow : (2 : ℝ≥0∞) ^ (n + 1) ≤ 2 ^ length n :=
@@ -290,28 +286,19 @@ theorem OneWay.exists_far_indistinguishable_of_injective {f : List Bool → List
       ComputationallyIndistinguishable (fun n => ProbComp.eval (X n))
         (fun n => ProbComp.eval (Y n)) ∧
       ∀ n ε, CloseTo (ProbComp.eval (X n)) (ProbComp.eval (Y n)) ε ↔ 1 / 2 ≤ ε := by
-  have hg := GoldreichLevin.polyTime_paddedFunction hf.polyTime
   have hideal (n : ℕ) : ProbComp.eval (do
       let seed ← BitString.sampleList n
       let bit ← ProbComp.uniform Bool
       return GoldreichLevin.paddedFunction f seed ++ [bit]) =
         hardCoreIdeal (GoldreichLevin.paddedFunction f) n := by
     simp [hardCoreIdeal_eq_bind, PMF.map, Function.comp_def]
-  have hsample := (ComputableInPolyTime.id' (encIn := encUnary)).sampleList
-  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBool)
   refine ⟨fun n => (fun seed => GoldreichLevin.paddedFunction f seed ++
       [GoldreichLevin.paddedPredicate seed]) <$> BitString.sampleList n,
     fun n => do
       let seed ← BitString.sampleList n
       let bit ← ProbComp.uniform Bool
       return GoldreichLevin.paddedFunction f seed ++ [bit],
-    hsample.map (ComputableInPolyTime.bitsAppend hg
-      (ComputableInPolyTime.bitsCons GoldreichLevin.polyTime_paddedPredicate
-        (ComputableInPolyTime.const []))),
-    by simpa only [bind_pure_comp] using hsample.bind ((isPPTOn_uniform_bool encBits).map_with
-      (f := fun seed bit => GoldreichLevin.paddedFunction f seed ++ [bit])
-      (ComputableInPolyTime.bitsAppend (hg.comp hp.fst')
-        (ComputableInPolyTime.bitsCons hp.snd' (ComputableInPolyTime.const [])))),
+    by realize_ppt, by realize_ppt,
     by simpa only [eval_map_sampleList, hideal] using
       (GoldreichLevin.padded_hardCore hf).indistinguishable,
     fun n ε => by

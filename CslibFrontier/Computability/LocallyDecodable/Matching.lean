@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
@@ -130,13 +131,9 @@ private theorem toReal_uniformOfFintype_eq_const [Fintype ι] [DecidableEq ι] (
     simp [PMF.uniformOfFintype_apply, Probability.PMF.pi_apply, ENNReal.inv_pow]
   have hmap : (PMF.uniformOfFintype (ι → Bool)).map (fun x => x i) = PMF.uniformOfFintype Bool := by
     rw [hU, Probability.PMF.pi_map_eval]
-  have hev : (PMF.uniformOfFintype (ι → Bool)).toOuterMeasure {x | b = x i} =
-      ((PMF.uniformOfFintype (ι → Bool)).map fun x => x i) b := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1
-    exact Set.ext fun _ => eq_comm
-  rw [hev, hmap, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+  rw [show {x : ι → Bool | b = x i} = {x | x i = b} from Set.ext fun _ => eq_comm,
+    ← Probability.PMF.map_apply_eq_toOuterMeasure, hmap, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
 /-- A non-adaptive plan with empty query set has accuracy exactly `1 / 2` on a uniform bit. -/
 private theorem acc_eq_half_of_querySet_eq_empty [Fintype ι] [DecidableEq ι] [DecidableEq P]

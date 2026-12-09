@@ -52,12 +52,8 @@ variable {σ τ R : Type*} [CommSemiring R]
 degree by at most `k`. -/
 theorem totalDegree_aeval_le_mul {g : τ → MvPolynomial σ R} {k : ℕ}
     (hg : ∀ i, (g i).totalDegree ≤ k) (P : MvPolynomial τ R) :
-    (aeval g P).totalDegree ≤ P.totalDegree * k := by
-  conv_lhs => rw [P.as_sum]
-  simp_rw [map_sum, aeval_monomial, algebraMap_eq, Finsupp.prod]
-  total_degree
-  rw [← Finset.sum_mul]
-  exact Nat.mul_le_mul_right k (le_totalDegree ‹_›)
+    (aeval g P).totalDegree ≤ P.totalDegree * k :=
+  Cslib.Tactic.TotalDegree.totalDegree_aeval_le_mul hg P
 
 /-- Substituting polynomials of total degree at most `1` for the variables does not raise the total
 degree. -/

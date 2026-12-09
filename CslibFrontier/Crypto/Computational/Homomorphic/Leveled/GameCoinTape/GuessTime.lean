@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native costs of the tagged guessing stage
@@ -98,22 +96,19 @@ theorem exists_artifact_time_bound :
         (fun j => P (encModLinkGuessJob j).length * (L j + 1) + Q j) := by
   let ctx := fun j : ModLinkGuessJob => Scheme.linkStateDecoder.decode j.saved
   have hctx : ComputableInPolyTime ctx encModLinkGuessJob Scheme.encLinkState :=
-    Scheme.linkStateDecoder.computableInPolyTime.comp (by fun_prop)
-  dsimp only [Scheme.encLinkState] at hctx
-  have htarget := hctx.snd'.snd'.snd'.fst'.prod ((ComputableInPolyTime.bitsReplicate false).comp
-    (ComputableInPolyTime.length_bits.comp hctx.snd'.snd'.fst'.snd'))
+    Scheme.linkStateDecoder.computableInPolyTime.comp (by realize_ppt)
   have hpublic : ComputableInPolyTime (fun j => (keys (ctx j)).map Prod.fst)
-      encModLinkGuessJob (encList encBits) :=
-    (ComputableInPolyTime.map (ComputableInPolyTime.fst encBits encBits)).comp
-      ((ComputableInPolyTime.listAppend (encProd encBits encBits)).comp
-        (hctx.snd'.fst'.prod (ComputableInPolyTime.cons' hctx.snd'.snd'.fst'
-          (ComputableInPolyTime.cons' htarget hctx.snd'.snd'.snd'.snd'.fst'))))
+      encModLinkGuessJob (encList encBits) := by
+    realize_ppt [keys, replacement]
   obtain ⟨P, hP, hsplice⟩ := exists_spliceEncryptedKeyLinkCoins_time_bound
     (n := fun j : ModLinkGuessJob => j.primitive.n) (width := fun j => j.primitive.encCoins)
-    (capacity := fun j => j.primitive.capacity) (by fun_prop) (by fun_prop) (by fun_prop)
-    hctx.snd'.snd'.snd'.snd'.snd' hctx.snd'.fst' hctx.snd'.snd'.snd'.snd'.fst'
-    hctx.snd'.snd'.fst' htarget (challenge := ModLinkGuessJob.challenge)
-    (tape := ModLinkGuessJob.seed) (by fun_prop) (by fun_prop)
+    (capacity := fun j => j.primitive.capacity) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (cut := fun j => (ctx j).2.2.2.2.2) (before := fun j => (ctx j).2.1)
+    (after := fun j => (ctx j).2.2.2.2.1) (predecessor := fun j => (ctx j).2.2.1)
+    (next := fun j => replacement (ctx j))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt [replacement]) (challenge := ModLinkGuessJob.challenge)
+    (tape := ModLinkGuessJob.seed) (by realize_ppt) (by realize_ppt)
   obtain ⟨T, S, ⟨U, hU, hT⟩, ⟨V, hV, hS⟩, hpub⟩ := hpublic.exists_computableInO
   refine ⟨fun x => P x + U x + V x, by fun_prop, ?_⟩
   intro evalE TE SE he R Q L W hw ht hs hl
@@ -312,24 +307,8 @@ theorem exists_dispatch_time_bound :
         encModLeveledGuessReplay encBool
         (cost P TA TG TH evalE) (cost P SA SG SH evalE) := by
   let coreEnc := encProd encModLeveledPrimitiveParameters encBits
-  let ctx := fun p : ModLeveledPrimitiveParameters × List Bool => Scheme.linkStateDecoder.decode p.2
-  have hd : ComputableInPolyTime ctx coreEnc Scheme.encLinkState :=
-    Scheme.linkStateDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
-  dsimp only [Scheme.encLinkState] at hd
-  have hb := (ComputableInPolyTime.length (encProd encBits encBits)).comp hd.snd'.fst'
-  have ha := (ComputableInPolyTime.length (encProd encBits encBits)).comp
-    hd.snd'.snd'.snd'.snd'.fst'
-  have hcap : ComputableInPolyTime (fun p => p.1.capacity) coreEnc encUnary := by
-    dsimp [coreEnc]
-    fun_prop
-  have hec : ComputableInPolyTime (fun p => p.1.encCoins) coreEnc encUnary := by
-    dsimp [coreEnc]
-    fun_prop
-  have hcount : ComputableInPolyTime
-      (fun p => (((ctx p).2.1.length + (ctx p).2.2.2.2.1.length + 1) * p.1.capacity - 1) *
-        p.1.encCoins) coreEnc encUnary := by fun_prop
-  have hlayout : ComputableInPolyTime spliceLayout coreEnc (encProd encBool encUnary) :=
-    hd.fst'.prod hcount
+  have hlayout : ComputableInPolyTime spliceLayout coreEnc (encProd encBool encUnary) := by
+    realize_ppt [spliceLayout, coreEnc]
   obtain ⟨T, S, ⟨U, hU, ht⟩, ⟨V, hV, hs⟩, hl⟩ := hlayout.exists_computableInO
   let P := fun n => U n + V n
   have hl' := hl.mono 1
