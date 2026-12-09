@@ -20,6 +20,7 @@ public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Roots
@@ -2608,9 +2609,7 @@ private theorem vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (θ : ℝ) :
           2 * ((1 - (m : ℝ) / (M : ℝ)) * Real.cos ((m : ℝ) * (2 * θ - Real.pi))))) +
       ∑ m ∈ Ico M (2 * M),
         2 * (2 * ((1 - (m : ℝ) / ((2 * M : ℕ) : ℝ)) * Real.cos ((m : ℝ) * (2 * θ - Real.pi)))) := by
-    rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ← Finset.mul_sum,
-      ← Finset.mul_sum, ← Finset.mul_sum]
-    ring
+    sum_ring
   rw [hlin, Finset.sum_congr rfl hsimp1, Finset.sum_congr rfl hsimp2,
     ← Finset.mul_sum, ← Finset.mul_sum]
 
@@ -2619,12 +2618,7 @@ private theorem mul_vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (c θ : ℝ) :
       (∑ m ∈ Ico 1 M, (2 * (-1 : ℝ) ^ m) * (c * Real.cos (2 * (m : ℝ) * θ))) +
       ∑ m ∈ Ico M (2 * M),
         (2 * (-1 : ℝ) ^ m * (2 - (m : ℝ) / (M : ℝ))) * (c * Real.cos (2 * (m : ℝ) * θ)) := by
-  rw [vpKernel_expand hM, mul_add, mul_add, mul_one, Finset.mul_sum, Finset.mul_sum,
-    Finset.mul_sum, Finset.mul_sum]
-  congr 1
-  · congr 1
-    exact Finset.sum_congr rfl fun _ _ => by ring
-  · exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [vpKernel_expand hM]
 
 private noncomputable def midAngle (L j : ℕ) : ℝ :=
   (2 * (j : ℝ) + 1) * Real.pi / (4 * (L : ℝ))
@@ -2968,9 +2962,7 @@ private theorem sum_midpoint_even_poly_mul_vp {L n : ℕ} {q : ℝ[X]}
             vpKernel M (midAngle L j) =
         ∑ r ∈ range (k + 1), c r * ∑ j ∈ range (2 * L),
           Real.cos (2 * (r : ℝ) * midAngle L j) * vpKernel M (midAngle L j) := by
-      simp_rw [Finset.sum_mul, mul_assoc]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun r _ => (Finset.mul_sum _ _ _).symm
+      sum_ring
     rw [hswap, Finset.mul_sum]
     refine Finset.sum_congr rfl fun r hr => ?_
     rw [← mul_assoc, mul_comm (1 / (2 * (L : ℝ))), mul_assoc,
@@ -2982,9 +2974,7 @@ private theorem sum_midpoint_even_poly_mul_vp {L n : ℕ} {q : ℝ[X]}
           vpKernel M (midAngle L j) =
       ∑ k ∈ range M, q.coeff (2 * k) * ∑ j ∈ range (2 * L),
         Real.cos (midAngle L j) ^ (2 * k) * vpKernel M (midAngle L j) := by
-    simp_rw [Finset.sum_mul, mul_assoc]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => (Finset.mul_sum _ _ _).symm
+    sum_ring
   rw [hswap, Finset.mul_sum]
   refine Finset.sum_congr rfl fun k hk => ?_
   rw [← mul_assoc, mul_comm (1 / (2 * (L : ℝ))), mul_assoc, hbasis k (mem_range.mp hk)]
@@ -3255,19 +3245,7 @@ private theorem tendsto_midpoint_abs_cos_mul_vp {M : ℕ} (hM : 1 ≤ M) :
   rw [hlim_eq] at hcomb
   refine hcomb.congr' ?_
   filter_upwards [Filter.eventually_ge_atTop 1] with L _
-  symm
-  simp_rw [mul_vpKernel_expand hM]
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, mul_add, mul_add]
-  congr 1
-  · congr 1
-    rw [Finset.sum_comm, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun m _ => by
-      rw [← Finset.mul_sum]
-      ring
-  · rw [Finset.sum_comm, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun m _ => by
-      rw [← Finset.mul_sum]
-      ring
+  sum_ring [mul_vpKernel_expand hM]
 
 private theorem sum_two_div_four_sq_sub_one {K : ℕ} (hK : 1 ≤ K) :
     ∑ m ∈ Ico 1 K, (2 : ℝ) / (4 * (m : ℝ) ^ 2 - 1) = 1 - 1 / (2 * (K : ℝ) - 1) := by
@@ -3371,10 +3349,8 @@ theorem inv_linear_le_sup_abs_sub_poly (n : ℕ) (p : ℝ[X]) (hp : p.natDegree 
     have hdiff : A L - q.eval 0 = (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         (|Real.cos (midAngle L j)| - q.eval (Real.cos (midAngle L j))) *
           vpKernel M (midAngle L j) := by
-      dsimp only [A]
-      rw [← hrep, ← mul_sub, ← Finset.sum_sub_distrib]
-      congr 1
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      rw [← hrep]
+      sum_ring [A]
     have hvp_l1 := vp_midpoint_l1_le_three hM hL
     have hdiff_le : |A L - q.eval 0| ≤ 3 * ε := by
       rw [hdiff, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 1 / (2 * (L : ℝ)))]

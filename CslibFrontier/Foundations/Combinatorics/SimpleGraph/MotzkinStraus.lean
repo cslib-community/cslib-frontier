@@ -16,7 +16,6 @@ public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -105,8 +104,8 @@ private theorem dotProduct_adjMatrix_eq_of_isClique [Fintype V] [CommRing K]
   simp only [key, Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
     ← Finset.mul_sum, ← Finset.sum_mul, sq]
 
-/-- Linear variation along `Pi.single u 1 - Pi.single v 1` when `u ≠ v` are nonadjacent. -/
-private theorem dotProduct_adjMatrix_add_smul [Fintype V] [DecidableEq V] [CommRing K]
+/-- Linear variation along `Pi.single u 1 - Pi.single v 1` when `u` and `v` are nonadjacent. -/
+theorem dotProduct_adjMatrix_add_smul [Fintype V] [DecidableEq V] [CommRing K]
     (G : SimpleGraph V) [DecidableRel G.Adj]
     {u v : V} (hadj : ¬G.Adj u v) (x : V → K) (t : K) :
     let d : V → K := Pi.single u 1 - Pi.single v 1
