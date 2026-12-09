@@ -682,6 +682,39 @@ def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
     return errors
 
 
+def _find_repo_root(path: pathlib.Path) -> pathlib.Path | None:
+    """Return the enclosing checkout root for `path` when it lives inside another repository copy."""
+    resolved = path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    for anc in (start, *start.parents):
+        if (anc / "references.bib").is_file() and (
+            (anc / "lakefile.toml").is_file() or (anc / "CslibFrontier").is_dir()
+        ):
+            return anc
+    return None
+
+
+def _resolve_rel_and_root(
+    path: pathlib.Path,
+    root: pathlib.Path,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    """Resolve `path` relative to `root`, or its own checkout/`CslibFrontier` root when external."""
+    if path.is_relative_to(root):
+        return path.relative_to(root), root
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_root):
+        return resolved_path.relative_to(resolved_root), resolved_root
+    target_root = _find_repo_root(resolved_path)
+    if target_root is not None:
+        return resolved_path.relative_to(target_root), target_root
+    dir_parts = resolved_path.parts[:-1]
+    if "CslibFrontier" in dir_parts:
+        idx = len(dir_parts) - 1 - dir_parts[::-1].index("CslibFrontier")
+        return pathlib.Path(*resolved_path.parts[idx:]), pathlib.Path(*resolved_path.parts[:idx])
+    return path, root
+
+
 def check_file(
     path: pathlib.Path,
     root: pathlib.Path = ROOT,
@@ -691,7 +724,7 @@ def check_file(
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
-    rel = path.relative_to(root) if path.is_relative_to(root) else path
+    rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
     code, syntax = masks(raw)
     raw_lines = raw.split("\n")
@@ -1004,8 +1037,15 @@ def main(
 ) -> int:
     args = parse_args(argv)
 
+    root = root.resolve()
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
+        if not any(t.is_relative_to(root) for t in targets):
+            target_roots = {_find_repo_root(t) for t in targets}
+            if len(target_roots) == 1:
+                only_root = next(iter(target_roots))
+                if only_root is not None:
+                    root = only_root
     elif args.check_metadata:
         targets = []
     else:

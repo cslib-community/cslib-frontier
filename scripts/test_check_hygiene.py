@@ -1088,6 +1088,62 @@ class CheckHygieneCLITests(unittest.TestCase):
         self.assertEqual(par, seq)
         self.assertEqual(len(seq), 6)
 
+    def test_absolute_path_in_external_checkout_still_runs_complexity_and_simp_checks(self) -> None:
+        repo = self._make_minimal_repo()
+        bad = repo / "CslibFrontier/AbsSimp.lean"
+        bad.write_text(
+            "module\n-- upstream: candidate\n"
+            "theorem t (n : Nat) : n = n := by\n"
+            "  simp\n"
+            "  rfl\n",
+            encoding="utf-8",
+        )
+        # Running from main ROOT against an absolute path in another worktree must not drop
+        # `CslibFrontier/` status, `-- upstream:`, docstring links, or `--check-simp`.
+        result = self.run_checker(bad)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("ERROR: CslibFrontier/AbsSimp.lean:4: non-terminal bare `simp`", result.stderr)
+
+        # Direct `check_file` against an external `CslibFrontier/` path without a full checkout root
+        # also resolves `CslibFrontier/...` and enforces candidate `--check-simp`.
+        scratch = self.root / "scratch/CslibFrontier/NoUpstreamOrBib.lean"
+        scratch.parent.mkdir(parents=True, exist_ok=True)
+        scratch.write_text(
+            "module\n-- upstream: candidate\n"
+            "theorem t (n : Nat) : n = n := by\n"
+            "  simp\n"
+            "  rfl\n",
+            encoding="utf-8",
+        )
+        direct_errors = check_hygiene.check_file(scratch, check_simp=True)
+        self.assertTrue(
+            any("CslibFrontier/NoUpstreamOrBib.lean:4: non-terminal bare `simp`" in e
+                for e in direct_errors),
+            direct_errors,
+        )
+
+    def test_external_checkout_loads_its_own_bibliography_and_allowlist(self) -> None:
+        repo = self._make_minimal_repo()
+        (repo / "references.bib").write_text("@book{LocalKey2026,\n  title = {Local}\n}\n",
+                                            encoding="utf-8")
+        (repo / "scripts").mkdir(parents=True, exist_ok=True)
+        (repo / "scripts/heartbeat_allowlist.txt").write_text(
+            "CslibFrontier/Allow.lean 400000\n", encoding="utf-8"
+        )
+        mod = repo / "CslibFrontier/Allow.lean"
+        mod.write_text(
+            "module\n-- upstream: candidate\n"
+            "/-- [LocalKey2026] -/\n"
+            "-- justified\n"
+            "set_option maxHeartbeats 400000 in\n"
+            "theorem ok : True := trivial\n",
+            encoding="utf-8",
+        )
+        result = self.run_checker(mod)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "All hygiene checks passed.\n")
+
 
 class AgentsSizeTests(unittest.TestCase):
     def test_agents_md_limit(self) -> None:
