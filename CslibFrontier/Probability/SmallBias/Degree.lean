@@ -12,7 +12,6 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Dimension.Constructions
 import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.LinearAlgebra.Dimension.Finite
 
 /-!
 # Limitations on small-bias generators

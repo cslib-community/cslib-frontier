@@ -26,7 +26,6 @@ import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Rat.Cast.CharZero
 import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
