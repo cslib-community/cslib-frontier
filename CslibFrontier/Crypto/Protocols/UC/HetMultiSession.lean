@@ -109,13 +109,17 @@ Canetti's hypothesis that `ρ`, `π`, and `φ` are all bounded protocols.
 * `Cslib.Crypto.Protocols.UC.exec_composeHetFamily_dummy`: running `composeHetFamily ρ π` with
   the dummy adversary equals running `hetSessionRouter` against `absorbHetMultiHybrid`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_pkgComposeHetFamily_pkgMultiHybridSim`,
-  `Cslib.Crypto.Protocols.UC.eval_exec_composeHetFamily_hetMultiHybridSim`: running the composed
-  protocol with the parallel simulator has the same output distribution as running `m` parallel
-  ideal-world executions against the absorbed environment.
-* `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_le_sum`: telescoping hybrid bound.
+  `Cslib.Crypto.Protocols.UC.eval_exec_composeHetFamily_hetMultiHybridSim`,
+  `Cslib.Crypto.Protocols.UC.hetMultiHybridSim_eq_pkg`: running the composed protocol with the
+  parallel simulator has the same output distribution as running `m` parallel ideal-world
+  executions against the absorbed environment (with `hetMultiHybridSim` reduced definitionally to
+  `pkgMultiHybridSim`).
+* `Cslib.Crypto.Protocols.UC.advantage_pkgComposeHetFamily_le_sum_of_bound`,
+  `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_le_sum`: telescoping hybrid bounds.
 * `Cslib.Crypto.Protocols.UC.absorbHetMultiHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.pkgComposeHetFamily_polyBounded`,
   `Cslib.Crypto.Protocols.UC.composeHetFamily_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.pkgMultiHybridSim_isBounded_at`,
   `Cslib.Crypto.Protocols.UC.pkgMultiHybridSim_polyBounded`,
   `Cslib.Crypto.Protocols.UC.hetMultiHybridSim_polyBounded`,
   `Cslib.Crypto.Protocols.UC.hetSessionHopEnv_polyBounded`: call-budget bounds.

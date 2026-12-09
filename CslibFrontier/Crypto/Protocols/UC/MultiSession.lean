@@ -81,7 +81,8 @@ call budgets on both `π` and `φ` (`hπ`, `hφ`) are essential—matching Canet
   per-session subroutine traffic (paired with the sum reply type `NetR ⊕ RoutedNetR SubOut NR`).
 * `Cslib.Crypto.Protocols.UC.sessionRouter`: `m` isolated static-corruption sessions via
   `SSP.parFin`.
-* `Cslib.Crypto.Protocols.UC.multiHybridWrap`, `Cslib.Crypto.Protocols.UC.composeFamily`,
+* `Cslib.Crypto.Protocols.UC.multiReplyPkg`, `Cslib.Crypto.Protocols.UC.multiHybridWrap`,
+  `Cslib.Crypto.Protocols.UC.composeFamily`,
   `Cslib.Crypto.Protocols.UC.composeMulti`: multi-session subroutine replacement.
 * `Cslib.Crypto.Protocols.UC.multiHybridSim`:
   parallel composition of per-session dummy-adversary simulators.
@@ -103,11 +104,13 @@ call budgets on both `π` and `φ` (`hπ`, `hφ`) are essential—matching Canet
   the dummy adversary equals running `sessionRouter` against `absorbMultiHybrid`, together with
   `liftMultiParty` and `multiHybridWrap` rewriting equations.
 * `Cslib.Crypto.Protocols.UC.eval_exec_composeFamily_multiHybridSim`,
+  `Cslib.Crypto.Protocols.UC.multiHybridSim_eq_pkg`,
+  `Cslib.Crypto.Protocols.UC.advantage_composeFamily_eq_pkgCompose`,
   `Cslib.Crypto.Protocols.UC.composeFamily_polyBounded`,
   `Cslib.Crypto.Protocols.UC.multiHybridSim_polyBounded`: running `composeFamily ρ φ` with
   `multiHybridSim S` has the same output distribution as running `m` parallel ideal-world
-  executions against `absorbMultiHybrid`, and the polynomial call budgets for `composeFamily` and
-  `multiHybridSim`.
+  executions against `absorbMultiHybrid`, the `MultiReplyPkg`-level advantage identity, and the
+  polynomial call budgets for `composeFamily` and `multiHybridSim`.
 * `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.composeFamily`,
   `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.composeMulti`: fixed-session composition steps for
   dummy-adversary emulation (transferred from `EmulatesDummyWithin.pkgComposeHetFamily`).

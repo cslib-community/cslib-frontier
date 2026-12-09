@@ -36,6 +36,8 @@ static-corruption, pull-only UC port model (#6043, #11047).
   overhead `qA + 1 + qZ * (qA + 2)` matching `eval_absorbPoly`.
 * `Cslib.Crypto.Protocols.UC.ucCompSimBound`: explicit non-polynomial black-box simulator call
   overhead `qA * (qD + 1) + qD` matching `compSim_polyBounded`.
+* `Cslib.Crypto.Protocols.UC.ucSessionUnitBound`: explicit non-polynomial per-session call budget
+  `qπ + ((qD + 1) * (qφ + 1) + qφ)` dominating a real and a simulated ideal session.
 
 ## Main results
 
@@ -44,6 +46,9 @@ static-corruption, pull-only UC port model (#6043, #11047).
   dummy-to-general compilers for plain UC under `ucWithinCalls`.
 * `Cslib.Crypto.Protocols.UC.compose_dummy_indistinguishableWithin`: concrete single-session
   dummy-adversary UC composition under `ucWithinCalls`.
+* `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_to_game`,
+  `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_of_game`: general single-session bridges between
+  `EmulatesDummyWithin` and dummy-adversary `Game.IndistinguishableWithin` under `ucWithinCalls`.
 -/
 
 public section

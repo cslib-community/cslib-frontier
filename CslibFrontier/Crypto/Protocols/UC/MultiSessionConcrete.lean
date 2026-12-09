@@ -723,13 +723,13 @@ theorem advantage_composeMulti_bernInit_eq (m L : ℕ)
       ucGame (composeMulti (orMultiHybrid m) falseInitProto) S ⟨∅, orMultiEnv m, []⟩ κ =
         PMF.pure false := by
     rw [ucGame, falseInitProto, eval_exec_composeMulti_orMultiHybrid m (pure false) S κ]
-    have hconst : ∀ k, (PMF.piFin fun _ : Fin k => PMF.pure false) = PMF.pure fun _ => false := by
-      intro k
-      induction k with
-      | zero => exact congrArg PMF.pure (funext fun i => i.elim0)
-      | succ k ih =>
-        simp only [PMF.piFin, PMF.pure_bind, ih, PMF.pure_map]
-        exact congrArg PMF.pure (funext (Fin.cases rfl fun _ => rfl))
+    have hconst : (PMF.piFin fun _ : Fin m => PMF.pure false) = PMF.pure fun _ => false := by
+      ext f
+      rw [PMF.piFin_apply, PMF.pure_apply]
+      split_ifs with hf
+      · subst hf; simp [PMF.pure_apply]
+      · obtain ⟨j, hj⟩ := Function.ne_iff.mp hf
+        exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp [PMF.pure_apply, hj])
     rw [ProbComp.eval_pure, hconst, PMF.pure_map]
     simp
   have hfalse :
