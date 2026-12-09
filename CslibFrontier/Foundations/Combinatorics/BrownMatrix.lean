@@ -12,7 +12,6 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.ZMod.SumOfTwoSquares
 import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Prod
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
