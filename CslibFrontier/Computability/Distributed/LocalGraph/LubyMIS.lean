@@ -748,37 +748,13 @@ theorem eval_localCoinLubyMIS (uid : V → ℕ) (k : ℕ) :
 `m : V → Bool`. -/
 theorem invariant_coinStep {s : LubyMIS.State V} (hs : LubyMIS.Invariant G s) {uid : V → ℕ}
     (huid : Function.Injective uid) (m : V → Bool) :
-    LubyMIS.Invariant G (coinStep G s uid m) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro u hu v hv huv hadj
-    rw [mem_coe, coinStep_chosen, mem_union] at hu hv
-    rcases hu with hu | hu <;> rcases hv with hv | hv
-    · exact hs.isIndepSet hu hv huv hadj
-    · exact (hs.disjoint v ((mem_coinJoiners G).1 hv).1 u hu).1 hadj
-    · exact (hs.disjoint u ((mem_coinJoiners G).1 hu).1 v hv).1 hadj.symm
-    · obtain ⟨hul, hum, hup⟩ := (mem_coinJoiners G).1 hu
-      obtain ⟨hvl, hvm, hvp⟩ := (mem_coinJoiners G).1 hv
-      rcases higherPriority_total G huid huv with hp | hp
-      · exact Bool.false_ne_true ((hup v hvl hadj hp).symm.trans hvm)
-      · exact Bool.false_ne_true ((hvp u hul hadj.symm hp).symm.trans hum)
-  · intro v hv u hu
-    rw [mem_coinStep_live] at hv
-    rw [coinStep_chosen, mem_union] at hu
-    rcases hu with hu | hu
-    · exact hs.disjoint v hv.1 u hu
-    · exact ⟨hv.2.2 u hu, fun huv => hv.2.1 (huv ▸ hu)⟩
-  · intro v hv
-    rw [mem_coinStep_live] at hv
-    simp only [not_and, not_forall, not_not] at hv
-    rw [coinStep_chosen, mem_union]
-    by_cases hL : v ∈ s.live
-    · by_cases hJ : v ∈ coinJoiners G s uid m
-      · exact Or.inl (Or.inr hJ)
-      · obtain ⟨u, hu, hadj⟩ := hv hL hJ
-        exact Or.inr ⟨u, mem_union_right _ hu, hadj⟩
-    · rcases hs.dominated v hL with hv' | ⟨u, hu, hadj⟩
-      · exact Or.inl (Or.inl hv')
-      · exact Or.inr ⟨u, mem_union_left _ hu, hadj⟩
+    LubyMIS.Invariant G (coinStep G s uid m) :=
+  hs.of_joiners G (fun _ hv => ((mem_coinJoiners G).1 hv).1) fun u hu v hv huv hadj => by
+    obtain ⟨hul, hum, hup⟩ := (mem_coinJoiners G).1 hu
+    obtain ⟨hvl, hvm, hvp⟩ := (mem_coinJoiners G).1 hv
+    rcases higherPriority_total G huid huv with hp | hp
+    · exact Bool.false_ne_true ((hup v hvl hadj hp).symm.trans hvm)
+    · exact Bool.false_ne_true ((hvp u hul hadj.symm hp).symm.trans hum)
 
 /-- Every reachable state of `coinRun` satisfies `LubyMIS.Invariant G`. -/
 theorem invariant_of_mem_support_coinRun {uid : V → ℕ} (huid : Function.Injective uid)

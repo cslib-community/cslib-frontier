@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.PacketPacking
 import CslibFrontier.Computability.PolyTime.GreedyLabelSchedule
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -707,65 +708,130 @@ in binary. -/
 @[expose] def encPlacements : ℕ × List (ℕ × ℕ) ↪ List Bool :=
   encProd encNat (encList (encProd encNat encNat))
 
-/-- The inputs `((a, r), (ρ, κ), c)` of `slotOf` and `packetOf`, with `c` in unary. -/
-private abbrev encEdgeIn : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ ↪ List Bool :=
-  encProd (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat))) encUnary
+/-- Word length (unary) and alphabet size (binary) for packet/slot computation. -/
+private structure EdgeParams where
+  /-- Unary label word length `a`. -/
+  wordLen : ℕ
+  /-- Binary alphabet size `r`. -/
+  alphabet : ℕ
+
+private enc_structure encEdgeParams : EdgeParams where
+  wordLen : encUnary,
+  alphabet : encNat
+
+/-- Packing parameters paired with an edge's row and column label words. -/
+private structure EdgePair where
+  /-- Word length and alphabet size. -/
+  params : EdgeParams
+  /-- Row endpoint label word. -/
+  rowWord : List ℕ
+  /-- Column endpoint label word. -/
+  colWord : List ℕ
+
+private enc_structure encEdgePair : EdgePair where
+  params : encEdgeParams,
+  rowWord : (encList encNat),
+  colWord : (encList encNat)
+
+/-- Full input `((a, r), (ρ, κ), c)` to `slotOf` and `packetOf`, with class index `c` in unary. -/
+private structure EdgeIn where
+  /-- Word parameters and endpoint label words. -/
+  pair : EdgePair
+  /-- Unary within-class index `c`. -/
+  classIdx : ℕ
+
+private enc_structure encEdgeIn : EdgeIn where
+  pair : encEdgePair,
+  classIdx : encUnary
+
+/-- Packing parameters paired with the full row and column word tables. -/
+private structure WordsHeader where
+  /-- Word length and alphabet size. -/
+  params : EdgeParams
+  /-- Row label words. -/
+  rowWords : List (List ℕ)
+  /-- Column label words. -/
+  colWords : List (List ℕ)
+
+private enc_structure encWordsHeader : WordsHeader where
+  params : encEdgeParams,
+  rowWords : (encList (encList encNat)),
+  colWords : (encList (encList encNat))
+
+/-- Structured counterpart of `WordsInput` for `packingOfWords` polynomial-time certificates. -/
+private structure WordsIn where
+  /-- Packing parameters and vertex word tables. -/
+  header : WordsHeader
+  /-- Bipartite `(row, column)` edge list. -/
+  edges : List (ℕ × ℕ)
+
+private enc_structure encWordsIn : WordsIn where
+  header : encWordsHeader,
+  edges : (encList (encProd encNat encNat))
 
 private theorem computableInPolyTime_slotOf :
-    ComputableInPolyTime (fun q : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ =>
-      slotOf q.1.1.1 q.1.2.1 q.1.2.2 q.2) encEdgeIn encNat := by
+    ComputableInPolyTime (fun q : EdgeIn =>
+      slotOf q.pair.params.wordLen q.pair.rowWord q.pair.colWord q.classIdx)
+      encEdgeIn encNat := by
   unfold slotOf
   refine (show ComputableInPolyTime List.sum (encList encNat) encNat by polytime).comp
     (ComputableInPolyTime.mapWithInput (by polytime) ?_)
   have hi := ComputableInPolyTime.snd encEdgeIn encUnary
-  have hx : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ =>
-      p.1.1.2.1.getD p.2 0) (encProd encEdgeIn encUnary) encNat := by polytime [encEdgeIn]
-  have hy : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ =>
-      p.1.1.2.2.getD p.2 0) (encProd encEdgeIn encUnary) encNat := by polytime [encEdgeIn]
+  have hx : ComputableInPolyTime (fun p : EdgeIn × ℕ => p.1.pair.rowWord.getD p.2 0)
+      (encProd encEdgeIn encUnary) encNat := by polytime
+  have hy : ComputableInPolyTime (fun p : EdgeIn × ℕ => p.1.pair.colWord.getD p.2 0)
+      (encProd encEdgeIn encUnary) encNat := by polytime
   have hbit := (ComputableInPolyTime.decide_eq' hx hy).ite'
     (ComputableInPolyTime.binary_testBit
       (ComputableInPolyTime.unary_to_binary.comp'
-        ((ComputableInPolyTime.fst encEdgeIn encUnary).snd')) hi)
+        (by polytime : ComputableInPolyTime (fun p : EdgeIn × ℕ => p.1.classIdx)
+          (encProd encEdgeIn encUnary) encUnary)) hi)
     (ComputableInPolyTime.binary_lt' hy hx)
   exact (hbit.ite' (ComputableInPolyTime.binary_two_pow.comp' hi) (.const 0)).of_enc_eq fun _ => by
     simp only [decide_eq_true_eq]
 
 private theorem computableInPolyTime_packetOf :
-    ComputableInPolyTime (fun q : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ =>
-      packetOf q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2) encEdgeIn encNat := by
+    ComputableInPolyTime (fun q : EdgeIn =>
+      packetOf q.pair.params.wordLen q.pair.params.alphabet q.pair.rowWord
+        q.pair.colWord q.classIdx)
+      encEdgeIn encNat := by
   unfold packetOf
-  have ha : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ => q.1.1.1)
-      encEdgeIn encUnary := by polytime [encEdgeIn]
+  have ha : ComputableInPolyTime (fun q : EdgeIn => q.pair.params.wordLen)
+      encEdgeIn encUnary := by polytime
   have hdiv := ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.unary_to_binary.comp' (ComputableInPolyTime.snd _ _))
+    (ComputableInPolyTime.unary_to_binary.comp'
+      (by polytime : ComputableInPolyTime (fun q : EdgeIn => q.classIdx) encEdgeIn encUnary))
     (ComputableInPolyTime.binary_two_pow.comp' ha)
-  have hsum : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ =>
-      ((List.range q.1.1.1).map fun i =>
-        let x := q.1.2.1.getD i 0
-        let y := q.1.2.2.getD i 0
-        (if q.2.testBit i then min x y + q.1.1.2 * max x y else max x y + q.1.1.2 * min x y) *
-          (q.1.1.2 * q.1.1.2) ^ i).sum) encEdgeIn encNat := by
+  have hsum : ComputableInPolyTime (fun q : EdgeIn =>
+      ((List.range q.pair.params.wordLen).map fun i =>
+        let x := q.pair.rowWord.getD i 0
+        let y := q.pair.colWord.getD i 0
+        (if q.classIdx.testBit i then
+            min x y + q.pair.params.alphabet * max x y
+          else max x y + q.pair.params.alphabet * min x y) *
+          (q.pair.params.alphabet * q.pair.params.alphabet) ^ i).sum) encEdgeIn encNat := by
     refine (show ComputableInPolyTime List.sum (encList encNat) encNat by polytime).comp
       (ComputableInPolyTime.mapWithInput (by polytime) ?_)
     have hi := ComputableInPolyTime.snd encEdgeIn encUnary
-    have hget {f : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ → List ℕ}
+    have hget {f : EdgeIn × ℕ → List ℕ}
         (hf : ComputableInPolyTime f (encProd encEdgeIn encUnary) (encList encNat)) :
         ComputableInPolyTime (fun p => (f p).getD p.2 0) (encProd encEdgeIn encUnary) encNat := by
-      polytime [encEdgeIn]
-    have hx := hget (f := fun p => p.1.1.2.1) (by polytime [encEdgeIn])
-    have hy := hget (f := fun p => p.1.1.2.2) (by polytime [encEdgeIn])
-    have hr' : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ => p.1.1.1.2)
-        (encProd encEdgeIn encUnary) encNat := by polytime [encEdgeIn]
+      polytime
+    have hx := hget (f := fun p => p.1.pair.rowWord) (by polytime)
+    have hy := hget (f := fun p => p.1.pair.colWord) (by polytime)
+    have hr' : ComputableInPolyTime (fun p : EdgeIn × ℕ => p.1.pair.params.alphabet)
+        (encProd encEdgeIn encUnary) encNat := by polytime
     have htb := ComputableInPolyTime.binary_testBit
       (ComputableInPolyTime.unary_to_binary.comp'
-        ((ComputableInPolyTime.fst encEdgeIn encUnary).snd')) hi
+        (by polytime : ComputableInPolyTime (fun p : EdgeIn × ℕ => p.1.classIdx)
+          (encProd encEdgeIn encUnary) encUnary)) hi
     have hmin := ComputableInPolyTime.binary_min' hx hy
     have hmax := ComputableInPolyTime.binary_max' hx hy
     have hterm := htb.ite' (hmin.binary_add' (hr'.binary_mul' hmax))
       (hmax.binary_add' (hr'.binary_mul' hmin))
     exact hterm.binary_mul' (ComputableInPolyTime.binary_pow' (hr'.binary_mul' hr') hi)
   exact hsum.binary_add'
-    ((ComputableInPolyTime.binary_pow' (by polytime [encEdgeIn]) ha).binary_mul' hdiv)
+    ((ComputableInPolyTime.binary_pow' (by polytime) ha).binary_mul' hdiv)
 
 /-- A class number is below the number of edges. -/
 private theorem mem_classIndices_lt {pairs : List (List ℕ × List ℕ)} {c : ℕ}
@@ -775,9 +841,10 @@ private theorem mem_classIndices_lt {pairs : List (List ℕ × List ℕ)} {c : �
   exact (List.countP_le_length.trans (List.length_range).le).trans_lt hi
 
 private theorem computableInPolyTime_edgeWordPairs :
-    ComputableInPolyTime (fun y : WordsInput => edgeWordPairs y.1.2.1 y.1.2.2 y.2) encWordsInput
-      (encList (encProd (encList encNat) (encList encNat))) := by
-  unfold edgeWordPairs encWordsInput
+    ComputableInPolyTime
+      (fun y : WordsIn => edgeWordPairs y.header.rowWords y.header.colWords y.edges)
+      encWordsIn (encList (encProd (encList encNat) (encList encNat))) := by
+  unfold edgeWordPairs
   refine ComputableInPolyTime.mapWithInput (by polytime) ?_
   exact (ComputableInPolyTime.listGetD_binary [] (by polytime) (by polytime)).prod
     (ComputableInPolyTime.listGetD_binary [] (by polytime) (by polytime))
@@ -790,8 +857,10 @@ private theorem computableInPolyTime_classIndices :
   exact ComputableInPolyTime.countPWithInput (by polytime) (by polytime)
 
 private theorem computableInPolyTime_maxLoadOf :
-    ComputableInPolyTime (fun y : WordsInput =>
-      maxLoadOf (classIndices (edgeWordPairs y.1.2.1 y.1.2.2 y.2))) encWordsInput encUnary := by
+    ComputableInPolyTime (fun y : WordsIn =>
+      maxLoadOf (classIndices
+        (edgeWordPairs y.header.rowWords y.header.colWords y.edges)))
+      encWordsIn encUnary := by
   have hcs := computableInPolyTime_classIndices.comp computableInPolyTime_edgeWordPairs
   unfold maxLoadOf
   have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => max p.1.2 p.2)
@@ -800,54 +869,77 @@ private theorem computableInPolyTime_maxLoadOf :
       (encProd (encProd encUnary encUnary) encUnary) encUnary).of_enc_eq fun p => by
       congr 1
       omega
-  have hlist : ComputableInPolyTime (fun y : WordsInput =>
-      (classIndices (edgeWordPairs y.1.2.1 y.1.2.2 y.2)).map (· + 1)) encWordsInput
-      (encList encUnary) :=
+  have hlist : ComputableInPolyTime (fun y : WordsIn =>
+      (classIndices
+        (edgeWordPairs y.header.rowWords y.header.colWords y.edges)).map (· + 1))
+      encWordsIn (encList encUnary) :=
     ComputableInPolyTime.mapWithInput hcs (by polytime)
-  refine ComputableInPolyTime.foldlWith_of_bounded_growth (par := fun _ : WordsInput => (0 : ℕ))
+  refine ComputableInPolyTime.foldlWith_of_bounded_growth (par := fun _ : WordsIn => (0 : ℕ))
     (step := fun _ s v => max s v) (encP := encUnary) (.const 0) hlist (.const 0) hstep
-    (growth := fun y => (encWordsInput y).length + 1) (by growth_poly) ?_
+    (growth := fun y => (encWordsIn y).length + 1) (by growth_poly) ?_
   intro y s v hv
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hv
   have hlt := mem_classIndices_lt hc
-  have hlen : (edgeWordPairs y.1.2.1 y.1.2.2 y.2).length ≤ (encWordsInput y).length := by
+  have hlen : (edgeWordPairs y.header.rowWords y.header.colWords y.edges).length ≤
+      (encWordsIn y).length := by
     refine (le_of_eq (List.length_map _)).trans ((length_le_length_encList
-      (enc := encProd encNat encNat) y.2).trans ?_)
-    enc_len [encWordsInput]
+      (enc := encProd encNat encNat) y.edges).trans ?_)
+    enc_len [encWordsIn_apply, encWordsInFields]
   enc_len
 
 private theorem computableInPolyTime_numPacketsOf :
-    ComputableInPolyTime (fun y : WordsInput =>
-      numPacketsOf y.1.1.1 y.1.1.2 (classIndices (edgeWordPairs y.1.2.1 y.1.2.2 y.2)))
-      encWordsInput encNat := by
-  have h2a : ComputableInPolyTime (fun y : WordsInput => 2 ^ y.1.1.1) encWordsInput encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (by polytime [encWordsInput])
-  have hload : ComputableInPolyTime (fun y : WordsInput =>
-      maxLoadOf (classIndices (edgeWordPairs y.1.2.1 y.1.2.2 y.2))) encWordsInput encNat :=
+    ComputableInPolyTime (fun y : WordsIn =>
+      numPacketsOf y.header.params.wordLen y.header.params.alphabet
+        (classIndices (edgeWordPairs y.header.rowWords y.header.colWords y.edges)))
+      encWordsIn encNat := by
+  have h2a : ComputableInPolyTime (fun y : WordsIn => 2 ^ y.header.params.wordLen)
+      encWordsIn encNat :=
+    ComputableInPolyTime.binary_two_pow.comp (by polytime)
+  have hload : ComputableInPolyTime (fun y : WordsIn =>
+      maxLoadOf (classIndices
+        (edgeWordPairs y.header.rowWords y.header.colWords y.edges)))
+      encWordsIn encNat :=
     ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_maxLoadOf
   have hdiv := ComputableInPolyTime.binary_div' (by polytime : ComputableInPolyTime
-    (fun y : WordsInput => maxLoadOf (classIndices (edgeWordPairs y.1.2.1 y.1.2.2 y.2)) +
-      (2 ^ y.1.1.1 - 1)) encWordsInput encNat) h2a
+    (fun y : WordsIn =>
+      maxLoadOf (classIndices
+        (edgeWordPairs y.header.rowWords y.header.colWords y.edges)) +
+      (2 ^ y.header.params.wordLen - 1)) encWordsIn encNat) h2a
   unfold numPacketsOf
-  exact hdiv.binary_mul'
-    (ComputableInPolyTime.binary_pow' (by polytime [encWordsInput]) (by polytime [encWordsInput]))
+  exact hdiv.binary_mul' (ComputableInPolyTime.binary_pow' (by polytime) (by polytime))
+
+private theorem computableInPolyTime_packingOfWords_struct :
+    ComputableInPolyTime
+      (fun y : WordsIn =>
+        packingOfWords y.header.params.wordLen y.header.params.alphabet
+          y.header.rowWords y.header.colWords y.edges)
+      encWordsIn encPlacements := by
+  have hzip := (ComputableInPolyTime.zip _ _).comp
+    (computableInPolyTime_edgeWordPairs.prod
+      (computableInPolyTime_classIndices.comp computableInPolyTime_edgeWordPairs))
+  have hstep := (computableInPolyTime_packetOf.prod computableInPolyTime_slotOf).comp
+    (by polytime : ComputableInPolyTime
+      (fun p : WordsIn × ((List ℕ × List ℕ) × ℕ) =>
+        EdgeIn.mk ⟨p.1.header.params, p.2.1.1, p.2.1.2⟩ p.2.2)
+      (encProd encWordsIn (encProd (encProd (encList encNat) (encList encNat)) encUnary))
+      encEdgeIn)
+  exact (computableInPolyTime_numPacketsOf.prod
+    (ComputableInPolyTime.mapWithInput hzip hstep)).of_enc_eq fun _ => by congr 1
 
 /-- **The packing for given words is polynomial-time.** -/
 theorem computableInPolyTime_packingOfWords :
     ComputableInPolyTime
       (fun ((((a, r), (rowWords, colWords)), edges) : WordsInput) =>
         packingOfWords a r rowWords colWords edges)
-      encWordsInput encPlacements := by
-  have hzip := (ComputableInPolyTime.zip _ _).comp
-    (computableInPolyTime_edgeWordPairs.prod
-      (computableInPolyTime_classIndices.comp computableInPolyTime_edgeWordPairs))
-  have hstep := (computableInPolyTime_packetOf.prod computableInPolyTime_slotOf).comp
-    (by polytime [encWordsInput, encEdgeIn] : ComputableInPolyTime
-      (fun p : WordsInput × ((List ℕ × List ℕ) × ℕ) => ((p.1.1.1, p.2.1), p.2.2))
-      (encProd encWordsInput (encProd (encProd (encList encNat) (encList encNat)) encUnary))
-      encEdgeIn)
-  exact (computableInPolyTime_numPacketsOf.prod
-    (ComputableInPolyTime.mapWithInput hzip hstep)).of_enc_eq fun _ => by congr 1
+      encWordsInput encPlacements :=
+  (computableInPolyTime_packingOfWords_struct.comp (ComputableInPolyTime.of_eq
+    (encIn := encWordsInput)
+    (f := fun x : WordsInput =>
+      WordsIn.mk ⟨⟨x.1.1.1, x.1.1.2⟩, x.1.2.1, x.1.2.2⟩ x.2)
+    fun (((a, r), (rowWords, colWords)), edges) => by
+      simp only [encWordsInput, encWordsIn_apply, encWordsInFields, encWordsHeader_apply,
+        encWordsHeaderFields, encEdgeParams_apply, encEdgeParamsFields, encProd_apply])).of_enc_eq
+    fun (((_, _), (_, _)), _) => rfl
 
 /-- The output encoding of `nativePacking`. -/
 @[expose] def encNativePacking :

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Static Semi-Honest Batched Oblivious Transfer from Ideal Random-OT
@@ -261,13 +261,12 @@ theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddGroup R] [Fi
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
     refine PMF.map_congr_on_support _ _ _ fun ⟨r, b⟩ _ => funext fun ⟨i, _⟩ => ?_
     fin_cases i <;> rfl
-  · let c : Fin k → Bool := x 1
-    let e := (Equiv.refl (Fin k → Bool → R)).prodCongr (Equiv.addLeft c)
-    rw [evalWith_otPrecompProtocol, PMF.map_comp]
+  · rw [evalWith_otPrecompProtocol, PMF.map_comp]
     simp only [otPrecompSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-    conv_lhs => rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-    refine PMF.map_congr_on_support _ _ _ fun ⟨r, b⟩ _ => funext fun ⟨i, hi⟩ => ?_
+    let b : Fin k → Bool := x 1
+    relabel_uniform ← (fun p : (Fin k → Bool → R) × (Fin k → Bool) => (p.1, b + p.2)) with p
+    funext ⟨i, hi⟩
     fin_cases i
     · rfl
     · exact absurd hi h1
@@ -277,11 +276,11 @@ theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddGroup R] [Fi
     rw [evalWith_otPrecompProtocol, PMF.map_comp]
     simp only [otPrecompSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-    conv_lhs => rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-    refine PMF.map_congr_on_support _ _ _ fun ⟨r, b⟩ _ => funext fun ⟨i, hi⟩ => ?_
+    relabel_uniform ← e with p
+    funext ⟨i, hi⟩
     fin_cases i
     · exact absurd hi h0
-    · dsimp only [Function.comp_def, Finset.restrict, e, randomOTSplitEquiv, Equiv.trans_apply,
+    · dsimp only [Finset.restrict, e, randomOTSplitEquiv, Equiv.trans_apply,
         Equiv.prodAssoc_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Equiv.coe_addLeft,
         batchOTAnswer]
       congr 1

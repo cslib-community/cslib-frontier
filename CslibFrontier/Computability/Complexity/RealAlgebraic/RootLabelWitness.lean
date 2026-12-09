@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseIntegerRootLabel
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ModularArithmetic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Bounded derivative-sign witnesses
@@ -116,14 +116,13 @@ An absent witness entry targets zero. -/
 def rootLabelCodeTarget (p : ℕ) (data : List RootLabelTestCode) (i : ℕ) : ℕ :=
   if i = 0 then 1 else signResidue p (data.getD (i - 1) ⟨0, 0⟩).sign
 
+attribute [local fun_prop] binary_mod'
+
+@[local fun_prop]
 private theorem signResidue_polyTime {α : Type} {enc : α ↪ List Bool} {p k : α → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hk : ComputableInPolyTime k enc encNat) :
     ComputableInPolyTime (fun w => signResidue (p w) (k w)) enc encNat := by
-  have hmod := binary_mod.comp (hk.prod (.const 3))
-  simpa only [signResidue, decide_eq_true_eq, Function.comp_apply] using
-    ite' (decide_eq' hmod (.const 0)) (.const 0)
-      (ite' (decide_eq' hmod (.const 1)) (.const 1)
-        (modularSub_polyTime hp (.const 0) (.const 1)))
+  polytime [signResidue]
 
 /-- The order list is computable in polynomial time with a unary prefix bound. -/
 theorem rootLabelCodeOrders_polyTime {α : Type} {enc : α ↪ List Bool} {D N : α → ℕ}
@@ -132,10 +131,7 @@ theorem rootLabelCodeOrders_polyTime {α : Type} {enc : α ↪ List Bool} {D N :
     (hdata : ComputableInPolyTime data enc encRootLabelCode) :
     ComputableInPolyTime (fun w => rootLabelCodeOrders (D w) (N w) (data w))
       enc (encList encNat) := by
-  have hi := encRootLabelTestCode_index_polyTime (snd enc encRootLabelTestCode)
-  simpa only [rootLabelCodeOrders, Function.comp_apply] using
-    mapWithInput (listTakeWithInput hdata hN)
-      (binary_add' (binary_mod.comp (hi.prod (hD.comp (fst enc encRootLabelTestCode)))) (.const 1))
+  polytime [rootLabelCodeOrders]
 
 /-- Binary addressing of the target costs time polynomial in the encoded input and slot. -/
 theorem rootLabelCodeTarget_polyTime {α : Type} {enc : α ↪ List Bool} {p i : α → ℕ}
@@ -143,10 +139,9 @@ theorem rootLabelCodeTarget_polyTime {α : Type} {enc : α ↪ List Bool} {p i :
     (hp : ComputableInPolyTime p enc encNat) (hi : ComputableInPolyTime i enc encNat)
     (hdata : ComputableInPolyTime data enc encRootLabelCode) :
     ComputableInPolyTime (fun w => rootLabelCodeTarget (p w) (data w) (i w)) enc encNat := by
-  have hk := encRootLabelTestCode_sign_polyTime
-    (listGetD_binary (encA := encRootLabelTestCode) ⟨0, 0⟩ hdata (binary_sub' hi (.const 1)))
-  simpa only [rootLabelCodeTarget, decide_eq_true_eq, Function.comp_apply] using
-    ite' (decide_eq' hi (.const 0)) (.const 1) (signResidue_polyTime hp hk)
+  have _ {l j} := listGetD_binary (encIn := enc) (encA := encRootLabelTestCode)
+    (encL := encRootLabelCode) (l := l) (i := j) ⟨0, 0⟩
+  polytime [rootLabelCodeTarget]
 
 private theorem signResidue_cast {p : ℕ} (hp : 0 < p) (k : ℕ) :
     (signResidue p k : ZMod p) = ((decodeSign k : ℤ) : ZMod p) := by

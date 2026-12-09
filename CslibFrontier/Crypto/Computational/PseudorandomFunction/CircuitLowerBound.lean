@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
@@ -191,12 +192,9 @@ private theorem interpret_firstBitDistinguisher (oracle : Unit × List Bool → 
 theorem isOraclePPT_firstBitDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (firstBitDistinguisher adversary) :=
-  (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (handler := fun _ => firstBitQuery) (prepare := id) (resources := fun _ _ => 1)
-    ComputableInPolyTime.id' (by realize_ppt [firstBitQuery]) (ComputableInPolyTime.const 1)
-    fun _ _ _ hreply => by
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-      exact List.length_take_le _ _).isOraclePPT
+  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    (handler := fun _ => firstBitQuery) (prepare := id)
+    ComputableInPolyTime.id' (by realize_ppt [firstBitQuery])).isOraclePPT
 
 /-- Truncating every oracle reply to `1` bit preserves external query budgets. -/
 theorem isQueryBounded_firstBitDistinguisher {adversary : OracleDistinguisher} {n q : ℕ}

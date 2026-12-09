@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.ChiSquare
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Algebra.Module.LinearMap.End
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -155,11 +156,8 @@ noncomputable def lazy (P : MarkovChain S) : MarkovChain S where
 
 /-- Pointwise transition probabilities of `P.lazy` without `DecidableEq`. -/
 theorem lazy_apply_eq (P : MarkovChain S) (x y : S) :
-    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y := by
-  change ((PMF.uniformOfFintype Bool).bind fun b => if b then P x else PMF.pure x) y = _
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte,
-    Bool.false_eq_true]
+    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y :=
+  PMF.uniformOfFintype_bool_bind_apply (fun b => if b then P x else PMF.pure x) y
 
 /-- Transition probabilities of `P.lazy`: `(1 / 2) P(x, y) + (1 / 2) 1_{y = x}`. -/
 theorem lazy_apply [DecidableEq S] (P : MarkovChain S) (x y : S) :

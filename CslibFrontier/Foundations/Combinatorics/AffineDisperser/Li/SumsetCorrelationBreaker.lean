@@ -23,8 +23,8 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -643,12 +643,11 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
           Bℓ.bind fun b => Jw.map fun yy => (u, fun j => LCB b (yy.2 j) (s' j))).map addW := by
       simp only [QA, Jw, Aw, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       -- Adding `w.1` to the uniform bit `u` preserves uniformity.
-      rw [← uniformOfFintype_bind_equiv (Equiv.addLeft w.1)]
-      refine congrArg ((PMF.uniformOfFintype Bool).bind ·) (funext fun u => ?_)
+      relabel_uniform ← (fun u : Bool => w.1 + u) with u
       rw [PMF.bind_comm (conditionalSnd JA w) Bℓ]
       refine PMF.bind_congr_on_support Bℓ _ _ fun b hb => ?_
       refine PMF.bind_congr_on_support (conditionalSnd JA w) _ _ fun a ha => ?_
-      refine congrArg PMF.pure (Prod.ext (by simp [addW, Equiv.addLeft]) (funext fun j => ?_))
+      refine congrArg PMF.pure (Prod.ext (by simp [addW]) (funext fun j => ?_))
       exact congrFun (congrArg Prod.snd (htab a b ha hb)) j
     rw [hPA_eq, hQA_eq]
     exact (dist_map_le _ _ addW).trans (hCB.2 r hr s₀ s' hs' Bℓ Jw hBℓ_min hJw_min)

@@ -14,11 +14,11 @@ import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Blinded
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multiplicative ElGamal is one-way under CDH
@@ -138,11 +138,8 @@ theorem eval_owExperiment_elGamalExplicitCoinPKE (A : G → G × G → ProbComp 
   pmf_swap with α
   rw [PMF.bind_comm]
   pmf_swap with β
-  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (α * β))
-    (fun δ => (ProbComp.eval (A (α • g) (β • g, δ • g))).bind fun x' =>
-      PMF.pure (decide (δ • g - x' = (α * β) • g)))]
-  congr 1 with γ : 1
-  simp only [Equiv.coe_addLeft, smul_smul, mul_comm β α, add_smul]
+  relabel_uniform (fun γ => α * β + γ) with γ
+  simp only [smul_smul, mul_comm β α, add_smul]
   congr 1 with x' : 1
   have hsub : ((α * β) • g + γ • g - x' = (α * β) • g) ↔ x' = γ • g := by
     rw [sub_eq_iff_eq_add, eq_comm, add_left_cancel_iff, eq_comm]

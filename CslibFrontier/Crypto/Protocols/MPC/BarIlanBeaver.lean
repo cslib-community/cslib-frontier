@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
+import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -508,10 +509,7 @@ private theorem idealJoint_eq_realJoint_divHybridProtocol {F : Type} [Field F] [
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (ab : Fin m → F × F) :
     ProbComp.eval (idealJoint (divFunctionality F m) I (divHybridSim F m I) ab) =
       (divHybridProtocol F m).realJoint (divHybridWorld F m) I ab := by
-  have hm : m ≠ 0 := by
-    rintro rfl
-    exact hI (Finset.eq_univ_of_forall fun i => Fin.elim0 i)
-  have : NeZero m := ⟨hm⟩
+  have : NeZero m := Fin.neZero_of_ne_univ hI
   rw [eval_idealJoint, Protocol.realJoint, Protocol.evalWith_eq]
   change (ProbComp.eval (divFunctionality F m ab)).bind _ =
     ((ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _).map _

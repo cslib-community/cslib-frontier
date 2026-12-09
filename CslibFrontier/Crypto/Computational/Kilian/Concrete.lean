@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -222,8 +223,7 @@ theorem equivVerifier_sound :
 private theorem eval_sampleList_one (b : Bool) :
     (ProbComp.eval (BitString.sampleList 1)) [b] = (1 / 2 : ℝ≥0∞) := by
   rw [BitString.eval_sampleList, BitString.uniformList_succ, BitString.uniformList_zero]
-  simp only [PMF.pure_map, PMF.bind_apply, tsum_bool, PMF.pure_apply, PMF.uniformOfFintype_apply,
-    Fintype.card_bool, Nat.cast_ofNat]
+  simp only [PMF.pure_map, Cslib.Probability.PMF.uniformOfFintype_bool_bind_apply, PMF.pure_apply]
   cases b <;> norm_num
 
 private theorem eval_kilianChallenges_equiv_all (b : Bool) (n : ℕ) :
@@ -339,10 +339,9 @@ theorem succProbability_kilianSoundnessGame_constLeaf
           (by simpa [kilianChallenges] using hρs)
         rw [kilianVerify_constLeaf_eq hlen hρs'.1 hρs'.2, @decide_eq_true _ inst (by simp),
           Bool.true_and]
-      rw [hcongr, PMF.bind_apply, tsum_eq_single (List.replicate n [b])]
-      · simp [eval_kilianChallenges_equiv_all]
-      · intro ρs hne
-        simp [hne]
+      rw [hcongr, Cslib.Probability.PMF.bind_apply_eq_of_unique _ (a₀ := List.replicate n [b])
+        fun _ _ hne => by simp [hne]]
+      simp [eval_kilianChallenges_equiv_all]
     rw [tsum_congr fun k => by rw [hinner _ k], ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [Game.succProbability, heq, ENNReal.toNNReal_pow]
   simp [one_div, ENNReal.toNNReal_ofNat]

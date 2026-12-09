@@ -13,6 +13,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
@@ -227,8 +228,7 @@ private theorem dist_left_midpoint [Fintype τ] (P₀ P₁ : PMF τ) :
     dist P₀ Q = dist P₀ P₁ / 2 := by
   intro Q
   have hQ (t : τ) : (Q t).toReal = ((P₀ t).toReal + (P₁ t).toReal) / 2 := by
-    simp only [Q, PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFintype_apply,
-      Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte, Bool.false_eq_true]
+    simp only [Q, uniformOfFintype_bool_bind_apply, ↓reduceIte, Bool.false_eq_true]
     ennreal_to_real
     ring
   rw [dist_eq, dist_eq]
@@ -246,8 +246,7 @@ private theorem dist_right_midpoint [Fintype τ] (P₀ P₁ : PMF τ) :
   intro Q
   have hswap : Q = (PMF.uniformOfFintype Bool).bind fun b => if b then P₀ else P₁ := by
     ext t
-    simp only [Q, PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFintype_apply,
-      ↓reduceIte, Bool.false_eq_true]
+    simp only [Q, uniformOfFintype_bool_bind_apply, ↓reduceIte, Bool.false_eq_true]
     ring
   rw [hswap, dist_left_midpoint, dist_comm]
 
