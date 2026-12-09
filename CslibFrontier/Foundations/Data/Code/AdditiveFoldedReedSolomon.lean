@@ -1244,9 +1244,8 @@ theorem diffWronskian_natDegree_le {F : Type*} [Field F] (β : F) {d k : ℕ}
   · change D.det.natDegree ≤ d * (k - 1) - d * (d - 1) / 2
     rw [Matrix.det_apply]
     have _ (a b : Fin d) : (D a b).natDegree ≤ k - 1 - a.val := by
-      dsimp only [D, Matrix.of_apply]
       have := fwdDiff_iter_degree_lt β (hg b) a.val
-      nat_degree
+      nat_degree [D, Matrix.of_apply]
     nat_degree
     rw [Equiv.sum_comp _ (fun a : Fin d => k - 1 - a.val)]
     have hsum_add :

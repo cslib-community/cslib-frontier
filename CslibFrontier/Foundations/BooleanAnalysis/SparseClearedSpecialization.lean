@@ -151,16 +151,14 @@ has `natDegree ≤ d`. -/
 theorem natDegree_parityBaseDigitCleared_le [CommRing R] (ℓ j : ℕ) (Δ A_i : Polynomial R)
     {d : ℕ} (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (parityBaseDigitCleared ℓ j Δ A_i).natDegree ≤ d := by
-  dsimp only [parityBaseDigitCleared]
-  nat_degree
+  nat_degree [parityBaseDigitCleared]
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, `hPolyCleared Δ A_i` has
 `natDegree ≤ 2 * d`. -/
 theorem natDegree_hPolyCleared_le [CommRing R] (Δ A_i : Polynomial R) {d : ℕ}
     (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (hPolyCleared Δ A_i).natDegree ≤ 2 * d := by
-  dsimp only [hPolyCleared]
-  nat_degree
+  nat_degree [hPolyCleared]
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, the `s`-th coefficient of
 `parityFactorCleared ℓ Δ A_i` has `natDegree ≤ d * (1 + 2 * s)`. -/
