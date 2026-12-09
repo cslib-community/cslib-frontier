@@ -32,6 +32,7 @@ register_result "chen-et-al-magnification-gapand-formula-xor" where
     complexity at most s n (N = 2^n, De Morgan basis of the library) and at most a tenth of its \
     inputs equal to 1 on every other word of length N, including the words whose length is not a \
     power of two. The source's statement is the contrapositive at s n = ⌊2^(n^(1/3))⌋, with \
-    fan-in O(N) and size N^ε for one ε > 0; here the fan-in is exactly N + 1 and the size bound \
-    only eventual, so the hypothesis is weaker than the source's. The proof uses the small-bias \
-    code of Alon–Goldreich–Håstad–Peralta in place of the source's linear code."
+    fan-in O(N) and size N^ε for one ε > 0. Here the fan-in is exactly N + 1, which only weakens \
+    the hypothesis, and the size bound N^ε is asymptotic (at all large N), the usual reading and \
+    the bound the source's proof gives. The proof uses the small-bias code of \
+    Alon–Goldreich–Håstad–Peralta in place of the source's linear code."
