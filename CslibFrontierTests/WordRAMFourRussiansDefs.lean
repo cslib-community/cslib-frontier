@@ -14,7 +14,7 @@ import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 # Four-Russians BitOp Predicates and Concrete Witness Tests
 
 Covers runtime input-width capping and out-of-domain faults in `extendBitOps` / `capBitOps`,
-and concrete non-trivial `BitOp` evaluations (`popcountBitOp`, `countZerosBitOp`, `superexp`).
+and concrete non-trivial `BitOp` evaluations (`popcountBitOp`, `countZerosBitOp`).
 -/
 
 set_option linter.privateModule false

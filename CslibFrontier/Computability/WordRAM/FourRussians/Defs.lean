@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
-public import CslibFrontier.Computability.WordRAM.Time
 
 /-!
 # Four-Russians Lookup-Table Predicates
