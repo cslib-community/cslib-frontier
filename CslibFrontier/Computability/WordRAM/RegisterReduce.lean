@@ -1261,7 +1261,8 @@ theorem reduceCode_executes_succ_width {hArity : ∀ f : B.Op, B.Arity f ≤ 2}
 
 /-! ## §6. Structured randomized execution lifting -/
 
-private theorem execRandBounded_of_execBoundedExact {w L n : ℕ} {c : Code B r} {x y : Data r}
+/-- Lift an `ExecBoundedExact` deterministic derivation into `ExecRandBounded`. -/
+theorem execRandBounded_of_execBoundedExact {w L n : ℕ} {c : Code B r} {x y : Data r}
     (h : ExecBoundedExact w L c x y n) : ExecRandBounded w L c x (pure (y, n)) := by
   induction h with
   | skip => exact Cslib.Program.ExecRand.skip
@@ -1874,26 +1875,90 @@ private theorem tsum_pmfPure {α : Type*} (a : α) (f : α → ℝ≥0∞) :
     ∑' z, PMF.pure a z * f z = f a := by
   simp [PMF.pure_apply]
 
-/-- Lift a compositional distributional execution `ExecCodeDist` (including unbounded geometric
-loops) to `Code B 3` with expected-time dilation at most `dilation = 14`. -/
-theorem compileCode_execCodeDist {hArity : ∀ f : B.Op, B.Arity f ≤ 2} {subWidth : Bool}
+/-- `ExecCodeDistBounded w L c x μ T`: access-bounded analogue of `ExecCodeDist` requiring every
+load and store inside its base `ExecRandBounded w L` leaves to address memory strictly below `L`.
+Unlike a global invariant over every `Op B r`, this stays non-vacuous at the same word width `w`
+when `L < 2 ^ w` and registers hold arbitrary `w`-bit values. -/
+inductive ExecCodeDistBounded {B : Basis} {r : ℕ} (w L : ℕ) :
+    Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop where
+  | of_execRandBounded {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} :
+      ExecRandBounded w L c x m →
+      ExecCodeDistBounded w L c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞))
+  | mono {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T T' : ℝ≥0∞} :
+      ExecCodeDistBounded w L c x μ T → T ≤ T' → ExecCodeDistBounded w L c x μ T'
+  | seq {c₁ c₂ : Code B r} {x : Data r} {μ₁ : PMF (Data r)}
+      {μ₂ : Data r → PMF (Data r)} {T₁ : ℝ≥0∞} {T₂ : Data r → ℝ≥0∞} :
+      ExecCodeDistBounded w L c₁ x μ₁ T₁ →
+      (∀ y ∈ μ₁.support, ExecCodeDistBounded w L c₂ y (μ₂ y) (T₂ y)) →
+      ExecCodeDistBounded w L (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y)
+  | branch_pos {cond : Cond r} {pos neg : Code B r} {x : Data r}
+      {μ : PMF (Data r)} {T : ℝ≥0∞} :
+      cond.Holds x → ExecCodeDistBounded w L pos x μ T →
+      ExecCodeDistBounded w L (.branch cond pos neg) x μ (T + 1)
+  | branch_neg {cond : Cond r} {pos neg : Code B r} {x : Data r}
+      {μ : PMF (Data r)} {T : ℝ≥0∞} :
+      ¬cond.Holds x → ExecCodeDistBounded w L neg x μ T →
+      ExecCodeDistBounded w L (.branch cond pos neg) x μ (T + 2)
+  | loop_iter {cond : Cond r} {body : Code B r} {x : Data r} {μb : PMF (Data r)}
+      {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞} {Tl : Data r → ℝ≥0∞} :
+      cond.Holds x →
+      ExecCodeDistBounded w L body x μb Tb →
+      (∀ y ∈ μb.support, ExecCodeDistBounded w L (.loop cond body) y (μl y) (Tl y)) →
+      ExecCodeDistBounded w L (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
+  | loop_geometric {cond : Cond r} {body : Code B r}
+      (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
+      {B_body p_exit : ℝ≥0∞} {x : Data r} :
+      0 < p_exit → p_exit ≠ ⊤ →
+      (∀ z, I z → cond.Holds z → ExecCodeDistBounded w L body z (μ_body z) (T_body z)) →
+      (∀ z, I z → cond.Holds z → T_body z ≤ B_body) →
+      (∀ z, I z → cond.Holds z →
+        ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y) →
+      (∀ z, I z → cond.Holds z →
+        p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y}) →
+      LoopStateInv cond I Q x →
+      ExecCodeDistBounded w L (.loop cond body) x (loopExitPMF cond μ_body x)
+        ((B_body + 2) / p_exit + 2)
+
+/-- Forget the address bound of an `ExecCodeDistBounded` derivation. -/
+theorem ExecCodeDistBounded.toExecCodeDist {B : Basis} {r w L : ℕ} {c : Code B r} {x : Data r}
+    {μ : PMF (Data r)} {T : ℝ≥0∞} (h : ExecCodeDistBounded w L c x μ T) :
+    ExecCodeDist w c x μ T := by
+  induction h with
+  | of_execRandBounded hm => exact .of_execRand (execRandBounded_toExecRand hm)
+  | mono _ hle ih => exact .mono ih hle
+  | seq _ _ ih1 ih2 => exact .seq ih1 ih2
+  | branch_pos hc _ ih => exact .branch_pos hc ih
+  | branch_neg hc _ ih => exact .branch_neg hc ih
+  | loop_iter hc _ _ ih1 ih2 => exact .loop_iter hc ih1 ih2
+  | loop_geometric I Q hp hpt _ hB hinv hpx hx ih =>
+    exact .loop_geometric I Q hp hpt ih hB hinv hpx hx
+
+/-- Lift an `ExecBoundedExact` deterministic derivation into `ExecCodeDistBounded`. -/
+theorem ExecCodeDistBounded.of_execBoundedExact {B : Basis} {r w L : ℕ} {c : Code B r}
+    {x y : Data r} {n : ℕ} (h : ExecBoundedExact w L c x y n) :
+    ExecCodeDistBounded w L c x (PMF.pure y) (n : ℝ≥0∞) := by
+  have hr := ExecCodeDistBounded.of_execRandBounded (execRandBounded_of_execBoundedExact h)
+  simpa [ProbComp.expect_pure, map_pure, ProbComp.eval_pure] using hr
+
+/-- Lift an access-bounded compositional distributional execution `ExecCodeDistBounded` (including
+unbounded geometric loops, non-vacuously at any `L ≤ 2 ^ w`) to `Code B 3` with expected-time
+dilation at most `dilation = 14`. -/
+theorem compileCode_execCodeDistBounded {hArity : ∀ f : B.Op, B.Arity f ≤ 2} {subWidth : Bool}
     {w base off slots door L : ℕ} (hw : subWidth = true → WidthSuccSpec B w)
-    (hlay : FitsLayout r (targetWidth subWidth w) base off slots L) (Inv : Data r → Prop)
-    (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
-    (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
-    {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : Inv x)
-    (h : ExecCodeDist w c x μ T) :
+    (hlay : FitsLayout r (targetWidth subWidth w) base off slots L)
+    {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞}
+    (h : ExecCodeDistBounded w L c x μ T) :
     ExecCodeDist (targetWidth subWidth w) (compileCode φ hArity subWidth off slots c)
-      (emb base off slots door x) (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) ∧
-      ∀ y ∈ μ.support, Inv y := by
+      (emb base off slots door x) (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) := by
   classical
   let w' := targetWidth subWidth w
   let E := emb (r := r) base off slots door
   let EC (t : Cond r) := embCond (r := r) base off slots door t
+  let Inv : Data r → Prop := fun _ => True
   have hE_inj : Function.Injective E := emb_injective hlay.off_add_le
   have hEC_inj (t : Cond r) : Function.Injective (EC t) := embWith_injective hlay.off_add_le _ _
   suffices H : ∀ {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞},
-      ExecCodeDist w c x μ T → Inv x →
+      ExecCodeDistBounded w L c x μ T → Inv x →
       (ExecCodeDist w' (compileCode φ hArity subWidth off slots c) (E x) (μ.map E)
           ((dilation : ℝ≥0∞) * T) ∧ ∀ y ∈ μ.support, Inv y) ∧
       (∀ t body, c = .loop t body →
@@ -1901,7 +1966,7 @@ theorem compileCode_execCodeDist {hArity : ∀ f : B.Op, B.Arity f ≤ 2} {subWi
           ExecCodeDist w' (.loop (condOp t)
             (.seq clearScratch
               (.seq (compileCode φ hArity subWidth off slots body) (loadCond φ off t))))
-            (EC t x) (μ.map (EC t)) T') from (H h hx).1
+            (EC t x) (μ.map (EC t)) T') from (H h trivial).1.1
   have wrapLoopD {t : Cond r} {loopC : Code B 3} {x : Data r} {μ : PMF (Data r)} {T T' : ℝ≥0∞}
       (he : ExecCodeDist w' loopC (EC t x) (μ.map (EC t)) T')
       (hle : T' + 8 ≤ (dilation : ℝ≥0∞) * T) :
@@ -1930,8 +1995,8 @@ theorem compileCode_execCodeDist {hArity : ∀ f : B.Op, B.Arity f ≤ 2} {subWi
       exact (add_le_add_right (by norm_num) T').trans hle
   intro c x μ T h hx
   induction h with
-  | @of_execRand c0 a m hm =>
-    obtain ⟨hmb, hi⟩ := execRandBounded_of_inv Inv hOp hRand hx hm
+  | @of_execRandBounded c0 a m hmb =>
+    have hi : ∀ z ∈ m.support, Inv z.1 := fun _ _ => trivial
     obtain ⟨⟨m', hm', hfst, hexp⟩, hmloop, _⟩ :=
       compileCode_execRandBounded_full φ hw hlay (door := door) hmb
     have hd : ExecCodeDist w' (compileCode φ hArity subWidth off slots c0) (E a)
@@ -2248,6 +2313,100 @@ theorem compileCode_execCodeDist {hArity : ∀ f : B.Op, B.Arity f ≤ 2} {subWi
       exact (hki k a ha hx y hk).2
     exact ⟨⟨wrapLoopD hinner hbound, hsupp⟩,
       fun t' b' hc => by cases hc; exact ⟨_, hbound, hinner⟩⟩
+
+/-- Convert an `ExecCodeDist` derivation preserved by an invariant `Inv` enforcing `BoundedAccess L`
+into `ExecCodeDistBounded w L` (useful unconditionally at `L = 2 ^ w` with `Inv := Data.Bounded w`).
+-/
+theorem execCodeDistBounded_of_inv {w L : ℕ} (Inv : Data r → Prop)
+    (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
+    (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
+    {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : Inv x)
+    (h : ExecCodeDist w c x μ T) :
+    ExecCodeDistBounded w L c x μ T ∧ ∀ y ∈ μ.support, Inv y := by
+  induction h with
+  | of_execRand hm =>
+    obtain ⟨hmb, hi⟩ := execRandBounded_of_inv Inv hOp hRand hx hm
+    exact ⟨.of_execRandBounded hmb, fun y hy => by
+      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hy
+      rcases hy with ⟨z, hz, rfl⟩; exact hi z hz⟩
+  | mono _ hle ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.mono hb hle, hi⟩
+  | seq _ _ ih1 ih2 =>
+    obtain ⟨h1, hi1⟩ := ih1 hx
+    refine ⟨.seq h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
+    rw [PMF.mem_support_bind_iff] at hz
+    rcases hz with ⟨y, hy, hzy⟩; exact (ih2 y hy (hi1 y hy)).2 z hzy
+  | branch_pos hc _ ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.branch_pos hc hb, hi⟩
+  | branch_neg hc _ ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.branch_neg hc hb, hi⟩
+  | loop_iter hc _ _ ih1 ih2 =>
+    obtain ⟨h1, hi1⟩ := ih1 hx
+    refine ⟨.loop_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
+    rw [PMF.mem_support_bind_iff] at hz
+    rcases hz with ⟨y, hy, hzy⟩; exact (ih2 y hy (hi1 y hy)).2 z hzy
+  | @loop_geometric t body I Q μ_body T_body B_body p_exit a hp hpt _ hB hinv hpx ha ihb =>
+    refine ⟨.loop_geometric (fun z => I z ∧ Inv z) (fun z => Q z ∧ Inv z) hp hpt
+      (fun z ⟨hzI, hzInv⟩ hc => (ihb z hzI hc hzInv).1)
+      (fun z ⟨hzI, _⟩ hc => hB z hzI hc)
+      (fun z ⟨hzI, hzInv⟩ hc y hy => by
+        have hyInv := (ihb z hzI hc hzInv).2 y hy
+        rcases hinv z hzI hc y hy with ⟨hcy, hyI⟩ | ⟨hcy, hyQ⟩
+        · exact Or.inl ⟨hcy, hyI, hyInv⟩
+        · exact Or.inr ⟨hcy, hyQ, hyInv⟩)
+      (fun z ⟨hzI, _⟩ hc => hpx z hzI hc)
+      (by rcases ha with ⟨hca, haI⟩ | ⟨hca, haQ⟩
+          · exact Or.inl ⟨hca, haI, hx⟩
+          · exact Or.inr ⟨hca, haQ, hx⟩), fun y hy => ?_⟩
+    obtain ⟨k, hk⟩ := (mem_support_loopExitPMF hp hpt hinv hpx ha hy).2
+    have hki : ∀ n z, LoopStateInv t I Q z → Inv z →
+        ∀ u ∈ (loopIterPMF t μ_body n z).support, LoopStateInv t I Q u ∧ Inv u := by
+      intro n
+      induction n with
+      | zero =>
+        intro z hsz hiz u hu
+        rw [loopIterPMF_zero, PMF.mem_support_pure_iff] at hu; exact hu ▸ ⟨hsz, hiz⟩
+      | succ n ihn =>
+        intro z hsz hiz u hu
+        rw [loopIterPMF_succ] at hu
+        rcases hsz with ⟨hcz, hzI⟩ | ⟨hcz, hzQ⟩
+        · rw [loopStepPMF_of_holds hcz, PMF.mem_support_bind_iff] at hu
+          rcases hu with ⟨v, hv, hvu⟩
+          exact ihn v (hinv z hzI hcz v hv) ((ihb z hzI hcz hiz).2 v hv) u hvu
+        · rw [loopStepPMF_of_not_holds hcz, PMF.pure_bind] at hu
+          exact ihn z (Or.inr ⟨hcz, hzQ⟩) hiz u hu
+    exact (hki k a ha hx y hk).2
+
+/-- Lift a compositional distributional execution `ExecCodeDist` preserved by `Inv` to `Code B 3`
+with expected-time dilation at most `dilation = 14`. For same-width bounds with `L < 2 ^ w`, prefer
+`compileCode_execCodeDistBounded`. -/
+theorem compileCode_execCodeDist {hArity : ∀ f : B.Op, B.Arity f ≤ 2} {subWidth : Bool}
+    {w base off slots door L : ℕ} (hw : subWidth = true → WidthSuccSpec B w)
+    (hlay : FitsLayout r (targetWidth subWidth w) base off slots L) (Inv : Data r → Prop)
+    (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
+    (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
+    {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : Inv x)
+    (h : ExecCodeDist w c x μ T) :
+    ExecCodeDist (targetWidth subWidth w) (compileCode φ hArity subWidth off slots c)
+      (emb base off slots door x) (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) ∧
+      ∀ y ∈ μ.support, Inv y :=
+  let ⟨hb, hi⟩ := execCodeDistBounded_of_inv Inv hOp hRand hx h
+  ⟨compileCode_execCodeDistBounded φ hw hlay hb, hi⟩
+
+/-- Unconditional distributional structured lifting at word width `w + 1` (requiring only
+`x.Bounded w`). -/
+theorem compileCode_execCodeDist_succ_width {hArity : ∀ f : B.Op, B.Arity f ≤ 2}
+    {w base off slots door : ℕ} (hw : WidthSuccSpec B w)
+    (hoff : off + r ≤ slots) (hbase : base ≤ 2 ^ w) (hslots : slots < 2 ^ w)
+    {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : x.Bounded w)
+    (h : ExecCodeDist w c x μ T) :
+    ExecCodeDist (w + 1) (compileCode φ hArity true off slots c)
+      (emb base off slots door x) (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) :=
+  (compileCode_execCodeDist φ (subWidth := true) (fun _ => hw)
+    (FitsLayout.of_succWidth hoff hbase hslots) (fun d => d.Bounded w)
+    (fun o d y hd ho => ⟨by cases o with
+      | const | copy | alu => trivial
+      | load _ a | store a _ => exact hd.1 a,
+      Next.bounded (w := w) (p := [.op o]) (s := ⟨0, d⟩) (t := ⟨1, y⟩)
+        (by simp [Next, step, ho]) hd⟩)
+    (fun d dst src v hd hv => hd.set ((hd.1 src).of_le hv)) hx h).1
 
 /-! ## §7. Direct per-instruction flat `Program` compiler -/
 
