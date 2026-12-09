@@ -129,8 +129,7 @@ theorem computableInPolySpace_acceptCount {V : α × List Bool → Bool} {r : α
   have hacc : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.2)
       (encProd enc (encProd encBits encNat)) encNat := .of_polyTime (by polytime)
   have hinc := ComputableInPolySpace.of_polyTime ComputableInPolyTime.increment
-  have hadd := ComputableInPolySpace.of_polyTime (by polytime : ComputableInPolyTime
-      (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat)
+  have hadd := ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add
   have hstep : ComputableInPolySpace (acceptCountStep V)
       (encProd enc (encProd encBits encNat)) (encProd enc (encProd encBits encNat)) := by
     unfold acceptCountStep

@@ -281,11 +281,11 @@ private theorem poly_buildWalk :
   fun_prop [buildWalk]
 
 private theorem poly_output : ComputableInPolyTime (fun w : WalkCode => w)
-    encWalkCodeWork encWalkCode := by
-  exact encWalkCode_mk_polyTime (encWalkCodeWork_start_polyTime .id')
-    ((encWalkCodeWork_steps_polyTime .id').reencodeList
-      (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1, p.2))
-        (encProd encUnary encUnary) (encProd encNat encNat)))
+    encWalkCodeWork encWalkCode :=
+  encWalkCode_mk_polyTime (encWalkCodeWork_start_polyTime .id') <|
+    (encWalkCodeWork_steps_polyTime .id').reencodeList
+      ((ComputableInPolyTime.unary_to_binary.comp (.fst _ _)).prod
+        (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)))
 
 /-- Uniform native polynomial time on complete framed inputs, without validity, edge-instance,
 even-delta-matroid or improvement assumptions. Width errors reject; all other data are processed

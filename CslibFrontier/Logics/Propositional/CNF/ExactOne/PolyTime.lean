@@ -225,9 +225,8 @@ theorem computableInPolyTime_rawFormula (enc : V ↪ List Bool) :
 theorem computableInPolyTime_formula [DecidableEq V] (enc : V ↪ List Bool) :
     ComputableInPolyTime (formula (V := V))
       (encCNFOver enc) (encCNFOver encNat) := by
-  have he (ψ : CNF ℕ) : ψ.relabel id = ψ := CNF.relabel_id ψ
   change ComputableInPolyTime (fun φ => (rawFormula φ).compact) _ _
-  simpa only [he] using (by polytime : ComputableInPolyTime
+  simpa only [CNF.relabel_id] using (by polytime : ComputableInPolyTime
     (fun φ : CNF V => (rawFormula φ).compact.relabel id)
     (encCNFOver enc) (encCNFOver encNat))
 

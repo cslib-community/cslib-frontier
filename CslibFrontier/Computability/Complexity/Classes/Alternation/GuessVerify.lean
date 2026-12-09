@@ -233,8 +233,7 @@ theorem IsGameVerifier.mem_AP {p : Polynomial ℕ} {V : α × List Bool → Bool
   have hL : ComputableInPolyTime L enc encUnary := by fun_prop
   set g : α → List Bool := fun a => delimit (List.replicate (L a) true) ++ enc a with hg_def
   have hg : ComputableInPolyTime g enc encBits :=
-    (by polytime : ComputableInPolyTime (fun a => (L a, a)) enc (encProd encUnary enc)).of_enc_eq
-      fun _ => rfl
+    (hL.prod ComputableInPolyTime.id').of_enc_eq fun _ => rfl
   have hLb : PolyBounded (fun a => (enc a).length) L := by growth_poly
   have hgl : PolyBounded (fun a => (enc a).length) fun a => (g a).length := by growth_poly
   have hV' : ComputableInPolyTime (fun x : List Bool × α => V (x.2, x.1))

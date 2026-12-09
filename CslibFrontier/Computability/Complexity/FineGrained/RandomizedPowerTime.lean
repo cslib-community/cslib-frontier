@@ -418,7 +418,7 @@ theorem ComputesWithErrorInPowerExpTime.combine_polyTime {β γ : Type}
   let ℓ (a : α) := max (w₀ a) (w₁ a)
   let V (x : α × List Bool) := g (V₀ (x.1, x.2.take (w₀ x.1)), V₁ (x.1, x.2.take (w₁ x.1)))
   have hℓ : ComputableInPowerExpTime ℓ enc encUnary μ p :=
-    powerTime_postcompose (g := fun q : ℕ × ℕ => max q.1 q.2) (by polytime) (hw₀.prod hw₁) hp
+    powerTime_postcompose ComputableInPolyTime.unary_max (hw₀.prod hw₁) hp
   have hV : ComputableInPowerExpTime V (encProd enc encBits) encOut (μ ∘ Prod.fst) p :=
     powerTime_postcompose hg ((computableInPowerExpTime_seedPrefix hp hw₀ hV₀).prod
       (computableInPowerExpTime_seedPrefix hp hw₁ hV₁)) hp
