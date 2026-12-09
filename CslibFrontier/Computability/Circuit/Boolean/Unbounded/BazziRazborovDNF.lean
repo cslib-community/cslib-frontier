@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Fooling.Sandwiching
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.LMN
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -337,11 +338,10 @@ private theorem exists_zeroEnergy_approx_dnf (ψ : DNF (Fin n)) (hw : 1 ≤ w) (
           ∑ k : Fin ψ.length,
             𝔼 x : BitString n, (bitVal ℝ (!DNF.eval x (ψ.take k.val)) - f k x) ^ 2 := by
         rw [← mul_expect, expect_sum_comm]
-    _ ≤ (ψ.length : ℝ) * ∑ _k : Fin ψ.length, (1 / (2 : ℝ) ^ (s + 1)) :=
-        mul_le_mul_of_nonneg_left (sum_le_sum fun k _ => hfl2 k) (Nat.cast_nonneg _)
-    _ = (ψ.length : ℝ) ^ 2 / (2 : ℝ) ^ (s + 1) := by
-        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        ring
+    _ ≤ (ψ.length : ℝ) * ((ψ.length : ℝ) * (1 / (2 : ℝ) ^ (s + 1))) :=
+        mul_le_mul_of_nonneg_left ((sum_le_card_mul fun k _ => hfl2 k).trans_eq
+          (by rw [card_univ, Fintype.card_fin])) (Nat.cast_nonneg _)
+    _ = (ψ.length : ℝ) ^ 2 / (2 : ℝ) ^ (s + 1) := by ring
 
 /-- Replacing a DNF by `DNF.clean φ` preserves gap sandwiching since cleaning preserves
 evaluation. -/
@@ -419,9 +419,8 @@ private theorem razborovWidth_upper_expect (ψ : DNF (Fin n)) (hψ_len : ψ.leng
     exact pow_le_pow_left₀ (Nat.cast_nonneg _) hjM 2
   calc ∑ j : Fin ψ.length,
           𝔼 x : BitString n, (bitVal ℝ (DNF.eval x (ψ.take j.val)) - gj j x) ^ 2
-      ≤ ∑ _j : Fin ψ.length, ((M : ℝ) ^ 2 / (2 : ℝ) ^ (s + 1)) := sum_le_sum fun j _ => hterm_le j
-    _ = (ψ.length : ℝ) * ((M : ℝ) ^ 2 / (2 : ℝ) ^ (s + 1)) := by
-        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      ≤ (ψ.length : ℝ) * ((M : ℝ) ^ 2 / (2 : ℝ) ^ (s + 1)) :=
+        (sum_le_card_mul fun j _ => hterm_le j).trans_eq (by rw [card_univ, Fintype.card_fin])
     _ ≤ (M : ℝ) * ((M : ℝ) ^ 2 / (2 : ℝ) ^ (s + 1)) :=
         mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hψ_len) (by positivity)
     _ = (M : ℝ) ^ 3 / (2 : ℝ) ^ (s + 1) := by ring
@@ -614,9 +613,8 @@ private theorem expect_wideCap_le (ψWide : DNF (Fin n)) (hM1 : 1 ≤ M) (hε : 
         expect_sum_comm (s := (univ : Finset (BitString n)))
           (t := (univ : Finset (Fin ψWide.length)))
           (f := fun x j => bitVal ℝ (Term.eval x ((ψWide[j]).take (w + 1))))
-    _ ≤ ∑ _j : Fin ψWide.length, (ε / (2 * (M : ℝ))) := sum_le_sum fun j _ => hterm_exp j
-    _ = (ψWide.length : ℝ) * (ε / (2 * (M : ℝ))) := by
-        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    _ ≤ (ψWide.length : ℝ) * (ε / (2 * (M : ℝ))) :=
+        (sum_le_card_mul fun j _ => hterm_exp j).trans_eq (by rw [card_univ, Fintype.card_fin])
     _ ≤ (M : ℝ) * (ε / (2 * (M : ℝ))) :=
         mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hwide_len) (by positivity)
     _ = ε / 2 := by

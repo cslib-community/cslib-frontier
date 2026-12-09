@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Group.Action.Defs
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Data.Finset.Max
 
 /-!
@@ -70,10 +69,7 @@ theorem card_mul_card_filter_forall_le_eq_factorial {i : α} (hi : i ∈ S) :
   have hdisj : (S : Set α).PairwiseDisjoint M := fun j hj j' hj' hne =>
     disjoint_left.2 fun σ h h' => hne (σ.injective (le_antisymm ((mem_filter.1 h').2 j hj)
       ((mem_filter.1 h).2 j' hj')))
-  calc #S * #(M i)
-      = ∑ j ∈ S, #(M j) := by
-        rw [sum_congr rfl fun j hj => card_filter_forall_le_eq hi hj, sum_const, smul_eq_mul]
-    _ = #(S.biUnion M) := (card_biUnion hdisj).symm
-    _ = _ := by rw [hcover, card_univ, Fintype.card_perm]
+  rw [← card_biUnion_eq_card_mul hdisj fun _ hj => card_filter_forall_le_eq hi hj, hcover,
+    card_univ, Fintype.card_perm]
 
 end Equiv.Perm

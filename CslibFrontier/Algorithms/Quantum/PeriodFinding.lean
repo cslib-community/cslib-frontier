@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Quantum.Register
 public import CslibFrontier.Foundations.Data.ZMod.Multiples
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Analysis.Fourier.ZModMultiples
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Quantum.Bipartite
 import CslibFrontier.Foundations.Data.Nat.Totient
 
@@ -133,9 +134,9 @@ theorem card_image [DecidableEq S] (h : HasExactPeriod f r) : #(univ.image f) = 
     refine card_equiv (Equiv.subRight x₀) fun x => ?_
     simp only [mem_filter, mem_univ, true_and, Equiv.subRight_apply]
     rw [eq_comm, h.eq_iff_sub_mem, mem_zmultiples_iff_dvd_val h.dvd]
-  have hsum := card_eq_sum_card_image f (univ : Finset (ZMod N))
-  rw [sum_congr rfl hfib, sum_const, smul_eq_mul, card_univ, ZMod.card] at hsum
   have hpos := Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero (NeZero.ne N)) h.dvd) h.pos
+  have hsum := (ZMod.card N).symm.trans (card_univ.symm.trans
+    (card_eq_card_mul_of_mapsTo (fun _ => mem_image_of_mem _) hfib))
   rw [Nat.eq_div_of_mul_eq_left hpos.ne' hsum.symm, Nat.div_div_self h.dvd (NeZero.ne N)]
 
 end HasExactPeriod
@@ -306,12 +307,10 @@ private theorem HasExactPeriod.sum_norm_periodState_apply_sq {f : ZMod N → S} 
     (h : HasExactPeriod f r) (y : ZMod N) :
     ∑ s : S, ‖(periodState f).ofLp (y, s)‖ ^ 2 = if N / r ∣ y.val then (r : ℝ)⁻¹ else 0 := by
   rw [← sum_subset (subset_univ (univ.image f)) fun s _ hs => by
-    rw [periodState_apply_of_forall_ne (fun x hx => hs (mem_image.mpr ⟨x, mem_univ _, hx⟩)),
-      norm_zero, sq, mul_zero],
-    sum_congr rfl (g := fun _ => if N / r ∣ y.val then ((r : ℝ) ^ 2)⁻¹ else 0) fun s hs => by
-      obtain ⟨x₀, -, rfl⟩ := mem_image.mp hs
-      exact h.norm_periodState_apply_sq x₀ y,
-    sum_const, h.card_image, nsmul_eq_mul]
+      rw [periodState_apply_of_forall_ne (fun x hx => hs (mem_image.mpr ⟨x, mem_univ _, hx⟩)),
+        norm_zero, sq, mul_zero],
+    sum_eq_card_mul fun _ hs =>
+      (mem_image.mp hs).elim fun x₀ hx => hx.2 ▸ h.norm_periodState_apply_sq x₀ y, h.card_image]
   have hr : (r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr h.pos.ne'
   split_ifs
   · field_simp

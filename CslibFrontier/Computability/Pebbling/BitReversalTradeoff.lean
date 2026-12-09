@@ -13,9 +13,9 @@ public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Pebbling.Blocking
 import CslibFrontier.Computability.Pebbling.Path
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -852,10 +852,9 @@ private theorem block_place_lower_bound {k a q S : ℕ} (ha_pos : 0 < a) (ha : a
   let Vq : Finset (Fin (2 ^ k)) :=
     emptyJ.biUnion fun j => if hj : j < 2 ^ a then dyadicInputBlock ha_pos ha hq j hj else ∅
   have hVq_card : Vq.card = emptyJ.card * 2 ^ (k - a) := by
-    dsimp only [Vq]
-    rw [Finset.card_biUnion]
-    · refine Finset.sum_const_nat fun j hj => ?_
-      have hjlt : j < 2 ^ a := (Finset.mem_Ico.1 (Finset.mem_filter.1 hj).1).2
+    refine Finset.card_biUnion_eq_card_mul ?_ fun j hj => ?_
+    swap
+    · have hjlt : j < 2 ^ a := (Finset.mem_Ico.1 (Finset.mem_filter.1 hj).1).2
       rw [dite_eq_left hjlt]
       exact card_dyadicInputBlock ha_pos ha hq hjlt
     · intro j₁ hj₁ j₂ hj₂ hne

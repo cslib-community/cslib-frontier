@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasur
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.EssentialVars
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -279,11 +279,8 @@ theorem RealFormalComplexityMeasure.measure_le_essVars {n : ℕ}
     (h0 : μ.measure (fun _ => false) = 0) (h1 : μ.measure (fun _ => true) = 0)
     (hneg : ∀ f, μ.measure (fun x => !f x) = μ.measure f) (f : BooleanFunction n) :
     μ.measure f ≤ ((essVars f).card : ℝ) := by
-  calc μ.measure f
-      ≤ ∑ j ∈ essVars f, μ.measure (fun x => x j) :=
-        submodular_le_sum_essVars μ.measure h0 h1 hneg hsub f
-    _ ≤ ∑ _j ∈ essVars f, (1 : ℝ) := sum_le_sum fun j _ => μ.input_le j
-    _ = ((essVars f).card : ℝ) := by simp [sum_const, nsmul_eq_mul]
+  exact (submodular_le_sum_essVars μ.measure h0 h1 hneg hsub f).trans <|
+    (sum_le_card_mul fun j _ => μ.input_le j).trans_eq (mul_one _)
 
 /-- **Asymmetric Razborov essential-variable ceiling:** dropping negation-invariance gives
 `μ(f) ≤ ∑ j ∈ essVars f, (μ(x_j) + μ(¬x_j))` (hence `≤ 2 * (essVars f).card` when literals are
@@ -345,12 +342,10 @@ theorem submodular_rpow_le_card_pow {n : ℕ} (μ : BooleanFunction n → ℝ) {
     (f : BooleanFunction n) :
     μ f ≤ ((essVars f).card : ℝ) ^ p := by
   have hp0 : 0 < p := by linarith
-  have hsum : (∑ j ∈ essVars f, (μ (fun x => x j)) ^ (1 / p)) ≤ ((essVars f).card : ℝ) := by
-    calc ∑ j ∈ essVars f, (μ (fun x => x j)) ^ (1 / p)
-        ≤ ∑ _j ∈ essVars f, (1 : ℝ) :=
-          sum_le_sum fun j _ =>
-            (Real.rpow_le_rpow (hnn _) (hlit j) (by positivity)).trans_eq (Real.one_rpow _)
-      _ = ((essVars f).card : ℝ) := by simp [sum_const, nsmul_eq_mul]
+  have hsum : (∑ j ∈ essVars f, (μ (fun x => x j)) ^ (1 / p)) ≤ ((essVars f).card : ℝ) :=
+    (sum_le_card_mul fun j _ =>
+      (Real.rpow_le_rpow (hnn _) (hlit j) (by positivity)).trans_eq (Real.one_rpow _)).trans_eq
+      (mul_one _)
   exact (submodular_rpow_le_sum_essVars μ hp hnn h0 h1 hneg hsub f).trans
     (Real.rpow_le_rpow (sum_nonneg fun _ _ => Real.rpow_nonneg (hnn _) _) hsum hp0.le)
 
@@ -548,8 +543,7 @@ theorem evenToOddCut_parity {n : ℕ} (hn : 1 ≤ n) :
     · have h1 (j : Fin n) :
           (if !parity n u && parity n (update u j (!u j)) then (1 : ℝ) else 0) = 1 := by
         rw [parity_update_not, hp]; simp
-      simp only [sum_congr rfl fun j _ => h1 j, sum_const, card_univ, Fintype.card_fin,
-        nsmul_eq_mul, mul_one]
+      rw [sum_eq_card_mul fun j _ => h1 j, card_univ, Fintype.card_fin, mul_one]
     · rfl
   have hflip :
       (𝔼 u : BitString n, if parity n u = false then (n : ℝ) else 0) =

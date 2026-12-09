@@ -860,6 +860,7 @@ public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Computability.Probabilistic.CenteredBinomial
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Count
 public import CslibFrontier.Crypto.Protocols.Signature.OneMore
+public import CslibFrontier.Foundations.Data.Finset.SumBounds
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound

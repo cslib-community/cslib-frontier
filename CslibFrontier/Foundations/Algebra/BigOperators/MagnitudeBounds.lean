@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 
 /-!
 # Magnitude bounds for finite sums and products
@@ -37,8 +38,7 @@ uniform pointwise bound on the summands. -/
 theorem Finset.abs_sum_le_card_mul_of_abs_le {ι R : Type*} [Ring R] [LinearOrder R]
     [IsOrderedRing R] (s : Finset ι) {f : ι → R} {A : R} (h : ∀ i ∈ s, |f i| ≤ A) :
     |∑ i ∈ s, f i| ≤ s.card * A :=
-  (Finset.abs_sum_le_sum_abs f s).trans <|
-    (Finset.sum_le_card_nsmul s _ A h).trans_eq (nsmul_eq_mul _ _)
+  (Finset.abs_sum_le_sum_abs f s).trans (Finset.sum_le_card_mul h)
 
 /-- A finite sum of products `A i * D i` with `A i ≤ CA`, `0 ≤ D i ≤ CD`, and at most `K`
 nonzero values of `A` on `s` is bounded above by `K * CA * CD`. -/
@@ -50,12 +50,11 @@ theorem Finset.sum_mul_le_of_card_ne_zero_le {ι R : Type*} [Semiring R] [Partia
   calc ∑ i ∈ s, A i * D i
       = ∑ i ∈ s with A i ≠ 0, A i * D i :=
         (Finset.sum_filter_of_ne fun _ _ => left_ne_zero_of_mul).symm
-    _ ≤ #{i ∈ s | A i ≠ 0} • (CA * CD) :=
-        Finset.sum_le_card_nsmul _ _ _ fun i hi =>
+    _ ≤ (#{i ∈ s | A i ≠ 0} : R) * (CA * CD) :=
+        Finset.sum_le_card_mul fun i hi =>
           have hi' := (Finset.mem_filter.mp hi).1
           (mul_le_mul_of_nonneg_right (hA i hi') (hD0 i hi')).trans
             (mul_le_mul_of_nonneg_left (hD i hi') hCA)
-    _ = (#{i ∈ s | A i ≠ 0} : R) * (CA * CD) := nsmul_eq_mul _ _
     _ ≤ (K : R) * (CA * CD) :=
         mul_le_mul_of_nonneg_right (Nat.mono_cast hK) (mul_nonneg hCA hCD)
     _ = K * CA * CD := (mul_assoc _ _ _).symm

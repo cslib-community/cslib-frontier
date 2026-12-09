@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Gadget
 
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Push
 
@@ -67,17 +68,14 @@ private def connCenters (φ : CNF ℕ) : Finset ℕ :=
 
 private lemma card_connCenters (φ : CNF ℕ) :
     (connCenters φ).card = 2 * repetitionCount φ := by
-  unfold connCenters
-  rw [Finset.card_biUnion]
-  · trans ∑ _ ∈ (Finset.range (3 * φ.length)).filter fun idx ↦ (nextOcc φ idx).isSome, 2
-    · exact Finset.sum_congr rfl fun _ _ ↦ Finset.card_pair (by omega)
-    · simp only [Finset.sum_const, smul_eq_mul, mul_comm 2]
-      exact congrArg (· * 2) (repetitionCount_eq_card_filter φ).symm
-  · intro i1 _ i2 _ hne
-    dsimp only [Function.onFun]
-    rw [Finset.disjoint_left]; intro x hx1 hx2
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hx1 hx2
-    rcases hx1 with rfl | rfl <;> rcases hx2 with h | h <;> omega
+  rw [connCenters, repetitionCount_eq_card_filter φ, mul_comm 2]
+  refine Finset.card_biUnion_eq_card_mul ?_ fun _ _ ↦ Finset.card_pair (by omega)
+  intro i1 _ i2 _ hne
+  dsimp only [Function.onFun]
+  rw [Finset.disjoint_left]
+  intro x hx1 hx2
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hx1 hx2
+  rcases hx1 with rfl | rfl <;> rcases hx2 with h | h <;> omega
 
 private def clauseLift (j : ℕ) (S : Finset (Fin 34)) : Finset ℕ :=
   S.image fun g : Fin 34 ↦ 34 * j + g.val

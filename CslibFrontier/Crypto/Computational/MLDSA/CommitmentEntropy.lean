@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.GroupTheory.Index
 
 /-!
@@ -90,10 +90,9 @@ theorem commitmentGuessProbability_le_kernel [NeZero P.q]
     _ = ∑ y ∈ same, signingMaskLaw P hγ y := by
       simp only [PMF.map_apply, tsum_fintype, same, sum_filter]
       exact sum_congr rfl fun _ _ => by split_ifs <;> rfl
-    _ ≤ ∑ _y ∈ same, ((2 * P.γ₁ : ℕ) ^ (P.ℓ * P.n) : ℝ≥0∞)⁻¹ :=
-      sum_le_sum fun y _ => signingMaskLaw_apply_le P hγ hq y
-    _ = (same.card : ℝ≥0∞) / ((2 * P.γ₁ : ℕ) ^ (P.ℓ * P.n) : ℝ≥0∞) := by
-      rw [sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    _ ≤ (same.card : ℝ≥0∞) / ((2 * P.γ₁ : ℕ) ^ (P.ℓ * P.n) : ℝ≥0∞) :=
+      (sum_le_card_mul fun y _ => signingMaskLaw_apply_le P hγ hq y).trans_eq
+        (div_eq_mul_inv _ _).symm
     _ ≤ _ := by
       rw [div_eq_mul_inv, div_eq_mul_inv]
       exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcount') zero_le

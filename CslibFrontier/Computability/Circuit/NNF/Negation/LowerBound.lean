@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.NNF.Rectangle
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColoring
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -85,8 +85,7 @@ private theorem sum_mul_le_of_fiber {α β : Type*} [DecidableEq β] (s : Finset
     _ ≤ (k (φ x) * (#{y ∈ s | φ y = φ x} : ℝ)) * g x :=
         mul_le_mul_of_nonneg_right (ha x hx) (hg0 x hx)
     _ = ∑ y ∈ s with φ y = φ x, k (φ y) * g y := by
-        rw [sum_congr rfl fun y hy => by rw [hgc y hy, (mem_filter.mp hy).2], sum_const,
-          nsmul_eq_mul]
+        rw [sum_eq_card_mul fun y hy => by rw [hgc y hy, (mem_filter.mp hy).2]]
         ring
 
 variable {V : Type*} [DecidableEq V] (M : CubicEdgeColoring V)
@@ -368,8 +367,8 @@ theorem sum_pow_card_filter_not_isFree_le (hS : M.IsSeparatedCrossing A c S) :
             (card_filter_clearOn_le I T b).trans
               ((Nat.pow_le_pow_right (by norm_num) (card_otherNbrs_le c u)).trans (by norm_num))
           have hsum : ∑ y ∈ (I.filter fun y => clearOn T y = b).erase b, a y ≤
-              #((I.filter fun y => clearOn T y = b).erase b) * (3 / 2 : ℝ) := by
-            simpa only [nsmul_eq_mul] using sum_le_card_nsmul _ a (3 / 2) fun y _ => by
+              #((I.filter fun y => clearOn T y = b).erase b) * (3 / 2 : ℝ) :=
+            sum_le_card_mul fun y _ => by
               by_cases hf : M.IsFree c u y <;> simp only [a, hf, ↓reduceIte] <;> norm_num
           rw [← add_sum_erase _ _ hbF, hab]
           cast_nlinarith [hcard, card_erase_add_one hbF]

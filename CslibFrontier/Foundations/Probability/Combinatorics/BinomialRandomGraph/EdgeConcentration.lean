@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandom
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
 import CslibFrontier.Foundations.Probability.UnionBound
@@ -565,20 +566,14 @@ theorem binomialRandom_real_exists_many_badDegree_le [Fintype V] (p : I) {η : �
       refine ⟨(A, K), mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, hA⟩,
         mem_powersetCard.2 ⟨subset_univ _, hKc⟩⟩, Or.inl ?_⟩
       simp only [Set.mem_ofPred_eq]
-      calc ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ)
-          ≤ ∑ _u ∈ K, (1 - η) * ((#A : ℝ) * (p : ℝ)) :=
-            Finset.sum_le_sum fun u hu => (Finset.mem_filter.1 (hKB hu)).2
-        _ = (1 - η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ)) := by
-            rw [Finset.sum_const, nsmul_eq_mul]; ring
+      exact (Finset.sum_le_card_mul fun u hu => (Finset.mem_filter.1 (hKB hu)).2).trans_eq (by ring)
     · obtain ⟨K, hKB, hKc⟩ := Finset.exists_subset_card_eq h2
       refine ⟨(A, K), mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, hA⟩,
         mem_powersetCard.2 ⟨subset_univ _, hKc⟩⟩, Or.inr ?_⟩
       simp only [Set.mem_ofPred_eq]
-      calc (1 + η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ))
-          = ∑ _u ∈ K, (1 + η) * ((#A : ℝ) * (p : ℝ)) := by
-            rw [Finset.sum_const, nsmul_eq_mul]; ring
-        _ ≤ ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ) :=
-            Finset.sum_le_sum fun u hu => (Finset.mem_filter.1 (hKB hu)).2
+      exact (by ring : (1 + η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ)) =
+          (#K : ℝ) * ((1 + η) * ((#A : ℝ) * (p : ℝ)))).trans_le
+        (Finset.card_mul_le_sum fun u hu => (Finset.mem_filter.1 (hKB hu)).2)
   · rintro ⟨A, K⟩ hAK
     obtain ⟨hA, hK⟩ := mem_product.1 hAK
     have hA' : a₀ ≤ #A := (Finset.mem_filter.1 hA).2

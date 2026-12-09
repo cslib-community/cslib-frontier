@@ -10,13 +10,13 @@ module
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Strategic.Smooth
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.GameTheory.Strategic.Stability
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.NumberTheory.Harmonic.Int
 import Mathlib.Tactic.FieldSimp
@@ -265,10 +265,9 @@ theorem isSmooth_fairCostSharing [DecidableEq ι] [Finite E] (hc : ∀ e, 0 ≤ 
   calc ∑ i, (fairCostSharing resources c).toCostGame.cost i (Function.update s i (s' i))
       ≤ ∑ i, ∑ e ∈ resources i (s' i), c e :=
         Finset.sum_le_sum fun i _ => cost_fairCostSharing_update_le resources c hc s i (s' i)
-    _ ≤ ∑ _i : ι, (fairCostSharing resources c).toCostGame.socialCost s' :=
-        Finset.sum_le_sum fun i _ => sum_le_socialCost_fairCostSharing resources c hc s' i
-    _ = Fintype.card ι * (fairCostSharing resources c).toCostGame.socialCost s' := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    _ ≤ Fintype.card ι * (fairCostSharing resources c).toCostGame.socialCost s' :=
+        (Finset.sum_le_card_mul fun i _ =>
+          sum_le_socialCost_fairCostSharing resources c hc s' i).trans_eq (by rw [Finset.card_univ])
 
 /-- **The price of anarchy of fair cost-sharing games is at most `k`** ([Roughgarden2015],
 Theorem 3.2; [TardosWexler2007], Section 19.3): in a fair cost-sharing game with
@@ -315,8 +314,8 @@ strategy `p`, the social cost is the cost of `R p` (with at least one player). -
 theorem socialCost_fairCostSharing_const [Nonempty ι] (p : P) :
     (fairCostSharing (fun (_ : ι) => R) c).toCostGame.socialCost (fun _ => p)
       = ∑ e ∈ R p, c e := by
-  rw [CostGame.socialCost, Finset.sum_congr rfl fun i _ => cost_fairCostSharing_const c p i,
-    Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+  rw [CostGame.socialCost,
+    Finset.sum_eq_card_mul fun i _ => cost_fairCostSharing_const (R := R) c p i, Finset.card_univ,
     mul_div_cancel₀ _ (Nat.cast_ne_zero.2 Fintype.card_ne_zero)]
 
 end Common

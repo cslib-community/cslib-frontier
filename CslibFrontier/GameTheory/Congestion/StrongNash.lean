@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.CostSharing
 public import CslibFrontier.GameTheory.Strategic.StrongNash
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.FinCases
@@ -346,10 +346,8 @@ theorem isStrongNash_fairCostSharing_of_le [DecidableEq ι] (hc : ∀ e, 0 ≤ c
       (by simpa only [socialCost_fairCostSharing_const] using hs fun _ => u j)
       (Nat.cast_nonneg _)).trans
       (sum_div_card_le_cost_fairCostSharing (fun (_ : ι) => R) c hc u j)
-  have hrest := Finset.card_nsmul_le_sum (Finset.univ.erase i)
-    (fun j => (fairCostSharing (fun (_ : ι) => R) c).toCostGame.cost j s) _
-    (fun j _ => hlow s j)
-  rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, nsmul_eq_mul,
+  have hrest := Finset.card_mul_le_sum (s := Finset.univ.erase i) fun j _ => hlow s j
+  rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ,
     Nat.cast_sub Fintype.card_pos, Nat.cast_one] at hrest
   linarith [Finset.add_sum_erase Finset.univ
       (fun j => (fairCostSharing (fun (_ : ι) => R) c).toCostGame.cost j s) (Finset.mem_univ i),

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.MinimumSpanningForest
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 
 /-!
 # Borůvka's levels on a forest
@@ -629,11 +629,9 @@ theorem two_mul_card_active_succ_le
     calc 2 = #{b₁, b₂} := (card_pair hne).symm
       _ ≤ #(fiber B) := card_le_card (by
         simp [insert_subset_iff, fiber, hb₁, hb₂, hb₁B, hb₂B])
-  calc 2 * #(active ends F S')
-      = ∑ _B ∈ active ends F S', 2 := by rw [sum_const, smul_eq_mul, mul_comm]
-    _ ≤ ∑ B ∈ active ends F S', #(fiber B) := sum_le_sum htwo
-    _ = #((active ends F S').biUnion fiber) := (card_biUnion hdisj).symm
-    _ ≤ #(active ends F S) := card_le_card (biUnion_subset.2 fun _ _ => filter_subset _ _)
+  rw [mul_comm]
+  exact (card_mul_le_card_biUnion hdisj htwo).trans
+    (card_le_card (biUnion_subset.2 fun _ _ => filter_subset _ _))
 
 omit [DecidableEq E] in
 /-- At the first level, the blocks are the single vertices, at most two per edge of `F`. -/

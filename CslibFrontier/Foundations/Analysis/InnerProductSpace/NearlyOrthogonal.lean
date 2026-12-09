@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/InnerProductSpace/Basic.lean`)
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 
 /-!
 # Few nearly orthogonal vectors correlate with a fixed vector
@@ -62,22 +63,17 @@ theorem card_mul_sq_le_of_inner_ge {s : Finset ι} (hs : s.Nonempty) (v : ι →
   set U : V := ∑ i ∈ s, v i with hU
   -- the sum correlates with `T` by at least `#s γ A`
   have hlow : (#s : ℝ) * (γ * A) ≤ ⟪T, U⟫ := by
-    rw [hU, inner_sum, ← nsmul_eq_mul, ← sum_const]
-    exact sum_le_sum hTv
+    rw [hU, inner_sum]
+    exact card_mul_le_sum hTv
   -- and has squared norm at most `#s A + (#s ^ 2 - #s) δ A`
   have hUsq : ‖U‖ ^ 2 ≤ (#s : ℝ) * A + ((#s : ℝ) * #s - #s) * (δ * A) := by
     rw [hU, norm_sum_sq_real]
-    have hdiag : ∑ i ∈ s, ‖v i‖ ^ 2 ≤ (#s : ℝ) * A := by
-      calc ∑ i ∈ s, ‖v i‖ ^ 2 ≤ ∑ _i ∈ s, A := sum_le_sum hv
-        _ = (#s : ℝ) * A := by rw [sum_const, nsmul_eq_mul]
-    have hoff : ∑ p ∈ s.offDiag, ⟪v p.1, v p.2⟫ ≤ ((#s : ℝ) * #s - #s) * (δ * A) := by
-      calc ∑ p ∈ s.offDiag, ⟪v p.1, v p.2⟫ ≤ ∑ _p ∈ s.offDiag, δ * A := by
-            refine sum_le_sum fun p hp => ?_
-            obtain ⟨h1, h2, hne⟩ := mem_offDiag.mp hp
-            exact hδ _ h1 _ h2 hne
-        _ = ((#s : ℝ) * #s - #s) * (δ * A) := by
-            rw [sum_const, offDiag_card, nsmul_eq_mul, Nat.cast_sub (Nat.le_mul_self _),
-              Nat.cast_mul]
+    have hdiag : ∑ i ∈ s, ‖v i‖ ^ 2 ≤ (#s : ℝ) * A := sum_le_card_mul hv
+    have hoff : ∑ p ∈ s.offDiag, ⟪v p.1, v p.2⟫ ≤ ((#s : ℝ) * #s - #s) * (δ * A) :=
+      (sum_le_card_mul fun p hp =>
+        let ⟨h1, h2, hne⟩ := mem_offDiag.mp hp
+        hδ _ h1 _ h2 hne).trans_eq
+        (by rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul])
     linarith
   -- Cauchy–Schwarz
   have hcs : ⟪T, U⟫ ^ 2 ≤ ‖T‖ ^ 2 * ‖U‖ ^ 2 := by

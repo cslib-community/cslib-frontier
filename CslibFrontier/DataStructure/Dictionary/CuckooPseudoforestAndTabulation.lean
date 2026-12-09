@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.Module.Pi
@@ -735,11 +736,8 @@ private lemma card_filter_addHom_eq {A B : Type*} [AddCommGroup A] [Fintype A]
         refine ⟨b + (a₁ - a₀), Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, ?_⟩
         · rw [map_add, map_sub, hfb, ha₁, ha₀, add_sub_cancel]
         · rw [add_assoc, sub_add_sub_cancel, sub_self, add_zero]
-    have hsum : ∑ z ∈ H, (Finset.univ.filter fun a : A => φ a = z).card = Fintype.card A := by
-      rw [← Finset.card_univ]
-      exact (Finset.card_eq_sum_card_fiberwise fun a _ => hmem a).symm
-    rw [Finset.sum_congr rfl hconst, Finset.sum_const, smul_eq_mul, Nat.mul_comm] at hsum
-    exact hsum
+    rw [← Finset.card_univ, Nat.mul_comm]
+    exact (Finset.card_eq_card_mul_of_mapsTo (fun a _ => hmem a) hconst).symm
   · simp only [hy, ↓reduceIte]
     have hemp : (Finset.univ.filter fun a : A => φ a = y) = ∅ := by
       rw [Finset.filter_eq_empty_iff]

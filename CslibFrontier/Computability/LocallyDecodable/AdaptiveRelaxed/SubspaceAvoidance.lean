@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.Query
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dual.Defs
 
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
@@ -492,17 +493,15 @@ private theorem avoidance_prob_le_of_path_shifts {ι P B A : Type}
     rw [hsing, hcompl] at hcomp_sum
     linarith [hμ.completeness y i]
   have hS_bound : (∑ x : ι → A, N⁻¹ * ∑ T, (μ i T).toReal *
-        (if T.eval (wCorrupt x) ≠ some (x i) ∧ T.eval (wCorrupt x) ≠ none then 1 else 0)) ≤ s := by
-    calc _ ≤ ∑ _x : ι → A, N⁻¹ * s := Finset.sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left (hsnd_x x) (inv_nonneg.mpr hN_pos.le)
-      _ = s := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          mul_inv_cancel₀ hN_pos.ne', one_mul]
+        (if T.eval (wCorrupt x) ≠ some (x i) ∧ T.eval (wCorrupt x) ≠ none then 1 else 0)) ≤ s :=
+    (Finset.sum_le_card_mul fun x _ =>
+      mul_le_mul_of_nonneg_left (hsnd_x x) (inv_nonneg.mpr hN_pos.le)).trans_eq
+      (by rw [Finset.card_univ, ← mul_assoc, mul_inv_cancel₀ hN_pos.ne', one_mul])
   have hC_bound : (∑ y : ι → A, N⁻¹ * ∑ T, (μ i T).toReal *
-        (if T.eval (C y) ≠ some (y i) then 1 else 0)) ≤ ε_c := by
-    calc _ ≤ ∑ _y : ι → A, N⁻¹ * ε_c := Finset.sum_le_sum fun y _ =>
-          mul_le_mul_of_nonneg_left (hcomp_y y) (inv_nonneg.mpr hN_pos.le)
-      _ = ε_c := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          mul_inv_cancel₀ hN_pos.ne', one_mul]
+        (if T.eval (C y) ≠ some (y i) then 1 else 0)) ≤ ε_c :=
+    (Finset.sum_le_card_mul fun y _ =>
+      mul_le_mul_of_nonneg_left (hcomp_y y) (inv_nonneg.mpr hN_pos.le)).trans_eq
+      (by rw [Finset.card_univ, ← mul_assoc, mul_inv_cancel₀ hN_pos.ne', one_mul])
   have hlhs : (∑ T, (μ i T).toReal * ∑ x : ι → A,
         if (T, x) ∈ {p : AdaptiveQueryTree P B (Option A) q × (ι → A) |
           badQ (p.1.queries (C p.2))} then N⁻¹ else 0) =

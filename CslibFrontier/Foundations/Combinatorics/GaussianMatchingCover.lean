@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Poincare
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -95,10 +96,8 @@ theorem sum_matchedVertices {V : Type*} [DecidableEq V] {M : Finset (V × V)}
 theorem card_matchedVertices {V : Type*} [DecidableEq V] {M : Finset (V × V)}
     (hM : IsVertexDisjointMatching M) :
     (matchedVertices M).card = 2 * M.card := by
-  rw [matchedVertices, card_biUnion (pairwiseDisjoint_pair hM)]
-  calc ∑ p ∈ M, ({p.1, p.2} : Finset V).card
-      = ∑ _p ∈ M, 2 := sum_congr rfl fun p hp => card_pair (hM.1 p hp)
-    _ = 2 * M.card := by rw [sum_const, smul_eq_mul, mul_comm]
+  rw [matchedVertices, mul_comm]
+  exact card_biUnion_eq_card_mul (pairwiseDisjoint_pair hM) fun p hp => card_pair (hM.1 p hp)
 
 
 /-! ### 2. `ℓ₂²` Gaussian-width matching-cover lower bound -/

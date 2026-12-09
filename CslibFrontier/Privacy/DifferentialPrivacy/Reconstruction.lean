@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -198,11 +199,11 @@ theorem mul_sum_toOuterMeasure_apply_eq_le [DecidableEq ι]
   calc (1 + e) * ∑ d, a d = ∑ d, (a d + e * a (f d)) := by
         rw [Finset.sum_add_distrib, ← Finset.mul_sum, hsum_f]
         ring
-    _ ≤ ∑ _d : ι → Bool, (e + δ) := Finset.sum_le_sum fun d _ => hpair d
-    _ = 2 ^ Fintype.card ι * (e + δ) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, nsmul_eq_mul]
-        push_cast
-        rfl
+    _ ≤ 2 ^ Fintype.card ι * (e + δ) :=
+        (Finset.sum_le_card_mul fun d _ => hpair d).trans_eq (by
+          rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool]
+          push_cast
+          rfl)
 
 /-- **A private mechanism guesses few secret bits on average.** If `G` is `(ε, δ)`-private for
 Hamming adjacency on databases of `n` rows, then over a uniformly random database the expected
@@ -213,12 +214,8 @@ theorem mul_sum_sum_toOuterMeasure_le [DecidableEq ι]
     (1 + ENNReal.ofReal (Real.exp ε)) * ∑ d, ∑ i, (G d).toOuterMeasure {c | c i = d i} ≤
       2 ^ Fintype.card ι * Fintype.card ι * (ENNReal.ofReal (Real.exp ε) + δ) := by
   rw [Finset.sum_comm, Finset.mul_sum]
-  calc ∑ i, (1 + ENNReal.ofReal (Real.exp ε)) * ∑ d, (G d).toOuterMeasure {c | c i = d i}
-      ≤ ∑ _i : ι, 2 ^ Fintype.card ι * (ENNReal.ofReal (Real.exp ε) + δ) :=
-        Finset.sum_le_sum fun i _ => h.mul_sum_toOuterMeasure_apply_eq_le i
-    _ = 2 ^ Fintype.card ι * Fintype.card ι * (ENNReal.ofReal (Real.exp ε) + δ) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        ring
+  exact (Finset.sum_le_card_mul fun i _ => h.mul_sum_toOuterMeasure_apply_eq_le i).trans_eq
+    (by rw [Finset.card_univ]; ring)
 
 /-- On the event that `G d` is within Hamming distance `t` of `d`, at least `n - t` bits are
 correct. -/

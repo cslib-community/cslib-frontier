@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -524,10 +525,8 @@ private theorem abs_disjointBlock_bad_sum_div_le {n k m : ℕ} (hk : 1 ≤ k) (h
   calc |∑ S ∈ bad, fourierCoeff (polySign p) S * (∏ i ∈ S, signVal (s i)) *
           ∏ a : Fin k,
             fourierCoeff (fun y => signVal (majority (2 * m + 1) y)) ((S ∩ B a).map emb)|
-      ≤ ∑ S ∈ bad, ((1 / (2 * (m : ℝ) - 1)) * c_m ^ k) :=
-        (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun S hS => hterm_bad S hS)
-    _ = (#bad : ℝ) * ((1 / (2 * (m : ℝ) - 1)) * c_m ^ k) := by
-        rw [sum_const, nsmul_eq_mul]
+      ≤ (#bad : ℝ) * ((1 / (2 * (m : ℝ) - 1)) * c_m ^ k) :=
+        (abs_sum_le_sum_abs _ _).trans (sum_le_card_mul fun S hS => hterm_bad S hS)
     _ ≤ (2 : ℝ) ^ n * ((1 / (2 * (m : ℝ) - 1)) * c_m ^ k) := by
         refine mul_le_mul_of_nonneg_right ?_ (by positivity)
         have hcard : #bad ≤ 2 ^ n :=
@@ -866,7 +865,7 @@ private theorem expect_disjointBlock_coloring_eq {n k : ℕ} (hk : 0 < k)
       rw [hf2]
       congr 1
       rw [← hf2, prod_image fun a _ b _ h => (mem_filter.1 hf1).2 h]
-    rw [sum_congr rfl hterm_eq, sum_const, nsmul_eq_mul]
+    rw [sum_eq_card_mul hterm_eq]
     congr 1
     exact_mod_cast card_filter_injective_image_eq (mem_filter.1 hS).2
   rw [hswap, hgroup]

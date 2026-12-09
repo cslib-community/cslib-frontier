@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contract
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
 public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.List.Subperm
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -428,11 +429,8 @@ theorem surviving_vertices_mul_thresh_le {n nComp nOut thresh : ℕ}
     intro p hp1 hp2
     exact hne (hlift_inj ((hE_comp y₁ p hp1).symm.trans (hE_comp y₂ p hp2)))
   have hsum_le : nOut * (thresh + 1) ≤ (Finset.univ.biUnion E).card := by
-    rw [Finset.card_biUnion hdisj]
-    have h1 : nOut * (thresh + 1) = ∑ _ : Fin nOut, (thresh + 1) := by
-      simp [Finset.sum_const, Fintype.card_fin]
-    rw [h1]
-    exact Finset.sum_le_sum fun y _ => hE_card y
+    simpa only [Finset.card_univ, Fintype.card_fin] using
+      Finset.card_mul_le_card_biUnion hdisj fun y _ => hE_card y
   have hcard_univ : (Finset.univ.biUnion E).card ≤ 2 * es.length := by
     refine (Finset.card_le_univ _).trans_eq ?_
     simp [Fintype.card_prod, Fintype.card_fin, mul_comm]

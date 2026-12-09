@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.Agree
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -289,12 +290,10 @@ theorem sum_two_rpow_average_card_forced_le (φ : CNF (Fin N)) :
             (2 : ℝ) ^ (φ.forced σ x).card := by
         rw [sum_comm]
         simp only [mul_sum]
-    _ ≤ ∑ _σ : Equiv.Perm (Fin N), 1 / N.factorial * (2 : ℝ) ^ N :=
-        sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left
-          (mod_cast sum_two_pow_card_forced_le φ σ) (by positivity)
-    _ = 2 ^ N := by
-        rw [sum_const, nsmul_eq_mul, hP]
-        field_simp
+    _ ≤ 2 ^ N :=
+        (sum_le_card_mul (c := 1 / N.factorial * (2 : ℝ) ^ N) fun σ _ =>
+          mul_le_mul_of_nonneg_left (mod_cast sum_two_pow_card_forced_le φ σ)
+            (by positivity)).trans_eq (by rw [hP]; field_simp)
 
 /-- **The coding lemma for formulas of width `k`**
 [Paturi, Pudlák and Zane, Lemma 2][PaturiPudlakZane1999]: if every clause has at most `k ≥ 1`
@@ -331,10 +330,9 @@ theorem card_isolatedInputs_mul_two_rpow_le {k : ℕ} (hk1 : 1 ≤ k) (hk : ∀ 
     (#(BitString.isolatedInputs φ.eval true) : ℝ) * 2 ^ ((N : ℝ) / k) ≤
       2 ^ N := by
   refine le_trans ?_ (sum_two_rpow_card_isolated_div_le hk1 hk)
-  rw [← nsmul_eq_mul, ← sum_const]
   refine (sum_le_sum_of_subset_of_nonneg (fun x hx => mem_filter.2 ⟨mem_univ x,
     (BitString.mem_isolatedInputs.1 hx).1⟩) fun _ _ _ => by positivity).trans'
-      (le_of_eq (sum_congr rfl fun x hx => ?_))
+      (card_mul_le_sum fun x hx => le_of_eq ?_)
   congr 2
   rw [← Bool.not_true, filter_true_of_mem fun i _ => (BitString.mem_isolatedInputs.1 hx).2 i,
     card_univ, Fintype.card_fin]
@@ -401,8 +399,7 @@ theorem card_filter_le_sum_inv_critWidth_mul_two_rpow_le (φ : CNF (Fin N)) (μ 
     (#{x : BitString N | φ.eval x = true ∧ μ ≤ ∑ i, 1 / (φ.critWidth x i : ℝ)} : ℝ) * 2 ^ μ ≤
       2 ^ N := by
   refine le_trans ?_ (sum_two_rpow_sum_inv_critWidth_le φ)
-  rw [← nsmul_eq_mul, ← sum_const]
-  refine (sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num)
+  refine (card_mul_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num)
     (mem_filter.1 hx).2.2).trans (sum_le_sum_of_subset_of_nonneg (fun x hx => mem_filter.2
       ⟨mem_univ x, (mem_filter.1 hx).2.1⟩) fun _ _ _ => by positivity)
 

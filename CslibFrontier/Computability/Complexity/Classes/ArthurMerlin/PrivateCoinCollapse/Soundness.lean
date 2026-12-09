@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.SoundnessBatch
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -44,11 +45,9 @@ private lemma markov_dens_le {Ω : Type*} [Fintype Ω] [Nonempty Ω] (f : Ω →
     (hexp : (∑ ω : Ω, f ω) / (Fintype.card Ω : ℝ) ≤ M) [DecidablePred fun ω => c ≤ f ω] :
     (Finset.dens {ω : Ω | c ≤ f ω} : ℝ) ≤ M / c := by
   let S : Finset Ω := Finset.univ.filter fun ω => c ≤ f ω
-  have hmark : (#S : ℝ) * c ≤ ∑ ω : Ω, f ω := by
-    calc (#S : ℝ) * c = ∑ _ω ∈ S, c := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ ω ∈ S, f ω := Finset.sum_le_sum fun ω hω => (Finset.mem_filter.mp hω).2
-      _ ≤ ∑ ω : Ω, f ω := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-          fun ω _ _ => hf0 ω
+  have hmark : (#S : ℝ) * c ≤ ∑ ω : Ω, f ω :=
+    (Finset.card_mul_le_sum fun ω hω => (Finset.mem_filter.mp hω).2).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun ω _ _ => hf0 ω)
   have hc0 : (0 : ℝ) < Fintype.card Ω := Nat.cast_pos.mpr Fintype.card_pos
   have hdiv := div_le_div_of_nonneg_right hmark hc0.le
   rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]
@@ -516,11 +515,8 @@ private lemma expect_wHeavy_le (spec : InstanceSpec)
             (Pstar (msg1OfCoins spec ⟨piCoins, jCoin, aTrials, bTrials⟩)) b).toNat : ℝ) ≤
         (paramNB spec.q : ℝ) * ((2 * (2 : ℝ)⁻¹ ^ 24) *
         (Fintype.card (Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P) : ℝ)) := by
-      calc ∑ b : Fin (paramNB spec.q), _
-          ≤ ∑ _b : Fin (paramNB spec.q), (2 * (2 : ℝ)⁻¹ ^ 24) *
-              (Fintype.card (Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P) : ℝ) :=
-            Finset.sum_le_sum fun b _ => (div_le_iff₀ hBT0).1 (hsingle aTrials b)
-        _ = _ := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      exact (Finset.sum_le_card_mul fun b _ => (div_le_iff₀ hBT0).1 (hsingle aTrials b)).trans_eq
+        (by rw [Finset.card_univ, Fintype.card_fin])
     rw [div_le_iff₀ hBT0, hrew, div_le_iff₀ hNB0]; nlinarith
   rw [Fintype.sum_prod_type, Fintype.card_prod, Nat.cast_mul, div_le_iff₀ (mul_pos hA0 hBT0)]
   calc ∑ aTrials : Fin (paramNA spec.q) → ATrialCoins spec.q spec.m,

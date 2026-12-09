@@ -20,13 +20,13 @@ import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Caratheodory
@@ -887,11 +887,11 @@ private theorem exists_hoeffding_sample {ι : Type*} [Fintype ι]
     ring
   have hunion : P.toOuterMeasure (⋃ x : X, bad x) < 1 := by
     have hle : P.toOuterMeasure (⋃ x : X, bad x) ≤
-        ∑ _x : X, ENNReal.ofReal (2 * Real.exp (-(T : ℝ) * η ^ 2 / 2)) :=
+        (Fintype.card X : ℝ≥0∞) * ENNReal.ofReal (2 * Real.exp (-(T : ℝ) * η ^ 2 / 2)) :=
       (MeasureTheory.measure_iUnion_le bad).trans <|
-        (tsum_fintype _).le.trans (Finset.sum_le_sum fun x _ => hbad x)
+        (tsum_fintype _).le.trans <|
+          (Finset.sum_le_card_mul fun x _ => hbad x).trans_eq (by rw [Finset.card_univ])
     ennreal_to_real at hle ⊢
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hle
     linarith
   have hne : (⋃ x : X, bad x) ≠ Set.univ := by
     intro huniv
@@ -1461,12 +1461,8 @@ theorem isHardCoreMeasure_of_isLinfWitness {n s : ℕ} {f : BooleanFunction n}
     linarith
   have hsum_ge :
       (δ / 2) * (2 : ℝ) ^ n ≤ ∑ x : BitString n, (1 - BitString.signVal (f x) * h x) / 2 := by
-    calc (δ / 2) * (2 : ℝ) ^ n = ∑ _x : BitString n, (δ / 2) := by
-          rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_comm]
-          push_cast
-          rfl
-      _ ≤ ∑ x : BitString n, (1 - BitString.signVal (f x) * h x) / 2 :=
-          sum_le_sum fun x _ => hM_ge x
+    rw [mul_comm, ← Nat.cast_ofNat (n := 2), ← Nat.cast_pow, ← BitString.card, ← card_univ]
+    exact card_mul_le_sum fun x _ => hM_ge x
   refine ⟨fun x => ⟨by linarith [hM_ge x], hM_le x⟩, hsum_ge, fun g hg => ?_⟩
   have hind := (abs_le.1 (hh.2 _ (hF g hg))).2
   have hagree (x : BitString n) :

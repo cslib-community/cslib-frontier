@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Max
@@ -221,19 +222,17 @@ private theorem makespan_le_of_injOn {t : Machine → Job → ℝ} {σ : Job →
   refine add_le_add ?_ ?_
   · have hcard : #{j ∈ {j | σ j = i} | j ∈ S} ≤ 1 := Finset.card_le_one.mpr fun j hj l hl =>
       hinj (by simp_all) (by simp_all) (by simp_all)
-    calc
-      _ ≤ #{j ∈ {j | σ j = i} | j ∈ S} • β := Finset.sum_le_card_nsmul _ _ _ fun j hj => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-        rw [← hj.1]; exact hS j hj.2
-      _ ≤ β := by rw [nsmul_eq_mul]; exact mul_le_of_le_one_left hβ (by exact_mod_cast hcard)
-  · calc
-      _ ≤ #{j ∈ {j | σ j = i} | j ∉ S} • δ := Finset.sum_le_card_nsmul _ _ _ fun j hj => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-        rw [← hj.1]; exact hout j hj.2
-      _ ≤ Fintype.card Job * δ := by
-        rw [nsmul_eq_mul]
-        gcongr
-        exact_mod_cast Finset.card_le_univ _
+    refine (Finset.sum_le_card_mul fun j hj => ?_).trans
+        (mul_le_of_le_one_left hβ (by exact_mod_cast hcard))
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
+    rw [← hj.1]
+    exact hS j hj.2
+  · refine (Finset.sum_le_card_mul (c := δ) fun j hj => ?_).trans ?_
+    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
+      rw [← hj.1]
+      exact hout j hj.2
+    · gcongr
+      exact_mod_cast Finset.card_le_univ _
 
 theorem exists_load_eq_makespan (t : Machine → Job → ℝ) (σ : Job → Machine) :
     ∃ i, load t σ i = makespan t σ := by
@@ -255,12 +254,8 @@ theorem makespan_le_totalWork {t : Machine → Job → ℝ} (ht : IsNonnegProfil
 /-- Total work is at most `|Machine| * makespan`. -/
 theorem totalWork_le_card_mul_makespan (t : Machine → Job → ℝ) (σ : Job → Machine) :
     totalWork t σ ≤ (Fintype.card Machine : ℝ) * makespan t σ := by
-  rw [← sum_load_eq_totalWork]
-  calc
-    ∑ i, load t σ i ≤ ∑ _i : Machine, makespan t σ :=
-      Finset.sum_le_sum fun i _ => load_le_makespan t σ i
-    _ = (Fintype.card Machine : ℝ) * makespan t σ := by
-      simp [Finset.sum_const, nsmul_eq_mul]
+  rw [← sum_load_eq_totalWork, ← Finset.card_univ]
+  exact Finset.sum_le_card_mul fun i _ => load_le_makespan t σ i
 
 /-- The **optimal makespan** `min_σ makespan t σ` over all schedules `σ : Job → Machine`. -/
 @[expose] noncomputable def optMakespan (t : Machine → Job → ℝ) : ℝ :=

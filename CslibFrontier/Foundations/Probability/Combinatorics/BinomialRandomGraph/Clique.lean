@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
@@ -163,9 +164,8 @@ theorem binomialRandom_real_not_cliqueFree_le (p : I) (k : ℕ) :
     G(V, p).real {G | ¬G.CliqueFree k} ≤ (Fintype.card V).choose k * (p : ℝ) ^ k.choose 2 := by
   rw [setOf_not_cliqueFree]
   refine (measureReal_biUnion_finset_le _ _).trans_eq ?_
-  rw [sum_congr rfl fun t ht => by
-    rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2], sum_const, card_powersetCard,
-    card_univ, nsmul_eq_mul]
+  rw [sum_eq_card_mul fun t ht => by
+    rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2], card_powersetCard, card_univ]
 
 open Classical in
 /-- The expected number of `k`-cliques of `G(V, p)` is `C(|V|, k) p ^ C(k, 2)`. The adjacency
@@ -182,9 +182,8 @@ theorem integral_card_cliqueFinset [DecidableEq V] (p : I) (k : ℕ) :
     simp [mem_cliqueFinset_iff, isNClique_iff, mem_powersetCard, and_comm]
   simp_rw [hcount]
   rw [integral_sum_indicator_one _ fun t _ => measurableSet_isClique t]
-  rw [sum_congr rfl fun t ht => by
-    rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2], sum_const, card_powersetCard,
-    card_univ, nsmul_eq_mul]
+  rw [sum_eq_card_mul fun t ht => by
+    rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2], card_powersetCard, card_univ]
 
 /-! ### Triangles -/
 
@@ -284,13 +283,13 @@ theorem binomialRandom_real_cliqueFree_three_le_choose {n : ℕ} (hn : 3 ≤ n) 
     rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2]; rfl
   have hS : ∑ t ∈ powersetCard 3 (univ : Finset (Fin n)),
       G(Fin n, p).real {G | G.IsClique (t : Set (Fin n))} = C * (p : ℝ) ^ 3 := by
-    rw [sum_congr rfl hA, sum_const, hT, nsmul_eq_mul]
+    rw [sum_eq_card_mul hA, hT]
   have hpair : ∑ s ∈ powersetCard 3 (univ : Finset (Fin n)),
       ∑ t ∈ powersetCard 3 (univ : Finset (Fin n)),
         G(Fin n, p).real ({G | G.IsClique (s : Set (Fin n))} ∩ {G | G.IsClique (t : Set (Fin n))})
       ≤ C * (C * (p : ℝ) ^ 6 + (p : ℝ) ^ 3 + 3 * (n - 3 : ℝ) * (p : ℝ) ^ 5) := by
-    rw [hC, ← hT, ← nsmul_eq_mul, ← sum_const]
-    refine sum_le_sum fun s hs => ?_
+    rw [hC, ← hT]
+    refine sum_le_card_mul fun s hs => ?_
     have hs3 := (mem_powersetCard.1 hs).2
     refine (sum_le_sum fun t ht =>
       binomialRandom_real_isClique_inter_le p hs3 (mem_powersetCard.1 ht).2).trans ?_

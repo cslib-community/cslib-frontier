@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
 public import Mathlib.Algebra.Order.Ring.Rat
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.AffineLift
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonHelpers
@@ -101,13 +102,10 @@ private theorem card_reedSolomon_list_le_maxYDeg
       ext ⟨a, b⟩
       simp only [Sudan.mem_monomials, mem_product, mem_range, Nat.lt_succ_iff, zero_mul, add_zero]
       tauto
-    have hcard_mul : A_good.card * t ≤ Fintype.card ι := calc
-      A_good.card * t ≤ ∑ a ∈ A_good, (Finset.univ.filter fun i => u i = a).card :=
-          Finset.card_nsmul_le_sum _ _ t fun _ ha => (mem_filter.1 ha).2
-      _ = (A_good.biUnion fun a => Finset.univ.filter fun i => u i = a).card :=
-          (Finset.card_biUnion fun _ _ _ _ hne =>
-            Finset.disjoint_filter.2 fun _ _ h1 h2 => hne (h1.symm.trans h2)).symm
-      _ ≤ Fintype.card ι := Finset.card_le_univ _
+    have hcard_mul : A_good.card * t ≤ Fintype.card ι :=
+      (Finset.card_mul_le_card_biUnion (fun _ _ _ _ hne =>
+        Finset.disjoint_filter.2 fun _ _ h1 h2 => hne (h1.symm.trans h2))
+        fun _ ha => (mem_filter.1 ha).2).trans (Finset.card_le_univ _)
     have hm_le : m ≤ m * (m + 1) / 2 :=
       (Nat.le_div_iff_mul_le two_pos).2 (Nat.mul_le_mul_left m (by omega))
     have hlt_sq : A_good.card * (D + 1) < (D + 1) * (D + 1) := by

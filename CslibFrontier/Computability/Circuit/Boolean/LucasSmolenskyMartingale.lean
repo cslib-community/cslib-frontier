@@ -18,6 +18,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -274,7 +275,7 @@ public theorem smolenskyPot_initial {α : Type*} (p : ℕ) {t : ℕ} (u : α →
     rcases hact x hx with ⟨v, hv⟩
     unfold smolenskyTerm
     rw [ite_eq_left ⟨v, Nat.zero_le v.val, hv⟩]
-  rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul, mul_one_div]
+  rw [Finset.sum_eq_card_mul hterm, mul_one_div]
 
 /-- Exact coordinatewise one-step martingale conservation for `smolenskyTerm` over `ZMod p`. -/
 public theorem smolenskyTerm_martingale_step {α : Type*} (p : ℕ) [Fact p.Prime] {t : ℕ}
@@ -293,9 +294,8 @@ public theorem smolenskyTerm_martingale_step {α : Type*} (p : ℕ) [Fact p.Prim
       intro a; unfold smolenskyTerm; rw [ite_eq_left htail]
     have hrhs : smolenskyTerm p u x j.val coeffs = (1 : ℚ) / (p : ℚ) := by
       unfold smolenskyTerm; rw [ite_eq_left htail0]
-    simp_rw [hconst]
-    rw [hrhs, Finset.sum_const, Finset.card_univ, ZMod.card p, nsmul_eq_mul, ← mul_assoc,
-      one_div_mul_cancel hp_ne, one_mul]
+    rw [hrhs, Finset.sum_eq_card_mul fun a _ => hconst a, Finset.card_univ, ZMod.card p,
+      ← mul_assoc, one_div_mul_cancel hp_ne, one_mul]
   · set prefSet : Finset (Fin t) := Finset.univ.filter fun v : Fin t => v.val < j.val
     have hj_not_pref : j ∉ prefSet := by simp [prefSet]
     have hfilt_succ :
@@ -366,8 +366,7 @@ public theorem smolenskyTerm_martingale_step {α : Type*} (p : ℕ) [Fact p.Prim
         unfold smolenskyTerm
         rw [ite_eq_right htail, hsum_upd a, huxj0, mul_zero, add_zero]
         exact hrhs.symm
-      simp_rw [hconst]
-      rw [Finset.sum_const, Finset.card_univ, ZMod.card p, nsmul_eq_mul, ← mul_assoc,
+      rw [Finset.sum_eq_card_mul fun a _ => hconst a, Finset.card_univ, ZMod.card p, ← mul_assoc,
         one_div_mul_cancel hp_ne, one_mul]
 
 /-- Exact coordinatewise martingale conservation for `smolenskyPot`. -/

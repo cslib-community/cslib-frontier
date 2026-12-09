@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification
 public import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Logics.Propositional.CNF.Coding
 import Mathlib.Order.Interval.Finset.Nat
 
@@ -232,14 +233,9 @@ theorem card_solutions_le_of_neighbors {ψ : ClauseSet (Fin N)} {k Δ D : ℕ} (
     have hsplit := card_sdiff_add_card_eq_card (subset_univ (isolatedDirections ψ.solutions x))
     rw [card_univ, Fintype.card_fin] at hsplit
     exact_mod_cast (by omega : N ≤ m + (isolatedDirections ψ.solutions x).card)
-  have hlower : (ψ.solutions.card : ℝ) * (2 : ℝ) ^ (((N : ℝ) - m) / k) ≤ 2 ^ N := by
-    calc (ψ.solutions.card : ℝ) * (2 : ℝ) ^ (((N : ℝ) - m) / k)
-        = ∑ _x ∈ ψ.solutions, (2 : ℝ) ^ (((N : ℝ) - m) / k) := by
-          rw [sum_const, nsmul_eq_mul]
-      _ ≤ ∑ x ∈ ψ.solutions,
-            (2 : ℝ) ^ (((isolatedDirections ψ.solutions x).card : ℝ) / k) :=
-          sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num) (hiso x hx)
-      _ ≤ 2 ^ N := sum_two_rpow_card_isolatedDirections_div_le hk1 hk
+  have hlower : (ψ.solutions.card : ℝ) * (2 : ℝ) ^ (((N : ℝ) - m) / k) ≤ 2 ^ N :=
+    (card_mul_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num) (hiso x hx)).trans
+      (sum_two_rpow_card_isolatedDirections_div_le hk1 hk)
   have hpos : (0 : ℝ) < (2 : ℝ) ^ (((N : ℝ) - m) / k) := by positivity
   rw [← le_div_iff₀ hpos, ← Real.rpow_natCast, ← Real.rpow_sub (by norm_num)] at hlower
   refine hlower.trans_eq ?_
@@ -275,8 +271,7 @@ theorem card_solutions_le_of_not_containsSubcube (k : ℕ) (hk : 1 ≤ k) {ε : 
   calc (φ.solutions.card : ℝ) ≤ ((Ψ.biUnion solutions).card : ℝ) := by
         exact_mod_cast card_le_card hcover
     _ ≤ ∑ ψ ∈ Ψ, (ψ.solutions.card : ℝ) := by exact_mod_cast card_biUnion_le
-    _ ≤ ∑ _ψ ∈ Ψ, (2 : ℝ) ^ E := sum_le_sum hpiece
-    _ = (Ψ.card : ℝ) * 2 ^ E := by rw [sum_const, nsmul_eq_mul]
+    _ ≤ (Ψ.card : ℝ) * 2 ^ E := sum_le_card_mul hpiece
     _ ≤ 2 ^ (ε * N) * 2 ^ E := by gcongr
     _ = 2 ^ ((1 - 1 / (k : ℝ) + ε) * N + ((c * (k - 1) + 1 : ℕ) : ℝ) / k * D) := by
         rw [← Real.rpow_add (by norm_num)]

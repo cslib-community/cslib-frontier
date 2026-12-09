@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.UniformBridge
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -166,10 +166,8 @@ theorem sub_mul_le_two_mul_sum_sum [Nonempty U] (F : U → ℝ)
     rw [← card_filter_add_card_filter_not (s := W) (p := fun b => ∑ i, F (b i) ≤ t / 2)]
     push_cast; ring
   have hlow : (#(W.filter fun b => ¬∑ i, F (b i) ≤ t / 2) : ℝ) * (t / 2) ≤
-      ∑ b ∈ W.filter (fun b => ¬∑ i, F (b i) ≤ t / 2), ∑ i, F (b i) := by
-    simpa only [nsmul_eq_mul] using card_nsmul_le_sum
-      (W.filter fun b => ¬∑ i, F (b i) ≤ t / 2) (fun b => ∑ i, F (b i)) (t / 2)
-      fun b hb => (not_le.1 (mem_filter.1 hb).2).le
+      ∑ b ∈ W.filter (fun b => ¬∑ i, F (b i) ≤ t / 2), ∑ i, F (b i) :=
+    card_mul_le_sum fun b hb => (not_le.1 (mem_filter.1 hb).2).le
   have hgood : ((#W : ℝ) - #bad) * (t / 2) ≤ ∑ b ∈ W, ∑ i, F (b i) := by
     rw [hcard, ← sum_filter_add_sum_filter_not W fun b => ∑ i, F (b i) ≤ t / 2]
     linarith [sum_nonneg (s := bad) fun b _ => sum_nonneg (s := univ) fun i _ => (hF (b i)).1]

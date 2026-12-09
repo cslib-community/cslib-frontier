@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -202,12 +203,9 @@ private theorem greedyPotential_step [Nonempty ι] {ℓ : ℕ → ι → ℝ} {t
   have herase : ∑ i ∈ univ.erase x,
       (max 0 (1 + minCumLoss ℓ (t + 1) - ∑ s ∈ range (t + 1), ℓ s i) -
         max 0 (1 + minCumLoss ℓ t - ∑ s ∈ range t, ℓ s i)) ≤ ((Fintype.card ι : ℝ) - 1) * Δm :=
-    calc ∑ i ∈ univ.erase x, _ ≤ ∑ _i ∈ univ.erase x, Δm :=
-          sum_le_sum fun i _ => hterm_other i
-      _ = ((univ.erase x).card : ℝ) * Δm := by rw [sum_const, nsmul_eq_mul]
-      _ = ((Fintype.card ι : ℝ) - 1) * Δm := by
-          rw [card_erase_of_mem (mem_univ x), card_univ,
-            Nat.cast_sub (Fintype.card_pos : 1 ≤ Fintype.card ι), Nat.cast_one]
+    (sum_le_card_mul fun i _ => hterm_other i).trans_eq <| by
+      rw [card_erase_of_mem (mem_univ x), card_univ,
+        Nat.cast_sub (Fintype.card_pos : 1 ≤ Fintype.card ι), Nat.cast_one]
   linarith
 
 /-- **Greedy external-regret bound** [BlumMansour2007AGT, Theorem 4.2, p. 83]: for any tie-breaking
@@ -321,11 +319,9 @@ theorem randGreedy_loss_le_harmonic [Nonempty ι] {ℓ : ℕ → ι → ℝ} {T 
       congr 1
       have hpart := sum_filter_add_sum_filter_not S (fun i => ℓ t i = 0) (fun _ => (1 : ℝ))
       simp only [sum_const, nsmul_eq_mul, mul_one] at hpart
-      have hsum1 : ∑ i ∈ S, ℓ t i = (S.filter fun i => ¬ ℓ t i = 0).card :=
-        calc ∑ i ∈ S, ℓ t i = ∑ i ∈ S, if ¬ ℓ t i = 0 then (1 : ℝ) else 0 :=
-              sum_congr rfl fun i _ => by rcases hℓ_t i with h | h <;> simp [h]
-          _ = (S.filter fun i => ¬ ℓ t i = 0).card := by
-              simp only [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
+      have hsum1 : ∑ i ∈ S, ℓ t i = (S.filter fun i => ¬ ℓ t i = 0).card := by
+        rw [← sum_filter_of_ne fun _ _ h => h,
+          sum_eq_card_mul fun i hi => (hℓ_t i).resolve_left (mem_filter.mp hi).2, mul_one]
       rw [hsum1]
       linarith
     rw [sum_range_succ, hstep_loss]

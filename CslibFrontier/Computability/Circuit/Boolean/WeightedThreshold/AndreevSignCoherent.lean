@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Combinatorics.CubeSplitting
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.FiberCount
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Ring.GeomSum
 
@@ -385,20 +386,18 @@ theorem pow_mul_andreevCubeSplitBound_le (c : Circuit signature (2 ^ b + b * m) 
   set G := #(outputBottomGates c 0)
   have hlow : (m : ℝ) ^ b * ((2 : ℝ) ^ 2 ^ b * andreevCubeSplitBound b G) ≤
       ∑ q : Fin b → Fin m, ∑ x : BitString (2 ^ b), (andreevCubeSplitCount c q x : ℝ) := by
-    have := sum_le_sum fun q (_ : q ∈ (univ : Finset (Fin b → Fin m))) =>
+    have := card_mul_le_sum fun q (_ : q ∈ (univ : Finset (Fin b → Fin m))) =>
       two_pow_mul_andreevCubeSplitBound_le c hd hcomp q
-    rwa [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
-      nsmul_eq_mul, Nat.cast_pow] at this
+    rwa [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Nat.cast_pow] at this
   have hup : ∑ q : Fin b → Fin m, ∑ x : BitString (2 ^ b), (andreevCubeSplitCount c q x : ℝ) ≤
       (2 : ℝ) ^ 2 ^ b * (((m ^ b - (m - 1) ^ b : ℕ) : ℝ) * G) := by
     rw [sum_comm]
-    have := sum_le_sum fun x (_ : x ∈ (univ : Finset (BitString (2 ^ b)))) =>
-      (Nat.cast_le (α := ℝ)).mpr (sum_andreevCubeSplitCount_le c hcoh x)
-    simp only [Nat.cast_sum, Nat.cast_mul] at this
-    refine this.trans_eq ?_
-    rw [sum_const, card_univ, nsmul_eq_mul]
-    simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    push_cast; ring
+    refine (sum_le_card_mul fun x _ => by
+      simpa only [Nat.cast_sum, Nat.cast_mul] using
+        (Nat.cast_le (α := ℝ)).mpr (sum_andreevCubeSplitCount_le c hcoh x)).trans_eq ?_
+    simp only [card_univ, BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    push_cast
+    ring
   have h2 : (0 : ℝ) < 2 ^ 2 ^ b := by positivity
   nlinarith [hlow.trans hup]
 
@@ -412,14 +411,12 @@ private theorem pow_sub_pred_pow_le (m b : ℕ) :
   have hm1 : ((m - 1 : ℕ) : ℝ) = m - 1 := by rw [Nat.cast_sub hm, Nat.cast_one]
   rw [Nat.cast_sub (Nat.pow_le_pow_left (Nat.sub_le m 1) b), Nat.cast_pow, Nat.cast_pow, hm1,
     ← geom_sum₂_mul, sub_sub_cancel, mul_one]
-  calc ∑ i ∈ range b, (m : ℝ) ^ i * ((m : ℝ) - 1) ^ (b - 1 - i)
-      ≤ ∑ _i ∈ range b, (m : ℝ) ^ (b - 1) := sum_le_sum fun i hi => by
-        have hib := mem_range.mp hi
-        have hm0 : (0 : ℝ) ≤ m - 1 := by cast_linarith [hm]
-        calc (m : ℝ) ^ i * ((m : ℝ) - 1) ^ (b - 1 - i) ≤ (m : ℝ) ^ i * (m : ℝ) ^ (b - 1 - i) :=
-              mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hm0 (by linarith) _) (by positivity)
-          _ = (m : ℝ) ^ (b - 1) := by rw [← pow_add]; congr 1; omega
-    _ = b * (m : ℝ) ^ (b - 1) := by rw [sum_const, card_range, nsmul_eq_mul]
+  refine (sum_le_card_mul fun i hi => ?_).trans_eq (by rw [card_range])
+  have hib := mem_range.mp hi
+  have hm0 : (0 : ℝ) ≤ m - 1 := by cast_linarith [hm]
+  calc (m : ℝ) ^ i * ((m : ℝ) - 1) ^ (b - 1 - i) ≤ (m : ℝ) ^ i * (m : ℝ) ^ (b - 1 - i) :=
+        mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hm0 (by linarith) _) (by positivity)
+    _ = (m : ℝ) ^ (b - 1) := by rw [← pow_add]; congr 1; omega
 
 /-- **Theorem 13, `m / b` form**: `m D₀ ≤ b G`, i.e. `G ≥ (m / b) D₀`. -/
 theorem mul_andreevCubeSplitBound_le (c : Circuit signature (2 ^ b + b * m) 1)

@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Real.Sqrt
@@ -115,9 +116,7 @@ private theorem sum_cosetSum_mul (T : AddSubgroup G) [DecidablePred (· ∈ T)] 
     simp_rw [sum_mul_shift]
     simp_rw [sub_eq_add_neg]
     exact sum_filter_mem_add T (fun z => autocorr h (y + z)) (T.neg_mem (Finset.mem_filter.1 hx).2)
-  calc ∑ x ∈ Ts, ∑ u, ∑ x' ∈ Ts, h (u + x) * h (u + y + x')
-      = ∑ x ∈ Ts, ∑ z ∈ Ts, autocorr h (y + z) := Finset.sum_congr rfl step
-    _ = Ts.card * ∑ z ∈ Ts, autocorr h (y + z) := by rw [Finset.sum_const, nsmul_eq_mul]
+  exact Finset.sum_eq_card_mul step
 
 /-- **The coset inequality for autocorrelations.** The sum of the autocorrelation of a real
 function `h` over a coset `y + T` of a subgroup is at most its sum over `T`. -/
@@ -208,8 +207,8 @@ private theorem sum_sum_add_eq (T T' : AddSubgroup G) [DecidablePred (· ∈ T)]
     ∑ y ∈ univ.filter (· ∈ T), ∑ x' ∈ univ.filter (· ∈ T'), f (y + x') =
       (univ.filter (· ∈ T')).card * ∑ y ∈ univ.filter (· ∈ T), f y := by
   rw [Finset.sum_comm]
-  rw [Finset.sum_congr rfl fun x' hx' => sum_filter_mem_add T f (hle (Finset.mem_filter.1 hx').2),
-    Finset.sum_const, nsmul_eq_mul]
+  exact Finset.sum_eq_card_mul fun x' hx' =>
+    sum_filter_mem_add T f (hle (Finset.mem_filter.1 hx').2)
 
 /-- **Monotonicity of the normalized sum.** If every coset sum of a subgroup `T'` is at most
 its sum over `T'`, then for `T' ≤ T` the average of `f` over `T` is at most its average over
@@ -220,10 +219,7 @@ theorem card_mul_sum_le_card_mul_sum (T T' : AddSubgroup G) [DecidablePred (· �
     ((univ.filter (· ∈ T')).card : ℝ) * ∑ y ∈ univ.filter (· ∈ T), f y ≤
       (univ.filter (· ∈ T)).card * ∑ x' ∈ univ.filter (· ∈ T'), f x' := by
   rw [← sum_sum_add_eq T T' hle f]
-  calc ∑ y ∈ univ.filter (· ∈ T), ∑ x' ∈ univ.filter (· ∈ T'), f (y + x')
-      ≤ ∑ y ∈ univ.filter (· ∈ T), ∑ x' ∈ univ.filter (· ∈ T'), f x' :=
-        Finset.sum_le_sum (fun y _ => hcoset y)
-    _ = _ := by rw [Finset.sum_const, nsmul_eq_mul]
+  exact Finset.sum_le_card_mul fun y _ => hcoset y
 
 end Monotone
 

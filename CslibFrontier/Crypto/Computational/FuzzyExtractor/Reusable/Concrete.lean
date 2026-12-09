@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
@@ -326,9 +327,8 @@ private theorem ideal_commonMatrixStrong_fixed_s
       · intro j; simp only [Fin.append_right, Pi.sub_apply]
     rw [hlin, _root_.Matrix.mulVec_sub, hΔx, sub_self]
   refine (Probability.PMF.sum_exists_eq_true_bind_le _ _ _ hf).trans ?_
-  refine (Finset.sum_le_sum fun Δx' _ => hstep Δx').trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-    nsmul_eq_mul, Nat.cast_pow]
+  refine (Finset.sum_le_card_mul fun Δx' _ => hstep Δx').trans_eq ?_
+  rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow]
   simp
 
 private theorem strongReuseIdealGame_commonMatrixWordStrongAttack_coe_le
@@ -372,11 +372,10 @@ private theorem strongReuseIdealGame_commonMatrixWordStrongAttack_coe_le
   have hcard : Fintype.card (Fin (k κ) → ZMod (2 ^ w κ)) = (2 ^ w κ) ^ k κ := by
     simp [Fintype.card_fin, ZMod.card]
   have hsum : ∑ u ∈ Finset.univ.erase s₁, F u ≤
-      (((2 ^ w κ) ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) := by
-    refine (Finset.sum_le_sum (g := fun _ =>
-        ((2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹)) fun u hu => ?_).trans_eq ?_
-    · simpa [F] using ideal_commonMatrixStrong_fixed_s s s' u (Finset.ne_of_mem_erase hu)
-    · simp [Finset.sum_const, Finset.card_erase_of_mem, hcard, nsmul_eq_mul]
+      (((2 ^ w κ) ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) :=
+    (Finset.sum_le_card_mul fun u hu => by
+      simpa [F] using ideal_commonMatrixStrong_fixed_s s s' u (Finset.ne_of_mem_erase hu)).trans_eq
+      (by simp [Finset.card_erase_of_mem, hcard])
   have h1 : F s₁ + ∑ u ∈ Finset.univ.erase s₁, F u ≤
       1 + (((2 ^ w κ) ^ k κ - 1 : ℕ) : ℝ≥0∞) *
         ((2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) :=
@@ -853,8 +852,7 @@ private theorem ideal_lweEncryptZeroNoise_fixed {n l w : ℕ} (hw : 1 ≤ w)
       simpa [add_assoc, add_left_comm, add_comm] using hs
     linear_combination hs'
   refine (Probability.PMF.sum_exists_eq_true_bind_le _ _ _ hf).trans ?_
-  refine (Finset.sum_le_sum fun s' _ => hstep s').trans_eq ?_
-  simp [Finset.sum_const, nsmul_eq_mul]
+  exact (Finset.sum_le_card_mul fun s' _ => hstep s').trans_eq (by simp)
 
 private theorem strongReuseIdealGame_lweEncryptZeroNoise_coe_le
     {m n l w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ) (e₀ : ∀ κ, Fin (l κ) → ZMod (2 ^ w κ))

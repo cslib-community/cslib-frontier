@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
@@ -840,9 +840,8 @@ theorem isApproxNash_of_l1_le {ι : Type*} {S : ι → Type*} [Fintype ι] [Deci
         ≤ ∑ j : M.graph.neighborSet i, ∑ c : S j.val, |p j.val c - q j.val c| :=
           sum_abs_prod_sub_prod_le (fun j => (hp.1 j.val).nonneg) (fun j => (hp.1 j.val).sum_eq_one)
             (fun j => (hq j.val).nonneg) (fun j => (hq j.val).sum_eq_one)
-      _ ≤ ∑ _j : M.graph.neighborSet i, τ := sum_le_sum fun j _ => hl1 j.val
-      _ = (Fintype.card (M.graph.neighborSet i) : ℝ) * τ := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
+      _ ≤ (Fintype.card (M.graph.neighborSet i) : ℝ) * τ :=
+          (sum_le_card_mul fun j _ => hl1 j.val).trans_eq (by rw [card_univ])
       _ ≤ (d : ℝ) * τ := mul_le_mul_of_nonneg_right
           (Nat.cast_le.mpr (M.graph.card_neighborSet_eq_degree i ▸ hdeg i))
           ((sum_nonneg fun _ _ => abs_nonneg _).trans (hl1 i))

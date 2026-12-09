@@ -13,10 +13,10 @@ public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -199,17 +199,11 @@ theorem hypergeometric_upper_tail_le {X : Type*} [Fintype X] [DecidableEq X]
     (p + η) * (A.card : ℝ) ≤ ((A ∩ S).card : ℝ)
   have hmarkov :
       (B.card : ℝ) * Real.exp (t * ((p + η) * (A.card : ℝ))) ≤
-        ∑ S ∈ (Finset.univ : Finset X).powersetCard K, Real.exp (t * ((A ∩ S).card : ℝ)) := by
-    calc (B.card : ℝ) * Real.exp (t * ((p + η) * (A.card : ℝ)))
-        = ∑ _S ∈ B, Real.exp (t * ((p + η) * (A.card : ℝ))) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ S ∈ B, Real.exp (t * ((A ∩ S).card : ℝ)) := by
-          refine Finset.sum_le_sum fun S hS => ?_
-          have hcond := (Finset.mem_filter.mp hS).2
-          exact Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hcond ht)
-      _ ≤ ∑ S ∈ (Finset.univ : Finset X).powersetCard K, Real.exp (t * ((A ∩ S).card : ℝ)) :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ =>
-            (Real.exp_pos _).le
+        ∑ S ∈ (Finset.univ : Finset X).powersetCard K, Real.exp (t * ((A ∩ S).card : ℝ)) :=
+    (Finset.card_mul_le_sum fun S hS =>
+      Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (Finset.mem_filter.mp hS).2 ht)).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ =>
+        (Real.exp_pos _).le)
   have hmgf := hypergeometric_mgf_le_binomial hK hN A ht
   have hhoeff :
       (1 - p + p * Real.exp t) ^ A.card ≤ Real.exp ((p * t + t ^ 2 / 8) * (A.card : ℝ)) := by

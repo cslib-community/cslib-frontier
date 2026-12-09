@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Combinatorics.SetFamily.LYM
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -251,12 +252,9 @@ theorem card_filter_eval_eq {κ τ : Type*} [Fintype κ] [DecidableEq κ] [Finty
     simp only [mem_map, mem_filter, mem_univ, true_and, Equiv.toEmbedding_apply]
     exact ⟨fun ⟨σ', hσ', h⟩ => h ▸ by simp [e, Equiv.piCongrRight, hσ'],
       fun hσ => ⟨e.symm σ, by simp [e, Equiv.piCongrRight, hσ], e.apply_symm_apply σ⟩⟩
-  have hsum : (∑ t : τ, #{σ : κ → τ | σ j₀ = t}) = Fintype.card (κ → τ) := by
-    rw [← card_univ]
-    exact (card_eq_sum_card_fiberwise (f := fun σ : κ → τ => σ j₀)
-      (fun σ _ => mem_univ (σ j₀))).symm
-  rw [← hsum, sum_congr rfl (g := fun _ => #{σ : κ → τ | σ j₀ = t₀}) fun t _ => hfiber t,
-    sum_const, card_univ, smul_eq_mul, mul_comm]
+  rw [mul_comm, ← card_univ, ← card_univ]
+  exact (card_eq_card_mul_of_mapsTo (f := fun σ : κ → τ => σ j₀)
+    (fun _ _ => mem_univ _) fun t _ => hfiber t).symm
 
 /-- For any distinct coordinates `j₁ ≠ j₂` in `κ` and target values `t₁, t₂ : τ`, the number of
 functions `σ : κ → τ` with `σ j₁ = t₁ ∧ σ j₂ = t₂` times `(Fintype.card τ) ^ 2` equals
@@ -277,12 +275,10 @@ theorem card_filter_eval_eq_and_eval_eq {κ τ : Type*} [Fintype κ] [DecidableE
     exact ⟨fun ⟨σ', ⟨h1, h2⟩, h⟩ => h ▸ by simp [e, Equiv.piCongrRight, Ne.symm hne, h1, h2],
       fun ⟨h1, h2⟩ => ⟨e.symm σ, by simp [e, Equiv.piCongrRight, Ne.symm hne, h1, h2],
         e.apply_symm_apply σ⟩⟩
-  have hsum := (card_eq_sum_card_fiberwise (s := univ) (t := univ)
-    (f := fun σ : κ → τ => (σ j₁, σ j₂)) (fun σ _ => mem_univ (σ j₁, σ j₂))).symm
-  simp only [card_univ, Prod.ext_iff] at hsum
-  rw [← hsum,
-    sum_congr rfl (g := fun _ => #{σ : κ → τ | σ j₁ = t₁ ∧ σ j₂ = t₂}) fun p _ => hfiber p,
-    sum_const, card_univ, Fintype.card_prod, smul_eq_mul, sq, mul_comm]
+  rw [sq, ← Fintype.card_prod, mul_comm, ← card_univ, ← card_univ]
+  exact (card_eq_card_mul_of_mapsTo (f := fun σ : κ → τ => (σ j₁, σ j₂))
+    (fun _ _ => mem_univ _) fun p _ => by
+      simpa only [Prod.ext_iff] using hfiber p).symm
 
 /-- The live coordinate set `{blockVar j (σ j) | j : κ}` obtained by selecting one element
 `σ j : τ` from each block `j : κ`. -/

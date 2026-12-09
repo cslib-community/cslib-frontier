@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Karger.Contraction
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 
 /-!
 # At most `C(n, 2)` minimum cuts
@@ -97,12 +98,8 @@ theorem card_minCuts_le_choose_two {n : ℕ} {W₀ : Fin n → Fin n → ℕ} (h
     calc ∑ C ∈ F ∪ F.image (Finset.univ \ ·), cutLaw W₀ C ≤ ∑' C, cutLaw W₀ C :=
           sum_le_tsum _
       _ = 1 := PMF.tsum_coe _
-  have hle : (F.card : ℝ≥0∞) * ((2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ≤ 1 := by
-    calc (F.card : ℝ≥0∞) * ((2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞))
-        = ∑ _C ∈ F, (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ C ∈ F, (cutLaw W₀ C + cutLaw W₀ (Finset.univ \ C)) := Finset.sum_le_sum hpair
-      _ ≤ 1 := hsum
+  have hle : (F.card : ℝ≥0∞) * ((2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ≤ 1 :=
+    (Finset.card_mul_le_sum hpair).trans hsum
   have hpos : ((n * (n - 1) : ℕ) : ℝ≥0∞) ≠ 0 := by
     exact_mod_cast (Nat.mul_pos (by omega) (by omega)).ne'
   rw [← mul_div_assoc, ENNReal.div_le_iff hpos (ENNReal.natCast_ne_top _), one_mul] at hle

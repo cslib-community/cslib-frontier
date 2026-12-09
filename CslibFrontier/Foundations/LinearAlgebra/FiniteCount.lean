@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.GroupTheory.Index
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -50,12 +51,9 @@ theorem card_filter_eq_mul_card_of_surjective {G H F : Type*} [AddGroup G] [Fint
     [AddMonoid H] [Fintype H] [DecidableEq H] [FunLike F G H] [AddMonoidHomClass F G H]
     (f : F) (hf : Function.Surjective f) (y : H) :
     #{x : G | f x = y} * Fintype.card H = Fintype.card G := by
-  have hsum := Finset.card_eq_sum_card_fiberwise (s := (Finset.univ : Finset G))
-    (t := Finset.univ) (f := f) fun _ _ => Finset.mem_univ _
-  simp only [Finset.card_univ] at hsum
-  rw [hsum, Finset.sum_congr rfl fun z _ =>
-    AddMonoidHom.card_fiber_eq_of_mem_range f (hf z) (hf y),
-    Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
+  rw [← Finset.card_univ, ← Finset.card_univ, mul_comm]
+  exact (Finset.card_eq_card_mul_of_mapsTo (fun _ _ => Finset.mem_univ _) fun z _ =>
+    AddMonoidHom.card_fiber_eq_of_mem_range f (hf z) (hf y)).symm
 
 end AddMonoidHom
 

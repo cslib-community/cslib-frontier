@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWGenera
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.Linarith
@@ -151,13 +152,9 @@ theorem mul_choose_le_choose_of_isDesign {L : Type*} [Fintype L] [DecidableEq L]
     rw [mem_powersetCard] at hi ⊢
     exact ⟨subset_univ T, hi.2⟩
   have hcard := card_le_card hsub
-  rw [card_biUnion hdisj, card_powersetCard, card_univ] at hcard
-  have hsum :
-      ∑ i : Fin n, #((S i).powersetCard (a + 1)) = n * Nat.choose m (a + 1) := by
-    have hterm : ∀ i : Fin n, #((S i).powersetCard (a + 1)) = Nat.choose m (a + 1) := fun i => by
-      rw [card_powersetCard, hD.1 i]
-    simp only [hterm, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  exact hsum ▸ hcard
+  rw [card_biUnion_eq_card_mul hdisj fun i _ => by rw [card_powersetCard, hD.1 i],
+    card_powersetCard, card_univ, Fintype.card_fin] at hcard
+  exact hcard
 
 /-- Descending factorial as a product over `Finset.range k`. -/
 private theorem descFactorial_eq_prod_range (u k : ℕ) :

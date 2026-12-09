@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.BennettStep
 public import Mathlib.MeasureTheory.Constructions.Pi
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Bennett, Bernstein, and Freedman inequalities under a product measure
@@ -81,9 +80,7 @@ theorem mgf_sum_pi_le_exp_bennett {b : ℝ} {s2 : ι → ℝ} (hb : 0 < b)
       Integrable (fun v => exp (t * ∑ i ∈ s, Y i v)) (Measure.pi μ) :=
     integrable_exp_mul_of_le t (s.card * b) ht
       (Finset.measurable_sum s fun i _ => hY i).aemeasurable
-      (Filter.Eventually.of_forall fun v => by
-        calc ∑ i ∈ s, Y i v ≤ ∑ _ ∈ s, b := Finset.sum_le_sum fun i _ => hupper i v
-          _ = s.card * b := by rw [Finset.sum_const, nsmul_eq_mul])
+      (Filter.Eventually.of_forall fun v => Finset.sum_le_card_mul fun i _ => hupper i v)
   let B (i : ι) := (s2 i / b ^ 2) * (exp (t * b) - 1 - t * b)
   have hstep (i : ι) (v) : ∫ z, exp (t * Y i (Function.update v i z)) ∂μ i ≤ exp (B i) :=
     mgf_le_exp_bennett_of_le (hint1 i v) (hint2 i v) (hmean i v) hb
@@ -111,8 +108,8 @@ theorem measure_sum_ge_le_bennett_pi {b ε : ℝ} {s2 : ι → ℝ} (hb : 0 < b)
   measure_ge_le_bennett_of_mgf_le (Finset.measurable_sum Finset.univ fun i _ => hY i).aemeasurable
     (B := Fintype.card ι * b)
     (Filter.Eventually.of_forall fun v => by
-      calc ∑ i, Y i v ≤ ∑ _ : ι, b := Finset.sum_le_sum fun i _ => hupper i v
-        _ = Fintype.card ι * b := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
+      rw [← Finset.card_univ]
+      exact Finset.sum_le_card_mul fun i _ => hupper i v)
     hb hV hε fun _ => mgf_sum_pi_le_exp_bennett hb hY hadapted hint1 hint2 hmean hupper hvar
 
 /-- **Product-filtration Bernstein inequality**: for adapted coordinate functions `Y i` satisfying

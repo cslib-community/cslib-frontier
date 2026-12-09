@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteRotation
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -408,22 +409,16 @@ theorem sqrt_mul_sub_card_le_of_hammingDist [Fintype L] [Fintype R] [Fintype D]
   classical
   let U : Finset L := {u | leftWord x u ≠ leftWord y u}
   let W : Finset R := {v | rightWord B x v ≠ rightWord B y v}
-  have hU : kL * #U ≤ hammingDist x y := by
-    calc
-      kL * #U = ∑ _u ∈ U, kL := by rw [sum_const, nsmul_eq_mul, mul_comm]
-      _ ≤ ∑ u ∈ U, (hammingDist (leftWord x u) (leftWord y u) : ℝ) :=
-          sum_le_sum fun u hu => hCL _ (hx.1 u) _ (hy.1 u) (mem_filter.mp hu).2
-      _ ≤ hammingDist x y := by
-          rw [hammingDist_eq_sum_left x y]
-          exact_mod_cast sum_le_sum_of_subset (subset_univ U)
-  have hW : kR * #W ≤ hammingDist x y := by
-    calc
-      kR * #W = ∑ _v ∈ W, kR := by rw [sum_const, nsmul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ W, (hammingDist (rightWord B x v) (rightWord B y v) : ℝ) :=
-          sum_le_sum fun v hv => hCR _ (hx.2 v) _ (hy.2 v) (mem_filter.mp hv).2
-      _ ≤ hammingDist x y := by
-          rw [hammingDist_eq_sum_right B x y]
-          exact_mod_cast sum_le_sum_of_subset (subset_univ W)
+  have hU : kL * #U ≤ hammingDist x y :=
+    (mul_comm _ _).trans_le <|
+      (card_mul_le_sum fun u hu => hCL _ (hx.1 u) _ (hy.1 u) (mem_filter.mp hu).2).trans <| by
+        rw [hammingDist_eq_sum_left x y]
+        exact_mod_cast sum_le_sum_of_subset (subset_univ U)
+  have hW : kR * #W ≤ hammingDist x y :=
+    (mul_comm _ _).trans_le <|
+      (card_mul_le_sum fun v hv => hCR _ (hx.2 v) _ (hy.2 v) (mem_filter.mp hv).2).trans <| by
+        rw [hammingDist_eq_sum_right B x y]
+        exact_mod_cast sum_le_sum_of_subset (subset_univ W)
   have hWpos : (0 : ℝ) < hammingDist x y :=
     Nat.cast_pos.2 (Nat.pos_of_ne_zero (mt hammingDist_eq_zero.1 hxy))
   obtain ⟨u₀, -⟩ : ∃ u : L, u ∈ U := by

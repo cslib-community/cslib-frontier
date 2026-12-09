@@ -13,7 +13,7 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -83,19 +83,11 @@ theorem without_replacement_chernoff {α : Type*} [Fintype α] [DecidableEq α]
   have hexpt : Real.exp t = 1 + δ := Real.exp_log (by linarith)
   have hmarkov : ((Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ)).card : ℝ) *
       Real.exp (t * ((1 + δ) * μ)) ≤
-      ∑ T ∈ Ω, Real.exp (t * ((S ∩ T).card : ℝ)) := by
-    calc
-      ((Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ)).card : ℝ) *
-          Real.exp (t * ((1 + δ) * μ))
-        = ∑ _T ∈ Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ),
-            Real.exp (t * ((1 + δ) * μ)) := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ T ∈ Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ),
-            Real.exp (t * ((S ∩ T).card : ℝ)) :=
-          Finset.sum_le_sum fun T hT ↦ Real.exp_le_exp.mpr
-            (mul_le_mul_of_nonneg_left (Finset.mem_filter.mp hT).2 ht)
-      _ ≤ ∑ T ∈ Ω, Real.exp (t * ((S ∩ T).card : ℝ)) :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ ↦
-            le_of_lt (Real.exp_pos _)
+      ∑ T ∈ Ω, Real.exp (t * ((S ∩ T).card : ℝ)) :=
+    (Finset.card_mul_le_sum fun T hT ↦ Real.exp_le_exp.mpr
+      (mul_le_mul_of_nonneg_left (Finset.mem_filter.mp hT).2 ht)).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ ↦
+        le_of_lt (Real.exp_pos _))
   have hmgf := hypergeometric_sum_exp_le S hℓ hn ht
   rw [hexpt, add_sub_cancel_left] at hmgf
   have hcomb : ((Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ)).card : ℝ) *

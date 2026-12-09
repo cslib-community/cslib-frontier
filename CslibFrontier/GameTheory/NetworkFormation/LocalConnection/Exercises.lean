@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Bounds
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
@@ -355,10 +356,9 @@ private theorem sum_dist_ge_three_fin4 {H : SimpleGraph (Fin 4)} {u : Fin 4}
     (3 : ℝ) ≤ ∑ v : Fin 4, (H.dist u v : ℝ) := by
   rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, Nat.cast_zero, add_zero]
   have hcard : (univ.erase u).card = 3 := by fin_cases u <;> decide
-  calc (3 : ℝ) = ∑ _v ∈ univ.erase u, (1 : ℝ) := by
-        rw [sum_const, hcard, nsmul_eq_mul, mul_one]; norm_num
-    _ ≤ ∑ v ∈ univ.erase u, (H.dist u v : ℝ) := sum_le_sum fun v hv => by
-        exact_mod_cast (hr v).pos_dist_of_ne (ne_of_mem_erase hv).symm
+  exact (by rw [hcard]; norm_num : (3 : ℝ) = ((univ.erase u).card : ℝ) * 1).trans_le
+    (card_mul_le_sum fun v hv => by
+      exact_mod_cast (hr v).pos_dist_of_ne (ne_of_mem_erase hv).symm)
 
 private theorem sum_dist_ge_four_of_nonadj_fin4 {H : SimpleGraph (Fin 4)} {u w : Fin 4}
     (hr : ∀ v : Fin 4, H.Reachable u v) (huw : u ≠ w) (hnadj : ¬ H.Adj u w) :
@@ -367,10 +367,9 @@ private theorem sum_dist_ge_four_of_nonadj_fin4 {H : SimpleGraph (Fin 4)} {u w :
   have hcard2 : ((univ.erase u).erase w).card = 2 := by
     rw [card_erase_of_mem hw_mem]; fin_cases u <;> decide
   have hrest : (2 : ℝ) ≤ ∑ v ∈ (univ.erase u).erase w, (H.dist u v : ℝ) :=
-    calc (2 : ℝ) = ∑ _v ∈ (univ.erase u).erase w, (1 : ℝ) := by
-          rw [sum_const, hcard2, nsmul_eq_mul, mul_one]; norm_num
-      _ ≤ _ := sum_le_sum fun v hv => by
-          exact_mod_cast (hr v).pos_dist_of_ne (ne_of_mem_erase (mem_erase.mp hv).2).symm
+    (by rw [hcard2]; norm_num : (2 : ℝ) = (((univ.erase u).erase w).card : ℝ) * 1).trans_le
+      (card_mul_le_sum fun v hv => by
+        exact_mod_cast (hr v).pos_dist_of_ne (ne_of_mem_erase (mem_erase.mp hv).2).symm)
   rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, Nat.cast_zero, add_zero,
     ← sum_erase_add _ _ hw_mem]
   cast_linarith [(hr w).one_lt_dist_of_ne_of_not_adj huw hnadj]

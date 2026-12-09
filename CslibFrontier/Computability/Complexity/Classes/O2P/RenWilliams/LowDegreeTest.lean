@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.Hamming.Expansion
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Algebra.MvPolynomial.Basic
 import CslibFrontier.Foundations.Data.Fin.Counting
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -355,12 +356,10 @@ private theorem card_corruptPointsDeg_le {n : ℕ} (f : (Fin n → F) → F) (d 
     simp only [target, card_sigma, Nat.cast_sum]
     calc (∑ u ∈ bases, (if u ∈ wrongPointsApproxDeg f d δ i then (∅ : Finset F)
             else univ.filter fun t => lineRestrict f u i t ≠ lineApproxDeg f d δ i u t).card : ℝ)
-        ≤ ∑ _u ∈ bases, (δ * Fintype.card F) := by
-          refine sum_le_sum fun u _ => ?_
+        ≤ #bases * (δ * Fintype.card F) := sum_le_card_mul fun u _ => by
           split_ifs with hu
           · simpa using mul_nonneg hδ (Nat.cast_nonneg _)
           · exact card_lineApproxDeg_disagree_le hu
-      _ = #bases * (δ * Fintype.card F) := by rw [sum_const, nsmul_eq_mul]
       _ = (Fintype.card F : ℝ) ^ (n - 1) * (δ * Fintype.card F) := by rw [hfib]; push_cast; rfl
   calc (#(corruptPointsDeg f d δ i) : ℝ) ≤ (#target : ℝ) := by exact_mod_cast hinj
     _ ≤ (Fintype.card F : ℝ) ^ (n - 1) * (δ * Fintype.card F) := hcardTarget
@@ -702,9 +701,8 @@ private theorem exists_isIndividualDeg_hammingDist_le_mul_approx {m d : ℕ} (hm
         (#{y : Fin k → F | Fin.cons t y ∈ corruptPointsDeg f d δ 0} : ℝ)}
     have hbadW : (#badW : ℝ) * θ < ((1 - 1 / (2 * (m : ℝ))) * Fintype.card F) * θ := by
       calc (#badW : ℝ) * θ
-          ≤ ∑ t ∈ badW, ∑ j, (#(wrongPointsApproxDeg (fun y => f (Fin.cons t y)) d δ j) : ℝ) := by
-            simpa only [nsmul_eq_mul] using
-              card_nsmul_le_sum badW _ θ fun t ht => (mem_filter.1 ht).2
+          ≤ ∑ t ∈ badW, ∑ j, (#(wrongPointsApproxDeg (fun y => f (Fin.cons t y)) d δ j) : ℝ) :=
+            card_mul_le_sum fun t ht => (mem_filter.1 ht).2
         _ ≤ ∑ t, ∑ j, (#(wrongPointsApproxDeg (fun y => f (Fin.cons t y)) d δ j) : ℝ) :=
             sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
         _ ≤ ∑ i, (#(wrongPointsApproxDeg f d δ i) : ℝ) := by
@@ -720,9 +718,8 @@ private theorem exists_isIndividualDeg_hammingDist_le_mul_approx {m d : ℕ} (hm
     have hbadC : (#badC : ℝ) * ((1 / (20 * ((d : ℝ) + 1))) * (Fintype.card F : ℝ) ^ k) ≤
         δ * (Fintype.card F : ℝ) ^ (k + 1) := by
       calc (#badC : ℝ) * ((1 / (20 * ((d : ℝ) + 1))) * (Fintype.card F : ℝ) ^ k)
-          ≤ ∑ t ∈ badC, (#{y : Fin k → F | Fin.cons t y ∈ corruptPointsDeg f d δ 0} : ℝ) := by
-            simpa only [nsmul_eq_mul] using
-              card_nsmul_le_sum badC _ _ fun t ht => (mem_filter.1 ht).2
+          ≤ ∑ t ∈ badC, (#{y : Fin k → F | Fin.cons t y ∈ corruptPointsDeg f d δ 0} : ℝ) :=
+            card_mul_le_sum fun t ht => (mem_filter.1 ht).2
         _ ≤ ∑ t, (#{y : Fin k → F | Fin.cons t y ∈ corruptPointsDeg f d δ 0} : ℝ) :=
             sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
         _ = (#(corruptPointsDeg f d δ 0) : ℝ) := hsumC
@@ -805,15 +802,11 @@ private theorem exists_isIndividualDeg_hammingDist_le_mul_approx {m d : ℕ} (hm
         (∑ r : Fin (d + 1), ((hammingDist (fun y => f (Fin.cons (nodes r) y)) (gs r) : ℝ) +
           #{y : Fin k → F | Fin.cons (nodes r) y ∈ corruptPointsDeg f d δ 0})) ≤
         (((d : ℝ) + 1) * γ + 1 / 20) * (Fintype.card F : ℝ) ^ k := by
-      calc _ ≤ ∑ _r : Fin (d + 1),
+      calc _ ≤ ((d : ℝ) + 1) *
               (γ * (Fintype.card F : ℝ) ^ k +
                 (1 / (20 * ((d : ℝ) + 1))) * (Fintype.card F : ℝ) ^ k) :=
-            sum_le_sum fun r _ => add_le_add (hgs_dist r) (hnode_good r).2.le
-        _ = ((d : ℝ) + 1) *
-              (γ * (Fintype.card F : ℝ) ^ k +
-                (1 / (20 * ((d : ℝ) + 1))) * (Fintype.card F : ℝ) ^ k) := by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_add,
-              Nat.cast_one]
+            (sum_le_card_mul fun r _ => add_le_add (hgs_dist r) (hnode_good r).2.le).trans_eq
+              (by rw [Finset.card_univ, Fintype.card_fin, Nat.cast_add, Nat.cast_one])
         _ = (((d : ℝ) + 1) * γ + 1 / 20) * (Fintype.card F : ℝ) ^ k := by
             field_simp
     have hhalf : (hammingDist f g : ℝ) ≤

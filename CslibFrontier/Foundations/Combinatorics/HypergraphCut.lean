@@ -13,6 +13,7 @@ public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.BooleanAnalysis.Influence
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.FinsetCard
 
@@ -123,10 +124,7 @@ private theorem variance_deficit_le (S : κ → Finset ι) {D : ℕ}
     rw [BitString.derivative, div_pow, ← sq_abs]
     nlinarith [abs_nonneg (deficit S (Function.update x i false) -
       deficit S (Function.update x i true))]
-  calc
-    BitString.totalInfluence (deficit S) ≤ ∑ _i : ι, (D + 1 : ℝ) ^ 2 / 4 :=
-      sum_le_sum fun i _ => hi i
-    _ = _ := by simp only [sum_const, card_univ, nsmul_eq_mul]; ring
+  exact (sum_le_card_mul fun i _ => hi i).trans_eq (by rw [card_univ]; ring)
 
 private theorem mean_le_of_complement_obstruction (f : (ι → Bool) → ℝ) {k V : ℝ}
     (hV : (𝔼 x, (f x - 𝔼 y, f y) ^ 2) ≤ V)
@@ -172,12 +170,10 @@ theorem card_le_of_deficit (S : κ → Finset ι) {d D : ℕ} {k : ℝ}
   have hm := mean_le_of_complement_obstruction (deficit S) (variance_deficit_le S hD)
     (k := k) (fun x => by simpa only [hdef, hnot] using hcut (univ.filter fun i => x i = true))
   have hs : (∑ j, (1 - (1 / 2 : ℝ) ^ (S j).card)) ≤
-      (1 - (1 / 2 : ℝ) ^ d) * Fintype.card κ := by
-    calc
-      _ ≤ ∑ _j : κ, (1 - (1 / 2 : ℝ) ^ d) :=
-        sum_le_sum fun j _ => sub_le_sub_left
-          (pow_le_pow_of_le_one (by norm_num) (by norm_num) (hd j)) 1
-      _ = _ := by simp only [sum_const, card_univ, nsmul_eq_mul]; ring
+      (1 - (1 / 2 : ℝ) ^ d) * Fintype.card κ :=
+    (sum_le_card_mul fun j _ => sub_le_sub_left
+      (pow_le_pow_of_le_one (by norm_num) (by norm_num) (hd j)) 1).trans_eq
+      (by rw [card_univ, mul_comm])
   have h24 : 2 * ((Fintype.card ι : ℝ) * (D + 1 : ℝ) ^ 2 / 4) =
       (D + 1 : ℝ) ^ 2 * (Fintype.card ι / 2) := by ring
   rw [expect_deficit, h24, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by positivity)] at hm

@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Defs.LinearOrder
 
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.Max
@@ -145,18 +146,16 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
       have hs1 : ∑ x ∈ A i,
           (if x ∉ B i then
             ((#((A i).erase x) + #(B i)).choose #((A i).erase x) : K)⁻¹ else 0) =
-          (#(A i) : K) * (((#(A i) - 1 + #(B i)).choose (#(A i) - 1) : ℕ) : K)⁻¹ := by
-        rw [← nsmul_eq_mul, ← Finset.sum_const]
-        refine Finset.sum_congr rfl fun x hx => ?_
-        rw [ite_eq_left (Finset.disjoint_left.mp (hdiag i hi) hx), Finset.card_erase_of_mem hx]
+          (#(A i) : K) * (((#(A i) - 1 + #(B i)).choose (#(A i) - 1) : ℕ) : K)⁻¹ :=
+        Finset.sum_eq_card_mul fun x hx => by
+          rw [ite_eq_left (Finset.disjoint_left.mp (hdiag i hi) hx), Finset.card_erase_of_mem hx]
       have hs3 : ∑ x ∈ (U \ A i) \ B i,
           (if x ∉ B i then
             ((#((A i).erase x) + #(B i)).choose #((A i).erase x) : K)⁻¹ else 0) =
           ((#U - (#(A i) + #(B i)) : ℕ) : K) *
             (((#(A i) + #(B i)).choose #(A i) : ℕ) : K)⁻¹ := by
-        rw [← Nat.sub_sub, ← Finset.card_sdiff_of_subset hAU, ← Finset.card_sdiff_of_subset hBA,
-          ← nsmul_eq_mul, ← Finset.sum_const]
-        exact Finset.sum_congr rfl fun x hx =>
+        rw [← Nat.sub_sub, ← Finset.card_sdiff_of_subset hAU, ← Finset.card_sdiff_of_subset hBA]
+        exact Finset.sum_eq_card_mul fun x hx =>
           let ⟨hxUA, hxB⟩ := Finset.mem_sdiff.mp hx
           (ite_eq_left hxB).trans
             (by rw [Finset.erase_eq_of_notMem (Finset.mem_sdiff.mp hxUA).2])

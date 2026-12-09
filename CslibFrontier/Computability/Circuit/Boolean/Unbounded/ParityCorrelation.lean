@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -22,7 +23,6 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -313,9 +313,8 @@ theorem abs_expect_signVal_mul_parity_le_of_withFree {n s ℓ : ℕ} (f : Boolea
   have hsum :
       (#P : ℝ) * |𝔼 x : BitString n, signVal (f x) * signVal (parity n x)| ≤
         ∑ J ∈ P, (#{z : BitString n | ¬ Shallow s (PartialAssignment.outside J z) f} : ℝ) /
-          2 ^ n := by
-    rw [← nsmul_eq_mul, ← sum_const]
-    exact sum_le_sum fun J hJ =>
+          2 ^ n :=
+    card_mul_le_sum fun J hJ =>
       abs_expect_signVal_mul_parity_le_card_outside f J ((mem_powersetCard.1 hJ).2 ▸ hsℓ)
   have hcount :
       ∑ J ∈ P, (#{z : BitString n | ¬ Shallow s (PartialAssignment.outside J z) f} : ℝ) =
@@ -614,18 +613,13 @@ private theorem card_filter_withFree_div_le_of_extensions {n ℓ ℓ' s G : ℕ}
       exact_mod_cast hsum_ext.symm
     rw [hR, ← sum_filter_add_sum_filter_not W B]
     refine add_le_add ?_ ?_
-    · calc ∑ ρ ∈ W.filter B, (#{ρ' ∈ ρ.extensions ℓ' | B' ρ'} : ℝ)
-          ≤ ∑ _ρ ∈ W.filter B, (E : ℝ) := sum_le_sum fun ρ hρ => by
-              rw [← hE_eq ρ (mem_filter.1 hρ).1]; exact_mod_cast card_filter_le _ _
-        _ = (#{ρ ∈ W | B ρ} : ℝ) * E := by rw [sum_const, nsmul_eq_mul]
-    · calc ∑ ρ ∈ W.filter (fun ρ => ¬ B ρ), (#{ρ' ∈ ρ.extensions ℓ' | B' ρ'} : ℝ)
-          ≤ ∑ _ρ ∈ W.filter (fun ρ => ¬ B ρ), ((E : ℝ) / (2 : ℝ) ^ ℓ') :=
-            sum_le_sum fun ρ hρ => by
-              rw [le_div_iff₀ (by positivity), mul_comm, ← hE_eq ρ (mem_filter.1 hρ).1]
-              exact_mod_cast hgood ρ (mem_filter.1 hρ).1 (mem_filter.1 hρ).2
-        _ = (#(W.filter fun ρ => ¬ B ρ) : ℝ) * (E / (2 : ℝ) ^ ℓ') := by rw [sum_const, nsmul_eq_mul]
-        _ ≤ (#W : ℝ) * (E / (2 : ℝ) ^ ℓ') :=
-            mul_le_mul_of_nonneg_right (by exact_mod_cast card_filter_le _ _) (by positivity)
+    · exact sum_le_card_mul fun ρ hρ => by
+        rw [← hE_eq ρ (mem_filter.1 hρ).1]
+        exact_mod_cast card_filter_le _ _
+    · refine (sum_le_card_mul fun ρ hρ => ?_).trans
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast card_filter_le _ _) (by positivity))
+      rw [le_div_iff₀ (by positivity), mul_comm, ← hE_eq ρ (mem_filter.1 hρ).1]
+      exact_mod_cast hgood ρ (mem_filter.1 hρ).1 (mem_filter.1 hρ).2
   have hBR : (#{ρ ∈ W | B ρ} : ℝ) ≤ (G : ℝ) / (2 : ℝ) ^ s * (#W : ℝ) := by
     rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity), mul_comm]; exact_mod_cast hB
   have htotR : (#W : ℝ) * E = (#W' : ℝ) * F := by exact_mod_cast htot

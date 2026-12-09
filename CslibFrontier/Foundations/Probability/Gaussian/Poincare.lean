@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -657,9 +658,8 @@ private theorem logSumExp_hasFDerivAt_and_bound {α ι : Type*} [Fintype ι]
   have hhi : f z - S.sup' hS (fun w => ⟪v w, z⟫) ≤ Real.log S.card / β := by
     set Fz := S.sup' hS (fun w => ⟪v w, z⟫)
     have hle : Z z ≤ (S.card : ℝ) * Real.exp (β * Fz) :=
-      calc Z z ≤ ∑ _w ∈ S, Real.exp (β * Fz) := sum_le_sum fun w hw =>
-            Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left (le_sup' (fun w => ⟪v w, z⟫) hw) hβ.le)
-        _ = (S.card : ℝ) * Real.exp (β * Fz) := by rw [sum_const, nsmul_eq_mul]
+      sum_le_card_mul fun w hw =>
+        Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left (le_sup' (fun w => ⟪v w, z⟫) hw) hβ.le)
     have h2 := Real.log_le_log (hZ_pos z) hle
     rw [Real.log_mul (Nat.cast_pos.2 hS.card_pos).ne' (Real.exp_pos _).ne', Real.log_exp] at h2
     have h3 := mul_le_mul_of_nonneg_left h2 (inv_pos.2 hβ).le
@@ -870,11 +870,10 @@ theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
                 hle_sum
           _ = ∑ w ∈ S, ∫ z, Real.exp (t * ⟪v w, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) :=
               integral_finsetSum S fun w _ => integrable_exp_mul_inner_stdGaussian (v w) t
-          _ ≤ ∑ _w ∈ S, Real.exp (R * t ^ 2 / 2) := sum_le_sum fun w hw => by
+          _ ≤ (S.card : ℝ) * Real.exp (R * t ^ 2 / 2) := sum_le_card_mul fun w hw => by
               rw [integral_exp_mul_inner_stdGaussian]
               exact Real.exp_le_exp.2 (div_le_div_of_nonneg_right
                 (mul_le_mul_of_nonneg_right (hv w hw) (sq_nonneg t)) zero_le_two)
-          _ = (S.card : ℝ) * Real.exp (R * t ^ 2 / 2) := by rw [sum_const, nsmul_eq_mul]
       have hlog := Real.log_le_log (Real.exp_pos _) (hj.trans hup)
       rw [Real.log_exp, Real.log_mul (Nat.cast_pos.2 hS.card_pos).ne' (Real.exp_pos _).ne',
         Real.log_exp] at hlog

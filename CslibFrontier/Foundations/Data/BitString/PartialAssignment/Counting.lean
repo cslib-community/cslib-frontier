@@ -12,6 +12,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.BitString.Agree
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -125,11 +126,9 @@ theorem card_filter_extensions_free_eq (ρ₀ : PartialAssignment ι) (ℓ : ℕ
 coordinates of `ρ₀` free. -/
 theorem card_extensions (ρ₀ : PartialAssignment ι) (ℓ : ℕ) :
     #(ρ₀.extensions ℓ) = (#ρ₀.free).choose ℓ * 2 ^ (#ρ₀.free - ℓ) := by
-  rw [card_eq_sum_card_fiberwise (f := free) (t := powersetCard ℓ ρ₀.free)
-    fun ρ hρ => mem_powersetCard.2
-      ⟨(mem_extensions.1 hρ).1.free_subset, (mem_extensions.1 hρ).2⟩]
-  rw [sum_congr rfl fun S hS => card_filter_extensions_free_eq ρ₀ ℓ hS,
-    sum_const, card_powersetCard, smul_eq_mul]
+  rw [card_eq_card_mul_of_mapsTo (f := free) (t := powersetCard ℓ ρ₀.free)
+    (fun ρ hρ => mem_powersetCard.2 ⟨(mem_extensions.1 hρ).1.free_subset, (mem_extensions.1 hρ).2⟩)
+    fun S hS => card_filter_extensions_free_eq ρ₀ ℓ hS, card_powersetCard]
 
 /-- A count of at most `#E(ℓ - s) (4 k) ^ s`, where `E(m)` are the extensions of `ρ` leaving `m`
 coordinates free, is at most a `2 ^ (-s)` fraction of `#E(ℓ)`, when `s ≤ ℓ` and `ℓ` is at most a

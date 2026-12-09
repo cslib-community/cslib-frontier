@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Polynomial.Roots
@@ -165,13 +166,10 @@ private lemma exists_sq_add_mul_eq (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) 
     obtain ⟨y, -, rfl⟩ := Finset.mem_image.1 hw
     exact Finset.mem_filter.2 ⟨Finset.mem_univ _, trace_eq_zero_of_eq ha hq y⟩
   -- every fibre of `φ` over its image has two elements
-  have hfib : ∀ w ∈ Finset.univ.image φ, (Finset.univ.filter fun y ↦ φ y = w).card = 2 := by
-    intro w hw
-    obtain ⟨y₀, -, rfl⟩ := Finset.mem_image.1 hw
-    exact card_filter_sq_add_mul_eq ha y₀
   have himg : 2 * (Finset.univ.image φ).card = Fintype.card F := by
-    rw [← Finset.card_univ, Finset.card_eq_sum_card_image φ Finset.univ,
-      Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul, mul_comm]
+    rw [mul_comm, ← Finset.card_univ]
+    exact (Finset.card_eq_card_mul_of_mapsTo (fun _ => Finset.mem_image_of_mem _) fun _ hw ↦
+      (Finset.mem_image.1 hw).elim fun y₀ hy ↦ hy.2 ▸ card_filter_sq_add_mul_eq ha y₀).symm
   -- the values of trace `0` are roots of a nonzero polynomial of degree `≤ q / 2`
   have hZ : 2 * Z.card ≤ Fintype.card F := by
     set P := frobeniusSum n (C (a⁻¹ ^ 2) * X)

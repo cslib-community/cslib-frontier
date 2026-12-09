@@ -13,10 +13,10 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Topology.Compactness.Compact
+import CslibFrontier.Foundations.Data.Finset.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Normed.Lp.ProdLp
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Prod
@@ -339,9 +339,8 @@ theorem shapleyValue_eq_permShapleyValue (G : CostSharingGame A) (i : A) :
         (G.cost (insert i (orderPredecessors σ i)) - G.cost (orderPredecessors σ i))) =
       ((Finset.univ.filter (fun σ : Fin (Fintype.card A) ≃ A =>
           orderPredecessors σ i = S)).card : ℝ) *
-        (G.cost (insert i S) - G.cost S) := by
-    rw [← nsmul_eq_mul, ← Finset.sum_const]
-    exact Finset.sum_congr rfl fun σ hσ => by rw [(Finset.mem_filter.1 hσ).2]
+        (G.cost (insert i S) - G.cost S) :=
+    Finset.sum_eq_card_mul fun σ hσ => by rw [(Finset.mem_filter.1 hσ).2]
   rw [hconst, card_filter_orderPredecessors_eq i (Finset.mem_powerset.1 hS)]
   simp only [shapleyWeight, div_eq_mul_inv, Nat.cast_mul]
   ring
@@ -545,8 +544,8 @@ theorem shapleyValue_isEfficient : IsEfficientValue (shapleyValue (A := A)) := b
     rw [Finset.sum_congr rfl fun k _ => hstep k,
       Fin.sum_univ_eq_sum_range (fun m => G.cost (pref (m + 1)) - G.cost (pref m)),
       Finset.sum_range_sub (fun m => G.cost (pref m)), hprefN, hpref0, G.cost_empty, sub_zero]
-  rw [Finset.sum_congr rfl fun σ _ => htelescope σ, Finset.sum_const, Finset.card_univ,
-    Fintype.card_equiv (Fintype.equivFin A).symm, Fintype.card_fin, nsmul_eq_mul]
+  rw [Finset.sum_eq_card_mul fun σ _ => htelescope σ, Finset.card_univ,
+    Fintype.card_equiv (Fintype.equivFin A).symm, Fintype.card_fin]
   rw [inv_mul_cancel_left₀ (by positivity)]
 
 /-- `shapleyValue` satisfies **Anonymity**. -/
@@ -650,14 +649,9 @@ private theorem value_unanimityGame_of_axioms {φ : CostSharingGame A → A → 
       simp only [unanimityGame, Finset.subset_univ T, ↓reduceIte]
     rw [huniv_cost] at htot
     have hsplit : (∑ j : A, φ (unanimityGame T hT w) j) = (T.card : ℝ) *
-        φ (unanimityGame T hT w) i := by
-      calc
-        (∑ j : A, φ (unanimityGame T hT w) j)
-          = ∑ j ∈ T, φ (unanimityGame T hT w) j :=
-            (Finset.sum_subset (Finset.subset_univ T) fun j _ hjT => hdum_out j hjT).symm
-        _ = ∑ _j ∈ T, φ (unanimityGame T hT w) i :=
-            Finset.sum_congr rfl fun j hj => hsym_in j hj i hiT
-        _ = (T.card : ℝ) * φ (unanimityGame T hT w) i := by rw [Finset.sum_const, nsmul_eq_mul]
+        φ (unanimityGame T hT w) i :=
+      (Finset.sum_subset (Finset.subset_univ T) fun j _ hjT => hdum_out j hjT).symm.trans
+        (Finset.sum_eq_card_mul fun j hj => hsym_in j hj i hiT)
     rw [hsplit] at htot
     have hcard_pos : (0 : ℝ) < T.card := by exact_mod_cast Finset.card_pos.2 hT
     exact eq_div_of_mul_eq hcard_pos.ne' (by linarith)
