@@ -187,12 +187,6 @@ private theorem bfsInnerStep_realizes :
     have hsq := splitCount_sq n
     wram_omega
 
-theorem clientResult_bfsInnerStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
-  unfold bfsInnerStep ResidualBfs.visitNeighbor
-  rw [clientResult_bind_read, clientResult_bind]
-  split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
-
 /-- Middle BFS frontier scan checking node `u` at distance `layer`. -/
 @[expose] def bfsMidStep (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
   ResidualBfs.visitVertex (fun c => splitCount c.1) (fun c i => distBase c.1 + i) bfsInnerStep d
@@ -216,14 +210,8 @@ private theorem bfsMidStep_realizes :
     (fun rem (v : ℕ) _ => v + rem = splitCount d.1.1.1) ?_ (Nat.zero_add _)
   intro rem v t hsum
   refine ⟨⟨hw, hl, hu, by wram_omega⟩, ?_⟩
-  rw [clientResult_bfsInnerStep]
+  rw [bfsInnerStep, ResidualBfs.clientResult_visitNeighbor]
   wram_omega
-
-theorem clientResult_bfsMidStep (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
-  unfold bfsMidStep ResidualBfs.visitVertex
-  rw [clientResult_bind_read]
-  split_ifs <;> simp only [clientResult_bind, clientResult_pure]
 
 /-- Outer BFS layer step advancing from `layer` to `layer + 1`. -/
 @[expose] def bfsLayerStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
@@ -243,7 +231,7 @@ private theorem bfsLayerStep_realizes :
     (fun rem (u : ℕ) _ => u + rem = splitCount d.1.1) ?_ (Nat.zero_add _)
   intro rem u t hsum
   refine ⟨⟨hw, hl, by wram_omega⟩, ?_⟩
-  rw [clientResult_bfsMidStep]
+  rw [bfsMidStep, ResidualBfs.clientResult_visitVertex]
   wram_omega
 
 /-- Layered residual-graph BFS computing shortest distances and parents from source `0`. -/
@@ -270,36 +258,11 @@ private theorem bfsProg_realizes :
 
 theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
     (ha : a < distBase d.1 ∨ parBase d.1 + splitCount d.1 ≤ a) :
-    PreservesAt a (bfsProg d) := by
-  have h1 : a < distBase d.1 ∨ distBase d.1 + splitCount d.1 ≤ a := by wram_omega
-  unfold bfsProg ResidualBfs.search
-  dsimp only
-  refine preservesAt_bind (preservesAt_fillConstProg h1) fun _ => ?_
-  refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => ?_
-  refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => ?_
-  refine preservesAt_bind (preservesAt_iterate_nat fun layer _ => ⟨?_, fun s => ?_⟩)
-    fun _ => preservesAt_pure _ _
-  · unfold bfsLayerStep ResidualBfs.visitLayer
-    refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
-    refine preservesAt_bind (preservesAt_iterate_nat fun u _ => ⟨?_, fun s => ?_⟩)
-      fun _ => preservesAt_pure _ _
-    · unfold bfsMidStep ResidualBfs.visitVertex
-      refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
-      refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
-      refine preservesAt_bind (preservesAt_iterate_nat fun v hv => ⟨?_, fun s => ?_⟩)
-        fun _ => preservesAt_pure _ _
-      · unfold bfsInnerStep ResidualBfs.visitNeighbor
-        dsimp only at *
-        refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
-        refine preservesAt_bind (preservesAt_readResCap a _) fun _ => ?_
-        refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
-        refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => ?_
-        refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ =>
-          preservesAt_pure _ _
-      · exact clientResult_bfsInnerStep _ s
-    · exact clientResult_bfsMidStep _ s
-  · unfold bfsLayerStep ResidualBfs.visitLayer
-    simp only [client_simps]
+    PreservesAt a (bfsProg d) :=
+  ResidualBfs.preservesAt_search (fun c : ℕ × ℕ => splitCount c.1)
+    (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) readResCap
+    (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
+    fun _ _ _ _ => preservesAt_readResCap a _
 
 /-- Walk one parent edge back from `cur` and push one unit of flow. -/
 @[expose] def pushUnitStep (d : ℕ × ℕ) : Memory.Prog ℕ := do

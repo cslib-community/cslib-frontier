@@ -107,8 +107,8 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
   have hu : u < c.n := by omega
   have hl' : layer + 1 ≠ c.n := by omega
   have hstep_rel := bfsMidStep_rel c layer u t'
-  have hres : (Memory.spec 0).clientResult t' (bfsMidStep ((c, layer), u)) = u + 1 := by
-    exact clientResult_bfsMidStep _ _
+  have hres : (Memory.spec 0).clientResult t' (bfsMidStep ((c, layer), u)) = u + 1 :=
+    ResidualBfs.clientResult_visitVertex ..
   rw [hres]
   refine ⟨⟨by omega, hrel.trans hstep_rel⟩, ?_⟩
   set t'' := (Memory.spec 0).clientState t' (bfsMidStep ((c, layer), u))
@@ -253,37 +253,12 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
     (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (bfsProg d)) := by
   obtain ⟨c, src⟩ := d
   dsimp only at hc hs ht
-  obtain ⟨hlay, hws, hwb⟩ := hc
-  unfold bfsProg ResidualBfs.search
-  dsimp only
-  refine validHistory_bind_inv ht (validHistory_fillConstProg (base := distAddr c 0) (val := c.n)
-    (count := c.n) ht.1 (by have := ht.2; ek_omega) (hws.of_le (by ek_omega))) fun _ t1 ht1 => ?_
-  refine validHistory_bind_inv ht1 (validHistory_write (by have := ht1.2; ek_omega) (fits_zero w))
-    fun _ t2 ht2 => ?_
-  refine validHistory_bind_inv ht2
-    (validHistory_write (by have := ht2.2; ek_omega) (hws.of_le (by ek_omega)))
-    fun _ t3 ht3 => ?_
-  refine validHistory_iterate_nat_bind ht3 (fun layer hlayer t' ht' => ⟨?_, ?_⟩)
-    fun _ _ _ => validHistory_pure _ _ _
-  · unfold bfsLayerStep ResidualBfs.visitLayer
-    refine validHistory_read_bind (by have := ht'.2; ek_omega) ?_
-    refine validHistory_iterate_nat_bind ht' (fun u hu t'' ht'' => ⟨?_, ?_⟩)
-      fun _ _ _ => validHistory_pure _ _ _
-    · unfold bfsMidStep ResidualBfs.visitVertex
-      refine validHistory_read_bind (by have := ht''.2; ek_omega) ?_
-      refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-      refine validHistory_iterate_nat_bind ht'' (fun v hv t3 ht3 => ⟨?_, ?_⟩)
-        fun _ _ _ => validHistory_pure _ _ _
-      · unfold bfsInnerStep ResidualBfs.visitNeighbor
-        have hrc := validHistory_readResCap (d := ((c, u), v)) ht3 hlay hu hv
-        valid_prog [hrc]
-        all_goals first
-          | (have := ht3.2; ek_omega)
-          | exact hws.of_le (by ek_omega)
-      · exact clientResult_bfsInnerStep _ _
-    · exact clientResult_bfsMidStep _ _
-  · unfold bfsLayerStep ResidualBfs.visitLayer
-    simp only [client_simps]
+  obtain ⟨hlay, hws, _⟩ := hc
+  exact ResidualBfs.validHistory_search Ctx.n distAddr predAddr readResCap ht hs
+    (hws.of_le (by ek_omega)) ht.1 (by have := ht.2; ek_omega)
+    (fun _ _ => by have := ht.2; ek_omega)
+    (fun _ _ => by have := ht.2; ek_omega)
+    (fun _ hu _ hv _ ht' => validHistory_readResCap ht' hlay hu hv)
 
 private theorem validHistory_bnStep {w : ℕ} {d : Ctx × (ℕ × ℕ)} {t : Memory.State}
     (hlay : d.1.matBase + d.1.n * d.1.n ≤ d.1.scratchBase) (hn : 0 < d.1.n) (ht : EkReady w d.1 t) :

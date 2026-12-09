@@ -13,7 +13,6 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Certified SWAR B+-Tree Lazy Leaf Deletion (`btreeDeleteLayoutProg`, `btreeDeleteGenProg`)
@@ -97,50 +96,36 @@ private theorem btreeDelete_hit_nd_lt {r : BTreeSliceRef} {B : BTreePoolBounds} 
   · rw [hv.hwVals]
     exact hdel_lt hvw_cnt
 
-private theorem btreeDeleteLayout_hit_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w q leafIdx rank : ℕ} {sl : BTreeSlice} {s : Memory.State}
+private theorem btreeDeleteLayout_core {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
+    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (hmc : memoryCost (btreeLocateHitLayoutProg (r, q)) s ≤ 262)
-    (hrw : Memory.RWConfined (r.ownedSet B) ∅ s (btreeLocateHitLayoutProg (r, q)))
-    (hst : (Memory.spec 0).clientState s (btreeLocateHitLayoutProg (r, q)) = s)
-    (hleaf_lt : leafIdx < sl.alloc)
-    (hres1 : (Memory.spec 0).clientResult s (btreeLocateHitLayoutProg (r, q)) =
-      (1, ((leafIdx, rank), sl.nodes leafIdx))) :
-    let nd := sl.nodes leafIdx
-    let nd' : BTreeNode := ⟨mkNodeMeta true (metaCount nd.metaWord - 1),
-      wordDeleteAt (r.fpBits + 2) rank nd.keysWord,
-      wordDeleteAt r.wValLane rank nd.valsWord⟩
-    Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s (btreeDeleteLayoutProg (r, q)) ∧
-    (Memory.spec 0).clientState s (btreeDeleteLayoutProg (r, q)) =
-      (Memory.spec 0).clientState s (writeBTreeNodeLayoutProg ((r, leafIdx), nd')) ∧
-    memoryCost (btreeDeleteLayoutProg (r, q)) s ≤ 274 := by
-  set nd := sl.nodes leafIdx
-  set cnt := metaCount nd.metaWord
-  have hcnt_div : nd.metaWord / 2 = cnt := rfl
-  let nd' : BTreeNode := ⟨mkNodeMeta true (cnt - 1),
-    wordDeleteAt (r.fpBits + 2) rank nd.keysWord,
-    wordDeleteAt r.wValLane rank nd.valsWord⟩
-  have hrw_w := rwConfined_writeBTreeNodeLayout (nd := nd') (s := s) hv.w_pos
-    (hleaf_lt.trans_le hrep.1) hv.hnodeRange
-  refine ⟨?_, ?_, ?_⟩
-  · unfold btreeDeleteLayoutProg
-    refine Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _)) ?_
-    rw [hst, hres1]
-    simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte, hcnt_div]
-    refine Memory.RWConfined.bind_same (rwConfined_wordDeleteAtGenProg _ _ _ _) ?_
-    rw [clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg]
-    refine Memory.RWConfined.bind_same (rwConfined_wordDeleteAtGenProg _ _ _ _) ?_
-    rw [clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg]
-    exact hrw_w.mono Set.subset_union_right Set.Subset.rfl
-  · unfold btreeDeleteLayoutProg
-    rw [clientState_bind, hst, hres1]
-    simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte, hcnt_div]
-    rw [clientState_bind, clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg,
-      clientState_bind, clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg]
+    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf) (hq : q < 2 ^ r.fpBits) :
+    let prog := btreeDeleteLayoutProg (r, q)
+    let s' := (Memory.spec 0).clientState s prog
+    let sl' := btreeDelete r.fpBits r.wValLane r.tMin sl q
+    s'.frontier = s.frontier ∧
+    memoryCost prog s ≤ 274 ∧
+    Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s prog ∧
+    r.MemRep B.nSlice sl' s'.mem ∧
+    r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
+    (∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a) ∧
+    (Memory.WellFormed w s → r.inFrontier B s.frontier →
+      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
+      Memory.WellFormed w s') := by
+  obtain ⟨hst, hmc, hrw, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
+  unfold btreeDeleteLayoutProg
+  refine btreeLocateOptWrite_spec hv hrep hst hmc hrw ?_
+  rcases hres with ⟨hres0, _, hdel0, _⟩ |
+      ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, _, _, hkw_cnt, hvw_cnt, _, hdel1, _⟩
+  · exact Or.inl ⟨by rw [hres0]; simp only [pure_bind, ↓reduceIte], hdel0⟩
+  · obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := btreeDelete_hit_nd_lt hv hrc hcnt_le hkw_cnt hvw_cnt
+    refine Or.inr ⟨leafIdx, ⟨mkNodeMeta true (metaCount (sl.nodes leafIdx).metaWord - 1),
+      wordDeleteAt (r.fpBits + 2) rank (sl.nodes leafIdx).keysWord,
+      wordDeleteAt r.wValLane rank (sl.nodes leafIdx).valsWord⟩, ?_,
+      hleaf_lt, hm'_lt, hk'_lt, hv'_lt, hdel1⟩
+    rw [hres1]
+    simp only [wordDeleteAtGenProg, pure_bind, Nat.one_ne_zero, ↓reduceIte, Nat.one_shiftLeft]
     rfl
-  · prog_cost [btreeDeleteLayoutProg, hst, hres1, Nat.one_ne_zero, hcnt_div,
-      clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg,
-      memoryCost_wordDeleteAtGenProg, memoryCost_writeBTreeNodeLayout]
 
 theorem btreeDeleteLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
@@ -155,86 +140,8 @@ theorem btreeDeleteLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
     r.MemRep B.nSlice sl' s'.mem ∧
     r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
     ∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a := by
-  obtain ⟨hst, hmc, hrw, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
-  rcases hres with ⟨hres0, _, hdel0, _⟩ |
-      ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, _, _, hkw_cnt, hvw_cnt, _, hdel1, _⟩
-  · have hrw' : Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s
-        (btreeDeleteLayoutProg (r, q)) := by
-      unfold btreeDeleteLayoutProg
-      refine Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _)) ?_
-      rw [hst, hres0]
-      exact Memory.RWConfined.pure _
-    have hs'_eq : (Memory.spec 0).clientState s (btreeDeleteLayoutProg (r, q)) = s := by
-      unfold btreeDeleteLayoutProg
-      rw [clientState_bind, hst, hres0]
-      rfl
-    have hmc' : memoryCost (btreeDeleteLayoutProg (r, q)) s ≤ 274 := by
-      prog_cost [btreeDeleteLayoutProg, hst, hres0]
-    refine ⟨by rw [hs'_eq], hmc', hrw', ?_, ?_, fun _ _ => by rw [hs'_eq]⟩
-    · rw [hs'_eq, hdel0]
-      exact hrep
-    · rw [hs'_eq]
-      exact BTreeSliceRef.NodeEntryFrame.refl r B sl.alloc s.mem
-  · obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := btreeDelete_hit_nd_lt hv hrc hcnt_le hkw_cnt hvw_cnt
-    obtain ⟨hfr, hrep', hnef, hout⟩ :=
-      writeBTreeNodeLayout_inPlace_memRep hv hrep hleaf_lt hm'_lt hk'_lt hv'_lt (s := s)
-    obtain ⟨hrw', h_cs, h_mc⟩ :=
-      btreeDeleteLayout_hit_eval hv hrep hmc hrw hst hleaf_lt hres1
-    refine ⟨?_, h_mc, hrw', ?_, ?_, ?_⟩
-    · rw [h_cs]
-      exact hfr
-    · rw [h_cs, hdel1]
-      exact hrep'
-    · rw [h_cs]
-      exact hnef
-    · intro a ha
-      rw [h_cs]
-      exact hout a ha
-
-private theorem btreeDeleteLayout_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w q : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hrep : r.MemRep B.nSlice sl s.mem)
-    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf) (hq : q < 2 ^ r.fpBits) :
-    let prog := btreeDeleteLayoutProg (r, q)
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨hst, _, hrw_loc, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
-  have hvh_loc := Memory.rwConfined_readOnly_validHistory (w := w) hrw_loc
-    (hv.ownedSet_lt_frontier hfr)
-  unfold btreeDeleteLayoutProg
-  rcases hres with ⟨hres0, _⟩ |
-      ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, _, _, hkw_cnt, hvw_cnt, _⟩
-  · refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh_loc, ?_⟩, ?_⟩
-    · rw [hst, hres0]
-      exact trivial
-    · rw [clientState_bind, hst, hres0]
-      exact hwf
-  · set nd := sl.nodes leafIdx
-    have hcnt_div : nd.metaWord / 2 = metaCount nd.metaWord := rfl
-    let nd' : BTreeNode := ⟨mkNodeMeta true (metaCount nd.metaWord - 1),
-      wordDeleteAt (r.fpBits + 2) rank nd.keysWord,
-      wordDeleteAt r.wValLane rank nd.valsWord⟩
-    obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := btreeDelete_hit_nd_lt hv hrc hcnt_le hkw_cnt hvw_cnt
-    obtain ⟨_, _, hvh_w, hwf_w, _, _, _⟩ :=
-      writeBTreeNodeLayoutProg_spec hv hwf hfr (hleaf_lt.trans_le hrep.1) hm'_lt hk'_lt hv'_lt
-        (s := s)
-    refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh_loc, ?_⟩, ?_⟩
-    · rw [hst, hres1]
-      simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte, hcnt_div]
-      rw [validHistory_bind']
-      refine ⟨Memory.rwConfined_readOnly_validHistory
-        (rwConfined_wordDeleteAtGenProg (r.ownedSet B) ∅ s _) (hv.ownedSet_lt_frontier hfr), ?_⟩
-      rw [clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg, validHistory_bind']
-      refine ⟨Memory.rwConfined_readOnly_validHistory
-        (rwConfined_wordDeleteAtGenProg (r.ownedSet B) ∅ s _) (hv.ownedSet_lt_frontier hfr), ?_⟩
-      rw [clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg]
-      simpa [mkNodeMeta, nd'] using hvh_w
-    · rw [clientState_bind, hst, hres1]
-      simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte, hcnt_div]
-      rw [clientState_bind, clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg,
-        clientState_bind, clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg]
-      simpa [mkNodeMeta, nd'] using hwf_w
+  obtain ⟨hfr, hmc, hrw, hrep', hnef, hout, _⟩ := btreeDeleteLayout_core hv hrep hvalid hq (s := s)
+  exact ⟨hfr, hmc, hrw, hrep', hnef, hout⟩
 
 theorem framedTriple_btreeDeleteLayout {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
@@ -246,8 +153,8 @@ theorem framedTriple_btreeDeleteLayout {r : BTreeSliceRef} {B : BTreePoolBounds}
         r.MemRep B.nSlice (btreeDelete r.fpBits r.wValLane r.tMin sl q) t.mem ∧
         r.NodeEntryFrame B sl.alloc s.mem t.mem ∧
         Memory.WellFormed w t := by
-  obtain ⟨_, hmc, hrw, hrep', hnef, _⟩ := btreeDeleteLayoutProg_spec hv hrep hvalid hq (s := s)
-  obtain ⟨hvh, hwf'⟩ := btreeDeleteLayout_validHistory hv hwf hfr hrep hvalid hq
+  obtain ⟨_, hmc, hrw, hrep', hnef, _, hvhwf⟩ := btreeDeleteLayout_core hv hrep hvalid hq (s := s)
+  obtain ⟨hvh, hwf'⟩ := hvhwf hwf hfr
   exact framedTriple_iff_realization.mpr ⟨hvh, hmc, hrw.modifies, hrep', hnef, hwf'⟩
 
 theorem realizesBounded_btreeDeleteLayout :
@@ -335,14 +242,13 @@ theorem btreeDeleteGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
   have hth := henv.2.2.2.1
   let r := whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx
   obtain ⟨hr_val, hr_rep, hr_sl, hq', hend⟩ := whpBTreeSlice_gen_setup henv hsIdx hins hv hrep hq
-  obtain ⟨hfr, hmc, _, hrep', hnef, hout⟩ :=
-    btreeDeleteLayoutProg_spec hr_val hr_rep hr_sl hq' (s := s)
+  obtain ⟨hfr, hmc, _, hrep', hnef, hout, hvhwf⟩ :=
+    btreeDeleteLayout_core hr_val hr_rep hr_sl hq' (s := s)
   have hhef := whp_nodeOut_hdrFrame henv hsIdx hout
   unfold btreeDeleteGenProg
   dsimp only
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
-  refine ⟨hfr, hmc, fun ⟨hwf, hf⟩ => (btreeDeleteLayout_validHistory hr_val hwf
-    (hend.trans hf) hr_rep hr_sl hq').1, ?_,
+  refine ⟨hfr, hmc, fun ⟨hwf, hf⟩ => (hvhwf hwf (hend.trans hf)).1, ?_,
     fun _ hsIdx' hne _ hr₂ => whp_other_slice_memRep henv hsIdx' hne hr_rep.1 hhef hnef hr₂,
     fun _ ha => hout _ (whp_nodeOwned_outside hth ha)⟩
   refine (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)

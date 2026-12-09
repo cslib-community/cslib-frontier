@@ -961,4 +961,77 @@ theorem exec_shrink {w L_peak fr fr' : ℕ} {x : RData rResize}
     have h12 : mReg c ≠ mOne := mReg_ne fun h => by subst h; omega
     update_simp [shrinkPost]
 
+/-- Post-parameter-setup machine state passed from `migrateSetupParamsCode` into
+`migrateSetupShiftCode`. -/
+structure MigrateParamsState (U V w N_old n n_init base : ℕ)
+    (θ_old : QuotHashSeed U N_old) (s_abs : Dictionary.State U)
+    (x s : RData rResize) : Prop where
+  bounded : s.Bounded w
+  frontier_eq : s.frontier = x.frontier
+  abi : abiPreserved x s
+  below_eq : ∀ addr < base, s.mem addr = x.mem addr
+  split : CompactedSplitRep base (base + offCompItems U w N_old) U V w N_old n n_init θ_old
+    s_abs ⟨s.mem, s.frontier⟩
+  reg_base : s.regs mBase = base
+  reg_cnt : s.regs mCnt = n
+  reg_nNew : s.regs mNNew = targetCap U n
+  reg_newMeta : s.regs mNewMeta = base + offCompItems U w N_old
+  reg_iwOld : s.regs mIwOld = compactedItemWords U V w N_old n
+  reg_iwNew : s.regs mIwNew = compactedItemWords U V w (targetCap U n) n
+  reg_arena : s.regs mArena =
+    base + offCompItems U w N_old + offCompItems U w (targetCap U n)
+  reg_peakFront : s.regs mPeakFront = base + migratePeakWords U V w N_old n
+  reg_k : s.regs mK = (base + migratePeakWords U V w N_old n) - x.frontier
+  reg_oldItemDst : s.regs mOldItemDst =
+    (base + offCompItems U w N_old + offCompItems U w (targetCap U n)) +
+      (migrateArenaWords U V w N_old (targetCap U n) n - compactedItemWords U V w N_old n)
+  reg_oldHp : ∀ i : Fin 19, s.regs (mOldHp i) =
+    mkHashParams w (epochQBits U N_old) (epochHashB N_old) (totalMicroBits N_old) 3 i
+  reg_oldCp : ∀ i : Fin 36, s.regs (mOldCp i) = mkCompParams U V w N_old i
+  reg_newHp : ∀ i : Fin 19, s.regs (mNewHp i) =
+    mkHashParams w (epochQBits U (targetCap U n)) (epochHashB (targetCap U n))
+      (totalMicroBits (targetCap U n)) 3 i
+  reg_newCp : ∀ i : Fin 36, s.regs (mNewCp i) = mkCompParams U V w (targetCap U n) i
+
+/-- Post-shift migration machine state produced by `migrateSetupShiftCode` and consumed by
+`migrateFinishCode` after resampling the new hash seed. -/
+structure MigrateSetupState (U V w N_old n base : ℕ)
+    (θ_old : QuotHashSeed U N_old) (s_abs : Dictionary.State U)
+    (x y : RData rResize) : Prop where
+  bounded : y.Bounded w
+  frontier_eq : y.frontier = base + migratePeakWords U V w N_old n
+  abi : abiPreserved x y
+  below_eq : ∀ addr < base, y.mem addr = x.mem addr
+  root_hdr : RootHeaderValid U V w (targetCap U n) n n (base + offCompItems U w N_old) y.mem
+  params_stored : EpochParamsStored U V w (targetCap U n) (base + offCompItems U w N_old) y.mem
+  rep_old : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
+    (totalMicroBits N_old) 3 θ_old y.mem
+  coupled_old : ∃ s_fix_old : Memory.State,
+    DictStateInv U V (ghostW w) N_old 0 θ_old s_abs s_fix_old ∧
+    totalSlots N_old (compGmAt base U w N_old y.mem) = n ∧
+    FixedCoupled base
+      ((base + offCompItems U w N_old + offCompItems U w (targetCap U n)) +
+        (migrateArenaWords U V w N_old (targetCap U n) n - compactedItemWords U V w N_old n))
+      U V w N_old s_fix_old ⟨y.mem, y.frontier⟩
+  reg_base : y.regs mBase = base
+  reg_cnt : y.regs mCnt = n
+  reg_fr : y.regs mFr = base + migratePeakWords U V w N_old n
+  reg_newMeta : y.regs mNewMeta = base + offCompItems U w N_old
+  reg_offNew : y.regs mOffNew = offCompItems U w (targetCap U n)
+  reg_iwNew : y.regs mIwNew = compactedItemWords U V w (targetCap U n) n
+  reg_arena : y.regs mArena =
+    base + offCompItems U w N_old + offCompItems U w (targetCap U n)
+  reg_peakFront : y.regs mPeakFront = base + migratePeakWords U V w N_old n
+  reg_oldItemDst : y.regs mOldItemDst =
+    (base + offCompItems U w N_old + offCompItems U w (targetCap U n)) +
+      (migrateArenaWords U V w N_old (targetCap U n) n - compactedItemWords U V w N_old n)
+  reg_hashBase : y.regs mHashBase = base + offCompItems U w N_old + epochHdrWords
+  reg_oldHp : ∀ i : Fin 19, y.regs (mOldHp i) =
+    mkHashParams w (epochQBits U N_old) (epochHashB N_old) (totalMicroBits N_old) 3 i
+  reg_oldCp : ∀ i : Fin 36, y.regs (mOldCp i) = mkCompParams U V w N_old i
+  reg_newHp : ∀ i : Fin 19, y.regs (mNewHp i) =
+    mkHashParams w (epochQBits U (targetCap U n)) (epochHashB (targetCap U n))
+      (totalMicroBits (targetCap U n)) 3 i
+  reg_newCp : ∀ i : Fin 36, y.regs (mNewCp i) = mkCompParams U V w (targetCap U n) i
+
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

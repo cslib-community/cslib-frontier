@@ -84,32 +84,48 @@ public theorem frame_le_frames {n k : ℕ} (hk : k < n) :
     k * (4 * n + 1) + (4 * n + 1) ≤ n * (4 * n + 1) := by
   simpa [Nat.succ_mul] using Nat.mul_le_mul_right (4 * n + 1) hk
 
+/-- Reading an initial memory holding `hdr ++ (flattenBoolMatrix n adj ++ rest)` at entry `(u, v)`
+returns the encoded adjacency bit `if adj u v then 1 else 0`. -/
+public theorem init_mem_hdr_flattenBool_append (hdr rest : List ℕ) {n : ℕ}
+    (adj : Fin n → Fin n → Bool) (u v : Fin n) :
+    (Memory.State.init (hdr ++ (flattenBoolMatrix n adj ++ rest))).mem
+      (hdr.length + 1 + (u.val * n + v.val)) = if adj u v then 1 else 0 := by
+  rw [show hdr.length + 1 + (u.val * n + v.val) = (hdr.length + (u.val * n + v.val)) + 1 by omega]
+  change (Data.init (r := 0) (hdr ++ (flattenBoolMatrix n adj ++ rest))).mem
+    ((hdr.length + (u.val * n + v.val)) + 1) = _
+  rw [Data.init_mem_succ, List.getD_eq_getElem?_getD,
+    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  have hlt : u.val * n + v.val < (flattenBoolMatrix n adj).length := by
+    rw [length_flattenBoolMatrix]
+    exact List.mul_add_lt_sq u.isLt v.isLt
+  rw [List.getElem?_append_left hlt, ← List.getD_eq_getElem?_getD]
+  exact getD_flattenBoolMatrix n adj u v
+
+/-- Reading an initial memory holding `hdr ++ (flattenBoolMatrix n adj ++ flattenSignedMatrix n wt)`
+at entry `(u, v)` of the weight block returns `Signed.encode (wt u v)`. -/
+public theorem init_mem_hdr_flattenBool_append_flattenSigned (hdr : List ℕ) {n : ℕ}
+    (adj : Fin n → Fin n → Bool) (wt : Fin n → Fin n → ℤ) (u v : Fin n) :
+    (Memory.State.init (hdr ++ (flattenBoolMatrix n adj ++ flattenSignedMatrix n wt))).mem
+      (hdr.length + 1 + n * n + (u.val * n + v.val)) = Signed.encode (wt u v) := by
+  rw [show hdr.length + 1 + n * n + (u.val * n + v.val) =
+    (hdr.length + (n * n + (u.val * n + v.val))) + 1 by omega]
+  change (Data.init (r := 0) (hdr ++ (flattenBoolMatrix n adj ++ flattenSignedMatrix n wt))).mem
+    ((hdr.length + (n * n + (u.val * n + v.val))) + 1) = _
+  rw [Data.init_mem_succ, List.getD_eq_getElem?_getD,
+    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  have hlen1 : (flattenBoolMatrix n adj).length = n * n := length_flattenBoolMatrix n adj
+  rw [List.getElem?_append_right (by rw [hlen1]; omega), hlen1, Nat.add_sub_cancel_left,
+    ← List.getD_eq_getElem?_getD]
+  exact getD_flattenSignedMatrix n wt u v
+
 public theorem init_mem_encode_arb_adj (I : ArborescenceInput) (u v : Fin I.n) :
-    (Memory.State.init I.encode).mem (3 + (u.val * I.n + v.val)) = if I.adj u v then 1 else 0 := by
-  rw [show 3 + (u.val * I.n + v.val) = ((u.val * I.n + v.val) + 2) + 1 by omega]
-  change (Data.init (r := 0) I.encode).mem (((u.val * I.n + v.val) + 2) + 1) = _
-  rw [Data.init_mem_succ]
-  dsimp only [ArborescenceInput.encode]
-  rw [List.getD_cons_succ, List.getD_cons_succ]
-  have hlt : u.val * I.n + v.val < (flattenBoolMatrix I.n I.adj).length := by
-    rw [length_flattenBoolMatrix]; exact List.mul_add_lt_sq u.isLt v.isLt
-  rw [List.getD_eq_getElem?_getD, List.getElem?_append_left hlt, ← List.getD_eq_getElem?_getD]
-  exact getD_flattenBoolMatrix I.n I.adj u v
+    (Memory.State.init I.encode).mem (3 + (u.val * I.n + v.val)) = if I.adj u v then 1 else 0 :=
+  init_mem_hdr_flattenBool_append [I.n, I.root.val] (flattenSignedMatrix I.n I.cost) I.adj u v
 
 public theorem init_mem_encode_arb_cost (I : ArborescenceInput) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (3 + I.n * I.n + (u.val * I.n + v.val)) =
-      Signed.encode (I.cost u v) := by
-  rw [show 3 + I.n * I.n + (u.val * I.n + v.val) =
-    ((I.n * I.n + (u.val * I.n + v.val)) + 2) + 1 by omega]
-  change (Data.init (r := 0) I.encode).mem (((I.n * I.n + (u.val * I.n + v.val)) + 2) + 1) = _
-  rw [Data.init_mem_succ]
-  dsimp only [ArborescenceInput.encode]
-  rw [List.getD_cons_succ, List.getD_cons_succ]
-  have hlen1 : (flattenBoolMatrix I.n I.adj).length = I.n * I.n :=
-    length_flattenBoolMatrix I.n I.adj
-  rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by rw [hlen1]; omega)]
-  simp only [hlen1, Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD]
-  exact getD_flattenSignedMatrix I.n I.cost u v
+      Signed.encode (I.cost u v) :=
+  init_mem_hdr_flattenBool_append_flattenSigned [I.n, I.root.val] I.adj I.cost u v
 
 public theorem fits_mem_flatten_adj_signed {w n m M₀ : ℕ}
     (adj : Fin n → Fin n → Bool) (wt : Fin n → Fin n → ℤ)

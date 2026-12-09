@@ -60,71 +60,22 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     (hn : 1 ≤ n) (hev : EpochValid U n N_old)
     (hfr : x.frontier = base + compactedEpochWords U V w N_old n)
     (hfit_peak : Fits w (base + migratePeakWords U V w N_old n))
-    (hs₈b : s₈.Bounded w) (hs₈f : s₈.frontier = x.frontier)
-    (habi₈ : abiPreserved x s₈)
-    (hbelow₈ : ∀ addr < base, s₈.mem addr = x.mem addr)
-    (hsplit₈ : CompactedSplitRep base (base + offCompItems U w N_old) U V w N_old n n_init θ_old
-      s_abs ⟨s₈.mem, s₈.frontier⟩)
-    (hs₈_base : s₈.regs mBase = base)
-    (hs₈_cnt : s₈.regs mCnt = n)
-    (hs₈_nn : s₈.regs mNNew = targetCap U n)
-    (hs₈_nm : s₈.regs mNewMeta = base + offCompItems U w N_old)
-    (hs₈_off : s₈.regs mOffNew = offCompItems U w (targetCap U n))
-    (hs₈_iwo : s₈.regs mIwOld = compactedItemWords U V w N_old n)
-    (hs₈_iwn : s₈.regs mIwNew = compactedItemWords U V w (targetCap U n) n)
-    (hs₈_ar : s₈.regs mArena = base + offCompItems U w N_old + offCompItems U w (targetCap U n))
-    (hs₈_pf : s₈.regs mPeakFront = base + migratePeakWords U V w N_old n)
-    (hs₈_k : s₈.regs mK = (base + migratePeakWords U V w N_old n) - x.frontier)
-    (hs₈_oid : s₈.regs mOldItemDst =
-      (base + offCompItems U w N_old + offCompItems U w (targetCap U n)) +
-        (migrateArenaWords U V w N_old (targetCap U n) n - compactedItemWords U V w N_old n))
-    (hs₈_ohp : ∀ i : Fin 19, s₈.regs (mOldHp i) =
-      mkHashParams w (epochQBits U N_old) (epochHashB N_old) (totalMicroBits N_old) 3 i)
-    (hs₈_ocp : ∀ i : Fin 36, s₈.regs (mOldCp i) = mkCompParams U V w N_old i)
-    (hs₈_nhp : ∀ i : Fin 19, s₈.regs (mNewHp i) =
-      mkHashParams w (epochQBits U (targetCap U n)) (epochHashB (targetCap U n))
-        (totalMicroBits (targetCap U n)) 3 i)
-    (hs₈_ncp : ∀ i : Fin 36, s₈.regs (mNewCp i) = mkCompParams U V w (targetCap U n) i) :
-    let N_new := targetCap U n
-    let newMeta := base + offCompItems U w N_old
-    let offNew := offCompItems U w N_new
-    let iwOld := compactedItemWords U V w N_old n
-    let iwNew := compactedItemWords U V w N_new n
-    let arenaW := migrateArenaWords U V w N_old N_new n
-    let arenaB := newMeta + offNew
-    let peakF := base + migratePeakWords U V w N_old n
+    (hs₈ : MigrateParamsState U V w N_old n n_init base θ_old s_abs x s₈) :
     ∃ (y : RData rResize) (steps_s : ℕ),
-      RDemonicExec w peakF migrateSetupShiftCode s₈ steps_s (· = y) ∧
+      RDemonicExec w (base + migratePeakWords U V w N_old n) migrateSetupShiftCode s₈ steps_s
+        (· = y) ∧
       steps_s ≤ (132 * migFactor + 12050) * n ∧
-      y.Bounded w ∧
-      y.frontier = peakF ∧
-      abiPreserved x y ∧
-      (∀ addr < base, y.mem addr = x.mem addr) ∧
-      RootHeaderValid U V w N_new n n newMeta y.mem ∧
-      EpochParamsStored U V w N_new newMeta y.mem ∧
-      ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
-        (totalMicroBits N_old) 3 θ_old y.mem ∧
-      (∃ s_fix_old : Memory.State,
-        DictStateInv U V (ghostW w) N_old 0 θ_old s_abs s_fix_old ∧
-        totalSlots N_old (compGmAt base U w N_old y.mem) = n ∧
-        FixedCoupled base (arenaB + (arenaW - iwOld)) U V w N_old s_fix_old ⟨y.mem, y.frontier⟩) ∧
-      y.regs mBase = base ∧
-      y.regs mCnt = n ∧
-      y.regs mFr = peakF ∧
-      y.regs mNewMeta = newMeta ∧
-      y.regs mOffNew = offNew ∧
-      y.regs mIwNew = iwNew ∧
-      y.regs mArena = arenaB ∧
-      y.regs mPeakFront = peakF ∧
-      y.regs mOldItemDst = arenaB + (arenaW - iwOld) ∧
-      y.regs mHashBase = newMeta + epochHdrWords ∧
-      (∀ i : Fin 19, y.regs (mOldHp i) =
-        mkHashParams w (epochQBits U N_old) (epochHashB N_old) (totalMicroBits N_old) 3 i) ∧
-      (∀ i : Fin 36, y.regs (mOldCp i) = mkCompParams U V w N_old i) ∧
-      (∀ i : Fin 19, y.regs (mNewHp i) =
-        mkHashParams w (epochQBits U N_new) (epochHashB N_new) (totalMicroBits N_new) 3 i) ∧
-      (∀ i : Fin 36, y.regs (mNewCp i) = mkCompParams U V w N_new i) := by
-  intro N_new newMeta offNew iwOld iwNew arenaW arenaB peakF
+      MigrateSetupState U V w N_old n base θ_old s_abs x y := by
+  let N_new := targetCap U n
+  let newMeta := base + offCompItems U w N_old
+  let offNew := offCompItems U w N_new
+  let iwOld := compactedItemWords U V w N_old n
+  let iwNew := compactedItemWords U V w N_new n
+  let arenaW := migrateArenaWords U V w N_old N_new n
+  let arenaB := newMeta + offNew
+  let peakF := base + migratePeakWords U V w N_old n
+  obtain ⟨hs₈b, hs₈f, habi₈, hbelow₈, hsplit₈, hs₈_base, hs₈_cnt, hs₈_nn, hs₈_nm,
+    hs₈_iwo, hs₈_iwn, hs₈_ar, hs₈_pf, hs₈_k, hs₈_oid, hs₈_ohp, hs₈_ocp, hs₈_nhp, hs₈_ncp⟩ := hs₈
   obtain ⟨hw, hU, hV⟩ := rootHeaderValid_bounds hs₈b hsplit₈.root_hdr
   obtain ⟨hn_old, _, hNU_old⟩ := epochValid_iff_capacity_bounds.mp hev
   have hnU : n ≤ U := hn_old.trans hNU_old
@@ -136,7 +87,6 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   have hpeak_eq : peakF = arenaB + arenaW :=
     base_add_migratePeakWords base U V w N_old n
   have hfit_ar : Fits w (newMeta + offNew + arenaW) := hpeak_eq ▸ hfit_peak
-  let _ := hs₈_off
   have hiwo_le_aw : iwOld ≤ arenaW := (le_max_left _ _).trans (Nat.le_add_right _ 6)
   have hfr_le_peak : x.frontier ≤ peakF := by wram_omega [hfr, hce_old, hpeak_eq]
   -- 7. `growZeroCode` + `mFr := mPeakFront`
@@ -229,21 +179,21 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
         ((hex_wp2.mono (Nat.mul_le_mul_left migFactor
             (by clear * - hN_new_2n; omega : 11 * N_new + 101 ≤ 22 * n + 101))
           (fun _ h => h)).seq_eq (hex_c225.seq_eq hex_hb))))),
-    ?_, hyb, hs₁₃f,
+    ?_, ⟨hyb, hs₁₃f,
     abiPreserved_trans habi₈ (hf_8_y.abi rfl),
     fun addr haddr =>
       (hold_lt_nm addr (haddr.trans_le (Nat.le_add_right _ _))).trans (hbelow₈ addr haddr),
     hhdr_wp2, hpar_wp2, hrep_old_y,
     ⟨s_fix_old, hinv_old, (congrArg (totalSlots N_old) hgm_old_y).trans htot_old, hcpl_old_y⟩,
     (hf_8_y _ rfl).trans hs₈_base, (hf_8_y _ rfl).trans hs₈_cnt,
-    by simp [y, s₁₄, RData.set, hs₁₃_fr, peakF], (hf_8_y _ rfl).trans hs₈_nm,
-    by simp [y, s₁₄, RData.set, hs₁₃_off, offNew, N_new], (hf_8_y _ rfl).trans hs₈_iwn,
+    by simp [y, s₁₄, RData.set, hs₁₃_fr], (hf_8_y _ rfl).trans hs₈_nm,
+    by simp [y, s₁₄, RData.set, hs₁₃_off], (hf_8_y _ rfl).trans hs₈_iwn,
     (hf_8_y _ rfl).trans hs₈_ar, (hf_8_y _ rfl).trans hs₈_pf, (hf_8_y _ rfl).trans hs₈_oid,
-    by simp [y, RData.set],
+    by simp [y, RData.set, newMeta],
     fun i => (hf_8_y.oldHp rfl i).trans (hs₈_ohp i),
     fun i => (hf_8_y.oldCp rfl i).trans (hs₈_ocp i),
     fun i => (hf_8_y.newHp rfl i).trans (hs₈_nhp i),
-    fun i => (hf_8_y.newCp rfl i).trans (hs₈_ncp i)⟩
+    fun i => (hf_8_y.newCp rfl i).trans (hs₈_ncp i)⟩⟩
   have hmn := Nat.le_mul_of_pos_right migFactor hn
   have hf1 := one_le_migFactor
   clear * - hn hmn hf1

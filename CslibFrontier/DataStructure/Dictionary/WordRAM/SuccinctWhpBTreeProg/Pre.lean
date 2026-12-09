@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Shared Preconditions for SWAR Top-Down B+-Tree `Memory.Prog` Operations
@@ -28,9 +30,11 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
+open Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctWhp
+open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 /-- Shared precondition for `btreeLookupGenProg` and `btreeDeleteGenProg`
 (`d = (((cp, base), sIdx), q)`). -/
@@ -135,6 +139,70 @@ theorem BTreeModGenPre.toLayoutInsert {w : ℕ} {cp : WhpCoreParams} {base sIdx 
   · dsimp [whpBTreePoolBounds]
     omega
   · simpa only [whpBTreeSliceRef, wp_large_wVal hth] using hval
+
+/-- Combined refinement, cost, confinement, frame, and valid-history/well-formedness theorem for a
+read-only locate phase `locProg` followed by either `pure ()` (leaving `sl` unchanged) or an
+in-place single-node write `writeBTreeNodeLayoutProg ((r, leafIdx), nd')`. -/
+theorem btreeLocateOptWrite_spec {α : Type} {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w cLoc : ℕ} {sl sl' : BTreeSlice} {s : Memory.State}
+    {locProg : Memory.Prog α} {k : α → Memory.Prog Unit}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
+    (hst : (Memory.spec 0).clientState s locProg = s)
+    (hmc : memoryCost locProg s ≤ cLoc)
+    (hrw : Memory.RWConfined (r.ownedSet B) ∅ s locProg)
+    (hbranch :
+      (k ((Memory.spec 0).clientResult s locProg) = pure () ∧ sl' = sl) ∨
+      ∃ leafIdx nd',
+        k ((Memory.spec 0).clientResult s locProg) = writeBTreeNodeLayoutProg ((r, leafIdx), nd') ∧
+        leafIdx < sl.alloc ∧
+        nd'.metaWord < 2 ^ r.wMeta ∧ nd'.keysWord < 2 ^ r.wKeys ∧ nd'.valsWord < 2 ^ r.wVals ∧
+        sl' = { sl with nodes := Function.update sl.nodes leafIdx nd' }) :
+    let prog := locProg >>= k
+    let s' := (Memory.spec 0).clientState s prog
+    s'.frontier = s.frontier ∧
+    memoryCost prog s ≤ cLoc + 12 ∧
+    Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s prog ∧
+    r.MemRep B.nSlice sl' s'.mem ∧
+    r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
+    (∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a) ∧
+    (Memory.WellFormed w s → r.inFrontier B s.frontier →
+      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
+      Memory.WellFormed w s') := by
+  rcases hbranch with ⟨hk, hsl'⟩ | ⟨leafIdx, nd', hk, hleaf_lt, hm_lt, hk_lt, hv_lt, hsl'⟩
+  · subst hsl'
+    have hs'_eq : (Memory.spec 0).clientState s (locProg >>= k) = s := by
+      rw [StateTransitionSpec.clientState_bind, hst, hk]
+      rfl
+    have hmc' : memoryCost (locProg >>= k) s ≤ cLoc + 12 := by
+      prog_cost [hst, hk]
+    have hrw' : Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s (locProg >>= k) :=
+      Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _))
+        (by rw [hst, hk]; exact Memory.RWConfined.pure _)
+    refine ⟨by rw [hs'_eq], hmc', hrw', by rw [hs'_eq]; exact hrep,
+      by rw [hs'_eq]; exact BTreeSliceRef.NodeEntryFrame.refl r B _ s.mem,
+      fun _ _ => by rw [hs'_eq], fun hwf hfr => ⟨(validHistory_bind' w _ _ _).mpr
+        ⟨Memory.rwConfined_readOnly_validHistory hrw (hv.ownedSet_lt_frontier hfr),
+          by rw [hst, hk]; exact trivial⟩, by rw [hs'_eq]; exact hwf⟩⟩
+  · subst hsl'
+    have hs'_eq : (Memory.spec 0).clientState s (locProg >>= k) =
+        (Memory.spec 0).clientState s (writeBTreeNodeLayoutProg ((r, leafIdx), nd')) := by
+      rw [StateTransitionSpec.clientState_bind, hst, hk]
+    have hmc' : memoryCost (locProg >>= k) s ≤ cLoc + 12 := by
+      prog_cost [hst, hk, memoryCost_writeBTreeNodeLayout]
+    have hrw' : Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s (locProg >>= k) :=
+      Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _)) (by
+        rw [hst, hk]
+        exact (rwConfined_writeBTreeNodeLayout hv.w_pos (hleaf_lt.trans_le hrep.1)
+          hv.hnodeRange).mono Set.subset_union_right Set.Subset.rfl)
+    obtain ⟨hfr, hrep', hnef, hout⟩ :=
+      writeBTreeNodeLayout_inPlace_memRep hv hrep hleaf_lt hm_lt hk_lt hv_lt (s := s)
+    refine ⟨hs'_eq ▸ hfr, hmc', hrw', hs'_eq ▸ hrep', hs'_eq ▸ hnef,
+      fun a ha => hs'_eq ▸ hout a ha, fun hwf hfr' => ?_⟩
+    obtain ⟨_, _, hvh_w, hwf_w, _⟩ := writeBTreeNodeLayoutProg_spec hv hwf hfr'
+      (hleaf_lt.trans_le hrep.1) hm_lt hk_lt hv_lt (s := s)
+    exact ⟨(validHistory_bind' w _ _ _).mpr
+      ⟨Memory.rwConfined_readOnly_validHistory hrw (hv.ownedSet_lt_frontier hfr'),
+        by rw [hst, hk]; exact hvh_w⟩, hs'_eq ▸ hwf_w⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

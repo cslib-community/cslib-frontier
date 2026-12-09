@@ -653,58 +653,19 @@ private theorem validHistory_readSplitCap {w n m x y : ℕ} {s : Memory.State}
 
 private theorem validHistory_bfsProg {w n m : ℕ} {s : Memory.State}
     (hs : MemReady w n s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (bfsProg (n, m))) := by
-  have hw := hs.1.frontier_fits.of_le hs.2
-  have hinner {l u v : ℕ} (hl : l < splitCount n) (hu : u < splitCount n) (hv : v < splitCount n)
-      {t : Memory.State} (ht : MemReady w n t) :
-      (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (bfsInnerStep ((((n, m), l), u), v))) := by
-    unfold bfsInnerStep ResidualBfs.visitNeighbor
-    dsimp only [BfsInnerArgs.n, BfsInnerArgs.m, BfsInnerArgs.layer, BfsInnerArgs.u]
-    refine validHistory_read_bind (distAddr_lt_frontier hv ht.2) (validHistory_bind_inv ht ?_
-      fun _ t3 ht3 => validHistory_ite (fun _ =>
-        validHistory_write_bind (distAddr_lt_frontier hv ht3.2)
-          (fits_of_le_splitCount hw (by omega))
-          (validHistory_write_bind (parAddr_lt_frontier hv ht3.2)
-            (fits_of_le_splitCount hw hu.le) (validHistory_pure _ _ _)))
-        fun _ => validHistory_pure _ _ _)
-    unfold readResCap
-    dsimp only [SplitNetArgs.n, SplitNetArgs.arg1]
-    exact validHistory_bind_inv ht (validHistory_readSplitCap ht.2) fun _ t3 ht3 =>
-      validHistory_read_bind (flowAddr_lt_frontier hu hv ht3.2)
-        (validHistory_read_bind (flowAddr_lt_frontier hv hu ht3.2)
-          (validHistory_ite (fun _ => validHistory_pure _ _ _) fun _ => validHistory_pure _ _ _))
-  have hmid {l u : ℕ} (hl : l < splitCount n) (hu : u < splitCount n) {t : Memory.State}
-      (ht : MemReady w n t) :
-      (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (bfsMidStep (((n, m), l), u))) := by
-    unfold bfsMidStep ResidualBfs.visitVertex
-    dsimp only [SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1]
-    exact validHistory_read_bind (distAddr_lt_frontier hu ht.2)
-      (validHistory_ite (fun _ =>
-        validHistory_iterate_nat_bind ht (fun v hv t' ht' =>
-          ⟨hinner hl hu hv ht', clientResult_bfsInnerStep _ t'⟩)
-          fun _ _ _ => validHistory_pure _ _ _) fun _ => validHistory_pure _ _ _)
-  unfold bfsProg ResidualBfs.search
-  dsimp only
-  generalize hL : splitCount n - 1 = L
-  refine validHistory_bind_inv hs
-    (validHistory_fillConstProg hs.1 (by wram_omega [hs.2, splitCount_sq n])
-      (fits_of_le_splitCount hw le_rfl))
-    fun _ s1 hs1 => validHistory_write_bind (distAddr_lt_frontier (by wram_omega) hs1.2)
-      (fits_zero w) (validHistory_write_bind (parAddr_lt_frontier (by wram_omega) hs1.2)
-        (fits_zero w) (validHistory_iterate_nat_bind
-          (memReady_write (memReady_write hs1 _ 0 (fits_zero w)) _ 0 (fits_zero w))
-          (fun l hl t ht => ⟨by
-            unfold bfsLayerStep ResidualBfs.visitLayer
-            dsimp only [GraphStepArgs.n, GraphStepArgs.m]
-            exact validHistory_read_bind (by wram_omega [ht.2])
-              (validHistory_iterate_nat_bind ht (fun u hu t' ht' =>
-                ⟨hmid (by omega) hu ht', clientResult_bfsMidStep _ t'⟩)
-                fun _ _ _ => validHistory_pure _ _ _), by
-            unfold bfsLayerStep ResidualBfs.visitLayer
-            simp only [client_simps]⟩)
-          fun _ _ _ => validHistory_pure _ _ _))
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (bfsProg (n, m))) :=
+  ResidualBfs.validHistory_search (fun c : ℕ × ℕ => splitCount c.1)
+    (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) readResCap hs
+    (by wram_omega) (fits_of_le_splitCount (hs.1.frontier_fits.of_le hs.2) le_rfl) hs.1
+    (by wram_omega [hs.2, splitCount_sq n])
+    (fun _ hv => distAddr_lt_frontier hv hs.2)
+    (fun _ hv => parAddr_lt_frontier hv hs.2) fun u hu v hv t ht => by
+      unfold readResCap
+      dsimp only [SplitNetArgs.n, SplitNetArgs.arg1]
+      exact validHistory_bind_inv ht (validHistory_readSplitCap ht.2) fun _ t3 ht3 =>
+        validHistory_read_bind (flowAddr_lt_frontier hu hv ht3.2)
+          (validHistory_read_bind (flowAddr_lt_frontier hv hu ht3.2)
+            (validHistory_ite (fun _ => validHistory_pure _ _ _) fun _ => validHistory_pure _ _ _))
 
 private theorem validHistory_minSepProg {w n m : ℕ} {s : Memory.State}
     (hs : MemReady w n s) :

@@ -226,16 +226,9 @@ theorem primrec_decodeSelfDelimiting? : Primrec decodeSelfDelimiting? := by
           2 ^ (q.idxOf false - 1) ≤
             ((q.drop (q.idxOf false + 1)).take (q.idxOf false)).foldr Nat.bit 0) :=
     h1.and (h2.and hpow)
-  have hsome : Primrec fun q : List Bool =>
-      some (((q.drop (q.idxOf false + 1)).drop (q.idxOf false)).take
-          (((q.drop (q.idxOf false + 1)).take (q.idxOf false)).foldr Nat.bit 0),
-        ((q.drop (q.idxOf false + 1)).drop (q.idxOf false)).drop
-          (((q.drop (q.idxOf false + 1)).take (q.idxOf false)).foldr Nat.bit 0)) :=
-    Primrec.option_some.comp <| Primrec.pair
-      (Primrec.list_take.comp hn (Primrec.list_drop.comp hk hr))
-      (Primrec.list_drop.comp hn (Primrec.list_drop.comp hk hr))
-  refine (Primrec.ite hcond hsome (Primrec.const Option.none)).of_eq fun q => ?_
-  simp only [decodeSelfDelimiting?]
+  refine (Primrec.ite hcond (Primrec.option_some.comp primrec_decodeSelfDelimiting)
+    (Primrec.const Option.none)).of_eq fun q => ?_
+  simp only [decodeSelfDelimiting?, decodeSelfDelimiting]
   set k := q.idxOf false
   set r := q.drop (k + 1)
   set n := (r.take k).foldr Nat.bit 0

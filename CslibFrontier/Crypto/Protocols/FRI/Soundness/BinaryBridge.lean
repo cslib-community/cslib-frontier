@@ -444,11 +444,9 @@ theorem friTargetWord_append (params : FRIParams F) (stmt : OracleTable params.d
     (pref extra : List (OracleTable params.d F × FRIChal F params.d params.q))
     {i : ℕ} (hi : i ≤ params.m) (hlen : i ≤ pref.length) :
     friTargetWord params stmt (pref ++ extra) i hi = friTargetWord params stmt pref i hi := by
-  cases i with
-  | zero => rfl
-  | succ k =>
-    simp only [friTargetWord, prefOracle_append_left pref extra (Nat.lt_of_succ_le hlen),
-      prefFoldScalar_append_left pref extra (Nat.lt_of_succ_le hlen)]
+  ext j
+  simp only [friTargetWord_apply_eq_smooth,
+    friSmoothTargetWord_append params.toSmooth stmt pref extra hi hlen]
 
 /-- Appending suffix rounds `extra` does not change `friPreWeight` at round `i ≤ pref.length`. -/
 theorem friPreWeight_append [DecidableEq F] (params : FRIParams F)
@@ -456,14 +454,9 @@ theorem friPreWeight_append [DecidableEq F] (params : FRIParams F)
     (pref extra : List (OracleTable params.d F × FRIChal F params.d params.q))
     {i : ℕ} (hi : i ≤ params.m) (hlen : i ≤ pref.length) :
     friPreWeight params stmt (pref ++ extra) i hi = friPreWeight params stmt pref i hi := by
-  induction i with
-  | zero => rfl
-  | succ k ih =>
-    have hk : k < pref.length := Nat.lt_of_succ_le hlen
-    ext j
-    simp only [friPreWeight,
-      friTargetWord_append params stmt pref extra (Nat.le_of_succ_le hi) hk.le,
-      ih (Nat.le_of_succ_le hi) hk.le, prefOracle_append_left pref extra hk]
+  ext j
+  simp only [friPreWeight_apply_eq_smooth,
+    friSmoothPreWeight_append params.toSmooth stmt pref extra hi hlen]
 
 /-- One-step folding update for `friTargetWord` after appending round `(π, c)`. -/
 theorem friTargetWord_append_step (params : FRIParams F) (stmt : OracleTable params.d F)
@@ -478,7 +471,6 @@ theorem friTargetWord_append_step (params : FRIParams F) (stmt : OracleTable par
         c.foldScalar := by
   simp only [friTargetWord, prefOracle_append_self, prefFoldScalar_append_self]
 
-
 /-- One-step update for `friPreWeight` after appending round `(π, c)` equals `friNextWeight`. -/
 theorem friPreWeight_append_step [DecidableEq F] (params : FRIParams F)
     (stmt : OracleTable params.d F)
@@ -488,9 +480,8 @@ theorem friPreWeight_append_step [DecidableEq F] (params : FRIParams F)
     friPreWeight params stmt (pref ++ [(π, c)]) (pref.length + 1) hpm =
       friNextWeight params stmt pref pref.length hpm π := by
   ext j
-  simp only [friPreWeight, friNextWeight, friOracleFilterWeight,
-    friTargetWord_append params stmt pref [(π, c)] hpm.le le_rfl,
-    friPreWeight_append params stmt pref [(π, c)] hpm.le le_rfl, prefOracle_append_self]
+  simp only [friPreWeight_apply_eq_smooth, friNextWeight_apply_eq_smooth,
+    friSmoothPreWeight_append_step params.toSmooth stmt pref hpm π c]
 
 /-- Oracle-filtered weight is bounded pointwise by `friPreWeight`. -/
 theorem friOracleFilterWeight_le [DecidableEq F] (params : FRIParams F)
@@ -578,19 +569,8 @@ theorem friTranscriptSingleAccepts_append_iff (params : FRIParams F)
     (c : FRIChal F params.d params.q) (s : Fin (2 ^ params.d)) :
     friTranscriptSingleAccepts params stmt (pref ++ [(πFinal, c)]) s ↔
       friFinalPasses params stmt pref πFinal s := by
-  have horacle {j : ℕ} (hj : j ≤ params.m) :
-      prefOracle (pref ++ [(πFinal, c)]) j =
-        if j = params.m then πFinal else prefOracle pref j := by
-    split_ifs with hlast
-    · exact hlast ▸ hlen ▸ prefOracle_append_self pref πFinal c
-    · exact prefOracle_append_left pref [(πFinal, c)] (by omega)
-  simp only [friTranscriptSingleAccepts, friPrefixPasses, friFinalPasses,
-    horacle le_rfl, ↓reduceIte, horacle (Nat.zero_le _), @eq_comm _ 0 params.m,
-    apply_ite (fun f : OracleTable params.d F => f s), and_assoc]
-  refine and_congr_right fun _ => and_congr_left fun _ => forall_congr' fun k => ?_
-  have hk_lt : k.val < pref.length := by omega
-  simp only [k.isLt, true_implies, prefOracle_append_left pref [(πFinal, c)] hk_lt,
-    prefFoldScalar_append_left pref [(πFinal, c)] hk_lt, horacle k.isLt]
+  rw [friTranscriptSingleAccepts_iff_smooth, friFinalPasses_iff_friSmoothFinalPasses]
+  exact friSmoothTranscriptSingleAccepts_append_iff params.toSmooth stmt pref hlen πFinal c s
 
 /-- On a `List.ofFn` transcript, `friTranscriptSingleAccepts` coincides with `friSingleAccepts`. -/
 theorem friTranscriptSingleAccepts_ofFn_iff (params : FRIParams F)
@@ -601,15 +581,8 @@ theorem friTranscriptSingleAccepts_ofFn_iff (params : FRIParams F)
     friTranscriptSingleAccepts params stmt
         (List.ofFn fun j : Fin (params.m + 1) => (oracles j, chals j)) s ↔
       friSingleAccepts params stmt chals oracles s := by
-  simp only [friTranscriptSingleAccepts, friPrefixPasses, friSingleAccepts,
-    prefOracle_ofFn oracles chals (Nat.zero_lt_succ params.m),
-    prefOracle_ofFn oracles chals (Nat.lt_succ_self params.m), and_assoc]
-  refine and_congr_right fun _ => and_congr_left fun _ => forall_congr' fun k => ?_
-  simp only [k.isLt, true_implies,
-    prefOracle_ofFn oracles chals (Nat.lt_succ_of_lt k.isLt),
-    prefFoldScalar_ofFn oracles chals (Nat.lt_succ_of_lt k.isLt),
-    prefOracle_ofFn oracles chals (Nat.succ_lt_succ k.isLt)]
-  rfl
+  rw [friTranscriptSingleAccepts_iff_smooth, friSingleAccepts_iff_friSmoothSingleAccepts]
+  exact friSmoothTranscriptSingleAccepts_ofFn_iff params.toSmooth stmt oracles chals s
 
 /-- **Exact binary starting-point counting identity** (corollary of
 `card_filter_friSmoothPrefixPasses_eq`). -/

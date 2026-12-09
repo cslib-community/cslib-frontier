@@ -64,40 +64,7 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
     (hcard : (Dictionary.dom s_abs).card = n)
     (hvals : Dictionary.ValuesBounded V s_abs)
     (hfit_peak : Fits w (base + migratePeakWords U V w N_old n))
-    (hy_set_b : y_set.Bounded w)
-    (hy_set_fr : y_set.frontier = base + migratePeakWords U V w N_old n)
-    (habi_set : abiPreserved x y_set)
-    (hbelow_set : ∀ addr < base, y_set.mem addr = x.mem addr)
-    (hhdr_set : RootHeaderValid U V w (targetCap U n) n n (base + offCompItems U w N_old)
-      y_set.mem)
-    (hpar_set : EpochParamsStored U V w (targetCap U n) (base + offCompItems U w N_old) y_set.mem)
-    (hrep_old : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
-      (totalMicroBits N_old) 3 θ_old y_set.mem)
-    (hcpl_old : ∃ s_fix_old : Memory.State,
-      DictStateInv U V (ghostW w) N_old 0 θ_old s_abs s_fix_old ∧
-      totalSlots N_old (compGmAt base U w N_old y_set.mem) = n ∧
-      FixedCoupled base
-        ((base + offCompItems U w N_old + offCompItems U w (targetCap U n)) +
-          (migrateArenaWords U V w N_old (targetCap U n) n - compactedItemWords U V w N_old n))
-        U V w N_old s_fix_old ⟨y_set.mem, y_set.frontier⟩)
-    (hr_base : y_set.regs mBase = base)
-    (hr_cnt : y_set.regs mCnt = n)
-    (hr_fr : y_set.regs mFr = base + migratePeakWords U V w N_old n)
-    (hr_nm : y_set.regs mNewMeta = base + offCompItems U w N_old)
-    (hr_off : y_set.regs mOffNew = offCompItems U w (targetCap U n))
-    (hr_iwn : y_set.regs mIwNew = compactedItemWords U V w (targetCap U n) n)
-    (hr_ar : y_set.regs mArena = base + offCompItems U w N_old + offCompItems U w (targetCap U n))
-    (hr_pf : y_set.regs mPeakFront = base + migratePeakWords U V w N_old n)
-    (hr_oid : y_set.regs mOldItemDst =
-      (base + offCompItems U w N_old + offCompItems U w (targetCap U n)) +
-        (migrateArenaWords U V w N_old (targetCap U n) n - compactedItemWords U V w N_old n))
-    (hr_ohp : ∀ i : Fin 19, y_set.regs (mOldHp i) =
-      mkHashParams w (epochQBits U N_old) (epochHashB N_old) (totalMicroBits N_old) 3 i)
-    (hr_ocp : ∀ i : Fin 36, y_set.regs (mOldCp i) = mkCompParams U V w N_old i)
-    (hr_nhp : ∀ i : Fin 19, y_set.regs (mNewHp i) =
-      mkHashParams w (epochQBits U (targetCap U n)) (epochHashB (targetCap U n))
-        (totalMicroBits (targetCap U n)) 3 i)
-    (hr_ncp : ∀ i : Fin 36, y_set.regs (mNewCp i) = mkCompParams U V w (targetCap U n) i)
+    (hy_set : MigrateSetupState U V w N_old n base θ_old s_abs x y_set)
     (hrs_fr : y_rs.frontier = y_set.frontier)
     (hrs_seed : ReducedKWise.SeedRep (base + offCompItems U w N_old + epochHdrWords)
       (qBits U (targetCap U n)) (hashB (targetCap U n)) (totalMicroBits (targetCap U n)) 3
@@ -125,6 +92,9 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
       (5 + steps_clean) + inEpochPotential U w N_new base z ≤
         (93500 * migFactor + 10000) * n := by
   intro N_new peakF
+  obtain ⟨hy_set_b, hy_set_fr, habi_set, hbelow_set, hhdr_set, hpar_set, hrep_old, hcpl_old,
+    hr_base, hr_cnt, hr_fr, hr_nm, hr_off, hr_iwn, hr_ar, hr_pf, hr_oid, -,
+    hr_ohp, hr_ocp, hr_nhp, hr_ncp⟩ := hy_set
   obtain ⟨hw, hU, hV⟩ := rootHeaderValid_bounds hy_set_b hhdr_set
   obtain ⟨hn_old, _, hNU_old⟩ := epochValid_iff_capacity_bounds.mp hev
   have hnU : n ≤ U := hn_old.trans hNU_old

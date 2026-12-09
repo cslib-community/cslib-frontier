@@ -157,18 +157,6 @@ vertices when `u` is reached. -/
 
 /-! ### Client result equations -/
 
-theorem clientResult_bfsInnerStep (d : ((Ctx × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
-  unfold bfsInnerStep ResidualBfs.visitNeighbor
-  rw [clientResult_bind_read, clientResult_bind]
-  split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
-
-theorem clientResult_bfsMidStep (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
-  unfold bfsMidStep ResidualBfs.visitVertex
-  rw [clientResult_bind_read]
-  split_ifs <;> simp only [clientResult_bind, clientResult_pure]
-
 theorem clientResult_cutInnerStep_fst (cu : Ctx × ℕ) (va : ℕ × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientResult s (cutInnerStep (cu, va))).1 = va.1 + 1 := by
   unfold cutInnerStep
@@ -217,7 +205,7 @@ private theorem bfsMidStep_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hl, hu⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨⟨hlay, hws, hwb⟩, hl, hu, hv⟩)
-    (fun _ _ _ => by exact clientResult_bfsInnerStep _ _) _ _ _ (Nat.zero_add _).le
+    (fun _ _ _ => ResidualBfs.clientResult_visitNeighbor ..) _ _ _ (Nat.zero_add _).le
 
 private theorem bfsLayerStep_realizes :
     Realizes .exact bfsLayerStep (WordEncoding.encode (α := Ctx × ℕ))
@@ -229,7 +217,7 @@ private theorem bfsLayerStep_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hl⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _ (fun _ hu _ => ⟨⟨hlay, hws, hwb⟩, hl, hu⟩)
-    (fun _ _ _ => by exact clientResult_bfsMidStep _ _) _ _ _ (Nat.zero_add _).le
+    (fun _ _ _ => ResidualBfs.clientResult_visitVertex ..) _ _ _ (Nat.zero_add _).le
 
 /-- The dense residual search compiles to exact-basis RAM code with zero extra work grade. -/
 theorem bfsProg_realizes :
@@ -333,26 +321,10 @@ theorem cutOuterStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
   rw [clientState_bind, clientState_iterate_eq_of _ _ (fun _ t => cutInnerStep_state _ t)]; rfl
 
 theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
-    (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) := by
-  obtain ⟨c, src⟩ := d
-  dsimp only at hs ha
-  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ =>
-    preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
-    preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
-    preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
-  refine preservesAt_bind (preservesAt_read _ _) fun _ =>
-    preservesAt_bind (preservesAt_iterate_nat fun _ _ => ⟨?_, fun _ => clientResult_bfsMidStep _ _⟩)
-      fun _ => preservesAt_pure _ _
-  refine preservesAt_bind (preservesAt_read _ _) fun _ =>
-    preservesAt_ite _ ?_ (preservesAt_pure _ _)
-  refine preservesAt_bind
-    (preservesAt_iterate_nat fun _ _ => ⟨?_, fun _ => clientResult_bfsInnerStep _ _⟩)
-    fun _ => preservesAt_pure _ _
-  refine preservesAt_bind (preservesAt_read _ _) fun _ =>
-    preservesAt_bind (fun t => congrArg (fun st => st.mem a) (readResCap_state _ t)) fun _ =>
-    preservesAt_ite _ ?_ (preservesAt_pure _ _)
-  exact preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
-    preservesAt_map _ (preservesAt_write _ (by ek_omega))
+    (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) :=
+  ResidualBfs.preservesAt_search (·.n) distAddr predAddr readResCap hs (by ek_omega)
+    (fun _ _ => by ek_omega) (fun _ _ => by ek_omega)
+    fun _ _ _ _ t => congrArg (fun st => st.mem a) (readResCap_state _ t)
 
 /-- Between `t` and `t'`, every distance below `n` either is unchanged or went from `n` (unreached)
 to `layer + 1`. -/

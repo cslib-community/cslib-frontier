@@ -107,6 +107,20 @@ theorem mem_bindW_of {Q : List (A × Tree)} {R : Tree → List (A × Tree)} {q r
 @[expose] def Gives (θ : List Bool → A) (F : Fm) (x o : Tree) (c : ℕ) : Prop :=
     Does θ F x [(1, o)] c
 
+/-- Evaluating `.ite .guess G H` delays and concatenates the accepting runs of `H` and `G`. -/
+theorem Ev.ite_guess {G H : Fm} {x : Tree} {l l' : List (Run A)}
+    (hG : Ev θ G x l) (hH : Ev θ H x l') :
+    Ev θ (.ite .guess G H) x ((l' ++ l).map (Run.delay 2)) := by
+  have := Ev.ite (L := fun r => if r.out = .nil then l' else l) (Ev.guess x)
+    (fun _ _ h => by rw [ite_eq_right h]; exact hG)
+    (fun _ _ h => by rw [ite_eq_left h]; exact hH)
+  convert this using 1
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
+    Run.det, Tree.one, _root_.ite_true, reduceCtorEq, _root_.ite_false]
+  congr 1 <;> refine List.map_congr_left fun r _ => ?_ <;>
+    simp only [Run.delay, Run.seq, Run.tick, one_mul, List.nil_append, Run.mk.injEq, and_true] <;>
+    omega
+
 namespace Does
 
 variable {F G H : Fm} {x : Tree} {Q : List (A × Tree)} {c d : ℕ}
@@ -353,37 +367,16 @@ theorem either {R : List (A × Tree)} (hG : Does θ G x Q c) (hH : Does θ H x R
     Does θ (.ite .guess G H) x (Q ++ R) (max c d + 2) := by
   obtain ⟨l, e1, e2, e3⟩ := hG
   obtain ⟨l', f1, f2, f3⟩ := hH
-  refine ⟨_,
-      Ev.ite (L := fun r => if r.out = .nil then l' else l) (Ev.guess x)
-          (fun r _ h => by rw [ite_eq_right h]; exact e1)
-    (fun r _ h => by rw [ite_eq_left h]; exact f1), ?_, fun φ => ?_⟩
-  · intro u hu
-    simp only
-        [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_append, List.mem_map,
-            Run.det, Tree.one,
-      _root_.ite_true, reduceCtorEq, _root_.ite_false] at hu
-    rcases hu with ⟨s, hs, rfl⟩ | ⟨s, hs, rfl⟩
+  refine ⟨_, Ev.ite_guess e1 f1, fun u hu => ?_, fun φ => ?_⟩
+  · simp only [List.mem_map, List.mem_append] at hu
+    obtain ⟨s, hs | hs, rfl⟩ := hu
     · obtain ⟨a1, a2, q, hq, a3⟩ := f2 s hs
-      refine ⟨by simp [Run.seq, Run.tick, a1], ?_, q, List.mem_append_right _ hq, a3⟩
-      simp only [Run.seq, Run.tick]
-      omega
+      exact ⟨a1, by simp only [Run.delay]; omega, q, List.mem_append_right _ hq, a3⟩
     · obtain ⟨a1, a2, q, hq, a3⟩ := e2 s hs
-      refine ⟨by simp [Run.seq, Run.tick, a1], ?_, q, List.mem_append_left _ hq, a3⟩
-      simp only [Run.seq, Run.tick]
-      omega
-  · rw [wsum_append, ← e3 φ, ← f3 φ]
-    simp only
-        [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append, List.sum_append,
-            List.map_map,
-      Run.det, Tree.one, _root_.ite_true, reduceCtorEq, _root_.ite_false]
+      exact ⟨a1, by simp only [Run.delay]; omega, q, List.mem_append_left _ hq, a3⟩
+  · simp only [List.map_append, List.map_map, List.sum_append, wsum_append, ← e3 φ, ← f3 φ]
     rw [add_comm]
-    congr 1
-    · congr 1
-      refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick, one_mul]
-    · congr 1
-      refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply, Run.seq, Run.tick, one_mul]
+    rfl
 
 theorem fail (x : Tree) : Does θ .fail x [] 0 := ⟨[], .fail x, by simp, by simp⟩
 

@@ -51,7 +51,8 @@ private theorem prefQueryIdxs_ofFn {m d q : ℕ}
       (chals (Fin.last m)).queryIdxs := by
   simp only [prefQueryIdxs, List.getElem?_ofFn, Nat.lt_succ_self, ↓reduceDIte, Fin.last]
 
-private theorem friSmoothTargetWord_append (params : FRISmoothParams F)
+/-- Appending suffix rounds `extra` preserves `friSmoothTargetWord` at round `i ≤ pref.length`. -/
+theorem friSmoothTargetWord_append (params : FRISmoothParams F)
     (stmt : OracleTable params.d F)
     (pref extra : List (OracleTable params.d F × FRIChal F params.d params.q))
     {i : ℕ} (hi : i ≤ params.m) (hlen : i ≤ pref.length) :
@@ -63,7 +64,8 @@ private theorem friSmoothTargetWord_append (params : FRISmoothParams F)
     simp only [friSmoothTargetWord, prefOracle_append_left pref extra (Nat.lt_of_succ_le hlen),
       prefFoldScalar_append_left pref extra (Nat.lt_of_succ_le hlen)]
 
-private theorem friSmoothPreWeight_append [DecidableEq F] (params : FRISmoothParams F)
+/-- Appending suffix rounds `extra` preserves `friSmoothPreWeight` at round `i ≤ pref.length`. -/
+theorem friSmoothPreWeight_append [DecidableEq F] (params : FRISmoothParams F)
     (stmt : OracleTable params.d F)
     (pref extra : List (OracleTable params.d F × FRIChal F params.d params.q))
     {i : ℕ} (hi : i ≤ params.m) (hlen : i ≤ pref.length) :
@@ -92,7 +94,9 @@ private theorem friSmoothTargetWord_append_step (params : FRISmoothParams F)
         c.foldScalar := by
   simp only [friSmoothTargetWord, prefOracle_append_self, prefFoldScalar_append_self]
 
-private theorem friSmoothPreWeight_append_step [DecidableEq F] (params : FRISmoothParams F)
+/-- One-step update for `friSmoothPreWeight` after appending `(π, c)` equals `friSmoothNextWeight`.
+-/
+theorem friSmoothPreWeight_append_step [DecidableEq F] (params : FRISmoothParams F)
     (stmt : OracleTable params.d F)
     (pref : List (OracleTable params.d F × FRIChal F params.d params.q))
     (hpm : pref.length < params.m) (π : OracleTable params.d F)
@@ -104,7 +108,9 @@ private theorem friSmoothPreWeight_append_step [DecidableEq F] (params : FRISmoo
     friSmoothTargetWord_append params stmt pref [(π, c)] hpm.le le_rfl,
     friSmoothPreWeight_append params stmt pref [(π, c)] hpm.le le_rfl, prefOracle_append_self]
 
-private theorem friSmoothTranscriptSingleAccepts_append_iff (params : FRISmoothParams F)
+/-- On a complete transcript `pref ++ [(πFinal, c)]`, `friSmoothTranscriptSingleAccepts` coincides
+with `friSmoothFinalPasses`. -/
+theorem friSmoothTranscriptSingleAccepts_append_iff (params : FRISmoothParams F)
     (stmt : OracleTable params.d F)
     (pref : List (OracleTable params.d F × FRIChal F params.d params.q))
     (hlen : pref.length = params.m) (πFinal : OracleTable params.d F)
@@ -124,7 +130,9 @@ private theorem friSmoothTranscriptSingleAccepts_append_iff (params : FRISmoothP
   simp only [k.isLt, true_implies, prefOracle_append_left pref [(πFinal, c)] hk_lt,
     prefFoldScalar_append_left pref [(πFinal, c)] hk_lt, hpref (k.val + 1) k.isLt]
 
-private theorem friSmoothTranscriptSingleAccepts_ofFn_iff (params : FRISmoothParams F)
+/-- On a `List.ofFn` transcript, `friSmoothTranscriptSingleAccepts` coincides with
+`friSmoothSingleAccepts`. -/
+theorem friSmoothTranscriptSingleAccepts_ofFn_iff (params : FRISmoothParams F)
     (stmt : OracleTable params.d F)
     (oracles : Fin (params.m + 1) → OracleTable params.d F)
     (chals : Fin (params.m + 1) → FRIChal F params.d params.q)

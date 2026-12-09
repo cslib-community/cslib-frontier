@@ -177,17 +177,6 @@ theorem btreeLookupGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
   exact ⟨hst, hres, hmc, fun ⟨_, hf⟩ =>
     Memory.rwConfined_readOnly_validHistory hrw (hr_val.ownedSet_lt_frontier (hend.trans hf))⟩
 
-private theorem BTreeQueryGenPre.toGenAndLayout {w base sIdx q : ℕ} {cp : WhpCoreParams}
-    {s : Memory.State} (h : BTreeQueryGenPre w (((cp, base), sIdx), q) s) :
-    (WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp) ∧
-    BTreeLayoutQueryPre w
-      ((Memory.spec 0).clientResult s (whpBTreeSliceRefProg ((cp, base), sIdx)), q)
-      ((Memory.spec 0).clientState s (whpBTreeSliceRefProg ((cp, base), sIdx))) := by
-  rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-    StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-  obtain ⟨h1, h2, h3⟩ := h.toLayout
-  exact ⟨⟨h1, h2⟩, h3⟩
-
 private theorem realizesBounded_btreeLookupGen :
     RealizesBounded .exact btreeLookupGenProg
       (encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
@@ -199,8 +188,10 @@ private theorem realizesBounded_btreeLookupGen :
   all_goals
     rcases d with ⟨⟨⟨cp, base⟩, sIdx⟩, q⟩
     dsimp only
-    have hl := BTreeQueryGenPre.toGenAndLayout h
-    first | exact hl.1.1 | exact hl.1.2 | exact hl.2
+    obtain ⟨h1, h2, h3⟩ := h.toLayout
+    try rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
+      StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+    first | exact h1 | exact h2 | exact h3
 
 theorem realizes_btreeLookupGen :
     Realizes .exact btreeLookupGenProg
