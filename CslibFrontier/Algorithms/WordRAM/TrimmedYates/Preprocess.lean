@@ -150,7 +150,6 @@ theorem exec_preprocessCode {w d s baseFree rootF rootG qPtr W : ℕ}
   have hsp_bound := solveSpace_split (baseFree := baseFree) (nQ := Cs.length)
     (H_pk := highPeak s Cs) hL_low_def
   simp only [exists_and_left]
-  refine WP.exists_execWithin ?_
   -- Step 1-2: allocate the coordinate buffer `[baseFree, baseFree + d)` and fill `[0 .. d - 1]`
   wram_exec * [preprocessCode]
   wram_call (exec_initIdentityCoords (coordsPtr := baseFree))

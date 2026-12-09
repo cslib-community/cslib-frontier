@@ -11,9 +11,10 @@ public import CslibFrontier.Crypto.Computational.EnhancedTargetCollisionResistan
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarget
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security of target collision resistance, enhanced TCR, and tree UOWHF
@@ -353,13 +354,6 @@ def treeOverflowFinder : TargetCollisionFinder where
   choose n := pure (List.replicate (2 ^ n + 1) false, [])
   find n _ _ := pure (List.replicate (2 ^ n) false ++ [true])
 
-private theorem succProbability_uniformList_bind_eq_one {n : ℕ} (f : List Bool → PMF Bool)
-    (hf : ∀ k ∈ (BitString.uniformList n).support, f k = PMF.pure true) :
-    Game.succProbability ((BitString.uniformList n).bind f) = 1 := by
-  have heq : (BitString.uniformList n).bind f = PMF.pure true :=
-    (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) hf).trans (PMF.bind_const _ _)
-  simp [Game.succProbability, heq]
-
 /-- `treeOverflowFinder` wins `targetCollisionGame` against `uowhfTreeHash` with probability `1`
 at every security parameter `n : ℕ` and for every compression function `h`, showing that bounding
 message lengths below `2 ^ n` in `succWithin_targetCollisionGame_uowhfTreeHash_of_reduction` is
@@ -381,9 +375,9 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
     exact Bool.false_ne_true hget
   simp only [targetCollisionGame, treeOverflowFinder, ProbComp.eval_bind, ProbComp.eval_pure,
     pure_bind, BitString.eval_sampleList]
-  refine succProbability_uniformList_bind_eq_one _ fun K _ => congrArg PMF.pure ?_
-  rw [isCollision_eq_true_iff]
-  exact ⟨rfl, rfl, hne, uowhfTreeHash_overflow_eq h keyLen blockLen n K⟩
+  refine Game.succProbability_bind_eq_of_support _ fun K _ =>
+    Game.succProbability_eq_one_iff.mpr (congrArg PMF.pure (isCollision_eq_true_iff.mpr
+      ⟨rfl, rfl, hne, uowhfTreeHash_overflow_eq h keyLen blockLen n K⟩))
 
 /-- Constant-length uniform strict-PPT overflow finder targeting an arbitrary fixed parameter `n₀`
 (`2 ^ n₀ + 1` bits): outputs `0^{2^n₀ + 1}` and `0^{2^n₀} ++ [true]`, demonstrating that at every
@@ -396,12 +390,8 @@ def fixedTreeOverflowFinder (n₀ : ℕ) : TargetCollisionFinder where
 /-- For every fixed `n₀ : ℕ`, `fixedTreeOverflowFinder n₀` is uniformly strict PPT in both
 stages. -/
 theorem isPPT_fixedTreeOverflowFinder (n₀ : ℕ) : (fixedTreeOverflowFinder n₀).IsPPT where
-  choose := by
-    dsimp only [fixedTreeOverflowFinder]
-    exact (ComputableInPolyTime.const _).isPPTOn
-  find := by
-    dsimp only [fixedTreeOverflowFinder]
-    exact (ComputableInPolyTime.const _).isPPTOn
+  choose := by realize_ppt [fixedTreeOverflowFinder]
+  find := by realize_ppt [fixedTreeOverflowFinder]
 
 /-- `fixedTreeOverflowFinder n₀` wins `targetCollisionGame` against `uowhfTreeHash` with
 probability `1` at `n = n₀` for every compression function `h`. Combine with
@@ -576,12 +566,12 @@ theorem succWithin_targetCollisionGame_targetedPairHash
       Within (fun n _ => if n = 0 then 0 else (2 : ℝ≥0) / (2 ^ n : ℝ≥0)) := by
   intro n _ A _
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have hzero := eval_targetCollisionGame_eq_pure_false (H := fun _ => targetedPairHash) A 0
-      fun k m₀ m₁ => Bool.eq_false_iff.mpr fun hcol => by
-        obtain ⟨hm₀, hm₁, hne, _⟩ := isCollision_eq_true_iff.mp hcol
-        exact hne ((List.eq_nil_of_length_eq_zero (beq_iff_eq.mp hm₀)).trans
-          (List.eq_nil_of_length_eq_zero (beq_iff_eq.mp hm₁)).symm)
-    simp [Game.succProbability, hzero]
+  · refine (Game.succProbability_eq_zero_iff.mpr
+      (eval_targetCollisionGame_eq_pure_false (H := fun _ => targetedPairHash) A 0
+        fun k m₀ m₁ => Bool.eq_false_iff.mpr fun hcol => by
+          obtain ⟨hm₀, hm₁, hne, _⟩ := isCollision_eq_true_iff.mp hcol
+          exact hne ((List.eq_nil_of_length_eq_zero (beq_iff_eq.mp hm₀)).trans
+            (List.eq_nil_of_length_eq_zero (beq_iff_eq.mp hm₁)).symm))).le
   · simp only [hn.ne', ↓reduceIte]
     exact succProbability_targetCollisionGame_targetedPairHash_le A n
 
@@ -593,7 +583,7 @@ def targetedPairCollisionFinder : CollisionFinder :=
 /-- `targetedPairCollisionFinder` is uniformly strict PPT. -/
 theorem isPPT_targetedPairCollisionFinder :
     Probability.IsPPT (encProd encBits encBits) targetedPairCollisionFinder := by
-  ppt [targetedPairCollisionFinder]
+  realize_ppt [targetedPairCollisionFinder]
 
 /-- `targetedPairCollisionFinder` wins `collisionGame` against `targetedPairHash` with
 probability `1` at every `n ≥ 1`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting
@@ -605,10 +595,10 @@ theorem succProbability_collisionGame_targetedPairHash_eq_one {n : ℕ} (hn : 1 
           targetedPairCollisionFinder n)) = 1 := by
   simp only [collisionGame, targetedPairCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
     pure_bind, BitString.eval_sampleList]
-  refine succProbability_uniformList_bind_eq_one _ fun k hk => congrArg PMF.pure ?_
+  refine Game.succProbability_bind_eq_of_support _ fun k hk =>
+    Game.succProbability_eq_one_iff.mpr (congrArg PMF.pure (isCollision_eq_true_iff.mpr ?_))
   have hk_len : k.length = n := BitString.length_of_mem_support_uniformList hk
   have hk_ne : k ≠ [] := List.ne_nil_of_length_pos (by omega)
-  rw [isCollision_eq_true_iff]
   exact ⟨beq_iff_eq.mpr hk_len,
     beq_iff_eq.mpr ((length_flipHeadBit_of_ne_nil hk_ne).trans hk_len),
     (flipHeadBit_ne_self k).symm, targetedPairHash_self_eq_flipHeadBit k⟩
@@ -625,14 +615,14 @@ theorem succProbability_targetCollisionGame_xorTargetHash_id_eq_zero
       (ProbComp.eval
         (targetCollisionGame id (xorTargetHash id)
           (fun m x => x.length == m) adversary n)) = 0 := by
-  have heval := eval_targetCollisionGame_eq_pure_false (H := xorTargetHash id) adversary n
-    fun k m₀ m₁ => Bool.eq_false_iff.mpr fun hcol => by
-      obtain ⟨hm₀, hm₁, hne, heq⟩ := isCollision_eq_true_iff.mp hcol
-      simp only [xorTargetHash_apply, id_eq] at heq
-      rw [BitString.listXor_pair_comm n k m₀, BitString.listXor_pair_comm n k m₁] at heq
-      exact hne ((BitString.listXor_pair_left_inj (beq_iff_eq.mp hm₀)
-        (beq_iff_eq.mp hm₁) k).mp heq)
-  simp [Game.succProbability, heval]
+  exact Game.succProbability_eq_zero_iff.mpr
+    (eval_targetCollisionGame_eq_pure_false (H := xorTargetHash id) adversary n
+      fun k m₀ m₁ => Bool.eq_false_iff.mpr fun hcol => by
+        obtain ⟨hm₀, hm₁, hne, heq⟩ := isCollision_eq_true_iff.mp hcol
+        simp only [xorTargetHash_apply, id_eq] at heq
+        rw [BitString.listXor_pair_comm n k m₀, BitString.listXor_pair_comm n k m₁] at heq
+        exact hne ((BitString.listXor_pair_left_inj (beq_iff_eq.mp hm₀)
+          (beq_iff_eq.mp hm₁) k).mp heq))
 
 /-- **Unconditional `Game.SuccWithin` zero-error TCR security for `xorTargetHash id`** against every
 resource predicate `Within`. -/
@@ -653,8 +643,8 @@ def flipPairEnhancedAdversary : EnhancedTargetCollisionFinder where
 
 /-- `flipPairEnhancedAdversary` is uniformly strict PPT in both stages. -/
 theorem isPPT_flipPairEnhancedAdversary : flipPairEnhancedAdversary.IsPPT where
-  choose := by ppt [flipPairEnhancedAdversary]
-  find := by ppt [flipPairEnhancedAdversary]
+  choose := by realize_ppt [flipPairEnhancedAdversary]
+  find := by realize_ppt [flipPairEnhancedAdversary]
 
 private theorem listXor_flipHeadBit_both {n : ℕ} (hn : 1 ≤ n) {u v : List Bool}
     (hu : u.length = n) (hv : v.length = n) :
@@ -681,14 +671,14 @@ theorem succProbability_enhancedTargetCollisionGame_xorTargetHash_id_eq_one
           flipPairEnhancedAdversary n)) = 1 := by
   simp only [enhancedTargetCollisionGame, flipPairEnhancedAdversary, id_eq, ProbComp.eval_bind,
     ProbComp.eval_pure, pure_bind, BitString.eval_sampleList]
-  refine succProbability_uniformList_bind_eq_one _ fun k hk => congrArg PMF.pure ?_
+  refine Game.succProbability_bind_eq_of_support _ fun k hk =>
+    Game.succProbability_eq_one_iff.mpr
+      (congrArg PMF.pure (isEnhancedTargetCollision_eq_true_iff.mpr ?_))
   have hk_len : k.length = n := BitString.length_of_mem_support_uniformList hk
-  have hz_len : (List.replicate n false).length = n := List.length_replicate
-  rw [isEnhancedTargetCollision_eq_true_iff]
-  exact ⟨beq_iff_eq.mpr hz_len,
-    beq_iff_eq.mpr ((length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega))).trans
-      hz_len),
+  exact ⟨beq_iff_eq.mpr List.length_replicate,
+    beq_iff_eq.mpr ((length_flipHeadBit_of_ne_nil (by simp [Nat.ne_of_gt hn])).trans (by simp)),
     (length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega))).trans hk_len,
-    fun heq => flipHeadBit_ne_self k (Prod.mk.inj heq).1, listXor_flipHeadBit_both hn hk_len hz_len⟩
+    fun heq => flipHeadBit_ne_self k (Prod.mk.inj heq).1,
+    listXor_flipHeadBit_both hn hk_len List.length_replicate⟩
 
 end Cslib.Crypto

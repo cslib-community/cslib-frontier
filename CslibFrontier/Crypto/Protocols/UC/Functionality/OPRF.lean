@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -335,51 +336,43 @@ not check tickets. -/
 private theorem evalTable_isQueryBounded {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) :
     (evalTable outBits key s).IsQueryBounded 1 :=
-  ((evalRandomOracle_isQueryBounded (fun κ _ => dyadicSample_isQueryBounded outBits κ)
-    key { secParam := s.secParam, cache := s.table }).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-private theorem evalTable_bind_isQueryBounded {Param α : Type} (outBits : ℕ → ℕ)
-    (key : Option (List Bool) × List Bool) (s : OPRFState Param) (f : ℕ × OPRFState Param → α) :
-    (evalTable outBits key s >>= fun r => pure (f r)).IsQueryBounded 1 :=
-  ((evalTable_isQueryBounded outBits key s).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  (evalRandomOracle_isQueryBounded (fun κ _ => dyadicSample_isQueryBounded outBits κ)
+    key { secParam := s.secParam, cache := s.table }).bind_pure
 
 /-- `foprf gen outBits` has per-activation call bound `max B 1` when `gen κ` uses `≤ B` calls. -/
 theorem foprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ} {B : ℕ}
     (κ : ℕ) (C : Finset (Fin 2)) (hgen : (gen κ).IsQueryBounded B) :
     ((foprf gen outBits).toProtocol κ C).IsBounded (max B 1) := by
-  refine ⟨((hgen.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono
-    (le_max_left B 1), fun q s => ?_⟩
+  refine ⟨hgen.bind_pure.mono (le_max_left B 1), fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | q
   · refine (Machine.isQueryBounded_sample (program := foprfOnInput outBits i x s) ?_).mono
       (le_max_right B 1)
     by_cases hi : i = 0 <;> simp only [foprfOnInput, hi, ↓reduceIte]
     · cases x
       all_goals
-        first | exact evalTable_bind_isQueryBounded .. | exact OracleComp.IsCostBounded.pure _ 1
+        first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
     · cases x
-      all_goals try exact OracleComp.IsCostBounded.pure _ 1
+      all_goals try exact .pure _ 1
       dsimp only; split_ifs
-      · exact evalTable_bind_isQueryBounded ..
-      · exact OracleComp.IsCostBounded.pure _ 1
-      · cases s.pending <;> exact OracleComp.IsCostBounded.pure _ 1
+      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact .pure _ 1
+      · cases s.pending <;> exact .pure _ 1
   · refine (Machine.isQueryBounded_sample (program := foprfOnBackdoor outBits q s) ?_).mono
       (le_max_right B 1)
     cases q with
-    | status => exact OracleComp.IsCostBounded.pure _ 1
+    | status => exact .pure _ 1
     | deliver tag =>
       dsimp only [foprfOnBackdoor]
       cases s.pending with
-      | none => exact OracleComp.IsCostBounded.pure _ 1
+      | none => exact .pure _ 1
       | some inp =>
         dsimp only; split_ifs
         all_goals
-          first | exact evalTable_bind_isQueryBounded .. | exact OracleComp.IsCostBounded.pure _ 1
+          first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
     | offlineEval tag inp =>
       dsimp only [foprfOnBackdoor]; split_ifs
-      · exact evalTable_bind_isQueryBounded ..
-      · exact OracleComp.IsCostBounded.pure _ 1
+      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact .pure _ 1
 
 /-- `foprf gen outBits` has polynomial call budget `pGen + 1` when `gen` has budget `pGen`. -/
 theorem foprf_polyBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ}

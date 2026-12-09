@@ -11,8 +11,9 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -97,8 +98,7 @@ theorem isCostBounded_sample_bind_pure_zero {ι α β : Type} (spec : OracleSpec
     {outCost : ι → ℕ} (m : ProbComp α) (f : α → β) :
     IsCostBounded (Sum.elim (fun _ => 0) outCost)
       (ProbOracleComp.sample (spec := spec) m >>= fun x => pure (f x)) 0 :=
-  ((ProbOracleComp.isCostBounded_sample _ m).bind fun x =>
-    OracleComp.IsCostBounded.pure (f x) 0).mono (Nat.zero_le 0)
+  (ProbOracleComp.isCostBounded_sample _ m).bind_pure
 
 /-- Lift per-query cost bounds through stateful `OracleComp.interpret` with `unifFin` sampling. -/
 theorem run_interpret_sumUnif_isCostBounded
@@ -117,30 +117,20 @@ theorem run_interpret_sumUnif_isCostBounded
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
           inner)
-        prog).run s₀) B := by
-  refine OracleComp.IsCostBounded.run_interpret
-    (cost := Sum.elim (fun _ => 0) (Sum.elim reqCost roCost))
-    (cost' := Sum.elim (fun _ => 0) outCost) ?_ hB s₀
-  intro q s
-  rcases q with n | (req | qRO)
-  · simpa only [StateT.run_lift, Sum.elim_inl] using
-      isCostBounded_sample_bind_pure_zero OutSpec (ProbComp.unifFin n) fun a => (a, s)
-  · exact hReq req s
-  · exact hRO qRO s
+        prog).run s₀) B :=
+  ProbOracleComp.IsCostBounded.run_interpret
+    (fun | .inl req, s => hReq req s | .inr qRO, s => hRO qRO s) hB s₀
 
 /-- Unit-cost bound for sampling a condition and conditionally issuing one external query. -/
 private theorem isCostBounded_sample_ite_query {ι R S : Type} {spec : OracleSpec ι}
     (m : ProbComp (Bool × S)) (q : ι) (f : S → spec q → R × S) (g : S → R × S) :
     IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
       (ProbOracleComp.sample m >>= fun (ok, s') =>
-        if ok then ProbOracleComp.query q >>= fun r => pure (f s' r) else pure (g s')) 1 := by
-  change IsCostBounded _ _ (0 + 1)
-  refine (ProbOracleComp.isCostBounded_sample _ m).bind fun (ok, s') => ?_
-  cases ok
-  · exact OracleComp.IsCostBounded.pure _ 1
-  · change IsCostBounded _ (ProbOracleComp.query q >>= fun r => pure (f s' r)) (1 + 0)
-    exact (OracleComp.IsCostBounded.query (spec := probOracleSpec _) (Sum.inr q)).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+        if ok then ProbOracleComp.query q >>= fun r => pure (f s' r) else pure (g s')) 1 :=
+  ProbOracleComp.isCostBounded_sample_bind fun (ok, s') => by
+    cases ok
+    · exact .pure _ 1
+    · exact (ProbOracleComp.IsQueryBounded.query q).bind_pure
 
 /-- Transfer a pointwise additive `ℝ≥0∞` game bound across a shared `keyDist` into `ℝ≥0`
 `succProbability`. -/
@@ -455,45 +445,36 @@ theorem unextractedTokenExperiment_succProbability_le_extracted {d sdLen comLen 
         ProbOracleComp.eval_runState, ProbComp.eval_map]
       congr 2
     erw [hlog_map]
-    have hrun := ProbOracleComp.runWith_run_interpret
-      (romToExtractedInner expand decWit chalToIdx checkRel) signH (A keys.1) ([], []) []
-    let repMsg : VOLEITHTraceState d sdLen comLen rowLen (Message × Target) Seed IV PreMsg Chal ×
+    let repMsg : VOLEITHTraceState d sdLen comLen rowLen (Message × Target) Seed IV PreMsg Chal →
         List (Payload Message Opening × Sig) →
         VOLEITHTraceState d sdLen comLen rowLen (Message × Target) Seed IV PreMsg Chal ×
           List Message :=
-      fun (roSt, log) => (roSt, log.map fun e => e.1.message)
-    have hjoint_eq :
-        ((ProbOracleComp.runWith
-            (fun q state =>
-              PMF.map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-                (ProbOracleComp.runWith signH
-                  ((romToExtractedInner expand decWit chalToIdx checkRel q).run state.1)
-                  state.2))
-            (A keys.1) (([], []), [])).map (Prod.map id repMsg)) =
-          ProbOracleComp.runWith (extH keys) (A keys.1) (([], []), []) := by
-      refine ProbOracleComp.runWith_map_state _ _ repMsg (fun q x => ?_)
-        (A keys.1) (([], []), [])
-      rcases x with ⟨roSt, log⟩
-      rcases q with req | qRO
-      · simp only [romToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, extH, verifyGatedHandler,
-          eval_runState_voleithMemoizeProg, PMF.map, PMF.bind_bind, Function.comp_def,
-          PMF.pure_bind]
-        congr 1 with ⟨ok, roSt'⟩ : 1
-        cases ok
-        · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind,
-            repMsg]
-        · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            ProbOracleComp.runWith_pure, signH, signO, romTokenAcceptExt, ProbComp.eval_freeMMap,
-            PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, repMsg,
-            List.map_append, List.map_cons, List.map_nil]
-      · simp only [romToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, repMsg, extH,
-          verifyGatedHandler, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
-          eval_voleithMemoizeProg]
-    rw [hrun, ← hjoint_eq]
+      fun roSt log => (roSt, log.map fun e => e.1.message)
+    have hjoint_eq := ProbOracleComp.runWith_run_interpret_map_state
+      (romToExtractedInner expand decWit chalToIdx checkRel) signH (extH keys) repMsg
+      (fun q roSt log => by
+        rcases q with req | qRO
+        · simp only [romToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_sample, extH, verifyGatedHandler,
+            eval_runState_voleithMemoizeProg, PMF.map, PMF.bind_bind, Function.comp_def,
+            PMF.pure_bind]
+          congr 1 with ⟨ok, roSt'⟩ : 1
+          cases ok
+          · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind,
+              repMsg]
+          · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+              ProbOracleComp.runWith_pure, signH, signO, romTokenAcceptExt, ProbComp.eval_freeMMap,
+              PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, repMsg,
+              List.map_append, List.map_cons, List.map_nil]
+        · simp only [romToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, repMsg, extH,
+            verifyGatedHandler, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
+            eval_voleithMemoizeProg])
+      (A keys.1) ([], []) []
+    simp only [repMsg, List.map_nil] at hjoint_eq
+    rw [← hjoint_eq]
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, extractedAccept,
-      repMsg, Prod.map]
+      Prod.map, extRun]
     rfl
   exact bind_tsum_add_voleithKSBound_toNNReal _ _ (ProbComp.eval S.keyGen) _ _ _
     (fun keys => toOuterMeasure_runWith_verifyGatedHandler_le expand decWit chalToIdx
@@ -1132,74 +1113,65 @@ theorem unextractedConservationExperiment_succProbability_le_extracted {d sdLen 
         rfl
       · simp only [↓reduceIte, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
     erw [hlog_map]
-    have hrun := ProbOracleComp.runWith_run_interpret
-      (consToExtractedInner expand decWit chalToIdx checkRel keys.1) issuerH (A keys.1) ([], []) []
     let repCons : VOLEITHTraceState d sdLen comLen rowLen
-          (ROMConservationStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
+          (ROMConservationStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal →
         List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig) →
         VOLEITHTraceState d sdLen comLen rowLen
           (ROMConservationStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
           List (ROMConservationQuery Nullifier Context Commitment) :=
-      fun (roSt, log) => (roSt, log.map (romConservationToPublicQuery ∘ Prod.fst))
-    have hjoint_eq :
-        ((ProbOracleComp.runWith
-            (fun q state =>
-              PMF.map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-                (ProbOracleComp.runWith issuerH
-                  ((consToExtractedInner expand decWit chalToIdx checkRel keys.1 q).run state.1)
-                  state.2))
-            (A keys.1) (([], []), [])).map (Prod.map id repCons)) =
-          ProbOracleComp.runWith (extH keys) (A keys.1) (([], []), []) := by
-      refine ProbOracleComp.runWith_map_state _ _ repCons (fun q x => ?_)
-        (A keys.1) (([], []), [])
-      rcases x with ⟨roSt, log⟩
-      rcases q with req | qRO
-      · simp only [consToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, extH, verifyGatedHandler,
-          eval_runState_voleithMemoizeProg, PMF.map, PMF.bind_bind, Function.comp_def,
-          PMF.pure_bind]
-        congr 1 with ⟨ok, roSt'⟩ : 1
-        cases ok
-        · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind,
-            repCons]
-        · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            ProbOracleComp.runWith_pure, issuerH, repCons, Function.comp_def]
-          set extReq := romConservationToExtractedRequest req
-            (extractWitnessFromTrace expand decWit roSt.1 req.proof)
-          have hacc_eq :
-              Conservation.acceptRequest com tag S keys.1 (log.map Prod.fst) extReq =
-                (Conservation.acceptLocal com tag S keys.1 extReq &&
-                  romAcceptQuery (log.map fun x =>
-                    romConservationToPublicQuery x.1) req.query) := by
-            rcases req with ⟨q, proof⟩
-            cases q with
-            | issue iq =>
-              simp only [extReq, romConservationToExtractedRequest, Conservation.acceptRequest,
-                romAcceptQuery, Bool.and_true]
-              cases extractWitnessFromTrace expand decWit roSt.1 proof <;> rfl
-            | spend sq =>
-              simp only [extReq, romConservationToExtractedRequest]
-              cases hwt : extractWitnessFromTrace expand decWit roSt.1 proof <;>
-                simp [Conservation.acceptRequest, romAcceptQuery, ← romHasSpentNullifier_map,
-                  List.map_map, Function.comp_def]
-          rw [hacc_eq]
-          cases hacc :
-              Conservation.acceptLocal com tag S keys.1 extReq &&
-                romAcceptQuery (log.map fun x => romConservationToPublicQuery x.1) req.query
-          · simp only [romConsAcceptExt, extReq, hacc, Bool.false_eq_true, ↓reduceIte,
-              ProbComp.eval_pure, PMF.pure_bind]
-          · simp only [hacc, ↓reduceIte, PMF.map, PMF.bind_bind, Function.comp_def,
-              PMF.pure_bind, List.map_append, List.map_cons, List.map_nil, extReq,
-              romConservationToPublicQuery_toExtractedRequest, romConsAcceptExt,
-              ProbComp.eval_freeMMap]
-      · simp only [consToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, repCons, extH,
-          verifyGatedHandler, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
-          eval_voleithMemoizeProg]
-    rw [hrun, ← hjoint_eq]
+      fun roSt log => (roSt, log.map (romConservationToPublicQuery ∘ Prod.fst))
+    have hjoint_eq := ProbOracleComp.runWith_run_interpret_map_state
+      (consToExtractedInner expand decWit chalToIdx checkRel keys.1) issuerH (extH keys) repCons
+      (fun q roSt log => by
+        rcases q with req | qRO
+        · simp only [consToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_sample, extH, verifyGatedHandler,
+            eval_runState_voleithMemoizeProg, PMF.map, PMF.bind_bind, Function.comp_def,
+            PMF.pure_bind]
+          congr 1 with ⟨ok, roSt'⟩ : 1
+          cases ok
+          · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind,
+              repCons]
+          · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+              ProbOracleComp.runWith_pure, issuerH, repCons, Function.comp_def]
+            set extReq := romConservationToExtractedRequest req
+              (extractWitnessFromTrace expand decWit roSt.1 req.proof)
+            have hacc_eq :
+                Conservation.acceptRequest com tag S keys.1 (log.map Prod.fst) extReq =
+                  (Conservation.acceptLocal com tag S keys.1 extReq &&
+                    romAcceptQuery (log.map fun x =>
+                      romConservationToPublicQuery x.1) req.query) := by
+              rcases req with ⟨q, proof⟩
+              cases q with
+              | issue iq =>
+                simp only [extReq, romConservationToExtractedRequest, Conservation.acceptRequest,
+                  romAcceptQuery, Bool.and_true]
+                cases extractWitnessFromTrace expand decWit roSt.1 proof <;> rfl
+              | spend sq =>
+                simp only [extReq, romConservationToExtractedRequest]
+                cases hwt : extractWitnessFromTrace expand decWit roSt.1 proof <;>
+                  simp [Conservation.acceptRequest, romAcceptQuery, ← romHasSpentNullifier_map,
+                    List.map_map, Function.comp_def]
+            rw [hacc_eq]
+            cases hacc :
+                Conservation.acceptLocal com tag S keys.1 extReq &&
+                  romAcceptQuery (log.map fun x => romConservationToPublicQuery x.1) req.query
+            · simp only [romConsAcceptExt, extReq, hacc, Bool.false_eq_true, ↓reduceIte,
+                ProbComp.eval_pure, PMF.pure_bind]
+            · simp only [hacc, ↓reduceIte, PMF.map, PMF.bind_bind, Function.comp_def,
+                PMF.pure_bind, List.map_append, List.map_cons, List.map_nil, extReq,
+                romConservationToPublicQuery_toExtractedRequest, romConsAcceptExt,
+                ProbComp.eval_freeMMap]
+        · simp only [consToExtractedInner, StateT.run, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, repCons, extH,
+            verifyGatedHandler, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
+            eval_voleithMemoizeProg])
+      (A keys.1) ([], []) []
+    simp only [repCons, List.map_nil] at hjoint_eq
+    rw [← hjoint_eq]
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
-      Conservation.extractedConservationAccept, repCons, Prod.map, id_eq]
-    congr 1 with ⟨ctx, roSt, log⟩ : 1
+      Conservation.extractedConservationAccept, Prod.map, id_eq, extRun]
+    congr 1 with ⟨⟨ctx, roSt⟩, log⟩ : 1
     rw [← romIssuedAmount_map, ← romGrantedRefund_map, ← romSpentDebit_map, List.map_map]
     rfl
   exact bind_tsum_add_voleithKSBound_toNNReal _ _ (ProbComp.eval S.keyGen) _ _ _

@@ -225,7 +225,6 @@ private theorem insertDescendOrLeaf_leaf_spec
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by omega
   have hlfz : z.mem (nodeAddr base t u) = 1 := hmz ▸ hlf1
-  apply WP.exists_execWithin
   wram_exec * [insertDescendOrLeaf, hreg, hzz, hoz, hsrcz, hsub2]
   wram_call (leafInsertCode_spec (capNodes := capNodes) ht hu_cap hnonfull hslot_le) [hreg]
     with y ⟨-, hym, hmod, hby, hdy, hzy, hacty⟩
@@ -252,7 +251,6 @@ private theorem insertBranch_of_not_hit {w base capNodes t u m slot k T : ℕ} {
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hks : x₂.mem (nodeAddr base t u + 2 + slot) = keyAt base t mem₀ u slot := congrFun hmem₂ _
   have := hks ▸ hb₂.2 _
-  apply WP.exists_execWithin
   have : Fits w (nodeAddr base t u + 2 + slot) := by fits
   wram_exec * [insertBranch, hks]
   all_goals
@@ -417,7 +415,6 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
           ∃ y, ExecWithin w insertBranch x₂ y 15 ∧ y.Bounded w ∧
             y.mem = memOverwriteVal base t u slot v x.mem ∧ y.regs rZero = 0 ∧
             y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rActive = 0 := by
-        apply WP.exists_execWithin
         wram_exec * [insertBranch, hhit.1]
         wram_call (overwriteValCode_spec (capNodes := capNodes) ht hu_cap)
           with y ⟨hby, hym, -, hzy, hby_reg, hdy, hacty⟩

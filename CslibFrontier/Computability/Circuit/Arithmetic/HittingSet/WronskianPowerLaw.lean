@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Polynomial.Derivation
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
@@ -84,21 +86,6 @@ private lemma iterate_derivative'_eq {F : Type*} [CommSemiring F] (k : ℕ) (p :
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
     rfl
 
-private lemma coeff_prod_top {F : Type*} [Field F] {ι : Type*} (s : Finset ι)
-    (f : ι → F[X]) (b : ι → ℕ) (hb : ∀ i ∈ s, (f i).natDegree ≤ b i) :
-    (∏ i ∈ s, f i).coeff (∑ i ∈ s, b i) = ∏ i ∈ s, (f i).coeff (b i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s has ih =>
-    rw [prod_insert has, sum_insert has, prod_insert has]
-    have hdeg1 : (f a).natDegree ≤ b a := hb a (mem_insert_self a s)
-    have hdeg2 : (∏ i ∈ s, f i).natDegree ≤ ∑ i ∈ s, b i :=
-      (Polynomial.natDegree_prod_le _ _).trans
-        (sum_le_sum fun i hi => hb i (mem_insert_of_mem hi))
-    rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg1 hdeg2,
-      ih fun i hi => hb i (mem_insert_of_mem hi)]
-
 private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
     (e : Fin m → F[X]) (σ : Equiv.Perm (Fin m)) :
     (((Equiv.Perm.sign σ : ℤ) : F[X]) *
@@ -119,7 +106,7 @@ private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
       have h2 : ∑ j : Fin m, (σ j : ℕ) = m * (m - 1) / 2 := by
         rw [Equiv.sum_comp σ (fun i : Fin m => (i : ℕ)), hsum_id]
       omega
-    rw [hM, coeff_prod_top univ _ (fun j => d j - (σ j : ℕ))]
+    rw [hM, Polynomial.coeff_prod_sum_of_natDegree_le univ _ (fun j => d j - (σ j : ℕ))]
     · rw [← prod_mul_distrib]
       refine prod_congr rfl fun j _ => ?_
       simp only [Derivation.wronskianMatrix, Matrix.of_apply, iterate_derivative'_eq]
@@ -213,23 +200,13 @@ private lemma linearIndependent_update_sub_smul {F : Type*} [Field F] {m : ℕ}
   intro g hg
   have hg2 : ∑ i : Fin m, (if i = j then g j - g k * c else g i) • f i = 0 := by
     rw [← hg]
-    have hsum1 := (add_sum_erase univ (fun i => g i • f' i) (mem_univ k)).symm
-    have hsum2 := (add_sum_erase univ
-      (fun i => (if i = j then g j - g k * c else g i) • f i) (mem_univ k)).symm
-    have hjmem : j ∈ univ.erase k := mem_erase.2 ⟨hjk, mem_univ j⟩
-    rw [← add_sum_erase (univ.erase k) _ hjmem] at hsum1 hsum2
-    rw [hsum1, hsum2]
-    have hrest : ∑ x ∈ (univ.erase k).erase j,
-        (if x = j then g j - g k * c else g x) • f x =
-        ∑ x ∈ (univ.erase k).erase j, g x • f' x :=
-      sum_congr rfl fun x hx => by
-        have hxj : x ≠ j := (mem_erase.1 hx).1
-        have hxk : x ≠ k := (mem_erase.1 (mem_erase.1 hx).2).1
-        simp [f', hxk, hxj]
-    rw [hrest]
-    simp only [f', Function.update_self, Function.update_of_ne hjk, ↓reduceIte,
-      ite_eq_right_iff.2 (fun h => (hjk.symm h).elim), Algebra.smul_def,
-      Polynomial.algebraMap_eq, map_sub, map_mul]
+    have h1 := Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ k) (fun i x => g i • x) f
+      (f k - Polynomial.C c * f j)
+    have h2 : ∑ i : Fin m, (if i = j then g j - g k * c else g i) • f i =
+        ∑ i : Fin m, Function.update g j (g j - g k * c) i • f i :=
+      sum_congr rfl fun i _ => by by_cases h : i = j <;> simp [h]
+    rw [h2, Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ j) (fun i a => a • f i), h1]
+    simp only [Algebra.smul_def, Polynomial.algebraMap_eq, map_sub, map_mul]
     ring
   have hzero := hli _ hg2
   intro i

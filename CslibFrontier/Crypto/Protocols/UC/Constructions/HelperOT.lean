@@ -16,10 +16,9 @@ import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Three-Party Helper-Assisted UC 1-out-of-2 Oblivious Transfer
@@ -1026,7 +1025,7 @@ private theorem helperKernel_step (C : Finset (Fin 3)) (h2 : (2 : Fin 3) ∉ C)
           kernelState, h1, h2, hsd, hh2r, hrc, decide_false, Bool.false_or, Bool.not_true,
           Bool.false_eq_true, Option.isSome_none, Option.isSome_some, ↓reduceIte,
           Option.map_some, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
-        rw [← Probability.PMF.uniformOfFintype_bind_equiv ⟨(xor b ·), (xor b ·), hxb, hxb⟩]
+        relabel_uniform ← (⟨(xor b ·), (xor b ·), hxb, hxb⟩ : Bool ≃ Bool) with tau
         simp only [Equiv.coe_fn_mk, hxb]
     | deliverS2R =>
       by_cases hblk : ((0 : Fin 3) ∈ C || sS.sentCipher.isSome || !sS.h2sDelivered ||
@@ -1071,19 +1070,16 @@ private theorem helperKernel_step (C : Finset (Fin 3)) (h2 : (2 : Fin 3) ∉ C)
           · simp only [h1, hs.corrupt_choice h1 h0, hsd, Option.map_some, Fin.reduceEq, ↓reduceIte,
               routedPure_inl, fotInput, OTState.receiverOutput, Bool.false_eq_true,
               runWith_norm, pmf_norm, ProbComp.eval_uniform]
-            conv_lhs =>
-              rw [← Probability.PMF.uniformOfFintype_bind_add_left
-                (msgs.select (!(xor d sS.tau)))]
-            refine congrArg (PMF.bind (PMF.uniformOfFintype M)) (funext fun _ => ?_)
+            relabel_uniform ← (msgs.select (!(xor d sS.tau)) + ·) with c
             cases sS.tau <;> cases d <;> rfl
           · simp only [h1, ↓reduceIte, runWith_norm, pmf_norm, ProbComp.eval_uniform]
-            conv_lhs =>
-              rw [← Probability.PMF.uniformOfFintype_bind_add_left msgs.m₀]
-              enter [2, c0]
-              rw [← Probability.PMF.uniformOfFintype_bind_add_left msgs.m₁]
             cases d <;> simp only [enc, OTMessages.select, Bool.false_eq_true, ↓reduceIte,
               Bool.not_false, Bool.not_true]
-            pmf_swap
+            · relabel_uniform ← (msgs.m₀ + ·) with c0
+              relabel_uniform ← (msgs.m₁ + ·)
+            · rw [PMF.bind_comm]
+              relabel_uniform ← (msgs.m₁ + ·) with c1
+              relabel_uniform ← (msgs.m₀ + ·)
         · have hkp (p : OTMessages M) : kernelPairPMF C (sS' (enc p), sF') = PMF.pure p := by
             simp [kernelPairPMF, h0, hsm, hsd, unmaskPair_mask, enc, sS', sF']
           simp only [helperKernel, show ∀ c, kernelTauPMF C (sS' c, sF') = kernelTauPMF C (sS, sF)

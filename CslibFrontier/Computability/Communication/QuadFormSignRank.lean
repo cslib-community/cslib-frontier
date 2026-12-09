@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -238,10 +239,7 @@ theorem sq_sum_mul_signMatrix_quadForm_le_card_of_mul {ι κ : Type*} [Fintype �
       L * √(r : ℝ) * √(∑ a, ∑ b, P_mat a b ^ 2) := by
     have hswap : (∑ a, ∑ b, M a b * P_mat a b) =
         ∑ j : Fin r, ∑ a, ∑ b, e_vec j a * M a b * w_vec j b := by
-      simp_rw [hP_decomp, Finset.mul_sum]
-      refine (Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans ?_).trans Finset.sum_comm
-      exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun b _ =>
-        (mul_assoc _ _ _).symm.trans (congrArg (· * w_vec j b) (mul_comm _ _))
+      sum_ring [hP_decomp]
     rw [hswap]
     calc |∑ j : Fin r, ∑ a, ∑ b, e_vec j a * M a b * w_vec j b|
         ≤ ∑ j : Fin r, |∑ a, ∑ b, e_vec j a * M a b * w_vec j b| := Finset.abs_sum_le_sum_abs _ _
@@ -250,8 +248,7 @@ theorem sq_sum_mul_signMatrix_quadForm_le_card_of_mul {ι κ : Type*} [Fintype �
           have h := abs_sum_mul_signMatrix_quadForm_le Q X (e_vec j) (w_vec j)
           rwa [he_norm j] at h
       _ = L * ∑ j : Fin r, √(1 : ℝ) * √(∑ b, w_vec j b ^ 2) := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => mul_assoc L _ _
+          sum_ring
       _ ≤ L * (√(∑ _j : Fin r, (1 : ℝ)) * √(∑ j : Fin r, ∑ b, w_vec j b ^ 2)) :=
           mul_le_mul_of_nonneg_left
             (Real.sum_sqrt_mul_sqrt_le _ (fun _ => zero_le_one)

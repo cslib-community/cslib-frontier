@@ -11,6 +11,7 @@ public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Counting
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
@@ -165,12 +166,8 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
       rw [heq, lt_div_iff₀ (by positivity)]
       cast_nlinarith [hL, hkey]
     calc (2 : ℝ) ^ L * exp (-(2 * t ^ 2 / 2 ^ n))
-        ≤ exp L * exp (-(2 * t ^ 2 / 2 ^ n)) := by
-          gcongr
-          calc (2 : ℝ) ^ L ≤ exp 1 ^ L := by
-                gcongr
-                exact (by norm_num : (2 : ℝ) ≤ 1 + 1).trans (add_one_le_exp 1)
-            _ = exp L := by rw [← exp_natCast_mul, mul_one]
+        ≤ exp L * exp (-(2 * t ^ 2 / 2 ^ n)) :=
+          mul_le_mul_of_nonneg_right (Real.two_pow_le_exp L) (exp_pos _).le
       _ = exp (L - 2 * t ^ 2 / 2 ^ n) := by rw [← exp_add]; ring_nf
       _ < exp 0 := exp_lt_exp.mpr (by linarith)
       _ = 1 := exp_zero

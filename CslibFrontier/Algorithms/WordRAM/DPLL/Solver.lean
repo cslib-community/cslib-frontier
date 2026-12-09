@@ -129,7 +129,6 @@ theorem solver_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l.
   have hm1 : (Data.init input : Data 32).mem 1 = N := by simp [Data.init_mem_succ, hinputeq]
   have hmem : MemAt φ N T (Data.init input : Data 32).mem [] := hT ▸ hL ▸ memAt_init N φ hN
   obtain ⟨k, hk, hrun⟩ := Trail.run_answer φ
-  refine WP.exists_execWithin ?_
   wram_exec [solver, setup, Data.init_regs, hm0, hm1]
   wram_call (mainLoop_spec φ N T (by fits) k [] _ (Trail.answer φ) ..) framed
     [hmem, Data.init_regs, List.length_nil] with v m ⟨ho, hl⟩

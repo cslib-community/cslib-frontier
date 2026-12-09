@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Finset.Prod
@@ -1169,25 +1170,16 @@ section SubsetSumModP
 
 theorem num_mul_den_lt_two_pow_ratBitLen (q : ℚ) :
     q.num.natAbs * q.den < 2 ^ ratBitLen q := by
-  have hden : q.den < 2 ^ (Nat.log 2 q.den + 1) := Nat.lt_pow_succ_log_self (by omega) q.den
-  have hnum : q.num.natAbs < 2 ^ (Nat.log 2 q.num.natAbs + 1) :=
-    Nat.lt_pow_succ_log_self (by omega) q.num.natAbs
-  have h1 : q.num.natAbs * q.den < 2 ^ (Nat.log 2 q.num.natAbs + 1) * 2 ^ (Nat.log 2 q.den + 1) :=
-    Nat.mul_lt_mul_of_lt_of_le' hnum hden.le (by positivity)
-  rw [← pow_add] at h1
   unfold ratBitLen
-  have hexp : Nat.log 2 q.num.natAbs + 1 + (Nat.log 2 q.den + 1) =
-      Nat.log 2 q.num.natAbs + Nat.log 2 q.den + 2 := by omega
-  rwa [hexp] at h1
+  nat_log
 
 theorem den_lt_two_pow_ratBitLen (q : ℚ) : q.den < 2 ^ ratBitLen q := by
-  have h1 : q.den < 2 ^ (Nat.log 2 q.den + 1) := Nat.lt_pow_succ_log_self (by omega) q.den
-  exact h1.trans_le (Nat.pow_le_pow_right (by omega) (by unfold ratBitLen; omega))
+  unfold ratBitLen
+  nat_log
 
 theorem num_lt_two_pow_ratBitLen (q : ℚ) : q.num.natAbs < 2 ^ ratBitLen q := by
-  have h1 : q.num.natAbs < 2 ^ (Nat.log 2 q.num.natAbs + 1) :=
-    Nat.lt_pow_succ_log_self (by omega) q.num.natAbs
-  exact h1.trans_le (Nat.pow_le_pow_right (by omega) (by unfold ratBitLen; omega))
+  unfold ratBitLen
+  nat_log
 
 /-- Cook–Reckhow bit-size of a rational linear equation `e : LinEq (Fin n) ℚ`. -/
 @[expose] noncomputable def linEqBitSize {n : ℕ} (e : LinEq (Fin n) ℚ) : ℕ :=

@@ -11,18 +11,13 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Security
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Size
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -349,17 +344,14 @@ theorem isPPT_modLinkAdversary {E : Scheme}
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (E.modLinkAdversary coins depth capacity test).IsPPT := by
   constructor
-  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
-      (fun p => (E.modLinkAdversary coins depth capacity test).choose p.1 p.2)
-    have hchoose : IsPPTOn
+  · have _ : IsPPTOn
         (encProd (encProd (encProd encUnary encBits) encUnary) encUnary)
         (encProd (encProd encBool encBool) encBits)
         (fun p : ((ℕ × List Bool) × ℕ) × ℕ => E.chooseLinkAt p.1.1.1
           (depth p.1.1.1 - p.1.2 - 1) p.1.2 p.2 p.1.1.2) := by
-      apply isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-    dsimp only [modLinkAdversary]
-    ppt
-  · exact isPPTOn_guessLink hencrypt htest (by fun_prop) (by fun_prop) (by fun_prop)
+      apply isPPTOn_chooseLinkAt hkeyGen <;> realize_ppt
+    realize_ppt [modLinkAdversary]
+  · exact isPPTOn_guessLink hencrypt htest (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private noncomputable def linkRunAt
     (depth capacity : ℕ → ℕ)
@@ -856,34 +848,13 @@ theorem isPPT_modLeveledAdversary {E : Scheme}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (modLeveledAdversary E coins depth capacity adversary).IsPPT := by
-  have htag := computableInPolyTime_tagLeveledChoice
-  have hzero := isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth
-  have hlinkFalse := Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
-    (isPPTOn_publicKeyGame hencrypt hadversary false) hcoins hdepth hcapacity
-  have hlinkTrue := Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
-    (isPPTOn_publicKeyGame hencrypt hadversary true) hcoins hdepth hcapacity
+  have _ := computableInPolyTime_tagLeveledChoice
+  have _ := computableInPolyTime_swapLeveledChoice
+  have _ := (isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth).choose.on
+  have _ (b : Bool) := (Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
+    (isPPTOn_publicKeyGame hencrypt hadversary b) hcoins hdepth hcapacity).choose.on
   constructor
-  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
-      (fun p => (modLeveledAdversary E coins depth capacity adversary).choose p.1 p.2)
-    dsimp only [modLeveledAdversary]
-    apply IsPPTOn.ite (by polytime)
-    · apply (Probability.isPPTOn_sampleModIndex
-        (hcoins.comp (by fun_prop)) (ComputableInPolyTime.const 3)).bind_with
-      apply IsPPTOn.ite (by polytime)
-      · exact (hlinkFalse.choose.on.preprocess (by fun_prop)).map (htag false false)
-      · apply IsPPTOn.ite (by polytime)
-        · exact (hlinkTrue.choose.on.preprocess (by fun_prop)).map
-            ((htag false true).comp computableInPolyTime_swapLeveledChoice)
-        · apply (Probability.isPPTOn_sampleModIndex
-            (hcoins.comp (by fun_prop)) (hdepth.comp (by fun_prop))).bind_with
-          apply (Probability.isPPTOn_sampleModIndex
-            (hcoins.comp (by fun_prop)) (hcapacity.comp (by fun_prop))).bind_with
-          apply IsPPTOn.ite (by polytime)
-          · apply IsPPTOn.ite (by polytime)
-            · exact (hzero.choose.on.preprocess (by fun_prop)).map (htag true false)
-            · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
-          · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
-    · exact hzero.choose.on.map (htag true false)
+  · realize_ppt [modLeveledAdversary]
   · exact (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity).guess
 
 /-- Specialization of `isPPT_modLeveledAdversary` to `2 * n` coins per modular index sample. -/

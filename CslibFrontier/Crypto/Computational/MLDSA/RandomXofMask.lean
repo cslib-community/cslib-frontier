@@ -13,6 +13,7 @@ import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import Batteries.Data.Vector.Lemmas
 
 /-!
@@ -263,10 +264,8 @@ private theorem iid_coefficients (s : Level) (k : ℕ) :
     (PMF.uniformOfFintype (Fin k × Fin s.params.ℓ → Fin 256 → MaskCoefficient s)).map
         (fun r i j => ringRow (r (i, j))) =
       PMF.iid (signingMaskLaw s.params (by cases s <;> decide)) k := by
-  rw [← maskLaw_coefficients, PMF.iid_map, PMF.iid_uniformOfFintype,
-    ← PMF.uniformOfFintype_map_equiv
-      (Equiv.curry (Fin k) (Fin s.params.ℓ) (Fin 256 → MaskCoefficient s)), PMF.map_comp]
-  rfl
+  rw [← maskLaw_coefficients, PMF.iid_map, PMF.iid_uniformOfFintype]
+  relabel_uniform (Equiv.curry (Fin k) (Fin s.params.ℓ) (Fin 256 → MaskCoefficient s))
 
 /-- All 814 scheduled Algorithm 34 masks have the joint IID law used by the signing simulator. -/
 theorem Xofs.uniformPrefixes_expandMask_schedule (base : Xofs) (s : Level) {a b : ℕ}

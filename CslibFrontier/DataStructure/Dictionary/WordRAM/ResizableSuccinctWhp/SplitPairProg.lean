@@ -337,9 +337,7 @@ private theorem realizesBounded_slideUpStep :
     have hqH := hv.hqHi
     have hvH := hv.hvHi
     have hA := hv.hbase
-    have hfr := hv.hfr
-    subst hwv
-    dsimp only [Fits] at *)
+    subst hwv)
   all_goals try exact (by omega)
   all_goals try exact ⟨hw, rfl, hqL, hvL, valid_lo_frontier hv (by omega)⟩
   · rw [clientState_readPairGenProg]

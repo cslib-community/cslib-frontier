@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Order.Extension.Linear
+import CslibFrontier.Foundations.Relation.TopologicalOrder
+import Mathlib.Order.WellFounded
 
 /-!
 # Rankings of alternatives
@@ -198,16 +199,13 @@ theorem prefers_iff_of_isBottom {s : Ranking A} {b x y : A} (hr : r.IsBottom b)
   r.reverse.prefers_iff_of_isTop (s := s.reverse) hr hs hxy.symm
 
 /-- Every type carries a ranking, by the Szpilrajn extension theorem
-(`extend_partialOrder`). -/
+(`Relation.Acyclic.exists_strictTotalOrder`). -/
 theorem nonempty (A : Type*) : Nonempty (Ranking A) := by
-  have : IsPartialOrder A (· = ·) :=
-    { refl := fun _ => rfl, trans := fun _ _ _ => Eq.trans, antisymm := fun _ _ h _ => h }
-  obtain ⟨s, hs, -⟩ := extend_partialOrder (α := A) (· = ·)
-  exact ⟨{ Prefers := fun a b => s a b ∧ a ≠ b
-           irrefl := fun a h => h.2 rfl
-           trans := fun a b c hab hbc => ⟨hs.trans _ _ _ hab.1 hbc.1, fun hac => by
-             subst hac; exact hab.2 (hs.antisymm _ _ hab.1 hbc.1)⟩
-           total := fun a b hab => (hs.total a b).imp (⟨·, hab⟩) (⟨·, hab.symm⟩) }⟩
+  obtain ⟨lt, hsto, -⟩ :=
+    Relation.Acyclic.exists_strictTotalOrder (r := fun _ _ : A => False)
+      ⟨fun _ h => by rcases h with h | ⟨_, h⟩ <;> exact h⟩
+  exact ⟨⟨lt, hsto.irrefl, fun _ _ _ => hsto.trans _ _ _, fun a b hab =>
+    or_iff_not_imp_left.2 fun h => not_not.1 fun h' => hab (hsto.trichotomous a b h h')⟩⟩
 
 instance (A : Type*) : Nonempty (Ranking A) := Ranking.nonempty A
 

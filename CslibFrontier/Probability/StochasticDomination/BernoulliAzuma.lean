@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.PMF.ToReal
@@ -150,21 +151,12 @@ theorem seqProcess_exp_seqCount_le {α : Type*}
       intro h _
       have hpos : 0 ≤ ∑' x : α, ((step N h) x).toReal *
           Real.exp (u * (seqCount E (N + 1) (Fin.snoc h x) : ℝ)) :=
-        tsum_nonneg fun x => mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le
+        PMF.tsum_toReal_mul_nonneg (step N h) fun x _ => (Real.exp_pos _).le
       rw [abs_of_nonneg hpos]
-      have hle1 : ∑' x : α, ((step N h) x).toReal *
-          Real.exp (u * (seqCount E (N + 1) (Fin.snoc h x) : ℝ)) ≤
-          ∑' x : α, ((step N h) x).toReal * Real.exp (|u| * (N + 1 : ℝ)) := by
-        refine Summable.tsum_le_tsum (fun x => mul_le_mul_of_nonneg_left
-          ((le_abs_self _).trans (hC (Fin.snoc h x))) ENNReal.toReal_nonneg) ?_ ?_
-        · exact summable_toReal_mul_of_abs_le (step N h) _ (C := Real.exp (|u| * (N + 1 : ℝ)))
-            fun x _ => hC (Fin.snoc h x)
-        · exact (PMF.summable_toReal (step N h)).mul_right _
-      calc ∑' x : α, ((step N h) x).toReal *
-            Real.exp (u * (seqCount E (N + 1) (Fin.snoc h x) : ℝ))
-          ≤ ∑' x : α, ((step N h) x).toReal * Real.exp (|u| * (N + 1 : ℝ)) := hle1
-        _ = (∑' x : α, ((step N h) x).toReal) * Real.exp (|u| * (N + 1 : ℝ)) := tsum_mul_right
-        _ = Real.exp (|u| * (N + 1 : ℝ)) := by rw [PMF.tsum_toReal, one_mul]
+      exact PMF.tsum_toReal_mul_le_of_support (step N h)
+        (summable_toReal_mul_of_abs_le (step N h) _ (C := Real.exp (|u| * (N + 1 : ℝ)))
+          fun x _ => hC (Fin.snoc h x))
+        fun x _ => (le_abs_self _).trans (hC (Fin.snoc h x))
     have hsumm_mid : Summable fun h : Fin N → α =>
         ((seqProcess step N) h).toReal *
           (Real.exp (u * (seqCount E N h : ℝ)) * (1 + p N * (Real.exp u - 1))) := by
@@ -188,11 +180,7 @@ theorem seqProcess_exp_seqCount_le {α : Type*}
             Real.exp (u * (seqCount E (N + 1) (Fin.snoc h x) : ℝ)) ≤
         ∑' h : Fin N → α, ((seqProcess step N) h).toReal *
           (Real.exp (u * (seqCount E N h : ℝ)) * (1 + p N * (Real.exp u - 1))) := by
-      refine hsumm_lhs.tsum_le_tsum (fun h => ?_) hsumm_mid
-      by_cases hh : h ∈ (seqProcess step N).support
-      · exact mul_le_mul_of_nonneg_left (hstep_le h hh) ENNReal.toReal_nonneg
-      · have hzero : (seqProcess step N) h = 0 := by simpa [PMF.mem_support_iff] using hh
-        simp [hzero]
+      exact PMF.tsum_toReal_mul_mono_support (seqProcess step N) hsumm_lhs hsumm_mid hstep_le
     have hpull : ∑' h : Fin N → α, ((seqProcess step N) h).toReal *
           (Real.exp (u * (seqCount E N h : ℝ)) * (1 + p N * (Real.exp u - 1))) =
         (∑' h : Fin N → α, ((seqProcess step N) h).toReal *

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.ElGamalMixnet
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -221,8 +222,7 @@ theorem advantage_reEncGame_zeroGen (q : ℕ → ℕ) (G : ℕ → Type*) (g₁ 
   have hne : (⟨g₁ n, 0⟩ : Ciphertext (G n)) ≠ ⟨0, 0⟩ := fun h => hg₁ (congrArg Ciphertext.c₁ h)
   simp only [decide_true] at hL
   simp only [hne, decide_false] at hR
-  rw [hL, hR, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [hL, hR, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- **Equal-plaintext necessity witness (`dec sk ct₀ ≠ dec sk ct₁`):** decrypting with `sk`
 distinguishes re-encryptions of ciphertexts with unequal plaintexts with exact advantage `1`,
@@ -249,8 +249,7 @@ theorem advantage_reEncGame_ne_dec (q : ℕ → ℕ) (G : ℕ → Type*) (g : �
   have hR := heval ct₁
   simp only [decide_true] at hL
   simp only [hne.symm, decide_false] at hR
-  rw [hL, hR, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [hL, hR, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end NonVacuity
 

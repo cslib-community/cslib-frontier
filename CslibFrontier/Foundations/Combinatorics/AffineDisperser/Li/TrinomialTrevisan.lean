@@ -9,14 +9,12 @@ module
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
-import CslibFrontier.Foundations.Data.Code.BinaryJohnson
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Lagrange
@@ -181,7 +179,7 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
       by rw [hval, mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]⟩
   let proj : Fin (p * p) → ZMod p := fun z => ((z.val / p : ℕ) : ZMod p)
   have hmem_roots : ∀ z ∈ polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j,
-      proj z ∈ (P i.val - P j.val).roots.toFinset := by
+      (P i.val - P j.val).eval (proj z) = 0 := by
     intro z hz
     rw [Finset.mem_inter] at hz
     obtain ⟨xi, -, hxi⟩ := Finset.mem_image.mp hz.1
@@ -191,8 +189,7 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
     have hxij : xi.val = xj.val := hdiv_i.symm.trans hdiv_j
     have hev : polyEvalNat p D i.val xi.val = polyEvalNat p D j.val xi.val := by
       rw [← hmod_i, hmod_j, hxij]
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hP_ne, Polynomial.IsRoot,
-      Polynomial.eval_sub]
+    rw [Polynomial.eval_sub]
     dsimp only [proj]
     rw [hdiv_i, hP_eval, hP_eval, hev, sub_self]
   have hinj : Set.InjOn proj
@@ -210,16 +207,7 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
       exact hv
     rw [← hx₁, ← hx₂]
     exact Fin.ext (by dsimp only; rw [hx_eq])
-  calc #(polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j)
-      = #((polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j).image proj) :=
-        (Finset.card_image_of_injOn hinj).symm
-    _ ≤ #(P i.val - P j.val).roots.toFinset :=
-        Finset.card_le_card fun a ha => by
-          obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp ha
-          exact hmem_roots z hz
-    _ ≤ (P i.val - P j.val).roots.card := Multiset.toFinset_card_le _
-    _ ≤ (P i.val - P j.val).natDegree := Polynomial.card_roots' _
-    _ ≤ D - 1 := hP_deg
+  exact (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hP_ne hinj hmem_roots).trans hP_deg
 
 /-- **Closed-form polynomial weak design**: for any prime `p ≥ t` and `D ≥ 1` with `m ≤ p ^ D`,
 `polyBlock p D t m` is a `WeakDesign (p * p) t m (2 ^ (D - 1))`. -/

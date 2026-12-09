@@ -13,6 +13,7 @@ public import Mathlib.Data.Fintype.Pi
 import Cslib.Probability.PMF
 import CslibFrontier.DataStructure.ListUpdate.LowerBound
 import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The `BIT` algorithm is `7/4`-competitive for list update
@@ -233,43 +234,32 @@ theorem four_mul_sum_bit_pair {x y : α} (hxy : x ≠ y) (g : Bool → Bool → 
 private theorem four_mul_sum_newInvWeight {L : List α} (hL : IsArrangement L) (r : α) :
     4 * ∑ b : α → Bool, newInvWeight L r b = 3 * L.idxOf r * Fintype.card (α → Bool) := by
   let S := Finset.univ.filter fun y : α => L.idxOf y < L.idxOf r
-  have hrew : ∑ b : α → Bool, newInvWeight L r b =
-      ∑ y ∈ S, ∑ b : α → Bool, (if b r then 0 else bitWeight (b y)) := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun b _ => ?_
+  have hpt (b : α → Bool) : newInvWeight L r b = ∑ y ∈ S, if b r then 0 else bitWeight (b y) := by
     simp only [newInvWeight, S]
     split_ifs <;> simp
-  rw [hrew, Finset.mul_sum]
-  calc
-    ∑ y ∈ S, 4 * ∑ b : α → Bool, (if b r then 0 else bitWeight (b y))
-      = ∑ _y ∈ S, 3 * Fintype.card (α → Bool) := by
-          refine Finset.sum_congr rfl fun y hy => ?_
-          have hry : r ≠ y := by
-            intro h
-            have hlt := (Finset.mem_filter.1 hy).2
-            rw [h] at hlt
-            omega
-          have h := four_mul_sum_bit_pair hry (fun br by_ => if br then 0 else bitWeight by_)
-          simpa only [bitWeight, Bool.false_eq_true, ↓reduceIte] using h
-    _ = 3 * L.idxOf r * Fintype.card (α → Bool) := by
-          rw [Finset.sum_const, smul_eq_mul, card_filter_idxOf_lt hL r]
-          ring
+  have hterm (y : α) (hy : y ∈ S) :
+      4 * ∑ b : α → Bool, (if b r then 0 else bitWeight (b y)) = 3 * Fintype.card (α → Bool) := by
+    have hry : r ≠ y := fun h => by
+      have hlt := (Finset.mem_filter.1 hy).2
+      rw [h] at hlt
+      omega
+    simpa only [bitWeight, Bool.false_eq_true, ↓reduceIte] using
+      four_mul_sum_bit_pair hry (fun br by_ => if br then 0 else bitWeight by_)
+  rw [show 4 * ∑ b : α → Bool, newInvWeight L r b =
+      ∑ y ∈ S, 4 * ∑ b : α → Bool, (if b r then 0 else bitWeight (b y)) by sum_ring [hpt],
+    Finset.sum_congr rfl hterm]
+  sum_ring [S, card_filter_idxOf_lt hL r]
 
 private theorem four_mul_sum_bitPotential_const (l l' : List α) :
     4 * ∑ b : α → Bool, bitPotential l b l' =
       6 * inversions l l' * Fintype.card (α → Bool) := by
-  unfold bitPotential
-  rw [Finset.sum_comm, Finset.mul_sum]
-  calc
-    ∑ p ∈ inversionSet l l', 4 * ∑ b : α → Bool, bitWeight (b p.2)
-      = ∑ _p ∈ inversionSet l l', 6 * Fintype.card (α → Bool) := by
-          refine Finset.sum_congr rfl fun p _ => ?_
-          have h2 := two_mul_sum_bit_single p.2 bitWeight
-          rw [show bitWeight false + bitWeight true = 3 from rfl] at h2
-          omega
-    _ = 6 * inversions l l' * Fintype.card (α → Bool) := by
-          rw [Finset.sum_const, smul_eq_mul, inversions]
-          ring
+  have hterm (p : α × α) : 4 * ∑ b : α → Bool, bitWeight (b p.2) = 6 * Fintype.card (α → Bool) := by
+    have h2 := two_mul_sum_bit_single p.2 bitWeight
+    rw [show bitWeight false + bitWeight true = 3 from rfl] at h2
+    omega
+  rw [show 4 * ∑ b : α → Bool, bitPotential l b l' =
+      ∑ p ∈ inversionSet l l', 4 * ∑ b : α → Bool, bitWeight (b p.2) by sum_ring [bitPotential]]
+  sum_ring [hterm, inversions]
 
 /-! ### Pointwise potential inequalities -/
 

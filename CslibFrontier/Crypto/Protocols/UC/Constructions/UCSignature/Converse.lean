@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -277,9 +278,7 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
       intro x hx
       change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
         (liftNet (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) fs)).support at hx
-      supp_cases hx [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-        Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-        Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, Function.comp_def]
+      supp_cases hx [liftNet, Machine.closeEval_runFrom_liftRightProgram_sample_bind]
         with ⟨a, hx'⟩
       exact ih a fs hfs x hx'
     | inr rq =>
@@ -287,8 +286,7 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
       change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
         (liftNet (ProbOracleComp.query rq >>= cont)) fs)).support at hx
       supp_cases hx [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-        with ⟨⟨r, fs₁⟩, hstep, hx'⟩
+        Machine.closeEval_runFrom_query_bind] with ⟨⟨r, fs₁⟩, hstep, hx'⟩
       cases rq with
       | inl p =>
         supp_cases hstep [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty p.1),

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -314,9 +315,9 @@ private theorem isQueryBounded_cascadeChildChallengeHandler
   split
   · dsimp only
     split
-    · exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono (by decide)
+    · exact ((ProbOracleComp.IsQueryBounded.sample _).bind_pure).mono (Nat.zero_le 1)
     · split
-      · exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+      · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
       · exact .pure _ 1
   · exact .pure _ 1
 
@@ -326,14 +327,10 @@ theorem isQueryBounded_cascadeChildChallengeWithIndex
     {program : WordOracleComp ℕ Bool} {budget : ℕ}
     (hbudget : program.IsQueryBounded budget) :
     (cascadeChildChallengeWithIndex family width n count selected program).IsQueryBounded
-      budget := by
-  unfold cascadeChildChallengeWithIndex
-  refine ((ProbOracleComp.IsQueryBounded.sample _).bind (m := budget) fun keys => ?_).mono
-    (by simp)
-  unfold cascadeChildChallengeAtProgram
-  apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-  exact ProbOracleComp.IsCostBounded.run_interpret
-    (isQueryBounded_cascadeChildChallengeHandler family width n count selected keys) hbudget _
+      budget :=
+  ProbOracleComp.isCostBounded_sample_bind fun keys =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst
+      (isQueryBounded_cascadeChildChallengeHandler family width n count selected keys) hbudget _
 
 /-- Local key and answer sampling consumes no external queries. The challenge channel forwards
 at most one external query per client query. -/
@@ -342,12 +339,10 @@ theorem isQueryBounded_cascadeChildChallengeProgram
     {program : WordOracleComp ℕ Bool} {budget : ℕ}
     (hbudget : program.IsQueryBounded budget) :
     ProbOracleComp.IsQueryBounded
-      (cascadeChildChallengeProgram family width n count indexBits program) budget := by
-  unfold cascadeChildChallengeProgram
-  refine ((ProbOracleComp.IsQueryBounded.sample _).bind (m := budget) fun selected => ?_).mono
-    (by simp)
-  split
-  · exact isQueryBounded_cascadeChildChallengeWithIndex family width n count selected hbudget
-  · exact .pure _ budget
+      (cascadeChildChallengeProgram family width n count indexBits program) budget :=
+  ProbOracleComp.isCostBounded_sample_bind fun selected => by
+    split
+    · exact isQueryBounded_cascadeChildChallengeWithIndex family width n count selected hbudget
+    · exact .pure _ budget
 
 end Cslib.Crypto

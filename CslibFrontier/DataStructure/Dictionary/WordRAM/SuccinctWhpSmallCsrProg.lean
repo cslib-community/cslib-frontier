@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
@@ -229,14 +230,10 @@ private theorem small_seg_base_bounds (base U V w n_max : ℕ) :
 
 end SmallSafety
 
-/-- Single iteration of `smallScan` (`d = ((srt, u_val), (i, (f1, free1)))`). -/
-@[irreducible] private def smallScanStepProg (d : (SmallRt × ℕ) × (ℕ × (ℕ × ℕ))) :
-    Memory.Prog (ℕ × (ℕ × ℕ)) := do
-  let srt := d.1.1
-  let u_val ← pure d.1.2
-  let i ← pure d.2.1
-  let f1 ← pure d.2.2.1
-  let free1 ← pure d.2.2.2
+/-- Single iteration of `smallScan` (`d = (((srt, u_val), i), (f1, free1))`). -/
+@[irreducible] private def smallScanBodyProg (d : ((SmallRt × ℕ) × ℕ) × (ℕ × ℕ)) :
+    Memory.Prog (ℕ × ℕ) := do
+  let (((srt, u_val), i), (f1, free1)) := d
   let one_v ← pure 1
   let zero_v ← pure 0
   let p ← readPackedGenProg (((srBase srt, srOffPres srt), (one_v, srW srt)), i)
@@ -244,48 +241,41 @@ end SmallSafety
   let i1 ← pure (i + one_v)
   if p = zero_v then
     if free1 = zero_v then
-      pure (i1, (f1, i1))
+      pure (f1, i1)
     else
-      pure (i1, (f1, free1))
+      pure (f1, free1)
   else
     if ki = u_val then
       if f1 = zero_v then
-        pure (i1, (i1, free1))
+        pure (i1, free1)
       else
-        pure (i1, (f1, free1))
+        pure (f1, free1)
     else
-      pure (i1, (f1, free1))
+      pure (f1, free1)
 
-/-- Precondition for `smallScanStepProg`. -/
-private def SmallScanStepPre (w : ℕ) (d : (SmallRt × ℕ) × (ℕ × (ℕ × ℕ)))
+/-- Precondition for `smallScanBodyProg`. -/
+private def SmallScanBodyPre (w : ℕ) (d : ((SmallRt × ℕ) × ℕ) × (ℕ × ℕ))
     (_s : Memory.State) : Prop :=
-  SmallRtEnvGen w d.1.1 ∧
-  d.2.1 < srNMax d.1.1 ∧
-  d.2.2.1 ≤ srNMax d.1.1 ∧
-  d.2.2.2 ≤ srNMax d.1.1
+  SmallRtEnvGen w d.1.1.1 ∧
+  d.1.2 < srNMax d.1.1.1 ∧
+  d.2.1 ≤ srNMax d.1.1.1 ∧
+  d.2.2 ≤ srNMax d.1.1.1
 
-private theorem memoryCost_smallScanStepProg (d : (SmallRt × ℕ) × (ℕ × (ℕ × ℕ)))
+private theorem memoryCost_smallScanBodyProg (d : ((SmallRt × ℕ) × ℕ) × (ℕ × ℕ))
     (s : Memory.State) :
-    memoryCost (smallScanStepProg d) s = 4 := by
-  prog_cost [smallScanStepProg, memoryCost_readPackedGen, ite_self]
+    memoryCost (smallScanBodyProg d) s = 4 := by
+  rcases d with ⟨⟨⟨srt, u_val⟩, i⟩, f1, free1⟩
+  prog_cost [smallScanBodyProg, memoryCost_readPackedGen, ite_self]
 
-private theorem memoryCost_smallScanStepProg_pos (d : (SmallRt × ℕ) × (ℕ × (ℕ × ℕ)))
-    (s : Memory.State) :
-    1 ≤ memoryCost (smallScanStepProg d) s := by
-  rw [memoryCost_smallScanStepProg]; decide
-
-private theorem realizes_smallScanStep :
-    Realizes .exact smallScanStepProg
-      (WordEncoding.encode (α := (SmallRt × ℕ) × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      SmallScanStepPre
-      (fun _ _ => 0) := by
-  unfold smallScanStepProg
+private theorem realizes_smallScanBody :
+    Realizes .exact smallScanBodyProg WordEncoding.encode WordEncoding.encode
+      SmallScanBodyPre (fun _ _ => 0) := by
+  unfold smallScanBodyProg
   realize [realizes_readPackedGen]
   all_goals (
-    rcases d with ⟨⟨srt, u_val⟩, i, f1, free1⟩
+    rcases d with ⟨⟨⟨srt, u_val⟩, i⟩, f1, free1⟩
     clear hwords hmem
-    dsimp only [SmallScanStepPre] at h
+    dsimp only [SmallScanBodyPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hi_lt, hf1_le, hfr1_le⟩ := h
     obtain rfl := henv.2.2.1
     have hw := henv.2.1
@@ -299,27 +289,10 @@ private theorem realizes_smallScanStep :
     | exact to_true_exists (small_packed_safe henv (keyBits_le_w henv.2.2.2.2.2.1) hi_lt hseg.2.1)
   )
 
-/-- Loop wrapper for `iterate smallScanStepProg`. -/
-private def smallScanLoopProg (d : ((SmallRt × ℕ) × (ℕ × (ℕ × ℕ))) × ℕ) :
-    Memory.Prog (ℕ × (ℕ × ℕ)) :=
-  iterate smallScanStepProg d.1.1 d.2 d.1.2
-
-private theorem realizes_smallScanLoop :
-    Realizes .exact smallScanLoopProg
-      (WordEncoding.encode (α := ((SmallRt × ℕ) × (ℕ × (ℕ × ℕ))) × ℕ))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w d s => iterationSafe smallScanStepProg SmallScanStepPre w d.1.1 d.2 d.1.2 s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := SmallRt × ℕ))
-    (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-    realizes_smallScanStep
-    memoryCost_smallScanStepProg_pos
-
-private theorem smallScanStepProg_step {U V w n_max base u_val i f1 free1 : ℕ}
+private theorem smallScanBodyProg_step {U V w n_max base u_val i f1 free1 : ℕ}
     {s : Memory.State} :
     let srt := mkSmallRt U V w n_max base
-    let prog := smallScanStepProg ((srt, u_val), (i, (f1, free1)))
+    let prog := smallScanBodyProg (((srt, u_val), i), (f1, free1))
     let p := readPacked (base + offSmallPres) 1 w s.mem i
     let ki := readPacked (base + offSmallKeys U w n_max) (keyBits U) w s.mem i
     let nxt : ℕ × ℕ :=
@@ -328,10 +301,10 @@ private theorem smallScanStepProg_step {U V w n_max base u_val i f1 free1 : ℕ}
       else
         if free1 == 0 then (f1, i + 1) else (f1, free1)
     (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = (i + 1, nxt) := by
+    (Memory.spec 0).clientResult s prog = nxt := by
   intro srt prog p ki nxt
   dsimp only [prog]
-  unfold smallScanStepProg
+  unfold smallScanBodyProg
   simp only [pure_bind]
   have h1 : (Memory.spec 0).clientState s
       (readPackedGenProg (((srBase srt, srOffPres srt), (1, srW srt)), i)) = s := rfl
@@ -346,8 +319,7 @@ private theorem smallScanStepProg_step {U V w n_max base u_val i f1 free1 : ℕ}
   refine ⟨?_, ?_⟩
   · rw [clientState_bind, h1, clientState_bind, h2]
     split_ifs <;> rfl
-  · rw [clientResult_bind, h1, h1r,
-      clientResult_bind, h2, h2r]
+  · rw [clientResult_bind, h1, h1r, clientResult_bind, h2, h2r]
     dsimp only [nxt]
     by_cases hp0 : p = 0
     · by_cases hfr0 : free1 = 0 <;> simp [hp0, hfr0]
@@ -358,63 +330,62 @@ private theorem smallScanStepProg_step {U V w n_max base u_val i f1 free1 : ℕ}
 private theorem smallScanLoop_invariant {c U V w n_max base u_val : ℕ}
     (henv : WhpSmallEnv c U V w n_max w base) (s : Memory.State) :
     let srt := mkSmallRt U V w n_max base
-    ∀ m i f1 free1, i + m ≤ n_max → f1 ≤ n_max → free1 ≤ n_max →
-      iterationSafe smallScanStepProg SmallScanStepPre w (srt, u_val) m (i, (f1, free1)) s ∧
-      (Memory.spec 0).clientState s (smallScanLoopProg (((srt, u_val), (i, (f1, free1))), m)) = s ∧
-      ((Memory.spec 0).clientResult s
-        (smallScanLoopProg (((srt, u_val), (i, (f1, free1))), m))).2.1 ≤ n_max ∧
-      ((Memory.spec 0).clientResult s
-        (smallScanLoopProg (((srt, u_val), (i, (f1, free1))), m))).2.2 ≤ n_max ∧
-      memoryCost (smallScanLoopProg (((srt, u_val), (i, (f1, free1))), m)) s = 4 * m ∧
-      ValidProg w (base + smallSpaceWhp U V w n_max) s
-        (smallScanLoopProg (((srt, u_val), (i, (f1, free1))), m)) := by
-  intro srt m i f1 free1 him hf1 hfr1
+    let prog := forRangeFoldProg smallScanBodyProg (srt, u_val) n_max (0, 0)
+    forRangeFoldSafe smallScanBodyProg SmallScanBodyPre w (srt, u_val) n_max (0, 0) s ∧
+    (Memory.spec 0).clientState s prog = s ∧
+    ((Memory.spec 0).clientResult s prog).1 ≤ n_max ∧
+    ((Memory.spec 0).clientResult s prog).2 ≤ n_max ∧
+    memoryCost prog s = 4 * n_max ∧
+    ValidProg w (base + smallSpaceWhp U V w n_max) s prog := by
+  intro srt prog
   have hw := henv.2.1
   have hsegb := small_seg_base_bounds base U V w n_max
-  obtain ⟨hsafe, hvp, hst, -, hr1, hr2⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + smallSpaceWhp U V w n_max) (body := smallScanStepProg)
-    (safe := SmallScanStepPre) (d := (srt, u_val)) (n := m)
-    (fun k a t => t = s ∧ a.1 = i + k ∧ a.2.1 ≤ n_max ∧ a.2.2 ≤ n_max)
-    (fun k hk ⟨j, f, fr⟩ t ⟨ht, (hj : j = i + k), hf, hfr⟩ => by
-      subst ht hj
-      have hi_lt : i + k < n_max := by omega
-      obtain ⟨hst1, hres1⟩ := smallScanStepProg_step (U := U) (V := V) (w := w)
-        (n_max := n_max) (base := base) (u_val := u_val) (i := i + k) (f1 := f) (free1 := fr)
-        (s := t)
-      refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hi_lt, hf, hfr⟩, ?_, ?_⟩
-      · unfold smallScanStepProg
+  let inv : ℕ → ℕ × ℕ → Memory.State → Prop := fun _ a t => t = s ∧ a.1 ≤ n_max ∧ a.2 ≤ n_max
+  have h0 : inv 0 (0, 0) s := ⟨rfl, Nat.zero_le _, Nat.zero_le _⟩
+  have hstep : ∀ k < n_max, ∀ a t, inv k a t →
+      SmallScanBodyPre w (((srt, u_val), k), a) t ∧
+        inv (k + 1) ((Memory.spec 0).clientResult t (smallScanBodyProg (((srt, u_val), k), a)))
+          ((Memory.spec 0).clientState t (smallScanBodyProg (((srt, u_val), k), a))) := by
+    rintro k hk ⟨f, fr⟩ t ⟨rfl, hf, hfr⟩
+    obtain ⟨hst1, hres1⟩ := smallScanBodyProg_step (U := U) (V := V) (w := w)
+      (n_max := n_max) (base := base) (u_val := u_val) (i := k) (f1 := f) (free1 := fr) (s := t)
+    refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hk, hf, hfr⟩, hst1, ?_⟩
+    rw [hres1]
+    split_ifs <;> exact ⟨by omega, by omega⟩
+  obtain ⟨hst, hr1, hr2⟩ := forRangeFoldProg_inv (body := smallScanBodyProg) (env := (srt, u_val))
+    (n := n_max) (init := (0, 0)) (s := s) inv h0 fun k hk a t hi => (hstep k hk a t hi).2
+  exact ⟨forRangeFoldSafe_of_inv inv h0 hstep, hst, hr1, hr2,
+    memoryCost_forRangeFoldProg_eq (fun _ _ t => memoryCost_smallScanBodyProg _ t) n_max (0, 0) s,
+    by
+      unfold ValidProg
+      intro hvm
+      refine validHistory_forRangeFoldProg (fun _ _ t => t = s) rfl fun k hk ⟨f, fr⟩ t ht => ?_
+      subst ht
+      refine ⟨?_, (smallScanBodyProg_step (U := U) (V := V) (w := w) (n_max := n_max)
+        (base := base) (u_val := u_val) (i := k) (f1 := f) (free1 := fr) (s := t)).1⟩
+      have hstep_vp : ValidProg w (base + smallSpaceWhp U V w n_max) t
+          (smallScanBodyProg (((srt, u_val), k), (f, fr))) := by
+        unfold smallScanBodyProg
         simp only [pure_bind]
-        valid_prog [validProg_readPacked hw hi_lt hsegb.1, validProg_readPacked hw hi_lt hsegb.2.1]
-      · rw [hst1, hres1]
-        refine ⟨rfl, Nat.add_assoc i k 1, ?_⟩
-        dsimp only
-        split_ifs <;> exact ⟨by omega, by omega⟩)
-    (a := (i, (f1, free1))) ⟨rfl, rfl, hf1, hfr1⟩
-  exact ⟨hsafe, hst, hr1, hr2,
-    memoryCost_iterate_eq_of _ 4 _ (fun _ _ => memoryCost_smallScanStepProg _ _) _ _ _, hvp⟩
+        valid_prog [validProg_readPacked hw hk hsegb.1, validProg_readPacked hw hk hsegb.2.1]
+      unfold ValidProg at hstep_vp
+      exact hstep_vp hvm⟩
 
 private theorem smallScanLoop_result_eq {U V w n_max base u_val : ℕ} {sm : SmallDictState}
     {s : Memory.State} (hrep : SmallMemRep base U V w n_max sm s.mem) :
-    ∀ m i, i + m ≤ n_max →
-      (Memory.spec 0).clientResult s
-        (smallScanLoopProg (((mkSmallRt U V w n_max base, u_val),
-          (i, smallScan sm u_val i)), m)) =
-        (i + m, smallScan sm u_val (i + m)) := by
-  intro m i him
-  obtain ⟨-, k, hk, hres⟩ := iterate_invariant_of smallScanStepProg
-    (mkSmallRt U V w n_max base, u_val)
-    (fun j a t => t = s ∧ ∃ k, k + j = m ∧ a = (i + k, smallScan sm u_val (i + k)))
-    (fun j a t ⟨ht, k, hk, ha⟩ => by
+    (Memory.spec 0).clientResult s
+      (forRangeFoldProg smallScanBodyProg (mkSmallRt U V w n_max base, u_val) n_max (0, 0)) =
+      smallScan sm u_val n_max :=
+  (forRangeFoldProg_inv (body := smallScanBodyProg) (env := (mkSmallRt U V w n_max base, u_val))
+    (n := n_max) (init := (0, 0)) (s := s)
+    (fun k a t => t = s ∧ a = smallScan sm u_val k) ⟨rfl, rfl⟩
+    fun k hk a t ⟨ht, ha⟩ => by
       subst ht ha
-      have hi_lt : i + k < n_max := by omega
-      obtain ⟨hst1, hres1⟩ := smallScanStepProg_step (U := U) (V := V) (w := w)
-        (n_max := n_max) (base := base) (u_val := u_val) (i := i + k)
-        (f1 := (smallScan sm u_val (i + k)).1) (free1 := (smallScan sm u_val (i + k)).2) (s := t)
-      rw [(hrep.2 _ hi_lt).1, (hrep.2 _ hi_lt).2.1, Prod.mk.eta] at hres1
-      exact ⟨hst1, k + 1, by omega, hres1⟩)
-    (n := m) (a := (i, smallScan sm u_val i)) ⟨rfl, 0, Nat.zero_add m, rfl⟩
-  obtain rfl : k = m := hk
-  exact hres
+      obtain ⟨hst1, hres1⟩ := smallScanBodyProg_step (U := U) (V := V) (w := w)
+        (n_max := n_max) (base := base) (u_val := u_val) (i := k)
+        (f1 := (smallScan sm u_val k).1) (free1 := (smallScan sm u_val k).2) (s := t)
+      rw [(hrep.2 _ hk).1, (hrep.2 _ hk).2.1, Prod.mk.eta] at hres1
+      exact ⟨hst1, hres1⟩).2
 
 /-- Small-regime operation dispatcher (`d = (((cp, base), opTag), (u_val, v_val))`). -/
 @[irreducible] def smallStepOpGenProg :
@@ -426,8 +397,7 @@ private theorem smallScanLoop_result_eq {U V w n_max base u_val : ℕ} {sm : Sma
     let v_val ← pure v_in
     let zero_v ← pure 0
     let one_v ← pure 1
-    let scanRes ← smallScanLoopProg (((srt, u_val), (zero_v, (zero_v, zero_v))), srNMax srt)
-    let (_, fPair) := scanRes
+    let fPair ← forRangeFoldProg smallScanBodyProg (srt, u_val) (srNMax srt) (zero_v, zero_v)
     let f1 ← pure fPair.1
     let free1 ← pure fPair.2
     if opTag = zero_v then
@@ -470,8 +440,11 @@ theorem realizes_smallStepOpGen :
       (WordEncoding.encode (α := ℕ × ℕ))
       (fun w (((cp, base), _), _) _ => WhpSmallEnvGen w cp base)
       (fun _ _ => 0) := by
+  have hscan := realizes_forRangeFoldProg realizes_smallScanBody fun d s => by
+    rw [memoryCost_smallScanBodyProg]
+    decide
   unfold smallStepOpGenProg
-  realize [realizes_extractSmallRtGen, realizes_smallScanLoop, realizes_readPackedGen,
+  realize [realizes_extractSmallRtGen, hscan, realizes_readPackedGen,
       realizes_writePackedGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, opTag⟩, u_val, v_val⟩
@@ -489,12 +462,11 @@ theorem realizes_smallStepOpGen :
         (base := base) hsm s).2.1,
       srBase_mk, srW_mk, srNMax_mk, srKeyBits_mk, srValBits_mk, srOffPres_mk, srOffKeys_mk,
       srOffVals_mk] at *
-    have hinv := smallScanLoop_invariant (u_val := u_val) henv s n_max 0 0 0
-      (Nat.zero_add n_max).le (Nat.zero_le _) (Nat.zero_le _)
-    let scanP := smallScanLoopProg (((mkSmallRt U V w n_max base, u_val), (0, (0, 0))), n_max)
+    have hinv := smallScanLoop_invariant (u_val := u_val) henv s
+    let scanP := forRangeFoldProg smallScanBodyProg (mkSmallRt U V w n_max base, u_val) n_max (0, 0)
     set scanOut := (Memory.spec 0).clientResult s scanP
-    have hf1_le : scanOut.2.1 ≤ n_max := hinv.2.2.1
-    have hfr1_le : scanOut.2.2 ≤ n_max := hinv.2.2.2.1
+    have hf1_le : scanOut.1 ≤ n_max := hinv.2.2.1
+    have hfr1_le : scanOut.2 ≤ n_max := hinv.2.2.2.1
     have hseg := small_seg_bounds U V w n_max
     first
     | exact Nat.one_lt_two_pow hw.ne'
@@ -592,15 +564,10 @@ theorem smallStepOpGenProg_spec {c U V w n_max base : ℕ} {sm : SmallDictState}
   -- The scan over all `n_max` slots, shared by the three operations.
   have hscan (u : ℕ) : (smallScan sm u n_max).1 ≤ n_max ∧ (smallScan sm u n_max).2 ≤ n_max ∧
       CostBoundedStep w (base + smallSpaceWhp U V w n_max) s
-        (smallScanLoopProg (((mkSmallRt U V w n_max base, u), (0, (0, 0))), n_max)) s
-        (n_max, smallScan sm u n_max) (4 * n_max) := by
-    obtain ⟨-, hst, hf1, hfr1, hmc, hvp⟩ := smallScanLoop_invariant (u_val := u) henv s n_max 0 0 0
-      (Nat.zero_add n_max).le (Nat.zero_le _) (Nat.zero_le _)
-    have hres : (Memory.spec 0).clientResult s
-        (smallScanLoopProg (((mkSmallRt U V w n_max base, u), (0, (0, 0))), n_max)) =
-        (n_max, smallScan sm u n_max) := by
-      simpa only [Nat.zero_add, smallScan] using
-        smallScanLoop_result_eq (u_val := u) hrep n_max 0 (Nat.zero_add n_max).le
+        (forRangeFoldProg smallScanBodyProg (mkSmallRt U V w n_max base, u) n_max (0, 0)) s
+        (smallScan sm u n_max) (4 * n_max) := by
+    obtain ⟨-, hst, hf1, hfr1, hmc, hvp⟩ := smallScanLoop_invariant (u_val := u) henv s
+    have hres := smallScanLoop_result_eq (u_val := u) hrep
     rw [hres] at hf1 hfr1
     exact ⟨hf1, hfr1, hst, hres, hmc.le, hvp⟩
   have hcost : ∀ k ≤ 12, 0 + (4 * n_max + k) ≤ smallOpCostWhp c := fun _ _ => by

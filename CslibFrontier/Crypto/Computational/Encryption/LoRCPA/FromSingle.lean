@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
@@ -410,9 +411,7 @@ private theorem advantage_lorGameOn_eq_mixture {Msg : Type}
     simpa only [one_mul] using lorHybridGameOn_step_gap valid keyGen encrypt Q adversary split n
   rw [eval_lorHybridGameOn_zero, eval_lorHybridGameOn_of_le valid keyGen encrypt Q adversary le_rfl,
     mul_one] at hred
-  apply NNReal.eq
-  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, hred,
-    abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq (by simpa only [NNReal.coe_natCast] using hred)
 
 /-- **Quantitative Theorem 11.1 (exact strict-PPT reduction equality):** for every `n`, the
 `Q`-query left-or-right CPA advantage of `adversary` equals `dyadicSize (Q n)` times the

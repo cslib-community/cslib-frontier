@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -104,15 +105,11 @@ theorem boundedMean_concentrates {X : Type*} (D : PMF X) (f : X → ℝ) {a b : 
     simp only [Xproc, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last]
   have hazuma := Probability.PMF.seqProcess_abs_sub_ge_le (fun _ _ => D) Xproc (fun _ => bound) m
     (fun k _ S _ => by
-      have heq (x : X) : (D x).toReal * Xproc (k + 1) (Fin.snoc S x) =
-          (D x).toReal * (Xproc k S - distExpectation D f) + (D x).toReal * f x := by
-        rw [hsnoc]
-        ring
+      have heq (x : X) : Xproc (k + 1) (Fin.snoc S x) =
+          (Xproc k S - distExpectation D f) + 1 * f x := by rw [hsnoc]; ring
       simp_rw [heq]
-      rw [((Probability.PMF.summable_toReal D).mul_right _).tsum_add hsumm, tsum_mul_right,
-        Probability.PMF.tsum_toReal D, one_mul]
-      unfold distExpectation
-      ring)
+      rw [Probability.PMF.tsum_toReal_mul_affine D _ 1 hsumm, one_mul]
+      unfold distExpectation; ring)
     (fun k _ S _ =>
       ⟨Xproc k S + (a - distExpectation D f), Xproc k S + (b - distExpectation D f),
         by dsimp only [bound]; linarith [le_max_left (b - a) 1], fun x hx => by

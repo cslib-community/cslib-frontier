@@ -101,7 +101,6 @@ theorem exec {w : ℕ} (x : Data 12) (R : ℕ → ℕ) (h1 : Fits w 1)
   set n := x.regs size
   set d := x.regs dst
   let C := Nat.count (fun j => R j = x.regs residue)
-  refine WP.exists_execWithin ?_
   wram_exec [program]
   wram_fold (fun rest y =>
       y.regs idx + rest.length = n * n ∧

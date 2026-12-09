@@ -42,7 +42,10 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 * `Real.two_pow_le_exp`: `2 ^ n ≤ exp n`.
 * `Real.exp_le_half_pow`: `exp x ≤ (1 / 2) ^ n` for `x ≤ -n`.
 * `Real.one_sub_pow_le_exp`: `(1 - p) ^ R ≤ exp (-c)` for `p ≤ 1` and `c ≤ R p`.
+* `Real.one_add_pow_le_exp`: `(1 + x) ^ n ≤ exp (n x)` for `0 ≤ 1 + x`.
 * `Real.pow_le_one_third`: `p ^ k ≤ 1 / 3` for `0 ≤ p ≤ 1 - δ` and `2 ≤ δ k`.
+* `Real.exp_neg_natCast_mul_log`: `exp (-(n log x)) = (x ^ n)⁻¹` for `0 < x`.
+* `Real.exp_neg_le_div_of_log`: `exp (-x) ≤ b / a` once `log (a / b) ≤ x`.
 * `Real.mul_exp_neg_le_of_log`: `c exp (-(a n)) ≤ δ` once `c ≤ K` and `log (K / δ) / a ≤ n`, the
   step that turns a tail bound into a sample size.
 -/
@@ -116,6 +119,11 @@ theorem one_sub_pow_le_exp {p c : ℝ} {R : ℕ} (hp1 : p ≤ 1) (hc : c ≤ R *
     _ = exp (-(R * p)) := by rw [← exp_natCast_mul]; ring_nf
     _ ≤ exp (-c) := exp_le_exp.mpr (by linarith)
 
+/-- `(1 + x) ^ n ≤ exp (n * x)` whenever `0 ≤ 1 + x`. -/
+theorem one_add_pow_le_exp {x : ℝ} (hx : 0 ≤ 1 + x) (n : ℕ) : (1 + x) ^ n ≤ exp (n * x) := by
+  rw [exp_natCast_mul]
+  exact pow_le_pow_left₀ hx (by linarith [add_one_le_exp x]) n
+
 /-- Amplification bound: if `0 ≤ p ≤ 1 - δ` and `2 ≤ δ k`, then `p ^ k ≤ 1 / 3`. -/
 theorem pow_le_one_third {p δ : ℝ} {k : ℕ} (hp : 0 ≤ p) (hpδ : p ≤ 1 - δ)
     (hk : 2 ≤ δ * k) : p ^ k ≤ 1 / 3 := by
@@ -125,6 +133,18 @@ theorem pow_le_one_third {p δ : ℝ} {k : ℕ} (hp : 0 ≤ p) (hpδ : p ≤ 1 -
     one_sub_pow_le_exp hδ1 (by linarith [mul_comm δ (k : ℝ)])
   exact hpk.trans (hpow.trans exp_neg_two_le_one_third)
 
+/-- `exp (-(n * log x)) = (x ^ n)⁻¹` for positive `x`. -/
+theorem exp_neg_natCast_mul_log (n : ℕ) {x : ℝ} (hx : 0 < x) :
+    exp (-(n * log x)) = (x ^ n)⁻¹ := by
+  rw [exp_neg, exp_natCast_mul, exp_log hx]
+
+/-- If `0 < a`, `0 < b`, and `log (a / b) ≤ x`, then `exp (-x) ≤ b / a`. -/
+theorem exp_neg_le_div_of_log {a b x : ℝ} (ha : 0 < a) (hb : 0 < b)
+    (hx : log (a / b) ≤ x) : exp (-x) ≤ b / a := by
+  calc exp (-x) ≤ exp (-log (a / b)) := exp_le_exp.mpr (neg_le_neg hx)
+    _ = (a / b)⁻¹ := by rw [exp_neg, exp_log (div_pos ha hb)]
+    _ = b / a := inv_div a b
+
 /-- **Sample size from a logarithm**: if `c ≤ K`, `0 < K`, `0 < a`, `0 < δ` and
 `log (K / δ) / a ≤ n`, then `c * exp (-(a * n)) ≤ δ`. -/
 theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
@@ -132,11 +152,7 @@ theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
     (hn : log (K / δ) / a ≤ n) :
     c * exp (-(a * n)) ≤ δ := by
   have hlog : log (K / δ) ≤ a * n := ((div_le_iff₀ ha).mp hn).trans_eq (mul_comm n a)
-  have hexp : exp (-(a * n)) ≤ δ / K := by
-    calc exp (-(a * n))
-        ≤ exp (-log (K / δ)) := exp_le_exp.mpr (by linarith)
-      _ = (K / δ)⁻¹ := by rw [exp_neg, exp_log (div_pos hK hδ)]
-      _ = δ / K := inv_div K δ
+  have hexp : exp (-(a * n)) ≤ δ / K := exp_neg_le_div_of_log hK hδ hlog
   calc c * exp (-(a * n))
       ≤ K * exp (-(a * n)) := mul_le_mul_of_nonneg_right hcK (exp_pos _).le
     _ ≤ K * (δ / K) := mul_le_mul_of_nonneg_left hexp hK.le

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Tactic.RealizePPT
 
@@ -213,17 +212,13 @@ theorem lowerWith_dhCallBackdoors_eq (F : DecodablePrimeOrderGroupFamily)
 
 private theorem computable_shareWord (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : F.Desc × ℕ => shareWord F p.1 p.2)
-      (encProd F.encDesc encNat) encBits :=
-  F.computableInPolyTime_smul_comp (by realize_ppt) (by realize_ppt)
-    (F.computableInPolyTime_encode_generator (by realize_ppt))
+      (encProd F.encDesc encNat) encBits := by
+  realize_ppt [shareWord]
 
 private theorem computable_deriveKey (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool => deriveKey F p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd encNat encBits)) (encSilentOption encBits) := by
-  have hisElem := F.computableInPolyTime_isElem
-  have hsmul := F.computableInPolyTime_smul
-  unfold deriveKey
-  realize_ppt
+  realize_ppt [deriveKey]
 
 private theorem computable_submitSlot :
     ComputableInPolyTime (fun p : AuthSlot × List Bool => p.1.submit (fun _ => true) p.2)
@@ -548,26 +543,10 @@ private enc_structure encResolveExpsIn (F : DecodablePrimeOrderGroupFamily) :
     ResolveExpsIn F where
   key : (encResolveExpsKey F), prev : (encSilentOption encDhExps)
 
-private theorem isPPTOn_dhSampleExps (F : DecodablePrimeOrderGroupFamily) :
-    IsPPTOn (encResolveExpsKey F) encDhExps (fun k : ResolveExpsKey F => do
-      let x0 ← F.sampleExp k.secParam k.desc
-      let x1 ← F.sampleExp k.secParam k.desc
-      return { exp0 := x0 % F.order k.desc, exp1 := x1 % F.order k.desc }) := by
-  have hs := F.toPrimeOrderGroupFamily.isPPTOn_sampleExp
-    (encResolveExpsKey_secParam_polyTime F .id') (encResolveExpsKey_desc_polyTime F .id')
-  have hord := F.computableInPolyTime_order
-  have hmod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (by realize_ppt) (by realize_ppt)
-  realize_ppt
-
 /-- `dhResolveExps` is uniform strict PPT. -/
 theorem isPPTOn_dhResolveExps (F : DecodablePrimeOrderGroupFamily) :
     IsPPTOn (encProd (encProd encUnary F.encDesc) (encSilentOption encDhExps)) encDhExps
       (fun p : (ℕ × F.Desc) × Option DhExps => dhResolveExps F p.1.1 p.1.2 p.2) := by
-  have hord := F.computableInPolyTime_order
-  have hmod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (by realize_ppt) (by realize_ppt)
-  have hsamp := isPPTOn_dhSampleExps F
   have hstruct : IsPPTOn (encResolveExpsIn F) encDhExps
       (fun s : ResolveExpsIn F =>
         s.prev.elim

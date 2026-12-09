@@ -13,11 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Boneh–Shoup cascade on words
@@ -38,8 +37,8 @@ polynomial-time certificate uses that bound on intermediate states.
 ## Main results
 
 * `Cslib.Crypto.length_cascadeFamily`: the output retains the key width.
-* `Cslib.Crypto.cascadeFamily_append`: continue from the tag to evaluate an aligned suffix,
-  as in equation (6.16), printed p. 230.
+* `Cslib.Crypto.cascadeFamily_append`: continue from the tag of an aligned prefix to evaluate
+  the suffix, ignoring incomplete trailing bits. See equation (6.16), printed p. 230.
 * `Cslib.Crypto.computableInPolyTime_cascadeFamily`: polynomial-time evaluation.
 -/
 
@@ -79,19 +78,20 @@ theorem cascadeFamily_nil (inLen : ℕ → ℕ) (family : List Bool → List Boo
     (key : List Bool) : cascadeFamily inLen family key [] = key := by
   simp [cascadeFamily, BitString.listRows]
 
-/-- On aligned words the tag of a prefix is the key for its suffix. This gives the cascade
-extension identity (6.16) of [BonehShoup2023], v0.6, Section 6.4.3, printed p. 230. -/
+/-- The tag of an aligned prefix is the key for its suffix. The evaluator ignores incomplete
+trailing bits of the suffix on both sides. For whole blocks this gives the cascade extension
+identity (6.16) of [BonehShoup2023], v0.6, Section 6.4.3, printed p. 230. At width zero the
+evaluator processes no blocks and both sides return the initial key. -/
 theorem cascadeFamily_append {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (key : List Bool) {msg suffix : List Bool}
-    (hwidth : 0 < inLen key.length) (hmsg : inLen key.length ∣ msg.length)
-    (hsuffix : inLen key.length ∣ suffix.length) :
+    (hmsg : inLen key.length ∣ msg.length) :
     cascadeFamily inLen family key (msg ++ suffix) =
       cascadeFamily inLen family (cascadeFamily inLen family key msg) suffix := by
   conv_lhs =>
     rw [cascadeFamily]
     dsimp only
-    rw [BitString.listRows_append_aligned hwidth hmsg hsuffix, List.foldl_append]
+    rw [BitString.listRows_append_aligned hmsg, List.foldl_append]
   conv_rhs => rw [cascadeFamily, length_cascadeFamily hlen]
   rfl
 
@@ -105,12 +105,10 @@ theorem computableInPolyTime_cascadeFamily {inLen : ℕ → ℕ}
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => cascadeFamily inLen family p.1 p.2)
       (encProd encBits encBits) encBits := by
-  have hKey := ComputableInPolyTime.fst encBits encBits
-  have hMsg := ComputableInPolyTime.snd encBits encBits
-  have hWidth := hIn.comp (ComputableInPolyTime.length_bits.comp hKey)
-  have hBlocks := ComputableInPolyTime.bitsCompleteRowsWithInput hWidth hMsg
   unfold cascadeFamily
-  refine ComputableInPolyTime.foldl' hBlocks hKey hEval
+  refine ComputableInPolyTime.foldl'
+    (ComputableInPolyTime.bitsCompleteRowsWithInput (by realize_ppt) (by realize_ppt))
+    (by realize_ppt) hEval
     (B := fun p : List Bool × List Bool => (encProd encBits encBits p).length)
     PolyBounded.self fun p i _ => ?_
   enc_len [length_cascadeFold hLen p.1

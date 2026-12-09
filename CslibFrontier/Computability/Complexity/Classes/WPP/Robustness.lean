@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.WPP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.LinearAlgebra.CubeSum
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -84,12 +83,7 @@ private theorem polyTime_selectedProduct {α : Type} {enc : α ↪ List Bool} {f
     (hf : ComputableInPolyTime f enc (encList encIntBin)) :
     ComputableInPolyTime (fun x : α × List Bool => selectedProduct (f x.1) x.2)
       (encProd enc encBits) encIntBin := by
-  unfold selectedProduct
-  exact ComputableInPolyTime.intBin_prod.comp
-    (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        ((ComputableInPolyTime.length_list encIntBin).comp (hf.comp (.fst enc encBits))))
-      (by fun_prop))
+  polytime [selectedProduct]
 
 /-- A product of differences between a uniformly computed list of binary FP targets and one GapP
 value is GapP. The list length and its total encoded size may depend polynomially on the input. -/

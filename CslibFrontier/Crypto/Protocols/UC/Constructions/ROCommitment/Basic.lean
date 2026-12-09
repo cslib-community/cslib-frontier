@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -485,13 +486,9 @@ theorem closeEval_simROEval (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
         ((simROEval outBits κ q).run s)) sF) =
       (memoize (fun _ => (dyadicSample outBits κ).eval) q s.cache).map fun (v, cache') =>
         ((v, { s with cache := cache' }), sF) := by
-  change Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-    (Machine.liftRightProgram _ (ProbOracleComp.sample _ >>= _)) sF) = _
-  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_bind,
-    Machine.closeEval_map, Machine.closeEval_sample, Machine.closeEval_pure, StateT.run,
-    ProbComp.eval_memoize, PMF.bind_map]
+  dsimp only [simROEval, StateT.run]
+  erw [Machine.closeEval_runFrom_liftRightProgram_sample_bind]
+  simp only [Machine.liftRightProgram_pure, ProbComp.eval_memoize]
   rfl
 
 /-- Evaluating one `fro.onInput` activation reduces directly to `memoize`. -/
@@ -714,12 +711,10 @@ theorem closeEval_ideal_roParty (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C :
           (s, sF)) := by
   erw [Machine.closeEval_comp_handle]
   by_cases hi : i ∈ C
-  · simp only [liftAdversary, Machine.liftRight, roCommitSim, hi, ↓reduceIte, StateT.run,
-      Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
-    erw [Machine.runFrom_bind]
-    simp only [Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_pure]
-    erw [closeEval_simROEval]
-    simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.pure_map]
+  · simp only [liftAdversary, Machine.liftRight, roCommitSim, hi, ↓reduceIte, StateT.run]
+    erw [Machine.closeEval_runFrom_liftRightProgram_bind, closeEval_simROEval]
+    simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
+      PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.pure_map]
     rfl
   · simp only [liftAdversary, Machine.liftRight, roCommitSim, hi, ↓reduceIte, StateT.run,
       Machine.liftRightProgram_pure]
@@ -735,12 +730,10 @@ theorem closeEval_ideal_roBackdoor (saltBits outBits : ℕ → ℕ) (κ : ℕ) (
         ((.inr (.inr (.inr v)) : RoutedNetR CommitmentOutput ROCommitFullNetR),
           ({ s with cache := cache' }, sF)) := by
   erw [Machine.closeEval_comp_handle]
-  simp only [liftAdversary, Machine.liftRight, roCommitSim, StateT.run,
-    Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
-  erw [Machine.runFrom_bind]
-  simp only [Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_pure]
-  erw [closeEval_simROEval]
-  simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.pure_map]
+  simp only [liftAdversary, Machine.liftRight, roCommitSim, StateT.run]
+  erw [Machine.closeEval_runFrom_liftRightProgram_bind, closeEval_simROEval]
+  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
+    PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.pure_map]
   rfl
 
 /-- Evaluating an honest-party input on `roCommitProtocol` when `roCommitHybrid` returns a
@@ -786,13 +779,10 @@ theorem closeEval_real_inl_commit (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     congr 1 with r
     congr 1 with mh
     cases mh <;> rfl
-  erw [hhyb, Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-    PMF.map_bind, PMF.bind_map, Function.comp_apply]
+  erw [hhyb, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun r => ?_)
-  erw [Machine.runFrom_bind, Machine.runFrom_query]
-  rw [corruptRouter_handle_inl_of_notMem _ _ h0]
-  simp only [Machine.closeEval_bind, PMF.map_bind]
+  erw [Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inl_of_notMem _ _ h0,
+    PMF.map_bind]
   erw [closeEval_toProtocol_inl, eval_fro_onInput]
   erw [hsec, PMF.bind_map]
   rw [PMF.map]
@@ -833,11 +823,9 @@ theorem closeEval_real_deliverOpen_query (saltBits outBits : ℕ → ℕ) (κ : 
     erw [StateT.run_map, hinner, map_bind]
     simp only [liftParty_bind, liftParty_query]
     rfl
-  erw [hhyb, Machine.runFrom_bind, Machine.runFrom_query]
-  rw [corruptRouter_handle_inl_of_notMem _ _ h1]
-  simp only [Machine.closeEval_bind, PMF.map_bind]
-  erw [closeEval_toProtocol_inl, eval_fro_onInput]
-  erw [hsec, PMF.bind_map, PMF.map_bind]
+  erw [hhyb, Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inl_of_notMem _ _ h1]
+  simp only [PMF.map_bind]
+  erw [closeEval_toProtocol_inl, eval_fro_onInput, hsec, PMF.bind_map, PMF.map_bind]
   rw [PMF.map]
   refine congrArg (PMF.bind _) (funext fun ⟨v, cache'⟩ => ?_)
   erw [Function.comp_apply]

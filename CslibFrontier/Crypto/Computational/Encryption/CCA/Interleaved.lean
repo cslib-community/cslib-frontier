@@ -33,6 +33,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -687,7 +688,7 @@ theorem CCA2AdversaryOf.IsQueryBounded.toInterleaved {Msg : Type}
     (adversary.toInterleaved).IsQueryBounded (fun _ => 1) Q₁ Q₂ := by
   refine ⟨fun _ => le_rfl, fun n pk _ _ => ?_, fun n _ state lastReply => ?_⟩
   · dsimp only [CCA2AdversaryOf.toInterleaved]
-    exact (hQ.1 n pk).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    exact (hQ.1 n pk).bind_pure
   · dsimp only [CCA2AdversaryOf.toInterleaved]
     split_ifs
     · exact hQ.2 n _ _
@@ -1374,17 +1375,11 @@ private theorem isQueryBounded_interleavedInnerRound {Msg : Type} [Inhabited Msg
   · simp only [hch, ↓reduceIte]
     by_cases hval : valid n pk qOut.challengePair.1 qOut.challengePair.2 = true
     · simp only [hval, ↓reduceIte]
-      exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      exact ((ProbOracleComp.IsQueryBounded.sample _).bind_pure).mono (Nat.zero_le 1)
     · simp only [hval, Bool.false_eq_true, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 1
+      exact .pure _ 1
   · simp only [hch, Bool.false_eq_true, ↓reduceIte]
-    have hq : ProbOracleComp.IsQueryBounded
-        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), qOut.decryptCiphertext)) 1 :=
-      ProbOracleComp.IsQueryBounded.query _
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+    exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem isQueryBounded_interleavedOpenRoundStep {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -1396,10 +1391,8 @@ private theorem isQueryBounded_interleavedOpenRoundStep {Msg : Type} [Inhabited 
     (roundBit : Bool) (n : ℕ) (pk : List Bool) (loopSt : InterleavedLoopState) :
     ProbOracleComp.IsQueryBounded
       (interleavedOpenRoundStep valid encrypt decBound adversary roundBit n pk loopSt)
-      (qStep n + 1) := by
-  dsimp only [interleavedOpenRoundStep]
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-  exact ProbOracleComp.IsCostBounded.run_interpret
+      (qStep n + 1) :=
+  ProbOracleComp.IsCostBounded.run_interpret_map_fst
     (isQueryBounded_multiPhase2FilterHandler (decBound n) loopSt.forbidden)
     (isQueryBounded_interleavedInnerRound valid encrypt decBound hstep roundBit n pk loopSt) ()
 
@@ -1414,20 +1407,17 @@ private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabite
       (Q n * (qStep n + 1)) := by
   rcases hQ with ⟨hRounds, hStep, _⟩
   dsimp only [interleavedToSingle, interleavedToSingleAt]
-  rw [← Nat.zero_add (Q n * (qStep n + 1))]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun split => ?_
+  refine ProbOracleComp.isCostBounded_sample_bind fun split => ?_
   by_cases hlt : split < adversary.numRounds n
   · simp only [hlt, decide_true, ↓reduceIte]
     have hiter := OracleComp.IsCostBounded.iterate
       (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hStep true n pk)
       split initInterleavedLoopState
     refine (hiter.bind (m := qStep n) fun stMid => ?_).mono ?_
-    · rw [← Nat.add_zero (qStep n)]
-      refine ((OracleComp.isCostBounded_map_iff Prod.fst _ _).mpr
-        (ProbOracleComp.IsCostBounded.run_interpret
-          (isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden)
-          (hStep n pk stMid.state stMid.lastReply) ())).bind (m := 0) fun _ => ?_
-      split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+    · refine (ProbOracleComp.IsCostBounded.run_interpret_map_fst
+        (isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden)
+        (hStep n pk stMid.state stMid.lastReply) ()).bind_zero_right fun _ => ?_
+      split_ifs <;> exact .pure _ 0
     · have hle : split + 1 ≤ Q n := lt_of_lt_of_le hlt (hRounds n)
       calc
         split * (qStep n + 1) + qStep n ≤ (split + 1) * (qStep n + 1) := by
@@ -1435,7 +1425,7 @@ private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabite
           omega
         _ ≤ Q n * (qStep n + 1) := Nat.mul_le_mul_right _ hle
   · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1))
+    exact .pure _ (Q n * (qStep n + 1))
 
 private theorem isQueryBounded_interleavedToSingle_guess {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -1458,14 +1448,13 @@ private theorem isQueryBounded_interleavedToSingle_guess {Msg : Type} [Inhabited
         decSt.remRounds ⟨decSt.state, true :: ct, ct :: decSt.forbidden⟩
       refine (hiter.bind fun finalSt => ?_).mono
         (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcap) _)
-      refine (ProbOracleComp.IsCostBounded.run_interpret
+      exact (ProbOracleComp.IsCostBounded.run_interpret
         (isQueryBounded_multiPhase2FilterHandler (decBound n) finalSt.forbidden)
-        (hFinish n decSt.pk finalSt.state finalSt.lastReply) ()).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+        (hFinish n decSt.pk finalSt.state finalSt.lastReply) ()).bind_pure
     · simp only [decSt, hact, Bool.false_eq_true, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
+      exact .pure _ (Q n * (qStep n + 1) + qFinish n)
   · simp only [decSt, hcap, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
+    exact .pure _ (Q n * (qStep n + 1) + qFinish n)
 
 /-- `interleavedToSingle` satisfies an explicit Phase 1 query budget `Q n * (qStep n + 1)` and
 Phase 2 query budget `Q n * (qStep n + 1) + qFinish n` whenever `adversary.IsQueryBounded Q qStep

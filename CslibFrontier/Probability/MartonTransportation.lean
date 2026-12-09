@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.ProductConditioning
@@ -474,7 +475,7 @@ theorem exists_isCoupling_trans {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
     _ = (∑ ur, (ω₁ ur).toReal * weightedHammingDist w ur.1 ur.2) +
           ∑ r, (R r).toReal * ∑ v, ((conditionalSnd ω₂ r) v).toReal *
             weightedHammingDist w r v := by
-        simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul, mul_add,
+        simp_rw [mul_add, Finset.sum_add_distrib, sum_toReal_mul_const, mul_add,
           Finset.sum_add_distrib]
         congr 1
         rw [← h₁.2, sum_map_mul]
@@ -598,7 +599,7 @@ theorem disagree_zero_seqCouplingFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*}
               {uv : (∀ i, δ i) × (∀ i, δ i) | uv.1 0 ≠ uv.2 0}) then (1 : ℝ) else 0) =
         if ab₀.1 ≠ ab₀.2 then 1 else 0 := by
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, Prod.map_fst, Prod.map_snd, h0,
-      ← Finset.sum_mul, sum_toReal, one_mul]
+      sum_toReal_mul_const]
   simp_rw [hterm]
   exact (toOuterMeasure_toReal_eq_sum_ite ω₀ {ab₀ | ab₀.1 ≠ ab₀.2}).symm
 
@@ -863,13 +864,7 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div {ι : Type*} [Fintype ι]
       have h2 : uv.2 ∈ PB.support := hω.2 ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨uv, huv, rfl⟩
       exact hsep uv.1 ((PMF.mem_support_filter_iff hA).mp h1).1
         uv.2 ((PMF.mem_support_filter_iff hB).mp h2).1
-    calc d = ∑ uv, (ω uv).toReal * d := by rw [← Finset.sum_mul, sum_toReal, one_mul]
-      _ ≤ expectedWeightedHamming w ω := by
-          refine Finset.sum_le_sum fun uv _ => ?_
-          by_cases huv : ω uv = 0
-          · simp [huv]
-          · exact mul_le_mul_of_nonneg_left
-              (hsupp_ω uv ((PMF.mem_support_iff ω uv).mpr huv)) ENNReal.toReal_nonneg
+    exact le_sum_toReal_mul_of_support ω hsupp_ω
   have htri : d ≤ weightedWasserstein1 w PA (pi p) + weightedWasserstein1 w PB (pi p) := by
     rw [weightedWasserstein1_comm w PB (pi p)]
     exact hd_le.trans (weightedWasserstein1_triangle hw PA (pi p) PB)

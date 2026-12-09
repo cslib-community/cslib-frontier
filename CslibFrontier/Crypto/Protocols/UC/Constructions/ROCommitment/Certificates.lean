@@ -10,12 +10,14 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -105,15 +107,12 @@ variable {α β γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool} {e
 private theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
     (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
   ext y
-  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat, PMF.map_apply]
+  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
   split_ifs with hy
-  · rw [tsum_eq_single (⟨y, hy⟩ : Fin (2 ^ bits κ))]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro x hx
-      simp [show y ≠ x.val from fun h => hx (Fin.ext h.symm)]
-  · symm
-    rw [tsum_fintype]
-    exact Finset.sum_eq_zero fun x _ => by simp [show y ≠ x.val by omega]
+  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl fun _ _ h => Fin.ext h,
+      PMF.uniformOfFintype_apply]
+    simp
+  · exact (PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
 
 @[local fun_prop] private theorem isPPTOn_dyadicSample {bits : ℕ → ℕ} {f : α → ℕ}
     (hb : CPT bits encUnary encUnary) (hf : CPT f ea encUnary) :
@@ -261,15 +260,29 @@ private theorem poly_simField {f : α → ROCommitSimState} {g : ROCommitSimStat
 
 /-! ### Branch-level strict-PPT certificates for `roCommitSim` -/
 
-private abbrev SimCtx := PPTParam 2 × ROCommitSimState
+/-- Simulator execution context `(param, state)` pairing the uniform PPT parameters with the
+current simulator state. -/
+private structure SimCtx where
+  /-- Uniform strict-PPT parameter bundle. -/
+  param : PPTParam 2
+  /-- Current commitment-simulator state. -/
+  state : ROCommitSimState
 
-private noncomputable abbrev encCtx : SimCtx ↪ List Bool := encProd encP encS
+noncomputable section
+
+private enc_structure encCtx : SimCtx where
+  param : encP,
+  state : encS
+
+end
+
+attribute [local fun_prop] encCtx_param_polyTime encCtx_state_polyTime encCtx_mk_polyTime
 
 private abbrev encOut := encProd roCommitRealNetPort.reply encS
 
 private abbrev hStep (sb ob : ℕ → ℕ) (C : Finset (Fin 2)) (x : SimCtx) (q : ROCommitRoutedQ) :
     WordOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
-  low x.1.replyBound (((roCommitSim sb ob x.1.secParam C).handle q).run x.2)
+  low x.param.replyBound (((roCommitSim sb ob x.param.secParam C).handle q).run x.state)
 
 private theorem oppt_simReadCommit {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     (C : Finset (Fin 2)) :
@@ -314,7 +327,7 @@ private theorem oppt_simReadOpen {sb ob : ℕ → ℕ} (hp : ROCommitParamsEffic
 private theorem oppt_simDeliverCommit_wait {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) :
     OPPT (encProd encCtx encNat) encOut fun z =>
-      hStep sb ob C (z.1.1, { z.1.2 with recState := .waiting })
+      hStep sb ob C ⟨z.1.param, { z.1.state with recState := .waiting }⟩
         (.inr (.inl (.deliverCommit z.2))) := by
   have := hp.outBits_poly
   have : Finite CommitmentInput := finite_commitmentInput
@@ -342,10 +355,11 @@ private theorem oppt_simDeliverCommit {sb ob : ℕ → ℕ} (hp : ROCommitParams
   by_cases h1 : (1 : Fin 2) ∈ C
   · simp only [hStep, roCommitSim, StateT.run, h1, ↓reduceIte, low, ProbOracleComp.lowerWith_pure]
     realize_ppt
-  have hrec : CPT (fun z : SimCtx × ℕ => simRecEquiv z.1.2.recState)
+  have hrec : CPT (fun z : SimCtx × ℕ => simRecEquiv z.1.state.recState)
       (encProd encCtx encNat) (encSilentOption encN) :=
     (ComputableInPolyTime.of_eq (fun _ => rfl) : CPT simRecEquiv encR _).comp (by realize_ppt)
-  exact (IsOraclePPTOn.optionElim (onSome := fun z _ => low z.1.1.replyBound (pure (ackR, z.1.2)))
+  exact (IsOraclePPTOn.optionElim
+    (onSome := fun z _ => low z.1.param.replyBound (pure (ackR, z.1.state)))
     hrec (oppt_simDeliverCommit_wait hp h1)
     (by simp only [low, ProbOracleComp.lowerWith_pure]; realize_ppt)).of_eq
     fun ⟨⟨_, ⟨_, _, _, rs, _⟩⟩, _⟩ => by
@@ -356,7 +370,7 @@ private theorem oppt_simDeliverCommit {sb ob : ℕ → ℕ} (hp : ROCommitParams
 private theorem oppt_simDeliverOpen_h0 {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 2) ∉ C) :
     OPPT (encProd (encProd encCtx encQ) encNat) encOut fun w =>
-      hStep sb ob C (w.1.1.1, { w.1.1.2 with recState := .committed w.2 })
+      hStep sb ob C ⟨w.1.1.param, { w.1.1.state with recState := .committed w.2 }⟩
         (.inr (.inl (.deliverOpen w.1.2))) := by
   have := hp.saltBits_poly
   dsimp only [hStep, roCommitSim, StateT.run]
@@ -376,7 +390,7 @@ private theorem oppt_simDeliverOpen_h0 {sb ob : ℕ → ℕ} (hp : ROCommitParam
 private theorem oppt_simDeliverOpen_c0 {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 2) ∈ C) :
     OPPT (encProd (encProd encCtx encQ) encNat) encOut fun w =>
-      hStep sb ob C (w.1.1.1, { w.1.1.2 with recState := .committed w.2 })
+      hStep sb ob C ⟨w.1.1.param, { w.1.1.state with recState := .committed w.2 }⟩
         (.inr (.inl (.deliverOpen w.1.2))) := by
   have := hp.outBits_poly
   have : Finite CommitmentInput := finite_commitmentInput
@@ -393,20 +407,20 @@ private theorem oppt_simDeliverOpen {sb ob : ℕ → ℕ} (hp : ROCommitParamsEf
   · simp only [hStep, roCommitSim, StateT.run, h1, ↓reduceIte, low, ProbOracleComp.lowerWith_pure]
     realize_ppt
   have hrecH : CPT (fun z : SimCtx × ROCommitQuery =>
-      match z.1.2.recState with | .committed h => some h | _ => none)
+      match z.1.state.recState with | .committed h => some h | _ => none)
       (encProd encCtx encQ) encN := by
-    have hsim : CPT (fun z : SimCtx × ROCommitQuery => simRecEquiv z.1.2.recState)
+    have hsim : CPT (fun z : SimCtx × ROCommitQuery => simRecEquiv z.1.state.recState)
         (encProd encCtx encQ) (encSilentOption encN) :=
       (ComputableInPolyTime.of_eq fun _ => rfl : CPT simRecEquiv encR _).comp (by realize_ppt)
     exact (show CPT (fun z : SimCtx × ROCommitQuery =>
-        Option.elim (simRecEquiv z.1.2.recState) none id)
+        Option.elim (simRecEquiv z.1.state.recState) none id)
         (encProd encCtx encQ) encN by realize_ppt).of_enc_eq fun z => by
-      cases z.1.2.recState <;> rfl
+      cases z.1.state.recState <;> rfl
   have hComm := if h0 : (0 : Fin 2) ∈ C then oppt_simDeliverOpen_c0 hp h1 h0
     else oppt_simDeliverOpen_h0 hp h1 h0
   exact (IsOraclePPTOn.optionElim
-    (onNone := fun z => low z.1.1.replyBound (pure (ackR, z.1.2)))
-    (onSome := fun z h => hStep sb ob C (z.1.1, { z.1.2 with recState := .committed h })
+    (onNone := fun z => low z.1.param.replyBound (pure (ackR, z.1.state)))
+    (onSome := fun z h => hStep sb ob C ⟨z.1.param, { z.1.state with recState := .committed h }⟩
       (.inr (.inl (.deliverOpen z.2)))) hrecH
     (by simp only [low, ProbOracleComp.lowerWith_pure]; realize_ppt) hComm).of_eq
     fun ⟨⟨_, ⟨_, _, _, rs, _⟩⟩, _⟩ => by
@@ -457,7 +471,7 @@ private theorem oppt_roCommitSim_step {sb ob : ℕ → ℕ} (hp : ROCommitParams
       hStep sb ob C z.1 (.inr z.2) :=
     (IsOraclePPTOn.sumElimSnd hraw (oppt_simROStep hp C)).of_eq fun ⟨_, v⟩ => by cases v <;> rfl
   have hinl : OPPT (encProd encCtx fcomPartyPort.query) encOut fun z =>
-      low z.1.1.replyBound (pure ((.inl none : ROCommitRoutedR), z.1.2)) := by
+      low z.1.param.replyBound (pure ((.inl none : ROCommitRoutedR), z.1.state)) := by
     simp only [low, ProbOracleComp.lowerWith_pure]; realize_ppt
   exact (IsOraclePPTOn.sumElimSnd hinl hfull).of_eq fun ⟨_, v⟩ => by cases v <;> rfl
 
@@ -470,7 +484,7 @@ private theorem oppt_roCommitSim_handle {sb ob : ℕ → ℕ} (hp : ROCommitPara
       eX (encFinite (Finset (Fin 2))) := by
     unfold eX encHandlerCall encP; realize_ppt
   have harg : CPT (fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
-      ((x.1, decSimState.decode x.2.2), roCommitRealNetPort.queryDecoder.decode x.2.1.2))
+      (SimCtx.mk x.1 (decSimState.decode x.2.2), roCommitRealNetPort.queryDecoder.decode x.2.1.2))
       eX (encProd encCtx roCommitRealNetPort.query) := by
     unfold eX encHandlerCall encP; realize_ppt
   exact ((IsOraclePPTOn.finite_cases hC fun C => (oppt_roCommitSim_step hp C).preprocess harg).map

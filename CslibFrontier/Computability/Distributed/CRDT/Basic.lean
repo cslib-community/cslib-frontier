@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
 public import Mathlib.Combinatorics.Digraph.Basic
 public import Mathlib.Data.Finset.Fold
 public import Mathlib.Order.Lattice
-import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.List.Dedup
@@ -930,40 +930,14 @@ theorem CvRDT.toCmRDT_foldl_eq_evalHistory {S Op Q UId : Type*} [SemilatticeSup 
       evalHistory C.init post H :=
   foldl_sup_eq_evalHistory C.init post l H hmem
 
-/-- Every nonempty finite set `H : Finset Ev` under a strict partial order `prec` contains a
-`prec`-minimal element `m ∈ H` (`∀ y ∈ H, ¬ prec y m`). -/
-private theorem exists_minimal_of_nonempty {Ev : Type*}
-    (prec : Ev → Ev → Prop) [IsStrictOrder Ev prec]
-    {H : Finset Ev} (hne : H.Nonempty) :
-    ∃ m ∈ H, ∀ y ∈ H, ¬ prec y m := by
-  classical
-  -- Choose `m ∈ H` minimizing the cardinality of `{y ∈ H | prec y m}`.
-  let ancCard : Ev → ℕ := fun x => (H.filter (fun y => prec y x)).card
-  obtain ⟨m, hmH, hmin⟩ := H.exists_min_image ancCard hne
-  refine ⟨m, hmH, fun y hyH hprec => not_lt_of_ge (hmin y hyH) (Finset.card_lt_card ?_)⟩
-  exact Finset.ssubset_iff_of_subset
-    (fun z hz => Finset.mem_filter.mpr
-      ⟨(Finset.mem_filter.mp hz).1, _root_.trans (Finset.mem_filter.mp hz).2 hprec⟩) |>.mpr
-    ⟨y, Finset.mem_filter.mpr ⟨hyH, hprec⟩, fun hy => irrefl y (Finset.mem_filter.mp hy).2⟩
-
 /-- Every finite event set `H : Finset Ev` equipped with a strict partial order `prec` admits a
 causal linearization `l : List Ev` (`IsCausalLinearization prec H l`). -/
 theorem exists_causalLinearization {Ev : Type*} [DecidableEq Ev]
     (prec : Ev → Ev → Prop) [IsStrictOrder Ev prec] (H : Finset Ev) :
     ∃ l : List Ev, IsCausalLinearization prec H l := by
-  induction H using Finset.strongInduction with
-  | H H ih =>
-    rcases H.eq_empty_or_nonempty with rfl | hne
-    · exact ⟨[], List.nodup_nil, by simp, by simp⟩
-    obtain ⟨m, hmH, hmin⟩ := exists_minimal_of_nonempty prec hne
-    obtain ⟨tl, htl_nodup, htl_mem, htl_ord⟩ := ih (H.erase m) (Finset.erase_ssubset hmH)
-    have hmem_cons : ∀ e, e ∈ m :: tl ↔ e ∈ H := fun e => by
-      rw [List.mem_cons, htl_mem, ← Finset.mem_insert, Finset.insert_erase hmH]
-    have hpw_cons : (m :: tl).Pairwise (fun a b => ¬ prec b a) :=
-      List.pairwise_cons.mpr ⟨fun b hb => hmin b ((hmem_cons b).mp (List.mem_cons_of_mem m hb)),
-        pairwise_not_prec_of_idxOf_lt htl_nodup htl_ord⟩
-    exact ⟨m :: tl, List.nodup_cons.mpr ⟨fun hm => (Finset.mem_erase.mp ((htl_mem m).mp hm)).1 rfl,
-      htl_nodup⟩, hmem_cons, idxOf_lt_of_pairwise_not_prec hpw_cons⟩
+  obtain ⟨l, hnd, hmem, hpw⟩ :=
+    (Relation.Acyclic.of_trans_irrefl (r := prec)).exists_topological_list H
+  exact ⟨l, hnd, hmem, idxOf_lt_of_pairwise_not_prec (hpw.imp fun h hba => h (.single hba))⟩
 
 /-- Evaluate `C : CmRDT S Op Eff Q` on a finite event set `H : Finset Ev` ordered by strict
 partial order `prec` via causal linearization ([ShapiroPreguicaBaqueroZawirski2011], §3.2.2
@@ -1100,12 +1074,14 @@ theorem deliverableEvents_eq_self_of_closed {Ev : Type*} [DecidableEq Ev]
       have hnot_D : ¬ M ⊆ D := fun hsub =>
         hnot_sub (Finset.Subset.trans hsub (deliverableIter_mono_nat deps M (Nat.le_of_succ_le hk)))
       obtain ⟨m, hm_sdiff, hm_min⟩ :=
-        exists_minimal_of_nonempty prec (Finset.sdiff_nonempty.mpr hnot_D)
+        (Relation.Acyclic.of_trans_irrefl (r := prec)).exists_minimal_mem
+          (Finset.sdiff_nonempty.mpr hnot_D)
       obtain ⟨hmM, hmNotD⟩ := Finset.mem_sdiff.mp hm_sdiff
       have hm_in_next : m ∈ deliverableIter deps M (k + 1) :=
         Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hmM, fun y hy => by
           by_contra hyNotD
-          exact hm_min y (Finset.mem_sdiff.mpr ⟨hclosed m hmM hy, hyNotD⟩) (hdeps_prec m y hy)⟩)
+          exact hm_min y (Finset.mem_sdiff.mpr ⟨hclosed m hmM hy, hyNotD⟩)
+            (.single (hdeps_prec m y hy))⟩)
       exact Nat.succ_le_of_lt ((ih (Nat.le_of_succ_le hk)).trans_lt (Finset.card_lt_card
         ((Finset.ssubset_iff_of_subset (deliverableIter_step_mono deps M k)).mpr
           ⟨m, hm_in_next, hmNotD⟩)))

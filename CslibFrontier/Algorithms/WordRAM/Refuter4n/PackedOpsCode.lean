@@ -278,7 +278,6 @@ private theorem exec_maskAt {w b k i t : ℕ} {op : Code .standard 32} {f : ℕ 
         (ram[ wT ← #k; wQ ← Reg.base + wT; *wQ ← Reg.result ])) : Code .standard 32) x y (t + 6) ∧
       y.mem = Function.update x.mem (b + k) (f (x.mem (b + k)) i) ∧
       ∀ j : Fin 32, 14 ≤ j.val → j ≠ Reg.argA → y.regs j = x.regs j := by
-  refine WP.exists_execWithin ?_
   wram_exec *
   wram_call (hop _) with z ⟨hm, hr, hres⟩
   wram_exec *
@@ -322,7 +321,6 @@ private theorem exec_setEqnCode {w e u : ℕ} {L : Layout} (x : Data 32)
     ∃ y, ExecWithin w setEqnCode x y 7 ∧ y.mem = Function.update x.mem (L.eqnAddr e) u ∧
       ∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j := by
   unfold Layout.eqnAddr at hf ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [setEqnCode]
   refine ⟨?_, fun j hj => ?_⟩
   · wram_simp
@@ -358,7 +356,6 @@ theorem exec_dropTrivialEqnCode {w e : ℕ} {L : Layout} {P : PackedState} (x : 
       ∀ c, (c < L.eqnAddr 0 ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Nat.add_zero] at *
-  refine WP.exists_execWithin ?_
   unfold dropTrivialEqnCode
   wram_exec *
   wram_call (exec_setEqnCode (L := ⟨b, N, E, n⟩) (e := e) (u := 0)) [Layout.eqnAddr]
@@ -520,7 +517,6 @@ private theorem exec_pairBase {w m : ℕ} {L : Layout} (x : Data 32)
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.pairAddr, Nat.mul_zero, Nat.add_zero] at *
-  refine WP.exists_execWithin ?_
   wram_exec * [pairBase]
   refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, fun i hi => ?_⟩
   have := not_mem_lowRegs hi
@@ -585,7 +581,6 @@ private theorem exec_swPhi {w : ℕ} {L : Layout} (y : Data 32) (hb : y.regs Reg
       z.regs Reg.passBase = L.phiAddr 0 ∧ z.regs Reg.passLen = L.n ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → z.regs i = y.regs i := by
   simp only [Layout.phiAddr, Nat.add_zero] at hf ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [swPhi]
   refine ⟨rfl, by wram_simp; omega, by wram_simp, fun i hi h₁ h₂ => ?_⟩
   have := not_mem_lowRegs hi
@@ -626,7 +621,6 @@ theorem exec_swapCode {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Dat
   have hfQ : Fits w (2 ^ Q) := Nat.pow_lt_pow_right (by decide) (by omega)
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
-  refine WP.exists_execWithin ?_
   unfold swapCode
   -- the two masks
   wram_exec *
@@ -718,7 +712,6 @@ private theorem exec_maWord {w N J : ℕ} (r : GateRow) (y : Data 32)
   have hc0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by
     simpa using Nat.shiftRight_and_one r.tt 0
   have hfw : Fits w (2 ^ (N + 2) - 1) := by change _ < 2 ^ w; omega
-  refine WP.exists_execWithin ?_
   unfold maWord
   cases h0 : r.tt.testBit 0 <;> cases h1 : r.tt.testBit 1 <;> cases h2 : r.tt.testBit 2 <;>
     wram_exec * [ht, hl, hr, hJ, hN, hc0, h0, h1, h2, Nat.shiftRight_and_one, Nat.shiftLeft_eq,
@@ -752,7 +745,6 @@ theorem exec_moveAffineCode {w J e : ℕ} {L : Layout} {P : PackedState} (x : Da
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
   have hfJ : Fits w (2 ^ J) := Nat.pow_lt_pow_right (by decide) (by omega)
-  refine WP.exists_execWithin ?_
   unfold moveAffineCode
   wram_exec * [maRead, a₁, a₂, a₃]
   wram_call (exec_argWordCode (N := N) (a := r.left)) [hrow.2.1, h4, hn1] with y₂ ⟨m₂, f₂, w₂⟩

@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
 import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
@@ -24,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
@@ -1275,37 +1275,10 @@ private theorem ratPow2Clock_pow_le (E D n : ℕ) :
           ring
     _ = 2 ^ (2 * E + 2 * D) * (n + 1) ^ E := by rw [← pow_mul, ← pow_add, Nat.add_comm (2 * D)]
 
-private def unaryToPow2Transducer : Transducer Bool Unit where
-  q₀ := ()
-  step _ _ := ((), [false])
-  final _ := [true]
-  length_step_le _ _ := by simp
-  length_final_le _ := by simp
-
-private lemma unaryToPow2Transducer_run (m : ℕ) :
-    unaryToPow2Transducer.run () (List.replicate m true) = List.replicate m false ++ [true] := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [List.replicate_succ, Transducer.run_cons]
-    change [false] ++ unaryToPow2Transducer.run () (List.replicate m true) = _
-    rw [ih, List.replicate_succ]
-    rfl
-
-private lemma bits_two_pow (m : ℕ) : (2 ^ m).bits = List.replicate m false ++ [true] := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    have hbit : Nat.bit false (2 ^ m) = 2 ^ (m + 1) := by simp [Nat.bit, pow_succ']
-    rw [← hbit, Nat.bits_append_bit (2 ^ m) false (fun h => absurd h (Nat.two_pow_pos m).ne'), ih,
-      List.replicate_succ, List.cons_append]
-
 private theorem computableInO_unaryToPow2 :
     ComputableInO (fun m : ℕ => 2 ^ m) encUnary encNat id id := by
-  have hdeg : ComputableInDegree (fun m : ℕ => 2 ^ m) encUnary encNat 1 1 :=
-    ComputableInDegree.of_transducer unaryToPow2Transducer fun m => by
-      change (2 ^ m).bits = unaryToPow2Transducer.run () (List.replicate m true)
-      rw [bits_two_pow, unaryToPow2Transducer_run]
+  have hdeg : ComputableInDegree (fun m : ℕ => 2 ^ m) encUnary encNat 1 1 := by
+    simpa [encUnary_apply] using ComputableInDegree.two_pow_length encUnary
   exact (ComputableInO.of_linear hdeg).mono 1 (fun _ => by simp [encUnary_apply])
     fun _ => by simp [encUnary_apply]
 

@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.PartiallyBlindSig
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security Bounds and Sharpness Attacks for Abe–Okamoto Partially Blind Signatures
@@ -478,17 +477,14 @@ theorem succProbability_forkGame_le
     Game.succProbability (forkGame g pk z adv κ) ≤
       Game.succProbability (extractedPkDlogGame g pk adv κ) +
         Game.succProbability (extractedZDlogGame g z adv κ) := by
-  have hcoe : (forkGame g pk z adv κ) true ≤
-      (extractedPkDlogGame g pk adv κ) true + (extractedZDlogGame g z adv κ) true := by
-    simp only [forkGame, extractedPkDlogGame, extractedZDlogGame, PMF.map]
-    refine Probability.PMF.bind_apply_le_add_on_support (adv.fork κ) true fun p _ => ?_
-    by_cases hp : reconCommit (g κ) (pk κ) (z κ) p.1 = reconCommit (g κ) (pk κ) (z κ) p.2 ∧
-        p.1.omega + p.1.delta ≠ p.2.omega + p.2.delta
-    · rcases extract_witness_of_fork hp.1 hp.2 with ⟨hω, hpk⟩ | ⟨hδ, hz⟩
-      · simp [hp, hω, hpk]
-      · simp [hp, hδ, hz]
-    · simp [hp]
-  ennreal_to_nnreal [Game.succProbability] using hcoe
+  simp only [forkGame, extractedPkDlogGame, extractedZDlogGame, PMF.map]
+  refine Game.succProbability_bind_le_add_on_support (adv.fork κ) fun p _ => ?_
+  by_cases hp : reconCommit (g κ) (pk κ) (z κ) p.1 = reconCommit (g κ) (pk κ) (z κ) p.2 ∧
+      p.1.omega + p.1.delta ≠ p.2.omega + p.2.delta
+  · rcases extract_witness_of_fork hp.1 hp.2 with ⟨hω, hpk⟩ | ⟨hδ, hz⟩
+    · simp [Game.succProbability, hp, hω, hpk]
+    · simp [Game.succProbability, hp, hδ, hz]
+  · simp [Game.succProbability, hp]
 
 /-- Concrete reprogrammed-oracle fork bound into `extractedPkDlogGame` and
 `extractedZDlogGame`. -/
@@ -502,9 +498,8 @@ theorem succProbability_verifyForkGame_le
         Game.succProbability (extractedZDlogGame g z adv κ) := by
   have hle : Game.succProbability (verifyForkGame H₁ H₂ g pk z m₁ m₂ adv κ) ≤
       Game.succProbability (forkGame g pk z adv κ) := by
-    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
     simp only [verifyForkGame, forkGame, PMF.map]
-    refine Probability.PMF.bind_apply_mono_on_support (adv.fork κ) true fun p _ => ?_
+    refine Game.succProbability_bind_mono_on_support (adv.fork κ) fun p _ => ?_
     by_cases hp : verify (H₁ κ) (g κ) (pk κ) (z κ) (m₁ κ) p.1 ∧
         verify (H₂ κ) (g κ) (pk κ) (z κ) (m₂ κ) p.2 ∧
         reconCommit (g κ) (pk κ) (z κ) p.1 = reconCommit (g κ) (pk κ) (z κ) p.2 ∧
@@ -520,7 +515,7 @@ theorem succProbability_verifyForkGame_le
       dsimp only [Function.comp_def]
       rw [@decide_eq_true _ (Classical.propDecidable _) hp,
         @decide_eq_true _ (Classical.propDecidable _) hfork]
-    · simp [hp]
+    · simp [Game.succProbability, hp]
   exact hle.trans (succProbability_forkGame_le g pk z adv κ)
 
 /-- Trapdoor-info deterministic fork adversary emitting `(⟨0, 0, d κ, 0⟩, ⟨0, 0, 0, 1⟩)`,

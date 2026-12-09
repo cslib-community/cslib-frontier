@@ -18,6 +18,7 @@ import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -502,29 +503,22 @@ private lemma coord_bit_err_le {n : ℕ} (j : Fin n) (zRest : BitString n)
     ENNReal.mul_ne_top (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))
       (toOuterMeasure_ne_top _ _))]
   calc ∑ x, (∑ y, αBit x * βBit y * π.toOuterMeasure {p | p.run x y ≠ target}).toReal
-      = ∑ x, ∑ y, (αBit x).toReal * (βBit y).toReal *
+      = ∑ x, (αBit x).toReal * ∑ y, (βBit y).toReal *
           (π.toOuterMeasure {p | p.run x y ≠ target}).toReal := by
         refine Finset.sum_congr rfl fun x _ => ?_
         rw [ENNReal.toReal_sum (fun _ _ =>
           ENNReal.mul_ne_top (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))
-            (toOuterMeasure_ne_top _ _))]
-        exact Finset.sum_congr rfl fun y _ => by rw [ENNReal.toReal_mul, ENNReal.toReal_mul]
-    _ ≤ ∑ x, ∑ y, (αBit x).toReal * (βBit y).toReal * ε := by
-        refine Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ => ?_
-        by_cases hx : x ∈ αBit.support
-        · by_cases hy : y ∈ βBit.support
-          · refine mul_le_mul_of_nonneg_left ?_
-              (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-            have hs := hsolves x trivial y trivial
-            have hset : {p : Protocol (BitString n) (BitString n) Bool | p.run x y ≠ target} =
-                {p | ¬target = p.run x y} := by ext p; simp [eq_comm]
-            rw [hset]
-            simpa only [PublicCoin.errorProb, PMF.errorProb, htarg x hx y hy] using hs
-          · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
-        · simp [(PMF.apply_eq_zero_iff _ _).mpr hx]
-    _ = ε := by
-        simp_rw [← Finset.sum_mul, ← Finset.mul_sum, sum_toReal, mul_one]
-        rw [sum_toReal, one_mul]
+            (toOuterMeasure_ne_top _ _)), Finset.mul_sum]
+        exact Finset.sum_congr rfl fun y _ => by
+          rw [ENNReal.toReal_mul, ENNReal.toReal_mul, mul_assoc]
+    _ ≤ ε := by
+        refine sum_toReal_mul_le_of_support αBit fun x hx =>
+          sum_toReal_mul_le_of_support βBit fun y hy => ?_
+        have hs := hsolves x trivial y trivial
+        have hset : {p : Protocol (BitString n) (BitString n) Bool | p.run x y ≠ target} =
+            {p | ¬target = p.run x y} := by ext p; simp [eq_comm]
+        rw [hset]
+        simpa only [PublicCoin.errorProb, PMF.errorProb, htarg x hx y hy] using hs
 
 private lemma pi_update_uniform_eq_bind {n : ℕ} (j : Fin n) (f : Fin n → PMF Bool) :
     PMF.pi (Function.update f j (PMF.uniformOfFintype Bool)) =

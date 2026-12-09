@@ -658,7 +658,6 @@ private theorem initCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
   have hlin : Fits w (2 * G.n + 2 * G.m + 32) := G.fits_of_linear hfit le_rfl
   have hout : G.outAddrBase = G.n + 2 * G.m + 4 := rfl
   have hdist : G.distAddrBase = G.n + 2 * G.m + 5 := rfl
-  refine WP.exists_execWithin ?_
   unfold initCode
   wram_exec *
   let P (k : ℕ) (y : Data (21 + 9)) : Prop :=
@@ -790,7 +789,6 @@ private theorem edgeLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
     ∃ y, ExecWithin w (.loop (.lt j jEnd) (ram[ ⟪edgeCode⟫; j ← j + cOne ]))
         x y (50 * (G.adj u₀).length + 2) ∧ CtxInv G y ∧ P (G.adj u₀).length y.mem (y.regs ok) := by
   have hlin : Fits w (2 * G.n + 2 * G.m + 32) := G.fits_of_linear hfit le_rfl
-  refine WP.exists_execWithin ?_
   let I (k : ℕ) (z : Data (21 + 9)) : Prop :=
     G.offset u₀ ≤ k ∧ CtxInv G z ∧ P (k - G.offset u₀) z.mem (z.regs ok)
   wram_loop_count I limit (G.offset u₀ + (G.adj u₀).length) cost 48
@@ -857,7 +855,6 @@ private theorem vertexLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBo
     have hoff1 : y.mem (3 + k + 1) = G.offset k + (G.adj ⟨k, hk_lt⟩).length := by
       rw [show 3 + k + 1 = 3 + (k + 1) by omega,
         hy_ctx.offset_eq (Nat.succ_le_of_lt hk_lt), G.offset_succ hk_lt]
-    refine WP.seq (WP.seq ?_)
     wram_exec * [scanVertexPrep, hy_u, hoff0, hoff1]
     wram_call (hstep ⟨k, hk_lt⟩ ((List.finRange G.n).drop (k + 1)) a _ (by struct_frame hy_ctx)
       (by wram_simp [hy_u]) (by wram_simp) (by wram_simp) (by wram_simp [hy_inv]))
@@ -883,7 +880,6 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
     {x : Data (21 + 9)} (hx : CtxInv G x) (hd : DistRep G d x.mem) :
     ∃ y, ExecWithin w roundCode x y (9 * G.n + 50 * G.m + 3) ∧ CtxInv G y ∧
       DistRep G (Lean.BellmanFord.round G.adj (List.finRange G.n) d) y.mem := by
-  refine WP.exists_execWithin ?_
   unfold roundCode scanVertexCode
   wram_exec *
   wram_call (vertexLoop_spec G hfit relaxEdgeLoop (by decide)
@@ -922,7 +918,6 @@ private theorem roundsCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBo
     ∃ y, ExecWithin w roundsCode x y ((G.n - 1) * (9 * G.n + 50 * G.m + 6) + 4) ∧
       CtxInv G y ∧ DistRep G (distances G.adj (List.finRange G.n) G.source) y.mem := by
   have hlin : Fits w (2 * G.n + 2 * G.m + 32) := G.fits_of_linear hfit le_rfl
-  refine WP.exists_execWithin ?_
   unfold roundsCode
   wram_exec *
   let I (k : ℕ) (z : Data (21 + 9)) : Prop :=
@@ -983,7 +978,6 @@ private theorem checkCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBou
     {x : Data (21 + 9)} (hx : CtxInv G x) (hd : DistRep G d x.mem) :
     ∃ y, ExecWithin w checkCode x y (9 * G.n + 50 * G.m + 4) ∧ y.mem = x.mem ∧
       y.regs ok = (check G.adj (List.finRange G.n) d).toNat := by
-  refine WP.exists_execWithin ?_
   unfold checkCode checkVertexCode
   wram_exec *
   wram_call (vertexLoop_spec G hfit checkEdgeLoop (by decide) (α := Bool)

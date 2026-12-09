@@ -18,6 +18,7 @@ import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.FieldTheory.ChevalleyWarning
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.MvPolynomial.Groebner
@@ -249,9 +250,7 @@ theorem mvPoly_grid_div_rem {R : Type u} [CommRing R] {n : ℕ}
     have hrem_tot : rem.totalDegree ≤ f.totalDegree := by
       have hrem_eq : rem = f - ∑ i : Fin n, g i * gridAxisPoly S i := by
         rw [hsum, add_sub_cancel_left]
-      rw [hrem_eq]
-      refine (MvPolynomial.totalDegree_sub _ _).trans (max_le le_rfl ?_)
-      exact MvPolynomial.totalDegree_finsetSum_le fun i _ => hmul_deg i
+      total_degree [hrem_eq]
     have hrem_deg : ∀ i : Fin n, rem.degreeOf i < (S i).card := by
       intro i
       rw [MvPolynomial.degreeOf_eq_sup, Finset.sup_lt_iff (hS i).card_pos]
@@ -775,13 +774,7 @@ theorem alon_permanent_lemma {R : Type u} [CommRing R] [IsDomain R] {n : ℕ}
     ∏ j : Fin n, ((∑ i : Fin n, MvPolynomial.C (A j i) * MvPolynomial.X i) - MvPolynomial.C (b j))
   let d : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun _ => 1
   have hcoeff_d : f.coeff d = A.permanent := coeff_prod_affine_eq_permanent A b
-  have hf_deg_le : f.totalDegree ≤ n := by
-    have hf_add : f =
-        ∏ j : Fin n,
-          ((∑ i : Fin n, MvPolynomial.C (A j i) * MvPolynomial.X i) + MvPolynomial.C (-b j)) :=
-      Finset.prod_congr rfl fun j _ => by rw [sub_eq_add_neg, map_neg]
-    rw [hf_add]
-    exact totalDegree_prod_affine_le (fun j i => A j i) (fun j => -b j)
+  have hf_deg_le : f.totalDegree ≤ n := by total_degree
   have hd_deg : f.totalDegree = d.degree := by
     have hd_sum_n : ∑ i : Fin n, d i = n := by
       change ∑ _i : Fin n, (1 : ℕ) = n
@@ -1026,14 +1019,7 @@ private theorem prod_sub_expand {R : Type u} [CommRing R] {ι : Type*} [Decidabl
 
 private theorem sum_update_pred {n : ℕ} (a : Fin n → ℕ) {k : Fin n} (hk : 1 ≤ a k) :
     ∑ i : Fin n, Function.update a k (a k - 1) i = (∑ i : Fin n, a i) - 1 := by
-  have h1 := (Finset.add_sum_erase Finset.univ (Function.update a k (a k - 1))
-    (Finset.mem_univ k)).symm
-  have h2 := (Finset.add_sum_erase Finset.univ a (Finset.mem_univ k)).symm
-  have hrest :
-      ∑ i ∈ Finset.univ.erase k, Function.update a k (a k - 1) i =
-        ∑ i ∈ Finset.univ.erase k, a i :=
-    Finset.sum_congr rfl fun i hi => Function.update_of_ne (Finset.ne_of_mem_erase hi) _ a
-  rw [h1, h2, hrest, Function.update_self]
+  have := Finset.sum_apply_update_add_of_mem (Finset.mem_univ k) (fun _ x => x) a (a k - 1)
   omega
 
 private theorem dysonTargetExp_eq_update_add {n : ℕ} (a : Fin n → ℕ)
@@ -1422,17 +1408,13 @@ private theorem dysonForbiddenPoly_top_degree_and_coeff {R : Type u} [CommRing R
   let G : Fin n → Fin n → MvPolynomial (Fin n) R := fun i j =>
     (MvPolynomial.X j - MvPolynomial.X i) ^ a i
   have hF_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (F i j).totalDegree ≤ a i :=
-    fun i j hj => by
-      total_degree
-      rw [hB i j (Finset.ne_of_mem_erase hj).symm]
+    fun i j hj => by total_degree [hB i j (Finset.ne_of_mem_erase hj).symm]
   have hG_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (G i j).totalDegree ≤ a i :=
     fun i j _ => by total_degree
   have hinner_deg : ∀ (H : Fin n → Fin n → MvPolynomial (Fin n) R),
       (∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (H i j).totalDegree ≤ a i) →
       ∀ i : Fin n, (∏ j ∈ Finset.univ.erase i, H i j).totalDegree ≤ (n - 1) * a i :=
-    fun H hH i => by
-      total_degree
-      rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin]
+    fun H hH i => by total_degree [Finset.card_erase_of_mem (Finset.mem_univ i)]
   refine ⟨(MvPolynomial.totalDegree_finsetProd _ _).trans <|
       (Finset.sum_le_sum fun i _ => hinner_deg F hF_deg i).trans_eq (Finset.mul_sum _ _ _).symm,
     fun m hm => ?_⟩
@@ -1700,8 +1682,7 @@ private noncomputable def afkElemSymPoly {m p : ℕ} (I : Finset (Fin m)) (r : �
 private theorem afkElemSymPoly_totalDegree_le {m p : ℕ}
     (I : Finset (Fin m)) (r : ℕ) :
     (afkElemSymPoly (p := p) I r).totalDegree ≤ (p - 1) * p ^ r := by
-  dsimp only [afkElemSymPoly]
-  total_degree
+  total_degree [afkElemSymPoly]
   rw [(Finset.mem_powersetCard.mp ‹_›).2, mul_comm]
 
 private theorem afkElemSymPoly_eval_eq_choose {m p : ℕ} (hp : p.Prime)

@@ -180,7 +180,6 @@ theorem exec_at {w : ℕ} (n D g p : ℕ) (values : ℕ → ℤ) (initial : Data
   have hC : ∀ rho < p, C rho ≤ N := fun _ _ => Nat.count_le _
   refine WP.exists_execWithin ?_
   unfold program deliverParameters parameters deliverChunks
-  refine WP.seq ?_
   wram_call (ResidueClasses.exec_at (w := w) 3 n p values initial hnHeader hpHeader hinput hp hmod
     hvalues (by unfold ResidueClasses.addressBoundAt; fits))
     with a ⟨har, hac, haq, hares, hacounts, hapairs, haframe⟩

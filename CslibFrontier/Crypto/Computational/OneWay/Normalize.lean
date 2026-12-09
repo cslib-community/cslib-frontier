@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PPT
@@ -76,15 +76,12 @@ theorem inversion_le (f : List Bool → List Bool) (bound : ℕ → ℕ) (advers
     Game.succProbability (ProbComp.eval (inversionGame (normalize f bound) adversary n)) ≤
       Game.succProbability (ProbComp.eval (inversionGame f
         (fun n image => adversary n (BitString.padWord (bound n) image)) n)) := by
-  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
   simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, BitString.eval_sampleList]
-  apply PMF.bind_apply_mono_on_support _ true
-  intro input hinput
+  refine Game.succProbability_bind_mono_on_support _ fun input hinput => ?_
   have hlen : input.length = n := BitString.length_of_mem_support_uniformList hinput
   simp only [normalize, hlen]
-  apply PMF.bind_apply_mono_on_support _ true
-  intro candidate _
-  simp only [ProbComp.eval_pure, PMF.pure_apply]
+  refine Game.succProbability_bind_mono_on_support _ fun candidate _ => ?_
+  simp only [ProbComp.eval_pure, Game.succProbability, PMF.pure_apply]
   by_cases h : BitString.padWord (bound candidate.length) (f candidate) =
       BitString.padWord (bound n) (f input)
   · simp_all [BitString.word_eq_of_padWord_eq h]

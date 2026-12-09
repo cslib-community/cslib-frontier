@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Term
 public import CslibFrontier.Computability.WordRAM.Signed.Fits
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # A complete native cyclic-convolution coefficient
@@ -50,14 +49,6 @@ private theorem partial_le_bound {p r k A B : ℕ} {u v : ℕ → ℤ}
   have := Nat.mul_le_mul_right (A * B) (by omega : k ≤ p + 1)
   unfold magnitudeBound; omega
 
-private theorem init_preserves (i : Fin 32) : ¬TermLocal i →
-    (ram[ Reg.index ← #0; Reg.accumulator ← #0 ] : Code .standard 32).Preserves i := by
-  decide +kernel +revert
-
-private theorem coefficient_preserves (i : Fin 32) :
-    9 ≤ i.val ∧ (i.val ≤ 12 ∨ 18 ≤ i.val) → coefficient.Preserves i := by
-  decide +kernel +revert
-
 /-- Compute the entire coefficient from the actual signed arrays. The bound includes the
 initialization, every indexed product/addition, all loop control and the final store/increment.
 The output may alias an input for this single coefficient: the store follows every read. -/
@@ -76,17 +67,12 @@ theorem exec_coefficient {w p r A B : ℕ} (x : Data 32) (u v : ℕ → ℤ)
       y.regs Reg.coefficient = r + 1 ∧
       y.mem = Function.update x.mem (x.regs Reg.output + r) (encode (convolution p u v r)) ∧
       ∀ i, 9 ≤ i.val ∧ (i.val ≤ 12 ∨ 18 ≤ i.val) → y.regs i = x.regs i := by
-  let P (j : ℕ) (y : Data 32) : Prop :=
-    (∀ i, ¬TermLocal i → y.regs i = x.regs i) ∧
-    y.regs Reg.accumulator = encode (partialConvolution p u v r j) ∧
-    y.mem = x.mem
-  have hbody (y : Data 32) (hy : P (y.regs Reg.index) y) (hlt : y.regs Reg.index < p) :
-      ∃ z, ExecWithin (w + 2) term y z 40 ∧ P (y.regs Reg.index + 1) z ∧
-        z.regs Reg.index = y.regs Reg.index + 1 := by
-    obtain ⟨hregs, hacc, hmem⟩ := hy
-    have hl := (hregs Reg.length (by decide)).trans hlen
-    have hr' := (hregs Reg.coefficient (by decide)).trans hrow
-    let i := y.regs Reg.index
+  wram_exec [coefficient]
+  wram_loop_count
+    (fun j y => y.regs Reg.accumulator = encode (partialConvolution p u v r j) ∧ y.mem = x.mem)
+    limit p cost 40 [hlen]
+  · simp [encode]
+  · intro i hlt vr m hi ⟨hacc, hmem⟩
     let j := subIndex p r i
     have hj : j < p := subIndex_lt hr hlt
     have huf : GenericRAM.Signed.Fits w (u i) :=
@@ -98,41 +84,36 @@ theorem exec_coefficient {w p r A B : ℕ} (x : Data 32) (u v : ℕ → ℤ)
       exact (Nat.mul_le_mul (hu i hlt) (hv j hj)).trans (product_le_bound p A B))
     have hsf : GenericRAM.Signed.Fits w (partialConvolution p u v r i) :=
       hbound.of_natAbs_le (partial_le_bound hr hlt.le hu hv)
-    have hya := hregs Reg.inputA (by decide)
-    have hyb := hregs Reg.inputB (by decide)
-    have hwrap : Fits (w + 2) (y.regs Reg.coefficient + y.regs Reg.length) := by
-      rw [hr', hl]; exact h2p.of_le (by omega)
-    have haddrA : Fits (w + 2) (y.regs Reg.inputA + i) := by rw [hya]; exact ha.of_le (by omega)
-    have haddrB : Fits (w + 2) (y.regs Reg.inputB + j) := by rw [hyb]; exact hb.of_le (by omega)
-    obtain ⟨z, hz, hzacc, hzi, hzmem, hzregs⟩ :=
-      exec_term y (u i) (v j) (partialConvolution p u v r i) huf hvf hpf hsf hwrap haddrA
-        (by simpa only [hl, hr'] using haddrB) (h2p.of_le (by omega))
-        (by rw [hmem, hya]; exact hA i hlt)
-        (by simpa only [hl, hr', hmem, hyb] using hB j hj) hacc
-        ((hregs Reg.one (by decide)).trans hone)
-    exact ⟨z, hz, ⟨fun k hk => (hzregs k hk).trans (hregs k hk),
-      partialConvolution_succ .. ▸ hzacc, hzmem.trans hmem⟩, hzi⟩
-  let x₀ := (x.set Reg.index 0).set Reg.accumulator 0
-  have hinit : ExecWithin (B := .standard) (w + 2)
-      (ram[ Reg.index ← #0; Reg.accumulator ← #0 ]) x x₀ 2 := by wram_exec
-  have hx₀ : P (x₀.regs Reg.index) x₀ := by
-    refine ⟨fun i hi => hinit.regs_eq (init_preserves i hi), ?_, rfl⟩
-    simp +decide [x₀, Reg.index, Reg.accumulator]
-  obtain ⟨z, hz, ⟨hzregs, hzacc, hzmem⟩, _⟩ := ExecWithin.loop_count P
-    (fun y hy => (hy.1 Reg.length (by decide)).trans hlen) hbody
-    (by simp +decide [x₀, Reg.index, Reg.accumulator]) hx₀
-  have hza : z.regs Reg.accumulator = encode (convolution p u v r) := by
-    simpa only [convolution] using hzacc
-  let y := ((z.set Reg.address (x.regs Reg.output + r)).write
-    (x.regs Reg.output + r) (encode (convolution p u v r))).set Reg.coefficient (r + 1)
-  have hstore : ExecWithin (w + 2)
-      (ram[ Reg.address ← Reg.output + Reg.coefficient; *Reg.address ← Reg.accumulator;
-        Reg.coefficient ← Reg.coefficient + Reg.one ]) z y 3 := by wram_exec *
-  have he : ExecWithin (w + 2) coefficient x y (42 * p + 7) :=
-    (hinit.seq (hz.seq hstore)).mono (by simp +decide [x₀, Reg.index, Reg.accumulator]; omega)
-  refine ⟨y, he, by simp [y], ?_, fun i hi => he.regs_eq (coefficient_preserves i hi)⟩
-  simpa only [y, Data.set_mem, Data.write_mem] using
-    congrArg (fun mem => Function.update mem (x.regs Reg.output + r)
-      (encode (convolution p u v r))) hzmem
+    wram_call (exec_term _ (u i) (v j) (partialConvolution p u v r i) huf hvf hpf hsf
+        (by
+          wram_simp [hlen]
+          fits)
+        (by
+          wram_simp [hi]
+          exact ha.of_le (by omega))
+        (by
+          wram_simp [hlen, hrow, hi]
+          exact hb.of_le (by dsimp only [j] at hj; omega))
+        (by
+          wram_simp [hlen]
+          exact h2p.of_le (by omega))
+        (by wram_simp [hi, hmem, hA i hlt])
+        (by wram_simp [hlen, hrow, hi, hmem, j, hB j hj])
+        (by wram_simp [hacc]) (by wram_simp [hone]))
+      with z ⟨hzacc, hzi, hzmem, _⟩
+    exact ⟨le_rfl, by wram_simp [hzi, hi], partialConvolution_succ .. ▸ hzacc,
+      by wram_simp [hzmem, hmem]⟩
+  · intro vr m _ ⟨hacc, hmem⟩
+    have hza : vr Reg.accumulator = encode (convolution p u v r) := by
+      simpa only [convolution] using hacc
+    wram_exec * [hrow, hone, hza, hout]
+    refine ⟨by wram_simp, by wram_simp [hmem], fun i hi => ?_⟩
+    have hp : term.Preserves i := by
+      revert i hi
+      decide +kernel
+    have hne : i ≠ Reg.index ∧ i ≠ Reg.accumulator ∧ i ≠ Reg.address ∧ i ≠ Reg.coefficient := by
+      revert i hi
+      decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hp, hne.1, hne.2.1, hne.2.2.1, hne.2.2.2]
 
 end Cslib.Algorithms.WordRAM.CyclicConvolution

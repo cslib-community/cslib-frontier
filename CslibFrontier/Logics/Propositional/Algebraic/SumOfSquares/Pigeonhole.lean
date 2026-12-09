@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Pigeonhole
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Order.Field.Basic
@@ -105,16 +106,14 @@ theorem sum_hole_identity {A : Type*} [CommRing A] (x : Fin m → A) :
     ∑ i, ∑ i', (if i = i' then 0 else x i * (1 - x i - x i')) + (1 - ∑ i, x i) ^ 2 +
       ((m : A) - 2) * ∑ i, (x i ^ 2 - x i) = 1 - ∑ i, x i := by
   have hin (i : Fin m) : ∑ i', (if i = i' then 0 else x i * (1 - x i - x i')) =
-      x i * ((m : A) * (1 - x i) - ∑ i', x i') - x i * (1 - 2 * x i) := by
+      (m : A) * x i - (m : A) * x i ^ 2 - x i * (∑ i', x i') - x i + 2 * x i ^ 2 := by
     rw [← Finset.sum_erase_add _ _ (mem_univ i), ite_eq_left rfl, add_zero,
       Finset.sum_congr rfl fun i' hi' => ite_eq_right (Ne.symm (ne_of_mem_erase hi')),
-      Finset.sum_erase_eq_sub (mem_univ i), ← mul_sum]
-    simp only [sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-    ring
-  have key : ∑ i, (x i * ((m : A) * (1 - x i) - ∑ i', x i') - x i * (1 - 2 * x i)) +
+      Finset.sum_erase_eq_sub (mem_univ i)]
+    sum_ring [Fintype.card_fin, mul_sub]
+  have key : ∑ i, ((m : A) * x i - (m : A) * x i ^ 2 - x i * (∑ i', x i') - x i + 2 * x i ^ 2) +
       ((m : A) - 2) * ∑ i, (x i ^ 2 - x i) = ∑ i, x i - (∑ i', x i') * ∑ i, x i := by
-    rw [mul_sum, ← sum_add_distrib, mul_sum, ← sum_sub_distrib]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring
   simp only [hin]
   linear_combination key
 
