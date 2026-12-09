@@ -7448,6 +7448,7 @@ public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
+public import CslibFrontier.Probability.Distinguishing.CovarianceFloor
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
 public import CslibFrontier.GameTheory.ResourceAllocation.DivisibleVCG
