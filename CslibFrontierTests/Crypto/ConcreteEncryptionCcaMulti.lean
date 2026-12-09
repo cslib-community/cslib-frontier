@@ -15,8 +15,7 @@ import CslibFrontier.Crypto.Game.Concrete
 # Regression checks for CCA adversary query bounds and interleaved clamping
 
 Private standalone tests exercising:
-* `CCA2AdversaryOf.IsQueryBounded.mono`, `MultiCCA2AdversaryOf.IsQueryBounded.mono`, and
-  `InterleavedCCA2AdversaryOf.IsQueryBounded.mono`.
+* `CCA2AdversaryOf.IsQueryBounded.mono` and `InterleavedCCA2AdversaryOf.IsQueryBounded.mono`.
 * `CCA2AdversaryOf.IsQueryBounded.toInterleaved`, `isQueryBounded_maulAdversary`, and
   `isQueryBounded_sloppyAdversary`, together with pure query-bounded (non-PPT)
   `Game.IndistinguishableWithin.not_of_lt` refutations on `echoEncrypt` and `sloppyEncrypt`.
@@ -80,13 +79,11 @@ private theorem maulFlip_conditions (bit : Bool) (kp : List Bool × List Bool)
   cases bit <;> simp [maulFlip, echoDecrypt, maulTarget, encSilentOption]
 
 /-- Checks `isQueryBounded_maulAdversary`, `isQueryBounded_sloppyAdversary`, `.toInterleaved`, and
-all three `.IsQueryBounded.mono` lemmas together with pure query-bounded
+both `.IsQueryBounded.mono` lemmas together with pure query-bounded
 `Game.IndistinguishableWithin.not_of_lt` refutations on `echoEncrypt` and `sloppyEncrypt`. -/
 private theorem cca_queryBounded_and_refutation_checks :
     (maulAdversary (fun _ _ => false) (fun _ _ => true) maulFlip maulTarget).IsQueryBounded
       (fun _ => 2) (fun _ => 3) ∧
-    (maulAdversary (fun _ _ => false) (fun _ _ => true) maulFlip
-      maulTarget).toMulti.IsQueryBounded (fun _ => 2) (fun _ => 3) ∧
     (maulAdversary (fun _ _ => false) (fun _ _ => true) maulFlip
       maulTarget).toInterleaved.IsQueryBounded (fun _ => 2) (fun _ => 1) (fun _ => 3) ∧
     (sloppyAdversary encBool (fun _ _ => false) (fun _ _ => true)).IsQueryBounded
@@ -138,7 +135,6 @@ private theorem cca_queryBounded_and_refutation_checks :
         constKeyGen (sloppyEncrypt echoEncrypt) (sloppyDecrypt echoDecrypt) sadv true 0)) = 1 :=
     advantage_cca2GameOn_sloppyAdversary (echo_correct 0) (fun _ _ => rfl) (fun _ _ => by decide)
   refine ⟨hq.mono (fun _ => by omega) (fun _ => by omega),
-    (CCA2AdversaryOf.isQueryBounded_toMulti hq).mono (fun _ => by omega) (fun _ => by omega),
     hq.toInterleaved.mono
       (fun _ => by omega) (fun _ => by omega) (fun _ => by omega),
     hsq, ?_, ?_, ?_⟩

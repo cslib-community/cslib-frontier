@@ -800,7 +800,6 @@ public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle
 public import CslibFrontier.Computability.Circuit.Formula.SpectralAdversaryFormula
 public import CslibFrontier.Computability.Complexity.ProofSystem.KrajicekPudlak
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
-public import CslibFrontier.Crypto.Computational.Encryption.CCA.Multi
 public import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanPacking
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Cardinalities
