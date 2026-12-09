@@ -10851,6 +10851,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ZPP
 public import CslibFrontier.GameTheory.Strategic.RegretMatching
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Protocol
+public import CslibFrontier.Foundations.GroupTheory.SL2Exponents
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceTruthTable
 public import CslibFrontier.Computability.Circuit.Linear.BinaryXorComplexity
@@ -12131,7 +12132,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refu
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Constants
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Concrete
-public import CslibFrontier.Computability.BranchingProgram.BoundedGenBarrington.SL2Exponents
 public import CslibFrontier.Crypto.Primitives.SLHDSA.MessageCalls
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryDiscrete
 public import CslibFrontier.GameTheory.Mechanism.VirtualValue
