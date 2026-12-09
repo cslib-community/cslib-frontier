@@ -2226,7 +2226,6 @@ public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Languages.Probabilistic.Sampling.F4
 public import CslibFrontier.Foundations.BooleanAnalysis.LargeCoefficient
-public import CslibFrontier.Computability.Complexity.Reduction.BoundedOracle
 public import CslibFrontier.Computability.Complexity.Classes.Time.LasVegas
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SearchBarrier
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.DecisionSpace
@@ -9102,7 +9101,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Slowdown
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security
-public import CslibFrontier.Computability.Complexity.FineGrained.DisjointInstances
 public import CslibFrontier.Algorithms.Lean.TSP.Christofides
 public import CslibFrontier.GameTheory.SocialChoice.RandomSocialChoice
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
@@ -12601,6 +12599,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Le
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStreamTable
 public import CslibFrontier.GameTheory.Congestion.Hedge
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastDeleteClean
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.WordOracle
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Basic
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
