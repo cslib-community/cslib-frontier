@@ -16,87 +16,32 @@ public meta import Lean.Elab.Tactic.Simp
 /-!
 # Stepping and monad normalization for UC interactive machines
 
-Tags the simp set `uc_norm` and provides the `uc_norm` tactic.
-
-## Why a tactic in addition to `[uc_norm]`
-
-Standard `simp only [uc_norm, pmf_norm]` uses reducible transparency, so it cannot unify concrete
-state types such as `F.State` with `(corruptRouter C (F.toProtocol κ C)).State` (where
-`corruptRouter` and `IdealFunctionality.toProtocol` are `def`s), forcing UC proofs into multi-line
-`erw` chains. The `uc_norm` tactic runs `Simp.main` over the curated `uc_norm` + `pmf_norm` rule
-table using `.default`-transparency unification guarded by a fast syntactic head-and-argument
-skeleton check (`structMatch`), so state-type projections unify without unfolding `Functor.map` or
-`PMF.map` into `bind` and without unfolding machine transition handlers.
-
-## Main definitions
-
-* `uc_norm` (simp attribute): tagged on UC stepping combinators (`Machine.runFrom_*`,
-  `Machine.closeEval_*`, `Machine.closeProgram_*`, `Machine.liftRightProgram_*`, `liftParty_*`,
-  `UC.Machine.Combinators`), `StateT.run_*`, `ProbOracleComp.sample_*`, and standard monad /
-  product-map equations.
-* `uc_norm` (tactic): `uc_norm`, `uc_norm [d₁, …]`, `uc_norm at h`, `uc_norm [d₁, …] at h`.
-  Applies optional `[d₁, …]` simplification interleaved with `.default`-transparency normalization
-  over `uc_norm` and `pmf_norm`, closing the goal with `rfl` when it becomes definitional.
+Tags `[uc_norm]` and provides `uc_norm`. Because `simp only [uc_norm, pmf_norm]` uses reducible
+transparency, it cannot unify concrete state types such as `F.State` with
+`(corruptRouter C (F.toProtocol κ C)).State` (`def`s). `uc_norm` runs `Simp.main` over `uc_norm` +
+`pmf_norm` under `.default` transparency guarded by `structMatch` (blocking `.default` unfolding of
+`Functor.map`, `PMF.map`, opaque `def`s, `let`-bindings, and transition handlers), and closes
+definitional equalities without assigning outer metavariables or reducing powers/shifts.
 -/
 
 public section
 
+open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Machine Cslib.ProbOracleComp in
 attribute [uc_norm 1100]
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_sample_bind
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_liftRightProgram_sample_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_sample_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_query_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_liftRightProgram_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_liftRightProgram_sample_bind
-  Cslib.Crypto.Protocols.UC.Machine.eval_run_sample_bind
-  Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftNet_sample_bind
-  Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftParty_sample_bind
+  runFrom_sample_bind runFrom_liftRightProgram_sample_bind closeEval_runFrom_bind
+  closeEval_runFrom_sample_bind closeEval_runFrom_query_bind closeEval_runFrom_liftRightProgram_bind
+  closeEval_runFrom_liftRightProgram_sample_bind eval_run_sample_bind
+  closeEval_runFrom_liftNet_sample_bind closeEval_runFrom_liftParty_sample_bind
 
+open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Machine Cslib.ProbOracleComp in
 attribute [uc_norm]
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_pure
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_bind
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_map
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_query
-  Cslib.Crypto.Protocols.UC.Machine.runFrom_sample
-  Cslib.Crypto.Protocols.UC.Machine.closeProgram_pure
-  Cslib.Crypto.Protocols.UC.Machine.closeProgram_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeProgram_map
-  Cslib.Crypto.Protocols.UC.Machine.closeProgram_sample
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_pure
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_bind
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_map
-  Cslib.Crypto.Protocols.UC.Machine.closeEval_sample
-  Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_pure
-  Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_bind
-  Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_map
-  Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_query
-  Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_sample
-  Cslib.Crypto.Protocols.UC.liftParty_pure
-  Cslib.Crypto.Protocols.UC.liftParty_bind
-  Cslib.Crypto.Protocols.UC.liftParty_map
-  Cslib.Crypto.Protocols.UC.liftParty_query
-  Cslib.Crypto.Protocols.UC.liftParty_sample
-  Cslib.ProbOracleComp.sample_pure
-  Cslib.ProbOracleComp.sample_bind
-  Cslib.ProbOracleComp.sample_map
-  StateT.run_pure
-  StateT.run_bind
-  StateT.run_map
-  StateT.run_lift
-  pure_bind
-  bind_pure
-  bind_assoc
-  bind_map_left
-  map_pure
-  map_bind
-  Functor.map_map
-  id_map
-  id_map'
-  Prod.map_apply
-  Prod.map_fst
-  Prod.map_snd
-  id_eq
+  runFrom_pure runFrom_bind runFrom_map runFrom_query runFrom_sample closeProgram_pure
+  closeProgram_bind closeProgram_map closeProgram_sample closeEval_pure closeEval_bind
+  closeEval_map closeEval_sample liftRightProgram_pure liftRightProgram_bind liftRightProgram_map
+  liftRightProgram_query liftRightProgram_sample liftParty_pure liftParty_bind liftParty_map
+  liftParty_query liftParty_sample sample_pure sample_bind sample_map StateT.run_pure
+  StateT.run_bind StateT.run_map StateT.run_lift pure_bind bind_pure bind_assoc bind_map_left
+  map_pure map_bind Functor.map_map id_map id_map' Prod.map_apply Prod.map_fst Prod.map_snd id_eq
 
 end
 
@@ -106,8 +51,8 @@ namespace Cslib.Crypto.Protocols.UC.Norm
 
 open Lean Meta Elab Tactic Parser.Tactic
 
-/-- Collect `(priority, declName)` post-rules from the `uc_norm` and `pmf_norm` simp sets, indexed
-by each equation's LHS head constant in descending priority order. -/
+/-- Collect `(priority, declName)` post-rules from `uc_norm` and `pmf_norm`, indexed by LHS head
+constant in descending priority order (without allocating metavariables). -/
 private def buildRuleMap : MetaM (Std.HashMap Name (Array Name)) := do
   let mut entries : Array (Nat × Name) := #[]
   let mut seen : Std.HashSet Name := {}
@@ -117,164 +62,214 @@ private def buildRuleMap : MetaM (Std.HashMap Name (Array Name)) := do
     for thm in st.post.values do
       if let .decl nm true false := thm.origin then
         if !st.erased.contains thm.origin && !seen.contains nm then
-          seen := seen.insert nm
-          entries := entries.push (thm.priority, nm)
-  entries := entries.qsort fun a b => a.1 > b.1
+          seen := seen.insert nm; entries := entries.push (thm.priority, nm)
   let mut m : Std.HashMap Name (Array Name) := {}
-  for (_, nm) in entries do
-    let info ← getConstInfo nm
-    let (_, _, body) ← forallMetaTelescopeReducing info.type
-    if let some (_, lhs, _) := body.eq? then
-      if let some hd := lhs.getAppFn.constName? then
-        m := m.insert hd ((m.getD hd #[]).push nm)
+  for (_, nm) in entries.qsort fun a b => a.1 > b.1 do
+    let hd? ← forallTelescopeReducing (← getConstInfo nm).type fun _ body =>
+      return body.eq?.bind fun (_, lhs, _) => lhs.getAppFn.constName?
+    if let some hd := hd? then m := m.insert hd ((m.getD hd #[]).push nm)
   return m
 
-/-- Fast syntactic skeleton check comparing explicit-argument head constants (up to reducible
-abbreviations). Prevents `.default`-transparency unification from unfolding `Functor.map` or
-`PMF.map` into `bind`. -/
+private def whnfRedNoZeta (e : Expr) : MetaM Expr :=
+  withConfig (fun c => { c with transparency := .reducible, zeta := false, zetaDelta := false }) <|
+    whnf e
+
+/-- Syntactic skeleton check up to reducible non-zeta unfolding; blocks `.default` unfolding of
+`Functor.map`, `PMF.map`, opaque `def`s, and `let`-bound local programs. -/
 private partial def structMatch (pat e : Expr) : MetaM Bool := do
-  let pat := pat.consumeMData
-  let e := e.consumeMData
+  let (pat, e) := (pat.consumeMData.eta, e.consumeMData.eta)
   if pat.isMVar then return true
-  if pat.isApp && e.isApp then
+  if pat.isApp then
     let pfn := pat.getAppFn.consumeMData
-    let efn := e.getAppFn.consumeMData
     if pfn.isMVar then return true
     let some pnm := pfn.constName? | return false
-    let mut e' := e
-    let mut enm? := efn.constName?
-    if enm? != some pnm then
-      e' ← withReducible <| whnf e
-      enm? := e'.getAppFn.consumeMData.constName?
-    if enm? != some pnm then return false
     let pargs := pat.getAppArgs
+    if pnm == ``Prod.mk && pargs.size == 4 && pargs[2]!.isMVar && pargs[3]!.isMVar then return true
+    let e' ←
+      if e.isApp && e.getAppFn.consumeMData.constName? == some pnm then pure e else whnfRedNoZeta e
+    if !e'.isApp || e'.getAppFn.consumeMData.constName? != some pnm then return false
     let eargs := e'.getAppArgs
     if pargs.size != eargs.size then return false
     let info ← getFunInfoNArgs pfn pargs.size
     for i in [:pargs.size] do
       let bi := if h : i < info.paramInfo.size then info.paramInfo[i].binderInfo else .default
-      if bi.isExplicit then
-        if !(← structMatch pargs[i]! eargs[i]!) then return false
+      if bi.isExplicit then if !(← structMatch pargs[i]! eargs[i]!) then return false
     return true
-  if pat.isConst then
-    let pnm := pat.constName!
+  if let some pnm := pat.constName? then
     if e.constName? == some pnm then return true
-    let e' ← withReducible <| whnf e
-    return e'.constName? == some pnm
-  return true
+    return (← whnfRedNoZeta e).constName? == some pnm
+  if let .lam _ _ pb _ := pat then
+    let pb := pb.consumeMData
+    if pb.isMVar || pb.getAppFn.consumeMData.isMVar then return true
+    match ← (if e.isLambda then pure e else whnfRedNoZeta e) with
+    | .lam _ _ eb _ => if pb.isBVar then return true else return ← structMatch pb eb
+    | _ => return false
+  return pat == e
 
-/-- Try rewriting `e` by `declName` under `.default` transparency after `structMatch`. -/
-private def tryRewriteDefault (declName : Name) (e : Expr) : MetaM (Option Simp.Result) := do
+private def tryRewriteDefault (declName : Name) (e : Expr) : MetaM (Option Simp.Result) :=
   withNewMCtxDepth do
     let info ← getConstInfo declName
     let us ← info.levelParams.mapM fun _ => mkFreshLevelMVar
-    let ty := info.instantiateTypeLevelParams us
-    let (mvars, _, body) ← forallMetaTelescopeReducing ty
+    let (mvars, _, body) ← forallMetaTelescopeReducing (info.instantiateTypeLevelParams us)
     let some (_, lhs, rhs) := body.eq? | return none
     if !(← structMatch lhs e) then return none
     if !(← withTransparency .default <| isDefEq lhs e) then return none
     for mv in mvars do
-      let mvid := mv.mvarId!
-      if !(← mvid.isAssigned) then
-        let mvTy ← instantiateMVars (← mvid.getType)
-        if (← isClass? mvTy).isSome then
-          if let some inst ← synthInstance? mvTy then
-            mvid.assign inst
-    for mv in mvars do
-      if !(← mv.mvarId!.isAssigned) then return none
+      let id := mv.mvarId!
+      if !(← id.isAssigned) then
+        let ty ← instantiateMVars (← id.getType)
+        if (← isClass? ty).isSome then if let some inst ← synthInstance? ty then id.assign inst
+    if ← mvars.anyM fun mv => return !(← mv.mvarId!.isAssigned) then return none
     let us' ← us.mapM instantiateLevelMVars
     if us'.any Level.hasMVar then return none
     let rhs' ← instantiateMVars rhs
-    let args' ← mvars.mapM instantiateMVars
-    let pf ← instantiateMVars (mkAppN (mkConst declName us') args')
+    let pf ← instantiateMVars (mkAppN (mkConst declName us') (← mvars.mapM instantiateMVars))
     if pf.hasMVar || rhs'.hasMVar then return none
     return some { expr := rhs', proof? := some pf }
 
-/-- Post-order simplification step for `uc_norm`. -/
 private def ucStep (rules : Std.HashMap Name (Array Name)) (e : Expr) : SimpM Simp.Step := do
-  let fn := e.getAppFn.consumeMData
-  let mut cands : Array Name := #[]
-  if let some hd := fn.constName? then
-    cands := rules.getD hd #[]
-    if cands.isEmpty then
-      let e' ← withReducible <| whnf e
-      if let some hd' := e'.getAppFn.consumeMData.constName? then
-        cands := rules.getD hd' #[]
-  if cands.isEmpty then return .continue
-  for nm in cands do
-    if let some r ← tryRewriteDefault nm e then
-      return .visit r
+  let lookup (t : Expr) := (t.getAppFn.consumeMData.constName?.map (rules.getD · #[])).getD #[]
+  let mut cands := lookup e
+  if cands.isEmpty && e.getAppFn.consumeMData.isConst then cands := lookup (← whnfRedNoZeta e)
+  for nm in cands do if let some r ← tryRewriteDefault nm e then return .visit r
   return .continue
 
-/-- Run one `.default`-transparency `uc_norm` pass on the goal target (returns whether changed). -/
-private def runPassTarget (rmap : Std.HashMap Name (Array Name)) : TacticM Bool := do
+private def runPass (rmap : Std.HashMap Name (Array Name)) (h? : Option Ident) : TacticM Bool :=
   withMainContext do
     let g ← getMainGoal
-    let target ← instantiateMVars (← g.getType)
     let ctx ← Simp.mkContext (config := { Simp.neutralConfig with beta := true, dsimp := true })
-    let (res, _) ← Simp.main target ctx (methods := { post := ucStep rmap })
-    if res.expr == target then return false
-    let g' ← applySimpResultToTarget g target res
-    replaceMainGoal [g']
+    let fv? ← h?.mapM getFVarId
+    let e ← instantiateMVars (← fv?.elim g.getType fun fv => LocalDecl.type <$> fv.getDecl)
+    let (res, _) ← Simp.main e ctx (methods := { post := ucStep rmap })
+    if res.expr == e then return false
+    match fv? with
+    | none => replaceMainGoal [← applySimpResultToTarget g e res]
+    | some fv => replaceMainGoal <|
+        (← applySimpResultToLocalDecl g fv res (mayCloseGoal := true)).elim [] fun (_, g') => [g']
     return true
 
-/-- Run one `.default`-transparency `uc_norm` pass on hypothesis `h` (returns whether changed). -/
-private def runPassHyp (rmap : Std.HashMap Name (Array Name)) (h : Ident) : TacticM Bool := do
+private def isPowName (nm : Name) : Bool :=
+  nm == ``HPow.hPow || nm == ``Pow.pow || nm == ``Nat.pow
+
+private def isShiftName (nm : Name) : Bool :=
+  nm == ``HShiftLeft.hShiftLeft || nm == ``HShiftRight.hShiftRight ||
+  nm == ``ShiftLeft.shiftLeft || nm == ``ShiftRight.shiftRight ||
+  nm == ``Nat.shiftLeft || nm == ``Nat.shiftRight
+
+private partial def isSafePowExp (e : Expr) (fuel : Nat := 8) : MetaM Bool := do
+  let fuel + 1 := fuel | return false
+  match e.consumeMData with
+  | .lit (.natVal n) => return n ≤ 8
+  | .const ``Nat.zero _ => return true
+  | .fvar id => match ((← getLCtx).find? id).bind LocalDecl.value? with
+    | none => return true | some v => isSafePowExp v fuel
+  | e =>
+    if e.isAppOfArity ``OfNat.ofNat 3 then isSafePowExp e.getAppArgs[1]! fuel else return false
+
+private partial def hasUnsafeArithGo (e : Expr) (letFuel : Nat) :
+    StateT (Std.HashSet Expr) MetaM Bool := do
+  let e := e.consumeMData
+  if (← get).contains e then return false
+  modify (·.insert e)
+  match e with
+  | .const nm _ => return isShiftName nm
+  | .fvar id => match ((← getLCtx).find? id).bind LocalDecl.value? with
+    | none => return false
+    | some v => if letFuel == 0 then return true else hasUnsafeArithGo v (letFuel - 1)
+  | .lit (.natVal n) => return n.log2 + 1 > 64
+  | .app .. =>
+    let (fn, args) := (e.getAppFn.consumeMData, e.getAppArgs)
+    if let some nm := fn.constName? then
+      if isShiftName nm then return true
+      let powPair? :=
+        if nm == ``HPow.hPow && args.size ≥ 6 then some (args[4]!, args[5]!)
+        else if nm == ``Pow.pow && args.size ≥ 4 then some (args[2]!, args[3]!)
+        else if nm == ``Nat.pow && args.size ≥ 2 then some (args[0]!, args[1]!) else none
+      if let some (base, exp) := powPair? then
+        if base.consumeMData.getAppFn.consumeMData.constName?.any isPowName then return true
+        if !(← isSafePowExp exp) then return true
+    if ← hasUnsafeArithGo fn letFuel then return true
+    args.anyM (hasUnsafeArithGo · letFuel)
+  | .lam _ d b _ | .forallE _ d b _ => [d, b].anyM (hasUnsafeArithGo · letFuel)
+  | .letE _ t v b _ => [t, v, b].anyM (hasUnsafeArithGo · letFuel)
+  | .proj _ _ s => hasUnsafeArithGo s letFuel
+  | _ => return false
+
+/-- Run a speculative `TacticM Bool` probe, restoring both state and `Core.State.messages` on
+failure, logged errors, or `false`. -/
+private def runCleanBoolProbe (act : TacticM Bool) : TacticM Bool := do
+  let (st, savedMsgs) := (← saveState, ← Core.getMessageLog)
+  Core.resetMessageLog
+  try
+    let ok ← withoutRecover <| Term.withoutErrToSorry act
+    let msgs ← Core.getMessageLog
+    if !ok || msgs.hasErrors then restoreState st; Core.setMessageLog savedMsgs; return false
+    Core.setMessageLog (savedMsgs ++ msgs); return true
+  catch _ => restoreState st; Core.setMessageLog savedMsgs; return false
+
+private def tryCloseRefl? (syntacticOnly : Bool := false) : TacticM Bool :=
   withMainContext do
     let g ← getMainGoal
-    let fvarId ← getFVarId h
-    let ldecl ← fvarId.getDecl
-    let ty ← instantiateMVars ldecl.type
-    let ctx ← Simp.mkContext (config := { Simp.neutralConfig with beta := true, dsimp := true })
-    let (res, _) ← Simp.main ty ctx (methods := { post := ucStep rmap })
-    if res.expr == ty then return false
-    match ← applySimpResultToLocalDecl g fvarId res (mayCloseGoal := true) with
-    | some (_, g') => replaceMainGoal [g']
-    | none => replaceMainGoal []
-    return true
+    let some (_, lhs, rhs) := (← instantiateMVars (← g.getType)).consumeMData.eq? | return false
+    if lhs == rhs then g.assign (← mkEqRefl lhs); replaceMainGoal []; return true
+    if syntacticOnly then return false
+    if ← ([lhs, rhs].anyM (hasUnsafeArithGo · 16)).run' {} then return false
+    runCleanBoolProbe do
+      if !(← withNewMCtxDepth <| isDefEq lhs rhs) then return false
+      g.assign (← mkEqRefl lhs); replaceMainGoal []; return true
+
+private def elabUserSimp? (args? : Option (Syntax.TSepArray `Lean.Parser.Tactic.simpLemma ",")) :
+    TacticM (Option (MkSimpContextResult × MessageLog)) := do
+  let some args := args? | return none
+  let (elems, savedMsgs) := (args.getElems, ← Core.getMessageLog)
+  Core.resetMessageLog
+  let res ← try withoutRecover <| Term.withoutErrToSorry <|
+    mkSimpContext (← `(tactic| simp only [$elems,*])) (eraseLocal := false)
+  catch e => Core.setMessageLog (savedMsgs ++ (← Core.getMessageLog)); throw e
+  let elabMsgs ← Core.getMessageLog
+  if elabMsgs.hasErrors then
+    Core.setMessageLog (savedMsgs ++ elabMsgs)
+    throwError "uc_norm: failed to elaborate simp arguments"
+  Core.setMessageLog savedMsgs; return some (res, elabMsgs)
+
+private def runUserSimpStep (us : MkSimpContextResult) (h? : Option Ident) : TacticM Bool :=
+  runCleanBoolProbe <| withMainContext do
+    let g ← getMainGoal
+    us.dischargeWrapper.with fun d? => match h? with
+      | some hid => do
+        let fv ← getFVarId hid
+        let (r, _) ← simpLocalDecl g fv us.ctx us.simprocs d?
+        if let some (fv', g') := r then if g' == g && fv' == fv then return false
+        replaceMainGoal (r.elim [] fun (_, g') => [g']); return true
+      | none => do
+        let (r, _) ← simpTarget g us.ctx us.simprocs d?
+        if r == some g then return false
+        replaceMainGoal r.toList; return true
 
 /-- Normalize UC machine stepping and monad expressions (`Machine.runFrom`, `Machine.closeEval`,
 `Machine.closeProgram`, `liftNet`, `liftParty`, `StateT.run`, `ProbOracleComp.sample`, `PMF`)
 under `.default` state-type transparency, with optional `[d₁, …]` simplification and `at h`. -/
-syntax (name := ucNorm)
-  "uc_norm" (" [" (simpStar <|> simpErase <|> simpLemma),* "]")? (" at " ident)? : tactic
+syntax (name := ucNorm) "uc_norm" (" [" simpLemma,* "]")? (" at " ident)? : tactic
 
 elab_rules : tactic
   | `(tactic| uc_norm $[[$args,*]]? $[at $h]?) => Tactic.focus do
-    let rmap ← buildRuleMap
-    let runUserSimp : TacticM Bool := do
-      let some args := args | return false
-      let elems := args.getElems
-      let st ← saveState
-      try
-        match h with
-        | some hid => evalTactic (← `(tactic| simp only [$elems,*] at $hid:ident))
-        | none => evalTactic (← `(tactic| simp only [$elems,*]))
-        return true
-      catch _ =>
-        restoreState st
-        return false
-    let runPass : TacticM Bool :=
-      match h with
-      | some hid => runPassHyp rmap hid
-      | none => runPassTarget rmap
+    let (rmap, userSimp?) := (← buildRuleMap, ← elabUserSimp? args)
     let mut changed := false
-    let maxRounds := if args.isSome then 16 else 1
-    for _ in [:maxRounds] do
+    let mut usedUserSimp := false
+    for _ in [:if args.isSome then 16 else 1] do
       if (← getUnsolvedGoals).isEmpty then break
       let mut progress := false
-      if ← runUserSimp then progress := true
-      if !(← getUnsolvedGoals).isEmpty then
-        if ← runPass then progress := true
+      if let some (us, _) := userSimp? then
+        if ← runUserSimpStep us h then progress := true; usedUserSimp := true
+      if !(← getUnsolvedGoals).isEmpty then if ← runPass rmap h then progress := true
       if !progress then break
       changed := true
-    if h.isNone && !(← getUnsolvedGoals).isEmpty then
-      try
-        evalTactic (← `(tactic| rfl))
-        changed := true
-      catch _ => pure ()
-    unless changed do
-      throwError "uc_norm: made no progress"
+      if h.isNone && !(← getUnsolvedGoals).isEmpty then
+        if ← tryCloseRefl? (syntacticOnly := true) then break
+    if usedUserSimp then if let some (_, msgs) := userSimp? then
+      Core.setMessageLog ((← Core.getMessageLog) ++ msgs)
+    if h.isNone && !(← getUnsolvedGoals).isEmpty then if ← tryCloseRefl? then changed := true
+    unless changed do throwError "uc_norm: made no progress"
 
 end Cslib.Crypto.Protocols.UC.Norm
 
