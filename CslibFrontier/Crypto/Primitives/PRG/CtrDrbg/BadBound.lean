@@ -347,14 +347,6 @@ private theorem map_killS_stepProg (s : State Block) (st : ChainState Block) (hs
       simpa using this
     exact map_killS_stepProg_fresh c L s st (by simpa using hK) hemp
 
-/-- A uniform tuple is a uniform first entry followed by a uniform tuple. -/
-private theorem uniform_fin_succ {X : Type} [Fintype X] [Nonempty X] (n : ℕ) :
-    PMF.uniformOfFintype (Fin (n + 1) → X) =
-      (PMF.uniformOfFintype X).bind fun a =>
-        (PMF.uniformOfFintype (Fin n → X)).map (Fin.cons a) := by
-  rw [← Cslib.Probability.PMF.iid_uniformOfFintype, ← Cslib.Probability.PMF.iid_uniformOfFintype]
-  rfl
-
 /-- The chain phase of the split world, from a state with the flag down, is `chainOut` of
 independent uniform answers. -/
 private theorem map_killS_chainProg (n : ℕ) (s : State Block) (st : ChainState Block)
@@ -369,7 +361,7 @@ private theorem map_killS_chainProg (n : ℕ) (s : State Block) (st : ChainState
   | succ n ih =>
     have hmono := isFlagMonotone_splitHandler (O := O) L
     rw [chainProg, map_killS_bind hmono, map_killS_stepProg c L s st hst, PMF.bind_map,
-      uniform_fin_succ (X := Fin 4 → Block) n, PMF.map_bind]
+      Cslib.Probability.PMF.uniformOfFintype_fin_succ (α := Fin 4 → Block) n, PMF.map_bind]
     refine congrArg _ (funext fun a => ?_)
     by_cases hb : st.claimed s.key = true ∨ ¬Function.Injective a
     · simp only [Function.comp_apply, hb, ↓reduceIte, PMF.map_comp]
