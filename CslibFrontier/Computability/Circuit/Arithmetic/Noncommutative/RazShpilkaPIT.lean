@@ -25,14 +25,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.List.GetD
 public import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Deterministic polynomial identity testing and minimization for non-commutative ABPs
@@ -1039,16 +1037,11 @@ private theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)
       by_contra hne
       simp only [show a.val ≠ b.val from fun h => hne (Fin.ext h), ↓reduceIte] at h1
       exact one_ne_zero h1
-    calc (st.basis.map BasisVec.rowIdx).length
-        = (st.basis.map BasisVec.rowIdx).toFinset.card :=
-          (List.toFinset_card_of_nodup hnodup).symm
-      _ ≤ (Finset.range rows.length).card := by
-          refine Finset.card_le_card fun x hx => ?_
-          rw [List.mem_toFinset] at hx
-          obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
-          obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
-          exact Finset.mem_range.mpr (hrowIdx ⟨k, hk⟩)
-      _ = rows.length := Finset.card_range _
+    refine (hnodup.length_le_card_of_subset (s := Finset.range rows.length) fun x hx => ?_).trans_eq
+      (Finset.card_range _)
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
+    exact Finset.mem_range.mpr (hrowIdx ⟨k, hk⟩)
   · intro i hi
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hi
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb

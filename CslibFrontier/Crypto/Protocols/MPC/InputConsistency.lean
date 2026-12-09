@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
 
@@ -676,13 +677,10 @@ theorem batchMacCheckPasses_tamperParty_iff {p n k : ℕ} {alpha : ZMod p}
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun j _ => by rw [hs j]; ring
   have htag : ∑ j : Fin k, r j * ((s j).macSum + δ_t j) =
-      ∑ j : Fin k, r j * (s j).macSum + ∑ j : Fin k, r j * δ_t j := by
-    simp only [mul_add, Finset.sum_add_distrib]
+      ∑ j : Fin k, r j * (s j).macSum + ∑ j : Fin k, r j * δ_t j := by sum_ring
   have hval : alpha * ∑ j : Fin k, r j * ((s j).secret + δ_x j + (s j).delta) =
       alpha * ∑ j : Fin k, r j * ((s j).secret + (s j).delta) +
-        alpha * ∑ j : Fin k, r j * δ_x j := by
-    rw [← mul_add, ← Finset.sum_add_distrib]
-    exact congrArg _ (Finset.sum_congr rfl fun j _ => by ring)
+        alpha * ∑ j : Fin k, r j * δ_x j := by sum_ring
   simp only [batchMacCheckPasses, SPDZ.AuthShare.macSum_tamperParty,
     SPDZ.AuthShare.secret_tamperParty, SPDZ.AuthShare.delta_tamperParty]
   rw [htag, hval, hsum]

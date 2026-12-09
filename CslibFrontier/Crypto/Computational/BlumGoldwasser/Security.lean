@@ -322,8 +322,7 @@ private theorem hybridGame_succ_eq_uniform_stepMaskGame (k i : ℕ)
     let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
     let p := listDot mask (s : ZMod d.modulus).val.bits
     symm
-    relabel_uniform (fun flipped : Bool => m.getD i false ^^ (if flipped then !p else p))
-      with flipped
+    relabel_uniform (fun flipped => m.getD i false ^^ (if flipped then !p else p)) with flipped
     · intro x y h
       cases x <;> cases y <;> cases m.getD i false <;> cases p <;> simp_all
     · simp only [Function.comp_def, List.append_assoc, List.singleton_append]
@@ -340,9 +339,7 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map_bind]
   peel_binds d s mask choice
   let p := listDot mask (s : ZMod d.modulus).val.bits
-  symm
-  relabel_uniform (fun eq : Bool => if !eq then !p else p) with eq
-  symm
+  relabel_uniform ← (fun eq => if !eq then !p else p) with eq
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,

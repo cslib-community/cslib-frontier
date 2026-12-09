@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.NoiseSensitivityInfluence
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Foundations.Probability.EfronStein
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -204,8 +205,7 @@ private theorem sum_choose_mul_sub_eq_sum_binomWeight {m : ℕ} (hm : 1 ≤ m) (
     exact sum_congr rfl fun j hj => by simp only [mem_range.mp hj, ite_true]
   rw [hIcc, show (∑ j ∈ Finset.range m, binomWeight m (j + 1) * ((F (j + 1) - F j) / 2)) =
       (∑ j ∈ Finset.range m, (binomWeight m (j + 1) / 2) * F (j + 1)) -
-        ∑ j ∈ Finset.range m, (binomWeight m (j + 1) / 2) * F j by
-      rw [← sum_sub_distrib]; exact sum_congr rfl fun _ _ => by ring,
+        ∑ j ∈ Finset.range m, (binomWeight m (j + 1) / 2) * F j by sum_ring,
     ← hA, ← hB, ← sum_sub_distrib]
   refine sum_congr rfl fun k hk => ?_
   have hkm : k ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hk)
@@ -811,10 +811,9 @@ theorem binomWeight_le_mid_mul_exp {m ℓ : ℕ} (hm : 2 ≤ m) (hℓ1 : 1 ≤ �
   have hsum_val :
       (∑ j ∈ Finset.range n, ((m : ℝ) - 2 * ((ℓ + j : ℕ) : ℝ))) =
         (n : ℝ) * ((m : ℝ) - 2 * ℓ - n + 1) := by
-    rw [show (∑ j ∈ Finset.range n, ((m : ℝ) - 2 * ((ℓ + j : ℕ) : ℝ))) =
-        ∑ j ∈ Finset.range n, (((m : ℝ) - 2 * ℓ) - 2 * (j : ℝ)) from
-          sum_congr rfl fun _ _ => by push_cast; ring,
-      sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, ← mul_sum, hsum_j]; ring
+    trans (n : ℝ) * (m - 2 * ℓ) - 2 * ∑ j ∈ Finset.range n, (j : ℝ)
+    · sum_ring [Nat.cast_add, mul_add, Finset.card_range]
+    · linarith
   have hquad : ((m : ℝ) - 2 * ℓ) ^ 2 / 4 ≤ (n : ℝ) * ((m : ℝ) - 2 * ℓ - n + 1) := by
     have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by omega)
     obtain ⟨r, rfl | rfl⟩ := Nat.even_or_odd' m
@@ -1372,8 +1371,8 @@ theorem expect_abs_blockSum_le {m : ℕ} (hm : 3 ≤ m) {a : ι → ℝ} (ha : �
     rw [expect_cos_mul_blockSum]
     calc Real.exp (-(t ^ 2 / 2)) = ∏ i, Real.exp (-(1 / (m : ℝ) * (t * a i) ^ 2 / 2)) := by
           rw [← Real.exp_sum]; congr 1
-          rw [show (∑ i, -(1 / (m : ℝ) * (t * a i) ^ 2 / 2)) = -(t ^ 2 / (2 * m) * ∑ i, a i ^ 2) by
-              rw [mul_sum, ← sum_neg_distrib]; exact sum_congr rfl fun _ _ => by ring, ha]
+          rw [show (∑ i, -(1 / (m : ℝ) * (t * a i) ^ 2 / 2)) =
+              -(t ^ 2 / (2 * m) * ∑ i, a i ^ 2) by sum_ring, ha]
           field_simp
       _ ≤ ∏ i, (1 - (1 - Real.cos (t * a i)) / m) :=
           Finset.prod_le_prod₀ (fun _ _ => (Real.exp_pos _).le) fun i _ => by
@@ -1486,7 +1485,7 @@ theorem le_expect_blockPairDiffSqSum {m ℓ : ℕ} (hm : 4 ≤ m) (hℓ : 2 * �
   have hmpos : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
   simp only [blockPairDiffSqSum, expect_sum_comm]
   rw [show (1 - 2 / Real.pi) * (2 * ℓ : ℝ) = ∑ _r : Fin ℓ, 2 * (1 - 2 / Real.pi) by
-    rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring]
+    sum_ring [Fintype.card_fin]]
   refine sum_le_sum fun r _ => ?_
   have hr := r.isLt
   have hne : (⟨r.val, by omega⟩ : Fin m) ≠ ⟨m - 1 - r.val, by omega⟩ := fun h => by

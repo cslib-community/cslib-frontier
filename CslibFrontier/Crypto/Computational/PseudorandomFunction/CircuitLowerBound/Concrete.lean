@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete security for the Boolean-PRF `2n - 2` circuit lower bound
@@ -231,12 +230,10 @@ theorem advantage_booleanPRFRealGame_zeroInputDistinguisher_eq_half
     (hconst : ∀ f ∈ (D n).support, f (BitString.ofList n (List.replicate n false)) = b) :
     Game.advantage (booleanPRFRealGame D (zeroInputDistinguisher b) n)
         (booleanPRFIdealGame (zeroInputDistinguisher b) n) = (1 / 2 : ℝ≥0) := by
-  have hreal : booleanPRFRealGame D (zeroInputDistinguisher b) n = PMF.pure true := by
-    rw [booleanPRFRealGame]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
-    rw [evalBooleanOracle_zeroInputDistinguisher, hconst f hf, decide_eq_true rfl]
-  have hsreal : Game.succProbability (booleanPRFRealGame D (zeroInputDistinguisher b) n) = 1 := by
-    simp only [hreal, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  have hsreal : Game.succProbability (booleanPRFRealGame D (zeroInputDistinguisher b) n) = 1 :=
+    Game.succProbability_bind_eq_of_support (D n) fun f hf =>
+      Game.succProbability_eq_one_iff.mpr (by
+        rw [evalBooleanOracle_zeroInputDistinguisher, hconst f hf, decide_eq_true rfl])
   rw [Game.advantage_eq_tsub_of_le (hsreal ▸ Game.succProbability_le_one _), hsreal,
     succProbability_booleanPRFIdealGame_zeroInputDistinguisher]
   exact tsub_eq_of_eq_add (by norm_num)
@@ -248,10 +245,9 @@ theorem succProbability_booleanPRFRealGame_isolatedVar_eq_one
     (hiso : ∀ f ∈ (D n).support, ∃ C : Circuit (fullSignature 2 Bool) n 1,
       C.Computes fullInterpretation (single f) ∧ C.HasIsolatedVar) :
     Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) = 1 :=
-  le_antisymm (Game.succProbability_le_one _)
-    (Game.le_succProbability_bind_of_support (D n) _ fun f hf => by
-      obtain ⟨C, hcomp, hi⟩ := hiso f hf
-      exact (succProbability_isolatedVarDistinguisher_of_hasIsolatedVar hn hcomp hi).ge)
+  Game.succProbability_bind_eq_of_support (D n) fun f hf => by
+    obtain ⟨C, hcomp, hi⟩ := hiso f hf
+    exact succProbability_isolatedVarDistinguisher_of_hasIsolatedVar hn hcomp hi
 
 /-- Subtraction-free advantage lower bound for isolated-variable ensembles (`2 ≤ n`):
 `1 ≤ Adv(isolatedVarDistinguisher) + n * (1 / 2) ^ n`. -/
@@ -288,11 +284,10 @@ theorem succProbability_booleanPRFRealGame_criticalPath_eq_one
       C.Computes fullInterpretation (single f) ∧ C.NoDeadGates ∧
       ¬ Pairwise fun x y => Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset) :
     Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) = 1 :=
-  le_antisymm (Game.succProbability_le_one _)
-    (Game.le_succProbability_bind_of_support (D n) _ fun f hf => by
-      obtain ⟨C, hcomp, hnd, hndisj⟩ := hcrit f hf
-      exact (succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
-        hn hcomp hnd hndisj).ge)
+  Game.succProbability_bind_eq_of_support (D n) fun f hf => by
+    obtain ⟨C, hcomp, hnd, hndisj⟩ := hcrit f hf
+    exact succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
+      hn hcomp hnd hndisj
 
 /-- Subtraction-free advantage lower bound for critical-path-intersecting ensembles (`5 ≤ n`):
 `1 ≤ Adv(criticalPathDistinguisher) + n ^ 2 * ((1 / 2) ^ n + (7 / 8) ^ n)`. -/

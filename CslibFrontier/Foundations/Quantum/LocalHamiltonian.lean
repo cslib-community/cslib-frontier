@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
@@ -358,9 +359,7 @@ theorem IsFrustrationFree.exists_zero_energy_densityMatrix {H : CheckHamiltonian
       simp only [Matrix.mul_apply, pureState_apply]
       have hsum : (∑ k, H.checks j x k * (ψ.ofLp k * star (ψ.ofLp y))) =
           (H.checks j *ᵥ ψ.ofLp) x * star (ψ.ofLp y) := by
-        rw [Matrix.mulVec, dotProduct, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        ring
+        sum_ring [Matrix.mulVec, dotProduct]
       rw [hsum, hψ_eig j]
     rw [checkDefect, Matrix.smul_mul, Matrix.sub_mul, Matrix.one_mul, hmul, sub_self, smul_zero,
       Matrix.trace_zero, Complex.zero_re]
