@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.BranchingProgram.Regular
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
