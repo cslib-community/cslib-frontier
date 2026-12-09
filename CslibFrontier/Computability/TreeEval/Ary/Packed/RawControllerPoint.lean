@@ -39,4 +39,26 @@ theorem point_ofRegs {p d r : ℕ} (S : Ary.State (ZMod p) d r) (t : Fin (d + 1)
   erw [ofRegs, List.getD_ofFn_of_lt _ (finProdFinEquiv (Ary.reg t j, i)).isLt 0]
   simp only [Fin.eta, Equiv.symm_apply_apply]
 
+/-- A canonical `.call` configuration emits a tag-0 node request for the current stack path. -/
+theorem need_ofCfg_call {p d r : ℕ} [Fact p.Prime]
+    (S : Ary.State (ZMod p) d r) (stack : List (Iter.Frame (ZMod p) d))
+    (c : ZMod p) (target : Fin (d + 1)) :
+    need p d r (ofCfg ⟨S, stack, .call c target⟩) =
+      some (0, (Iter.path stack).map Fin.val, [], 0) := by
+  have hv := validBank_ofRegs (Fact.out : p.Prime).two_le S
+  simp only [need, ofCfg, hv, ↓reduceIte, needCore, State.stack, ofMode, path_ofFrame]
+
+/-- A canonical final-child `.ret` configuration emits a tag-1 gate request with the cyclic child
+register point. -/
+theorem need_ofCfg_ret {p d r : ℕ} [Fact p.Prime]
+    (S : Ary.State (ZMod p) d r) (fr : Iter.Frame (ZMod p) d)
+    (stack : List (Iter.Frame (ZMod p) d))
+    (hu : fr.undo = false) (hc : ¬fr.child.val + 1 < d) :
+    need p d r (ofCfg ⟨S, fr :: stack, .ret⟩) =
+      some (1, (Iter.path stack).map Fin.val, point d r fr.target.val (ofRegs S), 0) := by
+  have hv := validBank_ofRegs (Fact.out : p.Prime).two_le S
+  simp only [need, ofCfg, hv, ↓reduceIte, needCore, State.bank, Frame.undo, Frame.target,
+    ofMode, List.map_cons, ofFrame, hu, hc, decide_false, Bool.false_or, Bool.false_eq_true,
+    path_ofFrame]
+
 end Cslib.TreeEval.Ary.Packed.RawController

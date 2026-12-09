@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Log2
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -31,6 +32,8 @@ the input are stored in logarithmic space.
   digits.
 * `Turing.MultiTapeTM.length_encNat_le_log2_add_two`: numbers at most `N + 1` have at most
   `log₂ N + 2` digits.
+* `Turing.MultiTapeTM.length_encNat_le_log2_add`: numbers below `2 ^ k * (L + 1)` have at most
+  `log₂ L + 1 + k` digits.
 * `Turing.MultiTapeTM.length_encNat_le_of_le_pow`: numbers at most `(N + 1) ^ d` have at most
   `(d + 1) * (log₂ N + 1)` digits.
 * `Turing.MultiTapeTM.length_encNat_le_of_le_pow_add_two`: the shifted bound for `(N + 2) ^ d`,
@@ -71,6 +74,12 @@ theorem length_encNat_le_log2_add_two {j N : ℕ} (h : j ≤ N + 1) :
   have := Nat.lt_log2_self (n := N)
   rw [pow_succ]
   omega
+
+/-- Any `m < 2 ^ k * (L + 1)` has binary encoding length at most `Nat.log2 L + 1 + k`. -/
+theorem length_encNat_le_log2_add {m L k : ℕ} (hm : m < 2 ^ k * (L + 1)) :
+    (encNat m).length ≤ Nat.log2 L + 1 + k := by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact Nat.size_le.mpr (Nat.lt_two_pow_log2_add hm)
 
 /-- A number at most `(N + 1) ^ d` has at most `(d + 1) * (log₂ N + 1)` binary digits. -/
 theorem length_encNat_le_of_le_pow {r N d : ℕ} (h : r ≤ (N + 1) ^ d) :

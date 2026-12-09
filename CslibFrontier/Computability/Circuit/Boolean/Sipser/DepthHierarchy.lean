@@ -160,6 +160,12 @@ given by `w`. -/
 @[simp] theorem treeLeaves_cons (b : ℕ) (ws : List ℕ) :
     treeLeaves (b :: ws) = treeLeaves ws * b := rfl
 
+/-- A list of `D` copies of fan-in `b` has `b ^ D` leaves. -/
+theorem treeLeaves_replicate (D b : ℕ) : treeLeaves (List.replicate D b) = b ^ D := by
+  induction D with
+  | zero => rfl
+  | succ D ih => simp only [List.replicate_succ, treeLeaves_cons, ih, pow_succ]
+
 /-- If every level fan-in is positive, the tree has at least one leaf. -/
 theorem treeLeaves_pos {w : List ℕ} (hw : ∀ b ∈ w, 1 ≤ b) : 1 ≤ treeLeaves w := by
   induction w with

@@ -160,6 +160,7 @@ import CslibFrontierResults.Entries.FractionalBlockSensitivity
 import CslibFrontierResults.Entries.QAC0Depth2Parity
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
+import CslibFrontierResults.Entries.ObliviousSymmetricAlternation
 import CslibFrontierResults.Entries.KWRoundHierarchy
 import CslibFrontierResults.Entries.AgnosticMistakeLowerBound
 import CslibFrontierResults.Entries.DFSWordRAM
@@ -169,6 +170,7 @@ import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
 import CslibFrontierResults.Entries.SmolenskyExtensions
 import CslibFrontierResults.Entries.ODonnellDerandomization
+import CslibFrontierResults.Entries.LogarithmicTimeHierarchy
 import CslibFrontierResults.Entries.BabaiSzemerediReachability
 import CslibFrontierResults.Entries.CircuitLowerBoundsAndPIT
 import CslibFrontierResults.Entries.SanthanamWilliams
@@ -261,6 +263,7 @@ import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.ArithmeticCircuitLowerBounds
 import CslibFrontierResults.Entries.ChargePump
+import CslibFrontierResults.Entries.UnboundedCircuitSpace
 import CslibFrontierResults.Entries.MisraGriesMerge
 import CslibFrontierResults.Entries.BoundedDepthTreewidth
 import CslibFrontierResults.Entries.SergeevBkSequence
@@ -323,6 +326,7 @@ import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.CircuitPorts
 import CslibFrontierResults.Entries.QuantumEulerSynthesis
 import CslibFrontierResults.Entries.MacWilliams
+import CslibFrontierResults.Entries.ProofSystemInterpolation
 import CslibFrontierResults.Entries.FaginMonadic
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv

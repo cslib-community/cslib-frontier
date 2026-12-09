@@ -31,29 +31,6 @@ namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 open Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
 open QueryReplay
 
-private theorem need_call {p d r : ℕ} [Fact p.Prime]
-    (S : Cslib.TreeEval.Ary.State (ZMod p) d r) (stack : List (Iter.Frame (ZMod p) d))
-    (c : ZMod p) (target : Fin (d + 1)) :
-    RawController.need p d r (RawController.ofCfg ⟨S, stack, .call c target⟩) =
-      some (0, (Iter.path stack).map Fin.val, [], 0) := by
-  have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
-  simp only [RawController.need, RawController.ofCfg, hv, ↓reduceIte,
-    RawController.needCore, RawController.State.stack, RawController.ofMode,
-    RawController.path_ofFrame]
-
-private theorem need_ret {p d r : ℕ} [Fact p.Prime]
-    (S : Cslib.TreeEval.Ary.State (ZMod p) d r) (fr : Iter.Frame (ZMod p) d)
-    (stack : List (Iter.Frame (ZMod p) d))
-    (hu : fr.undo = false) (hc : ¬fr.child.val + 1 < d) :
-    RawController.need p d r (RawController.ofCfg ⟨S, fr :: stack, .ret⟩) =
-      some (1, (Iter.path stack).map Fin.val,
-        RawController.point d r fr.target.val (RawController.ofRegs S), 0) := by
-  have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
-  simp only [RawController.need, RawController.ofCfg, hv, ↓reduceIte,
-    RawController.needCore, RawController.State.bank, RawController.Frame.undo,
-    RawController.Frame.target, RawController.ofMode, List.map_cons, RawController.ofFrame,
-    hu, hc, decide_false, Bool.false_or, Bool.false_eq_true, RawController.path_ofFrame]
-
 /-- One uniform allowance covers both immediate node replies and routed gate computations. -/
 @[expose] noncomputable def replySpace (k s : ℕ) (Q : Type)
     (N b σ q m alphabet limit p d r : ℕ) : ℕ :=
@@ -90,7 +67,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
   rcases cfg with ⟨S, stack, mode⟩
   cases mode with
   | call c target =>
-    rw [need_call] at hneed
+    rw [RawController.need_ofCfg_call] at hneed
     cases hneed
     refine ⟨0, fun t ht => by omega, rfl, ?_, fun t ht => ?_⟩
     · exact NodeReply.reply_correct_call M e w b σ limit hcapacity hb _
@@ -110,7 +87,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
         RawController.needCore] at hneed
     | cons fr stack =>
       by_cases hguard : fr.undo = false ∧ ¬fr.child.val + 1 < k * 3 + 1
-      · rw [need_ret S fr stack hguard.1 hguard.2] at hneed
+      · rw [RawController.need_ofCfg_ret S fr stack hguard.1 hguard.2] at hneed
         cases hneed
         rw [RawController.point_ofRegs]
         obtain ⟨T, values, hhalt, hans, hvalues, hsize⟩ :=

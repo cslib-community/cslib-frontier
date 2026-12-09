@@ -127,7 +127,7 @@ variable {Operation α β : Type} [DecidableEq Operation] {input : α ↪ List B
 
 omit [DecidableEq Operation] in
 /-- A deterministic program against a deterministic stateful oracle returns a point mass. -/
-private theorem run_interpret_interpret_query_stateM {σ : Type}
+theorem run_interpret_interpret_query_stateM {σ : Type}
     (step : Operation × List Bool → σ → List Bool × σ)
     (program : WordQueryComp Operation β) (s : σ) :
     (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))

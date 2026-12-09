@@ -164,17 +164,20 @@ private theorem mem_language_extension_congr {b b' : ∀ n, Block n} (ν : Field
   have hlen : e.point.length ≤ w.length := he ▸ e.length_point_le_length
   exact value_extension rfl ν rfl |>.trans (value_extension (h _ hlen).symm ν rfl).symm
 
-/-- Over a finite Galois extension `L` of `K`, let a polynomial of degree at most `d` in each
-variable extend a Boolean function and vanish on a set of points closed under the automorphisms.
-Then such a polynomial exists with coefficients fixed by the automorphisms: sum the conjugates of
-its multiple by an element of trace one. -/
-private theorem exists_forall_map_eq_self {σ K L : Type*} [Field K] [Field L] [Algebra K L]
-    [FiniteDimensional K L] [IsGalois K L] {d : ℕ} {P : MvPolynomial σ L}
+/-- Over a finite Galois extension `L` of `K`, if a polynomial `P` of degree at most `d` in each
+variable extends a Boolean function `f` on the cube and agrees with an automorphism-invariant
+polynomial `P₀` on a set `Y` closed under the automorphisms, then such a polynomial exists with
+coefficients fixed by the automorphisms: sum the conjugates of its multiple by an element of trace
+one. -/
+theorem exists_forall_map_eq_self {σ K L : Type*} [Field K] [Field L] [Algebra K L]
+    [FiniteDimensional K L] [IsGalois K L] {d : ℕ} {P₀ P : MvPolynomial σ L}
     (hP : P ∈ restrictDegree σ L d) (f : (σ → Bool) → Bool)
     (hf : ∀ x, eval (bitPoint x) P = bitVal L (f x)) (Y : Set (σ → L))
-    (hY : ∀ g : Gal(L/K), ∀ y ∈ Y, g ∘ y ∈ Y) (hvanish : ∀ y ∈ Y, eval y P = 0) :
+    (hY : ∀ g : Gal(L/K), ∀ y ∈ Y, g ∘ y ∈ Y)
+    (hP₀ : ∀ g : Gal(L/K), map (g : L →+* L) P₀ = P₀)
+    (hagree : ∀ y ∈ Y, eval y P = eval y P₀) :
     ∃ u ∈ restrictDegree σ L d, (∀ x, eval (bitPoint x) u = bitVal L (f x)) ∧
-      (∀ y ∈ Y, eval y u = 0) ∧ ∀ g : Gal(L/K), map (g : L →+* L) u = u := by
+      (∀ y ∈ Y, eval y u = eval y P₀) ∧ ∀ g : Gal(L/K), map (g : L →+* L) u = u := by
   classical
   obtain ⟨a, ha⟩ := Algebra.trace_surjective K L 1
   have hsum : ∑ g : Gal(L/K), g a = 1 := by
@@ -199,7 +202,13 @@ private theorem exists_forall_map_eq_self {σ K L : Type*} [Field K] [Field L] [
     simp_rw [map_sum, hconj, hbit, hf, map_mul]
     simp [bitVal, apply_ite, hsum]
   · simp_rw [map_sum, hconj]
-    exact Finset.sum_eq_zero fun g _ => by rw [hvanish _ (hY g.symm y hy), mul_zero, map_zero]
+    have hterm (g : Gal(L/K)) : g (a * eval (g.symm ∘ y) P) = g a * eval y P₀ := by
+      rw [hagree _ (hY g.symm y hy), map_mul]
+      have hm := map_eval (g : L →+* L) (g.symm ∘ y) P₀
+      rw [show (g : L →+* L) ∘ (g.symm ∘ y) = y from funext fun t => g.apply_symm_apply _,
+        hP₀ g] at hm
+      exact congrArg (g a * ·) hm
+    simp_rw [hterm, ← Finset.sum_mul, hsum, one_mul]
   · rw [map_sum]
     refine Fintype.sum_equiv (Equiv.mulLeft h) _ _ fun g => ?_
     rw [map_map]
@@ -282,8 +291,8 @@ private theorem exists_block (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset (List 
   refine ⟨B, hB, fun f hf => ?_⟩
   obtain ⟨P, hP⟩ := h45 f hf
   choose u hdeg hcube hvanish hfix using fun i => exists_forall_map_eq_self
-    (K := ZMod i.1) (hP i).1 _ (hP i).2.1 (Y i) (hclosed i)
-    fun y hy => ((hP i).2.2 y hy).trans (map_zero _)
+    (K := ZMod i.1) (P₀ := 0) (hP i).1 _ (hP i).2.1 (Y i) (hclosed i)
+    (fun _ => map_zero _) (hP i).2.2
   refine ⟨{
       words := List.ofFn '' {z | f z = true}
       poly := fun p _ k _ => u (⟨p, Fact.out⟩, ⟨k, NeZero.pos k⟩)
@@ -296,7 +305,7 @@ private theorem exists_block (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset (List 
         (AlgEquiv.ofCommutes (R := ZMod p) (A₁ := GaloisField p k) (A₂ := GaloisField p k)
           (e := g) fun a => RingHom.congr_fun
             (Subsingleton.elim (g.toRingHom.comp (algebraMap _ _)) (algebraMap _ _)) a) },
-    rfl, fun e he h => hvanish (order e) _ (hmem e he h)⟩
+    rfl, fun e he h => (hvanish (order e) _ (hmem e he h)).trans (map_zero _)⟩
 
 /-- **The choices against a candidate.** If the block at `n` is empty, there is a set `B` of at most
 as many points of the cube as the square of the clock, such that every Boolean function vanishing on

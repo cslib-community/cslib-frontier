@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
 public import Mathlib.NumberTheory.Real.GoldenRatio
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -94,15 +95,11 @@ section BitCombinatorics
 
 private theorem testBit_two_pow_add_of_lt {M m l : ℕ} (hM : M < 2 ^ m) :
     (2 ^ m + M).testBit l = if l < m then M.testBit l else decide (l = m) := by
-  rw [← mul_one (2 ^ m), Nat.testBit_two_pow_mul_add _ hM]
+  rw [Nat.add_comm, Nat.testBit_add_two_pow_of_lt hM]
   split_ifs with hl
-  · rfl
-  · by_cases hm : l = m
-    · subst hm
-      simp only [tsub_self, Nat.testBit_one_zero, decide_true]
-    · have hlt : 1 < 2 ^ (l - m) := lt_of_lt_of_le (by decide : 1 < 2 ^ 1)
-        (Nat.pow_le_pow_right (by omega) (by omega : 1 ≤ l - m))
-      rw [Nat.testBit_lt_two_pow hlt, decide_eq_false hm]
+  · simp [Nat.ne_of_lt hl]
+  · rw [Nat.testBit_lt_two_pow (hM.trans_le (Nat.pow_le_pow_right (by decide) (by omega))),
+      Bool.false_or]
 
 private theorem toggle_two_pow_add {M m j : ℕ} (hM : M < 2 ^ m) (hj : j < m) :
     toggle (2 ^ m + M) j = 2 ^ m + toggle M j := by

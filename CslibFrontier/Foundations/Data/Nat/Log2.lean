@@ -26,6 +26,7 @@ Basic monotonicity, additive, doubling, and squaring inequalities for the floor 
 * `Nat.log2_le_two_mul_log2_add_one`: squaring bound `m ≤ k ^ 2 → Nat.log2 m ≤ 2 * Nat.log2 k + 1`
   for `1 ≤ k`.
 * `Nat.log2_add_two_of_exp_bound`: logarithmic bound from `L ≤ (n + 2) * (C * 2 ^ (e * w))`.
+* `Nat.lt_two_pow_log2_add`: `m < 2 ^ k * (L + 1) → m < 2 ^ (Nat.log2 L + 1 + k)`.
 -/
 
 public section
@@ -99,5 +100,12 @@ theorem log2_add_two_of_exp_bound {L n C e w : ℕ}
     lt_of_le_of_lt hL2 (hlt.trans_le (Nat.pow_le_pow_right (by omega) (by omega)))
   have hlog := (Nat.log2_lt (by omega : L + 2 ≠ 0)).mpr hlt2
   omega
+
+/-- Any `m < 2 ^ k * (L + 1)` satisfies `m < 2 ^ (Nat.log2 L + 1 + k)`. -/
+theorem lt_two_pow_log2_add {m L k : ℕ} (hm : m < 2 ^ k * (L + 1)) :
+    m < 2 ^ (Nat.log2 L + 1 + k) := by
+  calc m < 2 ^ k * (L + 1) := hm
+    _ ≤ 2 ^ k * 2 ^ (Nat.log2 L + 1) := Nat.mul_le_mul_left _ Nat.lt_log2_self
+    _ = 2 ^ (Nat.log2 L + 1 + k) := by rw [Nat.mul_comm, ← pow_add]
 
 end Nat

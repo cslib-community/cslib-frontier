@@ -21,8 +21,8 @@ together with the low-part bound, `Nat.two_pow_pred_add_sub_one` constructs `2 ^
 `1 <<< (k - 1)` when `1 ≤ k`, and `Nat.or_eq_xor_of_and_eq_zero`,
 `Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft`,
 `Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`,
-`Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft`, and `Nat.or_shiftLeft_eq_add_mul` relate
-disjoint OR/XOR/additive bit-slice reconstruction.
+`Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft`, `Nat.or_shiftLeft_eq_add_mul`, and
+`Nat.testBit_add_two_pow_of_lt` relate disjoint OR/XOR/additive bit-slice reconstruction.
 -/
 
 public section
@@ -103,5 +103,23 @@ theorem two_pow_pred_add_sub_one {k : ℕ} (hk : 1 ≤ k) :
     rw [← Nat.pow_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel hk]
   have h1 : 1 ≤ 2 ^ (k - 1) := Nat.one_le_two_pow
   omega
+
+/-- Setting bit `len` of a natural number `< 2 ^ len` sets precisely bit `len` and preserves all
+lower bits. -/
+theorem testBit_add_two_pow_of_lt {prev len j : ℕ} (hlt : prev < 2 ^ len) :
+    (prev + 2 ^ len).testBit j = (prev.testBit j || decide (j = len)) := by
+  rw [← Nat.mul_one (2 ^ len), ← Nat.or_shiftLeft_eq_add_mul hlt, Nat.testBit_or,
+    Nat.testBit_shiftLeft]
+  congr 1
+  by_cases hj : j < len
+  · simp [Nat.not_le.mpr hj, Nat.ne_of_lt hj]
+  · by_cases heq : j = len
+    · subst heq
+      simp
+    · have hge : len ≤ j := Nat.le_of_not_lt hj
+      have hpos : 1 ≤ j - len := by omega
+      have hlt1 : 1 < 2 ^ (j - len) :=
+        Nat.lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right (by decide) hpos)
+      simp [hge, heq, Nat.testBit_lt_two_pow hlt1]
 
 end Nat

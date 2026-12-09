@@ -77,15 +77,20 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
 
+/-- Encoding of an instance paired with two bit-string certificate blocks `(a, (y, z))`:
+the instance `a` is framed before the pair `(y, z)`, where `y` is framed before `z`. -/
+abbrev encCertTriple (enc : α ↪ List Bool) : α × (List Bool × List Bool) ↪ List Bool :=
+  encProd enc (encProd encBits encBits)
+
 /-- **Two-quantifier alternating time** `Σ₂TIME(t)`: the problems `A` with a verifier `V`,
 computable within linear time and space on the encoded triples `(a, (u, v))`, and a constant `c`
 such that for every certificate length `L ≥ c * t n + c`, where `n` is the length of the encoded
 instance, `a ∈ A` iff `∃ u, ∀ v, V (a, (u, v)) = true` over the words `u` and `v` of length `L`. -/
 def SigmaTwoTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-    ComputableInO V (encProd enc (encProd encBits encBits)) encBool
-      (fun x => (encProd enc (encProd encBits encBits) x).length)
-      (fun x => (encProd enc (encProd encBits encBits) x).length) ∧
+    ComputableInO V (encCertTriple enc) encBool
+      (fun x => (encCertTriple enc x).length)
+      (fun x => (encCertTriple enc x).length) ∧
     ∀ a L, c * t (enc a).length + c ≤ L →
       (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
         ∀ v : List Bool, v.length = L → V (a, (u, v)) = true)}
@@ -94,9 +99,9 @@ def SigmaTwoTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
 every certificate length decides membership. -/
 theorem mem_SigmaTwoTIME_iff {A : Set α} {t : ℕ → ℕ} : A ∈ SigmaTwoTIME enc t ↔
     ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-      ComputableInO V (encProd enc (encProd encBits encBits)) encBool
-        (fun x => (encProd enc (encProd encBits encBits) x).length)
-        (fun x => (encProd enc (encProd encBits encBits) x).length) ∧
+      ComputableInO V (encCertTriple enc) encBool
+        (fun x => (encCertTriple enc x).length)
+        (fun x => (encCertTriple enc x).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
           ∀ v : List Bool, v.length = L → V (a, (u, v)) = true) :=
@@ -107,10 +112,10 @@ enough.** The verifier may take any time `T`, provided `T` is linear on the trip
 certificates have the length `L ≥ c * t n + c` of the membership condition. -/
 theorem mem_SigmaTwoTIME_of_time_le {A : Set α} {t : ℕ → ℕ}
     {V : α × (List Bool × List Bool) → Bool} {T S : α × (List Bool × List Bool) → ℕ} {c K : ℕ}
-    (hV : ComputableInO V (encProd enc (encProd encBits encBits)) encBool T S)
+    (hV : ComputableInO V (encCertTriple enc) encBool T S)
     (hT : ∀ a L, c * t (enc a).length + c ≤ L → ∀ u v : List Bool, u.length = L →
       v.length = L →
-        T (a, (u, v)) ≤ K * (encProd enc (encProd encBits encBits) (a, (u, v))).length + K)
+        T (a, (u, v)) ≤ K * (encCertTriple enc (a, (u, v))).length + K)
     (hA : ∀ a L, c * t (enc a).length + c ≤ L →
       (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧ ∀ v : List Bool, v.length = L →
         V (a, (u, v)) = true)) :
@@ -197,10 +202,6 @@ theorem mem_SigmaP_two_of_mem_SigmaTwoTIME {A : Set α} {k : ℕ}
     exact exists_congr fun u => and_congr_right fun hu => forall_congr' fun v =>
       forall_congr' fun _ => by rw [List.take_left' hu, List.drop_left' hu]
 
-/-- Cut the two blocks of a `Σ₂TIME` certificate to the lengths `P₁` and `P₂` of the blocks of a
-`Σ₂ᵖ` certificate, and concatenate them. -/
-private def cutBlocks (P₁ P₂ : ℕ) (u v : List Bool) : List Bool := u.take P₁ ++ v.take P₂
-
 /-- Evaluating a polynomial at the length of the encoded instance, in unary, within time and
 space polynomial in that length plus the input length. -/
 private theorem exists_computableInO_eval (p : Polynomial ℕ) :
@@ -217,6 +218,53 @@ private theorem exists_computableInO_eval (p : Polynomial ℕ) :
   have := hc (enc x.1).length
   enc_len at this
 
+/-- Lift a polynomial-time verifier on `encProd enc encBits` with polynomial witness lengths
+`p₁, p₂` to a `ComputableInO` verifier on `encCertTriple enc` that cuts each block to its
+polynomial prefix and runs in linear time once the common certificate length `L` exceeds a
+polynomial in `|enc a|`. -/
+theorem exists_cutBlocks_computableInO {p₁ p₂ : Polynomial ℕ}
+    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ∃ (c₀ d₀ : ℕ) (T S : α × (List Bool × List Bool) → ℕ),
+      ComputableInO (fun x : α × (List Bool × List Bool) =>
+        V (x.1, x.2.1.take (p₁.eval (enc x.1).length) ++ x.2.2.take (p₂.eval (enc x.1).length)))
+        (encCertTriple enc) encBool T S ∧
+      (∀ n L, c₀ * 2 ^ d₀ * n ^ d₀ + c₀ * 2 ^ d₀ ≤ L → p₁.eval n + p₂.eval n ≤ L) ∧
+      (∀ a L, c₀ * 2 ^ d₀ * (enc a).length ^ d₀ + c₀ * 2 ^ d₀ ≤ L →
+        ∀ u v : List Bool, u.length = L → v.length = L →
+          T (a, (u, v)) ≤ 8 * (encCertTriple enc (a, (u, v))).length + 8) := by
+  obtain ⟨TV, _, hTV, -, hVO⟩ := hV.exists_computableInO
+  obtain ⟨cV, dV, hcV⟩ := hTV.exists_le
+  obtain ⟨c₁, d₁, _, h₁⟩ := exists_computableInO_eval (enc := enc) p₁
+  obtain ⟨c₂, d₂, _, h₂⟩ := exists_computableInO_eval (enc := enc) p₂
+  have hu := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp
+    (((ComputableInO.fst encBits encBits).comp_linear (ComputableInO.snd enc _)).prod h₁)
+  have hv := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp
+    (((ComputableInO.snd encBits encBits).comp_linear (ComputableInO.snd enc _)).prod h₂)
+  have hcut := hu.append hv (encOut := encBits) (g := fun x : α × (List Bool × List Bool) =>
+    x.2.1.take (p₁.eval (enc x.1).length) ++ x.2.2.take (p₂.eval (enc x.1).length)) fun _ => rfl
+  obtain ⟨c₀, d₀, hR⟩ : ∃ c₀ d₀ : ℕ, ∀ n,
+      4 * (c₁ * (n + 1) ^ d₁ + c₂ * (n + 1) ^ d₂) + p₁.eval n + p₂.eval n +
+        cV * (2 * n + 2 + p₁.eval n + p₂.eval n + 1) ^ dV ≤ c₀ * (n + 1) ^ d₀ :=
+    Cslib.polynomiallyBounded_iff_le.mp (by fun_prop)
+  have hRL (n L : ℕ) (hL : c₀ * 2 ^ d₀ * n ^ d₀ + c₀ * 2 ^ d₀ ≤ L) :
+      4 * (c₁ * (n + 1) ^ d₁ + c₂ * (n + 1) ^ d₂) + p₁.eval n + p₂.eval n +
+        cV * (2 * n + 2 + p₁.eval n + p₂.eval n + 1) ^ dV ≤ L := by
+    have := hR n
+    have := Nat.mul_add_one_pow_le_two_pow c₀ d₀ n
+    have := Nat.le_mul_of_pos_right c₀ (Nat.two_pow_pos d₀)
+    omega
+  refine ⟨c₀, d₀, _, _, hVO.comp ((ComputableInO.fst enc _).prod hcut),
+    fun n L hL => by have := hRL n L hL; omega, fun a L hL u v _ _ => ?_⟩
+  have hRL := hRL (enc a).length L hL
+  have hpre : (encProd enc encBits (a, u.take (p₁.eval (enc a).length) ++
+      v.take (p₂.eval (enc a).length))).length ≤
+      2 * (enc a).length + 2 + p₁.eval (enc a).length + p₂.eval (enc a).length := by
+    enc_len [List.length_take]
+  have hTVa := (hcV (a, u.take (p₁.eval (enc a).length) ++
+      v.take (p₂.eval (enc a).length))).trans
+    (Nat.mul_le_mul_left cV (Nat.pow_le_pow_left (Nat.add_le_add_right hpre 1) dV))
+  enc_len [Function.comp_apply, hu, hv] at hTVa ⊢
+
 /-- A problem in `Σ₂ᵖ` is in `Σ₂TIME(n ^ k)` for some `k`: pad both blocks to a common length,
 and let the verifier cut them back. Cutting is linear, and the original verifier then runs within
 a polynomial of the instance length alone, so that the verifier is linear once the common length
@@ -226,52 +274,18 @@ theorem exists_mem_SigmaTwoTIME_of_mem_SigmaP_two {A : Set α} (hA : A ∈ Sigma
   obtain ⟨ps, V, hlen, hV, hA⟩ := hA
   obtain ⟨p₁, p₂, rfl⟩ : ∃ p₁ p₂, ps = [p₁, p₂] :=
     match ps, hlen with | [p₁, p₂], _ => ⟨p₁, p₂, rfl⟩
-  obtain ⟨TV, _, hTV, -, hVO⟩ := hV.exists_computableInO
-  obtain ⟨cV, dV, hcV⟩ := hTV.exists_le
-  obtain ⟨c₁, d₁, _, h₁⟩ := exists_computableInO_eval (enc := enc) p₁
-  obtain ⟨c₂, d₂, _, h₂⟩ := exists_computableInO_eval (enc := enc) p₂
-  -- the cut blocks, within linear time plus polynomials of the instance length
-  have hu := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp
-    (((ComputableInO.fst encBits encBits).comp_linear (ComputableInO.snd enc _)).prod h₁)
-  have hv := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp
-    (((ComputableInO.snd encBits encBits).comp_linear (ComputableInO.snd enc _)).prod h₂)
-  have hcut := hu.append hv (encOut := encBits) (g := fun x : α × (List Bool × List Bool) =>
-    cutBlocks (p₁.eval (enc x.1).length) (p₂.eval (enc x.1).length) x.2.1 x.2.2) fun _ => rfl
-  -- the polynomial of the instance length that the certificates must exceed
-  obtain ⟨c₀, d₀, hR⟩ : ∃ c₀ d₀ : ℕ, ∀ n,
-      4 * (c₁ * (n + 1) ^ d₁ + c₂ * (n + 1) ^ d₂) + p₁.eval n + p₂.eval n +
-        cV * (2 * n + 2 + p₁.eval n + p₂.eval n + 1) ^ dV ≤ c₀ * (n + 1) ^ d₀ :=
-    Cslib.polynomiallyBounded_iff_le.mp (by fun_prop)
-  have hRL (a : α) (L : ℕ) (hL : c₀ * 2 ^ d₀ * (enc a).length ^ d₀ + c₀ * 2 ^ d₀ ≤ L) :
-      4 * (c₁ * ((enc a).length + 1) ^ d₁ + c₂ * ((enc a).length + 1) ^ d₂) +
-        p₁.eval (enc a).length + p₂.eval (enc a).length +
-        cV * (2 * (enc a).length + 2 + p₁.eval (enc a).length + p₂.eval (enc a).length + 1) ^ dV
-        ≤ L := by
-    have := hR (enc a).length
-    have := Nat.mul_add_one_pow_le_two_pow c₀ d₀ (enc a).length
-    have := Nat.le_mul_of_pos_right c₀ (Nat.two_pow_pos d₀)
-    omega
-  refine ⟨d₀, mem_SigmaTwoTIME_of_time_le (c := c₀ * 2 ^ d₀) (K := 8)
-    (hVO.comp ((ComputableInO.fst enc _).prod hcut)) (fun a L hL u v _ _ => ?_) fun a L hL => ?_⟩
-  · -- the running time
-    have hRL := hRL a L hL
-    have hpre : (encProd enc encBits (a, cutBlocks (p₁.eval (enc a).length)
-        (p₂.eval (enc a).length) u v)).length ≤
-        2 * (enc a).length + 2 + p₁.eval (enc a).length + p₂.eval (enc a).length := by
-      enc_len [cutBlocks, List.length_take]
-    have hTVa := (hcV (a, cutBlocks (p₁.eval (enc a).length) (p₂.eval (enc a).length) u v)).trans
-      (Nat.mul_le_mul_left cV (Nat.pow_le_pow_left (Nat.add_le_add_right hpre 1) dV))
-    enc_len [Function.comp_apply, hu, hv] at hTVa ⊢
-  · -- correctness
-    have hRL := hRL a L hL
-    rw [hA a]
-    simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
-      alternation_nil, List.append_nil, Function.comp_apply, cutBlocks]
-    -- the padded blocks quantify, through their prefixes, over the original blocks
-    exact ((List.exists_length_eq_take_iff (P := fun u => ∀ v : List Bool, v.length = L →
-        V (a, u ++ v.take (p₂.eval (enc a).length)) = true) (by omega)).trans
-      (exists_congr fun u => and_congr_right fun _ =>
-        List.forall_length_eq_take_iff (P := fun v => V (a, u ++ v) = true) (by omega))).symm
+  obtain ⟨c₀, d₀, _, _, hVcut, hsum, htime⟩ :=
+    exists_cutBlocks_computableInO (p₁ := p₁) (p₂ := p₂) hV
+  refine ⟨d₀, mem_SigmaTwoTIME_of_time_le (c := c₀ * 2 ^ d₀) (K := 8) hVcut htime fun a L hL => ?_⟩
+  have hLsum := hsum (enc a).length L hL
+  rw [hA a]
+  simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
+    alternation_nil, List.append_nil]
+  -- the padded blocks quantify, through their prefixes, over the original blocks
+  exact ((List.exists_length_eq_take_iff (P := fun u => ∀ v : List Bool, v.length = L →
+      V (a, u ++ v.take (p₂.eval (enc a).length)) = true) (by omega)).trans
+    (exists_congr fun u => and_congr_right fun _ =>
+      List.forall_length_eq_take_iff (P := fun v => V (a, u ++ v) = true) (by omega))).symm
 
 /-- **The second level of the polynomial hierarchy is the union of `Σ₂TIME(n ^ k)`.** -/
 theorem mem_SigmaP_two_iff_exists_mem_SigmaTwoTIME {A : Set α} :
