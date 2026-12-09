@@ -23,3 +23,13 @@ example : (turing : Term PEmpty).LC := turing_lc
 example (f : Term PEmpty) (hf : f.LC) :
     Relation.ReflTransGen FullBeta (turing.app f) (f.app (turing.app f)) :=
   turing_unfold f hf
+
+-- Curry's Y combinator is closed and locally closed without requiring fresh names.
+example : (curry : Term PEmpty).LC := curry_lc
+
+example (x : Nat) : (curry.app (fvar x)).fv = {x} := by simp
+
+-- Curry's Y combinator joins `Y x` and `x (Y x)` on a concrete free variable.
+example : Relation.Join (Relation.ReflTransGen FullBeta)
+    (curry.app (fvar (0 : Nat))) ((fvar 0).app (curry.app (fvar 0))) :=
+  curry_join (fvar 0) (.fvar 0)
