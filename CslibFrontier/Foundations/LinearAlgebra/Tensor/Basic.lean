@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Tactic.SumRing
@@ -473,6 +474,26 @@ def piKronecker {ι : Type*} [Fintype ι] (α : ι → Matrix X' X R) : Matrix (
 @[simp] theorem piKronecker_apply {ι : Type*} [Fintype ι] (α : ι → Matrix X' X R) (x' : ι → X')
     (x : ι → X) : piKronecker α x' x = ∏ i, α i (x' i) (x i) :=
   rfl
+
+/-- Matrix multiplication distributes through `piKronecker` over finite index families. -/
+theorem piKronecker_mul {ι Y Z : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y]
+    (α : ι → Matrix X Y R) (β : ι → Matrix Y Z R) :
+    piKronecker α * piKronecker β = piKronecker (fun i => α i * β i) := by
+  ext x z
+  simp only [Matrix.mul_apply, piKronecker_apply, ← Finset.prod_mul_distrib]
+  exact (Fintype.prod_sum fun i y => α i (x i) y * β i y (z i)).symm
+
+/-- `piKronecker` of identity matrices is the identity matrix. -/
+theorem piKronecker_one {ι : Type*} [Fintype ι] [DecidableEq X] :
+    piKronecker (fun _ : ι => (1 : Matrix X X R)) = 1 := by
+  ext x y
+  simp only [piKronecker_apply, Matrix.one_apply]
+  by_cases h : x = y
+  · subst h
+    simp
+  · obtain ⟨i, hi⟩ := Function.ne_iff.1 h
+    simp only [h, ↓reduceIte]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
 
 /-- Restriction is compatible with finite tensor products. -/
 theorem restrict_tprodPi {ι : Type*} [Fintype ι] [DecidableEq ι] [Fintype X'] [Fintype Y']

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -18,32 +20,37 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sum
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.ToLin
+import Mathlib.Logic.Equiv.Fin.Rotate
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Sharp-constant degree-`d` PTF integer weight lower bounds via boundary elimination
+# Degree-`d` PTF integer-weight lower bounds via boundary elimination
 
-This module establishes the boundary-eliminated sharp-constant lower bound for degree-`d`
-polynomial threshold functions (PTFs) on `n = 2 d k + 8 d` variables (`d ≥ 2`, `k = 2 ^ t ≥ 8`)
-and its dummy-variable-padded extension to all integers `n ≥ 24 d`.
+This module constructs explicit degree-`d` polynomial threshold functions (PTFs) on
+`n = 2 d k + 8 d` Boolean variables (`d ≥ 2`, `k = 2 ^ t ≥ 8`) and dummy-variable-padded extensions
+to all integers `n ≥ 24 d`, with an explicit top-degree monomial witness `S` (`#S = d`) chosen
+independently of the representing polynomial.
 
-For every fixed `d ≥ 2` and `k = 2 ^ t ≥ 8`, we construct an explicit degree-`d` PTF on
-`2 d k + 8 d` variables such that every real unit-margin degree-`d` PTF representation `q`
-(`1 ≤ signVal (f x) * q x` everywhere) has a top-degree Fourier coefficient of magnitude at least
-`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d`, and every `{0, 1}ⁿ`-basis integer representation
-`(a, θ)` has a top-degree monomial coefficient of magnitude at least
-`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2`. Together with Muroga's upper bound [Muroga1971], this
-resolves the `log n` exponent gap left open by Podolskii (2009) and highlighted in [ODonnell2014].
+For every fixed `d ≥ 2` and `k = 2 ^ t ≥ 8`, every real unit-margin degree-`d` PTF
+representation `q` (`1 ≤ signVal (f x) * q x` everywhere) satisfies
+`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d ≤ |fourierCoeff q S|`, and every `{0, 1}ⁿ`-basis
+integer representation `(a, θ)` satisfies `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|`.
+These are finite quantitative bounds building on the unit-margin / integer PTF models of O'Donnell
+(May 2021 arXiv edition, Definition 5.4 and Exercise 5.1(b)) [ODonnell2014] and the weight lower
+bounds of Podolskii (*Perceptrons of Large Weight*, 2009 §2, pp. 52–59; 2013 §1 Eq. (1.1)),
+Håstad (1994) [Hastad1994], and Muroga (1971) [Muroga1971].
 
 ## Main results
 
-* `Cslib.BitString.exists_ptf_sharp_unitMargin_ge`: exact sharp-constant lower bound on
-  `n = 2 * d * 2 ^ t + 8 * d` variables (`d ≥ 2`, `t ≥ 3`).
-* `Cslib.BitString.exists_ptf_all_n_unitMargin_ge`: all-integer extension to every `n ≥ 24 * d`
-  via dummy-variable padding from the largest power of `2` below `(n - 8 * d) / (2 * d)`.
+* `Cslib.BitString.exists_ptf_unitMargin_ge`: explicit degree-`d` PTF and fixed target set `S` on
+  `n = 2 * d * 2 ^ t + 8 * d` variables (`d ≥ 2`, `t ≥ 3`), with real unit-margin Fourier lower
+  bound `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d` and integer bit-basis lower bound
+  `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2`.
+* `Cslib.BitString.exists_ptf_all_n_unitMargin_ge`: dummy-variable-padded extension to every integer
+  `n ≥ 24 * d` using `k = 2 ^ Nat.log 2 ((n - 8 * d) / (2 * d))`.
 
 ## References
 
@@ -173,53 +180,38 @@ private def zeroM (d t : ℕ) : Fin (M d t) := ⟨0, M_pos d t⟩
 private def lastM (d t : ℕ) : Fin (M d t) :=
   ⟨M d t - 1, Nat.sub_lt (M_pos d t) zero_lt_one⟩
 
-private def succM {d t : ℕ} (i : Fin (M d t)) : Fin (M d t) :=
-  if h : i.val + 1 < M d t then ⟨i.val + 1, h⟩ else zeroM d t
+private theorem finRotate_lastM (d t : ℕ) :
+    finRotate (M d t) (lastM d t) = zeroM d t := by
+  have : NeZero (M d t) := ⟨(M_pos d t).ne'⟩
+  rw [Fin.ext_iff, finRotate_apply, Fin.val_add, Fin.coe_ofNat_eq_mod, zeroM, lastM]
+  rcases Nat.eq_or_lt_of_le (M_pos d t) with h1 | hlt
+  · simp [← h1]
+  · have hcancel : M d t - 1 + 1 = M d t := Nat.sub_add_cancel (M_pos d t)
+    simp only [Nat.mod_eq_of_lt hlt, hcancel, Nat.mod_self]
 
-private def predM {d t : ℕ} (i : Fin (M d t)) : Fin (M d t) :=
-  if h : i.val = 0 then lastM d t else ⟨i.val - 1, by omega⟩
-
-private theorem succM_predM {d t : ℕ} (i : Fin (M d t)) : succM (predM i) = i := by
-  have hM := M_pos d t
-  by_cases h : i.val = 0
-  · simp only [predM, h, ↓reduceDIte, succM, lastM]
-    have hnot : ¬ (M d t - 1 + 1 < M d t) := by omega
-    simp only [hnot, ↓reduceDIte]
-    ext
-    exact h.symm
-  · simp only [predM, h, ↓reduceDIte, succM]
-    have hlt : i.val - 1 + 1 < M d t := by omega
-    simp only [hlt, ↓reduceDIte]
-    ext
-    simp only
-    omega
-
-
-private theorem succM_lastM (d t : ℕ) : succM (lastM d t) = zeroM d t := by
-  have hM := M_pos d t
-  simp only [succM, lastM]
-  have hnot : ¬ (M d t - 1 + 1 < M d t) := by omega
-  simp only [hnot, ↓reduceDIte]
-
-private theorem apply_succM_eq_upperShift {d t : ℕ} (v : Fin (M d t) → ℚ) (j : Fin (M d t)) :
-    v (succM j) =
+private theorem apply_finRotate_eq_upperShift {d t : ℕ} (v : Fin (M d t) → ℚ)
+    (j : Fin (M d t)) :
+    v (finRotate (M d t) j) =
       (upperShiftMatrix ℚ (M d t)).mulVec v j + if j = lastM d t then v (zeroM d t) else 0 := by
+  have : NeZero (M d t) := ⟨(M_pos d t).ne'⟩
   rw [upperShiftMatrix_mulVec]
-  have hM := M_pos d t
-  by_cases h : j.val + 1 < M d t
-  · have hne : j ≠ lastM d t := by
-      intro heq
-      have hv := congrArg Fin.val heq
-      simp only [lastM] at hv
+  by_cases hj : j = lastM d t
+  · subst hj
+    have hnot : ¬ ((lastM d t).val + 1 < M d t) := by
+      change ¬ (M d t - 1 + 1 < M d t)
+      have := M_pos d t
       omega
-    simp only [succM, h, ↓reduceDIte, hne, ↓reduceIte, add_zero]
-  · have heq : j = lastM d t := by
-      ext
-      simp only [lastM]
+    rw [finRotate_lastM, dite_eq_right hnot, zero_add]
+    simp only [↓reduceIte]
+  · have hlt : j.val + 1 < M d t := by
+      have hne : j.val ≠ M d t - 1 := fun h => hj (Fin.ext h)
       omega
-    simp only [succM, h, ↓reduceDIte]
-    rw [heq]
-    simp only [↓reduceIte, zero_add]
+    have h1lt : 1 < M d t := by omega
+    have hval : (finRotate (M d t) j).val = j.val + 1 := by
+      rw [finRotate_apply, Fin.val_add, Fin.coe_ofNat_eq_mod, Nat.mod_eq_of_lt h1lt,
+        Nat.mod_eq_of_lt hlt]
+    simp only [hlt, ↓reduceDIte, hj, ↓reduceIte, add_zero]
+    exact congrArg v (Fin.ext hval)
 
 /-- Column index of the feature vector `Φ(Z)`: `X`-monomials, `U`-monomials, and `S`-feature. -/
 private abbrev ColB (d t : ℕ) := Idx d t ⊕ Idx d t ⊕ Unit
@@ -251,15 +243,22 @@ private def rowBEquivSum (d t : ℕ) :
 private instance (d t : ℕ) : Fintype (RowB d t) :=
   Fintype.ofEquiv _ (rowBEquivSum d t).symm
 
-private noncomputable def eRowCol (d t : ℕ) : RowB d t ≃ ColB d t := by
-  refine Fintype.equivOfCardEq ?_
-  have hIdx : Fintype.card (Idx d t) = Fintype.card (BdyIdx d t) + M d t := by
-    rw [Fintype.card_congr (eIdx d t), Fintype.card_sum, ← Fintype.card_congr (eInt d t),
-      Fintype.card_fin]
-  rw [Fintype.card_congr (rowBEquivSum d t)]
-  simp only [ColB, Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin,
-    Fintype.card_unit, hIdx]
-  ring
+private noncomputable def eRowCol (d t : ℕ) : RowB d t ≃ ColB d t :=
+  let eBool : BdyIdx d t × Bool ≃ BdyIdx d t ⊕ BdyIdx d t :=
+    { toFun := fun p => if p.2 then Sum.inr p.1 else Sum.inl p.1
+      invFun := Sum.elim (·, false) (·, true)
+      left_inv := fun ⟨_, b⟩ => by cases b <;> rfl
+      right_inv := fun x => by cases x <;> rfl }
+  let eBlock : (BdyIdx d t ⊕ IntIdx d t) ≃ Idx d t := (eIdx d t).symm
+  (rowBEquivSum d t).trans <|
+    ((Equiv.refl _).sumCongr (Equiv.sumAssoc (Fin (M d t)) (Fin (M d t)) Unit).symm).trans <|
+      (eBool.sumCongr (((eInt d t).sumCongr (eInt d t)).sumCongr (Equiv.refl Unit))).trans <|
+        (Equiv.sumAssoc _ _ _).symm.trans <|
+          (Equiv.sumCongr
+            ((Equiv.sumSumSumComm (BdyIdx d t) (BdyIdx d t) (IntIdx d t) (IntIdx d t)).trans
+              (eBlock.sumCongr eBlock))
+            (Equiv.refl Unit)).trans
+            (Equiv.sumAssoc _ _ _)
 
 /-- The distinguished target column `u_{lastM}` corresponding to a single un-doubled monomial. -/
 private noncomputable def targetCol (d t : ℕ) : ColB d t :=
@@ -276,34 +275,11 @@ private theorem card_targetSet (d t : ℕ) : #(targetSet d t) = d := by
     cases h
     rfl
 
-/-! ### Kronecker product and 1D basis transformation -/
+/-! ### Kronecker product (`Cslib.Tensor.piKronecker`) and 1D basis transformation -/
 
-/-- `d`-fold Kronecker product of a rectangular matrix over `ℚ`. -/
-private def kronDRect {α β : Type*} (d : ℕ) (K : Matrix α β ℚ) :
+private abbrev kronD {α β : Type*} (d : ℕ) (K : Matrix α β ℚ) :
     Matrix (Fin d → α) (Fin d → β) ℚ :=
-  fun p q => ∏ s : Fin d, K (p s) (q s)
-
-private theorem kronDRect_mul {α β γ : Type*} [Fintype β] (d : ℕ)
-    (K₁ : Matrix α β ℚ) (K₂ : Matrix β γ ℚ) :
-    kronDRect d K₁ * kronDRect d K₂ = kronDRect d (K₁ * K₂) := by
-  ext p q
-  simp only [Matrix.mul_apply, kronDRect, ← Finset.prod_mul_distrib]
-  exact (Fintype.prod_sum fun s b => K₁ (p s) b * K₂ b (q s)).symm
-
-private theorem kronDRect_one {α : Type*} [DecidableEq α] (d : ℕ) :
-    kronDRect d (1 : Matrix α α ℚ) = 1 := by
-  ext p q
-  simp only [kronDRect, Matrix.one_apply]
-  by_cases h : p = q
-  · subst h
-    simp only [↓reduceIte, Finset.prod_const_one]
-  · simp only [h, ↓reduceIte]
-    have hex : ∃ s : Fin d, p s ≠ q s := by
-      by_contra hall
-      push Not at hall
-      exact h (funext hall)
-    obtain ⟨s, hs⟩ := hex
-    exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hs, ↓reduceIte])
+  Cslib.Tensor.piKronecker fun _ : Fin d => K
 
 /-- 1D realizable boundary/unit vectors `v_0 = (-1, 1, ..., 1)` and `v_a = (+1, 2 e_a - 1)`. -/
 private def vVec (t : ℕ) : Matrix (Option (Fin (2 ^ t))) (Option (Fin (2 ^ t))) ℚ
@@ -408,13 +384,13 @@ private theorem hVec_mul_LInvMat (t : ℕ) (a : Fin (2 ^ t)) (b : Option (Fin (2
     ring
 
 private theorem kronD_M1_bdy_int {d t : ℕ} (p : BdyIdx d t) (a : IntIdx d t) :
-    kronDRect d (M1 t) p.val (intEmbed a) = 0 := by
+    kronD d (M1 t) p.val (intEmbed a) = 0 := by
   obtain ⟨s, hs⟩ := p.property
   exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hs, intEmbed, M1])
 
 private theorem kronD_M1_int_int {d t : ℕ} (a b : IntIdx d t) :
-    kronDRect d (M1 t) (intEmbed a) (intEmbed b) = if a = b then 1 else 0 := by
-  simp only [kronDRect, intEmbed, M1]
+    kronD d (M1 t) (intEmbed a) (intEmbed b) = if a = b then 1 else 0 := by
+  simp only [kronD, Cslib.Tensor.piKronecker_apply, intEmbed, M1]
   by_cases h : a = b
   · subst h
     simp only [↓reduceIte, Finset.prod_const_one]
@@ -427,14 +403,14 @@ private theorem kronD_M1_int_int {d t : ℕ} (a b : IntIdx d t) :
     exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hs, ↓reduceIte])
 
 private theorem kronD_LInvMat_int_bdy {d t : ℕ} (a : IntIdx d t) (p : BdyIdx d t) :
-    kronDRect d (LInvMat t) (intEmbed a) p.val = 0 := by
+    kronD d (LInvMat t) (intEmbed a) p.val = 0 := by
   obtain ⟨s, hs⟩ := p.property
   exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hs, intEmbed, LInvMat])
 
 private theorem kronD_LInvMat_int_int {d t : ℕ} (a b : IntIdx d t) :
-    kronDRect d (LInvMat t) (intEmbed a) (intEmbed b) =
+    kronD d (LInvMat t) (intEmbed a) (intEmbed b) =
       if a = b then ((2 : ℚ) ^ d)⁻¹ else 0 := by
-  simp only [kronDRect, intEmbed, LInvMat]
+  simp only [kronD, Cslib.Tensor.piKronecker_apply, intEmbed, LInvMat]
   by_cases h : a = b
   · subst h
     simp only [↓reduceIte, Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow]
@@ -447,10 +423,10 @@ private theorem kronD_LInvMat_int_int {d t : ℕ} (a b : IntIdx d t) :
     exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hs, ↓reduceIte])
 
 private theorem kronD_LInvMat_mulVec_int {d t : ℕ} (y : Idx d t → ℚ) (a : IntIdx d t) :
-    (kronDRect d (LInvMat t)).mulVec y (intEmbed a) = ((2 : ℚ) ^ d)⁻¹ * y (intEmbed a) := by
+    (kronD d (LInvMat t)).mulVec y (intEmbed a) = ((2 : ℚ) ^ d)⁻¹ * y (intEmbed a) := by
   simp only [Matrix.mulVec, dotProduct]
   rw [sum_idx_eq_sum_bdy_add_sum_int]
-  have hbdy : ∑ p : BdyIdx d t, kronDRect d (LInvMat t) (intEmbed a) p.val * y p.val = 0 :=
+  have hbdy : ∑ p : BdyIdx d t, kronD d (LInvMat t) (intEmbed a) p.val * y p.val = 0 :=
     Finset.sum_eq_zero fun p _ => by rw [kronD_LInvMat_int_bdy, zero_mul]
   rw [hbdy, zero_add]
   simp only [kronD_LInvMat_int_int, ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
@@ -458,9 +434,11 @@ private theorem kronD_LInvMat_mulVec_int {d t : ℕ} (y : Idx d t → ℚ) (a : 
 
 /-! ### Tensor Sylvester–Hadamard matrix `H_M = H_k^{\otimes d}` -/
 
-/-- `M × M` tensor Sylvester–Hadamard matrix `H_M = H_{2^t}^{\otimes d}` over `ℚ`. -/
+/-- `M × M` tensor Sylvester–Hadamard matrix `H_M = H_{2^t}^{\otimes d}` over `ℚ`, obtained by
+reindexing `piKronecker` of `Matrix.sylvesterHadamard ℤ t` along `eInt d t`. -/
 private noncomputable def HM (d t : ℕ) : Matrix (Fin (M d t)) (Fin (M d t)) ℚ :=
-  fun i j => ∏ s : Fin d, (Matrix.sylvesterHadamard ℤ t (eInt d t i s) (eInt d t j s) : ℚ)
+  (Cslib.Tensor.piKronecker fun _ : Fin d =>
+    (Matrix.sylvesterHadamard ℤ t).map Int.cast).submatrix (eInt d t) (eInt d t)
 
 private theorem HM_entry_pm_one (d t : ℕ) (i j : Fin (M d t)) :
     HM d t i j = 1 ∨ HM d t i j = -1 := by
@@ -481,99 +459,120 @@ private theorem HM_entry_pm_one (d t : ℕ) (i j : Fin (M d t)) :
   exact hprod Finset.univ
 
 private theorem HM_mul_HM (d t : ℕ) : HM d t * HM d t = (M d t : ℚ) • 1 := by
-  ext i j
-  rw [Matrix.mul_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
-  have h1 :
-      ∑ r : Fin (M d t), HM d t i r * HM d t r j =
-      ∑ a : IntIdx d t,
-        ∏ s : Fin d,
-          (Matrix.sylvesterHadamard ℤ t (eInt d t i s) (a s) : ℚ) *
-          (Matrix.sylvesterHadamard ℤ t (a s) (eInt d t j s) : ℚ) := by
-    refine Fintype.sum_equiv (eInt d t) _ _ fun r => ?_
-    simp only [HM, ← Finset.prod_mul_distrib]
-  have h2 :
-      ∑ a : IntIdx d t,
-        ∏ s : Fin d,
-          (Matrix.sylvesterHadamard ℤ t (eInt d t i s) (a s) : ℚ) *
-          (Matrix.sylvesterHadamard ℤ t (a s) (eInt d t j s) : ℚ) =
-      ∏ s : Fin d,
-        ∑ b : Fin (2 ^ t),
-          (Matrix.sylvesterHadamard ℤ t (eInt d t i s) b : ℚ) *
-          (Matrix.sylvesterHadamard ℤ t b (eInt d t j s) : ℚ) :=
-    (Fintype.prod_sum fun s b =>
-      (Matrix.sylvesterHadamard ℤ t (eInt d t i s) b : ℚ) *
-        (Matrix.sylvesterHadamard ℤ t b (eInt d t j s) : ℚ)).symm
-  rw [h1, h2]
-  have h1D (a b : Fin (2 ^ t)) :
-      ∑ c : Fin (2 ^ t),
-        (Matrix.sylvesterHadamard ℤ t a c : ℚ) * (Matrix.sylvesterHadamard ℤ t c b : ℚ) =
-        if a = b then (2 ^ t : ℚ) else 0 := by
+  have h1D :
+      ((Matrix.sylvesterHadamard ℤ t).map (Int.cast : ℤ → ℚ)) *
+        ((Matrix.sylvesterHadamard ℤ t).map (Int.cast : ℤ → ℚ)) = (2 ^ t : ℚ) • 1 := by
+    ext a b
     have hH := (Matrix.isHadamard_sylvesterHadamard ℤ t).conjTranspose_mul
     have hab := congrArg (fun X : Matrix _ _ ℤ => (X a b : ℚ)) hH
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, star_trivial,
+    simp only [Matrix.mul_apply, Matrix.map_apply, Matrix.conjTranspose_apply, star_trivial,
       show ∀ c, Matrix.sylvesterHadamard ℤ t c a = Matrix.sylvesterHadamard ℤ t a c from fun c =>
         congrFun (congrFun (Matrix.transpose_sylvesterHadamard ℤ t) a) c,
-      Matrix.smul_apply, Matrix.one_apply, Fintype.card_fin, Int.cast_sum, Int.cast_mul] at hab
+      Matrix.smul_apply, Matrix.one_apply, Fintype.card_fin, Int.cast_sum, Int.cast_mul,
+      smul_eq_mul] at hab ⊢
     rw [hab]
     split_ifs <;> simp
-  simp only [h1D]
-  by_cases hij : i = j
-  · subst hij
-    simp only [↓reduceIte, Finset.prod_const, Finset.card_univ, Fintype.card_fin, mul_one,
-      M, Nat.cast_pow, Nat.cast_ofNat]
-  · simp only [hij, ↓reduceIte, mul_zero]
-    have hne : eInt d t i ≠ eInt d t j := fun h => hij ((eInt d t).injective h)
-    have hex : ∃ s : Fin d, eInt d t i s ≠ eInt d t j s := by
-      by_contra hall
-      push Not at hall
-      exact hne (funext hall)
-    obtain ⟨s, hs⟩ := hex
-    exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hs, ↓reduceIte])
+  rw [HM, Matrix.submatrix_mul_equiv _ _ _ (eInt d t) _, Cslib.Tensor.piKronecker_mul, h1D]
+  have hpi :
+      (Cslib.Tensor.piKronecker fun _ : Fin d =>
+          (2 ^ t : ℚ) • (1 : Matrix (Fin (2 ^ t)) (Fin (2 ^ t)) ℚ)) =
+        (M d t : ℚ) • 1 := by
+    ext a b
+    simp only [Cslib.Tensor.piKronecker_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
+    by_cases hab : a = b
+    · subst hab; simp [M]
+    · obtain ⟨s, hs⟩ := Function.ne_iff.1 hab
+      simp only [hab, ↓reduceIte, mul_zero]
+      exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp [hs])
+  rw [hpi, Matrix.submatrix_smul]
+  ext i j
+  simp [Matrix.one_apply]
 
-private theorem kronDRect_hVec_LInvMat_mulVec {d t : ℕ} (y : Idx d t → ℚ) (i : Fin (M d t)) :
-    (kronDRect d (hVec t)).mulVec ((kronDRect d (LInvMat t)).mulVec y) (eInt d t i) =
+private theorem kronD_hVec_LInvMat_mulVec {d t : ℕ} (y : Idx d t → ℚ) (i : Fin (M d t)) :
+    (kronD d (hVec t)).mulVec ((kronD d (LInvMat t)).mulVec y) (eInt d t i) =
       ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t), HM d t i j * y (intEmbed (eInt d t j)) := by
-  rw [Matrix.mulVec_mulVec, kronDRect_mul]
+  rw [Matrix.mulVec_mulVec, Cslib.Tensor.piKronecker_mul]
   simp only [Matrix.mulVec, dotProduct]
   rw [sum_idx_eq_sum_bdy_add_sum_int]
   have hbdy : ∑ p : BdyIdx d t,
-      kronDRect d (hVec t * LInvMat t) (eInt d t i) p.val * y p.val = 0 := by
+      Cslib.Tensor.piKronecker (fun _ => hVec t * LInvMat t) (eInt d t i) p.val * y p.val = 0 := by
     refine Finset.sum_eq_zero fun p _ => ?_
     obtain ⟨s, hs⟩ := p.property
-    have h0 : kronDRect d (hVec t * LInvMat t) (eInt d t i) p.val = 0 :=
-      Finset.prod_eq_zero (Finset.mem_univ s) (by rw [hVec_mul_LInvMat, hs])
+    have h0 : Cslib.Tensor.piKronecker (fun _ => hVec t * LInvMat t) (eInt d t i) p.val = 0 :=
+      Finset.prod_eq_zero (Finset.mem_univ s) (by simp only [hVec_mul_LInvMat, hs])
     rw [h0, zero_mul]
   rw [hbdy, zero_add]
   rw [← (eInt d t).sum_comp, Finset.mul_sum]
   refine Finset.sum_congr rfl fun j _ => ?_
   have hent :
-      kronDRect d (hVec t * LInvMat t) (eInt d t i) (intEmbed (eInt d t j)) =
+      Cslib.Tensor.piKronecker (fun _ => hVec t * LInvMat t) (eInt d t i)
+          (intEmbed (eInt d t j)) =
         ((2 : ℚ) ^ d)⁻¹ * HM d t i j := by
-    simp only [kronDRect, intEmbed, hVec_mul_LInvMat, Finset.prod_mul_distrib,
-      Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow, HM]
+    simp only [Cslib.Tensor.piKronecker_apply, intEmbed, hVec_mul_LInvMat,
+      Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow, HM,
+      Matrix.submatrix_apply, Matrix.map_apply]
   rw [hent, mul_assoc]
 
 /-! ### Feature map `Φ` and single-input realization of `A` -/
 
-/-- Rational sign of a Boolean bit: `false ↦ 1`, `true ↦ -1`. -/
-private def sgnQ (b : Bool) : ℚ := if b then -1 else 1
+/-- Rational sign of a Boolean bit: `(-1 : ℚ) ^ b.toNat` (`false ↦ 1`, `true ↦ -1`). -/
+private def sgnQ (b : Bool) : ℚ := (-1 : ℚ) ^ b.toNat
 
 private theorem sgnQ_cast (b : Bool) : (sgnQ b : ℝ) = signVal b := by
-  cases b <;> simp only [sgnQ, signVal_true, signVal_false, ↓reduceIte, Bool.false_eq_true,
-    Rat.cast_neg, Rat.cast_one]
+  cases b <;> simp [sgnQ, signVal]
 
-private theorem sgnQ_xor (a b : Bool) : sgnQ (a ^^ b) = sgnQ a * sgnQ b := by
-  cases a <;> cases b <;> norm_num [sgnQ]
+private theorem sgnQ_xor (a b : Bool) : sgnQ (a ^^ b) = sgnQ a * sgnQ b :=
+  neg_one_pow_toNat_xor a b
 
-/-- Slot-`s` feature vector for block `X` over `ℚ`. -/
-private def xFeat {d t : ℕ} (Z : VarB d t → Bool) (s : Fin d) : Option (Fin (2 ^ t)) → ℚ
-  | none => (sgnQ (Z (.x0 s false)) + sgnQ (Z (.x0 s true))) / 2
-  | some i => sgnQ (Z (.xInt s i))
+/-- Dual-rail block index (`X` or `U`). -/
+private inductive RailBlock : Type
+  | X
+  | U
+  deriving DecidableEq
 
-/-- Slot-`s` feature vector for block `U` over `ℚ`. -/
-private def uFeat {d t : ℕ} (Z : VarB d t → Bool) (s : Fin d) : Option (Fin (2 ^ t)) → ℚ
-  | none => (sgnQ (Z (.u0 s false)) + sgnQ (Z (.u0 s true))) / 2
-  | some i => sgnQ (Z (.uInt s i))
+/-- Block index for all `3 d` variable slots (`X`, `U`, or `S`). -/
+private inductive SlotBlock : Type
+  | X
+  | U
+  | S
+  deriving DecidableEq
+
+private def slotBlockEquivFin3 : SlotBlock ≃ Fin 3 where
+  toFun
+    | .X => 0
+    | .U => 1
+    | .S => 2
+  invFun i := match i with
+    | 0 => .X
+    | 1 => .U
+    | 2 => .S
+  left_inv b := by cases b <;> rfl
+  right_inv i := by fin_cases i <;> rfl
+
+private instance : Fintype SlotBlock := Fintype.ofEquiv _ slotBlockEquivFin3.symm
+
+private def RailBlock.toSlot : RailBlock → SlotBlock
+  | .X => .X
+  | .U => .U
+
+private def railVar0 {d t : ℕ} : RailBlock → Fin d → Bool → VarB d t
+  | .X => VarB.x0
+  | .U => VarB.u0
+
+private def railVarInt {d t : ℕ} : RailBlock → Fin d → Fin (2 ^ t) → VarB d t
+  | .X => VarB.xInt
+  | .U => VarB.uInt
+
+private def blockSlot {d t : ℕ} : VarB d t → SlotBlock × Fin d
+  | .x0 s _ | .xInt s _ => (.X, s)
+  | .u0 s _ | .uInt s _ => (.U, s)
+  | .sBit s _ => (.S, s)
+
+/-- Unified slot-`s` feature vector for dual-rail block `blk` (`X` or `U`) over `ℚ`. -/
+private def railFeat {d t : ℕ} (blk : RailBlock) (Z : VarB d t → Bool) (s : Fin d) :
+    Option (Fin (2 ^ t)) → ℚ
+  | none => (sgnQ (Z (railVar0 blk s false)) + sgnQ (Z (railVar0 blk s true))) / 2
+  | some i => sgnQ (Z (railVarInt blk s i))
 
 /-- Slot-`s` average for block `S` over `ℚ`. -/
 private def sBar {d t : ℕ} (Z : VarB d t → Bool) (s : Fin d) : ℚ :=
@@ -581,8 +580,8 @@ private def sBar {d t : ℕ} (Z : VarB d t → Bool) (s : Fin d) : ℚ :=
 
 /-- Rational feature vector `Φ(Z)` indexed by `ColB d t`. -/
 private def PhiQ {d t : ℕ} (Z : VarB d t → Bool) : ColB d t → ℚ
-  | Sum.inl q => ∏ s : Fin d, xFeat Z s (q s)
-  | Sum.inr (Sum.inl q) => ∏ s : Fin d, uFeat Z s (q s)
+  | Sum.inl q => ∏ s : Fin d, railFeat .X Z s (q s)
+  | Sum.inr (Sum.inl q) => ∏ s : Fin d, railFeat .U Z s (q s)
   | Sum.inr (Sum.inr ()) => ∏ s : Fin d, sBar Z s
 
 /-- Real feature vector `Φ(Z)` obtained by casting `PhiQ` to `ℝ`. -/
@@ -601,9 +600,8 @@ private theorem exists_int_two_pow_mul_PhiQ {d t : ℕ} (Z : VarB d t → Bool) 
     cases a
     · exact ⟨1, by norm_num [sgnQ]⟩
     · exact ⟨-1, by norm_num [sgnQ]⟩
-  have hxInt (s : Fin d) (o : Option (Fin (2 ^ t))) : ∃ m : ℤ, xFeat Z s o = m := by
-    cases o with | none => exact hrail _ _ | some _ => exact hsgn _
-  have huInt (s : Fin d) (o : Option (Fin (2 ^ t))) : ∃ m : ℤ, uFeat Z s o = m := by
+  have hrailInt (blk : RailBlock) (s : Fin d) (o : Option (Fin (2 ^ t))) :
+      ∃ m : ℤ, railFeat blk Z s o = m := by
     cases o with | none => exact hrail _ _ | some _ => exact hsgn _
   have hsInt (s : Fin d) : ∃ m : ℤ, (2 : ℚ) * sBar Z s = m := by
     have h4 : ∑ j : Fin 4, sgnQ (Z (.sBit s j)) =
@@ -611,18 +609,18 @@ private theorem exists_int_two_pow_mul_PhiQ {d t : ℕ} (Z : VarB d t → Bool) 
       push_cast
       have hterm (j : Fin 4) :
           sgnQ (Z (.sBit s j)) = 1 - 2 * ((Z (.sBit s j)).toNat : ℚ) := by
-        cases Z (.sBit s j) <;> simp only [sgnQ, Bool.false_eq_true, ↓reduceIte,
-          Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one] <;> ring
+        cases Z (.sBit s j) <;> simp only [sgnQ, Bool.toNat_false, Bool.toNat_true,
+          pow_zero, pow_one, Nat.cast_zero, Nat.cast_one] <;> ring
       simp only [hterm, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
         Fintype.card_fin, nsmul_eq_mul, mul_one, ← Finset.mul_sum]
       ring
     refine ⟨2 - ∑ j : Fin 4, ((Z (.sBit s j)).toNat : ℤ), ?_⟩
     simp only [sBar, h4]; push_cast; ring
   rcases j with q | (q | ⟨⟩)
-  · choose m hm using fun s => hxInt s (q s)
+  · choose m hm using fun s => hrailInt .X s (q s)
     exact ⟨(2 : ℤ) ^ d * ∏ s : Fin d, m s, by
       simp only [PhiQ, hm, Int.cast_mul, Int.cast_pow, Int.cast_ofNat, Int.cast_prod]⟩
-  · choose m hm using fun s => huInt s (q s)
+  · choose m hm using fun s => hrailInt .U s (q s)
     exact ⟨(2 : ℤ) ^ d * ∏ s : Fin d, m s, by
       simp only [PhiQ, hm, Int.cast_mul, Int.cast_pow, Int.cast_ofNat, Int.cast_prod]⟩
   · choose m hm using hsInt
@@ -675,11 +673,11 @@ private theorem PhiR_mem_lowDegree {d t : ℕ} (j : ColB d t) :
       | some i => exact hsome s i
   rcases j with q | (q | ⟨⟩)
   · simp only [PhiR, PhiQ, Rat.cast_prod]
-    exact hrail_deg (fun s o Z => (xFeat Z s o : ℝ)) (fun _ => havg _ _)
-      (fun s i => by simpa only [xFeat, sgnQ_cast] using hsign (.xInt s i)) q
+    exact hrail_deg (fun s o Z => (railFeat .X Z s o : ℝ)) (fun _ => havg _ _)
+      (fun s i => by simpa only [railFeat, railVarInt, sgnQ_cast] using hsign (.xInt s i)) q
   · simp only [PhiR, PhiQ, Rat.cast_prod]
-    exact hrail_deg (fun s o Z => (uFeat Z s o : ℝ)) (fun _ => havg _ _)
-      (fun s i => by simpa only [uFeat, sgnQ_cast] using hsign (.uInt s i)) q
+    exact hrail_deg (fun s o Z => (railFeat .U Z s o : ℝ)) (fun _ => havg _ _)
+      (fun s i => by simpa only [railFeat, railVarInt, sgnQ_cast] using hsign (.uInt s i)) q
   · simp only [PhiR, PhiQ, Rat.cast_prod]
     refine hprod_deg (fun s Z => (sBar Z s : ℝ)) fun s => ?_
     have hfun : (fun Z : VarB d t → Bool => (sBar Z s : ℝ)) =
@@ -699,7 +697,7 @@ private theorem realizeRail_avg {q : ℚ} (hq : q = -1 ∨ q = 0 ∨ q = 1) :
     (sgnQ (realizeRail q false) + sgnQ (realizeRail q true)) / 2 = q := by
   rcases hq with rfl | rfl | rfl <;>
     simp only [realizeRail, sgnQ, Bool.false_eq_true, ↓reduceIte, ne_eq, decide_true,
-      decide_false, not_true_eq_false] <;>
+      decide_false, not_true_eq_false, Bool.toNat_false, Bool.toNat_true] <;>
     norm_num
 
 /-- Realize a sign value `q ∈ {-1, 1}` as a single Boolean bit. -/
@@ -726,28 +724,23 @@ private theorem realizeS4_avg {q : ℚ}
     simp only [Fin.sum_univ_four, realizeS4, sgnQ] <;>
     norm_num
 
-/-- Target slot-`s` `X`-vector for row `r`. -/
-private noncomputable def rowXTarget {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) :
-    Option (Fin (2 ^ t)) → ℚ :=
-  match r with
-  | .bdy p _ => vVec t (p.val s)
-  | .top i => hVec t (eInt d t i s)
-  | .bot i =>
+/-- Unified slot-`s` target vector for dual-rail block `blk` (`X` or `U`) in row `r`. -/
+private noncomputable def rowRailTarget {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+    (r : RowB d t) (s : Fin d) : Option (Fin (2 ^ t)) → ℚ :=
+  match blk, r with
+  | .X, .bdy p _ => vVec t (p.val s)
+  | .X, .top i => hVec t (eInt d t i s)
+  | .X, .bot i =>
     if s = ⟨0, by omega⟩ then fun o => -vVec t (some (eInt d t i s)) o
     else vVec t (some (eInt d t i s))
-  | .cyc => vVec t none
-
-/-- Target slot-`s` `U`-vector for row `r`. -/
-private noncomputable def rowUTarget {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) :
-    Option (Fin (2 ^ t)) → ℚ :=
-  match r with
-  | .bdy p false => vVec t (p.val s)
-  | .bdy p true =>
+  | .X, .cyc => vVec t none
+  | .U, .bdy p false => vVec t (p.val s)
+  | .U, .bdy p true =>
     if s = ⟨0, by omega⟩ then fun o => -vVec t (p.val s) o
     else vVec t (p.val s)
-  | .top i => vVec t (some (eInt d t (predM i) s))
-  | .bot i => hVec t (eInt d t i s)
-  | .cyc => vVec t (some (eInt d t (lastM d t) s))
+  | .U, .top i => vVec t (some (eInt d t ((finRotate (M d t)).symm i) s))
+  | .U, .bot i => hVec t (eInt d t i s)
+  | .U, .cyc => vVec t (some (eInt d t (lastM d t) s))
 
 /-- Target slot-`s` `S`-average for row `r`. -/
 private noncomputable def rowSTarget {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) : ℚ :=
@@ -759,10 +752,10 @@ private noncomputable def rowSTarget {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (
 
 /-- Explicit Boolean input `Z^{(r)} : VarB d t → Bool` realizing row `r` of `A`. -/
 private noncomputable def rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) : VarB d t → Bool
-  | .x0 s rail => realizeRail (rowXTarget hd r s none) rail
-  | .xInt s i => realizeBit (rowXTarget hd r s (some i))
-  | .u0 s rail => realizeRail (rowUTarget hd r s none) rail
-  | .uInt s i => realizeBit (rowUTarget hd r s (some i))
+  | .x0 s rail => realizeRail (rowRailTarget hd .X r s none) rail
+  | .xInt s i => realizeBit (rowRailTarget hd .X r s (some i))
+  | .u0 s rail => realizeRail (rowRailTarget hd .U r s none) rail
+  | .uInt s i => realizeBit (rowRailTarget hd .U r s (some i))
   | .sBit s j => realizeS4 (rowSTarget hd r s) j
 
 private theorem vVec_pm_one (t : ℕ) (a b : Option (Fin (2 ^ t))) :
@@ -788,67 +781,75 @@ private theorem pm_one_to_ternary {q : ℚ} (h : q = 1 ∨ q = -1) :
 private theorem neg_pm_one {q : ℚ} (h : q = 1 ∨ q = -1) : -q = 1 ∨ -q = -1 :=
   h.elim (fun h1 => Or.inr (by rw [h1])) (fun h1 => Or.inl (by rw [h1]; ring))
 
-private theorem xFeat_rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) :
-    xFeat (rowInput hd r) s = rowXTarget hd r s := by
-  funext o
-  cases o with
-  | none =>
-    simp only [xFeat, rowInput]
-    refine realizeRail_avg ?_
+private theorem rowRailTarget_none_ternary {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+    (r : RowB d t) (s : Fin d) :
+    rowRailTarget hd blk r s none = -1 ∨
+      rowRailTarget hd blk r s none = 0 ∨
+      rowRailTarget hd blk r s none = 1 := by
+  cases blk with
+  | X =>
     cases r with
     | bdy p _ => exact pm_one_to_ternary (vVec_pm_one t (p.val s) none)
-    | top _ => exact Or.inr (Or.inl rfl)
+    | top i => exact Or.inr (Or.inl rfl)
     | bot i =>
-      simp only [rowXTarget]
+      dsimp only [rowRailTarget]
       split_ifs
       · exact pm_one_to_ternary (neg_pm_one (vVec_pm_one t (some (eInt d t i s)) none))
       · exact pm_one_to_ternary (vVec_pm_one t (some (eInt d t i s)) none)
-    | cyc => exact Or.inl rfl
-  | some j =>
-    simp only [xFeat, rowInput]
-    refine realizeBit_sgn ?_
+    | cyc => exact pm_one_to_ternary (vVec_pm_one t none none)
+  | U =>
+    cases r with
+    | bdy p b =>
+      cases b with
+      | false => exact pm_one_to_ternary (vVec_pm_one t (p.val s) none)
+      | true =>
+        dsimp only [rowRailTarget]
+        split_ifs
+        · exact pm_one_to_ternary (neg_pm_one (vVec_pm_one t (p.val s) none))
+        · exact pm_one_to_ternary (vVec_pm_one t (p.val s) none)
+    | top i =>
+      exact pm_one_to_ternary (vVec_pm_one t (some (eInt d t ((finRotate (M d t)).symm i) s)) none)
+    | bot i => exact Or.inr (Or.inl rfl)
+    | cyc => exact pm_one_to_ternary (vVec_pm_one t (some (eInt d t (lastM d t) s)) none)
+
+private theorem rowRailTarget_some_pm_one {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+    (r : RowB d t) (s : Fin d) (j : Fin (2 ^ t)) :
+    rowRailTarget hd blk r s (some j) = 1 ∨ rowRailTarget hd blk r s (some j) = -1 := by
+  cases blk with
+  | X =>
     cases r with
     | bdy p _ => exact vVec_pm_one t (p.val s) (some j)
     | top i => exact hVec_pm_one t (eInt d t i s) j
     | bot i =>
-      simp only [rowXTarget]
+      dsimp only [rowRailTarget]
       split_ifs
       · exact neg_pm_one (vVec_pm_one t (some (eInt d t i s)) (some j))
       · exact vVec_pm_one t (some (eInt d t i s)) (some j)
-    | cyc => exact Or.inl rfl
-
-private theorem uFeat_rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) :
-    uFeat (rowInput hd r) s = rowUTarget hd r s := by
-  funext o
-  cases o with
-  | none =>
-    simp only [uFeat, rowInput]
-    refine realizeRail_avg ?_
+    | cyc => exact vVec_pm_one t none (some j)
+  | U =>
     cases r with
     | bdy p b =>
-      cases b
-      · exact pm_one_to_ternary (vVec_pm_one t (p.val s) none)
-      · simp only [rowUTarget]
-        split_ifs
-        · exact pm_one_to_ternary (neg_pm_one (vVec_pm_one t (p.val s) none))
-        · exact pm_one_to_ternary (vVec_pm_one t (p.val s) none)
-    | top i => exact pm_one_to_ternary (vVec_pm_one t (some (eInt d t (predM i) s)) none)
-    | bot _ => exact Or.inr (Or.inl rfl)
-    | cyc => exact pm_one_to_ternary (vVec_pm_one t (some (eInt d t (lastM d t) s)) none)
-  | some j =>
-    simp only [uFeat, rowInput]
-    refine realizeBit_sgn ?_
-    cases r with
-    | bdy p b =>
-      cases b
-      · exact vVec_pm_one t (p.val s) (some j)
-      · simp only [rowUTarget]
+      cases b with
+      | false => exact vVec_pm_one t (p.val s) (some j)
+      | true =>
+        dsimp only [rowRailTarget]
         split_ifs
         · exact neg_pm_one (vVec_pm_one t (p.val s) (some j))
         · exact vVec_pm_one t (p.val s) (some j)
-    | top i => exact vVec_pm_one t (some (eInt d t (predM i) s)) (some j)
+    | top i =>
+      exact vVec_pm_one t (some (eInt d t ((finRotate (M d t)).symm i) s)) (some j)
     | bot i => exact hVec_pm_one t (eInt d t i s) j
     | cyc => exact vVec_pm_one t (some (eInt d t (lastM d t) s)) (some j)
+
+private theorem railFeat_rowInput {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+    (r : RowB d t) (s : Fin d) :
+    railFeat blk (rowInput hd r) s = rowRailTarget hd blk r s := by
+  funext o
+  cases o with
+  | none =>
+    cases blk <;> exact realizeRail_avg (rowRailTarget_none_ternary hd _ r s)
+  | some j =>
+    cases blk <;> exact realizeBit_sgn (rowRailTarget_some_pm_one hd _ r s j)
 
 private theorem sBar_rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) :
     sBar (rowInput hd r) s = rowSTarget hd r s := by
@@ -889,52 +890,52 @@ private theorem prod_neg_at {d : ℕ} (s0 : Fin d) (f : Fin d → ℚ) :
 /-- Lift transformed coordinates `(yX, yU, γ)` back to raw feature weights via
 `L_{k+1}^{-\otimes d}`. -/
 private def LInvLift {d t : ℕ} (yX yU : Idx d t → ℚ) (γ : ℚ) : ColB d t → ℚ
-  | Sum.inl q => (kronDRect d (LInvMat t)).mulVec yX q
-  | Sum.inr (Sum.inl q) => (kronDRect d (LInvMat t)).mulVec yU q
+  | Sum.inl q => (kronD d (LInvMat t)).mulVec yX q
+  | Sum.inr (Sum.inl q) => (kronD d (LInvMat t)).mulVec yU q
   | Sum.inr (Sum.inr ()) => γ
 
 private theorem matA_mulVec_LInvLift_expand {d t : ℕ} (hd : 2 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (r : RowB d t) :
     (matA hd).mulVec (LInvLift yX yU γ) r =
-      (∑ q : Idx d t, (∏ s : Fin d, rowXTarget hd r s (q s)) *
-        (kronDRect d (LInvMat t)).mulVec yX q) +
-      (∑ q : Idx d t, (∏ s : Fin d, rowUTarget hd r s (q s)) *
-        (kronDRect d (LInvMat t)).mulVec yU q) +
+      (∑ q : Idx d t, (∏ s : Fin d, rowRailTarget hd .X r s (q s)) *
+        (kronD d (LInvMat t)).mulVec yX q) +
+      (∑ q : Idx d t, (∏ s : Fin d, rowRailTarget hd .U r s (q s)) *
+        (kronD d (LInvMat t)).mulVec yU q) +
       (∏ s : Fin d, rowSTarget hd r s) * γ := by
   simp only [Matrix.mulVec, dotProduct, matA, Fintype.sum_sum_type, Fintype.sum_unique,
-    PhiQ, xFeat_rowInput, uFeat_rowInput, sBar_rowInput, LInvLift, add_assoc]
+    PhiQ, railFeat_rowInput, sBar_rowInput, LInvLift, add_assoc]
 
 private theorem sum_vVec_mul_LInv {d t : ℕ} (p : Idx d t) (y : Idx d t → ℚ) :
     ∑ q : Idx d t, (∏ s : Fin d, vVec t (p s) (q s)) *
-        (kronDRect d (LInvMat t)).mulVec y q =
-      (kronDRect d (M1 t)).mulVec y p := by
+        (kronD d (LInvMat t)).mulVec y q =
+      (kronD d (M1 t)).mulVec y p := by
   have h1 :
       ∑ q : Idx d t, (∏ s : Fin d, vVec t (p s) (q s)) *
-          (kronDRect d (LInvMat t)).mulVec y q =
-        (kronDRect d (vVec t)).mulVec ((kronDRect d (LInvMat t)).mulVec y) p := rfl
-  rw [h1, Matrix.mulVec_mulVec, kronDRect_mul, vVec_mul_LInvMat]
+          (kronD d (LInvMat t)).mulVec y q =
+        (kronD d (vVec t)).mulVec ((kronD d (LInvMat t)).mulVec y) p := rfl
+  rw [h1, Matrix.mulVec_mulVec, Cslib.Tensor.piKronecker_mul, vVec_mul_LInvMat]
 
 private theorem matA_mulVec_bdy_false {d t : ℕ} (hd : 2 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (p : BdyIdx d t) :
     (matA hd).mulVec (LInvLift yX yU γ) (.bdy p false) =
-      (kronDRect d (M1 t)).mulVec yX p.val + (kronDRect d (M1 t)).mulVec yU p.val := by
+      (kronD d (M1 t)).mulVec yX p.val + (kronD d (M1 t)).mulVec yU p.val := by
   have hzero : (∏ _s : Fin d, (0 : ℚ)) = 0 :=
     Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) rfl
   rw [matA_mulVec_LInvLift_expand]
-  simp only [rowXTarget, rowUTarget, rowSTarget, sum_vVec_mul_LInv, hzero, zero_mul, add_zero]
+  simp only [rowRailTarget, rowSTarget, sum_vVec_mul_LInv, hzero, zero_mul, add_zero]
 
 private theorem matA_mulVec_bdy_true {d t : ℕ} (hd : 2 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (p : BdyIdx d t) :
     (matA hd).mulVec (LInvLift yX yU γ) (.bdy p true) =
-      (kronDRect d (M1 t)).mulVec yX p.val - (kronDRect d (M1 t)).mulVec yU p.val := by
+      (kronD d (M1 t)).mulVec yX p.val - (kronD d (M1 t)).mulVec yU p.val := by
   have hzero : (∏ _s : Fin d, (0 : ℚ)) = 0 :=
     Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) rfl
   rw [matA_mulVec_LInvLift_expand]
-  simp only [rowXTarget, rowUTarget, rowSTarget, hzero, zero_mul, add_zero]
+  simp only [rowRailTarget, rowSTarget, hzero, zero_mul, add_zero]
   have hU :
       ∑ q : Idx d t, (∏ s : Fin d, (if s = ⟨0, by omega⟩ then fun o => -vVec t (p.val s) o
-          else vVec t (p.val s)) (q s)) * (kronDRect d (LInvMat t)).mulVec yU q =
-        -(kronDRect d (M1 t)).mulVec yU p.val := by
+          else vVec t (p.val s)) (q s)) * (kronD d (LInvMat t)).mulVec yU q =
+        -(kronD d (M1 t)).mulVec yU p.val := by
     have hterm (q : Idx d t) :
         (∏ s : Fin d, (if s = ⟨0, by omega⟩ then fun o => -vVec t (p.val s) o
             else vVec t (p.val s)) (q s)) = -∏ s : Fin d, vVec t (p.val s) (q s) := by
@@ -948,27 +949,27 @@ private theorem matA_mulVec_top {d t : ℕ} (hd : 2 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (i : Fin (M d t)) :
     (matA hd).mulVec (LInvLift yX yU γ) (.top i) =
       ((2 : ℚ) ^ d)⁻¹ * (∑ j : Fin (M d t), HM d t i j * yX (intEmbed (eInt d t j))) +
-      (kronDRect d (M1 t)).mulVec yU (intEmbed (eInt d t (predM i))) := by
+      (kronD d (M1 t)).mulVec yU (intEmbed (eInt d t ((finRotate (M d t)).symm i))) := by
   have hzero : (∏ _s : Fin d, (0 : ℚ)) = 0 :=
     Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) rfl
   rw [matA_mulVec_LInvLift_expand]
-  simp only [rowXTarget, rowUTarget, rowSTarget, hzero, zero_mul, add_zero]
-  exact congrArg₂ (· + ·) (kronDRect_hVec_LInvMat_mulVec yX i)
-    (sum_vVec_mul_LInv (intEmbed (eInt d t (predM i))) yU)
+  simp only [rowRailTarget, rowSTarget, hzero, zero_mul, add_zero]
+  exact congrArg₂ (· + ·) (kronD_hVec_LInvMat_mulVec yX i)
+    (sum_vVec_mul_LInv (intEmbed (eInt d t ((finRotate (M d t)).symm i))) yU)
 
 private theorem matA_mulVec_bot {d t : ℕ} (hd : 2 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (i : Fin (M d t)) :
     (matA hd).mulVec (LInvLift yX yU γ) (.bot i) =
-      -(kronDRect d (M1 t)).mulVec yX (intEmbed (eInt d t i)) +
+      -(kronD d (M1 t)).mulVec yX (intEmbed (eInt d t i)) +
       ((2 : ℚ) ^ d)⁻¹ * (∑ j : Fin (M d t), HM d t i j * yU (intEmbed (eInt d t j))) -
       ((2 : ℚ) ^ d)⁻¹ * HM d t i (lastM d t) * γ := by
   rw [matA_mulVec_LInvLift_expand]
-  simp only [rowXTarget, rowUTarget, rowSTarget]
+  simp only [rowRailTarget, rowSTarget]
   have hX :
       ∑ q : Idx d t, (∏ s : Fin d, (if s = ⟨0, by omega⟩
           then fun o => -vVec t (some (eInt d t i s)) o
-          else vVec t (some (eInt d t i s))) (q s)) * (kronDRect d (LInvMat t)).mulVec yX q =
-        -(kronDRect d (M1 t)).mulVec yX (intEmbed (eInt d t i)) := by
+          else vVec t (some (eInt d t i s))) (q s)) * (kronD d (LInvMat t)).mulVec yX q =
+        -(kronD d (M1 t)).mulVec yX (intEmbed (eInt d t i)) := by
     have hterm (q : Idx d t) :
         (∏ s : Fin d, (if s = ⟨0, by omega⟩
             then fun o => -vVec t (some (eInt d t i s)) o
@@ -980,9 +981,9 @@ private theorem matA_mulVec_bot {d t : ℕ} (hd : 2 ≤ d)
     simp only [hterm, neg_mul, Finset.sum_neg_distrib, sum_vVec_mul_LInv]
   have hU :
       ∑ q : Idx d t, (∏ s : Fin d, hVec t (eInt d t i s) (q s)) *
-          (kronDRect d (LInvMat t)).mulVec yU q =
+          (kronD d (LInvMat t)).mulVec yU q =
         ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t), HM d t i j * yU (intEmbed (eInt d t j)) :=
-    kronDRect_hVec_LInvMat_mulVec yU i
+    kronD_hVec_LInvMat_mulVec yU i
   have hS :
       (∏ s : Fin d, if s = ⟨0, by omega⟩ then -(1 / 2 : ℚ) * HM d t i (lastM d t) else 1 / 2) =
         -((2 : ℚ) ^ d)⁻¹ * HM d t i (lastM d t) := by
@@ -1014,10 +1015,10 @@ private theorem matA_mulVec_bot {d t : ℕ} (hd : 2 ≤ d)
 private theorem matA_mulVec_cyc {d t : ℕ} (hd : 2 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) :
     (matA hd).mulVec (LInvLift yX yU γ) .cyc =
-      (kronDRect d (M1 t)).mulVec yX (fun _ => none) +
-      (kronDRect d (M1 t)).mulVec yU (intEmbed (eInt d t (lastM d t))) - γ := by
+      (kronD d (M1 t)).mulVec yX (fun _ => none) +
+      (kronD d (M1 t)).mulVec yU (intEmbed (eInt d t (lastM d t))) - γ := by
   rw [matA_mulVec_LInvLift_expand]
-  simp only [rowXTarget, rowUTarget, rowSTarget]
+  simp only [rowRailTarget, rowSTarget]
   have hX := sum_vVec_mul_LInv (fun _ : Fin d => (none : Option (Fin (2 ^ t)))) yX
   have hU := sum_vVec_mul_LInv (intEmbed (eInt d t (lastM d t))) yU
   dsimp only [intEmbed] at hU
@@ -1029,7 +1030,7 @@ private theorem matA_mulVec_cyc {d t : ℕ} (hd : 2 ≤ d)
 /-- Boundary `X` solver as a `ℚ`-linear map. -/
 private noncomputable def yXbLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (BdyIdx d t → ℚ) where
   toFun b q :=
-    ∑ p : BdyIdx d t, kronDRect d (M1Inv t) q.val p.val * ((b (.bdy p false) + b (.bdy p true)) / 2)
+    ∑ p : BdyIdx d t, kronD d (M1Inv t) q.val p.val * ((b (.bdy p false) + b (.bdy p true)) / 2)
   map_add' b₁ b₂ := by
     funext q
     simp only [Pi.add_apply, ← Finset.sum_add_distrib]
@@ -1042,7 +1043,7 @@ private noncomputable def yXbLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (B
 /-- Boundary `U` solver as a `ℚ`-linear map. -/
 private noncomputable def yUbLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (BdyIdx d t → ℚ) where
   toFun b q :=
-    ∑ p : BdyIdx d t, kronDRect d (M1Inv t) q.val p.val * ((b (.bdy p false) - b (.bdy p true)) / 2)
+    ∑ p : BdyIdx d t, kronD d (M1Inv t) q.val p.val * ((b (.bdy p false) - b (.bdy p true)) / 2)
   map_add' b₁ b₂ := by
     funext q
     simp only [Pi.add_apply, ← Finset.sum_add_distrib]
@@ -1054,7 +1055,8 @@ private noncomputable def yUbLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (B
 
 private noncomputable def tb1Lin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (Fin (M d t) → ℚ) where
   toFun b i := b (.top i) -
-    ∑ q : BdyIdx d t, kronDRect d (M1 t) (intEmbed (eInt d t (predM i))) q.val * yUbLin d t b q
+    ∑ q : BdyIdx d t,
+      kronD d (M1 t) (intEmbed (eInt d t ((finRotate (M d t)).symm i))) q.val * yUbLin d t b q
   map_add' b₁ b₂ := by
     funext i
     simp only [Pi.add_apply, map_add, mul_add, Finset.sum_add_distrib]
@@ -1068,7 +1070,7 @@ private noncomputable def tb1Lin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (F
 
 private noncomputable def tb2Lin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (Fin (M d t) → ℚ) where
   toFun b i := b (.bot i) -
-    -∑ q : BdyIdx d t, kronDRect d (M1 t) (intEmbed (eInt d t i)) q.val * yXbLin d t b q
+    -∑ q : BdyIdx d t, kronD d (M1 t) (intEmbed (eInt d t i)) q.val * yXbLin d t b q
   map_add' b₁ b₂ := by
     funext i
     simp only [Pi.add_apply, map_add, mul_add, Finset.sum_add_distrib]
@@ -1082,8 +1084,8 @@ private noncomputable def tb2Lin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (F
 
 private noncomputable def tb0Lin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] ℚ where
   toFun b := b .cyc -
-    ((∑ q : BdyIdx d t, kronDRect d (M1 t) (fun _ => none) q.val * yXbLin d t b q) +
-     (∑ q : BdyIdx d t, kronDRect d (M1 t) (intEmbed (eInt d t (lastM d t))) q.val *
+    ((∑ q : BdyIdx d t, kronD d (M1 t) (fun _ => none) q.val * yXbLin d t b q) +
+     (∑ q : BdyIdx d t, kronD d (M1 t) (intEmbed (eInt d t (lastM d t))) q.val *
        yUbLin d t b q))
   map_add' b₁ b₂ := by
     simp only [Pi.add_apply, map_add, mul_add, Finset.sum_add_distrib]
@@ -1127,7 +1129,7 @@ private noncomputable def yULin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (Id
   toFun b q :=
     match eIdx d t q with
     | Sum.inl p => yUbLin d t b p
-    | Sum.inr a => (2 : ℚ) ^ d * betaLin d t b (succM ((eInt d t).symm a))
+    | Sum.inr a => (2 : ℚ) ^ d * betaLin d t b (finRotate (M d t) ((eInt d t).symm a))
   map_add' b₁ b₂ := by
     funext q
     cases h : eIdx d t q <;> simp only [h, map_add, Pi.add_apply, mul_add]
@@ -1152,44 +1154,45 @@ private noncomputable def solveBLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ]
 
 private theorem kronD_M1_mulVec_bdy_inv {d t : ℕ} (f : BdyIdx d t → ℚ)
     (y : Idx d t → ℚ)
-    (hy : ∀ q : BdyIdx d t, y q.val = ∑ p : BdyIdx d t, kronDRect d (M1Inv t) q.val p.val * f p)
+    (hy : ∀ q : BdyIdx d t, y q.val = ∑ p : BdyIdx d t, kronD d (M1Inv t) q.val p.val * f p)
     (p0 : BdyIdx d t) :
-    (kronDRect d (M1 t)).mulVec y p0.val = f p0 := by
+    (kronD d (M1 t)).mulVec y p0.val = f p0 := by
   simp only [Matrix.mulVec, dotProduct]
   rw [sum_idx_eq_sum_bdy_add_sum_int]
-  have hint : ∑ a : IntIdx d t, kronDRect d (M1 t) p0.val (intEmbed a) * y (intEmbed a) = 0 :=
+  have hint : ∑ a : IntIdx d t, kronD d (M1 t) p0.val (intEmbed a) * y (intEmbed a) = 0 :=
     Finset.sum_eq_zero fun a _ => by rw [kronD_M1_bdy_int, zero_mul]
   rw [hint, add_zero]
   simp only [hy, Finset.mul_sum]
   rw [Finset.sum_comm]
   have hinner (p : BdyIdx d t) :
-      ∑ q : BdyIdx d t, kronDRect d (M1 t) p0.val q.val *
-          (kronDRect d (M1Inv t) q.val p.val * f p) =
+      ∑ q : BdyIdx d t, kronD d (M1 t) p0.val q.val *
+          (kronD d (M1Inv t) q.val p.val * f p) =
         if p0 = p then f p else 0 := by
     have hmul :
-        ∑ q : BdyIdx d t, kronDRect d (M1 t) p0.val q.val *
-            (kronDRect d (M1Inv t) q.val p.val * f p) =
-          (∑ q : BdyIdx d t, kronDRect d (M1 t) p0.val q.val *
-            kronDRect d (M1Inv t) q.val p.val) * f p := by
+        ∑ q : BdyIdx d t, kronD d (M1 t) p0.val q.val *
+            (kronD d (M1Inv t) q.val p.val * f p) =
+          (∑ q : BdyIdx d t, kronD d (M1 t) p0.val q.val *
+            kronD d (M1Inv t) q.val p.val) * f p := by
       rw [Finset.sum_mul]
       refine Finset.sum_congr rfl fun q _ => by ring
     rw [hmul]
     have hfull :
-        ∑ q : BdyIdx d t, kronDRect d (M1 t) p0.val q.val * kronDRect d (M1Inv t) q.val p.val =
-          (kronDRect d (M1 t) * kronDRect d (M1Inv t)) p0.val p.val := by
+        ∑ q : BdyIdx d t, kronD d (M1 t) p0.val q.val * kronD d (M1Inv t) q.val p.val =
+          (kronD d (M1 t) * kronD d (M1Inv t)) p0.val p.val := by
       rw [Matrix.mul_apply, sum_idx_eq_sum_bdy_add_sum_int]
       have h0 : ∑ a : IntIdx d t,
-          kronDRect d (M1 t) p0.val (intEmbed a) * kronDRect d (M1Inv t) (intEmbed a) p.val = 0 :=
+          kronD d (M1 t) p0.val (intEmbed a) * kronD d (M1Inv t) (intEmbed a) p.val = 0 :=
         Finset.sum_eq_zero fun a _ => by rw [kronD_M1_bdy_int, zero_mul]
       rw [h0, add_zero]
-    rw [hfull, kronDRect_mul, M1_mul_M1Inv, kronDRect_one, Matrix.one_apply]
+    rw [hfull, Cslib.Tensor.piKronecker_mul, M1_mul_M1Inv,
+      Cslib.Tensor.piKronecker_one, Matrix.one_apply]
     have heq : (p0.val = p.val) ↔ (p0 = p) := Subtype.ext_iff.symm
     simp only [heq, ite_mul, one_mul, zero_mul]
   simp only [hinner, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
 
 private theorem kronD_M1_mulVec_int_split {d t : ℕ} (y : Idx d t → ℚ) (a : IntIdx d t) :
-    (kronDRect d (M1 t)).mulVec y (intEmbed a) =
-      (∑ q : BdyIdx d t, kronDRect d (M1 t) (intEmbed a) q.val * y q.val) + y (intEmbed a) := by
+    (kronD d (M1 t)).mulVec y (intEmbed a) =
+      (∑ q : BdyIdx d t, kronD d (M1 t) (intEmbed a) q.val * y q.val) + y (intEmbed a) := by
   simp only [Matrix.mulVec, dotProduct]
   rw [sum_idx_eq_sum_bdy_add_sum_int]
   congr 1
@@ -1209,7 +1212,7 @@ private theorem yXLin_int {d t : ℕ} (b : RowB d t → ℚ) (j : Fin (M d t)) :
   simp only [yXLin, LinearMap.coe_mk, AddHom.coe_mk, eIdx_int, Equiv.symm_apply_apply]
 
 private theorem yULin_int {d t : ℕ} (b : RowB d t → ℚ) (j : Fin (M d t)) :
-    yULin d t b (intEmbed (eInt d t j)) = (2 : ℚ) ^ d * betaLin d t b (succM j) := by
+    yULin d t b (intEmbed (eInt d t j)) = (2 : ℚ) ^ d * betaLin d t b (finRotate (M d t) j) := by
   simp only [yULin, LinearMap.coe_mk, AddHom.coe_mk, eIdx_int, Equiv.symm_apply_apply]
 
 private theorem HM_mulVec_mulVec {d t : ℕ} (v : Fin (M d t) → ℚ) :
@@ -1234,11 +1237,11 @@ private theorem matA_mulVec_solveBLin_bot {d t : ℕ} (hd : 2 ≤ d) (b : RowB d
           HM d t i (lastM d t) * beta (zeroM d t) := by
     have h1 : ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t),
         HM d t i j * yULin d t b (intEmbed (eInt d t j)) =
-        ∑ j : Fin (M d t), HM d t i j * beta (succM j) := by
+        ∑ j : Fin (M d t), HM d t i j * beta (finRotate (M d t) j) := by
       simp only [yULin_int, beta]; rw [Finset.mul_sum]
       exact Finset.sum_congr rfl fun j _ => by field_simp
     rw [h1]
-    simp only [apply_succM_eq_upperShift, mul_add, Finset.sum_add_distrib, mul_ite, mul_zero,
+    simp only [apply_finRotate_eq_upperShift, mul_add, Finset.sum_add_distrib, mul_ite, mul_zero,
       Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Matrix.mulVec, dotProduct]
   have hHbeta : (HM d t).mulVec beta i +
       ρ * (HM d t).mulVec ((upperShiftMatrix ℚ (M d t)).mulVec beta) i =
@@ -1312,69 +1315,41 @@ private theorem matA_mulVec_solveBLin {d t : ℕ} (hd : 2 ≤ d) (b : RowB d t �
           Matrix.mulVecLin_apply, Matrix.mulVec_smul, HM_mulVec_mulVec, smul_smul,
           inv_mul_cancel₀ hM_ne, one_smul]
       rw [hvec]; simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    rw [hXsum, hHalpha, yULin_int, succM_predM]
+    rw [hXsum, hHalpha, yULin_int, (finRotate (M d t)).apply_symm_apply]
     simp only [yULin_bdy, tb1Lin, LinearMap.coe_mk, AddHom.coe_mk]; ring
   | bot i => exact matA_mulVec_solveBLin_bot hd b i
   | cyc =>
     rw [matA_mulVec_cyc hd]
     have hnone_bdy : ∃ s : Fin d, (fun _ : Fin d => (none : Option (Fin (2 ^ t)))) s = none :=
       ⟨⟨0, by omega⟩, rfl⟩
-    have hXcyc : (kronDRect d (M1 t)).mulVec (yXLin d t b) (fun _ => none) =
-        ∑ q : BdyIdx d t, kronDRect d (M1 t) (fun _ => none) q.val * yXbLin d t b q := by
+    have hXcyc : (kronD d (M1 t)).mulVec (yXLin d t b) (fun _ => none) =
+        ∑ q : BdyIdx d t, kronD d (M1 t) (fun _ => none) q.val * yXbLin d t b q := by
       simp only [Matrix.mulVec, dotProduct]; rw [sum_idx_eq_sum_bdy_add_sum_int]
       have h0 : ∑ a : IntIdx d t,
-          kronDRect d (M1 t) (fun _ => none) (intEmbed a) * yXLin d t b (intEmbed a) = 0 :=
+          kronD d (M1 t) (fun _ => none) (intEmbed a) * yXLin d t b (intEmbed a) = 0 :=
         Finset.sum_eq_zero fun a _ => by
           rw [kronD_M1_bdy_int ⟨fun _ => none, hnone_bdy⟩ a, zero_mul]
       rw [h0, add_zero]; exact Finset.sum_congr rfl fun q _ => by rw [yXLin_bdy]
     have hgamma_eq : gammaLin d t b = (2 : ℚ) ^ d * betaLin d t b (zeroM d t) - tb0Lin d t b := by
       simp only [gammaLin, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.comp_apply,
         LinearMap.proj_apply, smul_eq_mul]
-    rw [hXcyc, kronD_M1_mulVec_int_split, yULin_int, succM_lastM, hgamma_eq]
+    rw [hXcyc, kronD_M1_mulVec_int_split, yULin_int, finRotate_lastM, hgamma_eq]
     simp only [yULin_bdy, tb0Lin, LinearMap.coe_mk, AddHom.coe_mk]; ring
 
-/-- The inverse matrix `B = A^{-1}` constructed directly from `solveBLin`. -/
+/-- The inverse matrix `B = A^{-1}` via `LinearMap.toMatrix' (solveBLin d t)`. -/
 private noncomputable def matB (d t : ℕ) : Matrix (ColB d t) (RowB d t) ℚ :=
-  fun j r => solveBLin d t (Pi.single r (1 : ℚ)) j
-
-private theorem matB_mulVec {d t : ℕ} (b : RowB d t → ℚ) :
-    (matB d t).mulVec b = solveBLin d t b := by
-  have hb : b = ∑ r : RowB d t, b r • Pi.single r (1 : ℚ) := by
-    funext r
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, mul_ite, mul_one,
-      mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  conv_rhs => rw [hb, map_sum]
-  funext j
-  simp only [Matrix.mulVec, dotProduct, matB, Finset.sum_apply, map_smul, Pi.smul_apply,
-    smul_eq_mul, mul_comm]
+  LinearMap.toMatrix' (solveBLin d t)
 
 private theorem matB_mul_matA {d t : ℕ} (hd : 2 ≤ d) :
     matB d t * matA (t := t) hd = 1 := by
   have hAB : matA (t := t) hd * matB d t = 1 := by
+    rw [← Matrix.toMatrix'_mulVecLin (matA (t := t) hd * matB d t), Matrix.mulVecLin_mul]
     ext r₁ r₂
-    have h1 : (matA (t := t) hd * matB d t) r₁ r₂ =
-        (matA (t := t) hd).mulVec ((matB d t).mulVec (Pi.single r₂ (1 : ℚ))) r₁ := by
-      rw [Matrix.mulVec_mulVec]
-      simp only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    rw [h1, matB_mulVec, matA_mulVec_solveBLin, Pi.single_apply, Matrix.one_apply]
-  let e := eRowCol d t
-  let ASq : Matrix (RowB d t) (RowB d t) ℚ := fun r₁ r₂ => matA (t := t) hd r₁ (e r₂)
-  let BSq : Matrix (RowB d t) (RowB d t) ℚ := fun r₁ r₂ => matB d t (e r₁) r₂
-  have hsq : ASq * BSq = 1 := by
-    ext r₁ r₂
-    rw [Matrix.mul_apply]
-    dsimp only [ASq, BSq]
-    rw [e.sum_comp (fun j => matA (t := t) hd r₁ j * matB d t j r₂)]
-    exact congrFun (congrFun hAB r₁) r₂
-  have hsq' : BSq * ASq = 1 := _root_.mul_eq_one_comm.1 hsq
-  ext j₁ j₂
-  have h := congrFun (congrFun hsq' (e.symm j₁)) (e.symm j₂)
-  rw [Matrix.mul_apply, Matrix.one_apply] at h
-  dsimp only [BSq, ASq] at h
-  simp only [Equiv.apply_symm_apply] at h
-  rw [Matrix.mul_apply, Matrix.one_apply]
-  simpa only [Equiv.symm_apply_eq, Equiv.apply_symm_apply] using h
+    change (matA (t := t) hd).mulVecLin ((matB d t).mulVecLin (Pi.single r₂ (1 : ℚ))) r₁ =
+      (1 : Matrix (RowB d t) (RowB d t) ℚ) r₁ r₂
+    rw [Matrix.mulVecLin_apply, Matrix.mulVecLin_apply, matB, LinearMap.toMatrix'_mulVec,
+      matA_mulVec_solveBLin, Pi.single_apply, Matrix.one_apply]
+  exact (Matrix.mul_eq_one_comm_of_equiv (eRowCol d t)).mp hAB
 
 /-- Dual row vector `c = e_{targetCol}^T A^{-1}` extracting the un-doubled `targetCol` entry. -/
 private noncomputable def cVec (d t : ℕ) : RowB d t → ℚ :=
@@ -1403,66 +1378,66 @@ private theorem dual_extract_real {d t : ℕ} (hd : 2 ≤ d) (w : ColB d t → �
       Rat.cast_zero] using hR
   simp only [hent, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
 
+private theorem cVec_cyc_eq {d t : ℕ} :
+    cVec d t .cyc = (-((M d t : ℚ) / (4 : ℚ) ^ d)) ^ M d t / (2 : ℚ) ^ d := by
+  let eCyc : RowB d t → ℚ := Pi.single (RowB.cyc (d := d) (t := t)) (1 : ℚ)
+  have hyXb0 : yXbLin d t eCyc = 0 := by
+    funext q
+    simp only [yXbLin, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply, eCyc, Pi.single_apply,
+      reduceCtorEq, ↓reduceIte]
+    exact Finset.sum_eq_zero fun _ _ => by norm_num
+  have hyUb0 : yUbLin d t eCyc = 0 := by
+    funext q
+    simp only [yUbLin, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply, eCyc, Pi.single_apply,
+      reduceCtorEq, ↓reduceIte]
+    exact Finset.sum_eq_zero fun _ _ => by norm_num
+  have htb1 : tb1Lin d t eCyc = 0 := by
+    funext i
+    simp only [tb1Lin, LinearMap.coe_mk, AddHom.coe_mk, hyUb0, Pi.zero_apply, eCyc,
+      Pi.single_apply, reduceCtorEq, ↓reduceIte, mul_zero, Finset.sum_const_zero, sub_zero]
+  have htb2 : tb2Lin d t eCyc = 0 := by
+    funext i
+    simp only [tb2Lin, LinearMap.coe_mk, AddHom.coe_mk, hyXb0, Pi.zero_apply, eCyc,
+      Pi.single_apply, reduceCtorEq, ↓reduceIte, mul_zero, Finset.sum_const_zero, neg_zero,
+      sub_zero]
+  have htb0 : tb0Lin d t eCyc = 1 := by
+    simp only [tb0Lin, LinearMap.coe_mk, AddHom.coe_mk, hyXb0, hyUb0, Pi.zero_apply, eCyc,
+      Pi.single_apply, ↓reduceIte, mul_zero, Finset.sum_const_zero, add_zero, sub_zero]
+  have hrhs : rhsLin d t eCyc =
+      (-(((M d t : ℚ) / (4 : ℚ) ^ d) / (2 : ℚ) ^ d)) • Pi.single (lastM d t) (1 : ℚ) := by
+    simp only [rhsLin, LinearMap.sub_apply, LinearMap.add_apply, LinearMap.smul_apply,
+      LinearMap.comp_apply, LinearMap.smulRight_apply, Matrix.mulVecLin_apply, htb1, htb2, htb0,
+      Matrix.mulVec_zero, smul_zero, add_zero, zero_sub, smul_eq_mul, mul_one, neg_smul]
+  have hbeta0 :
+      betaLin d t eCyc (zeroM d t) =
+        (-((M d t : ℚ) / (4 : ℚ) ^ d)) ^ M d t / (2 : ℚ) ^ d := by
+    simp only [betaLin, LinearMap.comp_apply, Matrix.mulVecLin_apply, hrhs, Matrix.mulVec_smul,
+      Pi.smul_apply, smul_eq_mul]
+    have hbidiag :
+        (bidiagInv ℚ (M d t) ((M d t : ℚ) / (4 : ℚ) ^ d)).mulVec
+          (Pi.single (lastM d t) (1 : ℚ)) (zeroM d t) =
+        (-((M d t : ℚ) / (4 : ℚ) ^ d)) ^ (M d t - 1) := by
+      simp only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, bidiagInv, zeroM, lastM,
+        Nat.zero_le, Nat.sub_zero]
+    rw [hbidiag, show ∀ x : ℚ, x ^ M d t = x ^ (M d t - 1) * x from fun x => by
+      rw [← pow_succ, Nat.sub_add_cancel (M_pos d t)]]
+    ring
+  have h2_ne : (2 : ℚ) ^ d ≠ 0 := by positivity
+  rw [cVec, matB, LinearMap.toMatrix'_apply]
+  change (kronD d (LInvMat t)).mulVec (yULin d t eCyc) (intEmbed (eInt d t (lastM d t))) = _
+  rw [kronD_LInvMat_mulVec_int]
+  have hyU_last : yULin d t eCyc (intEmbed (eInt d t (lastM d t))) =
+      (2 : ℚ) ^ d * betaLin d t eCyc (zeroM d t) := by
+    simp only [yULin, LinearMap.coe_mk, AddHom.coe_mk, eIdx_int, Equiv.symm_apply_apply,
+      finRotate_lastM]
+  rw [hyU_last, ← mul_assoc, inv_mul_cancel₀ h2_ne, one_mul, hbeta0]
+
 /-- Exact magnitude of the cyclic-break entry `|c_{cyc}| = (k / 4)^(d * k^d) / 2^d`. -/
 private theorem abs_cVec_cyc {d t : ℕ} (ht : 3 ≤ t) :
     |(cVec d t .cyc : ℝ)| =
       (((2 ^ t / 4 : ℕ) : ℝ) ^ (d * (2 ^ t) ^ d)) / (2 : ℝ) ^ d := by
-  have hQ :
-      cVec d t .cyc = (-((M d t : ℚ) / (4 : ℚ) ^ d)) ^ M d t / (2 : ℚ) ^ d := by
-    let eCyc : RowB d t → ℚ := Pi.single (RowB.cyc (d := d) (t := t)) (1 : ℚ)
-    have hyXb0 : yXbLin d t eCyc = 0 := by
-      funext q
-      simp only [yXbLin, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply, eCyc, Pi.single_apply,
-        reduceCtorEq, ↓reduceIte]
-      exact Finset.sum_eq_zero fun _ _ => by norm_num
-    have hyUb0 : yUbLin d t eCyc = 0 := by
-      funext q
-      simp only [yUbLin, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply, eCyc, Pi.single_apply,
-        reduceCtorEq, ↓reduceIte]
-      exact Finset.sum_eq_zero fun _ _ => by norm_num
-    have htb1 : tb1Lin d t eCyc = 0 := by
-      funext i
-      simp only [tb1Lin, LinearMap.coe_mk, AddHom.coe_mk, hyUb0, Pi.zero_apply, eCyc,
-        Pi.single_apply, reduceCtorEq, ↓reduceIte, mul_zero, Finset.sum_const_zero, sub_zero]
-    have htb2 : tb2Lin d t eCyc = 0 := by
-      funext i
-      simp only [tb2Lin, LinearMap.coe_mk, AddHom.coe_mk, hyXb0, Pi.zero_apply, eCyc,
-        Pi.single_apply, reduceCtorEq, ↓reduceIte, mul_zero, Finset.sum_const_zero, neg_zero,
-        sub_zero]
-    have htb0 : tb0Lin d t eCyc = 1 := by
-      simp only [tb0Lin, LinearMap.coe_mk, AddHom.coe_mk, hyXb0, hyUb0, Pi.zero_apply, eCyc,
-        Pi.single_apply, ↓reduceIte, mul_zero, Finset.sum_const_zero, add_zero, sub_zero]
-    have hrhs : rhsLin d t eCyc =
-        (-(((M d t : ℚ) / (4 : ℚ) ^ d) / (2 : ℚ) ^ d)) • Pi.single (lastM d t) (1 : ℚ) := by
-      simp only [rhsLin, LinearMap.sub_apply, LinearMap.add_apply, LinearMap.smul_apply,
-        LinearMap.comp_apply, LinearMap.smulRight_apply, Matrix.mulVecLin_apply, htb1, htb2, htb0,
-        Matrix.mulVec_zero, smul_zero, add_zero, zero_sub, smul_eq_mul, mul_one, neg_smul]
-    have hbeta0 :
-        betaLin d t eCyc (zeroM d t) =
-          (-((M d t : ℚ) / (4 : ℚ) ^ d)) ^ M d t / (2 : ℚ) ^ d := by
-      simp only [betaLin, LinearMap.comp_apply, Matrix.mulVecLin_apply, hrhs, Matrix.mulVec_smul,
-        Pi.smul_apply, smul_eq_mul]
-      have hbidiag :
-          (bidiagInv ℚ (M d t) ((M d t : ℚ) / (4 : ℚ) ^ d)).mulVec
-            (Pi.single (lastM d t) (1 : ℚ)) (zeroM d t) =
-          (-((M d t : ℚ) / (4 : ℚ) ^ d)) ^ (M d t - 1) := by
-        simp only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-          Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, bidiagInv, zeroM, lastM,
-          Nat.zero_le, Nat.sub_zero]
-      rw [hbidiag]
-      have hpow (x : ℚ) : x ^ M d t = x ^ (M d t - 1) * x := by
-        rw [← pow_succ, Nat.sub_add_cancel (M_pos d t)]
-      rw [hpow]
-      ring
-    have h2_ne : (2 : ℚ) ^ d ≠ 0 := by positivity
-    change (kronDRect d (LInvMat t)).mulVec (yULin d t eCyc) (intEmbed (eInt d t (lastM d t))) = _
-    rw [kronD_LInvMat_mulVec_int]
-    have hyU_last : yULin d t eCyc (intEmbed (eInt d t (lastM d t))) =
-        (2 : ℚ) ^ d * betaLin d t eCyc (zeroM d t) := by
-      simp only [yULin, LinearMap.coe_mk, AddHom.coe_mk, eIdx_int, Equiv.symm_apply_apply,
-        succM_lastM]
-    rw [hyU_last, ← mul_assoc, inv_mul_cancel₀ h2_ne, one_mul, hbeta0]
-  rw [hQ]
+  rw [cVec_cyc_eq]
   have hdivR : (M d t : ℝ) / (4 : ℝ) ^ d = ((2 ^ t / 4 : ℕ) : ℝ) ^ d := by
     have h4dvd : 4 ∣ 2 ^ t := by
       have ht2 : t = (t - 2) + 2 := by omega
@@ -1556,34 +1531,37 @@ private theorem parityOn_epsS {d : ℕ} (hd : 2 ≤ d) (g : GSign d) :
   parityOn_tail_shift hd (chiSign g) (fun j => g (Sum.inr (Sum.inr j)))
 
 private theorem prod_sgnQ_eq_sgnQ_parity {α : Type*} [Fintype α] (f : α → Bool) :
-    (∏ a : α, sgnQ (f a)) = sgnQ (parityOn Finset.univ f) := by
-  have hS : ∀ S : Finset α, (∏ a ∈ S, sgnQ (f a)) = sgnQ (parityOn S f) := by
-    intro S
-    classical
-    induction S using Finset.induction_on with
-    | empty => simp only [Finset.prod_empty, parityOn_empty, sgnQ, Bool.false_eq_true, ↓reduceIte]
-    | insert a S ha ih =>
-      rw [Finset.prod_insert ha, parityOn_insert ha, sgnQ_xor, ih]
-  exact hS Finset.univ
+    (∏ a : α, sgnQ (f a)) = sgnQ (parityOn Finset.univ f) :=
+  Rat.cast_injective (α := ℝ) <| by
+    rw [Rat.cast_prod]
+    simp_rw [sgnQ_cast]
+    rw [← chi_eq_prod_signVal Finset.univ f, chi_eq_signVal_parityOn]
+
+private def railEps {d : ℕ} : RailBlock → GSign d → Fin d → Bool
+  | .X => epsX
+  | .U => epsU
+
+private theorem parityOn_railEps {d : ℕ} (hd : 2 ≤ d) (blk : RailBlock) (g : GSign d) :
+    parityOn Finset.univ (railEps blk g) = chiSign g := by
+  cases blk with
+  | X => rfl
+  | U => exact parityOn_epsU hd g
 
 private theorem PhiQ_actSign {d t : ℕ} (hd : 2 ≤ d) (g : GSign d)
     (Z : VarB d t → Bool) (j : ColB d t) :
     PhiQ (actSign g Z) j = sgnQ (chiSign g) * PhiQ Z j := by
   have havg (a b e : Bool) : (sgnQ (a ^^ e) + sgnQ (b ^^ e)) / 2 =
       sgnQ e * ((sgnQ a + sgnQ b) / 2) := by rw [sgnQ_xor, sgnQ_xor]; ring
+  have hrail (blk : RailBlock) (q : Idx d t) (s : Fin d) :
+      railFeat blk (actSign g Z) s (q s) = sgnQ (railEps blk g s) * railFeat blk Z s (q s) := by
+    cases q s with
+    | none => cases blk <;> exact havg _ _ _
+    | some _ => cases blk <;> exact (sgnQ_xor _ _).trans (mul_comm _ _)
   rcases j with q | (q | ⟨⟩)
-  · simp only [PhiQ]
-    have hx (s : Fin d) : xFeat (actSign g Z) s (q s) = sgnQ (epsX g s) * xFeat Z s (q s) := by
-      cases q s
-      · exact havg _ _ _
-      · exact (sgnQ_xor _ _).trans (mul_comm _ _)
-    simp only [hx, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity, chiSign]
-  · simp only [PhiQ]
-    have hu (s : Fin d) : uFeat (actSign g Z) s (q s) = sgnQ (epsU g s) * uFeat Z s (q s) := by
-      cases q s
-      · exact havg _ _ _
-      · exact (sgnQ_xor _ _).trans (mul_comm _ _)
-    simp only [hu, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity, parityOn_epsU hd]
+  · simp only [PhiQ, hrail .X q, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity,
+      parityOn_railEps hd .X]
+  · simp only [PhiQ, hrail .U q, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity,
+      parityOn_railEps hd .U]
   · have hs (s : Fin d) : sBar (actSign g Z) s = sgnQ (epsS g s) * sBar Z s := by
       simp only [sBar, actSign, Pi.add_apply, Bool.add_eq_xor, maskSign, sgnQ_xor]
       rw [mul_div_assoc', Finset.mul_sum]; congr 1
@@ -1635,159 +1613,176 @@ private theorem avg_sgnQ_xor (f : Bool → Bool) (b : Bool) :
   cases b <;> simp only [Bool.xor_false, Bool.xor_true, Bool.not_false, Bool.not_true]
   ring
 
+private def railSwapProj {d : ℕ} : RailBlock → GSwap d → Fin d → Bool
+  | .X, σ => σ.xRail
+  | .U, σ => σ.uRail
+
 private theorem PhiQ_actSwap {d t : ℕ} (σ : GSwap d) (Z : VarB d t → Bool) (j : ColB d t) :
     PhiQ (actSwap σ Z) j = PhiQ Z j := by
-  have hx (s : Fin d) (o : Option (Fin (2 ^ t))) :
-      xFeat (actSwap σ Z) s o = xFeat Z s o := by
+  have hrail (blk : RailBlock) (s : Fin d) (o : Option (Fin (2 ^ t))) :
+      railFeat blk (actSwap σ Z) s o = railFeat blk Z s o := by
     cases o with
-    | none => exact avg_sgnQ_xor (fun r => Z (.x0 s r)) (σ.xRail s)
-    | some _ => rfl
-  have hu (s : Fin d) (o : Option (Fin (2 ^ t))) :
-      uFeat (actSwap σ Z) s o = uFeat Z s o := by
-    cases o with
-    | none => exact avg_sgnQ_xor (fun r => Z (.u0 s r)) (σ.uRail s)
-    | some _ => rfl
+    | none =>
+      cases blk <;> dsimp only [railFeat, railVar0, actSwap, permSwap] <;>
+        exact avg_sgnQ_xor (fun b => Z _) _
+    | some _ => cases blk <;> rfl
   have hs (s : Fin d) : sBar (actSwap σ Z) s = sBar Z s := by
     simp only [sBar, actSwap, permSwap]
     congr 1
     exact Fintype.sum_equiv (Equiv.addRight (σ.sShift s)) _ _ fun _ => rfl
   rcases j with q | (q | ⟨⟩)
-  · simp only [PhiQ, hx]
-  · simp only [PhiQ, hu]
+  · simp only [PhiQ, hrail .X]
+  · simp only [PhiQ, hrail .U]
   · simp only [PhiQ, hs]
 
-/-! ### Exact `𝔽₂`-linear character analysis of `G_sign` -/
+/-! ### `𝔽₂`-linear character analysis of `G_sign` via `projectSet blockSlot` -/
 
-private def varCoeff {d t : ℕ} (v : VarB d t) (idx : GSignIdx d) : Bool :=
-  match v with
-  | .x0 s _ | .xInt s _ => decide (idx = Sum.inl s)
-  | .u0 s _ | .uInt s _ =>
-    if h : s.val = 0 then
-      match idx with
-      | Sum.inl _ => true
-      | Sum.inr (Sum.inl _) => true
-      | Sum.inr (Sum.inr _) => false
-    else
-      decide (idx = Sum.inr (Sum.inl ⟨s.val - 1, by omega⟩))
-  | .sBit s _ =>
-    if h : s.val = 0 then
-      match idx with
-      | Sum.inl _ => true
-      | Sum.inr (Sum.inl _) => false
-      | Sum.inr (Sum.inr _) => true
-    else
-      decide (idx = Sum.inr (Sum.inr ⟨s.val - 1, by omega⟩))
+private def gBlock {d : ℕ} (g : GSign d) : SlotBlock × Fin d → Bool
+  | (.X, s) => epsX g s
+  | (.U, s) => epsU g s
+  | (.S, s) => epsS g s
 
-private theorem sum_decide_eq_mul_bool {α : Type*} [Fintype α] [DecidableEq α]
-    (k : α) (g : α → Bool) :
-    ∑ i : α, decide (i = k) * g i = g k := by
-  have h (i : α) : decide (i = k) * g i = if i = k then g i else 0 := by
-    by_cases hi : i = k <;>
-      simp only [hi, decide_true, decide_false, Bool.mul_eq_and, Bool.true_and, Bool.false_and,
-        ↓reduceIte, Bool.zero_eq_false]
-  simp only [h, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+private def slotHas {d : ℕ} (P : Finset (SlotBlock × Fin d)) (blk : SlotBlock) (s : Fin d) :
+    Bool :=
+  decide ((blk, s) ∈ P)
 
-private theorem maskSign_eq_sum_varCoeff {d t : ℕ} (g : GSign d) (v : VarB d t) :
-    maskSign g v = ∑ idx : GSignIdx d, varCoeff v idx * g idx := by
-  cases v with
-  | x0 s _ | xInt s _ =>
-    exact (sum_decide_eq_mul_bool (Sum.inl s) g).symm
-  | u0 s _ | uInt s _ =>
-    by_cases h : s.val = 0
-    · simp only [maskSign, epsU, varCoeff, h, ↓reduceDIte, chiSign, parityOn_eq_sum, epsX,
-        Fintype.sum_sum_type, Bool.mul_eq_and, Bool.true_and, Bool.false_and]
-      simp only [← Bool.zero_eq_false, Finset.sum_const_zero, add_zero, Bool.add_eq_xor]
-    · simp only [maskSign, epsU, varCoeff, h, ↓reduceDIte]
-      exact (sum_decide_eq_mul_bool (Sum.inr (Sum.inl ⟨s.val - 1, by omega⟩)) g).symm
-  | sBit s _ =>
-    by_cases h : s.val = 0
-    · simp only [maskSign, epsS, varCoeff, h, ↓reduceDIte, chiSign, parityOn_eq_sum, epsX,
-        Fintype.sum_sum_type, Bool.mul_eq_and, Bool.true_and, Bool.false_and]
-      simp only [← Bool.zero_eq_false, Finset.sum_const_zero, zero_add, Bool.add_eq_xor]
-    · simp only [maskSign, epsS, varCoeff, h, ↓reduceDIte]
-      exact (sum_decide_eq_mul_bool (Sum.inr (Sum.inr ⟨s.val - 1, by omega⟩)) g).symm
+private def slotSignCoeff {d : ℕ} (P : Finset (SlotBlock × Fin d)) : GSignIdx d → Bool
+  | .inl s =>
+    true ^^ slotHas P .X s ^^
+      (if h : 0 < d then slotHas P .U ⟨0, h⟩ ^^ slotHas P .S ⟨0, h⟩ else false)
+  | .inr (.inl j) =>
+    slotHas P .U ⟨0, by have := j.isLt; omega⟩ ^^
+      slotHas P .U ⟨j.val + 1, by have := j.isLt; omega⟩
+  | .inr (.inr j) =>
+    slotHas P .S ⟨0, by have := j.isLt; omega⟩ ^^
+      slotHas P .S ⟨j.val + 1, by have := j.isLt; omega⟩
 
-private def chiCoeff {d : ℕ} : GSignIdx d → Bool
-  | Sum.inl _ => true
-  | Sum.inr _ => false
+open Classical in
+private noncomputable def signSupport {d t : ℕ} (T : Finset (VarB d t)) : Finset (GSignIdx d) :=
+  Finset.univ.filter fun idx => slotSignCoeff (projectSet blockSlot T) idx = true
 
-private def signSupport {d t : ℕ} (T : Finset (VarB d t)) : Finset (GSignIdx d) :=
-  Finset.univ.filter fun idx => (chiCoeff idx + ∑ v ∈ T, varCoeff v idx) = true
+private theorem sum_tail_shift_bool {d : ℕ} (c : Fin d → Bool) (top : Bool)
+    (tail : Fin (d - 1) → Bool) :
+    ∑ s : Fin d, c s *
+        (if h : s.val = 0 then top ^^ ∑ j : Fin (d - 1), tail j
+         else tail ⟨s.val - 1, by have := s.isLt; omega⟩) =
+      (if h : 0 < d then c ⟨0, h⟩ * top else false) +
+        ∑ j : Fin (d - 1),
+          (c ⟨0, by have := j.isLt; omega⟩ + c ⟨j.val + 1, by have := j.isLt; omega⟩) * tail j := by
+  by_cases hd : 0 < d
+  · by_cases hd1 : 1 < d
+    · let s0 : Fin d := ⟨0, hd⟩
+      rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ s0)]
+      have h0 :
+          c s0 * (if h : s0.val = 0 then top ^^ ∑ j : Fin (d - 1), tail j
+            else tail ⟨s0.val - 1, by have := s0.isLt; omega⟩) =
+            c s0 * top + ∑ j : Fin (d - 1), c s0 * tail j := by
+        simp only [s0, ↓reduceDIte, Bool.add_eq_xor]
+        rw [← Bool.add_eq_xor, mul_add, Finset.mul_sum, Bool.add_eq_xor]
+      have hrest :
+          ∑ s ∈ Finset.univ.erase s0, c s *
+              (if h : s.val = 0 then top ^^ ∑ j : Fin (d - 1), tail j
+               else tail ⟨s.val - 1, by have := s.isLt; omega⟩) =
+            ∑ j : Fin (d - 1), c ⟨j.val + 1, by have := j.isLt; omega⟩ * tail j := by
+        refine Finset.sum_nbij (fun s => (⟨s.val - 1, by have := s.isLt; omega⟩ : Fin (d - 1)))
+          ?_ ?_ ?_ ?_
+        · intro _ _; exact Finset.mem_univ _
+        · intro s₁ hs₁ s₂ hs₂ h
+          have h1 : s₁.val ≠ 0 := fun hv => (Finset.mem_erase.1 hs₁).1 (Fin.ext hv)
+          have h2 : s₂.val ≠ 0 := fun hv => (Finset.mem_erase.1 hs₂).1 (Fin.ext hv)
+          have hv := congrArg Fin.val h
+          simp only at hv
+          exact Fin.ext (by omega)
+        · intro j _
+          refine ⟨⟨j.val + 1, by have := j.isLt; omega⟩, Finset.mem_erase.2 ⟨fun heq => by
+            have hv := congrArg Fin.val heq; simp only [s0] at hv; omega, Finset.mem_univ _⟩, ?_⟩
+          ext; simp only [Nat.add_sub_cancel]
+        · intro s hs
+          have hne : s.val ≠ 0 := fun hv => (Finset.mem_erase.1 hs).1 (Fin.ext hv)
+          have hs_eq : (⟨s.val - 1 + 1, by have := s.isLt; omega⟩ : Fin d) = s :=
+            Fin.ext (by simp; omega)
+          simp only [hne, ↓reduceDIte, hs_eq]
+      rw [h0, hrest, dite_eq_left hd, add_assoc, ← Finset.sum_add_distrib]
+      exact congrArg _ (Finset.sum_congr rfl fun j _ => (add_mul _ _ _).symm)
+    · have hd_eq : d = 1 := by omega
+      subst hd_eq
+      have hemp2 : IsEmpty (Fin (1 - 1)) := ⟨fun j => by have := j.isLt; omega⟩
+      simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, Fin.val_zero,
+        ↓reduceDIte, Fintype.sum_empty, Fin.isValue, Order.lt_one_iff, Fin.zero_eta, add_zero]
+      cases c 0 <;> cases top <;> decide
+  · have hemp : IsEmpty (Fin d) := ⟨fun s => hd s.pos⟩
+    have hemp2 : IsEmpty (Fin (d - 1)) := ⟨fun j => hd (by have := j.isLt; omega)⟩
+    simp [hd, Finset.univ_eq_empty]; rfl
 
 private theorem expect_signVal_chiSign_mul_chi {d t : ℕ} (T : Finset (VarB d t)) :
     𝔼 g : GSign d, signVal (chiSign g) * chi ℝ T (maskSign g) =
       if signSupport T = ∅ then 1 else 0 := by
+  classical
+  have hsum3 : ∀ F : SlotBlock → Bool, (∑ x : SlotBlock, F x) = F .X + F .U + F .S := fun F => by
+    rw [← (slotBlockEquivFin3.symm).sum_comp, Fin.sum_univ_three]
+    rfl
   have hchar (g : GSign d) :
       signVal (chiSign g) * chi ℝ T (maskSign g) = chi ℝ (signSupport T) g := by
+    rw [show maskSign g = gBlock g ∘ blockSlot from funext fun v => by cases v <;> rfl,
+      chi_comp_eq_chi_projectSet]
     rw [chi_eq_signVal_parityOn, chi_eq_signVal_parityOn, ← signVal_xor]
     congr 1
     rw [← Bool.add_eq_xor, parityOn_eq_sum, parityOn_eq_sum]
-    have hchi : chiSign g = ∑ idx : GSignIdx d, chiCoeff idx * g idx := by
-      simp only [chiSign, parityOn_eq_sum, epsX, Fintype.sum_sum_type, chiCoeff, Bool.mul_eq_and,
-        Bool.true_and, Bool.false_and]
-      simp only [← Bool.zero_eq_false, Finset.sum_const_zero, add_zero]
-    rw [hchi]
-    simp only [maskSign_eq_sum_varCoeff]
-    rw [Finset.sum_comm, ← Finset.sum_add_distrib]
-    have hcoeff :
-        ∑ idx : GSignIdx d, (chiCoeff idx * g idx + ∑ v ∈ T, varCoeff v idx * g idx) =
-          ∑ idx : GSignIdx d, (chiCoeff idx + ∑ v ∈ T, varCoeff v idx) * g idx := by
-      refine Finset.sum_congr rfl fun idx _ => by rw [← Finset.sum_mul, add_mul]
-    rw [hcoeff, signSupport, Finset.sum_filter]
+    set P := projectSet blockSlot T
+    have hP : ∑ k ∈ P, gBlock g k =
+        (∑ s : Fin d, slotHas P .X s * g (.inl s)) +
+        (∑ s : Fin d, slotHas P .U s * epsU g s) +
+        (∑ s : Fin d, slotHas P .S s * epsS g s) := by
+      have hfilt : ∑ k ∈ P, gBlock g k =
+          ∑ k : SlotBlock × Fin d, decide (k ∈ P) * gBlock g k := by
+        rw [show (∑ k : SlotBlock × Fin d, decide (k ∈ P) * gBlock g k) =
+            ∑ k : SlotBlock × Fin d, if k ∈ P then gBlock g k else 0 from
+          Finset.sum_congr rfl fun k _ => by
+            by_cases hk : k ∈ P <;> simp [hk] <;> cases gBlock g k <;> rfl]
+        rw [← Finset.sum_filter]
+        exact Finset.sum_congr (by ext k; simp) fun _ _ => rfl
+      rw [hfilt, Fintype.sum_prod_type, hsum3]
+      simp only [slotHas, gBlock, epsX]
+    have hU := sum_tail_shift_bool (slotHas P .U) (chiSign g) (fun j => g (.inr (.inl j)))
+    have hS := sum_tail_shift_bool (slotHas P .S) (chiSign g) (fun j => g (.inr (.inr j)))
+    simp only [epsU, epsS, parityOn_eq_sum] at hP hU hS
+    rw [hP, hU, hS]
+    have hchi : chiSign g = ∑ s : Fin d, g (.inl s) := by simp [chiSign, parityOn_eq_sum, epsX]
+    have hlhs :
+        chiSign g + ((∑ s : Fin d, slotHas P .X s * g (.inl s)) +
+          ((if h : 0 < d then slotHas P .U ⟨0, h⟩ * chiSign g else false) +
+            ∑ j : Fin (d - 1),
+              (slotHas P .U ⟨0, by have := j.isLt; omega⟩ +
+                slotHas P .U ⟨j.val + 1, by have := j.isLt; omega⟩) * g (.inr (.inl j))) +
+          ((if h : 0 < d then slotHas P .S ⟨0, h⟩ * chiSign g else false) +
+            ∑ j : Fin (d - 1),
+              (slotHas P .S ⟨0, by have := j.isLt; omega⟩ +
+                slotHas P .S ⟨j.val + 1, by have := j.isLt; omega⟩) * g (.inr (.inr j)))) =
+        ∑ idx : GSignIdx d, slotSignCoeff P idx * g idx := by
+      simp only [Fintype.sum_sum_type, slotSignCoeff]
+      have hinl :
+          (chiSign g + ∑ s : Fin d, slotHas P .X s * g (.inl s) +
+            (if h : 0 < d then slotHas P .U ⟨0, h⟩ * chiSign g else false) +
+            (if h : 0 < d then slotHas P .S ⟨0, h⟩ * chiSign g else false)) =
+            ∑ s : Fin d, (true ^^ slotHas P .X s ^^
+              (if h : 0 < d then slotHas P .U ⟨0, h⟩ ^^ slotHas P .S ⟨0, h⟩ else false)) *
+                g (.inl s) := by
+        rw [hchi]
+        by_cases hd : 0 < d
+        · simp only [hd, ↓reduceDIte, ← Finset.sum_add_distrib, Finset.mul_sum]
+          refine Finset.sum_congr rfl fun s _ => ?_
+          cases slotHas P .X s <;> cases slotHas P .U ⟨0, hd⟩ <;> cases slotHas P .S ⟨0, hd⟩ <;>
+            cases g (.inl s) <;> decide
+        · have hemp : IsEmpty (Fin d) := ⟨fun s => hd s.pos⟩
+          simp [hd]; rfl
+      rw [← hinl]
+      simp only [← Bool.add_eq_xor]
+      abel
+    rw [hlhs]
+    conv_rhs => rw [signSupport, Finset.sum_filter]
     refine Finset.sum_congr rfl fun idx _ => ?_
-    cases chiCoeff idx + ∑ v ∈ T, varCoeff v idx <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.mul_eq_and, Bool.false_and, Bool.true_and,
-        Bool.zero_eq_false]
+    cases slotSignCoeff P idx <;> cases g idx <;> simp <;> rfl
   simp only [hchar, expect_chi]
-
-private def inSlotX {d t : ℕ} (s : Fin d) : VarB d t → Bool
-  | .x0 s' _ => decide (s' = s)
-  | .xInt s' _ => decide (s' = s)
-  | _ => false
-
-private def inSlotU {d t : ℕ} (s : Fin d) : VarB d t → Bool
-  | .u0 s' _ => decide (s' = s)
-  | .uInt s' _ => decide (s' = s)
-  | _ => false
-
-private def inSlotS {d t : ℕ} (s : Fin d) : VarB d t → Bool
-  | .sBit s' _ => decide (s' = s)
-  | _ => false
-
-private theorem sum_bool_eq_true_iff_odd_filter {α : Type*} (T : Finset α) (P : α → Bool) :
-    (∑ v ∈ T, P v) = true ↔ #(T.filter fun v => P v = true) % 2 = 1 := by
-  have hpar : (∑ v ∈ T, P v) = parityOn T P := (parityOn_eq_sum T P).symm
-  rw [hpar, parityOn, decide_eq_true_eq]
-
-private theorem card_eq_sum_slots {d t : ℕ} (T : Finset (VarB d t)) :
-    #T =
-      (∑ s : Fin d, #(T.filter fun v => inSlotX s v = true)) +
-      (∑ s : Fin d, #(T.filter fun v => inSlotU s v = true)) +
-      (∑ s : Fin d, #(T.filter fun v => inSlotS s v = true)) := by
-  let slotOf : VarB d t → Fin d ⊕ Fin d ⊕ Fin d
-    | .x0 s _ | .xInt s _ => Sum.inl s
-    | .u0 s _ | .uInt s _ => Sum.inr (Sum.inl s)
-    | .sBit s _ => Sum.inr (Sum.inr s)
-  have hfib : #T = ∑ k : Fin d ⊕ Fin d ⊕ Fin d, #(T.filter fun v => slotOf v = k) := by
-    symm
-    exact (Finset.sum_card_fiberwise_eq_card_filter (s := T) (t := Finset.univ) (g := slotOf)).trans
-      (by simp only [Finset.mem_univ, Finset.filter_true])
-  rw [hfib]
-  simp only [Fintype.sum_sum_type, ← add_assoc]
-  congr 1
-  · congr 1
-    · refine Finset.sum_congr rfl fun s _ =>
-        congrArg Finset.card (Finset.filter_congr fun v _ => ?_)
-      cases v <;> simp only [slotOf, inSlotX, decide_eq_true_eq, Sum.inl.injEq, reduceCtorEq,
-        Bool.false_eq_true]
-    · refine Finset.sum_congr rfl fun s _ =>
-        congrArg Finset.card (Finset.filter_congr fun v _ => ?_)
-      cases v <;> simp only [slotOf, inSlotU, decide_eq_true_eq, Sum.inr.injEq, Sum.inl.injEq,
-        reduceCtorEq, Bool.false_eq_true]
-  · refine Finset.sum_congr rfl fun s _ =>
-      congrArg Finset.card (Finset.filter_congr fun v _ => ?_)
-    cases v <;> simp only [slotOf, inSlotS, decide_eq_true_eq, Sum.inr.injEq, reduceCtorEq,
-      Bool.false_eq_true]
 
 /-- Helper for extracting `∀ s, c s = 1` when `∀ s, 1 ≤ c s` and `∑ s, c s ≤ d`. -/
 private theorem eq_one_of_one_le_sum_le {d : ℕ} (c : Fin d → ℕ)
@@ -1802,171 +1797,93 @@ private theorem eq_one_of_one_le_sum_le {d : ℕ} (c : Fin d → ℕ)
             simp only [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ s),
               Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
         _ ≤ _ := Finset.sum_le_sum fun s' _ => hge s'
-    have hd1 : 1 ≤ d := Nat.pos_of_ne_zero fun h0 => by subst h0; exact Fin.elim0 s
+    have hd1 : 1 ≤ d := Fin.pos s
     omega
   omega
-
-private theorem dite_val_zero_eq_decide {d : ℕ} (hd : 2 ≤ d) (s' : Fin d) :
-    (if _ : s'.val = 0 then true else false) = decide (s' = ⟨0, by omega⟩) := by
-  by_cases h : s'.val = 0
-  · simp only [h, ↓reduceDIte]; exact (decide_eq_true (Fin.ext h)).symm
-  · simp only [h, ↓reduceDIte]; exact (decide_eq_false fun heq => h (congrArg Fin.val heq)).symm
-
-private theorem fin_slot_tail_eq {d : ℕ} (hd : 2 ≤ d) (s' : Fin d) (j : Fin (d - 1)) :
-    (if _ : s'.val = 0 then (true : Bool) else decide (j = ⟨s'.val - 1, by omega⟩)) =
-      decide (s' = ⟨0, by omega⟩) + decide (s' = ⟨j.val + 1, by omega⟩) := by
-  have hjlt := j.isLt
-  have hslt := s'.isLt
-  by_cases h : s'.val = 0
-  · have h2 : s' ≠ ⟨j.val + 1, by omega⟩ := fun heq => by
-      have hv := congrArg Fin.val heq; simp only at hv; omega
-    simp only [h, ↓reduceDIte, h2, decide_false, Bool.add_eq_xor, Bool.xor_false]
-    exact (decide_eq_true (Fin.ext h)).symm
-  · have h1 : s' ≠ ⟨0, by omega⟩ := fun heq => h (congrArg Fin.val heq)
-    simp only [h, ↓reduceDIte, h1, decide_false, Bool.add_eq_xor, Bool.false_xor]
-    exact decide_eq_decide.2 (by simp only [Fin.ext_iff]; omega)
-
-private theorem varCoeff_inl {d t : ℕ} (hd : 2 ≤ d) (s : Fin d) (v : VarB d t) :
-    varCoeff v (Sum.inl s) =
-      inSlotX s v + inSlotU ⟨0, by omega⟩ v + inSlotS ⟨0, by omega⟩ v := by
-  cases v with
-  | x0 s' _ | xInt s' _ =>
-    simp only [varCoeff, inSlotX, inSlotU, inSlotS, Sum.inl.injEq, Bool.add_eq_xor, Bool.xor_false]
-    exact decide_eq_decide.2 eq_comm
-  | u0 s' _ | uInt s' _ =>
-    simp only [varCoeff, inSlotX, inSlotU, inSlotS, reduceCtorEq, decide_false, Bool.add_eq_xor,
-      Bool.false_xor, Bool.xor_false]
-    exact dite_val_zero_eq_decide hd s'
-  | sBit s' _ =>
-    simp only [varCoeff, inSlotX, inSlotU, inSlotS, reduceCtorEq, decide_false, Bool.add_eq_xor,
-      Bool.false_xor]
-    exact dite_val_zero_eq_decide hd s'
-
-private theorem varCoeff_inr_inl {d t : ℕ} (hd : 2 ≤ d) (j : Fin (d - 1)) (v : VarB d t) :
-    varCoeff v (Sum.inr (Sum.inl j)) =
-      inSlotU ⟨0, by omega⟩ v + inSlotU ⟨j.val + 1, by omega⟩ v := by
-  cases v with
-  | x0 _ _ | xInt _ _ =>
-    simp only [varCoeff, inSlotU, reduceCtorEq, decide_false, Bool.add_eq_xor, Bool.xor_false]
-  | u0 s' _ | uInt s' _ =>
-    simp only [varCoeff, inSlotU, Sum.inr.injEq, Sum.inl.injEq]
-    exact fin_slot_tail_eq hd s' j
-  | sBit s' _ =>
-    simp only [varCoeff, inSlotU, Sum.inr.injEq, reduceCtorEq, decide_false, Bool.add_eq_xor,
-      Bool.xor_false]
-    split_ifs <;> rfl
-
-private theorem varCoeff_inr_inr {d t : ℕ} (hd : 2 ≤ d) (j : Fin (d - 1)) (v : VarB d t) :
-    varCoeff v (Sum.inr (Sum.inr j)) =
-      inSlotS ⟨0, by omega⟩ v + inSlotS ⟨j.val + 1, by omega⟩ v := by
-  cases v with
-  | x0 _ _ | xInt _ _ =>
-    simp only [varCoeff, inSlotS, reduceCtorEq, decide_false, Bool.add_eq_xor, Bool.xor_false]
-  | u0 s' _ | uInt s' _ =>
-    simp only [varCoeff, inSlotS, Sum.inr.injEq, reduceCtorEq, decide_false, Bool.add_eq_xor,
-      Bool.xor_false]
-    split_ifs <;> rfl
-  | sBit s' _ =>
-    simp only [varCoeff, inSlotS, Sum.inr.injEq]
-    exact fin_slot_tail_eq hd s' j
 
 /-- Classification of degree-`≤ d` monomials surviving `G_sign`: they pick exactly one variable
 from each of the `d` slots within a single block (`X`, `U`, or `S`). -/
 private theorem classify_surviving_sign {d t : ℕ} (hd : 2 ≤ d)
     {T : Finset (VarB d t)} (hcard : #T ≤ d) (hsupp : signSupport T = ∅) :
-    ((∀ s : Fin d, #(T.filter fun v => inSlotX s v = true) = 1) ∧
-     (∀ s : Fin d, #(T.filter fun v => inSlotU s v = true) = 0) ∧
-     (∀ s : Fin d, #(T.filter fun v => inSlotS s v = true) = 0)) ∨
-    ((∀ s : Fin d, #(T.filter fun v => inSlotX s v = true) = 0) ∧
-     (∀ s : Fin d, #(T.filter fun v => inSlotU s v = true) = 1) ∧
-     (∀ s : Fin d, #(T.filter fun v => inSlotS s v = true) = 0)) ∨
-    ((∀ s : Fin d, #(T.filter fun v => inSlotX s v = true) = 0) ∧
-     (∀ s : Fin d, #(T.filter fun v => inSlotU s v = true) = 0) ∧
-     (∀ s : Fin d, #(T.filter fun v => inSlotS s v = true) = 1)) := by
+    ∃ blk : SlotBlock,
+      (∀ s : Fin d, #(T.filter fun v => blockSlot v = (blk, s)) = 1) ∧
+      (∀ blk' : SlotBlock, blk' ≠ blk →
+        ∀ s : Fin d, #(T.filter fun v => blockSlot v = (blk', s)) = 0) := by
+  classical
+  set P := projectSet blockSlot T
   let s0 : Fin d := ⟨0, by omega⟩
-  have hzero (idx : GSignIdx d) : (chiCoeff idx + ∑ v ∈ T, varCoeff v idx) = false := by
-    have hnot : idx ∉ signSupport T := by rw [hsupp]; exact Finset.notMem_empty idx
-    simp only [signSupport, Finset.mem_filter, Finset.mem_univ, true_and] at hnot
-    exact Bool.eq_false_iff.2 hnot
-  let pX (s : Fin d) : Bool := ∑ v ∈ T, inSlotX s v
-  let pU (s : Fin d) : Bool := ∑ v ∈ T, inSlotU s v
-  let pS (s : Fin d) : Bool := ∑ v ∈ T, inSlotS s v
-  have hp_const (p : Fin d → Bool)
-      (hstep : ∀ k : Fin (d - 1), (p s0 ^^ p ⟨k.val + 1, by omega⟩) = false) (s : Fin d) :
-      p s = p s0 := by
-    by_cases h : s.val = 0
-    · rw [show s = s0 from Fin.ext h]
-    · have hxor := hstep ⟨s.val - 1, by omega⟩
-      have hs_eq : (⟨s.val - 1 + 1, by omega⟩ : Fin d) = s := Fin.ext (by simp only; omega)
-      rw [hs_eq] at hxor
-      cases h1 : p s0 <;> cases h2 : p s <;> rw [h1, h2] at hxor <;> cases hxor
-  have hpU_const (s : Fin d) : pU s = pU s0 := hp_const pU (fun k => by
-    have hz := hzero (Sum.inr (Sum.inl k))
-    simp only [chiCoeff, varCoeff_inr_inl hd, Finset.sum_add_distrib] at hz
-    simpa only [pU, s0, Bool.add_eq_xor, Bool.false_xor] using hz) s
-  have hpS_const (s : Fin d) : pS s = pS s0 := hp_const pS (fun k => by
-    have hz := hzero (Sum.inr (Sum.inr k))
-    simp only [chiCoeff, varCoeff_inr_inr hd, Finset.sum_add_distrib] at hz
-    simpa only [pS, s0, Bool.add_eq_xor, Bool.false_xor] using hz) s
-  have hpX_eq (s : Fin d) : (true ^^ (pX s ^^ pU s0 ^^ pS s0)) = false := by
-    have hz := hzero (Sum.inl s)
-    simp only [chiCoeff, varCoeff_inl hd, Finset.sum_add_distrib] at hz
-    simpa only [pX, pU, pS, s0, Bool.add_eq_xor] using hz
-  have hpX_const (s : Fin d) : pX s = pX s0 := by
-    have h1 := hpX_eq s
-    have h2 := hpX_eq s0
-    revert h1 h2
-    generalize pX s = a
-    generalize pX s0 = b
-    generalize pU s0 = u
-    generalize pS s0 = w
-    decide +revert
-  have hsum_le :
-      (∑ s : Fin d, #(T.filter fun v => inSlotX s v = true)) +
-      (∑ s : Fin d, #(T.filter fun v => inSlotU s v = true)) +
-      (∑ s : Fin d, #(T.filter fun v => inSlotS s v = true)) ≤ d := by
-    rw [← card_eq_sum_slots]; exact hcard
-  have hAtLeastOne : pX s0 = true ∨ pU s0 = true ∨ pS s0 = true := by
-    have h1 := hpX_eq s0
-    revert h1
-    generalize pX s0 = a
-    generalize pU s0 = u
-    generalize pS s0 = w
-    decide +revert
-  have hblock (a b c : Fin d → ℕ) (hge : ∀ s, 1 ≤ a s)
-      (hle : (∑ s, a s) + (∑ s, b s) + (∑ s, c s) ≤ d) :
-      (∀ s, a s = 1) ∧ (∀ s, b s = 0) ∧ (∀ s, c s = 0) := by
-    have hsumA : d ≤ ∑ s : Fin d, a s := by
-      calc d = ∑ _s : Fin d, 1 := by simp only [Finset.sum_const, Finset.card_univ,
-              Fintype.card_fin, smul_eq_mul, mul_one]
-        _ ≤ ∑ s : Fin d, a s := Finset.sum_le_sum fun s _ => hge s
-    have hb0 : ∑ s : Fin d, b s = 0 := by omega
-    have hc0 : ∑ s : Fin d, c s = 0 := by omega
-    refine ⟨eq_one_of_one_le_sum_le a hge (by omega), fun s => ?_, fun s => ?_⟩
-    · exact Nat.eq_zero_of_le_zero ((Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-        (Finset.mem_univ s)).trans hb0.le)
-    · exact Nat.eq_zero_of_le_zero ((Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-        (Finset.mem_univ s)).trans hc0.le)
-  let cX (s : Fin d) : ℕ := #(T.filter fun v => inSlotX s v = true)
-  let cU (s : Fin d) : ℕ := #(T.filter fun v => inSlotU s v = true)
-  let cS (s : Fin d) : ℕ := #(T.filter fun v => inSlotS s v = true)
-  rcases hAtLeastOne with hX | hU | hS
-  · left
-    exact hblock cX cU cS (fun s => by
-      have := (sum_bool_eq_true_iff_odd_filter T (inSlotX s)).1 ((hpX_const s).trans hX)
-      change 1 ≤ #(T.filter fun v => inSlotX s v = true); omega) hsum_le
-  · right; left
-    have ⟨hu, hx, hs⟩ := hblock cU cX cS (fun s => by
-      have := (sum_bool_eq_true_iff_odd_filter T (inSlotU s)).1 ((hpU_const s).trans hU)
-      change 1 ≤ #(T.filter fun v => inSlotU s v = true); omega)
-      (by dsimp only [cX, cU, cS]; omega)
-    exact ⟨hx, hu, hs⟩
-  · right; right
-    have ⟨hs, hx, hu⟩ := hblock cS cX cU (fun s => by
-      have := (sum_bool_eq_true_iff_odd_filter T (inSlotS s)).1 ((hpS_const s).trans hS)
-      change 1 ≤ #(T.filter fun v => inSlotS s v = true); omega)
-      (by dsimp only [cX, cU, cS]; omega)
-    exact ⟨hx, hu, hs⟩
+  have hzero (idx : GSignIdx d) : slotSignCoeff P idx = false := by
+    have hnot : idx ∉ signSupport T := hsupp ▸ Finset.notMem_empty idx
+    simpa only [signSupport, Finset.mem_filter, Finset.mem_univ, true_and,
+      Bool.not_eq_true] using hnot
+  have hu_const (s : Fin d) : slotHas P .U s = slotHas P .U s0 := by
+    by_cases hs : s.val = 0
+    · rw [show s = s0 from Fin.ext hs]
+    · have hz := hzero (.inr (.inl ⟨s.val - 1, by omega⟩))
+      have hseq : (⟨s.val - 1 + 1, by omega⟩ : Fin d) = s := Fin.ext (by simp; omega)
+      simp only [slotSignCoeff, hseq] at hz
+      cases h1 : slotHas P .U s0 <;> cases h2 : slotHas P .U s <;>
+        rw [h1, h2] at hz <;> cases hz
+  have hs_const (s : Fin d) : slotHas P .S s = slotHas P .S s0 := by
+    by_cases hs : s.val = 0
+    · rw [show s = s0 from Fin.ext hs]
+    · have hz := hzero (.inr (.inr ⟨s.val - 1, by omega⟩))
+      have hseq : (⟨s.val - 1 + 1, by omega⟩ : Fin d) = s := Fin.ext (by simp; omega)
+      simp only [slotSignCoeff, hseq] at hz
+      cases h1 : slotHas P .S s0 <;> cases h2 : slotHas P .S s <;>
+        rw [h1, h2] at hz <;> cases hz
+  have hx_eq (s : Fin d) :
+      (true ^^ slotHas P .X s ^^ (slotHas P .U s0 ^^ slotHas P .S s0)) = false := by
+    have hd0 : 0 < d := by omega
+    simpa [slotSignCoeff, s0, hd0] using hzero (.inl s)
+  have hx_const (s : Fin d) : slotHas P .X s = slotHas P .X s0 := by
+    have h1 := hx_eq s; have h2 := hx_eq s0
+    revert h1 h2; generalize slotHas P .X s = a; generalize slotHas P .X s0 = b
+    generalize slotHas P .U s0 = u; generalize slotHas P .S s0 = w; decide +revert
+  have hAtLeastOne : ∃ blk : SlotBlock, slotHas P blk s0 = true := by
+    have h1 := hx_eq s0
+    have hcases : slotHas P .X s0 = true ∨ slotHas P .U s0 = true ∨ slotHas P .S s0 = true := by
+      revert h1; generalize slotHas P .X s0 = a; generalize slotHas P .U s0 = u
+      generalize slotHas P .S s0 = w; decide +revert
+    rcases hcases with hx | hu | hs
+    · exact ⟨.X, hx⟩
+    · exact ⟨.U, hu⟩
+    · exact ⟨.S, hs⟩
+  obtain ⟨blk, hblk0⟩ := hAtLeastOne
+  have hblk_all (s : Fin d) : slotHas P blk s = true := by
+    cases blk
+    · exact (hx_const s).trans hblk0
+    · exact (hu_const s).trans hblk0
+    · exact (hs_const s).trans hblk0
+  let cnt (b : SlotBlock) (s : Fin d) : ℕ := #(T.filter fun v => blockSlot v = (b, s))
+  have hge (s : Fin d) : 1 ≤ cnt blk s := by
+    have hmem : (blk, s) ∈ P := by simpa [slotHas] using hblk_all s
+    have hodd : Odd (cnt blk s) := mem_projectSet.1 hmem
+    obtain ⟨m, hm⟩ := hodd
+    omega
+  have hfib : ∑ b : SlotBlock, ∑ s : Fin d, cnt b s = #T := by
+    simp only [cnt, Finset.card_filter]
+    rw [← Fintype.sum_prod_type (f := fun p : SlotBlock × Fin d =>
+      ∑ a ∈ T, if blockSlot a = p then 1 else 0), Finset.sum_comm]
+    simp
+  have hsum_blk : ∑ s : Fin d, cnt blk s ≤ d := by
+    have hle : ∑ s : Fin d, cnt blk s ≤ ∑ b : SlotBlock, ∑ s : Fin d, cnt b s :=
+      Finset.single_le_sum (fun b _ => Finset.sum_nonneg fun s _ => Nat.zero_le _)
+        (Finset.mem_univ blk)
+    omega
+  have hall_one : ∀ s : Fin d, cnt blk s = 1 := eq_one_of_one_le_sum_le (cnt blk) hge hsum_blk
+  have hblk_d : ∑ s : Fin d, cnt blk s = d := by
+    simp only [hall_one, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  refine ⟨blk, hall_one, fun blk' hne s => ?_⟩
+  have hsplit := Finset.add_sum_erase Finset.univ (fun b => ∑ s', cnt b s') (Finset.mem_univ blk)
+  rw [hfib, hblk_d] at hsplit
+  have hrest0 : ∑ b ∈ Finset.univ.erase blk, ∑ s', cnt b s' = 0 := by omega
+  have hb0 : ∑ s', cnt blk' s' = 0 :=
+    Nat.eq_zero_of_le_zero ((Finset.single_le_sum
+      (fun _ _ => Finset.sum_nonneg fun _ _ => Nat.zero_le _)
+      (Finset.mem_erase.2 ⟨hne, Finset.mem_univ blk'⟩)).trans hrest0.le)
+  exact Nat.eq_zero_of_le_zero ((Finset.single_le_sum (fun _ _ => Nat.zero_le _)
+    (Finset.mem_univ s)).trans hb0.le)
 
 private theorem expect_gSwap_proj {α β : Type*} [Fintype α] [Nonempty α] [Finite β] [Nonempty β]
     {d : ℕ} (e : GSwap d ≃ α × β) (F : α → ℝ) :
@@ -2002,10 +1919,10 @@ private theorem expect_gSwap_sShift {d : ℕ} (F : (Fin d → Fin 4) → ℝ) :
 
 /-- Feature column associated to a `G_sign`-surviving monomial `T`. -/
 private noncomputable def colOfT {d t : ℕ} (T : Finset (VarB d t)) : ColB d t :=
-  if ∃ s : Fin d, ∃ v ∈ T, inSlotX s v = true then
+  if ∃ s : Fin d, ∃ v ∈ T, blockSlot v = (.X, s) then
     Sum.inl fun s =>
       if h : ∃ i : Fin (2 ^ t), VarB.xInt s i ∈ T then some (Classical.choose h) else none
-  else if ∃ s : Fin d, ∃ v ∈ T, inSlotU s v = true then
+  else if ∃ s : Fin d, ∃ v ∈ T, blockSlot v = (.U, s) then
     Sum.inr (Sum.inl fun s =>
       if h : ∃ i : Fin (2 ^ t), VarB.uInt s i ∈ T then some (Classical.choose h) else none)
   else
@@ -2021,174 +1938,199 @@ private theorem eq_image_of_inj_subset {d t : ℕ} {T : Finset (VarB d t)} (hcar
   · rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
     exact hcard
 
-private theorem not_exists_of_filter_zero {d t : ℕ} {T : Finset (VarB d t)}
-    {P : Fin d → VarB d t → Bool} (h0 : ∀ s : Fin d, #(T.filter fun w => P s w = true) = 0) :
-    ¬ ∃ s : Fin d, ∃ v ∈ T, P s v = true := by
+private theorem not_exists_of_filter_zero {d t : ℕ} {T : Finset (VarB d t)} {blk : SlotBlock}
+    (h0 : ∀ s : Fin d, #(T.filter fun w => blockSlot w = (blk, s)) = 0) :
+    ¬ ∃ s : Fin d, ∃ v ∈ T, blockSlot v = (blk, s) := by
   rintro ⟨s, v, hv, hvs⟩
-  have hm : v ∈ T.filter (fun w => P s w = true) := Finset.mem_filter.2 ⟨hv, hvs⟩
+  have hm : v ∈ T.filter (fun w => blockSlot w = (blk, s)) := Finset.mem_filter.2 ⟨hv, hvs⟩
   rw [Finset.card_eq_zero.1 (h0 s)] at hm
   exact Finset.notMem_empty _ hm
 
+private theorem expect_gSwap_rail {d : ℕ} (blk : RailBlock) (F : (Fin d → Bool) → ℝ) :
+    𝔼 σ : GSwap d, F (railSwapProj blk σ) = 𝔼 a : Fin d → Bool, F a := by
+  cases blk
+  · exact expect_gSwap_xRail F
+  · exact expect_gSwap_uRail F
+
 /-- Unified `G_swap` expectation helper for both `X`-block and `U`-block surviving monomials. -/
-private theorem expect_swap_chi_railBlock {d t : ℕ} {T : Finset (VarB d t)} (hcard : #T ≤ d)
-    (slot : Fin d → VarB d t → Bool)
-    (railVar : Fin d → Bool → VarB d t) (intVar : Fin d → Fin (2 ^ t) → VarB d t)
-    (proj : GSwap d → Fin d → Bool) (feat : (VarB d t → Bool) → Fin d → Option (Fin (2 ^ t)) → ℚ)
-    (hcount : ∀ s : Fin d, #(T.filter fun w => slot s w = true) = 1)
-    (hslot_iff : ∀ s v, slot s v = true ↔ (∃ r, v = railVar s r) ∨ (∃ i, v = intVar s i))
-    (hslot_inj : ∀ s₁ s₂ v, slot s₁ v = true → slot s₂ v = true → s₁ = s₂)
-    (hr_ne_i : ∀ s r i, railVar s r ≠ intVar s i)
-    (hrail_inj : ∀ s r₁ r₂, railVar s r₁ = railVar s r₂ → r₁ = r₂)
-    (hint_inj : ∀ s i₁ i₂, intVar s i₁ = intVar s i₂ → i₁ = i₂)
-    (hperm_rail : ∀ σ s r, permSwap σ (railVar s r) = railVar s (r ^^ proj σ s))
-    (hperm_int : ∀ σ s i, permSwap σ (intVar s i) = intVar s i)
-    (hexp_proj : ∀ F : (Fin d → Bool) → ℝ, 𝔼 σ : GSwap d, F (proj σ) = 𝔼 a : Fin d → Bool, F a)
-    (hfeat_none : ∀ Z s, (feat Z s none : ℝ) = (signVal (Z (railVar s false)) +
-        signVal (Z (railVar s true))) / 2)
-    (hfeat_some : ∀ Z s i, (feat Z s (some i) : ℝ) = signVal (Z (intVar s i)))
+private theorem expect_swap_chi_railBlock {d t : ℕ} (blk : RailBlock) {T : Finset (VarB d t)}
+    (hcard : #T ≤ d)
+    (hcount : ∀ s : Fin d, #(T.filter fun w => blockSlot w = (blk.toSlot, s)) = 1)
     (Z : VarB d t → Bool) :
     𝔼 σ : GSwap d, chi ℝ T (actSwap σ Z) =
-      ∏ s : Fin d, (feat Z s (if h : ∃ i : Fin (2 ^ t), intVar s i ∈ T then
+      ∏ s : Fin d, (railFeat blk Z s (if h : ∃ i : Fin (2 ^ t), railVarInt blk s i ∈ T then
         some (Classical.choose h) else none) : ℝ) := by
+  have hslot_iff (s : Fin d) (v : VarB d t) :
+      blockSlot v = (blk.toSlot, s) ↔
+        (∃ r, v = railVar0 blk s r) ∨ (∃ i, v = railVarInt blk s i) := by
+    cases blk <;> cases v <;>
+      simp [RailBlock.toSlot, blockSlot, railVar0, railVarInt, eq_comm]
+  have hslot_inj (s₁ s₂ : Fin d) (v : VarB d t)
+      (h1 : blockSlot v = (blk.toSlot, s₁)) (h2 : blockSlot v = (blk.toSlot, s₂)) : s₁ = s₂ :=
+    congrArg Prod.snd (h1.symm.trans h2)
+  have hr_ne_i (s : Fin d) (r : Bool) (i : Fin (2 ^ t)) :
+      railVar0 blk s r ≠ railVarInt blk s i := by
+    cases blk <;> intro h <;> cases h
+  have hrail_inj (s : Fin d) {r₁ r₂ : Bool}
+      (h : @railVar0 d t blk s r₁ = @railVar0 d t blk s r₂) : r₁ = r₂ := by
+    cases blk <;> cases h <;> rfl
+  have hint_inj (s : Fin d) {i₁ i₂ : Fin (2 ^ t)}
+      (h : @railVarInt d t blk s i₁ = @railVarInt d t blk s i₂) : i₁ = i₂ := by
+    cases blk <;> cases h <;> rfl
+  have hperm_rail (σ : GSwap d) (s : Fin d) (r : Bool) :
+      @permSwap d t σ (@railVar0 d t blk s r) =
+        @railVar0 d t blk s (r ^^ railSwapProj blk σ s) := by
+    cases blk <;> rfl
+  have hperm_int (σ : GSwap d) (s : Fin d) (i : Fin (2 ^ t)) :
+      @permSwap d t σ (@railVarInt d t blk s i) = @railVarInt d t blk s i := by
+    cases blk <;> rfl
   choose f hf using fun s => Finset.card_eq_one.1 (hcount s)
-  have hf_mem (s : Fin d) : f s ∈ T ∧ slot s (f s) = true :=
+  have hf_mem (s : Fin d) : f s ∈ T ∧ blockSlot (f s) = (blk.toSlot, s) :=
     Finset.mem_filter.1 (hf s ▸ Finset.mem_singleton_self _)
   have hf_inj : Function.Injective f := fun s₁ s₂ heq =>
     hslot_inj s₁ s₂ (f s₂) (heq ▸ (hf_mem s₁).2) (hf_mem s₂).2
   have hT_eq := eq_image_of_inj_subset hcard (fun s => (hf_mem s).1) hf_inj
   let step (s : Fin d) (b : Bool) : ℝ :=
-    if h : ∃ r, f s = railVar s r then signVal (Z (railVar s (Classical.choose h ^^ b)))
+    if h : ∃ r, f s = railVar0 blk s r then
+      signVal (Z (railVar0 blk s (Classical.choose h ^^ b)))
     else signVal (Z (f s))
-  have hchi (σ : GSwap d) : chi ℝ T (actSwap σ Z) = ∏ s : Fin d, step s (proj σ s) := by
+  have hchi (σ : GSwap d) :
+      chi ℝ T (actSwap σ Z) = ∏ s : Fin d, step s (railSwapProj blk σ s) := by
     rw [chi_eq_prod_signVal, hT_eq, Finset.prod_image (fun _ _ _ _ h => hf_inj h)]
     refine Finset.prod_congr rfl fun s _ => ?_
     rcases (hslot_iff s (f s)).1 (hf_mem s).2 with ⟨r, hr⟩ | ⟨i, hi⟩
-    · have hex : ∃ r', f s = railVar s r' := ⟨r, hr⟩
-      have hrb : Classical.choose hex = r :=
-        hrail_inj s _ _ ((Classical.choose_spec hex).symm.trans hr)
+    · have hex : ∃ r', f s = railVar0 blk s r' := ⟨r, hr⟩
+      have hrb : Classical.choose hex = r := hrail_inj s ((Classical.choose_spec hex).symm.trans hr)
       dsimp only [actSwap, step]
       rw [dite_eq_left hex, hrb, hr, hperm_rail]
-    · have hnot : ¬ ∃ r, f s = railVar s r := by
+    · have hnot : ¬ ∃ r, f s = railVar0 blk s r := by
         rintro ⟨r, hr⟩; exact hr_ne_i s r i (hr.symm.trans hi)
       dsimp only [actSwap, step]
       rw [dite_eq_right hnot, hi, hperm_int]
   simp only [hchi]
-  rw [hexp_proj (fun a => ∏ s : Fin d, step s (a s)), expect_pi_prod step]
+  rw [expect_gSwap_rail blk (fun a => ∏ s : Fin d, step s (a s)), expect_pi_prod step]
   refine Finset.prod_congr rfl fun s _ => ?_
   rcases (hslot_iff s (f s)).1 (hf_mem s).2 with ⟨r, hr⟩ | ⟨i, hi⟩
-  · have hnot : ¬ ∃ i, intVar s i ∈ T := by
+  · have hnot : ¬ ∃ i, railVarInt blk s i ∈ T := by
       rintro ⟨i, hi⟩
-      have hm : intVar s i ∈ T.filter (fun w => slot s w = true) :=
+      have hm : railVarInt blk s i ∈ T.filter (fun w => blockSlot w = (blk.toSlot, s)) :=
         Finset.mem_filter.2 ⟨hi, (hslot_iff s _).2 (Or.inr ⟨i, rfl⟩)⟩
       rw [hf s, Finset.mem_singleton, hr] at hm; exact hr_ne_i s r i hm.symm
-    have hex : ∃ r', f s = railVar s r' := ⟨r, hr⟩
-    simp only [hnot, ↓reduceDIte, hfeat_none, step, hex, expect_eq_sum_div_card,
-      Finset.card_univ, Fintype.card_bool, Fintype.sum_bool, Nat.cast_ofNat]
-    cases Classical.choose hex <;> simp; ring
-  · have hex : ∃ i', intVar s i' ∈ T := ⟨i, hi ▸ (hf_mem s).1⟩
+    have hex : ∃ r', f s = railVar0 blk s r' := ⟨r, hr⟩
+    simp only [hnot, ↓reduceDIte, railFeat, Rat.cast_div, Rat.cast_add, Rat.cast_ofNat,
+      step, hex, expect_eq_sum_div_card, Finset.card_univ, Fintype.card_bool, Fintype.sum_bool,
+      Nat.cast_ofNat]
+    cases Classical.choose hex <;> cases blk <;> simp [sgnQ_cast] <;> ring
+  · have hex : ∃ i', railVarInt blk s i' ∈ T := ⟨i, hi ▸ (hf_mem s).1⟩
     have hchoose : Classical.choose hex = i := by
-      have hm : intVar s (Classical.choose hex) ∈ T.filter (fun w => slot s w = true) :=
+      have hm : railVarInt blk s (Classical.choose hex) ∈
+          T.filter (fun w => blockSlot w = (blk.toSlot, s)) :=
         Finset.mem_filter.2 ⟨Classical.choose_spec hex, (hslot_iff s _).2 (Or.inr ⟨_, rfl⟩)⟩
-      rw [hf s, Finset.mem_singleton, hi] at hm; exact hint_inj s _ _ hm
-    have hnot : ¬ ∃ r, f s = railVar s r := by
+      rw [hf s, Finset.mem_singleton, hi] at hm; exact hint_inj s hm
+    have hnot : ¬ ∃ r, f s = railVar0 blk s r := by
       rintro ⟨r, hr⟩; exact hr_ne_i s r i (hr.symm.trans hi)
-    simp only [hex, ↓reduceDIte, hchoose, hfeat_some, step, hnot]
-    rw [hi, expect_const Finset.univ_nonempty]
+    simp only [hex, ↓reduceDIte, hchoose, railFeat, step, hnot]
+    rw [hi, expect_const Finset.univ_nonempty, sgnQ_cast]
 
 private theorem expect_swap_chi_surviving {d t : ℕ} (hd : 2 ≤ d)
     {T : Finset (VarB d t)} (hcard : #T ≤ d) (hsupp : signSupport T = ∅)
     (Z : VarB d t → Bool) :
     𝔼 σ : GSwap d, chi ℝ T (actSwap σ Z) = PhiR Z (colOfT T) := by
-  have hclass := classify_surviving_sign hd hcard hsupp
+  obtain ⟨blk, hcount, hother⟩ := classify_surviving_sign hd hcard hsupp
   let s0 : Fin d := ⟨0, by omega⟩
-  rcases hclass with ⟨hX, _, _⟩ | ⟨hX, hU, _⟩ | ⟨hX, hU, hS⟩
-  · obtain ⟨v0, hv0⟩ := Finset.card_eq_one.1 (hX s0)
-    have hexX : ∃ s : Fin d, ∃ v ∈ T, inSlotX s v = true :=
+  cases blk with
+  | X =>
+    obtain ⟨v0, hv0⟩ := Finset.card_eq_one.1 (hcount s0)
+    have hexX : ∃ s : Fin d, ∃ v ∈ T, blockSlot v = (.X, s) :=
       ⟨s0, v0, Finset.mem_filter.1 (hv0 ▸ Finset.mem_singleton_self _)⟩
     simp only [colOfT, hexX, ↓reduceIte, PhiR, PhiQ, Rat.cast_prod]
-    refine expect_swap_chi_railBlock hcard inSlotX VarB.x0 VarB.xInt GSwap.xRail xFeat hX
-      (fun s v => by cases v <;> simp [inSlotX, eq_comm])
-      (fun s₁ s₂ v h1 h2 => by cases v <;> simp_all [inSlotX])
-      (fun _ _ _ h => by cases h) (fun _ _ _ h => (VarB.x0.inj h).2)
-      (fun _ _ _ h => (VarB.xInt.inj h).2)
-      (fun _ _ _ => rfl) (fun _ _ _ => rfl) expect_gSwap_xRail
-      (fun Z s => by simp [xFeat, sgnQ_cast]) (fun Z s i => by simp [xFeat, sgnQ_cast]) Z
-  · obtain ⟨v0, hv0⟩ := Finset.card_eq_one.1 (hU s0)
-    have hexU : ∃ s : Fin d, ∃ v ∈ T, inSlotU s v = true :=
+    exact expect_swap_chi_railBlock .X hcard hcount Z
+  | U =>
+    obtain ⟨v0, hv0⟩ := Finset.card_eq_one.1 (hcount s0)
+    have hexU : ∃ s : Fin d, ∃ v ∈ T, blockSlot v = (.U, s) :=
       ⟨s0, v0, Finset.mem_filter.1 (hv0 ▸ Finset.mem_singleton_self _)⟩
-    simp only [colOfT, not_exists_of_filter_zero hX, hexU, ↓reduceIte, PhiR, PhiQ, Rat.cast_prod]
-    refine expect_swap_chi_railBlock hcard inSlotU VarB.u0 VarB.uInt GSwap.uRail uFeat hU
-      (fun s v => by cases v <;> simp [inSlotU, eq_comm])
-      (fun s₁ s₂ v h1 h2 => by cases v <;> simp_all [inSlotU])
-      (fun _ _ _ h => by cases h) (fun _ _ _ h => (VarB.u0.inj h).2)
-      (fun _ _ _ h => (VarB.uInt.inj h).2)
-      (fun _ _ _ => rfl) (fun _ _ _ => rfl) expect_gSwap_uRail
-      (fun Z s => by simp [uFeat, sgnQ_cast]) (fun Z s i => by simp [uFeat, sgnQ_cast]) Z
-  · choose f hf using fun s => Finset.card_eq_one.1 (hS s)
-    have hf_mem (s : Fin d) : f s ∈ T ∧ inSlotS s (f s) = true :=
+    simp only [colOfT, not_exists_of_filter_zero (hother .X (by decide)), hexU, ↓reduceIte,
+      PhiR, PhiQ, Rat.cast_prod]
+    exact expect_swap_chi_railBlock .U hcard hcount Z
+  | S =>
+    choose f hf using fun s => Finset.card_eq_one.1 (hcount s)
+    have hf_mem (s : Fin d) : f s ∈ T ∧ blockSlot (f s) = (.S, s) :=
       Finset.mem_filter.1 (hf s ▸ Finset.mem_singleton_self _)
-    have hf_inj : Function.Injective f := fun s₁ s₂ heq => by
-      have h1 := (hf_mem s₁).right; have h2 := (hf_mem s₂).right; rw [heq] at h1
-      cases hv : f s₂ <;> simp only [hv, inSlotS, decide_eq_true_eq, Bool.false_eq_true] at h1 h2
-      exact h1.symm.trans h2
-    have hT_eq := eq_image_of_inj_subset hcard (fun s => (hf_mem s).left) hf_inj
-    simp only [colOfT, not_exists_of_filter_zero hX, not_exists_of_filter_zero hU, ↓reduceIte]
+    have hf_inj : Function.Injective f := fun s₁ s₂ heq =>
+      congrArg Prod.snd ((hf_mem s₁).2.symm.trans (heq ▸ (hf_mem s₂).2))
+    have hT_eq := eq_image_of_inj_subset hcard (fun s => (hf_mem s).1) hf_inj
+    simp only [colOfT, not_exists_of_filter_zero (hother .X (by decide)),
+      not_exists_of_filter_zero (hother .U (by decide)), ↓reduceIte]
     let stepS (s : Fin d) (k : Fin 4) : ℝ :=
       signVal (Z (match f s with | .sBit s' j => .sBit s' (j + k) | v => v))
     have hchi (σ : GSwap d) : chi ℝ T (actSwap σ Z) = ∏ s : Fin d, stepS s (σ.sShift s) := by
       rw [chi_eq_prod_signVal, hT_eq, Finset.prod_image (fun _ _ _ _ h => hf_inj h)]
       refine Finset.prod_congr rfl fun s _ => ?_
-      have hslot := (hf_mem s).right
-      cases hv : f s <;> simp only [hv, inSlotS, decide_eq_true_eq, Bool.false_eq_true] at hslot
-      subst hslot; simp only [actSwap, permSwap, stepS, hv]
+      have hslot := (hf_mem s).2
+      cases hv : f s <;> simp only [hv, blockSlot, Prod.mk.injEq, reduceCtorEq, false_and] at hslot
+      rcases hslot with ⟨_, rfl⟩
+      simp only [actSwap, permSwap, stepS, hv]
     simp only [hchi]
     rw [expect_gSwap_sShift (fun a => ∏ s : Fin d, stepS s (a s)), expect_pi_prod stepS]
     simp only [PhiR, PhiQ, Rat.cast_prod]
     refine Finset.prod_congr rfl fun s _ => ?_
-    have hslot := (hf_mem s).right
+    have hslot := (hf_mem s).2
     cases hv : f s with
     | sBit s' k =>
-      simp only [hv, inSlotS, decide_eq_true_eq] at hslot; subst hslot
+      simp only [hv, blockSlot, Prod.mk.injEq, true_and] at hslot; subst hslot
       simp only [stepS, hv, sBar, Rat.cast_div, Rat.cast_sum, Rat.cast_ofNat, sgnQ_cast,
         expect_eq_sum_div_card, Finset.card_univ, Fintype.card_fin, Nat.cast_ofNat]
       congr 1; exact Fintype.sum_equiv (Equiv.addLeft k) _ _ fun _ => rfl
     | x0 _ _ | xInt _ _ | u0 _ _ | uInt _ _ =>
-      simp only [hv, inSlotS, Bool.false_eq_true] at hslot
+      simp only [hv, blockSlot, Prod.mk.injEq, reduceCtorEq, false_and] at hslot
 
 private theorem targetSet_survives {d t : ℕ} (hd : 2 ≤ d) :
     signSupport (targetSet d t) = ∅ := by
-  have hX (s : Fin d) : ∑ v ∈ targetSet d t, inSlotX s v = false := by
-    rw [targetSet, Finset.sum_image (fun _ _ _ _ h => (VarB.uInt.inj h).left)]
-    exact Finset.sum_eq_zero fun _ _ => rfl
-  have hS (s : Fin d) : ∑ v ∈ targetSet d t, inSlotS s v = false := by
-    rw [targetSet, Finset.sum_image (fun _ _ _ _ h => (VarB.uInt.inj h).left)]
-    exact Finset.sum_eq_zero fun _ _ => rfl
-  have hU (s : Fin d) : ∑ v ∈ targetSet d t, inSlotU s v = true := by
-    rw [targetSet, Finset.sum_image (fun _ _ _ _ h => (VarB.uInt.inj h).left)]
-    rw [Finset.sum_eq_single s]
-    · simp only [inSlotU, decide_true]
-    · intro s' _ hs'; simp only [inSlotU, hs', decide_false, Bool.zero_eq_false]
-    · intro hm; exact absurd (Finset.mem_univ s) hm
+  classical
+  have hmem (blk : SlotBlock) (s : Fin d) :
+      (blk, s) ∈ projectSet blockSlot (targetSet d t) ↔ blk = .U := by
+    rw [mem_projectSet]
+    have hfilt : (targetSet d t).filter (fun v => blockSlot v = (blk, s)) =
+        if blk = .U then {VarB.uInt s (eInt d t (lastM d t) s)} else ∅ := by
+      ext v
+      simp only [targetSet, Finset.mem_filter, Finset.mem_image, Finset.mem_univ, true_and]
+      split_ifs with hU
+      · subst hU
+        constructor
+        · rintro ⟨⟨s', rfl⟩, hslot⟩
+          simp only [blockSlot, Prod.mk.injEq, true_and] at hslot
+          subst hslot; exact Finset.mem_singleton_self _
+        · intro hv
+          rw [Finset.mem_singleton.1 hv]
+          exact ⟨⟨s, rfl⟩, rfl⟩
+      · constructor
+        · rintro ⟨⟨s', rfl⟩, hslot⟩
+          simp only [blockSlot, Prod.mk.injEq] at hslot
+          exact absurd hslot.1.symm hU
+        · intro hv; exact absurd hv (Finset.notMem_empty _)
+    rw [hfilt]
+    split_ifs with hU
+    · subst hU; simp [Finset.card_singleton]
+    · simp [hU]
   ext idx
   simp only [signSupport, Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
     iff_false]
   rcases idx with s | (j | j)
-  · simp only [chiCoeff, varCoeff_inl hd, Finset.sum_add_distrib, hX, hU, hS]; decide
-  · simp only [chiCoeff, varCoeff_inr_inl hd, Finset.sum_add_distrib, hU]; decide
-  · simp only [chiCoeff, varCoeff_inr_inr hd, Finset.sum_add_distrib, hS]; decide
+  · simp [slotSignCoeff, slotHas, hmem, show 0 < d by omega]
+  · simp [slotSignCoeff, slotHas, hmem]
+  · simp [slotSignCoeff, slotHas, hmem]
 
 private theorem colOfT_targetSet {d t : ℕ} (hd : 2 ≤ d) :
     colOfT (targetSet d t) = targetCol d t := by
   let s0 : Fin d := ⟨0, by omega⟩
-  have hnotX : ¬ ∃ s : Fin d, ∃ v ∈ targetSet d t, inSlotX s v = true := by
+  have hnotX : ¬ ∃ s : Fin d, ∃ v ∈ targetSet d t, blockSlot v = (.X, s) := by
     rintro ⟨s, v, hv, hvs⟩
     rw [targetSet, Finset.mem_image] at hv
     obtain ⟨s', _, rfl⟩ := hv
-    simp only [inSlotX, Bool.false_eq_true] at hvs
-  have hexU : ∃ s : Fin d, ∃ v ∈ targetSet d t, inSlotU s v = true := by
+    cases hvs
+  have hexU : ∃ s : Fin d, ∃ v ∈ targetSet d t, blockSlot v = (.U, s) := by
     refine ⟨s0, VarB.uInt s0 (eInt d t (lastM d t) s0),
-      Finset.mem_image.2 ⟨s0, Finset.mem_univ s0, rfl⟩, ?_⟩
-    simp only [inSlotU, decide_true]
+      Finset.mem_image.2 ⟨s0, Finset.mem_univ s0, rfl⟩, rfl⟩
   simp only [colOfT, hnotX, hexU, ↓reduceIte, targetCol]
   congr 2
   funext s
@@ -2210,10 +2152,10 @@ private theorem eq_targetSet_of_colOfT_eq_targetCol {d t : ℕ}
     intro v hv
     rw [targetSet, Finset.mem_image] at hv
     obtain ⟨s, _, rfl⟩ := hv
-    by_cases h1 : ∃ s' : Fin d, ∃ w ∈ T, inSlotX s' w = true
+    by_cases h1 : ∃ s' : Fin d, ∃ w ∈ T, blockSlot w = (.X, s')
     · simp only [colOfT, h1, ↓reduceIte, targetCol] at hcol
       cases hcol
-    · by_cases h2 : ∃ s' : Fin d, ∃ w ∈ T, inSlotU s' w = true
+    · by_cases h2 : ∃ s' : Fin d, ∃ w ∈ T, blockSlot w = (.U, s')
       · simp only [colOfT, h1, h2, ↓reduceIte, targetCol] at hcol
         have hfn := congrFun (Sum.inl.inj (Sum.inr.inj hcol)) s
         simp only [intEmbed] at hfn
@@ -2334,9 +2276,12 @@ private theorem exists_nonvanishing_varB_ptf {d t : ℕ} (wStar : ColB d t → �
   have hD1Q : (0 : ℚ) < D1 := Nat.cast_pos.2 hD1_pos
   have heps_pos : 0 < eps := by positivity
   have heps_lt_one : eps < 1 := by
-    have hD1_ge : (1 : ℚ) ≤ D1 := by exact_mod_cast hD1_pos
+    have hD1_ge : (1 : ℚ) ≤ D1 := Nat.one_le_cast.mpr hD1_pos
     have h2d_ge : (1 : ℚ) ≤ (2 : ℚ) ^ d := one_le_pow₀ (by norm_num)
-    exact (div_lt_one (by positivity)).2 (by nlinarith)
+    have hprod_gt : (1 : ℚ) < 2 * (2 : ℚ) ^ d * (D1 : ℚ) := by
+      have h2dD : (1 : ℚ) ≤ (2 : ℚ) ^ d * (D1 : ℚ) := one_le_mul_of_one_le_of_one_le h2d_ge hD1_ge
+      linarith
+    exact (div_lt_one (by positivity)).2 hprod_gt
   let PQ : (VarB d t → Bool) → ℚ := fun Z => (∑ j : ColB d t, wStar j * PhiQ Z j) + eps
   have hPQ_ne (Z : VarB d t → Bool) : (PQ Z : ℝ) ≠ 0 := by
     intro hzeroR
@@ -2375,13 +2320,13 @@ private theorem exists_nonvanishing_varB_ptf {d t : ℕ} (wStar : ColB d t → �
   exact ⟨eps, heps_pos, heps_lt_one, by simpa only [← heq] using isPTF_decide_lt_zero hdeg hPQ_ne⟩
 
 private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3 ≤ t) :
-    ∃ g : (VarB d t → Bool) → Bool,
+    ∃ (g : (VarB d t → Bool) → Bool) (S : Finset (VarB d t)),
       IsPTF d g ∧
+      #S = d ∧
       ∀ q : (VarB d t → Bool) → ℝ,
         IsUnitMarginPTF d g q →
-        ∃ S : Finset (VarB d t),
-          #S = d ∧ (((2 ^ t / 4 : ℕ) : ℝ) ^ (d * (2 ^ t) ^ d)) / (2 : ℝ) ^ d ≤
-            |fourierCoeff q S| := by
+        (((2 ^ t / 4 : ℕ) : ℝ) ^ (d * (2 ^ t) ^ d)) / (2 : ℝ) ^ d ≤
+          |fourierCoeff q S| := by
   let bVec : RowB d t → ℚ := fun r => if 0 ≤ cVec d t r then 1 else -1
   let wStar : ColB d t → ℚ := solveBLin d t bVec
   obtain ⟨eps, heps_pos, heps_lt_one, hgB_ptf⟩ := exists_nonvanishing_varB_ptf wStar
@@ -2402,7 +2347,7 @@ private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3
           exact Finset.sum_congr rfl fun _ _ => by ring, matA_mulVec_solveBLin]
     have hpm : sgnQ (chiSign g) * bVec r = 1 ∨ sgnQ (chiSign g) * bVec r = -1 := by
       by_cases hc : 0 ≤ cVec d t r <;> cases chiSign g <;>
-        simp only [bVec, hc, ↓reduceIte, sgnQ, Bool.false_eq_true] <;> norm_num
+        simp only [bVec, hc, ↓reduceIte, sgnQ, Bool.toNat_false, Bool.toNat_true] <;> norm_num
     rcases hpm with h1 | h1
     · have hpos : ¬ PQ (actSwap σ (actSign g (rowInput hd r))) < 0 := by
         simp only [PQ, hval, h1]; linarith
@@ -2414,7 +2359,7 @@ private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3
       simp only [gB, hneg, decide_true, signVal_true]
       simpa only [Rat.cast_mul, sgnQ_cast, Rat.cast_neg, Rat.cast_one] using
         (congrArg (Rat.cast (K := ℝ)) h1).symm
-  refine ⟨gB, hgB_ptf, fun q hq => ⟨targetSet d t, card_targetSet d t, ?_⟩⟩
+  refine ⟨gB, targetSet d t, hgB_ptf, card_targetSet d t, fun q hq => ?_⟩
   have hmargin (r : RowB d t) :
       1 ≤ (bVec r : ℝ) * ∑ j : ColB d t, (matA (t := t) hd r j : ℝ) * wTilde q j := by
     have hqt : ∑ j : ColB d t, (matA (t := t) hd r j : ℝ) * wTilde q j =
@@ -2443,84 +2388,82 @@ private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3
   rw [← abs_cVec_cyc ht]; exact hlower.trans (le_abs_self _)
 
 private theorem bitPTF_lb_of_unitMargin {d k n : ℕ} (hd : 1 ≤ d) {f : (Fin n → Bool) → Bool}
+    {S : Finset (Fin n)} (hSd : #S = d)
     (hf_um : ∀ q : (Fin n → Bool) → ℝ, IsUnitMarginPTF d f q →
-      ∃ S : Finset (Fin n),
-        #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S|)
+      ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S|)
     {a : Finset (Fin n) → ℤ} {θ : ℤ} (hrep : IsBitPTFRep d f a θ) :
-    ∃ S : Finset (Fin n), #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)| := by
-  obtain ⟨S, hSd, hLB⟩ := hrep.exists_top_coeff_ge_of_unitMargin hd hf_um
-  refine ⟨S, hSd, ?_⟩
+    ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)| := by
+  obtain ⟨q, hq, hfc⟩ := hrep.exists_isUnitMarginPTF hd
+  have hLB := hf_um q hq
   have h2d : (2 : ℝ) ^ d = 2 * (2 : ℝ) ^ (d - 1) := by
     rw [← pow_succ', Nat.sub_add_cancel hd]
-  have hsimp :
-      (2 : ℝ) ^ (d - 1) * (((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d) =
-        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 := by
-    rw [h2d]
-    have hne : (2 : ℝ) ^ (d - 1) ≠ 0 := by positivity
-    field_simp
-  rwa [hsimp] at hLB
+  have hpow_ne : (2 : ℝ) ^ (d - 1) ≠ 0 := by positivity
+  rw [hfc S hSd, abs_mul, abs_div, abs_pow, abs_neg, abs_one, one_pow,
+    abs_of_nonneg (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (d - 1))] at hLB
+  have hLB'' : ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 / (2 : ℝ) ^ (d - 1) ≤
+      |(a S : ℝ)| / (2 : ℝ) ^ (d - 1) := by
+    simpa only [one_div, inv_mul_eq_div, h2d, div_mul_eq_div_div] using hLB
+  exact (div_le_div_iff_of_pos_right (by positivity : (0 : ℝ) < (2 : ℝ) ^ (d - 1))).1 hLB''
 
 end BoundaryElim
 
 public section
 
-/-- **Theorem 1B (Sharp-Constant Degree-`d` PTF Weight Lower Bound on `n = 2 d k + 8 d`)**:
-for every `d ≥ 2` and `k = 2 ^ t ≥ 8` (`t ≥ 3`), there exists an explicit degree-`d` PTF on
-`2 * d * k + 8 * d` Boolean variables such that every real unit-margin degree-`d` PTF
-representation has a top-degree Fourier coefficient of absolute value at least
-`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d`, and every `{0, 1}ⁿ`-basis integer degree-`d` PTF
-representation has a top-degree monomial coefficient of absolute value at least
-`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2`. -/
-theorem exists_ptf_sharp_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3 ≤ t) :
+/-- **Explicit boundary-eliminated degree-`d` PTF weight lower bound on `n = 2 d k + 8 d`**:
+for every `d ≥ 2` and `k = 2 ^ t ≥ 8` (`t ≥ 3`), there exist an explicit degree-`d` PTF `f` on
+`2 * d * k + 8 * d` Boolean variables and a fixed target monomial `S` (`#S = d`), independent of
+the representation, such that every real unit-margin degree-`d` PTF representation `q` satisfies
+`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d ≤ |fourierCoeff q S|`, and every `{0, 1}ⁿ`-basis
+integer degree-`d` PTF representation `(a, θ)` satisfies
+`((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|`. -/
+theorem exists_ptf_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3 ≤ t) :
     let k := 2 ^ t
-    ∃ f : (Fin (2 * d * k + 8 * d) → Bool) → Bool,
+    ∃ (f : (Fin (2 * d * k + 8 * d) → Bool) → Bool) (S : Finset (Fin (2 * d * k + 8 * d))),
       IsPTF d f ∧
+      #S = d ∧
       (∀ q : (Fin (2 * d * k + 8 * d) → Bool) → ℝ,
         IsUnitMarginPTF d f q →
-        ∃ S : Finset (Fin (2 * d * k + 8 * d)),
-          #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S|) ∧
+        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S|) ∧
       (∀ (a : Finset (Fin (2 * d * k + 8 * d)) → ℤ) (θ : ℤ),
         IsBitPTFRep d f a θ →
-        ∃ S : Finset (Fin (2 * d * k + 8 * d)),
-          #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|) := by
+        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|) := by
   intro k
-  obtain ⟨g, hg_ptf, hg_lb⟩ := exists_ptf_varB_unitMargin_ge hd ht
+  obtain ⟨g, Sg, hg_ptf, hSg, hg_lb⟩ := exists_ptf_varB_unitMargin_ge hd ht
   let e : VarB d t ≃ Fin (2 * d * k + 8 * d) := varBEquivFin d t
   let f : (Fin (2 * d * k + 8 * d) → Bool) → Bool := fun y => g fun v => y (e v)
+  let S : Finset (Fin (2 * d * k + 8 * d)) := Sg.map e.toEmbedding
+  have hSd : #S = d := by simpa only [S, Finset.card_map] using hSg
   have hf_um :
       ∀ q : (Fin (2 * d * k + 8 * d) → Bool) → ℝ,
         IsUnitMarginPTF d f q →
-        ∃ S : Finset (Fin (2 * d * k + 8 * d)),
-          #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S| := by
+        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S| := by
     intro q hq
-    obtain ⟨S, hSd, hLB⟩ := hg_lb _ (hq.comp_equiv_symm e)
-    refine ⟨S.map e.toEmbedding, by simpa only [Finset.card_map] using hSd, ?_⟩
-    rwa [fourierCoeff_comp_arrowCongr e q S] at hLB
-  exact ⟨f, hg_ptf.comp_equiv e, hf_um, fun _ _ hrep =>
-    bitPTF_lb_of_unitMargin (by omega) hf_um hrep⟩
+    have hLB := hg_lb _ (hq.comp_equiv_symm e)
+    rwa [fourierCoeff_comp_arrowCongr e q Sg] at hLB
+  exact ⟨f, S, hg_ptf.comp_equiv e, hSd, hf_um, fun _ _ hrep =>
+    bitPTF_lb_of_unitMargin (by omega) hSd hf_um hrep⟩
 
-/-- **Theorem 1B (All-`n` Sharp-Constant Degree-`d` PTF Weight Lower Bound for `n ≥ 24 d`)**:
+/-- **All-`n` explicit degree-`d` PTF weight lower bound for `n ≥ 24 d`**:
 for every `d ≥ 2` and every integer `n ≥ 24 * d`, setting `t = Nat.log 2 ((n - 8 * d) / (2 * d))`
-and `k = 2 ^ t ≥ 8` yields an explicit degree-`d` PTF on `Fin n` (obtained by padding the
-`2 * d * k + 8 * d`-variable boundary-elimination PTF with `n - (2 * d * k + 8 * d)` dummy
-coordinates) satisfying `2 * d * k + 8 * d ≤ n`, `n - 8 * d < 4 * d * k`, and the same unit-margin
-and `{0, 1}ⁿ`-basis integer weight lower bounds. -/
+and `k = 2 ^ t ≥ 8` yields an explicit degree-`d` PTF on `Fin n` (padded with dummy coordinates
+from the `2 * d * k + 8 * d`-variable construction) and a single target set `S` (`#S = d`)
+satisfying `2 * d * k + 8 * d ≤ n`, `n - 8 * d < 4 * d * k`, and the same unit-margin and integer
+bit-basis lower bounds for every representation. -/
 theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 2 ≤ d) (hn : 24 * d ≤ n) :
     let t := Nat.log 2 ((n - 8 * d) / (2 * d))
     let k := 2 ^ t
-    ∃ f : (Fin n → Bool) → Bool,
+    ∃ (f : (Fin n → Bool) → Bool) (S : Finset (Fin n)),
       IsPTF d f ∧
+      #S = d ∧
       2 * d * k + 8 * d ≤ n ∧
       n - 8 * d < 4 * d * k ∧
       8 ≤ k ∧
       (∀ q : (Fin n → Bool) → ℝ,
         IsUnitMarginPTF d f q →
-        ∃ S : Finset (Fin n),
-          #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S|) ∧
+        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S|) ∧
       (∀ (a : Finset (Fin n) → ℤ) (θ : ℤ),
         IsBitPTFRep d f a θ →
-        ∃ S : Finset (Fin n),
-          #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|) := by
+        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|) := by
   intro t k
   set m : ℕ := (n - 8 * d) / (2 * d)
   have h2d_pos : 0 < 2 * d := by omega
@@ -2549,20 +2492,20 @@ theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 2 ≤ d) (hn : 24 * d �
       rw [Nat.mul_add, mul_one]
       omega
     exact lt_of_lt_of_le hstrict hmul_le
-  obtain ⟨f0, hf0_ptf, hf0_um, _⟩ := exists_ptf_sharp_unitMargin_ge hd ht
+  obtain ⟨f0, S0, hf0_ptf, hS0, hf0_um, _⟩ := exists_ptf_unitMargin_ge hd ht
   let f : (Fin n → Bool) → Bool := padDummy hle f0
+  let S : Finset (Fin n) := S0.map (Fin.castLEEmb hle)
+  have hSd : #S = d := by simpa only [S, Finset.card_map] using hS0
   have hf_um :
       ∀ q : (Fin n → Bool) → ℝ,
         IsUnitMarginPTF d f q →
-        ∃ S : Finset (Fin n),
-          #S = d ∧ ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S| := by
+        ((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / (2 : ℝ) ^ d ≤ |fourierCoeff q S| := by
     intro q hq
     obtain ⟨q', hq', hfc⟩ := exists_isUnitMarginPTF_of_padDummy hle hq
-    obtain ⟨S, hSd, hLB⟩ := hf0_um q' hq'
-    refine ⟨S.map (Fin.castLEEmb hle), by simpa only [Finset.card_map] using hSd, ?_⟩
-    rwa [hfc S] at hLB
-  exact ⟨f, hf0_ptf.padDummy hle, hle, hlt, hk_ge, hf_um, fun _ _ hrep =>
-    bitPTF_lb_of_unitMargin (by omega) hf_um hrep⟩
+    have hLB := hf0_um q' hq'
+    rwa [hfc S0] at hLB
+  exact ⟨f, S, hf0_ptf.padDummy hle, hSd, hle, hlt, hk_ge, hf_um, fun _ _ hrep =>
+    bitPTF_lb_of_unitMargin (by omega) hSd hf_um hrep⟩
 
 end
 

@@ -7,13 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
+public import Mathlib.Order.Hom.PowersetCard
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -25,23 +29,25 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Veronese determinant identities, sharpened Cramer bounds, and Cauchy–Binet barrier
+# Veronese determinant identities, Cramer bounds, and Cauchy–Binet barrier
 
-This module formalizes exact determinant identities, sharpened `{0, 1}`-basis Cramer bounds, and a
-Cauchy–Binet tightness barrier for the degree-`d` Veronese evaluation matrices over the Boolean cube
-(`{0, 1}ⁿ` monomials vs. `{-1, +1}ⁿ` characters), supporting integer-weight bounds for polynomial
-threshold functions [ODonnell2014] [Muroga1971] [Hastad1994].
+This module formalizes exact determinant identities, `{0, 1}`-basis Cramer
+column-replacement bounds, and a Cauchy–Binet nonvanishing barrier for the degree-`d` Veronese
+evaluation matrices over the Boolean cube (`{0, 1}ⁿ` monomials vs. `{-1, +1}ⁿ` characters),
+building on the PTF formulations of O'Donnell (May 2021 arXiv edition, Definition 5.4 and Exercise
+5.1(b)) [ODonnell2014] and the weight lower bounds of Podolskii (2009 §2; 2013 §1 Eq. (1.1)), Muroga
+(1971) [Muroga1971], and Håstad (1994) [Hastad1994].
 
 Let `N := Fintype.card (veroneseIndex n d) = ∑_{j ≤ d} C(n, j)` and
 `K(n, d) := veroneseDegreeSum n d = ∑_{j ≤ d} j * C(n, j)`. Every `N × N` submatrix of the
 `{0, 1}`-monomial Veronese matrix `V_{n, d}` and the `{-1, +1}`-character Veronese matrix `Ψ_d`
-satisfies `|det Ψ_d[R]| = 2 ^ K(n, d) * |det V_{n, d}[R]|`, yielding the sharpened Hadamard bound
+satisfies `|det Ψ_d[R]| = 2 ^ K(n, d) * |det V_{n, d}[R]|`, yielding the Hadamard bound
 `(det V_{n, d}[R]) ^ 2 * 4 ^ K(n, d) ≤ N ^ N` and corresponding column-replacement Cramer bounds
-(including the exact `4 ^ (K(n, d) - (d - 1))` factor for top-degree monomials and
-`4 ^ (n ^ 2 - n + 1)` for all non-constant `d = 2` monomials). Conversely, Cauchy–Binet on
-`Ψ_dᵀ * Ψ_d = 2 ^ n • I_N` proves `∑_{|R| = N} (det Ψ_d[R]) ^ 2 = 2 ^ (n * N)`, so whenever `2 ≤ N`
-there exists an injective row selection `R` with `(det Ψ_d[R]) ^ 2 > N!` and
-`(det V_{n, d}[R]) ^ 2 > N! / 4 ^ K(n, d)`.
+(including the exact `4 ^ (K(n, d) - (d - 1))` factor for top-degree monomials,
+`4 ^ (n ^ 2 - n + 1)` for all non-constant `d = 2` monomials, and general interval replacement
+vectors `b ∈ [-1, 0]^N`). Conversely, Cauchy–Binet on `Ψ_dᵀ * Ψ_d = 2 ^ n • I_N` proves
+`∑_{|R| = N} (det Ψ_d[R]) ^ 2 = 2 ^ (n * N)`, so whenever `2 ≤ N` there exists an injective row
+selection `R` with `(det Ψ_d[R]) ^ 2 > N!` and `(det V_{n, d}[R]) ^ 2 > N! / 4 ^ K(n, d)`.
 
 ## Main definitions
 
@@ -52,7 +58,7 @@ there exists an injective row selection `R` with `(det Ψ_d[R]) ^ 2 > N!` and
 * `Cslib.BitString.veroneseSignMatrix`: the `N × N` `{-1, +1}`-character Veronese submatrix on `N`
   selected Boolean cube points.
 * `Cslib.BitString.veroneseSignMatrixSubset`: the `N × N` `{-1, +1}`-character Veronese submatrix
-  indexed by an `N`-element subset `R : Finset (Fin n → Bool)`.
+  indexed by a sized `N`-element subset `R : Set.powersetCard (Fin n → Bool) N`.
 
 ## Main results
 
@@ -60,20 +66,22 @@ there exists an injective row selection `R` with `(det Ψ_d[R]) ^ 2 > N!` and
   `Cslib.BitString.veroneseDegreeSum_eq_sum_choose`, `Cslib.BitString.veroneseDegreeSum_two`:
   exact binomial formulas `N = ∑_{j ≤ d} C(n, j)`, `K(n, d) = ∑_{j ≤ d} j * C(n, j)`, and
   `K(n, 2) = n ^ 2`.
-* `Cslib.BitString.abs_det_veroneseSignMatrix_eq`: **Theorem 3.1** exact identity
+* `Cslib.BitString.abs_det_veroneseSignMatrix_eq`: exact identity
   `|det Ψ_d[R]| = 2 ^ K(n, d) * |det V_{n, d}[R]|`.
 * `Cslib.BitString.sq_det_veroneseSignMatrix_le`, `Cslib.BitString.sq_det_veroneseBitMatrix_le`:
-  **Theorem 3.1** Hadamard upper bounds `(det Ψ_d[R]) ^ 2 ≤ N ^ N` and
+  Hadamard upper bounds `(det Ψ_d[R]) ^ 2 ≤ N ^ N` and
   `(det V_{n, d}[R]) ^ 2 * 4 ^ K(n, d) ≤ N ^ N`.
 * `Cslib.BitString.sq_det_veroneseBitMatrix_updateCol_le`,
-  `Cslib.BitString.abs_det_veroneseBitMatrix_updateCol_top_le`,
-  `Cslib.BitString.abs_det_veroneseBitMatrix_updateCol_degTwo_one_le`,
-  `Cslib.BitString.abs_det_veroneseBitMatrix_updateCol_degTwo_le`: **Theorem 3.2** sharpened Cramer
-  column-replacement upper bounds for general nonempty `S`, top-degree `#S = d`, and `d = 2`.
-* `Cslib.BitString.sum_sq_det_veroneseSignMatrix`,
-  `Cslib.BitString.exists_sq_det_veroneseBitMatrix_gt`: **Theorem 3.3** Cauchy–Binet identity
-  `∑_{|R| = N} (det Ψ_d[R]) ^ 2 = 2 ^ (n * N)` and existence of an `N`-row selection achieving
-  `(det Ψ_d[R]) ^ 2 > N!` and `(det V_{n, d}[R]) ^ 2 > N! / 4 ^ K(n, d)`.
+  `Cslib.BitString.sq_det_veroneseBitMatrix_updateCol_le_zero_or_neg_one`,
+  `Cslib.BitString.sq_det_veroneseBitMatrix_updateCol_top_le`,
+  `Cslib.BitString.sq_det_veroneseBitMatrix_updateCol_degTwo_le`: Cramer column-replacement
+  upper bounds for general nonempty `S`, top-degree `#S = d`, and `d = 2` with `b ∈ [-1, 0]^N`.
+* `Cslib.BitString.det_sq_veroneseSignMatrix_eq_subset`,
+  `Cslib.BitString.sum_sq_det_veroneseSignMatrix`,
+  `Cslib.BitString.exists_sq_det_veroneseBitMatrix_gt`: row-permutation invariance of
+  `(det Ψ_d[R]) ^ 2`, Cauchy–Binet identity `∑_{|R| = N} (det Ψ_d[R]) ^ 2 = 2 ^ (n * N)`,
+  and existence of an `N`-row selection achieving `(det Ψ_d[R]) ^ 2 > N!` and
+  `(det V_{n, d}[R]) ^ 2 > N! / 4 ^ K(n, d)`.
 
 ## References
 
@@ -113,19 +121,16 @@ variables. -/
     Matrix (veroneseIndex n d) (veroneseIndex n d) ℝ :=
   fun r S => chi ℝ S.val (rows r)
 
-/-- The `N × N` `{-1, +1}`-character Veronese submatrix on an `N`-element subset
-`R : Finset (Fin n → Bool)` (ordered by a chosen equivalence `veroneseIndex n d ≃ R`; its squared
-determinant is invariant under row permutations), or `0` if
-`#R ≠ Fintype.card (veroneseIndex n d)`. -/
+/-- The `N × N` `{-1, +1}`-character Veronese submatrix on a sized `N`-element subset
+`R : Set.powersetCard (Fin n → Bool) (Fintype.card (veroneseIndex n d))` (ordered by a chosen
+equivalence `veroneseIndex n d ≃ R.val`; its squared determinant is invariant under row
+permutations via `det_sq_veroneseSignMatrix_eq_subset`). -/
 @[expose] noncomputable def veroneseSignMatrixSubset (n d : ℕ)
-    (R : Finset (Fin n → Bool)) :
+    (R : Set.powersetCard (Fin n → Bool) (Fintype.card (veroneseIndex n d))) :
     Matrix (veroneseIndex n d) (veroneseIndex n d) ℝ :=
-  if h : #R = Fintype.card (veroneseIndex n d) then
-    let e : veroneseIndex n d ≃ R :=
-      Fintype.equivOfCardEq (by simp only [Fintype.card_coe, h])
-    veroneseSignMatrix n d (fun r => (e r).val)
-  else
-    0
+  let e : veroneseIndex n d ≃ R.val :=
+    Fintype.equivOfCardEq ((Fintype.card_coe R.val).trans R.property).symm
+  veroneseSignMatrix n d (fun r => (e r).val)
 
 /-! ### Private helper lemmas for triangular determinants and Hadamard's inequality -/
 
@@ -143,15 +148,8 @@ private theorem chi_eq_sum_powerset_monomial {ι : Type*}
 
 private theorem monomial_eq_zero_or_one {ι : Type*} (U : Finset ι) (x : ι → Bool) :
     monomial ℝ U x = 0 ∨ monomial ℝ U x = 1 := by
-  classical
-  induction U using Finset.induction_on with
-  | empty =>
-    exact Or.inr (by simp only [monomial, prod_empty])
-  | insert i U hi ih =>
-    rw [monomial, prod_insert hi, ← monomial]
-    cases x i
-    · exact Or.inl (by simp only [bitVal_false, zero_mul])
-    · simpa only [bitVal_true, one_mul] using ih
+  rw [monomial_apply]
+  split_ifs <;> simp
 
 private theorem sum_veroneseIndex_ite_subset {n d : ℕ} (S : veroneseIndex n d)
     (f : Finset (Fin n) → ℝ) :
@@ -212,35 +210,12 @@ private theorem det_eq_prod_diag_of_card_triangular {n d : ℕ}
   rw [prod_congr rfl hsub]
   exact Finset.prod_fiberwise_of_maps_to (fun W _ => mem_image_of_mem b (mem_univ W)) _
 
-private theorem det_sq_le_card_pow_card_of_abs_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (A : Matrix ι ι ℝ) (hA : ∀ i j, |A i j| ≤ 1) :
-    A.det ^ 2 ≤ (Fintype.card ι : ℝ) ^ Fintype.card ι := by
-  let N := Fintype.card ι
-  let e : ι ≃ Fin N := Fintype.equivFin ι
-  let B : Matrix (Fin N) (Fin N) ℝ := A.submatrix e.symm e.symm
-  have hdet : B.det = A.det := Matrix.det_submatrix_equiv_self e.symm A
-  have hhad := Matrix.hadamard_det_sq_le (K := ℝ) B
-  simp only [Real.norm_eq_abs, sq_abs, hdet] at hhad
-  refine hhad.trans ?_
-  calc (∏ i : Fin N, ∑ j : Fin N, (B i j) ^ 2)
-      ≤ ∏ _i : Fin N, (N : ℝ) := by
-        refine prod_le_prod₀ (fun i _ => sum_nonneg fun j _ => sq_nonneg _) fun i _ => ?_
-        calc (∑ j : Fin N, (B i j) ^ 2)
-            ≤ ∑ _j : Fin N, (1 : ℝ) := by
-              refine sum_le_sum fun j _ => ?_
-              have h1 : |B i j| ≤ 1 := hA (e.symm i) (e.symm j)
-              nlinarith [sq_abs (B i j), abs_nonneg (B i j)]
-          _ = (N : ℝ) := by
-              simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-    _ = (N : ℝ) ^ N := by
-        simp only [prod_const, card_univ, Fintype.card_fin]
-
 private theorem two_pow_sq_eq_four_pow (k : ℕ) :
     ((2 : ℝ) ^ k) ^ 2 = (4 : ℝ) ^ k := by
   rw [← pow_mul, mul_comm, pow_mul]
   norm_num
 
-/-! ### Theorem 3.1: Exact Veronese determinant identity and Hadamard upper bound -/
+/-! ### Exact Veronese determinant identity and Hadamard upper bound -/
 
 private theorem filter_card_le_eq_powersetCard {n d j : ℕ} (hj : j ≤ d) :
     ((univ : Finset (Finset (Fin n))).filter (fun S => #S ≤ d)).filter (fun S => #S = j) =
@@ -252,13 +227,7 @@ private theorem filter_card_le_eq_powersetCard {n d j : ℕ} (hj : j ≤ d) :
 /-- Exact cardinality of `veroneseIndex n d`: `N = ∑_{j ≤ d} C(n, j)`. -/
 theorem card_veroneseIndex_eq_sum_choose (n d : ℕ) :
     Fintype.card (veroneseIndex n d) = ∑ j ∈ range (d + 1), n.choose j := by
-  rw [Fintype.card_subtype, card_eq_sum_ones,
-    ← sum_fiberwise_of_maps_to (t := range (d + 1)) (g := Finset.card)]
-  · refine sum_congr rfl fun j hj => ?_
-    rw [filter_card_le_eq_powersetCard (Nat.lt_succ_iff.1 (mem_range.1 hj)),
-      sum_const, card_powersetCard, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-  · intro S hS
-    exact mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 hS).2)
+  rw [Fintype.card_subtype, Finset.card_filter_card_le_eq_sum_choose, Fintype.card_fin]
 
 /-- Exact formula for the Veronese degree sum: `K(n, d) = ∑_{j ≤ d} j * C(n, j)`. -/
 theorem veroneseDegreeSum_eq_sum_choose (n d : ℕ) :
@@ -282,18 +251,14 @@ theorem veroneseDegreeSum_eq_sum_choose (n d : ℕ) :
 /-- For degree `d = 2`, the Veronese degree sum satisfies `K(n, 2) = n ^ 2`. -/
 theorem veroneseDegreeSum_two (n : ℕ) : veroneseDegreeSum n 2 = n ^ 2 := by
   rw [veroneseDegreeSum_eq_sum_choose, sum_range_succ, sum_range_succ, sum_range_one]
-  simp only [zero_mul, zero_add, one_mul, Nat.choose_one_right]
-  have h2 : ∀ m : ℕ, m + 2 * m.choose 2 = m ^ 2 := by
-    intro m
-    induction m with
-    | zero => simp only [Nat.choose_zero_succ, mul_zero, add_zero, zero_pow two_ne_zero]
-    | succ k ih =>
-      rw [Nat.choose_succ_succ, Nat.choose_one_right]
-      linarith
-  exact h2 n
+  simp only [zero_mul, zero_add, one_mul, Nat.choose_one_right, Nat.choose_two_right]
+  rw [Nat.mul_div_cancel' (Nat.even_mul_pred_self n).two_dvd]
+  cases n with
+  | zero => simp
+  | succ m => simp; ring
 
-/-- **Theorem 3.1 (Exact Veronese determinant identity)**: for every selection of `N` points on
-the `n`-dimensional Boolean cube,
+/-- **Exact Veronese determinant identity**: for every selection of `N` points on the
+`n`-dimensional Boolean cube,
 `|(veroneseSignMatrix n d rows).det| = 2 ^ K(n, d) * |(veroneseBitMatrix n d rows).det|`. -/
 theorem abs_det_veroneseSignMatrix_eq (n d : ℕ)
     (rows : veroneseIndex n d → (Fin n → Bool)) :
@@ -330,16 +295,16 @@ theorem abs_det_veroneseSignMatrix_eq (n d : ℕ)
     rw [hpow, prod_pow_eq_pow_sum, veroneseDegreeSum]
   rw [hmul, det_mul, abs_mul, hTabs, mul_comm]
 
-/-- **Theorem 3.1 (Hadamard upper bound on `Ψ_d[R]`)**:
+/-- **Hadamard upper bound on `Ψ_d[R]`**:
 `(det Ψ_d[R]) ^ 2 ≤ N ^ N` where `N = Fintype.card (veroneseIndex n d)`. -/
 theorem sq_det_veroneseSignMatrix_le (n d : ℕ)
     (rows : veroneseIndex n d → (Fin n → Bool)) :
     (veroneseSignMatrix n d rows).det ^ 2 ≤
       (Fintype.card (veroneseIndex n d) : ℝ) ^ Fintype.card (veroneseIndex n d) := by
-  refine det_sq_le_card_pow_card_of_abs_le_one (veroneseSignMatrix n d rows) fun r S => ?_
+  refine Matrix.det_sq_le_card_pow_card_of_abs_le_one (veroneseSignMatrix n d rows) fun r S => ?_
   simp only [veroneseSignMatrix, abs_chi, le_refl]
 
-/-- **Theorem 3.1 (Sharpened Veronese `{0, 1}`-determinant upper bound)**:
+/-- **Veronese `{0, 1}`-determinant upper bound**:
 `(det V_{n, d}[R]) ^ 2 * 4 ^ K(n, d) ≤ N ^ N`. -/
 theorem sq_det_veroneseBitMatrix_le (n d : ℕ)
     (rows : veroneseIndex n d → (Fin n → Bool)) :
@@ -354,7 +319,7 @@ theorem sq_det_veroneseBitMatrix_le (n d : ℕ)
   rw [← hsq]
   exact sq_det_veroneseSignMatrix_le n d rows
 
-/-! ### Theorem 3.2: Sharpened Cramer column-replacement bounds -/
+/-! ### Cramer column-replacement bounds -/
 
 private def updateColTransform {n d : ℕ} (S : veroneseIndex n d) :
     Matrix (veroneseIndex n d) (veroneseIndex n d) ℝ := fun W U =>
@@ -393,14 +358,14 @@ private theorem abs_det_updateColTransform {n d : ℕ} {S : veroneseIndex n d} (
   · simp only [updateColTransform, hSU, subset_refl, ↓reduceIte, abs_pow, abs_neg,
       abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2)]
 
-/-- **Theorem 3.2 (General sharpened Cramer column-replacement bound)**: replacing any nonempty
-column `S` of `V_{n, d}[R]` by a vector `b ∈ {0, -1}^N` satisfies
+/-- **General Cramer column-replacement bound**: replacing any nonempty column `S` of
+`V_{n, d}[R]` by a vector `b ∈ [-1, 0]^N` satisfies
 `(det V_{n, d}[R]^{(S ← b)}) ^ 2 * 4 ^ E(S) ≤ N ^ N`, where
 `E(S) = ∑_{U : |U| ≤ d} (if S ⊆ U then 1 else |U|)`. -/
 theorem sq_det_veroneseBitMatrix_updateCol_le (n d : ℕ)
     (rows : veroneseIndex n d → (Fin n → Bool))
     (S : veroneseIndex n d) (hS : S.val ≠ ∅)
-    (b : veroneseIndex n d → ℝ) (hb : ∀ r, b r = 0 ∨ b r = -1) :
+    (b : veroneseIndex n d → ℝ) (hb : ∀ r, -1 ≤ b r ∧ b r ≤ 0) :
     ((veroneseBitMatrix n d rows).updateCol S b).det ^ 2 *
         (4 : ℝ) ^ (∑ U : veroneseIndex n d, if S.val ⊆ U.val then 1 else #U.val) ≤
       (Fintype.card (veroneseIndex n d) : ℝ) ^ Fintype.card (veroneseIndex n d) := by
@@ -432,7 +397,9 @@ theorem sq_det_veroneseBitMatrix_updateCol_le (n d : ℕ)
       by_cases hUS : U = S
       · subst hUS
         simp only [A, updateCol_apply, ↓reduceIte]
-        rcases hb r with h | h <;> rw [h] <;> norm_num
+        have ⟨hb1, hb0⟩ := hb r
+        rw [abs_le]
+        constructor <;> linarith
       · simp only [A, updateCol_apply, hUS, ↓reduceIte, veroneseBitMatrix]
         rcases monomial_eq_zero_or_one U.val (rows r) with h | h <;> rw [h] <;> norm_num
     · have hterm : ∀ W : veroneseIndex n d, A r W * T W U =
@@ -448,20 +415,32 @@ theorem sq_det_veroneseBitMatrix_updateCol_le (n d : ℕ)
         show (∑ W ∈ U.val.powerset, monomial ℝ W (rows r) * (-2 : ℝ) ^ #W) = chi ℝ U.val (rows r)
           from by rw [chi_eq_sum_powerset_monomial]; exact sum_congr rfl fun _ _ => mul_comm _ _,
         abs_chi]
-  have hhad := det_sq_le_card_pow_card_of_abs_le_one (A * T) hAT_abs
+  have hhad := Matrix.det_sq_le_card_pow_card_of_abs_le_one (A * T) hAT_abs
   have hdet_sq : (A * T).det ^ 2 =
       A.det ^ 2 *
         (4 : ℝ) ^ (∑ U : veroneseIndex n d, if S.val ⊆ U.val then 1 else #U.val) := by
     rw [det_mul, mul_pow, ← sq_abs T.det, abs_det_updateColTransform hS, two_pow_sq_eq_four_pow]
   rwa [← hdet_sq]
 
-/-- **Theorem 3.2 (Sharpened Cramer bound for top-degree monomials `#S = d`)**:
-for `1 ≤ d`, `#S.val = d`, and `b ∈ {0, -1}^N`,
+/-- **Discrete specialization of `sq_det_veroneseBitMatrix_updateCol_le`** for `{0, -1}`-valued
+replacement columns `b`. -/
+theorem sq_det_veroneseBitMatrix_updateCol_le_zero_or_neg_one (n d : ℕ)
+    (rows : veroneseIndex n d → (Fin n → Bool))
+    (S : veroneseIndex n d) (hS : S.val ≠ ∅)
+    (b : veroneseIndex n d → ℝ) (hb : ∀ r, b r = 0 ∨ b r = -1) :
+    ((veroneseBitMatrix n d rows).updateCol S b).det ^ 2 *
+        (4 : ℝ) ^ (∑ U : veroneseIndex n d, if S.val ⊆ U.val then 1 else #U.val) ≤
+      (Fintype.card (veroneseIndex n d) : ℝ) ^ Fintype.card (veroneseIndex n d) :=
+  sq_det_veroneseBitMatrix_updateCol_le n d rows S hS b fun r => by
+    rcases hb r with h | h <;> constructor <;> linarith
+
+/-- **Cramer bound for top-degree monomials `#S = d`**: for `1 ≤ d`, `#S.val = d`, and
+`b ∈ [-1, 0]^N`,
 `(det V_{n, d}[R]^{(S ← b)}) ^ 2 * 4 ^ (K(n, d) - (d - 1)) ≤ N ^ N`. -/
-theorem abs_det_veroneseBitMatrix_updateCol_top_le (n d : ℕ) (hd : 1 ≤ d)
+theorem sq_det_veroneseBitMatrix_updateCol_top_le (n d : ℕ) (hd : 1 ≤ d)
     (rows : veroneseIndex n d → (Fin n → Bool))
     (S : veroneseIndex n d) (hS : #S.val = d)
-    (b : veroneseIndex n d → ℝ) (hb : ∀ r, b r = 0 ∨ b r = -1) :
+    (b : veroneseIndex n d → ℝ) (hb : ∀ r, -1 ≤ b r ∧ b r ≤ 0) :
     ((veroneseBitMatrix n d rows).updateCol S b).det ^ 2 *
         (4 : ℝ) ^ (veroneseDegreeSum n d - (d - 1)) ≤
       (Fintype.card (veroneseIndex n d) : ℝ) ^ Fintype.card (veroneseIndex n d) := by
@@ -495,17 +474,15 @@ theorem abs_det_veroneseBitMatrix_updateCol_top_le (n d : ℕ) (hd : 1 ≤ d)
   rw [← hexp]
   exact sq_det_veroneseBitMatrix_updateCol_le n d rows S hS_ne b hb
 
-/-- **Theorem 3.2 (Sharpened Cramer bound for `d = 2`, degree-`1` monomials `#S = 1`)**:
-for `1 ≤ n`, `#S.val = 1`, and `b ∈ {0, -1}^N`,
-`(det V_{n, 2}[R]^{(S ← b)}) ^ 2 * 4 ^ (n ^ 2 - n + 1) ≤ N ^ N`. -/
-theorem abs_det_veroneseBitMatrix_updateCol_degTwo_one_le (n : ℕ) (hn : 1 ≤ n)
+private theorem sq_det_veroneseBitMatrix_updateCol_degTwo_one_le (n : ℕ)
     (rows : veroneseIndex n 2 → (Fin n → Bool))
     (S : veroneseIndex n 2) (hS : #S.val = 1)
-    (b : veroneseIndex n 2 → ℝ) (hb : ∀ r, b r = 0 ∨ b r = -1) :
+    (b : veroneseIndex n 2 → ℝ) (hb : ∀ r, -1 ≤ b r ∧ b r ≤ 0) :
     ((veroneseBitMatrix n 2 rows).updateCol S b).det ^ 2 *
         (4 : ℝ) ^ (n ^ 2 - n + 1) ≤
       (Fintype.card (veroneseIndex n 2) : ℝ) ^ Fintype.card (veroneseIndex n 2) := by
   obtain ⟨i, hi⟩ := card_eq_one.1 hS
+  have hn : 1 ≤ n := Fin.pos i
   have hS_ne : S.val ≠ ∅ := by
     rw [hi]
     exact (singleton_nonempty i).ne_empty
@@ -532,51 +509,25 @@ theorem abs_det_veroneseBitMatrix_updateCol_degTwo_one_le (n : ℕ) (hn : 1 ≤ 
       Nat.cast_id]
   have hfilt_card : #(univ.filter (fun U : veroneseIndex n 2 => S.val ⊂ U.val)) = n - 1 := by
     have hbij : #(univ.filter (fun U : veroneseIndex n 2 => S.val ⊂ U.val)) =
-        #((univ : Finset (Fin n)).erase i) := by
-      symm
-      refine card_bij (fun j hj =>
-          ⟨{i, j}, by
-            rw [card_pair (ne_of_mem_erase hj).symm]⟩) ?_ ?_ ?_
-      · intro j hj
-        have hji : j ≠ i := ne_of_mem_erase hj
-        refine mem_filter.2 ⟨mem_univ _, ?_⟩
-        rw [hi]
-        refine Finset.ssubset_iff_subset_ne.2 ⟨?_, ?_⟩
-        · intro x hx
-          rw [mem_singleton.1 hx]
-          exact mem_insert_self i {j}
-        · intro heq
-          have hjmem : j ∈ ({i} : Finset (Fin n)) := by
-            rw [heq]
-            exact mem_insert_of_mem (mem_singleton_self j)
-          exact hji (mem_singleton.1 hjmem)
-      · intro j₁ hj₁ j₂ hj₂ heq
-        have hset : ({i, j₁} : Finset (Fin n)) = {i, j₂} := congrArg Subtype.val heq
-        have hmem : j₁ ∈ ({i, j₂} : Finset (Fin n)) := by
-          rw [← hset]
-          exact mem_insert_of_mem (mem_singleton_self j₁)
-        rcases mem_insert.1 hmem with rfl | hj12
-        · exact absurd rfl (ne_of_mem_erase hj₁)
-        · exact mem_singleton.1 hj12
+        #(((univ : Finset (Fin n)).powersetCard 2).filter ({i} ⊆ ·)) := by
+      refine card_bij (fun U _ => U.val) ?_ (fun _ _ _ _ h => Subtype.ext h) ?_
       · intro U hU
-        have hSSU : {i} ⊂ U.val := by rw [← hi]; exact (mem_filter.1 hU).2
+        have hSSU : {i} ⊂ U.val := hi ▸ (mem_filter.1 hU).2
         have hlt : 1 < #U.val := by simpa only [card_singleton] using card_lt_card hSSU
         have hcard2 : #U.val = 2 := by have := U.property; omega
-        have hi_mem : i ∈ U.val := hSSU.subset (mem_singleton_self i)
-        have herase_card : #(U.val.erase i) = 1 := by
-          rw [card_erase_of_mem hi_mem, hcard2]
-        obtain ⟨j, hj_eq⟩ := card_eq_one.1 herase_card
-        have hj_mem : j ∈ U.val.erase i := by rw [hj_eq]; exact mem_singleton_self j
-        have hji : j ≠ i := ne_of_mem_erase hj_mem
-        refine ⟨j, mem_erase.2 ⟨hji, mem_univ j⟩, Subtype.ext ?_⟩
-        calc ({i, j} : Finset (Fin n))
-            = insert i (U.val.erase i) := by rw [hj_eq]
-          _ = U.val := insert_erase hi_mem
-    rw [hbij, card_erase_of_mem (mem_univ i), card_univ, Fintype.card_fin]
-  have hn_le_sq : n ≤ n ^ 2 := by
-    calc n = n * 1 := (mul_one n).symm
-      _ ≤ n * n := Nat.mul_le_mul_left n hn
-      _ = n ^ 2 := (sq n).symm
+        exact mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, hcard2⟩, hSSU.subset⟩
+      · intro A hA
+        rw [mem_filter, mem_powersetCard] at hA
+        have hSSU : S.val ⊂ A := by
+          rw [hi]
+          exact Finset.ssubset_iff_subset_ne.2 ⟨hA.2, fun heq => by
+            have hc := congrArg Finset.card heq
+            rw [card_singleton, hA.1.2] at hc
+            omega⟩
+        exact ⟨⟨A, hA.1.2.le⟩, mem_filter.2 ⟨mem_univ _, hSSU⟩, rfl⟩
+    rw [hbij, Finset.card_powersetCard_filter_subset (subset_univ {i}) (by simp),
+      card_univ, Fintype.card_fin, card_singleton, Nat.choose_one_right]
+  have hn_le_sq : n ≤ n ^ 2 := by nlinarith
   have hexp : (∑ U : veroneseIndex n 2, if S.val ⊆ U.val then 1 else #U.val) =
       n ^ 2 - n + 1 := by
     rw [veroneseDegreeSum_two, hfilt_card] at hsum_eq
@@ -584,36 +535,33 @@ theorem abs_det_veroneseBitMatrix_updateCol_degTwo_one_le (n : ℕ) (hn : 1 ≤ 
   rw [← hexp]
   exact sq_det_veroneseBitMatrix_updateCol_le n 2 rows S hS_ne b hb
 
-/-- **Theorem 3.2 (Unified `d = 2` non-constant Cramer bound)**: for `1 ≤ n`, any non-constant
-monomial `S : veroneseIndex n 2` (`S.val ≠ ∅`), and any `b ∈ {0, -1}^N`,
+/-- **Unified `d = 2` non-constant Cramer bound**: for any non-constant monomial
+`S : veroneseIndex n 2` (`S.val ≠ ∅`, which forces `1 ≤ n`), and any `b ∈ [-1, 0]^N`,
 `(det V_{n, 2}[R]^{(S ← b)}) ^ 2 * 4 ^ (n ^ 2 - n + 1) ≤ N ^ N`. -/
-theorem abs_det_veroneseBitMatrix_updateCol_degTwo_le (n : ℕ) (hn : 1 ≤ n)
+theorem sq_det_veroneseBitMatrix_updateCol_degTwo_le (n : ℕ)
     (rows : veroneseIndex n 2 → (Fin n → Bool))
     (S : veroneseIndex n 2) (hS : S.val ≠ ∅)
-    (b : veroneseIndex n 2 → ℝ) (hb : ∀ r, b r = 0 ∨ b r = -1) :
+    (b : veroneseIndex n 2 → ℝ) (hb : ∀ r, -1 ≤ b r ∧ b r ≤ 0) :
     ((veroneseBitMatrix n 2 rows).updateCol S b).det ^ 2 *
         (4 : ℝ) ^ (n ^ 2 - n + 1) ≤
       (Fintype.card (veroneseIndex n 2) : ℝ) ^ Fintype.card (veroneseIndex n 2) := by
+  obtain ⟨i, _⟩ := ne_empty_iff_nonempty.1 hS
+  have hn : 1 ≤ n := Fin.pos i
   have hpos : 0 < #S.val := card_pos.2 (ne_empty_iff_nonempty.1 hS)
   have hle2 : #S.val ≤ 2 := S.property
   rcases (by omega : #S.val = 1 ∨ #S.val = 2) with h1 | h2
-  · exact abs_det_veroneseBitMatrix_updateCol_degTwo_one_le n hn rows S h1 b hb
+  · exact sq_det_veroneseBitMatrix_updateCol_degTwo_one_le n rows S h1 b hb
   · have h2le : 2 ≤ n := by
       have hsub : #S.val ≤ Fintype.card (Fin n) := card_le_univ S.val
       simpa only [h2, Fintype.card_fin] using hsub
-    have htop := abs_det_veroneseBitMatrix_updateCol_top_le n 2 (by omega) rows S h2 b hb
+    have htop := sq_det_veroneseBitMatrix_updateCol_top_le n 2 (by omega) rows S h2 b hb
     rw [veroneseDegreeSum_two] at htop
-    have hexp_le : n ^ 2 - n + 1 ≤ n ^ 2 - (2 - 1) := by
-      have hn_le_sq : n ≤ n ^ 2 := by
-        calc n = n * 1 := (mul_one n).symm
-          _ ≤ n * n := Nat.mul_le_mul_left n hn
-          _ = n ^ 2 := (sq n).symm
-      omega
+    have hn_le_sq : n ≤ n ^ 2 := by nlinarith
     have hpow_le : (4 : ℝ) ^ (n ^ 2 - n + 1) ≤ (4 : ℝ) ^ (n ^ 2 - (2 - 1)) :=
-      pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 4) hexp_le
+      pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 4) (by omega)
     exact (mul_le_mul_of_nonneg_left hpow_le (sq_nonneg _)).trans htop
 
-/-! ### Theorem 3.3: Cauchy–Binet identity and tightness barrier -/
+/-! ### Cauchy–Binet identity and nonvanishing barrier -/
 
 private theorem det_sq_veroneseSignMatrix_comp_perm {n d : ℕ}
     (rows : veroneseIndex n d → (Fin n → Bool))
@@ -628,14 +576,15 @@ private theorem det_sq_veroneseSignMatrix_comp_perm {n d : ℕ}
         neg_one_sq]
   rw [hsign, one_mul]
 
-private theorem det_sq_veroneseSignMatrix_eq_subset {n d : ℕ}
-    (R : Finset (Fin n → Bool)) (hR : #R = Fintype.card (veroneseIndex n d))
-    (f : veroneseIndex n d ≃ R) :
+/-- The squared determinant of `veroneseSignMatrix` depends only on the underlying sized row set
+`R : Set.powersetCard (Fin n → Bool) N`, not on the ordering `veroneseIndex n d ≃ R.val`. -/
+theorem det_sq_veroneseSignMatrix_eq_subset {n d : ℕ}
+    (R : Set.powersetCard (Fin n → Bool) (Fintype.card (veroneseIndex n d)))
+    (f : veroneseIndex n d ≃ R.val) :
     (veroneseSignMatrix n d (fun r => (f r).val)).det ^ 2 =
       (veroneseSignMatrixSubset n d R).det ^ 2 := by
-  simp only [veroneseSignMatrixSubset, hR, ↓reduceDIte]
-  let e : veroneseIndex n d ≃ R :=
-    Fintype.equivOfCardEq (by simp only [Fintype.card_coe, hR])
+  let e : veroneseIndex n d ≃ R.val :=
+    Fintype.equivOfCardEq ((Fintype.card_coe R.val).trans R.property).symm
   let σ : Equiv.Perm (veroneseIndex n d) := f.trans e.symm
   have hcomp : (fun r => (f r).val) = (fun r => (e r).val) ∘ σ := by
     funext r
@@ -660,27 +609,10 @@ theorem two_le_card_veroneseIndex {n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d) :
   calc 2 = #({e0, e1} : Finset (veroneseIndex n d)) := (card_pair hne).symm
     _ ≤ Fintype.card (veroneseIndex n d) := card_le_univ _
 
-private theorem choose_mul_factorial_lt_pow {M N : ℕ} (hN : 2 ≤ N) (hNM : N ≤ M) :
-    M.choose N * N.factorial < M ^ N := by
-  have hdesc : M.choose N * N.factorial = ∏ i ∈ range N, (M - i) := by
-    rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_prod_range]
-  have hpow : M ^ N = ∏ _i ∈ range N, M := by
-    simp only [prod_const, card_range]
-  rw [hdesc, hpow]
-  have h1mem : 1 ∈ range N := mem_range.2 (by omega)
-  rw [← mul_prod_erase _ _ h1mem, ← mul_prod_erase (range N) (fun _ => M) h1mem]
-  have hM1 : M - 1 < M := by omega
-  have hrest_le : ∏ i ∈ (range N).erase 1, (M - i) ≤ ∏ _i ∈ (range N).erase 1, M :=
-    prod_le_prod fun i _ => Nat.sub_le M i
-  have hrest_pos : 0 < ∏ _i ∈ (range N).erase 1, M :=
-    prod_pos fun _ _ => by omega
-  exact (Nat.mul_le_mul_left (M - 1) hrest_le).trans_lt (Nat.mul_lt_mul_of_pos_right hM1 hrest_pos)
-
-/-- **Theorem 3.3 (Cauchy–Binet identity for the sign-basis Veronese matrix)**:
-summing `(det Ψ_d[R]) ^ 2` over all `N`-element subsets `R ⊆ (Fin n → Bool)` yields
-`2 ^ (n * N)`. -/
+/-- **Cauchy–Binet identity for the sign-basis Veronese matrix**: summing `(det Ψ_d[R]) ^ 2`
+over all `N`-element subsets `R : Set.powersetCard (Fin n → Bool) N` yields `2 ^ (n * N)`. -/
 theorem sum_sq_det_veroneseSignMatrix (n d : ℕ) :
-    ∑ R ∈ (univ : Finset (Fin n → Bool)).powersetCard (Fintype.card (veroneseIndex n d)),
+    ∑ R : Set.powersetCard (Fin n → Bool) (Fintype.card (veroneseIndex n d)),
       (veroneseSignMatrixSubset n d R).det ^ 2 =
       (2 : ℝ) ^ (n * Fintype.card (veroneseIndex n d)) := by
   let N : ℕ := Fintype.card (veroneseIndex n d)
@@ -703,37 +635,26 @@ theorem sum_sq_det_veroneseSignMatrix (n d : ℕ) :
   have hdet_lhs : (Ψᵀ * Ψ).det = (2 : ℝ) ^ (n * N) := by
     rw [hgram, det_smul, det_one, mul_one, ← pow_mul]
   have hcb := Matrix.det_mul_eq_sum_powersetCard_of_equiv e Ψᵀ Ψ
-  have hterms : ∀ s : Set.powersetCard (Fin n → Bool) N,
-      (Ψᵀ.submatrix id (Set.powersetCard.ofFinEmbEquiv.symm s ∘ e)).det *
-        (Ψ.submatrix (Set.powersetCard.ofFinEmbEquiv.symm s ∘ e) id).det =
-      (veroneseSignMatrixSubset n d s.val).det ^ 2 := by
-    intro s
-    let f : veroneseIndex n d ≃ s.val := e.trans (s.val.orderIsoOfFin s.property).toEquiv
-    have hf_eq : Set.powersetCard.ofFinEmbEquiv.symm s ∘ e = fun r => (f r).val := by
-      funext r
-      rfl
-    have htrans : Ψᵀ.submatrix id (Set.powersetCard.ofFinEmbEquiv.symm s ∘ e) =
-        (Ψ.submatrix (Set.powersetCard.ofFinEmbEquiv.symm s ∘ e) id)ᵀ := rfl
+  have hterms : ∀ R : Set.powersetCard (Fin n → Bool) N,
+      (Ψᵀ.submatrix id (Set.powersetCard.ofFinEmbEquiv.symm R ∘ e)).det *
+        (Ψ.submatrix (Set.powersetCard.ofFinEmbEquiv.symm R ∘ e) id).det =
+      (veroneseSignMatrixSubset n d R).det ^ 2 := by
+    intro R
+    let f : veroneseIndex n d ≃ R.val := e.trans (R.val.orderIsoOfFin R.property).toEquiv
+    have hf_eq : Set.powersetCard.ofFinEmbEquiv.symm R ∘ e = fun r => (f r).val := rfl
+    have htrans : Ψᵀ.submatrix id (Set.powersetCard.ofFinEmbEquiv.symm R ∘ e) =
+        (Ψ.submatrix (Set.powersetCard.ofFinEmbEquiv.symm R ∘ e) id)ᵀ := rfl
     have hmat : Ψ.submatrix (fun r => (f r).val) id =
         veroneseSignMatrix n d (fun r => (f r).val) := rfl
     rw [htrans, det_transpose, hf_eq, hmat, ← sq]
-    exact det_sq_veroneseSignMatrix_eq_subset s.val s.property f
+    exact det_sq_veroneseSignMatrix_eq_subset R f
   rw [hdet_lhs] at hcb
-  rw [hcb, sum_congr rfl fun s _ => hterms s]
-  symm
-  refine sum_bij (fun s _ => s.val) ?_ ?_ ?_ ?_
-  · intro s _
-    exact mem_powersetCard.2 ⟨subset_univ _, s.property⟩
-  · intro s₁ _ s₂ _ h
-    exact Subtype.ext h
-  · intro R hR
-    exact ⟨⟨R, (mem_powersetCard.1 hR).2⟩, mem_univ _, rfl⟩
-  · intro s _
-    rfl
+  rw [hcb]
+  exact sum_congr rfl fun R _ => (hterms R).symm
 
-/-- **Theorem 3.3 (Cauchy–Binet tightness barrier)**: whenever `2 ≤ N` (for instance `1 ≤ n` and
-`1 ≤ d`), there exists an injective row selection `rows : veroneseIndex n d → (Fin n → Bool)`
-satisfying both `(det Ψ_d[R]) ^ 2 > N!` and `(det V_{n, d}[R]) ^ 2 > N! / 4 ^ K(n, d)`. -/
+/-- **Cauchy–Binet nonvanishing barrier**: whenever `2 ≤ N` (for instance `1 ≤ n` and `1 ≤ d`),
+there exists an injective row selection `rows : veroneseIndex n d → (Fin n → Bool)` satisfying
+both `(det Ψ_d[R]) ^ 2 > N!` and `(det V_{n, d}[R]) ^ 2 > N! / 4 ^ K(n, d)`. -/
 theorem exists_sq_det_veroneseBitMatrix_gt (n d : ℕ)
     (hN : 2 ≤ Fintype.card (veroneseIndex n d)) :
     ∃ rows : veroneseIndex n d → (Fin n → Bool),
@@ -744,33 +665,33 @@ theorem exists_sq_det_veroneseBitMatrix_gt (n d : ℕ)
           (4 : ℝ) ^ veroneseDegreeSum n d <
         (veroneseBitMatrix n d rows).det ^ 2 := by
   let N : ℕ := Fintype.card (veroneseIndex n d)
-  let P : Finset (Finset (Fin n → Bool)) := (univ : Finset (Fin n → Bool)).powersetCard N
-  have hN_le : N ≤ 2 ^ n := card_veroneseIndex_le_two_pow n d
-  have hP_card : #P = (2 ^ n).choose N := by
-    simp only [P, card_powersetCard, card_univ, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin]
-  have hsum_lt : ∑ _R ∈ P, (N.factorial : ℝ) <
-      ∑ R ∈ P, (veroneseSignMatrixSubset n d R).det ^ 2 := by
-    rw [sum_const, nsmul_eq_mul, hP_card, sum_sq_det_veroneseSignMatrix]
-    have hnat : (2 ^ n).choose N * N.factorial < (2 ^ n) ^ N :=
-      choose_mul_factorial_lt_pow hN hN_le
+  have hP_card : Fintype.card (Set.powersetCard (Fin n → Bool) N) = (2 ^ n).choose N := by
+    have heq : Fintype.card (Set.powersetCard (Fin n → Bool) N) =
+        #((univ : Finset (Fin n → Bool)).powersetCard N) := by
+      rw [← Fintype.card_coe]
+      exact Fintype.card_congr
+        { toFun := fun s => ⟨s.val, mem_powersetCard.2 ⟨subset_univ _, s.property⟩⟩
+          invFun := fun s => ⟨s.val, (mem_powersetCard.1 s.property).2⟩
+          left_inv := fun _ => rfl
+          right_inv := fun _ => rfl }
+    rw [heq, card_powersetCard, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  have hsum_lt : ∑ _R : Set.powersetCard (Fin n → Bool) N, (N.factorial : ℝ) <
+      ∑ R : Set.powersetCard (Fin n → Bool) N, (veroneseSignMatrixSubset n d R).det ^ 2 := by
+    rw [sum_const, nsmul_eq_mul, card_univ, hP_card, sum_sq_det_veroneseSignMatrix]
+    have hnat : (2 ^ n).choose N * N.factorial < (2 ^ n) ^ N := by
+      rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
+      exact Nat.descFactorial_lt_pow (pow_ne_zero n two_ne_zero) hN
     have hcast : (((2 ^ n).choose N * N.factorial : ℕ) : ℝ) < (((2 ^ n) ^ N : ℕ) : ℝ) := by
       exact_mod_cast hnat
     simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul] using hcast
-  obtain ⟨R, hR_mem, hR_lt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
-  have hR_card : #R = Fintype.card (veroneseIndex n d) := (mem_powersetCard.1 hR_mem).2
-  let e : veroneseIndex n d ≃ R :=
-    Fintype.equivOfCardEq (by simp only [Fintype.card_coe, hR_card])
+  obtain ⟨R, _, hR_lt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
+  let e : veroneseIndex n d ≃ R.val :=
+    Fintype.equivOfCardEq ((Fintype.card_coe R.val).trans R.property).symm
   let rows : veroneseIndex n d → (Fin n → Bool) := fun r => (e r).val
-  have hrows_inj : Function.Injective rows := Subtype.val_injective.comp e.injective
-  have hmat_eq : veroneseSignMatrixSubset n d R = veroneseSignMatrix n d rows := by
-    simp only [veroneseSignMatrixSubset, hR_card, ↓reduceDIte, rows, e]
-  rw [hmat_eq] at hR_lt
-  refine ⟨rows, hrows_inj, hR_lt, ?_⟩
+  refine ⟨rows, Subtype.val_injective.comp e.injective, hR_lt, ?_⟩
   have hsq : (veroneseSignMatrix n d rows).det ^ 2 =
       (4 : ℝ) ^ veroneseDegreeSum n d * (veroneseBitMatrix n d rows).det ^ 2 := by
-    have habs := abs_det_veroneseSignMatrix_eq n d rows
-    have h := congrArg (fun x : ℝ => x ^ 2) habs
+    have h := congrArg (fun x : ℝ => x ^ 2) (abs_det_veroneseSignMatrix_eq n d rows)
     simp only [sq_abs, mul_pow] at h
     rw [h, two_pow_sq_eq_four_pow]
   rw [div_lt_iff₀' (by positivity : (0 : ℝ) < (4 : ℝ) ^ veroneseDegreeSum n d), ← hsq]
