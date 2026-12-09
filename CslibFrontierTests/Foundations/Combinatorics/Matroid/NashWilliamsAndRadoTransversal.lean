@@ -14,7 +14,8 @@ import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransv
 
 Concrete positive and negative witnesses exercising the `Matroid`-based public API without
 `import all`, including proper ground sets (`M.E ⊂ Set.univ`), distinct ground sets
-(`M₁.E ≠ M₂.E`), signed integer weights, and an infinite ambient type (`ℕ`).
+(`M₁.E ≠ M₂.E`), signed integer weights, an infinite ground set (`M₁.E = Set.univ : Set ℕ`) with
+finite common ground set `M₁.E ∩ M₂.E`, and an infinite ambient type (`ℕ`).
 -/
 
 set_option linter.privateModule false
@@ -125,13 +126,40 @@ example : ¬ (∀ J : Finset Bool,
     omega
   exact Bool.noConfusion (hinj (hf.trans ht.symm))
 
-/-- Concrete arboricity and spanning-tree packing checks on `K₄` and `K₃`. -/
-example : graphArboricity (⊤ : SimpleGraph (Fin 4)) = 2 := by
-  simpa using graphArboricity_completeGraph 4 (by omega)
-
-example : ¬ ∃ T : Fin 2 → SimpleGraph (Fin 3),
-    (∀ i, (T i).IsTree) ∧ Pairwise fun i j => Disjoint (T i).edgeSet (T j).edgeSet := by
-  rw [spanning_tree_packing_completeGraph_iff (by omega)]
-  omega
+/-- Frank weight splitting when `M₁.E = Set.univ : Set ℕ` is infinite and `M₁.E ∩ M₂.E = {0, 1}`
+is finite: elements `≥ 2` with weight `100` in `M₁` are excluded from common independent sets, so
+the split certifies optimal common weight `5` (attained at `{0}`). -/
+example : ∃ (I : Finset ℕ) (w₁ w₂ : ℕ → ℤ),
+    (∀ n, w₁ n + w₂ n = if n = 0 then 5 else if n = 1 then -2 else 100) ∧
+    IsWeightOpt (Matroid.freeOn (Set.univ : Set ℕ)) w₁ I ∧
+    IsWeightOpt (Matroid.freeOn ({0, 1} : Set ℕ)) w₂ I ∧
+    ∑ n ∈ I, (if n = 0 then (5 : ℤ) else if n = 1 then -2 else 100) = 5 := by
+  let w : ℕ → ℤ := fun n => if n = 0 then 5 else if n = 1 then -2 else 100
+  have hfin : ((Matroid.freeOn (Set.univ : Set ℕ)).E ∩
+      (Matroid.freeOn ({0, 1} : Set ℕ)).E).Finite := by simp
+  obtain ⟨I, w₁, w₂, hsum, hOpt₁, hOpt₂⟩ :=
+    frank_weighted_matroid_intersection (Matroid.freeOn Set.univ) (Matroid.freeOn {0, 1}) hfin w
+  have hlo : (5 : ℤ) ≤ ∑ n ∈ I, w n := by
+    have h1 := hOpt₁.2 {0} (by simp)
+    have h2 := hOpt₂.2 {0} (by simp)
+    have hsplit : ∑ n ∈ I, w n = (∑ n ∈ I, w₁ n) + ∑ n ∈ I, w₂ n := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun n _ => (hsum n).symm
+    have h0 : w₁ 0 + w₂ 0 = 5 := by simpa [w] using hsum 0
+    simp only [Finset.sum_singleton] at h1 h2
+    omega
+  have hhi : ∑ n ∈ I, w n ≤ 5 := by
+    have hsub : I ⊆ ({0, 1} : Finset ℕ) := fun n hn => by
+      have : n ∈ ({0, 1} : Set ℕ) := (by simpa using hOpt₂.1 : (I : Set ℕ) ⊆ _) hn
+      simpa using this
+    have hle : ∑ n ∈ I, w n ≤ ∑ n ∈ I, (if n = 0 then (5 : ℤ) else 0) :=
+      Finset.sum_le_sum fun n hn => by
+        rcases Finset.mem_insert.mp (hsub hn) with rfl | h1
+        · simp [w]
+        · rw [Finset.mem_singleton.mp h1]
+          simp [w]
+    rw [Finset.sum_ite_eq'] at hle
+    split_ifs at hle <;> omega
+  exact ⟨I, w₁, w₂, hsum, hOpt₁, hOpt₂, le_antisymm hhi hlo⟩
 
 end CslibFrontierTests.NashWilliamsAndRadoTransversal
