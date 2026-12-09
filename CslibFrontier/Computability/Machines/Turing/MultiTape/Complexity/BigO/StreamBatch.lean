@@ -13,11 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -51,8 +47,7 @@ private theorem computableInO_natSize_nat :
     ∃ d, ComputableInO Nat.size encNat encNat
       (fun n => ((encNat n).length + 1) ^ d)
       (fun n => ((encNat n).length + 1) ^ d) := by
-  have hpoly : ComputableInPolyTime Nat.size encNat encNat :=
-    ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.binary_size
+  have hpoly : ComputableInPolyTime Nat.size encNat encNat := by polytime
   obtain ⟨d, _, hdeg⟩ := hpoly.exists_degree
   exact ⟨d, hdeg.inO⟩
 
@@ -116,8 +111,7 @@ private theorem computableInO_listZipIdx {α : Type} (encA : α ↪ List Bool) :
   have hnext : ComputableInPolyTime (fun q : ℕ × α => q.1 + 1) (encProd encNat encA) encNat :=
     binary_add' (fst encNat encA) (const 1)
   have hemit : ComputableInPolyTime (fun q : ℕ × α => [(q.2, q.1)])
-      (encProd encNat encA) (encList (encProd encA encNat)) :=
-    ((snd encNat encA).prod (fst encNat encA)).cons' (const [])
+      (encProd encNat encA) (encList (encProd encA encNat)) := by polytime
   let W (L : List α) := Nat.log2 (L.length + 1) + listMax (fun a => (encA a).length) L
   obtain ⟨d, hsf⟩ := ComputableInO.streamFold_const (encA := encA) (encS := encNat)
     (encB := encProd encA encNat) (0 : ℕ) hnext hemit (g := fun L : List α => L.zipIdx)
