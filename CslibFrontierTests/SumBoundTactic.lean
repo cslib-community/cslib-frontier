@@ -208,18 +208,55 @@ example (s : Finset ℕ) (a b : ℕ) (hab : a + 1 ≤ b + 1)
   let _ : ShiftLeft ℕ := ⟨fun x y => x <<< (2 ^ 65 + y)⟩
   sum_bound
 
+-- `abbrev` huge powers, inline `let`/beta exponents, `let`-DAGs, and rewrite-hint safety.
+private abbrev hugeAbbrev : ℕ := (2 : ℕ) ^ (2 ^ 65)
+
+example (s : Finset ℕ) (f g : ℕ → ℕ) (h : ∀ x ∈ s, f x ≤ g x) (_h1 : hugeAbbrev ≤ 0)
+    (_h2 : (2 : ℕ) ^ (let k : ℕ := 10000000000; k * k) ≤ 0)
+    (_h3 : (2 : ℕ) ^ ((fun k : ℕ => k * k) 10000000000) ≤ 0) :
+    ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x := by sum_bound
+
+example (s : Finset ℕ) (a b : ℕ) (hab : a + 1 ≤ b + 1) (_h1 : a ≤ hugeAbbrev)
+    (_h2 : a ≤ (2 : ℕ) ^ (let k : ℕ := 10000000000; k * k)) : ∑ _x ∈ s, a ≤ ∑ _x ∈ s, b := by
+  let x0 : ℕ := 1; let x1 := x0 + x0; let x2 := x1 + x1; let x3 := x2 + x2
+  let x4 := x3 + x3; let x5 := x4 + x4; let x6 := x5 + x5; let x7 := x6 + x6
+  let x8 := x7 + x7; let x9 := x8 + x8; let x10 := x9 + x9; let x11 := x10 + x10
+  let x12 := x11 + x11; let x13 := x12 + x12; let x14 := x13 + x13; let x15 := x14 + x14
+  let x16 := x15 + x15; let x17 := x16 + x16; let x18 := x17 + x17; let x19 := x18 + x18
+  let x20 := x19 + x19; let x21 := x20 + x20; let x22 := x21 + x21
+  have _hx : x22 = x22 := rfl
+  let y0 : ℕ := 2 ^ 100; let y1 := y0 * y0; let y2 := y1 * y1; let y3 := y2 * y2
+  let y4 := y3 * y3; let y5 := y4 * y4; let y6 := y5 * y5; let y7 := y6 * y6
+  let y8 := y7 * y7; let y9 := y8 * y8; let y10 := y9 * y9; let y11 := y10 * y10
+  let y12 := y11 * y11; let y13 := y12 * y12; let y14 := y13 * y13
+  have _hy : y14 = y14 := rfl
+  sum_bound
+
+#guard_msgs in
+example (s : Finset ℕ) :
+    ∑ _x ∈ s, ((2 : ℕ) ^ (2 ^ 65) + 0) ≤ ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65) := by
+  fail_if_success sum_bound [Nat.add_zero]
+  rw [Nat.add_zero]
+
 example (s : Finset ℕ)
     (h : ∑ _x ∈ s, ((2 : ℕ) ^ (2 ^ 65)) ^ 1 ≤ ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65)) :
     ∑ _x ∈ s, ((2 : ℕ) ^ (2 ^ 65)) ^ 1 ≤ ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65) := by
   fail_if_success (clear h; sum_bound)
   exact h
 
--- 17. Strict hint elaboration: reject invalid / `sorryAx` / unresolved-mvar hints cleanly.
+-- 17. Strict hint elaboration: reject invalid / `sorryAx` / unresolved-mvar / non-lemma hints.
+private theorem polyEq.{u} {α : Type u} (x : α) : x = x := rfl
+
 example (s : Finset ℕ) (f g : ℕ → ℝ) (h : ∀ x ∈ s, f x ≤ g x) : ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x := by
   fail_if_success sum_bound [show ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x from bogusIdent]
   fail_if_success sum_bound [show ∀ x ∈ s, f x ≤ g x from bogusIdent]
   fail_if_success sum_bound [bogusIdent]
   fail_if_success ((try sum_bound [bogusIdent]); done)
+  fail_if_success sum_bound [show (0 : ℕ) = 0 from _]
+  fail_if_success sum_bound [show (0 : ℕ) = 1 from _]
+  fail_if_success sum_bound [(_ : (0 : ℕ) = 0)]
+  fail_if_success sum_bound [@polyEq _ _]
+  fail_if_success sum_bound [1 + 1]
   sum_bound
 
 example (s : Finset ℕ) (f g : ℕ → ℝ) (h : ∀ x ∈ s, f x ≤ g x)
@@ -257,14 +294,27 @@ example (s : Finset ℕ) (f : ℕ → ℕ) {a : ℕ} (ha : a ∈ s) : f a ≤ �
   let _ : OfNat ℕ 0 := ⟨5⟩
   sum_bound
 
+example (s : Finset ℕ) (a b : ℕ) (hab : a + 1 ≤ b + 1) : ∑ _x ∈ s, a ≤ ∑ _x ∈ s, b := by
+  let _ : HMul ℕ ℕ ℕ := ⟨fun x y => x + y⟩
+  have _hm : (2 : ℕ) * (3 : ℕ) = 5 := rfl
+  let _ : HPow ℕ ℕ ℕ := ⟨fun x y => x + y⟩
+  have _hp : (2 : ℕ) ^ (1 : ℕ) = 3 := rfl
+  sum_bound
+
 section ShadowLocalHigh
 local instance (priority := high) : LE ℕ := revLE ℕ
+local instance (priority := high) : HMul ℕ ℕ ℕ := ⟨fun x y => x + y⟩
+local instance (priority := high) : HPow ℕ ℕ ℕ := ⟨fun x y => x + y⟩
 
 example (s : Finset ℕ) (f g : ℕ → ℕ) (h : ∀ x ∈ s, @LE.le ℕ instLENat (f x) (g x)) :
     @LE.le ℕ instLENat (∑ x ∈ s, f x) (∑ x ∈ s, g x) := by sum_bound
 
 example (s : Finset ℕ) (f : ℕ → ℕ) {a : ℕ} (ha : a ∈ s) :
     @LE.le ℕ instLENat (f a) (∑ x ∈ s, f x) := by sum_bound
+
+example (s : Finset ℕ) (a b : ℕ) (hab : @LE.le ℕ instLENat (a + 1) (b + 1))
+    (_hm : (2 : ℕ) * (3 : ℕ) = 5) (_hp : (2 : ℕ) ^ (1 : ℕ) = 3) :
+    @LE.le ℕ instLENat (∑ _x ∈ s, a) (∑ _x ∈ s, b) := by sum_bound
 end ShadowLocalHigh
 
 end CslibFrontierTests.SumBoundTactic

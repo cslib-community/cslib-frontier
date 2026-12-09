@@ -542,8 +542,7 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
   -- Handle `T = 1` directly (`expectedPulls ≤ T = 1 ≤ 2`).
   rcases eq_or_lt_of_le hT with rfl | hT2
   · have hsum := B.sum_expectedPulls_eq ucb1Policy_isMeasurable 1
-    have hsingle : B.expectedPulls ucb1Policy 1 i ≤ ∑ j, B.expectedPulls ucb1Policy 1 j := by
-      sum_bound [B.expectedPulls_nonneg ucb1Policy 1]
+    have hsingle := single_le_sum (fun j _ => B.expectedPulls_nonneg ucb1Policy 1 j) (mem_univ i)
     simp only [Nat.cast_one, log_one, mul_zero, zero_div, zero_add] at hsum ⊢
     linarith
   have hlogT_pos : 0 < log T := log_pos (by exact_mod_cast hT2)

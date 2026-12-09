@@ -450,7 +450,7 @@ theorem tsum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤
   refine ENNReal.div_le_of_le_mul ?_
   norm_cast
   rw [Fintype.sum_prod_type_right]
-  sum_bound [sum_seedClusterBound_le hw₀ hU hS u, Fintype.card_prod (QuotSeed w₀ n)]
+  sum_bound [sum_seedClusterBound_le hw₀ hU hS u, Fintype.card_prod]
 
 /-- **Unconditional sum bound on `clusterLen` over `QuotSeed w₀ n`**:
 for any `S : Finset (Fin U)` with `#S ≤ n` and any `u : Fin U` (`0 < w₀`, `U ≤ 2 ^ w₀`),

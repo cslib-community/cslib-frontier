@@ -1085,9 +1085,9 @@ theorem exists_sliced_fanout_lt [Finite U] [Nonempty U] {n m r k : ℕ} (hk : 1 
         refine ⟨fun hx w => ?_, fun hx o => hx _⟩
         obtain ⟨o, ho⟩ := outputs_allWiresCircuit_surjective q w
         exact ho ▸ hx o
-      have hg_le : g ≤ q.arityExcess := by
-        unfold Program.arityExcess
-        sum_bound [fun j : Fin g => Nat.le_sub_one_of_lt (hq2 j)]
+      have hg_le : g ≤ q.arityExcess :=
+        calc g = ∑ _j : Fin g, 1 := by simp
+          _ ≤ q.arityExcess := Finset.sum_le_sum fun j _ => Nat.le_sub_one_of_lt (hq2 j)
       have hg_eq (hr2 : r = 2) : g = q.arityExcess := by
         subst hr2
         have hle := q.arityExcess_le_mul_innerGates hqfan

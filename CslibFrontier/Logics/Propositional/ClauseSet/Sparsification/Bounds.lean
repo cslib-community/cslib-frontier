@@ -161,14 +161,14 @@ private theorem card_introduced_le (P : Path (threshold k α) V) (hk0 : ∀ C �
   have hθ := one_le_threshold hk hα
   calc P.introduced.card = ∑ c ∈ Ico 1 k, (P.introducedOfCard c).card :=
         P.card_introduced_eq_sum hθ hk0
+    _ ≤ ∑ _c ∈ Ico 1 k, U.card * base k α ^ (2 * k) :=
+        sum_le_sum fun c hc => by
+          obtain ⟨hc1, hck⟩ := mem_Ico.mp hc
+          exact (card_introducedOfCard_le_pow hk hα P hleaf U hU c hc1 hck.le).trans
+            (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (one_le_base hk hα) (by omega)))
     _ ≤ U.card * (k * base k α ^ (2 * k)) := by
-        have hsub : k - 1 ≤ k := Nat.sub_le k 1
-        sum_bound [fun c (hc : c ∈ Ico 1 k) =>
-          (card_introducedOfCard_le_pow hk hα P hleaf U hU c (mem_Ico.mp hc).1
-            (mem_Ico.mp hc).2.le).trans
-            (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (one_le_base hk hα)
-              (Nat.sub_le_of_le_add (Nat.mul_le_mul_left 2 (mem_Ico.mp hc).2.le |>.trans
-                (Nat.le_succ _)))))]
+        rw [sum_const, Nat.card_Ico, smul_eq_mul, mul_left_comm]
+        exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.sub_le k 1))
 
 /-- **Branches are short.** A branch from a clause set of width `k` over the `N` variables of `U`,
 ending in a sparse node, has at most `N k X ^ (2 k)` steps. -/
