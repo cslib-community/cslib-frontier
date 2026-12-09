@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.RealizePPT
@@ -151,8 +152,7 @@ private theorem isQueryBounded_wordBirthdayStep (blockLen : ℕ → ℕ) (n : �
     ProbOracleComp.IsQueryBounded (wordBirthdayStep blockLen n state) 1 :=
   (ProbOracleComp.IsQueryBounded.query
     (spec := fun _ : Unit × List Bool => List Bool)
-    ((), BitString.lowBits (blockLen n) state.1.length)).bind
-    (fun _ => OracleComp.IsCostBounded.pure _ 0)
+    ((), BitString.lowBits (blockLen n) state.1.length)).bind_pure
 
 /-- `wordBirthdayDistinguisher blockLen Q n aux` makes at most `min (Q n) (2 ^ blockLen n)`
 oracle queries. -/
@@ -163,13 +163,11 @@ theorem isQueryBounded_wordBirthdayDistinguisher (blockLen Q : ℕ → ℕ) (n :
       (OracleComp.iterate k (wordBirthdayStep blockLen n) ([], false) :
         WordOracleComp Unit (List (List Bool) × Bool)) k := by
     induction k with
-    | zero => exact OracleComp.IsCostBounded.pure _ 0
+    | zero => exact .pure _ 0
     | succ k ih =>
       exact OracleComp.iterate_succ .. ▸
         OracleComp.IsCostBounded.bind ih (isQueryBounded_wordBirthdayStep blockLen n)
-  simpa only [wordBirthdayDistinguisher, ← bind_pure_comp, Nat.add_zero] using
-    OracleComp.IsCostBounded.bind (hiter (min (Q n) (2 ^ blockLen n)))
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hiter (min (Q n) (2 ^ blockLen n)))
 
 private theorem run_iterate_wordBirthdayStep (blockLen : ℕ → ℕ) (n : ℕ)
     (f : List Bool → List Bool) (k : ℕ) :

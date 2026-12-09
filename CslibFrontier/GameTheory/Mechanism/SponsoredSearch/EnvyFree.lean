@@ -16,6 +16,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Rearrangement
 import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Fintype.Lattice
+import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -145,33 +146,6 @@ private theorem antitone_fin_of_succ {f : Fin k → ℝ}
     Nat.rec (fun _ => le_rfl) (fun n ih ha => (h (a.val + n) ha).trans (ih (by omega))) d
   simpa [Fin.ext_iff, Nat.add_sub_of_le hab] using hdiff (b.val - a.val) (by omega)
 
-private theorem exists_perm_comp_eq [Finite ι] (σ τ : Fin k ↪ ι) :
-    ∃ π : Equiv.Perm ι, ∀ i : Fin k, π (σ i) = τ i := by
-  have := Fintype.ofFinite ι
-  classical
-  let s : Finset ι := Finset.univ.map σ
-  let t : Finset ι := Finset.univ.map τ
-  let eσ : Fin k ≃ {x : ι // x ∈ s} :=
-    Equiv.ofBijective (fun i => ⟨σ i, Finset.mem_map.mpr ⟨i, Finset.mem_univ _, rfl⟩⟩)
-      ⟨fun _ _ h => σ.injective (congrArg Subtype.val h), fun ⟨_, hx⟩ => by
-        obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp hx; exact ⟨i, rfl⟩⟩
-  let eτ : Fin k ≃ {y : ι // y ∈ t} :=
-    Equiv.ofBijective (fun i => ⟨τ i, Finset.mem_map.mpr ⟨i, Finset.mem_univ _, rfl⟩⟩)
-      ⟨fun _ _ h => τ.injective (congrArg Subtype.val h), fun ⟨_, hy⟩ => by
-        obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp hy; exact ⟨i, rfl⟩⟩
-  let eIn : {x : ι // x ∈ s} ≃ {y : ι // y ∈ t} := eσ.symm.trans eτ
-  have hcompl : Fintype.card {x : ι // ¬x ∈ s} = Fintype.card {y : ι // ¬y ∈ t} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe, s, t, Finset.card_map, Finset.card_fin]
-  let eOut : {x : ι // ¬x ∈ s} ≃ {y : ι // ¬y ∈ t} := Fintype.equivOfCardEq hcompl
-  let π : Equiv.Perm ι :=
-    (Equiv.sumCompl (· ∈ s)).symm.trans ((eIn.sumCongr eOut).trans (Equiv.sumCompl (· ∈ t)))
-  refine ⟨π, fun i => ?_⟩
-  have hL : (Equiv.sumCompl (· ∈ s)).symm (σ i) = Sum.inl (eσ i) :=
-    (Equiv.symm_apply_eq _).mpr rfl
-  simp only [π, Equiv.trans_apply, hL, Equiv.sumCongr_apply, Sum.map_inl, eIn,
-    Equiv.symm_apply_apply]
-  rfl
-
 /-- **Northwest corner rule** ([LahaiePennockSaberiVohra2007], §28.3.1, p. 704): every assortative
 assignment is optimal for weakly decreasing nonnegative CTRs (proved via Mathlib's rearrangement
 inequality `Monovary.sum_mul_comp_perm_le_sum_mul`). -/
@@ -181,7 +155,7 @@ theorem IsAssortative.isOptimal [Finite ι] {μ : Fin k → ℝ} {v : ι → ℝ
   have := Fintype.ofFinite ι
   classical
   intro τ
-  obtain ⟨π, hπ⟩ := exists_perm_comp_eq σ τ
+  obtain ⟨π, hπ⟩ := Equiv.Perm.exists_extending_pair σ τ σ.injective τ.injective
   have hmono : Monovary (slotAlloc μ σ) v := by
     intro x y hxy
     by_cases hx : x ∈ Set.range σ

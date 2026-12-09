@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.P
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -792,6 +793,29 @@ theorem scheme_wellTyped (family : List Bool → List Bool → List Bool) :
        simp [decInfoWord, scheme]
      · cases hy⟩
 
+/-- Private input record `(secParam, numInputs, numOutputs, gates, coins)` for
+`outputTokenSpec_tokens_polyTime`, eliminating `.2.1.2.1`/`.2.1.2.2` projection chains. -/
+private structure TokenSpecData where
+  /-- Security parameter (unary-encoded). -/
+  secParam : ℕ
+  /-- Number of circuit input wires (unary-encoded). -/
+  numInputs : ℕ
+  /-- Number of circuit output wires (unary-encoded). -/
+  numOutputs : ℕ
+  /-- Gate list `(left, right, table)` of the circuit. -/
+  gates : List (ℕ × ℕ × List Bool)
+  /-- Garbling randomness coins. -/
+  coins : List Bool
+
+/-- Private right-nested encoding of `TokenSpecData` (`secParam`, `numInputs`, `numOutputs`
+unary; `gates`, `coins`). -/
+private enc_structure encTokenSpecData : TokenSpecData where
+  secParam : encUnary,
+  numInputs : encUnary,
+  numOutputs : encUnary,
+  gates : (encList (encProd encNat (encProd encNat encBits))),
+  coins : encBits
+
 attribute [local fun_prop] permOf_polyTime labelOf_polyTime in
 private theorem outputTokenSpec_tokens_polyTime (family : List Bool → List Bool → List Bool) :
     ComputableInPolyTime
@@ -809,19 +833,18 @@ private theorem outputTokenSpec_tokens_polyTime (family : List Bool → List Boo
     intro i hi1 hi2
     simp [outputTokenSpec, ConventionalCircuit.length_gateList]
   have hbody : ComputableInPolyTime
-      (fun p : ℕ × (ℕ × ℕ × List (ℕ × ℕ × List Bool)) × List Bool =>
-        (List.range p.2.1.2.1).map fun o =>
-          let v := p.2.1.1 + p.2.1.2.2.length - p.2.1.2.1 + o
-          let pm := permOf p.2.2 v
-          (labelOf p.1 (p.2.1.1 + p.2.1.2.2.length) p.2.2 v pm,
-           labelOf p.1 (p.2.1.1 + p.2.1.2.2.length) p.2.2 v (!pm)))
-      (encProd encUnary (encProd encCircuitData encBits)) (encList (encProd encBits encBits)) := by
+      (fun p : TokenSpecData =>
+        (List.range p.numOutputs).map fun o =>
+          let v := p.numInputs + p.gates.length - p.numOutputs + o
+          let pm := permOf p.coins v
+          (labelOf p.secParam (p.numInputs + p.gates.length) p.coins v pm,
+           labelOf p.secParam (p.numInputs + p.gates.length) p.coins v (!pm)))
+      encTokenSpecData (encList (encProd encBits encBits)) := by
     realize_ppt
   have hdata : ComputableInPolyTime
       (fun p : ℕ × ValidCircuit × List Bool =>
-        (p.1, (p.2.1.val.n, p.2.1.val.m, p.2.1.val.gateList), p.2.2))
-      (encProd encUnary (encProd encValidCircuit encBits))
-      (encProd encUnary (encProd encCircuitData encBits)) := by
+        TokenSpecData.mk p.1 p.2.1.val.n p.2.1.val.m p.2.1.val.gateList p.2.2)
+      (encProd encUnary (encProd encValidCircuit encBits)) encTokenSpecData := by
     have _ := circuitData_polyTime
     realize_ppt
   rw [heq]

@@ -19,8 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -35,7 +35,6 @@ import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -196,17 +195,9 @@ theorem isOraclePPTOn_run_multiPhase2FilterHandler {Caller β : Type}
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
             (multiPhase2FilterHandler (cap a) (cts a)))
           (prog a)).run ()) := by
-  refine hprog.run_interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
-    (prepare := id) (initial := fun _ => ()) (resources := cap)
-    ComputableInPolyTime.id'
-    (by realize_ppt [multiPhase2FilterHandler, encHandlerCall])
-    (by fun_prop) (fun _ _ => True) (fun _ => trivial) hcap
-    fun _ _ _ _ _ hresult => ?_
-  dsimp only [multiPhase2FilterHandler] at hresult
-  split_ifs at hresult
-  · supp_cases hresult; exact ⟨trivial, Nat.zero_le _, Nat.le_add_right _ _⟩
-  · supp_cases hresult; exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩
+  exact hprog.run_interpret_preprocess_open_of_finite (operationEncoding := encFinEnum Unit)
+    (stateEncoding := encFinEnum Unit) (prepare := id) (initial := fun _ => ())
+    ComputableInPolyTime.id' (by realize_ppt [multiPhase2FilterHandler, encHandlerCall]) (.const ())
 
 /-- Shared simulation lemma for `multiPhase2FilterHandler`: any base oracle agreeing with
 `decrypt` on every `req ∉ cts` induces `cca2MultiPhase2Oracle` under `multiPhase2FilterHandler`. -/

@@ -432,7 +432,7 @@ private theorem card_badPhaseStates_mul_exp_le {W n T : ℕ} (hT : 0 < T)
 cardinality `≤ 2 ^ M`, `T ≥ 1`, `ε > 0` with `32 * T ^ 2 * (M + 1) < ε ^ 2 * 2 ^ n`, and a family
 of deviations `diff : ι → ((Fin n → Bool) → Bool) → ℝ` each bounded in square by a `T`-step
 query-weight sum, there exists `f : (Fin n → Bool) → Bool` with `diff i f < ε` for every `i : ι`. -/
-private theorem exists_phaseState_forall_lt_of_sq_le_queryWeight {W n M T : ℕ} {ι : Type*}
+theorem exists_phaseState_forall_lt_of_sq_le_queryWeight {W n M T : ℕ} {ι : Type*}
     [Fintype ι]
     (hT : 0 < T) (hcard : Fintype.card ι ≤ 2 ^ M)
     (diff : ι → ((Fin n → Bool) → Bool) → ℝ)

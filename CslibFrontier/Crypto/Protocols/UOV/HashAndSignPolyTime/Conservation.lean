@@ -20,18 +20,8 @@ import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 -- (`WordRoCacheInv`, `WordInvCacheInv`, `lookupOrSampleTarget_map_split`,
 -- `exists_wordAdv_spendSig_bound`, `eval_runWith_wordAdversaryToTyped`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.BindingPrograms
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -45,7 +35,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # End-to-end asymptotic extracted+ROM VOLE-ACT credit conservation for UOV
@@ -1452,8 +1442,7 @@ private theorem exists_wordDetScheme_sigBound (sys : WordTrapdoorPreimageSystem)
               ((wordDetScheme sys n).sign sk msg coins)).run dCache).support →
             sig.length ≤ sigBound n msg.length := by
   obtain ⟨optBound, hoptPoly, hoptLe⟩ := exists_wordPreimageOptBound sys
-  refine ⟨fun n _ => optBound n,
-    hoptPoly.comp (ComputableInPolyTime.fst encUnary encUnary), ?_⟩
+  refine ⟨fun n _ => optBound n, by realize_ppt, ?_⟩
   intro n pk sk hkeys msg coins _ dCache sig dCache' hsupp
   dsimp only [wordDetScheme] at hkeys hsupp
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hkeys
@@ -1508,14 +1497,7 @@ private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSyst
             sig.length ≤ sigBound n msg.length := by
   obtain ⟨optBound, hoptPoly, hoptLe⟩ := exists_wordPreimageOptBound sys
   let sigBound : ℕ → ℕ → ℕ := fun n _ => 2 * saltLen n + 1 + optBound n
-  have hsigPoly :
-      ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
-        AnonymousToken.encNatPair encUnary := by
-    have hs := hsalt.comp (ComputableInPolyTime.fst encUnary encUnary)
-    have ho := hoptPoly.comp (ComputableInPolyTime.fst encUnary encUnary)
-    dsimp only [sigBound]
-    fun_prop
-  refine ⟨sigBound, hsigPoly, ?_⟩
+  refine ⟨sigBound, by realize_ppt [sigBound], ?_⟩
   intro n pk sk hkeys msg coins hcoins dCache sig dCache' hsupp
   dsimp only [wordSaltedScheme] at hkeys hcoins hsupp
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hcoins

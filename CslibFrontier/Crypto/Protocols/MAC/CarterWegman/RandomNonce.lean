@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -766,23 +768,19 @@ private theorem isPPTOn_randomNonceSimulateForger {msgLen : ℕ → ℕ} {advers
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
       (randomNonceSimulateForger msgLen adversary) := by
-  let encLog := encList (encProd encBits encBits)
   unfold randomNonceSimulateForger
-  apply hadversary.isPPTOn_runState (input := encUnary) (operationEncoding := encFinEnum Unit)
-    (prepare := fun n => (n, ([] : List Bool)))
-    (initial := fun _ => ([] : List (List Bool × List Bool)))
-    (resources := fun n msg => 6 * n + 4 * msg.length + 10)
-    (by realize_ppt) (by realize_ppt [cwRandomNonceSimWordStep, encHandlerCall]) (by realize_ppt)
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
-  intro n request log _ result hresult
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
+    (prepare := fun n => (n, [])) (initial := fun _ => [])
+    (entryBound := fun n msg => 2 * msg.length + 3 * n + 2) (by realize_ppt)
+    (by realize_ppt [cwRandomNonceSimWordStep, encHandlerCall]) (by realize_ppt) (by growth_poly)
+  intro n request log result hresult
   simp only [cwRandomNonceSimWordStep] at hresult
   split_ifs at hresult
   · supp_cases hresult [BitString.eval_sampleList] with ⟨nonce, hnonce, tag, htag, rfl⟩
     have hn := BitString.length_of_mem_support_uniformList hnonce
     have ht := BitString.length_of_mem_support_uniformList htag
-    exact ⟨trivial, by dsimp only; enc_len [hn, ht], by dsimp only [encLog]; enc_len [hn, ht]⟩
-  · obtain rfl : result = ([], log) := by simpa using hresult
-    exact ⟨trivial, by simp, by enc_len⟩
+    exact Or.inr ⟨_, rfl, by enc_len [hn, ht]⟩
+  · exact Or.inl (congrArg Prod.snd (by simpa using hresult))
 
 private def toRandomBitTriple (msgLen : ℕ → ℕ) (n : ℕ) (out : List Bool × List Bool) :
     (BitString (msgLen n) × BitString n) × BitString n :=

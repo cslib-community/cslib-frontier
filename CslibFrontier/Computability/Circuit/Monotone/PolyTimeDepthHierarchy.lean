@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -292,8 +293,48 @@ private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
 
 /-! ## Polynomial-time certificates for `pyramidListEval` and scheduled pyramid languages -/
 
-private abbrev encEvalArgs : ((ℕ × ℕ) × List Bool) ↪ List Bool :=
-  encProd (encProd encUnary encUnary) encBits
+/-- Input parameters `(height, fanout, word)` for bottom-up pyramid evaluation. -/
+private structure PyramidEvalArgs where
+  /-- Pyramid height `h` (in unary). -/
+  height : ℕ
+  /-- Branching fanout `M = 2 ^ b` (in unary). -/
+  fanout : ℕ
+  /-- Flattened input bitstring `w`. -/
+  word : List Bool
+
+/-- Right-nested `encProd` layout for `PyramidEvalArgs`:
+`encProd encUnary (encProd encUnary encBits)` in field order `(height, fanout, word)`, with
+`height` and `fanout` in unary (`encUnary`) and `word` as raw bits (`encBits`). Purely private
+flattened helper layout; no public encoded words change. -/
+private enc_structure encEvalArgs : PyramidEvalArgs where
+  height : encUnary,
+  fanout : encUnary,
+  word : encBits
+
+/-- Inner entry-evaluation query `(args, level, cur, pos, quad)` for `pyramidNextLevel`. -/
+private structure PyramidNextEntryIn where
+  /-- Pyramid evaluation parameters `(h, M, w)`. -/
+  args : PyramidEvalArgs
+  /-- Completed level index `k` (in unary). -/
+  level : ℕ
+  /-- Bitvector of the current level `cur`. -/
+  cur : List Bool
+  /-- Target vertex-label index `p = j * M + a` (in unary). -/
+  pos : ℕ
+  /-- Candidate child-pair index `q = a₁ * M + a₂` (in unary). -/
+  quad : ℕ
+
+/-- Right-nested `encProd` layout for `PyramidNextEntryIn`:
+`encProd encEvalArgs (encProd encUnary (encProd encBits (encProd encUnary encUnary)))` in field
+order `(args, level, cur, pos, quad)`, with `level`, `pos`, and `quad` in unary (`encUnary`) and
+`cur` as raw bits (`encBits`). Purely private flattened helper layout; no public encoded words
+change. -/
+private enc_structure encNextEntryIn : PyramidNextEntryIn where
+  args : encEvalArgs,
+  level : encUnary,
+  cur : encBits,
+  pos : encUnary,
+  quad : encUnary
 
 private abbrev encLayerState : (ℕ × List Bool) ↪ List Bool :=
   encProd encUnary encBits
@@ -307,20 +348,20 @@ private theorem computableInPolyTime_pyramidVertexCount {α : Type} {input : α 
 
 private theorem computableInPolyTime_pyramidInitLevel :
     ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool => (0, pyramidInitLevel p.1.1 p.1.2 p.2))
+      (fun p : PyramidEvalArgs => (0, pyramidInitLevel p.height p.fanout p.word))
       encEvalArgs encLayerState := by
   polytime [pyramidInitLevel]
 
 private theorem computableInPolyTime_pyramidNextEntry :
     ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List Bool) × (ℕ × List Bool)) × ℕ) × ℕ =>
-        let h := s.1.1.1.1.1
-        let M := s.1.1.1.1.2
-        let w := s.1.1.1.2
-        let k := s.1.1.2.1
-        let cur := s.1.1.2.2
-        let p := s.1.2
-        let q := s.2
+      (fun s : PyramidNextEntryIn =>
+        let h := s.args.height
+        let M := s.args.fanout
+        let w := s.args.word
+        let k := s.level
+        let cur := s.cur
+        let p := s.pos
+        let q := s.quad
         let j := p / M
         let a := p % M
         let a₁ := q / M
@@ -329,60 +370,66 @@ private theorem computableInPolyTime_pyramidNextEntry :
         let M3 := M * (M * M)
         ((cur[j * M + a₁]?).getD false && (cur[(j + 1) * M + a₂]?).getD false) &&
           (w[(base + j) * M3 + q * M + a]?).getD false)
-      (encProd (encProd (encProd encEvalArgs encLayerState) encUnary) encUnary)
-      encBool := by
+      encNextEntryIn encBool := by
   polytime
 
 private theorem computableInPolyTime_pyramidNextLevel :
     ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List Bool) × (ℕ × List Bool) =>
-        pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2 q.2)
+      (fun q : PyramidEvalArgs × (ℕ × List Bool) =>
+        pyramidNextLevel q.1.height q.1.fanout q.1.word q.2)
       (encProd encEvalArgs encLayerState) encLayerState := by
   unfold pyramidNextLevel
   refine (by polytime : ComputableInPolyTime
-    (fun q : ((ℕ × ℕ) × List Bool) × (ℕ × List Bool) => q.2.1 + 1)
+    (fun q : PyramidEvalArgs × (ℕ × List Bool) => q.2.1 + 1)
     (encProd encEvalArgs encLayerState) encUnary).prod ?_
   refine ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_
+  have hmk : ComputableInPolyTime
+      (fun s : ((PyramidEvalArgs × (ℕ × List Bool)) × ℕ) × ℕ =>
+        PyramidNextEntryIn.mk s.1.1.1 s.1.1.2.1 s.1.1.2.2 s.1.2 s.2)
+      (encProd (encProd (encProd encEvalArgs encLayerState) encUnary) encUnary)
+      encNextEntryIn := by
+    polytime
   exact ComputableInPolyTime.anyWithEncoding (encA := encUnary) (encL := encList encUnary)
-    computableInPolyTime_pyramidNextEntry .id' (by polytime)
+    (computableInPolyTime_pyramidNextEntry.comp hmk) .id' (by polytime)
 
 private theorem computableInPolyTime_pyramidListEval :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => pyramidListEval p.1.1 p.1.2 p.2)
+    ComputableInPolyTime (fun p : PyramidEvalArgs => pyramidListEval p.height p.fanout p.word)
       encEvalArgs encBool := by
   have hiter : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool =>
-        (pyramidNextLevel p.1.1 p.1.2 p.2)^[p.1.1] (0, pyramidInitLevel p.1.1 p.1.2 p.2))
+      (fun p : PyramidEvalArgs =>
+        (pyramidNextLevel p.height p.fanout p.word)^[p.height]
+          (0, pyramidInitLevel p.height p.fanout p.word))
       encEvalArgs encLayerState := by
     refine ComputableInPolyTime.iterateWith
       (encIn := encEvalArgs) (encPar := encEvalArgs) (encState := encLayerState)
-      (par := id) (count := fun p => p.1.1)
-      (init := fun p => (0, pyramidInitLevel p.1.1 p.1.2 p.2))
-      (step := fun p st => pyramidNextLevel p.1.1 p.1.2 p.2 st)
+      (par := id) (count := fun p => p.height)
+      (init := fun p => (0, pyramidInitLevel p.height p.fanout p.word))
+      (step := fun p st => pyramidNextLevel p.height p.fanout p.word st)
       .id' (by polytime) computableInPolyTime_pyramidInitLevel computableInPolyTime_pyramidNextLevel
-      (bound := fun p => 2 * p.1.1 + 1 + (p.1.1 + 1) * p.1.2) ?_ ?_
+      (bound := fun p => 2 * p.height + 1 + (p.height + 1) * p.fanout) ?_ ?_
     · have hbd : ComputableInPolyTime
-          (fun p : (ℕ × ℕ) × List Bool => 2 * p.1.1 + 1 + (p.1.1 + 1) * p.1.2)
+          (fun p : PyramidEvalArgs => 2 * p.height + 1 + (p.height + 1) * p.fanout)
           encEvalArgs encUnary := by polytime
       simpa only [encUnary_apply, List.length_replicate] using hbd.polyBounded_length
     · intro p r hr
       simp only [encLayerState, length_encProd, encUnary_apply, encBits_apply,
         List.length_replicate, id_eq, fst_iterate_pyramidNextLevel,
         length_snd_iterate_pyramidNextLevel]
-      have hsub : (p.1.1 + 1 - r) * p.1.2 ≤ (p.1.1 + 1) * p.1.2 :=
-        Nat.mul_le_mul_right p.1.2 (Nat.sub_le _ _)
+      have hsub : (p.height + 1 - r) * p.fanout ≤ (p.height + 1) * p.fanout :=
+        Nat.mul_le_mul_right p.fanout (Nat.sub_le _ _)
       omega
   dsimp only [pyramidListEval]
   refine ComputableInPolyTime.anyWithEncoding (encA := encUnary) (encL := encList encUnary)
-    (test := fun q : ((ℕ × ℕ) × List Bool) × ℕ =>
-      (((pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2)^[q.1.1.1]
-        (0, pyramidInitLevel q.1.1.1 q.1.1.2 q.1.2)).2[q.2]?).getD false &&
-        (q.1.2[PyramidVertex.count q.1.1.1 * (q.1.1.2 * (q.1.1.2 * q.1.1.2)) + q.2]?).getD
-          false)
+    (test := fun q : PyramidEvalArgs × ℕ =>
+      (((pyramidNextLevel q.1.height q.1.fanout q.1.word)^[q.1.height]
+        (0, pyramidInitLevel q.1.height q.1.fanout q.1.word)).2[q.2]?).getD false &&
+        (q.1.word[PyramidVertex.count q.1.height *
+          (q.1.fanout * (q.1.fanout * q.1.fanout)) + q.2]?).getD false)
     ?_ .id' (by polytime)
   have htop : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List Bool) × ℕ =>
-        ((pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2)^[q.1.1.1]
-          (0, pyramidInitLevel q.1.1.1 q.1.1.2 q.1.2)).2)
+      (fun q : PyramidEvalArgs × ℕ =>
+        ((pyramidNextLevel q.1.height q.1.fanout q.1.word)^[q.1.height]
+          (0, pyramidInitLevel q.1.height q.1.fanout q.1.word)).2)
       (encProd encEvalArgs encUnary) encBits := by polytime
   polytime
 
@@ -391,12 +438,7 @@ private theorem computableInPolyTime_pyramidInputSize_binary {α : Type} {input 
     (hh : ComputableInPolyTime hFn input encUnary)
     (hb : ComputableInPolyTime bFn input encUnary) :
     ComputableInPolyTime (fun a => pyramidInputSize (hFn a) (bFn a)) input encNat := by
-  have hv_b :=
-    ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_pyramidVertexCount hh)
-  have h8 := ComputableInPolyTime.binary_pow' (.const 8) hb
-  have h2 := ComputableInPolyTime.binary_two_pow.comp hb
-  unfold pyramidInputSize
-  exact ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' hv_b h8) h2
+  polytime [pyramidInputSize]
 
 private theorem findGreatest_eq_unique {L : ℕ → ℕ} (hmono : StrictMono L) {n B r : ℕ}
     (hr : L r = n) (hrB : r ≤ B) :
@@ -427,7 +469,8 @@ private theorem computableInPolyTime_pyramidScheduleDecider
     (predicate := fun w r => pyramidInputSize (hFn r) (bFn r) = w.length) hbound hpred
   have hM_w := ComputableInPolyTime.binary_min_unary' ComputableInPolyTime.length_bits
     (ComputableInPolyTime.binary_two_pow.comp (hb_r.comp hr0))
-  have heval := computableInPolyTime_pyramidListEval
+  have heval := computableInPolyTime_pyramidListEval.comp
+    (encEvalArgs_mk_polyTime (hh_r.comp hr0) hM_w .id')
   polytime
 
 open Classical in
@@ -493,13 +536,9 @@ canonical multi-tape Turing machines. -/
 theorem monotoneHierarchyLang_mem_P (i : ℕ) :
     (monotoneHierarchyLang i : Set (List Bool)) ∈ P encBits := by
   have hh_r : ComputableInPolyTime (fun r : ℕ => hierHeight i r) encUnary encUnary := by
-    unfold hierHeight
-    exact (ComputableInPolyTime.unary_pow i).comp
-      (ComputableInPolyTime.unary_add' .id' (.const 1))
+    polytime [hierHeight]
   have hb_r : ComputableInPolyTime (fun r : ℕ => hierBits i r) encUnary encUnary := by
-    unfold hierBits
-    have hclog := ComputableInPolyTime.unary_clog_const 2
-    polytime
+    polytime [hierBits]
   refine pyramidScheduleLang_mem_P (hFn := hierHeight i) (bFn := hierBits i)
     (boundFn := Nat.log 2) (hierInputLen_strictMono i) le_log_of_hierInputLen_eq hh_r hb_r
     (ComputableInPolyTime.unary_log_two.comp ComputableInPolyTime.length_bits) fun w => ?_
@@ -527,13 +566,8 @@ witness language `monotonePolyLang` (separating `MonotoneNCAll` from `MonotonePP
 `Cslib.Complexity.P encBits` on canonical multi-tape Turing machines. -/
 theorem monotonePolyLang_mem_P :
     (monotonePolyLang : Set (List Bool)) ∈ P encBits := by
-  have hh_r := ComputableInPolyTime.unary_add' (ComputableInPolyTime.id' (encIn := encUnary))
-    (.const 1)
-  have hb_r : ComputableInPolyTime polyBits encUnary encUnary := by
-    unfold polyBits
-    exact ComputableInPolyTime.unary_mul' (.const 2048)
-      ((ComputableInPolyTime.unary_clog_const 2).comp
-        (computableInPolyTime_pyramidVertexCount hh_r))
+  have hh_r : ComputableInPolyTime (fun r : ℕ => r + 1) encUnary encUnary := by polytime
+  have hb_r : ComputableInPolyTime polyBits encUnary encUnary := by polytime [polyBits]
   refine pyramidScheduleLang_mem_P (hFn := fun r => r + 1) (bFn := polyBits) (boundFn := id)
     polyInputLen_strictMono le_of_polyInputLen_eq hh_r hb_r ComputableInPolyTime.length_bits
     fun w => ?_

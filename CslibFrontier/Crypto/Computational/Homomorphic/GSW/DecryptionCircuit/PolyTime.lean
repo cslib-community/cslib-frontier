@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native generation of complete GSW decryption circuits
@@ -123,29 +123,28 @@ theorem computableInPolyTime_code :
     ComputableInPolyTime (fun p : ℕ × ℕ => code p.1 p.2)
       (encProd encUnary encUnary) encCode := by
   have _ : ComputableInPolyTime (fun p : ℕ × ℕ => rowCode p.1 p.2)
-      (encProd encUnary encUnary) encCode :=
-    (const []).prod (mapWithInput (range.comp (snd _ _)) (unary_to_binary.comp (by fun_prop)))
+      (encProd encUnary encUnary) encCode := by realize_ppt [rowCode]
   have _ : ComputableInPolyTime (fun p : ℕ × ℕ => productInputsCode p.1 p.2)
-      (encProd encUnary encUnary) encCode :=
-    (const []).prod (listAppend' (range_binary.comp (by fun_prop))
-      (mapWithInput (range.comp (by fun_prop)) (unary_to_binary.comp (by fun_prop))))
+      (encProd encUnary encUnary) encCode := by
+    have _ := range_binary.comp (g := fun p : ℕ × ℕ => p.1 * p.2) (by realize_ppt)
+    realize_ppt [productInputsCode]
   have _ : ComputableInPolyTime decoderCode encUnary encCode := by
     have _ : ComputableInPolyTime (fun w : ℕ =>
         formulaCode w ((Formula.input (n := 2) 0).xor (.input 1)) ![w - 1, w - 2])
         encUnary encCode := by
       refine computableInPolyTime_formulaCode _ unary_to_binary fun i => ?_
       fin_cases i
-      · exact unary_to_binary.comp (g := fun w => w - 1) (by fun_prop)
-      · exact unary_to_binary.comp (g := fun w => w - 2) (by fun_prop)
-    polytime [decoderCode]
-  polytime [code]
+      · exact unary_to_binary.comp (g := fun w => w - 1) (by realize_ppt)
+      · exact unary_to_binary.comp (g := fun w => w - 2) (by realize_ppt)
+    realize_ppt [decoderCode]
+  realize_ppt [code]
 
 /-- Generate the actual circuit together with its unary input arity in native polynomial time. -/
 theorem computableInPolyTime_circuit :
     ComputableInPolyTime (fun p : ℕ × ℕ =>
       (⟨inputWidth p.1 p.2, circuit p.1 p.2⟩ : Σ m, Circuit signature m 1))
       (encProd encUnary encUnary) (encCircuit 1) :=
-  ((by fun_prop : ComputableInPolyTime (fun p : ℕ × ℕ => inputWidth p.1 p.2)
+  ((by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ => inputWidth p.1 p.2)
       (encProd encUnary encUnary) encUnary).prod computableInPolyTime_code).of_enc_eq fun p => by
     simp only [encCircuit_apply, code_eq_code]
 

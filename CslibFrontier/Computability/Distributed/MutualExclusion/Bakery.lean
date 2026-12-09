@@ -618,14 +618,14 @@ private def passedL3 (s : BakeryState P) (i k : P) : Prop :=
 
 private theorem passedL2_of_passedL3 {s : BakeryState P} {i k : P} (h : passedL3 s i k) :
     passedL2 s i k := by
-  unfold passedL3 passedL2 at *
-  cases hph : s.phase i <;> simp_all
+  cases hph : s.phase i <;> simp only [passedL3, passedL2, hph] at h ⊢ <;>
+    first | exact h | exact .inl h
 
 private theorem inBakery_of_passedL2 {s : BakeryState P} {i k : P} (h : passedL2 s i k) :
     s.inBakery i := by
-  unfold passedL2 BakeryState.inBakery BakeryState.inWaiting BakeryState.inCS
-    BakeryPhase.isWaiting at *
-  cases hph : s.phase i <;> simp_all
+  cases hph : s.phase i <;>
+    simp [passedL2, BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
+      BakeryPhase.isWaiting, hph] at h ⊢
 
 private structure LocalInv (s : BakeryState P) (i : P) : Prop where
   rem : s.phase i = .remainder → s.choosing i = false ∧ s.number i = 0
@@ -659,20 +659,25 @@ private theorem localInv_choosing_false_of_inWaiting {s : BakeryState P} {i : P}
 
 private theorem isWritingNumber_false_of_inBakery {s : BakeryState P} {i : P}
     (hb : s.inBakery i) : s.isWritingNumber i = false := by
-  unfold BakeryState.inBakery BakeryState.inWaiting BakeryState.inCS
-    BakeryPhase.isWaiting BakeryState.isWritingNumber at *
-  cases hph : s.phase i <;> simp_all
+  cases hph : s.phase i <;>
+    simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
+      BakeryPhase.isWaiting, BakeryState.isWritingNumber, hph] at hb ⊢
 
 private theorem isWritingChoosing_false_of_inWaiting {s : BakeryState P} {i : P}
     (hw : s.inWaiting i) : s.isWritingChoosing i = false := by
-  unfold BakeryState.inWaiting BakeryPhase.isWaiting BakeryState.isWritingChoosing at *
-  cases hph : s.phase i <;> simp_all
+  cases hph : s.phase i <;>
+    simp [BakeryState.inWaiting, BakeryPhase.isWaiting, BakeryState.isWritingChoosing, hph] at hw ⊢
+
+/-- Shared doorway-scan ordering invariant: once `p` holds a stable number `n_p` while `q` scans
+the doorway, any scan by `q` that includes `p` records at least `n_p`, and any ticket `q` writes
+strictly exceeds `n_p`. -/
+private def doorwayScan (n_p : ℕ) (p q : P) (s : BakeryState P) : Prop :=
+  (∀ scanned acc, s.phase q = .readMax scanned acc → p ∈ scanned → n_p ≤ acc) ∧
+  (∀ nextTicket, s.phase q = .writeNumber nextTicket → n_p < nextTicket)
 
 private structure BakeryInv [Fintype P] [LinearOrder P] (s : BakeryState P) : Prop where
   local_inv : ∀ i, LocalInv s i
-  l2_scan : ∀ i k, i ≠ k → passedL2 s i k →
-    (∀ scanned acc, s.phase k = .readMax scanned acc → i ∈ scanned → s.number i ≤ acc) ∧
-    (∀ nextTicket, s.phase k = .writeNumber nextTicket → s.number i < nextTicket)
+  l2_scan : ∀ i k, i ≠ k → passedL2 s i k → doorwayScan (s.number i) i k s
   l3_ticket : ∀ i k, i ≠ k → passedL3 s i k →
     (s.phase k = .writeChoosingFalse ∨ s.inBakery k) → s.ticket i < s.ticket k
 
@@ -745,20 +750,60 @@ private theorem inBakery_congr {s s' : BakeryState P} {k : P} (hph : s'.phase k 
     s'.inBakery k ↔ s.inBakery k := by
   simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS, hph]
 
+private theorem doorwayScan_step_actor [Fintype P] [LinearOrder P]
+    {s s' : BakeryState P} {μ : BakeryAction P} {p q : P}
+    (htr : bakeryStep? s μ = some s') (hact : μ.actor = some q)
+    (hp_bak : s.inBakery p) (hscan : doorwayScan (s.number p) p q s) :
+    doorwayScan (s.number p) p q s' := by
+  cases bakeryActorStep_of_step htr hact with
+  | readTk _ j val scanned acc hph _ hsafe =>
+    refine ⟨fun sc ac h hmem => ?_, by simp⟩
+    obtain ⟨rfl, rfl⟩ : insert j scanned = sc ∧ max acc val = ac := by simpa using h
+    rcases Finset.mem_insert.mp hmem with rfl | hin
+    · have hnwr := isWritingNumber_false_of_inBakery hp_bak
+      simp only [BakeryState.SafeReadNumber, hnwr, Bool.false_eq_true, false_or] at hsafe
+      subst hsafe
+      exact le_max_right _ _
+    · exact le_trans (hscan.1 scanned acc hph hin) (le_max_left _ _)
+  | beginNum _ scanned acc hph huniv =>
+    refine ⟨by simp, fun nt h => ?_⟩
+    obtain rfl : acc + 1 = nt := by simpa using h
+    exact Nat.lt_succ_of_le (hscan.1 scanned acc hph (huniv ▸ Finset.mem_univ p))
+  | pollChSpin _ _ _ hph | pollNumSpin _ _ _ _ hph => exact ⟨by simp [hph], by simp [hph]⟩
+  | _ => exact ⟨by simp, by simp⟩
+
+private theorem doorwayTail_step_actor [Fintype P] [LinearOrder P]
+    {s s' : BakeryState P} {μ : BakeryAction P} {p q : P} {n_p : ℕ} {R : ℕ → Prop}
+    (htr : bakeryStep? s μ = some s') (hact : μ.actor = some q)
+    (hscan : doorwayScan n_p p q s)
+    (hR_lt : ∀ n, n_p < n → R n)
+    (hR_old : (s.phase q = .writeChoosingFalse ∨ s.inBakery q) → R (s.number q)) :
+    (s'.phase q = .writeChoosingFalse ∨ s'.inBakery q) → R (s'.number q) := by
+  intro hq'
+  cases bakeryActorStep_of_step htr hact with
+  | finishNum _ nt h1 =>
+    simpa only [Function.update_self] using hR_lt nt (hscan.2 nt h1)
+  | finishChFalse _ _ h1 => exact hR_old (Or.inl h1)
+  | pollChSpin | pollNumSpin => exact hR_old hq'
+  | pollChPass _ _ _ h1 | pollNumNext _ _ _ _ _ h1 | pollNumCS _ _ _ _ h1 =>
+    exact hR_old (Or.inr (by
+      simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryPhase.isWaiting, h1]))
+  | _ =>
+    simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
+      BakeryPhase.isWaiting] at hq'
+
 private theorem bakeryInv_step [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P}
     (hinv : BakeryInv s) (htr : bakeryStep? s μ = some s') : BakeryInv s' := by
   have hloc' : ∀ i, LocalInv s' i := localInv_preserved hinv.local_inv htr
   refine ⟨hloc', ?_, ?_⟩
-  · -- l2_scan
-    intro i k hik hp2'
+  · intro i k hik hp2'
     by_cases hact_i : μ.actor = some i
-    · obtain ⟨hph_k, _, _⟩ := step_actor_frame (q := k) htr (by rw [hact_i]; simp [hik])
-      cases bakeryActorStep_of_step htr hact_i with
+    · cases bakeryActorStep_of_step htr hact_i with
       | pollChSpin | pollNumSpin => exact hinv.l2_scan i k hik hp2'
       | pollChPass _ checked target hph hsafe =>
         simp only [passedL2, Function.update_self] at hp2'
-        rw [hph_k]
+        simp only [doorwayScan, Function.update_of_ne hik.symm]
         rcases hp2' with hmem | rfl
         · exact hinv.l2_scan i k hik (by simp [passedL2, hph, hmem])
         · refine ⟨fun sc ac hrm _ => ?_, fun nt hwn => ?_⟩
@@ -768,37 +813,22 @@ private theorem bakeryInv_step [Fintype P] [LinearOrder P]
               ((hinv.local_inv target).writeNumber nt hwn).1] at hsafe
       | pollNumNext _ _ checked target _ hph =>
         simp only [passedL2, Function.update_self, Finset.mem_insert] at hp2'
-        rw [hph_k]
+        simp only [doorwayScan, Function.update_of_ne hik.symm]
         exact hinv.l2_scan i k hik (by simpa [passedL2, hph, eq_comm, or_comm] using hp2')
       | pollNumCS _ _ checked target hph _ _ hall =>
-        rw [hph_k]
+        simp only [doorwayScan, Function.update_of_ne hik.symm]
         exact hinv.l2_scan i k hik
           (by simpa [passedL2, hph, eq_comm, or_comm] using Finset.mem_insert.mp (hall k))
       | _ => simp [passedL2] at hp2'
     · obtain ⟨hph_i, _, hnum_i⟩ := step_actor_frame htr hact_i
       have hp2 : passedL2 s i k := (passedL2_congr hph_i).mp hp2'
+      rw [hnum_i]
       by_cases hact_k : μ.actor = some k
-      · cases bakeryActorStep_of_step htr hact_k with
-        | readTk _ j val scanned acc hph_k _ hsafe =>
-          refine ⟨fun sc ac h hmem => ?_, by simp⟩
-          obtain ⟨rfl, rfl⟩ : insert j scanned = sc ∧ max acc val = ac := by simpa using h
-          rcases Finset.mem_insert.mp hmem with rfl | hin
-          · have hnwr := isWritingNumber_false_of_inBakery (inBakery_of_passedL2 hp2)
-            simp only [BakeryState.SafeReadNumber, hnwr, Bool.false_eq_true, false_or] at hsafe
-            subst hsafe; exact le_max_right _ _
-          · exact le_trans ((hinv.l2_scan i k hik hp2).1 scanned acc hph_k hin) (le_max_left _ _)
-        | beginNum _ scanned acc hph_k huniv =>
-          refine ⟨by simp, fun nt h => ?_⟩
-          obtain rfl : acc + 1 = nt := by simpa using h
-          exact Nat.lt_succ_of_le
-            ((hinv.l2_scan i k hik hp2).1 scanned acc hph_k (huniv ▸ Finset.mem_univ i))
-        | pollChSpin _ _ _ hph_k | pollNumSpin _ _ _ _ hph_k => simp [hph_k]
-        | _ => simp
+      · exact doorwayScan_step_actor htr hact_k (inBakery_of_passedL2 hp2)
+          (hinv.l2_scan i k hik hp2)
       · obtain ⟨hph_k, _, _⟩ := step_actor_frame htr hact_k
-        rw [hnum_i, hph_k]
-        exact hinv.l2_scan i k hik hp2
-  · -- l3_ticket
-    intro i k hik hp3' hk_in'
+        simpa only [doorwayScan, hph_k] using hinv.l2_scan i k hik hp2
+  · intro i k hik hp3' hk_in'
     by_cases hact_i : μ.actor = some i
     · obtain ⟨hph_k, _, hnum_k⟩ :=
         step_actor_frame (q := k) htr (by rw [hact_i]; simp [hik])
@@ -835,21 +865,11 @@ private theorem bakeryInv_step [Fintype P] [LinearOrder P]
     · obtain ⟨hph_i, _, hnum_i⟩ := step_actor_frame htr hact_i
       have hp3 : passedL3 s i k := (passedL3_congr hph_i).mp hp3'
       by_cases hact_k : μ.actor = some k
-      · cases bakeryActorStep_of_step htr hact_k with
-        | finishNum _ nt h1 =>
-          have hlt_num := (hinv.l2_scan i k hik (passedL2_of_passedL3 hp3)).2 nt h1
-          simp only [BakeryState.ticket_lt_iff, Function.update_self, Function.update_of_ne hik]
-          exact Or.inl hlt_num
-        | finishChFalse _ _ h1 =>
-          simpa [BakeryState.ticket, hnum_i] using hinv.l3_ticket i k hik hp3 (Or.inl h1)
-        | pollChSpin | pollNumSpin => exact hinv.l3_ticket i k hik hp3 hk_in'
-        | pollChPass _ _ _ h1 | pollNumNext _ _ _ _ _ h1 | pollNumCS _ _ _ _ h1 =>
-          have hk_bak : s.inBakery k := by
-            simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryPhase.isWaiting, h1]
-          simpa [BakeryState.ticket, hnum_i] using hinv.l3_ticket i k hik hp3 (Or.inr hk_bak)
-        | _ =>
-          simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
-            BakeryPhase.isWaiting] at hk_in'
+      · simp only [BakeryState.ticket, hnum_i]
+        exact doorwayTail_step_actor (R := fun n => toLex (s.number i, i) < toLex (n, k)) htr hact_k
+          (hinv.l2_scan i k hik (passedL2_of_passedL3 hp3))
+          (fun _ hlt => Prod.Lex.left _ _ hlt)
+          (hinv.l3_ticket i k hik hp3) hk_in'
       · obtain ⟨hph_k, _, hnum_k⟩ := step_actor_frame htr hact_k
         rw [hph_k, inBakery_congr hph_k] at hk_in'
         simpa [BakeryState.ticket, hnum_i, hnum_k] using hinv.l3_ticket i k hik hp3 hk_in'
@@ -882,16 +902,14 @@ theorem bakery_mutualExclusion [Fintype P] [LinearOrder P] {s : BakeryState P}
 /-! ### Doorway ordering and First-Come-First-Served -/
 
 private def doorwayAfter (n_p : ℕ) (p q : P) (s : BakeryState P) : Prop :=
-  (∀ scanned acc, s.phase q = .readMax scanned acc → p ∈ scanned → n_p ≤ acc) ∧
-  (∀ nextTicket, s.phase q = .writeNumber nextTicket → n_p < nextTicket) ∧
-  ((s.phase q = .writeChoosingFalse ∨ s.inBakery q) → n_p < s.number q)
+  doorwayScan n_p p q s ∧ ((s.phase q = .writeChoosingFalse ∨ s.inBakery q) → n_p < s.number q)
 
 private theorem doorwayAfter_of_beforeDoorwayScan {n_p : ℕ} {p q : P} {s : BakeryState P}
     (hbef : s.beforeDoorwayScan q) : doorwayAfter n_p p q s := by
-  unfold BakeryState.beforeDoorwayScan BakeryPhase.isBeforeDoorwayScan at hbef
-  unfold doorwayAfter BakeryState.inBakery BakeryState.inWaiting BakeryState.inCS
-    BakeryPhase.isWaiting
-  cases hph : s.phase q <;> simp_all
+  cases hph : s.phase q <;>
+    simp [BakeryState.beforeDoorwayScan, BakeryPhase.isBeforeDoorwayScan, doorwayAfter, doorwayScan,
+      BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting, hph]
+      at hbef ⊢
 
 private theorem inBakery_number_preserved [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {p : P}
@@ -899,8 +917,7 @@ private theorem inBakery_number_preserved [Fintype P] [LinearOrder P]
     s'.number p = s.number p := by
   by_cases hact : μ.actor = some p
   · cases bakeryActorStep_of_step htr hact <;>
-      simp_all [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
-        BakeryPhase.isWaiting]
+      grind [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting]
   · exact (step_actor_frame htr hact).2.2
 
 private theorem doorwayAfter_step [Fintype P] [LinearOrder P]
@@ -909,41 +926,12 @@ private theorem doorwayAfter_step [Fintype P] [LinearOrder P]
     (hb₁ : s.inBakery p) (hb₂ : s'.inBakery p)
     (hda : doorwayAfter (s.number p) p q s) :
     doorwayAfter (s'.number p) p q s' := by
-  have hnum_p : s'.number p = s.number p := inBakery_number_preserved htr hb₁ hb₂
-  rw [hnum_p]
+  rw [inBakery_number_preserved htr hb₁ hb₂]
   by_cases hact : μ.actor = some q
-  · cases bakeryActorStep_of_step htr hact with
-    | readTk _ j val scanned acc hph _ hsafe =>
-      refine ⟨fun sc ac h hmem => ?_, by simp,
-        by simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
-          BakeryPhase.isWaiting]⟩
-      obtain ⟨rfl, rfl⟩ : insert j scanned = sc ∧ max acc val = ac := by simpa using h
-      rcases Finset.mem_insert.mp hmem with rfl | hin
-      · have hnwr := isWritingNumber_false_of_inBakery hb₁
-        simp only [BakeryState.SafeReadNumber, hnwr, Bool.false_eq_true, false_or] at hsafe
-        subst hsafe; exact le_max_right _ _
-      · exact le_trans (hda.1 scanned acc hph hin) (le_max_left _ _)
-    | beginNum _ scanned acc hph huniv =>
-      refine ⟨by simp, fun nt h => ?_,
-        by simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
-          BakeryPhase.isWaiting]⟩
-      obtain rfl : acc + 1 = nt := by simpa using h
-      exact Nat.lt_succ_of_le (hda.1 scanned acc hph (huniv ▸ Finset.mem_univ p))
-    | finishNum _ nextTicket hph =>
-      exact ⟨by simp, by simp, fun _ => by
-        simp only [Function.update_self]; exact hda.2.1 nextTicket hph⟩
-    | finishChFalse _ _ hph =>
-      exact ⟨by simp, by simp, fun _ => hda.2.2 (Or.inl hph)⟩
-    | pollChSpin | pollNumSpin => exact hda
-    | pollChPass _ _ _ hph | pollNumNext _ _ _ _ _ hph | pollNumCS _ _ _ _ hph =>
-      have hq_bak : s.inBakery q := by
-        simp [BakeryState.inBakery, BakeryState.inWaiting, BakeryPhase.isWaiting, hph]
-      exact ⟨by simp, by simp, fun _ => hda.2.2 (Or.inr hq_bak)⟩
-    | _ =>
-      simp [doorwayAfter, BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
-        BakeryPhase.isWaiting]
+  · exact ⟨doorwayScan_step_actor htr hact hb₁ hda.1,
+      doorwayTail_step_actor htr hact hda.1 (fun _ => id) hda.2⟩
   · obtain ⟨hph_q, _, hnum_q⟩ := step_actor_frame htr hact
-    simpa only [doorwayAfter, hph_q, inBakery_congr hph_q, hnum_q] using hda
+    simpa only [doorwayAfter, doorwayScan, hph_q, inBakery_congr hph_q, hnum_q] using hda
 
 private theorem doorwayAfter_execution [Fintype P] [LinearOrder P]
     {s₁ s₂ : BakeryState P} {μs : List (BakeryAction P)} {sl : List (BakeryState P)}
@@ -977,7 +965,7 @@ theorem bakery_doorway_lt [Fintype P] [LinearOrder P]
     (hbef : s₁.beforeDoorwayScan q) (hq_bak : s₂.inBakery q) :
     s₂.ticket p < s₂.ticket q := by
   obtain ⟨hda, _⟩ := doorwayAfter_execution hex hstay (doorwayAfter_of_beforeDoorwayScan hbef)
-  exact (BakeryState.ticket_lt_iff s₂ s₂ p q).mpr (Or.inl (hda.2.2 (Or.inr hq_bak)))
+  exact (BakeryState.ticket_lt_iff s₂ s₂ p q).mpr (Or.inl (hda.2 (Or.inr hq_bak)))
 
 /-- **First-Come-First-Served** ([Lamport1974], p. 455): if `p` has completed its doorway and
 remains in its waiting section throughout a reachable execution starting before `q` begins its
@@ -1032,9 +1020,10 @@ private theorem nonBakeryMeasure_step_lt [Fintype P] [LinearOrder P]
   cases bakeryActorStep_of_step htr hact with
   | readTk _ _ _ scanned acc hph hj_not =>
     simp only [Function.update_self, hph, nonBakeryMeasure]
-    have := sdiff_insert_card_lt hj_not; omega
+    have := sdiff_insert_card_lt hj_not
+    omega
   | fail => exact absurd rfl hnf
-  | _ => simp_all [nonBakeryMeasure]
+  | _ => grind [nonBakeryMeasure]
 
 /-- Under weak fairness, a measure on `q`'s phase that drops at each of `q`'s steps while positive
 (and is unchanged by other processes' steps) eventually reaches zero, provided `q` is not in its
@@ -1084,7 +1073,7 @@ private theorem isTrying_step_of_not_cs [Fintype P] [LinearOrder P]
     s'.isTrying p := by
   by_cases hact : μ.actor = some p
   · cases bakeryActorStep_of_step htr hact <;>
-      simp_all [BakeryState.isTrying, BakeryState.inDoorway, BakeryState.inWaiting,
+      grind [BakeryState.isTrying, BakeryState.inDoorway, BakeryState.inWaiting,
         BakeryState.inCS, BakeryPhase.isDoorway, BakeryPhase.isWaiting]
   · unfold BakeryState.isTrying BakeryState.inDoorway BakeryState.inWaiting at htry ⊢
     rwa [(step_actor_frame htr hact).1]
@@ -1096,10 +1085,11 @@ private theorem inWaiting_step_of_not_cs [Fintype P] [LinearOrder P]
     s'.inWaiting p ∧ s'.number p = s.number p := by
   by_cases hact : μ.actor = some p
   · cases bakeryActorStep_of_step htr hact <;>
-      simp_all [BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting]
+      grind [BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting]
   · obtain ⟨hph, _, hnum⟩ := step_actor_frame htr hact
     unfold BakeryState.inWaiting at hw ⊢
-    rw [hph]; exact ⟨hw, hnum⟩
+    rw [hph]
+    exact ⟨hw, hnum⟩
 
 private theorem beforeDoorwayScan_of_exit_bakery [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {q : P}
@@ -1108,25 +1098,18 @@ private theorem beforeDoorwayScan_of_exit_bakery [Fintype P] [LinearOrder P]
     s'.beforeDoorwayScan q := by
   by_cases hact : μ.actor = some q
   · cases bakeryActorStep_of_step htr hact <;>
-      simp_all [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
+      grind [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
         BakeryState.beforeDoorwayScan, BakeryPhase.isWaiting, BakeryPhase.isBeforeDoorwayScan]
   · exact absurd ((inBakery_congr (step_actor_frame htr hact).1).mpr hbak) hnbak
 
 private theorem step_cs_stays_of_inBakery [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {q : P}
     (htr : bakeryStep? s μ = some s') (hnf : μ ≠ .fail q)
-    (hcs : s.phase q = .cs) (hbak' : s'.inBakery q) : s'.phase q = .cs := by
+    (hcs : s.phase q = .cs) (hbak' : s'.inBakery q) : s'.phase q = .cs ∧ μ.actor ≠ some q := by
   by_cases hact : μ.actor = some q
   · cases bakeryActorStep_of_step htr hact <;>
-      simp_all [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS,
-        BakeryPhase.isWaiting]
-  · exact (step_actor_frame htr hact).1.trans hcs
-
-private theorem not_step_actor_from_staying_cs [Fintype P] [LinearOrder P]
-    {s s' : BakeryState P} {μ : BakeryAction P} {q : P}
-    (htr : bakeryStep? s μ = some s') (hact : μ.actor = some q) (hnf : μ ≠ .fail q)
-    (hcs : s.phase q = .cs) (hcs' : s'.phase q = .cs) : False := by
-  cases bakeryActorStep_of_step htr hact <;> simp_all
+      grind [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting]
+  · exact ⟨(step_actor_frame htr hact).1.trans hcs, hact⟩
 
 private theorem step_clean_reset_fail [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {r : P}
@@ -1135,8 +1118,9 @@ private theorem step_clean_reset_fail [Fintype P] [LinearOrder P]
     (hcl : s.phase r ≠ .failed ∧ s.phase r ≠ .writeNumberZero) :
     s'.phase r ≠ .failed ∧ s'.phase r ≠ .writeNumberZero := by
   by_cases hact : μ.actor = some r
-  · cases bakeryActorStep_of_step htr hact <;> simp_all [BakeryState.inCS]
-  · rw [(step_actor_frame htr hact).1]; exact hcl
+  · cases bakeryActorStep_of_step htr hact <;> grind [BakeryState.inCS]
+  · rw [(step_actor_frame htr hact).1]
+    exact hcl
 
 private theorem step_not_rem_of_clean [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {r : P}
@@ -1145,17 +1129,46 @@ private theorem step_not_rem_of_clean [Fintype P] [LinearOrder P]
     (hnrem : s.phase r ≠ .remainder) :
     s'.phase r ≠ .remainder := by
   by_cases hact : μ.actor = some r
-  · cases bakeryActorStep_of_step htr hact <;> simp_all
-  · rw [(step_actor_frame htr hact).1]; exact hnrem
+  · cases bakeryActorStep_of_step htr hact <;> grind
+  · rw [(step_actor_frame htr hact).1]
+    exact hnrem
 
 private theorem phase_rem_or_waiting_of_clean {s : BakeryState P} {r : P}
     (hndw : ¬ s.inDoorway r) (hncs : ¬ s.inCS r)
     (hcl : s.phase r ≠ .failed ∧ s.phase r ≠ .writeNumberZero) :
     s.phase r = .remainder ∨ s.inWaiting r := by
-  unfold BakeryState.inDoorway BakeryPhase.isDoorway at hndw
-  unfold BakeryState.inCS at hncs
-  unfold BakeryState.inWaiting BakeryPhase.isWaiting
-  cases hph : s.phase r <;> simp_all
+  cases hph : s.phase r <;>
+    simp [BakeryState.inDoorway, BakeryPhase.isDoorway, BakeryState.inCS,
+      BakeryState.inWaiting, BakeryPhase.isWaiting, hph] at hndw hncs hcl ⊢
+
+private theorem exists_forall_ge_of_forall_exists [Finite P] {Q : P → ℕ → Prop} {t₀ : ℕ}
+    (h : ∀ r : P, ∃ u, ∀ k ≥ u, Q r k) :
+    ∃ t ≥ t₀, ∀ k ≥ t, ∀ r : P, Q r k := by
+  have := Fintype.ofFinite P
+  choose f hf using h
+  exact ⟨Finset.univ.sup f ⊔ t₀, le_sup_right, fun k hk r =>
+    hf r k (((Finset.le_sup (Finset.mem_univ r)).trans le_sup_left).trans hk)⟩
+
+private theorem inWaiting_stays_of_no_cs [Fintype P] [LinearOrder P]
+    {ss : ωSequence (BakeryState P)} {μs : ωSequence (BakeryAction P)}
+    (hexec : (bakeryLTS P).OmegaExecution ss μs) {r : P} {t : ℕ}
+    (hnf : ∀ k ≥ t, μs k ≠ .fail r) (hncs : ∀ k ≥ t, ¬ (ss (k + 1)).inCS r)
+    (hw : (ss t).inWaiting r) :
+    ∀ k ≥ t, (ss k).inWaiting r ∧ (ss k).number r = (ss t).number r :=
+  fun k hk => Nat.le_induction ⟨hw, rfl⟩ (fun m hm ih =>
+    have h := inWaiting_step_of_not_cs (hexec m) (hnf m hm) ih.1 (hncs m hm)
+    ⟨h.1, h.2.trans ih.2⟩) k hk
+
+private theorem exists_inWaiting_of_no_rem_no_cs [Fintype P] [LinearOrder P]
+    {ss : ωSequence (BakeryState P)} {μs : ωSequence (BakeryAction P)}
+    (hexec : (bakeryLTS P).OmegaExecution ss μs) (hfair : BakeryState.WeakFair ss μs)
+    {r : P} {i : ℕ} (hnf : ∀ k ≥ i, μs k ≠ .fail r)
+    (hnrem : ∀ k ≥ i, (ss k).phase r ≠ .remainder)
+    (hncs : ∀ k ≥ i, ¬ (ss k).inCS r) :
+    ∃ u ≥ i, (ss u).inWaiting r :=
+  (exists_nonBakeryMeasure_zero hexec hfair hnf).imp fun u ⟨hu, h0⟩ =>
+    ⟨hu, ((nonBakeryMeasure_eq_zero_iff.mp h0).resolve_left (hnrem u hu)).resolve_right
+      (hncs u hu)⟩
 
 private theorem exists_forall_eq_of_antitone_finset
     {f : ℕ → Finset P} {t₁ : ℕ} (hanti : ∀ k ≥ t₁, f (k + 1) ⊆ f k) :
@@ -1224,14 +1237,16 @@ private theorem waitMeasure_step_lt_of_quiescent [Fintype P] [LinearOrder P]
         localInv_choosing_false_of_inWaiting (hl target) h] at hsafe
   | pollChPass _ checked target hph =>
     have := sdiff_insert_card_lt ((hl q).waitL2 checked target hph).2.2
-    simp only [Function.update_self, hph, waitMeasure]; omega
+    simp only [Function.update_self, hph, waitMeasure]
+    omega
   | pollNumSpin _ val _ target _ hsafe hspin =>
     exact absurd hspin (hnspin_of_wait val target hsafe)
   | pollNumNext _ _ checked target _ hph | pollNumCS _ _ checked target hph =>
     have := sdiff_insert_card_lt ((hl q).waitL3 checked target hph).2.2
-    simp only [Function.update_self, hph, waitMeasure]; omega
+    simp only [Function.update_self, hph, waitMeasure]
+    omega
   | fail => exact absurd rfl hnf
-  | _ => simp_all [BakeryState.inWaiting, BakeryPhase.isWaiting]
+  | _ => grind [BakeryState.inWaiting, BakeryPhase.isWaiting]
 
 /-- **Per-Process Starvation Freedom** (weak-fairness corollary following [Lamport1974],
 Assertion 3, p. 455): in any infinite execution from a reachable state under weak per-process step
@@ -1255,49 +1270,43 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
   by_contra! hno_cs
   have hreach_all : ∀ k, (ss k).Reachable := fun k =>
     hreach.mTr (hexec.extract_mTr (Nat.zero_le k))
-  -- Step 1: `p` stays trying forever, so `p` finishes its doorway and enters `inWaiting` at
-  -- `t₀ ≥ N`.
+  -- Step 1: `p` stays trying forever, so `p` finishes its doorway and enters `inWaiting` at `t₀`.
   have htry_all : ∀ k, (ss k).isTrying p := fun k => Nat.rec htry
     (fun k ih => isTrying_step_of_not_cs (hexec k) (hp_nofail k) ih (hno_cs (k + 1))) k
-  obtain ⟨t₀, ht₀_ge, ht₀_zero⟩ := exists_nonBakeryMeasure_zero hexec hfair
-    (q := p) (i := N) (fun k _ => hp_nofail k)
-  have hw_t₀ : (ss t₀).inWaiting p := by
-    rcases nonBakeryMeasure_eq_zero_iff.mp ht₀_zero with hrem | hbak
-    · exact absurd (htry_all t₀) (by simp [BakeryState.isTrying, BakeryState.inDoorway,
-        BakeryState.inWaiting, BakeryPhase.isDoorway, BakeryPhase.isWaiting, hrem])
-    · exact hbak.resolve_right (hno_cs t₀)
-  have hw_p : ∀ k ≥ t₀, (ss k).inWaiting p ∧ (ss k).number p = (ss t₀).number p :=
-    fun k hk => Nat.le_induction ⟨hw_t₀, rfl⟩ (fun k _ ih =>
-      have h := inWaiting_step_of_not_cs (hexec k) (hp_nofail k) ih.1 (hno_cs (k + 1))
-      ⟨h.1, h.2.trans ih.2⟩) k hk
-  -- Step 2: Wait for every process currently mid-doorway at `t₀` to finish its doorway/recovery.
-  have hex_drain (q : P) : ∃ u ≥ t₀, (ss u).beforeDoorwayScan q ∨ (ss u).inBakery q :=
-    (exists_nonBakeryMeasure_zero hexec hfair (q := q) (i := t₀)
-      fun k hk => hbound k (by omega) q).imp fun _ ⟨hu, h0⟩ =>
-        ⟨hu, (nonBakeryMeasure_eq_zero_iff.mp h0).imp_left
-          BakeryState.beforeDoorwayScan_of_remainder⟩
-  choose u_of hu_ge hu_prop using hex_drain
-  let t₁ := Finset.univ.sup u_of ⊔ t₀
-  have hda_from : ∀ q k, u_of q ≤ k →
-      ((∀ j, u_of q ≤ j → j ≤ k → (ss j).inBakery q) ∨
-        doorwayAfter ((ss t₀).number p) p q (ss k)) := by
-    intro q k hk
-    induction k, hk using Nat.le_induction with
-    | base =>
-      rcases hu_prop q with hbef | hbak
-      · exact Or.inr (doorwayAfter_of_beforeDoorwayScan hbef)
-      · exact Or.inl fun j hj₁ hj₂ => le_antisymm hj₂ hj₁ ▸ hbak
-    | succ k hk ih =>
-      have hu_ge_q := hu_ge q
-      rcases ih with hall_bak | hda_k
-      · by_cases hbak_next : (ss (k + 1)).inBakery q
-        · exact Or.inl fun j hj₁ hj₂ =>
-            (Nat.le_succ_iff.mp hj₂).elim (hall_bak j hj₁) fun h => h ▸ hbak_next
-        · exact Or.inr (doorwayAfter_of_beforeDoorwayScan (beforeDoorwayScan_of_exit_bakery
-            (hexec k) (hbound k (by omega) q) (hall_bak k hk le_rfl) hbak_next))
-      · exact (hw_p (k + 1) (by omega)).2 ▸ Or.inr (doorwayAfter_step (hexec k)
-          (.inl (hw_p k (by omega)).1) (.inl (hw_p (k + 1) (by omega)).1)
-          ((hw_p k (by omega)).2.symm ▸ hda_k))
+  obtain ⟨t₀, ht₀_ge, hw_t₀⟩ := exists_inWaiting_of_no_rem_no_cs hexec hfair (r := p) (i := N)
+    (fun k _ => hp_nofail k)
+    (fun k _ hrem => by
+      have := htry_all k
+      simp [BakeryState.isTrying, BakeryState.inDoorway, BakeryState.inWaiting,
+        BakeryPhase.isDoorway, BakeryPhase.isWaiting, hrem] at this)
+    (fun k _ => hno_cs k)
+  have hw_p := inWaiting_stays_of_no_cs hexec (fun k _ => hp_nofail k) (fun k _ => hno_cs (k + 1))
+    hw_t₀
+  -- Step 2: Wait for every process mid-doorway at `t₀` to finish its doorway/recovery.
+  obtain ⟨t₁, ht₁_ge, hda_all⟩ :
+      ∃ t₁ ≥ t₀, ∀ k ≥ t₁, ∀ q,
+        ((ss k).inBakery q ∧ (ss (k + 1)).inBakery q) ∨
+          doorwayAfter ((ss t₀).number p) p q (ss (k + 1)) := by
+    refine exists_forall_ge_of_forall_exists fun q => ?_
+    obtain ⟨u, hu_ge, h0⟩ := exists_nonBakeryMeasure_zero hexec hfair (q := q) (i := t₀)
+      fun k hk => hbound k (by omega) q
+    have hstep_da {m : ℕ} (hm : u ≤ m)
+        (ih : (ss m).inBakery q ∨ doorwayAfter ((ss t₀).number p) p q (ss m)) :
+        ((ss m).inBakery q ∧ (ss (m + 1)).inBakery q) ∨
+          doorwayAfter ((ss t₀).number p) p q (ss (m + 1)) :=
+      ih.elim
+        (fun hbak => if hnext : (ss (m + 1)).inBakery q then Or.inl ⟨hbak, hnext⟩
+          else Or.inr (doorwayAfter_of_beforeDoorwayScan (beforeDoorwayScan_of_exit_bakery
+            (hexec m) (hbound m (by omega) q) hbak hnext)))
+        fun hda => (hw_p (m + 1) (by omega)).2 ▸ Or.inr (doorwayAfter_step (hexec m)
+          (.inl (hw_p m (by omega)).1) (.inl (hw_p (m + 1) (by omega)).1)
+          ((hw_p m (by omega)).2.symm ▸ hda))
+    have hinv : ∀ k ≥ u, (ss k).inBakery q ∨ doorwayAfter ((ss t₀).number p) p q (ss k) :=
+      fun k hk => Nat.le_induction
+        ((nonBakeryMeasure_eq_zero_iff.mp h0).symm.imp_right fun hrem =>
+          doorwayAfter_of_beforeDoorwayScan (BakeryState.beforeDoorwayScan_of_remainder hrem))
+        (fun m hm ih => (hstep_da hm ih).imp_left And.right) k hk
+    exact ⟨u, fun k hk => hstep_da hk (hinv k hk)⟩
   -- Step 3: Antitone stabilization of `B k = {q | inBakery q ∧ ticket q ≤ T_p}` for `k ≥ t₁`.
   let T_p := (ss t₀).ticket p
   let B : ℕ → Finset P := fun k =>
@@ -1305,40 +1314,34 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
   have hB_anti : ∀ k ≥ t₁, B (k + 1) ⊆ B k := by
     intro k hk q hq_mem
     simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hq_mem ⊢
-    rcases hq_mem with ⟨hq_bak1, hq_le1⟩
-    have hu_le_k : u_of q ≤ k := ((Finset.le_sup (Finset.mem_univ q)).trans le_sup_left).trans hk
-    rcases hda_from q (k + 1) (by omega) with hall_bak | hda1
-    · have hq_bak0 : (ss k).inBakery q := hall_bak k hu_le_k (Nat.le_succ k)
-      have hnum_eq := inBakery_number_preserved (hexec k) hq_bak0 hq_bak1
-      exact ⟨hq_bak0, by simpa [BakeryState.ticket, hnum_eq] using hq_le1⟩
-    · exact absurd hq_le1 (not_le_of_gt ((BakeryState.ticket_lt_iff _ _ p q).mpr
-        (Or.inl (hda1.2.2 (Or.inr hq_bak1)))))
+    rcases hda_all k hk q with ⟨hq_bak0, hq_bak1⟩ | hda1
+    · have hnum_eq := inBakery_number_preserved (hexec k) hq_bak0 hq_bak1
+      exact ⟨hq_bak0, by simpa [BakeryState.ticket, hnum_eq] using hq_mem.2⟩
+    · exact absurd hq_mem.2 (not_le_of_gt ((BakeryState.ticket_lt_iff _ _ p q).mpr
+        (Or.inl (hda1.2 (Or.inr hq_mem.1)))))
   obtain ⟨t_s, ht_s_ge, hB_stab⟩ := exists_forall_eq_of_antitone_finset hB_anti
-  have ht₁_ge : t₀ ≤ t₁ := le_sup_right
   have hp_mem_Bs : p ∈ B t_s := by
     obtain ⟨hw_s, hnum_s⟩ := hw_p t_s (by omega)
     simp [B, T_p, BakeryState.ticket, hnum_s, BakeryState.inBakery_of_inWaiting hw_s]
   -- Pick `q_star ∈ B t_s` with the minimum ticket.
   let tickets_Bs := (B t_s).image (fun q => (ss t_s).ticket q)
-  have htickets_ne : tickets_Bs.Nonempty := ⟨_, Finset.mem_image_of_mem _ hp_mem_Bs⟩
   obtain ⟨q_star, hq_star_mem, hq_star_min_eq⟩ :=
-    Finset.mem_image.mp (Finset.min'_mem tickets_Bs htickets_ne)
+    Finset.mem_image.mp (Finset.min'_mem tickets_Bs ⟨_, Finset.mem_image_of_mem _ hp_mem_Bs⟩)
   have hB_bak : ∀ r ∈ B t_s, ∀ k ≥ t_s,
       (ss k).inBakery r ∧ (ss k).number r = (ss t_s).number r := fun r hr_mem k hk =>
     Nat.le_induction ⟨(Finset.mem_filter.mp hr_mem).2.1, rfl⟩ (fun m hm ihm =>
-      have hm1_mem : r ∈ B (m + 1) := hB_stab (m + 1) (Nat.le_succ_of_le hm) ▸ hr_mem
-      have hbak1 := (Finset.mem_filter.mp hm1_mem).2.1
+      have hbak1 := (Finset.mem_filter.mp (hB_stab (m + 1) (Nat.le_succ_of_le hm) ▸ hr_mem)).2.1
       ⟨hbak1, (inBakery_number_preserved (hexec m) ihm.1 hbak1).trans ihm.2⟩) k hk
   have hq_star_bak : ∀ k ≥ t_s, (ss k).inBakery q_star :=
     fun k hk => (hB_bak q_star hq_star_mem k hk).1
   have hq_star_wait : ∀ k ≥ t_s, (ss k).inWaiting q_star := fun k hk =>
     (hq_star_bak k hk).resolve_right fun hcs => by
       have hstay_cs : ∀ j ≥ k, (ss j).phase q_star = .cs := fun j hj =>
-        Nat.le_induction hcs (fun j hj ih => step_cs_stays_of_inBakery (hexec j)
-          (hbound j (by omega) q_star) ih (hq_star_bak (j + 1) (by omega))) j hj
+        Nat.le_induction hcs (fun j hj ih => (step_cs_stays_of_inBakery (hexec j)
+          (hbound j (by omega) q_star) ih (hq_star_bak (j + 1) (by omega))).1) j hj
       obtain ⟨m, hm_ge, hact_m⟩ := hfair q_star k (fun j hj => by simp [hstay_cs j hj])
-      exact not_step_actor_from_staying_cs (hexec m) hact_m
-        (hbound m (by omega) q_star) (hstay_cs m hm_ge) (hstay_cs (m + 1) (by omega))
+      exact (step_cs_stays_of_inBakery (hexec m) (hbound m (by omega) q_star)
+        (hstay_cs m hm_ge) (hq_star_bak (m + 1) (by omega))).2 hact_m
   have hq_star_global_min : ∀ k ≥ t_s, ∀ r, (ss k).inBakery r → r ≠ q_star →
       (ss k).ticket q_star < (ss k).ticket r := by
     intro k hk r hr_bak hr_ne
@@ -1353,58 +1356,43 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
         (hq_star_min_eq ▸ Finset.min'_le tickets_Bs _ (Finset.mem_image_of_mem _ hr_mem_Bs))
         fun heq => hr_ne (Prod.ext_iff.mp (ofLex_inj.mpr heq)).2.symm
     · exact lt_of_le_of_lt (Finset.mem_filter.mp hq_star_mem).2.2 (not_le.mp hr_le)
-  have hno_cs_after : ∀ k ≥ t_s, ∀ r, ¬ (ss k).inCS r := by
-    intro k hk r hr_cs
-    rcases eq_or_ne r q_star with rfl | hr_eq
-    · rw [BakeryState.inCS] at hr_cs
-      simpa [BakeryState.inWaiting, BakeryPhase.isWaiting, hr_cs] using hq_star_wait k hk
-    · exact lt_asymm (bakery_cs_lt (hreach_all k) hr_cs (hq_star_bak k hk) hr_eq)
-        (hq_star_global_min k hk r (.inr hr_cs) hr_eq)
-  -- Step 4a: Drain all processes initially in `.failed` or `.writeNumberZero` at `t_s`.
-  have hex_clean_rf (r : P) :
-      ∃ u ≥ t_s, (ss u).phase r ≠ .failed ∧ (ss u).phase r ≠ .writeNumberZero :=
-    (exists_nonBakeryMeasure_zero hexec hfair (q := r) (i := t_s)
-      fun k hk => hbound k (by omega) r).imp fun u ⟨hu_ge, hu_zero⟩ =>
-        ⟨hu_ge, by cases hph : (ss u).phase r <;> simp_all [nonBakeryMeasure]⟩
-  choose v_of hv_ge hv_clean using hex_clean_rf
-  let t_A := Finset.univ.sup v_of ⊔ t_s
-  have ht_A_ge : t_s ≤ t_A := le_sup_right
-  have hclean_after_tA : ∀ k ≥ t_A, ∀ r,
-      (ss k).phase r ≠ .failed ∧ (ss k).phase r ≠ .writeNumberZero := fun k hk r =>
-    have hv_ge_r := hv_ge r
-    Nat.le_induction (hv_clean r) (fun m _ ihm => step_clean_reset_fail (hexec m)
-      (hbound m (by omega) r) (hno_cs_after m (by omega) r) ihm) k
-      (((Finset.le_sup (Finset.mem_univ r)).trans le_sup_left).trans hk)
-  -- Step 4b: From `t_A` onward, any doorway completion enters `inWaiting` permanently.
-  have hstay_waiting_after_tA : ∀ r k, t_A ≤ k → (ss k).inWaiting r →
-      ∀ j ≥ k, (ss j).inWaiting r := fun r k hk hw_r j hj =>
-    Nat.le_induction hw_r (fun m hm ihm => (inWaiting_step_of_not_cs (hexec m)
-      (hbound m (by omega) r) ihm (hno_cs_after (m + 1) (by omega) r)).1) j hj
-  have hex_quiesce_r : ∀ r, ∃ w ≥ t_A, ∀ k ≥ w,
-      (ss k).phase r = .remainder ∨ (ss k).inWaiting r := by
-    intro r
-    by_cases h_ever_dw : ∃ m ≥ t_A, (ss m).inDoorway r
-    · obtain ⟨m, hm_ge, hdw_m⟩ := h_ever_dw
-      have hnot_rem_from_m : ∀ j ≥ m, (ss j).phase r ≠ .remainder := fun j hj =>
-        Nat.le_induction
-          (fun hrem => by simp [BakeryState.inDoorway, BakeryPhase.isDoorway, hrem] at hdw_m)
-          (fun l hml ihl => step_not_rem_of_clean (hexec l) (hbound l (by omega) r)
-            (hclean_after_tA l (by omega) r) ihl) j hj
-      obtain ⟨w, hw_ge, hw_zero⟩ := exists_nonBakeryMeasure_zero hexec hfair (q := r) (i := m)
-        (fun k hk => hbound k (by omega) r)
-      exact ⟨w, by omega, fun k hk => Or.inr (hstay_waiting_after_tA r w (by omega)
-        ((nonBakeryMeasure_eq_zero_iff.mp hw_zero).elim
-          (fun hrem_w => absurd hrem_w (hnot_rem_from_m w hw_ge))
-          fun hbak_w => hbak_w.resolve_right (hno_cs_after w (by omega) r)) k hk)⟩
-    · push Not at h_ever_dw
-      exact ⟨t_A, le_rfl, fun k hk => phase_rem_or_waiting_of_clean
-        (h_ever_dw k hk) (hno_cs_after k (by omega) r) (hclean_after_tA k hk r)⟩
-  choose w_of hw_ge hw_quiesce using hex_quiesce_r
-  let t₂ := Finset.univ.sup w_of ⊔ t_A
-  have ht₂_ge : t_A ≤ t₂ := le_sup_right
-  have hquiesce_all : ∀ k ≥ t₂, ∀ r, (ss k).phase r = .remainder ∨ (ss k).inWaiting r :=
-    fun k hk r =>
-      hw_quiesce r k (((Finset.le_sup (Finset.mem_univ r)).trans le_sup_left).trans hk)
+  have hno_cs_after : ∀ k ≥ t_s, ∀ r, ¬ (ss k).inCS r := fun k hk r hr_cs =>
+    (eq_or_ne r q_star).elim
+      (fun heq => by
+        subst heq
+        rw [BakeryState.inCS] at hr_cs
+        simpa [BakeryState.inWaiting, BakeryPhase.isWaiting, hr_cs] using hq_star_wait k hk)
+      fun hr_ne => lt_asymm (bakery_cs_lt (hreach_all k) hr_cs (hq_star_bak k hk) hr_ne)
+        (hq_star_global_min k hk r (.inr hr_cs) hr_ne)
+  -- Step 4: Drain `.failed`/`.writeNumberZero` by `t_A`, then quiesce all doorways by `t₂`.
+  obtain ⟨t_A, ht_A_ge, hclean_after_tA⟩ :
+      ∃ t_A ≥ t_s, ∀ k ≥ t_A, ∀ r,
+        (ss k).phase r ≠ .failed ∧ (ss k).phase r ≠ .writeNumberZero :=
+    exists_forall_ge_of_forall_exists fun r =>
+      (exists_nonBakeryMeasure_zero hexec hfair (q := r) (i := t_s)
+        fun k hk => hbound k (by omega) r).imp fun u ⟨hu_ge, hu_zero⟩ =>
+        fun k hk => Nat.le_induction
+          (by cases hph : (ss u).phase r <;> simp [nonBakeryMeasure, hph] at hu_zero ⊢)
+          (fun m hm ihm => step_clean_reset_fail (hexec m) (hbound m (by omega) r)
+            (hno_cs_after m (by omega) r) ihm) k hk
+  obtain ⟨t₂, ht₂_ge, hquiesce_all⟩ :
+      ∃ t₂ ≥ t_A, ∀ k ≥ t₂, ∀ r, (ss k).phase r = .remainder ∨ (ss k).inWaiting r :=
+    exists_forall_ge_of_forall_exists fun r => by
+      by_cases h_ever_dw : ∃ m ≥ t_A, (ss m).inDoorway r
+      · obtain ⟨m, hm_ge, hdw_m⟩ := h_ever_dw
+        have hnot_rem : ∀ j ≥ m, (ss j).phase r ≠ .remainder := fun j hj =>
+          Nat.le_induction
+            (fun hrem => by simp [BakeryState.inDoorway, BakeryPhase.isDoorway, hrem] at hdw_m)
+            (fun l hml ihl => step_not_rem_of_clean (hexec l) (hbound l (by omega) r)
+              (hclean_after_tA l (by omega) r) ihl) j hj
+        obtain ⟨w, hw_ge, hw_w⟩ := exists_inWaiting_of_no_rem_no_cs hexec hfair
+          (fun k hk => hbound k (by omega) r) hnot_rem (fun k hk => hno_cs_after k (by omega) r)
+        exact ⟨w, fun k hk => Or.inr (inWaiting_stays_of_no_cs hexec
+          (fun l hl => hbound l (by omega) r) (fun l hl => hno_cs_after (l + 1) (by omega) r)
+          hw_w k hk).1⟩
+      · push Not at h_ever_dw
+        exact ⟨t_A, fun k hk => phase_rem_or_waiting_of_clean
+          (h_ever_dw k hk) (hno_cs_after k (by omega) r) (hclean_after_tA k hk r)⟩
   -- Step 5: From `t₂` onward, every step of `q_star` strictly decreases `waitMeasure`.
   obtain ⟨k, hk, hk_zero⟩ := exists_measure_zero hexec hfair (q := q_star) (i := t₂) waitMeasure
     (fun j hj hact _ => waitMeasure_step_lt_of_quiescent (hreach_all j).bakeryInv.local_inv

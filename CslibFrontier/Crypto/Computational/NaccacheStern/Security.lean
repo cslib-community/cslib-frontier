@@ -17,11 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Units
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Naccache–Stern encryption on binary words and IND-CPA security
@@ -304,12 +303,7 @@ private theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF 
           simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
             Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val])
       simp_rw [hterm]
-      change ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind
-          ((fun z : (ZMod d.modulus)ˣ => ProbComp.eval
-            (A.guess n (Encryption.ChoiceOut.state choice) (encNat (z : ZMod d.modulus).val))) ∘
-            ⇑(Equiv.mulLeft (d.gen ^ m)))) = _
-      rw [← PMF.bind_map (PMF.uniformOfFintype (ZMod d.modulus)ˣ) (Equiv.mulLeft (d.gen ^ m)),
-        PMF.uniformOfFintype_map_equiv (Equiv.mulLeft (d.gen ^ m))]
+      relabel_uniform (fun z : (ZMod d.modulus)ˣ => d.gen ^ m * z)
     rw [hmul, hmul]
   · simp only [eq_false hv, ↓reduceIte, PMF.bind_const]
 

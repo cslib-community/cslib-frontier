@@ -13,7 +13,10 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Tactic.RealizePPT
@@ -185,13 +188,6 @@ theorem exists_sign_length_bound_of_length_eq (S : SignatureScheme) :
   exact ⟨fun n => bound n n, by fun_prop, fun n keys hkeys msg hmsg sig hsig => by
     simpa only [hmsg] using hbound n keys hkeys msg sig hsig⟩
 
-private theorem computableInPolyTime_signResources (c d : ℕ) :
-    ComputableInPolyTime
-      (fun pair : (ℕ × (List Bool × List Bool)) × List Bool =>
-        c * (2 * pair.1.2.2.length + pair.2.length + 2) ^ d + 2 * pair.2.length + 2)
-      (encProd encKeyPairInput encBits) encUnary := by
-  fun_prop
-
 private theorem computableInPolyTime_eufPost (S : SignatureScheme) :
     ComputableInPolyTime
       (fun pair : (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool)) =>
@@ -266,24 +262,17 @@ private theorem isPPTOn_run_guardedSigningOracle
               else
                 return ([], queried)))
           (adversary caller.1 caller.2.1)).run []) := by
-  obtain ⟨c, d, hlen⟩ := hsign.length_le
-  apply hadversary.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (List Bool)))
-    (resources := fun caller query =>
-      c * (2 * caller.2.2.length + query.length + 2) ^ d + 2 * query.length + 2)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
-    (computableInPolyTime_signResources c d)
-  intro caller request queried _ result hresult
+    (entryBound := fun _ query => query.length)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by growth_poly)
+  intro caller request queried result hresult
   split_ifs at hresult
-  · supp_cases hresult with ⟨sig, hsig, rfl⟩
-    have hsigLen := hlen (caller.2.2, request.2) sig hsig
-    simp only [encBits_apply, length_encProd] at hsigLen
-    refine ⟨trivial, by lia, ?_⟩
-    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
-    lia
+  · supp_cases hresult with ⟨sig, _, rfl⟩
+    exact Or.inr ⟨request.2, rfl, le_rfl⟩
   · supp_cases hresult
-    exact ⟨trivial, by simp, by lia⟩
+    exact Or.inl rfl
 
 /-- Running an oracle-PPT forger against `signingOracleOn (adm n) sign` is uniformly strict PPT in
 the unary security parameter `n`, public/auxiliary input, and secret key, when the message space
@@ -645,27 +634,15 @@ theorem isOraclePPT_limitToOneQuery {adm : ℕ → List Bool → Bool}
           (OracleComp.sumHandler
             (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
             (oneTimeFilterHandler adm bound caller))
-          (adversary caller.1 caller.2)).run false) := by
-    apply hadversary.run_interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-      (handler := oneTimeFilterHandler adm bound)
-      (prepare := id) (initial := fun _ => false)
-      (resources := fun caller query => bound caller.1 query.length + 1)
+          (adversary caller.1 caller.2)).run false) :=
+    hadversary.run_interpret_preprocess_open_of_finite (operationEncoding := encFinEnum Unit)
+      (handler := oneTimeFilterHandler adm bound) (prepare := id) (initial := fun _ => false)
       (by realize_ppt)
       (IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt)
         (IsOraclePPTOn.cond (by realize_ppt)
           ((IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)).map (by realize_ppt))
           (by realize_ppt)))
-      (by realize_ppt) (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
-    intro caller request state _ result hresult
-    unfold oneTimeFilterHandler at hresult
-    split_ifs at hresult with hstate hadmit
-    · supp_cases hresult
-      simp [encBool_apply]
-    · supp_cases hresult
-      refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
-      simp [encBool_apply]
-    · supp_cases hresult
-      simp [encBool_apply]
+      (by realize_ppt)
   exact (hrun.map (by realize_ppt)).isOraclePPT
 
 /-- Running an adaptive program filtered through `oneTimeFilterHandler adm` against

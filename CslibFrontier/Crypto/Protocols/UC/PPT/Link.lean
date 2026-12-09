@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -550,11 +545,8 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable
   rcases hM with ⟨cert⟩
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin n))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by fun_prop
-  have henv : ComputableInPolyTime envParam encEnvParam encEnvParam := by fun_prop
-  refine (hZ.isOraclePPTOn_run_wordHandle cert hparam henv).congr fun e State oracle s => ?_
+  refine (hZ.isOraclePPTOn_run_wordHandle cert (param := param) (envParam := envParam)
+    (by realize_ppt [param]) (by realize_ppt [envParam])).congr fun e State oracle s => ?_
   simp only [wordRun, wordRunFrom, Machine.link, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
@@ -594,13 +586,7 @@ theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R :
   obtain ⟨c, d, hcd⟩ := hpoly.exists_le
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin n))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by fun_prop
-  have hcap : ComputableInPolyTime cap encEnvParam encUnary :=
-    (show ComputableInPolyTime (fun k : ℕ => c * (k + 1) ^ d) encUnary encUnary by fun_prop).comp
-      ((ComputableInPolyTime.encoding_length (encPPTParam n)).comp hparam)
-  refine ⟨cap, hcap, fun e _ _ _ _ _ => ?_⟩
+  refine ⟨cap, by realize_ppt [cap, param], fun e _ _ _ _ _ => ?_⟩
   apply RepliesFitOn.mono_cap _ (hcd (param e))
   apply RepliesFitOn.of_global
   exact hle (param e)
@@ -691,30 +677,26 @@ theorem WordPort.isPPTOn_run_constReply {Q R α β : Type} (port : WordPort Q R)
     (hreply : ComputableInPolyTime reply encIn port.reply) :
     IsPPTOn encIn encOut (fun a => (K (secParam a) (aux a)).run (fun _ => pure (reply a))) := by
   let word (a : α) : List Bool := port.reply (reply a)
-  have hword : ComputableInPolyTime word encIn encBits := hreply.encoding_comp
-  have hlen : ComputableInPolyTime (fun a => (word a).length) encIn encUnary :=
-    ComputableInPolyTime.length_bits.comp hword
   let prepare (a : α) : EnvParam := ⟨secParam a, (word a).length, aux a⟩
-  have hprep : ComputableInPolyTime prepare encIn encEnvParam := by
-    unfold prepare
-    fun_prop
   let O (a : α) (_ : Unit × List Bool) : StateT Unit ProbComp (List Bool) :=
     StateT.lift (pure (word a))
-  let hEnc := encHandlerCall encIn (encFinite Unit) encUnit
-  have ho : IsPPTOn hEnc (encProd encBits encUnit)
+  have _ := hreply.encoding_comp
+  have ho : IsPPTOn (encHandlerCall encIn (encFinite Unit) encUnit) (encProd encBits encUnit)
       (fun p : α × (Unit × List Bool) × Unit => O p.1 p.2.1 p.2.2) := by
-    have hproj : ComputableInPolyTime (fun p : α × (Unit × List Bool) × Unit => p.1)
-        hEnc encIn := by
-      unfold hEnc encHandlerCall; fun_prop
-    exact ((hword.comp hproj).prod (.const ())).isPPTOn
-  have hrun := hK.isPPTOn_runState (oracle := O) (initial := fun _ => ())
-    (resources := fun a _ => (word a).length) hprep ho (.const ()) (fun _ _ => True)
-    (fun _ => trivial) (hlen.comp (ComputableInPolyTime.fst encIn encBits))
+    realize_ppt [O, word, encHandlerCall, StateT.lift]
+  have hrun := hK.isPPTOn_runState (stateEncoding := encUnit) (prepare := prepare)
+    (oracle := O) (initial := fun _ => ()) (resources := fun a _ => (word a).length)
+    (by realize_ppt [prepare, word]) ho (.const ()) (fun _ _ => True) (fun _ => trivial)
+    (by realize_ppt [word])
     (fun a _ s _ y hy => by
       change y ∈ (pure (word a, s) : PMF (List Bool × Unit)).support at hy
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
       exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
-  refine (hrun.map (ComputableInPolyTime.fst encOut encUnit)).congr fun a => ?_
+  refine (by realize_ppt : IsPPTOn encIn encOut fun a =>
+    Prod.fst <$> (ProbOracleComp.runState
+      (ProbOracleComp.lowerWith (WordInterface.net port) (prepare a).replyBound
+        (K (prepare a).secParam (prepare a).aux))
+      (O a)).run ()).congr fun a => ?_
   dsimp only [O, prepare]
   let prog : ProbOracleComp (fun _ : Unit × List Bool => List Bool) β :=
     ProbOracleComp.lowerWith (WordInterface.net port) (word a).length (K (secParam a) (aux a))

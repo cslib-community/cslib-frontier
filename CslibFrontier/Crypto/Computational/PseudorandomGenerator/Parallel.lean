@@ -11,9 +11,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Parallel composition of uniform strict-PPT pseudorandom generators
@@ -144,19 +142,6 @@ theorem computationallyIndistinguishable_parallelGenerator
   let orig (n : ℕ) : ProbComp (List Bool) :=
     BitString.sampleList n >>= fun s => pure (generator s)
   let repl (n : ℕ) : ProbComp (List Bool) := BitString.sampleList (length n)
-  have horig : IsPPTOn encUnary encBits orig := by
-    dsimp only [orig]
-    have _ : IsPPTOn encUnary encBits BitString.sampleList :=
-      Cslib.Probability.isPPTOn_sampleList
-    have _ := hG.polyTime
-    ppt
-  have hrepl : IsPPTOn encUnary encBits repl := by
-    dsimp only [repl]
-    have _ := hG.polyTime_length
-    ppt
-  have hprocess : IsPPTOn (encProd encUnary (encList encBits)) encBits
-      (fun p => pure p.2.flatten) :=
-    (ComputableInPolyTime.bitsFlatten (.snd encUnary (encList encBits))).isPPTOn
   have hind : ComputationallyIndistinguishable
       (fun n => ProbComp.eval (orig n)) (fun n => ProbComp.eval (repl n)) := by
     convert hG.indistinguishable using 2 with n
@@ -165,7 +150,8 @@ theorem computationallyIndistinguishable_parallelGenerator
         PMF.bind_pure_comp]
     · simp [repl, BitString.eval_sampleList]
   have hrep := ComputationallyIndistinguishable.replicate_bind
-    (process := fun _ xs => pure xs.flatten) horig hrepl hind hcount hprocess
+    (process := fun _ xs => pure xs.flatten)
+    (by realize_ppt [orig]) (by realize_ppt [repl]) hind hcount (by realize_ppt)
   dsimp only [orig, repl] at hrep
   simpa only [eval_replicate_sampleList_bind_flatten,
     eval_replicate_sampleList_uniform_flatten] using hrep

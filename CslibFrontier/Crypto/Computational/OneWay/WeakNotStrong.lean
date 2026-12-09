@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -109,9 +110,7 @@ theorem succProbability_inversionGame_succ_le (f : List Bool → List Bool) (adv
       2⁻¹ + 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true := by
     simp only [inversionGame, inversionExperiment, tailInverter, BitString.eval_sampleList,
       BitString.uniformList_succ, pmf_norm]
-    rw [PMF.bind_apply, tsum_bool]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    rw [add_comm]
+    rw [PMF.uniformOfFintype_bool_bind_apply]
     gcongr
     · exact mul_le_of_le_one_right' (PMF.coe_le_one _ _)
     · refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
@@ -134,8 +133,8 @@ theorem half_le_succProbability_inversionGame_id (f : List Bool → List Bool) (
     _ ≤ _ := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) <| by
       simp only [inversionGame, inversionExperiment, BitString.eval_sampleList,
         BitString.uniformList_succ, pmf_norm]
-      rw [PMF.bind_apply, tsum_bool]
-      simp [PMF.uniformOfFintype_apply]
+      rw [PMF.uniformOfFintype_bool_bind_apply]
+      simp
 
 /-- `easyHalf f` is weakly one-way when `f` is one-way: every efficient inverter fails with
 probability strictly greater than `1/4` from some length on. -/

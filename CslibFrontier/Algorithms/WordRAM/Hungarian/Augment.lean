@@ -76,21 +76,15 @@ private theorem exec_augCode {w n bC M : ℕ} {c : Fin n × Fin n → ℤ} {W : 
          ∀ k : Fin n, y.mem (dC + k.val) = encodeOptFin (vget (hgApplyEdges s.mate pref) k))
   let rank (y : Data 28) : ℕ :=
     if h : y.regs idx2 < n then (vget s.path ⟨y.regs idx2, h⟩).length else 0
-  have hcond_iff : ∀ v m,
-      (Cond.lt idx2 rn).Holds ((x.set idx2 j₁.val).havoc augBody v m) ↔ v idx2 < n := fun v m => by
-    simp only [Cond.holds_lt]
-    wram_simp [hb.hrn]
   have hrank₀ : rank (x.set idx2 j₁.val) ≤ n := by
     simp only [rank]
     wram_simp [j₁.isLt]
     exact hSI.length_path_le j₁
   refine WP.exists_execWithin ?_
   wram_exec * [augCode]
-  refine WP.loop_invariant (T := 7) I rank
-    ⟨fun _ _ => rfl, .inr ⟨j₁, [], by wram_simp, rfl, fun k => hSM.hcol k⟩⟩ ?_ ?_
-  · intro v m ⟨hf, hstate⟩ hc
-    wram_simp [Data.havoc_mem] at hf hstate
-    have hlt : v idx2 < n := (hcond_iff v m).mp hc
+  wram_loop_invariant I measure rank cost 7 [hb.hrn]
+  · exact .inr ⟨j₁, [], rfl, rfl, hSM.hcol⟩
+  · intro v m ⟨hf, hstate⟩ hlt
     rcases hstate with ⟨heqn, _⟩ | ⟨j, pref, hj_eq, hpath_eq, hcol_pref⟩
     · omega
     have hj_fin : (⟨v idx2, hlt⟩ : Fin n) = j := Fin.ext hj_eq
@@ -131,12 +125,11 @@ private theorem exec_augCode {w n bC M : ℕ} {c : Fin n × Fin n → ℤ} {W : 
         simp only [↓reduceDIte, List.length_singleton]
         omega
   · intro v m ⟨hf, hstate⟩ hcy
-    wram_simp [Data.havoc_mem] at hf hstate ⊢
     rcases hstate with ⟨_, hcol_final⟩ | ⟨j, _, hj_eq, _, _⟩
     · refine ⟨by have := Nat.mul_le_mul_right 9 hrank₀; omega,
         fun i hi => by rw [Data.havoc_regs_of_preserves (hpres i hi)]; wram_simp,
         hcol_final, fun a ha => hf a (by simp only [dC]; omega)⟩
-    · exact absurd j.isLt (hj_eq ▸ mt (hcond_iff v m).mpr hcy)
+    · exact absurd (hj_eq ▸ j.isLt) hcy
 
 private theorem exec_rebuildRowMateCode {w n bC M : ℕ} {mate : Vector (Option (Fin n)) n}
     (hM : IsMatching (fun _ => true) (mateMatching mate)) (x : Data 28)

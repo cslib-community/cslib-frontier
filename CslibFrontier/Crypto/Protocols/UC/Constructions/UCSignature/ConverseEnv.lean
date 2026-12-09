@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certificates
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -235,16 +234,16 @@ private theorem isOraclePPTOn_envRun {forger : Forger}
         (OracleComp.interpret (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
           (envSignWord a.1.replyBound)) (forger a.1.secParam a.2)).run []) := by
-  refine IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
-    (stateEncoding := encList encBits) (operationEncoding := encFinite Unit)
+  refine hforger.run_interpret_preprocess_open_of_cons_le
+    (entryEncoding := encBits) (operationEncoding := encFinite Unit)
     (prepare := fun a : EnvParam × List Bool => (a.1.secParam, a.2))
-    (initial := fun _ => ([] : List (List Bool))) (growth := fun _ w => 2 * w.length + 2)
-    hforger.on (by realize_ppt) isOraclePPTOn_envSignWord (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) (by growth_poly) fun _ _ _ _ _ hres => ⟨trivial, ?_⟩
+    (initial := fun _ => ([] : List (List Bool))) (entryBound := fun _ w => w.length)
+    (by realize_ppt) isOraclePPTOn_envSignWord (ComputableInPolyTime.const [])
+    (by growth_poly) fun _ req _ _ hres => ?_
   simp only [envSignWord, OracleComp.mem_supportWith_bind_iff] at hres
   obtain ⟨_, _, _, _, _, _, hpure⟩ := hres
   obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-  enc_len
+  exact Or.inr ⟨req.2, rfl, le_rfl⟩
 
 private def envPost
     (p : (EnvParam × List Bool) × (List Bool × List Bool) × List (List Bool)) :

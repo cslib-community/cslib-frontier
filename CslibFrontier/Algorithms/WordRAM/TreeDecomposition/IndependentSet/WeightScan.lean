@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -79,57 +80,30 @@ private word_enc_structure encForgetWeightEnv : ForgetWeightEnv where
 
 private instance : WordEncoding ForgetWeightEnv := ⟨3, encForgetWeightEnv⟩
 
-private structure ForgetWeightState where
-  curB : ℕ
-  curT : ℕ
-  acc : ℕ
-
-private word_enc_structure encForgetWeightState : ForgetWeightState where
-  curB : wordWords, curT : wordWords, acc : wordWords
-
-private instance : WordEncoding ForgetWeightState := ⟨3, encForgetWeightState⟩
-
-private def forgetWeightStep (p : ForgetWeightEnv × ForgetWeightState) :
-    Memory.Prog ForgetWeightState := do
-  let env := p.1
-  let st := p.2
-  let u ← Memory.read st.curB
-  let wu ← Memory.read (env.wtPtr + u)
-  let inP ← bagMemProg ⟨u, env.bagPPtr, env.bagPLen⟩
-  let bit := st.curT % 2
+private def forgetWeightStep (p : (ForgetWeightEnv × (ℕ × ℕ)) × ℕ) : Memory.Prog (ℕ × ℕ) := do
+  let env := p.1.1
+  let (curT, acc) := p.1.2
+  let wu ← Memory.read (env.wtPtr + p.2)
+  let inP ← bagMemProg ⟨p.2, env.bagPPtr, env.bagPLen⟩
+  let bit := curT % 2
   let addW := if bit = 1 then (if inP = 0 then wu else 0) else 0
-  pure ⟨st.curB + 1, st.curT / 2, st.acc + addW⟩
+  pure (curT / 2, acc + addW)
 
 /-- Accumulate `forgetWeight` over materialized child bag `LB` relative to parent bag `LP`. -/
 def forgetWeightProg (args : ForgetWeightArgs) : Memory.Prog ℕ := do
-  let res ← iterate forgetWeightStep ⟨args.wtPtr, args.bagPPtr, args.bagPLen⟩ args.bagBLen
-    ⟨args.bagBPtr, args.mask, 0⟩
-  pure res.acc
-
-private theorem forgetWeightStep_eval (env : ForgetWeightEnv) (st : ForgetWeightState)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (forgetWeightStep (env, st)) = s ∧
-    (Memory.spec 0).clientResult s (forgetWeightStep (env, st)) =
-      ⟨st.curB + 1, st.curT / 2, st.acc +
-        if st.curT % 2 = 1 then
-          if (Memory.spec 0).clientResult s
-              (bagMemProg ⟨s.mem st.curB, env.bagPPtr, env.bagPLen⟩) = 0 then
-            s.mem (env.wtPtr + s.mem st.curB) else 0
-        else 0⟩ := by
-  dsimp only [forgetWeightStep]
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    bagMemProg_state]
-  exact ⟨rfl, rfl⟩
+  let res ← arrayFoldProg forgetWeightStep ⟨args.wtPtr, args.bagPPtr, args.bagPLen⟩
+    args.bagBPtr args.bagBLen (args.mask, 0)
+  pure res.2
 
 /-- `forgetWeightProg` is read-only and leaves memory unchanged. -/
 theorem forgetWeightProg_state (args : ForgetWeightArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (forgetWeightProg args) = s := by
   unfold forgetWeightProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of forgetWeightStep ⟨args.wtPtr, args.bagPPtr, args.bagPLen⟩
-    (fun st m => (forgetWeightStep_eval _ st m).1) args.bagBLen ⟨args.bagBPtr, args.mask, 0⟩ s
+  rw [StateTransitionSpec.clientState_bind, arrayFoldProg_state (fun x t => by
+    dsimp only [forgetWeightStep]
+    rw [clientState_bind_read, StateTransitionSpec.clientState_bind, bagMemProg_state,
+      StateTransitionSpec.clientState_pure]),
+    StateTransitionSpec.clientState_pure]
 
 /-- `forgetWeight` against a weight list `wtL` is bounded by `|LB| * wtL.foldl max 0`. -/
 theorem forgetWeight_le_foldl_max (wtL LP : List ℕ) :
@@ -165,37 +139,40 @@ theorem forgetWeightProg_spec {w : ℕ} (args : ForgetWeightArgs) {wtL LP LB : L
     (Memory.spec 0).clientResult s (forgetWeightProg args) =
       forgetWeight (fun u => wtL.getD u 0) LP LB args.mask ∧
     memoryCost (forgetWeightProg args) s ≤ args.bagBLen * (args.bagPLen + 2) := by
-  have hbf := hLB.1
-  have hwf := hwt.1
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := forgetWeightStep)
-    (c := args.bagPLen + 2) (S := ∅) (safe := fun _ _ _ => True)
-    (d := ⟨args.wtPtr, args.bagPPtr, args.bagPLen⟩) (n := args.bagBLen)
-    (a₀ := ⟨args.bagBPtr, args.mask, 0⟩)
-    (Q := fun st _ => st.acc = forgetWeight (fun u => wtL.getD u 0) LP LB args.mask)
-    (fun k st t => t = s ∧ st.curB = args.bagBPtr + k ∧
-      st.acc + forgetWeight (fun u => wtL.getD u 0) LP (LB.drop k) st.curT =
-        forgetWeight (fun u => wtL.getD u 0) LP LB args.mask) ⟨rfl, rfl, by simp⟩
-    (fun k hk st t ⟨ht, hcur, hacc⟩ _ => ⟨trivial, by
-      subst t
-      have hu : s.mem st.curB < wtL.length := by
-        rw [hcur, hLB.get k (by omega)]; exact hLB_lt _ (List.getElem_mem _)
-      have := bagMemProg_framed (w := w) ⟨s.mem st.curB, args.bagPPtr, args.bagPLen⟩ hLP hlenP
-      unfold forgetWeightStep
-      framed_triple
-      refine ⟨rfl, by dsimp only; omega, ?_⟩
-      have hwu : s.mem (args.wtPtr + s.mem st.curB) = wtL.getD (s.mem st.curB) 0 := by
+  have hfold := arrayFoldProg_framed (w := w) (c := args.bagPLen + 1) (step := forgetWeightStep)
+    (env := ⟨args.wtPtr, args.bagPPtr, args.bagPLen⟩) (base := args.bagBPtr) (len := args.bagBLen)
+    (init := (args.mask, 0)) (s := s)
+    (fun k st => st.2 + forgetWeight (fun u => wtL.getD u 0) LP (LB.drop k) st.1 =
+      forgetWeight (fun u => wtL.getD u 0) LP LB args.mask)
+    (hlenB ▸ hLB.1) (by simp) fun k hk ⟨curT, acc⟩ hacc => by
+      have hu : s.mem (args.bagBPtr + k) < wtL.length := by
+        rw [hLB.get k (by omega)]
+        exact hLB_lt _ (List.getElem_mem _)
+      have hbm := bagMemProg_framed (w := w)
+        ⟨s.mem (args.bagBPtr + k), args.bagPPtr, args.bagPLen⟩ hLP hlenP
+      have hwu : s.mem (args.wtPtr + s.mem (args.bagBPtr + k)) =
+          wtL.getD (s.mem (args.bagBPtr + k)) 0 := by
         rw [hwt.get _ hu, List.getElem_eq_getD 0]
-      rw [← hacc, hwu, hcur, hLB.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
+      have hwf_hi : args.wtPtr + s.mem (args.bagBPtr + k) < s.frontier := by
+        have := hwt.1
+        omega
+      dsimp only [forgetWeightStep]
+      framed_triple
+      refine ⟨?_, rfl⟩
+      dsimp only
+      rw [← hacc, hwu, hLB.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
       dsimp only [forgetWeight]
-      by_cases hbit : st.curT % 2 = 1 <;> cases memBag LB[k] LP <;> simp [hbit, Nat.add_assoc]⟩)
-    fun st t ⟨_, _, h⟩ _ => by
-      rw [← hlenB, List.drop_length] at h; simpa only [forgetWeight, Nat.add_zero] using h
+      by_cases hbit : curT % 2 = 1 <;> cases memBag LB[k] LP <;> simp [hbit, Nat.add_assoc]
   have hft : Memory.FramedTriple w s (forgetWeightProg args) (args.bagBLen * (args.bagPLen + 2))
-      ∅ fun r _ => r = forgetWeight (fun u => wtL.getD u 0) LP LB args.mask :=
-    Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-      fun st _ h _ => Memory.FramedTriple.pure h) (by rw [Nat.mul_comm]; omega) fun _ _ => id
-  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, forgetWeightProg_state args s, hres, hc⟩
+      ∅ fun r t => r = forgetWeight (fun u => wtL.getD u 0) LP LB args.mask ∧ t = s := by
+    unfold forgetWeightProg
+    framed_triple
+    · obtain ⟨h, ht⟩ := (framedTriple_iff_realization.mp hfold).2.2.2
+      rw [List.drop_of_length_le hlenB.le] at h
+      exact ⟨by simpa only [forgetWeight, Nat.add_zero] using h, ht⟩
+    · simp only [Nat.add_zero, Nat.mul_comm, le_refl]
+  obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hst, hres, hc⟩
 
 /-- Result upper bound `≤ bagBLen * wtL.foldl max 0` for `forgetWeightProg`. -/
 theorem forgetWeightProg_result_le (args : ForgetWeightArgs) {wtL LP LB : List ℕ}
@@ -220,43 +197,53 @@ theorem forgetWeightProg_realizes :
           Fits w (args.bagPPtr + args.bagPLen) ∧ Fits w (args.bagBPtr + args.bagBLen) ∧
           Fits w (args.bagBLen * wtL.foldl max 0))
       (fun _ _ => 0) := by
+  have hstep : Realizes .exact forgetWeightStep WordEncoding.encode WordEncoding.encode
+      (fun w ((env, (_, acc)), u) s =>
+        Fits w 2 ∧ Fits w (env.wtPtr + u) ∧ Fits w (env.bagPPtr + env.bagPLen) ∧
+        Fits w (acc + s.mem (env.wtPtr + u))) (fun _ _ => 0) := by
+    unfold forgetWeightStep
+    realize [bagMemProg_realizes]
+    all_goals
+      obtain ⟨h2, hwt, hbag, hacc⟩ := h
+      first | decide | fits
+  have hfold := realizes_arrayFoldProg (Env := ForgetWeightEnv) (Acc := ℕ × ℕ)
+    (pre := fun w (((env, base), len), init) s =>
+      init.2 = 0 ∧ Fits w 2 ∧
+      ∃ wtL LB,
+        HoldsIn env.wtPtr wtL s ∧ HoldsIn base LB s ∧ LB.length = len ∧
+        (∀ u ∈ LB, u < wtL.length) ∧
+        Fits w (env.wtPtr + wtL.length) ∧
+        Fits w (env.bagPPtr + env.bagPLen) ∧ Fits w (base + len) ∧
+        Fits w (len * wtL.foldl max 0))
+    hstep fun w env base len init s _ ⟨hinit, h2, wtL, LB, hwt_h, hLB_h, hLB_len, hLB_lt,
+      hfitW, hfitP, hfitB, hfitSum⟩ => by
+      let W := wtL.foldl max 0
+      refine ⟨hfitB, fun k st => st.2 ≤ k * W, by simp [hinit],
+        fun k hk ⟨curT, acc⟩ hacc_le => ?_⟩
+      dsimp only at hacc_le
+      have hu_lt : s.mem (base + k) < wtL.length := by
+        rw [hLB_h.get k (by omega)]
+        exact hLB_lt _ (List.getElem_mem _)
+      have hwu_le : s.mem (env.wtPtr + s.mem (base + k)) ≤ W :=
+        hwt_h.get _ hu_lt ▸ List.mem_le_foldl_max (List.getElem_mem hu_lt)
+      have hacc_next : acc + s.mem (env.wtPtr + s.mem (base + k)) ≤ (k + 1) * W := by
+        calc acc + s.mem (env.wtPtr + s.mem (base + k))
+            ≤ k * W + W := Nat.add_le_add hacc_le hwu_le
+          _ = (k + 1) * W := by rw [Nat.succ_mul]
+      have hacc_fit : Fits w (acc + s.mem (env.wtPtr + s.mem (base + k))) :=
+        hfitSum.of_le (hacc_next.trans (Nat.mul_le_mul_right W hk))
+      refine ⟨⟨h2, hfitW.of_le (by omega), hfitP, hacc_fit⟩, ?_, ?_⟩
+      · dsimp only [forgetWeightStep]
+        rw [clientState_bind_read, StateTransitionSpec.clientState_bind, bagMemProg_state,
+          StateTransitionSpec.clientState_pure]
+      · dsimp only [forgetWeightStep]
+        rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind, bagMemProg_state,
+          StateTransitionSpec.clientResult_pure]
+        dsimp only
+        split_ifs <;> omega
   unfold forgetWeightProg
-  realize [bagMemProg_realizes]
-  obtain ⟨h2, wtL, LB, hwt_h, hLB_h, hLB_len, hLB_lt, hfitW, hfitP, hfitB, hfitSum⟩ := h
-  let W := wtL.foldl max 0
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun (j : ℕ) (st : ForgetWeightState) (t : Memory.State) =>
-      j ≤ d.bagBLen ∧ st.curB + j = d.bagBPtr + d.bagBLen ∧
-      HoldsIn d.wtPtr wtL t ∧ HoldsIn st.curB (LB.drop (d.bagBLen - j)) t ∧
-      st.acc ≤ (d.bagBLen - j) * W)
-    (fun j st t ⟨hj_le, hcur, hwt_t, hrem, hacc_le⟩ => ?_)
-    ⟨le_rfl, rfl, hwt_h, by simpa only [Nat.sub_self, List.drop_zero] using hLB_h, by simp⟩
-  have hj_lt : d.bagBLen - (j + 1) < LB.length := by omega
-  have hsub : d.bagBLen - j = (d.bagBLen - (j + 1)) + 1 := by omega
-  rw [List.drop_eq_getElem_cons hj_lt, ← hsub, HoldsIn.cons_iff] at hrem
-  obtain ⟨_, hmem_u, hrem_next⟩ := hrem
-  have hu_lt : t.mem st.curB < wtL.length := hmem_u ▸ hLB_lt _ (List.getElem_mem hj_lt)
-  have hwu_le : t.mem (d.wtPtr + t.mem st.curB) ≤ W :=
-    hwt_t.get _ hu_lt ▸ List.mem_le_foldl_max (List.getElem_mem hu_lt)
-  have hacc_next_le : st.acc + t.mem (d.wtPtr + t.mem st.curB) ≤ (d.bagBLen - j) * W := by
-    calc st.acc + t.mem (d.wtPtr + t.mem st.curB)
-        ≤ (d.bagBLen - (j + 1)) * W + W := Nat.add_le_add hacc_le hwu_le
-      _ = (d.bagBLen - j) * W := by rw [hsub, Nat.succ_mul]
-  have hacc_max : (d.bagBLen - j) * W ≤ d.bagBLen * W :=
-    Nat.mul_le_mul_right W (Nat.sub_le _ _)
-  let addW := if st.curT % 2 = 1 then
-    if (Memory.spec 0).clientResult t (bagMemProg ⟨t.mem st.curB, d.bagPPtr, d.bagPLen⟩) = 0 then
-      t.mem (d.wtPtr + t.mem st.curB) else 0
-    else 0
-  have hadd_le : addW ≤ t.mem (d.wtPtr + t.mem st.curB) := by
-    dsimp only [addW]
-    split_ifs <;> omega
-  obtain ⟨hst_body, hres_body⟩ := forgetWeightStep_eval ⟨d.wtPtr, d.bagPPtr, d.bagPLen⟩ st t
-  change _ = (⟨st.curB + 1, st.curT / 2, st.acc + addW⟩ : ForgetWeightState) at hres_body
-  refine ⟨by repeat (first | split | fits),
-    Nat.le_of_succ_le hj_le, ?_, by rwa [hst_body], ?_, ?_⟩
-  · simp only [hres_body]; omega
-  · rwa [hst_body, hres_body]
-  · simpa only [hres_body] using (Nat.add_le_add_left hadd_le _).trans hacc_next_le
+  realize [hfold]
+  · exact h.1
+  · exact h.2
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

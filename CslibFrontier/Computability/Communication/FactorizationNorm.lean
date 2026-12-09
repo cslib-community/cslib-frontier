@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Sqrt
@@ -545,17 +546,14 @@ private theorem hasFactorNorm_expected_signMatrix {X Y : Type*} [Fintype X] [Fin
   let ν : PMF (X → Y → Bool) := PMF.map Protocol.run μ
   let w : (X → Y → Bool) → ℝ := fun g => (ν g).toReal
   have hw_nn : ∀ g, 0 ≤ w g := fun _ => ENNReal.toReal_nonneg
-  have hw_sum : ∑ g : X → Y → Bool, w g = 1 := Probability.PMF.sum_toReal ν
   let F : Matrix X Y ℝ := Matrix.of fun x y => ∑ g : X → Y → Bool, w g * signMatrix ℝ g x y
   have hfin := HasFactorNorm.finset_sum (univ : Finset (X → Y → Bool))
     (F := fun g => w g • signMatrix ℝ g)
     (B := fun g => w g * Real.sqrt ((2 : ℝ) ^ c)) fun g _ => ?_
-  · have hB_eq : ∑ g : X → Y → Bool, w g * Real.sqrt ((2 : ℝ) ^ c) = Real.sqrt ((2 : ℝ) ^ c) := by
-      rw [← sum_mul, hw_sum, one_mul]
-    have hF_eq : ∑ g : X → Y → Bool, w g • signMatrix ℝ g = F := by
+  · have hF_eq : ∑ g : X → Y → Bool, w g • signMatrix ℝ g = F := by
       ext x y
       simp [F, Matrix.sum_apply, Matrix.smul_apply]
-    rwa [hB_eq, hF_eq] at hfin
+    rwa [Probability.PMF.sum_toReal_mul_const ν, hF_eq] at hfin
   · by_cases hg0 : w g = 0
     · rw [hg0, zero_smul, zero_mul]
       exact HasFactorNorm.zero

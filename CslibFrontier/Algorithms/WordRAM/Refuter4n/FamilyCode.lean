@@ -199,15 +199,12 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
       (pFstMasks P).1 < 2 ^ N ∧ (pFstMasks P).2 < 2 ^ N ∧ (pPairMasks N E P).1 < 2 ^ N := by
     refine WP.exists_execWithin ?_
     wram_exec * [pairMaskCode, maskInit, hb, hN, hE, hn, hkm]
-    refine WP.loop_count (N := k) (T := 15)
+    wram_loop_count
       (fun j z => z.mem = x.mem ∧ z.regs SReg.free = (fold j).1 ∧
         z.regs SReg.fixed = (fold j).2.1 ∧ z.regs fPaired = (fold j).2.2 ∧ z.regs q2 = R + 2 * j ∧
-        (fold j).1 < 2 ^ N ∧ (fold j).2.1 < 2 ^ N ∧ (fold j).2.2 < 2 ^ N)
-      (by decide) (by wram_simp) (by wram_simp; exact Nat.zero_le _)
-      ⟨by wram_simp, by wram_simp; rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp; omega,
-        Nat.two_pow_pos N, Nat.two_pow_pos N, Nat.two_pow_pos N⟩ ?_ ?_
+        (fold j).1 < 2 ^ N ∧ (fold j).2.1 < 2 ^ N ∧ (fold j).2.2 < 2 ^ N) limit k cost 15
+    · exact ⟨rfl, rfl, rfl, by omega, Nat.two_pow_pos N, Nat.two_pow_pos N, Nat.two_pow_pos N⟩
     · intro j hj v m hidx ⟨hmz, hfz, hxz, hpz, haz, l₁, l₂, l₃⟩
-      wram_simp at hidx hmz hfz hxz hpz haz
       subst hmz
       obtain ⟨c₁, c₂⟩ := hI.pair (hk ▸ hj)
       have t₁ : x.mem (R + 2 * j) = (P.pairs.getD j (0, 0)).1 := by
@@ -247,7 +244,6 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
         by wram_simp; rw [hstep], by wram_simp; omega, by rw [hstep]; exact n₁,
         by rw [hstep]; exact n₂, by rw [hstep]; exact n₃⟩
     · rintro v m hidx ⟨hmz, hfz, hxz, hpz, -, l₁, l₂, l₃⟩
-      wram_simp at hidx hmz hfz hxz hpz
       subst hmz
       rw [hfin] at hfz hxz hpz l₁ l₂ l₃
       have hpm : x.mem b = P.params := hI.params
@@ -615,7 +611,6 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
     have := Bool.toNat_le b; rw [Nat.shiftRight_eq_div_pow]; omega
   have hand (v : ℕ) (b : Bool) : (2 * v + b.toNat) &&& 1 = b.toNat := by
     have := Bool.toNat_le b; rw [Nat.and_one_is_mod]; omega
-  have hbfit (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
     rw [Nat.one_shiftLeft]
     exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
@@ -644,7 +639,7 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
     subst hm
     by_cases hfp : pr.fst = p <;>
     · simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte]
-      wram_exec * [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp, hbfit,
+      wram_exec * [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp,
         hshl pr.snd hfs.2, hshl pr.fst hfs.1, hbitN]
       exact ⟨by wram_simp, by wram_simp [hF'], by wram_simp [hp₁], by wram_simp [hr₁],
         by wram_simp; exact Nat.one_shiftLeft _, by wram_simp; exact toNat_shiftLeft_eq_affRow N _⟩

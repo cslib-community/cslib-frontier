@@ -73,6 +73,24 @@ example :
   obtain ⟨reply, hreply, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfirst
   simp [cachedDistOracle, memoize, BitString.length_of_mem_support_uniformList hreply]
 
+-- The guard preserves shorter real replies and rejects the empty word locally.
+example :
+    let guard := fun _ (word : List Bool) => word.length == 1
+    let family := fun (_ : List Bool) (word : List Bool) => [word.headD false]
+    let A : OracleDistinguisher := fun _ _ => do
+      let accepted ← ProbOracleComp.query ((), [true])
+      let rejected ← ProbOracleComp.query ((), [])
+      return (accepted == [true]) && rejected.isEmpty
+    ProbComp.eval (prfRealGameOn (fun _ _ => true) family
+      (fun n aux => ProbOracleComp.simulate
+        (guardWordOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
+      PMF.pure true := by
+  intro guard family A
+  rw [eval_prfRealGameOn_simulate_guard (fun _ _ => rfl) (fun _ _ _ _ => by simp [family]),
+    prfRealGameOn, ProbComp.eval_bind]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun key _ => ?_
+  simp [A, guard, family, prfOracleOn, ProbOracleComp.run_bind, ProbOracleComp.run_query]
+
 private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)
   let first ← ProbOracleComp.query ((), word)

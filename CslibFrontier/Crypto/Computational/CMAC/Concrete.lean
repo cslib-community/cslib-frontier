@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CMAC
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete reductions for CMAC with independent masks
@@ -96,17 +96,14 @@ private theorem exists_prefixFreeReductions_cmacIndependentMasks
               (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun i => ℓ i + 1))
                 id C n)) +
             (q.choose 2 : ℝ≥0) / 2 ^ n := by
-  have hpolyValid : ComputableInPolyTime (fun p : ℕ × List Bool => boundedBitWordValid id ℓ p.1 p.2)
-      (encProd encUnary encBits) encBool := by
-    polytime [boundedBitWordValid]
   obtain ⟨B, C, hB, hC, hbound⟩ := exists_prefixFreeReductions_randomizedPrecomposition
     (seed := fun n => BitString.sampleList (n + n))
     (valid := boundedBitWordValid id ℓ)
     (targetValid := nonemptyBlockWordValid id (fun i => ℓ i + 1))
     (encode := cmacRpfWord) (outLen := id) (F := cbcMacFamily family)
     (ε := fun n => ((2 : ℝ≥0) ^ n)⁻¹)
-    (isPPTOn_sampleList.preprocess (by fun_prop)) hpolyValid computableInPolyTime_cmacRpfWord
-    (by fun_prop) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
+    (by realize_ppt) (by realize_ppt [boundedBitWordValid]) computableInPolyTime_cmacRpfWord
+    (by realize_ppt) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
     (fun _ key _ msg hmsg => nonemptyBlockWordValid_cmacRpfWord key msg hmsg)
     (fun k _ _ => length_cbcMacFamily hlen k _) hA
   refine ⟨B, C, hB, hC, fun n q hq => ?_⟩
@@ -140,12 +137,10 @@ theorem exists_prfReductions_cmacIndependentMasks
               (ProbComp.eval (prfIdealGame id id C n)) +
             (q : ℝ≥0) ^ 2 * ((ℓ n : ℝ≥0) + 1) ^ 2 / 2 ^ n + (q.choose 2 : ℝ≥0) / 2 ^ n := by
   obtain ⟨B₀, C₀, hB₀, hC₀, hbound⟩ := exists_prefixFreeReductions_cmacIndependentMasks hlen hℓ hA
-  have hℓ1 : ComputableInPolyTime (fun i => ℓ i + 1) encUnary encUnary :=
-    hℓ.unary_add' (ComputableInPolyTime.const 1)
   refine ⟨cbcMacToPrfDistinguisher (fun i => ℓ i + 1) B₀,
     cbcMacToPrfDistinguisher (fun i => ℓ i + 1) C₀,
-    isOraclePPT_cbcMacToPrfDistinguisher hℓ1 hB₀.1,
-    isOraclePPT_cbcMacToPrfDistinguisher hℓ1 hC₀.1, fun n q hq => ?_⟩
+    isOraclePPT_cbcMacToPrfDistinguisher (by realize_ppt) hB₀.1,
+    isOraclePPT_cbcMacToPrfDistinguisher (by realize_ppt) hC₀.1, fun n q hq => ?_⟩
   obtain ⟨hBq, hCq, hadv⟩ := hbound n q hq
   refine ⟨isQueryBounded_cbcMacToPrfDistinguisher _ B₀ hBq,
     isQueryBounded_cbcMacToPrfDistinguisher _ C₀ hCq, ?_⟩

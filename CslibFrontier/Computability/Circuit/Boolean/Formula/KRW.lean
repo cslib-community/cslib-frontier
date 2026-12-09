@@ -15,9 +15,7 @@ public import CslibFrontier.Computability.Circuit.KarchmerWigdersonComposition
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -1369,19 +1367,21 @@ private theorem krwSlice_ofList (w : List Bool) :
     rfl
   · simp only [krwSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwBlockSize :
     ComputableInPolyTime (fun w : List Bool => krwBlockSize w.length) encBits encUnary := by
   polytime [krwBlockSize]
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwDepthParam :
     ComputableInPolyTime (fun w : List Bool => krwDepthParam w.length) encBits encUnary := by
   polytime [krwDepthParam, krwBlockSize]
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwTwoPow :
     ComputableInPolyTime (fun w : List Bool => 2 ^ krwBlockSize w.length) encBits encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_two_pow.comp computableInPolyTime_krwBlockSize)
-    (ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (.const 1)) fun w => by
+  ComputableInPolyTime.binary_to_unary_bounded (bound := fun w => w.length + 1)
+    (by polytime) (by polytime) fun w => by
       rcases lt_or_ge w.length 2 with hlt | hge
       · have hm0 : krwBlockSize w.length = 0 := by
           simp only [krwBlockSize, show w.length / 2 = 0 by omega, Nat.log_zero_right]
@@ -1390,14 +1390,12 @@ private theorem computableInPolyTime_krwTwoPow :
       · have hbd := krwInputBound_le hge
         omega
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwMPow :
     ComputableInPolyTime
       (fun w : List Bool => krwBlockSize w.length ^ krwDepthParam w.length) encBits encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_pow'
-      (ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_krwBlockSize)
-      computableInPolyTime_krwDepthParam)
-    (ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (.const 1)) fun w => by
+  ComputableInPolyTime.binary_to_unary_bounded (bound := fun w => w.length + 1)
+    (by polytime) (by polytime) fun w => by
       rcases lt_or_ge w.length 2 with hlt | hge
       · have hm0 : krwBlockSize w.length = 0 := by
           simp only [krwBlockSize, show w.length / 2 = 0 by omega, Nat.log_zero_right]
@@ -1415,26 +1413,14 @@ private theorem computableInPolyTime_krwListStep :
       (encProd (encProd encUnary encBits) encBits) encBits := by
   let encStepIn : (ℕ × List Bool) × List Bool ↪ List Bool :=
     encProd (encProd encUnary encBits) encBits
-  have hmP : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.fst.fst)
-      encStepIn encUnary := by
-    polytime
-  have hcurP : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.snd)
-      encStepIn encBits := by
-    polytime
   have hrows : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => listRows (p.snd.length / p.fst.fst) p.fst.fst p.snd)
       encStepIn (encList encBits) :=
-    ComputableInPolyTime.bitsCompleteRowsWithInput hmP hcurP
+    ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
   have hlookup : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
         (q.fst.fst.snd[boundedBinaryValue q.fst.fst.snd.length q.snd]?).getD false)
-      (encProd encStepIn encBits) encBool := by
-    have hidx : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
-          boundedBinaryValue q.fst.fst.snd.length q.snd)
-        (encProd encStepIn encBits) encUnary :=
-      ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
-    polytime
+      (encProd encStepIn encBits) encBool := by polytime
   exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
 
 private theorem computableInPolyTime_krwIter :
@@ -1444,17 +1430,13 @@ private theorem computableInPolyTime_krwIter :
           (w.take (2 ^ krwBlockSize w.length)))^[krwDepthParam w.length]
           ((w.drop (2 ^ krwBlockSize w.length)).take
             (krwBlockSize w.length ^ krwDepthParam w.length)))
-      encBits encBits := by
-  have htbl := ComputableInPolyTime.bitsTakeWithInput .id' computableInPolyTime_krwTwoPow
-  have hinp := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput .id' computableInPolyTime_krwTwoPow)
-    computableInPolyTime_krwMPow
-  have hpar : ComputableInPolyTime
-      (fun w : List Bool => (krwBlockSize w.length, w.take (2 ^ krwBlockSize w.length)))
-      encBits (encProd encUnary encBits) :=
-    ComputableInPolyTime.pair computableInPolyTime_krwBlockSize htbl
-  exact ComputableInPolyTime.iterateWith (step := fun p cur => krwListStep p.fst p.snd cur)
-    hpar computableInPolyTime_krwDepthParam hinp computableInPolyTime_krwListStep
+      encBits encBits :=
+  ComputableInPolyTime.iterateWith
+    (par := fun w : List Bool => (krwBlockSize w.length, w.take (2 ^ krwBlockSize w.length)))
+    (init := fun w => (w.drop (2 ^ krwBlockSize w.length)).take
+      (krwBlockSize w.length ^ krwDepthParam w.length))
+    (step := fun p cur => krwListStep p.fst p.snd cur)
+    (by polytime) computableInPolyTime_krwDepthParam (by polytime) computableInPolyTime_krwListStep
     (bound := fun w => w.length)
     (by simpa only [encBits_apply] using ComputableInPolyTime.length_bits.polyBounded)
     fun w i _ => by

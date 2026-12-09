@@ -277,7 +277,6 @@ private theorem exec_aoFix {w N wv : ℕ} {r : GateRow} (z : Data 32)
   have := hrow.1
   have hbool (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hq0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
-  have hfa := Bool.toNat_le (rowFixArg r wv).1
   refine WP.exists_execWithin ?_
   unfold aoFix
   by_cases hrw : r.right = wv + 2

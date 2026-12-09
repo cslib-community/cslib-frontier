@@ -393,18 +393,6 @@ private theorem computableInPolyTime_words :
       (encInput m k l w) (encProd encUnary (encProd encBits encBits)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-/-- The security parameter and helper word of a distinguisher input are computable in polynomial
-time from its encoding. -/
-private theorem computableInPolyTime_view :
-    ComputableInPolyTime (fun x : Input m k l w => (x.secParam, helperWord x.helper))
-      (encInput m k l w) (encProd encUnary encBits) :=
-  computableInPolyTime_words.fst'.prod computableInPolyTime_words.snd'.snd'
-
-/-- The key word of a distinguisher input is computable in polynomial time from its encoding. -/
-private theorem computableInPolyTime_keyWord :
-    ComputableInPolyTime (fun x : Input m k l w => keyWord x.key) (encInput m k l w) encBits :=
-  computableInPolyTime_words.snd'.fst'
-
 /-- Every reply of the simulator's word oracle has at most `m * w` bits. -/
 private theorem length_le_of_mem_support_simHandler {m n w t : ℕ} {helper : List Bool}
     {request : Unit × List Bool} {reply : List Bool}
@@ -427,33 +415,21 @@ theorem isPPT_commonMatrixSimulator (hm : ComputableInPolyTime m encUnary encUna
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary)
     {A : WordReuseAdversary} (hA : A.IsPPT) :
     (commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A).IsPPT := by
-  let input := encInput m k l w
-  let Call := Input m k l w × (Unit × List Bool) × Unit
-  let encCall : Call ↪ List Bool := encHandlerCall input (encFinEnum Unit) (encFinEnum Unit)
-  have hκ : ComputableInPolyTime (fun x : Input m k l w => x.secParam) input encUnary :=
+  have _ : ComputableInPolyTime (fun x : Input m k l w => x.secParam) (encInput m k l w) encUnary :=
     computableInPolyTime_words.fst'
-  have hhelper : ComputableInPolyTime (fun x : Input m k l w => helperWord x.helper) input
-      encBits :=
-    computableInPolyTime_words.snd'.snd'
-  have hkey := computableInPolyTime_keyWord (m := m) (k := k) (l := l) (w := w)
-  -- The simulator's word oracle is PPT.
-  have hsim : IsPPTOn encCall encBits (fun call : Call => simHandler (m call.1.secParam)
-      (k call.1.secParam + l call.1.secParam) (w call.1.secParam) (t call.1.secParam)
-      (helperWord call.1.helper) call.2.1) := by
-    realize_ppt [simHandler]
-  have hhandler : IsPPTOn encCall (encProd encBits (encFinEnum Unit))
-      (fun ⟨x, request, state⟩ => (StateT.lift (simHandler (m x.secParam)
-        (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)
-        request) : StateT Unit ProbComp (List Bool)) state) := by
-    realize_ppt [StateT.lift]
-  have hrun := hA.query.isPPTOn_runState (input := input) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
+  have _ : ComputableInPolyTime (fun x : Input m k l w => helperWord x.helper)
+      (encInput m k l w) encBits := computableInPolyTime_words.snd'.snd'
+  have _ : ComputableInPolyTime (fun x : Input m k l w => keyWord x.key)
+      (encInput m k l w) encBits := computableInPolyTime_words.snd'.fst'
+  have hrun := hA.query.isPPTOn_runState (input := encInput m k l w)
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
+    (prepare := fun x => (x.secParam, helperWord x.helper))
     (oracle := fun x request => StateT.lift (simHandler (m x.secParam)
         (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)
         request))
     (initial := fun _ => ()) (resources := fun x _ => m x.secParam * w x.secParam)
-    computableInPolyTime_view hhandler (by realize_ppt) (fun _ _ => True)
-    (fun _ => trivial) (by realize_ppt) fun x request state _ result hresult => by
+    (by realize_ppt) (by realize_ppt [StateT.lift, simHandler]) (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt) fun x request state _ result hresult => by
       supp_cases hresult [StateT.lift] with ⟨reply, hreply, rfl⟩
       exact ⟨trivial, length_le_of_mem_support_simHandler hreply, Nat.le_add_right _ _⟩
   refine (hrun.bind_with (second := fun x out => A.guess x.secParam out.1 (keyWord x.key))

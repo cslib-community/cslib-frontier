@@ -404,10 +404,7 @@ theorem existsUnique_of_pairwiseConsistent (t : ℕ) {H : Finset Party} {α : Pa
   ext a b
   let Qa : _root_.Polynomial F :=
     ∑ i : Fin (t + 1), _root_.Polynomial.monomial i.val (Q.coeff i b)
-  have hQa_deg : Qa.natDegree < S.card := by
-    rw [hS, Nat.lt_succ_iff]
-    exact _root_.Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      (_root_.Polynomial.natDegree_monomial_le _).trans (Nat.le_of_lt_succ i.isLt)
+  have hQa_deg : Qa.natDegree < S.card := by nat_degree
   have hQa_coeff : Q.coeff a b = Qa.coeff a.val := by
     simp only [Qa, _root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_monomial_apply,
       Fin.val_inj, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
@@ -599,8 +596,7 @@ private theorem vanishUnivar_eval_mem {F Party : Type*} [Field F] [Fintype Party
 private theorem vanishUnivar_natDegree_le {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) (T : Finset Party) :
     (vanishUnivar params T).natDegree ≤ T.card := by
-  unfold vanishUnivar
-  nat_degree
+  nat_degree [vanishUnivar]
 
 /-- Normalized symmetric degree-`(t, t)` bivariate polynomial vanishing on every row `i ∈ T`
 whenever `T.card ≤ params.threshold` while having constant-term secret `1`. -/

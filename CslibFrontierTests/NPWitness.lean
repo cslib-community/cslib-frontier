@@ -116,7 +116,8 @@ theorem isVerifier_distinctEntries : IsVerifier (encProd (encList encNat) encNat
 
 example : DistinctEntries ∈ NP (encProd (encList encNat) encNat) :=
   mem_NP_of_subsetWitness (check := hasCount) (ComputableInPolyTime.fst _ _)
-    (by unfold hasCount; fun_prop)
+    (ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.length_list_binary' (by polytime)) (by polytime))
     fun x l hl _ => by simp [hasCount, List.toFinset_card_of_nodup hl]
 
 -- In: the mask `[true, false, true]` selects `1` and `2`, while a repeated entry is selected only

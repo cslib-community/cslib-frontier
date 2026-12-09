@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Data.List.GetD
@@ -827,20 +828,49 @@ private def prepScheduleParams (inp : BranchEvalInput) : BalancedSchedules.Sched
   ((inp.numVars, aug.length, branchQ_u inp), (branchr_u inp, inp.factorIncidence + inp.factorWidth),
     scopeIncidencesList inp.numVars aug)
 
-private def mkDesignFromScheds (p : BranchEvalInput × (List (List ℕ) × List (List ℕ))) :
-    BranchEvalInput × ReplacementDesignData :=
-  (p.1, buildReplacementDesignData p.1.numVars (branchD_cap p.1) (branchQ_u p.1) (branchr_u p.1)
-    (branchA₀_u p.1) (branchR_u p.1) (branchAugScopes p.1) p.2.1 p.2.2)
+/-- Private stage-input record `(inp, data)` passed from schedule construction into design-stage
+evaluation and finalization, avoiding `.1.1`/`.1.2` projection chains. -/
+private structure DesignStageIn where
+  /-- Branch evaluation input parameters and equations. -/
+  inp : BranchEvalInput
+  /-- Replacement-design tables constructed from the balanced schedule. -/
+  data : ReplacementDesignData
 
-private def mkDesignPair (inp : BranchEvalInput) : BranchEvalInput × ReplacementDesignData :=
+/-- Private right-nested encoding of `DesignStageIn` (`inp`, `data`), bit-for-bit identical to
+`encProd encBranchEvalInput encReplacementDesignData`. -/
+private enc_structure encDesignStageIn : DesignStageIn where
+  inp : encBranchEvalInput,
+  data : encReplacementDesignData
+
+/-- Private per-node evaluation context `(inp, data, eqRowTables)` passed into `mkNodeSubIn`,
+replacing depth-3 `.1.1.1`/`.1.1.2`/`.1.2` projection chains. -/
+private structure NodeSubCtx where
+  /-- Branch evaluation input parameters and equations. -/
+  inp : BranchEvalInput
+  /-- Replacement-design tables constructed from the balanced schedule. -/
+  data : ReplacementDesignData
+  /-- Precomputed per-equation measurement row tables. -/
+  eqRowTables : List (List (List (List ℤ)))
+
+/-- Private right-nested encoding of `NodeSubCtx` (`inp`, `data`, `eqRowTables`). -/
+private enc_structure encNodeSubCtx : NodeSubCtx where
+  inp : encBranchEvalInput,
+  data : encReplacementDesignData,
+  eqRowTables : (encList (encList (encList (encList encIntBin))))
+
+private def mkDesignFromScheds (p : BranchEvalInput × (List (List ℕ) × List (List ℕ))) :
+    DesignStageIn :=
+  ⟨p.1, buildReplacementDesignData p.1.numVars (branchD_cap p.1) (branchQ_u p.1) (branchr_u p.1)
+    (branchA₀_u p.1) (branchR_u p.1) (branchAugScopes p.1) p.2.1 p.2.2⟩
+
+private def mkDesignPair (inp : BranchEvalInput) : DesignStageIn :=
   let p := prepScheduleParams inp
   mkDesignFromScheds (inp,
     BalancedSchedules.constructBalancedSchedules p.1.1 p.1.2.1 p.1.2.2 p.2.1.1 p.2.1.2 p.2.2)
 
 private theorem exists_computableInO_mkDesignPair :
     ∃ P : BranchEvalInput → ℕ, PolyBounded (fun inp => (encBranchEvalInput inp).length) P ∧
-      ComputableInO mkDesignPair encBranchEvalInput
-        (encProd encBranchEvalInput encReplacementDesignData)
+      ComputableInO mkDesignPair encBranchEvalInput encDesignStageIn
         (fun inp => (branchr_u inp ^ branchQ_u inp + 1) * P inp) P := by
   obtain ⟨hn', _, _, hQu, hRu, hru, hA₀u, hDcap, _, haug⟩ := computableInPolyTime_branchClamped
   have hprep : PolyT prepScheduleParams encBranchEvalInput
@@ -851,12 +881,11 @@ private theorem exists_computableInO_mkDesignPair :
         (binary_add' (by fun_prop) (by fun_prop))).prod
         (computableInPolyTime_scopeIncidencesList hn' haug))
   let eSchOut := encProd (encList (encList encNat)) (encList (encList encNat))
-  have hbuild : PolyT mkDesignFromScheds (encProd encBranchEvalInput eSchOut)
-      (encProd encBranchEvalInput encReplacementDesignData) := by
+  have hbuild : PolyT mkDesignFromScheds (encProd encBranchEvalInput eSchOut) encDesignStageIn := by
     have hp1 : PolyT Prod.fst (encProd encBranchEvalInput eSchOut) encBranchEvalInput :=
       fst encBranchEvalInput eSchOut
     have hp2' := snd encBranchEvalInput eSchOut
-    exact hp1.prod (computableInPolyTime_buildReplacementDesignData
+    exact encDesignStageIn_mk_polyTime hp1 (computableInPolyTime_buildReplacementDesignData
       (hn'.comp hp1) (hDcap.comp hp1) (hQu.comp hp1) (hru.comp hp1) (hA₀u.comp hp1)
       (hRu.comp hp1) (haug.comp hp1) hp2'.fst' hp2'.snd')
   let cSched := BalancedSchedules.constructBalancedSchedulesCertificate
@@ -883,9 +912,8 @@ private theorem exists_computableInO_mkDesignPair :
   exact ⟨P, hP, (hcomp.of_enc_eq fun _ => rfl).mono_le
     (fun _ => Nat.mul_le_mul_right _ (mul_one _).le) fun _ => le_rfl⟩
 
-private def mkNodeSubIn (p : ((BranchEvalInput × ReplacementDesignData) ×
-    List (List (List (List ℤ)))) × ℕ) : ℕ × SubsetStepCtx :=
-  let inp := p.1.1.1; let data := p.1.1.2; let eqRowTables := p.1.2; let t := p.2
+private def mkNodeSubIn (p : NodeSubCtx × ℕ) : ℕ × SubsetStepCtx :=
+  let inp := p.1.inp; let data := p.1.data; let eqRowTables := p.1.eqRowTables; let t := p.2
   let n' := inp.numVars; let k' := inp.maxDegree; let eqs' := inp.equations
   let r_u := branchr_u inp; let D_cap := branchD_cap inp; let q := branchTruncQ inp
   let m_rows := data.measurementMatrix.length
@@ -900,25 +928,25 @@ private def mkNodeSubIn (p : ((BranchEvalInput × ReplacementDesignData) ×
         groupMeasMatrices := data.groupMeasurementMatrices.getD t [],
         groupEqLists := grpEqLists })
 
-private def finalizeDesignStage
-    (p : (BranchEvalInput × ReplacementDesignData) × List JetRows) : ℕ :=
-  let inp := p.1.1; let data := p.1.2; let n' := inp.numVars; let ℓ := n' + 1
+private def finalizeDesignStage (p : DesignStageIn × List JetRows) : ℕ :=
+  let inp := p.1.inp; let data := p.1.data; let n' := inp.numVars; let ℓ := n' + 1
   let nodes : List ℤ := (List.range (branchQ_u inp)).map fun (t : ℕ) => ((t : ℤ) + 1)
   let Ω : ℤ := ((data.denom ^ inp.maxDegree) ^ (2 * ℓ - 1)) ^ inp.equations.length
   let recCount :=
     CommonCountingAccum.recoverOuterJetSumModPowTwo nodes (branchTruncQ inp + 1) ℓ Ω p.2
   min (2 ^ n') recCount.toNat
 
-private def evalDesignStageCore (idPair : BranchEvalInput × ReplacementDesignData) : ℕ :=
-  let eqRowTables := buildEqRowTables idPair.1.numVars idPair.1.equations idPair.2
-  let nodeJets := (List.range (branchQ_u idPair.1)).map fun t =>
-    let qs := mkNodeSubIn ((idPair, eqRowTables), t)
+private def evalDesignStageCore (idPair : DesignStageIn) : ℕ :=
+  let eqRowTables := buildEqRowTables idPair.inp.numVars idPair.inp.equations idPair.data
+  let nodeJets := (List.range (branchQ_u idPair.inp)).map fun t =>
+    let qs := mkNodeSubIn (⟨idPair.inp, idPair.data, eqRowTables⟩, t)
     (SubsetPairFold.run subsetPairStepBody qs.2.numVars qs.1
       (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2
   finalizeDesignStage (idPair, nodeJets)
 
-private def evalDesignStage (idPair : BranchEvalInput × ReplacementDesignData) : ℕ :=
-  if validDesignShape idPair.1.numVars (branchr_u idPair.1) idPair.1.equations.length idPair.2 then
+private def evalDesignStage (idPair : DesignStageIn) : ℕ :=
+  if validDesignShape idPair.inp.numVars (branchr_u idPair.inp) idPair.inp.equations.length
+      idPair.data then
     evalDesignStageCore idPair
   else 0
 
@@ -926,79 +954,74 @@ private def branchCMeas (inp : BranchEvalInput) (m_rows : ℕ) : ℕ :=
   min (4 * (inp.numVars + 1) * (inp.equations.length * inp.numVars + inp.numVars + 1))
     (branchr_u inp * m_rows)
 
-private def designNodeFactor (idPair : BranchEvalInput × ReplacementDesignData) : ℕ :=
-  let n' := idPair.1.numVars; let r_u := branchr_u idPair.1
-  (SubsetPairFold.subsetPairCount n' (branchTruncQ idPair.1) + 1) *
-    ((2 * branchD_cap idPair.1 + 1) ^ branchCMeas idPair.1 idPair.2.measurementMatrix.length + 1) *
-    (r_u * (2 ^ maxAllGroupDim n' (branchQ_u idPair.1) r_u idPair.2.varGroups + 1) + 1)
+private def designNodeFactor (idPair : DesignStageIn) : ℕ :=
+  let n' := idPair.inp.numVars; let r_u := branchr_u idPair.inp
+  (SubsetPairFold.subsetPairCount n' (branchTruncQ idPair.inp) + 1) *
+    ((2 * branchD_cap idPair.inp + 1) ^
+      branchCMeas idPair.inp idPair.data.measurementMatrix.length + 1) *
+    (r_u * (2 ^ maxAllGroupDim n' (branchQ_u idPair.inp) r_u idPair.data.varGroups + 1) + 1)
 
 private theorem computableInPolyTime_mkNodeSubIn :
-    PolyT mkNodeSubIn
-      (encProd (encProd (encProd encBranchEvalInput encReplacementDesignData)
-        (encList (encList (encList (encList encIntBin))))) encUnary)
-      (encProd encUnary encSubsetStepCtx) := by
+    PolyT mkNodeSubIn (encProd encNodeSubCtx encUnary) (encProd encUnary encSubsetStepCtx) := by
   obtain ⟨_, _, _, _, _, hru, _, hDcap, hq, _⟩ := computableInPolyTime_branchClamped
   polytime [mkNodeSubIn]
 
 private theorem computableInPolyTime_finalizeDesignStage :
-    PolyT finalizeDesignStage
-      (encProd (encProd encBranchEvalInput encReplacementDesignData) (encList encIntTable))
-      encNat := by
+    PolyT finalizeDesignStage (encProd encDesignStageIn (encList encIntTable)) encNat := by
   obtain ⟨_, _, _, hQu, _, _, _, _, hq, _⟩ := computableInPolyTime_branchClamped
-  let eID := encProd encBranchEvalInput encReplacementDesignData
-  let eF := encProd eID (encList encIntTable)
-  have hQu' := hQu.comp (fst eID (encList encIntTable)).fst'
+  let eF := encProd encDesignStageIn (encList encIntTable)
+  have hQu' := hQu.comp (encDesignStageIn_inp_polyTime (fst encDesignStageIn (encList encIntTable)))
   have hnodes := mapWithInput (f := fun _ (t : ℕ) => (t : ℤ) + 1) (range.comp hQu')
     (intBin_add' (intBin_natCast.comp (unary_to_binary.comp (snd eF encUnary))) (const 1))
-  have hrec : PolyT (fun p : (BranchEvalInput × ReplacementDesignData) × List JetRows =>
+  have hrec : PolyT (fun p : DesignStageIn × List JetRows =>
       (CommonCountingAccum.recoverOuterJetSumModPowTwo
-        ((List.range (branchQ_u p.1.1)).map fun t : ℕ => (t : ℤ) + 1)
-        (branchTruncQ p.1.1 + 1) (p.1.1.numVars + 1)
-        (((p.1.2.denom ^ p.1.1.maxDegree) ^ (2 * (p.1.1.numVars + 1) - 1)) ^
-          p.1.1.equations.length) p.2).toNat) eF encNat :=
+        ((List.range (branchQ_u p.1.inp)).map fun t : ℕ => (t : ℤ) + 1)
+        (branchTruncQ p.1.inp + 1) (p.1.inp.numVars + 1)
+        (((p.1.data.denom ^ p.1.inp.maxDegree) ^ (2 * (p.1.inp.numVars + 1) - 1)) ^
+          p.1.inp.equations.length) p.2).toNat) eF encNat :=
     intBin_toNat.comp (CommonCountingAccum.computableInPolyTime_recoverOuterJetSumModPowTwo
       hnodes (by polytime) (by polytime) (by polytime) (by polytime))
-  have h2pow : PolyT (fun p : (BranchEvalInput × ReplacementDesignData) × List JetRows =>
-      2 ^ p.1.1.numVars) eF encNat := by polytime
+  have h2pow : PolyT (fun p : DesignStageIn × List JetRows => 2 ^ p.1.inp.numVars) eF encNat := by
+    polytime
   refine ((binary_le' h2pow hrec).ite' h2pow hrec).of_enc_eq fun p => congrArg encNat ?_
   simp only [finalizeDesignStage, Nat.min_def, decide_eq_true_eq]
 
 private theorem exists_computableInO_evalDesignStage :
-    ∃ P : BranchEvalInput × ReplacementDesignData → ℕ,
-      PolyBounded
-        (fun idPair => (encProd encBranchEvalInput encReplacementDesignData idPair).length) P ∧
-      ComputableInO evalDesignStage (encProd encBranchEvalInput encReplacementDesignData) encNat
-        (fun idPair => (branchQ_u idPair.1 + 1) * designNodeFactor idPair * P idPair) P := by
+    ∃ P : DesignStageIn → ℕ,
+      PolyBounded (fun idPair => (encDesignStageIn idPair).length) P ∧
+      ComputableInO evalDesignStage encDesignStageIn encNat
+        (fun idPair => (branchQ_u idPair.inp + 1) * designNodeFactor idPair * P idPair) P := by
   obtain ⟨hn', _, heqs, hQu, _, hru, _, _, _, _⟩ := computableInPolyTime_branchClamped
-  let eID := encProd encBranchEvalInput encReplacementDesignData
-  let eTabs := encList (encList (encList (encList encIntBin)))
-  let eCtx := encProd eID eTabs
-  have hid_inp := fst encBranchEvalInput encReplacementDesignData
-  have hid_data := snd encBranchEvalInput encReplacementDesignData
-  have hctx_build : PolyT (fun p : BranchEvalInput × ReplacementDesignData =>
-      (p, buildEqRowTables p.1.numVars p.1.equations p.2)) eID eCtx :=
-    id'.prod (computableInPolyTime_buildEqRowTables (hn'.comp hid_inp) (heqs.comp hid_inp) hid_data)
+  have hid_inp := encDesignStageIn_inp_polyTime (id' (encIn := encDesignStageIn))
+  have hid_data := encDesignStageIn_data_polyTime (id' (encIn := encDesignStageIn))
+  have hctx_build : PolyT (fun p : DesignStageIn =>
+      NodeSubCtx.mk p.inp p.data (buildEqRowTables p.inp.numVars p.inp.equations p.data))
+      encDesignStageIn encNodeSubCtx :=
+    encNodeSubCtx_mk_polyTime hid_inp hid_data
+      (computableInPolyTime_buildEqRowTables (hn'.comp hid_inp) (heqs.comp hid_inp) hid_data)
   obtain ⟨P_nj, hPnj_pb, hNJ⟩ := exists_computableInO_nodeJet
   let cNJ : Cert _ (encProd encUnary encSubsetStepCtx) encIntTable := ⟨_, P_nj, hNJ⟩
   obtain ⟨cMkNode, hcMkNode⟩ := NativeCertificate.exists_polynomial computableInPolyTime_mkNodeSubIn
   have hcNodeOne_sp : HasPolySpace (cNJ.comp cMkNode) := hasPolySpace_comp hPnj_pb hcMkNode.2
   obtain ⟨cn1, dn1, hn1_le⟩ :=
     (hcMkNode.1.add (hPnj_pb.comp computableInPolyTime_mkNodeSubIn.polyBounded_length)).exists_le
-  let Pn_iter (p : BranchEvalInput × ReplacementDesignData) : ℕ :=
-    cn1 * (2 * (eCtx (p, buildEqRowTables p.1.numVars p.1.equations p.2)).length +
-      2 * branchQ_u p.1 + 1 + 1) ^ dn1
-  have hPn_pb : PolyBounded (fun p => (eID p).length) Pn_iter := by growth_poly
+  let Pn_iter (p : DesignStageIn) : ℕ :=
+    cn1 * (2 * (encNodeSubCtx
+      ⟨p.inp, p.data, buildEqRowTables p.inp.numVars p.inp.equations p.data⟩).length +
+      2 * branchQ_u p.inp + 1 + 1) ^ dn1
+  have hPn_pb : PolyBounded (fun p => (encDesignStageIn p).length) Pn_iter := by growth_poly
   obtain ⟨Pm_nodes, hPmn_pb, hcomp_nodes⟩ := ComputableInO.exists_mapRange (hQu.comp hid_inp)
     hctx_build hcNodeOne_sp (cNJ.comp cMkNode).computes
     (fun p => designNodeFactor p * Pn_iter p) fun p t ht => by
-      have ht' : t < branchQ_u p.1 := ht
-      have hlen : (encProd eCtx encUnary
-          ((p, buildEqRowTables p.1.numVars p.1.equations p.2), t)).length ≤
-          2 * (eCtx (p, buildEqRowTables p.1.numVars p.1.equations p.2)).length +
-            2 * branchQ_u p.1 + 1 := by enc_len
+      have ht' : t < branchQ_u p.inp := ht
+      have hlen : (encProd encNodeSubCtx encUnary
+          (⟨p.inp, p.data, buildEqRowTables p.inp.numVars p.inp.equations p.data⟩, t)).length ≤
+          2 * (encNodeSubCtx
+            ⟨p.inp, p.data, buildEqRowTables p.inp.numVars p.inp.equations p.data⟩).length +
+            2 * branchQ_u p.inp + 1 := by enc_len
       have hov := poly_apply_le hn1_le hlen
       have hpow_le := Nat.pow_le_pow_right Nat.zero_lt_two (maxGroupDim_le_maxAllGroupDim
-        (n' := p.1.numVars) (r_u := branchr_u p.1) (varGroups := p.2.varGroups) ht')
+        (n' := p.inp.numVars) (r_u := branchr_u p.inp) (varGroups := p.data.varGroups) ht')
       have hK_pos : 1 ≤ designNodeFactor p :=
         Nat.mul_pos (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) (Nat.succ_pos _)
       have hKt_le : _ ≤ designNodeFactor p := Nat.mul_le_mul_left _
@@ -1008,8 +1031,8 @@ private theorem exists_computableInO_evalDesignStage :
         (((Nat.add_le_add_left (Nat.le_mul_of_pos_left _ hK_pos) _).trans_eq
           (Nat.mul_add ..).symm).trans
           (Nat.mul_le_mul_left _ (by dsimp only [Pn_iter]; omega)))
-  obtain ⟨P_core, hPcore_pb, hcore⟩ := exists_computableInO_pairPost (eα := eID)
-    (A := fun p => branchQ_u p.1 + 1) (B := designNodeFactor) (p := Pn_iter) (q := Pm_nodes)
+  obtain ⟨P_core, hPcore_pb, hcore⟩ := exists_computableInO_pairPost (eα := encDesignStageIn)
+    (A := fun p => branchQ_u p.inp + 1) (B := designNodeFactor) (p := Pn_iter) (q := Pm_nodes)
     hcomp_nodes hPmn_pb hPn_pb hPmn_pb (fun _ => Nat.succ_pos _)
     (fun _ => Nat.mul_pos (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) (Nat.succ_pos _))
     computableInPolyTime_finalizeDesignStage
@@ -1027,16 +1050,15 @@ private theorem exists_boundedIncidenceBranch_cert :
         ∀ inp : BranchEvalInput,
           let n' := inp.numVars; let Q_u := branchQ_u inp; let r_u := branchr_u inp
           let D_cap := branchD_cap inp; let q := branchTruncQ inp
-          let data := (mkDesignPair inp).2; let m_rows := data.measurementMatrix.length
+          let data := (mkDesignPair inp).data; let m_rows := data.measurementMatrix.length
           let c_meas := min (4 * (n' + 1) * (inp.equations.length * n' + n' + 1)) (r_u * m_rows)
           let d_max := maxAllGroupDim n' Q_u r_u data.varGroups
           c.time inp ≤ ((r_u ^ Q_u + 1) + (Q_u + 1) * (SubsetPairFold.subsetPairCount n' q + 1) *
             ((2 * D_cap + 1) ^ c_meas + 1) * (r_u * (2 ^ d_max + 1) + 1)) * P inp := by
-  let eID := encProd encBranchEvalInput encReplacementDesignData
   obtain ⟨P_stg1, hPstg1_pb, hStg1⟩ := exists_computableInO_mkDesignPair
   obtain ⟨P_stg2, hPstg2_pb, hStg2⟩ := exists_computableInO_evalDesignStage
-  let cStg1 : Cert mkDesignPair encBranchEvalInput eID := ⟨_, P_stg1, hStg1⟩
-  let cStg2 : Cert evalDesignStage eID encNat := ⟨_, P_stg2, hStg2⟩
+  let cStg1 : Cert mkDesignPair encBranchEvalInput encDesignStageIn := ⟨_, P_stg1, hStg1⟩
+  let cStg2 : Cert evalDesignStage encDesignStageIn encNat := ⟨_, P_stg2, hStg2⟩
   let c12 := cStg2.comp cStg1
   let K (inp : BranchEvalInput) : ℕ :=
     (branchr_u inp ^ branchQ_u inp + 1) + (branchQ_u inp + 1) * designNodeFactor (mkDesignPair inp)
@@ -1135,7 +1157,7 @@ public theorem exists_boundedIncidenceBranchCertificate_time_bound
         (sysMaxDegree sys' * (R - 1)) * (sys'.length + 2 * n') / max 1 Q := by
       rw [branchTruncQ, hRu_eq, hQu_eq]
       rfl
-    let data := (mkDesignPair inp).2; let m_rows := data.measurementMatrix.length
+    let data := (mkDesignPair inp).data; let m_rows := data.measurementMatrix.length
     let c_meas := min (4 * (n' + 1) * (sys'.length * n' + n' + 1)) (r * m_rows)
     let d_max := maxAllGroupDim n' Q r data.varGroups
     refine ⟨c_meas, d_max, ?_, ?_, ?_⟩
