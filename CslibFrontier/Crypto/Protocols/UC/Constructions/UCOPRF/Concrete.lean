@@ -42,8 +42,8 @@ cited theorem is claimed) instantiating `CslibFrontier.Crypto.Protocols.UC.Concr
    `M κ > 0` (`oprfBadGame_preDeliver_succWithin`, and `(qZ : ℝ≥0) / M κ` under `ucWithinCalls`).
 4. **Sharpness at `qH2 = 1` (`oprfGuessOnceTest`):** an explicit `2`-query (`1` `.readParams` +
    `1` `H₂`) test achieves exact bad-event probability `(M : ℝ≥0)⁻¹` on fixed-order setups
-   (and at least `(M : ℝ≥0)⁻¹` when `F.order d ≤ M`), refuting any `Game.SuccWithin` bound strictly
-   below `(M : ℝ≥0)⁻¹` (`not_oprfBad_succWithin_of_lt`).
+   (and at least `(M : ℝ≥0)⁻¹` when `F.order d ≤ M`), exceeding any threshold strictly below
+   `(M : ℝ≥0)⁻¹` (combinable with `Game.SuccWithin.not_of_lt`).
 
 ## Main definitions
 
@@ -59,15 +59,13 @@ cited theorem is claimed) instantiating `CslibFrontier.Crypto.Protocols.UC.Concr
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.OPRF.oprfBadDummyGame_eq`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprf_indistinguishableWithin_of_bad_succWithin`,
+* `Cslib.Crypto.Protocols.UC.OPRF.oprf_indistinguishableWithin_of_bad_succWithin`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprf_dummy_indistinguishableWithin_of_badDummy`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprf_compSim_indistinguishableWithin_of_badDummy`,
   `Cslib.Crypto.Protocols.UC.OPRF.compose_oprf_dummy_indistinguishableWithin_of_badDummy`:
   concrete until-bad `Game.IndistinguishableWithin`, `compSim`, and `UC.compose` reductions.
 * `Cslib.Crypto.Protocols.UC.OPRF.oprf_serverCorrupt_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprf_serverCorrupt_dummy_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprf_serverCorrupt_compSim_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.OPRF.compose_oprf_serverCorrupt_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfBadGame_eq_pure_false_of_serverCorrupt`: unconditional
   `0`-error corrupted-server (`0 ∈ C`) simulation and `PMF.pure false` bad-event collapse.
@@ -78,9 +76,8 @@ cited theorem is claimed) instantiating `CslibFrontier.Crypto.Protocols.UC.Concr
 * `Cslib.Crypto.Protocols.UC.OPRF.oprfGuessOnceTest_ucWithinCalls`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfGuessOnceTest_withinPreServerDeliver`,
   `Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfBadDummyGame_guessOnce_ge`,
-  `Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfBadDummyGame_guessOnce_eq`,
-  `Cslib.Crypto.Protocols.UC.OPRF.not_oprfBad_succWithin_of_lt`: exact `(M : ℝ≥0)⁻¹` sharpness
-  and `Game.SuccWithin` refutation at `qH2 = 1`.
+  `Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfBadDummyGame_guessOnce_eq`: exact
+  `(M : ℝ≥0)⁻¹` sharpness at `qH2 = 1`.
 
 ## Model and scope
 
@@ -139,7 +136,7 @@ UC test `test`. -/
   oprfBadGame F gen outBits (dummyAdversary 2 _ _)
 
 /-- Unfolding `absorbAdversary_dummy` in `oprfBadDummyGame`. -/
-theorem oprfBadDummyGame_eq (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
+private theorem oprfBadDummyGame_eq (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (outBits : ℕ → ℕ)
     (test : UCTest 2 OPRFInput (OPRFOutput F.Desc)
       (RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
@@ -241,25 +238,6 @@ theorem oprf_serverCorrupt_dummy_indistinguishableWithin (F : DecodablePrimeOrde
         (dummyAdversary 2 _ _) (compSim (oprfSim F outBits) (dummyAdversary 2 _ _))
         test.corrupted test.env κ test.aux ≤ 0 at hcomp
     rwa [advantage_compSim_dummy] at hcomp
-
-/-- Under corrupted server (`(0 : Fin 2) ∈ test.corrupted`), `compSim (oprfSim F outBits) A`
-carries concrete budget `ucCompSimBound 6 (qA κ)` and achieves exact `0` error for every
-`Within`. -/
-theorem oprf_serverCorrupt_compSim_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type} {Resource : Type*}
-    (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F)
-      AdvQ AdvR)
-    {qA : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    (Within : ℕ → Resource → UCTest 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR → Prop) :
-    (∀ κ C, ((compSim (oprfSim F outBits) A) κ C).IsBounded (ucCompSimBound 6 (qA κ))) ∧
-      Game.IndistinguishableWithin
-        (ucGame (oprfReal F gen outBits) A)
-        (ucGame (foprf gen outBits).toProtocol (compSim (oprfSim F outBits) A))
-        (fun κ r test => (0 : Fin 2) ∈ test.corrupted ∧ Within κ r test)
-        (fun _ _ => 0) :=
-  ⟨fun κ C => (hA κ C).comp (by
-      simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C),
-    oprf_serverCorrupt_indistinguishableWithin F gen outBits A Within⟩
 
 /-- Single-session `UC.compose` with `oprfReal` achieves exact `0` error whenever the server is
 corrupted (`(0 : Fin 2) ∈ test.corrupted`), with no hybrid call-budget assumption. -/
@@ -1025,21 +1003,5 @@ theorem succProbability_oprfBadDummyGame_guessOnce_eq (F : DecodablePrimeOrderGr
         show (oprfGuessOnceTest F x).aux = [] from rfl,
         oprfBadDummyGame_guessOnce_inner_eq F outBits κ d x, hgen d hd]
   rw [Game.succProbability, heq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
-/-- Any `Within` admitting `oprfGuessOnceTest F x` at `(κ, r)` with `F.order d ≤ M` on
-`(gen κ).eval.support` refutes `Game.SuccWithin (oprfBadDummyGame ...)` at every bound strictly
-below `(M : ℝ≥0)⁻¹`. -/
-theorem not_oprfBad_succWithin_of_lt (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (x : List Bool) {Resource : Type*}
-    {Within : ℕ → Resource →
-      UCTest 2 OPRFInput (OPRFOutput F.Desc)
-        (RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
-        (RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ M : ℕ} {r : Resource}
-    (hw : Within κ r (oprfGuessOnceTest F x))
-    (hgen : ∀ d ∈ (gen κ).eval.support, F.order d ≤ M) (hε : ε κ r < (M : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (oprfBadDummyGame F gen outBits) Within ε :=
-  Game.SuccWithin.not_of_lt κ r (oprfGuessOnceTest F x) hw
-    (hε.trans_le (succProbability_oprfBadDummyGame_guessOnce_ge F gen outBits x hgen))
 
 end Cslib.Crypto.Protocols.UC.OPRF
