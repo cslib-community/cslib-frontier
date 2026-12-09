@@ -11,9 +11,8 @@ public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.SecondOrder.Existential
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import Mathlib.SetTheory.Cardinal.NatCard
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Existential second-order definable classes are in NP
@@ -380,12 +379,6 @@ open ComputableInPolyTime
 
 variable {v} {γ : Type} {encIn : γ ↪ List Bool}
 
-/-- The cardinality of the input, in unary. -/
-private theorem computableInPolyTime_card {a : γ → EncodedStructure}
-    (ha : ComputableInPolyTime a encIn encStructure) :
-    ComputableInPolyTime (fun x => (a x).1) encIn encUnary :=
-  (fst encUnary (encList encBits)).comp ha
-
 @[fun_prop]
 theorem computableInPolyTime_termValue {k : ℕ} {σ : γ → List ℕ}
     (hσ : ComputableInPolyTime σ encIn (encList encUnary))
@@ -412,11 +405,10 @@ theorem computableInPolyTime_relBit {l : ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits)
     (hidx : ComputableInPolyTime idx encIn encUnary) :
-    ComputableInPolyTime (fun x => ℓ.relBit v (a x) (N x) (w x) R (idx x)) encIn encBool :=
-  match R with
-  | .inl r => bitsGetDWithInput (v.computableInPolyTime_table ⟨_, r⟩ ha) hidx false
-  | .inr r => bitsGetDWithInput hw (unary_add'
-      (unary_mul' (const (ℓ.block r.val : ℕ)) ((unary_pow _).comp hN)) hidx) false
+    ComputableInPolyTime (fun x => ℓ.relBit v (a x) (N x) (w x) R (idx x)) encIn encBool := by
+  cases R with
+  | inl r => polytime [relBit]
+  | inr r => polytime [relBit, Layout.position]
 
 /-- **The evaluator is polynomial-time** for each fixed formula, by induction on the formula. The
 input type is generalized, as the body of a quantifier takes the current element as well. -/
@@ -431,30 +423,21 @@ theorem computableInPolyTime_eval {k : ℕ}
     ComputableInPolyTime (fun x => ℓ.eval v (a x) (N x) (w x) φ (σ x)) encIn encBool := by
   induction φ generalizing γ with
   | falsum => exact const false
-  | equal t₁ t₂ =>
-    exact unary_beq (computableInPolyTime_termValue hσ t₁)
-      (computableInPolyTime_termValue hσ t₂)
+  | equal t₁ t₂ => polytime [eval]
   | rel R ts =>
     exact ℓ.computableInPolyTime_relBit R ha hN hw
-      (computableInPolyTime_termsIndex (computableInPolyTime_card ha) hσ ts)
+      (computableInPolyTime_termsIndex (by polytime) hσ ts)
   | imp φ ψ ih₁ ih₂ =>
-    exact bool_or.comp ((bool_not.comp (ih₁ ha hN hw hσ)).prod (ih₂ ha hN hw hσ))
+    polytime [eval]
   | all φ ih =>
-    exact allWithInput (range.comp (computableInPolyTime_card ha))
-      (ih (ha.comp (fst encIn encUnary))
-        (hN.comp (fst encIn encUnary))
-        (hw.comp (fst encIn encUnary))
-        (listAppend' (hσ.comp (fst encIn encUnary))
-          (cons' (snd encIn encUnary) (const []))))
+    exact allWithInput (by polytime)
+      (ih (by polytime) (by polytime) (by polytime) (by polytime))
 
 /-- **The verifier is polynomial-time.** -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime (ℓ.verifier v) (encProd encStructure encBits) encBool :=
-  bool_and' (v.computableInPolyTime_checkShape.comp (fst encStructure encBits))
-    (ℓ.computableInPolyTime_eval Φ.matrix (fst encStructure encBits)
-      ((encoding_length encStructure).comp (fst encStructure encBits))
-      (snd encStructure encBits) (const []))
+    ComputableInPolyTime (ℓ.verifier v) (encProd encStructure encBits) encBool := by
+  polytime [verifier]
 
 end PolyTime
 
