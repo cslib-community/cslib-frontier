@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Basic.Real.Basic
+import Mathlib.Basic.NNReal.Basic
 
 /-! # Tests for `sum_ring` -/
 
@@ -74,10 +75,12 @@ example {ι : Type*} (s : Finset ι) (f : ι → ι → ℤ) (g : ι → ℝ) (c
       (c - ∑ i ∈ s, g i = c + ∑ i ∈ s, (-g i)) :=
   ⟨by sum_ring, by sum_ring⟩
 
-example {ι κ : Type*} (s : Finset ι) (t : Finset κ) (f : ι → ℕ) (g : κ → ℕ) (a : ℕ) :
+example {ι κ : Type*} (s : Finset ι) (t : Finset κ) (f : ι → ℕ) (g : κ → ℕ) (a : ℕ)
+    (b : NNReal) :
     ((∑ i ∈ s, f i) * (∑ j ∈ t, g j) = ∑ j ∈ t, ∑ i ∈ s, g j * f i) ∧
-      (a - ∑ _i ∈ s, (1 : ℕ) = a - s.card) :=
-  ⟨by sum_ring, by sum_ring⟩
+      (a - ∑ _i ∈ s, (1 : ℕ) = a - s.card) ∧
+      (b - ∑ _i ∈ s, (1 : NNReal) = b - s.card) :=
+  ⟨by sum_ring, by sum_ring, by sum_ring⟩
 
 -- 6. Equal-domain swap (`[r, r + 1, r]`), dependent inner domain, and `abbrev` binder normalization
 private abbrev Bits (n : ℕ) := Fin n → Bool
@@ -101,22 +104,22 @@ example (s : Finset ℕ) (f g : ℕ → ℝ) :
       (∃ c : ℝ, (c * ∑ i ∈ s, f i = ∑ i ∈ s, 2 * f i) ∧ c = 2) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine ⟨?x, ?h, ?e⟩
-    on_goal 1 => fail_if_success sum_ring
+    on_goal 2 => fail_if_success sum_ring
     case x => exact ∑ i ∈ s, (f i + g i)
     case h => sum_ring
     case e => rfl
   · refine ⟨?t, ?h, ?e⟩
-    on_goal 1 => fail_if_success sum_ring
+    on_goal 2 => fail_if_success sum_ring
     case t => exact s
     case h => rfl
     case e => rfl
   · refine ⟨?hfun, ?h, ?e⟩
-    on_goal 1 => fail_if_success sum_ring
+    on_goal 2 => fail_if_success sum_ring
     case hfun => exact fun i => f i + g i
     case h => rfl
     case e => rfl
   · refine ⟨?c, ?h, ?e⟩
-    on_goal 1 => fail_if_success sum_ring
+    on_goal 2 => fail_if_success sum_ring
     case c => exact 2
     case h => sum_ring
     case e => rfl
@@ -154,5 +157,13 @@ f : ℕ → ℕ
 ⊢ a - ∑ i ∈ s, f i = 0 -/
 #guard_msgs in
 example (s : Finset ℕ) (a : ℕ) (f : ℕ → ℕ) : a - ∑ i ∈ s, f i = 0 := by sum_ring
+
+/-- error: sum_ring: could not close equality after `Finset.sum` normalization:
+s : Finset ℕ
+a : NNReal
+f : ℕ → NNReal
+⊢ a - ∑ i ∈ s, f i = 0 -/
+#guard_msgs in
+example (s : Finset ℕ) (a : NNReal) (f : ℕ → NNReal) : a - ∑ i ∈ s, f i = 0 := by sum_ring
 
 end CslibFrontierTests.SumRing

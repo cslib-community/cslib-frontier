@@ -182,9 +182,6 @@ private partial def sortSums (e : Expr) (depth : Nat := 0) : MetaM (Expr × Opti
   match_expr e with
   | HAdd.hAdd _ _ _ _ x y => sortBin e x y
   | HSub.hSub _ _ _ _ x y => sortBin e x y
-  | Neg.neg _ _ x =>
-    let (x', some px) ← sortSums x 0 | return (e, none)
-    return (mkApp e.appFn! x', some (← mkCongrArg e.appFn! px))
   | _ => return (e, none)
 where
   sortBin (e x y : Expr) : MetaM (Expr × Option Expr) := do
@@ -325,12 +322,7 @@ private def proveTowerEq? (lhs rhs : Expr) (depth : Nat) : TacticM (Option Expr)
       let (_, α₁, _, _, s₁, _) := tw[r]!; let (_, α₂, _, _, s₂, _) := tw[r + 1]!
       if !α₂.hasLooseBVar 0 && !s₂.hasLooseBVar 0 then
         let α₂' := α₂.lowerLooseBVars 1 1; let s₂' := s₂.lowerLooseBVars 1 1
-        let sameDom ← if α₁ == α₂' && s₁ == s₂' then pure true
-          else if !α₁.hasLooseBVars && !α₂'.hasLooseBVars && !s₁.hasLooseBVars && !s₂'.hasLooseBVars
-            then withNewMCtxDepth <| withTransparency .reducible do
-              return (← isDefEq α₁ α₂') && (← isDefEq s₁ s₂')
-          else pure false
-        if sameDom then eqPos := eqPos.push r
+        if α₁ == α₂' && s₁ == s₂' then eqPos := eqPos.push r
     let tryPerm (swaps : List Nat) : TacticM (Option Expr) := do
       let mut cur := lhs
       let mut pf? : Option Expr := none
