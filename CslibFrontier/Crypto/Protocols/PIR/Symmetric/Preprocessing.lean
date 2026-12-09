@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -622,13 +623,11 @@ private theorem correct_le_card_div_two_pow_of_onlineDownload_eq [Fintype St] {�
           simp only [PMF.map_apply]
           rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
           exact tsum_congr fun _ => Finset.sum_congr rfl fun _ _ => by congr
-      _ ≤ ∑' τd : Td, (Fintype.card St : ℝ≥0∞) * τLaw τd :=
-          tsum_le_tsum fun τd => by
-            simp only [true_eq_decide_iff, ← Finset.sum_filter, Finset.filter_univ_mem,
-              Finset.sum_const, nsmul_eq_mul]
-            exact mul_le_mul_of_nonneg_right
-              (Nat.cast_le.mpr (P.card_candidateOutputs_le Q τd)) zero_le
-      _ = (Fintype.card St : ℝ≥0∞) := by rw [ENNReal.tsum_mul_left, τLaw.tsum_coe, mul_one]
+      _ ≤ (Fintype.card St : ℝ≥0∞) := by
+          simp_rw [true_eq_decide_iff, ← Finset.sum_filter, Finset.filter_univ_mem,
+            Finset.sum_const, nsmul_eq_mul, mul_comm _ (τLaw _)]
+          exact Cslib.Probability.PMF.tsum_mul_le_of_support τLaw fun τd _ =>
+            Nat.cast_le.mpr (P.card_candidateOutputs_le Q τd)
   have hsum_real :
       (∑ y : Fin k → Bool, (ProbComp.eval (P.run (padDB y) Q) y).toReal) ≤
         (Fintype.card St : ℝ) := by ennreal_to_real using hsum_ennreal

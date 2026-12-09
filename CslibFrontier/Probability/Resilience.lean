@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Probability.Fooling
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Coalition influence and resilient functions
@@ -195,13 +195,12 @@ theorem coalitionInfluence_uniformOfFintype (Q : Finset ι) (f : (ι → Bool) �
 /-- Influences are nonnegative [O'Donnell, Exercise 9.25(b)][ODonnell2014]. -/
 theorem coalitionInfluence_nonneg (D : PMF (ι → Bool)) (Q : Finset ι) (f : (ι → Bool) → Bool) :
     0 ≤ coalitionInfluence D Q f :=
-  sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num)
+  Probability.PMF.sum_toReal_mul_nonneg D fun _ _ => by split_ifs <;> norm_num
 
 /-- Influences are at most one [O'Donnell, Exercise 9.25(b)][ODonnell2014]. -/
 theorem coalitionInfluence_le_one (D : PMF (ι → Bool)) (Q : Finset ι) (f : (ι → Bool) → Bool) :
     coalitionInfluence D Q f ≤ 1 :=
-  (sum_le_sum fun x _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-    (by split_ifs <;> norm_num)).trans_eq (Probability.PMF.sum_toReal D)
+  Probability.PMF.sum_toReal_mul_le_of_support D fun _ _ => by split_ifs <;> norm_num
 
 /-- A larger coalition has at least the influence of a smaller one. -/
 theorem coalitionInfluence_mono (D : PMF (ι → Bool)) (hQ : Q ⊆ Q') (f : (ι → Bool) → Bool) :
@@ -215,8 +214,7 @@ theorem coalitionInfluence_mono (D : PMF (ι → Bool)) (hQ : Q ⊆ Q') (f : (ι
 /-- A coalition that leaves the function undetermined everywhere has influence one. -/
 theorem coalitionInfluence_eq_one_of_forall (D : PMF (ι → Bool))
     (h : ∀ x, IsUndetermined Q f x) : coalitionInfluence D Q f = 1 := by
-  simp only [coalitionInfluence, h, ↓reduceIte, mul_one]
-  exact Probability.PMF.sum_toReal D
+  simp only [coalitionInfluence, h, ↓reduceIte, Probability.PMF.sum_toReal_mul_const]
 
 /-- A coalition that leaves the function determined everywhere has influence zero. -/
 theorem coalitionInfluence_eq_zero_of_forall_not (D : PMF (ι → Bool))

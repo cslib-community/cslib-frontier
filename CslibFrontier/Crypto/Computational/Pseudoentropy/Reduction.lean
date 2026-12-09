@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 
 import CslibFrontier.Probability.Guessing
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -100,21 +101,16 @@ theorem correlation_le_guessInverter [Fintype Seed]
   have hsuccess (s : Seed) (digest : Prefix × Suffix) :
       0 ≤ success s digest ∧ success s digest ≤ 1 :=
     ⟨ENNReal.toReal_nonneg, toReal_apply_le_one _ _⟩
-  have hpoint (s : Seed) (x : BitString n) :
-      (source x).toReal * (2 * agreement (predictor s (hash s x)) x - 1) ≤
-        (source x).toReal * (1 / (precision : ℝ) + 2 * success s (hash s x)) := by
-    rcases eq_or_ne (source x) 0 with hx | hx
-    · simp [hx]
-    · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      simpa only [hsource x ((PMF.mem_support_iff _ _).2 hx), success] using
-        correlation_le_invertFixed f (predictor s (hash s x)) x precision hp
   have hprediction :
       (∑ s, (seed s).toReal * ∑ x, (source x).toReal *
         (2 * agreement (predictor s (hash s x)) x - 1)) ≤
       1 / (precision : ℝ) + 2 *
         ∑ s, (seed s).toReal * ∑ x, (source x).toReal * success s (hash s x) :=
     sum_le_affine seed fun s =>
-      (Finset.sum_le_sum fun x _ => hpoint s x).trans_eq (sum_affine source _ _ _)
+      (sum_toReal_mul_mono_support source fun x hx => by
+        simpa only [hsource x hx, success] using
+          correlation_le_invertFixed f (predictor s (hash s x)) x precision hp).trans_eq
+        (sum_affine source _ _ _)
   have hguess := score_le_uniform_guess (seededHash seed source hash) seed success hsuccess
   simp only [pmf_norm, seededHash, sum_bind_mul, sum_map_mul] at hguess
   have hprob : (((guessInverter f predictor seed precision image).map

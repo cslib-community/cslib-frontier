@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.OddPairs
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Agreement tests on decoded bits
@@ -195,15 +196,13 @@ theorem expect_norm_sub_sq_le_of_pauliSpecialQuestionTest
   let := oddPairs_nonempty (ι := ι)
   let question (p : ↥(oddPairs ι)) : PauliConsistencyQuestion ι :=
     ⟨p.val.fst, p.val.snd, basis⟩
-  have h := SeededGame.sum_norm_sub_sq_le_of_bitAgreement
-    (Probability.PMF.uniformOfFintype ↥(oddPairs ι))
-    (fun p => (question p, question p)) (fun p => (question p).checkedBit) (fun _ => id) S
   have hid (M : Measurement Bool 𝒜) : M.map id = M := by
     ext b
     simp only [Measurement.map_effect, sum_filter, id_eq, sum_ite_eq', mem_univ, ite_true]
-  simpa only [pauliSpecialQuestionTest, question, hid, Probability.PMF.uniformOfFintype_apply,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_sum, expect_eq_sum_div_card,
-    card_univ, div_eq_inv_mul, Prod.fst, Prod.snd] using h
+  simpa only [pauliSpecialQuestionTest, question, hid, Fintype.expect_eq_sum_div_card,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div] using
+    SeededGame.sum_norm_sub_sq_le_of_bitAgreement (Probability.PMF.uniformOfFintype _)
+      (fun p => (question p, question p)) (fun p => (question p).checkedBit) (fun _ => id) S
 
 end Pauli
 

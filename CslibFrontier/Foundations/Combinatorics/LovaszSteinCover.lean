@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -143,16 +144,14 @@ theorem exists_cover_card_le_of_mul_le_card_hit {S β : Type*} [Fintype S] [None
         pow_lt_pow_left₀ (by linarith [Real.add_one_lt_exp (neg_ne_zero.2 hp.ne')])
           (by linarith [lt_of_le_of_ne hp1 hsmall.2])
           (Nat.ceil_pos.2 (div_pos hlog_pos hp)).ne'
-      have hkp : Real.log W.card ≤ (k : ℝ) * p := (div_le_iff₀ hp).1 (Nat.le_ceil _)
-      have hexp_le : Real.exp (-p) ^ k ≤ (W.card : ℝ)⁻¹ := by
-        rw [← Real.exp_natCast_mul, ← Real.exp_log (by positivity : (0 : ℝ) < W.card),
-          ← Real.exp_neg]
-        exact Real.exp_le_exp.2 (by linarith)
       calc ((U k).card : ℝ)
           ≤ W.card * (1 - p) ^ k := hU_pow k
-        _ < W.card * (W.card : ℝ)⁻¹ :=
-              mul_lt_mul_of_pos_left (hpow_lt.trans_le hexp_le) (by positivity)
-        _ = 1 := mul_inv_cancel₀ (by positivity)
+        _ < W.card * Real.exp (-p) ^ k := mul_lt_mul_of_pos_left hpow_lt (by positivity)
+        _ ≤ W.card * (1 / W.card) := by
+            rw [← Real.exp_natCast_mul, mul_neg]
+            exact mul_le_mul_of_nonneg_left (Real.exp_neg_le_div_of_log (by positivity) one_pos
+              (by simpa using (div_le_iff₀ hp).1 (Nat.le_ceil _))) (by positivity)
+        _ = 1 := mul_one_div_cancel (by positivity)
     · have hk_lt : (k : ℝ) < Real.log W.card / p + 1 := Nat.ceil_lt_add_one (by positivity)
       have hone_le : 1 ≤ 1 / p := (one_le_div hp).2 hp1
       calc (k : ℝ) ≤ Real.log W.card / p + 1 / p := by linarith

@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
@@ -297,34 +298,20 @@ private theorem advantage_uniform_bind_ite {Key : Type*} [Fintype Key] [Nonempty
     (hideal : ideal true = p) (hp : p ≤ 1) (hf : ∀ k, f k true = if k ∈ S then 1 else p) :
     (Game.advantage ((PMF.uniformOfFintype Key).bind f) ideal : ℝ) =
       ((S.card : ℝ) / (Fintype.card Key : ℝ)) * (1 - p.toReal) := by
-  have hreal : ((PMF.uniformOfFintype Key).bind f) true =
-      (S.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ +
-        ((Fintype.card Key - S.card : ℕ) : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p := by
-    rw [PMF.bind_apply, tsum_fintype, ← Finset.sum_add_sum_compl S]
-    have hhit : (∑ k ∈ S, (PMF.uniformOfFintype Key) k * f k true) =
-        (S.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
-      calc _ = ∑ _k ∈ S, (Fintype.card Key : ℝ≥0∞)⁻¹ :=
-            Finset.sum_congr rfl fun k hk => by simp [PMF.uniformOfFintype_apply, hf, hk]
-        _ = _ := by rw [Finset.sum_const, nsmul_eq_mul]
-    have hmiss : (∑ k ∈ Sᶜ, (PMF.uniformOfFintype Key) k * f k true) =
-        ((Fintype.card Key - S.card : ℕ) : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p := by
-      calc _ = ∑ _k ∈ Sᶜ, (Fintype.card Key : ℝ≥0∞)⁻¹ * p :=
-            Finset.sum_congr rfl fun k hk => by
-              simp [PMF.uniformOfFintype_apply, hf, Finset.mem_compl.mp hk]
-        _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, Finset.card_compl, mul_assoc]
-    rw [hhit, hmiss]
-  have hp_top : p ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hp
+  have hreal : (((PMF.uniformOfFintype Key).bind f) true).toReal =
+      (S.card + (Fintype.card Key - S.card : ℕ) * p.toReal) / Fintype.card Key := by
+    rw [PMF.uniformOfFintype_bind_apply_toReal, ← Finset.sum_add_sum_compl S,
+      Finset.sum_congr (s₁ := S) (g := fun _ => 1) rfl fun k hk => by simp [hf, hk],
+      Finset.sum_congr (s₁ := Sᶜ) (g := fun _ => p.toReal) rfl fun k hk => by
+        simp [hf, Finset.mem_compl.mp hk],
+      Finset.sum_const, Finset.sum_const, Finset.card_compl, nsmul_eq_mul, nsmul_eq_mul, mul_one]
   have hcard : (Fintype.card Key : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hp_real : p.toReal ≤ 1 := by ennreal_to_real using hp
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal, hideal]
-  ennreal_to_real
-  rw [Nat.cast_sub (Finset.card_le_univ S)]
-  have hsub : ((S.card : ℝ) * (Fintype.card Key : ℝ)⁻¹ +
-        ((Fintype.card Key : ℝ) - (S.card : ℝ)) * (Fintype.card Key : ℝ)⁻¹ * p.toReal) -
-      p.toReal = ((S.card : ℝ) / (Fintype.card Key : ℝ)) * (1 - p.toReal) := by
-    field_simp
-    ring
-  rw [hsub, abs_of_nonneg (mul_nonneg (by positivity) (sub_nonneg.mpr hp_real))]
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal, hideal,
+    Nat.cast_sub (Finset.card_le_univ S),
+    show (S.card + ((Fintype.card Key : ℝ) - S.card) * p.toReal) / Fintype.card Key - p.toReal =
+      (S.card / Fintype.card Key) * (1 - p.toReal) by field_simp; ring,
+    abs_of_nonneg (mul_nonneg (by positivity) (sub_nonneg.mpr hp_real))]
 
 /-- **Exact key-search / query-exhaustion theorem:** under `Function.Injective fun k => encode k x₀`
 and `keys.Nodup`, the `keys.length`-RO-query distinguisher `roKeySearchDistinguisher encode x₀ keys`

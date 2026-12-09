@@ -358,12 +358,9 @@ private theorem length_le_execFlatProgramOps
   induction hex with
   | nil => simp
   | @cons _ _ ops_rem ν_cur _ _ T_step T_rest hstep _ ih =>
-    have hstep_ge : (1 : ℝ≥0∞) ≤ ∑' p, ν_cur p * T_step p := by
-      calc (1 : ℝ≥0∞)
-        _ = ∑' p, ν_cur p * (1 : ℝ≥0∞) := by simp [ν_cur.tsum_coe]
-        _ ≤ ∑' p, ν_cur p * T_step p :=
-            Cslib.Probability.PMF.tsum_mul_mono_support ν_cur fun p hp =>
-              one_le_of_execProgramDist_no_halt0 hno (hstep p hp).2.1
+    have hstep_ge : (1 : ℝ≥0∞) ≤ ∑' p, ν_cur p * T_step p :=
+      Cslib.Probability.PMF.le_tsum_mul_of_support ν_cur fun p hp =>
+        one_le_of_execProgramDist_no_halt0 hno (hstep p hp).2.1
     rw [List.length_cons, Nat.cast_succ, add_comm]
     exact add_le_add hstep_ge ih
 

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
@@ -463,15 +464,15 @@ theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} {n : ℕ} (ht : n + 
     exact List.ofFn_inj.mp (plant_injective t n ht h1)
   have hunif_bind_apply {α : Type} (m : ℕ) (P : List Bool → PMF α) (a : α) :
       ((BitString.uniformList m).bind P) a =
-        ∑ x : BitString m, (2 ^ m : ENNReal)⁻¹ * P (List.ofFn x) a := by
-    simp only [BitString.uniformList, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat, Function.comp_def]
+        (2 ^ m : ENNReal)⁻¹ * ∑ x : BitString m, P (List.ofFn x) a := by
+    simp only [BitString.uniformList, PMF.bind_map, Probability.PMF.uniformOfFintype_bind_apply,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+      Function.comp_def]
   have hgame :
       (ProbComp.eval
         (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n)) false =
-        ∑ x : BitString (inputSchedule n),
-          (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x) := by
+        (2 ^ inputSchedule n : ENNReal)⁻¹ * ∑ x : BitString (inputSchedule n),
+          failA (List.ofFn x) := by
     have h1 :
         ProbComp.eval
           (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n) =
@@ -482,28 +483,20 @@ theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} {n : ℕ} (ht : n + 
       simp only [ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, PMF.map,
         Function.comp_def]
     rw [h1, hunif_bind_apply]
-  rw [hgame, hunif_bind_apply, Finset.mul_sum]
-  have hsched_eq : inputSchedule n = (lenWidth n + Kolmogorov.copyOverhead) + n := by
-    dsimp [inputSchedule, maxComplexity]; omega
-  have hpow_inv :
-      (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ * (2 ^ n : ENNReal)⁻¹ =
-        (2 ^ inputSchedule n : ENNReal)⁻¹ := by
-    rw [hsched_eq, pow_add (2 : ENNReal) (lenWidth n + Kolmogorov.copyOverhead) n,
-      ENNReal.mul_inv (Or.inl (by positivity))
-        (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))]
-  calc ∑ y : BitString n, (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
-          ((2 ^ n : ENNReal)⁻¹ * failH (List.ofFn y))
-      ≤ ∑ y : BitString n, (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn (plantBS y)) := by
-        refine Finset.sum_le_sum fun y _ => ?_
-        rw [← mul_assoc, hpow_inv]
-        exact mul_le_mul_of_nonneg_left
-          ((fail_term_le ht hlawA y).trans_eq (by simp [failA, hplantBS_ofFn])) zero_le
-    _ = ∑ x ∈ Finset.univ.image plantBS,
-        (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x) :=
-      (Finset.sum_image (f := fun x => (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x))
-        fun _ _ _ _ h => hplantBS_inj h).symm
-    _ ≤ ∑ x : BitString (inputSchedule n),
-        (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x) :=
+  have hsched_eq : lenWidth n + Kolmogorov.copyOverhead + n = inputSchedule n := by
+    dsimp [inputSchedule, maxComplexity]
+    omega
+  rw [hgame, hunif_bind_apply, ← mul_assoc,
+    ← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)),
+    ← pow_add, hsched_eq]
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  calc ∑ y : BitString n, failH (List.ofFn y)
+      ≤ ∑ y : BitString n, failA (List.ofFn (plantBS y)) :=
+        Finset.sum_le_sum fun y _ =>
+          (fail_term_le ht hlawA y).trans_eq (by simp [failA, hplantBS_ofFn])
+    _ = ∑ x ∈ Finset.univ.image plantBS, failA (List.ofFn x) :=
+      (Finset.sum_image (f := fun x => failA (List.ofFn x)) fun _ _ _ _ h => hplantBS_inj h).symm
+    _ ≤ ∑ x : BitString (inputSchedule n), failA (List.ofFn x) :=
       Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le
 
 end LiuPassConverse

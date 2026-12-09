@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Locally decodable codes
@@ -541,19 +542,15 @@ theorem expectedReads_eq_tsum_decodeTraceLaw (program : ProbOracleComp (fun _ : 
           (p.1.count j : ℝ≥0∞)
       rw [expectedReads_eq, expectedCost_query_bind, readCost_inr,
         Probability.PMF.tsum_map_mul]
-      have hpure : ∑' a, wordOracle y (.inr j') a * expectedCost (wordOracle y) (readCost j)
-          (cont a) = expectedReads (cont (y j')) y j := by
-        change ∑' a, PMF.pure (y j') a * _ = _
-        rw [tsum_eq_single (y j') fun a ha => by rw [PMF.pure_apply_of_ne _ _ ha, zero_mul],
-          PMF.pure_apply_self, one_mul, expectedReads_eq]
-      rw [hpure, ih (y j')]
+      rw [show wordOracle y (.inr j') = PMF.pure (y j') from rfl,
+        Probability.PMF.tsum_pure_mul, ← expectedReads_eq, ih (y j')]
       have hcount (l : List P) :
           (((j' :: l).count j : ℕ) : ℝ≥0∞) =
             (if j' = j then 1 else 0) + (l.count j : ℝ≥0∞) := by
         rw [List.count_cons, Nat.cast_add, add_comm]
         by_cases hjj : j' = j <;> simp [hjj]
       simp_rw [hcount, mul_add]
-      rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      rw [tsum_add, Probability.PMF.tsum_mul_const]
 
 theorem expectedReads_eq_of_decodeTraceLaw_eq
     {program program' : ProbOracleComp (fun _ : P => Γ) α} {y : P → Γ}
@@ -657,7 +654,7 @@ theorem expectedReads_readAll [DecidableEq P] (Q : Fin q → P) (y : P → Γ) (
   | succ q ih =>
     simp only [readAll, expectedReads_bind, expectedReads_query, expectedReads_pure, add_zero,
       mul_zero, tsum_zero, ih, decodeLaw_query, decodeLaw_readAll]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Fin.sum_univ_succ]
+    rw [Probability.PMF.tsum_mul_const, Fin.sum_univ_succ]
     rfl
 
 theorem expectedReads_nonadaptive [DecidableEq P] (coins : ProbComp R) (Q : R → Fin q → P)
@@ -781,7 +778,7 @@ private theorem expectedReads_readAllOption [DecidableEq P] (Q : Fin q → Optio
   | succ q ih =>
     simp only [readAllOption, expectedReads_bind, expectedReads_readOption, expectedReads_pure,
       add_zero, mul_zero, tsum_zero, ih, decodeLaw_readOption, decodeLaw_readAllOption]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Fin.sum_univ_succ]
+    rw [Probability.PMF.tsum_mul_const, Fin.sum_univ_succ]
     rfl
 
 theorem expectedReads_nonadaptivePlan [DecidableEq P] (planLaw : ProbComp (NonadaptivePlan P Γ q))

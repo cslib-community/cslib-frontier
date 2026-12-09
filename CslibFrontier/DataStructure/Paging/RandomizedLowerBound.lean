@@ -505,10 +505,7 @@ private theorem one_le_sum_toReal_tsum {β : Type*} (π : PMF β) (S : Finset α
   simp_rw [htoReal_inc]
   have hsum_enn : (1 : ℝ≥0∞) ≤ ∑ x ∈ S, ∑' b, π b * step b x := by
     rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-    calc (1 : ℝ≥0∞) = ∑' b, π b * 1 := by simp only [mul_one, π.tsum_coe]
-      _ ≤ ∑' b, π b * ∑ x ∈ S, step b x :=
-        Cslib.Probability.PMF.tsum_mul_mono_support π hsum
-      _ = _ := by simp only [Finset.mul_sum]
+    simpa only [Finset.mul_sum] using Cslib.Probability.PMF.le_tsum_mul_of_support π hsum
   ennreal_to_real using hsum_enn
 
 /-- Every `BehavioralStrategy (problem α k)` satisfies `ObliviousPagingCost` on any `(k + 1)`-page

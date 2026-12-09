@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.MarkovChain.TranslationEntropy
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Spreading the lamps forces entropy
@@ -114,15 +115,11 @@ theorem card_lt_of_lamps (hno : ¬RotationMap.HasPorts X) (h2 : ∀ a : A, a + a
       ((physWalk P hash).lazy ^ (j + 1)) z).toReal * dist (f s) (f (s + z)) ^ 2) / (2 * T) =
       𝔼 s, ∑ z, (cesaroZ ρ P hash hTpos z).toReal * dist (f s) (f (s + z)) ^ 2 := by
     have : NeZero (T + T) := ⟨by omega⟩
-    simp only [cesaroZ, Cslib.Probability.PMF.sum_bind_mul, PMF.uniformOfFintype_apply,
-      ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_fin,
-      inv_mul_eq_div, ← sum_div, ← expect_sum_comm, ← expect_div]
-    rw [Nat.cast_add, two_mul]
-    congr 2
-    funext s
-    exact (Fin.sum_univ_eq_sum_range (fun j : ℕ => ∑ z,
-      (zLaw (PMF.pi fun _ : Fin r => ρ) ((physWalk P hash).lazy ^ (j + 1)) z).toReal *
-        dist (f s) (f (s + z)) ^ 2) _).symm
+    simp only [cesaroZ, Cslib.Probability.PMF.sum_bind_mul,
+      Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin,
+      ← expect_sum_comm, ← expect_div, Nat.cast_add, two_mul]
+    exact congrArg (· / _) (expect_congr rfl fun s _ =>
+      (Fin.sum_univ_eq_sum_range (fun j : ℕ => _) _).symm)
   rw [havg] at h41
   nlinarith
 

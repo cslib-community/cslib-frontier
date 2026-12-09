@@ -159,7 +159,7 @@ theorem payoff_le_listMax (stop : List ℝ≥0 → Bool) :
 /-- The gambler never beats the prophet. -/
 theorem expectedReward_le_expectedMax (stop : List ℝ≥0 → Bool) (laws : List (PMF ℝ≥0)) :
     expectedReward stop laws ≤ expectedMax laws :=
-  tsum_le_tsum fun xs => by gcongr; exact payoff_le_listMax stop [] xs
+  Cslib.Probability.PMF.tsum_mul_mono_support _ fun xs _ => payoff_le_listMax stop [] xs
 
 private theorem listMax_eq_max (xs : List ℝ≥0) :
     listMax xs = (0 :: xs).max (List.cons_ne_nil _ _) := by
@@ -277,7 +277,7 @@ private theorem prophet_step (μ : PMF ℝ≥0) {t : ℝ≥0} {a : ℝ≥0 → B
     _ = ∑' x, μ x * ((t : ℝ≥0∞) + ((x - t : ℝ≥0) : ℝ≥0∞) + (if a x then 0 else 1) * (R * S)) :=
         tsum_congr fun x => by ring
     _ ≤ ∑' x, μ x * ((if a x then (x : ℝ≥0∞) else A) + (if a x then 0 else 1) * (t * R)) :=
-        tsum_le_tsum fun x => by gcongr μ x * ?_; exact hpt x
+        Cslib.Probability.PMF.tsum_mul_mono_support μ fun x _ => hpt x
     _ = ∑' x, (μ x * (if a x then (x : ℝ≥0∞) else A) + μ x * (if a x then 0 else 1) * (t * R)) :=
         tsum_congr fun x => by ring
     _ = _ := by
@@ -513,10 +513,9 @@ theorem expectedReward_tightLaws_le (k : ℕ) (stop : List ℝ≥0 → Bool) :
   by_cases h1 : stop [1] = true
   · simp only [payoff_cons, h1, ↓reduceIte, reward, ENNReal.coe_one, tsum_mul_const, le_refl]
   · calc ∑' y, longShot k y * payoff stop reward [] [1, y]
-        ≤ ∑' y, longShot k y * (y : ℝ≥0∞) := tsum_le_tsum fun y => by
-          gcongr longShot k y * ?_
-          simp only [payoff_cons, h1, Bool.false_eq_true, ↓reduceIte]
-          exact (payoff_le_listMax stop [1] [y]).trans (by simp [listMax])
+        ≤ ∑' y, longShot k y * (y : ℝ≥0∞) :=
+          Cslib.Probability.PMF.tsum_mul_mono_support (longShot k) fun y _ => by
+            simpa [payoff_cons, h1, listMax] using payoff_le_listMax stop [1] [y]
       _ = 1 := by
         rw [tsum_longShot_mul]
         simpa using ENNReal.div_self (a := (k : ℝ≥0∞) + 1) (by positivity) (by finiteness)

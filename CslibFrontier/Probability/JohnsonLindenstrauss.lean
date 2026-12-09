@@ -532,10 +532,8 @@ theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → Eu
     have he := exp_le_exp_neg_mul_log (β := 0) hε hε' (by rwa [mul_zero, add_zero])
     rw [add_zero] at he
     have h1 : (n : ℝ) * n * exp (-(2 * log n)) = 1 := by
-      have hnn : (n : ℝ) * n = exp (log n + log n) := by rw [exp_add, exp_log hn']
-      rw [hnn, ← exp_add, ← exp_zero]
-      congr 1
-      ring
+      rw [show (2 : ℝ) = (2 : ℕ) by norm_num, exp_neg_natCast_mul_log 2 hn']
+      field_simp
     have := (mul_le_mul_of_nonneg_left he (mul_nonneg hn'.le (by linarith))).trans_lt
       (mul_lt_mul_of_pos_right (mul_lt_mul_of_pos_left (by linarith : (n : ℝ) - 1 < n) hn')
         (exp_pos _))

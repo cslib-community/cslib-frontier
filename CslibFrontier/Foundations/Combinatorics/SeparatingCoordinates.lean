@@ -89,16 +89,15 @@ theorem exists_separating_coordinates {κ β : Type*} [DecidableEq β]
     have hD0 : (0 : ℝ) < D := lt_of_le_of_lt (by positivity) hD
     have hM : (0 : ℝ) < M := hD0.trans_le hDM
     have hq : (D : ℝ) / M ≤ 1 := (div_le_one hM).2 hDM
-    have hc : Real.log ((#A : ℝ) ^ 2) ≤ k * ((D : ℝ) / M) := by
+    have hc : ((2 : ℕ) : ℝ) * Real.log #A ≤ k * ((D : ℝ) / M) := by
       have hk : 2 * t * Real.log #A ≤ k := Nat.le_ceil _
       have htq : 1 / t ≤ (D : ℝ) / M := by
         rw [div_le_div_iff₀ ht hM]; rw [div_lt_iff₀ ht] at hD; linarith
-      rw [Real.log_pow]
       calc ((2 : ℕ) : ℝ) * Real.log #A = 2 * t * Real.log #A * (1 / t) := by push_cast; field_simp
         _ ≤ k * (1 / t) := mul_le_mul_of_nonneg_right hk (by positivity)
         _ ≤ k * ((D : ℝ) / M) := mul_le_mul_of_nonneg_left htq (by positivity)
     have hpow := Real.one_sub_pow_le_exp hq hc
-    rw [Real.exp_neg, Real.exp_log (by positivity)] at hpow
+    rw [Real.exp_neg_natCast_mul_log 2 hA] at hpow
     have hagree : (#(agree p) : ℝ) = M * (1 - D / M) := by
       rw [mul_one_sub, mul_div_cancel₀ _ hM.ne']
       cast_linarith

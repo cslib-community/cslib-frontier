@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.CuckooHashing.Basic
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Probabilistic cuckoo hash-pair contract
@@ -105,14 +106,9 @@ key is placed into an empty slot of `T₂`). -/
 theorem isCuckooHashPair_le_two {Θ : Type*} (μ : PMF Θ) {U m n_max MaxLoop : ℕ}
     (h₁ h₂ : Θ → Fin U → Fin m) (hn : n_max ≤ 2) (hloop : 0 < MaxLoop) :
     IsCuckooHashPair μ h₁ h₂ n_max MaxLoop 1 0 where
-  expected_walk_le S u hcard _ := by
-    have hcard1 : S.card ≤ 1 := by omega
-    calc (∑' θ : Θ, μ θ * (cuckooWalkRounds (h₁ θ) (h₂ θ) MaxLoop S u : ℝ≥0∞))
-      _ ≤ ∑' θ : Θ, μ θ * (1 : ℝ≥0∞) := by
-          gcongr with θ
-          exact_mod_cast cuckooWalkRounds_le_one_of_card_le_one (h₁ θ) (h₂ θ) MaxLoop hcard1 u
-      _ = ((1 : ℕ) : ℝ≥0∞) := by
-          simp only [mul_one, PMF.tsum_coe, Nat.cast_one]
+  expected_walk_le S u hcard _ :=
+    Probability.PMF.tsum_mul_le_of_support μ fun θ _ => by
+      exact_mod_cast cuckooWalkRounds_le_one_of_card_le_one (h₁ θ) (h₂ θ) MaxLoop (by omega) u
   rehash_prob_le_half S hcard := by
     have hempty : {θ : Θ | ¬ GoodForSet (h₁ θ) (h₂ θ) MaxLoop S} = ∅ :=
       Set.eq_empty_iff_forall_notMem.mpr fun θ hθ => hθ fun ks hnodup hsub => by

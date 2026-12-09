@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Learner
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # From sequence distinguishers to validation bias
@@ -66,17 +67,11 @@ theorem maskedSequence_validation_gap [Finite α]
     congrArg (fun law : PMF Bool => (law true).toReal)
       (eval_weightedTrial_bind candidates source mask _),
     weightedTrial_probability, add_sub_cancel_left]
-  refine congrArg (_ * ·) (Finset.sum_congr rfl fun value _ => ?_)
-  by_cases hsupport : value ∈ (ProbComp.eval source).support
-  · have hpoint :
-        Pr[candidates >>= fun code => pure (predict code (observe value) == truth value)] =
-          Pr[(fun guess => guess == truth value) <$>
-            maskedSequencePredictor source observe truth mask count test (observe value)] :=
-      congrArg (fun law : PMF Bool => (law true).toReal) (by
+  simp_rw [mul_assoc]
+  refine congrArg (_ * ·) (PMF.sum_toReal_mul_congr_support (ProbComp.eval source)
+    fun value hsupport => congrArg (fun p : ℝ => Pr[mask value] * (p - 1 / 2))
+      (congrArg (fun law : PMF Bool => (law true).toReal) (by
         simpa only [bind_pure_comp, ProbComp.eval_map, PMF.map_comp, Function.comp_def] using
-          congrArg (PMF.map (· == truth value)) (hrealize value hsupport))
-    rw [hpoint, mul_assoc]
-  · simp only [PMF.mem_support_iff, not_not] at hsupport
-    simp [hsupport]
+          congrArg (PMF.map (· == truth value)) (hrealize value hsupport).symm)))
 
 end Cslib.Crypto.Pseudoentropy

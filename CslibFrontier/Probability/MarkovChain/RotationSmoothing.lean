@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.AveragedPower
 public import CslibFrontier.Probability.MarkovChain.MetricSmoothing
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -35,11 +36,9 @@ theorem crossEnergy_uniform_randomWalk [Fintype V] [Nonempty V] {X : Type*} [Met
     (x z : V → X) :
     crossEnergy (PMF.uniformOfFintype V) G.randomWalk x z =
       𝔼 p : V × D, dist (x p.1) (z (G.rot p).1) ^ 2 := by
-  rw [Fintype.expect_prod_type]
-  simp only [crossEnergy, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    stepOp_randomWalk, walk_apply,
-    Fintype.expect_eq_sum_div_card, ← mul_sum, div_eq_inv_mul]
-  rfl
+  rw [Fintype.expect_prod_type, crossEnergy, PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+    Fintype.expect_eq_sum_div_card]
+  simp only [stepOp_randomWalk, walk_apply, RotationMap.neighbor]
 
 /-- The fixed-width labels realize the exact time-averaged energy, including for a lazy graph. -/
 theorem crossEnergy_cesaroPowers [Fintype V] {t : ℕ} [NeZero t] (π : PMF V) {X : Type*}

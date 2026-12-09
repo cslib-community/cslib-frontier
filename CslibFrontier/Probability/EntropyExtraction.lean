@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.EntropyConcentration
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Extracting from concentrated conditional entropy
@@ -111,11 +112,9 @@ theorem IsTwoUniversal.leftover_hash_conditional_of_heavy_probability [Nonempty 
         ((source info).toOuterMeasure {x | mass < (source info x).toReal}).toReal) +
           Real.sqrt (Fintype.card Output * (2 * mass)) / 2 := by
   rw [dist_bind_pair]
-  have h := Finset.sum_le_sum (s := Finset.univ) (fun info _ =>
-    mul_le_mul_of_nonneg_left (hhash.leftover_hash_of_heavy_probability (source info) hmass)
-      (ENNReal.toReal_nonneg (a := side info)))
   simpa only [mul_add, Finset.sum_add_distrib, mul_left_comm, ← Finset.mul_sum,
-    ← Finset.sum_mul, sum_toReal, one_mul] using h
+    ← Finset.sum_mul, sum_toReal, one_mul] using sum_toReal_mul_mono_support side fun info _ =>
+      hhash.leftover_hash_of_heavy_probability (source info) hmass
 
 /-- The smoothed conditional leftover hash bound for a joint source. Both experiments preserve
 its public marginal and reveal the independent hash seed. -/

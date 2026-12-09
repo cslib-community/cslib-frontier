@@ -14,9 +14,9 @@ public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 
@@ -112,8 +112,8 @@ private theorem guessOfDistinguisher_apply_add (d : Bool → PMF Bool) (b : Bool
     guessOfDistinguisher d b + (uniformOfFintype Bool).bind d true = d b true + 2⁻¹ := by
   have hd (r : Bool) : d r true + d r false = 1 := apply_true_add_apply_false (d r)
   have h2 : (2⁻¹ : ℝ≥0∞) * 2 = 1 := ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top
-  simp only [guessOfDistinguisher, monad_bind_eq_bind, PMF.bind_apply, PMF.map_apply, tsum_bool,
-    uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
+  simp only [guessOfDistinguisher, monad_bind_eq_bind, uniformOfFintype_bind_apply,
+    Fintype.card_bool, Nat.cast_ofNat, Fintype.sum_bool, PMF.map_apply, tsum_bool]
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.not_true, zero_add, add_zero]
     calc _ = 2⁻¹ * 2 * d false true + 2⁻¹ * (d true true + d true false) := by ring
@@ -406,12 +406,9 @@ theorem Generator.idealExperiment_predictionTest_apply_true (i : Fin m)
     idealExperiment (predictionTest i predictor) true = 2⁻¹ := by
   rw [idealExperiment, bind_uniformOfFintype_update i, PMF.bind_comm]
   refine bind_apply_of_forall _ fun z => ?_
-  have hq := (predictor (Fin.take i i.isLt.le z)).tsum_coe
-  rw [tsum_bool] at hq
   simp only [predictionTest, Fin.take_update_of_ge _ _ _ _ le_rfl, Function.update_self,
-    PMF.bind_apply, tsum_bool, uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
-    map_decide_eq_apply_true]
-  rw [← mul_add, hq, mul_one]
+    uniformOfFintype_bind_apply, Fintype.card_bool, Nat.cast_ofNat, Fintype.sum_bool,
+    map_decide_eq_apply_true, apply_true_add_apply_false, mul_one]
 
 /-- The test built from a predictor has the advantage of the predictor. -/
 theorem Generator.advantage_predictionTest (G : Generator Seed (Fin m → Bool)) (i : Fin m)

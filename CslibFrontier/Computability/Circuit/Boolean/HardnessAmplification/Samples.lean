@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Probability.PMF.Expect
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 public import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Values of a hard function on independent samples
@@ -81,10 +82,8 @@ theorem dist_iid_map_uniformOfFintype_le {f : BooleanFunction n} {S : ℕ} {ε :
     simp only [eq_comm (b := true), Nat.cast_pow, Nat.cast_ofNat, NNRat.cast_div,
       NNRat.cast_natCast, NNRat.cast_pow, NNRat.cast_ofNat]
   have h1 : dist ((uniformOfFintype (BitString n)).map f) (uniformOfFintype Bool) ≤ ε := by
-    have hu : ((uniformOfFintype Bool) true).toReal = 1 / 2 := by simp [uniformOfFintype_apply]
-    rw [dist_bool, hp, hu, abs_le]
-    exact ⟨by linarith [hconst false],
-      by linarith [hconst true]⟩
+    rw [dist_bool, hp, uniformOfFintype_bool_apply_toReal, abs_le]
+    exact ⟨by linarith [hconst false], by linarith [hconst true]⟩
   calc _ ≤ m * dist ((uniformOfFintype (BitString n)).map f) (uniformOfFintype Bool) :=
         dist_iid_le _ _ m
     _ ≤ m * ε := by gcongr

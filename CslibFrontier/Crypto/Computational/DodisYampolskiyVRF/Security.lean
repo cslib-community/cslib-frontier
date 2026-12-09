@@ -25,6 +25,8 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -1740,13 +1742,12 @@ private lemma dyVrfGuess_sum_fin_eq (B M : ℕ) [NeZero M] (hBM : B ≤ M)
   rw [mul_left_comm]
   congr 1
   by_cases hbad : !(choice.xStar < B) || decide (choice.xStar ∈ queried)
-  · simp only [hbad, Bool.true_or, ↓reduceIte, PMF.bind_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.pure_apply, Bool.true_eq_false,
-      ite_self, mul_zero, Finset.sum_const_zero]
+  · simp only [hbad, Bool.true_or, ↓reduceIte, PMF.uniformOfFintype_bind_apply,
+      PMF.pure_apply, Bool.true_eq_false, ite_self, Finset.sum_const_zero, mul_zero]
   · have hlt : choice.xStar < B := by by_contra h; simp [h] at hbad
     let i₀ : Fin M := ⟨choice.xStar, lt_of_lt_of_le hlt hBM⟩
-    simp only [hbad, Bool.false_eq_true, ↓reduceIte, PMF.bind_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply, Fintype.card_fin]
+    simp only [hbad, Bool.false_eq_true, ↓reduceIte, PMF.uniformOfFintype_bind_apply,
+      Fintype.card_fin]
     rw [Finset.sum_eq_single i₀]
     · simp [i₀, hlt]
     · intro i _ hne
@@ -1899,14 +1900,9 @@ private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFami
     Game.advantage (setup.bind f) (setup.bind g) ≤
       a + b * (∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
   set E := ∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ with hE
-  have hinv_le (d : P.G₀.Desc) : setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ setup d := by
-    have hq1 : (1 : ℝ≥0∞) ≤ P.G₀.order d := by
-      exact_mod_cast (P.G₀.prime_order d).one_lt.le
-    calc setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ setup d * 1 := by
-          gcongr; exact ENNReal.inv_le_one.mpr hq1
-      _ = setup d := mul_one _
   have hE_top : E ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hinv_le).trans_eq setup.tsum_coe)
+    ne_top_of_le_ne_top ENNReal.one_ne_top (Probability.PMF.tsum_mul_le_of_support setup fun d _ =>
+      ENNReal.inv_le_one.mpr (by exact_mod_cast (P.G₀.prime_order d).one_lt.le))
   have hstep : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
       (a : ℝ≥0∞) + (b : ℝ≥0∞) * E :=
     Game.coe_advantage_bind_le_affine_tsum setup f g fun d _ => by

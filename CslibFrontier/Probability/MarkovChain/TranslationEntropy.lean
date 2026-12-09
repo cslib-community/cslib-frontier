@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.MarkovChain.SparseObstruction
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
 
@@ -58,15 +59,11 @@ variable {G : Type} [Fintype G]
 private theorem sum_small_le (p : PMF G) (t : ℝ) :
     (∑ z ∈ univ.filter (fun z => (p z).toReal < 2 ^ (-t)), (p z).toReal) * t ≤ entropy p := by
   rw [entropy_eq_sum_surprisal, sum_mul]
-  refine (sum_le_sum fun z hz => ?_).trans
+  refine (Cslib.Probability.PMF.sum_toReal_mul_mono_support_on p _ fun z hz hp =>
+    le_of_lt (lt_of_not_ge fun h =>
+      (mem_filter.mp hz).2.not_ge ((surprisal_le_iff_mass_ge p z hp).mp h))).trans
     (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun z _ _ =>
       mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg p z))
-  by_cases hp : z ∈ p.support
-  · have ht : t ≤ surprisal p z :=
-      le_of_lt (lt_of_not_ge fun h =>
-        (mem_filter.mp hz).2.not_ge ((surprisal_le_iff_mass_ge p z hp).mp h))
-    exact mul_le_mul_of_nonneg_left ht ENNReal.toReal_nonneg
-  · simp [not_not.mp hp]
 
 /-- A fixed translation costs at most four times the mean squared distance. -/
 private theorem expect_dist_add_le [AddCommGroup G] [Nonempty G] {X : Type*} [PseudoMetricSpace X]

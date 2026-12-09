@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Positivity
 
 /-!
 # The cube bound on multiparty discrepancy
@@ -202,17 +202,13 @@ theorem discrepancy_uniformOfFintype_pow_le [Nonempty ι] [∀ i, Nonempty (X i)
   have hsum : ∑ x with x ∈ cylinderIntersection φ,
         ((PMF.uniformOfFintype (∀ i, X i)) x).toReal * signVal (f x) =
       𝔼 x, signVal (f x) * ∏ i, (if φ i (view i x) = true then (1 : ℝ) else 0) := by
-    rw [Fintype.expect_eq_sum_div_card, sum_div, sum_filter]
+    rw [Fintype.expect_eq_sum_div_card, ← PMF.sum_uniformOfFintype_toReal_mul_eq_div, sum_filter]
     refine sum_congr rfl fun x _ => ?_
-    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
     by_cases hx : x ∈ cylinderIntersection φ
     · rw [ite_eq_left hx,
-        prod_eq_one fun i _ => ite_eq_left (ViewProtocol.mem_viewCylinder.mp hx i)]
-      ring
-    · rw [ite_eq_right hx]
-      obtain ⟨i, hi⟩ := not_forall.mp (ViewProtocol.mem_viewCylinder.not.mp hx)
-      rw [prod_eq_zero (mem_univ i) (ite_eq_right hi)]
-      ring
+        prod_eq_one fun i _ => ite_eq_left (ViewProtocol.mem_viewCylinder.mp hx i), mul_one]
+    · obtain ⟨i, hi⟩ := not_forall.mp (ViewProtocol.mem_viewCylinder.not.mp hx)
+      rw [ite_eq_right hx, prod_eq_zero (mem_univ i) (ite_eq_right hi), mul_zero, mul_zero]
   rw [hsum]
   simpa only [cubeExpectation, card_univ, powerset_univ] using
     pow_expect_mul_prod_le univ (fun x => signVal (f x))

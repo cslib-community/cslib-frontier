@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
@@ -1157,16 +1158,10 @@ private theorem nat_le_mul_of_pdHardDist_div_le {k c w initPot bound : ℕ}
     2 ^ k * k ≤ 4 * (c + 1) * (initPot + bound) := by
   have hcost_le :
       ∑' ops, pdHardDist k w ops * (cost ops : ℝ≥0∞) ≤ (bound : ℝ≥0∞) := by
-    calc ∑' ops, pdHardDist k w ops * (cost ops : ℝ≥0∞)
-        ≤ ∑' ops, pdHardDist k w ops * (bound : ℝ≥0∞) := by
-          refine tsum_le_tsum fun ops => ?_
-          by_cases hops : ops ∈ (pdHardDist k w).support
-          · rw [pdHardDist, PMF.support_map] at hops
-            obtain ⟨x, -, rfl⟩ := hops
-            exact mul_le_mul_right (Nat.cast_le.mpr (hbound x)) _
-          · rw [(PMF.apply_eq_zero_iff _ _).mpr hops, zero_mul, zero_mul]
-      _ = (bound : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, (pdHardDist k w).tsum_coe, one_mul]
+    refine Cslib.Probability.PMF.tsum_mul_le_of_support _ fun ops hops => ?_
+    rw [pdHardDist, PMF.support_map] at hops
+    obtain ⟨x, -, rfl⟩ := hops
+    exact Nat.cast_le.mpr (hbound x)
   have henn : ((2 ^ k * k : ℕ) : ℝ≥0∞) / ((4 * (c + 1) : ℕ) : ℝ≥0∞) ≤
       ((initPot + bound : ℕ) : ℝ≥0∞) := by
     rw [Nat.cast_add]

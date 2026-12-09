@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
@@ -325,11 +326,10 @@ theorem isStationary_uniform_randomWalk [Nonempty V] :
     G.randomWalk.IsStationary (PMF.uniformOfFintype V) := by
   classical
   ext y
-  rw [PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, randomWalk_apply, G.edgeCount_comm _ y, div_eq_mul_inv,
-    ← mul_sum, ← sum_mul, ← Nat.cast_sum, G.sum_edgeCount,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.2 Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
-    mul_one]
+  rw [PMF.uniformOfFintype_bind_apply]
+  simp only [randomWalk_apply, G.edgeCount_comm _ y, div_eq_mul_inv, ← sum_mul, ← Nat.cast_sum,
+    G.sum_edgeCount, PMF.uniformOfFintype_apply, mul_one,
+    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.2 Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
 
 omit [DecidableEq V] in
 /-- **Arora–Barak, Exercise 7.9(b)(i).** On a connected regular multigraph, the uniform
@@ -381,9 +381,8 @@ omit [DecidableEq V] in
 theorem stepOp_randomWalk : G.randomWalk.stepOp = G.walk := by
   ext1 f
   funext x
-  rw [MarkovChain.stepOp_apply, walk_apply, Fintype.expect_eq_sum_div_card, sum_div]
-  exact (Cslib.Probability.PMF.sum_map_mul _ _ _).trans
-    (by simp [PMF.uniformOfFintype_apply, div_eq_inv_mul])
+  rw [MarkovChain.stepOp_apply, randomWalk, walk_apply, Fintype.expect_eq_sum_div_card,
+    PMF.sum_map_mul, PMF.sum_uniformOfFintype_toReal_mul_eq_div]
 
 omit [Fintype V] [DecidableEq V] in
 /-- The random walk on the lazy multigraph `G.lazy` is the lazy chain `G.randomWalk.lazy`. -/
@@ -406,9 +405,8 @@ omit [DecidableEq V] in
 /-- **Spectral contraction of a regular random walk**: `λ_*(G.randomWalk, uniform) = λ(G)`. -/
 theorem spectralContraction_randomWalk [Nonempty V] :
     G.randomWalk.spectralContraction (PMF.uniformOfFintype V) = G.spectralExpansion := by
-  have hunif (g : V → ℝ) :
-      ∑ v, (PMF.uniformOfFintype V v).toReal * g v = 𝔼 v, g v := by
-    simp [Fintype.expect_eq_sum_div_card, PMF.uniformOfFintype_apply, div_eq_inv_mul, mul_sum]
+  have hunif (g : V → ℝ) := (Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div g).trans
+    (Fintype.expect_eq_sum_div_card g).symm
   refine le_antisymm ?_ ?_
   · refine ((isStationary_uniform_randomWalk (G := G)).spectralContraction_le_iff
       G.spectralExpansion_nonneg).mpr fun f hf => ?_
@@ -458,9 +456,8 @@ omit [DecidableEq V] in
 `γ(G.randomWalk, uniform) = 1 - λ₂(G)`. -/
 theorem spectralGap_randomWalk [Nontrivial V] :
     G.randomWalk.spectralGap (PMF.uniformOfFintype V) = 1 - G.secondEigenvalue := by
-  have hunif (g : V → ℝ) :
-      ∑ v, (PMF.uniformOfFintype V v).toReal * g v = 𝔼 v, g v := by
-    simp [Fintype.expect_eq_sum_div_card, PMF.uniformOfFintype_apply, div_eq_inv_mul, mul_sum]
+  have hunif (g : V → ℝ) := (Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div g).trans
+    (Fintype.expect_eq_sum_div_card g).symm
   have hπ_nz : ∀ v : V, PMF.uniformOfFintype V v ≠ 0 := by
     simp [PMF.uniformOfFintype_apply, ENNReal.natCast_ne_top]
   have hdir (f : V → ℝ) :

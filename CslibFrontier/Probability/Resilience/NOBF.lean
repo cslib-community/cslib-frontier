@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Probability.Resilience
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Probability.StatisticalDistance
 
@@ -325,13 +325,7 @@ theorem abs_sum_bitVal_sub_le_coalitionInfluence_add_dist (Z D : PMF (ι → Boo
   have hinf : coalitionInfluence D Q (fun y => !f y) = coalitionInfluence D Q f := by
     refine sum_congr rfl fun x _ => ?_
     simp only [hnot_und x]
-  have hsum_not (P : PMF (ι → Bool)) :
-      ∑ x, (P x).toReal * bitVal ℝ (!f x) = 1 - ∑ x, (P x).toReal * bitVal ℝ (f x) := by
-    have hpt (x : ι → Bool) :
-        (P x).toReal * bitVal ℝ (!f x) = (P x).toReal - (P x).toReal * bitVal ℝ (f x) := by
-      cases f x <;> simp [bitVal]
-    simp_rw [hpt, sum_sub_distrib, sum_toReal]
-  rw [hinf, hsum_not Z, hsum_not D] at h2
+  simp only [hinf, bitVal_not, sum_toReal_mul_one_sub] at h2
   rw [abs_le]
   constructor <;> linarith
 

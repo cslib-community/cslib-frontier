@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -61,17 +63,15 @@ noncomputable def averagePotential (source : PMF α) (rate : ℝ) (margin : α �
 
 /-- Soft weights have density between zero and one. -/
 theorem density_mem_Icc (source : PMF α) (rate : ℝ) (margin : α → ℝ) :
-    density source rate margin ∈ Set.Icc 0 1 := by
-  exact ⟨Finset.sum_nonneg (fun x _ =>
-    mul_nonneg ENNReal.toReal_nonneg (weight_mem_Icc rate (margin x)).1),
-    sum_mul_le source _ 1 (fun x => (weight_mem_Icc rate (margin x)).2)⟩
+    density source rate margin ∈ Set.Icc 0 1 :=
+  ⟨sum_toReal_mul_nonneg source fun x _ => (weight_mem_Icc rate (margin x)).1,
+    sum_toReal_mul_le_of_support source fun x _ => (weight_mem_Icc rate (margin x)).2⟩
 
 /-- Decreasing every margin cannot decrease the density. -/
 theorem density_antitone (source : PMF α) {rate : ℝ} (hrate : 0 ≤ rate)
     {margin margin' : α → ℝ} (hmargin : ∀ x, margin' x ≤ margin x) :
     density source rate margin ≤ density source rate margin' :=
-  Finset.sum_le_sum (fun x _ =>
-    mul_le_mul_of_nonneg_left (weight_antitone hrate (hmargin x)) ENNReal.toReal_nonneg)
+  sum_toReal_mul_mono_support source fun x _ => weight_antitone hrate (hmargin x)
 
 /-- Increasing the threshold restores the density present before the preceding vote.
 Together with the no-shift guard, this proves the density invariant of Claim 2.7. -/
@@ -141,8 +141,7 @@ theorem averagePotential_shift_le (source : PMF α) {rate : ℝ} (hrate : 0 < ra
     · simpa [below, hx] using potential_sub_one_le hrate (margin x)
   simpa only [mul_add, mul_div_assoc, ← mul_assoc, mul_sub, mul_one, Finset.sum_add_distrib,
     ← Finset.sum_mul, Finset.sum_sub_distrib, sum_toReal, hbelow, averagePotential, density] using
-    Finset.sum_le_sum (s := Finset.univ) fun x _ =>
-      mul_le_mul_of_nonneg_left (hpoint x) (ENNReal.toReal_nonneg (a := source x))
+    sum_toReal_mul_mono_support source fun x _ => hpoint x
 
 /-- The threshold guard and the failure of the stopping test give the cost in Claim 2.11. -/
 theorem shift_progress (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ) (hδ : 0 < δ)

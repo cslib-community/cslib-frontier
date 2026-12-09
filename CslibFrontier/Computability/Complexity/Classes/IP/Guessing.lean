@@ -152,13 +152,10 @@ theorem acceptProb_guessingProver {message : Bool → ProbComp (List Bool)}
   have hsum (b : Bool) (hsupp : ∀ m ∈ (ProbComp.eval (message b)).support,
       decide (m ∈ (ProbComp.eval (message true)).support) = b) :
       ∑' m, ProbComp.eval (message b) m *
-        (guessingProver message).guessProb (guessingProver message).init m b = 1 := by
-    rw [← (ProbComp.eval (message b)).tsum_coe]
-    refine (Cslib.Probability.PMF.tsum_mul_congr_support _ (g := fun _ => 1)
-      fun m hm => ?_).trans ?_
-    · simp only [Prover.guessProb, guessingProver, StateT.run, hsupp m hm]
+        (guessingProver message).guessProb (guessingProver message).init m b = 1 :=
+    Cslib.Probability.PMF.tsum_mul_eq_const_of_support _ fun m hm => by
+      simp only [Prover.guessProb, guessingProver, StateT.run, hsupp m hm]
       simp
-    · simp only [mul_one]
   rw [acceptProb_guessingRound,
     hsum false fun m hm => decide_eq_false (hdisjoint m hm),
     hsum true fun _ hm => decide_eq_true hm,

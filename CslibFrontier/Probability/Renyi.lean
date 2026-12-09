@@ -191,10 +191,9 @@ theorem one_le_renyiMoment {α : ℝ} (hα : 1 < α) (p q : PMF X) :
 
 /-- A distribution has zero Rényi divergence from itself. -/
 @[simp] theorem renyiDiv_self (α : ℝ) (p : PMF X) : renyiDiv α p p = 0 := by
-  have hmom : renyiMoment α p p = 1 := by
-    rw [renyiMoment, ← p.tsum_coe]
-    refine tsum_congr fun x => ?_
-    by_cases hx0 : p x = 0 <;> simp [hx0, ENNReal.div_self, p.apply_ne_top x]
+  have hmom : renyiMoment α p p = 1 :=
+    tsum_mul_eq_const_of_support p fun x hx => by
+      simp [ENNReal.div_self hx (p.apply_ne_top x)]
   simp [renyiDiv, hmom]
 
 /-- Finite-bound characterization of Rényi divergence: for `1 < α` and `0 ≤ ε`,

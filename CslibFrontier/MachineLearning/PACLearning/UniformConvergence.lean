@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.PACLearning.ERM
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.MapMeasure
@@ -186,13 +187,8 @@ theorem measure_pi_not_isRepresentative_le_of_log_le (D : Measure (α × β))
   · rw [h0, Nat.cast_zero, zero_mul]
     exact hδ.le
   have hn' : (0 : ℝ) < 2 * H.card := by positivity
-  rw [Real.log_div hn'.ne' hδ.ne'] at hm
-  calc (H.card : ℝ) * (2 * Real.exp (-2 * m * ε ^ 2)) =
-        Real.exp (Real.log (2 * H.card) + -(2 * m * ε ^ 2)) := by
-        rw [Real.exp_add, Real.exp_log hn', show -(2 * (m : ℝ) * ε ^ 2) = -2 * m * ε ^ 2 by ring]
-        ring
-    _ ≤ Real.exp (Real.log δ) := Real.exp_le_exp.2 (by linarith)
-    _ = δ := Real.exp_log hδ
+  simpa only [one_mul, neg_mul, mul_left_comm (H.card : ℝ), ← mul_assoc] using
+    Real.mul_exp_neg_le_of_log (a := 1) le_rfl hn' one_pos hδ (by simpa using hm)
 
 /-- **ERM on a representative sample** [ShalevShwartzBenDavid2014, Lemma 4.2]: on an
 `ε / 2`-representative sample for `C`, every empirical risk minimizer for `C` outputs a hypothesis

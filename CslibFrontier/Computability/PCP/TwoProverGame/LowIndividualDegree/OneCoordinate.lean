@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisScore
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialAnswer
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Polynomial measurements for the one-coordinate test
@@ -27,7 +26,7 @@ namespace Cslib.PCP.LowIndividualDegree
 
 open Finset Cslib.Quantum
 open scoped BigOperators
-open Cslib.Probability.PMF (uniformOfFintype)
+open Cslib.Probability.PMF (uniformOfFintype sum_uniformOfFintype_toReal_mul_eq_div)
 
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 
@@ -74,9 +73,8 @@ private theorem axisScore_one (S : CommutingStrategy Q Q Ans Ans 𝒜) (d : ℕ)
       ∑ u, (uniformOfFintype (Point F 1) u).toReal *
         ((acceptScore S d (.point u) (.axis univ) +
           acceptScore S d (.axis univ) (.point u)) / 2) := by
-  rw [axisScore_one_eq_expect]
-  simp only [Fintype.expect_eq_sum_div_card, Cslib.Probability.PMF.uniformOfFintype_apply,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, inv_mul_eq_div, sum_div]
+  rw [axisScore_one_eq_expect, Fintype.expect_eq_sum_div_card,
+    sum_uniformOfFintype_toReal_mul_eq_div]
 
 /-- One-coordinate extraction. Each player's measurement on the unique axis-parallel line
 gives a global degree-bounded polynomial measurement. Evaluating it at the other player's

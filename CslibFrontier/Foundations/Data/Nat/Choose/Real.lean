@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Choose.Sum
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.Nat.Choose
@@ -105,12 +106,9 @@ theorem sum_choose_le_exp_mul_pow (q e : ℕ) (T : ℝ) (hT : 1 ≤ T) :
           _ = (q.choose j : ℝ) * t ^ j * T ^ e := by ring
     _ = (∑ j ∈ range (e + 1), (q.choose j : ℝ) * t ^ j) * T ^ e := by rw [sum_mul]
     _ ≤ (1 + t) ^ q * T ^ e := by gcongr
-    _ ≤ Real.exp t ^ q * T ^ e := by
-        gcongr
-        linarith [Real.add_one_le_exp t]
-    _ = Real.exp (q / T) * T ^ e := by
-        rw [← Real.exp_natCast_mul, ht]
-        ring_nf
+    _ ≤ Real.exp (q / T) * T ^ e := by
+        rw [div_eq_mul_inv, ← one_div, ← ht]
+        exact mul_le_mul_of_nonneg_right (Real.one_add_pow_le_exp (by positivity) q) (by positivity)
 
 /-- The standard bound `(exp 1 * q / e) ^ e` holds throughout `e ≤ q`, not just for
 `e ≤ q / 2`. At `e = 0` both sides are one. -/

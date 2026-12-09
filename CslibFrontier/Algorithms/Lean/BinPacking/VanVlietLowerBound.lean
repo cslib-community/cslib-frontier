@@ -16,6 +16,7 @@ public import CslibFrontier.DataStructure.Online.Randomized
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Interval
 import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -2465,12 +2466,11 @@ private theorem profile_rand_not_isCompetitive {k C : ℕ} {sz : ℕ → ℕ}
   have hexp_bound :
       ((sylvesterNum k * r : ℕ) : ENNReal) ≤
         ∑ p ∈ Finset.range k, (sylvesterPhaseMult k p : ENNReal) * μ.expectedCost [] (reqs p) := by
-    have hdet : ∀ S : DetStrategy (binPackingProblem C),
-        μ S * ((sylvesterNum k * r : ℕ) : ENNReal) ≤
-          ∑ p ∈ Finset.range k,
-            (sylvesterPhaseMult k p : ENNReal) * (μ S * (S.cost [] (reqs p) : ENNReal)) := by
-      intro S
-      have hlin := profile_sum_weight_le_run hk P (DetStrategy.toOnlinePacker S) r
+    refine (Cslib.Probability.PMF.le_tsum_mul_of_support μ
+      (f := fun S => ∑ p ∈ Finset.range k,
+        (sylvesterPhaseMult k p : ENNReal) * (S.cost [] (reqs p) : ENNReal))
+      fun S _ => ?_).trans_eq ?_
+    · have hlin := profile_sum_weight_le_run hk P (DetStrategy.toOnlinePacker S) r
       have hnum : sylvesterNum k * r ≤
           ∑ p ∈ Finset.range k, sylvesterPhaseMult k p * S.cost [] (reqs p) := by
         have h1 : sylvesterNum k * r =
@@ -2480,25 +2480,10 @@ private theorem profile_rand_not_isCompetitive {k C : ℕ} {sz : ℕ → ℕ}
         rw [h1]
         refine le_trans hlin (le_of_eq (Finset.sum_congr rfl fun p _ => ?_))
         rw [← hmap p, DetStrategy.toOnlinePacker_run_length S (reqs p)]
-      have hcast : ((sylvesterNum k * r : ℕ) : ENNReal) ≤
-          ∑ p ∈ Finset.range k,
-            (sylvesterPhaseMult k p : ENNReal) * (S.cost [] (reqs p) : ENNReal) := by
-        simpa [Nat.cast_sum, Nat.cast_mul] using (Nat.cast_le (α := ENNReal)).mpr hnum
-      calc
-        μ S * ((sylvesterNum k * r : ℕ) : ENNReal)
-            ≤ μ S * ∑ p ∈ Finset.range k,
-                (sylvesterPhaseMult k p : ENNReal) * (S.cost [] (reqs p) : ENNReal) :=
-              mul_le_mul_right hcast (μ S)
-        _ = ∑ p ∈ Finset.range k,
-              (sylvesterPhaseMult k p : ENNReal) * (μ S * (S.cost [] (reqs p) : ENNReal)) := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun p _ => by ring
-    have htsum := tsum_le_tsum hdet
-    rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul,
-      Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)] at htsum
-    refine le_trans htsum (le_of_eq (Finset.sum_congr rfl fun p _ => ?_))
-    rw [ENNReal.tsum_mul_left]
-    rfl
+      simpa [Nat.cast_sum, Nat.cast_mul] using (Nat.cast_le (α := ENNReal)).mpr hnum
+    · simp_rw [Finset.mul_sum, mul_left_comm (μ _)]
+      rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+      exact Finset.sum_congr rfl fun _ _ => ENNReal.tsum_mul_left
   have hphase_ub : ∀ p ∈ Finset.range k,
       μ.expectedCost [] (reqs p) ≤
         ((a : ENNReal) / (b : ENNReal)) * (sylvesterOptCount k r p : ENNReal) + c_add := by
@@ -2625,31 +2610,16 @@ theorem RandStrategy.not_isCompetitive_of_lt_twoPhase {C : ℕ} (hC : 3 ≤ C)
   have hexp_bound :
       ((C * C * r : ℕ) : ENNReal) ≤
         μ.expectedCost [] reqs₁ + ((C - 1 : ℕ) : ENNReal) * μ.expectedCost [] reqs₂ := by
-    have hdet : ∀ S : DetStrategy (binPackingProblem C),
-        μ S * ((C * C * r : ℕ) : ENNReal) ≤
-          μ S * (S.cost [] reqs₁ : ENNReal) +
-            ((C - 1 : ℕ) : ENNReal) * (μ S * (S.cost [] reqs₂ : ENNReal)) := by
-      intro S
-      have hwt := twoPhase_weighted_bound hC (DetStrategy.toOnlinePacker S) r
+    refine (Cslib.Probability.PMF.le_tsum_mul_of_support μ
+      (f := fun S => (S.cost [] reqs₁ : ENNReal) +
+        ((C - 1 : ℕ) : ENNReal) * (S.cost [] reqs₂ : ENNReal)) fun S _ => ?_).trans_eq ?_
+    · have hwt := twoPhase_weighted_bound hC (DetStrategy.toOnlinePacker S) r
       dsimp only [l₁, l₂] at hmap₁ hmap₂
-      rw [← hmap₂, DetStrategy.toOnlinePacker_run_length S reqs₂] at hwt
-      rw [← hmap₁, DetStrategy.toOnlinePacker_run_length S reqs₁] at hwt
-      have hcast : ((C * C * r : ℕ) : ENNReal) ≤
-          (S.cost [] reqs₁ : ENNReal) +
-            ((C - 1 : ℕ) : ENNReal) * (S.cost [] reqs₂ : ENNReal) := by
-        simpa [Nat.cast_add, Nat.cast_mul] using (Nat.cast_le (α := ENNReal)).mpr hwt
-      calc
-        μ S * ((C * C * r : ℕ) : ENNReal)
-            ≤ μ S * ((S.cost [] reqs₁ : ENNReal) +
-                ((C - 1 : ℕ) : ENNReal) * (S.cost [] reqs₂ : ENNReal)) :=
-              mul_le_mul_right hcast (μ S)
-        _ = μ S * (S.cost [] reqs₁ : ENNReal) +
-              ((C - 1 : ℕ) : ENNReal) * (μ S * (S.cost [] reqs₂ : ENNReal)) := by
-            ring
-    have htsum := tsum_le_tsum hdet
-    rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul, tsum_add,
-      ENNReal.tsum_mul_left] at htsum
-    exact htsum
+      rw [← hmap₂, DetStrategy.toOnlinePacker_run_length S reqs₂,
+        ← hmap₁, DetStrategy.toOnlinePacker_run_length S reqs₁] at hwt
+      simpa [Nat.cast_add, Nat.cast_mul] using (Nat.cast_le (α := ENNReal)).mpr hwt
+    · simp_rw [mul_add, mul_left_comm (μ _), tsum_add, ENNReal.tsum_mul_left]
+      rfl
   rcases exists_validSchedule_of_isPacking
       (by rwa [hmap₁] : IsPacking C (reqs₁.map Subtype.val) _) with ⟨off₁, hval₁, hcost₁⟩
   rcases exists_validSchedule_of_isPacking

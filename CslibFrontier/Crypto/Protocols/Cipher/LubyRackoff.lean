@@ -407,7 +407,7 @@ omit [AddGroup G] [Fintype G] [DecidableEq G] in
 private theorem tsum_mul_le_add {α : Type*} (μ : PMF α) {f g err : α → ℝ≥0∞}
     (h : ∀ a, f a ≤ g a + err a) :
     ∑' a, μ a * f a ≤ (∑' a, μ a * g a) + ∑' a, μ a * err a :=
-  (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (h a) zero_le).trans_eq
+  (Probability.PMF.tsum_mul_mono_support μ fun a _ => h a).trans_eq
     (by simp only [mul_add, tsum_add])
 
 omit [AddGroup G] [Fintype G] [DecidableEq G] in
@@ -1599,12 +1599,10 @@ private theorem tsum_uniform_toOuterMeasure_hasCollision4_le
         d.toOuterMeasure {x | IsGoodCache4 Q x.2 ∧ hasUCollision f₁ x.2 = true} +
           (Q.choose 2 * (Fintype.card G : ℝ≥0∞)⁻¹ +
             (Q.choose 2 : ℝ≥0∞) * (Fintype.card (G × G) : ℝ≥0∞)⁻¹) := by
-    refine (tsum_mul_le_add unif (hsplit f₁)).trans ?_
-    rw [Probability.PMF.tsum_mul_const]
-    refine add_le_add le_rfl ((tsum_mul_le_add unif fun _ => le_rfl).trans ?_)
-    rw [Probability.PMF.tsum_mul_const]
-    exact add_le_add hV le_rfl
-  refine (tsum_le_tsum fun f₁ => mul_le_mul_of_nonneg_left (hinner f₁) zero_le).trans ?_
+    refine (Probability.PMF.tsum_mul_mono_support unif fun f₄ _ => hsplit f₁ f₄).trans ?_
+    simp only [mul_add, tsum_add, Probability.PMF.tsum_mul_const]
+    exact add_le_add le_rfl (add_le_add hV le_rfl)
+  refine (Probability.PMF.tsum_mul_mono_support unif fun f₁ _ => hinner f₁).trans ?_
   simp only [mul_add, tsum_add, Probability.PMF.tsum_mul_const]
   exact (add_le_add hU le_rfl).trans_eq (by ring)
 

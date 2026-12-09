@@ -123,22 +123,12 @@ theorem logb_card_le_sum_card_div_mul_logb_parts
     dsimp only [J]
     rw [entropy_bind_pair, entropy_uniform]
     congr 1
-    simp_rw [uniformOfFintype_apply_toReal, hK_ent, Finset.mul_sum]
-    rw [Finset.sum_comm]
+    simp_rw [hK_ent]
+    rw [sum_uniformOfFintype_toReal_mul_eq_div, Finset.sum_comm, Finset.sum_div]
     refine Finset.sum_congr rfl fun i _ => ?_
-    have hsplit : ∑ x : V, (Fintype.card V : ℝ)⁻¹ *
-        (if x ∈ S i then (0 : ℝ) else Real.logb 2 (r i)) =
-        (Fintype.card V : ℝ)⁻¹ *
-          ((Finset.univ \ S i).card : ℝ) * Real.logb 2 (r i) := by
-      rw [← Finset.mul_sum, mul_assoc]
-      congr 1
-      have hite : ∀ x : V, (if x ∈ S i then (0 : ℝ) else Real.logb 2 (r i)) =
-          if x ∈ Finset.univ \ S i then Real.logb 2 (r i) else 0 := fun x => by
-        simp only [Finset.mem_sdiff, Finset.mem_univ, true_and]
-        split_ifs <;> tauto
-      simp_rw [hite, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-    rw [hsplit, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-      Nat.cast_sub (Finset.card_le_univ (S i))]
+    simp only [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul,
+      Finset.filter_not, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.card_sdiff,
+      Finset.inter_univ, Finset.card_univ, Nat.cast_sub (Finset.card_le_univ (S i))]
     field_simp [hV_pos.ne']
   have hinj : Set.InjOn Prod.snd J.support := by
     rintro ⟨x₁, y₁⟩ h₁ ⟨x₂, y₂⟩ h₂ (hy : y₁ = y₂)
@@ -393,16 +383,9 @@ theorem card_powersetCard_injOn_le_choose_mul_div_pow
         ((Finset.univ.filter fun x : Fin t → α => Function.Injective (f ∘ x)).card : ℝ) /
           (Fintype.card α : ℝ) ^ t := by
       dsimp only [μ]
-      rw [iid_map, iid_uniformOfFintype, toOuterMeasure_toReal_eq_sum_ite, sum_map_mul]
-      have hpt : ∀ x : Fin t → α,
-          ((uniformOfFintype (Fin t → α)) x).toReal *
-            (if (fun i => f (x i)) ∈ {y | Function.Injective y} then (1 : ℝ) else 0) =
-          if Function.Injective (f ∘ x) then ((Fintype.card α : ℝ) ^ t)⁻¹ else 0 := fun x => by
-        rw [uniformOfFintype_apply_toReal, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
-        change _ * (if Function.Injective (f ∘ x) then (1 : ℝ) else 0) = _
-        split_ifs <;> ring
-      simp_rw [hpt, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        nsmul_eq_mul, div_eq_mul_inv]
+      rw [iid_map, iid_uniformOfFintype, toOuterMeasure_toReal_eq_sum_ite, sum_map_mul,
+        sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+      simp [Function.comp_def]
     rw [hev, card_filter_injective_comp_eq_factorial_mul, Nat.cast_mul,
       Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul] at hbd
     have hfac_pos : (0 : ℝ) < (t.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos t)

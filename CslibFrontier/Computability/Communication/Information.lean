@@ -333,28 +333,24 @@ private theorem internalInfoCost_le_of_branch {m₀ m₁ : ℕ} {P : PMF Ω → 
         mutualInfo ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
           fun ω => ((A ω, B ω), T ω)) := by
     rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun c _ => ?_
+    simp_rw [← mul_add]
+    refine Probability.PMF.sum_toReal_mul_mono_support (ν.map Bit) fun c hc => ?_
+    have hc0 : (ν.map Bit) c ≠ 0 := (PMF.mem_support_iff _ _).mp hc
     let μc := conditionalSnd (ν.map fun ω => (Bit ω, ω)) c
-    suffices h : ((ν.map Bit) c).toReal * internalInfoCost (μc.map fun ω => (A ω, B ω, T ω)) ≤
-        ((ν.map Bit) c).toReal * externalInfoCost (μc.map fun ω => (A ω, B ω, T ω)) by
-      rw [internalInfoCost_map, externalInfoCost_map] at h
-      linarith
-    by_cases hc : (ν.map Bit) c = 0
-    · simp [hc]
+    rw [← internalInfoCost_map, ← externalInfoCost_map]
     have hstep {m : ℕ} (L : Ω → Fin m) {e : Fin m → Fin (m₀ + m₁)} (he : Function.Injective e)
         (hTc : ∀ ω, Bit ω = c → T ω = e (L ω))
         (ih : internalInfoCost (μc.map fun ω => (A ω, B ω, L ω)) ≤
           externalInfoCost (μc.map fun ω => (A ω, B ω, L ω))) :=
       let hsupp : ∀ ω ∈ μc.support, T ω = e (L ω) :=
-        fun ω hω => hTc ω (eq_of_mem_support_conditionalSnd_map ν Bit hc hω)
+        fun ω hω => hTc ω (eq_of_mem_support_conditionalSnd_map ν Bit hc0 hω)
       (internalInfoCost_map_congr μc A B he hsupp).symm ▸
-        (externalInfoCost_map_congr μc A B he hsupp).symm ▸
-        mul_le_mul_of_nonneg_left ih (ENNReal.toReal_nonneg (a := (ν.map Bit) c))
+        (externalInfoCost_map_congr μc A B he hsupp).symm ▸ ih
     cases c
     · exact hstep L₀ (Fin.castAdd_injective _ _) (fun ω h => by dsimp only [T]; rw [h]; rfl)
-        (ih₀ _ (hpf hc))
+        (ih₀ _ (hpf hc0))
     · exact hstep L₁ (Fin.natAdd_injective _ _) (fun ω h => by dsimp only [T]; rw [h]; rfl)
-        (ih₁ _ (hpf hc))
+        (ih₁ _ (hpf hc0))
   linarith
 
 end Step

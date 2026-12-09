@@ -12,8 +12,6 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.Minimax
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
@@ -542,10 +540,8 @@ theorem exists_mem_support_of_coinFixing (μ : PMF M) (ν : PMF X) (run : X → 
   obtain ⟨m, hm, hle⟩ :=
     PMF.exists_mem_support_tsum_mul_le_tsum_mul μ ν fun m x => (costAt m x : ℝ≥0∞)
   refine ⟨m, hm, good_of_mem_support_coinFixing hcorr hlawA hm,
-    hle.trans (tsum_le_tsum fun x => ?_)⟩
-  by_cases hx : x ∈ ν.support
-  · rw [tsum_snd_eq_of_bind_pure μ (fun m => evalOut m x) (fun m => costAt m x) (hlawν x hx)]
-  · simp [(PMF.apply_eq_zero_iff ν x).mpr hx]
+    hle.trans (PMF.tsum_mul_mono_support ν fun x hx =>
+      (tsum_snd_eq_of_bind_pure μ (evalOut · x) (costAt · x) (hlawν x hx)).symm.le)⟩
 
 /-- Uniform-budget specialization of `exists_mem_support_of_coinFixing`: when expected cost on
 every `x ∈ ν.support` is at most `ε`, some `m ∈ μ.support` preserves `Good` on `A` and has

@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.BigOperators
@@ -336,11 +337,7 @@ theorem exists_heavy_influence_samples (n s : ℕ) {τ : ℝ} (hτ0 : 0 < τ) (h
       _ ≤ Real.exp ((computableFunctionsLogBound n s : ℝ) + (n : ℝ)) *
             Real.exp (-((computableFunctionsLogBound n s : ℝ) + (n : ℝ) + 2)) := by
           refine mul_le_mul_of_nonneg_right ?_ (Real.exp_pos _).le
-          calc (2 : ℝ) ^ (computableFunctionsLogBound n s + n)
-              ≤ (Real.exp 1) ^ (computableFunctionsLogBound n s + n) :=
-                pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (1 : ℝ)]) _
-            _ = Real.exp ((computableFunctionsLogBound n s : ℝ) + (n : ℝ)) := by
-                rw [← Real.exp_natCast_mul, mul_one, Nat.cast_add]
+          simpa only [Nat.cast_add] using Real.two_pow_le_exp (computableFunctionsLogBound n s + n)
       _ = Real.exp (-2) := by
           rw [← Real.exp_add]
           congr 1
@@ -441,8 +438,8 @@ private theorem expect_uniformError_liftInput_le {n m₀ : ℕ} (f : BooleanFunc
         (𝔼 r : ι → Bool, error (fun i => r (e i))) = 𝔼 u, error u := by
       have hmap := PMF.sum_uniformOfFintype_map_mul (fun (r : ι → Bool) i => r (e i)) error
       rw [PMF.uniformOfFintype_pi_map_comp_embedding (α := Bool) e] at hmap
-      simpa only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-        inv_mul_eq_div, ← Finset.sum_div, ← Fintype.expect_eq_sum_div_card] using hmap.symm
+      simpa only [PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+        ← Fintype.expect_eq_sum_div_card] using hmap.symm
     let e : S ↪ Fin m₀ :=
       ⟨fun i => h i, fun i j hij => Subtype.ext (hinj i.property j.property hij)⟩
     simp_rw [hrestrict]

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.ProgrammedContinuation
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -343,16 +344,12 @@ theorem adaptiveSigningLoss_le_mean_sqrt (s : Level) (base : Xofs) {a b : ℕ} (
       (𝔼 A : PublicMatrix s, Real.sqrt
         (commitmentGuessProbability s.params (by cases s <;> decide) A).toReal) := by
   classical
-  let U := PMF.uniformOfFintype (PublicMatrix s)
   let δ (A : PublicMatrix s) :=
     (commitmentGuessProbability s.params (by cases s <;> decide) A).toReal
   let c : ℝ := 814 * n * (12 * qH + 816 * n + 815)
-  have mean : (∑ A, (U A).toReal * (c * √(δ A))) = c * (𝔼 A, √(δ A)) := by
-    simp only [U, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      ← Finset.mul_sum, Finset.expect_eq_sum_div_card, Finset.card_univ, div_eq_inv_mul]
-    ring
   change _ ≤ c * (𝔼 A, √(δ A))
-  rw [← mean, adaptiveSigningLoss, Fintype.sum_option]
+  rw [Fintype.expect_eq_sum_div_card, ← mul_div_assoc, Finset.mul_sum,
+    ← PMF.sum_uniformOfFintype_toReal_mul_eq_div, adaptiveSigningLoss, Fintype.sum_option]
   simp only [Option.elim_none, mul_zero, Option.elim_some, zero_add, sum_request_loss]
   refine Finset.sum_le_sum fun A _ =>
     mul_le_mul (ENNReal.toReal_mono (PMF.apply_ne_top _ _)

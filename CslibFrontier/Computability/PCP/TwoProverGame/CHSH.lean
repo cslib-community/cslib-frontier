@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # The CHSH game
@@ -61,10 +62,8 @@ theorem chsh_questions_apply (x y : Bool) : (chsh.questions (x, y)).toReal = 1 /
 /-- Bob's question in CHSH is a uniform bit. -/
 theorem chsh_questions_snd_toReal (y : Bool) :
     ((chsh.questions.map Prod.snd) y).toReal = 1 / 2 := by
-  change (((Cslib.Probability.PMF.uniformOfFintype (Bool × Bool)).map Prod.snd) y).toReal = _
-  rw [Cslib.Probability.PMF.uniformOfFintype_prod_map_snd,
-    Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-  norm_num
+  rw [chsh, Cslib.Probability.PMF.uniformOfFintype_prod_map_snd,
+    Cslib.Probability.PMF.uniformOfFintype_bool_apply_toReal]
 
 /-- Answering `0` to every question wins CHSH with probability `3/4`. -/
 theorem winProb_chsh_const : chsh.winProb (fun _ => false) (fun _ => false) = 3 / 4 := by

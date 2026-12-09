@@ -17,6 +17,7 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -676,19 +677,9 @@ private theorem exp_neg_ggowIterBound_lt {n m M : ℕ} (hn : 1 ≤ n) (hm : 1 �
   have hLc : (M * m * n : ℝ) ≤ 2 ^ c := by
     have h1 := Nat.le_pow_clog (by norm_num : 1 < 2) (M * m * n)
     exact_mod_cast h1
-  have hlog : Real.log (M * m * n : ℝ) ≤ c := by
-    calc Real.log (M * m * n : ℝ) ≤ Real.log (2 ^ c) := Real.log_le_log hLpos hLc
-      _ = c * Real.log 2 := by rw [Real.log_pow]
-      _ ≤ c * 1 := mul_le_mul_of_nonneg_left
-          ((Real.log_le_iff_le_exp (by norm_num)).mpr
-            (by linarith [Real.add_one_le_exp (1 : ℝ)])) (Nat.cast_nonneg c)
-      _ = c := mul_one _
-  have hrhs : ((M * m * n : ℝ) ^ (3 * n))⁻¹ = Real.exp (-(3 * n * Real.log (M * m * n))) := by
-    rw [Real.exp_neg]
-    congr 1
-    rw [show 3 * (n : ℝ) * Real.log (M * m * n) = ((3 * n : ℕ) : ℝ) * Real.log (M * m * n) by
-      push_cast; ring, ← Real.log_pow, Real.exp_log (pow_pos hLpos _)]
-  rw [hrhs, Real.exp_lt_exp]
+  have hlog : Real.log (M * m * n : ℝ) ≤ c :=
+    (Real.log_le_iff_le_exp hLpos).mpr (hLc.trans (Real.two_pow_le_exp c))
+  rw [← Real.exp_neg_natCast_mul_log (3 * n) hLpos, Real.exp_lt_exp]
   have ht : (ggowIterBound n m M : ℝ) = 2 + 216 * (n : ℝ) ^ 2 * c := by
     simp only [ggowIterBound, hc]
     push_cast
@@ -703,7 +694,7 @@ private theorem exp_neg_ggowIterBound_lt {n m M : ℕ} (hn : 1 ≤ n) (hm : 1 �
   have hneg : -(ggowIterBound n m M : ℝ) * (1 / (12 * (n : ℝ))) / 6 =
       -((ggowIterBound n m M : ℝ) * (1 / (12 * (n : ℝ))) / 6) := by ring
   rw [hneg, key]
-  linarith
+  cast_linarith
 
 /-- Conditional completeness step for exact Algorithm G (not the unconditional
 [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24]; after [Gurvits2004] and

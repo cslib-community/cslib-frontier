@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
@@ -191,12 +192,9 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
     cast_linarith [hnat]
   have hmean_ge : ∀ i : Fin t, (4 / 10 : ℝ) ≤ ∑ A : Finset (Fin n), (U_n A).toReal * score i A := by
     intro i
-    simp only [U_n, score, mul_ite, mul_one, mul_zero, sum_ite, sum_const_zero, add_zero, sum_const,
-      nsmul_eq_mul, PMF.uniformOfFintype_apply, Fintype.card_finset, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat]
-    ennreal_to_real
-    rw [← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-    exact hlarge_ge
+    rw [PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_finset, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat, le_div_iff₀ (by positivity)]
+    simpa only [score, sum_boole] using hlarge_ge
   have hsub : {f : Fin t → Finset (Fin n) | blockExcess (eBlock f) ≤ t * D} ⊆
       {f : Fin t → Finset (Fin n) |
         ∑ i : Fin t, score i (f i) ≤

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.Decoding
 public import Mathlib.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -61,7 +62,7 @@ public section
 
 namespace Cslib.Crypto.GoldreichLevin
 
-open Finset Cslib.Probability MeasureTheory
+open Finset Cslib.Probability PMF MeasureTheory
 open scoped ENNReal BigOperators
 
 variable {n k : ℕ}
@@ -69,10 +70,8 @@ variable {n k : ℕ}
 /-- **Agreement as a count**: the fraction of queries on which the predictor is right. -/
 theorem agreement_eq_card_div (predictor : BitString n → Bool) (x : BitString n) :
     agreement predictor x = (#{r | predictor r = x ⬝ᵥ r} : ℝ) / 2 ^ n := by
-  rw [agreement, PMF.integral_eq_sum]
-  simp only [PMF.uniformOfFintype_apply, smul_eq_mul, score, mul_ite, mul_one, mul_zero]
-  rw [← sum_filter, sum_const, nsmul_eq_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  simp [BitString, div_eq_mul_inv]
+  simp only [agreement, integral_eq_sum, smul_eq_mul, sum_uniformOfFintype_toReal_mul_eq_div]
+  simp [score, BitString]
 
 /-- **The decoding guarantee in counting form.** If a predictor agrees with the parities of `x` on
 a `1 / 2 + ε` fraction of queries and `n ≤ 2 * ε ^ 2 * (2 ^ k - 1)`, then `x` is a candidate for at

@@ -25,6 +25,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -616,11 +617,10 @@ theorem succProbability_undeniableConfirmForgeNoOracleGame_le (setup : ℕ → P
           ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹) + (2 / 2 ^ n : ℝ≥0)) := by
     simp only [undeniableConfirmForgeNoOracleGame, undeniableUUFNoOracleGame, Game.withSetup,
       PMF.bind_apply]
-    rw [← one_mul ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞), ← PMF.tsum_coe (setup n), ← ENNReal.tsum_mul_right,
+    rw [← Probability.PMF.tsum_mul_const (setup n) ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞),
       ← tsum_add, ← tsum_add]
-    refine tsum_le_tsum fun d => ?_
-    rw [← mul_add, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
+    simp_rw [← mul_add]
+    refine Probability.PMF.tsum_mul_mono_support (setup n) fun d _ => ?_
     simp only [WordConfirmNoOracleForger.toWordCDH,
       PrimeOrderGroupFamily.eval_schnorrSigKeyGen, F.eval_undeniableSampleElem, pmf_norm,
       F.isElem_and_some_beq_sign]
@@ -639,9 +639,8 @@ theorem succProbability_undeniableConfirmForgeNoOracleGame_le (setup : ℕ → P
         (by exact_mod_cast (F.prime_order d).ne_zero), ENNReal.coe_natCast] at hsound
       simpa only [undeniableConfirmSoundGame, pmf_norm] using hsound
   have hord_top : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top <|
-      (tsum_le_tsum fun d => mul_le_mul_of_nonneg_left (ENNReal.inv_le_one.mpr
-        (by exact_mod_cast (F.prime_order d).one_lt.le)) zero_le).trans_eq (by simp)
+    ne_top_of_le_ne_top ENNReal.one_ne_top <| Probability.PMF.tsum_mul_le_of_support _ fun d _ =>
+      ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_lt.le)
   have hnn :
       Game.succProbability (F.undeniableConfirmForgeNoOracleGame setup A n) ≤
         Game.succProbability (F.undeniableUUFNoOracleGame setup A.toWordCDH n) +

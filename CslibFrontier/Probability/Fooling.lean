@@ -12,7 +12,7 @@ public import CslibFrontier.Probability.KWiseIndependent
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -126,9 +126,8 @@ theorem fools_bitVal_of_le {X : PMF (ι → Bool)} {ε : ℝ} {F : (ι → Bool)
     (h : 𝔼 x, bitVal ℝ (F x) - ε ≤ ∑ x, (X x).toReal * bitVal ℝ (F x))
     (hn : 𝔼 x, bitVal ℝ (!F x) - ε ≤ ∑ x, (X x).toReal * bitVal ℝ (!F x)) :
     Fools X ε fun x => bitVal ℝ (F x) := by
-  have hne : (univ : Finset (ι → Bool)).Nonempty := univ_nonempty
-  simp only [bitVal_not, mul_sub, mul_one, sum_sub_distrib, Probability.PMF.sum_toReal,
-    expect_sub_distrib, expect_const hne] at hn
+  simp only [bitVal_not, Probability.PMF.sum_toReal_mul_one_sub, expect_sub_distrib,
+    expect_const (univ_nonempty (α := ι → Bool))] at hn
   rw [Fools, abs_le]
   constructor <;> linarith
 

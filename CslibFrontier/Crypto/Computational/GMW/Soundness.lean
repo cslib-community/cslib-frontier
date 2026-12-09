@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GMW.Protocol
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -458,11 +459,7 @@ theorem acceptProb_gmwVerifier_le {α : Type} {generator : List Bool → List Bo
       acceptProb (step1 r) P ≤ 1 / 8 := by
     intro r hbind
     rw [acceptProb_eq_acceptProbWith, ProbOracleComp.acceptProbWith_bind]
-    calc
-      _ ≤ ∑' x, ProbOracleComp.runWith P.respond
-            (List.take (K * m) <$> ProbOracleComp.query ((), r)) P.init x * (1 / 8) :=
-          tsum_le_tsum fun x => mul_le_mul_right (hstep2_le r x.1 x.2 hbind) _
-      _ = 1 / 8 := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact Probability.PMF.tsum_mul_le_of_support _ fun x _ => hstep2_le r x.1 x.2 hbind
   rw [gmwVerifier, acceptProb_sample_bind, BitString.eval_sampleList]
   have hterm_le : ∀ r,
       BitString.uniformList m r * acceptProb (step1 r) P ≤
@@ -486,7 +483,7 @@ theorem acceptProb_gmwVerifier_le {α : Type} {generator : List Bool → List Bo
     _ = (∑' r, {r | ¬ NaorBinding generator s r}.indicator (BitString.uniformList m) r) +
           ∑' r, BitString.uniformList m r * (1 / 8) := tsum_add
     _ = naorBindingProb generator length s + 1 / 8 := by
-        rw [← PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        rw [← PMF.toOuterMeasure_apply, Probability.PMF.tsum_mul_const]
         rfl
     _ ≤ (1 / 2 : ℝ≥0∞) ^ (n + 8) + 1 / 8 := by
         gcongr

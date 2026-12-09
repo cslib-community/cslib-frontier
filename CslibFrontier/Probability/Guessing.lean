@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.UniversalHash
-import Mathlib.Data.Finset.Max
-
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
+import Mathlib.Data.Finset.Max
 
 /-!
 # Guessing the remainder of a partially uniform string
@@ -70,7 +70,6 @@ theorem score_le_uniform_guess (real : PMF (Seed × (Prefix × Suffix))) (seed :
       (∑ initial, (PMF.uniformOfFintype Prefix initial).toReal * best (s, initial)) ≤
         Fintype.card Suffix * ∑ z,
           (PMF.uniformOfFintype (Prefix × Suffix) z).toReal * score s z := by
-    have hcard : (Fintype.card Suffix : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
     calc
       _ ≤ ∑ initial, (PMF.uniformOfFintype Prefix initial).toReal *
           ∑ suffix, score s (initial, suffix) := by
@@ -78,10 +77,10 @@ theorem score_le_uniform_guess (real : PMF (Seed × (Prefix × Suffix))) (seed :
         exact Finset.single_le_sum (fun suffix _ => (hscore _ _).1)
           (Finset.mem_univ (complete s initial))
       _ = _ := by
-        simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-          Fintype.card_prod, Nat.cast_mul, ENNReal.toReal_mul, mul_inv, Fintype.sum_prod_type,
-          Finset.mul_sum, ← mul_assoc]
-        field_simp
+        rw [sum_uniformOfFintype_toReal_mul_eq_div, sum_uniformOfFintype_toReal_mul_eq_div,
+          Fintype.card_prod, Nat.cast_mul, Fintype.sum_prod_type, ← mul_div_assoc,
+          mul_comm (Fintype.card Prefix : ℝ),
+          mul_div_mul_left _ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
   calc
     _ ≤ ∑ pair, (real pair).toReal * best (pair.1, pair.2.1) :=
       by gcongr; exact hbest _ _ _

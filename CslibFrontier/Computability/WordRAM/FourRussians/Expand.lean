@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -457,11 +458,8 @@ private theorem bind_step_expect_le {α β : Type} (emb : α → β) {K : ℕ} (
     rw [hExp m₁' (fun b => ProbComp.expect (m₂' b) fun u => (u.2 : ℝ≥0∞)),
       hExp m₁ (fun a => ProbComp.expect (m₂ a) fun u => (u.2 : ℝ≥0∞)),
       heval, Cslib.Probability.PMF.tsum_map_mul, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun a => ?_
-    by_cases ha : a ∈ (Prod.fst <$> m₁).eval.support
-    · rw [mul_left_comm]
-      exact mul_le_mul_of_nonneg_left (hexp₂ a ha) (by positivity)
-    · simp only [not_not.mp (mt (PMF.mem_support_iff _ _).mpr ha), zero_mul, mul_zero, le_refl]
+    simp_rw [mul_left_comm (K : ℝ≥0∞)]
+    exact Cslib.Probability.PMF.tsum_mul_mono_support _ fun a ha => hexp₂ a ha
   rw [add_right_comm, mul_add, mul_add, add_right_comm ((K : ℝ≥0∞) * _)]
   exact add_le_add (add_le_add hexp₁ (nat_le_mul_of_one_le (c := c) hK)) h2
 

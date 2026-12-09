@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PigeonLinear
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -103,12 +104,8 @@ private theorem card_mul_choose_lt {m ℓ k N s : ℕ} (hℓ : 1 ≤ ℓ) (hm : 
     nlinarith [sq_nonneg (k : ℝ)]
   have hsub_nonneg : 0 ≤ 1 - (k : ℝ) / m := by
     rw [sub_nonneg, div_le_one hmpos]; exact_mod_cast hkm
-  have hexp : (1 - (k : ℝ) / m) ^ k ≤ Real.exp (-((k : ℝ) ^ 2 / m)) := by
-    calc (1 - (k : ℝ) / m) ^ k ≤ Real.exp (-((k : ℝ) / m)) ^ k := by
-          gcongr
-          linarith [Real.add_one_le_exp (-((k : ℝ) / m))]
-      _ = Real.exp (-((k : ℝ) ^ 2 / m)) := by
-          rw [← Real.exp_natCast_mul]; congr 1; ring
+  have hexp : (1 - (k : ℝ) / m) ^ k ≤ Real.exp (-((k : ℝ) ^ 2 / m)) :=
+    Real.one_sub_pow_le_exp (by linarith) (by rw [sq, mul_div_assoc])
   -- `C(D + k, k) ≤ N · exp (- k ^ 2 / m)`.
   have hcN : ((D + k).choose k : ℝ) ≤ N * Real.exp (-((k : ℝ) ^ 2 / m)) := by
     have hlm : (0 : ℝ) ≤ (ℓ : ℝ) * ((m : ℝ) - 2 * k) := by

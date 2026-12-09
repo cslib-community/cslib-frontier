@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.SmallBias
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 
@@ -185,15 +186,8 @@ theorem exp_neg_lt_of_ceil_le {ε : ℝ} (hε : 0 < ε)
   have hceil : 4 * ((Fintype.card ι : ℝ) + 1) / ε ^ 2 ≤ d :=
     (Nat.le_ceil _).trans (by exact_mod_cast hd)
   rw [div_le_iff₀ (by positivity)] at hceil
-  have he2 : (3 : ℝ) ≤ exp 2 := by linarith [add_one_le_exp (2 : ℝ)]
-  have h23 : (2 : ℝ) ^ Fintype.card ι ≤ 3 ^ Fintype.card ι := by gcongr; norm_num
-  rw [Real.exp_neg, mul_inv_lt_iff₀ (exp_pos _), one_mul]
-  calc (2 : ℝ) * 2 ^ Fintype.card ι < 3 * 3 ^ Fintype.card ι := by
-        linarith [pow_pos (two_pos : (0 : ℝ) < 2) (Fintype.card ι)]
-    _ ≤ exp 2 ^ (Fintype.card ι + 1) := by rw [← pow_succ']; gcongr
-    _ ≤ exp (ε ^ 2 * d / 2) := by
-        rw [← Real.exp_natCast_mul]
-        exact exp_le_exp.mpr (by push_cast; linarith)
+  rw [← pow_succ', Real.exp_neg, mul_inv_lt_iff₀ (exp_pos _), one_mul]
+  exact (Real.two_pow_le_exp _).trans_lt (exp_lt_exp.2 (by rw [Nat.cast_succ]; linarith))
 
 /-- **Short `ε`-biased lists of size `⌈4 (|ι| + 1) / ε²⌉`**: for `ε > 0` and
 `d ≥ ⌈4 (|ι| + 1) / ε²⌉`, an `ε`-biased list of `d` bit strings on `ι` exists. -/

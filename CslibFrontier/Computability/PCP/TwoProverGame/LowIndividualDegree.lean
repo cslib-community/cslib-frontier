@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.NatDegree
 
@@ -32,7 +33,7 @@ public section
 
 namespace Cslib.PCP.LowIndividualDegree
 
-open Cslib.Probability.PMF (uniformOfFintype)
+open Cslib.Probability.PMF (uniformOfFintype sum_uniformOfFintype_toReal_mul_eq_div)
 open Finset
 
 variable {F : Type*} {m : ℕ}
@@ -294,11 +295,8 @@ noncomputable def game (n d : ℕ) :
 private theorem average_branches (f : Branch → ℝ) :
     ∑ b, ((uniformOfFintype Branch) b).toReal * f b =
       (f .axis + f .consistency + f .diagonal) / 3 := by
-  have hc : Fintype.card Branch = 3 := by decide
-  simp only [Cslib.Probability.PMF.uniformOfFintype_apply, hc, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, show (univ : Finset Branch) = {.axis, .consistency, .diagonal} from rfl]
-  norm_num [Finset.sum_insert, Finset.sum_singleton]
-  ring
+  rw [sum_uniformOfFintype_toReal_mul_eq_div, show Fintype.card Branch = 3 by decide]
+  simp [show (univ : Finset Branch) = {.axis, .consistency, .diagonal} from rfl, add_assoc]
 
 /-- Classical winning probability is the exact average of the three branch scores. -/
 theorem winProb_game (n d : ℕ) (a b : Question F (n + 1) → Answer F (n + 1)) :

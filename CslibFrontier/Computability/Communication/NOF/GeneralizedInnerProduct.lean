@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Communication.NOF.Cube
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
-import Mathlib.Analysis.Complex.Exponential
 
 /-!
 # The generalized inner product
@@ -155,22 +155,19 @@ theorem discrepancy_gip_pow_le [Nonempty ι] (n : ℕ) :
 theorem two_mul_le_of_pow_le {k n c : ℕ} (hk : k ≠ 0) {A m : ℝ} (hA : 0 < A)
     (hAm : A⁻¹ ≤ Real.exp m) (h : A ^ (2 ^ k) ≤ 2 ^ (c * 2 ^ k) * (1 - 2 / 2 ^ k) ^ n) :
     2 * (n : ℝ) ≤ 4 ^ k * (c + m) := by
-  -- Each factor is at most an exponential: `b ≤ exp t` gives `b ^ j ≤ exp (j t)`.
-  have hpow {b t : ℝ} (j : ℕ) (hb : 0 ≤ b) (hbt : b ≤ Real.exp t) : b ^ j ≤ Real.exp (j * t) :=
-    (pow_le_pow_left₀ hb hbt j).trans_eq (Real.exp_natCast_mul j _).symm
-  have h0 : 0 ≤ 1 - 2 / (2 : ℝ) ^ k :=
-    sub_nonneg.mpr ((div_le_one (by positivity)).mpr (le_self_pow₀ one_le_two hk))
-  have hexp := hpow n h0 (Real.one_sub_le_exp_neg _)
-  have htwo := hpow (c * 2 ^ k) zero_le_two (by linarith [Real.add_one_le_exp 1] : 2 ≤ Real.exp 1)
-  have hAinv := (inv_pow A (2 ^ k)).symm.trans_le (hpow (2 ^ k) (inv_nonneg.mpr hA.le) hAm)
+  have h0 : 2 / (2 : ℝ) ^ k ≤ 1 := (div_le_one (by positivity)).mpr (le_self_pow₀ one_le_two hk)
+  have hAinv : (A ^ (2 ^ k))⁻¹ ≤ Real.exp ((2 ^ k : ℕ) * m) :=
+    (inv_pow A (2 ^ k)).symm.trans_le
+      ((pow_le_pow_left₀ (inv_nonneg.mpr hA.le) hAm _).trans_eq (Real.exp_natCast_mul _ _).symm)
   -- Hence `1 = A⁻ᴷ Aᴷ ≤ exp (K m + c K - 2 n / K)` for `K = 2 ^ k`.
   have hApos : 0 < A ^ (2 ^ k) := pow_pos hA _
-  have h1 : 1 ≤ Real.exp ((2 ^ k : ℕ) * m + (c * 2 ^ k : ℕ) * 1 + n * -(2 / 2 ^ k)) :=
+  have h1 : 1 ≤ Real.exp ((2 ^ k : ℕ) * m + (c * 2 ^ k : ℕ) + -(n * (2 / 2 ^ k))) :=
     calc (1 : ℝ) = (A ^ (2 ^ k))⁻¹ * A ^ (2 ^ k) := (inv_mul_cancel₀ hApos.ne').symm
       _ ≤ Real.exp ((2 ^ k : ℕ) * m) *
-            (Real.exp ((c * 2 ^ k : ℕ) * 1) * Real.exp (n * -(2 / 2 ^ k))) :=
-          mul_le_mul hAinv (h.trans (mul_le_mul htwo hexp (pow_nonneg h0 _) (Real.exp_pos _).le))
-            hApos.le (Real.exp_pos _).le
+            (Real.exp (c * 2 ^ k : ℕ) * Real.exp (-(n * (2 / 2 ^ k)))) :=
+          mul_le_mul hAinv (h.trans (mul_le_mul (Real.two_pow_le_exp _)
+            (Real.one_sub_pow_le_exp h0 le_rfl) (pow_nonneg (sub_nonneg.mpr h0) _)
+            (Real.exp_pos _).le)) hApos.le (Real.exp_pos _).le
       _ = _ := by rw [Real.exp_add, Real.exp_add, mul_assoc]
   have h2 := Real.one_le_exp_iff.mp h1
   push_cast at h2

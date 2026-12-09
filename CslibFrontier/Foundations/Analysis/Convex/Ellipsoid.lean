@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Tactic.Module
@@ -475,15 +476,11 @@ private lemma cut_ratio_lt {k : ℕ} (hk : 1 ≤ k) :
     · have hn1' : (1 : ℝ) < n := by
         rw [hn_def]; linarith only [(Nat.one_le_cast.2 hm0 : (1 : ℝ) ≤ m)]
       have hnn : 0 < n ^ 2 - 1 := sub_pos.2 (one_lt_pow₀ hn1' two_ne_zero)
-      have hbase : n ^ 2 / (n ^ 2 - 1) ≤ Real.exp (1 / (n ^ 2 - 1)) :=
-        (le_of_eq (by field_simp; ring)).trans (Real.add_one_le_exp _)
-      calc (n ^ 2 / (n ^ 2 - 1)) ^ m ≤ Real.exp (1 / (n ^ 2 - 1)) ^ m :=
-            pow_le_pow_left₀ (div_nonneg (by positivity) hnn.le) hbase m
-        _ = Real.exp (1 / (n + 1)) := by
-            rw [← Real.exp_natCast_mul, show (m : ℝ) = n - 1 by rw [hn_def]; ring]
-            congr 1
-            field_simp
-            ring
+      rw [show n ^ 2 / (n ^ 2 - 1) = 1 + 1 / (n ^ 2 - 1) by field_simp; ring]
+      refine (Real.one_add_pow_le_exp (by positivity) m).trans_eq (congrArg Real.exp ?_)
+      rw [show (m : ℝ) = n - 1 by rw [hn_def]; ring]
+      field_simp
+      ring
   -- `(n / (n + 1))² < exp (-1 / (n + 1)) ^ 2 = exp (-2 / (n + 1))`
   have h2 : (n / (n + 1)) ^ 2 < Real.exp (-2 / (n + 1)) := by
     have hlt : n / (n + 1) < Real.exp (-1 / (n + 1)) := by
