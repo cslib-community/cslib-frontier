@@ -47,15 +47,17 @@ interleaved-column and constraint-check motivation see
      completeness (`rsLigeroEvalIOP_complete`, `rsLigeroEvalBCS_honestROMGame_eq_pure_true`), and
      pointwise agreement with `ligeroBatchEvalVerify` (`iopVerify_rsLigeroEvalIOP_eq_true_iff`).
 2. **Zero-rewinding straight-line witness extraction and two-channel BCS ROM knowledge soundness**
-   (`rsLigeroEvalExtract`, `rsLigeroEvalIOP_rbrKnowledgeSound`, `rsLigeroEvalIOP_interactive_le`,
+   (`rsLigeroEvalExtract`, `rsLigeroEvalIOP_rbrKnowledgeSound`,
    `rsLigeroEvalBCS_romKnowledgeSoundness_bound`, `rsAffineLigeroEvalBCS_romKnowledgeSoundness`,
-   `rsCurveLigeroEvalBCS_romKnowledgeSoundness`, `rsAffineLigeroEvalBCS_romSoundness`,
-   `rsCurveLigeroEvalBCS_romSoundness`):
+   `rsCurveLigeroEvalBCS_romKnowledgeSoundness`):
    across the full Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`), the straight-line
    extractor `rsLigeroEvalExtract` decodes the round-`0` committed column oracle via
    `Cslib.Code.berlekampWelchInterleaved` with zero rewinding, establishing
    `IOPRoundByRoundKnowledgeSoundness` and adaptive two-channel BCS ROM straight-line knowledge
-   soundness (and soundness) against arbitrary query-bounded provers.
+   soundness against arbitrary query-bounded provers. (Because `LigeroEvalQuery` carries only
+   `(rowWeights, colWeights, value)` and omits the matrix `M`, any query with nonzero `rowWeights`
+   and `colWeights` admits a matrix witness `U`, so straight-line knowledge soundness—rather than
+   plain language non-membership—is the substantive security theorem.)
 3. **Reshaped univariate polynomial evaluation IOP and same-root trace consistency**
    (`polyToMatrix`, `matrixToPoly`, `ligeroPolyRowWeights`, `ligeroPolyColWeights`,
    `rsLigeroPolyEvalIOP`, `rsAffineLigeroPolyEvalIOP`, `rsCurveLigeroPolyEvalIOP`,
@@ -106,14 +108,11 @@ checks, and zero-knowledge row masking remain outside scope here.
   count, `ligeroBatchEvalVerify` characterization, perfect IOP and BCS ROM completeness, and
   `(q + k) * (L_path + 1)` Merkle query budget.
 * `Cslib.Crypto.Protocols.rsLigeroEvalIOP_rbrKnowledgeSound`,
-  `Cslib.Crypto.Protocols.rsLigeroEvalIOP_interactive_le`,
   `Cslib.Crypto.Protocols.rsLigeroEvalBCS_romKnowledgeSoundness_bound`,
   `Cslib.Crypto.Protocols.rsAffineLigeroEvalBCS_romKnowledgeSoundness`,
-  `Cslib.Crypto.Protocols.rsCurveLigeroEvalBCS_romKnowledgeSoundness`,
-  `Cslib.Crypto.Protocols.rsAffineLigeroEvalBCS_romSoundness`,
-  `Cslib.Crypto.Protocols.rsCurveLigeroEvalBCS_romSoundness`: straight-line round-by-round
-  knowledge soundness, interactive IOP soundness, and adaptive two-channel BCS ROM knowledge
-  soundness and soundness for affine and single-scalar curve batching.
+  `Cslib.Crypto.Protocols.rsCurveLigeroEvalBCS_romKnowledgeSoundness`: straight-line
+  round-by-round and adaptive two-channel BCS ROM knowledge soundness for affine and single-scalar
+  curve batching.
 * `Cslib.Crypto.Protocols.degree_matrixToPoly_lt`,
   `Cslib.Crypto.Protocols.polyToMatrix_matrixToPoly`,
   `Cslib.Crypto.Protocols.matrixToPoly_polyToMatrix`,
@@ -417,7 +416,7 @@ if decoding fails). Notice that extraction depends *only* on `oracles 0`. -/
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (pref : List (OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q))
     (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) : Prop :=
-  ligeroAppendGoodStep (rsLigeroEvalDoomed m hk α q e weights x) pref π chal
+  rsLigeroEvalDoomed m hk α q e weights x (pref ++ [(π, chal)])
 
 @[simp]
 theorem rsLigeroEvalGoodStep_nil {F BatchChal : Type} [Field F] [DecidableEq F]
@@ -449,7 +448,7 @@ theorem rsLigeroEvalGoodStep_cons_cons {F BatchChal : Type} [Field F] [Decidable
     (rest : List (OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q))
     (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) :
     rsLigeroEvalGoodStep m hk α q e weights x (e₀ :: e₁ :: rest) π chal = True := by
-  simp only [rsLigeroEvalGoodStep, ligeroAppendGoodStep, List.cons_append]
+  simp only [rsLigeroEvalGoodStep, List.cons_append]
   cases rest <;> rfl
 
 /-- **Straight-line `IOPRoundByRoundKnowledgeSoundness` of `rsLigeroEvalIOP`** across the full
@@ -621,37 +620,6 @@ private lemma rsLigeroEvalIOP_escape_le {F BatchChal : Type}
       simp [rsLigeroEvalGoodStep_cons_cons]
     simp only [hemp, MeasureTheory.measure_empty, zero_le]
 
-/-- **Interactive IOP soundness of `rsLigeroEvalIOP`** against any adaptive (possibly randomized)
-cheating IOP prover `P` on any unsatisfiable bilinear evaluation query
-`x ∉ {x | ∃ U, ligeroEvalRel x U}`. -/
-theorem rsLigeroEvalIOP_interactive_le {F BatchChal : Type}
-    [Field F] [DecidableEq F] [Fintype BatchChal] [Nonempty BatchChal]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
-    (q e : ℕ) (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F)) {ε_row : ℝ≥0∞}
-    (hrow : ∀ M : Matrix (Fin m) (Fin (2 ^ d)) F,
-      M ∉ ligeroProximityLang m (reedSolomonGenerator α k) e →
-      (PMF.uniformOfFintype BatchChal).toOuterMeasure
-        {b | ∃ cw ∈ reedSolomon α k, hammingDist (weights b ᵥ* M) cw ≤ e} ≤ ε_row)
-    {x : LigeroEvalQuery F m k} (hx : x ∉ {x | ∃ U, ligeroEvalRel x U})
-    (P : InteractiveIOPProver d (LigeroOracleSym F m) (LigeroIOPChal BatchChal d q)) :
-    iopInteractiveGame (rsLigeroEvalIOP m hk α q weights) x P true ≤
-      ε_row + (((2 ^ d - (e + 1) : ℕ) : ℝ≥0∞) / (2 ^ d : ℝ≥0∞)) ^ q := by
-  let ε_round : Fin 2 → ℝ≥0∞ :=
-    ![ε_row, (((2 ^ d - (e + 1) : ℕ) : ℝ≥0∞) / (2 ^ d : ℝ≥0∞)) ^ q]
-  refine (iopInteractiveGame_le_sum
-    (rsLigeroEvalIOP_rbrKnowledgeSound m hk hα q e hunique weights).toRoundByRoundSoundness
-    ε_round (fun x' _ j pref π hlen hd => ?_) hx P).trans_eq (Fin.sum_univ_two ε_round)
-  fin_cases j
-  · rcases pref with _ | ⟨_, _⟩
-    · simpa only [Fin.zero_eta, ε_round, Matrix.cons_val_zero] using
-        rsLigeroEvalIOP_round0_escape_le m hk α q e weights hrow x' π
-    · simp at hlen
-  · rcases pref with _ | ⟨⟨π₀, chal₀⟩, _ | ⟨_, _⟩⟩
-    · simp at hlen
-    · simpa only [Fin.mk_one, ε_round, Matrix.cons_val_one, Matrix.cons_val_zero] using
-        rsLigeroEvalIOP_round1_escape_le m hk hα q e hunique weights x' π₀ chal₀ π hd.2
-    · simp at hlen
-
 /-- **General adaptive straight-line two-channel BCS ROM knowledge soundness of `rsLigeroEvalIOP`**
 given any row-batching escape bound `ε_row`: for every query-bounded prover `P`, the probability
 that `bcsVerifyROM` accepts `(x, prf)` while the straight-line Berlekamp–Welch witness extracted
@@ -782,71 +750,6 @@ theorem rsCurveLigeroEvalBCS_romKnowledgeSoundness {F : Type} [Field F] [Fintype
           (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   rsLigeroEvalBCS_romKnowledgeSoundness_bound m hk hα q e hunique (ligeroPowWeights m)
     (rowBound_curve_reedSolomon hα hunique) hdec defaultSym σ hMT hFS hV
-
-/-- **Two-channel BCS ROM soundness of `rsAffineLigeroEvalIOP`** for satisfiable bilinear queries
-`{x | ∃ U, ligeroEvalRel x U}` (derived directly from straight-line knowledge soundness). -/
-theorem rsAffineLigeroEvalBCS_romSoundness {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    (m : ℕ) {d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F}
-    (hα : Function.Injective α) (hunique : 2 * e + k ≤ 2 ^ d)
-    {encSym : LigeroOracleSym F m → List Bool} {decSym : List Bool → LigeroOracleSym F m}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : LigeroOracleSym F m) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (LigeroEvalQuery F m k) (LigeroIOPChal (Fin m → F) d q))
-      (LigeroEvalQuery F m k × BCSProof 2 (LigeroOracleSym F m))}
-    {t_MT t_FS q_V : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hV : ∀ x prf, (x, prf) ∈ P.support →
-      IsCostBounded bcsMTCost
-        (bcsVerifyROM (rsAffineLigeroEvalIOP m hk α q) encSym x prf) q_V) :
-    bcsSoundnessGame (rsAffineLigeroEvalIOP m hk α q) encSym {x | ∃ U, ligeroEvalRel x U} P σ true ≤
-      ((t_FS + 2 : ℕ) : ℝ≥0∞) *
-          (max ((2 ^ d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-              ((((2 ^ d - (e + 1) : ℕ) : ℝ≥0∞) / (2 ^ d : ℝ≥0∞)) ^ q) +
-            ((t_FS + 2 : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / (Fintype.card F ^ m * (2 ^ d) ^ q : ℕ))) +
-        ((t_MT + q_V : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  have hb := bcsROMSoundness_bound_of_prover_verifier
-    (rsLigeroEvalIOP_rbrKnowledgeSound m hk hα q e hunique id).toRoundByRoundSoundness
-    (fun x _ pref π hd =>
-      rsLigeroEvalIOP_escape_le m hk hα q e hunique id
-        (rowBound_affine_reedSolomon hα hunique) x pref π hd.2)
-    hdec defaultSym σ hMT hFS hV
-  simpa only [card_ligeroIOPChal, Fintype.card_fun, Fintype.card_fin] using hb
-
-/-- **Two-channel BCS ROM soundness of `rsCurveLigeroEvalIOP`** for satisfiable bilinear queries
-`{x | ∃ U, ligeroEvalRel x U}`. -/
-theorem rsCurveLigeroEvalBCS_romSoundness {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    (m : ℕ) {d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F}
-    (hα : Function.Injective α) (hunique : 2 * e + k ≤ 2 ^ d)
-    {encSym : LigeroOracleSym F m → List Bool} {decSym : List Bool → LigeroOracleSym F m}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : LigeroOracleSym F m) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (LigeroEvalQuery F m k) (LigeroIOPChal F d q))
-      (LigeroEvalQuery F m k × BCSProof 2 (LigeroOracleSym F m))}
-    {t_MT t_FS q_V : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hV : ∀ x prf, (x, prf) ∈ P.support →
-      IsCostBounded bcsMTCost
-        (bcsVerifyROM (rsCurveLigeroEvalIOP m hk α q) encSym x prf) q_V) :
-    bcsSoundnessGame (rsCurveLigeroEvalIOP m hk α q) encSym {x | ∃ U, ligeroEvalRel x U} P σ true ≤
-      ((t_FS + 2 : ℕ) : ℝ≥0∞) *
-          (max ((((m - 1) * 2 ^ d : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-              ((((2 ^ d - (e + 1) : ℕ) : ℝ≥0∞) / (2 ^ d : ℝ≥0∞)) ^ q) +
-            ((t_FS + 2 : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / (Fintype.card F * (2 ^ d) ^ q : ℕ))) +
-        ((t_MT + q_V : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  have hb := bcsROMSoundness_bound_of_prover_verifier
-    (rsLigeroEvalIOP_rbrKnowledgeSound m hk hα q e hunique
-      (ligeroPowWeights m)).toRoundByRoundSoundness
-    (fun x _ pref π hd =>
-      rsLigeroEvalIOP_escape_le m hk hα q e hunique (ligeroPowWeights m)
-        (rowBound_curve_reedSolomon hα hunique) x pref π hd.2)
-    hdec defaultSym σ hMT hFS hV
-  simpa only [card_ligeroIOPChal] using hb
 
 end CommittedEvalIOP
 

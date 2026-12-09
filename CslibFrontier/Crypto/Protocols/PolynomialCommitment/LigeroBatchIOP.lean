@@ -1041,12 +1041,6 @@ strictly greater than `e` from every Reed–Solomon codeword. -/
     (M : Matrix (Fin m) (Fin (2 ^ d)) F) : Prop :=
   ∀ cw ∈ reedSolomon α k, e < hammingDist (r ᵥ* M) cw
 
-/-- Step predicate induced by appending `(π, chal)` to a prefix `doomed` predicate. -/
-@[expose] def ligeroAppendGoodStep {Oracle Chal : Type}
-    (doomed : List (Oracle × Chal) → Prop)
-    (pref : List (Oracle × Chal)) (π : Oracle) (chal : Chal) : Prop :=
-  doomed (pref ++ [(π, chal)])
-
 /-- Doomed-prefix predicate for `rsBatchProximityIOP`. -/
 @[expose] def rsBatchDoomed {F BatchChal : Type} [Field F] [DecidableEq F]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
@@ -1068,7 +1062,7 @@ strictly greater than `e` from every Reed–Solomon codeword. -/
     (M : Matrix (Fin m) (Fin (2 ^ d)) F)
     (pref : List (OracleTable d F × LigeroIOPChal BatchChal d q))
     (π : OracleTable d F) (chal : LigeroIOPChal BatchChal d q) : Prop :=
-  ligeroAppendGoodStep (rsBatchDoomed m hk α q e weights M) pref π chal
+  rsBatchDoomed m hk α q e weights M (pref ++ [(π, chal)])
 
 @[simp]
 theorem rsBatchGoodStep_nil {F BatchChal : Type} [Field F] [DecidableEq F]
@@ -1100,7 +1094,7 @@ theorem rsBatchGoodStep_cons_cons {F BatchChal : Type} [Field F] [DecidableEq F]
     (rest : List (OracleTable d F × LigeroIOPChal BatchChal d q))
     (π : OracleTable d F) (chal : LigeroIOPChal BatchChal d q) :
     rsBatchGoodStep m hk α q e weights M (e₀ :: e₁ :: rest) π chal = True := by
-  simp only [rsBatchGoodStep, ligeroAppendGoodStep, List.cons_append]
+  simp only [rsBatchGoodStep, List.cons_append]
   cases rest <;> rfl
 
 /-- **Unconditional `IOPRoundByRoundSoundness` of `rsBatchProximityIOP`** at any proximity radius
