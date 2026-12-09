@@ -14,7 +14,6 @@ public import Mathlib.Order.Interval.Set.UnorderedInterval
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Zify

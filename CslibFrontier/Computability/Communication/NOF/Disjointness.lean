@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
@@ -407,10 +408,9 @@ private theorem expect_good_slice_props {n d : ℕ} (ψ : (Fin n → Bool) → �
         ∑ z ∈ Finset.univ.image (glueBad Bad w), |ψ z| :=
       (Finset.sum_image (f := fun z => |ψ z|) (fun _ _ _ _ h => hinj h)).symm
     calc |∑ y : ↥Badᶜ → Bool, ψ (glueBad Bad w y)|
-        ≤ ∑ y : ↥Badᶜ → Bool, |ψ (glueBad Bad w y)| := Finset.abs_sum_le_sum_abs _ _
+        ≤ ∑ y : ↥Badᶜ → Bool, |ψ (glueBad Bad w y)| := by sum_bound
       _ = ∑ z ∈ Finset.univ.image (glueBad Bad w), |ψ z| := himg
-      _ ≤ ∑ z : Fin n → Bool, |ψ z| :=
-          Finset.sum_le_univ_sum_of_nonneg fun _ => abs_nonneg _
+      _ ≤ ∑ z : Fin n → Bool, |ψ z| := by sum_bound
 
 /-- The set of blocks in which two pointer tuples `a', b'` collide for at least one player. -/
 private def badBlocks {r n m : ℕ} (a' b' : Fin r → Fin n → Fin m) : Finset (Fin n) :=
@@ -764,14 +764,10 @@ private theorem chernoff_bad_blocks_le {r n m d : ℕ}
       · obtain ⟨p₀, hp₀⟩ := h
         rw [ite_eq_left ⟨p₀, hp₀⟩]
         have hsum_ge : (1 : ℝ) ≤ ∑ p : Fin r, if u p = v p then (1 : ℝ) else 0 := by
-          have hmem := Finset.single_le_sum
-            (f := fun p : Fin r => if u p = v p then (1 : ℝ) else 0)
-            (fun p _ => by split_ifs <;> norm_num) (mem_univ p₀)
-          simpa [hp₀] using hmem
+          sum_bound [hp₀]
         nlinarith
       · rw [ite_eq_right h]
-        have hsum_nn : 0 ≤ ∑ p : Fin r, if u p = v p then (1 : ℝ) else 0 :=
-          Finset.sum_nonneg fun p _ => by split_ifs <;> norm_num
+        have hsum_nn : 0 ≤ ∑ p : Fin r, if u p = v p then (1 : ℝ) else 0 := by sum_bound
         nlinarith
     have h1 :
         (𝔼 u : Fin r → Fin m, 𝔼 v : Fin r → Fin m,

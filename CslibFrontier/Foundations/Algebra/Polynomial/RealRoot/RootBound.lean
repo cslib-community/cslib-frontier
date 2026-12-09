@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Vandermonde
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.GramSchmidtOrtho
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -281,8 +282,7 @@ private theorem norm_pow_sub_pow_le {x y : ℂ} (hxy : ‖y‖ ≤ ‖x‖) {k d
           · exact hxy.trans (le_max_right 1 ‖x‖)
       _ = (max 1 ‖x‖) ^ (k - 1) := by rw [← pow_add, show m + (k - 1 - m) = k - 1 by omega]
       _ ≤ (max 1 ‖x‖) ^ (d - 2) := pow_le_pow_right₀ (le_max_left 1 ‖x‖) (by omega)
-  exact (norm_sum_le _ _).trans ((Finset.sum_le_card_nsmul _ _ _ hM).trans_eq
-    (by rw [Finset.card_range, nsmul_eq_mul]))
+  sum_bound
 
 /-- Bound on `‖(Matrix.vandermonde r).det‖ ^ 2` isolating a pair `r i₀`, `r j₀` of roots. -/
 private theorem norm_det_vandermonde_sq_le {d : ℕ} (hd : 2 ≤ d) (r : Fin d → ℂ)
@@ -299,12 +299,12 @@ private theorem norm_det_vandermonde_sq_le {d : ℕ} (hd : 2 ≤ d) (r : Fin d �
     Matrix.det_updateRow_add_smul_self V hne.symm (-1 : ℂ) ▸ Matrix.hadamard_det_sq_le W
   have hrow_other (i : Fin d) (hij : i ≠ j₀) :
       ∑ k : Fin d, ‖W i k‖ ^ 2 ≤ (d : ℝ) * (max 1 ‖r i‖) ^ (2 * (d - 1)) := by
-    refine (Finset.sum_le_card_nsmul _ _ _ fun k _ => ?_).trans_eq
-      (by rw [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
-    simp only [W, Matrix.updateRow_ne hij, V, Matrix.vandermonde_apply, norm_pow, ← pow_mul,
-      mul_comm (k : ℕ) 2]
-    exact (pow_le_pow_left₀ (norm_nonneg _) (le_max_right 1 ‖r i‖) _).trans
-      (pow_le_pow_right₀ (le_max_left 1 ‖r i‖) (by omega))
+    have hpt (k : Fin d) : ‖W i k‖ ^ 2 ≤ (max 1 ‖r i‖) ^ (2 * (d - 1)) := by
+      simp only [W, Matrix.updateRow_ne hij, V, Matrix.vandermonde_apply, norm_pow, ← pow_mul,
+        mul_comm (k : ℕ) 2]
+      exact (pow_le_pow_left₀ (norm_nonneg _) (le_max_right 1 ‖r i‖) _).trans
+        (pow_le_pow_right₀ (le_max_left 1 ‖r i‖) (by omega))
+    sum_bound
   have hrow_j0 :
       ∑ k : Fin d, ‖W j₀ k‖ ^ 2 ≤
         ‖r i₀ - r j₀‖ ^ 2 * ((d : ℝ) ^ 3 / 3) * (max 1 ‖r j₀‖) ^ (2 * (d - 1)) := by
@@ -321,15 +321,9 @@ private theorem norm_det_vandermonde_sq_le {d : ℕ} (hd : 2 ≤ d) (r : Fin d �
         exact_mod_cast six_mul_sum_range_sq_le d
       rw [← Fin.sum_univ_eq_sum_range] at h6R
       linarith
-    calc ∑ k : Fin d, ‖W j₀ k‖ ^ 2
-        ≤ ∑ k : Fin d, ‖r i₀ - r j₀‖ ^ 2 * (k : ℝ) ^ 2 * (max 1 ‖r j₀‖) ^ (2 * (d - 2)) :=
-          Finset.sum_le_sum fun k _ => hentry k
-      _ = ‖r i₀ - r j₀‖ ^ 2 * (∑ k : Fin d, (k : ℝ) ^ 2) * (max 1 ‖r j₀‖) ^ (2 * (d - 2)) := by
-          simp_rw [← Finset.sum_mul, ← Finset.mul_sum]
-      _ ≤ ‖r i₀ - r j₀‖ ^ 2 * ((d : ℝ) ^ 3 / 3) * (max 1 ‖r j₀‖) ^ (2 * (d - 1)) := by
-          gcongr
-          · exact le_max_left 1 _
-          · omega
+    have hpow : (max 1 ‖r j₀‖) ^ (2 * (d - 2)) ≤ (max 1 ‖r j₀‖) ^ (2 * (d - 1)) :=
+      pow_le_pow_right₀ (le_max_left 1 _) (by omega)
+    sum_bound
   have hrest : ∏ i ∈ Finset.univ.erase j₀, ∑ k : Fin d, ‖W i k‖ ^ 2 ≤
       (d : ℝ) ^ (d - 1) * (∏ i ∈ Finset.univ.erase j₀, max 1 ‖r i‖) ^ (2 * (d - 1)) := by
     refine (Finset.prod_le_prod₀ (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)

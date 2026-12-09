@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Measurement
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -224,24 +225,20 @@ theorem sum_sq_norm_run_sub_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) 
     (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) :
     ∑ z, ‖run U ψ₀ (marked z) T - run U ψ₀ (fun _ => false) T‖ ^ 2 ≤ 4 * (T : ℝ) ^ 2 := by
   set φ := run U ψ₀ (fun _ => false)
-  calc
-    ∑ z, ‖run U ψ₀ (marked z) T - φ T‖ ^ 2 ≤
-        ∑ z, (2 * ∑ s ∈ range T, ‖ctrlProj z (φ s)‖) ^ 2 :=
-      sum_le_sum fun z _ => pow_le_pow_left₀ (norm_nonneg _) (norm_run_sub_le U ψ₀ z T) 2
-    _ ≤ ∑ z, 4 * (T * ∑ s ∈ range T, ‖ctrlProj z (φ s)‖ ^ 2) := by
-      refine sum_le_sum fun z _ => ?_
-      rw [mul_pow]
-      norm_num
-      simpa using sq_sum_le_card_mul_sum_sq (s := range T) (f := fun s => ‖ctrlProj z (φ s)‖)
-    _ = 4 * (T * ∑ s ∈ range T, ∑ z, ‖ctrlProj z (φ s)‖ ^ 2) := by
-      rw [← mul_sum, ← mul_sum, sum_comm]
-    _ ≤ 4 * (T * ∑ s ∈ range T, ∑ z, regProb (φ s) z) := by
-      gcongr with s _ z
-      exact norm_sq_ctrlProj_le z (φ s)
-    _ = 4 * (T : ℝ) ^ 2 := by
-      simp only [sum_regProb, φ, norm_run, hψ₀, one_pow, sum_const, card_range,
-        nsmul_eq_mul, mul_one]
-      ring
+  have hcs (z : Fin N) : ‖run U ψ₀ (marked z) T - φ T‖ ^ 2 ≤
+      4 * (T * ∑ s ∈ range T, ‖ctrlProj z (φ s)‖ ^ 2) := by
+    have h1 := pow_le_pow_left₀ (norm_nonneg _) (norm_run_sub_le U ψ₀ z T) 2
+    have h2 := sq_sum_le_card_mul_sum_sq (s := range T) (f := fun s => ‖ctrlProj z (φ s)‖)
+    simp only [card_range] at h2
+    nlinarith
+  have hsum1 : ∑ z, ‖run U ψ₀ (marked z) T - φ T‖ ^ 2 ≤
+      4 * (T * ∑ z, ∑ s ∈ range T, ‖ctrlProj z (φ s)‖ ^ 2) := by sum_bound [hcs]
+  rw [sum_comm] at hsum1
+  have hstep (s : ℕ) : ∑ z, ‖ctrlProj z (φ s)‖ ^ 2 ≤ 1 := by
+    have hreg : ∑ z, regProb (φ s) z = 1 := by simp only [sum_regProb, φ, norm_run, hψ₀, one_pow]
+    sum_bound [fun z => norm_sq_ctrlProj_le z (φ s), hreg]
+  have hsum2 : ∑ s ∈ range T, ∑ z, ‖ctrlProj z (φ s)‖ ^ 2 ≤ T := by sum_bound [hstep]
+  nlinarith
 
 omit [DecidableEq (Fin N)] in
 /-- Two unit states assign probabilities to a query index that differ by at most twice their
@@ -275,11 +272,8 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
   have hB : B.card ≤ 2 := by
     by_contra h
     have hsum : ∑ z ∈ B, regProb φ z ≤ 1 := by
-      calc
-        ∑ z ∈ B, regProb φ z ≤ ∑ z, regProb φ z :=
-          sum_le_sum_of_subset_of_nonneg (subset_univ _) fun z _ _ =>
-            sum_nonneg fun _ _ => by positivity
-        _ = 1 := by rw [sum_regProb, hφ, one_pow]
+      sum_bound [subset_univ B, fun z => (norm_sq_proj z φ ▸ sq_nonneg _ : 0 ≤ regProb φ z),
+        show ∑ z, regProb φ z = 1 by rw [sum_regProb, hφ, one_pow]]
     have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z :=
       card_mul_lt_sum (card_pos.mp (by omega)) fun z hz => (mem_filter.mp hz).2
     cast_linarith [Nat.lt_of_not_le h]
@@ -292,13 +286,9 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
   have hsum := sum_sq_norm_run_sub_le U hψ₀ T
   have hcompl : ((univ \ B).card : ℝ) * (1 / 36) ≤
       ∑ z, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 := by
-    calc
-      ((univ \ B).card : ℝ) * (1 / 36) = ∑ _z ∈ univ \ B, (1 / 36 : ℝ) := by
-        rw [sum_const, nsmul_eq_mul]
-      _ ≤ ∑ z ∈ univ \ B, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 :=
-        sum_le_sum fun z hz => hfar z (mem_sdiff.mp hz).2
-      _ ≤ ∑ z, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 :=
-        sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
+    refine le_trans ?_ (sum_le_sum_of_subset_of_nonneg (s := univ \ B) (subset_univ _)
+      fun _ _ _ => sq_nonneg _)
+    sum_bound [fun (z : Fin N) (hz : z ∈ univ \ B) => hfar z (mem_sdiff.mp hz).2]
   rw [card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin,
     Nat.cast_sub ((card_le_univ B).trans_eq (Fintype.card_fin N))] at hcompl
   cast_linarith

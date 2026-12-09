@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Order.Interval.Finset.Nat
@@ -460,15 +461,14 @@ theorem exists_halfspaceCombBias {ι : Type*} [Fintype ι] (t K : ℕ) {b : ℝ}
         mul_le_mul_of_nonneg_left hk₂' (by positivity : (0 : ℝ) ≤ b ^ 2 * k₁),
         mul_le_mul_of_nonneg_left hk₁' (by positivity : (0 : ℝ) ≤ b ^ 2 * k₂),
         mul_le_mul_of_nonneg_left (mul_le_mul hk₁' hk₂' hK0 (Nat.cast_nonneg k₁)) (sq_nonneg b)]
+    have hsum : ∑ w : Witness k₁ k₂, (#(E k₁ k₂ w) : ℝ) ≤
+        (2 ^ (2 ^ t + n) * 2 ^ ((t + 1) * (n + 1) * (k₁ + k₂))) *
+          (2 * 2 ^ N * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by
+      sum_bound [hE k₁ k₂, hWcard]
     calc ∑ w : Witness k₁ k₂, (#(E k₁ k₂ w) : ℝ)
-        ≤ (Fintype.card (Witness k₁ k₂) : ℝ) *
-            (2 * 2 ^ N * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by
-          simpa only [Finset.card_univ, nsmul_eq_mul] using
-            Finset.univ.sum_le_card_nsmul _ _ fun w _ => hE k₁ k₂ w
-      _ ≤ (2 ^ (2 ^ t + n) * 2 ^ ((t + 1) * (n + 1) * (k₁ + k₂))) *
-            (2 * 2 ^ N * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by gcongr
-      _ = 2 ^ (2 ^ t + n + 1) * 2 ^ N *
+        ≤ 2 ^ (2 ^ t + n + 1) * 2 ^ N *
             ((2 : ℝ) ^ ((t + 1) * (n + 1) * (k₁ + k₂)) * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by
+          refine hsum.trans_eq ?_
           rw [pow_succ]
           ring
       _ ≤ 2 ^ (2 ^ t + n + 1) * 2 ^ N * exp (-(2 * K)) := by gcongr
@@ -485,15 +485,10 @@ theorem exists_halfspaceCombBias {ι : Type*} [Fintype ι] (t K : ℕ) {b : ℝ}
                 Finset.card_biUnion_le))))) ?_
           push_cast
           rfl
-      _ ≤ ∑ _k₁ ∈ Finset.Icc K N, ∑ _k₂ ∈ Finset.Icc K N,
-            2 ^ (2 ^ t + n + 1) * 2 ^ N * exp (-(2 * K)) :=
-          Finset.sum_le_sum fun k₁ hk₁ => Finset.sum_le_sum fun k₂ hk₂ =>
-            hterm k₁ k₂ (Finset.mem_Icc.mp hk₁).1 (Finset.mem_Icc.mp hk₂).1
-              (Finset.mem_Icc.mp hk₁).2 (Finset.mem_Icc.mp hk₂).2
       _ ≤ N * N * (2 ^ (2 ^ t + n + 1) * 2 ^ N * exp (-(2 * K))) := by
-          simp only [Finset.sum_const, nsmul_eq_mul, ← mul_assoc]
-          have : (#(Finset.Icc K N) : ℝ) ≤ N := by exact_mod_cast hIcc
-          gcongr
+          have hIcc' : (#(Finset.Icc K N) : ℝ) ≤ N := by exact_mod_cast hIcc
+          sum_bound [fun k₁ hk₁ k₂ hk₂ => hterm k₁ k₂ (Finset.mem_Icc.mp hk₁).1
+            (Finset.mem_Icc.mp hk₂).1 (Finset.mem_Icc.mp hk₁).2 (Finset.mem_Icc.mp hk₂).2, hIcc']
       _ = (2 : ℝ) ^ (2 ^ t + 3 * n + 1) * exp (-(2 * K)) * 2 ^ N := by
           rw [hN]; push_cast; ring
       _ < 2 ^ N := by

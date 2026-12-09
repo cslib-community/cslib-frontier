@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Congestion.Weighted
 public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
@@ -125,8 +126,7 @@ theorem HasPolynomialLatencies.monotoneOn_latency {W : WeightedCongestionGame ι
     (h : W.HasPolynomialLatencies d) (e : E) : MonotoneOn (W.latency e) (Set.Ici 0) := by
   obtain ⟨c, hc, hl⟩ := h
   intro x hx y _ hxy
-  rw [hl, hl]
-  exact sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hx hxy j) (hc e j)
+  sum_bound [hl, fun j => pow_le_pow_left₀ hx hxy j]
 
 /-- Nonnegative weights and nonnegative polynomial latencies give nonnegative social cost. -/
 theorem HasPolynomialLatencies.socialCost_nonneg [Fintype ι] [DecidableEq E] [Finite E]
@@ -134,11 +134,8 @@ theorem HasPolynomialLatencies.socialCost_nonneg [Fintype ι] [DecidableEq E] [F
     (hw : ∀ i, 0 ≤ W.weight i) (s : ∀ i, S i) : 0 ≤ W.toCostGame.socialCost s := by
   let := Fintype.ofFinite E
   obtain ⟨c, hc, hl⟩ := h
-  rw [W.socialCost_toCostGame]
-  exact sum_nonneg fun e _ => by
-    have hload := W.load_nonneg hw s e
-    rw [hl]
-    exact mul_nonneg hload (sum_nonneg fun j _ => mul_nonneg (hc e j) (pow_nonneg hload j))
+  have hload := W.load_nonneg hw s
+  sum_bound [W.socialCost_toCostGame, hl, fun e j => pow_nonneg (hload e) j]
 
 end PolynomialLatencies
 
@@ -169,16 +166,12 @@ private theorem isSmooth_of_real_latency_bound {lam μ : ℝ}
       (W.load_update_le (hw i) (s' i) e).trans (by linarith)
     exact hmono e hload_upd_nn (add_nonneg (W.load_nonneg hw s e) (W.load_nonneg hw s' e)) hle
   calc ∑ i, W.toCostGame.cost i (Function.update s i (s' i))
-      ≤ ∑ i, W.weight i * ∑ e ∈ W.resources i (s' i), W.latency e (W.load s e + W.load s' e) :=
-        sum_le_sum fun i _ => hstep1 i
+      ≤ ∑ i, W.weight i * ∑ e ∈ W.resources i (s' i), W.latency e (W.load s e + W.load s' e) := by
+        sum_bound
     _ = ∑ e, W.load s' e * W.latency e (W.load s e + W.load s' e) :=
         W.sum_weight_mul_sum_resources s' fun e => W.latency e (W.load s e + W.load s' e)
-    _ ≤ ∑ e, (lam * (W.load s' e * W.latency e (W.load s' e)) +
-          μ * (W.load s e * W.latency e (W.load s e))) :=
-        sum_le_sum fun e _ => he e (W.load s' e) (W.load s e)
-          (W.load_nonneg hw s' e) (W.load_nonneg hw s e)
-    _ = lam * W.toCostGame.socialCost s' + μ * W.toCostGame.socialCost s := by
-        rw [W.socialCost_toCostGame, W.socialCost_toCostGame, sum_add_distrib, mul_sum, mul_sum]
+    _ ≤ lam * W.toCostGame.socialCost s' + μ * W.toCostGame.socialCost s := by
+        sum_bound [W.socialCost_toCostGame, W.load_nonneg hw s', W.load_nonneg hw s]
 
 private theorem isSmooth_of_monomial_bound {d : ℕ} {lam μ : ℝ}
     (hw : ∀ i, 0 ≤ W.weight i) (h : W.HasPolynomialLatencies d)
@@ -328,9 +321,7 @@ theorem hasBoundedUnilateralExternality_of_hasPolynomialLatencies {d : ℕ}
     have hload_eq : W.load s' e = W.load s e := by
       simp only [s', hupd, ha_mem, hs_mem, ↓reduceIte]; ring
     simp only [ha_mem, hs_mem, ↓reduceIte, hload_eq, sub_self]
-    have hlat_nn : 0 ≤ W.latency e (W.load s e) := by
-      rw [hl]
-      exact sum_nonneg fun j _ => mul_nonneg (hc e j) (pow_nonneg hls j)
+    have hlat_nn : 0 ≤ W.latency e (W.load s e) := by sum_bound [hl]
     nlinarith [mul_nonneg hwi hlat_nn, Nat.cast_nonneg (α := ℝ) d]
   · -- Newly entered resource `e ∈ a \ s i`: load rises from `load s e` to `load s e + weight i`.
     have hload_eq : W.load s' e = W.load s e + W.weight i := by

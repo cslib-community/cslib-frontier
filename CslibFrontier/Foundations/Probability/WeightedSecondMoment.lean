@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Probability.Moments.Covariance
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -99,11 +100,8 @@ theorem variance_pi_sum_bounded_le (F : Finset κ) {X : κ → (Π i, Ω i) → 
     _ = ∑ k ∈ F, (#{l ∈ F | G k l} : ℝ) * W ^ 2 := by
         refine sum_congr rfl fun k _ => ?_
         rw [sum_ite_const_zero, nsmul_eq_mul]
-    _ ≤ ∑ _k ∈ F, (D : ℝ) * W ^ 2 :=
-        sum_le_sum fun k hk => mul_le_mul_of_nonneg_right (by exact_mod_cast hD k hk) (sq_nonneg W)
-    _ = #F * W ^ 2 * D := by
-        rw [sum_const, nsmul_eq_mul]
-        ring
+    _ ≤ #F * W ^ 2 * D := by
+        sum_bound [fun k (hk : k ∈ F) => (Nat.cast_le (α := ℝ).mpr (hD k hk))]
 
 /-- **Chebyshev concentration for bounded nonnegative local random variables.** -/
 theorem measureReal_pi_le_abs_sum_bounded_sub_le (F : Finset κ) {X : κ → (Π i, Ω i) → ℝ}

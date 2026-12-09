@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # True mass of omitted fine bins
@@ -66,21 +67,17 @@ theorem rowNormPow_fine_omission_le {Γ Υ V : Type*}
     rw [dens_source_terminal]
     exact mul_le_mul (hX x) (hY y) (by positivity) (by positivity)
   rw [rowNormPow_const_eq_dens_sum]
-  calc
-    _ ≤ (N * u)⁻¹ * ∑ x, ∑ y, (Cu * u * (Ca * a)) *
-        ((Cb * b) ^ 3 * H x y / a ^ 4) := by
-      apply mul_le_mul_of_nonneg_left _ (by positivity)
-      exact sum_le_sum fun x _ => sum_le_sum fun y _ =>
-        mul_le_mul (hdens x y) (hpoint x y) (by positivity) (by positivity)
-    _ = (N * u)⁻¹ * (Cu * u * (Ca * a) * (Cb * b) ^ 3 / a ^ 4) *
-        ∑ x, ∑ y, H x y := by simp only [← mul_sum, ← sum_div]; ring
-    _ ≤ (N * u)⁻¹ * (Cu * u * (Ca * a) * (Cb * b) ^ 3 / a ^ 4) *
-        ((Fintype.card V : ℝ) * R) := by
-      apply mul_le_mul_of_nonneg_left _ (by positivity)
-      simpa using sum_le_sum (fun x (_ : x ∈ (univ : Finset V)) => hrow x)
-    _ ≤ (N * u)⁻¹ * (Cu * u * (Ca * a) * (Cb * b) ^ 3 / a ^ 4) * (N * R) :=
-      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hcard hR) (by positivity)
-    _ = _ := by field_simp
+  have hprod (x y : V) :
+      (dens {σ : Γ × Υ | X σ.1 x ∧ Y σ.2 y} : ℝ) * |H x y / a| ^ 4 ≤
+        (Cu * u * (Ca * a) * (Cb * b) ^ 3 / a ^ 4) * H x y := by
+    have := mul_le_mul (hdens x y) (hpoint x y) (by positivity) (by positivity)
+    linarith [show (Cu * u * (Ca * a)) * ((Cb * b) ^ 3 * H x y / a ^ 4) =
+      (Cu * u * (Ca * a) * (Cb * b) ^ 3 / a ^ 4) * H x y by ring]
+  have hsum : ∑ x : V, ∑ y : V, (dens {σ : Γ × Υ | X σ.1 x ∧ Y σ.2 y} : ℝ) * |H x y / a| ^ 4 ≤
+      (Cu * u * (Ca * a) * (Cb * b) ^ 3 / a ^ 4) * (N * R) := by
+    sum_bound [hprod, hrow, hcard]
+  have h1 := mul_le_mul_of_nonneg_left hsum (by positivity : 0 ≤ (N * u)⁻¹)
+  exact h1.trans_eq (by field_simp)
 
 end Cslib
 
@@ -173,9 +170,6 @@ theorem sum_fine_omission_norm_le {Γ Υ V : Type*}
         (pow_nonneg (div_nonneg (hb h hh).le ha.le) 3))
     exact (Real.rpow_le_rpow (by positivity) hpower (by positivity)).trans_eq
       (Real.pow_rpow_inv_natCast (mul_nonneg hK (binNormCost_pos 4 _).le) (by decide : 4 ≠ 0))
-  calc
-    _ ≤ ∑ h ∈ S, K * binNormCost 4 (h : ℝ) := sum_le_sum hpoint
-    _ = K * ∑ h ∈ S, binNormCost 4 (h : ℝ) := (mul_sum _ _ _).symm
-    _ ≤ _ := mul_le_mul_of_nonneg_left (sum_omitted_fine_cost_le M c hc S hfine homit) hK
+  sum_bound [hpoint, sum_omitted_fine_cost_le M c hc S hfine homit]
 
 end Cslib.LogSpaceEstimation

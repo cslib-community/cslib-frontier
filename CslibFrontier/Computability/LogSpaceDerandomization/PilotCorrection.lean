@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # The pilot correction with step-dependent multipliers
@@ -98,12 +99,9 @@ theorem sum_input_le (hC1 : C *ᵥ 1 ≤ 1) :
     ∀ i x, ∑ y, (C + F i * C) x y ≤ i + 1 ∧ ∑ y, F i x y ≤ i := by
   have hrow : ∀ z, ∑ y, C z y ≤ 1 := fun z => by simpa [mulVec, dotProduct] using hC1 z
   have hinput : ∀ i x, ∑ y, F i x y ≤ i → ∑ y, (C + F i * C) x y ≤ i + 1 := fun i x hi => by
-    calc ∑ y, (C + F i * C) x y = ∑ y, C x y + ∑ z, F i x z * ∑ y, C z y := by
-          simp only [Matrix.add_apply, Matrix.mul_apply, sum_add_distrib, mul_sum]
-          rw [sum_comm]
-      _ ≤ 1 + ∑ z, F i x z * 1 := add_le_add (hrow x) (sum_le_sum fun z _ =>
-          mul_le_mul_of_nonneg_left (hrow z) (hF.nonneg i x z))
-      _ ≤ i + 1 := by simp only [mul_one]; linarith
+    simp only [Matrix.add_apply, Matrix.mul_apply, sum_add_distrib]
+    have h2 : ∑ y, ∑ z, F i x z * C z y ≤ i := by sum_bound [hF.nonneg i x]
+    linarith [hrow x]
   intro i
   induction i with
   | zero =>
@@ -124,10 +122,9 @@ theorem sum_le (hC1 : C *ᵥ 1 ≤ 1) (i : ℕ) (x : V) : ∑ y, F i x y ≤ i :
 theorem input_le_mul (hCf : ∀ x y, C x y ≤ f) (hf : 0 ≤ f) (hC1 : C *ᵥ 1 ≤ 1) (i : ℕ)
     (x y : V) : (C + F i * C) x y ≤ (i + 1) * f := by
   have hsum := hF.sum_le hC1 i x
-  calc (C + F i * C) x y = C x y + ∑ z, F i x z * C z y := rfl
-    _ ≤ f + ∑ z, F i x z * f := add_le_add (hCf x y)
-        (sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hCf z y) (hF.nonneg i x z))
-    _ ≤ (i + 1) * f := by rw [← sum_mul]; nlinarith
+  have h2 : ∑ z, F i x z * C z y ≤ i * f := by sum_bound [hF.nonneg i x]
+  change C x y + ∑ z, F i x z * C z y ≤ (i + 1) * f
+  linarith [hCf x y]
 
 /-- **Entries of the corrections**: the `i`-th correction has entries at most `i f`
 [OpenAI2026LogSpace, Lemma 4.2]. -/

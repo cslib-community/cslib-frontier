@@ -199,7 +199,7 @@ theorem card_quotHash_eq_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 2 ^ 
   have hsum_good : (∑ α ∈ Finset.univ.filter (fun α => ¬eqTop α),
       #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} * 2 ^ b) ≤
       Fintype.card Top * Fintype.card Bot := by
-    sum_bound [Finset.card_le_univ, fun α hα => hgood α (Finset.mem_filter.mp hα).2]
+    sum_bound [Finset.card_le_univ, hgood]
   linarith [Fintype.card_prod Top Bot]
 
 /-- Counting false-positive bound over `FilterSeed w₀ n`: for any `S : Finset (Fin U)` with

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -188,9 +188,7 @@ private theorem sum_clinchAmt_le {d : ι → ℝ} (hd : ∀ k, 0 ≤ d k) {S : �
   classical
   set D := ∑ j, d j
   by_cases hDS : D ≤ S
-  · calc ∑ k, clinchAmt d S k
-        ≤ ∑ k, d k := Finset.sum_le_sum fun k _ => clinchAmt_le_demand d S k
-      _ ≤ S := hDS
+  · sum_bound [clinchAmt_le_demand d S, hDS]
   · set A : Finset ι := Finset.univ.filter fun k => 0 < S - (D - d k)
     rw [← Finset.sum_subset (Finset.subset_univ A) fun k _ hk => by
       rw [clinchAmt, max_eq_left (by simpa [A] using hk), min_eq_right (hd k)]]
@@ -200,13 +198,10 @@ private theorem sum_clinchAmt_le {d : ι → ℝ} (hd : ∀ k, 0 ≤ d k) {S : �
       have hterm (k : ι) (hk : k ∈ A) : clinchAmt d S k ≤ d k - (D - S) := by
         dsimp only [clinchAmt]
         linarith [(min_le_right (d k) _).trans_eq (max_eq_right (Finset.mem_filter.mp hk).2.le)]
-      have hsub_sum : ∑ k ∈ A, d k ≤ D :=
-        Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun k _ _ => hd k
-      calc ∑ k ∈ A, clinchAmt d S k
-          ≤ ∑ k ∈ A, (d k - (D - S)) := Finset.sum_le_sum hterm
-        _ = (∑ k ∈ A, d k) - (A.card : ℝ) * (D - S) := by
-            rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-        _ ≤ S := by nlinarith
+      have hsub_sum : ∑ k ∈ A, d k ≤ D := by sum_bound [Finset.subset_univ A, hd]
+      have h1 : ∑ k ∈ A, clinchAmt d S k ≤ ∑ k ∈ A, (d k - (D - S)) := by sum_bound [hterm]
+      rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul] at h1
+      nlinarith
 
 omit [Fintype ι] in
 private theorem clinchDemands_nonneg (rule : DemandRule ι) (B v : ι → ℝ) {p : ℝ} (hp : 0 < p)

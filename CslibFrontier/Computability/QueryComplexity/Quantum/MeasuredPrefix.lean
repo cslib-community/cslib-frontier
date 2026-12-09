@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQueryUpda
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Quantum query prefixes with measured classical oracle services
@@ -200,13 +201,11 @@ private theorem sum_sq_service_change {R E : Type} [Fintype R] [DecidableEq R]
       · rw [Fintype.sum_eq_add _ _ hab fun r ⟨ha, hb⟩ => by simp [ha.symm, hb.symm]]
         simp [hab, hab.symm, two_mul]
     · simp [hi, stab i hi]
-  calc
-    _ ≤ ∑ i, if i ∈ reads then 2 * ‖u‖ ^ 2 else 0 := sum_le_sum fun i _ => row i
-    _ = reads.card * (2 * ‖u‖ ^ 2) := by simp
-    _ ≤ K * (2 * ‖u‖ ^ 2) := by
-      gcongr
-      exact_mod_cast (List.toFinset_card_le _).trans (budget.length_queriesWith_le H)
-    _ = _ := by ring
+  have hcard : (reads.card : ℝ) ≤ K := by
+    exact_mod_cast (List.toFinset_card_le _).trans (budget.length_queriesWith_le H)
+  have hsum : ∑ i : ι, (if i ∈ reads then 2 * ‖u‖ ^ 2 else 0) = reads.card * (2 * ‖u‖ ^ 2) := by
+    simp
+  sum_bound [row, hsum, hcard]
 
 /-- Sum, over changed table addresses and all outward histories, of the squared difference
 between the two retained states. The estimate includes all earlier adaptive classical services
@@ -226,19 +225,21 @@ theorem sum_sq_state_update_sub_le {B} [Fintype B] (p : MeasuredPrefix ι D V W 
     · intro G x y
       exact sum_congr rfl fun b _ => by cases hv : enabled b <;> simp [move, hv, ← map_sub]
     · rw [sum_comm]
-      calc
-        _ ≤ ∑ b, 4 * ‖p.state step ψ H b‖ ^ 2 := by
-          refine sum_le_sum fun b _ => ?_
-          cases hv : enabled b with
-          | false => simp [move, hv]
-          | true =>
-            simp only [move, hv, ↓reduceIte, ← map_sub (gate b), LinearIsometry.norm_map]
-            calc
-              _ ≤ ∑ i, (2 * ‖querySlice i (p.state step ψ H b)‖) ^ 2 := by
-                exact sum_le_sum fun i _ => pow_le_pow_left₀ (norm_nonneg _)
-                  (norm_valueOracle_update_sub_le ..) 2
-              _ = _ := by norm_num [mul_pow, ← mul_sum, sum_sq_norm_querySlice]
-        _ = _ := by rw [← mul_sum, sum_sq_state, hψ]; norm_num
+      have hbranch (b : B) :
+          ∑ i, ‖move (Function.update H i v) (p.state step ψ H) b -
+            move H (p.state step ψ H) b‖ ^ 2 ≤ 4 * ‖p.state step ψ H b‖ ^ 2 := by
+        cases hv : enabled b with
+        | false => simp [move, hv]
+        | true =>
+          simp only [move, hv, ↓reduceIte, ← map_sub (gate b), LinearIsometry.norm_map]
+          have hq := sum_sq_norm_querySlice (p.state step ψ H b)
+          have hpt (i : ι) : ‖valueOracle step (Function.update H i v) (p.state step ψ H b) -
+              valueOracle step H (p.state step ψ H b)‖ ^ 2 ≤
+              4 * ‖querySlice i (p.state step ψ H b)‖ ^ 2 :=
+            (pow_le_pow_left₀ (norm_nonneg _) (norm_valueOracle_update_sub_le ..) 2).trans_eq
+              (by ring)
+          sum_bound [hpt, hq]
+      sum_bound [hbranch, p.sum_sq_state step ψ H, hψ]
   | @measure B M _ _ _ p read ih =>
     simpa only [state, updateCost, Fintype.sum_prod_type, ← map_sub,
       sum_sq_norm_projOutcomes_fibers] using ih
@@ -249,11 +250,9 @@ theorem sum_sq_state_update_sub_le {B} [Fintype B] (p : MeasuredPrefix ι D V W 
       (Real.sqrt_nonneg (2 * (K : ℝ))) ih
     · exact fun G x y => by simp only [move, Fintype.sum_prod_type, sum_sq_record]
     · simp only [move, Fintype.sum_prod_type]
-      rw [sum_comm]
-      calc
-        _ ≤ ∑ b, (2 * K : ℝ) * ‖p.state step ψ H b‖ ^ 2 := sum_le_sum fun b _ =>
-          sum_sq_service_change H v (run b) (budget b) _
-        _ = _ := by rw [← mul_sum, sum_sq_state, Real.sq_sqrt (by positivity), hψ, one_pow, mul_one]
+      rw [sum_comm, Real.sq_sqrt (by positivity)]
+      sum_bound [fun b => sum_sq_service_change H v (run b) (budget b) (p.state step ψ H b),
+        p.sum_sq_state step ψ H, hψ]
 
 /-- Acceptance when a bounded classical service returns a reply and the adversary resumes its
 measured quantum computation on the same table, starting in the supplied residual state. -/
@@ -298,17 +297,16 @@ private theorem mean_change_unit {R O : Type} [Fintype O] (run : OracleComp (fun
     simpa only [U, outcomeIsometry, EuclideanSpace.norm_sq_eq, PiLp.sub_apply,
       Fintype.sum_prod_type, LinearIsometry.coe_mk, LinearMap.coe_mk, AddHom.coe_mk] using
       (next r).sum_sq_state_update_sub_le step u hu H v
+  have hreads : ∑ i : ι, (if i ∈ reads then (1 : ℝ) else 0) ≤ K := by
+    simpa using (Nat.cast_le (α := ℝ)).mpr
+      ((List.toFinset_card_le _).trans (bound.length_queriesWith_le H))
   have squares : ∑ i, gap i ^ 2 ≤ K + (next r).updateCost ^ 2 := by
-    refine (sum_le_sum fun i _ => each i).trans ?_
-    simpa [sum_add_distrib] using add_le_add
-      (Nat.cast_le.mpr ((List.toFinset_card_le _).trans (bound.length_queriesWith_le H))) all
+    sum_bound [each, hreads, all]
   have jensen := Probability.PMF.sq_tsum_le_tsum_sq μ (g := gap) (fun _ => abs_nonneg _) one
   rw [tsum_fintype, tsum_fintype] at jensen
-  refine Real.le_sqrt_of_sq_le (jensen.trans ((sum_le_sum fun i _ =>
-    mul_le_mul_of_nonneg_right (hp i) (sq_nonneg _)).trans ?_))
-  rw [← mul_sum]
-  exact mul_le_mul_of_nonneg_left squares
-    (ENNReal.toReal_nonneg.trans (hp μ.support_nonempty.choose))
+  have hδ : 0 ≤ δ := ENNReal.toReal_nonneg.trans (hp μ.support_nonempty.choose)
+  refine Real.le_sqrt_of_sq_le (jensen.trans ?_)
+  sum_bound [hp, squares, hδ]
 
 /-- Expected change caused by one hidden table update before a bounded classical
 service and an arbitrary adaptive quantum continuation. Only the actual classical accesses at H

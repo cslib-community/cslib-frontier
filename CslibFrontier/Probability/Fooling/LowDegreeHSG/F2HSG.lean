@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Powerset
@@ -732,19 +733,18 @@ theorem prob_pos_iterState_le {S Ω : Type*} [Fintype Ω] [Nonempty Ω]
         refine sum_congr rfl fun a _ => sum_congr rfl fun τ _ => ?_
         simp only [e, Fin.consEquiv_apply, iterState, Fin.cons_zero, Fin.tail_cons]
       rw [hreidx, pow_succ, ← div_div, sum_div]
-      calc (∑ a : Ω,
-            (∑ τ : Fin k → Ω,
-              if 0 < deg (iterState step (step s₀ a) τ)
-                then C ^ deg (iterState step (step s₀ a) τ) else 0) / (Fintype.card Ω : ℝ) ^ k) /
-              (Fintype.card Ω : ℝ)
-          ≤ β ^ k * ((∑ a : Ω, if 0 < deg (step s₀ a) then C ^ deg (step s₀ a) else 0) /
-              (Fintype.card Ω : ℝ)) := by
-            rw [← mul_div_assoc, mul_sum]
-            exact div_le_div_of_nonneg_right (sum_le_sum fun a _ => ih (step s₀ a)) hΩ_pos.le
-        _ ≤ β ^ k * (β * (if 0 < deg s₀ then C ^ deg s₀ else 0)) :=
-            mul_le_mul_of_nonneg_left
-              (one_step_potential_le deg step hC hmono hdrop s₀) (pow_nonneg hβ0 k)
-        _ = β ^ (k + 1) * (if 0 < deg s₀ then C ^ deg s₀ else 0) := by rw [pow_succ]; ring
+      have h1 : (∑ a : Ω,
+          (∑ τ : Fin k → Ω,
+            if 0 < deg (iterState step (step s₀ a) τ)
+              then C ^ deg (iterState step (step s₀ a) τ) else 0) / (Fintype.card Ω : ℝ) ^ k) ≤
+          β ^ k * (∑ a : Ω, if 0 < deg (step s₀ a) then C ^ deg (step s₀ a) else 0) := by
+        sum_bound [fun a => ih (step s₀ a)]
+      have h2 := one_step_potential_le deg step hC hmono hdrop s₀
+      have h3 := div_le_div_of_nonneg_right h1 hΩ_pos.le
+      rw [mul_div_assoc] at h3
+      have hβk := pow_nonneg hβ0 k
+      rw [pow_succ']
+      nlinarith [mul_le_mul_of_nonneg_left h2 hβk]
   intro k s₀
   have h1 : (#{ω : Fin k → Ω | 0 < deg (iterState step s₀ ω)} : ℝ) ≤
       ∑ ω : Fin k → Ω,
@@ -976,13 +976,9 @@ theorem linearCombGen_density_ge {σ : Type*} [Fintype σ] [Nonempty σ] {n d k 
       rw [← sum_boole, Fintype.sum_prod_type]
       exact sum_congr rfl fun s _ => sum_boole _ _
     rw [hsum_eq]
-    calc (goodS.card : ℝ) * ((2 : ℝ) ^ k * (1 / 2 : ℝ) ^ d)
-        = ∑ _s ∈ goodS, ((2 : ℝ) ^ k * (1 / 2 : ℝ) ^ d) := by rw [sum_const, nsmul_eq_mul]
-      _ ≤ ∑ s ∈ goodS, (#{y : BitString k | P (linearCombGen g (s, y)) = 1} : ℝ) :=
-          sum_le_sum fun s hs => linearCombGen_good_fiber_ge g hP hP0 s
-            (by simpa only [hiter_eq] using (mem_filter.1 hs).2)
-      _ ≤ ∑ s : Fin k → σ, (#{y : BitString k | P (linearCombGen g (s, y)) = 1} : ℝ) :=
-          sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _
+    refine le_trans ?_ (sum_le_univ_sum_of_nonneg (s := goodS) fun _ => Nat.cast_nonneg _)
+    sum_bound [fun (s : Fin k → σ) (hs : s ∈ goodS) => linearCombGen_good_fiber_ge g hP hP0 s
+      (by simpa only [hiter_eq] using (mem_filter.1 hs).2)]
   rw [le_div_iff₀ (by positivity)]
   calc (1 - (1 - ((1 - ε) / 2) * (1 - 1 / C)) ^ k * C ^ d) * (1 / 2 : ℝ) ^ d *
         ((Fintype.card σ : ℝ) ^ k * 2 ^ k)

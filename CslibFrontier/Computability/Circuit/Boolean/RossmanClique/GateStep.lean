@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.CleanDiff
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -185,28 +186,18 @@ theorem bernProb_cleanBatch_not_goodOn_le {U : Finset (Fin n)} {V E_X : Finset (
       ((V.card + 1 : ℝ) ^ rNeg) *
         Real.exp (-(τ * μ) / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) := by
     refine (bernProb_exists_le b.heavy (cliqueEdges U) hp0 hp1 _).trans ?_
-    calc ∑ B₀ ∈ b.heavy,
-            bernProb (cliqueEdges U) p (fun G => ∀ P ∈ b.petals, B₀ ∈ b.petalNeg P → ¬P ⊆ G)
-        ≤ ∑ _B₀ ∈ b.heavy, Real.exp (-(τ * μ) / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) :=
-            sum_le_sum fun B₀ hB₀ =>
-              bernProb_heavy_witness_bad_le hp0 hp1 hM0 hBs he hBlo (hheavy_eq ▸ hB₀)
-      _ = (b.heavy.card : ℝ) *
-            Real.exp (-(τ * μ) / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) := by
-            rw [sum_const, nsmul_eq_mul]
-      _ ≤ ((V.card + 1 : ℝ) ^ rNeg) *
-            Real.exp (-(τ * μ) / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) := by
-            refine mul_le_mul_of_nonneg_right ?_ (Real.exp_pos _).le
-            have hsub : b.heavy ⊆ V.powerset.filter (fun A => A.card ≤ rNeg) := by
-              intro B₀ hB₀
-              rw [hheavy_eq] at hB₀
-              obtain ⟨P, hP, hB₀P⟩ := mem_biUnion.mp (mem_filter.mp hB₀).1
-              have hBv := (hpet P hP).2.2.2.2.1 B₀ hB₀P
-              exact mem_filter.mpr ⟨mem_powerset.mpr hBv.2.2, hBv.2.1⟩
-            have hcard : b.heavy.card ≤ (V.card + 1) ^ rNeg :=
-              (card_le_card hsub).trans
-                ((card_filter_powerset_card_le_eq_sum_choose V rNeg).trans_le
-                  (Cslib.sum_range_choose_le_add_one_pow V.card rNeg))
-            exact_mod_cast hcard
+    have hsub : b.heavy ⊆ V.powerset.filter (fun A => A.card ≤ rNeg) := by
+      intro B₀ hB₀
+      rw [hheavy_eq] at hB₀
+      obtain ⟨P, hP, hB₀P⟩ := mem_biUnion.mp (mem_filter.mp hB₀).1
+      have hBv := (hpet P hP).2.2.2.2.1 B₀ hB₀P
+      exact mem_filter.mpr ⟨mem_powerset.mpr hBv.2.2, hBv.2.1⟩
+    have hcard : (b.heavy.card : ℝ) ≤ (V.card + 1 : ℝ) ^ rNeg := by
+      exact_mod_cast (card_le_card hsub).trans
+        ((card_filter_powerset_card_le_eq_sum_choose V rNeg).trans_le
+          (Cslib.sum_range_choose_le_add_one_pow V.card rNeg))
+    sum_bound [fun (B₀ : Finset (Edge n)) (hB₀ : B₀ ∈ b.heavy) =>
+      bernProb_heavy_witness_bad_le hp0 hp1 hM0 hBs he hBlo (hheavy_eq ▸ hB₀), hcard]
   linarith
 
 open scoped Classical in
@@ -519,34 +510,30 @@ private theorem approxAndRaw_dom_isSpread {V : Finset (Edge n)} {p γ τ : ℝ} 
         fun _ _ _ => pow_nonneg hp0 _).trans (sum_pow_sdiff_biUnion_le hp0 _ _ S)
     refine hbi.trans ?_
     set K := (2 : ℝ) ^ (2 * (2 * rOut) + 2) * (1 + M)
-    calc ∑ B ∈ andRawD0 s children,
-            ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).accept,
-              p ^ (x \ S).card
-        ≤ ∑ B ∈ andRawD0 s children, K ^ s * p ^ (B \ S).card := by
-            refine sum_le_sum fun B hB => ?_
-            have hBp := andRawD0_props hch hB
-            have hγB : (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos ≤ 1 := by
-              rw [show (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos =
-                  (2 : ℝ) ^ (B.card + s * rStep + rPos) * γ * τ⁻¹ ^ rPos by
-                simp only [γ₁, pow_add]
-                ring]
-              refine le_trans ?_ hγ_bound
-              have h2p : (2 : ℝ) ^ (B.card + s * rStep + rPos) ≤
-                  (2 : ℝ) ^ (s * r + s * rStep + rPos) :=
-                pow_le_pow_right₀ (by norm_num) (by omega)
-              gcongr
-            refine (cleanDiffAux_sum_sdiff_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
-              hth_one hth_nn hitems hBp.2 hγB S).trans ?_
-            refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hp0 _)
-            have h1 : B.card + s * (rPos + r) ≤ rOut := Nat.add_le_add_right hBp.1 _
-            refine pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right
-              (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith)) s
-      _ = K ^ s * ∑ B ∈ andRawD0 s children, p ^ (B \ S).card := by rw [← mul_sum]
-      _ ≤ K ^ s * ((2 : ℝ) ^ S.card * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)) :=
-            mul_le_mul_of_nonneg_left (sum_sdiff_all_le hp0 hD0_sp S) (by positivity)
-      _ ≤ K ^ s * ((2 : ℝ) ^ rOut * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)) :=
-            mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
-              (pow_le_pow_right₀ (by norm_num) hSlt) (by positivity)) (by positivity)
+    have hpt (B : Finset (Edge n)) (hB : B ∈ andRawD0 s children) :
+        ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).accept,
+          p ^ (x \ S).card ≤ K ^ s * p ^ (B \ S).card := by
+      have hBp := andRawD0_props hch hB
+      have hγB : (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos ≤ 1 := by
+        rw [show (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos =
+            (2 : ℝ) ^ (B.card + s * rStep + rPos) * γ * τ⁻¹ ^ rPos by
+          simp only [γ₁, pow_add]
+          ring]
+        refine le_trans ?_ hγ_bound
+        have h2p : (2 : ℝ) ^ (B.card + s * rStep + rPos) ≤
+            (2 : ℝ) ^ (s * r + s * rStep + rPos) := pow_le_pow_right₀ (by norm_num) (by omega)
+        gcongr
+      refine (cleanDiffAux_sum_sdiff_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
+        hth_one hth_nn hitems hBp.2 hγB S).trans ?_
+      refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hp0 _)
+      have h1 : B.card + s * (rPos + r) ≤ rOut := Nat.add_le_add_right hBp.1 _
+      exact pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right
+        (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith)) s
+    have h2S : (2 : ℝ) ^ S.card ≤ (2 : ℝ) ^ rOut := pow_le_pow_right₀ (by norm_num) hSlt
+    have hD0_bd : ∑ B ∈ andRawD0 s children, p ^ (B \ S).card ≤
+        (2 : ℝ) ^ rOut * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s) :=
+      (sum_sdiff_all_le hp0 hD0_sp S).trans (mul_le_mul_of_nonneg_right h2S (by positivity))
+    sum_bound [hpt, hD0_bd]
 
 /-- Raw well-formedness of `approxAndRaw`: every term has size `≤ s * r + s * ((s + 1) * r + r)`,
 with explicit polynomial-in-`M` spread bound on `dom` and spread `M` on every negative guard. -/
@@ -898,33 +885,30 @@ theorem approxAndRawOut_weights_le {V : Finset (Edge n)} {p γ τ : ℝ} {s r : 
   constructor
   · unfold approxAndRawOut cleanDiff
     refine (weightSum_biUnion_le_sum hp0 _ _).trans ?_
-    calc ∑ B ∈ andRawD0 s children,
-            ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).trunc, p ^ x.card
-        ≤ ∑ B ∈ andRawD0 s children, p ^ B.card * W ^ s := by
-            refine sum_le_sum fun B hB => ?_
-            rw [sum_congr rfl fun x hx => hfactor B hB x
-              (cleanDiffAux_trunc_subset_nodes _ _ _ _ _ _ _ _ hx), ← mul_sum]
-            refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-            refine (cleanDiffAux_trunc_weight_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
-              hth_one hth_nn hitems (hD0_props B hB).2).trans ?_
-            exact pow_le_pow_left₀ (by positivity) (hW_step B hB) s
-      _ = weightSum p (andRawD0 s children) * W ^ s := by rw [← sum_mul, weightSum]
-      _ ≤ D0W * W ^ s := mul_le_mul_of_nonneg_right hD0_w (by positivity)
+    have hpt (B : Finset (Edge n)) (hB : B ∈ andRawD0 s children) :
+        ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).trunc, p ^ x.card ≤
+          p ^ B.card * W ^ s := by
+      rw [sum_congr rfl fun x hx => hfactor B hB x
+        (cleanDiffAux_trunc_subset_nodes _ _ _ _ _ _ _ _ hx), ← mul_sum]
+      refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+      exact (cleanDiffAux_trunc_weight_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
+        hth_one hth_nn hitems (hD0_props B hB).2).trans
+        (pow_le_pow_left₀ (by positivity) (hW_step B hB) s)
+    rw [weightSum] at hD0_w
+    sum_bound [weightSum, hpt, hD0_w]
   · unfold approxAndRawOut cleanDiff
     refine (weightSum_biUnion_le_sum hp0 _ _).trans ?_
-    calc ∑ B ∈ andRawD0 s children,
-            ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).nodes, p ^ x.card
-        ≤ ∑ B ∈ andRawD0 s children, p ^ B.card * ((1 + M) * (1 + W) ^ s) := by
-            refine sum_le_sum fun B hB => ?_
-            rw [sum_congr rfl fun x hx => hfactor B hB x hx, ← mul_sum]
-            refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-            refine (cleanDiffAux_nodes_weight_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
-              hth_one hth_nn hitems (hD0_props B hB).2).trans ?_
-            exact mul_le_mul_of_nonneg_left
-              (pow_le_pow_left₀ (by positivity) (add_le_add le_rfl (hW_step B hB)) s) (by linarith)
-      _ = weightSum p (andRawD0 s children) * ((1 + M) * (1 + W) ^ s) := by
-            rw [← sum_mul, weightSum]
-      _ ≤ D0W * ((1 + M) * (1 + W) ^ s) := mul_le_mul_of_nonneg_right hD0_w (by positivity)
+    have hpt (B : Finset (Edge n)) (hB : B ∈ andRawD0 s children) :
+        ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).nodes, p ^ x.card ≤
+          p ^ B.card * ((1 + M) * (1 + W) ^ s) := by
+      rw [sum_congr rfl fun x hx => hfactor B hB x hx, ← mul_sum]
+      refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+      exact (cleanDiffAux_nodes_weight_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
+        hth_one hth_nn hitems (hD0_props B hB).2).trans
+        (mul_le_mul_of_nonneg_left
+          (pow_le_pow_left₀ (by positivity) (add_le_add le_rfl (hW_step B hB)) s) (by linarith))
+    rw [weightSum] at hD0_w
+    sum_bound [weightSum, hpt, hD0_w]
 
 /-! ### Section 3: Vertex-subsampling restriction (`restrictRawPairDNF`) -/
 
@@ -1422,16 +1406,15 @@ theorem restrictRawPairDNF_weights_le {U U' : Finset (Fin n)} {G_step : Finset (
         γ' * B := by
     intro g B hg hB
     refine (weightSum_biUnion_le_sum hp0 _ _).trans ?_
-    calc ∑ A' ∈ restrictPosDom U' G_step F, ∑ y ∈ (g A').image (A' ∪ ·), p ^ y.card
-        ≤ ∑ A' ∈ restrictPosDom U' G_step F, p ^ A'.card * B := by
-            refine sum_le_sum fun A' hA' => (sum_image_le_of_nonneg fun _ _ =>
-              pow_nonneg hp0 _).trans ?_
-            have hcongr : ∀ C ∈ g A', p ^ (A' ∪ C).card = p ^ A'.card * p ^ C.card := fun C hC => by
-              rw [card_union_of_disjoint ((hg A' hA').1 C hC).symm, pow_add]
-            rw [sum_congr rfl hcongr, ← mul_sum]
-            exact mul_le_mul_of_nonneg_left (hg A' hA').2 (pow_nonneg hp0 _)
-      _ = weightSum p (restrictPosDom U' G_step F) * B := by rw [← sum_mul, weightSum]
-      _ ≤ γ' * B := mul_le_mul_of_nonneg_right hposDom_w hB
+    have hpt (A' : Finset (Edge n)) (hA' : A' ∈ restrictPosDom U' G_step F) :
+        ∑ y ∈ (g A').image (A' ∪ ·), p ^ y.card ≤ p ^ A'.card * B := by
+      refine (sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans ?_
+      have hcongr : ∀ C ∈ g A', p ^ (A' ∪ C).card = p ^ A'.card * p ^ C.card := fun C hC => by
+        rw [card_union_of_disjoint ((hg A' hA').1 C hC).symm, pow_add]
+      rw [sum_congr rfl hcongr, ← mul_sum]
+      exact mul_le_mul_of_nonneg_left (hg A' hA').2 (pow_nonneg hp0 _)
+    rw [weightSum] at hposDom_w
+    sum_bound [weightSum, hpt, hposDom_w]
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
   · -- `restrictFiberTrunc`
     exact hfib_weight (fun A' => (posBranch s (restrictFiber U' G_step F A')).trunc) _

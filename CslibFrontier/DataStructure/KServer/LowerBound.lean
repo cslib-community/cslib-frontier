@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.KServer.Basic
 public import Mathlib.Data.Finset.Powerset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Data.Nat.Choose.Basic
@@ -362,14 +362,13 @@ private theorem moveCost_le_dist_sum {h : Nat} (t₀ s₁ : Fin h → α) {S : F
     (hs₁_inj : Function.Injective s₁) (hs₁S : ∀ j, s₁ j ∈ S) :
     moveCost M t₀ s₁ ≤ (∑ j : Fin h, M.dist (t₀ j) z) + ∑ x ∈ S, M.dist z x := by
   classical
-  calc
-    moveCost M t₀ s₁ ≤ ∑ j : Fin h, (M.dist (t₀ j) z + M.dist z (s₁ j)) :=
-      Finset.sum_le_sum fun j _ => M.dist_triangle _ _ _
-    _ = (∑ j : Fin h, M.dist (t₀ j) z) + ∑ j : Fin h, M.dist z (s₁ j) := Finset.sum_add_distrib
-    _ ≤ (∑ j : Fin h, M.dist (t₀ j) z) + ∑ x ∈ S, M.dist z x := by
-      refine Nat.add_le_add_left ?_ _
-      rw [← Finset.sum_image (f := fun x => M.dist z x) (g := s₁) fun _ _ _ _ h => hs₁_inj h]
-      exact Finset.sum_le_sum_of_subset (Finset.image_subset_iff.2 fun j _ => hs₁S j)
+  have h1 : moveCost M t₀ s₁ ≤ (∑ j : Fin h, M.dist (t₀ j) z) + ∑ j : Fin h, M.dist z (s₁ j) := by
+    unfold moveCost
+    sum_bound [fun j => M.dist_triangle (t₀ j) z (s₁ j)]
+  have h2 : ∑ j : Fin h, M.dist z (s₁ j) ≤ ∑ x ∈ S, M.dist z x := by
+    rw [← Finset.sum_image (f := fun x => M.dist z x) (g := s₁) fun _ _ _ _ h => hs₁_inj h]
+    sum_bound [(Finset.image_subset_iff.2 fun j _ => hs₁S j : Finset.univ.image s₁ ⊆ S)]
+  omega
 
 /-- Averaging over the `C(k, h - 1)` shadow schedules: from any `h`-server start `t₀`, on
 `z :: rest` with requests in `S = insert z (image s₀)`, some valid offline `h`-server schedule
@@ -407,12 +406,7 @@ theorem exists_shadowH_le {s₀ : Fin k → α} (hs₀ : Function.Injective s₀
   have havg : k.choose (h - 1) * shadowHCost M C₀ z rest ≤
       (k - 1).choose (h - 1) * pathLen M z rest := by
     rw [← sum_shadowHCost M S hS hh1 hrest hzS, ← hcard]
-    calc
-      (shadowSet S h z).card * shadowHCost M C₀ z rest
-        = ∑ _C ∈ shadowSet S h z, shadowHCost M C₀ z rest := by
-          rw [Finset.sum_const, smul_eq_mul]
-      _ ≤ ∑ C ∈ shadowSet S h z, shadowHCost M C z rest :=
-          Finset.sum_le_sum fun C hC => hC₀min C hC
+    sum_bound [hC₀min]
   exact Nat.add_le_add hinit havg
 
 end Shadow

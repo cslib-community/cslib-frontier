@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import CslibFrontier.Foundations.Geometry.CAT0.Convexity
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -127,11 +128,8 @@ theorem exists_cheapCenter [CompleteCAT0Space Y] [Fintype ι] [Fintype κ] [None
   have hbB : b ∈ closedBall p₀ ρ := by
     have h1 := hb' p₀
     have h2 : ∑ i, dist p₀ (v i) ^ 2 ≤ n * ρ ^ 2 := by
-      have := Finset.sum_le_sum fun i (_ : i ∈ univ) =>
-        pow_le_pow_left₀ dist_nonneg
-          (show dist p₀ (v i) ≤ ρ by rw [dist_comm]; exact (mem_cheapSet.1 (hvK i)).1) 2
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at this
-      exact this
+      sum_bound [hn, fun i => pow_le_pow_left₀ dist_nonneg
+        (dist_comm p₀ (v i) ▸ (mem_cheapSet.1 (hvK i)).1) 2]
     have h3 : 0 ≤ ∑ i, dist b (v i) ^ 2 := Finset.sum_nonneg fun i _ => sq_nonneg _
     have hρ : 0 ≤ ρ := dist_nonneg.trans (mem_cheapSet.1 (hvK i₀)).1
     have h4 : dist p₀ b ^ 2 ≤ ρ ^ 2 := le_of_mul_le_mul_left (by linarith) hn0
@@ -158,10 +156,7 @@ theorem exists_cheapCenter [CompleteCAT0Space Y] [Fintype ι] [Fintype κ] [None
     linarith [(mem_cheapSet.1 (hvK i)).2 r]
   have hsum : κ₀ ^ 2 * (R * n) ≤ R * ∑ i, (2 * dist o (v i) + s) ^ 2 := by
     refine (hspread o hoB).trans ?_
-    have := Finset.sum_le_sum fun r (_ : r ∈ univ) => Finset.sum_le_sum fun i (_ : i ∈ univ) =>
-      pow_le_pow_left₀ dist_nonneg (hdisp r i) 2
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at this
-    exact this
+    sum_bound [hR, fun r i => pow_le_pow_left₀ dist_nonneg (hdisp r i) 2]
   have hexp : ∑ i, (2 * dist o (v i) + s) ^ 2 = 4 * A + 4 * s * ∑ i, dist o (v i) + n * s ^ 2 := by
     have e (i : ι) : (2 * dist o (v i) + s) ^ 2 =
         4 * dist o (v i) ^ 2 + 4 * s * dist o (v i) + s ^ 2 := by ring

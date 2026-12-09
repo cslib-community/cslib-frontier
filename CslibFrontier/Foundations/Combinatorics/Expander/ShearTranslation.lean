@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Perm
 public import CslibFrontier.Foundations.Algebra.Shear
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.Fourier.ZModProd
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.ZMod.ValMinAbs
@@ -166,16 +167,12 @@ private theorem sum_norm_sq_le_sum_comp (F : α → ℂ) (g : Equiv.Perm α) (E 
     nlinarith [mul_le_mul_of_nonneg_right h (add_nonneg (norm_nonneg x) (norm_nonneg y)),
       sq_nonneg (‖x‖ + ‖y‖ - 16 * ‖y - x‖), sq_nonneg (‖x‖ - ‖y‖)]
   have hg : ∑ z, ‖F (g z)‖ ^ 2 = ∑ z, ‖F z‖ ^ 2 := Equiv.sum_comp g fun z ↦ ‖F z‖ ^ 2
-  calc ∑ z ∈ E, ‖F z‖ ^ 2
-      ≤ ∑ z ∈ E, (‖F (g z)‖ ^ 2 + 8 * ‖F (g z) - F z‖ ^ 2 +
-          (‖F z‖ ^ 2 + ‖F (g z)‖ ^ 2) / 16) := sum_le_sum fun z _ ↦ hpt _ _
-    _ = ∑ z ∈ E, ‖F (g z)‖ ^ 2 + 8 * ∑ z ∈ E, ‖F (g z) - F z‖ ^ 2 +
-          (∑ z ∈ E, ‖F z‖ ^ 2 + ∑ z ∈ E, ‖F (g z)‖ ^ 2) / 16 := by
-        rw [sum_add_distrib, sum_add_distrib, ← mul_sum, ← sum_div, sum_add_distrib]
-    _ ≤ _ := by
-        linarith [sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z) - F z‖,
-          sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F z‖,
-          sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z)‖]
+  have h1 : ∑ z ∈ E, ‖F z‖ ^ 2 ≤ ∑ z ∈ E, ‖F (g z)‖ ^ 2 + 8 * ∑ z ∈ E, ‖F (g z) - F z‖ ^ 2 +
+      (∑ z ∈ E, ‖F z‖ ^ 2 + ∑ z ∈ E, ‖F (g z)‖ ^ 2) / 16 := by
+    sum_bound [fun z => hpt (F z) (F (g z))]
+  linarith [sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z) - F z‖,
+    sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F z‖,
+    sum_le_univ_sum_of_nonneg (s := E) fun z ↦ sq_nonneg ‖F (g z)‖]
 
 omit [Fintype α] in
 /-- **Two disjoint images**: if `g₁` and `g₂` map `E` into `T` with disjoint images, the mass of

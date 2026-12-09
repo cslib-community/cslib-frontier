@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -233,13 +234,12 @@ coefficients are `-1/2`, and the test accepts with probability `3/8`. -/
 theorem oddBlrAcceptance_le_of_fourierCoeff_le {f : (ι → Bool) → Bool} {M : ℝ} (hM0 : 0 ≤ M)
     (hM : ∀ S : Finset ι, Odd #S → fourierCoeff (fun x => signVal (f x)) S ≤ M) :
     oddBlrAcceptance f ≤ 1 / 2 + 1 / 2 * M := by
-  have hsum : ∑ S with Odd #S, fourierCoeff (fun x => signVal (f x)) S ^ 3 ≤
-      M * ∑ S with Odd #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
-    rw [mul_sum]
-    exact sum_le_sum fun S hS => by
-      nlinarith [hM S (mem_filter.1 hS).2, sq_nonneg (fourierCoeff (fun x => signVal (f x)) S)]
-  rw [oddBlrAcceptance_eq_sum]
-  linarith [mul_le_of_le_one_right hM0 (sum_fourierCoeff_sq_signVal_le_one f {S | Odd #S})]
+  have hpt S (hS : S ∈ ({S | Odd #S} : Finset (Finset ι))) :
+      fourierCoeff (fun x => signVal (f x)) S ^ 3 ≤
+        M * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
+    nlinarith [hM S (mem_filter.1 hS).2, sq_nonneg (fourierCoeff (fun x => signVal (f x)) S)]
+  have hW := sum_fourierCoeff_sq_signVal_le_one f {S | Odd #S}
+  sum_bound [oddBlrAcceptance_eq_sum]
 
 /-- **Håstad's test on parities**: a parity on `S` is accepted with probability
 `1/2 + 1/2 (1 - δ) ^ |S|` if `|S|` is odd, and `1/2` if `|S|` is even. -/
@@ -285,12 +285,8 @@ theorem hastadValue_le_of_stableInfluence_le {δ ε : ℝ} (hε : 0 ≤ ε) (hε
       _ ≤ √ε * fourierCoeff g S ^ 2 := by
         gcongr
         exact (le_abs_self _).trans (Real.abs_le_sqrt hsq)
-  have hsum := sum_le_sum hterm
-  rw [← mul_sum] at hsum
-  have hW := mul_le_of_le_one_right (Real.sqrt_nonneg ε)
-    (sum_fourierCoeff_sq_le_one_of_abs_le_one hg {S | Odd #S})
-  rw [hastadValue_eq_sum]
-  linarith
+  have hW := sum_fourierCoeff_sq_le_one_of_abs_le_one hg {S | Odd #S}
+  sum_bound [hastadValue_eq_sum]
 
 /-- **Soundness of Håstad's test** [O'Donnell, Theorem 7.42 and (7.6)][ODonnell2014]: for
 `0 ≤ ε ≤ δ ≤ 1`, if every `(1 - ε)`-stable influence of `f`, read as signs, is at most `ε`, so that
@@ -318,9 +314,9 @@ theorem hastadValue_le_one {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ2 : δ ≤ 2) {g : (
     calc (1 - δ) ^ #S * fourierCoeff g S ^ 3
         = (1 - δ) ^ #S * fourierCoeff g S * fourierCoeff g S ^ 2 := by ring
       _ ≤ fourierCoeff g S ^ 2 := mul_le_of_le_one_left (sq_nonneg _) h1
-  have hsum := sum_le_sum hterm
   have hW := sum_fourierCoeff_sq_le_one_of_abs_le_one hg {S | Odd #S}
   rw [hastadValue_eq_sum]
+  have hsum : ∑ S with Odd #S, (1 - δ) ^ #S * fourierCoeff g S ^ 3 ≤ 1 := by sum_bound
   linarith
 
 /-- **Håstad's test accepts with probability at most one** for `0 ≤ δ ≤ 2`, where the noise is a

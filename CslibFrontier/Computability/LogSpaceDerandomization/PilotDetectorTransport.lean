@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowStability
 public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Transporting the actual detector payment to score row moments
@@ -101,17 +102,10 @@ theorem sourceDetector_row_moment_transport {Ω : Type*} [Fintype Ω]
       (Fintype.card V : ℝ) * (π⁻¹ * 𝔼 s, 𝔼 t,
         ∑ x ∈ ({x | X s x} : Finset V), ∑ y ∈ ({y | Y t y} : Finset V),
           |A σ s t x y - B σ s t x y| ^ 4) := by
-    calc
-      _ ≤ ∑ _a ∈ ({a | Xs σ a} : Finset V),
-          ∑ y, |sourceDetector P X Y (A σ) y - sourceDetector P X Y (B σ) y| ^ 4 :=
-        sum_le_sum fun _ _ => sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
-          fun _ _ _ => by positivity
-      _ ≤ (Fintype.card V : ℝ) *
-          (∑ y, |sourceDetector P X Y (A σ) y - sourceDetector P X Y (B σ) y| ^ 4) := by
-        simp only [sum_const, nsmul_eq_mul]
-        exact mul_le_mul_of_nonneg_right (by exact_mod_cast card_le_univ _) (by positivity)
-      _ ≤ _ := mul_le_mul_of_nonneg_left
-        (sourceDetector_sum_moment P X Y hπ hY (A σ) (B σ)) (Nat.cast_nonneg _)
+    have hcard : (#({a | Xs σ a} : Finset V) : ℝ) ≤ Fintype.card V := by
+      exact_mod_cast card_le_univ _
+    sum_bound [filter_subset (fun y => Z σ y) (univ : Finset V),
+      sourceDetector_sum_moment P X Y hπ hY (A σ) (B σ), hcard]
   unfold rowNormPow
   refine (mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => hpoint σ)
     (inv_nonneg.mpr (mul_pos hN hu).le)).trans_eq ?_

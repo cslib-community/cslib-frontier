@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # XOR-KRW Composition Cardinality, Multiplexor Sensitivity Leaf Bounds, and Parity-3 Formula Size
@@ -528,14 +529,10 @@ theorem card_sensitive_mul_formulaSize_le_minLeafCount_kwMuxCompose {m n : ℕ}
       exact Bool.noConfusion (hx.symm.trans ((Subsingleton.elim x y) ▸ hy))⟩
     refine Protocol.le_minLeafCount_iff.mpr fun p hp => Nat.cast_le.mpr ?_
     let S : Finset (Fin m) := univ.filter fun i => f (Function.update w i (!w i)) ≠ f w
-    calc #S * formulaSize g
-        = ∑ _ ∈ S, formulaSize g := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ S, matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
-          sum_le_sum fun i hi =>
-            formulaSize_le_matchingLeafCount_of_sensitive hg hp (mem_filter.mp hi).2
-      _ ≤ ∑ i : Fin m, matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
-          sum_le_sum_of_subset (subset_univ S)
-      _ = p.leafCount := sum_matchingLeafCount Prod.fst p
+    rw [← sum_matchingLeafCount Prod.fst p]
+    refine le_trans ?_ (sum_le_sum_of_subset (subset_univ S))
+    sum_bound [fun (i : Fin m) (hi : i ∈ S) =>
+      formulaSize_le_matchingLeafCount_of_sensitive hg hp (mem_filter.mp hi).2]
   · simp only [formulaSize_eq_zero_of_not_surjective hg, Nat.mul_zero, Nat.cast_zero, zero_le]
 
 end MuxSensitivityLeafBound
@@ -569,8 +566,7 @@ private theorem card_hammingEdges_parity3_subset (b : Bool)
             rw [parity, parityOn_update_not (mem_univ i)]
             cases hp : parityOn univ y <;> cases b <;> simp_all [parity])
           hinj
-  calc 3 * #S = ∑ _ ∈ S, 3 := by rw [sum_const, smul_eq_mul, mul_comm]
-    _ ≤ ∑ y ∈ S, #{a ∈ A | hammingDist y a = 1} := sum_le_sum hdeg
+  sum_bound [hdeg]
 
 /-- Every `3`-bit parity class (or its negation) has cardinality `4`. -/
 private theorem card_parity3_xor (b c : Bool) :

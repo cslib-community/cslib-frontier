@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.ShiftMixture
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
+import CslibFrontier.Tactic.SumBound
 import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
@@ -372,12 +373,9 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling (μ : Measure
       simp only [(hπ j).sum_right, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
     have hterm (t t' : T) := one_sub_exp_neg_div_le_min
       (∑ k, (M₀ j t k - M₁ j t' k) ^ 2) (8 * σsq)
-    refine le_min ((Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun t' _ =>
-      mul_le_mul_of_nonneg_left (hterm t t') ((hπ j).nonneg t t')).trans (hh j)) ?_
-    refine (Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun t' _ =>
-      mul_le_mul_of_nonneg_left ((hterm t t').trans (min_le_left _ _))
-        ((hπ j).nonneg t t')).trans ?_
-    simp only [mul_one, hπ1, le_refl]
+    have hπnn := (hπ j).nonneg
+    refine le_min (by sum_bound [hh j]) ?_
+    sum_bound [hπ1, fun t t' => (hterm t t').trans (min_le_left _ _)]
   refine (abs_measureReal_pi_gaussianMixture_sub_le_of_coupling μ hσ hv hπ hle
     (min_le_right _ _) hA).trans (Real.sqrt_le_sqrt ?_)
   have hb := one_add_mul_le_pow (a := -min h 1) (by linarith [min_le_right h 1]) (2 * N)
@@ -432,14 +430,11 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_diag (μ : Measure T) [IsPr
     (h := 1 - Real.exp (-a ^ 2 / (8 * σsq))) (fun j => ?_)
     (by linarith [Real.exp_pos (-a ^ 2 / (8 * σsq))]) hA).trans_eq ?_
   · simp only [ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-    calc ∑ t, μ.real {t} * (1 - Real.exp (-(∑ k, (M₀ j t k - M₁ j t k) ^ 2) / (8 * σsq)))
-        ≤ ∑ t, μ.real {t} * (1 - Real.exp (-a ^ 2 / (8 * σsq))) := by
-          refine Finset.sum_le_sum fun t _ => mul_le_mul_of_nonneg_left ?_ measureReal_nonneg
-          rw [sub_le_sub_iff_left, Real.exp_le_exp, neg_div, neg_div, neg_le_neg_iff]
-          exact div_le_div_of_nonneg_right (hs j t) (by positivity)
-      _ = 1 - Real.exp (-a ^ 2 / (8 * σsq)) := by
-          rw [← Finset.sum_mul, sum_measureReal_singleton, Finset.coe_univ, probReal_univ,
-            one_mul]
+    have hpt (t : T) : 1 - Real.exp (-(∑ k, (M₀ j t k - M₁ j t k) ^ 2) / (8 * σsq)) ≤
+        1 - Real.exp (-a ^ 2 / (8 * σsq)) := by
+      rw [sub_le_sub_iff_left, Real.exp_le_exp, neg_div, neg_div, neg_le_neg_iff]
+      exact div_le_div_of_nonneg_right (hs j t) (by positivity)
+    sum_bound [measureReal_nonneg, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
   · rw [sub_sub_cancel, ← Real.exp_natCast_mul]
     congr 3
     push_cast

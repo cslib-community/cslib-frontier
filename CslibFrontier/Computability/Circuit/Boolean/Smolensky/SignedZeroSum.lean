@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Characteristic-free signed zero-sum matrix and all-prime rank test core
@@ -472,13 +473,9 @@ theorem rank_signedZeroSumMatrix_zmod_mul_two_pow_le_size [Fact p.Prime] {F : Bi
     at hsub
   have hrank : (signedZeroSumMatrix p a F).rank ≤ #E :=
     hsub ▸ rank_signedZeroSumMatrix_le_card (E := E) fun x hx => hagree x hx
-  calc (signedZeroSumMatrix p a F).rank * 2 ^ r
-      ≤ #E * 2 ^ r := Nat.mul_le_mul_right _ hrank
-    _ ≤ (∑ c : ZMod p, #(Ec c)) * 2 ^ r := Nat.mul_le_mul_right _ card_biUnion_le
-    _ = ∑ c : ZMod p, #(Ec c) * 2 ^ r := sum_mul _ _ _
-    _ ≤ ∑ _c : ZMod p, S * 2 ^ n := sum_le_sum fun c _ => herr c
-    _ = p * S * 2 ^ n := by
-        rw [sum_const, card_univ, ZMod.card, smul_eq_mul, mul_assoc]
+  have h1 : (∑ c : ZMod p, #(Ec c)) * 2 ^ r ≤ p * S * 2 ^ n := by
+    sum_bound [herr, ZMod.card p]
+  exact (Nat.mul_le_mul_right _ (hrank.trans card_biUnion_le)).trans h1
 
 private theorem two_mul_two_pow_le_of_rank_bound {m a r rk K : ℕ}
     (hb : 4 * 2 ^ m ≤ 5 * (m + 1) * m.choose a)

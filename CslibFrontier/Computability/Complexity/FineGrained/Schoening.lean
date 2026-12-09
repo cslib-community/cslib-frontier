@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -279,12 +280,7 @@ theorem pow_le_choose_mul (hk : 1 ≤ k) (i : ℕ) :
     rw [Nat.add_sub_of_le hk] at h
     exact h.trans (sum_congr rfl fun a _ => by rw [one_pow, one_mul, mul_comm, Nat.cast_id])
   rw [hsum]
-  calc
-    ∑ a ∈ range (k * i + 1), (k * i).choose a * (k - 1) ^ (k * i - a) ≤
-        ∑ _a ∈ range (k * i + 1), (k * i).choose i * (k - 1) ^ (k * i - i) :=
-      sum_le_sum fun a _ => weight_le_middle hk i a
-    _ = (k * i).choose i * (k - 1) ^ (k * i - i) * (k * i + 1) := by
-      rw [sum_const, card_range, smul_eq_mul, mul_comm]
+  sum_bound [weight_le_middle hk i]
 
 /-- From distance `d`, the biased walk reaches `0` within `3 d` steps with probability at least
 `((k - 1)/k)^{k - 3} (k - 1)^{-d} / (3 d + 1)`, for `k ≥ 3`. Write `d = (k - 2) i + e` with

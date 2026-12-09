@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.UnaryCode
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # A prefix code for the schedule of lamp additions
@@ -326,15 +327,12 @@ theorem length_schedCode_le :
           sum_congr rfl fun c _ => sum_inc_eq ω c le_rfl
       _ ≤ ∑ c, nMoves ω c := sum_le_sum fun c _ => nMovesBefore_mono ω c (prevLampEnd_le ω t)
       _ ≤ t := sum_nMoves_le ω
-  rw [hlen, sum_congr rfl fun τ _ => hblock τ]
-  calc ∑ τ : Fin t, (if (isLamp (ω τ)).isSome then 1 + Nat.clog 2 m + r + ∑ c, inc ω τ c else 1)
-      ≤ ∑ τ : Fin t, (1 + (if (isLamp (ω τ)).isSome then 1 else 0) * (Nat.clog 2 m + r) +
-          if (isLamp (ω τ)).isSome then ∑ c, inc ω τ c else 0) :=
-        sum_le_sum fun τ _ => by split_ifs <;> omega
-    _ = t + nLamps ω * (Nat.clog 2 m + r) +
-          ∑ τ : Fin t, (if (isLamp (ω τ)).isSome then ∑ c, inc ω τ c else 0) := by
-        rw [sum_add_distrib, sum_add_distrib, nLamps, sum_mul]
-        simp
-    _ ≤ 2 * t + nLamps ω * (Nat.clog 2 m + r) := by omega
+  rw [hlen, sum_congr rfl fun τ _ => hblock τ, nLamps]
+  have hpt (τ : Fin t) :
+      (if (isLamp (ω τ)).isSome then 1 + Nat.clog 2 m + r + ∑ c, inc ω τ c else 1) ≤
+      1 + (if (isLamp (ω τ)).isSome then 1 else 0) * (Nat.clog 2 m + r) +
+        if (isLamp (ω τ)).isSome then ∑ c, inc ω τ c else 0 := by
+    split_ifs <;> omega
+  sum_bound [hpt, hinc]
 
 end Cslib.Probability.MarkovChain.Lamp

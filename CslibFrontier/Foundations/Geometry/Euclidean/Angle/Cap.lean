@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Prod
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 
@@ -98,10 +99,8 @@ theorem le_sum_offDiag_inner_of_norm_le {x : V} (hx : ‖x‖ ≤ 1) {s : Finset
       _ = ⟪∑ i ∈ s, y i, x⟫ := (sum_inner s y x).symm
       _ ≤ ‖∑ i ∈ s, y i‖ * ‖x‖ := real_inner_le_norm _ x
       _ ≤ ‖∑ i ∈ s, y i‖ := mul_le_of_le_one_right (norm_nonneg _) hx
-  have hn : ∑ i ∈ s, ‖y i‖ ^ 2 ≤ #s :=
-    calc ∑ i ∈ s, ‖y i‖ ^ 2 ≤ ∑ _i ∈ s, (1 : ℝ) :=
-          sum_le_sum fun i hi => pow_le_one₀ (norm_nonneg _) (hy i hi)
-      _ = #s := by rw [sum_const, nsmul_one]
+  have hn : ∑ i ∈ s, ‖y i‖ ^ 2 ≤ #s := by
+    sum_bound [fun (i : ι) (hi : i ∈ s) => pow_le_one₀ (n := 2) (norm_nonneg _) (hy i hi)]
   have hsq := norm_sum_sq_real s y
   have h0 : 0 ≤ (#s : ℝ) * κ := by positivity
   nlinarith [mul_le_mul hlin hlin h0 (h0.trans hlin)]
@@ -123,15 +122,12 @@ theorem card_mul_sq_sub_le_of_le_inner {x : V} (hx : ‖x‖ ≤ 1) {s : Finset 
     (hyx : ∀ i ∈ s, κ ≤ ⟪y i, x⟫) (hyy : ∀ i ∈ s, ∀ j ∈ s, i ≠ j → ⟪y i, y j⟫ ≤ γ) :
     (#s : ℝ) * (κ ^ 2 - γ) ≤ 1 - γ := by
   have hsum := le_sum_offDiag_inner_of_norm_le hx hy hκ hyx
-  have hoff : ∑ p ∈ s.offDiag, ⟪y p.1, y p.2⟫ ≤ #s * (#s - 1) * γ :=
-    calc ∑ p ∈ s.offDiag, ⟪y p.1, y p.2⟫ ≤ ∑ _p ∈ s.offDiag, γ :=
-          sum_le_sum fun p hp => by
-            obtain ⟨h1, h2, h3⟩ := mem_offDiag.1 hp
-            exact hyy _ h1 _ h2 h3
-      _ = #s * (#s - 1) * γ := by
-          rw [sum_const, nsmul_eq_mul, offDiag_card, Nat.cast_sub (Nat.le_mul_self _),
-            Nat.cast_mul]
-          ring
+  have hcard : (#s.offDiag : ℝ) = #s * (#s - 1) := by
+    rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
+    ring
+  have hoff : ∑ p ∈ s.offDiag, ⟪y p.1, y p.2⟫ ≤ #s * (#s - 1) * γ := by
+    sum_bound [fun (p : ι × ι) (hp : p ∈ s.offDiag) =>
+      hyy _ (mem_offDiag.1 hp).1 _ (mem_offDiag.1 hp).2.1 (mem_offDiag.1 hp).2.2, hcard]
   rcases Nat.eq_zero_or_pos #s with hs | hs
   · rw [hs, Nat.cast_zero, zero_mul]
     linarith

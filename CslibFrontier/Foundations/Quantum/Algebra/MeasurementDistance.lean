@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 import CslibFrontier.Foundations.Quantum.Algebra.Consistency
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Order
 
 /-!
@@ -87,15 +88,12 @@ private theorem sum_abs_re_apply_conjugation_sub_le (φ : AlgState A) (M : Measu
   simp_rw [hdiff]
   change _ ≤ √(∑ a, φ.norm (w a) ^ 2) *
     (√(∑ a, φ.norm (u a) ^ 2) + √(∑ a, φ.norm (v a) ^ 2))
-  calc
-    _ ≤ ∑ a, ∑ b, (|(φ (star (u a) * M.effect b * w a)).re| +
-          |(φ (star (w a) * M.effect b * v a)).re|) :=
-      sum_le_sum fun a _ => sum_le_sum fun b _ => abs_add_le _ _
-    _ ≤ _ := by
-      simp only [sum_add_distrib, mul_add,
-        mul_comm (√(∑ a, φ.norm (w a) ^ 2)) (√(∑ a, φ.norm (u a) ^ 2))]
-      exact add_le_add (M.sum_abs_re_apply_star_mul_effect_mul_le φ u w)
-        (M.sum_abs_re_apply_star_mul_effect_mul_le φ w v)
+  have h1 := M.sum_abs_re_apply_star_mul_effect_mul_le φ u w
+  have h2 := M.sum_abs_re_apply_star_mul_effect_mul_le φ w v
+  rw [mul_comm] at h1
+  rw [mul_add]
+  sum_bound [fun a b => abs_add_le (φ (star (u a) * M.effect b * w a)).re
+    (φ (star (w a) * M.effect b * v a)).re, h1, h2]
 
 omit [T2Space A] [IsSemitopologicalRing A] in
 private theorem sum_effect_norm_sq_le_one (φ : AlgState A) (P : Measurement α A) :
@@ -172,18 +170,17 @@ private theorem sum_abs_re_apply_mul_sub_mul_le_of_central (φ : AlgState A)
   have h₁ := sum_abs_re_apply_star_mul_le φ (restrict P.effect) (restrict D)
   have h₂ := sum_abs_re_apply_star_mul_le φ (restrict D) (restrict Q.effect)
   simp only [hnorm, Fintype.sum_prod_type] at h₁ h₂
-  calc
-    _ ≤ (∑ a, ∑ b, |(φ (star (restrict P.effect (a, b)) * restrict D (a, b))).re|) +
-        ∑ a, ∑ b, |(φ (star (restrict D (a, b)) * restrict Q.effect (a, b))).re| := by
-      simp only [← sum_add_distrib, hdiff]
-      exact sum_le_sum fun a _ => sum_le_sum fun b _ => abs_add_le _ _
-    _ ≤ _ := by
-      refine (add_le_add h₁ h₂).trans ?_
-      rw [mul_comm (√(∑ a, φ.norm (P.effect a) ^ 2)), ← mul_add, mul_comm 2]
-      apply mul_le_mul_of_nonneg_left _ (Real.sqrt_nonneg _)
-      simpa only [Real.sqrt_one, one_add_one_eq_two] using add_le_add
-        (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ P))
-        (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ Q))
+  have hsum : (∑ a, ∑ b, |(φ (M.effect b * P.effect a)).re - (φ (M.effect b * Q.effect a)).re|) ≤
+      √(∑ a, φ.norm (P.effect a) ^ 2) * √(∑ a, φ.norm (D a) ^ 2) +
+        √(∑ a, φ.norm (D a) ^ 2) * √(∑ a, φ.norm (Q.effect a) ^ 2) := by
+    simp only [hdiff]
+    sum_bound [fun a b => abs_add_le (φ (star (restrict P.effect (a, b)) * restrict D (a, b))).re
+      (φ (star (restrict D (a, b)) * restrict Q.effect (a, b))).re, h₁, h₂]
+  have hp1 : √(∑ a, φ.norm (P.effect a) ^ 2) ≤ 1 := by
+    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ P)
+  have hq1 : √(∑ a, φ.norm (Q.effect a) ^ 2) ≤ 1 := by
+    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ Q)
+  nlinarith [Real.sqrt_nonneg (∑ a, φ.norm (D a) ^ 2)]
 
 /-- Sequential weights are close to the product weights of two projective measurements
 when the first replacement commutes with the state in the trace pairing. -/
@@ -203,8 +200,7 @@ theorem sum_abs_re_apply_conjugation_sub_mul_le_of_central (φ : AlgState A)
   simp only [hcut] at hx
   have hy := Q.sum_abs_re_apply_mul_sub_mul_le_of_central φ R T hQ hR hT hcentral
   rw [sum_comm] at hy
-  refine le_trans ?_ (add_le_add hx hy)
-  simp only [← sum_add_distrib]
-  exact sum_le_sum fun a _ => sum_le_sum fun b _ => abs_sub_le _ _ _
+  sum_bound [hx, hy, fun a b => abs_sub_le (φ (P.effect a * R.effect b * P.effect a)).re
+    (φ (Q.effect a * R.effect b)).re (φ (Q.effect a * T.effect b)).re]
 
 end Cslib.Quantum.Measurement

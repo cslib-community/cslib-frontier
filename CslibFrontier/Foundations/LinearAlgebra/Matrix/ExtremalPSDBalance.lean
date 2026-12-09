@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDKkt
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDLattice
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -209,8 +210,7 @@ private theorem xNormSq_col_le_trace {d m K₁ : ℕ}
   have hsum_le : xNormSq E ((B e).map (Int.cast : ℤ → ℝ) *ᵥ Pi.single k 1) ≤
       (E.Xstar * (E.B' e * E.B' e)).trace := by
     rw [← sum_xNormSq_col_eq E he]
-    exact Finset.single_le_sum (fun j _ => xNormSq_nonneg E
-      ((B e).map (Int.cast : ℤ → ℝ) *ᵥ Pi.single j 1)) (mem_univ k)
+    sum_bound [xNormSq_nonneg E]
   have hBtr : (E.B' e).trace ≤ (d * K₁ : ℝ) := by
     have htr : (E.B' e).trace = ((B e).map (Int.cast : ℤ → ℝ)).trace := by
       calc (E.B' e).trace = (E.B' e * (E.Qᵀ * E.Q)).trace := by rw [E.Q_ortho, Matrix.mul_one]
@@ -323,13 +323,12 @@ private theorem greedy_avg_log_le {d m K₁ : ℕ}
   have hSpos : (0 : ℝ) < E.S.card := by exact_mod_cast E.S_nonempty.card_pos
   have h1 : ∑ e ∈ E.S, b (idx e) ≤
       (∑ e ∈ E.S, Real.log (E.Xstar * E.B' e).trace) + E.S.card * Real.log (d * K₁ : ℝ) := by
-    simpa [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul] using
-      Finset.sum_le_sum hidx_le
-  have h2 : ∑ e ∈ E.S, Real.log (E.B' e).trace ≤ E.S.card * Real.log (d * K₁ : ℝ) :=
-    (Finset.sum_le_sum fun e he => Real.log_le_log
-      (lt_of_le_of_ne (E.B'_posSemidef e).trace_nonneg
-        fun h => E.B'_ne_zero e he ((E.B'_posSemidef e).trace_eq_zero_iff.mp h.symm))
-      (hBtr_le e he)).trans_eq (by simp [Finset.sum_const, nsmul_eq_mul])
+    sum_bound
+  have h2 : ∑ e ∈ E.S, Real.log (E.B' e).trace ≤ E.S.card * Real.log (d * K₁ : ℝ) := by
+    have hlog e (he : e ∈ E.S) : Real.log (E.B' e).trace ≤ Real.log (d * K₁ : ℝ) :=
+      Real.log_le_log (lt_of_le_of_ne (E.B'_posSemidef e).trace_nonneg fun h =>
+        E.B'_ne_zero e he ((E.B'_posSemidef e).trace_eq_zero_iff.mp h.symm)) (hBtr_le e he)
+    sum_bound
   have h3 : (∑ e ∈ E.S, b (idx e)) / E.S.card ≤
       ((∑ e ∈ E.S, Real.log (E.B' e).trace) + E.S.card * Real.log (d * K₁ : ℝ)) / E.S.card :=
     div_le_div_of_nonneg_right (h1.trans (add_le_add E.obj_le_id le_rfl)) hSpos.le
@@ -487,9 +486,8 @@ private theorem tr_upper_bound {d m K₁ : ℕ}
         ⟨(e₂, k), mem_product.mpr ⟨he₂, mem_univ k⟩, rfl⟩, hw0⟩) hKB
   have hsum : ∑ k : Fin d, xNormSq E ((B e₂).map (Int.cast : ℤ → ℝ) *ᵥ Pi.single k 1) ≤
       (d : ℝ) * ((E.d' : ℝ) ^ 2 * ((E.d' : ℝ) * (K₁ : ℝ) ^ 2) ^ E.d' *
-        xNormSq E (fun i => (g ⟨E.d' - 1, Nat.sub_lt E.d'_pos Nat.one_pos⟩ i : ℝ))) :=
-    (Finset.sum_le_sum fun k _ => hcol k).trans_eq (by
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
+        xNormSq E (fun i => (g ⟨E.d' - 1, Nat.sub_lt E.d'_pos Nat.one_pos⟩ i : ℝ))) := by
+    sum_bound
   have hh : (E.Xstar * E.B' e₂).trace ≤ (d * K₁ : ℝ) ^ (d - 1) *
       ∑ k : Fin d, xNormSq E ((B e₂).map (Int.cast : ℤ → ℝ) *ᵥ Pi.single k 1) := by linarith
   exact hh.trans ((mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq (by ring))

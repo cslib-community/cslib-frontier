@@ -11,8 +11,8 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import CslibFrontier.Probability.Minimax.Value
 public import Mathlib.Algebra.Order.Floor.Semiring
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -204,10 +204,9 @@ private theorem game_regret (hM : ∀ i j, M i j ∈ Set.Icc (0 : ℝ) 1) (hε :
   have h := mw_regret_le (ℓ := fun s i => M i (col s)) (T := T) hη (by linarith)
     (fun s _ k => by rw [abs_le]; constructor <;> linarith [(hM k (col s)).1, (hM k (col s)).2]) i
   have habs : ∑ t ∈ range T, |M i (col t)| ≤ T := by
-    calc ∑ t ∈ range T, |M i (col t)| ≤ ∑ t ∈ range T, (1 : ℝ) :=
-          sum_le_sum fun t _ => by
-            rw [abs_le]; constructor <;> linarith [(hM i (col t)).1, (hM i (col t)).2]
-      _ = T := by simp only [sum_const, card_range, nsmul_eq_mul, mul_one]
+    have hpt (t : ℕ) : |M i (col t)| ≤ 1 :=
+      abs_le.2 ⟨by linarith [(hM i (col t)).1], (hM i (col t)).2⟩
+    sum_bound
   have hlog : log (Fintype.card I) / (ε / 2) ≤ ε * T / 2 := by
     rw [div_le_iff₀ hη]
     nlinarith
@@ -230,9 +229,7 @@ theorem sum_averageProb_mul_le_sum_empirical_mul_add [DecidableEq J]
   have hreg := game_regret (col := col) hM hε hε' hT i
   rw [sum_empirical_mul]
   rw [sum_averageProb_mul, div_add' _ _ _ hT'.ne', div_le_div_iff_of_pos_right hT']
-  calc ∑ t ∈ range T, ∑ k, p t k * M k j ≤ ∑ t ∈ range T, ∑ k, p t k * M k (col t) :=
-        sum_le_sum fun t ht => hbr t (mem_range.mp ht) j
-    _ ≤ _ := hreg
+  sum_bound [p]
 
 /-- **Multiplicative weights against best responses approximates the value**
 [AroraHazanKale2012, (3.5)]: under the hypotheses of
@@ -254,11 +251,11 @@ theorem averagePayoff_mem_Icc (hM : ∀ i j, M i j ∈ Set.Icc (0 : ℝ) 1) (hε
     exact q.nonempty
   constructor
   · rw [le_div_iff₀ hT']
-    calc v * T = ∑ t ∈ range T, v := by
-          rw [sum_const, card_range, nsmul_eq_mul, mul_comm]
-      _ ≤ _ := sum_le_sum fun t ht => by
-          obtain ⟨j, hj⟩ := hv.exists_le (prob_nonneg (hφ t)) (sum_prob (hφ t))
-          exact hj.trans (hbr t (mem_range.mp ht) j)
+    have hpt t (ht : t < T) :
+        v ≤ ∑ i, prob (mwFactor (ε / 2)) (fun s i => M i (col s)) t i * M i (col t) := by
+      obtain ⟨j, hj⟩ := hv.exists_le (prob_nonneg (hφ t)) (sum_prob (hφ t))
+      exact hj.trans (hbr t ht j)
+    sum_bound
   · obtain ⟨i, hi⟩ := hv.exists_ge (empirical_nonneg col T) (sum_empirical col hT0)
     rw [sum_empirical_mul] at hi
     have hreg := game_regret (col := col) hM hε hε' hT i

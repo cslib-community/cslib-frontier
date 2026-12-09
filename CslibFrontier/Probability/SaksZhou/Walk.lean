@@ -12,12 +12,12 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Matrix.Basic
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.Order.Floor.BigOperators
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
 /-!
@@ -165,15 +165,10 @@ private theorem card_walkStep_eq {A : Matrix ι ι ℝ} (h0 : ∀ i j, 0 ≤ A i
     (h1 : ∀ i, ∑ j, A i j ≤ 1) (hA : ∀ i j, ∃ c : ℕ, A i j * Fintype.card X = c) (i j : ι) :
     (#{x : X | walkStep order letter A (some i) x = some j} : ℝ) = A i j * Fintype.card X := by
   have hfit : ∑ j, ⌊A i j * Fintype.card X⌋₊ ≤ Fintype.card X := by
-    have hle : ((∑ j, ⌊A i j * Fintype.card X⌋₊ : ℕ) : ℝ) ≤ Fintype.card X :=
-      calc ((∑ j, ⌊A i j * Fintype.card X⌋₊ : ℕ) : ℝ)
-          ≤ ∑ j, A i j * Fintype.card X := by
-            push_cast
-            exact Finset.sum_le_sum fun j _ =>
-              Nat.floor_le (mul_nonneg (h0 i j) (Nat.cast_nonneg _))
-        _ = (∑ j, A i j) * Fintype.card X := by rw [Finset.sum_mul]
-        _ ≤ 1 * Fintype.card X := by gcongr; exact h1 i
-        _ = Fintype.card X := one_mul _
+    have hle : ((∑ j, ⌊A i j * Fintype.card X⌋₊ : ℕ) : ℝ) ≤ Fintype.card X := by
+      push_cast
+      sum_bound [h1 i,
+        fun j => Nat.floor_le (mul_nonneg (h0 i j) (Nat.cast_nonneg (Fintype.card X)))]
     exact_mod_cast hle
   obtain ⟨c, hc⟩ := hA i j
   have hcount : #{x : X | walkStep order letter A (some i) x = some j} =

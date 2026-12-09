@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -164,14 +164,11 @@ theorem sum_max_sub_openTime_eq_openCost (I : FacilityLocationInstance A F) (i :
     have hcard_pos : (0 : ℝ) < S.card := mod_cast hSne.card_pos
     have hmul : (S.card : ℝ) * t = I.openCost i + ∑ j ∈ S, I.connCost i j :=
       (mul_comm (S.card : ℝ) t).trans ((eq_div_iff hcard_pos.ne').1 heq)
-    calc
-      I.openCost i = (S.card : ℝ) * t - ∑ j ∈ S, I.connCost i j := by linarith
-      _ = ∑ j ∈ S, (t - I.connCost i j) := by
-            rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ j ∈ S, max 0 (t - I.connCost i j) :=
-            Finset.sum_le_sum fun j _ => le_max_right _ _
-      _ ≤ ∑ j ∈ T, max 0 (t - I.connCost i j) :=
-            Finset.sum_le_sum_of_subset_of_nonneg hST fun j _ _ => le_max_left _ _
+    have hsum : ∑ j ∈ S, (t - I.connCost i j) ≤ ∑ j ∈ T, max 0 (t - I.connCost i j) := by
+      sum_bound [hST, fun j => le_max_right (0 : ℝ) (t - I.connCost i j),
+        fun j => le_max_left (0 : ℝ) (t - I.connCost i j)]
+    rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul] at hsum
+    linarith
 
 /-- For strictly positive opening cost `0 < I.openCost i`, `I.openTime i T` is the **unique** time
 `t` solving `∑ j ∈ T, max 0 (t - I.connCost i j) = I.openCost i`. -/
@@ -401,17 +398,17 @@ private theorem flCostShareScheme_cost_le_three_mul_sum (I : FacilityLocationIns
     have hU_le : ∑ j ∈ U, F'.inf' hF' (fun i => I.connCost i j) ≤
         ∑ i ∈ F', ∑ j ∈ ball i, I.connCost i j := by
       rw [Finset.sum_biUnion hdisj]
-      exact Finset.sum_le_sum fun i hi =>
-        Finset.sum_le_sum fun j _ => Finset.inf'_le (fun k => I.connCost k j) hi
+      sum_bound [fun (i : F) (hi : i ∈ F') (j : A) => Finset.inf'_le (fun k => I.connCost k j) hi]
     refine (I.toCostSharingGame_cost_le_planCost T F' hF').trans ?_
     rw [planCost_eq, ← Finset.sum_sdiff hUT (f := fun j => F'.inf' hF' (fun i => I.connCost i j)),
       ← Finset.sum_sdiff hUT (f := I.flCostShareScheme.share T),
       Finset.sum_biUnion hdisj (f := I.flCostShareScheme.share T)]
-    have hsum_F' := (Finset.sum_add_distrib.symm.trans_le (Finset.sum_le_sum hfac_bound)).trans_eq
-      (Finset.mul_sum F' (fun i => ∑ j ∈ ball i, I.flCostShareScheme.share T j) 3).symm
-    have hsum_rem := (Finset.sum_le_sum fun j (hj : j ∈ T \ U) =>
-      hrest_bound j (Finset.mem_sdiff.1 hj).1).trans_eq
-      (Finset.mul_sum (T \ U) (I.flCostShareScheme.share T) 3).symm
+    have hF'bd : (∑ i ∈ F', I.openCost i) + ∑ i ∈ F', ∑ j ∈ ball i, I.connCost i j ≤
+        3 * ∑ i ∈ F', ∑ j ∈ ball i, I.flCostShareScheme.share T j := by
+      sum_bound [hfac_bound]
+    have hrem : ∑ j ∈ T \ U, F'.inf' hF' (fun i => I.connCost i j) ≤
+        3 * ∑ j ∈ T \ U, I.flCostShareScheme.share T j := by
+      sum_bound [fun (j : A) (hj : j ∈ T \ U) => hrest_bound j (Finset.mem_sdiff.1 hj).1]
     linarith
   · simp [Finset.not_nonempty_iff_eq_empty.1 hT, I.toCostSharingGame.cost_empty]
 

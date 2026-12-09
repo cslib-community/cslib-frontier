@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Tactic.SumBound
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Linarith
@@ -222,13 +223,9 @@ private theorem hammingBall_le_pow_rank_of_rowBound {F : Type*} [Field F] [Finty
         obtain ⟨u, -, hu_ne⟩ := exists_ne_zero_of_sum_ne_zero hsum_ne
         exact mem_biUnion.2 ⟨u, mem_filter.2 ⟨mem_univ u, left_ne_zero_of_mul hu_ne⟩,
           mem_filter.2 ⟨mem_univ j, right_ne_zero_of_mul hu_ne⟩⟩
-      calc hammingNorm (δ ᵥ* S.submatrix emb id)
-          ≤ #(suppδ.biUnion fun u => univ.filter fun j : Fin N => S (emb u) j ≠ 0) :=
-            card_le_card hsub_col
-        _ ≤ ∑ u ∈ suppδ, hammingNorm (S (emb u)) := card_biUnion_le
-        _ ≤ ∑ _u ∈ suppδ, a := sum_le_sum fun u _ => hrow u
-        _ = hammingNorm δ * a := by rw [sum_const, smul_eq_mul]; rfl
-        _ ≤ (2 * t) * a := Nat.mul_le_mul_right a hsupp_δ
+      have h1 : ∑ u ∈ suppδ, hammingNorm (S (emb u)) ≤ #suppδ * a := by sum_bound [hrow]
+      exact ((card_le_card hsub_col).trans card_biUnion_le).trans
+        (h1.trans (Nat.mul_le_mul_right a hsupp_δ))
     have hd_le : d ≤ hammingNorm (δ ᵥ* S.submatrix emb id) := by
       rw [← hGS]
       exact hdist x hx0
@@ -309,14 +306,10 @@ theorem friedman_hammingBall_le_pow_rank {F : Type*} [Field F] [Fintype F] [Deci
       (fun i : Fin K => hammingNorm (S i) ≤ a)
     rwa [card_univ, Fintype.card_fin] at h
   have hbad_sum : #I_bad * (a + 1) ≤ G.rigidity r := by
-    calc #I_bad * (a + 1)
-        = ∑ _i ∈ I_bad, (a + 1) := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ I_bad, hammingNorm (S i) := by
-          refine sum_le_sum fun i hi => ?_
-          have hnot : ¬ hammingNorm (S i) ≤ a := (mem_filter.1 hi).2
-          omega
-      _ ≤ ∑ i : Fin K, hammingNorm (S i) := sum_le_sum_of_subset (subset_univ _)
-      _ = G.rigidity r := hsumS
+    rw [← hsumS]
+    refine le_trans ?_ (sum_le_sum_of_subset (subset_univ I_bad))
+    sum_bound [fun (i : Fin K) (hi : i ∈ I_bad) =>
+      Nat.succ_le_of_lt (Nat.lt_of_not_ge (mem_filter.1 hi).2)]
   have hdiv_lt : G.rigidity r < (K / 2 + 1) * (a + 1) := by
     have hdm := Nat.div_add_mod (G.rigidity r) (K / 2 + 1)
     have hmod := Nat.mod_lt (G.rigidity r) (Nat.succ_pos (K / 2))

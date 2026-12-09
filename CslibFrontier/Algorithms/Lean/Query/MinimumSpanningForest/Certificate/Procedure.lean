@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Batch
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Instance
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # The certificate procedure as a comparison program
@@ -416,14 +417,10 @@ theorem four_mul_sum_card_child_vertices_le (inst : Instance V E) :
     refine h.trans (Nat.mul_le_mul_left _ ?_)
     have := mem_range.1 hi
     exact (Nat.div_lt_of_lt_mul (by rw [sq] at this; exact this)).le
-  have hsum := sum_le_sum key
-  rw [← sum_mul, sum_const, card_range, smul_eq_mul] at hsum
-  set S := ∑ i ∈ range (t ^ 2), #(child cfg o inst i).vertices
-  have h8 : 0 < 2 * t ^ 3 := by positivity
-  refine Nat.le_of_mul_le_mul_right ?_ h8
-  calc 4 * S * (2 * t ^ 3) = S * (8 * t ^ 3) := by ring
-    _ ≤ t ^ 2 * (2 * #inst.vertices * t) := hsum
-    _ = #inst.vertices * (2 * t ^ 3) := by ring
+  have hsum : (∑ i ∈ range (t ^ 2), #(child cfg o inst i).vertices) * (8 * t ^ 3) ≤
+      t ^ 2 * (2 * #inst.vertices * t) := by sum_bound [key]
+  refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < 2 * t ^ 3)
+  convert hsum using 1 <;> ring
 
 /-- **The guard never fires** on a call with a vertex: each child has fewer vertices. -/
 theorem card_child_vertices_lt (inst : Instance V E) (hX : inst.vertices.Nonempty) {i : ℕ}

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -90,8 +91,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 `‖f‖₂ ^ 2 = 𝔼_x f(x) ^ 2`, by Parseval's identity. -/
 theorem sum_fourierCoeff_sq_le_expect_sq (T : Finset (Finset ι)) (f : (ι → Bool) → ℝ) :
     ∑ S ∈ T, fourierCoeff f S ^ 2 ≤ 𝔼 x, f x ^ 2 := by
-  rw [expect_sq_eq_sum_fourierCoeff_sq]
-  exact sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
+  sum_bound [expect_sq_eq_sum_fourierCoeff_sq]
 
 /-- **Approximation by a function with no weight on `T`**: if `ĝ` vanishes on `T` then the
 weight of `f` on `T` is at most `‖f - g‖₂ ^ 2`. -/
@@ -108,24 +108,22 @@ theorem sum_fourierCoeff_sq_le_expect_sub_sq {T : Finset (Finset ι)} {f g : (ι
 theorem sum_fourierCoeff_sq_le_two_mul_add (T : Finset (Finset ι)) (f g : (ι → Bool) → ℝ) :
     ∑ S ∈ T, fourierCoeff g S ^ 2 ≤
       2 * (∑ S ∈ T, fourierCoeff f S ^ 2 + 𝔼 x, (f x - g x) ^ 2) := by
-  have h : ∑ S ∈ T, fourierCoeff g S ^ 2 ≤ ∑ S ∈ T, (2 * fourierCoeff f S ^ 2 +
-      2 * (fourierCoeff f S - fourierCoeff g S) ^ 2) :=
-    sum_le_sum fun S _ => by nlinarith [sq_nonneg (2 * fourierCoeff f S - fourierCoeff g S)]
   have hfg := sum_fourierCoeff_sq_le_expect_sq T fun x => f x - g x
   simp only [fourierCoeff_sub] at hfg
-  rw [sum_add_distrib, ← mul_sum, ← mul_sum] at h
-  linarith
+  have hpt (S : Finset ι) : fourierCoeff g S ^ 2 ≤
+      2 * fourierCoeff f S ^ 2 + 2 * (fourierCoeff f S - fourierCoeff g S) ^ 2 := by
+    nlinarith [sq_nonneg (2 * fourierCoeff f S - fourierCoeff g S)]
+  sum_bound [hfg]
 
 /-- **The weight of small coefficients**: if every coefficient of `f` on `T` has absolute value at
 most `θ`, then the weight of `f` on `T` is at most `θ ‖f̂‖₁`. -/
 theorem sum_fourierCoeff_sq_le_mul_sum_abs {T : Finset (Finset ι)} {f : (ι → Bool) → ℝ} {θ : ℝ}
     (hθ : 0 ≤ θ) (h : ∀ S ∈ T, |fourierCoeff f S| ≤ θ) :
     ∑ S ∈ T, fourierCoeff f S ^ 2 ≤ θ * ∑ S, |fourierCoeff f S| := by
-  rw [mul_sum]
-  refine (sum_le_sum fun S hS => ?_).trans
-    (sum_le_univ_sum_of_nonneg fun _ => mul_nonneg hθ (abs_nonneg _))
-  rw [← sq_abs, sq]
-  exact mul_le_mul_of_nonneg_right (h S hS) (abs_nonneg _)
+  have hpt S (hS : S ∈ T) : fourierCoeff f S ^ 2 ≤ θ * |fourierCoeff f S| := by
+    rw [← sq_abs, sq]
+    exact mul_le_mul_of_nonneg_right (h S hS) (abs_nonneg _)
+  sum_bound
 
 /-- **The weight of small coefficients against a collection**: if every coefficient of `f` on `T`
 has absolute value at most `θ`, then the weight of `f` on `T` is at most its weight off any
@@ -135,16 +133,13 @@ theorem sum_fourierCoeff_sq_le_sum_compl_add {T : Finset (Finset ι)} {f : (ι �
     {θ : ℝ} (h : ∀ S ∈ T, |fourierCoeff f S| ≤ θ) (F : Finset (Finset ι)) :
     ∑ S ∈ T, fourierCoeff f S ^ 2 ≤ ∑ S ∈ Fᶜ, fourierCoeff f S ^ 2 + #F * θ ^ 2 := by
   rw [← sum_filter_add_sum_filter_not T (fun S => S ∈ F), add_comm]
-  refine add_le_add (sum_le_sum_of_subset_of_nonneg
-    (fun S hS => mem_compl.2 (mem_filter.1 hS).2) fun _ _ _ => sq_nonneg _) ?_
-  calc ∑ S ∈ T with S ∈ F, fourierCoeff f S ^ 2 ≤ ∑ _S ∈ T with _S ∈ F, θ ^ 2 :=
-        sum_le_sum fun S hS => by
-          rw [← sq_abs]
-          exact pow_le_pow_left₀ (abs_nonneg _) (h S (mem_filter.1 hS).1) 2
-    _ = #(T.filter fun S => S ∈ F) * θ ^ 2 := by rw [sum_const, nsmul_eq_mul]
-    _ ≤ #F * θ ^ 2 := by
-        gcongr
-        exact fun S hS => (mem_filter.1 hS).2
+  have hsub1 : (T.filter fun S => S ∉ F) ⊆ Fᶜ := fun S hS => mem_compl.2 (mem_filter.1 hS).2
+  have hcard : (#(T.filter fun S => S ∈ F) : ℝ) ≤ #F :=
+    Nat.cast_le.2 (card_le_card fun S hS => (mem_filter.1 hS).2)
+  have hpt S (hS : S ∈ T) : fourierCoeff f S ^ 2 ≤ θ ^ 2 := by
+    rw [← sq_abs]
+    exact pow_le_pow_left₀ (abs_nonneg _) (h S hS) 2
+  exact add_le_add (by sum_bound) (by sum_bound)
 
 /-- **Small spectral `1`-norm forces concentration on few sets**: the spectrum of `f` is
 `ε`-concentrated on a collection of at most `‖f̂‖₁ ^ 2 / ε` sets

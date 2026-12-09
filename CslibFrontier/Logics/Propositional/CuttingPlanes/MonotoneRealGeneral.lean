@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.MonotoneReal
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Fintype.Pi
 
 /-!
@@ -145,11 +146,9 @@ private theorem card_pluckBad_le {m p r capV : ℕ} {ιV : Type*}
     calc ∏ s ∈ S, (s \ K).card
         ≤ ∏ _s ∈ S, r := prod_le_prod fun s hs => (card_le_card sdiff_subset).trans (hSr s hs)
       _ = r ^ p := by rw [prod_const, hScard]
-  calc (pluckBad vMap V S K).card
-      ≤ ∑ f ∈ choices, (badFor f).card := (card_le_card hcover).trans card_biUnion_le
-    _ ≤ ∑ _f ∈ choices, capV := sum_le_sum hbad_le
-    _ = choices.card * capV := by rw [sum_const, smul_eq_mul]
-    _ ≤ r ^ p * capV := Nat.mul_le_mul_right capV hchoices_card
+  have h1 : ∑ f ∈ choices, (badFor f).card ≤ choices.card * capV := by sum_bound [hbad_le]
+  exact ((card_le_card hcover).trans card_biUnion_le).trans
+    (h1.trans (Nat.mul_le_mul_right capV hchoices_card))
 
 /-- **Generalized monotone ordered-value circuit lower bound** [Pudlak1997], [HrubesPudlak2017]:
 if `D : MonRealDAG m Val` over any `[LinearOrder Val]` separates `uMap '' U`
@@ -205,12 +204,11 @@ theorem monRealDAG_separating_binCount_lower_bound {m r p capU capV cap1 : ℕ}
       push Not at hnot
       obtain ⟨c, hcs, hvc⟩ := hnot
       exact mem_biUnion.2 ⟨c, hcs, mem_filter.2 ⟨hbV, Bool.eq_false_iff.2 hvc⟩⟩
-    have hmiss_card : miss.card ≤ r * cap1 := calc
-      miss.card ≤ ∑ c ∈ s, (V.filter fun b => vMap b c = false).card :=
-        (card_le_card hmiss_sub).trans card_biUnion_le
-      _ ≤ ∑ _c ∈ s, cap1 := sum_le_sum fun c _ => hcap1 c
-      _ = s.card * cap1 := by rw [sum_const, smul_eq_mul]
-      _ ≤ r * cap1 := Nat.mul_le_mul_right cap1 (hFw s hsF).2
+    have hmiss_card : miss.card ≤ r * cap1 := by
+      have h1 : ∑ c ∈ s, (V.filter fun b => vMap b c = false).card ≤ s.card * cap1 := by
+        sum_bound [hcap1]
+      exact ((card_le_card hmiss_sub).trans card_biUnion_le).trans
+        (h1.trans (Nat.mul_le_mul_right cap1 (hFw s hsF).2))
     have hV_sub : V ⊆ miss ∪ acc := fun b hbV => by
       by_cases hbs : AllTrue (vMap b) s
       · exact mem_union_right _ (hacc b hbV ⟨s, hsF, hbs⟩)

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.List.MinMax
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Tactic.SumBound
 import Mathlib.NumberTheory.Harmonic.Bounds
 
 /-!
@@ -270,8 +271,7 @@ theorem sum_greedyLoop_le_sum_harmonic {k : ℕ} {R : Finset α} {C : Finset ι}
         refine Finset.sum_congr rfl fun j _ => ?_
         rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.inter_comm]
       have hA1 : (A.card : 𝕜) ≤ ∑ a ∈ A, ∑ j ∈ C with a ∈ S j, x j := by
-        rw [Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one]
-        exact Finset.sum_le_sum fun a ha => hcov a (Finset.mem_inter.1 ha).2
+        sum_bound [fun a (ha : a ∈ A) => hcov a (Finset.mem_inter.1 ha).2]
       calc w i = ρ * A.card := by rw [hρ, div_mul_cancel₀ _ hApos.ne']
         _ ≤ ρ * ∑ j ∈ C, x j * (S j ∩ A).card := by rw [hcount]; gcongr
         _ = ∑ j ∈ C, x j * ρ * (S j ∩ A).card := by
@@ -304,13 +304,8 @@ theorem sum_greedyLoop_le_sum_harmonic {k : ℕ} {R : Finset α} {C : Finset ι}
     calc w i + ((greedyLoop S w J k (R \ S i)).map w).sum
         ≤ ∑ j ∈ C, x j * ρ * (S j ∩ A).card +
             ∑ j ∈ C, x j * w j * (harmonic (S j ∩ (R \ S i)).card : 𝕜) := add_le_add hwi ih
-      _ ≤ ∑ j ∈ C, (x j * w j * (harmonic (S j ∩ R).card : 𝕜) -
-            x j * w j * (harmonic (S j ∩ (R \ S i)).card : 𝕜)) +
-            ∑ j ∈ C, x j * w j * (harmonic (S j ∩ (R \ S i)).card : 𝕜) :=
-          add_le_add_left (Finset.sum_le_sum hstep) _
-      _ = ∑ j ∈ C, x j * w j * (harmonic (S j ∩ R).card : 𝕜) := by
-          rw [← Finset.sum_add_distrib]
-          exact Finset.sum_congr rfl fun j _ => sub_add_cancel _ _
+      _ ≤ ∑ j ∈ C, x j * w j * (harmonic (S j ∩ R).card : 𝕜) := by
+          sum_bound [fun j hj => (le_sub_iff_add_le.mp (hstep j hj))]
 
 /-- **Chvátal's bound** ([Chvatal1979]; cf. the proof of [WilliamsonShmoys2011], Theorem 1.12):
 against every fractional cover `x` of `U` by candidates, the greedy cover costs at most
@@ -330,11 +325,8 @@ theorem sum_greedy_le_harmonic_mul_fractional {U : Finset α} {C : Finset ι}
     (hd : ∀ j ∈ C, (S j ∩ U).card ≤ d) :
     ((greedy S w J U).map w).sum ≤ (harmonic d : 𝕜) * ∑ j ∈ C, x j * w j := by
   refine (sum_greedy_le_sum_harmonic hw hCJ hx hcov).trans ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_le_sum fun j hj => ?_
-  rw [mul_comm (harmonic d : 𝕜)]
-  exact mul_le_mul_of_nonneg_left (Rat.cast_le.2 (harmonic_mono (hd j hj)))
-    (mul_nonneg (hx j hj) (hw j (hCJ j hj)))
+  sum_bound [hx, fun j hj => hw j (hCJ j hj),
+    fun j hj => Rat.cast_le (K := 𝕜).2 (harmonic_mono (hd j hj))]
 
 /-- **The `H d` guarantee** ([Chvatal1979]; [WilliamsonShmoys2011], Theorem 1.12): if the
 candidates `C` cover `U` and each of their sets meets `U` in at most `d` elements, the greedy cover

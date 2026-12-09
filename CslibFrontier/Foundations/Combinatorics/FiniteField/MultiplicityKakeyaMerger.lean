@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -129,12 +130,10 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
       simp only [Fintype.mem_piFinset, mem_univ, implies_true]
     have hsz : ∑ y : Fin n → F, vanishingMult Q y ≤ Q.totalDegree * Fintype.card F ^ (n - 1) := by
       simpa only [hpi, card_univ] using sum_vanishingMult_piFinset_le hn hQ_ne (univ : Finset F)
-    have hZ_sum : #Z * P.dropOrder ≤ ∑ y : Fin n → F, vanishingMult Q y :=
-      calc #Z * P.dropOrder = ∑ _y ∈ Z, P.dropOrder := by rw [sum_const, smul_eq_mul]
-        _ ≤ ∑ y ∈ Z, vanishingMult Q y :=
-          sum_le_sum fun y hy => (le_vanishingMult_iff hQ_ne y P.dropOrder).mpr (mem_filter.mp hy).2
-        _ ≤ ∑ y : Fin n → F, vanishingMult Q y :=
-          sum_le_sum_of_subset (subset_univ Z)
+    have hZ_sum : #Z * P.dropOrder ≤ ∑ y : Fin n → F, vanishingMult Q y := by
+      refine le_trans ?_ (sum_le_sum_of_subset (subset_univ Z))
+      sum_bound [fun (y : Fin n → F) (hy : y ∈ Z) =>
+        (le_vanishingMult_iff hQ_ne y P.dropOrder).mpr (mem_filter.mp hy).2]
     calc #Z * P.dropOrder * Fintype.card F
         ≤ (Q.totalDegree * Fintype.card F ^ (n - 1)) * Fintype.card F :=
           Nat.mul_le_mul_right _ (hZ_sum.trans hsz)
@@ -165,13 +164,11 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
       exact (Polynomial.le_rootMultiplicity_iff hg_ne).mpr
         (pow_X_sub_C_dvd_aeval_of_vanishesToOrder R (lagrangeCurvePoly P.nodes x) t
           (vanishesToOrder_mono (by omega) hVR))
-    calc #{t : F | lagrangeCurveMerger P.nodes x t ∈ B} * (P.mult - P.dropOrder + 1)
-        = ∑ _t ∈ univ.filter (fun t : F => lagrangeCurveMerger P.nodes x t ∈ B),
-            (P.mult - P.dropOrder + 1) := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ t ∈ univ.filter (fun t : F => lagrangeCurveMerger P.nodes x t ∈ B),
-            g.rootMultiplicity t := sum_le_sum hrm_ge
-      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g _
-      _ ≤ P.polyDeg * (Λ - 1) := hg_deg
+    have hcard_le : #{t : F | lagrangeCurveMerger P.nodes x t ∈ B} * (P.mult - P.dropOrder + 1) ≤
+        ∑ t ∈ univ.filter (fun t : F => lagrangeCurveMerger P.nodes x t ∈ B),
+          g.rootMultiplicity t := by
+      sum_bound [hrm_ge]
+    exact hcard_le.trans ((Polynomial.sum_rootMultiplicity_le_natDegree g _).trans hg_deg)
 
 /-- Output distribution of the DKSS Lagrange curve merger on a joint block source `μ` (sampling
 `x ~ μ` and a uniform curve parameter `t : F`, then outputting `lagrangeCurveMerger nodes x t` with
@@ -294,11 +291,8 @@ theorem isSource_curveMerger
       rw [le_div_iff₀ hden]
       exact_mod_cast (show #Z * (P.dropOrder * Fintype.card F) ≤ P.polyDeg * Fintype.card F ^ n by
         simpa only [mul_assoc] using hZ_card)
-    calc _ ≤ ∑ z ∈ Z, ((μ.map fun x => x i₀) z).toReal :=
-            hpart1.trans_eq (sum_filter_map_toReal μ (fun x => x i₀) Z)
-      _ ≤ ∑ _z ∈ Z, (2 : ℝ) ^ (-k) := sum_le_sum fun z _ => (le_minEntropy_iff _).mp hk z
-      _ = (#Z : ℝ) * (2 : ℝ) ^ (-k) := by rw [sum_const, nsmul_eq_mul]
-      _ ≤ _ := mul_le_mul_of_nonneg_right hZ_real (by positivity)
+    refine (hpart1.trans_eq (sum_filter_map_toReal μ (fun x => x i₀) Z)).trans ?_
+    sum_bound [fun z => (le_minEntropy_iff _).mp hk z, hZ_real]
   · set B_err : ℝ := ((P.polyDeg * (Λ - 1) : ℕ) : ℝ) /
         (((P.mult - P.dropOrder + 1) * Fintype.card F : ℕ) : ℝ)
     have hgood_bound : ∀ x ∈ univ.filter (fun x : Fin Λ → Fin n → F => x i₀ ∉ Z),

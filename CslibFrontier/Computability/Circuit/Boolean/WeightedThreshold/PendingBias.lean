@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Capa
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.Code.Hadamard
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -320,9 +321,7 @@ theorem card_pendingBiasStates_le_pow_intWeight (p : Program signature n g) (k W
   calc
     (∏ i ∈ rows, (1 + ∑ j : Fin k, (w i j).natAbs)) ≤ ∏ _i ∈ rows, (1 + k * W) := by
       refine prod_le_prod fun i hi => ?_
-      have hsum : (∑ j : Fin k, (w i j).natAbs) ≤ k * W := by
-        simpa using sum_le_card_nsmul univ (fun j : Fin k => (w i j).natAbs) W fun j _ => hW i hi j
-      omega
+      sum_bound [hW i hi]
     _ = (1 + k * W) ^ rows.card := by simp
 
 /-- **Section 6.1 (Row-constant internal weights).** If every future gate `k + i` assigns a
@@ -334,11 +333,8 @@ theorem card_pendingBiasStates_le_add_one_of_row_const (p : Program signature n 
       gateWeight p ⟨k + i.val, by omega⟩ ⟨j.val, by have := i.isLt; omega⟩ = β i) :
     (pendingBiasStates p k).card ≤ k + 1 := by
   classical
-  have hweight (u : Fin k → Bool) : (∑ j : Fin k, (u j).toNat) < k + 1 := by
-    have hle : (∑ j : Fin k, (u j).toNat) ≤ k * 1 := by
-      simpa using sum_le_card_nsmul univ (fun j : Fin k => (u j).toNat) 1
-        fun j _ => Bool.toNat_le (u j)
-    omega
+  have hweight (u : Fin k → Bool) : (∑ j : Fin k, (u j).toNat) < k + 1 :=
+    Nat.lt_succ_iff.mpr (by sum_bound [fun j : Fin k => Bool.toNat_le (u j)])
   simpa [pendingBiasStates] using card_image_le_of_factorsThrough (pendingBias p k)
     (fun u : Fin k → Bool => (⟨∑ j : Fin k, (u j).toNat, hweight u⟩ : Fin (k + 1)))
     fun u v huv => funext fun i => by
@@ -448,9 +444,7 @@ theorem card_intSummary_le_pow {ι : Type*} [Fintype ι] [DecidableEq ι] {r W :
   calc
     (∏ a : Fin r, (1 + ∑ i : ι, (R a i).natAbs)) ≤ ∏ _a : Fin r, (1 + Fintype.card ι * W) := by
       refine prod_le_prod fun a _ => ?_
-      have hsum : (∑ i : ι, (R a i).natAbs) ≤ Fintype.card ι * W := by
-        simpa using sum_le_card_nsmul univ (fun i : ι => (R a i).natAbs) W fun i _ => hW a i
-      omega
+      sum_bound [hW a]
     _ = (1 + Fintype.card ι * W) ^ r := by simp
 
 /-- **Proposition 9.1 (Integer summary product bound for inner product).** If an integer matrix

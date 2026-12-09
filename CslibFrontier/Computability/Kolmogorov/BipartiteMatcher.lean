@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -156,14 +157,11 @@ theorem two_mul_card_hashNeighborhood_le {Seed U W : Type*} [Fintype Seed] [Deci
     · have hge2 : 2 ≤ (fiber (f p)).card := by omega
       omega
   have h2N : 2 * N.card ≤ E.card + S₁.card := by
-    calc 2 * N.card = ∑ _v ∈ N, 2 := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ N, ((fiber v).card + if v ∈ S₁ then 1 else 0) := Finset.sum_le_sum hpoint
-      _ = (∑ v ∈ N, (fiber v).card) + ∑ v ∈ N, if v ∈ S₁ then 1 else 0 := Finset.sum_add_distrib
-      _ = E.card + S₁.card := by
-        rw [hsum_deg]
-        congr 1
-        rw [Finset.sum_ite_mem, Finset.sum_const, smul_eq_mul, mul_one,
-          Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+    have hS₁ : ∑ v ∈ N, (if v ∈ S₁ then 1 else 0) = S₁.card := by
+      rw [Finset.sum_ite_mem, Finset.sum_const, smul_eq_mul, mul_one,
+        Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+    rw [← hsum_deg, ← hS₁]
+    sum_bound [hpoint]
   have hS₁_sub : S₁ ⊆ uniq.image f := by
     intro v hv
     obtain ⟨_, hcard1⟩ := Finset.mem_filter.mp hv
@@ -495,16 +493,13 @@ theorem exists_isUniqueNeighborExpander (n k : ℕ) :
   have hHpos : (0 : ℝ) < (Fintype.card H : ℝ) := by
     have : Nonempty H := ⟨fun _ _ => ⟨0, by positivity⟩⟩
     exact_mod_cast Fintype.card_pos (α := H)
-  have hBad_lt : (Bad.card : ℝ) < (Fintype.card H : ℝ) :=
-    calc (Bad.card : ℝ)
-        ≤ ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((BadAt a).card : ℝ) := by
-          exact_mod_cast (Finset.card_le_card hBad_sub).trans Finset.card_biUnion_le
-      _ ≤ (Fintype.card H : ℝ) *
-            ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((1 : ℝ) / 2) ^ a := by
-          rw [Finset.mul_sum]; exact Finset.sum_le_sum hBadAt_le
-      _ < (Fintype.card H : ℝ) * 1 :=
-          mul_lt_mul_of_pos_left (sum_inv_two_pow_Icc_lt_one _) hHpos
-      _ = (Fintype.card H : ℝ) := mul_one _
+  have hBad_lt : (Bad.card : ℝ) < (Fintype.card H : ℝ) := by
+    have h1 : (Bad.card : ℝ) ≤ ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((BadAt a).card : ℝ) := by
+      exact_mod_cast (Finset.card_le_card hBad_sub).trans Finset.card_biUnion_le
+    have h2 : ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((BadAt a).card : ℝ) ≤
+        (Fintype.card H : ℝ) * ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((1 : ℝ) / 2) ^ a := by
+      sum_bound [hBadAt_le]
+    nlinarith [sum_inv_two_pow_Icc_lt_one (min (2 ^ k) (2 ^ n))]
   have hBad_lt_nat : Bad.card < (Finset.univ : Finset H).card := by
     rw [Finset.card_univ]; exact_mod_cast hBad_lt
   obtain ⟨h, _, hhnot⟩ := Finset.exists_mem_notMem_of_card_lt_card hBad_lt_nat

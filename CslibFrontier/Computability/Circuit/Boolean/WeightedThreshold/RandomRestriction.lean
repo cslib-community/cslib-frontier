@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Random restriction lemmas for linear threshold functions
@@ -345,20 +346,15 @@ private theorem sum_le_of_card_filter_le {Ω ι : Type*} [Fintype Ω] [Fintype �
       ((1 : ℝ) / Real.sqrt (ltfWeightRank a i))) ≤ F * (2 * Real.sqrt #(ltfSupport a)) := by
     rcases (ltfSupport a).eq_empty_or_nonempty with hempty | ⟨i₀, hi₀⟩
     · simp [hempty]
-    refine (sum_le_sum fun i hi => mul_le_mul_of_nonneg_right (hF i hi) (by positivity)).trans ?_
-    rw [← mul_sum]
-    exact mul_le_mul_of_nonneg_left (sum_one_div_sqrt_card_ge_le _ a)
-      ((Nat.cast_nonneg _).trans (hF i₀ hi₀))
-  calc ∑ ω, N ω
-      ≤ (2 : ℝ) ^ Fintype.card ι * 2 * ∑ ω : Ω, ∑ i ∈ ltfSupport a,
-          if P ω i then (1 : ℝ) / Real.sqrt (ltfWeightRank a i) else 0 := by
-        rw [mul_sum]; exact sum_le_sum fun ω _ => hN ω
-    _ = (2 : ℝ) ^ Fintype.card ι * 2 * ∑ i ∈ ltfSupport a,
-          (#{ω : Ω | P ω i} : ℝ) * ((1 : ℝ) / Real.sqrt (ltfWeightRank a i)) := by
-        rw [sum_comm]; congr 1
-        refine sum_congr rfl fun i _ => ?_
-        rw [← sum_filter, sum_const, nsmul_eq_mul]
-    _ ≤ _ := mul_le_mul_of_nonneg_left hfreq (by positivity)
+    have hFnn : 0 ≤ F := (Nat.cast_nonneg _).trans (hF i₀ hi₀)
+    sum_bound [hF, sum_one_div_sqrt_card_ge_le (ltfSupport a) a, hFnn]
+  have hswap : ∑ ω : Ω, ∑ i ∈ ltfSupport a,
+      (if P ω i then (1 : ℝ) / Real.sqrt (ltfWeightRank a i) else 0) =
+      ∑ i ∈ ltfSupport a, (#{ω : Ω | P ω i} : ℝ) * ((1 : ℝ) / Real.sqrt (ltfWeightRank a i)) := by
+    rw [sum_comm]
+    refine sum_congr rfl fun i _ => ?_
+    rw [← sum_filter, sum_const, nsmul_eq_mul]
+  sum_bound [hN, hswap, hfreq]
 
 /-- **Gate Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 1.1):
 for any family of live sets `B : Ω → Finset ι` such that every active coordinate

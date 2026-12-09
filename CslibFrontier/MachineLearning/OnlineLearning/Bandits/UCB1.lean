@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -541,7 +542,8 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
   -- Handle `T = 1` directly (`expectedPulls ≤ T = 1 ≤ 2`).
   rcases eq_or_lt_of_le hT with rfl | hT2
   · have hsum := B.sum_expectedPulls_eq ucb1Policy_isMeasurable 1
-    have hsingle := single_le_sum (fun j _ => B.expectedPulls_nonneg ucb1Policy 1 j) (mem_univ i)
+    have hsingle : B.expectedPulls ucb1Policy 1 i ≤ ∑ j, B.expectedPulls ucb1Policy 1 j := by
+      sum_bound [B.expectedPulls_nonneg ucb1Policy 1]
     simp only [Nat.cast_one, log_one, mul_zero, zero_div, zero_add] at hsum ⊢
     linarith
   have hlogT_pos : 0 < log T := log_pos (by exact_mod_cast hT2)
@@ -655,11 +657,10 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
     integral_finsetSum _ hint_bad] at hint_le
   have hsum_prob : (∑ t ∈ Ico (Fintype.card ι) T,
       ∫ X, (badRound t).indicator (fun _ => (1 : ℝ)) X ∂(B.sampleMeasure T)) ≤ 1 := by
-    calc _ = ∑ t ∈ Ico (Fintype.card ι) T, (B.sampleMeasure T).real (badRound t) :=
-          sum_congr rfl fun t _ => by
-            rw [integral_indicator_const _ (hbad_meas t), smul_eq_mul, mul_one]
-      _ ≤ ∑ t ∈ Ico (Fintype.card ι) T, (2 / (t : ℝ) ^ 3) := sum_le_sum hbad_prob
-      _ ≤ 1 := sum_Ico_two_div_cube_le_one hK2
+    have heq (t : ℕ) : ∫ X, (badRound t).indicator (fun _ => (1 : ℝ)) X ∂(B.sampleMeasure T) =
+        (B.sampleMeasure T).real (badRound t) := by
+      rw [integral_indicator_const _ (hbad_meas t), smul_eq_mul, mul_one]
+    sum_bound [heq, hbad_prob, sum_Ico_two_div_cube_le_one (T := T) hK2]
   linarith
 
 /-- **Sharpened logarithmic expected regret of `UCB1`** (sharpening the `1 + π² / 3` constant of
@@ -682,12 +683,7 @@ theorem ucb1_stochasticRegret_le_sharp [Nonempty ι] (B : StochasticBandit ι) {
         field_simp
       linarith
     · simp [le_antisymm (le_of_not_gt hpos) (B.gap_nonneg i)]
-  calc ∑ i : ι, B.gap i * B.expectedPulls ucb1Policy T i
-      ≤ ∑ i : ι, ((if 0 < B.gap i then 8 * log T / B.gap i else 0) + 2 * B.gap i) :=
-        sum_le_sum fun i _ => hterm i
-    _ = (∑ i ∈ univ.filter (fun i => 0 < B.gap i), 8 * log T / B.gap i) +
-          2 * ∑ i : ι, B.gap i := by
-        rw [sum_add_distrib, ← sum_filter, ← mul_sum]
+  sum_bound [sum_filter]
 
 /-- **Instance-dependent logarithmic regret of `UCB1`** ([AuerCesaBianchiFischer2002, Theorem 1],
 locator not re-verified against primary PDF): for any `[0, 1]`-bounded stochastic `K`-armed bandit
@@ -735,11 +731,8 @@ theorem ucb1_stochasticRegret_le_sqrt_add [Nonempty ι] (B : StochasticBandit ι
   calc (∑ i : ι, B.gap i * B.expectedPulls ucb1Policy T i) ^ 2
       ≤ (univ.card : ℝ) * ∑ i ∈ univ, (B.gap i * B.expectedPulls ucb1Policy T i) ^ 2 :=
         sq_sum_le_card_mul_sum_sq
-    _ ≤ (Fintype.card ι : ℝ) * ∑ i : ι, B.expectedPulls ucb1Policy T i * (8 * log T + 2) := by
-        rw [card_univ]
-        exact mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => hsq_arm i) (Nat.cast_nonneg _)
-    _ = (Fintype.card ι : ℝ) * T * (8 * log T + 2) := by
-        rw [← sum_mul, B.sum_expectedPulls_eq ucb1Policy_isMeasurable T, mul_assoc]
+    _ ≤ (Fintype.card ι : ℝ) * T * (8 * log T + 2) := by
+        sum_bound [B.sum_expectedPulls_eq ucb1Policy_isMeasurable T]
 
 /-- **Minimax `O(√(K T ln T))` expected regret of `UCB1`** (compare [BubeckCesaBianchi2012,
 Theorem 2.1], locator not re-verified against primary PDF): for every `[0, 1]`-bounded stochastic

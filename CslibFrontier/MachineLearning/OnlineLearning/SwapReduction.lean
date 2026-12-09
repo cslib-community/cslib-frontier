@@ -10,10 +10,9 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.InternalRegret
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Black-box external-to-swap regret reduction
@@ -391,19 +390,16 @@ theorem swapMasterMW_swap_regret_le_sqrt [Nonempty ι] {ℓ : ℕ → ι → ℝ
       intro δ
       have hloss_le : ∑ t ∈ range T, ∑ i, swapMasterProb (fun _ => prob (mwFactor (1 / 2))) ℓ t i *
           ℓ t i ≤ T := by
-        refine (sum_le_card_nsmul _ _ 1 fun t ht => ?_).trans_eq (by simp)
-        have hinv := swapMaster_inv hA t fun s hs => hℓ s (lt_trans hs (mem_range.mp ht))
-        calc ∑ i, swapMasterProb (fun _ => prob (mwFactor (1 / 2))) ℓ t i * ℓ t i
-            ≤ ∑ i, swapMasterProb (fun _ => prob (mwFactor (1 / 2))) ℓ t i * 1 :=
-              sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hℓ t (mem_range.mp ht) i).2
-                (hinv.2.2.2.1 i)
-          _ = 1 := by simp only [mul_one]; exact hinv.2.2.2.2
+        have hpt (t : ℕ) (ht : t < T) :
+            ∑ i, swapMasterProb (fun _ => prob (mwFactor (1 / 2))) ℓ t i * ℓ t i ≤ 1 := by
+          have hinv := swapMaster_inv hA t fun s hs => hℓ s (lt_trans hs ht)
+          sum_bound [hinv.2.2.2.1, hinv.2.2.2.2, fun i => (hℓ t ht i).2]
+        sum_bound [fun t ht => hpt t (mem_range.mp ht)]
       have hδ_nn : 0 ≤ ∑ t ∈ range T, ∑ i,
-          swapMasterProb (fun _ => prob (mwFactor (1 / 2))) ℓ t i * ℓ t (δ i) :=
-        sum_nonneg fun t ht => sum_nonneg fun i _ =>
-          mul_nonneg
-            ((swapMaster_inv hA t fun s hs => hℓ s (lt_trans hs (mem_range.mp ht))).2.2.2.1 i)
-            (hℓ t (mem_range.mp ht) (δ i)).1
+          swapMasterProb (fun _ => prob (mwFactor (1 / 2))) ℓ t i * ℓ t (δ i) := by
+        sum_bound [fun t ht i => (swapMaster_inv hA t fun s hs =>
+          hℓ s (lt_trans hs (mem_range.mp ht))).2.2.2.1 i,
+          fun t ht i => (hℓ t (mem_range.mp ht) (δ i)).1]
       have hT_le : (T : ℝ) ≤ 2 * √(T * M) := by
         refine le_of_sq_le_sq ?_ (by positivity)
         rw [mul_pow, sq_sqrt (by positivity)]

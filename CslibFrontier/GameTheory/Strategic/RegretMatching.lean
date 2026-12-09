@@ -10,10 +10,10 @@ module
 public import CslibFrontier.GameTheory.Strategic.SwapRegretDynamics
 public import CslibFrontier.MachineLearning.OnlineLearning.RegretMatching
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -210,14 +210,7 @@ theorem IsApproxInternalCorrelatedEquilibrium.isApproxCorrelatedEquilibrium
     G.IsApproxCorrelatedEquilibrium (fun i => Fintype.card (S i) * ε i) σ := by
   rw [isApproxCorrelatedEquilibrium_iff]
   intro i δ
-  calc ∑ a, σ.weights.sum (fun s w => w * if s i = a then G.cost i s else 0)
-      ≤ ∑ a, (σ.weights.sum
-          (fun s w => w * if s i = a then G.cost i (update s i (δ a)) else 0) + ε i) :=
-        sum_le_sum fun a _ => h i a (δ a)
-    _ = (∑ a, σ.weights.sum
-          (fun s w => w * if s i = a then G.cost i (update s i (δ a)) else 0)) +
-          Fintype.card (S i) * ε i := by
-        simp [sum_add_distrib, sum_const, nsmul_eq_mul]
+  sum_bound [fun a => h i a (δ a)]
 
 end ApproxEquilibria
 

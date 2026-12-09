@@ -11,10 +11,10 @@ public import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Counting conditional parity witnesses
@@ -105,16 +105,15 @@ theorem card_conditioningAssignment_le {α : Type*} (U : Finset α) (m k N : ℕ
       Fintype.card_congr (ConditioningAssignment.equivSigma U m (min k U.card))]
     exact Fintype.card_congr' (by rw [hsets])
   rw [heq, card_conditioningAssignment]
-  calc
-    _ ≤ ∑ _j ∈ range (min k U.card + 1), (N * m) ^ k :=
-      sum_le_sum fun j hj => by
-        have hjk : j ≤ k := (Nat.le_of_lt_succ (mem_range.mp hj)).trans (min_le_left _ _)
-        calc U.card.choose j * m ^ j ≤ N ^ j * m ^ j :=
-              Nat.mul_le_mul_right _ ((Nat.choose_le_pow _ _).trans (Nat.pow_le_pow_left hU _))
-          _ = (N * m) ^ j := (mul_pow N m j).symm
-          _ ≤ (N * m) ^ k := Nat.pow_le_pow_right hNm hjk
-    _ = (min k U.card + 1) * (N * m) ^ k := by simp
-    _ ≤ _ := Nat.mul_le_mul_right _ (Nat.add_le_add_right ((min_le_right _ _).trans hU) 1)
+  have hpt (j : ℕ) (hj : j ∈ range (min k U.card + 1)) :
+      U.card.choose j * m ^ j ≤ (N * m) ^ k := by
+    have hjk : j ≤ k := (Nat.le_of_lt_succ (mem_range.mp hj)).trans (min_le_left _ _)
+    calc U.card.choose j * m ^ j ≤ N ^ j * m ^ j :=
+          Nat.mul_le_mul_right _ ((Nat.choose_le_pow _ _).trans (Nat.pow_le_pow_left hU _))
+      _ = (N * m) ^ j := (mul_pow N m j).symm
+      _ ≤ (N * m) ^ k := Nat.pow_le_pow_right hNm hjk
+  have hcard : min k U.card + 1 ≤ N + 1 := Nat.add_le_add_right ((min_le_right _ _).trans hU) 1
+  sum_bound [hpt, hcard]
 
 /-- The geometric total over nonempty parity supports, with every bounded conditioning
 assignment on its complement counted once. -/
@@ -125,16 +124,11 @@ theorem sum_conditioningAssignment_mul_pow_le (n m k : ℕ) (hNm : 1 ≤ n * m)
         (n + 1 : ℕ) * ((n * m : ℕ) : ℝ) ^ k := by
   have hweight := sum_nonempty_powerset_pow_card_le_one (univ : Finset (Fin n)) hq hq1
     (by simpa using hnq)
-  calc _ ≤ ∑ S ∈ (univ : Finset (Fin n)).powerset.filter Finset.Nonempty,
-          ((n + 1 : ℕ) * ((n * m : ℕ) : ℝ) ^ k) * q ^ S.card :=
-        sum_le_sum fun S _ => mul_le_mul_of_nonneg_right
-          (mod_cast card_conditioningAssignment_le (univ \ S) m k n
-            (by simpa using card_le_card (sdiff_subset : univ \ S ⊆ univ)) hNm) (pow_nonneg hq _)
-    _ = ((n + 1 : ℕ) * ((n * m : ℕ) : ℝ) ^ k) *
-          ∑ S ∈ (univ : Finset (Fin n)).powerset.filter Finset.Nonempty, q ^ S.card :=
-        (mul_sum _ _ _).symm
-    _ ≤ _ := mul_le_of_le_one_right
-        (mul_nonneg (Nat.cast_nonneg _) (pow_nonneg (Nat.cast_nonneg _) _)) hweight
+  have hcard (S : Finset (Fin n)) : (Fintype.card (ConditioningAssignment (univ \ S) m k) : ℝ) ≤
+      (n + 1 : ℕ) * ((n * m : ℕ) : ℝ) ^ k := by
+    exact_mod_cast card_conditioningAssignment_le (univ \ S) m k n
+      (by simpa using card_le_card (sdiff_subset : univ \ S ⊆ univ)) hNm
+  sum_bound [hcard, hweight]
 
 /-- A size-dependent conditioning budget gives a geometric witness count for each nonempty
 parity support. The factor `n + 1` is absorbed once per parity coordinate. -/

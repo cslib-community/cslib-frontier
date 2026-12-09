@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -170,16 +171,7 @@ private theorem norm_xorQuery_plant_sub_le {a b m n : ℕ} (hq : a + b ≤ m)
         pow_le_pow_left₀ (norm_nonneg _) htri 2
       have h2 : 0 ≤ (‖u‖ - ‖v‖) ^ 2 := sq_nonneg _
       linarith
-    calc
-      ∑ z ∈ S, ‖((xorQuery G (Fin.castLEEmb hq)).eval φ -
-          (xorQuery H (Fin.castLEEmb hq)).eval φ).ofLp z‖ ^ 2
-          ≤ ∑ z ∈ S, (2 * ‖((xorQuery G (Fin.castLEEmb hq)).eval φ).ofLp z‖ ^ 2 +
-              2 * ‖((xorQuery H (Fin.castLEEmb hq)).eval φ).ofLp z‖ ^ 2) :=
-            Finset.sum_le_sum fun z _ => hpt z
-      _ = 2 * (∑ z ∈ S, ‖((xorQuery G (Fin.castLEEmb hq)).eval φ).ofLp z‖ ^ 2) +
-            2 * (∑ z ∈ S, ‖((xorQuery H (Fin.castLEEmb hq)).eval φ).ofLp z‖ ^ 2) := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-      _ = 4 * measureProb φ S := by rw [hpres G, hpres H]; ring
+    sum_bound [hpt, hpres G, hpres H]
   have hrhs_nn : 0 ≤ 2 * Real.sqrt (measureProb φ S) := by positivity
   rw [← Real.sqrt_sq (norm_nonneg _), ← Real.sqrt_sq hrhs_nn]
   refine Real.sqrt_le_sqrt ?_
@@ -383,19 +375,12 @@ theorem sum_sq_languageAcceptProb_plant_sub_le (F : UniformOracleCircuitFamily)
               (states.map fun φ => measureProb φ (queryHitSet hq y)).sum) := by gcongr
         _ ≤ 4 * ((T : ℝ) * (states.map fun φ => measureProb φ (queryHitSet hq y)).sum) := by gcongr
         _ = 4 * (T : ℝ) * (states.map fun φ => measureProb φ (queryHitSet hq y)).sum := by ring
-    calc
-      ∑ y : Fin n → Bool,
-          (F.languageAcceptProb (insert (List.ofFn y) A₀) x - F.languageAcceptProb A₀ x) ^ 2
-          ≤ ∑ y : Fin n → Bool,
-              4 * (T : ℝ) * (states.map fun φ => measureProb φ (queryHitSet hq y)).sum :=
-            Finset.sum_le_sum fun y _ => (hp_le y).trans (hdist y)
-      _ = 4 * (T : ℝ) *
-            ∑ y : Fin n → Bool, (states.map fun φ => measureProb φ (queryHitSet hq y)).sum := by
-          simp only [← Finset.mul_sum]
-      _ ≤ 4 * (T : ℝ) * (states.length : ℝ) := by
-          gcongr; exact sum_map_measureProb_queryHitSet_le hq states hunit
-      _ ≤ 4 * (T : ℝ) * (T : ℝ) := by gcongr
-      _ = 4 * (T : ℝ) ^ 2 := by ring
+    have hsum_le : ∑ y : Fin n → Bool,
+        (F.languageAcceptProb (insert (List.ofFn y) A₀) x - F.languageAcceptProb A₀ x) ^ 2 ≤
+        4 * (T : ℝ) * (states.length : ℝ) := by
+      sum_bound [fun y => (hp_le y).trans (hdist y),
+        sum_map_measureProb_queryHitSet_le (n := n) hq states hunit]
+    nlinarith [Nat.cast_nonneg (α := ℝ) T]
   · have hn (y : Fin n → Bool) :
         ‖F.languageRun (insert (List.ofFn y) A₀) x - F.languageRun A₀ x‖ = 0 := by
       have hle := norm_eval_toCircuit_plant_sub_le (a := D.queryWidth) (b := D.responseWidth)
@@ -403,14 +388,10 @@ theorem sum_sq_languageAcceptProb_plant_sub_le (F : UniformOracleCircuitFamily)
       rw [sub_self, norm_zero, zero_add, dite_eq_right hq, ← F.languageRun_eq,
         ← F.languageRun_eq] at hle
       exact le_antisymm hle (norm_nonneg _)
-    calc
-      ∑ y : Fin n → Bool,
-          (F.languageAcceptProb (insert (List.ofFn y) A₀) x - F.languageAcceptProb A₀ x) ^ 2
-          ≤ ∑ y : Fin n → Bool,
-              ‖F.languageRun (insert (List.ofFn y) A₀) x - F.languageRun A₀ x‖ ^ 2 :=
-            Finset.sum_le_sum fun y _ => hp_le y
-      _ = 0 := by simp [hn]
-      _ ≤ 4 * (T : ℝ) ^ 2 := by positivity
+    have h0 (y : Fin n → Bool) :
+        (F.languageAcceptProb (insert (List.ofFn y) A₀) x - F.languageAcceptProb A₀ x) ^ 2 ≤ 0 :=
+      (hp_le y).trans_eq (by simp [hn y])
+    sum_bound [h0]
 
 /-- Changing an oracle only on words of length `≥ queryWidth` leaves `languageAcceptProb`
 unchanged, because every `10*`-decoded query word has length strictly below `queryWidth`. -/

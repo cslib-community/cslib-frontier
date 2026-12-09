@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.LinearAlgebra.Finsupp.LinearCombination
 import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
@@ -247,13 +248,10 @@ private theorem card_deficientFamily_mul_le {α : Type*} [Fintype α] {U : ℕ}
     calc #𝒯 ≤ #T.powerset := card_filter_le _ _
       _ = 2 ^ #T := card_powerset T
       _ ≤ 2 ^ k := Nat.pow_le_pow_right (by norm_num) (card_le_univ T |>.trans (by simp))
-  calc #(deficientFamily P mat t S T) * 2 ^ ((t + 1) ^ 2)
-      ≤ (∑ T' ∈ 𝒯, #(spannedFamily mat S T T')) * 2 ^ ((t + 1) ^ 2) :=
-        Nat.mul_le_mul_right _ ((card_le_card hsub).trans card_biUnion_le)
-    _ = ∑ T' ∈ 𝒯, #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) := Finset.sum_mul ..
-    _ ≤ ∑ _T' ∈ 𝒯, 2 ^ U := Finset.sum_le_sum hone
-    _ = #𝒯 * 2 ^ U := by rw [sum_const, smul_eq_mul]
-    _ ≤ 2 ^ k * 2 ^ U := Nat.mul_le_mul_right _ h𝒯
+  have h1 : (∑ T' ∈ 𝒯, #(spannedFamily mat S T T')) * 2 ^ ((t + 1) ^ 2) ≤ #𝒯 * 2 ^ U := by
+    sum_bound [hone]
+  exact (Nat.mul_le_mul_right _ ((card_le_card hsub).trans card_biUnion_le)).trans
+    (h1.trans (Nat.mul_le_mul_right _ h𝒯))
 
 open Classical in
 /-- **Shared counting union bound.** For any `2 ^ U`-element matrix family satisfying the
@@ -271,15 +269,12 @@ private theorem exists_blockRank_ge_of_spanned_bound {α : Type*} [Fintype α] {
   let pairs : Finset (Finset (Fin k) × Finset (Fin k)) := univ ×ˢ univ
   let bad := pairs.biUnion fun p => deficientFamily P mat t p.1 p.2
   have hbad : #bad * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ k * 2 ^ k * (2 ^ k * 2 ^ U) := by
-    calc #bad * 2 ^ ((t + 1) ^ 2)
-        ≤ (∑ p ∈ pairs, #(deficientFamily P mat t p.1 p.2)) * 2 ^ ((t + 1) ^ 2) :=
-          Nat.mul_le_mul_right _ card_biUnion_le
-      _ = ∑ p ∈ pairs, #(deficientFamily P mat t p.1 p.2) * 2 ^ ((t + 1) ^ 2) := Finset.sum_mul ..
-      _ ≤ ∑ _p ∈ pairs, 2 ^ k * 2 ^ U :=
-          Finset.sum_le_sum fun p _ => card_deficientFamily_mul_le hspan t p.1 p.2
-      _ = 2 ^ k * 2 ^ k * (2 ^ k * 2 ^ U) := by
-          rw [sum_const, smul_eq_mul, card_product, card_univ, Fintype.card_finset,
-            Fintype.card_fin]
+    have h1 : (∑ p ∈ pairs, #(deficientFamily P mat t p.1 p.2)) * 2 ^ ((t + 1) ^ 2) ≤
+        #pairs * (2 ^ k * 2 ^ U) := by
+      sum_bound [fun p : Finset (Fin k) × Finset (Fin k) =>
+        card_deficientFamily_mul_le hspan t p.1 p.2]
+    have hcard : #pairs = 2 ^ k * 2 ^ k := by simp [pairs]
+    exact (Nat.mul_le_mul_right _ card_biUnion_le).trans (hcard ▸ h1)
   have hlt : #bad < Fintype.card α := by
     refine Nat.lt_of_mul_lt_mul_right (a := 2 ^ ((t + 1) ^ 2)) (hbad.trans_lt ?_)
     rw [hα, ← pow_add, ← pow_add, ← pow_add, ← pow_add]

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
 public import Mathlib.Algebra.Order.Ring.Rat
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Positivity
 
@@ -47,11 +48,8 @@ theorem johnsonCurveBound_mul_cast_le
 
 /-- Internal helper: integer weights bounded by `M` sum to at most `M * |ι|` over any subset. -/
 theorem sum_le_mul_card_of_le {ι : Type*} [Fintype ι] {W : ι → ℕ} {M : ℕ}
-    (hW : ∀ i, W i ≤ M) (S : Finset ι) : ∑ i ∈ S, W i ≤ M * Fintype.card ι :=
-  calc ∑ i ∈ S, W i ≤ ∑ _i ∈ S, M := Finset.sum_le_sum fun i _ => hW i
-    _ = S.card * M := by rw [Finset.sum_const, smul_eq_mul]
-    _ ≤ Fintype.card ι * M := Nat.mul_le_mul_right M S.card_le_univ
-    _ = M * Fintype.card ι := Nat.mul_comm _ _
+    (hW : ∀ i, W i ≤ M) (S : Finset ι) : ∑ i ∈ S, W i ≤ M * Fintype.card ι := by
+  sum_bound [hW, S.card_le_univ]
 
 /-- Internal helper: clears common denominator `M > 0` from rational weights `μ : ι → ℚ` with
 `μ i = a_i / M ≤ 1`, producing integer weights `W : ι → ℕ` and threshold `B_W = ⌈θ * M⌉₊` with
@@ -130,9 +128,8 @@ theorem ceilDiv_radius_le {n M : ℕ} {θ : ℚ} {R : ℝ} (hM : 0 < M) (hn : 1 
 
 /-- Internal helper: weights bounded by `1` sum to at most `|ι|` over any finite subset. -/
 theorem sum_le_card_of_le_one {ι : Type*} [Fintype ι] {μ : ι → ℚ}
-    (hμ_le : ∀ i, μ i ≤ 1) (S : Finset ι) : ∑ i ∈ S, μ i ≤ (Fintype.card ι : ℚ) :=
-  calc ∑ i ∈ S, μ i ≤ ∑ _i ∈ S, (1 : ℚ) := Finset.sum_le_sum fun i _ => hμ_le i
-    _ = (S.card : ℚ) := by rw [Finset.sum_const, nsmul_eq_mul, mul_one]
-    _ ≤ (Fintype.card ι : ℚ) := by exact_mod_cast S.card_le_univ
+    (hμ_le : ∀ i, μ i ≤ 1) (S : Finset ι) : ∑ i ∈ S, μ i ≤ (Fintype.card ι : ℚ) := by
+  have hcard : (S.card : ℚ) ≤ (Fintype.card ι : ℚ) := by exact_mod_cast S.card_le_univ
+  sum_bound [hμ_le, hcard]
 
 end Cslib.Code

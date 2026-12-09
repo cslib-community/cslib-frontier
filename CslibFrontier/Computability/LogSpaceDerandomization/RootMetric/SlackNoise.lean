@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.DyadicEnvelope
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -51,9 +52,8 @@ private theorem sum_mul_quarter_pow_le (S : Finset ℕ) : ∑ z ∈ S, (z : ℝ)
     have : (0 : ℝ) ≤ (1 / 4) ^ z := by positivity
     nlinarith
   obtain ⟨n, hn⟩ := S.exists_nat_subset_range
-  calc ∑ z ∈ S, (z : ℝ) * (1 / 4) ^ z ≤ ∑ z ∈ range n, (z : ℝ) * (1 / 4) ^ z :=
-        sum_le_sum_of_subset_of_nonneg hn fun _ _ _ => by positivity
-    _ ≤ ∑ z ∈ range n, 1 / 2 * (1 / 2 : ℝ) ^ z := sum_le_sum fun z _ => h z
+  calc ∑ z ∈ S, (z : ℝ) * (1 / 4) ^ z ≤ ∑ z ∈ range n, 1 / 2 * (1 / 2 : ℝ) ^ z := by
+        sum_bound [hn, h]
     _ ≤ 1 := by
         rw [← mul_sum, geom_sum_eq (by norm_num)]
         have : (0 : ℝ) < (1 / 2) ^ n := by positivity
@@ -90,9 +90,7 @@ theorem rowNormPow_slack_sum_le {I : Type*} (hs : s ≠ 0) (hNu : 0 ≤ N * u) (
           _ ≤ _ := by
               have := pow_le_pow_of_le_one (by norm_num : (0 : ℝ) ≤ 1 / 64) (by norm_num) (hd i hi)
               gcongr
-    _ ≤ _ := by
-        rw [← mul_sum]
-        exact mul_le_of_le_one_right (by positivity) (sum_mul_quarter_pow_le _)
+    _ ≤ _ := by sum_bound [sum_mul_quarter_pow_le]
 
 /-- **The noise of one walked difference.** If the difference of slack `z` is at most `δ * B ^ z` in
 norm, and walks of `l * z` steps contract by `(B * 256)⁻¹ ^ 4` per unit of slack, then the noise is

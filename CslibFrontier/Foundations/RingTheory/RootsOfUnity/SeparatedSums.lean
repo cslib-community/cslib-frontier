@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Basic
 import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.Polynomial.CauchyBound
@@ -41,18 +42,13 @@ private theorem one_le_mul_norm_sub_one_of_pow_eq_one {ell : ℕ} (hell : ell �
     rw [sum_sub_distrib, hsum]
     simp
   have hb : (ell : ℝ) ≤ (ell : ℝ) * ((ell : ℝ) * ‖z - 1‖) := by
-    calc
-      _ = ‖∑ k ∈ range ell, (1 - z ^ k)‖ := by rw [hdiff]; simp
-      _ ≤ ∑ k ∈ range ell, ‖1 - z ^ k‖ := norm_sum_le _ _
-      _ ≤ ∑ _k ∈ range ell, (ell : ℝ) * ‖z - 1‖ := by
-        apply sum_le_sum
-        intro k hk
-        calc
-          ‖1 - z ^ k‖ = ‖z ^ k - (1 : ℂ) ^ k‖ := by rw [one_pow, norm_sub_rev]
-          _ ≤ (k : ℝ) * ‖z - 1‖ := norm_pow_sub_pow_le_of_norm_le_one hnorm.le (by simp) k
-          _ ≤ _ := mul_le_mul_of_nonneg_right (by exact_mod_cast (mem_range.mp hk).le)
-            (norm_nonneg _)
-      _ = _ := by simp
+    have hnorm_sum : (ell : ℝ) = ‖∑ k ∈ range ell, (1 - z ^ k)‖ := by rw [hdiff]; simp
+    have hpt (k : ℕ) (hk : k ∈ range ell) : ‖1 - z ^ k‖ ≤ (ell : ℝ) * ‖z - 1‖ := by
+      conv_lhs => rw [show (1 : ℂ) = (1 : ℂ) ^ k from (one_pow k).symm, norm_sub_rev]
+      exact (norm_pow_sub_pow_le_of_norm_le_one hnorm.le (by simp) k).trans
+        (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (mem_range.mp hk).le) (norm_nonneg _))
+    rw [hnorm_sum]
+    sum_bound [hpt]
   exact le_of_mul_le_mul_left (by simpa only [mul_one] using hb)
     (by exact_mod_cast Nat.pos_of_ne_zero hell)
 

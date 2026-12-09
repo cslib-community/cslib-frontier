@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Fourier
 public import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Granularity
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # The spectral norm of decision trees
@@ -80,17 +79,13 @@ theorem sum_abs_fourierCoeff_le_leafCount (g : β → ℝ) (hg : ∀ b, |g b| �
     simp only [fourierCoeff_eval_node, leafCount, Nat.cast_add]
     set c₀ := fourierCoeff (fun x => g (t₀.eval x))
     set c₁ := fourierCoeff (fun x => g (t₁.eval x))
-    calc ∑ S, |(c₀ S + c₁ S) / 2 + (c₀ (symmDiff {i} S) - c₁ (symmDiff {i} S)) / 2|
-        ≤ ∑ S, ((|c₀ S| + |c₁ S|) / 2 +
-            (|c₀ (symmDiff {i} S)| + |c₁ (symmDiff {i} S)|) / 2) :=
-          sum_le_sum fun S _ => abs_add_div_two_le _ _ _ _
-      _ = (∑ S, |c₀ S| + ∑ S, |c₁ S|) / 2 +
-            (∑ S, |c₀ (symmDiff {i} S)| + ∑ S, |c₁ (symmDiff {i} S)|) / 2 := by
-          simp only [sum_add_distrib, ← sum_div]
-      _ = ∑ S, |c₀ S| + ∑ S, |c₁ S| := by
-          rw [Fintype.sum_symmDiff {i} fun S => |c₀ S|, Fintype.sum_symmDiff {i} fun S => |c₁ S|]
-          ring
-      _ ≤ t₀.leafCount + t₁.leafCount := add_le_add ih₀ ih₁
+    have hpt : ∑ S, |(c₀ S + c₁ S) / 2 + (c₀ (symmDiff {i} S) - c₁ (symmDiff {i} S)) / 2| ≤
+        (∑ S, |c₀ S| + ∑ S, |c₁ S|) / 2 +
+          (∑ S, |c₀ (symmDiff {i} S)| + ∑ S, |c₁ (symmDiff {i} S)|) / 2 := by
+      sum_bound [fun S => abs_add_div_two_le (c₀ S) (c₁ S)
+        (c₀ (symmDiff {i} S)) (c₁ (symmDiff {i} S))]
+    linarith [ih₀, ih₁, Fintype.sum_symmDiff {i} fun S => |c₀ S|,
+      Fintype.sum_symmDiff {i} fun S => |c₁ S|]
 
 /-- **The spectral norm of a Boolean decision tree is at most its number of leaves**: a Boolean
 function of the output of a decision tree, read as signs, has Fourier coefficients whose absolute
@@ -123,16 +118,11 @@ theorem card_filter_fourierCoeff_signVal_ne_zero_le (g : β → Bool) (t : Decis
       exact hS (by rw [hm, Int.cast_zero, zero_div])
     rw [hm, abs_div, abs_of_pos hpos, mul_div_cancel₀ _ hpos.ne']
     exact_mod_cast Int.one_le_abs hm0
-  have h : (#{S | c S ≠ 0} : ℝ) ≤ t.leafCount * 2 ^ (t.depth - 1) :=
-    calc (#{S | c S ≠ 0} : ℝ) = ∑ S with c S ≠ 0, (1 : ℝ) := by rw [sum_const, nsmul_one]
-      _ ≤ ∑ S with c S ≠ 0, 2 ^ (t.depth - 1) * |c S| :=
-          sum_le_sum fun S hS => hge S (mem_filter.1 hS).2
-      _ ≤ ∑ S, 2 ^ (t.depth - 1) * |c S| :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
-      _ = 2 ^ (t.depth - 1) * ∑ S, |c S| := (mul_sum _ _ _).symm
-      _ ≤ 2 ^ (t.depth - 1) * t.leafCount :=
-          mul_le_mul_of_nonneg_left (sum_abs_fourierCoeff_signVal_le_leafCount g t) hpos.le
-      _ = t.leafCount * 2 ^ (t.depth - 1) := mul_comm _ _
-  exact_mod_cast h
+  have h1 : (#{S | c S ≠ 0} : ℝ) ≤ ∑ S with c S ≠ 0, 2 ^ (t.depth - 1) * |c S| := by
+    sum_bound [fun (S : Finset ι) (hS : S ∈ univ.filter fun S => c S ≠ 0) =>
+      hge S (mem_filter.1 hS).2]
+  have h2 : ∑ S with c S ≠ 0, 2 ^ (t.depth - 1) * |c S| ≤ t.leafCount * 2 ^ (t.depth - 1) := by
+    sum_bound [filter_subset, sum_abs_fourierCoeff_signVal_le_leafCount g t]
+  exact_mod_cast h1.trans h2
 
 end Cslib.DecisionTree

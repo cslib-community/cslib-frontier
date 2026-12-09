@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Ring
 
 /-!
@@ -574,16 +574,13 @@ theorem sum_extensions_formulaSize_sub_card_sq_le (f : BooleanFunction n)
       rw [← Nat.add_sub_cancel k 1,
         ← PartialAssignment.sum_extensions_update ρ₀ (by omega : 1 ≤ t)
           (fun ρ => formulaSize (f ∘ ρ.fill))]
-      calc ∑ ρ ∈ ρ₀.extensions t, ∑ i ∈ ρ.free,
-            (formulaSize (f ∘ PartialAssignment.fill (update ρ i (some false))) +
-              formulaSize (f ∘ PartialAssignment.fill (update ρ i (some true))))
-          ≤ ∑ ρ ∈ ρ₀.extensions t,
-            ((2 * #ρ.free - 3) * formulaSize (f ∘ ρ.fill) + 1) :=
-            sum_le_sum fun ρ _ => sum_formulaSize_restrict_update_le_add_one f ρ
-        _ = ∑ ρ ∈ ρ₀.extensions t, ((2 * t - 3) * formulaSize (f ∘ ρ.fill) + 1) :=
-            sum_congr rfl fun ρ hρ => by rw [(PartialAssignment.mem_extensions.1 hρ).2]
-        _ = (2 * t - 3) * S_t + N_t := by
-            rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one]
+      have hpt (ρ : PartialAssignment (Fin n)) (hρ : ρ ∈ ρ₀.extensions t) :
+          ∑ i ∈ ρ.free, (formulaSize (f ∘ PartialAssignment.fill (update ρ i (some false))) +
+            formulaSize (f ∘ PartialAssignment.fill (update ρ i (some true)))) ≤
+            (2 * t - 3) * formulaSize (f ∘ ρ.fill) + 1 := by
+        rw [← (PartialAssignment.mem_extensions.1 hρ).2]
+        exact sum_formulaSize_restrict_update_le_add_one f ρ
+      sum_bound [hpt]
     have hcard_rec : (s - k) * N_k = 2 * t * N_t := by
       simpa [t] using PartialAssignment.mul_card_extensions_sub_one ρ₀ (by omega : 1 ≤ t)
     have hsub_rec : (s - k) * (S_k - N_k) ≤ (2 * t - 3) * (S_t - N_t) := by

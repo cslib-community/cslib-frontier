@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.OddCircuit
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Algebra.BigOperators.Field
@@ -84,8 +85,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 omit [DecidableEq ι] in
 /-- Each sign has absolute value one, so `|charSum B y| ≤ |B|`. -/
 theorem abs_charSum_le (B : Finset (ι → ZMod 2)) (y : ι → ZMod 2) : |charSum B y| ≤ #B := by
-  calc |charSum B y| ≤ ∑ x ∈ B, |(-1 : ℝ) ^ (y ⬝ᵥ x).val| := abs_sum_le_sum_abs _ _
-    _ = #B := by simp
+  sum_bound [charSum]
 
 /-- **Zero-sum tuples by Fourier inversion** [Saglam2027, Section 3.3]. The number of `ℓ`-tuples of
 elements of `B` with sum zero, times `2 ^ n`, is the `ℓ`-th power sum of the Fourier transform of
@@ -126,10 +126,8 @@ theorem card_filter_sum_eq_zero_mul_factorial_le {V : Type*} [AddCommMonoid V] [
             ((sum_coe_sort S fun x : V => x).trans hsum)
         · simp only [img, mem_image, mem_univ, true_and]
           exact ⟨fun ⟨i, hi⟩ => hi ▸ (e i).property, fun hx => ⟨e.symm ⟨x, hx⟩, by simp⟩⟩
-  calc #𝒮 * ℓ.factorial = ∑ _S ∈ 𝒮, ℓ.factorial := by rw [sum_const, smul_eq_mul]
-    _ ≤ ∑ S ∈ 𝒮, #{t ∈ T | img t = S} := sum_le_sum hfiber
-    _ = #{t ∈ T | img t ∈ 𝒮} := sum_card_fiberwise_eq_card_filter _ _ _
-    _ ≤ #T := card_filter_le _ _
+  have hle : #𝒮 * ℓ.factorial ≤ ∑ S ∈ 𝒮, #{t ∈ T | img t = S} := by sum_bound
+  exact hle.trans ((sum_card_fiberwise_eq_card_filter T 𝒮 img).trans_le (card_filter_le _ _))
 
 /-- An odd circuit avoiding `0` has at least three elements. -/
 theorem three_le_card_of_isZeroSumCircuit {V : Type*} [AddCommGroup V] {S : Finset V}
@@ -241,18 +239,16 @@ theorem sum_odd_circuit_le_moment_add_tail {B : Finset (ι → ZMod 2)} (h0 : (0
         exp (#B / q) / 2 * #{y | q < charSum B y}) := by
   refine (sum_odd_circuit_le_sum_sinh_sub_self h0 hq).trans ?_
   gcongr
-  calc ∑ y, (sinh (charSum B y / q) - charSum B y / q)
-      ≤ ∑ y, ((sinh 1 - 1) * |charSum B y / q| ^ 3 +
-          if q < charSum B y then exp (#B / q) / 2 else 0) := by
-        refine sum_le_sum fun y _ => (sinh_sub_self_le _).trans ?_
-        gcongr
-        simp only [one_lt_div hq]
-        split_ifs
-        · gcongr
-          exact (le_abs_self _).trans (abs_charSum_le B y)
-        · rfl
-    _ = _ := by
-        rw [sum_add_distrib, ← mul_sum, sum_ite_const_zero, nsmul_eq_mul, mul_comm (exp _ / 2)]
+  have hpt (y : ι → ZMod 2) : sinh (charSum B y / q) - charSum B y / q ≤
+      (sinh 1 - 1) * |charSum B y / q| ^ 3 + if q < charSum B y then exp (#B / q) / 2 else 0 := by
+    refine (sinh_sub_self_le _).trans ?_
+    gcongr
+    simp only [one_lt_div hq]
+    split_ifs
+    · gcongr
+      exact (le_abs_self _).trans (abs_charSum_le B y)
+    · rfl
+  sum_bound [sum_ite_const_zero]
 
 /-- **Linear codes from the moment and tail estimates** [Saglam2027, Section 3.3]. Let
 `B = {x ≠ 0 | |x| < d}` have `V` elements, let `m : ℕ`, `τ = V / 2 ^ m`, and

@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Pointwise bounds from parity biases
@@ -99,10 +100,7 @@ theorem mul_mass_le_card_add_sum_abs_bias (p : PMF (ι → Bool)) (t : ℕ)
     (fun S => S.card < t) (fun S => |bias p S|)
   have hlow : (∑ S : Finset ι with S.card < t, |bias p S|) ≤
       #{S : Finset ι | S.card < t} := by
-    calc
-      _ ≤ ∑ S : Finset ι with S.card < t, (1 : ℝ) :=
-        sum_le_sum fun S _ => abs_bias_le_one p S
-      _ = _ := by simp
+    sum_bound [abs_bias_le_one p]
   simp only [not_lt] at hsplit
   have h := mul_mass_le_sum_abs_bias p z
   rw [← hsplit] at h
@@ -151,13 +149,9 @@ theorem abs_mul_mass_sub_one_le_of_bias_le_geometric (p : PMF (ι → Bool))
     (hnq : Fintype.card ι * q ≤ 1 / 2)
     (hbias : ∀ S : Finset ι, S.Nonempty → |bias p S| ≤ ε * q ^ S.card)
     (z : ι → Bool) : |2 ^ Fintype.card ι * (p z).toReal - 1| ≤ ε := by
-  have hs := sum_nonempty_pow_card_le_one (ι := ι) hq hq1 hnq
-  have hb : (∑ S : Finset ι with S.Nonempty, |bias p S|) ≤
-      ε * ∑ S : Finset ι with S.Nonempty, q ^ S.card := by
-    rw [mul_sum]
-    exact sum_le_sum fun S hS => hbias S (mem_filter.mp hS).2
-  exact (abs_mul_mass_sub_one_le_sum_abs_bias p z).trans
-    (hb.trans (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hs hε))
+  refine (abs_mul_mass_sub_one_le_sum_abs_bias p z).trans ?_
+  sum_bound [fun (S : Finset ι) (hS : S ∈ univ.filter Finset.Nonempty) =>
+    hbias S (mem_filter.mp hS).2, sum_nonempty_pow_card_le_one (ι := ι) hq hq1 hnq, hε]
 
 /-- **Pointwise Vazirani lemma** [Chattopadhyay, Filmus, Koroth, Meir and Pitassi, Lemma 2.5]
 [ChattopadhyayFilmusKorothMeirPitassi2021]. The absolute deviation is expressed after
@@ -178,16 +172,14 @@ theorem mul_mass_le_card_add_one_of_high_order_bias_le (p : PMF (ι → Bool))
     (hbias : ∀ S : Finset ι, t ≤ S.card → |bias p S| ≤ q ^ S.card)
     (z : ι → Bool) :
     2 ^ Fintype.card ι * (p z).toReal ≤ (#{S : Finset ι | S.card < t} + 1 : ℝ) := by
-  have hhigh : (∑ S : Finset ι with t ≤ S.card, |bias p S|) ≤ 1 :=
-    calc _ ≤ ∑ S : Finset ι with t ≤ S.card, q ^ S.card :=
-          sum_le_sum fun S hS => hbias S (mem_filter.mp hS).2
-      _ ≤ ∑ S : Finset ι with S.Nonempty, q ^ S.card :=
-          sum_le_sum_of_subset_of_nonneg
-            (fun S hS => mem_filter.mpr
-              ⟨mem_univ _, card_pos.mp (by have := (mem_filter.mp hS).2; omega)⟩)
-            fun _ _ _ => by positivity
-      _ ≤ 1 := sum_nonempty_pow_card_le_one (ι := ι) hq hq1 hnq
-  linarith [mul_mass_le_card_add_sum_abs_bias p t z]
+  have hsub : (univ.filter fun S : Finset ι => t ≤ S.card) ⊆ univ.filter Finset.Nonempty :=
+    fun S hS => mem_filter.mpr ⟨mem_univ _, card_pos.mp (by have := (mem_filter.mp hS).2; omega)⟩
+  have hhigh : (∑ S : Finset ι with t ≤ S.card, |bias p S|) ≤
+      ∑ S : Finset ι with S.Nonempty, q ^ S.card := by
+    sum_bound [fun (S : Finset ι) (hS : S ∈ univ.filter fun S : Finset ι => t ≤ S.card) =>
+      hbias S (mem_filter.mp hS).2, hsub, fun (S : Finset ι) => pow_nonneg hq S.card]
+  linarith [mul_mass_le_card_add_sum_abs_bias p t z,
+    sum_nonempty_pow_card_le_one (ι := ι) hq hq1 hnq]
 
 /-- High-order geometric bias bounds control the largest atom. Low-order parities are charged
 only their number, without assuming any bound better than one on their biases. -/

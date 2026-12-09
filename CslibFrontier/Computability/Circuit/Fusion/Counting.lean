@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Fusion.Basic
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Circuit.Simulation
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Counting failures in a fusion cover
@@ -91,11 +91,9 @@ theorem Cover.sum_le_mul_cost (c : Cover I P) (samples : Finset W) (mass : W →
     (hbound : ∀ i, ∑ t ∈ (c.atoms i).failures I P samples, mass t ≤
       capacity * weight (c.atoms i).op) :
     ∑ t ∈ samples, mass t ≤ capacity * c.cost weight := by
-  calc
-    ∑ t ∈ samples, mass t ≤ ∑ i, ∑ t ∈ (c.atoms i).failures I P samples, mass t :=
-      sum_le_sum_failures c.atoms samples mass fun t _ => c.isCover t
-    _ ≤ ∑ i, capacity * weight (c.atoms i).op := Finset.sum_le_sum fun i _ => hbound i
-    _ = capacity * c.cost weight := (Finset.mul_sum ..).symm
+  have hfail := sum_le_sum_failures c.atoms samples mass fun t _ => c.isCover t
+  rw [Cover.cost]
+  sum_bound [hfail, hbound]
 
 /-- Local failure estimates on a cover bound any finite sample of its witnesses.
 This multiplicative form also applies when capacity is zero. -/
@@ -117,11 +115,10 @@ theorem sum_le_mul_program_cost (p : Program σ n g) (I : Interpretation σ U)
     ∑ t ∈ samples, mass t ≤ capacity * p.cost weight := by
   have hcover := programAtoms_isCover p I (fun t : ↥samples => P t) input
     (fun t => hin t t.property) (fun t => hfail t t.property)
-  calc
-    ∑ t ∈ samples, mass t ≤ ∑ k, ∑ t ∈ (programAtoms p I input k).failures I P samples,
-        mass t := sum_le_sum_failures _ samples mass fun t ht => hcover ⟨t, ht⟩
-    _ ≤ ∑ k, capacity * weight (p.lines k).op := Finset.sum_le_sum fun k _ => hbound k
-    _ = capacity * p.cost weight := by rw [p.cost_eq_sum, Finset.mul_sum]
+  have hfail' := sum_le_sum_failures (programAtoms p I input) samples mass fun t ht =>
+    hcover ⟨t, ht⟩
+  rw [p.cost_eq_sum]
+  sum_bound [hfail', hbound]
 
 /-- Count a finite sample of failed invariants using bounds on the actual evaluated gates.
 No estimate for other semantic configurations is required. -/

@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Algebra.Ring.GeomSum

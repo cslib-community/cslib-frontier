@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.QueryComplexity.Measures
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Sensitivity of a disjunction of blocks
@@ -57,17 +58,11 @@ theorem sum_le_max_of_or {K : Type*} [Fintype K] (y : K → Bool) (T : Finset K)
     ∑ k ∈ T, s k ≤ max (Fintype.card K * S₀) S₁ := by
   by_cases hy : ∃ j, y j = true
   · obtain ⟨j, hj⟩ := hy
-    calc
-      _ ≤ ∑ k ∈ ({j} : Finset K), s k := sum_le_sum_of_subset_of_nonneg (hT j hj) (by simp)
-      _ = s j := sum_singleton _ _
-      _ ≤ S₁ := h₁ j hj
-      _ ≤ _ := le_max_right _ _
+    refine le_trans ?_ (le_max_right _ _)
+    exact (sum_le_sum_of_subset (hT j hj)).trans (by simpa using h₁ j hj)
   · have hall (k : K) : y k = false := by simpa using fun h => hy ⟨k, h⟩
-    calc
-      _ ≤ ∑ _k ∈ T, S₀ := sum_le_sum fun k _ => h₀ k (hall k)
-      _ = T.card * S₀ := by simp
-      _ ≤ Fintype.card K * S₀ := Nat.mul_le_mul_right _ (card_le_univ _)
-      _ ≤ _ := le_max_left _ _
+    refine le_trans ?_ (le_max_left _ _)
+    sum_bound [fun k => h₀ k (hall k), card_le_univ T]
 
 variable {k n : ℕ} {sizes : Fin k → ℕ}
 

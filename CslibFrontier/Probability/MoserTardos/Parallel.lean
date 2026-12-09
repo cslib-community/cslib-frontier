@@ -662,7 +662,7 @@ private theorem tsum_min_one_split_bound {ε M : ℝ} (hr0 : 0 ≤ 1 - ε)
   by_cases hn : n ≤ N
   · refine le_trans ?_ le_self_add
     sum_bound [fun (k : ℕ) => min_le_left (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M)),
-      Nat.cast_le.mpr hn]
+      Nat.cast_le (α := ℝ≥0∞).mpr hn]
   · have hNn : N ≤ n := Nat.le_of_not_le hn
     rw [← Nat.add_sub_cancel' hNn, Finset.sum_range_add]
     refine add_le_add ?_ ?_

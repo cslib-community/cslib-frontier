@@ -140,12 +140,14 @@ example : ∃ c : ℝ, (∑ _x : Fin 3, (0 : ℝ) ≤ c) ∧ c = 5 := by
   · simp
   · rfl
 
-example : ∃ M : ℝ, (∑ _x : Fin 3, (1 : ℝ) ≤ 3 * M) ∧ M = 5 := by
-  refine ⟨?M, ?h, ?e⟩
-  on_goal 2 => fail_if_success sum_bound
-  · exact 5
-  · simp
-  · rfl
+example {α : Type*} (s : Finset α) (f : α → ℝ) (hf : ∀ x ∈ s, f x ≤ 1) :
+    ∃ M : ℝ, (∑ x ∈ s, f x ≤ ∑ _x ∈ s, M) ∧ M = 5 := by
+  apply Exists.intro
+  · constructor
+    on_goal 1 => fail_if_success sum_bound
+    swap
+    · rfl
+    sum_bound [fun x hx => (hf x hx).trans (by norm_num : (1 : ℝ) ≤ 5)]
 
 example (s0 : Finset (Fin 3)) (f : Fin 3 → ℝ) (_h : ∑ x ∈ s0, f x ≤ 0) :
     ∃ s : Finset (Fin 3), (∑ x ∈ s, f x ≤ 0) ∧ s = ∅ := by
@@ -155,19 +157,114 @@ example (s0 : Finset (Fin 3)) (f : Fin 3 → ℝ) (_h : ∑ x ∈ s0, f x ≤ 0)
   · simp
   · rfl
 
-example : ∃ k : ℝ, (k * 3 ≤ ∑ _x : Fin 3, (1 : ℝ)) ∧ k = 0 := by
-  refine ⟨?k, ?h, ?e⟩
-  on_goal 2 => fail_if_success sum_bound
-  · exact 0
-  · simp
-  · rfl
+example {α : Type*} (s : Finset α) (f : α → ℝ) (hf : ∀ x ∈ s, 0 ≤ f x) {a : α} (ha : a ∈ s) :
+    ∃ k : ℝ, (k ≤ ∑ x ∈ s, f x) ∧ k = 0 := by
+  have _ := ha
+  apply Exists.intro
+  · constructor
+    on_goal 1 => fail_if_success sum_bound
+    swap
+    · rfl
+    sum_bound
 
-example {α : Type*} (s : Finset α) (f : α → ℝ) (M : ℝ) (hf : ∀ x ∈ s, f x ≤ M) :
-    ∃ c : ℝ, (c = 0 → ∑ x ∈ s, f x ≤ (s.card : ℝ) * M) ∧ c = 7 := by
+-- Positive test: `clearUnsafeHyps` must clear metavariable `Prop` hyps before `linarith`.
+example (s : Finset ℕ) (a b : ℝ) :
+    ∃ c : ℝ, (2 * a ≤ c → c ≤ 2 * b → a + 1 ≤ b + 1 → ∑ _x ∈ s, a ≤ ∑ _x ∈ s, b) ∧ c = 7 := by
   refine ⟨?c, ?h, ?e⟩
   case h =>
-    intro _hc
+    intro _h1 _h2 _hab
     sum_bound
   case e => rfl
+
+-- 16. Huge `Nat.pow` non-panic & non-`maxRecDepth` regression tests (hyps, lets, hints, goals).
+example (s : Finset ℕ) (a b : ℝ) (hab : a + 1 ≤ b + 1)
+    (P : ((2 : ℕ) ^ 36893488147419103232 = (2 : ℕ) ^ 36893488147419103232) → Prop)
+    (h1 : (2 : ℕ) ^ 36893488147419103232 = (2 : ℕ) ^ 36893488147419103232) (_hdep : P h1)
+    (_h2 : (2 : ℕ) ^ (2 ^ 65) = (2 : ℕ) ^ (2 ^ 65)) : ∑ _x ∈ s, a ≤ ∑ _x ∈ s, b := by
+  let big : ℕ := 2 ^ 36893488147419103232
+  have _hl : big = big := rfl
+  sum_bound [show (2 : ℕ) ^ 36893488147419103232 = (2 : ℕ) ^ 36893488147419103232 from rfl]
+
+example (s : Finset ℕ) (f g : ℕ → ℕ) (h : ∀ x ∈ s, f x ≤ g x)
+    (_h1 : (2 : ℕ) ^ 1048576 ≤ 0) (_h2 : (2 : ℕ) ^ (2 ^ 65) ≤ 0)
+    (_h3 : (0 : ℕ) ^ 36893488147419103232 ≤ 0) (_h4 : (2 : ℤ) ^ 1048576 ≤ 0)
+    (_h5 : (2 : ℝ) ^ 1048576 ≤ 0) : ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x := by sum_bound
+
+example (s : Finset ℕ) : ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65) ≤ ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65) := by
+  sum_bound
+
+example (s : Finset ℕ) (f : ℕ → ℕ)
+    (h : ∑ _x ∈ s, (0 : ℕ) ^ 36893488147419103232 ≤ ∑ x ∈ s, f x) :
+    ∑ _x ∈ s, (0 : ℕ) ^ 36893488147419103232 ≤ ∑ x ∈ s, f x := by
+  fail_if_success (clear h; sum_bound)
+  exact h
+
+example (s : Finset ℕ) (a b : ℕ) (hab : a + 1 ≤ b + 1)
+    (_h1 : (((((2 : ℕ) ^ 100) ^ 100) ^ 100) ^ 100) ^ 100 ≤ 0)
+    (_h2 : (1 : ℕ) >>> (2 ^ 65) = (1 : ℕ) >>> (2 ^ 65))
+    (_h3 : ShiftLeft.shiftLeft (1 : ℕ) (2 ^ 65) = ShiftLeft.shiftLeft (1 : ℕ) (2 ^ 65))
+    (p : { y : ℕ // (2 : ℕ) ^ (2 ^ 65) ≤ y }) : ∑ _x ∈ s, a ≤ ∑ _x ∈ s, b := by
+  let _q : { y : ℕ // (2 : ℕ) ^ (2 ^ 65) ≤ y } := p
+  let _ : ShiftLeft ℕ := ⟨fun x y => x <<< (2 ^ 65 + y)⟩
+  sum_bound
+
+example (s : Finset ℕ)
+    (h : ∑ _x ∈ s, ((2 : ℕ) ^ (2 ^ 65)) ^ 1 ≤ ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65)) :
+    ∑ _x ∈ s, ((2 : ℕ) ^ (2 ^ 65)) ^ 1 ≤ ∑ _x ∈ s, (2 : ℕ) ^ (2 ^ 65) := by
+  fail_if_success (clear h; sum_bound)
+  exact h
+
+-- 17. Strict hint elaboration: reject invalid / `sorryAx` / unresolved-mvar hints cleanly.
+example (s : Finset ℕ) (f g : ℕ → ℝ) (h : ∀ x ∈ s, f x ≤ g x) : ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x := by
+  fail_if_success sum_bound [show ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x from bogusIdent]
+  fail_if_success sum_bound [show ∀ x ∈ s, f x ≤ g x from bogusIdent]
+  fail_if_success sum_bound [bogusIdent]
+  fail_if_success ((try sum_bound [bogusIdent]); done)
+  sum_bound
+
+example (s : Finset ℕ) (f g : ℕ → ℝ) (h : ∀ x ∈ s, f x ≤ g x)
+    (k : ∀ a : ℝ, a = a → ∀ x ∈ s, f x ≤ g x) :
+    ∃ w : ℝ, (w = 0 → ∑ x ∈ s, f x ≤ ∑ x ∈ s, g x) ∧ w = 7 := by
+  refine ⟨?w, ?h, ?e⟩
+  on_goal 2 =>
+    intro hw
+    have _ : True := by let _ := k; trivial
+    fail_if_success sum_bound [k _ hw rfl]
+    sum_bound
+  · exact 7
+  · rfl
+
+-- 18. Shadowing `let` and `local instance (priority := high)` order/algebra instances.
+@[instance_reducible] private def revLE (α : Type*) [LE α] : LE α := ⟨fun a b => b ≤ a⟩
+@[instance_reducible] private def mulACM : AddCommMonoid ℝ where
+  add := (· * ·); zero := 1; add_assoc := mul_assoc; zero_add := one_mul
+  add_zero := mul_one; add_comm := mul_comm
+  nsmul n x := x ^ n; nsmul_zero _ := pow_zero _; nsmul_succ n x := pow_succ x n
+
+example (s : Finset ℕ) (f : ℕ → ℝ) (hf : ∀ x ∈ s, 0 ≤ f x) {a : ℕ} (ha : a ∈ s) :
+    f a ≤ ∑ x ∈ s, f x := by
+  let _ : LE ℝ := revLE ℝ
+  let _ : AddCommMonoid ℝ := mulACM
+  sum_bound
+
+example (s : Finset ℕ) (f g : ℕ → ℝ) (h : ∀ x ∈ s, f x - g x ≤ 0) :
+    ∑ x ∈ s, f x - ∑ x ∈ s, g x ≤ 0 := by
+  let _ : LE ℝ := revLE ℝ
+  let _ : HSub ℝ ℝ ℝ := ⟨fun a b => a + b⟩
+  sum_bound
+
+example (s : Finset ℕ) (f : ℕ → ℕ) {a : ℕ} (ha : a ∈ s) : f a ≤ ∑ x ∈ s, f x := by
+  let _ : OfNat ℕ 0 := ⟨5⟩
+  sum_bound
+
+section ShadowLocalHigh
+local instance (priority := high) : LE ℕ := revLE ℕ
+
+example (s : Finset ℕ) (f g : ℕ → ℕ) (h : ∀ x ∈ s, @LE.le ℕ instLENat (f x) (g x)) :
+    @LE.le ℕ instLENat (∑ x ∈ s, f x) (∑ x ∈ s, g x) := by sum_bound
+
+example (s : Finset ℕ) (f : ℕ → ℕ) {a : ℕ} (ha : a ∈ s) :
+    @LE.le ℕ instLENat (f a) (∑ x ∈ s, f x) := by sum_bound
+end ShadowLocalHigh
 
 end CslibFrontierTests.SumBoundTactic

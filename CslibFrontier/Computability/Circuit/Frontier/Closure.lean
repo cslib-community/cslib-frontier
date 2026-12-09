@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Ring
 
@@ -361,13 +362,7 @@ variable {σ : Signature.{v}} {n s : ℕ} {U : Type u}
 theorem Program.arityExcess_le_mul_innerGates {p : Program σ n s} {r : ℕ}
     (hfan : p.FanInAtMost r) : p.arityExcess ≤ (r - 1) * p.innerGates.card := by
   rw [Program.arityExcess, ← Finset.sum_subset (Finset.subset_univ p.innerGates)]
-  · calc ∑ g ∈ p.innerGates, (σ.Arity (p.lines g).op - 1)
-        ≤ ∑ _g ∈ p.innerGates, (r - 1) := by
-          refine Finset.sum_le_sum fun g _ => ?_
-          have := Program.fanInAtMost_iff.mp hfan g
-          omega
-      _ = (r - 1) * p.innerGates.card := by
-          rw [Finset.sum_const, smul_eq_mul, mul_comm]
+  · sum_bound [fun g : Fin s => Nat.sub_le_sub_right (Program.fanInAtMost_iff.mp hfan g) 1]
   · intro g _ hg
     have h0 : σ.Arity (p.lines g).op = 0 := not_not.mp (mt Program.mem_innerGates.mpr hg)
     simp [h0]
@@ -487,15 +482,12 @@ private noncomputable abbrev elimUnaryTargets {I : Interpretation σ U} {s₀ : 
 private theorem elimUnaryTargets_card_le {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) :
     (elimUnaryTargets ih line).card ≤ σ.Arity line.op := by
-  calc (elimUnaryTargets ih line).card
-      ≤ ∑ a : Fin (σ.Arity line.op),
-          (match ih.rep (line.wires a) with
-            | .inl _ => (∅ : Finset (Wire n ih.size))
-            | .inr (w', _) => {w'}).card := Finset.card_biUnion_le
-    _ ≤ ∑ _a : Fin (σ.Arity line.op), 1 := by
-        refine Finset.sum_le_sum fun a _ => ?_
-        cases ih.rep (line.wires a) <;> simp
-    _ = σ.Arity line.op := by simp
+  refine Finset.card_biUnion_le.trans ?_
+  have h1 (a : Fin (σ.Arity line.op)) :
+      (match ih.rep (line.wires a) with
+        | .inl _ => (∅ : Finset (Wire n ih.size)) | .inr (w', _) => {w'}).card ≤ 1 := by
+    cases ih.rep (line.wires a) <;> simp
+  sum_bound [h1]
 
 private theorem elimUnaryAux_not_inr_of_card_zero {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
@@ -876,8 +868,7 @@ private theorem exists_fiber_ncard_ge {α : Type*} [Finite α] [Finite U] [Nonem
         hne ((Finset.mem_filter.mp hx1).2.symm.trans (Finset.mem_filter.mp hx2).2)
   have hle : sS.card ≤ Fintype.card U * (sS.filter fun x => f x = u₀).card := by
     rw [hsum]
-    simpa [Finset.card_univ] using Finset.sum_le_card_nsmul Finset.univ
-      (fun u => (sS.filter fun x => f x = u).card) _ fun u _ => hu₀ u
+    sum_bound [hu₀]
   have h1 : sS.card = S.ncard := by rw [← Set.ncard_coe_finset, Set.coe_toFinset]
   have h2 : (sS.filter fun x => f x = u₀).card = {x ∈ S | f x = u₀}.ncard := by
     rw [← Set.ncard_coe_finset]
@@ -1094,9 +1085,9 @@ theorem exists_sliced_fanout_lt [Finite U] [Nonempty U] {n m r k : ℕ} (hk : 1 
         refine ⟨fun hx w => ?_, fun hx o => hx _⟩
         obtain ⟨o, ho⟩ := outputs_allWiresCircuit_surjective q w
         exact ho ▸ hx o
-      have hg_le : g ≤ q.arityExcess :=
-        calc g = ∑ _j : Fin g, 1 := by simp
-          _ ≤ q.arityExcess := Finset.sum_le_sum fun j _ => Nat.le_sub_one_of_lt (hq2 j)
+      have hg_le : g ≤ q.arityExcess := by
+        unfold Program.arityExcess
+        sum_bound [fun j : Fin g => Nat.le_sub_one_of_lt (hq2 j)]
       have hg_eq (hr2 : r = 2) : g = q.arityExcess := by
         subst hr2
         have hle := q.arityExcess_le_mul_innerGates hqfan
@@ -1233,16 +1224,8 @@ private theorem exists_step_ncard_le_of_read_univ [Finite U] {τ : Signature}
       obtain ⟨x₀, hx₀⟩ := (ncard_pos (toFinite N.accepted)).mp
         (lt_of_lt_of_le hfree.pos hKS)
       exact (ncard_pos (toFinite _)).mpr ⟨_, x₀, hx₀, rfl⟩
-    rw [Sweep.transitionCount, show sw.length = V + 1 from rfl, Finset.sum_range_succ]
-    calc (∑ s ∈ Finset.range V, (sw.transition s '' N.accepted).ncard) +
-            (sw.transition V '' N.accepted).ncard
-        ≤ V * (sw.transition t '' N.accepted).ncard + 1 := by
-          refine Nat.add_le_add ?_ hlast
-          simpa using Finset.sum_le_card_nsmul (Finset.range V)
-            (fun s => (sw.transition s '' N.accepted).ncard) _ fun s hs => hmax s hs
-      _ ≤ (V + 1) * (sw.transition t '' N.accepted).ncard := by
-          rw [add_one_mul]
-          exact Nat.add_le_add_left hpos_m _
+    rw [Sweep.transitionCount, show sw.length = V + 1 from rfl, Finset.sum_range_succ, add_one_mul]
+    sum_bound [hmax, hlast, hpos_m]
   have hbound : N.accepted.ncard ≤
       (K - 1) ^ 2 * (V + 1) * (sw.transition t '' N.accepted).ncard := by
     calc N.accepted.ncard ≤ (K - 1) ^ 2 * sw.transitionCount := sw.ncard_le hfree hKS

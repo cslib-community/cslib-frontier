@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Weights
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Covering
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.LinearCombination
 
@@ -123,16 +124,10 @@ private theorem exists_test_altFormula {n d B M : ℕ} {ι : Type*} [Fintype ι]
         exact ⟨f, hf.trans (by omega), fun x => by simp [he x, heq]⟩
     choose fs hs he using hp
     refine ⟨AltFormula.merge fs, ?_, ?_⟩
-    · calc
-        AltFormula.size (AltFormula.merge fs) ≤ 1 + ∑ p, AltFormula.size (fs p) :=
-          AltFormula.size_merge_le fs
-        _ ≤ 1 + ∑ _p : P, (B + 2) := Nat.add_le_add_left (sum_le_sum fun p _ => hs p) 1
-        _ ≤ 2 + (∑ i, (k i) ^ 2) * (B + 2) := by
-          simp only [sum_const, card_univ, smul_eq_mul]
-          have hc : Fintype.card P = ∑ i, (k i) ^ 2 := by
-            simp [P, Fintype.card_sigma, Fintype.card_prod, ZMod.card, pow_two]
-          rw [hc]
-          omega
+    · have hc : Fintype.card P = ∑ i, (k i) ^ 2 := by
+        simp [P, Fintype.card_sigma, Fintype.card_prod, ZMod.card, pow_two]
+      refine (AltFormula.size_merge_le fs).trans ?_
+      sum_bound [hs, hc]
     · intro x
       rw [AltFormula.eval_merge_and]
       simp only [he, shiftTest_iff_pairwise]
@@ -199,17 +194,10 @@ theorem exists_symmetric_altFormula_succ {n d B M : ℕ} {ι : Type*} [Fintype �
     let T := {t : Fin (n + 1) // a t.val = true}
     choose fs hs he using fun t : T => exists_exact_altFormula k hc hn ih hm t.val
     refine ⟨AltFormula.merge fs, ?_, ?_⟩
-    · apply (AltFormula.size_merge_le fs).trans
-      apply Nat.add_le_add_left
+    · refine (AltFormula.size_merge_le fs).trans (Nat.add_le_add_left ?_ 1)
       have hT : Fintype.card T ≤ n + 1 := by
         simpa [T] using Fintype.card_subtype_le (fun t : Fin (n + 1) => a t.val = true)
-      calc
-        ∑ t, AltFormula.size (fs t) ≤ ∑ _t : T,
-            (1 + (3 ^ (∑ i, k i) * (n + 1)) *
-              (2 + (∑ i, (k i) ^ 2) * (B + 2))) := sum_le_sum fun t _ => hs t
-        _ ≤ _ := by
-          simp only [sum_const, card_univ, smul_eq_mul]
-          exact Nat.mul_le_mul_right _ hT
+      sum_bound [hs, hT]
     · intro x
       apply Bool.eq_iff_iff.2
       rw [AltFormula.eval_merge_or]

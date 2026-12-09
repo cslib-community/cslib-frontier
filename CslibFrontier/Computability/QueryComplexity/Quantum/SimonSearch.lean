@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Simon
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Simon's algorithm finds the hidden string
@@ -207,16 +208,12 @@ theorem measureProb_not_simonDetermines_le (E : Fin N ≃ (Fin n → Bool) × Fi
     congr 1
     exact card_equiv (Equiv.curry _ _ _) fun zs => by simp [K]
   have hcard : #T * 4 ^ m ≤ (2 ^ n - 1) * 2 ^ (m * n) := by
-    calc #T * 4 ^ m
-        ≤ (∑ w ∈ W, #(K w)) * 4 ^ m := Nat.mul_le_mul_right _ card_biUnion_le
-      _ = ∑ w ∈ W, 2 ^ (m * n) := by
-          rw [sum_mul]
-          exact sum_congr rfl hpair
-      _ ≤ ∑ w ∈ univ.erase (0 : Fin n → Bool), 2 ^ (m * n) :=
-          sum_le_sum_of_subset (erase_subset _ _)
-      _ = (2 ^ n - 1) * 2 ^ (m * n) := by
-          rw [sum_const, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fun,
-            Fintype.card_bool, Fintype.card_fin, smul_eq_mul]
+    have hW : #W ≤ 2 ^ n - 1 := by
+      have hsubW := card_le_card (erase_subset s (univ.erase (0 : Fin n → Bool)))
+      simpa [card_erase_of_mem (mem_univ _)] using hsubW
+    have h1 : (∑ w ∈ W, #(K w)) * 4 ^ m ≤ #W * 2 ^ (m * n) := by
+      sum_bound [fun (w : Fin n → Bool) (hw : w ∈ W) => (hpair w hw).le]
+    exact ((Nat.mul_le_mul_right _ card_biUnion_le).trans h1).trans (Nat.mul_le_mul_right _ hW)
   have hZle : #(Z.filter fun zs => ∀ r, Function.curry zs r ⬝ᵥ s = false) * 4 ^ m ≤
       (2 ^ n - 1) * 2 ^ (m * n) :=
     (Nat.mul_le_mul_right _ (card_le_card hsub)).trans hcard

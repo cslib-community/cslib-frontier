@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.Complexity.Polyhedra.QuasiPolynomial
 import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
+import CslibFrontier.Tactic.SumBound
 public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -765,23 +766,18 @@ theorem exists_pos_linearFunctional_of_pointed {s u : ℕ}
       refine Finset.sum_congr rfl fun j _ ↦ by rw [map_smul, smul_eq_mul, mul_comm]
     have hdiff : |(∑ j : Fin u, (q j : ℝ) * col i j) - f (col i)| ≤ δ / 2 := by
       rw [hf_expand, ← Finset.sum_sub_distrib]
-      calc
-        |∑ j : Fin u, ((q j : ℝ) * col i j - f (Pi.single j 1) * col i j)|
-            ≤ ∑ j : Fin u, |(q j : ℝ) - f (Pi.single j 1)| * |col i j| := by
-              refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-              refine Finset.sum_le_sum fun j _ ↦ by rw [← sub_mul, abs_mul]
-        _ ≤ ∑ j : Fin u, (δ / (2 * M)) * |col i j| :=
-              Finset.sum_le_sum fun j _ ↦
-                mul_le_mul_of_nonneg_right (le_of_lt (hq j)) (abs_nonneg _)
-        _ = (δ / (2 * M)) * ∑ j : Fin u, |col i j| := by rw [← Finset.mul_sum]
-        _ ≤ (δ / (2 * M)) * M := by
-              refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-              have hle : ∑ j : Fin u, |col i j| ≤ ∑ j : Fin u, ∑ i' : Fin s, |col i' j| :=
-                Finset.sum_le_sum fun j _ ↦
-                  Finset.single_le_sum (f := fun i' : Fin s ↦ |col i' j|)
-                    (fun i' _ ↦ abs_nonneg _) (Finset.mem_univ i)
-              linarith
-        _ = δ / 2 := by field_simp [hM.ne']
+      have hsub (j : Fin u) : |(q j : ℝ) * col i j - f (Pi.single j 1) * col i j| ≤
+          (δ / (2 * M)) * |col i j| := by
+        rw [← sub_mul, abs_mul]
+        exact mul_le_mul_of_nonneg_right (le_of_lt (hq j)) (abs_nonneg _)
+      have hcol : ∑ j : Fin u, |col i j| ≤ M := by
+        have hle : ∑ j : Fin u, |col i j| ≤ ∑ j : Fin u, ∑ i' : Fin s, |col i' j| := by
+          sum_bound [fun j => Finset.single_le_sum (f := fun i' : Fin s ↦ |col i' j|)
+            (fun i' _ ↦ abs_nonneg _) (Finset.mem_univ i)]
+        linarith
+      have hbd : |∑ j : Fin u, ((q j : ℝ) * col i j - f (Pi.single j 1) * col i j)| ≤
+          (δ / (2 * M)) * M := by sum_bound [hsub, hcol]
+      linarith [show (δ / (2 * M)) * M = δ / 2 by field_simp [hM.ne']]
     have hδi : δ ≤ f (col i) :=
       Finset.min'_le _ _ (Finset.mem_image.2 ⟨i, Finset.mem_univ i, rfl⟩)
     have := (abs_le.1 hdiff).1

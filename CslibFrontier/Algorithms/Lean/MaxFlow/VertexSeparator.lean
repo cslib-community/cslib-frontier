@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.DeriveFintype
@@ -199,11 +200,8 @@ private theorem vertexSplitCap_ne_zero {x y : SplitNode n} (h : vertexSplitCap G
 private theorem cap_le_cutCapacity {N : Network (SplitNode n)} {S : Finset (SplitNode n)}
     {x y : SplitNode n} (hx : x ∈ S) (hy : y ∉ S) : N.cap x y ≤ N.cutCapacity S := by
   unfold Network.cutCapacity
-  calc N.cap x y ≤ ∑ y' ∈ Finset.univ \ S, N.cap x y' :=
-        Finset.single_le_sum (fun _ _ => Nat.zero_le _) (by simpa using hy)
-    _ ≤ ∑ x' ∈ S, ∑ y' ∈ Finset.univ \ S, N.cap x' y' :=
-        Finset.single_le_sum (f := fun x' => ∑ y' ∈ Finset.univ \ S, N.cap x' y')
-          (fun _ _ => Nat.zero_le _) hx
+  have hy' : y ∈ Finset.univ \ S := by simpa using hy
+  sum_bound [hx, hy']
 
 /-- The unit arcs leaving a cut bound its capacity from below. -/
 private theorem card_le_cutCapacity {S : Finset (SplitNode n)} {X : Finset (Fin n)}

@@ -14,8 +14,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -122,25 +121,23 @@ theorem sum_powersetCard_ite_half_pow_le {n u r : ℕ} (hu : 0 < u) (hun : u ≤
       n.choose u * 2 ^ #V := by
     simp only [hexp]
     rw [sum_comm]
-    calc ∑ T ∈ V.powerset, ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
-          (if T ⊆ J then (2 * y - 1) ^ #T else 0)
-        = ∑ T ∈ V.powerset,
-            (#{J ∈ (univ : Finset (Fin n)).powersetCard u | T ⊆ J} : ℝ) * (2 * y - 1) ^ #T := by
-          refine sum_congr rfl fun T _ => ?_
-          rw [← sum_filter, sum_const, nsmul_eq_mul]
-      _ ≤ ∑ T ∈ V.powerset, (n.choose u * ((u : ℝ) / n) ^ #T) * (2 * y - 1) ^ #T :=
-          sum_le_sum fun T _ => mul_le_mul_of_nonneg_right
-            (card_filter_subset_powersetCard_le hun T) (pow_nonneg (by linarith) _)
-      _ = ∑ T ∈ V.powerset, (n.choose u : ℝ) := sum_congr rfl fun T _ => by
-          rw [mul_assoc, ← mul_pow, mul_comm ((u : ℝ) / n), h2y, one_pow, mul_one]
-      _ = n.choose u * 2 ^ #V := by simp [mul_comm]
-  calc ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
-        (if r ≤ #(J ∩ V) then ((1 : ℝ) / 2) ^ #(V \ J) else 0)
-      ≤ ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
-          (y ^ r)⁻¹ * ((1 : ℝ) / 2) ^ #V * (2 * y) ^ #(J ∩ V) := sum_le_sum fun J _ => hterm J
-    _ ≤ (y ^ r)⁻¹ * ((1 : ℝ) / 2) ^ #V * (n.choose u * 2 ^ #V) := by rw [← mul_sum]; gcongr
-    _ = n.choose u * (2 * u / (n + u) : ℝ) ^ r := by
-        rw [hyinv, inv_pow, one_div, inv_pow]
-        field_simp
+    have hrew : ∑ T ∈ V.powerset, ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
+          (if T ⊆ J then (2 * y - 1) ^ #T else 0) =
+        ∑ T ∈ V.powerset,
+          (#{J ∈ (univ : Finset (Fin n)).powersetCard u | T ⊆ J} : ℝ) * (2 * y - 1) ^ #T :=
+      sum_congr rfl fun T _ => by rw [← sum_filter, sum_const, nsmul_eq_mul]
+    have hpt (T : Finset (Fin n)) :
+        (#{J ∈ (univ : Finset (Fin n)).powersetCard u | T ⊆ J} : ℝ) * (2 * y - 1) ^ #T ≤
+          (n.choose u : ℝ) := by
+      refine (mul_le_mul_of_nonneg_right (card_filter_subset_powersetCard_le hun T)
+        (pow_nonneg (by linarith) _)).trans_eq ?_
+      rw [mul_assoc, ← mul_pow, mul_comm ((u : ℝ) / n), h2y, one_pow, mul_one]
+    rw [hrew]
+    sum_bound [hpt]
+  have hle : ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
+        (if r ≤ #(J ∩ V) then ((1 : ℝ) / 2) ^ #(V \ J) else 0) ≤
+      (y ^ r)⁻¹ * ((1 : ℝ) / 2) ^ #V * (n.choose u * 2 ^ #V) := by
+    sum_bound [hterm, hsum]
+  exact hle.trans_eq (by rw [hyinv, inv_pow, one_div, inv_pow]; field_simp)
 
 end Cslib

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Ring
 
 /-!
@@ -130,8 +131,7 @@ theorem socialCost_dictatorship_le [Fintype ι] (i₀ : ι) (x : ι → G) (y : 
     linarith [le_max_right (1 : ℝ) ((Fintype.card ι : ℝ) - 1)]
   have hpos : 0 ≤ α - 1 := by
     linarith [le_max_left (1 : ℝ) ((Fintype.card ι : ℝ) - 1)]
-  have hle : dist (x i₀) y ≤ socialCost x y :=
-    Finset.single_le_sum (fun _ _ => dist_nonneg) (Finset.mem_univ i₀)
+  have hle : dist (x i₀) y ≤ socialCost x y := by sum_bound [socialCost]
   have hself := socialCost_self_le i₀ x y
   nlinarith [dist_nonneg (x := x i₀) (y := y)]
 
@@ -220,16 +220,13 @@ theorem randomDictatorship_hasApproxRatio :
     ENNReal.ofReal_le_ofReal_iff (mul_nonneg hratio (optSocialCost_nonneg x))]
   refine le_mul_optSocialCost hratio fun y => ?_
   rw [expectedSocialCost_randomDictatorship, div_le_iff₀ hpos, Finset.sum_comm]
-  calc ∑ j, socialCost x (x j)
-      ≤ ∑ j, (socialCost x y + ((Fintype.card ι : ℝ) - 2) * dist (x j) y) :=
-        Finset.sum_le_sum fun j _ => socialCost_self_le j x y
-    _ = (Fintype.card ι : ℝ) * socialCost x y +
-          ((Fintype.card ι : ℝ) - 2) * socialCost x y := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          ← Finset.mul_sum, socialCost]
-    _ = (2 - 2 / (Fintype.card ι : ℝ)) * socialCost x y * Fintype.card ι := by
-        field_simp [hpos.ne']
-        ring
+  have hle : ∑ j, socialCost x (x j) ≤ (Fintype.card ι : ℝ) * socialCost x y +
+      ((Fintype.card ι : ℝ) - 2) * ∑ j, dist (x j) y := by
+    sum_bound [fun j => socialCost_self_le j x y]
+  refine hle.trans_eq ?_
+  rw [← socialCost]
+  field_simp [hpos.ne']
+  ring
 
 /-- Random dictatorship is `2`-approximate for social cost on every pseudometric space. -/
 theorem randomDictatorship_hasApproxRatio_two :

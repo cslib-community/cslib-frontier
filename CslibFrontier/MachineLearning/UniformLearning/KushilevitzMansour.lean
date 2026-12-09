@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -335,12 +336,9 @@ theorem mul_card_bucketSearch_le_one (f : (ι → Bool) → Bool) {θ : ℝ} (es
   have hS (S : Finset ι) (hS : S ∈ bucketSearch est (θ ^ 2 / 2) l) :
       θ ^ 2 / 4 ≤ bucketWeight F l.toFinset S :=
     (lt_bucketWeight_of_mem_bucketSearch F (hW S) hS).le
-  calc θ ^ 2 / 4 * #(bucketSearch est (θ ^ 2 / 2) l)
-      = ∑ _S ∈ bucketSearch est (θ ^ 2 / 2) l, θ ^ 2 / 4 := by
-        rw [sum_const, nsmul_eq_mul, mul_comm]
-    _ ≤ ∑ S ∈ bucketSearch est (θ ^ 2 / 2) l, bucketWeight F l.toFinset S := sum_le_sum hS
-    _ ≤ ∑ U, fourierCoeff F U ^ 2 := sum_bucketWeight_le F _ _
-    _ = 1 := sum_fourierCoeff_sq_signVal f
+  refine le_trans ?_ ((sum_bucketWeight_le F l.toFinset (bucketSearch est (θ ^ 2 / 2) l)).trans_eq
+    (sum_fourierCoeff_sq_signVal f))
+  sum_bound [hS]
 
 end BucketSearch
 
@@ -530,21 +528,19 @@ theorem uniformError_kmHypothesis_le_add (f : (ι → Bool) → Bool) {θ : ℝ}
   have hheavy (U : Finset ι) (hU : θ ^ 2 ≤ fourierCoeff F U ^ 2) : U ∈ T :=
     mem_kmCandidates_of_sq_le_sq f hω hU
   have herr := hammingDist_signRound_sum_mul_chi_div_le f T (sampleCoeff f ω)
-  have hin : ∑ S ∈ T, (fourierCoeff F S - sampleCoeff f ω S) ^ 2 ≤ θ ^ 2 / 4 :=
-    calc ∑ S ∈ T, (fourierCoeff F S - sampleCoeff f ω S) ^ 2
-        ≤ ∑ _S ∈ T, (θ ^ 2 / 4) ^ 2 := sum_le_sum fun S _ => by
-          rw [← sq_abs, abs_sub_comm]
-          exact pow_le_pow_left₀ (abs_nonneg _) (hc S).le 2
-      _ = θ ^ 2 / 4 * #T * (θ ^ 2 / 4) := by rw [sum_const, nsmul_eq_mul]; ring
-      _ ≤ 1 * (θ ^ 2 / 4) := by gcongr
-      _ = θ ^ 2 / 4 := one_mul _
+  have hpt (S : Finset ι) : (fourierCoeff F S - sampleCoeff f ω S) ^ 2 ≤ (θ ^ 2 / 4) ^ 2 := by
+    rw [← sq_abs, abs_sub_comm]
+    exact pow_le_pow_left₀ (abs_nonneg _) (hc S).le 2
+  have hin : ∑ S ∈ T, (fourierCoeff F S - sampleCoeff f ω S) ^ 2 ≤ θ ^ 2 / 4 := by
+    sum_bound [hpt, hcard]
   have hout : ∑ S ∈ Tᶜ, fourierCoeff F S ^ 2 ≤
-      ∑ S with fourierCoeff F S ^ 2 < θ ^ 2, fourierCoeff F S ^ 2 :=
-    sum_le_sum_of_subset_of_nonneg (fun S hS => mem_filter.2 ⟨mem_univ S,
-      lt_of_not_ge fun h => mem_compl.1 hS (hheavy S h)⟩) fun _ _ _ => sq_nonneg _
+      ∑ S with fourierCoeff F S ^ 2 < θ ^ 2, fourierCoeff F S ^ 2 := by
+    sum_bound [show Tᶜ ⊆ univ.filter fun S => fourierCoeff F S ^ 2 < θ ^ 2 from fun S hS =>
+      mem_filter.2 ⟨mem_univ S, lt_of_not_ge fun h => mem_compl.1 hS (hheavy S h)⟩]
   have : uniformError f (kmHypothesis f θ ω) ≤
       ∑ S ∈ T, (fourierCoeff F S - sampleCoeff f ω S) ^ 2 + ∑ S ∈ Tᶜ, fourierCoeff F S ^ 2 :=
     herr
+  have _ := hθ
   linarith
 
 /-- **The Kushilevitz–Mansour algorithm on accurate samples, for small spectral norm.** Let the

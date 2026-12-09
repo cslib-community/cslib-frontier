@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.HashChain
 public import CslibFrontier.Probability.HashStep
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # The batches of a hash chain are nearly uniform given their reports
@@ -184,20 +185,11 @@ theorem sum_abs_lawP_sub_lawQ_le [∀ a, Nonempty (A a)] (e : ℕ → ℝ)
         Fintype.sum_prod_type]
       simp only [Fin.snocEquiv_apply, Fin.init_snoc, Fin.snoc_last, ← mul_sum]
       rw [sum_comm]
-      calc ∑ h : Fin a → Ω, ∑ ω, (∏ j : Fin a, repQ R j (h j)) * _ ≤
-            ∑ h : Fin a → Ω, (∏ j : Fin a, repQ R j (h j)) * e a := by
-            refine sum_le_sum fun h _ => ?_
-            rw [← mul_sum]
-            exact mul_le_mul_of_nonneg_left (he a) (prod_nonneg fun j _ => repQ_nonneg R _ _)
-        _ = e a := by rw [← sum_mul, sum_prod_repQ, one_mul]
-    calc ∑ H, ∑ z, |lawP σ R (a + 1) H z - lawQ R (a + 1) H z|
-        ≤ ∑ H, ∑ z, (|lawP σ R (a + 1) H z - M H z| + |M H z - lawQ R (a + 1) H z|) :=
-          sum_le_sum fun H _ => sum_le_sum fun z _ => abs_sub_le _ _ _
-      _ = ∑ H, ∑ z, |lawP σ R (a + 1) H z - M H z| +
-            ∑ H, ∑ z, |M H z - lawQ R (a + 1) H z| := by
-          rw [← sum_add_distrib]
-          exact sum_congr rfl fun H _ => sum_add_distrib
-      _ ≤ ∑ j ∈ range a, e j + e a := add_le_add (h1.trans ih) h2
-      _ = ∑ j ∈ range (a + 1), e j := (sum_range_succ _ _).symm
+      have hW (h : Fin a → Ω) : 0 ≤ ∏ j : Fin a, repQ R j (h j) :=
+        prod_nonneg fun j _ => repQ_nonneg R _ _
+      sum_bound [he a, hW, sum_prod_repQ R a]
+    rw [sum_range_succ]
+    sum_bound [fun H z => abs_sub_le (lawP σ R (a + 1) H z) (M H z) (lawQ R (a + 1) H z),
+      h1.trans ih, h2]
 
 end Cslib.HashChain

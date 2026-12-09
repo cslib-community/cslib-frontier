@@ -14,7 +14,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Order.Filter.Extr
 public import Mathlib.Order.Interval.Finset.Nat
 
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -283,16 +283,13 @@ theorem bestFirstSearch_expansion_bounds {ι : Type*} [DecidableEq ι] (Ξ : Fin
   obtain ⟨hout_mem, hout_len, hbounds, hvisited, _, _, _⟩ := bestFirstSearch_spec Ξ hΞ hdepth v hv
   set res := bestFirstSearch Ξ hΞ depth v
   have hsum_le : ∑ j ∈ Ξ, res.finalLen j ≤ Ξ.card * depth := by
-    calc ∑ j ∈ Ξ, res.finalLen j
-        ≤ ∑ _j ∈ Ξ, depth := Finset.sum_le_sum fun j hj ↦ (hbounds j hj).2
-      _ = Ξ.card * depth := by simp
+    sum_bound [fun j hj => (hbounds j hj).2]
   have hsum_ge : Ξ.card + (depth - 1) ≤ ∑ j ∈ Ξ, res.finalLen j := by
     have hsplit := Finset.add_sum_erase Ξ res.finalLen hout_mem
     have herase : Ξ.card - 1 ≤ ∑ j ∈ Ξ.erase res.winner, res.finalLen j := by
-      calc Ξ.card - 1 = (Ξ.erase res.winner).card := (Finset.card_erase_of_mem hout_mem).symm
-        _ = ∑ _j ∈ Ξ.erase res.winner, 1 := by simp
-        _ ≤ ∑ j ∈ Ξ.erase res.winner, res.finalLen j :=
-            Finset.sum_le_sum fun j hj ↦ (hbounds j (Finset.mem_of_mem_erase hj)).1
+      rw [← Finset.card_erase_of_mem hout_mem]
+      sum_bound [fun j (hj : j ∈ Ξ.erase res.winner) =>
+        (hbounds j (Finset.mem_of_mem_erase hj)).1]
     have hcard_pos : 1 ≤ Ξ.card := hΞ.card_pos
     rw [← hsplit, hout_len]
     omega
@@ -344,15 +341,9 @@ theorem bestFirstSearch_pruning_sandwich {ι : Type*} [DecidableEq ι] (Ξ : Fin
       have hcard := Finset.card_le_card hsub
       rw [Nat.card_Ico] at hcard
       omega
-  constructor
-  · calc Ξ.card + ∑ j ∈ Ξ, ((Finset.Ico 1 depth).filter (fun i ↦ v i j < dStar)).card
-        = ∑ j ∈ Ξ, (1 + ((Finset.Ico 1 depth).filter (fun i ↦ v i j < dStar)).card) := by
-          rw [Finset.sum_add_distrib]; simp
-      _ ≤ ∑ j ∈ Ξ, res.finalLen j := Finset.sum_le_sum fun j hj ↦ (hbranch j hj).1
-  · calc ∑ j ∈ Ξ, res.finalLen j
-        ≤ ∑ j ∈ Ξ, (1 + ((Finset.Ico 1 depth).filter (fun i ↦ v i j ≤ dStar)).card) :=
-          Finset.sum_le_sum fun j hj ↦ (hbranch j hj).2
-      _ = Ξ.card + ∑ j ∈ Ξ, ((Finset.Ico 1 depth).filter (fun i ↦ v i j ≤ dStar)).card := by
-          rw [Finset.sum_add_distrib]; simp
+  refine ⟨?_, ?_⟩
+  · rw [Finset.card_eq_sum_ones]
+    sum_bound [fun j hj => (hbranch j hj).1]
+  · sum_bound [fun j hj => (hbranch j hj).2]
 
 end Cslib.Algorithms.Lean.BestFirstPrefixSearch

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearGadget
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Set-multilinearization of formulas over any field
@@ -164,21 +165,15 @@ theorem nodeCount_smPart_le (S : Finset (Fin d)) (F : SPFormula K n) :
   | case2 S i hS | case6 S a args hS => exact nodeCount_zero.trans_le (hpos _)
   | case3 S m c args ih => -- add gate
     set p := Finset.univ.sup fun j => productDepth (args j)
-    rw [productDepth_add, Formula.nodeCount_gate, Formula.nodeCount_gate]
-    calc ∑ j, (smPart blk S (args j)).nodeCount + 1
-        ≤ ∑ j, smCost d ^ p * (args j).nodeCount + smCost d ^ p :=
-          Nat.add_le_add (Finset.sum_le_sum fun j _ => (ih j).trans (hle args j))
-            (Nat.one_le_pow _ _ hc)
-      _ = smCost d ^ p * (∑ j, (args j).nodeCount + 1) := by
-          rw [← Finset.mul_sum]
-          ring
+    rw [productDepth_add, Formula.nodeCount_gate, Formula.nodeCount_gate, Nat.mul_add, Nat.mul_one]
+    sum_bound [fun j => (ih j).trans (hle args j), Nat.one_le_pow p (smCost d) hc]
   | case4 S m args ih => -- mul gate
     set p := Finset.univ.sup fun j => productDepth (args j)
     rw [productDepth_mul, Formula.nodeCount_gate]
     set s := ∑ j, (args j).nodeCount
     have hm : m ≤ s := by
-      calc m = ∑ _j : Fin m, 1 := by simp
-        _ ≤ s := Finset.sum_le_sum fun j _ => Formula.nodeCount_pos (args j)
+      dsimp only [s]
+      sum_bound [fun j => Formula.nodeCount_pos (args j)]
     refine (nodeCount_mulGadget_le (w := fun j => smCost d ^ p * (args j).nodeCount)
       fun j T _ => (ih j T).trans (hle args j)).trans ?_
     rw [← Finset.mul_sum, Fintype.card_fin, pow_succ]

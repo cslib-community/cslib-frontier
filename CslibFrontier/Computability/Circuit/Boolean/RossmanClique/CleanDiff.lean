@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.GreedyClean
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -818,42 +819,37 @@ private theorem cleanDiffAux_sum_sdiff_branch {V : Finset (Edge n)} {p γ τ : �
   have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [hth_nn 0])
   set K := (2 : ℝ) ^ (2 * (E.card + (s + 1) * (rPos + rNeg) + S.card) + 2) * (1 + M)
   refine (sum_pow_sdiff_biUnion_le hp0 D _ S).trans ?_
-  calc ∑ C ∈ D, ∑ x ∈ (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept, p ^ (x \ S).card
-      ≤ ∑ C ∈ D, K ^ s * (p ^ (E \ S).card * p ^ (C \ (E ∪ S)).card) := by
-          refine sum_le_sum fun C hC => ?_
-          have hCD := hD C hC
-          have hγ_sub : (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos ≤ 1 := by
-            refine le_trans ?_ hγ_bound
-            have := card_union_le E C
-            have : (s + 1) * (rPos + rNeg) = (rPos + rNeg) + s * (rPos + rNeg) := by ring
-            have h2p : (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) ≤
-                (2 : ℝ) ^ (E.card + (s + 1) * (rPos + rNeg)) :=
-              pow_le_pow_right₀ (by norm_num) (by omega)
-            gcongr
-          refine (ih (union_subset hEV hCD.2) hγ_sub).trans ?_
-          have hcard : ((E ∪ C) \ S).card = (E \ S).card + (C \ (E ∪ S)).card := by
-            have hsp : (E ∪ C) \ S = (E \ S) ∪ (C \ (E ∪ S)) := by
-              ext e
-              simp only [mem_sdiff, mem_union]
-              tauto
-            have hd : Disjoint (E \ S) (C \ (E ∪ S)) := by
-              rw [disjoint_left]
-              intro e he1 he2
-              exact (mem_sdiff.mp he2).2 (mem_union_left S (mem_sdiff.mp he1).1)
-            rw [hsp, card_union_of_disjoint hd]
-          rw [hcard, pow_add p]
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          refine pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right
-            (pow_le_pow_right₀ (by norm_num) ?_) (by linarith)) s
-          have := card_union_le E C
-          have : (s + 1) * (rPos + rNeg) = (rPos + rNeg) + s * (rPos + rNeg) := by ring
-          omega
-    _ = (∑ C ∈ D, p ^ (C \ (E ∪ S)).card) * K ^ s * p ^ (E \ S).card := by
-          rw [sum_mul, sum_mul]
-          exact sum_congr rfl fun _ _ => by ring
-    _ ≤ (K / 2) * K ^ s * p ^ (E \ S).card :=
-          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hDs (by positivity))
-            (pow_nonneg hp0 _)
+  have hpt (C : Finset (Edge n)) (hC : C ∈ D) :
+      ∑ x ∈ (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept, p ^ (x \ S).card ≤
+        K ^ s * (p ^ (E \ S).card * p ^ (C \ (E ∪ S)).card) := by
+    have hCD := hD C hC
+    have hγ_sub : (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos ≤ 1 := by
+      refine le_trans ?_ hγ_bound
+      have := card_union_le E C
+      have : (s + 1) * (rPos + rNeg) = (rPos + rNeg) + s * (rPos + rNeg) := by ring
+      have h2p : (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) ≤
+          (2 : ℝ) ^ (E.card + (s + 1) * (rPos + rNeg)) :=
+        pow_le_pow_right₀ (by norm_num) (by omega)
+      gcongr
+    refine (ih (union_subset hEV hCD.2) hγ_sub).trans ?_
+    have hcard : ((E ∪ C) \ S).card = (E \ S).card + (C \ (E ∪ S)).card := by
+      have hsp : (E ∪ C) \ S = (E \ S) ∪ (C \ (E ∪ S)) := by
+        ext e
+        simp only [mem_sdiff, mem_union]
+        tauto
+      have hd : Disjoint (E \ S) (C \ (E ∪ S)) := by
+        rw [disjoint_left]
+        intro e he1 he2
+        exact (mem_sdiff.mp he2).2 (mem_union_left S (mem_sdiff.mp he1).1)
+      rw [hsp, card_union_of_disjoint hd]
+    rw [hcard, pow_add p]
+    refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+    refine pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by norm_num) ?_) (by linarith)) s
+    have := card_union_le E C
+    have : (s + 1) * (rPos + rNeg) = (rPos + rNeg) + s * (rPos + rNeg) := by ring
+    omega
+  sum_bound [hpt, hDs]
 
 /-- Relative weight sum bound for the open-state branching family `D_br` in
 `cleanDiffAux_sum_sdiff_le`. -/
@@ -886,35 +882,29 @@ private theorem cleanDiffAux_open_sum_sdiff_le {V : Finset (Edge n)} {p γ τ : 
     have := card_union_le T B₀
     exact ⟨by omega, union_subset (hTv.2.trans sdiff_subset) (hBv.2.2.trans sdiff_subset)⟩
   · refine (sum_pow_sdiff_biUnion_le hp0 st.blocked _ (E ∪ S)).trans ?_
-    calc ∑ T ∈ st.blocked, ∑ C ∈ (st.neg T).image (T ∪ ·), p ^ (C \ (E ∪ S)).card
-        ≤ ∑ T ∈ st.blocked, ∑ B₀ ∈ st.neg T, p ^ ((T ∪ B₀) \ (E ∪ S)).card :=
-            sum_le_sum fun T _ => sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _
-      _ = ∑ T ∈ st.blocked, p ^ (T \ (E ∪ S)).card *
-            ∑ B₀ ∈ st.neg T, p ^ (B₀ \ (E ∪ S)).card := by
-            refine sum_congr rfl fun T hT => ?_
-            rw [mul_sum]
-            refine sum_congr rfl fun B₀ hB₀ => ?_
-            rw [union_sdiff_distrib,
-              card_union_of_disjoint
-                (((hinv.neg_props T hT).2.2 B₀ hB₀).symm.mono sdiff_subset sdiff_subset),
-              pow_add]
-      _ ≤ ∑ T ∈ st.blocked, p ^ (T \ (E ∪ S)).card * ((2 : ℝ) ^ (E ∪ S).card * 2) := by
-            refine sum_le_sum fun T hT => mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-            have hnp := hinv.neg_props T hT
-            refine (sum_sdiff_all_le hp0 hnp.2.1 (E ∪ S)).trans ?_
-            refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-            have hle : (2 : ℝ) ^ E.card * γ * τ⁻¹ ^ (rPos - T.card) ≤ 1 :=
-              (mul_le_mul_of_nonneg_left
-                (pow_le_pow_right₀ hτinv1 (Nat.sub_le rPos T.card))
-                (by positivity)).trans hγE1
-            linarith
-      _ = (∑ T ∈ st.blocked, p ^ (T \ (E ∪ S)).card) * ((2 : ℝ) ^ (E ∪ S).card * 2) := by
-            rw [← sum_mul]
-      _ ≤ ((2 : ℝ) ^ (E ∪ S).card * (1 + M)) * ((2 : ℝ) ^ (E ∪ S).card * 2) :=
-            mul_le_mul_of_nonneg_right (sum_sdiff_all_le hp0 hblk_sp (E ∪ S)) (by positivity)
-      _ = (2 : ℝ) ^ (2 * (E ∪ S).card + 1) * (1 + M) := by
-            rw [pow_succ, two_mul, pow_add]
-            ring
+    have hpt (T : Finset (Edge n)) (hT : T ∈ st.blocked) :
+        ∑ C ∈ (st.neg T).image (T ∪ ·), p ^ (C \ (E ∪ S)).card ≤
+          p ^ (T \ (E ∪ S)).card * ((2 : ℝ) ^ (E ∪ S).card * 2) := by
+      refine (sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans ?_
+      have hcongr : ∀ B₀ ∈ st.neg T,
+          p ^ ((T ∪ B₀) \ (E ∪ S)).card = p ^ (T \ (E ∪ S)).card * p ^ (B₀ \ (E ∪ S)).card :=
+        fun B₀ hB₀ => by
+          rw [union_sdiff_distrib, card_union_of_disjoint
+            (((hinv.neg_props T hT).2.2 B₀ hB₀).symm.mono sdiff_subset sdiff_subset), pow_add]
+      rw [sum_congr rfl hcongr, ← mul_sum]
+      refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+      have hnp := hinv.neg_props T hT
+      have hle : (2 : ℝ) ^ E.card * γ * τ⁻¹ ^ (rPos - T.card) ≤ 1 :=
+        (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hτinv1 (Nat.sub_le rPos T.card))
+          (by positivity)).trans hγE1
+      exact (sum_sdiff_all_le hp0 hnp.2.1 (E ∪ S)).trans
+        (mul_le_mul_of_nonneg_left (by linarith) (by positivity))
+    have hpow : (2 : ℝ) ^ (2 * (E ∪ S).card + 1) * (1 + M) =
+        ((2 : ℝ) ^ (E ∪ S).card * (1 + M)) * ((2 : ℝ) ^ (E ∪ S).card * 2) := by
+      rw [pow_succ, two_mul, pow_add]
+      ring
+    rw [hpow]
+    sum_bound [hpt, sum_sdiff_all_le hp0 hblk_sp (E ∪ S)]
 
 /-- Extension-spread bound for `(cleanDiffAux ...).accept`: sums `p ^ #(x \ S)` over all accepted
 sets `x` under the single-level spread budget `hγ_bound`, yielding a polynomial-in-`M` bound that

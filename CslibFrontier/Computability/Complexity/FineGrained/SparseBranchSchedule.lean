@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementScheduleDesign
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseBranching
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Section 5.5 per-branch schedule feasibility and multi-branch domain-examination bounds
@@ -225,12 +226,7 @@ theorem sum_card_branchAugmentedScope_le [Fintype ι] [DecidableEq ι]
     simpa only [totalIncidence, varIncidence] using
       (sum_varIncidence_eq_totalIncidence univ univ scope fun _ _ => subset_univ _).symm
   rw [hdouble]
-  calc ∑ v : Fin n', #{f | v ∈ scope f}
-      ≤ ∑ _v : Fin n', (b₀ + 1) :=
-        sum_le_sum fun v _ =>
-          varIncidence_branchAugmentedScope_le F I P b₀ hIF e b v
-    _ = (b₀ + 1) * n' := by
-        rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+  sum_bound [varIncidence_branchAugmentedScope_le F I P b₀ hIF e b]
 
 /-- Specializing `S` and relabeling along `e` never increases the scope cardinality of an equation:
 `#(branchEquationScope S e P b i) ≤ #(equationScope (P i))`. -/
@@ -431,10 +427,6 @@ theorem sum_branch_domainExaminationBound_le [Fintype ι] [DecidableEq ι]
   have hcard : (#(branchAssignments S) : ℝ) ≤ (2 : ℝ) ^ (Fintype.card ι / s_div) := by
     exact_mod_cast card_branchAssignments_heavyVars_le_two_pow_div F
       (fun i => equationScope (P i)) (by omega) hM
-  calc ∑ b ∈ branchAssignments S, examSum b
-      ≤ ∑ _b ∈ branchAssignments S, B := sum_le_sum hexam
-    _ = (#(branchAssignments S) : ℝ) * B := by rw [sum_const, nsmul_eq_mul]
-    _ ≤ (2 : ℝ) ^ (Fintype.card ι / s_div) * B :=
-        mul_le_mul_of_nonneg_right hcard (by positivity)
+  sum_bound [hexam, hcard]
 
 end Cslib.Complexity.SubexponentialSAT.ReplacementParams

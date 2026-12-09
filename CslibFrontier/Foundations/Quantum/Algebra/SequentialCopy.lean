@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.PrefixCommutator
 import CslibFrontier.Foundations.Quantum.Algebra.Consistency
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -125,26 +126,21 @@ theorem abs_first_transcript_score_sub_le {k : ℕ} (φ : AlgState A)
     simp only [X, p, t, Fintype.sum_prod_type, hK]
     simpa only [mul_one, AlgState.norm_one, one_pow] using sum_norm_effect_mul_sq φ P hP 1
   have hY : ∑ z, φ.norm (Y z) ^ 2 ≤ 1 := by
-    calc
-      _ ≤ ∑ a : α, ∑ g, φ.norm (K g * R.effect a) ^ 2 := by
-        rw [Fintype.sum_prod_type]
-        refine sum_le_sum fun a _ => sum_le_sum fun g _ => ?_
-        dsimp only [Y, w, t, r]
-        rw [mul_assoc]
-        exact pow_le_pow_left₀ (φ.norm_nonneg _)
-          (φ.norm_mul_le_of_star_mul_self_le_one (hcontract (classify a) g) _) _
-      _ = 1 := by
-        simp only [hK]
-        simpa only [mul_one, AlgState.norm_one, one_pow] using sum_norm_effect_mul_sq φ R hR 1
+    rw [Fintype.sum_prod_type]
+    have hpt (a : α) (g : Fin k → β) : φ.norm (Y (a, g)) ^ 2 ≤ φ.norm (K g * R.effect a) ^ 2 := by
+      dsimp only [Y, w, t, r]
+      rw [mul_assoc]
+      exact pow_le_pow_left₀ (φ.norm_nonneg _)
+        (φ.norm_mul_le_of_star_mul_self_le_one (hcontract (classify a) g) _) _
+    have hsumR : ∑ a : α, φ.norm (R.effect a) ^ 2 = 1 := by
+      simpa only [mul_one, AlgState.norm_one, one_pow] using sum_norm_effect_mul_sq φ R hR 1
+    sum_bound [hpt, hK, hsumR]
   have hZ : ∑ z, φ.norm (Z z) ^ 2 ≤ Fintype.card B := by
     rw [Fintype.sum_prod_type, sum_comm]
-    calc
-      _ ≤ ∑ g, Fintype.card B * φ.norm (K g) ^ 2 :=
-        sum_le_sum fun g _ => sum_norm_weighted_effect_le φ R hR classify
-          (fun b => W b g) (fun b => hcontract b g) (K g)
-      _ = _ := by
-        simpa only [mul_one, AlgState.norm_one, one_pow, ← mul_sum] using
-          congrArg ((Fintype.card B : ℝ) * ·) (hK 1)
+    have hK1 : ∑ g, φ.norm (K g) ^ 2 = 1 := by
+      simpa only [mul_one, AlgState.norm_one, one_pow] using hK 1
+    sum_bound [fun g => sum_norm_weighted_effect_le φ R hR classify (fun b => W b g)
+      (fun b => hcontract b g) (K g), hK1]
   have hD : ∑ z, φ.norm (D z) ^ 2 = copyDefect φ P R := by
     simp only [D, p, r, t, Fintype.sum_prod_type, hK, copyDefect]
   have hC : ∑ z, φ.norm (C z) ^ 2 = transcriptCommutatorDefect φ P M := by
