@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Freivalds
 public import CslibFrontier.Probability.Freivalds.SmallBias
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Freivalds verification with a jointly small-bias block of probes
@@ -107,11 +108,7 @@ theorem eval_verifySeeded_true_le {σ : Type} [Fintype σ] [Nonempty σ]
         (2 : ℝ) ^ (k * (A * B - C).rank) := by
   have h := prob_forall_mulVec_eq_le_of_smallBias hg (A * B) C
   rw [Fintype.card_fin, PMF.toOuterMeasure_map_apply] at h
-  rw [eval_verifySeeded, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  convert h using 3
-  ext seed
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq,
-    checkBlock_eq_true_iff]
+  rw [eval_verifySeeded, Probability.PMF.map_apply_eq_toOuterMeasure]
+  simpa only [checkBlock_eq_true_iff, Set.preimage_ofPred_eq] using h
 
 end Cslib.Algorithms.Lean.Freivalds

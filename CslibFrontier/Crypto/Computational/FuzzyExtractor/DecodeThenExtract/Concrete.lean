@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.HashFamily.Matrix
@@ -18,7 +17,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Boundary witnesses for the LWE decode-then-extract fuzzy extractor
@@ -344,38 +343,12 @@ theorem isPPT_zeroResidualDistinguisher {m k w : ℕ → ℕ}
     LWEFamily.Distinguisher.IsPPT
       (zeroResidualDistinguisher m k (fun _ => 0) (fun κ => 2 ^ w κ) (fun _ => 0)) := by
   let encIn := encProd encUnary (encProd encBits encBits)
-  have hκ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) encIn encUnary :=
-    ComputableInPolyTime.fst _ _
-  have hsum : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        ((List.range (k q.1.1)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1) q.1.2.2 q.2 (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1) q.1.2.1 0 j).sum)
-      (encProd encIn encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
-  have hmod : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        ((List.range (k q.1.1)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1) q.1.2.2 q.2 (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1) q.1.2.1 0 j).sum % (2 ^ w q.1.1))
-      (encProd encIn encUnary) encNat :=
-    ComputableInPolyTime.binary_mod' hsum
-      (ComputableInPolyTime.binary_two_pow.comp (hw.comp (hκ.comp (ComputableInPolyTime.fst _ _))))
-  have hcent : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1) q.1.2.2 q.2 0)
-      (encProd encIn encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
   have hdec : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
-        zeroResidualWordCheck (m p.1) (k p.1) (w p.1) p.2.1 p.2.2) encIn encBool :=
-    ComputableInPolyTime.allWith (encP := encIn) (encA := encUnary)
-      (ComputableInPolyTime.decide_eq' hmod hcent) ComputableInPolyTime.id'
-      (ComputableInPolyTime.range.comp (hm.comp hκ))
-  have hwords : ComputableInPolyTime LWEFamily.Input.words
-      (LWEFamily.encInput m k (fun _ => 0) w) encIn :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  refine (hdec.comp hwords).isPPTOn.congr fun x => ?_
+        zeroResidualWordCheck (m p.1) (k p.1) (w p.1) p.2.1 p.2.2) encIn encBool := by
+    realize_ppt [zeroResidualWordCheck]
+  refine (hdec.comp (ComputableInPolyTime.of_eq (f := LWEFamily.Input.words)
+    (encIn := LWEFamily.encInput m k (fun _ => 0) w) fun _ => rfl)).isPPTOn.congr fun x => ?_
   simpa only [Function.comp_def, LWEFamily.Input.words] using
     congrArg ProbComp.eval (zeroResidualWordCheck_eq x)
 

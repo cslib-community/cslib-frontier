@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Group.TransferInstance
@@ -659,8 +660,7 @@ theorem eval_linearCombZeroGame_eq {p T : ℕ} [Fact (Nat.Prime p)]
     (ProbComp.eval (linearCombZeroGame p T err)) true = (p : ℝ≥0∞)⁻¹ := by
   obtain ⟨l₀, hl₀⟩ := Function.ne_iff.mp herr
   simp only [linearCombZeroGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, Set.preimage,
-    Set.mem_singleton_iff, decide_eq_true_eq, linearCombAddHom_apply]
+    Cslib.Probability.PMF.map_decide_apply_true, linearCombAddHom_apply]
   rw [toOuterMeasure_uniform_linearComb_eq_zero hl₀, ZMod.card, one_div]
 
 /-- Stage 1 upper bound in `ℝ≥0∞`. -/
@@ -682,11 +682,10 @@ theorem eval_macKey_guess_eq {p : ℕ} [Fact (Nat.Prime p)] {L : ZMod p} (hL : L
     (d : ZMod p) :
     ((PMF.uniformOfFintype (ZMod p)).map fun alpha => decide (alpha * L = d)) true =
       (p : ℝ≥0∞)⁻¹ := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+  rw [Cslib.Probability.PMF.map_decide_apply_true,
     ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.funUnique Unit (ZMod p)),
     PMF.toOuterMeasure_map_apply]
-  have hpre : (Equiv.funUnique Unit (ZMod p) ⁻¹'
-      ((fun alpha : ZMod p => decide (alpha * L = d)) ⁻¹' {true})) =
+  have hpre : (Equiv.funUnique Unit (ZMod p) ⁻¹' {alpha : ZMod p | alpha * L = d}) =
       {r : Unit → ZMod p | ∑ i : Unit, r i * L = d} := Set.ext fun _ => by simp
   rw [hpre, toOuterMeasure_uniform_linearComb_eq (d := fun _ => L) (i₀ := ()) hL d,
     ZMod.card, one_div]

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.N
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
@@ -195,12 +196,8 @@ theorem isQueryBounded_schnorrRelatedNonceWordAdversary (F : PrimeOrderGroupFami
     (input : SchnorrRelatedNonceInput F) :
     (F.schnorrRelatedNonceWordAdversary input).IsQueryBounded 2 := by
   unfold schnorrRelatedNonceWordAdversary
-  rw [ProbOracleComp.IsQueryBounded]
-  exact ((OracleComp.isCostBounded_map_iff _ _ 1).mpr
-    (ProbOracleComp.IsQueryBounded.query _)).bind fun _ =>
-    (OracleComp.isCostBounded_map_iff _ _ 1).mpr
-      ((OracleComp.isCostBounded_map_iff _ _ 1).mpr
-        (ProbOracleComp.IsQueryBounded.query _))
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- Efficiency certificate: `schnorrRelatedNonceWordAdversary` is uniform strict oracle PPT with
 `chalLen` encoded in unary. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.OfFn
@@ -68,22 +69,18 @@ theorem isQueryBounded_bcsChallengesProg (x : Stmt) (roots : Fin r → List Bool
     exact .pure Fin.elim0 0
   | succ r ih =>
     rw [bcsChallengesProg_succ]
-    simpa only [Nat.add_zero, bind_assoc] using
-      (ih (Fin.init roots)).bind fun prev =>
-        (IsCostBounded.query (cost := fun _ => 1)
-          (x, List.ofFn roots, List.ofFn prev)).bind fun c =>
-            IsCostBounded.pure (Fin.snoc prev c : Fin (r + 1) → Chal) 0
+    exact (ih (Fin.init roots)).bind fun prev =>
+      (IsCostBounded.query (cost := fun _ => 1)
+        (x, List.ofFn roots, List.ofFn prev)).bind_pure
 
 /-- `bcsVerifyROM iop encSym x prf` makes at most `r` Fiat–Shamir queries for every statement `x`
 and proof `prf`. -/
 theorem isCostBounded_bcsFSCost_bcsVerifyROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) :
-    IsCostBounded bcsFSCost (bcsVerifyROM iop encSym x prf) r := by
-  unfold bcsVerifyROM
-  simpa only [Nat.add_zero] using
-    ((isQueryBounded_bcsChallengesProg x prf.roots).liftRight fun _ => le_rfl).bind fun chals =>
-      IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl)
-        (bcsVerifyOpeningsProg iop encSym x prf chals)
+    IsCostBounded bcsFSCost (bcsVerifyROM iop encSym x prf) r :=
+  ((isQueryBounded_bcsChallengesProg x prf.roots).liftRight fun _ => le_rfl).bind_zero_right
+    fun chals => IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl)
+      (bcsVerifyOpeningsProg iop encSym x prf chals)
 
 /-- Total number of Merkle hash queries needed to verify every opening in `openings` (one leaf hash
 plus `path.length` internal-node hashes per opening). -/
@@ -103,28 +100,23 @@ private theorem isQueryBounded_zip_mapM_merkleVerifyProg (encSym : Sym → List 
     cases ops with
     | nil => exact .pure [] 0
     | cons op ops' =>
-      simpa only [List.zip_cons_cons, List.mapM_cons, List.map_cons, List.sum_cons,
-        Nat.add_zero] using
+      simpa only [List.zip_cons_cons, List.mapM_cons, List.map_cons, List.sum_cons] using
         (isQueryBounded_merkleVerifyProg d (roots q.1) q.2.val (encSym op.leaf) op.path).bind
-          fun c => (ih ops').bind fun cs => IsCostBounded.pure (c :: cs) 0
+          fun _ => (ih ops').bind_pure
 
 private theorem isCostBounded_bcsMTCost_bcsVerifyROM_of_le
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) {B : ℕ}
     (hB : ∀ chals,
       (((iop.queries x chals).zip prf.openings).map fun (_, o) => o.path.length + 1).sum ≤ B) :
-    IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) B := by
-  unfold bcsVerifyROM
-  simpa only [Nat.zero_add] using
-    (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl)
-      (bcsChallengesProg x prf.roots)).bind fun chals =>
-      IsCostBounded.liftLeft (cost₁ := fun _ => 1)
-        (program := bcsVerifyOpeningsProg iop encSym x prf chals) (by
-          unfold bcsVerifyOpeningsProg
-          simpa only [Nat.add_zero] using
-            ((isQueryBounded_zip_mapM_merkleVerifyProg encSym prf.roots (iop.queries x chals)
-              prf.openings).mono (hB chals)).bind fun _ => IsCostBounded.pure _ 0)
-        fun _ => le_rfl
+    IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) B :=
+  (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl)
+    (bcsChallengesProg x prf.roots)).bind_zero_left fun chals =>
+    IsCostBounded.liftLeft (cost₁ := fun _ => 1)
+      (program := bcsVerifyOpeningsProg iop encSym x prf chals)
+      ((isQueryBounded_zip_mapM_merkleVerifyProg encSym prf.roots (iop.queries x chals)
+        prf.openings).mono (hB chals)).bind_pure
+      fun _ => le_rfl
 
 /-- `bcsVerifyROM iop encSym x prf` makes at most `bcsOpeningsMerkleQueries prf.openings` Merkle
 hash queries, independently of the random Fiat–Shamir challenges. -/

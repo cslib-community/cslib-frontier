@@ -51,6 +51,8 @@ input and announces the value (`NOF.Protocol.ecomplexityFun_le_succ`).
 
 * `Cslib.Communication.NOF.view_update_self`: a player does not see their own input.
 * `Cslib.Communication.NOF.Protocol.ecomplexityFun_le_succ`: the trivial protocol.
+* `Cslib.Communication.NOF.PublicCoin.ecomplexityFun_comap_le`: restriction monotonicity along
+  per-player input maps.
 
 ## References
 
@@ -168,6 +170,15 @@ noncomputable abbrev ecomplexity (ε : ℝ) (R : (∀ i, X i) → Z → Prop) (A
 /-- Public-coin NOF communication complexity of computing `f` with error `ε`. -/
 noncomputable abbrev ecomplexityFun (ε : ℝ) (f : (∀ i, X i) → Z) : ℕ∞ :=
   ViewProtocol.PublicCoin.ecomplexityFun view ε f
+
+/-- **Restriction monotonicity for public-coin NOF complexity**: pulling a function back along
+per-player input maps `emb : ∀ i, Y i → X i` does not increase its public-coin NOF complexity. -/
+theorem ecomplexityFun_comap_le {Y : ι → Type*} (ε : ℝ) (f : (∀ i, X i) → Z)
+    (emb : ∀ i, Y i → X i) :
+    ecomplexityFun ε (fun y => f (fun i => emb i (y i))) ≤ ecomplexityFun ε f :=
+  ViewProtocol.PublicCoin.ecomplexity_reindex_le (view := view (X := X)) (view' := view (X := Y))
+    (ε := ε) (R := fun x z => f x = z) id (fun i (v : View Y i) j => emb j.val (v j))
+    (fun (y : ∀ i, Y i) i => emb i (y i)) (fun _ _ => rfl) (Set.mapsTo_univ _ Set.univ)
 
 end PublicCoin
 

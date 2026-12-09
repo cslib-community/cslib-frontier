@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Feldman Verifiable Secret Sharing
@@ -142,10 +143,8 @@ theorem evalCommit_commitPoly {t : ℕ} (g : G) {f : _root_.Polynomial F}
     (hf : f.degree < (t + 1 : WithBot ℕ)) (x : F) :
     evalCommit (commitPoly t g f) x = (f.eval x) • g := by
   have hnat : f.natDegree < t + 1 := by
-    by_cases h0 : f = 0
-    · rw [h0]; simp
-    · rw [_root_.Polynomial.degree_eq_natDegree h0] at hf
-      exact_mod_cast hf
+    rw [← Nat.cast_one (R := WithBot ℕ), ← Nat.cast_add] at hf
+    nat_degree
   have hev : f.eval x = ∑ k : Fin (t + 1), (x ^ k.val) * f.coeff k.val := by
     rw [_root_.Polynomial.eval_eq_sum_range' hnat, ← Fin.sum_univ_eq_sum_range]
     refine sum_congr rfl fun k _ => by ring

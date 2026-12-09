@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Unif
 public import CslibFrontier.Computability.MCSP.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
@@ -669,41 +670,58 @@ private theorem computableInPolyTime_gateInputs :
   have := of_finite (encIn := encOp) (encOut := encBool) fun x : Op => (x == .and) || (x == .or)
   polytime [gateInputs]
 
+/-- Parameterized compact-circuit input `(numVars, size, word)` for gate decoding and
+truth-table evaluation. -/
+private structure CompactCircuitIn where
+  /-- Input count or truth-table length parameter (in unary). -/
+  numVars : ℕ
+  /-- Compact circuit size parameter (in unary). -/
+  size : ℕ
+  /-- Packed bitstring representation of the circuit. -/
+  word : List Bool
+
+private enc_structure encCompactCircuitIn : CompactCircuitIn where
+  numVars : encUnary,
+  size : encUnary,
+  word : encBits
+
 @[local fun_prop]
 private theorem computableInPolyTime_decodeCompactGate :
     ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × List Bool) × ℕ => decodeCompactGate p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encGate := by
-  have := bitsRowWithInput (input := encProd (encProd (encProd encUnary encUnary) encBits) encUnary)
-    (width := fun p : ((ℕ × ℕ) × List Bool) × ℕ => gateWidth p.1.1.1 p.1.1.2)
-    (row := fun p => p.2) (word := fun p => p.1.2)
+      (fun p : CompactCircuitIn × ℕ => decodeCompactGate p.1.numVars p.1.size p.1.word p.2)
+      (encProd encCompactCircuitIn encUnary) encGate := by
+  have := bitsRowWithInput (input := encProd encCompactCircuitIn encUnary)
+    (width := fun p : CompactCircuitIn × ℕ => gateWidth p.1.numVars p.1.size)
+    (row := fun p => p.2) (word := fun p => p.1.word)
     (by polytime) (by polytime) (by polytime)
   polytime [decodeCompactGate]
 
 private theorem computableInPolyTime_compactGates :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => compactGates p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encBits) (encList encGate) := by
+    ComputableInPolyTime (fun p : CompactCircuitIn => compactGates p.numVars p.size p.word)
+      encCompactCircuitIn (encList encGate) := by
   polytime [compactGates]
 
 private theorem computableInPolyTime_compactOutput :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => compactOutput p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encBits) encNat := by
+    ComputableInPolyTime (fun p : CompactCircuitIn => compactOutput p.numVars p.size p.word)
+      encCompactCircuitIn encNat := by
   polytime [compactOutput]
 
 private theorem computableInPolyTime_compactTruthTable_raw :
     ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool => compactTruthTable p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encBits) encBits := by
+      (fun p : CompactCircuitIn => compactTruthTable p.numVars p.size p.word)
+      encCompactCircuitIn encBits := by
   have := unary_clog_const 2
-  have hlow := bitsLow (input := encProd (encProd (encProd encUnary encUnary) encBits) encUnary)
-    (width := fun q : ((ℕ × ℕ) × List Bool) × ℕ => Nat.clog 2 q.1.1.1)
+  have hlow := bitsLow (input := encProd encCompactCircuitIn encUnary)
+    (width := fun q : CompactCircuitIn × ℕ => Nat.clog 2 q.1.numVars)
     (value := fun q => q.2) (by polytime) (by polytime)
   have := computableInPolyTime_evalOutput hlow
     (computableInPolyTime_compactGates.comp
-      (g := fun q : ((ℕ × ℕ) × List Bool) × ℕ => ((Nat.clog 2 q.1.1.1, q.1.1.2), q.1.2))
+      (g := fun q : CompactCircuitIn × ℕ =>
+        CompactCircuitIn.mk (Nat.clog 2 q.1.numVars) q.1.size q.1.word)
       (by polytime))
     (computableInPolyTime_compactOutput.comp
-      (g := fun q : ((ℕ × ℕ) × List Bool) × ℕ => ((Nat.clog 2 q.1.1.1, q.1.1.2), q.1.2))
+      (g := fun q : CompactCircuitIn × ℕ =>
+        CompactCircuitIn.mk (Nat.clog 2 q.1.numVars) q.1.size q.1.word)
       (by polytime))
   polytime [compactTruthTable]
 
@@ -715,7 +733,7 @@ private theorem computableInPolyTime_compactTruthTable :
   have := computableInPolyTime_HardTruthTableInstance_val
   exact computableInPolyTime_compactTruthTable_raw.comp
     (g := fun p : HardTruthTableInstance × List Bool =>
-      ((p.1.val, hardTruthTableThreshold p.1.val), p.2)) (by polytime)
+      CompactCircuitIn.mk p.1.val (hardTruthTableThreshold p.1.val) p.2) (by polytime)
 
 /-! ### Main results: totality, `TFΣ₂^P`, and Korten Section 3.1 Theorem 1 (`APEPP`) -/
 

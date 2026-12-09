@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -84,21 +85,13 @@ Theorem 5.2). -/
 theorem isQueryBounded_cpaToPrfDistinguisher {adversary : OracleDistinguisher}
     {bit : Bool} {n Q : ℕ} (hq : (adversary n []).IsQueryBounded Q) (aux : List Bool) :
     (cpaToPrfDistinguisher adversary bit n aux).IsQueryBounded Q := by
-  unfold cpaToPrfDistinguisher ProbOracleComp.IsQueryBounded
-  rw [OracleComp.isCostBounded_map_iff]
-  refine OracleComp.IsCostBounded.run_interpret (fun q _ => ?_) hq ()
-  rcases q with m | req
-  · simp [OracleComp.sumHandler, OracleComp.isCostBounded_map_iff,
-      ProbOracleComp.IsQueryBounded.sample]
-  · dsimp only [OracleComp.sumHandler, Sum.elim_inr, cpaToPrfHandler, StateT.run]
-    by_cases hvalid : (undelimit req.2).length = n ∧ (dropDelimited req.2).length = n
-    · simp only [hvalid, beq_self_eq_true, Bool.and_self, ↓reduceIte]
-      simpa only [zero_add] using
-        (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun r =>
-          (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-    · simp only [beq_iff_eq, Bool.and_eq_true, hvalid, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure ([], ()) 1
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun req _ => ?_) hq ()
+  dsimp only [cpaToPrfHandler, StateT.run]
+  split
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+  · exact .pure _ 1
 
 /-- Internal `4 * Qd n` two-world AE ⇒ CCA inequality derived from
 `SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul` and

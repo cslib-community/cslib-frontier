@@ -13,7 +13,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Bool
@@ -97,8 +97,7 @@ theorem isPPTOn_weightedTrial {Param : Type} {input : Param ↪ List Bool} {samp
     (htest : IsPPTOn (encProd input sample) encBool
       (fun pair => test pair.1 pair.2)) :
     IsPPTOn input encBool (fun a => weightedTrial (source a) (mask a) (test a)) := by
-  unfold weightedTrial
-  ppt
+  realize_ppt [weightedTrial]
 
 attribute [program_certificate hsource] isPPTOn_weightedTrial
 
@@ -326,8 +325,7 @@ theorem isPPTOn_randomSign {Param : Type} {input : Param ↪ List Bool}
     {source : Param → ProbComp (List Bool)}
     (hsource : IsPPTOn input encBits source) :
     IsPPTOn input encBits (fun a => randomSign (source a)) := by
-  unfold randomSign
-  ppt
+  realize_ppt [randomSign]
 
 attribute [program_certificate] isPPTOn_randomSign
 
@@ -337,8 +335,7 @@ theorem isPPTOn_signedTest {Param : Type} {input : Param ↪ List Bool}
     (htest : IsPPTOn (encProd input encBits) encBool
       (fun pair => test pair.1 pair.2)) (hcode : ComputableInPolyTime code input encBits) :
     IsPPTOn input encBool (fun a => signedTest (test a) (code a)) := by
-  unfold signedTest
-  exact IsPPTOn.map_with (by ppt) (by fun_prop)
+  realize_ppt [signedTest]
 
 attribute [program_certificate] isPPTOn_signedTest
 
@@ -364,10 +361,8 @@ theorem isPPTOn_learn {Param : Type} {input : Param ↪ List Bool}
     (hgap : ComputableInPolyTime inverseGap input encUnary) :
     IsPPTOn input encBits (fun a =>
       learn (candidates a) (test a) (confidence a) (inverseGap a)) := by
-  have hsigned := isPPTOn_signedTest (test := fun p : Param × List Bool => test p.1)
-    (htest.preprocess ((ComputableInPolyTime.fst _ _).fst'.prod (ComputableInPolyTime.snd _ _)))
-    (ComputableInPolyTime.snd input encBits)
-  exact IsPPTOn.sampleBest [] (isPPTOn_randomSign hcandidates) hsigned (by fun_prop) (by fun_prop)
+  exact IsPPTOn.sampleBest [] (isPPTOn_randomSign hcandidates) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt)
 
 attribute [program_certificate hcandidates] isPPTOn_learn
 

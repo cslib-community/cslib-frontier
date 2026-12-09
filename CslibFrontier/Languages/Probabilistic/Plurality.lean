@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 
@@ -134,8 +134,7 @@ theorem toOuterMeasure_plurality_replicate_ne_toReal_le {α : Type} [DecidableEq
   refine le_trans ?_ hcount
   simp only [OracleComp.countTrue, OracleComp.replicate_map, Functor.map_map, ProbComp.eval_map,
     PMF.toOuterMeasure_map_apply]
-  refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) <|
-    PMF.toOuterMeasure_mono _ fun xs ⟨hxs, hsupp⟩ => ?_
+  refine Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun xs hsupp hxs => ?_
   have hlen : xs.length = k := ((ProbComp.mem_support_replicate_iff k program xs).mp hsupp).1
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.count_true_map_beq] at hxs ⊢
   have hle_len : 2 * xs.count a ≤ k := by
@@ -152,9 +151,9 @@ theorem one_sub_exp_le_eval_plurality_replicate_toReal {α : Type} [DecidableEq 
     (hp : 1 / 2 + γ ≤ (ProbComp.eval program a).toReal) :
     1 - Real.exp (-2 * k * γ ^ 2) ≤
       (ProbComp.eval (plurality default <$> OracleComp.replicate k program) a).toReal := by
-  set p := ProbComp.eval (plurality default <$> OracleComp.replicate k program)
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl p ({a} : Set α)
-  rw [PMF.toOuterMeasure_apply_singleton, show ({a} : Set α)ᶜ = {y | y ≠ a} from rfl] at hcompl
+  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_compl
+    (ProbComp.eval (plurality default <$> OracleComp.replicate k program)) {a}
+  rw [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] at hcompl
   linarith [toOuterMeasure_plurality_replicate_ne_toReal_le default a k program hγ hp]
 
 /-- Base-`2` exponential form of `one_sub_exp_le_eval_plurality_replicate_toReal`. -/

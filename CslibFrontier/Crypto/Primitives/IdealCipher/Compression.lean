@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.BlockCipherCompression
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
@@ -450,13 +451,9 @@ private theorem forgetful_daviesMeyer_collision_le {Key Block : Type}
   have h_len0 : ∑ _k : Key, ([] : Cslib.RandomPermutation.Cache Block).length = 0 := by simp
   rw [h_len0, mul_zero, zero_add] at hbad
   set p := (interpret forgetfulAnswer (daviesMeyerCollisionProgram A)).run (fun _ => [])
-  have h_apply : (p.map Prod.fst) true ≤ p.toOuterMeasure {x | HasDMCollision x.2} := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    refine p.toOuterMeasure_mono ?_
-    rintro ⟨b, st⟩ ⟨hb, hmem⟩
-    change b = true at hb
-    subst b
-    exact hasDMCollision_of_mem_support_daviesMeyerCollisionProgram hmem
+  have h_apply : (p.map Prod.fst) true ≤ p.toOuterMeasure {x | HasDMCollision x.2} :=
+    Cslib.Probability.PMF.map_apply_le_toOuterMeasure p Prod.fst true fun ⟨b, s⟩ hmem hb =>
+      hasDMCollision_of_mem_support_daviesMeyerCollisionProgram ((show b = true from hb) ▸ hmem)
   have h_enn : (p.map Prod.fst) true ≤
       ((Q + 2).choose 2 : ℕ) * (Fintype.card Block : ℝ≥0∞)⁻¹ :=
     h_apply.trans hbad

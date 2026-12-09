@@ -691,8 +691,7 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
     have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
       totalDegree_pderiv_le (fB i) (ι j)
-    rw [← hsum_B, Matrix.det_apply]
-    total_degree
+    total_degree [hsum_B.symm, Matrix.det_apply]
     exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
     exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne (hM_deg.trans_lt hS)
@@ -757,14 +756,12 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
   have hsubst_ι : ∀ l : Fin r, substFn (ι l) = X l := ι.injective.extend_apply X _
   have hsubst_out : ∀ j : Fin n, j ∉ Set.range ι → substFn j = C (c j) := fun j hj =>
     Function.extend_apply' X (fun j => C (c j)) j hj
-  have hΦ_deg : ∀ i : Fin m, (Φ (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
-    totalDegree_aeval_le (fun j => by
-      by_cases hj : j ∈ Set.range ι
-      · obtain ⟨l, rfl⟩ := hj
-        rw [hsubst_ι l]
-        exact totalDegree_X_le l
-      · rw [hsubst_out j hj, totalDegree_C]
-        exact Nat.zero_le 1) (f i)
+  have hsubst_deg (j : Fin n) : (substFn j).totalDegree ≤ 1 := by
+    by_cases hj : j ∈ Set.range ι
+    · obtain ⟨l, rfl⟩ := hj
+      total_degree [hsubst_ι l]
+    · total_degree [hsubst_out j hj]
+  have hΦ_deg : ∀ i : Fin m, (Φ (f i)).totalDegree ≤ (f i).totalDegree := fun i => by total_degree
   have hΦ_supp : ∀ i : Fin m, #(Φ (f i)).support ≤ #(f i).support := by
     intro i
     let projExp (d : Fin n →₀ ℕ) : Fin r →₀ ℕ := d.comapDomain ι ι.injective.injOn
@@ -888,13 +885,10 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
   let P_v : MvPolynomial (Fin n) F := M_prod.det
   have hPv_deg : P_v.totalDegree ≤ r * (r + 1) / 2 := by
     dsimp only [P_v]
-    rw [← sum_fin_succ_eq_choose r, Matrix.det_apply]
-    total_degree
+    total_degree [(sum_fin_succ_eq_choose r).symm, Matrix.det_apply]
     refine Finset.sum_le_sum fun l _ => ?_
     dsimp only [M_prod, V_poly]
-    rw [Matrix.mul_apply]
-    simp only [Matrix.map_apply, Matrix.of_apply]
-    total_degree
+    total_degree [Matrix.mul_apply, Matrix.map_apply, Matrix.of_apply]
   have hPv_ne : P_v ≠ 0 := by
     let φ_sub : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin r) F :=
       aeval (Function.extend ι X (0 : Fin n → MvPolynomial (Fin r) F))
@@ -1229,9 +1223,7 @@ theorem max_totalDegree_lt_sum_prime_totalDegree_of_three_term
       have hA0 : A.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.1
       have hB0 : B.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.2
       have hC_eq : C_poly = -(A + B) := by linear_combination hABC
-      have hC0 : C_poly.totalDegree ≤ 0 := by
-        rw [hC_eq]
-        total_degree
+      have hC0 : C_poly.totalDegree ≤ 0 := by total_degree [hC_eq]
       have : max A.totalDegree (max B.totalDegree C_poly.totalDegree) ≤ 0 :=
         max_le (by omega) (max_le (by omega) hC0)
       omega

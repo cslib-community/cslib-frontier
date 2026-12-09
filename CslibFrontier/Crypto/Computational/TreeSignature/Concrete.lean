@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
 public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
@@ -65,18 +65,9 @@ private theorem isQueryBounded_signEdgeM (S : IndexedSignatureScheme)
   cases edges.lookup (path, u) with
   | none =>
     split_ifs
-    · have hq : ProbOracleComp.IsQueryBounded
-          (List.take sigCap <$> ProbOracleComp.query
-            (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encProd encUnary encBits (u, msg))) 1 :=
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-      exact hq.bind (m := 0) fun _ => .pure _ 0
-    · have hs : ProbOracleComp.IsQueryBounded
-          (List.take sigCap <$> ProbOracleComp.sample
-            (spec := fun _ : Unit × List Bool => List Bool)
-            (S.sign (keys.getD idx ([], [])).2 u msg)) 0 :=
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
-      exact (hs.bind (m := 0) fun _ => .pure _ 0).mono (Nat.zero_le 1)
+    · exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+    · exact (((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.sample _)).bind_pure).mono (Nat.zero_le 1)
   | some _ => exact OracleComp.IsCostBounded.pure _ 1
 
 private theorem isQueryBounded_visitNodeM (cap : ℕ) (path : List Bool)
@@ -91,11 +82,11 @@ private theorem isQueryBounded_certifyStepPlanted (S : IndexedSignatureScheme)
     (st : PlantedCertState) :
     ProbOracleComp.IsQueryBounded (certifyStepPlanted S keys target sigCap leaf st) 1 := by
   unfold certifyStepPlanted
-  exact ((isQueryBounded_visitNodeM keys.length
-      (st.chain.node ++ [leaf.getD st.chain.node.length false]) st.caches.visited).bind (m := 1)
+  exact (isQueryBounded_visitNodeM keys.length
+      (st.chain.node ++ [leaf.getD st.chain.node.length false]) st.caches.visited).bind_zero_left
     fun r => (isQueryBounded_signEdgeM S keys target sigCap st.chain.node st.chain.slot
       (leaf.getD st.chain.node.length false).toNat
-      (keys.getD r.1 ([], [])).1 st.caches.edges).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
+      (keys.getD r.1 ([], [])).1 st.caches.edges).bind_pure
 
 private theorem isQueryBounded_plantedTreeHandler (S : IndexedSignatureScheme)
     (depth : ℕ → ℕ) (keys : List (List Bool × List Bool)) (target sigCap n : ℕ)
@@ -105,8 +96,7 @@ private theorem isQueryBounded_plantedTreeHandler (S : IndexedSignatureScheme)
   dsimp only [StateT.run, plantedTreeHandler]
   split_ifs
   · exact OracleComp.IsCostBounded.pure _ _
-  · refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (depth n))).bind
-      (m := (depth n - 1) + 1) fun leaf => ?_).mono (by omega)
+  · refine ProbOracleComp.isCostBounded_sample_bind fun leaf => ?_
     split_ifs
     · exact OracleComp.IsCostBounded.pure _ ((depth n - 1) + 1)
     · have hcert : ProbOracleComp.IsQueryBounded
@@ -117,7 +107,7 @@ private theorem isQueryBounded_plantedTreeHandler (S : IndexedSignatureScheme)
           (isQueryBounded_certifyStepPlanted S keys target sigCap leaf) (depth n - 1) _
       exact hcert.bind fun c =>
         (isQueryBounded_signEdgeM S keys target sigCap c.chain.node c.chain.slot
-          (leaf.getLastD false).toNat req.2 c.caches.edges).bind (m := 0) fun _ => .pure _ 0
+          (leaf.getLastD false).toNat req.2 c.caches.edges).bind_pure
   · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Every `Q`-query tree forger satisfies the `IsQueryBounded` upper bound
@@ -128,17 +118,14 @@ theorem isQueryBounded_indexedForger (S : IndexedSignatureScheme)
     (indexedForger S depth slotBound sigCap adversary n vk).IsQueryBounded
       (Q * ((depth n - 1) + 1)) := by
   unfold indexedForger indexedForgerAt
-  refine ((ProbOracleComp.IsQueryBounded.sample (ProbComp.sampleDyadicIndex (slotBound n))).bind
-    (m := Q * ((depth n - 1) + 1)) fun target =>
-      ((ProbOracleComp.IsQueryBounded.sample (plantNodeKeys S slotBound n target vk)).bind
-        (m := Q * ((depth n - 1) + 1)) fun keys => ?_).mono (by omega)).mono (by omega)
-  have hrun := ProbOracleComp.IsCostBounded.run_interpret
+  refine ProbOracleComp.isCostBounded_sample_bind fun target =>
+    ProbOracleComp.isCostBounded_sample_bind fun keys => ?_
+  exact (ProbOracleComp.IsCostBounded.run_interpret
     (cost := fun _ => (depth n - 1) + 1) (cost' := fun _ => 1)
     (isQueryBounded_plantedTreeHandler S depth keys target (sigCap n) n)
     ((hQ (encProd encUnary encBits (n, (keys.getD 0 ([], [])).1))).mul_of_le
       (c := (depth n - 1) + 1) (by rintro (_ | _) <;> simp))
-    initPlantedState
-  exact hrun.bind (m := 0) fun _ => .pure _ 0
+    initPlantedState).bind_pure
 
 /-- When `1 ≤ depth n`, `indexedForger` lifts `Game.WithinAllQueries n Q` to
 `Game.WithinAllQueries n (Q * depth n)`. -/
@@ -171,22 +158,21 @@ private theorem isQueryBounded_certifyStepO (S : IndexedSignatureScheme) (T : S.
   unfold certifyStepO
   exact (isQueryBounded_nodeKeyO S T n (st.node ++ [leaf.getD st.node.length false])).bind
     fun child => (isQueryBounded_signAtO S T st.node st.keyPair.2
-      (leaf.getD st.node.length false).toNat child.1).bind (m := 0) fun _ => .pure _ 0
+      (leaf.getD st.node.length false).toNat child.1).bind_pure
 
 private theorem isQueryBounded_signO (S : IndexedSignatureScheme) (T : S.Seeded)
     (depth : ℕ → ℕ) (n : ℕ) (msg : List Bool) :
     (signO S T depth n msg).IsQueryBounded (2 * (depth n - 1) + 2) := by
   unfold signO
   split_ifs
-  · refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (depth n))).bind
-      (m := 2 * (depth n - 1) + 2) fun leaf => ?_).mono (by omega)
+  · refine ProbOracleComp.isCostBounded_sample_bind fun leaf => ?_
     have hcert : ProbOracleComp.IsQueryBounded (certifyO S T depth n leaf)
         (1 + (depth n - 1) * 2) := by
       unfold certifyO
       exact (isQueryBounded_nodeKeyO S T n []).bind fun root =>
         OracleComp.IsCostBounded.iterate (isQueryBounded_certifyStepO S T n leaf) (depth n - 1) _
     exact (hcert.bind fun cert => (isQueryBounded_signAtO S T cert.node cert.keyPair.2
-      (leaf.getLastD false).toNat msg).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
+      (leaf.getLastD false).toNat msg).bind_pure).mono (by omega)
   · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Every `Q`-query tree forger makes at most `1 + Q * (2 * (depth n - 1) + 2)` coin-oracle
@@ -197,18 +183,14 @@ theorem isQueryBounded_simulateTreeGame (S : IndexedSignatureScheme) (T : S.Seed
     (simulateTreeGame S T depth adversary n).IsQueryBounded (1 + Q * (2 * (depth n - 1) + 2)) := by
   unfold simulateTreeGame
   refine (isQueryBounded_nodeKeyO S T n []).bind fun root => ?_
-  have hhandler : ∀ req (queried : List (List Bool)),
-      ((signHandler S T depth n req).run queried).IsQueryBounded (2 * (depth n - 1) + 2) := by
-    intro req queried
-    dsimp only [signHandler, StateT.run]
-    exact (isQueryBounded_signO S T depth n req.2).bind (m := 0) fun _ => .pure _ 0
-  have hrun := ProbOracleComp.IsCostBounded.run_interpret
+  refine (ProbOracleComp.IsCostBounded.run_interpret
     (cost := fun _ => 2 * (depth n - 1) + 2) (cost' := fun _ => 1)
-    hhandler
+    (fun req _ => ?_)
     ((hQ (encProd encUnary encBits (n, root.1))).mul_of_le (c := 2 * (depth n - 1) + 2)
       (by rintro (_ | _) <;> simp))
-    ([] : List (List Bool))
-  exact hrun.bind (m := 0) fun _ => .pure _ 0
+    ([] : List (List Bool))).bind_pure
+  dsimp only [signHandler, StateT.run]
+  exact (isQueryBounded_signO S T depth n req.2).bind_pure
 
 end TreeSignature
 
