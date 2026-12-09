@@ -546,17 +546,12 @@ theorem det_sub_vecMulVec_self {M : Matrix (Fin d) (Fin d) ℝ} (hM : M.PosDef) 
     dotProduct_neg, dotProduct_comm]
   ring
 
-private theorem trace_pos_of_posDef {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) (hd : 0 < d) :
-    0 < A.trace := by
-  simpa only [RCLike.ofReal_real_eq_id, id_eq] using
-    hA.isHermitian.trace_eq_sum_eigenvalues.symm ▸
-      Finset.sum_pos (fun i _ => hA.eigenvalues_pos i) (Finset.univ_nonempty_iff.mpr ⟨⟨0, hd⟩⟩)
-
 /-- Eigenvalue AM–GM inequality in logarithmic form: for a positive definite `d × d` matrix `A`
 with `0 < d`, `Real.log A.det ≤ d * Real.log (A.trace / d)`. -/
 theorem log_det_le_card_mul_log_trace_div {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
     (hd : 0 < d) :
     Real.log A.det ≤ (d : ℝ) * Real.log (A.trace / d) := by
+  have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
   have hdet_eq : A.det = ∏ i : Fin d, hA.isHermitian.eigenvalues i := by
     simpa using hA.isHermitian.det_eq_prod_eigenvalues
   have htr_eq : A.trace = ∑ i : Fin d, hA.isHermitian.eigenvalues i := by
@@ -564,7 +559,7 @@ theorem log_det_le_card_mul_log_trace_div {A : Matrix (Fin d) (Fin d) ℝ} (hA :
   have heig_pos := hA.eigenvalues_pos
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
   set μ := A.trace / d
-  have htr_pos := trace_pos_of_posDef hA hd
+  have htr_pos : 0 < A.trace := hA.trace_pos
   have hμ_pos : 0 < μ := div_pos htr_pos hd_pos
   have hsum_le : ∑ i : Fin d, (Real.log (hA.isHermitian.eigenvalues i) - Real.log μ) ≤ 0 :=
     calc _ = ∑ i : Fin d, Real.log (hA.isHermitian.eigenvalues i / μ) :=
@@ -596,8 +591,8 @@ theorem elliptical_potential_le {ε G : ℝ} (hε : 0 < ε) (hd : 0 < d)
       (d : ℝ) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
   intro A
   have hA_psd_sum (t : ℕ) : (∑ s ∈ range t, vecMulVec (g s).ofLp (g s).ofLp).PosSemidef :=
-    Finset.sum_induction _ Matrix.PosSemidef (fun _ _ ha hb => ha.add hb) Matrix.PosSemidef.zero
-      fun s _ => by simpa only [star_trivial] using posSemidef_vecMulVec_self_star (g s).ofLp
+    Matrix.posSemidef_sum (range t) fun s _ => by
+      simpa only [star_trivial] using posSemidef_vecMulVec_self_star (g s).ofLp
   have hA_pd (t : ℕ) : (A t).PosDef := (Matrix.PosDef.one.smul hε).add_posSemidef (hA_psd_sum t)
   have htele : ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
       Real.log (A T).det - Real.log (A 0).det := by
@@ -631,7 +626,8 @@ theorem elliptical_potential_le {ε G : ℝ} (hε : 0 < ε) (hd : 0 < d)
         pow_le_pow_left₀ (norm_nonneg _) (hG s (mem_range.mp hs)) 2).trans_eq (by simp)
     linarith
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have htr_pos : 0 < (A T).trace := trace_pos_of_posDef (hA_pd T) hd
+  have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
+  have htr_pos : 0 < (A T).trace := (hA_pd T).trace_pos
   have hlog_mono : Real.log ((A T).trace / (d : ℝ)) - Real.log ε ≤
       Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
     rw [← Real.log_div (div_pos htr_pos hd_pos).ne' hε.ne', div_div]

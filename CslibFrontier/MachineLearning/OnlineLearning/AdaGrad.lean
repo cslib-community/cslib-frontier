@@ -115,7 +115,7 @@ theorem sum_div_sqrt_cumsum_le {a : ℕ → ℝ} (ha : ∀ t, 0 ≤ a t) {ε : �
       simp [S]
 
 private theorem eq_zero_of_add_sq_eq_zero {s a : ℝ} (hs : 0 ≤ s) (h0 : s + a ^ 2 = 0) : a = 0 :=
-  sq_eq_zero_iff.mp (by linarith [sq_nonneg a])
+  sq_eq_zero_iff.mp ((add_eq_zero_iff_of_nonneg hs (sq_nonneg a)).mp h0).2
 
 private theorem optimal_scale_eq {D : ℝ} (hD0 : 0 < D) :
     D ^ 2 / (2 * (D / √2)) + D / √2 = √2 * D := by
