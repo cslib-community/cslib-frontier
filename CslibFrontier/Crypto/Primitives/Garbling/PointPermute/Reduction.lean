@@ -138,8 +138,7 @@ private theorem uniformList_map_keyFn_permFn (k n s : ℕ) :
         rw [← hperms, ← hkeys, PMF.bind_map]
         simp only [PMF.map_comp, Function.comp_def]
     _ = _ := by
-        relabel_uniform (Equiv.prodComm (Wire n s → Bool)
-          (Wire n s × Bool → BitString (k + 1)))
+        relabel_uniform (Equiv.prodComm _ _)
 
 variable (family : List Bool → List Bool → List Bool)
 

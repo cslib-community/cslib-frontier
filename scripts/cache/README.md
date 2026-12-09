@@ -259,12 +259,18 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 - **Packages**, `.lake/packages` (about 2.3 GB), under
   `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
   and manifest.
-- **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
-  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
+- **Build snapshot**, `.lake/build`, under
+  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: **disabled by default**
+  since December 9, 2026 (`ENABLE_ACTIONS_BUILD_SNAPSHOT=true` opts back in). Once `.lake/build`
+  reached 7.83 GB compressed, saving it alongside `.lake/packages` (~2.3 GB) and `elan` (~0.86 GB)
+  exceeded the 10 GB Actions cache limit (~11.0 GB) and evicted `.lake/packages`, stalling
+  `cold-cache-gate` and disabling merge-group handoffs. Build outputs now come from merge-group
+  handoff artifacts and the remote per-module caches (`COMPLEXITYLIB_CACHE_URLS`).
 
 The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
-entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`), and in the
+entry of `main` (including any stale `lake-build-…` snapshots when `SNAPSHOT_KEY` is empty) once
+`.lake/packages` (and any opted-in snapshot) is present (`scripts/ci/prune_lake_caches.py`), and in the
 same `refs/heads/main` listing also prunes strictly older entries of the rolling nightly
 documentation caches (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`), keeping the newest
 entry per prefix (by `created_at`, breaking ties by `id` descending) while leaving fixed-key

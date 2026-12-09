@@ -17,6 +17,7 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.ConcentrationW2
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.HittingLemmas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Supported
@@ -444,8 +445,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
     ∑ a : Fin 2, ∑ b : Fin 2, C ((U a b).coeff mMid) * (M₁ i₀ a * M₂ b j₀)
   have hH_coeff : H.coeff mEnd = ((M₁ * U * M₂) i₀ j₀).coeff m := by
     have hmul_eq : (M₁ * U * M₂) i₀ j₀ = ∑ a : Fin 2, ∑ b : Fin 2, U a b * (M₁ i₀ a * M₂ b j₀) := by
-      simp only [Matrix.mul_apply, Finset.sum_mul]; rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
+      sum_ring [Matrix.mul_apply]
     rw [hmul_eq]; simp only [H, coeff_sum, coeff_C_mul]
     refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
     symm; rw [coeff_mul, Finset.sum_eq_single (mMid, mEnd)]
@@ -570,8 +570,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
     { toFun := fun M => ∑ b : Fin 2, M 0 b * p₂ b
       map_add' := fun X Y => by simp [add_mul, Finset.sum_add_distrib]
       map_smul' := fun r X => by
-        simp only [RingHom.id_apply, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring }
+        sum_ring [RingHom.id_apply, Matrix.smul_apply, smul_eq_mul] }
   -- Unshifted scalar product is nonzero at `mMid`, so `applyDualMat Λ rowU ≠ 0`.
   have hg_ne : applyDualMat Λ rowU ≠ 0 := by
     let unsh : MvPolynomial (Fin n) F₁ := ∑ a : Fin 2, ∑ b : Fin 2,
@@ -598,13 +597,10 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
     have hshift_eq : shiftFreeze φ₁ ∅ unsh = applyDualMat Λ rowU := by
       refine MvPolynomial.ext _ _ fun d => ?_
       rw [coeff_applyDualMat]
-      simp only [unsh, Λ, LinearMap.coe_mk, AddHom.coe_mk, rowU, matCoeff, Matrix.map_apply,
+      sum_ring [unsh, Λ, LinearMap.coe_mk, AddHom.coe_mk, rowU, matCoeff, Matrix.map_apply,
         Matrix.mul_apply, Matrix.of_apply, map_sum, map_mul, shiftFreeze, aeval_C, algebraMap_eq,
-        Ush, shiftedFrozenInterval, PF₁, P.intervalProd_baseChange, coeff_sum, coeff_C_mul,
-        Finset.sum_mul]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun a _ => ?_
-      rw [mul_comm _ (C (p₂ b)), coeff_C_mul, coeff_C_mul]; ring
+        Ush, shiftedFrozenInterval, PF₁, P.intervalProd_baseChange, coeff_sum,
+        mul_comm _ (C (p₂ _)), coeff_C_mul]
     intro hz; apply hunsh_ne
     have hinv_s := congrArg (MvPolynomial.aeval fun v : Fin n => (X v : MvPolynomial (Fin n) F₁) -
       C (φ₁ v)) (hshift_eq.trans hz)

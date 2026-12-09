@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -187,17 +188,14 @@ theorem succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le
     simp only [keyTagXorCipher, keyTagXorKeyGen, BitString.eval_sampleList,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     simp_rw [PMF.bind_comm (BitString.uniformList n) runFixed]
-  have hle : ProbComp.eval (keyTagXorCipher.encForgeGame A n) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-    rw [hcomm]
-    refine Probability.PMF.bind_uniformList_apply_true_le_of_unique runFixed n _
-      (fun out => out.1.take n) fun out _ k₁ hk₁ hne => ?_
-    have hk₁Len : k₁.length = n := BitString.length_of_mem_support_uniformList hk₁
-    have htakeK (k₂ : List Bool) : (k₁ ++ k₂).take n = k₁ := hk₁Len ▸ List.take_left
-    have hfalse : (out.1.take n == k₁) = false := beq_false_of_ne hne.symm
-    simp [keyTagXorDecrypt, htakeK, hfalse]
-  rw [Game.succProbability]
-  exact (ENNReal.toNNReal_mono (ENNReal.div_ne_top ENNReal.one_ne_top (by positivity)) hle).trans_eq
-    (by simp [ENNReal.toNNReal_ofNat, one_div])
+  refine Game.succProbability_le_iff_apply_true_le.mpr ?_
+  rw [hcomm, ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat, ← one_div]
+  refine Probability.PMF.bind_uniformList_apply_true_le_of_unique runFixed n _
+    (fun out => out.1.take n) fun out _ k₁ hk₁ hne => ?_
+  have hk₁Len : k₁.length = n := BitString.length_of_mem_support_uniformList hk₁
+  have htakeK (k₂ : List Bool) : (k₁ ++ k₂).take n = k₁ := hk₁Len ▸ List.take_left
+  have hfalse : (out.1.take n == k₁) = false := beq_false_of_ne hne.symm
+  simp [keyTagXorDecrypt, htakeK, hfalse]
 
 /-- `maulCIAdversary` flipping the first payload bit after the `n`-bit authentication prefix
 breaks `keyTagXorCipher.encForgeGame` with exact probability `1` for every `n ≥ 1`. -/
