@@ -26,8 +26,6 @@ public import Mathlib.RingTheory.IntegralClosure.Algebra.Basic
 public import Mathlib.RingTheory.Lasker
 public import Mathlib.RingTheory.Noetherian.Defs
 
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.MvPolynomial.Eval
@@ -36,7 +34,6 @@ import Mathlib.Algebra.Polynomial.Basic
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.RingTheory.Filtration
 import Mathlib.RingTheory.Finiteness.Basic
 import Mathlib.RingTheory.Finiteness.Ideal
@@ -46,10 +43,10 @@ import Mathlib.RingTheory.Ideal.IsPrimary
 import Mathlib.RingTheory.Ideal.Quotient.Basic
 import Mathlib.RingTheory.IntegralClosure.GoingDown
 import Mathlib.RingTheory.IntegralClosure.IsIntegral.Basic
+import Mathlib.RingTheory.MvPolynomial.Ideal
 import Mathlib.RingTheory.NoetherNormalization
 import Mathlib.RingTheory.Polynomial.RationalRoot
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -400,152 +397,129 @@ private theorem lift_prime_step_going_up {R : Type u} {S : Type v} [CommRing R] 
   rintro rfl
   exact hlt.ne (hQ₁_over.symm.trans hQ₂_over)
 
-private theorem isStrictPrimeChain_going_up {R : Type u} {S : Type v} [CommRing R] [CommRing S]
-    [Algebra R S] [Algebra.IsIntegral R S] (hInj : Function.Injective (algebraMap R S))
-    (ps : List (Ideal R)) (hchain : IsStrictPrimeChain R ps) :
-    ∃ (qs : List (Ideal S)) (hlen : qs.length = ps.length),
-      IsStrictPrimeChain S qs ∧
-        ∀ i : Fin ps.length,
-          (qs[i.val]'(hlen.symm ▸ i.isLt)).comap (algebraMap R S) = ps[i.val] := by
-  have hlift_from : ∀ (l : List (Ideal R)) (hl_ne : l ≠ []) (Q₀ : Ideal S),
-      IsStrictPrimeChain R l → Q₀.IsPrime →
-      Q₀.comap (algebraMap R S) = l[0]'(List.length_pos_of_ne_nil hl_ne) →
-      ∃ (qs : List (Ideal S)) (hlen : qs.length = l.length),
-        IsStrictPrimeChain S qs ∧
-          qs[0]'(by rw [hlen]; exact List.length_pos_of_ne_nil hl_ne) = Q₀ ∧
-          ∀ i : Fin l.length,
-            (qs[i.val]'(hlen.symm ▸ i.isLt)).comap (algebraMap R S) = l[i.val] := by
-    intro l
-    induction l with
-    | nil => intro hne; exact absurd rfl hne
-    | cons a tl ihtl =>
-      intro _ Q₀ hl hQ₀ hQ₀_over
-      cases tl with
-      | nil =>
-        refine ⟨[Q₀], rfl, ⟨by simp, fun X hX => ?_, fun i j hij => ?_⟩, rfl, fun i => ?_⟩
-        · simp only [List.mem_singleton] at hX; rw [hX]; exact hQ₀
-        · have hi := i.isLt; simp only [List.length_singleton] at hi
-          have hj := j.isLt; simp only [List.length_singleton] at hj
-          have hlt : i.val < j.val := hij
-          omega
-        · have hi := i.isLt; simp only [List.length_singleton] at hi
-          have hi0 : i.val = 0 := by omega
-          simpa [hi0] using hQ₀_over
-      | cons b tl' =>
-        have htl_chain : IsStrictPrimeChain R (b :: tl') := by
-          refine ⟨by simp, fun X hX => hl.right.left X (by simp [hX]), fun i j hij => ?_⟩
-          have hi := i.isLt; have hj := j.isLt; have hlt' : i.val < j.val := hij
-          have hlt := hl.right.right ⟨i.val + 1, by simp at hi ⊢; omega⟩
-            ⟨j.val + 1, by simp at hj ⊢; omega⟩ (Fin.mk_lt_mk.mpr (by omega))
-          simpa using hlt
-        have hb : b.IsPrime := hl.right.left b (by simp)
-        have hab : a < b := by
-          have hlt := hl.right.right ⟨0, by simp⟩ ⟨1, by simp⟩ (Fin.mk_lt_mk.mpr Nat.zero_lt_one)
-          simpa using hlt
-        obtain ⟨Q₁, hQ₁_prime, _, hQ₁_over, hQ₀_lt⟩ :=
-          lift_prime_step_going_up (R := R) (S := S) hb hQ₀ hab.le (by simpa using hQ₀_over)
-        have hQ01 : Q₀ < Q₁ := hQ₀_lt hab
-        obtain ⟨qs', hlen', hqs'_chain, hqs'_head, hqs'_over⟩ :=
-          ihtl (by simp) Q₁ htl_chain hQ₁_prime (by simpa using hQ₁_over)
-        refine ⟨Q₀ :: qs', by simp [hlen'], ?_, rfl, ?_⟩
-        · refine ⟨by simp, fun X hX => ?_, fun i j hij => ?_⟩
-          · rcases List.mem_cons.mp hX with rfl | hX'
-            · exact hQ₀
-            · exact hqs'_chain.right.left X hX'
-          · have hi_lt := i.isLt; have hj_lt := j.isLt; have hij' : i.val < j.val := hij
-            simp only [List.length_cons] at hi_lt hj_lt
-            rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-            · have hjpos : 0 < j.val := by omega
-              obtain ⟨j', hj'⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hjpos)
-              simp only [hi0, List.getElem_cons_zero, hj', List.getElem_cons_succ]
-              rcases Nat.eq_zero_or_pos j' with hj'0 | hj'pos
-              · simpa [hj'0] using hQ01.trans_eq hqs'_head.symm
-              · have hlt' := hqs'_chain.right.right ⟨0, by rw [hlen']; simp⟩
-                  ⟨j', by omega⟩ (Fin.mk_lt_mk.mpr hj'pos)
-                rw [hqs'_head] at hlt'
-                exact hQ01.trans hlt'
-            · obtain ⟨i', hi'⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hipos)
-              obtain ⟨j', hj'⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j.val ≠ 0)
-              simp only [hi', hj', List.getElem_cons_succ]
-              exact hqs'_chain.right.right ⟨i', by omega⟩ ⟨j', by omega⟩
-                (Fin.mk_lt_mk.mpr (by omega))
-        · intro i
-          have hi_lt : i.val < (b :: tl').length + 1 := by simpa using i.isLt
-          rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-          · simpa [hi0] using hQ₀_over
-          · obtain ⟨i', hi'⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hipos)
-            simpa [hi'] using hqs'_over ⟨i', by omega⟩
-  have hP0_prime : (ps[0]'(List.length_pos_of_ne_nil hchain.left)).IsPrime :=
-    hchain.right.left _ (List.getElem_mem _)
-  have : (ps[0]'(List.length_pos_of_ne_nil hchain.left)).IsPrime := hP0_prime
-  have hker : Ideal.under R (⊥ : Ideal S) ≤ ps[0]'(List.length_pos_of_ne_nil hchain.left) := by
-    rw [Ideal.under_def, ← RingHom.ker_eq_comap_bot,
-      (RingHom.injective_iff_ker_eq_bot _).mp hInj]
-    exact bot_le
-  obtain ⟨Q₀, _, hQ₀_prime, hQ₀_over⟩ :=
-    Ideal.exists_ideal_over_prime_of_isIntegral
-      (ps[0]'(List.length_pos_of_ne_nil hchain.left)) ⊥ hker
-  obtain ⟨qs, hlen, hqs_chain, _, hqs_over⟩ :=
-    hlift_from ps hchain.left Q₀ hchain hQ₀_prime hQ₀_over
-  exact ⟨qs, hlen, hqs_chain, hqs_over⟩
+private theorem isStrictPrimeChain_singleton {R : Type u} [CommRing R] {P : Ideal R}
+    (hP : P.IsPrime) : IsStrictPrimeChain R [P] :=
+  ⟨List.cons_ne_nil _ _, fun _ hX => List.mem_singleton.mp hX ▸ hP, fun ⟨i, hi⟩ ⟨j, hj⟩ hij => by
+    have : i < j := hij
+    simp only [List.length_singleton] at hi hj
+    omega⟩
+
+private theorem isStrictPrimeChain_cons {R : Type u} [CommRing R] {P : Ideal R}
+    {ps : List (Ideal R)} (hP : P.IsPrime) (hps : IsStrictPrimeChain R ps)
+    (hlt : P < ps[0]'(List.length_pos_of_ne_nil hps.left)) :
+    IsStrictPrimeChain R (P :: ps) := by
+  refine ⟨List.cons_ne_nil _ _, fun X hX => ?_, fun ⟨i, hi⟩ ⟨j, hj⟩ hij => ?_⟩
+  · rcases List.mem_cons.mp hX with rfl | hX'
+    · exact hP
+    · exact hps.right.left X hX'
+  · have hij' : i < j := hij
+    cases i with
+    | zero =>
+      cases j with
+      | zero => exact absurd hij' (Nat.lt_irrefl 0)
+      | succ j' =>
+        simp only [List.getElem_cons_zero, List.getElem_cons_succ]
+        rcases Nat.eq_zero_or_pos j' with rfl | hj'pos
+        · exact hlt
+        · exact hlt.trans (hps.right.right ⟨0, List.length_pos_of_ne_nil hps.left⟩
+            ⟨j', Nat.lt_of_succ_lt_succ hj⟩ (Fin.mk_lt_mk.mpr hj'pos))
+    | succ i' =>
+      cases j with
+      | zero => exact absurd hij' (Nat.not_lt_zero _)
+      | succ j' =>
+        simp only [List.getElem_cons_succ]
+        exact hps.right.right ⟨i', Nat.lt_of_succ_lt_succ hi⟩ ⟨j', Nat.lt_of_succ_lt_succ hj⟩
+          (Fin.mk_lt_mk.mpr (Nat.lt_of_succ_lt_succ hij'))
+
+private theorem isStrictPrimeChain_append {R : Type u} [CommRing R] {ps qs : List (Ideal R)}
+    (hps : IsStrictPrimeChain R ps) (hqs : IsStrictPrimeChain R qs)
+    (hlt : ps[ps.length - 1]'(by have := List.length_pos_of_ne_nil hps.left; omega) <
+      qs[0]'(List.length_pos_of_ne_nil hqs.left)) :
+    IsStrictPrimeChain R (ps ++ qs) := by
+  have hps_pos : 0 < ps.length := List.length_pos_of_ne_nil hps.left
+  have hqs_pos : 0 < qs.length := List.length_pos_of_ne_nil hqs.left
+  refine ⟨List.append_ne_nil_of_left_ne_nil hps.left qs, fun X hX => ?_,
+    fun ⟨i, hi⟩ ⟨j, hj⟩ hij => ?_⟩
+  · rcases List.mem_append.mp hX with hX' | hX'
+    · exact hps.right.left X hX'
+    · exact hqs.right.left X hX'
+  · have hij' : i < j := hij
+    simp only [List.length_append] at hi hj
+    by_cases hj' : j < ps.length
+    · have hi' : i < ps.length := lt_trans hij' hj'
+      rw [List.getElem_append_left hi', List.getElem_append_left hj']
+      exact hps.right.right ⟨i, hi'⟩ ⟨j, hj'⟩ (Fin.mk_lt_mk.mpr hij')
+    · by_cases hi' : i < ps.length
+      · rw [List.getElem_append_left hi', List.getElem_append_right (Nat.not_lt.mp hj')]
+        have hle_last : ps[i]'hi' ≤ ps[ps.length - 1]'(by omega) := by
+          rcases eq_or_lt_of_le (Nat.le_sub_one_of_lt hi') with hieq | hilt
+          · exact le_of_eq (by simp [hieq])
+          · exact (hps.right.right ⟨i, hi'⟩ ⟨ps.length - 1, by omega⟩
+              (Fin.mk_lt_mk.mpr hilt)).le
+        have hge_first : qs[0]'hqs_pos ≤ qs[j - ps.length]'(by omega) := by
+          rcases Nat.eq_zero_or_pos (j - ps.length) with h0 | hpos
+          · exact le_of_eq (by simp [h0])
+          · exact (hqs.right.right ⟨0, hqs_pos⟩ ⟨j - ps.length, by omega⟩
+              (Fin.mk_lt_mk.mpr hpos)).le
+        exact (hle_last.trans_lt hlt).trans_le hge_first
+      · rw [List.getElem_append_right (Nat.not_lt.mp hi'),
+          List.getElem_append_right (Nat.not_lt.mp hj')]
+        exact hqs.right.right ⟨i - ps.length, by omega⟩ ⟨j - ps.length, by omega⟩
+          (Fin.mk_lt_mk.mpr (by omega))
+
+private theorem isStrictPrimeChain_take {R : Type u} [CommRing R] {ps : List (Ideal R)}
+    (hps : IsStrictPrimeChain R ps) {k : ℕ} (hk : 0 < k) :
+    IsStrictPrimeChain R (ps.take k) := by
+  have hpos : 0 < ps.length := List.length_pos_of_ne_nil hps.left
+  refine ⟨List.ne_nil_of_length_pos (List.length_take ▸ Nat.lt_min.mpr ⟨hk, hpos⟩),
+    fun X hX => hps.right.left X (List.mem_of_mem_take hX), fun ⟨i, hi⟩ ⟨j, hj⟩ hij => ?_⟩
+  simp only [List.length_take, lt_min_iff] at hi hj
+  simp only [List.getElem_take]
+  exact hps.right.right ⟨i, hi.2⟩ ⟨j, hj.2⟩ (Fin.mk_lt_mk.mpr hij)
+
+private theorem isStrictPrimeChain_drop {R : Type u} [CommRing R] {ps : List (Ideal R)}
+    (hps : IsStrictPrimeChain R ps) {k : ℕ} (hk : k < ps.length) :
+    IsStrictPrimeChain R (ps.drop k) := by
+  refine ⟨List.ne_nil_of_length_pos (List.length_drop ▸ Nat.sub_pos_of_lt hk),
+    fun X hX => hps.right.left X (List.mem_of_mem_drop hX), fun ⟨i, hi⟩ ⟨j, hj⟩ hij => ?_⟩
+  simp only [List.length_drop] at hi hj
+  simp only [List.getElem_drop]
+  exact hps.right.right ⟨k + i, by omega⟩ ⟨k + j, by omega⟩
+    (Fin.mk_lt_mk.mpr (Nat.add_lt_add_left hij k))
+
+private theorem isStrictPrimeChain_map {R : Type u} {S : Type v} [CommRing R] [CommRing S]
+    (f : Ideal R → Ideal S) {ps : List (Ideal R)} (hps : IsStrictPrimeChain R ps)
+    (hprime : ∀ P ∈ ps, (f P).IsPrime)
+    (hmono : ∀ P ∈ ps, ∀ Q ∈ ps, P < Q → f P < f Q) :
+    IsStrictPrimeChain S (ps.map f) := by
+  refine ⟨by simpa using hps.left, fun Q hQ => ?_, fun ⟨i, hi⟩ ⟨j, hj⟩ hij => ?_⟩
+  · obtain ⟨P, hP, rfl⟩ := List.mem_map.mp hQ
+    exact hprime P hP
+  · simp only [List.length_map] at hi hj
+    simp only [List.getElem_map]
+    exact hmono _ (List.getElem_mem hi) _ (List.getElem_mem hj)
+      (hps.right.right ⟨i, hi⟩ ⟨j, hj⟩ (Fin.mk_lt_mk.mpr hij))
 
 private theorem isStrictPrimeChain_map_ringEquiv {R S : Type u} [CommRing R] [CommRing S]
     (e : R ≃+* S) {ps : List (Ideal R)} (hps : IsStrictPrimeChain R ps) :
-    IsStrictPrimeChain S (ps.map (Ideal.map e.toRingHom)) := by
-  refine ⟨by simpa using hps.left, fun Q hQ => ?_, fun i j hij => ?_⟩
-  · rw [List.mem_map] at hQ
-    obtain ⟨P, hP, rfl⟩ := hQ
-    have : P.IsPrime := hps.right.left P hP
-    exact Ideal.map_isPrime_of_equiv e
-  · simp only [List.getElem_map]
-    have hlt := hps.right.right ⟨i.val, by simpa using i.isLt⟩ ⟨j.val, by simpa using j.isLt⟩
-      (Fin.mk_lt_mk.mpr hij)
-    refine lt_of_le_of_ne (Ideal.map_mono hlt.le) fun heq => hlt.ne ?_
-    have h1 := congrArg (Ideal.map e.symm.toRingHom) heq
-    simp only [Ideal.map_map, RingEquiv.symm_toRingHom_comp_toRingHom, Ideal.map_id] at h1
-    exact h1
+    IsStrictPrimeChain S (ps.map (Ideal.map e.toRingHom)) :=
+  isStrictPrimeChain_map (Ideal.map e.toRingHom) hps
+    (fun P hP =>
+      have : P.IsPrime := hps.right.left P hP
+      Ideal.map_isPrime_of_equiv e)
+    (fun _ _ _ _ hlt => lt_of_le_of_ne (Ideal.map_mono hlt.le) fun heq => hlt.ne <| by
+      simpa [Ideal.map_map] using congrArg (Ideal.map e.symm.toRingHom) heq)
 
 private theorem isStrictPrimeChain_comap_integral {R S : Type u} [CommRing R] [CommRing S]
     [Algebra R S] [Algebra.IsIntegral R S] {qs : List (Ideal S)} (hqs : IsStrictPrimeChain S qs) :
-    IsStrictPrimeChain R (qs.map (Ideal.comap (algebraMap R S))) := by
-  refine ⟨by simpa using hqs.left, fun P hP => ?_, fun i j hij => ?_⟩
-  · rw [List.mem_map] at hP
-    obtain ⟨Q, hQ, rfl⟩ := hP
-    have : Q.IsPrime := hqs.right.left Q hQ
-    exact Ideal.IsPrime.comap (algebraMap R S)
-  · simp only [List.getElem_map]
-    have hlt := hqs.right.right ⟨i.val, by simpa using i.isLt⟩ ⟨j.val, by simpa using j.isLt⟩
-      (Fin.mk_lt_mk.mpr hij)
-    have : (qs[i.val]'(by simpa using i.isLt)).IsPrime := hqs.right.left _ (List.getElem_mem _)
-    exact Ideal.IsIntegral.under_lt_under (R := R) hlt
-
-private theorem isStrictPrimeChain_cons_bot {R : Type u} [CommRing R] [IsDomain R]
-    {ps : List (Ideal R)} (hps : IsStrictPrimeChain R ps)
-    (hpos : ∀ P ∈ ps, (⊥ : Ideal R) < P) :
-    IsStrictPrimeChain R (⊥ :: ps) := by
-  refine ⟨by simp, fun P hP => ?_, fun i j hij => ?_⟩
-  · rcases List.mem_cons.mp hP with rfl | hP'
-    · exact Ideal.isPrime_bot
-    · exact hps.right.left P hP'
-  · have hi_lt := i.isLt; have hj_lt := j.isLt; have hij' : i.val < j.val := hij
-    simp only [List.length_cons] at hi_lt hj_lt
-    rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-    · obtain ⟨j', hj'⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j.val ≠ 0)
-      simp only [hi0, hj', List.getElem_cons_zero, List.getElem_cons_succ]
-      exact hpos _ (List.getElem_mem _)
-    · obtain ⟨i', hi'⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hipos)
-      obtain ⟨j', hj'⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j.val ≠ 0)
-      simp only [hi', hj', List.getElem_cons_succ]
-      exact hps.right.right ⟨i', by omega⟩ ⟨j', by omega⟩ (Fin.mk_lt_mk.mpr (by omega))
-
-private theorem isStrictPrimeChain_tail {R : Type u} [CommRing R] {P : Ideal R}
-    {ps : List (Ideal R)} (hps : IsStrictPrimeChain R (P :: ps)) (hne : ps ≠ []) :
-    IsStrictPrimeChain R ps := by
-  refine ⟨hne, fun Q hQ => hps.right.left Q (List.mem_cons_of_mem P hQ), fun i j hij => ?_⟩
-  have hij' : i.val < j.val := hij
-  have hlt := hps.right.right ⟨i.val + 1, by simp⟩ ⟨j.val + 1, by simp⟩
-    (Fin.mk_lt_mk.mpr (by omega))
-  simpa using hlt
+    IsStrictPrimeChain R (qs.map (Ideal.comap (algebraMap R S))) :=
+  isStrictPrimeChain_map (Ideal.comap (algebraMap R S)) hqs
+    (fun Q hQ =>
+      have : Q.IsPrime := hqs.right.left Q hQ
+      Ideal.IsPrime.comap (algebraMap R S))
+    (fun Q₁ hQ₁ _ _ hlt =>
+      have : Q₁.IsPrime := hqs.right.left Q₁ hQ₁
+      Ideal.IsIntegral.under_lt_under (R := R) hlt)
 
 private theorem isStrictPrimeChain_mvPolynomial_length_le {K : Type u} [Field K] :
     ∀ (n : ℕ) (ps : List (Ideal (MvPolynomial (Fin n) K))),
@@ -579,41 +553,28 @@ private theorem isStrictPrimeChain_mvPolynomial_length_le {K : Type u} [Field K]
           noether_normalization_mvPolynomial (K := K) (m + 1) P₁ hP₁_ne_top
         have hr_lt : r < m + 1 := lt_of_le_of_ne hr_le fun h => hP₁_ne_bot (hreq.mp h)
         have htail_chain : IsStrictPrimeChain (MvPolynomial (Fin (m + 1)) K) (P₁ :: tail) :=
-          isStrictPrimeChain_tail hps (by simp)
+          isStrictPrimeChain_drop hps (k := 1) (by simp)
         let mk := Ideal.Quotient.mk P₁
+        have hP₁_le : ∀ P ∈ P₁ :: tail, P₁ ≤ P := fun P hP => by
+          obtain ⟨k, hk_lt, rfl⟩ := List.mem_iff_getElem.mp hP
+          rcases Nat.eq_zero_or_pos k with rfl | hkpos
+          · exact le_rfl
+          · exact (htail_chain.right.right ⟨0, by simp⟩ ⟨k, hk_lt⟩ (Fin.mk_lt_mk.mpr hkpos)).le
         have hq_chain : IsStrictPrimeChain (MvPolynomial (Fin (m + 1)) K ⧸ P₁)
-            ((P₁ :: tail).map (Ideal.map mk)) := by
-          refine ⟨by simp, fun Q hQ => ?_, fun i j hij => ?_⟩
-          · rw [List.mem_map] at hQ
-            obtain ⟨P, hP, rfl⟩ := hQ
-            have hP_prime : P.IsPrime := htail_chain.right.left P hP
-            have hle : RingHom.ker mk ≤ P := by
-              rw [Ideal.mk_ker]
-              obtain ⟨k, hk_lt, hk_eq⟩ := List.mem_iff_getElem.mp hP
-              rcases Nat.eq_zero_or_pos k with hk0 | hkpos
-              · simp only [hk0, List.getElem_cons_zero] at hk_eq; rw [← hk_eq]
-              · have hlt := htail_chain.right.right ⟨0, by simp⟩ ⟨k, hk_lt⟩
-                  (Fin.mk_lt_mk.mpr hkpos)
-                simpa [hk_eq] using hlt.le
-            have hle' : Ideal.comap mk ⊥ ≤ P := by
-              rwa [← RingHom.ker_eq_comap_bot]
-            exact Ideal.map_isPrime_of_surjective Ideal.Quotient.mk_surjective hle'
-          · simp only [List.getElem_map]
-            have hlt := htail_chain.right.right ⟨i.val, by simpa using i.isLt⟩
-              ⟨j.val, by simpa using j.isLt⟩ (Fin.mk_lt_mk.mpr hij)
-            have hle_i : P₁ ≤ (P₁ :: tail)[i.val]'(by simpa using i.isLt) := by
-              rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-              · simp [hi0]
-              · exact (htail_chain.right.right ⟨0, by simp⟩ ⟨i.val, by simpa using i.isLt⟩
-                  (Fin.mk_lt_mk.mpr hipos)).le
-            have hle_j : P₁ ≤ (P₁ :: tail)[j.val]'(by simpa using j.isLt) := hle_i.trans hlt.le
-            refine lt_of_le_of_ne (Ideal.map_mono hlt.le) fun heq => hlt.ne ?_
-            have hcom := congrArg (Ideal.comap mk) heq
-            rw [Ideal.comap_map_of_surjective mk Ideal.Quotient.mk_surjective,
-              Ideal.comap_map_of_surjective mk Ideal.Quotient.mk_surjective,
-              ← RingHom.ker_eq_comap_bot, Ideal.mk_ker,
-              sup_eq_left.mpr hle_i, sup_eq_left.mpr hle_j] at hcom
-            exact hcom
+            ((P₁ :: tail).map (Ideal.map mk)) :=
+          isStrictPrimeChain_map (Ideal.map mk) htail_chain
+            (fun P hP => by
+              have : P.IsPrime := htail_chain.right.left P hP
+              have hle' : Ideal.comap mk ⊥ ≤ P := by
+                rw [← RingHom.ker_eq_comap_bot, Ideal.mk_ker]
+                exact hP₁_le P hP
+              exact Ideal.map_isPrime_of_surjective Ideal.Quotient.mk_surjective hle')
+            (fun P hP Q hQ hlt => lt_of_le_of_ne (Ideal.map_mono hlt.le) fun heq => hlt.ne <| by
+              have hcom := congrArg (Ideal.comap mk) heq
+              rwa [Ideal.comap_map_of_surjective mk Ideal.Quotient.mk_surjective,
+                Ideal.comap_map_of_surjective mk Ideal.Quotient.mk_surjective,
+                ← RingHom.ker_eq_comap_bot, Ideal.mk_ker,
+                sup_eq_left.mpr (hP₁_le P hP), sup_eq_left.mpr (hP₁_le Q hQ)] at hcom)
         have hcom_range := isStrictPrimeChain_comap_integral (R := φ.range) hq_chain
         let eR : MvPolynomial (Fin r) K ≃ₐ[K] φ.range := AlgEquiv.ofInjective φ hφ_inj
         have hcom_r := isStrictPrimeChain_map_ringEquiv eR.symm.toRingEquiv hcom_range
@@ -621,96 +582,39 @@ private theorem isStrictPrimeChain_mvPolynomial_length_le {K : Type u} [Field K]
         simp only [List.length_map, List.length_cons] at hle_r ⊢
         omega
 
-private theorem monomial_eq_X_mul_sub {R : Type u} [CommRing R] {σ : Type*}
-    (α : σ →₀ ℕ) (a : R) (i : σ) (hα : 0 < α i) :
-    MvPolynomial.monomial α a =
-      MvPolynomial.X i * MvPolynomial.monomial (α - Finsupp.single i 1) a := by
-  let instDec := Classical.decEq σ
-  change MvPolynomial.monomial α a =
-    MvPolynomial.monomial (Finsupp.single i 1) 1 *
-      MvPolynomial.monomial (α - Finsupp.single i 1) a
-  rw [MvPolynomial.monomial_mul_monomial, one_mul]
-  refine congrArg (fun β => MvPolynomial.monomial β a) (Finsupp.ext fun j => ?_)
-  simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
-  split_ifs with h
-  · subst h; omega
-  · simp
-
 private theorem coordinate_chain_isStrictPrimeChain {K : Type u} [Field K] (n : ℕ) :
     IsStrictPrimeChain (MvPolynomial (Fin n) K)
       (List.ofFn fun k : Fin (n + 1) =>
         Ideal.span {MvPolynomial.X i | (i : Fin n) (_ : i.val < k.val)}) := by
+  let S (k : Fin (n + 1)) : Set (Fin n) := {i : Fin n | i.val < k.val}
   let P (k : Fin (n + 1)) : Ideal (MvPolynomial (Fin n) K) :=
-    Ideal.span {MvPolynomial.X i | (i : Fin n) (_ : i.val < k.val)}
-  let π (k : Fin (n + 1)) : MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin n) K :=
-    MvPolynomial.aeval fun i : Fin n => if i.val < k.val then 0 else MvPolynomial.X i
-  have hP_eq_ker : ∀ k : Fin (n + 1), P k = RingHom.ker (π k).toRingHom := fun k => by
-    apply le_antisymm
-    · rw [Ideal.span_le]
-      rintro f ⟨i, hi, rfl⟩
-      change π k (MvPolynomial.X i) = 0
-      simp [π, hi]
-    · intro f hf
-      have hf0 : π k f = 0 := hf
-      suffices hsub : f - π k f ∈ P k by
-        simpa [hf0] using hsub
-      clear hf hf0
-      induction f using MvPolynomial.induction_on' with
-      | monomial α a =>
-        by_cases hex : ∃ i : Fin n, i.val < k.val ∧ 0 < α i
-        · obtain ⟨i, hi, hαi⟩ := hex
-          have hπ0 : π k (MvPolynomial.monomial α a) = 0 := by
-            rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-              map_prod]
-            have hfac0 : π k (MvPolynomial.X i ^ α i) = 0 := by
-              rw [map_pow]
-              simp only [π, MvPolynomial.aeval_X, hi, ↓reduceIte]
-              exact zero_pow (Nat.ne_of_gt hαi)
-            rw [Finset.prod_eq_zero (Finset.mem_univ i) hfac0, mul_zero]
-          rw [hπ0, sub_zero, monomial_eq_X_mul_sub α a i hαi]
-          exact Ideal.mul_mem_right _ _ (Ideal.subset_span ⟨i, hi, rfl⟩)
-        · push Not at hex
-          have hπ_id : π k (MvPolynomial.monomial α a) = MvPolynomial.monomial α a := by
-            rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-              map_prod]
-            have hC : π k (MvPolynomial.C a) = MvPolynomial.C a := by simp [π]
-            rw [hC]
-            congr 1
-            refine Finset.prod_congr rfl fun i _ => ?_
-            rw [map_pow]
-            by_cases hi : i.val < k.val
-            · have h0 : α i = 0 := Nat.eq_zero_of_le_zero (hex i hi)
-              simp [h0]
-            · simp [π, hi]
-          rw [hπ_id, sub_self]
-          exact (P k).zero_mem
-      | add p q hp hq =>
-        rw [map_add, show p + q - (π k p + π k q) = (p - π k p) + (q - π k q) by ring]
-        exact (P k).add_mem hp hq
+    Ideal.span (MvPolynomial.X '' S k)
+  have hP_eq : ∀ k : Fin (n + 1),
+      Ideal.span {MvPolynomial.X i | (i : Fin n) (_ : i.val < k.val)} = P k := fun k => by
+    congr 1
+    ext p
+    simp [S]
   refine ⟨by simp, fun Q hQ => ?_, fun i j hij => ?_⟩
-  · rw [List.mem_ofFn] at hQ
-    obtain ⟨k, rfl⟩ := hQ
-    change (P k).IsPrime
-    rw [hP_eq_ker k]
-    exact RingHom.ker_isPrime (π k).toRingHom
-  · simp only [List.getElem_ofFn]
+  · obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hQ
+    rw [hP_eq k]
+    exact MvPolynomial.span_X_image_isPrime (S k)
+  · simp only [List.getElem_ofFn, hP_eq]
     have hij' : i.val < j.val := hij
-    change P ⟨i.val, by simpa using i.isLt⟩ < P ⟨j.val, by simpa using j.isLt⟩
-    have hle : P ⟨i.val, by simpa using i.isLt⟩ ≤ P ⟨j.val, by simpa using j.isLt⟩ := by
-      refine Ideal.span_mono ?_
-      rintro f ⟨idx, hidx, rfl⟩
-      exact ⟨idx, lt_trans hidx hij', rfl⟩
+    have hle : P ⟨i.val, by simpa using i.isLt⟩ ≤ P ⟨j.val, by simpa using j.isLt⟩ :=
+      Ideal.span_mono (Set.image_mono fun _ hidx => lt_trans hidx hij')
     refine lt_of_le_of_ne hle fun heq => ?_
     have hi_lt_n : i.val < n := by
       have hj_le : j.val < n + 1 := by simpa using j.isLt
       omega
     let idx : Fin n := ⟨i.val, hi_lt_n⟩
-    have hmem_j : MvPolynomial.X idx ∈ P ⟨j.val, by simpa using j.isLt⟩ :=
-      Ideal.subset_span ⟨idx, hij', rfl⟩
-    rw [← heq, hP_eq_ker] at hmem_j
-    change π ⟨i.val, by simpa using i.isLt⟩ (MvPolynomial.X idx) = 0 at hmem_j
-    simp only [π, MvPolynomial.aeval_X, idx, lt_irrefl, ↓reduceIte] at hmem_j
-    exact MvPolynomial.X_ne_zero idx hmem_j
+    have hmem_i : MvPolynomial.X idx ∈ P ⟨i.val, by simpa using i.isLt⟩ :=
+      heq ▸ Ideal.subset_span ⟨idx, hij', rfl⟩
+    dsimp only [P] at hmem_i
+    rw [MvPolynomial.span_X_image_eq_ker_aeval_ite_mem (S ⟨i.val, by simpa using i.isLt⟩)] at hmem_i
+    change MvPolynomial.aeval (R := K) _ (MvPolynomial.X idx) = 0 at hmem_i
+    simp only [MvPolynomial.aeval_X, Set.mem_compl_iff, Set.mem_ofPred_eq, S, idx, lt_irrefl,
+      not_false_eq_true, ↓reduceIte] at hmem_i
+    exact MvPolynomial.X_ne_zero idx hmem_i
 
 private theorem lift_going_down_chain_aux {R S : Type u} [CommRing R] [IsDomain R]
     [IsIntegrallyClosed R] [CommRing S] [IsDomain S] [Algebra R S] [Algebra.IsIntegral R S]
@@ -724,42 +628,27 @@ private theorem lift_going_down_chain_aux {R S : Type u} [CommRing R] [IsDomain 
           qs[qs.length - 1]'(by
             have := List.length_pos_of_ne_nil hps.left; omega) = Q
   | 0, ps, hlen, hps, _, _, _ => absurd (List.eq_nil_of_length_eq_zero hlen) hps.left
-  | 1, ps, hlen, _, Q, hQ, _ => by
-    refine ⟨[Q], by simp [hlen], ⟨by simp, fun X hX => ?_, fun i j hij => ?_⟩, by simp⟩
-    · simp only [List.mem_singleton] at hX; rw [hX]; exact hQ
-    · have hi := i.isLt; simp only [List.length_singleton] at hi
-      have hj := j.isLt; simp only [List.length_singleton] at hj
-      have hij' : i.val < j.val := hij
-      omega
+  | 1, ps, hlen, _, Q, hQ, _ =>
+    ⟨[Q], by simp [hlen], isStrictPrimeChain_singleton hQ, by simp⟩
   | k' + 2, ps, hlen, hps, Q, hQ, hQ_over => by
     let init : List (Ideal R) := ps.dropLast
     have hinit_len : init.length = k' + 1 := by simp [init, hlen]
-    have hinit_ne : init ≠ [] := List.ne_nil_of_length_pos (by omega)
-    have hinit_get : ∀ (t : ℕ) (ht : t < init.length),
-        init[t] = ps[t]'(by omega) := fun t ht => List.getElem_dropLast ht
     have hinit_chain : IsStrictPrimeChain R init := by
-      refine ⟨hinit_ne, fun X hX => ?_, fun i j hij => ?_⟩
-      · obtain ⟨t, ht, rfl⟩ := List.mem_iff_getElem.mp hX
-        rw [hinit_get t ht]
-        exact hps.right.left _ (List.getElem_mem _)
-      · rw [hinit_get i.val i.isLt, hinit_get j.val j.isLt]
-        have hi := i.isLt; have hj := j.isLt; have hij' : i.val < j.val := hij
-        exact hps.right.right ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-          (Fin.mk_lt_mk.mpr hij')
+      dsimp only [init]
+      rw [List.dropLast_eq_take]
+      exact isStrictPrimeChain_take hps (by omega)
     let P' : Ideal R := init[init.length - 1]'(by omega)
     let P : Ideal R := ps[ps.length - 1]'(by omega)
     have hP'_eq : P' = ps[k']'(by omega) := by
       simp only [P', hinit_len, Nat.add_sub_cancel]
-      exact hinit_get k' (by omega)
+      exact List.getElem_dropLast (by simp only [List.length_dropLast, hlen]; omega)
     have hP_eq : P = ps[k' + 1]'(by omega) := by simp [P, hlen]
-    have hP'_prime : P'.IsPrime := hinit_chain.right.left P' (List.getElem_mem _)
-    have hP_prime : P.IsPrime := hps.right.left P (List.getElem_mem _)
     have hP_lt : P' < P := by
       rw [hP'_eq, hP_eq]
       exact hps.right.right ⟨k', by omega⟩ ⟨k' + 1, by omega⟩
         (Fin.mk_lt_mk.mpr (Nat.lt_succ_self k'))
-    have : P'.IsPrime := hP'_prime
-    have : P.IsPrime := hP_prime
+    have : P'.IsPrime := hinit_chain.right.left P' (List.getElem_mem _)
+    have : P.IsPrime := hps.right.left P (List.getElem_mem _)
     have : Q.IsPrime := hQ
     have : FaithfulSMul R S := (faithfulSMul_iff_algebraMap_injective R S).mpr hInj
     have : Q.LiesOver P := ⟨hQ_over.symm⟩
@@ -768,33 +657,9 @@ private theorem lift_going_down_chain_aux {R S : Type u} [CommRing R] [IsDomain 
     obtain ⟨qs_init, hqs_len, hqs_chain, hqs_last⟩ :=
       lift_going_down_chain_aux hInj (k' + 1) init hinit_len hinit_chain Q' hQ'_prime
         hQ'_over.over.symm
-    refine ⟨qs_init ++ [Q], by simp [hqs_len, hinit_len, hlen], ?_, by simp⟩
-    refine ⟨by simp, fun X hX => ?_, fun i j hij => ?_⟩
-    · rw [List.mem_append] at hX
-      rcases hX with hX' | hX'
-      · exact hqs_chain.right.left X hX'
-      · simp only [List.mem_singleton] at hX'; rw [hX']; exact hQ
-    · have hi_lt := i.isLt; have hj_lt := j.isLt; have hij' : i.val < j.val := hij
-      by_cases hj : j.val < qs_init.length
-      · have hi : i.val < qs_init.length := lt_trans hij' hj
-        rw [List.getElem_append_left hi, List.getElem_append_left hj]
-        exact hqs_chain.right.right ⟨i.val, hi⟩ ⟨j.val, hj⟩ (Fin.mk_lt_mk.mpr hij')
-      · have hj_eq : j.val = qs_init.length := by
-          simp only [List.length_append, List.length_singleton] at hj_lt; omega
-        have hi : i.val < qs_init.length := by omega
-        rw [List.getElem_append_left hi]
-        have hget_j : (qs_init ++ [Q])[j.val]'(j.isLt) = Q := by simp [hj_eq]
-        rw [hget_j]
-        rcases eq_or_lt_of_le (Nat.le_sub_one_of_lt hi) with hieq | hilt
-        · have : qs_init[i.val] = Q' := by
-            have hlen_pos : 0 < qs_init.length := by omega
-            simpa [hieq] using hqs_last
-          rw [this]
-          exact hQ'_lt
-        · have hlt' := hqs_chain.right.right ⟨i.val, hi⟩
-            ⟨qs_init.length - 1, by omega⟩ (Fin.mk_lt_mk.mpr hilt)
-          rw [hqs_last] at hlt'
-          exact hlt'.trans hQ'_lt
+    refine ⟨qs_init ++ [Q], by simp [hqs_len, hinit_len, hlen],
+      isStrictPrimeChain_append hqs_chain (isStrictPrimeChain_singleton hQ) ?_, by simp⟩
+    simpa [hqs_last] using hQ'_lt
 
 private theorem lift_going_down_chain {R S : Type u} [CommRing R] [IsDomain R]
     [IsIntegrallyClosed R] [CommRing S] [IsDomain S] [Algebra R S] [Algebra.IsIntegral R S]
@@ -817,44 +682,35 @@ private theorem lift_going_up_chain {R S : Type u} [CommRing R] [CommRing S]
         IsStrictPrimeChain S qs ∧
           qs[0]'(by have := List.length_pos_of_ne_nil hps.left; omega) = Q
   | [], hps, _, _, _ => absurd rfl hps.left
-  | [P], _, Q, hQ, _ =>
-    ⟨[Q], rfl, ⟨by simp, fun X hX => by simp only [List.mem_singleton] at hX; rw [hX]; exact hQ,
-      fun i j hij => by
-        have hi := i.isLt; simp only [List.length_singleton] at hi
-        have hj := j.isLt; simp only [List.length_singleton] at hj
-        have hij' : i.val < j.val := hij
-        omega⟩, rfl⟩
+  | [_], _, Q, hQ, _ => ⟨[Q], rfl, isStrictPrimeChain_singleton hQ, rfl⟩
   | P :: P' :: rest, hps, Q, hQ, hQ_over => by
-    have hP : P.IsPrime := hps.right.left P (by simp)
     have hP' : P'.IsPrime := hps.right.left P' (by simp)
     have hlt : P < P' := by
       have h := hps.right.right ⟨0, by simp⟩ ⟨1, by simp⟩ (Fin.mk_lt_mk.mpr Nat.zero_lt_one)
       simpa using h
     obtain ⟨Q', hQ'_prime, _, hQ'_over, hQ_lt⟩ :=
       lift_prime_step_going_up (R := R) (S := S) hP' hQ hlt.le (by simpa using hQ_over)
-    have htail_chain := isStrictPrimeChain_tail hps (by simp)
+    have htail_chain := isStrictPrimeChain_drop hps (k := 1) (by simp)
     obtain ⟨qs_tail, hlen_tail, hqs_chain, hqs_head⟩ :=
       lift_going_up_chain (P' :: rest) htail_chain Q' hQ'_prime (by simpa using hQ'_over)
-    refine ⟨Q :: qs_tail, by simp [hlen_tail], ?_, rfl⟩
-    refine ⟨by simp, fun X hX => ?_, fun i j hij => ?_⟩
-    · rcases List.mem_cons.mp hX with rfl | hX'
-      · exact hQ
-      · exact hqs_chain.right.left X hX'
-    · have hi_lt := i.isLt; have hj_lt := j.isLt; have hij' : i.val < j.val := hij
-      simp only [List.length_cons] at hi_lt hj_lt
-      rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-      · obtain ⟨j', hj'⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j.val ≠ 0)
-        simp only [hi0, hj', List.getElem_cons_zero, List.getElem_cons_succ]
-        rcases Nat.eq_zero_or_pos j' with hj'0 | hj'pos
-        · simpa [hj'0, hqs_head] using hQ_lt hlt
-        · have hlt' := hqs_chain.right.right ⟨0, by rw [hlen_tail]; simp⟩ ⟨j', by omega⟩
-            (Fin.mk_lt_mk.mpr hj'pos)
-          rw [hqs_head] at hlt'
-          exact (hQ_lt hlt).trans hlt'
-      · obtain ⟨i', hi'⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hipos)
-        obtain ⟨j', hj'⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j.val ≠ 0)
-        simp only [hi', hj', List.getElem_cons_succ]
-        exact hqs_chain.right.right ⟨i', by omega⟩ ⟨j', by omega⟩ (Fin.mk_lt_mk.mpr (by omega))
+    exact ⟨Q :: qs_tail, by simp [hlen_tail],
+      isStrictPrimeChain_cons hQ hqs_chain (hqs_head.symm ▸ hQ_lt hlt), rfl⟩
+
+private theorem isStrictPrimeChain_going_up {R S : Type u} [CommRing R] [CommRing S]
+    [Algebra R S] [Algebra.IsIntegral R S] (hInj : Function.Injective (algebraMap R S))
+    (ps : List (Ideal R)) (hchain : IsStrictPrimeChain R ps) :
+    ∃ (qs : List (Ideal S)), qs.length = ps.length ∧ IsStrictPrimeChain S qs := by
+  have : (ps[0]'(List.length_pos_of_ne_nil hchain.left)).IsPrime :=
+    hchain.right.left _ (List.getElem_mem _)
+  have hker : Ideal.under R (⊥ : Ideal S) ≤ ps[0]'(List.length_pos_of_ne_nil hchain.left) := by
+    rw [Ideal.under_def, ← RingHom.ker_eq_comap_bot,
+      (RingHom.injective_iff_ker_eq_bot _).mp hInj]
+    exact bot_le
+  obtain ⟨Q₀, _, hQ₀_prime, hQ₀_over⟩ :=
+    Ideal.exists_ideal_over_prime_of_isIntegral
+      (ps[0]'(List.length_pos_of_ne_nil hchain.left)) ⊥ hker
+  obtain ⟨qs, hlen, hqs_chain, _⟩ := lift_going_up_chain ps hchain Q₀ hQ₀_prime hQ₀_over
+  exact ⟨qs, hlen, hqs_chain⟩
 
 private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
     ∀ (n : ℕ) (P : Ideal (MvPolynomial (Fin n) K)), P.IsPrime →
@@ -865,13 +721,7 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
       have : (⊥ : Ideal (MvPolynomial (Fin 0) K)).IsMaximal :=
         (mvPolynomial_isMaximal_bot_iff 0).mpr rfl
       exact (Ideal.IsMaximal.eq_of_le inferInstance hP.ne_top bot_le).symm
-    refine ⟨[⊥], ⟨by simp, fun X hX => by
-        simp only [List.mem_singleton] at hX; rw [hX]; exact Ideal.isPrime_bot,
-      fun i j hij => by
-        have hi := i.isLt; simp only [List.length_singleton] at hi
-        have hj := j.isLt; simp only [List.length_singleton] at hj
-        have hij' : i.val < j.val := hij
-        omega⟩, rfl, by simp [hbot]⟩
+    exact ⟨[⊥], isStrictPrimeChain_singleton Ideal.isPrime_bot, rfl, by simp [hbot]⟩
   | m + 1, P, hP => by
     by_cases hbot : P = ⊥
     · subst hbot
@@ -883,7 +733,6 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
     · obtain ⟨g, hgP, hg_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hbot
       have : UniqueFactorizationMonoid (MvPolynomial (Fin (m + 1)) K) :=
         MvPolynomial.uniqueFactorizationMonoid (Fin (m + 1))
-      have hg_not_unit : ¬ IsUnit g := fun hu => hP.ne_top (Ideal.eq_top_of_isUnit_mem P hgP hu)
       obtain ⟨factors, hfac_prime, hfac_assoc⟩ :=
         UniqueFactorizationMonoid.exists_prime_factors g hg_ne
       obtain ⟨u, hu⟩ := hfac_assoc
@@ -892,19 +741,7 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
           rw [← hu, mul_assoc, Units.mul_inv, mul_one]
         rw [this]
         exact P.mul_mem_right _ hgP
-      have hmem_prime : ∃ f ∈ factors, f ∈ P := by
-        clear hu hgP hg_ne hg_not_unit g u
-        induction factors using Multiset.induction_on with
-        | empty =>
-          simp only [Multiset.prod_zero] at hprod_mem
-          exact absurd (Ideal.eq_top_of_isUnit_mem P hprod_mem isUnit_one) hP.ne_top
-        | cons a s ih =>
-          rw [Multiset.prod_cons] at hprod_mem
-          rcases hP.mem_or_mem hprod_mem with ha | hs
-          · exact ⟨a, Multiset.mem_cons_self a s, ha⟩
-          · obtain ⟨f, hf, hfP⟩ := ih (fun x hx => hfac_prime x (Multiset.mem_cons_of_mem hx)) hs
-            exact ⟨f, Multiset.mem_cons_of_mem hf, hfP⟩
-      obtain ⟨f, hf_fac, hfP⟩ := hmem_prime
+      obtain ⟨f, hf_fac, hfP⟩ := (hP.multiset_prod_mem_iff_exists_mem factors).mp hprod_mem
       have hf_prime : Prime f := hfac_prime f hf_fac
       set σ := NoetherNormalization.varChange f
       let f' : MvPolynomial (Fin (m + 1)) K := σ f
@@ -914,28 +751,24 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
       let P' : Ideal (MvPolynomial (Fin (m + 1)) K) := P.map σ.toRingHom
       have : P.IsPrime := hP
       have hP'_prime : P'.IsPrime := Ideal.map_isPrime_of_equiv σ.toRingEquiv
-      have hF'_le_P' : F' ≤ P' := by
-        rw [Ideal.span_singleton_le_iff_mem]
-        exact Ideal.mem_map_of_mem σ.toRingHom hfP
+      have hF'_le_P' : F' ≤ P' :=
+        (Ideal.span_singleton_le_iff_mem P').mpr (Ideal.mem_map_of_mem σ.toRingHom hfP)
       let u := NoetherNormalization.varChange_leadingCoeff_isUnit f hf_prime.ne_zero
       let p : Polynomial (MvPolynomial (Fin m) K) :=
         u.unit⁻¹.val • MvPolynomial.finSuccEquiv K m f'
       have hp_monic : p.Monic := Polynomial.monic_of_isUnit_leadingCoeff_inv_smul u
       have hp_deg : 1 ≤ p.natDegree := by
         by_contra hlt
-        have h0 : p.natDegree = 0 := by omega
-        have hp1 : p = 1 := Polynomial.eq_one_of_monic_natDegree_zero hp_monic h0
+        have hp1 : p = 1 := Polynomial.eq_one_of_monic_natDegree_zero hp_monic (by omega)
         have h1_mem : (1 : Polynomial (MvPolynomial (Fin m) K)) ∈
             F'.map (MvPolynomial.finSuccEquiv K m).toRingHom :=
           hp1 ▸ Submodule.smul_of_tower_mem _ u.unit⁻¹.val
             (Ideal.mem_map_of_mem _ (Ideal.subset_span rfl))
-        have h1_F' : (1 : MvPolynomial (Fin (m + 1)) K) ∈ F' := by
-          obtain ⟨a, haF', ha1⟩ := (Ideal.mem_map_iff_of_surjective _
-            (MvPolynomial.finSuccEquiv K m).surjective).mp h1_mem
-          have ha_eq : a = 1 :=
-            (MvPolynomial.finSuccEquiv K m).injective (ha1.trans (map_one _).symm)
-          exact ha_eq ▸ haF'
-        exact hF'_prime.ne_top ((Ideal.eq_top_iff_one F').mpr h1_F')
+        obtain ⟨a, haF', ha1⟩ := (Ideal.mem_map_iff_of_surjective _
+          (MvPolynomial.finSuccEquiv K m).surjective).mp h1_mem
+        have ha_eq : a = 1 :=
+          (MvPolynomial.finSuccEquiv K m).injective (ha1.trans (map_one _).symm)
+        exact hF'_prime.ne_top ((Ideal.eq_top_iff_one F').mpr (ha_eq ▸ haF'))
       let A := MvPolynomial (Fin m) K
       let D := MvPolynomial (Fin (m + 1)) K ⧸ F'
       let ι : A →ₐ[K] D :=
@@ -946,21 +779,18 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
         rw [injective_iff_map_eq_zero]
         intro a ha
         by_contra ha_ne
-        have hmem : MvPolynomial.rename Fin.succ a ∈ F' :=
-          (Ideal.Quotient.eq_zero_iff_mem).mp ha
-        rw [Ideal.mem_span_singleton] at hmem
-        obtain ⟨q, hq⟩ := hmem
+        obtain ⟨q, hq⟩ := Ideal.mem_span_singleton.mp ((Ideal.Quotient.eq_zero_iff_mem).mp ha)
         have hfl_a : MvPolynomial.finSuccEquiv K m (MvPolynomial.rename Fin.succ a) =
             Polynomial.C a := by
           have hcomp : (MvPolynomial.finSuccEquiv K m).toAlgHom.comp
-              (MvPolynomial.rename (R := K) Fin.succ) = Polynomial.CAlgHom := by
-            apply MvPolynomial.algHom_ext
-            intro j
-            simp [MvPolynomial.finSuccEquiv_X_succ]
+              (MvPolynomial.rename (R := K) Fin.succ) = Polynomial.CAlgHom :=
+            MvPolynomial.algHom_ext fun j => by simp [MvPolynomial.finSuccEquiv_X_succ]
           exact AlgHom.congr_fun hcomp a
         have hdvd_poly : p ∣ Polynomial.C a := by
           refine ⟨u.unit.val • MvPolynomial.finSuccEquiv K m q, ?_⟩
           have hq' := congrArg (MvPolynomial.finSuccEquiv K m) hq
+          change MvPolynomial.finSuccEquiv K m (MvPolynomial.rename Fin.succ a) =
+            MvPolynomial.finSuccEquiv K m (f' * q) at hq'
           rw [hfl_a, map_mul] at hq'
           dsimp only [p]
           rw [smul_mul_smul_comm, Units.inv_mul, one_smul]
@@ -987,22 +817,14 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
       obtain ⟨idx, hidx_lt, hidx_eq⟩ := List.mem_iff_getElem.mp hP₀_mem
       let loA : List (Ideal A) := qsA.take (idx + 1)
       let hiA : List (Ideal A) := qsA.drop idx
-      have hloA_len : loA.length = idx + 1 := by simp [loA]; omega
+      have hloA_len : loA.length = idx + 1 := by
+        simp only [loA, List.length_take]
+        omega
       have hhiA_len : hiA.length = m + 1 - idx := by simp [hiA, hqsA_len]
-      have hloA_chain : IsStrictPrimeChain A loA := by
-        refine ⟨List.ne_nil_of_length_pos (by omega), fun X hX => ?_, fun i j hij => ?_⟩
-        · exact hqsA_chain.right.left X (List.mem_of_mem_take hX)
-        · simp only [loA, List.getElem_take]
-          have hi := i.isLt; have hj := j.isLt; have hij' : i.val < j.val := hij
-          exact hqsA_chain.right.right ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-            (Fin.mk_lt_mk.mpr hij')
-      have hhiA_chain : IsStrictPrimeChain A hiA := by
-        refine ⟨List.ne_nil_of_length_pos (by omega), fun X hX => ?_, fun i j hij => ?_⟩
-        · exact hqsA_chain.right.left X (List.mem_of_mem_drop hX)
-        · simp only [hiA, List.getElem_drop]
-          have hi := i.isLt; have hj := j.isLt; have hij' : i.val < j.val := hij
-          exact hqsA_chain.right.right ⟨idx + i.val, by omega⟩ ⟨idx + j.val, by omega⟩
-            (Fin.mk_lt_mk.mpr (by omega))
+      have hloA_chain : IsStrictPrimeChain A loA :=
+        isStrictPrimeChain_take hqsA_chain (Nat.succ_pos idx)
+      have hhiA_chain : IsStrictPrimeChain A hiA :=
+        isStrictPrimeChain_drop hqsA_chain hidx_lt
       have hloA_last : Pbar.comap (algebraMap A D) = loA[loA.length - 1]'(by omega) := by
         simp only [loA, hloA_len, Nat.add_sub_cancel, List.getElem_take]
         exact hidx_eq.symm
@@ -1018,75 +840,40 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
         simp only [csD, List.length_append, List.length_tail, hloD_len, hhiD_len, hloA_len,
           hhiA_len]
         omega
-      have hPbar_in_csD : Pbar ∈ csD := by
-        refine List.mem_append_left _ ?_
-        rw [← hloD_last]
-        exact List.getElem_mem _
+      have hPbar_in_csD : Pbar ∈ csD :=
+        List.mem_append_left _ (hloD_last ▸ List.getElem_mem _)
       have hcsD_chain : IsStrictPrimeChain D csD := by
-        refine ⟨List.ne_nil_of_length_pos (by omega), fun X hX => ?_, fun i j hij => ?_⟩
-        · rw [List.mem_append] at hX
-          rcases hX with hX' | hX'
-          · exact hloD_chain.right.left X hX'
-          · exact hhiD_chain.right.left X (List.mem_of_mem_tail hX')
-        · have hi_lt := i.isLt; have hj_lt := j.isLt; have hij' : i.val < j.val := hij
-          by_cases hj : j.val < loD.length
-          · have hi : i.val < loD.length := lt_trans hij' hj
-            rw [List.getElem_append_left hi, List.getElem_append_left hj]
-            exact hloD_chain.right.right ⟨i.val, hi⟩ ⟨j.val, hj⟩ (Fin.mk_lt_mk.mpr hij')
-          · by_cases hi : i.val < loD.length
-            · rw [List.getElem_append_left hi, List.getElem_append_right (Nat.not_lt.mp hj),
-                List.getElem_tail]
-              have hj_tail : j.val - loD.length + 1 < hiD.length := by
-                simp only [csD, List.length_append, List.length_tail] at hj_lt; omega
-              have hPbar_lt_j : Pbar < hiD[j.val - loD.length + 1]'hj_tail := by
-                have hlt := hhiD_chain.right.right ⟨0, by omega⟩
-                  ⟨j.val - loD.length + 1, hj_tail⟩ (Fin.mk_lt_mk.mpr (by omega))
-                rwa [hhiD_head] at hlt
-              rcases eq_or_lt_of_le (Nat.le_sub_one_of_lt hi) with hieq | hilt
-              · have hget_i : loD[i.val] = Pbar := by simpa [hieq] using hloD_last
-                rw [hget_i]
-                exact hPbar_lt_j
-              · have hlt := hloD_chain.right.right ⟨i.val, hi⟩ ⟨loD.length - 1, by omega⟩
-                  (Fin.mk_lt_mk.mpr hilt)
-                rw [hloD_last] at hlt
-                exact hlt.trans hPbar_lt_j
-            · rw [List.getElem_append_right (Nat.not_lt.mp hi),
-                List.getElem_append_right (Nat.not_lt.mp hj), List.getElem_tail, List.getElem_tail]
-              have hi_tail : i.val - loD.length + 1 < hiD.length := by
-                simp only [csD, List.length_append, List.length_tail] at hi_lt; omega
-              have hj_tail : j.val - loD.length + 1 < hiD.length := by
-                simp only [csD, List.length_append, List.length_tail] at hj_lt; omega
-              exact hhiD_chain.right.right ⟨i.val - loD.length + 1, hi_tail⟩
-                ⟨j.val - loD.length + 1, hj_tail⟩ (Fin.mk_lt_mk.mpr (by omega))
+        by_cases h1 : 1 < hiD.length
+        · have htail_chain : IsStrictPrimeChain D hiD.tail :=
+            List.drop_one ▸ isStrictPrimeChain_drop hhiD_chain h1
+          refine isStrictPrimeChain_append hloD_chain htail_chain ?_
+          rw [hloD_last]
+          have hlt := hhiD_chain.right.right ⟨0, by omega⟩ ⟨1, h1⟩
+            (Fin.mk_lt_mk.mpr Nat.zero_lt_one)
+          simpa [hhiD_head] using hlt
+        · have htail_nil : hiD.tail = [] :=
+            List.eq_nil_of_length_eq_zero (by simp only [List.length_tail]; omega)
+          simpa [csD, htail_nil] using hloD_chain
       let csUp : List (Ideal (MvPolynomial (Fin (m + 1)) K)) :=
         csD.map (Ideal.comap (Ideal.Quotient.mk F'))
-      have hcsUp_chain : IsStrictPrimeChain (MvPolynomial (Fin (m + 1)) K) csUp := by
-        refine ⟨by simp [csUp, hcsD_chain.left], fun X hX => ?_, fun i j hij => ?_⟩
-        · rw [List.mem_map] at hX
-          obtain ⟨Q, hQ, rfl⟩ := hX
-          have : Q.IsPrime := hcsD_chain.right.left Q hQ
-          exact Ideal.IsPrime.comap (Ideal.Quotient.mk F')
-        · simp only [csUp, List.getElem_map]
-          have hlt := hcsD_chain.right.right ⟨i.val, by simpa [csUp] using i.isLt⟩
-            ⟨j.val, by simpa [csUp] using j.isLt⟩ (Fin.mk_lt_mk.mpr hij)
-          refine lt_of_le_of_ne (Ideal.comap_mono hlt.le) fun heq => hlt.ne ?_
-          have hmap := congrArg (Ideal.map (Ideal.Quotient.mk F')) heq
-          rwa [Ideal.map_comap_of_surjective _ Ideal.Quotient.mk_surjective,
-            Ideal.map_comap_of_surjective _ Ideal.Quotient.mk_surjective] at hmap
-      have hcsUp_pos : ∀ Q ∈ csUp, (⊥ : Ideal (MvPolynomial (Fin (m + 1)) K)) < Q := by
-        intro Q hQ
-        rw [List.mem_map] at hQ
-        obtain ⟨Qbar, _, rfl⟩ := hQ
+      have hcsUp_chain : IsStrictPrimeChain (MvPolynomial (Fin (m + 1)) K) csUp :=
+        isStrictPrimeChain_map (Ideal.comap (Ideal.Quotient.mk F')) hcsD_chain
+          (fun Q hQ =>
+            have : Q.IsPrime := hcsD_chain.right.left Q hQ
+            Ideal.IsPrime.comap (Ideal.Quotient.mk F'))
+          (fun _ _ _ _ hlt => lt_of_le_of_ne (Ideal.comap_mono hlt.le) fun heq => hlt.ne <| by
+            have hmap := congrArg (Ideal.map (Ideal.Quotient.mk F')) heq
+            rwa [Ideal.map_comap_of_surjective _ Ideal.Quotient.mk_surjective,
+              Ideal.map_comap_of_surjective _ Ideal.Quotient.mk_surjective] at hmap)
+      have hbot_lt_csUp : (⊥ : Ideal (MvPolynomial (Fin (m + 1)) K)) <
+          csUp[0]'(List.length_pos_of_ne_nil hcsUp_chain.left) := by
         rw [bot_lt_iff_ne_bot]
         intro h0
-        have hf'_mem : f' ∈ Qbar.comap (Ideal.Quotient.mk F') := by
-          change Ideal.Quotient.mk F' f' ∈ Qbar
-          have : Ideal.Quotient.mk F' f' = 0 :=
-            (Ideal.Quotient.eq_zero_iff_mem).mpr (Ideal.subset_span rfl)
-          rw [this]
-          exact Qbar.zero_mem
-        rw [h0] at hf'_mem
-        exact hf'_prime.ne_zero (Ideal.mem_bot.mp hf'_mem)
+        have hf'_mem : f' ∈ csUp[0]'(List.length_pos_of_ne_nil hcsUp_chain.left) := by
+          simp only [csUp, List.getElem_map, Ideal.mem_comap]
+          rw [(Ideal.Quotient.eq_zero_iff_mem).mpr (Ideal.subset_span rfl)]
+          exact Submodule.zero_mem _
+        exact hf'_prime.ne_zero (Ideal.mem_bot.mp (h0 ▸ hf'_mem))
       have hP'_in_csUp : P' ∈ csUp := by
         have hcom : Pbar.comap (Ideal.Quotient.mk F') = P' := by
           dsimp only [Pbar]
@@ -1094,19 +881,18 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
             ← RingHom.ker_eq_comap_bot, Ideal.mk_ker, sup_eq_left.mpr hF'_le_P']
         rw [← hcom]
         exact List.mem_map_of_mem hPbar_in_csD
-      let full' : List (Ideal (MvPolynomial (Fin (m + 1)) K)) := ⊥ :: csUp
-      have hfull'_chain := isStrictPrimeChain_cons_bot hcsUp_chain hcsUp_pos
-      refine ⟨full'.map (Ideal.map σ.symm.toRingHom),
-        isStrictPrimeChain_map_ringEquiv σ.symm.toRingEquiv hfull'_chain, ?_, ?_⟩
-      · simp [full', csUp, hcsD_len]
-      · have hP_eq : P = P'.map σ.symm.toRingHom := by
-          dsimp only [P']
-          rw [Ideal.map_map]
-          have hcomp : σ.symm.toRingHom.comp σ.toRingHom = RingHom.id _ :=
-            RingEquiv.symm_toRingHom_comp_toRingHom σ.toRingEquiv
-          rw [hcomp, Ideal.map_id]
-        rw [hP_eq]
-        exact List.mem_map_of_mem (List.mem_cons_of_mem ⊥ hP'_in_csUp)
+      have hfull'_chain := isStrictPrimeChain_cons Ideal.isPrime_bot hcsUp_chain hbot_lt_csUp
+      refine ⟨(⊥ :: csUp).map (Ideal.map σ.symm.toRingHom),
+        isStrictPrimeChain_map_ringEquiv σ.symm.toRingEquiv hfull'_chain,
+        by simp [csUp, hcsD_len], ?_⟩
+      have hP_eq : P = P'.map σ.symm.toRingHom := by
+        dsimp only [P']
+        rw [Ideal.map_map]
+        have hcomp : σ.symm.toRingHom.comp σ.toRingHom = RingHom.id _ :=
+          RingEquiv.symm_toRingHom_comp_toRingHom σ.toRingEquiv
+        rw [hcomp, Ideal.map_id]
+      rw [hP_eq]
+      exact List.mem_map_of_mem (List.mem_cons_of_mem ⊥ hP'_in_csUp)
 
 end PrimeChainPrivate
 
@@ -1145,7 +931,7 @@ theorem mvPolynomial_normalization_rank_unique_and_chain_through {K : Type u} [F
   constructor
   · have hcoord := coordinate_chain_isStrictPrimeChain (K := K) r
     have hrange_chain := isStrictPrimeChain_map_ringEquiv eR.toRingEquiv hcoord
-    obtain ⟨qs, hlen, hqs_chain, _⟩ :=
+    obtain ⟨qs, hlen, hqs_chain⟩ :=
       isStrictPrimeChain_going_up (R := φ.range) (S := MvPolynomial (Fin n) K ⧸ I)
         Subtype.val_injective _ hrange_chain
     exact ⟨qs, hqs_chain, by simpa using hlen⟩
@@ -1328,210 +1114,147 @@ theorem embedded_primary_component_nonunique (K : Type u) [Field K] :
   let evDiag : MvPolynomial (Fin 2) K →ₐ[K] Polynomial K :=
     MvPolynomial.aeval ![Polynomial.X, -Polynomial.X]
   have hQ0_eq_ker : Q₀ = RingHom.ker evX1.toRingHom := by
-    apply le_antisymm
-    · rw [Ideal.span_singleton_le_iff_mem]
-      change evX1 X₀ = 0
-      simp [evX1, X₀]
-    · intro f hf
-      have hf0 : evX1 f = 0 := hf
-      have hsub : f - MvPolynomial.aeval ![0, X₁] f ∈ Q₀ := by
-        clear hf hf0
-        induction f using MvPolynomial.induction_on' with
-        | monomial α a =>
-          by_cases h0 : α 0 = 0
-          · have hfix : MvPolynomial.aeval (![0, X₁] : Fin 2 → MvPolynomial (Fin 2) K)
-                (MvPolynomial.monomial α a) = MvPolynomial.monomial α a := by
-              rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-                map_prod, Fin.prod_univ_two]
-              simp [h0, X₁]
-            rw [hfix, sub_self]
-            exact Q₀.zero_mem
-          · have hzero : MvPolynomial.aeval (![0, X₁] : Fin 2 → MvPolynomial (Fin 2) K)
-                (MvPolynomial.monomial α a) = 0 := by
-              rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-                map_prod, Fin.prod_univ_two]
-              simp [zero_pow h0]
-            rw [hzero, sub_zero, monomial_eq_X_mul_sub α a 0 (Nat.pos_of_ne_zero h0)]
-            exact Q₀.mul_mem_right _ (Ideal.subset_span rfl)
-        | add p q hp hq =>
-          rw [map_add, show p + q - (MvPolynomial.aeval ![0, X₁] p +
-            MvPolynomial.aeval ![0, X₁] q) = (p - MvPolynomial.aeval ![0, X₁] p) +
-            (q - MvPolynomial.aeval ![0, X₁] q) by ring]
-          exact Q₀.add_mem hp hq
-      have hmap : MvPolynomial.aeval (![0, X₁] : Fin 2 → MvPolynomial (Fin 2) K) f =
-          Polynomial.aeval X₁ (evX1 f) := by
-        have hcomp : (Polynomial.aeval X₁).comp evX1 =
-            MvPolynomial.aeval (![0, X₁] : Fin 2 → MvPolynomial (Fin 2) K) := by
-          apply MvPolynomial.algHom_ext; intro i; fin_cases i <;> simp [evX1, X₁]
-        exact (AlgHom.congr_fun hcomp f).symm
-      rw [hmap, hf0, map_zero, sub_zero] at hsub
-      exact hsub
+    have hspan : Q₀ = Ideal.span (MvPolynomial.X '' ({0} : Set (Fin 2))) := by
+      simp [Q₀, X₀]
+    rw [hspan, MvPolynomial.span_X_image_eq_ker_aeval_ite_mem ({0} : Set (Fin 2))]
+    have hcomp : (Polynomial.aeval X₁).comp evX1 =
+        MvPolynomial.aeval (R := K) (fun x : Fin 2 =>
+          if x ∈ ({0} : Set (Fin 2))ᶜ then MvPolynomial.X x else 0) :=
+      MvPolynomial.algHom_ext fun i => by fin_cases i <;> simp [evX1, X₁]
+    have hleft : evX1.comp (Polynomial.aeval X₁) = AlgHom.id K (Polynomial K) :=
+      Polynomial.algHom_ext (by simp [evX1, X₁])
+    ext f
+    simp only [RingHom.mem_ker, AlgHom.toRingHom_eq_coe, AlgHom.coe_toRingHom, ← hcomp,
+      AlgHom.comp_apply]
+    exact ⟨fun h => by
+        have h1 := congrArg evX1 h
+        rw [← AlgHom.comp_apply, hleft, AlgHom.id_apply, map_zero] at h1
+        exact h1,
+      fun h => by rw [h, map_zero]⟩
   have hQ0_prime : Q₀.IsPrime := by
     rw [hQ0_eq_ker]
     exact RingHom.ker_isPrime evX1.toRingHom
   have hQ0_rad : Q₀.radical = Q₀ := hQ0_prime.radical
   have hQ0_prim : Q₀.IsPrimary := hQ0_prime.isPrimary
   have hM_eq_ker : M = RingHom.ker ev0.toRingHom := by
-    apply le_antisymm
-    · rw [Ideal.span_le]
-      rintro f (rfl | rfl) <;> simp [ev0, X₀, X₁]
-    · intro f hf
-      have hf0 : ev0 f = 0 := hf
-      have hsub : f - MvPolynomial.C (ev0 f) ∈ M := by
-        clear hf hf0
-        induction f using MvPolynomial.induction_on' with
-        | monomial α a =>
-          by_cases h0 : α 0 = 0 ∧ α 1 = 0
-          · have hα0 : α = 0 := by ext i; fin_cases i <;> simp [h0.left, h0.right]
-            subst hα0
-            simp [ev0]
-          · have hzero : ev0 (MvPolynomial.monomial α a) = 0 := by
-              rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-                map_prod, Fin.prod_univ_two]
-              by_cases ha0 : α 0 = 0
-              · have ha1 : α 1 ≠ 0 := fun h1 => h0 ⟨ha0, h1⟩
-                simp [ev0, zero_pow ha1]
-              · simp [ev0, zero_pow ha0]
-            rw [hzero, map_zero, sub_zero]
-            by_cases ha0 : α 0 = 0
-            · have ha1 : α 1 ≠ 0 := fun h1 => h0 ⟨ha0, h1⟩
-              rw [monomial_eq_X_mul_sub α a 1 (Nat.pos_of_ne_zero ha1)]
-              exact M.mul_mem_right _ (Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
-            · rw [monomial_eq_X_mul_sub α a 0 (Nat.pos_of_ne_zero ha0)]
-              exact M.mul_mem_right _ (Ideal.subset_span (Set.mem_insert _ _))
-        | add p q hp hq =>
-          rw [map_add, map_add, show p + q - (MvPolynomial.C (ev0 p) + MvPolynomial.C (ev0 q)) =
-            (p - MvPolynomial.C (ev0 p)) + (q - MvPolynomial.C (ev0 q)) by ring]
-          exact M.add_mem hp hq
-      simpa [hf0] using hsub
+    have hspan : M = Ideal.span (MvPolynomial.X '' (Set.univ : Set (Fin 2))) := by
+      dsimp only [M]
+      congr 1
+      ext p
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_image, Set.mem_univ, true_and]
+      exact ⟨fun h => h.elim (fun h0 => ⟨0, h0.symm⟩) (fun h1 => ⟨1, h1.symm⟩),
+        fun ⟨i, hi⟩ => by fin_cases i <;> [exact Or.inl hi.symm; exact Or.inr hi.symm]⟩
+    rw [hspan, MvPolynomial.span_X_image_eq_ker_aeval_ite_mem (Set.univ : Set (Fin 2))]
+    have hcomp : (Algebra.ofId K (MvPolynomial (Fin 2) K)).comp ev0 =
+        MvPolynomial.aeval (R := K) (fun x : Fin 2 =>
+          if x ∈ (Set.univ : Set (Fin 2))ᶜ then MvPolynomial.X x else 0) :=
+      MvPolynomial.algHom_ext fun i => by fin_cases i <;> simp [ev0]
+    ext f
+    simp only [RingHom.mem_ker, AlgHom.toRingHom_eq_coe, AlgHom.coe_toRingHom, ← hcomp,
+      AlgHom.comp_apply, Algebra.ofId_apply, MvPolynomial.algebraMap_eq]
+    exact ⟨fun h => MvPolynomial.C_injective (Fin 2) K (by simpa using h),
+      fun h => by rw [h, map_zero]⟩
   have hM_max : M.IsMaximal := by
     rw [hM_eq_ker]
     exact RingHom.ker_isMaximal_of_surjective ev0.toRingHom
       fun c => ⟨MvPolynomial.C c, by simp [ev0]⟩
-  have hQ0_lt_M : Q₀ < M := by
-    refine lt_of_le_of_ne (Ideal.span_mono (by simp)) fun heq => ?_
-    have hX1 : X₁ ∈ Q₀ := heq ▸ Ideal.subset_span (Set.mem_insert_of_mem _ rfl)
-    rw [hQ0_eq_ker] at hX1
-    change evX1 X₁ = 0 at hX1
-    simp only [evX1, X₁, MvPolynomial.aeval_X, Matrix.cons_val_one, Matrix.cons_val_fin_one] at hX1
-    exact Polynomial.X_ne_zero hX1
+  have hnot_Q0 : ∀ c : MvPolynomial (Fin 2) K, evX1 c = Polynomial.X → c ∉ Q₀ :=
+    fun c hc hmem => Polynomial.X_ne_zero (hc ▸ (RingHom.mem_ker.mp (hQ0_eq_ker ▸ hmem)))
+  have hQ0_lt_M : Q₀ < M :=
+    lt_of_le_of_ne (Ideal.span_mono (by simp)) fun heq =>
+      hnot_Q0 X₁ (by simp [evX1, X₁]) (heq ▸ Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
   have hQ1_le_M : Q₁ ≤ M := by
     rw [Ideal.span_le]
     rintro f (rfl | rfl)
-    · rw [pow_two]; exact M.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert _ _))
+    · rw [pow_two]
+      exact M.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert _ _))
     · exact Ideal.subset_span (Set.mem_insert_of_mem _ rfl)
   have hQ2_le_M : Q₂ ≤ M := by
     rw [Ideal.span_le]
     rintro f (rfl | rfl)
-    · rw [pow_two]; exact M.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert _ _))
+    · rw [pow_two]
+      exact M.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert _ _))
     · exact M.add_mem (Ideal.subset_span (Set.mem_insert _ _))
         (Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
   have hQ1_rad : Q₁.radical = M := by
-    apply le_antisymm
-    · exact hM_max.isPrime.radical_le_iff.mpr hQ1_le_M
-    · rw [Ideal.span_le]
-      rintro f (rfl | rfl)
-      · exact ⟨2, Ideal.subset_span (Set.mem_insert _ _)⟩
-      · exact ⟨1, by simpa using Ideal.subset_span (Set.mem_insert_of_mem _ rfl)⟩
+    apply le_antisymm (hM_max.isPrime.radical_le_iff.mpr hQ1_le_M)
+    rw [Ideal.span_le]
+    rintro f (rfl | rfl)
+    · exact ⟨2, Ideal.subset_span (Set.mem_insert _ _)⟩
+    · exact ⟨1, by simpa using Ideal.subset_span (Set.mem_insert_of_mem _ rfl)⟩
   have hQ2_rad : Q₂.radical = M := by
-    apply le_antisymm
-    · exact hM_max.isPrime.radical_le_iff.mpr hQ2_le_M
-    · rw [Ideal.span_le]
-      rintro f (rfl | rfl)
-      · exact ⟨2, Ideal.subset_span (Set.mem_insert _ _)⟩
-      · refine ⟨2, ?_⟩
-        have hsq : X₁ ^ 2 = (X₀ + X₁) * (X₁ - X₀) + X₀ ^ 2 := by ring
-        rw [hsq]
-        exact Q₂.add_mem (Q₂.mul_mem_right _ (Ideal.subset_span (Set.mem_insert_of_mem _ rfl)))
-          (Ideal.subset_span (Set.mem_insert _ _))
+    apply le_antisymm (hM_max.isPrime.radical_le_iff.mpr hQ2_le_M)
+    rw [Ideal.span_le]
+    rintro f (rfl | rfl)
+    · exact ⟨2, Ideal.subset_span (Set.mem_insert _ _)⟩
+    · refine ⟨2, ?_⟩
+      have hsq : X₁ ^ 2 = (X₀ + X₁) * (X₁ - X₀) + X₀ ^ 2 := by ring
+      rw [hsq]
+      exact Q₂.add_mem (Q₂.mul_mem_right _ (Ideal.subset_span (Set.mem_insert_of_mem _ rfl)))
+        (Ideal.subset_span (Set.mem_insert _ _))
   have hQ1_prim : Q₁.IsPrimary :=
     Ideal.isPrimary_of_isMaximal_radical (hQ1_rad ▸ hM_max)
   have hQ2_prim : Q₂.IsPrimary :=
     Ideal.isPrimary_of_isMaximal_radical (hQ2_rad ▸ hM_max)
+  have hfactor_Q0 : ∀ a b c : MvPolynomial (Fin 2) K,
+      a * X₀ ^ 2 + b * c ∈ Q₀ → evX1 c = Polynomial.X → ∃ b', b = X₀ * b' := by
+    intro a b c hmem hc
+    have h0 : evX1 (a * X₀ ^ 2 + b * c) = 0 := RingHom.mem_ker.mp (hQ0_eq_ker ▸ hmem)
+    simp only [map_add, map_mul, map_pow, hc, evX1, X₀, MvPolynomial.aeval_X, Matrix.cons_val_zero,
+      ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero, zero_add] at h0
+    have hb_mem : b ∈ Q₀ := hQ0_eq_ker.symm ▸ (mul_eq_zero.mp h0).resolve_right Polynomial.X_ne_zero
+    exact Ideal.mem_span_singleton.mp hb_mem
   have hI_eq_Q01 : I = Q₀ ⊓ Q₁ := by
     apply le_antisymm
     · refine le_inf ?_ ?_
       · rw [Ideal.span_le]
         rintro f (rfl | rfl)
-        · rw [pow_two]; exact Q₀.mul_mem_left X₀ (Ideal.subset_span rfl)
+        · rw [pow_two]
+          exact Q₀.mul_mem_left X₀ (Ideal.subset_span rfl)
         · exact Q₀.mul_mem_right X₁ (Ideal.subset_span rfl)
       · rw [Ideal.span_le]
         rintro f (rfl | rfl)
         · exact Ideal.subset_span (Set.mem_insert _ _)
         · exact Q₁.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
     · intro f ⟨hf0, hf1⟩
-      have hf1' : f ∈ Ideal.span {X₀ ^ 2, X₁} := hf1
-      rw [Ideal.mem_span_pair] at hf1'
-      obtain ⟨a, b, rfl⟩ := hf1'
-      have h0 : evX1 (a * X₀ ^ 2 + b * X₁) = 0 := by rw [hQ0_eq_ker] at hf0; exact hf0
-      simp only [map_add, map_mul, map_pow, evX1, X₀, X₁, MvPolynomial.aeval_X,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-        ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero, zero_add] at h0
-      have hb0 : evX1 b = 0 := (mul_eq_zero.mp h0).resolve_right Polynomial.X_ne_zero
-      have hb_mem : b ∈ Q₀ := hQ0_eq_ker.symm ▸ hb0
-      rw [Ideal.mem_span_singleton] at hb_mem
-      obtain ⟨b', rfl⟩ := hb_mem
-      have heq : a * X₀ ^ 2 + X₀ * b' * X₁ = a * X₀ ^ 2 + b' * (X₀ * X₁) := by ring
-      rw [heq]
-      exact Ideal.mem_span_pair.mpr ⟨a, b', rfl⟩
+      obtain ⟨a, b, rfl⟩ := Ideal.mem_span_pair.mp hf1
+      obtain ⟨b', rfl⟩ := hfactor_Q0 a b X₁ hf0 (by simp [evX1, X₁])
+      exact Ideal.mem_span_pair.mpr ⟨a, b', by ring⟩
   have hI_eq_Q02 : I = Q₀ ⊓ Q₂ := by
     apply le_antisymm
-    · refine le_inf ?_ ?_
-      · exact hI_eq_Q01.le.trans inf_le_left
-      · rw [Ideal.span_le]
-        rintro f (rfl | rfl)
-        · exact Ideal.subset_span (Set.mem_insert _ _)
-        · have heq : X₀ * X₁ = X₀ * (X₀ + X₁) - X₀ ^ 2 := by ring
-          rw [heq]
-          exact Q₂.sub_mem (Q₂.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert_of_mem _ rfl)))
-            (Ideal.subset_span (Set.mem_insert _ _))
+    · refine le_inf (hI_eq_Q01.le.trans inf_le_left) ?_
+      rw [Ideal.span_le]
+      rintro f (rfl | rfl)
+      · exact Ideal.subset_span (Set.mem_insert _ _)
+      · have heq : X₀ * X₁ = X₀ * (X₀ + X₁) - X₀ ^ 2 := by ring
+        rw [heq]
+        exact Q₂.sub_mem (Q₂.mul_mem_left X₀ (Ideal.subset_span (Set.mem_insert_of_mem _ rfl)))
+          (Ideal.subset_span (Set.mem_insert _ _))
     · intro f ⟨hf0, hf2⟩
-      have hf2' : f ∈ Ideal.span {X₀ ^ 2, X₀ + X₁} := hf2
-      rw [Ideal.mem_span_pair] at hf2'
-      obtain ⟨a, b, rfl⟩ := hf2'
-      have h0 : evX1 (a * X₀ ^ 2 + b * (X₀ + X₁)) = 0 := by rw [hQ0_eq_ker] at hf0; exact hf0
-      simp only [map_add, map_mul, map_pow, evX1, X₀, X₁, MvPolynomial.aeval_X,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-        ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero, zero_add] at h0
-      have hb0 : evX1 b = 0 := (mul_eq_zero.mp h0).resolve_right Polynomial.X_ne_zero
-      have hb_mem : b ∈ Q₀ := hQ0_eq_ker.symm ▸ hb0
-      rw [Ideal.mem_span_singleton] at hb_mem
-      obtain ⟨b', rfl⟩ := hb_mem
-      have heq : a * X₀ ^ 2 + X₀ * b' * (X₀ + X₁) = (a + b') * X₀ ^ 2 + b' * (X₀ * X₁) := by ring
-      rw [heq]
-      exact Ideal.mem_span_pair.mpr ⟨a + b', b', rfl⟩
+      obtain ⟨a, b, rfl⟩ := Ideal.mem_span_pair.mp hf2
+      obtain ⟨b', rfl⟩ := hfactor_Q0 a b (X₀ + X₁) hf0 (by simp [evX1, X₀, X₁])
+      exact Ideal.mem_span_pair.mpr ⟨a + b', b', by ring⟩
   have hQ2_diag : ∀ f ∈ Q₂, (Polynomial.X : Polynomial K) ^ 2 ∣ evDiag f := fun f hf => by
-    rw [Ideal.mem_span_pair] at hf
-    obtain ⟨a, b, rfl⟩ := hf
+    obtain ⟨a, b, rfl⟩ := Ideal.mem_span_pair.mp hf
     simp only [map_add, map_mul, map_pow, evDiag, X₀, X₁, MvPolynomial.aeval_X,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
       add_neg_cancel, mul_zero, add_zero]
     exact dvd_mul_left _ _
-  have hX1_not_Q2 : X₁ ∉ Q₂ := fun hmem => by
-    have hdvd := hQ2_diag X₁ hmem
-    have hev : evDiag X₁ = -(Polynomial.X : Polynomial K) := by simp [evDiag, X₁]
-    rw [hev] at hdvd
-    have hle := Polynomial.natDegree_le_of_dvd hdvd (neg_ne_zero.mpr Polynomial.X_ne_zero)
-    rw [Polynomial.natDegree_neg, Polynomial.natDegree_X, Polynomial.natDegree_X_pow] at hle
-    omega
-  have hX0_not_Q2 : X₀ ∉ Q₂ := fun hmem => by
-    have hdvd := hQ2_diag X₀ hmem
-    have hev : evDiag X₀ = (Polynomial.X : Polynomial K) := by simp [evDiag, X₀]
-    rw [hev] at hdvd
+  have hX_not_dvd : ¬ (Polynomial.X : Polynomial K) ^ 2 ∣ Polynomial.X := fun hdvd => by
     have hle := Polynomial.natDegree_le_of_dvd hdvd Polynomial.X_ne_zero
     rw [Polynomial.natDegree_X, Polynomial.natDegree_X_pow] at hle
     omega
+  have hX1_not_Q2 : X₁ ∉ Q₂ := fun hmem =>
+    hX_not_dvd (dvd_neg.mp (by simpa [evDiag, X₁] using hQ2_diag X₁ hmem))
+  have hX0_not_Q2 : X₀ ∉ Q₂ := fun hmem =>
+    hX_not_dvd (by simpa [evDiag, X₀] using hQ2_diag X₀ hmem)
   have hX0_not_Q1 : X₀ ∉ Q₁ := fun hmem => by
-    rw [Ideal.mem_span_pair] at hmem
-    obtain ⟨a, b, hab⟩ := hmem
+    obtain ⟨a, b, hab⟩ := Ideal.mem_span_pair.mp hmem
     let evX0 : MvPolynomial (Fin 2) K →ₐ[K] Polynomial K := MvPolynomial.aeval ![Polynomial.X, 0]
     have h := congrArg evX0 hab
     simp only [map_add, map_mul, map_pow, evX0, X₀, X₁, MvPolynomial.aeval_X,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, mul_zero, add_zero] at h
-    have hdvd : (Polynomial.X : Polynomial K) ^ 2 ∣ Polynomial.X := ⟨evX0 a, by rw [mul_comm, h]⟩
-    have hle := Polynomial.natDegree_le_of_dvd hdvd Polynomial.X_ne_zero
-    rw [Polynomial.natDegree_X, Polynomial.natDegree_X_pow] at hle
-    omega
+    exact hX_not_dvd ⟨evX0 a, by rw [mul_comm, h]⟩
   have hQ1_ne_Q2 : Q₁ ≠ Q₂ := fun heq =>
     hX1_not_Q2 (heq ▸ Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
   have hmin_pair : ∀ (Q : Ideal (MvPolynomial (Fin 2) K)),
@@ -1539,50 +1262,33 @@ theorem embedded_primary_component_nonunique (K : Type u) [Field K] :
       I.IsMinimalPrimaryDecomposition ({Q₀, Q} : Finset _) :=
       fun Q hIeq hQprim hQrad hX0not hnotQle => by
     have hQ0_ne_Q : Q₀ ≠ Q := fun heq => hX0not (heq ▸ Ideal.subset_span rfl)
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [Finset.inf_insert, Finset.inf_singleton, id_eq, hIeq]
+    refine ⟨by simp only [Finset.inf_insert, Finset.inf_singleton, id_eq, hIeq], ?_, ?_, ?_⟩
     · intro J hJ
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hJ
-      rcases hJ with rfl | rfl
+      rcases Finset.mem_insert.mp hJ with rfl | hJQ
       · exact hQ0_prim
-      · exact hQprim
+      · exact Finset.mem_singleton.mp hJQ ▸ hQprim
     · intro J₁ hJ₁ J₂ hJ₂ hne
       simp only [Finset.mem_coe, Finset.mem_insert, Finset.mem_singleton] at hJ₁ hJ₂
       simp only [Function.onFun, Submodule.colon_univ]
       rcases hJ₁ with rfl | rfl <;> rcases hJ₂ with rfl | rfl
       · exact absurd rfl hne
-      · rw [hQ0_rad, hQrad]; exact hQ0_lt_M.ne
-      · rw [hQ0_rad, hQrad]; exact hQ0_lt_M.ne'
+      · rw [hQ0_rad, hQrad]
+        exact hQ0_lt_M.ne
+      · rw [hQ0_rad, hQrad]
+        exact hQ0_lt_M.ne'
       · exact absurd rfl hne
     · intro J hJ
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hJ
-      rcases hJ with rfl | hJQ
-      · have her : ({Q₀, Q} : Finset _).erase Q₀ = {Q} := by
-          ext x
-          simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-          exact ⟨fun ⟨hx0, h⟩ => h.resolve_left hx0, fun h => ⟨h ▸ hQ0_ne_Q.symm, Or.inr h⟩⟩
-        rw [her, Finset.inf_singleton, id_eq]
+      rcases Finset.mem_insert.mp hJ with rfl | hJQ
+      · rw [Finset.erase_insert (by simp [hQ0_ne_Q]), Finset.inf_singleton, id_eq]
         exact hnotQle
-      · rw [hJQ]
-        have her : ({Q₀, Q} : Finset _).erase Q = {Q₀} := by
-          ext x
-          simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-          exact ⟨fun ⟨hxQ, h⟩ => h.resolve_right hxQ, fun h => ⟨h ▸ hQ0_ne_Q, Or.inl h⟩⟩
-        rw [her, Finset.inf_singleton, id_eq]
+      · rw [Finset.mem_singleton.mp hJQ, Finset.pair_comm,
+          Finset.erase_insert (by simp [hQ0_ne_Q.symm]), Finset.inf_singleton, id_eq]
         exact fun hle => hX0not (hle (Ideal.subset_span rfl))
-  have hnotQ1 : ¬ Q₁ ≤ Q₀ := fun hle => by
-    have hX1 : X₁ ∈ Q₀ := hle (Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
-    rw [hQ0_eq_ker] at hX1
-    change evX1 X₁ = 0 at hX1
-    simp only [evX1, X₁, MvPolynomial.aeval_X, Matrix.cons_val_one, Matrix.cons_val_fin_one] at hX1
-    exact Polynomial.X_ne_zero hX1
-  have hnotQ2 : ¬ Q₂ ≤ Q₀ := fun hle => by
-    have hX01 : X₀ + X₁ ∈ Q₀ := hle (Ideal.subset_span (Set.mem_insert_of_mem _ rfl))
-    rw [hQ0_eq_ker] at hX01
-    change evX1 (X₀ + X₁) = 0 at hX01
-    simp only [map_add, evX1, X₀, X₁, MvPolynomial.aeval_X, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, zero_add] at hX01
-    exact Polynomial.X_ne_zero hX01
+  have hnotQ1 : ¬ Q₁ ≤ Q₀ := fun hle =>
+    hnot_Q0 X₁ (by simp [evX1, X₁]) (hle (Ideal.subset_span (Set.mem_insert_of_mem _ rfl)))
+  have hnotQ2 : ¬ Q₂ ≤ Q₀ := fun hle =>
+    hnot_Q0 (X₀ + X₁) (by simp [evX1, X₀, X₁])
+      (hle (Ideal.subset_span (Set.mem_insert_of_mem _ rfl)))
   exact ⟨hI_eq_Q01, hI_eq_Q02, hQ1_ne_Q2,
     hmin_pair Q₁ hI_eq_Q01 hQ1_prim hQ1_rad hX0_not_Q1 hnotQ1,
     hmin_pair Q₂ hI_eq_Q02 hQ2_prim hQ2_rad hX0_not_Q2 hnotQ2,
@@ -1651,19 +1357,16 @@ theorem krull_intersection_zmod6_counterexample :
     · intro hx
       fin_cases x
       · exact ⟨0, rfl⟩
-      · exfalso; revert hx; decide
+      · exact absurd hx (by decide)
       · exact ⟨1, rfl⟩
-      · exfalso; revert hx; decide
+      · exact absurd hx (by decide)
       · exact ⟨2, rfl⟩
-      · exfalso; revert hx; decide
-  have hne_top : I ≠ ⊤ := fun htop => by
-    have h1 : (1 : ZMod 6) ∈ I := htop ▸ Submodule.mem_top
-    have h := (hmem_iff 1).mp h1
-    revert h; decide
+      · exact absurd hx (by decide)
+  have hne_top : I ≠ ⊤ := fun htop =>
+    absurd ((hmem_iff 1).mp (htop ▸ Submodule.mem_top)) (by decide)
   have hne_bot : I ≠ ⊥ := fun hbot => by
     have h2 : (2 : ZMod 6) ∈ (⊥ : Ideal (ZMod 6)) := hbot ▸ Ideal.subset_span rfl
-    have h : (2 : ZMod 6) = 0 := Ideal.mem_bot.mp h2
-    revert h; decide
+    exact absurd (Ideal.mem_bot.mp h2) (by decide)
   have h4 : (4 : ZMod 6) ∈ I := (hmem_iff 4).mpr (by decide)
   have hsq : I * I = I := by
     apply le_antisymm Ideal.mul_le_left
@@ -1681,7 +1384,9 @@ theorem krull_intersection_zmod6_counterexample :
     rw [le_iInf_iff]
     intro m
     cases m with
-    | zero => rw [pow_zero, Ideal.one_eq_top]; exact le_top
+    | zero =>
+      rw [pow_zero, Ideal.one_eq_top]
+      exact le_top
     | succ k => rw [hpow (k + 1) (Nat.succ_pos k)]
   exact ⟨hne_top, hne_bot, hpow, hiInf, h4, hmem_iff⟩
 
