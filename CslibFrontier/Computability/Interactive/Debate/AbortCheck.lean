@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Interactive.Debate
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
-public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
+public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
@@ -337,8 +338,8 @@ private theorem abortKeep_inO :
     omega
 
 /-- The final comparison `X < acc + Z ∧ acc < X + Z`, from the kept pair and the final state. -/
-private def abortPost (p : (ℕ × ℕ) × AbortLoopState) : Bool :=
-  decide (p.1.1 < p.2.acc + p.1.2 ∧ p.2.acc < p.1.1 + p.1.2)
+private def abortPost : (ℕ × ℕ) × AbortLoopState → Bool
+  | ((X, Z), z) => decide (X < z.acc + Z ∧ z.acc < X + Z)
 
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The final comparison is linear in the framed pair of the kept numbers and the final state. -/
@@ -391,8 +392,10 @@ theorem evalWith_abortCheck (O : Unit × List Bool → PMF (List Bool)) (v : Abo
 law's queries, the abort check has, under the step law, the law of `verdict P bits claim`, when the
 tolerance is `1 / (4 d)` for a positive `d` and the grid and the sample count are positive. The
 proof reads `evalWith_abortCheck` at the step law's oracle, which answers every query with one bit,
-and multiplies the verifier's test `|claim / N - c / r| < 1 / (4 d)` by `4 d N r`. The stateful form
-for any typed oracle follows by `OracleCodec.runWith_adapt`. -/
+and multiplies the verifier's test `|claim / N - c / r| < 1 / (4 d)` by `4 d N r`. The statement is
+for a stateless step law. For a stateful typed oracle, `OracleCodec.runWith_adapt` turns a run
+through `stepCodec` into a run of `abortCheck` against `stepCodec.functionOracle`; agreement with
+`verdict` there is not proved. -/
 theorem evalWith_adapt_abortCheck (law : List Bool → PMF Bool) (P : Params) {d : ℕ}
     (hd : 0 < d) (htol : P.verifierTolerance = 1 / (4 * d)) (hN : 0 < P.grid)
     (hr : 0 < P.verifierSamples) (bits : List Bool) (claim : Fin (P.grid + 1)) :
@@ -414,9 +417,10 @@ theorem evalWith_adapt_abortCheck (law : List Bool → PMF Bool) (P : Params) {d
   exact propext (abortTest_iff hN hr hd)
 
 /-- **The abort check's running time, as a step.** A step toward the verifier time of
-[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that bound. One machine runs the abort check
-within a constant times `(r + 1) (|bits| + ℓ + 1) + (ℓ + 1) ^ 3` steps, where `ℓ` is the bit length
-of the four numbers, and makes at most `r` queries. The loop is
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that bound; the gap is tracked in cslib-frontier
+issue #7579. One machine runs the abort check within a constant times
+`(r + 1) (|bits| + ℓ + 1) + (ℓ + 1) ^ 3` steps, where `ℓ` is the bit length of the four numbers, and
+makes at most `r` queries. The loop is
 `Cslib.Probability.exists_computesOracleInTimeAndQueriesOn_countdown`. In the current prefix model
 each of the `r` samples writes the whole prefix as its query. The cube is the four multiplications
 (`d N`, `d claim`, its product with `r`, and `N r`), charged through
@@ -477,8 +481,7 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
   rw [hprog]
   refine ⟨c * 400, h.mono (fun v => ?_) (fun v => le_rfl)⟩
   have h4 := length_encNat_four_le
-  have h0 : (encNat 0).length ≤ 0 :=
-    Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (by norm_num : 0 < 2 ^ 0)
+  have h0 : (encNat 0).length = 0 := rfl
   have l1 := Turing.MultiTapeTM.length_encNat_mul_le 4 v.d
   have l2 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d) v.grid
   have l3 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d * v.grid) v.samples
