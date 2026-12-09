@@ -86,24 +86,24 @@ example :
   refine ⟨rfl, by decide, by decide, by decide, by decide, rfl⟩
 
 private theorem runFrom_queryParty_fact {i : Fin 3} (hi : i ∉ ({2} : Finset (Fin 3)))
-    (x : ACTInput) (st : (execMachine (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) 2
+    (x : ACTInput) (st : (execMachine (fact 2 maxCap ctxCap).toProtocol (dummyAdversary 3 _ _) 2
       {2}).State) :
-    (execMachine (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) 2 {2}).runFrom
+    (execMachine (fact 2 maxCap ctxCap).toProtocol (dummyAdversary 3 _ _) 2 {2}).runFrom
         (queryParty i x) st =
       pure ((factOnInput maxCap ctxCap i x st.2).1,
         (st.1, (factOnInput maxCap ctxCap i x st.2).2)) := by
-  erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ (actForwardAdv 2) 2 {2} hi]
+  erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ (dummyAdversary 3 _ _) 2 {2} hi]
   dsimp only [fact, IdealFunctionality.toProtocol, StateT.run]
   change ((fun p : Option (ACTOutput 2) × ACTState 2 => (p.1, st.1, p.2)) <$>
     ProbOracleComp.sample (pure (factOnInput maxCap ctxCap i x st.2))) = _
   rw [ProbOracleComp.sample_pure, map_pure]
 
-private theorem runFrom_forwardAdv_fact (bq : ACTBackQ) (sF : ACTState 2) :
-    (execMachine (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) 2 {2}).runFrom
+private theorem runFrom_dummyAdv_fact (bq : ACTBackQ) (sF : ACTState 2) :
+    (execMachine (fact 2 maxCap ctxCap).toProtocol (dummyAdversary 3 _ _) 2 {2}).runFrom
         (queryAdv (n := 3) (In := ACTInput) (Out := ACTOutput 2) (.inr bq)) ((), sF) =
       pure (.inr (factOnBackdoor maxCap bq sF).1, ((), (factOnBackdoor maxCap bq sF).2)) := by
   erw [Machine.runFrom_query, execMachine_handle_inr]
-  dsimp only [actForwardAdv, liftNet, queryNet]
+  dsimp only [dummyAdversary, Machine.id, liftNet, queryNet]
   erw [StateT.run_lift, Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
   simp only [Machine.liftRightProgram_pure]
   erw [Machine.runFrom_bind, Machine.runFrom_query]
@@ -120,7 +120,7 @@ private def multiQueryTraceFinal : ACTState 2 :=
     notes := [{ id := 1, owner := some 1, credit := 1, refund := 0, ctx := [] }] }
 
 private theorem multiQueryTrace_run :
-    (execMachine (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) 2 {2}).runFrom
+    (execMachine (fact 2 maxCap ctxCap).toProtocol (dummyAdversary 3 _ _) 2 {2}).runFrom
         multiQueryTrace ((), { secParam := 2, corrupt := {2} }) =
       pure ((), ((), multiQueryTraceFinal)) := by
   let s0 : ACTState 2 := { secParam := 2, corrupt := {2} }
@@ -163,10 +163,10 @@ private theorem multiQueryTrace_run :
   dsimp only [multiQueryTrace]
   erw [Machine.runFrom_bind, runFrom_queryParty_fact hc1 _ ((), s0), pure_bind, h1]
   erw [Machine.runFrom_bind, runFrom_queryParty_fact hc0 _ ((), s1), pure_bind, h2]
-  erw [Machine.runFrom_bind, runFrom_forwardAdv_fact (.deliverIssue 0) s2, pure_bind, h3]
+  erw [Machine.runFrom_bind, runFrom_dummyAdv_fact (.deliverIssue 0) s2, pure_bind, h3]
   erw [Machine.runFrom_bind, runFrom_queryParty_fact hc1 _ ((), s3), pure_bind, h4]
   erw [Machine.runFrom_bind, runFrom_queryParty_fact hc0 _ ((), s4), pure_bind, h5]
-  erw [Machine.runFrom_bind, runFrom_forwardAdv_fact (.deliverSpend 0) s5, pure_bind, h6,
+  erw [Machine.runFrom_bind, runFrom_dummyAdv_fact (.deliverSpend 0) s5, pure_bind, h6,
     Machine.runFrom_pure]
   rfl
 
@@ -175,17 +175,17 @@ private theorem multiQueryTrace_run :
 -- `totalSpent = 1 ∧ totalGranted = 2 ∧ totalSpent ≤ totalGranted`.
 example :
     let pi : ACTProtocol 2 := (fact 2 maxCap ctxCap).toProtocol
-    let st₀ : (execMachine pi (actForwardAdv 2) 2 {2}).State :=
+    let st₀ : (execMachine pi (dummyAdversary 3 _ _) 2 {2}).State :=
       ((), { secParam := 2, corrupt := {2} })
     ∃ stFin, ((), stFin) ∈ (Machine.closeEval
-        ((execMachine pi (actForwardAdv 2) 2 {2}).runFrom multiQueryTrace st₀)).support ∧
+        ((execMachine pi (dummyAdversary 3 _ _) 2 {2}).runFrom multiQueryTrace st₀)).support ∧
       stFin.2.Inv maxCap ∧
       stFin.2.totalSpent = 1 ∧ stFin.2.totalGranted = 2 ∧
       stFin.2.totalSpent ≤ stFin.2.totalGranted := by
   intro pi st₀
-  let stFin : (execMachine pi (actForwardAdv 2) 2 {2}).State := ((), multiQueryTraceFinal)
+  let stFin : (execMachine pi (dummyAdversary 3 _ _) 2 {2}).State := ((), multiQueryTraceFinal)
   have hmem : ((), stFin) ∈ (Machine.closeEval
-      ((execMachine pi (actForwardAdv 2) 2 {2}).runFrom multiQueryTrace st₀)).support := by
+      ((execMachine pi (dummyAdversary 3 _ _) 2 {2}).runFrom multiQueryTrace st₀)).support := by
     dsimp only [pi, st₀, stFin]
     rw [multiQueryTrace_run]
     erw [Machine.mem_support_closeEval_pure]
@@ -193,30 +193,35 @@ example :
   have hInv : stFin.2.Inv maxCap := by
     have hmem' := hmem
     dsimp only [pi, st₀] at hmem'
-    exact (execMachine_fact_inv maxCap ctxCap (actForwardAdv 2) 2 {2} multiQueryTrace
+    exact (execMachine_fact_inv maxCap ctxCap (dummyAdversary 3 _ _) 2 {2} multiQueryTrace
       ⟨ACTState.inv_init maxCap 2 {2}, rfl⟩ hmem').1
   exact ⟨stFin, hmem, hInv, rfl, rfl, Nat.le_succ 1⟩
 
--- Passive monitor equivalence and unconditional safety (`factMonitor`,
+private def monitorEnv : Environment 3 ACTInput (ACTOutput 2)
+    (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2)) :=
+  fun _ _ => multiQueryTrace >>= fun _ => pure true
+
+-- Concrete multi-query passive-monitor equivalence and unconditional safety (`factMonitor`,
 -- `eval_exec_factMonitor_eq_fact`, `factMonitor_indistinguishableWithin`, `factMonitorGame`,
 -- `factMonitorGame_eq_pure_false`, `factMonitor_safety_succWithin`).
-example (Z : Environment 3 ACTInput (ACTOutput 2)
-      (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) :
-    (exec (factMonitor 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} Z 2 []).eval =
-      (exec (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} Z 2 []).eval ∧
+example :
+    (exec (factMonitor 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2}
+      monitorEnv 2 []).eval =
+      (exec (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2}
+        monitorEnv 2 []).eval ∧
     Game.IndistinguishableWithin
-      (fun Z' κ => (exec (factMonitor 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2}
+      (fun Z' κ => (exec (factMonitor 2 maxCap ctxCap).toProtocol (dummyAdversary 3 _ _) {2}
         Z' κ []).eval)
-      (fun Z' κ => (exec (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2}
+      (fun Z' κ => (exec (fact 2 maxCap ctxCap).toProtocol (dummyAdversary 3 _ _) {2}
         Z' κ []).eval)
       (fun κ q Z' => Game.WithinQueries κ q (fun k z => Z' k z)) (fun _ _ => 0) ∧
-    factMonitorGame maxCap ctxCap (actForwardAdv 2) {2} [] monitorTestProg 2 = PMF.pure false ∧
-    Game.SuccWithin (factMonitorGame maxCap ctxCap (actForwardAdv 2) {2} [])
+    factMonitorGame maxCap ctxCap (dummyAdversary 3 _ _) {2} [] monitorTestProg 2 = PMF.pure false ∧
+    Game.SuccWithin (factMonitorGame maxCap ctxCap (dummyAdversary 3 _ _) {2} [])
       (fun κ q p => Game.WithinQueries κ q p) (fun _ _ => 0) :=
-  ⟨eval_exec_factMonitor_eq_fact maxCap ctxCap (actForwardAdv 2) {2} Z 2 [],
-    factMonitor_indistinguishableWithin maxCap ctxCap (actForwardAdv 2) {2} [] _,
-    factMonitorGame_eq_pure_false maxCap ctxCap (actForwardAdv 2) {2} [] monitorTestProg 2,
-    factMonitor_safety_succWithin maxCap ctxCap (actForwardAdv 2) {2} [] _⟩
+  ⟨eval_exec_factMonitor_eq_fact maxCap ctxCap (dummyAdversary 3 _ _) {2} monitorEnv 2 [],
+    factMonitor_indistinguishableWithin maxCap ctxCap (dummyAdversary 3 _ _) {2} [] _,
+    factMonitorGame_eq_pure_false maxCap ctxCap (dummyAdversary 3 _ _) {2} [] monitorTestProg 2,
+    factMonitor_safety_succWithin maxCap ctxCap (dummyAdversary 3 _ _) {2} [] _⟩
 
 -- Double-spend soundness on `fact` vs `Game.SuccWithin.not_of_lt` refutation on `factNoConsume`
 -- under both `Game.WithinQueries` (total budget 11) and custom stage-bounded `Within` (budget 3).
@@ -228,44 +233,44 @@ example :
         (RoutedNetR (ACTOutput 2) (ACTBackR 2)) → Prop :=
       fun κ q adv => (adv.prep κ []).IsQueryBounded q ∧
         (adv.settle₁ κ [] 0).IsQueryBounded q ∧ (adv.settle₂ κ [] 0).IsQueryBounded q
-    (∀ b ∈ (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2)
+    (∀ b ∈ (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
       {2} 1 [] (actDoubleSpendAttack 2 1) 2).support, b = false) ∧
     Game.SuccWithin
-      (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
+      (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 [])
       WithinQ (fun _ _ => 0) ∧
     Game.SuccWithin
-      (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
+      (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 [])
       WithinStage (fun _ _ => 0) ∧
     Game.succProbability (actDoubleSpendGame
-      (factNoConsume 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 []
+      (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actDoubleSpendAttack 2 1) 2) = 1 ∧
     ¬ Game.SuccWithin
-      (actDoubleSpendGame (factNoConsume 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
-      WithinQ (fun _ _ => 1 / 2) ∧
+      (actDoubleSpendGame (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
+        {2} 1 []) WithinQ (fun _ _ => 1 / 2) ∧
     ¬ Game.SuccWithin
-      (actDoubleSpendGame (factNoConsume 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
-      WithinStage (fun _ _ => 1 / 2) := by
+      (actDoubleSpendGame (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
+        {2} 1 []) WithinStage (fun _ _ => 1 / 2) := by
   intro WithinQ WithinStage
-  have hqb := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 0
+  obtain ⟨hqbPrep, hqbS₁, hqbS₂, hqbProg⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 0
   have hsucc : Game.succProbability (actDoubleSpendGame
-      (factNoConsume 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 []
+      (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actDoubleSpendAttack 2 1) 2) = 1 :=
     succProbability_actDoubleSpendAttack_factNoConsume_eq_one 2 maxCap ctxCap {2} 1 [] 2
-      (by decide) (by decide) (by decide) (by decide)
+      (by simp) (by decide) (by decide) (by decide)
   have hlt : ((fun _ _ => (1 / 2 : NNReal)) 2 11) <
       Game.succProbability (actDoubleSpendGame
-        (factNoConsume 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 []
+        (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
         (actDoubleSpendAttack 2 1) 2) := by
     rw [hsucc]
     norm_num
-  refine ⟨fun b hb => fact_doubleSpend_support_false maxCap ctxCap (actForwardAdv 2) {2} 1 []
-      (actDoubleSpendAttack 2 1) 2 hb,
-    fact_doubleSpend_succWithin maxCap ctxCap (actForwardAdv 2) {2} 1 [] WithinQ,
-    fact_doubleSpend_succWithin maxCap ctxCap (actForwardAdv 2) {2} 1 [] WithinStage,
+  refine ⟨fun b hb => fact_doubleSpend_support_false maxCap ctxCap
+        (dummyAdversary (2 + 1) _ _) {2} 1 [] (actDoubleSpendAttack 2 1) 2 hb,
+    fact_doubleSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinQ,
+    fact_doubleSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinStage,
     hsucc,
-    Game.SuccWithin.not_of_lt 2 11 (actDoubleSpendAttack 2 1) hqb.2.2.2 hlt,
+    Game.SuccWithin.not_of_lt 2 11 (actDoubleSpendAttack 2 1) hqbProg hlt,
     Game.SuccWithin.not_of_lt 2 3 (actDoubleSpendAttack 2 1)
-      ⟨hqb.1, hqb.2.1.mono (by omega), hqb.2.2.1.mono (by omega)⟩ hlt⟩
+      ⟨hqbPrep, hqbS₁.mono (by omega), hqbS₂.mono (by omega)⟩ hlt⟩
 
 -- `ACTProgNoIssueAccept` separation, `fact_unauthSpend_succWithin` soundness, and sharp
 -- `Game.SuccWithin.not_of_lt` refutation on `factNoIssuerAuth` under `Game.WithinQueries` and
@@ -281,23 +286,23 @@ example :
         (RoutedNetR (ACTOutput 2) (ACTBackR 2)) → Prop :=
       fun κ q adv => ACTProgNoIssueAccept (adv.prep κ []) ∧
         (adv.prep κ []).IsQueryBounded q ∧ (∀ sid, (adv.settle κ [] sid).IsQueryBounded q)
-    (∀ b ∈ (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2)
+    (∀ b ∈ (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
       {2} 1 [] (actUnauthSpendAttack 2 1 2) 2).support, b = false) ∧
     Game.SuccWithin
-      (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
+      (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 [])
       WithinQ (fun _ _ => 0) ∧
     Game.SuccWithin
-      (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
+      (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 [])
       WithinStage (fun _ _ => 0) ∧
     Game.succProbability (actUnauthSpendGame
-      (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 []
+      (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actUnauthSpendAttack 2 1 2) 2) = 1 ∧
     ¬ Game.SuccWithin
-      (actUnauthSpendGame (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
-      WithinQ (fun _ _ => 1 / 2) ∧
+      (actUnauthSpendGame (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
+        {2} 1 []) WithinQ (fun _ _ => 1 / 2) ∧
     ¬ Game.SuccWithin
-      (actUnauthSpendGame (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 [])
-      WithinStage (fun _ _ => 1 / 2) := by
+      (actUnauthSpendGame (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
+        {2} 1 []) WithinStage (fun _ _ => 1 / 2) := by
   have hbad : ¬ ACTProgNoIssueAccept badIssuePrep := by
     intro h
     have hq := (OracleComp.QueriesSatisfy.liftBind_iff.mp h).1
@@ -307,21 +312,21 @@ example :
   intro WithinQ WithinStage
   have hqb := fun sid => actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] sid
   have hsucc : Game.succProbability (actUnauthSpendGame
-      (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 []
+      (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actUnauthSpendAttack 2 1 2) 2) = 1 :=
     succProbability_actUnauthSpendAttack_factNoIssuerAuth_eq_one 2 maxCap ctxCap {2} 1 2 [] 2
-      (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by simp) (by decide) (by decide) (by decide) (by decide)
   have hlt : ((fun _ _ => (1 / 2 : NNReal)) 2 7) <
       Game.succProbability (actUnauthSpendGame
-        (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (actForwardAdv 2) {2} 1 []
+        (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
         (actUnauthSpendAttack 2 1 2) 2) := by
     rw [hsucc]
     norm_num
-  refine ⟨fun b hb => fact_unauthSpend_support_false maxCap ctxCap (actForwardAdv 2) {2} 1 []
-      (actUnauthSpendAttack 2 1 2) 2 (by decide) hno hb,
-    fact_unauthSpend_succWithin maxCap ctxCap (actForwardAdv 2) {2} 1 [] WithinQ
+  refine ⟨fun b hb => fact_unauthSpend_support_false maxCap ctxCap
+        (dummyAdversary (2 + 1) _ _) {2} 1 [] (actUnauthSpendAttack 2 1 2) 2 (by decide) hno hb,
+    fact_unauthSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinQ
       (by decide) (fun _ _ _ hw => hw.1),
-    fact_unauthSpend_succWithin maxCap ctxCap (actForwardAdv 2) {2} 1 [] WithinStage
+    fact_unauthSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinStage
       (by decide) (fun _ _ _ hw => hw.1),
     hsucc,
     Game.SuccWithin.not_of_lt 2 7 (actUnauthSpendAttack 2 1 2) ⟨hno, (hqb 0).2.2⟩ hlt,
