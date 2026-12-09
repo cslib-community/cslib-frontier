@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Auction.Instance
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 public import CslibFrontier.Computability.WordRAM.ListOutput
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
@@ -44,36 +45,24 @@ open Cslib.WordRAM.Realization
 open Cslib.DataStructure
 open Cslib.Algorithms.Lean.Assignment
 
-private structure SumState where
-  idx : ℕ
-  acc : ℕ
-
-private word_enc_structure encSumState : SumState where
-  idx : wordWords, acc : wordWords
-
-private instance : WordEncoding SumState := ⟨2, encSumState⟩
-
-private def sumScaledStep (x : AuctionWS × SumState) : Memory.Prog SumState := do
-  let ws := x.1
-  let st := x.2
-  let j ← Memory.read (ws.outBase + 1 + st.idx)
-  let cScaled ← Memory.read (ws.bC + (st.idx * ws.n + j))
+private def sumScaledBody (x : (AuctionWS × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((ws, idx), acc) := x
+  let j ← Memory.read (ws.outBase + 1 + idx)
+  let cScaled ← Memory.read (ws.bC + (idx * ws.n + j))
   let cUnscaled := cScaled / ws.scale
-  pure ⟨st.idx + 1, st.acc + cUnscaled⟩
+  pure (acc + cUnscaled)
 
-private abbrev SumScaledStepSafe (w : ℕ) (x : AuctionWS × SumState) (s : Memory.State) : Prop :=
-  let ws := x.1
-  let st := x.2
-  let j := s.mem (ws.outBase + 1 + st.idx)
-  let cScaled := s.mem (ws.bC + (st.idx * ws.n + j))
-  ws.scale ≠ 0 ∧ Fits w (ws.outBase + 1 + st.idx) ∧ Fits w (st.idx * ws.n) ∧
-    Fits w (ws.bC + (st.idx * ws.n + j)) ∧ Fits w (st.idx + 1) ∧
-    Fits w (st.acc + cScaled / ws.scale)
+private abbrev SumScaledBodySafe (w : ℕ) (x : (AuctionWS × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  let ((ws, idx), acc) := x
+  let j := s.mem (ws.outBase + 1 + idx)
+  let cScaled := s.mem (ws.bC + (idx * ws.n + j))
+  ws.scale ≠ 0 ∧ Fits w (ws.outBase + 1 + idx) ∧ Fits w (idx * ws.n) ∧
+    Fits w (ws.bC + (idx * ws.n + j)) ∧ Fits w (acc + cScaled / ws.scale)
 
-private theorem sumScaledStep_realizes :
-    Realizes .exact sumScaledStep (appendWords encAuctionWS encSumState) encSumState
-      SumScaledStepSafe (fun _ _ => 0) := by
-  unfold sumScaledStep
+private theorem sumScaledBody_realizes :
+    Realizes .exact sumScaledBody WordEncoding.encode WordEncoding.encode
+      SumScaledBodySafe (fun _ _ => 0) := by
+  unfold sumScaledBody
   realize
   all_goals tauto
 
@@ -89,31 +78,34 @@ public section
 /-- Sum the unscaled shifted costs along the assignment written at `ws.outBase` and emit
 `Signed.encode inst.minCost`. -/
 def sumScaledCostProg (ws : AuctionWS) : Memory.Prog ℕ := do
-  let res ← iterate sumScaledStep ws ws.n ⟨0, 0⟩
+  let res ← forRangeFoldProg sumScaledBody ws ws.n 0
   let shiftTotal := ws.n * ws.M
-  if res.acc < shiftTotal then
-    pure (2 * (shiftTotal - res.acc) + 1)
+  if res < shiftTotal then
+    pure (2 * (shiftTotal - res) + 1)
   else
-    pure (2 * (res.acc - shiftTotal))
+    pure (2 * (res - shiftTotal))
 
 /-- Word-width safety predicate for `sumScaledCostProg`. -/
 def SumScaledCostSafe (w : ℕ) (ws : AuctionWS) (s : Memory.State) : Prop :=
-  let res := (Memory.spec 0).clientResult s (iterate sumScaledStep ws ws.n ⟨0, 0⟩)
+  let res := (Memory.spec 0).clientResult s (forRangeFoldProg sumScaledBody ws ws.n 0)
   let shiftTotal := ws.n * ws.M
-  iterationSafe sumScaledStep SumScaledStepSafe w ws ws.n ⟨0, 0⟩ s ∧
+  forRangeFoldSafe sumScaledBody SumScaledBodySafe w ws ws.n 0 s ∧
     Fits w 1 ∧ Fits w 2 ∧ Fits w shiftTotal ∧
-    (res.acc < shiftTotal →
-      res.acc ≤ shiftTotal ∧ Fits w (2 * (shiftTotal - res.acc)) ∧
-        Fits w (2 * (shiftTotal - res.acc) + 1)) ∧
-    (¬(res.acc < shiftTotal) →
-      shiftTotal ≤ res.acc ∧ Fits w (2 * (res.acc - shiftTotal)))
+    (res < shiftTotal →
+      res ≤ shiftTotal ∧ Fits w (2 * (shiftTotal - res)) ∧
+        Fits w (2 * (shiftTotal - res) + 1)) ∧
+    (¬(res < shiftTotal) →
+      shiftTotal ≤ res ∧ Fits w (2 * (res - shiftTotal)))
 
 /-- `realize` certificate for `sumScaledCostProg`. -/
 theorem sumScaledCostProg_realizes :
     Realizes .exact sumScaledCostProg encAuctionWS wordWords
       SumScaledCostSafe (fun _ _ => 0) := by
+  have hloop := realizes_forRangeFoldProg sumScaledBody_realizes fun ⟨⟨_, _⟩, _⟩ _ => by
+    rw [sumScaledBody, memoryCost_bind']
+    exact Nat.le_add_right 1 _
   unfold sumScaledCostProg
-  realize [sumScaledStep_realizes]
+  realize [hloop]
   all_goals
     unfold SumScaledCostSafe at h
     tauto
@@ -148,47 +140,45 @@ theorem sumScaledCostProg_spec {w : ℕ} (inst : Instance) (ws : AuctionWS)
         = (outputList s₀.mem ws.outBase)[i.val]'hi := (getElem_outputList _ _ _ hi).symm
       _ = inst.assignment[i.val]'(by simp) := by simp [hout]
       _ = (π i).val := by simp [Instance.assignment, π]
-  obtain ⟨hsafe_it, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀) (S := ∅)
-    (body := sumScaledStep) (safe := SumScaledStepSafe) (d := ws) (n := ws.n) (a₀ := ⟨0, 0⟩)
+  obtain ⟨hsafe_it, hloop⟩ := forRangeFoldProg_framed (w := w) (s := s₀) (S := ∅)
+    (body := sumScaledBody) (bodySafe := SumScaledBodySafe) (env := ws) (n := ws.n) (init := 0)
     (c := 2)
-    (fun k st t => t = s₀ ∧ st.idx = k ∧
-      st.acc = (((List.finRange inst.n).take k).map fun i => C_unsc (i, π i)).sum ∧
-      st.acc ≤ k * (2 * ws.M))
-    ⟨rfl, rfl, by simp, by simp⟩
-    (fun k hk st t ⟨ht, hidx, hacc_sum, hacc_le⟩ _ => by
-      subst t hidx
-      have hk' : st.idx < inst.n := hn ▸ hk
-      let i₀ : Fin inst.n := ⟨st.idx, hk'⟩
+    (fun k acc t => t = s₀ ∧
+      acc = (((List.finRange inst.n).take k).map fun i => C_unsc (i, π i)).sum ∧
+      acc ≤ k * (2 * ws.M))
+    ⟨rfl, by simp, by simp⟩
+    (fun k hk acc t ⟨ht, hacc_sum, hacc_le⟩ _ => by
+      subst t
+      have hk' : k < inst.n := hn ▸ hk
+      let i₀ : Fin inst.n := ⟨k, hk'⟩
       let j₀ : Fin inst.n := π i₀
-      have hj_mem : s₀.mem (ws.outBase + 1 + st.idx) = j₀.val := hmem_out i₀
-      have hmul_ij : st.idx * ws.n + j₀.val < ws.n * ws.n := by
+      have hj_mem : s₀.mem (ws.outBase + 1 + k) = j₀.val := hmem_out i₀
+      have hmul_ij : k * ws.n + j₀.val < ws.n * ws.n := by
         rw [hn]
-        exact Cslib.Matrix.pairIndex_lt (⟨st.idx, hk'⟩, j₀)
+        exact Cslib.Matrix.pairIndex_lt (⟨k, hk'⟩, j₀)
       have hc_mem :
-          s₀.mem (ws.bC + (st.idx * ws.n + s₀.mem (ws.outBase + 1 + st.idx))) =
+          s₀.mem (ws.bC + (k * ws.n + s₀.mem (ws.outBase + 1 + k))) =
             (inst.n + 1) * C_unsc (i₀, j₀) := by
         rw [hj_mem, hn]; exact hC_mem i₀ j₀
       have hdiv : ((inst.n + 1) * C_unsc (i₀, j₀)) / ws.scale = C_unsc (i₀, j₀) :=
         hscale.symm ▸ Nat.mul_div_right _ (Nat.succ_pos inst.n)
-      have hacc_next_le : st.acc + C_unsc (i₀, j₀) ≤ (st.idx + 1) * (2 * ws.M) := by
+      have hacc_next_le : acc + C_unsc (i₀, j₀) ≤ (k + 1) * (2 * ws.M) := by
         rw [Nat.add_mul, one_mul]
         exact Nat.add_le_add hacc_le (hC_unsc_le (i₀, j₀))
-      refine ⟨⟨by region_omega, by region_omega, by region_omega, by rw [hj_mem]; region_omega,
-        by region_omega, by
+      refine ⟨⟨by region_omega, by region_omega, by region_omega, by rw [hj_mem]; region_omega, by
           rw [hc_mem, hdiv]
           fits [Nat.mul_le_mul hk' (Nat.mul_le_mul_left 2 hM_le)]⟩, ?_⟩
-      unfold sumScaledStep
+      unfold sumScaledBody
       framed_walk
-      dsimp only
       rw [hc_mem, hdiv]
-      refine ⟨rfl, rfl, ?_, hacc_next_le⟩
+      refine ⟨rfl, ?_, hacc_next_le⟩
       rw [hacc_sum, List.take_succ_finRange hk', List.map_append, List.sum_append,
         List.map_singleton, List.sum_singleton])
     fun _ _ h _ => h
-  obtain ⟨hv_it, hmc_it, -, hs_it, -, hacc_full, hacc_le_n⟩ := framedTriple_iff_realization.mp hloop
-  set res := (Memory.spec 0).clientResult s₀ (iterate sumScaledStep ws ws.n ⟨0, 0⟩) with hres
+  obtain ⟨hv_it, hmc_it, -, hs_it, hacc_full, hacc_le_n⟩ := framedTriple_iff_realization.mp hloop
+  set res := (Memory.spec 0).clientResult s₀ (forRangeFoldProg sumScaledBody ws ws.n 0) with hres
   rw [Nat.mul_left_comm] at hacc_le_n
-  have hsum_z : (res.acc : ℤ) = inst.minCost + ((inst.n * ws.M : ℕ) : ℤ) := by
+  have hsum_z : (res : ℤ) = inst.minCost + ((inst.n * ws.M : ℕ) : ℤ) := by
     rw [hn, List.take_of_length_le (by simp), ← Fin.sum_univ_def] at hacc_full
     rw [hacc_full, Nat.cast_sum]
     have hcu_z : ∀ i : Fin inst.n, (C_unsc (i, π i) : ℤ) =

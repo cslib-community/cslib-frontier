@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentCounts
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Differences
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EndpointIncidence
 import Mathlib.Algebra.CharP.Two
-import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
@@ -294,10 +294,9 @@ theorem numericalGenusZero_of_faceEven_lifts {G : Graph} (r : RotationSystem G)
       ∃ spin : ℕ → Bool, G.edgeGradient spin = x) : r.NumericalGenusZero := by
   classical
   refine (r.numericalGenusZero_iff_component_cards hG).mpr fun d => ?_
-  have hnull := (dualMatrix r hG d).mulVecLin.finrank_range_add_finrank_ker
-  rw [← range_transpose_eq_ker_of_faceEven_lifts r hG hlift d] at hnull
-  simp only [Matrix.finrank_range_mulVecLin] at hnull
-  rw [Matrix.rank_transpose, Module.finrank_pi] at hnull
+  have hnull := Matrix.rank_add_finrank_ker_mulVecLin (dualMatrix r hG d)
+  rw [← range_transpose_eq_ker_of_faceEven_lifts r hG hlift d,
+    Matrix.finrank_range_mulVecLin, Matrix.rank_transpose] at hnull
   have hp := rank_primalMatrix G hG d
   have hd := rank_dualMatrix r hG d
   rw [r.card_component_faces_eq_dual_vertices hG]

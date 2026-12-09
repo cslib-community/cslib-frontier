@@ -325,13 +325,8 @@ private theorem toPhysTailProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp 
   rw [htr_eq] at hr_tr
   rw [htp_eq] at hr_tp
   unfold toPhysTailProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _ (2 + (2 + (2 + (4 + 0)))) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hr2 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_tr Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_tp Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq heff Set.Subset.rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩)
+  framed_triple
+  refine ⟨?_, rfl⟩
   have hloc' : bp.q b * bp.K + (loc - bp.q b * bp.K) = loc := by
     rw [← hK] at hnsl
     omega
@@ -355,12 +350,10 @@ private theorem toPhysProg_framed_slab {w b loc : ℕ} {L : BlockPoolLayout} {bp
   unfold BlockPoolLayout.rdSlabOf at hsl'
   rw [hsl'] at hrsl
   have heff := effBlkProg_framedTriple (w := w) hfr hrep (bp.slabOf b (loc / L.K)) (loc % L.K)
-  refine (show Memory.FramedTriple w s₀ _ (2 + (4 + 0)) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hrsl Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq heff Set.Subset.rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩)
-  unfold BlockPoolState.toPhys
-  rw [ite_eq_left (hK ▸ hlt), hK]
+  framed_triple
+  exact ⟨by
+    unfold BlockPoolState.toPhys
+    rw [ite_eq_left (hK ▸ hlt), hK], rfl⟩
 
 /-- Read-only `FramedTriple` for `toPhysProg`. -/
 theorem toPhysProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -381,13 +374,12 @@ theorem toPhysProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
   unfold toPhysProg
   dsimp only
   refine (show Memory.FramedTriple w s₀ _ (2 + 12) ∅ _ from ?_).mono (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hrq Set.Subset.rfl ?_
+  framed_triple_step
   refine show Memory.FramedTriple w s₀ _ 12 ∅ _ from
     Memory.FramedTriple.ite (fun hlt => (toPhysProg_framed_slab hval hfr hrep hcv hb hloc hlt).mono
       (by decide) fun _ _ h => h) fun hlt => ?_
-  refine (show Memory.FramedTriple w s₀ _ (2 + 10) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hrc Set.Subset.rfl ?_
+  refine (show Memory.FramedTriple w s₀ _ (2 + 10) ∅ _ from ?_).mono (by decide) fun _ _ h => h
+  framed_triple_step
   refine show Memory.FramedTriple w s₀ _ 10 ∅ _ from Memory.FramedTriple.ite (fun hka => ?_)
     fun hka => toPhysTailProg_framedTriple hval hfr hrep hcv hb hloc hlt
       (by simpa only [BlockPoolState.actCode, BlockPoolState.actCur, ← hK] using hka)
@@ -395,12 +387,10 @@ theorem toPhysProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
     simpa only [BlockPoolState.actCode, BlockPoolState.actCur, ← hK] using hka
   have heff := effBlkProg_framedTriple (w := w) hfr hrep (bp.actBlk b) (loc - bp.q b * L.K)
   rw [hrep.bkt_actBlk b hb (htb_bd.2.1 hlt hka').1] at hra
-  refine (show Memory.FramedTriple w s₀ _ (2 + (4 + 0)) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hra Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq heff Set.Subset.rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩)
-  unfold BlockPoolState.toPhys
-  rw [ite_eq_right (hK ▸ hlt), ite_eq_left (hK ▸ hka'), hK]
+  framed_triple
+  exact ⟨by
+    unfold BlockPoolState.toPhys
+    rw [ite_eq_right (hK ▸ hlt), ite_eq_left (hK ▸ hka'), hK], rfl⟩
 
 private theorem toPhysProg_realize_slab_act {w b loc : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m)
@@ -703,20 +693,19 @@ private theorem initBktBody_framedTriple {w k : ℕ} {L : BlockPoolLayout} {s₁
       (∀ b'' < k + 1, ∀ j < 4, L.rdBktMeta t'.mem (L.bktStride * b'' + j) = 0) ∧
       L.BktMetaOtherFrame s₁.mem t'.mem := by
   have p0 := Nat.two_pow_pos L.ptrBits
-  unfold initBktBody
-  refine (show Memory.FramedTriple w t _ (4 + (4 + (4 + (4 + 0)))) L.bktMetaReg _ from
-    ?_).mono (by omega) fun _ _ h => h
   have ilt := fun j hj => BlockPoolLayout.bktMeta_idx_lt hval hk (j := j) hj
-  refine Memory.FramedTriple.call (ft_wrBktMeta hval hwt hfr_t (ilt 0 (by omega)) p0) Set.Subset.rfl
-    fun _ u1 ⟨_, fu1, hwu1, hbm0, hne0⟩ _ => ?_
-  refine Memory.FramedTriple.call (ft_wrBktMeta hval hwu1 (fu1 ▸ hfr_t) (ilt 1 (by omega)) p0)
-    Set.Subset.rfl fun _ u2 ⟨_, fu2, hwu2, hbm1, hne1⟩ _ => ?_
-  refine Memory.FramedTriple.call (ft_wrBktMeta hval hwu2 (fu2 ▸ fu1 ▸ hfr_t)
-    (ilt 2 (by omega)) p0) Set.Subset.rfl fun _ u3 ⟨_, fu3, hwu3, hbm2, hne2⟩ _ => ?_
-  refine Memory.FramedTriple.call (ft_wrBktMeta hval hwu3 (fu3 ▸ fu2 ▸ fu1 ▸ hfr_t)
-    (ilt 3 (by omega)) p0) Set.Subset.rfl fun _ u4 ⟨_, fu4, hwu4, hbm3, hne3⟩ _ =>
-    Memory.FramedTriple.pure ⟨rfl, fu4.trans (fu3.trans (fu2.trans (fu1.trans f_t))), hwu4,
-      fun b' hb' j hj => ?_, ?_⟩
+  obtain ⟨_, u1, _, _, ht0, _, _, fu1, hwu1, hbm0, hne0⟩ :=
+    (ft_wrBktMeta hval hwt hfr_t (ilt 0 (by omega)) p0).exists_eq
+  obtain ⟨_, u2, _, _, ht1, _, _, fu2, hwu2, hbm1, hne1⟩ :=
+    (ft_wrBktMeta hval hwu1 (fu1 ▸ hfr_t) (ilt 1 (by omega)) p0).exists_eq
+  obtain ⟨_, u3, _, _, ht2, _, _, fu3, hwu3, hbm2, hne2⟩ :=
+    (ft_wrBktMeta hval hwu2 (fu2 ▸ fu1 ▸ hfr_t) (ilt 2 (by omega)) p0).exists_eq
+  obtain ⟨_, u4, _, _, ht3, _, _, fu4, hwu4, hbm3, hne3⟩ :=
+    (ft_wrBktMeta hval hwu3 (fu3 ▸ fu2 ▸ fu1 ▸ hfr_t) (ilt 3 (by omega)) p0).exists_eq
+  unfold initBktBody
+  framed_triple
+  refine ⟨rfl, fu4.trans (fu3.trans (fu2.trans (fu1.trans f_t))), hwu4,
+    fun b' hb' j hj => ?_, ?_⟩
   · rcases Nat.lt_succ_iff_lt_or_eq.mp hb' with hlt | rfl
     · have hi : ∀ m < 4, L.bktStride * b' + j ≠ L.bktStride * k + m := fun m hm heq => by
         nlinarith [Nat.mul_le_mul_right L.bktStride hlt, hval.hbktStride]
@@ -835,27 +824,26 @@ theorem initMetaProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {s₀ : Memory
   have hp0 : 0 < 2 ^ L.ptrBits := Nat.two_pow_pos _
   have htr : 6 * L.M * L.K + 1 < L.tailRingCap :=
     (BlockPoolLayout.tb_idx_lt (tb := 0) (Nat.mul_pos (by decide) hval.hM)).2
-  unfold initMetaProg
-  refine (show Memory.FramedTriple w s₀ _ (8 + (16 * L.M + (4 + (4 + 4))))
-    L.footprint _ from ?_).mono (by omega) fun _ _ h => h
-  refine Memory.FramedTriple.call (initHdrProg_framedTriple hwf hval hfr)
-    L.reg_sub_fp.1 fun _ s1 ⟨_, f1, hw1, h0, h1, h2, h3, h4, h5, h6, h7⟩ hm1 => ?_
-  have hfr1 : L.inFrontier s1.frontier := f1 ▸ hfr
-  refine Memory.FramedTriple.call (initBktLoop_spec hval hw1 hfr1).2
-    L.reg_sub_fp.2.1 fun _ s2 ⟨f2, hw2, hbm, ho2⟩ hm2 => ?_
-  have hfr2 : L.inFrontier s2.frontier := f2 ▸ hfr1
   have hmb : 0 < 4 * L.maxBlks ∧ 2 < 4 * L.maxBlks :=
     ⟨by linarith [hval.hmaxBlksPos], by linarith [hval.hmaxBlksPos]⟩
-  refine Memory.FramedTriple.call (ft_wrBlk hval hw2 hfr2 hmb.1 hp0)
-    L.reg_sub_fp.2.2.2.2.1 fun _ s3 ⟨_, f3, hw3, hbk0, hbk0_ne⟩ hm3 => ?_
+  obtain ⟨hsub1, hsub2, _, hsub4, hsub5, _⟩ := L.reg_sub_fp
+  obtain ⟨_, s1, _, _, ht1, hm1, _, f1, hw1, h0, h1, h2, h3, h4, h5, h6, h7⟩ :=
+    (initHdrProg_framedTriple hwf hval hfr).exists_eq
+  have hfr1 : L.inFrontier s1.frontier := f1 ▸ hfr
+  obtain ⟨_, s2, _, _, ht2, hm2, f2, hw2, hbm, ho2⟩ :=
+    (initBktLoop_spec hval hw1 hfr1).2.exists_eq
+  have hfr2 : L.inFrontier s2.frontier := f2 ▸ hfr1
+  obtain ⟨_, s3, _, _, ht3, hm3, _, f3, hw3, hbk0, hbk0_ne⟩ :=
+    (ft_wrBlk hval hw2 hfr2 hmb.1 hp0).exists_eq
   have hfr3 : L.inFrontier s3.frontier := f3 ▸ hfr2
-  refine Memory.FramedTriple.call (ft_wrBlk hval hw3 hfr3 hmb.2 hp0)
-    L.reg_sub_fp.2.2.2.2.1 fun _ s4 ⟨_, f4, hw4, hbk2, hbk2_ne⟩ hm4 => ?_
+  obtain ⟨_, s4, _, _, ht4, hm4, _, f4, hw4, hbk2, hbk2_ne⟩ :=
+    (ft_wrBlk hval hw3 hfr3 hmb.2 hp0).exists_eq
   have hfr4 : L.inFrontier s4.frontier := f4 ▸ hfr3
-  refine Memory.FramedTriple.call (ft_wrTailRing hval hw4 hfr4 htr hp0)
-    L.reg_sub_fp.2.2.2.1 fun _ t ⟨_, ft, hwt, htp, _⟩ hm5 =>
-    Memory.FramedTriple.pure (c := 0) ⟨hwt, ft.trans (f4.trans (f3.trans (f2.trans f1))),
-      ?_, ?_⟩
+  obtain ⟨_, t, _, _, ht5, hm5, _, ft, hwt, htp, _⟩ :=
+    (ft_wrTailRing hval hw4 hfr4 htr hp0).exists_eq
+  unfold initMetaProg
+  framed_triple
+  refine ⟨hwt, ft.trans (f4.trans (f3.trans (f2.trans f1))), ?_, ?_⟩
   · have he : ∀ {j}, j < 8 → t.mem (L.hdrBase + j) = if j = 2 then 1 else 0 := fun {j} hj =>
       (hdr_eq_of_modifies_disj hfr4 hj hd.1.2.2.1.symm hm5).trans
         ((hdr_eq_of_modifies_disj hfr3 hj hd.1.2.2.2.1.symm hm4).trans

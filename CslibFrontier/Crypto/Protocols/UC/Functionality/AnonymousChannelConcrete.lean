@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete UC security and deanonymization breaks for anonymous channels
@@ -325,20 +326,18 @@ private theorem anon_exec_succ_zero_of_support
     succProbability (exec (fanon n reqDom repDom).toProtocol A C (fun _ _ => prog) κ []).eval =
       0 := by
   let M := execMachine (fanon n reqDom repDom).toProtocol A κ C
-  have hzero : (exec (fanon n reqDom repDom).toProtocol A C (fun _ _ => prog) κ []).eval true =
-      0 := by
-    by_contra hne
-    have hmem : true ∈ (Machine.closeEval (ProbOracleComp.sample M.init >>= fun st =>
-        Prod.fst <$> M.runFrom prog st)).support := by
-      rw [PMF.mem_support_iff]
-      exact hne
-    erw [show M.init = (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init from
-      execMachine_fanon_init reqDom repDom A κ C] at hmem
-    erw [ProbOracleComp.sample_map, bind_map_left, Machine.mem_support_closeEval_bind] at hmem
-    obtain ⟨sA, _, hb⟩ := hmem
-    have hfalse := hsupp sA true hb
-    cases hfalse
-  simp [succProbability, hzero]
+  rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_zero]
+  by_contra hne
+  have hmem : true ∈ (Machine.closeEval (ProbOracleComp.sample M.init >>= fun st =>
+      Prod.fst <$> M.runFrom prog st)).support := by
+    rw [PMF.mem_support_iff]
+    exact hne
+  erw [show M.init = (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init from
+    execMachine_fanon_init reqDom repDom A κ C] at hmem
+  erw [ProbOracleComp.sample_map, bind_map_left, Machine.mem_support_closeEval_bind] at hmem
+  obtain ⟨sA, _, hb⟩ := hmem
+  have hfalse := hsupp sA true hb
+  cases hfalse
 
 private theorem anon_bind_pollReply_support
     {reqDom repDom : ℕ → List Bool → Bool} {α : Type}
@@ -779,8 +778,7 @@ theorem advantage_leakyAnon_senderSwap_eq_one (reqDom repDom : ℕ → List Bool
         (anonExecGame (leakyAnon 2 reqDom repDom) ∅
           (AdvQ := Unit) (AdvR := Bool) ⟨leakyAnonAdv, leakyAnonEnv, z⟩ κ) = 1 := by
   rw [anonPermutedExecGame, anonExecGame, eval_leakyAnon_swapped reqDom repDom κ z hdom,
-    eval_leakyAnon_real reqDom repDom κ z hdom, Game.advantage_comm, Game.advantage_pure_false]
-  simp [succProbability]
+    eval_leakyAnon_real reqDom repDom κ z hdom, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Sender-swap `Game.IndistinguishableWithin` fails for `leakyAnon` against any resource class
 `Within` admitting `⟨leakyAnonAdv, leakyAnonEnv, z⟩` whenever `ε κ r < 1`. -/

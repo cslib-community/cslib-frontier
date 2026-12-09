@@ -283,13 +283,6 @@ theorem codeCols_polytime :
 @[fun_prop]
 theorem wellFormedB_polytime :
     ComputableInPolyTime wellFormedB encBimatrix encBool := by
-  have hB := encBimatrix_matB_polyTime .id'
-  have hlenB := ((length_list _).comp hB).decide_eq' codeRows_polytime
-  have hrow := ((length_list encRat).comp (snd _ _)).decide_eq' (codeCols_polytime.comp (fst _ _))
-  have ha1 := allWithInput (encA := encList encRat) (test := fun c r => decide (r.length = cols c))
-    (encBimatrix_matA_polyTime .id') hrow
-  have ha2 := allWithInput (encA := encList encRat) (test := fun c r => decide (r.length = cols c))
-    hB hrow
   polytime [wellFormedB]
 
 /-! ### Section 3: Exact FNP verifier -/
@@ -453,14 +446,10 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encBits)
     (hdec : ComputableInPolyTime dec encIn encWitnessPairs) :
     ComputableInPolyTime (fun x => verifiesDecoded (c x) (w x) (dec x)) encIn encBool := by
-  have hreenc : ComputableInPolyTime (fun x => encWitnessPairs (dec x)) encIn encBits :=
+  have _ : ComputableInPolyTime (fun x => encWitnessPairs (dec x)) encIn encBits :=
     (of_eq (f := fun z => encWitnessPairs z) (encIn := encWitnessPairs)
       (encOut := encBits) fun _ => rfl).comp hdec
-  have hxl : ComputableInPolyTime (fun x => (dec x).1) encIn (encList encRatData) :=
-    (fst _ _).comp hdec
-  have hyl : ComputableInPolyTime (fun x => (dec x).2) encIn (encList encRatData) :=
-    (snd _ _).comp hdec
-  have hm1 : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).rows
         (scaleVecNum (vecProdDen (dec x).1) (dec x).1) (pay1Vec (c x) (dec x).2))
       encIn encIntBin :=
@@ -468,7 +457,7 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
       (fun x => ((c x).rows, scaleVecNum (vecProdDen (dec x).1) (dec x).1,
         pay1Vec (c x) (dec x).2))
       encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
-  have hm2 : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).cols
         (scaleVecNum (vecProdDen (dec x).2) (dec x).2) (pay2Vec (c x) (dec x).1))
       encIn encIntBin :=
@@ -476,15 +465,6 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
       (fun x => ((c x).cols, scaleVecNum (vecProdDen (dec x).2) (dec x).2,
         pay2Vec (c x) (dec x).1))
       encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
-  have h1 := hreenc.decide_eq' hw
-  have h2 := ((length_list encRatData).comp hxl).decide_eq' (codeRows_polytime.comp hc)
-  have h3 := ((length_list encRatData).comp hyl).decide_eq' (codeCols_polytime.comp hc)
-  have h4 := (intBin_sum.comp (by polytime : ComputableInPolyTime
-    (fun x => scaleVecNum (vecProdDen (dec x).1) (dec x).1) encIn (encList encIntBin))).decide_eq'
-    (vecProdDen_polytime hxl)
-  have h5 := (intBin_sum.comp (by polytime : ComputableInPolyTime
-    (fun x => scaleVecNum (vecProdDen (dec x).2) (dec x).2) encIn (encList encIntBin))).decide_eq'
-    (vecProdDen_polytime hyl)
   polytime [verifiesDecoded]
 
 private theorem verifiesBimatrixNash_polytime :

@@ -510,7 +510,7 @@ private theorem hasCircuit_lagrange_sum {K : Type u} [Field K] [CharZero K] {m s
   refine ⟨hasCircuit_sum_smul (fun n => ((n : K) + 1)⁻¹)
       (fun n => (lastVariableEquiv K m (g₀ ^ (n + 1))).coeff n) (2 * (D + 1))
       (fun n hn => (hcoeff_each n hn).1),
-    totalDegree_finsetSum_le fun n hn => (totalDegree_smul_le _ _).trans (hcoeff_each n hn).2⟩
+    by total_degree⟩
 
 private theorem exists_hasCircuit_of_root_small {K : Type u} [Field K] [CharZero K]
     {m s D : ℕ} (hm : m ≤ s + 1) {Q : MvPolynomial (Fin (m + 1)) K} {g : MvPolynomial (Fin m) K}
@@ -705,10 +705,7 @@ private theorem totalDegree_le_of_rename_active {K : Type u} [Field K] {k m : �
   refine totalDegree_aeval_le (fun v => ?_) Q
   refine Fin.lastCases (by simp [projAll]) (fun i => ?_) v
   dsimp only [projAll]
-  rw [Fin.lastCases_castSucc]
-  split_ifs
-  · exact (totalDegree_X _).le
-  · simp
+  total_degree [Fin.lastCases_castSucc]
 
 private theorem exists_active_circuit_restriction {K : Type u} [Field K] {k s D : ℕ}
     {Q : MvPolynomial (Fin (k + 1)) K} (hQc : HasCircuit Q s) (hQd : Q.totalDegree ≤ D) :
@@ -786,12 +783,7 @@ theorem exists_circuit_of_root {K : Type u} [Field K] [CharZero K] {k s D : ℕ}
     simp only [projPrefix, emb, (iso j).property, ↓reduceDIte]
     exact congrArg MvPolynomial.X (iso.symm_apply_apply j)
   let g_small : MvPolynomial (Fin m) K := MvPolynomial.aeval projPrefix g
-  have hg_small_deg : g_small.totalDegree ≤ D := by
-    refine (totalDegree_aeval_le (fun i => ?_) g).trans hgd
-    dsimp only [projPrefix]
-    split_ifs
-    · exact (totalDegree_X _).le
-    · simp
+  have hg_small_deg : g_small.totalDegree ≤ D := by total_degree
   have hroot_small : MvPolynomial.aeval (Fin.lastCases g_small MvPolynomial.X) Q_small = 0 := by
     have h0 := congrArg (MvPolynomial.aeval projPrefix) hroot
     rw [map_zero, ← hrename_Q, aeval_rename, comp_aeval_apply] at h0

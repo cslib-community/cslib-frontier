@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Direct and eavesdropping security of Schnorr identification in the strict-PPT model
@@ -318,10 +318,7 @@ private theorem schnorrHonestTranscript_eq_bind_uniform (d : F.Desc) (α : ZMod 
             c, z.val.bits) := by
   simp only [schnorrHonestTranscript, pmf_norm]
   pmf_swap with c
-  conv_lhs =>
-    rw [← PMF.uniformOfFintype_map_sub_right ((ofBits c : ZMod (F.order d)) * α)]
-  rw [PMF.bind_map, ← PMF.bind_pure_comp]
-  congr 1 with z : 1
+  relabel_uniform ← (· - (ofBits c : ZMod (F.order d)) * α) with z
   simp only [Function.comp_apply, sub_smul, mul_smul, sub_add_cancel]
 
 variable (F) in

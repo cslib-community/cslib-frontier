@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Primitives.AggregateMAC
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -157,14 +158,14 @@ theorem aggMacStaticRO_succWithin (K M T : ℕ → Type)
           decide (aggVerify f (forge' ((queries n).restrict f)).entries
             (forge' ((queries n).restrict f)).tag)) true =
         (Fintype.card (T n) : ℝ≥0∞)⁻¹ := by
-      rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+      rw [Cslib.Probability.PMF.map_decide_apply_true]
       exact eval_aggVerify_randomOracle_eq (queries n) forge' pickFresh' hfresh' hcop'
     ennreal_to_nnreal [Game.succProbability] using hmono.trans_eq heq
   · have hmem : ∀ e, e ∈ queries n := fun e => Classical.byContradiction fun hn => hne ⟨e, hn⟩
-    have hpure : aggMacStaticROGame K M T queries A n = PMF.pure false := by
-      refine Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ => ?_
-      exact decide_eq_false fun h => absurd (hmem (A.pickFresh n ((queries n).restrict f))) h.1
-    simp [Game.succProbability, hpure]
+    rw [aggMacStaticROGame, Game.succProbability_eq_zero_iff.mpr
+      (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ =>
+        decide_eq_false fun h => absurd (hmem (A.pickFresh n ((queries n).restrict f))) h.1)]
+    exact zero_le
 
 /-- Fixed-transcript forgery attempt paired with a candidate witness entry. -/
 structure CondROAdversary (K M T : ℕ → Type) where
@@ -211,17 +212,16 @@ theorem aggMacCondRO_succWithin (K M T : ℕ → Type)
       rw [decide_eq_decide]
       exact ⟨fun h => h.2.2, fun h => ⟨hok.1, hok.2, h⟩⟩
     have htrue : aggMacCondROGame K M T S v A n true = (Fintype.card (T n) : ℝ≥0∞)⁻¹ := by
-      rw [aggMacCondROGame, PMF.map, Function.comp_def]
-      dsimp only
+      rw [aggMacCondROGame]
       simp_rw [hpred]
-      rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
+      rw [Cslib.Probability.PMF.map_decide_apply_true]
       exact eval_aggVerify_cond_randomOracle_eq (S n) (v n) (A.attempt n) (A.eStar n)
         hok.1 hok.2
     ennreal_to_nnreal [Game.succProbability] using htrue.le
-  · have hpure : aggMacCondROGame K M T S v A n = PMF.pure false := by
-      refine Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ => ?_
-      exact decide_eq_false fun h => hok ⟨h.1, h.2.1⟩
-    simp [Game.succProbability, hpure]
+  · rw [aggMacCondROGame, Game.succProbability_eq_zero_iff.mpr
+      (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ =>
+        decide_eq_false fun h => hok ⟨h.1, h.2.1⟩)]
+    exact zero_le
 
 /-! ### Exponent-two duplicate & middle-cancellation attacks (`succProbability = 1`) -/
 
@@ -251,13 +251,11 @@ theorem succProbability_aggMacROUnconstrainedGame_eq_zero (K M T : ℕ → Type)
     (hfail : ∀ v, A.pickFresh n v ∈ queries n ∨
       entryCount (A.forge n v).entries (A.pickFresh n v) = 0) :
     Game.succProbability (aggMacROUnconstrainedGame K M T queries A n) = 0 := by
-  have hpure : aggMacROUnconstrainedGame K M T queries A n = PMF.pure false := by
-    refine Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ => ?_
-    refine decide_eq_false fun ⟨hf1, hf2, _⟩ => ?_
-    rcases hfail ((queries n).restrict f) with hmem | hzero
-    · exact hf1 hmem
-    · exact absurd hzero hf2.ne'
-  simp [Game.succProbability, hpure]
+  refine Game.succProbability_eq_zero_iff.mpr (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ =>
+    decide_eq_false fun ⟨hf1, hf2, _⟩ => ?_)
+  rcases hfail ((queries n).restrict f) with hmem | hzero
+  · exact hf1 hmem
+  · exact absurd hzero hf2.ne'
 
 /-- Zero-query duplicate-entry attacker `[e, e]` with tag `0` for monoids of exponent two. -/
 @[expose] def aggMacDupROAttacker (K M T : ℕ → Type)
@@ -283,18 +281,12 @@ theorem not_aggMacROUnconstrained_succWithin_of_admits (K M T : ℕ → Type)
   intro hsucc
   have hcount : 0 < entryCount (fun _ : Fin 2 => eChoice n) (eChoice n) := by
     simp [entryCount]
-  have hpure : aggMacROUnconstrainedGame K M T queries
-      (aggMacDupROAttacker K M T queries eChoice) n = PMF.pure true := by
-    refine Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f hfmem => ?_
-    have hdup := (PMF.toOuterMeasure_apply_eq_one_iff _ _).mp
-      (eval_aggVerify_dup_eq_one htwo (eChoice n)) hfmem
-    exact decide_eq_true ⟨hfresh, hcount, hdup⟩
   have heq : Game.succProbability (aggMacROUnconstrainedGame K M T queries
-      (aggMacDupROAttacker K M T queries eChoice) n) = 1 := by
-    simp [Game.succProbability, hpure]
-  have hle := hsucc n r (aggMacDupROAttacker K M T queries eChoice) hA
-  rw [heq] at hle
-  exact absurd hle hlt.not_ge
+      (aggMacDupROAttacker K M T queries eChoice) n) = 1 :=
+    Game.succProbability_eq_one_iff.mpr (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f hfmem =>
+      decide_eq_true ⟨hfresh, hcount, (PMF.toOuterMeasure_apply_eq_one_iff _ _).mp
+        (eval_aggVerify_dup_eq_one htwo (eChoice n)) hfmem⟩)
+  exact absurd (heq ▸ hsucc n r (aggMacDupROAttacker K M T queries eChoice) hA) hlt.not_ge
 
 /-- Instance sampled by `aggMacCancelMiddleGame`: a tag evaluation map together with left, shared
 middle, and right sub-batches of lengths `m`, `k`, and `r`. -/
@@ -347,16 +339,11 @@ theorem not_aggMacCancelMiddle_succWithin_of_admits (K M T : ℕ → Type) (m k 
     ¬ Game.SuccWithin (aggMacCancelMiddleGame K M T m k r instDist) Within ε := by
   intro hsucc
   have heq : Game.succProbability (aggMacCancelMiddleGame K M T m k r instDist
-      (aggMacCancelMiddleAttacker K M T m k r) n) = 1 := by
-    have hpure : aggMacCancelMiddleGame K M T m k r instDist
-        (aggMacCancelMiddleAttacker K M T m k r) n = PMF.pure true := by
-      refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst _ => ?_
+      (aggMacCancelMiddleAttacker K M T m k r) n) = 1 :=
+    Game.succProbability_bind_eq_of_support _ fun inst _ => Game.succProbability_eq_one_iff.mpr (by
       simp only [aggMacCancelMiddleAttacker, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
       exact congrArg PMF.pure (decide_eq_true
-        (aggVerify_cancel_middle htwo inst.eval inst.lhs inst.shared inst.rhs rfl rfl))
-    simp [Game.succProbability, hpure]
-  have hle := hsucc n res (aggMacCancelMiddleAttacker K M T m k r) hA
-  rw [heq] at hle
-  exact absurd hle hlt.not_ge
+        (aggVerify_cancel_middle htwo inst.eval inst.lhs inst.shared inst.rhs rfl rfl)))
+  exact absurd (heq ▸ hsucc n res (aggMacCancelMiddleAttacker K M T m k r) hA) hlt.not_ge
 
 end Cslib.Crypto.Primitives.AggregateMAC

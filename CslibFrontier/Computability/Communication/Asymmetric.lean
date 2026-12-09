@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Tactic.LinarithCast
@@ -1960,12 +1961,9 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
         rw [PMF.sum_bind_mul, ← mul_assoc, mul_comm (k : ℝ), mul_assoc, Finset.mul_sum,
           Finset.mul_sum]
         refine Finset.sum_congr rfl fun i _ => ?_
-        rw [PMF.sum_map_mul]
-        have hunif : ((PMF.uniformOfFintype (Fin k)) i).toReal = 1 / (k : ℝ) := by
-          simp [PMF.uniformOfFintype_apply, one_div]
-        rw [hunif]
+        rw [PMF.sum_map_mul, PMF.uniformOfFintype_apply_toReal, Fintype.card_fin]
         change (P0 x).toReal * errOf i (send x) (prefOf i x) x (x i) =
-          (P0 x).toReal * ((k : ℝ) * (1 / (k : ℝ) * errOf i (send x) (prefOf i x) x (x i)))
+          (P0 x).toReal * ((k : ℝ) * ((k : ℝ)⁻¹ * errOf i (send x) (prefOf i x) x (x i)))
         field_simp [Nat.cast_ne_zero.mpr hk.ne']
       set target := ε + Real.sqrt ((a : ℝ) * Real.log 2 / (2 * (k : ℝ)))
       have havg : ∑ q : PrefixIdx k a X, wF q * (P' q).distError ν f ≤
@@ -2476,9 +2474,8 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
           have hval (c : Bool) :
               colorPred 1 1 ⟨0, Nat.two_pow_pos 1⟩ (fun _ => (⟨0, Nat.two_pow_pos 1⟩, c)) = c := by
             cases c <;> decide
-          have hunif (c : Bool) : ((PMF.uniformOfFintype Bool) c).toReal = 1 / 2 := by
-            simp [PMF.uniformOfFintype_apply]
-          simp only [predHardM, predHardN, hval, hunif, Fintype.sum_bool]
+          simp only [predHardM, predHardN, hval, PMF.uniformOfFintype_bool_apply_toReal,
+            Fintype.sum_bool]
           cases z <;> norm_num
   | r + 1, P => by
       dsimp only [predHardM, predHardN] at P ⊢

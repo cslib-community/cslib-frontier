@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.Rerandomizable
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Asymptotic rerandomizable garbling and uniform PPT explainability reductions
@@ -800,8 +799,7 @@ private theorem isPPTOn_choose_reduction {encFn : Fn ↪ List Bool} {encσ : σ 
       (fun p : ℕ × Unit => do
         let (q, st) ← (D p.1).choose p.2
         pure (q, ⟨st, q⟩)) := by
-  have := hD.choose
-  ppt
+  realize_ppt
 
 private theorem isPPTOn_guess_reduction {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
     {V : Type} {encV : V ↪ List Bool}
@@ -820,16 +818,10 @@ private theorem isPPTOn_guess_reduction {encFn : Fn ↪ List Bool} {encσ : σ �
         (encProd (encRerandReductionState Fn σ encFn encσ) (encSilentOption encWordRerandView)))
       encBool
       (fun x => x.2.2.elim ((D x.1).guess x.2.1.state none) (onSome x)) := by
-  let EIn := encProd encUnary (encProd (encRerandReductionState Fn σ encFn encσ)
-    (encSilentOption encWordRerandView))
-  have hOpt : ComputableInPolyTime
-      (fun x : ℕ × RerandReductionState Fn σ × Option WordRerandView => x.2.2)
-      EIn (encSilentOption encWordRerandView) := by
-    fun_prop
-  have hDguess := hD.guess
-  have hNone : IsPPTOn EIn encBool (fun x => (D x.1).guess x.2.1.state none) := by
-    ppt
-  refine (IsPPTOn.optionElim hOpt hNone hSome).congr fun x => ?_
+  refine (IsPPTOn.optionElim
+    (opt := fun x : ℕ × RerandReductionState Fn σ × Option WordRerandView => x.2.2)
+    (onNone := fun x => (D x.1).guess x.2.1.state none)
+    (by realize_ppt) (by realize_ppt) hSome).congr fun x => ?_
   rcases x with ⟨_, _, _ | _⟩ <;> rfl
 
 /-- **PPT certificate for `explainGbReductionWord`.** When `W` is efficient and `D` is uniform
@@ -842,10 +834,7 @@ theorem isPPT_explainGbReductionWord {encFn : Fn ↪ List Bool} {encσ : σ ↪ 
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordRerandView)
       encBool (encRerandReductionState Fn σ encFn encσ) (W.explainGbReductionWord D) where
   choose := isPPTOn_choose_reduction hD
-  guess := isPPTOn_guess_reduction hD (by
-    have hDguess := hD.guess
-    have hgb := heff.gb
-    ppt)
+  guess := isPPTOn_guess_reduction hD (by realize_ppt)
 
 private theorem isPPTOn_guess_explainRerandReduction
     {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
@@ -871,12 +860,7 @@ private theorem isPPTOn_guess_explainRerandReduction
             rerandomized := v.circuit
             candidate := (W.rerand x.1 base coins).1
             coins := coins })) :=
-  isPPTOn_guess_reduction hD (by
-    have hDguess := hD.guess
-    have hrc := heff.rerandCoinLen
-    have hgb := heff.gb
-    have hrer := heff.rerand
-    ppt)
+  isPPTOn_guess_reduction hD (by realize_ppt)
 
 /-- **PPT certificate for `explainRerandReductionLeftWord`.** When `W` is efficient,
 `unexplainGb` is polynomial-time computable, and `D` is uniform strict two-stage PPT,

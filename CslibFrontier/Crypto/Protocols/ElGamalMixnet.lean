@@ -13,7 +13,7 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Module.Defs
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Module.ZMod
@@ -301,8 +301,7 @@ theorem reEncDist_eq_of_dec_eq {g : G} (hg : Function.Surjective fun c : ZMod q 
     reEncDist q g (sk • g) ct₁ = reEncDist q g (sk • g) ct₂ := by
   obtain ⟨r₀, rfl⟩ := exists_reEnc_eq hg sk h
   simp only [reEncDist, reEnc_reEnc]
-  conv_rhs => rw [← PMF.uniformOfFintype_map_add_left r₀, PMF.map_comp]
-  rfl
+  relabel_uniform (r₀ + ·)
 
 /-- **Shuffle anonymity**: if `c ↦ c • g` is surjective and the decryptions of `cts₁` and `cts₂`
 agree up to a permutation `σ`, a mix step under a uniform permutation and uniform randomness has
@@ -323,20 +322,9 @@ theorem shuffleDist_eq_of_perm {n : ℕ} {g : G} (hg : Function.Surjective fun c
     rw [hc, reEnc_reEnc]
     rfl
   symm
-  calc shuffleDist q g (sk • g) cts₂
-      = (PMF.uniformOfFintype (Equiv.Perm (Fin n))).bind fun π =>
-          ((PMF.uniformOfFintype (Fin n → ZMod q)).map ((fun i => t (σ.symm (π i))) + ·)).map
-            fun r => shuffle g (sk • g) (σ⁻¹ * π) r cts₁ := by
-        simp only [shuffleDist, hstep, PMF.map_comp]
-        rfl
-    _ = (PMF.uniformOfFintype (Equiv.Perm (Fin n))).bind fun π =>
-          (PMF.uniformOfFintype (Fin n → ZMod q)).map fun r =>
-            shuffle g (sk • g) (Equiv.mulLeft σ⁻¹ π) r cts₁ := by
-        simp only [PMF.uniformOfFintype_map_add_left]
-        rfl
-    _ = shuffleDist q g (sk • g) cts₁ :=
-        PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft σ⁻¹) fun π =>
-          (PMF.uniformOfFintype (Fin n → ZMod q)).map fun r => shuffle g (sk • g) π r cts₁
+  simp only [shuffleDist, hstep]
+  relabel_uniform (σ⁻¹ * ·) with π
+  relabel_uniform ((fun i => t (σ.symm (π i))) + ·)
 
 /-- Ciphertexts decrypting to `m` under `sk`. -/
 @[expose] def decFiber [Fintype G] [DecidableEq G] (sk : ZMod q) (m : G) :

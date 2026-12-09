@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import Mathlib.RingTheory.Norm.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
@@ -1189,16 +1190,11 @@ theorem card_prod_linear_system_le_factorial {F : Type*} [Field F] {s : ℕ}
   obtain ⟨μ, hμ_monic, hμ_deg, hμ_eval⟩ := exists_monic_annihilator_le_factorial a' ha' θ
   let Q : Polynomial F' := μ.map (MvPolynomial.eval b')
   have hQ_monic : Q.Monic := hμ_monic.map (MvPolynomial.eval b')
-  have hroots : S'.image val ⊆ Q.roots.toFinset := by
-    intro w hw
-    obtain ⟨z, hz, rfl⟩ := mem_image.mp hw
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hQ_monic.ne_zero, Polynomial.IsRoot, ← hθ z hz]
-    exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
   calc #S = #S' := (card_map emb).symm
-    _ = #(S'.image val) := (card_image_of_injOn hval_inj).symm
-    _ ≤ #Q.roots.toFinset := card_le_card hroots
-    _ ≤ Q.roots.card := Multiset.toFinset_card_le _
-    _ ≤ Q.natDegree := Polynomial.card_roots' Q
+    _ ≤ Q.natDegree := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hQ_monic.ne_zero
+        hval_inj fun z hz => by
+          rw [← hθ z hz]
+          exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
     _ ≤ s.factorial := by rwa [hμ_monic.natDegree_map]
 
 end KollarRonyaiSzaboAlgebra

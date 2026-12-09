@@ -14,11 +14,11 @@ public import Mathlib.Data.Set.Card
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Khrapchenko
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
@@ -615,36 +615,29 @@ theorem eventually_andXor_bounds {k : ℕ → ℕ}
       ((k N + 6 * Nat.size N + 5 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε) ∧
     ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
       (((N / 2 + 1) * (k N + 6 * Nat.size N + 5) + 1 : ℕ) : ℝ) ≤ (N : ℝ) ^ (1 + ε) := by
-  have htwo (ε : ℝ) (hε : 0 < ε) : ∀ᶠ N : ℕ in atTop, (2 : ℝ) ≤ (N : ℝ) ^ ε :=
-    ((tendsto_rpow_atTop hε).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 2
   have hfan : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
       ((k N + 6 * Nat.size N + 5 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
     intro ε hε
-    have hlog : (fun x : ℝ => 6 / Real.log 2 * Real.log x + 11) =o[atTop] fun x => x ^ (ε / 2) :=
-      ((isLittleO_log_rpow_atTop (half_pos hε)).const_mul_left _).add
-        (Asymptotics.isLittleO_const_left.2
-          (Or.inr (tendsto_norm_atTop_atTop.comp (tendsto_rpow_atTop (half_pos hε)))))
-    filter_upwards [hk _ (half_pos hε), htwo _ (half_pos hε), eventually_gt_atTop 0,
-      tendsto_natCast_atTop_atTop.eventually (hlog.def one_pos)] with N hkN h2 hN hlogN
+    filter_upwards [hk _ (half_pos hε), tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_log_add_le_rpow (6 / Real.log 2) 11 (half_pos hε)),
+      tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 2 0)]
+      with N hkN hlogN hdom
     have hsize : (Nat.size N : ℝ) ≤ Real.log N / Real.log 2 + 1 := by
       have h : Nat.size N ≤ Nat.log 2 N + 1 :=
         Nat.size_le.2 (Nat.lt_pow_succ_log_self one_lt_two N)
       have h' : (Nat.log 2 N : ℝ) ≤ Real.log N / Real.log 2 := by
         simpa [Real.logb] using Real.natLog_le_logb N 2
       cast_linarith [h, h']
-    rw [one_mul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ (N : ℝ) ^ (ε / 2))] at hlogN
-    have hsplit : (N : ℝ) ^ ε = (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) := by
-      rw [← Real.rpow_add (by exact_mod_cast hN), add_halves]
     have hrest : 6 * (Nat.size N : ℝ) + 5 ≤ (N : ℝ) ^ (ε / 2) := by
-      refine le_trans ?_ ((Real.le_norm_self _).trans hlogN)
-      rw [div_mul_eq_mul_div, mul_div_assoc]
+      rw [div_mul_eq_mul_div, mul_div_assoc] at hlogN
       linarith
-    push_cast
-    rw [hsplit]
-    nlinarith
+    cast_linarith
   refine ⟨hfan, fun ε hε => ?_⟩
-  filter_upwards [hfan _ (half_pos hε), htwo _ (half_pos hε), eventually_ge_atTop 2]
-    with N hℓ h2 hN
+  filter_upwards [hfan _ (half_pos hε), tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_add_le_rpow (show 1 + ε / 2 < 1 + ε by linarith)
+        (by linarith) 2 0),
+    eventually_ge_atTop 2] with N hℓ hdom hN
   have hpos : (0 : ℝ) < N := by exact_mod_cast (by omega : 0 < N)
   have hnat : (N / 2 + 1) * (k N + 6 * Nat.size N + 5) + 1 ≤
       2 * (N * (k N + 6 * Nat.size N + 5)) := by
@@ -653,9 +646,10 @@ theorem eventually_andXor_bounds {k : ℕ → ℕ}
       (show 1 ≤ k N + 6 * Nat.size N + 5 by omega)
     omega
   refine le_trans (Nat.cast_le.2 hnat) ?_
-  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_two, add_comm 1 ε,
-    show ε + 1 = ε / 2 + (1 + ε / 2) by ring, Real.rpow_add hpos, Real.rpow_add hpos,
-    Real.rpow_one]
-  exact mul_le_mul h2 (mul_le_mul_of_nonneg_left hℓ hpos.le) (by positivity) (by positivity)
+  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_two]
+  rw [add_zero] at hdom
+  refine le_trans ?_ hdom
+  rw [Real.rpow_add hpos, Real.rpow_one]
+  exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hℓ hpos.le) zero_le_two
 
 end Cslib.Circuits.Boolean

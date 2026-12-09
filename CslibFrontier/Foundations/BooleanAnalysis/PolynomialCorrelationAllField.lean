@@ -24,7 +24,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -529,19 +528,8 @@ private theorem two_mul_card_agree_xorMajority_le_of_two_ne_zero [DecidableEq F]
     convert hg using 3
     ext a
     simp [T, S, Fintype.mem_piFinset]
-  have hS : 2 * #S ≤ 2 ^ (2 * m + 1) := by
-    convert two_mul_card_small_le (2 * m + 1) using 3
-    ext A
-    simp only [S, mem_filter, mem_univ, true_and]
-    omega
-  have hband : #{A ∈ S | ¬isLowBlock m d A} =
-      #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + 2 * d} := by
-    simp only [S, isLowBlock, filter_filter, not_le]
-  calc 2 * #E ≤ 2 * #T := Nat.mul_le_mul_left 2 hE
-    _ = (2 * #S) ^ k + (2 * #{A ∈ S | ¬isLowBlock m d A}) ^ k :=
-        two_mul_card_filter_firstFlagUnset S k
-    _ ≤ (2 ^ (2 * m + 1)) ^ k + (2 * #{A ∈ S | ¬isLowBlock m d A}) ^ k := by gcongr
-    _ = _ := by rw [hband, ← pow_mul, Nat.mul_comm (2 * m + 1)]
+  simpa only [isLowBlock, not_le] using (Nat.mul_le_mul_left 2 hE).trans
+    (two_mul_card_filter_firstFlagUnset_small_le k m (isLowBlock m d))
 
 end CharNeTwoField
 

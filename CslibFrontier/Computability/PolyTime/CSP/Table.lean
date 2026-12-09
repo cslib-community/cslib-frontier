@@ -101,56 +101,41 @@ theorem computableInPolyTime_tableValidPositions :
 theorem computableInPolyTime_tableOutsidePositions :
     ComputableInPolyTime (fun p : ℕ × List ℕ => outsidePositions p.1 p.2)
       (encProd encUnary (encList encNat)) (encList encNat) := by
-  have hrange := ComputableInPolyTime.range.reencodeList ComputableInPolyTime.unary_to_binary
+  have _ := ComputableInPolyTime.range.reencodeList ComputableInPolyTime.unary_to_binary
   unfold outsidePositions
   simp only [List.contains_eq_mem]
-  apply ComputableInPolyTime.filterWithInput (hrange.comp (by fun_prop))
-  fun_prop
+  polytime
 
 /-- Local contraction, including malformed cases, is native polynomial-time in actual input bits. -/
 theorem computableInPolyTime_tableContract :
     ComputableInPolyTime
       (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.1.contract p.2.1 p.2.2)
       encTableContraction encTable := by
-  have := computableInPolyTime_tableOutsidePositions
-  have := computableInPolyTime_tableValidPositions
-  have := computableInPolyTime_tableDeviations
-  have := computableInPolyTime_tableProject
-  have hguard : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.1.canContract p.2.1 p.2.2)
-      encTableContraction encBool := by
-    have hwidth : ComputableInPolyTime
-        (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.2.1.length)
-        (encProd encTable (encProd (encList encBool) (encList encNat))) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by polytime)
-    polytime [canContract, encTableContraction]
-  have hdev : ComputableInPolyTime
+  have _ := computableInPolyTime_tableOutsidePositions
+  have _ := computableInPolyTime_tableValidPositions
+  have _ := computableInPolyTime_tableDeviations
+  have _ := computableInPolyTime_tableProject
+  have _ : ComputableInPolyTime
       (fun q : (Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) × List Bool =>
         deviations q.1.2.1 q.2 q.1.2.2)
       (encProd encTableContraction (encList encBool)) encUnary := by
     polytime [encTableContraction]
-  have hfilt : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
-        p.1.rows.filter fun row => decide (deviations p.2.1 row p.2.2 ≤ 1))
-      encTableContraction (encList (encList encBool)) :=
-    ComputableInPolyTime.filterWithInput (by polytime [encTableContraction])
-      (ComputableInPolyTime.unary_le' hdev (ComputableInPolyTime.const 1))
   have hrows : ComputableInPolyTime
       (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
         (p.1.rows.filter fun row => decide (deviations p.2.1 row p.2.2 ≤ 1)).map fun row =>
           project row (outsidePositions p.2.1.length p.2.2) ++
             [decide (deviations p.2.1 row p.2.2 = 1)])
-      encTableContraction (encList (encList encBool)) :=
-    ComputableInPolyTime.mapWithInput (encB := encList encBool) hfilt (by
-      have := hdev.decide_eq' (ComputableInPolyTime.const 1)
-      polytime [encTableContraction])
-  have hnewwidth : ComputableInPolyTime
+      encTableContraction (encList (encList encBool)) := by
+    polytime [encTableContraction]
+  have hguard : ComputableInPolyTime
+      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.1.canContract p.2.1 p.2.2)
+      encTableContraction encBool := by
+    polytime [canContract, encTableContraction]
+  unfold Cslib.Logic.PL.CSP.Table.contract
+  exact hguard.ite (((by polytime [encTableContraction] : ComputableInPolyTime
       (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
         (outsidePositions p.2.1.length p.2.2).length + 1)
-      encTableContraction encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime [encTableContraction])
-  unfold Cslib.Logic.PL.CSP.Table.contract
-  exact hguard.ite ((hnewwidth.prod hrows).of_enc_eq fun _ => rfl) (ComputableInPolyTime.const _)
+      encTableContraction encNat).prod hrows).of_enc_eq fun _ => rfl) (ComputableInPolyTime.const _)
 
 /-- One-hot row generation uses unary width and index. -/
 theorem computableInPolyTime_tableOneHot :

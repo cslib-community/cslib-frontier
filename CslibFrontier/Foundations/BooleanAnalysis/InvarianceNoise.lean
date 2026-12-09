@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Invariance
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import CslibFrontier.Foundations.Probability.Multilinear.InvarianceLipschitz
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -198,14 +199,10 @@ private theorem pow_mul_rpow_le_and_pow_le {ε δ : ℝ} (hε₀ : 0 < ε) (hε�
       mul_le_mul_of_nonneg_right hkL (log_pos one_lt_two).le
     simp only [L] at this
     nlinarith [log_two_lt_d9, log_pos one_lt_two, log_nonpos hε₀.le hε₁]
-  · calc (1 - δ) ^ k ≤ exp (-δ) ^ k := by
-          gcongr
-          · linarith
-          · linarith [add_one_le_exp (-δ)]
-      _ = exp (-δ * k) := by rw [← exp_natCast_mul]; ring_nf
-      _ ≤ exp δ * exp (log ε * (δ / 3)) := by
-          rw [← exp_add]
-          exact exp_le_exp.2 (by simp only [L] at hLk; nlinarith)
+  · calc (1 - δ) ^ k ≤ exp (δ + log ε * (δ / 3)) := by
+          rw [show δ + log ε * (δ / 3) = -(-δ - log ε * (δ / 3)) by ring]
+          exact Real.one_sub_pow_le_exp (by linarith) (by simp only [L] at hLk; nlinarith)
+      _ = exp δ * exp (log ε * (δ / 3)) := exp_add _ _
       _ ≤ 3 * exp (log ε * (δ / 3)) := by
           gcongr
           calc exp δ ≤ exp 1 := exp_le_exp.2 (by linarith)

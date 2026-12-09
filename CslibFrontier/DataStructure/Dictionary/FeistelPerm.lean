@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -752,11 +753,8 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
       have hSn : #S ≤ 2 ^ Ln := (le_max_left #S 2).trans (Nat.le_pow_clog (by decide) _)
       have hsLn : 2 ^ s ≤ 2 ^ Ln :=
         (Nat.le_mul_of_pos_right _ (by positivity)).trans (hconc.trans hSn)
-      calc 8 * #S ^ 2 * 2 ^ (s + 1)
-          = 16 * #S ^ 2 * 2 ^ s := by rw [pow_succ]; ring
-        _ ≤ 16 * (2 ^ Ln) ^ 2 * 2 ^ Ln := by gcongr
-        _ = 2 ^ (3 * Ln + 4) := by ring
-        _ = 2 ^ m := rfl
+      change 8 * #S ^ 2 * 2 ^ (s + 1) ≤ 2 ^ (3 * Ln + 4)
+      nat_log
     calc (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * μ / a ^ 2) ^ m
         ≤ (2 ^ (s + 1) : ℝ) * ((1 : ℝ) / 2) ^ m := by gcongr
       _ = (2 ^ (s + 1) : ℝ) / (2 ^ m : ℝ) := by rw [one_div, inv_pow, div_eq_mul_inv]
@@ -881,9 +879,8 @@ theorem le_two_pow_mul_childRouterCharBits {c T : ℕ} (hc : 1 ≤ c) :
   have hle_exp : LT ≤ c * childRouterCharBits c T := by
     rw [childRouterCharBits, max_eq_left hc]
     exact hdiv.trans (Nat.mul_le_mul_left c (le_max_right _ _))
-  calc T ≤ max T 2 := le_max_left T 2
-    _ ≤ 2 ^ LT := Nat.le_pow_clog (by decide) _
-    _ ≤ 2 ^ (c * childRouterCharBits c T) := Nat.pow_le_pow_right (by decide) hle_exp
+  have : T ≤ max T 2 := le_max_left T 2
+  nat_log
 
 /-- **Seed bit-space bound (`Corollary B.5(b)` & `Lemma 5.1(b)`)**: for every `ε_inv, α_inv, s : ℕ`
 and `1 ≤ T`,
@@ -967,14 +964,9 @@ private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
   have hA2 : 2 ≤ A := Nat.mul_le_mul hc (le_max_right α_inv 1)
   have hb1 : 1 ≤ b := le_max_left 1 _
   have hT_cb : T ≤ 2 ^ (c * b) := le_two_pow_mul_childRouterCharBits (by omega)
-  have hdom_le : 2 ^ s * T ≤ 2 ^ (A * b) := calc
-    2 ^ s * T ≤ T ^ max α_inv 1 := hgap
-    _ ≤ (2 ^ (c * b)) ^ max α_inv 1 := Nat.pow_le_pow_left hT_cb _
-    _ = 2 ^ (A * b) := by
-      rw [← Nat.pow_mul]
-      congr 1
-      dsimp [A]
-      ring
+  have hdom_le : 2 ^ s * T ≤ 2 ^ (A * b) := by
+    have : c * b * max α_inv 1 = A * b := by dsimp [A]; ring
+    nat_log
   have hS_le : #S ≤ 2 ^ (A * b) := calc
     #S ≤ Fintype.card (Fin (2 ^ s) × Fin T) := card_le_univ S
     _ = 2 ^ s * T := by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
@@ -1089,9 +1081,7 @@ theorem dens_childRouterBit_bucketLoad_outside_le {ε_inv α_inv s L : ℕ}
               (S.map (bitDomainEquiv hsL).toEmbedding) bucket : ℝ) ≤
             (#S : ℝ) / (2 ^ s : ℝ) + ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ s : ℝ)) ^ ((2 : ℝ) / 3)} :
       ℝ) ≤ 1 / (4 * (#S : ℝ) ^ 2) := by
-  have hgap_pow : 2 ^ s * 2 ^ (L - s) ≤ (2 ^ (L - s)) ^ max α_inv 1 := by
-    rw [← Nat.pow_add, Nat.add_sub_of_le hsL, ← Nat.pow_mul, Nat.mul_comm (L - s)]
-    exact Nat.pow_le_pow_right (by decide) hgap
+  have hgap_pow : 2 ^ s * 2 ^ (L - s) ≤ (2 ^ (L - s)) ^ max α_inv 1 := by nat_log
   let S' := S.map (bitDomainEquiv hsL).toEmbedding
   have hcard : #S' = #S := card_map _
   simpa only [S', hcard] using
@@ -1115,12 +1105,9 @@ theorem childRouter_conc_of_two_pow_mul_pow_four_le {s n : ℕ}
   have hmax_x : max x 2 = x := max_eq_left hx2
   have hn_le_pow : max n 2 ≤ 2 ^ (s + 1 + Lx) := by
     have hn_lt : n < 2 ^ s * (x + 1) := Nat.lt_mul_div_succ n (Nat.two_pow_pos s)
-    have hx_le : x ≤ 2 ^ Lx := (le_max_left x 2).trans (Nat.le_pow_clog (by decide) _)
-    have hn_le : n ≤ 2 ^ (s + 1 + Lx) := by
-      calc n ≤ 2 ^ s * (2 * x) := hn_lt.le.trans (Nat.mul_le_mul_left (2 ^ s) (by omega))
-        _ ≤ 2 ^ s * (2 * 2 ^ Lx) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left 2 hx_le)
-        _ = 2 ^ (s + 1 + Lx) := by rw [Nat.pow_add, Nat.pow_add, Nat.pow_one]; ring
-    exact max_le hn_le (Nat.le_self_pow (by omega) 2)
+    have : n ≤ 2 ^ s * (2 * x) := hn_lt.le.trans (Nat.mul_le_mul_left (2 ^ s) (by omega))
+    have : x ≤ max x 2 := le_max_left x 2
+    exact max_le (by nat_log) (by nat_log)
   have hm_le : childRouterHalfInd n ≤ 3 * s + 3 * Lx + 7 := by
     have hclog : Nat.clog 2 (max n 2) ≤ s + 1 + Lx := Nat.clog_le_of_le_pow hn_le_pow
     wram_omega
@@ -1134,9 +1121,8 @@ theorem childRouter_conc_of_two_pow_mul_pow_four_le {s n : ℕ}
         _ = s ^ 4 := (pow_succ' s 3).symm
         _ ≤ x := hs4_x
     · have hpow_lt : 2 ^ (Lx - 1) < x := by
-        by_contra! hge
-        have := Nat.clog_le_of_le_pow (hmax_x.symm ▸ hge)
-        omega
+        rw [← hmax_x]
+        nat_log
       have h150 : 150 * childRouterHalfInd n ≤ 2100 * (Lx - 1) := by omega
       calc (150 * childRouterHalfInd n) ^ 3
           ≤ (2100 * (Lx - 1)) ^ 3 := Nat.pow_le_pow_left h150 3

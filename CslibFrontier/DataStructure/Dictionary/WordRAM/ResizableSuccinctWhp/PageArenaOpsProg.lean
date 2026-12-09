@@ -44,10 +44,13 @@ Built atop `PageArenaBaseProg`, all three `Memory.Prog` operations satisfy
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.pageSwapPhysPagesDirProg`,
-  `pageSwapTailSlotsProg`, `pageMaybeStartJobProg`.
+  `pageSwapTailSlotsProg`, `pageMaybeStartJobProg`, `pageWriteJobProg`.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.extractPageUnperm_writePageOf`,
+  `extractPageUnperm_writeOwner`, `extractPageUnperm_writeTailRes`,
+  `extractPageUnperm_writeTailOwner`, `pageWriteJobProg_framedTriple`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.rwConfined_pageSwapPhysPagesDirProg`,
   `realizesBounded_pageSwapPhysPagesDir`, `pageSwapPhysPagesDirProg_framedTriple`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_pageSwapTailSlots`,
@@ -71,7 +74,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Packed Write & Header Job Writer Helpers -/
 
-private theorem extractPageUnperm_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update `extractPageUnperm` after writing one packed `pageOf` slot in `L.offDir`. -/
+theorem extractPageUnperm_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {vp val : ℕ} (hvp : vp < L.maxPages)
     (hval : val < 2 ^ L.ptrB) :
     let m' := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem
@@ -92,7 +96,8 @@ private theorem extractPageUnperm_writePageOf {L : PageArenaLayout} (hvL : L.Val
       have := hvL.hdirTail
       omega))
 
-private theorem extractPageUnperm_writeOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update `extractPageUnperm` after writing an owner `(side, vp)` pair in `L.offDir`. -/
+theorem extractPageUnperm_writeOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) {P sb vp : ℕ} (hP : P < L.maxPages) (hsb : sb < 2 ^ L.ptrB)
     (hvp : vp < 2 ^ L.ptrB) :
     let m₁ := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem (4 * P + 2) sb
@@ -126,7 +131,8 @@ private theorem extractPagePair_of_unperm {L : PageArenaLayout} {m₁ m₂ : ℕ
     extractPagePair L m₁ = s₂ :=
   congrArg PageUnpermState.st h
 
-private theorem extractPageUnperm_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update `extractPageUnperm` after writing one `tailRes` slot in `L.offTail`. -/
+theorem extractPageUnperm_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {k val : ℕ} (hk : k < 4 * L.pgB) (hval : val < 2 ^ L.ptrB) :
     let m' := writePacked (L.metaBase + L.offTail) L.ptrB L.w mem
       (4 * L.pgB * Bool.rec 0 1 side + k) val
@@ -146,7 +152,8 @@ private theorem extractPageUnperm_writeTailRes {L : PageArenaLayout} (hvL : L.Va
       omega)))
     (extractPagePair_writeTailRes hw mem side hk hval)
 
-private theorem extractPageUnperm_writeTailOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
+/-- Update `extractPageUnperm` after writing one `tailOwner` slot in `L.offTail`. -/
+theorem extractPageUnperm_writeTailOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) {res k : ℕ} (side : Bool) (hres : res < 8 * L.pgB) (hk : k < 8 * L.pgB) :
     let enc := 2 * k + if side then 1 else 0
     let m' := writePacked (L.metaBase + L.offTail) L.ptrB L.w mem (8 * L.pgB + res) enc
@@ -206,10 +213,12 @@ private theorem extractPageUnperm_writeJob {L : PageArenaLayout} (hvL : L.Valid 
     (fun _ ht => readPacked_congr hw (hout_eq hvL.hdisjHdrTail) ht)
     hjb
 
-private def pageWriteJobProg (hb jk js jc : ℕ) : Memory.Prog Unit :=
+/-- Write the 3-word active job tuple `(jk, js, jc)` to header slots `hb + 9..11`. -/
+@[expose] def pageWriteJobProg (hb jk js jc : ℕ) : Memory.Prog Unit :=
   pageWriteScalarTripleProg ((hb + 9, (hb + 10, hb + 11)), (jk, (js, jc)))
 
-private theorem pageWriteJobProg_framedTriple {L : PageArenaLayout} {jk js jc : ℕ} {S : Set ℕ}
+/-- Framed postcondition for `pageWriteJobProg` updating `extractPageUnperm`'s active `job`. -/
+theorem pageWriteJobProg_framedTriple {L : PageArenaLayout} {jk js jc : ℕ} {S : Set ℕ}
     {s : Memory.State} (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
     (hjk : Fits L.w jk) (hjs : Fits L.w js) (hjc : Fits L.w jc) (hsub : L.hdrSet ⊆ S) :
     Memory.FramedTriple L.w s (pageWriteJobProg L.hdrBase jk js jc) 3 S

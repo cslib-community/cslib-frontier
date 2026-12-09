@@ -92,8 +92,7 @@ theorem map_eval_edmondsMatrix (G : V × V → Bool) (r : V × V → R) :
 /-- An entry of the Edmonds matrix has total degree at most `1`. -/
 theorem totalDegree_edmondsMatrix_le (G : V × V → Bool) (i j : V) :
     (edmondsMatrix (R := R) G i j).totalDegree ≤ 1 := by
-  unfold edmondsMatrix
-  split_ifs <;> total_degree
+  total_degree [edmondsMatrix]
 
 variable [DecidableEq V]
 

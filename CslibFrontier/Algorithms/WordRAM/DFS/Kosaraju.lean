@@ -93,7 +93,6 @@ private theorem indexCompCode_spec {N w finAddr compAddr F₀ cIdx : ℕ} {comp 
       (∀ u : Fin N, y.mem (compAddr + u.val) =
         if u ∈ comp then cIdx else x.mem (compAddr + u.val)) ∧
       ∀ a, ¬(compAddr ≤ a ∧ a < compAddr + N) → y.mem a = x.mem a := by
-  apply WP.exists_execWithin
   wram_exec * [indexCompCode, hof, hfc]
   · wram_fold (fun rest y => ∃ k, y.regs pReg = F₀ + k ∧ comp.drop k = rest ∧
         (∀ u : Fin N, y.mem (compAddr + u.val) =
@@ -203,7 +202,6 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
       with v m ⟨hregs₁, hcsr₁, hvis₁, hfc₁, hfin₁, hout₁, -⟩
     case wram_call_1 => regs_frame
     set s := visit revAdj N r ⟨vis, []⟩ with hs
-    apply WP.seq
     wram_call (indexCompCode_spec (finAddr := wb + 5 * N + 3 + 2 * Mc)
         (compAddr := wb + 9 * N + 3 + 2 * Mc) (comp := s.finished.reverse) (by omega)
         (by simp; omega) hcIdx_le (by fits)
@@ -278,7 +276,6 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
       (∀ u : Fin N, y.mem (kCompAddr wb N Mc + u.val) =
         indexComponents (sccs adj (List.finRange N)) u) ∧
       ∀ a, a < kVisAddr wb N Mc → y.mem a = x.mem a := by
-    apply WP.exists_execWithin
     wram_exec * [hx₁_r.czero]
     wram_call (peelLoop_spec (wb := wb) (Mc := Mc) (rs := ord) (idx := 0) (cIdx := 0) (vis := ∅)
         (f := fun _ => 0) hN hord_len rfl hmc_rev hfit (Nat.zero_le _) ..)

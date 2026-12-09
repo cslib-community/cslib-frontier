@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.IID.FunctionCollision
@@ -266,11 +267,8 @@ theorem half_le_succProbability_birthdayCollisionFinder {H : List Bool → List 
       (birthdayCollisionFinder H msgLen fun m => ⌈2 * Real.sqrt ((2 ^ ℓ m : ℕ) : ℝ)⌉₊ + 1) n)) := by
   set s := ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1
   set μ := msgLen n
-  suffices h : ENNReal.ofReal (1 / 2) ≤ ProbComp.eval (collisionGame H valid
-      (birthdayCollisionFinder H msgLen fun m => ⌈2 * Real.sqrt ((2 ^ ℓ m : ℕ) : ℝ)⌉₊ + 1) n)
-        true by
-    refine le_trans ?_ (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) h)
-    rw [ENNReal.ofReal, ENNReal.toNNReal_coe, Real.toNNReal_div (by norm_num)]; norm_num
+  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+  rw [show ((1 / 2 : ℝ≥0) : ℝ≥0∞) = ENNReal.ofReal (1 / 2) by simp]
   refine le_collisionGame_apply_true fun k hk => ?_
   let F : (Fin s → (Fin μ → Bool)) → List (List Bool) := fun v =>
     List.ofFn fun i => List.ofFn (v i)

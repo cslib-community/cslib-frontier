@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Control
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Exec
 
@@ -82,10 +83,6 @@ theorem exec_leaf {w p A B : ℕ} (x : Data 64) (u v : ℕ → ℤ)
       have hv := congrArg Fin.val hj
       change j.val = i.val at hv
       omega)]
-    simp only [Data.set_regs,
-      Function.update_of_ne (show i ≠ Reg.length by intro h; subst i; contradiction),
-      Function.update_of_ne (show i ≠ Reg.target by intro h; subst i; contradiction),
-      Function.update_of_ne (show i ≠ Reg.operandB by intro h; subst i; contradiction),
-      Function.update_of_ne (show i ≠ Reg.operandA by intro h; subst i; contradiction)]
+    update_simp [Reg.length, Reg.target, Reg.operandB, Reg.operandA]
 
 end Cslib.Algorithms.WordRAM.Strassen

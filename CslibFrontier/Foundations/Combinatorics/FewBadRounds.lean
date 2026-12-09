@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -77,11 +77,9 @@ private theorem exists_schedule_pow_mul_le {κ : Type*} [Fintype κ] [Nonempty R
     rw [hsum, ← card_univ, ← prod_const]
     exact prod_le_prod fun i _ => Nat.add_le_add_left (hB h hh i) T
   -- averaging over the `T ^ card κ` schedules
-  have hle : ∑ ρ : κ → R, T ^ Fintype.card κ * ∑ h ∈ 𝓗, 2 ^ #{i | ρ i ∈ bad h i} ≤
-      ∑ _ρ : κ → R, #𝓗 * (T + B) ^ Fintype.card κ := by
-    rw [← mul_sum, sum_const, card_univ, Fintype.card_fun, smul_eq_mul]
-    exact Nat.mul_le_mul_left _ htotal
-  exact (exists_le_of_sum_le univ_nonempty hle).imp fun _ h => h.2
+  exact (exists_le_of_sum_le_card_mul (s := (univ : Finset (κ → R))) univ_nonempty <| by
+    rw [← mul_sum, card_univ, Fintype.card_fun]; exact Nat.mul_le_mul_left _ htotal).imp fun _ h =>
+      h.2
 
 /-- **A schedule with few bad rounds**, a step in the proof of Theorem 4.1 of
 [KhannaPuttermanSong2026] (the paper's Lemma 3.11, §3.4, p. 21, abstracted from the certificate

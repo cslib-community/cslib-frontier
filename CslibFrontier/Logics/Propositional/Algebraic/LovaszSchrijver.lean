@@ -2204,12 +2204,8 @@ private theorem prefixCornerPoly_self {n : ℕ} {R : Type*} [CommRing R] (a : Fi
 
 private theorem prefixCornerPoly_totalDegree_le {n : ℕ} {R : Type*} [CommRing R]
     (a : Fin n → Bool) (k : ℕ) : (prefixCornerPoly (R := R) a k).totalDegree ≤ 1 := by
-  unfold prefixCornerPoly
-  rw [← map_ofNat (C : R →+* MvPolynomial (Fin n) R) 2]
-  total_degree
-  split_ifs
-  · cases a _ <;> simp only [Bool.cond_true, Bool.cond_false] <;> total_degree
-  · total_degree
+  total_degree [prefixCornerPoly, (map_ofNat (C : R →+* MvPolynomial (Fin n) R) 2).symm]
+  cases a _ <;> simp only [Bool.cond_true, Bool.cond_false] <;> total_degree
 
 private theorem prefixCornerPoly_step_identity {n : ℕ} {R : Type*} [CommRing R]
     (a : Fin n → Bool) {k : ℕ} (hk : k < n) :

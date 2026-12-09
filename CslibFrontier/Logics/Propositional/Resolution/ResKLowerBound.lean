@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Resolution.Restrict
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
@@ -264,10 +265,8 @@ private lemma restrictProb_not {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
     restrictProb M (fun ω => ¬ P ω) = 1 - restrictProb M P := by
   have : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
   rw [restrictProb_of_pos hM, restrictProb_of_pos hM]
-  have h := Probability.PMF.toOuterMeasure_toReal_add_compl
+  exact Probability.PMF.toOuterMeasure_toReal_compl
     (Probability.PMF.uniformOfFintype (V → Fin (2 * M))) {ω | P ω}
-  change ((Probability.PMF.uniformOfFintype (V → Fin (2 * M))).toOuterMeasure {ω | P ω}ᶜ).toReal = _
-  linarith
 
 /-! ### Section 2: SBI Covering-Number Switching Lemma for Small Restrictions -/
 

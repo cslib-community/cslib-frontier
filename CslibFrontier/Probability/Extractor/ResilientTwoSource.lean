@@ -16,10 +16,12 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Chattopadhyay–Zuckerman reduction from resilient functions to two-source extractors
@@ -183,16 +185,13 @@ private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fi
   have h := (abs_sum_mul_sub_le _ _ φ hφ).trans
     (mul_le_mul_of_nonneg_left (hnm p hp a₀ m hm f hf) (by norm_num))
   simp only [sum_bind_mul, sum_map_mul, Fintype.sum_bool, φ, BitString.signVal_true,
-    BitString.signVal_false, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast] at h
+    BitString.signVal_false, PMF.uniformOfFintype_apply_toReal] at h
   simp only [neg_one_mul, one_mul, mul_neg, neg_add_cancel, mul_zero, sum_const_zero, sub_zero,
     mul_left_comm (p _).toReal (Fintype.card Seed : ℝ)⁻¹, ← mul_sum, abs_mul, abs_inv,
     Nat.abs_cast] at h
   rw [inv_mul_le_iff₀ (by positivity)] at h
   convert (le_abs_self _).trans h using 1
-  · simp_rw [hs, inner, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun x _ => sum_congr rfl fun r _ => by ring
+  · sum_ring [hs, inner]
   · ring
 
 /-- **Markov lemma for strong extractors**: if `cond : Y → Fin D → Seed₂` is a strong
@@ -211,9 +210,8 @@ theorem exists_badSet_isSource_of_isStrongExtractor {Y Seed₂ : Type*} {D : ℕ
       (PMF.uniformOfFintype (Fin D)).bind fun i => (q.map fun y => cond y i).map (i, ·) := by
     pmf_swap
   rw [hpairL, ← uniformOfFintype_prod, dist_bind_pair] at hstrong
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Fintype.card_fin, ← mul_sum] at hstrong
-  rw [inv_mul_le_iff₀ (Nat.cast_pos.mpr (NeZero.pos D))] at hstrong
+  rw [PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin,
+    div_le_iff₀ (Nat.cast_pos.mpr (NeZero.pos D))] at hstrong
   let B : Finset (Fin D) := univ.filter fun i =>
     (δ : ℝ) < dist (q.map fun y => cond y i) (PMF.uniformOfFintype Seed₂)
   refine ⟨B, Nat.le_floor ?_, fun i hiB => ⟨_, minEntropy_uniformOfFintype.ge, ?_⟩⟩
@@ -222,7 +220,7 @@ theorem exists_badSet_isSource_of_isStrongExtractor {Y Seed₂ : Type*} {D : ℕ
         ≤ ∑ i ∈ B, dist (q.map fun y => cond y i) (PMF.uniformOfFintype Seed₂) := by
           simpa using B.card_nsmul_le_sum _ (δ : ℝ) fun i hi => (mem_filter.mp hi).2.le
       _ ≤ _ := sum_le_sum_of_subset_of_nonneg (subset_univ B) fun _ _ _ => dist_nonneg
-      _ ≤ _ := hstrong.trans_eq (mul_comm _ _)
+      _ ≤ _ := hstrong
   · simpa [B, StatisticallyClose] using hiB
 
 /-! ### Conditional small-bias and the two-source extractor reduction -/
@@ -284,8 +282,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
     rw [sum_comm]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · simp only [evalCond, hr, ↓reduceIte, mul_sum]
-      exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
+    · sum_ring [evalCond, hr, ↓reduceIte]
     · simp [(R.apply_eq_zero_iff r).mpr hr]
   have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 := by
     unfold evalCond
@@ -313,9 +310,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
     rw [sum_comm]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · simp only [evalCond, hr, ↓reduceIte, hμ_exp, mul_sum]
-      rw [sum_comm]
-      exact sum_congr rfl fun g _ => sum_congr rfl fun x _ => by ring
+    · sum_ring [evalCond, hr, ↓reduceIte, hμ_exp]
     · simp only [evalCond, hr, ↓reduceIte, mul_zero, sum_const_zero]
   have hg_le (g : Seed₂ → Y) (hg : g ∈ μ.support) :
       |∑ r : Seed₂, (R' r).toReal *

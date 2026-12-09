@@ -17,7 +17,6 @@ public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Crypto.Negligible.Basic
@@ -348,35 +347,27 @@ private theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => crtSqrt (y x) (a x) (b x)) enc encNat := by
   unfold crtSqrt
-  have ha_pos : ∀ x, 0 < (if a x = 0 then 1 else a x) := fun x => by split_ifs <;> omega
-  have hb_pos : ∀ x, 0 < (if b x = 0 then 1 else b x) := fun x => by split_ifs <;> omega
-  have ha' : ComputableInPolyTime (fun x => if a x = 0 then 1 else a x) enc encNat := by fun_prop
-  have hb' : ComputableInPolyTime (fun x => if b x = 0 then 1 else b x) enc encNat := by fun_prop
-  have hsp : ComputableInPolyTime
-      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) ha' ha_pos
-  have hsq : ComputableInPolyTime
-      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) hb' hb_pos
-  have hinv : ComputableInPolyTime
-      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hb (by fun_prop) ha' ha_pos
-  have hmod := @ComputableInPolyTime.binary_mod'
-  have hsub : ∀ {u v : α → ℕ}, ComputableInPolyTime u enc encNat →
-      ComputableInPolyTime v enc encNat →
-      ComputableInPolyTime (fun x => u x - v x) enc encNat :=
-    fun hu hv => ComputableInPolyTime.binary_sub.comp (hu.prod hv)
   dsimp only
-  fun_prop
+  have _ : ComputableInPolyTime
+      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  have _ : ComputableInPolyTime
+      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  have _ : ComputableInPolyTime
+      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hb (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  realize_ppt
 
 private theorem computableInPolyTime_rabinFactorPair {α : Type} {enc : α ↪ List Bool}
     {u N : α → ℕ}
     (hu : ComputableInPolyTime u enc encNat)
     (hN : ComputableInPolyTime N enc encNat) :
     ComputableInPolyTime (fun x => rabinFactorPair (u x) (N x)) enc (encProd encNat encNat) := by
-  unfold rabinFactorPair
-  have hg := ComputableInPolyTime.binary_gcd' hu hN
-  fun_prop
+  realize_ppt [rabinFactorPair]
 
 attribute [local fun_prop] computableInPolyTime_crtSqrt computableInPolyTime_rabinFactorPair
 

@@ -363,7 +363,6 @@ theorem exec_visit {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
   let M := x.regs size * x.regs dimension
   refine WP.exists_execWithin ?_
   unfold visit
-  refine WP.seq ?_
   wram_call (exec_select x ho ht hH hi (by fits)) framed
     with v₁ m₁ ⟨-, haj, harho, haq, hacount, hafirst, halen, hamem⟩
   wram_exec (disch := first | fits | decide | omega)

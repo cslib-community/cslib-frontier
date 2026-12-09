@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checking a proof oracle's value at an arbitrary field point
@@ -58,14 +58,7 @@ def checkLineReply (p n : ℕ) (reply : List Bool) (reads : List ℕ) : Bool :=
     (hr : ComputableInPolyTime reply enc encBits)
     (hw : ComputableInPolyTime reads enc (encList encUnary)) :
     ComputableInPolyTime (fun a => checkLineReply (p a) (n a) (reply a) (reads a)) enc encBool := by
-  unfold checkLineReply
-  apply ComputableInPolyTime.allWithInput
-    (ComputableInPolyTime.range.comp (hn.unary_add' (.const 1)))
-  have hpar := ComputableInPolyTime.fst enc encUnary
-  have hidx := ComputableInPolyTime.snd enc encUnary
-  exact (ComputableInPolyTime.evalCoeffListMod_unary (hp.comp hpar) (hidx.unary_add' (.const 1))
-    ((computableInPolyTime_decodeReply hp hn hr).comp hpar)).decide_eq'
-      (ComputableInPolyTime.listGetDWithInput (hw.comp hpar) hidx 0)
+  polytime [checkLineReply]
 
 private def node {n p : ℕ} [Fact p.Prime] (hp : n + 1 < p) : Fin (n + 1) ↪ ZMod p where
   toFun i := ((i.val + 1 : ℕ) : ZMod p)

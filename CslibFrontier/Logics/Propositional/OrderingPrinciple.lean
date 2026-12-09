@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.FinRange
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
@@ -182,45 +183,21 @@ theorem eval_ordering_eq_true_iff (σ : Fin n × Fin n → Bool) :
       · exact Or.inr (hasym i j hij.ne hi)
     · exact (eval_orderingTransClause σ i j k).2 (htrans i j k hij hjk hik)
 
-/-- Every nonempty finite subset of an asymmetric, transitive relation has a minimal element. -/
-private theorem exists_minimal_of_asym_trans {σ : Fin n × Fin n → Bool}
-    (hasym : ∀ i j, i ≠ j → σ (i, j) = true → σ (j, i) = false)
-    (htrans : ∀ i j k, i ≠ j → j ≠ k → i ≠ k →
-      σ (i, j) = true → σ (j, k) = true → σ (i, k) = true)
-    (S : Finset (Fin n)) (hS : S.Nonempty) :
-    ∃ m ∈ S, ∀ x ∈ S, x ≠ m → σ (x, m) = false := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => exact absurd hS Finset.not_nonempty_empty
-  | @insert a S ha ih =>
-    rcases S.eq_empty_or_nonempty with rfl | hSne
-    · refine ⟨a, Finset.mem_singleton_self a, fun x hx hxa => ?_⟩
-      exact absurd (Finset.mem_singleton.1 hx) hxa
-    · obtain ⟨m, hmS, hmin⟩ := ih hSne
-      have ham : a ≠ m := fun h => ha (h ▸ hmS)
-      by_cases hrel : σ (a, m) = true
-      · refine ⟨a, Finset.mem_insert_self a S, fun x hx hxa => ?_⟩
-        have hxS : x ∈ S := (Finset.mem_insert.1 hx).resolve_left hxa
-        by_cases hxm : x = m
-        · subst hxm
-          exact hasym a x ham hrel
-        · by_contra hxa_true
-          have hxa_eq : σ (x, a) = true := Bool.eq_true_of_not_eq_false hxa_true
-          have hxm_true : σ (x, m) = true := htrans x a m hxa ham hxm hxa_eq hrel
-          exact Bool.noConfusion (hxm_true.symm.trans (hmin x hxS hxm))
-      · refine ⟨m, Finset.mem_insert_of_mem hmS, fun x hx hxm => ?_⟩
-        rcases Finset.mem_insert.1 hx with rfl | hxS
-        · exact Bool.eq_false_iff.2 hrel
-        · exact hmin x hxS hxm
-
 /-- **`GT_n` is unsatisfiable for `n ≥ 1`.** -/
 theorem not_satisfiable_ordering (hn : 1 ≤ n) : ¬ (ordering n).Satisfiable := by
   rintro ⟨σ, hσ⟩
   obtain ⟨hmin, hasym, htrans⟩ := (eval_ordering_eq_true_iff σ).1 hσ
+  let r : Fin n → Fin n → Prop := fun i j => i ≠ j ∧ σ (i, j) = true
+  have : Std.Irrefl r := ⟨fun _ h => h.1 rfl⟩
+  have : IsTrans (Fin n) r := ⟨fun i j k hij hjk => by
+    have hik : i ≠ k := fun h => by
+      subst h
+      exact Bool.noConfusion (hjk.2.symm.trans (hasym i j hij.1 hij.2))
+    exact ⟨hik, htrans i j k hij.1 hjk.1 hik hij.2 hjk.2⟩⟩
   have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, Finset.mem_univ _⟩
-  obtain ⟨m, -, hm⟩ := exists_minimal_of_asym_trans hasym htrans Finset.univ hne
+  obtain ⟨m, -, hm⟩ := (Relation.Acyclic.of_trans_irrefl (r := r)).exists_minimal_mem hne
   obtain ⟨i, him, hi⟩ := hmin m
-  exact Bool.noConfusion (hi.symm.trans (hm i (Finset.mem_univ i) him))
+  exact hm i (Finset.mem_univ i) (.single ⟨him, hi⟩)
 
 /-- `GT_n` is satisfiable iff `n = 0`. -/
 theorem satisfiable_ordering_iff : (ordering n).Satisfiable ↔ n = 0 := by

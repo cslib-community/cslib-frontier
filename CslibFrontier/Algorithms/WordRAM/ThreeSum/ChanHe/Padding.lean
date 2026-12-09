@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Initializing the four columns of a Chan–He node
@@ -101,31 +100,16 @@ theorem exec {w : ℕ} (x : Data 10) (h4 : Fits w 4)
         (x.regs pad2) (x.regs pad3) (x.regs len) ∧
       ∀ i, i.val < 6 → y.regs i = x.regs i := by
   let P (j : ℕ) (y : Data 10) : Prop :=
-    (∀ i, i.val < 6 → y.regs i = x.regs i) ∧ y.regs one = 1 ∧ y.regs four = 4 ∧
-      y.mem = memory x.mem (x.regs dst)
-        (x.regs pad0) (x.regs pad1) (x.regs pad2) (x.regs pad3) j
-  have hbody (y : Data 10) (hy : P (y.regs idx) y) (hlt : y.regs idx < x.regs len) :
-      ∃ z, ExecWithin w body y z 10 ∧ P (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, h1, hfour, hm⟩ := hy
-    refine WP.exists_execWithin ?_
-    wram_exec [body, h1, hfour, hr dst (by decide), hr pad0 (by decide), hr pad1 (by decide),
-      hr pad2 (by decide), hr pad3 (by decide)]
-    refine ⟨⟨fun i hi => by
-      simp only [Data.set_regs, Data.write_regs, Function.update_apply, Fin.ext_iff,
-        idx, addr, hr i hi]
-      split_ifs <;> omega,
-      by wram_simp [h1], by wram_simp [hfour], ?_⟩, by wram_simp⟩
-    wram_simp
-    rw [hm, memory_succ]
-  refine WP.exists_execWithin ?_
+    y.mem = memory x.mem (x.regs dst) (x.regs pad0) (x.regs pad1) (x.regs pad2) (x.regs pad3) j
   wram_exec [program]
-  wram_call (ExecWithin.loop_count P (fun y hy => hy.1 len (by decide)) hbody
-    (by wram_simp; omega) ⟨fun i hi => by
-      simp only [Data.set_regs, Function.update_apply, Fin.ext_iff, idx, one, four]
-      split_ifs <;> omega,
-      by wram_simp, by wram_simp, by wram_simp [memory_zero]⟩)
-    with y ⟨⟨hr, _, _, hm⟩, _⟩
-  exact ⟨by wram_simp; omega, hm, hr⟩
+  wram_loop_count P limit (x.regs len) cost 10 [memory_zero]
+  · intro j hlt v m hj hm
+    wram_exec [body, hj]
+    wram_simp [hj, hm, memory_succ]
+  · rintro v m - hm
+    refine ⟨by omega, hm, fun i hi => ?_⟩
+    rw [Data.havoc_regs_of_preserves (by decide +kernel +revert)]
+    have hne : i ≠ idx ∧ i ≠ one ∧ i ≠ four := by revert i hi; decide +kernel
+    wram_simp [hne.1, hne.2.1, hne.2.2]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Padding

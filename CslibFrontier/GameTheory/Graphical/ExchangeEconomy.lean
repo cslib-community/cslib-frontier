@@ -13,6 +13,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -232,10 +233,8 @@ theorem IsGraphicalEquilibrium.complete_law_of_one_price
     rcases eq_or_ne k i with rfl | hne
     · exact Or.inl rfl
     · right; rw [htop]; exact hne.symm
-  obtain ⟨i₁, -, hi₁⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-    (g := fun i => x i j₁ g) (by simpa using h₁)
-  obtain ⟨i₂, -, hi₂⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-    (g := fun i => x i j₂ g) (by simpa using h₂)
+  obtain ⟨i₁, -, hi₁⟩ := Finset.exists_pos_of_sum_pos h₁
+  obtain ⟨i₂, -, hi₂⟩ := Finset.exists_pos_of_sum_pos h₂
   exact le_antisymm
     (heq.min_price_rational i₁ j₁ g hi₁ j₂ (hall i₁ j₂))
     (heq.min_price_rational i₂ j₂ g hi₂ j₁ (hall i₂ j₁))
