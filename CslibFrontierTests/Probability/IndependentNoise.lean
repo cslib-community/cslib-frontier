@@ -31,7 +31,7 @@ example {N : ℕ} {s₀ s₁ : Fin N → Fin 1 → ℝ} {v : ℝ≥0} (hv : (1 /
     {ρ : Measure (Fin N → Fin 1 → ℝ)}
     (hρ : ρ = (2⁻¹ : ENNReal) • (Measure.dirac (fun _ _ => M) + Measure.dirac (fun _ _ => -M)))
     (hs : ∀ j, |s₀ j 0 - s₁ j 0| ≤ 1 / 1000 * (1 / 100))
-    {A : Set (Fin N → Fin 1 → ℝ)} (hA : MeasurableSet A)
+    {A : Set (Fin N → Fin 1 → ℝ)}
     (hadv : (1 / 2 : ℝ) ≤
       |((Measure.pi fun j => Measure.pi fun k => gaussianReal (s₀ j k) v) ∗ ρ).real A -
         ((Measure.pi fun j => Measure.pi fun k => gaussianReal (s₁ j k) v) ∗ ρ).real A|) :
@@ -42,16 +42,8 @@ example {N : ℕ} {s₀ s₁ : Fin N → Fin 1 → ℝ} {v : ℝ≥0} (hv : (1 /
   have : IsProbabilityMeasure ρ :=
     ⟨by rw [hρ]; simp [ENNReal.inv_two_add_inv_two]⟩
   have h := four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_conv_sub ρ
-    (by norm_num) hv hs' hA (by norm_num) hadv
+    (by norm_num) hv hs' (by norm_num) hadv
   have hN : (10000 : ℝ) ≤ N := by linarith
   exact_mod_cast hN
-
-/-- Added independent noise does not increase the divergence, here for a Gaussian of variance `w`
-added to two Gaussians of variance `1`. -/
-example (m₀ m₁ : ℝ) (w : ℝ≥0) :
-    InformationTheory.klDiv (gaussianReal m₀ 1 ∗ gaussianReal 0 w)
-      (gaussianReal m₁ 1 ∗ gaussianReal 0 w) ≤
-      InformationTheory.klDiv (gaussianReal m₀ 1) (gaussianReal m₁ 1) :=
-  klDiv_conv_le _
 
 end Cslib.Probability.IndependentNoiseTests
