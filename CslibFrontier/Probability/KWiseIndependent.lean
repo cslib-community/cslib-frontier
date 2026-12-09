@@ -309,27 +309,27 @@ there are at most `m ^ n * #S ^ m` of them. -/
 theorem _root_.Cslib.Probability.card_filter_card_image_le [DecidableEq X] (S : Finset X) {m n : ℕ}
     (hmn : m ≤ n) :
     #{t ∈ piFinset fun _ : Fin n => S | #(univ.image t) ≤ m} ≤ m ^ n * #S ^ m := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · obtain rfl := Nat.eq_zero_of_le_zero hmn
-    exact (card_filter_le _ _).trans (by simp)
-  rcases S.eq_empty_or_nonempty with rfl | hS
-  · exact (card_filter_le _ _).trans (by simp [card_piFinset, zero_pow hn.ne'])
-  suffices (#{t ∈ piFinset fun _ : Fin n => S | #(univ.image t) ≤ m} : ℚ) ≤
-      (m : ℚ) ^ n * (#S : ℚ) ^ m by exact_mod_cast this
-  rw [card_eq_sum_card_fiberwise (f := fun t => #(univ.image t)) (t := range (m + 1))
-    fun t ht => mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 ht).2), Nat.cast_sum]
-  refine (sum_le_sum fun r hr => ?_).trans ((sum_mul _ _ _).symm.trans_le
-    (mul_le_mul_of_nonneg_right (sum_pow_div_factorial_le_pow hn) (by positivity)))
-  have hle := factorial_mul_sum_prod_image_card_eq_le S (fun _ => (1 : ℚ))
-    (fun _ _ => zero_le_one) n r
-  simp only [prod_const_one, sum_const, nsmul_eq_mul, mul_one] at hle
-  rw [div_mul_eq_mul_div, le_div_iff₀' (by exact_mod_cast r.factorial_pos : (0 : ℚ) < _)]
-  have hsub : (#{t ∈ {t ∈ piFinset fun _ : Fin n => S | #(univ.image t) ≤ m} |
-      #(univ.image t) = r} : ℚ) ≤ #{t ∈ piFinset fun _ : Fin n => S | #(univ.image t) = r} :=
-    Nat.cast_le.2 (card_le_card (filter_subset_filter _ (filter_subset _ _)))
-  exact ((mul_le_mul_of_nonneg_left hsub (Nat.cast_nonneg _)).trans hle).trans
-    (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by exact_mod_cast hS.card_pos)
-      (Nat.lt_succ_iff.1 (mem_range.1 hr))) (by positivity))
+  classical
+  calc #{t ∈ piFinset fun _ : Fin n => S | #(univ.image t) ≤ m}
+      ≤ #(((piFinset fun _ : Fin n => (univ : Finset (Fin m))) ×ˢ
+          (piFinset fun _ : Fin m => S)).image fun q => q.2 ∘ q.1) := by
+        refine card_le_card fun t ht => ?_
+        obtain ⟨htS, hcard⟩ := (mem_filter.1 ht).imp_left mem_piFinset.1
+        set I := univ.image t
+        let e := I.equivFin
+        have hmem (j : Fin n) : t j ∈ I := mem_image_of_mem t (mem_univ j)
+        let v (r : Fin m) : X := if hr : r.val < #I then (e.symm ⟨r, hr⟩).val else
+          t ⟨0, lt_of_lt_of_le (Nat.zero_lt_of_lt r.isLt) hmn⟩
+        refine mem_image.2 ⟨(fun j => Fin.castLE hcard (e ⟨t j, hmem j⟩), v), ?_, ?_⟩
+        · refine mem_product.2 ⟨by simp, mem_piFinset.2 fun r => ?_⟩
+          by_cases hr : r.val < #I
+          · obtain ⟨j, -, hj⟩ := mem_image.1 (e.symm ⟨r, hr⟩).property
+            simpa only [v, hr, ↓reduceDIte, ← hj] using htS j
+          · simp only [v, hr, ↓reduceDIte]
+            exact htS _
+        · funext j
+          simp [v]
+    _ ≤ m ^ n * #S ^ m := card_image_le.trans (by simp [card_piFinset])
 
 /-- **The `2 m`-th moment bound for limited independence**: for a `2 m`-wise independent family and
 scores `Z x : Y → ℝ` with average `0` and values in `[-1, 1]` at the points `x` of a finite set

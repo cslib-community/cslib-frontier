@@ -12,11 +12,13 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Finset.Powerset
-public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
+import Mathlib.Algebra.Order.Field.GeomSum
+import Mathlib.Algebra.Order.Ring.Pow
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -31,12 +33,11 @@ limited-independence concentration bounds in `CslibFrontier.Probability.KWiseInd
 [BellareRompel1994] and [SchmidtSiegelSrinivasan1995]), together with the elementary symmetric
 polynomial bound also used in `CslibFrontier.Probability.KWiseIndependent.FallingMoment`.
 
-The core inequality `Cslib.Probability.sum_prod_fiber_moment_le` is stated purely on a table of
-per-coordinate moments `μ : X → ℕ → 𝕜` satisfying `μ x 1 = 0` and `|μ x c| ≤ v x * B ^ (c - 2)` for
-`2 ≤ c ≤ 2 * m`, so it applies equally to uniform finite averages (`expect_sum_pow_two_mul_le`),
-non-uniform `PMF` expectations, and general integrals once the `2m`-th power of a sum is expanded
-and factored over sets of at most `2 * m` coordinates. Retaining the `1 / r!` symmetry factor from
-grouping tuples by their `r`-element image yields
+Given a family of variables whose uniform expectations of products of powers on at most `2 * m`
+coordinates factor through per-coordinate moments `μ : X → ℕ → 𝕜` satisfying `μ x 1 = 0` and
+`|μ x c| ≤ v x * B ^ (c - 2)` for `2 ≤ c ≤ 2 * m`, `Cslib.Probability.expect_sum_pow_two_mul_le`
+expands the `2m`-th power, discards tuples with a singleton fiber, and groups the remaining tuples
+by their `r`-element image (retaining the `1 / r!` symmetry factor) to obtain
 
 `∑ r ∈ range (m + 1), r ^ (2 * m) / r! * B ^ (2 * (m - r)) * (∑ x ∈ S, v x) ^ r`,
 
@@ -47,12 +48,8 @@ and the `2 * (3 * m * μ) ^ m` bound in the regime `2 * m ≤ 3 * μ`.
 
 * `Cslib.Probability.factorial_mul_sum_powersetCard_prod_le`:
   `r! * ∑ T ∈ S.powersetCard r, ∏ x ∈ T, v x ≤ (∑ x ∈ S, v x) ^ r` for nonnegative `v`.
-* `Cslib.Probability.factorial_mul_sum_prod_image_card_eq_le`:
-  `r! * ∑ t with #(univ.image t) = r, ∏ x ∈ univ.image t, v x ≤ r ^ n * (∑ x ∈ S, v x) ^ r`.
 * `Cslib.Probability.sum_pow_div_factorial_le_pow`:
   `∑ r ∈ range (m + 1), r ^ n / r! ≤ m ^ n` for every `0 < n`.
-* `Cslib.Probability.sum_prod_fiber_moment_le`: distribution-free, scale- and variance-aware
-  `2m`-th central moment bound over a factored moment table `μ`.
 * `Cslib.Probability.expect_sum_pow_two_mul_le`: uniform-average (`𝔼`) `2m`-th central moment bound
   for any family of variables whose products of powers on at most `2 * m` coordinates factor.
 * `Cslib.Probability.abs_expect_pow_le_mul_pow`:
@@ -78,18 +75,6 @@ open scoped BigOperators
 section OrderedSemiring
 
 variable {X R : Type*} [CommSemiring R] [PartialOrder R] [IsOrderedRing R]
-
-private theorem pow_succ_add_mul_le_add_pow {x y : R} (hx : 0 ≤ x) (hy : 0 ≤ y) :
-    ∀ r : ℕ, x ^ (r + 1) + (r + 1 : ℕ) * y * x ^ r ≤ (x + y) ^ (r + 1)
-  | 0 => by simp
-  | r + 1 => by
-    have hstep := mul_le_mul_of_nonneg_left
-      (pow_succ_add_mul_le_add_pow hx hy r) (add_nonneg hx hy)
-    rw [← pow_succ'] at hstep
-    refine (le_add_of_nonneg_right (by positivity : 0 ≤ (r + 1 : ℕ) * y ^ 2 * x ^ r)).trans
-      (le_of_eq_of_le ?_ hstep)
-    push_cast
-    ring
 
 /-- Elementary symmetric polynomial bound: for nonnegative weights `v` on a finite set `S`,
 `r! * ∑ T ∈ S.powersetCard r, ∏ x ∈ T, v x ≤ (∑ x ∈ S, v x) ^ r`. -/
@@ -125,14 +110,17 @@ theorem factorial_mul_sum_powersetCard_prod_le (S : Finset X) (v : X → R)
         rw [Nat.factorial_succ, Nat.cast_mul]
         ring
       rw [hrew]
+      have hsum : 0 ≤ ∑ x ∈ s, v x := sum_nonneg hvs
+      have hbern := pow_add_mul_le_add_pow_of_sq_nonneg (a := ∑ x ∈ s, v x) (b := v a)
+        hsum (by positivity) (by positivity) (add_nonneg (mul_nonneg zero_le_two hsum) hva) (r + 1)
+      rw [Nat.add_sub_cancel, mul_right_comm] at hbern
       exact (add_le_add (ih hvs (r + 1))
-        (mul_le_mul_of_nonneg_left (ih hvs r) (by positivity))).trans
-        (pow_succ_add_mul_le_add_pow (sum_nonneg hvs) hva r)
+        (mul_le_mul_of_nonneg_left (ih hvs r) (by positivity))).trans hbern
 
 /-- Weighted count of `n`-tuples in `S` with exact image size `r`: grouping by the `r`-element
 image `T ∈ S.powersetCard r` leaves at most `r ^ n` tuples per image and retains the `r!`
 symmetry factor from `factorial_mul_sum_powersetCard_prod_le`. -/
-theorem factorial_mul_sum_prod_image_card_eq_le [DecidableEq X] (S : Finset X) (v : X → R)
+private theorem factorial_mul_sum_prod_image_card_eq_le [DecidableEq X] (S : Finset X) (v : X → R)
     (hv : ∀ x ∈ S, 0 ≤ v x) (n r : ℕ) :
     (r.factorial : R) *
       ∑ t ∈ {t ∈ piFinset fun _ : Fin n => S | #(univ.image t) = r},
@@ -171,25 +159,17 @@ private theorem sum_inv_factorial_le_three (m : ℕ) :
   cases m with
   | zero => simp
   | succ t =>
-    have htwo (j : ℕ) : 2 ^ j ≤ (j + 1).factorial := by
-      induction j with
-      | zero => simp
-      | succ j ih =>
-        rw [pow_succ', Nat.factorial_succ]
-        exact Nat.mul_le_mul (by omega) ih
-    have hgeom (k : ℕ) : ∑ j ∈ range k, ((1 : 𝕜) / 2) ^ j ≤ 2 := by
-      induction k with
-      | zero => simp
-      | succ k ih =>
-        rw [sum_range_succ']
-        simp only [pow_succ', pow_zero, ← mul_sum]
-        linarith
+    have hgeom : ∑ j ∈ range t, ((1 : 𝕜) / 2) ^ j ≤ 2 := by
+      rw [← Nat.Ico_zero_eq_range]
+      exact (geom_sum_Ico_le_of_lt_one (by norm_num) (by norm_num)).trans_eq (by norm_num)
     rw [sum_range_succ', Nat.factorial_zero, Nat.cast_one, div_one]
     have htail : ∑ j ∈ range t, (1 : 𝕜) / ((j + 1).factorial : 𝕜) ≤
         ∑ j ∈ range t, ((1 : 𝕜) / 2) ^ j := sum_le_sum fun j _ => by
+      have htwo : 2 ^ j ≤ (j + 1).factorial := by
+        simpa [Nat.add_comm] using Nat.factorial_mul_pow_le_factorial (m := 1) (n := j)
       rw [one_div_pow]
-      exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast htwo j)
-    linarith [hgeom t]
+      exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast htwo)
+    linarith
 
 /-- For every positive exponent `n` and every `m : ℕ`,
 `∑ r ∈ range (m + 1), r ^ n / r! ≤ m ^ n`. -/
@@ -261,7 +241,7 @@ product of fiber moments is at most
 
 Any tuple with a singleton fiber contributes `0`; the remaining tuples have every fiber of size at
 least `2`, hence at most `m` distinct entries, and are grouped by image cardinality `r`. -/
-theorem sum_prod_fiber_moment_le {X : Type*} [DecidableEq X]
+private theorem sum_prod_fiber_moment_le {X : Type*} [DecidableEq X]
     (S : Finset X) (m : ℕ) (μ : X → ℕ → 𝕜) (v : X → 𝕜) (B : 𝕜)
     (hzero : ∀ x ∈ S, μ x 1 = 0)
     (hmom : ∀ x ∈ S, ∀ c, 2 ≤ c → c ≤ 2 * m → |μ x c| ≤ v x * B ^ (c - 2)) :
