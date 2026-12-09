@@ -16,24 +16,20 @@ import Mathlib.Tactic.NormNum
 # Concrete Call-Budgeted UC Tests for `voleACTProtocol` and `fact`
 
 Standalone private tests exercising
+`CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Protocol.lean` and
 `CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Concrete.lean` on concrete
 `(n = 2)` protocol fixtures:
-1. Pointwise call budgets (`voleACTHybrid_isBounded_at`, `voleACTProtocol_isBounded_at`), honest
-   issuance-spend completeness (`voleACT_honestIssueSpend_succProbability_eq_one`), and pointwise
-   absorbed call-budget preservation (`voleACTHybrid_absorb_withinCalls_at`) paired with
-   `advantage_compose`;
-2. Stepwise `VOLEACTFullInv` invariant preservation (`voleACTProtocol_step_inl_preserves_fullInv`,
-   `voleACTProtocol_step_inr_inl_issuerPollSpend_preserves_fullInv`,
-   `voleACTProtocol_step_inr_inl_issuerFinishVerifySpend_preserves_fullInv`,
-   `voleACTProtocol_step_inr_inl_other_preserves_fullInv`,
-   `voleACTProtocol_step_inr_inl_preserves_fullInv`, `voleACTProtocol_step_preserves_fullInv`) and
-   unconditional `0`-error `(V4)` spend-authorization soundness
-   (`voleACT_spendAuthSoundness_succWithin`) under any adversary and corruption set;
+1. Pointwise call budgets (`voleACTHybrid_isBounded_at`, `voleACTProtocol_isBounded_at`) and honest
+   issuance-spend completeness (`voleACT_honestIssueSpend_succProbability_eq_one`);
+2. Unconditional `0`-error `(V4)` spend-authorization soundness
+   (`voleACT_spendAuthSoundness_succWithin`) under any adversary and corruption set (exercising
+   `mem_support_execMachine_voleACTProtocol_inv` and `voleACTProtocol_step_preserves_fullInv`);
 3. Concrete `0`-error immediate spend-view anonymity (`fact_spendOrderSwap_indistinguishableWithin`)
-   on an explicit two-client `ACTState 2` and `FactPollSpendOnly` distinguisher;
+   on an explicit two-client `ACTState 2` and `FactPollSpendOnly` distinguisher branching on both
+   `.pollPendingSpend` and `.poll` outputs;
 4. Concrete UC realizability impossibility refutations at `ε = 1 / 2 < 1` against every simulator
    (`not_voleACT_fact_immediateIssue_indistinguishableWithin_lt`,
-   `not_voleACT_fact_stmtBound_indistinguishableWithin_lt`).
+   `not_voleACT_fact_stmtBound_indistinguishableWithin_lt`) under `ucWithinCalls`.
 All declarations are `private` with zero exported test definitions.
 -/
 
@@ -123,36 +119,6 @@ private theorem toyCfg_honestIssueSpend_succ_one (z : List Bool) :
   voleACT_honestIssueSpend_succProbability_eq_one toyCfg 2 0 1 (by decide) [true] 3 1 0
     toyCfg_admitsHonestRun z
 
-private theorem toyCfg_compose_fnizk_zero (C : Finset (Fin 3)) (κ : ℕ) (z : List Bool) :
-    let πNIZK := (fnizk 2 (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound
-      toyCfg.witBound toyCfg.proofBound).toProtocol
-    let S_D := dummyAdversary 3
-      (RoutedNetQ 3 NIZKInput NIZKBackQ) (RoutedNetR NIZKOutput NIZKBackR)
-    let env : Environment 3 ACTInput (ACTOutput 2)
-        (RoutedNetQ 3 ACTInput (ACTNetQ 2 ⊕ RoutedNetQ 3 NIZKInput NIZKBackQ))
-        (RoutedNetR (ACTOutput 2) (ACTNetR 2 ⊕ RoutedNetR NIZKOutput NIZKBackR)) :=
-      fun _ _ => do
-        let _ ← queryParty (1 : Fin 3) (.issueReq [true] 3)
-        return true
-    Game.advantage
-      (ucDummyGame (compose (voleACTHybrid toyCfg 2) πNIZK) ⟨C, env, z⟩ κ)
-      (ucGame (voleACTProtocol toyCfg 2) (hybridSim S_D) ⟨C, env, z⟩ κ) = 0 := by
-  intro πNIZK S_D env
-  have hNIZK : Game.IndistinguishableWithin (ucDummyGame πNIZK) (ucGame πNIZK S_D)
-      ucWithinCalls (fun _ _ => (0 : ℝ≥0)) := fun κ' q' test' _ => by
-    dsimp only [ucDummyGame, ucGame, πNIZK, S_D]
-    rw [Game.advantage_self]
-  have hZ : ucWithinCalls κ 1 ⟨C, env, z⟩ := by
-    dsimp only [ucWithinCalls, env]
-    exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  have habs := voleACTHybrid_absorb_withinCalls_at toyCfg
-    (OracleComp.IsCostBounded.pure _ 1) (OracleComp.IsCostBounded.pure _ 1)
-    (OracleComp.IsCostBounded.pure _ 1) (fun _ _ => OracleComp.IsCostBounded.pure _ 1)
-    (OracleComp.IsCostBounded.pure _ 1) ⟨C, env, z⟩ hZ
-  have hadv := advantage_compose (voleACTHybrid toyCfg 2) πNIZK πNIZK S_D C env κ z
-  have hbd := hNIZK κ (ucAbsorbBound 1 (max (1 + 1) (1 + 1 + 1 + 1))) _ habs
-  exact le_antisymm (hadv.le.trans hbd) bot_le
-
 private theorem toyCfg_spendAuthSoundness_zero {AdvQ AdvR : Type}
     (A : ExecAdversary 3 ACTInput (ACTOutput 2) (ACTFullNetQ 2) (ACTFullNetR 2) AdvQ AdvR)
     (C : Finset (Fin 3)) (κ : ℕ) (z : List Bool)
@@ -171,9 +137,12 @@ private theorem fact_spendOrderSwap_twoClient_zero (z : List Bool) :
     let prog : ℕ → List Bool → ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
         (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) Bool :=
       fun _ _ => do
-        let _ ← queryParty (0 : Fin 3) .pollPendingSpend
-        let _ ← queryAdv (.inr .poll)
-        return true
+        let out ← queryParty (0 : Fin 3) .pollPendingSpend
+        let back ← queryAdv (.inr .poll)
+        match out, back with
+        | some (.pendingSpend _ ctx debit), .inr (.snapshot _ spends) =>
+          return decide (ctx = [true] ∧ debit = 2 ∧ spends.length = 2)
+        | _, _ => return false
     Game.advantage
       (factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ s₀ 1 2 0 1 [true] 2 false z prog 0)
       (factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ s₀ 1 2 0 1 [true] 2 true z prog 0) =
@@ -192,8 +161,13 @@ private theorem fact_spendOrderSwap_twoClient_zero (z : List Bool) :
     (by decide) (by decide) z Within (fun _ _ _ hw => hw)
   have hwithin : Within 0 () prog := by
     dsimp only [Within, prog]
-    refine OracleComp.QueriesSatisfy.bind ?_ fun _ =>
-      OracleComp.QueriesSatisfy.bind ?_ fun _ => OracleComp.QueriesSatisfy.pure _
+    refine OracleComp.QueriesSatisfy.bind ?_ fun out =>
+      OracleComp.QueriesSatisfy.bind ?_ fun back => by
+        cases out with
+        | none => exact OracleComp.QueriesSatisfy.pure _
+        | some o => cases o <;> cases back with
+          | inl _ => exact OracleComp.QueriesSatisfy.pure _
+          | inr b => cases b <;> exact OracleComp.QueriesSatisfy.pure _
     · exact OracleComp.QueriesSatisfy.query (by trivial)
     · exact OracleComp.QueriesSatisfy.query (by trivial)
   exact le_antisymm (hind 0 () prog hwithin) bot_le
@@ -206,9 +180,10 @@ private theorem toyCfg_not_realizes_immediateIssue
       (ucDummyGame (voleACTProtocol toyCfg 2))
       (ucGame (fact 2 toyCfg.maxCredit toyCfg.ctxBound).toProtocol S)
       ucWithinCalls (fun _ _ => (2⁻¹ : ℝ≥0)) :=
-  not_voleACT_fact_immediateIssue_indistinguishableWithin_lt toyCfg (n := 2) (κ := 0) (qZ := 2)
-    (by decide) S (ctx := [true]) (amt := 3) (by decide) (by decide) (by decide) []
-    (by decide) (by norm_num)
+  not_voleACT_fact_immediateIssue_indistinguishableWithin_lt toyCfg (n := 2) (κ := 0)
+    ucWithinCalls 2 S ∅ (Finset.notMem_empty 0) (client := 1) (by decide)
+    (Finset.notMem_empty 1) (ctx := [true]) (amt := 3) (by decide) (by decide) (by decide) []
+    (actImmediateIssueEnv_withinCalls 2 1 [true] 3 ∅ [] 0) (by norm_num)
 
 private theorem smallStmtCfg_not_realizes_stmtBound
     (S : Adversary 3
@@ -218,54 +193,14 @@ private theorem smallStmtCfg_not_realizes_stmtBound
       (ucDummyGame (voleACTProtocol smallStmtCfg 2))
       (ucGame (fact 2 smallStmtCfg.maxCredit smallStmtCfg.ctxBound).toProtocol S)
       ucWithinCalls (fun _ _ => (2⁻¹ : ℝ≥0)) :=
-  not_voleACT_fact_stmtBound_indistinguishableWithin_lt smallStmtCfg (n := 2) (κ := 0) (qZ := 1)
-    (by decide) S (ctx := [true]) (amt := 1) (by decide) (by decide) (by decide)
+  not_voleACT_fact_stmtBound_indistinguishableWithin_lt smallStmtCfg (n := 2) (κ := 0)
+    ucWithinCalls 1 S ∅ (client := 1) (by decide) (Finset.notMem_empty 1)
+    (ctx := [true]) (amt := 1) (by decide) (by decide) (by decide)
     (fun ck hck nf hnf r hr => by
       dsimp only [smallStmtCfg, toyCfg, echoCom] at hck hnf hr
       simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hck hnf hr
       subst hck hnf hr
       decide)
-    [] (by decide) (by norm_num)
-
-private theorem toyCfg_step_preserves_fullInv
-    (sP : VOLEACTState 2) (sN : NIZKState 2) (hs : VOLEACTFullInv toyCfg 0 ∅ sP sN)
-    (out₁ : protocolSpec 3 ACTInput (ACTOutput 2) (ACTFullNetQ 2) (ACTFullNetR 2)
-      (.inl (0, .pollPendingIssue)))
-    (sP₁ : VOLEACTState 2) (sN₁ : NIZKState 2)
-    (hr₁ : (out₁, (sP₁, sN₁)) ∈ (Machine.closeEval
-      (((voleACTProtocol toyCfg 2 0 ∅).handle (.inl (0, .pollPendingIssue))).run
-        (sP, sN))).support)
-    (out₂ : protocolSpec 3 ACTInput (ACTOutput 2) (ACTFullNetQ 2) (ACTFullNetR 2)
-      (.inr (.inl .issuerPollSpend)))
-    (sP₂ : VOLEACTState 2) (sN₂ : NIZKState 2)
-    (hr₂ : (out₂, (sP₂, sN₂)) ∈ (Machine.closeEval
-      (((voleACTProtocol toyCfg 2 0 ∅).handle (.inr (.inl .issuerPollSpend))).run
-        (sP, sN))).support)
-    (out₃ : protocolSpec 3 ACTInput (ACTOutput 2) (ACTFullNetQ 2) (ACTFullNetR 2)
-      (.inr (.inl (.issuerFinishVerifySpend 0))))
-    (sP₃ : VOLEACTState 2) (sN₃ : NIZKState 2)
-    (hr₃ : (out₃, (sP₃, sN₃)) ∈ (Machine.closeEval
-      (((voleACTProtocol toyCfg 2 0 ∅).handle
-        (.inr (.inl (.issuerFinishVerifySpend 0)))).run (sP, sN))).support)
-    (out₄ : protocolSpec 3 ACTInput (ACTOutput 2) (ACTFullNetQ 2) (ACTFullNetR 2)
-      (.inr (.inl .getParams)))
-    (sP₄ : VOLEACTState 2) (sN₄ : NIZKState 2)
-    (hr₄ : (out₄, (sP₄, sN₄)) ∈ (Machine.closeEval
-      (((voleACTProtocol toyCfg 2 0 ∅).handle (.inr (.inl .getParams))).run (sP, sN))).support) :
-    VOLEACTFullInv toyCfg 0 ∅ sP₁ sN₁ ∧
-      VOLEACTFullInv toyCfg 0 ∅ sP₂ sN₂ ∧
-      VOLEACTFullInv toyCfg 0 ∅ sP₃ sN₃ ∧
-      VOLEACTFullInv toyCfg 0 ∅ sP₄ sN₄ ∧
-      VOLEACTFullInv toyCfg 0 ∅ sP₄ sN₄ ∧
-      VOLEACTFullInv toyCfg 0 ∅ sP₁ sN₁ :=
-  ⟨voleACTProtocol_step_inl_preserves_fullInv ∅ 0 .pollPendingIssue sP sN hs out₁ sP₁ sN₁ hr₁,
-    voleACTProtocol_step_inr_inl_issuerPollSpend_preserves_fullInv ∅ sP sN hs out₂ sP₂ sN₂ hr₂,
-    voleACTProtocol_step_inr_inl_issuerFinishVerifySpend_preserves_fullInv ∅ 0
-      sP sN hs out₃ sP₃ sN₃ hr₃,
-    voleACTProtocol_step_inr_inl_other_preserves_fullInv ∅ .getParams
-      (by intro h; cases h) (fun _ h => by cases h) sP sN hs out₄ sP₄ sN₄ hr₄,
-    voleACTProtocol_step_inr_inl_preserves_fullInv ∅ .getParams sP sN hs out₄ sP₄ sN₄ hr₄,
-    voleACTProtocol_step_preserves_fullInv ∅ (.inl (0, .pollPendingIssue))
-      sP sN hs out₁ sP₁ sN₁ hr₁⟩
+    [] (actIssueAckEnv_withinCalls 2 1 [true] 1 ∅ [] 0) (by norm_num)
 
 end CslibFrontierTests.Crypto.ConcreteUcAnonymousCreditToken
