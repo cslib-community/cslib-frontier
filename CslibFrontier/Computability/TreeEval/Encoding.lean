@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
+public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Append
 

@@ -35,6 +35,14 @@ def sample : Ary.Tree 2 2 2 :=
 
 example : sample.eval = ![false, true] := by decide
 
+/-- Computable equality on `Ary.Tree` distinguishes distinct instances. -/
+example : decide (sample = sample) = true := by decide
+
+example :
+    decide (sample = .node xorGate ![
+      .node xorGate ![.leaf ![true, false], .leaf ![true, true]],
+      .node xorGate ![.leaf ![false, true], .leaf ![false, false]]]) = false := by decide
+
 /-- The Cook–Mertz procedure over `ZMod 7` computes the value of the sample instance. -/
 example : Ary.proc (Finset.univ : Finset (ZMod 7)ˣ).toList sample 1 2 0 2 =
     embed ![false, true] := by

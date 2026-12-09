@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Fin.VecNotation
+public import Mathlib.Data.Fintype.Pi
 
 /-!
 # Tree Evaluation with fan-in `d`
@@ -56,6 +56,18 @@ inductive Tree (d ℓ : ℕ) : ℕ → Type
   | node {h : ℕ} (f : Gate d ℓ) (c : Fin d → Tree d ℓ h) : Tree d ℓ (h + 1)
 
 namespace Tree
+
+/-- Computable decidable equality on `d`-ary Tree Evaluation instances. -/
+instance instDecidableEq : {d ℓ h : ℕ} → DecidableEq (Tree d ℓ h)
+  | _, _, 0, .leaf v, .leaf w =>
+    if hv : v = w then isTrue (by subst hv; rfl)
+    else isFalse (by intro heq; cases heq; exact hv rfl)
+  | d, ℓ, h + 1, .node f c, .node g c' =>
+    letI : DecidableEq (Tree d ℓ h) := instDecidableEq
+    if hf : f = g then
+      if hc : c = c' then isTrue (by subst hf; subst hc; rfl)
+      else isFalse (by intro heq; cases heq; exact hc rfl)
+    else isFalse (by intro heq; cases heq; exact hf rfl)
 
 variable {d ℓ h : ℕ}
 

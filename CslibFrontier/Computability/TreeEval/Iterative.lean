@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
+public import CslibFrontier.Init
+public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Frames of the iterative Cook–Mertz procedure
