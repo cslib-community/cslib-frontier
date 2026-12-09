@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Horner
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 
@@ -107,13 +106,6 @@ private theorem bucketProdBody_result (args : BucketProdArgs) (k prod : ℕ) (s 
   · rw [clientResult_bind_read, StateTransitionSpec.clientResult_pure]
   · rw [StateTransitionSpec.clientResult_pure, Nat.mul_zero]
 
-private theorem holdsFactorList_getElem {base : ℕ} {fs : List (FactorTable ℕ ℕ)}
-    {s : Memory.State} (h : HoldsFactorList base fs s) {k : ℕ} (hk : k < fs.length) :
-    HoldsFactor (base + 4 * k) fs[k] s := by
-  rw [← List.take_append_drop k fs, holdsFactorList_append, List.drop_eq_getElem_cons hk,
-    List.length_take_of_le hk.le] at h
-  exact h.2.1
-
 theorem evalBucketProd_cost {args : BucketProdArgs} {bucket : List (FactorTable ℕ ℕ)}
     {maxScope : ℕ} {s : Memory.State}
     (hb : HoldsFactorList args.bucketPtr bucket s) (hlen : bucket.length = args.bucketLen)
@@ -123,7 +115,7 @@ theorem evalBucketProd_cost {args : BucketProdArgs} {bucket : List (FactorTable 
   refine memoryCost_forRangeFoldProg_le (fun _ _ t => t = s) rfl fun k hk acc t ht => ?_
   subst t
   have hk' : k < bucket.length := hlen.symm ▸ hk
-  have hf := holdsFactorList_getElem hb hk'
+  have hf := hb.getElem hk'
   have hev := evalScopeIdx_cost ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx,
     s.mem (args.bucketPtr + 4 * k), s.mem (args.bucketPtr + 4 * k + 1)⟩ s
   dsimp only at hev
@@ -139,34 +131,18 @@ theorem evalBucketProd_valid {w : ℕ} {args : BucketProdArgs}
     (hout : args.outPtr + args.outLen ≤ s.frontier)
     (hb : HoldsFactorList args.bucketPtr bucket s) (hlen : bucket.length = args.bucketLen) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (evalBucketProd args)) := by
-  let maxScope := (bucket.map fun f => f.scope.length).sum
-  have hmax : ∀ f ∈ bucket, f.scope.length ≤ maxScope := fun f hf =>
-    List.le_sum_of_mem (List.mem_map_of_mem hf)
-  exact (forRangeFoldProg_framed_triple (w := w) (s := s) (body := bucketProdBody)
-    (c := 5 + maxScope * (args.outLen + 1)) (S := ∅) (env := args) (n := args.bucketLen)
-    (init := 1) (fun _ _ t => t = s) rfl
-    (fun k hk acc t ht _ => by
-      subst t
-      have hk' : k < bucket.length := hlen.symm ▸ hk
-      obtain ⟨hd, hsl, hel, hsc, hent⟩ := holdsFactorList_getElem hb hk'
-      have hev := evalScopeIdx_valid (w := w) ⟨args.dom, args.x, args.a, args.outPtr, args.outLen,
-        args.idx, s.mem (args.bucketPtr + 4 * k), s.mem (args.bucketPtr + 4 * k + 1)⟩ hout
-        (hsl ▸ hsc.1)
-      have hent_le : s.mem (args.bucketPtr + 4 * k + 2) + s.mem (args.bucketPtr + 4 * k + 3) ≤
-          s.frontier := hel ▸ hent.1
-      have hsc_le : s.mem (args.bucketPtr + 4 * k + 1) * (args.outLen + 1) ≤
-          maxScope * (args.outLen + 1) :=
-        hsl ▸ Nat.mul_le_mul_right _ (hmax _ (List.getElem_mem hk'))
-      have hcost := evalScopeIdx_cost ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx,
-        s.mem (args.bucketPtr + 4 * k), s.mem (args.bucketPtr + 4 * k + 1)⟩ s
-      dsimp only at hcost
-      refine (Memory.FramedTriple.of_readOnly ?_ (bucketProdBody_state args k acc s) rfl ?_).mono
-        le_rfl fun _ _ h => h.2
-      · unfold bucketProdBody
-        valid_prog [hev] with [evalScopeIdx_state] <;> omega
-      · prog_cost [bucketProdBody, StateTransitionSpec.clientState, runClient_read,
-          clientResult_read, evalScopeIdx_state])
-    fun _ _ _ _ => trivial).validHistory
+  refine validHistory_forRangeFoldProg (fun _ _ t => t = s) rfl fun k hk acc t ht => ?_
+  subst t
+  have hk' : k < bucket.length := hlen.symm ▸ hk
+  obtain ⟨hd, hsl, hel, hsc, hent⟩ := hb.getElem hk'
+  have hev := evalScopeIdx_valid (w := w) ⟨args.dom, args.x, args.a, args.outPtr, args.outLen,
+    args.idx, s.mem (args.bucketPtr + 4 * k), s.mem (args.bucketPtr + 4 * k + 1)⟩ hout
+    (hsl ▸ hsc.1)
+  have hent_le : s.mem (args.bucketPtr + 4 * k + 2) + s.mem (args.bucketPtr + 4 * k + 3) ≤
+      s.frontier := hel ▸ hent.1
+  refine ⟨?_, bucketProdBody_state args k acc s⟩
+  unfold bucketProdBody
+  valid_prog [hev] with [evalScopeIdx_state] <;> omega
 
 theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
     {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
@@ -185,7 +161,7 @@ theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
     ⟨rfl, by simp⟩ fun k hk prod t ⟨ht, hprod⟩ => by
       subst t
       have hk' : k < bucket.length := hlen.symm ▸ hk
-      obtain ⟨_, hsl, hel, hsc, hent⟩ := holdsFactorList_getElem hb hk'
+      obtain ⟨_, hsl, hel, hsc, hent⟩ := hb.getElem hk'
       rw [bucketProdBody_state, bucketProdBody_result]
       dsimp only
       rw [evalScopeIdx_result hout hout_len hsc.2 hsl.symm, hprod, List.take_add_one,
@@ -245,7 +221,7 @@ theorem evalBucketProd_realizes :
     have hk' : k < bucket.length := hblen.symm ▸ hk
     have hdrop : bucket.drop k = bucket[k] :: bucket.drop (k + 1) := List.drop_eq_getElem_cons hk'
     rw [hdrop, List.map_cons, List.prod_cons, ← Nat.mul_assoc] at hprod_le
-    have hf := holdsFactorList_getElem hbf hk'
+    have hf := hbf.getElem hk'
     have hent_le := holdsFactor_read_entry_le hf
     have hprod_f : prod * capFactor bucket[k] ≤ B :=
       (Nat.le_mul_of_pos_right _ (List.one_le_prod_of_one_le fun _ hx => by
@@ -278,7 +254,7 @@ theorem evalBucketProd_le_cap {args : BucketProdArgs} {bucket : List (FactorTabl
       rw [bucketProdBody_state, bucketProdBody_result, List.take_add_one,
         List.getElem?_eq_getElem hk', Option.toList_some, List.map_append, List.prod_append,
         List.map_singleton, List.prod_singleton]
-      exact ⟨rfl, Nat.mul_le_mul hle (holdsFactor_read_entry_le (holdsFactorList_getElem hb hk') _)⟩
+      exact ⟨rfl, Nat.mul_le_mul hle (holdsFactor_read_entry_le (hb.getElem hk') _)⟩
     ).2
   simpa [evalBucketProd, ← hlen] using hinv
 

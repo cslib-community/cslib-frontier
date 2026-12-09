@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BucketProd
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
@@ -110,22 +109,12 @@ theorem sumDomainValues_valid {w : ℕ} {args : SumDomainArgs}
     (hs0 : 0 < s.frontier) (hout : args.outPtr + args.outLen ≤ s.frontier)
     (hb : HoldsFactorList args.bucketPtr bucket s) (hlen : bucket.length = args.bucketLen) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (sumDomainValues args)) := by
-  let maxScope := (bucket.map fun f => f.scope.length).sum
-  have hmax : ∀ f ∈ bucket, f.scope.length ≤ maxScope := fun f hf =>
-    List.le_sum_of_mem (List.mem_map_of_mem hf)
-  exact (forRangeFoldProg_framed_triple (w := w) (s := s) (body := sumDomainBody)
-    (c := 1 + args.bucketLen * (5 + maxScope * (args.outLen + 1))) (S := ∅)
-    (env := args) (n := args.dom) (init := 0) (fun _ _ t => t = s) rfl
-    (fun k _ acc t ht _ => by
-      subst t
-      refine (Memory.FramedTriple.of_readOnly ?_ (sumDomainBody_state args k acc s) rfl ?_).mono
-        le_rfl fun _ _ h => h.2
-      · unfold sumDomainBody
-        valid_prog [evalBucketProd_valid (args := ⟨args.dom, args.x, k, args.outPtr, args.outLen,
-          args.idx, args.bucketPtr, args.bucketLen⟩) hout hb hlen] with [evalBucketProd_state]
-      · prog_cost [sumDomainBody, evalBucketProd_state]
-        exact Nat.add_le_add_left (evalBucketProd_cost hb hlen hmax) 1)
-    fun _ _ _ _ => trivial).validHistory
+  refine validHistory_forRangeFoldProg (fun _ _ t => t = s) rfl fun k _ acc t ht => ?_
+  subst t
+  refine ⟨?_, sumDomainBody_state args k acc s⟩
+  unfold sumDomainBody
+  valid_prog [evalBucketProd_valid (args := ⟨args.dom, args.x, k, args.outPtr, args.outLen,
+    args.idx, args.bucketPtr, args.bucketLen⟩) hout hb hlen] with [evalBucketProd_state]
 
 theorem sumDomainValues_le_cap {args : SumDomainArgs} {bucket : List (FactorTable ℕ ℕ)}
     {s : Memory.State} (hb : HoldsFactorList args.bucketPtr bucket s)

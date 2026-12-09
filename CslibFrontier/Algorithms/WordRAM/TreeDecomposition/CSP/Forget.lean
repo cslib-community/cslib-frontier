@@ -128,7 +128,7 @@ private theorem forgetInnerProg_spec {w : ℕ} (counting : Bool) (a : ForgetInne
 private theorem forgetInnerProg_realizes :
     Realizes .exact forgetInnerProg WordEncoding.encode WordEncoding.encode
       (fun w a s =>
-        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.m ∧ Fits w a.dLim ∧
+        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.m ∧
         Fits w (a.bagPtr + a.bagLen) ∧
         Fits w (a.cBagPtr + a.cBagLen) ∧
         Fits w (a.q ^ a.cBagLen) ∧
@@ -159,7 +159,7 @@ private theorem forgetInnerProg_realizes :
     fun _ _ => by prog_cost [forgetInnerBody, radixProjProg_state]
   unfold forgetInnerProg
   realize [hloop]
-  obtain ⟨hq_pos, h1, hfit_q, hfit_m, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
+  obtain ⟨hq_pos, h1, hfit_q, hfit_m, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
     cTbl, cCap, hcTbl_h, hcTbl_len, hcTbl_le, hfit_sumCap⟩ := h
   refine forRangeFoldSafe_of_inv
     (fun k acc t => t = s ∧ if d.mode = 1 then acc ≤ k * cCap else acc ≤ 1)
@@ -309,7 +309,7 @@ private theorem forgetFillProg_spec {w : ℕ} (counting : Bool) (a : ForgetFillA
 private theorem forgetFillProg_realizes :
     Realizes .exact forgetFillProg WordEncoding.encode WordEncoding.encode
       (fun w a s =>
-        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.dLim ∧
+        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧
         Fits w (a.bagPtr + a.bagLen) ∧
         Fits w (a.cBagPtr + a.cBagLen) ∧
         Fits w (a.q ^ a.cBagLen) ∧
@@ -325,7 +325,7 @@ private theorem forgetFillProg_realizes :
   refine Realizes.mono_mul (work := fun a _ => a.tblLen) ?_ 1 fun a s => ?_
   · unfold forgetFillProg
     realize [forgetInnerProg_realizes]
-    · obtain ⟨hq_pos, h1, hfit_q, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl, hfit_tbl,
+    · obtain ⟨hq_pos, h1, hfit_q, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl, hfit_tbl,
         cTbl, cCap, hcTbl_hi, hcTbl_h, hcTbl_len, hcTbl_le, hfit_sumCap⟩ := h
       refine iterationSafe_of_stepInv _ _ w _
         (fun (j : ℕ) (m : ℕ) (t : Memory.State) =>
@@ -336,7 +336,7 @@ private theorem forgetFillProg_realizes :
       obtain ⟨hst_ev, hres_ev⟩ := forgetOuterStep_eval d m t
       refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, ?_⟩
       · dsimp only [forgetOuterStep]
-        exact ⟨⟨hq_pos, h1, hfit_q, by fits, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
+        exact ⟨⟨hq_pos, h1, hfit_q, by fits, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
           cTbl, cCap, hcTbl_t, hcTbl_len, hcTbl_le, hfit_sumCap⟩, by fits, by fits⟩
       · rw [hst_ev]
         exact holdsIn_write_outside hcTbl_t (.inr (by rw [hcTbl_len]; omega))

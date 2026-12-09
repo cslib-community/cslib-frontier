@@ -387,7 +387,7 @@ theorem evalMultiLimbProg_spec {U w w₀ R c_tab d b_char sBase sStart L sOut : 
         t = s := by
   let hp := BitPackedDoubleTabulation.mkHashParams w w₀ R c_tab d b_char b_char
   let env : MultiLimbEnv := ⟨hp, sBase, u.val, sStart, sOut⟩
-  obtain ⟨_, _, _, _, _, _, hw, _, _, _, _, _, _, _, _, _, hhp⟩ := hpre.hashEnv
+  obtain ⟨_, _, _, _, _, _, hw, _, _, _, _, _, _, _, _, _, _⟩ := hpre.hashEnv
   have hloop := forRangeFoldProg_framed_triple (w := w) (s := s)
     (c := 1 + 2 * d * (c_tab + 2)) (S := ∅) (body := evalMultiLimbBody)
     (env := env) (n := L) (init := 0)

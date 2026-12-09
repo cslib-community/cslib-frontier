@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
@@ -360,26 +359,17 @@ private theorem smallScanLoop_invariant {c U V w n_max base u_val : ℕ}
     by
       unfold ValidProg
       intro hvm
-      exact (forRangeFoldProg_framed_triple (w := w) (s := s) (c := 4) (S := ∅)
-        (body := smallScanBodyProg) (env := (srt, u_val)) (n := n_max) (init := (0, 0))
-        (fun _ _ t => t = s) rfl
-        (fun k hk ⟨f, fr⟩ t ht _ => by
-          subst ht
-          have hstep_vh : (Memory.spec w).ValidHistory t
-              ((Memory.spec w).clientHistory t
-                (smallScanBodyProg (((srt, u_val), k), (f, fr)))) := by
-            have hstep_vp : ValidProg w (base + smallSpaceWhp U V w n_max) t
-                (smallScanBodyProg (((srt, u_val), k), (f, fr))) := by
-              unfold smallScanBodyProg
-              simp only [pure_bind]
-              valid_prog [validProg_readPacked hw hk hsegb.1, validProg_readPacked hw hk hsegb.2.1]
-            unfold ValidProg at hstep_vp
-            exact hstep_vp hvm
-          exact (Memory.FramedTriple.of_readOnly hstep_vh
-            (smallScanBodyProg_step (U := U) (V := V) (w := w) (n_max := n_max) (base := base)
-              (u_val := u_val) (i := k) (f1 := f) (free1 := fr) (s := t)).1 rfl
-            (memoryCost_smallScanBodyProg _ t).le).mono le_rfl fun _ _ h => h.2)
-        fun _ _ _ _ => trivial).validHistory⟩
+      refine validHistory_forRangeFoldProg (fun _ _ t => t = s) rfl fun k hk ⟨f, fr⟩ t ht => ?_
+      subst ht
+      refine ⟨?_, (smallScanBodyProg_step (U := U) (V := V) (w := w) (n_max := n_max)
+        (base := base) (u_val := u_val) (i := k) (f1 := f) (free1 := fr) (s := t)).1⟩
+      have hstep_vp : ValidProg w (base + smallSpaceWhp U V w n_max) t
+          (smallScanBodyProg (((srt, u_val), k), (f, fr))) := by
+        unfold smallScanBodyProg
+        simp only [pure_bind]
+        valid_prog [validProg_readPacked hw hk hsegb.1, validProg_readPacked hw hk hsegb.2.1]
+      unfold ValidProg at hstep_vp
+      exact hstep_vp hvm⟩
 
 private theorem smallScanLoop_result_eq {U V w n_max base u_val : ℕ} {sm : SmallDictState}
     {s : Memory.State} (hrep : SmallMemRep base U V w n_max sm s.mem) :

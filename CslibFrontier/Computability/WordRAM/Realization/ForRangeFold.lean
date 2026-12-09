@@ -17,11 +17,12 @@ import CslibFrontier.Computability.WordRAM.Realization.Structure
 
 This module provides a parameterized indexed monadic fold `forRangeFoldProg body env n init`
 running `acc ← body ((env, k), acc)` for `k = 0, 1, …, n - 1` on the `Memory.Prog` monad, together
-with its opaque step-safety domain `forRangeFoldSafe`, read-only state and cost lemmas
-(`forRangeFoldProg_state`, `memoryCost_forRangeFoldProg_eq`, `memoryCost_forRangeFoldProg_le`),
-forward safety induction (`forRangeFoldSafe_of_inv`), single-pass paired and standalone
-`Memory.FramedTriple` induction rules (`forRangeFoldProg_framed`, `forRangeFoldProg_framed_triple`),
-and uniform `Realizes .exact` (`work = 0`) certificate (`realizes_forRangeFoldProg`).
+with its opaque step-safety domain `forRangeFoldSafe`, total-interpreter state/invariant/cost/
+validity lemmas (`forRangeFoldProg_state`, `forRangeFoldProg_inv`, `memoryCost_forRangeFoldProg_eq`,
+`memoryCost_forRangeFoldProg_le`, `validHistory_forRangeFoldProg`), forward safety induction
+(`forRangeFoldSafe_of_inv`), single-pass paired and standalone `Memory.FramedTriple` induction rules
+(`forRangeFoldProg_framed`, `forRangeFoldProg_framed_triple`), and uniform `Realizes .exact`
+(`work = 0`) certificate (`realizes_forRangeFoldProg`).
 
 All constructions and specifications are original Word-RAM realization infrastructure over
 `Memory.Prog`, `Memory.FramedTriple`, and `Realizes`.
@@ -34,13 +35,15 @@ All constructions and specifications are original Word-RAM realization infrastru
 
 ## Main results
 
-* `Cslib.WordRAM.Realization.forRangeFoldProg_state`: memory preservation when `body` is read-only.
 * `Cslib.WordRAM.Realization.forRangeFoldProg_inv`: total-interpreter invariant induction for
   `forRangeFoldProg` (without frontier or admissibility preconditions).
+* `Cslib.WordRAM.Realization.forRangeFoldProg_state`: memory preservation when `body` is read-only.
 * `Cslib.WordRAM.Realization.memoryCost_forRangeFoldProg_eq`: exact total-interpreter memory cost
   when every step costs `c`.
 * `Cslib.WordRAM.Realization.memoryCost_forRangeFoldProg_le`: total-interpreter cost bound under an
   invariant capping each step's memory cost by `c`.
+* `Cslib.WordRAM.Realization.validHistory_forRangeFoldProg`: standalone `ValidHistory` induction
+  for `forRangeFoldProg` without a uniform step-cost bound.
 * `Cslib.WordRAM.Realization.forRangeFoldSafe_of_inv`: forward `k < n` invariant induction for
   `forRangeFoldSafe`.
 * `Cslib.WordRAM.Realization.forRangeFoldProg_framed`: single-pass paired safety and framed triple
@@ -81,20 +84,6 @@ def forRangeFoldSafe {Env Acc : Type} (body : (Env × ℕ) × Acc → Memory.Pro
   iterationSafe (forRangeFoldStep body)
     (fun w (e, (idx, acc)) t => bodySafe w ((e, idx), acc) t) w env n (0, init) s
 
-/-- When `body` leaves memory unchanged, `forRangeFoldProg body` leaves memory unchanged in the
-total interpreter. -/
-theorem forRangeFoldProg_state {Env Acc : Type} {body : (Env × ℕ) × Acc → Memory.Prog Acc}
-    {env : Env} (hro : ∀ k acc t, (Memory.spec 0).clientState t (body ((env, k), acc)) = t)
-    (n : ℕ) (init : Acc) (s : Memory.State) :
-    (Memory.spec 0).clientState s (forRangeFoldProg body env n init) = s := by
-  unfold forRangeFoldProg
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-  exact clientState_iterate_eq_of (forRangeFoldStep body) env
-    (fun ⟨idx, acc⟩ t => by
-      dsimp only [forRangeFoldStep]
-      rw [StateTransitionSpec.clientState_bind, hro, StateTransitionSpec.clientState_pure])
-    n (0, init) s
-
 /-- Total-interpreter invariant induction for `forRangeFoldProg`: if `inv k acc t` holds at
 `k = 0` and is preserved across each step `k < n`, then `inv n` holds on the final accumulator
 and state without frontier or admissibility preconditions. -/
@@ -109,16 +98,21 @@ theorem forRangeFoldProg_inv {Env Acc : Type}
   unfold forRangeFoldProg
   rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure,
     StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-  obtain ⟨hsum, hinv⟩ := iterate_invariant_of (forRangeFoldStep body) env
-    (fun rem (st : ℕ × Acc) t => st.1 + rem = n ∧ inv st.1 st.2 t)
-    (fun rem ⟨idx, acc⟩ t ⟨hsum, hinv⟩ => by
+  exact (iterate_fst_inv (forRangeFoldStep body) env n inv
+    (fun k hk acc t hi => by
       dsimp only [forRangeFoldStep]
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure,
         StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-      exact ⟨by dsimp only; omega, hstep idx (by omega) acc t hinv⟩)
-    (n := n) (a := (0, init)) (s := s) ⟨Nat.zero_add n, h₀⟩
-  rw [Nat.add_zero] at hsum
-  rwa [hsum] at hinv
+      exact ⟨rfl, hstep k hk acc t hi⟩)
+    init s h₀).2
+
+/-- When `body` leaves memory unchanged, `forRangeFoldProg body` leaves memory unchanged in the
+total interpreter. -/
+theorem forRangeFoldProg_state {Env Acc : Type} {body : (Env × ℕ) × Acc → Memory.Prog Acc}
+    {env : Env} (hro : ∀ k acc t, (Memory.spec 0).clientState t (body ((env, k), acc)) = t)
+    (n : ℕ) (init : Acc) (s : Memory.State) :
+    (Memory.spec 0).clientState s (forRangeFoldProg body env n init) = s :=
+  forRangeFoldProg_inv (fun _ _ t => t = s) rfl fun k _ acc t ht => ht ▸ hro k acc t
 
 /-- Exact memory cost of `forRangeFoldProg body env n init` when every step costs `c`. -/
 theorem memoryCost_forRangeFoldProg_eq {Env Acc : Type}
@@ -147,22 +141,51 @@ theorem memoryCost_forRangeFoldProg_le {Env Acc : Type}
     memoryCost (forRangeFoldProg body env n init) s ≤ c * n := by
   unfold forRangeFoldProg
   rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
+  simpa only [Nat.add_zero] using memoryCost_iterate_le_potential (forRangeFoldStep body) env
+    (fun rem (st : ℕ × Acc) t => st.1 + rem = n ∧ inv st.1 st.2 t) (fun _ _ => 0) c
+    (fun rem ⟨idx, acc⟩ t ⟨hsum, hi⟩ => by
+      obtain ⟨hc, hi'⟩ := hstep idx (by omega) acc t hi
+      dsimp only [forRangeFoldStep]
+      rw [memoryCost_bind', memoryCost_pure, Nat.add_zero, StateTransitionSpec.clientResult_bind,
+        StateTransitionSpec.clientResult_pure, StateTransitionSpec.clientState_bind,
+        StateTransitionSpec.clientState_pure]
+      exact ⟨⟨by dsimp only; omega, hi'⟩, by omega⟩)
+    n (0, init) s ⟨Nat.zero_add n, h₀⟩
+
+/-- Standalone `ValidHistory` induction for `forRangeFoldProg body env n init`: if `inv k acc t`
+holds at `k = 0` and implies both `ValidHistory` and invariant preservation at every step `k < n`,
+the full loop has a valid memory history without requiring a uniform step-cost bound. -/
+theorem validHistory_forRangeFoldProg {Env Acc : Type}
+    {body : (Env × ℕ) × Acc → Memory.Prog Acc} {w : ℕ} {env : Env} {n : ℕ} {init : Acc}
+    {s : Memory.State} (inv : ℕ → Acc → Memory.State → Prop) (h₀ : inv 0 init s)
+    (hstep : ∀ k < n, ∀ acc t, inv k acc t →
+      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (body ((env, k), acc))) ∧
+        inv (k + 1) ((Memory.spec 0).clientResult t (body ((env, k), acc)))
+          ((Memory.spec 0).clientState t (body ((env, k), acc)))) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (forRangeFoldProg body env n init)) := by
+  unfold forRangeFoldProg
+  rw [validHistory_bind']
+  refine ⟨?_, validHistory_pure w _ _⟩
   suffices ∀ rem idx acc t, idx + rem = n → inv idx acc t →
-      memoryCost (iterate (forRangeFoldStep body) env rem (idx, acc)) t ≤ c * rem from
+      (Memory.spec w).ValidHistory t
+        ((Memory.spec w).clientHistory t (iterate (forRangeFoldStep body) env rem (idx, acc))) from
     this n 0 init s (Nat.zero_add n) h₀
   intro rem
   induction rem with
-  | zero => intro _ _ _ _ _; simp [iterate]
+  | zero => intro _ _ _ _ _; exact validHistory_pure w _ _
   | succ rem ih =>
-    intro idx acc t hsum hinv
-    obtain ⟨hc, hinv'⟩ := hstep idx (by omega) acc t hinv
-    rw [iterate, memoryCost_bind']
-    dsimp only [forRangeFoldStep]
-    rw [memoryCost_bind', memoryCost_pure, Nat.add_zero, StateTransitionSpec.clientResult_bind,
-      StateTransitionSpec.clientResult_pure, StateTransitionSpec.clientState_bind,
-      StateTransitionSpec.clientState_pure, Nat.mul_succ]
-    have := ih (idx + 1) _ _ (by omega) hinv'
-    omega
+    intro idx acc t hsum hi
+    obtain ⟨hvh, hi'⟩ := hstep idx (by omega) acc t hi
+    rw [iterate, validHistory_bind']
+    refine ⟨?_, ?_⟩
+    · rw [forRangeFoldStep, validHistory_bind']
+      exact ⟨hvh, validHistory_pure w _ _⟩
+    · rw [clientResult_width, clientState_width]
+      dsimp only [forRangeFoldStep]
+      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure,
+        StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+      exact ih (idx + 1) _ _ (by omega) hi'
 
 /-- Forward invariant induction for `forRangeFoldSafe`: given an invariant `inv k acc t` holding at
 `k = 0` that implies `bodySafe w ((env, k), acc) t` and is preserved across each step `k < n`, the
@@ -249,50 +272,36 @@ private theorem realizes_forRangeFoldStep {Env Acc : Type} {kE kA : ℕ}
       (fun w (e, (idx, acc)) t => bodySafe w ((e, idx), acc) t ∧ Fits w (idx + 1))
       (fun _ _ => 0) := by
   let eIn := appendWords eE (appendWords wordWords eA)
-  let eAfter := appendWords eIn eA
-  let ixCur : Fin (kE + (1 + kA)) := Fin.natAdd kE (Fin.castAdd kA 0)
-  let ixCur' : Fin ((kE + (1 + kA)) + kA) := Fin.castAdd kA ixCur
-  have : NeZero ((kE + (1 + kA)) + kA) := ⟨by omega⟩
-  let ixBody : Fin ((kE + 1) + kA) → Fin (kE + (1 + kA)) :=
-    Fin.addCases
-      (Fin.addCases (fun j => Fin.castAdd (1 + kA) j)
-        (fun j => Fin.natAdd kE (Fin.castAdd kA j)))
-      (fun j => Fin.natAdd kE (Fin.natAdd 1 j))
-  have hBody := hbody.reindex (fun (e, (idx, acc)) => ((e, idx), acc)) eIn ixBody fun _ =>
-    Fin.addCases
-      (Fin.addCases (fun j => by simp [ixBody, eIn, appendWords_castAdd])
-        (fun j => by simp [ixBody, eIn, appendWords_natAdd, appendWords_castAdd]))
-      (fun j => by simp [ixBody, eIn, appendWords_natAdd])
-  let bound (v : Fin ((kE + (1 + kA)) + kA) → ℕ) : ℕ :=
-    max (v ixCur' + 1) (Finset.univ.sup' Finset.univ_nonempty v)
-  have hAdv : Realizes .exact
-      (fun ((_, (idx, _)), acc') => pure (idx + 1, acc'))
-      eAfter (appendWords wordWords eA)
-      (fun w ((_, (idx, _)), _) _ => Fits w (idx + 1)) (fun _ _ => 0) := by
-    refine (Realizes.pure₀ (B := .exact) eAfter (appendWords wordWords eA)
-      (fun ((_, (idx, _)), acc') => (idx + 1, acc'))
-      (Fin.addCases (fun _ v => v ixCur' + 1) (fun j v => v (Fin.natAdd _ j)))
-      (P := fun _ => True) (bound := bound) (need := fun w v => Fits w (v ixCur' + 1))
-      (fun _ => Fin.addCases
-        (fun _ => by
-          simp [ixCur', ixCur, eAfter, eIn, wordWords, appendWords_castAdd, appendWords_natAdd])
-        (fun j => by simp [eAfter, appendWords_natAdd]))
-      (fun i => by
-        refine Fin.addCases (fun _ => ?_) (fun j => ?_) i
-        · rw [Fin.addCases_left]
-          exact .add (.proj ixCur' fun _ _ => le_trans (Nat.le_succ _) (le_max_left _ _))
-            (.const 1 fun _ _ => le_trans (Nat.le_add_left _ _) (le_max_left _ _))
-            fun _ _ => le_max_left _ _
-        · rw [Fin.addCases_right]
-          exact .proj (Fin.natAdd _ j) fun v _ =>
-            le_trans (Finset.le_sup' v (Finset.mem_univ _)) (le_max_right _ _))
-      (fun _ _ hw _ hfit =>
-        max_lt_iff.mpr ⟨hfit, (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ => hw j⟩)
-      ).consequence_valid ?_
-    rintro w ⟨⟨e, ⟨idx, acc⟩⟩, acc'⟩ _ _ _ _ hfit
-    exact ⟨trivial, by
-      simpa [ixCur', ixCur, eAfter, eIn, wordWords, appendWords_castAdd, appendWords_natAdd]
-        using hfit⟩
+  let ixCur' : Fin ((kE + (1 + kA)) + kA) := Fin.castAdd kA (Fin.natAdd kE (Fin.castAdd kA 0))
+  have hBody := hbody.reindex (fun (e, (idx, acc)) => ((e, idx), acc)) eIn
+    (Fin.addCases (Fin.addCases (Fin.castAdd (1 + kA)) (Fin.natAdd kE ∘ Fin.castAdd kA))
+      (Fin.natAdd kE ∘ Fin.natAdd 1))
+    fun _ => Fin.addCases
+      (Fin.addCases (fun _ => by simp [eIn, appendWords_castAdd])
+        (fun _ => by simp [eIn, appendWords_natAdd, appendWords_castAdd]))
+      (fun _ => by simp [eIn, appendWords_natAdd])
+  have hAdv := ((Realizes.glueVector (appendWords eIn eA) (appendWords wordWords eA)
+    (fun ((_, (idx, _)), acc') => (idx + 1, acc'))
+    (Fin.addCases (fun _ v => v ixCur' + 1) (fun j v => v (Fin.natAdd _ j)))
+    (Fin.addCases (fun _ v => v ixCur' + 1) (fun j v => v (Fin.natAdd _ j)))
+    (Fin.addCases (fun _ => 3) (fun _ => 1)) (P := fun _ => True)
+    (fun _ => Fin.addCases
+      (fun _ => by simp [ixCur', eIn, wordWords, appendWords_castAdd, appendWords_natAdd])
+      (fun _ => by simp [appendWords_natAdd]))
+    (Fin.addCases
+      (fun _ => by
+        rw [Fin.addCases_left, Fin.addCases_left]
+        exact (GlueComputes.proj ixCur' fun _ _ => Nat.le_succ _).bin_exact
+          (.const 1 fun _ _ => Nat.le_add_left _ _) .add (fun _ _ => rfl) (fun _ _ => le_rfl))
+      (fun j => by
+        rw [Fin.addCases_right, Fin.addCases_right]
+        exact .proj (Fin.natAdd _ j) fun _ _ => le_rfl))).consequence_valid
+    (safe' := fun w ((_, (idx, _)), _) _ => Fits w (idx + 1))
+    fun _ _ _ hw _ _ hfit => ⟨trivial, Fin.addCases
+      (fun _ => by simpa [ixCur', eIn, wordWords, appendWords_castAdd, appendWords_natAdd]
+        using hfit)
+      (fun j => by simpa [Fin.addCases_right] using hw (Fin.natAdd _ j))⟩).mono_mul _
+    (work' := fun _ _ => 0) fun _ _ => Nat.le_mul_of_pos_right _ (by omega)
   exact (hBody.bind₀ hAdv).consequence_valid fun _ _ _ _ _ _ h => h
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `forRangeFoldProg body` over its
@@ -311,42 +320,37 @@ theorem realizes_forRangeFoldProg {Env Acc : Type} [WordEncoding Env] [WordEncod
   let eState := appendWords wordWords eA
   let eIn := appendWords (appendWords eE wordWords) eA
   let eWithZero := appendWords eIn wordWords
-  have : NeZero (((WordEncoding.width Env + 1) + WordEncoding.width Acc) + 1 +
-      (1 + WordEncoding.width Acc)) := ⟨by omega⟩
-  have hZero : Realizes .exact (fun _ : (Env × ℕ) × Acc => pure (0 : ℕ)) eIn wordWords
-      (fun _ _ _ => True) (fun _ _ => 0) :=
-    (Realizes.pure₀ (B := .exact) eIn wordWords (fun _ => 0) (fun _ _ => 0) (P := fun _ => True)
-      (bound := fun _ => 0) (need := fun _ _ => True) (fun _ _ => rfl)
-      (fun _ => .const 0 fun _ _ => le_rfl) (fun w _ _ _ _ => fits_zero w)).consequence_valid
-      fun _ _ _ _ _ _ _ => ⟨trivial, trivial⟩
-  have hloop := Realizes.iterate₀ eE eState (realizes_forRangeFoldStep eE eA hbody) fun x s => by
+  have hZero := ((Realizes.glueVector (B := .exact) eIn wordWords
+    (fun _ : (Env × ℕ) × Acc => (0 : ℕ)) (fun _ _ => 0) (fun _ _ => 0) (fun _ => 1)
+    (P := fun _ => True) (fun _ _ => rfl)
+    (fun _ => .const 0 fun _ _ => le_rfl)).consequence_valid (safe' := fun _ _ _ => True)
+    fun w _ _ _ _ _ _ => ⟨trivial, fun _ => fits_zero w⟩).mono_mul 2
+    (work' := fun _ _ => 0) fun _ _ => by simp
+  have hLoop := (Realizes.iterate₀ eE eState (realizes_forRangeFoldStep eE eA hbody) fun x s => by
     dsimp only [forRangeFoldStep]
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    exact hquery _ s
-  let ixLoop : Fin ((WordEncoding.width Env + (1 + WordEncoding.width Acc)) + 1) →
-      Fin (((WordEncoding.width Env + 1) + WordEncoding.width Acc) + 1) :=
-    Fin.addCases
+    exact hquery _ s).reindex (fun (((e, n), init), z) => ((e, (z, init)), n)) eWithZero
+    (Fin.addCases
       (Fin.addCases
         (fun j => Fin.castAdd 1 (Fin.castAdd (WordEncoding.width Acc) (Fin.castAdd 1 j)))
-        (Fin.addCases
-          (fun j => Fin.natAdd ((WordEncoding.width Env + 1) + WordEncoding.width Acc) j)
+        (Fin.addCases (Fin.natAdd _)
           (fun j => Fin.castAdd 1 (Fin.natAdd (WordEncoding.width Env + 1) j))))
       (fun j => Fin.castAdd 1 (Fin.castAdd (WordEncoding.width Acc)
-        (Fin.natAdd (WordEncoding.width Env) j)))
-  have hLoop := hloop.reindex (fun (((e, n), init), z) => ((e, (z, init)), n)) eWithZero ixLoop
+        (Fin.natAdd (WordEncoding.width Env) j))))
     fun _ => Fin.addCases
-      (Fin.addCases
-        (fun j => by simp [appendWords, ixLoop, eWithZero, eIn])
-        (Fin.addCases
-          (fun j => by simp [appendWords, ixLoop, eWithZero, eState])
-          (fun j => by simp [appendWords, ixLoop, eWithZero, eIn, eState])))
-      (fun j => by simp [appendWords, ixLoop, eWithZero, eIn])
-  have hProj := (RealizesBounded.pure₀_sup (B := .exact) (appendWords eWithZero eState) eA
-    (fun (_, res) => res.2) (fun j v => v (Fin.natAdd _ (Fin.natAdd 1 j)))
-    (fun _ j => by simp [eState, appendWords_natAdd])
-    (fun j => .proj _ fun v _ => Finset.le_sup' v (Finset.mem_univ _))).toRealizes
-  have hComb := (hZero.bind₀ (hLoop.bind₀ hProj)).congr fun _ => rfl
-  refine hComb.consequence_valid fun w ((env, n), init) s hwords _ _ hsafe => ⟨trivial, ?_, trivial⟩
+      (Fin.addCases (fun _ => by simp [appendWords, eWithZero, eIn])
+        (Fin.addCases (fun _ => by simp [appendWords, eWithZero, eState])
+          (fun _ => by simp [appendWords, eWithZero, eIn, eState])))
+      (fun _ => by simp [appendWords, eWithZero, eIn])
+  have hProj := ((Realizes.glueVector (B := .exact) (appendWords eWithZero eState) eA
+    (fun (_, res) => res.2)
+    (fun j v => v (Fin.natAdd _ (Fin.natAdd 1 j))) (fun j v => v (Fin.natAdd _ (Fin.natAdd 1 j)))
+    (fun _ => 1) (P := fun _ => True) (fun _ _ => by simp [eState, appendWords_natAdd])
+    (fun j => .proj _ fun _ _ => le_rfl)).consequence_valid (safe' := fun _ _ _ => True)
+    fun _ _ _ hw _ _ _ => ⟨trivial, fun _ => hw _⟩).mono_mul _
+    (work' := fun _ _ => 0) fun _ _ => Nat.le_mul_of_pos_right _ (by omega)
+  refine ((hZero.bind₀ (hLoop.bind₀ hProj)).congr fun _ => rfl).consequence_valid
+    fun w ((env, n), init) s hwords _ _ hsafe => ⟨trivial, ?_, trivial⟩
   have hfit : Fits w n := by
     simpa [WordEncoding.encode, eIn, appendWords_castAdd, appendWords_natAdd, wordWords] using
       hwords (Fin.castAdd (WordEncoding.width Acc) (Fin.natAdd (WordEncoding.width Env) 0))

@@ -697,7 +697,7 @@ private theorem ico_subset_totalSpace {base off len tot : ℕ} (hle : off + len 
 
 private theorem smallScanIter_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U}
     (u : Fin U) {s : Memory.State}
-    (henv : KickEnv (smallParams U V w k nMax) w base) (_hn_fit : Fits w nMax)
+    (henv : KickEnv (smallParams U V w k nMax) w base)
     (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
     (hrep : SmallDictRep U V w k nMax base dict s.mem) :
     let p := smallParams U V w k nMax
@@ -932,7 +932,7 @@ theorem smallOpProg_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U} (
     | .query u => u
     | .insert u _ => u
     | .delete u => u
-  obtain ⟨hsafe_sc, hft_sc⟩ := smallScanIter_spec key henv hn ha hrep
+  obtain ⟨hsafe_sc, hft_sc⟩ := smallScanIter_spec key henv ha hrep
   have hsc_post := (framedTriple_iff_realization.mp hft_sc).2.2.2.2
   have huVal_eq : (mkSmallOpInput base p o).uVal = key.val := by cases o <;> rfl
   have hsafe_op : SmallOpSafe w (mkSmallOpInput base p o) s := by
