@@ -241,12 +241,6 @@ private theorem bounded_put {w : ℕ} {x y : Data ι r} (hx : x.Bounded w) {i : 
   obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
   exact bounded_set hx hv
 
-private theorem bounded_grow [DecidableEq ι] {w : ℕ} {x : Data ι r} (hx : x.Bounded w)
-    {d : Fin r} {t : ι} {v : ℕ} {t' : WordTape}
-    (hfit : Fits w ((x.tapes t).frontier + 1)) (hpush : (x.tapes t).push? v = some t') :
-    ((x.setTape t t').set d (x.tapes t).frontier).Bounded w :=
-  bounded_set (bounded_setTape hx ((hx.2 t).push? hpush)) (hfit.of_le (Nat.le_succ _))
-
 private theorem eval_tape_step [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
     (h : o.eval w x = some y) (t : ι) :
     y.tapes t = x.tapes t ∨
@@ -554,16 +548,22 @@ theorem DemonicHaltsPeak.strengthen [DecidableEq ι] {w : ℕ} {p : Program σ B
   | jump hpc _ ih => exact .jump hpc ih
   | branch hpc _ ih => exact .branch hpc ih
 
-/-- Starting from bounded data at CPU width `w`, demonic halting ends in a bounded tape store. -/
+/-- Starting from a bounded tape store, demonic halting ends in a bounded tape store. -/
 theorem DemonicHaltsPeak.bounded [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
     {post : TapeStore ι → (ι → ℕ) → Prop} {bound : ℕ}
-    (hx : s.data.Bounded w) (h : DemonicHaltsPeak w p s post bound) :
-    DemonicHaltsPeak w p s (fun fin peak => post fin peak ∧ fin.Bounded) bound :=
-  (h.strengthen (inv := fun x fin _ => x.Bounded w → fin.Bounded)
-    (fun _ hbx => hbx.2)
-    (fun heval ih hbx => ih (Op.eval_bounded hbx heval))
-    (fun _ hfit hpush ih hbx => ih (bounded_grow hbx hfit hpush))).mono
-    (fun _ _ ⟨hp, hi⟩ => ⟨hp, hi hx⟩) le_rfl
+    (ht : s.data.tapes.Bounded) (h : DemonicHaltsPeak w p s post bound) :
+    DemonicHaltsPeak w p s (fun fin peak => post fin peak ∧ fin.Bounded) bound := by
+  refine (h.strengthen (inv := fun x fin _ => x.tapes.Bounded → fin.Bounded)
+    (fun _ hbt => hbt) (fun heval ih hbt => ih fun i => ?_)
+    (fun {_ t _ _ _ _ _} _ _ hpush ih hbt => ih fun i => ?_)).mono
+    (fun _ _ ⟨hp, hi⟩ => ⟨hp, hi ht⟩) le_rfl
+  · rcases eval_tape_step heval i with heq | ⟨-, _, _, hw⟩ | ⟨-, hp⟩
+    · exact heq ▸ hbt i
+    · exact (hbt i).write? hw
+    · exact (hbt i).pop? hp
+  · rcases eq_or_ne i t with rfl | hit
+    · simpa [Data.set, Data.setTape] using (hbt i).push? hpush
+    · simpa [Data.set, Data.setTape, Function.update_of_ne hit] using hbt i
 
 /-- Every tape retains its initial cell width across a halting execution. -/
 theorem DemonicHaltsPeak.width_eq [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
@@ -731,8 +731,10 @@ theorem stepWith_bounded [DecidableEq ι] {w : ℕ} {fill : ι → ℕ} {p : Pro
       split at h
       · rename_i hfit
         cases h
-        exact bounded_grow hx hfit
-          (WordTape.push?_eq_some.mpr ⟨Nat.mod_lt _ (Nat.two_pow_pos _), rfl⟩)
+        exact bounded_set
+          (bounded_setTape hx ((hx.2 t).push?
+            (WordTape.push?_eq_some.mpr ⟨Nat.mod_lt _ (Nat.two_pow_pos _), rfl⟩)))
+          (hfit.of_le (Nat.le_succ _))
       · cases h
     | jump _ | branch _ _ =>
       cases h
