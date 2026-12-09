@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Admission
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Memory
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandFlat
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandExec
 
 /-!
 # Running the actual shared catalogue producer in the product caller
