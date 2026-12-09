@@ -30,8 +30,9 @@ If every `f t S` takes values in `[a, b]`, then with probability at least `1 - �
 differences of the natural filtration of the sample, and Hoeffding's lemma bounds each of them on
 an interval of length `b - a`. The Azuma–Hoeffding inequality under a product measure
 (`ProbabilityTheory.measure_sum_ge_le_pi`) then bounds their sum. This is the conversion of
-[CesaBianchiConconiGentile2004] for bounded losses; there the loss range is `[0, 1]` and the
-deviation term comes from Azuma's inequality (locator and constant unverified).
+[CesaBianchiConconiGentile2004, Section II, Proposition 1] for bounded losses (there the loss range
+is `[0, 1]` and the deviation term comes from Azuma's inequality; Section III applies the
+conversion to the kernel Perceptron).
 
 ## Variance-sensitive Bernstein bounds
 
@@ -44,8 +45,8 @@ the worst-case sub-Gaussian deviation to
 
 (`measureReal_average_integral_gt_le_bernstein`). Under a uniform variance bound `s2` across
 rounds, the leading deviation term scales with `√(2 s2 ln (1 / δ) / T)` instead of
-`(b - a) √(ln (1 / δ) / (2 T))`, and reduces to `2 (b - a) ln (1 / δ) / (3 T)` in the
-zero-variance regime `s2 = 0` ([CesaBianchiConconiGentile2004, Section III]).
+`(b - a) √(ln (1 / δ) / (2 T))`; in the zero-variance regime `s2 = 0`, this bound (driven by
+`ProbabilityTheory.measure_sum_gt_sqrt_add_le_pi`) reduces to `2 (b - a) ln (1 / δ) / (3 T)`.
 
 ## Iterates and convex losses
 
