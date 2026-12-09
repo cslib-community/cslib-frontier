@@ -86,6 +86,12 @@ leaves the reader to work out which is authoritative. Bridging lemmas between pa
 are a sign that one of them should go ([Faithful headlines](../AGENTS.md#faithful-headlines),
 rule 4).
 
+Do not add parallel or shadow definitions or cloned APIs justified solely by
+`assert_not_exists Real` or `assert_not_exists Complex`. When `ℚ` computability or
+`Real`-freedom matters, parameterize algebraic and combinatorial APIs over a generic linearly
+ordered semiring or field instead of duplicating them, and split multi-theorem omnibus files
+into single-topic modules.
+
 ## Hypotheses are checked one at a time
 
 - Decide whether each hypothesis is necessary from the *statement*, not only from Lean's

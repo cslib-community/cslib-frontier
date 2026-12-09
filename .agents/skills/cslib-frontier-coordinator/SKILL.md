@@ -77,4 +77,12 @@ a source-allowed input that Lean excludes. Before factoring a proof, ask for the
 existing fact and a real caller that needs the difference. Replay a proposed guidance change
 in a fresh authoring context on the original failure and on nearby acceptable work. Record
 whether the author made the intended decision, any false positives, and what was untested.
-Follow the normal review and landing path for durable guidance changes.
+
+**Hardening and meta-directory fence:**
+
+- Never run unbounded or multi-round autonomous script- or tooling-hardening loops (including
+  repeated regex, parser, or static-check hardening waves over `scripts/` or `tools/`).
+- Any net-positive change to `scripts/`, `tools/`, `policy/`, `AGENTS.md`, or `.agents/` requires
+  explicit human maintainer approval before queueing or landing: propose it in an issue or draft
+  PR and wait for explicit maintainer sign-off—never auto-land, self-approve, or self-review it.
+- Follow the normal independent review and merge-queue path for all durable guidance changes.
