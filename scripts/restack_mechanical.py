@@ -68,9 +68,6 @@ SOURCES = "manual/sources.md"
 GENERATED = frozenset((*cr.AGGREGATES, BIB, SOURCES))
 PR_FIELDS = ("number", "state", "baseRefName", "headRefName", "headRefOid", "isCrossRepository",
              "headRepositoryOwner", "headRepository", "maintainerCanModify")
-GH_TIMEOUT = 60
-GIT_TIMEOUT = 120
-CHECK_TIMEOUT = 120
 
 
 class Refused(Exception):
@@ -91,13 +88,8 @@ def out(root: Path, *args: str) -> str:
 
 def git_input(root: Path, data: bytes, *args: str) -> str:
     """Run git on `data` as standard input; returns its stripped output."""
-    try:
-        result = subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True,
-                                env=cr.environment(), timeout=GIT_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        raise cr.GitError(f"git {' '.join(args)} timed out after {GIT_TIMEOUT}s") from None
-    except OSError as error:
-        raise cr.GitError(f"git {' '.join(args)}: {error}") from None
+    result = subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True,
+                            env=cr.environment())
     if result.returncode != 0:
         raise cr.GitError(f"git {' '.join(args)}: "
                           + result.stderr.decode("utf-8", "replace").strip())
@@ -108,25 +100,11 @@ def pr_info(repository: str, number: int) -> dict:
     """The pull request's state and head, from `gh`."""
     try:
         result = subprocess.run(["gh", "pr", "view", str(number), "--repo", repository, "--json",
-                                 ",".join(PR_FIELDS)], capture_output=True, text=True, check=True,
-                                timeout=GH_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        raise cr.GitError(f"timed out reading PR #{number} with gh after {GH_TIMEOUT}s") from None
+                                 ",".join(PR_FIELDS)], capture_output=True, text=True, check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         raise cr.GitError(f"cannot read PR #{number} with gh: "
                           f"{getattr(error, 'stderr', '') or error}".strip()) from None
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError as error:
-        raise cr.GitError(
-            f"invalid JSON from gh while reading PR #{number}: {error.msg}"
-        ) from None
-    if not isinstance(data, dict):
-        raise cr.GitError(
-            f"unexpected JSON from gh while reading PR #{number}: "
-            f"expected object, got {type(data).__name__}"
-        )
-    return data
+    return json.loads(result.stdout)
 
 
 def push_target(root: Path, info: dict) -> str:
@@ -140,15 +118,7 @@ def push_target(root: Path, info: dict) -> str:
     if not info.get("maintainerCanModify"):
         raise Refused("the PR's branch is in a fork that does not allow edits by maintainers; "
                       "ask its author to restack it")
-    owner_info = info.get("headRepositoryOwner")
-    repo_info = info.get("headRepository")
-    owner = owner_info.get("login") if isinstance(owner_info, dict) else None
-    repo = repo_info.get("name") if isinstance(repo_info, dict) else None
-    if not isinstance(owner, str) or not owner or not isinstance(repo, str) or not repo:
-        raise Refused(
-            "the PR's head fork repository is unavailable (it may have been deleted); "
-            "cannot push a restack to it"
-        )
+    owner, repo = info["headRepositoryOwner"]["login"], info["headRepository"]["name"]
     try:
         origin_url = out(root, "remote", "get-url", "--push", "origin")
     except cr.GitError:
@@ -235,13 +205,7 @@ def run_check(main_checkout: Path, approved: str, new: str, approved_base: str |
     command = [sys.executable, str(main_checkout / "scripts" / "check_restack.py"), approved, new]
     if approved_base:
         command += ["--approved-base", approved_base]
-    try:
-        result = subprocess.run(command, cwd=main_checkout, capture_output=True, text=True,
-                                timeout=CHECK_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        raise cr.GitError(f"check_restack.py timed out after {CHECK_TIMEOUT}s") from None
-    except OSError as error:
-        raise cr.GitError(f"cannot run check_restack.py: {error}") from None
+    result = subprocess.run(command, cwd=main_checkout, capture_output=True, text=True)
     output = (result.stdout + result.stderr).rstrip()
     if approval_precheck:
         for line in output.splitlines():
