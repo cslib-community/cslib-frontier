@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.NatLog
@@ -752,11 +753,10 @@ private theorem toOuterMeasure_not_balancedBuckets_bot_le {c U n_max : ℕ}
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
       {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max (α₁, T₁, T₂)) S} ≤
       ((numBucketsWhp n_max : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
-  refine (MeasureTheory.measure_mono fun T₂ hT₂ => Set.mem_iUnion.mpr (not_forall.mp hT₂)).trans <|
-    (MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
-    (Finset.sum_le_card_nsmul _ _ _ fun b _ =>
-      toOuterMeasure_not_balancedBucket_single_le hth W_quot hgood S hS hqS b).trans_eq ?_
-  rw [card_univ, Fintype.card_fin, nsmul_eq_mul]
+  refine (MeasureTheory.measure_le_card_mul _ Finset.univ
+    (fun b _ => toOuterMeasure_not_balancedBucket_single_le hth W_quot hgood S hS hqS b)
+    fun _ hT₂ => (not_forall.mp hT₂).imp fun b hb => ⟨Finset.mem_univ b, hb⟩).trans_eq ?_
+  rw [card_univ, Fintype.card_fin]
 
 /-- Per-bucket bottom-table tail bound for multi-salt intra-bucket collision-freedom on
 `S ⊆ W_all` when bucket `b` contains at most `8 * (slabScale n_max) ^ 12` keys of `S`. -/
@@ -831,12 +831,11 @@ private theorem toOuterMeasure_not_salt_inj_bot_le {c U n_max : ℕ}
             (W_keys.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :
               Set (Fin U))} ≤
       (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
-  refine (MeasureTheory.measure_mono fun T₂ hT₂ => Set.mem_iUnion.mpr (not_forall.mp hT₂)).trans <|
-    (MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
-    (Finset.sum_le_card_nsmul _ _ _ fun b _ =>
-      toOuterMeasure_not_salt_inj_bucket_bot_le hth h1 W_keys W_keys Subset.rfl b
-        ((hbkt b).trans (Nat.mul_le_mul_right _ (by decide))) hgood).trans ?_
-  rw [card_univ, Fintype.card_fin, nsmul_eq_mul]
+  refine (MeasureTheory.measure_le_card_mul _ Finset.univ
+    (fun b _ => toOuterMeasure_not_salt_inj_bucket_bot_le hth h1 W_keys W_keys Subset.rfl b
+      ((hbkt b).trans (Nat.mul_le_mul_right _ (by decide))) hgood)
+    fun _ hT₂ => (not_forall.mp hT₂).imp fun b hb => ⟨Finset.mem_univ b, hb⟩).trans ?_
+  rw [card_univ, Fintype.card_fin]
   have hn_pos : 0 < n_max := (whpThreshold_pos c).trans_le hth
   have hM := numBucketsWhp_le hn_pos
   exact mul_inv_two_pow_sMaxWhp_le hth (by nlinarith)
@@ -980,19 +979,13 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
       {θ₁ | ¬ G₁ θ₁} ≤ (ε + ε) + (ε + ε) := by
     refine toOuterMeasure_seed_le_of_goodTop hth (W := W_quot)
       ((card_image_le.trans hW_keys_2n).trans (by omega)) (fun θ₁ => ¬ G₁ θ₁) fun α T₁ hp => ?_
-    calc _ ≤ ∑ S ∈ Ss, (PMF.uniformOfFintype _).toOuterMeasure
-          {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max (α, T₁, T₂)) S} :=
-          (MeasureTheory.measure_mono fun T₂ hT₂ => by
-            obtain ⟨S, hS, h⟩ := not_forall₂.mp hT₂
-            exact Set.mem_biUnion hS h).trans (MeasureTheory.measure_biUnion_finset_le Ss _)
-      _ ≤ #Ss • (((numBucketsWhp n_max : ℕ) : ℝ≥0∞) *
-            ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹) :=
-          sum_le_card_nsmul _ _ _ fun S hS => toOuterMeasure_not_balancedBuckets_bot_le hth
-            W_quot hp S (hSs S hS).1 (hSs S hS).2
-      _ ≤ ε := by
-          rw [nsmul_eq_mul, ← mul_assoc, ← Nat.cast_mul]
-          exact mul_inv_two_pow_sMaxWhp_le hth hSs_card
-      _ ≤ ε + ε := le_self_add
+    refine (MeasureTheory.measure_le_card_mul _ Ss
+      (fun S hS => toOuterMeasure_not_balancedBuckets_bot_le hth W_quot hp S (hSs S hS).1
+        (hSs S hS).2)
+      fun _ hT₂ => let ⟨S, hS, hbad⟩ := not_forall₂.mp hT₂; ⟨S, hS, hbad⟩).trans <|
+        (?_ : _ ≤ ε).trans le_self_add
+    rw [← mul_assoc, ← Nat.cast_mul]
+    exact mul_inv_two_pow_sMaxWhp_le hth hSs_card
   -- Stage 2: given stage 1, the fingerprint seed has collision-free salts and few colliders.
   have hfp_cond : ∀ θ₁ : BktSeed c U n_max, G₁ θ₁ →
       (PMF.uniformOfFintype (FpSeed c U n_max)).toOuterMeasure
@@ -1006,8 +999,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
       (hbal_seq _ (self_mem_stateSeq _ _)) hbal_ins
     refine toOuterMeasure_seed_le_of_goodTop hth (hW_keys_2n.trans (by omega))
       (fun θ₂ => ¬ GoodSeedOnWindow c U n_max ops (θ₁, θ₂)) fun α T₁ hp => ?_
-    refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans <|
-      (MeasureTheory.measure_union_le _ _).trans <| add_le_add
+    refine (MeasureTheory.measure_le_add _ fun T₂ hT₂ => ?_).trans <| add_le_add
         (toOuterMeasure_not_salt_inj_bot_le hth _ W_keys hbkt_6L12 hp)
         ((toOuterMeasure_salt_coll_count_single_bot_le hth _ W_keys W_keys W_ins Subset.rfl
           subset_union_right hW_ins_3 (fun b => (hbkt_6L12 b).trans
@@ -1015,7 +1007,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
             simpa only [Nat.cast_one, one_mul] using
               mul_inv_two_pow_sMaxWhp_le hth (K := 1) (by nlinarith)))
     by_contra h
-    simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le, not_not] at h
+    simp only [Set.mem_ofPred_eq, not_or, not_le, not_not] at h
     exact hT₂ ⟨fun u₁ hu₁ u₂ hu₂ heq => hp.1 hu₁ hu₂ (Fin.ext heq), hbal_seq, hbal_ins, h.1, h.2⟩
   refine (toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) G₁
     (fun θ => ¬ GoodSeedOnWindow c U n_max ops θ) hbkt_bad hfp_cond).trans ?_

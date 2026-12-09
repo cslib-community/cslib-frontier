@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
@@ -291,11 +292,8 @@ private theorem badPermQuery_prob_le
     | inverse y => exact ⟨π.symm y, y, fun _ _ => by
         simpa only [badPermQuery, decide_eq_true_eq, Equiv.eq_symm_apply] using
           or_congr eq_comm eq_comm⟩
-  rw [show {rz : Opening × Tail | badPermQuery π (spec.encode m rz.1)
-      (spec.stateEquiv.symm (cStar, rz.2)) q = true} =
-      {rz | spec.encode m rz.1 = x₀} ∪ {rz | spec.stateEquiv.symm (cStar, rz.2) = y₀} from
-    Set.ext fun _ => hbad _ _]
-  exact (MeasureTheory.measure_union_le _ _).trans
+  exact (MeasureTheory.measure_le_add _ fun rz h =>
+    (hbad (spec.encode m rz.1) (spec.stateEquiv.symm (cStar, rz.2))).mp h).trans
     (add_le_add (hr_singleton x₀) (hz_singleton y₀))
 
 private theorem permComHidingWorld_closeTo_ideal
@@ -365,26 +363,12 @@ private theorem permComHidingWorld_closeTo_ideal
   · have hq_len : qs.length ≤ Q := by
       have hfix := ProbOracleComp.isQueryBounded_fixCoins (hQ cStar) ω
       simpa [qs] using length_detPermRun_le π p hfix []
-    have hbad_sub : bad ⊆ ⋃ q ∈ qs.toFinset,
-        {rz | badPermQuery π (spec.encode m rz.1)
-          (spec.stateEquiv.symm (cStar, rz.2)) q = true} := by
-      rintro rz ⟨q, hq, htrue⟩
-      exact Set.mem_iUnion₂.mpr ⟨q, List.mem_toFinset.mpr hq, htrue⟩
-    calc (PMF.uniformOfFintype (Opening × Tail)).toOuterMeasure bad
-        ≤ ∑ q ∈ qs.toFinset, (PMF.uniformOfFintype (Opening × Tail)).toOuterMeasure
-            {rz | badPermQuery π (spec.encode m rz.1)
-              (spec.stateEquiv.symm (cStar, rz.2)) q = true} :=
-          (MeasureTheory.measure_mono hbad_sub).trans
-            (MeasureTheory.measure_biUnion_finset_le qs.toFinset _)
-      _ ≤ ∑ _q ∈ qs.toFinset,
-            ((Fintype.card Opening : ℝ≥0∞)⁻¹ + (Fintype.card Tail : ℝ≥0∞)⁻¹) :=
-          Finset.sum_le_sum fun q _ => badPermQuery_prob_le spec m π cStar q
-      _ = (qs.toFinset.card : ℝ≥0∞) *
-            ((Fintype.card Opening : ℝ≥0∞)⁻¹ + (Fintype.card Tail : ℝ≥0∞)⁻¹) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ (Q : ℝ≥0∞) * ((Fintype.card Opening : ℝ≥0∞)⁻¹ + (Fintype.card Tail : ℝ≥0∞)⁻¹) := by
-          gcongr
-          exact qs.toFinset_card_le.trans hq_len
+    refine (MeasureTheory.measure_le_card_mul (PMF.uniformOfFintype (Opening × Tail)).toOuterMeasure
+      qs.toFinset (fun q _ => badPermQuery_prob_le spec m π cStar q) ?_).trans ?_
+    · rintro _ ⟨q, hq, htrue⟩
+      exact ⟨q, List.mem_toFinset.mpr hq, htrue⟩
+    · gcongr
+      exact qs.toFinset_card_le.trans hq_len
 
 /-- Bidirectional ideal-permutation static hiding bound: any `Q`-query adaptive adversary making
 forward and inverse queries to `π ← uniform (Equiv.Perm State)` has `Game.advantage` at most

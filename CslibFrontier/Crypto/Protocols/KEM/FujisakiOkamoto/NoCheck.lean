@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Union
@@ -298,12 +299,9 @@ private theorem pi_toOuterMeasure_exists_le {ι γ J : Type} [Fintype ι] [Finty
     [Fintype J] {a b : J → ι} (hab : ∀ j, a j ≠ b j) :
     (pi (α := fun _ : ι => γ) fun _ => uniformOfFintype γ).toOuterMeasure
         {H | ∃ j, H (a j) = H (b j)} ≤ Fintype.card J * (Fintype.card γ : ℝ≥0∞)⁻¹ := by
-  have hset : {H : ι → γ | ∃ j, H (a j) = H (b j)} =
-      ⋃ j ∈ (Finset.univ : Finset J), {H | H (a j) = H (b j)} :=
-    Set.ext fun _ => by simp
-  rw [hset]
-  exact (MeasureTheory.measure_biUnion_finset_le _ _).trans_eq
-    (by simp [toOuterMeasure_pi_eq_of_uniform (fun _ => uniformOfFintype γ) (hab _) rfl])
+  simpa only [Finset.card_univ] using MeasureTheory.measure_le_card_mul _ Finset.univ
+    (fun j _ => (toOuterMeasure_pi_eq_of_uniform (fun _ => uniformOfFintype γ) (hab j) rfl).le)
+    (E := {H | ∃ j, H (a j) = H (b j)}) fun _ ⟨j, hj⟩ => ⟨j, Finset.mem_univ j, hj⟩
 
 /-- A game failing with probability at most `n / K` and another succeeding with probability at
 most `1 / K` have advantage at least `1 - (n + 1) / K`. -/

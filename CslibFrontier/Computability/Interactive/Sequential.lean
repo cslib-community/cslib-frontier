@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Plain
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
@@ -624,17 +625,13 @@ theorem Verifier.KnowledgeSound.append {V₁ : Verifier OracleSpec.empty s₁ S�
     V₁.outputOn x (Transcript.split s₁ s₂ r.1).1 = some y ∧
       (∃ x'', V₂.outputOn y (Transcript.split s₁ s₂ r.1).2 = some x'' ∧ rel₃ x'' r.2) ∧
       ¬ rel₂ y (E₂ y (Transcript.split s₁ s₂ r.1).2 r.2)}
-  have hsub : (fun r : Transcript (s₁ ++ s₂) × W₃ => (r.1, (V₁.append V₂).outputOn x r.1, r.2)) ⁻¹'
-      {r | (∃ x', r.2.1 = some x' ∧ rel₃ x' r.2.2) ∧
-        ¬ rel₁ x (V₁.extractAppend E₁ E₂ y₀ x r.1 r.2.2)} ⊆ T₁ ∪ T₂ := by
-    rintro ⟨τ, w₃⟩ ⟨⟨x'', hout, hrel⟩, hnot⟩
+  refine (MeasureTheory.measure_le_add _ (s := T₁) (t := T₂) ?_).trans (add_le_add ?_ ?_)
+  · rintro ⟨τ, w₃⟩ ⟨⟨x'', hout, hrel⟩, hnot⟩
     simp only [outputOn_append] at hout
     obtain ⟨y, hy, hy₂⟩ := Option.bind_eq_some_iff.mp hout
     by_cases h : rel₂ y (E₂ y (Transcript.split s₁ s₂ τ).2 w₃)
     · exact Or.inl ⟨y, hy, h, by simpa [Verifier.extractAppend, hy] using hnot⟩
     · exact Or.inr ⟨y, hy, ⟨x'', hy₂, hrel⟩, h⟩
-  refine le_trans (MeasureTheory.measure_mono hsub)
-    (le_trans (MeasureTheory.measure_union_le _ _) (add_le_add ?_ ?_))
   · let P₁ : ProbOracleComp OracleSpec.empty
         (ProverStrategy (ProbOracleComp OracleSpec.empty) s₁ W₂) :=
       (ProverStrategy.split s₁ s₂ ·) <$> P >>= fun st₁ => ProverStrategy.bindLeaf s₁ st₁

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -678,24 +679,17 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
   simp only [ProbComp.eval_pure]
   change (μ.map extractLinearRoots).toOuterMeasure _ ≤ _
   rw [PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_apply_inter_support]
-  calc
-    _ ≤ μ.toOuterMeasure (⋃ ab ∈ (Rset.offDiag : Set (F × F)), {fs | Together ab.1 ab.2 fs}) := by
-        refine MeasureTheory.measure_mono fun facs ⟨⟨r, hr0, hr_not⟩, hsupp⟩ => ?_
-        by_contra hnot
-        simp only [Set.mem_iUnion, Finset.mem_coe, Finset.mem_offDiag, Set.mem_ofPred_eq,
-          exists_prop, not_exists, not_and] at hnot
-        exact hr_not (hsep_ok (czLoopFacs_preserves_inv hinv0 hsupp)
-          (fun r₁ h₁ r₂ h₂ hne => hnot (r₁, r₂) ⟨h₁, h₂, hne⟩) r
-          (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr0⟩))
-    _ ≤ ∑ ab ∈ Rset.offDiag, μ.toOuterMeasure {fs | Together ab.1 ab.2 fs} :=
-        MeasureTheory.measure_biUnion_finset_le _ _
-    _ ≤ ∑ _ab ∈ Rset.offDiag, ((2 : ℝ≥0∞) / 3) ^ rounds :=
-        Finset.sum_le_sum fun ab hab =>
-          hpair ab.1 ab.2 (Finset.mem_offDiag.mp hab).2.2 rounds _ hinv0
-    _ ≤ (d ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) / 3) ^ rounds := by
-        rw [Finset.sum_const, nsmul_eq_mul, Finset.offDiag_card]
-        gcongr
-        exact_mod_cast (Nat.sub_le _ _).trans (by nlinarith [hRcard])
+  refine (MeasureTheory.measure_le_card_mul μ.toOuterMeasure Rset.offDiag
+    (fun ab hab => hpair ab.1 ab.2 (Finset.mem_offDiag.mp hab).2.2 rounds _ hinv0) ?_).trans ?_
+  · rintro facs ⟨⟨r, hr0, hr_not⟩, hsupp⟩
+    by_contra hnot
+    push Not at hnot
+    exact hr_not (hsep_ok (czLoopFacs_preserves_inv hinv0 hsupp)
+      (fun r₁ h₁ r₂ h₂ hne => hnot (r₁, r₂) (Finset.mem_offDiag.mpr ⟨h₁, h₂, hne⟩)) r
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr0⟩))
+  · rw [Finset.offDiag_card]
+    gcongr
+    exact_mod_cast (Nat.sub_le _ _).trans (by nlinarith [hRcard])
 
 end RootFinding
 

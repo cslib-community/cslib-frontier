@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.RandomGraph
 public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.SpecificLimits.DescFactorial
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
@@ -87,25 +88,17 @@ theorem binomialRandom_real_not_extensionAxiom_le (p : I) (n k : ℕ) (s : Fin k
         cases s i <;> simp [nonneg p, le_one p]
     exact pow_le_pow_left₀ (sub_nonneg.2 hle1) (sub_le_sub_left hle 1) _
   -- The union bound over the tuples of distinct vertices.
-  have hsub : {G : SimpleGraph (Fin n) | ¬Satisfies G (extensionAxiom k s)} ⊆
-      ⋃ x ∈ (Finset.univ : Finset (Fin k ↪ Fin n)),
-        {G | ∀ z, ¬((∀ i, z ≠ x i) ∧ ∀ i, (G.Adj z (x i) ↔ s i = true))} := by
-    intro G hG
-    rw [Set.mem_ofPred_eq, satisfies_extensionAxiom_iff] at hG
+  refine (measureReal_le_card_mul G(Fin n, p) Finset.univ
+    (fun x : Fin k ↪ Fin n => {G | ∀ z, ¬((∀ i, z ≠ x i) ∧ ∀ i, (G.Adj z (x i) ↔ s i = true))})
+    (fun G hG => ?_) (fun x _ => hx x)).trans_eq ?_
+  · rw [Set.mem_ofPred_eq, satisfies_extensionAxiom_iff] at hG
     push Not at hG
     obtain ⟨x, hx, hG⟩ := hG
-    refine Set.mem_biUnion (Finset.mem_coe.2 (Finset.mem_univ ⟨x, hx⟩)) fun z ⟨hz, hadj⟩ => ?_
+    refine ⟨⟨x, hx⟩, Finset.mem_univ _, fun z ⟨hz, hadj⟩ => ?_⟩
     obtain ⟨i, ⟨h, hs⟩ | ⟨h, hs⟩⟩ := hG z hz
     · exact hs ((hadj i).1 h)
     · exact h ((hadj i).2 hs)
-  calc G(Fin n, p).real {G | ¬Satisfies G (extensionAxiom k s)}
-      ≤ ∑ x : Fin k ↪ Fin n,
-          G(Fin n, p).real {G | ∀ z, ¬((∀ i, z ≠ x i) ∧ ∀ i, (G.Adj z (x i) ↔ s i = true))} :=
-        (measureReal_mono hsub (measure_ne_top _ _)).trans (measureReal_biUnion_finset_le _ _)
-    _ ≤ ∑ _x : Fin k ↪ Fin n, (1 - m ^ k) ^ (n - k) := Finset.sum_le_sum fun x _ => hx x
-    _ = n.descFactorial k * (1 - m ^ k) ^ (n - k) := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_embedding_eq, Fintype.card_fin,
-        Fintype.card_fin, nsmul_eq_mul]
+  · rw [Finset.card_univ, Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin]
 
 /-- **The extension axioms hold almost surely in `G(n, p)`** for every constant `0 < p < 1`
 [AlonSpencer2016, Section 10.4]. -/

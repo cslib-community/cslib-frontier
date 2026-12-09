@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
@@ -291,29 +292,25 @@ theorem learns_bestOf [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
         ENNReal.ofReal (2 * k * Real.exp (-2 * t * θ ^ 2)) := by
     rintro ω - ⟨j₀, hj₀⟩
     let hs : Fin k → (ι → Bool) → Bool := fun j => (A (ω j)).eval f
-    -- the samples on which the agreement estimate of run `j` is off by at least `t * θ`
-    let E (j : Fin k) : Set (Fin t → ι → Bool) :=
-      {x | (t : ℝ) * θ ≤ |(agreeCount f (hs j) x : ℝ) - t * (1 - uniformError f (hs j))|}
-    have hsub : (fun x => (ω, x)) ⁻¹'
-        {s | ε + 2 * θ < uniformError f ((bestOf A k t s).eval f)} ⊆ ⋃ j, E j := by
-      intro x hx
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, eval_bestOf] at hx
-      by_contra hnot
-      simp only [Set.mem_iUnion, not_exists, E, Set.mem_ofPred_eq, not_le] at hnot
-      have h1 := abs_lt.1 (hnot (selectBest f hs x))
-      have h2 := abs_lt.1 (hnot j₀)
-      have hle : (agreeCount f (hs j₀) x : ℝ) ≤ agreeCount f (hs (selectBest f hs x)) x := by
-        exact_mod_cast agreeCount_le_selectBest f hs x j₀
-      have ht : (0 : ℝ) ≤ t := Nat.cast_nonneg t
-      have h3 := mul_le_mul_of_nonneg_left hj₀ ht
-      have h4 : (t : ℝ) * uniformError f (hs (selectBest f hs x)) < t * (ε + 2 * θ) := by
-        linarith
-      linarith [lt_of_mul_lt_mul_left h4 ht]
     rw [PMF.toOuterMeasure_map_apply]
-    have hle := (measure_mono hsub).trans ((measure_iUnion_fintype_le _ _).trans
-      (Finset.sum_le_sum fun j _ => toOuterMeasure_agreeCount_dev_le f (hs j) hθ))
+    have hle := MeasureTheory.measure_le_card_mul _ Finset.univ
+      (fun j _ => toOuterMeasure_agreeCount_dev_le f (hs j) hθ)
+      (E := (fun x => (ω, x)) ⁻¹' {s | ε + 2 * θ < uniformError f ((bestOf A k t s).eval f)})
+      fun x hx => by
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, eval_bestOf] at hx
+        by_contra hnot
+        simp only [Finset.mem_univ, true_and, not_exists, Set.mem_ofPred_eq, not_le] at hnot
+        have h1 := abs_lt.1 (hnot (selectBest f hs x))
+        have h2 := abs_lt.1 (hnot j₀)
+        have hle : (agreeCount f (hs j₀) x : ℝ) ≤ agreeCount f (hs (selectBest f hs x)) x := by
+          exact_mod_cast agreeCount_le_selectBest f hs x j₀
+        have ht : (0 : ℝ) ≤ t := Nat.cast_nonneg t
+        have h3 := mul_le_mul_of_nonneg_left hj₀ ht
+        have h4 : (t : ℝ) * uniformError f (hs (selectBest f hs x)) < t * (ε + 2 * θ) := by
+          linarith
+        linarith [lt_of_mul_lt_mul_left h4 ht]
+    simp only [Finset.card_univ, Fintype.card_fin] at hle
     ennreal_to_real at hle ⊢
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hle
     linarith
   have hfail := PMF.toOuterMeasure_bind_failure_le _ _ pre _ _ hstep
   dsimp only [bestOfSeed]

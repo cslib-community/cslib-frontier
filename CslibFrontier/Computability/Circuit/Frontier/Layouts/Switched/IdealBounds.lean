@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.MinBound
+import CslibFrontier.Foundations.Probability.UnionBound
 
 /-!
 # The ideal-star function and its bounds
@@ -156,14 +157,6 @@ theorem idealProb_le_zero {r t : ℝ} (hr : 0 < r) (hr1 : r < 1) (ht : 0 ≤ t) 
   -- `O 0 \ O t` is covered by the three "minimizer" events
   set A : Fin 3 → Set E3 := fun k => {y | 0 < ⟪bstar r k, y⟫ ∧ ⟪bstar r k, y⟫ ≤ t ∧
     ∀ j, ⟪bstar r k, y⟫ ≤ ⟪bstar r j, y⟫}
-  have hcover : O 0 \ O t ⊆ ⋃ k, A k := by
-    intro y hy
-    obtain ⟨h0, ht'⟩ := hy
-    simp only [O, Set.mem_ofPred_eq, not_forall, not_lt] at h0 ht'
-    obtain ⟨j₀, hj₀⟩ := ht'
-    -- the minimizing neighbor
-    obtain ⟨k, hk⟩ := Finite.exists_min (fun j => ⟪bstar r j, y⟫)
-    exact mem_iUnion.mpr ⟨k, h0 k, (hk j₀).trans hj₀, hk⟩
   have hAk (k i j : Fin 3) (h : k ≠ i ∧ k ≠ j ∧ i ≠ j) :
       μ.real (A k) ≤ 1 / 3 * γ.real (Ioc 0 t) := by
     refine le_trans (measureReal_mono ?_ (measure_ne_top _ _))
@@ -176,10 +169,14 @@ theorem idealProb_le_zero {r t : ℝ} (hr : 0 < r) (hr1 : r < 1) (ht : 0 ≤ t) 
     · exact hAk 2 0 1 (by decide)
   have hdiff : μ.real (O 0) - μ.real (O t) ≤ γ.real (Ioc 0 t) := by
     rw [← measureReal_sdiff hOsub (hOm t)]
-    calc μ.real (O 0 \ O t) ≤ μ.real (⋃ k, A k) := measureReal_mono hcover
-      _ ≤ ∑ k, μ.real (A k) := measureReal_iUnion_fintype_le A
-      _ ≤ ∑ _ : Fin 3, 1 / 3 * γ.real (Ioc 0 t) := Finset.sum_le_sum fun k _ => hA k
-      _ = γ.real (Ioc 0 t) := by rw [Fin.sum_univ_three]; ring
+    refine (measureReal_le_card_mul μ Finset.univ A (fun y hy => ?_)
+      fun k _ => hA k).trans_eq ?_
+    · obtain ⟨h0, ht'⟩ := hy
+      simp only [O, Set.mem_ofPred_eq, not_forall, not_lt] at h0 ht'
+      obtain ⟨j₀, hj₀⟩ := ht'
+      obtain ⟨k, hk⟩ := Finite.exists_min (fun j => ⟪bstar r j, y⟫)
+      exact ⟨k, Finset.mem_univ k, h0 k, (hk j₀).trans hj₀, hk⟩
+    · simp only [Finset.card_univ, Fintype.card_fin, Nat.cast_ofNat]; ring
   -- `P(0 ≤ Z) - P(t ≤ Z) = P(0 < Z ≤ t)` up to null endpoints
   have hint : γ.real (Ici 0) - γ.real (Ici t) = γ.real (Ioc 0 t) := by
     let _ := nullSingletonClass_gaussianReal (μ := 0) (by norm_num : (1 : NNReal) ≠ 0)

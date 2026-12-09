@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
@@ -513,27 +514,12 @@ theorem kos15_maliciousReceiver_soundness_pairs {m κ w : ℕ} {F : Type*} [Fiel
     simpa [Finset.card_image_of_injective _ ha] using Finset.card_le_univ (Finset.univ.image a)
   have htop : (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure {χ | ¬ G χ} ≤
       (w : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
-    have hsub : {χ | ¬ G χ} ⊆
-        ⋃ k ∈ (Finset.univ : Finset (Fin w)),
-          {χ | kos15LinComb χ (d (a k)) = kos15LinComb χ (d (b k))} := by
-      intro χ hχ
-      simp only [Set.mem_ofPred_eq, G, not_forall, not_ne_iff] at hχ
-      rcases hχ with ⟨k, hk⟩
-      exact Set.mem_biUnion (Finset.mem_univ k) hk
-    calc (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure {χ | ¬ G χ}
-        ≤ (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure
-            (⋃ k ∈ (Finset.univ : Finset (Fin w)),
-              {χ | kos15LinComb χ (d (a k)) = kos15LinComb χ (d (b k))}) :=
-          (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure.mono hsub
-      _ ≤ ∑ k ∈ (Finset.univ : Finset (Fin w)), (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure
-            {χ | kos15LinComb χ (d (a k)) = kos15LinComb χ (d (b k))} :=
-          MeasureTheory.measure_biUnion_finset_le (Finset.univ : Finset (Fin w))
-            (fun k => {χ | kos15LinComb χ (d (a k)) = kos15LinComb χ (d (b k))})
-      _ = ∑ _k : Fin w, (1 / (Fintype.card F : ℝ≥0∞)) :=
-          Finset.sum_congr rfl fun k _ => (hne k).elim fun _ hj₀ =>
-            kos15_inconsistent_columns_outerMeasure_eq hj₀
-      _ = (w : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
-          simp [Finset.sum_const, Fintype.card_fin, div_eq_mul_inv]
+    refine (MeasureTheory.measure_le_card_mul _ (Finset.univ : Finset (Fin w))
+      (fun k _ => ((hne k).elim fun _ hj₀ => kos15_inconsistent_columns_outerMeasure_eq hj₀).le)
+      fun χ hχ => by
+        simp only [Set.mem_ofPred_eq, G, not_forall, not_ne_iff] at hχ
+        exact let ⟨k, hk⟩ := hχ; ⟨k, Finset.mem_univ k, hk⟩).trans_eq ?_
+    simp [Fintype.card_fin, div_eq_mul_inv]
   have hbot : ∀ χ : Fin m → F, G χ →
       (PMF.uniformOfFintype (Fin κ → Bool)).toOuterMeasure
         {Δ | kos15Check Δ (kos15SenderMatrix Δ T U) χ (advX χ) (advT χ)} ≤

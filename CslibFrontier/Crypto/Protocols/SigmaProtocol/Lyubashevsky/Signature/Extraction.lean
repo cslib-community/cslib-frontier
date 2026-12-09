@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 public import CslibFrontier.Probability.Guessing.Leakage
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
@@ -113,21 +114,15 @@ theorem lyubashevsky_predict_difference_le {n m k q η : ℕ} [NeZero q] {Ω : T
       PMF.pure_map, PMF.bind_pure, PMF.map_comp, PMF.map, PMF.bind_bind, PMF.pure_bind,
       Function.comp_def] using h
   rw [Probability.PMF.map_decide_apply_true]
-  calc
-    _ ≤ joint.toOuterMeasure (⋃ j : Fin k, {pair | c pair.2 j ≠ c' pair.2 j ∧
-        difference pair.2 = secrets pair.1 *ᵥ delta pair.2}) :=
-      by
-        refine MeasureTheory.measure_mono ?_
-        rintro pair ⟨h1, h2⟩
-        exact Set.mem_iUnion.mpr <| (Function.ne_iff.mp h1).imp fun _ hj => ⟨hj, h2⟩
-    _ ≤ ∑' j : Fin k, joint.toOuterMeasure {pair | c pair.2 j ≠ c' pair.2 j ∧
-        difference pair.2 = secrets pair.1 *ᵥ delta pair.2} := MeasureTheory.measure_iUnion_le _
-    _ = ∑ j : Fin k, (joint.map fun pair => decide (c pair.2 j ≠ c' pair.2 j ∧
-        difference pair.2 = secrets pair.1 *ᵥ delta pair.2)) true := by
-      simp only [tsum_fintype, Probability.PMF.map_decide_apply_true]
-    _ ≤ ∑ _j : Fin k, (q : ℝ≥0∞) ^ n / (2 * η + 1) ^ m :=
-      Finset.sum_le_sum fun j _ => hcoord j
-    _ = _ := by simp [div_eq_mul_inv, mul_assoc]
+  refine (MeasureTheory.measure_le_card_mul joint.toOuterMeasure Finset.univ
+    (B := fun j : Fin k => {pair | c pair.2 j ≠ c' pair.2 j ∧
+      difference pair.2 = secrets pair.1 *ᵥ delta pair.2})
+    (fun j _ => by simpa only [Probability.PMF.map_decide_apply_true] using hcoord j)
+    ?_).trans_eq ?_
+  · rintro _ ⟨h1, h2⟩
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp h1
+    exact ⟨j, Finset.mem_univ j, hj, h2⟩
+  · simp [div_eq_mul_inv, mul_assoc]
 
 /-- Accepting public-key-only forks give nonzero homogeneous SIS solutions except for the
 explicit secret-prediction loss. The experiment samples the actual independent box secret

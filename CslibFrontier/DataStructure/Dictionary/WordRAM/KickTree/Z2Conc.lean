@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
@@ -1123,31 +1124,17 @@ theorem toOuterMeasure_z2CubeSum_gt_le {c U n_max : ℕ} (hth : kickThreshold c 
         256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)} ≤
       1 / (32 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  have hcov : {θ : KickSeedPrefix c U n_max 32 |
-      (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
-        #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
-      256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)} ⊆
-      {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
-          #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
-        ¬ ∀ b : Fin (numZ2Buckets n_max),
-          #{u ∈ Z2Of θ | z2BucketOf c U n_max θ u = b} ≤ z2CapKick c n_max} ∪
-      {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
-          #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
-        (∀ b : Fin (numZ2Buckets n_max),
-          #{u ∈ Z2Of θ | z2BucketOf c U n_max θ u = b} ≤ z2CapKick c n_max) ∧
-        256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)} := by
-    intro θ ⟨hf, hgt⟩
+  refine (MeasureTheory.measure_le_add _ ?_).trans
+    ((add_le_add (toOuterMeasure_z2BucketOverflow_of_inv24_le hth Z2Of hZ2 hinv24)
+      (toOuterMeasure_z2CubeSumTrunc_le hth Z2Of hZ2 hinv24)).trans_eq ?_)
+  · intro θ ⟨hf, hgt⟩
     by_cases hovf : ∀ b, #{u ∈ Z2Of θ | z2BucketOf c U n_max θ u = b} ≤ z2CapKick c n_max
     · exact Or.inr ⟨hf, hovf, hgt⟩
     · exact Or.inl ⟨hf, hovf⟩
-  refine (MeasureTheory.measure_mono hcov).trans
-    ((MeasureTheory.measure_union_le _ _).trans ?_)
-  refine (add_le_add (toOuterMeasure_z2BucketOverflow_of_inv24_le hth Z2Of hZ2 hinv24)
-    (toOuterMeasure_z2CubeSumTrunc_le hth Z2Of hZ2 hinv24)).trans_eq ?_
-  rw [show (64 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
-      2 * (32 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) by ring,
-    one_div, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-    ← two_mul, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
+  · rw [show (64 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
+        2 * (32 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) by ring,
+      one_div, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
+      ← two_mul, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
 
 private theorem z2CapKick_pow_div_factorial_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     (6 : ℝ) ^ z2CapKick c n_max / ((z2CapKick c n_max).factorial : ℝ) ≤

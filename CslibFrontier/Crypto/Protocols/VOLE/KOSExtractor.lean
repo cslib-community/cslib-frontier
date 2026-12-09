@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.HashFamily
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Module.LinearMap.Defs
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.List.Nodup
-import Mathlib.MeasureTheory.OuterMeasure.Basic
 import Mathlib.Tactic.Module
 
 /-!
@@ -540,15 +540,9 @@ theorem toOuterMeasure_hasKOSBadTriple_le
     · simp [badSet, hr]
     · exact (seed.toOuterMeasure.mono fun s (hs : s ∈ badSet T) =>
         hs.2.trans (map_zero (H s)).symm).trans (hH (repDefect T) 0 hr)
-  calc
-    seed.toOuterMeasure {s | HasKOSBadTriple (H s) responses}
-        ≤ seed.toOuterMeasure (⋃ T ∈ triples.attach, badSet T) :=
-        seed.toOuterMeasure.mono hcover
-    _ ≤ ∑ T ∈ triples.attach, seed.toOuterMeasure (badSet T) :=
-        MeasureTheory.measure_biUnion_finset_le triples.attach badSet
-    _ ≤ ∑ _T ∈ triples.attach, ε := Finset.sum_le_sum hterm
-    _ = ε * (responses.length.choose 3 : ℝ≥0∞) := by
-        simp [triples, Finset.card_powersetCard, mul_comm]
+  exact (MeasureTheory.measure_le_card_mul seed.toOuterMeasure triples.attach hterm
+    fun _ hs => let ⟨t, ht, hst⟩ := Set.mem_iUnion₂.mp (hcover hs); ⟨t, ht, hst⟩).trans_eq
+    (by simp [triples, Finset.card_powersetCard, mul_comm])
 
 /-- Abstract response-graph step toward [BaumEtAl2026FAEST], §10.6, Corollary 10.27 (pp. 98–99),
 not the concrete `VOLEHash` / Lemma 10.19 endpoint (which remains open under #4987): when
@@ -606,22 +600,9 @@ theorem toOuterMeasure_kosExtract_failure_le [DecidableEq F] [DecidableEq W]
       exact ⟨w.p₀, List.mem_of_mem_filter w.p₀_mem, w.p₁, List.mem_of_mem_filter w.p₁_mem,
         w.p₂, List.mem_of_mem_filter w.p₂_mem, w.challenge_ne₀₁, w.challenge_ne₀₂,
         w.challenge_ne₁₂, w.defect_ne_zero, w.map_defect_eq_zero⟩
-  calc
-    seed.toOuterMeasure
-        {s | ∃ (target : KOSLine W) (p : F × V),
-          p ∈ responses ∧ H s p.2 = target.eval p.1 ∧
-            (kosExtract (H s) responses target).eval p.1 ≠ p.2}
-        ≤ seed.toOuterMeasure
-            ({s | HasKOSBadPair (H s) responses} ∪ {s | HasKOSBadTriple (H s) responses}) :=
-        seed.toOuterMeasure.mono hcover
-    _ ≤ seed.toOuterMeasure {s | HasKOSBadPair (H s) responses} +
-          seed.toOuterMeasure {s | HasKOSBadTriple (H s) responses} :=
-        MeasureTheory.measure_union_le _ _
-    _ ≤ ε * (responses.length.choose 2 : ℝ≥0∞) + ε * (responses.length.choose 3 : ℝ≥0∞) :=
-        add_le_add (toOuterMeasure_hasKOSBadPair_le hH responses)
-          (toOuterMeasure_hasKOSBadTriple_le hH responses)
-    _ = ε * ((responses.length.choose 2 : ℝ≥0∞) + (responses.length.choose 3 : ℝ≥0∞)) :=
-        (mul_add _ _ _).symm
+  exact ((MeasureTheory.measure_le_add seed.toOuterMeasure hcover).trans
+    (add_le_add (toOuterMeasure_hasKOSBadPair_le hH responses)
+      (toOuterMeasure_hasKOSBadTriple_le hH responses))).trans_eq (mul_add _ _ _).symm
 
 end ProbabilityBounds
 

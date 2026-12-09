@@ -13,10 +13,10 @@ public import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -139,16 +139,9 @@ theorem uniform_exists_abs_empiricalCoeff_sub_ge_le (f : (ι → Bool) → Bool)
     (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
       {x | ∃ S ∈ T, γ ≤ |empiricalCoeff (examples f x) S - fourierCoeff (fun x => signVal (f x)) S|}
         ≤ ENNReal.ofReal (#T * (2 * Real.exp (-(m * γ ^ 2) / 2))) := by
-  have hU : {x : Fin m → ι → Bool | ∃ S ∈ T, γ ≤ |empiricalCoeff (examples f x) S -
-      fourierCoeff (fun x => signVal (f x)) S|} =
-        ⋃ S ∈ T, {x : Fin m → ι → Bool | γ ≤ |empiricalCoeff (examples f x) S -
-          fourierCoeff (fun x => signVal (f x)) S|} := by
-    ext x
-    simp
-  rw [hU]
-  refine (MeasureTheory.measure_biUnion_finset_le T _).trans
-    ((sum_le_sum fun S _ => uniform_abs_empiricalCoeff_sub_ge_le f S hγ).trans_eq ?_)
-  rw [sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by positivity)]
+  refine (MeasureTheory.measure_le_card_mul _ T
+    (fun S _ => uniform_abs_empiricalCoeff_sub_ge_le f S hγ) fun _ h => h).trans_eq ?_
+  rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by positivity)]
 
 /-! ### The low-degree algorithm -/
 

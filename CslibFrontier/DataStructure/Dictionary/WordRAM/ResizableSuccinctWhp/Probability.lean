@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -183,11 +184,9 @@ private theorem bot_family_bucket_bad_le {c U N m mult : ℕ} (hth : whpThreshol
           feistelBucket (bWhp N) (bktHash c U N (α, T₁, T₂)) u.val = b.val) : ℝ) -
         (#(sets i) : ℝ) / (numBucketsWhp N : ℝ))
     linarith only [hgt, hcap, hmu_le, habs]
-  refine le_trans (MeasureTheory.measure_mono ?_)
-    ((MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
-      (Finset.sum_le_card_nsmul _ _ _ fun p _ => hsingle p).trans ?_)
-  · exact fun _ ⟨i, b, hb, hgt⟩ => Set.mem_iUnion.mpr ⟨(i, ⟨b, hb⟩), hgt⟩
-  · rw [card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, nsmul_eq_mul]
+  refine (MeasureTheory.measure_le_card_mul _ Finset.univ (fun p _ => hsingle p) ?_).trans ?_
+  · rintro _ ⟨i, b, hb, hgt⟩; exact ⟨(i, ⟨b, hb⟩), Finset.mem_univ _, hgt⟩
+  · rw [card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
     have hM := numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     exact mul_inv_two_pow_sMaxWhp_le hth (by nlinarith)
 
@@ -209,8 +208,7 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
       fun u hu => ⟨_, mem_image_of_mem _ hu, rfl⟩
     refine toOuterMeasure_seed_le_of_goodTop (M_out := bWhp N) (W := W_quot) hth
       (card_image_le.trans win.card_allKeys_le) (fun θ => ¬GoodBktSeed win θ) fun α T₁ hgood => ?_
-    refine (MeasureTheory.measure_mono fun T₂ h => ?_).trans <|
-      (MeasureTheory.measure_union_le _ _).trans <| add_le_add
+    refine (MeasureTheory.measure_le_add _ fun T₂ h => ?_).trans <| add_le_add
         (by
           simpa only [one_mul] using
             bot_family_bucket_bad_le hth win W_quot hq_all hgood (mult := 1) win.snaps
@@ -248,8 +246,7 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
     have hM := numBucketsWhp_le hN_pos
     refine toOuterMeasure_seed_le_of_goodTop (M_out := fpBitsWhp N) hth win.card_allKeys_le
       (fun θ_fp => ¬GoodEpochSeeds win (θ_bkt, θ_fp)) fun α T₁ hgood => ?_
-    refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans <|
-      (MeasureTheory.measure_union_le _ _).trans <| add_le_add
+    refine (MeasureTheory.measure_le_add _ fun T₂ hT₂ => ?_).trans <| add_le_add
         (by
           refine (MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
             (Finset.sum_le_card_nsmul _ _ _ fun p : Fin win.numSubs × Fin (numBucketsWhp N) =>
@@ -268,7 +265,7 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
           rw [card_univ, Fintype.card_fin, nsmul_eq_mul]
           exact mul_inv_two_pow_sMaxWhp_le hth (by nlinarith))
     by_contra h
-    simp only [Set.mem_union, Set.mem_iUnion, Set.mem_ofPred_eq, not_or, not_exists, not_le] at h
+    simp only [Set.mem_iUnion, Set.mem_ofPred_eq, not_or, not_exists, not_le] at h
     have hinj : Set.InjOn (fpReducedKey c U N (α, T₁, T₂)) (win.allKeys : Set (Fin U)) :=
       fun _ hu₁ _ hu₂ heq => hgood.1 hu₁ hu₂ (Fin.ext heq)
     have hs_ok : ∀ e : Fin win.numSubs, ∀ b < numBucketsWhp N,

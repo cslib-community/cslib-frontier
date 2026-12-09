@@ -9,6 +9,7 @@ module
 
 public import Cslib.MachineLearning.PACLearning.Defs
 public import Mathlib.Algebra.Order.Ring.Pow
+import CslibFrontier.Foundations.Probability.UnionBound
 
 /-! # Sample Complexity Lower Bound — Helper Lemmas
 
@@ -83,11 +84,10 @@ theorem hypothesisError_eq_of_inter_eq {α : Type*} [MeasurableSpace α]
     {P : Measure α} {W : Set α} (hP_supp : P Wᶜ = 0)
     {h₀ c₁ c₂ : Set α} (hinter : c₁ ∩ W = c₂ ∩ W) :
     hypothesisError P h₀ c₁ = hypothesisError P h₀ c₂ := by
-  have hP_restrict (A : Set α) : P A = P (A ∩ W) := by
-    have hsub : A ⊆ A ∩ W ∪ Wᶜ := fun x hx =>
-      by_cases (fun hxW : x ∈ W => Or.inl ⟨hx, hxW⟩) Or.inr
-    exact le_antisymm ((measure_mono hsub).trans ((measure_union_le _ _).trans
-      (by rw [hP_supp, add_zero]))) (measure_mono Set.inter_subset_left)
+  have hP_restrict (A : Set α) : P A = P (A ∩ W) :=
+    le_antisymm ((measure_le_add P (s := A ∩ W) (t := Wᶜ) fun x hx =>
+      by_cases (fun hxW : x ∈ W => Or.inl ⟨hx, hxW⟩) Or.inr).trans
+        (by rw [hP_supp, add_zero])) (measure_mono Set.inter_subset_left)
   rw [hypothesisError, hypothesisError, hP_restrict (symmDiff h₀ c₁), hP_restrict (symmDiff h₀ c₂)]
   congr 1
   ext x
@@ -110,17 +110,12 @@ theorem pi_measure_compl_zero
       {xs : Fin m → α | ∀ i, xs i ∈ (↑W : Set α)}ᶜ = 0 := by
   set μ := Measure.pi (fun _ : Fin m => P)
   set Wm := {xs : Fin m → α | ∀ i, xs i ∈ (↑W : Set α)}
-  have hsub : Wmᶜ ⊆ ⋃ i : Fin m, Function.eval i ⁻¹' (↑W : Set α)ᶜ := by
-    -- vendored: `Set.mem_setOf_eq` is deprecated in the pinned Mathlib; `Set.mem_ofPred_eq`.
-    intro xs hxs; simp only [Wm, Set.mem_compl_iff, Set.mem_ofPred_eq, not_forall] at hxs
-    exact Set.mem_iUnion.mpr hxs
   have hle : μ Wmᶜ ≤ 0 :=
-    calc μ Wmᶜ ≤ μ (⋃ i, Function.eval i ⁻¹' (↑W : Set α)ᶜ) := measure_mono hsub
-      _ ≤ ∑ i : Fin m, μ (Function.eval i ⁻¹' (↑W : Set α)ᶜ) :=
-          measure_iUnion_fintype_le μ _
-      _ = ∑ _i : Fin m, (0 : ℝ≥0∞) := by
-          congr 1; ext i; exact Measure.pi_eval_preimage_null _ hP_supp
-      _ = 0 := Finset.sum_const_zero
+    (measure_le_card_mul μ Finset.univ
+      (fun i _ => (Measure.pi_eval_preimage_null (μ := fun _ : Fin m => P) (i := i) hP_supp).le)
+      fun xs hxs => by
+        simp only [Wm, Set.mem_compl_iff, Set.mem_ofPred_eq, not_forall] at hxs
+        exact let ⟨i, hi⟩ := hxs; ⟨i, Finset.mem_univ i, hi⟩).trans_eq (mul_zero _)
   exact le_antisymm hle bot_le
 
 /-- If a measure `P` on `α` gives zero mass to the complement of a finite set

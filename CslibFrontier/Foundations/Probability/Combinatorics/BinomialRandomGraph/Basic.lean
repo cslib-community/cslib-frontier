@@ -13,6 +13,7 @@ public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.Probability.Combinatorics.BinomialRandomGraph.Defs
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
@@ -172,14 +173,11 @@ theorem binomialRandom_real_isContained_le [Fintype V] [Fintype W] (p : I) (H : 
     G(V, p).real {G | H ⊑ G} ≤
       (Fintype.card V).descFactorial (Fintype.card W) * (p : ℝ) ^ #H.edgeFinset := by
   classical
-  have hset : {G : SimpleGraph V | H ⊑ G} = ⋃ f ∈ (univ : Finset (W ↪ V)), {G | H.map f ≤ G} := by
-    ext G
-    simp only [Set.mem_ofPred_eq, Set.mem_iUnion, mem_univ, exists_const,
-      isContained_iff_exists_le_comap, map_le_iff_le_comap]
-  rw [hset]
-  refine (measureReal_biUnion_finset_le _ _).trans_eq ?_
-  simp_rw [binomialRandom_real_setOf_map_le]
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_embedding_eq, nsmul_eq_mul]
+  refine (measureReal_le_card_mul G(V, p) univ (fun f : W ↪ V => {G | H.map f ≤ G})
+    (fun G hG => let ⟨f, hf⟩ := isContained_iff_exists_le_comap.mp hG
+      ⟨f, mem_univ f, map_le_iff_le_comap.mpr hf⟩)
+    fun f _ => (binomialRandom_real_setOf_map_le p H f).le).trans_eq ?_
+  rw [Finset.card_univ, Fintype.card_embedding_eq]
 
 /-- **Below the first-moment threshold** [Janson, Łuczak and Ruciński, Chapter 3]
 [JansonLuczakRucinski2000]: if `n ^ v(H) p(n) ^ e(H) → 0`, then `G(n, p(n))` contains a copy of

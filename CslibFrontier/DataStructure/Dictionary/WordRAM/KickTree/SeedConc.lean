@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.UniformBound
@@ -1941,32 +1942,27 @@ theorem toOuterMeasure_cubbyLoad_gt_six_le {c U n_max : ℕ}
   let E3 := {θ : KickSeedPrefix c U n_max 32 | ¬ FacConc n_max #Z_b (facLoad c U n_max θ Z_b)}
   let E4 := {θ : KickSeedPrefix c U n_max 32 | FacConc n_max #Z_b (facLoad c U n_max θ Z_b) ∧
     ¬ CubbyConc n_max (facLoad c U n_max θ Z_b) (cubbyLoad c U n_max θ Z_b)}
-  have hsub : {θ | ¬ ∀ f cl, cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max} ⊆
-      E1 ∪ E2 ∪ E3 ∪ E4 := fun θ hbad => by
-    by_cases h1 : FacConc n_max #Z_a (facLoad c U n_max θ Z_a)
+  let D := (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)
+  refine (MeasureTheory.measure_le_card_mul _ (Finset.univ : Finset (Fin 4))
+    (B := ![E1, E2, E3, E4]) (c := 1 / (64 * D)) (fun i _ => ?_) (fun θ hbad => ?_)).trans_eq ?_
+  · fin_cases i
+    · exact toOuterMeasure_not_facConc_le hth Z_a hZa
+    · exact toOuterMeasure_facConc_and_not_cubbyConc_le hth Z_a hZa
+    · exact toOuterMeasure_not_facConc_le hth Z_b hZb
+    · exact toOuterMeasure_facConc_and_not_cubbyConc_le hth Z_b hZb
+  · by_cases h1 : FacConc n_max #Z_a (facLoad c U n_max θ Z_a)
     · by_cases h2 : CubbyConc n_max (facLoad c U n_max θ Z_a) (cubbyLoad c U n_max θ Z_a)
       · by_cases h3 : FacConc n_max #Z_b (facLoad c U n_max θ Z_b)
         · by_cases h4 : CubbyConc n_max (facLoad c U n_max θ Z_b) (cubbyLoad c U n_max θ Z_b)
           · exact False.elim (hbad fun f cl =>
               cubbyLoad_le_six_of_split hth θ hunion hZa hZb h1 h2 h3 h4 f cl)
-          · exact Or.inr ⟨h3, h4⟩
-        · exact Or.inl (Or.inr h3)
-      · exact Or.inl (Or.inl (Or.inr ⟨h1, h2⟩))
-    · exact Or.inl (Or.inl (Or.inl h1))
-  let D := (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)
-  have h64 : 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) = 1 / (16 * D) := by
-    rw [show (64 : ℝ≥0∞) * D = 2 * (32 * D) by ring, one_div_two_mul_add_self,
-      show (32 : ℝ≥0∞) * D = 2 * (16 * D) by ring, add_assoc, one_div_two_mul_add_self,
-      one_div_two_mul_add_self]
-  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans ?_
-  calc _ ≤ _ := MeasureTheory.measure_union_le _ _
-    _ ≤ _ := add_le_add (MeasureTheory.measure_union_le _ _) le_rfl
-    _ ≤ _ := add_le_add (add_le_add (MeasureTheory.measure_union_le _ _) le_rfl) le_rfl
-    _ ≤ 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) :=
-        add_le_add (add_le_add (add_le_add (toOuterMeasure_not_facConc_le hth Z_a hZa)
-          (toOuterMeasure_facConc_and_not_cubbyConc_le hth Z_a hZa))
-          (toOuterMeasure_not_facConc_le hth Z_b hZb))
-          (toOuterMeasure_facConc_and_not_cubbyConc_le hth Z_b hZb)
-    _ = 1 / (16 * D) := h64
+          · exact ⟨3, Finset.mem_univ _, h3, h4⟩
+        · exact ⟨2, Finset.mem_univ _, h3⟩
+      · exact ⟨1, Finset.mem_univ _, h1, h2⟩
+    · exact ⟨0, Finset.mem_univ _, h1⟩
+  · simp only [Finset.card_univ, Fintype.card_fin, Nat.cast_ofNat]
+    rw [show (64 : ℝ≥0∞) * D = 4 * (16 * D) by ring, one_div,
+      ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
+      ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree

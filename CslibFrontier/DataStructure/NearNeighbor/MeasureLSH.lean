@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.NearNeighbor.LSH
 public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.EventCount
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
@@ -119,11 +120,6 @@ theorem measureReal_query_eq_none_le {far : X → X → Prop} [DecidableRel far]
   set f : (Fin L → ι) → ℝ≥0∞ := fun s =>
     (((candidates g s P q).countP fun y => decide (far y q) : ℕ) : ℝ≥0∞)
   set B : Set (Fin L → ι) := {s | (T : ℝ≥0∞) ≤ f s}
-  have hsub : {s | query g far s T P q = none} ⊆ A ∪ B := by
-    intro s hs
-    by_cases hj : ∃ j, g (s j) x₀ = g (s j) q
-    · exact Or.inr (show (T : ℝ≥0∞) ≤ f s from Nat.cast_le.2 (le_countP_candidates hx₀ hnf hj hs))
-    · exact Or.inl fun j _ hj' => hj ⟨j, hj'⟩
   have hA : μ A = ν {i | g i x₀ = g i q}ᶜ ^ L := by
     rw [Measure.pi_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   obtain ⟨hfm, hfl⟩ := lintegral_pi_countP_candidates_le ν g L P q hmeas hfar
@@ -139,7 +135,10 @@ theorem measureReal_query_eq_none_le {far : X → X → Prop} [DecidableRel far]
       (by exact_mod_cast hT.ne')
   have hle : μ {s | query g far s T P q = none} ≤
       ν {i | g i x₀ = g i q}ᶜ ^ L + L * (P.length * ENNReal.ofReal P₂) / T :=
-    (measure_mono hsub).trans ((measure_union_le A B).trans (add_le_add hA.le hB))
+    (measure_le_add μ (s := A) (t := B) fun s hs => by
+      by_cases hj : ∃ j, g (s j) x₀ = g (s j) q
+      · exact Or.inr (show (T : ℝ≥0∞) ≤ f s from Nat.cast_le.2 (le_countP_candidates hx₀ hnf hj hs))
+      · exact Or.inl fun j _ hj' => hj ⟨j, hj'⟩).trans (add_le_add hA.le hB)
   ennreal_to_real at hle
   refine hle.trans ?_
   rw [hcompl, ← mul_assoc]

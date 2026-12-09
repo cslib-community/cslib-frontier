@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
@@ -348,16 +349,12 @@ theorem toOuterMeasure_reconstructionFails_le [DecidableEq ι] [DecidableEq κ] 
     · have : E z = ∅ := Set.eq_empty_of_forall_notMem fun A hA => hz hA.1
       rw [this, MeasureTheory.measure_empty]
       exact bot_le
-  calc _ ≤ (Probability.PMF.uniformOfFintype (κ → ι → Bool)).toOuterMeasure (⋃ z, E z) :=
-        (Probability.PMF.uniformOfFintype _).toOuterMeasure.mono hcover
-    _ ≤ ∑ z, (Probability.PMF.uniformOfFintype (κ → ι → Bool)).toOuterMeasure (E z) :=
-        MeasureTheory.measure_iUnion_fintype_le _ _
-    _ ≤ ∑ _z : ι → SignType, ENNReal.ofReal (Real.exp (-(η * Fintype.card κ / 3))) :=
-        sum_le_sum fun z _ => hE z
-    _ = _ := by
-        have h3 : Fintype.card SignType = 3 := by decide
-        rw [sum_const, card_univ, Fintype.card_fun, h3, nsmul_eq_mul]
-        norm_num
+  refine (MeasureTheory.measure_le_card_mul
+    (Probability.PMF.uniformOfFintype (κ → ι → Bool)).toOuterMeasure univ (fun z _ => hE z)
+    fun _ h => let ⟨z, hz⟩ := Set.mem_iUnion.mp (hcover h); ⟨z, mem_univ z, hz⟩).trans_eq ?_
+  have h3 : Fintype.card SignType = 3 := by decide
+  rw [card_univ, Fintype.card_fun, h3]
+  norm_num
 
 open Classical in
 /-- The reconstruction adversary of [DworkRoth2014, Theorem 8.2]: given answers `y` to the

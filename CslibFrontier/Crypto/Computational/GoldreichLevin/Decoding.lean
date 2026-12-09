@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.Uniform
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -193,26 +194,17 @@ private theorem failure_probability_le {n k : ℕ} (predictor : BitString n → 
         {masks | x ∉ candidates predictor masks} ≤
       ENNReal.ofReal ((n : ℝ) / (4 * ε ^ 2 * (nonemptySubsets k).card)) := by
   let μ := (PMF.uniformOfFintype (Fin k → BitString n)).toMeasure
-  have hsubset : {masks : Fin k → BitString n | x ∉ candidates predictor masks} ⊆
-      ⋃ i, {masks | candidate predictor masks (fun j => x ⬝ᵥ masks j) i ≠ x i} :=
-    fun masks hmiss => Set.mem_iUnion.mpr <| by
+  rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.to_countable _).measurableSet]
+  refine (measure_le_card_mul μ Finset.univ
+    (fun i _ => coordinate_error_le predictor x i ε hε hk h)
+    fun masks hmiss => by
       by_contra hnone
       exact hmiss <| Finset.mem_image.mpr
-        ⟨_, Finset.mem_univ _, funext fun i => by simpa using not_exists.mp hnone i⟩
-  rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.to_countable _).measurableSet]
-  change μ _ ≤ _
-  calc
-    _ ≤ μ (⋃ i, {masks | candidate predictor masks (fun j => x ⬝ᵥ masks j) i ≠ x i}) :=
-      measure_mono hsubset
-    _ ≤ ∑' i, μ {masks | candidate predictor masks (fun j => x ⬝ᵥ masks j) i ≠ x i} :=
-      measure_iUnion_le _
-    _ ≤ ∑ _i : Fin n, ENNReal.ofReal (1 / (4 * ε ^ 2 * (nonemptySubsets k).card)) := by
-      rw [tsum_fintype]
-      exact Finset.sum_le_sum fun i _ => coordinate_error_le predictor x i ε hε hk h
-    _ = _ := by
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg n)]
-      exact congrArg ENNReal.ofReal (by ring)
+        ⟨_, Finset.mem_univ _, funext fun i => by_contra fun hne =>
+          hnone ⟨i, Finset.mem_univ i, hne⟩⟩).trans_eq ?_
+  simp only [Finset.card_univ, Fintype.card_fin, ← ENNReal.ofReal_natCast,
+    ← ENNReal.ofReal_mul (Nat.cast_nonneg n)]
+  exact congrArg ENNReal.ofReal (by ring)
 
 /-- Sample the base masks uniformly and return all candidates. This is a distributional
 specification; no machine-runtime certificate is asserted here. -/

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.Realize
@@ -261,15 +262,11 @@ theorem toOuterMeasure_not_goodTop_le
         (β := DoubleTabBotSeed d b_char M_out),
       ← uniformOfFintype_prod_map_snd (α := Fin (2 ^ (w₀ - 1))),
       PMF.map_comp, PMF.toOuterMeasure_map_apply]
-  calc μ {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.top}
-      ≤ μ (Prod.fst ⁻¹' A ∪ (Prod.fst ∘ Prod.snd) ⁻¹' B) :=
-        μ.mono fun _ h => not_and_or.mp h
-    _ ≤ μ (Prod.fst ⁻¹' A) + μ ((Prod.fst ∘ Prod.snd) ⁻¹' B) :=
-        MeasureTheory.measure_union_le _ _
-    _ ≤ _ := by
-        rw [hm₁, hm₂]
-        exact add_le_add (toOuterMeasure_not_injOn_multiplyShiftReduced_le hw₀ hU W_set)
-          (toOuterMeasure_not_isKUnique_le (by omega) hq hd hbound)
+  refine (MeasureTheory.measure_le_add μ (s := Prod.fst ⁻¹' A) (t := (Prod.fst ∘ Prod.snd) ⁻¹' B)
+    fun _ h => not_and_or.mp h).trans ?_
+  rw [hm₁, hm₂]
+  exact add_le_add (toOuterMeasure_not_injOn_multiplyShiftReduced_le hw₀ hU W_set)
+    (toOuterMeasure_not_isKUnique_le (by omega) hq hd hbound)
 
 /-! ## Section 2: Bit-packed slice uniformity, `SeedRep`, and `resampleCode` -/
 

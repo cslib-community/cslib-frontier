@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 import Mathlib.Topology.MetricSpace.Bounded
 import Mathlib.Topology.Order.OrderClosed
@@ -77,24 +78,14 @@ theorem pow_div_le_card_of_cover_closedBall {x₀ : E} {R ε : ℝ} (hR : 0 ≤ 
       R ^ Module.finrank ℝ E ≤ (T.card : ℝ) * δ ^ Module.finrank ℝ E := by
     intro δ hδ
     have hδpos : 0 < δ := hε.trans hδ
-    have hsub : Metric.ball x₀ R ⊆ ⋃ y ∈ T, Metric.ball y δ := by
-      intro x hx
-      obtain ⟨y, hy, hxy⟩ := hT x (Metric.ball_subset_closedBall hx)
-      exact Set.mem_biUnion hy (Metric.mem_ball.2 (hxy.trans_lt hδ))
     have hineq :
         ENNReal.ofReal (R ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) ≤
           ENNReal.ofReal ((T.card : ℝ) * δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) := by
-      calc ENNReal.ofReal (R ^ Module.finrank ℝ E) * μ (Metric.ball 0 1)
-          = μ (Metric.ball x₀ R) := by
-            rw [μ.addHaar_ball x₀ hRpos.le, ENNReal.ofReal_pow hRpos.le]
-        _ ≤ μ (⋃ y ∈ T, Metric.ball y δ) := measure_mono hsub
-        _ ≤ ∑ y ∈ T, μ (Metric.ball y δ) := measure_biUnion_finset_le T _
-        _ = ∑ _y ∈ T, ENNReal.ofReal (δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) :=
-            Finset.sum_congr rfl fun y _ => by
-              rw [μ.addHaar_ball y hδpos.le, ENNReal.ofReal_pow hδpos.le]
-        _ = ENNReal.ofReal ((T.card : ℝ) * δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) := by
-            rw [Finset.sum_const, nsmul_eq_mul, ← mul_assoc,
-              ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
+      rw [← μ.addHaar_ball x₀ hRpos.le]
+      refine (measure_le_card_mul μ T (fun y _ => (μ.addHaar_ball y hδpos.le).le)
+        fun x hx => let ⟨y, hy, hxy⟩ := hT x (Metric.ball_subset_closedBall hx);
+          ⟨y, hy, Metric.mem_ball.2 (hxy.trans_lt hδ)⟩).trans_eq ?_
+      rw [← mul_assoc, ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
     exact (ENNReal.ofReal_le_ofReal_iff (by positivity)).1 <|
       (ENNReal.mul_le_mul_iff_left hunit_ne0 hunit_neTop).1 hineq
   have hlim : R ^ Module.finrank ℝ E ≤ (T.card : ℝ) * ε ^ Module.finrank ℝ E := by

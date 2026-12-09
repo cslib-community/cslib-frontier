@@ -15,6 +15,7 @@ import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -66,17 +67,11 @@ variable {μ : Measure ℝ} [IsProbabilityMeasure μ]
 /-- Both tails of a logistic law: `P(|Y| > s) ≤ 2 e^{-s}`. -/
 theorem measure_lt_abs_le_logistic (hμ : ∀ s, μ (Ioi s) = ENNReal.ofReal (sigmoid (-s)))
     (s : ℝ) : μ {y | s < |y|} ≤ ENNReal.ofReal (2 * exp (-s)) := by
-  have hsplit : {y : ℝ | s < |y|} ⊆ Ioi s ∪ Iic (-s) := by
-    intro y hy
-    simp only [Set.mem_ofPred_eq] at hy
-    rcases le_total 0 y with h | h
-    · left; rw [abs_of_nonneg h] at hy; exact hy
-    · right; rw [abs_of_nonpos h] at hy; simp only [Set.mem_Iic]; linarith
   have hlow : μ (Iic (-s)) = ENNReal.ofReal (sigmoid (-s)) := by
     rw [← compl_Ioi, prob_compl_eq_one_sub measurableSet_Ioi, hμ, neg_neg,
       ← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (sigmoid_nonneg _), ← sigmoid_neg]
-  calc μ {y | s < |y|} ≤ μ (Ioi s ∪ Iic (-s)) := measure_mono hsplit
-    _ ≤ μ (Ioi s) + μ (Iic (-s)) := measure_union_le _ _
+  calc μ {y | s < |y|} ≤ μ (Ioi s) + μ (Iic (-s)) := measure_le_add μ fun y hy =>
+        (lt_abs.mp hy).imp id fun h => by simp only [Set.mem_Iic]; linarith
     _ = ENNReal.ofReal (sigmoid (-s)) + ENNReal.ofReal (sigmoid (-s)) := by rw [hμ, hlow]
     _ ≤ ENNReal.ofReal (2 * exp (-s)) := by
         rw [← ENNReal.ofReal_add (sigmoid_nonneg _) (sigmoid_nonneg _)]

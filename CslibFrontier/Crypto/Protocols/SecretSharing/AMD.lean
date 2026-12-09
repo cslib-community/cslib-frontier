@@ -14,6 +14,7 @@ public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
@@ -775,8 +776,8 @@ theorem robustShamir_security_exact {S F Party κ : Type*}
   let bad (B : Finset Party) : Set (Party → κ → F) :=
     {σ | shamirAMDReconstruct params C B (fun i : B => σ i.val) ≠ none ∧
       shamirAMDReconstruct params C B (fun i : B => σ i.val) ≠ some s}
-  have hsub : {σ | robustShamirReconstructUnique params C σ ≠ some s} ∩ μ.support ⊆
-      ⋃ B ∈ corSub, bad B := by
+  have hsub : ∀ σ ∈ {σ | robustShamirReconstructUnique params C σ ≠ some s} ∩ μ.support,
+      ∃ B ∈ corSub, σ ∈ bad B := by
     rintro σ ⟨hne, hσ⟩
     have hs_mem := robustShamir_mem_candidateSecrets_on_support params C hHon s adv hσ
     obtain ⟨s', ⟨B, hBall, hBdec⟩, hs'ne⟩ : ∃ s' ∈ candidateSecrets params C σ, s' ≠ s := by
@@ -789,13 +790,9 @@ theorem robustShamir_security_exact {S F Party κ : Type*}
     have hBnotHon : B ∉ honSub := fun hBhon => by
       have hEq := shamirAMDReconstruct_honest_subset_on_support params C s adv hσ hBhon
       exact hs'ne (Option.some.inj (hBdec.symm.trans hEq))
-    refine Set.mem_iUnion₂.mpr ⟨B, Finset.mem_sdiff.mpr ⟨hBall, hBnotHon⟩, ?_⟩
+    refine ⟨B, Finset.mem_sdiff.mpr ⟨hBall, hBnotHon⟩, ?_⟩
     simp only [bad, Set.mem_ofPred_eq, hBdec, ne_eq, reduceCtorEq, not_false_eq_true, true_and]
     exact fun h => hs'ne (Option.some.inj h)
-  have h1 : μ.toOuterMeasure {σ | robustShamirReconstructUnique params C σ ≠ some s} ≤
-      ∑ B ∈ corSub, μ.toOuterMeasure (bad B) := by
-    rw [← PMF.toOuterMeasure_apply_inter_support]
-    exact (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_biUnion_finset_le corSub _)
   have hterm : ∀ B ∈ corSub, μ.toOuterMeasure (bad B) ≤ δ := by
     intro B hB
     have hAuth : Shamir.authorized params B := by
@@ -821,11 +818,8 @@ theorem robustShamir_security_exact {S F Party κ : Type*}
     rw [Finset.card_sdiff_of_subset (Finset.powersetCard_mono (Finset.subset_univ _)),
       Finset.card_powersetCard, Finset.card_powersetCard,
       Finset.card_sdiff_of_subset (Finset.subset_univ I), Finset.card_univ]
-  calc μ.toOuterMeasure {σ | robustShamirReconstructUnique params C σ ≠ some s}
-      ≤ ∑ B ∈ corSub, μ.toOuterMeasure (bad B) := h1
-    _ ≤ (corSub.card : ℝ≥0∞) * δ := by
-        simpa [nsmul_eq_mul] using Finset.sum_le_card_nsmul corSub _ δ hterm
-    _ = _ := by rw [hcard]
+  rw [← PMF.toOuterMeasure_apply_inter_support, ← hcard]
+  exact MeasureTheory.measure_le_card_mul _ corSub hterm hsub
 
 /-- **Uniform `t`-Threshold Sharp Honest-Majority Robustness** (original order-independent
 sharpening motivated by [CramerDodisFehrPadroWichs2008], Section 3, p. 479): under `2t < n`,

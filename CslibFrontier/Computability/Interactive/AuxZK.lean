@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -915,19 +916,11 @@ theorem Verifier.KnowledgeSound.seqProd
   let T₂ : Set (Transcript (s₁ ++ s₂) × (W₁' × W₂')) := {r |
     (∃ y₂, V₂.outputOn x₂ (Transcript.split s₁ s₂ r.1).2 = some y₂ ∧ relOut₂ y₂ r.2.2) ∧
       ¬ relIn₂ x₂ (E₂ x₂ (Transcript.split s₁ s₂ r.1).2 r.2.2)}
-  have hsub : (fun r : Transcript (s₁ ++ s₂) × (W₁' × W₂') =>
-        (r.1, (V₁.seqProd V₂).outputOn (x₁, x₂) r.1, r.2)) ⁻¹'
-      {r : Execution (s₁ ++ s₂) (S₁' × S₂') (W₁' × W₂') |
-        (∃ y, r.output = some y ∧ relProd relOut₁ relOut₂ y r.result) ∧
-        ¬ relProd relIn₁ relIn₂ (x₁, x₂)
-          (Verifier.extractSeqProd E₁ E₂ (x₁, x₂) r.transcript r.result)} ⊆
-      T₁ ∪ T₂ := by
-    rintro ⟨τ, w₁', w₂'⟩ ⟨⟨⟨y₁, y₂⟩, hout, hy₁, hy₂⟩, hnot⟩
+  refine (MeasureTheory.measure_le_add _ (s := T₁) (t := T₂) ?_).trans (add_le_add ?_ ?_)
+  · rintro ⟨τ, w₁', w₂'⟩ ⟨⟨⟨y₁, y₂⟩, hout, hy₁, hy₂⟩, hnot⟩
     rw [Verifier.outputOn_seqProd_eq_some_iff] at hout
     simp only [relProd, Verifier.extractSeqProd, not_and_or] at hnot
     exact hnot.imp (fun hn₁ => ⟨⟨y₁, hout.1, hy₁⟩, hn₁⟩) fun hn₂ => ⟨⟨y₂, hout.2, hy₂⟩, hn₂⟩
-  refine le_trans (MeasureTheory.measure_mono hsub)
-    (le_trans (MeasureTheory.measure_union_le _ _) (add_le_add ?_ ?_))
   · let P₁ : ProbOracleComp OracleSpec.empty
         (ProverStrategy (ProbOracleComp OracleSpec.empty) s₁ W₁') :=
       (ProverStrategy.split s₁ s₂ ·) <$> P >>= fun st₁ => ProverStrategy.bindLeaf s₁ st₁

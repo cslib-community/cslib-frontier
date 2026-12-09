@@ -15,10 +15,10 @@ import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import Mathlib.MeasureTheory.OuterMeasure.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -228,29 +228,18 @@ theorem decode_simultaneous_failure_le (predictor : BitString n → Bool) (ε : 
     Finset.univ.filter (fun x : BitString n => 1 / 2 + ε ≤ agreement predictor x)
   let B : ℝ := (n : ℝ) / (4 * ε ^ 2 * (2 ^ k - 1 : ℕ))
   have hB : 0 ≤ B := by positivity
-  have hsub :
-      {list : Finset (BitString n) |
-          ¬ ∀ x : BitString n, 1 / 2 + ε ≤ agreement predictor x → x ∈ list} ⊆
-        ⋃ x ∈ H, {list : Finset (BitString n) | x ∉ list} := by
-    intro list hlist
-    simp only [Set.mem_ofPred, not_forall] at hlist
-    rcases hlist with ⟨x, hx, hxnot⟩
-    exact Set.mem_biUnion (Finset.mem_filter.mpr ⟨Finset.mem_univ x, hx⟩) hxnot
   calc
     (decode predictor k).toOuterMeasure
         {list : Finset (BitString n) |
           ¬ ∀ x : BitString n, 1 / 2 + ε ≤ agreement predictor x → x ∈ list}
-      ≤ (decode predictor k).toOuterMeasure
-          (⋃ x ∈ H, {list : Finset (BitString n) | x ∉ list}) :=
-        (decode predictor k).toOuterMeasure.mono hsub
-    _ ≤ ∑ x ∈ H, (decode predictor k).toOuterMeasure {list : Finset (BitString n) | x ∉ list} :=
-        MeasureTheory.measure_biUnion_finset_le H _
-    _ ≤ ∑ _x ∈ H, ENNReal.ofReal B := by
-        refine Finset.sum_le_sum fun x hx => ?_
-        simp only [H, Finset.mem_filter, Finset.mem_univ, true_and] at hx
-        exact decode_failure_le predictor x ε hε hk hx
-    _ = (H.card : ℝ≥0∞) * ENNReal.ofReal B := by
-        rw [Finset.sum_const, nsmul_eq_mul]
+      ≤ (H.card : ℝ≥0∞) * ENNReal.ofReal B :=
+        MeasureTheory.measure_le_card_mul (decode predictor k).toOuterMeasure H
+          (fun x hx => decode_failure_le predictor x ε hε hk
+            (by simpa only [H, Finset.mem_filter, Finset.mem_univ, true_and] using hx))
+          fun list hlist => by
+            simp only [Set.mem_ofPred, not_forall] at hlist
+            rcases hlist with ⟨x, hx, hxnot⟩
+            exact ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ x, hx⟩, hxnot⟩
     _ = ENNReal.ofReal ((H.card : ℝ) * B) := by
         rw [ENNReal.ofReal_mul (Nat.cast_nonneg H.card), ENNReal.ofReal_natCast]
     _ ≤ ENNReal.ofReal ((1 / (4 * ε ^ 2)) * B) := by
@@ -565,16 +554,12 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
       (C.card : ℝ) * E ≤ (2 : ℝ) ^ k * (1 / (4 * (2 : ℝ) ^ k)) := by gcongr
       _ = 1 / 4 := by field_simp
   calc
-    _ ≤ ∑ x ∈ C,
-          (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
-            {samples |
-              γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} :=
-        (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_biUnion_finset_le C _)
-    _ ≤ ∑ _x ∈ C, ENNReal.ofReal E :=
-        Finset.sum_le_sum fun x _ => empiricalHits_div_sub_agreement_ge_le predictor x hγ
+    _ ≤ (C.card : ℝ≥0∞) * ENNReal.ofReal E :=
+        MeasureTheory.measure_le_card_mul _ C
+          (fun x _ => empiricalHits_div_sub_agreement_ge_le predictor x hγ)
+          fun _ h => let ⟨x, hx, hdev⟩ := Set.mem_iUnion₂.mp (hsub h); ⟨x, hx, hdev⟩
     _ = ENNReal.ofReal ((C.card : ℝ) * E) := by
-        rw [Finset.sum_const, nsmul_eq_mul, ENNReal.ofReal_mul (Nat.cast_nonneg C.card),
-          ENNReal.ofReal_natCast]
+        rw [ENNReal.ofReal_mul (Nat.cast_nonneg C.card), ENNReal.ofReal_natCast]
     _ ≤ ENNReal.ofReal (1 / 4) := ENNReal.ofReal_le_ofReal hprod
     _ = (1 / 4 : ℝ≥0∞) := by simp
 
