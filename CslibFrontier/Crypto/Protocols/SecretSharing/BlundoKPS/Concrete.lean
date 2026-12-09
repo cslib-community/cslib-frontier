@@ -298,8 +298,7 @@ private theorem bind_fresh_key_eq (log : SymBivar F t → List (Request F))
     · simp only [hfresh, decide_false, Bool.and_false, Bool.false_and]
   trans ((PMF.uniformOfFintype F).bind fun c =>
       (PMF.uniformOfFintype (SymBivar F t)).bind fun A => R (φ c A))
-  · symm
-    drop_uniform with c
+  · drop_uniform ← with c
     relabel_uniform (e c)
   · pmf_swap with A
     simp only [hshift]
