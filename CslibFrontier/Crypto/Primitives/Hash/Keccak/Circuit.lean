@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
-public import CslibFrontier.Computability.Circuit.Boolean.NativeEvaluation
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Foundations.Data.BitString.Block
@@ -16,24 +15,18 @@ import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Tactic.FinIndex
 
 /-!
-# Retained Boolean circuit for Keccak-p[1600, 24]
+# Boolean circuit for Keccak-p[1600, 24]
 
-This module constructs Keccak-p[1600, 24] directly over the De Morgan basis and compiles that
-fixed circuit with the retained native circuit evaluator. State bit `64 * (5 * y + x) + z` is
-exactly FIPS 202's `A[x, y, z]`. The circuit reuses the executable `theta`, `rho`, `pi`, `chi`,
-`iota`, and round-constant semantics from `CslibFrontier.Crypto.Primitives.Hash.Keccak`; it does
-not introduce a second permutation or sponge specification.
-
-`keccakP1600Compiler` retains its multitape machine and the evaluator's exact input, output, time,
-workspace, and complete generated transition-table `staticBits` coordinates. The general theorem
-`NativeCompiler.staticBits_eq_descLen` identifies that last coordinate with the first-order
-description length. No finite-function or truth-table compiler is used.
+This module constructs Keccak-p[1600, 24] directly over the De Morgan basis. State bit
+`64 * (5 * y + x) + z` is exactly FIPS 202's `A[x, y, z]`. The circuit reuses the executable
+`theta`, `rho`, `pi`, `chi`, `iota`, and round-constant semantics from
+`CslibFrontier.Crypto.Primitives.Hash.Keccak`; it does not introduce a second permutation or sponge
+specification.
 
 ## Main definitions
 
 * `Cslib.Crypto.Keccak.stateBits`, `stateOfBits`: the FIPS flat 1600-bit state view.
 * `Cslib.Crypto.Keccak.keccakP1600Circuit`: the direct 24-round De Morgan circuit.
-* `Cslib.Crypto.Keccak.keccakP1600Compiler`: its retained native multitape compiler.
 
 ## Main results
 
@@ -47,9 +40,6 @@ public section
 namespace Cslib.Crypto.Keccak
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
-open Turing.MultiTapeTM
-open Turing.MultiTapeTM.Internal
-open Turing.MultiTapeTM.Internal.NativeCompiler
 
 /-- Flatten a Keccak-p[1600] lane array in FIPS 202 order: lane `5 * y + x`, then its 64
 least-significant-bit-first coordinates. -/
@@ -475,13 +465,5 @@ theorem eval_keccakP1600Circuit (bits : BitString 1600) :
       stateBits (keccakP1600Rounds24 (stateOfBits bits)) := by
   conv_lhs => rw [← stateBits_stateOfBits bits, keccakP1600Circuit_eq]
   exact eval_roundsCircuit roundConstants (stateOfBits bits)
-
-/-- Retained native multitape compiler for executable Keccak-p[1600, 24]. Its `computes`, `time`,
-`workspace`, `inputBits`, `outputBits`, and `staticBits` fields are the concrete certificate. -/
-@[expose] noncomputable def keccakP1600Compiler : NativeCompiler
-    (fun bits : BitString 1600 => stateBits (keccakP1600Rounds24 (stateOfBits bits)))
-    (encBitString 1600) (encBitString 1600) :=
-  (evalCircuitCompiler keccakP1600Circuit).ofOutputEq fun input =>
-    congrArg (encBitString 1600) (eval_keccakP1600Circuit input).symm
 
 end Cslib.Crypto.Keccak

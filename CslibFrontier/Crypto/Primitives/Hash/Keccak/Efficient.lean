@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Crypto.Primitives.Hash.Keccak.Circuit
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
@@ -26,12 +27,12 @@ bits in the same least-significant-bit-first order as the executable specificati
 use the ordinary framed list encoding, and an XOF request pairs that string with a unary output
 length. The unary length charges every requested output byte.
 
-The fixed Keccak-p[1600, 24] transformation is realized by the direct retained Boolean circuit in
-`CslibFrontier.Crypto.Primitives.Hash.Keccak.Circuit`: the uniform certificate below is derived
-from that construction, not from a finite-function table. Its named compiler separately retains
-exact time, workspace, input, output, and complete generated transition-table size. The surrounding
-variable-length sponge proofs in this module are asymptotic certificates; they do not claim a
-concrete bound for the whole sponge.
+The fixed Keccak-p[1600, 24] transformation is realized by the direct Boolean circuit in
+`CslibFrontier.Crypto.Primitives.Hash.Keccak.Circuit` and evaluated via
+`CslibFrontier.Computability.Circuit.Boolean.EvaluationTime`: the uniform certificate below is
+derived from that construction, not from a finite-function table. The surrounding variable-length
+sponge proofs in this module are asymptotic certificates; they do not claim a concrete bound for
+the whole sponge.
 
 ## Main definitions
 
@@ -100,13 +101,22 @@ abbrev encSpongeView (layout : SpongeLayout) : SpongeView layout ↪ List Bool :
 
 private theorem computableInPolyTime_keccakP1600Bits : ComputableInPolyTime
     (fun bits : BitString 1600 => stateBits (keccakP1600Rounds24 (stateOfBits bits)))
-    (encBitString 1600) (encBitString 1600) :=
-  (Cslib.Circuits.Boolean.computableInPolyTime_evalFixedCircuit
-    keccakP1600Circuit).of_enc_eq fun bits =>
-      congrArg (encBitString 1600) (eval_keccakP1600Circuit bits).symm
+    (encBitString 1600) (encBitString 1600) := by
+  have hfixed {n m : ℕ} (c : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n m) :
+      ComputableInPolyTime (c.eval Cslib.Circuits.Boolean.interpretation)
+        (encBitString n) (encBitString m) :=
+    (Cslib.Complexity.computableInPolyTime_evalCircuitOutputs
+      (encIn := encBitString n) (u := fun bits : BitString n => List.ofFn bits)
+      (ComputableInPolyTime.const c.code)
+      ((ComputableInPolyTime.id' (encIn := encBitString n)).of_enc_eq fun bits => by
+        rw [encBitString_apply, encBits_apply])).of_enc_eq fun bits => by
+      rw [encBits_apply, Cslib.Complexity.evalCircuitOutputs_code, encBitString_apply]
+  exact (hfixed keccakP1600Circuit).of_enc_eq fun bits =>
+    congrArg (encBitString 1600) (eval_keccakP1600Circuit bits).symm
 
 /-- Keccak-p[1600, 24] is polynomial-time on every fixed rate/capacity split, by encoding the
-split as the exact flat state consumed by the retained circuit and converting the result back. -/
+split as the exact flat state consumed by the direct Boolean circuit and converting the result
+back. -/
 theorem computableInPolyTime_keccakP1600Rounds24View (layout : SpongeLayout) :
     ComputableInPolyTime (keccakP1600Rounds24View layout)
       (encSpongeView layout) (encSpongeView layout) := by

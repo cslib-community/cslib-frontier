@@ -3071,7 +3071,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivityFeke
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStackLoop
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Counts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.AuxiliaryTape
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Sum
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionNames
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.NoCloning
@@ -6773,7 +6772,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.GramLaw
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Complexity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaUnpermProg
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Conditional
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Basic
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.MatrixTransfer
 public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaite
@@ -7982,7 +7980,6 @@ public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage0
 public import CslibFrontier.Tactic.DecideStepBand
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.List
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoOrdinary
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204SigningROM
@@ -9728,7 +9725,6 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Nat
 public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Reduction
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.AlonPerturbedIdentityAndXorSplitting
@@ -11948,7 +11944,6 @@ public import CslibFrontier.Computability.GenericRAM.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAssignmentsCorrect
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.Foundations.Probability.Gaussian.Moments
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.BitString
 public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.ConstantDivision
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Coordinate
@@ -13180,7 +13175,6 @@ public import CslibFrontier.Computability.Circuit.Rectifier.ComplementSeparation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
-public import CslibFrontier.Computability.Circuit.Boolean.NativeEvaluation
 public import CslibFrontier.Crypto.Protocols.PIR.CommunicationBounds.TwoServerAlgebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Collisions
