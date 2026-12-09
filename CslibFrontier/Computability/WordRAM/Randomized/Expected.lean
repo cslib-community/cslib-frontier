@@ -1055,10 +1055,10 @@ theorem mem_support_loopExitPMF {cond : Cond r} {I Q : Data r → Prop}
 
 /-! ### Compositional distributional execution (`ExecCodeDist`) -/
 
-/-- `ExecCodeDist w c x μ T`: at word size `w`, running structured program `c` from data `x`
-terminates almost surely without faulting, realizes exit distribution `μ : PMF (Data r)` at the
-fallthrough address `pc + c.size` of any containing flat program, and uses at most `T : ℝ≥0∞`
-expected instructions.
+/-- `ExecCodeDistBy leaf c x μ T`: parameterized over its finite leaf execution predicate `leaf`,
+running structured program `c` from data `x` terminates almost surely without faulting, realizes
+exit distribution `μ : PMF (Data r)` at the fallthrough address `pc + c.size` of any containing
+flat program, and uses at most `T : ℝ≥0∞` expected instructions.
 
 Unlike `ExecRand`, which requires a finite-depth computation tree, `ExecCodeDist` includes
 unbounded Las Vegas `while` loops whose each active iteration exits with probability bounded below

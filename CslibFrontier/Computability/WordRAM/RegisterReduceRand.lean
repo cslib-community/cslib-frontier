@@ -388,55 +388,6 @@ theorem compileCode_execRandBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {su
         (dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) :=
   (compileCode_execRandBounded_full φ hArity hw hlay h).1
 
-private theorem execRandBounded_of_inv {w L : ℕ} (Inv : Data r → Prop)
-    (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
-    (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
-    {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} (hx : Inv x) (h : ExecRand w c x m) :
-    ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
-  have stepPure {a : Data r} {k : ℕ} (ha : Inv a) {z : Data r × ℕ}
-      (hz : z ∈ (pure (a, k) : ProbComp (Data r × ℕ)).support) : Inv z.1 := by
-    supp_cases hz
-    exact ha
-  have stepMap {m₁ : ProbComp (Data r × ℕ)} (f : ℕ → ℕ) (hi₁ : ∀ z ∈ m₁.support, Inv z.1)
-      {z : Data r × ℕ} (hz : z ∈ ((fun u => (u.1, f u.2)) <$> m₁).support) : Inv z.1 := by
-    supp_cases hz with ⟨u, hu, rfl⟩
-    exact hi₁ u hu
-  have stepBind {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)}
-      (f : ℕ → ℕ → ℕ) (hi₂ : ∀ z ∈ m₁.support, ∀ u ∈ (m₂ z.1).support, Inv u.1)
-      {z : Data r × ℕ}
-      (hz : z ∈ (m₁ >>= fun a => m₂ a.1 >>= fun b => pure (b.1, f a.2 b.2)).support) : Inv z.1 := by
-    supp_cases hz with ⟨a, ha, b, hb, rfl⟩
-    exact hi₂ a ha b hb
-  induction h with
-  | skip => exact ⟨Cslib.Program.ExecRand.skip, fun _ => stepPure hx⟩
-  | @op op a y hy =>
-    obtain ⟨hb, hyi⟩ := hOp op a y hx hy
-    exact ⟨.op hb hy, fun _ => stepPure hyi⟩
-  | @rand dst src a hfit =>
-    refine ⟨.rand hfit, fun z hz => ?_⟩
-    supp_cases hz with ⟨k, rfl⟩
-    exact hRand a dst src k.val hx (Nat.lt_succ_iff.mp k.isLt)
-  | seq _ _ ih₁ ih₂ =>
-    obtain ⟨h1, hi1⟩ := ih₁ hx
-    exact ⟨Cslib.Program.ExecRand.seq h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
-      fun _ => stepBind (· + ·) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
-  | branch_pos ht _ ih =>
-    obtain ⟨h1, hi1⟩ := ih hx
-    exact ⟨Cslib.Program.ExecRand.branch_pos ht h1, fun _ => stepMap (· + 1) hi1⟩
-  | branch_neg ht _ ih =>
-    obtain ⟨h1, hi1⟩ := ih hx
-    exact ⟨Cslib.Program.ExecRand.branch_neg ht h1, fun _ => stepMap (· + 2) hi1⟩
-  | loop_exit ht => exact ⟨Cslib.Program.ExecRand.loop_exit ht, fun _ => stepPure hx⟩
-  | loop_iter ht _ _ ih₁ ih₂ =>
-    obtain ⟨h1, hi1⟩ := ih₁ hx
-    exact ⟨Cslib.Program.ExecRand.loop_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
-      fun _ => stepBind (fun a b => a + b + 2) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
-  | loopUntil_exit ht => exact ⟨Cslib.Program.ExecRand.loopUntil_exit ht, fun _ => stepPure hx⟩
-  | loopUntil_iter ht _ _ ih₁ ih₂ =>
-    obtain ⟨h1, hi1⟩ := ih₁ hx
-    exact ⟨Cslib.Program.ExecRand.loopUntil_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
-      fun _ => stepBind (fun a b => a + b + 2) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
-
 private theorem distBounded_post_det {w' L' base off slots k : ℕ} {A B' : Data r → Data 3}
     (hA : ∀ x, decode base off slots (A x) = x) {c₁ c₂ : Code B 3} {x' : Data 3}
     {μ : PMF (Data r)} {T : ℝ≥0∞} (h₁ : ExecCodeDistBounded w' L' c₁ x' (μ.map A) T)
@@ -607,48 +558,6 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
       gcongr <;> norm_num [dilation]
     exact ⟨wrapLoopD hinner hbd, fun _ _ hc => by cases hc; exact ⟨_, hbd, hinner⟩⟩
 
-/-- Convert an `ExecCodeDist` derivation preserved by an invariant `Inv` enforcing `BoundedAccess L`
-into `ExecCodeDistBounded w L` (useful unconditionally at `L = 2 ^ w` with `Inv := Data.Bounded w`).
--/
-theorem execCodeDistBounded_of_inv {w L : ℕ} (Inv : Data r → Prop)
-    (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
-    (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
-    {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : Inv x)
-    (h : ExecCodeDist w c x μ T) :
-    ExecCodeDistBounded w L c x μ T ∧ ∀ y ∈ μ.support, Inv y := by
-  induction h with
-  | of_execRand hm =>
-    obtain ⟨hmb, hi⟩ := execRandBounded_of_inv Inv hOp hRand hx hm
-    exact ⟨.of_execRandBounded hmb, fun y hy => by
-      rw [ProbComp.support_eval] at hy
-      supp_cases hy
-      exact hi _ ‹_›⟩
-  | mono _ hle ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.mono hb hle, hi⟩
-  | seq _ _ ih1 ih2 =>
-    obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨.seq h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
-    obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-    exact (ih2 y hy (hi1 y hy)).2 z hzy
-  | branch_pos hc _ ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.branch_pos hc hb, hi⟩
-  | branch_neg hc _ ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.branch_neg hc hb, hi⟩
-  | loop_iter hc _ _ ih1 ih2 =>
-    obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨.loop_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
-    obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-    exact (ih2 y hy (hi1 y hy)).2 z hzy
-  | @loop_geometric t _ I Q μ_body _ _ _ a hp hpt _ hB hinv hpx ha ihb =>
-    have liftS {z} (hs : LoopStateInv t I Q z) (hi : Inv z) :
-        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
-      hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, h2, hi⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, h2, hi⟩)
-    have hinv' : ∀ z, I z ∧ Inv z → t.Holds z → ∀ y ∈ (μ_body z).support,
-        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
-      fun z ⟨hzI, hzInv⟩ hc y hy => liftS (hinv z hzI hc y hy) ((ihb z hzI hc hzInv).2 y hy)
-    exact ⟨.loop_geometric (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) hp hpt
-      (fun z ⟨hzI, hzInv⟩ hc => (ihb z hzI hc hzInv).1) (fun z ⟨hzI, _⟩ => hB z hzI)
-      hinv' (fun z ⟨hzI, _⟩ => hpx z hzI) (liftS ha hx),
-      fun y hy => (mem_support_loopExitPMF hp hpt hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
-        (liftS ha hx) hy).1.2.2⟩
-
 /-- Lift a compositional distributional execution `ExecCodeDist` preserved by `Inv` to `Code B 3`
 with expected-time dilation at most `dilation = 14`. For same-width bounds with `L < 2 ^ w` or to
 retain the target frontier `targetBound base slots L`, use `compileCode_execCodeDistBounded`. -/
@@ -662,7 +571,7 @@ theorem compileCode_execCodeDist (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWi
     ExecCodeDist (targetWidth subWidth w) (compileCode φ subWidth off slots c)
       (emb base off slots door x) (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) ∧
       ∀ y ∈ μ.support, Inv y :=
-  let ⟨hb, hi⟩ := execCodeDistBounded_of_inv Inv hOp hRand hx h
+  let ⟨hb, hi⟩ := ExecCodeDistBounded.of_inv Inv hOp hRand hx h
   ⟨(compileCode_execCodeDistBounded φ hArity hw hlay hb).toExecCodeDist, hi⟩
 
 /-- Unconditional distributional structured lifting at word width `w + 1`, assuming
@@ -785,7 +694,8 @@ private theorem rand_step_sim (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth
           show s' = ⟨offs u.pc, embWith base off slots door 0 0 u.data⟩ from rfl,
           runRand_eq_pure_running_of_runs h1, pure_bind, runRand_succ,
           stepRand_rand_of_fits hrest.head (by simpa [embWith] using fits_targetWidth hfit)]
-        simp [runRand_zero, set_embWith_r0]
+        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+          runRand_zero, set_embWith_r0]
         rfl
       refine ⟨9, by decide, by decide, fun T hT cfg hcfg => ?_, ?_⟩
       · by_cases hT3 : T ≤ 3
@@ -1101,10 +1011,7 @@ theorem reduceProgram_expectedTime_le (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {
     exact ENNReal.le_of_add_le_add_right hle1
       ((add_le_add_right hhal _).trans_eq (hsum1.trans hsum2.symm))
   exact ⟨hff', tsum_nat_le_mul_add (d := dilation) (c := initBaseSteps) (by decide)
-    (fun i _ => (evalRand w' p' i (.init input)).toOuterMeasure_apply _ ▸
-      (tsum_le_tsum fun cfg => Set.indicator_le_self _ _ cfg).trans_eq
-        (evalRand w' p' i (.init input)).tsum_coe)
-    hrun_le⟩
+    (fun i _ => PMF.toOuterMeasure_le_one _ _) hrun_le⟩
 
 /-- `RandFaultFree` from `w`-bounded input implies `RandAccessBounded` at frontier `2 ^ w`. -/
 theorem randAccessBounded_of_faultFree {w : ℕ} {p : Program B r} {input : List ℕ}
