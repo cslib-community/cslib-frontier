@@ -190,46 +190,37 @@ theorem exec {w : ℕ} (x : Data 14) {a b t r n : ℕ} (ha : x.regs pa = a) (hb 
       (∀ a', ¬(t ≤ a' ∧ a' < t + r) → y.mem a' = x.mem a') ∧
       y.regs pa = a ∧ y.regs pb = b ∧ y.regs pt = t ∧ y.regs rr = r ∧ y.regs nn = n := by
   wram_exec * [program]
-  refine WP.loop_count (N := r) (T := 3)
-    (fun k z => z.mem = view x.mem t k (fun _ => 0))
-    (by decide) (by wram_simp [hr]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · wram_simp
-    funext a'
+  wram_loop_count (fun k z => z.mem = view x.mem t k (fun _ => 0)) limit r cost 3 [hr]
+  · funext a'
     simp [view]
   · intro I hIr v mem hI hym
-    wram_simp at hI hym
     wram_exec * [clearBody, ht, hI]
     wram_simp [hI, hym]
     funext a'
     simp only [Function.update_apply, view]
     split_ifs <;> first | rfl | omega
   · intro v₁ m₁ _ hm₁
-    wram_simp at hm₁
     wram_exec *
-    refine WP.loop_count (N := r) (T := 13 * r + 6)
-      (fun I z => z.mem = view x.mem t r (fun k' =>
-        partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r I 0 k' % n))
-      (by decide) (by wram_simp [hr]) (by wram_simp [Nat.zero_le])
-      (by wram_simp [hm₁, partSum, rowSum, sum_range_zero, Nat.zero_mod]) ?_ ?_
+    wram_loop_count (fun I z => z.mem = view x.mem t r (fun k' =>
+      partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r I 0 k' % n))
+      limit r cost (13 * r + 6) [hr]
     · intro I hIr v₂ m₂ hI hym₂
-      wram_simp at hI hym₂
       have hPI : m₂ (a + I) = x.mem (a + I) := by
         rw [hym₂, view_of_not_mem (by rcases hta with h | h <;> omega)]
       wram_exec * [outerBody, ha, hI, hPI]
-      refine WP.loop_count (N := r) (T := 11)
-        (fun J z => z.mem = view x.mem t r (fun k' =>
-          partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r I J k' % n))
-        (by decide) (by wram_simp [hr]) (by wram_simp [Nat.zero_le])
-        (by wram_simp [hym₂])
-        (fun J hJr v₃ m₃ hJ hym₃ => inner_step hn0 htb (hpa I hIr) (hpb J hJr) hfb hft hf2 hfn
-          hIr hJr _ (by wram_simp [hb]) (by wram_simp [ht]) (by wram_simp [hr]) (by wram_simp [hn])
-          (by wram_simp) (by wram_simp [hI]) (by wram_simp) hJ hym₃) ?_
-      intro v₄ m₄ _ hym₄
-      wram_simp at hym₄
-      wram_exec * [hI]
-      wram_simp [hI, hym₄, partSum_row]
+      wram_loop_count (fun J z => z.mem = view x.mem t r (fun k' =>
+        partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r I J k' % n))
+        limit r cost 11 [hr]
+      · intro J hJr v₃ m₃ hJ hym₃
+        exact inner_step hn0 htb (hpa I hIr) (hpb J hJr) hfb hft hf2 hfn hIr hJr _
+          (by wram_simp [hb]) (by wram_simp [ht]) (by wram_simp [hr]) (by wram_simp [hn])
+          (by wram_simp) (by wram_simp [hI]) (by wram_simp) (by wram_simp [hJ])
+          (by wram_simp [hym₃])
+      · intro v₄ m₄ _ hym₄
+        wram_exec * [hI]
+        wram_simp [hI, hym₄, partSum_row]
     · intro v₅ m₅ _ hym₅
-      wram_simp [ha, hb, ht, hr, hn] at hym₅ ⊢
+      wram_simp [ha, hb, ht, hr, hn]
       refine ⟨by nlinarith, fun k' hk' => ?_, fun a' ha' => by rw [hym₅, view_of_not_mem ha']⟩
       rw [hym₅, view_add hk']
       simp only [Cslib.AKS.mulCoeff, partSum, rowSum, sum_range_zero, add_zero]

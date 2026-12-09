@@ -156,11 +156,6 @@ by the framed list of blocks. The certificate covers arbitrary oracle reply leng
 theorem isOraclePPTOn_xorHashWordQueries :
     IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
       (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueries p.1.1 p.1.2 p.2) := by
-  have hrequests : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List Bool) =>
-        (p.2.take p.1.1).zipIdx.map fun (block, i) => xorHashTaggedWord p.1.1 block i)
-      (encProd (encProd encUnary encUnary) (encList encBits)) (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (by realize_ppt) (by realize_ppt)
   have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
@@ -169,8 +164,8 @@ theorem isOraclePPTOn_xorHashWordQueries :
       IsOraclePPTOn (encProd encBits encBits) encBits fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 reply) <$>
           (List.take p.1.length <$> ProbOracleComp.query ((), p.2)))
-  refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests (by realize_ppt) hstep (growth := 0)
-    fun acc _ _ hnext => ?_
+  refine IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt) hstep
+    (growth := 0) fun acc _ _ hnext => ?_
   supp_cases hnext with ⟨reply, -, rfl⟩
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length

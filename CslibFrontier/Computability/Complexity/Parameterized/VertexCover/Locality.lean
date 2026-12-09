@@ -17,10 +17,10 @@ import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKern
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.List.GetD
 
 /-!
@@ -1154,15 +1154,13 @@ private theorem eventually_polylogBound_le (C : ℕ) {δ : ℝ} (hδ : 0 < δ) :
   have hK0 : (0 : ℝ) < K := by
     have : 0 < K := by omega
     exact_mod_cast this
-  have hlog := (isLittleO_log_rpow_atTop (show (0 : ℝ) < 1 / 2 by norm_num)).bound
-    (show 0 < δ * Real.log 2 / (2 * K) by have := Real.log_pos one_lt_two; positivity)
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually hlog, eventually_ge_atTop 484]
-    with ℓ hℓ h484
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_log_le_mul_rpow one_half_pos
+        (show 0 < δ * Real.log 2 / (2 * K) by have := Real.log_pos one_lt_two; positivity)),
+    eventually_ge_atTop 484] with ℓ hlogℓ h484
   have hsqrt : (Nat.sqrt ℓ + 22 : ℝ) ≤ 2 * √ℓ := by
     cast_linarith [Nat.le_sqrt.2 (by omega : 22 * 22 ≤ ℓ), Real.nat_sqrt_le_real_sqrt (a := ℓ)]
-  have hlogℓ : Real.log ℓ ≤ δ * Real.log 2 / (2 * K) * √ℓ := by
-    rwa [Real.norm_of_nonneg (Real.log_natCast_nonneg ℓ),
-      Real.norm_of_nonneg (Real.rpow_nonneg (Nat.cast_nonneg ℓ) _), ← Real.sqrt_eq_rpow] at hℓ
+  rw [← Real.sqrt_eq_rpow] at hlogℓ
   have hpos : (0 : ℝ) < ℓ := by exact_mod_cast (show 0 < ℓ by omega)
   calc (polylogBound C ℓ : ℝ) ≤ (ℓ : ℝ) ^ (K * (Nat.sqrt ℓ + 22)) := by
         exact_mod_cast polylogBound_le_pow C (show 100 ≤ ℓ by omega)
@@ -1188,10 +1186,11 @@ private theorem eventually_sizeBound_le (C : ℕ) {ε : ℝ} (hε : 0 < ε) :
     tendsto_atTop_atTop.2 fun b => ⟨b * b, fun m hm => by
       have : b ≤ Nat.sqrt (2 * m) := Nat.le_sqrt.2 (by omega)
       omega⟩
-  have hbig : ∀ᶠ m : ℕ in atTop, (6410 : ℝ) ≤ (m : ℝ) ^ (ε / 2) :=
-    ((tendsto_rpow_atTop (half_pos hε)).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop _
-  filter_upwards [(hlog.comp hvert).eventually (eventually_polylogBound_le C (half_pos hε)), hbig,
-    eventually_ge_atTop 8] with m h₁ h₂ h₃
+  filter_upwards [(hlog.comp hvert).eventually (eventually_polylogBound_le C (half_pos hε)),
+    tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_add_le_rpow (show 1 + ε / 2 < 1 + ε by linarith)
+        (by linarith) 9 6401),
+    eventually_ge_atTop 8] with m h₁ hdom h₃
   set n := Nat.sqrt (2 * m) + 1 with hn
   have hnm : n ≤ m := Nat.sqrt_lt.2 (Nat.mul_lt_mul_of_pos_right (by omega) (by omega))
   have hP : (polylogBound C (Nat.log 2 n) : ℝ) ≤ (m : ℝ) ^ (ε / 2) := by
@@ -1205,21 +1204,15 @@ private theorem eventually_sizeBound_le (C : ℕ) {ε : ℝ} (hε : 0 < ε) :
     have hsq := Nat.sqrt_le' (2 * m)
     have : (n + 1) ^ 2 = Nat.sqrt (2 * m) ^ 2 + 4 * Nat.sqrt (2 * m) + 4 := by rw [hn]; ring
     omega
-  have hm : (1 : ℝ) ≤ m := by exact_mod_cast (show 1 ≤ m by omega)
-  have hone : 1 ≤ (m : ℝ) ^ (ε / 2) * m :=
-    one_le_mul_of_one_le_of_one_le (Real.one_le_rpow hm (half_pos hε).le) hm
-  have hsplit : (m : ℝ) ^ (1 + ε) = (m : ℝ) ^ (ε / 2) * ((m : ℝ) ^ (ε / 2) * m) := by
-    rw [← mul_assoc, ← Real.rpow_add (by linarith), add_halves, add_comm 1,
-      Real.rpow_add (by linarith), Real.rpow_one]
+  have hm0 : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
   have hsqR : ((n : ℝ) + 1) ^ 2 ≤ 9 * m := by exact_mod_cast hsq
-  rw [hsplit, sizeBound]
+  rw [sizeBound]
   push_cast
   calc (polylogBound C (Nat.log 2 n) : ℝ) * ((n : ℝ) + 1) ^ 2 + 6401
-      ≤ (m : ℝ) ^ (ε / 2) * (9 * m) + 6401 * ((m : ℝ) ^ (ε / 2) * m) :=
-        add_le_add (mul_le_mul hP hsqR (by positivity) (by positivity)) (by linarith)
-    _ = 6410 * ((m : ℝ) ^ (ε / 2) * m) := by ring
-    _ ≤ (m : ℝ) ^ (ε / 2) * ((m : ℝ) ^ (ε / 2) * m) :=
-        mul_le_mul_of_nonneg_right h₂ (by linarith)
+      ≤ (m : ℝ) ^ (ε / 2) * (9 * m) + 6401 := by gcongr
+    _ = 9 * (m : ℝ) ^ (1 + ε / 2) + 6401 := by
+        rw [Real.rpow_add hm0, Real.rpow_one]; ring
+    _ ≤ (m : ℝ) ^ (1 + ε) := hdom
 
 /-! ### The bullet -/
 

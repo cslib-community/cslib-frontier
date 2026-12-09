@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.OneWayToPRG
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -115,20 +116,13 @@ theorem succProbability_uniformList_test_le {generator : List Bool → List Bool
   have hgame : distinguishingGame (BitString.uniformList (ℓ n)) (test generator adversary n) true ≤
       ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (#T : ℝ≥0∞) := by
     rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, BitString.uniformList, PMF.bind_map,
-      PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Function.comp_apply]
-    push_cast
-    calc ∑ r : Fin (ℓ n) → Bool, ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ *
-          ProbComp.eval (test generator adversary n (List.ofFn r)) true
-        ≤ ∑ r : Fin (ℓ n) → Bool, ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (if List.ofFn r ∈ T then 1 else 0) :=
-          sum_le_sum fun r _ => by gcongr; exact hle r
-      _ = ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (#{r : Fin (ℓ n) → Bool | List.ofFn r ∈ T} : ℝ≥0∞) := by
-          rw [← mul_sum, sum_boole]
-      _ ≤ ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (#T : ℝ≥0∞) := by
-          gcongr
-          exact card_le_card_of_injOn List.ofFn (fun r hr => by simpa using hr)
-            fun r _ s _ h => List.ofFn_injective h
+      PMF.uniformOfFintype_bind_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
+    gcongr
+    refine (sum_le_sum fun r _ => hle r).trans ?_
+    rw [sum_boole]
+    exact_mod_cast card_le_card_of_injOn List.ofFn (fun r hr => by simpa using hr)
+      fun r _ s _ h => List.ofFn_injective h
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top (hgame.trans ?_)).trans_eq
     (ENNReal.toNNReal_coe _)
   rw [ENNReal.inv_mul_le_iff (by positivity) (by simp), mul_comm]

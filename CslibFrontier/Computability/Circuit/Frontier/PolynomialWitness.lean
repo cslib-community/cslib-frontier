@@ -21,6 +21,7 @@ import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.LRATTauto
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Low-degree polynomial witnesses for worst-case and average-case frontier bounds
@@ -459,10 +460,7 @@ private theorem injective_mulVec_of_row_independent {s : ℕ} (M : Fin s → Fin
   obtain ⟨u, hu⟩ := hf_surj (fun j => if j = k then 1 else 0)
   have hswap (w : Fin s → ZMod 2) : ∑ i, u i * ∑ j, M i j * w j = w k := by
     calc ∑ i, u i * ∑ j, M i j * w j
-        = ∑ j, f u j * w j := by
-          simp only [f, Finset.sum_mul, Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+        = ∑ j, f u j * w j := by sum_ring [f]
       _ = ∑ j, (if j = k then (1 : ZMod 2) else 0) * w j := by rw [hu]
       _ = w k := by
           rw [Fintype.sum_eq_single k (fun j hj => by simp [hj])]
@@ -520,10 +518,7 @@ private theorem exists_pivot_rows {α : Type*} {s : ℕ} (N : α → Fin s → Z
         (∑ i : Fin (s + 1), r i * N (aNew i) 0) -
           ∑ j : Fin s, coeff j * ∑ i : Fin (s + 1), r i * N (aNew i) j.succ := by
       have h1 : ∑ j : Fin s, coeff j * ∑ i : Fin (s + 1), r i * N (aNew i) j.succ =
-          ∑ i : Fin (s + 1), r i * ∑ j : Fin s, coeff j * N (aNew i) j.succ := by
-        simp_rw [Finset.mul_sum]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+          ∑ i : Fin (s + 1), r i * ∑ j : Fin s, coeff j * N (aNew i) j.succ := by sum_ring
       rw [h1, ← Finset.sum_sub_distrib, Fin.sum_univ_succ]
       simp only [aNew, Fin.cons_zero, Fin.cons_succ]
       have htail :
@@ -677,13 +672,7 @@ private theorem bijective_kronecker_bilinear {s : ℕ} (M₁ M₂ : Fin s → Fi
       intro i k
       have hk : L C₁ (i, k) - L C₂ (i, k) = 0 := sub_eq_zero.mpr (congrFun heq (i, k))
       calc ∑ j₂, M₂ k j₂ * ∑ j₁, M₁ i j₁ * D (j₁, j₂)
-          = ∑ j₁, ∑ j₂, M₁ i j₁ * (C₁ (j₁, j₂) - C₂ (j₁, j₂)) * M₂ k j₂ := by
-            simp_rw [Finset.mul_sum]
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun j₁ _ => Finset.sum_congr rfl fun j₂ _ => by
-              simp only [D, Pi.sub_apply]; ring
-        _ = L C₁ (i, k) - L C₂ (i, k) := by
-            simp only [L, sub_mul, mul_sub, Finset.sum_sub_distrib]
+          = L C₁ (i, k) - L C₂ (i, k) := by sum_ring [L, D, Pi.sub_apply]
         _ = 0 := hk
     have hD0 : D = 0 := by
       funext ⟨j₁, j₂⟩

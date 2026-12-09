@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -379,10 +380,7 @@ theorem one_add_chiSquare_bind_eq [Fintype θ] [Fintype α] (μ : PMF θ) (K : �
       ∑ t, ∑ t', (μ t).toReal * (μ t').toReal *
         ∑ a, (K t a).toReal * (K t' a).toReal / (q a).toReal := by
   rw [one_add_chiSquare_eq_sum ((forall_mem_support_bind (P := (· ∈ q.support))).mpr h)]
-  simp_rw [sq, bind_apply_toReal, Finset.sum_mul_sum, Finset.sum_div, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun t _ => Finset.sum_comm.trans (Finset.sum_congr rfl fun t' _ => ?_)
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [bind_apply_toReal]
 
 /-- Product mixture second-moment identity:
 `1 + χ²(μ.bind (fun t => pi (K t)) ‖ pi q)` expressed via products of coordinate second moments. -/
@@ -432,8 +430,7 @@ theorem exp_neg_half_sum_mul_log_div_le_bhattacharyya [Fintype α] {p q : PMF α
   simp only [smul_eq_mul] at hj
   have hexp : (∑ a, (p a).toReal * (-Real.log ((p a).toReal / (q a).toReal) / 2)) =
       -(∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) / 2 := by
-    rw [← Finset.sum_neg_distrib, Finset.sum_div]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring
   rw [hexp] at hj
   rw [bhattacharyya_eq_sum]
   refine hj.trans_eq (Finset.sum_congr rfl fun a _ => ?_)

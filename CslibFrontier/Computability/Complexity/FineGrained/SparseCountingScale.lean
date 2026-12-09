@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -178,16 +179,12 @@ private theorem four_mul_succ_pow_four_le_two_pow {m : ℕ} (hm : 20 ≤ m) :
       _ ≤ 2 * 2 ^ m := Nat.mul_le_mul_left 2 ih
       _ = 2 ^ (m + 1) := by ring
 
-private theorem le_clog_of_two_pow_le {m n : ℕ} (hn : 2 ^ m ≤ n) : m ≤ Nat.clog 2 n :=
-  (Nat.clog_pow 2 m one_lt_two).symm.le.trans (Nat.clog_mono_right 2 hn)
-
 /-- Exact permanent threshold in `λ_n = ⌈log₂ n⌉`: whenever `640000 ≤ Nat.clog 2 n`,
 `2 ≤ numGroups n`. (Note `λ_n = 639999` still gives `ν_n = 20` and `s_n = 799 / 400 = 1`, so
 `640000` is sharp.) -/
 theorem two_le_numGroups_of_clog_ge {n : ℕ} (h : 640000 ≤ Nat.clog 2 n) :
     2 ≤ numGroups n := by
-  have hk20 : 20 ≤ Nat.clog 2 (Nat.clog 2 n) :=
-    (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega : 2 ^ 19 < Nat.clog 2 n)
+  have hk20 : 20 ≤ Nat.clog 2 (Nat.clog 2 n) := by nat_log
   rw [le_numGroups_iff (by omega) 2]
   obtain hk_eq | hk21 := eq_or_lt_of_le hk20
   · rw [← hk_eq]; omega
@@ -201,7 +198,7 @@ theorem two_le_numGroups_of_clog_ge {n : ℕ} (h : 640000 ≤ Nat.clog 2 n) :
 /-- Explicit dyadic threshold: for `2 ^ 640000 ≤ n`, `2 ≤ numGroups n`. -/
 theorem two_le_numGroups_of_pow_le {n : ℕ} (hn : 2 ^ 640000 ≤ n) :
     2 ≤ numGroups n :=
-  two_le_numGroups_of_clog_ge (le_clog_of_two_pow_le hn)
+  two_le_numGroups_of_clog_ge (by nat_log)
 
 /-- For all sufficiently large `n`, `2 ≤ numGroups n`. -/
 theorem eventually_two_le_numGroups : ∀ᶠ n : ℕ in atTop, 2 ≤ numGroups n := by
@@ -385,7 +382,7 @@ theorem div_numGroups_le_interpolationScale_of_clog_ge {n : ℕ} (h : 640000 ≤
 theorem eventually_div_numGroups_le :
     ∀ᶠ n : ℕ in atTop, (n : ℝ) / (numGroups n : ℝ) ≤ 16 * interpolationScale n := by
   filter_upwards [eventually_ge_atTop (2 ^ 640000)] with n hn
-  exact div_numGroups_le_interpolationScale_of_clog_ge (le_clog_of_two_pow_le hn)
+  exact div_numGroups_le_interpolationScale_of_clog_ge (by nat_log)
 
 /-- Core Section 6.4 tree-exponent asymptotic bound:
 `n / numGroups n = O(interpolationScale n)`. -/
@@ -534,28 +531,12 @@ private theorem query_count_le_two_pow_succ_clog_pow {n m B P C_B β C_P e_B e_�
       2 ^ (queryExpCoeff C_B β C_P e_B e_μ * (Nat.clog 2 n + 1) ^ (β * e_B + e_μ + 1)) := by
   let lam1 := Nat.clog 2 n + 1
   have hlam1 : 1 ≤ lam1 := Nat.succ_pos _
-  have hn_pow : n ≤ 2 ^ lam1 :=
-    (Nat.le_pow_clog one_lt_two n).trans (Nat.pow_le_pow_right two_pos (Nat.le_succ _))
   have hm_pow : 2 * m + 4 ≤ 2 ^ ((C_B + β + 4) * lam1) := by
-    have hlam_pow : Nat.clog 2 n ^ β ≤ 2 ^ (lam1 * β) :=
-      (Nat.pow_le_pow_left ((Nat.le_succ _).trans lam1.lt_two_pow_self.le) β).trans_eq
-        (pow_mul 2 lam1 β).symm
-    let M := 1 + C_B + lam1 * β + lam1
-    have hprod : 2 * m ≤ 2 ^ M :=
-      (Nat.mul_le_mul_left 2 (hm.trans (Nat.mul_le_mul_right n hB))).trans
-        ((Nat.mul_le_mul_left 2 (Nat.mul_le_mul
-          (Nat.mul_le_mul C_B.lt_two_pow_self.le hlam_pow) hn_pow)).trans_eq
-            (by dsimp only [M]; ring))
-    have h4 : 4 ≤ 2 ^ M := (show 4 = 2 ^ 2 by norm_num).trans_le
-      (Nat.pow_le_pow_right two_pos (by dsimp only [M]; omega))
-    have hM_le : M + 1 ≤ (C_B + β + 4) * lam1 := by
-      dsimp only [M]
-      linarith [Nat.le_mul_of_pos_right C_B hlam1]
-    calc 2 * m + 4 ≤ 2 * 2 ^ M := by omega
-      _ = 2 ^ (M + 1) := (pow_succ' 2 M).symm
-      _ ≤ 2 ^ ((C_B + β + 4) * lam1) := Nat.pow_le_pow_right two_pos hM_le
-  have hclog : Nat.clog 2 (2 * m + 4) ≤ (C_B + β + 4) * lam1 :=
-    (Nat.clog_le_iff_le_pow one_lt_two).mpr hm_pow
+    have : 1 + (C_B + Nat.clog 2 n * β + Nat.clog 2 n) + 1 ≤ (C_B + β + 4) * lam1 := by
+      dsimp only [lam1]; nlinarith
+    have : 3 ≤ (C_B + β + 4) * lam1 := by nlinarith
+    nat_log
+  have hclog : Nat.clog 2 (2 * m + 4) ≤ (C_B + β + 4) * lam1 := by nat_log
   have hB_le : B ≤ (C_B + 1) * lam1 ^ β :=
     hB.trans (Nat.mul_le_mul (Nat.le_succ C_B) (Nat.pow_le_pow_left (Nat.le_succ _) β))
   let K := C_P * (C_B + 1) ^ e_B * (C_B + β + 4) ^ e_μ
@@ -565,23 +546,18 @@ private theorem query_count_le_two_pow_succ_clog_pow {n m B P C_B β C_P e_B e_�
       (by simp only [K, mul_pow, ← pow_mul, pow_add]; ring)
   let E := (C_B + β + 4) * K * lam1 ^ (β * e_B + e_μ + 1)
   have hbase_pow : (2 * m + 2) ^ P ≤ 2 ^ E := by
-    calc (2 * m + 2) ^ P ≤ (2 ^ ((C_B + β + 4) * lam1)) ^ P := Nat.pow_le_pow_left (by omega) P
-      _ = 2 ^ ((C_B + β + 4) * lam1 * P) := (pow_mul 2 _ P).symm
-      _ ≤ 2 ^ ((C_B + β + 4) * lam1 * (K * lam1 ^ (β * e_B + e_μ))) :=
-          Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ hP_le)
-      _ = 2 ^ E := by dsimp only [E]; rw [pow_succ]; ring_nf
-  have hterm : 3 * n * (2 * m + 2) ^ P + 1 ≤ 2 ^ (2 + lam1 + E) :=
-    (Nat.add_le_add (Nat.mul_le_mul (Nat.mul_le_mul_left 3 hn_pow) hbase_pow)
-      (Nat.one_le_pow (lam1 + E) 2 two_pos)).trans_eq (by ring)
-  refine hterm.trans (Nat.pow_le_pow_right two_pos ?_)
+    have : 2 * m + 2 ≤ 2 * m + 4 := by omega
+    have : (C_B + β + 4) * lam1 * P ≤ E := by
+      have := Nat.mul_le_mul_left ((C_B + β + 4) * lam1) hP_le
+      dsimp only [E]; rw [pow_succ]; nlinarith
+    nat_log
   have hlam_pow1 : lam1 ≤ lam1 ^ (β * e_B + e_μ + 1) := Nat.le_self_pow (by omega) lam1
-  have h1_pow : 2 ≤ 2 * lam1 ^ (β * e_B + e_μ + 1) :=
-    Nat.mul_le_mul_left 2 (hlam1.trans hlam_pow1)
-  have hK_eq : queryExpCoeff C_B β C_P e_B e_μ = 3 + (C_B + β + 4) * K := by
-    simp only [queryExpCoeff, K]; ring
-  rw [hK_eq]
-  exact (Nat.add_le_add_right (Nat.add_le_add h1_pow hlam_pow1) _).trans_eq
-    (by dsimp only [E]; ring)
+  have hK_eq : queryExpCoeff C_B β C_P e_B e_μ * lam1 ^ (β * e_B + e_μ + 1) =
+      3 * lam1 ^ (β * e_B + e_μ + 1) + E := by
+    simp only [queryExpCoeff, K, E]; ring
+  have : 2 + Nat.clog 2 n + E + 1 ≤
+      queryExpCoeff C_B β C_P e_B e_μ * lam1 ^ (β * e_B + e_μ + 1) := by omega
+  nat_log
 
 private theorem query_term_le_two_pow_succ_clog {n m B P C_B β C_P e_B e_μ : ℕ}
     (hm : m ≤ B * n) (hB : B ≤ C_B * Nat.clog 2 n ^ β)

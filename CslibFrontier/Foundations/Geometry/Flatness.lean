@@ -16,6 +16,7 @@ public import Mathlib.Topology.Compactness.Compact
 public import Mathlib.Topology.Instances.Real.Lemmas
 
 import CslibFrontier.Foundations.Analysis.Lattice.Minimum
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Module.ZLattice.Basic
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -328,10 +329,7 @@ private lemma projected_lattice_hole {n : ℕ} {A' : Matrix (Fin (n + 2)) (Fin (
       simp only [Matrix.mulVec, dotProduct, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ,
         mul_zero, zero_add]
     rw [hRHS]
-    simp only [B, π, Matrix.mulVec, dotProduct, Matrix.of_apply, sub_mul,
-      Finset.sum_sub_distrib, Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => by ring
+    sum_ring [B, π, Matrix.mulVec, dotProduct, Matrix.of_apply]
   refine ⟨?_, ?_⟩
   · refine ((Matrix.isUnit_iff_isUnit_det B).1 (Matrix.mulVec_injective_iff_isUnit.1 ?_)).ne_zero
     intro z₁ z₂ hz
@@ -449,10 +447,7 @@ private lemma lift_projected_dual_vec {n : ℕ} {A' : Matrix (Fin (n + 2)) (Fin 
       have hBj := congrFun hBy_bar j'
       rw [Matrix.mulVec, dotProduct] at hBj
       rw [← hBj, hB_def]
-      simp only [Matrix.transpose_apply, Matrix.of_apply, sub_mul, Finset.sum_sub_distrib]
-      rw [mul_neg, Finset.mul_sum, neg_add_eq_sub]
-      congr 1
-      refine Finset.sum_congr rfl fun k _ => by ring
+      sum_ring [Matrix.transpose_apply, Matrix.of_apply]
   have hy_eq : (A'⁻¹)ᵀ.mulVec (fun j => (w' j : ℝ)) = y := by
     rw [← hA'y, Matrix.mulVec_mulVec, ← Matrix.transpose_mul,
       Matrix.mul_nonsing_inv A' (isUnit_iff_ne_zero.2 hA'_det), Matrix.transpose_one,
@@ -524,9 +519,7 @@ private theorem exists_dual_short_vec_of_hole :
         intro i
         have h1 : (A.mulVec fun j => (v₀ j : ℝ)) i =
             (g : ℝ) * (A.mulVec fun j => (v j : ℝ)) i := by
-          simp only [Matrix.mulVec, dotProduct, hv₀_eq, Int.cast_mul, Int.cast_natCast,
-            Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => by ring
+          sum_ring [Matrix.mulVec, dotProduct, hv₀_eq, Int.cast_mul, Int.cast_natCast]
         have h2 := hv₀_le i
         rw [h1, abs_mul, Nat.abs_cast] at h2
         have hg_r : (1 : ℝ) ≤ (g : ℝ) := by exact_mod_cast hg_pos
@@ -773,15 +766,8 @@ private lemma exists_simplex_sandwich {n : ℕ} (hn : 1 ≤ n) {K' : Set (Fin n 
     have hcomb_eq : Finset.univ.centerMass wts v = v 0 + M.mulVec (b + u) := by
       rw [Finset.centerMass, hwts_sum, inv_one, one_smul, Fin.sum_univ_succ]
       ext i
-      simp only [wts, Fin.cons_zero, Fin.cons_succ, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+      sum_ring [wts, Fin.cons_zero, Fin.cons_succ, Pi.add_apply, Pi.smul_apply,
         Finset.sum_apply, Matrix.mulVec, dotProduct, M, Mof, Matrix.of_apply, w0]
-      rw [sub_mul, one_mul, Finset.sum_mul]
-      have : ∑ j : Fin n, (v j.succ i - v 0 i) * (b j + u j) =
-          (∑ j : Fin n, (b j + u j) * v j.succ i) -
-          (∑ j : Fin n, (b j + u j) * v 0 i) := by
-        rw [← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun j _ => by ring
-      linarith
     rwa [← hcomb_eq]
 
 /-- **Khinchin's Flatness Theorem** ([Khinchin1948]; inspected secondary formulation in

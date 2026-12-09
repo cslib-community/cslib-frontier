@@ -614,94 +614,6 @@ private theorem eval_wordTargetGame_detInverterWord_eq
     (hforgeBound pk coins _ _ ([], 0) st res ⟨sk, hkeys⟩ (support_sampleList_length hcoinsSup) hsup)
   simp only [Function.comp_apply, wordDetDecodeSig, toBoundedTyped_check_eq, PMF.pure_bind, hclip]
 
-private theorem eval_wordPsGame_detPSDistinguisherWord_eq
-    (sys : WordTrapdoorPreimageSystem) (psBound : ℕ → ℕ) (n bound : ℕ)
-    (hpsReal : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
-      ∀ p ∈ (ProbComp.eval (sys.wordSampleRealPair n keys.2)).support,
-        (encProd encBits (encSilentOption encBits) p).length ≤ psBound n)
-    (hpsSim : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
-      ∀ p ∈ (ProbComp.eval (sys.wordSampleSimPair n keys.1)).support,
-        (encProd encBits (encSilentOption encBits) p).length ≤ psBound n)
-    (hboundInv : sysInvBound sys n ≤ bound)
-    (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
-      ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type)
-    (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (hforgeOracle : ∀ (pk coins : List Bool) (State : Type)
-      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
-      (res : List Bool × List Bool),
-      (∃ sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support) →
-      coins.length = savedCoinBudget c d keyC keyD n →
-      (res, s') ∈ (OracleComp.runWith oracle
-        (ROMSignature.savedWordReplay machine (fun op w => OracleComp.query (op, w))
-          c d keyC keyD (n, pk, coins)) s).support →
-      ∀ x, decodePreimageWord res.2 = some x → x.length ≤ bound) :
-    ∀ b : Bool,
-      (if b then ProbComp.eval (wordPsGameSim sys
-          (detPSDistinguisherWord sys psBound keyC keyD c d k Control machine) n)
-        else ProbComp.eval (wordPsGameReal sys
-          (detPSDistinguisherWord sys psBound keyC keyD c d k Control machine) n)) =
-      (if b then ProbComp.eval (psExperimentSim (toBoundedTyped sys n bound)
-          (detPSDistinguisher (toBoundedTyped sys n bound)
-            (wordDetProbForgerToTyped sys n bound
-              (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
-                c d keyC keyD n)
-              (BitString.sampleList (savedCoinBudget c d keyC keyD n)))))
-        else ProbComp.eval (psExperimentReal (toBoundedTyped sys n bound)
-          (detPSDistinguisher (toBoundedTyped sys n bound)
-            (wordDetProbForgerToTyped sys n bound
-              (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
-                c d keyC keyD n)
-              (BitString.sampleList (savedCoinBudget c d keyC keyD n)))))) :=
-  eval_wordPsGame_eq_of_typed sys _ n bound psBound hpsReal hpsSim hboundInv hboundSample _
-    fun pk sk hkeys => eval_detPSDistinguisher_of_oracle sys psBound n bound keyC keyD c d k
-      Control machine hforgeOracle pk ⟨sk, hkeys⟩
-
-private theorem eval_wordPsGame_detPSOneDistinguisherWord_eq
-    (sys : WordTrapdoorPreimageSystem) (psBound : ℕ → ℕ) (n bound : ℕ)
-    (hpsReal : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
-      ∀ p ∈ (ProbComp.eval (sys.wordSampleRealPair n keys.2)).support,
-        (encProd encBits (encSilentOption encBits) p).length ≤ psBound n)
-    (hpsSim : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
-      ∀ p ∈ (ProbComp.eval (sys.wordSampleSimPair n keys.1)).support,
-        (encProd encBits (encSilentOption encBits) p).length ≤ psBound n)
-    (hboundInv : sysInvBound sys n ≤ bound)
-    (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
-      ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type)
-    (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (hforgeOracle : ∀ (pk coins : List Bool) (State : Type)
-      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
-      (res : List Bool × List Bool),
-      (∃ sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support) →
-      coins.length = savedCoinBudget c d keyC keyD n →
-      (res, s') ∈ (OracleComp.runWith oracle
-        (ROMSignature.savedWordReplay machine (fun op w => OracleComp.query (op, w))
-          c d keyC keyD (n, pk, coins)) s).support →
-      ∀ x, decodePreimageWord res.2 = some x → x.length ≤ bound) :
-    ∀ b : Bool,
-      (if b then ProbComp.eval (wordPsGameSim sys
-          (detPSOneDistinguisherWord sys psBound keyC keyD c d k Control machine) n)
-        else ProbComp.eval (wordPsGameReal sys
-          (detPSOneDistinguisherWord sys psBound keyC keyD c d k Control machine) n)) =
-      (if b then ProbComp.eval (psExperimentSim (toBoundedTyped sys n bound)
-          (detPSOneDistinguisher (toBoundedTyped sys n bound)
-            (dyadicSize (savedCoinBudget c d keyC keyD n) - 1)
-            (wordDetProbForgerToTyped sys n bound
-              (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
-                c d keyC keyD n)
-              (BitString.sampleList (savedCoinBudget c d keyC keyD n)))))
-        else ProbComp.eval (psExperimentReal (toBoundedTyped sys n bound)
-          (detPSOneDistinguisher (toBoundedTyped sys n bound)
-            (dyadicSize (savedCoinBudget c d keyC keyD n) - 1)
-            (wordDetProbForgerToTyped sys n bound
-              (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
-                c d keyC keyD n)
-              (BitString.sampleList (savedCoinBudget c d keyC keyD n)))))) :=
-  eval_wordPsGame_eq_of_typed sys _ n bound psBound hpsReal hpsSim hboundInv hboundSample _
-    fun pk sk hkeys => eval_detPSOneDistinguisher_of_oracle sys psBound n bound hboundSample
-      keyC keyD c d k Control machine hforgeOracle pk sk hkeys
-
 /-- Classical ROM EUF-CMA reduction step for `wordDetScheme` under `WordPreimageResistant` and
 the novel no-retry `WordPreimageSimulatable` assumption (original to this library, adapting the
 `(q_H + 1)` programming argument after `[KosugeXagawa2022]` Theorem 1 with no retry and a random
@@ -786,10 +698,14 @@ theorem wordDetScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPreim
         (BitString.sampleList (budget n)) hcb)
     have hinvEq := eval_wordTargetGame_detInverterWord_eq sys n (bound n) hboundSample
       keyC keyD c d k Control machine hforgeOracle
-    have hpsEq := eval_wordPsGame_detPSDistinguisherWord_eq sys psBound n (bound n) (hpsReal n)
-      (hpsSim n) hboundInv hboundSample keyC keyD c d k Control machine hforgeOracle
-    have hpsOneEq := eval_wordPsGame_detPSOneDistinguisherWord_eq sys psBound n (bound n)
-      (hpsReal n) (hpsSim n) hboundInv hboundSample keyC keyD c d k Control machine hforgeOracle
+    have hpsEq := eval_wordPsGame_eq_of_typed sys _ n (bound n) psBound (hpsReal n) (hpsSim n)
+      hboundInv hboundSample _ fun pk sk hkeys =>
+        eval_detPSDistinguisher_of_oracle sys psBound n (bound n) keyC keyD c d k Control machine
+          hforgeOracle pk ⟨sk, hkeys⟩
+    have hpsOneEq := eval_wordPsGame_eq_of_typed sys _ n (bound n) psBound (hpsReal n) (hpsSim n)
+      hboundInv hboundSample _ fun pk sk hkeys =>
+        eval_detPSOneDistinguisher_of_oracle sys psBound n (bound n) hboundSample keyC keyD c d k
+          Control machine hforgeOracle pk sk hkeys
     have hpsRealEq := hpsEq false
     have hpsSimEq := hpsEq true
     have hpsOneRealEq := hpsOneEq false

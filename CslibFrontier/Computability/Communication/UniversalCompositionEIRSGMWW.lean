@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Fintype.BigOperators
@@ -1114,34 +1115,21 @@ theorem clog_add_sub_one_le_ecomplexity_krwUniversalCompose {m n : ℕ} :
     (mul_two_pow_pred_le_relTilingNumber_krwUniversalCompose (m := m) (n := n))
   refine le_trans (Nat.cast_le.mpr ?_) h
   have hpow : Nat.clog 2 (m * 2 ^ (n - 1)) = Nat.clog 2 m + (n - 1) := by
-    refine le_antisymm ?_ ?_
-    · refine Nat.clog_le_of_le_pow ?_
-      rw [pow_add]
-      exact Nat.mul_le_mul_right _ (Nat.le_pow_clog one_lt_two m)
-    · by_contra hlt
-      push Not at hlt
-      have h1 : m * 2 ^ (n - 1) ≤ 2 ^ (Nat.clog 2 (m * 2 ^ (n - 1))) :=
-        Nat.le_pow_clog one_lt_two _
-      have hle : Nat.clog 2 (m * 2 ^ (n - 1)) ≤ Nat.clog 2 m + (n - 1) - 1 := by omega
-      rcases Nat.eq_zero_or_pos (Nat.clog 2 m) with hcm0 | hcm_pos
-      · have hm1 : m = 1 := by
-          have : m ≤ 1 := by simpa only [hcm0, pow_zero] using Nat.le_pow_clog one_lt_two m
-          omega
-        subst hm1
-        simp only [one_mul, Nat.clog_pow 2 (n - 1) one_lt_two, hcm0, zero_add] at hlt
-        omega
-      · have hm_gt : 2 ^ (Nat.clog 2 m - 1) < m :=
-          (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega)
-        have hlt2 : 2 ^ (Nat.clog 2 m - 1) * 2 ^ (n - 1) < m * 2 ^ (n - 1) :=
-          Nat.mul_lt_mul_of_pos_right hm_gt Nat.one_le_two_pow
-        have hpow_eq : 2 ^ (Nat.clog 2 m - 1) * 2 ^ (n - 1) =
-            2 ^ (Nat.clog 2 m + (n - 1) - 1) := by
-          rw [← pow_add]
-          congr 1
-          omega
-        have hpow_le : 2 ^ Nat.clog 2 (m * 2 ^ (n - 1)) ≤ 2 ^ (Nat.clog 2 m + (n - 1) - 1) :=
-          Nat.pow_le_pow_right two_pos hle
-        omega
+    refine le_antisymm (by nat_log) ?_
+    rcases Nat.eq_zero_or_pos (Nat.clog 2 m) with hcm0 | hcm_pos
+    · have : 2 ^ (n - 1) ≤ m * 2 ^ (n - 1) := Nat.le_mul_of_pos_left _ (by omega)
+      have : n - 1 ≤ Nat.clog 2 (m * 2 ^ (n - 1)) := by
+        have h1 : m * 2 ^ (n - 1) ≤ 2 ^ Nat.clog 2 (m * 2 ^ (n - 1)) := by nat_log
+        have : 2 ^ (n - 1) ≤ 2 ^ Nat.clog 2 (m * 2 ^ (n - 1)) := this.trans h1
+        nat_log
+      omega
+    · have hm_gt : 2 ^ (Nat.clog 2 m - 1) < m := by nat_log
+      have hlt2 : 2 ^ (Nat.clog 2 m - 1) * 2 ^ (n - 1) < m * 2 ^ (n - 1) :=
+        Nat.mul_lt_mul_of_pos_right hm_gt Nat.one_le_two_pow
+      have hlt3 : 2 ^ (Nat.clog 2 m + (n - 1) - 1) < m * 2 ^ (n - 1) := by
+        have heq : Nat.clog 2 m + (n - 1) - 1 = (Nat.clog 2 m - 1) + (n - 1) := by omega
+        rwa [heq, pow_add]
+      nat_log
   omega
 
 end DerangementAndHammingFiber
@@ -1863,10 +1851,8 @@ theorem clog_formulaSize_add_le_ecomplexity_kwUniversalCompose {m n : ℕ}
   norm_cast
   have hleaf := two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose hp
   have hpow_le : 2 ^ n * formulaSize f ≤ 2 ^ (Nat.clog 2 (4 * m) + p.depth) := by
-    rw [pow_add]
-    calc 2 ^ n * formulaSize f ≤ 4 * m * p.leafCount := hleaf
-      _ ≤ 2 ^ Nat.clog 2 (4 * m) * 2 ^ p.depth :=
-          Nat.mul_le_mul (Nat.le_pow_clog one_lt_two (4 * m)) p.leafCount_le_two_pow_depth
+    have := p.leafCount_le_two_pow_depth
+    nat_log
   rcases Nat.eq_zero_or_pos (Nat.clog 2 (formulaSize f)) with hcf0 | hcf_pos
   · have hfs_pos : 1 ≤ formulaSize f := by
       have : NeZero m := ⟨by omega⟩
@@ -1877,10 +1863,8 @@ theorem clog_formulaSize_add_le_ecomplexity_kwUniversalCompose {m n : ℕ}
       exact Nat.cast_le.mp h1
     have hpow_n : 2 ^ n ≤ 2 ^ (Nat.clog 2 (4 * m) + p.depth) :=
       (Nat.le_mul_of_pos_right _ hfs_pos).trans hpow_le
-    have hn_le := (Nat.pow_le_pow_iff_right one_lt_two).mp hpow_n
-    omega
-  · have hlt : 2 ^ (Nat.clog 2 (formulaSize f) - 1) < formulaSize f :=
-      (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega)
+    nat_log
+  · have hlt : 2 ^ (Nat.clog 2 (formulaSize f) - 1) < formulaSize f := by nat_log
     have hstrict : 2 ^ (n + (Nat.clog 2 (formulaSize f) - 1)) <
         2 ^ (Nat.clog 2 (4 * m) + p.depth) := by
       rw [pow_add]
@@ -1955,12 +1939,9 @@ theorem exists_hard_function_formulaDepth_add_le_ecomplexity_kwUniversalCompose 
   have hm6 : 6 ≤ m := (le_max_right B 6).trans hm
   obtain ⟨f, hf⟩ := hB m hmB
   have hclog_fs : m ≤ Nat.clog 2 (formulaSize f) + Nat.clog 2 (3 * m) := by
-    have hlt : 2 ^ m < 2 ^ (Nat.clog 2 (3 * m) + Nat.clog 2 (formulaSize f)) := by
-      rw [pow_add]
-      calc 2 ^ m < 3 * m * formulaSize f := hf
-        _ ≤ 2 ^ Nat.clog 2 (3 * m) * 2 ^ Nat.clog 2 (formulaSize f) :=
-            Nat.mul_le_mul (Nat.le_pow_clog one_lt_two _) (Nat.le_pow_clog one_lt_two _)
-    have hexp := (Nat.pow_lt_pow_iff_right one_lt_two).mp hlt
+    have h3 : 3 * m * formulaSize f ≤ 2 ^ (Nat.clog 2 (3 * m) + Nat.clog 2 (formulaSize f)) := by
+      nat_log
+    have hexp := (Nat.pow_lt_pow_iff_right one_lt_two).mp (hf.trans_le h3)
     omega
   have hclog_le_fd : Nat.clog 2 (formulaSize f) ≤ formulaDepth f := by
     obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_le_two_pow_formulaDepth f

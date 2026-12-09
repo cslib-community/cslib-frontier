@@ -669,11 +669,7 @@ private theorem fingerprintLabelNormExponent_polyTime {α : Type} {enc : α ↪ 
     (hβ : ComputableInPolyTime β enc encNat) :
     ComputableInPolyTime
       (fun w => Polynomial.fingerprintLabelNormExponent (D w) (B w) (M w) (β w)) enc encNat := by
-  have h : ∀ sz : α → ℕ, ComputableInPolyTime sz enc encNat →
-      ComputableInPolyTime (fun w =>
-        2 * (sz w + (D w + 1) * (2 * (M w + 1) * (2 * B w + 1) * (2 * B w + 1 + β w) + 1) + 1) + 4)
-        enc encNat := fun _ _ => by polytime
-  exact h _ (unary_to_binary.comp (binary_size.comp hM))
+  polytime [Polynomial.fingerprintLabelNormExponent]
 
 /-- Package the coordinate fingerprint polynomials for supplied binary parameters as a controlled
 univariate family. The degree and norm bounds use a supplied upper bound on the modulus.

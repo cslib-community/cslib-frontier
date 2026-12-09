@@ -195,12 +195,10 @@ theorem slotsSetup_spec {L w : ℕ} (g : Graph (Fin L → Fin L))
         x2.regs rStride = L + 2 ∧ x2.regs rN = slotsPrefix g g.edges.length ∧
         x2.regs rE = g.edges.length ∧ x2.regs rEdgeBase = 4 ∧
         x2.mem = (Data.init (encode g) : Data 34).mem := by
-    refine WP.exists_execWithin ?_
     unfold slotsLoop
-    refine WP.loop_count (N := g.edges.length) (T := 14) Pslots (by decide) hzE
-      (by omega) ⟨by simpa [hzIdx0, slotsPrefix] using hzN0, hx1m⟩
-      (fun k hlt regs m hidx ⟨hN, hmem⟩ => ?_) (fun regs m _ ⟨hN, hmem⟩ => ?_)
-    · wram_simp at hidx hN hmem
+    wram_loop_count Pslots limit g.edges.length cost 14 [hzE, hzIdx0]
+    · exact ⟨by simpa [slotsPrefix] using hzN0, hx1m⟩
+    · intro k hlt regs m hidx ⟨hN, hmem⟩
       have hsrc_mem : m (4 + k * (L + 2)) = g.edges[k].src := hmem ▸ hinp.edge_src k hlt
       have hdst_mem : m (4 + k * (L + 2) + 1) = g.edges[k].dst := hmem ▸ hinp.edge_dst k hlt
       have hs_lt : g.edges[k].src < slots g := src_lt_slots (List.getElem_mem hlt)
@@ -212,7 +210,8 @@ theorem slotsSetup_spec {L w : ℕ} (g : Graph (Fin L → Fin L))
         wram_simp [hN]
         rw [slotsPrefix_succ g hlt]
         omega
-    · wram_simp [hz0, hz1, hz2, hzL, hzSt, hzE, hzEB] at hN hmem ⊢
+    · intro regs m _ ⟨hN, hmem⟩
+      wram_simp [hz0, hz1, hz2, hzL, hzSt, hzE, hzEB]
       exact ⟨by omega, hN, hmem⟩
   obtain ⟨x3, hx3, ha0, ha1, ha2, haL, haSt, haN, haE, haEB, haHB, haNB, haVB, haTB, hx3m⟩ :=
     layoutSetupA_spec (w := w) g x2 hz0' hz1' hz2' hzL' hzSt'

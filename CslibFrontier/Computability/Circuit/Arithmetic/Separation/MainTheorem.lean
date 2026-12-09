@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contracting.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Rate
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Cube
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -63,14 +64,9 @@ private theorem exists_le_quasipoly {c : ℝ} (hc : 0 < c) : ∃ m₀ : ℕ, ∀
     Real.logb 2 m ^ (4 / 3 : ℝ) / 1600 ^ 2 ≤
       c * Real.logb 2 m ^ 2 / Real.logb 2 (Real.logb 2 m) := by
   have hev : ∀ᶠ x : ℝ in atTop, x ^ (4 / 3 : ℝ) / 1600 ^ 2 ≤ c * x ^ 2 / Real.logb 2 x := by
-    filter_upwards [(isLittleO_log_rpow_atTop (by norm_num : (0 : ℝ) < 2 / 3)).bound
-      (by positivity : 0 < c * 1600 ^ 2 * Real.log 2), eventually_ge_atTop 2] with x hx h2
+    filter_upwards [Real.eventually_logb_le_mul_rpow one_lt_two (by norm_num : (0 : ℝ) < 2 / 3)
+        (by positivity : 0 < c * 1600 ^ 2), eventually_ge_atTop 2] with x hlx h2
     have hx0 : 0 < x := by linarith
-    rw [Real.norm_of_nonneg (Real.log_nonneg (by linarith)),
-      Real.norm_of_nonneg (by positivity)] at hx
-    have hlx : Real.logb 2 x ≤ c * 1600 ^ 2 * x ^ (2 / 3 : ℝ) := by
-      rw [Real.logb, div_le_iff₀ (Real.log_pos one_lt_two)]
-      linarith
     rw [div_le_div_iff₀ (by norm_num) (Real.logb_pos one_lt_two (by linarith))]
     calc x ^ (4 / 3 : ℝ) * Real.logb 2 x ≤ x ^ (4 / 3 : ℝ) * (c * 1600 ^ 2 * x ^ (2 / 3 : ℝ)) :=
           mul_le_mul_of_nonneg_left hlx (by positivity)

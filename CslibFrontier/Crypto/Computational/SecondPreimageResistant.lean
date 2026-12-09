@@ -14,8 +14,7 @@ public import CslibFrontier.Crypto.Game.SecondPreimage
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -162,13 +161,12 @@ theorem succProbability_secondPreimageGameOn_le_of_imp
     (adversary : SecondPreimageFinder) :
     Game.succProbability (ProbComp.eval (secondPreimageGameOn f₁ valid₁ adversary n)) ≤
       Game.succProbability (ProbComp.eval (secondPreimageGameOn f₂ valid₂ adversary n)) := by
-  refine Game.succProbability_mono ?_
   unfold secondPreimageGameOn
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ _ fun x hx =>
-    PMF.bind_apply_mono_on_support _ _ fun x' _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun x hx =>
+    Game.succProbability_bind_mono_on_support _ fun x' _ => ?_
   cases hwin : (valid₁ n x' && (x' != x && f₁ x' == f₁ x))
-  · simp
+  · simp [Game.succProbability]
   · simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hwin
     obtain ⟨hv, hf⟩ := h x x' (BitString.mem_support_uniformList_iff.mp hx)
       hwin.1 hwin.2.1 hwin.2.2

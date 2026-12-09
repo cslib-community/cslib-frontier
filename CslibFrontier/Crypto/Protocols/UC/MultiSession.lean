@@ -81,7 +81,8 @@ call budgets on both `π` and `φ` (`hπ`, `hφ`) are essential—matching Canet
   per-session subroutine traffic (paired with the sum reply type `NetR ⊕ RoutedNetR SubOut NR`).
 * `Cslib.Crypto.Protocols.UC.sessionRouter`: `m` isolated static-corruption sessions via
   `SSP.parFin`.
-* `Cslib.Crypto.Protocols.UC.multiHybridWrap`, `Cslib.Crypto.Protocols.UC.composeFamily`,
+* `Cslib.Crypto.Protocols.UC.multiReplyPkg`, `Cslib.Crypto.Protocols.UC.multiHybridWrap`,
+  `Cslib.Crypto.Protocols.UC.composeFamily`,
   `Cslib.Crypto.Protocols.UC.composeMulti`: multi-session subroutine replacement.
 * `Cslib.Crypto.Protocols.UC.multiHybridSim`:
   parallel composition of per-session dummy-adversary simulators.
@@ -103,11 +104,13 @@ call budgets on both `π` and `φ` (`hπ`, `hφ`) are essential—matching Canet
   the dummy adversary equals running `sessionRouter` against `absorbMultiHybrid`, together with
   `liftMultiParty` and `multiHybridWrap` rewriting equations.
 * `Cslib.Crypto.Protocols.UC.eval_exec_composeFamily_multiHybridSim`,
+  `Cslib.Crypto.Protocols.UC.multiHybridSim_eq_pkg`,
+  `Cslib.Crypto.Protocols.UC.advantage_composeFamily_eq_pkgCompose`,
   `Cslib.Crypto.Protocols.UC.composeFamily_polyBounded`,
   `Cslib.Crypto.Protocols.UC.multiHybridSim_polyBounded`: running `composeFamily ρ φ` with
   `multiHybridSim S` has the same output distribution as running `m` parallel ideal-world
-  executions against `absorbMultiHybrid`, and the polynomial call budgets for `composeFamily` and
-  `multiHybridSim`.
+  executions against `absorbMultiHybrid`, the `MultiReplyPkg`-level advantage identity, and the
+  polynomial call budgets for `composeFamily` and `multiHybridSim`.
 * `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.composeFamily`,
   `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.composeMulti`: fixed-session composition steps for
   dummy-adversary emulation (transferred from `EmulatesDummyWithin.pkgComposeHetFamily`).
@@ -231,7 +234,9 @@ abbrev composeMulti {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
 
 /-! ### Multi-session simulator, absorbed hybrid, and single-hop reduction environment -/
 
-private def multiReplyPkg (m : ℕ) (SubOut NR : Type) :
+/-- Reply packaging forgetting the session index when subroutine output and network reply types are
+shared across all sessions. -/
+def multiReplyPkg (m : ℕ) (SubOut NR : Type) :
     MultiReplyPkg m (fun _ => SubOut) (fun _ => NR) (RoutedNetR SubOut NR) where
   inj _ r := r
   proj _ r := r
@@ -249,6 +254,15 @@ def multiHybridSim {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ 
       (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) :=
   pkgMultiHybridSim (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) S
+
+/-- Definitional bridge identifying `multiHybridSim` with `pkgMultiHybridSim`. -/
+theorem multiHybridSim_eq_pkg {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (S : (j : Fin m) →
+      Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)) :
+    multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S =
+      pkgMultiHybridSim (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) S := by
+  rfl
 
 /-- Absorbing `ρ κ C` into an environment `Z` produces a distinguisher against the `m`-session
 subroutine interface `SSP.sessionSpec m (protocolSpec n SubIn SubOut …)`. -/
@@ -548,7 +562,8 @@ private theorem exec_composeFamily_eq_pkgCompose {m n : ℕ}
     conv_rhs => erw [hf, hstep, Machine.closeProgram_map, ProbComp.eval_map]
     rfl
 
-private theorem advantage_composeFamily_eq_pkgCompose {m n : ℕ}
+/-- Equates distinguishing advantage for `composeFamily` with packaged `pkgComposeHetFamily`. -/
+theorem advantage_composeFamily_eq_pkgCompose {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ AdvQ AdvR : Type}
     (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
     (π : Fin m → Protocol n SubIn SubOut NQ₁ NR₁)

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -140,11 +139,7 @@ noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d 
 theorem isPPTOn_pbsSampledTranscript (F : PrimeOrderGroupFamily) :
     IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits encUnary))) encPbsForkTranscript
       (fun p => pbsSampledTranscript F p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  have := F.isPPTOn_pbsSampleSignerCoins
-  have := ComputableInPolyTime.natBits
-  have := ComputableInPolyTime.bitsToNat
-  have := ComputableInPolyTime.binary_sub
-  have := ComputableInPolyTime.binary_mod
+  have _ := F.isPPTOn_pbsSampleSignerCoins
   realize_ppt [pbsSampledTranscript]
 
 /-- Typed simulator law induced by `pbsSampleSignerCoins`. -/
@@ -356,12 +351,7 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
     IsPPTOn encPbsForkPassInput (encProd (encProd encBits encBits) encSchnorrForkState)
       (pbsForkRun machine c e keyC keyD) := by
-  have hhandler : IsPPTOn
-      (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState))
-      (encProd encBits encSchnorrForkState)
-      (fun (caller, request, state) => pure (pbsForkStep caller.banks request state)) := by
-    have := computableInPolyTime_pbsForkStep
-    realize_ppt
+  have _ := computableInPolyTime_pbsForkStep
   refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (input := encPbsForkPassInput) (operationEncoding := encBool)
     (stateEncoding := encSchnorrForkState)
@@ -371,9 +361,9 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
     (resources := fun caller word =>
       60 * ((encPbsForkPassInput caller).length + word.length + 1))
-    (by fun_prop) hhandler (ComputableInPolyTime.const _)
-    (fun caller state => PbsForkInvariant caller.banks state) (fun _ _ => by simp)
-    (by fun_prop) ?_
+    (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (fun caller state => PbsForkInvariant caller.banks state)
+    (fun _ _ => by simp) (by fun_prop) ?_
   intro caller request state hstate result hresult
   supp_cases hresult
   obtain ⟨hinv, hreply, hgrowth⟩ :=

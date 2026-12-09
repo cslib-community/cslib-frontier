@@ -13,12 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ContractionCall
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Model counting by tensor contraction: the fixed-density bound of Theorem 1.1
@@ -95,11 +90,9 @@ theorem computableInPolyTime_guard (k : ℕ) : ComputableInPolyTime (guard k) en
 
 theorem computableInPolyTime_contractionInput (k : ℕ) :
     ComputableInPolyTime (contractionInput k) encCNF
-      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
-  (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_mul'
-    (ComputableInPolyTime.const 3)
-    (SAT.computableInPolyTime_vars_length (ComputableInPolyTime.id' (encIn := encCNF))))).prod
-    (computableInPolyTime_clauseNetwork k)
+      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) := by
+  have _ := computableInPolyTime_clauseNetwork k
+  polytime [contractionInput]
 
 theorem computableInPolyTime_fallback : ComputableInPolyTime fallback encCNF encNat := by
   unfold fallback

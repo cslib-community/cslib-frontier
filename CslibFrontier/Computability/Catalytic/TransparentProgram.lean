@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Bitwise
@@ -867,16 +868,9 @@ private theorem ofBits_update_flip {m : ℕ} (bits : Fin m → Bool) (idx : Fin 
     ofBits (Function.update bits idx (!bits idx)) =
       ofBits bits +
         if bits idx then -(2 ^ idx.val : ZMod (2 ^ m)) else (2 ^ idx.val : ZMod (2 ^ m)) := by
-  let f : Fin m → ZMod (2 ^ m) := fun i => if bits i then (2 ^ i.val : ZMod (2 ^ m)) else 0
-  let g : Fin m → ZMod (2 ^ m) :=
-    fun i => if Function.update bits idx (!bits idx) i then (2 ^ i.val : ZMod (2 ^ m)) else 0
-  have hrest : ∑ i ∈ Finset.univ.erase idx, g i = ∑ i ∈ Finset.univ.erase idx, f i :=
-    Finset.sum_congr rfl fun i hi => by
-      simp only [f, g, Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-  change ∑ i : Fin m, g i = (∑ i : Fin m, f i) + _
-  rw [← Finset.add_sum_erase Finset.univ g (Finset.mem_univ idx),
-    ← Finset.add_sum_erase Finset.univ f (Finset.mem_univ idx), hrest]
-  cases hb : bits idx <;> simp [f, g, hb] <;> ring
+  rw [ofBits, ofBits, Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ idx)
+    (fun i (b : Bool) => if b = true then (2 ^ i.val : ZMod (2 ^ m)) else 0)]
+  cases bits idx <;> simp
 
 /-- Unified ripple-carry (`add = true`) / ripple-borrow (`add = false`) invariant
 on `ZMod (2 ^ m)`. -/

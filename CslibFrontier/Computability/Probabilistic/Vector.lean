@@ -11,19 +11,23 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Strict PPT finite-tuple repetition
+# Strict PPT finite-tuple sampling and repetition
 
-`OracleComp.replicateFin n` collects `n` independent runs in a `Fin n`-indexed vector. Because
-`encFinFn n output` encodes a tuple as the framed list `List.ofFn`, the list-valued repetition
-certificate `IsPPTOn.replicate` directly certifies fixed-length tuple sampling.
+`OracleComp.replicateFin n` collects `n` independent runs in a `Fin n`-indexed vector, and
+`OracleComp.pi` collects `m` heterogeneous independent runs. Because `encFinFn n output` encodes a
+tuple as the framed list `List.ofFn`, list-valued repetition (`IsPPTOn.replicate`) and finite
+framing (`IsPPTOn.pi`) directly certify fixed-length tuple sampling.
 
 ## Main results
 
 * `Cslib.Probability.IsPPTOn.replicateFin`: collect `n` independent runs in `Fin n → β`.
+* `Cslib.Probability.IsPPTOn.pi`: collect `m` heterogeneous independent runs in `Fin m → β` under
+  `encFinFn`.
 -/
 
 public section
@@ -43,5 +47,34 @@ theorem IsPPTOn.replicateFin {α β : Type} {input : α ↪ List Bool} {output :
   intro a
   rw [← OracleComp.map_ofFn_replicateFin, Functor.map_map]
   rfl
+
+/-- Independently sampling a fixed-length tuple of uniform strict-PPT programs is uniform
+strict-PPT under `encFinFn`. -/
+@[program_certificate]
+theorem IsPPTOn.pi {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool} :
+    ∀ {m : ℕ} {f : Fin m → α → ProbComp β},
+      (∀ j, IsPPTOn input output (f j)) →
+      IsPPTOn input (encFinFn m output) (fun a => OracleComp.pi fun j => f j a)
+  | 0, _, _ => by
+    rw [isPPTOn_iff_encoded]
+    have hnil : ComputableInPolyTime (fun _ : α => ([] : List Bool)) input encBits := by polytime
+    refine hnil.isPPTOn.congr fun a => ?_
+    simp [OracleComp.pi_zero, encFinFn_apply, encList_nil]
+  | _ + 1, f, hf => by
+    have hhd := hf 0
+    have hfst : ComputableInPolyTime (Prod.fst : α × β → α) (encProd input output) input := by
+      polytime
+    have htl := (isPPTOn_iff_encoded.mp (IsPPTOn.pi fun j => hf j.succ)).preprocess hfst
+    have hpre : ComputableInPolyTime (fun p : α × β => Cslib.Encoding.delimit (output p.2))
+        (encProd input output) encBits := by
+      polytime
+    rw [isPPTOn_iff_encoded]
+    refine (hhd.bind_with
+        (second := fun a hd => (Cslib.Encoding.delimit (output hd) ++ ·) <$>
+          (encFinFn _ output <$> OracleComp.pi fun j => f j.succ a))
+        (htl.prefix hpre)).congr fun a => ?_
+    simp only [OracleComp.pi_succ, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind,
+      PMF.map_comp, Function.comp_def, encFinFn_apply, List.ofFn_succ, encList_cons,
+      Fin.cons_zero, Fin.cons_succ]
 
 end Cslib.Probability

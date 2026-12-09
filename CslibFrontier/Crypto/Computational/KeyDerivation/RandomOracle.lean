@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.Entropy.Guessing
 public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.Data.List.GetD
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -22,7 +23,6 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
@@ -237,9 +237,8 @@ every guessing adversary has advantage at most `|X| * mass`. -/
 theorem guessAdvantage_le_card_mul_of_mass_le [DecidableEq S] [Fintype X] (sample : PMF S)
     (info : S → X) {mass : ℝ≥0} (hmass : ∀ s, sample s ≤ mass) (A : GuessAdversary X S) :
     guessAdvantage sample info A ≤ Fintype.card X * mass := by
-  suffices guessOutput sample info A true ≤ (Fintype.card X : ℝ≥0∞) * mass by
-    ennreal_to_nnreal [guessAdvantage, Game.succProbability] using this
-  rw [guessOutput_apply_true]
+  rw [guessAdvantage, Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul,
+    ENNReal.coe_natCast, guessOutput_apply_true]
   simpa using Probability.PMF.tsum_mul_apply_le_card_mul sample hmass info Finset.univ
     (fun _ => Finset.mem_univ _) (fun x => ProbComp.eval (A x))
 
@@ -261,9 +260,8 @@ theorem guessAdvantage_bind_uniformOfFintype_fst_le [DecidableEq X] [Fintype Y] 
     [Nonempty Y] (p : PMF X) (A : GuessAdversary X (X × Y)) :
     guessAdvantage (p.bind fun x => (uniformOfFintype Y).map (x, ·)) Prod.fst A ≤
       (Fintype.card Y : ℝ≥0)⁻¹ := by
-  suffices guessOutput (p.bind fun x => (uniformOfFintype Y).map (x, ·)) Prod.fst A true ≤
-      (Fintype.card Y : ℝ≥0∞)⁻¹ by
-    ennreal_to_nnreal [guessAdvantage, Game.succProbability] using this
+  rw [guessAdvantage, Game.succProbability_le_iff_apply_true_le,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
   simp only [pmf_norm, guessOutput]
   refine Probability.PMF.bind_apply_le_on_support p fun x _ => ?_
   pmf_hoist (ProbComp.eval (A x))
@@ -335,9 +333,9 @@ theorem listGuessAdvantage_le_mul_guessAdvantage [DecidableEq S] [Nonempty S] (s
     (hB : ∀ x, ∀ l ∈ (ProbComp.eval (B x)).support, l.length ≤ Q) :
     listGuessAdvantage sample info B ≤
       Q * guessAdvantage sample info (listGuessToGuess Q B) := by
-  suffices listGuessOutput sample info B true ≤
-      Q * guessOutput sample info (listGuessToGuess Q B) true by
-    ennreal_to_nnreal [listGuessAdvantage, guessAdvantage, Game.succProbability] using this
+  rw [listGuessAdvantage, Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul,
+    ENNReal.coe_natCast, guessAdvantage, Game.succProbability,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
   simp only [pmf_norm, ProbComp.eval_unifFin, listGuessOutput, guessOutput, listGuessToGuess]
   refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun s => ?_
   refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun l hl => ?_

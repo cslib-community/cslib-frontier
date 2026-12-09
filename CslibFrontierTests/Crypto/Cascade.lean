@@ -20,8 +20,9 @@ import Mathlib.Data.Set.Finite.List
 /-!
 # Cascade evaluation and prefix hybrid tests
 
-Use one-bit message blocks and a two-bit key to exercise the separate widths and the extension
-identity. The hybrid examples exercise mixed-length queries and prefix reuse. The NMAC example
+The evaluator examples use one-bit message blocks and a two-bit key. The extension example uses
+two-bit blocks and a suffix with a trailing bit. The hybrid examples exercise mixed-length
+queries and prefix reuse. The NMAC example
 checks padding the cascade's one-bit digest on the right before the outer PRF call. A
 zero-width client checks that no positive-width alphabet room is required.
 -/
@@ -39,12 +40,13 @@ example : cascadeFamily (fun _ => 1) toggle [true, false] [] = [true, false] :=
 example : cascadeFamily (fun _ => 1) toggle [true, false] [true, false] = [false, true] := by
   decide
 
-example : cascadeFamily (fun _ => 1) toggle [true, false] ([true] ++ [true, false]) =
-    cascadeFamily (fun _ => 1) toggle (cascadeFamily (fun _ => 1) toggle [true, false] [true])
-      [true, false] :=
+example :
+    cascadeFamily (fun _ => 2) toggle [true, false, true] ([true, false] ++ [true, false, true]) =
+      cascadeFamily (fun _ => 2) toggle
+        (cascadeFamily (fun _ => 2) toggle [true, false, true] [true, false]) [true, false, true] :=
   cascadeFamily_append (fun key block _ => by
     unfold toggle
-    split <;> simp) _ (by decide) (by decide) (by decide)
+    split <;> simp) _ (by decide)
 
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => cascadeFamily (fun _ => 1) (fun key _ => key) p.1 p.2)

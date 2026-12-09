@@ -476,16 +476,13 @@ private theorem gather_iid_apply (μ : PMF (Option ℤ)) {n : ℕ} (f : Fin n �
 
 private theorem gather_off_length (μ : PMF (Option ℤ)) (n : ℕ) (out : List ℤ)
     (hlen : out.length ≠ n) :
-    ((PMF.iid μ n).map (fun v => collectBox (List.ofFn v))) (some out) = 0 := by
-  refine (PMF.apply_eq_zero_iff _ _).mpr fun h => hlen ?_
-  obtain ⟨v, _, hv⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-  simpa using (congrArg List.length ((collectBox_eq_some _ _).mp hv)).symm
+    ((PMF.iid μ n).map (fun v => collectBox (List.ofFn v))) (some out) = 0 :=
+  PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ hv =>
+    hlen (by simpa using (congrArg List.length ((collectBox_eq_some _ _).mp hv)).symm)
 
 private theorem iid_off_length (μ : PMF ℤ) (n : ℕ) (out : List ℤ)
-    (hlen : out.length ≠ n) : ((PMF.iid μ n).map List.ofFn) out = 0 := by
-  refine (PMF.apply_eq_zero_iff _ _).mpr fun h => hlen ?_
-  obtain ⟨v, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-  exact List.length_ofFn
+    (hlen : out.length ≠ n) : ((PMF.iid μ n).map List.ofFn) out = 0 :=
+  PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ hv => hlen (hv ▸ List.length_ofFn)
 
 /-- The full successful box law is the exact uniform box law scaled by the probability that
 all coordinate samplers succeed. It includes zero dimension and zero attempts. -/
@@ -686,9 +683,8 @@ theorem integerBoxLaw_apply_index (radius dimension : ℕ)
       ((PMF.uniformOfFintype (Fin (2 * radius + 1))).map
         (fun j => (j.val : ℤ) - radius)) ((v i : ℤ) - radius) =
           ((2 * radius + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single (v i)]
-    · simp
-    · exact fun j hj => by simp [Fin.val_inj, hj.symm]
+    rw [PMF.map_apply_eq_of_unique _ rfl fun _ _ h => Fin.val_inj.mp (by omega)]
+    simp
   simp [hcoord]
 
 end Cslib.ProbComp

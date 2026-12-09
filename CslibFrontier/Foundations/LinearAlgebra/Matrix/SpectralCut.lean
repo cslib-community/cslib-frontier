@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.Normed
 public import Mathlib.MeasureTheory.Integral.Bochner.Set
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Fintype.Powerset
 
@@ -339,19 +340,8 @@ theorem sum_diagonalCutWidth_norm_commutator_sq_le_of_agreement
       simp only [D, Matrix.smul_apply, mul_diagonal, diagonal_mul, Complex.real_smul,
         Complex.ofReal_add, Complex.ofReal_mul]
       ring
-    calc
-      _ = ∑ a, ∑ i, ∑ j, (Real.sqrt (d j) + r * Real.sqrt (d i)) ^ 2 *
-          (w a * ‖A a i j‖ ^ 2) := by
-        simp only [frobenius_norm_sq_eq_sum, hentry, norm_mul, Complex.norm_real, Real.norm_eq_abs,
-          sq_abs, mul_pow, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun i _ =>
-          Finset.sum_congr rfl fun j _ => ?_
-        ring
-      _ = _ := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.sum_comm]
-        simp only [← Finset.mul_sum, N]
+    sum_ring [frobenius_norm_sq_eq_sum, hentry, norm_mul, Complex.norm_real, Real.norm_eq_abs,
+      sq_abs, mul_pow, N]
   have hmass : ∑ i, ∑ j, (d j + d i) * N i j ≤ 2 * ∑ i, d i := by
     have hr : ∑ i, ∑ j, d i * N i j ≤ ∑ i, d i := by
       simp only [← Finset.mul_sum]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
@@ -241,11 +242,7 @@ private theorem sum_krawtchoukQ_bivariate (Q n : ℕ) (c : ℝ) (a : ℕ → ℝ
         (c * ∑ j ∈ Finset.range (n + 1), a j * krawtchoukQ Q n k j) * x ^ (n - k) * y ^ k =
       c * ∑ k ∈ Finset.range (n + 1),
         ∑ j ∈ Finset.range (n + 1), a j * (krawtchoukQ Q n k j * x ^ (n - k) * y ^ k) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [mul_assoc, mul_assoc, Finset.sum_mul]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => by ring
+    sum_ring
   rw [hpull, Finset.sum_comm]
   congr 1
   refine Finset.sum_congr rfl fun j hj => ?_
@@ -377,13 +374,8 @@ theorem sum_weylHeisenberg_mul_conj (q : ℕ) [NeZero q] (x y u v : Fin q) :
           weylHeisenberg q p.fst p.snd xy.fst xy.snd *
             ((q : ℂ)⁻¹ * star (weylHeisenberg q r.fst r.snd xy.fst xy.snd)) =
         (q : ℂ)⁻¹ * ((weylHeisenberg q r.fst r.snd)ᴴ * weylHeisenberg q p.fst p.snd).trace := by
-      simp only [Matrix.trace, Matrix.diag_apply]
-      rw [Fintype.sum_prod_type, Finset.mul_sum, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      rw [Matrix.mul_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [conjTranspose_apply]
-      ring
+      rw [Fintype.sum_prod_type]
+      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply]
     rw [hsum, trace_weylHeisenberg_conjTranspose_mul]
     by_cases hpr : p = r
     · subst hpr
@@ -401,8 +393,8 @@ theorem sum_weylHeisenberg_mul_conj (q : ℕ) [NeZero q] (x y u v : Fin q) :
       (q : ℂ)⁻¹ * ∑ p : Fin q × Fin q,
         weylHeisenberg q p.fst p.snd x y * star (weylHeisenberg q p.fst p.snd u v) =
       if u = x ∧ v = y then (1 : ℂ) else 0 := by
-    rw [← hentry, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun p _ => by ring
+    rw [← hentry]
+    sum_ring
   have hmul := congrArg ((q : ℂ) * ·) hpull
   rw [← mul_assoc, mul_inv_cancel₀ hq0, one_mul] at hmul
   rw [hmul]
@@ -559,23 +551,7 @@ theorem liftOp_eq_sum_weylHeisenbergN {n q : ℕ} [NeZero q] (S : Finset (Fin n)
           liftOp S A u v *
             ∑ σ ∈ Finset.univ.filter (fun σ => errorSupport σ ⊆ S),
               weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v) := by
-    have hterm (σ : Fin n → Fin q × Fin q) :
-        ((q : ℂ) ^ n)⁻¹ * ((weylHeisenbergN n q σ)ᴴ * liftOp S A).trace *
-          weylHeisenbergN n q σ x y =
-        ((q : ℂ) ^ n)⁻¹ * ∑ u : QuditConfig n q, ∑ v : QuditConfig n q,
-          liftOp S A u v * (weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v)) := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply]
-      rw [mul_assoc, Finset.sum_comm, Finset.sum_mul]
-      congr 1
-      refine Finset.sum_congr rfl fun u _ => ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun v _ => by ring
-    simp_rw [hterm]
-    rw [← Finset.mul_sum, Finset.sum_comm]
-    congr 1
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun v _ => (Finset.mul_sum ..).symm
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply]
   rw [hswap]
   simp_rw [sum_weylHeisenbergN_mul_conj_of_subset]
   by_cases hout : ∀ i, i ∉ S → x i = y i
@@ -696,14 +672,7 @@ private theorem sum_weylHeisenbergN_subset_quad {n q : ℕ} [NeZero q]
         ∑ u : QuditConfig n q, ∑ v : QuditConfig n q,
           (∑ σ ∈ Finset.univ.filter (fun σ => errorSupport σ ⊆ U),
             weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v)) * F x y u v := by
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [Finset.sum_mul]
+    sum_ring
   rw [hswap]
   simp_rw [sum_weylHeisenbergN_mul_conj_of_subset, Finset.mul_sum]
   refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ =>
@@ -736,14 +705,8 @@ theorem quantumDualSubsetSum_subset_duality {n q : ℕ} [NeZero q]
           ∑ x, ∑ y, ∑ u, ∑ v,
             (weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v)) *
               (P y v * Q u x) := by
-      simp only [Matrix.trace, Matrix.diag_apply]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [Matrix.mul_assoc (weylHeisenbergN n q σ * P), Matrix.mul_apply]
-      simp_rw [Matrix.mul_apply, conjTranspose_apply, Finset.sum_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_assoc]
+      sum_ring [Matrix.mul_apply, conjTranspose_apply]
     simp_rw [hexpand]
     exact sum_weylHeisenbergN_subset_quad T _ (fun x y u v => P y v * Q u x) hlhs_pow
   have hrhs :
@@ -781,15 +744,14 @@ theorem quantumDualSubsetSum_subset_duality {n q : ℕ} [NeZero q]
     else 0
   have hswap :
       (∑ x, ∑ y, ∑ u, ∑ v, f x y u v) = ∑ v, ∑ y, ∑ u, ∑ x, f x y u v := by
-    trans (∑ x, ∑ v, ∑ y, ∑ u, f x y u v)
-    · refine Finset.sum_congr rfl fun x _ => ?_
-      trans (∑ y, ∑ v, ∑ u, f x y u v)
-      · exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      · exact Finset.sum_comm
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+    calc (∑ x, ∑ y, ∑ u, ∑ v, f x y u v)
+        = ∑ x, ∑ y, ∑ v, ∑ u, f x y u v :=
+          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      _ = ∑ x, ∑ v, ∑ y, ∑ u, f x y u v := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      _ = ∑ v, ∑ x, ∑ y, ∑ u, f x y u v := Finset.sum_comm
+      _ = ∑ v, ∑ y, ∑ x, ∑ u, f x y u v := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      _ = ∑ v, ∑ y, ∑ u, ∑ x, f x y u v :=
+          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
   change (∑ x, ∑ y, ∑ u, ∑ v, f x y u v) = _
   rw [hswap]
   refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ =>
@@ -953,8 +915,7 @@ theorem quantumDualSubsetSum_eq {n q : ℕ} [NeZero q]
           rw [boolean_mobius_inversion]
       _ = ∑ T ∈ W.powerset, (-1 : ℂ) ^ (W \ T).card *
             ((q : ℂ) ^ n * ∑ U ∈ T.powerset, quantumDualSubsetSum P Q U) := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun T _ => by ring
+          sum_ring
       _ = ∑ T ∈ W.powerset, (-1 : ℂ) ^ (W \ T).card *
             (((q : ℂ) ^ 2) ^ T.card * ∑ V ∈ Tᶜ.powerset, quantumPrimalSubsetSum P Q V) := by
           refine Finset.sum_congr rfl fun T _ => by rw [hscaled T]
@@ -1255,8 +1216,7 @@ theorem quantumMacWilliams_krawtchouk {n q : ℕ} [NeZero q] {P : QuditOp n q}
       (codeDim P : ℂ) ^ 2 *
         ∑ j ∈ Finset.range (n + 1),
           (shorLaflammeA P j : ℂ) * (krawtchoukQ (q ^ 2) n k j : ℂ) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by ring
+    sum_ring
   rw [hpull, ← mul_assoc, ← mul_assoc]
   congr 1
   rw [div_eq_mul_inv, sq]

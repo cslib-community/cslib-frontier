@@ -211,7 +211,6 @@ private theorem body_step {w a b t r n e₀ : ℕ} (hn0 : 0 < n) (hab : a + r �
           (by rcases hab with h | h <;> omega)⟩
   · rintro y₂ T₂ ⟨hT₂, hy₂j, hy₂R, hy₂Rred, hy₂B⟩
     have hB₂ : y₂.regs B = b := (hy₂j B (by decide) (by decide)).trans hyj.2.1
-    refine WP.seq ?_
     wram_call (mulInto_exec (w := w) y₂ (x := B) (y := B) (d := B) (by decide) (by decide)
       (by decide) hB₂ hB₂ ((hy₂j T (by decide) (by decide)).trans hyj.2.2.1) hB₂
       ((hy₂j rr (by decide) (by decide)).trans hyj.2.2.2.1)
@@ -252,20 +251,19 @@ theorem exec {w : ℕ} (x : Data 21) {a b t r n : ℕ} (ha : x.regs R = a) (hb :
   set e₀ := x.regs e
   set target := toQuot n r (fun i => x.mem (a + i)) * toQuot n r (fun i => x.mem (b + i)) ^ e₀
   wram_exec * [program]
-  refine WP.loop_invariant (T := 2 * mulTime r + 4) (Inv a b r n e₀ target)
-    (fun y => Nat.size (y.regs e)) ?_
-    (fun v mem hy hlt => body_step hn0 hab hta htb hfa hfb hft hf2 hfn hfe _
-      (by wram_simp [ha, hb, ht, hr, hn]) (by wram_simp) (by wram_simp) hy hlt) ?_
-  · dsimp only [Inv]
-    wram_simp
-    exact ⟨le_rfl, hpa, hpb, rfl⟩
+  wram_loop_invariant (Inv a b r n e₀ target) measure (fun y => Nat.size (y.regs e))
+    cost (2 * mulTime r + 4) [ha, hb, ht, hr, hn]
+  · exact ⟨le_rfl, hpa, hpb, rfl⟩
+  · intro v mem hy hlt
+    have he : (Data.havoc body ((x.set two 2).set z 0) v mem).regs e = v e := by wram_simp
+    rw [← he]
+    exact body_step hn0 hab hta htb hfa hfb hft hf2 hfn hfe _
+      (by wram_simp [ha, hb, ht, hr, hn]) (by wram_simp) (by wram_simp) hy (by
+        wram_simp [Cond.holds_lt]
+        exact hlt)
   · rintro v mem ⟨-, hRred, -, hq⟩ hc
-    set y := Data.havoc body ((x.set two 2).set z 0) v mem
-    have hy0 : y.regs e = 0 := by
-      have hne : ¬0 < y.regs e := by
-        simpa only [Cond.holds_lt, show y.regs z = 0 by wram_simp [y]] using hc
-      omega
-    wram_simp [y, ha, hb, ht, hr, hn] at hRred hq hy0 ⊢
+    have hy0 : v e = 0 := by omega
+    wram_simp [ha, hb, ht, hr, hn] at hRred hq ⊢
     refine ⟨?_, ?_, hRred⟩
     · rw [show 2 * mulTime r + 4 + 2 = 2 * mulTime r + 6 by ring]
       unfold time

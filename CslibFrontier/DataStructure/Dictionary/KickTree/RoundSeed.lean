@@ -25,6 +25,7 @@ import CslibFrontier.Probability.StatisticalDistance.Coupling
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.WramOmega
 
@@ -336,9 +337,8 @@ private theorem one_le_quotientPermMinB (c : ℕ) : 1 ≤ quotientPermMinB c := 
 /-- The concrete threshold satisfies `4 ≤ quotientPermThreshold c` for every `c`. -/
 theorem four_le_quotientPermThreshold (c : ℕ) : 4 ≤ quotientPermThreshold c := by
   unfold quotientPermThreshold
-  have hpos := one_le_quotientPermMinB c
-  calc 4 = 2 ^ 2 := by decide
-    _ ≤ 2 ^ (4 * quotientPermMinB c) := Nat.pow_le_pow_right (by decide) (by omega)
+  have := one_le_quotientPermMinB c
+  nat_log
 
 /-- Bit-width reduction `Fin (2 ^ s_in) → Fin (2 ^ min s_in R)` via `multiplyShiftReduced`. -/
 @[expose] def reduceBits (s_in R : ℕ) (α : Fin (2 ^ (s_in - 1))) (x : Fin (2 ^ s_in)) :
@@ -370,12 +370,9 @@ private theorem clog_max_le_eight_mul_charBits_aux {c n : ℕ} (hn : quotientPer
   have hb_min : quotientPermMinB c ≤ quotientPermCharBits n := by wram_omega
   have h4n : 4 ≤ n := (four_le_quotientPermThreshold c).trans hn
   have hlog_ub : Nat.log 2 n + 1 ≤ 8 * quotientPermCharBits n := by wram_omega
-  have hn_pow : max n 4 ≤ 2 ^ (8 * quotientPermCharBits n) := by
+  have hclog : Nat.clog 2 (max n 4) ≤ 8 * quotientPermCharBits n := by
     rw [max_eq_left h4n]
-    exact (Nat.lt_pow_succ_log_self (by decide) n).le.trans
-      (Nat.pow_le_pow_right (by decide) hlog_ub)
-  have hclog : Nat.clog 2 (max n 4) ≤ 8 * quotientPermCharBits n :=
-    Nat.clog_le_of_le_pow hn_pow
+    nat_log
   refine ⟨hb_min, hclog, ?_⟩
   calc quotientPermRedBits c n = (c + 5) * Nat.clog 2 (max n 4) := rfl
     _ ≤ (c + 5) * (8 * quotientPermCharBits n) := Nat.mul_le_mul_left _ hclog
@@ -475,20 +472,16 @@ theorem prob_not_isKUnique_quotientPerm_le {c n : ℕ} (hn : quotientPermThresho
     calc 4 * (c + 2) * b_char + b_char = (4 * (c + 2) + 1) * b_char := by ring
       _ ≤ (q_tab - 1) * b_char := Nat.mul_le_mul_right b_char hq1
   have hWB : 4 * 2 ^ (4 * (c + 2) * b_char) * B ≤ W := by
-    calc 4 * 2 ^ (4 * (c + 2) * b_char) * B
-        = 2 ^ (4 * (c + 2) * b_char) * (4 * B) := by ring
-      _ ≤ 2 ^ (4 * (c + 2) * b_char) * 2 ^ b_char := Nat.mul_le_mul_left _ h4B
-      _ = 2 ^ (4 * (c + 2) * b_char + b_char) := (pow_add _ _ _).symm
-      _ ≤ W := Nat.pow_le_pow_right (by decide) hexp_W
+    rw [show 4 * 2 ^ (4 * (c + 2) * b_char) * B = 2 ^ (4 * (c + 2) * b_char) * (4 * B) by ring]
+    nat_log
   have h2B : 2 * B ≤ W :=
     (Nat.mul_le_mul_right B (by have := @Nat.one_le_two_pow (4 * (c + 2) * b_char); omega)).trans
       hWB
   have hcard := card_not_isKUnique_le (c := c_tab) (d := 2 * q_tab * c_tab) (b := b_char)
     (q := q_tab) (k := κ) (by omega) (by omega) rfl h2B
   have hnpow_c : n ^ (c + 2) ≤ (2 ^ (4 * (c + 2) * b_char)) ^ 2 := by
-    calc n ^ (c + 2) ≤ (2 ^ (8 * b_char)) ^ (c + 2) := Nat.pow_le_pow_left hn_pow _
-      _ = (2 ^ (4 * (c + 2) * b_char)) ^ 2 := by
-          rw [← pow_mul, ← pow_mul]; exact congrArg (2 ^ ·) (by ring)
+    have : 8 * b_char * (c + 2) = 4 * (c + 2) * b_char * 2 := by ring
+    nat_log
   have hB_pos : 0 < B := by
     have : 0 < 2 * q_tab * c_tab := by positivity
     unfold B doubleTabCodeBound; positivity
@@ -536,14 +529,10 @@ theorem prob_not_injOn_reduceBits_le {c n s_in : ℕ} (hn : quotientPermThreshol
     have hn_clog : n ≤ 2 ^ Nat.clog 2 (max n 4) :=
       (le_max_left n 4).trans (Nat.le_pow_clog (by decide) _)
     have hR_pow : 16 * n ^ (c + 1) * n ^ 2 ≤ 2 ^ quotientPermRedBits c n := by
-      calc 16 * n ^ (c + 1) * n ^ 2
-          ≤ n ^ 2 * n ^ (c + 1) * n ^ 2 := by
-            change (4 : ℕ) ^ 2 * n ^ (c + 1) * n ^ 2 ≤ _
-            gcongr
-        _ = n ^ (c + 5) := by ring
-        _ ≤ (2 ^ Nat.clog 2 (max n 4)) ^ (c + 5) := Nat.pow_le_pow_left hn_clog _
-        _ = 2 ^ quotientPermRedBits c n := by
-            unfold quotientPermRedBits; rw [← pow_mul, Nat.mul_comm]
+      have : 2 ≤ Nat.clog 2 (max n 4) := by nat_log
+      have : 4 + Nat.clog 2 (max n 4) * (c + 1) + Nat.clog 2 (max n 4) * 2 ≤
+          quotientPermRedBits c n := by unfold quotientPermRedBits; nlinarith
+      nat_log
     set Bad := univ \ reducedGoodTop (2 ^ s_in) s_in (quotientPermRedBits c n) X
     have hmul : 16 * n ^ (c + 1) * #Bad ≤ Fintype.card (Fin (2 ^ (s_in - 1))) := by
       refine Fintype.card_fin _ ▸ Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < n ^ 2)

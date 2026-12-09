@@ -16,6 +16,7 @@ public import Mathlib.Algebra.Order.Field.GeomSum
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Depth-two threshold gate and wire lower bounds for Andreev's function
@@ -387,14 +388,7 @@ theorem andreevWeightScale_sq (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
 theorem sqrt_two_pow_div_two_le_andreevWeightScale (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     Real.sqrt ((2 : ℝ) ^ b) / 2 ≤ andreevWeightScale b M := by
   have hlog := Real.log_nonneg (by exact_mod_cast hM : (1 : ℝ) ≤ M)
-  rw [show Real.sqrt ((2 : ℝ) ^ b) / 2 = Real.sqrt ((2 : ℝ) ^ b / 4) by
-    rw [Real.sqrt_div' _ (by norm_num : (0 : ℝ) ≤ 4),
-      show Real.sqrt 4 = 2 from (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr
-        (by norm_num)]]
-  exact Real.sqrt_le_sqrt (by
-    linarith only [mul_le_mul_of_nonneg_left
-      (show (1 : ℝ) / 4 ≤ (b : ℝ) + 2 + Real.log M by cast_linarith only [hlog])
-      (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ b)])
+  real_log [andreevWeightScale, hlog, show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
 
 /-- At slope `α = andreevWeightScale b M` and offset `β = (b + 2) * √(2 ^ b)`, the simultaneous
 tail is at most `(1 / 2) ^ (b + 6)`. -/
@@ -444,31 +438,9 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
       _ = (x + 1) ^ (b + 1) * K * r ^ q := by simp only [hr, mul_pow]; ring
   have hr0 : 0 ≤ r := by positivity
   have hr_le : r ≤ 1 / 4 := by
-    have hexpA : Real.exp (-(2 * A)) * (M : ℝ) ^ 2 = Real.exp (-(2 * ((b : ℝ) + 2))) := by
-      have hlog2 : Real.exp (2 * Real.log M) = (M : ℝ) ^ 2 := by
-        rw [show (2 : ℝ) * Real.log M =
-            ((2 : ℕ) : ℝ) * Real.log M by norm_num, Real.exp_natCast_mul,
-          Real.exp_log (by linarith only [hM1])]
-      rw [← hlog2, ← Real.exp_add, hA]; congr 1; ring
     have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
-    have he2 : (4 : ℝ) ^ (b + 2) ≤ Real.exp (2 * ((b : ℝ) + 2)) := by
-      have h4 : (4 : ℝ) ≤ Real.exp 2 := by
-        have h1 : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
-        rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
-        nlinarith only [h1]
-      calc (4 : ℝ) ^ (b + 2) ≤ Real.exp 2 ^ (b + 2) := pow_le_pow_left₀ (by norm_num) h4 _
-        _ = Real.exp (2 * ((b : ℝ) + 2)) := by
-          rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
-    have hx4 : 4 * (x + 1) ^ 2 ≤ (4 : ℝ) ^ (b + 2) := by
-      calc 4 * (x + 1) ^ 2 ≤ 4 * (2 * x) ^ 2 := by gcongr
-        _ = (4 : ℝ) ^ (b + 2) := by
-          rw [hx, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul]; ring
-    have hrM : r * M = (x + 1) ^ 2 * Real.exp (-(2 * ((b : ℝ) + 2))) := by
-      rw [hr, ← hexpA]; ring
-    have hmain : 4 * ((x + 1) ^ 2 * Real.exp (-(2 * ((b : ℝ) + 2)))) ≤ 1 := by
-      rw [Real.exp_neg, ← div_eq_mul_inv, mul_div_assoc', div_le_one (Real.exp_pos _)]
-      exact hx4.trans he2
-    linarith only [le_mul_of_one_le_right hr0 hM1, hrM, hmain]
+    have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
+    real_log [r, A, x, hx1', h2e, hlogM, show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
   have hgeom : (∑ q ∈ range (2 ^ b), r ^ q) ≤ 4 / 3 := by
     rw [range_eq_Ico]
     refine (geom_sum_Ico_le_of_lt_one hr0 (by linarith only [hr_le])).trans ?_
@@ -479,21 +451,10 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     rw [← mul_sum]
     exact mul_le_mul_of_nonneg_left hgeom (by positivity)
   refine hT.trans ?_
-  have hpow : (x + 1) ^ (b + 1) ≤ (2 : ℝ) ^ ((b + 1) * (b + 1)) := by
-    rw [pow_mul]
-    exact pow_le_pow_left₀ (by positivity) (by rw [pow_succ, ← hx]; linarith only [hx1]) _
-  have hexpK : (2 : ℝ) ^ ((b + 1) * (b + 1) + 1 + (b + 6)) ≤ Real.exp (2 * ((b : ℝ) + 2) ^ 2) :=
-    (pow_le_pow_right₀ (by norm_num) (by ring_nf; omega)).trans
-      ((Real.two_pow_le_exp (2 * (b + 2) ^ 2)).trans_eq (by push_cast; ring_nf))
-  rw [one_div_pow, le_div_iff₀ (by positivity)]
-  calc (x + 1) ^ (b + 1) * K * (4 / 3) * (2 : ℝ) ^ (b + 6)
-      = K * ((x + 1) ^ (b + 1) * (4 / 3) * (2 : ℝ) ^ (b + 6)) := by ring
-    _ ≤ K * Real.exp (2 * ((b : ℝ) + 2) ^ 2) := by
-      refine mul_le_mul_of_nonneg_left ?_ (Real.exp_pos _).le
-      calc _ ≤ (2 : ℝ) ^ ((b + 1) * (b + 1)) * 2 * (2 : ℝ) ^ (b + 6) := by gcongr; norm_num
-        _ = (2 : ℝ) ^ ((b + 1) * (b + 1) + 1 + (b + 6)) := by simp only [pow_add, pow_one]
-        _ ≤ _ := hexpK
-    _ = 1 := by rw [hK, ← Real.exp_add, neg_add_cancel, Real.exp_zero]
+  have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
+  real_log [K, x, hx1', h2e, show (4 / 3 : ℝ) ≤ 2 by norm_num,
+    show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
 
 /-- With `ε ≥ 3 (b + 2) / √(2 ^ b)`, the canonical offset and tail consume at most
 `2 ε / 3`, leaving a nonnegative excess of at least `2 ^ b * ε / 3`. -/
@@ -507,9 +468,7 @@ theorem excess_ge_of_three_mul_div_sqrt_le {b M : ℕ} (hM : 1 ≤ M) {ε : ℝ}
   have hs : 0 < Real.sqrt ((2 : ℝ) ^ b) := by positivity
   have hsq := Real.sq_sqrt hx.le
   have hs_le : Real.sqrt ((2 : ℝ) ^ b) ≤ (2 : ℝ) ^ b := by
-    have h1 : 1 ≤ Real.sqrt ((2 : ℝ) ^ b) :=
-      Real.one_le_sqrt.2 (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2))
-    exact (le_mul_of_one_le_left hs.le h1).trans_eq (by rw [← sq, hsq])
+    real_log [show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
   have ht : andreevWeightTail b M (andreevWeightScale b M)
       (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤
       ((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b) := by
@@ -699,9 +658,7 @@ private theorem resource_bound_of_log_bound (b r : ℕ) {A ε D : ℝ} (_ : 0 �
   by_cases hr : r < 2 ^ (3 * b)
   · have hlog : Real.log ((r : ℝ) + 1) ≤ 3 * (b : ℝ) := by
       have hr' : (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) := by cast_linarith
-      simpa only [Real.log_exp, Nat.cast_mul, Nat.cast_ofNat] using
-        Real.log_le_log (by positivity : (0 : ℝ) < (r : ℝ) + 1)
-          (hr'.trans (Real.two_pow_le_exp (3 * b)))
+      real_log [hr', Real.two_pow_le_exp (3 * b)]
     exact hsmall.trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
       (by linarith only [hlog] : 36 * ((b : ℝ) + 2 + Real.log (r + 1)) ≤ 144 * ((b : ℝ) + 2))
       (Nat.cast_nonneg r)) hD)
