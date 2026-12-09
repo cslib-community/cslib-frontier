@@ -62,6 +62,7 @@ import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.SeparatingWordsHorner
 import CslibFrontierResults.Entries.TimeHierarchy
 import CslibFrontierResults.Entries.InterpolationClients
+import CslibFrontierResults.Entries.EDCSMatching
 import CslibFrontierResults.Entries.BenSassonSudanReedSolomon
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
@@ -128,6 +129,7 @@ import CslibFrontierResults.Entries.MatchingCut
 import CslibFrontierResults.Entries.LupanovFormula
 import CslibFrontierResults.Entries.RuzsaTriangle
 import CslibFrontierResults.Entries.KhinchinFlatness
+import CslibFrontierResults.Entries.CombinatoricsCodesQuantum
 import CslibFrontierResults.Entries.PermanentBooleanSum
 import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
@@ -228,6 +230,7 @@ import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
+import CslibFrontierResults.Entries.CostScalingMinCostFlow
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
@@ -297,6 +300,7 @@ import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
 import CslibFrontierResults.Entries.PatersonZwick
 import CslibFrontierResults.Entries.LogspaceUniformNC
+import CslibFrontierResults.Entries.DynamicallySuboptimal
 import CslibFrontierResults.Entries.StreamingFrequencyMoments
 import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.XORGameGrothendieck
@@ -345,6 +349,7 @@ import CslibFrontierResults.Entries.HardTruthTable
 import CslibFrontierResults.Entries.SparseObstruction
 import CslibFrontierResults.Entries.ODonnellLevelK
 import CslibFrontierResults.Entries.AdaptiveLinearStorage
+import CslibFrontierResults.Entries.KrylovWiedemann
 import CslibFrontierResults.Entries.ODonnellBiasedFourier
 import CslibFrontierResults.Entries.LonelyFactoringPPA
 import CslibFrontierResults.Entries.MajorityMultiplicativeComplexity

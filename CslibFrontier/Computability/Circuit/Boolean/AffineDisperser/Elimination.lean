@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Eliminating the minimal AND
@@ -289,10 +290,8 @@ private theorem MinimalAnd.length_fixInput {S : State n} (hS : S.Valid f) {G x y
       obtain ⟨K, hK, rfl, hKG⟩ := h.eq_inl_of_mem_children hS hNG
       exact (h.children K hK hKG).1
         ((SemiCircuit.inl_mem_children _).1 (Finset.mem_of_mem_erase hNx)).2
-  simp only [fixInputDeleted, SemiCircuit.deg, List.length_cons, Finset.length_toList,
-    Finset.card_union_of_disjoint hdisj, Finset.card_erase_of_mem h.mem_children_x]
-  have := Finset.card_pos.2 ⟨_, h.mem_children_x⟩
-  omega
+  simp only [fixInputDeleted, SemiCircuit.deg, List.length_cons, Finset.length_toList]
+  finset_card [h.mem_children_x]
 
 /-- The weights after fixing an input of the minimal AND: outside Case 7, only an unpaired
 isolated parameter below `G` gains weight, at most one, and `y` loses one when `deg x = 2`. -/
@@ -315,9 +314,7 @@ theorem Reduction.wt_add_le_fixInput {S S' : State n} (hS : S.Valid f) (hN : S.N
         exact (h.children K hK hKG).2 ((SemiCircuit.inl_mem_children _).1 hNy).2
     have hcard : (S.children u \ (Sum.inl G :: (S.fixInputDeleted G x).toList).toFinset).card
         ≤ 1 := by
-      rw [List.toFinset_cons, Finset.sdiff_insert]
-      exact (Finset.card_le_card (Finset.erase_subset_erase _ Finset.sdiff_subset)).trans
-        (by rw [Finset.card_erase_of_mem h.mem_children_y, ← SemiCircuit.deg, hy2])
+      finset_card [List.toFinset_cons, SemiCircuit.deg, h.mem_children_y]
     have hwt := (hred.wt_le_weight hT).trans ((weight_mono hcard).trans_eq weight_one)
     rw [wt_of_mem h.unpaired_y, config_weight, weight_of_two_le hy2.ge]
     omega

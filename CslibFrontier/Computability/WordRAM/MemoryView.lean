@@ -24,6 +24,11 @@ between read-only views.
 * `HeapAssertion.keep`: retain an assertion whose footprint lies inside an equality frame.
 * `Block.Realizes.keep`, `Block.HoldsList.keep`: retain exact array and list readback.
 * `Modifies.eqOn`: reads disjoint from the permitted writes agree.
+* `Modifies.mono`, `Modifies.trans_self`, `Modifies.of_block_subset`,
+  `Modifies.of_union_block_subset`: monotonicity and block-containment rules for write footprints.
+* `Block.notMem_footprint`, `Block.footprint_subset`, `Block.disj_left`, `Block.disj_right`,
+  `Block.le_of_mem_footprint`: interval containment and disjointness for contiguous block
+  footprints.
 * `ram_keep h using hf`: apply a keep rule and check interval containment with `omega`.
 -/
 
@@ -36,6 +41,68 @@ theorem Modifies.eqOn {writes : Finset ℕ} {before after : ℕ → ℕ} {reads 
     (h : Modifies writes before after) (hd : Disjoint reads (writes : Set ℕ)) :
     Set.EqOn after before reads :=
   fun _ ha => h _ (fun hw => Set.disjoint_left.mp hd ha hw)
+
+/-- Enlarging the permitted write set preserves `Modifies`. -/
+theorem Modifies.mono {F G : Finset ℕ} {m m' : ℕ → ℕ} (hsub : F ⊆ G) (h : Modifies F m m') :
+    Modifies G m m' :=
+  fun a ha => h a fun hF => ha (hsub hF)
+
+/-- Sequential writes within the same permitted footprint compose without growing the footprint. -/
+theorem Modifies.trans_self {F : Finset ℕ} {m₁ m₂ m₃ : ℕ → ℕ}
+    (h₁ : Modifies F m₁ m₂) (h₂ : Modifies F m₂ m₃) : Modifies F m₁ m₃ := by
+  simpa only [Finset.union_self] using h₁.trans h₂
+
+/-- An address strictly below `b` or at least `b + l` lies outside `(Block.mk b l).footprint`. -/
+theorem Block.notMem_footprint {a b l : ℕ} (h : a < b ∨ b + l ≤ a) :
+    a ∉ (Block.mk b l).footprint := by
+  rw [Block.mem_footprint]
+  dsimp only [Block.Owns]
+  omega
+
+/-- A sub-interval block has a subset footprint. -/
+theorem Block.footprint_subset {b₁ l₁ b₂ l₂ : ℕ} (hlo : b₂ ≤ b₁)
+    (hhi : b₁ + l₁ ≤ b₂ + l₂) :
+    (Block.mk b₁ l₁).footprint ⊆ (Block.mk b₂ l₂).footprint := by
+  intro a ha
+  rw [Block.mem_footprint] at ha ⊢
+  dsimp only [Block.Owns] at ha ⊢
+  omega
+
+/-- Every address in a block ending at or before `b₂` lies outside `[b₂, b₂ + l₂)`. -/
+theorem Block.disj_left {b₁ l₁ b₂ l₂ : ℕ} (h : b₁ + l₁ ≤ b₂) :
+    ∀ a ∈ (Block.mk b₁ l₁).footprint, a < b₂ ∨ b₂ + l₂ ≤ a := fun _ ha => by
+  rw [Block.mem_footprint] at ha
+  dsimp only [Block.Owns] at ha
+  exact Or.inl (by omega)
+
+/-- Every address in a block starting at or after `b₂ + l₂` lies outside `[b₂, b₂ + l₂)`. -/
+theorem Block.disj_right {b₁ l₁ b₂ l₂ : ℕ} (h : b₂ + l₂ ≤ b₁) :
+    ∀ a ∈ (Block.mk b₁ l₁).footprint, a < b₂ ∨ b₂ + l₂ ≤ a := fun _ ha => by
+  rw [Block.mem_footprint] at ha
+  dsimp only [Block.Owns] at ha
+  exact Or.inr (by omega)
+
+/-- Every address in a block starting at or after `d` is at least `d`. -/
+theorem Block.le_of_mem_footprint {b₁ l₁ d : ℕ} (h : d ≤ b₁) :
+    ∀ a ∈ (Block.mk b₁ l₁).footprint, d ≤ a := fun _ ha => by
+  rw [Block.mem_footprint] at ha
+  dsimp only [Block.Owns] at ha
+  omega
+
+/-- Writes within a sub-block satisfy `Modifies` for any enclosing block. -/
+theorem Modifies.of_block_subset {b₁ l₁ b₂ l₂ : ℕ} {m₁ m₂ : ℕ → ℕ}
+    (hlo : b₂ ≤ b₁) (hhi : b₁ + l₁ ≤ b₂ + l₂)
+    (h : Modifies (Block.mk b₁ l₁).footprint m₁ m₂) :
+    Modifies (Block.mk b₂ l₂).footprint m₁ m₂ :=
+  h.mono (Block.footprint_subset hlo hhi)
+
+/-- Writes within the union of two sub-blocks satisfy `Modifies` for any enclosing block. -/
+theorem Modifies.of_union_block_subset {b₁ l₁ b₂ l₂ b l : ℕ} {m m' : ℕ → ℕ}
+    (h₁ : b ≤ b₁) (h₁' : b₁ + l₁ ≤ b + l) (h₂ : b ≤ b₂) (h₂' : b₂ + l₂ ≤ b + l)
+    (hm : Modifies ((Block.mk b₁ l₁).footprint ∪ (Block.mk b₂ l₂).footprint) m m') :
+    Modifies (Block.mk b l).footprint m m' :=
+  hm.mono (Finset.union_subset (Block.footprint_subset h₁ h₁')
+    (Block.footprint_subset h₂ h₂'))
 
 /-- An equality frame retains every assertion whose finite support it covers. Read-only views
 may overlap; only the required equality on their live cells matters. -/

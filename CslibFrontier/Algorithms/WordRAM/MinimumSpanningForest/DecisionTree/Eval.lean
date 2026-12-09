@@ -642,6 +642,7 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     evalDTRunTree (WordEncoding.encode (α := DTRunArgs)) (WordEncoding.encode (α := ℕ))
     evalDTRunTreeSafe (fun _ _ => 0) := by
   unfold evalDTRunTree
+  set_option realize.stageLoopEnv true in
   realize [realizes_dtFillOrigStep, realizes_dtWalkStep, realizes_dtEmitStep]
   all_goals
     obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hf, hw, he⟩ := h
@@ -654,11 +655,12 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     have hw_ob : Fits w d.outBase := hwords 5
     first
     | exact hle
+    | exact hf
+    | exact hw
+    | exact he
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
     | fits
-    | exact iterationSafe_imp hf (fun _ => rfl) (fun _ _ hs => ⟨by dsimp only; fits, hs⟩)
-    | exact iterationSafe_imp hw (fun _ => rfl) (fun _ _ hs => ⟨hint, hs⟩)
-    | exact iterationSafe_imp he (fun _ => rfl) (fun _ _ hs => hs)
+
 
 /-- Evaluates the precomputed optimal decision tree on a vertex-compacted simple graph `C_i`
 using a caller-supplied `slotMap` buffer of size `d.numVerts.choose 2`, emitting `F_i` at

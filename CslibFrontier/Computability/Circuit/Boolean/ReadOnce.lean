@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
 import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Positive and read-once Boolean formulas from tight binary-cost circuits
@@ -430,11 +431,7 @@ theorem card_flipSensitive_le_numOr_add_one (w₀ : BitString n) {F : PosFormula
         simp only [Finset.mem_union, mem_flipSensitive_iff, eval_or, Bool.or_eq_false_iff,
           Bool.or_eq_true] at hv ⊢
         exact hv.2.imp (fun hL => ⟨hv.1.1, hL⟩) (fun hR => ⟨hv.1.2, hR⟩)
-    calc (flipSensitive w₀ (or L R)).card
-        ≤ (flipSensitive w₀ L ∪ flipSensitive w₀ R).card := Finset.card_le_card hsub
-      _ ≤ (flipSensitive w₀ L).card + (flipSensitive w₀ R).card := Finset.card_union_le _ _
-      _ ≤ (L.numOr + 1) + (R.numOr + 1) := Nat.add_le_add (ihL hroL) (ihR hroR)
-      _ = (or L R).numOr + 1 := by rw [numOr_or]; omega
+    finset_card [numOr_or, ihL hroL, ihR hroR]
 
 /-! ### Indexed disjunction of positive formulas -/
 
@@ -695,14 +692,8 @@ private theorem openedFrontier_tight (p : Program signature n g) (op : Op)
   have hprior := card_priorFrontier frontier
   by_cases hlast : Wire.gate (Fin.last g) ∈ frontier
   · rw [openedFrontier, ite_eq_left hlast] at hp_bound hcard_sub ⊢
-    have := Finset.card_erase_add_one hlast
-    have : (Finset.univ.image wires).card ≤ signature.Arity op :=
-      Finset.card_image_le.trans_eq (by simp)
     have := Boolean.arity_le_one_add_binaryCost op
-    have := Finset.card_union_add_card_inter (priorFrontier frontier) (Finset.univ.image wires)
-    exact ⟨by omega, by omega, fun _ =>
-      ⟨Finset.disjoint_iff_inter_eq_empty.mpr (Finset.card_eq_zero.mp (by omega)),
-        by omega, by omega⟩⟩
+    refine ⟨?_, ?_, fun _ => ⟨?_, ?_, ?_⟩⟩ <;> finset_card
   · rw [openedFrontier, ite_eq_right hlast] at hp_bound hcard_sub ⊢
     rw [Finset.erase_eq_of_notMem hlast] at hprior
     exact ⟨by omega, by omega, fun h' => absurd h' hlast⟩

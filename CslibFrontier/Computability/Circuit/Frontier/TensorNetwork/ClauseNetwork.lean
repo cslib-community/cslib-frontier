@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.SumIndicator
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.GetD
 
 /-!
@@ -357,16 +358,9 @@ theorem length_qPorts_le (w : ℕ) : (qPorts os w).length ≤ 4 := by
     simp only [Finset.mem_filter, List.mem_toFinset, l, List.mem_filter, List.mem_range,
       decide_eq_true_eq] at ha hb
     exact eq_of_prev_eq os ha.1.2 hb.1.2 ha.2 hb.2
-  have hl : l.length ≤ 2 := by
-    rw [← List.toFinset_card_of_nodup hnd]
-    calc l.toFinset.card ≤ ({w} ∪ (l.toFinset.filter fun u => u ≠ w)).card :=
-          Finset.card_le_card hsplit
-      _ ≤ ({w} : Finset ℕ).card + (l.toFinset.filter fun u => u ≠ w).card :=
-          Finset.card_union_le _ _
-      _ ≤ 2 := by simp only [Finset.card_singleton]; omega
   have hq : (qPorts os w).length = 2 + l.length := by
     simp only [qPorts, l, List.length_append, List.length_cons, List.length_nil, List.length_map]
-  omega
+  finset_card [List.toFinset_card_of_nodup hnd]
 
 /-! ### The network: sizes and bipartition -/
 

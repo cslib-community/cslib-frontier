@@ -38,6 +38,9 @@ of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
 * `Cslib.Quantum.sum_agreeOff`: summing over the basis strings that agree with `x` off `e`.
 * `Cslib.Quantum.Circuit.matrix_mapWires`: the entries of a circuit on part of a register.
 * `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: copies on disjoint parts act independently.
+* `Cslib.Quantum.PlacedGate.matrix_comm_of_disjoint`,
+  `Cslib.Quantum.Circuit.matrix_comm_of_disjoint`: placed gates and circuits on disjoint wires
+  commute.
 * `Cslib.Quantum.GateCode.toPlacedGate?_relabel`, `Cslib.Quantum.Circuit.ofCodes_map_shift`:
   relabelled and shifted gate codes denote circuits mapped along an embedding or on a block.
 * `Cslib.Quantum.GateCode.WellFormed.shift`: shifted gate codes are well formed on a larger
@@ -237,6 +240,86 @@ theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin
         exact (h₂ (e i) fun e' he' i' => hdisj e' he' i' i).symm.trans (ite_eq_left ⟨i, rfl⟩).symm
       · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
     · exact fun h => absurd (mem_univ _) h
+
+/-! ### Disjoint-wire commutation -/
+
+/-- Product entry formula for two placed gates acting on disjoint wire sets. -/
+theorem PlacedGate.matrix_mul_apply_of_disjoint {g₁ g₂ : PlacedGate N}
+    (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) (y x : Fin N → Bool) :
+    ((g₁.matrix * g₂.matrix : Matrix.unitaryGroup (Fin N → Bool) ℂ) : Matrix _ _ ℂ) y x =
+      if ∀ j, (¬∃ i, g₁.wires i = j) → (¬∃ i, g₂.wires i = j) → y j = x j then
+        (g₁.gate : Matrix _ _ ℂ) (y ∘ g₁.wires) (x ∘ g₁.wires) *
+          (g₂.gate : Matrix _ _ ℂ) (y ∘ g₂.wires) (x ∘ g₂.wires)
+      else 0 := by
+  rw [Submonoid.coe_mul, Matrix.mul_apply]
+  simp only [PlacedGate.matrix_apply, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
+  split_ifs with hP
+  · let z₀ : Fin N → Bool := glue g₁.wires (x ∘ g₁.wires) y
+    rw [Finset.sum_eq_single z₀]
+    · have hz1 : ∀ j, (¬∃ i, g₁.wires i = j) → y j = z₀ j := fun j hj =>
+        (glue_of_not g₁.wires _ y (forall_not_of_not_exists hj)).symm
+      have hz2 : ∀ j, (¬∃ i, g₂.wires i = j) → z₀ j = x j := fun j hj => by
+        by_cases h1 : ∃ i, g₁.wires i = j
+        · obtain ⟨i, rfl⟩ := h1
+          exact glue_apply_emb g₁.wires (x ∘ g₁.wires) y i
+        · exact (glue_of_not g₁.wires _ y (forall_not_of_not_exists h1)).trans (hP j h1 hj)
+      have hzw1 : z₀ ∘ g₁.wires = x ∘ g₁.wires := glue_comp g₁.wires _ y
+      have hzw2 : z₀ ∘ g₂.wires = y ∘ g₂.wires := funext fun j =>
+        glue_of_not g₁.wires _ y fun i => hdisj i j
+      rw [ite_eq_left ⟨hz2, hz1⟩, hzw1, hzw2]
+    · intro z _ hz
+      refine ite_eq_right fun ⟨h2, h1⟩ => hz (funext fun j => ?_)
+      by_cases hj1 : ∃ i, g₁.wires i = j
+      · obtain ⟨i, rfl⟩ := hj1
+        dsimp only [z₀]
+        rw [glue_apply_emb]
+        exact h2 _ fun ⟨k, hk⟩ => hdisj i k hk.symm
+      · dsimp only [z₀]
+        rw [glue_of_not g₁.wires _ y (forall_not_of_not_exists hj1)]
+        exact (h1 j hj1).symm
+    · exact fun h => absurd (Finset.mem_univ z₀) h
+  · refine Finset.sum_eq_zero fun z _ => ite_eq_right fun ⟨h2, h1⟩ =>
+      hP fun j hj1 hj2 => (h1 j hj1).trans (h2 j hj2)
+
+/-- Two placed gates on disjoint wires have commuting unitary matrices. -/
+theorem PlacedGate.matrix_comm_of_disjoint {g₁ g₂ : PlacedGate N}
+    (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) :
+    g₁.matrix * g₂.matrix = g₂.matrix * g₁.matrix := by
+  apply Subtype.ext
+  ext y x
+  rw [PlacedGate.matrix_mul_apply_of_disjoint hdisj,
+    PlacedGate.matrix_mul_apply_of_disjoint (fun i j => (hdisj j i).symm)]
+  have hiff : (∀ j, (¬∃ i, g₁.wires i = j) → (¬∃ i, g₂.wires i = j) → y j = x j) ↔
+      ∀ j, (¬∃ i, g₂.wires i = j) → (¬∃ i, g₁.wires i = j) → y j = x j :=
+    ⟨fun h j h2 h1 => h j h1 h2, fun h j h1 h2 => h j h2 h1⟩
+  rw [if_congr hiff rfl rfl]
+  split_ifs
+  · exact mul_comm _ _
+  · rfl
+
+/-- A circuit and a placed gate acting on disjoint wire sets have commuting unitary matrices. -/
+theorem Circuit.matrix_comm_gate_of_disjoint {C : Circuit N} {g : PlacedGate N}
+    (hdisj : ∀ g₁ ∈ C, ∀ i j, g₁.wires i ≠ g.wires j) :
+    Circuit.matrix C * g.matrix = g.matrix * Circuit.matrix C := by
+  induction C with
+  | nil => simp
+  | cons g₁ C ih =>
+    rw [Circuit.matrix_cons, mul_assoc,
+      PlacedGate.matrix_comm_of_disjoint (hdisj g₁ List.mem_cons_self),
+      ← mul_assoc, ih fun g' hg' => hdisj g' (List.mem_cons_of_mem _ hg'), mul_assoc]
+
+/-- Two circuits whose gates act on pairwise disjoint wires have commuting unitary matrices. -/
+theorem Circuit.matrix_comm_of_disjoint {C₁ C₂ : Circuit N}
+    (hdisj : ∀ g₁ ∈ C₁, ∀ g₂ ∈ C₂, ∀ i j, g₁.wires i ≠ g₂.wires j) :
+    Circuit.matrix C₁ * Circuit.matrix C₂ = Circuit.matrix C₂ * Circuit.matrix C₁ := by
+  induction C₂ with
+  | nil => simp
+  | cons g₂ C₂ ih =>
+    rw [Circuit.matrix_cons, ← mul_assoc,
+      ih fun g₁ hg₁ g' hg' => hdisj g₁ hg₁ g' (List.mem_cons_of_mem _ hg'),
+      mul_assoc,
+      Circuit.matrix_comm_gate_of_disjoint fun g₁ hg₁ => hdisj g₁ hg₁ g₂ List.mem_cons_self,
+      ← mul_assoc]
 
 /-! ### Relabelled and shifted gate codes -/
 

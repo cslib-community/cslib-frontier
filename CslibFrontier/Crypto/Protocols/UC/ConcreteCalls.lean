@@ -39,8 +39,9 @@ static-corruption, pull-only UC port model (#6043, #11047).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.compSim_indistinguishableWithin`: concrete black-box
-  dummy-to-general compiler for plain UC under `ucWithinCalls`.
+* `Cslib.Crypto.Protocols.UC.compSim_indistinguishableWithin_of_dummy`,
+  `Cslib.Crypto.Protocols.UC.compSim_indistinguishableWithin`: concrete black-box
+  dummy-to-general compilers for plain UC under `ucWithinCalls`.
 * `Cslib.Crypto.Protocols.UC.compose_dummy_indistinguishableWithin`: concrete single-session
   dummy-adversary UC composition under `ucWithinCalls`.
 -/
@@ -126,6 +127,26 @@ private theorem ucAbsorbHybrid_withinCalls_at {n κ qρ qZ : ℕ}
   Machine.isQueryBounded_link
     (isBounded_routeCorrupt test.corrupted (isBounded_hybridWrap (hρ test.corrupted))) hZ
 
+/-- Concrete black-box dummy-to-general advantage transfer for plain UC without requiring a
+simulator call bound: in the statistical, call-bounded port model (#6043, #11047), any concrete
+dummy-adversary simulator `S_D` lifts via `compSim S_D A` to any adversary `A` of call budget
+`qA κ`, with absorbed call budget `ucAbsorbBound qZ (qA κ)`. -/
+theorem compSim_indistinguishableWithin_of_dummy {n : ℕ}
+    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
+    {π : Protocol n In Out NetQ₁ NetR₁}
+    {φ : Protocol n In Out NetQ₂ NetR₂}
+    {S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
+      (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)}
+    {qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    (hReal : Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε)
+    (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
+    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
+    Game.IndistinguishableWithin (ucGame π A) (ucGame φ (compSim S_D A))
+      ucWithinCalls (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) := fun κ qZ test hZ =>
+  (le_of_eq (advantage_compSim π φ S_D A test.corrupted test.env κ test.aux)).trans
+    (hReal κ (ucAbsorbBound qZ (qA κ)) (ucAbsorbTest A test)
+      (ucAbsorbAdversary_withinCalls_at (hA κ) hZ))
+
 /-- Concrete black-box dummy-to-general plain-UC compiler: in the statistical, call-bounded
 port model (#6043, #11047), any concrete dummy-adversary simulator `S_D` of call budget `qD κ`
 compiles via `compSim S_D A` to a simulator of call budget `ucCompSimBound (qD κ) (qA κ)` for
@@ -145,10 +166,7 @@ theorem compSim_indistinguishableWithin {n : ℕ}
     (∀ κ C, ((compSim S_D A) κ C).IsBounded (ucCompSimBound (qD κ) (qA κ))) ∧
       Game.IndistinguishableWithin (ucGame π A) (ucGame φ (compSim S_D A))
         ucWithinCalls (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) :=
-  ⟨fun κ C => (hA κ C).comp (hSD κ C), fun κ qZ test hZ =>
-    (le_of_eq (advantage_compSim π φ S_D A test.corrupted test.env κ test.aux)).trans
-      (hReal κ (ucAbsorbBound qZ (qA κ)) (ucAbsorbTest A test)
-        (ucAbsorbAdversary_withinCalls_at (hA κ) hZ))⟩
+  ⟨fun κ C => (hA κ C).comp (hSD κ C), compSim_indistinguishableWithin_of_dummy hReal A hA⟩
 
 /-- Concrete single-session plain-UC composition for dummy-adversary realizations: in the
 statistical, call-bounded port model (#6043, #11047), replacing subroutine `π` by `φ` inside a

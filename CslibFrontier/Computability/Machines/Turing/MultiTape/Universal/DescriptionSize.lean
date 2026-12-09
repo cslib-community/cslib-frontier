@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 
 /-!
 # Size of encoded deterministic machines
@@ -34,10 +35,6 @@ the framed encodings of every key and action.
 public section
 
 namespace Turing.MultiTapeTM.Universal
-
-private lemma length_eSym_map_eBit_le (o : Option Bool) :
-    (eSym (o.map eBit)).length ≤ 2 := by
-  rcases o with _ | (_ | _) <;> decide
 
 private lemma length_eTA_map_eBit_le (a : Option (Option Bool) × SignType) :
     (eTA (a.1.map (Option.map eBit), a.2)).length ≤ 8 := by
