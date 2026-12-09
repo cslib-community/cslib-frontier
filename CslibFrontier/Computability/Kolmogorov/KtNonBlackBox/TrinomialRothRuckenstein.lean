@@ -384,13 +384,7 @@ private theorem computableInPolyTime_maxRowLen :
 
 /-! ### 2. Inner Hadamard filtering and Sudan box linear system -/
 
-@[local fun_prop]
-private theorem polyTime_trinomialMul' {γ : Type} {enc : γ ↪ List Bool} {r a b : γ → ℕ}
-    (hr : ComputableInPolyTime r enc encUnary)
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => trinomialMul (r x) (a x) (b x)) enc encNat :=
-  computableInPolyTime_trinomialMul.comp (g := fun x => (r x, (a x, b x))) (by polytime)
+attribute [local fun_prop] computableInPolyTime_trinomialMul
 
 @[local fun_prop]
 private theorem polyTime_evalPolyGFWord' {γ : Type} {enc : γ ↪ List Bool}
@@ -431,11 +425,7 @@ theorem computableInPolyTime_hadamardDotWord :
     (B := fun _ => 1) (.const 1) (fun _ _ _ => by simp [encBool_apply])
   exact hfold.of_enc_eq fun _ => rfl
 
-@[local fun_prop]
-private theorem polyTime_hadamardDotWord' {γ : Type} {enc : γ ↪ List Bool} {y β : γ → ℕ}
-    (hy : ComputableInPolyTime y enc encNat) (hβ : ComputableInPolyTime β enc encNat) :
-    ComputableInPolyTime (fun x => hadamardDotWord (y x) (β x)) enc encBool :=
-  computableInPolyTime_hadamardDotWord.comp (hy.prod hβ)
+attribute [local fun_prop] computableInPolyTime_hadamardDotWord
 
 /-- Agreement count of `table[α + β * Qsize]` with `hadamardDotWord y β` over `β < Qsize`. -/
 def hadamardAgreeWord (Qsize α : ℕ) (table : List Bool) (y : ℕ) : ℕ :=
@@ -586,71 +576,19 @@ private theorem computableInPolyTime_rsHadamardInnerPointsWord :
       (fun p : (ℕ × ℕ) × List Bool => rsHadamardInnerPointsWord p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits)
       (encList (encProd encUnary encUnary)) := by
-  let encIn := encProd (encProd encUnary encUnary) encBits
-  let encB := encList (encProd encUnary encUnary)
-  let step : ((ℕ × ℕ) × List Bool) → List (ℕ × ℕ) → ℕ → List (ℕ × ℕ) :=
-    fun p acc idx =>
-      let α := idx / p.1.1
-      let y := idx % p.1.1
-      if (p.1.2 + 1) * p.1.1 ≤ 2 * p.1.2 * hadamardAgreeWord p.1.1 α p.2 y then
-        acc ++ [(α, y)]
-      else acc
-  have hagree : ∀ {γ : Type} {enc : γ ↪ List Bool}
-      {Qsize α y : γ → ℕ} {tbl : γ → List Bool},
-      ComputableInPolyTime Qsize enc encUnary →
-      ComputableInPolyTime α enc encUnary →
-      ComputableInPolyTime tbl enc encBits →
-      ComputableInPolyTime y enc encNat →
-      ComputableInPolyTime (fun x => hadamardAgreeWord (Qsize x) (α x) (tbl x) (y x))
-        enc encUnary :=
-    fun hQ hα htbl hy =>
-      computableInPolyTime_hadamardAgreeWord.comp (((hQ.prod hα).prod htbl).prod hy)
-  have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encB)
-    (encL := encList encUnary) (encP := encIn)
-    (par := id) (list := fun p => List.range (p.1.1 * p.1.1))
-    (init := fun _ => []) (step := step)
-    (by polytime) (by polytime) (by polytime) (by polytime [step])
-    (fun p l st =>
-      st.length ≤ l.length ∧
-        ∀ ab ∈ st, ab.1 < max 1 p.1.1 ∧ ab.2 < max 1 p.1.1)
-    (fun _ => ⟨by simp, fun _ h => absurd h List.not_mem_nil⟩)
-    (fun p l st idx hidx_mem hinv => by
-      dsimp only [step]
-      obtain ⟨tl, htl⟩ := hidx_mem
-      have hidx_lt : idx < p.1.1 * p.1.1 := by
-        have hmem : idx ∈ List.range (p.1.1 * p.1.1) := by
-          rw [← htl]
-          simp
-        exact List.mem_range.mp hmem
-      have hQpos : 0 < p.1.1 := by
-        by_contra h0
-        have h0' : p.1.1 = 0 := by omega
-        simp [h0'] at hidx_lt
-      have hαlt : idx / p.1.1 < max 1 p.1.1 := by
-        rw [Nat.div_lt_iff_lt_mul hQpos]
-        exact hidx_lt.trans_le (Nat.mul_le_mul_right _ (le_max_right 1 _))
-      have hylt : idx % p.1.1 < max 1 p.1.1 :=
-        (Nat.mod_lt idx hQpos).trans_le (le_max_right 1 _)
-      split_ifs
-      · refine ⟨by simp; omega, fun ab hab => ?_⟩
-        rcases List.mem_append.mp hab with hst | hnew
-        · exact hinv.2 ab hst
-        · rw [List.mem_singleton] at hnew
-          subst hnew
-          exact ⟨hαlt, hylt⟩
-      · exact ⟨by simp; omega, hinv.2⟩)
-    (size := fun p =>
-      p.1.1 * p.1.1 * (2 * (3 * (p.1.1 + 1) + 2) + 1))
-    (by growth_poly)
-    (fun p l st hlen_l hinv => by
-      have hlen_st : st.length ≤ p.1.1 * p.1.1 :=
-        hinv.1.trans (hlen_l.length_le.trans (by simp))
-      have hsz := length_encList_le (encProd encUnary encUnary) st
-        (b := 3 * (p.1.1 + 1) + 2) fun ab hab => by
-          have hab' := hinv.2 ab hab
-          enc_len
-      exact hsz.trans (Nat.mul_le_mul_right _ hlen_st))).1
-  exact hfold.of_enc_eq fun _ => rfl
+  simp_rw [rsHadamardInnerPointsWord_eq_flatMap]
+  let InnerIn := (((ℕ × ℕ) × List Bool) × ℕ) × ℕ
+  let encInner : InnerIn ↪ List Bool :=
+    encProd (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encUnary
+  have hagree : ComputableInPolyTime
+      (fun q : InnerIn => hadamardAgreeWord q.1.1.1.1 q.1.2 q.1.1.2 q.2) encInner encUnary :=
+    computableInPolyTime_hadamardAgreeWord.comp
+      (g := fun q : InnerIn => (((q.1.1.1.1, q.1.2), q.1.1.2), q.2))
+      (by
+        have hy : ComputableInPolyTime (fun q : InnerIn => q.2) encInner encNat :=
+          unary_to_binary.comp (g := fun q : InnerIn => q.2) (by polytime)
+        polytime)
+  polytime
 
 /-- Rows of the Sudan box interpolation matrix on word-encoded `(α, y)` candidate points. -/
 def sudanBoxRowsWord (r_tr Qsize M : ℕ) (table : List Bool) : List (List ℕ) :=
@@ -680,43 +618,27 @@ private theorem computableInPolyTime_sudanBoxBivWord :
       (encList (encList encNat)) := by
   let PIn := ((ℕ × ℕ) × ℕ) × List Bool
   let encIn : PIn ↪ List Bool := encProd (encProd (encProd encUnary encUnary) encUnary) encBits
-  have hpts : ComputableInPolyTime
-      (fun p : PIn => rsHadamardInnerPointsWord p.1.1.2 p.1.2 p.2)
-      encIn (encList (encProd encUnary encUnary)) :=
-    computableInPolyTime_rsHadamardInnerPointsWord.comp
-      (g := fun p : PIn => ((p.1.1.2, p.1.2), p.2)) (by polytime)
   let InnerIn := (PIn × (ℕ × ℕ)) × ℕ
   let encInner : InnerIn ↪ List Bool := encProd (encProd encIn (encProd encUnary encUnary)) encUnary
-  have hpow1 : ComputableInPolyTime
-      (fun q : InnerIn => gfPowWord q.1.1.1.1.1 q.1.2.1 (q.2 % (q.1.1.1.1.2 / (2 * q.1.1.1.2))))
-      encInner encNat :=
-    computableInPolyTime_gfPowWord.comp
-      (g := fun q : InnerIn => ((q.1.1.1.1.1, q.1.2.1), q.2 % (q.1.1.1.1.2 / (2 * q.1.1.1.2))))
-      (by
-        have hbin : ComputableInPolyTime (fun q : InnerIn => q.1.2.1) encInner encNat :=
-          unary_to_binary.comp (g := fun q : InnerIn => q.1.2.1) (by polytime)
-        polytime)
-  have hpow2 : ComputableInPolyTime
-      (fun q : InnerIn => gfPowWord q.1.1.1.1.1 q.1.2.2 (q.2 / (q.1.1.1.1.2 / (2 * q.1.1.1.2))))
-      encInner encNat :=
-    computableInPolyTime_gfPowWord.comp
-      (g := fun q : InnerIn => ((q.1.1.1.1.1, q.1.2.2), q.2 / (q.1.1.1.1.2 / (2 * q.1.1.1.2))))
-      (by
-        have hbin : ComputableInPolyTime (fun q : InnerIn => q.1.2.2) encInner encNat :=
-          unary_to_binary.comp (g := fun q : InnerIn => q.1.2.2) (by polytime)
-        polytime)
-  have hrows : ComputableInPolyTime
-      (fun p : PIn => sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2)
+  have hpts := computableInPolyTime_rsHadamardInnerPointsWord.comp (encIn := encIn)
+    (g := fun p : PIn => ((p.1.1.2, p.1.2), p.2)) (by polytime)
+  have hbin1 := unary_to_binary.comp (encIn := encInner) (g := fun q : InnerIn => q.1.2.1)
+    (by polytime)
+  have hbin2 := unary_to_binary.comp (encIn := encInner) (g := fun q : InnerIn => q.1.2.2)
+    (by polytime)
+  have hpow1 := computableInPolyTime_gfPowWord.comp (encIn := encInner)
+    (g := fun q : InnerIn => ((q.1.1.1.1.1, q.1.2.1), q.2 % (q.1.1.1.1.2 / (2 * q.1.1.1.2))))
+    (by polytime)
+  have hpow2 := computableInPolyTime_gfPowWord.comp (encIn := encInner)
+    (g := fun q : InnerIn => ((q.1.1.1.1.1, q.1.2.2), q.2 / (q.1.1.1.1.2 / (2 * q.1.1.1.2))))
+    (by polytime)
+  have hrows : ComputableInPolyTime (fun p : PIn => sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2)
       encIn (encList (encList encNat)) := by
     polytime [sudanBoxRowsWord]
-  have hvec : ComputableInPolyTime
-      (fun p : PIn =>
-        kernelVecWord p.1.1.1 (p.1.1.2 / (2 * p.1.2) * (4 * p.1.2 ^ 3))
-          (sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2))
-      encIn (encList encNat) :=
-    computableInPolyTime_kernelVecWord.comp
-      (g := fun p : PIn => ((p.1.1.1, p.1.1.2 / (2 * p.1.2) * (4 * p.1.2 ^ 3)),
-        sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2)) (by polytime)
+  have hvec := computableInPolyTime_kernelVecWord.comp (encIn := encIn)
+    (g := fun p : PIn => ((p.1.1.1, p.1.1.2 / (2 * p.1.2) * (4 * p.1.2 ^ 3)),
+      sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2)) (by polytime)
+  dsimp only [Function.comp_def] at hvec
   polytime [sudanBoxBivWord, bivOfBoxVecWord]
 
 /-! ### 3. Word bivariate polynomials and Roth–Ruckenstein solver -/
@@ -949,106 +871,23 @@ def xValWord (r_tr : ℕ) (Q : List (List ℕ)) : ℕ :=
   ((List.range W).filter fun i =>
     decide (Q.any fun row => (row.getD i 0 &&& m) != 0)).headD 0
 
-private theorem xValWord_eq_foldl (r_tr : ℕ) (Q : List (List ℕ)) :
-    xValWord r_tr Q =
-      let m := 2 ^ (2 * r_tr) - 1
-      let W := maxRowLen Q
-      let res := (List.range W).foldl
-        (fun acc i => if acc == W && Q.any fun row => (row.getD i 0 &&& m) != 0 then i else acc) W
-      if res == W then 0 else res := by
-  dsimp only [xValWord]
-  set m := 2 ^ (2 * r_tr) - 1
-  set W := maxRowLen Q
-  set p : ℕ → Bool := fun i => decide (Q.any fun row => (row.getD i 0 &&& m) != 0)
-  have hstay : ∀ (ls : List ℕ) (a0 : ℕ), a0 < W →
-      ls.foldl (fun acc i => if acc == W && p i then i else acc) a0 = a0 := by
-    intro ls a0 ha0
-    induction ls with
-    | nil => rfl
-    | cons x xs ih =>
-      have hne : (a0 == W) = false := beq_false_of_ne ha0.ne
-      simp only [List.foldl_cons, hne, Bool.false_and, Bool.false_eq_true, ite_false]
-      exact ih
-  have hgen : ∀ (l : List ℕ),
-      (∀ i ∈ l, i < W) →
-      let r := l.foldl (fun acc i => if acc == W && p i then i else acc) W
-      (r = W → l.filter p = []) ∧
-        (r ≠ W → (l.filter p).headD 0 = r) := by
-    intro l
-    induction l with
-    | nil =>
-      intro _
-      simp
-    | cons a l ih =>
-      intro hl
-      have haW : a < W := hl a List.mem_cons_self
-      have hl' : ∀ i ∈ l, i < W := fun i hi => hl i (List.mem_cons_of_mem _ hi)
-      simp only [List.foldl_cons, beq_self_eq_true, Bool.true_and, List.filter_cons]
-      cases hpa : p a
-      · simp only [Bool.false_eq_true, ite_false]
-        exact ih hl'
-      · simp only [ite_true, hstay l a haW]
-        exact ⟨fun h => absurd h haW.ne, fun _ => List.headD_cons⟩
-  have hspec := hgen (List.range W) (fun i hi => List.mem_range.mp hi)
-  dsimp only at hspec
-  set res := (List.range W).foldl (fun acc i => if acc == W && p i then i else acc) W
-  change ((List.range W).filter p).headD 0 = if (res == W) = true then 0 else res
-  by_cases hres : res = W
-  · have hbeq : (res == W) = true := beq_iff_eq.mpr hres
-    rw [ite_eq_left hbeq, hspec.1 hres]
-    rfl
-  · have hbeq : (res == W) ≠ true := fun hc => hres (beq_iff_eq.mp hc)
-    rw [ite_eq_right hbeq, hspec.2 hres]
-
 private theorem computableInPolyTime_xValWord :
     ComputableInPolyTime (fun p : ℕ × List (List ℕ) => xValWord p.1 p.2)
       (encProd encUnary (encList (encList encNat))) encUnary := by
   let encIn := encProd encUnary (encList (encList encNat))
-  let encP := encProd encIn encUnary
-  let step : ((ℕ × List (List ℕ)) × ℕ) → ℕ → ℕ → ℕ :=
-    fun pw acc i =>
-      if acc == pw.2 && pw.1.2.any fun row => (row.getD i 0 &&& (2 ^ (2 * pw.1.1) - 1)) != 0 then
-        i
-      else acc
-  have hW : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => maxRowLen p.2) encIn encUnary := by
+  have hpred : (fun q : (ℕ × List (List ℕ)) × ℕ =>
+      decide (q.1.2.any fun row => (row.getD q.2 0 &&& (2 ^ (2 * q.1.1) - 1)) != 0)) =
+      fun q => q.1.2.any fun row => (row.getD q.2 0 &&& (2 ^ (2 * q.1.1) - 1)) != 0 := by
+    funext q
+    exact Bool.decide_eq_true
+  have hfilt : ComputableInPolyTime
+      (fun p : ℕ × List (List ℕ) => (List.range (maxRowLen p.2)).filter fun i =>
+        decide (p.2.any fun row => (row.getD i 0 &&& (2 ^ (2 * p.1) - 1)) != 0))
+      encIn (encList encUnary) := by
+    refine filterWithInput (by polytime) ?_
+    rw [hpred]
     polytime
-  have hstep : ComputableInPolyTime
-      (fun q : (((ℕ × List (List ℕ)) × ℕ) × ℕ) × ℕ => step q.1.1 q.1.2 q.2)
-      (encProd (encProd encP encUnary) encUnary) encUnary := by
-    have hcond : ComputableInPolyTime
-        (fun q : (((ℕ × List (List ℕ)) × ℕ) × ℕ) × ℕ =>
-          q.1.2 == q.1.1.2 && q.1.1.1.2.any fun row =>
-            (row.getD q.2 0 &&& (2 ^ (2 * q.1.1.1.1) - 1)) != 0)
-        (encProd (encProd encP encUnary) encUnary) encBool := by
-      polytime
-    exact ComputableInPolyTime.ite hcond (by polytime) (by polytime)
-  have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encUnary)
-    (encL := encList encUnary) (encP := encP)
-    (par := fun p => (p, maxRowLen p.2)) (list := fun p => List.range (maxRowLen p.2))
-    (init := fun p => maxRowLen p.2) (step := step)
-    (by polytime) (by polytime) hW hstep
-    (fun p _ st => st ≤ maxRowLen p.2)
-    (fun _ => le_rfl)
-    (fun p l st i hi_mem hst => by
-      dsimp only [step]
-      obtain ⟨tl, htl⟩ := hi_mem
-      have hilt : i < maxRowLen p.2 := by
-        have hmem : i ∈ List.range (maxRowLen p.2) := by
-          rw [← htl]
-          simp
-        exact List.mem_range.mp hmem
-      split_ifs
-      · exact hilt.le
-      · exact hst)
-    (size := fun p => maxRowLen p.2)
-    (by growth_poly)
-    (fun p _ st _ hst => by simpa [encUnary_apply, List.length_replicate] using hst)).1
-  have hres : ComputableInPolyTime
-      (fun p : ℕ × List (List ℕ) =>
-        let res := (List.range (maxRowLen p.2)).foldl (step (p, maxRowLen p.2)) (maxRowLen p.2)
-        if res == maxRowLen p.2 then 0 else res) encIn encUnary := by
-    polytime
-  exact hres.of_enc_eq fun p => congrArg encUnary (xValWord_eq_foldl p.1 p.2)
+  polytime [xValWord]
 
 /-- Divide `Q(X, Y)` by `X^(xValWord r_tr Q)` (`[]` if `Q = 0`). -/
 def stripXWord (r_tr : ℕ) (Q : List (List ℕ)) : List (List ℕ) :=
@@ -1772,114 +1611,23 @@ private theorem computableInPolyTime_rrStepWord :
       (encProd (encProd encUnary encUnary)
         (encList (encProd (encList encNat) (encList (encList encNat)))))
       (encList (encProd (encList encNat) (encList (encList encNat)))) := by
+  simp_rw [rrStepWord_eq_flatMap]
   let encPairItem := encProd (encList encNat) (encList (encList encNat))
-  let encL := encList encPairItem
-  let encIn := encProd (encProd encUnary encUnary) encL
-  let step : ((ℕ × ℕ) × List (List ℕ × List (List ℕ))) →
-      List (List ℕ × List (List ℕ)) → ℕ → List (List ℕ × List (List ℕ)) :=
-    fun p acc idx =>
-      let item := p.2.getD (idx / p.1.2) ([], [])
-      let mβ := (idx % p.1.2) &&& (2 ^ (2 * p.1.1) - 1)
-      if evalPolyGFWord p.1.1 (evalZeroPolyWord item.2) mβ == 0 then
-        acc ++ [(item.1 ++ [mβ], stripXWord p.1.1 (shiftYWord p.1.1 item.2 mβ))]
-      else acc
-  let StepIn := (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) × List (List ℕ × List (List ℕ))) × ℕ
-  let encStep : StepIn ↪ List Bool := encProd (encProd encIn encL) encUnary
-  have hstep : ComputableInPolyTime (fun q : StepIn => step q.1.1 q.1.2 q.2) encStep encL := by
-    have hβ : ComputableInPolyTime (fun q : StepIn => q.2 % q.1.1.1.2) encStep encNat :=
-      unary_to_binary.comp (g := fun q : StepIn => q.2 % q.1.1.1.2) (by polytime)
-    have hmβ : ComputableInPolyTime
-        (fun q : StepIn => (q.2 % q.1.1.1.2) &&& (2 ^ (2 * q.1.1.1.1) - 1)) encStep encNat := by
-      polytime
-    have hcond : ComputableInPolyTime
-        (fun q : StepIn =>
-          evalPolyGFWord q.1.1.1.1 (evalZeroPolyWord (q.1.1.2.getD (q.2 / q.1.1.1.2) ([], [])).2)
-            ((q.2 % q.1.1.1.2) &&& (2 ^ (2 * q.1.1.1.1) - 1)) == 0)
-        encStep encBool := by
-      polytime [evalZeroPolyWord]
-    have hsh : ComputableInPolyTime
-        (fun q : StepIn =>
-          shiftYWord q.1.1.1.1 (q.1.1.2.getD (q.2 / q.1.1.1.2) ([], [])).2
-            ((q.2 % q.1.1.1.2) &&& (2 ^ (2 * q.1.1.1.1) - 1)))
-        encStep (encList (encList encNat)) :=
-      computableInPolyTime_shiftYWord.comp
-        (g := fun q : StepIn => ((q.1.1.1.1, (q.1.1.2.getD (q.2 / q.1.1.1.2) ([], [])).2),
-          (q.2 % q.1.1.1.2) &&& (2 ^ (2 * q.1.1.1.1) - 1))) (by polytime)
-    exact ComputableInPolyTime.ite hcond (by polytime) (by polytime)
-  have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encL)
-    (encL := encList encUnary) (encP := encIn)
-    (par := id) (list := fun p => List.range (p.2.length * p.1.2))
-    (init := fun _ => []) (step := step)
-    (by polytime) (by polytime) (by polytime) hstep
-    (fun p l st =>
-      st.length ≤ l.length ∧
-        ∀ item ∈ st, ∃ orig ∈ p.2,
-          (encList encNat item.1).length ≤ (encList encNat orig.1).length + (4 * p.1.1 + 1) ∧
-          BivBounded p.1.1 item.2 ∧
-          item.2.length ≤ orig.2.length ∧
-          maxRowLen item.2 ≤ maxRowLen orig.2 + orig.2.length)
-    (fun _ => ⟨by simp, fun _ h => absurd h List.not_mem_nil⟩)
-    (fun p l st idx hidx_mem hinv => by
-      dsimp only [step, id_eq]
-      obtain ⟨tl, htl⟩ := hidx_mem
-      have hidx_lt : idx < p.2.length * p.1.2 := List.mem_range.mp (htl ▸ by simp)
-      have hQpos : 0 < p.1.2 := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hidx_lt
-      have hilt : idx / p.1.2 < p.2.length := (Nat.div_lt_iff_lt_mul hQpos).mpr hidx_lt
-      split_ifs
-      · refine ⟨by simpa using Nat.add_le_add_right hinv.1 1, fun item hitem => ?_⟩
-        rcases List.mem_append.mp hitem with hst | hnew
-        · exact hinv.2 item hst
-        · rw [List.mem_singleton] at hnew
-          subst hnew
-          have hget := List.getD_eq_getElem p.2 ([], []) hilt
-          refine ⟨p.2[idx / p.1.2], List.getElem_mem hilt, ?_,
-            bivBounded_stripXWord (bivBounded_shiftYWord _ _ _), ?_, ?_⟩
-          · rw [hget]
-            set mβ := (idx % p.1.2) &&& (2 ^ (2 * p.1.1) - 1)
-            have hmβ_lt : mβ < 2 ^ (2 * p.1.1) := by
-              rw [show mβ = (idx % p.1.2) % 2 ^ (2 * p.1.1) from Nat.and_two_pow_sub_one_eq_mod _ _]
-              exact Nat.mod_lt _ (Nat.two_pow_pos _)
-            have hmβ_sz : (encNat mβ).length ≤ 2 * p.1.1 := by
-              simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le.2 hmβ_lt
-            enc_len [encList_append]
-          · rw [hget]
-            exact (length_stripXWord_le _ _).trans (shiftYWord_bounds _ _ _).1.le
-          · rw [hget]
-            exact (maxRowLen_stripXWord_le _ _).trans (shiftYWord_bounds _ _ _).2
-      · exact ⟨by simpa using hinv.1.trans (Nat.le_succ _), hinv.2⟩)
-    (size := fun p =>
-      (encL p.2).length * p.1.2 * (2 * (2 * ((encL p.2).length + (4 * p.1.1 + 1)) +
-        ((encL p.2).length * (2 * (((encL p.2).length + (encL p.2).length) *
-          (4 * p.1.1 + 1)) + 1)) + 2) + 1))
-    (by growth_poly)
-    (fun p l st hpref hinv => by
-      have hlen_l : l.length ≤ p.2.length * p.1.2 := by simpa using hpref.length_le
-      have hNp : p.2.length ≤ (encL p.2).length := SizedListEncoding.length_le encPairItem p.2
-      have hsz := length_encList_le encPairItem st
-        (b := 2 * ((encL p.2).length + (4 * p.1.1 + 1)) +
-          ((encL p.2).length * (2 * (((encL p.2).length + (encL p.2).length) *
-            (4 * p.1.1 + 1)) + 1)) + 2)
-        fun item hitem => by
-          obtain ⟨orig, horig, h1, h2, h3, h4⟩ := hinv.2 item hitem
-          have horig_sz : (encPairItem orig).length ≤ (encL p.2).length :=
-            SizedListEncoding.length_elem_le p.2 orig horig
-          have h1_le : (encList encNat orig.1).length ≤ (encL p.2).length :=
-            (show (encList encNat orig.1).length ≤ (encPairItem orig).length by
-              enc_len [encPairItem]).trans horig_sz
-          have h2_sz : (encList (encList encNat) orig.2).length ≤ (encL p.2).length :=
-            (show (encList (encList encNat) orig.2).length ≤ (encPairItem orig).length by
-              enc_len [encPairItem]).trans horig_sz
-          have hitem2 : (encList (encList encNat) item.2).length ≤
-              (encL p.2).length * (2 * (((encL p.2).length + (encL p.2).length) *
-                (4 * p.1.1 + 1)) + 1) :=
-            length_encList_biv_le h2 (h3.trans ((q_len_le_encList_len orig.2).trans h2_sz))
-              (h4.trans (Nat.add_le_add
-                ((maxRowLen_le fun row hr => row_len_le_encList_len orig.2 hr).trans h2_sz)
-                ((q_len_le_encList_len orig.2).trans h2_sz)))
-          enc_len [encPairItem]
-      exact hsz.trans (Nat.mul_le_mul_right _
-        (hinv.1.trans (hlen_l.trans (Nat.mul_le_mul_right _ hNp)))))).1
-  exact hfold.of_enc_eq fun _ => rfl
+  let encIn := encProd (encProd encUnary encUnary) (encList encPairItem)
+  let InnerIn := (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) × (List ℕ × List (List ℕ))) × ℕ
+  let encInner : InnerIn ↪ List Bool := encProd (encProd encIn encPairItem) encUnary
+  have hmβ : ComputableInPolyTime
+      (fun q : InnerIn => q.2 &&& (2 ^ (2 * q.1.1.1.1) - 1)) encInner encNat := by
+    have hβ : ComputableInPolyTime (fun q : InnerIn => q.2) encInner encNat :=
+      unary_to_binary.comp (g := fun q : InnerIn => q.2) (by polytime)
+    exact binary_and' hβ (by polytime)
+  have hsh : ComputableInPolyTime
+      (fun q : InnerIn => shiftYWord q.1.1.1.1 q.1.2.2 (q.2 &&& (2 ^ (2 * q.1.1.1.1) - 1)))
+      encInner (encList (encList encNat)) :=
+    computableInPolyTime_shiftYWord.comp
+      (g := fun q : InnerIn => ((q.1.1.1.1, q.1.2.2), q.2 &&& (2 ^ (2 * q.1.1.1.1) - 1)))
+      (by polytime)
+  polytime [evalZeroPolyWord]
 
 private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ List Bool}
     {r_tr Qsize k_rs : γ → ℕ} {Q : γ → List (List ℕ)}

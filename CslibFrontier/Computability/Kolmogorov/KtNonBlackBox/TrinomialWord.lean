@@ -151,13 +151,7 @@ theorem equivFin_sub_trinomial (t : ℕ) (x y : TrinomialField t) :
 
 /-! ### 2. Binary arithmetic (`gfAddWord`, `gfPowWord`, `gfInvWord`) -/
 
-@[local fun_prop]
-private theorem polyTime_trinomialMul' {γ : Type} {enc : γ ↪ List Bool} {r a b : γ → ℕ}
-    (hr : ComputableInPolyTime r enc encUnary)
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => trinomialMul (r x) (a x) (b x)) enc encNat :=
-  computableInPolyTime_trinomialMul.comp (g := fun x => (r x, (a x, b x))) (by polytime)
+attribute [local fun_prop] computableInPolyTime_trinomialMul
 
 /-- Addition of `TrinomialField` words (`encNat`). -/
 def gfAddWord (a b : ℕ) : ℕ := a ^^^ b
