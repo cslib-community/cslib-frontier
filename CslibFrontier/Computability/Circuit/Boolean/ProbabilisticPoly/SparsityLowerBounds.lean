@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Exp
@@ -411,11 +412,9 @@ private theorem choose_mul_pow_le_three_pow (D r : ℕ) :
     exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose D r).symm.le.trans
       (Nat.descFactorial_le_pow D r)
   have hexp : (r : ℝ) ^ r / (Nat.factorial r : ℝ) ≤ (3 : ℝ) ^ r := by
-    calc (r : ℝ) ^ r / (Nat.factorial r : ℝ)
-        ≤ Real.exp (r : ℝ) := Real.pow_div_factorial_le_exp (r : ℝ) (Nat.cast_nonneg r) r
-      _ = (Real.exp 1) ^ r := by rw [← Real.exp_natCast_mul, mul_one]
-      _ ≤ (3 : ℝ) ^ r := pow_le_pow_left₀ (Real.exp_pos 1).le
-          (Real.exp_one_lt_d9.le.trans (by norm_num)) r
+    have hr_nn : (0 : ℝ) ≤ r := Nat.cast_nonneg r
+    exact (Real.pow_div_factorial_le_exp (r : ℝ) hr_nn r).trans
+      (by real_log [show Real.exp 1 ≤ 3 by linarith [Real.exp_one_lt_d9]])
   calc (Nat.choose D r : ℝ) * (r : ℝ) ^ r
       = ((Nat.factorial r : ℝ) * (Nat.choose D r : ℝ)) * ((r : ℝ) ^ r / (Nat.factorial r : ℝ)) := by
         field_simp [hfac_pos.ne']
@@ -546,32 +545,17 @@ private theorem floor_half_ge_third {e n c : ℝ} (hge : 9 ≤ e * n / (2 * c)) 
 /-- Shared error-term bound `((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4` when `r ≤ e * n / (2 * c)`,
 `8 * F ≤ 2 ^ r`, `1 ≤ F`, and `ε ≤ F / 2 ^ (e * n / c)`. -/
 private theorem term1_exp_le_quarter {r : ℕ} {e n c F ε : ℝ}
-    (he : 0 < e) (hn : 0 < n) (hc : 0 < c) (hF1 : 1 ≤ F) (hε0 : 0 ≤ ε)
+    (_he : 0 < e) (_hn : 0 < n) (_hc : 0 < c) (hF1 : 1 ≤ F) (hε0 : 0 ≤ ε)
     (hr_upper : (r : ℝ) ≤ e * n / (2 * c))
     (h2r_ge : 8 * F ≤ (2 : ℝ) ^ r)
     (hε_le : ε ≤ F / (2 : ℝ) ^ (e * n / c)) :
     ((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4 := by
-  have h2r_pos : (0 : ℝ) < (2 : ℝ) ^ r := by positivity
-  have h2r_le : (2 : ℝ) ^ r ≤ (2 : ℝ) ^ (e * n / (2 * c)) := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hr_upper
-  have h1_le : (1 : ℝ) ≤ (2 : ℝ) ^ (e * n / (2 * c)) :=
-    Real.one_le_rpow (by norm_num) (by positivity)
-  have hpow_dbl : (2 : ℝ) ^ (e * n / c) =
-      (2 : ℝ) ^ (e * n / (2 * c)) * (2 : ℝ) ^ (e * n / (2 * c)) := by
-    rw [← Real.rpow_add (by norm_num)]; congr 1; ring
-  calc ((2 : ℝ) ^ r + 1) * ε
-      ≤ (2 * (2 : ℝ) ^ (e * n / (2 * c))) * (F / (2 : ℝ) ^ (e * n / c)) :=
-        mul_le_mul (by linarith) hε_le hε0 (by positivity)
-    _ = 2 * F / (2 : ℝ) ^ (e * n / (2 * c)) := by
-        rw [hpow_dbl]
-        have hne : (2 : ℝ) ^ (e * n / (2 * c)) ≠ 0 := by positivity
-        field_simp [hne]
-    _ ≤ 2 * F / (2 : ℝ) ^ r := div_le_div_of_nonneg_left (by positivity) h2r_pos h2r_le
-    _ ≤ 2 * F / (8 * F) := div_le_div_of_nonneg_left (by positivity) (by positivity) h2r_ge
-    _ = 1 / 4 := by
-        have hFne : F ≠ 0 := by linarith
-        field_simp [hFne]; ring
+  rcases hε0.eq_or_lt with rfl | hε_pos
+  · norm_num
+  have h1 : (2 : ℝ) ^ r + 1 ≤ 2 * (2 : ℝ) ^ r := by
+    linarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := r)]
+  have hr2 : e * n / (2 * c) = e * n / c / 2 := by ring
+  exact (mul_le_mul_of_nonneg_right h1 hε_pos.le).trans (by real_log [h2r_ge, hε_le])
 
 /-- Shared sparsity bound `S ≤ F * ((2 : ℝ) ^ (3 * d / e)) ^ r` from `S ≤ F * 2 ^ (d * n / c)`
 and `e * n / (3 * c) ≤ r`. -/
