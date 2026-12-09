@@ -1191,7 +1191,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldArithmetic
 public import CslibFrontier.Crypto.Computational.Falcon.Verification
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReduction
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
@@ -5957,7 +5956,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Negative
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CutRank
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.SampledReductionLaw
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.BlossomData
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
@@ -11839,7 +11837,6 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NL
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.ENPLinearSize
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.MarcusTardos
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReductionLaw
 public import CslibFrontier.Computability.PointerMachine.Data
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Genus
 public import CslibFrontier.Computability.Circuit.DepthReduction
@@ -13223,7 +13220,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalPending
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Register
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB
 public import CslibFrontier.Logics.Propositional.CliqueColoring
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildChallenge
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Directory
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryFusion
