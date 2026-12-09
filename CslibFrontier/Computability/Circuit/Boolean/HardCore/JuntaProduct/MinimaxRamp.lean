@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -187,10 +188,8 @@ theorem vonNeumann_minimax_polytope {Ω J : Type*} [Fintype Ω] [Fintype J]
     have h1 : ∀ h, L (Pi.single h 1) * T q h =
         L (Pi.single h 1) * (∑ x, q x * v h x) - c * L (Pi.single h 1) := fun h => by
       rw [hT_apply]
-      have hx : ∑ x, q x * (v h x - c) = (∑ x, q x * v h x) - c := by
-        simp only [mul_sub, sum_sub_distrib, ← sum_mul, hq2, one_mul]
-      rw [hx]
-      ring
+      conv_rhs => rw [show c = c * ∑ x, q x by rw [hq2, mul_one]]
+      sum_ring
     simp_rw [h1, sum_sub_distrib, ← mul_sum, div_mul_eq_mul_div, ← sum_div, sub_div,
       mul_div_cancel_right₀ _ hL_pos.ne']
     ring
@@ -682,16 +681,9 @@ theorem exists_threshold_err_lt_of_rampPhi_lt {Ω : Type*} [Fintype Ω] {μ : Ω
   have havg :
       ∑ j : Fin m, w j * (∑ x with decide (Q x < θ j) ≠ f x, μ x) =
         ∑ x, μ x * rampPhi t₁ (signVal (f x) * Q x) := by
-    calc ∑ j : Fin m, w j * (∑ x with decide (Q x < θ j) ≠ f x, μ x)
-        = ∑ j : Fin m, ∑ x, μ x * (w j * if decide (Q x < θ j) ≠ f x then 1 else 0) := by
-          refine sum_congr rfl fun j _ => ?_
-          rw [sum_filter, mul_sum]
-          exact sum_congr rfl fun x _ => by split_ifs <;> ring
-      _ = ∑ x, μ x * ∑ j : Fin m, w j * if decide (Q x < θ j) ≠ f x then 1 else 0 := by
-          rw [sum_comm]
-          exact sum_congr rfl fun x _ => (mul_sum _ _ _).symm
-      _ = ∑ x, μ x * rampPhi t₁ (signVal (f x) * Q x) :=
-          sum_congr rfl fun x _ => by rw [hramp_eq x]
+    have hite (j : Fin m) (x : Ω) : (if decide (Q x < θ j) ≠ f x then μ x else 0) =
+        μ x * if decide (Q x < θ j) ≠ f x then 1 else 0 := by split_ifs <;> ring
+    sum_ring [hramp_eq, sum_filter, hite]
   have hex : ∃ j : Fin m, ∑ x with decide (Q x < θ j) ≠ f x, μ x < δ := by
     by_contra! hall
     have hge : δ ≤ ∑ j : Fin m, w j * ∑ x with decide (Q x < θ j) ≠ f x, μ x := by

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Sorting.NonDominated.Basic
 public import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.Ring
 
 /-!
@@ -185,10 +185,7 @@ private theorem card_filter_ordRankMatrix_gt {N M : ℕ} (P : Fin M → Equiv.Pe
       refine ⟨⟨r, hra.trans_lt a.isLt⟩, ?_, rfl⟩
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_lt, Fin.le_def]
       exact hra
-  have hsum := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-    (fun x : Fin N => a < x)
-  rw [Finset.card_univ, Fintype.card_fin, h2] at hsum
-  rw [h1]
+  rw [h1, Finset.card_filter_eq_sub, Finset.card_univ, Fintype.card_fin, h2]
   omega
 
 /-- Selecting `argmaxOrdRank hM P i` minimizes the cardinality of the candidate successor set

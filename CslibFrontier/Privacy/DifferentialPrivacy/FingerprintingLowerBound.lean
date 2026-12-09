@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 import CslibFrontier.Probability.Azuma
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -185,9 +186,8 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
           (by by_cases ha : a ∈ Sᶜ <;> simp [ha])]
       exact tsum_congr fun a => by by_cases ha : a ∈ Sᶜ <;> simp [ha]
     have hcompl_le : (μ.toOuterMeasure Sᶜ).toReal ≤ β := by
-      have hS : 1 - β ≤ (μ.toOuterMeasure S).toReal := by
-        ennreal_to_real using hp
-      linarith [Probability.PMF.toOuterMeasure_toReal_add_compl μ S]
+      rw [Probability.PMF.toOuterMeasure_toReal_compl]
+      linarith [show 1 - β ≤ (μ.toOuterMeasure S).toReal by ennreal_to_real using hp]
     have hle := Probability.PMF.tsum_toReal_mul_le_affine_of_support μ (a := α) (b := 1)
       hsum_f hsum_ind fun a _ => by simpa only [one_mul] using hpt a
     linarith [hle, hind_eq, hcompl_le]
@@ -261,7 +261,7 @@ private theorem fingerprinting_per_user_dp_upper {n : ℕ} {κ R : Type*} [Finty
       _ = Real.exp ε * P - Real.exp (-ε) * N +
             (1 + Real.exp (-ε)) * δ.toReal * (Fintype.card κ : ℝ) := by
           simp only [mul_add, mul_sub, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-            ← Finset.sum_mul, Probability.PMF.sum_toReal (fingerprintingCodePMF n κ), one_mul]
+            Probability.PMF.sum_toReal_mul_const]
           have hP : ∑ V, (fingerprintingCodePMF n κ V).toReal * (Real.exp ε *
               (∑' r, (M (fingerprintingReplaced V i) r).toReal *
                 max (fingerprintingScore V i (proj r)) 0)) = Real.exp ε * P := by
@@ -359,8 +359,8 @@ private theorem one_half_le_of_oneWayMarginals_dp {ι κ : Type*} [Fintype ι] [
   have hS0 : 1 - β ≤ ((M x₀).toOuterMeasure S₀).toReal := by
     ennreal_to_real using hp x₀ j₀
   have hS1_x0 : ((M x₀).toOuterMeasure S₁).toReal ≤ 1 / 12 := by
-    have hle := Probability.PMF.toOuterMeasure_toReal_mono (M x₀) hsub
-    linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x₀) S₀]
+    linarith [Probability.PMF.toOuterMeasure_toReal_mono (M x₀) hsub,
+      Probability.PMF.toOuterMeasure_toReal_compl (M x₀) S₀]
   have hS1_x1 : 1 - β ≤ ((M x₁).toOuterMeasure S₁).toReal := by
     ennreal_to_real using hp x₁ j₀
   have hdp := hM (hammingAdjacent_update x₀ i₀ (fun _ => true)).symm S₁
@@ -622,11 +622,9 @@ theorem exists_error_gt_of_oneWayMarginals [Nonempty ι]
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)} := by
     intro x j
     set S : Set (κ → ℝ) := {a | ∃ j', α * (Fintype.card ι : ℝ) < |a j' - oneWayMarginals x j'|}
-    have hS : ((M x).toOuterMeasure S).toReal ≤ 1 / 12 := by
-      ennreal_to_real using hcon x
     have hcompl : ENNReal.ofReal (1 - 1 / 12) ≤ (M x).toOuterMeasure Sᶜ := by
-      ennreal_to_real
-      linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x) S]
+      rw [ENNReal.ofReal_sub _ (by norm_num), ENNReal.ofReal_one]
+      exact Probability.PMF.one_sub_le_toOuterMeasure_compl (M x) S (hcon x)
     refine hcompl.trans ((M x).toOuterMeasure.mono fun a ha => ?_)
     simp only [S, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_lt] at ha
     exact ha j

@@ -31,13 +31,15 @@ env:
 
 jobs:
   select-checks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
+      actions: read
     outputs:
       lean: ${{ steps.select.outputs.lean }}
       origin: ${{ steps.select.outputs.origin }}
       tooling: ${{ steps.select.outputs.tooling }}
+      cold_cache: ${{ steps.cold-cache.outputs.needed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,12 +49,25 @@ jobs:
         env:
           FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}
         run: python3 -B scripts/ci/select_checks.py
+      - id: cold-cache
+        if: >-
+          steps.select.outputs.lean == 'true' &&
+          (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+           github.event_name == 'merge_group') &&
+          vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAKE_KEY_PREFIX: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/cold_cache_gate.py --should-wait >> "$GITHUB_OUTPUT"
 
   cache-origin-checks:
     needs: select-checks
     if: needs.select-checks.outputs.origin == 'true'
     name: HTTP cache origin
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -86,7 +101,7 @@ jobs:
         run: python3 -B -m unittest discover -s scripts -p 'test_cache_origin_nginx.py'
 
   source-checks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -231,6 +246,7 @@ jobs:
     needs: select-checks
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
+      needs.select-checks.outputs.cold_cache != 'false' &&
       (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
        github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
@@ -257,18 +273,22 @@ jobs:
   lean-checks:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
-    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, and merge groups run
-    # on MERGE_GROUP_RUNNER when set; larger runners are billed even in public repositories. Pull
-    # requests, manual runs, and events whose variable is unset always use the standard runner.
-    # Delete either variable to return to `ubuntu-24.04` without a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
+    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, merge groups on
+    # MERGE_GROUP_RUNNER when set, and pull requests from branches of this repository on
+    # PR_BUILD_RUNNER when set; larger runners are billed even in public repositories. Pull
+    # requests from forks (GitHub passes them no repository variables), manual runs, and events
+    # whose variable is unset always use the standard runner. Delete a variable to return to
+    # `ubuntu-24.04` without a commit (scripts/cache/README.md).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
       # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
       bump-publication: ${{ steps.upload-bump-publication.outputs.artifact-id }}
-      # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
-      # job saved a snapshot.
+      # For `prune-lake-caches`: the entries to keep. `packages-ready` is true when this run
+      # restored or saved `.lake/packages`. The snapshot key is empty unless
+      # `ENABLE_ACTIONS_BUILD_SNAPSHOT` is enabled and the save succeeded.
       packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
+      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || steps.save-packages.outcome == 'success') && 'true' || '' }}
       snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
@@ -285,14 +305,26 @@ jobs:
         id: disk-sample
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py start
-      # Report-only measurement for #12122; delete CACHE_VOLUME_PROBE to turn it off.
-      - name: Probe the runner's cache volume
+      # With the repository variable LAKE_CACHE_VOLUME set to `main` or `all`, a push to `main`
+      # keeps `.lake` on the runner's cache volume, which only `main` jobs may commit (#12122,
+      # scripts/cache/README.md). After a hit the packages restore below only looks the entry up
+      # and the Mathlib download is skipped; a missing entry is saved again from the volume's
+      # packages. With `all`, a merge group uses a complete copy that `main` left and otherwise
+      # leaves the volume alone (#10370). Without a volume, or after a miss, the job runs the
+      # same steps as with the variable unset. Delete the variable to turn it off.
+      - name: Attach .lake from the runner's cache volume
+        id: lake-volume
         if: >-
-          vars.CACHE_VOLUME_PROBE == '1' &&
-          (github.event_name == 'merge_group' ||
-           github.event_name == 'push' && github.ref == 'refs/heads/main')
+          ((vars.LAKE_CACHE_VOLUME == 'main' || vars.LAKE_CACHE_VOLUME == 'all') &&
+             github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+           vars.LAKE_CACHE_VOLUME == 'all' && github.event_name == 'merge_group') &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
         continue-on-error: true
-        run: python3 -B scripts/ci/cache_volume_probe.py
+        env:
+          LAKE_VOLUME_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          LAKE_VOLUME_MIN_FREE_GIB: ${{ vars.LAKE_VOLUME_MIN_FREE_GIB }}
+          LAKE_VOLUME_READ_ONLY: ${{ github.event_name == 'merge_group' }}
+        run: python3 -B scripts/ci/lake_volume.py attach
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
@@ -305,6 +337,7 @@ jobs:
         with:
           path: ./.lake/packages
           key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}
       # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
       # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
       # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
@@ -348,10 +381,12 @@ jobs:
       - uses: ./.github/actions/install-lean
       # An exact `.lake/packages` hit already holds Mathlib's compiled files; `lake exe cache get`
       # would download every archive again, since it only looks in `~/.cache/mathlib` (#12389).
+      # The same holds after a hit on the cache volume.
       - name: Restore Mathlib cache with retries
         id: mathlib-cache
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.lake-volume.outputs.hit != 'true' &&
           !(steps.packages-cache.outcome == 'success' &&
             steps.packages-cache.outputs.cache-hit == 'true')
         continue-on-error: true
@@ -786,28 +821,34 @@ jobs:
       # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request
       # links it before linting, which takes a few seconds. Optional. Skipped unless the Mathlib
       # download above completed: later jobs skip that download after a hit, so an entry holding
-      # only the modules this build compiled would never be repaired (#12389).
+      # only the modules this build compiled would never be repaired (#12389). A hit on the cache
+      # volume counts as well: its marker is written under the same condition.
       - name: Save .lake/packages to the Actions cache
+        id: save-packages
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.packages-cache.outputs.cache-primary-key != '' &&
               steps.packages-cache.outputs.cache-hit != 'true' &&
-              steps.mathlib-cache.outputs.restored == 'true' &&
+              (steps.mathlib-cache.outputs.restored == 'true' ||
+               steps.lake-volume.outputs.hit == 'true') &&
               steps.build.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake/packages
           key: ${{ steps.packages-cache.outputs.cache-primary-key }}
-      # Retain archives produced by staging alongside the validated build outputs. A later
-      # check or staging failure still leaves reusable outputs, but never authorizes publication.
-      # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
+      # `.lake/build` exceeded 7.8 GB compressed alongside `.lake/packages` (~2.3 GB) and `elan`
+      # (~0.86 GB), overflowing GitHub's 10 GB Actions cache limit and evicting `.lake/packages`
+      # (which trips `cold-cache-gate` and disables merge-group handoffs). Build outputs instead
+      # come from merge-group handoffs and the remote per-module caches (`COMPLEXITYLIB_CACHE_URLS`).
+      # Set `ENABLE_ACTIONS_BUILD_SNAPSHOT=true` only if `.lake/build` fits under 10 GB again.
       - name: Save .lake/build to the Actions cache
         id: save-build
         if: >-
           ${{ !cancelled() &&
+              vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true' &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.lake-cache.outputs.cache-hit != 'true' &&
@@ -837,6 +878,27 @@ jobs:
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
+      # The copy on the cache volume counts for later jobs only with this marker: the build
+      # succeeded and `.lake/packages` is complete, as for the packages entry above. Merge groups
+      # write none: the runner discards what they leave on the volume.
+      - name: Mark .lake on the cache volume complete
+        if: >-
+          github.event_name == 'push' &&
+          steps.lake-volume.outputs.attached == 'true' && steps.build.outcome == 'success' &&
+          (steps.lake-volume.outputs.hit == 'true' ||
+           steps.packages-cache.outputs.cache-hit == 'true' ||
+           steps.mathlib-cache.outputs.restored == 'true')
+        continue-on-error: true
+        env:
+          LAKE_VOLUME_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/lake_volume.py seal
+      # Last use of `.lake`: unmount it so that nothing holds the volume when the runner commits it.
+      - name: Detach .lake from the cache volume
+        if: >-
+          always() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.lake-volume.outputs.attached == 'true'
+        continue-on-error: true
+        run: python3 -B scripts/ci/lake_volume.py detach
       - name: Report runner disk use
         if: >-
           !cancelled() && steps.ancestor-handoff.outputs.exit-status != '125' &&
@@ -853,9 +915,11 @@ jobs:
     needs: lean-checks
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          needs.lean-checks.outputs.snapshot-key != '' }}
+          needs.lean-checks.outputs.packages-key != '' &&
+          (needs.lean-checks.outputs.snapshot-key != '' ||
+           needs.lean-checks.outputs.packages-ready == 'true') }}
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -875,7 +939,7 @@ jobs:
   ci-checks:
     needs: [select-checks, source-checks, lean-checks]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions: {}
     outputs:
       publication: ${{ needs.lean-checks.outputs.publication }}
@@ -904,7 +968,7 @@ jobs:
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           vars.LAKE_CACHE_BUCKET != '' && needs.ci-checks.result == 'success' &&
           needs.ci-checks.outputs.publication != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -978,7 +1042,7 @@ jobs:
           needs.ci-checks.result == 'success' &&
           needs.cache-origin-checks.result == 'success' &&
           needs.ci-checks.outputs.publication != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     # MUST restrict this environment to the main branch before installing its upload password.
     environment: cache-server-publish
@@ -1008,7 +1072,7 @@ jobs:
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read

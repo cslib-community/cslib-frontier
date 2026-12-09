@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CircularWindow
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Order.SuccPred.Nat
 
@@ -1310,29 +1311,21 @@ private theorem toPhys_eq_of_page_transfer {st₀ st₁ : PagePairState} {s : Bo
   · subst hs
     rw [hfp_s]
     by_cases hlt0 : idx < st₀.fullPages side * st₀.pageSize
-    · have hlt1 : idx < (st₀.fullPages side + 1) * st₀.pageSize := by
-        rw [Nat.add_mul, Nat.one_mul]
-        omega
+    · have hlt1 : idx < (st₀.fullPages side + 1) * st₀.pageSize := by stride_omega
       rw [ite_eq_left hlt1, ite_eq_left hlt0, heff₁, heff₀,
         hpo_old side _ ((Nat.div_lt_iff_lt_mul hB).mpr hlt0)]
     · by_cases hlt1 : idx < (st₀.fullPages side + 1) * st₀.pageSize
       · rw [ite_eq_left hlt1, ite_eq_right hlt0, heff₁]
-        have h1 := (Nat.le_div_iff_mul_le hB).mpr (Nat.le_of_not_lt hlt0)
-        have h2 := (Nat.div_lt_iff_lt_mul hB).mpr hlt1
-        have hvp : idx / st₀.pageSize = st₀.fullPages side := by omega
-        have hdm := Nat.div_add_mod idx st₀.pageSize
-        rw [hvp, Nat.mul_comm st₀.pageSize (st₀.fullPages side)] at hdm
-        have hu : idx % st₀.pageSize = idx - st₀.fullPages side * st₀.pageSize := by omega
+        have hvp : idx / st₀.pageSize = st₀.fullPages side := by stride_omega
+        have hu : idx % st₀.pageSize = idx - st₀.fullPages side * st₀.pageSize := by stride_omega
         rw [hvp, hpo_new, ← hu, hbridge _ (Nat.mod_lt idx hB)]
       · rw [ite_eq_right hlt1, ite_eq_right hlt0]
         have ht'_lt : idx - (st₀.fullPages side + 1) * st₀.pageSize < st₁.tailCount side := by
           rw [htc_s]
-          rw [Nat.add_mul, Nat.one_mul] at hlt1 ⊢
-          wram_omega
+          stride_omega
         rw [htp side _ ht'_lt, ite_eq_left rfl]
         congr 1
-        rw [Nat.add_mul, Nat.one_mul] at *
-        omega
+        stride_omega
   · rw [hfp_o side hs]
     split_ifs with hlt
     · rw [heff₁, heff₀, hpo_old side _ ((Nat.div_lt_iff_lt_mul hB).mpr hlt)]
@@ -2907,9 +2900,8 @@ theorem tickOne_meta_bounds {st : PagePairState} (hv : st.Valid) (hjv : st.JobVa
           exact htc sd
       · have hvirt : (st.commitDemoteBuildState s).virtLen s = st.virtLen s := by
           simp only [virtLen, commitDemoteBuildState, Function.update_self]
-          have := (Nat.one_mul st.pageSize) ▸ Nat.mul_le_mul_right st.pageSize hq_pos
           rw [Nat.sub_mul, Nat.one_mul]
-          omega
+          stride_omega
         cases s
         · rw [totalItems, totalItems, hvirt]
           simp only [virtLen, commitDemoteBuildState, Function.update_of_ne Bool.false_ne_true.symm]

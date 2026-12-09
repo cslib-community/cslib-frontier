@@ -27,11 +27,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.LinearAlgebra.CubeSum
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
@@ -1044,20 +1046,34 @@ open Finset Probability Quantum _root_.Turing.MultiTapeTM
 
 /-! ### Shared `FP^A` path-loop certification and `GapP^A` trace-gap membership -/
 
-private abbrev RealPathLoopState :=
-  List RealUInst × (List Bool × List Bool × Bool)
+/-- Loop state `(gates, state, path, sign)` for stepping through a realified unitary trace. -/
+private structure RealPathLoopState where
+  /-- Remaining realified unitary and oracle instructions to execute. -/
+  gates : List RealUInst
+  /-- Current computational-basis state bitstring. -/
+  state : List Bool
+  /-- Remaining path coin bitstring for branching gates. -/
+  path : List Bool
+  /-- Accumulated real phase sign (`false` = `+1`, `true` = `−1`). -/
+  sign : Bool
 
-private abbrev encRealPathLoopState : RealPathLoopState ↪ List Bool :=
-  encProd (encList encRealUInst) (encProd encBits (encProd encBits encBool))
+/-- Private right-nested `encProd` framing for `RealPathLoopState`: `gates`
+(`encList encRealUInst`), `state` (`encBits`), `path` (`encBits`), and `sign` (`encBool`) in
+field order, matching
+`encProd (encList encRealUInst) (encProd encBits (encProd encBits encBool))` bit-for-bit. -/
+private enc_structure encRealPathLoopState : RealPathLoopState where
+  gates : (encList encRealUInst), state : encBits, path : encBits, sign : encBool
 
 private def realPathLoopPopStep
     (qProg : UnitaryOracleQueryCode × List Bool → WordQueryComp Unit (List Bool × Bool))
     (st : RealPathLoopState) : WordQueryComp Unit RealPathLoopState :=
-  match st.1 with
+  match st.gates with
   | [] => pure st
-  | .inl g :: rest => pure (rest, pathStep st.2 g)
+  | .inl g :: rest =>
+    let (s', π', σ') := pathStep (st.state, st.path, st.sign) g
+    pure ⟨rest, s', π', σ'⟩
   | .inr q :: rest =>
-    (fun res => (rest, res.1, st.2.2.1, st.2.2.2 ^^ res.2)) <$> qProg (q, st.2.1)
+    (fun (s', b) => ⟨rest, s', st.path, st.sign ^^ b⟩) <$> qProg (q, st.state)
 
 private theorem interpret_realPathLoopPopStep (A : Set (List Bool))
     (qAction : UnitaryOracleQueryCode → List Bool → List Bool × Bool)
@@ -1066,17 +1082,20 @@ private theorem interpret_realPathLoopPopStep (A : Set (List Bool))
       OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s)) = qAction q s)
     (st : RealPathLoopState) :
     OracleComp.interpret (m := Id) (languageOracle A) (realPathLoopPopStep qProg st) =
-      match st.1 with
+      match st.gates with
       | [] => st
-      | inst :: rest => (rest, realPathStep qAction st.2 inst) := by
+      | inst :: rest =>
+        let (s', π', σ') := realPathStep qAction (st.state, st.path, st.sign) inst
+        ⟨rest, s', π', σ'⟩ := by
   rcases st with ⟨_ | ⟨g | q, rest⟩, s, π, σ⟩
   · rfl
   · rfl
   · simp only [realPathLoopPopStep, realPathStep, OracleComp.interpret_map]
-    change (rest,
+    change (⟨rest,
       (OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s))).1,
       π,
-      σ ^^ (OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s))).2) = _
+      σ ^^ (OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s))).2⟩ :
+      RealPathLoopState) = _
     rw [hqProg_interp]
 
 private theorem iterate_interpret_realPathLoopPopStep (A : Set (List Bool))
@@ -1084,20 +1103,23 @@ private theorem iterate_interpret_realPathLoopPopStep (A : Set (List Bool))
     (qProg : UnitaryOracleQueryCode × List Bool → WordQueryComp Unit (List Bool × Bool))
     (hqProg_interp : ∀ q s,
       OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s)) = qAction q s)
-    (gs : List RealUInst) (inner : List Bool × List Bool × Bool) :
+    (gs : List RealUInst) (s π : List Bool) (σ : Bool) :
     OracleComp.interpret (m := Id) (languageOracle A)
-      (OracleComp.iterate gs.length (realPathLoopPopStep qProg) (gs, inner)) =
-      ([], gs.foldl (realPathStep qAction) inner) := by
-  induction gs generalizing inner with
+      (OracleComp.iterate gs.length (realPathLoopPopStep qProg) ⟨gs, s, π, σ⟩) =
+      let (s', π', σ') := gs.foldl (realPathStep qAction) (s, π, σ)
+      ⟨[], s', π', σ'⟩ := by
+  induction gs generalizing s π σ with
   | nil => rfl
   | cons inst rest ih =>
     rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.interpret_bind]
     change OracleComp.interpret (m := Id) (languageOracle A)
       (OracleComp.iterate rest.length (realPathLoopPopStep qProg)
         (OracleComp.interpret (m := Id) (languageOracle A)
-          (realPathLoopPopStep qProg (inst :: rest, inner)))) = _
+          (realPathLoopPopStep qProg ⟨inst :: rest, s, π, σ⟩))) = _
     rw [interpret_realPathLoopPopStep A qAction qProg hqProg_interp, List.foldl_cons]
-    exact ih (realPathStep qAction inner inst)
+    dsimp only
+    rcases realPathStep qAction (s, π, σ) inst with ⟨s₁, π₁, σ₁⟩
+    exact ih s₁ π₁ σ₁
 
 private theorem length_encRealPathLoopState_step_le
     (qProg : UnitaryOracleQueryCode × List Bool → WordQueryComp Unit (List Bool × Bool))
@@ -1122,8 +1144,9 @@ private theorem length_encRealPathLoopState_step_le
     have hp : (encProd encBits (encProd encBits encBool) (pathStep (s, π, σ) g)).length ≤
         (encProd encBits (encProd encBits encBool) (s, π, σ)).length := by
       obtain ⟨_ | _, t, cs⟩ := g <;> simp [pathStep]
-    simp only [length_encProd] at hp ⊢
-    omega
+    rcases hps : pathStep (s, π, σ) g with ⟨s', π', σ'⟩
+    rw [hps] at hp
+    enc_len [encRealPathLoopState_apply, encRealPathLoopStateFields] at hp ⊢
   · dsimp only [realPathLoopPopStep] at hnext
     have htail : (encList encRealUInst rest).length <
         (encList encRealUInst (Sum.inr q :: rest)).length := by
@@ -1131,8 +1154,7 @@ private theorem length_encRealPathLoopState_step_le
     rw [OracleComp.interpret_map] at hnext
     obtain ⟨res, hres, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     have hlen := hqProg_len q s res hres
-    simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton]
-    omega
+    enc_len [encRealPathLoopState_apply, encRealPathLoopStateFields]
 
 private theorem computableInPolyTimeWithOracle_realPathRun {γ : Type} {encIn : γ ↪ List Bool}
     (A : Set (List Bool))
@@ -1156,14 +1178,15 @@ private theorem computableInPolyTimeWithOracle_realPathRun {γ : Type} {encIn : 
   let defaultQ : UnitaryOracleQueryCode := ⟨false, none, []⟩
   have hstep_eq (st : RealPathLoopState) :
       OracleComp.interpret ProbOracleComp.query (realPathLoopPopStep qProg st) =
-      if st.1.isEmpty then pure st
-      else if ((st.1.headD defaultInst).getLeft?).isSome then
-        pure (st.1.tail,
-          pathStep st.2 (((st.1.headD defaultInst).getLeft?).getD (false, 0, [])))
+      if st.gates.isEmpty then pure st
+      else if ((st.gates.headD defaultInst).getLeft?).isSome then
+        let (s', π', σ') := pathStep (st.state, st.path, st.sign)
+          (((st.gates.headD defaultInst).getLeft?).getD (false, 0, []))
+        pure ⟨st.gates.tail, s', π', σ'⟩
       else
-        let q := ((st.1.headD defaultInst).getRight?).getD defaultQ
-        (fun res => (st.1.tail, res.1, st.2.2.1, st.2.2.2 ^^ res.2)) <$>
-          OracleComp.interpret ProbOracleComp.query (qProg (q, st.2.1)) := by
+        let q := ((st.gates.headD defaultInst).getRight?).getD defaultQ
+        (fun (s', b) => ⟨st.gates.tail, s', st.path, st.sign ^^ b⟩) <$>
+          OracleComp.interpret ProbOracleComp.query (qProg (q, st.state)) := by
     rcases st with ⟨_ | ⟨g | q, rest⟩, s, π', σ⟩
     · rfl
     · rfl
@@ -1174,68 +1197,75 @@ private theorem computableInPolyTimeWithOracle_realPathRun {γ : Type} {encIn : 
       (fun st => OracleComp.interpret ProbOracleComp.query (realPathLoopPopStep qProg st)) := by
     have hst : ComputableInPolyTime (id : RealPathLoopState → RealPathLoopState)
         encRealPathLoopState encRealPathLoopState := ComputableInPolyTime.id'
-    have hlist := hst.fst'
-    have hinner := hst.snd'
-    have hs := hinner.fst'
-    have hpi := hinner.snd'.fst'
-    have hsig := hinner.snd'.snd'
-    have htail : ComputableInPolyTime (fun st : RealPathLoopState => st.1.tail)
+    have hlist := encRealPathLoopState_gates_polyTime hst
+    have hs := encRealPathLoopState_state_polyTime hst
+    have hpi := encRealPathLoopState_path_polyTime hst
+    have hsig := encRealPathLoopState_sign_polyTime hst
+    have hinner := hs.prod (hpi.prod hsig)
+    have htail : ComputableInPolyTime (fun st : RealPathLoopState => st.gates.tail)
         encRealPathLoopState (encList encRealUInst) := by fun_prop
-    have hhd : ComputableInPolyTime (fun st : RealPathLoopState => st.1.headD defaultInst)
+    have hhd : ComputableInPolyTime (fun st : RealPathLoopState => st.gates.headD defaultInst)
         encRealPathLoopState encRealUInst :=
       (ComputableInPolyTime.headD (encA := encRealUInst) defaultInst).comp hlist
     have hleft : ComputableInPolyTime
-        (fun st : RealPathLoopState => (st.1.headD defaultInst).getLeft?)
+        (fun st : RealPathLoopState => (st.gates.headD defaultInst).getLeft?)
         encRealPathLoopState (encOption encGateCode) :=
       ComputableInPolyTime.sumGetLeft? hhd
     have hright : ComputableInPolyTime
-        (fun st : RealPathLoopState => (st.1.headD defaultInst).getRight?)
+        (fun st : RealPathLoopState => (st.gates.headD defaultInst).getRight?)
         encRealPathLoopState (encOption encUnitaryOracleQueryCode) :=
       ComputableInPolyTime.sumGetRight? hhd
     have hgetG : ComputableInPolyTime
         (fun st : RealPathLoopState =>
-          ((st.1.headD defaultInst).getLeft?).getD (false, 0, []))
+          ((st.gates.headD defaultInst).getLeft?).getD (false, 0, []))
         encRealPathLoopState encGateCode := by fun_prop
     have hpstep := computableInPolyTime_pathStep.comp (hinner.prod hgetG)
     have hq : ComputableInPolyTime
         (fun st : RealPathLoopState =>
-          ((st.1.headD defaultInst).getRight?).getD defaultQ)
+          ((st.gates.headD defaultInst).getRight?).getD defaultQ)
         encRealPathLoopState encUnitaryOracleQueryCode := by fun_prop
     have hupd : ComputableInPolyTime
         (fun p : RealPathLoopState × (List Bool × Bool) =>
-          (p.1.1.tail, p.2.1, p.1.2.2.1, p.1.2.2.2 ^^ p.2.2))
+          (⟨p.1.gates.tail, p.2.1, p.1.path, p.1.sign ^^ p.2.2⟩ : RealPathLoopState))
         (encProd encRealPathLoopState (encProd encBits encBool)) encRealPathLoopState := by
       have hp0 := ComputableInPolyTime.fst encRealPathLoopState (encProd encBits encBool)
       have hres := ComputableInPolyTime.snd encRealPathLoopState (encProd encBits encBool)
-      exact (htail.comp hp0).prod
-        (hres.fst'.prod
-          ((hpi.comp hp0).prod
-            (ComputableInPolyTime.bool_xor.comp ((hsig.comp hp0).prod hres.snd'))))
+      exact encRealPathLoopState_mk_polyTime (htail.comp hp0) hres.fst' (hpi.comp hp0)
+        (ComputableInPolyTime.bool_xor.comp ((hsig.comp hp0).prod hres.snd'))
+    have hgate : ComputableInPolyTime
+        (fun st : RealPathLoopState =>
+          let (s', π', σ') := pathStep (st.state, st.path, st.sign)
+            (((st.gates.headD defaultInst).getLeft?).getD (false, 0, []))
+          (⟨st.gates.tail, s', π', σ'⟩ : RealPathLoopState))
+        encRealPathLoopState encRealPathLoopState :=
+      encRealPathLoopState_mk_polyTime htail hpstep.fst' hpstep.snd'.fst' hpstep.snd'.snd'
     simp only [hstep_eq]
     refine IsOraclePPTOn.cond (by fun_prop) hst.isOraclePPTOn ?_
     refine IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hleft)
-      (htail.prod hpstep).isOraclePPTOn ?_
+      hgate.isOraclePPTOn ?_
     exact (hqProg_ppt.preprocess (hq.prod hs)).map_with hupd
   have hcount : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun c => (gs c, (x c, π c, false)))
+  have hinit : ComputableInPolyTime (fun c => (⟨gs c, x c, π c, false⟩ : RealPathLoopState))
       encIn encRealPathLoopState :=
-    hgs.prod (hx.prod (hπ.prod (.const false)))
+    encRealPathLoopState_mk_polyTime hgs hx hπ (.const false)
   have hiter_ppt := IsOraclePPTOn.iterate_of_bounded_growth hcount hinit hstep_ppt
     (growth := 0) (length_encRealPathLoopState_step_le qProg hqProg_len)
   have hprog_ppt : IsOraclePPTOn encIn encRealPathLoopState
       (fun c => OracleComp.interpret ProbOracleComp.query
         (OracleComp.iterate (gs c).length (realPathLoopPopStep qProg)
-          (gs c, (x c, π c, false)))) := by
+          ⟨gs c, x c, π c, false⟩)) := by
     simpa only [OracleComp.interpret_iterate] using hiter_ppt
   have hraw : ComputableInPolyTimeWithOracle A
-      (fun c => ([], (gs c).foldl (realPathStep qAction) (x c, π c, false)))
+      (fun c =>
+        let (s', π', σ') := (gs c).foldl (realPathStep qAction) (x c, π c, false)
+        (⟨[], s', π', σ'⟩ : RealPathLoopState))
       encIn encRealPathLoopState :=
     ⟨fun c => OracleComp.iterate (gs c).length (realPathLoopPopStep qProg)
-        (gs c, (x c, π c, false)),
+        ⟨gs c, x c, π c, false⟩,
      hprog_ppt,
      fun c => iterate_interpret_realPathLoopPopStep A qAction qProg hqProg_interp
-       (gs c) (x c, π c, false)⟩
-  convert hraw.map (g := fun st : RealPathLoopState => (st.2.1, st.2.2.2))
+       (gs c) (x c) (π c) false⟩
+  convert hraw.map (g := fun st : RealPathLoopState => (st.state, st.sign))
     (output := encProd encBits encBool) (by fun_prop) using 1
   funext c
   unfold realPathRun

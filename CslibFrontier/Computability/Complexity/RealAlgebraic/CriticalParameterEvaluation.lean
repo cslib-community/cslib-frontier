@@ -49,8 +49,7 @@ theorem criticalSystemCoeffNormExponent_polyTime {n ell b : α → ℕ}
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalSystemCoeffNormExponent (n w) (ell w) (b w))
       enc encNat := by
-  unfold criticalSystemCoeffNormExponent
-  polytime
+  polytime [criticalSystemCoeffNormExponent]
 
 /-- The quotient characteristic-polynomial norm budget is computable in binary when
 the arity is given in unary. -/
@@ -62,7 +61,7 @@ theorem multiplicationMatrixCharpolyCoeffNormExponent_polyTime
     (hrelations : ComputableInPolyTime relations enc encNat) :
     ComputableInPolyTime (fun w => multiplicationMatrixCharpolyCoeffNormExponent
       (n w) (ell w) (degree w) (multiplier w) (relations w)) enc encNat := by
-  have hn' : ComputableInPolyTime n enc encNat := unary_to_binary.comp hn
+  have hn' : ComputableInPolyTime n enc encNat := by polytime
   have hD : ComputableInPolyTime (fun w => ell w ^ n w) enc encNat := by polytime
   clear hn
   unfold multiplicationMatrixCharpolyCoeffNormExponent
@@ -75,7 +74,7 @@ theorem multiplicationMatrixCharpolyCoeffNormExponent_polyTime
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => parametricValueCoeffNormExponent (n w) (ell w) (b w))
       enc encNat := by
-  have hnorm := criticalSystemCoeffNormExponent_polyTime (unary_to_binary.comp hn) hell hb
+  have hnorm := criticalSystemCoeffNormExponent_polyTime (n := n) (by polytime) hell hb
   exact multiplicationMatrixCharpolyCoeffNormExponent_polyTime hn hell (by polytime) hnorm hnorm
 
 /-- The exponent that avoids the value-section and derivative-resultant roots is
@@ -84,8 +83,7 @@ polynomial-time computable from binary degree and norm bounds. -/
     (hD : ComputableInPolyTime D enc encNat) (hH : ComputableInPolyTime H enc encNat) :
     ComputableInPolyTime (fun w => Polynomial.parameterExclusionExponent (D w) (H w))
       enc encNat := by
-  unfold Polynomial.parameterExclusionExponent
-  polytime
+  polytime [Polynomial.parameterExclusionExponent]
 
 /-- The chosen parameter's exponent is polynomial-time computable from the source bounds. -/
 @[fun_prop] theorem criticalParameterExponent_polyTime {n ell b : α → ℕ}
@@ -93,8 +91,7 @@ polynomial-time computable from binary degree and norm bounds. -/
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalParameterExponent (n w) (ell w) (b w))
       enc encNat := by
-  unfold criticalParameterExponent
-  polytime
+  polytime [criticalParameterExponent]
 
 /-- Compute the chosen parameter as a residue without expanding the integer power of two. -/
 @[expose] def criticalParameterResidue (p n ell b : ℕ) : ℕ :=

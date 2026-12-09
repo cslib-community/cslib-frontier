@@ -15,9 +15,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -364,16 +364,15 @@ theorem rsaOneWay_iff_encoded (gen : RSAGen) :
         (by realize_ppt)).congr fun x => by simp only [A, Functor.map_map]
     refine negligible_of_le (h A hA) fun n => ?_
     rw [rsaInversionGame_eq]
-    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-    refine PMF.bind_apply_mono_on_support _ _ fun desc _ => ?_
-    refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+      Game.succProbability_bind_mono_on_support _ fun x _ => ?_
     simp only [A, ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
       PMF.bind_map, RSAPublicKey.val_eval]
-    refine PMF.bind_apply_mono_on_support _ _ fun z _ => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun z _ => ?_
     by_cases hz : z = (x : ℕ)
     · subst hz
       simp [Nat.mod_eq_of_lt x.isLt]
-    · simp [hz]
+    · simp [Game.succProbability, hz]
   · intro h A hA
     obtain ⟨E, hEppt, hE⟩ := hA.exists_extension ComputableInPolyTime.bitsToNat ofBits_encNat
     set E' := encProd encUnary (encProd

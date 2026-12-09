@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Logics.Propositional.CountingPrinciple
 public import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
@@ -597,15 +598,8 @@ private theorem card_free_edges (S : Finset (Fin m)) :
         (fun p₁ hp₁ p₂ hp₂ h => Prod.ext h
           ((mem_filter.mp hp₁).2.symm.trans (h.trans (mem_filter.mp hp₂).2)))
         (fun x hx => ⟨(x, x), mem_filter.mpr ⟨mem_product.mpr ⟨hx, hx⟩, rfl⟩, rfl⟩)
-    have htot := Finset.card_filter_add_card_filter_not (s := S ×ˢ S)
-      (p := fun p : Fin m × Fin m => p.1 = p.2)
-    rw [Finset.card_product, hdiag] at htot
-    have hmul : S.card * (S.card - 1) + S.card = S.card * S.card := by
-      cases S.card with
-      | zero => rfl
-      | succ k => simp only [Nat.add_sub_cancel]; ring
-    have hPeq : P = (S ×ˢ S).filter fun p => ¬p.1 = p.2 := rfl
-    rw [hPeq]; omega
+    change ((S ×ˢ S).filter fun p => ¬p.1 = p.2).card = S.card * (S.card - 1)
+    rw [Finset.card_filter_not, Finset.card_product, hdiag, Nat.mul_sub_left_distrib, mul_one]
   rw [← hP]
   have hbij : (E ×ˢ (Finset.univ : Finset Bool)).card = P.card := by
     refine Finset.card_bij

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Monad
 import Mathlib.Data.Finsupp.Weight
 
@@ -62,11 +63,7 @@ theorem hessian_aeval [Fintype τ] (x : σ → R) (L : τ → MvPolynomial σ R)
   ext i j
   simp only [hessian, gradient, Matrix.add_apply, Matrix.mul_apply, Matrix.transpose_apply,
     Matrix.of_apply, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-  simp only [pderiv_aeval, pderiv_mul, map_add, map_mul, map_sum, eval_aeval,
-    Finset.sum_add_distrib, Finset.sum_mul]
-  refine congrArg₂ (· + ·)
-    (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_) rfl
-  ring
+  sum_ring [pderiv_aeval, pderiv_mul, map_add, map_mul, map_sum, eval_aeval]
 
 /-- A polynomial of total degree at most one has zero Hessian at every point. -/
 theorem hessian_eq_zero_of_totalDegree_le_one (x : σ → R) {p : MvPolynomial σ R}

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.LinearAlgebra.Dimension.OrzechProperty
 import Mathlib.Data.Finset.BooleanAlgebra
 
@@ -71,12 +72,8 @@ theorem card_sub_finrank_lowDegree_le {D E : ℕ} (h : Fintype.card ι ≤ D + E
     2 ^ Fintype.card ι - finrank K (lowDegree K ι D) ≤
       #{S : Finset ι | #S ≤ E} := by
   classical
-  rw [finrank_lowDegree]
-  have hpartition := card_filter_add_card_filter_not (s := (univ : Finset (Finset ι)))
-    (p := fun S => #S ≤ D)
-  have htotal : 2 ^ Fintype.card ι = Fintype.card (Finset ι) := by
-    simp
-  rw [htotal, ← card_univ, ← hpartition, Nat.add_sub_cancel_left]
+  rw [finrank_lowDegree, show 2 ^ Fintype.card ι = #(univ : Finset (Finset ι)) by simp,
+    ← card_filter_not]
   apply card_le_card_of_injOn (fun S => Sᶜ)
   · intro S hS
     have hlarge : ¬ #S ≤ D := (mem_filter.1 hS).2

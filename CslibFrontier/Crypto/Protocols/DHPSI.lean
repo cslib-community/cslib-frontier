@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.Finset.Powerset
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UniformRelabel
@@ -461,15 +462,9 @@ theorem map_clientRound1_embedding [Nonempty (X ↪ G)] (α : (ZMod q)ˣ) (A : F
     · simp [h0, heq.mpr h0]
     · have h1 : S ≠ (A.image H).image π := fun h => h0 (heq.mp h)
       simp [h0, h1]
-  · dsimp only [ν]
-    rw [PMF.map_apply]
-    refine tsum_eq_zero_iff.mpr fun H => ?_
-    have hne : S ≠ A.image H := by
-      intro heq
-      apply hS
-      refine Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, ?_⟩
-      rw [heq, Finset.card_image_of_injective A H.injective]
-    simp [hne]
+  · exact Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun H _ heq => hS <|
+      Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
+        heq ▸ Finset.card_image_of_injective A H.injective⟩
 
 /-- Under a uniform random oracle `H : X → G`, the semi-honest client transcript
 `clientView H α β A B` (fixed `α`, `β`; oracle restricted to `A`; honest Round 1) has the exact

@@ -204,8 +204,7 @@ theorem prefix_source (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated) (k a :
     obtain ⟨_, hp, _, ht, _, _, _⟩ := prefix_regs k (initial L m)
     change (afterUses k (initial L m)).regs pairs = L.pairBase + 4 * k at hp
     change (afterUses k (initial L m)).regs table = L.tableBase at ht
-    update_simp [afterUses, step_mem]
-    exact ih
+    update_simp [afterUses, step_mem] using ih
 
 /-- The single fixed sweep terminates in exactly 21 ticks per consumer and two ticks to stop.
 The source pointer always reads the original record and the per-wire table index fits. -/
@@ -274,8 +273,7 @@ theorem prefix_upstream (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     · rename_i h
       rw [h, Function.update_self]
     · rename_i h
-      update_simp
-      exact ih (by omega)
+      update_simp using ih (by omega)
 
 /-- The two pairs of the new junction, serialized in feed-then-deliver order. -/
 @[expose] def pairWords (L : Layout) (m : ℕ → ℕ) (k : ℕ) : Fin 4 → ℕ :=

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.SetTheory.Cardinal.NatCard
@@ -216,11 +217,9 @@ theorem sum_blockWeight_eq [Fintype V] [DecidableEq V] (S : Finset c.blocks) :
     ∑ B ∈ S, c.blockWeight B = ∑ v ∈ Finset.univ.filter (fun v => c.blockOf v ∈ S), w v := by
   classical
   have hB (B : c.blocks) : c.blockWeight B =
-      ∑ v ∈ Finset.univ.filter (fun v => c.blockOf v = B), w v := by
-    have hfin : B.val.toFinset = Finset.univ.filter (fun v => c.blockOf v = B) := by
-      ext v
+      ∑ v ∈ Finset.univ.filter (fun v => c.blockOf v = B), w v :=
+    (c.nodup B.val B.property).sum_map_eq_sum_of_mem_iff fun v => by
       simp [c.mem_iff_blockOf_eq]
-    rw [blockWeight, ← List.sum_toFinset _ (c.nodup B.val B.property), hfin]
   simp_rw [hB]
   rw [← Finset.sum_biUnion]
   · congr 1

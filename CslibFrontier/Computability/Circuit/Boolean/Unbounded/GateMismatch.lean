@@ -14,10 +14,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Constant-depth De Morgan gate-mismatch formulas and polynomial-time code builder
@@ -373,25 +371,10 @@ theorem computableInPolyTime_gateMismatchCode :
   open ComputableInPolyTime in
   let In := (ℕ × ℕ) × ((Boolean.Op × List ℕ) × ℕ)
   let encIn := encProd (encProd encNat encNat) (encProd Boolean.encGate encUnary)
-  have hnW : ComputableInPolyTime (fun p : In => p.1.1) encIn encNat := (fst _ _).fst'
-  have hq : ComputableInPolyTime (fun p : In => p.1.2) encIn encNat := (fst _ _).snd'
-  have hk : ComputableInPolyTime (fun p : In => p.2.2) encIn encNat :=
-    unary_to_binary.comp (snd _ _).snd'
-  have hout : ComputableInPolyTime (fun p : In => p.1.2 + p.2.2) encIn encNat :=
-    binary_add' hq hk
-  have hop : ComputableInPolyTime (fun p : In => p.2.1.1) encIn Boolean.encOp :=
-    (snd _ _).fst'.fst'
-  have hws : ComputableInPolyTime (fun p : In => p.2.1.2) encIn (encList encNat) :=
-    (snd _ _).fst'.snd'
-  have hw0 : ComputableInPolyTime (fun p : In => p.2.1.2.getD 0 0) encIn encNat :=
-    ((headD (encA := encNat) (encL := encList encNat) 0).comp hws).of_enc_eq fun p =>
-      congrArg encNat (by dsimp only [Function.comp_apply]; cases p.2.1.2 <;> rfl)
-  have hw1 : ComputableInPolyTime (fun p : In => p.2.1.2.getD 1 0) encIn encNat :=
-    ((headD (encA := encNat) (encL := encList encNat) 0).comp
-      ((tail (encA := encNat) (encL := encList encNat)).comp hws)).of_enc_eq fun p =>
-      congrArg encNat (by
-        dsimp only [Function.comp_apply]
-        rcases p.2.1.2 with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> rfl)
+  have hnW : ComputableInPolyTime (fun p : In => p.1.1) encIn encNat := by polytime
+  have hout : ComputableInPolyTime (fun p : In => p.1.2 + p.2.2) encIn encNat := by polytime
+  have hw0 : ComputableInPolyTime (fun p : In => p.2.1.2.getD 0 0) encIn encNat := by polytime
+  have hw1 : ComputableInPolyTime (fun p : In => p.2.1.2.getD 1 0) encIn encNat := by polytime
   have hfFalse := Circuit.computableInPolyTime_formulaCode (encOp := encExtOp)
     mismatchConstFalse hnW (fun _ => hout)
   have hfTrue := Circuit.computableInPolyTime_formulaCode (encOp := encExtOp)
@@ -416,9 +399,7 @@ theorem computableInPolyTime_gateMismatchCode :
       · exact hw0
       · exact hw1
   have isOp (target : Boolean.Op) :
-      ComputableInPolyTime (fun p : In => decide (p.2.1.1 = target)) encIn encBool :=
-    (of_finite (encIn := Boolean.encOp) (encOut := encBool) fun op =>
-      decide (op = target)).comp hop
+      ComputableInPolyTime (fun p : In => decide (p.2.1.1 = target)) encIn encBool := by polytime
   exact ((isOp (.const false)).ite hfFalse
     ((isOp (.const true)).ite hfTrue
       ((isOp .not).ite hfNot
