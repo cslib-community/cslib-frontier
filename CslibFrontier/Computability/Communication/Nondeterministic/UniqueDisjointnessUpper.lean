@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -498,26 +499,6 @@ private theorem hypergeom_choose_le {n m₁ m₂ k w : ℕ} (hm : m₁ + m₂ = 
     _ = (k + 1) * (m₁.choose w * m₂.choose (k - w)) := by
           rw [sum_const, card_range, smul_eq_mul]
 
-/-- Transitivity of `Equiv.Perm α` on disjoint subset pairs of matching cardinalities. -/
-private theorem exists_perm_disjoint_pair {α : Type*} [Finite α]
-    {a₁ b₁ a₂ b₂ : Finset α} (ha : a₁.card = a₂.card) (hb : b₁.card = b₂.card)
-    (hd₁ : Disjoint a₁ b₁) (hd₂ : Disjoint a₂ b₂) :
-    ∃ σ : Equiv.Perm α, a₁.map σ.toEmbedding = a₂ ∧ b₁.map σ.toEmbedding = b₂ := by
-  classical
-  let e : (a₁ ∪ b₁ : Finset α) ≃ (a₂ ∪ b₂ : Finset α) :=
-    (Equiv.Finset.union a₁ b₁ hd₁).symm.trans <|
-      ((Fintype.equivOfCardEq (by simpa using ha)).sumCongr
-        (Fintype.equivOfCardEq (by simpa using hb))).trans (Equiv.Finset.union a₂ b₂ hd₂)
-  have hσ : ∀ {s₁ s₂ : Finset α}, s₁.card = s₂.card → (∀ x ∈ s₁, e.extendSubtype x ∈ s₂) →
-      s₁.map e.extendSubtype.toEmbedding = s₂ := fun hc h =>
-    eq_of_subset_of_card_le (fun y hy => by obtain ⟨x, hx, rfl⟩ := mem_map.1 hy; exact h x hx)
-      (by rw [card_map, hc])
-  refine ⟨e.extendSubtype, hσ ha fun x hx => ?_, hσ hb fun x hx => ?_⟩
-  · rw [e.extendSubtype_apply_of_mem x (mem_union_left _ hx)]
-    simp [e, hx]
-  · rw [e.extendSubtype_apply_of_mem x (mem_union_right _ hx)]
-    simp [e, hx]
-
 /-- Counting `(u, syn) : U × Y` where `syn` is uniquely pinned down when `good u` holds. -/
 private theorem card_filter_prod_unique_syn {ι Y : Type*} [Fintype Y] {U : Finset ι}
     (P : U × Y → Prop) [DecidablePred P] (good : ι → Prop) [DecidablePred good]
@@ -556,7 +537,7 @@ private theorem card_filter_eq_of_perm_invariant {α β : Type*} [Fintype α] [D
   obtain ⟨ha₁, hb₁, hd₁⟩ := mem_disjointWeightPairs.1 hw₁
   obtain ⟨ha₂, hb₂, hd₂⟩ := mem_disjointWeightPairs.1 hw₂
   obtain ⟨σ, rfl, rfl⟩ :=
-    exists_perm_disjoint_pair (ha₁.trans ha₂.symm) (hb₁.trans hb₂.symm) hd₁ hd₂
+    Equiv.Perm.exists_map_disjoint_eq (ha₁.trans ha₂.symm) (hb₁.trans hb₂.symm) hd₁ hd₂
   have hinv : ∀ t, act σ (act σ.symm t) = t := fun t => by simpa using hact σ.symm t
   let e : Equiv.Perm β := ⟨act σ, act σ.symm, hact σ, hinv⟩
   refine card_equiv e fun t => ?_

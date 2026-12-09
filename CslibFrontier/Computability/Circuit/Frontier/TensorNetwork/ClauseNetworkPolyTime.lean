@@ -18,15 +18,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The clause network in polynomial time
@@ -82,12 +76,14 @@ theorem computableInPolyTime_clauseOf {u : α → ℕ} (hu : ComputableInPolyTim
     ComputableInPolyTime (fun a => clauseOf (os a) (u a)) inp encUnary :=
   encOccurrence_clause_polyTime encNat (computableInPolyTime_occ hos hu)
 
+attribute [local fun_prop] computableInPolyTime_occ computableInPolyTime_var
+  computableInPolyTime_pol computableInPolyTime_clauseOf
+
 theorem computableInPolyTime_prev {u : α → ℕ} (hu : ComputableInPolyTime u inp encUnary) :
     ComputableInPolyTime (fun a => prev (os a) (u a)) inp encUnary := by
-  unfold prev
-  refine optionGetDWithInput (findWithInput (listReverseWithInput (range.comp hu)) ?_) hu
-  exact decide_eq' (computableInPolyTime_var (hos.comp (fst _ _)) (snd _ _))
-    (computableInPolyTime_var (hos.comp (fst _ _)) (hu.comp (fst _ _)))
+  polytime [prev]
+
+attribute [local fun_prop] computableInPolyTime_prev
 
 theorem computableInPolyTime_length : ComputableInPolyTime (fun a => (os a).length) inp encUnary :=
   (length_list _).comp hos
@@ -95,37 +91,31 @@ theorem computableInPolyTime_length : ComputableInPolyTime (fun a => (os a).leng
 /-- The ports of a clause, in unary. -/
 theorem computableInPolyTime_clausePorts {i : α → ℕ} (hi : ComputableInPolyTime i inp encUnary) :
     ComputableInPolyTime (fun a => clausePorts (os a) (i a)) inp (encList encUnary) := by
-  unfold clausePorts
-  refine mapWithInput (filterWithInput (range.comp (computableInPolyTime_length hos)) ?_) ?_
-  · exact decide_eq' (computableInPolyTime_clauseOf (hos.comp (fst _ _)) (snd _ _))
-      (hi.comp (fst _ _))
-  · exact unary_mul' (const 3) (snd _ _)
+  polytime [clausePorts]
 
 /-- The ports of an equality vertex, in unary. -/
 theorem computableInPolyTime_qPorts {w : α → ℕ} (hw : ComputableInPolyTime w inp encUnary) :
     ComputableInPolyTime (fun a => qPorts (os a) (w a)) inp (encList encUnary) := by
-  unfold qPorts
-  refine listAppend' (cons' (unary_mul' (const 3) hw)
-    (cons' (unary_add' (unary_mul' (const 3) hw) (const 1)) (const []))) ?_
-  refine mapWithInput (filterWithInput (range.comp (computableInPolyTime_length hos)) ?_) ?_
-  · exact decide_eq' (computableInPolyTime_prev (hos.comp (fst _ _)) (snd _ _))
-      (hw.comp (fst _ _))
-  · exact unary_add' (unary_mul' (const 3) (snd _ _)) (const 2)
+  polytime [qPorts]
 
 end Data
+
+attribute [local fun_prop] computableInPolyTime_occ computableInPolyTime_var
+  computableInPolyTime_pol computableInPolyTime_clauseOf computableInPolyTime_prev
+  computableInPolyTime_clausePorts computableInPolyTime_qPorts
 
 /-- The falsifying word of a list of unary ports. -/
 theorem computableInPolyTime_falsifier {os : α → List (Occurrence ℕ)}
     (hos : ComputableInPolyTime os inp encOccurrences) {ps : α → List ℕ}
     (hps : ComputableInPolyTime ps inp (encList encUnary)) :
     ComputableInPolyTime (fun a => falsifier (os a) (ps a)) inp encNat := by
-  have hlist : ComputableInPolyTime (fun a => (ps a).map fun j => !pol (os a) (j / 3)) inp
-      (encList encBool) :=
-    mapWithInput hps (bool_not.comp (computableInPolyTime_pol (hos.comp (fst _ _))
-      (unary_div.comp ((snd _ _).prod (const 3)))))
-  have hbits := (bits_encList_polyTime encBool).2.comp hlist
-  have hnum := ComputableInPolyTime.bitsToNat.comp hbits
-  simpa only [falsifier, ← ofBits_eq_lsbValue, Function.comp_def] using hnum
+  have hbits := (bits_encList_polyTime encBool).2.comp
+    (by polytime : ComputableInPolyTime (fun a => (ps a).map fun j => !pol (os a) (j / 3)) inp
+      (encList encBool))
+  simpa only [falsifier, ← ofBits_eq_lsbValue, Function.comp_def] using
+    ComputableInPolyTime.bitsToNat.comp hbits
+
+attribute [local fun_prop] computableInPolyTime_falsifier
 
 /-- **Row vertices are polynomial-time** when every entry of the row tables, at a fixed word
 value, is polynomial-time in the input and the unary row number. -/
@@ -146,10 +136,8 @@ theorem computableInPolyTime_clauseRow {os : α → List (Occurrence ℕ)}
     (hos : ComputableInPolyTime os inp encOccurrences) (idx : ℕ) :
     ComputableInPolyTime (fun p : α × ℕ => clauseRow (os p.1) p.2 idx)
       (encProd inp encUnary) encNat := by
-  have hz := computableInPolyTime_falsifier (hos.comp (fst _ _))
-    (computableInPolyTime_clausePorts (hos.comp (fst _ _)) (snd _ _))
   unfold clauseRow clauseEntry
-  exact ite_decide (decide_eq' (const idx) hz) (const 0) (const 1)
+  exact ite_decide (decide_eq' (const idx) (by polytime)) (const 0) (const 1)
 
 /-- **Equality vertices are polynomial-time.** -/
 theorem computableInPolyTime_qVertex (B : ℕ) {os : α → List (Occurrence ℕ)}
@@ -157,21 +145,16 @@ theorem computableInPolyTime_qVertex (B : ℕ) {os : α → List (Occurrence ℕ
     (hw : ComputableInPolyTime w inp encUnary) :
     ComputableInPolyTime (fun a => qVertex (os a) B (w a)) inp encVertex := by
   have hps := computableInPolyTime_qPorts hos hw
-  have hlen := (length_list _).comp hps
   unfold qVertex
-  refine (hps.reencodeList unary_to_binary).prod
-    (computableInPolyTime_boundedTable B hlen fun idx => ?_)
-  unfold eqEntry
-  exact ite_decide (decide_or (decide_eq' (const (encOut := encNat) idx) (const 0))
-    (decide_eq' (const (idx + 1)) (binary_pow' (const 2) hlen))) (const 1) (const 0)
+  exact (hps.reencodeList unary_to_binary).prod
+    (computableInPolyTime_boundedTable B ((length_list _).comp hps) fun _ => by polytime [eqEntry])
 
 /-- **Link vertices are polynomial-time.** -/
 theorem computableInPolyTime_linkVertex {u : α → ℕ} (hu : ComputableInPolyTime u inp encUnary) :
     ComputableInPolyTime (fun a => linkVertex (u a)) inp encVertex := by
-  unfold linkVertex
-  have ports := cons' (unary_add' (unary_mul' (const 3) hu) (const 1))
-    (cons' (unary_add' (unary_mul' (const 3) hu) (const 2)) (const []))
-  exact (ports.reencodeList unary_to_binary).prod (const _)
+  polytime [linkVertex]
+
+attribute [local fun_prop] computableInPolyTime_qVertex computableInPolyTime_linkVertex
 
 /-- **The network of an occurrence list is polynomial-time**, with its number of rows in binary,
 when the entries of its row tables are. -/
@@ -182,23 +165,14 @@ theorem computableInPolyTime_network (B : ℕ) {os : α → List (Occurrence ℕ
       (encProd inp encUnary) encNat) :
     ComputableInPolyTime (fun a => network (os a) B (m a) (row a)) inp
       (encProd encNat ExplicitTensorNetwork.encExplicitNetwork) := by
-  have hN := computableInPolyTime_length hos
-  have hout : ComputableInPolyTime (DescribedNetwork.equivProd (T := List ℕ)).symm
-      (encProd encUnary (encList encVertex)) ExplicitTensorNetwork.encExplicitNetwork :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hverts : ComputableInPolyTime (fun a =>
-      (List.range (m a)).map (rowVertex (os a) B (row a)) ++
-        (List.range (os a).length).map linkVertex ++
-        (List.range (os a).length).map (qVertex (os a) B)) inp (encList encVertex) :=
-    listAppend' (listAppend'
-      (mapWithInput (range.comp hm) (computableInPolyTime_rowVertex B (hos.comp (fst _ _))
-        (fun idx => (hrow idx).comp ((fst _ _).comp (fst _ _) |>.prod (snd _ _))) (snd _ _)))
-      (mapWithInput (range.comp hN) (computableInPolyTime_linkVertex (snd _ _))))
-      (mapWithInput (range.comp hN) (computableInPolyTime_qVertex B (hos.comp (fst _ _))
-        (snd _ _)))
-  unfold network
-  exact (unary_to_binary.comp (unary_add' hm hN)).prod
-    (hout.comp ((unary_mul' (const 3) hN).prod hverts))
+  have _ : ComputableInPolyTime (fun p : α × ℕ => rowVertex (os p.1) B (row p.1) p.2)
+      (encProd inp encUnary) encVertex :=
+    computableInPolyTime_rowVertex B (hos.comp (fst _ _))
+      (fun idx => (hrow idx).comp ((fst _ _).comp (fst _ _) |>.prod (snd _ _))) (snd _ _)
+  exact (by polytime [network] : ComputableInPolyTime
+    (fun a => ((network (os a) B (m a) (row a)).1,
+      ((network (os a) B (m a) (row a)).2.numEdges, (network (os a) B (m a) (row a)).2.vertices)))
+    inp (encProd encNat (encProd encUnary (encList encVertex)))).of_enc_eq fun _ => rfl
 
 /-- **The clause network is polynomial-time** from the encoded formula, with its number of rows in
 binary. -/

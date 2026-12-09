@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
@@ -407,26 +408,10 @@ theorem clawReduction_queryBound [DecidableEq Target]
     (B : ExtractedForger PK Message R Sig) (pk : PK) {q : ℕ}
     (hB : (B pk).IsQueryBounded q) :
     (clawReduction S J embed B pk).IsQueryBounded q := by
-  have hbody :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (clawReductionHandler S J embed pk))
-        (B pk)).run []).IsQueryBounded q := by
-    refine OracleComp.IsCostBounded.run_interpret (fun r acc => ?_) hB []
-    rcases r with k | payload
-    · simpa [OracleComp.sumHandler, StateT.run, StateT.lift] using
-        (ProbOracleComp.IsQueryBounded.sample
-          (spec := fun _ : M × R => Sig) (ProbComp.unifFin k)).bind
-          fun a => OracleComp.IsCostBounded.pure (a, acc) 0
-    · simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, clawReductionHandler]
-      exact (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M × R => Sig)
-        (embed payload.message, payload.opening)).bind fun sig =>
-          OracleComp.IsCostBounded.pure (sig, stepValidClaim S J embed pk acc (payload, sig)) 0
-  rw [clawReduction, ← Nat.add_zero q]
-  refine hbody.bind fun res => ?_
-  dsimp only
-  split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  unfold clawReduction
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun payload acc => ?_) hB []).bind_zero_right
+    fun res => by dsimp only; split_ifs <;> exact .pure _ 0
+  exact (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M × R => Sig) _).bind_pure
 
 /-- `Credit.target` instantiated with `actCom` and `actTag` equals `UOV.structuredTarget` at
 `actEmbed`. -/

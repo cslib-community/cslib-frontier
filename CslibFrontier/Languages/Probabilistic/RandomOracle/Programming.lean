@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 
@@ -102,8 +103,7 @@ theorem toOuterMeasure_exists_mem_fst_eq_le {α Query Value : Type*}
     (hμ : ∀ q, (μ.map f) q ≤ δ) (cache : List (Query × Value)) :
     μ.toOuterMeasure {a | ∃ e ∈ cache, e.1 = f a} ≤ cache.length * δ := by
   have hpoint (q : Query) : μ.toOuterMeasure {a | f a = q} ≤ δ :=
-    (PMF.toOuterMeasure_map_apply f μ {q}).symm.trans_le
-      ((PMF.toOuterMeasure_apply_singleton (μ.map f) q).le.trans (hμ q))
+    (Cslib.Probability.PMF.map_apply_eq_toOuterMeasure μ f q).symm.trans_le (hμ q)
   simpa only [Set.ofPred_mem_eq, List.mem_map, List.length_map] using
     (PMF.toOuterMeasure_mem_list_le μ f hpoint (cache.map Prod.fst))
 
@@ -122,12 +122,12 @@ theorem map_comp_apply_le_of_injective {α β Query : Type*} {μ : PMF α}
     {g : α → β} {emb : β → Query} (hemb : Function.Injective emb) {δ : ℝ≥0∞}
     (hμ : ∀ b, (μ.map g) b ≤ δ) (q : Query) :
     (μ.map (emb ∘ g)) q ≤ δ := by
-  rw [← PMF.map_comp, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [← PMF.map_comp, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
   by_cases hq : ∃ b, emb b = q
   · obtain ⟨b, rfl⟩ := hq
-    have hpre : emb ⁻¹' {emb b} = {b} := Set.ext fun _ => hemb.eq_iff
+    have hpre : {x | emb x = emb b} = {b} := Set.ext fun _ => hemb.eq_iff
     simpa only [hpre, PMF.toOuterMeasure_apply_singleton] using hμ b
-  · simp [Set.preimage, not_exists.mp hq]
+  · simp [not_exists.mp hq]
 
 end MinEntropyLookup
 
@@ -822,14 +822,9 @@ private theorem toOuterMeasure_hasOutputCollision_eq_not_nodup_snd {Query Digest
     (μ : PMF (α × List (Query × Digest)))
     (hnodup : ∀ res cache', (res, cache') ∈ μ.support → (cache'.map Prod.fst).Nodup) :
     μ.toOuterMeasure {x | HasOutputCollision x.2} =
-      μ.toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} := by
-  classical
-  simp only [PMF.toOuterMeasure_apply]
-  refine tsum_congr fun ⟨res, cache'⟩ => ?_
-  by_cases hmem : (res, cache') ∈ μ.support
-  · simp only [Set.indicator_apply, Set.mem_ofPred_eq,
-      hasOutputCollision_iff_not_nodup_snd (hnodup res cache' hmem)]
-  · simp only [Set.indicator_apply, (PMF.apply_eq_zero_iff _ _).mpr hmem, ite_self]
+      μ.toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} :=
+  Cslib.Probability.PMF.toOuterMeasure_congr_on_support μ fun ⟨res, cache'⟩ hmem =>
+    hasOutputCollision_iff_not_nodup_snd (hnodup res cache' hmem)
 
 /-- **Random-oracle birthday bound (`OracleComp`, distinct-key `HasOutputCollision` form)**: a
 `q`-query adaptive program against `memoize (fun _ => PMF.uniformOfFintype Digest)` from `[]`

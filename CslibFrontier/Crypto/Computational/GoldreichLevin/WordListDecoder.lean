@@ -15,8 +15,6 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Tactic.RealizePPT
 
@@ -160,10 +158,6 @@ theorem polyTime_enumList_listMaskCount_pair :
   · simp [encProd_apply, encUnary_apply]; omega
   · simp [encProd_apply, encUnary_apply]
 
-private theorem comp_prod_eq {α β γ δ : Type*} (f : β → γ → δ) (g : α → β) (h : α → γ) :
-    ((fun p : β × γ => f p.1 p.2) ∘ fun a => (g a, h a)) = fun a => f (g a) (h a) :=
-  rfl
-
 /-- Enumerating all `2 ^ listMaskCount (dimension a) (precision a)` parity guesses is
 polynomial-time from any unary `dimension` and `precision`. -/
 @[fun_prop]
@@ -173,8 +167,8 @@ theorem polyTime_enumList_listMaskCount {α : Type} {input : α ↪ List Bool}
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => enumList (listMaskCount (dimension a) (precision a)))
       input (encList encBits) := by
-  rw [← comp_prod_eq (fun n p => enumList (listMaskCount n p)) dimension precision]
-  exact polyTime_enumList_listMaskCount_pair.comp (hdimension.prod hprecision)
+  have _ := polyTime_enumList_listMaskCount_pair
+  realize_ppt
 
 /-- Computing `nonzeroSelectors (listMaskCount (dimension a) (precision a))` is polynomial-time
 from any unary `dimension` and `precision`. -/
@@ -184,10 +178,9 @@ theorem polyTime_nonzeroSelectors_listMaskCount {α : Type} {input : α ↪ List
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => nonzeroSelectors (listMaskCount (dimension a) (precision a)))
-      input (encList encBits) := by
-  unfold nonzeroSelectors
-  exact ComputableInPolyTime.filterWithInput
-    (polyTime_enumList_listMaskCount hdimension hprecision) (by fun_prop)
+      input (encList encBits) :=
+  ComputableInPolyTime.filterWithInput
+    (polyTime_enumList_listMaskCount hdimension hprecision) (by realize_ppt)
 
 /-! ### 2. Duplicate erasure on candidate word lists (`dedupWords`) -/
 
@@ -200,10 +193,8 @@ def dedupWords (words : List (List Bool)) : List (List Bool) :=
 theorem polyTime_dedupWords {α : Type} {input : α ↪ List Bool}
     {words : α → List (List Bool)}
     (hwords : ComputableInPolyTime words input (encList encBits)) :
-    ComputableInPolyTime (fun a => dedupWords (words a)) input (encList encBits) := by
-  unfold dedupWords
-  exact ComputableInPolyTime.eraseDupsByWithInput hwords
-    (.decide_eq' (ComputableInPolyTime.fst _ _).snd' (ComputableInPolyTime.snd _ _))
+    ComputableInPolyTime (fun a => dedupWords (words a)) input (encList encBits) :=
+  ComputableInPolyTime.eraseDupsByWithInput hwords (by realize_ppt)
 
 /-- `dedupWords` preserves list membership. -/
 @[simp]
@@ -610,15 +601,14 @@ theorem polyTime_lookupReply {α : Type} {input : α ↪ List Bool}
     (hquery : ComputableInPolyTime query input encBits) :
     ComputableInPolyTime (fun a => lookupReply (queries a) (replies a) (query a))
       input encBool := by
-  unfold lookupReply
   have hbeq : (List.instBEq : BEq (List Bool)) = instBEqOfDecidableEq :=
     congrArg BEq.mk <| funext fun a => funext fun b =>
       Bool.eq_iff_iff.mpr ((beq_iff_eq (a := a) (b := b)).trans decide_eq_true_iff.symm)
-  have hidx : ComputableInPolyTime (fun a => (queries a).idxOf (query a)) input encUnary := by
-    rw [hbeq, ← comp_prod_eq (fun qs q => @List.idxOf (List Bool) instBEqOfDecidableEq q qs)
-      queries query]
-    exact (ComputableInPolyTime.idxOf encBits).comp (hqueries.prod hquery)
-  exact ComputableInPolyTime.bitsGetDWithInput hreplies hidx false
+  have _ : ComputableInPolyTime (fun a => (queries a).idxOf (query a)) input encUnary := by
+    rw [hbeq]
+    exact (ComputableInPolyTime.idxOf encBits).comp
+      (g := fun a => (queries a, query a)) (by realize_ppt)
+  realize_ppt [lookupReply]
 
 /-- Looking up `query ∈ queries` in `(queries, queries.map predictor)` returns `predictor query`. -/
 theorem lookupReply_map_of_mem (predictor : List Bool → Bool)

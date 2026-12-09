@@ -112,15 +112,13 @@ theorem eval_multilinearExtension [Fintype ι] [DecidableEq ι] (g : (ι → Boo
 
 /-- An indicator polynomial has total degree at most the dimension. -/
 theorem totalDegree_indicatorPoly_le [Fintype ι] (a : ι → Bool) :
-    (indicatorPoly a : MvPolynomial ι R).totalDegree ≤ Fintype.card ι :=
-  (totalDegree_finsetProd_le_card_mul fun i _ => by split_ifs <;> total_degree).trans_eq (by simp)
+    (indicatorPoly a : MvPolynomial ι R).totalDegree ≤ Fintype.card ι := by
+  total_degree [indicatorPoly]
 
 /-- The multilinear extension has total degree at most the dimension. -/
 theorem totalDegree_multilinearExtension_le [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R) :
     (multilinearExtension g).totalDegree ≤ Fintype.card ι := by
-  have := totalDegree_indicatorPoly_le (ι := ι) (R := R)
-  rw [multilinearExtension]
-  total_degree
+  total_degree [multilinearExtension, totalDegree_indicatorPoly_le]
 
 /-- An indicator polynomial has degree at most one in each variable. -/
 theorem indicatorPoly_mem_restrictDegree [Fintype ι] (a : ι → Bool) :

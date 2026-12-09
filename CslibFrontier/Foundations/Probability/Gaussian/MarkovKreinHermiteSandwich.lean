@@ -728,8 +728,7 @@ private theorem markovKreinUpper_natDegree_le (k : ℕ) : (markovKreinUpper k).n
 
 private theorem markovKreinLower_natDegree_le (k : ℕ) : (markovKreinLower k).natDegree ≤ 4 * k := by
   have _ := markovKreinUpper_natDegree_le k
-  rw [markovKreinLower]
-  nat_degree
+  nat_degree [markovKreinLower]
 
 /-- Value at the origin: `(markovKreinUpper k).eval 0 = 1`. -/
 theorem markovKreinUpper_eval_zero (k : ℕ) : (markovKreinUpper k).eval 0 = 1 :=

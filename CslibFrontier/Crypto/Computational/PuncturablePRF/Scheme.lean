@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.GGM.Evaluation
 public import CslibFrontier.Crypto.Primitives.PuncturablePRF
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level GGM puncturable pseudorandom functions
@@ -208,21 +208,12 @@ theorem computableInPolyTime_ggmPunctureWord {generator : List Bool → List Boo
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => ggmPunctureWord generator p.1 p.2)
       (encProd encBits encBits) encPuncturedKeyWord := by
-  let step : List Bool × List (List Bool) → Bool → List Bool × List (List Bool) :=
-    punctureStep generator
-  have hstep : ComputableInPolyTime (fun q : (List Bool × List (List Bool)) × Bool =>
-      step q.1 q.2) (encProd (encProd encBits (encList encBits)) encBool)
-      (encProd encBits (encList encBits)) := by
-    dsimp [step, punctureStep]
-    have hc : ComputableInPolyTime (fun q : List Bool × Bool => child generator q.1 q.2)
-        (encProd encBits encBool) encBits := computableInPolyTime_child hgenerator
-    polytime
   have hfold : ComputableInPolyTime
-      (fun p : List Bool × List Bool => p.2.foldl step (p.1, []))
+      (fun p : List Bool × List Bool => p.2.foldl (punctureStep generator) (p.1, []))
       (encProd encBits encBits) (encProd encBits (encList encBits)) := by
     refine ComputableInPolyTime.foldl' (encA := encBool) (encL := encBits)
       (encB := encProd encBits (encList encBits))
-      (by polytime) (by polytime) hstep
+      (by realize_ppt) (by realize_ppt) (by realize_ppt [punctureStep])
       (B := fun p : List Bool × List Bool =>
         2 * ((encProd encBits encBits p).length * (encProd encBits encBits p).length) + 16)
       (((PolyBounded.const 2).mul (PolyBounded.self.mul PolyBounded.self)).add (.const 16)) ?_
@@ -230,18 +221,7 @@ theorem computableInPolyTime_ggmPunctureWord {generator : List Bool → List Boo
     refine (length_encProd_punctureStep_le generator p.1 p.2 i).trans ?_
     simp only [length_encProd, encBits_apply]
     nlinarith
-  have hcopath : ComputableInPolyTime
-      (fun p : List Bool × List Bool => (ggmPunctureWord generator p.1 p.2).copath)
-      (encProd encBits encBits) (encList encBits) := by
-    change ComputableInPolyTime
-      (fun p : List Bool × List Bool => (p.2.foldl step (p.1, [])).2.reverse)
-      (encProd encBits encBits) (encList encBits)
-    polytime
-  change ComputableInPolyTime
-    (fun p : List Bool × List Bool =>
-      PuncturedKeyWord.mk p.2 (ggmPunctureWord generator p.1 p.2).copath)
-    (encProd encBits encBits) encPuncturedKeyWord
-  polytime
+  realize_ppt [ggmPunctureWord]
 
 /-- Evaluating a word-level punctured GGM key is computable in deterministic polynomial time
 whenever its generator is. -/
@@ -252,38 +232,27 @@ theorem computableInPolyTime_ggmEvalPuncWord {generator : List Bool → List Boo
       (encProd encPuncturedKeyWord encBits) (encSilentOption encBits) := by
   let elemEnc : (Bool × (Bool × List Bool)) × ℕ ↪ List Bool :=
     encProd (encProd encBool (encProd encBool encBits)) encUnary
-  have hev : ComputableInPolyTime (fun q : List Bool × List Bool => eval generator q.1 q.2)
-      (encProd encBits encBits) encBits := computableInPolyTime_eval hgenerator
   have hbits : ComputableInPolyTime (fun w : List Bool => w) encBits (encList encBool) :=
     (bits_encList_polyTime encBool).1
-  have hzip : ComputableInPolyTime
-      (fun p : PuncturedKeyWord × List Bool =>
-        (p.2.zip (p.1.puncturedPoint.zip p.1.copath)).zipIdx)
-      (encProd encPuncturedKeyWord encBits) (encList elemEnc) :=
-    (ComputableInPolyTime.zipIdx _).comp
-      ((ComputableInPolyTime.zip encBool _).comp
-        ((hbits.comp (by polytime)).prod
-          ((ComputableInPolyTime.zip encBool encBits).comp
-            ((hbits.comp (by polytime)).prod (by polytime)))))
   have hfind : ComputableInPolyTime
       (fun p : PuncturedKeyWord × List Bool =>
         (p.2.zip (p.1.puncturedPoint.zip p.1.copath)).zipIdx.find?
           fun entry => entry.1.1 != entry.1.2.1)
       (encProd encPuncturedKeyWord encBits) (encSilentOption elemEnc) :=
-    ComputableInPolyTime.findWithInput hzip (by polytime)
+    ComputableInPolyTime.findWithInput (by realize_ppt) (by realize_ppt)
   have hbody : ComputableInPolyTime
       (fun p : PuncturedKeyWord × List Bool =>
         ((p.2.zip (p.1.puncturedPoint.zip p.1.copath)).zipIdx.find?
           fun entry => entry.1.1 != entry.1.2.1).elim none
           fun entry => some (eval generator entry.1.2.2 (p.2.drop (entry.2 + 1))))
       (encProd encPuncturedKeyWord encBits) (encSilentOption encBits) :=
-    ComputableInPolyTime.optionElimWithInput hfind (ComputableInPolyTime.const none) (by polytime)
-  have hguard : ComputableInPolyTime
+    ComputableInPolyTime.optionElimWithInput hfind (ComputableInPolyTime.const none)
+      (by realize_ppt)
+  refine (show ComputableInPolyTime
       (fun p : PuncturedKeyWord × List Bool =>
         (p.2.length == p.1.puncturedPoint.length &&
           p.1.copath.length == p.1.puncturedPoint.length))
-      (encProd encPuncturedKeyWord encBits) encBool := by polytime
-  refine hguard.ite
+      (encProd encPuncturedKeyWord encBits) encBool by realize_ppt).ite
     (by
       convert hbody using 2
       rename_i p

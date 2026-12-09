@@ -8,8 +8,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Polynomial.ResultantCoeffNorm
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # An integer polynomial for the values at algebraic roots
@@ -130,10 +130,8 @@ theorem coeffNorm1_valueResultant_le (p g : ℤ[X]) :
       rw [coeffNorm1_C]
       exact natAbs_coeff_le_coeffNorm1 g k
     exact (coeffNorm1_sub_le _ _).trans ((Nat.add_le_add hC hg).trans (le_max_right _ _))
-  have hN : f.natDegree + q.natDegree ≤ p.natDegree + g.natDegree := by
-    have : (g.map C).natDegree ≤ g.natDegree := natDegree_map_le
-    dsimp only [f, q]
-    exact Nat.add_le_add natDegree_map_le (by compute_degree!)
+  have hN : f.natDegree + q.natDegree ≤ p.natDegree + g.natDegree :=
+    Nat.add_le_add (by nat_degree) (by nat_degree)
   exact (coeffNorm1_resultant_le f q hf hq).trans (Nat.mul_le_mul (Nat.factorial_le hN)
     (Nat.pow_le_pow_right (le_trans (Nat.le_add_right _ _) (le_max_right _ _)) hN))
 
