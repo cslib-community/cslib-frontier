@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1156,15 +1157,8 @@ theorem mul_log_le_leafSize_of_balanced_discrepancy {σ : Signature} {n : ℕ}
     have hr1 : 1 ≤ r := Nat.succ_pos _
     by_cases hr_log : 4 * r + 6 ≤ Nat.log 2 n
     · exfalso
-      have hn_pow : 2 ^ (4 * r + 6) ≤ n :=
-        (Nat.pow_le_pow_right (by omega) hr_log).trans (Nat.pow_log_le_self 2 hn_ne0)
-      have hr_pow : r ≤ 2 ^ r := Nat.lt_two_pow_self.le
-      have hr_pow4 : r ≤ 2 ^ (4 * r) :=
-        hr_pow.trans (Nat.pow_le_pow_right (by omega) (by omega : r ≤ 4 * r))
-      have h8r_le : 8 * r ≤ n := by
-        calc 8 * r ≤ 64 * 2 ^ (4 * r) := by omega
-          _ = 2 ^ (4 * r + 6) := by rw [pow_add]; norm_num; ring
-          _ ≤ n := hn_pow
+      have hn_log := Nat.pow_log_le_self 2 hn_ne0
+      have h8r_le : 8 * r ≤ n := by nat_log
       have hn8 : 8 ≤ n := by omega
       obtain ⟨X, hdisj, hcard, h1⟩ :=
         one_le_two_pow_mul_nof_discrepancy_of_formula hn8 I hfan hcomp
@@ -1176,27 +1170,23 @@ theorem mul_log_le_leafSize_of_balanced_discrepancy {σ : Signature} {n : ℕ}
       have hq_ge2 : 2 ≤ q := (Nat.le_div_iff_mul_le h4r_pos).mpr (by omega)
       have hn_lt_q : n < 4 * r * (q + 1) := Nat.lt_mul_div_succ n h4r_pos
       have hn_le_6rq : n ≤ 3 * r * (2 * q) := by nlinarith
-      have hr_sq : r * r ≤ 4 ^ r := by
-        calc r * r ≤ 2 ^ r * 2 ^ r := Nat.mul_le_mul hr_pow hr_pow
-          _ = 4 ^ r := by rw [← mul_pow]; norm_num
-      have hpoly_lt : 3 * r * (2 * r + 1) < 16 * 4 ^ r := by
-        have hlin : 3 * r * (2 * r + 1) ≤ 9 * (r * r) := by nlinarith
-        have h4pos : 1 ≤ 4 ^ r := Nat.one_le_pow r 4 (by omega)
-        nlinarith
+      have h2r_eq : 2 * (4 * F.leafSize / n + 1) + 1 = 2 * r + 1 := rfl
+      rw [h2r_eq] at hbns
+      change 2 * q ≤ 4 ^ (r + 1) * (2 * r + 1) at hbns
+      have hpoly_le : 3 * r * (2 * r + 1) ≤ 9 * r ^ 2 := by nlinarith
+      have hn_le_9 : n ≤ 9 * r ^ 2 * 4 ^ (r + 1) := by
+        have h1 := hn_le_6rq.trans (Nat.mul_le_mul_left (3 * r) hbns)
+        have h2 := Nat.mul_le_mul_right (4 ^ (r + 1)) hpoly_le
+        have h3 : 3 * r * (4 ^ (r + 1) * (2 * r + 1)) = 3 * r * (2 * r + 1) * 4 ^ (r + 1) := by
+          ring
+        omega
       have hn_lt_pow : n < 2 ^ (4 * r + 6) := by
-        have h2r_eq : 2 * (4 * F.leafSize / n + 1) + 1 = 2 * r + 1 := rfl
-        rw [h2r_eq] at hbns
-        calc n ≤ 3 * r * (2 * q) := hn_le_6rq
-          _ ≤ 3 * r * (4 ^ (r + 1) * (2 * r + 1)) := Nat.mul_le_mul_left _ hbns
-          _ = 3 * r * (2 * r + 1) * 4 ^ (r + 1) := by ring
-          _ < (16 * 4 ^ r) * 4 ^ (r + 1) :=
-            Nat.mul_lt_mul_of_pos_right hpoly_lt (Nat.pow_pos (by omega))
-          _ = 2 ^ (4 * r + 6) := by
-            have h4 : ∀ m : ℕ, 4 ^ m = 2 ^ (2 * m) := fun m => by
-              rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-            rw [show (16 : ℕ) = 2 ^ 4 by norm_num, h4 r, h4 (r + 1), ← pow_add, ← pow_add]
-            congr 1
-            omega
+        have hr_pow : r ≤ 2 ^ r := Nat.lt_two_pow_self.le
+        have h16 : 16 * r ^ 2 * 4 ^ (r + 1) ≤ 2 ^ (4 * r + 6) := by nat_log
+        have hlt : 9 * r ^ 2 * 4 ^ (r + 1) < 16 * r ^ 2 * 4 ^ (r + 1) :=
+          Nat.mul_lt_mul_of_pos_right
+            (Nat.mul_lt_mul_of_pos_right (by decide : 9 < 16) (by positivity)) (by positivity)
+        omega
       exact (Nat.log_lt_of_lt_pow hn_ne0 hn_lt_pow).not_ge hr_log
     · have hlog_sub : Nat.log 2 n - 12 ≤ 4 * (4 * F.leafSize / n) := by omega
       calc n * (Nat.log 2 n - 12)
@@ -1278,49 +1268,31 @@ private theorem balanced_exponent_bound {n r : ℕ} (hr : 1 ≤ r) (hn_ne0 : n �
       (n + 1) + (1 + n * (r + 1) + (r + 1) * 2 ^ (r * q)) ≤
         2 ^ ((r + 1) * q - (2 * m + 1)) := by
   intro q m
-  have hn_pow : 2 ^ (4 * r + 6) ≤ n :=
-    (Nat.pow_le_pow_right (by omega) hr_log).trans (Nat.pow_log_le_self 2 hn_ne0)
-  have hr_pow : r < 2 ^ (2 * r) :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega : r ≤ 2 * r))
-  have h4r_le : 4 * r ≤ 2 ^ (2 * r + 2) := by
-    rw [pow_add]
-    norm_num
-    omega
-  have hmul : 4 * r * 2 ^ (2 * r + 4) ≤ n :=
-    calc 4 * r * 2 ^ (2 * r + 4)
-        ≤ 2 ^ (2 * r + 2) * 2 ^ (2 * r + 4) := Nat.mul_le_mul_right _ h4r_le
-      _ = 2 ^ (4 * r + 6) := by rw [← pow_add]; congr 1; omega
-      _ ≤ n := hn_pow
+  have hn_log := Nat.pow_log_le_self 2 hn_ne0
+  have hmul : 4 * r * 2 ^ (2 * r + 4) ≤ n := by nat_log
   have h4r_pos : 0 < 4 * r := by positivity
   have hq_pow : 2 ^ (2 * r + 4) ≤ q := (Nat.le_div_iff_mul_le h4r_pos).mpr (by linarith)
-  have h2r_lt : 2 * r < 2 ^ (2 * r) := Nat.lt_two_pow_self
-  have hpow_ge : 16 * (2 * r + 1) ≤ 2 ^ (2 * r + 4) := by
-    rw [pow_add]
-    norm_num
-    omega
+  have h2r : 2 * r + 1 ≤ 2 ^ (2 * r) := Nat.lt_two_pow_self
+  have hpow_ge : 16 * (2 * r + 1) ≤ 2 ^ (2 * r + 4) := by nat_log
   have hq_ge : 2 * r + 28 ≤ q := by omega
   have hm_def : m = q / 4 + 1 := rfl
   have hadd_rq : (r + 1) * q = r * q + q := by ring
   have h2m_le : 2 * m + 1 ≤ (r + 1) * q := by omega
   have hE_ge : r * q + r + 10 ≤ (r + 1) * q - (2 * m + 1) := by omega
   refine ⟨h2m_le, ?_⟩
-  have h1024 : 1024 * 2 ^ r * 2 ^ (r * q) ≤ 2 ^ ((r + 1) * q - (2 * m + 1)) := by
-    calc 1024 * 2 ^ r * 2 ^ (r * q)
-        = 2 ^ (r * q + r + 10) := by rw [pow_add, pow_add]; norm_num; ring
-      _ ≤ 2 ^ ((r + 1) * q - (2 * m + 1)) := Nat.pow_le_pow_right (by omega) hE_ge
-  have hn_lt : n < 4 * r * (q + 1) := Nat.lt_mul_div_succ n h4r_pos
-  have hn_le_rq : n ≤ 8 * (r * q) := by nlinarith
-  have hrq_lt : r * q < 2 ^ (r * q) := Nat.lt_two_pow_self
-  have hnB : n ≤ 8 * 2 ^ (r * q) := by omega
+  have hnB : n ≤ 2 ^ (r * q + 3) := by
+    have hn_lt : n < 4 * r * (q + 1) := Nat.lt_mul_div_succ n h4r_pos
+    have hn_le_rq : n ≤ 8 * (r * q) := by nlinarith
+    have hrq_lt : r * q < 2 ^ (r * q) := Nat.lt_two_pow_self
+    nat_log
   have hrA : r + 1 ≤ 2 ^ r := Nat.lt_two_pow_self
-  have hA_pos : 1 ≤ 2 ^ r := Nat.one_le_pow r 2 (by omega)
-  have hB_pos : 1 ≤ 2 ^ (r * q) := Nat.one_le_pow (r * q) 2 (by omega)
-  have hterm1 : n * (r + 1) ≤ (8 * 2 ^ (r * q)) * 2 ^ r := Nat.mul_le_mul hnB hrA
-  have hterm2 : (r + 1) * 2 ^ (r * q) ≤ 2 ^ r * 2 ^ (r * q) := Nat.mul_le_mul_right _ hrA
-  have hterm3 : n ≤ 8 * (2 ^ r * 2 ^ (r * q)) := by nlinarith
-  have hsum_le : (n + 1) + (1 + n * (r + 1) + (r + 1) * 2 ^ (r * q)) ≤
-      1024 * 2 ^ r * 2 ^ (r * q) := by nlinarith
-  exact hsum_le.trans h1024
+  have h0 : 1 ≤ 2 ^ (r * q + r + 3) := Nat.one_le_two_pow
+  have h1 : n * (r + 1) ≤ 2 ^ (r * q + r + 3) := by nat_log
+  have h2 : (r + 1) * 2 ^ (r * q) ≤ 2 ^ (r * q + r + 3) := by nat_log
+  have h3 : n ≤ 2 ^ (r * q + r + 3) := by nat_log
+  have hsum : n + 1 + (1 + n * (r + 1) + (r + 1) * 2 ^ (r * q)) ≤ 5 * 2 ^ (r * q + r + 3) := by
+    omega
+  exact hsum.trans (by nat_log)
 
 /-- **Probabilistic existence of Boolean functions with exponentially small balanced NOF
 discrepancy.** By Hoeffding's inequality (`Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le`)

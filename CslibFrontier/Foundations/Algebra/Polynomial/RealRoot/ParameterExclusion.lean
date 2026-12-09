@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Polynomial.ResultantCoeffNorm
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -66,11 +67,7 @@ theorem eval_C_ne_zero_of_bivariateCoeffNorm1_add_one_le {P : Polynomial (Polyno
   max ((2 * D).size * (2 * D) + (D.size + H) * (2 * D)) (H + (H + 1) * D) + 1
 
 private theorem add_one_le_pow_two {M K E : ℕ} (hM : M ≤ 2 ^ K) (hE : K + 1 ≤ E) :
-    M + 1 ≤ 2 ^ E := by
-  calc
-    _ ≤ 2 ^ K * 2 := by have := @Nat.one_le_two_pow K; omega
-    _ = 2 ^ (K + 1) := (pow_succ _ _).symm
-    _ ≤ _ := Nat.pow_le_pow_right (by decide) hE
+    M + 1 ≤ 2 ^ E := by nat_log
 
 /-- The chosen parameter exceeds the coefficient norm of the value section plus one. -/
 theorem coeffNorm1_eval_C_add_one_le_parameterExclusion {P : Polynomial (Polynomial ℤ)} {D H : ℕ}
@@ -78,30 +75,26 @@ theorem coeffNorm1_eval_C_add_one_le_parameterExclusion {P : Polynomial (Polynom
     (P.eval (C ((2 : ℤ) ^ (H + 1)))).coeffNorm1 + 1 ≤ 2 ^ parameterExclusionExponent D H := by
   let a : ℤ := 2 ^ (H + 1)
   have ha : a.natAbs = 2 ^ (H + 1) := by simp [a, Int.natAbs_pow]
-  refine add_one_le_pow_two ?_ (Nat.succ_le_succ (le_max_right _ _))
-  calc
-    _ ≤ P.bivariateCoeffNorm1 * a.natAbs ^ P.natDegree :=
-      coeffNorm1_eval_C_le P a (ha ▸ Nat.one_le_two_pow)
-    _ ≤ 2 ^ H * (2 ^ (H + 1)) ^ D :=
-      ha ▸ Nat.mul_le_mul hH (Nat.pow_le_pow_right Nat.one_le_two_pow hD)
-    _ = _ := by rw [← pow_mul, ← pow_add]
+  have hc := coeffNorm1_eval_C_le P a (ha ▸ Nat.one_le_two_pow)
+  have hmul : (H + 1) * P.natDegree ≤ (H + 1) * D := Nat.mul_le_mul_left _ hD
+  have hmax : H + (H + 1) * D + 1 ≤ parameterExclusionExponent D H :=
+    Nat.succ_le_succ (le_max_right _ _)
+  rw [ha] at hc
+  nat_log
 
 private theorem resultant_le_pow_two {P : Polynomial (Polynomial ℤ)} {D H : ℕ}
     (hD : P.natDegree ≤ D) (hH : P.bivariateCoeffNorm1 ≤ 2 ^ H) :
     (P.resultant P.derivative).coeffNorm1 ≤
       2 ^ ((2 * D).size * (2 * D) + (D.size + H) * (2 * D)) := by
+  have hres := coeffNorm1_resultant_derivative_le P hD hH
+  have hfac : (2 * D).factorial ≤ (2 * D) ^ (2 * D) := Nat.factorial_le_pow _
+  have hsz1 : 2 * D < 2 ^ (2 * D).size := Nat.lt_size_self _
+  have hsz2 : D < 2 ^ D.size := Nat.lt_size_self _
   have hA : max 1 (max 1 D * 2 ^ H) ≤ 2 ^ (D.size + H) := by
-    rw [pow_add]
-    exact max_le (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _))
-      (Nat.mul_le_mul_right _ (max_le Nat.one_le_two_pow (Nat.lt_size_self _).le))
-  calc
-    _ ≤ (2 * D).factorial * max 1 (max 1 D * 2 ^ H) ^ (2 * D) :=
-      coeffNorm1_resultant_derivative_le P hD hH
-    _ ≤ (2 ^ (2 * D).size) ^ (2 * D) * (2 ^ (D.size + H)) ^ (2 * D) :=
-      Nat.mul_le_mul
-        ((Nat.factorial_le_pow _).trans (Nat.pow_le_pow_left (Nat.lt_size_self _).le _))
-        (Nat.pow_le_pow_left hA _)
-    _ = _ := by rw [← pow_mul, ← pow_mul, ← pow_add]
+    refine max_le Nat.one_le_two_pow ?_
+    have : max 1 D ≤ 2 ^ D.size := max_le Nat.one_le_two_pow hsz2.le
+    nat_log
+  nat_log
 
 /-- Choose a value cutoff and parameter at powers of two from degree and norm bounds. At the
 chosen parameter neither the value section nor the nonzero derivative resultant vanishes. -/

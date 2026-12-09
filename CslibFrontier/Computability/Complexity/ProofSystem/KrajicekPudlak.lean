@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Krajíček–Pudlák (1989): optimal and p-optimal proof systems from exponential collapses
@@ -173,11 +174,8 @@ private theorem two_pow_length_encNat_le (b : ℕ) : 2 ^ (encNat b).length ≤ 2
   · subst hb; simp [encNat_apply]
   · have hlog : (encNat b).length ≤ Nat.log2 b + 1 := length_encNat_le_log2 le_rfl
     have hpow : 2 ^ Nat.log2 b ≤ b := Nat.log2_self_le hb
-    calc 2 ^ (encNat b).length
-        ≤ 2 ^ (Nat.log2 b + 1) := Nat.pow_le_pow_right (by norm_num) hlog
-      _ = 2 * 2 ^ Nat.log2 b := by rw [pow_succ']
-      _ ≤ 2 * b := Nat.mul_le_mul_left 2 hpow
-      _ ≤ 2 * b + 1 := Nat.le_succ _
+    have : 2 ^ (encNat b).length ≤ 2 * b := by nat_log
+    omega
 
 private theorem two_pow_mul_length_encDescBudget_le (k : ℕ) (d : Desc) (b : ℕ) :
     2 ^ (k * (encDescBudget ⟨d, b⟩).length) ≤
@@ -292,21 +290,12 @@ private theorem exists_computableInO_certLen :
   rw [hEq] at hO
   refine ⟨2 * D, _, hO.mono_time (C * 2 ^ (3 * D) + 1) fun z => ?_⟩
   simp only [encBits_apply]
-  have h1 : (z.length + 1) ^ D ≤ (2 ^ z.length) ^ D :=
-    Nat.pow_le_pow_left Nat.lt_two_pow_self D
   have h2 : C * 2 ^ (D * (z.length + 3)) * (z.length + 1) ^ D ≤
       C * 2 ^ (3 * D) * 2 ^ (2 * D * z.length) := by
-    calc C * 2 ^ (D * (z.length + 3)) * (z.length + 1) ^ D
-        ≤ C * 2 ^ (D * (z.length + 3)) * (2 ^ z.length) ^ D := by gcongr
-      _ = C * 2 ^ (3 * D) * 2 ^ (2 * D * z.length) := by
-          rw [Nat.mul_add, pow_add, ← pow_mul]
-          have hpow1 : 2 ^ (D * 3) = 2 ^ (3 * D) := by rw [Nat.mul_comm]
-          have hpow2 : 2 ^ (D * z.length) * 2 ^ (z.length * D) = 2 ^ (2 * D * z.length) := by
-            rw [← pow_add]; congr 1; ring
-          calc C * (2 ^ (D * z.length) * 2 ^ (D * 3)) * 2 ^ (z.length * D)
-              = C * 2 ^ (3 * D) * (2 ^ (D * z.length) * 2 ^ (z.length * D)) := by
-                  rw [hpow1]; ring
-            _ = C * 2 ^ (3 * D) * 2 ^ (2 * D * z.length) := by rw [hpow2]
+    rw [mul_assoc, mul_assoc]
+    refine Nat.mul_le_mul_left C ?_
+    have : D * (z.length + 3) + z.length * D = 3 * D + 2 * D * z.length := by ring
+    nat_log
   exact h2.trans (Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _))
 
 /-- The bounded-budget unsoundness language lies in `NE`. -/
@@ -320,9 +309,9 @@ private theorem BadDesc_mem_NE : BadDesc ∈ NE encBits := by
     (t := fun n => 2 ^ (K * n))
     (C := 2 + c_v * 8 ^ d_v) hℓ hV fun z w hw => ?_⟩
   simp only [encBits_apply]
-  have h1 : z.length ≤ 2 ^ (K * z.length) :=
-    Nat.lt_two_pow_self.le.trans
-      (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega)))
+  have h1 : z.length ≤ 2 ^ (K * z.length) := by
+    have : z.length ≤ K * z.length := Nat.le_mul_of_pos_left _ (by omega)
+    nat_log
   have h2 : 2 ^ (K₁ * z.length) ≤ 2 ^ (K * z.length) :=
     Nat.pow_le_pow_right (by norm_num)
       (Nat.mul_le_mul_right _ ((le_max_left _ _).trans (le_max_left _ _)))
@@ -332,14 +321,13 @@ private theorem BadDesc_mem_NE : BadDesc ∈ NE encBits := by
     have hzn : z.length < 2 ^ z.length := Nat.lt_two_pow_self
     omega
   have h3 : T_v (z, w) ≤ c_v * 8 ^ d_v * 2 ^ (K * z.length) := by
-    calc T_v (z, w)
-        ≤ c_v * ((encProd encBits encBits (z, w)).length + 1) ^ d_v := hle_v (z, w)
-      _ ≤ c_v * (8 * 2 ^ z.length) ^ d_v := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hpair_len _)
-      _ = c_v * 8 ^ d_v * 2 ^ (d_v * z.length) := by
-          rw [Nat.mul_pow, ← pow_mul, Nat.mul_comm z.length d_v, Nat.mul_assoc]
-      _ ≤ c_v * 8 ^ d_v * 2 ^ (K * z.length) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num)
-            (Nat.mul_le_mul_right _ ((le_max_right _ _).trans (le_max_left _ _))))
+    refine (hle_v (z, w)).trans ?_
+    rw [mul_assoc]
+    refine Nat.mul_le_mul_left c_v ?_
+    have : d_v * z.length ≤ K * z.length :=
+      Nat.mul_le_mul_right _ ((le_max_right _ _).trans (le_max_left _ _))
+    have : (3 + z.length) * d_v ≤ 3 * d_v + K * z.length := by nlinarith
+    nat_log
   calc z.length + 2 ^ (K₁ * z.length) + T_v (z, w)
       ≤ 2 ^ (K * z.length) + 2 ^ (K * z.length) + c_v * 8 ^ d_v * 2 ^ (K * z.length) := by omega
     _ = (2 + c_v * 8 ^ d_v) * 2 ^ (K * z.length) := by ring

@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Communication.Lifting.Complexity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
@@ -253,10 +254,7 @@ inner-product gadget [NisanWigderson1995]. -/
 for all `1 ≤ t`, `8 * t * 6 ^ t ≤ D(liftedKushilevitz t)`. -/
 theorem ecomplexityFun_liftedKushilevitz_ge {t : ℕ} (ht : 1 ≤ t) :
     ((8 * t * 6 ^ t : ℕ) : ℕ∞) ≤ Protocol.ecomplexityFun (liftedKushilevitz t) := by
-  have hn : 2 ≤ 6 ^ t := by
-    calc 2 ≤ 6 := by decide
-      _ = 6 ^ 1 := (pow_one 6).symm
-      _ ≤ 6 ^ t := Nat.pow_le_pow_right (by decide) ht
+  have hn : 2 ≤ 6 ^ t := by nat_log
   have hb : (2048 : ℕ) * Real.log (6 ^ t : ℕ) ≤ ((6144 * t : ℕ) : ℝ) * Real.log 2 := by
     have hlog6 : Real.log (6 : ℝ) ≤ 3 * Real.log 2 := by
       have h6le : (6 : ℝ) ≤ (2 : ℝ) ^ (3 : ℕ) := by norm_num
@@ -283,23 +281,8 @@ theorem rank_liftedKushilevitz_le {t : ℕ} (ht : 1 ≤ t) :
     (communicationMatrix ℝ (liftedKushilevitz t)).rank ≤ 2 ^ (6148 * t * 3 ^ t) := by
   have h1 := rank_communicationMatrix_lift_dotProduct_le (R := ℝ) (b := 6144 * t)
     (degree_le_iff_mem_lowDegree.1 (degree_kushilevitzIter t).le)
-  have h6le : 6 ^ t + 1 ≤ 2 ^ (3 * t + 1) := by
-    have h6 : 6 ^ t ≤ 2 ^ (3 * t) := by
-      calc 6 ^ t ≤ 8 ^ t := Nat.pow_le_pow_left (by decide) t
-        _ = (2 ^ 3) ^ t := by norm_num
-        _ = 2 ^ (3 * t) := by rw [← pow_mul]
-    have h1le : 1 ≤ 2 ^ (3 * t) := Nat.one_le_two_pow
-    rw [pow_succ']
-    omega
-  have hbase : (6 ^ t + 1) * 2 ^ (6144 * t) ≤ 2 ^ (6148 * t) := by
-    calc (6 ^ t + 1) * 2 ^ (6144 * t)
-        ≤ 2 ^ (3 * t + 1) * 2 ^ (6144 * t) := Nat.mul_le_mul_right _ h6le
-      _ = 2 ^ (3 * t + 1 + 6144 * t) := by rw [← pow_add]
-      _ ≤ 2 ^ (6148 * t) := Nat.pow_le_pow_right (by decide) (by omega)
-  calc (communicationMatrix ℝ (liftedKushilevitz t)).rank
-      ≤ ((6 ^ t + 1) * 2 ^ (6144 * t)) ^ (3 ^ t) := h1
-    _ ≤ (2 ^ (6148 * t)) ^ (3 ^ t) := Nat.pow_le_pow_left hbase (3 ^ t)
-    _ = 2 ^ (6148 * t * 3 ^ t) := by rw [← pow_mul]
+  have hbase : (6 ^ t + 1) * 2 ^ (6144 * t) ≤ 2 ^ (6148 * t) := by nat_log
+  exact h1.trans (by nat_log)
 
 /-- The communication matrix of `liftedKushilevitz t` is nonzero for `1 ≤ t`, hence has rank at
 least `1`. -/
@@ -547,11 +530,9 @@ theorem not_linear_logRank_bound :
   have hstrict := hF p hp
   have hL1 : 1 ≤ Nat.log 2 (communicationMatrix ℝ F).rank + 1 := Nat.succ_pos _
   have hpow5 : p.depth ^ 5 ≤ c ^ 5 * (Nat.log 2 (communicationMatrix ℝ F).rank + 1) ^ 8 := by
-    calc p.depth ^ 5
-        ≤ (c * (Nat.log 2 (communicationMatrix ℝ F).rank + 1)) ^ 5 := Nat.pow_le_pow_left hdepth 5
-      _ = c ^ 5 * (Nat.log 2 (communicationMatrix ℝ F).rank + 1) ^ 5 := by rw [mul_pow]
-      _ ≤ c ^ 5 * (Nat.log 2 (communicationMatrix ℝ F).rank + 1) ^ 8 :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hL1 (by decide))
+    refine (Nat.pow_le_pow_left hdepth 5).trans ?_
+    rw [mul_pow]
+    exact Nat.mul_le_mul_left _ (by nat_log)
   omega
 
 end Cslib.Communication

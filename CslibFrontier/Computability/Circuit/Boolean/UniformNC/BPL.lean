@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin
@@ -269,26 +270,18 @@ private theorem size_bpl_bounds (n : ℕ) :
   have hV_le : bplVerts (k := k) (State := State) c n ≤ 2 ^ (E * (L + 1)) := by
     have hV_eq : bplVerts (k := k) (State := State) c n = (n + 2) ^ E := by
       simp only [bplVerts, vertexBound, radix, ← pow_mul, E]
+    have : (L + 1) * E = E * (L + 1) := Nat.mul_comm _ _
     rw [hV_eq]
-    exact (Nat.pow_le_pow_left hn2 E).trans_eq (by rw [← pow_mul, Nat.mul_comm])
+    nat_log
   have hT_le : polyClock d n + 1 < 2 ^ (d * (L + 1) + 3) := by
     have h2n1 : 2 * (n + 1) ≤ 2 ^ (L + 1) := by
       rw [pow_succ']
       omega
-    have hpow : (2 * (n + 1)) ^ d ≤ 2 ^ (d * (L + 1)) :=
-      (Nat.pow_le_pow_left h2n1 d).trans_eq (by rw [← pow_mul, Nat.mul_comm])
-    have hpos : 1 ≤ 2 ^ (d * (L + 1)) := Nat.one_le_two_pow
-    have h8 : 2 ^ (d * (L + 1) + 3) = 8 * 2 ^ (d * (L + 1)) := by ring
+    have : (L + 1) * d = d * (L + 1) := Nat.mul_comm _ _
     dsimp only [polyClock]
-    rw [h8]
-    omega
+    nat_log
   have hVW_lt : bplVerts (k := k) (State := State) c n * (polyClock d n + 1) <
-      2 ^ (E * (L + 1) + d * (L + 1) + 3) := by
-    calc bplVerts (k := k) (State := State) c n * (polyClock d n + 1)
-        ≤ 2 ^ (E * (L + 1)) * (polyClock d n + 1) := Nat.mul_le_mul_right _ hV_le
-      _ < 2 ^ (E * (L + 1)) * 2 ^ (d * (L + 1) + 3) :=
-          Nat.mul_lt_mul_of_pos_left hT_le (Nat.two_pow_pos _)
-      _ = 2 ^ (E * (L + 1) + d * (L + 1) + 3) := by rw [← pow_add, ← Nat.add_assoc]
+      2 ^ (E * (L + 1) + d * (L + 1) + 3) := by nat_log
   have hPE : 2 * E + 2 ≤ P := le_max_left _ _
   have hPd : 2 * d + 4 ≤ P := le_max_right _ _
   have h1 : Nat.size (polyClock d n) ≤ d * (L + 1) + 3 :=

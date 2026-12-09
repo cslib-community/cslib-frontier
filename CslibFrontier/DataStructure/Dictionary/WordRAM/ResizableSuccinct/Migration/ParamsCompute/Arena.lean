@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -234,14 +235,10 @@ theorem compactedItemWords_le_linear {U V w N n : ℕ}
 private theorem logLogFactor_le_three_mul_w {w N : ℕ} (hw : 0 < w) (hN : Fits w N) :
     Dynamic.logLogFactor N ≤ 3 * w := by
   unfold Dynamic.logLogFactor
-  have hmax : max N 4 ≤ 2 ^ (w + 2) := by
-    refine max_le (hN.le.trans (Nat.pow_le_pow_right two_pos (by omega))) ?_
-    calc 4 = 2 ^ 2 := by decide
-      _ ≤ 2 ^ (w + 2) := Nat.pow_le_pow_right two_pos (by omega)
-  have hc1 : Nat.clog 2 (max N 4) ≤ w + 2 :=
-    (Nat.clog_le_iff_le_pow one_lt_two).mpr hmax
-  exact (Nat.clog_mono_right 2 hc1).trans
-    ((Nat.clog_le_iff_le_pow one_lt_two).mpr (by linarith [@Nat.lt_two_pow_self (3 * w)]))
+  have hN_le := hN.le
+  have hmax : max N 4 ≤ 2 ^ (w + 2) := max_le (by nat_log) (by nat_log)
+  have hc1 : Nat.clog 2 (max N 4) ≤ w + 2 := by nat_log
+  nat_log
 
 /-- Parameter-free `O(N)` word bound on `offCompItems U w N` (`≤ 252 * N + 439`) for all
 `0 < w`, `N ≤ U`, and `Fits w U`, independent of `(U, V, w)`. -/

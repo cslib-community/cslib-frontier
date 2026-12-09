@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.NumberTheory.Bertrand
 
@@ -1148,28 +1149,21 @@ theorem exists_normGraph_altFormula_two_and_three_lb {s q : ℕ} (hs : s ≠ 0) 
   classical
   have hpow_ne : 2 ^ (q - 1) ≠ 0 := Nat.pos_iff_ne_zero.mp (Nat.pow_pos (by decide))
   obtain ⟨p, hp_prime, hp_gt, hp_le0⟩ := Nat.exists_prime_lt_and_le_two_mul (2 ^ (q - 1)) hpow_ne
-  have hp_le : p ≤ 2 ^ q := by
-    have hq1 : (q - 1) + 1 = q := by omega
-    calc p ≤ 2 * 2 ^ (q - 1) := hp_le0
-      _ = 2 ^ ((q - 1) + 1) := (pow_succ' 2 (q - 1)).symm
-      _ = 2 ^ q := by rw [hq1]
+  have hp_le : p ≤ 2 ^ q := by nat_log
   have : Fact p.Prime := ⟨hp_prime⟩
   set m := (s + 1) * q
   set N := Fintype.card (NormVertex p s)
   have hN_eq : N = p ^ s * (p - 1) := card_normVertex p hs
   have hN_le : N ≤ 2 ^ m := by
     rw [hN_eq]
-    calc p ^ s * (p - 1) ≤ p ^ s * p := Nat.mul_le_mul_left _ (Nat.sub_le p 1)
-      _ = p ^ (s + 1) := (pow_succ p s).symm
-      _ ≤ (2 ^ q) ^ (s + 1) := Nat.pow_le_pow_left hp_le (s + 1)
-      _ = 2 ^ m := by rw [← pow_mul, mul_comm]
+    have : p - 1 ≤ 2 ^ q := by omega
+    have : q * s + q = m := by ring
+    nat_log
   have hN_ge : 2 ^ ((s + 1) * (q - 1)) ≤ N := by
     rw [hN_eq]
-    calc 2 ^ ((s + 1) * (q - 1))
-        = (2 ^ (q - 1)) ^ s * 2 ^ (q - 1) := by
-          rw [← pow_mul, mul_comm (q - 1) s, ← pow_add, show s * (q - 1) + (q - 1) =
-            (s + 1) * (q - 1) by ring]
-      _ ≤ p ^ s * (p - 1) := Nat.mul_le_mul (Nat.pow_le_pow_left hp_gt.le s) (by omega)
+    have : 2 ^ (q - 1) ≤ p - 1 := by omega
+    have : (s + 1) * (q - 1) = (q - 1) * s + (q - 1) := by ring
+    nat_log
   let eV : NormVertex p s ≃ Fin N := Fintype.equivFin (NormVertex p s)
   let eB : BitString m ≃ Fin (2 ^ m) :=
     (Fintype.equivFin (BitString m)).trans (finCongr BitString.card)
@@ -1195,8 +1189,7 @@ theorem exists_normGraph_altFormula_two_and_three_lb {s q : ℕ} (hs : s ≠ 0) 
   have hs2 : 2 ≤ s + 1 := Nat.succ_le_succ (Nat.pos_of_ne_zero hs)
   have ht2 : 2 ≤ s.factorial + 1 := Nat.succ_le_succ (Nat.factorial_pos s)
   have hps_pos : 0 < p ^ s - 1 := by
-    have : 2 ≤ p ^ s := (by simpa using hp_prime.two_le : 2 ≤ p ^ 1).trans
-      (Nat.pow_le_pow_right (by omega) (Nat.pos_of_ne_zero hs))
+    have : 2 ≤ p ^ s := hp_prime.two_le.trans (Nat.le_self_pow hs p)
     omega
   have hmax_deg : max (((s + 1) - 1) * Cslib.maxRowWeight (splitMatrix f))
       (((s.factorial + 1) - 1) * Cslib.maxColWeight (splitMatrix f)) ≤
@@ -2717,29 +2710,16 @@ theorem notMem_NC_one_of_bipartiteProjDim (K : Type*) [DivisionRing K]
     have hpd_le : Cslib.bipartiteProjDim K (G m) ≤ bp.size + 1 :=
       hsplit_eq ▸ bipartiteProjDim_le_branchingProgram_size_add_one K bp
     have h2log : 2 ^ (Nat.log 2 (2 * m) + 1) ≤ m ^ 3 := by
-      have h1 : 2 ^ Nat.log 2 (2 * m) ≤ 2 * m := Nat.pow_log_le_self 2 (by omega)
-      have hm2 : 4 ≤ m * m := by nlinarith
-      calc 2 ^ (Nat.log 2 (2 * m) + 1) = 2 * 2 ^ Nat.log 2 (2 * m) := pow_succ' 2 _
-        _ ≤ 4 * m := by omega
-        _ ≤ (m * m) * m := Nat.mul_le_mul_right m hm2
-        _ = m ^ 3 := by ring
+      have : 2 ^ (Nat.log 2 (2 * m) + 1) ≤ 4 * m := by nat_log
+      have : m ^ 3 = m * m * m := by ring
+      nlinarith
     have hpow_le : 3 * 2 ^ F₀.depth + 1 ≤ m ^ (3 * c + 3) := by
-      calc 3 * 2 ^ F₀.depth + 1
-          ≤ 3 * 2 ^ (c * (Nat.log 2 (2 * m) + 1) + 1) + 1 :=
-            Nat.add_le_add_right (Nat.mul_le_mul_left 3
-              (Nat.pow_le_pow_right (by decide) hF₀_depth)) 1
-        _ = 6 * (2 ^ (Nat.log 2 (2 * m) + 1)) ^ c + 1 := by
-            rw [pow_succ, pow_mul']
-            ring
-        _ ≤ 6 * (m ^ 3) ^ c + 1 :=
-            Nat.add_le_add_right (Nat.mul_le_mul_left 6 (Nat.pow_le_pow_left h2log c)) 1
-        _ = 6 * m ^ (3 * c) + 1 := by rw [← pow_mul]
-        _ ≤ m ^ 3 * m ^ (3 * c) := by
-            have hm3 : 64 ≤ m ^ 3 :=
-              (by decide : 64 ≤ 4 ^ 3).trans (Nat.pow_le_pow_left hm4 3)
-            have hmc_pos : 1 ≤ m ^ (3 * c) := Nat.one_le_pow _ _ (by omega)
-            nlinarith
-        _ = m ^ (3 * c + 3) := by rw [← pow_add, add_comm]
+      have h1 : 2 ^ F₀.depth ≤ 2 * (2 ^ (Nat.log 2 (2 * m) + 1)) ^ c := by nat_log
+      have h2 : (2 ^ (Nat.log 2 (2 * m) + 1)) ^ c ≤ m ^ (3 * c) := by nat_log
+      have hm3 : 64 ≤ m ^ 3 := (by decide : 64 ≤ 4 ^ 3).trans (by nat_log)
+      have hmc_pos : 1 ≤ m ^ (3 * c) := by nat_log
+      rw [show 3 * c + 3 = 3 + 3 * c by omega, pow_add]
+      nlinarith
     have hfinal : Cslib.bipartiteProjDim K (G m) ≤ m ^ k_exp :=
       hpd_le.trans ((Nat.add_le_add_right hbp_sz 1).trans hpow_le)
     omega

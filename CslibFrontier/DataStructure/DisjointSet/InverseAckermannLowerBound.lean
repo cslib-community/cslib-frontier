@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.DisjointSet.UnionFind
 public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 import CslibFrontier.DataStructure.DisjointSet.Tarjan
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Order.Iterate
 
@@ -2556,9 +2557,7 @@ private theorem hardParams_div {k q : ℕ} (hk : 1 ≤ k) (hq : 1 ≤ q) :
   have hrk : 2 ≤ hardRank k (4 ^ (k - 1) * q) := by
     have h := two_mul_le_hardRank hk hd
     omega
-  have hN : 2 ≤ N := by
-    calc (2 : ℕ) = 2 ^ 1 := rfl
-      _ ≤ N := Nat.pow_le_pow_right (by decide) (by omega)
+  have hN : 2 ≤ N := by nat_log
   rw [Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
 
 /-- Upper bound `Nat.inverseAckermannTwo m N ≤ k + 2` for all `k ≥ 1` and `q : ℕ`. -/
@@ -2701,9 +2700,7 @@ private theorem ackermann_two_le_hardRank : ∀ j : ℕ, Nat.ackermann 2 j ≤ h
     | succ j' =>
       have ha : Nat.ackermann 2 (j' + 2) ≤ 4 * Nat.ackermann 2 (j' + 1) := by
         rw [Nat.ackermann_two, Nat.ackermann_two]
-        have hp : 4 ≤ 2 ^ (j' + 2) := by
-          calc (4 : ℕ) = 2 ^ 2 := rfl
-            _ ≤ 2 ^ (j' + 2) := Nat.pow_le_pow_right (by decide) (by omega)
+        have hp : 4 ≤ 2 ^ (j' + 2) := by nat_log
         have hpow : 2 ^ (j' + 3) * (j' + 3) = 2 ^ (j' + 2) * (2 * j' + 6) := by
           rw [show j' + 3 = (j' + 2) + 1 by omega, Nat.pow_succ, Nat.mul_assoc]
           congr 1
@@ -2795,9 +2792,7 @@ theorem le_inverseAckermannTwo_hardParams {k q : ℕ} (hk : 2 ≤ k) (hq : 1 ≤
     | zero =>
       exact (ackermann_two_le_hardRank (q + 1)).trans (hardRank_mono_right 2 (by omega))
     | succ k₀ =>
-      have hp : 16 ≤ 4 ^ (k₀ + 2) := by
-        calc (16 : ℕ) = 4 ^ 2 := rfl
-          _ ≤ 4 ^ (k₀ + 2) := Nat.pow_le_pow_right (by decide) (by omega)
+      have hp : 16 ≤ 4 ^ (k₀ + 2) := by nat_log
       have hmul : 16 * q ≤ 4 ^ (k₀ + 2) * q := Nat.mul_le_mul_right q hp
       exact (ackermann_le_hardRank_ge_three k₀ (q + 1)).trans
         (hardRank_mono_right (k₀ + 3) (by

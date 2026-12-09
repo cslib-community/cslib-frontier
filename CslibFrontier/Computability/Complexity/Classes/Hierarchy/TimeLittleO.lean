@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Size
 
@@ -161,15 +162,8 @@ private theorem eventually_two_pow_cutoff_le {f g : ℕ → ℕ} (hn : ∀ n, n 
   have h2 : 2 ^ (Nat.size (g n) - 1) ≤ g n := Nat.lt_size.mp (by omega)
   have h3 := Nat.lt_size_self (f n * (Nat.size (f n) + 1))
   unfold cutoff
-  calc 2 ^ (Nat.size (g n) - Nat.size (f n * (Nat.size (f n) + 1))) *
-        (f n * (Nat.size (f n) + 1))
-      ≤ 2 ^ (Nat.size (g n) - Nat.size (f n * (Nat.size (f n) + 1))) *
-        2 ^ Nat.size (f n * (Nat.size (f n) + 1)) := Nat.mul_le_mul_left _ h3.le
-    _ = 2 * 2 ^ (Nat.size (g n) - 1) := by
-        rw [← pow_add, ← pow_succ']
-        congr 1
-        omega
-    _ ≤ 2 * g n := Nat.mul_le_mul_left _ h2
+  exact (by nat_log : 2 ^ (Nat.size (g n) - Nat.size (f n * (Nat.size (f n) + 1))) *
+    (f n * (Nat.size (f n) + 1)) ≤ 2 * 2 ^ (Nat.size (g n) - 1)).trans (Nat.mul_le_mul_left _ h2)
 
 /-- The cost of the diagonal below the cutoff is eventually below `g n`, for any exponent `k`. -/
 private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
@@ -189,15 +183,8 @@ private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
   have hJ : clock f g n = (a + 1) * (u + 1) := rfl
   rw [hJ]
   have ha2 : a + 1 ≤ 2 ^ Nat.size a := Nat.lt_size_self a
-  have hu2 : u + 2 ≤ 2 ^ (u + 1) := Nat.lt_two_pow_self (n := u + 1)
   have hJ1 : (a + 1) * (u + 1) + 1 ≤ (a + 1) * (u + 2) := by nlinarith
-  have hJ2 : (a + 1) * (u + 1) + 1 < 2 ^ (Nat.size a + u + 2) := by
-    calc (a + 1) * (u + 1) + 1 ≤ (a + 1) * (u + 2) := hJ1
-      _ ≤ 2 ^ Nat.size a * 2 ^ (u + 1) := Nat.mul_le_mul ha2 hu2
-      _ = 2 ^ (Nat.size a + u + 1) := by rw [← pow_add]; ring_nf
-      _ < 2 ^ (Nat.size a + u + 2) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-  have hlog : Nat.log 2 ((a + 1) * (u + 1) + 1) < Nat.size a + u + 2 :=
-    Nat.log_lt_of_lt_pow (by omega) hJ2
+  have hlog : Nat.log 2 ((a + 1) * (u + 1) + 1) < Nat.size a + u + 2 := by nat_log
   have hc1 : Nat.log 2 ((a + 1) * (u + 1) + 1) + 1 ≤ S * (u + 3) := by
     have : Nat.size a + u + 2 ≤ S * (u + 3) := by rw [hS]; nlinarith
     omega

@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Choose.Sum
@@ -931,54 +932,34 @@ private theorem card_bad_mul_two_pow_lt_choose {r m : ℕ} (hr : 10 ≤ r)
   have hchoose_pos : 0 < (2 * m).choose m := Nat.choose_pos (by omega)
   have hsq_bad : bad.card ^ 2 * (2 ^ (4 * r)) ^ r ≤ (2 * 2 ^ r) ^ (2 * r) * 2 ^ (4 * m) :=
     card_bad_partitions_sq_mul_le (L := 2 ^ (4 * r)) (D := 2 ^ r) hdisj hcard
-  have h2m_central : 2 ^ (2 * m) ≤ 2 ^ (6 * r + 1) * (2 * m).choose m := by
-    calc 2 ^ (2 * m) = 4 ^ m := by
-          rw [pow_mul]
-          rfl
-      _ ≤ 2 * m * m.centralBinom :=
-          Nat.four_pow_le_two_mul_self_mul_centralBinom m hm_pos
-      _ ≤ 2 * 2 ^ (6 * r) * m.centralBinom :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hm)
-      _ = 2 ^ (6 * r + 1) * (2 * m).choose m := by
-          rw [Nat.centralBinom_eq_two_mul_choose, pow_succ']
+  have hcb := Nat.four_pow_le_two_mul_self_mul_centralBinom m hm_pos
+  rw [Nat.centralBinom_eq_two_mul_choose] at hcb
+  have h2m_central : 2 ^ (2 * m) ≤ 2 ^ (6 * r + 1) * (2 * m).choose m :=
+    ((by nat_log : 2 ^ (2 * m) ≤ 4 ^ m).trans hcb).trans (Nat.mul_le_mul_right _ (by nat_log))
   have h4m_le : 2 ^ (4 * m) ≤ 2 ^ (12 * r + 2) * ((2 * m).choose m) ^ 2 := by
-    calc 2 ^ (4 * m) = (2 ^ (2 * m)) ^ 2 := by
-          rw [← pow_mul]
-          ring_nf
-      _ ≤ (2 ^ (6 * r + 1) * (2 * m).choose m) ^ 2 := Nat.pow_le_pow_left h2m_central 2
-      _ = 2 ^ (12 * r + 2) * ((2 * m).choose m) ^ 2 := by
-          rw [mul_pow, ← pow_mul]
-          ring_nf
-  have hLr : (2 ^ (4 * r)) ^ r = 2 ^ (4 * r ^ 2) := by
-    rw [← pow_mul]
-    ring_nf
-  have h2Dr : (2 * 2 ^ r) ^ (2 * r) = 2 ^ (2 * r ^ 2 + 2 * r) := by
-    rw [show 2 * 2 ^ r = 2 ^ (r + 1) by rw [pow_succ'], ← pow_mul]
-    ring_nf
-  let E := 2 * r ^ 2 + 2 * r + (12 * r + 2) + 2 * (r ^ 2 / 4)
-  have hr10 : 10 * r ≤ r ^ 2 := by nlinarith
-  have hr100 : 100 ≤ r ^ 2 := by nlinarith
-  have hE_lt : E < 4 * r ^ 2 := by
-    dsimp only [E]
-    omega
-  have hpow_lt : 2 ^ E < 2 ^ (4 * r ^ 2) := Nat.pow_lt_pow_right (by decide) hE_lt
+    have := Nat.pow_le_pow_left h2m_central 2
+    rw [mul_pow] at this
+    exact ((by nat_log : 2 ^ (4 * m) ≤ (2 ^ (2 * m)) ^ 2).trans this).trans
+      (Nat.mul_le_mul_right _ (by nat_log))
+  have hcoeff_lt :
+      (2 * 2 ^ r) ^ (2 * r) * 2 ^ (12 * r + 2) * 2 ^ (2 * (r ^ 2 / 4)) < 2 ^ (4 * r ^ 2) := by
+    have : (1 + r) * (2 * r) + (12 * r + 2) + 2 * (r ^ 2 / 4) < 4 * r ^ 2 := by
+      nlinarith [Nat.mul_div_le (r ^ 2) 4]
+    nat_log
   have hsq_lt : (bad.card * 2 ^ (r ^ 2 / 4)) ^ 2 * 2 ^ (4 * r ^ 2) <
       ((2 * m).choose m) ^ 2 * 2 ^ (4 * r ^ 2) := by
     calc (bad.card * 2 ^ (r ^ 2 / 4)) ^ 2 * 2 ^ (4 * r ^ 2)
         = (bad.card ^ 2 * (2 ^ (4 * r)) ^ r) * 2 ^ (2 * (r ^ 2 / 4)) := by
-          rw [hLr, mul_pow, ← pow_mul]
+          rw [mul_pow, ← pow_mul, ← pow_mul, show 4 * r * r = 4 * r ^ 2 by ring,
+            show r ^ 2 / 4 * 2 = 2 * (r ^ 2 / 4) by ring]
           ring
-      _ ≤ ((2 * 2 ^ r) ^ (2 * r) * 2 ^ (4 * m)) * 2 ^ (2 * (r ^ 2 / 4)) :=
-          Nat.mul_le_mul_right _ hsq_bad
-      _ ≤ (2 ^ (2 * r ^ 2 + 2 * r) * (2 ^ (12 * r + 2) * ((2 * m).choose m) ^ 2)) *
-            2 ^ (2 * (r ^ 2 / 4)) := by
-          rw [h2Dr]
-          exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h4m_le)
-      _ = ((2 * m).choose m) ^ 2 * 2 ^ E := by
-          simp only [E, pow_add]
-          ring
+      _ ≤ ((2 * 2 ^ r) ^ (2 * r) * (2 ^ (12 * r + 2) * ((2 * m).choose m) ^ 2)) *
+            2 ^ (2 * (r ^ 2 / 4)) :=
+          Nat.mul_le_mul_right _ (hsq_bad.trans (Nat.mul_le_mul_left _ h4m_le))
+      _ = ((2 * m).choose m) ^ 2 *
+            ((2 * 2 ^ r) ^ (2 * r) * 2 ^ (12 * r + 2) * 2 ^ (2 * (r ^ 2 / 4))) := by ring
       _ < ((2 * m).choose m) ^ 2 * 2 ^ (4 * r ^ 2) :=
-          Nat.mul_lt_mul_of_pos_left hpow_lt (by positivity)
+          Nat.mul_lt_mul_of_pos_left hcoeff_lt (by positivity)
   have hsq_lt' := Nat.lt_of_mul_lt_mul_right hsq_lt
   nlinarith
 

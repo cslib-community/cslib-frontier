@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Mobius
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 import CslibFrontier.Foundations.Data.Polynomial.ModulusAmplifier
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -225,10 +226,8 @@ private theorem tower_log_size_le {B e : ℕ} (hB : 1 ≤ B) (he : e ≤ 3 * B ^
   nlinarith
 
 private theorem tower_size_le {B B' p N e : ℕ} (hpB : p ≤ 2 ^ B) (hN : N ≤ 2 ^ B)
-    (hle : B * (B + 1) + B * e ≤ B') : p ^ (B + 1) * N ^ e ≤ 2 ^ B' :=
-  calc p ^ (B + 1) * N ^ e ≤ (2 ^ B) ^ (B + 1) * (2 ^ B) ^ e := by gcongr
-    _ = 2 ^ (B * (B + 1) + B * e) := by rw [← pow_mul, ← pow_mul, ← pow_add]
-    _ ≤ 2 ^ B' := Nat.pow_le_pow_right (by norm_num) hle
+    (hle : B * (B + 1) + B * e ≤ B') : p ^ (B + 1) * N ^ e ≤ 2 ^ B' := by
+  nat_log
 
 /-- **The explicit collapse of a tower**: collapse the layers of `Ls` one at a time from the
 outermost, with `k = B + 1` and degree bound `B` at the first layer and `5 B ^ 5` in place of `B`

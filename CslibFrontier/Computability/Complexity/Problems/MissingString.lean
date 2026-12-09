@@ -18,6 +18,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.DecisionTree.Composition
 
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
@@ -510,24 +511,10 @@ private theorem blockLen_le (K : ℕ) : blockLen K ≤ 2 * (Nat.log 2 (K + 1) + 
 /-- Key block-sizing inequality: `2 * K * blockLen K < 2 ^ blockLen K` for every `K : ℕ`. -/
 theorem two_mul_mul_blockLen_lt_two_pow (K : ℕ) :
     2 * K * blockLen K < 2 ^ blockLen K := by
-  set a := Nat.log 2 (K + 1)
-  set b := Nat.log 2 (a + 4)
-  have hpow_a : K + 1 < 2 ^ (a + 1) := Nat.lt_pow_succ_log_self (by decide) (K + 1)
-  have hpow_b : a + 4 < 2 ^ (b + 1) := Nat.lt_pow_succ_log_self (by decide) (a + 4)
-  have hbl : blockLen K ≤ 2 * (a + 4) := blockLen_le K
-  have h1 : 2 * K * blockLen K < 4 * (K + 1) * (a + 4) := by
-    have hKlt : 2 * K < 2 * (K + 1) := by omega
-    have h2 : 2 * K * blockLen K ≤ 2 * K * (2 * (a + 4)) := Nat.mul_le_mul_left _ hbl
-    have h3 : 2 * K * (2 * (a + 4)) < 2 * (K + 1) * (2 * (a + 4)) :=
-      Nat.mul_lt_mul_of_pos_right hKlt (by omega)
-    linarith
-  have h2 : 4 * (K + 1) * (a + 4) ≤ 2 ^ (a + b + 4) := by
-    have hmul : (K + 1) * (a + 4) ≤ 2 ^ (a + 1) * 2 ^ (b + 1) :=
-      Nat.mul_le_mul hpow_a.le hpow_b.le
-    calc 4 * (K + 1) * (a + 4) = 4 * ((K + 1) * (a + 4)) := by ring
-      _ ≤ 4 * (2 ^ (a + 1) * 2 ^ (b + 1)) := Nat.mul_le_mul_left 4 hmul
-      _ = 2 ^ (a + b + 4) := by rw [← pow_add]; ring
-  exact h1.trans_le h2
+  have hK : K < K + 1 := Nat.lt_succ_self K
+  have hbl : blockLen K ≤ 2 * (Nat.log 2 (K + 1) + 4) := blockLen_le K
+  conv_rhs => unfold blockLen
+  nat_log
 
 /-- Number of full length-`blockLen K` blocks inside `N` coordinates. -/
 @[expose] def numBlocks (N K : ℕ) : ℕ := N / blockLen K
@@ -722,21 +709,14 @@ greedy minority-bit run. -/
 theorem add_dyadicBlockExp_lt_dyadicBlockLen (α β : ℕ) :
     α + β + 1 + dyadicBlockExp α β < dyadicBlockLen α β := by
   unfold dyadicBlockLen dyadicBlockExp
-  set u := α + β + 2
-  have hu : 2 ≤ u := by omega
-  have hpow : u < 2 ^ (Nat.log 2 u + 1) := Nat.lt_pow_succ_log_self (by decide) u
-  have hlog : Nat.log 2 u < u := Nat.log_lt_self 2 (by omega)
-  have h2 : 2 ^ (Nat.log 2 u + 2) = 2 * 2 ^ (Nat.log 2 u + 1) := by rw [pow_succ]; ring
-  omega
+  have : Nat.log 2 (α + β + 2) < α + β + 2 := Nat.log_lt_self 2 (by omega)
+  have : α + β + 1 + (Nat.log 2 (α + β + 2) + 2) ≤ 2 * (α + β + 2) := by omega
+  nat_log
 
 /-- Linear upper bound on the dyadic block length: `2 ^ dyadicBlockExp α β ≤ 4 * (α + β + 2)`. -/
 theorem dyadicBlockLen_le (α β : ℕ) : dyadicBlockLen α β ≤ 4 * (α + β + 2) := by
   unfold dyadicBlockLen dyadicBlockExp
-  have hpow : 2 ^ Nat.log 2 (α + β + 2) ≤ α + β + 2 :=
-    Nat.pow_log_le_self 2 (by omega)
-  have h2 : 2 ^ (Nat.log 2 (α + β + 2) + 2) = 4 * 2 ^ Nat.log 2 (α + β + 2) := by
-    rw [pow_add]; ring
-  omega
+  nat_log
 
 /-- **Local `Missing-String` to non-uniform Boolean-function lower-bound transfer**
 ([Vyas and Williams][VyasWilliams2023]): for `1 ≤ K`, `M ≤ K * 2 ^ n`, and

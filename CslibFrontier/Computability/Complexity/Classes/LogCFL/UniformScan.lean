@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.ScanMachine
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.DoubleCounting
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -566,8 +566,7 @@ private theorem guessOr_lift (rem : ℕ) (st : ScanState) (stk : List BitStackSy
     have h0 := ih { st with dfs := { st.dfs with guessVal := 2 * st.dfs.guessVal, guessRem :=
       rem } }
       (K := fun v => K v) hph rfl fun v hv => by
-        have hlt : v < 2 ^ (rem + 1) :=
-          hv.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _))
+        have hlt : v < 2 ^ (rem + 1) := by nat_log
         have heq : 2 * st.dfs.guessVal * 2 ^ rem + v = st.dfs.guessVal * 2 ^ (rem + 1) + v := by
           rw [pow_succ]; ring
         simpa [heq] using hcont v hlt
@@ -2936,8 +2935,7 @@ private theorem stateBound_step_dfsCore {st : ScanState} {stk : List BitStackSym
     have hpotDec : C.dfsPotential c gs + 1 ≤ C.dfsPotential cur gs := by
       have h1 := C.layer_andUnary hk
       unfold LayeredSemiUnboundedCircuit.dfsPotential
-      have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-        Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+      have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) := by nat_log
       have := Nat.one_le_two_pow (n := C.layer c + 1); omega
     have hwLt := evalGateWeight_lt_maxGateW M cSpace At Dt w hcfg hb.seed_lt cur
     have hpotNew : (st.dfs.dfsW + evalGateWeight st.cfg st.outer.seed cur.val) +
@@ -3124,8 +3122,7 @@ private theorem stateBound_step_dfsOr {st : ScanState} {stk : List BitStackSym} 
       have hpotDec : C.dfsPotential ⟨st.dfs.guessVal, hgvLt⟩ gs ≤ C.dfsPotential cur gs := by
         have h1 := C.layer_orChild hkindOr hch
         unfold LayeredSemiUnboundedCircuit.dfsPotential
-        have hpow : 2 ^ (C.layer ⟨st.dfs.guessVal, hgvLt⟩ + 1) ≤ 2 ^ (C.layer cur + 1) :=
-          Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
+        have hpow : 2 ^ (C.layer ⟨st.dfs.guessVal, hgvLt⟩ + 1) ≤ 2 ^ (C.layer cur + 1) := by nat_log
         omega
       exact hb.stepDfs hnotOC hOGlt hUlt (by decide) hgvLt.le hb.dfsW_le hb.pushVal_le
         hb.popAcc_le hb.guessRem_le hb.guessVal_lt
@@ -3373,11 +3370,8 @@ private theorem polynomiallyBounded_circuit_params (cSpace At Dt : ℕ) :
   obtain ⟨KN, hKN⟩ := size_poly_le_mul_log hpolyN
   have hlogN : ∀ n, Nat.log 2 (N n) + 1 ≤ (KN + 1) * (Nat.log 2 n + 1) := fun n => by
     have h1 := hKN n
-    have h2 : Nat.log 2 (N n) ≤ Nat.size (N n) := by
-      by_cases h0 : N n = 0
-      · simp [h0]
-      · have hp := (Nat.pow_log_le_self 2 h0).trans_lt (Nat.lt_size_self (N n))
-        exact ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hp).le
+    have hlt : N n < 2 ^ Nat.size (N n) := Nat.lt_size_self (N n)
+    have h2 : Nat.log 2 (N n) ≤ Nat.size (N n) := by nat_log
     have hL : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
     nlinarith
   have hpolySeed : PolynomiallyBounded (fun n => 2 ^ codeLength (N n) 0) := by
@@ -3430,8 +3424,7 @@ private theorem polyBounded_totalAbsTime (enc : α ↪ List Bool) (M : AuxPDA k 
         (.const 2))).add (.const 6))).add (.const 4)))).add (.const 4))).add (.const 4)
   refine (PolyBounded.of_polynomiallyBounded (fun a => (enc a).length) hpolyDom).mono fun a => ?_
   have h1 := dfsTime_le (Nat.size (N (enc a).length)) (2 * R (enc a).length + 3)
-  have h2 : 2 ^ (2 * R (enc a).length + 3 + 1) ≤ 2 ^ (2 * R (enc a).length + 5) :=
-    Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
+  have h2 : 2 ^ (2 * R (enc a).length + 3 + 1) ≤ 2 ^ (2 * R (enc a).length + 5) := by nat_log
   have h3 : dfsTime (Nat.size (N (enc a).length)) (2 * R (enc a).length + 3) ≤
       2 ^ (2 * R (enc a).length + 5) * (2 * Nat.size (N (enc a).length) + 10) :=
     h1.trans (Nat.mul_le_mul_right _ h2)
@@ -3490,10 +3483,8 @@ private theorem reachable_encLength_le (enc : α ↪ List Bool) (M : AuxPDA k Bo
   have h2BitsLe : 2 ^ (cfg_w M cSpace At Dt (enc a)).gateBits ≤ 2 * (N n + 1) := by
     change 2 ^ Nat.size (N n) ≤ 2 * (N n + 1)
     have h1 : Nat.size (N n) ≤ Nat.log 2 (N n) + 1 :=
-      Nat.size_le.mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two (N n))
-    calc 2 ^ Nat.size (N n) ≤ 2 ^ (Nat.log 2 (N n) + 1) := Nat.pow_le_pow_right Nat.zero_lt_two h1
-      _ = 2 * 2 ^ Nat.log 2 (N n) := pow_succ' 2 _
-      _ ≤ 2 * (N n + 1) := Nat.mul_le_mul_left 2 (Nat.pow_log_le_add_one 2 (N n))
+      Nat.size_le.mpr (by nat_log)
+    nat_log
   have hNeq : N_w M cSpace At Dt (enc a) = N n := rfl
   have hReq : R_w At Dt (enc a) = R n := rfl
   have hLeq : ℓ_w M cSpace At Dt (enc a) = codeLength (N n) 0 := rfl
@@ -3535,8 +3526,9 @@ private theorem reachable_encLength_le (enc : α ↪ List Bool) (M : AuxPDA k Bo
   have h20 := hP st.dfs.guessRem (by
     have := hb.guessRem_le.trans (Nat.lt_two_pow_self.le.trans h2BitsLe); omega)
   have h21 := hP st.dfs.guessVal (by
-    have := hb.guessVal_lt.le.trans ((Nat.pow_le_pow_right Nat.zero_lt_two
-      (Nat.sub_le _ _)).trans h2BitsLe); omega)
+    have := hb.guessVal_lt.le
+    have : st.dfs.guessVal ≤ 2 * (N n + 1) := by nat_log
+    omega)
   simp only [encScanState_apply, encScanStateFields, encOuterState_apply, encOuterStateFields,
     encScanAcc_apply, encScanAccFields, encDfsState_apply, encDfsStateFields,
     length_encProd, encBool_apply, List.length_singleton]

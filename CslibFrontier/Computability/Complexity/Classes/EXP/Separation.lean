@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Separations of linear exponential time
@@ -80,23 +81,14 @@ theorem E_ssubset_EXP : E encBits ⊂ EXP encBits := by
   · -- the running time of the clocked diagonal is within `2 ^ n ^ 3` from `n = 5` on
     filter_upwards [PolynomiallyBounded.eventually_lt_two_pow (f := fun n => (n + 1) ^ 5)
       (by fun_prop), eventually_ge_atTop 5] with n hn h5
-    have h₁ : 2 ^ (n + 1) ^ 2 + 1 ≤ 2 ^ ((n + 1) ^ 2 + 1) := by grind
-    calc (n + 1) ^ 5 * (2 ^ (n + 1) ^ 2 + 1) ^ 3
-        ≤ 2 ^ n * (2 ^ ((n + 1) ^ 2 + 1)) ^ 3 :=
-          Nat.mul_le_mul hn.le (Nat.pow_le_pow_left h₁ 3)
-      _ = 2 ^ (n + 3 * ((n + 1) ^ 2 + 1)) := by rw [← pow_mul, ← pow_add, mul_comm]
-      _ ≤ 2 ^ n ^ 3 := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have : n + ((n + 1) ^ 2 + 1) * 3 ≤ n ^ 3 := by nlinarith
+    nat_log
   · -- the clock eventually exceeds every `c * 2 ^ (k * n) + c`
     obtain ⟨k, hk⟩ := mem_E_iff.mp h
     refine setOf_timeDiagonal_notMem_DTIME (fun c => ?_) hk
     filter_upwards [eventually_ge_atTop (k + c + 1)] with n hn
-    have hc : c + c ≤ 2 ^ (c + 1) := by grind [c.lt_two_pow_self]
-    calc c * 2 ^ (k * n) + c ≤ (c + c) * 2 ^ (k * n) := by
-          have := Nat.one_le_two_pow (n := k * n)
-          nlinarith
-      _ ≤ 2 ^ (c + 1) * 2 ^ (k * n) := Nat.mul_le_mul_right _ hc
-      _ = 2 ^ (c + 1 + k * n) := (pow_add _ _ _).symm
-      _ ≤ 2 ^ (n + 1) ^ 2 := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have : c + k * n + 1 ≤ (n + 1) ^ 2 := by nlinarith
+    nat_log
 
 /-- **`E` is not closed under polynomial-time many-one reductions** [Book][Book1974]: a problem in
 `EXP` but not in `E` reduces to bounded halting, which is in `E`. -/

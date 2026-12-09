@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Uniform size bounds for integer sign labels
@@ -33,15 +34,12 @@ open Finset
 
 private theorem coeffNorm1_sq_le_two_pow {q : ℤ[X]} {k : ℕ} (hq : q.coeffNorm1 ≤ 2 ^ k) :
     (q ^ 2).coeffNorm1 ≤ 2 ^ (2 * k) :=
-  (coeffNorm1_pow_le q 2).trans
-    ((Nat.pow_le_pow_left hq 2).trans_eq (by rw [← pow_mul, Nat.mul_comm]))
+  (coeffNorm1_pow_le q 2).trans (by nat_log)
 
 private theorem coeffNorm1_add_le_two_pow {p q : ℤ[X]} {a b k : ℕ}
     (hp : p.coeffNorm1 ≤ 2 ^ a) (hq : q.coeffNorm1 ≤ 2 ^ b) (ha : a ≤ k) (hb : b ≤ k) :
     (p + q).coeffNorm1 ≤ 2 ^ (k + 1) :=
-  (coeffNorm1_add_le p q).trans
-    ((Nat.add_le_add (hp.trans (Nat.pow_le_pow_right (by decide) ha))
-      (hq.trans (Nat.pow_le_pow_right (by decide) hb))).trans_eq (by rw [pow_succ, Nat.mul_two]))
+  (coeffNorm1_add_le p q).trans (by nat_log)
 
 private theorem coeffNorm1_sub_le_two_pow {p q : ℤ[X]} {a b k : ℕ}
     (hp : p.coeffNorm1 ≤ 2 ^ a) (hq : q.coeffNorm1 ≤ 2 ^ b) (ha : a ≤ k) (hb : b ≤ k) :
@@ -78,11 +76,9 @@ private theorem sq_sub_four_mul_bounds {P Q : ℤ[X]} {D a c : ℕ}
     (hPD : P.natDegree ≤ D) (hQD : Q.natDegree ≤ 2 * D)
     (hPN : P.coeffNorm1 ≤ 2 ^ a) (hQN : Q.coeffNorm1 ≤ 2 ^ c) (hac : 2 * a ≤ c + 2) :
     (P ^ 2 - C (4 : ℤ) * Q).natDegree ≤ 2 * D ∧
-      (P ^ 2 - C (4 : ℤ) * Q).coeffNorm1 ≤ 2 ^ (c + 3) := by
-  refine ⟨by nat_degree,
-    coeffNorm1_sub_le_two_pow (coeffNorm1_sq_le_two_pow hPN) ?_ hac le_rfl⟩
-  exact (coeffNorm1_C_mul_le 4 Q).trans ((Nat.mul_le_mul_left 4 hQN).trans_eq
-    (by rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add, Nat.add_comm 2]))
+      (P ^ 2 - C (4 : ℤ) * Q).coeffNorm1 ≤ 2 ^ (c + 3) :=
+  ⟨by nat_degree, coeffNorm1_sub_le_two_pow (coeffNorm1_sq_le_two_pow hPN)
+    ((coeffNorm1_C_mul_le 4 Q).trans (by nat_log : 4 * Q.coeffNorm1 ≤ 2 ^ (c + 2))) hac le_rfl⟩
 
 private theorem dyadicSignProduct_sum_sub_comp_bounds (B s : ℕ) (g : ℤ[X]) {D b : ℕ}
     (hD : g.natDegree ≤ D) (hb : g.coeffNorm1 ≤ 2 ^ b) :

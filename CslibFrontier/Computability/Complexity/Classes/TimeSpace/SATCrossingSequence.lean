@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.CrossingSequence
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -420,17 +420,12 @@ theorem time_space_mul_ge_of_decides_oneSATFamily {k : ℕ} {State : Type} [Fini
     simp [hlt, I]
   have hpow_lt : 2 ^ m < 2 ^ (1 + Nat.size K + B * c_max) := by
     have hK_lt : K < 2 ^ Nat.size K := Nat.lt_size_self K
-    have hI_pow : I ^ c_max ≤ 2 ^ (B * c_max) := by
-      calc I ^ c_max ≤ (2 ^ B) ^ c_max := Nat.pow_le_pow_left hI_lt.le _
-        _ = 2 ^ (B * c_max) := by rw [← pow_mul]
-    have hpos : 0 < 2 * 2 ^ (B * c_max) := by positivity
-    calc 2 ^ m
-        ≤ K * ∑ ℓ ∈ Finset.range (c_max + 1), I ^ ℓ := hcard_cod ▸ hcard_le
-      _ ≤ K * (2 * I ^ c_max) := Nat.mul_le_mul_left K (sum_pow_le_two_mul_pow hI_ge c_max)
-      _ ≤ K * (2 * 2 ^ (B * c_max)) := Nat.mul_le_mul_left K (Nat.mul_le_mul_left 2 hI_pow)
-      _ < 2 ^ Nat.size K * (2 * 2 ^ (B * c_max)) := Nat.mul_lt_mul_of_pos_right hK_lt hpos
-      _ = 2 ^ (1 + Nat.size K + B * c_max) := by
-          rw [pow_add, pow_add, pow_one]; ring
+    have hle : 2 ^ m ≤ K * (2 * I ^ c_max) :=
+      (hcard_cod ▸ hcard_le).trans (Nat.mul_le_mul_left K (sum_pow_le_two_mul_pow hI_ge c_max))
+    have hlt : K * (2 * I ^ c_max) < 2 ^ (1 + Nat.size K + B * c_max) := by
+      have := Nat.mul_comm B c_max
+      nat_log
+    exact hle.trans_lt hlt
   have hm_lt : m < 1 + Nat.size K + B * c_max :=
     (Nat.pow_lt_pow_iff_right (by norm_num : 1 < 2)).mp hpow_lt
   have hsub : m - Nat.size K ≤ B * c_max := by omega

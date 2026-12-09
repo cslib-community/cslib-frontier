@@ -19,6 +19,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -1094,23 +1095,8 @@ private theorem tableSize_mul_sq_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
     have h4bt : 4 * b * t ≤ lg := by
       rw [ht_eq, Nat.mul_comm]
       exact Nat.div_mul_le_self lg (4 * b)
-    have hpow_base : (3 * σ) ^ (2 * t) ≤ 2 ^ (2 * b * t) := by
-      calc (3 * σ) ^ (2 * t) ≤ (2 ^ b) ^ (2 * t) := Nat.pow_le_pow_left h3s _
-        _ = 2 ^ (b * (2 * t)) := (pow_mul 2 b (2 * t)).symm
-        _ = 2 ^ (2 * b * t) := by congr 1; ring
-    have ht_sq : t ^ 2 ≤ 2 ^ (b * t) := by
-      have ht2 : t ≤ 2 ^ t := Nat.lt_two_pow_self.le
-      calc t ^ 2 ≤ (2 ^ t) ^ 2 := Nat.pow_le_pow_left ht2 2
-        _ = 2 ^ (2 * t) := by rw [← pow_mul, mul_comm]
-        _ ≤ 2 ^ (b * t) := Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right t hb2)
-    have hprod : (3 * σ) ^ (2 * t) * t ^ 2 ≤ 2 ^ (3 * b * t) := by
-      calc (3 * σ) ^ (2 * t) * t ^ 2
-          ≤ 2 ^ (2 * b * t) * 2 ^ (b * t) := Nat.mul_le_mul hpow_base ht_sq
-        _ = 2 ^ (2 * b * t + b * t) := (pow_add 2 _ _).symm
-        _ = 2 ^ (3 * b * t) := by congr 1; ring
-    have hle_lg : 2 ^ (3 * b * t) ≤ 2 ^ lg :=
-      Nat.pow_le_pow_right (by decide) (by nlinarith)
-    have hpow_lg : 2 ^ lg ≤ m + n + 2 := Nat.pow_log_le_self 2 (by omega)
+    have h3bt : b * (2 * t) + t * 2 ≤ lg := by nlinarith
+    have hprod : (3 * σ) ^ (2 * t) * t ^ 2 ≤ m + n + 2 := by nat_log
     omega
 
 private theorem tableSize_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
@@ -1743,9 +1729,7 @@ private theorem exec_powLoopCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
     ⟨rfl, by simp only [hidx, hp3, pow_zero], by simp only [hidx, hps, pow_zero]⟩ ?_ ?_
   · intro k hk _ _ hk_eq ⟨hm, hsp3, hsps⟩
     wram_simp at hk_eq hm hsp3 hsps
-    have : 3 ^ k * 3 ≤ 3 ^ t := by
-      rw [← pow_succ]
-      exact Nat.pow_le_pow_right (by decide) (by omega)
+    have : 3 ^ k * 3 ≤ 3 ^ t := by nat_log
     have : σ ^ k * σ ≤ σ ^ t := by
       rw [← pow_succ]
       exact Nat.pow_le_pow_right hσ (by omega)

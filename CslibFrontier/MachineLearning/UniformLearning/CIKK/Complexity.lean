@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Nonuniform hypothesis-size step for the CIKK learner
@@ -117,20 +118,9 @@ theorem complexity_eval_cikkLearner_le (n ℓ e g h : ℕ) (test : BitString (2 
 `2 ^ (3 ℓ + 3)`. -/
 theorem nwTerm_le (ℓ : ℕ) :
     2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) ≤ 2 ^ (3 * ℓ + 3) := by
-  have hu : 2 ^ ℓ ≤ 2 * 2 ^ (ℓ - 1) := by
-    rcases ℓ with _ | ℓ
-    · norm_num
-    · rw [pow_succ, Nat.add_sub_cancel]
-      omega
-  have ha : ℓ - 1 < 2 ^ (ℓ - 1) := Nat.lt_two_pow_self
-  calc 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1)
-      ≤ (2 * 2 ^ (ℓ - 1)) * (2 ^ (ℓ - 1) * (3 * 2 ^ (ℓ - 1)) + 2 ^ (ℓ - 1) * 2 ^ (ℓ - 1)) := by
-        gcongr
-        · omega
-        · exact Nat.one_le_iff_ne_zero.2 (by positivity)
-    _ = 8 * (2 ^ (ℓ - 1)) ^ 3 := by ring
-    _ ≤ 8 * (2 ^ ℓ) ^ 3 := by gcongr; exact Nat.sub_le _ _
-    _ = 2 ^ (3 * ℓ + 3) := by ring
+  rcases ℓ with _ | ℓ
+  · decide
+  · nat_log
 
 /-- The arithmetic of `complexity_eval_cikkLearner_le_two_pow`, from the closed forms of the
 parameters. -/
@@ -140,7 +130,7 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hTb : T ≤ 2 ^ (4 * g 
         (8 + 2 * (2 ^ K - 1) * (2 ^ K + 1))) + 3 * T + 1 ≤
       2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (c + 1) := by
   have hN := nwTerm_le ℓ
-  have hP8 : 2 ^ 3 ≤ 2 ^ (3 * ℓ + 3) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hP8 : 8 ≤ 2 ^ (3 * ℓ + 3) := by nat_log
   set N := 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1)
   set P := 2 ^ (3 * ℓ + 3) with hP
   set B := 2 ^ K with hB
@@ -165,31 +155,23 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hTb : T ≤ 2 ^ (4 * g 
     have h4 : 8 ≤ 8 * B ^ 2 := Nat.le_mul_of_pos_right 8 (by positivity)
     have h5 : 5 * B ^ 2 * (c + N + 3) = B ^ 2 * (c + N + 3) + 4 * B ^ 2 * (c + N + 3) := by ring
     omega
-  have hInner' : (B - 1) * (c + N + 3) + (8 + 2 * (B - 1) * (B + 1)) ≤
-      2 ^ (6 * g + 4 * e + 3 * ℓ + 40) * (c + 1) := by
-    have hB2 : B ^ 2 ≤ 2 ^ (6 * g + 4 * e + 34) := by
-      rw [hB, ← pow_mul]
-      exact Nat.pow_le_pow_right (by norm_num) (by omega)
-    calc (B - 1) * (c + N + 3) + (8 + 2 * (B - 1) * (B + 1))
-        ≤ 5 * B ^ 2 * (c + N + 3) := hInner
-      _ = B ^ 2 * (5 * (c + N + 3)) := by ring
-      _ ≤ 2 ^ (6 * g + 4 * e + 34) * (8 * P * (c + 1)) := Nat.mul_le_mul hB2 hX
-      _ = 2 ^ (6 * g + 4 * e + 3 * ℓ + 40) * (c + 1) := by rw [hP]; ring
-  -- the trials and fixed positions
-  have hTF : T * (F + 1) ≤ 2 ^ (5 * g + 5 * e + 39) :=
-    calc T * (F + 1) ≤ 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) := Nat.mul_le_mul hTb hFb
-      _ = 2 ^ (5 * g + 5 * e + 39) := by ring
-  -- the decoder's trials make up half of the bound, and the rest is small
-  have hmain := Nat.mul_le_mul hTF hInner'
-  have hsmall : 4 * 2 ^ (4 * g + 3 * e + 26) ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) :=
-    calc 4 * 2 ^ (4 * g + 3 * e + 26) = 2 ^ (4 * g + 3 * e + 28) := by ring
-      _ ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) := Nat.le_mul_of_pos_right _ (by omega)
-  have hsum : 2 ^ (5 * g + 5 * e + 39) * (2 ^ (6 * g + 4 * e + 3 * ℓ + 40) * (c + 1)) =
-      2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) := by ring
+  have hcoeff : T * (F + 1) * B ^ 2 * (8 * P) ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79) := by
+    rw [hB, hP]
+    nat_log
+  have hmain : T * (F + 1) * ((B - 1) * (c + N + 3) + (8 + 2 * (B - 1) * (B + 1))) ≤
+      2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) := by
+    calc T * (F + 1) * ((B - 1) * (c + N + 3) + (8 + 2 * (B - 1) * (B + 1)))
+        ≤ T * (F + 1) * (B ^ 2 * (5 * (c + N + 3))) := by
+          gcongr
+          linarith
+      _ ≤ T * (F + 1) * (B ^ 2 * (8 * P * (c + 1))) := by gcongr
+      _ = T * (F + 1) * B ^ 2 * (8 * P) * (c + 1) := by ring
+      _ ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) := Nat.mul_le_mul_right _ hcoeff
+  have hsmall : 3 * T + 1 ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) :=
+    (by nat_log : 3 * T + 1 ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 79)).trans
+      (Nat.le_mul_of_pos_right _ (by omega))
   have htot : 2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (c + 1) =
       2 * (2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1)) := by ring
-  have ht1 : 1 ≤ 2 ^ (4 * g + 3 * e + 26) := Nat.one_le_two_pow
   omega
 
 /-- **Closed form of the hypothesis size**: at most `2 ^ (11 g + 9 e + 3 ℓ + 80) (c + 1)`, where `c`

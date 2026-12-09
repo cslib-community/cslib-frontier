@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.MCSP.FormulaLowerBound
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage.Hastad
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -145,16 +146,9 @@ private theorem description_hastad_eventually :
           gcongr
           exact computableFunctionsLogBound_le_poly _ _
       _ ≤ m ^ a := hm
-  have hm_lt : m ≤ 2 ^ (Nat.log 2 m + 1) := (Nat.lt_pow_succ_log_self (by decide) m).le
-  have ha_m' : a * (Nat.log 2 m + 1) * (Nat.log 2 m + 1) ≤ m := by
-    simpa [sq, mul_assoc] using ha_m
-  have hexp : a * (Nat.log 2 m + 1) ≤ m / (Nat.log 2 m + 1) :=
-    (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr ha_m'
-  calc 2 * (computableFunctionsLogBound m (hastadFormulaCutoff m) + 4)
-    _ ≤ m ^ a := hlog
-    _ ≤ (2 ^ (Nat.log 2 m + 1)) ^ a := Nat.pow_le_pow_left hm_lt a
-    _ = 2 ^ (a * (Nat.log 2 m + 1)) := by rw [← pow_mul, mul_comm]
-    _ ≤ 2 ^ (m / (Nat.log 2 m + 1)) := Nat.pow_le_pow_right (by decide) hexp
+  have hexp : (Nat.log 2 m + 1) * a ≤ m / (Nat.log 2 m + 1) :=
+    (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (by nlinarith [ha_m])
+  nat_log
 
 private theorem shrink_slack_eventually (q : ℕ) (hq : 1 ≤ q) :
     ∀ᶠ m in atTop, 24010 * (Nat.log 2 m) ^ 2 ≤ 2 ^ (Nat.log 2 m / (2 * q)) :=
@@ -165,9 +159,7 @@ private theorem hastad_cutoff_le (m r k : ℕ) (hr : r ≤ m) (hkm : k ≤ m)
     (hk2 : 2 ^ k ≤ m) :
     1 + r * (2 * (m + 2 ^ (2 * k) * (13 * m ^ 2 + 8 * m)) + 4 * k + 6) ≤
       hastadFormulaCutoff m := by
-  have h2pow : 2 ^ (2 * k) ≤ m ^ 2 := by
-    calc 2 ^ (2 * k) = (2 ^ k) ^ 2 := by rw [← pow_mul, mul_comm]
-      _ ≤ m ^ 2 := Nat.pow_le_pow_left hk2 2
+  have h2pow : 2 ^ (2 * k) ≤ m ^ 2 := by nat_log
   dsimp [hastadFormulaCutoff]
   gcongr
 
@@ -227,10 +219,9 @@ theorem eventually_truthTableLength_pow_le_formulaSize_pow (q : ℕ) (hq : 1 ≤
   have hk_lt : k < m := Nat.lt_of_lt_of_le (Nat.lt_pow_self (by decide)) hk_pow
   have ht2 : 2 * q * t ≤ k := Nat.mul_div_le k (2 * q)
   have hshrink : 2 * (24010 * k ^ 2) ≤ 2 ^ (2 * k) := by
-    have htk : t + 1 ≤ 2 * k := by have := Nat.div_le_self k (2 * q); omega
-    calc 2 * (24010 * k ^ 2) ≤ 2 * 2 ^ t := by gcongr
-      _ = 2 ^ (t + 1) := by rw [pow_succ']
-      _ ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by decide) htk
+    change 24010 * k ^ 2 ≤ 2 ^ t at hshrink_q
+    have := Nat.div_le_self k (2 * q)
+    nat_log
   have hr_div : (k + 1) * r ≤ m := Nat.mul_div_le m (k + 1)
   have hr3 : 3 * (k + 1) ≤ r := (Nat.le_div_iff_mul_le (Nat.succ_pos k)).mpr
     (by simpa only [sq, mul_assoc] using hm3)
@@ -248,11 +239,11 @@ theorem eventually_truthTableLength_pow_le_formulaSize_pow (q : ℕ) (hq : 1 ≤
   have hpow_exp : (2 * q - 1) * m ≤ q * ((2 * k - t + 1) * r - 1) :=
     hastad_exponent_arith hq hkq ht2 (Nat.mod_add_div m (k + 1))
       (Nat.mod_lt m (Nat.succ_pos k)) hr3
-  calc (2 ^ m : ℕ) ^ (2 * q - 1)
-    _ = 2 ^ ((2 * q - 1) * m) := by rw [← pow_mul, mul_comm]
-    _ ≤ 2 ^ (q * ((2 * k - t + 1) * r - 1)) := Nat.pow_le_pow_right (by decide) hpow_exp
-    _ = (2 ^ ((2 * k - t + 1) * r - 1)) ^ q := by rw [mul_comm, pow_mul]
-    _ ≤ L ^ q := Nat.pow_le_pow_left hL q
+  have hmul_comm : m * (2 * q - 1) = (2 * q - 1) * m := Nat.mul_comm _ _
+  have hmul_comm2 : ((2 * k - t + 1) * r - 1) * q = q * ((2 * k - t + 1) * r - 1) :=
+    Nat.mul_comm _ _
+  exact (by nat_log : (2 ^ m : ℕ) ^ (2 * q - 1) ≤ (2 ^ ((2 * k - t + 1) * r - 1)) ^ q).trans
+    (Nat.pow_le_pow_left hL q)
 
 /-- For every `ε > 0`, the truth-table length `N = 2^m` satisfies `N ^ (2 - ε) ≤ L` for all
 sufficiently large `m`, where `L` is the De Morgan formula leaf size of

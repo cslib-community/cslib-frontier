@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -734,25 +735,17 @@ theorem hasCoeffBitBound_of_mem_sturmSeqList {B : ℕ} {cs : List ℚ} (hB : Has
   -- Bit-length arithmetic: everything is a power of `2 n₀ H ≤ 2 ^ (2 (n + 1) (B + 1))`.
   have hT : 2 * n0 * H ≤ 2 ^ (2 * (n + 1) * (B + 1)) := by
     rw [← hH_def]
-    calc 2 * n0 * 2 ^ (n + (n + 1) * B) ≤ 2 ^ (n + 1) * 2 ^ (n + (n + 1) * B) := by
-          gcongr; rw [pow_succ]; have := @Nat.lt_two_pow_self n; omega
-      _ ≤ _ := by rw [← pow_add]; exact Nat.pow_le_pow_right zero_lt_two (by nlinarith)
-  have hK : 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H ≤ 2 ^ sturmBitBound n B :=
-    calc 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H
-        ≤ (2 * n0 * H) ^ (3 + 2 * n0 * n0) := by
-          calc 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H
-              = 2 * n0 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by ring
-            _ ≤ (2 * n0) ^ 3 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by
-                gcongr; exact Nat.le_self_pow (by norm_num) _
-            _ = _ := by rw [pow_add _ 3, pow_mul _ (2 * n0) n0, mul_pow (2 * n0) H 3]
-      _ ≤ (2 ^ (2 * (n + 1) * (B + 1))) ^ (3 + 2 * n * n) :=
-          (Nat.pow_le_pow_left hT _).trans
-            (Nat.pow_le_pow_right (Nat.one_le_two_pow) (by gcongr))
-      _ ≤ 2 ^ sturmBitBound n B := by
-          rw [← pow_mul]
-          exact Nat.pow_le_pow_right zero_lt_two (by
-            unfold sturmBitBound
-            nlinarith [Nat.zero_le ((n + 1) * (B + 1) * (2 * n * n + 8 * n + 1))])
+    have : 1 + n + (n + (n + 1) * B) ≤ 2 * (n + 1) * (B + 1) := by nlinarith
+    nat_log
+  have hK : 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H ≤ 2 ^ sturmBitBound n B := by
+    have : 1 + n + (n + (n + 1) * B) * 2 + 2 * (n + 1) * (B + 1) * (2 * n0) * n0 +
+        (n + (n + 1) * B) ≤ sturmBitBound n B := by
+      have hn02 : 2 * (n + 1) * (B + 1) * (2 * n0) * n0 ≤ 2 * (n + 1) * (B + 1) * (2 * n) * n := by
+        gcongr
+      unfold sturmBitBound
+      nlinarith [Nat.zero_le ((n + 1) * (B + 1) * (n * n + 4 * n + 1))]
+    have hHle : H ≤ 2 ^ (n + (n + 1) * B) := hH_def.symm.le
+    nat_log
   intro q hq
   obtain ⟨r, hr_lt, rfl⟩ := List.mem_iff_getElem.mp hq
   have hfr : f[r] = (bezoutSturm FQ₀ FQ₁ i).1.coeff r / D := by

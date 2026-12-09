@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.FusionTree.Tree
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -59,25 +60,18 @@ theorem branching_capacity {w : ℕ} (hw : 9 ≤ Nat.log 2 w) :
 
 /-- One comparison of bases works uniformly in the small- and large-width regimes. -/
 private theorem word_le_branching_pow (w : ℕ) : w ≤ branching w ^ 14 := by
-  have hupper := (Nat.lt_pow_succ_log_self Nat.one_lt_two w).le
   unfold branching
-  split_ifs with hw
-  · rw [← pow_mul]
-    exact hupper.trans (Nat.pow_le_pow_right (by decide) (by omega))
-  · exact hupper.trans (Nat.pow_le_pow_right (by decide) (by omega))
+  split_ifs with hw <;> nat_log
 
 /-- A single constant bounds the constructed tree's word-logarithmic height, including empty
 and singleton inputs. Predecessor runtime still requires a constant-time node implementation. -/
 theorem height_build_branching_le {w : ℕ} (hw : 2 ≤ w) (xs : List ℕ) :
     (Tree.build (branching w) xs).height ≤ 14 * (Nat.log w xs.length + 1) := by
-  apply (Tree.height_build_le _ _).trans
-  apply (Nat.clog_le_iff_le_pow (show 1 < branching w by have := two_le_branching w; omega)).mpr
-  calc
-    xs.length ≤ w ^ (Nat.log w xs.length + 1) :=
-      (Nat.lt_pow_succ_log_self hw xs.length).le
-    _ ≤ (branching w ^ 14) ^ (Nat.log w xs.length + 1) :=
-      Nat.pow_le_pow_left (word_le_branching_pow w) _
-    _ = branching w ^ (14 * (Nat.log w xs.length + 1)) := (pow_mul _ _ _).symm
+  have := two_le_branching w
+  have := word_le_branching_pow w
+  have : xs.length ≤ w ^ (Nat.log w xs.length + 1) := by nat_log
+  refine (Tree.height_build_le _ _).trans ?_
+  nat_log
 
 /-- At large widths, a node with at most `B` keys and at most `B` relevant bits has enough
 room for fields of width `2r⁴+1` and the complete count product. -/

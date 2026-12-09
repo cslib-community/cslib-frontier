@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZero
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
@@ -1197,31 +1198,26 @@ private theorem stepMachine_round_card_bound {State0 : Type*} [Fintype State0]
     Llen + 1 ≤ 2 ^ (C2 * (Llen + 1)) ∧
     1 ≤ 2 ^ (C2 * (Llen + 1)) := by
   intro Bbase Bexp C2
-  have hpow_ge : Llen + 1 ≤ 2 ^ (Llen + 1) := Nat.le_of_lt Nat.lt_two_pow_self
-  have hpow_big : Llen + 1 ≤ 2 ^ (C2 * (Llen + 1)) :=
-    hpow_ge.trans (Nat.pow_le_pow_right (by norm_num)
-      (Nat.le_mul_of_pos_left _ (by dsimp only [C2]; omega)))
+  have hpow_big : Llen + 1 ≤ 2 ^ (C2 * (Llen + 1)) := by
+    have : Llen + 1 ≤ C2 * (Llen + 1) := Nat.le_mul_of_pos_left _ (by dsimp only [C2]; omega)
+    nat_log
   have hcard_le : (inLen + 2) * storageBound Bool State0 k0 (cN * (inLen + 1)) ≤
       6 * Bbase * 2 ^ (C2 * (Llen + 1)) := by
     have hsb := storageBound_le_base_mul_pow (Symbol := Bool) (State := State0) (k := k0)
       (s := cN * (inLen + 1))
-    have hexp : Bexp * (cN * (inLen + 1)) ≤ 5 * cN * Bexp * (Llen + 1) := by
+    have hlin : inLen + 2 ≤ 6 * (Llen + 1) := by omega
+    have hexp : Llen + 1 + Bexp * (cN * (inLen + 1)) ≤ C2 * (Llen + 1) := by
       have h5 : inLen + 1 ≤ 5 * (Llen + 1) := by omega
-      calc Bexp * (cN * (inLen + 1))
-        _ ≤ Bexp * (cN * (5 * (Llen + 1))) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ h5)
-        _ = 5 * cN * Bexp * (Llen + 1) := by ring
-    have hlin : inLen + 2 ≤ 6 * 2 ^ (Llen + 1) :=
-      (show inLen + 2 ≤ 6 * (Llen + 1) by omega).trans (Nat.mul_le_mul_left 6 hpow_ge)
+      have hmul : Bexp * (cN * (inLen + 1)) ≤ 5 * cN * Bexp * (Llen + 1) :=
+        (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ h5)).trans_eq (by ring)
+      dsimp only [C2]
+      nlinarith
+    have := Nat.lt_two_pow_self (n := Llen + 1)
     calc (inLen + 2) * storageBound Bool State0 k0 (cN * (inLen + 1))
-      _ ≤ (6 * 2 ^ (Llen + 1)) * (Bbase * 2 ^ (5 * cN * Bexp * (Llen + 1))) :=
-        Nat.mul_le_mul hlin (hsb.trans (Nat.mul_le_mul_left Bbase
-          (Nat.pow_le_pow_right (by norm_num) hexp)))
-      _ = 6 * Bbase * 2 ^ ((5 * cN * Bexp + 1) * (Llen + 1)) := by
-        rw [Nat.add_mul, one_mul, pow_add]; ring
-      _ ≤ 6 * Bbase * 2 ^ (C2 * (Llen + 1)) :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num)
-          (Nat.mul_le_mul_right _ (by dsimp only [C2]; omega)))
+        ≤ (6 * (Llen + 1)) * (Bbase * 2 ^ (Bexp * (cN * (inLen + 1)))) :=
+          Nat.mul_le_mul hlin hsb
+      _ = 6 * Bbase * ((Llen + 1) * 2 ^ (Bexp * (cN * (inLen + 1)))) := by ring
+      _ ≤ 6 * Bbase * 2 ^ (C2 * (Llen + 1)) := Nat.mul_le_mul_left _ (by nat_log)
   have hact_le : actLen ≤ 5 * cN * 2 ^ (C2 * (Llen + 1)) := by
     have : actLen ≤ 5 * cN * (Llen + 1) := by
       have h5 : Llen + 5 ≤ 5 * (Llen + 1) := by omega

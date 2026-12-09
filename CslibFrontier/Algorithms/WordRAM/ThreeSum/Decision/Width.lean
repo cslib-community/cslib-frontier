@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Width
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Logarithmic physical width for the complete ordinary host
@@ -57,28 +58,24 @@ theorem four_le_width (κ d n : ℕ) : 4 ≤ width κ d n := by
 /-- A polynomial envelope for every local caller arithmetic result fits with a signed margin. -/
 theorem margin_fits {κ d n w : ℕ} (hw : width κ d n ≤ w) :
     Fits (w - 3) ((n + 2) ^ (envelopeExponent κ + 5)) := by
-  let L := Nat.clog 2 (n + 2)
-  have hL : 1 ≤ L := Nat.clog_pos (by decide) (by omega)
-  have hb : n + 2 ≤ 2 ^ L := Nat.le_pow_clog (by decide) _
-  have hq : (n + 2) ^ (envelopeExponent κ + 5) ≤
-      2 ^ ((envelopeExponent κ + 5) * L) := by
-    simpa only [← pow_mul, Nat.mul_comm] using Nat.pow_le_pow_left hb (envelopeExponent κ + 5)
-  have hwide : (envelopeExponent κ + 5) * L + 4 ≤ w := by
+  have hL : 1 ≤ Nat.clog 2 (n + 2) := Nat.clog_pos (by decide) (by omega)
+  have hwide : (envelopeExponent κ + 5) * Nat.clog 2 (n + 2) + 4 ≤ w := by
     have hC : envelopeExponent κ + 9 ≤ widthCoefficient κ d := by
       dsimp only [widthCoefficient]
       nlinarith
-    have hh := Nat.mul_le_mul_right L hC
-    change widthCoefficient κ d * L ≤ w at hw
+    have hh := Nat.mul_le_mul_right (Nat.clog 2 (n + 2)) hC
+    change widthCoefficient κ d * Nat.clog 2 (n + 2) ≤ w at hw
     nlinarith
-  exact hq.trans_lt (Nat.pow_lt_pow_right (by decide) (by omega))
+  have hle : (n + 2) ^ (envelopeExponent κ + 5) ≤
+      2 ^ (Nat.clog 2 (n + 2) * (envelopeExponent κ + 5)) := by nat_log
+  rw [Nat.mul_comm] at hwide
+  exact hle.trans_lt (Nat.pow_lt_pow_right one_lt_two (by omega))
 
 /-- Thirty-two times the value bound remains within the small extra polynomial margin. -/
 theorem envelope_margin (κ n : ℕ) :
     32 * (n + 2) ^ envelopeExponent κ ≤ (n + 2) ^ (envelopeExponent κ + 5) := by
-  rw [pow_add]
-  have h5 : 32 ≤ (n + 2) ^ 5 := by
-    exact (by norm_num : 32 = 2 ^ 5) ▸ Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) 5
-  simpa only [Nat.mul_comm] using Nat.mul_le_mul_left ((n + 2) ^ envelopeExponent κ) h5
+  have h5 : 32 ≤ (n + 2) ^ 5 := (by decide : 32 ≤ 2 ^ 5).trans (by nat_log)
+  nat_log
 
 /-- The actual matrix arena, filler and side meet the finite callee's width guarantee. -/
 theorem callee_width {κ d n N H w : ℕ} (hN : N < (n + 2) ^ envelopeExponent κ)
@@ -87,23 +84,20 @@ theorem callee_width {κ d n N H w : ℕ} (hN : N < (n + 2) ^ envelopeExponent �
       3 * (Host.sideLength N * Host.sideLength N) +
       (2 * (n + 2) ^ envelopeExponent κ + 1) + Host.sideLength N + 2) ≤ w := by
   let V := (n + 2) ^ envelopeExponent κ
-  let L := Nat.clog 2 (n + 2)
   have hV : 1 ≤ V := Nat.one_le_pow _ _ (by omega)
   have ha := Host.area_le N
   have ht : Host.sideLength N ≤ N + 1 := Nat.add_le_add_right (Nat.sqrt_le_self N) 1
   have hsize : H + 3 * (Host.sideLength N * Host.sideLength N) +
       (2 * V + 1) + Host.sideLength N + 2 ≤ 32 * V := by omega
   have hbound := hsize.trans (envelope_margin κ n)
-  have hpow : (n + 2) ^ (envelopeExponent κ + 5) ≤
-      2 ^ ((envelopeExponent κ + 5) * L) := by
-    simpa only [← pow_mul, Nat.mul_comm] using
-      Nat.pow_le_pow_left (Nat.le_pow_clog (by decide : 1 < 2) (n + 2)) (envelopeExponent κ + 5)
-  have hc := Nat.clog_le_of_le_pow (hbound.trans hpow)
-  have hd : d * (envelopeExponent κ + 5) * L ≤ w := by
+  have hc : Nat.clog 2 (H + 3 * (Host.sideLength N * Host.sideLength N) +
+      (2 * V + 1) + Host.sideLength N + 2) ≤
+      (envelopeExponent κ + 5) * Nat.clog 2 (n + 2) := by nat_log
+  have hd : d * (envelopeExponent κ + 5) * Nat.clog 2 (n + 2) ≤ w := by
     have hC : d * (envelopeExponent κ + 5) ≤ widthCoefficient κ d := by
       dsimp only [widthCoefficient]
       nlinarith
-    exact (Nat.mul_le_mul_right L hC).trans hw
+    exact (Nat.mul_le_mul_right (Nat.clog 2 (n + 2)) hC).trans hw
   exact (Nat.mul_le_mul_left d hc).trans (by simpa only [Nat.mul_assoc] using hd)
 
 /-- Every integer in the polynomial margin fits the signed source width. -/
@@ -125,11 +119,8 @@ theorem envelope_fits {κ d n w : ℕ} (hw : width κ d n ≤ w) :
   let V := (n + 2) ^ envelopeExponent κ
   have hV : 1 ≤ V := Nat.one_le_pow _ _ (by omega)
   have hE : envelopeExponent κ ≤ V :=
-    (Nat.lt_two_pow_self (n := envelopeExponent κ)).le.trans
-      (Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) _)
-  have hB : n + 2 ≤ V :=
-    (by simp : n + 2 = (n + 2) ^ 1) ▸
-      Nat.pow_le_pow_right (by omega) (by dsimp only [envelopeExponent]; omega)
+    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) _)
+  have hB : n + 2 ≤ V := Nat.le_self_pow (by dsimp only [envelopeExponent]; omega) _
   have hf := (margin_fits hw).mono (show w - 3 ≤ w by omega)
   have hm := envelope_margin κ n
   exact ⟨hf.of_le (by omega), hf.of_le (by omega),

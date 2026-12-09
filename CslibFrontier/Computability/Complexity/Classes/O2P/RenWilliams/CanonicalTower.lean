@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.Low
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Finset.Card
 import Mathlib.LinearAlgebra.Lagrange
@@ -522,11 +523,7 @@ theorem rwProofInputBits_termination {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
     unfold rwFull rwLen rwBeta
     rw [← pow_mul, pow_succ']; congr 1; ring
   rw [hrhs]
-  calc 4 * 2 ^ rwProofInputBits n₀ n₀ + 2
-      ≤ 8 * 2 ^ rwProofInputBits n₀ n₀ := by
-        have := Nat.one_le_two_pow (n := rwProofInputBits n₀ n₀); omega
-    _ = 2 ^ (rwProofInputBits n₀ n₀ + 3) := by rw [pow_add]; ring
-    _ ≤ 2 ^ (896 * 128 ^ n₀ * n₀) := Nat.pow_le_pow_right two_pos hbits
+  nat_log
 
 /-- **GGM circuit-size upper bound at level `r + 1`** (`r < n₀`): if all `e_{r+1} * m_{r+1}`
 coordinate-wise GGM layers compress `Π_r` under `rwGenCircuit n_{r+1}`, the resulting circuit has
@@ -555,10 +552,9 @@ theorem rwGGM_circuit_size_le {n₀ r : ℕ} (hn₀ : 16 ≤ n₀) (hr : r < n�
     dsimp only [gp] at he_hi h1 ⊢
     omega
   have hm_le_M2 : gp.m ≤ M ^ 2 := by
-    calc gp.m ≤ 2 ^ gp.e := hm_le
-      _ ≤ 2 ^ (2 * gp.n) := Nat.pow_le_pow_right two_pos he_hi
-      _ = (2 ^ gp.n) ^ 2 := by rw [pow_mul']
-      _ = M ^ 2 := by rw [hn]; rfl
+    dsimp only [gp, M, rwFull]
+    rw [← hn]
+    nat_log
   have hem_le : gp.e * gp.m ≤ 2 * M ^ 3 := by
     calc gp.e * gp.m ≤ (2 * M) * M ^ 2 := Nat.mul_le_mul he_le_M hm_le_M2
       _ = 2 * M ^ 3 := by ring

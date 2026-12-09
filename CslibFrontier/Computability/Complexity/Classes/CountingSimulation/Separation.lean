@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 import CslibFrontier.Computability.Complexity.Classes.Constructible.TwoPow
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Strict containments in `DTIME[2 ^ T]` from the counting simulation
@@ -95,14 +96,8 @@ private theorem exists_diagonal_bound_le (hTn : ∀ n, n ≤ T n) :
   set m := T n / 4 with hm
   have h₁ : n + 1 ≤ 4 * m + 4 := by grind
   have h₂ : (n + 1) ^ 5 ≤ C₀ * 2 ^ m := (Nat.pow_le_pow_left h₁ 5).trans (hC₀ m)
-  have h₃ : (2 ^ m + 1) ^ 3 ≤ 8 * 2 ^ (3 * m) := by
-    have : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-    calc (2 ^ m + 1) ^ 3 ≤ (2 * 2 ^ m) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-      _ = 8 * 2 ^ (3 * m) := by ring
-  have h₄ : 2 ^ (m + 3 * m) ≤ 2 ^ T n := Nat.pow_le_pow_right (by norm_num) (by omega)
-  calc (n + 1) ^ 5 * (2 ^ m + 1) ^ 3 ≤ C₀ * 2 ^ m * (8 * 2 ^ (3 * m)) := Nat.mul_le_mul h₂ h₃
-    _ = 8 * C₀ * 2 ^ (m + 3 * m) := by ring
-    _ ≤ 8 * C₀ * 2 ^ T n + 8 * C₀ := (Nat.mul_le_mul_left _ h₄).trans (Nat.le_add_right _ _)
+  have h₃ : 2 ^ m * (2 ^ m + 1) ^ 3 ≤ 8 * 2 ^ T n := by nat_log
+  nlinarith [Nat.mul_le_mul_right ((2 ^ m + 1) ^ 3) h₂, Nat.mul_le_mul_left C₀ h₃]
 
 /-- The clock `2 ^ (T n / 4)` eventually exceeds every `c * 2 ^ e n + c` whose exponent is
 eventually at most `T n / 8`. -/
@@ -110,21 +105,8 @@ private theorem eventually_le_two_pow_div_four (hTn : ∀ n, n ≤ T n) {e : ℕ
     (he : ∀ᶠ n in atTop, 8 * e n ≤ T n) (c : ℕ) :
     ∀ᶠ n in atTop, c * 2 ^ e n + c ≤ 2 ^ (T n / 4) := by
   filter_upwards [he, eventually_ge_atTop (16 * c + 16)] with n he hn
-  set u := T n / 8 with hu
-  have hexp : e n ≤ u := (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-  -- `2 c` is below `2 ^ u`
-  have hcu : 2 * c ≤ 2 ^ u := by
-    have : 2 * c + 1 ≤ u := by grind
-    exact (Nat.le_succ _).trans (this.trans Nat.lt_two_pow_self.le)
-  have hu2 : 2 ^ u * 2 ^ u ≤ 2 ^ (T n / 4) := by
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by norm_num) (by omega)
-  calc c * 2 ^ e n + c ≤ c * 2 ^ u + c * 2 ^ u :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hexp))
-          (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
-    _ = 2 * c * 2 ^ u := by ring
-    _ ≤ 2 ^ u * 2 ^ u := Nat.mul_le_mul_right _ hcu
-    _ ≤ 2 ^ (T n / 4) := hu2
+  have := hTn n
+  nat_log
 
 /-- The exponent `C t / √⌊log₂ t⌋` is eventually at most `T / 8` when
 `t / √⌊log₂ t⌋ = o(T)`. -/

@@ -33,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
@@ -1244,13 +1245,9 @@ private theorem pow_le_ratPow2Clock_pow {E D : ℕ} (hD : 0 < D) (n : ℕ) :
       dsimp only [m]
       ring
     omega
-  have hn1 : n + 1 ≤ 2 ^ (n.size + 1) := by
-    have := Nat.lt_size_self n
-    have : 2 ^ n.size ≤ 2 ^ (n.size + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ _)
-    omega
-  calc (n + 1) ^ E ≤ (2 ^ (n.size + 1)) ^ E := Nat.pow_le_pow_left hn1 E
-    _ = 2 ^ (E * (n.size + 1)) := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ 2 ^ (m * D) := Nat.pow_le_pow_right (by omega) hdiv
+  have := Nat.lt_size_self n
+  have := Nat.mul_comm (n.size + 1) E
+  nat_log
 
 private theorem ratPow2Clock_pow_le (E D n : ℕ) :
     (ratPow2Clock E D n) ^ D ≤ 2 ^ (2 * E + 2 * D) * (n + 1) ^ E := by
@@ -1267,13 +1264,12 @@ private theorem ratPow2Clock_pow_le (E D n : ℕ) :
     have h1 := Nat.two_pow_size_le n
     rw [pow_succ]
     omega
-  calc 2 ^ (m * D) ≤ 2 ^ (E * (n.size + 1) + 2 * D) := Nat.pow_le_pow_right (by omega) hmD
-    _ = 2 ^ (2 * D) * (2 ^ (n.size + 1)) ^ E := by rw [pow_add, pow_mul', Nat.mul_comm]
-    _ ≤ 2 ^ (2 * D) * (4 * (n + 1)) ^ E := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2sz E)
-    _ = 2 ^ (2 * D) * (2 ^ 2) ^ E * (n + 1) ^ E := by
-          rw [mul_pow, show (4 : ℕ) = 2 ^ 2 from rfl]
-          ring
-    _ = 2 ^ (2 * E + 2 * D) * (n + 1) ^ E := by rw [← pow_mul, ← pow_add, Nat.add_comm (2 * D)]
+  have hstep : 2 ^ (m * D) ≤ 2 ^ (2 * D) * (2 ^ (n.size + 1)) ^ E := by
+    have := Nat.mul_comm (n.size + 1) E
+    nat_log
+  refine (hstep.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2sz E))).trans ?_
+  rw [mul_pow, ← mul_assoc]
+  exact Nat.mul_le_mul_right _ (by nat_log)
 
 private theorem computableInO_unaryToPow2 :
     ComputableInO (fun m : ℕ => 2 ^ m) encUnary encNat id id := by

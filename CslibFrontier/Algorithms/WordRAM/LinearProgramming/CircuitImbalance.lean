@@ -16,6 +16,7 @@ import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
@@ -797,11 +798,9 @@ private theorem two_pow_le_gramBound (d L : ℕ) : 2 ^ L ≤ gramBound d L := by
 
 private theorem two_pow_mul_le_gramBound (d L : ℕ) : 2 ^ L * 2 ^ L ≤ gramBound d L := by
   unfold gramBound
-  calc 2 ^ L * 2 ^ L ≤ 2 ^ (2 * max L 1) := by
-        rw [← Nat.pow_add, ← two_mul]
-        exact Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left 2 (le_max_left L 1))
-    _ ≤ (d + 1) * 2 ^ (2 * max L 1) :=
-        Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+  have := le_max_left L 1
+  exact (by nat_log : 2 ^ L * 2 ^ L ≤ 2 ^ (2 * max L 1)).trans
+    (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
 
 private theorem minorBound_mul_le_arithEnvelope (m d L : ℕ) :
     minorBound m d L * minorBound m d L ≤ arithEnvelope m d L := by
@@ -834,46 +833,27 @@ private theorem arithEnvelope_fits {m n L w : ℕ}
   have hm_le_d2 : m + 1 ≤ d + 2 := by omega
   have hm_le_pow : m + 1 ≤ 2 ^ c := (by omega : m + 1 ≤ d + 3).trans hclog
   have hfact : (m + 1).factorial ≤ 2 ^ (c * (d + 2)) := by
-    calc (m + 1).factorial ≤ (m + 1) ^ (m + 1) := Nat.factorial_le_pow (m + 1)
-      _ ≤ (2 ^ c) ^ (m + 1) := Nat.pow_le_pow_left hm_le_pow (m + 1)
-      _ ≤ (2 ^ c) ^ (d + 2) :=
-          Nat.pow_le_pow_right (Nat.two_pow_pos c) hm_le_d2
-      _ = 2 ^ (c * (d + 2)) := (Nat.pow_mul 2 c (d + 2)).symm
+    have : c * (m + 1) ≤ c * (d + 2) := Nat.mul_le_mul_left c hm_le_d2
+    exact (Nat.factorial_le_pow (m + 1)).trans (by nat_log)
   have hgb_le : gramBound d L + 1 ≤ 2 ^ (2 * L' + c) := by
     have h1 : gramBound d L + 1 ≤ (d + 3) * 2 ^ (2 * L') := by
       unfold gramBound
       have hp : 1 ≤ 2 ^ (2 * L') := Nat.two_pow_pos _
       calc (d + 1) * 2 ^ (2 * L') + 1 ≤ (d + 1) * 2 ^ (2 * L') + 2 * 2 ^ (2 * L') := by omega
         _ = (d + 3) * 2 ^ (2 * L') := by ring
-    calc gramBound d L + 1 ≤ (d + 3) * 2 ^ (2 * L') := h1
-      _ ≤ 2 ^ c * 2 ^ (2 * L') := Nat.mul_le_mul_right _ hclog
-      _ = 2 ^ (2 * L' + c) := by rw [← Nat.pow_add, Nat.add_comm]
+    nat_log
   have hpow_gb : (gramBound d L + 1) ^ (m + 1) ≤ 2 ^ ((2 * L' + c) * (d + 2)) := by
-    calc (gramBound d L + 1) ^ (m + 1) ≤ (2 ^ (2 * L' + c)) ^ (m + 1) :=
-          Nat.pow_le_pow_left hgb_le (m + 1)
-      _ ≤ (2 ^ (2 * L' + c)) ^ (d + 2) :=
-          Nat.pow_le_pow_right (Nat.two_pow_pos _) hm_le_d2
-      _ = 2 ^ ((2 * L' + c) * (d + 2)) := (Nat.pow_mul 2 _ (d + 2)).symm
+    have : (2 * L' + c) * (m + 1) ≤ (2 * L' + c) * (d + 2) := Nat.mul_le_mul_left _ hm_le_d2
+    nat_log
   have hminor : minorBound m d L ≤ 2 ^ ((2 * L' + 2 * c) * (d + 2)) := by
     unfold minorBound Cslib.LinearAlgebra.stageEntryBound
     rw [Nat.min_eq_left (Nat.le_succ m)]
-    calc (m + 1).factorial * (gramBound d L + 1) ^ (m + 1)
-        ≤ 2 ^ (c * (d + 2)) * 2 ^ ((2 * L' + c) * (d + 2)) := Nat.mul_le_mul hfact hpow_gb
-      _ = 2 ^ (c * (d + 2) + (2 * L' + c) * (d + 2)) := (Nat.pow_add 2 _ _).symm
-      _ = 2 ^ ((2 * L' + 2 * c) * (d + 2)) := by
-          congr 1
-          ring
+    have : c * (d + 2) + (2 * L' + c) * (d + 2) = (2 * L' + 2 * c) * (d + 2) := by ring
+    nat_log
   have henv : arithEnvelope m d L ≤ 2 ^ (4 * (d + 2) * L' + 4 * (d + 2) * c + 1) := by
     unfold arithEnvelope
-    calc 2 * minorBound m d L ^ 2
-        ≤ 2 ^ 1 * (2 ^ ((2 * L' + 2 * c) * (d + 2))) ^ 2 := by
-          rw [pow_one]
-          exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hminor 2)
-      _ = 2 ^ (1 + ((2 * L' + 2 * c) * (d + 2)) * 2) := by
-          rw [← Nat.pow_mul, ← Nat.pow_add]
-      _ = 2 ^ (4 * (d + 2) * L' + 4 * (d + 2) * c + 1) := by
-          congr 1
-          ring
+    have : 1 + (2 * L' + 2 * c) * (d + 2) * 2 = 4 * (d + 2) * L' + 4 * (d + 2) * c + 1 := by ring
+    nat_log
   have hexp_lt : 4 * (d + 2) * L' + 4 * (d + 2) * c + 1 < w - 3 := by
     have hbg : 4 * (d + 2) * (2 * L' + c + 2) ≤ w := hw
     set A1 := 4 * (d + 2) * L'
@@ -885,8 +865,7 @@ private theorem arithEnvelope_fits {m n L w : ℕ}
       dsimp only [A1]
       exact (show 8 = 8 * 1 from rfl) ▸ Nat.mul_le_mul (by omega) hL'1
     omega
-  have hstrict : arithEnvelope m d L < 2 ^ (w - 3) :=
-    lt_of_le_of_lt henv (Nat.pow_lt_pow_right (by decide : 1 < 2) hexp_lt)
+  have hstrict : arithEnvelope m d L < 2 ^ (w - 3) := by nat_log
   have hwsub : (w - 2) - 1 = w - 3 := by omega
   refine ⟨by omega, ?_, ?_⟩
   · have hpos : (0 : ℤ) ≤ (2 ^ ((w - 2) - 1) : ℤ) := by positivity

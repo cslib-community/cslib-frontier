@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -611,9 +612,7 @@ private theorem depth_bounds_of_runsInTime {k B D T : ℕ} {State : Type} [Finty
   · obtain ⟨u, hu⟩ := hact hD_gt
     have hle_T := activeSteps_le_of_runsInTime hstart ht hu
     have hlt_VB := activeSteps_lt_vertexBound hB ht hu
-    have hpow_pos : 2 ≤ 2 ^ (D - 1) :=
-      calc 2 = 2 ^ 1 := rfl
-        _ ≤ 2 ^ (D - 1) := Nat.pow_le_pow_right (by omega) (by omega)
+    have hpow_pos : 2 ≤ 2 ^ (D - 1) := by nat_log
     have hsplit : 2 ^ (D - 1) = 2 * 2 ^ (D - 2) := by
       rw [show D - 1 = (D - 2) + 1 by omega, pow_succ']
     have h1 : 1 ≤ 2 ^ (D - 2) := Nat.one_le_two_pow
@@ -1149,14 +1148,7 @@ private theorem log2_affine_le_mul (c₁ c₂ x : ℕ) :
     have hprod_lt : c₁ * x + c₂ <
         2 ^ ((Nat.log2 (c₁ + c₂ + 1) + 2) + Nat.log2 x) := by
       have hle : c₁ * x + c₂ ≤ (c₁ + c₂ + 1) * (x + 1) := by nlinarith
-      calc c₁ * x + c₂
-          ≤ (c₁ + c₂ + 1) * (x + 1) := hle
-        _ < 2 ^ (Nat.log2 (c₁ + c₂ + 1) + 1) * (x + 1) :=
-            Nat.mul_lt_mul_of_pos_right hc_lt (Nat.succ_pos x)
-        _ ≤ 2 ^ (Nat.log2 (c₁ + c₂ + 1) + 1) * 2 ^ (Nat.log2 x + 1) :=
-            Nat.mul_le_mul_left _ hx_lt
-        _ = 2 ^ ((Nat.log2 (c₁ + c₂ + 1) + 2) + Nat.log2 x) := by
-            rw [← pow_add]; ring_nf
+      nat_log
     have hlog := (Nat.log2_lt hz).mpr hprod_lt
     have hlin : (Nat.log2 (c₁ + c₂ + 1) + 2) + Nat.log2 x ≤
         (Nat.log2 (c₁ + c₂ + 1) + 3) * (Nat.log2 x + 1) := by nlinarith
@@ -1203,12 +1195,7 @@ private theorem log2_succ_pow_add_one_le (k n : ℕ) :
   · simp only [hz, Nat.log2_zero, zero_add]
     exact Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
   · have hn : n + 1 ≤ 2 ^ (Nat.log2 n + 1) := Nat.lt_log2_self
-    have hpow : (n + 1) ^ k < 2 ^ (k * (Nat.log2 n + 1) + 1) := by
-      calc (n + 1) ^ k
-          ≤ (2 ^ (Nat.log2 n + 1)) ^ k := Nat.pow_le_pow_left hn k
-        _ = 2 ^ ((Nat.log2 n + 1) * k) := (pow_mul 2 _ k).symm
-        _ = 2 ^ (k * (Nat.log2 n + 1)) := by rw [Nat.mul_comm]
-        _ < 2 ^ (k * (Nat.log2 n + 1) + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
+    have hpow : (n + 1) ^ k < 2 ^ (k * (Nat.log2 n + 1) + 1) := by nat_log
     have hlog := (Nat.log2_lt hz).mpr hpow
     have hlin : k * (Nat.log2 n + 1) + 1 ≤ (k + 1) * (Nat.log2 n + 1) := by nlinarith
     omega

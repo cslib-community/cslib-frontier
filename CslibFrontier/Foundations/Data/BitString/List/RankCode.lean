@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Length-optimal bijection between natural numbers and binary words
@@ -70,8 +71,7 @@ private theorem sub_two_pow_log_lt (n : ℕ) (hn : 0 < n) :
   length_binaryWord (sub_two_pow_log_lt (r + 1) (Nat.succ_pos r))
 
 theorem rankDecode_rankEncode (r : ℕ) : rankDecode (rankEncode r) = r := by
-  have hge : 2 ^ Nat.log 2 (r + 1) ≤ r + 1 :=
-    Nat.pow_log_le_self 2 (Nat.succ_ne_zero r)
+  have hge : 2 ^ Nat.log 2 (r + 1) ≤ r + 1 := by nat_log
   rw [rankDecode, length_rankEncode]
   simp only [rankEncode, binaryValue_binaryWord]
   omega
@@ -102,17 +102,13 @@ theorem rankEncode_rankDecode (w : List Bool) : rankEncode (rankDecode w) = w :=
 /-- If `r < 2 ^ K`, then `rankEncode r` uses at most `K` bits. -/
 theorem length_rankEncode_le {r K : ℕ} (hr : r < 2 ^ K) : (rankEncode r).length ≤ K := by
   rw [length_rankEncode]
-  have hlt : r + 1 < 2 ^ (K + 1) := by rw [Nat.pow_succ']; omega
-  have hlog : Nat.log 2 (r + 1) < K + 1 := Nat.log_lt_of_lt_pow (Nat.succ_ne_zero r) hlt
-  omega
+  nat_log
 
 /-- `eliasGamma (k + 1)` has length at most `2 * Nat.clog 2 (k + 2)`. -/
 theorem length_eliasGamma_succ_le (k : ℕ) :
     (eliasGamma (k + 1)).length ≤ 2 * Nat.clog 2 (k + 2) := by
   rw [length_eliasGamma]
-  have hlt : Nat.log 2 (k + 1) < Nat.clog 2 (k + 2) := by
-    rw [Nat.lt_clog_iff_pow_lt Nat.one_lt_two]
-    exact (Nat.pow_log_le_self 2 (Nat.succ_ne_zero k)).trans_lt (by omega)
+  have hlt : Nat.log 2 (k + 1) < Nat.clog 2 (k + 2) := by nat_log
   omega
 
 /-- Unique decoding of `(k, z, r)` from `eliasGamma (k + 1) ++ (z ++ rankEncode r)` when

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Correctness
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Radices accommodating a space bound
@@ -69,11 +70,9 @@ def radixExponent (State : Type) [Fintype State] (c : ℕ) : ℕ :=
 length. So the initial view fits it, with no assumption on the machine. -/
 theorem card_succ_lt_radix (c n : ℕ) :
     Fintype.card (Option State) + 1 < radix (radixExponent State c) n :=
-  calc Fintype.card (Option State) + 1 < 2 ^ (Fintype.card (Option State) + 1) :=
-        Nat.lt_two_pow_self
-    _ ≤ (n + 2) ^ (Fintype.card (Option State) + 1) := Nat.pow_le_pow_left (by omega) _
-    _ ≤ radix (radixExponent State c) n :=
-      Nat.pow_le_pow_right (by omega) (by simp only [radixExponent]; omega)
+  Nat.lt_two_pow_self.trans_le
+    ((Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) _).trans
+      (by dsimp only [radix, radixExponent]; nat_log))
 
 /-- The ambient vertex count is exactly a fixed natural power of `n+2`. -/
 theorem vertexBound_eq_pow (D n : ℕ) :
@@ -84,32 +83,23 @@ private theorem stack_bound (c n : ℕ) :
     3 ^ (4 * (c * (Nat.log2 n + 1)) + 1) ≤ radix (radixExponent State c) n := by
   have hlog : 2 ^ (Nat.log2 n + 1) ≤ (n + 2) ^ 2 :=
     (Nat.two_pow_log2_succ_le n).trans (by nlinarith)
-  calc
-    3 ^ (4 * (c * (Nat.log2 n + 1)) + 1)
-      ≤ 4 ^ (4 * (c * (Nat.log2 n + 1)) + 1) := Nat.pow_le_pow_left (by omega) _
-    _ = 2 ^ (8 * (c * (Nat.log2 n + 1)) + 2) := by
-        rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul]
-        exact congrArg (2 ^ ·) (by ring)
-    _ ≤ 2 ^ ((8 * c + 2) * (Nat.log2 n + 1)) := Nat.pow_le_pow_right (by omega) (by nlinarith)
-    _ = (2 ^ (Nat.log2 n + 1)) ^ (8 * c + 2) := by rw [← pow_mul, mul_comm]
-    _ ≤ ((n + 2) ^ 2) ^ (8 * c + 2) := Nat.pow_le_pow_left hlog _
-    _ ≤ radix (radixExponent State c) n := by
-        rw [← pow_mul]
-        exact Nat.pow_le_pow_right (by omega) (by simp only [radixExponent]; omega)
+  have h3 : 3 ^ (4 * (c * (Nat.log2 n + 1)) + 1) ≤ (2 ^ (Nat.log2 n + 1)) ^ (8 * c + 2) := by
+    have : 2 * (4 * (c * (Nat.log2 n + 1)) + 1) ≤ (Nat.log2 n + 1) * (8 * c + 2) := by nlinarith
+    nat_log
+  dsimp only [radix, radixExponent]
+  exact h3.trans (by nat_log)
 
 /-- Every view reachable under the native logarithmic space bound fits the fixed radix. -/
 theorem fits_of_runsInSpace (c : ℕ) (hs : ntm.RunsInSpace w (c * (Nat.log2 w.length + 1)))
     {v : FiniteCfg k Bool State}
     (hv : Relation.ReflTransGen ntm.ViewStep (ntm.initView w) v) :
     Fits (radix (radixExponent State c) w.length) (registers v) := by
-  have hD : 2 ≤ radixExponent State c := by simp only [radixExponent]; omega
   have hbase : w.length + 2 ≤ radix (radixExponent State c) w.length :=
-    calc w.length + 2 = (w.length + 2) ^ 1 := (pow_one _).symm
-      _ ≤ radix (radixExponent State c) w.length := Nat.pow_le_pow_right (by omega) (by omega)
+    Nat.le_self_pow (by dsimp only [radixExponent]; omega) _
   have hthree : 3 < radix (radixExponent State c) w.length :=
-    calc 3 < 2 ^ 2 := by omega
-      _ ≤ (w.length + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-      _ ≤ radix (radixExponent State c) w.length := Nat.pow_le_pow_right (by omega) hD
+    (by decide : 3 < 2 ^ 2).trans_le
+      ((Nat.pow_le_pow_left (by omega : 2 ≤ w.length + 2) 2).trans
+        (by dsimp only [radix, radixExponent]; nat_log))
   exact fits_of_runsInSpace_of_le hs hbase (Nat.lt_of_succ_lt (card_succ_lt_radix c w.length))
     hthree (stack_bound c w.length) hv
 

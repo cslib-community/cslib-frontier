@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Complexity
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.Asymptotics.Basic
 import Mathlib.Data.Finset.Sort
@@ -105,12 +106,6 @@ open Filter Finset
 
 /-! ### Estimates -/
 
-/-- `2 ^ k + 1 ≤ 2 ^ (k + 1)`. -/
-private theorem two_pow_add_one_le (k : ℕ) : 2 ^ k + 1 ≤ 2 ^ (k + 1) := by
-  have := Nat.one_le_two_pow (n := k)
-  rw [pow_succ]
-  omega
-
 /-- `2 ^ (2 p) / 2 ^ e ≤ 2 ^ (p - h)` when `p + h ≤ e`. -/
 private theorem two_pow_div_le {p h e : ℕ} (hh : h ≤ p) (he : p + h ≤ e) :
     2 ^ (2 * p) / 2 ^ e ≤ 2 ^ (p - h) :=
@@ -129,9 +124,7 @@ private theorem indicatorBound_le {p h k l K a t : ℕ} (hh : h ≤ p) (hk : k �
   have hG : 1 ≤ G := Nat.one_le_two_pow
   have hkG : 2 ^ k ≤ G := Nat.pow_le_pow_right two_pos hk
   have hlG : 2 ^ l ≤ G := Nat.pow_le_pow_right two_pos hl
-  have hbank : (2 ^ k + 1) ^ K ≤ G :=
-    calc (2 ^ k + 1) ^ K ≤ (2 ^ (k + 1)) ^ K := Nat.pow_le_pow_left (two_pow_add_one_le k) K
-      _ ≤ G := by rw [← pow_mul]; exact Nat.pow_le_pow_right two_pos hK
+  have hbank : (2 ^ k + 1) ^ K ≤ G := by nat_log
   have hres : 2 ^ (2 * p) / 2 ^ (a * t) ≤ G := two_pow_div_le hh hat
   have htable : sparseTableBound k l K (2 ^ p) ≤ 2 ^ p / K + (9 * p + 8) * G := by
     have h₁ : (2 ^ k + 2 ^ l) * (2 * (k + l) + 1) ≤ (2 * G) * (4 * p + 1) :=
@@ -166,14 +159,7 @@ private theorem partialBound_le {p h k l J w : ℕ} (hh : h ≤ p) (hk : k ≤ p
   have hG : 1 ≤ G := Nat.one_le_two_pow
   have hkG : 2 ^ k ≤ G := Nat.pow_le_pow_right two_pos hk
   have hlG : 2 ^ l ≤ G := Nat.pow_le_pow_right two_pos hl
-  have hbank : (2 ^ k + 1) ^ 3 * (2 * 2 ^ k + 1) * 2 ^ J ≤ G :=
-    calc (2 ^ k + 1) ^ 3 * (2 * 2 ^ k + 1) * 2 ^ J
-        ≤ (2 ^ (k + 1)) ^ 3 * 2 ^ (k + 2) * 2 ^ J := by
-          gcongr
-          · exact two_pow_add_one_le k
-          · rw [pow_add]; have := Nat.one_le_two_pow (n := k); omega
-      _ = 2 ^ (4 * k + 5 + J) := by rw [← pow_mul, ← pow_add, ← pow_add]; ring_nf
-      _ ≤ G := Nat.pow_le_pow_right two_pos hJ
+  have hbank : (2 ^ k + 1) ^ 3 * (2 * 2 ^ k + 1) * 2 ^ J ≤ G := by nat_log
   have hcoll : w * w / 2 ^ (k + l) ≤ G :=
     (Nat.div_le_div_right (by rw [two_mul, pow_add]; exact Nat.mul_le_mul hw hw)).trans
       (two_pow_div_le hh hkl')
@@ -582,22 +568,15 @@ private theorem card_computableFunctions_lt {p : ℕ} (hp : 4 ≤ p) :
       | succ q _ ih => rw [pow_succ]; omega
     simpa [two_mul] using this p (by omega)
   have hwires : p + p + s + 1 ≤ 2 ^ (p + 1) := by rw [pow_succ]; omega
-  have hlines : 5 * (p + p + s + 1) ^ 2 ≤ 2 ^ (2 * p + 5) :=
-    calc 5 * (p + p + s + 1) ^ 2 ≤ 8 * (2 ^ (p + 1)) ^ 2 := by gcongr; omega
-      _ = 2 ^ (2 * p + 5) := by rw [← pow_mul, show (8 : ℕ) = 2 ^ 3 by rfl, ← pow_add]; ring_nf
+  have hlines : 5 * (p + p + s + 1) ^ 2 ≤ 2 ^ (2 * p + 5) := by nat_log
   have hcount := (Nat.le_mul_of_pos_right _ (Nat.factorial_pos s)).trans
     (card_computableFunctions_mul_factorial_le (p + p) s)
   have hexp : p + (2 * p + 5) * s + (p + 1) < p * 2 ^ p := by
     rw [hs]
     nlinarith only [hp, hs1]
-  calc (computableFunctions (p + p) s).ncard
-      ≤ (s + 1) * (5 * (p + p + s + 1) ^ 2) ^ s * (p + p + s) := hcount
-    _ ≤ 2 ^ p * (2 ^ (2 * p + 5)) ^ s * 2 ^ (p + 1) := by
-      gcongr
-      · omega
-      · rw [pow_succ]; omega
-    _ = 2 ^ (p + (2 * p + 5) * s + (p + 1)) := by rw [← pow_mul, ← pow_add, ← pow_add]
-    _ < 2 ^ (p * 2 ^ p) := Nat.pow_lt_pow_right one_lt_two hexp
+  have hs_le : s + 1 ≤ 2 ^ p := by omega
+  have hw_le : p + p + s ≤ 2 ^ (p + 1) := by omega
+  exact hcount.trans_lt (by nat_log)
 
 /-- Some graph of a map from `p` bits to `p` bits has a hard indicator. -/
 private theorem exists_hard_graphFinset {p : ℕ} (hp : 4 ≤ p) :

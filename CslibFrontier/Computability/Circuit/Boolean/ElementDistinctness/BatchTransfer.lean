@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchPrice
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Signed workloads transfer a compiler saving to element distinctness
@@ -43,13 +44,10 @@ open Filter Frontier Frontier.OpenBitNetwork Finset
 -- With L binary digits, the initial polynomial cost is below two to this many rounds.
 private theorem initial_rounds (h b A : ℕ) :
     (h ^ b) ^ A < 2 ^ ((b * A + 1) * (Nat.log 2 h + 1)) := by
-  let L := Nat.log 2 h + 1
-  have hl : h ≤ 2 ^ L := (Nat.lt_pow_succ_log_self one_lt_two h).le
-  calc
-    (h ^ b) ^ A = h ^ (b * A) := (pow_mul _ _ _).symm
-    _ ≤ (2 ^ L) ^ (b * A) := Nat.pow_le_pow_left hl _
-    _ = 2 ^ (b * A * L) := by rw [← pow_mul, Nat.mul_comm L]
-    _ < _ := Nat.pow_lt_pow_right one_lt_two (by dsimp [L]; rw [add_mul, one_mul]; lia)
+  have : (Nat.log 2 h + 1) * b * A < (b * A + 1) * (Nat.log 2 h + 1) := by
+    rw [add_mul, one_mul]
+    nlinarith
+  nat_log
 
 -- L rounds on the log scale, each with a quadratic-log replication exponent, cost o(h).
 private theorem eventual_replication_window (C b A : ℕ) :
@@ -59,14 +57,11 @@ private theorem eventual_replication_window (C b A : ℕ) :
   have lower := (Nat.tendsto_log_atTop one_lt_two).eventually
     (Nat.eventually_mul_add_one_pow_le_pow (C * (b * A + 1)) 3 one_lt_two)
   filter_upwards [lower, eventually_ge_atTop 1] with h hlog hh
-  let L := Nat.log 2 h + 1
+  intro L
   have hbudget : C * L ^ 2 * ((b * A + 1) * L) ≤ h :=
     (show C * L ^ 2 * ((b * A + 1) * L) = C * (b * A + 1) * L ^ 3 by ring).le.trans
       (hlog.trans (Nat.pow_log_le_self 2 (by lia)))
-  have hd : (2 ^ (C * L ^ 2)) ^ ((b * A + 1) * L) ≤ 2 ^ h := by
-    rw [← pow_mul]
-    exact Nat.pow_le_pow_right (by decide) hbudget
-  exact (Nat.mul_le_mul_left _ hd).trans_eq (pow_succ _ 2).symm
+  nat_log
 
 private theorem hard_range {h b : ℕ} {ξ : ℝ} (hh : 6 ≤ h) (hb : 2 ≤ (b : ℝ) * ξ)
     {j : ℕ} (hj : j ≤ (2 ^ h) ^ 3) :

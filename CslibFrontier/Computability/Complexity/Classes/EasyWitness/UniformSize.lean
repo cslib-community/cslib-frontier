@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
@@ -94,35 +95,31 @@ private theorem preimage_mem_NEXP {α : Type} {enc : α ↪ List Bool}
     have hQn : n ≤ Q n := Nat.le_add_right _ _
     have hQm : (encNEXPBoundedAcceptanceInstance (g a)).length ≤ Q n :=
       (hlen a).trans (Nat.le_add_left _ _)
-    have hsteps : (g a).steps < 2 ^ Q n :=
-      (NEXPBoundedAcceptance.steps_lt_two_pow_length (g a)).trans_le
-        (Nat.pow_le_pow_right (by omega) hQm)
-    have hn1 : n < 2 ^ Q n := Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) hQn)
-    have hk1 : 2 ^ Q n ≤ 2 ^ (k * Q n) :=
-      Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
-    have hdC : (n + 1) ^ dC ≤ 2 ^ (k * Q n) := by
-      calc (n + 1) ^ dC
-        _ ≤ (2 ^ Q n) ^ dC := Nat.pow_le_pow_left hn1 dC
-        _ = 2 ^ (Q n * dC) := (Nat.pow_mul 2 (Q n) dC).symm
-        _ ≤ 2 ^ (k * Q n) := Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
+    have hsteps : (g a).steps < 2 ^ Q n := by
+      have := NEXPBoundedAcceptance.steps_lt_two_pow_length (g a)
+      nat_log
+    have hn1 : n + 1 ≤ 2 ^ Q n := by nat_log
     have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤ 4 * 2 ^ Q n := by enc_len [hw']
+    have hQ : Q n ≤ k * Q n := Nat.le_mul_of_pos_left _ (by omega)
+    have hQdC : Q n * dC ≤ k * Q n := by
+      rw [Nat.mul_comm]
+      exact Nat.mul_le_mul_right _ (by omega)
+    have hQdV : (2 + Q n) * dV ≤ 2 * dV + k * Q n := by
+      rw [add_mul, Nat.mul_comm (Q n)]
+      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _
+    have hk1 : 2 ^ Q n ≤ 2 ^ (k * Q n) := by nat_log
+    have hdC : (n + 1) ^ dC ≤ 2 ^ (k * Q n) := by nat_log
     have hdV : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ 4 ^ dV * 2 ^ (k * Q n) := by
-      calc ((encProd enc encBits (a, w)).length + 1) ^ dV
-        _ ≤ (4 * 2 ^ Q n) ^ dV := Nat.pow_le_pow_left hpair_le dV
-        _ = 4 ^ dV * (2 ^ Q n) ^ dV := Nat.mul_pow 4 (2 ^ Q n) dV
-        _ = 4 ^ dV * 2 ^ (Q n * dV) := by rw [← Nat.pow_mul]
-        _ ≤ 4 ^ dV * 2 ^ (k * Q n) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith))
+      have : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ 2 ^ (2 * dV + k * Q n) := by
+        nat_log
+      simpa only [pow_add, pow_mul, show (2 : ℕ) ^ 2 = 4 from rfl] using this
     change n + ((n + 1) ^ dC + (2 * (g a).steps + 1)) +
       ((encProd enc encBits (a, w)).length + 1) ^ dV ≤
       (5 + 4 ^ dV) * 2 ^ (k * Q n) + (5 + 4 ^ dV)
-    calc n + ((n + 1) ^ dC + (2 * (g a).steps + 1)) +
-        ((encProd enc encBits (a, w)).length + 1) ^ dV
-      _ ≤ 2 ^ (k * Q n) + (2 ^ (k * Q n) + 2 * 2 ^ (k * Q n)) + 4 ^ dV * 2 ^ (k * Q n) :=
-        Nat.add_le_add (by omega) hdV
-      _ = (4 + 4 ^ dV) * 2 ^ (k * Q n) := by ring
-      _ ≤ (5 + 4 ^ dV) * 2 ^ (k * Q n) := Nat.mul_le_mul_right _ (by omega)
-      _ ≤ (5 + 4 ^ dV) * 2 ^ (k * Q n) + (5 + 4 ^ dV) := Nat.le_add_right _ _
+    rw [add_mul]
+    exact (Nat.add_le_add
+      (by omega : n + ((n + 1) ^ dC + (2 * (g a).steps + 1)) ≤ 5 * 2 ^ (k * Q n))
+      hdV).trans (Nat.le_add_right _ _)
   exact NTIME_two_pow_subset_NEXP (h := fun n => k * Q n) (by fun_prop) hNT
 
 /-! ### The universal language -/

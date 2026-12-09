@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Nat.Size
 public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -657,16 +658,11 @@ theorem card_canonicalSnapshot_lt_two_pow (k S : ℕ) (State : Type*) [Fintype S
     calc (Q + 1) * (3 * ((S + 1) ^ k * Fintype.card _))
         = 3 * (Q + 1) * ((S + 1) ^ k * Fintype.card _) := by ring
       _ ≤ 3 * (Q + 1) * ((S + 1) ^ (3 * k) * 3 ^ S) := Nat.mul_le_mul_left _ hmul
-  have h2 : (S + 1) ^ (3 * k) ≤ 2 ^ (3 * k * Nat.size (S + 1)) :=
-    (Nat.pow_le_pow_left (Nat.lt_size_self _).le _).trans_eq (by rw [← pow_mul, Nat.mul_comm])
-  have h3 : 3 ^ S ≤ 2 ^ (2 * S) :=
-    (Nat.pow_le_pow_left (by norm_num : 3 ≤ 2 ^ 2) S).trans_eq (by rw [← pow_mul])
-  calc Fintype.card (CanonicalSnapshot k State S)
-      ≤ 3 * (Q + 1) * (2 ^ (3 * k * Nat.size (S + 1)) * 2 ^ (2 * S)) :=
-        hcard_total.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul h2 h3))
-    _ < 2 ^ Nat.size (3 * (Q + 1)) * (2 ^ (3 * k * Nat.size (S + 1)) * 2 ^ (2 * S)) :=
-        Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self _) (by positivity)
-    _ = 2 ^ snapshotBitBudget k State S := by simp only [snapshotBitBudget, hQ, pow_add, mul_assoc]
+  have hS : S + 1 < 2 ^ Nat.size (S + 1) := Nat.lt_size_self _
+  have hQ3 : 3 * (Q + 1) < 2 ^ Nat.size (3 * (Q + 1)) := Nat.lt_size_self _
+  have := Nat.mul_comm (Nat.size (S + 1)) (3 * k)
+  rw [snapshotBitBudget, hQ]
+  nat_log
 
 /-! ### Effective space capping and history-independent snapshot encoding -/
 

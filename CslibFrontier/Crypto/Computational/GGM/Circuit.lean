@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 import Cslib.Crypto.Primitives.PRG.Basic
 
 /-!
@@ -438,17 +439,9 @@ theorem isExponentiallySecure_booleanFamily
   -- which exceeds the size of the reduction
   have hsize : 2 ^ (c * n) +
       2 ^ n * (n * complexity interpretation ⇑(G ((n + 1) ^ (2 * d + 1))) + 1) ≤ 2 ^ (n ^ 2) := by
-    have h1 : 2 ^ (c * n) ≤ 2 ^ ((c + 3) * n - 1) :=
-      Nat.pow_le_pow_right two_pos (by rw [add_mul]; omega)
-    have h2 : 2 ^ n * (n * complexity interpretation ⇑(G ((n + 1) ^ (2 * d + 1))) + 1) ≤
-        2 ^ ((c + 3) * n - 1) := by
-      calc _ ≤ 2 ^ n * 2 ^ n := Nat.mul_le_mul_left _ hn.le
-        _ = 2 ^ (2 * n) := by rw [← pow_add, two_mul]
-        _ ≤ _ := Nat.pow_le_pow_right two_pos (by rw [add_mul]; omega)
-    have hpos : 1 ≤ (c + 3) * n := Nat.mul_pos (by omega) (by omega)
-    calc _ ≤ 2 * 2 ^ ((c + 3) * n - 1) := by omega
-      _ = 2 ^ ((c + 3) * n) := by rw [← pow_succ', Nat.sub_add_cancel hpos]
-      _ ≤ 2 ^ (n ^ 2) := Nat.pow_le_pow_right two_pos (by rw [sq]; exact Nat.mul_le_mul_right _ hc)
+    have : c * n + 1 ≤ n ^ 2 := by nlinarith
+    have : n + n + 1 ≤ n ^ 2 := by nlinarith
+    nat_log
   refine (secure_truthTableGenerator_booleanFamily ((hsec.of_admissible fun A ⟨test, htest, hA⟩ =>
     ⟨test, htest.trans hsize, hA⟩))).mono ?_
   -- and the loss `2 ^ n` in the advantage is absorbed

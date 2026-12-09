@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -1481,8 +1482,7 @@ theorem fixedMatMul_labeled_phase_bound {n p h c T : ℕ} {F : Type*} [Field F] 
   set K := Nat.clog q P.size + 1
   have hP_lt : Fintype.card (Fin P.size) < q ^ K := by
     rw [Fintype.card_fin]
-    calc P.size ≤ q ^ Nat.clog q P.size := Nat.le_pow_clog hq1 P.size
-      _ < q ^ K := Nat.pow_lt_pow_right hq1 (Nat.lt_succ_self _)
+    nat_log
   let Ok (L : List ((Fin n × Fin p) × F)) (B : Matrix (Fin n) (Fin p) F) : Prop :=
     c * K ≤ (L.map Prod.fst).toFinset.card ∧ ∀ pair ∈ L, pair.2 = (A * B) pair.1.1 pair.1.2
   let badV (v : Fin P.size) : Finset (Matrix (Fin n) (Fin p) F) :=
@@ -1679,12 +1679,8 @@ theorem matMul_ordered_rect_timeSpace_lower_bound {n p T : ℕ} {F : Type*} [Fie
   set h := n / 8
   set K := 2 * S + 1
   have hpair_lt : Fintype.card (Fin P.size × Fin (n * p + 1)) < q ^ K := by
-    have hPq : P.size ≤ q ^ S := Nat.le_pow_clog hq1 P.size
     rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
-    calc P.size * (n * p + 1) ≤ P.size * P.size := Nat.mul_le_mul_left _ hsz_ge
-      _ ≤ q ^ S * q ^ S := Nat.mul_le_mul hPq hPq
-      _ = q ^ (2 * S) := by rw [← pow_add, two_mul]
-      _ < q ^ K := Nat.pow_lt_pow_right hq1 (Nat.lt_succ_self _)
+    nat_log
   let Ok (off : ℕ) (L : List F) (B : Matrix (Fin n) (Fin p) F) : Prop :=
     5 * K ≤ L.length ∧
     ∃ hb : off + L.length ≤ n * p, ∀ idx : Fin L.length,

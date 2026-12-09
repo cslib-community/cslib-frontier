@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -472,9 +473,7 @@ theorem eq_fischerVockingFullyMixed_of_isTotallyMixedNash {k : ℕ} (hk : 1 ≤ 
       positivity
   have hcard : Fintype.card (FischerVockingJob k) ≠ 1 := by
     rw [Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
-    have h2 : 2 ≤ 2 ^ k := by
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) hk
+    have h2 : 2 ≤ 2 ^ k := by nat_log
     omega
   exact (fischerVockingGame k).eq_of_isTotallyMixedNash hw hcard hp
     (isTotallyMixedNash_fischerVockingFullyMixed k)
@@ -539,16 +538,12 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
   set m : ℕ := 2 ^ (2 * k)
   set n₁ : ℕ := 2 ^ k
   set n₂ : ℕ := (m - n₁) * (2 * k)
-  have hm_ge4 : 4 ≤ m := by
-    calc 4 = 2 ^ (2 * 1) := by norm_num
-      _ ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by omega) (by omega)
+  have hm_ge4 : 4 ≤ m := by nat_log
   have hm_ge2 : 2 ≤ m := by omega
   have : NeZero m := ⟨by omega⟩
   have hn₁_ge1 : 1 ≤ n₁ := Nat.one_le_two_pow
   have hsub_ge : m / 2 ≤ m - n₁ := by
-    have hmul : 2 * n₁ ≤ m := by
-      calc 2 * n₁ = 2 ^ (k + 1) := by rw [pow_succ, mul_comm]
-        _ ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by omega) (by omega)
+    have hmul : 2 * n₁ ≤ m := by nat_log
     omega
   have hsub_pos : 1 ≤ m - n₁ := by omega
   have hn₂_ge1 : 1 ≤ n₂ := Nat.mul_pos hsub_pos (by omega)
@@ -662,9 +657,7 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
     -- `m - n₁ ≥ m / 2` gives `n₂ ≥ m * k`, so `x₂ = (m / n₂) * (2 * k * log 2) ≤ 2`.
     have hn₂_ge_mk : (m : ℝ) * (k : ℝ) ≤ (n₂ : ℝ) := by
       have hnat : m * k ≤ n₂ := by
-        have h2n1 : 2 * n₁ ≤ m := by
-          calc 2 * n₁ = 2 ^ (k + 1) := by rw [pow_succ, mul_comm]
-            _ ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by omega) (by omega)
+        have h2n1 : 2 * n₁ ≤ m := by nat_log
         have : m ≤ 2 * (m - n₁) := by omega
         calc m * k ≤ 2 * (m - n₁) * k := Nat.mul_le_mul_right k this
           _ = (m - n₁) * (2 * k) := by ring
@@ -737,9 +730,7 @@ theorem expectedMakespan_fischerVockingSegregated_ge {k : ℕ} (hk : 2 ≤ k) :
   set m : ℕ := 2 ^ (2 * k)
   set r : ℕ := 2 ^ k
   set n₂ : ℕ := (m - r) * (2 * k)
-  have hr_ge4 : 4 ≤ r := by
-    calc 4 = 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) hk
+  have hr_ge4 : 4 ≤ r := by nat_log
   have hr_le_m : r ≤ m := Nat.pow_le_pow_right (by omega) (by omega)
   have : NeZero r := ⟨by omega⟩
   -- Step 1: Compare `fischerVockingSegregated k` with `r` unit balls in `r` bins.

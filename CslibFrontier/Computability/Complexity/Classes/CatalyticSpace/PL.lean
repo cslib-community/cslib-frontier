@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -161,13 +162,10 @@ private theorem polyClock_ge_two (d n : ℕ) : 2 ≤ polyClock d n := by
   omega
 
 private theorem plSteps_ge_four (d n : ℕ) : 4 ≤ plSteps d n := by
-  have hge : 3 ≤ polyClock d n + 1 := by have := polyClock_ge_two d n; omega
-  have hclog : 2 ≤ Nat.clog 2 (polyClock d n + 1) := by
-    have hlt : 2 ^ 1 < polyClock d n + 1 := by omega
-    have h1 : 1 < Nat.clog 2 (polyClock d n + 1) :=
-      (Nat.lt_clog_iff_pow_lt (by decide)).mpr hlt
-    omega
-  exact (show 4 ≤ 2 ^ 2 by decide).trans (Nat.pow_le_pow_right (by decide) hclog)
+  have := polyClock_ge_two d n
+  have : 2 ≤ Nat.clog 2 (polyClock d n + 1) := by nat_log
+  dsimp only [plSteps]
+  nat_log
 
 private theorem polyClock_le_plSteps_pred (d n : ℕ) : polyClock d n ≤ plSteps d n - 1 := by
   have hle : polyClock d n + 1 ≤ plSteps d n := Nat.le_pow_clog (by decide) (polyClock d n + 1)
@@ -411,14 +409,10 @@ private theorem reachesOut_plSteps {D d B : ℕ} (w : List Bool)
     exact ReachesOut.refl _
   | succ rem ih =>
     intro j hj
-    have hlt : 2 ^ j < polyClock d w.length + 1 := by
-      by_contra hge
-      have := (Nat.clog_le_iff_le_pow (by decide)).mpr
-        (show polyClock d w.length + 1 ≤ 2 ^ j by omega)
-      omega
-    have hjB : 2 ^ j ≤ B :=
-      (Nat.pow_le_pow_right (by decide)
-        (by omega : j ≤ Nat.clog 2 (polyClock d w.length + 1))).trans hP
+    have hlt : 2 ^ j < polyClock d w.length + 1 := by nat_log
+    have hjB : 2 ^ j ≤ B := by
+      dsimp only [plSteps] at hP
+      nat_log
     have hB : ∀ r ∈ [w.length, 0, 0, 0, 2 ^ j], r ≤ B :=
       bounded_regs5 hL (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _) hjB
     refine ReachesOut.lt (show (plWriter M D d).instr 3 = _ from rfl) hB ?_
@@ -594,14 +588,12 @@ private theorem plSteps_le_bound (E d : ℕ) (w : List Bool) :
   set F := 2 * (w.length + 1)
   have hF2 : 2 ≤ F := by omega
   have hFd : 1 ≤ F ^ d := Nat.one_le_pow _ _ (by omega)
-  have hF3 : 8 ≤ F ^ 3 :=
-    (show 8 ≤ 2 ^ 3 by decide).trans (Nat.pow_le_pow_left hF2 3)
+  have hF3 : 8 ≤ F ^ 3 := by nat_log
   have hpoly_eq : polyClock d w.length = 2 * F ^ d := rfl
   have hle1 : 2 * (2 * F ^ d + 1) ≤ F ^ (d + 3) := by
     rw [pow_add]
     nlinarith
-  have hle2 : F ^ (d + 3) ≤ F ^ (E + d + 3) :=
-    Nat.pow_le_pow_right (by omega) (by omega)
+  have hle2 : F ^ (d + 3) ≤ F ^ (E + d + 3) := by nat_log
   rw [hframe]
   omega
 
@@ -621,8 +613,7 @@ private theorem computableInLogSpace_plMatPowInstance (c d : ℕ) :
   have hS : S < VB := startID_lt (card_succ_lt_radix c w.length)
   obtain ⟨hN0, hL0, h20⟩ := configurationCounter_bounds (k := k) D w
   have hF_ge2 : 2 ≤ (delimit w).length + 1 := by enc_len
-  have hB_mono : ((delimit w).length + 1) ^ (E + 1) ≤ B :=
-    Nat.pow_le_pow_right (by omega) (by omega)
+  have hB_mono : ((delimit w).length + 1) ^ (E + 1) ≤ B := by nat_log
   have hN : VB + 1 ≤ B := hN0.trans hB_mono
   have hLen : w.length ≤ B := hL0.trans hB_mono
   have h2 : 2 ≤ B := h20.trans hB_mono

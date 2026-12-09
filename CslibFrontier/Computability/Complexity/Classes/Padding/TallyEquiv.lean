@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Hartmanis--Immerman--Sewelson equivalence for tally languages in `NP`
@@ -182,14 +183,9 @@ private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBit
   have hBinNE : expand ⁻¹' (encUnary '' A) ∈ NE encBits := by
     refine mem_NE_iff.mpr ⟨2 * D, NTIME_mono_of_eventually_le ?_ hD⟩
     filter_upwards [eventually_ge_atTop (C₁ + 3)] with m hm
-    have hbase : (C₁ + 2) * 2 ^ m + 1 ≤ 2 ^ (C₁ + 3) * 2 ^ m := by
-      have hC : C₁ + 3 ≤ 2 ^ (C₁ + 3) := (Nat.lt_two_pow_self (n := C₁ + 3)).le
-      have h1 : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-      nlinarith
-    calc ((C₁ + 2) * 2 ^ m + 1) ^ D
-        ≤ (2 ^ (C₁ + 3) * 2 ^ m) ^ D := Nat.pow_le_pow_left hbase D
-      _ = 2 ^ (D * (C₁ + 3 + m)) := by rw [← pow_add, ← pow_mul, mul_comm]
-      _ ≤ 2 ^ (2 * D * m) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have : (C₁ + 3 + m) * D ≤ 2 * D * m := by nlinarith
+    have hbase : (C₁ + 2) * 2 ^ m + 1 ≤ 2 ^ (C₁ + 3 + m) := by nat_log
+    nat_log
   rw [← hE] at hBinNE
   obtain ⟨k, hk⟩ := mem_E_iff.mp hBinNE
   have htoBitsO : ComputableInO (fun n : ℕ => n.bits) encUnary encBits

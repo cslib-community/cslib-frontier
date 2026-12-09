@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Compatible positive-noise GSW parameters
@@ -81,14 +82,10 @@ theorem width_pos (security : ℕ) : 0 < width security := by unfold width; omeg
 /-- Each encryption row has the surplus required by the shared-public-matrix bound. -/
 theorem entropy_margin (security : ℕ) : rows security + 2 * security ≤ samples security := le_rfl
 
-private theorem clog_le (security : ℕ) : Nat.clog 2 (security + 1) ≤ security :=
-  Nat.clog_le_of_le_pow (Nat.lt_two_pow_self (n := security))
-
 /-- The digit width has a simple linear majorant. -/
-theorem width_le (security : ℕ) : width security ≤ 16 * (security + 1) := by
-  have := clog_le security
-  unfold width
-  omega
+theorem width_le (security : ℕ) : width security ≤ 16 * (security + 1) :=
+  (Nat.add_le_add_left (Nat.mul_le_mul_left 8 (by nat_log : Nat.clog 2 (security + 1) ≤ security))
+    16).trans (by omega)
 
 /-- The ciphertext dimension has a uniform quadratic majorant. -/
 theorem rows_le (security : ℕ) : rows security ≤ 32 * (security + 1) ^ 2 := by
@@ -105,11 +102,8 @@ theorem samples_le (security : ℕ) : samples security ≤ 34 * (security + 1) ^
 
 /-- The modulus dominates the eighth power of the positive parameter. -/
 theorem modulus_ge (security : ℕ) : 65536 * (security + 1) ^ 8 ≤ modulus security := by
-  calc 65536 * (security + 1) ^ 8
-      ≤ 65536 * (2 ^ Nat.clog 2 (security + 1)) ^ 8 :=
-        Nat.mul_le_mul_left _
-          (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two (security + 1)) 8)
-    _ = modulus security := by simp [modulus, width, pow_add, pow_mul, Nat.mul_comm]
+  dsimp only [modulus, width]
+  nat_log
 
 /-- The modulus also has an explicit polynomial upper bound. -/
 theorem modulus_le (security : ℕ) : modulus security ≤ 16777216 * (security + 1) ^ 8 := by
@@ -134,8 +128,7 @@ theorem nand_margin (security : ℕ) :
       _ = _ := by
           unfold noise
           ring
-  have hpow : (security + 1) ^ 5 ≤ (security + 1) ^ 8 :=
-    Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
+  have hpow : (security + 1) ^ 5 ≤ (security + 1) ^ 8 := by nat_log
   have hpos : 0 < (security + 1) ^ 5 := by positivity
   exact hbound.trans_lt ((by nlinarith : 4488 * (security + 1) ^ 5 <
     65536 * (security + 1) ^ 8).trans_le (modulus_ge security))

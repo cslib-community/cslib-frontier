@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost.Asymptot
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Exec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -130,25 +131,18 @@ private theorem setupLog_le_log {n F κ : ℕ} (hF : F ≤ (n + 2) ^ κ) :
   have hn2 : n * n ≤ (n + 2) ^ 2 := by nlinarith
   have hAB : 4 * n + 3 * (n * n) * (2 * F + 1) + 4 ≤ 17 * ((n + 2) ^ κ * (n + 2) ^ 2) := by
     nlinarith
-  have h5 : 17 ≤ (n + 2) ^ 5 := Nat.le_trans (by decide) (Nat.pow_le_pow_left h2 5)
-  have hexp : κ + 7 = κ + 2 + 5 := by omega
-  have hpoly : 4 * n + 3 * (n * n) * (2 * F + 1) + 4 ≤ (n + 2) ^ (κ + 7) := by
-    rw [hexp, pow_add, pow_add]
-    exact hAB.trans ((Nat.mul_le_mul_right _ h5).trans_eq (mul_comm _ _))
-  have h := hpoly.trans (Nat.pow_le_pow_left
-    (Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) (n + 2)) (κ + 7))
-  rw [← pow_mul, Nat.mul_comm (Nat.clog 2 (n + 2)) (κ + 7)] at h
-  exact Nat.clog_le_of_le_pow h
+  have h5 : 17 ≤ (n + 2) ^ 5 := (by decide : 17 ≤ 2 ^ 5).trans (by nat_log)
+  have hpoly : 4 * n + 3 * (n * n) * (2 * F + 1) + 4 ≤ (n + 2) ^ (κ + 7) :=
+    hAB.trans (by nat_log)
+  unfold setupLog
+  have : Nat.clog 2 (n + 2) * (κ + 7) = (κ + 7) * Nat.clog 2 (n + 2) := mul_comm _ _
+  nat_log
 
 private theorem weightExponent_le {n F κ : ℕ} (hn : 2 ≤ n) (hF : F ≤ (n + 2) ^ κ) :
     weightExponent n F ≤ (2 * κ + 2 : ℕ) := by
-  have hpow : F ≤ n ^ (2 * κ) :=
-    hF.trans ((Nat.pow_le_pow_left (by nlinarith : n + 2 ≤ n ^ 2) κ).trans_eq
-      (by rw [← pow_mul]))
-  have hunit : 1 ≤ n ^ (2 * κ) := Nat.one_le_pow _ _ (by omega)
-  have hF1 : F + 1 ≤ n ^ (2 * κ + 1) := by
-    rw [pow_succ]
-    nlinarith only [hpow, hunit, hn]
+  have : n + 2 ≤ n ^ 2 := by nlinarith
+  have hpow : F ≤ n ^ (2 * κ) := by nat_log
+  have hF1 : F + 1 ≤ n ^ (2 * κ + 1) := by nat_log
   have hF1R : (F + 1 : ℝ) ≤ (n : ℝ) ^ ((2 * κ + 1 : ℕ) : ℝ) := by
     rw [Real.rpow_natCast]; exact_mod_cast hF1
   have hnR : (1 : ℝ) < n := by exact_mod_cast hn

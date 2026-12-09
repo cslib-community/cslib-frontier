@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter.Remainders
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The modular-counter permutation: exponential lower bounds and typical powers
@@ -77,15 +77,13 @@ theorem description_budget_lt_period (k : ℕ) (hk : 64 ≤ k) :
     signature.orderedBudget (k + k) (k + k) (lowerBudget k) < ModulusCounter.period k := by
   let q := lowerBudget k
   let E := 3 * q + (k + 2) * (2 * q + (k + k) + 1)
-  have hb := Nat.mul_le_mul_right (2 ^ k)
-    (boolean_orderedBudget_le_pow (k + k) (k + k) q (k + 2) (lowerBudget_wire_bound k hk))
-  have hp : 2 ^ E * 2 ^ k < 2 ^ (2 ^ k - 1) := by
-    rw [← pow_add]
-    exact Nat.pow_lt_pow_right (by decide) (lowerBudget_description_exponent k hk)
+  have hb := boolean_orderedBudget_le_pow (k + k) (k + k) q (k + 2) (lowerBudget_wire_bound k hk)
+  have he := lowerBudget_description_exponent k hk
+  have hp : signature.orderedBudget (k + k) (k + k) q * 2 ^ k < 2 ^ (2 ^ k - 1) := by nat_log
   have hl := Chebyshev.two_pow_le_mul_lcmUpto (2 ^ k - 1)
   rw [Nat.sub_add_cancel Nat.one_le_two_pow] at hl
   exact Nat.lt_of_mul_lt_mul_right
-    ((hb.trans_lt hp).trans_le (by simpa only [ModulusCounter.period, Nat.mul_comm] using hl))
+    (hp.trans_le (by simpa only [ModulusCounter.period, Nat.mul_comm] using hl))
 
 /-- For every `k ≥ 64`, some exponent `T < ModulusCounter.period k` requires more than
 `lowerBudget k` gates. -/
@@ -172,13 +170,8 @@ theorem almost_all_counter_powers_hard (k : ℕ) (hk : 64 ≤ k) :
   have hl := Chebyshev.two_pow_le_mul_lcmUpto (2 ^ k - 1)
   rw [Nat.sub_add_cancel (Nat.one_le_two_pow (n := k))] at hl
   refine Nat.le_of_mul_le_mul_right (c := 2 ^ k) ?_ (by positivity)
-  calc ((easyCounterPowers k (lowerBudget k)).card * 2 ^ (2 ^ (k - 1))) * 2 ^ k
-      ≤ (2 ^ E * 2 ^ (2 ^ (k - 1))) * 2 ^ k := by gcongr
-    _ ≤ 2 ^ (2 ^ k - 1) := by
-      rw [← pow_add, ← pow_add]
-      exact Nat.pow_le_pow_right (by decide) he
-    _ ≤ ModulusCounter.period k * 2 ^ k := by
-      simpa only [ModulusCounter.period, Nat.mul_comm] using hl
+  exact (by nat_log : ((easyCounterPowers k (lowerBudget k)).card * 2 ^ (2 ^ (k - 1))) * 2 ^ k ≤
+    2 ^ (2 ^ k - 1)).trans (by simpa only [ModulusCounter.period, Nat.mul_comm] using hl)
 
 /-- For `k ≥ 64`, more than half of the exponents below `ModulusCounter.period k` lie in
 `hardCounterPowers k (lowerBudget k)`. -/
@@ -190,8 +183,7 @@ theorem counter_powers_average_complexity (k : ℕ) (hk : 64 ≤ k) :
       (Finset.subset_univ _)
   rw [← hardCounterPowers, Finset.card_univ, Fintype.card_fin] at hcard
   have halmost := almost_all_counter_powers_hard k hk
-  have hpow : 2 < 2 ^ (2 ^ (k - 1)) :=
-    (show 2 = 2 ^ 1 from rfl) ▸ Nat.pow_lt_pow_right (by decide) (Nat.one_lt_two_pow (by omega))
+  have hpow : 2 < 2 ^ (2 ^ (k - 1)) := by nat_log
   have hpos : 0 < ModulusCounter.period k := Nat.lcmUpto_pos _
   by_contra! hle
   have h1 : 0 < (easyCounterPowers k (lowerBudget k)).card := by omega

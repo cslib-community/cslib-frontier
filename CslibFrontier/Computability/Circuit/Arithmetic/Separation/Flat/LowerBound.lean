@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.LowerNumbe
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkProjection
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The lower bound in the flat case: Proposition E.5 and Theorem E.6
@@ -251,19 +252,14 @@ theorem not_computedWithin_permFamily {K : Type} [Field K] (hK : FlatCase K) (h2
   have hhigh := Nat.lt_pow_succ_log_self hb m
   -- Lemma E.3 applies at `ℓ`
   have hsize : 3 * (n ^ 2) ^ 3 * ℓ * 2 ^ (n ^ 2 * ℓ) ≤ m := by
-    have h3 : 3 * (n ^ 2) ^ 3 * ℓ ≤ 2 ^ (n ^ 2 * ℓ) :=
-      calc 3 * (n ^ 2) ^ 3 * ℓ ≤ 2 ^ ℓ * 2 ^ ℓ :=
-            Nat.mul_le_mul ((Nat.lt_two_pow_self).le.trans' (by omega)) Nat.lt_two_pow_self.le
-        _ = 2 ^ (2 * ℓ) := by rw [← pow_add, two_mul]
-        _ ≤ _ := Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right ℓ hk)
-    calc _ ≤ 2 ^ (n ^ 2 * ℓ) * 2 ^ (n ^ 2 * ℓ) := Nat.mul_le_mul_right _ h3
-      _ = (2 ^ (2 * n ^ 2)) ^ ℓ := by rw [← pow_add, ← pow_mul]; ring_nf
-      _ ≤ m := hlow
+    have hstep : 3 * (n ^ 2) ^ 3 * ℓ * 2 ^ (n ^ 2 * ℓ) ≤ ℓ * ℓ * 2 ^ (n ^ 2 * ℓ) :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+    have hexp : ℓ + ℓ + n ^ 2 * ℓ ≤ 2 * n ^ 2 * ℓ := by nlinarith
+    rw [← pow_mul] at hlow
+    exact hstep.trans (by nat_log)
   have h1 := hℓ₀ ℓ (by omega) _ (computedWithin_networkPolynomial h2 hk (by omega) hsize hP)
   -- and `5 m ^ C < 2 ^ (3 + 2 n² (ℓ + 1) C)`
-  have h5 : 5 * m ^ C ≤ 2 ^ (3 + 2 * n ^ 2 * (ℓ + 1) * C) := by
-    rw [pow_add, pow_mul, pow_mul 2]
-    exact Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left hhigh.le C)
+  have h5 : 5 * m ^ C ≤ 2 ^ (3 + 2 * n ^ 2 * (ℓ + 1) * C) := by nat_log
   -- so `ℓ n³ / 6 ≤ 3 + 2 n² (ℓ + 1) C`, which is false for `n = 30 (C + 1)`
   have h6 := h1.trans (Nat.cast_le.2 h5)
   push_cast [hn] at h6

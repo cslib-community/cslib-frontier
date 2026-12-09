@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Natural proofs
@@ -265,14 +266,8 @@ theorem exists_complexity_truthTableTest_le (hC : truthTableLanguage C ∈ PPoly
     ∃ c, ∀ n, 1 ≤ n → complexity interpretation (single (truthTableTest (C n))) ≤ 2 ^ (c * n) := by
   obtain ⟨a, d, h⟩ := polynomiallyBounded_iff_le.1 hC
   refine ⟨a + 2 * d, fun n hn => (slice_truthTableLanguage C n ▸ h (2 ^ n)).trans ?_⟩
-  calc a * (2 ^ n + 1) ^ d ≤ 2 ^ a * (2 ^ (n + 1)) ^ d := by
-        gcongr
-        · exact Nat.lt_two_pow_self.le
-        · rw [pow_succ]
-          have := Nat.one_le_two_pow (n := n)
-          omega
-    _ = 2 ^ (a + (n + 1) * d) := by rw [← pow_mul, ← pow_add]
-    _ ≤ 2 ^ ((a + 2 * d) * n) := Nat.pow_le_pow_right two_pos (by nlinarith)
+  have : a + (n + 1) * d ≤ (a + 2 * d) * n := by nlinarith
+  nat_log
 
 /-- A property that is natural for the class `P`, applied to truth tables, is `P/poly`-natural:
 a problem decided in time polynomial in the length of the truth table has circuits of polynomial
@@ -412,9 +407,8 @@ theorem two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity (hn : 16 ≤ n) :
   rw [hcompl, Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fun,
     Fintype.card_bool, Fintype.card_fin] at hsum
   have hquarter : 2 * 2 ^ (2 ^ n / 4) ≤ 2 ^ 2 ^ n := by
-    rw [← pow_succ']
-    have : 2 ^ 2 ≤ 2 ^ n := Nat.pow_le_pow_right two_pos (by omega)
-    exact Nat.pow_le_pow_right two_pos (by omega)
+    have : 4 ≤ 2 ^ n := by nat_log
+    nat_log
   linarith
 
 /-- The functions on `n` inputs that need more than `2 ^ n / (5 n)` gates form a large property:

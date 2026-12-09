@@ -14,6 +14,7 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Explicit block-counting networks
@@ -135,26 +136,13 @@ then the block contents (`Turing.MultiTapePTM.contentsEquiv`). -/
 theorem card_letter_le_two_pow :
     (s + 1) * (b ^ (k + 1) * 3) + 3 ^ b ≤ 2 ^ letterBits k s b := by
   have hb : 1 ≤ b := Nat.one_le_iff_ne_zero.mpr (NeZero.ne b)
-  have hs : s + 1 ≤ 2 ^ (s * b) :=
-    (Nat.lt_two_pow_self).trans_le (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right s hb))
-  have hbk : b ^ (k + 1) ≤ 2 ^ ((k + 1) * b) := by
-    rw [mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.lt_two_pow_self).le _
-  have h3 : 3 ≤ 2 ^ (2 * b) := by
-    calc 3 ≤ 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ (2 * b) := Nat.pow_le_pow_right two_pos (by omega)
-  have h3b : 3 ^ b ≤ 2 ^ (2 * b) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left (by norm_num) _
-  have hctl : (s + 1) * (b ^ (k + 1) * 3) ≤ 2 ^ ((s + k + 3) * b) := by
-    calc (s + 1) * (b ^ (k + 1) * 3) ≤ 2 ^ (s * b) * (2 ^ ((k + 1) * b) * 2 ^ (2 * b)) := by gcongr
-      _ = 2 ^ ((s + k + 3) * b) := by rw [← pow_add, ← pow_add]; ring_nf
-  have hcon : 3 ^ b ≤ 2 ^ ((s + k + 3) * b) :=
-    h3b.trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right b (by omega)))
-  calc _ ≤ 2 ^ ((s + k + 3) * b) + 2 ^ ((s + k + 3) * b) := Nat.add_le_add hctl hcon
-    _ = 2 ^ ((s + k + 3) * b + 1) := by rw [pow_succ]; ring
-    _ ≤ 2 ^ letterBits k s b :=
-        Nat.pow_le_pow_right two_pos (by unfold letterBits; nlinarith)
+  have h1 : s + (b * (k + 1) + 2) + 1 ≤ letterBits k s b := by
+    unfold letterBits
+    nlinarith
+  have h2 : 2 * b + 1 ≤ letterBits k s b := by
+    unfold letterBits
+    nlinarith
+  nat_log
 
 /-- **The letter code**: the `letterBits k s b` binary digits, least significant first, of the
 number of a letter (`Turing.MultiTapePTM.letterEquiv`). -/

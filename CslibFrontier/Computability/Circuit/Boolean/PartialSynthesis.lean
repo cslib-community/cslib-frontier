@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesisConstruction
 import CslibFrontier.Probability.BitString.LinearHash.Collisions
+import CslibFrontier.Tactic.NatLog
 import Cslib.Foundations.Data.Nat.Asymptotics
 import Mathlib.Logic.Function.Basic
 
@@ -114,11 +115,9 @@ private theorem eventually_linearHash_le (ε : ℝ) (hε : 0 < ε) :
       _ ≤ P * (3 * h) * (16 * (4 * h)) := by gcongr
       _ = _ := by ring
   have herr : P * p * (16 * (p + 1) * 2 ^ (p / 2)) ≤ 2 ^ p := by
-    calc
-      _ = (P * p * (16 * (p + 1))) * 2 ^ h := by dsimp only [h]; ring
-      _ ≤ 2 ^ h * 2 ^ h := Nat.mul_le_mul_right _ (hpoly.trans (hH h hh))
-      _ = 2 ^ (2 * h) := by rw [← pow_add, two_mul]
-      _ ≤ _ := Nat.pow_le_pow_right (by decide) (by omega)
+    have : P * p * (16 * (p + 1)) ≤ 2 ^ h := hpoly.trans (hH h hh)
+    rw [← mul_assoc]
+    nat_log
   have hscaled := Nat.mul_le_mul_left (P * p) (linearHash_le_half_blocks hp2 rows)
   have hnat : P * p * complexity interpretation (BitString.LinearHash.hash rows) ≤
       P * p * (24 * n) + 2 * w := by
@@ -175,17 +174,13 @@ theorem eventually_complexityOn_le (ε : ℝ) (hε : 0 < ε) :
   let N := max (max pS pH) 2
   refine ⟨2 ^ N, fun n D hD u => ?_⟩
   let p := Nat.clog 2 #D
-  have hp : N ≤ p := by
-    simpa only [Nat.clog_pow 2 N (by decide)] using Nat.clog_mono_right 2 hD
-  have hu : #D ≤ 2 ^ p := Nat.le_pow_clog (by decide) _
+  have hp : N ≤ p := by nat_log
+  have hu : #D ≤ 2 ^ p := by nat_log
   have hp2 : 2 ≤ p := (le_max_right _ _).trans hp
   have hps : pS ≤ p := (le_max_left pS pH).trans ((le_max_left _ _).trans hp)
   have hph : pH ≤ p := (le_max_right pS pH).trans ((le_max_left _ _).trans hp)
-  have hpow : 2 ^ (p - 1) < #D := Nat.pow_lt_of_lt_clog (by dsimp [p] at *; omega)
-  have hlow : 2 ^ p ≤ 2 * #D := by
-    have hp' : p = p - 1 + 1 := by omega
-    rw [hp', pow_succ]
-    omega
+  have hpow : 2 ^ (p - 1) < #D := by nat_log
+  have hlow : 2 ^ p ≤ 2 * #D := by nat_log
   obtain ⟨rows, hinj⟩ := exists_injective_hash D hu
   let H := BitString.LinearHash.hash rows
   let T := D.image H

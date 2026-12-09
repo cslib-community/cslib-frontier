@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Essential
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.LowerBound
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -89,10 +90,7 @@ private theorem positive_budget_of_pow {n k p w s q : ℕ} (hq : 1 < q)
   have hkn : k ≤ n := (Nat.le_mul_of_pos_left k hq0).trans hn
   have hremaining : 0 < (n - (w + 1)).choose (k - (w + 1)) :=
     Nat.choose_pos (Nat.sub_le_sub_right hkn _)
-  have hstrict : sunflowerBound p w ^ 2 * s < q ^ (w + 1) := by
-    refine hcore.trans_lt ?_
-    rw [pow_succ]
-    simpa using Nat.mul_lt_mul_of_pos_left hq (pow_pos hq0 w)
+  have hstrict : sunflowerBound p w ^ 2 * s < q ^ (w + 1) := by nat_log
   calc Positive.errorCap n k p w * s =
       (sunflowerBound p w ^ 2 * s) * (n - (w + 1)).choose (k - (w + 1)) := by
         rw [Positive.errorCap]; ring
@@ -172,10 +170,8 @@ theorem two_pow_mul_two_pow_lt_size_of_computes_clique {n k t : ℕ} (ht : 3 ≤
   have hneg : 2 * negativeGateCap n (k - 1) (4 * w * t) w * w ^ w < (k - 1) ^ n := by
     apply negative_budget_of_pow (by omega) hk hp
     refine negative_core_of_dyadic rfl (by omega) (by positivity) ?_ hB
-    have hsq : 64 ≤ w ^ 2 := by simpa using Nat.pow_le_pow_left hw 2
-    calc 2 * (32 * w ^ 6) = 64 * w ^ 6 := by ring
-      _ ≤ w ^ 2 * w ^ 6 := Nat.mul_le_mul_right _ hsq
-      _ = w ^ 8 := by ring
+    dsimp only [w]
+    nat_log
   have hbound := lt_size_of_computes_clique (p := 4 * w * t) (by nlinarith) (by omega)
     (by omega) (by omega) hpos hneg hC
   simpa only [w, ← pow_mul] using hbound
@@ -214,12 +210,11 @@ theorem sixtyFour_pow_two_pow_lt_size_of_computes_clique {n k t : ℕ} (ht : 4 �
   have hneg : 2 * negativeGateCap n (k - 1) (4 * w * t) w * 64 ^ w < (k - 1) ^ n := by
     apply negative_budget_of_pow (by omega) hk hp
     refine negative_core_of_dyadic rfl (by omega) (by omega) ?_ hB
-    have hcube : 4096 ≤ w ^ 3 := by simpa using Nat.pow_le_pow_left hw 3
     calc 2 * q = 2048 * t ^ 2 * w ^ 4 := by dsimp only [q]; ring
       _ ≤ 2048 * (2 * w) * w ^ 4 := by gcongr
-      _ = 4096 * w ^ 5 := by ring
-      _ ≤ w ^ 3 * w ^ 5 := Nat.mul_le_mul_right _ hcube
-      _ = w ^ 8 := by ring
+      _ ≤ w ^ 8 := by
+          dsimp only [w]
+          nat_log
   exact lt_size_of_computes_clique (p := 4 * w * t) (by nlinarith) (by omega)
     (by omega) (by omega) hpos hneg hC
 

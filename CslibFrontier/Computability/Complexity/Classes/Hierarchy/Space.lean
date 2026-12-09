@@ -31,6 +31,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The space hierarchy theorem
@@ -310,18 +311,15 @@ theorem setOf_spaceDiagonal_notMem_DSPACE {f G : ℕ → ℕ} (hlog : ∀ n, 4 *
   have hclock : (x.length + 2) * storageBound Bool State k s ≤ 2 ^ G x.length := by
     have hx2 : x.length + 2 ≤ 2 ^ (Nat.log2 x.length + 2) := by
       have := Nat.lt_log2_self (n := x.length)
-      rw [pow_add]; omega
+      rw [pow_add]
+      omega
+    have hsb : storageBound Bool State k s ≤ base * 2 ^ (e * s) :=
+      storageBound_le_base_mul_pow s
     have hes : 4 * (e * s) ≤ 4 * e * (c₁ + c₂) * f x.length + 4 * e * (c₁ + c₂) :=
       (Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left e hsf)).trans_eq (by ring)
     have hy : 4 * e * (c₁ + c₂) * f x.length ≤
         (4 * e * (c₁ + c₂) + 2 * base + 8) * f x.length := Nat.mul_le_mul_right _ (by omega)
-    calc (x.length + 2) * storageBound Bool State k s
-        ≤ 2 ^ (Nat.log2 x.length + 2) * (base * 2 ^ (e * s)) :=
-          Nat.mul_le_mul hx2 (storageBound_le_base_mul_pow s)
-      _ ≤ 2 ^ (Nat.log2 x.length + 2) * (2 ^ base * 2 ^ (e * s)) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
-      _ = 2 ^ (Nat.log2 x.length + 2 + base + e * s) := by rw [pow_add, pow_add, pow_add]; ring
-      _ ≤ 2 ^ G x.length := Nat.pow_le_pow_right (by norm_num) (by omega)
+    nat_log
   obtain ⟨hhalt, hout⟩ := hrun.of_card.runFrom_of_le hclock
   -- the configurations of the simulation fit within the budget
   have hbudget : cfgSpace (desc eS eBit tm) (x.map eBit) (2 ^ G x.length) ≤ G x.length := by

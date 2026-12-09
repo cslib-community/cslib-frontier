@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTre
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -220,20 +221,16 @@ private theorem dtPrecompArithBounds_core {r0 e A B P T : ℕ} (h16 : 16 ≤ A) 
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ hsk) (2 * 2 ^ (r0.choose 2).choose 2 + 1))).trans
     hp2
   have hP3 : P ^ 3 ≤ 2 ^ (2 * B) := by
-    have h2 : P ^ 2 = 2 ^ B := by rw [sq, hP, ← Nat.pow_add, show A + A = B by omega]
-    have h3 : P ≤ 2 ^ B := by wram_omega
-    rw [show P ^ 3 = P ^ 2 * P by ring]
-    exact (Nat.mul_le_mul h2.le h3).trans_eq (by rw [← Nat.pow_add, two_mul])
+    rw [hP]
+    nat_log
   have h1 := (Nat.mul_le_mul_left 21 hP3).trans (Nat.le_mul_of_pos_right _ hT_pos)
   have h2 := Nat.mul_le_mul_right T (Nat.mul_le_mul_left 26 hP3)
   have h47_sum : 47 * 2 ^ (2 * B) * T = 21 * 2 ^ (2 * B) * T + 26 * 2 ^ (2 * B) * T := by ring
   have htot := (Nat.add_le_add hp1 hp2').trans ((Nat.add_le_add h1 h2).trans_eq h47_sum.symm)
   have h47 : 47 * 2 ^ (2 * B) * T ≤ 2 ^ (2 ^ (B + 11)) := by
-    have : 2 ^ (2 * B + 6) = 2 ^ (2 * B) * 64 := by rw [Nat.pow_add]
-    have hm := (Nat.mul_le_mul_right T (by omega : 47 * 2 ^ (2 * B) ≤ 2 ^ (2 * B + 6))).trans_eq
-      (by rw [hT, Nat.mul_comm, ← Nat.pow_add])
-    have h2 : 2 ^ (B + 11) = 2 ^ B * 2048 := by rw [Nat.pow_add]
-    exact hm.trans (by wram_omega [Nat.lt_two_pow_self (n := B)])
+    have : 6 + 2 * B + 2 ^ B ≤ 2 ^ (B + 11) := by nat_log
+    rw [hT]
+    nat_log
   exact ⟨by simpa only [Nat.add_assoc] using htot.trans h47, hp3⟩
 
 private theorem dtPrecompCost_tot_helper {r0 mE K x : ℕ} (hr2 : 2 ≤ r0)
@@ -242,13 +239,8 @@ private theorem dtPrecompCost_tot_helper {r0 mE K x : ℕ} (hr2 : 2 ≤ r0)
   have hnot1 : ¬ (r0 ≤ 1) := by omega
   rw [show dtPrecompCost r0 = 2 ^ (2 ^ (4 * r0 ^ 4 + 16)) by
     simp only [dtPrecompCost, hnot1, ↓reduceIte]]
-  have h1 : 1 + 2 ^ mE ≤ 2 ^ (r0 ^ 4 + 1) := by wram_omega
-  have hmul : (1 + 2 ^ mE) * 2 ^ (2 ^ K) ≤ 2 ^ (2 ^ K + r0 ^ 4 + 1) :=
-    (Nat.mul_le_mul_right _ h1).trans_eq (by rw [Nat.mul_comm, ← Nat.pow_add, add_assoc])
-  have hexp : 2 ^ K + r0 ^ 4 + 1 ≤ 2 ^ (4 * r0 ^ 4 + 16) := by
-    wram_omega [Nat.lt_two_pow_self (n := K)]
-  exact ((Nat.add_le_add_right hx _).trans_eq (by rw [Nat.add_mul, Nat.one_mul])).trans
-    (hmul.trans (Nat.pow_le_pow_right (by decide) hexp))
+  have hexp : 2 ^ K + r0 ^ 4 + 1 ≤ 2 ^ (4 * r0 ^ 4 + 16) := by nat_log
+  nat_log
 
 private theorem dtPrecompArithBounds {r0 e : ℕ} (hr2 : 2 ≤ r0) (he : e ≤ r0.choose 2) :
     let maxE := r0.choose 2; let maxD := maxE.choose 2; let numMasks := 2 ^ maxE
@@ -286,16 +278,13 @@ private theorem dtPrecompArithBounds {r0 e : ℕ} (hr2 : 2 ≤ r0) (he : e ≤ r
   have h2d_P : 2 ^ (r0.choose 2).choose 2 ≤ 2 ^ (r0 ^ 4) := by wram_omega
   have h2e_P : 2 ^ r0.choose 2 ≤ 2 ^ (r0 ^ 4) := by wram_omega
   have hsk : (e.choose 2) ^ (2 ^ (r0.choose 2).choose 2 - 1) ≤ 2 ^ (2 ^ (2 * r0 ^ 4)) := by
-    have hb := ((Nat.choose_le_choose 2 he).trans hmaxD_le).trans Nat.lt_two_pow_self.le
-    calc (e.choose 2) ^ (2 ^ (r0.choose 2).choose 2 - 1)
-        ≤ (2 ^ (r0 ^ 4)) ^ (2 ^ (r0.choose 2).choose 2 - 1) := Nat.pow_le_pow_left hb _
-      _ ≤ (2 ^ (r0 ^ 4)) ^ (2 ^ (r0 ^ 4)) :=
-          Nat.pow_le_pow_right Nat.one_le_two_pow ((Nat.sub_le _ 1).trans h2d_P)
-      _ ≤ 2 ^ (2 ^ (r0 ^ 4) * 2 ^ (r0 ^ 4)) := by
-          rw [← Nat.pow_mul]; exact Nat.pow_le_pow_right (by decide)
-            (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
-      _ = 2 ^ (2 ^ (2 * r0 ^ 4)) := by rw [← Nat.pow_add, two_mul]
-  obtain ⟨hbig, hr0_bd⟩ := dtPrecompArithBounds_core h16 rfl rfl rfl
+    have hb : e.choose 2 ≤ 2 ^ (r0 ^ 4) :=
+      ((Nat.choose_le_choose 2 he).trans hmaxD_le).trans Nat.lt_two_pow_self.le
+    have hsub : 2 ^ (r0.choose 2).choose 2 - 1 ≤ 2 ^ (r0 ^ 4) := (Nat.sub_le _ 1).trans h2d_P
+    have hr4 : r0 ^ 4 ≤ 2 ^ (r0 ^ 4) := Nat.lt_two_pow_self.le
+    have : r0 ^ 4 * (2 ^ (r0.choose 2).choose 2 - 1) ≤ 2 ^ (2 * r0 ^ 4) := by nat_log
+    nat_log
+  obtain ⟨hbig, -⟩ := dtPrecompArithBounds_core h16 rfl rfl rfl
     hr0_P he_P hmaxE_P hmaxD_P hee_P h2d_P hsk
   have h2_5 := Nat.lt_two_pow_self (n := 2 * r0 ^ 4 + 5)
   have h2_11 := Nat.lt_two_pow_self (n := 2 * r0 ^ 4 + 11)
@@ -308,15 +297,9 @@ private theorem dtPrecompArithBounds {r0 e : ℕ} (hr2 : 2 ≤ r0) (he : e ≤ r
     wram_omega [hsk]
   have htot1 := dtPrecompCost_tot_helper hr2 h2e_P (by omega) (by omega)
     (show 2 ^ r0.choose 2 + (9 * r0.choose 2 + 2 * (r0.choose 2).choose 2 +
-        3 * 2 ^ (r0.choose 2).choose 2 + r0 + 1) ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) by
-      have : 2 ^ (r0 ^ 4) * 32 ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) :=
-        (Nat.pow_add 2 (r0 ^ 4) 5).symm.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-      omega)
+        3 * 2 ^ (r0.choose 2).choose 2 + r0 + 1) ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) by nat_log)
   have htot2 := dtPrecompCost_tot_helper hr2 h2e_P (by omega) (by omega)
-    (show r0 * (1 + 2 * r0) + 2 ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 11)) by
-      have : 2 ^ (2 * r0 ^ 4 + 2) = 2 ^ (2 * r0 ^ 4) * 4 := by rw [Nat.pow_add]
-      have hP2 : (2 ^ (r0 ^ 4)) ^ 2 = 2 ^ (2 * r0 ^ 4) := by rw [← Nat.pow_mul, Nat.mul_comm]
-      wram_omega [hP2 ▸ hr0_bd])
+    (show r0 * (1 + 2 * r0) + 2 ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 11)) by nat_log)
   exact ⟨hfr, by wram_omega, hns_le, hbig, by wram_omega, hmaxE_pos, htot1, by omega⟩
 
 /-! ## Section 3: Skeleton Search, Permutation Table, Depth Search, and `precomputeDTProg` -/

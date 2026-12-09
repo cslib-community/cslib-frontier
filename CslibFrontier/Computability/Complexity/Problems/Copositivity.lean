@@ -33,6 +33,7 @@ import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -303,11 +304,9 @@ private theorem NonCopositive.sound_of_check {M : SymRatMatrix} {p : List ℕ}
   exact (not_lt_of_ge (hcop (fun i => (pFin i : ℚ)) fun i => Nat.cast_nonneg _)) hneg
 
 private theorem natAbs_le_two_pow_encIntBin (z : ℤ) : z.natAbs ≤ 2 ^ (encIntBin z).length := by
-  have h := Nat.lt_size_self z.natAbs
-  have hlen : z.natAbs.size ≤ (encIntBin z).length := by
-    rw [length_encIntBin]
-    exact Nat.le_succ _
-  exact (h.le).trans (Nat.pow_le_pow_right (by omega : 1 ≤ 2) hlen)
+  have := Nat.lt_size_self z.natAbs
+  have := length_encIntBin z
+  nat_log
 
 private theorem nat_le_two_pow_encNat (n : ℕ) : n ≤ 2 ^ (encNat n).length := by
   have h := Nat.lt_size_self n
@@ -380,27 +379,15 @@ private theorem NonCopositive.complete_of_mem {M : SymRatMatrix} (hM : M ∈ Non
   refine ⟨p, hcheck, ?_⟩
   have hpow_elem : ∀ a ∈ p, (encNat a).length ≤ 8 * (L + 1) ^ 2 + 1 := fun a ha => by
     obtain ⟨i, rfl⟩ := List.mem_ofFn.1 ha
-    have hn2 : n ≤ 2 ^ L := hn_le_L.trans Nat.lt_two_pow_self.le
-    have hle1 : Nat.factorial n ≤ 2 ^ (L ^ 2) :=
-      (Nat.factorial_le_pow n).trans <| (Nat.pow_le_pow_left hn2 n).trans <|
-        (pow_mul 2 L n).symm.trans_le <| Nat.pow_le_pow_right (by omega) <|
-          (Nat.mul_le_mul_left L hn_le_L).trans_eq (sq L).symm
-    have hbase : n * (2 ^ (2 * L)) ^ 2 + 1 ≤ 2 ^ (5 * L + 1) := by
-      calc n * (2 ^ (2 * L)) ^ 2 + 1
-          ≤ 2 ^ L * 2 ^ (4 * L) + 2 ^ (5 * L) :=
-            Nat.add_le_add (by
-              rw [← pow_mul, show 2 * L * 2 = 4 * L by ring]
-              exact Nat.mul_le_mul_right _ hn2) Nat.one_le_two_pow
-        _ = 2 ^ (5 * L + 1) := by rw [← pow_add, show L + 4 * L = 5 * L by ring, pow_succ]; ring
-    have hle2 : (n * (max (2 ^ (2 * L)) 1) ^ 2 + 1) ^ n ≤ 2 ^ (6 * L ^ 2 + L) := by
-      rw [max_eq_left Nat.one_le_two_pow]
-      exact (Nat.pow_le_pow_left hbase n).trans <| (pow_mul 2 _ n).symm.trans_le <|
-        Nat.pow_le_pow_right (by omega) <| (Nat.mul_le_mul_left _ hn_le_L).trans (by nlinarith)
-    have hlt_pow : pFin i < 2 ^ (8 * (L + 1) ^ 2 + 1) :=
-      ((hpFin_le i).trans (Nat.mul_le_mul hle1 hle2)).trans_lt <| by
-        rw [← pow_add]; exact Nat.pow_lt_pow_right (by omega) (by nlinarith)
+    have hn_pow := Nat.lt_two_pow_self (n := n)
+    have hfac : n.factorial ≤ 2 ^ (n * n) := n.factorial_le_pow.trans (by nat_log)
+    have hp := hpFin_le i
+    rw [max_eq_left Nat.one_le_two_pow] at hp
+    have hbase : n * (2 ^ (2 * L)) ^ 2 + 1 ≤ 2 ^ (5 * L + 1) := by nat_log
+    have hle : pFin i ≤ 2 ^ (n * n + (5 * L + 1) * n) := by nat_log
+    have hexp : n * n + (5 * L + 1) * n < 8 * (L + 1) ^ 2 + 1 := by nlinarith
     simp only [encNat_apply, Nat.size_eq_bits_len]
-    exact Nat.size_le.2 hlt_pow
+    exact Nat.size_le.2 (hle.trans_lt (Nat.pow_lt_pow_right one_lt_two hexp))
   refine (length_encList_le encNat p hpow_elem).trans ?_
   simp only [Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_add,
     Polynomial.eval_ofNat, Polynomial.eval_pow, Polynomial.eval_one, hp_len]

@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Caterpillar
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.List.Forall2
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Linarith
 
 /-!
 # Integer coefficient budgets and nonnegative majorization for caterpillar decompositions
@@ -108,74 +109,49 @@ theorem hasBudget_stdBudget (C : SMCircuit ℤ d t) {β : ℕ} (hβ : 1 ≤ β)
   | zero _ => trivial
   | scale g c =>
     rw [hg] at hc ht hd_unfold
+    dsimp only at hc ht hd_unfold
     have hpos : 1 ≤ (C.blocks (liftChild g)).card := Finset.card_pos.mpr (C.blocks_nonempty _)
-    calc c.natAbs * C.stdBudget β (liftChild g)
-        ≤ 2 ^ β * 2 ^ ((C.blocks (liftChild g)).card * β * (C.depthAt (liftChild g) + 1)) :=
-          Nat.mul_le_mul_right _ hc
-      _ = 2 ^ (β + (C.blocks (liftChild g)).card * β * (C.depthAt (liftChild g) + 1)) :=
-          (pow_add _ _ _).symm
-      _ ≤ 2 ^ ((C.blocks i).card * β * (C.depthAt i + 1)) := by
-          refine Nat.pow_le_pow_right (by norm_num) ?_
-          rw [ht, hd_unfold]; dsimp only
-          have h1 : β ≤ (C.blocks (liftChild g)).card * β := Nat.le_mul_of_pos_left β hpos
-          have : (C.blocks (liftChild g)).card * β * (C.depthAt (liftChild g) + 1 + 1) =
-              (C.blocks (liftChild g)).card * β +
-              (C.blocks (liftChild g)).card * β * (C.depthAt (liftChild g) + 1) := by ring
-          omega
+    have hexp : β + (C.blocks (liftChild g)).card * β * (C.depthAt (liftChild g) + 1) ≤
+        (C.blocks i).card * β * (C.depthAt i + 1) := by
+      rw [ht, hd_unfold]
+      nlinarith [Nat.le_mul_of_pos_left β hpos]
+    dsimp only [stdBudget]
+    nat_log
   | add g₁ g₂ =>
-    rw [hg] at ht hd_unfold; rcases ht with ⟨h1, h2⟩
-    set B := (C.blocks i).card; set m := max (C.depthAt (liftChild g₁)) (C.depthAt (liftChild g₂))
-    have hB : 1 ≤ B := Finset.card_pos.mpr (C.blocks_nonempty i)
-    have hBβ : 1 ≤ B * β := Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (by omega))
-    have hle1 : C.stdBudget β (liftChild g₁) ≤ 2 ^ (B * β * (m + 1)) := by
-      rw [stdBudget, ← h1]
-      exact Nat.pow_le_pow_right (by norm_num)
-        (Nat.mul_le_mul_left _ (Nat.succ_le_succ (le_max_left _ _)))
-    have hle2 : C.stdBudget β (liftChild g₂) ≤ 2 ^ (B * β * (m + 1)) := by
-      rw [stdBudget, ← h2, ← h1]
-      exact Nat.pow_le_pow_right (by norm_num)
-        (Nat.mul_le_mul_left _ (Nat.succ_le_succ (le_max_right _ _)))
-    calc C.stdBudget β (liftChild g₁) + C.stdBudget β (liftChild g₂)
-        ≤ 2 ^ (B * β * (m + 1)) + 2 ^ (B * β * (m + 1)) := Nat.add_le_add hle1 hle2
-      _ = 2 ^ (1 + B * β * (m + 1)) := by rw [pow_add, pow_one]; ring
-      _ ≤ 2 ^ (B * β * (C.depthAt i + 1)) := by
-          refine Nat.pow_le_pow_right (by norm_num) ?_
-          rw [hd_unfold]; dsimp only
-          change _ ≤ B * β * (m + 1 + 1)
-          have : B * β * (m + 1 + 1) = B * β + B * β * (m + 1) := by ring
-          omega
+    rw [hg] at ht hd_unfold
+    rcases ht with ⟨h1, h2⟩
+    have hB : 1 ≤ (C.blocks i).card := Finset.card_pos.mpr (C.blocks_nonempty i)
+    have h1' : (C.blocks (liftChild g₁)).card * β * (C.depthAt (liftChild g₁) + 1) + 1 ≤
+        (C.blocks i).card * β * (C.depthAt i + 1) := by
+      rw [← h1, hd_unfold]
+      dsimp only
+      nlinarith [le_max_left (C.depthAt (liftChild g₁)) (C.depthAt (liftChild g₂)),
+        Nat.mul_pos hB hβ]
+    have h2' : (C.blocks (liftChild g₂)).card * β * (C.depthAt (liftChild g₂) + 1) + 1 ≤
+        (C.blocks i).card * β * (C.depthAt i + 1) := by
+      rw [← h2, ← h1, hd_unfold]
+      dsimp only
+      nlinarith [le_max_right (C.depthAt (liftChild g₁)) (C.depthAt (liftChild g₂)),
+        Nat.mul_pos hB hβ]
+    dsimp only [stdBudget]
+    nat_log
   | mul g₁ g₂ =>
-    rw [hg] at ht hd_unfold; rcases ht with ⟨hdisj, hunion⟩
-    set m := max (C.depthAt (liftChild g₁)) (C.depthAt (liftChild g₂))
+    rw [hg] at ht hd_unfold
+    rcases ht with ⟨hdisj, hunion⟩
     have hcard : (C.blocks i).card =
         (C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card := by
       rw [hunion, Finset.card_union_of_disjoint hdisj]
-    calc C.stdBudget β (liftChild g₁) * C.stdBudget β (liftChild g₂)
-        = 2 ^ ((C.blocks (liftChild g₁)).card * β * (C.depthAt (liftChild g₁) + 1) +
-            (C.blocks (liftChild g₂)).card * β * (C.depthAt (liftChild g₂) + 1)) :=
-          (pow_add _ _ _).symm
-      _ ≤ 2 ^ ((C.blocks i).card * β * (C.depthAt i + 1)) := by
-          refine Nat.pow_le_pow_right (by norm_num) ?_
-          have e1 : (C.blocks (liftChild g₁)).card * β * (C.depthAt (liftChild g₁) + 1) ≤
-              (C.blocks (liftChild g₁)).card * β * (m + 1) :=
-            Nat.mul_le_mul_left _ (Nat.succ_le_succ (le_max_left _ _))
-          have e2 : (C.blocks (liftChild g₂)).card * β * (C.depthAt (liftChild g₂) + 1) ≤
-              (C.blocks (liftChild g₂)).card * β * (m + 1) :=
-            Nat.mul_le_mul_left _ (Nat.succ_le_succ (le_max_right _ _))
-          have hB := C.depthAt_eq i; rw [hg] at hB
-          rw [hcard, hB]; dsimp only
-          change _ ≤ ((C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card) * β *
-            (m + 1 + 1)
-          have hdist :
-              ((C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card) * β * (m + 1) =
-              (C.blocks (liftChild g₁)).card * β * (m + 1) +
-              (C.blocks (liftChild g₂)).card * β * (m + 1) := by ring
-          have hstep :
-              ((C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card) * β * (m + 1) ≤
-              ((C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card) * β *
-                (m + 1 + 1) :=
-            Nat.mul_le_mul_left _ (Nat.le_succ _)
-          omega
+    have hexp : (C.blocks (liftChild g₁)).card * β * (C.depthAt (liftChild g₁) + 1) +
+        (C.blocks (liftChild g₂)).card * β * (C.depthAt (liftChild g₂) + 1) ≤
+        (C.blocks i).card * β * (C.depthAt i + 1) := by
+      rw [hcard, hd_unfold]
+      dsimp only
+      rw [add_mul, add_mul]
+      exact Nat.add_le_add
+        (Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.le_succ_of_le (le_max_left _ _))))
+        (Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.le_succ_of_le (le_max_right _ _))))
+    dsimp only [stdBudget]
+    nat_log
 
 /-- Every scalar constant in a budgeted circuit (including unreachable gates) obeys
 `|c| ≤ budget i`.

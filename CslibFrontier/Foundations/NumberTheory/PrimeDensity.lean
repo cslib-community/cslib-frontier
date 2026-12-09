@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.NumberTheory.CentralBinomPrimes
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum.Prime
 
@@ -122,9 +123,7 @@ private theorem two_pow_le_card_primes_large (n : ℕ) (hn : 13 ≤ n) :
   have hnum := three_mul_add_mul_sqrt_le_two_pow n hn
   have h2m : 2 ^ n = 2 * 2 ^ (n - 1) := by
     rw [← pow_succ']; congr 1; omega
-  have hm4 : 4 ≤ 2 ^ (n - 1) := by
-    calc 4 = 2 ^ 2 := rfl
-      _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hm4 : 4 ≤ 2 ^ (n - 1) := by nat_log
   rw [h2m] at hnum ⊢
   generalize hmdef : 2 ^ (n - 1) = m at hnum hm4 ⊢
   generalize hK : ((Finset.Ico m (2 * m)).filter Nat.Prime).card = K
@@ -133,22 +132,15 @@ private theorem two_pow_le_card_primes_large (n : ℕ) (hn : 13 ≤ n) :
   have H3 : m.centralBinom ≤ (2 * m) ^ Nat.sqrt (2 * m) * 4 ^ (2 * m / 3) * (2 * m) ^ K := by
     rw [← hK]; exact Nat.centralBinom_le_pow_card_primes_Ico m (by omega)
   generalize hs : Nat.sqrt (2 * m) = s at hnum H3
-  have e0 : 2 * m = 2 ^ n := by rw [← hmdef, h2m]
-  have e1 : (2 * m) ^ s = 2 ^ (n * s) := by rw [e0, pow_mul]
-  have e2 : (4 : ℕ) ^ (2 * m / 3) = 2 ^ (2 * (2 * m / 3)) := by rw [pow_mul]; norm_num
-  have e3 : (2 * m) ^ K = 2 ^ (n * K) := by rw [e0, pow_mul]
-  have e4 : (4 : ℕ) ^ m = 2 ^ (2 * m) := by rw [pow_mul]; norm_num
+  have hm_le : m ≤ 2 ^ (n - 1) := hmdef.ge
+  have h2m_le : 2 * m ≤ 2 ^ n := by rw [← hmdef, h2m]
   have hE : (n - 1) + n * s + 2 * (2 * m / 3) + n * K ≤ 2 * m := by
     have h3 : 3 * (n * K) < m := by rw [← mul_assoc]; exact hlt
     generalize n * K = B at h3 ⊢
     generalize n * s = A at hnum ⊢
     omega
-  have : m * m.centralBinom ≤ 4 ^ m := by
-    calc m * m.centralBinom ≤ m * ((2 * m) ^ s * 4 ^ (2 * m / 3) * (2 * m) ^ K) := by gcongr
-      _ = 2 ^ ((n - 1) + n * s + 2 * (2 * m / 3) + n * K) := by
-          rw [e1, e2, e3, ← hmdef, pow_add, pow_add, pow_add]; ring
-      _ ≤ 2 ^ (2 * m) := Nat.pow_le_pow_right (by norm_num) hE
-      _ = 4 ^ m := e4.symm
+  have : m * m.centralBinom ≤ 4 ^ m :=
+    (Nat.mul_le_mul_left m H3).trans (by nat_log)
   exact absurd H2 (not_lt.mpr this)
 
 /-- **The density of the `n`-bit primes** ([KatzLindell2020], Theorem 9.32): for `1 < n`, at
@@ -163,8 +155,7 @@ private theorem three_mul_lt_two_pow_sub_one {n : ℕ} (hn : 6 ≤ n) : 3 * n < 
   induction n, hn using Nat.le_induction with
   | base => norm_num
   | succ k hk ih =>
-    have hpow : 32 ≤ 2 ^ (k - 1) :=
-      (show 32 = 2 ^ 5 by norm_num) ▸ Nat.pow_le_pow_right (by decide) (by omega)
+    have hpow : 32 ≤ 2 ^ (k - 1) := by nat_log
     have hk1 : k + 1 - 1 = (k - 1) + 1 := by omega
     rw [hk1, pow_succ', two_mul]
     omega

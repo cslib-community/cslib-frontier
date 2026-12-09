@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Width
 import CslibFrontier.Foundations.Data.Nat.ClogPow
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Numerical width and word bounds for candidate recovery
@@ -36,43 +37,31 @@ theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
   have hb : 2 ≤ b := by dsimp only [b]; omega
   have hb1 : 1 ≤ b := by omega
   have hP : PreparationInput.wordBound n D g p A ≤ b ^ E :=
-    (PreparationInput.wordBound_le_pow hn hD hg hp hA).trans
-      (Nat.pow_le_pow_right hb1 (by dsimp only [E]; omega))
+    (PreparationInput.wordBound_le_pow hn hD hg hp hA).trans (by nat_log)
   have hfour : 2 * (n + n ^ 2 + 3) ≤ b ^ 4 := by
     dsimp only [b]
     nlinarith only [Nat.zero_le (n ^ 4), Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
-  have hM : CallableProduct.windowSize n (n ^ 2) ≤ b ^ E := by
-    calc
-      _ ≤ (2 * (n + n ^ 2 + 3)) ^ 128 := CallableProduct.windowSize_le n (n ^ 2)
-      _ ≤ ((b ^ 2) ^ 2) ^ 128 := Nat.pow_le_pow_left (hfour.trans_eq (Nat.pow_mul b 2 2)) 128
-      _ = (b ^ 2) ^ 256 := (Nat.pow_mul (b ^ 2) 2 128).symm
-      _ ≤ (b ^ 2) ^ (κ + 256) := Nat.pow_le_pow_right (Nat.pow_pos hb1)
-        (Nat.le_add_left 256 κ)
-      _ = b ^ E := by rw [← Nat.pow_mul, (by dsimp only [E]; omega : 2 * (κ + 256) = E)]
-  have hn2 : n ^ 2 ≤ b ^ E :=
-    (Nat.pow_le_pow_left (by dsimp only [b]; omega) 2).trans
-      (Nat.pow_le_pow_right hb1 (by dsimp only [E]; omega))
-  have hAE : A ≤ b ^ E := hA.trans
-    (Nat.pow_le_pow_right hb1 (by dsimp only [E]; omega))
-  have hconst : 4096 ≤ b ^ E := (show 4096 ≤ (2 : ℕ) ^ 12 by decide).trans
-    ((Nat.pow_le_pow_left hb 12).trans
-      (Nat.pow_le_pow_right hb1 (by dsimp only [E]; omega)))
+  have hM : CallableProduct.windowSize n (n ^ 2) ≤ b ^ E :=
+    (CallableProduct.windowSize_le n (n ^ 2)).trans (by nat_log)
+  have hn2 : n ^ 2 ≤ b ^ E := by
+    have : n ≤ b := by dsimp only [b]; omega
+    nat_log
+  have hAE : A ≤ b ^ E := by nat_log
+  have hconst : 4096 ≤ b ^ E :=
+    (by decide : 4096 ≤ 2 ^ 12).trans ((Nat.pow_le_pow_left hb 12).trans (by nat_log))
   have hsum : envelope n D g p A ≤ 576 * b ^ E := by
     have hnE : n ≤ n ^ 2 := Nat.le_self_pow two_ne_zero n
     have hprod : n * D ≤ n ^ 2 := by simpa only [pow_two] using Nat.mul_le_mul_left n hD
     unfold envelope
     omega
   have henvelope : envelope n D g p A ≤ b ^ (2 * κ + 522) := by
-    calc
-      _ ≤ 576 * b ^ E := hsum
-      _ ≤ b ^ 10 * b ^ E := Nat.mul_le_mul_right _
-        ((show 576 ≤ (2 : ℕ) ^ 10 by decide).trans (Nat.pow_le_pow_left hb 10))
-      _ = b ^ (2 * κ + 522) := by
-        rw [← Nat.pow_add, (by dsimp only [E]; omega : 10 + E = 2 * κ + 522)]
+    have h576 : 576 ≤ b ^ 10 := (by decide : 576 ≤ 2 ^ 10).trans (Nat.pow_le_pow_left hb 10)
+    exact (hsum.trans (Nat.mul_le_mul_right _ h576)).trans_eq
+      (by dsimp only [E]; rw [← pow_add, show 10 + (2 * κ + 512) = 2 * κ + 522 by omega])
   have hlog' : Nat.clog 2 (envelope n D g p A) ≤ (257 * κ + 5906) * Nat.clog 2 b := by
-    rw [Nat.clog_le_iff_le_pow (by decide), mul_comm, Nat.pow_mul]
-    exact henvelope.trans ((Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) b) _).trans
-      (Nat.pow_le_pow_right (Nat.two_pow_pos _) (by omega)))
+    have : (2 * κ + 522) * Nat.clog 2 b ≤ (257 * κ + 5906) * Nat.clog 2 b :=
+      Nat.mul_le_mul_right _ (by omega)
+    nat_log
   have hmax := max_le (RecordProduct.admissionWidth_le_log hn hD hg hp hA) hlog'
   have hpositive : 1 ≤ Nat.clog 2 b := Nat.clog_pos (by decide) (by omega : 1 < b)
   unfold admissionWidth
