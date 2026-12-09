@@ -93,7 +93,7 @@ private theorem realizable_of_assurances (ht : t.Safe) {B : PartialOracle}
     {S : Set (List Bool)} {N : ℕ} (τ : List Bool → PartialOracle)
     (hmem : ∀ q ∈ Q, τ q ∈ assurances t q) (hval : ∀ q ∈ Q, τ q q = B q)
     (hB : ↑Q ⊆ B.dom) (hN : ∀ q ∈ Q, (τ q).dom.ncard ≤ N)
-    (hbig : Q.card * N < 2 ^ solutionLength (domLength t.oracle))
+    (hbig : Q.card * N < 2 ^ solutionLength (domLength t.oracle).toNat)
     (hS : ∀ q ∈ Q, ∀ v ∈ S, v ∈ (τ q).dom → τ q v = B v)
     (heasy : ∀ q ∈ Q, q ∉ Qh → (τ q).dom ⊆ S)
     (hhard : ∀ q ∈ Qh, ∀ q' ∈ Qh, Set.EqOn (τ q) (τ q') ((τ q).dom ∩ (τ q').dom)) :
@@ -210,7 +210,7 @@ private theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length
     (IH : ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
       Realizable t (approx t m r i) ↑Q) (hr : r i = 90 * N ^ 2 * r (i + 1))
     (hN : stage (m + i + 2) ≤ N) (hr1 : 1 ≤ r (i + 1))
-    (hbig : r (i + 1) * N < 2 ^ solutionLength (domLength t.oracle)) {Q : Finset (List Bool)}
+    (hbig : r (i + 1) * N < 2 ^ solutionLength (domLength t.oracle).toNat) {Q : Finset (List Bool)}
     (hQ : ↑Q ⊆ (approx t m r (i + 1)).dom) (hQc : Q.card ≤ r (i + 1)) :
     Realizable t (approx t m r (i + 1)) ↑Q := by
   set B' := approx t m r (i + 1)
@@ -280,7 +280,7 @@ one stage directly; here every `q ∈ Q` gets an assurance agreeing with `A_0` (
 and 2), and Claim 80 realizes them. -/
 private theorem realizable_zero (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m}) {N : ℕ}
     (hN : stage (m + 1) ≤ N) {Q : Finset (List Bool)} (hQ : ↑Q ⊆ (approx t m r 0).dom)
-    (hbig : Q.card * N < 2 ^ solutionLength (domLength t.oracle)) :
+    (hbig : Q.card * N < 2 ^ solutionLength (domLength t.oracle).toNat) :
     Realizable t (approx t m r 0) ↑Q := by
   have heach (q : List Bool) : ∃ τ : PartialOracle, q ∈ (approx t m r 0).dom →
       τ ∈ assurances t q ∧ ∀ v ∈ τ.dom, τ v = approx t m r 0 v := by
@@ -320,7 +320,7 @@ the thresholds satisfy `r_i = 90 N² r_{i+1}` and `r_i ≥ 1` for `i ≤ n`, wit
 extension of `(w, ϱ, Δ)` agreeing with `A_i` on it. -/
 theorem realizable_approx (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
     {n N : ℕ} (hN : stage (m + n + 1) ≤ N) (hr : ∀ i < n, r i = 90 * N ^ 2 * r (i + 1))
-    (hr1 : ∀ i ≤ n, 1 ≤ r i) (hbig : r 0 * N < 2 ^ solutionLength (domLength t.oracle)) :
+    (hr1 : ∀ i ≤ n, 1 ≤ r i) (hbig : r 0 * N < 2 ^ solutionLength (domLength t.oracle).toNat) :
     ∀ i ≤ n, ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
       Realizable t (approx t m r i) ↑Q := by
   have hN1 : 1 ≤ N := (Nat.two_pow_pos _).trans_le hN

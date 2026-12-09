@@ -248,7 +248,7 @@ words, that agrees with `w`, answers *no* on words whose length is neither a sta
 length, and whose required codewords are answered truthfully by every oracle agreeing with `T` up to
 their length. Then some valid extension `(w', ϱ, Δ)` extends `T`. -/
 theorem Safe.exists_extends_of_agree (ht : t.Safe) {F : Finset (List Bool)} (hF : T.dom ⊆ ↑F)
-    (hcard : F.card < 2 ^ solutionLength (domLength t.oracle))
+    (hcard : F.card < 2 ^ solutionLength (domLength t.oracle).toNat)
     (hw : Set.EqOn T t.oracle (T.dom ∩ t.oracle.dom))
     (hT : ∀ v ∈ T.dom, v.length ∉ stages ∪ searchLengths → T v = some false)
     (henc : ∀ v ∈ T.dom, v ∈ requiredCodewords t.rho → ∀ w'' : PartialOracle,
@@ -292,7 +292,7 @@ answering as some `τ_q` defined at the word. -/
 theorem Safe.exists_extends_of_pairwise (ht : t.Safe) {Q : Finset (List Bool)}
     {τ : List Bool → PartialOracle} (hτ : ∀ q ∈ Q, τ q ∈ assurances t q)
     (hpair : ∀ q ∈ Q, ∀ q' ∈ Q, Set.EqOn (τ q) (τ q') ((τ q).dom ∩ (τ q').dom))
-    (hcard : ∑ q ∈ Q, (τ q).dom.ncard < 2 ^ solutionLength (domLength t.oracle)) :
+    (hcard : ∑ q ∈ Q, (τ q).dom.ncard < 2 ^ solutionLength (domLength t.oracle).toNat) :
     ∃ w' : PartialOracle, ({ t with oracle := w' }).Valid ∧ t ≤ { t with oracle := w' } ∧
       ∀ q ∈ Q, (τ q).Extends w' := by
   let T : PartialOracle := fun v => if h : ∃ q ∈ Q, v ∈ (τ q).dom then τ h.choose v else none
