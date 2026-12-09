@@ -171,9 +171,7 @@ theorem exists_isAverageCaseHard_polyEncode : ∃ c : ℕ, ∀ (n s : ℕ) (f : 
   have hB : B = 64 * l + 2048 := by rw [hBdef, hl, hx]; rfl
   have hM : M = n / B + 1 := by rw [hMdef, hBdef]; rfl
   have hxpos : 0 < x := by omega
-  have hxl : x < 2 ^ l := by
-    rw [hl]
-    nat_log
+  have hxl : x < 2 ^ l := by rw [hl]; exact Nat.lt_pow_succ_log_self (by norm_num) x
   have h2l : 2 ^ l ≤ 2 * x := by
     rw [hl]
     nat_log
@@ -181,11 +179,9 @@ theorem exists_isAverageCaseHard_polyEncode : ∃ c : ℕ, ∀ (n s : ℕ) (f : 
     have := Nat.div_le_self n B
     omega
   have hσl : σ ≤ l := by
-    rw [hσdef, hl]
-    nat_log
-  have hsσ : s < 2 ^ σ := by
-    rw [hσdef]
-    nat_log
+    have : Nat.log 2 s ≤ Nat.log 2 x := Nat.log_mono_right (by omega)
+    omega
+  have hsσ : s < 2 ^ σ := by rw [hσdef]; exact Nat.lt_pow_succ_log_self (by norm_num) s
   -- the numeric hypotheses
   have hB6 : B ^ 6 ≤ 2 ^ (B / 8) := by
     have := lt_two_pow_div (by omega : 480 ≤ B)

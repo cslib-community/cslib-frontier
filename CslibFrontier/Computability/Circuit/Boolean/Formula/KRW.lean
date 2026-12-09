@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Basic
@@ -28,7 +29,6 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
-import CslibFrontier.Tactic.NatLog
 
 /-!
 # Iterated block composition, multiplicative Khrapchenko bounds, and the KRW separation bridge

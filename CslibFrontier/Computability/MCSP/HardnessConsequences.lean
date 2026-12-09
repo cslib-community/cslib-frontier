@@ -367,10 +367,9 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     set n := x.length
     have h2_arity : 2 ^ (R (z x)).arity ≤ (MCSP.encInstance (R (z x))).length := by
       enc_len [MCSP.encInstance_apply, List.length_ofFn]
+    have hn_le : n + 1 ≤ 2 ^ f n :=
+      (Nat.lt_two_pow_self (n := n)).trans_le (Nat.pow_le_pow_right (by norm_num) (hnf n))
     have hzx_len : (z x).length + 1 ≤ 2 ^ (f n + 2) := by
-      have hn_le : n + 1 ≤ 2 ^ f n := by
-        have := hnf n
-        nat_log
       simp only [z, List.length_append, length_delimit, List.length_replicate, pow_add]
       change 2 * n + 1 + 2 ^ f n + 1 ≤ 2 ^ f n * 4
       omega

@@ -13,8 +13,8 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

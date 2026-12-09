@@ -180,13 +180,13 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
   -- the size of a view
   have hns : n + s + 1 ≤ 2 ^ (2 * X) :=
     (by nlinarith : n + s + 1 ≤ (n + 1) * (s + 1)).trans (by nat_log)
-  set K := 2 * B' + 1
-  have hV : 2 * (B' * (n + s + 1)) + 1 ≤ 2 ^ (K * X + 2 * X) := by
-    have hK : K ≤ 2 ^ (K * X) := by
-      have : K ≤ K * X := Nat.le_mul_of_pos_right _ hX
-      nat_log
-    exact (by dsimp only [K]; nlinarith : 2 * (B' * (n + s + 1)) + 1 ≤ K * (n + s + 1)).trans
-      (by nat_log)
+  have hB' : 2 * B' + 1 ≤ 2 ^ (2 * B' + 1) := Nat.lt_two_pow_self.le
+  have hV : 2 * (B' * (n + s + 1)) + 1 ≤ 2 ^ ((2 * B' + 1) * X + 2 * X) := by
+    have h2 : 2 * B' + 1 ≤ 2 ^ ((2 * B' + 1) * X) :=
+      hB'.trans (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ hX))
+    calc 2 * (B' * (n + s + 1)) + 1 ≤ (2 * B' + 1) * (n + s + 1) := by nlinarith
+      _ ≤ 2 ^ ((2 * B' + 1) * X) * 2 ^ (2 * X) := Nat.mul_le_mul h2 hns
+      _ = _ := (pow_add _ _ _).symm
   -- the length of the list of views
   obtain ⟨E, hE⟩ : ∃ E, (B + 2 * B' + 5) * X = E + 1 :=
     ⟨(B + 2 * B' + 5) * X - 1, by
@@ -196,15 +196,14 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
   have hB'X := Nat.zero_le (B' * X)
   have hXE : X ≤ E := by linarith
   have hl' : l ≤ 2 ^ E := by
-    have : B * X + 1 + (K * X + 2 * X) ≤ E := by dsimp only [K]; linarith
+    have : B * X + 1 + ((2 * B' + 1) * X + 2 * X) ≤ E := by linarith
     nat_log
   set N := l + n + 1
   have hN : N ≤ 2 ^ (E + 1) := by
-    have h1 : n + 1 ≤ 2 ^ E := by nat_log
+    have h1 : n + 1 ≤ 2 ^ E := hn.trans (Nat.pow_le_pow_right (by omega) hXE)
     rw [pow_succ]; omega
-  have hc : c ≤ 2 ^ (c * X) := by
-    have : c ≤ c * X := Nat.le_mul_of_pos_right _ hX
-    nat_log
+  have hc : c ≤ 2 ^ (c * X) :=
+    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ hX))
   have hexp : c * X + (B * X + 2) + d * (E + 1) ≤
       (c + B + 2 + d * (B + 2 * B' + 5)) * X := by
     rw [← hE]

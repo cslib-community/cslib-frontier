@@ -487,7 +487,7 @@ public theorem computableInO_universal_nlogn :
       calc (t + 1) * ((encNat t).length + 1) ≤ (t + 1) * (2 * (Nat.log 2 (t + 1) + 1)) :=
             Nat.mul_le_mul_left _ (by omega)
         _ = _ := by ring
-    have hlog : Nat.log 2 t ≤ Nat.log 2 (t + 1) := by nat_log
+    have hlog : Nat.log 2 t ≤ Nat.log 2 (t + 1) := Nat.log_mono_right (by omega)
     have hC1 : 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1) ≤
         8 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) :=
       calc 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1)

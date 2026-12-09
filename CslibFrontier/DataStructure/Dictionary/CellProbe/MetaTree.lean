@@ -576,7 +576,7 @@ private theorem pow_pred_mul_blockSize_one_le (n k c : ℕ) {ℓ : ℕ}
       set P := 2 ^ (x / 2); set Q := 2 ^ (y / 2); set F := T.fanout (d + 2)
       have hpow_xy : 4 * x * P ≤ y := (four_mul_mul_two_pow_div_two_le_two_pow hx).trans
         (two_pow_le_prev_iterLog (by simpa only [Nat.add_assoc] using (show 1 ≤ x by omega)))
-      have hP_ge : 2 ≤ P := by nat_log
+      have hP_ge : 2 ≤ P := show 2 ^ 1 ≤ P from Nat.pow_le_pow_right Nat.two_pos (by omega)
       have h8x_le_y : 8 * x ≤ y := by have := Nat.mul_le_mul_left (4 * x) hP_ge; omega
       have h2P_le_Q : 2 * P ≤ Q := by nat_log
       have hy_le_Fx : y ≤ F * x + 2 * x := by

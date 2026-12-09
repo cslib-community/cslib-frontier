@@ -632,15 +632,15 @@ theorem exists_mul_two_pow_le_and_logb_sub_logb_le {r : ℕ} (hr : 4 ≤ r) :
     ∃ k₀ : ℕ, 1 ≤ k₀ ∧ k₀ * 2 ^ k₀ ≤ r ∧
       Real.logb 2 r - Real.logb 2 (Real.logb 2 r) ≤ k₀ + 1 := by
   set ℓ := Nat.log 2 r
-  have hℓ2 : 2 ≤ ℓ := by nat_log
-  have hpow_ℓ : 2 ^ ℓ ≤ r := by nat_log
+  have hℓ2 : 2 ≤ ℓ := Nat.le_log_of_pow_le one_lt_two hr
+  have hpow_ℓ : 2 ^ ℓ ≤ r := Nat.pow_log_le_self 2 (by omega)
   have hdiv_ge2 : 2 ≤ r / ℓ := by
     rw [Nat.le_div_iff_mul_le (by omega)]
     have h := Nat.lt_two_pow_self (n := ℓ - 1)
     have h2 : 2 ^ ℓ = 2 * 2 ^ (ℓ - 1) := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
     omega
   set k₀ := Nat.log 2 (r / ℓ)
-  have hk₀1 : 1 ≤ k₀ := by nat_log
+  have hk₀1 : 1 ≤ k₀ := Nat.le_log_of_pow_le one_lt_two hdiv_ge2
   have hk₀_le_r : 2 ^ k₀ * ℓ ≤ r :=
     (Nat.mul_le_mul_right ℓ (by nat_log : 2 ^ k₀ ≤ r / ℓ)).trans (Nat.div_mul_le_self r ℓ)
   have hr_lt_succ : r < 2 ^ (k₀ + 1) * ℓ := by

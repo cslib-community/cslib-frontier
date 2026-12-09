@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Decoupling
 public import CslibFrontier.Probability.BitString.ToeplitzPreimage
 import CslibFrontier.Foundations.Data.BitString.WordCount
-import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

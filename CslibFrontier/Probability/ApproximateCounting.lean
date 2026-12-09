@@ -124,7 +124,7 @@ theorem AnswersCorrect.le_estimate (ha : AnswersCorrect n c a) (hc : c ≤ 2 ^ n
   · have := Nat.one_le_two_pow (n := Nat.findGreatest a n)
     omega
   -- the level `j = log₂ (c / 8)` has mean cell size at least `8`
-  have hj : 2 ^ Nat.log 2 (c / 8) ≤ c / 8 := by nat_log
+  have hj : 2 ^ Nat.log 2 (c / 8) ≤ c / 8 := Nat.pow_log_le_self 2 (by omega)
   have hjn : Nat.log 2 (c / 8) ≤ n := by nat_log
   have hk := Nat.le_findGreatest hjn (ha.apply_of_le _ hjn (by omega))
   nat_log

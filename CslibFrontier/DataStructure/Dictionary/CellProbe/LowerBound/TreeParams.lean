@@ -119,8 +119,8 @@ theorem logb_le_rpow_of_ge_pow {γ : ℝ} (hγ : 0 < γ) {n : ℕ}
     logb_le_real_of_le_two_pow (by exact_mod_cast hn1)
       (by exact_mod_cast (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le)
   have hpow_le_n : ((2 : ℝ) ^ (2 * M * q : ℕ)) ≤ (n : ℝ) := by
-    have : 2 * M * q ≤ L := Nat.mul_div_le L (2 * M)
-    exact_mod_cast (by nat_log : 2 ^ (2 * M * q) ≤ n)
+    exact_mod_cast ((Nat.pow_le_pow_right Nat.two_pos (Nat.mul_div_le L (2 * M))).trans
+      (Nat.pow_log_le_self 2 (by omega)))
   have hM_pos' : (0 : ℝ) < M := by exact_mod_cast hM_pos
   have hrpow1 : (2 : ℝ) ^ (2 * q : ℕ) ≤ (n : ℝ) ^ (1 / (M : ℝ)) := by
     have h := Real.rpow_le_rpow (by positivity) hpow_le_n (one_div_nonneg.mpr hM_pos'.le)

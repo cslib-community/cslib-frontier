@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.Data.Finset.Lattice.Fold
-import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!

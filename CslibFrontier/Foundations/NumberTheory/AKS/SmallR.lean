@@ -125,9 +125,7 @@ theorem exists_lt_orderOf {n : ℕ} (hn : 2 ≤ n) :
       have : n ^ K ≤ n ^ (2 + 5 * c) := Nat.pow_le_pow_right (by omega) hK.le
       have : c * (2 + 5 * c) + c * c ^ 4 = c * (2 + 5 * c) + c ^ 5 := by ring
       nat_log
-    have hcoef : 2 * (2 * c ^ 5) + 1 ≤ 2 ^ (3 + 5 * c) := by
-      rw [pow_add]
-      omega
+    have hcoef : 2 * (2 * c ^ 5) + 1 ≤ 2 ^ (3 + 5 * c) := by nat_log
     have hfour : 4 ^ (2 * c ^ 5) = 2 ^ (4 * c ^ 5) := by
       rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
       ring_nf

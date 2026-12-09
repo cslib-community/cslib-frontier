@@ -672,7 +672,7 @@ theorem best_possible_power_series :
     (by simpa [Real.log_pow] using Real.log_le_log (by positivity) hM)
   set N : ℕ := Nat.floor K
   have hN_ge : 4 ≤ N := Nat.le_floor hK_ge
-  have hm_ge : 2 ≤ Nat.log 2 N := by nat_log
+  have hm_ge : 2 ≤ Nat.log 2 N := Nat.le_log_of_pow_le (by norm_num) hN_ge
   set k : ℕ := Nat.log 2 N - 1
   have hpow_le : ((2 ^ (k + 1) : ℕ) : ℝ) ≤ K :=
     (Nat.cast_le.mpr (by nat_log)).trans (Nat.floor_le (by linarith))
