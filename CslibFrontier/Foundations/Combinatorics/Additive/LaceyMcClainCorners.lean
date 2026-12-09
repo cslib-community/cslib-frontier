@@ -2858,12 +2858,6 @@ private lemma hyperplaneEquiv_zero {p m' : ℕ} [Fact p.Prime] (r : Fin (m' + 1)
   · intro j
     simp only [hyperplaneEquiv, Equiv.coe_fn_mk, Pi.zero_apply, Fin.insertNth_apply_succAbove]
 
-private lemma hyperplaneEquiv_dot {p m' : ℕ} [Fact p.Prime] (r : Fin (m' + 1) → ZMod p)
-    (i₀ : Fin (m' + 1)) (hr : r i₀ ≠ 0) (a : ZMod p) (x' : Fin m' → ZMod p) :
-    ∑ i : Fin (m' + 1), r i * hyperplaneEquiv r i₀ hr (a, x') i = a := by
-  have h := congrArg Prod.fst ((hyperplaneEquiv r i₀ hr).left_inv (a, x'))
-  exact h
-
 private lemma avg_sqrt_slice_le (p m' : ℕ) [Fact p.Prime]
     (r : Fin (m' + 1) → ZMod p) (i₀ : Fin (m' + 1)) (hr : r i₀ ≠ 0)
     (B : Finset (Fin (m' + 1) → ZMod p)) :

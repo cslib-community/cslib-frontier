@@ -96,44 +96,8 @@ private theorem peqToMatrix_one {R : Type u} [Zero R] [One R] {n : ℕ} :
   ext i j
   rw [peqToMatrix_apply, Equiv.Perm.one_apply, Matrix.one_apply]
 
-private theorem peqToMatrix_mul {R : Type u} [Semiring R] {n : ℕ}
-    (σ τ : Equiv.Perm (Fin n)) :
-    ((τ * σ).toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) =
-      (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) *
-        (τ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) := by
-  ext i j
-  rw [peqToMatrix_apply, Equiv.Perm.mul_apply, Matrix.mul_apply]
-  have hterm : ∀ k : Fin n,
-      (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) i k *
-        (τ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) k j =
-      if k = σ i then (if τ k = j then 1 else 0) else 0 := by
-    intro k
-    rw [peqToMatrix_apply, peqToMatrix_apply]
-    by_cases h : k = σ i
-    · subst h
-      simp only [↓reduceIte, one_mul]
-    · have h' : σ i ≠ k := fun heq => h heq.symm
-      simp only [h, h', ↓reduceIte, zero_mul]
-  simp_rw [hterm]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-
 private theorem perm_apply_inv {n : ℕ} (σ : Equiv.Perm (Fin n)) (i : Fin n) : σ (σ⁻¹ i) = i :=
   σ.apply_symm_apply i
-
-private theorem perm_inv_apply {n : ℕ} (σ : Equiv.Perm (Fin n)) (i : Fin n) : σ⁻¹ (σ i) = i :=
-  σ.symm_apply_apply i
-
-private theorem peqToMatrix_transpose {R : Type u} [Zero R] [One R] {n : ℕ}
-    (σ : Equiv.Perm (Fin n)) :
-    (σ.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R)ᵀ =
-      (σ⁻¹.toPEquiv.toMatrix : Matrix (Fin n) (Fin n) R) := by
-  ext i j
-  rw [Matrix.transpose_apply, peqToMatrix_apply, peqToMatrix_apply]
-  have hiff : σ j = i ↔ σ⁻¹ i = j := by
-    constructor
-    · intro h; rw [← h, perm_inv_apply]
-    · intro h; rw [← h, perm_apply_inv]
-  simp only [hiff]
 
 private theorem peqToMatrix_mulVec {R : Type u} [Semiring R] {n : ℕ}
     (σ : Equiv.Perm (Fin n)) (x : Fin n → R) (i : Fin n) :
@@ -864,14 +828,6 @@ private theorem vecSortDesc_antitone_and_perm {α : Type v} [LinearOrder α] {n 
     have hzeq : z = x ∘ τ := funext hτ
     rw [hzeq]
     exact Tuple.unique_antitone (hzeq ▸ hz) (Tuple.antitone_sortDesc x)⟩
-
-private theorem vecSortDesc_perm_eq {α : Type v} [LinearOrder α] {n : ℕ}
-    (x : Fin n → α) (τ : Equiv.Perm (Fin n)) :
-    vecSortDesc (fun i => x (τ i)) = vecSortDesc x := by
-  have hspec := vecSortDesc_antitone_and_perm (fun i => x (τ i))
-  rcases hspec.right.left with ⟨σ, hσ⟩
-  exact (vecSortDesc_antitone_and_perm x).right.right (vecSortDesc (fun i => x (τ i))) (τ * σ)
-    hspec.left (fun i => by rw [hσ i]; rfl)
 
 private theorem vecSortDesc_eq_self_of_antitone {α : Type v} [LinearOrder α] {n : ℕ}
     {x : Fin n → α} (hx : Antitone x) : x ∘ Tuple.sortDesc x = x :=
