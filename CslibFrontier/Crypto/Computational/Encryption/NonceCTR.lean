@@ -389,19 +389,37 @@ private theorem nonceCTRHandler_eq_ite (nonceLen : ℕ → ℕ) (n : ℕ) (b : B
     simp only [undelimit_delimit_append, dropDelimited_delimit_append, List.append_assoc,
       beq_self_eq_true, ↓reduceIte]
 
-/-- Input bundle for one `nonceCTRHandler` oracle call: caller `((n, aux), bit)`, request,
-and state `(valid, seenNonces)`. -/
+/-- Private caller context for `nonceCTRToPRF`: security parameter, auxiliary input, and
+challenge bit. -/
+private structure CallerCtx where
+  /-- Security parameter `n` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Adversary auxiliary input word (`encBits`). -/
+  aux : List Bool
+  /-- Hidden CPA challenge bit (`encBool`). -/
+  bit : Bool
+
+/-- Private flat encoding of `CallerCtx`: framed unary `secParam`, framed `encBits` `aux`, then
+`encBool` `bit`. -/
+private enc_structure encCallerCtx : CallerCtx where
+  secParam : encUnary,
+  aux : encBits,
+  bit : encBool
+
+/-- Input bundle for one `nonceCTRHandler` oracle call: caller context, request, and state
+`(valid, seenNonces)`. -/
 private structure HandlerCall where
-  /-- Fixed caller data `((n, aux), challengeBit)`. -/
-  caller : (ℕ × List Bool) × Bool
+  /-- Fixed caller data `(secParam, aux, bit)`. -/
+  caller : CallerCtx
   /-- Incoming unit port and raw CPA ciphertext-query word. -/
   request : Unit × List Bool
   /-- Current handler state `(valid, seenNonces)`. -/
   state : Bool × List (List Bool)
 
-/-- Frame the caller before the right-nested request and handler state. -/
+/-- Private encoding of `HandlerCall`: framed `encCallerCtx` `caller`, framed `(Unit × List Bool)`
+`request`, then `(Bool × List (List Bool))` `state`. -/
 private enc_structure encHandlerCallNonceCTR : HandlerCall where
-  caller : (encProd (encProd encUnary encBits) encBool),
+  caller : encCallerCtx,
   request : (encProd (encFinEnum Unit) encBits),
   state : (encProd encBool (encList encBits))
 
@@ -409,17 +427,17 @@ private theorem isOraclePPTOn_nonceCTRHandler {nonceLen : ℕ → ℕ}
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary) :
     IsOraclePPTOn encHandlerCallNonceCTR (encProd encBits (encProd encBool (encList encBits)))
       (fun x : HandlerCall =>
-        nonceCTRHandler nonceLen x.caller.1.1 x.caller.2 x.request x.state) := by
+        nonceCTRHandler nonceLen x.caller.secParam x.caller.bit x.request x.state) := by
   simp_rw [nonceCTRHandler_eq_ite]
   have _ := computableInPolyTime_nonceCTRValid hnonceLen (input := encHandlerCallNonceCTR)
-    (n := fun x : HandlerCall => x.caller.1.1) (m₀ := fun x => undelimit x.request.2)
+    (n := fun x : HandlerCall => x.caller.secParam) (m₀ := fun x => undelimit x.request.2)
     (m₁ := fun x => undelimit (dropDelimited x.request.2))
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
   have _ : IsOraclePPTOn encHandlerCallNonceCTR encBits (fun x : HandlerCall =>
-      ctrKeystreamQueries x.caller.1.1
-        (nonceCTRCounter x.caller.1.1 (nonceLen x.caller.1.1)
+      ctrKeystreamQueries x.caller.secParam
+        (nonceCTRCounter x.caller.secParam (nonceLen x.caller.secParam)
           (dropDelimited (dropDelimited x.request.2)) 0)
-        ((undelimit x.request.2).length / x.caller.1.1)) :=
+        ((undelimit x.request.2).length / x.caller.secParam)) :=
     isOraclePPTOn_ctrKeystreamQueries (by realize_ppt) (by realize_ppt [nonceCTRCounter])
       (by realize_ppt)
   simp only [MessagePair.select, Bool.cond_eq_ite]
@@ -485,27 +503,20 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary)
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (nonceCTRToPRF nonceLen adversary) := by
-  have hprep : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × Bool) × ((Unit × List Bool) × (Bool × List (List Bool))) =>
-        (⟨x.1, x.2.1, x.2.2⟩ : HandlerCall))
-      (encProd (encProd (encProd encUnary encBits) encBool)
-        (encProd (encProd (encFinEnum Unit) encBits) (encProd encBool (encList encBits))))
-      encHandlerCallNonceCTR := by
-    exact encHandlerCallNonceCTR_mk_polyTime
-      (ComputableInPolyTime.fst _ _)
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-  have hhandler := (isOraclePPTOn_nonceCTRHandler hnonceLen).preprocess hprep
-  have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBool)
+  have hhandler := (isOraclePPTOn_nonceCTRHandler hnonceLen).preprocess
+    (input := encHandlerCall encCallerCtx (encFinEnum Unit) (encProd encBool (encList encBits)))
+    (prepare := fun x => (⟨x.1, x.2.1, x.2.2⟩ : HandlerCall))
+    (by realize_ppt [encHandlerCall])
+  have hrun : IsOraclePPTOn encCallerCtx
       (encProd encBool (encProd encBool (encList encBits)))
-      (fun cb : (ℕ × List Bool) × Bool =>
+      (fun cb : CallerCtx =>
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (nonceCTRHandler nonceLen cb.1.1 cb.2))
-          (adversary cb.1.1 [])).run (true, [])) := by
+            (nonceCTRHandler nonceLen cb.secParam cb.bit))
+          (adversary cb.secParam [])).run (true, [])) := by
     apply hadversary.run_interpret_preprocess_open
-      (prepare := fun cb : (ℕ × List Bool) × Bool => (cb.1.1, ([] : List Bool)))
+      (prepare := fun cb : CallerCtx => (cb.secParam, ([] : List Bool)))
       (initial := fun _ => (true, ([] : List (List Bool))))
       (resources := fun _ word => 2 * word.length + 2)
       (by realize_ppt) hhandler (ComputableInPolyTime.const _)
@@ -526,12 +537,14 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
         simp [← hword, length_delimit]; omega
       split_ifs at hresult
       · obtain ⟨stream, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-        have hselLen : ((MessagePair.mk m₀ m₁).select cb.2).length ≤ m₀.length + m₁.length := by
-          cases cb.2 <;> simp [MessagePair.select]
+        have hselLen : ((MessagePair.mk m₀ m₁).select cb.bit).length ≤ m₀.length + m₁.length := by
+          cases cb.bit <;> simp [MessagePair.select]
         refine ⟨trivial, by simp only [List.length_cons, length_xorWithStream]; omega, ?_⟩
         enc_len [List.length_singleton]
       · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
         exact ⟨trivial, by simp, by enc_len [List.length_singleton]⟩
+  have _ := hrun.preprocess (input := encProd (encProd encUnary encBits) encBool)
+    (prepare := fun ((n, aux), b) => (⟨n, aux, b⟩ : CallerCtx)) (by realize_ppt)
   realize_ppt [nonceCTRToPRF, nonceCTRSimView]
 
 /-! ### Real and ideal PRF worlds and Theorem 5.6 -/
