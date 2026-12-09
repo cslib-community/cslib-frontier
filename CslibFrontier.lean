@@ -5080,6 +5080,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Cost
 public import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestNavigation
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.ThinProduct
 public import CslibFrontier.Foundations.Quantum.Measurement.Readout
