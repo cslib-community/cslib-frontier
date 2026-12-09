@@ -1815,6 +1815,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Counting
 public import CslibFrontier.Computability.Probabilistic.Time.Capture
 public import CslibFrontier.Foundations.LinearAlgebra.ThresholdMoments
 public import CslibFrontier.Computability.Circuit.Boolean.DeMorgan
+public import CslibFrontier.Foundations.GroupTheory.CoxeterGroupsStrongExchangeBruhatAndIwahoriHecke
 public import CslibFrontier.Computability.Circuit.Quantum.ChannelCode
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Soundness
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.LowerBound
@@ -9846,6 +9847,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.DataStructure.FusionTree.Multiplier
 public import CslibFrontier.Crypto.Computational.Paillier.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.PadOrTake
+public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotientSquareCRT
 public import CslibFrontier.Foundations.Data.BitString.InitialTests
 public import CslibFrontier.Logics.RealArithmetic.FormulaTokenDecoding
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Labeling
