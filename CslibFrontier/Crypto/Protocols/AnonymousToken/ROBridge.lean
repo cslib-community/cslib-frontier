@@ -11,12 +11,14 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Straight-line VOLEitH ROM bridges to `AnonymousToken`
@@ -96,8 +98,7 @@ theorem isCostBounded_sample_bind_pure_zero {ι α β : Type} (spec : OracleSpec
     {outCost : ι → ℕ} (m : ProbComp α) (f : α → β) :
     IsCostBounded (Sum.elim (fun _ => 0) outCost)
       (ProbOracleComp.sample (spec := spec) m >>= fun x => pure (f x)) 0 :=
-  ((ProbOracleComp.isCostBounded_sample _ m).bind fun x =>
-    OracleComp.IsCostBounded.pure (f x) 0).mono (Nat.zero_le 0)
+  (ProbOracleComp.isCostBounded_sample _ m).bind_pure
 
 /-- Lift per-query cost bounds through stateful `OracleComp.interpret` with `unifFin` sampling. -/
 theorem run_interpret_sumUnif_isCostBounded
@@ -116,30 +117,20 @@ theorem run_interpret_sumUnif_isCostBounded
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
           inner)
-        prog).run s₀) B := by
-  refine OracleComp.IsCostBounded.run_interpret
-    (cost := Sum.elim (fun _ => 0) (Sum.elim reqCost roCost))
-    (cost' := Sum.elim (fun _ => 0) outCost) ?_ hB s₀
-  intro q s
-  rcases q with n | (req | qRO)
-  · simpa only [StateT.run_lift, Sum.elim_inl] using
-      isCostBounded_sample_bind_pure_zero OutSpec (ProbComp.unifFin n) fun a => (a, s)
-  · exact hReq req s
-  · exact hRO qRO s
+        prog).run s₀) B :=
+  ProbOracleComp.IsCostBounded.run_interpret
+    (fun | .inl req, s => hReq req s | .inr qRO, s => hRO qRO s) hB s₀
 
 /-- Unit-cost bound for sampling a condition and conditionally issuing one external query. -/
 private theorem isCostBounded_sample_ite_query {ι R S : Type} {spec : OracleSpec ι}
     (m : ProbComp (Bool × S)) (q : ι) (f : S → spec q → R × S) (g : S → R × S) :
     IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
       (ProbOracleComp.sample m >>= fun (ok, s') =>
-        if ok then ProbOracleComp.query q >>= fun r => pure (f s' r) else pure (g s')) 1 := by
-  change IsCostBounded _ _ (0 + 1)
-  refine (ProbOracleComp.isCostBounded_sample _ m).bind fun (ok, s') => ?_
-  cases ok
-  · exact OracleComp.IsCostBounded.pure _ 1
-  · change IsCostBounded _ (ProbOracleComp.query q >>= fun r => pure (f s' r)) (1 + 0)
-    exact (OracleComp.IsCostBounded.query (spec := probOracleSpec _) (Sum.inr q)).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+        if ok then ProbOracleComp.query q >>= fun r => pure (f s' r) else pure (g s')) 1 :=
+  ProbOracleComp.isCostBounded_sample_bind fun (ok, s') => by
+    cases ok
+    · exact .pure _ 1
+    · exact (ProbOracleComp.IsQueryBounded.query q).bind_pure
 
 /-- Transfer a pointwise additive `ℝ≥0∞` game bound across a shared `keyDist` into `ℝ≥0`
 `succProbability`. -/
@@ -164,10 +155,7 @@ theorem bind_tsum_add_voleithKSBound_toNNReal {Keys : Type}
           rw [tsum_add]
       _ = _ := by
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hprob_le
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hnn
-  exact hnn
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hprob_le
 
 /-- Evaluating `runState` against `voleithMemoizeProg` equals `runWith voleithMemoize`. -/
 private theorem eval_runState_voleithMemoizeProg {d sdLen comLen rowLen : ℕ}

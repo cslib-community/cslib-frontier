@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -88,11 +89,15 @@ def run_git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
                           env=cr.environment())
 
 
-def git(*args: str, cwd: Path) -> str:
+def git_raw(*args: str, cwd: Path) -> str:
     result = run_git(*args, cwd=cwd)
     if result.returncode != 0:
         raise GhError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
-    return result.stdout.strip()
+    return result.stdout
+
+
+def git(*args: str, cwd: Path) -> str:
+    return git_raw(*args, cwd=cwd).strip()
 
 
 def gh_json(*args: str) -> object:
@@ -128,11 +133,21 @@ def common_dir(path: Path) -> Path:
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=path))
 
 
+def lock_name(tree: Path) -> str:
+    """Stable, collision-free, bounded-length lock filename for `tree`."""
+    resolved = tree.resolve()
+    digest = hashlib.sha256(os.fsencode(resolved)).hexdigest()
+    slug = "".join(ch if ch.isascii() and ch.isalnum() else "-"
+                   for ch in resolved.name)[:40].strip("-")
+    if slug:
+        return f"{MARKER}-{slug}-{digest}.lock"
+    return f"{MARKER}-{digest}.lock"
+
+
 @contextlib.contextmanager
 def exclusive(root: Path, tree: Path):
     """Hold the lock of `tree` for the block; a second run on the same tree is refused."""
-    name = MARKER + "-" + "".join(ch if ch.isalnum() else "-" for ch in str(tree)) + ".lock"
-    with open(common_dir(root) / name, "w") as handle:
+    with open(common_dir(root) / lock_name(tree), "w") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -196,11 +211,12 @@ def untracked(tree: Path) -> list[str]:
     honoured. A Lean source outside the build's cache directory counts even when a tracked rule
     ignores it, since the build could read it."""
     local = ("-c", f"core.excludesFile={os.devnull}")
-    plain = git(*local, "ls-files", "--others", "--exclude-per-directory=.gitignore", cwd=tree)
-    hidden = git(*local, "ls-files", "--others", "--ignored",
-                 "--exclude-per-directory=.gitignore", "--", ":(glob)**/*.lean",
-                 f":(exclude){CACHE_DIRECTORY}", cwd=tree)
-    return sorted(set(plain.splitlines()) | set(hidden.splitlines()))
+    plain = git_raw(*local, "ls-files", "-z", "--others",
+                    "--exclude-per-directory=.gitignore", cwd=tree)
+    hidden = git_raw(*local, "ls-files", "-z", "--others", "--ignored",
+                     "--exclude-per-directory=.gitignore", "--", ":(glob)**/*.lean",
+                     f":(exclude){CACHE_DIRECTORY}", cwd=tree)
+    return sorted({path for raw in (plain, hidden) for path in raw.split("\0") if path})
 
 
 def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, base: str,
@@ -253,8 +269,14 @@ def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, bas
 
 
 def run_check(command: str, tree: Path) -> bool:
+    try:
+        argv = shlex.split(command)
+    except ValueError as error:
+        raise Refused(f"invalid --check command `{command}`: {error}") from None
+    if not argv:
+        raise Refused("empty --check command")
     print(f"Running `{command}` in {tree} (the first run is the cold build) ...", flush=True)
-    return subprocess.run(shlex.split(command), cwd=tree).returncode == 0
+    return subprocess.run(argv, cwd=tree).returncode == 0
 
 
 def validate(owner: str, name: str, number: int, sha: str, *, root: Path, tree: Path,
@@ -311,8 +333,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("SHA must be the full 40-character commit hash")
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
         parser.error("--repo must be OWNER/NAME")
-    if args.rounds < 1 or not shlex.split(args.check):
-        parser.error("--rounds must be at least 1 and --check a command")
+    if args.rounds < 1:
+        parser.error("--rounds must be at least 1")
+    try:
+        parsed_check = shlex.split(args.check)
+    except ValueError as error:
+        parser.error(f"invalid --check command: {error}")
+    if not parsed_check:
+        parser.error("--check must be a non-empty command")
     owner, name = args.repo.split("/", 1)
     try:
         root = common_dir(queue_pr.ROOT).parent

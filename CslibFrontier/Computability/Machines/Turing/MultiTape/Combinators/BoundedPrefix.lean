@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Evaluating functions that depend only on a bounded suffix prefix
@@ -64,19 +65,12 @@ theorem computableInTimeAndSpace_boundedPrefix
   obtain ⟨c, ⟨k, State, hfin, tm, htm⟩, -⟩ :=
     hv.comp ((ComputableInO.fstAfterFrame encA encBits).prod (ComputableInO.takeAfterFrame hc))
   let size (p : α × List Bool) := (encA p.1).length
-  have hsize : PolyBounded size size := .self
-  have hN : PolyBounded size fun p => cap p.1 + 1 := by
-    simpa using hcap'.polyBounded_length.comp (g := Prod.fst) hsize
-  have hmid : PolyBounded size fun p =>
-      (encProd encA encBits (p.1, p.2.take (cap p.1 + 1))).length :=
-    ((hsize.add hsize).add (hN.add (.const 1))).mono fun p => by
-      have := List.length_take_le (cap p.1 + 1) p.2
-      simp only [size, length_encProd, encBits_apply]
-      omega
-  obtain ⟨t, ht, htle⟩ := ((PolyBounded.const c).mul (((hsize.add (hsize.add
-    (hTc.comp (g := Prod.fst) hsize))).add (hTf.comp hmid)).add (.const 1)))
-  obtain ⟨s, hs, hsle⟩ := ((PolyBounded.const c).mul (((hsize.add (hsize.add
-    (hSc.comp (g := Prod.fst) hsize))).add (hSf.comp hmid)).add (.const 1)))
+  obtain ⟨t, ht, htle⟩ : PolyBounded size fun p =>
+      c * (size p + (size p + Tc p.1) + Tf (p.1, p.2.take (cap p.1 + 1)) + 1) := by
+    growth_poly
+  obtain ⟨s, hs, hsle⟩ : PolyBounded size fun p =>
+      c * (size p + (size p + Sc p.1) + Sf (p.1, p.2.take (cap p.1 + 1)) + 1) := by
+    growth_poly
   refine ⟨k, State, hfin, tm, t, s, ht, hs, fun p => ?_⟩
   have h := htm p
   simp only [Function.comp_apply, ← hagree] at h

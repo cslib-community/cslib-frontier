@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabPool
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -450,13 +451,9 @@ private theorem slotOf_slab_lt_nslabs_mul {n_max b' j : ℕ} {gm : ℕ → ℕ}
   have hK_pos : 0 < slabSize n_max := slabSize_pos n_max
   unfold slotOf
   rw [ite_eq_right hb0, ite_eq_left hj]
-  have hs_lt : j / slabSize n_max < gm (gmQIdx b') :=
-    Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-  have h1 : (slabPtrOf n_max gm b' (j / slabSize n_max) + 1) * slabSize n_max ≤
-      gm 0 * slabSize n_max := Nat.mul_le_mul_right _ (hslab.ptr_lt b' hb' _ hs_lt)
-  rw [Nat.add_one_mul] at h1
-  have hmod_lt : j % slabSize n_max < slabSize n_max := Nat.mod_lt j hK_pos
-  omega
+  have hs_lt : j / slabSize n_max < gm (gmQIdx b') := by stride_omega
+  have := hslab.ptr_lt b' hb' _ hs_lt
+  stride_omega
 
 theorem promoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ} {arr₀ arr : ℕ → α}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (hk : k < slabSize n_max)
@@ -820,7 +817,7 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
     split_ifs with hj_slab
     · have hs_lt : j / slabSize n_max < gmPushSlab n_max gm b (gmQIdx b) := by
         rw [hq_b_push, hq b hb]
-        exact Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+        stride_omega
       by_cases hj_old : j < gm₀ (gmQIdx b) * slabSize n_max
       · have hs_ne : j / slabSize n_max ≠ gm (gmQIdx b) :=
           (hq b hb ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_old)).ne
@@ -828,13 +825,11 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
           ← harr.same_slabs j hj_old]
         simp only [slotOf, hb0, hq b hb, hj_old, ↓reduceIte]
       · set u := j - gm₀ (gmQIdx b) * slabSize n_max
-        have hu_lt : u < slabSize n_max := by rw [Nat.add_one_mul] at hj_slab; omega
+        have hu_lt : u < slabSize n_max := by stride_omega
         have hj_eq : j = gm₀ (gmQIdx b) * slabSize n_max + u := by omega
-        have hs_eq : j / slabSize n_max = gm (gmQIdx b) := by
-          rw [hq b hb, hj_eq, Nat.mul_comm, Nat.mul_add_div hK_pos,
-            Nat.div_eq_of_lt hu_lt, Nat.add_zero]
-        have hmod_eq : j % slabSize n_max = u := by
-          rw [hj_eq, Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hu_lt]
+        obtain ⟨hs_eq, hmod_eq⟩ : j / slabSize n_max = gm (gmQIdx b) ∧ j % slabSize n_max = u := by
+          rw [hq b hb]
+          stride_omega [Nat.mul_comm (slabSize n_max) (j / slabSize n_max)]
         rw [hptr b hb (j / slabSize n_max) hs_lt, ite_eq_left ⟨rfl, hs_eq⟩, hmod_eq, h0]
         have hsub : slabSize n_max - 1 - (slabSize n_max - 1 - u) = u := by omega
         simpa only [hsub, ← hj_eq] using harr.new_slab (slabSize n_max - 1 - u) (by omega)
@@ -844,7 +839,7 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
         unfold tailCapPerBucket; rw [ite_eq_right hb0]; omega
       rw [htail_ptr b hb u hu_cap, ← slotOf_tail_add hb0 (hq b hb),
         harr.shifted_tail u (by omega) hu_lt]
-      congr 2; dsimp only [u]; rw [Nat.add_one_mul] at hj_slab ⊢; omega
+      congr 2; dsimp only [u]; stride_omega
   · have hq_b'_push : gmPushSlab n_max gm b (gmQIdx b') = gm (gmQIdx b') := by
       rw [hf.2.2.2.2.1 b' hb', ite_eq_right hbeq]
     rw [hq_b'_push, hf.2.2.1 b' hb', hq b' hb', hr_other b' hb' hbeq] at hj

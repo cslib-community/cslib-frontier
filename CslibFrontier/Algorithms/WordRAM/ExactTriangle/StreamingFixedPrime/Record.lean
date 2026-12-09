@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Width
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QuerySpan
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # An actual record call after dirty workspace reuse
@@ -184,11 +185,7 @@ theorem exec_record {w m n g p A : ℕ} (values : List ℤ)
   have hex : ExecWithin (w + 2) FixedPrime.record x y
       (RecordBoxProduct.timeBound (m := m) qs + 5 * Nat.sqrt (D m) + 8 * Q +
         (42 * pieceSize (D m) g + 28) * S + 52) := by
-    refine (he.rename hrecInj).mono ?_
-    have := Nat.mul_le_mul_right S (show
-      42 * min (pieceSize (D m) g) (n - idx.piece * pieceSize (D m) g) + 28 ≤
-        42 * pieceSize (D m) g + 28 by omega)
-    omega
+    refine (he.rename hrecInj).mono (by stride_omega)
   refine ⟨y, S, hex, (yr _).trans rs, by simpa only [yr] using rf,
     by simpa only [FixedPrime.recordFailures, qs, q, Q, RecordProduct.decodedQueries_length,
          yr, V, wAB, wBC, wAC] using hS.trans (Nat.add_le_add_right hfail _),

@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -208,12 +209,7 @@ theorem expectedPayoff_bind {ι α : Type*} {T S : ι → Type*}
     (G : Game ι T S) (μ : PMF α) (K : α → (∀ j, T j) → PMF (∀ j, S j)) (i : ι) :
     G.expectedPayoff (fun t => μ.bind fun a => K a t) i =
       ∑ a, (μ a).toReal * G.expectedPayoff (K a) i := by
-  simp only [expectedPayoff_eq]
-  simp_rw [PMF.sum_bind_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  refine Finset.sum_congr rfl fun t _ => ?_
-  refine Finset.sum_congr rfl fun s _ => by ring
+  sum_ring [expectedPayoff_eq, PMF.sum_bind_mul]
 
 /-- If every kernel `K a` achieves expected payoff at most `c` for player `i`, then any mixture
 `fun t => μ.bind fun a => K a t` over an arbitrary probability mass function `μ : PMF α` also
@@ -223,10 +219,8 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
     (G : Game ι T S) (μ : PMF α) (K : α → (∀ j, T j) → PMF (∀ j, S j)) (i : ι) {c : ℝ}
     (hc : ∀ a, G.expectedPayoff (K a) i ≤ c) :
     G.expectedPayoff (fun t => μ.bind fun a => K a t) i ≤ c := by
-  have hμ_sum : Summable fun a : α => (μ a).toReal :=
-    ENNReal.summable_toReal (by rw [μ.tsum_coe]; exact ENNReal.one_ne_top)
-  have hμ_tsum : ∑' a : α, (μ a).toReal = 1 := by
-    rw [← ENNReal.tsum_toReal_eq (fun a => μ.apply_ne_top a), μ.tsum_coe, ENNReal.toReal_one]
+  have hμ_sum := Cslib.Probability.PMF.summable_toReal μ
+  have hμ_tsum := Cslib.Probability.PMF.tsum_toReal μ
   have hterm_sum (t : ∀ j, T j) (s : ∀ j, S j) :
       Summable fun a : α => (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
     refine Summable.of_norm_bounded (g := fun a => (μ a).toReal * |G.payoff i t s|)
@@ -239,10 +233,8 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
   have hbind_eq (t : ∀ j, T j) (s : ∀ j, S j) :
       ((μ.bind fun a => K a t) s).toReal * G.payoff i t s =
         ∑' a : α, (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
-    rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun a =>
-      ENNReal.mul_ne_top (μ.apply_ne_top a) ((K a t).apply_ne_top s), ← tsum_mul_right]
-    refine tsum_congr fun a => ?_
-    rw [ENNReal.toReal_mul, mul_assoc]
+    rw [Cslib.Probability.PMF.bind_apply_toReal_tsum, ← tsum_mul_right]
+    exact tsum_congr fun a => mul_assoc _ _ _
   have htsum_eq :
       G.expectedPayoff (fun t => μ.bind fun a => K a t) i =
         ∑' a : α, (μ a).toReal * G.expectedPayoff (K a) i := by
@@ -255,8 +247,7 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
             ((G.prior t).toReal * ∑ s : ∀ j, S j, (K a t s).toReal * G.payoff i t s) := by
       rw [← Summable.tsum_finsetSum (fun s _ => hterm_sum t s), ← tsum_mul_left]
       refine tsum_congr fun a => ?_
-      rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun s _ => by ring
+      sum_ring
     simp_rw [hinner]
     have houter_sum (t : ∀ j, T j) :
         Summable fun a : α => (μ a).toReal *
@@ -277,10 +268,7 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
         fun a => ∑ t : ∀ j, T j, ∑ s : ∀ j, S j,
           (G.prior t).toReal * ((μ a).toReal * ((K a t s).toReal * G.payoff i t s)) := by
       funext a
-      rw [expectedPayoff_eq, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun t _ => ?_
-      rw [Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun s _ => by ring
+      sum_ring [expectedPayoff_eq]
     rw [hrewrite]
     exact summable_sum fun t _ => summable_sum fun s _ => (hterm_sum t s).mul_left _
   rw [htsum_eq]
@@ -832,9 +820,7 @@ theorem exists_isBayesianNash [∀ j, Nonempty (S j)] :
       agentGame.expectedCost p ⟨i, ti⟩ =
         -∑ b : S i, (β i ti b).toReal * G.interimPayoff β i ti b := by
     rw [← CostGame.sum_mul_deviationCost_eq_expectedCost agentGame p (hp.1 ⟨i, ti⟩).sum_eq_one]
-    rw [← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [hβ_toReal, ← mul_neg, ← hdev_eq b]
+    sum_ring [hβ_toReal, hdev_eq]
   have hle := hp.2 ⟨i, ti⟩ c
   rw [hexp_eq, hdev_eq c, neg_le_neg_iff] at hle
   exact hle

@@ -14,7 +14,7 @@ public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Logic.Embedding.Basic
-public import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.DeriveFintype
 import Mathlib.Tactic.FinCases
 
 /-!

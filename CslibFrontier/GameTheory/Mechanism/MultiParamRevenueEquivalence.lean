@@ -10,10 +10,10 @@ module
 public import CslibFrontier.GameTheory.Mechanism.Holmstrom
 public import CslibFrontier.GameTheory.Mechanism.Indirect
 public import CslibFrontier.GameTheory.Mechanism.Taxation
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.Topology.Connected.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -662,8 +662,7 @@ theorem publicProjectVCG_sum_payment_le [Fintype ι] [DecidableEq ι] {C : ℝ} 
   rcases Nat.eq_zero_or_pos P.card with h0 | hpos
   · rw [Finset.card_eq_zero.1 h0, Finset.sum_empty]; exact hC
   · have hlin := sum_pivotal_le_linear (C := C) hb P
-    have hcard : (1 : ℝ) ≤ (P.card : ℝ) := by exact_mod_cast hpos
-    nlinarith
+    cast_nlinarith [hpos]
 
 /-- **Strict deficit of public-project VCG revenue** ([Nisan2007], §9.3.5.5, p. 221, sharpened with
 the exact boundary condition): on any nonnegative profile with `0 < C < ∑ i, vᵢ` in which at least
@@ -696,9 +695,8 @@ theorem publicProjectVCG_sum_payment_lt [Fintype ι] [DecidableEq ι] {C : ℝ} 
         have := Finset.add_sum_erase Finset.univ (fun r => b r true) (Finset.mem_univ i₀)
         linarith
       linarith
-    · have hcard2 : (2 : ℝ) ≤ (P.card : ℝ) := by exact_mod_cast (by omega : 2 ≤ P.card)
-      have hlin := sum_pivotal_le_linear (C := C) hb P
-      nlinarith
+    · have hlin := sum_pivotal_le_linear (C := C) hb P
+      cast_nlinarith [show 2 ≤ P.card by omega]
 
 private theorem publicProject_payment_sub_vcg [Fintype ι] [DecidableEq ι] {C : ℝ}
     {M : Mechanism ι Bool}
@@ -760,9 +758,8 @@ theorem not_publicProject_costRecovery_of_isIROn [Fintype ι] [DecidableEq ι]
   have hb : ∀ j, b j ∈ publicProjectDomains ι j := fun _ => ⟨C, hC.le, rfl⟩
   have hb_nonneg : ∀ j, 0 ≤ b j true := fun _ => by simp [b, twoOutcomeVal, hC.le]
   have hsum_gt : C < ∑ i : ι, b i true := by
-    have hcard' : (2 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast hcard
     simp only [b, twoOutcomeVal, ↓reduceIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    nlinarith
+    cast_nlinarith only [hcard, hC]
   have hout : M.outcome b = true := by
     have hopt := hf b hb true
     cases h : M.outcome b with

@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Spli
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -529,9 +530,8 @@ private theorem five_mul_length_le_encList (toks : List FormulaToken) :
   induction toks with
   | nil => simp
   | cons t ts ih =>
-    rw [encList_cons, List.length_append, List.length_cons]
     have := length_frame_encFormulaToken_ge_five t
-    omega
+    enc_len at this ⊢
 
 private theorem formula_tokens_pos {n : ℕ} (F : Formula Boolean.signature n) :
     0 < F.tokens.length := by
@@ -625,9 +625,7 @@ private theorem w_tok_bit_input (x : FormulaValueInstance) {k idx : ℕ}
     (encFormulaValue x)[2 * (tokOff x.formula.tokens k + 1) + 1]? = some false ∧
     (encFormulaValue x)[2 * (tokOff x.formula.tokens k + 3) + 1]? = some true := by
   have hlen : 4 < (delimit (encFormulaToken x.formula.tokens[k])).length := by
-    rw [htk]
-    simp only [encFormulaToken, Function.Embedding.coeFn_mk, length_delimit, List.length_cons]
-    omega
+    enc_len [htk, encFormulaToken, Function.Embedding.coeFn_mk]
   constructor
   · rw [w_tok_bit x hk (by omega), htk]
     simp [encFormulaToken, delimit]

@@ -26,10 +26,12 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.LinearAlgebra.FreeModule.Finite.CardQuotient
 import Mathlib.MeasureTheory.Constructions.Pi
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Finite distributional core of the Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction
@@ -1218,15 +1220,9 @@ theorem idealCombine_matrix_eq_uniform
   have hq : 0 < q := NeZero.pos q
   have hcol : (PMF.uniformOfFintype (SublatticeQuot B S × GridRep B q)).map
       (fun p => (combineColumn B S q p.1 p.2).2) = PMF.uniformOfFintype (Fin n → ZMod q) := by
-    let e := Equiv.ofBijective _ (combineColumn_fst_bijective B S hB hS hSB q hq)
-    rw [show (fun p : SublatticeQuot B S × GridRep B q => (combineColumn B S q p.1 p.2).2) =
-      gridRepToZMod S q ∘ e from funext fun p => combineColumn_snd_eq hS hq p.1 p.2,
-      ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_equiv e,
-      map_gridRepToZMod_uniform S hS]
-  let eVC : (Fin m → GridRep B q) × (Fin m → SublatticeQuot B S) ≃
-      (Fin m → SublatticeQuot B S × GridRep B q) :=
-    ⟨fun p j => (p.2 j, p.1 j), fun f => (fun j => (f j).2, fun j => (f j).1),
-      fun ⟨_, _⟩ => rfl, fun _ => rfl⟩
+    rw [← map_gridRepToZMod_uniform S hS]
+    relabel_uniform (Equiv.ofBijective _ (combineColumn_fst_bijective B S hB hS hSB q hq)) with p
+    exact combineColumn_snd_eq hS hq p.1 p.2
   let eMat : (Fin m → Fin n → ZMod q) ≃ Matrix (Fin n) (Fin m) (ZMod q) :=
     ⟨fun cols i j => cols j i, fun A j i => A i j, fun _ => rfl, fun _ => rfl⟩
   have hlhs : (PMF.uniformOfFintype (Fin m → GridRep B q)).bind
@@ -1234,10 +1230,9 @@ theorem idealCombine_matrix_eq_uniform
         (fun V => combineMatrix B S q V C)) =
       ((PMF.uniformOfFintype (Fin m → SublatticeQuot B S × GridRep B q)).map
         (fun f j => (combineColumn B S q (f j).1 (f j).2).2)).map eMat := by
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv eVC,
-      ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [pmf_norm]
-    rfl
+    relabel_uniform ((Equiv.prodComm _ _).trans
+      (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => SublatticeQuot B S)
+        (fun _ => GridRep B q)).symm)
   rw [hlhs, ← Cslib.Probability.PMF.pi_uniformOfFintype,
     ← Cslib.Probability.PMF.pi_map
       (p := fun _ : Fin m => PMF.uniformOfFintype (SublatticeQuot B S × GridRep B q))
@@ -1411,15 +1406,11 @@ theorem idealIncGDDStep_support_mem_intLattice {n m q : ℕ} [NeZero q]
     {v : EuclideanSpace ℝ (Fin n)}
     (hv : v ∈ (idealIncGDDStep B S hB β r hβ hr t F).support) :
     v ∈ intLattice B := by
-  unfold idealIncGDDStep at hv
-  split_ifs at hv
-  · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-    obtain ⟨_, _, CY, _, V, _, z, _, rfl⟩ := hv
-    exact Submodule.sub_mem _
+  supp_cases hv [idealIncGDDStep] with ⟨_, _, CY, _, V, z, _, rfl⟩ | ⟨_, rfl⟩
+  · exact Submodule.sub_mem _
       (combineOutput_mem_intLattice B S hS hSB q (NeZero.pos q) V (fun i => (CY i).1) z)
       (Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ (z i) (CY i).2.property)
-  · rw [PMF.support_pure, Set.mem_singleton_iff] at hv
-    exact hv ▸ (intLattice B).zero_mem
+  · exact (intLattice B).zero_mem
 
 private theorem eps_le_small {m : ℕ} {ε : ℝ}
     (hε : ε ≤ 1 / (400 * max 1 (Real.sqrt m))) : ε ≤ 1 / 400 :=

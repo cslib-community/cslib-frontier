@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Topology.MetricSpace.ProperSpace.Real
@@ -113,12 +114,9 @@ private theorem reindex_euclideanSpace_inner {α β : Type*} [Fintype α] [Finty
 
 private theorem hermitian_quadForm_eq_ofReal_re {α : Type*} [Fintype α]
     {H : Matrix α α ℂ} (hH : H.IsHermitian) (x : α → ℂ) :
-    star x ⬝ᵥ (H *ᵥ x) = ((star x ⬝ᵥ (H *ᵥ x)).re : ℂ) := by
-  have hself : star (star x ⬝ᵥ (H *ᵥ x)) = star x ⬝ᵥ (H *ᵥ x) := by
-    conv_lhs => rw [star_dotProduct, star_star, star_mulVec, hH.eq, ← dotProduct_mulVec]
-  have him := congrArg Complex.im hself
-  simp only [Complex.star_def, Complex.conj_im] at him
-  exact Complex.ext (Complex.ofReal_re _).symm (by rw [Complex.ofReal_im]; linarith)
+    star x ⬝ᵥ (H *ᵥ x) = ((star x ⬝ᵥ (H *ᵥ x)).re : ℂ) :=
+  Complex.ext (Complex.ofReal_re _).symm <| by
+    rw [Complex.ofReal_im, Matrix.isHermitian_iff_im_dotProduct_mulVec_eq_zero_of_complex.mp hH x]
 
 /-- **Tsirelson's correspondence, `(1) ⇒ (2)`** ([Cirel'son][Cirelson1980];
 [Cleve, Høyer, Toner, Watrous, §5.3, Theorem 4][CleveHoyerTonerWatrous2004]): `±1` observables
@@ -976,11 +974,9 @@ theorem winProb_oddCycleGame {n : ℕ} [NeZero n] (ha hb : ZMod n → Bool) :
   rw [TwoProverGame.winProb, oddCycleGame, xorGame, oddCycleQuestions,
     _root_.PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
   refine Finset.sum_congr rfl fun sb _ => ?_
-  have hmass : ((uniformOfFintype (ZMod n × Bool)) sb).toReal = (2 * (n : ℝ))⁻¹ := by
-    rw [uniformOfFintype_apply, Fintype.card_prod, ZMod.card, Fintype.card_bool,
-      ENNReal.toReal_inv, Nat.cast_mul, Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-      ENNReal.toReal_ofNat, mul_comm]
-  rw [hmass]
+  rw [uniformOfFintype_apply, Fintype.card_prod, ZMod.card, Fintype.card_bool, Nat.cast_mul,
+    Nat.cast_ofNat, mul_comm (n : ENNReal)]
+  ennreal_to_real
   rcases sb with ⟨s, b⟩
   cases b
   · dsimp only [Bool.cond_false]

@@ -13,7 +13,9 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Free-XOR garbling
@@ -682,30 +684,26 @@ run `D` on it. -/
 
 /-- The reduction asks at most one query per slot of the garbled table. -/
 theorem isQueryBounded_reduction :
-    (reduction C I H tw x D).IsQueryBounded (Fintype.card (GarbledSlot C.topology free)) := by
-  simpa only [reduction, Finset.length_toList, Finset.card_univ, Nat.zero_add, Nat.add_zero] using
-    (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query K T => K × Bool)
-      (ProbComp.uniform (Wire n C.size → K × Bool))).bind fun base =>
+    (reduction C I H tw x D).IsQueryBounded (Fintype.card (GarbledSlot C.topology free)) :=
+  ProbOracleComp.isCostBounded_sample_bind fun base => by
+    simpa only [Finset.length_toList, Finset.card_univ] using
       (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool)
         (reductionQuery C I tw x (propagate C.topology free base))
-        (Finset.univ : Finset (GarbledSlot C.topology free)).toList).bind fun O =>
-      ProbOracleComp.IsQueryBounded.sample (D (reductionView C.topology H tw (C.eval I x)
-        (propagate C.topology free base) O))
+        (Finset.univ : Finset (GarbledSlot C.topology free)).toList).bind_zero_right fun O =>
+        ProbOracleComp.IsQueryBounded.sample (D (reductionView C.topology H tw (C.eval I x)
+          (propagate C.topology free base) O))
 
 /-- When distinct slots have distinct tweaks, the reduction makes at most one query with each
 tweak. -/
 theorem isTweakUnique_reduction [DecidableEq T] (htw : Function.Injective tw) :
-    CCR.IsTweakUnique (reduction C I H tw x D) := fun t => by
-  have h := (ProbOracleComp.isCostBounded_sample _
-    (ProbComp.uniform (Wire n C.size → K × Bool))).bind fun base =>
+    CCR.IsTweakUnique (reduction C I H tw x D) := fun t =>
+  ProbOracleComp.isCostBounded_sample_bind fun base =>
     (ProbOracleComp.isCostBounded_tabulate_le_one (R := K × Bool) CCR.Query.tweak
       (reductionQuery C I tw x (propagate C.topology free base))
       (Finset.univ : Finset (GarbledSlot C.topology free)).nodup_toList
-      (by simpa [Function.comp_def, reductionQuery_tweak] using htw) t).bind fun O =>
-    ProbOracleComp.isCostBounded_sample _
-      (D (reductionView C.topology H tw (C.eval I x)
-        (propagate C.topology free base) O))
-  simpa only [reduction, Nat.zero_add, Nat.add_zero] using h
+      (by simpa [Function.comp_def, reductionQuery_tweak] using htw) t).bind_zero_right fun O =>
+      ProbOracleComp.isCostBounded_sample _
+        (D (reductionView C.topology H tw (C.eval I x) (propagate C.topology free base) O))
 
 /-- Library infrastructure (no cited result): evaluation of `reduction` against a fixed oracle
 `f` samples uniform base labels and applies `D` to `reductionView` on the resulting answers. -/
@@ -738,11 +736,9 @@ the simulated experiment, when distinct slots have distinct tweaks. -/
 theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
     (htw : Function.Injective tw) :
     ProbComp.eval (PRF.idealExperiment (reduction C I H tw x D)) = simGame C I H tw x D := by
-  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, bind_assoc, pure_bind,
-    PMF.bind_comm (PMF.uniformOfFintype (CCR.Query K T → K × Bool))
-      (PMF.uniformOfFintype (Wire n C.size → K × Bool))]
-  congr 1 with base : 1
+  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_uniform,
+    eval_run_reduction, bind_assoc, pure_bind, pmf_norm]
+  pmf_swap with base
   let A := propagate C.topology free base
   let Ω := (CCR.Query K T → K × Bool) × (GarbledRow C.topology free → K × Bool)
   let G (R : GarbledRow C.topology free → K × Bool) :=
@@ -752,8 +748,7 @@ theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
         fun p => f (reductionQuery C I tw x A p)))) =
       ((PMF.uniformOfFintype Ω).map (mixTable C I H tw x A)).bind G := by
     rw [PMF.bind_map, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, G, simulateWith_mixTable,
-      PMF.bind_const]
+    simp only [pmf_norm, G, simulateWith_mixTable, PMF.bind_const]
   rw [hL, Cslib.Probability.PMF.uniformOfFintype_map_of_shift fun c =>
     ⟨Equiv.addRight (shiftOracle C I tw x A c, c), fun ω => funext fun r => ?_⟩]
   by_cases h : r.2 = fun k => (A (C.topology.wires r.gate k)).2

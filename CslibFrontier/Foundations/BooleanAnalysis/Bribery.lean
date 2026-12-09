@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Bribing monotone elections
@@ -181,12 +181,11 @@ theorem exists_card_le_and_le_expect_signVal_piecewise_false {f : (ι → Bool) 
       replace haJ := not_le.1 haJ
       obtain ⟨i, hi⟩ := exists_add_le_expect_signVal_piecewise_insert hf J
       have hci : c ≤ (1 - m J ^ 2) * log n / (4 * n) := by
-        have hmsq : m J ^ 2 ≤ a ^ 2 := by nlinarith [mul_nonneg (k.cast_nonneg (α := ℝ)) hc.le]
+        have hmsq : m J ^ 2 ≤ a ^ 2 := by nlinarith [show (0 : ℝ) ≤ k * c by positivity]
         simp only [c]
         gcongr
       refine ⟨insert i J, (card_insert_le i J).trans (by omega), Or.inr ?_⟩
-      push_cast
-      linarith
+      cast_linarith
   obtain ⟨J, hJ, hJm⟩ := hstep ⌈2 * a / c⌉₊
   have hk : 2 * a ≤ ⌈2 * a / c⌉₊ * c := by
     rw [← div_le_iff₀ hc]
@@ -402,8 +401,7 @@ theorem exists_card_le_and_one_sub_le_coalitionInfluence {f : (ι → Bool) → 
   refine ⟨J₁ ∪ J₂, ?_, ?_⟩
   · have h2 : 16 * (Fintype.card ι : ℝ) * log (2 / (ε * δ)) / log (Fintype.card ι) =
         2 * (8 * Fintype.card ι * log (2 / (ε * δ)) / log (Fintype.card ι)) := by ring
-    calc (#(J₁ ∪ J₂) : ℝ) ≤ #J₁ + #J₂ := by exact_mod_cast card_union_le J₁ J₂
-      _ ≤ _ := by linarith
+    cast_linarith [card_union_le J₁ J₂]
   have hfalse (b : Bool) : (if b = false then (1 : ℝ) else 0) = (1 + signVal b) / 2 := by
     cases b <;> norm_num
   have htrue (b : Bool) : (if b = true then (1 : ℝ) else 0) = (1 - signVal b) / 2 := by

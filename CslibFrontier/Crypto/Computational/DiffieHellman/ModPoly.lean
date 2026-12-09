@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Modulo-`q` Linear-Factor Polynomials and Group-Exponent Evaluation
@@ -142,26 +142,7 @@ theorem computableInPolyTime_polyMulLinear {γ : Type} {encIn : γ ↪ List Bool
     (hc : ComputableInPolyTime c encIn encNat)
     (hp : ComputableInPolyTime p encIn (encList encNat)) :
     ComputableInPolyTime (fun a => polyMulLinear (q a) (c a) (p a)) encIn (encList encNat) := by
-  have hzero : ComputableInPolyTime (fun a => decide (q a = 0)) encIn encBool := by fun_prop
-  have hmul : ComputableInPolyTime (fun a => (p a).map fun x => c a * x % q a)
-      encIn (encList encNat) :=
-    ComputableInPolyTime.mapWith
-      (f := fun z : (ℕ × ℕ) × ℕ => z.1.1 * z.2 % z.1.2)
-      (.binary_mod' (by polytime) (by polytime)) (hc.prod hq) hp
-  have hleft : ComputableInPolyTime (fun a => (0 :: p a : List ℕ)) encIn (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp ((ComputableInPolyTime.const 0).prod hp)
-  have hright : ComputableInPolyTime (fun a => ((p a).map fun x => c a * x % q a) ++ [0])
-      encIn (encList encNat) :=
-    (ComputableInPolyTime.listAppend encNat).comp (hmul.prod (ComputableInPolyTime.const [0]))
-  have hzip := (ComputableInPolyTime.zip encNat encNat).comp (hleft.prod hright)
-  have hmap : ComputableInPolyTime
-      (fun a => (((0 :: p a).zip (((p a).map fun x => c a * x % q a) ++ [0])).map
-        fun ab => (ab.1 + ab.2) % q a))
-      encIn (encList encNat) :=
-    ComputableInPolyTime.mapWith
-      (f := fun z : ℕ × (ℕ × ℕ) => (z.2.1 + z.2.2) % z.1)
-      (.binary_mod' (by polytime) (by polytime)) hq hzip
-  simpa only [polyMulLinear] using hzero.ite_decide (ComputableInPolyTime.const []) hmap
+  realize_ppt [polyMulLinear]
 
 /-- Iterated `polyMulLinear` over a computed list `cs` starting from `init` is computable in
 polynomial time. -/
@@ -176,18 +157,7 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
   have hstep : ComputableInPolyTime
       (fun z : (ℕ × List ℕ) × ℕ => polyMulLinear z.1.1 z.2 z.1.2)
       (encProd (encProd encNat (encList encNat)) encNat) (encList encNat) := by
-    fun_prop
-  have hqPoly : PolyBounded (fun a => (encIn a).length) fun a => (encNat (q a)).length :=
-    hq.polyBounded_length
-  have hcsPoly : PolyBounded (fun a => (encIn a).length) fun a => (cs a).length :=
-    hcs.polyBounded_length.mono fun a => length_le_length_encList encNat (cs a)
-  have hinitPoly : PolyBounded (fun a => (encIn a).length) fun a => (init a).length :=
-    hinit.polyBounded_length.mono fun a => length_le_length_encList encNat (init a)
-  have hSize : PolyBounded (fun a => (encIn a).length)
-      fun a => (encList encNat (init a)).length +
-        ((init a).length + (cs a).length) * (2 * (encNat (q a)).length + 1) :=
-    hinit.polyBounded_length.add ((hinitPoly.add hcsPoly).mul
-      (((PolyBounded.const 2).mul hqPoly).add (.const 1)))
+    realize_ppt
   exact (ComputableInPolyTime.foldlWith_spec
     (step := fun q acc c => polyMulLinear q c acc) hq hcs hinit hstep
     (fun a pre acc =>
@@ -202,7 +172,9 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
       have hlen' := length_polyMulLinear_le (q a) c acc
       simp only [List.length_append, List.length_singleton]
       exact Or.inr ⟨by omega, fun x hx => mem_polyMulLinear_lt hx⟩)
-    hSize
+    (size := fun a => (encList encNat (init a)).length +
+      ((init a).length + (cs a).length) * (2 * (encNat (q a)).length + 1))
+    (by growth_poly)
     fun a pre acc hpre hinv => by
       rcases hinv with ⟨_, rfl⟩ | ⟨hlen, hlt⟩
       · exact Nat.le_add_right _ _
@@ -286,38 +258,26 @@ theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
     ComputableInPolyTime
       (fun a => F.evalPowers (cap a) (d a) (coeffs a) (powersWords a))
       encIn encBits := by
-  let step : (F.Desc × ℕ) → List Bool → ℕ × List Bool → List Bool :=
-    fun par acc cw =>
-      let next := F.add (par.1, acc, F.smul (par.1, cw.1, cw.2))
-      if next.length ≤ par.2 then next else []
-  have hstep : ComputableInPolyTime
-      (fun z : ((F.Desc × ℕ) × List Bool) × (ℕ × List Bool) => step z.1.1 z.1.2 z.2)
-      (encProd (encProd (encProd F.encDesc encUnary) encBits) (encProd encNat encBits))
-      encBits := by
-    dsimp [step]
-    polytime
   have hzero : ComputableInPolyTime (fun a => F.encode (d a) 0) encIn encBits :=
     (F.computableInPolyTime_smul_comp hd (.const 0)
       (F.computableInPolyTime_encode_generator hd)).of_enc_eq fun _ => by
         rw [F.smul_encode, Nat.cast_zero, zero_smul]
-  have hzip : ComputableInPolyTime (fun a => (coeffs a).zip (powersWords a))
-      encIn (encList (encProd encNat encBits)) := by
-    fun_prop
-  have hSize : PolyBounded (fun a => (encIn a).length)
-      fun a => max (F.encode (d a) 0).length (cap a) := by
-    have h0 := hzero.polyBounded_length
-    have hc : PolyBounded (fun a => (encIn a).length) cap := by
-      simpa only [encUnary_apply, List.length_replicate] using hcap.polyBounded_length
-    exact (h0.add hc).mono fun a => Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_add_left _ _⟩
-  exact ComputableInPolyTime.foldlWith_inv (step := step) (hd.prod hcap) hzip hzero hstep
+  exact ComputableInPolyTime.foldlWith_inv
+    (encA := encProd encNat encBits) (encL := encList (encProd encNat encBits))
+    (encP := encProd F.encDesc encUnary) (encB := encBits)
+    (par := fun a => (d a, cap a)) (list := fun a => (coeffs a).zip (powersWords a))
+    (step := fun (par : F.Desc × ℕ) acc (cw : ℕ × List Bool) =>
+      let next := F.add (par.1, acc, F.smul (par.1, cw.1, cw.2))
+      if next.length ≤ par.2 then next else [])
+    (by realize_ppt) (by realize_ppt) hzero (by realize_ppt)
     (fun a acc => acc.length ≤ max (F.encode (d a) 0).length (cap a))
     (fun _ => le_max_left _ _)
     (fun _ _ _ _ _ => by
-      dsimp [step]
+      dsimp only
       split_ifs with h
       · exact h.trans (le_max_right _ _)
       · simp)
-    hSize
+    (size := fun a => max (F.encode (d a) 0).length (cap a)) (by growth_poly)
     (fun _ acc h => h)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 
@@ -95,20 +95,19 @@ private def loaded (x : Data 21) (q n : ℕ) : Data 21 :=
 
 private theorem loaded_regs (x : Data 21) (q n : ℕ) (j : Fin 21) (hj : j.val < 9) :
     (loaded x q n).regs j = x.regs j := by
-  have unchanged (i : Fin 21) (hi : 9 ≤ i.val) : j ≠ i :=
-    fun h => (Nat.not_le_of_lt hj) (h.symm ▸ hi)
-  simp only [loaded, Data.set, Function.update_of_ne (unchanged selected (by decide)),
-    Function.update_of_ne (unchanged address (by decide)),
-    Function.update_of_ne (unchanged lengthReg (by decide))]
+  have hne (i : Fin 21) (hi : 9 ≤ i.val) : j ≠ i :=
+    Fin.ne_of_val_ne (Nat.ne_of_lt (hj.trans_le hi))
+  rw [loaded, Data.set_regs_of_ne (hne lengthReg (by decide)),
+    Data.set_regs_of_ne (hne address (by decide)),
+    Data.set_regs_of_ne (hne selected (by decide))]
 
 private theorem metadata_exec {w q n : ℕ} (x : Data 21)
     (hSel : x.mem (x.regs selectPtr) = q)
     (hTable : x.mem (x.regs tableReg + q * x.regs stride) = n)
     (hAddr : Fits w (x.regs tableReg + q * x.regs stride)) :
     ExecWithin w metadata x (loaded x q n) 4 := by
-  have hMul := hAddr.of_le (Nat.le_add_left ..)
   refine WP.execWithin ?_
-  wram_exec [metadata, loaded, hSel, hTable, hAddr, hMul]
+  wram_exec * [metadata, loaded, hSel, hTable]
   apply Data.ext
   · funext j
     fin_cases j <;> wram_simp [loaded]
@@ -119,11 +118,9 @@ private theorem prepare_exec {w : ℕ} (x : Data 21) (hTwo : Fits w 2)
     ExecWithin w prepare x
       ((PackedFieldScan.writeInitial (x.regs bitPtr) (x.regs lengthReg) (x.regs outPtr)
         x.mem).extend reader x) 9 := by
-  have hOne := hTwo.of_le (by decide : 1 ≤ 2)
-  have hZero := fits_zero w
   have hinj := Fin.natAdd_injective 9 12
   refine WP.execWithin ?_
-  wram_exec [prepare, hTwo, hEnd, hOne, hZero]
+  wram_exec * [prepare]
   apply Data.ext
   · funext i
     refine Fin.addCases (m := 12) (n := 9) (motive := fun _ => _ = _) ?_ ?_ i
@@ -144,7 +141,7 @@ private theorem advance_exec {w : ℕ} (x : Data 21) (hOne : x.regs one = 1)
     (ho : Fits w (x.regs outPtr + x.regs pitchReg)) (hPos : 0 < x.regs remaining)
     (hn : Fits w (x.regs remaining - 1)) : ExecWithin w advance x (advanced x) 4 := by
   refine WP.execWithin ?_
-  wram_exec [advance, advanced, hOne, hs, hb, ho, hPos, hn]
+  wram_exec * [advance, advanced, hOne]
   rfl
 
 private theorem step_exec {w q n : ℕ} (x : Data 21) (field : BitString n)
@@ -162,7 +159,8 @@ private theorem step_exec {w q n : ℕ} (x : Data 21) (field : BitString n)
       y.regs remaining = x.regs remaining - 1 ∧ y.regs tableReg = x.regs tableReg ∧
       y.regs stride = x.regs stride ∧ y.regs pitchReg = x.regs pitchReg ∧
       y.regs zero = x.regs zero ∧ y.regs one = 1 ∧
-      y.mem = Function.update x.mem (x.regs outPtr) (BitString.equivFin n field).val := by
+      y.mem (x.regs outPtr) = (BitString.equivFin n field).val ∧
+      ∀ a, a ≠ x.regs outPtr → y.mem a = x.mem a := by
   let z := loaded x q n
   have hMeta : ExecWithin w metadata x z 4 := metadata_exec x hSel hTable hAddr
   have zLen : z.regs lengthReg = n := by wram_simp [z, loaded]
@@ -203,6 +201,7 @@ private theorem step_exec {w q n : ℕ} (x : Data 21) (field : BitString n)
   have htMem : t.mem = _ := hMem
   refine ⟨advanced t, ((hMeta.seq hPrep).seq (hPack.seq hAdv)).mono (by omega), ?_⟩
   wram_simp [advanced, hs', hb', ho', hLen, hRem, hPitch, hTable', hStride, hZero, hOne', htMem]
+  exact ⟨Function.update_self .., fun a ha => by rw [Function.update_apply, ite_eq_right ha]⟩
 
 /-- Raw fields, with their actual variable lengths, concatenated in selector order. -/
 def bitOffset {count : ℕ} (sizes : Fin count → ℕ) (i : ℕ) : ℕ :=
@@ -276,9 +275,11 @@ theorem exec {w N count cap : ℕ} (L : Layout) (widths : Fin N → ℕ)
     ⟨0, Nat.zero_le _, by simp [initial], by simp [initial, bitOffset],
       by simp [initial, outputAt, outPtr],
       by simp [initial, remaining], rfl, rfl, rfl, rfl, rfl, by simp, fun _ _ => rfl⟩
-  have hStep (x : Data 21) (hx : I x) (hgo : (Cond.lt zero remaining).Holds x) :
-      ∃ y, ExecWithin w body x y (11 * cap + 20) ∧ I y ∧
-        y.regs remaining < x.regs remaining := by
+  refine WP.exists_execWithin ?_
+  unfold code
+  refine WP.loop_invariant (T := 11 * cap + 20) I (fun x => x.regs remaining) xStart
+    (fun v m hx hgo => ?_) fun v m hyInv hStop => ?_
+  · set x := Data.havoc body (initial L count mem) v m
     obtain ⟨k, hk, hsel, hp, ho, hn, ht, hs, hPitch', h0, h1, written, frame⟩ := hx
     have hklt : k < count := by
       change x.regs zero < x.regs remaining at hgo
@@ -288,51 +289,42 @@ theorem exec {w N count cap : ℕ} (L : Layout) (widths : Fin N → ℕ)
       bitOffset_next size i
     have hEndBit : L.payload + bitOffset size k + size i ≤ L.output := by
       rw [Nat.add_assoc, ← offsetNext]
-      have hPrefix := bitOffset_mono size (show k + 1 ≤ count by omega)
-      exact (Nat.add_le_add_left hPrefix _).trans hPayload
+      exact (Nat.add_le_add_left (bitOffset_mono size (show k + 1 ≤ count by omega)) _).trans
+        hPayload
     have tableAddr := hTable (selector i)
-    have readSel : x.mem (x.regs selectPtr) = (selector i).val := by
-      rw [hsel, frame _ (fun j _ => before _ (by omega) j)]
-      exact hNumberRead i
-    have readTable : x.mem (x.regs tableReg + (selector i).val * x.regs stride) = size i := by
-      rw [ht, hs, frame _ (fun j _ => before _ tableAddr j)]
-      exact hTableRead (selector i)
-    have hLit : ∀ j : Fin (size i), x.mem (x.regs bitPtr + j.val) = (fields i j).toNat := by
-      intro j
-      rw [hp, frame _ (fun q _ => before _ (by have := j.isLt; omega) q)]
-      exact hRead i j
+    have readSel : x.mem (x.regs selectPtr) = (selector i).val :=
+      hsel.symm ▸ (frame _ (fun j _ => before _ (by omega) j)).trans (hNumberRead i)
+    have readTable : x.mem (x.regs tableReg + (selector i).val * x.regs stride) = size i :=
+      ht.symm ▸ hs.symm ▸ (frame _ (fun j _ => before _ tableAddr j)).trans
+        (hTableRead (selector i))
+    have hLit : ∀ j : Fin (size i), x.mem (x.regs bitPtr + j.val) = (fields i j).toNat := fun j =>
+      hp.symm ▸ (frame _ (fun q _ => before _ (by have := j.isLt; omega) q)).trans (hRead i j)
     have plusOut : outputAt k + L.pitch = outputAt (k + 1) := by
       simp only [outputAt, Nat.succ_mul, Nat.add_assoc]
     have outputFit : Fits w (x.regs outPtr + x.regs pitchReg) := by
+      have hmul := Nat.mul_le_mul_right L.pitch (show k + 1 ≤ count by omega)
       rw [ho, hPitch', plusOut]
-      exact hEnd.of_le (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _)
+      dsimp only [outputAt]
+      fits [hmul]
     obtain ⟨y, hy, hNewSel, hNewBit, hNewOut, hNewRem, hNewTab, hNewStride, hNewPitch, hNewZero,
-      hNewOne, hm⟩ := step_exec x (fields i) hTwo ((hSizes i).trans hCap) h1 readSel readTable
-      (hEnd.of_le (by rw [ht, hs]; omega)) (hEnd.of_le (by omega))
-      (hEnd.of_le (by rw [hp]; exact hEndBit.trans (Nat.le_add_right ..))) outputFit
-      (by omega) (hEnd.of_le (by omega)) hLit
-    refine ⟨y, hy.mono (by have := hSizes i; dsimp [size] at *; omega), ?_, by omega⟩
-    refine ⟨k + 1, by omega, by omega, by rw [hNewBit, hp, offsetNext, Nat.add_assoc]; rfl,
-      by rw [hNewOut, ho, hPitch', plusOut], by omega, hNewTab.trans ht, hNewStride.trans hs,
-      hNewPitch.trans hPitch', hNewZero.trans h0, hNewOne, ?_, ?_⟩
-    · intro j hj
-      by_cases he : j.val = k
-      · have e : j = i := Fin.ext he
-        subst j
-        rw [hm, ho, Function.update_self]
-      · rw [hm, ho, Function.update_of_ne (ne_of_lt (inc _ _ (by omega)))]
-        exact written j (by omega)
-    · intro a ha
-      rw [hm, ho, Function.update_of_ne (ha k (by omega))]
-      exact frame a (fun j hj => ha j (by omega))
-  obtain ⟨y, hy, hyInv, hStop⟩ := ExecWithin.loop_invariant I (fun x => x.regs remaining)
-    hStep xStart
-  obtain ⟨k, hk, _, _, _, hlen, _, _, _, hzero, _, hWritten, frame⟩ := hyInv
-  change ¬y.regs zero < y.regs remaining at hStop
-  have he : k = count := by omega
-  subst k
-  refine ⟨y, hy, fun i => hWritten i i.isLt, fun a ha => frame _ ?_⟩
-  exact fun j hj => ha ⟨j, hj⟩
+      hNewOne, hmSelf, hmNe⟩ := step_exec x (fields i) hTwo ((hSizes i).trans hCap) h1 readSel
+      readTable (by rw [ht, hs]; fits) (by fits) (by rw [hp]; fits [hEndBit]) outputFit
+      (by omega) (by fits) hLit
+    refine WP.of_execWithin (hy.mono (by have := hSizes i; dsimp [size] at *; omega))
+      ⟨le_rfl, ⟨k + 1, by omega, by omega, by rw [hNewBit, hp, offsetNext, Nat.add_assoc]; rfl,
+        by rw [hNewOut, ho, hPitch', plusOut], by omega, hNewTab.trans ht, hNewStride.trans hs,
+        hNewPitch.trans hPitch', hNewZero.trans h0, hNewOne, fun j hj => ?_, fun a ha => ?_⟩,
+        by omega⟩
+    · by_cases he : j.val = k
+      · obtain rfl : j = i := Fin.ext he
+        exact ho ▸ hmSelf
+      · exact (hmNe _ (ho ▸ ne_of_lt (inc _ _ (by omega)))).trans (written j (by omega))
+    · exact (hmNe a (ho ▸ ha k (by omega))).trans (frame a fun j hj => ha j (by omega))
+  · obtain ⟨k, hk, _, _, _, hlen, _, _, _, hzero, _, hWritten, frame⟩ := hyInv
+    change ¬(Data.havoc body (initial L count mem) v m).regs zero <
+      (Data.havoc body (initial L count mem) v m).regs remaining at hStop
+    obtain rfl : k = count := by omega
+    exact ⟨le_rfl, fun i => hWritten i i.isLt, fun a ha => frame _ fun j hj => ha ⟨j, hj⟩⟩
 
 end Cslib.WordRAM.SelectedFieldScatter
 

@@ -11,12 +11,11 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -250,8 +249,7 @@ theorem uniform_discrepancy_le_half {H : ι → α → Bool}
               ((Fintype.card ι : ℝ) * ∑ i : ι, (∑ a ∈ S, BitString.signVal (H i a)) ^ 2) := hdiv
         _ = (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a ∈ S, BitString.signVal (H i a)) ^ 2 := by
             field_simp [hcard_pos.ne']
-    have h4r : (4 : ℝ) ≤ (S.card : ℝ) := by exact_mod_cast h4
-    have hsq_le : (S.card : ℝ) ≤ ((S.card : ℝ) / 2) ^ 2 := by nlinarith
+    have hsq_le : (S.card : ℝ) ≤ ((S.card : ℝ) / 2) ^ 2 := by cast_nlinarith only [h4]
     have hnn : 0 ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, BitString.signVal (H i a)| := by
       positivity
     nlinarith

@@ -17,8 +17,8 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fin.Rev
 import Mathlib.Data.Fin.Tuple.Sort
@@ -299,7 +299,7 @@ private theorem pairwise_partition_pivot {α : Type} (oracle : {ι : Type} → L
   have hhi_rel : ∀ y ∈ shi, r xs[idx] y := fun y hy => by
     have hy' := List.mem_filter.mp (hhi_perm.subset hy)
     have hnot : ¬ r y xs[idx] :=
-      of_decide_eq_false (by rw [← horacle y xs[idx]]; simpa using hy'.2)
+      of_decide_eq_false (horacle y xs[idx] ▸ by simpa using hy'.2)
     exact (Std.Total.total (r := r) y xs[idx]).resolve_left hnot
   rw [List.pairwise_append]
   refine ⟨hlo_pw, List.pairwise_cons.mpr ⟨hhi_rel, hhi_pw⟩, fun x hx y hy => ?_⟩
@@ -565,14 +565,10 @@ private theorem mem_queriedPairs_quickSortByPriority_mem {α : Type} (prio : α 
     simp only [List.mem_append, List.mem_map, Prod.mk.injEq] at hab
     rcases hab with (⟨y, hy, rfl, rfl⟩ | hlo) | hhi
     · exact ⟨hrest_sub.subset hy, List.getElem_mem idx.isLt, fun h => hp_not_rest (h ▸ hy)⟩
-    · obtain ⟨ha, hb, hne'⟩ :=
-        ih _ (length_filter_eraseIdx_lt (fun y => oracle (.le y p)) idx)
-          (hrest_nd.filter _) a b hlo
+    · obtain ⟨ha, hb, hne'⟩ := ih _ (length_filter_eraseIdx_lt _ idx) (hrest_nd.filter _) a b hlo
       exact ⟨hrest_sub.subset (List.mem_filter.mp ha).1,
         hrest_sub.subset (List.mem_filter.mp hb).1, hne'⟩
-    · obtain ⟨ha, hb, hne'⟩ :=
-        ih _ (length_filter_eraseIdx_lt (fun y => !oracle (.le y p)) idx)
-          (hrest_nd.filter _) a b hhi
+    · obtain ⟨ha, hb, hne'⟩ := ih _ (length_filter_eraseIdx_lt _ idx) (hrest_nd.filter _) a b hhi
       exact ⟨hrest_sub.subset (List.mem_filter.mp ha).1,
         hrest_sub.subset (List.mem_filter.mp hb).1, hne'⟩
 
@@ -597,71 +593,55 @@ private theorem nodup_unordered_queriedPairs_quickSortByPriority {n : ℕ}
     set rest := (x :: tl).eraseIdx idx
     set lo := rest.filter (fun y => LEQuery.keyOracle id (.le y p))
     set hi := rest.filter (fun y => !LEQuery.keyOracle id (.le y p))
-    have hrest_sub : rest.Sublist (x :: tl) := List.eraseIdx_sublist _ _
-    have hrest_nd : rest.Nodup := hrest_sub.nodup hnd
+    have hrest_nd : rest.Nodup := (List.eraseIdx_sublist _ _).nodup hnd
     have hp_not_rest : p ∉ rest := not_mem_eraseIdx_of_nodup hnd idx
-    have hlo_lt_p : ∀ y ∈ lo, y < p := by
-      intro y hy
-      have ⟨hy_rest, hle⟩ := List.mem_filter.mp hy
-      have hle' : y ≤ p := of_decide_eq_true (by simpa [LEQuery.keyOracle] using hle)
-      exact lt_of_le_of_ne hle' fun h => hp_not_rest (h ▸ hy_rest)
-    have hhi_gt_p : ∀ y ∈ hi, p < y := by
-      intro y hy
-      have ⟨_, hnot⟩ := List.mem_filter.mp hy
-      have hnot' : ¬ y ≤ p := of_decide_eq_false (by simpa [LEQuery.keyOracle] using hnot)
-      exact lt_of_not_ge hnot'
-    have hnd_lo := ih _ (length_filter_eraseIdx_lt
-      (fun y => LEQuery.keyOracle id (.le y p)) idx) (hrest_nd.filter _)
-    have hnd_hi := ih _ (length_filter_eraseIdx_lt
-      (fun y => !LEQuery.keyOracle id (.le y p)) idx) (hrest_nd.filter _)
+    have hlo_lt_p : ∀ y ∈ lo, y < p := fun y hy =>
+      lt_of_le_of_ne
+        (of_decide_eq_true (by simpa [LEQuery.keyOracle] using (List.mem_filter.mp hy).2))
+        fun h => hp_not_rest (h ▸ (List.mem_filter.mp hy).1)
+    have hhi_gt_p : ∀ y ∈ hi, p < y := fun y hy =>
+      lt_of_not_ge
+        (of_decide_eq_false (by simpa [LEQuery.keyOracle] using (List.mem_filter.mp hy).2))
+    have hlo_max : ∀ q ∈ (LEQuery.queriedPairs (LEQuery.keyOracle id)
+        (quickSortByPriority (fun y => (π y).val) lo)).map fun q => (min q.1 q.2, max q.1 q.2),
+        q.2 < p := by
+      intro q hq
+      obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.mp hq
+      obtain ⟨ha, hb, _⟩ :=
+        mem_queriedPairs_quickSortByPriority_mem _ _ lo (hrest_nd.filter _) a b hab
+      exact max_lt (hlo_lt_p a ha) (hlo_lt_p b hb)
+    have hhi_min : ∀ q ∈ (LEQuery.queriedPairs (LEQuery.keyOracle id)
+        (quickSortByPriority (fun y => (π y).val) hi)).map fun q => (min q.1 q.2, max q.1 q.2),
+        p < q.1 := by
+      intro q hq
+      obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.mp hq
+      obtain ⟨ha, hb, _⟩ :=
+        mem_queriedPairs_quickSortByPriority_mem _ _ hi (hrest_nd.filter _) a b hab
+      exact lt_min (hhi_gt_p a ha) (hhi_gt_p b hb)
     have hnd_root : ((rest.map fun y => (y, p)).map
         fun q => (min q.1 q.2, max q.1 q.2)).Nodup := by
       rw [List.map_map]
-      refine hrest_nd.map_on fun y₁ hy₁ y₂ hy₂ h => ?_
+      refine hrest_nd.map_on fun y₁ _ y₂ _ h => ?_
       simp only [Function.comp_apply, Prod.mk.injEq] at h
-      have hne₁ : y₁ ≠ p := fun heq => hp_not_rest (heq ▸ hy₁)
-      have hne₂ : y₂ ≠ p := fun heq => hp_not_rest (heq ▸ hy₂)
-      rcases lt_or_gt_of_ne hne₁ with h₁ | h₁ <;> rcases lt_or_gt_of_ne hne₂ with h₂ | h₂
-      · rw [min_eq_left h₁.le, min_eq_left h₂.le] at h; exact h.1
-      · rw [max_eq_right h₁.le, min_eq_right h₂.le, max_eq_left h₂.le] at h
-        exact absurd (h.2 ▸ h₂) (lt_irrefl p)
-      · rw [min_eq_right h₁.le, max_eq_left h₁.le, max_eq_right h₂.le] at h
-        exact absurd (h.2.symm ▸ h₁) (lt_irrefl p)
-      · rw [max_eq_left h₁.le, max_eq_left h₂.le] at h; exact h.2
+      have h1 := congrArg Fin.val h.1
+      have h2 := congrArg Fin.val h.2
+      simp only [Fin.val_min, Fin.val_max] at h1 h2
+      exact Fin.ext (by omega)
     simp only [List.map_append]
     rw [List.nodup_append, List.nodup_append]
-    refine ⟨⟨hnd_root, hnd_lo, ?_⟩, hnd_hi, ?_⟩
-    · intro q hq₁ r hr₂ hqr
-      subst hqr
-      obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.mp hr₂
-      obtain ⟨⟨c, d⟩, hcd, heq⟩ := List.mem_map.mp hq₁
-      obtain ⟨y, _, hcd_eq⟩ := List.mem_map.mp hcd
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hcd_eq
-      obtain ⟨ha, hb, _⟩ :=
-        mem_queriedPairs_quickSortByPriority_mem _ _ lo (hrest_nd.filter _) a b hab
-      have hmax : max a b < p := max_lt (hlo_lt_p a ha) (hlo_lt_p b hb)
-      have hle_max : p ≤ max y p := le_max_right y p
-      have hmax_eq : max y p = max a b := congrArg Prod.snd heq
-      exact absurd (hmax_eq ▸ hle_max) (not_le_of_gt hmax)
-    · intro q hq₁ r hr₂ hqr
-      subst hqr
-      obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.mp hr₂
-      obtain ⟨ha, hb, _⟩ :=
-        mem_queriedPairs_quickSortByPriority_mem _ _ hi (hrest_nd.filter _) a b hab
-      have hmin : p < min a b := lt_min (hhi_gt_p a ha) (hhi_gt_p b hb)
-      rcases List.mem_append.mp hq₁ with hroot | hlo
-      · obtain ⟨⟨c, d⟩, hcd, heq⟩ := List.mem_map.mp hroot
-        obtain ⟨y, _, hcd_eq⟩ := List.mem_map.mp hcd
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hcd_eq
-        have hle_min : min y p ≤ p := min_le_right y p
-        have hmin_eq : min y p = min a b := congrArg Prod.fst heq
-        exact absurd (hmin_eq ▸ hle_min) (not_le_of_gt hmin)
-      · obtain ⟨⟨c, d⟩, hcd, heq⟩ := List.mem_map.mp hlo
-        obtain ⟨hc, _, _⟩ :=
-          mem_queriedPairs_quickSortByPriority_mem _ _ lo (hrest_nd.filter _) c d hcd
-        have hlt_min : min c d < p := (min_le_left c d).trans_lt (hlo_lt_p c hc)
-        have hmin_eq : min c d = min a b := congrArg Prod.fst heq
-        exact absurd (hmin_eq ▸ hlt_min) (not_lt_of_ge hmin.le)
+    refine ⟨⟨hnd_root, ih _ (length_filter_eraseIdx_lt _ idx) (hrest_nd.filter _),
+      fun q hq _ hr hqr => ?_⟩, ih _ (length_filter_eraseIdx_lt _ idx) (hrest_nd.filter _),
+      fun q hq _ hr hqr => ?_⟩
+    · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hq
+      obtain ⟨y, _, rfl⟩ := List.mem_map.mp hw
+      exact not_le_of_gt (hlo_max _ (hqr ▸ hr)) (le_max_right y p)
+    · have hlt := hhi_min _ (hqr ▸ hr)
+      rcases List.mem_append.mp hq with hroot | hlo
+      · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hroot
+        obtain ⟨y, _, rfl⟩ := List.mem_map.mp hw
+        exact not_le_of_gt hlt (min_le_right y p)
+      · obtain ⟨⟨a, b⟩, _, rfl⟩ := List.mem_map.mp hlo
+        exact not_lt_of_ge hlt.le (min_le_max.trans_lt (hlo_max _ hlo))
 
 private theorem mem_queriedPairs_quickSortByPriority_nodup_iff {n : ℕ}
     (π : Equiv.Perm (Fin n)) :
@@ -687,131 +667,90 @@ private theorem mem_queriedPairs_quickSortByPriority_nodup_iff {n : ℕ}
     set lo := rest.filter (fun y => LEQuery.keyOracle id (.le y p))
     set hiList := rest.filter (fun y => !LEQuery.keyOracle id (.le y p))
     have hp_mem : p ∈ x :: tl := List.getElem_mem idx.isLt
-    have hp_min : ∀ k ∈ x :: tl, π p ≤ π k := by
-      intro k hk
+    have hp_min : ∀ k ∈ x :: tl, π p ≤ π k := fun k hk => by
       obtain ⟨u, hu, rfl⟩ := List.mem_iff_getElem.mp hk
       exact minIndex_le (fun y => (π y).val) (x :: tl) hne ⟨u, hu⟩
     have hrest_sub : rest.Sublist (x :: tl) := List.eraseIdx_sublist _ _
     have hrest_nd : rest.Nodup := hrest_sub.nodup hnd
-    have hmem_rest : ∀ y, y ∈ rest ↔ y ∈ x :: tl ∧ y ≠ p := by
-      intro y
-      have hperm : (p :: rest).Perm (x :: tl) := List.getElem_cons_eraseIdx_perm idx.isLt
-      have hp_not : p ∉ rest := not_mem_eraseIdx_of_nodup hnd idx
-      constructor
-      · intro hy
-        exact ⟨hrest_sub.subset hy, fun h => hp_not (h ▸ hy)⟩
-      · rintro ⟨hy, hyne⟩
-        rcases List.mem_cons.mp (hperm.symm.subset hy) with rfl | hy'
-        · exact absurd rfl hyne
-        · exact hy'
-    have hmem_lo : ∀ y, y ∈ lo ↔ y ∈ x :: tl ∧ y < p := by
-      intro y
+    have hmem_rest (y : Fin n) : y ∈ rest ↔ y ∈ x :: tl ∧ y ≠ p :=
+      ⟨fun hy => ⟨hrest_sub.subset hy,
+          fun h => not_mem_eraseIdx_of_nodup hnd idx (by simpa [p, h] using hy)⟩,
+        fun ⟨hy, hyne⟩ =>
+          (List.mem_cons.mp
+            ((List.getElem_cons_eraseIdx_perm idx.isLt).symm.subset hy)).resolve_left hyne⟩
+    have hmem_lo (y : Fin n) : y ∈ lo ↔ y ∈ x :: tl ∧ y < p := by
       simp only [lo, List.mem_filter, hmem_rest, LEQuery.keyOracle_le, id_eq, decide_eq_true_eq]
       exact ⟨fun ⟨⟨hy, hne'⟩, hle⟩ => ⟨hy, lt_of_le_of_ne hle hne'⟩,
         fun ⟨hy, hlt⟩ => ⟨⟨hy, ne_of_lt hlt⟩, hlt.le⟩⟩
-    have hmem_hi : ∀ y, y ∈ hiList ↔ y ∈ x :: tl ∧ p < y := by
-      intro y
+    have hmem_hi (y : Fin n) : y ∈ hiList ↔ y ∈ x :: tl ∧ p < y := by
       simp only [hiList, List.mem_filter, hmem_rest, LEQuery.keyOracle_le, id_eq,
         Bool.not_eq_true', decide_eq_false_iff_not, not_le]
       exact ⟨fun ⟨⟨hy, _⟩, hlt⟩ => ⟨hy, hlt⟩, fun ⟨hy, hlt⟩ => ⟨⟨hy, ne_of_gt hlt⟩, hlt⟩⟩
-    have hlo_lt := length_filter_eraseIdx_lt (fun y => LEQuery.keyOracle id (.le y p)) idx
-    have hhi_lt := length_filter_eraseIdx_lt (fun y => !LEQuery.keyOracle id (.le y p)) idx
-    have h_interval_congr : ∀ (sub : List (Fin n)),
-        (∀ k, (k ∈ sub ∧ i ≤ k ∧ k ≤ j) ↔ (k ∈ x :: tl ∧ i ≤ k ∧ k ≤ j)) →
-        (((∀ k ∈ sub, i ≤ k → k ≤ j → π i ≤ π k) ∨
+    have h_interval_congr {sub : List (Fin n)}
+        (hiff : ∀ k, i ≤ k → k ≤ j → (k ∈ sub ↔ k ∈ x :: tl)) :
+        ((∀ k ∈ sub, i ≤ k → k ≤ j → π i ≤ π k) ∨
           (∀ k ∈ sub, i ≤ k → k ≤ j → π j ≤ π k)) ↔
-         ((∀ k ∈ x :: tl, i ≤ k → k ≤ j → π i ≤ π k) ∨
-          (∀ k ∈ x :: tl, i ≤ k → k ≤ j → π j ≤ π k))) := by
-      intro sub hiff
-      constructor <;> rintro (h | h)
-      · exact Or.inl fun k hk h1 h2 => h k ((hiff k).mpr ⟨hk, h1, h2⟩).1 h1 h2
-      · exact Or.inr fun k hk h1 h2 => h k ((hiff k).mpr ⟨hk, h1, h2⟩).1 h1 h2
-      · exact Or.inl fun k hk h1 h2 => h k ((hiff k).mp ⟨hk, h1, h2⟩).1 h1 h2
-      · exact Or.inr fun k hk h1 h2 => h k ((hiff k).mp ⟨hk, h1, h2⟩).1 h1 h2
-    have hnot_queried : ∀ {sub : List (Fin n)} (hsub_nd : sub.Nodup) (a b : Fin n),
-        (a ∉ sub ∨ b ∉ sub) →
+        ((∀ k ∈ x :: tl, i ≤ k → k ≤ j → π i ≤ π k) ∨
+          (∀ k ∈ x :: tl, i ≤ k → k ≤ j → π j ≤ π k)) :=
+      or_congr
+        (forall_congr' fun k => ⟨fun h hk h1 h2 => h ((hiff k h1 h2).mpr hk) h1 h2,
+          fun h hk h1 h2 => h ((hiff k h1 h2).mp hk) h1 h2⟩)
+        (forall_congr' fun k => ⟨fun h hk h1 h2 => h ((hiff k h1 h2).mpr hk) h1 h2,
+          fun h hk h1 h2 => h ((hiff k h1 h2).mp hk) h1 h2⟩)
+    have hnot_queried {sub : List (Fin n)} (hsub_nd : sub.Nodup) (a b : Fin n)
+        (hnot : a ∉ sub ∨ b ∉ sub) :
         (a, b) ∉ LEQuery.queriedPairs (LEQuery.keyOracle id)
-            (quickSortByPriority (fun y => (π y).val) sub) := by
-      intro sub hsub_nd a b hnot hab
-      have hmem := mem_queriedPairs_quickSortByPriority_mem _ _ sub hsub_nd a b hab
-      exact hnot.elim (fun h => h hmem.1) (fun h => h hmem.2.1)
+            (quickSortByPriority (fun y => (π y).val) sub) := fun hab =>
+      let hmem := mem_queriedPairs_quickSortByPriority_mem _ _ sub hsub_nd a b hab
+      hnot.elim (· hmem.1) (· hmem.2.1)
+    have hlo_nd : lo.Nodup := hrest_nd.filter _
+    have hhi_nd : hiList.Nodup := hrest_nd.filter _
+    have hroot_none (hpi : p ≠ i) (hpj : p ≠ j) :
+        (i, j) ∉ rest.map (fun y => (y, p)) ∧ (j, i) ∉ rest.map (fun y => (y, p)) := by
+      simp [List.mem_map, hpi, hpj]
     rcases lt_trichotomy p i with hpi | hpi_eq | hip
-    · -- Case `p < i < j`: both `i` and `j` fall into `hiList`.
-      have hi_not_lo : i ∉ lo := fun h => not_lt_of_ge hpi.le ((hmem_lo i).mp h).2
-      have hlo_none := And.intro
-        (hnot_queried (sub := lo) (hrest_nd.filter _) i j (Or.inl hi_not_lo))
-        (hnot_queried (sub := lo) (hrest_nd.filter _) j i (Or.inr hi_not_lo))
-      have hroot_none : (i, j) ∉ rest.map (fun y => (y, p)) ∧
-          (j, i) ∉ rest.map (fun y => (y, p)) := by
-        constructor <;> simp only [List.mem_map, Prod.mk.injEq, not_exists, not_and] <;>
-          intro y _ _ hjp
-        · exact ne_of_gt (hpi.trans hij) hjp.symm
-        · exact ne_of_gt hpi hjp.symm
-      have hih := ih hiList hhi_lt (hrest_nd.filter _)
-        ((hmem_hi i).mpr ⟨hi, hpi⟩) ((hmem_hi j).mpr ⟨hj, hpi.trans hij⟩) hij
-      simp only [List.mem_append, hroot_none.1, hroot_none.2, hlo_none.1, hlo_none.2,
-        false_or, or_false]
-      rw [hih]
-      exact h_interval_congr hiList fun k => by
-        simp only [hmem_hi]
-        exact ⟨fun ⟨⟨hk, _⟩, h1, h2⟩ => ⟨hk, h1, h2⟩,
-          fun ⟨hk, h1, h2⟩ => ⟨⟨hk, hpi.trans_le h1⟩, h1, h2⟩⟩
-    · -- Case `p = i`: `j` is compared directly to pivot `p = i` at the root.
-      constructor
-      · intro _; exact Or.inl fun k hk _ _ => hpi_eq ▸ hp_min k hk
-      · intro _
-        refine Or.inr (List.mem_append_left _ (List.mem_append_left _ ?_))
-        exact List.mem_map.mpr ⟨j, (hmem_rest j).mpr ⟨hj, hpi_eq ▸ ne_of_gt hij⟩,
-          Prod.ext rfl hpi_eq⟩
+    · have hi_not_lo : i ∉ lo := fun h => not_lt_of_ge hpi.le ((hmem_lo i).mp h).2
+      have hroot := hroot_none hpi.ne (hpi.trans hij).ne
+      simp only [List.mem_append, hroot.1, hroot.2,
+        hnot_queried hlo_nd i j (Or.inl hi_not_lo),
+        hnot_queried hlo_nd j i (Or.inr hi_not_lo), false_or]
+      rw [ih hiList (length_filter_eraseIdx_lt _ idx) hhi_nd
+        ((hmem_hi i).mpr ⟨hi, hpi⟩) ((hmem_hi j).mpr ⟨hj, hpi.trans hij⟩) hij]
+      exact h_interval_congr fun k h1 _ => by
+        simp only [hmem_hi, and_iff_left_iff_imp]
+        exact fun _ => hpi.trans_le h1
+    · exact ⟨fun _ => Or.inl fun k hk _ _ => hpi_eq ▸ hp_min k hk, fun _ =>
+        Or.inr (List.mem_append_left _ (List.mem_append_left _
+          (List.mem_map.mpr ⟨j, (hmem_rest j).mpr ⟨hj, hpi_eq ▸ hij.ne'⟩, hpi_eq ▸ rfl⟩)))⟩
     · rcases lt_trichotomy p j with hpj | hpj_eq | hjp
-      · -- Case `i < p < j`: separated without being compared.
-        have hj_not_lo : j ∉ lo := fun h => not_lt_of_ge hpj.le ((hmem_lo j).mp h).2
+      · have hj_not_lo : j ∉ lo := fun h => not_lt_of_ge hpj.le ((hmem_lo j).mp h).2
         have hi_not_hi : i ∉ hiList := fun h => not_lt_of_ge hip.le ((hmem_hi i).mp h).2
+        have hroot := hroot_none hip.ne' hpj.ne
         constructor
-        · intro h
-          simp only [List.mem_append, List.mem_map, Prod.mk.injEq] at h
-          rcases h with ((⟨y, _, _, hjp'⟩ | hlo) | hhi) | ((⟨y, _, _, hip'⟩ | hlo) | hhi)
-          · exact absurd hjp'.symm (ne_of_gt hpj)
-          · exact False.elim (hnot_queried (hrest_nd.filter _) i j (Or.inr hj_not_lo) hlo)
-          · exact False.elim (hnot_queried (hrest_nd.filter _) i j (Or.inl hi_not_hi) hhi)
-          · exact absurd hip'.symm (ne_of_lt hip)
-          · exact False.elim (hnot_queried (hrest_nd.filter _) j i (Or.inl hj_not_lo) hlo)
-          · exact False.elim (hnot_queried (hrest_nd.filter _) j i (Or.inr hi_not_hi) hhi)
+        · simp only [List.mem_append, hroot.1, hroot.2,
+            hnot_queried hlo_nd i j (Or.inr hj_not_lo),
+            hnot_queried hhi_nd i j (Or.inl hi_not_hi),
+            hnot_queried hlo_nd j i (Or.inl hj_not_lo),
+            hnot_queried hhi_nd j i (Or.inr hi_not_hi), or_self, IsEmpty.forall_iff]
         · rintro (h | h)
-          · have h1 : π i ≤ π p := h p hp_mem hip.le hpj.le
-            have h2 : π p ≤ π i := hp_min i hi
-            exact absurd (π.injective (le_antisymm h1 h2)) (ne_of_lt hip)
-          · have h1 : π j ≤ π p := h p hp_mem hip.le hpj.le
-            have h2 : π p ≤ π j := hp_min j hj
-            exact absurd (π.injective (le_antisymm h1 h2)) (ne_of_gt hpj)
-      · -- Case `p = j`: `i` is compared directly to pivot `p = j` at the root.
-        constructor
-        · intro _; exact Or.inr fun k hk _ _ => hpj_eq ▸ hp_min k hk
-        · intro _
-          refine Or.inl (List.mem_append_left _ (List.mem_append_left _ ?_))
-          exact List.mem_map.mpr ⟨i, (hmem_rest i).mpr ⟨hi, hpj_eq ▸ ne_of_lt hij⟩,
-            Prod.ext rfl hpj_eq⟩
-      · -- Case `i < j < p`: both `i` and `j` fall into `lo`.
-        have hi_not_hi : i ∉ hiList :=
+          · exact False.elim
+              (hip.ne (π.injective (le_antisymm (h p hp_mem hip.le hpj.le) (hp_min i hi))))
+          · exact False.elim
+              (hpj.ne' (π.injective (le_antisymm (h p hp_mem hip.le hpj.le) (hp_min j hj))))
+      · exact ⟨fun _ => Or.inr fun k hk _ _ => hpj_eq ▸ hp_min k hk, fun _ =>
+          Or.inl (List.mem_append_left _ (List.mem_append_left _
+            (List.mem_map.mpr ⟨i, (hmem_rest i).mpr ⟨hi, hpj_eq ▸ hij.ne⟩, hpj_eq ▸ rfl⟩)))⟩
+      · have hi_not_hi : i ∉ hiList :=
           fun h => not_lt_of_ge (hij.trans hjp).le ((hmem_hi i).mp h).2
-        have hhi_none := And.intro
-          (hnot_queried (sub := hiList) (hrest_nd.filter _) i j (Or.inl hi_not_hi))
-          (hnot_queried (sub := hiList) (hrest_nd.filter _) j i (Or.inr hi_not_hi))
-        have hroot_none : (i, j) ∉ rest.map (fun y => (y, p)) ∧
-            (j, i) ∉ rest.map (fun y => (y, p)) := by
-          constructor <;> simp only [List.mem_map, Prod.mk.injEq, not_exists, not_and] <;>
-            intro y _ _ hjp'
-          · exact ne_of_lt hjp hjp'.symm
-          · exact ne_of_lt (hij.trans hjp) hjp'.symm
-        have hih := ih lo hlo_lt (hrest_nd.filter _)
-          ((hmem_lo i).mpr ⟨hi, hij.trans hjp⟩) ((hmem_lo j).mpr ⟨hj, hjp⟩) hij
-        simp only [List.mem_append, hroot_none.1, hroot_none.2, hhi_none.1, hhi_none.2,
-          false_or, or_false]
-        rw [hih]
-        exact h_interval_congr lo fun k => by
-          simp only [hmem_lo]
-          exact ⟨fun ⟨⟨hk, _⟩, h1, h2⟩ => ⟨hk, h1, h2⟩,
-            fun ⟨hk, h1, h2⟩ => ⟨⟨hk, lt_of_le_of_lt h2 hjp⟩, h1, h2⟩⟩
+        have hroot := hroot_none (hij.trans hjp).ne' hjp.ne'
+        simp only [List.mem_append, hroot.1, hroot.2,
+          hnot_queried hhi_nd i j (Or.inl hi_not_hi),
+          hnot_queried hhi_nd j i (Or.inr hi_not_hi), false_or, or_false]
+        rw [ih lo (length_filter_eraseIdx_lt _ idx) hlo_nd
+          ((hmem_lo i).mpr ⟨hi, hij.trans hjp⟩) ((hmem_lo j).mpr ⟨hj, hjp⟩) hij]
+        exact h_interval_congr fun k _ h2 => by
+          simp only [hmem_lo, and_iff_left_iff_imp]
+          exact fun _ => lt_of_le_of_lt h2 hjp
 
 /-- **Partition-trace characterization**: on any ordering `xs` of the `n` distinct ranks `Fin n`,
 ranks `i < j` are compared during the partition trace of `quickSortByPriority` under priority
@@ -884,17 +823,14 @@ private theorem uniformOfFintype_map_eq_bind_permOfMin {m : ℕ} {β : Type}
       (Cslib.Probability.PMF.uniformOfFintype (Fin (m + 1))).bind fun idx =>
         (Cslib.Probability.PMF.uniformOfFintype (Equiv.Perm (Fin m))).map fun τ =>
           F (permOfMin idx τ) := by
-  have hbij : Function.Bijective fun p : Fin (m + 1) × Equiv.Perm (Fin m) => permOfMin p.1 p.2 := by
-    rw [Fintype.bijective_iff_injective_and_card]
-    refine ⟨fun ⟨idx₁, τ₁⟩ ⟨idx₂, τ₂⟩ h => ?_, by simp [Fintype.card_perm, Nat.factorial_succ]⟩
+  relabel_uniform (fun p : Fin (m + 1) × Equiv.Perm (Fin m) => permOfMin p.1 p.2)
+  · rintro ⟨idx₁, τ₁⟩ ⟨idx₂, τ₂⟩ h
     simp only at h
     obtain rfl : idx₁ = idx₂ :=
       (permOfMin idx₂ τ₂).injective (by rw [permOfMin_self, ← h, permOfMin_self])
     exact Prod.ext rfl (Equiv.ext fun j => Fin.succ_injective _ (by
       simpa using DFunLike.congr_fun h (idx₁.succAbove j)))
-  rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij), PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_bind_map]
-  rfl
+  · simp [Fintype.card_perm, Nat.factorial_succ]
 
 /-- The relative order of the values of a tuple `u`: `rank u i` is the position of `u i` once
 the values of `u` are sorted. -/
@@ -913,7 +849,8 @@ private theorem rank_comp_perm {l m : ℕ} {u : Fin l → Fin m} (hu : Function.
     (hu.comp c.injective) (congrFun (Tuple.unique_monotone (Tuple.monotone_sort (u ∘ c))
       (f := u ∘ c) (τ := c⁻¹ * Tuple.sort u) (by
         convert Tuple.monotone_sort u using 1
-        ext; simp)) i)
+        funext j
+        simp)) i)
   simp [rank, hsort]
 
 /-- The relative orders of a uniform permutation on two disjoint blocks of positions are
@@ -927,10 +864,10 @@ private theorem uniformOfFintype_map_rank_pair {l h m : ℕ} (f : Fin l ↪ Fin 
     ⟨Equiv.mulRight (c.viaFintypeEmbedding f * d.viaFintypeEmbedding g), fun τ => ?_⟩
   have hf (i : Fin l) : (c.viaFintypeEmbedding f * d.viaFintypeEmbedding g) (f i) = f (c i) := by
     rw [Equiv.Perm.mul_apply, Equiv.Perm.viaFintypeEmbedding_apply_notMem_range d g
-      (by rintro ⟨j, hj⟩; exact hfg i j hj.symm), Equiv.Perm.viaFintypeEmbedding_apply_image]
+      (fun ⟨j, hj⟩ => hfg i j hj.symm), Equiv.Perm.viaFintypeEmbedding_apply_image]
   have hg (j : Fin h) : (c.viaFintypeEmbedding f * d.viaFintypeEmbedding g) (g j) = g (d j) := by
     rw [Equiv.Perm.mul_apply, Equiv.Perm.viaFintypeEmbedding_apply_image,
-      Equiv.Perm.viaFintypeEmbedding_apply_notMem_range c f (by rintro ⟨i, hi⟩; exact hfg i _ hi)]
+      Equiv.Perm.viaFintypeEmbedding_apply_notMem_range c f (fun ⟨i, hi⟩ => hfg i _ hi)]
   rw [Prod.mk_mul_mk, ← rank_comp_perm (τ.injective.comp f.injective),
     ← rank_comp_perm (τ.injective.comp g.injective)]
   congr 2 <;> ext <;> simp only [Function.comp_apply, Equiv.coe_mulRight, Equiv.Perm.mul_apply τ,
@@ -1002,7 +939,7 @@ private theorem randQuickSort_eq_map_indexPriority {α : Type} [DecidableEq α]
     have hne : a :: tl ≠ [] := List.cons_ne_nil _ _
     rw [randQuickSort_cons]
     refine Eq.trans ?_ (uniformOfFintype_map_eq_bind_permOfMin (m := tl.length) _).symm
-    congr 1; funext idx
+    refine congrArg _ (funext fun idx => ?_)
     set p := (a :: tl)[idx]
     set rest := (a :: tl).eraseIdx idx
     set lo := rest.filter fun x => oracle (.le x p)
@@ -1076,10 +1013,8 @@ theorem randQuickSort_eq_map_priority {n : ℕ}
   have hlen : xs.length = n := by simpa using hxs.length_eq
   let idxToRank : Fin xs.length ≃ Fin n :=
     hnd.getEquivOfForallMemList xs fun k => hxs.symm.subset (List.mem_finRange k)
-  rw [randQuickSort_eq_map_indexPriority oracle xs hnd,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (Equiv.equivCongr idxToRank.symm (finCongr hlen.symm)), PMF.map_comp]
-  congr 1; funext π
+  rw [randQuickSort_eq_map_indexPriority oracle xs hnd]
+  relabel_uniform (Equiv.equivCongr idxToRank.symm (finCongr hlen.symm)) with π
   refine congrArg _ (quickSortByPriority_congr_order xs fun x hx y hy => ?_)
   obtain ⟨i, rfl⟩ := List.mem_iff_get.mp hx
   obtain ⟨j, rfl⟩ := List.mem_iff_get.mp hy
@@ -1137,89 +1072,46 @@ private lemma sum_quicksort_pair_probs (n : ℕ) :
     ∑ p ∈ (Finset.univ : Finset (Fin n × Fin n)).filter (fun p ↦ p.1 < p.2),
       (2 : ℝ) / ((p.2.val - p.1.val + 1 : ℕ) : ℝ) =
       2 * ((n : ℝ) + 1) * (harmonic n : ℝ) - 4 * (n : ℝ) := by
+  have hiter (m : ℕ) :
+      ∑ p ∈ (Finset.univ : Finset (Fin m × Fin m)).filter (fun p ↦ p.1 < p.2),
+        (2 : ℝ) / ((p.2.val - p.1.val + 1 : ℕ) : ℝ) =
+        ∑ j : Fin m, ∑ i : Fin m,
+          if i < j then (2 : ℝ) / ((j.val - i.val + 1 : ℕ) : ℝ) else 0 := by
+    rw [Finset.sum_filter, Fintype.sum_prod_type_right]
+  rw [hiter]
   induction n with
-  | zero =>
-    simp
+  | zero => simp
   | succ n ih =>
-    let P := (Finset.univ : Finset (Fin (n + 1) × Fin (n + 1))).filter (fun p ↦ p.1 < p.2)
-    let P_old := P.filter fun p ↦ p.2.val < n
-    let P_new := P.filter fun p ↦ ¬ p.2.val < n
-    have hsplit : P = P_old ∪ P_new := by
-      ext p; simp only [P_old, P_new, Finset.mem_union, Finset.mem_filter]; tauto
-    have hdisj : Disjoint P_old P_new := by
-      rw [Finset.disjoint_left]
-      intro p h1 h2
-      exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
-    change ∑ p ∈ P, (2 : ℝ) / ((p.2.val - p.1.val + 1 : ℕ) : ℝ) = _
-    rw [hsplit, Finset.sum_union hdisj]
-    have hold : ∑ p ∈ P_old, (2 : ℝ) / ((p.2.val - p.1.val + 1 : ℕ) : ℝ) =
+    rw [Fin.sum_univ_castSucc]
+    have hold : ∑ j : Fin n, ∑ i : Fin (n + 1),
+        (if i < j.castSucc then (2 : ℝ) / ((j.castSucc.val - i.val + 1 : ℕ) : ℝ) else 0) =
         2 * ((n : ℝ) + 1) * (harmonic n : ℝ) - 4 * (n : ℝ) := by
       rw [← ih]
-      refine Finset.sum_bij (fun p hp ↦ (⟨p.1.val, ?_⟩, ⟨p.2.val, ?_⟩)) ?_ ?_ ?_ ?_
-      · have h1 := (Finset.mem_filter.mp (Finset.mem_filter.mp hp).1).2
-        have h2 := (Finset.mem_filter.mp hp).2
-        exact lt_trans h1 h2
-      · exact (Finset.mem_filter.mp hp).2
-      · intro p hp
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        exact (Finset.mem_filter.mp (Finset.mem_filter.mp hp).1).2
-      · intro p₁ _ p₂ _ h
-        have h1 : p₁.1.val = p₂.1.val := congrArg (fun q ↦ q.1.val) h
-        have h2 : p₁.2.val = p₂.2.val := congrArg (fun q ↦ q.2.val) h
-        exact Prod.ext (Fin.ext h1) (Fin.ext h2)
-      · intro q hq
-        refine ⟨(q.1.castSucc, q.2.castSucc), ?_, rfl⟩
-        simp only [P_old, P, Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_castSucc]
-        exact ⟨(Finset.mem_filter.mp hq).2, q.2.isLt⟩
-      · intro p hp; rfl
-    have hnew : ∑ p ∈ P_new, (2 : ℝ) / ((p.2.val - p.1.val + 1 : ℕ) : ℝ) =
+      refine Finset.sum_congr rfl fun j _ => ?_
+      rw [Fin.sum_univ_castSucc, ite_eq_right (not_lt.mpr (Fin.le_last j.castSucc)), add_zero]
+      simp only [Fin.castSucc_lt_castSucc_iff, Fin.val_castSucc]
+    have hnew : ∑ i : Fin (n + 1),
+        (if i < Fin.last n then (2 : ℝ) / (((Fin.last n).val - i.val + 1 : ℕ) : ℝ) else 0) =
         2 * ((harmonic (n + 1) : ℝ) - 1) := by
-      have hbij : ∑ p ∈ P_new, (2 : ℝ) / ((p.2.val - p.1.val + 1 : ℕ) : ℝ) =
-          ∑ k ∈ Finset.range n, (2 : ℝ) / ((k + 2 : ℕ) : ℝ) := by
-        refine Finset.sum_bij (fun p _ ↦ n - 1 - p.1.val) ?_ ?_ ?_ ?_
-        · intro p hp
-          have h1 := (Finset.mem_filter.mp (Finset.mem_filter.mp hp).1).2
-          have h2 := (Finset.mem_filter.mp hp).2
-          have h2eq : p.2.val = n := by have := p.2.isLt; omega
-          simp only [Finset.mem_range]
-          have : p.1.val < n := by omega
-          omega
-        · intro p₁ hp₁ p₂ hp₂ h
-          have h1a := (Finset.mem_filter.mp (Finset.mem_filter.mp hp₁).1).2
-          have h2a := (Finset.mem_filter.mp hp₁).2
-          have h1b := (Finset.mem_filter.mp (Finset.mem_filter.mp hp₂).1).2
-          have h2b := (Finset.mem_filter.mp hp₂).2
-          have h2eq1 : p₁.2.val = n := by have := p₁.2.isLt; omega
-          have h2eq2 : p₂.2.val = n := by have := p₂.2.isLt; omega
-          have hlt1 : p₁.1.val < n := by omega
-          have hlt2 : p₂.1.val < n := by omega
-          exact Prod.ext (Fin.ext (by omega)) (Fin.ext (by omega))
-        · intro k hk
-          simp only [Finset.mem_range] at hk
-          refine ⟨(⟨n - 1 - k, by omega⟩, ⟨n, by omega⟩), ?_, ?_⟩
-          · simp only [P_new, P, Finset.mem_filter, Finset.mem_univ, true_and]
-            refine ⟨?_, by omega⟩
-            change n - 1 - k < n
-            omega
-          · dsimp only; omega
-        · intro p hp
-          have h1 := (Finset.mem_filter.mp (Finset.mem_filter.mp hp).1).2
-          have h2 := (Finset.mem_filter.mp hp).2
-          have h2eq : p.2.val = n := by have := p.2.isLt; omega
-          have hlt : p.1.val < n := by omega
-          congr 2
-          omega
-      rw [hbij]
-      rw [cast_harmonic (n + 1), Finset.sum_range_succ']
+      rw [Fin.sum_univ_castSucc, ite_eq_right (lt_irrefl _), add_zero]
+      have hrev : ∑ i : Fin n,
+          (if i.castSucc < Fin.last n then
+            (2 : ℝ) / (((Fin.last n).val - i.castSucc.val + 1 : ℕ) : ℝ) else 0) =
+          ∑ k : Fin n, (2 : ℝ) / ((k.val + 2 : ℕ) : ℝ) := by
+        rw [← Equiv.sum_comp Fin.revPerm]
+        refine Finset.sum_congr rfl fun k _ => ?_
+        rw [ite_eq_left (Fin.castSucc_lt_last _)]
+        congr 2
+        rw [Fin.val_last, Fin.val_castSucc, Fin.revPerm_apply, Fin.val_rev,
+          Nat.sub_sub_self k.isLt]
+      rw [hrev, Fin.sum_univ_eq_sum_range (fun k => (2 : ℝ) / ((k + 2 : ℕ) : ℝ)),
+        cast_harmonic (n + 1), Finset.sum_range_succ']
       simp only [Nat.cast_zero, zero_add, inv_one, add_sub_cancel_right, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ ↦ ?_
+      refine Finset.sum_congr rfl fun k _ => ?_
       push_cast
       rw [div_eq_mul_inv]
       ring
-    rw [hold, hnew]
-    have hstep : (harmonic (n + 1) : ℝ) = (harmonic n : ℝ) + ((n : ℝ) + 1)⁻¹ := by
-      rw [cast_harmonic (n + 1), cast_harmonic n, Finset.sum_range_succ]
-    rw [hstep]
+    rw [hold, hnew, cast_harmonic (n + 1), cast_harmonic n, Finset.sum_range_succ]
     have hne : ((n : ℝ) + 1) ≠ 0 := by positivity
     push_cast
     field_simp [hne]
@@ -1281,15 +1173,14 @@ private theorem randQuickSort_map_of_oracle_eq {α β : Type}
     set xs := a :: tl
     rw [randQuickSort_cons, List.map_cons, randQuickSort_cons, PMF.map_bind]
     let eIdx : Fin xs.length ≃ Fin (f a :: tl.map f).length := finCongr (by simp [xs])
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv eIdx, PMF.bind_map]
-    congr 1; funext idx
+    relabel_uniform eIdx with idx
     set p := xs[idx]
     set rest := xs.eraseIdx idx
     set lo := rest.filter (fun x => oracle₁ (.le x p))
     set hi := rest.filter (fun x => !oracle₁ (.le x p))
     have hp_eq : (f a :: tl.map f)[eIdx idx] = f p := by
       have hlt : idx.val < (xs.map f).length := by
-        have := idx.isLt; simp only [xs, List.length_map, List.length_cons] at this ⊢; omega
+        simpa [xs] using idx.isLt
       change (xs.map f)[idx.val]'hlt = f xs[idx.val]
       simp
     have hrest_eq : (f a :: tl.map f).eraseIdx (eIdx idx) = rest.map f := by
@@ -1299,25 +1190,21 @@ private theorem randQuickSort_map_of_oracle_eq {α β : Type}
     have hp_mem : p ∈ xs := List.getElem_mem idx.isLt
     have hlo_eq : (rest.map f).filter (fun y => oracle₂ (.le y (f p))) = lo.map f := by
       rw [List.filter_map]
-      congr 1
-      exact List.filter_congr fun x hx => hagree x (hrest_sub.subset hx) p hp_mem
+      exact congrArg (List.map f)
+        (List.filter_congr fun x hx => hagree x (hrest_sub.subset hx) p hp_mem)
     have hhi_eq : (rest.map f).filter (fun y => !oracle₂ (.le y (f p))) = hi.map f := by
       rw [List.filter_map]
-      congr 1
-      exact List.filter_congr fun x hx =>
-        congrArg (fun b => !b) (hagree x (hrest_sub.subset hx) p hp_mem)
-    have hih_lo := ih lo (length_filter_eraseIdx_lt (fun x => oracle₁ (.le x p)) idx)
-      fun x hx y hy =>
+      exact congrArg (List.map f) (List.filter_congr fun x hx =>
+        congrArg (fun b => !b) (hagree x (hrest_sub.subset hx) p hp_mem))
+    have hih_lo := ih lo (length_filter_eraseIdx_lt _ idx) fun x hx y hy =>
       hagree x (hrest_sub.subset (List.mem_filter.mp hx).1)
         y (hrest_sub.subset (List.mem_filter.mp hy).1)
-    have hih_hi := ih hi (length_filter_eraseIdx_lt (fun x => !oracle₁ (.le x p)) idx)
-      fun x hx y hy =>
+    have hih_hi := ih hi (length_filter_eraseIdx_lt _ idx) fun x hx y hy =>
       hagree x (hrest_sub.subset (List.mem_filter.mp hx).1)
         y (hrest_sub.subset (List.mem_filter.mp hy).1)
-    simp only [Function.comp_apply, hp_eq, hrest_eq, hlo_eq, hhi_eq, ← hih_lo, ← hih_hi,
-      PMF.map_bind, PMF.bind_map, PMF.pure_map]
-    congr 1; funext rLo
-    congr 1; funext rHi
+    simp only [hp_eq, hrest_eq, hlo_eq, hhi_eq, ← hih_lo, ← hih_hi, PMF.bind_map]
+    congr 1 with rLo
+    congr 1 with rHi
     simp [List.map_map, Function.comp_def]
 
 /-- **Exact Expected Comparison Count of Randomized QuickSort**: for any list `xs` whose keys
@@ -1353,17 +1240,10 @@ theorem randQuickSort_expected_comparisons {α : Type} {W : Type*} [LinearOrder 
       exact decide_eq_decide.mpr (iso.symm.le_iff_le)
     let ys : List (Fin n) := xs.map rank
     have hys_nd : ys.Nodup := by
-      have hxs_nd : xs.Nodup := hdistinct.of_map key
-      refine hxs_nd.map_on fun a ha b hb hr => ?_
+      refine (hdistinct.of_map key).map_on fun a ha b hb hr => ?_
       simp only [rank, ha, hb, ↓reduceDIte] at hr
-      have hkey_eq : key a = key b := congrArg Subtype.val (iso.symm.injective hr)
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
-      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
-      have hij : (⟨i, by simpa using hi⟩ : Fin (xs.map key).length) =
-          ⟨j, by simpa using hj⟩ :=
-        (List.nodup_iff_injective_getElem.mp hdistinct) (by simpa using hkey_eq)
-      have hval : i = j := congrArg Fin.val hij
-      subst hval; rfl
+      exact (List.nodup_map_iff_inj_on (hdistinct.of_map key)).mp hdistinct a ha b hb
+        (congrArg Subtype.val (iso.symm.injective hr))
     have hys_perm : ys.Perm (List.finRange n) := by
       refine (List.perm_ext_iff_of_nodup hys_nd (List.nodup_finRange n)).mpr fun k => ?_
       have huniv : ys.toFinset = Finset.univ := Finset.eq_univ_of_card ys.toFinset (by
@@ -1379,7 +1259,7 @@ theorem randQuickSort_expected_comparisons {α : Type} {W : Type*} [LinearOrder 
           hrank_agree)
       simp only [PMF.map_comp, Function.comp_def, List.length_map] at h1
       rw [h1, randQuickSort_eq_map_priority (LEQuery.keyOracle id) hys_perm, PMF.map_comp]
-      congr 1; funext π
+      congr 1 with π
       simp only [Function.comp_apply, QuickSortRun.ofProgram, LEQuery.length_queriedPairs,
         countQueries_quickSortByPriority π hys_perm]
     have htsum_eq :

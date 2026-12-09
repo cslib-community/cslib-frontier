@@ -141,11 +141,7 @@ private theorem realizes_csortCountStep :
   realize
   all_goals
     obtain ⟨h1, h2, h3, h4⟩ := h
-    have hfront := hmem.frontier_fits
-    first
-    | exact h3
-    | exact h4
-    | exact hfront.of_le (by omega)
+    fits [hmem.frontier_fits]
 
 private def csortScatterStep (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
   let inBase := p.1.1
@@ -183,12 +179,7 @@ private theorem realizes_csortScatterStep :
   realize [realizes_copy]
   all_goals
     obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-    have hfront := hmem.frontier_fits
-    first
-    | exact h4
-    | exact h6
-    | exact hfront.of_le (by omega)
-    | omega
+    first | fits [hmem.frontier_fits] | omega
 
 /-- Sort `a.count` contiguous fixed-stride records at `a.inBase` (each of width `a.stride`, with
 sort key `< a.numKeys` at word offset `a.keyOff`) stably into a freshly allocated block using
@@ -262,9 +253,9 @@ private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ
     simp only [bucket, filter_take_succ keyOf hk, ↓reduceIte, List.length_append,
       List.length_singleton] at hle
     rw [hkey_read, hcnt _ hkv]
-    exact hfit_cnt.of_le (by omega)
-  refine ⟨by
-    dsimp only [csortCountStepSafe]; exact ⟨by omega, by omega, hfit_next, hfit_cnt.of_le hk⟩, ?_⟩
+    dsimp only [bucket]
+    fits
+  refine ⟨by dsimp only [csortCountStepSafe]; exact ⟨by omega, by omega, hfit_next, by fits⟩, ?_⟩
   dsimp only [csortCountStep]
   framed_triple
   refine ⟨rfl, htfr, hwt.step (o := .write _ _) ⟨by omega, hfit_next⟩, fun v hv => ?_⟩
@@ -353,28 +344,25 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
   have hout_slot : stride * pos + stride ≤ stride * rows.length := by stride_omega
   let mid : ℕ → ℕ := Function.update t.mem (cntBase + kv) (pos + 1)
   have hmid_wf : Memory.WellFormed w ⟨mid, t.frontier⟩ :=
-    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, hfit_cnt.of_le hpos_lt⟩
+    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, by fits⟩
+  have hcp := Memory.FramedTriple.copy (w := w) (s := ⟨mid, t.frontier⟩)
+    (src := inBase + stride * i) (dst := outBase + stride * pos) (n := stride)
+    (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
+    (fun _ _ => hmid_wf.mem_fits _)
+    (Q := fun r t' => r = () ∧ t' =
+      ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
+        t.frontier⟩) ⟨rfl, rfl⟩
   have hstep : Memory.FramedTriple w t
       (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), i))
-      (2 * stride + 0 + 1 + 1 + 1) S₃ fun res t' => res = i + 1 ∧
+      (2 * stride + 3) S₃ fun res t' => res = i + 1 ∧
         t' = ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
           t.frontier⟩ := by
     dsimp only [csortScatterStep]
-    refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [hkey_read]
-    refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [← hpos_def]
-    refine Memory.FramedTriple.write_bind_of_mem (by omega) (hfit_cnt.of_le hpos_lt)
-      (by region_omega) ?_
-    refine Memory.FramedTriple.bind_same (c₂ := 0) (Memory.FramedTriple.frame_mono
-      (Memory.FramedTriple.copy (src := inBase + stride * i) (dst := outBase + stride * pos)
-        (n := stride) (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
-        (fun _ _ => hmid_wf.mem_fits _) ?_) (by region_omega))
-    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-  refine ⟨?_, (hstep.wellFormed hwt).mono (by omega) fun res t' ⟨⟨hres, ht'⟩, hwt'⟩ => ?_⟩
+    framed_triple [hkey_read, ← hpos_def]
+  refine ⟨?_, (hstep.wellFormed hwt).mono le_rfl fun res t' ⟨⟨hres, ht'⟩, hwt'⟩ => ?_⟩
   · dsimp only [csortScatterStepSafe]
     rw [hkey_read, ← hpos_def]
-    exact ⟨by omega, hkey, by omega, hfit_cnt.of_le hpos_lt, by omega, hfit_cnt.of_le hi⟩
+    exact ⟨by omega, hkey, by omega, by fits, by omega, by fits⟩
   subst ht'
   -- The step changes the count of `kv` and the output slot `pos`, and nothing else.
   have hfar (x : ℕ) (hx : x < outBase + stride * pos ∨ outBase + stride * pos + stride ≤ x)
@@ -440,11 +428,10 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
         Memory.WellFormed w s' ∧
         HoldsRecords stride out.base (countingSortPure numKeys keyOf rows) s'.mem := by
   intro keyOf cntBase outBase fEnd s₀ s₁ s₂
-  have hfit_cnt : Fits w rows.length :=
-    hfit.of_le ((Nat.le_mul_of_pos_left _ (by omega : 0 < stride)).trans (by omega))
-  have hfit₁ : Fits w (s.frontier + numKeys) := hfit.of_le (by omega)
+  have hfit_cnt : Fits w rows.length := by fits
   have hwf₀ : Memory.WellFormed w s₀ :=
-    (hwf.step (o := .alloc numKeys) hfit₁).step (o := .allocDirty (stride * rows.length)) hfit
+    (hwf.step (o := .alloc numKeys) (show Fits w _ by fits)).step
+      (o := .allocDirty (stride * rows.length)) hfit
   have hxs₀ : HoldsRecords stride inBase rows s₀.mem :=
     hxs.congr fun x _ hhi =>
       clear_of_not_owns (fun howns => by simp only [Block.Owns, cntBase] at howns; omega)
@@ -456,7 +443,7 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
   have hfit_sum : Fits w (∑ v ∈ Finset.range numKeys, s₁.mem (cntBase + v)) := by
     rwa [Finset.sum_congr rfl fun v hv => hcnt₁ v (Finset.mem_range.mp hv),
       sum_filter_eq_length keyOf numKeys rows hbound]
-  have hft₂ := prefixSumProg_spec hwf₁ (hfit.of_le (by omega)) (by region_omega) hfit_sum
+  have hft₂ := prefixSumProg_spec hwf₁ (by fits) (by region_omega) hfit_sum
   obtain ⟨-, -, hmod₂, -, hs₂_fr, hwf₂, hcnt₂⟩ := framedTriple_iff_realization.mp hft₂
   have hxs₂ : HoldsRecords stride inBase rows s₂.mem :=
     hxs₀.congr fun x _ hhi => (hmod₂.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans
@@ -536,7 +523,7 @@ theorem realizes_countingSortProg :
         ⟨clear s.mem s.frontier d.numKeys, s.frontier + d.numKeys⟩ := rfl
     simp only [hres_cnt, hst_cnt, ← hlen] at *
     first
-    | exact hfit.of_le (by omega)
+    | fits
     | exact hcnt_fr
     | exact hfit_sum
     | exact iterationSafe_imp hsafe₁ (fun _ => rfl) (fun _ _ hp => hp)

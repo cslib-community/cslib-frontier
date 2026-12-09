@@ -14,7 +14,7 @@ import Mathlib.Tactic.FinCases
 A two-word record is pushed above an existing stack tail into dirty reserved memory, then popped
 into different registers. The tests exercise the traversal word stack's generic record
 certificates, actual instruction counts, order and frame guarantees, the empty-record case, and
-the Chan–He controller's unchanged graph.
+the native seven-word controller.
 -/
 
 namespace CslibFrontierTests.WordRAMStackRecord
@@ -46,15 +46,15 @@ private theorem dirty_rep : WordStack.Rep 7 8 3 [3] (dirty.comap registers) := b
 /-- Both generic certificates apply to concrete dirty memory and preserve the old stack tail.
 The destination bank initially contains different words, and the external memory/register
 sentinels are preserved by the certified frames. -/
-example : ∃ y z, Exec 7 (WordStack.pushRecord registers source 0) dirty y 19 ∧
-    Exec 7 (WordStack.popRecord registers target 0) y z 29 ∧
+example : ∃ y z, Exec 7 (WordStack.pushRecord registers source 0) dirty y 7 ∧
+    Exec 7 (WordStack.popRecord registers target 0) y z 7 ∧
     WordStack.Rep 7 8 3 [3] (z.comap registers) ∧ z.regs 11 = 4 ∧ z.regs 12 = 7 ∧
     z.regs 13 = 13 ∧ z.mem 12 = 77 := by
   obtain ⟨y, hy, hry, hfy, hpy⟩ := WordStack.pushRecord_exec registers (by decide) source 0
-    (by decide) dirty [3] (by decide) (by decide) dirty_rep (by decide) (by decide)
+    (by decide) dirty [3] (by decide) dirty_rep (by decide) (by decide)
   have hr : WordStack.Rep 7 8 3 (List.ofFn ![4, 7] ++ [3]) (y.comap registers) := hry
   obtain ⟨z, hz, hrz, hout, hfz, hpz⟩ := WordStack.popRecord_exec registers (by decide) target 0
-    (by decide) (by decide) y [3] ![4, 7] (by decide) (by decide) hr
+    (by decide) (by decide) y [3] ![4, 7] (by decide) hr
   refine ⟨y, z, hy, hz, hrz, hout 0, hout 1, ?_, ?_⟩
   · exact (hpz 13 (by decide) (by decide)).trans (hpy 13 (by decide))
   · exact (hfz 12 (by decide)).trans (hfy 12 (by decide))
@@ -62,19 +62,19 @@ example : ∃ y z, Exec 7 (WordStack.pushRecord registers source 0) dirty y 19 �
 private def roundTrip : Code .standard 14 :=
   .seq (WordStack.pushRecord registers source 0) (WordStack.popRecord registers target 0)
 
--- Native interpretation confirms order, total body cost 48, the charged halt, and live tail size.
-example : run 7 (roundTrip.program 11) 49 ⟨0, dirty⟩ = some (4, 49) ∧
-    run 7 (roundTrip.program 12) 49 ⟨0, dirty⟩ = some (7, 49) ∧
-    run 7 (roundTrip.program 4) 49 ⟨0, dirty⟩ = some (1, 49) ∧
-    run 7 (roundTrip.program 11) 48 ⟨0, dirty⟩ = none := by
+-- Native interpretation confirms order, total body cost 14, the charged halt, and live tail size.
+example : run 7 (roundTrip.program 11) 15 ⟨0, dirty⟩ = some (4, 15) ∧
+    run 7 (roundTrip.program 12) 15 ⟨0, dirty⟩ = some (7, 15) ∧
+    run 7 (roundTrip.program 4) 15 ⟨0, dirty⟩ = some (1, 15) ∧
+    run 7 (roundTrip.program 11) 14 ⟨0, dirty⟩ = none := by
   decide
 
 -- Popping leaves the written cells dirty, in reverse physical order above the preserved tail.
 private def inspectPopped (address : ℕ) : Code .standard 14 :=
   .seq roundTrip (.seq (.op (.const 0 address)) (.op (.load 0 0)))
 
-example : run 7 ((inspectPopped 9).program 0) 51 ⟨0, dirty⟩ = some (7, 51) ∧
-    run 7 ((inspectPopped 10).program 0) 51 ⟨0, dirty⟩ = some (4, 51) := by
+example : run 7 ((inspectPopped 9).program 0) 17 ⟨0, dirty⟩ = some (7, 17) ∧
+    run 7 ((inspectPopped 10).program 0) 17 ⟨0, dirty⟩ = some (4, 17) := by
   decide
 
 -- Empty records execute just their real self-copy; no minimum word width is hidden in it.
@@ -84,33 +84,9 @@ example (x : Data 14) :
   have h : Exec (B := .standard) 0 (.op (.copy (0 : Fin 14) 0)) x x 1 := Exec.copy_self
   exact ⟨h, h⟩
 
-namespace TraversalGraph
-
-open Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
-open Cslib.Algorithms.WordRAM.ThreeSum.ChanHe
-
--- These are the original one-word native blocks, kept here only to pin the instruction graph.
-private def push (i : Fin 7) : Code .standard 128 :=
-  let tag := Traversal.registers WordStack.tag
-  let arg := Traversal.registers WordStack.arg
-  let src := slot i
-  .seq (ram[ tag ← #0; arg ← src ]) (WordStack.program.rename Traversal.registers)
-
-private def pop (i : Fin 7) : Code .standard 128 :=
-  let tag := Traversal.registers WordStack.tag
-  let arg := Traversal.registers WordStack.arg
-  .seq (ram[ tag ← #1; arg ← #0 ])
-    (.seq (WordStack.program.rename Traversal.registers)
-      (.op (.copy (slot i) (Traversal.registers WordStack.out))))
-
-example : pushFrame =
-    .seq (push 6) (.seq (push 5) (.seq (push 4) (.seq (push 3)
-      (.seq (push 2) (.seq (push 1) (.seq (push 0) (.op (.copy (slot 0) (slot 0))))))))) := rfl
-
-example : popFrame =
-    .seq (pop 0) (.seq (pop 1) (.seq (pop 2) (.seq (pop 3)
-      (.seq (pop 4) (.seq (pop 5) (.seq (pop 6) (.op (.copy (slot 0) (slot 0))))))))) := rfl
-
-end TraversalGraph
+-- The same register may be pushed twice; pop restores both values to distinct destinations.
+example : run 7 (((WordStack.pushRecord registers (fun _ : Fin 2 => 1) 0).seq
+    (WordStack.popRecord registers target 0)).program 11) 15 ⟨0, dirty⟩ = some (7, 15) := by
+  decide
 
 end CslibFrontierTests.WordRAMStackRecord

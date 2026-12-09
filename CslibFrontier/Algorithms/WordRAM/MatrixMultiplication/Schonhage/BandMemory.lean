@@ -81,44 +81,32 @@ theorem small_fits {w L m N v : ℕ} (hfit : Fits w (wordBudget L m N)) (hv : v 
 word-budget inequality. The sizes of unreachable padded row-major products are irrelevant. -/
 theorem memory_fits {w L m N : ℕ} (hfit : Fits w (wordBudget L m N)) :
     Fits w (memoryEnd L m N) := by
-  have h7 : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
-  apply hfit.of_le
-  unfold memoryEnd catalogueBase tableBase inverseBase snapshotBase inputEnd
-    Encoding.scratchBase Encoding.outputBase wordBudget
-  nlinarith only [h7, Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-    Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L),
-    Nat.zero_le (2 * numBands L m N * 10 ^ L)]
+  have _ : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
+  simp only [memoryEnd, catalogueBase, tableBase, inverseBase, snapshotBase, inputEnd,
+    Encoding.scratchBase, Encoding.outputBase, wordBudget] at hfit ⊢
+  fits
 
 /-- Both table-store addresses and all population/count arithmetic fit before table execution. -/
 theorem tables_fit {w L m N : ℕ} (hfit : Fits w (wordBudget L m N)) :
     Fits w (inverseBase L m N + tableBase L m N + 2 ^ L + L + 4) := by
-  have h7 : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
-  apply hfit.of_le
-  unfold tableBase inverseBase snapshotBase inputEnd Encoding.scratchBase Encoding.outputBase
-    wordBudget
-  nlinarith only [h7, Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-    Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L),
-    Nat.zero_le (2 * numBands L m N * 10 ^ L)]
+  have _ : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
+  simp only [tableBase, inverseBase, snapshotBase, inputEnd, Encoding.scratchBase,
+    Encoding.outputBase, wordBudget] at hfit ⊢
+  fits
 
 /-- Every original band index admits the already proved native digit-loop fits. -/
 theorem split_fits {w L m N a : ℕ} (hfit : Fits w (wordBudget L m N)) (ha : a < 7 ^ L) :
     Fits w (a + L + 16 * 10 ^ L + 16) := by
-  have h7 : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
-  apply hfit.of_le
-  unfold wordBudget
-  nlinarith only [ha, h7, Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-    Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L),
-    Nat.zero_le (2 * numBands L m N * 10 ^ L)]
+  have _ : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
+  unfold wordBudget at hfit
+  fits
 
 /-- The unchanged native encoder's arithmetic/address premise follows from this client's
 explicit original-parameter bound. Its signed magnitude premise remains separate. -/
 theorem encoder_fits {w L m N : ℕ} (hfit : Fits w (wordBudget L m N)) :
     Fits w (Encoding.addressBound L) := by
-  apply hfit.of_le
-  unfold Encoding.addressBound wordBudget
-  have hpos : 1 ≤ 10 ^ L := Nat.one_le_pow L 10 (by decide)
-  nlinarith only [hpos, Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-    Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L),
-    Nat.zero_le (2 * numBands L m N * 10 ^ L)]
+  have _ : 1 ≤ 10 ^ L := Nat.one_le_pow L 10 (by decide)
+  simp only [Encoding.addressBound, wordBudget] at hfit ⊢
+  fits
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparation

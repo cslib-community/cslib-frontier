@@ -75,52 +75,76 @@ private theorem orient_reverse (hp : Function.Injective p) (s : E → Bool) (x :
   rw [hsum, ← label_ι S p i]
   exact reverse_comp_of_injective (label_injective S hp) (Sum.elim s x) (S.ι i)
 
+omit [DecidableEq E] hp in
+private theorem realizesOfLegalIff_sound (spec : Vertex E)
+    (hspec : ∀ s, ((gen g).graph Prim.interp).Legal (s ∘ p) ↔ spec.Sat s)
+    {s : E → Bool} {x : Inner S → Bool}
+    (hx : (ConstraintGraph.Replacement.component (graph S p)).Legal s x) : spec.Sat s := by
+  have ht := S.sound ((legal_iff S p s x).1 hx)
+  have hboundary : orient S p s x ∘ S.ι = s ∘ p := funext (orient_ι S p s x)
+  rw [hboundary] at ht
+  exact (hspec _).1 ht
+
+omit [DecidableEq E] hp in
+private theorem realizesOfLegalIff_legal_canon (spec : Vertex E)
+    (hspec : ∀ s, ((gen g).graph Prim.interp).Legal (s ∘ p) ↔ spec.Sat s)
+    {s : E → Bool} (hs : spec.Sat s) :
+    (ConstraintGraph.Replacement.component (graph S p)).Legal s (restrict S (S.enc (s ∘ p))) := by
+  apply (legal_iff S p s _).2
+  rw [orient_restrict S p s (t := S.enc (s ∘ p)) (S.enc_ι (s ∘ p))]
+  exact S.legal_enc ((hspec _).2 hs)
+
+include hp in
+private theorem realizesOfLegalIff_move (spec : Vertex E)
+    (hspec : ∀ s, ((gen g).graph Prim.interp).Legal (s ∘ p) ↔ spec.Sat s)
+    {s : E → Bool} (e : E) (hs : spec.Sat s) (ht : spec.Sat (reverse s e)) :
+    ∃ x,
+      ReflTransGen ((ConstraintGraph.Replacement.component (graph S p)).Step s)
+        (restrict S (S.enc (s ∘ p))) x ∧
+      (ConstraintGraph.Replacement.component (graph S p)).Legal (reverse s e) x ∧
+      ReflTransGen ((ConstraintGraph.Replacement.component (graph S p)).Step (reverse s e))
+        x (restrict S (S.enc (reverse s e ∘ p))) := by
+  classical
+  have hs' := (hspec _).2 hs
+  have ht' := (hspec _).2 ht
+  by_cases he : e ∈ Set.range p
+  · obtain ⟨i, rfl⟩ := he
+    have hflip : reverse s (p i) ∘ p = reverse (s ∘ p) i := reverse_comp_of_injective hp s i
+    rw [hflip] at ht'
+    obtain ⟨u, hpre, hmid, hpost⟩ := S.lift i hs' ht'
+    have hu := agrees_of_innerReach S p s (S.enc_ι _) hpre
+    have hnew : orient S p (reverse s (p i)) (restrict S u) = reverse u (S.ι i) := by
+      rw [orient_reverse S p hp, orient_restrict S p s hu]
+    have hv : Agrees S p (reverse s (p i)) (reverse u (S.ι i)) := fun x =>
+      (congrFun hnew (S.ι x)).symm.trans (orient_ι S p _ _ x)
+    have hrestrict : restrict S (reverse u (S.ι i)) = restrict S u :=
+      reverse_comp_of_not_mem_range u (fun x h => x.property ⟨i, h.symm⟩)
+    refine ⟨restrict S u, inner_path S p s (S.enc_ι _) hpre, ?_, ?_⟩
+    · apply (legal_iff S p _ _).2
+      exact hnew.symm ▸ hmid
+    · have hr := inner_path S p (reverse s (p i)) hv hpost
+      simpa only [hrestrict, ← hflip] using hr
+  · have hflip : reverse s e ∘ p = s ∘ p :=
+      reverse_comp_of_not_mem_range s (fun i hi => he ⟨i, hi⟩)
+    have hcanon : restrict S (S.enc (reverse s e ∘ p)) = restrict S (S.enc (s ∘ p)) :=
+      congrArg (fun β => restrict S (S.enc β)) hflip
+    refine ⟨restrict S (S.enc (s ∘ p)), .refl, ?_, ?_⟩
+    · apply (legal_iff S p _ _).2
+      rw [← hcanon, orient_restrict S p _
+        (t := S.enc (reverse s e ∘ p)) (S.enc_ι (reverse s e ∘ p))]
+      exact S.legal_enc ht'
+    · rw [hcanon]
+      exact .refl
+
+include hp in
 /-- An open implementation realizes any ambient vertex with the same boundary legality. -/
 def realizesOfLegalIff (spec : Vertex E)
     (hspec : ∀ s, ((gen g).graph Prim.interp).Legal (s ∘ p) ↔ spec.Sat s) :
     Realizes (ConstraintGraph.Replacement.component (graph S p)) spec where
   canon s := restrict S (S.enc (s ∘ p))
-  sound {s x} hx := by
-    have ht := S.sound ((legal_iff S p s x).1 hx)
-    have hboundary : orient S p s x ∘ S.ι = s ∘ p := funext (orient_ι S p s x)
-    rw [hboundary] at ht
-    exact (hspec _).1 ht
-  legal_canon {s} hs := by
-    apply (legal_iff S p s _).2
-    rw [orient_restrict S p s (t := S.enc (s ∘ p)) (S.enc_ι (s ∘ p))]
-    exact S.legal_enc ((hspec _).2 hs)
-  move {s} e hs ht := by
-    classical
-    have hs' := (hspec _).2 hs
-    have ht' := (hspec _).2 ht
-    by_cases he : e ∈ Set.range p
-    · obtain ⟨i, rfl⟩ := he
-      have hflip : reverse s (p i) ∘ p = reverse (s ∘ p) i := reverse_comp_of_injective hp s i
-      rw [hflip] at ht'
-      obtain ⟨u, hpre, hmid, hpost⟩ := S.lift i hs' ht'
-      have hu := agrees_of_innerReach S p s (S.enc_ι _) hpre
-      have hnew : orient S p (reverse s (p i)) (restrict S u) = reverse u (S.ι i) := by
-        rw [orient_reverse S p hp, orient_restrict S p s hu]
-      have hv : Agrees S p (reverse s (p i)) (reverse u (S.ι i)) := fun x =>
-        (congrFun hnew (S.ι x)).symm.trans (orient_ι S p _ _ x)
-      have hrestrict : restrict S (reverse u (S.ι i)) = restrict S u :=
-        reverse_comp_of_not_mem_range u (fun x h => x.property ⟨i, h.symm⟩)
-      refine ⟨restrict S u, inner_path S p s (S.enc_ι _) hpre, ?_, ?_⟩
-      · apply (legal_iff S p _ _).2
-        exact hnew.symm ▸ hmid
-      · have hr := inner_path S p (reverse s (p i)) hv hpost
-        simpa only [hrestrict, ← hflip] using hr
-    · have hflip : reverse s e ∘ p = s ∘ p :=
-        reverse_comp_of_not_mem_range s (fun i hi => he ⟨i, hi⟩)
-      have hcanon : restrict S (S.enc (reverse s e ∘ p)) = restrict S (S.enc (s ∘ p)) :=
-        congrArg (fun β => restrict S (S.enc β)) hflip
-      refine ⟨restrict S (S.enc (s ∘ p)), .refl, ?_, ?_⟩
-      · apply (legal_iff S p _ _).2
-        rw [← hcanon, orient_restrict S p _
-          (t := S.enc (reverse s e ∘ p)) (S.enc_ι (reverse s e ∘ p))]
-        exact S.legal_enc ht'
-      · rw [hcanon]
-        exact .refl
+  sound := realizesOfLegalIff_sound S p spec hspec
+  legal_canon := realizesOfLegalIff_legal_canon S p spec hspec
+  move := realizesOfLegalIff_move S p hp spec hspec
 
 /-- Canonical private directions are the open implementation's canonical directions. -/
 theorem realizesOfLegalIff_canon (spec : Vertex E)

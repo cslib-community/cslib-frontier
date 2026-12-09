@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.P.Closure
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Recursive presentations of `P`, polynomial-time transducers, and lower `≤ₘᵖ`-cones
@@ -182,9 +181,8 @@ private def decodeRunOutput (r : List ℕ × Bool) : List Bool :=
   if r.2 then r.1.map (· != 0) else []
 
 private theorem computableInPolyTime_decodeRunOutput :
-    ComputableInPolyTime decodeRunOutput eOut encBits :=
-  ComputableInPolyTime.ite (.snd (encList encUnary) encBool)
-    (computableInPolyTime_map_ne_zero.comp (.fst (encList encUnary) encBool)) (.const [])
+    ComputableInPolyTime decodeRunOutput eOut encBits := by
+  polytime [decodeRunOutput, eOut]
 
 /-- The output of the `i`-th machine on `w` within its polynomial clock `clock i |w|`, decoded as a
 bit word if the machine has halted, and `[]` otherwise. -/
@@ -194,11 +192,8 @@ def transducerIndexed (p : ℕ × List Bool) : List Bool :=
 /-- For each fixed index `i`, `w ↦ transducerIndexed (i, w)` is computable in polynomial time. -/
 theorem computableInPolyTime_transducerIndexed (i : ℕ) :
     ComputableInPolyTime (fun w => transducerIndexed (i, w)) encBits encBits := by
-  have hc : ComputableInPolyTime (fun w : List Bool => clock i w.length) encBits encUnary :=
-    (unary_pow i).comp (by fun_prop)
-  exact computableInPolyTime_decodeRunOutput.comp
-    (show ComputableInPolyTime (fun w : List Bool => runIndexed i w (clock i w.length))
-      encBits eOut by fun_prop)
+  have _ := computableInPolyTime_decodeRunOutput
+  polytime [transducerIndexed, clock]
 
 /-- Every polynomial-time function `List Bool → List Bool` is realized by `transducerIndexed` at
 arbitrarily large indices. -/

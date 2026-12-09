@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 public import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
 public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The Nisan–Wigderson generator for formulas
@@ -167,15 +168,13 @@ private theorem hybrid_input_spec [CommSemiring K] [DecidableEq L]
     have hg : G = aeval (fun k => ψ (.inl (S j k))) f := by
       simp [G, hybridInput, hj, aeval_rename, Function.comp_def, hψ]
     have hdeg1 : G.totalDegree ≤ f.totalDegree + 1 := by
-      rw [hg]
-      refine (totalDegree_aeval_le (fun k => ?_) f).trans (Nat.le_succ _)
-      by_cases hk : k ∈ A
-      · obtain ⟨x, hx⟩ := hAX k hk
-        rw [hx]
-        exact totalDegree_X_le x
-      · obtain ⟨c, hc⟩ := hAC k hk
-        rw [hc, totalDegree_C]
-        exact Nat.zero_le 1
+      have hψk (k : Fin m) : (ψ (.inl (S j k))).totalDegree ≤ 1 := by
+        by_cases hk : k ∈ A
+        · obtain ⟨x, hx⟩ := hAX k hk
+          total_degree [hx]
+        · obtain ⟨c, hc⟩ := hAC k hk
+          total_degree [hc]
+      total_degree [hg]
     refine ⟨hdeg1, .inl ?_⟩
     rw [hg]
     exact ⟨(card_support_aeval_le_of_degreeOf_le_one hmul hAX hAC).trans
@@ -294,8 +293,7 @@ theorem exists_eval_nwGenerator_ne_zero_of_totalDegree_le [Field K] [CharZero K]
   set grid := (range (d * e + 1)).image (Nat.cast : ℕ → K)
   have hdeg : (aeval (nwGenerator f S) P).totalDegree < #grid := by
     rw [card_image_of_injective _ Nat.cast_injective, card_range, Nat.lt_succ_iff]
-    exact (totalDegree_aeval_le_mul (fun i => (totalDegree_rename_le _ f).trans he) _).trans
-      (Nat.mul_le_mul_right e hd)
+    total_degree [show nwGenerator f S = fun i => rename (S i) f from rfl]
   obtain ⟨z, hz, hne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hP hdeg
   refine ⟨z, fun l => ?_, ?_⟩
   · obtain ⟨k, hk, hzk⟩ := mem_image.1 (hz l)

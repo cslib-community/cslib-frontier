@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Extensive.PerfectInfoEmbedding
 public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
@@ -566,86 +565,30 @@ theorem zeroSeqGame_equilibria_and_deviation :
     linarith
   exact ⟨hbnash, hval0, hval1, hsnash, hmnash, hstay_not_br, hcomp.2.2⟩
 
-private theorem zeroSeqGame_terminal_seq_cases (z : Terminal zeroSeqGame) :
-    (z.seq false = [⟨false, false⟩] ∧ z.seq true = [] ∧ z.chanceWeight * z.payoff false = 0) ∨
-    (∃ a₁ a₂ : Bool,
-      z.seq false = [⟨false, true⟩, ⟨true, a₁⟩] ∧ z.seq true = [⟨(), a₂⟩] ∧
-      z.chanceWeight * z.payoff false = zsLeafPayoff a₁ a₂ false) := by
-  rcases z with _ | ⟨⟩ | ⟨_ | _, sub⟩
-  · cases sub
-    exact .inl ⟨by simp, by simp, by simp⟩
-  · rcases sub with _ | ⟨⟩ | ⟨a₁, sub'⟩
-    rcases sub' with _ | ⟨⟩ | ⟨a₂, sub''⟩
-    cases sub''
-    exact .inr ⟨a₁, a₂, by simp, by simp, by simp⟩
-
-private theorem zsTerminal_payoff_false (a₁ a₂ : Bool) :
-    (Terminal.decision true (Terminal.decision a₁ (Terminal.decision a₂ Terminal.leaf)) :
-        Terminal zeroSeqGame).payoff false = zsLeafPayoff a₁ a₂ false := by
-  simp
-
-private theorem zs_seqVar_true_cases (τ : SeqVar zeroSeqGame true) :
-    τ.val = [] ∨ τ.val = [⟨(), false⟩] ∨ τ.val = [⟨(), true⟩] := by
-  obtain ⟨z, rem, hz⟩ := τ.property
-  rcases zeroSeqGame_terminal_seq_cases z with ⟨_, hz1, _⟩ | ⟨_, _, _, hz1, _⟩
-  · rw [hz1] at hz
-    rcases hτ : τ.val with _ | ⟨x, tl⟩
-    · exact .inl rfl
-    · rw [hτ] at hz; simp at hz
-  · rw [hz1] at hz
-    rcases hτ : τ.val with _ | ⟨⟨⟨⟩, b⟩, _ | ⟨y, tl⟩⟩
-    · exact .inl rfl
-    · cases b
-      · exact .inr (.inl rfl)
-      · exact .inr (.inr rfl)
-    · rw [hτ] at hz; simp at hz
-
-private theorem zs_seqVar_false_cases (σ : SeqVar zeroSeqGame false) :
-    σ.val = [] ∨ σ.val = [⟨false, false⟩] ∨ σ.val = [⟨false, true⟩] ∨
-      σ.val = [⟨false, true⟩, ⟨true, false⟩] ∨ σ.val = [⟨false, true⟩, ⟨true, true⟩] := by
-  obtain ⟨z, rem, hz⟩ := σ.property
-  rcases zeroSeqGame_terminal_seq_cases z with ⟨hz0, _, _⟩ | ⟨_, _, hz0, _, _⟩
-  · rw [hz0] at hz
-    rcases hσ : σ.val with _ | ⟨⟨_ | _, b⟩, _ | ⟨y, tl⟩⟩
-    · exact .inl rfl
-    · cases b
-      · exact .inr (.inl rfl)
-      · rw [hσ] at hz; simp at hz
-    · rw [hσ] at hz; simp at hz
-    · rw [hσ] at hz; simp at hz
-    · rw [hσ] at hz; simp at hz
-  · rw [hz0] at hz
-    rcases hσ : σ.val with _ | ⟨⟨_ | _, b⟩, tl⟩
-    · exact .inl rfl
-    · rcases htl : tl with _ | ⟨⟨_ | _, c⟩, _ | ⟨y, tl'⟩⟩
-      · cases b
-        · rw [hσ, htl] at hz; simp at hz
-        · exact .inr (.inr (.inl rfl))
-      · rw [hσ, htl] at hz; simp at hz
-      · rw [hσ, htl] at hz; simp at hz
-      · cases b
-        · rw [hσ, htl] at hz; simp at hz
-        · cases c
-          · exact .inr (.inr (.inr (.inl rfl)))
-          · exact .inr (.inr (.inr (.inr rfl)))
-      · rw [hσ, htl] at hz; simp at hz
-    · rw [hσ] at hz; simp at hz
+open Classical in
+private theorem zs_seqNash_value {x : SeqVar zeroSeqGame false → ℝ}
+    {y : SeqVar zeroSeqGame true → ℝ} (h : zeroSeqGame.IsSeqNash x y) :
+    x ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ y) = 1 / 3 := by
+  have ⟨_, hval0, _, hsnash, _⟩ := zeroSeqGame_equilibria_and_deviation
+  let xStar := zeroSeqGame.behaviorToRealizationPlan false (zsOptB false)
+  let yStar := zeroSeqGame.behaviorToRealizationPlan true (zsOptB true)
+  have hstar_val : xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar) = 1 / 3 := by
+    rw [← evalBehavior_eq_seqPayoffMat, hval0]
+  have hmat := zeroSeqGame_isZeroSum.seqPayoffMat_true_of_perfectRecall zeroSeqGame_perfectRecall
+  have h1 := h.1.2 xStar hsnash.1.1
+  have h2 := hsnash.1.2 x h.1.1
+  have h3 : xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar) ≤
+      xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ y) := by
+    simpa [hmat, neg_mulVec, dotProduct_neg, neg_le_neg_iff] using hsnash.2.2 y h.2.1
+  have h4 : x ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ y) ≤
+      x ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar) := by
+    simpa [hmat, neg_mulVec, dotProduct_neg, neg_le_neg_iff] using h.2.2 yStar hsnash.2.1
+  linarith
 
 open Classical in
-private theorem sum_terminal_add (z₁ z₂ : Terminal zeroSeqGame) (hne : z₁ ≠ z₂) (v₁ v₂ : ℝ) :
-    (∑ z : Terminal zeroSeqGame, if z = z₁ then v₁ else if z = z₂ then v₂ else 0) = v₁ + v₂ := by
-  rw [← add_sum_erase univ _ (mem_univ z₁)]
-  simp only [↓reduceIte]
-  congr 1
-  rw [sum_eq_single z₂ (fun z hz hne2 => by simp [ne_of_mem_erase hz, hne2])
-    (fun hm => absurd (mem_erase.2 ⟨hne.symm, mem_univ z₂⟩) hm)]
-  simp [hne.symm]
-
-open Classical in
-/-- Constant `1 / 3` dual multiplier satisfies the primal/dual LP inequalities for `zsOptB`, proving
-explicitly via `IsZeroSum.exists_seq_lp_minimax` and `IsZeroSum.exists_behavior_minimax` that the
-minimax value of `zeroSeqGame` is exactly `1 / 3` (and existence theorems `exists_isSeqNash`,
-`exists_isBehaviorNash` apply). -/
+/-- Minimax value of `zeroSeqGame` is `1 / 3` via `IsZeroSum.exists_seq_lp_minimax`,
+`IsZeroSum.exists_behavior_minimax`, and `IsZeroSum.seq_weak_duality` (alongside
+`exists_isSeqNash` and `exists_isBehaviorNash`). -/
 theorem zeroSeqGame_lp_minimax_value :
     (∃ v x y q p,
       zeroSeqGame.IsRealizationPlan false x ∧ zeroSeqGame.IsRealizationPlan true y ∧
@@ -659,412 +602,16 @@ theorem zeroSeqGame_lp_minimax_value :
           v = 1 / 3) ∧
       (∃ x y, zeroSeqGame.IsSeqNash x y) ∧
       (∃ β : ∀ i, ∀ h : zsH i, zsAct i h → ℝ, zeroSeqGame.IsBehaviorNash β) := by
-  let xStar := zeroSeqGame.behaviorToRealizationPlan false (zsOptB false)
-  let yStar := zeroSeqGame.behaviorToRealizationPlan true (zsOptB true)
-  let qConst : Option {h : zsH true // zeroSeqGame.OccursInfoSet true h} → ℝ := fun _ => 1 / 3
-  let pConst : Option {h : zsH false // zeroSeqGame.OccursInfoSet false h} → ℝ := fun _ => 1 / 3
-  have hxStar : zeroSeqGame.IsRealizationPlan false xStar :=
-    isRealizationPlan_behaviorToRealizationPlan (zeroSeqGame_perfectRecall false)
-      (zsOptB_isBehavior false)
-  have hyStar : zeroSeqGame.IsRealizationPlan true yStar :=
-    isRealizationPlan_behaviorToRealizationPlan (zeroSeqGame_perfectRecall true)
-      (zsOptB_isBehavior true)
-  have hunit_occ : zeroSeqGame.OccursInfoSet true () :=
-    ⟨.decision true (.decision true .here), rfl⟩
-  have hinfo_unit : zeroSeqGame.infoSeq true () = [] := by
-    have hv : (.decision true (.decision true .here) : Node zeroSeqGame).IsDecisionOf true () := rfl
-    rw [← (zeroSeqGame_perfectRecall true).playerSeq_eq_infoSeq hv]
-    rfl
-  have hF_occ : zeroSeqGame.OccursInfoSet false false := ⟨.here, rfl⟩
-  have hT_occ : zeroSeqGame.OccursInfoSet false true := ⟨.decision true .here, rfl⟩
-  have hinfo_F : zeroSeqGame.infoSeq false false = [] := by
-    have hv : (.here : Node zeroSeqGame).IsDecisionOf false false := rfl
-    rw [← (zeroSeqGame_perfectRecall false).playerSeq_eq_infoSeq hv]
-    rfl
-  have hinfo_T : zeroSeqGame.infoSeq false true = [⟨false, true⟩] := by
-    have hv : (.decision true .here : Node zeroSeqGame).IsDecisionOf false true := rfl
-    rw [← (zeroSeqGame_perfectRecall false).playerSeq_eq_infoSeq hv]
-    rfl
-  have hqConst_feas : (seqMat zeroSeqGame true)ᵀ *ᵥ qConst ≤
-      (zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar := by
-    intro τ
-    have hrow : ((seqMat zeroSeqGame true)ᵀ *ᵥ qConst) τ =
-        qConst none * (seqMat zeroSeqGame true *ᵥ Pi.single τ (1 : ℝ)) none +
-          (1 / 3 : ℝ) * (seqMat zeroSeqGame true *ᵥ Pi.single τ (1 : ℝ))
-            (some ⟨(), hunit_occ⟩) := by
-      have hdot : ((seqMat zeroSeqGame true)ᵀ *ᵥ qConst) τ =
-          ((seqMat zeroSeqGame true)ᵀ *ᵥ qConst) ⬝ᵥ Pi.single τ (1 : ℝ) := by
-        rw [dotProduct, sum_eq_single τ (fun _ _ h => by simp [h]) (fun h => absurd (mem_univ _) h)]
-        simp
-      rw [hdot, Matrix.mulVec_transpose, ← Matrix.dotProduct_mulVec, dotProduct, Fintype.sum_option]
-      congr 1
-      rw [sum_eq_single ⟨(), hunit_occ⟩]
-      · intro h _ hne; rcases h with ⟨⟨⟩, _⟩; exact absurd rfl hne
-      · intro hm; exact absurd (mem_univ _) hm
-    have hArow : ((zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar) τ =
-        ∑ z : Terminal zeroSeqGame,
-          (z.chanceWeight * realizationProbBehavior (zsOptB false) (z.seq false) *
-            (if z.seq true = τ.val then 1 else 0)) * z.payoff false := by
-      have hdot : ((zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar) τ =
-          xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ Pi.single τ (1 : ℝ)) := by
-        have hs : ((zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar) τ =
-            ((zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar) ⬝ᵥ Pi.single τ (1 : ℝ) := by
-          rw [dotProduct, sum_eq_single τ (fun _ _ h => by simp [h])
-            (fun h => absurd (mem_univ _) h)]
-          simp
-        rw [hs, Matrix.mulVec_transpose, ← Matrix.dotProduct_mulVec]
-      have hcol : Pi.single (M := fun _ => ℝ) τ (1 : ℝ) =
-          fun τ₁ => if τ₁.val = τ.val then 1 else 0 := by
-        ext τ₁
-        simp only [Pi.single_apply, Subtype.ext_iff, eq_comm]
-      have hxStar_eq : xStar = fun σ => realizationProbBehavior (zsOptB false) σ.val := by
-        ext σ; exact ExtensiveTree.behaviorToRealizationPlan_apply _ _ _ _
-      rw [hdot, hxStar_eq, hcol]
-      exact seqPayoffMat_bilinear zeroSeqGame false (realizationProbBehavior (zsOptB false))
-        (fun t => if t = τ.val then 1 else 0)
-    have hcol_q : ((seqMat zeroSeqGame true)ᵀ *ᵥ qConst) τ =
-        if τ.val = [] then 0 else 1 / 3 := by
-      rw [hrow, seqMat_mulVec_none,
-        seqMat_mulVec_some (zeroSeqGame_perfectRecall true) ⟨(), hunit_occ⟩]
-      have hinf_eq : SeqVar.infoSeq (zeroSeqGame_perfectRecall true) hunit_occ =
-          SeqVar.nil zeroSeqGame true := by
-        apply Subtype.ext; rw [SeqVar.infoSeq_val, hinfo_unit]; simp
-      rw [hinf_eq]
-      rcases zs_seqVar_true_cases τ with h | h | h
-      · have hτ : τ = SeqVar.nil zeroSeqGame true := Subtype.ext (by simp [h])
-        have hne_nil : ∀ a : zsAct true (),
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall true) hunit_occ a ≠
-              SeqVar.nil zeroSeqGame true := fun a he =>
-          seqVar_infoSeqExt_ne_nil (zeroSeqGame_perfectRecall true) hunit_occ a
-            (by simpa using congrArg Subtype.val he)
-        have hrhs : (if τ.val = [] then (0 : ℝ) else 1 / 3) = 0 := by simp [h]
-        rw [hrhs, hτ]
-        simp [qConst, hne_nil, Pi.single_eq_same, Pi.single_eq_of_ne]
-      · have hτ : τ = SeqVar.infoSeqExt (zeroSeqGame_perfectRecall true) hunit_occ false :=
-          Subtype.ext (by simp [SeqVar.infoSeqExt_val, hinfo_unit, h])
-        have hne_nil : SeqVar.nil zeroSeqGame true ≠ τ := fun he => by
-          have := congrArg Subtype.val he
-          rw [h] at this; exact absurd this.symm (by simp)
-        have hne_tf : SeqVar.infoSeqExt (zeroSeqGame_perfectRecall true) hunit_occ true ≠ τ := by
-          rw [hτ]
-          intro he
-          exact Bool.false_ne_true.symm
-            (eq_of_heq (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).2)
-        have hrhs : (if τ.val = [] then (0 : ℝ) else 1 / 3) = 1 / 3 := by simp [h]
-        rw [hrhs, hτ]
-        rw [hτ] at hne_nil hne_tf
-        simp [qConst, hne_nil, hne_tf, Pi.single_eq_same, Pi.single_eq_of_ne]
-      · have hτ : τ = SeqVar.infoSeqExt (zeroSeqGame_perfectRecall true) hunit_occ true :=
-          Subtype.ext (by simp [SeqVar.infoSeqExt_val, hinfo_unit, h])
-        have hne_nil : SeqVar.nil zeroSeqGame true ≠ τ := fun he => by
-          have := congrArg Subtype.val he
-          rw [h] at this; exact absurd this.symm (by simp)
-        have hne_ft : SeqVar.infoSeqExt (zeroSeqGame_perfectRecall true) hunit_occ false ≠ τ := by
-          rw [hτ]
-          intro he
-          exact Bool.false_ne_true
-            (eq_of_heq (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).2)
-        have hrhs : (if τ.val = [] then (0 : ℝ) else 1 / 3) = 1 / 3 := by simp [h]
-        rw [hrhs, hτ]
-        rw [hτ] at hne_nil hne_ft
-        simp [qConst, hne_nil, hne_ft, Pi.single_eq_same, Pi.single_eq_of_ne]
-    have hA_val : ((zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar) τ =
-        if τ.val = [] then 0 else 1 / 3 := by
-      rw [hArow]
-      rcases zs_seqVar_true_cases τ with h | h | h
-      · simp only [h, ↓reduceIte]
-        refine sum_eq_zero fun z _ => ?_
-        rcases zeroSeqGame_terminal_seq_cases z with ⟨_, _, hz0⟩ | ⟨_, _, _, hz1, _⟩
-        · have : (z.chanceWeight * realizationProbBehavior (zsOptB false) (z.seq false) *
-              (if z.seq true = [] then (1 : ℝ) else 0)) * z.payoff false =
-              (z.chanceWeight * z.payoff false) *
-                (realizationProbBehavior (zsOptB false) (z.seq false) *
-                  (if z.seq true = [] then 1 else 0)) := by ring
-          rw [this, hz0, zero_mul]
-        · simp [hz1]
-      · rw [h]
-        simp only [List.cons_ne_self, ↓reduceIte]
-        have hterm : ∀ z : Terminal zeroSeqGame,
-            (z.chanceWeight * realizationProbBehavior (zsOptB false) (z.seq false) *
-              (if z.seq true = [⟨(), false⟩] then (1 : ℝ) else 0)) * z.payoff false =
-            if z = .decision true (.decision false (.decision false .leaf)) then 2 / 3
-            else if z = .decision true (.decision true (.decision false .leaf)) then -(1 / 3)
-            else 0 := fun z => by
-          rcases z with _ | ⟨⟩ | ⟨_ | _, sub⟩
-          · cases sub; simp
-          · rcases sub with _ | ⟨⟩ | ⟨c₁, sub'⟩
-            rcases sub' with _ | ⟨⟩ | ⟨c₂, sub''⟩
-            cases sub''
-            cases c₁ <;> cases c₂ <;>
-              simp [zsOptB, zsTerminal_payoff_false, zsLeafPayoff]
-        simp_rw [hterm]
-        rw [sum_terminal_add _ _ (by simp)]
-        norm_num
-      · rw [h]
-        simp only [List.cons_ne_self, ↓reduceIte]
-        have hterm : ∀ z : Terminal zeroSeqGame,
-            (z.chanceWeight * realizationProbBehavior (zsOptB false) (z.seq false) *
-              (if z.seq true = [⟨(), true⟩] then (1 : ℝ) else 0)) * z.payoff false =
-            if z = .decision true (.decision false (.decision true .leaf)) then -(2 / 3)
-            else if z = .decision true (.decision true (.decision true .leaf)) then 1
-            else 0 := fun z => by
-          rcases z with _ | ⟨⟩ | ⟨_ | _, sub⟩
-          · cases sub; simp
-          · rcases sub with _ | ⟨⟩ | ⟨c₁, sub'⟩
-            rcases sub' with _ | ⟨⟩ | ⟨c₂, sub''⟩
-            cases sub''
-            cases c₁ <;> cases c₂ <;>
-              simp [zsOptB, zsTerminal_payoff_false, zsLeafPayoff]
-        simp_rw [hterm]
-        rw [sum_terminal_add _ _ (by simp)]
-        norm_num
-    rw [hcol_q, hA_val]
-  have hpConst_feas : zeroSeqGame.seqPayoffMat false *ᵥ yStar ≤
-      (seqMat zeroSeqGame false)ᵀ *ᵥ pConst := by
-    intro σ
-    have hrow : ((seqMat zeroSeqGame false)ᵀ *ᵥ pConst) σ =
-        pConst none * (seqMat zeroSeqGame false *ᵥ Pi.single σ (1 : ℝ)) none +
-          ((1 / 3 : ℝ) *
-              (seqMat zeroSeqGame false *ᵥ Pi.single σ (1 : ℝ)) (some ⟨false, hF_occ⟩) +
-            (1 / 3 : ℝ) *
-              (seqMat zeroSeqGame false *ᵥ Pi.single σ (1 : ℝ)) (some ⟨true, hT_occ⟩)) := by
-      have hdot : ((seqMat zeroSeqGame false)ᵀ *ᵥ pConst) σ =
-          ((seqMat zeroSeqGame false)ᵀ *ᵥ pConst) ⬝ᵥ Pi.single σ (1 : ℝ) := by
-        rw [dotProduct, sum_eq_single σ (fun _ _ h => by simp [h]) (fun h => absurd (mem_univ _) h)]
-        simp
-      rw [hdot, Matrix.mulVec_transpose, ← Matrix.dotProduct_mulVec, dotProduct, Fintype.sum_option]
-      congr 1
-      rw [← add_sum_erase univ _ (mem_univ ⟨false, hF_occ⟩)]
-      congr 1
-      rw [sum_eq_single ⟨true, hT_occ⟩]
-      · intro h hm hne
-        rcases h with ⟨_ | _, _⟩
-        · exact absurd rfl (ne_of_mem_erase hm)
-        · exact absurd rfl hne
-      · intro hm
-        exact absurd
-          (mem_erase.2 ⟨fun he => Bool.false_ne_true (congrArg Subtype.val he).symm, mem_univ _⟩)
-          hm
-    have hArow : (zeroSeqGame.seqPayoffMat false *ᵥ yStar) σ =
-        ∑ z : Terminal zeroSeqGame,
-          (z.chanceWeight * (if z.seq false = σ.val then 1 else 0) *
-            realizationProbBehavior (zsOptB true) (z.seq true)) * z.payoff false := by
-      have hdot : (zeroSeqGame.seqPayoffMat false *ᵥ yStar) σ =
-          Pi.single σ (1 : ℝ) ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar) := by
-        rw [dotProduct, sum_eq_single σ (fun _ _ h => by simp [h]) (fun h => absurd (mem_univ _) h)]
-        simp
-      have hcol : Pi.single (M := fun _ => ℝ) σ (1 : ℝ) =
-          fun σ₁ => if σ₁.val = σ.val then 1 else 0 := by
-        ext σ₁; simp only [Pi.single_apply, Subtype.ext_iff, eq_comm]
-      have hyStar_eq : yStar = fun τ => realizationProbBehavior (zsOptB true) τ.val := by
-        ext τ; exact ExtensiveTree.behaviorToRealizationPlan_apply _ _ _ _
-      rw [hdot, hyStar_eq, hcol]
-      exact seqPayoffMat_bilinear zeroSeqGame false (fun s => if s = σ.val then 1 else 0)
-        (realizationProbBehavior (zsOptB true))
-    have hcol_p : ((seqMat zeroSeqGame false)ᵀ *ᵥ pConst) σ =
-        if σ.val = [] ∨ σ.val = [⟨false, true⟩] then 0 else 1 / 3 := by
-      rw [hrow, seqMat_mulVec_none,
-        seqMat_mulVec_some (zeroSeqGame_perfectRecall false) ⟨false, hF_occ⟩,
-        seqMat_mulVec_some (zeroSeqGame_perfectRecall false) ⟨true, hT_occ⟩]
-      have hinfF_eq : SeqVar.infoSeq (zeroSeqGame_perfectRecall false) hF_occ =
-          SeqVar.nil zeroSeqGame false := by
-        apply Subtype.ext; rw [SeqVar.infoSeq_val, hinfo_F]; simp
-      have hinfT_eq : SeqVar.infoSeq (zeroSeqGame_perfectRecall false) hT_occ =
-          SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ true := by
-        apply Subtype.ext; rw [SeqVar.infoSeq_val, SeqVar.infoSeqExt_val, hinfo_F, hinfo_T]; rfl
-      rw [hinfF_eq, hinfT_eq]
-      have hinj_diff : ∀ {a₁ : zsAct false false} {a₂ : zsAct false true},
-          SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ a₁ ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ a₂ := fun he =>
-        Bool.false_ne_true
-          (congrArg Subtype.val (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).1)
-      rcases zs_seqVar_false_cases σ with h | h | h | h | h
-      · have hσ : σ = SeqVar.nil zeroSeqGame false := Subtype.ext (by simp [h])
-        have hF : ∀ a, SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ a ≠
-            SeqVar.nil zeroSeqGame false := fun a he =>
-          seqVar_infoSeqExt_ne_nil (zeroSeqGame_perfectRecall false) hF_occ a
-            (by simpa using congrArg Subtype.val he)
-        have hT : ∀ a, SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ a ≠
-            SeqVar.nil zeroSeqGame false := fun a he =>
-          seqVar_infoSeqExt_ne_nil (zeroSeqGame_perfectRecall false) hT_occ a
-            (by simpa using congrArg Subtype.val he)
-        have hrhs : (if σ.val = [] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ) else 1 / 3) = 0 := by
-          simp [h]
-        rw [hrhs, hσ]
-        simp [pConst, Pi.single_eq_same, Pi.single_eq_of_ne, hF, hT]
-      · have hσ : σ = SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ false :=
-          Subtype.ext (by simp [SeqVar.infoSeqExt_val, hinfo_F, h])
-        have hnil : SeqVar.nil zeroSeqGame false ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ false := fun he =>
-          seqVar_infoSeqExt_ne_nil _ hF_occ false (by simpa using (congrArg Subtype.val he).symm)
-        have hft : SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ true ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ false := fun he =>
-          Bool.false_ne_true.symm
-            (eq_of_heq (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).2)
-        have hT : ∀ a, SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ a ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ false :=
-          fun a he => (hinj_diff he.symm).elim
-        have hrhs : (if σ.val = [] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ) else 1 / 3) = 1 / 3 := by
-          simp [h]
-        rw [hrhs, hσ]
-        simp [pConst, Pi.single_eq_same, Pi.single_eq_of_ne, hnil, hft, hT]
-      · have hσ : σ = SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ true :=
-          Subtype.ext (by simp [SeqVar.infoSeqExt_val, hinfo_F, h])
-        have hnil : SeqVar.nil zeroSeqGame false ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ true := fun he =>
-          seqVar_infoSeqExt_ne_nil _ hF_occ true (by simpa using (congrArg Subtype.val he).symm)
-        have htf : SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ false ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ true := fun he =>
-          Bool.false_ne_true
-            (eq_of_heq (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).2)
-        have hT : ∀ a, SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ a ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ true :=
-          fun a he => (hinj_diff he.symm).elim
-        have hrhs : (if σ.val = [] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ) else 1 / 3) = 0 := by
-          simp [h]
-        rw [hrhs, hσ]
-        simp [pConst, Pi.single_eq_same, Pi.single_eq_of_ne, hnil, htf, hT]
-      · have hσ : σ = SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ false :=
-          Subtype.ext (by simp [SeqVar.infoSeqExt_val, hinfo_T, h])
-        have hnil : SeqVar.nil zeroSeqGame false ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ false := fun he =>
-          seqVar_infoSeqExt_ne_nil _ hT_occ false (by simpa using (congrArg Subtype.val he).symm)
-        have hF : ∀ a, SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ a ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ false :=
-          fun a he => hinj_diff he
-        have htf : SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ true ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ false := fun he =>
-          Bool.false_ne_true.symm
-            (eq_of_heq (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).2)
-        have hrhs : (if σ.val = [] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ) else 1 / 3) = 1 / 3 := by
-          simp [h]
-        rw [hrhs, hσ]
-        simp [pConst, Pi.single_eq_same, Pi.single_eq_of_ne, hnil, hF, htf]
-      · have hσ : σ = SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ true :=
-          Subtype.ext (by simp [SeqVar.infoSeqExt_val, hinfo_T, h])
-        have hnil : SeqVar.nil zeroSeqGame false ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ true := fun he =>
-          seqVar_infoSeqExt_ne_nil _ hT_occ true (by simpa using (congrArg Subtype.val he).symm)
-        have hF : ∀ a, SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hF_occ a ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ true :=
-          fun a he => hinj_diff he
-        have hft : SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ false ≠
-            SeqVar.infoSeqExt (zeroSeqGame_perfectRecall false) hT_occ true := fun he =>
-          Bool.false_ne_true
-            (eq_of_heq (Sigma.mk.inj_iff.1 (seqVar_infoSeqExt_inj _ he)).2)
-        have hrhs : (if σ.val = [] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ) else 1 / 3) = 1 / 3 := by
-          simp [h]
-        rw [hrhs, hσ]
-        simp [pConst, Pi.single_eq_same, Pi.single_eq_of_ne, hnil, hF, hft]
-    have hA_val : (zeroSeqGame.seqPayoffMat false *ᵥ yStar) σ =
-        if σ.val = [] ∨ σ.val = [⟨false, false⟩] ∨ σ.val = [⟨false, true⟩] then 0 else 1 / 3 := by
-      rw [hArow]
-      rcases zs_seqVar_false_cases σ with h | h | h | h | h
-      · simp only [h, true_or, ↓reduceIte]
-        refine sum_eq_zero fun z _ => ?_
-        rcases zeroSeqGame_terminal_seq_cases z with ⟨hz0, _, _⟩ | ⟨_, _, hz0, _, _⟩ <;> simp [hz0]
-      · simp only [h, true_or, or_true, ↓reduceIte]
-        refine sum_eq_zero fun z _ => ?_
-        rcases zeroSeqGame_terminal_seq_cases z with ⟨_, _, hz0⟩ | ⟨_, _, hz0, _, _⟩
-        · have : (z.chanceWeight * (if z.seq false = [⟨false, false⟩] then (1 : ℝ) else 0) *
-              realizationProbBehavior (zsOptB true) (z.seq true)) * z.payoff false =
-              (z.chanceWeight * z.payoff false) *
-                ((if z.seq false = [⟨false, false⟩] then (1 : ℝ) else 0) *
-                  realizationProbBehavior (zsOptB true) (z.seq true)) := by ring
-          rw [this, hz0, zero_mul]
-        · simp [hz0]
-      · simp only [h, or_true, ↓reduceIte]
-        refine sum_eq_zero fun z _ => ?_
-        rcases zeroSeqGame_terminal_seq_cases z with ⟨hz0, _, _⟩ | ⟨_, _, hz0, _, _⟩ <;> simp [hz0]
-      · have hrhs :
-            (if σ.val = [] ∨ σ.val = [⟨false, false⟩] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ)
-              else 1 / 3) = 1 / 3 := by simp [h]
-        rw [hrhs, h]
-        have hterm : ∀ z : Terminal zeroSeqGame,
-            (z.chanceWeight *
-              (if z.seq false = [⟨false, true⟩, ⟨true, false⟩] then (1 : ℝ) else 0) *
-              realizationProbBehavior (zsOptB true) (z.seq true)) * z.payoff false =
-            if z = .decision true (.decision false (.decision false .leaf)) then 2 / 3
-            else if z = .decision true (.decision false (.decision true .leaf)) then -(1 / 3)
-            else 0 := fun z => by
-          rcases z with _ | ⟨⟩ | ⟨_ | _, sub⟩
-          · cases sub; simp
-          · rcases sub with _ | ⟨⟩ | ⟨c₁, sub'⟩
-            rcases sub' with _ | ⟨⟩ | ⟨c₂, sub''⟩
-            cases sub''
-            cases c₁ <;> cases c₂ <;>
-              simp [zsOptB, zsTerminal_payoff_false, zsLeafPayoff]
-        simp_rw [hterm]
-        rw [sum_terminal_add _ _ (by simp)]
-        norm_num
-      · have hrhs :
-            (if σ.val = [] ∨ σ.val = [⟨false, false⟩] ∨ σ.val = [⟨false, true⟩] then (0 : ℝ)
-              else 1 / 3) = 1 / 3 := by simp [h]
-        rw [hrhs, h]
-        have hterm : ∀ z : Terminal zeroSeqGame,
-            (z.chanceWeight *
-              (if z.seq false = [⟨false, true⟩, ⟨true, true⟩] then (1 : ℝ) else 0) *
-              realizationProbBehavior (zsOptB true) (z.seq true)) * z.payoff false =
-            if z = .decision true (.decision true (.decision false .leaf)) then -(2 / 3)
-            else if z = .decision true (.decision true (.decision true .leaf)) then 1
-            else 0 := fun z => by
-          rcases z with _ | ⟨⟩ | ⟨_ | _, sub⟩
-          · cases sub; simp
-          · rcases sub with _ | ⟨⟩ | ⟨c₁, sub'⟩
-            rcases sub' with _ | ⟨⟩ | ⟨c₂, sub''⟩
-            cases sub''
-            cases c₁ <;> cases c₂ <;>
-              simp [zsOptB, zsTerminal_payoff_false, zsLeafPayoff]
-        simp_rw [hterm]
-        rw [sum_terminal_add _ _ (by simp)]
-        norm_num
-    rw [hcol_p, hA_val]
-    rcases zs_seqVar_false_cases σ with h | h | h | h | h <;> simp [h]
   obtain ⟨vLP, xLP, yLP, qLP, pLP, hxLP, hyLP, hqLP, hpLP, hmidLP, hqvalLP, hpvalLP, hnashLP,
-      hmaxLP, hminLP⟩ := zeroSeqGame_isZeroSum.exists_seq_lp_minimax zeroSeqGame_perfectRecall
-  have hv_lo : (1 / 3 : ℝ) ≤ vLP := hmaxLP.2 ⟨(xStar, qConst), ⟨hxStar, hqConst_feas⟩, rfl⟩
-  have hv_hi : vLP ≤ 1 / 3 := hminLP.2 ⟨(yStar, pConst), ⟨hyStar, hpConst_feas⟩, rfl⟩
-  have hv_eq : vLP = 1 / 3 := le_antisymm hv_hi hv_lo
+      _, _⟩ := zeroSeqGame_isZeroSum.exists_seq_lp_minimax zeroSeqGame_perfectRecall
+  have hwd := ExtensiveTree.IsZeroSum.seq_weak_duality hxLP hyLP hqLP hpLP
+  have hvalLP := zs_seqNash_value hnashLP
+  have hv_eq : vLP = 1 / 3 := by linarith [hwd.1, hwd.2, hqvalLP, hpvalLP]
   obtain ⟨vB, βB, hβB_nash, hβB_0, hβB_1⟩ :=
     zeroSeqGame_isZeroSum.exists_behavior_minimax zeroSeqGame_perfectRecall
   have hβB_val : vB = 1 / 3 := by
     have hseqB := ((isBehaviorNash_iff_isSeqNash zeroSeqGame_perfectRecall βB).1 hβB_nash).2
-    let xB := zeroSeqGame.behaviorToRealizationPlan false (βB false)
-    let yB := zeroSeqGame.behaviorToRealizationPlan true (βB true)
-    have hxb : zeroSeqGame.IsRealizationPlan false xB := hseqB.1.1
-    have hyb : zeroSeqGame.IsRealizationPlan true yB := hseqB.2.1
-    have _ := ExtensiveTree.IsZeroSum.seq_weak_duality hxStar hyStar hqConst_feas hpConst_feas
-    have hwd1 : (1 / 3 : ℝ) ≤ xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yB) := by
-      calc (1 / 3 : ℝ) = qConst none := rfl
-        _ = seqRhs zeroSeqGame true ⬝ᵥ qConst := (seqRhs_dotProduct _ true qConst).symm
-        _ = (seqMat zeroSeqGame true *ᵥ yB) ⬝ᵥ qConst := by rw [hyb.2]
-        _ = yB ⬝ᵥ ((seqMat zeroSeqGame true)ᵀ *ᵥ qConst) := by
-            rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
-        _ ≤ yB ⬝ᵥ ((zeroSeqGame.seqPayoffMat false)ᵀ *ᵥ xStar) :=
-            dotProduct_le_dotProduct_of_nonneg_left hqConst_feas hyb.1
-        _ = xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yB) := by
-            rw [Matrix.mulVec_transpose, dotProduct_comm, Matrix.dotProduct_mulVec]
-    have hwd2 : xB ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar) ≤ 1 / 3 := by
-      calc xB ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar)
-          ≤ xB ⬝ᵥ ((seqMat zeroSeqGame false)ᵀ *ᵥ pConst) :=
-            dotProduct_le_dotProduct_of_nonneg_left hpConst_feas hxb.1
-        _ = (seqMat zeroSeqGame false *ᵥ xB) ⬝ᵥ pConst := by
-            rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
-        _ = seqRhs zeroSeqGame false ⬝ᵥ pConst := by rw [hxb.2]
-        _ = pConst none := seqRhs_dotProduct _ false pConst
-        _ = 1 / 3 := rfl
-    have hbr0 : xStar ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yB) ≤
-        xB ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yB) := hseqB.1.2 xStar hxStar
-    have hbr1 : xB ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yB) ≤
-        xB ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yStar) := by
-      have hmat := zeroSeqGame_isZeroSum.seqPayoffMat_true_of_perfectRecall
-        zeroSeqGame_perfectRecall
-      have h := hseqB.2.2 yStar hyStar
-      rw [hmat, neg_mulVec, dotProduct_neg, neg_mulVec, dotProduct_neg, neg_le_neg_iff] at h
-      exact h
-    have hev : xB ⬝ᵥ (zeroSeqGame.seqPayoffMat false *ᵥ yB) = vB := by
-      rw [← evalBehavior_eq_seqPayoffMat, hβB_0]
-    linarith
+    rw [← hβB_0, evalBehavior_eq_seqPayoffMat, zs_seqNash_value hseqB]
   exact ⟨⟨vLP, xLP, yLP, qLP, pLP, hxLP, hyLP, hqLP, hpLP, hmidLP, hqvalLP, hpvalLP, hnashLP,
       hv_eq⟩,
     ⟨vB, βB, hβB_nash, hβB_0, hβB_1, hβB_val⟩,

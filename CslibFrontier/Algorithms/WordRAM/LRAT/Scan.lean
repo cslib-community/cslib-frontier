@@ -108,21 +108,14 @@ theorem litBody_spec (F : Literal ℕ → Bool) (l : Literal ℕ) (st : ScanStat
       y.regs bad = (scanStep F st l).conflict.toNat ∧ y.regs lptr = x.regs lptr + 1 ∧
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs tbase = x.regs tbase ∧
       y.regs stamp = x.regs stamp ∧ y.regs lend = x.regs lend := by
-  have : Fits w (litCode l) := hfit.of_le (by
-    have : litCode l ≤ litCode (Std.Sat.Literal.negate l) + 1 := by
-      simpa only [Std.Sat.Literal.negate, Bool.not_not] using
-        litCodeBy_negate_le _root_.id (Std.Sat.Literal.negate l)
-    omega)
-  have : Fits w (litCode (Std.Sat.Literal.negate l)) := hfit.of_le (by omega)
-  have : Fits w (litCode (Std.Sat.Literal.negate l) + litCode (Std.Sat.Literal.negate l)) :=
-    hfit.of_le (by omega)
-  have : Fits w (litCode (Std.Sat.Literal.negate l) + litCode (Std.Sat.Literal.negate l) + 1) :=
-    hfit.of_le (by omega)
-  have : Fits w 1 := hfit'.of_le (by omega)
+  have : litCode l ≤ litCode (Std.Sat.Literal.negate l) + 1 := by
+    simpa only [Std.Sat.Literal.negate, Bool.not_not] using
+      litCodeBy_negate_le _root_.id (Std.Sat.Literal.negate l)
+  have hxor : litCode l ^^^ 1 = litCode (Std.Sat.Literal.negate l) := litCodeBy_xor_one _root_.id l
   obtain ⟨h0, u0, b0⟩ := st
   simp only at hhas hunit hbad
   refine WP.exists_execWithin ?_
-  wram_exec [litBody, hlit, hone, litCodeBy_xor_one, hhas, hzero, hunit]
+  wram_exec * [litBody, hlit, hone, hxor, hhas, hzero, hunit]
   all_goals wram_simp
   · simp [scanStep, hFl.mp ‹_›, hhas, hunit, hbad, hzero, hone]
   · simp [scanStep, mt hFl.mpr ‹_›, Bool.toNat_eq_zero.mp ‹_›, hbad, hzero, hone]
@@ -160,17 +153,16 @@ theorem litLoop_spec (F : Literal ℕ → Bool) (ls : List (Literal ℕ)) (st : 
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl)
     have hMl := hM l (by simp)
     have hx1 : litCode (Std.Sat.Literal.negate l) ≤ litCode l + 1 := litCodeBy_negate_le _root_.id l
-    obtain ⟨y, hy, hym, hyh, hyu, hyb, hyp, hy0, hy1, hyt, hys, hye⟩ :=
-      litBody_spec (w := w) F l st x hzero hone hlit (hF l (by simp)) hhas hunit hbad
-        (hw.of_le (by omega)) (hlw.of_le (by omega))
-    obtain ⟨z, hz, hzm, hzh, hzu, hzb, hzp, hz0, hz1, hzt, hzs, hze⟩ :=
-      ih (scanStep F st l) y hy0 hy1 (by rw [hym, hyp]; exact hrest) (by rw [hye, hyp, hend]; omega)
+    refine WP.exists_execWithin (WP.loop_iter hc ?_)
+    wram_call (litBody_spec (w := w) F l st x hzero hone hlit (hF l (by simp)) hhas hunit hbad
+        (by fits) (by fits)) with y ⟨hym, hyh, hyu, hyb, hyp, hy0, hy1, hyt, hys, hye⟩
+    wram_call (ih (scanStep F st l) y hy0 hy1 (by rw [hym, hyp]; exact hrest)
+        (by rw [hye, hyp, hend]; omega)
         (fun l' hl' => by rw [hym, hyt, hys]; exact hF l' (by simp [hl']))
         hyh hyu hyb (fun l' hl' => hM l' (by simp [hl'])) (by rw [hyt]; exact hw)
-        (by rw [hye]; exact hlw)
-    refine ⟨z, (ExecWithin.loop_iter hc hy hz).mono (by simp only [List.length_cons]; omega),
-      by rw [hzm, hym], hzh, hzu, hzb, by rw [hzp, hye], hz0, hz1, by rw [hzt, hyt],
-      by rw [hzs, hys], by rw [hze, hye]⟩
+        (by rw [hye]; exact hlw)) with z ⟨hzm, hzh, hzu, hzb, hzp, hz0, hz1, hzt, hzs, hze⟩
+    exact ⟨by simp only [List.length_cons]; omega, by rw [hzm, hym], hzh, hzu, hzb,
+      by rw [hzp, hye], hz0, hz1, by rw [hzt, hyt], by rw [hzs, hys], by rw [hze, hye]⟩
 end Specs
 
 end Cslib.Algorithms.WordRAM.LRAT

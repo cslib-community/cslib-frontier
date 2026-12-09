@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The signature protocol compared with the ideal signature functionality
@@ -315,7 +316,7 @@ private theorem eval_run_sigLedger (S : WordSignatureScheme) (κ : ℕ) (C : Fin
       (ProbOracleComp.runWith (idealStep S keys.1 keys.2) P
         (jointInit (decide ((0 : Fin 2) ∈ C)))).map Prod.fst := by
   rw [SSP.eval_run_eq_runWith]
-  simp only [sigLedger, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [sigLedger, pmf_norm]
   refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
   have step : ∀ q ω, (idealStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'))) =
       Machine.closeEval (((sigLedger S κ C).handle q).run ((pk, sk), ω)) := fun q ω =>
@@ -331,7 +332,7 @@ private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : B
     ((sigResource S κ).run P).eval = (S.keyGen κ).eval.bind fun keys =>
       (ProbOracleComp.runWith (realStep S keys.1 keys.2) P (jointInit c)).map Prod.fst := by
   rw [SSP.eval_run_eq_runWith]
-  simp only [sigResource, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [sigResource, pmf_norm]
   refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
   have step : ∀ q ω, (realStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'.reg))) =
       Machine.closeEval (((sigResource S κ).handle q).run ((pk, sk), ω.reg)) := fun q ω => by
@@ -370,9 +371,8 @@ local macro "sig_step" : tactic => `(tactic|
     Machine.runFrom_map, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
     Machine.liftRightProgram_pure, Machine.liftRightProgram_sample, Machine.closeProgram_bind,
     Machine.closeProgram_pure, Machine.closeProgram_sample, Machine.closeProgram_map,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, ProbOracleComp.sample_pure,
-    map_pure, map_bind, pure_bind, bind_assoc, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def, sigJoint, fsigOnBackdoor, fsigOnInput,
+    ProbOracleComp.sample_pure, map_pure, map_bind, pure_bind, bind_assoc, pmf_norm,
+    sigJoint, fsigOnBackdoor, fsigOnInput,
     SigState.acceptsKey, SigState.acceptsSig, Bool.false_eq_true, Bool.true_and, Bool.false_and,
     ↓reduceIte, *])
 
@@ -389,9 +389,7 @@ private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin
     (execMachine fsig.toProtocol (sigSim S) κ C)
     (fun st => (st.2.1, { st.2.2.led with toSigSlots := st.1 })) ?_ ?_ (Z κ z)
   · simp only [Machine.comp, routeCorrupt, HybridFunctionality.toMachine, sigHybrid, sigLedger,
-      execMachine, corruptRouter, IdealFunctionality.toProtocol, fsig, sigSim,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_bind,
-      PMF.pure_bind]
+      execMachine, corruptRouter, IdealFunctionality.toProtocol, fsig, sigSim, pmf_norm]
     rfl
   · rintro (⟨i, x⟩ | ⟨i, x⟩ | t) ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, ω⟩
     · by_cases hi : i ∈ C <;> sig_step <;> rfl
@@ -662,8 +660,7 @@ local macro "forge_step" : tactic => `(tactic|
     ForgeState.register, ForgeState.verify, sigResDefault, StateT.run, Option.isSome_none,
     Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true, Bool.true_and,
     Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const,
-    PMF.bind_bind, PMF.pure_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
+    pmf_norm, PMF.bind_const, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, WordSignatureScheme.signingOracle,
     SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, *])
 
@@ -822,16 +819,14 @@ theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : T
         (ProbOracleComp.runWith (frozenStep S keys.1 keys.2)
           ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
           (jointInit false)).map fun y => forgeWins S keys.1 y.2.toForgeState y.2.signed := by
-    refine Eq.trans ?_ (PMF.bind_comm _ _ _)
-    rw [WordSignatureScheme.eufCmaGame, ProbComp.eval_bind]
-    refine congrArg _ (funext fun keys => ?_)
+    rw [WordSignatureScheme.eufCmaGame]
+    pmf_swap with keys
     rw [ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith]
     refine Eq.trans (Probability.PMF.bind_congr_on_support _ _ (fun out => PMF.pure
       (!out.2.contains out.1.1 && S.verify keys.1 out.1.1 out.1.2))
       fun ⟨⟨m, σ⟩, l⟩ _ => ProbComp.eval_pure _) ?_
     simp only [ucForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, runWith_runFrom_sigForgeMachine, PMF.bind_bind, PMF.bind_map,
-      PMF.pure_bind, Function.comp_def]
+      ProbOracleComp.runWith_pure, runWith_runFrom_sigForgeMachine, pmf_norm]
     exact congrArg _ (funext fun z => PMF.bind_pure_comp _ _)
   refine NNReal.coe_le_coe.mp ?_
   rw [Game.coe_succProbability, hgame]

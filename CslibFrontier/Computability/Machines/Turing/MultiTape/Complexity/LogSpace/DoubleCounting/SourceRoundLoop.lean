@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -657,13 +656,11 @@ theorem length_run_le (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bo
   · obtain ⟨hr, _, _, bits, rfl⟩ := h
     have hc := hround r hr bits
     have hg := hreg r hr
-    simp only [encState, encSum_inl, List.length_cons, length_encProd]
-    omega
+    enc_len [encState]
   · obtain ⟨hr, bits, rfl⟩ := h
     have hc := hmember r hr bits
     have hg := hreg r hr
-    simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encProd]
-    omega
+    enc_len [encState]
   · simp [encState, encSilentOption]
   · cases verdict with
     | bad k =>
@@ -782,10 +779,7 @@ theorem next_inSpace
     ?_ ?_)
     (g := fun p : Option ControllerVerdict × Option Bool × Bool => (.inr p.1 : State κ ρ μ))
     ?_) ?_
-  · have := budget_comp_linear
-      (encIn := encProd (encProd (encRegisters encContext) encRound) encReadChoice)
-      (f := fun p : (Registers κ × ρ) × Option Bool × Bool => (p.1.1, roundReply p.1.2))
-      (returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart) (by space)
+  · have := returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart
     space [encState]
   · have hdecide : ComputableInSpace ControllerVerdict.decided encBool encVerdict
         (fun v => (encBool v).length) :=

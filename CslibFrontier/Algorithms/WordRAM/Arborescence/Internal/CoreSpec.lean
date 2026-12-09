@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ContractSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ExpandSpec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Full `edmondsCoreProg_spec` correctness and `O(n³)` memory-cost theorem (internal)
@@ -170,12 +171,9 @@ private theorem contractRoundBodyProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
       FrameStored ws n k ⟨f, inCycle, bEntry, bExit, x0⟩ s' := by
   have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
   have hfr_le := frame_le_frames hk
-  have hfit_c : ∀ u col : Fin n, Fits w (Signed.encode c[u.val][col.val]) := by
-    intro u col
-    have hb := hB u col
-    unfold Signed.encode
-    exact hfit_diff.of_le (by split_ifs <;> linarith only [hb])
-  have hx0_fit : Fits w x0.val := hws.of_le (by have := x0.isLt; dsimp only [wsSize]; omega)
+  have hfit_c : ∀ u col : Fin n, Fits w (Signed.encode c[u.val][col.val]) := fun u col => by
+    unfold Signed.encode; split_ifs <;> fits [hB u col]
+  have hx0_fit : Fits w x0.val := by dsimp only [WsFits, wsSize] at hws; fits
   let s0 : Memory.State := ⟨Function.update s₀.mem (frameRepAddr ws n k) x0.val, s₀.frontier⟩
   have hs0_fr : s0.frontier = s₀.frontier := rfl
   have hs0_mod : ∀ addr, ¬(addr = frameRepAddr ws n k) → s0.mem addr = s₀.mem addr :=
@@ -381,11 +379,8 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
     have hr_pos := r.pos
     dsimp only [wsSize] at hf
     nlinarith only [hf, hr_pos]
-  have hdiff_fit : ∀ k < n, Fits w (4 * ((k + 1) * M₀) + 2) := by
-    intro k hk
-    have hmul : (k + 1) * M₀ ≤ (n + 1) * M₀ := Nat.mul_le_mul_right M₀ (by omega)
-    have hsq1 : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow 2 (n + 1) (Nat.succ_pos n)
-    exact hwb.of_le (by dsimp only [wordBound]; linarith only [hmul, hsq1])
+  have hdiff_fit : ∀ k < n, Fits w (4 * ((k + 1) * M₀) + 2) := fun k hk => by
+    dsimp only [wordBound] at hwb; fits [Nat.one_le_pow 2 (n + 1) (Nat.succ_pos n)]
   obtain ⟨hsafe, hft⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀)
     (S := {a | ws ≤ a ∧ a < ws + wsSize n}) (c := 43 * (n * n) + 11 * n + 2)
     (body := forwardStep) (safe := ForwardStepSafe) (d := ⟨n, r.val, ws⟩) (n := n)
@@ -473,9 +468,7 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
           ⟨frameParentBase ws n k, curParentBase ws n, n⟩ sSel (by layout_omega) (by layout_omega)
           (Or.inr (by layout_omega)) (hws.of_le (by layout_omega)) (hws.of_le (by layout_omega))
           (hws.of_le (by layout_omega)) fun i hi => by
-            dsimp only
-            rw [hsel_par ⟨i, hi⟩]
-            exact hws.of_le (by have := (sel.parents[i]).isLt; layout_omega)
+            dsimp only; rw [hsel_par ⟨i, hi⟩]; dsimp only [WsFits, wsSize] at hws; fits
         have hcp_ft := framedTriple_of_spec (S := {a | ws ≤ a ∧ a < ws + wsSize n}) hcp_vh hcp_mc
           hcp_fr hcp_mod
         refine ⟨⟨hk, hws, fun _ => ⟨hsel_safe, fun _ => ⟨hfc_safe, ?_⟩⟩⟩, ?_⟩

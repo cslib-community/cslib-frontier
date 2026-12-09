@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -83,21 +84,11 @@ theorem length_le_of_mem_subspaceEvalWords (table : List (List (List Bool)))
     rw [length_of_mem_subspaceEvalStep table hword]
     exact Nat.le_max_left _ _
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_subspaceEvalStep :
     ComputableInPolyTime
       (fun p : List (List (List Bool)) × List (List Bool) => subspaceEvalStep p.1 p.2)
       (encProd encTable (encList encBits)) (encList encBits) := by
-  let encState := encProd encTable (encList encBits)
-  have hinput := fst encState encBits
-  have htable := (fst encTable (encList encBits)).comp hinput
-  have hpivot := (headD (encA := encBits) []).comp
-    ((snd encTable (encList encBits)).comp hinput)
-  have hword := snd encState encBits
-  have hwords := cons' hword (cons' hpivot (const []))
-  have hxor := bitsXorWithInput ((length_list (encList encBits)).comp htable) hwords
-  exact mapWith (computableInPolyTime_fieldMul' htable hword hxor) id'
-    ((listTail encBits).comp (snd encTable (encList encBits)))
+  polytime [subspaceEvalStep]
 
 open ComputableInPolyTime in
 /-- Subspace polynomial evaluation is polynomial time uniformly in the supplied table and
@@ -114,15 +105,11 @@ theorem computableInPolyTime_subspaceEvalWords {α : Type} {encIn : α ↪ List 
     listAppend' hvectors hpoints
   let size := fun x => (encList encBits (initial x)).length +
     (initial x).length * (2 * (table x).length + 1)
-  have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
-  have hrows := ((length_list encBits).comp hinitial).polyBounded
-  have hsize : PolyBounded (fun x => (encIn x).length) size :=
-    hinitial.polyBounded_length.add
-      (hrows.mul ((PolyBounded.const 2).mul hwidth |>.add (PolyBounded.const 1)))
   refine (iterateWith_spec htable ((length_list encBits).comp hvectors) hinitial
     computableInPolyTime_subspaceEvalStep (fun x _ state =>
       state.length ≤ (initial x).length ∧ (encList encBits state).length ≤ size x)
-    (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ hsize (fun _ _ _ _ h => h.2)).1
+    (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ (size := size) (by growth_poly)
+    (fun _ _ _ _ h => h.2)).1
   intro x _ state _ hstate
   have hrows' : (subspaceEvalStep (table x) state).length ≤ (initial x).length := by
     simpa only [length_subspaceEvalStep] using

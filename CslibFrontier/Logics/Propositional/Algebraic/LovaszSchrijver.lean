@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.ChvatalRank
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.Boolean
@@ -25,6 +24,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinExpander
 import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.SymmDiff
@@ -499,9 +499,7 @@ private noncomputable def litPoly {V R : Type*} [CommRing R] (l : Literal V) :
 omit [DecidableEq V] [LinearOrder R] in
 private theorem litPoly_totalDegree_le (l : Literal V) :
     (litPoly (R := R) l).totalDegree ≤ 1 := by
-  rcases l with ⟨v, _ | _⟩
-  · exact totalDegree_one_sub_X_le v
-  · exact totalDegree_X_le v
+  rcases l with ⟨v, _ | _⟩ <;> simp only [litPoly, Bool.cond_false, Bool.cond_true] <;> total_degree
 
 omit [DecidableEq V] in
 private theorem litPoly_grows {k : Variant} {Γ : Set (MvPolynomial V R)}
@@ -910,8 +908,7 @@ private theorem Summand.degree_mulComb_le [DecidableEq (MvPolynomial σ R)]
   simp only [mulComb, Summand.degree_def]
   have hmul : (t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f).totalDegree ≤
       t₁.base.totalDegree + t₂.base.totalDegree +
-        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree :=
-    totalDegree_mul_le (totalDegree_mul _ _) (totalDegree_finsetProd _ _)
+        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree := by total_degree
   have hsum := deg_inter_symmDiff t₁.factors t₂.factors
   omega
 
@@ -1057,7 +1054,7 @@ theorem IsProof.totalDegree_le {I E : Set (MvPolynomial σ R)} {d : ℕ}
   refine LineProof.holds h (fun _ hf => hf.2) fun r hr hp => ?_
   cases hr with
   | eqMul _ _ hd => exact hd
-  | const _ => rw [totalDegree_C]; omega
+  | const _ => simp
   | sq s hd => exact (totalDegree_pow _ _).trans (by omega)
   | add a b => exact totalDegree_add_le (hp a (by simp)) (hp b (by simp))
   | smul _ a => exact (totalDegree_C_mul_le _ _).trans (hp a (by simp))
@@ -1136,8 +1133,6 @@ private theorem lsRule_toDynamicPsatz {k : LS.Variant} {Γ : Set (MvPolynomial �
     let Γ₀ := {f | f ∈ I' ∧ f.totalDegree ≤ 2} ∪ {y | y ∈ r.premises.map id}
     ∃ m, LineProof (rules I' E' 2) Γ₀ m ∧ r.concl ∈ m ∧ m.length ≤ 3 := by
   intro I' E' Γ₀
-  have hbooldeg (v : σ) : (X v ^ 2 - X v : MvPolynomial σ R).totalDegree ≤ 2 :=
-    totalDegree_sub_le (totalDegree_X_pow_le v 2) ((totalDegree_X_le v).trans (by omega))
   cases hr with
   | nonneg v =>
     exact ⟨[X v], LineProof.nil.hyp (Or.inl ⟨Or.inr ⟨v, Or.inl rfl⟩,
@@ -1149,19 +1144,14 @@ private theorem lsRule_toDynamicPsatz {k : LS.Variant} {Γ : Set (MvPolynomial �
     exact ⟨[C _], LineProof.step (R := rules I' E' 2) LineProof.nil (Rule.const hc) (by simp),
       List.mem_cons_self, by simp⟩
   | boolPos _ v =>
-    have h1mul : (1 * (X v ^ 2 - X v) : MvPolynomial σ R).totalDegree ≤ 2 := by
-      simpa using hbooldeg v
     refine ⟨[X v ^ 2 - X v], ?_, List.mem_cons_self, by simp⟩
     simpa using LineProof.step (R := rules I' E' 2) LineProof.nil
-      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) 1 h1mul) (by simp)
+      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) 1 (by total_degree)) (by simp)
   | boolNeg _ v =>
-    have h1mul : ((-1 : MvPolynomial σ R) * (X v ^ 2 - X v)).totalDegree ≤ 2 := by
-      rw [neg_one_mul, totalDegree_neg]
-      exact hbooldeg v
     refine ⟨[X v - X v ^ 2], ?_, List.mem_cons_self, by simp⟩
     rw [show (X v - X v ^ 2 : MvPolynomial σ R) = (-1) * (X v ^ 2 - X v) by ring]
     exact LineProof.step (R := rules I' E' 2) LineProof.nil
-      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) (-1) h1mul) (by simp)
+      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) (-1) (by total_degree)) (by simp)
   | @sq _ c s hc hs =>
     have hs1 : LineProof (rules I' E' 2) Γ₀ [s ^ 2] :=
       LineProof.step (R := rules I' E' 2) LineProof.nil (Rule.sq s (by omega)) (by simp)
@@ -1540,13 +1530,11 @@ private noncomputable abbrev sepM1 : Fin 2 →₀ ℕ := Finsupp.single 1 1
 
 private theorem sepI_dynamicPsatz_two :
     RefutableInDegree (sepI R) ∅ 2 := by
-  have hdeg1 : (sepF₁ R).totalDegree ≤ 2 :=
-    totalDegree_add_le (totalDegree_X_pow_le 0 2) ((totalDegree_X_le 0).trans (by omega))
-  have hdeg2 : (sepF₂ R).totalDegree ≤ 2 := by
-    rw [sepF₂, totalDegree_neg]; exact totalDegree_X_pow_le 0 2
-  have hdeg3 : (sepF₃ R).totalDegree ≤ 1 := totalDegree_sub_le (totalDegree_X_le 1) (by simp)
-  have hdeg4 : (sepF₄ R).totalDegree ≤ 2 :=
-    totalDegree_sub_le ((totalDegree_neg _).trans_le (totalDegree_X_mul_X_le 0 1)) (by simp)
+  have ⟨hdeg1, hdeg2, hdeg3, hdeg4⟩ :
+      (sepF₁ R).totalDegree ≤ 2 ∧ (sepF₂ R).totalDegree ≤ 2 ∧
+      (sepF₃ R).totalDegree ≤ 1 ∧ (sepF₄ R).totalDegree ≤ 2 := by
+    dsimp only [sepF₁, sepF₂, sepF₃, sepF₄]
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> total_degree
   have h1 : IsProof (sepI R) ∅ 2 [X 0, sepF₂ R, sepF₁ R] := by
     have := (((IsProof.nil (I := sepI R) (E := ∅) (d := 2)).hyp (Or.inl rfl) hdeg1).hyp
       (Or.inr (Or.inl rfl)) hdeg2).add (List.mem_cons_of_mem _ List.mem_cons_self)
@@ -2216,14 +2204,8 @@ private theorem prefixCornerPoly_self {n : ℕ} {R : Type*} [CommRing R] (a : Fi
 
 private theorem prefixCornerPoly_totalDegree_le {n : ℕ} {R : Type*} [CommRing R]
     (a : Fin n → Bool) (k : ℕ) : (prefixCornerPoly (R := R) a k).totalDegree ≤ 1 := by
-  refine totalDegree_sub_le ((totalDegree_mul _ _).trans ?_) (by simp)
-  rw [← map_ofNat (C : R →+* MvPolynomial (Fin n) R) 2, totalDegree_C, zero_add]
-  refine totalDegree_finsetSum_le fun i _ => ?_
-  split_ifs
-  · rcases a i with _ | _
-    · exact totalDegree_X_le _
-    · exact totalDegree_one_sub_X_le _
-  · simp
+  total_degree [prefixCornerPoly, (map_ofNat (C : R →+* MvPolynomial (Fin n) R) 2).symm]
+  cases a _ <;> simp only [Bool.cond_true, Bool.cond_false] <;> total_degree
 
 private theorem prefixCornerPoly_step_identity {n : ℕ} {R : Type*} [CommRing R]
     (a : Fin n → Bool) {k : ℕ} (hk : k < n) :
@@ -2557,15 +2539,6 @@ private theorem php_combine_identity {R : Type*} [CommRing R] {m n : ℕ} (hnm :
   rw [h1, h2, hC]
   ring
 
-private theorem php_hole_sum_totalDegree_le {R : Type*} [CommRing R] {m n : ℕ} (j : Fin n) :
-    (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R)).totalDegree ≤ 1 :=
-  totalDegree_sub_le (by simp) (totalDegree_finsetSum_le fun i _ => totalDegree_X_le _)
-
-private theorem php_hole_pair_totalDegree_le {R : Type*} [CommRing R] {m n : ℕ}
-    (i i' : Fin m) (j : Fin n) :
-    (1 - X (i, j) - X (i', j) : MvPolynomial (Fin m × Fin n) R).totalDegree ≤ 1 :=
-  totalDegree_sub_le (totalDegree_one_sub_X_le _) (totalDegree_X_le _)
-
 /-- **`LS_+` refutes `PHP^m_n` (`m > n`) in round `1`** [GrigorievHirschPasechnik2002]:
 multiplying `X (i, j) * (1 - X (i, j) - X (i', j))` once from `cnfIneqs`, adding the
 degree-`1` squares `(1 - ∑ᵢ Xᵢⱼ)²` and Boolean axioms `(m - 2)(Xᵢⱼ² - Xᵢⱼ)` derives `-1` in round
@@ -2589,11 +2562,11 @@ theorem pigeonhole_inRound_lsPlus_one {R : Type*} [CommRing R] [LinearOrder R]
         simpa using (LS.InRound.const (R := R) le_rfl).lift
       · simp only [hii', ↓reduceIte]
         exact (LS.InRound.hyp (SOS.Psatz.holePoly_mem_cnfIneqs hii' j)).mulX (i, j)
-          (php_hole_pair_totalDegree_le i i' j)
+          (by total_degree)
     have hsq : LS.InRound .lsPlus Γ 1 ((1 - ∑ i : Fin m, X (i, j)) ^ 2) := by
       simpa using (LS.InRound.sq (k := .lsPlus) (Γ := Γ) rfl
         (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R)) zero_le_one
-        (php_hole_sum_totalDegree_le j)).lift
+        (by total_degree)).lift
     have hbool : LS.InRound .lsPlus Γ 1
         (C ((m : R) - 2) * ∑ i : Fin m, (X (i, j) ^ 2 - X (i, j))) :=
       ((LS.InRound.sum Finset.univ fun i _ =>
@@ -2661,7 +2634,7 @@ private theorem lsIsProof_php_hole_pairs {R : Type*} [CommRing R] [LinearOrder R
       · simp only [hii', ↓reduceIte]
         exact ⟨[X (i, j) * (1 - X (i, j) - X (i', j)), 1 - X (i, j) - X (i', j)],
           (LS.IsProof.nil.hyp (SOS.Psatz.holePoly_mem_cnfIneqs hii' j)).mulX (i, j)
-            (php_hole_pair_totalDegree_le i i' j) List.mem_cons_self,
+            (by total_degree) List.mem_cons_self,
           List.mem_cons_self, le_rfl⟩
   have hsum : pairs.sum = ∑ i : Fin m, ∑ i' : Fin m,
       (if i = i' then 0 else X (i, j) * (1 - X (i, j) - X (i', j))) := by
@@ -2684,7 +2657,7 @@ private theorem lsIsProof_php_hole_single {R : Type*} [CommRing R] [LinearOrder 
   have hsq : LS.IsProof .lsPlus Γ [sqp] := by
     simpa [sqp] using LS.IsProof.nil.sq (k := .lsPlus) (Γ := Γ) rfl
       (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R)) zero_le_one
-      (php_hole_sum_totalDegree_le j)
+      (by total_degree)
   let bterms : List (MvPolynomial (Fin m × Fin n) R) :=
     (Finset.univ : Finset (Fin m)).toList.map fun i => C ((m : R) - 2) * (X (i, j) ^ 2 - X (i, j))
   obtain ⟨lsB, hB, hmB, hlenB⟩ := lsIsProof_add_list_len (k := .lsPlus) (Γ := Γ) (B := 2)

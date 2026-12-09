@@ -63,4 +63,10 @@ example : SupplierChunk.answer QueryReplayGate.reader code
 example : SupplierChunk.answer QueryReplayGate.reader code
     ((1000000000, 1), .inr (QueryReplayGate.done (QueryReplayGate.row .pos .neg))) = 0 := by decide
 
+-- `SupplierChunk.encArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : SupplierChunk.Args) :
+    SupplierChunk.encArgs a =
+      encProd SupplierChunk.encContext Supplier.encArgs (a.context, a.supplier) :=
+  rfl
+
 end CslibFrontierTests.QueryReplaySupplierChunk

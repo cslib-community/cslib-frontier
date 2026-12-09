@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Guessing attacks on Sigma protocols
@@ -81,9 +82,7 @@ theorem inv_card_le_succProbability_directAttack_guessingImpersonator
     refine le_trans ?_ (le_tsum _ c₀)
     have hacc : P.verify key.2 tz.1 c₀ tz.2 = true := hsim key.2 c₀ tz htz
     simp [hacc, Probability.PMF.uniformOfFintype_apply]
-  rw [Game.succProbability, ← ENNReal.toNNReal_coe ((Fintype.card C : ℝ≥0)⁻¹)]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  rwa [ENNReal.coe_inv (by simp), ENNReal.coe_natCast]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 /-- The form for special HVZK protocols, as Exercise 19.7 states it: the general guessing bound
 instantiated at the simulator of a `SpecialHVZK` Sigma protocol. -/

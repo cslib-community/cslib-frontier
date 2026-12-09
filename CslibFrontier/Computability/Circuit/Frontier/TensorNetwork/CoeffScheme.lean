@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedContraction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketEvaluator
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -96,16 +97,14 @@ structure Terms (C Rw : Type) where
 
 /-- A node: a context, the rows still to expand, and the exponents still needed, as a dense
 list. -/
-abbrev Node (C Rw : Type) := C × (List Rw × List ℕ)
-
-/-- The context of a node. -/
-abbrev Node.ctx {C Rw : Type} (x : Node C Rw) : C := x.1
-
-/-- The rows still to expand at a node. -/
-abbrev Node.rows {C Rw : Type} (x : Node C Rw) : List Rw := x.2.1
-
-/-- The dense exponents still needed at a node. -/
-abbrev Node.exps {C Rw : Type} (x : Node C Rw) : List ℕ := x.2.2
+structure Node (C Rw : Type) where
+  /-- The context of a node. -/
+  ctx : C
+  /-- The rows still to expand at a node. -/
+  rows : List Rw
+  /-- The dense exponents still needed at a node. -/
+  exps : List ℕ
+  deriving DecidableEq, Inhabited
 
 /-- The number of nodes of the derivation for `m` modes and `L` rows. -/
 def count (m : ℕ) : ℕ → ℕ
@@ -239,7 +238,7 @@ def scheme : Scheme (Node C Rw) (ℕ × List ℕ) (List ℕ) where
   start x := (0, zero (S.prec x.ctx).2)
   next x a :=
     if x.rows ≠ [] ∧ a.1 ≤ (S.modes x.ctx).length then
-      some (x.ctx, (x.rows.tail, S.childExps x.ctx x.exps a.1))
+      some ⟨x.ctx, x.rows.tail, S.childExps x.ctx x.exps a.1⟩
     else none
   absorb x a y := (a.1 + 1, (x.rows.head?).elim a.2 fun r =>
     add (S.prec x.ctx).1 (S.prec x.ctx).2 a.2 (S.contrib x.ctx r x.exps a.1 y))
@@ -271,7 +270,7 @@ root's and whose exponents are below the root's, the recursion computes `value`,
 theorem eval_value (x₀ : C) (rows₀ : List Rw) (γ₀ : List ℕ) :
     ∀ (rows : List Rw) (γ : List ℕ), rows <:+ rows₀ → γ.length = γ₀.length →
       (∀ j, γ.getD j 0 ≤ γ₀.getD j 0) →
-      ∃ h ≤ rows.length, S.scheme.Eval (S.invariant x₀ rows₀ γ₀) (x₀, (rows, γ))
+      ∃ h ≤ rows.length, S.scheme.Eval (S.invariant x₀ rows₀ γ₀) ⟨x₀, rows, γ⟩
         (S.value x₀ rows γ) (count (S.modes x₀).length rows.length) h
   | [], γ, hs, hl, hγ =>
     ⟨0, le_rfl, Scheme.Eval.leaf (R := S.scheme) ⟨rfl, hs, hl, hγ⟩ rfl
@@ -288,35 +287,35 @@ theorem eval_value (x₀ : C) (rows₀ : List Rw) (γ₀ : List ℕ) :
       ((List.suffix_cons r rs).trans hs) (by rw [length_childExps, hl])
       (fun j => by have := hγ j; rw [getD_childExps]; split_ifs <;> omega)
     choose hgt hhgt heval using hchild
-    have hnode : (S.invariant x₀ rows₀ γ₀).node (x₀, (r :: rs, γ)) := ⟨rfl, hs, hl, hγ⟩
+    have hnode : (S.invariant x₀ rows₀ γ₀).node ⟨x₀, r :: rs, γ⟩ := ⟨rfl, hs, hl, hγ⟩
     obtain ⟨h, hh, hloop⟩ := Scheme.Loop.counted (R := S.scheme)
-      (I := S.invariant x₀ rows₀ γ₀) (x := (x₀, (r :: rs, γ))) (acc := acc)
-      (child := fun c => (x₀, (rs, S.childExps x₀ γ c)))
+      (I := S.invariant x₀ rows₀ γ₀) (x := ⟨x₀, r :: rs, γ⟩) (acc := acc)
+      (child := fun c => ⟨x₀, rs, S.childExps x₀ γ c⟩)
       (val := fun c => S.value x₀ rs (S.childExps x₀ γ c))
       (nodes := fun _ => count m rs.length) (height := hgt) (m + 1) rs.length
       (fun c hc => by
-        simp only [scheme, acc, Node.ctx, Node.rows, Node.exps, ne_eq, reduceCtorEq,
-          not_false_eq_true, true_and, List.tail_cons, ite_eq_left_iff, not_le]
+        simp only [scheme, acc, ne_eq, reduceCtorEq, not_false_eq_true, true_and,
+          List.tail_cons, ite_eq_left_iff, not_le]
         omega)
       (by simp [scheme, acc, m])
       (fun c hc => by
-        simp only [scheme, acc, Node.ctx, Node.rows, Node.exps, List.head?_cons, Option.elim_some,
-          List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil])
+        simp only [scheme, acc, List.head?_cons, Option.elim_some, List.range_succ,
+          List.foldl_append, List.foldl_cons, List.foldl_nil])
       (fun c _ => heval c)
       (fun c hc => ⟨hnode, by simp only [acc]; omega, hred c⟩)
       (fun c _ => hhgt c)
-    have hstart : S.scheme.start (x₀, (r :: rs, γ)) = acc 0 := by simp [scheme, acc]
+    have hstart : S.scheme.start ⟨x₀, r :: rs, γ⟩ = acc 0 := by simp [scheme, acc]
     rw [← hstart] at hloop
     refine ⟨h + 1, by simp only [List.length_cons]; omega, ?_⟩
     have := Scheme.Eval.call (R := S.scheme) (I := S.invariant x₀ rows₀ γ₀)
-      (x := (x₀, (r :: rs, γ))) hnode rfl hloop (hred (m + 1))
+      (x := ⟨x₀, r :: rs, γ⟩) hnode rfl hloop (hred (m + 1))
     rw [sum_const, card_range, smul_eq_mul] at this
     exact this
 
-/-- **The root**: from `(x, (rows, γ))`, the recursion computes `value x rows γ` with at most
+/-- **The root**: from `⟨x, rows, γ⟩`, the recursion computes `value x rows γ` with at most
 `(m + 2) ^ L` nodes for `m` modes and `L` rows. -/
 theorem eval_root (x : C) (rows : List Rw) (γ : List ℕ) :
-    ∃ h ≤ rows.length, S.scheme.Eval (S.invariant x rows γ) (x, (rows, γ)) (S.value x rows γ)
+    ∃ h ≤ rows.length, S.scheme.Eval (S.invariant x rows γ) ⟨x, rows, γ⟩ (S.value x rows γ)
       (count (S.modes x).length rows.length) h :=
   S.eval_value x rows γ rows γ (List.suffix_refl _) rfl fun _ => le_rfl
 
@@ -329,9 +328,10 @@ open Turing.MultiTapeTM
 
 variable {encC : C ↪ List Bool} {encRw : Rw ↪ List Bool}
 
-/-- The encoding of a node: the context, the rows and the exponents in binary. -/
-abbrev encNode (encC : C ↪ List Bool) (encRw : Rw ↪ List Bool) : Node C Rw ↪ List Bool :=
-  encProd encC (encProd (encList encRw) (encList encNat))
+/-- Encoding of a `CoeffScheme.Node`, encoding `(ctx, rows, exps)` in field order as
+`encProd encC (encProd (encList encRw) (encList encNat))` (rows and exponents in binary). -/
+enc_structure encNode (encC : C ↪ List Bool) (encRw : Rw ↪ List Bool) : Node C Rw where
+  ctx : encC, rows : (encList encRw), exps : (encList encNat)
 
 /-- The encoding of an accumulator: the counter and the sum, in binary. -/
 abbrev encAcc : ℕ × List ℕ ↪ List Bool := encProd encNat (encList encNat)
@@ -409,12 +409,12 @@ attribute [local fun_prop] zero_polyTime childExps_polyTime contrib_polyTime
 
 /-- The leaf is polynomial-time. -/
 theorem leafValue_polyTime :
-    ComputableInPolyTime (fun x : Node C Rw => S.leafValue x.1 x.2.2) (encNode encC encRw)
+    ComputableInPolyTime (fun x : Node C Rw => S.leafValue x.ctx x.exps) (encNode encC encRw)
       (encList encNat) := by
   have := hS.prec
   have := hS.modes
   have hall : ComputableInPolyTime
-      (fun x : Node C Rw => (S.modes x.1).all fun k => x.2.2.getD k 0 == 0)
+      (fun x : Node C Rw => (S.modes x.ctx).all fun k => x.exps.getD k 0 == 0)
       (encNode encC encRw) encBool :=
     ComputableInPolyTime.allWithInput (by fun_prop)
       (ComputableInPolyTime.beq
@@ -429,10 +429,10 @@ theorem scheme_polyTime : S.scheme.PolyTime (encNode encC encRw) encAcc (encList
   start := by have := hS.prec; dsimp only [scheme]; fun_prop
   next := by
     have := hS.modes
-    have hne : ComputableInPolyTime (fun p : Node C Rw × (ℕ × List ℕ) => decide (p.1.2.1 ≠ []))
+    have hne : ComputableInPolyTime (fun p : Node C Rw × (ℕ × List ℕ) => decide (p.1.rows ≠ []))
         (encProd (encNode encC encRw) encAcc) encBool :=
-      (by fun_prop : ComputableInPolyTime (fun p : Node C Rw × (ℕ × List ℕ) => !p.1.2.1.isEmpty)
-        _ encBool).of_enc_eq fun p => by cases p.1.2.1 <;> rfl
+      (by fun_prop : ComputableInPolyTime (fun p : Node C Rw × (ℕ × List ℕ) => !p.1.rows.isEmpty)
+        _ encBool).of_enc_eq fun p => by cases p.1.rows <;> rfl
     dsimp only [scheme]
     fun_prop
   absorb := by have := hS.prec; dsimp only [scheme]; fun_prop
@@ -502,10 +502,9 @@ omit hS in
 /-- A node of the derivation from a root is at most as long as the root. -/
 theorem length_encNode_le {x₀ : C} {rows₀ : List Rw} {γ₀ : List ℕ} {x : Node C Rw}
     (hx : (S.invariant x₀ rows₀ γ₀).node x) :
-    (encNode encC encRw x).length ≤ (encNode encC encRw (x₀, (rows₀, γ₀))).length := by
+    (encNode encC encRw x).length ≤ (encNode encC encRw ⟨x₀, rows₀, γ₀⟩).length := by
   obtain ⟨hx₀, ⟨pre, hpre⟩, hl, hγ⟩ := hx
   obtain ⟨x', rs, γ⟩ := x
-  simp only [Node.ctx, Node.rows, Node.exps] at hx₀ hpre hl hγ
   subst hx₀ hpre
   have h1 : (encList encRw rs).length ≤ (encList encRw (pre ++ rs)).length := by
     simp only [length_encList, List.map_append, List.sum_append]
@@ -516,7 +515,7 @@ theorem length_encNode_le {x₀ : C} {rows₀ : List Rw} {γ₀ : List ℕ} {x :
       change 2 * a.bits.length + 1 ≤ 2 * b.bits.length + 1
       rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
       exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.size_le_size hab)) 1) γ γ₀ hl hγ
-  enc_len
+  enc_len [encNode_apply, encNodeFields]
 
 /-- **The resources of coefficient extraction.** There is `K` such that on a node of length `n`
 with `m` modes and `L` rows, if the reduced values of its precision are at most `Rv` bits long,
@@ -543,14 +542,14 @@ theorem valueCertificate_le :
   have hpoly : PolyBounded id poly := by growth_poly
   obtain ⟨K, hK⟩ := hpoly.exists_le_self_pow
   refine ⟨K, fun ⟨x₀, rows₀, γ₀⟩ Rv hRv => ?_⟩
-  let n := (encNode encC encRw (x₀, (rows₀, γ₀))).length
+  let n := (encNode encC encRw ⟨x₀, rows₀, γ₀⟩).length
   let m := (S.modes x₀).length
   let L := rows₀.length
   let Z := n + m + Rv + 2
   let P := (m + 2) ^ L
   have hLn : L ≤ n := by
     have := length_le_length_encList encRw rows₀
-    enc_len [n, L]
+    enc_len [n, L, encNode_apply, encNodeFields]
   have hP : 1 ≤ P := Nat.one_le_pow _ _ (by omega)
   obtain ⟨h, hh, he⟩ := S.eval_root x₀ rows₀ γ₀
   have hnode (x : Node C Rw) (hx : (S.invariant x₀ rows₀ γ₀).node x) :
@@ -572,39 +571,39 @@ theorem valueCertificate_le :
       dsimp only
       omega)
     (fun y hy => by have := hRv y hy; omega)
-    (x₀, (rows₀, γ₀)) _ _ _ he
-  have hfuel : S.fuel (x₀, (rows₀, γ₀)) = 2 * P := rfl
-  have hfuelLen : (encNat (S.fuel (x₀, (rows₀, γ₀)))).length ≤ 2 * Z ^ 2 := by
+    ⟨x₀, rows₀, γ₀⟩ _ _ _ he
+  have hfuel : S.fuel ⟨x₀, rows₀, γ₀⟩ = 2 * P := rfl
+  have hfuelLen : (encNat (S.fuel ⟨x₀, rows₀, γ₀⟩)).length ≤ 2 * Z ^ 2 := by
     have hpow : P < 2 ^ ((m + 2) * L + 1) :=
       calc P ≤ (2 ^ (m + 2)) ^ L := Nat.pow_le_pow_left (Nat.lt_two_pow_self).le _
         _ = 2 ^ ((m + 2) * L) := (pow_mul _ _ _).symm
         _ < 2 ^ ((m + 2) * L + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-    have h1 : S.fuel (x₀, (rows₀, γ₀)) < 2 ^ ((m + 2) * L + 2) := by rw [hfuel, pow_succ]; omega
+    have h1 : S.fuel ⟨x₀, rows₀, γ₀⟩ < 2 ^ ((m + 2) * L + 2) := by rw [hfuel, pow_succ]; omega
     have h2 := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow h1
     have h3 : (m + 2) * L ≤ Z * Z := Nat.mul_le_mul (by omega) (by omega)
     have h4 : 4 ≤ Z * Z := Nat.mul_le_mul (show 2 ≤ Z by omega) (show 2 ≤ Z by omega)
     rw [sq]; omega
   have hstack : K₀ * ((h + 1) * (3 * Z + 1)) ^ K₀ ≤ K₀ * ((2 * Z) * (3 * Z + 1)) ^ K₀ :=
     Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.mul_le_mul_right _ (by omega)) _)
-  have hclock : ((encNat (S.fuel (x₀, (rows₀, γ₀)))).length + 1) ^ 2 ≤ (2 * Z ^ 2 + 1) ^ 2 :=
+  have hclock : ((encNat (S.fuel ⟨x₀, rows₀, γ₀⟩)).length + 1) ^ 2 ≤ (2 * Z ^ 2 + 1) ^ 2 :=
     Nat.pow_le_pow_left (by omega) 2
-  have hfrZ := (hfr (x₀, (rows₀, γ₀))).trans
+  have hfrZ := (hfr ⟨x₀, rows₀, γ₀⟩).trans
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (show n + 1 ≤ Z by omega) _))
   have hbound : poly Z ≤ K * Z ^ K := hK Z (by dsimp only [id, Z]; omega)
   constructor
   · rw [valueCertificate_time]; unfold runCertificate
     have hstep : K₀ * ((h + 1) * (3 * Z + 1)) ^ K₀ + cl * Z ^ dl +
-        ((encNat (S.fuel (x₀, (rows₀, γ₀)))).length + 1) ^ 2 ≤
+        ((encNat (S.fuel ⟨x₀, rows₀, γ₀⟩)).length + 1) ^ 2 ≤
         K₀ * ((2 * Z) * (3 * Z + 1)) ^ K₀ + cl * Z ^ dl + (2 * Z ^ 2 + 1) ^ 2 := by omega
-    have hmul : (S.fuel (x₀, (rows₀, γ₀)) + 1) *
+    have hmul : (S.fuel ⟨x₀, rows₀, γ₀⟩ + 1) *
         (K₀ * ((h + 1) * (3 * Z + 1)) ^ K₀ + cl * Z ^ dl +
-          ((encNat (S.fuel (x₀, (rows₀, γ₀)))).length + 1) ^ 2) ≤
+          ((encNat (S.fuel ⟨x₀, rows₀, γ₀⟩)).length + 1) ^ 2) ≤
         P * (3 * (K₀ * ((2 * Z) * (3 * Z + 1)) ^ K₀ + cl * Z ^ dl + (2 * Z ^ 2 + 1) ^ 2)) :=
       calc _ ≤ (3 * P) * _ := Nat.mul_le_mul (by rw [hfuel]; omega) hstep
         _ = _ := by ring
-    have hpre : (NativeCertificate.ofPolyTime (fuel_polyTime hS)).time (x₀, (rows₀, γ₀)) +
+    have hpre : (NativeCertificate.ofPolyTime (fuel_polyTime hS)).time ⟨x₀, rows₀, γ₀⟩ +
         (NativeCertificate.ofPolyTime (ComputableInPolyTime.id' (encIn := encNode encC encRw))).time
-          (x₀, (rows₀, γ₀)) + 2 * (encNode encC encRw (x₀, (rows₀, γ₀))).length ≤
+          ⟨x₀, rows₀, γ₀⟩ + 2 * (encNode encC encRw ⟨x₀, rows₀, γ₀⟩).length ≤
         P * (cfr * Z ^ dfr + 2 * Z) :=
       (show _ ≤ cfr * Z ^ dfr + 2 * Z by omega).trans (Nat.le_mul_of_pos_left _ hP)
     calc _ ≤ P * (cfr * Z ^ dfr + 2 * Z) + P * (3 * (K₀ * ((2 * Z) * (3 * Z + 1)) ^ K₀ +

@@ -12,22 +12,14 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -255,12 +247,6 @@ public section
 namespace Cslib.Crypto.Encryption
 
 open Probability Turing.MultiTapeTM
-
-attribute [local fun_prop]
-  ComputableInPolyTime.cons'
-  ComputableInPolyTime.listAppend'
-  ComputableInPolyTime.unary_lt'
-  ComputableInPolyTime.bool_and'
 
 private theorem mul_pow_le_of_le {a k b c d : ℕ} (h : a ≤ k * b) :
     c * a ^ d ≤ c * k ^ d * b ^ d := by
@@ -531,18 +517,14 @@ private theorem isPPTOn_run_cca2Phase2Oracle_of_guess {Challenge Out : Type}
             (fun request s => if blocked request.2 challenge then pure ([], s)
               else pure (encSilentOption encOut (decrypt n sk request.2), s)))
           (guess n state challenge)).run ()) := by
-  let EIn := encHandlerCall (encProd encUnary (encProd encBits (encProd encBits encChallenge)))
-    (encFinEnum Unit) (encFinEnum Unit)
-  have : ComputableInPolyTime (fun p => blocked p.2.1.2 p.1.2.2.2) EIn encBool :=
-    hblocked.comp (show ComputableInPolyTime (fun p => (p.2.1.2, p.1.2.2.2)) EIn _ by fun_prop)
   exact hguess.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool × List Bool × Challenge =>
       (caller.1, caller.2.2.1, caller.2.2.2))
     (initial := fun _ => ())
     (resources := fun caller req =>
       (encSilentOption encOut (decrypt caller.1 caller.2.1 req)).length)
-    (by fun_prop) (by fun_prop) (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-    (fun _ _ _ _ _ hresult => by
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
+    (by realize_ppt) (fun _ _ _ _ _ hresult => by
       split_ifs at hresult <;> supp_cases hresult <;>
         exact ⟨trivial, by simp, Nat.le_add_right _ _⟩)
 
@@ -586,16 +568,10 @@ theorem isPPTOn_cca2GameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool} {encOut
       (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit) := by
-  unfold cca2GameOn
-  dsimp only [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, ChoiceOut.msgs]
-  refine hkeyGen.bind_with ((isPPTOn_run_cca2Phase1Oracle hdecrypt hA).bind_with ?_)
-  refine IsPPTOn.cond (by fun_prop)
-    ((show IsPPTOn _ encBits _ by cases bit <;> fun_prop).bind_with ?_) (by fun_prop)
-  have hprep : ComputableInPolyTime (fun p => (p.1.1.1, p.1.1.2.2, p.1.2.1.2, p.2))
-      (encProd (encProd encKeyPairInput (encProd (encChoiceOut encMsg) (encFinEnum Unit)))
-        encBits) (encProd encUnary (encProd encBits (encProd encBits encBits))) := by fun_prop
-  exact ((isPPTOn_run_cca2Phase2Oracle hdecrypt hA).preprocess hprep).bind
-    (ComputableInPolyTime.fst _ _).isPPTOn
+  have _ := isPPTOn_run_cca2Phase1Oracle hdecrypt hA
+  have _ := isPPTOn_run_cca2Phase2Oracle hdecrypt hA
+  cases bit <;>
+    realize_ppt [cca2GameOn, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, ChoiceOut.msgs]
 
 /-- The complete `cca2Game` experiment is uniformly strict PPT on the unary security parameter
 whenever `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/
@@ -662,12 +638,10 @@ theorem CCA2AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List Bool}
   choose := by
     have := hadversary.choose.on
     apply IsOraclePPTOn.isOraclePPT
-    dsimp only [CCA2AdversaryOf.restrict, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
-    fun_prop
+    realize_ppt [CCA2AdversaryOf.restrict, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
   guess := by
     have := hadversary.guess
-    dsimp only [CCA2AdversaryOf.restrict]
-    fun_prop
+    realize_ppt [CCA2AdversaryOf.restrict]
 
 /-- Unrestricted 1CCA security implies 1CCA security under every polynomial-time admissibility
 predicate. -/
@@ -1078,19 +1052,16 @@ theorem isPPTOn_cca2MultiGameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool}
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool
       (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary bit) := by
-  unfold cca2MultiGameOn
-  dsimp only
-  refine hkeyGen.bind_with ((isPPTOn_run_cca2MultiPhase1Oracle hdecrypt hA).bind_with ?_)
-  refine IsPPTOn.cond (by fun_prop)
-    ((IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by cases bit <;> fun_prop)
-      (by fun_prop)).bind_with ?_) (by fun_prop)
-  have hprep : ComputableInPolyTime (fun p => (p.1.1.1, p.1.1.2.2, p.1.2.1.2, p.2))
-      (encProd (encProd encKeyPairInput
-        (encProd (encProd (encList (encProd encMsg encMsg)) encBits) (encFinEnum Unit)))
-        (encList encBits))
-      (encProd encUnary (encProd encBits (encProd encBits (encList encBits)))) := by fun_prop
-  exact ((isPPTOn_run_cca2MultiPhase2Oracle hdecrypt hA).preprocess hprep).bind
-    (ComputableInPolyTime.fst _ _).isPPTOn
+  have _ := isPPTOn_run_cca2MultiPhase1Oracle hdecrypt hA
+  have _ := isPPTOn_run_cca2MultiPhase2Oracle hdecrypt hA
+  have _ : IsPPTOn
+      (encProd (encProd encUnary encBits) (encList (encProd encMsg encMsg)))
+      (encList encBits)
+      (fun p : (ℕ × List Bool) × List (Msg × Msg) =>
+        p.2.mapM fun (m₀, m₁) => encrypt p.1.1 p.1.2 (if bit then m₁ else m₀)) :=
+    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by cases bit <;> realize_ppt)
+      (by realize_ppt)
+  realize_ppt [cca2MultiGameOn]
 
 /-- The complete `cca2MultiGame` experiment is uniformly strict PPT on the unary security parameter
 whenever `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/

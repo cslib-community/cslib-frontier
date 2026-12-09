@@ -14,13 +14,13 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -162,9 +162,7 @@ theorem varPMF_le_mul_one_sub (D : PMF X) (f : VStatQuery X) :
         ∑ x, (D x).toReal * (f x - μ) ^ 2 =
           ∑ x, (D x).toReal * (f x) ^ 2 - 2 * μ * ∑ x, (D x).toReal * f x +
             μ ^ 2 * ∑ x, (D x).toReal := by
-      simp only [mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      ring
+      sum_ring
     rw [varPMF, hexp, Cslib.Probability.PMF.sum_toReal]
     change pmfExpect D (fun x => (f x) ^ 2) - 2 * μ * μ + μ ^ 2 * 1 = _
     ring
@@ -187,9 +185,7 @@ theorem pmfExpect_sub_sq (D : PMF X) (f : X → ℝ) (c : ℝ) :
         = ∑ x, (D x).toReal * (f x - μ) ^ 2 +
             2 * (μ - c) * ∑ x, (D x).toReal * (f x - μ) +
             (μ - c) ^ 2 * ∑ x, (D x).toReal := by
-          simp only [pmfExpect, mul_sum, ← sum_add_distrib]
-          refine sum_congr rfl fun x _ => ?_
-          ring
+          sum_ring [pmfExpect]
     _ = varPMF D f + (μ - c) ^ 2 := by
           rw [hcross, Cslib.Probability.PMF.sum_toReal, varPMF]
           ring
@@ -354,8 +350,7 @@ private theorem HasScoreSDA.mono {ι : Type*} [Fintype ι] {score : Finset ι �
     {d d' : ℕ} (hd : HasScoreSDA score γ d) (hdd' : d' ≤ d) : HasScoreSDA score γ d' := by
   intro A hA hAne
   apply hd A _ hAne
-  have : (d' : ℝ) ≤ d := Nat.cast_le.mpr hdd'
-  nlinarith [Nat.cast_nonneg (α := ℝ) A.card]
+  cast_nlinarith
 
 private theorem hasScoreSDA_scoreSda {ι : Type*} [Fintype ι] (score : Finset ι → ℝ≥0∞) (γ : ℝ) :
     HasScoreSDA score γ (scoreSda score γ) :=
@@ -497,27 +492,11 @@ def DistinguishesVStatBernoulli {ι : Type*} (A : VStatAlgorithm X) (D₀ : PMF 
 /-- Signed average correlation formula equals the `L²(D₀)` squared norm of the average relative
 density. -/
 private theorem signedAvgCorr_real_eq_expect_sq {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
-    {A : Finset ι} (hA : A.Nonempty) :
+    {A : Finset ι} :
     (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 =
       ∑ x, (D₀ x).toReal * ((∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)) ^ 2 := by
-  have hcard : (A.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hA.card_pos.ne'
-  simp only [innerD0, div_pow, ← mul_div_assoc, ← sum_div]
-  congr 1
-  calc
-    ∑ i ∈ A, ∑ j ∈ A, ∑ x, (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x)
-        = ∑ i ∈ A, ∑ x, ∑ j ∈ A,
-            (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x) := by
-          refine sum_congr rfl fun i _ => ?_
-          rw [sum_comm]
-    _ = ∑ x, ∑ i ∈ A, ∑ j ∈ A,
-            (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x) := by
-          rw [sum_comm]
-    _ = ∑ x, (D₀ x).toReal * (∑ i ∈ A, relDensity D₀ (F i) x) ^ 2 := by
-          refine sum_congr rfl fun x _ => ?_
-          rw [sq, sum_mul, mul_sum]
-          refine sum_congr rfl fun i _ => ?_
-          rw [mul_sum, mul_sum]
+  sum_ring [innerD0, div_pow]
 
 /-- Extracting both support inclusion and the real correlation bound from
 `signedAvgCorr D₀ F A ≤ ENNReal.ofReal γ`. -/
@@ -586,14 +565,11 @@ private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} {F : ι → 
         ∑ i ∈ A, innerD0 D₀ g (relDensity D₀ (F i)) :=
       sum_congr rfl fun i hi => pmfExpect_sub_eq_innerD0 (hsupp i hi) g
     rw [hsum_eq]
-    simp_rw [innerD0, h]
-    rw [sum_comm, sum_div]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← mul_sum, ← mul_sum, mul_div_assoc, mul_div_assoc]
+    sum_ring [innerD0, h]
   have hhh : innerD0 D₀ h h =
       (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 := by
-    rw [signedAvgCorr_real_eq_expect_sq D₀ F hA]
+    rw [signedAvgCorr_real_eq_expect_sq D₀ F]
     refine sum_congr rfl fun x _ => ?_
     simp [h, sq]
   rw [hmean, ← hhh]
@@ -685,12 +661,8 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     linarith
   obtain ⟨M, B, T, hBS, hTS, hBne, hTne, hBcard, hTcard, hBmax, hTmin⟩ :=
     exists_median_split S (Finset.card_pos.mp hSpos) (fun i => pmfExpect (F i) f - pmfExpect D₀ f)
-  have hBsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (B.card : ℝ) := by
-    have h1 : (S.card : ℝ) ≤ 2 * (B.card : ℝ) := by exact_mod_cast hBcard
-    nlinarith
-  have hTsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (T.card : ℝ) := by
-    have h1 : (S.card : ℝ) ≤ 2 * (T.card : ℝ) := by exact_mod_cast hTcard
-    nlinarith
+  have hBsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (B.card : ℝ) := by cast_nlinarith
+  have hTsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (T.card : ℝ) := by cast_nlinarith
   have ⟨hγ, hBenn⟩ := hsda B hBsize hBne
   have ⟨hBsupp, hcorrB⟩ := signedAvgCorr_le_ofReal_elim hγ hBenn
   have ⟨hTsupp, hcorrT⟩ := signedAvgCorr_le_ofReal_elim hγ (hsda T hTsize hTne).2
@@ -760,7 +732,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
               ((∑ i ∈ B, ∑ j ∈ B, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
                 (B.card : ℝ) ^ 2) := hcs
       _ ≤ σ₀ * γ := mul_le_mul hg2_norm hcorrB
-          (by rw [signedAvgCorr_real_eq_expect_sq D₀ F hBne]
+          (by rw [signedAvgCorr_real_eq_expect_sq D₀ F]
               exact sum_nonneg fun _ _ => by positivity)
           hσ₀_nn
   have hσ₀_le : σ₀ < 2 * (N + 1) * M ^ 2 + γ := by
@@ -984,7 +956,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     have hupper :
         ((∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 ≤ μ₀ * (1 - μ₀) * γ :=
       hcs.trans (mul_le_mul hnorm hcorr
-        (by rw [signedAvgCorr_real_eq_expect_sq D₀ F hSne]
+        (by rw [signedAvgCorr_real_eq_expect_sq D₀ F]
             exact sum_nonneg fun _ _ => by positivity)
         hμ₀_prod_nn)
     have hlt_prod : μ₀ * (1 - μ₀) / (2 * N) < μ₀ * (1 - μ₀) * γ := lt_of_lt_of_le hsq_lt hupper

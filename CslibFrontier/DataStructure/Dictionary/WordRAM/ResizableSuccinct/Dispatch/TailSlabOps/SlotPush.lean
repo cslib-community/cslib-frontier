@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailPush
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteSlab
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Amortized `O(1)` Compacted Slot Push (`compPushBackSlotGenProg`)
@@ -47,6 +48,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compPushBackSingleGenProg :
     ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog Unit
@@ -255,9 +258,8 @@ theorem compPushBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b q_val 
         promoteSlabGenProg_mk]
       rw [StateTransitionSpec.clientState_bind, hres_f1]
     have hcost : memoryCost (compPushBackSlotGenProg d) s = 42 + memoryCost finish s₁ := by
-      dsimp only [d, s₁, gm₀, finish, compPushBackSlotGenProg, compPushBackMultiGenProg]
-      simp only [cpBucketBits_mk, hb0, ↓reduceIte, cpTwoSlabSize_mk,
-        Realization.memoryCost_bind', memoryCost_compPushBackTailWriteGenProg, hres1]
+      prog_cost [d, s₁, gm₀, finish, compPushBackSlotGenProg, compPushBackMultiGenProg,
+        cpBucketBits_mk, hb0, cpTwoSlabSize_mk, memoryCost_compPushBackTailWriteGenProg, hres1]
     suffices hrun : CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
         FixedCoupled metaBase itemBase U V w N s_fix' s' ∧
         memoryCost (compPushBackSlotGenProg d) s ≤
@@ -402,28 +404,23 @@ theorem validProg_compPushBackSlotGen {w : ℕ}
   apply validProg_ite
   · intro hb0
     unfold totalSlots at hm_cap; rw [ite_eq_left hb0] at hm_cap
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩) ?_
-    rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
-    refine validProg_bind_unit
-      (validProg_writeCompItemGen ⟨m_cap, henv.compItemEnv, by omega⟩) fun s2 hs2 => ?_
-    exact validProg_writeCompGMGen
-      ⟨(henv.of_mem_eq (by rw [hs2, clientState_writeCompItemGenProg])).compMetaEnv, h0_lt⟩
+    valid_prog with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
+    · exact validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩
+    · exact validProg_writeCompItemGen ⟨m_cap, henv.compItemEnv, by omega⟩
+    · exact validProg_writeCompGMGen
+        ⟨(henv.of_mem_eq (by rw [clientState_writeCompItemGenProg])).compMetaEnv, h0_lt⟩
   · intro hb0
     have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
     obtain ⟨hres1, hfr1, hcpl1⟩ :=
       compPushBackTailWrite_effect henv hb_pos hcpl hslot hb htot hm_cap hq_lt hv_lt
-    refine validProg_bind
-      (validProg_compPushBackTailWriteGen
-        ⟨U, V, N, m_cap, s_fix, rfl, henv, hb_pos, hcpl, hslot, hb, htot, hm_cap, hq_lt, hv_lt⟩)
-      ?_
-    rw [hres1]
-    apply validProg_ite
-    · intro hprom
+    valid_prog with [hres1]
+    · exact validProg_compPushBackTailWriteGen
+        ⟨U, V, N, m_cap, s_fix, rfl, henv, hb_pos, hcpl, hslot, hb, htot, hm_cap, hq_lt, hv_lt⟩
+    · rename_i hprom
       obtain ⟨hpre_prom, hm_cap1⟩ := promoteSlabInv_and_cap_of_tailWrite hb_pos hcpl hcpl1
         hslot hb htot hm_cap hq_lt hv_lt hprom
       exact validProg_compPromoteSlabGen ⟨U, V, N, m_cap, _, rfl,
         henv.of_mem_eq hfr1.frontier_eq.symm.le, hb_pos, hpre_prom, hcpl1, hm_cap1⟩
-    · intro _; exact validProg_pure ()
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 

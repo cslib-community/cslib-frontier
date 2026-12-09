@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native workspace certificates for the AuxPDA circuit compiler
@@ -40,18 +41,15 @@ private theorem compiledRounds_eq_width (t : ℕ) :
 theorem compiledRounds_inSpace {α : Type} {enc : α ↪ List Bool} {t budget : α → ℕ}
     (ht : ComputableInSpace t enc encNat budget) :
     ComputableInSpace (fun x => compiledRounds (t x)) enc encNat budget := by
-  have hsize := budget_natAdd (budget_natMul (budget_const 4) ht) (budget_const 3)
-  have hrounds := budget_natMul (budget_const 6) (budget_comp_linear natSize hsize)
-  exact hrounds.of_enc_eq fun x => congrArg encNat (compiledRounds_eq_width (t x))
+  simp only [compiledRounds_eq_width]
+  space
 
 /-- The numeric round count is linear in any budget that computes the binary clock. -/
 theorem compiledRounds_le_budget {α : Type} {enc : α ↪ List Bool}
     {t budget : α → ℕ} (ht : ComputableInSpace t enc encNat budget) :
     (fun x => compiledRounds (t x)) ≼ budget := by
-  have htree := budget_natAdd (budget_natMul (budget_const 4) ht) (budget_const 3)
-  have hsize : (fun x => (4 * t x + 3).size) ≼ budget := by
-    simpa only [length_encNat_eq_size] using htree.length_le
-  simpa only [compiledRounds_eq_width] using hsize.const_mul 6
+  simpa only [compiledRounds_eq_width, ← length_encNat_eq_size] using
+    (by space : ComputableInSpace (fun x => 4 * t x + 3) enc encNat budget).length_le.const_mul 6
 
 /-- Compute the standard logarithmic window and polynomial clock from the encoded input. -/
 theorem compileAuxPDA_window_clock_inSpace {α : Type} (enc : α ↪ List Bool)
@@ -62,11 +60,9 @@ theorem compileAuxPDA_window_clock_inSpace {α : Type} (enc : α ↪ List Bool)
         enc encNat budget := by
   intro budget
   have hn := inputLength_inSpace enc
-  have hwidth := budget_comp_linear natSize hn
-  have hlog := budget_natSucc (budget_natPred hwidth)
-  refine ⟨(budget_natMul (budget_const spaceFactor) hlog).of_enc_eq ?_, ?_⟩
-  · exact fun a => congrArg encNat (by simp only [budget, Nat.log2_eq_size_sub_one])
-  · exact budget_natMul (budget_const timeFactor) (budget_natPow (budget_natSucc hn) timeDegree)
+  refine ⟨?_, by space⟩
+  simp only [budget, Nat.log2_eq_size_sub_one] at hn ⊢
+  space
 
 /-- Compute the circuit dimensions from the encoded input for the compiler's logarithmic window
 and polynomial clock, within logarithmic workspace. -/

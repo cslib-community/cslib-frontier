@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.Polygonal.Join
 public import Mathlib.Topology.Homotopy.Path
 import CslibFrontier.Foundations.Topology.PathHomotopy
+import CslibFrontier.Tactic.LinarithCast
 public import Mathlib.Analysis.Convex.PathConnected
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Topology.Algebra.Affine
@@ -43,10 +44,8 @@ private theorem exists_position {x : ℝ} (hx : x ∈ Icc 0 (p.segments : ℝ)) 
     · rw [min_eq_left h]
       linarith [Nat.lt_floor_add_one x]
     · rw [min_eq_right (le_of_not_ge h)]
-      have h := hx.2
-      change x ≤ ((p.bends + 1 : ℕ) : ℝ) at h
-      push_cast at h
-      linarith
+      have h : x ≤ ((p.bends + 1 : ℕ) : ℝ) := hx.2
+      cast_linarith
 
 private noncomputable def pointAt (x : Icc 0 (p.segments : ℝ)) : ℂ :=
   let i := (p.exists_position x.property).choose

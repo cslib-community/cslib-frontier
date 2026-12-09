@@ -23,6 +23,7 @@ import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -219,31 +220,6 @@ theorem singularMatrixProb_eq (m : ℕ) :
         {A | ¬ IsUnit A.det}).toReal := rfl
   linarith
 
-private theorem prod_one_sub_nonneg_and_le_one {n : ℕ} {a : ℕ → ℝ}
-    (ha0 : ∀ k, 0 ≤ a k) (ha1 : ∀ k, a k ≤ 1) :
-    0 ≤ ∏ k ∈ Finset.range n, (1 - a k) ∧ ∏ k ∈ Finset.range n, (1 - a k) ≤ 1 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Finset.prod_range_succ]
-    refine ⟨mul_nonneg ih.1 (sub_nonneg.mpr (ha1 n)), ?_⟩
-    have hmul : (∏ k ∈ Finset.range n, (1 - a k)) * (1 - a n) ≤ 1 * (1 - a n) :=
-      mul_le_mul_of_nonneg_right ih.2 (sub_nonneg.mpr (ha1 n))
-    linarith [ha0 n]
-
-private theorem one_sub_prod_one_sub_le_sum {n : ℕ} {a : ℕ → ℝ}
-    (ha0 : ∀ k, 0 ≤ a k) (ha1 : ∀ k, a k ≤ 1) :
-    1 - ∏ k ∈ Finset.range n, (1 - a k) ≤ ∑ k ∈ Finset.range n, a k := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hprod_le : ∏ k ∈ Finset.range n, (1 - a k) ≤ 1 :=
-      (prod_one_sub_nonneg_and_le_one ha0 ha1).2
-    rw [Finset.prod_range_succ, Finset.sum_range_succ]
-    have hstep : (∏ k ∈ Finset.range n, (1 - a k)) * a n ≤ 1 * a n :=
-      mul_le_mul_of_nonneg_right hprod_le (ha0 n)
-    linarith
-
 private theorem sum_geom_succ_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) (m : ℕ) :
     ∑ k ∈ Finset.range m, p ^ (k + 1) ≤ p / (1 - p) := by
   have h1p : 0 < 1 - p := sub_pos.mpr hp1
@@ -274,7 +250,10 @@ theorem singularMatrixProb_le (m : ℕ) :
   have ha0 : ∀ k, 0 ≤ p ^ (k + 1) := fun k => pow_nonneg hp0 (k + 1)
   have ha1 : ∀ k, p ^ (k + 1) ≤ 1 := fun k => pow_le_one₀ hp0 hp1.le
   rw [singularMatrixProb_eq 𝔽 m]
-  refine (one_sub_prod_one_sub_le_sum ha0 ha1).trans ?_
+  have hu := (Finset.range m).one_sub_prod_le_sum_one_sub (b := fun k => 1 - p ^ (k + 1))
+    (fun k _ => sub_nonneg.2 (ha1 k)) fun k _ => sub_le_self _ (ha0 k)
+  simp only [sub_sub_cancel] at hu
+  refine hu.trans ?_
   refine (sum_geom_succ_le hp0 hp1 m).trans_eq ?_
   have hne0 : (Fintype.card 𝔽 : ℝ) ≠ 0 := hq0.ne'
   have hne1 : (Fintype.card 𝔽 : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr hq1.ne'
@@ -1080,8 +1059,7 @@ theorem advantage_psExperiment_retry_shift_le [Fintype Target] [Nonempty Target]
   rw [min_comm] at hcap
   rw [show psExperimentSim (retryTrapdoorSystem base K₂) D =
       psExperimentSim (retryTrapdoorSystem base K₁) D from rfl]
-  game_trans [ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₁) D)]
-    using [hcap, le_rfl]
+  game_trans using [hcap, le_rfl]
 
 private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}
@@ -1109,8 +1087,7 @@ private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [
   rw [psExperimentReal, retryTrapdoorSystem, blockKeyTrapdoorSystem, blockKeyGen]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
-  refine CloseTo.bind_right (PMF.uniformOfFintype (Matrix (Fin v) (Fin m) 𝔽)) fun O _ => ?_
-  refine CloseTo.bind_right _ fun P₁ _ => ?_
+  peel_binds O P₁
   let err : (Fin m → Matrix (Fin v) (Fin m) 𝔽) → ℝ≥0∞ := fun P₂ =>
     if (τ : ℝ≥0∞) ≤ vinegarSingularityProb (BlockKeyMaterial.mk O P₁.val P₂ P₁.property) then 1
     else (Q : ℝ≥0∞) * (τ : ℝ≥0∞) ^ Kexp

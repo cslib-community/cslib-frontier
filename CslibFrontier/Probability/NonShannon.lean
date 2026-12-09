@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Topology.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Topology.Algebra.Ring.Basic
 import Mathlib.Topology.Order.Basic
 import Mathlib.Tactic.Linarith
@@ -162,27 +163,16 @@ theorem condCopy_apply (P : PMF (α × β × γ)) (c : α) (a : β) (b : γ) (a'
 /-- Projecting `condCopy P` onto the original coordinates `(C, A, B)` recovers `P`. -/
 theorem condCopy_map_orig (P : PMF (α × β × γ)) :
     (condCopy P).map (fun ⟨c, a, b, _⟩ => (c, a, b)) = P := by
-  simp only [condCopy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  change P.bind (fun t => (conditionalSnd _ t.1).map (Function.const β t)) = P
-  simp only [PMF.map_const, PMF.bind_pure]
+  dsimp only [condCopy]
+  pmf_swap
 
 /-- Projecting `condCopy P` onto `(C, A')` recovers the `(C, A)` marginal of `P`
 ([DoughertyFreilingZeger2011], Lemma 2, property C1, p. 3). -/
 theorem condCopy_map_copy (P : PMF (α × β × γ)) :
     (condCopy P).map (fun ⟨c, _, _, a'⟩ => (c, a')) = P.map (fun ⟨c, a, _⟩ => (c, a)) := by
-  calc (condCopy P).map (fun ⟨c, _, _, a'⟩ => (c, a'))
-    _ = P.bind (fun t =>
-          (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) t.1).map (t.1, ·)) := by
-          simp only [condCopy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    _ = (P.map Prod.fst).bind
-          (fun c => (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) c).map (c, ·)) := by
-          rw [PMF.bind_map]
-          rfl
-    _ = ((P.map fun ⟨c', a', _⟩ => (c', a')).map Prod.fst).bind
-          (fun c => (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) c).map (c, ·)) := by
-          rw [PMF.map_comp]
-          rfl
-    _ = P.map (fun ⟨c, a, _⟩ => (c, a)) := bind_conditionalSnd _
+  rw [← bind_conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a'))]
+  dsimp only [condCopy]
+  pmf_swap
 
 /-- In `condCopy P`, the copy `A'` is conditionally independent of `(A, B)` given `C`:
 `I((A, B); A' | C) = 0` ([DoughertyFreilingZeger2011], Lemma 2, property C2, p. 3). -/

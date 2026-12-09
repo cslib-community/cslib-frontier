@@ -12,6 +12,7 @@ import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -155,24 +156,16 @@ private theorem run {w s count : ℕ} (x : Data 14) (fields : Fin count → BitS
     exact ExecWithin.loop_exit (by simp [Cond.Holds, hCount, hZero])
   | succ count ih =>
     have hSpan : (count + 1) * s = count * s + s := Nat.succ_mul count s
-    have hSrc : Fits w (x.regs source + s) := hSpace.of_le (by omega)
-    have hDst : Fits w (x.regs target + 1) := hSpace.of_le (by omega)
     have hRem : 0 < x.regs remaining := by omega
-    have hSub : Fits w (x.regs remaining - 1) := hSpace.of_le (by omega)
     obtain ⟨step, hStep, hs, hd, hn, hw, hz, ho, hm⟩ := one_exec x (fields 0) hTwo hWidth hSize
-      hOne hSrc hDst hRem hSub (fun j => by
+      hOne (by fits) (by fits) hRem (by fits) (fun j => by
         have hr := hRead 0 j
         simpa only [Fin.val_zero, Nat.zero_mul, Nat.add_zero] using hr)
     have hReadTail (i : Fin count) (j : Fin s) :
         step.mem (step.regs source + i.val * s + j.val) = (fields i.succ j).toNat := by
       have ha : x.regs source + s + i.val * s + j.val =
           x.regs source + i.succ.val * s + j.val := by simp only [Fin.val_succ, Nat.succ_mul]; omega
-      have hi : i.succ.val * s + j.val < (count + 1) * s := by
-        have hb : (i.succ.val + 1) * s ≤ (count + 1) * s :=
-          Nat.mul_le_mul_right s i.succ.isLt
-        have hj := j.isLt
-        rw [Nat.add_mul, Nat.one_mul] at hb
-        omega
+      have hi : i.succ.val * s + j.val < (count + 1) * s := by stride_omega [i.succ.isLt, j.isLt]
       rw [hs, hm, ha, Function.update_of_ne (by omega)]
       exact hRead i.succ j
     obtain ⟨y, hRun, hy, hframe⟩ := ih step (fun i => fields i.succ) hw (hz.trans hZero) ho

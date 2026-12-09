@@ -15,10 +15,8 @@ public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Samplable pseudoentropy pairs
@@ -101,12 +99,9 @@ def predictionGame (sample : ℕ → ProbComp (List Bool × Bool))
 theorem isPPTOn_predictionGame {sample : ℕ → ProbComp (List Bool × Bool)}
     (hsample : IsPPTOn encUnary (encProd encBits encBool) sample) {adversary : Distinguisher}
     (hadversary : IsPPT encBool adversary) :
-    IsPPTOn encUnary encBool (predictionGame sample adversary) :=
-  let e0 := encProd encBits encBool; let e1 := encProd encUnary e0
-  let p0 := ComputableInPolyTime.fst encUnary e0; let p1 := ComputableInPolyTime.snd encUnary e0
-  let hpred := hadversary.on.preprocess (p0.prod (p1.trans (.fst encBits encBool)))
-  hsample.bind_with (hpred.bind_with ((ComputableInPolyTime.snd e1 encBool).beq
-    (((ComputableInPolyTime.fst e1 encBool).trans p1).trans (.snd encBits encBool))).isPPTOn)
+    IsPPTOn encUnary encBool (predictionGame sample adversary) := by
+  have _ := hadversary.on
+  realize_ppt [predictionGame, predictionExperiment]
 
 /-- The input fields every advised predictor reads before its observation: the security parameter
 and the advice word. -/
@@ -323,7 +318,8 @@ advice cannot eventually exceed one. -/
 theorem HasGapWithAdvice.eventually_entropy_add_gap_le_one {pair : SamplablePair} {gap : ℕ → ℝ}
     {advice : ℕ → List Bool} (hgap : pair.HasGapWithAdvice gap advice) :
     ∀ᶠ n in atTop, PMF.conditionalEntropy (pair.joint n) + gap n ≤ 1 := by
-  filter_upwards [hgap (fun _ _ _ => ProbComp.uniform Bool) (isPPTOn_uniform_bool _)] with n hn
+  filter_upwards [hgap (fun _ _ _ => ProbComp.uniform Bool)
+    (by realize_ppt [AdvisedPredictor.IsPPT])] with n hn
   have hfair : Pr[predictionExperiment (pair.latentSample n) Prod.fst Prod.snd
       fun _ => ProbComp.uniform Bool] = 1 / 2 := by
     simp [predictionExperiment, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_apply,

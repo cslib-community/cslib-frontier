@@ -16,6 +16,8 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
@@ -418,37 +420,18 @@ private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (
         StateTransitionSpec.clientState_pure]
     · rw [ite_eq_right hX, ite_eq_right hX, clientState_bind_write,
         StateTransitionSpec.clientState_pure]
+  clear h2par h2fr
   refine ⟨fun a ha => ?_, fun z hz => ?_, fun z hz => ?_⟩
-  · have hne : ∀ b, a ≠ parBase n + b := fun b => by omega
-    have hne' : ∀ b, a ≠ wtBase n + b := fun b => by wram_omega
-    rw [key]
-    split_ifs
-    · dsimp only
-      rw [Function.update_of_ne (hne' _), Function.update_of_ne (hne' _),
-        Function.update_of_ne (hne _), Function.update_of_ne (hne _), hlow2 a ha]
-    · dsimp only
-      rw [Function.update_of_ne (hne' _), hlow2 a ha]
-  · by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
-    · rw [key, ite_eq_left hX]
-      simp only [Function.update_apply, hX, ↓reduceIte]
-      by_cases hzk : z = k
-      · subst hzk; split_ifs <;> first | omega | wram_omega
-      by_cases hzt : z = t
-      · subst hzt; split_ifs <;> first | omega | wram_omega
-      rw [hP2 z hz]; split_ifs <;> first | omega | wram_omega
-    · rw [key, ite_eq_right hX]
-      dsimp only
-      rw [Function.update_of_ne (by wram_omega), hP2 z hz]
-      by_cases hzk : z = k
-      · subst hzk; simp [htdef, hX]
-      · by_cases hzt : z = t
-        · subst hzt; simp [hzk, hX]
-        · simp [hzk, hzt]
-  · by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
-    all_goals
-      rw [key]
-      simp only [hX, ↓reduceIte, Function.update_apply, hW2 z hz]
-      split_ifs <;> first | omega | wram_omega
+  · update_simp [key]
+    exact hlow2 a ha
+  · have := hP2 z hz
+    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n <;>
+      rcases eq_or_ne z k with rfl | hzk <;> rcases eq_or_ne z t with rfl | hzt <;>
+        update_simp [key, hX] <;> simp [*]
+  · have := hW2 z hz
+    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n <;>
+      rcases eq_or_ne z k with rfl | hzk <;> rcases eq_or_ne z t with rfl | hzt <;>
+        update_simp [key, hX] <;> simp [*]
 
 /-! ### Gusfield's algorithm on prefixes of the vertex order -/
 
@@ -678,8 +661,8 @@ private theorem validHistory_maxScan {w n : ℕ} {st : Memory.State} (hs : MemRe
   refine validHistory_iterate_fst (Inv := MemReady w n) (n * n) 0 0
     (fun i hi b u hu => ⟨?_, ?_⟩) hs
   · unfold maxStep
-    refine validHistory_read_bind (by wram_omega [hu.2]) ?_
-    exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
+    valid_prog
+    wram_omega [hu.2]
   · unfold maxStep
     rw [clientResult_bind_read]
     split_ifs <;> rfl
@@ -691,10 +674,7 @@ private theorem validHistory_rehang {w n s t : ℕ} {st : Memory.State} (hs : Me
   refine validHistory_iterate_nat (Inv := MemReady w n) n 0 (fun z hz u hu => ⟨?_, ?_⟩) hs
   · have hfit : Fits w (ghWorkspace n) := hu.1.frontier_fits.of_le hu.2
     unfold rehangStep
-    refine validHistory_read_bind (by wram_omega [hu.2]) ?_
-    refine validHistory_read_bind (by wram_omega [hu.2]) ?_
-    refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-    exact validHistory_write_bind (by wram_omega [hu.2]) (by wram_omega) (validHistory_pure _ _ _)
+    valid_prog <;> wram_omega [hu.2]
   · exact clientResult_rehangStep _ _
 
 private theorem ekProg_result_le_ekBound (n B k t : ℕ) (st : Memory.State) :
@@ -722,16 +702,8 @@ private theorem validHistory_ghStep {w n r B k : ℕ} {st : Memory.State} (hs : 
   have hs2 := MonotoneMemInv.pres hs1 hr
   have hv := hB.of_le (ekProg_result_le_ekBound n B k (st.mem (parBase n + k)) st)
   have hfr2 := hs2.2
-  refine validHistory_read_bind (by wram_omega) ?_
-  refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-  refine validHistory_read_bind (by wram_omega) ?_
-  refine validHistory_ite (fun _ => ?_) (fun _ => ?_)
-  · refine validHistory_read_bind (by wram_omega) ?_
-    refine validHistory_write_bind (by wram_omega) (by wram_omega) ?_
-    refine validHistory_write_bind (by wram_omega) (hs2.1.mem_fits _) ?_
-    refine validHistory_write_bind (by wram_omega) hv ?_
-    exact validHistory_write_bind (by wram_omega) (hs2.1.mem_fits _) (validHistory_pure _ _ _)
-  · exact validHistory_write_bind (by wram_omega) hv (validHistory_pure _ _ _)
+  valid_prog
+  all_goals first | exact hs2.1.mem_fits _ | wram_omega
 
 private theorem clientState_maxScan (n : ℕ) (st : Memory.State) :
     (Memory.spec 0).clientState st (iterate maxStep 3 (n * n) (0, 0)) = st :=
@@ -792,14 +764,11 @@ private theorem validHistory_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r :
 
 private theorem memoryCost_maxStep_le (d : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (maxStep d) s ≤ 1 := by
-  unfold maxStep
-  exact memoryCost_read_bind_le fun _ _ => memoryCost_ite_le (by simp) (by simp)
+  prog_cost [maxStep]
 
 private theorem memoryCost_rehangStep_le (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (rehangStep d) s ≤ 3 := by
-  unfold rehangStep
-  exact memoryCost_read_bind_le fun _ _ => memoryCost_read_bind_le fun _ _ =>
-    memoryCost_ite_le (memoryCost_write_bind_le fun _ _ => by simp) (by simp)
+  prog_cost [rehangStep]
 
 private theorem memoryCost_ghStep_le (n r B k : ℕ) (s : Memory.State) :
     memoryCost (ghStep ((n, r, B), k)) s ≤ ekCost n + 3 * n + 9 := by
@@ -815,15 +784,7 @@ private theorem memoryCost_ghStep_le (n r B k : ℕ) (s : Memory.State) :
     fun _ t => ?_).trans (by omega)
   refine (memoryCost_bind_le (k₁ := 3 * n) (k₂ := 7)
     (memoryCost_iterate_le_of rehangStep 3 _ (fun _ _ => memoryCost_rehangStep_le _ _) n 0 _)
-    fun _ t => ?_).trans (by omega)
-  refine (memoryCost_read_bind_le (k := 6) fun _ t => ?_).trans (by omega)
-  refine memoryCost_ite_le ?_ (by simp)
-  refine (memoryCost_read_bind_le (k := 5) fun _ t => ?_).trans (by omega)
-  refine memoryCost_ite_le ?_ ?_
-  · refine (memoryCost_read_bind_le (k := 4) fun _ t => ?_).trans (by omega)
-    exact memoryCost_write_bind_le fun _ _ => memoryCost_write_bind_le fun _ _ =>
-      memoryCost_write_bind_le fun _ _ => memoryCost_write_bind_le fun _ _ => by simp
-  · exact (memoryCost_write_bind_le (k := 0) fun _ _ => by simp).trans (by omega)
+    fun _ t => by prog_cost).trans (by omega)
 
 private theorem ghCost_arith (n : ℕ) :
     2 * n + (n * n + 2 * n) + 1 +
@@ -848,12 +809,9 @@ private theorem memoryCost_ghMain_le (n r : ℕ) (s : Memory.State) :
 
 private theorem memoryCost_ghProg_le (s : Memory.State) :
     memoryCost (ghProg ()) s ≤ 40 * (s.mem 1 + 1) ^ 6 := by
-  unfold ghProg
-  rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, memoryCost_bind',
-    memoryCost_read, clientResult_read, clientState_read]
   have h := memoryCost_ghMain_le (s.mem 1) (s.mem 2) s
   have h1 : 1 ≤ (s.mem 1 + 1) ^ 6 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  omega
+  prog_cost [ghProg]
 
 /-! ### Correctness -/
 

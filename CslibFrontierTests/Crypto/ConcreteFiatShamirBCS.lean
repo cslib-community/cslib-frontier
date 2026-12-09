@@ -144,7 +144,8 @@ private theorem fiatShamirNIZKRealGame_toyNIZKDistFam (n : ℕ) :
     rcases hrun with ⟨⟨c0, cache1⟩, hc0, ⟨res, cache2⟩, hres, ⟨c1, cache3⟩, hc1, hmatch⟩
     have hl1 : cache1.lookup (1, fun _ => 0) = some c0 := by
       change (c0, cache1) ∈ ((ROMSignature.oracle _ (1, fun _ => 0)).run []).support at hc0
-      exact ROMSignature.lookup_of_mem_support_oracle hc0
+      dsimp only [ROMSignature.oracle, StateT.run] at hc0
+      exact (RandomOracle.mem_support_memoize_lookup _ _ hc0).1
     have hl2 : cache2.lookup (1, fun _ => 0) = some c0 := by
       have hrl : (nizkRealHandler (schnorr17.parallelRepetition n) schnorr17Valid
           (Sum.inl (1, 1))).run cache1 =
@@ -164,7 +165,8 @@ private theorem fiatShamirNIZKRealGame_toyNIZKDistFam (n : ℕ) :
         PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hprove
       rcases hprove with ⟨⟨c', cache2''⟩, hor, hmk'⟩
       cases hmk'
-      exact (ROMSignature.lookup_mono_of_mem_support_oracle hor).1 _ _ hl1
+      dsimp only [ROMSignature.oracle, StateT.run] at hor
+      exact (RandomOracle.mem_support_memoize_lookup _ _ hor).2.1 _ _ hl1
     have hc1eq : c1 = c0 := by
       change (c1, cache3) ∈ ((ROMSignature.oracle _ (1, fun _ => 0)).run cache2).support at hc1
       rw [ROMSignature.run_oracle_of_lookup_eq_some hl2, _root_.PMF.mem_support_pure_iff] at hc1

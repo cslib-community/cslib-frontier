@@ -11,8 +11,8 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Bit
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Degree
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Nat.Prime.Basic
 
 /-!
@@ -92,8 +92,7 @@ private theorem sum_X_mul_sum_X_sub_mem (i : Fin m) (s t : Finset (Fin n)) (hd :
     exact mem_derivable_of_mem (algPHP_sublist_algFPHP.subset (boolAxiom_mem_algPHP _))
       ((totalDegree_boolAxiom_le _).trans hd)
   · rw [sub_zero]
-    exact mem_derivable_of_mem (algPHPFunctionalityAxiom_mem_algFPHP i h)
-      ((totalDegree_X_mul_X_le _ _).trans hd)
+    exact mem_derivable_of_mem (algPHPFunctionalityAxiom_mem_algFPHP i h) (by total_degree)
 
 /-- A product of factors, each equal to a sum of variables of the pigeon `i` over some holes up to
 a multiple of the pigeon axiom, equals the sum over the set `S` of the holes common to all of them,
@@ -108,8 +107,6 @@ private theorem prod_sub_sum_X_mem {κ : Type*} (i : Fin m) (T : Finset κ)
       derivable (algFPHP m n R) d :=
     mem_derivable_of_mem (algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP i))
       ((totalDegree_algPHPPigeonPoly_le i).trans (by omega))
-  have hsum (s : Finset (Fin n)) : (∑ j ∈ s, X (i, j) : MvPolynomial _ R).totalDegree ≤ 1 :=
-    totalDegree_finsetSum_le fun _ _ => totalDegree_X_le _
   classical
   induction T using Finset.induction_on generalizing S with
   | empty =>
@@ -130,9 +127,7 @@ private theorem prod_sub_sum_X_mem {κ : Type*} (i : Fin m) (T : Finset κ)
     rw [eq]
     refine add_mem (add_mem (mul_mem_derivable (ih U (by simp [hU]) (by omega)) ?_) ?_)
       (sum_X_mul_sum_X_sub_mem i _ _ h2)
-    · have h1 : (∏ t ∈ T, f t).totalDegree ≤ #T :=
-        (totalDegree_finsetProd_le fun t _ => hfd t).trans_eq (by simp)
-      have h3 := (totalDegree_sub (∏ t ∈ T, f t) E).trans (max_le_max h1 (hsum _))
+    · have h3 : (∏ t ∈ T, f t - E).totalDegree ≤ max #T 1 := by total_degree
       have h4 := hfd u
       omega
     · rcases hf u with h | h <;> rw [h]
@@ -141,7 +136,7 @@ private theorem prod_sub_sum_X_mem {κ : Type*} (i : Fin m) (T : Finset κ)
       · rw [mul_comm]
         refine mul_mem_derivable hpigeon ?_
         have h1 := totalDegree_algPHPPigeonPoly_le (n := n) (R := R) i
-        have h3 : E.totalDegree ≤ 1 := hsum _
+        have h3 : E.totalDegree ≤ 1 := by total_degree
         omega
 
 /-- The substitution of the proof: the bit `t` of the address of the pigeon `i` becomes the sum of
@@ -151,8 +146,8 @@ private noncomputable def addressBit (R : Type*) [CommRing R] (x : Fin m × Fin 
   ∑ j ∈ univ.filter (fun j : Fin (2 ^ ℓ) => (j : ℕ).testBit x.2), X (x.1, j)
 
 private theorem totalDegree_addressBit_le (x : Fin m × Fin ℓ) :
-    (addressBit R x).totalDegree ≤ 1 :=
-  totalDegree_finsetSum_le fun _ _ => totalDegree_X_le _
+    (addressBit R x).totalDegree ≤ 1 := by
+  total_degree [addressBit]
 
 /-- The factor of the substituted collision clause for the pigeon `i` and the bit `t`. -/
 private noncomputable def addressFactor (R : Type*) [CommRing R] (i : Fin m) (a : Fin ℓ → Bool)
@@ -161,10 +156,7 @@ private noncomputable def addressFactor (R : Type*) [CommRing R] (i : Fin m) (a 
 
 private theorem totalDegree_addressFactor_le (i : Fin m) (a : Fin ℓ → Bool) (t : Fin ℓ) :
     (addressFactor R i a t).totalDegree ≤ 1 := by
-  unfold addressFactor
-  split_ifs
-  · exact totalDegree_addressBit_le _
-  · exact (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_addressBit_le _))
+  total_degree [addressFactor, addressBit]
 
 /-- Modulo the axioms of the pigeon `i`, the product saying that its address is `a` is the variable
 for the hole with the address `a`. -/
@@ -215,22 +207,21 @@ private theorem aeval_addressBit_bitHoleClause_mem {i i' : Fin m} (h : i ≠ i')
       (∏ t, addressFactor R i' a t) * (∏ t, addressFactor R i a t - X (i, j)) +
         X (i, j) * (∏ t, addressFactor R i' a t - X (i', j)) + X (i, j) * X (i', j) := by
     ring
-  have hP (p : Fin m) : (∏ t, addressFactor R p a t).totalDegree ≤ ℓ :=
-    (totalDegree_finsetProd_le fun t _ => totalDegree_addressFactor_le p a t).trans_eq (by simp)
-  have hPX (p : Fin m) : (∏ t, addressFactor R p a t - X (p, j)).totalDegree ≤ max ℓ 1 :=
-    (totalDegree_sub _ _).trans (max_le_max (hP p) (totalDegree_X_le _))
-  have hX (v : Fin m × Fin (2 ^ ℓ)) : (X v : MvPolynomial _ R).totalDegree ≤ 1 := totalDegree_X_le _
+  have hP (p : Fin m) : (∏ t, addressFactor R p a t).totalDegree ≤ ℓ := by
+    total_degree [totalDegree_addressFactor_le]
+  have hPX (p : Fin m) : (∏ t, addressFactor R p a t - X (p, j)).totalDegree ≤ max ℓ 1 := by
+    total_degree
   rw [heq, eq]
   refine add_mem (add_mem
     (mul_mem_derivable (prod_addressFactor_sub_X_mem i a (by omega) h2) ?_)
     (mul_mem_derivable (prod_addressFactor_sub_X_mem i' a (by omega) h2) ?_))
     (mem_derivable_of_mem (algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP h j))
-      ((totalDegree_X_mul_X_le _ _).trans h2))
+      (by total_degree))
   · have h1 := hPX i
     have h3 := hP i'
     omega
   · have h1 := hPX i'
-    have h3 := hX (i, j)
+    have h3 : (X (i, j) : MvPolynomial _ R).totalDegree ≤ 1 := by total_degree
     omega
 
 /-- A polynomial calculus refutation of the bit pigeonhole formula with the Boolean axioms, of a
@@ -280,9 +271,7 @@ theorem two_pow_lt_six_mul_of_refutableInDegree_bitPigeonhole {m ℓ d : ℕ} (h
     fun g hg => by
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hg
       obtain ⟨i, i', a, -, rfl⟩ := CNF.mem_bitPigeonhole.1 hc
-      refine (Clause.totalDegree_toBoolPoly_le _).trans ?_
-      rw [CNF.length_bitHoleClause]
-      omega
+      total_degree [Clause.totalDegree_toBoolPoly_le, CNF.length_bitHoleClause]
   have := le_of_pc_refutableInDegree_algFPHP Nat.one_le_two_pow
     (refutableInDegree_algFPHP_of_bitPigeonhole hpc (by omega) (by omega))
   -- `2 ^ k` is not a multiple of three

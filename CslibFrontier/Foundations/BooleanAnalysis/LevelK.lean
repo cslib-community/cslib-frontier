@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 
 /-!
@@ -125,8 +126,7 @@ theorem sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow {k : ℕ} (hk : 
         (𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x) ^ 2 := by
   set α := 𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x
   set L := log α⁻¹
-  have hkr : (0 : ℝ) < k := by exact_mod_cast hk
-  have hL : 0 < L := by linarith
+  have hL : 0 < L := by cast_linarith
   have hα₀ : 0 < α := (expect_nonneg fun x _ =>
     Set.indicator_nonneg (fun _ _ => zero_le_one) x).lt_of_ne' fun h =>
       hL.ne' (by simp [L, show α = 0 from h])

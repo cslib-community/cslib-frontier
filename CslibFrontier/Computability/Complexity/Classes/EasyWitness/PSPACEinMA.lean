@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceE
 public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
 public import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`
@@ -139,13 +137,11 @@ private theorem length_encReplyInput_le {t ρ : ℕ} (a : List Bool) (h : Histor
       2 * a.length + 1 + (2 * (t * (2 * (2 * t + 1 + ρ) + 1)) + 1 + t) := by
   have h1 : (encHistory h).length ≤ h.length * (2 * (2 * t + 1 + ρ) + 1) :=
     length_encList_le (encProd encBits encBits) h (b := 2 * t + 1 + ρ) fun e he => by
-      simp only [length_encProd, encBits_apply]
       have := hent e he
-      lia
+      enc_len
   have h2 : h.length * (2 * (2 * t + 1 + ρ) + 1) ≤ t * (2 * (2 * t + 1 + ρ) + 1) :=
     Nat.mul_le_mul_right _ hh
-  simp only [encReplyInput, length_encProd, encBits_apply]
-  lia
+  enc_len [encReplyInput, encHistory] at h1 ⊢
 
 /-- **`PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`** [ImpagliazzoKabanetsWigderson2002]. Every problem in
 `PSPACE` has an interactive proof (`PSPACE ⊆ IP`) whose best reply is computable in polynomial
@@ -191,28 +187,14 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
       (G (dropDelimited w, encReplyInput encBits (undelimit w, (h, q)))).take
         (c * ((undelimit w).length + 1) ^ d) := by rw [hG'def]
   have hG' : ComputableInPolyTime G' (encProd encBits (encProd encHistory encBits)) encBits := by
-    have hu : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => undelimit z.1)
-        (encProd encBits (encProd encHistory encBits)) encBits :=
-      ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
-    have hd : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => dropDelimited z.1)
-        (encProd encBits (encProd encHistory encBits)) encBits :=
-      ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst _ _)
-    have hr : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => z.2)
-        (encProd encBits (encProd encHistory encBits)) (encProd encHistory encBits) :=
-      ComputableInPolyTime.snd _ _
-    have henc : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun z : List Bool × (History × List Bool) =>
           encReplyInput encBits (undelimit z.1, z.2))
         (encProd encBits (encProd encHistory encBits)) encBits :=
       (ComputableInPolyTime.of_eq (f := encReplyInput encBits) (encOut := encBits)
-        fun _ => rfl).comp (hu.prod hr)
-    have hcount : ComputableInPolyTime
-        (fun z : List Bool × (History × List Bool) => c * ((undelimit z.1).length + 1) ^ d)
-        (encProd encBits (encProd encHistory encBits)) encUnary :=
-      ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-        (ComputableInPolyTime.length_bits_comp hu)).of_enc_eq fun z => by simp
+        fun _ => rfl).comp (by polytime)
     rw [hG'def]
-    exact ComputableInPolyTime.bitsTakeWithInput (hG.comp (hd.prod henc)) hcount
+    polytime
   refine mem_MA_of_adviceProver hppt (fun a ha P => hproof.sound a ha P) hG' ℓ ρ fun a ha => ?_
   -- the advice of a member
   obtain ⟨w₀, hw₀, hw₀G⟩ := hℓ₀ (Np.eval (encBits a).length)
@@ -238,8 +220,7 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
     exact List.take_of_length_le (hbestlen (a, (h, m)))
   refine ⟨delimit a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
   · rw [hℓ]
-    simp only [List.length_append, length_delimit, encBits_apply] at hw₀ ⊢
-    lia
+    enc_len at hw₀ ⊢
   · rw [acceptProb_ofHistoryFun_congr M (fun S oracle s => hreal a S oracle s)
       (c * ((encBits a).length + 1) ^ d) (fun h q => G' (delimit a ++ w₀, (h, q)))
       (fun h q => bestR (a, (h, q))) (fun h q => hρw h q) hgg]

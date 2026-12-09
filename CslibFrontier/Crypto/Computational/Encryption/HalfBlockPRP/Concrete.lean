@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security and Tightness of the Half-Block PRP Encryption Scheme
@@ -188,28 +190,19 @@ private theorem isQueryBounded_repeatNonceLoop (n : ℕ) (c0 : List Bool) (m : �
   | succ m ih =>
     unfold repeatNonceLoop
     rw [OracleComp.iterate_succ_bind]
-    have hq : (List.take (2 * n) <$> (ProbOracleComp.query (false, repeatNoncePair n true) :
-        WordOracleComp Bool (List Bool))).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query _ _)
-    have hstep : (do
-        let c ← List.take (2 * n) <$> (ProbOracleComp.query (false, repeatNoncePair n true) :
-          WordOracleComp Bool (List Bool))
-        return hit || (c == c0)).IsQueryBounded 1 := by
-      simpa using hq.bind fun c => OracleComp.IsCostBounded.pure (hit || (c == c0)) 0
     unfold repeatNonceLoop at ih
-    simpa only [Nat.add_comm] using hstep.bind fun next => ih next
+    simpa only [Nat.add_comm] using
+      (ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0).bind fun next => ih next
 
 /-- `halfBlockRepeatNonceAdv q` issues at most `q n` oracle queries on every input `(n, aux)`. -/
 theorem isQueryBounded_halfBlockRepeatNonceAdv (q : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
     (halfBlockRepeatNonceAdv q n aux).IsQueryBounded (q n) := by
   unfold halfBlockRepeatNonceAdv
   cases hqn : q n with
-  | zero => exact OracleComp.IsCostBounded.pure false 0
+  | zero => exact .pure false 0
   | succ m =>
-    have hq : (List.take (2 * n) <$> (ProbOracleComp.query (false, repeatNoncePair n false) :
-        WordOracleComp Bool (List Bool))).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query _ _)
-    simpa [Nat.add_comm] using hq.bind fun c0 => isQueryBounded_repeatNonceLoop n c0 m false
+    exact ProbOracleComp.isCostBounded_query_map_bind fun c0 =>
+      isQueryBounded_repeatNonceLoop n c0 m false
 
 /-- Whenever `q : ℕ → ℕ` is computable in polynomial time, `halfBlockRepeatNonceAdv q` is a
 uniform strict oracle-PPT adversary (`IsOraclePPT encBool`). -/
@@ -325,9 +318,7 @@ private theorem runWith_repeatNonce_ccaTrue_false (F : BlockCipher)
   induction m generalizing qs with
   | zero =>
     intro p hp
-    simp only [repeatNonceLoop, OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
-      PMF.mem_support_pure_iff] at hp
-    subst hp
+    supp_cases hp [repeatNonceLoop, OracleComp.iterate_zero, ProbOracleComp.runWith_pure]
     rfl
   | succ m ih =>
     intro p hp
@@ -340,8 +331,7 @@ private theorem runWith_repeatNonce_ccaTrue_false (F : BlockCipher)
       beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, BitString.uniformList, PMF.map, Function.comp_def, PMF.bind_bind,
       PMF.pure_bind, Prod.map_apply, id_eq] at hp
-    rw [PMF.mem_support_bind_iff] at hp
-    obtain ⟨f, -, hp'⟩ := hp
+    supp_cases hp with ⟨f, hp'⟩
     rw [halfBlock_take_encrypt F hblock hk List.length_ofFn List.length_replicate] at hp'
     have hne : F.encrypt n k (List.ofFn f ++ List.replicate n true) ≠
         F.encrypt n k (r0 ++ List.replicate n false) :=
@@ -369,8 +359,7 @@ private theorem eval_ccaGame_halfBlockCipher_repeatNonceAdv_true
       beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, BitString.uniformList, PMF.map, Function.comp_def, PMF.bind_bind,
       PMF.pure_bind, Prod.map_apply, id_eq] at hmem
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-    obtain ⟨k, -, f0, -, p, hp, hpt⟩ := hmem
+    supp_cases hmem with ⟨k, f0, p, hp, hpt⟩
     rw [halfBlock_take_encrypt F hblock List.length_ofFn List.length_ofFn
       List.length_replicate] at hp
     have hfalse := runWith_repeatNonce_ccaTrue_false F hblock hn List.length_ofFn
@@ -386,7 +375,7 @@ private theorem runWith_repeatNonce_ccaFalse_true (F : BlockCipher)
         (repeatNonceLoop n c0 m true) qs).bind fun p => PMF.pure p.1) false = 0 := by
   rw [PMF.apply_eq_zero_iff]
   intro hmem
-  obtain ⟨p, hp, hpf⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
+  supp_cases hmem with ⟨p, hp, hpf⟩
   have hkeep : ∀ m' qs' p', p' ∈ (ProbOracleComp.runWith
       (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
       (repeatNonceLoop n c0 m' true) qs').support → p'.1 = true := by
@@ -394,9 +383,7 @@ private theorem runWith_repeatNonce_ccaFalse_true (F : BlockCipher)
     induction m' with
     | zero =>
       intro qs' p' hp'
-      simp only [repeatNonceLoop, OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
-        PMF.mem_support_pure_iff] at hp'
-      subst hp'
+      supp_cases hp' [repeatNonceLoop, OracleComp.iterate_zero, ProbOracleComp.runWith_pure]
       rfl
     | succ m' ihm =>
       intro qs' p' hp'
@@ -409,11 +396,9 @@ private theorem runWith_repeatNonce_ccaFalse_true (F : BlockCipher)
         beq_self_eq_true, Bool.and_self, Bool.false_eq_true, Bool.true_or, ProbComp.eval_bind,
         ProbComp.eval_pure, BitString.eval_sampleList, BitString.uniformList, PMF.map,
         Function.comp_def, PMF.bind_bind, PMF.pure_bind, Prod.map_apply, id_eq] at hp'
-      rw [PMF.mem_support_bind_iff] at hp'
-      obtain ⟨_, -, hp''⟩ := hp'
+      supp_cases hp' with ⟨_, hp''⟩
       exact ihm _ _ hp''
   have hpt := hkeep m qs p hp
-  simp only [PMF.mem_support_pure_iff] at hpf
   rw [hpt] at hpf
   cases hpf
 

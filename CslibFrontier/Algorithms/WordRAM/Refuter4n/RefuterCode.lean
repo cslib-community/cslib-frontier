@@ -260,15 +260,15 @@ private theorem exec_searchInit (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 
   have hfe := fits_runEnd C hw
   have hre : runEnd C = (layout C).base + 5 + 5 * nameBound C + eqnBound C + n +
       max (eqnBound C + nameBound C + 1) 11 := rfl
-  have hfit : ∀ v, v ≤ runEnd C → Fits w v := fun v hv => hfe.of_le hv
+  rw [hre] at hfe
   obtain ⟨y₁, e₁, I₁, m₁, W₁, lf, lx, lp₁, lp₂, b₁, N₁, E₁, n₁⟩ := exec_familyCode (w := w) x hb hN
-    hE hn hw.1 (hfit _ (by rw [hre]; omega)) hI hR hS hterm
+    hE hn hw.1 (by fits) hI hR hS hterm
   have f₄ : Fits w (2 ^ d) := Nat.pow_lt_pow_right (by decide) hdw
   obtain ⟨y₂, e₂, m₂, B₂, i₂, L₂, f₂, R₂⟩ : ∃ y, ExecWithin w (searchSetup d) y₁ y 20 ∧
       y.mem = y₁.mem ∧ y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
       y.regs SReg.limit = 2 ^ d ∧ y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 := by
     refine WP.exists_execWithin ?_
-    wram_exec [searchSetup, b₁, N₁, E₁, n₁, f₄, hfit]
+    wram_exec * [searchSetup, b₁, N₁, E₁, n₁]
     all_goals exact ⟨rfl, by wram_simp; rw [hre]; omega, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp⟩
   -- `searchSetup` writes the registers `0` to `2` and `38` to `42` only, so `regs_frame` reads
@@ -289,7 +289,6 @@ private theorem exec_latchCode {w R pt i : ℕ} {v o fd : Bool} (x : Data 48)
       y.regs SReg.found = (fd || (v != o)).toNat ∧ y.regs SReg.index = i + 1 ∧
       ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.result → j ≠ SReg.found → j ≠ SReg.index →
         y.regs j = x.regs j := by
-  have hfit : ∀ u, u ≤ R + (pt + pt + 1) → Fits w u := fun u hu => hfR.of_le hu
   have hc : ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.result → j ≠ SReg.found → j ≠ SReg.index →
       latchCode.Preserves j := by decide
   obtain ⟨y, hy, hm, hR', hf', hi'⟩ : ∃ y, ExecWithin w latchCode x y 10 ∧ y.mem = x.mem ∧
@@ -298,7 +297,7 @@ private theorem exec_latchCode {w R pt i : ℕ} {v o fd : Bool} (x : Data 48)
     refine WP.exists_execWithin ?_
     cases v <;> cases o <;> cases fd <;>
     · simp only [Bool.toNat_true, Bool.toNat_false] at hv ho hf
-      wram_exec [latchCode, hv, ho, hf, hR, hp, hi, hfit, hfi, Nat.zero_xor, Nat.xor_zero,
+      wram_exec * [latchCode, hv, ho, hf, hR, hp, hi, Nat.zero_xor, Nat.xor_zero,
         Nat.xor_self, Nat.zero_and, Nat.and_zero, Nat.and_self, Nat.zero_or, Nat.or_zero,
         Nat.or_self, Nat.zero_mul, Nat.one_mul, Nat.add_zero]
       exact ⟨rfl, by
@@ -344,10 +343,10 @@ private theorem exec_contCode (ev : FramedEvaluator n f r) {w R pt i : ℕ} {v o
   let z₁ := t.set (searchBank r SReg.evalOut) (t.regs (evalBank r ev.out))
   have hz₁ : ∀ j : Fin 48, j ≠ SReg.evalOut →
       z₁.regs (searchBank r j) = t.regs (searchBank r j) := fun j hj => by
-    simp only [z₁, Data.set_regs, Function.update_of_ne (hinj.ne hj)]
+    wram_simp [z₁, hinj.ne hj]
   obtain ⟨z, g, ⟨m, R', f', i', k⟩, -⟩ := ExecWithin.rename_post hinj
-    (exec_latchCode (w := w) (z₁.comap (searchBank r)) ((hz₁ _ (by decide)).trans hv)
-      (by simp only [Data.comap_regs, z₁, Data.set_regs, Function.update_self]; exact ho)
+    (exec_latchCode (w := w) (o := o) (z₁.comap (searchBank r)) ((hz₁ _ (by decide)).trans hv)
+      (by simp [z₁, Data.comap, ho])
       ((hz₁ _ (by decide)).trans hf) ((hz₁ _ (by decide)).trans hR)
       ((hz₁ _ (by decide)).trans hp) ((hz₁ _ (by decide)).trans hi) hfR hfi)
   refine ⟨z, ExecWithin.copy.seq g, m, R', f', i', fun j h₁ h₂ h₃ => ?_⟩

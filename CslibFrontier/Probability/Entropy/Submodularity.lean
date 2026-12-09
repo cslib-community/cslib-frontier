@@ -22,8 +22,10 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Shearer
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Group.Subgroup.Lattice
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -1102,9 +1104,8 @@ private theorem entropy_add_three_pair_left {G : Type*} [AddCommGroup G] [Finite
       exact ⟨congrArg (· + z₁) h12, h12⟩
   have hind : ν.map (fun (x, y, z) => (x + y, z)) =
       (ν.map fun (x, y, _) => x + y).bind fun u => r.map (u, ·) := by
-    simp only [ν, PMF.map_bind, PMF.bind_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg p.bind (funext fun x => congrArg q.bind (funext fun y => ?_))
-    rw [PMF.bind_map, Function.comp_def, PMF.bind_const]
+    dsimp only [ν]
+    pmf_swap
   rw [hbij, hind, entropy_prod]
 
 private theorem entropy_add_three_pair_right {G : Type*} [AddCommGroup G] [Finite G]
@@ -1131,18 +1132,8 @@ private theorem entropy_add_three_pair_right {G : Type*} [AddCommGroup G] [Finit
       exact ⟨rfl, rfl⟩
   have hind : ν.map (fun (x, y, z) => (x + z, y)) =
       (ν.map fun (x, _, z) => x + z).bind fun u => q.map (u, ·) := by
-    have hlhs : ν.map (fun (x, y, z) => (x + z, y)) =
-        p.bind fun x => r.bind fun z => q.map fun y => (x + z, y) := by
-      simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      refine congrArg p.bind (funext fun x => ?_)
-      exact PMF.bind_comm q r (fun y z => PMF.pure (x + z, y))
-    have hmrg : ν.map (fun (x, _, z) => x + z) = p.bind fun x => r.map fun z => x + z := by
-      simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      exact congrArg p.bind (funext fun x => PMF.bind_const q _)
-    rw [hlhs, hmrg, PMF.bind_bind]
-    refine congrArg p.bind (funext fun x => ?_)
-    rw [PMF.bind_map]
-    rfl
+    dsimp only [ν]
+    pmf_swap
   rw [hbij, hind, entropy_prod]
 
 /-- **Madiman's sumset entropy submodularity** [Madiman2008] over any finite additive commutative
@@ -1182,8 +1173,7 @@ private theorem pi_map_disjoint_restrict_prod {ι : Type*} [Fintype ι]
     (pi_map_piEquivPiSubtypeProd (· ∈ A) p)
   have hL : ((PMF.pi p).map (Equiv.piEquivPiSubtypeProd (· ∈ A) κ)).map (Prod.map id proj) =
       (PMF.pi p).map (fun x => (A.restrict x, B.restrict x)) := by
-    rw [PMF.map_comp]
-    rfl
+    pmf_swap
   have hproj : (PMF.pi fun i : {i // i ∉ A} => p i.val).map proj =
       PMF.pi fun j : ↥B => p j.val :=
     pi_map_comp_injective (fun i : {i // i ∉ A} => p i.val) hinj
@@ -1195,8 +1185,7 @@ private theorem pi_map_disjoint_restrict_prod {ι : Type*} [Fintype ι]
   refine congrArg _ (funext fun a => ?_)
   have hcomp : ((PMF.pi fun i : {i // i ∉ A} => p i.val).map (a, ·)).map (Prod.map id proj) =
       ((PMF.pi fun i : {i // i ∉ A} => p i.val).map proj).map (a, ·) := by
-    rw [PMF.map_comp, PMF.map_comp]
-    rfl
+    pmf_swap
   rw [hcomp, hproj]
 
 private theorem pi_map_disjoint_fun {ι α' β' : Type*} [Fintype ι]
@@ -1209,14 +1198,12 @@ private theorem pi_map_disjoint_fun {ι α' β' : Type*} [Fintype ι]
   have h1 := congrArg (PMF.map (Prod.map f g)) (pi_map_disjoint_restrict_prod p hdisj)
   have hL : ((PMF.pi p).map fun x => (A.restrict x, B.restrict x)).map (Prod.map f g) =
       (PMF.pi p).map (fun x => (f (A.restrict x), g (B.restrict x))) := by
-    rw [PMF.map_comp]
-    rfl
+    pmf_swap
   have hR : (((PMF.pi p).map A.restrict).bind fun a =>
       ((PMF.pi p).map B.restrict).map (a, ·)).map (Prod.map f g) =
       ((PMF.pi p).map fun x => f (A.restrict x)).bind fun a =>
         ((PMF.pi p).map fun x => g (B.restrict x)).map (a, ·) := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map]
-    rfl
+    pmf_swap
   exact hL.symm.trans (h1.trans hR)
 
 private theorem pi_map_tri_sum {ι G : Type*} [Fintype ι]
@@ -1250,11 +1237,7 @@ private theorem pi_map_tri_sum {ι G : Type*} [Fintype ι]
     funext (hfSum C)
   rw [hEq1, hEqA, hEqBC, h2, hEqB, hEqC] at h1
   rw [h1]
-  refine congrArg qA.bind (funext fun a => ?_)
-  rw [PMF.map_bind]
-  refine congrArg qB.bind (funext fun b => ?_)
-  rw [PMF.map_comp]
-  rfl
+  pmf_swap
 
 /-- **Madiman's sumset submodularity on `Finset ι`** [Madiman2008] (for `𝔽₂ⁿ` and finite abelian
 groups): for independent `Xᵢ ~ p i`, the subset-sum entropy `S ↦ H(∑ i ∈ S, Xᵢ)` is submodular. -/
@@ -1397,12 +1380,7 @@ theorem conditionalEntropy_kwLeaf_add_restrict_le {n : ℕ}
           ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal *
             ((S.card : ℝ) - (if prot.leafOutput l ∈ S then 1 else 0)) :=
         Finset.sum_le_sum fun l _ => hterm l
-    _ = (∑ l : Fin prot.leafCount, ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal) *
-          (S.card : ℝ) -
-          ∑ l : Fin prot.leafCount, ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal *
-            (if prot.leafOutput l ∈ S then 1 else 0) := by
-        simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul]
-    _ = _ := by rw [sum_toReal, one_mul]
+    _ = _ := by simp_rw [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
 
 /-- **KW protocol information lower bound on coordinate subsets `S`:**
 `Pr[prot.leafOutput L ∈ S] ≤ |S| - H((X + Y)_S) + I((X + Y)_S; L)`. -/

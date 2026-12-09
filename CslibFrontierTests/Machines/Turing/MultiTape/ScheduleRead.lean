@@ -20,7 +20,24 @@ public section
 
 namespace CslibFrontierTests.ScheduleRead
 
-open Turing.MultiTapePTM.BlockComputation.ScheduleRead
+open Turing.MultiTapeTM Turing.MultiTapePTM.BlockComputation.ScheduleRead
+
+-- `encWindowArgs`, `encSearchArgs`, and `encSearchState` preserve exact former tuple encodings.
+example (a : WindowArgs) :
+    encWindowArgs a =
+      encProd encNat (encProd encNat (encProd encNat encNat))
+        (a.schedule, a.target, a.port, a.candidate) :=
+  rfl
+
+example (a : SearchArgs) :
+    encSearchArgs a = encProd encNat (encProd encNat encNat) (a.schedule, a.target, a.port) :=
+  rfl
+
+example (s : SearchState) :
+    encSearchState s =
+      encProd encSearchArgs (encProd encNat (encSilentOption encNat))
+        (s.args, s.cursor, s.latest) :=
+  rfl
 
 example : read 1 0 2 (380, 3) = 1 := by decide
 example : read 1 0 0 (380, 3) = 1 := by decide
@@ -30,21 +47,21 @@ example : read 1 0 0 (380, 5) = 3 := by decide
 example : read 1 0 2 (380, 0) = 0 := rfl
 example : read 0 0 0 (0, 100) = 100 := by decide
 example : read 0 0 2 (0, 100) = 0 := by decide
-example : inWindow 0 0 (0, 3, 0, 2) = false := by decide
-example : inWindow 0 0 (0, 3, 1, 2) = true := by decide
-example : inWindow 0 0 (0, 3, 2, 0) = false := by decide
+example : inWindow 0 0 ⟨0, 3, 0, 2⟩ = false := by decide
+example : inWindow 0 0 ⟨0, 3, 1, 2⟩ = true := by decide
+example : inWindow 0 0 ⟨0, 3, 2, 0⟩ = false := by decide
 
-example : search 0 0 (0, 0, 1) = none := rfl
-example : search 0 0 (0, 3, 0) = none := by decide
-example : search 0 0 (0, 3, 1) = some 2 := by decide
-example : search 0 0 (0, 3, 2) = some 2 := by decide
-example : search 1 0 (380, 3, 0) = some 2 := by decide
+example : search 0 0 ⟨0, 0, 1⟩ = none := rfl
+example : search 0 0 ⟨0, 3, 0⟩ = none := by decide
+example : search 0 0 ⟨0, 3, 1⟩ = some 2 := by decide
+example : search 0 0 ⟨0, 3, 2⟩ = some 2 := by decide
+example : search 1 0 ⟨380, 3, 0⟩ = some 2 := by decide
 
 -- The latest interval misses this block; the preceding one is the provider.
-example : search 0 0 (20, 3, 2) = some 1 := by decide
+example : search 0 0 ⟨20, 3, 2⟩ = some 1 := by decide
 example : origin 0 0 (0, 100) = (0, 100) := by decide
-example : providerPort 0 0 (0, 3, 0) = none := by decide
-example : providerPort 0 0 (20, 3, 2) = some 2 := by decide
+example : providerPort 0 0 ⟨0, 3, 0⟩ = none := by decide
+example : providerPort 0 0 ⟨20, 3, 2⟩ = some 2 := by decide
 
 example : providerMap 1 (380, 3) 0 2 = some 2 := by decide
 example : providerMap 1 (0, 3) 0 0 = none := by decide

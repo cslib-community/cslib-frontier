@@ -13,8 +13,10 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Single-Token Execution Engine and Delivery-Isolation Laws for `UC.TypedPush`
@@ -405,14 +407,10 @@ omit [DecidableEq Node] in
 has budget `t`. -/
 theorem isQueryBounded_initSystem [FinEnum Node] (S : TypedSystem envSig nodeSig) {t : ℕ}
     (hEnv : S.env.IsBounded t) (hNode : ∀ i, (S.comp i).IsBounded t) :
-    (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) := by
-  unfold initSystem
-  dsimp only
-  refine hEnv.1.bind fun _ => ?_
-  simpa only [Nat.add_zero] using
+    (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) :=
+  hEnv.1.bind fun _ =>
     (OracleComp.isCostBounded_pi fun k =>
-      (hNode ((FinEnum.equiv (α := Node)).symm k)).1).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+      (hNode ((FinEnum.equiv (α := Node)).symm k)).1).bind_pure
 
 /-- One scheduler step activates at most one component and makes at most `t` sampling calls. -/
 theorem isQueryBounded_step (S : TypedSystem envSig nodeSig) {t : ℕ}
@@ -421,18 +419,15 @@ theorem isQueryBounded_step (S : TypedSystem envSig nodeSig) {t : ℕ}
     (step S ts st).IsQueryBounded t := by
   unfold step
   cases ts.output with
-  | some _ => exact OracleComp.IsCostBounded.pure _ t
+  | some _ => exact .pure _ t
   | none =>
     cases ts.token with
-    | env d =>
-      simpa only [Nat.add_zero] using
-        (hEnv.2 d st.env).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    | env d => exact (hEnv.2 d st.env).bind_pure
     | node i input =>
       dsimp only
       split_ifs
-      · exact OracleComp.IsCostBounded.pure _ t
-      · simpa only [Nat.add_zero] using
-          ((hNode i).2 input (st.node i)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      · exact .pure _ t
+      · exact ((hNode i).2 input (st.node i)).bind_pure
 
 /-- Executing `fuel` scheduler steps makes at most `fuel * t` sampling calls. -/
 theorem isQueryBounded_runFrom (S : TypedSystem envSig nodeSig) {t : ℕ}
@@ -547,25 +542,20 @@ private theorem support_step_cases (S : TypedSystem envSig nodeSig)
   unfold step at hmem
   cases ho : ts.output with
   | some _ =>
-    simp only [ho, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact Or.inl hmem
+    supp_cases hmem [ho] with ⟨hts, hst⟩
+    exact Or.inl ⟨hts, hst⟩
   | none =>
-    simp only [ho] at hmem
+    rw [ho] at hmem
     cases ht : ts.token with
     | env d =>
-      simp only [ht, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨⟨out, e'⟩, hsup, hts, hst⟩
+      supp_cases hmem [ht] with ⟨⟨out, e'⟩, hsup, hts, hst⟩
       exact Or.inr (Or.inl ⟨d, out, e', rfl, rfl, hsup, hts, hst⟩)
     | node i input =>
-      simp only [ht] at hmem
+      rw [ht] at hmem
       by_cases hh : i ∈ ts.halted
-      · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hmem.1, hmem.2⟩))
-      · simp only [hh, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨⟨out, s'⟩, hsup, hts, hst⟩
+      · supp_cases hmem [hh] with ⟨hts, hst⟩
+        exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hts, hst⟩))
+      · supp_cases hmem [hh] with ⟨⟨out, s'⟩, hsup, hts, hst⟩
         exact Or.inr (Or.inr (Or.inr ⟨i, input, out, s', rfl, rfl, hh, hsup, hts, hst⟩))
 
 /-- Multi-step monotonicity: over any `fuel` steps, `halted` only grows while `trace` and
@@ -600,8 +590,7 @@ theorem support_runFull_tokenWired [FinEnum Node] (S : TypedSystem envSig nodeSi
     {ts : SchedulerState envSig nodeSig} {st : SystemState S}
     (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support) :
     ts.TokenWired S.wiring aux := by
-  simp only [runFull, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-  rcases hmem with ⟨st₀, -, hrun⟩
+  supp_cases hmem [runFull] with ⟨st₀, _, hrun⟩
   refine ProbComp.iterate_invariant fuel (fun x => step S x.1 x.2)
     (SchedulerState.initial aux, st₀) (fun _ x => x.1.TokenWired S.wiring aux)
     (Or.inl rfl) (fun _ _ ⟨ts₁, st₁⟩ hInv ⟨ts₂, st₂⟩ hstep => ?_) (ts, st) hrun

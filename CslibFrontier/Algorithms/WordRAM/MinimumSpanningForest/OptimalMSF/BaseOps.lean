@@ -315,7 +315,6 @@ private theorem realizes_appendSelIdStep_history : Realizes .exact
   realize
   all_goals
     obtain ⟨⟨h16, hfit1, hfit2, h1, h2⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
@@ -363,8 +362,7 @@ private theorem appendSelIdsProg_word_spec {w srcBase dstBase dstOff count : ℕ
       subst a
       refine ⟨?_, Memory.FramedTriple.wellFormed hwt ?_⟩
       · dsimp only [appendSelIdStepSafe]
-        exact ⟨h16, hwf.frontier_fits.of_le (by omega), hwf.frontier_fits.of_le (by omega),
-          by omega, by omega⟩
+        exact ⟨h16, by fits, by fits, by omega, by omega⟩
       unfold appendSelIdStep
       framed_walk
       all_goals try exact hwt.mem_fits _
@@ -454,7 +452,6 @@ private theorem realizes_writeStride4_history : Realizes .exact
   realize
   all_goals
     obtain ⟨⟨h16, hfit, hu, hv1, hw1, hid, hlt⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
@@ -500,7 +497,6 @@ private theorem realizes_readStride4_history : Realizes .exact
   realize
   all_goals
     obtain ⟨⟨h16, hlt⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
@@ -636,7 +632,6 @@ private theorem retagIndexedProg_word_spec {w srcBase count : ℕ} {s : Memory.S
   have hr := readStride4_spec (w := w) (base := srcBase) (idx := k) (s := t) (by rw [htfr]; omega)
   have hsrc_mem : ∀ q < 4, t.mem (srcBase + 4 * k + q) = s.mem (srcBase + 4 * k + q) :=
     fun q hq => hframe _ (by omega)
-  have hfit_k1 : Fits w (k + 1) := hfit.of_le (by omega)
   let ewGoal : Stride4Words := ⟨s.mem (srcBase + 4 * k), s.mem (srcBase + 4 * k + 1),
     s.mem (srcBase + 4 * k + 2), k⟩
   have hft_s := stride4WriteAfterRead_ft (w := w) (cRead := 4) (outBase := s.frontier) (k := k)
@@ -647,14 +642,12 @@ private theorem retagIndexedProg_word_spec {w srcBase count : ℕ} {s : Memory.S
         simpa using hsrc_mem 0 (by decide)
       dsimp only [ewGoal]
       rw [h0, hsrc_mem 1 (by decide), hsrc_mem 2 (by decide)])
-    (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (hfit_k1.of_le (Nat.le_succ k))
+    (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (show Fits w k by fits)
   obtain ⟨hr_ew, hr_st⟩ := (framedTriple_iff_realization.mp hr).2.2.2
-  have hmem_t := hwt.mem_fits
   refine ⟨⟨h16, ⟨h16, by dsimp only; rw [htfr]; omega⟩, ?_⟩, hft_s⟩
-  dsimp only
+  dsimp only [writeStride4Safe]
   rw [hr_st, hr_ew]
-  exact ⟨h16, hfit_k1, hmem_t _, hmem_t _, hmem_t _, hfit_k1.of_le (Nat.le_succ k),
-    by dsimp only; rw [htfr]; omega⟩
+  exact ⟨h16, by fits, by fits, by fits, by fits, by fits, by rw [htfr]; omega⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `retagIndexedProg`. -/
 theorem realizes_retagIndexedProg : Realizes .exact
@@ -670,7 +663,7 @@ theorem realizes_retagIndexedProg : Realizes .exact
     realize [realizes_retagStep]
     all_goals first
       | exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
-      | (have h16 := h.1; have hf := h.2.1; have hfront := hmem.frontier_fits; fits)
+      | (have h16 := h.1; have hf := h.2.1; fits)
   refine hraw.consequence (fun w a s _ hmem ⟨h16, hsrc, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, (retagIndexedProg_word_spec h16 hmem hsrc hfit).1⟩
 
@@ -745,7 +738,6 @@ theorem realizes_copyStride4Prog : Realizes .exact
   realize [realizes_copy]
   all_goals
     obtain ⟨h16, hsrc, hdst⟩ := h
-    have hfront := hmem.frontier_fits
     first | fits | omega
 
 /-- Framed specification for `copyStride4Prog`: copies `srcEs` into `dstBase + 4 * dstOff`,
@@ -868,7 +860,6 @@ private theorem realizes_liftEdgeRead_history : Realizes .exact
   realize
   all_goals
     obtain ⟨⟨h16, h1, h2, h3⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
@@ -979,18 +970,16 @@ private theorem liftEdgesProg_word_spec {w srcBase liftBase dstBase dstOff count
         rw [hlv_eq, htfr]; exact (hlb k hk).2
       have hr := liftEdgeRead_spec (w := w) (srcBase := srcBase) (liftBase := liftBase)
         (dstBase := dstBase) (idx := k) (s := t) (by omega) hu_lt hv_lt
-      have hmem_t := hwt.mem_fits
-      have hfit_k1 : Fits w (k + 1) := hwf.frontier_fits.of_le (by omega)
-      have hfit_ok1 : Fits w (dstOff + k + 1) := hwf.frontier_fits.of_le (by omega)
       obtain ⟨hr_ew, hr_st⟩ := (framedTriple_iff_realization.mp hr).2.2.2
-      refine ⟨⟨h16, hfit_k1, ⟨h16, by dsimp only; omega, hu_lt, hv_lt⟩, ?_⟩, ?_⟩
+      refine ⟨⟨h16, by dsimp only; fits, ⟨h16, by dsimp only; omega, hu_lt, hv_lt⟩, ?_⟩, ?_⟩
       · dsimp only; rw [hr_st, hr_ew]
-        exact ⟨h16, hfit_ok1, hmem_t _, hmem_t _, hmem_t _, hmem_t _, by dsimp only; omega⟩
+        exact ⟨h16, by dsimp only; fits, by fits, by fits, by fits, by fits,
+          by dsimp only; omega⟩
       unfold liftEdgeStep
       refine Memory.FramedTriple.mono (c := 6 + (4 + 0)) ?_ le_rfl fun _ _ => id
       refine Memory.FramedTriple.call_eq hr (Set.empty_subset _) ?_
       refine Memory.FramedTriple.call (c₂ := 0) (writeStride4_spec (w := w) (dst := dstBase)
-        (idx := dstOff + k) hwt (hmem_t _) (hmem_t _) (hmem_t _) (hmem_t _) (by omega)) ?_
+        (idx := dstOff + k) hwt (by fits) (by fits) (by fits) (by fits) (by omega)) ?_
         fun nextOff t' hq hm => Memory.FramedTriple.pure ?_
       · region_omega
       obtain ⟨hnext, hfr', hwt', hstr⟩ := hq
@@ -1102,7 +1091,7 @@ private theorem realizes_liftHRemRead : Realizes .exact
   realize [realizes_readStride4]
   all_goals first
     | exact h.2.2
-    | (have h16 := h.1; have hlt := h.2.1; have hfront := hmem.frontier_fits; fits)
+    | (have h16 := h.1; have hlt := h.2.1; fits)
 
 private theorem liftHRemRead_spec {w hRemBase msfBase idx : ℕ} {s : Memory.State}
     (hmsf_lt : msfBase + 4 * idx + 3 < s.frontier)
@@ -1174,7 +1163,6 @@ private theorem liftHRemProg_word_spec {w hRemBase msfBase count : ℕ} {s : Mem
     hframe _ (by omega)
   have hr := liftHRemRead_spec (w := w) (hRemBase := hRemBase) (msfBase := msfBase)
     (idx := k) (s := t) (by rw [htfr]; omega) (by rw [htfr, hidx_eq]; omega)
-  have hfit_k1 : Fits w (k + 1) := hfit.of_le (by omega)
   let ewGoal : Stride4Words :=
     ⟨s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3)),
       s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 1),
@@ -1191,12 +1179,11 @@ private theorem liftHRemProg_word_spec {w hRemBase msfBase count : ℕ} {s : Mem
       rw [hidx_eq, hrem0, hrem_mem 1 (by decide), hrem_mem 2 (by decide), hrem_mem 3 (by decide)])
     (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _)
   obtain ⟨hr_ew, hr_st⟩ := (framedTriple_iff_realization.mp hr).2.2.2
-  have hmem_t := hwt.mem_fits
-  refine ⟨⟨h16, hfit_k1, ⟨h16, by dsimp only; rw [htfr]; omega,
+  refine ⟨⟨h16, by fits, ⟨h16, by dsimp only; rw [htfr]; omega,
     ⟨h16, by dsimp only; rw [htfr, hidx_eq]; omega⟩⟩, ?_⟩, hft_s⟩
-  dsimp only
+  dsimp only [writeStride4Safe]
   rw [hr_st, hr_ew]
-  exact ⟨h16, hfit_k1, hmem_t _, hmem_t _, hmem_t _, hmem_t _, by dsimp only; rw [htfr]; omega⟩
+  exact ⟨h16, by fits, by fits, by fits, by fits, by fits, by rw [htfr]; omega⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `liftHRemProg`. -/
 theorem realizes_liftHRemProg : Realizes .exact
@@ -1212,7 +1199,7 @@ theorem realizes_liftHRemProg : Realizes .exact
     realize [realizes_liftHRemStep]
     all_goals first
       | exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
-      | (have h16 := h.1; have hf := h.2.1; have hfront := hmem.frontier_fits; fits)
+      | (have h16 := h.1; have hf := h.2.1; fits)
   refine hraw.consequence (fun w a s _ hmem ⟨h16, hmsf, hids, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, (liftHRemProg_word_spec h16 hmem hmsf hids hfit).1⟩
 

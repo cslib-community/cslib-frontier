@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 import CslibFrontier.Foundations.Data.ZMod.Multiples
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
@@ -320,13 +321,7 @@ theorem eval_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     (herr : plaintextHom k s err ≠ 0) (deltaShift : ZMod (2 ^ (k + s))) :
     (ProbComp.eval (ringSingleOpeningGame k s err deltaShift)) true ≤ (2 ^ s : ℝ≥0∞)⁻¹ := by
   simp only [ringSingleOpeningGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hpre :
-      (fun alpha : ZMod (2 ^ s) =>
-          decide (err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift)) ⁻¹' {true} =
-        {alpha : ZMod (2 ^ s) | err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift} := by
-    ext alpha; simp
-  rw [hpre]
+    Cslib.Probability.PMF.map_decide_apply_true]
   calc (PMF.uniformOfFintype (ZMod (2 ^ s))).toOuterMeasure
         {alpha : ZMod (2 ^ s) | err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift}
       ≤ ((1 : ℕ) : ℝ≥0∞) / (2 ^ s : ℕ) := by
@@ -339,11 +334,8 @@ theorem eval_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
 theorem probability_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     (herr : plaintextHom k s err ≠ 0) (deltaShift : ZMod (2 ^ (k + s))) :
     Pr[ringSingleOpeningGame k s err deltaShift] ≤ 1 / (2 ^ s : ℝ) := by
-  have h := eval_ringSingleOpeningGame_le herr deltaShift
-  have hcast : ((2 ^ s : ℝ≥0∞)⁻¹).toReal = 1 / (2 ^ s : ℝ) := by
-    rw [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat, one_div]
-  rw [← hcast]
-  exact ENNReal.toReal_mono (by simp) h
+  rw [one_div]
+  ennreal_to_real using eval_ringSingleOpeningGame_le herr deltaShift
 
 /-- Counting `χ₀ : ZMod (2 ^ s)` making `2 ^ (k + t + 1)` divide `(χ₀.cast * e + R).val` when
 `plaintextHom k s e ≠ 0`. -/

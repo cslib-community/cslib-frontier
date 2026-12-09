@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
@@ -75,14 +76,9 @@ theorem isOraclePPT_cpaToCCAAdversary {ctBound : ℕ → ℕ}
       (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
         cpaToCCAHandler (ctBound p.1.1) p.2) := by
     ppt [cpaToCCAHandler]
-  refine hadversary.interpret_preprocess_open'
+  exact (hadversary.interpret_preprocess_open
     (prepare := fun p : ℕ × List Bool => (p.1, ([] : List Bool)))
-    (resources := fun p _ => ctBound p.1) (by fun_prop) hhandler
-    (hctBound.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
-    fun _ _ _ hreply => ?_
-  unfold cpaToCCAHandler at hreply
-  obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  exact List.length_take_le _ _
+    (by fun_prop) hhandler).isOraclePPT
 
 private theorem map_runWith_cpaToCCAHandler (E : SymmetricCipher) (ctBound : ℕ → ℕ) (bit : Bool)
     (n : ℕ) (k : List Bool)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -122,10 +123,7 @@ theorem degree_def (t : Summand σ R) :
 /-- The formal degree of a summand bounds the total degree of its polynomial. -/
 theorem totalDegree_toPoly_le (t : Summand σ R) : t.toPoly.totalDegree ≤ t.degree := by
   rw [toPoly, degree]
-  refine (totalDegree_mul _ _).trans (add_le_add ?_ (totalDegree_finsetProd _ _))
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  exact totalDegree_pow _ _
+  total_degree
 
 /-- Over a domain, the formal degree of a summand with nonzero weight, base and factors is the total
 degree of its polynomial. -/
@@ -348,11 +346,7 @@ theorem X_sq_sub_X_mem_booleanAxioms {V R : Type*} [CommRing R] (v : V) :
 /-- Every Boolean axiom `X v ^ 2 - X v` has total degree at most `2`. -/
 theorem totalDegree_X_sq_sub_X_le {V R : Type*} [CommRing R] (v : V) :
     (X v ^ 2 - X v : MvPolynomial V R).totalDegree ≤ 2 := by
-  have hX : (X v : MvPolynomial V R).totalDegree ≤ 1 := by
-    rw [X]
-    exact (totalDegree_monomial_le _ _).trans (by simp)
-  exact (totalDegree_sub _ _).trans
-    (max_le ((totalDegree_pow _ _).trans (by omega)) (by omega))
+  total_degree
 
 theorem mem_boxIneqs {V R : Type*} [CommRing R] {f : MvPolynomial V R} :
     f ∈ boxIneqs V R ↔ (∃ v, X v = f) ∨ ∃ v, 1 - X v = f :=

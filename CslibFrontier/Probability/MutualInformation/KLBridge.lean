@@ -12,11 +12,13 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Independence
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
@@ -401,15 +403,8 @@ theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Finite �
   let Q : PMF α := condLaw ν C A c
   have hdisint : μ.bind (fun b ↦ (P b).map (·, b)) = νc.map (fun ω ↦ (A ω, B ω)) := by
     ext ⟨a, b⟩
-    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a := by
-      rw [PMF.bind_apply, tsum_eq_single b]
-      · rw [PMF.map_apply, tsum_eq_single a]
-        · simp
-        · intro a' ha'; simp [ha'.symm]
-      · intro b' hb'
-        have h0 : ((P b').map (·, b')) (a, b) = 0 := by
-          simp [PMF.map_apply, hb'.symm]
-        simp [h0]
+    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a :=
+      bind_map_apply_eq_of_unique μ rfl fun _ _ _ _ h => ⟨(Prod.mk.inj h).2, (Prod.mk.inj h).1⟩
     have hmul : (ν.map C) c * (μ.bind (fun b' ↦ (P b').map (·, b'))) (a, b) =
         (ν.map C) c * (νc.map (fun ω ↦ (A ω, B ω))) (a, b) := by
       rw [hbind, ← mul_assoc, marginal_mul_condLaw, marginal_mul_condLaw,
@@ -585,13 +580,12 @@ theorem dist_bind_middle_eq [Fintype α] [Fintype β] [Fintype γ]
   have hrew (mid : α → PMF β) :
       (seed.bind fun a ↦ (mid a).bind fun b ↦ (tail a b).map fun c ↦ (a, b, c)) =
         (L mid).bind K := by
-    simp only [L, K, PMF.bind_bind, PMF.bind_map]
-    rfl
+    simp only [L, K, pmf_norm]
   have hle : dist ((L mid₁).bind K) ((L mid₂).bind K) ≤ dist (L mid₁) (L mid₂) :=
     dist_bind_le (L mid₁) (L mid₂) K
   have hproj (mid : α → PMF β) :
       ((L mid).bind K).map (fun t ↦ (t.1, t.2.1)) = L mid := by
-    simp only [K, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    simp only [K, pmf_norm]
     exact (congrArg (L mid).bind (funext fun a ↦ PMF.map_const (tail a.1 a.2) a)).trans
       (PMF.bind_pure (L mid))
   have hge : dist (L mid₁) (L mid₂) ≤ dist ((L mid₁).bind K) ((L mid₂).bind K) := by

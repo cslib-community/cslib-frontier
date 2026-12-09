@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins
 public import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -20,7 +21,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -191,11 +191,9 @@ theorem socialCost_unitIdenticalGame_eq_iff_bijective {m : ℕ} (A : Fin m → F
       exact mem_filter.mpr ⟨mem_univ i, hi.elim (· ▸ rfl) (· ▸ hsame.symm)⟩
     have hcard : 2 ≤ #(univ.filter fun i : Fin m => A i = A i₁) :=
       (card_pair hne).symm.trans_le (card_le_card hsub)
-    have hge2 : (2 : ℝ) ≤ (unitIdenticalGame m).toCostGame.cost i₁ A := by
-      change (2 : ℝ) ≤ (unitIdenticalGame m).load A (A i₁)
-      rw [load_unitIdenticalGame_eq_card]
-      exact_mod_cast hcard
-    linarith [hcost1 i₁]
+    have h1 : (unitIdenticalGame m).load A (A i₁) = 1 := hcost1 i₁
+    rw [load_unitIdenticalGame_eq_card] at h1
+    cast_linarith only [hcard, h1]
   · intro hbij
     have hcost1 (i : Fin m) : (unitIdenticalGame m).toCostGame.cost i A = 1 := by
       change (unitIdenticalGame m).load A (A i) = 1
@@ -638,9 +636,8 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
   have hlogm_eq : Real.log (m : ℝ) = 2 * (k : ℝ) * Real.log 2 := by
     simp only [m, Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, Nat.cast_mul]
   have hlogm_gt1 : 1 < Real.log (m : ℝ) := by
-    have hk1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
     rw [hlogm_eq]
-    nlinarith [Real.log_two_gt_d9]
+    cast_nlinarith only [hk, Real.log_two_gt_d9]
   have hterm1 : expectedMaxOccupancy n₁ m ≤ 24 := by
     have h1 := expectedMaxOccupancy_le hn₁_ge1 hm_ge2
     have hm_sq : (m : ℝ) = (n₁ : ℝ) * (n₁ : ℝ) := by
@@ -909,19 +906,15 @@ theorem exists_mixedNash_expectedMakespan_gt_mul_fullyMixed (C : ℝ) :
   have hB_nn : 0 ≤ B := le_max_right C 0
   have hC_le_B : C ≤ B := le_max_left C 0
   have hk_gt : (4800 * B + 1) ^ 2 < (k : ℝ) := by
-    have h1 : (4800 * B + 1) ^ 2 ≤ (⌈(4800 * B + 1) ^ 2⌉₊ : ℝ) := Nat.le_ceil _
-    have h2nat : ⌈(4800 * B + 1) ^ 2⌉₊ + 1 ≤ k := le_max_right 2 _
-    have h2 : (⌈(4800 * B + 1) ^ 2⌉₊ : ℝ) + 1 ≤ (k : ℝ) := by exact_mod_cast h2nat
-    linarith
+    cast_linarith only [Nat.le_ceil ((4800 * B + 1) ^ 2),
+      show ⌈(4800 * B + 1) ^ 2⌉₊ + 1 ≤ k from le_max_right 2 _]
   set x : ℝ := Real.log ((2 ^ (2 * k) : ℕ) : ℝ)
   have hx_ge_k : (k : ℝ) ≤ x := by
     have hx_eq : x = 2 * (k : ℝ) * Real.log 2 := by
       simp only [x, Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, Nat.cast_mul]
     rw [hx_eq]
-    nlinarith [Real.log_two_gt_d9, (Nat.cast_nonneg (α := ℝ) k)]
-  have hx_gt1 : 1 < x := by
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk2
-    linarith
+    cast_nlinarith only [Real.log_two_gt_d9]
+  have hx_gt1 : 1 < x := by cast_linarith only [hk2, hx_ge_k]
   have hsqrt_pos : 0 < √x := Real.sqrt_pos.mpr (by linarith)
   have hlogx_pos : 0 < Real.log x := Real.log_pos hx_gt1
   have hlogx_lt : Real.log x < 2 * √x := by

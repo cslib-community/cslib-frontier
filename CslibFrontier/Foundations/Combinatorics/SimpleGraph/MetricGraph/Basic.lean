@@ -368,43 +368,61 @@ def edgePoint (d : W.graph.Dart) (t : unitInterval) : MetricGraph W :=
 def point {u v : V} (hadj : W.graph.Adj u v) (t : unitInterval) : MetricGraph W :=
   edgePoint ⟨(u, v), hadj⟩ t
 
+private abbrev liftRaw {α : Sort*} (fV : V → α) (fE : W.graph.Dart → unitInterval → α) :
+    RawPoint W.graph → α
+  | .vertex v => fV v
+  | .edge d t => fE d t
+
+private theorem lift_sound {α : Sort*} (fV : V → α) (fE : W.graph.Dart → unitInterval → α)
+    (h0 : ∀ d, fE d 0 = fV d.fst) (h1 : ∀ d, fE d 1 = fV d.snd)
+    (hsymm : ∀ d t, fE d.symm (unitInterval.symm t) = fE d t)
+    (p q : RawPoint W.graph) (hpq : rawRel p q) :
+    liftRaw fV fE p = liftRaw fV fE q := by
+  unfold rawRel at hpq
+  cases hp : p.toVertex? with
+  | some u =>
+    cases hq : q.toVertex? with
+    | none => simp [hp, hq] at hpq
+    | some v =>
+      simp only [hp, hq] at hpq
+      subst hpq
+      have eval_some : ∀ r : RawPoint W.graph, r.toVertex? = some u →
+          liftRaw fV fE r = fV u := by
+        intro r hr
+        cases r with
+        | vertex w =>
+          simp only [RawPoint.toVertex?, Option.some.injEq] at hr
+          subst hr
+          rfl
+        | edge d t =>
+          simp only [RawPoint.toVertex?] at hr
+          split_ifs at hr with ht0 ht1
+          · subst ht0
+            simp only [Option.some.injEq] at hr
+            subst hr
+            exact h0 d
+          · subst ht1
+            simp only [Option.some.injEq] at hr
+            subst hr
+            exact h1 d
+      exact (eval_some p hp).trans (eval_some q hq).symm
+  | none =>
+    cases hq : q.toVertex? with
+    | some v => simp [hp, hq] at hpq
+    | none =>
+      simp only [hp, hq] at hpq
+      obtain ⟨d₁, t₁, d₂, t₂, rfl, rfl, hpair⟩ := hpq
+      rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · rfl
+      · exact hsymm d₂ t₂
+
 /-- Universal property of `MetricGraph W`: a map out of vertices and darts that agrees at
 endpoints and under dart reversal descends to `MetricGraph W`. -/
 def lift {α : Sort*} (fV : V → α) (fE : W.graph.Dart → unitInterval → α)
     (h0 : ∀ d, fE d 0 = fV d.fst) (h1 : ∀ d, fE d 1 = fV d.snd)
     (hsymm : ∀ d t, fE d.symm (unitInterval.symm t) = fE d t) :
     MetricGraph W → α :=
-  Quotient.lift (fun p => match p with | .vertex v => fV v | .edge d t => fE d t) (by
-    intro p q hpq
-    change rawRel p q at hpq
-    unfold rawRel at hpq
-    cases hp : p.toVertex? with
-    | some u =>
-      cases hq : q.toVertex? with
-      | none => simp [hp, hq] at hpq
-      | some v =>
-        simp only [hp, hq] at hpq
-        subst hpq
-        have eval_some : ∀ r : RawPoint W.graph, r.toVertex? = some u →
-            (match r with | .vertex v => fV v | .edge d t => fE d t) = fV u := by
-          intro r hr
-          cases r with
-          | vertex w => simp only [RawPoint.toVertex?, Option.some.injEq] at hr; subst hr; rfl
-          | edge d t =>
-            simp only [RawPoint.toVertex?] at hr
-            split_ifs at hr with ht0 ht1
-            · subst ht0; simp only [Option.some.injEq] at hr; subst hr; exact h0 d
-            · subst ht1; simp only [Option.some.injEq] at hr; subst hr; exact h1 d
-        exact (eval_some p hp).trans (eval_some q hq).symm
-    | none =>
-      cases hq : q.toVertex? with
-      | some v => simp [hp, hq] at hpq
-      | none =>
-        simp only [hp, hq] at hpq
-        obtain ⟨d₁, t₁, d₂, t₂, rfl, rfl, hpair⟩ := hpq
-        rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · rfl
-        · exact hsymm d₂ t₂)
+  Quotient.lift (liftRaw fV fE) (lift_sound fV fE h0 h1 hsymm)
 
 @[simp]
 theorem lift_vertex {α : Sort*} (fV : V → α) (fE : W.graph.Dart → unitInterval → α)

@@ -15,7 +15,9 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.Linarith
@@ -179,10 +181,7 @@ lemma noisyBitChannel_apply_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
 private lemma bind_noisyBitChannel_true_toReal (p : PMF Bool)
     (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
     (p.bind (noisyBitChannel ρ hρ) true).toReal = (1 - ρ) / 2 + ρ * (p true).toReal := by
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    ENNReal.toReal_add (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, noisyBitChannel_apply_toReal,
+  rw [bind_apply_toReal, Fintype.sum_bool, noisyBitChannel_apply_toReal,
     noisyBitChannel_apply_toReal, toReal_false_eq_one_sub]
   simp only [↓reduceIte, Bool.true_eq_false]
   ring
@@ -213,10 +212,7 @@ private lemma map_snd_true_toReal_eq_sum [Fintype υ] (ν : PMF (υ × Bool)) :
       ∑ u : υ, (ν.map Prod.fst u).toReal * (conditionalSnd ν u true).toReal := by
   conv_lhs => rw [← bind_conditionalSnd ν, PMF.map_bind]
   simp only [PMF.map_comp, Function.comp_def, show (fun x : Bool => x) = id from rfl, PMF.map_id,
-    PMF.bind_apply, tsum_fintype]
-  rw [ENNReal.toReal_sum fun u _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  exact Finset.sum_congr rfl fun _ _ => ENNReal.toReal_mul
+    bind_apply_toReal]
 
 /-- When the `Bool` marginal takes value `0` or `1`, every supported conditional equals it. -/
 private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bool))
@@ -226,14 +222,13 @@ private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bo
       (conditionalSnd ν u true).toReal = (ν.map Prod.snd true).toReal := by
   let := Fintype.ofFinite υ
   have hsum := (map_snd_true_toReal_eq_sum ν).symm
-  have hw1 : ∑ v : υ, (ν.map Prod.fst v).toReal = 1 := sum_toReal _
   rcases hc01 with h0 | h1
   · exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg).mp (hsum.trans h0) u
         (Finset.mem_univ u)).imp_right fun h => h.trans h0.symm
   · have hsum1 :
         ∑ v : υ, (ν.map Prod.fst v).toReal * (1 - (conditionalSnd ν v true).toReal) = 0 := by
-      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hsum.trans h1, sub_self]
+      rw [sum_toReal_mul_one_sub, hsum.trans h1, sub_self]
     exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg (sub_nonneg.mpr (toReal_apply_le_one _ _))).mp
         hsum1 u (Finset.mem_univ u)).imp_right fun h => (sub_eq_zero.mp h).symm.trans h1.symm
@@ -269,8 +264,7 @@ private lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
     have hp_lt1 : p_bar < 1 := lt_of_le_of_ne (toReal_apply_le_one _ _) hbd.2
     have hp_sum : p_bar = ∑ u : υ, w u * q u := map_snd_true_toReal_eq_sum ν
     have h1p_sum : 1 - p_bar = ∑ u : υ, w u * (1 - q u) := by
-      have hw1 : ∑ u : υ, w u = 1 := sum_toReal (ν.map Prod.fst)
-      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hp_sum]
+      rw [sum_toReal_mul_one_sub (ν.map Prod.fst), hp_sum]
     rw [mul_sub, mul_div_cancel₀ _ hlog2, Finset.mul_sum]
     have hlhs : ∑ u : υ, Real.log 2 * (w u * entropy (conditionalSnd ν u)) =
         ∑ u : υ, w u * Real.binEntropy (q u) := Finset.sum_congr rfl fun u _ => by
@@ -365,11 +359,9 @@ theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
     ν.map fun p => (p.1, if keep then some p.2 else none)
   have hpair : (jointZ.map fun ω => (ω.2.isSome, ω)) =
       (coin ⟨η, hη⟩).bind fun keep => (K keep).map (keep, ·) := by
-    dsimp [jointZ, erasureBitChannel, K]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp only [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    congr 1 with keep : 1; congr 1 with p : 1; cases keep <;> rfl
+    dsimp only [jointZ, erasureBitChannel, K]
+    pmf_swap with keep p
+    cases keep <;> rfl
   have hB : (jointZ.map fun ω => ω.2.isSome) = coin ⟨η, hη⟩ := by
     simpa only [PMF.map_comp, Function.comp_def, map_fst_bind_pair] using
       congrArg (PMF.map Prod.fst) hpair

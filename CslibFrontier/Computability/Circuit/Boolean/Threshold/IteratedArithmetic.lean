@@ -151,6 +151,7 @@ private theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1
 private theorem size_constGate (n : ℕ) (b : Bool) : (constGate n b).size = 1 := by
   cases b <;> rfl
 
+@[local circuit_bound]
 private theorem depth_constGate (n : ℕ) (b : Bool) : (constGate n b).depth = 1 := by
   cases b <;> exact Circuit.depth_oneGate _ _
 
@@ -165,6 +166,7 @@ private theorem eval_bitWire {n : ℕ} (i : Fin n) (x : BitString n) (o : Fin 1)
 
 private theorem size_bitWire {n : ℕ} (i : Fin n) : (bitWire i).size = 0 := rfl
 
+@[local circuit_bound]
 private theorem depth_bitWire {n : ℕ} (i : Fin n) : (bitWire i).depth = 0 :=
   Circuit.depth_wiring _
 
@@ -182,9 +184,10 @@ private theorem size_notGate {n : ℕ} (C : Circuit signature n 1) :
     (notGate C).size = C.size + 1 := by
   simp only [notGate, circuit_simps]
 
+@[local circuit_bound]
 private theorem depth_notGate_le {n : ℕ} (C : Circuit signature n 1) :
-    (notGate C).depth ≤ C.depth + 1 :=
-  (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_oneGate]; omega)
+    (notGate C).depth ≤ C.depth + 1 := by
+  circuit_bound [notGate]
 
 private theorem totalFanIn_notGate {n : ℕ} (C : Circuit signature n 1) :
     (notGate C).totalFanIn = C.totalFanIn + 1 := by
@@ -203,15 +206,6 @@ private theorem size_andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) 
     (andGate cs).size = (∑ j, (cs j).size) + 1 := by
   simp only [andGate, circuit_simps]
 
-private theorem depth_andGate_le {n m D : ℕ} (cs : Fin m → Circuit signature n 1)
-    (h : ∀ j, (cs j).depth ≤ D) : (andGate cs).depth ≤ D + 1 := by
-  have h1 := Circuit.depth_comp_le (Circuit.oneGate (σ := signature) (.threshold m m) id)
-    (Circuit.pi cs)
-  have h2 := Circuit.depth_pi_le cs h
-  rw [Circuit.depth_oneGate] at h1
-  dsimp only [andGate]
-  omega
-
 private theorem totalFanIn_andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (andGate cs).totalFanIn = (∑ j, (cs j).totalFanIn) + m := by
   rw [andGate, totalFanIn_comp, totalFanIn_pi, totalFanIn_oneGate]
@@ -228,15 +222,6 @@ private theorem eval_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1)
 private theorem size_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (orGate cs).size = (∑ j, (cs j).size) + 1 := by
   simp only [orGate, circuit_simps]
-
-private theorem depth_orGate_le {n m D : ℕ} (cs : Fin m → Circuit signature n 1)
-    (h : ∀ j, (cs j).depth ≤ D) : (orGate cs).depth ≤ D + 1 := by
-  have h1 := Circuit.depth_comp_le (Circuit.oneGate (σ := signature) (.threshold m 1) id)
-    (Circuit.pi cs)
-  have h2 := Circuit.depth_pi_le cs h
-  rw [Circuit.depth_oneGate] at h1
-  dsimp only [orGate]
-  omega
 
 private theorem totalFanIn_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (orGate cs).totalFanIn = (∑ j, (cs j).totalFanIn) + m := by
@@ -259,14 +244,10 @@ private theorem size_and2Gate {n : ℕ} (A B : Circuit signature n 1) :
     (and2Gate A B).size = A.size + B.size + 1 := by
   simp only [and2Gate, circuit_simps]
 
+@[local circuit_bound]
 private theorem depth_and2Gate_le {n : ℕ} (A B : Circuit signature n 1) :
     (and2Gate A B).depth ≤ max A.depth B.depth + 1 := by
-  have h1 := Circuit.depth_comp_le (Circuit.oneGate (σ := signature) (.threshold 2 2) id)
-    (A.append B)
-  have h2 := Circuit.depth_append_le A B
-  rw [Circuit.depth_oneGate] at h1
-  dsimp only [and2Gate]
-  omega
+  circuit_bound [and2Gate]
 
 private theorem totalFanIn_and2Gate {n : ℕ} (A B : Circuit signature n 1) :
     (and2Gate A B).totalFanIn = A.totalFanIn + B.totalFanIn + 2 := by
@@ -289,14 +270,10 @@ private theorem size_or2Gate {n : ℕ} (A B : Circuit signature n 1) :
     (or2Gate A B).size = A.size + B.size + 1 := by
   simp only [or2Gate, circuit_simps]
 
+@[local circuit_bound]
 private theorem depth_or2Gate_le {n : ℕ} (A B : Circuit signature n 1) :
     (or2Gate A B).depth ≤ max A.depth B.depth + 1 := by
-  have h1 := Circuit.depth_comp_le (Circuit.oneGate (σ := signature) (.threshold 2 1) id)
-    (A.append B)
-  have h2 := Circuit.depth_append_le A B
-  rw [Circuit.depth_oneGate] at h1
-  dsimp only [or2Gate]
-  omega
+  circuit_bound [or2Gate]
 
 private theorem totalFanIn_or2Gate {n : ℕ} (A B : Circuit signature n 1) :
     (or2Gate A B).totalFanIn = A.totalFanIn + B.totalFanIn + 2 := by
@@ -318,14 +295,10 @@ private theorem size_muxGate {n : ℕ} (sel a b : Circuit signature n 1) :
   simp only [muxGate, size_or2Gate, size_and2Gate, size_notGate]
   omega
 
+@[local circuit_bound]
 private theorem depth_muxGate_le {n : ℕ} (sel a b : Circuit signature n 1) :
     (muxGate sel a b).depth ≤ max sel.depth (max a.depth b.depth) + 3 := by
-  dsimp only [muxGate]
-  have h1 := depth_or2Gate_le (and2Gate sel a) (and2Gate (notGate sel) b)
-  have h2 := depth_and2Gate_le sel a
-  have h3 := depth_and2Gate_le (notGate sel) b
-  have h4 := depth_notGate_le sel
-  omega
+  circuit_bound [muxGate]
 
 private theorem totalFanIn_muxGate {n : ℕ} (sel a b : Circuit signature n 1) :
     (muxGate sel a b).totalFanIn = 2 * sel.totalFanIn + a.totalFanIn + b.totalFanIn + 7 := by
@@ -348,6 +321,7 @@ private theorem eval_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ)
 private theorem size_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ) :
     (weightedGeGate w t).size = 1 := rfl
 
+@[local circuit_bound]
 private theorem depth_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ) :
     (weightedGeGate w t).depth = 1 :=
   Circuit.depth_oneGate _ _
@@ -372,13 +346,10 @@ private theorem size_weightedEqCircuit {n : ℕ} (w : Fin n → ℕ) (v : ℕ) :
     (weightedEqCircuit w v).size = 4 := by
   simp only [weightedEqCircuit, size_and2Gate, size_notGate, size_weightedGeGate]
 
+@[local circuit_bound]
 private theorem depth_weightedEqCircuit_le {n : ℕ} (w : Fin n → ℕ) (v : ℕ) :
     (weightedEqCircuit w v).depth ≤ 3 := by
-  dsimp only [weightedEqCircuit]
-  have h1 := depth_and2Gate_le (weightedGeGate w v) (notGate (weightedGeGate w (v + 1)))
-  have h2 := depth_notGate_le (weightedGeGate w (v + 1))
-  rw [depth_weightedGeGate] at h1 h2
-  omega
+  circuit_bound [weightedEqCircuit]
 
 private theorem totalFanIn_weightedEqCircuit {n : ℕ} (w : Fin n → ℕ) (v : ℕ) :
     (weightedEqCircuit w v).totalFanIn = 2 * (∑ i, w i) + 3 := by
@@ -414,12 +385,10 @@ private theorem eval_weightedSymCircuit {n : ℕ} (w : Fin n → ℕ) (f : ℕ �
     simp only [hfS, ↓reduceIte, eval_weightedEqCircuit, decide_eq_true_eq]
     rfl
 
+@[local circuit_bound]
 private theorem depth_weightedSymCircuit_le {n : ℕ} (w : Fin n → ℕ) (f : ℕ → Bool) :
-    (weightedSymCircuit w f).depth ≤ 4 :=
-  depth_orGate_le _ fun v => by
-    split_ifs
-    · exact depth_weightedEqCircuit_le w v.val
-    · rw [depth_constGate]; omega
+    (weightedSymCircuit w f).depth ≤ 4 := by
+  circuit_bound [weightedSymCircuit, orGate]
 
 private theorem size_weightedSymCircuit_le {n : ℕ} (w : Fin n → ℕ) (f : ℕ → Bool) :
     (weightedSymCircuit w f).size ≤ 4 * ((∑ i, w i) + 1) + 1 := by
@@ -533,6 +502,7 @@ private theorem eval_litBit {w : ℕ} (k : Fin w) (b : Bool) (x : BitString w) (
 private theorem size_litBit_le {w : ℕ} (k : Fin w) (b : Bool) : (litBit k b).size ≤ 1 := by
   cases b <;> simp [litBit, size_bitWire, size_notGate]
 
+@[local circuit_bound]
 private theorem depth_litBit_le {w : ℕ} (k : Fin w) (b : Bool) : (litBit k b).depth ≤ 1 := by
   cases b
   · exact (depth_notGate_le (bitWire k)).trans (by rw [depth_bitWire])
@@ -614,25 +584,9 @@ private theorem eval_constLeCircuit (w C : ℕ) (x : BitString w) (o : Fin 1) :
   · rw [eval_constGate, Bool.eq_iff_iff, decide_eq_true_iff]
     exact ⟨fun h => Bool.false_ne_true h |>.elim, fun h => by omega⟩
 
+@[local circuit_bound]
 private theorem depth_constLeCircuit_le (w C : ℕ) : (constLeCircuit w C).depth ≤ 4 := by
-  unfold constLeCircuit
-  split_ifs
-  · refine (depth_or2Gate_le _ _).trans ?_
-    have h1 : (andGate fun k : Fin w => litBit k (C.testBit k.val)).depth ≤ 2 :=
-      depth_andGate_le _ fun k => depth_litBit_le k _
-    have h2 : (orGate fun j : Fin w => if C.testBit j.val then constGate w false
-        else andGate fun k : Fin w => if j.val < k.val then litBit k (C.testBit k.val)
-          else if k = j then bitWire j else constGate w true).depth ≤ 3 :=
-      depth_orGate_le _ fun j => by
-        split_ifs
-        · rw [depth_constGate]; omega
-        · exact depth_andGate_le _ fun k => by
-            split_ifs
-            · exact depth_litBit_le k _
-            · rw [depth_bitWire]; omega
-            · rw [depth_constGate]
-    omega
-  · rw [depth_constGate]; omega
+  circuit_bound [constLeCircuit, orGate, andGate]
 
 private theorem size_constLeCircuit_le (w C : ℕ) :
     (constLeCircuit w C).size ≤ (w + 1) ^ 2 + 2 := by
@@ -1424,38 +1378,11 @@ theorem eval_iteratedAddCircuit (m w outW : ℕ) (x : BitString (m * w)) (j : Fi
     rw [hfinW]
   · exact eval_constGate _ false y3 0
 
+@[local circuit_bound]
 theorem depth_iteratedAddCircuit_le (m w outW : ℕ) :
     (iteratedAddCircuit m w outW).depth ≤ 14 := by
-  have hd1 : (addStage1 m w).depth ≤ 4 := by
-    refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_) <;>
-      exact Circuit.depth_pi_le _ fun _ => depth_weightedSymCircuit_le _ _
-  have hd2 : (addStage2 m w).depth ≤ 3 := by
-    refine (Circuit.depth_append_le _ _).trans
-      (max_le (by rw [Circuit.id, Circuit.depth_wiring]; omega) ?_)
-    refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
-    · exact Circuit.depth_pi_le _ fun q => by rw [depth_weightedGeGate]; omega
-    · exact Circuit.depth_pi_le _ fun q => depth_weightedEqCircuit_le _ _
-  have hd3 : (addStage3 m w).depth ≤ 3 := by
-    refine (Circuit.depth_append_le _ _).trans (max_le (by rw [Circuit.depth_wiring]; omega) ?_)
-    refine Circuit.depth_pi_le _ fun q => depth_orGate_le _ fun q' => ?_
-    split_ifs
-    · exact depth_andGate_le _ fun j => by
-        split_ifs
-        · rw [depth_bitWire]; omega
-        · rw [depth_bitWire]; omega
-        · rw [depth_constGate]
-    · rw [depth_constGate]; omega
-  have hd4 : (addStage4 m w outW).depth ≤ 4 :=
-    Circuit.depth_pi_le _ fun j => by
-      split_ifs
-      · exact depth_weightedSymCircuit_le _ _
-      · rw [depth_constGate]; omega
-  have hc1 := Circuit.depth_comp_le (addStage2 m w) (addStage1 m w)
-  have hc2 := Circuit.depth_comp_le (addStage3 m w) ((addStage2 m w).comp (addStage1 m w))
-  have hc3 := Circuit.depth_comp_le (addStage4 m w outW)
-    ((addStage3 m w).comp ((addStage2 m w).comp (addStage1 m w)))
-  dsimp only [iteratedAddCircuit]
-  omega
+  circuit_bound [iteratedAddCircuit, addStage1, addStage2, addStage3, addStage3Carry, addStage4,
+    orGate, andGate, Circuit.id]
 
 private theorem two_pow_addBlockBits_le (m : ℕ) : 2 ^ addBlockBits m ≤ 2 * (m + 1) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -2356,81 +2283,11 @@ theorem eval_iteratedMulCircuit (m w outW : ℕ) (x : BitString (m * w)) (j : Fi
     exact (Nat.testBit_lt_two_pow ((hP_lt.trans hR_lt_WS).trans_le
       (Nat.pow_le_pow_right two_pos (by omega)))).symm
 
+@[local circuit_bound]
 theorem depth_iteratedMulCircuit_le (m w outW : ℕ) :
     (iteratedMulCircuit m w outW).depth ≤ 48 := by
-  have hd1 : (mulStage1 m w).depth ≤ 4 :=
-    (Circuit.depth_append_le _ _).trans
-      (max_le (Circuit.depth_pi_le _ fun _ => depth_weightedSymCircuit_le _ _)
-        (Circuit.depth_pi_le _ fun _ => depth_weightedSymCircuit_le _ _))
-  have hd2 : (mulStage2 m w).depth ≤ 5 := by
-    refine Circuit.depth_pi_le _ fun idx => ?_
-    dsimp only [mulStage2Bit]
-    have hz : (orGate fun a : Fin m =>
-        bitWire (n := (m * w + 1) * m + (m * w + 1) * (m * crtDlogBits (m * w + 1)))
-          (finSumFinEquiv (.inl (finProdFinEquiv ((finProdFinEquiv.symm idx).1, a))))).depth ≤ 1 :=
-      depth_orGate_le _ fun _ => by rw [depth_bitWire]
-    split_ifs
-    · omega
-    · refine (depth_and2Gate_le _ _).trans ?_
-      have h2 := depth_notGate_le (orGate fun a : Fin m =>
-        bitWire (n := (m * w + 1) * m + (m * w + 1) * (m * crtDlogBits (m * w + 1)))
-          (finSumFinEquiv (.inl (finProdFinEquiv ((finProdFinEquiv.symm idx).1, a)))))
-      have h3 := depth_weightedSymCircuit_le (mulDlogWeight m w (finProdFinEquiv.symm idx).1)
-        (fun E => decide ((((primeGen (crtPrime (m * w + 1) (finProdFinEquiv.symm idx).1)
-          (crtPrime_prime (m * w + 1) (finProdFinEquiv.symm idx).1) ^ E :
-          (ZMod (crtPrime (m * w + 1) (finProdFinEquiv.symm idx).1))ˣ) :
-          ZMod (crtPrime (m * w + 1) (finProdFinEquiv.symm idx).1))).val =
-          (finProdFinEquiv.symm idx).2.val))
-      omega
-    · rw [depth_constGate]
-      omega
-  have hd3 : (mulStage3 m w).depth ≤ 2 :=
-    Circuit.depth_pi_le _ fun _ => depth_orGate_le _ fun _ => by
-      split_ifs
-      · rw [depth_bitWire]
-        omega
-      · rw [depth_constGate]
-  have hd4 : (iteratedAddCircuit (m * w + 1) (Nat.size (crtMod (m * w + 1)))
-      (crtSumBits (m * w + 1))).depth ≤ 14 := depth_iteratedAddCircuit_le _ _ _
-  have hd5a : (mulStage5a m w).depth ≤ 6 := by
-    refine (Circuit.depth_append_le _ _).trans
-      (max_le (by rw [Circuit.id, Circuit.depth_wiring]; omega) ?_)
-    refine Circuit.depth_pi_le _ fun t => ?_
-    have h1 := depth_and2Gate_le
-      (constLeCircuit (crtSumBits (m * w + 1)) (t.val * crtMod (m * w + 1)))
-      (notGate (constLeCircuit (crtSumBits (m * w + 1)) ((t.val + 1) * crtMod (m * w + 1))))
-    have h2 := depth_constLeCircuit_le (crtSumBits (m * w + 1)) (t.val * crtMod (m * w + 1))
-    have h3 := depth_notGate_le
-      (constLeCircuit (crtSumBits (m * w + 1)) ((t.val + 1) * crtMod (m * w + 1)))
-    have h4 := depth_constLeCircuit_le (crtSumBits (m * w + 1)) ((t.val + 1) * crtMod (m * w + 1))
-    omega
-  have hd5b : (mulStage5b m w).depth ≤ 2 := by
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, zero_add]
-    refine (Circuit.depth_append_le _ _).trans
-      (max_le (by rw [Circuit.depth_wiring]; omega) ?_)
-    exact Circuit.depth_pi_le _ fun _ => depth_orGate_le _ fun _ => by
-      split_ifs
-      · rw [depth_bitWire]
-        omega
-      · rw [depth_constGate]
-  have hd6a : (iteratedAddCircuit 2 (crtSumBits (m * w + 1)) (crtSumBits (m * w + 1))).depth ≤ 14 :=
-    depth_iteratedAddCircuit_le _ _ _
-  have hd6b : (mulPadOut (crtSumBits (m * w + 1)) outW).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => by
-      split_ifs
-      · rw [depth_bitWire]
-        omega
-      · rw [depth_constGate]
-  dsimp only [iteratedMulCircuit]
-  refine (Circuit.depth_comp_le _ _).trans ((Nat.add_le_add hd6b ?_).trans (by decide :
-    1 + (14 + (2 + (6 + (14 + (2 + (5 + 4)))))) ≤ 48))
-  refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd6a ?_)
-  refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd5b ?_)
-  refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd5a ?_)
-  refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd4 ?_)
-  refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd3 ?_)
-  exact (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd2 hd1)
+  circuit_bound [iteratedMulCircuit, mulStage1, mulStage2, mulStage2Bit, mulStage3, mulStage5a,
+    mulStage5b, mulPadOut, orGate, Circuit.id]
 
 /-- Coarse polynomial bound `poly(m, w, outW)` covering both gate count and wire count of
 `iteratedMulCircuit m w outW`. -/
@@ -2874,18 +2731,10 @@ private theorem eval_constMulCircuit (inW C outW : ℕ) (x : BitString inW) (k :
   rw [decide_eq_true k.isLt, Bool.true_and] at h1 h2
   rw [← h1, hmod, h2]
 
+@[local circuit_bound]
 private theorem depth_constMulCircuit_le (inW C outW : ℕ) :
     (constMulCircuit inW C outW).depth ≤ 15 := by
-  have hd1 : (constMulPartials inW C outW).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => by
-      dsimp only
-      split_ifs
-      · rw [depth_bitWire]; omega
-      · rw [depth_constGate]
-  have hd2 := depth_iteratedAddCircuit_le inW outW outW
-  have hc := Circuit.depth_comp_le (iteratedAddCircuit inW outW outW) (constMulPartials inW C outW)
-  dsimp only [constMulCircuit]
-  omega
+  circuit_bound [constMulCircuit, constMulPartials]
 
 private theorem size_constMulCircuit_le (inW C outW : ℕ) :
     (constMulCircuit inW C outW).size ≤
@@ -3290,60 +3139,10 @@ theorem eval_modConstCircuit {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) (j : F
         (P % M) + 2 ^ modConstWorkBits B M := by rw [← hcase_lt hle]; omega
     rw [hsel, ite_eq_right Bool.false_ne_true, hS2_eq, htb_mod]
 
+@[local circuit_bound]
 theorem depth_modConstCircuit_le (B M : ℕ) : (modConstCircuit B M).depth ≤ 48 := by
-  have hd1 : (modConstStep1 B M).depth ≤ 15 := by
-    unfold modConstStep1
-    refine (Circuit.depth_append_le _ _).trans
-      (max_le (by rw [Circuit.id, Circuit.depth_wiring]; omega) ?_)
-    exact (Circuit.depth_comp_le _ _).trans (by
-      rw [Circuit.depth_wiring, zero_add]; exact depth_constMulCircuit_le _ _ _)
-  have hd2 : (modConstStep2 B M).depth ≤ 15 := by
-    unfold modConstStep2
-    refine (Circuit.depth_append_le _ _).trans
-      (max_le (by rw [Circuit.depth_wiring]; omega) ?_)
-    exact (Circuit.depth_comp_le _ _).trans (by
-      rw [Circuit.depth_wiring, add_zero]; exact depth_constMulCircuit_le _ _ _)
-  have hdf1 : (modConstFeed1 B M).depth ≤ 1 := by
-    unfold modConstFeed1
-    refine Circuit.depth_pi_le _ fun _ => ?_
-    dsimp only
-    split_ifs
-    · rw [depth_bitWire]; omega
-    · rw [depth_constGate]
-    · exact (depth_notGate_le _).trans (by rw [depth_bitWire])
-    · rw [depth_constGate]
-  have hdf2 : (modConstFeed2 B M).depth ≤ 1 := by
-    unfold modConstFeed2
-    refine Circuit.depth_pi_le _ fun _ => ?_
-    dsimp only
-    split_ifs
-    · rw [depth_bitWire]; omega
-    · rw [depth_constGate]
-    · rw [depth_constGate]
-    · exact (depth_notGate_le _).trans (by rw [depth_bitWire])
-    · rw [depth_constGate]
-  have hd3 : (modConstStep3 B M).depth ≤ 15 := by
-    unfold modConstStep3
-    refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
-    · exact (Circuit.depth_comp_le _ _).trans
-        (Nat.add_le_add (depth_iteratedAddCircuit_le _ _ _) hdf1)
-    · exact (Circuit.depth_comp_le _ _).trans
-        (Nat.add_le_add (depth_iteratedAddCircuit_le _ _ _) hdf2)
-  have hd4 : (modConstStep4 B M).depth ≤ 3 := by
-    unfold modConstStep4
-    refine Circuit.depth_pi_le _ fun _ => ?_
-    dsimp only
-    exact (depth_muxGate_le _ _ _).trans (by simp [depth_bitWire])
-  unfold modConstCircuit
-  calc ((modConstStep4 B M).comp ((modConstStep3 B M).comp
-        ((modConstStep2 B M).comp (modConstStep1 B M)))).depth
-      ≤ (modConstStep4 B M).depth + ((modConstStep3 B M).comp
-        ((modConstStep2 B M).comp (modConstStep1 B M))).depth := Circuit.depth_comp_le _ _
-    _ ≤ 3 + (15 + (15 + 15)) := by
-        refine Nat.add_le_add hd4 ?_
-        refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd3 ?_)
-        exact (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd2 hd1)
-    _ = 48 := by decide
+  circuit_bound [modConstCircuit, modConstStep1, modConstStep2, modConstStep3, modConstStep4,
+    modConstFeed1, modConstFeed2, Circuit.id]
 
 /-- Coarse polynomial bound `poly(B, ℓ)` covering both gate count and wire count of
 `modConstCircuit B M` (`ℓ = Nat.size M`). -/
@@ -3625,26 +3424,7 @@ theorem eval_modSubsetProdCircuit {n M : ℕ} (hM : 1 ≤ M) (α₀ : ℕ) (α :
 
 theorem depth_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (α : Fin n → ℕ) :
     (modSubsetProdCircuit n M α₀ α).depth ≤ 97 := by
-  have hd1 : (subsetProdInputs n M α₀ α).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => by
-      dsimp only
-      split_ifs
-      · rw [depth_constGate]
-      · rw [depth_constGate]
-      · rw [depth_bitWire]; omega
-      · exact (depth_notGate_le _).trans (by rw [depth_bitWire])
-  have hd2 := depth_iteratedMulCircuit_le (n + 1) (Nat.size M) ((n + 1) * Nat.size M)
-  have hd3 := depth_modConstCircuit_le ((n + 1) * Nat.size M) M
-  unfold modSubsetProdCircuit
-  calc ((modConstCircuit ((n + 1) * Nat.size M) M).comp
-        ((iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M)).comp
-          (subsetProdInputs n M α₀ α))).depth
-      ≤ (modConstCircuit ((n + 1) * Nat.size M) M).depth +
-        ((iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M)).comp
-          (subsetProdInputs n M α₀ α)).depth := Circuit.depth_comp_le _ _
-    _ ≤ 48 + (48 + 1) :=
-        Nat.add_le_add hd3 ((Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd2 hd1))
-    _ = 97 := by decide
+  circuit_bound [modSubsetProdCircuit, subsetProdInputs]
 
 theorem size_and_totalFanIn_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (α : Fin n → ℕ) :
     (modSubsetProdCircuit n M α₀ α).size ≤ modSubsetProdWireBound n (Nat.size M) ∧
@@ -3688,6 +3468,9 @@ end Cslib.Circuits.Boolean.Threshold
 namespace Cslib.Circuits.Boolean
 
 open Finset BitString Threshold
+
+attribute [local circuit_bound] Threshold.depth_bitWire Threshold.depth_and2Gate_le
+  Threshold.depth_litBit_le Threshold.depth_iteratedMulCircuit_le
 
 /-- Layout bound ensuring `k` `k`-bit operands plus a `Nat.size (k²)`-bit index fit in `N` bits. -/
 theorem mulLang_layout_le (N : ℕ) :
@@ -3768,16 +3551,7 @@ private theorem bitSelectCircuit_bounds (M idxW : ℕ) :
     (bitSelectCircuit M idxW).size ≤ M * (idxW + 2) + 1 ∧
     (bitSelectCircuit M idxW).totalFanIn ≤ M * (2 * idxW + 3) := by
   refine ⟨?_, ?_, ?_⟩
-  · refine Threshold.depth_orGate_le _ fun t => ?_
-    have h1 := Threshold.depth_and2Gate_le
-      (Threshold.bitWire (n := M + idxW) (Fin.castAdd idxW t))
-      (Threshold.andGate fun r : Fin idxW =>
-        Threshold.litBit (w := M + idxW) (Fin.natAdd M r) (t.val.testBit r.val))
-    have h2 : (Threshold.andGate fun r : Fin idxW =>
-        Threshold.litBit (w := M + idxW) (Fin.natAdd M r) (t.val.testBit r.val)).depth ≤ 2 :=
-      Threshold.depth_andGate_le _ fun r => Threshold.depth_litBit_le _ _
-    rw [Threshold.depth_bitWire] at h1
-    omega
+  · circuit_bound [bitSelectCircuit, Threshold.orGate, Threshold.andGate]
   · rw [bitSelectCircuit, Threshold.size_orGate]
     exact Nat.add_le_add_right (Threshold.sum_fin_le fun t => by
       rw [Threshold.size_and2Gate, Threshold.size_bitWire, zero_add, Threshold.size_andGate]
@@ -3845,13 +3619,7 @@ theorem iteratedMulLanguage_mem_TC0Wires : iteratedMulLanguage ∈ TC0Wires := b
     split_ifs with hlt
     · rw [hyL, decide_eq_true hlt, Bool.true_and]
     · rw [decide_eq_false hlt, Bool.false_and]
-  · have hdp : prodPart.depth ≤ 48 :=
-      (Circuit.depth_append_le _ _).trans (max_le
-        ((Circuit.depth_comp_le _ _).trans
-          (by rw [Circuit.depth_wiring, add_zero]; exact depth_iteratedMulCircuit_le k k (k * k)))
-        (by rw [Circuit.depth_wiring]; omega))
-    have := Circuit.depth_comp_le (bitSelectCircuit (k * k) idxW) prodPart
-    dsimp only [C]; omega
+  · circuit_bound [C, prodPart]
   · have hsp : prodPart.size ≤ iteratedMulWireBound N N (N * N) := by
       simp only [prodPart, circuit_simps, add_zero, zero_add]; exact hsm.trans hmono
     have hsel_bd : (k * k) * (idxW + 2) + 1 ≤ (N * N) * (4 * N + 10) + 10 :=

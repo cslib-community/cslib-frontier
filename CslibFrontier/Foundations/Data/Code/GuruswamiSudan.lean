@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Tactic.Positivity
@@ -508,10 +509,8 @@ theorem mem_guruswamiSudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
   refine ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun hP => ?_⟩
   have hQ := GuruswamiSudan.isInterpolant_interpolant α w (by omega) hn
   have hPdeg : P.natDegree ≤ k - 1 := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · have := (natDegree_lt_iff_degree_lt hP0).2 hP.1
-      omega
+    have := hP.1
+    nat_degree
   exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
 
 /-- **Guruswami–Sudan list decoding** [GuruswamiSudan1999], [GuruswamiRudraSudan2019,
@@ -617,9 +616,8 @@ theorem exists_guruswamiSudan_of_eps [Nonempty ι] (hα : Function.Injective α)
   · refine ⟨1, 0, le_rfl, Nat.le_add_left 1 _, by simpa using hn0, fun w => ?_⟩
     refine ⟨by simpa using card_guruswamiSudan_mul_le (α := α) (w := w) (m := 1) (k := k) (D := 0),
       fun P _ hdist => ?_⟩
-    have hnonneg : (0 : ℝ) ≤ hammingDist (fun i => P.eval (α i)) w := Nat.cast_nonneg _
     have hneg : (1 - Real.sqrt ρ - ε) * n < 0 := mul_neg_of_neg_of_pos (by linarith) hnR
-    linarith
+    cast_linarith
   · push Not at hgap
     have hρ'pos : 0 < ρ' := div_pos (Nat.cast_pos.2 (by omega)) hnR
     have hρ'leρ : ρ' ≤ ρ := by dsimp only [ρ', ρ]; gcongr; exact_mod_cast Nat.sub_le k 1
@@ -663,11 +661,9 @@ theorem exists_guruswamiSudan_of_eps [Nonempty ι] (hα : Function.Injective α)
     refine ⟨m, D, hm_pos, hm_bound, hD_lt,
       fun w => ⟨card_guruswamiSudan_mul_le, fun P hP hdist => ?_⟩⟩
     refine (mem_guruswamiSudan_iff_of_lt hα hk hineq).2 ⟨hP, ?_⟩
-    have hcard_sumR : (#{i | P.eval (α i) = w i} : ℝ) +
-        (hammingDist (fun i => P.eval (α i)) w : ℝ) = n := by
-      exact_mod_cast card_filter_eq_add_hammingDist (fun i => P.eval (α i)) w
     have hmt : m * t ≤ m * #{i | P.eval (α i) = w i} :=
-      Nat.mul_le_mul_left m (Nat.ceil_le.2 (by linarith))
+      Nat.mul_le_mul_left m (Nat.ceil_le.2 (by
+        cast_linarith [card_filter_eq_add_hammingDist (fun i => P.eval (α i)) w]))
     omega
 
 end Cslib.Code

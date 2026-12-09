@@ -13,10 +13,10 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProject
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Topology.Order.Compact
 import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Follow the regularized leader
@@ -540,8 +540,7 @@ theorem IsTimeVaryingFTRL.regret_le_sqrt_anytime {R N : E → ℝ} {σ c D L : �
           ≤ c * L ^ 2 / (2 * σ) * (2 * √((m : ℝ) + 1)) :=
             mul_le_mul_of_nonneg_left hsum (by positivity)
         _ = c * L ^ 2 / σ * √((m : ℝ) + 1) := by ring
-    push_cast
-    linarith
+    cast_linarith
 
 /-- **Optimally tuned anytime `O(√T)` regret for time-varying FTRL**: choosing
 `η t = (D * √σ / L) / √(t + 1)` gives regret at most `2 * D * L * √(T / σ)` for every horizon

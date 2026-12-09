@@ -17,9 +17,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.AverageCase
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -277,8 +277,7 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
       exact Real.rpow_inv_natCast_pow (Nat.cast_nonneg n) (by positivity)
     rw [Real.norm_of_nonneg (pow_nonneg (by positivity) _),
       Real.norm_of_nonneg (Real.exp_pos _).le, hym] at hexp
-    have hn1R : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn1
-    linarith
+    cast_linarith
   obtain ⟨n₀, hn₀⟩ := Filter.eventually_atTop.mp
     (((hs_tendsto.eventually (eventually_ge_atTop 2)).and hev_dom).and
       (hev_n.and (hy_tendsto.eventually (eventually_ge_atTop ((M + 1 : ℕ) : ℝ)))))
@@ -375,7 +374,7 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
       have hsize_s : (C.size : ℝ) ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) := by
         calc
           (C.size : ℝ)
-              ≤ ((M + 1 : ℕ) : ℝ) * Real.exp (y n) := by push_cast; linarith
+              ≤ ((M + 1 : ℕ) : ℝ) * Real.exp (y n) := by cast_linarith
           _ ≤ (2 : ℝ) ^ (M + 1) * (2 : ℝ) ^ (2 * y n) :=
                 mul_le_mul hM_two hexp_le (Real.exp_pos _).le (by positivity)
           _ = (2 : ℝ) ^ (((M + 1 : ℕ) : ℝ) + 2 * y n) := by
@@ -425,8 +424,7 @@ theorem cai_parity_circuit_error_lower_bound (k : ℕ) (hk : 2 ≤ k) :
             C.eval Unbounded.interpretation x 0 ≠ parity n x} : ℝ) := by
   obtain ⟨α, hα, hbound⟩ := exists_parity_circuit_error_lower_bound_of_mul_add k hk 1
   refine ⟨α, hα, fun n C hd hsz => hbound n C hd ?_⟩
-  push_cast
-  linarith [Nat.cast_nonneg (α := ℝ) n]
+  cast_linarith
 
 /-- **Cai's asymptotic parity error lower bound for alternating formulas** ([Cai1989], §2
 pp. 69–72 and Theorem 2.1, derived here via Håstad's switching-lemma correlation estimate
@@ -456,10 +454,7 @@ theorem cai_parity_altFormula_error_lower_bound (k : ℕ) (hk : 2 ≤ k) :
   obtain ⟨C, hev, hdw, hsz⟩ := exists_circuit_of_altFormula_leafSize (by omega) hd op f
   have hcsz : (C.size : ℝ) ≤
       (k : ℝ) * Real.exp ((n : ℝ) ^ ((1 : ℝ) / (4 * (k + 1 : ℝ)))) + n + 1 := by
-    have hszR : (C.size : ℝ) ≤
-        (k : ℝ) * ((AltFormula.toFormula op f).leafSize : ℝ) + n + 1 := by
-      exact_mod_cast hsz
-    nlinarith [Nat.cast_nonneg (α := ℝ) k]
+    cast_nlinarith
   have heq : #{x : BitString n | C.eval Unbounded.interpretation x 0 ≠ parity n x} =
       #{x : BitString n | AltFormula.eval op f x ≠ parity n x} := by
     congr 1

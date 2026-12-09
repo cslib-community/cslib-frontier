@@ -13,12 +13,12 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLema
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.Fin.Tuple.Basic
@@ -409,22 +409,16 @@ noncomputable def Iso.isoPseudoExpectation [Fintype V] [Fintype W] [LinearOrder 
 /-! ### Degree bounds and degree-`1` refutations for vertex-count / edge-count mismatches -/
 
 theorem totalDegree_isoRowPoly_le [Fintype W] (v : V) :
-    (isoRowPoly (W := W) (R := R) v).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans (max_le
-    (totalDegree_finsetSum_le fun _ _ => MvPolynomial.totalDegree_X_le _)
-    (by simp))
+    (isoRowPoly (W := W) (R := R) v).totalDegree ≤ 1 := by
+  total_degree [isoRowPoly]
 
 theorem totalDegree_isoColPoly_le [Fintype V] (w : W) :
-    (isoColPoly (V := V) (R := R) w).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans (max_le
-    (totalDegree_finsetSum_le fun _ _ => MvPolynomial.totalDegree_X_le _)
-    (by simp))
+    (isoColPoly (V := V) (R := R) w).totalDegree ≤ 1 := by
+  total_degree [isoColPoly]
 
 theorem totalDegree_isoAdjPoly_le [Fintype V] [Fintype W] (G : SimpleGraph V) (H : SimpleGraph W)
-    (v : V) (w : W) : (isoAdjPoly (R := R) G H v w).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans (max_le
-    (totalDegree_finsetSum_le fun _ _ => MvPolynomial.totalDegree_X_le _)
-    (totalDegree_finsetSum_le fun _ _ => MvPolynomial.totalDegree_X_le _))
+    (v : V) (w : W) : (isoAdjPoly (R := R) G H v w).totalDegree ≤ 1 := by
+  total_degree [isoAdjPoly]
 
 /-- Graphs of different vertex cardinalities are refuted in Sherali–Adams degree `1` over any
 strictly ordered field. -/

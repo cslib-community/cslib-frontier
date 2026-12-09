@@ -12,7 +12,10 @@ public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -111,8 +114,7 @@ theorem collisionProb_nonneg (seed : PMF ι) (hash : ι → X → Y) (x x' : X) 
 
 theorem collisionProb_le_one (seed : PMF ι) (hash : ι → X → Y) (x x' : X) :
     collisionProb seed hash x x' ≤ 1 :=
-  ENNReal.toReal_le_of_le_ofReal zero_le_one
-    (ENNReal.ofReal_one.symm ▸ PMF.toOuterMeasure_le_one _ _)
+  PMF.toOuterMeasure_toReal_le_one _ _
 
 @[simp]
 theorem collisionProb_self (seed : PMF ι) (hash : ι → X → Y) (x : X) :
@@ -131,11 +133,8 @@ theorem collisionProb_triangle (seed : PMF ι) (hash : ι → X → Y) (x y z : 
     1 - collisionProb seed hash x z ≤
       (1 - collisionProb seed hash x y) + (1 - collisionProb seed hash y z) := by
   have hcompl (a b : X) : 1 - collisionProb seed hash a b =
-      (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal := by
-    have h := PMF.toOuterMeasure_toReal_add_compl seed {i | hash i a = hash i b}
-    change _ + (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal = 1 at h
-    rw [collisionProb]
-    linarith
+      (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal :=
+    (PMF.toOuterMeasure_toReal_compl seed {i | hash i a = hash i b}).symm
   rw [hcompl, hcompl, hcompl]
   refine PMF.toOuterMeasure_toReal_le_add seed fun i hi => by
     by_contra hno
@@ -211,12 +210,9 @@ noncomputable def orCollisionProb (seed : PMF ι) (hash : ι → X → Y) (L : �
 /-- One of `L` independently keyed hashes collides with probability `1 - (1 - p) ^ L`. -/
 theorem orCollisionProb_eq (seed : PMF ι) (hash : ι → X → Y) (L : ℕ) (x x' : X) :
     orCollisionProb seed hash L x x' = 1 - (1 - collisionProb seed hash x x') ^ L := by
-  have h := PMF.toOuterMeasure_iid_exists seed {i | hash i x = hash i x'} L
-  simp only [Set.mem_ofPred_eq] at h
-  rw [orCollisionProb, h, ENNReal.toReal_sub_of_le (pow_le_one₀ (by positivity) tsub_le_self)
-    ENNReal.one_ne_top, ENNReal.toReal_pow,
-    ENNReal.toReal_sub_of_le (PMF.toOuterMeasure_le_one _ _) ENNReal.one_ne_top,
-    ENNReal.toReal_one, collisionProb]
+  have hle := PMF.toOuterMeasure_le_one seed {i | hash i x = hash i x'}
+  rw [orCollisionProb, collisionProb]
+  ennreal_to_real using PMF.toOuterMeasure_iid_exists seed {i | hash i x = hash i x'} L
 
 /-- `p ↦ 1 - (1 - p) ^ L` is monotone on probabilities. -/
 theorem one_sub_one_sub_pow_le_one_sub_one_sub_pow {p q : ℝ} (hpq : p ≤ q) (hq : q ≤ 1)

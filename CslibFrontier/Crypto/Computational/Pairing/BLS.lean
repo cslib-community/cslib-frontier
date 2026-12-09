@@ -19,7 +19,9 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
@@ -140,13 +142,14 @@ private theorem sufCma_worldRealize_eq_eufCma_of_unique {PK SK M Sig Digest : Ty
       rcases List.mem_cons.mp hp with rfl | hp
       · exact hsign m coins state.2 (sig, cache₁) hcoins hsig
       · obtain ⟨d, hd, hpred⟩ := hs p hp
-        exact ⟨d, (interpret_oracle_mono_and_replay (scheme.sign sk m coins) hsig).1 p.1 d hd,
+        exact ⟨d,
+          (RandomOracle.mem_support_run_memoize_lookup _ (scheme.sign sk m coins) hsig).1 p.1 d hd,
           hpred⟩
     · supp_cases hstep [logSigning, StateT.run, forgerWorldImpl, sumHandler, runWith_norm] with
         ⟨_, ⟨⟨d, cache₁⟩, hd, rfl⟩, ⟨rfl, rfl⟩⟩
       rintro p hp
       obtain ⟨dp, hdp, hpred⟩ := hs p hp
-      exact ⟨dp, (lookup_mono_of_mem_support_oracle hd).1 p.1 dp hdp, hpred⟩
+      exact ⟨dp, (RandomOracle.mem_support_memoize_lookup _ _ hd).2.1 p.1 dp hdp, hpred⟩
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨msg, sig⟩, pairs⟩, cache⟩ hmem => ?_
   have hinv := hlogged _ hmem
   refine PMF.bind_congr_on_support _ _ _ fun verified hver => ?_
@@ -193,9 +196,10 @@ theorem blsTypedROMScheme_correct (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (P.blsTypedROMScheme d).Correct := by
   intro keys hkeys m _ _ cache signed hsigned verified hverified
   supp_cases hkeys [blsTypedROMScheme] with ⟨α, -, rfl⟩
-  supp_cases hsigned [blsTypedROMScheme, interp_norm] with ⟨r, hr, rfl⟩
+  supp_cases hsigned [blsTypedROMScheme, interp_norm, oracle] with ⟨⟨h, cache₁⟩, hr, rfl⟩
   supp_cases hverified [blsTypedROMScheme, interp_norm,
-    run_oracle_of_lookup_eq_some (lookup_of_mem_support_oracle hr)]
+    run_oracle_of_lookup_eq_some
+      (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hr).1]
   simp only [map_smul, LinearMap.smul_apply, decide_true]
 
 /-- **Unique signatures** for typed BLS: for any public key `u`, hash point `h`, and candidate
@@ -221,8 +225,9 @@ theorem sufCmaGame_blsTypedROMScheme_eq_eufCmaGame (d : P.G₀.Desc) [Fintype (P
     (fun _ _ => rfl) (fun m _ cache res _ hres => ?_)
     (fun h σ₁ σ₂ h₁ h₂ => P.blsTypedROMScheme_unique d (α • P.G₁.generator d) h σ₁ σ₂
       (decide_eq_true_eq.mp h₁) (decide_eq_true_eq.mp h₂)) _
-  supp_cases hres [blsTypedROMScheme, interp_norm] with ⟨r, hr, rfl⟩
-  exact ⟨r.1, lookup_of_mem_support_oracle hr,
+  supp_cases hres [blsTypedROMScheme, interp_norm, oracle] with ⟨⟨h, cache₁⟩, hr, rfl⟩
+  exact ⟨h,
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hr).1,
     by simp only [map_smul, LinearMap.smul_apply, decide_true]⟩
 
 /-! ### Banked Coron reduction and typed Theorem 15.1 bound -/
@@ -987,8 +992,7 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
         return decide (z = (α * β) • P.G₀.generator d))
       (((Qs + Qro + 1 : ℕ) * δ : ℝ≥0)) := by
     simp only [blsBankedReduction, pmf_norm]
-    refine CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun β _ =>
-      CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun cs _ => ?_
+    peel_binds
     simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using
       (hexp.iid (Qs + Qro + 1)).bind_left _
   have hadv := Game.coe_succProbability_le_add_of_advantage_le
@@ -1016,13 +1020,10 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le
   refine P.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked d A hA
     ((PMF.uniformOfFintype (Fin (Qs + 1))).map fun i => decide (i.val = 0))
     (a := (Qs + 1 : ℝ)) ?_ le_rfl
-  rw [PMF.map_apply, tsum_eq_single ⟨0, Nat.succ_pos _⟩]
-  · rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    simp only [decide_true, ↓reduceIte, ENNReal.toReal_inv]
-    rw [ENNReal.toReal_natCast, Nat.cast_add, Nat.cast_one]
-  · intro i hi
-    have hne : i.val ≠ 0 := fun h => hi (Fin.ext h)
-    simp [hne]
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨0, Nat.succ_pos _⟩) (b := true) rfl
+    fun _ _ h => Fin.ext (of_decide_eq_true h)]
+  rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    Nat.cast_succ]
 
 end PairingGroupFamily
 
@@ -1127,11 +1128,12 @@ private theorem blsNativeROMScheme_sign_verifies (n : ℕ) (d : P.G₀.Desc)
       (P.isElem₀ (d, res.1) &&
         decide (P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d (α • P.G₁.generator d)) =
           P.pairEncoded (d, res.1, P.G₁.encode d (P.G₁.generator d)))) = true := by
-  supp_cases hres [blsNativeROMScheme, interp_norm] with ⟨r, hr, rfl⟩
-  refine ⟨r.1, lookup_of_mem_support_oracle hr, ?_⟩
+  supp_cases hres [blsNativeROMScheme, interp_norm, oracle] with ⟨⟨h, cache₁⟩, hr, rfl⟩
+  refine ⟨h,
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hr).1, ?_⟩
   simp only [isElem₀, P.G₀.smul_encode, P.ofBits_encScalar_eq, P.pairEncoded_encode, map_smul,
     LinearMap.smul_apply, decide_true, Bool.and_true]
-  exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (α • r.1)
+  exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (α • h)
 
 /-- **Correctness** of `blsNativeROMScheme`: every generated key pair and signature verifies. -/
 theorem blsNativeROMScheme_correct (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :

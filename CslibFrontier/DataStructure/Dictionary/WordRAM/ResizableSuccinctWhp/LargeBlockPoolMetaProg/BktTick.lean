@@ -10,15 +10,17 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.ActStep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Append
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Ring
 
 /-!
@@ -52,29 +54,6 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-private theorem BlockPoolState.StepInv.prom_q_lt {bp : BlockPoolState} {b0 t b : ℕ}
-    (hsi : bp.StepInv b0 t)
-    (hb : b < bp.M) (hcK : bp.actCode b = bp.K) : bp.q b < bp.maxSlabs := by
-  have hK := hsi.core.K_ge
-  have hh : bp.BktHyst b (if b = b0 then t else 0) := by
-    split_ifs with h
-    · subst h
-      exact hsi.hyst_tick hb
-    · exact hsi.hyst_other b hb h
-  have hcur : bp.actCur b = bp.K - 1 := by
-    rw [BlockPoolState.actCur_of_val hcK, ite_eq_right (by omega), ite_eq_left le_rfl]
-  unfold BlockPoolState.BktHyst at hh
-  rw [ite_eq_right (by omega), ite_eq_left hcK.le] at hh
-  have ht_le : (if b = b0 then t else 0) ≤ 16 := by
-    split_ifs
-    · exact hsi.t_le
-    · omega
-  have hbc := hsi.bktCount_le b hb
-  unfold BlockPoolState.bktCount at hbc
-  have hr : bp.K ≤ bp.r b - bp.actCur b := by omega
-  have hlt : bp.q b * bp.K < bp.maxSlabs * bp.K := by omega
-  exact Nat.lt_of_mul_lt_mul_right hlt
 
 private theorem findPromoteIdx_of_cases (bp : BlockPoolState) :
     let g := fun i => i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
@@ -332,14 +311,7 @@ private theorem realizesBounded_findPromoteHdr :
     have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
     have hhf := hval.hfitRegs.1
     have := hval.bounds_for_omega
-    have := Nat.div_le_self (s.mem (d.hdrBase + 0)) d.K
-    have h0 := hmem.mem_fits (d.hdrBase + 0)
-    have h1 := hmem.mem_fits (d.hdrBase + 1)
-    have h4 := hmem.mem_fits (d.hdrBase + 4)
-    have h5 := hmem.mem_fits (d.hdrBase + 5)
-    have h6 := hmem.mem_fits (d.hdrBase + 6)
-    unfold Fits at *
-    omega
+    first | omega | fits
 
 private theorem realizesBounded_findPromoteCand :
     RealizesBounded .exact findPromoteCandProg
@@ -358,8 +330,7 @@ private theorem realizesBounded_findPromoteCand :
     first
     | exact hval
     | exact hi
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem realizesBounded_findPromoteTail23 :
     RealizesBounded .exact findPromoteTail23Prog
@@ -375,8 +346,7 @@ private theorem realizesBounded_findPromoteTail23 :
     have h11 := lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w
     have : 4 < 2 ^ w := lt_of_lt_of_le (by decide : 4 < 2048) (Nat.pow_le_pow_right
       (by decide : 1 ≤ 2) hval.eleven_le_w)
-    unfold Fits at *
-    omega
+    first | omega | fits
 
 private theorem realizesBounded_findPromoteBody :
     RealizesBounded .exact findPromoteBodyProg
@@ -392,8 +362,7 @@ private theorem realizesBounded_findPromoteBody :
     obtain ⟨hval, h4, hbf_fit⟩ := h
     have h11 := lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w
     have : 1 < 2 ^ w := Nat.one_lt_two_pow (Nat.ne_of_gt h11)
-    unfold Fits at *
-    omega
+    first | omega | fits
 
 private def FindPromoteIdxMetaPre (w : ℕ) : BlockPoolLayout → Memory.State → Prop
   | L, s => ∃ bp, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
@@ -905,8 +874,7 @@ private theorem realizesBounded_startJobWrBkt2 :
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 4) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem realizesBounded_maybeStartPromoteWrites :
     RealizesBounded .exact maybeStartPromoteWritesProg
@@ -927,8 +895,7 @@ private theorem realizesBounded_maybeStartPromoteWrites :
     | exact hb
     | exact hP
     | exact (by decide : (1 : ℕ) < 3).trans_le (ptr_bounds hval).1
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem realizesBounded_maybeStartPromote :
     RealizesBounded .exact maybeStartPromoteProg
@@ -973,8 +940,7 @@ private theorem realizesBounded_maybeStartPromote :
        | (change L.rdUnresStack s.mem bp.findPromoteIdx < L.maxBlks
           rw [hrep.unresStack _ hidx.2.1]
           exact hp_lt)
-       | (unfold Fits at *
-          omega))
+       | omega | fits)
 
 private def maybeStartDemoteReadProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × (ℕ × ℕ)))
   | (L, b) => do
@@ -1802,10 +1768,8 @@ private theorem realizesBounded_maybeStartDemoteRead :
          | rw [hq0]
        first
        | exact BlockPoolLayout.slabOf_idx_lt hb (hvp_lt.trans_le hq_le)
-       | (have : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs :=
-            (Nat.succ_mul b L.maxSlabs).symm ▸ Nat.mul_le_mul_right L.maxSlabs hb
-          unfold Fits at *
-          omega))
+        | (have : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs := by stride_omega
+           first | omega | fits))
 
 private theorem realizesBounded_maybeStartDemoteWrBkt5 :
     RealizesBounded .exact maybeStartDemoteWrBkt5Prog
@@ -1839,9 +1803,7 @@ private theorem realizesBounded_maybeStartDemoteWrBkt5 :
          Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
        have : 11 * L.K ≤ 16 * L.M * L.K :=
          Nat.mul_le_mul_right L.K (Nat.le_trans (by decide) (Nat.le_mul_of_pos_right 16 hval.hM))
-       have := Nat.mod_lt (hd_b + 5 * L.K) (by omega : 0 < 6 * L.K)
-       unfold Fits at *
-       omega)
+       first | omega | fits)
 
 private theorem realizesBounded_maybeStartDemoteWrites :
     RealizesBounded .exact maybeStartDemoteWritesProg
@@ -1869,8 +1831,7 @@ private theorem realizesBounded_maybeStartDemoteWrites :
     | exact hr_f
     | exact hhd_lt
     | exact h6K_f
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem maybeStartDemoteRead_res {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s : Memory.State} (hrep : BlockPoolRep L bp s.mem) (hb : b < L.M) (hq_pos : 0 < bp.q b) :
@@ -1934,8 +1895,7 @@ private theorem realizesBounded_maybeStartDemote :
        | exact hq_fit
        | exact hr_fit
        | exact hhd_lt
-       | (unfold Fits at *
-          omega))
+       | omega | fits)
 
 private def maybeStartBktJobProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, b) => do
@@ -2039,8 +1999,7 @@ private theorem realizesBounded_maybeStartBktJob :
        first
        | exact ⟨by omega, by omega⟩
        | exact ⟨bp, hval, hfr, hrep, hcv, hb, by omega, by omega⟩
-       | (unfold Fits at *
-          omega))
+       | omega | fits)
 
 private theorem bktTickOne_prom_q_lt {w b t : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     (hval : L.Valid w) (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)
@@ -2050,7 +2009,8 @@ private theorem bktTickOne_prom_q_lt {w b t : ℕ} {L : BlockPoolLayout} {bp : B
   unfold BlockPoolState.maybeStartBktJob at hcK ⊢
   by_cases hc0 : bp.actCode b ≠ 0
   · rw [ite_eq_left hc0] at hcK ⊢
-    exact hms ▸ hsi.prom_q_lt (hM ▸ hb) (hK ▸ hcK)
+    exact hms ▸ hsi.core.prom_q_lt_of_bktCount_le (hM ▸ hb) (hsi.bktCount_le _ (hM ▸ hb))
+      (Or.inr (hK ▸ hcK))
   · rw [ite_eq_right hc0] at hcK ⊢
     have hK64 := hval.hK
     split_ifs at hcK
@@ -2072,10 +2032,8 @@ def bktTickOneMetaProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × 
 theorem memoryCost_bktTickOneMetaProg (x : BlockPoolLayout × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (bktTickOneMetaProg x) s := by
   rcases x with ⟨L, b⟩
-  unfold bktTickOneMetaProg maybeStartBktJobProg rdBktMetaProg readPackedGenProg
-  rw [memoryCost_bind', memoryCost_bind', memoryCost_readPackedProg]
-  exact Nat.le_trans (by decide : 1 ≤ 2)
-    (Nat.le_trans (Nat.le_add_right 2 _) (Nat.le_add_right _ _))
+  prog_cost [bktTickOneMetaProg, maybeStartBktJobProg, rdBktMetaProg, readPackedGenProg,
+    memoryCost_readPackedProg]
 
 /-- WordRAM precondition for `realizesBounded_bktTickOneMeta`. -/
 @[expose] def BktTickOneMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop

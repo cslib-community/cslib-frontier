@@ -255,11 +255,10 @@ theorem computableInO_decide_one_eq_output {π X : Type} (eP : π ↪ List Bool)
   have h1 : (encList encUnary [1]).length ≤ 4 := by decide
   have h2 (x : π × (X × List ℕ)) : (encList encUnary x.2.2).length ≤
       (encProd eP (encProd eX (encList encUnary)) x).length := by
-    simp only [length_encProd]; omega
+    enc_len
   refine h.mono 64 (fun x => ?_) (fun x => ?_)
   · nlinarith [h2 x]
-  · have hx := h2 x
-    enc_len at hx ⊢
+  · enc_len
 
 /-- The run with a symbol oracle is computable within bounds `R` and `B` that are at most any
 bound on the time of a step and on the length of a configuration along the run. -/
@@ -372,9 +371,7 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
     have hcfg : ∀ j, (encProd eCfg (encList encUnary)
         ((lookStep d look (P a))^[j] (init d, []))).length ≤ K * W := fun j => by
       have := (hcost j).2
-      rw [length_encProd] at this
-      dsimp only at this
-      omega
+      enc_len at this ⊢
     set b := Nat.sqrt (T a) + 1 with hb
     have hob : ofBits b.bits = b := Nat.foldr_bit_bits b
     have hiter : ∀ i, (fun s => lookRun d look (P a, (s, b.bits)))^[i] (init d, []) =
@@ -624,23 +621,17 @@ private theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
     have hstate (j : ℕ) : (encProd eCfg (encList encUnary)
         ((lookStep d look (P a))^[j] (init d, []))).length ≤ K * W := by
       have := (hcost j).2
-      rw [length_encProd] at this
-      dsimp only at this
-      omega
+      enc_len at this ⊢
     obtain ⟨hR, hB⟩ := hRB (P a, ((init d, []), w a)) (K * W) hcost
     have hI : (encProd eP (encProd (encProd eCfg (encList encUnary)) encBits)
         (P a, ((init d, []), w a))).length ≤ 2 * p + 2 + 2 * (K * W) + z := by
       have : (encProd eCfg (encList encUnary) (init d, [])).length ≤ K * W := hstate 0
-      rw [length_encProd, length_encProd, encBits_apply]
-      dsimp only
-      omega
+      enc_len at this ⊢
     have hO : (encProd eP (encProd eCfg (encList encUnary))
         (P a, lookRun d look (P a, ((init d, []), w a)))).length ≤ 2 * p + 1 + K * W := by
       have : (encProd eCfg (encList encUnary)
           (lookRun d look (P a, ((init d, []), w a)))).length ≤ K * W := hstate (ofBits (w a))
-      rw [length_encProd]
-      dsimp only
-      omega
+      enc_len at this ⊢
     have hW1 : 1 ≤ ((ι a).length.size + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   · set V := n + p + S a + L a + ((ι a).length.size + 1) ^ 2 + (z + 1) ^ 2 with hV
     have hz1 : z + 1 ≤ (z + 1) ^ 2 := Nat.le_self_pow two_ne_zero _

@@ -11,9 +11,11 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Languages.Probabilistic.Sum
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete security of bivariate key predistribution against adaptive adversaries
@@ -282,9 +284,8 @@ private theorem bind_fresh_key_eq (log : SymBivar F t → List (Request F))
     ext i j
     simp only [φ, add_coeff, smul_coeff]
     ring
-  have hbij : ∀ c, Function.Bijective (φ c) := fun c =>
-    Function.bijective_iff_has_inverse.mpr
-      ⟨φ (-c), hinv c, fun A => by simpa only [neg_neg] using hinv (-c) A⟩
+  let e : F → SymBivar F t ≃ SymBivar F t := fun c =>
+    ⟨φ c, φ (-c), hinv c, fun A => by simpa only [neg_neg] using hinv (-c) A⟩
   let R : SymBivar F t → Game := fun A =>
     PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) &&
       decide (g = pairKey A (u A) (v A)))
@@ -295,19 +296,14 @@ private theorem bind_fresh_key_eq (log : SymBivar F t → List (Request F))
     by_cases hfresh : ∀ r ∈ log A, FreshFor (u A) (v A) r
     · rw [pairKey_add_smul_shiftOf (hlen A) hfresh, decide_eq_decide.mpr eq_comm]
     · simp only [hfresh, decide_false, Bool.and_false, Bool.false_and]
-  calc (PMF.uniformOfFintype (SymBivar F t)).bind R
-      = (PMF.uniformOfFintype F).bind fun _ => (PMF.uniformOfFintype (SymBivar F t)).bind R :=
-        (PMF.bind_const _ _).symm
-    _ = (PMF.uniformOfFintype F).bind fun c =>
-          (PMF.uniformOfFintype (SymBivar F t)).bind fun A => R (φ c A) :=
-        congrArg _ (funext fun c =>
-          (PMF.uniformOfFintype_bind_bijective (hbij c) fun _ => rfl).symm)
-    _ = (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
-          (PMF.uniformOfFintype F).bind fun c => R (φ c A) := PMF.bind_comm _ _ _
-    _ = _ := congrArg _ (funext fun A => by
-        simp only [hshift]
-        exact PMF.uniformOfFintype_bind_add_left (pairKey A (u A) (v A)) fun x =>
-          PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) && decide (x = g)))
+  trans ((PMF.uniformOfFintype F).bind fun c =>
+      (PMF.uniformOfFintype (SymBivar F t)).bind fun A => R (φ c A))
+  · symm
+    drop_uniform with c
+    relabel_uniform (e c)
+  · pmf_swap with A
+    simp only [hshift]
+    relabel_uniform (fun c => pairKey A (u A) (v A) + c)
 
 omit [Fintype F] [DecidableEq F] in
 /-- Locality and query-length bound for the two-phase trace of `P` at challenge `k`. -/
@@ -599,13 +595,10 @@ theorem advantage_keyGame_interpolationAttack (corrupt : F → Bool) {xs : List 
         (Fintype.card F : ℝ≥0∞)⁻¹ := fun A => by
     simp only [Bool.false_eq_true, ite_false, PMF.map_decide_eq_apply_true,
       PMF.uniformOfFintype_apply]
-  have hrand : (keyGame t false (PMF.pure (interpolationAttack corrupt xs u v))) true =
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    rw [keyGame, PMF.pure_bind, keyRun_interpolationAttack false corrupt hxs hlen hu hv,
-      PMF.bind_apply]
-    simp only [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability, hrand,
-    ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
+  ennreal_to_nnreal [Game.succProbability, keyGame, PMF.pure_bind,
+    keyRun_interpolationAttack false corrupt hxs hlen hu hv, PMF.bind_apply, hinner,
+    ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 end Fixed
 

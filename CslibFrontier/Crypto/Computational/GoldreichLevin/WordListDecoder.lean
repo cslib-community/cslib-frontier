@@ -15,11 +15,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time word and oracle-PPT list decoders for Goldreich–Levin (Goldreich 2008, Thm. 7.8)
@@ -161,10 +158,6 @@ theorem polyTime_enumList_listMaskCount_pair :
   · simp [encProd_apply, encUnary_apply]; omega
   · simp [encProd_apply, encUnary_apply]
 
-private theorem comp_prod_eq {α β γ δ : Type*} (f : β → γ → δ) (g : α → β) (h : α → γ) :
-    ((fun p : β × γ => f p.1 p.2) ∘ fun a => (g a, h a)) = fun a => f (g a) (h a) :=
-  rfl
-
 /-- Enumerating all `2 ^ listMaskCount (dimension a) (precision a)` parity guesses is
 polynomial-time from any unary `dimension` and `precision`. -/
 @[fun_prop]
@@ -174,8 +167,8 @@ theorem polyTime_enumList_listMaskCount {α : Type} {input : α ↪ List Bool}
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => enumList (listMaskCount (dimension a) (precision a)))
       input (encList encBits) := by
-  rw [← comp_prod_eq (fun n p => enumList (listMaskCount n p)) dimension precision]
-  exact polyTime_enumList_listMaskCount_pair.comp (hdimension.prod hprecision)
+  have _ := polyTime_enumList_listMaskCount_pair
+  realize_ppt
 
 /-- Computing `nonzeroSelectors (listMaskCount (dimension a) (precision a))` is polynomial-time
 from any unary `dimension` and `precision`. -/
@@ -185,10 +178,9 @@ theorem polyTime_nonzeroSelectors_listMaskCount {α : Type} {input : α ↪ List
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => nonzeroSelectors (listMaskCount (dimension a) (precision a)))
-      input (encList encBits) := by
-  unfold nonzeroSelectors
-  exact ComputableInPolyTime.filterWithInput
-    (polyTime_enumList_listMaskCount hdimension hprecision) (by fun_prop)
+      input (encList encBits) :=
+  ComputableInPolyTime.filterWithInput
+    (polyTime_enumList_listMaskCount hdimension hprecision) (by realize_ppt)
 
 /-! ### 2. Duplicate erasure on candidate word lists (`dedupWords`) -/
 
@@ -201,10 +193,8 @@ def dedupWords (words : List (List Bool)) : List (List Bool) :=
 theorem polyTime_dedupWords {α : Type} {input : α ↪ List Bool}
     {words : α → List (List Bool)}
     (hwords : ComputableInPolyTime words input (encList encBits)) :
-    ComputableInPolyTime (fun a => dedupWords (words a)) input (encList encBits) := by
-  unfold dedupWords
-  exact ComputableInPolyTime.eraseDupsByWithInput hwords
-    (.decide_eq' (ComputableInPolyTime.fst _ _).snd' (ComputableInPolyTime.snd _ _))
+    ComputableInPolyTime (fun a => dedupWords (words a)) input (encList encBits) :=
+  ComputableInPolyTime.eraseDupsByWithInput hwords (by realize_ppt)
 
 /-- `dedupWords` preserves list membership. -/
 @[simp]
@@ -249,12 +239,9 @@ theorem polyTime_wordListDecode {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => wordListDecode (predictor a) (dimension a) (precision a) (masks a))
       input (encList encBits) := by
-  unfold wordListDecode
-  apply polyTime_dedupWords
-  exact polyTime_wordCandidates hpredictor hdimension
-    (ComputableInPolyTime.bitsRowsWithInput
-      (polyTime_listMaskCount hdimension hprecision) hdimension hmasks)
-    (polyTime_enumList_listMaskCount hdimension hprecision)
+  have _ := polyTime_enumList_listMaskCount hdimension hprecision
+  dsimp only [wordListDecode]
+  realize_ppt
 
 /-- `wordListDecode` always returns a duplicate-free list of words. -/
 theorem nodup_wordListDecode (predictor : List Bool → Bool) (dimension precision : ℕ)
@@ -381,10 +368,7 @@ theorem polyTime_wordEmpiricalHits {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => wordEmpiricalHits (predictor a) (sampleRows a) (candidate a))
       input encUnary := by
-  unfold wordEmpiricalHits
-  exact ComputableInPolyTime.countPWithInput hsampleRows
-    (hpredictor.beq (.bitsListDot
-      (hcandidate.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _)))
+  realize_ppt [wordEmpiricalHits]
 
 /-- On `List.ofFn` sample rows and `List.ofFn x`, `wordEmpiricalHits` agrees with
 `empiricalHits`. -/
@@ -415,16 +399,7 @@ theorem polyTime_wordPruneCandidates {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => wordPruneCandidates (predictor a) (num a) (den a) (sampleRows a) (candidates a))
       input (encList encBits) := by
-  unfold wordPruneCandidates
-  refine polyTime_dedupWords (ComputableInPolyTime.filterWithInput hcandidates ?_)
-  have h1 := ComputableInPolyTime.fst input encBits
-  have hsr := hsampleRows.comp h1
-  have hhits := polyTime_wordEmpiricalHits (input := encProd input encBits)
-    (predictor := fun p => predictor p.1)
-    (hpredictor.comp ((h1.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
-    hsr (ComputableInPolyTime.snd _ _)
-  exact .unary_le' (((ComputableInPolyTime.length_list encBits).comp hsr).unary_mul' (hnum.comp h1))
-    ((hden.comp h1).unary_mul' hhits)
+  realize_ppt [wordPruneCandidates]
 
 /-- Two-stage pruned polynomial-time Goldreich–Levin word list decoder: generate candidate words
 from `masks` using `listMaskCount dimension precision` masks, then prune them on
@@ -573,15 +548,7 @@ theorem polyTime_candidateQueries {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => candidateQueries (dimension a) (rows a) (selectors a))
       input (encList encBits) := by
-  unfold candidateQueries
-  refine ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.bitsSingles.comp hdimension) ?_
-  have h1 := ComputableInPolyTime.fst input encBits
-  refine ComputableInPolyTime.mapWithInput (hselectors.comp h1) ?_
-  have hp := ComputableInPolyTime.fst (encProd input encBits) encBits
-  have ha := h1.comp hp
-  exact (ComputableInPolyTime.bitsZipWith Bool.xor).comp
-    (hp.snd'.prod (ComputableInPolyTime.bitsXorSelected.comp
-      ((hdimension.comp ha).prod ((ComputableInPolyTime.snd _ _).prod (hrows.comp ha)))))
+  realize_ppt [candidateQueries]
 
 /-- All oracle queries made by `wordListDecode` on `(dimension, precision)` and mask tape
 `masks`. -/
@@ -599,11 +566,7 @@ theorem polyTime_listDecodeQueries {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => listDecodeQueries (dimension a) (precision a) (masks a))
       input (encList encBits) := by
-  unfold listDecodeQueries
-  exact polyTime_candidateQueries hdimension
-    (ComputableInPolyTime.bitsRowsWithInput
-      (polyTime_listMaskCount hdimension hprecision) hdimension hmasks)
-    (polyTime_nonzeroSelectors_listMaskCount hdimension hprecision)
+  realize_ppt [listDecodeQueries]
 
 /-- All oracle queries made by `wordListDecodePruned` on `(dimension, precision)`, mask tape
 `masks`, and sample tape `samples`. -/
@@ -623,11 +586,7 @@ theorem polyTime_listDecodePrunedQueries {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => listDecodePrunedQueries (dimension a) (precision a) (masks a) (samples a))
       input (encList encBits) := by
-  unfold listDecodePrunedQueries
-  exact ComputableInPolyTime.listAppend'
-    (polyTime_listDecodeQueries hdimension hprecision hmasks)
-    (ComputableInPolyTime.bitsRowsWithInput
-      (polyTime_pruneSampleCount hdimension hprecision) hdimension hsamples)
+  realize_ppt [listDecodePrunedQueries]
 
 /-- Look up the Boolean reply for `query` in a `(queries, replies)` transcript table. -/
 def lookupReply (queries : List (List Bool)) (replies : List Bool) (query : List Bool) : Bool :=
@@ -642,15 +601,14 @@ theorem polyTime_lookupReply {α : Type} {input : α ↪ List Bool}
     (hquery : ComputableInPolyTime query input encBits) :
     ComputableInPolyTime (fun a => lookupReply (queries a) (replies a) (query a))
       input encBool := by
-  unfold lookupReply
   have hbeq : (List.instBEq : BEq (List Bool)) = instBEqOfDecidableEq :=
     congrArg BEq.mk <| funext fun a => funext fun b =>
       Bool.eq_iff_iff.mpr ((beq_iff_eq (a := a) (b := b)).trans decide_eq_true_iff.symm)
-  have hidx : ComputableInPolyTime (fun a => (queries a).idxOf (query a)) input encUnary := by
-    rw [hbeq, ← comp_prod_eq (fun qs q => @List.idxOf (List Bool) instBEqOfDecidableEq q qs)
-      queries query]
-    exact (ComputableInPolyTime.idxOf encBits).comp (hqueries.prod hquery)
-  exact ComputableInPolyTime.bitsGetDWithInput hreplies hidx false
+  have _ : ComputableInPolyTime (fun a => (queries a).idxOf (query a)) input encUnary := by
+    rw [hbeq]
+    exact (ComputableInPolyTime.idxOf encBits).comp
+      (g := fun a => (queries a, query a)) (by realize_ppt)
+  realize_ppt [lookupReply]
 
 /-- Looking up `query ∈ queries` in `(queries, queries.map predictor)` returns `predictor query`. -/
 theorem lookupReply_map_of_mem (predictor : List Bool → Bool)
@@ -749,9 +707,7 @@ noncomputable def queryBatchStep (queries : List (List Bool)) (replies : List Bo
 theorem isOraclePPTOn_queryBatchStep :
     IsOraclePPTOn (encProd (encList encBits) encBits) encBits
       (fun pair => queryBatchStep pair.1 pair.2) := by
-  unfold queryBatchStep
-  exact (IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).map_with
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.fst _ _).snd' (by polytime))
+  realize_ppt [queryBatchStep]
 
 /-- Query every word in `queries` in order on channel `()`, returning the list of first reply
 bits. -/
@@ -849,7 +805,7 @@ noncomputable def oracleListDecode (p : ListDecodeParams) :
 @[fun_prop]
 theorem isOraclePPTOn_oracleListDecode :
     IsOraclePPTOn encListDecodeParams (encList encBits) oracleListDecode := by
-  ppt [oracleListDecode]
+  realize_ppt [oracleListDecode]
 
 /-- Uniform polynomial bounds on the number of oracle queries and the length of every oracle query
 made by `oracleListDecode`. -/
@@ -913,7 +869,7 @@ noncomputable def oracleListDecodePruned (p : ListDecodeParams) :
 @[fun_prop]
 theorem isOraclePPTOn_oracleListDecodePruned :
     IsOraclePPTOn encListDecodeParams (encList encBits) oracleListDecodePruned := by
-  ppt [oracleListDecodePruned]
+  realize_ppt [oracleListDecodePruned]
 
 /-- Uniform polynomial bounds on the number of oracle queries and the length of every oracle query
 made by `oracleListDecodePruned`. -/

@@ -11,9 +11,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
 import Aesop
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
 
@@ -103,12 +101,9 @@ theorem fan_bounds {v : ℕ} {s : Fin 3} {p : ℝ × ℝ} (hp : p ∈ fan v s) :
     8 * (v : ℝ) + 2 ≤ p.1 ∧ p.1 ≤ 8 * (v : ℝ) + 6 ∧
     8 * (v : ℝ) + 4 ≤ p.2 ∧ p.2 ≤ 8 * (v : ℝ) + 6 := by
   have hb := mem_segment_bounds hp
-  have hs' : (s : ℝ) ≤ 2 := by exact_mod_cast Nat.le_of_lt_succ s.isLt
-  have hs0 : (0 : ℝ) ≤ s := by positivity
   simp only [center, elbow, column, Set.mem_uIcc] at hb
-  push_cast at hb
   split_ifs at hb <;> rcases hb with ⟨hx | hx, hy | hy⟩
-  all_goals refine ⟨?_, ?_, ?_, ?_⟩ <;> linarith
+  all_goals refine ⟨?_, ?_, ?_, ?_⟩ <;> cast_linarith [s.isLt]
 
 /-- Distinct vertex boxes have disjoint local fans. -/
 theorem fan_disjoint {u v : ℕ} (huv : u ≠ v) (s t : Fin 3) :
@@ -224,20 +219,17 @@ theorem fan_contact {v : ℕ} {s t : Fin 3} (hst : s ≠ t) {p : ℝ × ℝ}
   rcases hs with ⟨hs, hy, hx⟩ | ⟨hs, hx, hy⟩ | ⟨hs, hy, hx⟩ <;>
     rcases ht with ⟨ht, hy', hx'⟩ | ⟨ht, hx', hy'⟩ | ⟨ht, hy', hx'⟩ <;>
     subst s <;> subst t <;> try contradiction
-  all_goals apply Prod.ext <;> simp only [realPoint, center] <;> push_cast <;> linarith
+  all_goals apply Prod.ext <;> simp only [realPoint, center] <;> cast_linarith
 
 /-- A fan can contact a stem only when both belong to the same port. -/
 theorem fan_stem_port_eq {n e u v : ℕ} (hv : v < n) {s t : Fin 3} {p : ℝ × ℝ}
     (hp : p ∈ fan u s) (hq : p ∈ stem n e v t) : u = v ∧ s = t := by
   have hb := fan_bounds hp
   have hcol := (mem_stem.1 hq).1
-  have ht : (t : ℝ) ≤ 2 := by exact_mod_cast Nat.le_of_lt_succ t.isLt
-  have ht0 : (0 : ℝ) ≤ t := by positivity
   have huv : u = v := by
     by_contra h
     simp only [column] at hcol
-    push_cast at hcol
-    rcases lt_or_gt_of_ne h with h | h <;> cast_linarith
+    rcases lt_or_gt_of_ne h with h | h <;> cast_linarith [t.isLt]
   subst v
   refine ⟨rfl, ?_⟩
   rw [mem_stem, Set.uIcc_of_le (mod_cast (elbow_below_track (e := e) hv t).le)] at hq
@@ -259,7 +251,7 @@ theorem fan_bridge_disjoint {n e u v w : ℕ} (hw : w < n) (s t q : Fin 3) :
   refine Set.disjoint_left.2 fun p hp hq => ?_
   have hy := (mem_bridge.1 hq).1
   simp only [track] at hy
-  cast_linarith [hw, fan_bounds hp, (Nat.cast_nonneg e : (0 : ℝ) ≤ e)]
+  cast_linarith [hw, fan_bounds hp]
 
 /-- Distinct edge tracks give disjoint upper bridges. -/
 theorem bridge_disjoint {n e f u v a b : ℕ} (hef : e ≠ f) (s t q r : Fin 3) :

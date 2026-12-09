@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Data.ENat.Basic
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 /-!
@@ -377,26 +378,18 @@ private theorem totalDegree_sliceLeft_le (ℓ₂ : MvPolynomial V₂ K →ₗ[K]
     (sliceLeft ℓ₂ P).totalDegree ≤ P.totalDegree := by
   classical
   conv_lhs => rw [P.as_sum, map_sum]
-  refine totalDegree_finsetSum_le fun m hm => ?_
-  rw [sliceLeft_monomial]
-  refine (totalDegree_monomial_le _ _).trans ?_
-  have hsplit := degree_eq_splitLeft_add_splitRight m
-  have hdeg : m.degree ≤ P.totalDegree := MvPolynomial.le_totalDegree hm
-  change (splitLeft m).degree ≤ P.totalDegree
-  omega
+  total_degree
+  have := degree_eq_splitLeft_add_splitRight ‹_›
+  total_degree [sliceLeft_monomial]
 
 private theorem totalDegree_sliceRight_le (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
     (P : MvPolynomial (V₁ ⊕ V₂) K) :
     (sliceRight ℓ₁ P).totalDegree ≤ P.totalDegree := by
   classical
   conv_lhs => rw [P.as_sum, map_sum]
-  refine totalDegree_finsetSum_le fun m hm => ?_
-  rw [sliceRight_monomial]
-  refine (totalDegree_monomial_le _ _).trans ?_
-  have hsplit := degree_eq_splitLeft_add_splitRight m
-  have hdeg : m.degree ≤ P.totalDegree := MvPolynomial.le_totalDegree hm
-  change (splitRight m).degree ≤ P.totalDegree
-  omega
+  total_degree
+  have := degree_eq_splitLeft_add_splitRight ‹_›
+  total_degree [sliceRight_monomial]
 
 private def bilinKernel (F₁ : List (MvPolynomial V₁ K)) (F₂ : List (MvPolynomial V₂ K))
     (d : ℕ) : Submodule K (MvPolynomial (V₁ ⊕ V₂) K) where

@@ -11,8 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -121,16 +120,13 @@ private theorem sub_aeval_toPCRPoly_mem_derivable {F : List (MvPolynomial V R)} 
   | cons l c ih =>
     rw [Clause.toBoolPoly_cons]
     rw [List.length_cons] at hcD
-    have hl1 : (1 - l.truthPoly R).totalDegree ≤ 1 :=
-      (totalDegree_sub _ _).trans (max_le (by simp) (Literal.totalDegree_truthPoly_le l))
+    have hl1 : (1 - l.truthPoly R).totalDegree ≤ 1 := by
+      total_degree [Literal.totalDegree_truthPoly_le]
     have hdiff_deg :
         (Clause.toBoolPoly R c - aeval (Literal.truthPoly R) (Clause.toPCRPoly c R)).totalDegree ≤
           c.length := by
-      have h1 : (Clause.toBoolPoly R c).totalDegree ≤ c.length := Clause.totalDegree_toBoolPoly_le c
-      have h2 : (aeval (Literal.truthPoly R) (Clause.toPCRPoly c R)).totalDegree ≤ c.length :=
-        (totalDegree_aeval_le Literal.totalDegree_truthPoly_le _).trans
-          ((Clause.totalDegree_toPCRPoly_le c).trans (List.toFinset_card_le c))
-      exact totalDegree_sub_le h1 h2
+      total_degree [Clause.totalDegree_toBoolPoly_le, Clause.totalDegree_toPCRPoly_le,
+        Clause.width, Literal.totalDegree_truthPoly_le, List.toFinset_card_le c]
     have hih_step : (1 - l.truthPoly R) *
         (Clause.toBoolPoly R c - aeval (Literal.truthPoly R) (Clause.toPCRPoly c R)) ∈
         derivable F D :=
@@ -152,11 +148,8 @@ private theorem sub_aeval_toPCRPoly_mem_derivable {F : List (MvPolynomial V R)} 
         rw [hq, ← boolAxiom_one_sub_truthPoly l]
         ring
       have hrdeg : r.totalDegree ≤ c.length - 1 := by
-        have hprod : r.totalDegree ≤ (c.toFinset.erase l).card * 1 :=
-          totalDegree_finsetProd_le_card_mul fun l' _ =>
-            (totalDegree_sub _ _).trans (max_le (by simp) (Literal.totalDegree_truthPoly_le l'))
-        rw [mul_one, Finset.card_erase_of_mem (List.mem_toFinset.2 hl)] at hprod
-        exact hprod.trans (Nat.sub_le_sub_right (List.toFinset_card_le c) 1)
+        total_degree [Literal.totalDegree_truthPoly_le, List.toFinset_card_le c,
+          Finset.card_erase_of_mem (List.mem_toFinset.2 hl)]
       have hclen : 1 ≤ c.length := List.length_pos_of_mem hl
       have hbdeg : (boolAxiom l.1 : MvPolynomial V R).totalDegree ≤ 2 :=
         totalDegree_boolAxiom_le l.1
@@ -179,8 +172,8 @@ theorem RefutableInDegree.of_pcr {φ : CNF V} {d k : ℕ} (hk : ∀ c ∈ φ, c.
   set F := φ.toBoolPolys R ++ boolAxioms V R
   set D := max d k
   let ψ : MvPolynomial (Literal V) R →ₐ[R] MvPolynomial V R := aeval (Literal.truthPoly R)
-  have hmap_deg : ∀ p, (ψ p).totalDegree ≤ p.totalDegree :=
-    totalDegree_aeval_le Literal.totalDegree_truthPoly_le
+  have hmap_deg : ∀ p, (ψ p).totalDegree ≤ p.totalDegree := fun p => by
+    total_degree [Literal.totalDegree_truthPoly_le]
   have hmem : ∀ p ∈ ls, p ∈ (derivable F D).comap ψ.toLinearMap := by
     refine hls.mem_of_degree_le hd ((derivable F D).comap ψ.toLinearMap) ?_ ?_
     · intro f hf hfd
@@ -219,10 +212,7 @@ theorem RefutableInDegree.of_pcr {φ : CNF V} {d k : ℕ} (hk : ∀ c ∈ φ, c.
       · obtain ⟨v, b⟩ := l
         have hpdeg : p.totalDegree + 1 ≤ D :=
           (totalDegree_add_one_le_of_X_mul_le hp0 hlp).trans (le_max_left _ _)
-        have hXdeg : (X v * ψ p).totalDegree ≤ D :=
-          (totalDegree_mul _ _).trans
-            ((Nat.add_le_add_right (totalDegree_X_le v) _).trans
-              (by have := hmap_deg p; omega))
+        have hXdeg : (X v * ψ p).totalDegree ≤ D := by total_degree
         have hXp : X v * ψ p ∈ derivable F D := X_mul_mem_derivable hp' hXdeg
         rw [map_mul, aeval_X]
         cases b

@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Seeded
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Expanding candidates from a pseudoentropy pair
@@ -136,13 +137,7 @@ theorem isPolyTime_generate_of_realization {pair : SamplablePair} (saved : pair.
       (observationBound input.1.1) (densityBound input.1.1) input.1.2
       (saved.evaluate input.1.1) input.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  let inputEnc := encProd (encProd encUnary encUnary) encBits
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).fst'
-  exact isPolyTime_generate hn (saved.length_isPolyTime.comp hn)
-    (hobservation.comp hn) (hdensity.comp hn)
-    (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).snd'
-    (saved.efficient.comp ((hn.comp (.fst inputEnc encBits)).prod (.snd inputEnc encBits)))
-    (.snd (encProd encUnary encUnary) encBits)
+  realize_ppt
 
 /-- The advertised lengths give strict expansion for every entry, even an inaccurate guess. -/
 theorem seedLength_lt_outputLength (n sourceBits observationBound densityBound index : ℕ) :
@@ -206,20 +201,14 @@ theorem exists_secure_choice_withAdvice {pair : SamplablePair} {gap : ℕ → �
   refine ⟨choose, hvalid.mono (fun _ h => h.index_lt), ?_⟩
   apply IndistinguishableWithAdvice.of_negligible_encoded
   intro test htest
-  have hn := ComputableInPolyTime.fst encUnary encUnary
-  have hi := ComputableInPolyTime.snd encUnary encUnary
   have h := hpair.extract_indexed_three saved choose
     (inverseSlack := fun n => dyadicSize (densityBound n) - 1)
     (observationBits := fun n i => observationBits n (saved.length n) (densityBound n) i)
     (labelBits := fun n i => labelBits n (saved.length n) (densityBound n) i)
     (remainingBits := fun n i => remainingBits n (saved.length n) (densityBound n) i)
     (numerator := fun n i => numerator (densityBound n) i)
-    ⟨isPolyTime_size saved.length_isPolyTime hdensity, hobservation,
-      isPolyTime_observationBits hn (saved.length_isPolyTime.comp hn) (hdensity.comp hn) hi,
-      isPolyTime_labelBits hn (saved.length_isPolyTime.comp hn) (hdensity.comp hn) hi,
-      isPolyTime_remainingBits hn (saved.length_isPolyTime.comp hn) (hdensity.comp hn) hi,
-      (ComputableInPolyTime.unary_dyadicSize.comp hdensity).unary_sub' (.const 1),
-      isPolyTime_numerator (hdensity.comp hn) hi, hdensity⟩
+    ⟨by realize_ppt, hobservation, by realize_ppt, by realize_ppt, by realize_ppt, by realize_ppt,
+      by realize_ppt, hdensity⟩
     hfits (hvalid.mono (fun _ h => h.index_lt))
     (hvalid.mono (fun n h => ⟨numerator_pos _ _, h.numerator_le, h.density_le⟩))
     (hvalid.mono (fun _ h => by
@@ -240,9 +229,7 @@ theorem exists_secure_choice_withAdvice {pair : SamplablePair} {gap : ℕ → �
 function. This is a numerical consequence of rounding the denominator up to a power of two. -/
 theorem four_steps_le_owf_gap (n : ℕ) :
     4 / (dyadicSize (16 * (n + 7)) : ℝ) ≤ 1 / (2 * ((n : ℝ) + 7)) := by
-  have hD : (0 : ℝ) < dyadicSize (16 * (n + 7)) := by exact_mod_cast dyadicSize_pos _
-  have hbound : (16 * (n + 7) : ℝ) < dyadicSize (16 * (n + 7)) := by
-    exact_mod_cast lt_dyadicSize (16 * (n + 7))
-  exact (div_le_div_iff₀ hD (by positivity)).mpr (by nlinarith)
+  exact (div_le_div_iff₀ (Nat.cast_pos.mpr (dyadicSize_pos _)) (by positivity)).mpr
+    (by cast_linarith [lt_dyadicSize (16 * (n + 7))])
 
 end Cslib.Crypto.Pseudoentropy.EntropyGrid

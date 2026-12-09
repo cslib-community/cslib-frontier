@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -264,14 +263,14 @@ theorem hashWord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k : γ → ℕ
     {x t : γ → List Bool} (hk : ComputableInPolyTime k encIn encUnary)
     (hx : ComputableInPolyTime x encIn encBits) (ht : ComputableInPolyTime t encIn encBits) :
     ComputableInPolyTime (fun a => hashWord hash (k a) (x a) (t a)) encIn encBits := by
-  polytime [hashWord]
+  realize_ppt [hashWord]
 
 /-- Tweaks are computed in polynomial time. -/
 theorem tweakWord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g : γ → ℕ}
     {s : γ → Bool} (hk : ComputableInPolyTime k encIn encUnary)
     (hg : ComputableInPolyTime g encIn encUnary) (hs : ComputableInPolyTime s encIn encBool) :
     ComputableInPolyTime (fun a => tweakWord (k a) (g a) (s a)) encIn encBits := by
-  polytime [tweakWord]
+  realize_ppt [tweakWord]
 
 attribute [local fun_prop] hashWord_polyTime tweakWord_polyTime
 
@@ -282,7 +281,7 @@ private theorem genWord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g : �
     (hg : ComputableInPolyTime g encIn encUnary) (hΔ : ComputableInPolyTime Δ encIn encBits)
     (ha : ComputableInPolyTime a encIn encBits) (hb : ComputableInPolyTime b encIn encBits) :
     ComputableInPolyTime (fun x => genWord hash (k x) (g x) (Δ x) (a x) (b x)) encIn encBits := by
-  polytime [genWord, maskWord, colourWord]
+  realize_ppt [genWord, maskWord, colourWord]
 
 include hf in
 /-- The evaluator half is computed in polynomial time. -/
@@ -291,7 +290,7 @@ private theorem evWord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g : γ
     (hg : ComputableInPolyTime g encIn encUnary) (hΔ : ComputableInPolyTime Δ encIn encBits)
     (ha : ComputableInPolyTime a encIn encBits) (hb : ComputableInPolyTime b encIn encBits) :
     ComputableInPolyTime (fun x => evWord hash (k x) (g x) (Δ x) (a x) (b x)) encIn encBits := by
-  polytime [evWord]
+  realize_ppt [evWord]
 
 include hf in
 /-- The evaluator's AND gate is computed in polynomial time. -/
@@ -302,7 +301,7 @@ theorem andWord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g : γ → �
     (hb : ComputableInPolyTime b encIn encBits) :
     ComputableInPolyTime (fun x => andWord hash (k x) (g x) (TG x) (TE x) (a x) (b x)) encIn
       encBits := by
-  polytime [andWord, maskWord, colourWord]
+  realize_ppt [andWord, maskWord, colourWord]
 
 attribute [local fun_prop] genWord_polyTime evWord_polyTime andWord_polyTime
 
@@ -312,7 +311,7 @@ private theorem zeroStep_polyTime :
         zeroStep hash p.1.1.1 p.1.1.2.1 p.1.1.2.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary (encProd encUnary encBits)) (encList encBits))
         (encProd encNat (encProd encNat encBits))) (encList encBits) := by
-  polytime [zeroStep, zeroGate]
+  realize_ppt [zeroStep, zeroGate]
 
 /-- A label read at a wire number written in binary, capped by the number of labels. -/
 theorem labelAt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -321,7 +320,7 @@ theorem labelAt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun x => (labels x).getD
       (BitString.boundedBinaryValue (labels x).length (u x).reverse - 1) []) encIn encBits := by
-  polytime
+  realize_ppt
 
 /-- The sum of two words, cut to `k + 2` bits. -/
 theorem xorCut_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k : γ → ℕ}
@@ -329,9 +328,10 @@ theorem xorCut_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encBits) (hb : ComputableInPolyTime b encIn encBits) :
     ComputableInPolyTime (fun x => (List.zipWith xor (a x) (b x)).take (k x + 2)) encIn
       encBits := by
-  polytime
+  realize_ppt
 
 attribute [local fun_prop] labelAt_polyTime xorCut_polyTime PointPermute.wireWidth_polyTime
+  XorAndCircuit.val_polyTime
 
 include hf in
 /-- One gate of `evalGateCut` is computed in polynomial time. -/
@@ -341,10 +341,11 @@ private theorem evalGateCut_polyTime :
       (encProd (encProd (encProd encUnary (encProd encUnary encBits))
         (encProd (encList encBits) encUnary)) encUnary)
       (encProd (encList encBits) encUnary) := by
-  polytime [evalGateCut]
+  realize_ppt [evalGateCut]
 
 include hf in
 /-- A row of a garbled function is computed in polynomial time. -/
+@[local fun_prop]
 private theorem gateRow_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g a b i : γ → ℕ}
     {Δ : γ → List Bool} {labels : γ → List (List Bool)} {isAnd : γ → Bool}
     (hk : ComputableInPolyTime k encIn encUnary) (hΔ : ComputableInPolyTime Δ encIn encBits)
@@ -354,7 +355,7 @@ private theorem gateRow_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g a b
     (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => gateRow hash (k x) (Δ x) (labels x) (isAnd x) (g x) (a x)
       (b x) (i x)) encIn encBits := by
-  polytime [gateRow]
+  realize_ppt [gateRow]
 
 /-! ### Evaluation -/
 
@@ -362,40 +363,35 @@ include hf in
 /-- `Ev` runs in polynomial time. -/
 private theorem evalWord_polyTime :
     ComputableInPolyTime (fun (F, X) => evalWord hash F X) (encProd encBits encBits) encBits := by
-  have hdec : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      PointPermute.fnDecoder.decode p.1) (encProd encBits encBits) PointPermute.encFn :=
-    PointPermute.fnDecoder.computableInPolyTime.comp (ComputableInPolyTime.fst _ _)
-  have hw := PointPermute.wireWidth_polyTime hdec.fst'.snd'.fst' hdec.fst'.snd'.snd'.snd'
-  have hfin : ComputableInPolyTime (fun p : List (List Bool) × ℕ => (p.1.drop p.2).flatten)
-      (encProd (encList encBits) encUnary) encBits := by polytime
-  have hc : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      (PointPermute.fnDecoder.decode p.1).1.2.1 + (PointPermute.fnDecoder.decode p.1).1.2.2.2 -
-        (PointPermute.fnDecoder.decode p.1).1.2.2.1) (encProd encBits encBits) encUnary := by
-    polytime
+  let dec (p : List Bool × List Bool) := PointPermute.fnDecoder.decode p.1
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encProd encUnary (encProd encUnary encBits)) (encL := encList encUnary)
     (encB := encProd (encList encBits) encUnary) (encA := encUnary)
     (encIn := encProd encBits encBits)
     (step := fun par state g => evalGateCut hash par.1 par.2.1 par.2.2 state g)
-    (par := fun p : List Bool × List Bool => ((PointPermute.fnDecoder.decode p.1).1.1,
-      PointPermute.wireWidth (PointPermute.fnDecoder.decode p.1).1.2.1
-        (PointPermute.fnDecoder.decode p.1).1.2.2.2, (PointPermute.fnDecoder.decode p.1).2))
-    (list := fun p => List.range (PointPermute.fnDecoder.decode p.1).1.2.2.2)
-    (init := fun p => (BitString.listRows (PointPermute.fnDecoder.decode p.1).1.2.1
-      ((PointPermute.fnDecoder.decode p.1).1.1 + 2) p.2, 0))
-    (by polytime) (by polytime) (by polytime [BitString.listRows, BitString.listRow])
+    (par := fun p => ((dec p).1.1, PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2, (dec p).2))
+    (list := fun p => List.range (dec p).1.2.2.2)
+    (init := fun p => (BitString.listRows (dec p).1.2.1 ((dec p).1.1 + 2) p.2, 0))
+    (by realize_ppt [dec]) (by realize_ppt [dec])
+    (by realize_ppt [dec, BitString.listRows, BitString.listRow])
     (evalGateCut_polyTime hf)
-    (growth := fun p => 8 * ((PointPermute.fnDecoder.decode p.1).1.1 + 2) +
-      2 * PointPermute.wireWidth (PointPermute.fnDecoder.decode p.1).1.2.1
-        (PointPermute.fnDecoder.decode p.1).1.2.2.2 + 4)
-    (by growth_poly) (fun _ _ _ _ => length_evalGateCut_le hash _ _ _ _ _)
-  convert hfin.comp (hfold.fst'.prod hc) using 1
-  funext p
-  dsimp only [evalWord, Function.comp_def]
-  refine congrArg (fun s : List (List Bool) × ℕ => (s.1.drop _).flatten)
-    (foldl_evalGate_eq hash _ _ _ _ _ fun l hl => ?_)
-  obtain ⟨i, -, rfl⟩ := List.mem_map.mp hl
-  simp
+    (growth := fun p => 8 * ((dec p).1.1 + 2) +
+      2 * PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2 + 4)
+    (show ComputableInPolyTime _ (encProd encBits encBits) encUnary by
+      realize_ppt [dec]).polyBounded
+    (fun _ _ _ _ => length_evalGateCut_le hash _ _ _ _ _)
+  have heq : (fun (F, X) => evalWord hash F X) = fun p =>
+      (((List.range (dec p).1.2.2.2).foldl (evalGateCut hash (dec p).1.1
+        (PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2) (dec p).2)
+        (BitString.listRows (dec p).1.2.1 ((dec p).1.1 + 2) p.2, 0)).1.drop
+        ((dec p).1.2.1 + (dec p).1.2.2.2 - (dec p).1.2.2.1)).flatten := funext fun p => by
+    dsimp only [evalWord, dec]
+    refine congrArg (fun s : List (List Bool) × ℕ => (s.1.drop _).flatten)
+      (foldl_evalGate_eq hash _ _ _ _ _ fun l hl => ?_)
+    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hl
+    simp
+  rw [heq]
+  realize_ppt [dec]
 
 /-! ### Bodies from gate data -/
 
@@ -411,91 +407,56 @@ theorem bodyWith_gateData_polyTime {γ : Type} {encIn : γ ↪ List Bool} {n : �
     ComputableInPolyTime (fun x => PointPermute.bodyWith (n x) (gates x).length 0
       (fun g => ((gates x).getD g (0, 0, [])).1) (fun g => ((gates x).getD g (0, 0, [])).2.1)
       (fun g _ _ i => row (x, g, ((gates x).getD g (0, 0, [])).2.2.getD 3 false, i))) encIn
-      encBits := by
-  have hgate : ComputableInPolyTime (fun p : γ × ℕ => (gates p.1).getD p.2 (0, 0, []))
-      (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) := by polytime
-  have hisAnd : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
-      ((gates p.1).getD p.2.1 (0, 0, [])).2.2.getD 3 false)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBool :=
-    (hgate.comp ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.snd _ _).fst')).snd'.snd'.bitsGetDWithInput (.const 3) false
-  exact PointPermute.bodyWith_polyTime
+      encBits :=
+  PointPermute.bodyWith_polyTime
     (row := fun x g _ _ i => row (x, g, ((gates x).getD g (0, 0, [])).2.2.getD 3 false, i))
-    hn (by polytime) (by polytime) hgate.fst' hgate.snd'.fst' (by polytime)
+    hn (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-! ### Garbling -/
-
-/-- The input `(1^k, f, r)` of the garbler. -/
-private abbrev encGbInput : (ℕ × XorAndCircuit × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd encXorAndCircuit encBits)
-
-private theorem data_polyTime :
-    ComputableInPolyTime (fun x : ℕ × XorAndCircuit × List Bool =>
-      (x.2.1.circuit.n, x.2.1.circuit.m, x.2.1.circuit.gateList)) encGbInput encCircuitData :=
-  (circuitData_polyTime.comp XorAndCircuit.val_polyTime).comp (ComputableInPolyTime.snd _ _).fst'
 
 @[local fun_prop]
 private theorem offsetWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {coins : γ → List Bool} (hk : ComputableInPolyTime k encIn encUnary)
     (hcoins : ComputableInPolyTime coins encIn encBits) :
     ComputableInPolyTime (fun x => offsetWord (k x) (coins x)) encIn encBits := by
-  polytime [offsetWord, BitString.listRow]
+  realize_ppt [offsetWord, BitString.listRow]
 
 include hf in
 /-- The garbler's zero labels are computed in polynomial time. -/
 private theorem zeroWords_polyTime :
-    ComputableInPolyTime (fun x : ℕ × XorAndCircuit × List Bool =>
-      zeroWords hash x.1 x.2.1.circuit x.2.2 x.2.1.circuit.q) encGbInput (encList encBits) := by
-  have := data_polyTime.fst'
-  have := data_polyTime.snd'.snd'
+    ComputableInPolyTime (fun (k, f, coins) => zeroWords hash k f.circuit coins f.circuit.q)
+      (encProd encUnary (encProd encXorAndCircuit encBits)) (encList encBits) := by
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encProd encUnary (encProd encUnary encBits))
     (encL := encList (encProd encNat (encProd encNat encBits))) (encB := encList encBits)
-    (encA := encProd encNat (encProd encNat encBits)) (encIn := encGbInput)
+    (encA := encProd encNat (encProd encNat encBits))
+    (encIn := encProd encUnary (encProd encXorAndCircuit encBits))
     (step := fun par ws gate => zeroStep hash par.1 par.2.1 par.2.2 ws gate)
-    (par := fun x => (x.1, x.2.1.circuit.n, offsetWord x.1 x.2.2))
-    (list := fun x => x.2.1.circuit.gateList)
-    (init := fun x => (List.range x.2.1.circuit.n).map (inputWord x.1 x.2.2))
-    (by polytime) (by polytime) (by polytime [inputWord, BitString.listRow]) (zeroStep_polyTime hf)
-    (growth := fun x => 2 * (x.1 + 2) + 1) (by growth_poly)
+    (par := fun (k, f, coins) => (k, f.circuit.n, offsetWord k coins))
+    (list := fun (_, f, _) => f.circuit.gateList)
+    (init := fun (k, f, coins) => (List.range f.circuit.n).map (inputWord k coins))
+    (by realize_ppt [XorAndCircuit.circuit]) (by realize_ppt [XorAndCircuit.circuit])
+    (by realize_ppt [XorAndCircuit.circuit, inputWord, BitString.listRow])
+    (zeroStep_polyTime hf)
+    (growth := fun (k, _, _) => 2 * (k + 2) + 1) (by growth_poly)
     (fun _ _ _ _ => by enc_len [zeroStep, encList_append, List.length_take])
-  convert hfold using 1
-  funext x
-  rw [zeroWords_eq_foldl hash _ _ _ le_rfl,
-    List.take_of_length_le (ConventionalCircuit.length_gateList _).le]
+  exact hfold.of_enc_eq fun ⟨k, f, coins⟩ => by
+    simp only [zeroWords_eq_foldl hash _ _ _ le_rfl,
+      List.take_of_length_le (ConventionalCircuit.length_gateList _).le]
 
 include hf in
 /-- The garbled function is computed in polynomial time. -/
 private theorem fnWord_polyTime :
-    ComputableInPolyTime (fun x : ℕ × XorAndCircuit × List Bool =>
-      fnWord hash x.1 x.2.1.circuit x.2.2) encGbInput encBits := by
-  have := data_polyTime.fst'
-  have := data_polyTime.snd'.fst'
-  have hgates := data_polyTime.snd'.snd'
-  have hq := (ComputableInPolyTime.length_list _).comp hgates
-  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
-  have hZ := zeroWords_polyTime hf
-  have hgate : ComputableInPolyTime (fun p : (ℕ × XorAndCircuit × List Bool) × ℕ =>
-      p.1.2.1.circuit.gateList.getD p.2 (0, 0, [])) (encProd encGbInput encUnary)
-      (encProd encNat (encProd encNat encBits)) := by
-    have := hgates.comp (ComputableInPolyTime.fst encGbInput encUnary)
-    polytime
-  have hZ' := hZ.comp (ComputableInPolyTime.fst encGbInput
-    (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-  have hisAnd : ComputableInPolyTime (fun p : (ℕ × XorAndCircuit × List Bool) × ℕ × ℕ × ℕ × ℕ =>
-      (p.1.2.1.circuit.gateList.getD p.2.1 (0, 0, [])).2.2.getD 3 false)
-      (encProd encGbInput (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-      encBool :=
-    (hgate.comp ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.snd _ _).fst')).snd'.snd'.bitsGetDWithInput (.const 3) false
-  have henc : ComputableInPolyTime (fun y : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn y)
-      PointPermute.encFn encBits := .of_eq fun _ => rfl
+    ComputableInPolyTime (fun (k, f, coins) => fnWord hash k f.circuit coins)
+      (encProd encUnary (encProd encXorAndCircuit encBits)) encBits := by
+  have _ := zeroWords_polyTime hf
   simp only [fnWord_eq]
-  refine henc.comp
-    ((by polytime : ComputableInPolyTime _ encGbInput PointPermute.encHeader).prod ?_)
-  exact PointPermute.bodyWith_polyTime (by polytime) (by polytime) (by polytime) hgate.fst'
-    hgate.snd'.fst' (gateRow_polyTime hf (by polytime) (by polytime) hZ' hisAnd (by polytime)
-      (by polytime) (by polytime) (by polytime))
+  exact ((by realize_ppt [XorAndCircuit.circuit] :
+      ComputableInPolyTime _ _ PointPermute.encHeader).prod
+    (PointPermute.bodyWith_polyTime (by realize_ppt [XorAndCircuit.circuit])
+      (by realize_ppt [XorAndCircuit.circuit]) (by realize_ppt [XorAndCircuit.circuit])
+      (by realize_ppt [XorAndCircuit.circuit]) (by realize_ppt [XorAndCircuit.circuit])
+      (by realize_ppt [XorAndCircuit.circuit]))).encoding_comp
 
 /-- Encoding information `encInfoWord` is computed in polynomial time from the security
 parameter, the input count `f.n`, and the coins. -/
@@ -505,56 +466,45 @@ theorem encInfoWord_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     (hn : ComputableInPolyTime (fun x => (f x).n) encIn encUnary)
     (hcoins : ComputableInPolyTime coins encIn encBits) :
     ComputableInPolyTime (fun x => encInfoWord (k x) (f x) (coins x)) encIn encBits := by
-  have hrow : ComputableInPolyTime (fun p : γ × ℕ =>
-      List.zipWith xor (inputWord (k p.1) (coins p.1) (p.2 / 2))
-        (maskWord (k p.1) (offsetWord (k p.1) (coins p.1)) (p.2.testBit 0)))
-      (encProd encIn encUnary) encBits := by
-    polytime [inputWord, maskWord, BitString.listRow]
   have heq : (fun x => encInfoWord (k x) (f x) (coins x)) = fun x =>
       ((List.range (2 * (f x).n)).map fun j => List.zipWith xor (inputWord (k x) (coins x) (j / 2))
         (maskWord (k x) (offsetWord (k x) (coins x)) (j.testBit 0))).flatten :=
     funext fun x => by rw [encInfoWord, List.map_range_eq_ofFn]
   rw [heq]
-  exact ComputableInPolyTime.bitsFlatten (ComputableInPolyTime.mapWithInput (by polytime) hrow)
+  realize_ppt [inputWord, maskWord, BitString.listRow]
 
 include hf in
 /-- The decoding information is computed in polynomial time. -/
 private theorem decInfoWord_polyTime :
-    ComputableInPolyTime (fun x : ℕ × XorAndCircuit × List Bool =>
-      decInfoWord hash x.1 x.2.1.circuit x.2.2) encGbInput encBits := by
-  have hfst := ComputableInPolyTime.fst encGbInput encUnary
-  have hm := data_polyTime.snd'.fst'
-  have := data_polyTime.fst'.comp hfst
-  have := hm.comp hfst
-  have hq := (ComputableInPolyTime.length_list _).comp (data_polyTime.snd'.snd'.comp hfst)
-  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
-  have hZ := (zeroWords_polyTime hf).comp hfst
-  have heq : (fun x : ℕ × XorAndCircuit × List Bool => decInfoWord hash x.1 x.2.1.circuit x.2.2) =
-      fun x => (List.range x.2.1.circuit.m).map fun o => colourWord x.1
-        ((zeroWords hash x.1 x.2.1.circuit x.2.2 x.2.1.circuit.q).getD
-          (x.2.1.circuit.n + x.2.1.circuit.q - x.2.1.circuit.m + o) []) :=
-    funext fun x => by rw [decInfoWord, List.map_range_eq_ofFn]
+    ComputableInPolyTime (fun (k, f, coins) => decInfoWord hash k f.circuit coins)
+      (encProd encUnary (encProd encXorAndCircuit encBits)) encBits := by
+  have _ := zeroWords_polyTime hf
+  have heq : (fun ((k, f, coins) : ℕ × XorAndCircuit × List Bool) =>
+        decInfoWord hash k f.circuit coins) =
+      fun (k, f, coins) => (List.range f.circuit.m).map fun o => colourWord k
+        ((zeroWords hash k f.circuit coins f.circuit.q).getD
+          (f.circuit.n + f.circuit.q - f.circuit.m + o) []) :=
+    funext fun (_, _, _) => by
+      dsimp only
+      rw [decInfoWord, List.map_range_eq_ofFn]
   rw [heq]
-  exact ComputableInPolyTime.mapToBitsWithInput (by polytime) (by polytime [colourWord])
+  realize_ppt [XorAndCircuit.circuit, colourWord]
 
 include hf in
 /-- The garbler runs in polynomial time. -/
 private theorem gb_polyTime :
-    ComputableInPolyTime (fun (k, f, coins) => (scheme hash).gb k f coins) encGbInput
-      Scheme.encGarbled :=
+    ComputableInPolyTime (fun (k, f, coins) => (scheme hash).gb k f coins)
+      (encProd encUnary (encProd encXorAndCircuit encBits)) Scheme.encGarbled :=
   Scheme.encGarbled_mk_polyTime (fnWord_polyTime hf)
-    (encInfoWord_polyTime_of (by polytime) data_polyTime.fst' (by polytime))
+    (encInfoWord_polyTime_of (by realize_ppt) (by realize_ppt [XorAndCircuit.circuit])
+      (by realize_ppt))
     (decInfoWord_polyTime hf)
 
 /-- The number of coins is computed in polynomial time. -/
 private theorem coins_polyTime :
     ComputableInPolyTime (fun (k, f) => (scheme hash).coins k f)
       (encProd encUnary encXorAndCircuit) encUnary := by
-  have := (circuitData_polyTime.comp XorAndCircuit.val_polyTime).fst'.comp
-    (ComputableInPolyTime.snd encUnary encXorAndCircuit)
-  change ComputableInPolyTime (fun x : ℕ × XorAndCircuit => (x.1 + 1) + x.2.circuit.n * (x.1 + 2))
-    (encProd encUnary encXorAndCircuit) encUnary
-  polytime
+  realize_ppt [Scheme.coins, scheme, XorAndCircuit.circuit]
 
 include hf in
 /-- **Half-gates garbling is efficient** for every hash family computed in polynomial time
@@ -562,16 +512,16 @@ include hf in
 coins and the garbler on `(1^k, f, r)`, and `En`, `Ev`, `De` and `ev` on their encoded arguments,
 run in polynomial time, for XOR–AND circuits encoded by `encXorAndCircuit`. -/
 theorem scheme_isEfficient : (scheme hash).IsEfficient encXorAndCircuit where
-  inLen := (circuitData_polyTime.comp XorAndCircuit.val_polyTime).fst'
-  outLen := (circuitData_polyTime.comp XorAndCircuit.val_polyTime).snd'.fst'
+  inLen := by realize_ppt [scheme, XorAndCircuit.circuit]
+  outLen := by realize_ppt [scheme, XorAndCircuit.circuit]
   coins := coins_polyTime
   gb := gb_polyTime hf
   encode := projectiveEncode_polyTime
   evalGarbled := evalWord_polyTime hf
   decode := PointPermute.decodeWord_polyTime
-  ev := evalCirc_polyTime.comp
-    ((XorAndCircuit.val_polyTime.comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
+  ev := by
+    have _ := evalCirc_polyTime
+    realize_ppt [scheme, XorAndCircuit.circuit]
 
 end HalfGates
 

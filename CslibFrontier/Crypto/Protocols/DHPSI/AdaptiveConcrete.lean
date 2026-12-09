@@ -18,9 +18,11 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.IID.Birthday
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete correctness of DH-PSI against adaptive adversaries
@@ -137,10 +139,7 @@ private theorem complete_map_decide_eq_apply_true (c : Cache (fun _ : X => G)) {
     (hxy : x ≠ y) (hx : c x = none) :
     ((complete (fun _ => PMF.uniformOfFintype G) c).map fun H => decide (H x = H y)) true =
       (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hset : (fun H : X → G => decide (H x = H y)) ⁻¹' {true} = {H | H x = H y} :=
-    Set.ext fun _ => by simp
-  rw [hset]
+  rw [PMF.map_decide_apply_true]
   exact PMF.toOuterMeasure_pi_eq_of_uniform _ hxy (by simp [hx])
 
 /-- Under a completion of a collision-free cache, some party's output on fixed sets is wrong with
@@ -354,10 +353,7 @@ theorem adaptiveCorrectnessGame_succWithin (α β : ∀ κ, (ZMod (q κ))ˣ) :
           ∀ s ∈ ((A κ).run fun x => pure (H x)).eval.support, s.1.card * s.2.card ≤ r.pairs)
       (fun κ r => ((r.queries.choose 2 + r.pairs : ℕ) : ℝ≥0) / Fintype.card (G κ)) :=
   fun κ r A hA => by
-    refine (ENNReal.toNNReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (by simp))
-      (adaptiveCorrectnessGame_apply_true_le (α κ) (β κ) hA.1 hA.2)).trans_eq ?_
-    rw [ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast, ENNReal.toNNReal_inv,
-      ENNReal.toNNReal_natCast]
-    exact (div_eq_mul_inv _ _).symm
+    ennreal_to_nnreal [Game.succProbability, ← div_eq_mul_inv] using
+      adaptiveCorrectnessGame_apply_true_le (α κ) (β κ) hA.1 hA.2
 
 end Cslib.Crypto.Protocols.DHPSI

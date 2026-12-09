@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
 import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 
 /-!
@@ -164,19 +166,18 @@ noncomputable def reduction (ℓ : ℕ) {σ : Type}
 theorem isQueryBounded_reduction (ℓ : ℕ) {σ : Type}
     (A : TwoStage Unit (MessagePair (List D)) (List D) Bool σ) :
     (reduction ℓ A).IsQueryBounded ℓ := by
-  refine ((ProbOracleComp.IsQueryBounded.sample _).bind fun b =>
-    (ProbOracleComp.IsQueryBounded.sample _).bind fun p => ?_ :
-      (reduction ℓ A).IsQueryBounded (0 + (0 + ℓ))).mono (by omega)
+  refine ProbOracleComp.isCostBounded_sample_bind fun b =>
+    ProbOracleComp.isCostBounded_sample_bind fun p => ?_
   split_ifs with h
   · have hlen : (p.1.select b).length ≤ ℓ := by
       simp only [distinctAdmissible, decide_eq_true_eq] at h
       cases b <;> simp only [MessagePair.select_false, MessagePair.select_true] <;> omega
-    exact (((OracleComp.IsCostBounded.mapM fun x _ =>
+    exact ((OracleComp.IsCostBounded.mapM fun x _ =>
       ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => D) x).mono
-        (by simpa using hlen)).bind fun c =>
+        (by simpa using hlen)).bind_zero_right fun c =>
       (OracleComp.isCostBounded_map_iff (· == b) _ _).mpr
-        (ProbOracleComp.IsQueryBounded.sample (A.guess p.2 c))).mono (by omega)
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+        (ProbOracleComp.IsQueryBounded.sample (A.guess p.2 c))
+  · exact .pure _ ℓ
 
 /-- Against a fixed function `f`, the reduction draws the hidden bit, runs `A` on the challenge
 `m_b.map f`, and returns whether `A` guessed the bit. -/
@@ -206,10 +207,8 @@ private theorem eval_realExperiment_reduction {K : Type} [Fintype K] [Nonempty K
       ProbComp.eval (Experiment.guessBit fun b =>
         (Cipher.ecb E).oneTimeExperiment (ProbComp.uniform K) (distinctAdmissible ℓ) A b) := by
   simp only [PRP.realExperiment, PRF.realExperiment, run_reduction, Experiment.eval_guessBit,
-    Cipher.oneTimeExperiment, ProbComp.eval_bind, ProbComp.eval_uniform, eval_lrExperiment,
-    PMF.map_bind]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun b => congrArg _ (funext fun k => congrArg _ (funext fun p => ?_)))
+    Cipher.oneTimeExperiment, ProbComp.eval_uniform, eval_lrExperiment, pmf_norm]
+  pmf_swap with b k p
   split_ifs <;> simp [Cipher.ecb]
 
 /-- Distinct blocks are sent by a uniform permutation to a list whose law depends only on its

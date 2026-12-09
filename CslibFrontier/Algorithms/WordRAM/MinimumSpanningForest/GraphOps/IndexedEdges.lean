@@ -242,10 +242,6 @@ private theorem initIndexedEdges_word_spec {w inBase count : ℕ} {s : Memory.St
         s'.mem (outBase + 4 * i + 2) = s.mem (inBase + 3 * i + 2) ∧
         s'.mem (outBase + 4 * i + 3) = i := by
   let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * count)
-  have hfit_m1 : Fits w (count + 1) := by
-    rcases count with _ | m
-    · exact h16.of_le (by omega)
-    · exact hfit.of_le (by omega)
   obtain ⟨hsafe, hit⟩ := Memory.FramedTriple.iterate (w := w)
     (s := ⟨s.mem, s.frontier + 4 * count⟩) (body := initIndexedEdgesStep)
     (safe := initIndexedEdgesStepSafe) (d := ⟨inBase, s.frontier⟩) (c := 7) (n := count)
@@ -261,8 +257,7 @@ private theorem initIndexedEdges_word_spec {w inBase count : ℕ} {s : Memory.St
       subst a
       have hin_eq : ∀ q < 3, t.mem (inBase + 3 * k + q) = s.mem (inBase + 3 * k + q) :=
         fun q hq => hframe _ (by dsimp only; omega) (by region_omega)
-      have hfit_k1 : Fits w (k + 1) := hfit_m1.of_le (by omega)
-      refine ⟨⟨h16, hfit_k1⟩, Memory.FramedTriple.wellFormed hwt ?_⟩
+      refine ⟨⟨h16, by fits⟩, Memory.FramedTriple.wellFormed hwt ?_⟩
       unfold initIndexedEdgesStep
       framed_walk
       all_goals try exact hwt.mem_fits _
@@ -302,7 +297,7 @@ theorem realizes_initIndexedEdges :
       (fun _ _ => 0) := by
     unfold initIndexedEdges
     realize [realizes_allocBlockDirty, realizes_initIndexedEdgesStep]
-    · exact h.2.1.of_le (by omega)
+    · fits [h.2.1]
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hin_lt, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, iterationSafe_imp (initIndexedEdges_word_spec h16 hmem hin_lt hfit).1
@@ -442,7 +437,6 @@ private theorem emitEdgeStep_iterate_framed (copyId : Bool) {w : ℕ}
       t.mem (srcBase + emitStride copyId * s.mem (selBase + k) + q) =
         s.mem (srcBase + emitStride copyId * s.mem (selBase + k) + q) :=
     fun q hq => hframe _ (by omega) (hsrc_disj k hk q hq)
-  have hfit_k1 : Fits w (k + 1) := hfit_cnt.of_le (by omega)
   have hft : Memory.FramedTriple w t (emitEdgeStep copyId (⟨srcBase, selBase, outBase⟩, k))
       (emitStepCost copyId) S fun a' t' =>
         a' = k + 1 ∧ t'.frontier = s.frontier ∧ Memory.WellFormed w t' ∧
@@ -453,15 +447,8 @@ private theorem emitEdgeStep_iterate_framed (copyId : Bool) {w : ℕ}
     all_goals
       dsimp only [emitEdgeStep, emitDstOff, emitStride, emitStepCost, cond, S] at *
       have htmem := hwt.mem_fits
-      repeat
-        first
-        | refine Memory.FramedTriple.read_bind ?_ ?_
-          focus ((try rw [hsel_eq]); omega)
-        | refine Memory.FramedTriple.write_bind_of_mem ?_ (htmem _) (Set.mem_Ico.mpr ⟨?_, ?_⟩) ?_
-          focus ((try dsimp only); omega)
-          focus omega
-          focus omega
-      apply Memory.FramedTriple.pure
+      framed_triple [hsel_eq]
+      all_goals try exact htmem _
       refine ⟨rfl, htfr, ?_, fun j hj q hq => ?_⟩
       · refine ⟨htfr ▸ hwf.frontier_fits, fun z => ?_⟩
         simp only [Function.update_apply]
@@ -476,7 +463,7 @@ private theorem emitEdgeStep_iterate_framed (copyId : Bool) {w : ℕ}
             first | omega | (update_simp; simp_all)
         · have hp := hpref j (by omega) q hq
           update_simp; exact hp
-  exact ⟨⟨h16, hfit_k1⟩, hft⟩
+  exact ⟨⟨h16, by fits⟩, hft⟩
 
 /-- Materialize `d.count` selected raw edges (`d = { srcBase, selBase, count }`) from
 stride-3 `d.srcBase` and indices at `d.selBase` into a length-prefixed `Kruskal.encodeEdges`
@@ -505,73 +492,48 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
   let S₀ : Set ℕ := Set.Ico s.frontier (s.frontier + (3 * d.count + 1))
   let s₁ : Memory.State :=
     ⟨Function.update s.mem s.frontier (3 * d.count), s.frontier + (3 * d.count + 1)⟩
-  have hfit_cnt : Fits w (d.count + 1) := hfit.of_le (by omega)
-  have hfit_3cnt : Fits w (3 * d.count) := hfit.of_le (by omega)
   have hwf₁ : Memory.WellFormed w s₁ := by
     refine ⟨hfit, fun a => ?_⟩
     by_cases ha : a = s.frontier <;> simp only [s₁, Function.update_apply, ha, ↓reduceIte]
-    · exact hfit_3cnt
+    · fits
     · exact hwf.mem_fits a
   have hs₁_sel : ∀ j < d.count, s₁.mem (d.selBase + j) = s.mem (d.selBase + j) := fun j hj => by
-    simp only [s₁, Function.update_of_ne (by omega : d.selBase + j ≠ s.frontier)]
+    update_simp [s₁]
   have hs₁_src : ∀ j < d.count, ∀ q < 3,
       s₁.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) =
         s.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) := fun j hj q hq => by
     have := hsrc_lt j hj
-    simp only [s₁, Function.update_of_ne (by omega : d.srcBase + 3 * s.mem (d.selBase + j) + q ≠
-      s.frontier)]
+    update_simp [s₁]
   obtain ⟨hsafe, hft_it⟩ := emitEdgeStep_iterate_framed false d.srcBase d.selBase s.frontier d.count
-    h16 hwf₁ hfit_cnt
-    (by dsimp only [s₁, emitDstOff, emitStride, cond]; omega) (by dsimp only [s₁]; omega)
-    (fun j hj => by simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt]; omega)
+    h16 hwf₁ (by fits) (show s.frontier + 1 + 3 * d.count ≤ s₁.frontier by dsimp only [s₁]; omega)
+    (by dsimp only [s₁]; omega)
+    (fun j hj => by dsimp only [emitDstOff, emitStride, cond]; region_omega)
     (fun j hj => by
-      rw [hs₁_sel j hj]; have := hsrc_lt j hj
-      dsimp only [s₁, emitStride, cond]; omega)
+      have := hsrc_lt j hj
+      rw [hs₁_sel j hj]
+      change d.srcBase + 3 * s.mem (d.selBase + j) + 3 ≤ s₁.frontier
+      dsimp only [s₁]
+      omega)
     (fun j hj q hq => by
-      rw [hs₁_sel j hj]; have := hsrc_lt j hj
-      simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt] at hq ⊢; omega)
+      have := hsrc_lt j hj
+      rw [hs₁_sel j hj]
+      dsimp only [emitDstOff, emitStride, cond] at hq ⊢
+      region_omega)
+  obtain ⟨_, t', _, _, hft_it, hm, hfr', hwt', hvals⟩ := hft_it.exists_eq
+  dsimp only [emitDstOff, emitStride, emitStepCost, cond] at hft_it
   refine ⟨hsafe, ?_⟩
-  have hprog : emitMSFEdges d =
-      (Memory.allocBlockDirty (3 * d.count + 1) >>= fun out =>
-        Memory.write out.base (3 * d.count) >>= fun _ =>
-          iterate (emitEdgeStep false) ⟨d.srcBase, d.selBase, out.base⟩ d.count 0 >>= fun _ =>
-            pure out.base) := rfl
-  rw [hprog]
-  have hiter_ft : Memory.FramedTriple w s₁
-      (iterate (emitEdgeStep false) ⟨d.srcBase, d.selBase, s.frontier⟩ d.count 0) (7 * d.count) S
-      fun _ s' => Memory.FramedTriple w s' (pure s.frontier) 0 S fun outBase s'' =>
-        outBase = s.frontier ∧ s''.frontier = s.frontier + (3 * d.count + 1) ∧
-        Memory.WellFormed w s'' ∧ s''.mem outBase = 3 * d.count ∧
-        ∀ j < d.count, ∀ q < 3,
-          s''.mem (outBase + 1 + 3 * j + q) =
-            s.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) := by
-    refine Memory.Triple.mono hft_it le_rfl fun _ t' ⟨hm, hfr', hwt', hvals⟩ =>
-      ⟨hm, Memory.FramedTriple.pure ⟨rfl, hfr', hwt', ?_, fun j hj q hq => ?_⟩⟩
-    · have hout_mem : t'.mem s.frontier = s₁.mem s.frontier :=
-        hm.mem_eq_of_not_mem (by dsimp only [s₁]; omega)
-          (by simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt]; omega)
-      simpa [s₁, Function.update_self] using hout_mem
-    · have hv := hvals j hj q hq
-      dsimp only [emitDstOff, emitStride, cond] at hv
-      rwa [hs₁_sel j hj, hs₁_src j hj q hq] at hv
-  let s₀ : Memory.State := ⟨s.mem, s.frontier + (3 * d.count + 1)⟩
-  have hft_wr : Memory.FramedTriple w s₀
-      (Memory.write s.frontier (3 * d.count) >>= fun _ =>
-        iterate (emitEdgeStep false) ⟨d.srcBase, d.selBase, s.frontier⟩ d.count 0 >>= fun _ =>
-          pure s.frontier)
-      (7 * d.count + 0 + 1) S₀ fun outBase s' =>
-        outBase = s.frontier ∧ s'.frontier = s.frontier + (3 * d.count + 1) ∧
-        Memory.WellFormed w s' ∧ s'.mem outBase = 3 * d.count ∧
-        ∀ j < d.count, ∀ q < 3,
-          s'.mem (outBase + 1 + 3 * j + q) =
-            s.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) :=
-    Memory.FramedTriple.write_bind_of_mem (S := S₀) (by dsimp only [s₀]; omega) hfit_3cnt
-      (by simp only [S₀, Set.mem_Ico]; omega)
-      ((Memory.FramedTriple.bind_same hiter_ft).frame_mono (S' := S₀) fun x hx => by
-        simp only [S, S₀, Set.mem_Ico] at hx ⊢; omega)
-  exact ((Memory.FramedTriple.allocBlockDirty_bind hfit hft_wr).frame_empty_of_ge_frontier (S := S₀)
-    fun _ ha => (Set.mem_Ico.mp ha).1).mono
-    (by omega : 7 * d.count + 0 + 1 + 1 ≤ 8 * d.count + 4) fun _ _ h => h
+  apply Memory.FramedTriple.frame_empty_of_ge_frontier (S := S₀) _ fun _ ha => (Set.mem_Ico.mp ha).1
+  unfold emitMSFEdges
+  framed_triple
+  refine ⟨rfl, hfr', hwt', ?_, fun j hj q hq => ?_⟩
+  · have hout_mem : t'.mem s.frontier = s₁.mem s.frontier :=
+      hm.mem_eq_of_not_mem (by dsimp only [s₁]; omega) (by
+        dsimp only [emitDstOff, emitStride, cond]
+        region_omega)
+    simpa [s₁, Function.update_self] using hout_mem
+  · have hv := hvals j hj q hq
+    dsimp only [emitDstOff, emitStride, cond] at hv
+    rwa [hs₁_sel j hj, hs₁_src j hj q hq] at hv
 
 /-- Uniform `Realizes .exact` certificate for `emitMSFEdges` with `work = 0`. -/
 theorem realizes_emitMSFEdges :
@@ -595,8 +557,8 @@ theorem realizes_emitMSFEdges :
       (fun _ _ => 0) := by
     unfold emitMSFEdges
     realize [realizes_allocBlockDirty, realizes_emitEdgeStep false]
-    · exact h.2.1.of_le (by omega)
-    · exact h.2.1.of_le (by omega)
+    · fits [h.2.1]
+    · fits [h.2.1]
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hsel_lt, hfit, hsrc_lt⟩ => ?_)
     (fun _ _ => le_rfl)
@@ -675,39 +637,26 @@ private theorem emitIndexedEdgesFromIdxs_word_spec {w : ℕ} {d : SelectedEdgesA
       ∀ j < d.count, ∀ q < 4,
         s'.mem (outBase + 4 * j + q) = s.mem (d.srcBase + 4 * s.mem (d.selBase + j) + q) := by
   let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * d.count)
-  have hfit_cnt : Fits w (d.count + 1) := by
-    rcases Nat.eq_zero_or_pos d.count with h0 | hpos
-    · rw [h0]; exact h16.of_le (by decide)
-    · exact hfit.of_le (by omega)
   have hwf₁ : Memory.WellFormed w ⟨s.mem, s.frontier + 4 * d.count⟩ := ⟨hfit, hwf.mem_fits⟩
   obtain ⟨hsafe, hft_it⟩ := emitEdgeStep_iterate_framed true d.srcBase d.selBase s.frontier d.count
-    h16 hwf₁ hfit_cnt
-    (by dsimp only [emitDstOff, emitStride, cond]; omega) (by dsimp only; omega)
-    (fun j hj => by simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt]; omega)
-    (fun j hj => by have := hsrc_lt j hj; dsimp only [emitStride, cond]; omega)
+    h16 hwf₁ (by cases h : d.count <;> fits)
+    (show s.frontier + 0 + 4 * d.count ≤ _ by dsimp only; omega) (by dsimp only; omega)
+    (fun j hj => by dsimp only [emitDstOff, emitStride, cond]; region_omega)
+    (fun j hj => by
+      have := hsrc_lt j hj
+      change d.srcBase + 4 * s.mem (d.selBase + j) + 4 ≤ _
+      dsimp only
+      omega)
     (fun j hj q hq => by
       have := hsrc_lt j hj
-      simp only [Set.mem_Ico, emitDstOff, emitStride, cond, not_and, not_lt] at hq ⊢; omega)
+      dsimp only [emitDstOff, emitStride, cond] at hq ⊢
+      region_omega)
+  obtain ⟨_, _, _, _, hft_it, _, hfr', hwt', hvals⟩ := hft_it.exists_eq
+  simp only [emitDstOff, emitStride, emitStepCost, cond, Nat.add_zero] at hft_it hvals
   refine ⟨hsafe, ?_⟩
-  have hprog : emitIndexedEdgesFromIdxs d =
-      (Memory.allocBlockDirty (4 * d.count) >>= fun out =>
-        iterate (emitEdgeStep true) ⟨d.srcBase, d.selBase, out.base⟩ d.count 0 >>= fun _ =>
-          pure out.base) := rfl
-  rw [hprog]
-  have hiter_ft : Memory.FramedTriple w ⟨s.mem, s.frontier + 4 * d.count⟩
-      (iterate (emitEdgeStep true) ⟨d.srcBase, d.selBase, s.frontier⟩ d.count 0) (9 * d.count) S
-      fun _ s' => Memory.FramedTriple w s' (pure s.frontier) 0 S fun outBase s'' =>
-        outBase = s.frontier ∧ s''.frontier = s.frontier + 4 * d.count ∧
-        Memory.WellFormed w s'' ∧
-        ∀ j < d.count, ∀ q < 4,
-          s''.mem (outBase + 4 * j + q) = s.mem (d.srcBase + 4 * s.mem (d.selBase + j) + q) :=
-    hft_it.mono le_rfl fun _ _ ⟨hfr', hwt', hvals⟩ =>
-      Memory.FramedTriple.pure ⟨rfl, hfr', hwt', fun j hj q hq => by
-        simpa [emitDstOff, emitStride, cond] using hvals j hj q hq⟩
-  exact ((Memory.FramedTriple.allocBlockDirty_bind hfit
-    (Memory.FramedTriple.bind_same hiter_ft)).frame_empty_of_ge_frontier (S := S)
-    fun _ ha => (Set.mem_Ico.mp ha).1).mono
-    (by omega : 9 * d.count + 0 + 1 ≤ 9 * d.count + 1) fun _ _ h => h
+  apply Memory.FramedTriple.frame_empty_of_ge_frontier (S := S) _ fun _ ha => (Set.mem_Ico.mp ha).1
+  unfold emitIndexedEdgesFromIdxs
+  framed_triple
 
 /-- Uniform `Realizes .exact` certificate for `emitIndexedEdgesFromIdxs` with `work = 0`. -/
 theorem realizes_emitIndexedEdgesFromIdxs :
@@ -730,7 +679,7 @@ theorem realizes_emitIndexedEdgesFromIdxs :
       (fun _ _ => 0) := by
     unfold emitIndexedEdgesFromIdxs
     realize [realizes_allocBlockDirty, realizes_emitEdgeStep true]
-    · exact h.2.1.of_le (by omega)
+    · fits [h.2.1]
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hsel_lt, hfit, hsrc_lt⟩ => ?_)
     (fun _ _ => le_rfl)

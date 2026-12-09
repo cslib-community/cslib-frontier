@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.D
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.ExtractMin
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -67,8 +68,7 @@ private theorem write3Mem_wf {w bufBase n size cid v : ℕ} {s : Memory.State}
 private theorem write3Mem_agree_outside {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
     (hx1 : x ≠ bufBase + 3 * n + size) (hx2 : x ≠ bufBase + n + v)
     (hx3 : x ≠ bufBase + 2 * n + v) : write3Mem bufBase n size cid v mem x = mem x := by
-  dsimp only [write3Mem]
-  rw [Function.update_of_ne hx3, Function.update_of_ne hx2, Function.update_of_ne hx1]
+  update_simp [write3Mem]
 
 private theorem write3Mem_in_range {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
     (hv_lt : v < n) (hsz_lt : size < n) (hmod : write3Mem bufBase n size cid v mem x ≠ mem x) :
@@ -336,11 +336,8 @@ private theorem write3Mem_incur {n bufBase sz cid : ℕ} {inCur0 : ℕ → ℕ}
     (∀ x : Fin n, x ∉ insert vNew S → m' (bufBase + n + x.val) = inCur0 x.val) := by
   intro m'; refine ⟨fun x hx => ?_, fun x hx => ?_⟩
   · rcases Finset.mem_insert.mp hx with rfl | hx_old
-    · refine ⟨by dsimp only [m', write3Mem]; rw [Function.update_of_ne (by omega),
-          Function.update_self], sz, Nat.lt_succ_self _,
-        by dsimp only [m', write3Mem]; rw [Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega), Function.update_self],
-        by dsimp only [m', write3Mem]; rw [Function.update_self]⟩
+    · refine ⟨by update_simp [m', write3Mem], sz, Nat.lt_succ_self _,
+        by update_simp [m', write3Mem], by update_simp [m', write3Mem]⟩
     · rcases hin x hx_old with ⟨h1, k, hk, h2, h3⟩
       have hne : x.val ≠ vNew.val := fun h => hv_not (Fin.ext h ▸ hx_old)
       refine ⟨(write3Mem_agree_outside (by omega) (by omega) (by omega)).trans h1, k,
@@ -746,8 +743,7 @@ private theorem partDjpAddVert_s3_state
       by_cases hkeq : k = a.size
       · subst hkeq
         have hvs : s₃.mem (L.bufBase + 3 * n + a.size) = C.vOut.val := by
-          dsimp only [s₃, write3Mem]; rw [Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega), Function.update_self]
+          update_simp [s₃, PoppedAddArgs.s3, write3Mem]
         have hlen' : a.size < (djpVertsList D').length := by
           rw [djpVertsList_length]; dsimp only [D', PoppedAddArgs.D', extendDJP]
           have := W.hsize; omega
@@ -1311,15 +1307,13 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
   let deadSet : Finset (Fin n) := Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)
   let s₁ : Memory.State := ⟨write3Mem L.bufBase n 0 cid u.val s₀.mem, s₀.frontier⟩
   have h16 := L.h16; have hn_pos := L.hn_pos; have hwf₀ := hsh₀.wf
-  have hu_fit : Fits w u.val := L.hfit_end.of_le (by omega)
-  have h0_fit : Fits w 0 := h16.of_le (by omega)
   have hs1_below : ∀ x < L.itemBase, s₁.mem x = s₀.mem x := fun x hx => by
     have := L.hit_nd; have := L.hnd_buf
     exact write3Mem_agree_outside (by omega) (by omega) (by omega)
   have hin₁ := (L.congr_below_itemBase hs1_below).1 hin₀
   have hcsr₁ := (L.congr_below_itemBase hs1_below).2 hcsr₀
   have hs1_sh : SHInv w ic0 nc0 (2 * m) (4 * m) h₀ [] (fun _ => 0) s₁ :=
-    hsh₀.congr_outside (write3Mem_wf hwf₀ hu_fit hcid_fit h0_fit) rfl fun a' ha' => by
+    hsh₀.congr_outside (write3Mem_wf hwf₀ (by fits) hcid_fit (by fits)) rfl fun a' ha' => by
       rcases L.inSHPool_lt_bufBase hib₀ hnb₀ ha' with ⟨h1, h2⟩
       exact write3Mem_agree_outside (by omega) (by omega) (by omega)
   have hs1_hedge : ∀ i < m, s₁.mem (L.bufBase + 14 * n + i) = edgeState0 i := fun i hi =>
@@ -1334,8 +1328,7 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
       show deadSet ∪ {u} = insert u deadSet by rw [Finset.union_comm, Finset.insert_eq]]
     exact remDeg_insert hu_not_dead
   have hs1_verts : ∀ k, k < 1 → s₁.mem (L.bufBase + 3 * n + k) = u.val := fun k hk => by
-    have hk0 := Nat.lt_one_iff.mp hk; subst hk0; dsimp only [s₁, write3Mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
+    update_simp [s₁, write3Mem]
   have ⟨hs1_in_ins, hs1_out_ins⟩ := write3Mem_incur (cid := cid) (inCur0 := inCur0)
     (mem := s₀.mem) (S := ∅) (Finset.notMem_empty u) hn_pos (fun _ h => by simp at h)
     fun x _ => hincur₀ x.val x.isLt
@@ -1354,9 +1347,9 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
       FramedTriple w s₁ (if L.maxsize ≤ 1 then pure h₀ else partExpandVertex d) c Set.univ Q →
       FramedTriple w s₀ (partRoundInit d) (c + 1 + 1 + 1) Set.univ Q := fun h => by
     rw [partRoundInit_def]; dsimp only [d, PartLayout.toEnv]
-    refine .write_bind_of_mem (by rw [hfr₀]; omega) hu_fit trivial <| .write_bind_of_mem
+    refine .write_bind_of_mem (by rw [hfr₀]; omega) (by fits) trivial <| .write_bind_of_mem
       (by dsimp only; rw [hfr₀]; omega) hcid_fit trivial <| .write_bind_of_mem
-      (by dsimp only; rw [hfr₀]; omega) h0_fit trivial ?_
+      (by dsimp only; rw [hfr₀]; omega) (by fits) trivial ?_
     rw [hs1_def]; exact h
   have hsafe : (¬L.maxsize ≤ 1 → partExpandVertexSafe w d s₁) → partRoundInitSafe w d s₀ :=
     fun h => by

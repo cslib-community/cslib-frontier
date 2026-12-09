@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Mixture
 
 /-!
 # Concrete security bounds for Boneh–Franklin `BasicIdent`
@@ -139,10 +140,8 @@ theorem bfWrongKeyDecrypt_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : 
     Game.SuccWithin
       (bfWrongKeyDecryptGame P H pk qid m) Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro _ _ adv _
-  rw [← Game.advantage_pure_false, bfWrongKeyDecryptGame,
-    ← PMF.bind_const (ProbComp.eval (adv (pk, qid))) (PMF.pure false)]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun sk => ?_
-  rw [← PMF.bind_pure_comp]
+  refine Game.succProbability_bind_le_of_support _ _ fun sk _ => ?_
+  rw [← Game.advantage_pure_false, ← PMF.bind_pure_comp]
   refine (Game.advantage_bind_uniformOfFintype_of_ne_le 0 _ (PMF.pure false) fun r hr => ?_).trans
     (by simp [ZMod.card])
   by_cases hpair : P.pair P.g₁ sk = P.pair pk qid

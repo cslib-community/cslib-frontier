@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Power.Rename
 import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Dynamic virtual-width memory-window adapters
@@ -115,7 +115,7 @@ theorem dynamicWidth_fits {W b widthCoeff S : ℕ} (hc : 1 ≤ widthCoeff) (hS :
   obtain ⟨hSle, hwlt, hclt⟩ := dynamicWindowSize_bounds hc hS
   have hw2 : dynamicWidth widthCoeff S + 2 ≤ W :=
     (hfit.lt_of_pow_le (by simp only [dynamicWindowSize, pow_add, Nat.reducePow]; omega)).le
-  exact ⟨hw2, by omega, hfit.of_le (by omega), hSle, hwlt, hclt⟩
+  exact ⟨hw2, by omega, by fits, hSle, hwlt, hclt⟩
 
 /-- Multiply `⌈log₂ S⌉` in `scratch 1` by `widthCoeff` into `scratch 3` and load base `2` into
 `scratch 2` for `Power.program`. -/
@@ -180,42 +180,33 @@ theorem exec_withDynamicModulus {R W widthCoeff S tCont : ℕ}
     dynamicWidth_fits hc hS ((Nat.zero_add (4 * dynamicWindowSize widthCoeff S)).symm ▸ hfit)
   have hlog_le : Nat.clog 2 S ≤ dynamicWidth widthCoeff S := Nat.le_mul_of_pos_left _ hc
   have hwin_ge2 : 2 ≤ dynamicWindowSize widthCoeff S := hS.trans hSle
-  have h2 : Fits W 2 := hfit.of_le (by omega)
-  have hc_fit : Fits W widthCoeff := hfit.of_le (by omega)
-  have hS1 : Fits W (S + 1) := hfit.of_le (by omega)
-  have hlog1 : Fits W (Nat.clog 2 S + 1) := hfit.of_le (by omega)
-  have hexp : Fits W (Nat.clog 2 S * widthCoeff) :=
-    Nat.mul_comm widthCoeff _ ▸ (hfit.of_le (by omega) : Fits W (dynamicWidth widthCoeff S))
-  have hpfit : Fits W (2 ^ dynamicWidth widthCoeff S + dynamicWidth widthCoeff S + 2) :=
-    hfit.of_le (by change dynamicWindowSize widthCoeff S + _ + 2 ≤ _; omega)
+  have hexp_eq : Nat.clog 2 S * widthCoeff = dynamicWidth widthCoeff S := Nat.mul_comm _ _
   let clogScratch : Fin 4 → Fin R := fun i => scratch (i.castAdd 1)
   have hclog_inj : Function.Injective clogScratch :=
     hscratch.comp (Fin.castAdd_injective 4 1)
   have harg0 : (x.comap clogScratch).regs NatClog.arg = S := hxS
-  obtain ⟨l, hl, ⟨hl_res, hl_mem, -, -⟩, hl_frame⟩ :=
-    ExecWithin.rename_post hclog_inj (NatClog.exec (x.comap clogScratch) h2
-      (by simpa only [harg0] using hS1) (by simpa only [harg0] using hlog1))
-  rw [harg0] at hl
-  have hl_val : l.regs (scratch 1) = Nat.clog 2 S := hxS ▸ hl_res
   have h12 : scratch 1 ≠ scratch 2 := hscratch.ne (by decide)
   have h32 : scratch 3 ≠ scratch 2 := hscratch.ne (by decide)
   refine WP.exists_execWithin ?_
   dsimp only [withDynamicModulus, modulusArgs]
-  refine WP.seq (WP.of_execWithin hl ?_)
-  wram_exec [hl_val]
-  refine WP.name fun a ha => ?_
-  obtain ⟨z, hz, hz_val, -, -, hz_mem, -, -, hz_frame⟩ :=
-    Power.exec_rename scratch hscratch 2 (dynamicWidth widthCoeff S) (by decide) a
-      (by wram_simp [ha, Power.base]) (by wram_simp [ha, Power.exponent]; exact Nat.mul_comm _ _)
-      hpfit
-  refine WP.of_execWithin hz ?_
-  obtain ⟨y, hy, hQ⟩ := hcont z (by rw [hz_mem, ha]; exact hl_mem) hz_val fun i hi => by
-    have := (hi 2).symm
-    have := (hi 3).symm
-    rw [hz_frame i hi, ha]; wram_simp [hl_frame i fun j => hi (j.castAdd 1)]
-  refine WP.of_execWithin hy ⟨?_, hQ⟩
+  wram_call (ExecWithin.rename_post hclog_inj (NatClog.exec (w := W) (x.comap clogScratch)
+      (by fits) (by rw [harg0]; fits) (by rw [harg0]; fits)))
+    with l ⟨⟨hl_res, hl_mem, -, -⟩, hl_frame⟩
+  have hl_val : l.regs (scratch 1) = Nat.clog 2 S := hxS ▸ hl_res
+  wram_exec * [hexp_eq]
+  dsimp only [dynamicWindowSize] at hfit
+  have hfit' : Fits W (2 ^ dynamicWidth widthCoeff S) := by fits
+  wram_call (Power.exec_rename (w := W) scratch hscratch 2 (dynamicWidth widthCoeff S) (by decide)
+      .. ) [Power.base, Power.exponent, h32, hl_val, hexp_eq, hfit']
+    with z ⟨hz_val, -, -, hz_mem, -, -, hz_frame⟩
+  wram_call (hcont z (by rw [hz_mem]; exact hl_mem) hz_val fun i hi => by
+      have := (hi 2).symm
+      have := (hi 3).symm
+      rw [hz_frame i hi]; wram_simp [hl_frame i fun j => hi (j.castAdd 1)])
+    with y hQ
+  refine ⟨?_, hQ⟩
   dsimp only [dynamicWidth]
-  rw [Nat.add_mul, Nat.mul_assoc]
+  rw [harg0, Nat.add_mul, Nat.mul_assoc]
   omega
 
 /-- Compute `2 ^ (widthCoeff * Nat.clog 2 S)` from `S` in `scratch 0`, store it in `Reg.modulus`,
@@ -256,16 +247,14 @@ theorem exec_dynamicSetup {r W b widthCoeff S : ℕ}
       (view (dynamicWidth widthCoeff S) b y).Bounded (dynamicWidth widthCoeff S) := by
   obtain ⟨-, hw, -, -, -, -⟩ := dynamicWidth_fits hc hS hfit
   refine (exec_withDynamicModulus (tCont := 1 + (r + 1)) hscratch hc hS hxS
-    (hfit.of_le (by omega)) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
+    (by fits) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
     ⟨hy.mono (by omega), hpost⟩
   have hzb : z.regs Reg.base = b := (hz_frame Reg.base hbase).trans hb
   have hbm := base_ne_modulus (r := r)
-  refine WP.exists_execWithin ?_
-  wram_exec [hz_val]
-  refine WP.name fun z' hz' => ?_
-  obtain ⟨y, hnorm, hymem, hymatch, hybound, -⟩ := exec_normalizeRegisters (b := b) z'
-    (by wram_simp [hz', hzb]) (by wram_simp [hz', dynamicWindowSize]) hw
-  exact WP.of_execWithin hnorm ⟨by omega, by rw [hymem, hz']; exact hz_mem, hymatch, hybound⟩
+  wram_exec *
+  wram_call (exec_normalizeRegisters (b := b) ..) [hzb, hz_val, dynamicWindowSize]
+    with y ⟨hymem, hymatch, hybound, -⟩
+  exact ⟨by omega, by rw [hymem]; exact hz_mem, hymatch, hybound⟩
 
 /-- Compute `2 ^ (widthCoeff * Nat.clog 2 S)` in `scratch`, copy `baseReg` and the computed
 modulus into `winBank`, and normalize the `r` embedded source registers. -/
@@ -329,23 +318,19 @@ theorem exec_dynamicSetupBank {r R W b widthCoeff S : ℕ}
   obtain ⟨-, hw, -, -, -, -⟩ := dynamicWidth_fits hc hS hfit
   dsimp only [dynamicSetupBank]
   refine (exec_withDynamicModulus (tCont := 2 + (r + 1)) hscratch hc hS hxS
-    (hfit.of_le (by omega)) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
+    (by fits) fun z hz_mem hz_val hz_frame => ?_).imp fun y ⟨hy, hpost⟩ =>
     ⟨hy.mono (by omega), hpost⟩
   have hzb : z.regs baseReg = b := (hz_frame baseReg hbase).trans hb
   have hbm := hwin.ne (base_ne_modulus (r := r))
   have hmod' := hmod.symm
-  refine WP.exists_execWithin ?_
-  wram_exec [hzb, hz_val]
-  refine WP.name fun z₂ hz₂ => ?_
-  obtain ⟨y, hnorm, ⟨hymem, hymatch, hybound, -⟩, hyframe⟩ :=
-    ExecWithin.rename_post hwin (exec_normalizeRegisters (b := b) (z₂.comap winBank)
-      (by wram_simp [Data.comap, Function.comp_apply, hz₂])
-      (by wram_simp [Data.comap, Function.comp_apply, hz₂, dynamicWindowSize]) hw)
-  refine WP.of_execWithin hnorm ⟨by omega, hymem.trans (by rw [hz₂]; exact hz_mem),
-    hymatch, hybound, fun i hi_s hi_w => ?_⟩
+  wram_exec *
+  wram_call (exec_normalizeRegisters (b := b) ..) renamed hwin
+      [Data.comap, Function.comp_apply, hzb, hz_val, dynamicWindowSize]
+    with y ⟨⟨hymem, hymatch, hybound, -⟩, hyframe⟩
+  refine ⟨by omega, hymem.trans hz_mem, hymatch, hybound, fun i hi_s hi_w => ?_⟩
   have := (hi_w Reg.base).symm
   have := (hi_w Reg.modulus).symm
-  rw [hyframe i hi_w, hz₂]
+  rw [hyframe i hi_w]
   wram_simp [hz_frame i hi_s]
 
 /-- Complete dynamic-window call in an embedded bank: compute `2 ^ (widthCoeff * Nat.clog 2 S)` in

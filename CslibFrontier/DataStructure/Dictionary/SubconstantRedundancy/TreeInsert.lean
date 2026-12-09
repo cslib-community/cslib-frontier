@@ -73,6 +73,99 @@ namespace TreeSchedule.TreeState
 
 variable {P : TreeSchedule}
 
+private theorem normalInsertFresh_activeAt (st : P.TreeState) {d : P.PaddedDict}
+    (x : Fin P.paddedUniv) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) :
+    st.seeds.activeAt (Insert.insert x (P.paddedDom d)) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) =
+      Insert.insert x (st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x)) := by
+  ext y
+  simp only [SeedAssignment.mem_activeAt_iff, mem_insert]
+  constructor
+  · rintro ⟨rfl | hy, hny⟩
+    · left
+      rfl
+    · right
+      exact ⟨hy, hny⟩
+  · rintro (rfl | ⟨hy, hny⟩)
+    · exact ⟨Or.inl rfl, rfl⟩
+    · exact ⟨Or.inr hy, hny⟩
+
+private theorem normalInsertFresh_notMem_activeAt (st : P.TreeState) {d : P.PaddedDict}
+    {x : Fin P.paddedUniv} (hx_fresh : x ∉ P.paddedDom d) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) :
+    x ∉ st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) :=
+  fun h => hx_fresh (SeedAssignment.mem_activeAt_iff.mp h).1
+
+private theorem normalInsertFresh_root_cap
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
+    (st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)).table.tableMeta.dom.card <
+      P.tableCap 1 := by
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hsum1 := card_root_dom_add_eq hwf (st.seeds.nodeAt 1 h1d x)
+  have hhi1 := (st.seeds.load_bounds_of_allGoodSeeds hgood' h1d (st.seeds.nodeAt 1 h1d x)).2
+  rw [normalInsertFresh_activeAt st x 1 h1d,
+    card_insert_of_notMem (normalInsertFresh_notMem_activeAt st hx_fresh 1 h1d)] at hhi1
+  have hcap1 : P.tableCap 1 = P.nHigh 1 - P.branchFactor 1 * P.nLow 2 := by
+    dsimp only [tableCap]
+    rw [ite_eq_left rfl]
+  omega
+
+private theorem normalInsertFresh_root_notMem
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
+    st.seeds.idAt 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x ∉
+      (st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)).table.tableMeta.dom := by
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  intro hmem
+  have hdom1 := hwf.dom_eq 1 le_rfl h1d (st.seeds.nodeAt 1 h1d x)
+  rw [nodeDom_one] at hdom1
+  rw [hdom1] at hmem
+  obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
+  have hy_act := (mem_filter.mp hy_filt).1
+  have hinj := st.seeds.injOn_idAt_activeAt hgood' le_rfl h1d (st.seeds.nodeAt 1 h1d x)
+  rw [normalInsertFresh_activeAt st x 1 h1d] at hinj
+  have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
+  exact normalInsertFresh_notMem_activeAt st hx_fresh 1 h1d (hyx ▸ hy_act)
+
+private theorem normalInsertFresh_wait_cap
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
+    (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
+    (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).entries.length + 1 ≤ P.waitCap ℓ := by
+  rw [← WaitingList.card_dom, card_nodeWait_dom_eq hwf h2 hℓ]
+  have hlo := (st.seeds.load_bounds_of_allGoodSeeds hwf.goodSeeds hℓ (st.seeds.nodeAt ℓ hℓ x)).1
+  have hhi := (st.seeds.load_bounds_of_allGoodSeeds hgood' hℓ (st.seeds.nodeAt ℓ hℓ x)).2
+  rw [normalInsertFresh_activeAt st x ℓ hℓ,
+    card_insert_of_notMem (normalInsertFresh_notMem_activeAt st hx_fresh ℓ hℓ)] at hhi
+  have hdiff := P.nHigh_sub_nLow (by omega : 1 ≤ ℓ) hℓ
+  omega
+
+private theorem normalInsertFresh_wait_notMem
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
+    (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
+    st.seeds.idAt ℓ (by omega) hℓ x ∉
+      (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).dom := by
+  intro hmem
+  rw [hwf.wait_dom_eq ℓ h2 hℓ] at hmem
+  obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
+  have hy_act := (mem_filter.mp hy_filt).1
+  have hinj := st.seeds.injOn_idAt_activeAt hgood' (by omega) hℓ (st.seeds.nodeAt ℓ hℓ x)
+  rw [normalInsertFresh_activeAt st x ℓ hℓ] at hinj
+  have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
+  exact normalInsertFresh_notMem_activeAt st hx_fresh ℓ hℓ (hyx ▸ hy_act)
+
 /-- Normal-path insertion of a fresh internal key `x ∉ P.paddedDom d` when all current node seeds
 remain good on `Insert.insert x (P.paddedDom d)` (`Section 5.3`, PDF pp. 30–31 / printed
 pp. 29–30): stores `(q_1, v)` at the root `u_1` and pushes `(x_id^[ℓ], x_id^[ℓ - 1])` onto each
@@ -87,76 +180,24 @@ noncomputable def normalInsertFresh
   let u₁ := st.seeds.nodeAt 1 h1d x
   let id₁ := st.seeds.idAt 1 le_rfl h1d x
   let q₁ := st.seeds.quotAt 1 le_rfl h1d x
-  have hact_ins : ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth),
-      st.seeds.activeAt (Insert.insert x (P.paddedDom d)) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) =
-        Insert.insert x (st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x)) := by
-    intro ℓ hℓ; ext y
-    simp only [SeedAssignment.mem_activeAt_iff, mem_insert]
-    constructor
-    · rintro ⟨rfl | hy, hny⟩
-      · left; rfl
-      · right; exact ⟨hy, hny⟩
-    · rintro (rfl | ⟨hy, hny⟩)
-      · exact ⟨Or.inl rfl, rfl⟩
-      · exact ⟨Or.inr hy, hny⟩
-  have hnotMem_act : ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth),
-      x ∉ st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) := fun ℓ hℓ h =>
-    hx_fresh (SeedAssignment.mem_activeAt_iff.mp h).1
-  have hroot_cap : (st.roots u₁).table.tableMeta.dom.card < P.tableCap 1 := by
-    have hsum1 := card_root_dom_add_eq hwf u₁
-    have hhi1 := (st.seeds.load_bounds_of_allGoodSeeds hgood' h1d u₁).2
-    dsimp only [u₁] at hsum1 hhi1 ⊢
-    rw [hact_ins 1 h1d, card_insert_of_notMem (hnotMem_act 1 h1d)] at hhi1
-    have hcap1 : P.tableCap 1 = P.nHigh 1 - P.branchFactor 1 * P.nLow 2 := by
-      dsimp only [tableCap]; rw [ite_eq_left rfl]
-    omega
-  have hid₁_notMem : id₁ ∉ (st.roots u₁).table.tableMeta.dom := by
-    intro hmem
-    have hdom1 := hwf.dom_eq 1 le_rfl h1d u₁
-    rw [nodeDom_one] at hdom1
-    rw [hdom1] at hmem
-    obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
-    have hy_act := (mem_filter.mp hy_filt).1
-    have hinj := st.seeds.injOn_idAt_activeAt hgood' le_rfl h1d u₁
-    dsimp only [u₁, id₁] at hy_act hinj hid_eq
-    rw [hact_ins 1 h1d] at hinj
-    have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
-    exact hnotMem_act 1 h1d (hyx ▸ hy_act)
-  have hwait_cap : ∀ (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth),
-      (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).entries.length + 1 ≤ P.waitCap ℓ := by
-    intro ℓ h2 hℓ
-    rw [← WaitingList.card_dom, card_nodeWait_dom_eq hwf h2 hℓ]
-    have hlo := (st.seeds.load_bounds_of_allGoodSeeds hwf.goodSeeds hℓ (st.seeds.nodeAt ℓ hℓ x)).1
-    have hhi := (st.seeds.load_bounds_of_allGoodSeeds hgood' hℓ (st.seeds.nodeAt ℓ hℓ x)).2
-    rw [hact_ins ℓ hℓ, card_insert_of_notMem (hnotMem_act ℓ hℓ)] at hhi
-    have hdiff := P.nHigh_sub_nLow (by omega : 1 ≤ ℓ) hℓ
-    omega
-  have hwait_notMem : ∀ (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth),
-      st.seeds.idAt ℓ (by omega) hℓ x ∉
-        (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).dom := by
-    intro ℓ h2 hℓ hmem
-    rw [hwf.wait_dom_eq ℓ h2 hℓ] at hmem
-    obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
-    have hy_act := (mem_filter.mp hy_filt).1
-    have hinj := st.seeds.injOn_idAt_activeAt hgood' (by omega) hℓ (st.seeds.nodeAt ℓ hℓ x)
-    rw [hact_ins ℓ hℓ] at hinj
-    have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
-    exact hnotMem_act ℓ hℓ (hyx ▸ hy_act)
   let u_d := st.seeds.nodeAt P.depth le_rfl x
   let ln := st.leaves u_d
-  have hwc_d : ln.leafMeta.wait.entries.length + 1 ≤ P.waitCap P.depth := by
-    simpa only [nodeWait_depth] using hwait_cap P.depth P.two_le_depth le_rfl
-  have hwn_d : st.seeds.idAt P.depth h1d le_rfl x ∉ ln.leafMeta.wait.dom := by
-    simpa only [nodeWait_depth] using hwait_notMem P.depth P.two_le_depth le_rfl
   { topSeed := st.topSeed
     roots := Function.update st.roots u₁
-      { (st.roots u₁) with table := (st.roots u₁).table.insert id₁ (q₁, v) hroot_cap hid₁_notMem }
+      { (st.roots u₁) with
+        table := (st.roots u₁).table.insert id₁ (q₁, v)
+          (normalInsertFresh_root_cap st hwf x hx_fresh hgood')
+          (normalInsertFresh_root_notMem st hwf x hx_fresh hgood') }
     inner := fun ℓ h2 hlt u =>
       if hu : u = st.seeds.nodeAt ℓ hlt.le x then
         have hwc : (st.inner ℓ h2 hlt u).wait.entries.length + 1 ≤ P.waitCap ℓ := by
-          subst hu; simpa only [nodeWait_inner _ h2 hlt hlt.le] using hwait_cap ℓ h2 hlt.le
+          subst hu
+          simpa only [nodeWait_inner _ h2 hlt hlt.le] using
+            normalInsertFresh_wait_cap st hwf x hx_fresh hgood' ℓ h2 hlt.le
         have hwn : st.seeds.idAt ℓ (by omega) hlt.le x ∉ (st.inner ℓ h2 hlt u).wait.dom := by
-          subst hu; simpa only [nodeWait_inner _ h2 hlt hlt.le] using hwait_notMem ℓ h2 hlt.le
+          subst hu
+          simpa only [nodeWait_inner _ h2 hlt hlt.le] using
+            normalInsertFresh_wait_notMem st hwf x hx_fresh hgood' ℓ h2 hlt.le
         { (st.inner ℓ h2 hlt u) with
           wait := (st.inner ℓ h2 hlt u).wait.push
             (st.seeds.idAt ℓ (by omega) hlt.le x)
@@ -168,7 +209,13 @@ noncomputable def normalInsertFresh
           { ln.leafMeta with
             wait := ln.leafMeta.wait.push (st.seeds.idAt P.depth h1d le_rfl x)
               (st.seeds.idAt (P.depth - 1) (by have := P.two_le_depth; omega) (by omega) x)
-              hwc_d hwn_d } }
+              (by
+                simpa only [nodeWait_depth] using
+                  normalInsertFresh_wait_cap st hwf x hx_fresh hgood' P.depth P.two_le_depth le_rfl)
+              (by
+                simpa only [nodeWait_depth] using
+                  normalInsertFresh_wait_notMem st hwf x hx_fresh hgood' P.depth P.two_le_depth
+                    le_rfl) } }
     sentCount := st.sentCount }
 
 theorem seeds_normalInsertFresh

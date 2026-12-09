@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Trapdoor function schemes and anonymous key exchange
@@ -263,9 +264,7 @@ noncomputable def keyExchange [∀ pk, Fintype (X pk)]
 theorem keyExchange_correct [∀ pk, Fintype (X pk)] {T : ℕ → TrapdoorFunction PK SK X Y}
     (hcorr : ∀ n, (T n).Correct) : (keyExchange T).Correct := by
   intro n outcome h
-  simp only [keyExchange, keyExchangeExecution, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨sk, hsk, x, -, rfl⟩ := h
+  supp_cases h [keyExchange, keyExchangeExecution] with ⟨sk, hsk, x, rfl⟩
   exact hcorr n sk hsk x
 
 /-- For a scheme family `T` that is `Correct` at parameter `n`, running `anonKEGame` on

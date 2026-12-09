@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomials computed within a number of nodes
@@ -391,11 +392,7 @@ end ComputedWithin
 
 /-- An affine polynomial has total degree at most `1`. -/
 theorem IsAffine.totalDegree_le {P : MvPolynomial σ K} (hP : IsAffine P) : P.totalDegree ≤ 1 := by
-  rcases hP with ⟨b, rfl⟩ | ⟨i, a, b, rfl⟩
-  · simp
-  · refine (totalDegree_add _ _).trans (max_le ?_ (by simp))
-    rw [C_mul_X_eq_monomial]
-    exact (totalDegree_monomial_le _ _).trans (by simp)
+  rcases hP with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> total_degree
 
 /-- Substituting affine polynomials into an affine polynomial gives an affine polynomial. -/
 theorem IsAffine.aeval {P : MvPolynomial τ K} (hP : IsAffine P) {ρ : τ → MvPolynomial σ K}

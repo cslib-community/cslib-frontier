@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -229,10 +231,8 @@ def pairReuseIndexedForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ) : 
 /-- `pairReuseIndexedForger` makes at most `1` signing-oracle query on every input `(n, pk)`. -/
 theorem isQueryBounded_pairReuseIndexedForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ)
     (n : ℕ) (pk : List Bool) :
-    (pairReuseIndexedForger m₀ m₁ replyBound n pk).IsQueryBounded 1 := by
-  unfold pairReuseIndexedForger
-  rw [bind_map_left]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    (pairReuseIndexedForger m₀ m₁ replyBound n pk).IsQueryBounded 1 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- `pairReuseIndexedForger` is uniformly strict oracle PPT whenever `replyBound` is computable in
 plain polynomial time on unary `n`. -/
@@ -274,9 +274,7 @@ private theorem pairReuse_hash_bind_le (S : SignatureScheme) (H : KeyedHashFamil
     rw [hconst]
     refine PMF.bind_apply_mono_on_support _ _ fun ots hots => ?_
     have hotsLen := hsigBound _ hmsgLen ots hots
-    have hsigLen : (encProd encBits encBits (k, ots)).length ≤ replyBound n := by
-      simp only [length_encProd, encBits_apply, hkLen]
-      omega
+    have hsigLen : (encProd encBits encBits (k, ots)).length ≤ replyBound n := by enc_len [hkLen]
     have htake : (encProd encBits encBits (k, ots)).take (replyBound n) =
         encProd encBits encBits (k, ots) := List.take_of_length_le hsigLen
     have hv := S.verify_sign (otsParam H n) keys hkeys _ hmsgLen ots hots
@@ -449,9 +447,7 @@ theorem isQueryBounded_fixedKeyTargetedForger (replyBound : ℕ → ℕ) (n : �
     (fixedKeyTargetedForger replyBound n pk).IsQueryBounded 1 := by
   unfold fixedKeyTargetedForger
   rcases fixedKeyDecoder.decode pk with ⟨_, _, hashKey⟩
-  dsimp only
-  rw [bind_map_left]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- `fixedKeyTargetedForger` is uniformly strict oracle PPT whenever `replyBound` is computable in
 plain polynomial time on unary `n`. -/

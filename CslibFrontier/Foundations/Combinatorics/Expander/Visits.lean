@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Combinatorics.Expander.Harmonic
 import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.MeanErgodic
 
 /-!
@@ -105,7 +106,6 @@ theorem exists_abs_sum_walk_pow_le (hG : G.toSimpleGraph.Preconnected) {f : V �
   rw [hproj, ZeroMemClass.coe_zero] at hlim
   obtain ⟨N₀, hN₀⟩ := Metric.tendsto_atTop.1 hlim ε hε
   refine ⟨max N₀ 1, fun N hN v => ?_⟩
-  have hN1 : (1 : ℝ) ≤ N := by exact_mod_cast le_of_max_le_right hN
   have hiter (j : ℕ) (x : EuclideanSpace ℝ V) : (W^[j] x).ofLp = (G.walk ^ j) x.ofLp := by
     induction j generalizing x with
     | zero => rfl
@@ -115,7 +115,7 @@ theorem exists_abs_sum_walk_pow_le (hG : G.toSimpleGraph.Preconnected) {f : V �
   rw [birkhoffAverage, birkhoffSum] at hcoord
   simp only [id, WithLp.ofLp_smul, WithLp.ofLp_sum, Pi.smul_apply, Finset.sum_apply, hiter,
     smul_eq_mul, Real.norm_eq_abs, abs_mul, abs_inv, Nat.abs_cast] at hcoord
-  rw [inv_mul_le_iff₀ (by linarith)] at hcoord
+  rw [inv_mul_le_iff₀ (by cast_linarith [le_of_max_le_right hN])] at hcoord
   linarith
 
 /-! ### Visit counts and their moments -/
@@ -218,14 +218,12 @@ theorem eventually_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε
       have : 0 ≤ η * (s + 1) := by positivity
       by_cases h : N₀ ≤ s + 1
       · have := hN₀ (s + 1) h w
-        push_cast at this
-        linarith [(Nat.cast_nonneg N₀ : (0 : ℝ) ≤ N₀)]
-      · have h' : (s + 1 : ℝ) ≤ N₀ := by exact_mod_cast (Nat.lt_of_not_le h).le
-        have := (abs_sum_le_sum_abs _ _).trans
+        cast_linarith
+      · have := (abs_sum_le_sum_abs _ _).trans
           (sum_le_card_nsmul (range (s + 1)) (fun j => |(G.walk ^ j) f w|) 1 fun j _ =>
             abs_walk_pow_le hf1 j w)
         simp only [card_range, nsmul_eq_mul, mul_one, Nat.cast_add, Nat.cast_one] at this
-        linarith
+        cast_linarith [Nat.lt_of_not_le h]
     rw [expect_visitSum, hshift]
     linarith [abs_sub (∑ j ∈ range (s + 1), (G.walk ^ j) f w) (f w), hf1 w]
   have hq := expect_visitSum_sq_le f hf1 _ hM
@@ -276,13 +274,12 @@ theorem eventually_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε
   have hsplit' : (#{k : Fin t → D | ¬ a ^ 2 ≤ visitSum G f u k ^ 2} : ℝ) +
       #{k : Fin t → D | a ^ 2 ≤ visitSum G f u k ^ 2} = (Fintype.card D : ℝ) ^ t := by
     rw [← hcard, ← card_univ, add_comm, ← Nat.cast_add, card_filter_add_card_filter_not]
-  have hmono : (#{k : Fin t → D | ¬ a ^ 2 ≤ visitSum G f u k ^ 2} : ℝ) ≤
-      #{k : Fin t → D | (G.visits u v k : ℝ) ∈
-        Set.Icc ((1 - ε) * t / n) ((1 + ε) * t / n)} := by
-    exact_mod_cast card_le_card fun k hk => by
+  have hmono : #{k : Fin t → D | ¬ a ^ 2 ≤ visitSum G f u k ^ 2} ≤
+      #{k : Fin t → D | (G.visits u v k : ℝ) ∈ Set.Icc ((1 - ε) * t / n) ((1 + ε) * t / n)} :=
+    card_le_card fun k hk => by
       simp only [mem_filter, mem_univ, true_and, not_le] at hk ⊢
       exact hgood k (abs_le_of_sq_le_sq hk.le ha0.le)
-  linarith
+  cast_linarith
 
 /-- **Arora–Barak, Exercise 7.9(b)(ii)**, in the source's form: for every `u`, `v` and `ε > 0`
 there is `t` such that, with probability at least `1 - ε` over the `d ^ t` label sequences, the

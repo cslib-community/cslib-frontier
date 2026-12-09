@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.ManinTwist
 public import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 public import Mathlib.AlgebraicGeometry.EllipticCurve.NormalForms
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Manin's proof of Hasse's bound in characteristic two: supersingular curves
@@ -197,16 +198,11 @@ private lemma numer_eq (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
 omit [CharP F 2] in
 private lemma natDegree_trace_le (hq : Fintype.card F = 2 ^ n) (a b c : F) :
     (frobeniusSum n (frobU a b c)).natDegree ≤ 2 * Fintype.card F := by
-  unfold frobeniusSum
-  refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ natDegree_pow_le.trans ?_
-  have hi : i + 1 ≤ n := Finset.mem_range.1 hi
-  have h1 : (frobU a b c).natDegree ≤ 3 :=
-    (natDegree_C_mul_le _ _).trans ((natDegree_cubicPoly 0 b c).le)
-  have h2 : 2 ^ (i + 1) ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hi
-  have h3 : 2 ^ (i + 1) = 2 ^ i * 2 := pow_succ 2 i
-  rw [hq]
-  calc 2 ^ i * (frobU a b c).natDegree ≤ 2 ^ i * 3 := Nat.mul_le_mul_left _ h1
-    _ ≤ 2 * 2 ^ n := by omega
+  nat_degree [hq, frobeniusSum, frobU]
+  rw [natDegree_cubicPoly]
+  have : 2 ^ ‹_› * 2 ≤ 2 ^ n :=
+    pow_succ 2 _ ▸ Nat.pow_le_pow_right two_pos (Finset.mem_range.1 ‹_›)
+  omega
 
 /-- `deg N = 2 q + 1`. -/
 private lemma natDegree_numer (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
@@ -214,19 +210,10 @@ private lemma natDegree_numer (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 
   have hq2 : 2 ≤ Fintype.card F := Fintype.one_lt_card
   have hS := natDegree_trace_le hq a b c
   have hf := (natDegree_cubicPoly 0 b c).le
-  have hsub {f g : F[X]} {m : ℕ} (hf : f.natDegree ≤ m) (hg : g.natDegree ≤ m) :
-      (f - g).natDegree ≤ m := by simpa only [max_self] using natDegree_sub_le_of_le hf hg
-  rw [numer_eq b c ha hq, natDegree_add_eq_left_of_natDegree_lt] <;> rw [natDegree_X_pow]
-  refine Nat.lt_succ_of_le (hsub (natDegree_add_le_of_degree_le (natDegree_add_le_of_degree_le
-    (natDegree_add_le_of_degree_le (natDegree_add_le_of_degree_le
-      (natDegree_add_le_of_degree_le ?_ ?_) ?_) ?_) ?_) ?_) ?_)
-  · exact (natDegree_C_mul_X_pow_le _ _).trans (by omega)
-  · rw [natDegree_C]; omega
-  · omega
-  · exact natDegree_mul_le.trans (by rw [← C_pow, natDegree_C]; omega)
-  · rw [← C_pow, natDegree_C]; omega
-  · rw [natDegree_X_pow]; omega
-  · rw [natDegree_X_pow]; omega
+  rw [numer_eq b c ha hq, natDegree_add_eq_left_of_natDegree_lt]
+  · exact natDegree_X_pow _
+  · rw [natDegree_X_pow]
+    nat_degree
 
 /-! ### Values at the points of `F` -/
 

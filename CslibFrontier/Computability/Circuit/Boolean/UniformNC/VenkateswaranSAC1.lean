@@ -22,10 +22,8 @@ import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
@@ -307,12 +305,7 @@ private theorem computableInLogSpace_unboundedEncCircuit
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.signature n 1))
       encUnary (Unbounded.encCircuit 1) := by
-  have hslot_sp := budget_natMod MatrixSquaring.encStepIn_pair_inSpace.snd' hmaxSlot
-  have hoN_sp := budget_ite (budget_natIsZero hopTag) (budget_const 0)
-    (budget_ite (budget_natEq hopTag (budget_const 1))
-      (budget_natAdd (budget_natMul (budget_const 2) harity) (budget_const 1))
-      (budget_natAdd (budget_natMul (budget_const 2) harity) (budget_const 2)))
-  have hlim_sp := budget_natAdd (budget_natAdd hoN_sp (budget_const 1)) harity
+  have := MatrixSquaring.encStepIn_pair_inSpace
   have hwireBits : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
       doubled (doubled (Cslib.Encoding.delimit (encNat (
         let n := p.1.2.1
@@ -333,22 +326,14 @@ private theorem computableInLogSpace_unboundedEncCircuit
           (wireAt p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (p.1.2.2 % maxSlot p.1.2.1))
       WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    refine (budget_ite (budget_natLt hslot_sp hoN_sp)
-      (budget_const (encB := encBits) (doubled (doubled [true, true])))
-      (budget_ite (budget_natEq hslot_sp hoN_sp)
-        (budget_const (encB := encBits) (doubled (doubled [false])))
-        (budget_ite (budget_natLt hslot_sp hlim_sp) hwireBits
-          (budget_ite (budget_natEq hslot_sp hlim_sp)
-            (budget_const (encB := encBits) (doubled [false]))
-            (budget_const (encB := encBits) []))))).of_enc_eq fun p => ?_
-    simp only [unbSlotChunk, decide_eq_true_eq]
+    space [unbSlotChunk]
   exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
     Unbounded.encOp C _
     (fun n => numG n * maxSlot n)
     (fun n idx => unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
       (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
     outW hcode (flatten_unbSlotChunks hms hslot) (hpolyG.mul hpolyS)
-    (budget_natMul hnumG hmaxSlot) hchunk houtW
+    (by space) hchunk houtW
 
 /-- **Venkateswaran (1991), upper bound (`LogCFL ⊆ L`-uniform `SAC¹`)**
 ([Venkateswaran1991], [Vollmer1999]): every language decided by
@@ -2333,15 +2318,13 @@ private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS
     Nonempty (PdaRoutines M start enc S) := by
   classical
   obtain ⟨cS, hS⟩ := hsize
-  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length :=
-    (budget_finite (encC := encBool) (fun a : PdaNext => decide (a = .halt)) hpdaNext).of_enc_eq
-      fun _ => rfl
+  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length := by
+    space [PushdownQueryMachine.halted]
   have hflag : ComputableInSpace (fun p : PassState σ => pdaFlagWord (M.pdaNext p.1))
-      (encPass encS) encBits fun p => (encPass encS p).length :=
-    budget_finite (encC := encBits) pdaFlagWord (budget_comp_linear hpdaNext (.fst _ _))
+      (encPass encS) encBits fun p => (encPass encS p).length := by
+    space
   have hstart' : ComputableInSpace (fun a => ((start a, 0, none) : PassState σ)) enc
-      (encPass encS) S :=
-    (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
+      (encPass encS) S := by space
   obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
@@ -2599,26 +2582,21 @@ private theorem recomputePda_next_inSpace {σ : Type} {encS : σ ↪ List Bool}
       (encProd (eRecomputePda σ encS) (encOption encBool)) (eRecomputePda σ encS)
       fun p => (encProd (eRecomputePda σ encS) (encOption encBool) p).length := by
   have hp := fst (eRecomputePda σ encS) (encOption encBool)
-  have hq := snd (eRecomputePda σ encS) (encOption encBool)
   have hinner := eRecomputePda_inner_budget σ encS hp
   have hcfg := eRecomputePda_cfg_budget σ encS hp
   have hcount := eRecomputePda_count_budget σ encS hp
   have hfound := eRecomputePda_found_budget σ encS hp
   have hans : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool => q.1.answer)
-      _ (encOption encBool) _ :=
-    (budget_ite (budget_natIsZero hcount) (budget_optionSome hfound)
-      (budget_const none)).of_enc_eq fun _ => by
-        simp only [RecomputePdaState.answer, decide_eq_true_eq]
+      (encProd (eRecomputePda σ encS) (encOption encBool)) (encOption encBool)
+      (fun q => (encProd (eRecomputePda σ encS) (encOption encBool) q).length) := by
+    space [RecomputePdaState.answer]
   have hm := budget_comp_linear (hnext top b) (budget_prod hinner hans)
-  have hsym := nuSym_budget (eCfg_inputPos_budget hcfg) hq
   have hstep := budget_comp_linear (of_inO stepWith_inO)
-    (budget_prod (budget_prod (budget_const d) hcfg) hsym)
-  have heqSym : ComputableInSpace (fun q : Option ℕ × Option ℕ => decide (q.1 = q.2))
-      (encProd eSym eSym) encBool fun q => (encProd eSym eSym q).length :=
-    of_inO (ComputableInO.eq eSym)
+    (budget_prod (budget_prod (budget_const d) hcfg)
+      (nuSym_budget (eCfg_inputPos_budget hcfg) (snd (eRecomputePda σ encS) (encOption encBool))))
   have hnz : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool =>
       decide ((stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2)).2 ≠ some 0)) _ encBool _ :=
-    (budget_finite (encC := encBool) Bool.not (budget_comp_linear heqSym
+    (budget_boolNot (budget_comp_linear (of_inO (ComputableInO.eq eSym))
       (budget_prod hstep.snd' (budget_const (some 0))))).of_enc_eq fun _ => by simp
   have htick : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool =>
       NondeterministicQueryMachine.tickOpt (q.1.count, q.1.found)
@@ -2690,9 +2668,7 @@ private theorem recomputePda_size_le {σ : Type} {encS : σ ↪ List Bool}
       2 * (encS nxt.1).length + 2 * (eCfg (Universal.run d (x.map eBit) r)).length +
         2 * (encNat (M.query nxt.1 + 1)).length + 12 := by
     have hcnt_len := length_encNat_mono hc_le
-    simp only [eRecomputePda_apply, eRecomputePdaFields, recomputePdaAt, length_encProd,
-      encBool_apply, List.length_singleton]
-    omega
+    enc_len [eRecomputePda_apply, eRecomputePdaFields, recomputePdaAt]
   nlinarith
 
 private theorem recomputePda_validPop {σ : Type} (M : PushdownQueryMachine σ) (d : Desc)
@@ -2806,24 +2782,18 @@ private theorem mem_LogCFL_of_pushdownQueryMachine_recompute {β σ : Type}
       ⟨⟨polyClock d_u x.length, fun i => tm.runFrom (tm.initCfg x) i.val,
         fun i => by simp [MultiTapeTM.step_iff, MultiTapeTM.runFrom_succ]⟩, rfl⟩
     exact hrun (hrt p (by simp [p, MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time]))
-  have hrec_id : ComputableInSpace (fun s : RecomputePdaState σ => s)
-      (eRecomputePda σ encS) (eRecomputePda σ encS) fun s => (eRecomputePda σ encS s).length :=
-    of_inO (ComputableInO.of_eq fun _ => rfl)
   obtain ⟨cS, hS⟩ := hsize
   obtain ⟨cq, hcq⟩ := hquery.length_le
   have hrec_size := recomputePda_size_le M d start hhalt_d hy
     (fun x r hr => (length_eCfg_le_cfgSpace d _ hr).trans
       (cfgSpace_desc_le ⟨ef, hef⟩ tm x (htm x).2.2 (u x))) hS hcq
   obtain ⟨R⟩ := exists_pdaRoutines (recomputePda M d)
-    (budget_natPred (eCfg_inputPos_budget (eRecomputePda_cfg_budget σ encS hrec_id)))
+    (by space [recomputePda])
     (recomputePda_next_inSpace M d hquery hnext hpdaNext)
-    (eRecomputePda_pending_budget σ encS hrec_id)
-    (budget_comp_linear (f := fun s : RecomputePdaState σ => s.inner) haccept
-      (eRecomputePda_inner_budget σ encS hrec_id))
+    (by space [recomputePda])
+    (by space [recomputePda])
     (fun x => recomputePdaStart M d (start x)) (fun x => Nat.log2 x.length + 1) (fun _ => le_rfl)
-    (eRecomputePda_mk_budget σ encS hstart (budget_const (Universal.init d))
-      (budget_natSucc (budget_comp_linear hquery hstart)) (budget_const false)
-      (budget_comp_linear hpdaNext hstart)) hrec_size
+    (by space [recomputePdaStart]) hrec_size
   have hrec_vp (x : List Bool) := recomputePda_validPop M d (start x) (hhalt_d x) (hy x) (hvp x)
   have hrec_halts (x : List Bool) :
       (recomputePda M d).HaltsWithin x (recomputePdaStart M d (start x))
@@ -3077,284 +3047,31 @@ private theorem sacEval_validPop (input : List Bool) (start : SacEvalState) :
 
 private theorem sacEvalQuery_inSpace :
     ComputableInSpace sacEvalMachine.query eSacEval encNat fun s => (eSacEval s).length := by
-  have hid : ComputableInSpace (fun s : SacEvalState => s) eSacEval eSacEval
-      fun s => (eSacEval s).length := of_inO (ComputableInO.of_eq fun _ => rfl)
-  have hph := eSacEval_phase_budget hid
-  have hn := eSacEval_n_budget hid
-  have hpos := eSacEval_pos_budget hid
-  have hbase := eSacEval_base_budget hid
-  have hcw := eSacEval_curWire_budget hid
-  refine dispatch (List.range 11) 11 sacPhaseQuery (fun k => ?_) hph
-  match k with
-  | 0 =>
-    exact budget_natAdd (budget_natAdd (budget_natMul (budget_const 4) hn) (budget_const 2))
-      (budget_natMul (budget_const 2) hpos)
-  | 1 | 2 => exact hpos
-  | 3 | 8 => exact budget_natAdd (budget_natMul (budget_const 2) hcw) (budget_const 1)
-  | 4 =>
-    exact budget_natAdd
-      (budget_natAdd (budget_natAdd (budget_natMul (budget_const 4) hn) (budget_const 2))
-        (budget_natMul (budget_const 2) hpos))
-      (budget_const 1)
-  | 5 | 6 | 7 | 10 =>
-    exact budget_natAdd
-      (budget_natAdd
-        (budget_natAdd (budget_natAdd (budget_natMul (budget_const 4) hn) (budget_const 2))
-          (budget_natMul (budget_const 2) hbase))
-        (budget_natMul (budget_const 4) hpos))
-      (budget_const 3)
-  | 9 | _ + 11 => exact budget_const 0
-
-private abbrev sacStepEnc : (SacEvalState × Option Bool) ↪ List Bool :=
-  encProd eSacEval (encOption encBool)
-
-private abbrev sacStepBudget (p : SacEvalState × Option Bool) : ℕ :=
-  (sacStepEnc p).length
-
-private theorem sacStepReset_inSpace (ph : ℕ) {cwF rdF : SacEvalState × Option Bool → ℕ}
-    {pendF : SacEvalState × Option Bool → PdaNext}
-    (h1 : ComputableInSpace cwF sacStepEnc encNat sacStepBudget)
-    (h2 : ComputableInSpace rdF sacStepEnc encNat sacStepBudget)
-    (h3 : ComputableInSpace pendF sacStepEnc encPdaNext sacStepBudget) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool =>
-        (⟨ph, p.1.n, 0, 0, 0, 0, 1, cwF p, rdF p, 0, 0, pendF p, false⟩ : SacEvalState))
-      sacStepEnc eSacEval sacStepBudget :=
-  eSacEval_mk_budget (budget_const ph) (eSacEval_n_budget (fst eSacEval (encOption encBool)))
-    (budget_const 0) (budget_const 0) (budget_const 0) (budget_const 0) (budget_const 1)
-    h1 h2 (budget_const 0) (budget_const 0) h3 (budget_const false)
-
-private theorem sacStepHalt_inSpace (acc : Bool) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool => sacHalt p.1 acc)
-      sacStepEnc eSacEval sacStepBudget := by
-  have hs := fst eSacEval (encOption encBool)
-  exact eSacEval_mk_budget (eSacEval_phase_budget hs) (eSacEval_n_budget hs)
-    (eSacEval_pos_budget hs) (eSacEval_base_budget hs) (eSacEval_cnt_budget hs)
-    (eSacEval_acc_budget hs) (eSacEval_pow2_budget hs) (eSacEval_curWire_budget hs)
-    (eSacEval_remDepth_budget hs) (eSacEval_pushWire_budget hs) (eSacEval_pushDepth_budget hs)
-    (budget_const (encB := encPdaNext) PdaNext.halt) (budget_const acc)
-
-private theorem sacStepPop_inSpace :
-    ComputableInSpace (fun p : SacEvalState × Option Bool => sacPop p.1)
-      sacStepEnc eSacEval sacStepBudget :=
-  sacStepReset_inSpace 13 (budget_const 0) (budget_const 0)
-    (budget_const (encB := encPdaNext) PdaNext.stay)
-
-private theorem sacStepPushBit_inSpace {xF : SacEvalState × Option Bool → ℕ}
-    (hx : ComputableInSpace xF sacStepEnc encNat sacStepBudget) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool =>
-        if xF p % 2 = 1 then PdaNext.push .one else .push .zero)
-      sacStepEnc encPdaNext sacStepBudget :=
-  (budget_ite (budget_natEq (budget_natMod hx (budget_const 2)) (budget_const 1))
-    (budget_const (encB := encPdaNext) (.push .one))
-    (budget_const (encB := encPdaNext) (.push .zero))).of_enc_eq fun _ => by
-      simp only [decide_eq_true_eq]
-
-private theorem sacPhaseStep_inSpace_lo (k : ℕ) (hk : k ≤ 6) (top : Option EvalStackSym)
-    (choice : Bool) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool => sacPhaseStep k p.1 p.2 top choice)
-      sacStepEnc eSacEval sacStepBudget := by
-  have hs := fst eSacEval (encOption encBool)
-  have hr := snd eSacEval (encOption encBool)
-  have hph := eSacEval_phase_budget hs
-  have hn := eSacEval_n_budget hs
-  have hpos := eSacEval_pos_budget hs
-  have hbase := eSacEval_base_budget hs
-  have hcnt := eSacEval_cnt_budget hs
-  have hacc := eSacEval_acc_budget hs
-  have hpow := eSacEval_pow2_budget hs
-  have hcw := eSacEval_curWire_budget hs
-  have hrem := eSacEval_remDepth_budget hs
-  have hpw := eSacEval_pushWire_budget hs
-  have hpd := eSacEval_pushDepth_budget hs
-  have haccF := eSacEval_accFlag_budget hs
-  have hrT := budget_finite (encC := encBool) (fun o : Option Bool => decide (o = some true)) hr
-  have hrF := budget_finite (encC := encBool) (fun o : Option Bool => decide (o = some false)) hr
-  have hHaltF := sacStepHalt_inSpace false
-  have hPop := sacStepPop_inSpace
-  have hStay : ComputableInSpace (fun _ : SacEvalState × Option Bool => PdaNext.stay)
-      sacStepEnc encPdaNext sacStepBudget := budget_const PdaNext.stay
-  match k with
-  | 0 =>
-    have hb1 := eSacEval_mk_budget hph hn (budget_natSucc hpos) hbase hcnt hacc hpow hcw hrem
-      hpw hpd hStay haccF
-    have hpos1 := budget_natAdd
-      (budget_natAdd (budget_natAdd (budget_natMul (budget_const 4) hn) (budget_const 2))
-        (budget_natMul (budget_const 2) hpos)) (budget_const 1)
-    have hb2 := eSacEval_mk_budget (budget_const 1) hn hpos1 hbase hcnt (budget_const 0)
-      (budget_const 1) hcw hrem hpw hpd hStay haccF
-    exact (budget_ite hrT hb1 (budget_ite hrF hb2 hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 1 =>
-    have hb1 := eSacEval_mk_budget (budget_const 2) hn (budget_natSucc hpos) hbase hcnt hacc hpow
-      hcw hrem hpw hpd hStay haccF
-    exact (budget_ite hrT hb1
-      (budget_ite hrF (sacStepReset_inSpace 3 hacc hrem hStay) hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 2 =>
-    have hb1 := eSacEval_mk_budget (budget_const 1) hn (budget_natSucc hpos) hbase hcnt
-      (budget_natAdd hacc hpow) (budget_natMul (budget_const 2) hpow) hcw hrem hpw hpd hStay haccF
-    have hb2 := eSacEval_mk_budget (budget_const 1) hn (budget_natSucc hpos) hbase hcnt hacc
-      (budget_natMul (budget_const 2) hpow) hcw hrem hpw hpd hStay haccF
-    exact (budget_ite hrT hb1 (budget_ite hrF hb2 hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 3 =>
-    exact (budget_ite (budget_natLt hcw hn) (budget_ite hrT hPop hHaltF)
-      (budget_ite (budget_natIsZero hrem) hHaltF
-        (sacStepReset_inSpace 4 hcw hrem hStay))).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, sacPop, decide_eq_true_eq]
-  | 4 =>
-    have hbFound := eSacEval_mk_budget (budget_const 5) hn (budget_const 0) hpos (budget_const 0)
-      (budget_const 0) (budget_const 1) hcw hrem (budget_const 0) (budget_const 0) hStay
-      (budget_const false)
-    have hbT := eSacEval_mk_budget hph hn (budget_natAdd hpos (budget_const 2)) hbase hcnt hacc
-      hpow hcw hrem hpw hpd hStay haccF
-    have hbF := eSacEval_mk_budget hph hn (budget_natSucc hpos) hbase (budget_natSucc hcnt) hacc
-      hpow hcw hrem hpw hpd hStay haccF
-    exact (budget_ite (budget_natEq hcnt (budget_natSub hcw hn)) hbFound
-      (budget_ite hrT hbT (budget_ite hrF hbF hHaltF))).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 5 =>
-    have hbT := eSacEval_mk_budget hph hn (budget_natAdd hpos (budget_const 2)) hbase
-      (budget_natSucc hcnt) hacc hpow hcw hrem hpw hpd hStay haccF
-    have mkRead (mode : ℕ) := eSacEval_mk_budget (budget_const 6) hn (budget_natSucc hpos) hbase
-      (budget_const mode) (budget_const 0) (budget_const 1) hcw hrem hpw hpd hStay haccF
-    have hbOr := eSacEval_mk_budget (budget_const 9) hn (budget_natSucc hpos) hbase
-      (budget_natDiv (budget_natSub hcnt (budget_const 2)) (budget_const 2))
-      (budget_const 0) (budget_const 1) hcw hrem hpw hpd hStay haccF
-    have hOrCond := budget_finite (encC := encBool) (fun q : Bool × Bool => !q.1 && q.2)
-      (budget_prod (budget_natLt hcnt (budget_const 4))
-        (budget_natIsZero (budget_natMod hcnt (budget_const 2))))
-    have hbF := budget_ite (budget_natIsZero hcnt) (mkRead 0)
-      (budget_ite (budget_natEq hcnt (budget_const 1)) hPop
-        (budget_ite (budget_natEq hcnt (budget_const 3)) (mkRead 1)
-          (budget_ite (budget_natEq hcnt (budget_const 5)) (mkRead 2)
-            (budget_ite hOrCond hbOr hHaltF))))
-    exact (budget_ite hrT hbT (budget_ite hrF hbF hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, sacPop, decide_eq_true_eq, Bool.and_eq_true,
-        Bool.not_eq_true', decide_eq_false_iff_not]
-  | 6 =>
-    have hbT := eSacEval_mk_budget (budget_const 7) hn (budget_natSucc hpos) hbase hcnt hacc hpow
-      hcw hrem hpw hpd hStay haccF
-    have hb2 := eSacEval_mk_budget (budget_const 6) hn (budget_natSucc hpos) hbase
-      (budget_const 3) (budget_const 0) (budget_const 1) hacc hrem hpw hpd hStay haccF
-    have hb3 := eSacEval_mk_budget (budget_const 11) hn (budget_const 0) (budget_const 0)
-      (budget_const 0) (budget_const 0) (budget_const 1) hcw (budget_natPred hrem) hacc
-      (budget_natPred hrem) (budget_const (encB := encPdaNext) (.push .sep)) (budget_const false)
-    have hbF := budget_ite (budget_natIsZero hcnt) (sacStepReset_inSpace 8 hacc hrem hStay)
-      (budget_ite (budget_natEq hcnt (budget_const 1))
-        (sacStepReset_inSpace 3 hacc (budget_natPred hrem) hStay)
-        (budget_ite (budget_natEq hcnt (budget_const 2)) hb2
-          (budget_ite (budget_natEq hcnt (budget_const 3)) hb3 hHaltF)))
-    exact (budget_ite hrT hbT (budget_ite hrF hbF hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | _ + 7 => omega
-
-private theorem sacPhaseStep_inSpace_hi (k : ℕ) (hk : 7 ≤ k) (top : Option EvalStackSym)
-    (choice : Bool) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool => sacPhaseStep k p.1 p.2 top choice)
-      sacStepEnc eSacEval sacStepBudget := by
-  have hs := fst eSacEval (encOption encBool)
-  have hr := snd eSacEval (encOption encBool)
-  have hph := eSacEval_phase_budget hs
-  have hn := eSacEval_n_budget hs
-  have hpos := eSacEval_pos_budget hs
-  have hbase := eSacEval_base_budget hs
-  have hcnt := eSacEval_cnt_budget hs
-  have hacc := eSacEval_acc_budget hs
-  have hpow := eSacEval_pow2_budget hs
-  have hcw := eSacEval_curWire_budget hs
-  have hrem := eSacEval_remDepth_budget hs
-  have hpw := eSacEval_pushWire_budget hs
-  have hpd := eSacEval_pushDepth_budget hs
-  have haccF := eSacEval_accFlag_budget hs
-  have hrT := budget_finite (encC := encBool) (fun o : Option Bool => decide (o = some true)) hr
-  have hrF := budget_finite (encC := encBool) (fun o : Option Bool => decide (o = some false)) hr
-  have hHaltF := sacStepHalt_inSpace false
-  have hStay : ComputableInSpace (fun _ : SacEvalState × Option Bool => PdaNext.stay)
-      sacStepEnc encPdaNext sacStepBudget := budget_const PdaNext.stay
-  have hPopOp : ComputableInSpace (fun _ : SacEvalState × Option Bool => PdaNext.pop)
-      sacStepEnc encPdaNext sacStepBudget := budget_const PdaNext.pop
-  match k with
-  | 0 | 1 | 2 | 3 | 4 | 5 | 6 => omega
-  | 7 =>
-    have hbT := eSacEval_mk_budget (budget_const 6) hn (budget_natSucc hpos) hbase hcnt
-      (budget_natAdd hacc hpow) (budget_natMul (budget_const 2) hpow) hcw hrem hpw hpd hStay haccF
-    have hbF := eSacEval_mk_budget (budget_const 6) hn (budget_natSucc hpos) hbase hcnt hacc
-      (budget_natMul (budget_const 2) hpow) hcw hrem hpw hpd hStay haccF
-    exact (budget_ite hrT hbT (budget_ite hrF hbF hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 8 =>
-    exact (budget_ite (budget_natLt hcw hn) (budget_ite hrF sacStepPop_inSpace hHaltF)
-      hHaltF).of_enc_eq fun p => by simp only [sacPhaseStep, sacHalt, sacPop, decide_eq_true_eq]
-  | 9 =>
-    have hbPick := eSacEval_mk_budget (budget_const 6) hn hpos hbase (budget_const 1)
-      (budget_const 0) (budget_const 1) hcw hrem hpw hpd hStay haccF
-    have hbSkip := eSacEval_mk_budget (budget_const 10) hn hpos hbase hcnt hacc hpow hcw hrem
-      hpw hpd hStay haccF
-    have hPickCond := budget_finite (encC := encBool) (fun b : Bool => b || choice)
-      (budget_natEq hcnt (budget_const 1))
-    exact (budget_ite (budget_natIsZero hcnt) hHaltF
-      (budget_ite hPickCond hbPick hbSkip)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 10 =>
-    have hbT := eSacEval_mk_budget hph hn (budget_natAdd hpos (budget_const 2)) hbase hcnt hacc
-      hpow hcw hrem hpw hpd hStay haccF
-    have hbF := eSacEval_mk_budget (budget_const 9) hn (budget_natSucc hpos) hbase
-      (budget_natPred hcnt) hacc hpow hcw hrem hpw hpd hStay haccF
-    exact (budget_ite hrT hbT (budget_ite hrF hbF hHaltF)).of_enc_eq fun p => by
-      simp only [sacPhaseStep, sacHalt, decide_eq_true_eq]
-  | 11 =>
-    have hb0 := eSacEval_mk_budget (budget_const 12) hn hpos hbase hcnt hacc hpow hcw hrem hpw hpd
-      (budget_const (encB := encPdaNext) (.push .mid)) haccF
-    have hb1 := eSacEval_mk_budget hph hn hpos hbase hcnt hacc hpow hcw hrem hpw
-      (budget_natDiv hpd (budget_const 2)) (sacStepPushBit_inSpace hpd) haccF
-    exact (budget_ite (budget_natIsZero hpd) hb0 hb1).of_enc_eq fun p => by
-      simp only [sacPhaseStep, decide_eq_true_eq]
-  | 12 =>
-    have hb1 := eSacEval_mk_budget hph hn hpos hbase hcnt hacc hpow hcw hrem
-      (budget_natDiv hpw (budget_const 2)) hpd (sacStepPushBit_inSpace hpw) haccF
-    exact (budget_ite (budget_natIsZero hpw)
-      (sacStepReset_inSpace 3 hcw hrem hStay) hb1).of_enc_eq fun p => by
-      simp only [sacPhaseStep, decide_eq_true_eq]
-  | 13 =>
-    cases top with
-    | none => exact sacStepHalt_inSpace true
-    | some sym =>
-      cases sym with
-      | zero =>
-        exact eSacEval_mk_budget hph hn hpos hbase hcnt hacc hpow
-          (budget_natMul (budget_const 2) hcw) hrem hpw hpd hPopOp haccF
-      | one =>
-        exact eSacEval_mk_budget hph hn hpos hbase hcnt hacc hpow
-          (budget_natAdd (budget_natMul (budget_const 2) hcw) (budget_const 1))
-          hrem hpw hpd hPopOp haccF
-      | mid =>
-        exact eSacEval_mk_budget (budget_const 14) hn hpos hbase hcnt hacc hpow hcw hrem
-          hpw hpd hPopOp haccF
-      | sep => exact hHaltF
-  | 14 =>
-    cases top with
-    | none => exact hHaltF
-    | some sym =>
-      cases sym with
-      | zero =>
-        exact eSacEval_mk_budget hph hn hpos hbase hcnt hacc hpow hcw
-          (budget_natMul (budget_const 2) hrem) hpw hpd hPopOp haccF
-      | one =>
-        exact eSacEval_mk_budget hph hn hpos hbase hcnt hacc hpow hcw
-          (budget_natAdd (budget_natMul (budget_const 2) hrem) (budget_const 1))
-          hpw hpd hPopOp haccF
-      | mid => exact hHaltF
-      | sep => exact sacStepReset_inSpace 3 hcw hrem hPopOp
-  | _ + 15 => exact hHaltF
+  refine dispatch (List.range 11) 11 sacPhaseQuery (fun k => ?_) (by space)
+  by_cases hk : k < 11
+  · change ComputableInSpace (fun s => sacPhaseQuery k s) _ _ _
+    interval_cases k <;> simp only [sacPhaseQuery, sacGateBit] <;> space
+  · obtain ⟨m, rfl⟩ : ∃ m, k = m + 11 := ⟨k - 11, by omega⟩
+    exact (by space : ComputableInSpace (fun _ : SacEvalState => 0) eSacEval encNat
+      fun s => (eSacEval s).length).of_enc_eq fun _ => rfl
 
 private theorem sacPhaseStep_inSpace (k : ℕ) (top : Option EvalStackSym) (choice : Bool) :
     ComputableInSpace (fun p : SacEvalState × Option Bool => sacPhaseStep k p.1 p.2 top choice)
       (encProd eSacEval (encOption encBool)) eSacEval
       fun p => (encProd eSacEval (encOption encBool) p).length := by
-  by_cases hk : k ≤ 6
-  · exact sacPhaseStep_inSpace_lo k hk top choice
-  · exact sacPhaseStep_inSpace_hi k (by omega) top choice
+  by_cases hk : k < 13
+  · interval_cases k <;> simp only [sacPhaseStep, sacHalt, sacPop] <;> space
+  · by_cases hk15 : k < 15
+    · interval_cases k <;> cases top with
+      | none =>
+        simp only [sacPhaseStep, sacHalt]
+        space
+      | some sym => cases sym <;> simp only [sacPhaseStep, sacHalt] <;> space
+    · obtain ⟨m, rfl⟩ : ∃ m, k = m + 15 := ⟨k - 15, by omega⟩
+      exact (by space [sacHalt] : ComputableInSpace
+        (fun p : SacEvalState × Option Bool => sacHalt p.1 false)
+        (encProd eSacEval (encOption encBool)) eSacEval
+        fun p => (encProd eSacEval (encOption encBool) p).length).of_enc_eq fun _ => rfl
 
 private theorem sacEvalNext_inSpace (top : Option EvalStackSym) (b : Bool) :
     ComputableInSpace (fun p : SacEvalState × Option Bool => sacEvalMachine.next (p.1, p.2, top, b))
@@ -3362,19 +3079,13 @@ private theorem sacEvalNext_inSpace (top : Option EvalStackSym) (b : Bool) :
       fun p => (encProd eSacEval (encOption encBool) p).length :=
   dispatch (List.range 15) 15
     (fun k (p : SacEvalState × Option Bool) => sacPhaseStep k p.1 p.2 top b)
-    (fun k => sacPhaseStep_inSpace k top b)
-    (eSacEval_phase_budget (fst eSacEval (encOption encBool)))
+    (fun k => sacPhaseStep_inSpace k top b) (by space)
 
 private theorem sacEvalStart_inSpace (c : ℕ) :
     ComputableInSpace (sacEvalStart c) encBits eSacEval fun x => Nat.log2 x.length + 1 := by
-  have hn : ComputableInSpace (fun x : List Bool => x.length) encBits encNat
+  have : ComputableInSpace (fun x : List Bool => x.length) encBits encNat
       fun x => Nat.log2 x.length + 1 := inputLength_inSpace encBits
-  have hsz : ComputableInSpace (fun x : List Bool => Nat.size x.length) encBits encNat
-      fun x => Nat.log2 x.length + 1 := budget_comp_linear natSize hn
-  have hrem := budget_natMul (budget_const c) (budget_natSucc hsz)
-  exact eSacEval_mk_budget (budget_const 0) hn (budget_const 0) (budget_const 0) (budget_const 0)
-    (budget_const 0) (budget_const 1) (budget_const 0) hrem (budget_const 0) (budget_const 0)
-    (budget_const (encB := encPdaNext) .stay) (budget_const false)
+  space [sacEvalStart]
 
 private def SacBounded (B : ℕ) (s : SacEvalState) : Prop :=
   s.phase ≤ B ∧ s.n ≤ B ∧ s.pos ≤ B ∧ s.base ≤ B ∧ s.cnt ≤ B ∧ s.acc ≤ B ∧
@@ -3406,8 +3117,7 @@ private theorem length_eSacEval_le {B : ℕ} {s : SacEvalState} (h : SacBounded 
   have h11 := length_encNat_mono h.2.2.2.2.2.2.2.2.2.2
   have hp : (encPdaNext s.pending).length ≤ 3 := by
     rcases s.pending with _ | _ | _ | (_ | _ | _ | _) <;> decide
-  simp only [eSacEval_apply, eSacEvalFields, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [eSacEval_apply, eSacEvalFields]
 
 /-! #### 4.2. Bit layout of `(x, ⟨n, C n⟩)` and stack encoding -/
 
@@ -3422,9 +3132,7 @@ private theorem sacInput_size_le {x : List Bool} {C : Circuit Unbounded.signatur
   have h1 := Circuit.size_le_length_encCircuit Unbounded.encOp
     (⟨x.length, C⟩ : Σ n, Circuit Unbounded.signature n 1)
   change C.size ≤ (Unbounded.encCircuit 1 ⟨x.length, C⟩).length at h1
-  rw [sacInput, length_encProd]
-  dsimp only
-  omega
+  enc_len [sacInput]
 
 private theorem sacInput_eq {n : ℕ} (x : List Bool) (C : Circuit Unbounded.signature n 1) :
     sacInput x C =
@@ -3439,36 +3147,36 @@ private theorem sacInput_eq {n : ℕ} (x : List Bool) (C : Circuit Unbounded.sig
 private theorem getElem?_append_frame_even (u w v : List Bool) {i : ℕ} (hi : i < w.length) :
     (u ++ delimit w ++ v)[u.length + 2 * i]? = some true := by
   rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-    List.getElem?_append_left (by simp only [length_delimit]; omega), getElem?_delimit_two_mul hi]
+    List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul hi]
 
 private theorem getElem?_append_frame_odd (u w v : List Bool) {i : ℕ} (hi : i < w.length) :
     (u ++ delimit w ++ v)[u.length + 2 * i + 1]? = some w[i] := by
   rw [List.append_assoc, Nat.add_assoc, List.getElem?_append_right (by omega),
-    Nat.add_sub_cancel_left, List.getElem?_append_left (by simp only [length_delimit]; omega),
+    Nat.add_sub_cancel_left, List.getElem?_append_left (by enc_len),
     getElem?_delimit_two_mul_add_one hi, List.getElem?_eq_getElem hi]
 
 private theorem getElem?_append_frame_end (u w v : List Bool) :
     (u ++ delimit w ++ v)[u.length + 2 * w.length]? = some false := by
   rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-    List.getElem?_append_left (by simp only [length_delimit]; omega),
+    List.getElem?_append_left (by enc_len),
     getElem?_delimit_two_mul_length]
 
 private theorem sacInput_inputBit {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {i : ℕ} (hi : i < x.length) :
     (sacInput x C)[2 * i + 1]? = some x[i] := by
   rw [sacInput_eq, List.append_assoc, List.append_assoc,
-    List.getElem?_append_left (by simp only [length_delimit]; omega),
+    List.getElem?_append_left (by enc_len),
     getElem?_delimit_two_mul_add_one hi, List.getElem?_eq_getElem hi]
 
 private theorem sacInput_gatesPrefix_length (x : List Bool) :
     (delimit x ++ delimit (encUnary x.length)).length = 4 * x.length + 2 := by
-  simp only [List.length_append, length_delimit, encUnary_apply, List.length_replicate]; omega
+  enc_len
 
 private theorem sacInput_outPrefix_length (x : List Bool)
     (C : Circuit Unbounded.signature x.length 1) :
     (delimit x ++ delimit (encUnary x.length) ++ delimit (gatesBits C)).length =
       4 * x.length + 2 + 2 * (gatesBits C).length + 1 := by
-  rw [List.length_append, sacInput_gatesPrefix_length, length_delimit]; omega
+  enc_len [sacInput_gatesPrefix_length]
 
 private theorem sacInput_gates_length_le (x : List Bool)
     (C : Circuit Unbounded.signature x.length 1) :
@@ -3607,14 +3315,11 @@ private theorem sacInput_opTrue {x : List Bool} {C : Circuit Unbounded.signature
     (sacInput x C)[sacGateBit x.length (gateOff C k) (2 * j)]? = some true := by
   have hlt : k < C.code.1.length := C.length_code_fst.symm ▸ hk
   have hq : 2 * j < (Circuit.encGate Unbounded.encOp C.code.1[k]).length := by
-    simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-      List.length_append, length_delimit, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [Circuit.encGate, Unbounded.encOp, Function.Embedding.coeFn_mk]
   rw [sacInput_gateBit hk hq]
   have h : (Circuit.encGate Unbounded.encOp C.code.1[k])[2 * j]? = some true := by
     simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk]
-    rw [List.getElem?_append_left
-        (by simp only [length_delimit, encUnary_apply, List.length_replicate]; omega),
+    rw [List.getElem?_append_left (by enc_len),
       getElem?_delimit_two_mul (by simp only [encUnary_apply, List.length_replicate]; exact hj)]
   rw [List.getElem?_eq_getElem hq] at h
   exact h
@@ -3625,15 +3330,12 @@ private theorem sacInput_opFalse {x : List Bool} {C : Circuit Unbounded.signatur
       (2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat)]? = some false := by
   have hlt : k < C.code.1.length := C.length_code_fst.symm ▸ hk
   have hq : 2 * C.code.1[k].1.toNat < (Circuit.encGate Unbounded.encOp C.code.1[k]).length := by
-    simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-      List.length_append, length_delimit, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [Circuit.encGate, Unbounded.encOp, Function.Embedding.coeFn_mk]
   rw [sacInput_gateBit hk hq]
   have h : (Circuit.encGate Unbounded.encOp C.code.1[k])[2 * C.code.1[k].1.toNat]? =
       some false := by
     simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk]
-    rw [List.getElem?_append_left
-      (by simp only [length_delimit, encUnary_apply, List.length_replicate]; omega)]
+    rw [List.getElem?_append_left (by enc_len)]
     simpa only [encUnary_apply, List.length_replicate] using
       getElem?_delimit_two_mul_length (encUnary C.code.1[k].1.toNat)
   rw [List.getElem?_eq_getElem hq] at h
@@ -3647,9 +3349,7 @@ private theorem wireOff_zero (g : Unbounded.Op × List ℕ) :
 
 private theorem wireOff_succ (g : Unbounded.Op × List ℕ) {r : ℕ} (hr : r < g.2.length) :
     wireOff g (r + 1) = wireOff g r + (2 * (encNat g.2[r]).length + 1) := by
-  simp only [wireOff, List.take_succ_eq_append_getElem hr, encList_append, encList_cons,
-    encList_nil, List.append_nil, List.length_append, length_delimit]
-  omega
+  enc_len [wireOff, List.take_succ_eq_append_getElem hr, encList_append, List.append_nil]
 
 private theorem wireOff_le (g : Unbounded.Op × List ℕ) {r : ℕ} (_hr : r ≤ g.2.length) :
     wireOff g r ≤ (Circuit.encGate Unbounded.encOp g).length := by
@@ -3673,8 +3373,7 @@ private theorem gateOff_encGate_le {n : ℕ} (C : Circuit Unbounded.signature n 
 
 private theorem encOp_length_le_encGate (g : Unbounded.Op × List ℕ) :
     2 * g.1.toNat + 1 ≤ (Circuit.encGate Unbounded.encOp g).length := by
-  simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-    List.length_append, length_delimit, encUnary_apply, List.length_replicate]; omega
+  enc_len [Circuit.encGate, Unbounded.encOp, Function.Embedding.coeFn_mk]
 
 private theorem two_mul_encNat_child_le_encGate (g : Unbounded.Op × List ℕ) {r : ℕ}
     (hr : r < g.2.length) :
@@ -3717,7 +3416,7 @@ private theorem sacInput_gateWire_getElem? {x : List Bool}
     simp only [Circuit.encGate, encProd_apply]
     rw [encList_split_at encNat g.2 hr', ← List.append_assoc, ← List.append_assoc, ← hpre,
       List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-      List.getElem?_append_left (by simp only [length_delimit]; omega)]
+      List.getElem?_append_left (by enc_len)]
   rw [List.getElem?_eq_getElem hq] at h
   exact h
 
@@ -3965,8 +3664,7 @@ private theorem replay_readOut {x : List Bool} {C : Circuit Unbounded.signature 
   set outStart := 4 * x.length + 2 + 2 * G.length + 1
   set bs := encNat w
   have hlenY : outStart + 2 * bs.length + 1 ≤ y.length := by
-    simp only [y, sacInput_eq, List.length_append, length_delimit, encUnary_apply,
-      List.length_replicate, outStart, G, bs, w]; omega
+    enc_len [y, sacInput_eq, outStart, G, bs, w]
   have hw_lt : w < x.length + C.size := Wire.toNat_lt _
   have hx_le : x.length ≤ y.length := by dsimp only [outStart] at hlenY; omega
   have hsize_le : C.size ≤ y.length := sacInput_size_le
@@ -4285,7 +3983,7 @@ private theorem replay_orSkipWire {x : List Bool} {C : Circuit Unbounded.signatu
   have hwo_succ : wireOff g (r + 1) = wireOff g r + (2 * bs.length + 1) := wireOff_succ g hr'
   have hrem_le : g.2.length ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    simp only [Circuit.encGate, encProd_apply, List.length_append]; omega
+    enc_len [Circuit.encGate]
   let f (i : ℕ) : SacEvalState × List EvalStackSym :=
     if i ≤ bs.length then
       (⟨10, x.length, wireOff g r + 2 * i, gateOff C k, rem, 0, 1, cw, rd, 0, 0, .stay, false⟩, st)
@@ -4787,8 +4485,7 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
   have hgo_le := gateOff_encGate_le C hk
   have hm_le : m ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    simp only [Circuit.encGate, encProd_apply, List.length_append] at *
-    omega
+    enc_len [Circuit.encGate]
   have hwo_r := wireOff_le g (by omega : r ≤ g.2.length)
   have hwo_succ := wireOff_succ g (by omega : r < g.2.length)
   have hwo_m := wireOff_mono g (by omega : r + 1 ≤ m) (by omega)
@@ -4875,8 +4572,7 @@ private theorem replay_orChoose_all {x : List Bool} {C : Circuit Unbounded.signa
     simp only [g, hline, Line.length_code_snd, hop']
   have hm_le : m ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    simp only [Circuit.encGate, encProd_apply, List.length_append] at *
-    omega
+    enc_len [Circuit.encGate]
   have hmain : ∀ rem, ∀ (r : ℕ) (hrem : m - r = rem) (hr : r < m) (cs : List Bool),
       let s9 : SacEvalState :=
         ⟨9, x.length, wireOff g r, gateOff C k, m - r, 0, 1, x.length + k, rd, 0, 0, .stay, false⟩
@@ -6255,9 +5951,7 @@ private theorem sacEval_startup_replay {x : List Bool} {C : Circuit Unbounded.si
   have hLstart : Lstart ≤ B := by
     have hlenY : 4 * x.length + 2 + 2 * (gatesBits C).length + 1 +
         2 * (encNat (C.outputs 0).toNat).length + 1 = (sacInput x C).length := by
-      simp only [sacInput_eq, List.length_append, length_delimit, encUnary_apply,
-        List.length_replicate, gatesBits]
-      omega
+      enc_len [sacInput_eq, gatesBits]
     dsimp only [Lstart, B]
     omega
   exact ⟨hLstart, sacReplay_append h1_eq h1_bd h2_eq h2_bd⟩

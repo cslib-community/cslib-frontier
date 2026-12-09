@@ -11,7 +11,9 @@ public import CslibFrontier.Probability.ChiSquare
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Algebra.Module.LinearMap.End
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.InnerProductSpace.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Exp
@@ -154,11 +156,8 @@ noncomputable def lazy (P : MarkovChain S) : MarkovChain S where
 
 /-- Pointwise transition probabilities of `P.lazy` without `DecidableEq`. -/
 theorem lazy_apply_eq (P : MarkovChain S) (x y : S) :
-    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y := by
-  change ((PMF.uniformOfFintype Bool).bind fun b => if b then P x else PMF.pure x) y = _
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte,
-    Bool.false_eq_true]
+    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y :=
+  PMF.uniformOfFintype_bool_bind_apply (fun b => if b then P x else PMF.pure x) y
 
 /-- Transition probabilities of `P.lazy`: `(1 / 2) P(x, y) + (1 / 2) 1_{y = x}`. -/
 theorem lazy_apply [DecidableEq S] (P : MarkovChain S) (x y : S) :
@@ -262,12 +261,8 @@ theorem stepOp_lazy_apply (P : MarkovChain S) (f : S → ℝ) (x : S) :
   have h1 : (1 : MarkovChain S).stepOp f x = f x := by simp
   rw [← h1, stepOp_apply, stepOp_apply, stepOp_apply, ← sum_add_distrib, sum_div]
   refine sum_congr rfl fun y _ => ?_
-  have hne1 : (2 : ℝ≥0∞)⁻¹ * P x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((P x).apply_ne_top y)
-  have hne2 : (2 : ℝ≥0∞)⁻¹ * PMF.pure x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((PMF.pure x).apply_ne_top y)
-  rw [lazy_apply_eq, ENNReal.toReal_add hne1 hne2, ENNReal.toReal_mul, ENNReal.toReal_mul,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_apply]
+  rw [lazy_apply_eq, one_apply]
+  ennreal_to_real
   ring
 
 /-- `ℓ^∞` contraction of `P.stepOp` ([LevinPeres2017], Exercise 12.1(a), p. 177). -/
@@ -436,16 +431,14 @@ theorem dirichletForm_sub_const (P : MarkovChain S) (π : PMF S) (f : S → ℝ)
 /-- Passing to the lazy chain halves the Dirichlet form. -/
 theorem dirichletForm_lazy (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
     P.lazy.dirichletForm π f = P.dirichletForm π f / 2 := by
-  unfold dirichletForm
-  have hterm (x y : S) :
-      (π x).toReal * (P.lazy x y).toReal * (f x - f y) ^ 2 =
-        ((π x).toReal * (P x y).toReal * (f x - f y) ^ 2) / 2 := by
-    rcases eq_or_ne x y with rfl | hxy
-    · simp
-    · rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-      ring
-  simp_rw [hterm, ← sum_div]
-  ring
+  simp only [dirichletForm, mul_div_assoc, sum_div]
+  congr 1
+  refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
+  rcases eq_or_ne x y with rfl | hxy
+  · simp
+  · rw [lazy_apply_of_ne P hxy]
+    ennreal_to_real
+    ring
 
 /-- **Dirichlet form identity for reversible Markov chains** ([LevinPeres2017], Lemma 13.6,
 pp. 181–182): `𝓔(f) = ⟨f, f⟩_π - ⟨f, P f⟩_π`. -/

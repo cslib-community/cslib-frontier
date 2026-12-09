@@ -437,8 +437,7 @@ theorem array_ends_le_frontier {base frontier : ℕ} (p : KickTreeParams)
   have hv := val_end_le_totalSpace p
   have he := elev_end_le_totalSpace p
   have ho := occ_end_le_totalSpace p
-  dsimp only [quotWords, valWords, elevWords, occWords] at hq hv he ho
-  omega
+  wram_omega
 
 /-- Admissible memory history for `querySlotProg` when `[base, base + totalSpace p)` lies below
 `s.frontier`. -/

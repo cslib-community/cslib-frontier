@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Semantics
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Inductive counting for negated closures
@@ -585,9 +586,7 @@ private theorem scan_mid (hw : w₁ = b + 14 + 5 * k + wb.length)
   obtain ⟨hkR, hlen, -, -, -, -, hY, -⟩ := hpre.of_kept hinv.kept
   obtain ⟨-, hX, hsub, hlt, hS, -⟩ := hinv
   have hx : x ∉ Sel := fun h => Nat.lt_irrefl _ (hlt x h)
-  have hcard : Sel.card + 1 ≤ B := by
-    simpa only [Finset.card_insert_of_notMem hx] using
-      (Finset.card_le_card (Finset.insert_subset hmem hsub)).trans (card_countRound_le.trans hNB)
+  have hcard : Sel.card + 1 ≤ B := by finset_card [card_countRound_le]
   have hS₃ : regs₃.getD (base + 5) 0 = Sel.card := by
     rw [hk₃.getD_eq _ (by omega), hk₂.getD_eq _ (by omega), hS]
   obtain ⟨regs₄, hr₄, hk₄, hS₄, hout₄⟩ := scan_count (w := w) hw hP

@@ -12,7 +12,9 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.Isolation
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.UniformOrder
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.MeanInequalities
 
 /-!
@@ -381,28 +383,21 @@ theorem runWith_apply_restrict {O : (Fin n → Option Bool) → Fin n → Option
       have hxi : x ∉ prefixSet π i := apply_notMem_prefixSet_self π h
       have hT'x : T' = Function.update T x (some (σ x)) := by
         simp only [T', T, x, prefixSet_succ π h, restrict_insert]
-      rw [runWith_succ O π h, PMF.bind_apply, tsum_eq_single T]
-      · rw [PMF.map_apply, tsum_eq_single (σ x)]
-        · rw [ite_eq_left hT'x, ih, unforcedCountWith_succ O σ π h, pow_add]
-          congr 1
-          split_ifs with hU
-          · rw [stepWith_of_eq_none hU]
-            simp [Cslib.Probability.PMF.uniformOfFintype_apply]
-          · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp hU
-            rw [stepWith_of_eq_some hb, hO T (fun _ _ => eq_of_restrict_eq_some) x b hb]
-            simp
-        · intro b hb
-          exact ite_eq_right fun e => hb (by simpa [hT'x, x] using (congrFun e x).symm)
-      · intro τ hτ
-        by_cases hsupp : τ ∈ (runWith O π i).support
-        · rw [PMF.map_apply]
-          convert mul_zero _
-          refine tsum_eq_zero_iff.mpr fun b => ite_eq_right fun e => hτ ?_
-          funext y
-          rcases eq_or_ne y x with rfl | hy
-          · simp [T, restrict, hxi, eq_none_of_mem_support_runWith hsupp hxi]
-          · simpa only [hT'x, x, Function.update_of_ne hy] using (congrFun e y).symm
-        · rw [(PMF.apply_eq_zero_iff _ _).mpr hsupp, zero_mul]
+      rw [runWith_succ O π h, Cslib.Probability.PMF.bind_map_apply_eq_of_unique _
+          (a₀ := T) (b₀ := σ x) hT'x.symm fun τ hsupp b _ e =>
+            ⟨funext fun y => by
+              rcases eq_or_ne y x with rfl | hy
+              · simp [T, restrict, hxi, eq_none_of_mem_support_runWith hsupp hxi]
+              · simpa only [hT'x, x, Function.update_of_ne hy] using congrFun e y,
+             by simpa [hT'x, x] using congrFun e x⟩,
+        ih, unforcedCountWith_succ O σ π h, pow_add]
+      congr 1
+      split_ifs with hU
+      · rw [stepWith_of_eq_none hU]
+        simp [Cslib.Probability.PMF.uniformOfFintype_apply]
+      · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp hU
+        rw [stepWith_of_eq_some hb, hO T (fun _ _ => eq_of_restrict_eq_some) x b hb]
+        simp
     · have hpref : prefixSet π (i + 1) = prefixSet π i :=
         Finset.ext fun _ => by simp only [mem_prefixSet]; omega
       have hcnt : unforcedCountWith O σ π (i + 1) = unforcedCountWith O σ π i :=
@@ -427,13 +422,11 @@ theorem roundWith_apply_eq {O : (Fin n → Option Bool) → Fin n → Option Boo
     ((roundWith O) fun x => some (σ x)).toReal =
       ∑ π : Equiv.Perm (Fin n),
         ((n.factorial : ℝ))⁻¹ * (1 / 2 : ℝ) ^ unforcedCountWith O σ π n := by
-  rw [roundWith, Probability.PMF.monad_bind_eq_bind, PMF.bind_apply, tsum_fintype,
-    ENNReal.toReal_sum (fun π _ => ENNReal.mul_ne_top
-    (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
+  rw [roundWith, Probability.PMF.monad_bind_eq_bind, Probability.PMF.bind_apply_toReal]
   refine sum_congr rfl fun π _ => ?_
-  rw [← restrict_prefixSet_self σ π, runWith_apply_restrict hO π, ENNReal.toReal_mul,
-    Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Fintype.card_perm, Fintype.card_fin, ENNReal.toReal_pow, ENNReal.toReal_inv]
+  rw [← restrict_prefixSet_self σ π, runWith_apply_restrict hO π,
+    Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_perm, Fintype.card_fin]
+  ennreal_to_real
   norm_num
 
 /-- The variables without an oracle value along a whole run are those whose predecessors in the

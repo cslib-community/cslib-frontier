@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -145,17 +146,6 @@ theorem traceGap_mem_GapP (V : UniformVerifierFamily) {d : α → ℕ}
     simp only [List.length_append, List.length_ofFn]
     rfl
 
-/-- **Bernoulli**: `2^{m+1} B^{B (m+1)} ≤ (B + 1)^{B (m+1)}` for `B ≥ 1`. -/
-private theorem two_pow_mul_pow_le {B : ℕ} (hB : 1 ≤ B) (m : ℕ) :
-    (2 : ℝ) ^ (m + 1) * (B : ℝ) ^ (B * (m + 1)) ≤ ((B : ℝ) + 1) ^ (B * (m + 1)) := by
-  have hBpos : (0 : ℝ) < B := by exact_mod_cast hB
-  have h1 : 2 * (B : ℝ) ^ B ≤ ((B : ℝ) + 1) ^ B := by
-    have := one_add_mul_le_pow (a := (1 / B : ℝ)) (by linarith [one_div_pos.mpr hBpos]) B
-    rwa [mul_one_div_cancel hBpos.ne', one_add_one_eq_two, one_add_div hBpos.ne', div_pow,
-      le_div_iff₀ (by positivity)] at this
-  rw [pow_mul, pow_mul, ← mul_pow]
-  exact pow_le_pow_left₀ (by positivity) h1 _
-
 /-- A trace-power count and a polynomial-time threshold with a factor-two gap on the promise. -/
 private theorem exists_trace_gap_threshold {c s : ℕ → ℝ} {B D : ℕ → ℕ}
     (hBp : ComputableInPolyTime B encUnary encUnary)
@@ -222,7 +212,7 @@ private theorem exists_trace_gap_threshold {c s : ℕ → ℝ} {B D : ℕ → �
       (V.acceptProb_nonneg (enc a) (ket 0)).trans ((hV a).2 hno (ket 0) (norm_ket _))
     have hT := V.traceGap_le (enc a) ((hV a).2 hno) (J a)
     have hsD : (s (enc a).length * e a) ^ J a ≤ (b a : ℝ) ^ J a := by gcongr
-    have hbern := two_pow_mul_pow_le hb1 (m a)
+    have hbern := Real.two_pow_mul_pow_le hb1 (m a)
     have : 2 * (e a : ℝ) ^ J a * V.traceGap (enc a) (J a) ≤ (T a : ℝ) := by
       rw [hTr]
       calc 2 * (e a : ℝ) ^ J a * V.traceGap (enc a) (J a)

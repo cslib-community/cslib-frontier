@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.Protocol
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -428,9 +428,7 @@ theorem friBatchFloorThreshold_bounds {d : ℕ} (C : Submodule F (OracleTable d 
   · rw [div_le_iff₀ hnR_pos]
     exact Nat.floor_le hαn_nn
   · rw [div_lt_iff₀ hnR_pos]
-    have he_cast : (e : ℝ) + ((B : ℝ) + 1) = (2 ^ d : ℝ) := by
-      exact_mod_cast (show e + (B + 1) = 2 ^ d by omega)
-    linarith [Nat.lt_floor_add_one (α * (2 ^ d : ℝ))]
+    cast_linarith [show e + (B + 1) = 2 ^ d by omega, Nat.lt_floor_add_one (α * (2 ^ d : ℝ))]
 
 namespace FRISmoothParams
 

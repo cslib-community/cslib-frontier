@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Online.Randomized
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
@@ -68,8 +69,7 @@ private theorem mem_support_prodPMFList {α β : Type} [DecidableEq α] (d : β)
   | nil => cases ha
   | cons a' as ih =>
     rw [List.nodup_cons] at hl
-    simp only [prodPMFList, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hf
-    obtain ⟨x, hx, g, hg, rfl⟩ := hf
+    supp_cases hf [prodPMFList] with ⟨x, hx, g, hg, rfl⟩
     by_cases h : a = a'
     · subst h
       simpa only [Function.update_self] using hx
@@ -182,8 +182,7 @@ private theorem sampleTree_support_valid {P : Problem} [DecidableEq P.Req]
       tbl ∈ (sampleTree B k m S).support →
       tbl [] = m ∧ ∀ reqs ∈ S, reqs.length ≤ k → TableValidOn B m tbl reqs
   | 0, m, S, tbl, htbl => by
-    rw [sampleTree, PMF.support_pure, Set.mem_singleton_iff] at htbl
-    subst htbl
+    supp_cases htbl [sampleTree]
     refine ⟨rfl, fun reqs _ hlen => ?_⟩
     cases reqs with
     | nil => rfl
@@ -191,8 +190,7 @@ private theorem sampleTree_support_valid {P : Problem} [DecidableEq P.Req]
       simp only [List.length_cons] at hlen
       omega
   | k + 1, m, S, tbl, htbl => by
-    simp only [sampleTree, PMF.mem_support_map_iff] at htbl
-    obtain ⟨f, hf, rfl⟩ := htbl
+    supp_cases htbl [sampleTree] with ⟨f, hf, rfl⟩
     refine ⟨rfl, fun reqs hreqs hlen => ?_⟩
     cases reqs with
     | nil => rfl
@@ -201,8 +199,7 @@ private theorem sampleTree_support_valid {P : Problem} [DecidableEq P.Req]
         rw [Finset.mem_toList, Finset.mem_biUnion]
         exact ⟨r :: rs, hreqs, by simp only [Finset.mem_singleton]⟩
       have hfr := mem_support_prodPMFList (fun _ => m) (Finset.nodup_toList _) _ hf hr
-      rw [PMF.mem_support_bind_iff] at hfr
-      obtain ⟨m', hm', hsub⟩ := hfr
+      supp_cases hfr with ⟨m', hm', hsub⟩
       have hrs : rs ∈ S.biUnion fun | [] => ∅ | r' :: rs => if r' = r then {rs} else ∅ := by
         rw [Finset.mem_biUnion]
         exact ⟨r :: rs, hreqs, by simp only [↓reduceIte, Finset.mem_singleton]⟩

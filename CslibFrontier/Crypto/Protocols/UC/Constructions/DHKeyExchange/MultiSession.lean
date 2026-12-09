@@ -14,12 +14,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction
 public import
   CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Tight Multi-Session UC Realization of Diffie–Hellman Key Exchange from DDH
@@ -219,9 +218,7 @@ private def DhTripleValid (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
 private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRealTriple F κ d).eval.support) :
     DhTripleValid F d t := by
-  simp only [dhRealTriple, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  obtain ⟨x0, _, x1, _, rfl⟩ := ht
+  supp_cases ht [dhRealTriple] with ⟨x0, -, x1, -, rfl⟩
   exact ⟨⟨(x0 : ZMod (F.order d)) • F.generator d, by
       simpa [shareWord, ZMod.natCast_zmod_val] using F.smul_encode d x0 (F.generator d)⟩,
     ⟨(x1 : ZMod (F.order d)) • F.generator d, by
@@ -231,12 +228,7 @@ private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFami
 private theorem mem_support_dhRandomTriple_valid (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRandomTriple F κ d).eval.support) :
     DhTripleValid F d t := by
-  simp only [dhRandomTriple, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  obtain ⟨x0, _, x1, _, k, hk, rfl⟩ := ht
-  simp only [uniformKey, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨c, _, rfl⟩ := hk
+  supp_cases ht [dhRandomTriple, uniformKey] with ⟨x0, -, x1, -, _, ⟨c, -, rfl⟩, rfl⟩
   exact ⟨⟨(x0 : ZMod (F.order d)) • F.generator d, by
       simpa [shareWord, ZMod.natCast_zmod_val] using F.smul_encode d x0 (F.generator d)⟩,
     ⟨(x1 : ZMod (F.order d)) • F.generator d, by
@@ -540,10 +532,8 @@ private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupF
       (∀ sid t, s'.2 sid = some t → DhTripleValid F d t) ∧ (iE.reply q r).length ≤ L κ) := by
   dsimp only
   refine ⟨fun s0 hs0 sid t hst => ?_, fun q s hs r s' hmem => ?_⟩
-  · simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hs0
-    obtain ⟨_, hs0_2⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hs0)
-    simp [hs0_2] at hst
+  · supp_cases hs0 [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy]
+    simp at hst
   · obtain ⟨hP0, hPd, hPk, hN0, _, hNd, hN2, hN3, hNk⟩ := hbound
     rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | a⟩
     · cases inp with
@@ -615,19 +605,12 @@ private theorem isOraclePPTOn_loweredAbsorbed
   obtain ⟨capA, hcapPoly, hcapReach⟩ := hcapA
   have hAZ : (absorbAdversary ∅ A Z).IsPPT party realNet :=
     hZ.link_of_reachable (hA.liftAdversary (party := party)) ∅ capA hcapPoly hcapReach
-  have hprep : ComputableInPolyTime
-      (fun p : ℕ × List Bool => EnvParam.mk p.1 (L p.1) p.2)
-      (encProd encUnary encBits) encEnvParam := by
-    fun_prop
-  have hsecond : IsOraclePPTOn (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool =>
-        ProbOracleComp.lowerWith execI (L p.1) (absorbAdversary ∅ A Z p.1 p.2)) :=
-    hAZ.preprocess hprep
-  have hfirst : IsOraclePPTOn (Operation := execI.Channel) encUnary encBits
-      (fun κ => ProbOracleComp.sample (draw κ)) :=
-    let _ : Finite execI.Channel := execI.finite
-    hdraw.isOraclePPTOn
-  refine (hfirst.bind_pair hsecond).of_eq fun κ => ?_
+  have : Finite execI.Channel := execI.finite
+  have _ := hAZ.preprocess (input := encProd encUnary encBits)
+    (prepare := fun p : ℕ × List Bool => EnvParam.mk p.1 (L p.1) p.2) (by realize_ppt)
+  refine (by realize_ppt : IsOraclePPTOn encUnary encBool fun κ =>
+    ProbOracleComp.sample (draw κ) >>= fun aux =>
+      ProbOracleComp.lowerWith execI (L κ) (absorbAdversary ∅ A Z κ aux)).of_eq fun κ => ?_
   simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
     ProbOracleComp.simulate_sample]
   rfl
@@ -651,52 +634,9 @@ private theorem isOraclePPTOn_adaptLowerHandler {n : ℕ} {In Out NetQ NetR : Ty
       (fun pair => adaptLowerHandler party realNet pair.1 pair.2) := by
   let execI := WordInterface.exec party realNet
   have : Finite execI.Channel := execI.finite
-  let EIn := encProd encEnvParam (encProd (encFinite execI.Channel) encBits)
-  have hq : IsOraclePPTOn EIn encBits
-      (fun p : EnvParam × (execI.Channel × List Bool) =>
-        List.take p.1.replyBound <$>
-          ProbOracleComp.query (p.2.1, execI.requestNormalize p.2.1 p.2.2)) :=
-    IsOraclePPTOn.query_take_with (Operation := execI.Channel)
-      (opEncoding := encFinite execI.Channel)
-      (show ComputableInPolyTime (fun p : EnvParam × (execI.Channel × List Bool) => p.2.1)
-        EIn (encFinite execI.Channel) by dsimp only [EIn]; fun_prop)
-      (execI.computable_requestNormalize.comp
-        (ComputableInPolyTime.snd encEnvParam (encProd (encFinite execI.Channel) encBits)))
-      (show ComputableInPolyTime
-          (fun p : EnvParam × (execI.Channel × List Bool) => p.1.replyBound) EIn encUnary by
-        dsimp only [EIn]; fun_prop)
-  have hyes : IsOraclePPTOn EIn encBits
-      (fun p : EnvParam × (execI.Channel × List Bool) =>
-        (fun raw => execI.replyNormalize p.2.1 raw) <$>
-          (List.take p.1.replyBound <$>
-            ProbOracleComp.query (p.2.1, execI.requestNormalize p.2.1 p.2.2))) := by
-    refine hq.map_with (f := fun p raw => execI.replyNormalize p.2.1 raw) ?_
-    have hch : ComputableInPolyTime
-        (fun p : (EnvParam × (execI.Channel × List Bool)) × List Bool => p.1.2.1)
-        (encProd EIn encBits) (encFinite execI.Channel) := by
-      dsimp only [EIn]
-      fun_prop
-    have hraw : ComputableInPolyTime
-        (fun p : (EnvParam × (execI.Channel × List Bool)) × List Bool => p.2)
-        (encProd EIn encBits) encBits := by
-      dsimp only [EIn]
-      fun_prop
-    exact execI.computable_replyNormalize.comp (hch.prod hraw)
-  have hno : IsOraclePPTOn (Operation := execI.Channel) EIn encBits
-      (fun _ : EnvParam × (execI.Channel × List Bool) => pure ([] : List Bool)) :=
-    (ComputableInPolyTime.const ([] : List Bool)).isOraclePPTOn
-  have hcond : ComputableInPolyTime
-      (fun p : EnvParam × (execI.Channel × List Bool) =>
-        decide (execI.requestNormalize p.2.1 p.2.2 = p.2.2))
-      EIn encBool := by
-    have h1 := execI.computable_requestNormalize.comp
-      (ComputableInPolyTime.snd encEnvParam (encProd (encFinite execI.Channel) encBits))
-    have h2 : ComputableInPolyTime
-        (fun p : EnvParam × (execI.Channel × List Bool) => p.2.2) EIn encBits := by
-      dsimp only [EIn]
-      fun_prop
-    exact h1.decide_eq' h2
-  exact IsOraclePPTOn.ite hcond hyes hno
+  have _ := execI.computable_requestNormalize
+  have _ := execI.computable_replyNormalize
+  realize_ppt [adaptLowerHandler]
 
 private theorem adaptLowerHandler_length_le {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (realNet : WordPort NetQ NetR) :
@@ -713,8 +653,7 @@ private theorem adaptLowerHandler_length_le {n : ℕ} {In Out NetQ NetR : Type}
   refine ⟨res, by dsimp only [res]; fun_prop, fun e ⟨ch, w⟩ reply hr => ?_⟩
   dsimp only [adaptLowerHandler] at hr
   split_ifs at hr with hnorm
-  · obtain ⟨raw, hr1, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨raw0, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr1
+  · supp_cases hr with ⟨_, ⟨raw0, -, rfl⟩, rfl⟩
     have hl : (execI.replyNormalize ch (List.take e.replyBound raw0)).length ≤
         c * ((encProd (encFinite execI.Channel) encBits
           (ch, List.take e.replyBound raw0)).length + 1) ^ d :=
@@ -949,11 +888,9 @@ theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
           (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z)
           (fun κ aux => eval_exec_dhMultiIdeal_empty F gen A Z κ aux) κ]
       exact advantage_dhMulti_prog_le_of_queryBounded F gen Q prog κ (hQ κ)
-    have htail : Negligible (fun κ => ((10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ)) := by
-      have hpoly : PolynomiallyBounded (fun κ => 10 * (Q κ + 1)) :=
-        (PolynomiallyBounded.const 10).mul (hQpb.add (PolynomiallyBounded.const 1))
-      simpa [Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hpoly.negligible_div_two_pow
-    exact negligible_of_le (((hddh _ hD).add hddh.negligible_expected_inv_order).add htail) hadv
+    have _ := hddh _ hD
+    have _ := hddh.negligible_expected_inv_order
+    negligible using hadv
   · exact Computational.Close.of_eval_eq fun κ aux =>
       eval_exec_dhMulti_eq_of_nonempty F gen C hC A Z κ aux
 

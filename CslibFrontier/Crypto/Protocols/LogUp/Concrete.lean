@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.LogUp
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 
 /-!
@@ -88,13 +89,6 @@ namespace Cslib.Crypto.Protocols.LogUp
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-private theorem map_decide_false {α : Type*} (p : PMF α) (P : α → Prop) [DecidablePred P] :
-    (p.map fun x => decide (P x)) false = p.toOuterMeasure {x | ¬ P x} := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext x
-  simp
-
 section GrandProduct
 
 /-- Randomized prover outputting pairs of field lists `(a, b)` for the grand-product multiset
@@ -152,9 +146,6 @@ theorem succWithin_grandProdVerifyGame {F : ℕ → Type} {Resource : Type*}
       (fun n r => ((D n r : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) ^ (k n)) := by
   intro n r P hw
   rw [Game.succProbability, grandProdVerifyGame]
-  have hcard0 : (Fintype.card (F n) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hfin : ((D n r : ℝ≥0∞) / (Fintype.card (F n) : ℝ≥0∞)) ^ (k n) ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hcard0)
   have hle : ((P.chooseLists n).bind fun (a, b) =>
       (PMF.uniformOfFintype (Fin (k n) → F n)).map fun γs =>
         decide (∀ u : Fin (k n),
@@ -163,7 +154,7 @@ theorem succWithin_grandProdVerifyGame {F : ℕ → Type} {Resource : Type*}
     refine Cslib.Probability.PMF.bind_apply_le_on_support (P.chooseLists n) fun ⟨a, b⟩ hab => ?_
     obtain ⟨hne, hmax⟩ := hinvalid n r P hw a b hab
     dsimp only
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+    rw [Cslib.Probability.PMF.map_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n) → F n |
         ∀ u, (a.map (fun y => x u + y)).prod = (b.map (fun y => x u + y)).prod} =
@@ -172,8 +163,7 @@ theorem succWithin_grandProdVerifyGame {F : ℕ → Type} {Resource : Type*}
       Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_fin]
     refine pow_le_pow_left' ((toOuterMeasure_grandProd_eval_eq_le hne).trans ?_) _
     gcongr
-  have hnn := ENNReal.toNNReal_mono hfin hle
-  simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal using hle
 
 end GrandProduct
 
@@ -209,10 +199,6 @@ theorem indistinguishableWithin_logUpVerifyGame_valid {Resource : Type*} (q k : 
   intro n r P hw
   rw [Game.advantage_pure_true, Game.failProbability]
   dsimp only [logUpVerifyGame]
-  have hq0 : (q n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero
-  have hfin : (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hq0)
   have hfail : ((P.chooseWitness n).bind fun ⟨t, f, m⟩ =>
       (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).map fun βs =>
         decide (∀ u : Fin (k n), (∀ x ∈ f, βs u + x ≠ 0) ∧ (∀ y ∈ t, βs u + y ≠ 0) ∧
@@ -222,7 +208,7 @@ theorem indistinguishableWithin_logUpVerifyGame_valid {Resource : Type*} (q k : 
       fun ⟨t, f, m⟩ hmem => ?_
     obtain ⟨ht, hf, hm, hcard⟩ := hvalid n r P hw t f m hmem
     dsimp only
-    rw [map_decide_false]
+    rw [Cslib.Probability.PMF.map_decide_apply_false]
     have hft : f.toFinset ∪ t.toFinset = t.toFinset :=
       Finset.union_eq_right.mpr fun x hx => List.mem_toFinset.mpr (hf x (List.mem_toFinset.mp hx))
     refine ((PMF.toOuterMeasure _).mono (s₂ := {βs : Fin (k n) → ZMod (q n) |
@@ -251,8 +237,7 @@ theorem indistinguishableWithin_logUpVerifyGame_valid {Resource : Type*} (q k : 
             exact_mod_cast ((Finset.card_le_card hsub).trans Finset.card_image_le).trans
               (hft ▸ hcard)
         _ = (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) := by simp
-  have hnn := ENNReal.toNNReal_mono hfin hfail
-  simpa only [ENNReal.toNNReal_mul, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal using hfail
 
 /-- **LogUp concrete soundness:** over prime fields `ZMod (q n)`, any prover supported on invalid
 witnesses obeying the characteristic guards (`f.length < q n`, `∀ j, m j < q n`) and degree
@@ -269,9 +254,6 @@ theorem succWithin_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ) [∀ n
       (fun n r => ((D n r : ℝ≥0) / (q n : ℝ≥0)) ^ (k n)) := by
   intro n r P hw
   rw [Game.succProbability, logUpVerifyGame]
-  have hq0 : (q n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero
-  have hfin : ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) ^ (k n) ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hq0)
   have hle : ((P.chooseWitness n).bind fun ⟨t, f, m⟩ =>
       (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).map fun βs =>
         decide (∀ u : Fin (k n), (∀ x ∈ f, βs u + x ≠ 0) ∧ (∀ y ∈ t, βs u + y ≠ 0) ∧
@@ -281,7 +263,7 @@ theorem succWithin_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ) [∀ n
       fun ⟨t, f, m⟩ hmem => ?_
     obtain ⟨ht, hf, hm, hinv, hdeg⟩ := hinvalid n r P hw t f m hmem
     dsimp only
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+    rw [Cslib.Probability.PMF.map_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n) → ZMod (q n) | ∀ u, (∀ y ∈ f, x u + y ≠ 0) ∧
         (∀ y ∈ t, x u + y ≠ 0) ∧ logUpWitnessEval f (x u) = logUpTableEval t m (x u)} =
@@ -291,8 +273,7 @@ theorem succWithin_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ) [∀ n
       Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_fin]
     refine pow_le_pow_left' ((toOuterMeasure_logUp_eval_eq_le ht hf hm hinv).trans ?_) _
     gcongr
-  have hnn := ENNReal.toNNReal_mono hfin hle
-  simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal using hle
 
 /-- **Asymptotic recovery for LogUp:** along any schedule where `D n (r n) / q n ≤ c < 1` and the
 repetition count grows at least linearly (`n ≤ k n`), `Game.SuccWithin` yields asymptotic
@@ -315,10 +296,8 @@ theorem indistinguishable_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ)
   refine (succWithin_logUpVerifyGame q k D hinvalid).indistinguishable_pure_false
     PolyResource hsched fun r hr => ?_
   obtain ⟨c, hc1, hcle⟩ := hc r hr
-  refine negligible_of_le (negligible_geometric hc1) fun n => ?_
-  have hbase : ((D n (r n) : ℝ≥0) / (q n : ℝ≥0)) ^ (k n) ≤ c ^ (k n) :=
-    pow_le_pow_left₀ zero_le (hcle n) (k n)
-  exact hbase.trans (pow_le_pow_of_le_one zero_le hc1.le (hk n))
+  negligible using fun n =>
+    (pow_le_pow_left₀ zero_le (hcle n) (k n)).trans (pow_le_pow_of_le_one zero_le hc1.le (hk n))
 
 end LogUpGames
 
@@ -376,7 +355,7 @@ theorem not_succWithin_logUpVerifyGame_of_charWraparound {Resource : Type*} (q k
       (((q n₀ - 1 : ℕ) : ℝ≥0) / (q n₀ : ℝ≥0)) ^ (k n₀) := by
     rw [Game.succProbability, logUpVerifyGame, hP, PMF.pure_bind]
     dsimp only
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+    rw [Cslib.Probability.PMF.map_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n₀) → ZMod (q n₀) | ∀ u,
         (∀ y ∈ List.replicate (q n₀) (1 : ZMod (q n₀)), x u + y ≠ 0) ∧
@@ -421,8 +400,7 @@ theorem not_succWithin_logUpVerifyGame_of_charWraparound {Resource : Type*} (q k
               simp,
           Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
       rw [hcard_flt, div_eq_mul_inv]
-    rw [hcoord, ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
-      ENNReal.toNNReal_natCast]
+    ennreal_to_nnreal [hcoord]
   exact not_le_of_gt hε (hprob ▸ hsucc n₀ r₀ P hw)
 
 /-- **`k = 0` repetition refutation (`logUpVerifyGame`):** when `k n₀ = 0`, every verifier check

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
@@ -24,7 +24,9 @@ import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The multi-key MAC verification game
@@ -207,23 +209,16 @@ private theorem eval_multiKeyVqFirstWinExperiment_continuing {K M Tag : Type} [I
   · intro q st h
     simp [recordFirstWinningSlot, h]
   · intro q st r h reply t ht
-    cases q <;>
-      simp only [recordFirstWinningSlot, h, Option.isSome_some, ite_true, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at ht <;>
-      exact (congrArg (fun x => x.2.winningSlots.head?) ht).trans h
+    cases q <;> supp_cases ht [recordFirstWinningSlot, h, Option.isSome_some, ite_true] <;> exact h
   · intro q st r h reply t ht
     cases q with
     | inl pair =>
       rcases pair with ⟨i, m⟩
-      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-      obtain ⟨tag, -, heq⟩ := ht
-      exact (congrArg (fun x => x.2.winningSlots.head?) heq).trans h
+      supp_cases ht [recordWinningSlots, vqOracle, vqOracleWithFreshness]
+      exact h
     | inr pair =>
       rcases pair with ⟨⟨i, m⟩, tag⟩
-      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm, Bool.false_or,
-        PMF.mem_support_pure_iff] at ht
-      rw [congrArg (fun x => x.2.winningSlots.head?) ht]
+      supp_cases ht [recordWinningSlots, vqOracle, vqOracleWithFreshness, Bool.false_or]
       split <;> simp [h]
 
 /-- Existence of the recorded winning slot has the same law as the multi-key game's win flag. -/
@@ -455,24 +450,19 @@ theorem isCostBounded_multiKeyVqToSingleForger {K M Tag : Type} [Inhabited Tag]
   have hslot (slot : Fin (count + 1)) (localKeys : Fin count → K) :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
         (firstWinSlotForger slot localKeys sign verify A) budget := by
-    unfold firstWinSlotForger
-    apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    refine ProbOracleComp.IsCostBounded.run_interpret (cost := indexedCost)
+    refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (cost := indexedCost)
       (handler := firstWinSlotHandler slot localKeys sign verify) ?_ hA ⟨[], []⟩
     intro q st
     by_cases stopped : st.winningSlots.head?.isSome
     · cases q <;> simp only [StateT.run, firstWinSlotHandler, ite_eq_left stopped] <;>
         exact .pure _ _
     · rcases q with im | ⟨⟨i, m⟩, tag⟩
-      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped, Nat.add_zero] using
-          (hquery slot localKeys (.inl im)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped, Nat.add_zero] using
-          (hquery slot localKeys (.inr ((i, m), tag))).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0
-  simpa only [multiKeyVqToSingleForger, Nat.zero_add] using
-    (ProbOracleComp.isCostBounded_sample cost (ProbComp.unifFin count)).bind fun slot =>
-      (ProbOracleComp.isCostBounded_sample cost (OracleComp.replicateFin count keyGen)).bind
-        (hslot slot)
+      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped] using
+          (hquery slot localKeys (.inl im)).bind_pure
+      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped] using
+          (hquery slot localKeys (.inr ((i, m), tag))).bind_pure
+  exact ProbOracleComp.isCostBounded_sample_bind fun slot =>
+    ProbOracleComp.isCostBounded_sample_bind (hslot slot)
 
 private theorem multiKeyVqForgeExperiment_mass_eq_mul_single {K M Tag : Type} [Inhabited Tag]
     [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)
@@ -504,9 +494,7 @@ theorem multiKeyVqForgeExperiment_eq_mul_single {K M Tag : Type} [Inhabited Tag]
     Pr[multiKeyVqForgeExperiment keyGen sign verify A] = ((count + 1 : ℕ) : ℝ) *
       Pr[vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
         (fun () => multiKeyVqToSingleForger keyGen sign verify A)] := by
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using
-    congrArg ENNReal.toReal
-      (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A)
+  ennreal_to_real using multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A
 
 /-- Use fair bits to guess one of the `count + 1` slots, padding the range to
 `Probability.dyadicSize count`. A padding index returns before drawing keys or making queries.
@@ -650,8 +638,6 @@ theorem multiKeyVqForgeExperimentWithSetup_le_mul_single {K M Tag : Type} [Inhab
     refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun choice hchoice => ?_
     exact (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify choice.forger).le.trans
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hKeys choice hchoice)) zero_le)
-  have hfinite := ENNReal.mul_ne_top (ENNReal.natCast_ne_top maxKeys)
-    (PMF.apply_ne_top reduced.eval true)
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using ENNReal.toReal_mono hfinite hmass
+  ennreal_to_real using hmass
 
 end Cslib.Crypto

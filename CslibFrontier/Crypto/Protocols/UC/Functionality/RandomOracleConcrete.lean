@@ -8,9 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security for the UC Local Random Oracle (`fro` / `froDyadic`)
@@ -100,27 +104,18 @@ private theorem eval_froDyadic_fresh_mem_list_le {Query : Type} [BEq Query]
   have htot :
       ((dyadicSample bits κ).eval.bind fun v =>
           (pure (decide (v ∈ keys.take L)) : ProbComp Bool).eval) true ≤
-        ((L : ℝ≥0) / (2 : ℝ≥0) ^ bits κ : ℝ≥0) := by
+        (L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ bits κ)⁻¹ := by
     refine hbound.trans ?_
-    calc ((keys.take L).length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ bits κ)⁻¹
-        ≤ (L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ bits κ)⁻¹ := by
-          gcongr
-          exact Nat.cast_le.mpr (List.length_take_le L keys)
-      _ = ((L : ℝ≥0) / (2 : ℝ≥0) ^ bits κ : ℝ≥0) := by
-          rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv (by positivity), ENNReal.coe_natCast,
-            ENNReal.coe_pow, ENNReal.coe_ofNat]
-  simpa only [pure_bind, ProbComp.eval_pure, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top htot
+    gcongr
+    exact Nat.cast_le.mpr (List.length_take_le L keys)
+  ennreal_to_nnreal [pure_bind, ProbComp.eval_pure, ← div_eq_mul_inv] using htot
 
 private theorem eval_dyadicSample_zero_apply (bits : ℕ → ℕ) (κ : ℕ) :
     ((dyadicSample bits κ).eval 0).toNNReal = ((2 : ℝ≥0) ^ bits κ)⁻¹ := by
   have h := eval_dyadicSample_apply bits κ 0
   have hpos : 0 < 2 ^ bits κ := Nat.two_pow_pos (bits κ)
   simp only [hpos, ↓reduceIte] at h
-  rw [h]
-  have hinv : ((2 : ℝ≥0∞) ^ bits κ)⁻¹ = (((2 : ℝ≥0) ^ bits κ)⁻¹ : ℝ≥0) := by
-    rw [ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
-  rw [hinv, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal using h
 
 private theorem fro_protocol_step_secParam {n : ℕ} {Query Value : Type} [BEq Query]
     [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value) (C : Finset (Fin n)) (κ : ℕ)
@@ -129,11 +124,10 @@ private theorem fro_protocol_step_secParam {n : ℕ} {Query Value : Type} [BEq Q
     s.secParam = κ → r.2.secParam = κ := by
   rcases q₀ with ⟨_, inp₀⟩ | q₀
   · dsimp only [IdealFunctionality.toProtocol, fro, StateT.run] at hr
-    rw [Machine.closeEval_sample] at hr
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
-    rcases hr with ⟨⟨_, _⟩, hv, heq⟩
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-    cases heq
+    erw [Machine.closeEval_sample, ProbComp.eval_bind] at hr
+    supp_cases hr with ⟨⟨_, _⟩, hv, heq⟩
+    erw [ProbComp.eval_pure] at heq
+    supp_cases heq
     exact fun h => (evalRandomOracle_secParam_eq sample inp₀ s hv).trans h
   · dsimp only [IdealFunctionality.toProtocol, fro, StateT.run] at hr
     erw [Machine.closeEval_sample] at hr
@@ -173,8 +167,7 @@ private theorem froDyadic_init_secParam {n : ℕ} {Query AdvQ AdvR : Type} [BEq 
     (hst₀ : st₀ ∈ (execMachine (froDyadic n Query bits).toProtocol A κ C).init.eval.support) :
     st₀.2.secParam = κ := by
   have hP := (mem_support_execMachine_init hst₀).2
-  dsimp only [IdealFunctionality.toProtocol, froDyadic, fro] at hP
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+  supp_cases hP [IdealFunctionality.toProtocol, froDyadic, fro]
   rw [hP]
 
 private theorem closeProgram_corruptRouter_fro_queryParty_of_notMem
@@ -316,15 +309,12 @@ theorem froDyadic_freshList_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
     cases hlu : st₁.2.cache.lookup q <;>
       simp [stage2, hlu, ProbComp.eval_pure, Machine.closeProgram_sample,
         Machine.closeProgram_pure, PFunctor.FreeM.bind_eq_bind]
-  rw [hgame, ← Game.advantage_pure_false, ← PMF.bind_const stage1.eval (PMF.pure false)]
-  refine Game.advantage_bind_le_of_support stage1.eval stage2 (fun _ => PMF.pure false)
-    fun x hx => ?_
-  rw [Game.advantage_pure_false]
+  rw [hgame]
+  refine Game.succProbability_bind_le_of_support stage1.eval stage2 fun x hx => ?_
   rcases x with ⟨⟨q, keys⟩, st₁⟩
   have hsec : st₁.2.secParam = κ := by
-    simp only [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample,
-      ProbComp.eval_bind, PMF.mem_support_bind_iff] at hx
-    rcases hx with ⟨st₀, hs₀, hx'⟩
+    supp_cases hx [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample] with
+      ⟨st₀, hs₀, hx'⟩
     exact mem_support_execMachine_fro_secParam _ A κ C (adv κ z)
       (froDyadic_init_secParam bits A C κ hs₀) hx'
   dsimp only [stage2]
@@ -353,20 +343,13 @@ private theorem evalRandomOracle_lookup_none_of_ne {Query Value : Type} [BEq Que
     {v : Value} {s₁ : RandomOracleState Query Value}
     (hr : (v, s₁) ∈ ((evalRandomOracle sample q').run s₀).eval.support) :
     s₁.cache.lookup qStar = none := by
-  rw [eval_evalRandomOracle, PMF.mem_support_map_iff] at hr
-  rcases hr with ⟨⟨v', c'⟩, hc', heq⟩
-  cases heq
+  supp_cases hr [eval_evalRandomOracle] with ⟨⟨v', c'⟩, hc', -, rfl⟩
   cases hc : s₀.cache.lookup q' with
   | some _ =>
-    rw [memoize_of_some _ _ _ _ hc] at hc'
-    erw [PMF.mem_support_pure_iff] at hc'
-    cases hc'; exact hm₀
+    supp_cases hc' [memoize_of_some _ _ _ _ hc]
+    exact hm₀
   | none =>
-    rw [memoize_of_none _ _ _ hc] at hc'
-    erw [PMF.mem_support_bind_iff] at hc'
-    rcases hc' with ⟨_, _, hc''⟩
-    erw [PMF.mem_support_pure_iff] at hc''
-    cases hc''
+    supp_cases hc' [memoize_of_none _ _ _ hc]
     dsimp only [List.lookup]
     by_cases hqq : qStar == q'
     · exact absurd (beq_iff_eq.mp hqq).symm hne
@@ -400,20 +383,20 @@ private theorem fro_cache_lookup_none_of_queriesAvoid {n : ℕ} {Query Value α 
       subst hy; exact hm
     · erw [corruptRouter_handle_inl_of_notMem C P hi] at hy
       dsimp only [P, IdealFunctionality.toProtocol, fro, StateT.run] at hy
-      erw [Machine.closeEval_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy
-      rcases hy with ⟨⟨v, s₁⟩, hr, heq⟩
-      erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-      cases heq
+      erw [Machine.closeEval_sample, ProbComp.eval_bind] at hy
+      supp_cases hy with ⟨⟨v, s₁⟩, hr, heq⟩
+      erw [ProbComp.eval_pure] at heq
+      supp_cases heq
       exact evalRandomOracle_lookup_none_of_ne sample hq hm hr
   · by_cases hi : i ∈ C
     · erw [corruptRouter_handle_inr_inl_of_mem C P hi, StateT.run_map,
         Machine.mem_support_closeEval_map] at hy
       rcases hy with ⟨r, hr, rfl⟩
       dsimp only [P, IdealFunctionality.toProtocol, fro, StateT.run] at hr
-      erw [Machine.closeEval_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
-      rcases hr with ⟨⟨v, s₁⟩, hr', heq⟩
-      erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-      cases heq
+      erw [Machine.closeEval_sample, ProbComp.eval_bind] at hr
+      supp_cases hr with ⟨⟨v, s₁⟩, hr', heq⟩
+      erw [ProbComp.eval_pure] at heq
+      supp_cases heq
       exact evalRandomOracle_lookup_none_of_ne sample hq hm hr'
     · erw [corruptRouter_handle_inr_inl_of_notMem C P hi, StateT.run_pure,
         Machine.mem_support_closeEval_pure] at hy
@@ -488,10 +471,8 @@ theorem froDyadic_domainSep_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
       erw [ProbComp.eval_bind]
       dsimp only [stage1, R, F, froDyadic, stage2]
       congr 1
-    rw [hgame, ← Game.advantage_pure_false, ← PMF.bind_const stage1.eval (PMF.pure false)]
-    refine Game.advantage_bind_le_of_support stage1.eval stage2 (fun _ => PMF.pure false)
-      fun ⟨y, s⟩ hx => ?_
-    rw [Game.advantage_pure_false]
+    rw [hgame]
+    refine Game.succProbability_bind_le_of_support stage1.eval stage2 fun ⟨y, s⟩ hx => ?_
     have hx' : (y, s) ∈ (Machine.closeEval (R.runFrom (adv κ z)
         (({ secParam := κ, cache := [] } : RandomOracleState Query ℕ) : R.State))).support := hx
     have hmiss := fro_cache_lookup_none_of_queriesAvoid (fun κ' _ => dyadicSample bits κ') qStar C κ
@@ -554,10 +535,7 @@ private theorem succProbability_roAdaptiveLoop_le {n : ℕ} (Query : Type) [BEq 
   | 0, _, _, _ => by simp [roAdaptiveLoop, Game.succProbability]
   | k + 1, stAdv, stM, hsec => by
     dsimp only [roAdaptiveLoop]
-    rw [← Game.advantage_pure_false, ← PMF.bind_const _ (PMF.pure false)]
-    refine Game.advantage_bind_le_of_support _ _ (fun _ => PMF.pure false)
-      fun ⟨res, stM₁⟩ hx => ?_
-    rw [Game.advantage_pure_false]
+    refine Game.succProbability_bind_le_of_support _ _ fun ⟨res, stM₁⟩ hx => ?_
     have hx' : (res, stM₁) ∈ (Machine.closeEval
         ((execMachine (froDyadic n Query bits).toProtocol A κ C).runFrom
           (adv.step κ z stAdv) stM)).support := hx
@@ -610,9 +588,7 @@ theorem froDyadic_adaptiveList_succWithin {n : ℕ} (Query : Type) [BEq Query] [
     Game.SuccWithin (roAdaptiveListGame Query bits A C z Q L) Within
       (fun κ _ => ((Q * L : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ bits κ) := by
   intro κ _ adv _
-  rw [roAdaptiveListGame, ← Game.advantage_pure_false, ← PMF.bind_const _ (PMF.pure false)]
-  refine Game.advantage_bind_le_of_support _ _ (fun _ => PMF.pure false) fun st₀ hst₀ => ?_
-  rw [Game.advantage_pure_false]
+  refine Game.succProbability_bind_le_of_support _ _ fun st₀ hst₀ => ?_
   exact succProbability_roAdaptiveLoop_le Query bits A C z L κ adv Q (adv.init κ z) st₀
     (froDyadic_init_secParam bits A C κ hst₀)
 
@@ -707,11 +683,8 @@ theorem succProbability_roFixedZeroGuessAdv_eq {n : ℕ} (Query : Type) [BEq Que
   have happly : ProbComp.eval ((dyadicSample bits κ).bind fun v => pure (decide (v = 0))) true =
       (dyadicSample bits κ).eval 0 := by
     rw [PFunctor.FreeM.bind_eq_bind]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply]
-    rw [tsum_eq_single 0]
-    · simp
-    · intro v hv
-      simp [hv]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+    exact Cslib.Probability.PMF.bind_pure_decide_eq_apply_true' _ 0
   simpa only [Game.succProbability, happly] using eval_dyadicSample_zero_apply bits κ
 
 /-- Single-query repeat adversary: queries `i₀` at `q₀` (`1` query) and echoes the response. -/

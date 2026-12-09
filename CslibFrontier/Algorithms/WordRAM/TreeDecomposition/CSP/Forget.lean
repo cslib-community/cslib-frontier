@@ -11,7 +11,9 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Word-RAM `forget` node handler
@@ -168,7 +170,6 @@ private theorem forgetInnerProg_realizes :
       have hcVal_le :
           t.mem (d.cTblPtr + (Memory.spec 0).clientResult t (radixProjProg rpArgs)) ≤ cCap :=
         hcTbl_t.get _ hlt_len ▸ hcTbl_le _ (List.getElem_mem hlt_len)
-      have hfit_d1 : Fits w (st.1 + 1) := hfit_dLim.of_le (by omega)
       have hacc_next (hm1 : d.mode = 1) :
           st.2 + t.mem (d.cTblPtr + (Memory.spec 0).clientResult t (radixProjProg rpArgs)) ≤
             (st.1 + 1) * cCap := by
@@ -183,11 +184,11 @@ private theorem forgetInnerProg_realizes :
           hfit_cTbl.of_le (by dsimp only [rpArgs] at hidx_lt; omega), h1, ?_⟩
         by_cases hm1 : d.mode = 1
         · simp only [hm1, ↓reduceIte]
-          exact ⟨hfit_d1, (hfit_sumCap hm1).of_le
+          exact ⟨by fits, (hfit_sumCap hm1).of_le
             ((hacc_next hm1).trans (Nat.mul_le_mul_right cCap (by omega)))⟩
         · simp only [hm1, ↓reduceIte] at hacc_bound ⊢
           split_ifs
-          exacts [hfit_d1, ⟨hfit_d1, h1⟩]
+          exacts [by fits, ⟨by fits, h1⟩]
       · rw [hres_ev]
         by_cases hm1 : d.mode = 1
         · simpa only [hm1, ↓reduceIte] using hacc_next hm1
@@ -196,9 +197,7 @@ private theorem forgetInnerProg_realizes :
   · unfold forgetInnerProg
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have hquery : ∀ x m, 1 ≤ memoryCost (forgetInnerStep x) m := fun ⟨a', d', acc'⟩ m => by
-      dsimp only [forgetInnerStep]
-      rw [memoryCost_bind', radixProjProg_state, memoryCost_bind', memoryCost_read]
-      omega
+      prog_cost [forgetInnerStep, radixProjProg_state]
     simpa only [iterationWork_zero, Nat.one_mul] using
       Nat.le_succ_of_le (iterationWork_zero_le forgetInnerStep hquery a a.dLim (0, 0) s)
 
@@ -350,17 +349,14 @@ private theorem forgetFillProg_realizes :
       obtain ⟨hst_ev, hres_ev⟩ := forgetOuterStep_eval d m t
       refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, ?_⟩
       · dsimp only [forgetOuterStep]
-        exact ⟨⟨hq_pos, h1, hfit_q, hfit_tbl.of_le (by omega), hfit_dLim, hfit_bag, hfit_cBag,
-          hfit_cPow, hfit_cTbl, cTbl, cCap, hcTbl_t, hcTbl_len, hcTbl_le, hfit_sumCap⟩,
-          hfit_tbl.of_le (by omega), hfit_tbl.of_le (by omega)⟩
+        exact ⟨⟨hq_pos, h1, hfit_q, by fits, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
+          cTbl, cCap, hcTbl_t, hcTbl_len, hcTbl_le, hfit_sumCap⟩, by fits, by fits⟩
       · rw [hst_ev]
         exact holdsIn_write_outside hcTbl_t (.inr (by rw [hcTbl_len]; omega))
   · unfold forgetFillProg
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have hquery : ∀ x m, 1 ≤ memoryCost (forgetOuterStep x) m := fun ⟨a', m'⟩ st => by
-      dsimp only [forgetOuterStep]
-      rw [memoryCost_bind', forgetInnerProg_state, memoryCost_bind', memoryCost_write]
-      omega
+      prog_cost [forgetOuterStep, forgetInnerProg_state]
     simpa only [iterationWork_zero, Nat.one_mul] using
       Nat.le_succ_of_le (iterationWork_zero_le forgetOuterStep hquery a a.tblLen 0 s)
 
@@ -457,9 +453,10 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
         1 + 1 + 1) ?_ (by omega) fun _ _ => id
     iterate 3 refine Memory.FramedTriple.read_bind (by omega) ?_
     rw [hchild.bag_len]
+    change Fits w (s.frontier + max cBagLen (bagLen + tblLen)) at hfit_peak
     obtain ⟨hv_er, hr_er, hfr_er, hp_er, hLB_s₁, hc_er⟩ :=
       eraseBagProg_spec (w := w) ⟨a.v, cBagPtr, cBagLen⟩ hchild.bag_holds rfl hfit_bag_elems
-        (hfit_peak.of_le (by dsimp only [LB]; omega))
+        (show Fits w (s.frontier + bagLen) by fits)
     have hft_er : Memory.FramedTriple w s (eraseBagProg ⟨a.v, cBagPtr, cBagLen⟩)
         (3 * cBagLen + 1) ∅ fun p s₁ =>
           p = (s.frontier, bagLen) ∧ s₁.frontier = s.frontier + bagLen ∧
@@ -471,9 +468,8 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
     subst hp_eq; dsimp only
     refine Memory.FramedTriple.call_eq
       (powProg_framed (w := w) ⟨a.q, bagLen⟩ (by omega)) (Set.empty_subset _) ?_
-    have hfit_fr₂ : Fits w (s₁.frontier + tblLen) :=
-      hs₁_fr ▸ hfit_peak.of_le (by dsimp only [LB, tblLen, bagLen]; omega)
-    refine Memory.FramedTriple.allocDirty_bind hfit_fr₂ ?_
+    refine Memory.FramedTriple.allocDirty_bind
+      (hs₁_fr ▸ (show Fits w (s.frontier + bagLen + tblLen) by fits)) ?_
     have hp_s_s₂ : PreservesBelow s.frontier s ⟨s₁.mem, s₁.frontier + tblLen⟩ :=
       ⟨le_rfl, by dsimp only; omega, fun x hx => hmod_er.2 x hx (Set.notMem_empty x)⟩
     refine Memory.FramedTriple.call_eq
@@ -503,12 +499,9 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
     have hLB_s₃ : HoldsIn s.frontier LB s₃ :=
       ⟨by omega,
         hLB_s₁.2.frame fun x _ hhi => hmod_fill.2 x (by dsimp only; omega) (by region_omega)⟩
-    have hfit_bt : Fits w (s.frontier + bagLen + tblLen) := hs₁_fr ▸ hfit_fr₂
     refine (writeDescProg_framed (w := w) ⟨a.dCur, s.frontier, bagLen, s₁.frontier, tblLen⟩
-      (by dsimp only; omega)
-      (hfit_bt.of_le ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-      (hfit_bt.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)))
-      (hfit_fr₂.of_le (Nat.le_add_right _ _)) (hfit_fr₂.of_le (Nat.le_add_left _ _))).weaken
+      (by dsimp only; omega) (by dsimp only; fits) (by dsimp only; fits)
+      (hs₁_fr ▸ (show Fits w (s.frontier + bagLen) by fits)) (by dsimp only; fits)).weaken
       (by region_omega) fun _ sEnd ⟨hfr_wd, hm0, hm1, hm2, hm3⟩ hmod_wd => ?_
     dsimp only at hfr_wd hm0 hm1 hm2 hm3
     have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₃ sEnd :=
@@ -545,30 +538,22 @@ theorem forgetNodeProg_realizes :
     forgetFillProg_realizes, writeDescProg_realizes]
   all_goals
     obtain ⟨hq, h3, hfit_q, hfit_vars, hdCh, hdCur, hrest⟩ := h
-    have h1 : Fits w 1 := h3.of_le (by decide)
   all_goals try first
     | exact hq
-    | exact h1
-    | exact hfit_q
-    | exact hfit_vars
-    | exact hdCur
-    | exact hdCh.of_le (by omega)
+    | fits
   all_goals
     obtain ⟨F_lo, counting, child, cs, vars, hmode, hvars_h, hvars_len, hfit_elems, hch, hFlo,
       hfit_cPow, hfit_peak, hfit_cap⟩ := hrest
     rw [hch.bag_len]
+    have hch_bag := hch.bag_holds.1
+    have hch_tbl := length_dpInstTree counting d.q cs vars child ▸ hch.tbl_holds.1
   all_goals try first
-    | exact hfit_cPow
-    | exact ⟨bagList child, hch.bag_holds, rfl, hch.bag_holds.1, hfit_elems,
-        hfit_peak.of_le (by omega)⟩
-    | exact hfit_peak.of_le (by
-        have := hch.bag_holds.1
-        have := length_dpInstTree counting d.q cs vars child ▸ hch.tbl_holds.1
-        omega)
+    | fits
+    | exact ⟨bagList child, hch.bag_holds, rfl, hch.bag_holds.1, hfit_elems, by fits⟩
   all_goals
     obtain ⟨_, hr_er, hfr_er, hp_er, _, _⟩ :=
       eraseBagProg_spec (w := w) ⟨d.v, s.mem d.dChild, (bagList child).length⟩
-        hch.bag_holds rfl hfit_elems (hfit_peak.of_le (by dsimp only; omega))
+        hch.bag_holds rfl hfit_elems (by dsimp only; fits)
     dsimp only at hr_er hfr_er
     let s₁ :=
       (Memory.spec 0).clientState s (eraseBagProg ⟨d.v, s.mem d.dChild, (bagList child).length⟩)
@@ -577,7 +562,7 @@ theorem forgetNodeProg_realizes :
     try rw [powProg_result]; dsimp only
     let bagLen := ((bagList child).erase d.v).length
     let tblLen := d.q ^ bagLen
-  all_goals try exact hfit_peak.of_le (by (try rw [hfr_er]); omega)
+  all_goals try ((try rw [hfr_er]); fits)
   all_goals
     let s₂ := (Memory.spec 0).clientState s₁ (Memory.allocDirty tblLen)
     have hp_all : PreservesBelow s.frontier s s₂ :=

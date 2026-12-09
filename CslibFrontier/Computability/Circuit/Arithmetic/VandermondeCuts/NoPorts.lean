@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.LogisticGrid
 import CslibFrontier.Probability.BernsteinUniform
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -308,9 +309,8 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
       _ ≤ ∑ _j : Fin L, X * N := sum_le_sum fun j _ => hbad j
       _ = L * (X * N) := by simp
   have hlt : ((univ.biUnion bad ∪ badψ).card : ℝ) < good.card := by
-    have h2 : ((univ.biUnion bad ∪ badψ).card : ℝ) ≤ (univ.biUnion bad).card + badψ.card := by
-      exact_mod_cast card_union_le _ _
-    linarith [mul_le_mul_of_nonneg_right (hunion : L * X ≤ 1 / 4) hN.le]
+    cast_linarith [card_union_le (univ.biUnion bad) badψ,
+      mul_le_mul_of_nonneg_right (hunion : L * X ≤ 1 / 4) hN.le]
   obtain ⟨θ, hθg, hθb⟩ := exists_mem_notMem_of_card_lt_card (by exact_mod_cast hlt)
   simp only [good, mem_filter, mem_univ, true_and] at hθg
   simp only [mem_union, mem_biUnion, mem_univ, true_and, bad, badψ, mem_filter, not_or,
@@ -363,7 +363,6 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
     with d F1 F2 F3 F4 hd4 hcert' heven L hrep
   by_contra! hlt
   obtain ⟨P, ⟨hρ2, hlamp, hprice⟩, hbias⟩ := hcert' L heven hrep
-  have hd : (4 : ℝ) ≤ d := by exact_mod_cast hd4
   -- Opaque notation: `log (2 d) = y⁴`, `x = √d`, `q = log (2 L)`.
   generalize hm : log (2 * (d : ℝ)) = m at F1 F2 F3 F4 hlt hρ2 hlamp hprice
   generalize hy : m ^ (1 / 4 : ℝ) = y at F1 F2 F3 F4
@@ -371,11 +370,11 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
   generalize hq : log (2 * (L : ℝ)) = q at hlt hρ2 hprice
   have hx2 : x ^ 2 = d := hx ▸ sq_sqrt (by positivity)
   have hx0 : 0 ≤ x := hx ▸ sqrt_nonneg _
-  have hx1 : 2 ≤ x := hx ▸ le_sqrt_of_sq_le (by norm_num; linarith)
-  have hm0 : 0 ≤ m := by rw [← hm]; exact log_nonneg (by linarith)
+  have hx1 : 2 ≤ x := hx ▸ le_sqrt_of_sq_le (by cast_linarith)
+  have hm0 : 0 ≤ m := by rw [← hm]; exact log_nonneg (by cast_linarith)
   have hy4 : y ^ 4 = m := by rw [← hy, ← rpow_natCast, ← rpow_mul hm0]; norm_num
   have hm1 : 1 ≤ m := by
-    rw [← hm, le_log_iff_exp_le (by positivity)]; linarith [exp_one_lt_d9]
+    rw [← hm, le_log_iff_exp_le (by cast_linarith)]; cast_linarith [exp_one_lt_d9]
   have hy1 : 1 ≤ y := hy ▸ one_le_rpow hm1 (by norm_num)
   subst hy4
   have hy0 : 0 ≤ y := by linarith
@@ -389,8 +388,7 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
   -- At least one cut.
   obtain ⟨j0, -⟩ := hprice 0 (fun i => Infinite.natEmbedding K i)
     ((Infinite.natEmbedding K).injective.comp Fin.val_injective) 0 le_rfl fun _ _ => by simp
-  have hL : (1 : ℝ) ≤ L := Nat.one_le_cast.mpr j0.pos
-  have hq0 : 0 ≤ q := hq ▸ log_nonneg (by linarith)
+  have hq0 : 0 ≤ q := hq ▸ log_nonneg (by cast_linarith [j0.pos])
   have hqx : q ≤ x / 2 := by
     linarith [mul_le_mul_of_nonneg_left (one_le_pow₀ hy1 : 1 ≤ y ^ 5) hq0,
       mul_le_mul_of_nonneg_right hη2 hx0]
@@ -398,8 +396,7 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
   have hx4 : 400 * y ^ 4 ≤ x ^ 4 := by linarith [le_self_pow₀ (by linarith : 1 ≤ x) four_ne_zero]
   obtain ⟨p, hp⟩ := (heven.pow_of_ne_zero two_ne_zero).two_dvd
   have hpR : (p : ℝ) = x ^ 4 / 2 := by
-    have : (d : ℝ) ^ 2 = 2 * p := by exact_mod_cast hp
-    rw [show x ^ 4 = (x ^ 2) ^ 2 by ring, hx2]; linarith
+    rw [show x ^ 4 = (x ^ 2) ^ 2 by ring, hx2]; cast_linarith
   have hp0 : 0 < p := by exact_mod_cast (by rw [hpR]; positivity : (0 : ℝ) < p)
   obtain ⟨E, hEdef⟩ :
       ∃ E, 𝔼 ℓ : Fin (d ^ 2), logisticEnvelope (midpointGrid (d ^ 2) (biasRange d) ℓ) = E :=
@@ -476,7 +473,8 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
           rw [div_le_iff₀ (by positivity)]
           linarith [mul_le_mul_of_nonneg_right hRT hT0.le]
       _ = exp (-1) / 2 := by
-          rw [neg_add, exp_add, exp_neg q, ← hq, exp_log (by positivity)]; field_simp
+          rw [neg_add, exp_add, exp_neg q, ← hq, exp_log (by cast_linarith [j0.pos])]
+          field_simp [Nat.cast_ne_zero.mpr j0.pos.ne']
       _ ≤ 1 / 4 := by linarith [exp_neg_one_lt_half]
   -- Choose the biases.
   have hρR (j i) : P.supplierNorm j i ^ 2 ≤ R2 := (hρ2 j i).trans_eq hR2

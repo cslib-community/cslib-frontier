@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.LinearAlgebra.Lagrange
@@ -924,10 +925,9 @@ theorem natDegree_ksUnivarSubst_le {R : Type*} [CommSemiring R] {n B q d : ℕ} 
     (ksUnivarSubst B q f).natDegree ≤ d * (q - 1) := by
   refine (MvPolynomial.natDegree_aeval_le_mul (k := q - 1) (fun i => ?_) f).trans
     (Nat.mul_le_mul_right _ hf)
-  refine (Polynomial.natDegree_X_pow_le (ksWeight B q i)).trans ?_
   have hlt : (B ^ i.val) % q < q := Nat.mod_lt _ hq
   dsimp only [ksWeight]
-  omega
+  nat_degree
 
 theorem natDegree_probeUnivarSubst_le {R : Type*} [CommSemiring R] {n d B q : ℕ} (hq : 1 ≤ q)
     (k : Fin n) {f : MvPolynomial (Fin n) R} (hf : f.totalDegree ≤ d) :
@@ -1498,10 +1498,8 @@ private theorem degree_ksUnivarSubst_lt_card_range {R : Type*} [CommSemiring R] 
     (hq : 1 ≤ q) {f : MvPolynomial (Fin n) R} (hdeg : f.totalDegree ≤ d) :
     (ksUnivarSubst (d + 1) q f).degree <
       ((Finset.range (d * (q - 1) + 1)).card : WithBot ℕ) := by
-  rw [Finset.card_range]
-  exact (Polynomial.degree_le_natDegree.trans
-    (WithBot.coe_le_coe.mpr (natDegree_ksUnivarSubst_le hq hdeg))).trans_lt
-    (WithBot.coe_lt_coe.mpr (Nat.lt_succ_self _))
+  have _ := natDegree_ksUnivarSubst_le (B := d + 1) hq hdeg
+  nat_degree
 
 /-- **Algebra-extension deterministic sparse PIT equivalence:** over any field extension `L / K`
 with `d * ksPrimeUpperBound n d s + 1` distinct scalars, an `s`-sparse polynomial `f` of degree at
@@ -1724,10 +1722,8 @@ private theorem blackBoxCandidateAt_eq_self {K L : Type*} [Field K] [Field L] [A
     funext k
     have hdeg_lt : (probeUnivarSubst d (d + 1) q₀ k f_L).degree <
         ((Finset.range (d * ((d + 1) * (q₀ - 1) + 1) + 1)).card : WithBot ℕ) := by
-      rw [Finset.card_range]
-      exact (Polynomial.degree_le_natDegree.trans
-        (WithBot.coe_le_coe.mpr (natDegree_probeUnivarSubst_le hq₀_pos k hf_Ldeg))).trans_lt
-        (WithBot.coe_lt_coe.mpr (Nat.lt_succ_self _))
+      have _ := natDegree_probeUnivarSubst_le (B := d + 1) hq₀_pos k hf_Ldeg
+      nat_degree
     have heval_eq :
         (fun j => MvPolynomial.aeval (sparseProbePoint d q₀ k (v j)) f) =
         (fun j => (probeUnivarSubst d (d + 1) q₀ k f_L).eval (v j)) :=

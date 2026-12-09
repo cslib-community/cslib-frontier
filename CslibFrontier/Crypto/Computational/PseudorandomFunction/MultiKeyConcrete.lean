@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Concrete query preservation and query-bounded multi-key PRF hybrid
@@ -29,8 +30,8 @@ input `[]` while leaving machine runtime and description size unbounded. For any
 once `q ≥ 2`, an unbounded-runtime distinguisher can query two distinct `n`-bit inputs `x₀ ≠ x₁` and
 accept iff the reply pair matches `family key` for some `n`-bit `key`, forcing distinguishing
 advantage at least `1 - 2 ^ (-n)` (compare `CslibFrontier/Crypto/Computational/MAC/Concrete.lean`
-and `wordMultiReal_ideal_indistinguishableWithin` in
-`CslibFrontier/Crypto/Protocols/Cipher/FeistelNetworks/Concrete.lean` for generic `{Within}`).
+and `lubyRackoffCipher_prp_indistinguishableWithin_of_reduction_within` in
+`CslibFrontier/Crypto/Computational/LubyRackoff/Concrete.lean` for generic `{Within}`).
 
 ## Main results
 
@@ -69,21 +70,10 @@ theorem isQueryBounded_prfMultiReduction
     (family : List Bool → List Bool → List Bool) (t j n q : ℕ)
     (adversary : MultiKeyDistinguisher t) (aux : List Bool)
     (hq : (adversary n aux).IsQueryBounded q) :
-    (prfMultiReduction family t j adversary n aux).IsQueryBounded q := by
-  unfold prfMultiReduction
-  have hbind : (do
-      let key ← ProbOracleComp.sample (BitString.sampleList (t * n))
-      Prod.fst <$> (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (prfMultiHandler family t j n key))
-        (adversary n aux)).run []).IsQueryBounded (0 + q) := by
-    refine (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (t * n))).bind
-      fun key => ?_
-    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    exact ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 1) (cost' := fun _ => 1)
+    (prfMultiReduction family t j adversary n aux).IsQueryBounded q :=
+  ProbOracleComp.isCostBounded_sample_bind fun key =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst
       (isQueryBounded_prfMultiHandler family t j n key) hq []
-  simpa only [Nat.zero_add] using hbind
 
 /-- Concrete `Game.IndistinguishableWithin` bound under `Game.WithinQueries`, losing a factor
 of `t`.

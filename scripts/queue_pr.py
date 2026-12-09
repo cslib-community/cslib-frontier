@@ -103,6 +103,11 @@ from urllib.parse import quote
 if __name__ == "__main__":
     sys.modules.setdefault("queue_pr", sys.modules[__name__])
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import gh_records  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "cslib-community/cslib-frontier"
 # The checks the `main` ruleset requires (Settings → Rules → main), each with the GitHub App that
@@ -644,18 +649,9 @@ def _record_line(line: str) -> str:
 
 
 def _unfenced_lines(body: str) -> list[str]:
-    """The lines of `body` outside fenced code blocks, where examples of records are quoted."""
-    lines, fence = [], None
-    for raw in body.splitlines():
-        stripped = raw.strip()
-        if fence is not None:
-            if stripped.startswith(fence):
-                fence = None
-        elif stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
-        else:
-            lines.append(raw)
-    return lines
+    """The lines of `body` outside CommonMark fenced code blocks, where examples of records are
+    quoted (`gh_records.unfenced_lines`)."""
+    return [line for _, line in gh_records.unfenced_lines(body)]
 
 
 def _record(raw: str) -> tuple[str, re.Match[str]] | None:
@@ -856,19 +852,38 @@ RECORD_LABEL_LINE = re.compile(
     rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
     r"(?::\*\*|\*\*:|:)(.*)")
 SCOPE_VALUE = re.compile(r"whole|(delta from|restack of) `?([0-9a-f]{7,40})`?")
+RECORD_SECTION_BREAK = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)")
+LIST_ITEM_INDENT = re.compile(r"([ \t]*)(?:[-*+][ \t]+|\d+\.[ \t]+)")
 
 
 def _record_fields(body: str) -> dict[str, str]:
-    """The text after each record label in `body`, up to the next label; the first of each wins."""
+    """The text after each record label in `body`, up to the next label or section boundary
+    (blank line, heading, horizontal rule, record control line, or sibling list item); the first
+    of each label wins."""
     fields: dict[str, str] = {}
     current = None
+    bullet_indent: int | None = None
     for line in _unfenced_lines(body):
         if match := RECORD_LABEL_LINE.match(line):
             current = match[1] if match[1] not in fields else None
             if current is not None:
                 fields[current] = match[2].strip()
+                item = LIST_ITEM_INDENT.match(line)
+                bullet_indent = len(item[1].expandtabs(4)) if item else None
+            else:
+                bullet_indent = None
         elif current is not None and current != "Scope":
-            fields[current] = f"{fields[current]} {line.strip()}".strip()
+            if (not line.strip() or RECORD_SECTION_BREAK.match(line)
+                    or _record(line) is not None or SUPERSEDES_LINE.match(line)):
+                current = None
+                bullet_indent = None
+            elif (bullet_indent is not None
+                  and (item := LIST_ITEM_INDENT.match(line)) is not None
+                  and len(item[1].expandtabs(4)) <= bullet_indent):
+                current = None
+                bullet_indent = None
+            else:
+                fields[current] = f"{fields[current]} {line.strip()}".strip()
     return fields
 
 

@@ -46,7 +46,7 @@ jobs:
     steps:
       # Pull requests build their head commit, so the PDFs' revision-pinned source links and
       # manifests name the exact revision under review.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -86,7 +86,7 @@ jobs:
           cut -d' ' -f1 "$RUNNER_TEMP/manual-debs.txt" > "$RUNNER_TEMP/manual-debs.keep"
           find "$MANUAL_DEBS" -maxdepth 1 -name '*.deb' -printf '%f\n' \
             | { grep -vxFf "$RUNNER_TEMP/manual-debs.keep" || true; } \
-            | sed "s|^|$MANUAL_DEBS/|" | xargs -r sudo rm -f --
+            | sed "s|^|$MANUAL_DEBS/|" | xargs -d '\n' -r sudo rm -f --
           diff <(ls "$MANUAL_DEBS" | sort) <(sort "$RUNNER_TEMP/manual-debs.keep")
       - name: Save the package cache
         if: steps.debs-prune.outcome == 'success'
@@ -105,7 +105,7 @@ jobs:
           python3 -B scripts/build_operator_manual.py --agent-manual --check-build manual/_build
       - name: Upload review artifact
         id: artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: operator-manuals-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
           path: |

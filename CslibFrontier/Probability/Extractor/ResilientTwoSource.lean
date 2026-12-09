@@ -19,6 +19,8 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Chattopadhyay–Zuckerman reduction from resilient functions to two-source extractors
@@ -189,9 +191,7 @@ private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fi
     Nat.abs_cast] at h
   rw [inv_mul_le_iff₀ (by positivity)] at h
   convert (le_abs_self _).trans h using 1
-  · simp_rw [hs, inner, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun x _ => sum_congr rfl fun r _ => by ring
+  · sum_ring [hs, inner]
   · ring
 
 /-- **Markov lemma for strong extractors**: if `cond : Y → Fin D → Seed₂` is a strong
@@ -208,8 +208,7 @@ theorem exists_badSet_isSource_of_isStrongExtractor {Y Seed₂ : Type*} {D : ℕ
   have hstrong := hcond q hq
   have hpairL : (q.bind fun y => (PMF.uniformOfFintype (Fin D)).map fun i => (i, cond y i)) =
       (PMF.uniformOfFintype (Fin D)).bind fun i => (q.map fun y => cond y i).map (i, ·) := by
-    simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    exact PMF.bind_comm _ _ _
+    pmf_swap
   rw [hpairL, ← uniformOfFintype_prod, dist_bind_pair] at hstrong
   simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     Fintype.card_fin, ← mul_sum] at hstrong
@@ -265,18 +264,11 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
   let joint : PMF (Seed₂ × Y) := q.map fun y => (cond y a₀, y)
   let R : PMF Seed₂ := q.map fun y => cond y a₀
   have hjoint_fst : joint.map Prod.fst = R := map_fst_map_prodMk q _
-  have hjoint_snd : joint.map Prod.snd = q := by
-    dsimp only [joint]
-    rw [PMF.map_comp]
-    exact PMF.map_id q
+  have hjoint_snd : joint.map Prod.snd = q := by pmf_swap
   let τ : Seed₂ → PMF Y := conditionalSnd joint
   have hbind_τ : R.bind τ = q := by
-    have hrecon := bind_conditionalSnd joint
-    have hsnd := congrArg (PMF.map Prod.snd) hrecon
-    rw [hjoint_fst, hjoint_snd, PMF.map_bind] at hsnd
-    have hid : (fun a => ((τ a).map (a, ·)).map Prod.snd) = τ :=
-      funext fun a => (PMF.map_comp _ _ _).trans (PMF.map_id _)
-    rwa [hid] at hsnd
+    rw [← hjoint_snd, ← bind_conditionalSnd joint, hjoint_fst]
+    pmf_swap
   have hτ_cond {r : Seed₂} {y : Y} (hr : r ∈ R.support) (hy : y ∈ (τ r).support) :
       cond y a₀ = r := eq_of_mem_support_conditionalSnd_map q (fun y => cond y a₀) hr hy
   let evalCond (r : Seed₂) : ℝ :=
@@ -291,8 +283,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
     rw [sum_comm]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · simp only [evalCond, hr, ↓reduceIte, mul_sum]
-      exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
+    · sum_ring [evalCond, hr, ↓reduceIte]
     · simp [(R.apply_eq_zero_iff r).mpr hr]
   have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 := by
     unfold evalCond
@@ -320,9 +311,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
     rw [sum_comm]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · simp only [evalCond, hr, ↓reduceIte, hμ_exp, mul_sum]
-      rw [sum_comm]
-      exact sum_congr rfl fun g _ => sum_congr rfl fun x _ => by ring
+    · sum_ring [evalCond, hr, ↓reduceIte, hμ_exp]
     · simp only [evalCond, hr, ↓reduceIte, mul_zero, sum_const_zero]
   have hg_le (g : Seed₂ → Y) (hg : g ∈ μ.support) :
       |∑ r : Seed₂, (R' r).toReal *

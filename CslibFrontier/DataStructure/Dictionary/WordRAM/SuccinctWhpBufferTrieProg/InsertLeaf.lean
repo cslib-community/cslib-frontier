@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Internal Leaf Commit Helpers (`bufInsertLeafRtProg`)
@@ -259,9 +260,9 @@ private theorem itemsTailFrame_upd {rt : BufRt} {s1 : Memory.State} {id b loc : 
     {s2 : Memory.State} (hitems : ∀ idx < rt.itemsEntries, rt.rdItems s2.mem idx =
       Function.update (Function.update (rt.rdItems s1.mem) (rt.qEp + id) b)
         (2 * rt.qEp + id) loc idx) :
-    rt.ItemsTailFrame s1.mem s2.mem := by
-  intro idx hlo hhi
-  rw [hitems idx hhi, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    rt.ItemsTailFrame s1.mem s2.mem := fun idx hlo hhi => by
+  rw [hitems idx hhi]
+  update_simp
 
 private theorem bufInsertFreshRt_step {leaf b loc : ℕ} {rt : BufRt} {tr1 : BufTrie}
     {s1 : Memory.State} (hv : rt.Valid rt.w) (hrep : rt.MemRep tr1 s1.mem)
@@ -287,7 +288,7 @@ private theorem bufInsertFreshRt_step {leaf b loc : ℕ} {rt : BufRt} {tr1 : Buf
   have hrd := CostBoundedStep.readPackedGen (F := rt.endAddr) hv.hw_pos hidx2
     hv.meta_seg_le_end (hlf leaf hlf_lt).1
   have hia_r := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrIA_lt_end hhia
-  have hia_fit : Fits rt.w (tr1.itemAlloc + 1) := hv.fits_three_qEp.of_le (by omega)
+  have hia_fit : Fits rt.w (tr1.itemAlloc + 1) := by fits [hv.fits_three_qEp]
   unfold bufInsertLeafRtProg bufInsertFreshRtProg
   simp only [pure_bind]
   refine (hrd.bind (.if_pos hid1
@@ -341,18 +342,15 @@ private theorem bufInsertLeafRt_fresh {w leaf b loc : ℕ} {rt : BufRt} {tr1 : B
         itemLoc := Function.update tr1.itemLoc id loc })
       hna (show id + 1 ≤ rt.qEp by omega) (fun _ _ _ _ => rfl) (fun u hu1 hu => ?_)
       (fun u hu => ?_) (fun j hj => ?_)
-    · have := hpar u hu1 hu
-      simp only [Function.update_apply]
-      split_ifs <;> omega
-    · have := hlf u hu
-      simp only [Function.update_apply]
-      split_ifs <;> omega
-    · simp only [Function.update_apply] at hj ⊢
-      split_ifs <;> first | omega | exact hit j (by omega)
+    · update_simp
+      exact hpar u hu1 hu
+    · rcases eq_or_ne u leaf with rfl | hne <;> update_simp
+      exacts [⟨rfl, fun _ => rfl⟩, hlf u hu]
+    · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj' | rfl <;> update_simp
+      exacts [hit j hj', ⟨rfl, rfl, rfl⟩]
   · intro idx hlo hhi
     rw [hstep.clientState_eq, hT'.items_eq idx hhi]
-    simp only [Function.update_apply]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    update_simp
 
 private theorem bufInsertLeafRt_upd {w leaf b loc : ℕ} {rt : BufRt} {tr1 : BufTrie}
     {s1 : Memory.State} (hv : rt.Valid w) (hrep : rt.MemRep tr1 s1.mem)
@@ -402,15 +400,13 @@ private theorem bufInsertLeafRt_upd {w leaf b loc : ℕ} {rt : BufRt} {tr1 : Buf
         itemBucket := Function.update tr1.itemBucket (tr1.nodeLeafItem leaf - 1) b
         itemLoc := Function.update tr1.itemLoc (tr1.nodeLeafItem leaf - 1) loc })
       hna hia (fun _ _ _ _ => rfl) (fun u hu1 hu => ?_) (fun u hu => ?_) (fun j hj => ?_)
-    · have := hpar u hu1 hu
-      simp only [Function.update_apply]
-      split_ifs <;> omega
-    · have := hlf u hu
-      simp only [Function.update_apply]
-      split_ifs <;> omega
-    · have := hit j hj
-      simp only [Function.update_apply] at hj ⊢
-      split_ifs <;> omega
+    · update_simp
+      exact hpar u hu1 hu
+    · rcases eq_or_ne u leaf with rfl | hne <;> update_simp
+      exacts [⟨(hlf u hu).1, fun _ => rfl⟩, hlf u hu]
+    · dsimp only at hj
+      rcases eq_or_ne j (tr1.nodeLeafItem leaf - 1) with rfl | hne <;> update_simp
+      exacts [⟨(hit _ hj).1, rfl, rfl⟩, hit j hj]
   · exact itemsTailFrame_upd (id := tr1.nodeLeafItem leaf - 1) (by omega)
       fun idx hhi => by rw [hstep.clientState_eq, hT'.items_eq idx hhi]
 

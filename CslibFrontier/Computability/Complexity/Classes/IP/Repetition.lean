@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sequential repetition of interactive proofs
@@ -147,14 +147,9 @@ theorem _root_.Cslib.Probability.IsOraclePPTOn.sequentialRepeat_count
     (hk : ComputableInPolyTime k input encUnary) :
     IsOraclePPTOn input encBool (fun a => sequentialRepeat (k a) (round a)) := by
   simp only [sequentialRepeat_eq_iterate]
-  have hstep : IsOraclePPTOn (encProd input encBool) encBool
-      (fun pair : α × Bool => if pair.2 then round pair.1 else pure false) :=
-    IsOraclePPTOn.cond (ComputableInPolyTime.snd input encBool)
-      (h.preprocess (ComputableInPolyTime.fst input encBool))
-      (ComputableInPolyTime.const false).isOraclePPTOn
   exact (IsOraclePPTOn.iterateWith_spec (stateEncoding := encBool)
     (step := fun a ok => if ok then round a else pure false)
-    hk (ComputableInPolyTime.const true) hstep
+    hk (by realize_ppt) (by realize_ppt)
     (fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
     (PolyBounded.const 1) (fun _ _ s _ _ => by cases s <;> decide)).1
 

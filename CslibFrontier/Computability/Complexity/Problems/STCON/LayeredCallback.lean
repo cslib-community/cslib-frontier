@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredQuery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
+import CslibFrontier.Tactic.Space
 
 /-!
 # A uniform one-read adjacency callee
@@ -106,22 +107,14 @@ theorem layeredCallback_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
       encBits (fun p => (QueryMachine.encStateRead encLayeredCallback p).length) ∧
     ComputableInSpace (layeredCallback ntm).finish encLayeredCallback encBits
       (fun s => (encLayeredCallback s).length) := by
-  have hquery := sumElim (layeredQueryIndex_inSpace (k := k))
-    (budget_const (encIn := encBool) 0)
-  have hhalt := sumElim
-    (budget_const (encIn := encLayeredQuery) (encB := encBool) false)
-    (budget_const (encIn := encBool) true)
-  have hq := fst encLayeredQuery (encSilentOption encBool)
-  have hs := snd encLayeredQuery (encSilentOption encBool)
-  have hupdate := encLayeredQuery_mk_budget
-    (encLayeredQuery_radix_budget hq) (encLayeredQuery_inputLength_budget hq)
-    (encLayeredQuery_fromLayer_budget hq) (encLayeredQuery_fromLabel_budget hq)
-    (encLayeredQuery_toLayer_budget hq) (encLayeredQuery_toLabel_budget hq) hs
-  have hinr := of_inO (ComputableInO.inr encLayeredQuery encBool)
-  have hleft := budget_comp_linear hinr
-    (budget_comp_linear (layeredEdgeQuery_inSpace ntm) hupdate)
-  have hright := budget_comp_linear hinr (fst encBool (encSilentOption encBool))
-  have hnext := sumElimFst hleft hright
-  exact ⟨hquery, hnext, hhalt, budget_const [], budget_const []⟩
+  have := layeredEdgeQuery_inSpace ntm
+  unfold layeredCallback encLayeredCallback
+  refine ⟨sumElim (layeredQueryIndex_inSpace (k := k)) (by space),
+    sumElimFst (f := fun p : LayeredQuery × Option Bool =>
+      (Sum.inr (layeredEdgeQuery ntm { p.1 with symbol := p.2 }) : LayeredQuery ⊕ Bool))
+      (g := fun p : Bool × Option Bool => (Sum.inr p.1 : LayeredQuery ⊕ Bool)) ?_ ?_,
+    sumElim (by space) (by space), budget_const [], budget_const []⟩
+  · space
+  · space
 
 end Cslib.Complexity.STCON

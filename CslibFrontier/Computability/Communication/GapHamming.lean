@@ -24,7 +24,10 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Analysis.InnerProductSpace.Projection.FiniteDimensional
 import Mathlib.Analysis.Matrix.Spectrum
@@ -189,18 +192,10 @@ private theorem sum_exp_orthonormal_pointwise_le {n d : ℕ}
   have hrew (x : BitString n) :
       (∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) =
         Real.exp (c * ∑ i : Fin n, w i * signVal (x i)) := by
-    rw [← Real.exp_sum, mul_sum]
+    rw [← Real.exp_sum]
     congr 1
-    have hinner (j : Fin d) :
-        ⟪u j, signWord x⟫ = ∑ i : Fin n, (u j).ofLp i * signVal (x i) := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-      exact sum_congr rfl fun i _ => by simp [signWord, mul_comm]
-    simp_rw [hinner, mul_sum, sum_mul]
-    rw [sum_comm]
-    refine sum_congr rfl fun i _ => ?_
-    dsimp only [w]
-    rw [sum_mul, mul_sum]
-    exact sum_congr rfl fun j _ => by ring
+    sum_ring [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, signWord, WithLp.ofLp_toLp,
+      star_trivial, w]
   have hortho_norm : ∑ i : Fin n, (w i) ^ 2 = ∑ j : Fin d, (g j) ^ 2 := by
     have hvec : ∑ i : Fin n, (w i) ^ 2 = ‖∑ j : Fin d, g j • u j‖ ^ 2 := by
       rw [EuclideanSpace.real_norm_sq_eq]
@@ -722,13 +717,8 @@ private theorem inner_sum_smul_eq_dotProduct_mulVec {n k : ℕ}
     (xv : Fin k → EuclideanSpace ℝ (Fin n)) (a b : Fin k → ℝ) :
     ⟪∑ j : Fin k, a j • xv j, ∑ l : Fin k, b l • xv l⟫ =
       dotProduct a ((Matrix.of fun i j => ⟪xv i, xv j⟫) *ᵥ b) := by
-  rw [sum_inner, dotProduct]
-  refine sum_congr rfl fun j _ => ?_
-  rw [inner_sum, Matrix.mulVec, dotProduct, mul_sum]
-  refine sum_congr rfl fun l _ => ?_
-  rw [inner_smul_left, inner_smul_right, conj_trivial]
-  simp only [Matrix.of_apply]
-  ring
+  sum_ring [sum_inner, inner_sum, inner_smul_left, inner_smul_right, conj_trivial, dotProduct,
+    Matrix.mulVec, Matrix.of_apply]
 
 /-- Every eigenvalue of a real Gram matrix `G_{i, j} = ⟪xv i, xv j⟫` is nonnegative. -/
 private theorem gramMatrix_eigenvalues_nonneg {n k : ℕ} (xv : Fin k → EuclideanSpace ℝ (Fin n))
@@ -763,12 +753,8 @@ private theorem gramMatrix_rightSingular_orthonormal {n k s : ℕ}
         ⟪∑ j : Fin k, (hG_herm.eigenvectorBasis ia).ofLp j • xv j,
          ∑ l : Fin k, (hG_herm.eigenvectorBasis ib).ofLp l • xv l⟫ =
         hG_herm.eigenvalues ib * ⟪hG_herm.eigenvectorBasis ia, hG_herm.eigenvectorBasis ib⟫ := by
-      rw [inner_sum_smul_eq_dotProduct_mulVec]
-      rw [hG_herm.mulVec_eigenvectorBasis ib, EuclideanSpace.inner_eq_star_dotProduct,
-        dotProduct, dotProduct, mul_sum]
-      refine sum_congr rfl fun j _ => ?_
-      simp only [Pi.smul_apply, smul_eq_mul, star_trivial]
-      ring
+      rw [inner_sum_smul_eq_dotProduct_mulVec, hG_herm.mulVec_eigenvectorBasis ib]
+      sum_ring [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Pi.smul_apply, star_trivial]
     dsimp only [w]
     rw [inner_smul_left, inner_smul_right, hquad]
     simp only [conj_trivial]
@@ -1341,10 +1327,8 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
         (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ) := by
       rw [← Finset.sum_product', Finset.card_filter, Nat.cast_sum]
       exact sum_congr rfl fun _ _ => by split_ifs <;> simp
-    rw [← hcnt, sum_div]
-    refine sum_congr rfl fun _ _ => ?_
-    rw [sum_div]
-    exact sum_congr rfl fun _ _ => by split_ifs <;> ring
+    rw [← hcnt]
+    sum_ring [ite_div, zero_div]
   by_cases hbig :
       (1 / 1000000 : ℝ) * (#A : ℝ) * (#B : ℝ) ≤
         (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ)
@@ -2127,28 +2111,10 @@ private theorem gapOrth_to_gapHamming_small_err {n N s : ℕ} (hfit : 2048 * n +
     push Not at hboth
     have hrun : (comb p).run x y = true := by simp [comb, hboth.1.2 h1_bad, hboth.2.2 h2_bad]
     exact hp (hrun ▸ ⟨fun _ => rfl, fun hgt => by linarith [Real.sqrt_nonneg n]⟩)
-  have hmu_le :
-      μ1.toOuterMeasure
-        (comb ⁻¹' {p | ¬GapOrthRel n (Real.sqrt n / 8) (Real.sqrt n / 4) x y (p.run x y)}) ≤
-      μ1.toOuterMeasure
-        {p | ¬GapHammingRel N (Real.sqrt N) (pA x) (pB y) (p.run (pA x) (pB y))} +
-      μ1.toOuterMeasure
-        {p | ¬GapHammingRel N (Real.sqrt N) (pA (fun i => !x i)) (pB y)
-          (p.run (pA (fun i => !x i)) (pB y))} :=
-    calc μ1.toOuterMeasure
-          (comb ⁻¹' {p | ¬GapOrthRel n (Real.sqrt n / 8) (Real.sqrt n / 4) x y (p.run x y)})
-        ≤ μ1.toOuterMeasure
-            ({p | ¬GapHammingRel N (Real.sqrt N) (pA x) (pB y) (p.run (pA x) (pB y))} ∪
-             {p | ¬GapHammingRel N (Real.sqrt N) (pA (fun i => !x i)) (pB y)
-               (p.run (pA (fun i => !x i)) (pB y))}) := μ1.toOuterMeasure.mono hsub
-      _ ≤ _ := measure_union_le _ _
-  have hunion := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.toOuterMeasure_ne_top _ _, PMF.toOuterMeasure_ne_top _ _⟩) hmu_le
-  rw [ENNReal.toReal_add (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)] at hunion
   have he1 := hμ1 (pA x) trivial (pB y) trivial
   have he2 := hμ1 (pA (fun i => !x i)) trivial (pB y) trivial
   unfold PublicCoin.errorProb PMF.errorProb at he1 he2
-  exact hunion.trans ((add_le_add he1 he2).trans (by norm_num))
+  exact (PMF.toOuterMeasure_toReal_le_add μ1 hsub).trans ((add_le_add he1 he2).trans (by norm_num))
 
 /-- Shared one-branch step for `gapOrth_to_gapHamming_big_err` whenever a padded call `u` has
 `√n / 4 < ⟨u, y⟩` and accepting `p.run (pA u) (pB y) = true` forces `comb p` to output `false`. -/
@@ -2177,8 +2143,7 @@ private theorem gapOrth_to_gapHamming_big_branch {n N s : ℕ} (hfit : 2048 * n 
     exact hp (hfire p (hok.1 hgood) ▸ ⟨fun hle => by linarith [Real.sqrt_nonneg n], fun _ => rfl⟩)
   have he := hμ1 (pA u) trivial (pB y) trivial
   unfold PublicCoin.errorProb PMF.errorProb at he
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (μ1.toOuterMeasure.mono hsub)).trans (he.trans (by norm_num))
+  exact (PMF.toOuterMeasure_toReal_mono μ1 hsub).trans (he.trans (by norm_num))
 
 /-- Error bound for the `GapOrthRel → GapHammingRel` two-call reduction on NO inputs
 (`√n / 4 < |⟨x, y⟩|`). -/
@@ -2385,8 +2350,7 @@ private theorem gapHamming_blockRepeat_solves {N m k : ℕ} {g : ℝ}
       have h2 : (signInner x' y' : ℝ) ≤ -(2 * (k : ℝ) * Real.sqrt m) + 1 := by
         cast_nlinarith [h1, hrep.2]
       cast_linarith [hid_N, h2, h2km]
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (OuterMeasure.mono _ hsub)).trans (hsol x' trivial y' trivial)
+  exact (PMF.toOuterMeasure_toReal_mono _ hsub).trans (hsol x' trivial y' trivial)
 
 /-- Block-repetition parameter bounds for `4 ≤ N` and `√N ≤ g` with `k = ⌈4 g² / N⌉₊`. -/
 private theorem blockRepeat_params {N : ℕ} {g : ℝ} (hN4 : 4 ≤ N) (hg_sq : Real.sqrt N ≤ g) :

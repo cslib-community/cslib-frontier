@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Hitting sets of matrices for non-commutative branching programs
@@ -199,9 +200,7 @@ private noncomputable def uniLayer (k : Fin d) : Matrix (Fin W) (Fin W) F[X] :=
 
 private theorem natDegree_uniLayer_le (k : Fin d) (i j : Fin W) :
     (A.uniLayer W k i j).natDegree ≤ n - 1 := by
-  rw [uniLayer, Matrix.of_apply]
-  exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun x _ =>
-    (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (by have := x.isLt; omega)
+  nat_degree [uniLayer, Matrix.of_apply]
 
 end NoncommABP
 

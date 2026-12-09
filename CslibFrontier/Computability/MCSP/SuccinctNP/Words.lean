@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.SuccinctNP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A binary NP language for succinct MCSP
@@ -40,17 +39,15 @@ theorem exists_language_mem_NP :
   obtain ⟨decode, hround, d, e, hcompute⟩ : Decoder (encProd encIn encUnary) :=
     .pair (.pair .unary (.list (.pair .bits .bool))) .unary
   let V : List Bool × List Bool → Bool := fun p => rawVerifier (decode p.1, p.2)
-  have hconv : ComputableInPolyTime
-      (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
-      (encProd encIn encUnary) (encProd encIn encNat) :=
-    (ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  have hdecode : ComputableInPolyTime decode encBits (encProd encIn encNat) :=
-    hconv.comp hcompute.computableInPolyTime
-  have hV : ComputableInPolyTime V (encProd encBits encBits) encBool :=
-    computableInPolyTime_rawVerifier.comp
-      ((hdecode.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _))
+  have _ := hcompute.computableInPolyTime
+  have _ := computableInPolyTime_rawVerifier
+  have _ : ComputableInPolyTime (fun w => (decode w).2) encBits encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have _ : ComputableInPolyTime decode encBits (encProd encIn encNat) := by
+    change ComputableInPolyTime (fun w => ((decode w).1, (decode w).2)) encBits
+      (encProd encIn encNat)
+    polytime
+  have hV : ComputableInPolyTime V (encProd encBits encBits) encBool := by polytime [V]
   refine ⟨{w | ∃ c : List Bool,
     c.length = MCSP.certPolynomial.eval w.length ∧ V (w, c) = true},
     ⟨MCSP.certPolynomial, V, hV, fun _ => Iff.rfl⟩, fun x => ?_⟩

@@ -12,9 +12,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
 
@@ -273,9 +273,7 @@ theorem isValidFor_of_mem_support_sampleAdditiveShare2 {q : ℕ} [NeZero q] {x :
     {s : AdditiveShare2 (ZMod q)}
     (hs : s ∈ (ProbComp.eval (sampleAdditiveShare2 q x)).support) :
     s.IsValidFor x := by
-  simp only [sampleAdditiveShare2, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    PMF.mem_support_map_iff] at hs
-  rcases hs with ⟨x0, _, rfl⟩
+  supp_cases hs [sampleAdditiveShare2]
   simp [AdditiveShare2.IsValidFor, AdditiveShare2.reconstruct]
 
 /-- Real-world experiment for secret bit `b : Bool` (`x = if b then 1 else 0`): `P₀` samples a
@@ -424,19 +422,17 @@ theorem probability_naiveBitCheckIdealGuessGame (q : ℕ) (A : ZMod q → ProbCo
       (ProbComp.eval (naiveBitCheckIdealGuessGame q A)) true = (2 : ℝ≥0∞)⁻¹ := by
     simp only [naiveBitCheckIdealGuessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
       eval_naiveBitCheckIdealExp, ProbComp.eval_pure, PMF.pure_bind]
-    rw [PMF.bind_comm, PMF.bind_apply, tsum_bool]
+    rw [PMF.bind_comm, Probability.PMF.bind_bool_apply]
     have hsum :
         ((ProbComp.eval (A 0)) true + (ProbComp.eval (A 0)) false) = 1 := by
       rw [add_comm, ← tsum_bool]
       exact (ProbComp.eval (A 0)).tsum_coe
     have hguess : ∀ c : Bool,
         ((PMF.uniformOfFintype Bool).bind fun a => PMF.pure (decide (c = a))) true =
-          (2 : ℝ≥0∞)⁻¹ := by
-      intro c
-      rw [PMF.bind_apply, tsum_bool]
-      cases c <;> simp [PMF.uniformOfFintype_apply]
-    rw [hguess false, hguess true, ← add_mul, add_comm ((ProbComp.eval (A 0)) false),
-      hsum, one_mul]
+          (2 : ℝ≥0∞)⁻¹ := fun c => by
+      rw [Probability.PMF.uniformOfFintype_bool_bind_apply]
+      cases c <;> simp
+    rw [hguess false, hguess true, ← add_mul, hsum, one_mul]
   rw [heval, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
 /-- In the uniform-bit guessing game, the `δ = 1` attack outperforms every ideal-world observer
@@ -569,9 +565,7 @@ theorem isValidFor_of_mem_support_sampleLinearCombAuthVec2 {q k : ℕ} [NeZero q
     {r x : Fin k → ZMod q} {v : LinearCombAuthVec2 (ZMod q) k}
     (hv : v ∈ (ProbComp.eval (sampleLinearCombAuthVec2 q k r x)).support) :
     v.IsValidFor r := by
-  simp only [sampleLinearCombAuthVec2, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-  rcases hv with ⟨x0, _, tag, htag, rfl⟩
+  supp_cases hv [sampleLinearCombAuthVec2] with ⟨x0, tag, htag, rfl⟩
   have htag_valid := isValidFor_of_mem_support_sampleAdditiveShare2 htag
   dsimp only [LinearCombAuthVec2.IsValidFor, LinearCombAuthVec2.macTag,
     LinearCombAuthVec2.secretVec]

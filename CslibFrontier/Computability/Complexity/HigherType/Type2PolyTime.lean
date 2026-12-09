@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
@@ -318,20 +319,7 @@ private def compMachine {SΦ SΨ : Type}
       (computableInPolyTime_oracleAction_halt (by polytime))
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_query (by polytime) (by polytime)))
-  resume_poly := by
-    let encBig := encSum MΨ.encState MΦ.encState
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × (SΨ ⊕ SΦ) =>
-          p.2.elim (fun r => (.inl (MΨ.resume r p.1) : SΨ ⊕ SΦ))
-            (fun r => .inr (MΦ.resume r p.1)))
-        (encProd encNat encBig) encBig :=
-      ComputableInPolyTime.sumElimSnd
-        (left := fun a (r : SΨ) => (.inl (MΨ.resume r a) : SΨ ⊕ SΦ))
-        (right := fun a (r : SΦ) => (.inr (MΦ.resume r a) : SΨ ⊕ SΦ))
-        (by polytime) (by polytime)
-    have hswap : ComputableInPolyTime (fun p : (SΨ ⊕ SΦ) × ℕ => (p.2, p.1))
-        (encProd encBig encNat) (encProd encNat encBig) := by polytime
-    exact hbody.comp hswap
+  resume_poly := by polytime
 
 private def pairMachine {SΦ SΨ : Type}
     (MΦ : FunctionOracleMachine SΦ) (MΨ : FunctionOracleMachine SΨ) :
@@ -359,20 +347,7 @@ private def pairMachine {SΦ SΨ : Type}
       (computableInPolyTime_oracleAction_halt (by polytime))
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_query (by polytime) (by polytime)))
-  resume_poly := by
-    let encBig := encSum (encProd encNat MΦ.encState) (encProd encNat MΨ.encState)
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × ((ℕ × SΦ) ⊕ (ℕ × SΨ)) =>
-          p.2.elim (fun q => (.inl (q.1, MΦ.resume q.2 p.1) : (ℕ × SΦ) ⊕ (ℕ × SΨ)))
-            (fun q => .inr (q.1, MΨ.resume q.2 p.1)))
-        (encProd encNat encBig) encBig :=
-      ComputableInPolyTime.sumElimSnd
-        (left := fun a (q : ℕ × SΦ) => (.inl (q.1, MΦ.resume q.2 a) : (ℕ × SΦ) ⊕ (ℕ × SΨ)))
-        (right := fun a (q : ℕ × SΨ) => (.inr (q.1, MΨ.resume q.2 a) : (ℕ × SΦ) ⊕ (ℕ × SΨ)))
-        (by polytime) (by polytime)
-    have hswap : ComputableInPolyTime (fun p : ((ℕ × SΦ) ⊕ (ℕ × SΨ)) × ℕ => (p.2, p.1))
-        (encProd encBig encNat) (encProd encNat encBig) := by polytime
-    exact hbody.comp hswap
+  resume_poly := by polytime
 
 private def compOracleMachine {SΦ SΨ : Type}
     (MΦ : FunctionOracleMachine SΦ) (MΨ : FunctionOracleMachine SΨ) :
@@ -399,19 +374,7 @@ private def compOracleMachine {SΦ SΨ : Type}
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_compute (by polytime))
       (computableInPolyTime_oracleAction_query (by polytime) (by polytime)))
-  resume_poly := by
-    let encBig := encSum MΦ.encState (encProd MΦ.encState MΨ.encState)
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × (SΦ ⊕ (SΦ × SΨ)) =>
-          p.2.elim (fun s => (.inl s : SΦ ⊕ (SΦ × SΨ))) (fun q => .inr (q.1, MΨ.resume q.2 p.1)))
-        (encProd encNat encBig) encBig :=
-      ComputableInPolyTime.sumElimSnd
-        (left := fun _ (s : SΦ) => (.inl s : SΦ ⊕ (SΦ × SΨ)))
-        (right := fun a (q : SΦ × SΨ) => (.inr (q.1, MΨ.resume q.2 a) : SΦ ⊕ (SΦ × SΨ)))
-        (by polytime) (by polytime)
-    have hswap : ComputableInPolyTime (fun p : (SΦ ⊕ (SΦ × SΨ)) × ℕ => (p.2, p.1))
-        (encProd encBig encNat) (encProd encNat encBig) := by polytime
-    exact hbody.comp hswap
+  resume_poly := by polytime
 
 
 /-! ### Base generators and closure properties of `Type2PolyTime` -/
@@ -483,11 +446,10 @@ theorem Type2PolyTime.oracleApply : Type2PolyTime (fun f x => f x) := by
   refine ⟨2, by rw [M.run_succ, h1, M.stepRunState_halt f rfl rfl], ?_⟩
   rw [M.run_succ, h1, M.stepRunState_halt f rfl rfl]
   dsimp only [FunctionOracleMachine.initialRunState, M, encS, P]
-  simp only [length_encSum, Sum.elim_inl, Sum.elim_inr, encNat_apply, Nat.size_eq_bits_len,
-    Nat.size_zero, SecondOrderPoly.eval_add, SecondOrderPoly.eval_mul, SecondOrderPoly.eval_const,
-    SecondOrderPoly.eval_var, SecondOrderPoly.eval_apply]
   have hfx : (f x).size ≤ oracleLength f x.size := size_apply_le_oracleLength f le_rfl
-  omega
+  enc_len [encNat_apply, Nat.size_eq_bits_len, Nat.size_zero, SecondOrderPoly.eval_add,
+    SecondOrderPoly.eval_mul, SecondOrderPoly.eval_const, SecondOrderPoly.eval_var,
+    SecondOrderPoly.eval_apply]
 
 /-- Two-phase embedded simulation: runs `M₁` on `x₁` via `emb₁`, takes one bridging compute step
 into `emb₂ (M₂.init x₂)`, runs `M₂` on `x₂` via `emb₂`, and takes one final `.halt out` step. -/
@@ -572,7 +534,7 @@ theorem Type2PolyTime.comp {Φ Ψ : (ℕ → ℕ) → ℕ → ℕ}
   have hinit : (BigM.initialRunState x).cost ≤ BΨ + 1 := by
     have := MΨ.initialRunState_cost_le f hcostΨ
     change x.size + (encSum MΨ.encState MΦ.encState (.inl (MΨ.init x))).length + 1 ≤ BΨ + 1
-    rw [length_encSum, Sum.elim_inl]; omega
+    enc_len
   have hout : (Φ f y).size ≤ BΦ := (MΦ.output_size_le_cost f hcurΦ).trans hcostΦ'
   have hPeval : P.eval (oracleLength f) x.size = 8 * BΨ + 8 * BΦ + 8 := by
     simp only [P, SecondOrderPoly.eval_add, SecondOrderPoly.eval_mul, SecondOrderPoly.eval_const,
@@ -600,15 +562,13 @@ theorem Type2PolyTime.pair {Φ Ψ : (ℕ → ℕ) → ℕ → ℕ}
     fun s => by
       change (encSum (encProd encNat MΦ.encState) (encProd encNat MΨ.encState)
         (.inl (x, s))).length = _
-      simp only [length_encSum, Sum.elim_inl, length_encProd, encNat_apply, Nat.size_eq_bits_len]
-      omega
+      enc_len [encNat_apply, Nat.size_eq_bits_len]
   have henc_r : ∀ (y : ℕ) (s : SΨ),
       (BigM.encState (.inr (y, s))).length = (MΨ.encState s).length + (2 * y.size + 2) :=
     fun y s => by
       change (encSum (encProd encNat MΦ.encState) (encProd encNat MΨ.encState)
         (.inr (y, s))).length = _
-      simp only [length_encSum, Sum.elim_inr, length_encProd, encNat_apply, Nat.size_eq_bits_len]
-      omega
+      enc_len [encNat_apply, Nat.size_eq_bits_len]
   obtain ⟨fuelΦ, hcurΦ, hcostΦ⟩ := hMΦ f x
   obtain ⟨fuelΨ, hcurΨ, hcostΨ⟩ := hMΨ f x
   set y₁ := Φ f x
@@ -674,8 +634,7 @@ private theorem compOracleMachine_simulate_query_step {SΦ SΨ : Type}
       (BigM.encState (.inr (r, u))).length =
         2 * (MΦ.encState r).length + (MΨ.encState u).length + 2 := fun u => by
     change (encSum MΦ.encState (encProd MΦ.encState MΨ.encState) (.inr (r, u))).length = _
-    simp only [length_encSum, Sum.elim_inr, length_encProd]
-    omega
+    enc_len
   have hinitq : (MΨ.encState (MΨ.init q)).length ≤ Bin := by
     have := MΨ.initialRunState_cost_le f hcostq
     omega
@@ -761,9 +720,8 @@ private theorem compOracleMachine_simulate_phase {SΦ SΨ : Type}
       change (BigM.runFrom f ft (BigM.initialRunState x)).cost +
         (encSum MΦ.encState (encProd MΦ.encState MΨ.encState) (.inl s)).length +
         (encSum MΦ.encState (encProd MΦ.encState MΨ.encState) (.inl next)).length + 1 ≤ _
-      simp only [length_encSum, Sum.elim_inl]
       have : 2 * M ≤ M * M := Nat.mul_le_mul_right M (by omega)
-      omega
+      enc_len
     | query q r =>
       rw [MΦ.run_succ, MΦ.stepRunState_query (Ψ f) hs hact] at hs'
       obtain rfl : MΦ.resume r (Ψ f q) = s' := Sum.inl.inj hs'

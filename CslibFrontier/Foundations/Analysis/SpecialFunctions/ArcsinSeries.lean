@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 public import Mathlib.Data.Nat.Choose.Central
 public import Mathlib.Topology.Algebra.InfiniteSum.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialSeries
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.SmoothSeries
@@ -180,7 +181,7 @@ private theorem hasSum_arcsin_of_abs_lt {x : ℝ} (hx : |x| < 1) :
     rw [hg, Real.norm_eq_abs, abs_mul, abs_pow,
       abs_of_nonneg (by positivity : 0 ≤ a n / (2 * n + 1))]
     have h1 : a n / (2 * n + 1) ≤ a n :=
-      div_le_self (ha0 n) (by linarith [(n.cast_nonneg : (0 : ℝ) ≤ n)])
+      div_le_self (ha0 n) (by cast_linarith)
     have h2 : |x| ^ (2 * n + 1) ≤ |x| ^ (2 * n) :=
       pow_le_pow_of_le_one (abs_nonneg x) (by linarith) (by omega)
     have h3 : |x| ^ (2 * n) ≤ r ^ (2 * n) := pow_le_pow_left₀ (abs_nonneg x) hxr.le _
@@ -247,7 +248,6 @@ theorem Wallis.inv_W_eq (a : ℕ) :
 theorem sq_centralBinom_div_four_pow_le {a : ℕ} (ha : 1 ≤ a) :
     ((Nat.centralBinom a : ℝ) / 4 ^ a) ^ 2 ≤ 1 / (π * a) := by
   have hpi := pi_pos
-  have ha' : (1 : ℝ) ≤ a := by exact_mod_cast ha
   have hinv : (Wallis.W a)⁻¹ ≤ (((2 : ℝ) * a + 1) / (2 * a + 2) * (π / 2))⁻¹ :=
     inv_anti₀ (by positivity) (Wallis.le_W a)
   rw [Wallis.inv_W_eq] at hinv
@@ -259,7 +259,7 @@ theorem sq_centralBinom_div_four_pow_le {a : ℕ} (ha : 1 ≤ a) :
     ring
   refine h1.trans ?_
   rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  nlinarith
+  cast_nlinarith
 
 /-- By Wallis's product, `(C(2a, a) / 4^a)² ≥ 2 / (π (2a + 1))`. -/
 theorem two_div_le_sq_centralBinom_div_four_pow (a : ℕ) :
@@ -289,7 +289,7 @@ theorem two_div_pi_mul_centralBinom_div_mem_Icc (j : ℕ) :
   set c : ℝ := (Nat.centralBinom j : ℝ) / 4 ^ j with hc
   set k : ℝ := 2 * j + 1 with hk
   have hpi := pi_pos
-  have hk1 : 1 ≤ k := by rw [hk]; linarith [(j.cast_nonneg : (0 : ℝ) ≤ j)]
+  have hk1 : 1 ≤ k := by rw [hk]; cast_linarith
   have hc0 : 0 ≤ c := by positivity
   have hsk : 0 < √k := Real.sqrt_pos.2 (by linarith)
   have hs2 : 0 < √(2 / π) := Real.sqrt_pos.2 (by positivity)
@@ -317,9 +317,8 @@ theorem two_div_pi_mul_centralBinom_div_mem_Icc (j : ℕ) :
       rw [e1, e2]
       exact h2
     · -- `c ≤ 1/√(π j) = √(2/π) / √(k - 1)`, and `√k ≤ (1 + 1/k) √(k - 1)`
-      have hj1 : (1 : ℝ) ≤ j := by exact_mod_cast hj
       have hup : c ^ 2 ≤ 1 / (π * j) := sq_centralBinom_div_four_pow_le hj
-      have hkm : 0 < k - 1 := by rw [hk]; linarith
+      have hkm : 0 < k - 1 := by rw [hk]; cast_linarith
       have hc' : c ≤ √(2 / π) / √(k - 1) := by
         rw [← Real.sqrt_div' _ hkm.le]
         refine Real.le_sqrt_of_sq_le (hup.trans_eq ?_)
@@ -327,7 +326,7 @@ theorem two_div_pi_mul_centralBinom_div_mem_Icc (j : ℕ) :
       have hroot : √k ≤ (1 + 1 / k) * √(k - 1) := by
         rw [← Real.sqrt_sq (by positivity : (0 : ℝ) ≤ 1 + 1 / k), ← Real.sqrt_mul (by positivity)]
         refine Real.sqrt_le_sqrt ?_
-        have hk3 : 3 ≤ k := by rw [hk]; linarith
+        have hk3 : 3 ≤ k := by rw [hk]; cast_linarith
         have he : (1 + 1 / k) ^ 2 * (k - 1) - k = (k ^ 2 - k - 1) / k ^ 2 := by
           field_simp; ring
         have : 0 ≤ (k ^ 2 - k - 1) / k ^ 2 := div_nonneg (by nlinarith) (by positivity)
@@ -422,17 +421,17 @@ private theorem tsum_arcsinNormCoeff_add_mem_Icc (J : ℕ) :
   have hL0 (j : ℕ) : 0 ≤ arcsinNormCoeff j := by unfold arcsinNormCoeff; positivity
   -- telescoping terms `g t = 1 / √(2J + 1 + 2t)`
   set g : ℕ → ℝ := fun t => 1 / √(2 * J + 1 + 2 * t) with hg
-  have hk : (1 : ℝ) ≤ 2 * J + 1 := by linarith [(J.cast_nonneg : (0 : ℝ) ≤ J)]
+  have hk : (1 : ℝ) ≤ 2 * J + 1 := by cast_linarith
   have hterm_up (t : ℕ) :
       arcsinNormCoeff (t + (J + 1)) ≤ A * (1 + 1 / (2 * J + 1)) * (g t - g (t + 1)) := by
     obtain ⟨-, hup⟩ := two_div_pi_mul_centralBinom_div_mem_Icc (t + (J + 1))
     set x : ℝ := 2 * ((t + (J + 1) : ℕ) : ℝ) + 1 with hx
-    have hx3 : 3 ≤ x := by rw [hx]; push_cast; linarith [(t.cast_nonneg : (0 : ℝ) ≤ t)]
+    have hx3 : 3 ≤ x := by rw [hx]; cast_linarith
     have htel := inv_mul_sqrt_le_sub hx3
     have hgx : g t - g (t + 1) = 1 / √(x - 2) - 1 / √x := by
       rw [hg, hx]; push_cast; ring_nf
     have hfac : 1 + 1 / x ≤ 1 + 1 / (2 * J + 1) := by
-      gcongr; rw [hx]; push_cast; linarith [(t.cast_nonneg : (0 : ℝ) ≤ t)]
+      gcongr; rw [hx]; cast_linarith
     calc arcsinNormCoeff (t + (J + 1)) ≤ A / (x * √x) * (1 + 1 / x) := hup
       _ = A * (1 + 1 / x) * (1 / (x * √x)) := by ring
       _ ≤ A * (1 + 1 / (2 * J + 1)) * (1 / √(x - 2) - 1 / √x) := by gcongr
@@ -496,7 +495,7 @@ theorem sum_centralBinom_div_four_pow_le (J : ℕ) :
   have hpi := pi_pos
   have hterm (j : ℕ) : (Nat.centralBinom j : ℝ) / 4 ^ j ≤ 2 * √(2 / π) / √(2 * (j : ℝ) + 1) := by
     have hup := (two_div_pi_mul_centralBinom_div_mem_Icc j).2
-    have hk1 : (1 : ℝ) ≤ 2 * j + 1 := by linarith [(j.cast_nonneg : (0 : ℝ) ≤ j)]
+    have hk1 : (1 : ℝ) ≤ 2 * j + 1 := by cast_linarith
     have h2 : (1 : ℝ) + 1 / (2 * j + 1) ≤ 2 := by
       have : 1 / (2 * (j : ℝ) + 1) ≤ 1 := by rw [div_le_one (by linarith)]; exact hk1
       linarith

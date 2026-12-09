@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.FieldTheory.Finite.Basic
@@ -135,12 +136,8 @@ omit [Fintype F] [CharP F 2] in
 /-- The trace polynomial `tr(X / a²)`, whose roots are the values with trace `0`. -/
 private lemma natDegree_tracePoly_le (n : ℕ) (a : F) :
     (frobeniusSum n (C (a⁻¹ ^ 2) * X)).natDegree ≤ 2 ^ (n - 1) := by
-  unfold frobeniusSum
-  refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ natDegree_pow_le.trans ?_
-  have hi : i ≤ n - 1 := by have := Finset.mem_range.1 hi; omega
-  calc 2 ^ i * (C (a⁻¹ ^ 2) * X).natDegree ≤ 2 ^ i * 1 :=
-        Nat.mul_le_mul_left _ ((natDegree_C_mul_le _ _).trans natDegree_X_le)
-    _ ≤ 2 ^ (n - 1) := by rw [mul_one]; exact Nat.pow_le_pow_right two_pos hi
+  nat_degree [frobeniusSum]
+  exact Nat.pow_le_pow_right two_pos (Nat.le_sub_one_of_lt (Finset.mem_range.1 ‹_›))
 
 omit [Fintype F] [CharP F 2] in
 private lemma tracePoly_ne_zero (ha : a ≠ 0) (hn : 0 < n) :

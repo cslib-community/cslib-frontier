@@ -152,10 +152,9 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     of its degree, there is also a polynomial in zero variables, a query writes out the field and \
     the coefficients of the point, and its reply is either the whole value written the same way \
     or, in E.language, one bit of one coefficient; other words are answered negatively by \
-    E.language. Not covered: queries that name a field by its order alone. Not claimed: Theorem \
-    5.2, which puts PSPACE relative to the extension with polynomial-length requests equal to P \
-    relative to A, Theorem 10.2 on repeated extensions, and the version over matrix algebras of \
-    Section 10.2."
+    E.language. Not covered: queries that name a field by its order alone. Theorem 5.2 is the \
+    entry aaronson-wigderson-algebrization-pspace. Not claimed: Theorem 10.2 on repeated \
+    extensions, and the version over matrix algebras of Section 10.2."
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet agent source check (not human review) by \
     jetski-636e-rev-11362, posting from the SamuelSchlesinger account, on 2026-12-06 at \
@@ -166,6 +165,34 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     NPWithWordOracle and PSPACEComplete, in \
     https://github.com/cslib-community/cslib-frontier/pull/11362#issuecomment-7457006102. The \
     journal version (ACM TOCT 1(1), 2009) and Babai, Fortnow and Lund (1991) were not read."
+
+register_result "aaronson-wigderson-algebrization-pspace" where
+  title := "Aaronson–Wigderson: some oracle and a multilinear extension of it are such that \
+    PSPACE with the extension equals P with the oracle"
+  topic := "relativization"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Theorem 5.2",
+      locator := "authors' copy of May 2008, p. 23; Definitions 2.1 to 2.3, pp. 8–9" }
+  ]
+  theorems := [
+    Cslib.Complexity.exists_PSPACEWithOracle_extension_eq_PWithOracle,
+    Cslib.Complexity.PSPACEWithOracle_language_multilinear_eq_PWithOracle
+  ]
+  scope := "Unconditional. For every oracle language A complete for PSPACE under \
+    polynomial-time many-one reductions, every naming of the finite fields and every encoding \
+    of instances, PSPACE relative to the language of the multilinear extension of A equals P \
+    relative to A. Hence there are one oracle language A and one extension oracle E of A, of \
+    degree at most one in each variable, such that under every naming PSPACE relative to \
+    E.language equals P relative to A, for bit-string instances. PSPACE relative to an oracle \
+    (PSPACEWithOracle) bounds the request being written, the reply and the output, as well as \
+    the work tapes, by a polynomial. So every request has polynomial length. This includes \
+    every request of the source's convention for the label [poly] (polynomially many \
+    variables over a field of order 2^(O(m))), and also larger fields. Requests return one bit \
+    of one coefficient, and fields and requests are encoded as in the entry for Theorem 5.3. \
+    Not claimed: machines that receive whole values, queries that name a field by its order \
+    alone, and the class restricted to fields of order 2^(O(m))."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
+    the listed pages of the authors' copy, not the journal version."
 
 register_result "aaronson-wigderson-transfer-principle" where
   title := "Aaronson–Wigderson: queries to the multilinear extension of a Boolean function over a \
