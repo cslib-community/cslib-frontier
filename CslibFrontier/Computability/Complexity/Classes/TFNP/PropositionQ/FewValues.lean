@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lex
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
@@ -180,6 +181,40 @@ private theorem PropositionQ'.exists_between (hQ : PropositionQ' A)
   simp only [Nat.sub_self, List.replicate_zero, List.append_nil] at hlo hhi
   exact ⟨⟨v, hv, hlo⟩, ⟨v', hv', hhi⟩⟩
 
+/-- Input bundle `(word, value, cert)` for the `NPMVWithOracle` verifier in
+`mem_NPMVWithOracle_below`. -/
+private structure BelowVerifyIn where
+  /-- Input word `x`. -/
+  word : List Bool
+  /-- Candidate output value `y`. -/
+  value : List Bool
+  /-- Combined certificate witness encoding both value and upper-bound witnesses. -/
+  cert : List Bool
+
+/-- Private right-nested `encProd` framing for `BelowVerifyIn`: `word`, `value`, and `cert`
+(`encBits`) in field order. Purely private flattened helper replacing
+`(List Bool × List Bool) × List Bool` inside `mem_NPMVWithOracle_below`; does not affect any
+public encoding. -/
+private enc_structure encBelowVerifyIn : BelowVerifyIn where
+  word : encBits, value : encBits, cert : encBits
+
+/-- Oracle query output bundle `(leftOk, rightOk, code)` returned inside
+`mem_NPMVWithOracle_below`. -/
+private structure BelowOracleOut where
+  /-- Whether the candidate value `y` passes the base verifier. -/
+  leftOk : Bool
+  /-- Whether the auxiliary larger value `y'` passes the base verifier. -/
+  rightOk : Bool
+  /-- Computed comparison threshold `c x`. -/
+  code : List Bool
+
+/-- Private right-nested `encProd` framing for `BelowOracleOut`: `leftOk` (`encBool`),
+`rightOk` (`encBool`), and `code` (`encBits`) in field order. Purely private flattened helper
+replacing `(Bool × Bool) × List Bool` inside `mem_NPMVWithOracle_below`; does not affect any
+public encoding. -/
+private enc_structure encBelowOracleOut : BelowOracleOut where
+  leftOk : encBool, rightOk : encBool, code : encBits
+
 /-- Keeping the values equal to `c x` or below some value above `c x` gives a function in `NPMV`,
 when `c` is computable in polynomial time: a certificate consists of certificates for the value and
 for a larger value. -/
@@ -201,33 +236,49 @@ private theorem mem_NPMVWithOracle_below {R : List Bool → List Bool → Prop}
         T xy.1 (dropDelimited cert) ∧
           c xy.1 < padWord (m xy.1) (undelimit (dropDelimited cert)) ∧
           padWord (m xy.1) xy.2 < padWord (m xy.1) (undelimit (dropDelimited cert)))
+  let verifyBelow (inp : BelowVerifyIn) : Bool :=
+    decide (inp.cert.length ≤ (3 * q + 1).eval inp.word.length) &&
+      VT (inp.word, undelimit inp.cert) &&
+      decide (undelimit (undelimit inp.cert) = inp.value) &&
+      (decide (padWord (m inp.word) inp.value = c inp.word) ||
+        VT (inp.word, dropDelimited inp.cert) &&
+          !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤ c inp.word) &&
+          !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤
+            padWord (m inp.word) inp.value))
   have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
     refine ⟨⟨3 * q + 1, fun xy cert h => h.1.trans (Polynomial.eval_mono _ ?_)⟩,
-      fun xyc => decide (xyc.2.length ≤ (3 * q + 1).eval xyc.1.1.length) &&
-        VT (xyc.1.1, undelimit xyc.2) &&
-        decide (undelimit (undelimit xyc.2) = xyc.1.2) &&
-        (decide (padWord (m xyc.1.1) xyc.1.2 = c xyc.1.1) ||
-          VT (xyc.1.1, dropDelimited xyc.2) &&
-            !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤ c xyc.1.1) &&
-            !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤
-              padWord (m xyc.1.1) xyc.1.2)), ?_, fun xy cert => ?_⟩
+      fun xyc => verifyBelow ⟨xyc.1.1, xyc.1.2, xyc.2⟩, ?_, fun xy cert => ?_⟩
     · enc_len
-    · have h1 := hVT.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun xyc : (List Bool × List Bool) × List Bool => (xyc.1.1, undelimit xyc.2))
+    · have h1 := hVT.preprocess (input := encBelowVerifyIn)
+        (g := fun inp : BelowVerifyIn => (inp.word, undelimit inp.cert)) (by fun_prop)
+      have h2 := hVT.preprocess (input := encBelowVerifyIn)
+        (g := fun inp : BelowVerifyIn => (inp.word, dropDelimited inp.cert)) (by fun_prop)
+      have h3 := hc.preprocess (input := encBelowVerifyIn)
+        (g := fun inp : BelowVerifyIn => inp.word) (by fun_prop)
+      have hOracle : ComputableInPolyTimeWithOracle A
+          (fun inp : BelowVerifyIn =>
+            (⟨VT (inp.word, undelimit inp.cert), VT (inp.word, dropDelimited inp.cert),
+              c inp.word⟩ : BelowOracleOut))
+          encBelowVerifyIn encBelowOracleOut :=
+        ((h1.prod h2).prod h3).map (output := encBelowOracleOut)
+          (g := fun p : (Bool × Bool) × List Bool => (⟨p.1.1, p.1.2, p.2⟩ : BelowOracleOut))
+          (by fun_prop)
+      have hVerify : ComputableInPolyTimeWithOracle A verifyBelow encBelowVerifyIn encBool :=
+        hOracle.map_with (output := encBool)
+          (g := fun inp out =>
+            decide (inp.cert.length ≤ (3 * q + 1).eval inp.word.length) &&
+              out.leftOk && decide (undelimit (undelimit inp.cert) = inp.value) &&
+              (decide (padWord (m inp.word) inp.value = out.code) ||
+                out.rightOk &&
+                  !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤ out.code) &&
+                  !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤
+                    padWord (m inp.word) inp.value)))
+          (by fun_prop)
+      exact hVerify.preprocess (input := encProd (encProd encBits encBits) encBits)
+        (g := fun xyc : (List Bool × List Bool) × List Bool =>
+          (⟨xyc.1.1, xyc.1.2, xyc.2⟩ : BelowVerifyIn))
         (by fun_prop)
-      have h2 := hVT.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun xyc : (List Bool × List Bool) × List Bool => (xyc.1.1, dropDelimited xyc.2))
-        (by fun_prop)
-      have h3 := hc.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun xyc : (List Bool × List Bool) × List Bool => xyc.1.1) (by fun_prop)
-      exact ((h1.prod h2).prod h3).map_with (output := encBool)
-        (g := fun xyc bbc => decide (xyc.2.length ≤ (3 * q + 1).eval xyc.1.1.length) &&
-          bbc.1.1 && decide (undelimit (undelimit xyc.2) = xyc.1.2) &&
-          (decide (padWord (m xyc.1.1) xyc.1.2 = bbc.2) ||
-            bbc.1.2 && !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤ bbc.2) &&
-              !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤
-                padWord (m xyc.1.1) xyc.1.2))) (by fun_prop)
-    · simp only [G, hTV, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    · simp only [G, verifyBelow, hTV, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
         Bool.not_eq_true', decide_eq_false_iff_not, not_le, and_assoc]
   convert searchDomain_mem_NPWithOracle hG using 1
   ext ⟨x, y⟩
