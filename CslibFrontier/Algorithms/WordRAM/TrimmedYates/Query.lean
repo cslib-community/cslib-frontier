@@ -14,7 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Triple
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Enumeration
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Trie
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -40,6 +40,8 @@ namespace Cslib.Algorithms.WordRAM.TrimmedYates
 
 open Finset Cslib.BitString Cslib.WordRAM Cslib.Algorithms.Lean.TrimmedYates
 
+attribute [local wram_arith] tripleTime
+
 private theorem tripleSpace_mono {d a b : ℕ} (hab : a ≤ b) :
     tripleSpace d a ≤ tripleSpace d b := by
   unfold tripleSpace; gcongr
@@ -48,7 +50,6 @@ private theorem shortBranch_budget_le {d H_pos : ℕ} (hH : 1 ≤ H_pos) {n_b : 
     (hn : n_b ≤ 2 + (9 * d + 8)) :
     n_b + 1 ≤ 180 * (d + 1) ^ 2 * H_pos - (5 + (11 * d + 5) + 3) := by
   have hpt := phaseTime_le (d := d) hH
-  dsimp only [tripleTime] at hpt
   rw [sq] at hpt ⊢
   omega
 
@@ -64,9 +65,7 @@ private theorem longBranch_budget_le {d cl H_q H_pos : ℕ} (hH : 1 ≤ H_pos)
 
 private theorem queryStep_base_le {d H_pos : ℕ} (hH : 1 ≤ H_pos) :
     5 + (11 * d + 5) + 3 ≤ 180 * (d + 1) ^ 2 * H_pos := by
-  have hpt := phaseTime_le (d := d) hH
-  dsimp only [tripleTime] at hpt
-  omega
+  wram_omega [phaseTime_le (d := d) hH]
 
 private def qLoadCode : Code .standard numRegs := ram[
   Reg.free ← rPreFree;
@@ -224,11 +223,11 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
   let w₀ := (u₁.set rMaxCard (#C - s)).set rDomPtr (qWorkStart + d)
   have he_w0 : ExecWithin (B := .standard) w
       (ram[ rMaxCard ← rCoordsLen - Reg.thresh; rDomPtr ← Reg.free ]) u₁ w₀ 2 := by
-    wram_exec [hclen, hs_reg, hfr]
+    wram_exec *
   obtain ⟨w₁, he_low, hw₁_dlen, hw₁_dom, hw₁_fr, hw₁_regs⟩ :=
     exec_genLowSubsets cList w₀ (by regs_frame) (by regs_frame) (by regs_frame)
       (by rw [hcList_len]; regs_frame) (by regs_frame) (by regs_frame) hcList_nd hcmem (by omega)
-      (by rw [hsum_Hq]; exact hfit_space.of_le (by omega)) hfit_mask
+      (by fits [hsum_Hq]) hfit_mask
   have hys_spec := prefixesUpTo_spec (#C - s) hcList_nd
   have hys_len : (prefixesUpTo (#C - s) cList).length = H_q :=
     (length_prefixesUpTo (#C - s) hcList_nd).trans hsum_Hq
@@ -236,7 +235,7 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
   have hys_sub : ∀ Y ∈ ys, Y ⊆ C := fun Y hY => hcList_tf ▸ ((hys_spec.2 Y).mp hY).1
   obtain ⟨w₂, he_flip, hw₂_dom, hw₂_fr, hw₂_regs⟩ :=
     exec_flipHighDom C ys w₁ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      hw₁_dlen hys_sub hw₁_dom (by rw [hys_len]; exact hfit_space.of_le (by omega)) hfit_mask
+      hw₁_dlen hys_sub hw₁_dom (by fits [hys_len]) hfit_mask
   have hhigh_len : (ys.map (C \ ·)).length = H_q := by simp [hys_len]
   have hhigh_nd : (ys.map (C \ ·)).Nodup := hys_spec.1.map_on fun Y₁ h₁ Y₂ h₂ heq => by
     rw [← Finset.sdiff_sdiff_eq_self (hys_sub Y₁ h₁), heq,
@@ -281,7 +280,7 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
       ((htrieG.congr_below hw₃_bf).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
       (fun _ => ⟨by omega, by omega, by omega, hfb hpFs_lt hpreF_st,
         hfb hpGs_lt hpreG_st, hfb hpHs_lt hpreH_st⟩)
-      hfit_val (by rw [hhigh_len]; exact hfit_space.of_le (by omega))
+      hfit_val (by rw [hhigh_len]; fits)
   -- Look up `C` in the output trie.
   rw [hhigh_len] at hqef_hi
   have hf_qef : Fits w qEndFree := by fits
@@ -345,7 +344,7 @@ theorem exec_queryStep {w d s baseFree outBase rootF rootG qPtr preFs preGs preH
       z.regs rQueryIdx = st.regs rQueryIdx + 1 := by
   have hfit_mask : Fits w (2 ^ d) := mask_fits_of_valueEnvelope hfit_val
   generalize hq_eq : st.regs rQueryIdx = q at hst hq ⊢
-  obtain ⟨hsz, hso, hsd, hss, hsout, hspf, hstF, hstG, hsqp, hsqc,
+  have ⟨hsz, hso, hsd, hss, hsout, hspf, hstF, hstG, hsqp, hsqc,
     hspFs, hspGs, hspHs, hs_pre, hs_ob, hs_ans⟩ := hst
   set qWorkStart := outBase + 1 + Cs.length
   generalize hC_def : Cs[q] = C
@@ -356,7 +355,7 @@ theorem exec_queryStep {w d s baseFree outBase rootF rootG qPtr preFs preGs preH
   obtain ⟨u₀, he_q0, hu₀_key, hu₀_cp, hu₀_fr, hu₀_mem⟩ : ∃ u₀, ExecWithin w qLoadCode st u₀ 5 ∧
       u₀.regs rTrieKey = setMask C ∧ u₀.regs rCoordsPtr = qWorkStart ∧
       u₀.regs Reg.free = qWorkStart + d ∧ u₀.mem = st.mem := by
-    wram_exec [qLoadCode, hspf, hsqp, hq_eq, hsd, hread_q]
+    wram_exec * [qLoadCode, hread_q]
     wram_simp [hread_q]
   obtain ⟨u₁, he_ext, hu₁_clen, hu₁_cmem, hu₁_cfr, hu₁_regs⟩ :=
     exec_extractCoords C u₀ (by regs_frame) (by regs_frame) (by regs_frame) hu₀_key hu₀_cp (by fits)
@@ -405,20 +404,18 @@ theorem exec_queryStep {w d s baseFree outBase rootF rootG qPtr preFs preGs preH
       z.regs rQueryIdx = q + 1 ∧
       z.mem = Function.update u_ans.mem (outBase + (q + 1))
         (Signed.encode (coveringProduct f g C)) := by
-    wram_exec [qWriteCode, hu_qi, hu_one, hu_out, hu_val]
+    wram_exec * [qWriteCode]
     wram_simp
   have hqstep_tot : ExecWithin w queryStep st z (180 * (d + 1) ^ 2 * H_pos) :=
     (he_q0.seq (he_ext.seq (he_br.seq he_wr))).mono
       (by have := queryStep_base_le (d := d) hH_pos1; omega)
   have kq (i : Fin numRegs) (hi : IsQueryKept i) : z.regs i = st.regs i :=
     hqstep_tot.regs_eq (queryStep_preserves i hi)
-  refine ⟨z, hqstep_tot, ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame, by regs_frame, fun a ha => ?_, ?_, fun j hj hj_lt => ?_⟩, hz_qi⟩
-  · rw [hz_mem, Function.update_of_ne (by omega), hu_below a (by omega), hs_pre a ha]
-  · rw [hz_mem, Function.update_of_ne (by omega), hu_below outBase (by omega), hs_ob]
-  · rcases eq_or_ne j q with rfl | hjq
-    · rw [Nat.add_assoc, Nat.add_comm 1 j, hz_mem, Function.update_self, ← hC_def]
-    · rw [hz_mem, Function.update_of_ne (by omega), hu_below _ (by omega), hs_ans j hj (by omega)]
+  refine ⟨z, hqstep_tot, ?_, hz_qi⟩
+  struct_frame hst
+  intro hj_lt
+  rcases eq_or_ne j q with rfl | hjq
+  · rw [Nat.add_assoc, Nat.add_comm 1 j, hz_mem, Function.update_self, ← hC_def]
+  · rw [hz_mem, Function.update_of_ne (by omega), hu_below _ (by omega), hs_ans j hj (by omega)]
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

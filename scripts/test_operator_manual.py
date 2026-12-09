@@ -5,6 +5,7 @@ import contextlib
 import importlib.util
 import io
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,6 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import build_operator_manual
 from build_operator_manual import main as build_main
 from check_operator_manual import (LABEL_LOCATOR, LIST_AFTER_PARAGRAPH, MISNAMED_SOURCE_ANCHOR,
                                    SOURCES_LINE_FORMAT, STALE_SOURCE_ANCHOR, _extract_lean_excerpts,
@@ -118,6 +120,27 @@ class ManualChecks(unittest.TestCase):
                 self.assertIn("workflows/first.md: Line", diagnostics.getvalue())
                 self.assertIn("unresolved Git merge conflict", diagnostics.getvalue())
                 render.assert_not_called()
+
+    def test_pdf_entry_point_passes_timeout_and_handles_timeout_expired(self):
+        with mock.patch("build_operator_manual.ROOT", self.repo), \
+                mock.patch.object(sys, "argv", ["build_operator_manual.py", "--tex-only"]), \
+                mock.patch("build_operator_manual.subprocess.run",
+                           return_value=subprocess.CompletedProcess([], 0)) as render:
+            self.assertEqual(build_main(), 0)
+            self.assertEqual(
+                render.call_args.kwargs.get("timeout"),
+                build_operator_manual.BUILD_TIMEOUT_SECONDS,
+            )
+
+        timeout_err = subprocess.TimeoutExpired(
+            cmd=["python3"], timeout=build_operator_manual.BUILD_TIMEOUT_SECONDS
+        )
+        with mock.patch("build_operator_manual.ROOT", self.repo), \
+                mock.patch.object(sys, "argv", ["build_operator_manual.py", "--tex-only"]), \
+                mock.patch("build_operator_manual.subprocess.run", side_effect=timeout_err), \
+                contextlib.redirect_stderr(io.StringIO()) as diagnostics:
+            self.assertEqual(build_main(), 124)
+            self.assertIn("timed out", diagnostics.getvalue())
 
     def test_source_relocation_is_allowed(self):
         self.client.write_text("-- inserted before the original source\n\n" + self.client.read_text())

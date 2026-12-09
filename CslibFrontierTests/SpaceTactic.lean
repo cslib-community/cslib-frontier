@@ -5,6 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -133,7 +134,7 @@ local instance (b : Bool) : DecideEq b b := ⟨trivial⟩
 -- subsequent tactics or commands (on normal or exceptional exit) nor serves stale pre-guard hits
 -- under `debug.synthInstance.checkCacheHits`.
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheGuardOnly : Unit := by
+example : Unit := by
   run_tac do
     let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
     Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
@@ -143,10 +144,10 @@ private def synthCacheGuardOnly : Unit := by
         throwError "expected guarded synthesis to fail (2)"
     Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
 
--- Command boundary right after synchronous `synthCacheGuardOnly`: the guarded failure must not
+-- Command boundary right after the synchronous guard check above: the guarded failure must not
 -- persist in `Environment.synthCache`, and `space` itself stays clean under cache-hit checking.
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheAfterCommand : Unit :=
+example : Unit :=
   let _ : DecideEq (decide True) true := inferInstance
   let _ : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
       (fun n => (encNat n).length) := by space
@@ -154,10 +155,10 @@ private def synthCacheAfterCommand : Unit :=
   ()
 
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheBoundaryCheck : Unit := by
+example : Unit := by
   run_tac do
     let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
-    -- 1. Entry stale-hit (`Environment.synthCache` is warm from `synthCacheAfterCommand`) and
+    -- 1. Entry stale-hit (`Environment.synthCache` is warm from the preceding command) and
     -- normal exit across a tactic boundary.
     Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
       if (← Lean.Meta.synthInstance? ty).isSome then
@@ -192,3 +193,174 @@ private def synthCacheBoundaryCheck : Unit := by
     Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
 
 end SpaceTacticSynthCache
+
+namespace SpaceTacticCasesAndSlices
+
+-- Linear-space input-encoding splits: bare `encSum`, paired `encSum` (fst/snd), `encSilentOption`.
+example : ComputableInSpace
+    (Sum.elim (fun n : ℕ => n + 1) (fun b : Bool => if b then 1 else 0))
+    (encSum encNat encBool) encNat (fun x => (encSum encNat encBool x).length) := by space
+
+example : ComputableInSpace
+    (fun p : (ℕ ⊕ Bool) × ℕ => p.1.elim (fun n => n + p.2) (fun b => if b then p.2 else 0))
+    (encProd (encSum encNat encBool) encNat) encNat
+    (fun p => (encProd (encSum encNat encBool) encNat p).length) := by space
+
+example : ComputableInSpace
+    (fun p : ℕ × (ℕ ⊕ Bool) => p.2.elim (fun n => p.1 + n) (fun b => if b then p.1 else 0))
+    (encProd encNat (encSum encNat encBool)) encNat
+    (fun p => (encProd encNat (encSum encNat encBool) p).length) := by space
+
+example : ComputableInSpace
+    (fun p : ℕ × Option ℕ => p.2.elim p.1 (fun n => p.1 + n))
+    (encProd encNat (encSilentOption encNat)) encNat
+    (fun p => (encProd encNat (encSilentOption encNat) p).length) := by space
+
+-- Body-level `Option.elim` and `ite` + matcher-unfolding `Option.casesOn` under linear budgets.
+example (f : ℕ → Option ℕ)
+    (hf : ComputableInSpace f encNat (encOption encNat) (fun n => (encNat n).length)) :
+    ComputableInSpace (fun n => (f n).elim 0 (fun m => m + n)) encNat encNat
+      (fun n => (encNat n).length) := by space
+
+example (f : ℕ → Option ℕ)
+    (hf : ComputableInSpace f encNat (encOption encNat) (fun n => (encNat n).length)) :
+    ComputableInSpace (fun p : Bool × ℕ =>
+        if p.1 then 0 else match f p.2 with | none => 1 | some m => m + p.2)
+      (encProd encBool encNat) encNat (fun p => (encProd encBool encNat p).length) := by space
+
+-- Leading `let` bindings in the goal type are accepted directly by `space`.
+example : let E := encProd encNat encNat
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2) E encNat (fun p => (E p).length) := by
+  space
+
+-- Curried `@[fun_prop]` list and bitstring combinators compose under bare `space`.
+example : ComputableInSpace (fun p : List Bool × List Bool => p.1 ++ p.2)
+    (encProd encBits encBits) encBits (fun p => (encProd encBits encBits p).length) := by space
+
+example : ComputableInSpace (fun w : List Bool => w.reverse)
+    encBits encBits (fun w => (encBits w).length) := by space
+
+example : ComputableInSpace (fun p : List Bool × ℕ => p.1.getD p.2 false)
+    (encProd encBits encNat) encBool (fun p => (encProd encBits encNat p).length) := by space
+
+example : ComputableInSpace (fun w : List Bool => w.length)
+    encBits encNat (fun w => (encBits w).length) := by space
+
+example : ComputableInSpace (fun p : List ℕ × List ℕ => p.1 ++ p.2)
+    (encProd (encList encNat) (encList encNat)) (encList encNat)
+    (fun p => (encProd (encList encNat) (encList encNat) p).length) := by space
+
+example : ComputableInSpace (fun p : List ℕ × ℕ => p.1.drop p.2)
+    (encProd (encList encNat) encNat) (encList encNat)
+    (fun p => (encProd (encList encNat) encNat p).length) := by space
+
+example : ComputableInSpace (fun p : List ℕ × ℕ => p.1.take p.2)
+    (encProd (encList encNat) encNat) (encList encNat)
+    (fun p => (encProd (encList encNat) encNat p).length) := by space
+
+-- Safety guard: `compositeCertificate?` never abstracts an identity certificate.
+example {S : ℕ → ℕ} (hlin : (fun n => (encNat n).length) ≼ S)
+    (_hid : ComputableInSpace (fun n : ℕ => n) encNat encUnary S) :
+    ComputableInSpace (fun n : ℕ => decide (n ≤ 3)) encNat encBool S := by space
+
+-- Safety guard: `abstractCertificates` never abstracts an expression occurring in the budget.
+example (B : (ℕ → ℕ) → ℕ → ℕ) (hlin : (fun k => (encNat k).length) ≼ B (fun n : ℕ => n * 2))
+    (_hf : ComputableInSpace (fun n : ℕ => n * 2) encNat encUnary (B (fun n : ℕ => n * 2))) :
+    ComputableInSpace (fun k : ℕ => decide (k * 2 ≤ 3)) encNat encBool
+      (B (fun n : ℕ => n * 2)) := by space
+
+-- Safety guard: `isLinearBudget` runs inside `withNewMCtxDepth` and never mutates outer mvars.
+example : Unit := by
+  run_tac do
+    let encTy ← Lean.Elab.Term.elabTerm (← `(ℕ ⊕ Bool → ℕ)) none
+    let smvar ← Lean.Meta.mkFreshExprMVar (some encTy)
+    let goalTy ← Lean.Elab.Term.elabTerm
+      (← `(ComputableInSpace (Sum.elim (fun n : ℕ => n) (fun _ : Bool => 0))
+            (encSum encNat encBool) encNat)) none
+    let g1 ← Lean.Meta.mkFreshExprMVar (some (Lean.mkApp goalTy smvar))
+    let fvar ← Lean.Meta.mkFreshExprMVar (some encTy)
+    let wrapS ← Lean.Meta.withLocalDeclD `x (← Lean.Elab.Term.elabTerm (← `(ℕ ⊕ Bool)) none)
+      fun x => Lean.Meta.mkLambdaFVars #[x] (Lean.mkApp fvar x)
+    let g2 ← Lean.Meta.mkFreshExprMVar (some (Lean.mkApp goalTy wrapS))
+    for (g, m) in #[(g1.mvarId!, smvar.mvarId!), (g2.mvarId!, fvar.mvarId!)] do
+      let saved ← Lean.Elab.Tactic.getGoals
+      Lean.Elab.Tactic.setGoals [g]
+      let ok ← try
+        Lean.Elab.Tactic.evalTactic (← `(tactic| space))
+        pure true
+      catch _ => pure false
+      Lean.Elab.Tactic.setGoals saved
+      if ok then throwError "expected space to reject an outer metavariable budget"
+      if ← m.isAssigned then
+        throwError "expected space to leave outer budget metavariable unassigned"
+    Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+-- Negative regressions: linear-budget splits and slice rules never invent input-length allowance.
+example (_S : ℕ ⊕ Bool → ℕ) : True := by
+  fail_if_success
+    have : ComputableInSpace (Sum.elim (fun n : ℕ => n) (fun _ : Bool => 0))
+        (encSum encNat encBool) encNat _S := by space
+  trivial
+
+example (_S : ℕ × Option ℕ → ℕ) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun p : ℕ × Option ℕ => p.2.elim p.1 (fun n => n))
+        (encProd encNat (encSilentOption encNat)) encNat _S := by space
+  trivial
+
+example (_S : ℕ → ℕ) (f : ℕ → Option ℕ)
+    (_hf : ComputableInSpace f encNat (encOption encNat) _S) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun n => match f n with | none => 0 | some m => m)
+        encNat encNat _S := by space
+  trivial
+
+example (_S : List Bool × ℕ → ℕ) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun p : List Bool × ℕ => p.1.getD p.2 false)
+        (encProd encBits encNat) encBool _S := by space
+  trivial
+
+example (_S : List ℕ × ℕ → ℕ) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun p : List ℕ × ℕ => p.1.drop p.2)
+        (encProd (encList encNat) encNat) (encList encNat) _S := by space
+  trivial
+
+-- Multi-goal stack regressions: `space` focuses on the main goal and preserves sibling goals across
+-- both `tryBranchRule` and `tryElimRule` on unbulleted 2-goal stacks.
+set_option linter.style.multiGoal false in
+example :
+    ComputableInSpace
+      (Sum.elim (fun n : ℕ => n + 1) (fun b : Bool => if b then 1 else 0))
+      (encSum encNat encBool) encNat (fun x => (encSum encNat encBool x).length) ∧ True := by
+  constructor
+  space
+  trivial
+
+set_option linter.style.multiGoal false in
+example (f : ℕ → Option ℕ)
+    (hf : ComputableInSpace f encNat (encOption encNat) (fun n => (encNat n).length)) :
+    ComputableInSpace (fun n => match f n with | none => 0 | some m => m + n) encNat encNat
+      (fun n => (encNat n).length) ∧ True := by
+  constructor
+  space
+  trivial
+
+-- Regression: unfolding `ComputableInSpace` itself fails cleanly (no loose-bvar internal error).
+/--
+error: `∃ t c,
+  (ComputableInTimeAndSpace (fun n => n + 1) encNat encNat t fun a => c * ((fun n => (encNat n).length) a + 1)) ∧
+    ∀ (a : ℕ),
+      (encNat ((fun n => n + 1) a)).length ≤
+        c *
+          ((fun n => (encNat n).length) a + 1)` is not a `fun_prop` goal! Consider marking `Exists` with `@[fun_prop]`.
+
+Note: space composes `@[fun_prop]` rules for `ComputableInSpace` within the goal's budget. Supply a certificate for each local routine, unfold a program definition with `space [f]`, and supply a nontrivial input-length allowance `(fun a => (encIn a).length) ≼ S` as a hypothesis.
+-/
+#guard_msgs in
+example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
+    (fun n => (encNat n).length) := by
+  space [ComputableInSpace]
+
+end SpaceTacticCasesAndSlices

@@ -285,104 +285,76 @@ theorem satisfiesABCD_iff {V I : Fin 2 → K} :
 /-- A two-port behaviour has at most one transmission matrix. -/
 theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
   refine Matrix.mulVecLin_injective (LinearMap.ext fun x => ?_)
-  simp only [Matrix.mulVecLin_apply]
-  have hx : ![x 0, -(-x 1)] = x := by ext i; fin_cases i <;> simp
   have hM := (h ![(M *ᵥ x) 0, x 0] ![(M *ᵥ x) 1, -x 1]).1 (by
-    simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx]
-    ext i; fin_cases i <;> simp)
-  simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx] at hM
-  rw [← hM]
-  ext i; fin_cases i <;> simp
+    simp only [satisfiesABCD_iff, Matrix.mulVec, dotProduct, Fin.sum_univ_two, cons_val_zero,
+      cons_val_one, mul_neg, sub_neg_eq_add, and_self])
+  simpa only [satisfiesABCD_iff, Matrix.mulVecLin_apply, funext_iff, Fin.forall_fin_two,
+    Matrix.mulVec, dotProduct, Fin.sum_univ_two, cons_val_zero, cons_val_one, mul_neg,
+    sub_neg_eq_add] using hM
+
+/-- Eliminating `x₁` from a `2 × 2` linear system `y₁ = a x₁ + b x₂`, `y₂ = c x₁ + d x₂`
+when `c ≠ 0` gives the equivalent system for `(y₁, x₁)` in terms of `(y₂, x₂)`. -/
+private theorem linear_pivot_iff {a b c d x₁ x₂ y₁ y₂ : K} (hc : c ≠ 0) :
+    (y₁ = a / c * y₂ - (a * d - b * c) / c * x₂ ∧ x₁ = 1 / c * y₂ - d / c * x₂) ↔
+      (y₁ = a * x₁ + b * x₂ ∧ y₂ = c * x₁ + d * x₂) := by
+  constructor <;>
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, ?_⟩
+    · rw [h1, h2]
+      field_simp
+      ring
+    · rw [h2]
+      field_simp
+      ring
 
 /-- **Impedance to transmission parameters**, when `Z₂₁ ≠ 0`. -/
 theorem satisfiesABCD_abcdOfImpedance_iff (hZ : Z 1 0 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesABCD (abcdOfImpedance Z) V I ↔ SatisfiesImpedance Z V I := by
   simp only [satisfiesABCD_iff, satisfiesImpedance_iff, abcdOfImpedance, det_fin_two, of_apply,
     cons_val', cons_val_zero, cons_val_one, empty_val', cons_val_fin_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
+  exact linear_pivot_iff hZ
 
 /-- **Transmission to impedance parameters**, when `C ≠ 0`. -/
 theorem satisfiesImpedance_impedanceOfABCD_iff (hM : M 1 0 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesImpedance (impedanceOfABCD M) V I ↔ SatisfiesABCD M V I := by
-  simp only [satisfiesABCD_iff, satisfiesImpedance_iff, impedanceOfABCD, det_fin_two, of_apply,
-    cons_val', cons_val_zero, cons_val_one, empty_val', cons_val_fin_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
+  simpa only [impedanceOfABCD, abcdOfImpedance, satisfiesABCD_iff, satisfiesImpedance_iff,
+    cons_val_zero, cons_val_one, mul_neg, sub_neg_eq_add, ← sub_eq_add_neg] using
+    satisfiesABCD_abcdOfImpedance_iff hM ![V 0, I 0] ![V 1, -I 1]
 
 /-- **Admittance to transmission parameters**, when `Y₂₁ ≠ 0`. -/
 theorem satisfiesABCD_abcdOfAdmittance_iff (hY : Y 1 0 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesABCD (abcdOfAdmittance Y) V I ↔ SatisfiesAdmittance Y V I := by
   simp only [satisfiesABCD_iff, satisfiesAdmittance_iff, abcdOfAdmittance, det_fin_two, of_apply,
     cons_val', cons_val_zero, cons_val_one, empty_val', cons_val_fin_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h1]; field_simp; ring
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h2]; field_simp; ring
-    · rw [h1, h2]; field_simp; ring
+  rw [and_comm]
+  simpa only [neg_mul, sub_neg_eq_add, neg_add_eq_sub] using
+    linear_pivot_iff (a := Y 0 0) (b := Y 0 1) (c := Y 1 0) (d := Y 1 1)
+      (x₁ := V 0) (x₂ := V 1) (y₁ := I 0) (y₂ := I 1) hY
 
 /-- **Transmission to admittance parameters**, when `B ≠ 0`. -/
 theorem satisfiesAdmittance_admittanceOfABCD_iff (hM : M 0 1 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesAdmittance (admittanceOfABCD M) V I ↔ SatisfiesABCD M V I := by
   simp only [satisfiesABCD_iff, satisfiesAdmittance_iff, admittanceOfABCD, det_fin_two, of_apply,
     cons_val', cons_val_zero, cons_val_one, empty_val', cons_val_fin_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h2]; field_simp; ring
-    · rw [h1, h2]; field_simp; ring
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h1]; field_simp; ring
+  have h := linear_pivot_iff (a := -M 1 1) (b := M 1 0) (c := -M 0 1) (d := M 0 0)
+    (x₁ := I 1) (x₂ := V 1) (y₁ := I 0) (y₂ := V 0) (neg_ne_zero.2 hM)
+  simp only [div_neg] at h
+  rw [and_comm (a := V 0 = _)]
+  convert h using 3 <;> ring
 
 /-- **Impedance to hybrid parameters**, when `Z₂₂ ≠ 0`. -/
 theorem satisfiesHybrid_hybridOfImpedance_iff (hZ : Z 1 1 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesHybrid (hybridOfImpedance Z) V I ↔ SatisfiesImpedance Z V I := by
   simp only [satisfiesHybrid_iff, satisfiesImpedance_iff, hybridOfImpedance, det_fin_two,
     of_apply, cons_val', cons_val_zero, cons_val_one, empty_val', cons_val_fin_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
+  convert linear_pivot_iff (a := Z 0 1) (b := Z 0 0) (c := Z 1 1) (d := Z 1 0)
+    (x₁ := I 1) (x₂ := I 0) (y₁ := V 0) (y₂ := V 1) hZ using 3 <;> ring
 
 /-- **Hybrid to impedance parameters**, when `H₂₂ ≠ 0`. -/
 theorem satisfiesImpedance_impedanceOfHybrid_iff (hH : H 1 1 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesImpedance (impedanceOfHybrid H) V I ↔ SatisfiesHybrid H V I := by
-  simp only [satisfiesHybrid_iff, satisfiesImpedance_iff, impedanceOfHybrid, hybridOfImpedance,
-    det_fin_two, of_apply, cons_val', cons_val_zero, cons_val_one, empty_val', cons_val_fin_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
-  · rintro ⟨h1, h2⟩
-    refine ⟨?_, ?_⟩
-    · rw [h1, h2]; field_simp; ring
-    · rw [h2]; field_simp; ring
+  simpa only [impedanceOfHybrid, satisfiesHybrid_iff, satisfiesImpedance_iff, cons_val_zero,
+    cons_val_one] using satisfiesHybrid_hybridOfImpedance_iff hH ![V 0, I 1] ![I 0, V 1]
 
 /-- **The hypothesis `Z₂₁ ≠ 0` is needed.** An impedance behaviour with `Z₂₁ = 0` has no
 transmission matrix: it fixes `V₂ = Z₂₂ I₂`, while every transmission relation allows every pair

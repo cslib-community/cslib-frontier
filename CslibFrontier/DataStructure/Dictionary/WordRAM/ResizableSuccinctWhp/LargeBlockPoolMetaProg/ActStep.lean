@@ -822,8 +822,7 @@ private theorem realizesBounded_promoteCommit :
     | (have hax := promoteCommit_pre_freeTb_aux hval hmem hfr hrep hcv hb hcK hq
        first | exact hax.1 | (rw [hax.2]
                               exact hft_lt))
-    | (unfold Fits at *
-       omega)
+    | fits
 
 private def demoteEndTailProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (b, P_act)) => do
@@ -908,8 +907,7 @@ private theorem realizesBounded_demoteEndTail :
     | exact hval | exact hfr | exact hP | exact hu
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
-    | (unfold Fits at *
-       omega)
+    | fits
 
 private def demoteStepProg : BlockPoolLayout × (ℕ × (ℕ × (ℕ × ℕ))) → Memory.Prog Unit
   | (L, (b, (c, (hd_b, P_act)))) => do

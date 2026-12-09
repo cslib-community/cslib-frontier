@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.AddSubMap
 public import Mathlib.FieldTheory.RatFunc.AsPolynomial
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Heights of primitive polynomial triples
@@ -213,11 +214,8 @@ theorem hgt_sym2Pair {r s r' s' : k[X]} (h : IsCoprime r s) (h' : IsCoprime r' s
   have hs : s.natDegree ≤ n := le_max_right _ _
   have hr' : r'.natDegree ≤ n' := le_max_left _ _
   have hs' : s'.natDegree ≤ n' := le_max_right _ _
-  have hmul {p q : k[X]} (hp : p.natDegree ≤ n) (hq : q.natDegree ≤ n') :
-      (p * q).natDegree ≤ n + n' := natDegree_mul_le.trans (add_le_add hp hq)
   refine hgt_eq_of_le_of_le (fun i ↦ ?_) ?_
-  · fin_cases i
-    exacts [hmul hr hr', natDegree_add_le_of_degree_le (hmul hr hs') (hmul hs hr'), hmul hs hs']
+  · fin_cases i <;> dsimp [sym2Pair] <;> nat_degree
   · rcases coeffs_mul_ne_zero (coeff_max_ne_zero h) (coeff_max_ne_zero h') with h0 | h1 | h2
     · exact ⟨0, le_natDegree_of_ne_zero ((coeff_mul_add_eq_of_natDegree_le hr hr').symm ▸ h0)⟩
     · have h1' : (r * s' + s * r').coeff (n + n') ≠ 0 := by
@@ -232,15 +230,10 @@ theorem hgt_sym2Pair {r s r' s' : k[X]} (h : IsCoprime r s) (h' : IsCoprime r' s
 degree at most `n * hgt w`. -/
 private lemma natDegree_eval₂_C_le {P : MvPolynomial (Fin 3) k} {n : ℕ} (hP : P.IsHomogeneous n)
     (w : Fin 3 → k[X]) : (MvPolynomial.eval₂ C w P).natDegree ≤ n * hgt w := by
-  rw [MvPolynomial.eval₂_eq']
-  refine natDegree_sum_le_of_forall_le _ _ fun d hd ↦
-    (natDegree_C_mul_le _ _).trans ((natDegree_prod_le _ _).trans ?_)
-  calc ∑ i, (w i ^ d i).natDegree ≤ ∑ i, d i * hgt w :=
-        Finset.sum_le_sum fun i _ ↦
-          natDegree_pow_le.trans (Nat.mul_le_mul_left _ (natDegree_le_hgt w i))
-    _ = n * hgt w := by
-        rw [← Finset.sum_mul, hP.degree_eq_sum_deg_support hd, ← Finsupp.degree_apply,
-          Finsupp.degree_eq_sum]
+  have _ := natDegree_le_hgt w
+  nat_degree [MvPolynomial.eval₂_eq']
+  rw [← Finset.sum_mul, hP.degree_eq_sum_deg_support ‹_›, ← Finsupp.degree_apply,
+    Finsupp.degree_eq_sum]
 
 /-- The coefficient at `T ^ (n * H)` of a homogeneous polynomial of degree `n` over `k`,
 evaluated at a triple of polynomials of degree at most `H`, is its value at the coefficients at
@@ -253,11 +246,10 @@ private lemma coeff_eval₂_C_of_isHomogeneous {P : MvPolynomial (Fin 3) k} {n :
   refine Finset.sum_congr rfl fun d hd ↦ ?_
   have hn : n = ∑ i, d i := by
     rw [hP.degree_eq_sum_deg_support hd, ← Finsupp.degree_apply, Finsupp.degree_eq_sum]
-  have hp (i) : (w i ^ d i).natDegree ≤ d i * H :=
-    natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hw i))
+  have hp (i) : (w i ^ d i).natDegree ≤ d i * H := by nat_degree
   rw [coeff_C_mul, Fin.prod_univ_three, Fin.prod_univ_three, hn, Fin.sum_univ_three, add_mul,
-    add_mul, coeff_mul_add_eq_of_natDegree_le (natDegree_mul_le.trans (add_le_add (hp 0) (hp 1)))
-      (hp 2), coeff_mul_add_eq_of_natDegree_le (hp 0) (hp 1), coeff_pow_of_natDegree_le (hw 0),
+    add_mul, coeff_mul_add_eq_of_natDegree_le (by nat_degree) (hp 2),
+    coeff_mul_add_eq_of_natDegree_le (hp 0) (hp 1), coeff_pow_of_natDegree_le (hw 0),
     coeff_pow_of_natDegree_le (hw 1), coeff_pow_of_natDegree_le (hw 2)]
 
 /-- The coefficients at `T ^ hgt w` of a primitive triple are not all zero. -/

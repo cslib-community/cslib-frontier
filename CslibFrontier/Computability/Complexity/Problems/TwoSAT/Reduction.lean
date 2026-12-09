@@ -296,39 +296,17 @@ private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ 
       (54, [I.n, I.s, I.t, i₀, 0, 0]) (108, regs)
       ((List.range I.n).flatMap fun u => (List.range I.n).flatMap fun v =>
         if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) ∧
-      ∀ x ∈ regs, x ≤ B := by
-  have hreg : ∀ {u v y : ℕ}, u ≤ I.n → v ≤ I.n → y ≤ I.n →
-      ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v, y], z ≤ B := fun hu hv hy =>
-    bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB) (hu.trans hB) (hv.trans hB)
-      (hy.trans hB)
-  have hcode₁ : writer.CodeAt 54 (forCode 54 3 (reg 0) 57 108) := codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : writer.CodeAt 57 (forCode 57 4 (reg 0) 60 56) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-    (o := fun u => (List.range I.n).flatMap fun v =>
-      if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) hcode₁
-    (fun u regs => ∃ x, regs = [I.n, I.s, I.t, u, x, 0] ∧ u ≤ I.n ∧ x ≤ I.n) hB
-    (by
-      rintro u regs ⟨x, rfl, hu, hx⟩
-      exact ⟨rfl, rfl, by simp, hreg hu hx (Nat.zero_le _)⟩)
-    (by
-      rintro u hu regs ⟨x, rfl, -, hx⟩
-      obtain ⟨regs', hreach, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-        (o := fun v => if arc I u v then literalBits u false ++ literalBits v true ++ [false]
-          else []) hcode₂
-        (fun v regs => regs = [I.n, I.s, I.t, u, v, 0] ∧ v ≤ I.n) hB
-        (by
-          rintro v regs ⟨rfl, hv⟩
-          exact ⟨rfl, rfl, by simp, hreg hu.le hv (Nat.zero_le _)⟩)
-        (by
-          rintro v hv regs ⟨rfl, -⟩
-          exact ⟨_, reachesOut_entry I hB hu hv, rfl, hreg hu.le hv.le (Nat.zero_le _), by simp,
-            by omega⟩)
-        [I.n, I.s, I.t, u, x, 0]
-        (hreg hu.le hx (Nat.zero_le _)) ⟨by simp, by omega⟩
-      exact ⟨_, hreach, rfl, hreg hu.le le_rfl (Nat.zero_le _), I.n, by simp, by omega, le_rfl⟩)
-    [I.n, I.s, I.t, i₀, 0, 0]
-    (hreg hi₀ (Nat.zero_le _) (Nat.zero_le _)) ⟨0, by simp, by omega, by omega⟩
-  exact ⟨_, hreach, hreg le_rfl hx (Nat.zero_le _)⟩
+      ∀ x ∈ regs, x ≤ B :=
+  reachesOut_nestedForCode
+    (fun u v => [I.n, I.s, I.t, u, v, 0])
+    (fun u v => if arc I u v then literalBits u false ++ literalBits v true ++ [false] else [])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun hu hv => bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB)
+      (hu.trans hB) (hv.trans hB) (Nat.zero_le _))
+    (fun _ hu _ hv => reachesOut_entry I hB hu hv)
+    (bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB)
+      (hi₀.trans hB) (Nat.zero_le _) (Nat.zero_le _))
 
 /-- **The formula is computed in logarithmic space** from the encoded instance. -/
 theorem computableInLogSpace_reachabilityFormula :

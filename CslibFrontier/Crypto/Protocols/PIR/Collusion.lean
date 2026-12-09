@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Coalition-private information retrieval and full-coalition lower bounds
@@ -158,10 +159,9 @@ theorem isTPrivate_one_iff : P.IsTPrivate 1 ↔ P.IsPrivate := by
       have hlift (idx : ι) :
           ProbComp.eval (P.coalitionQuery {s} idx) =
             (ProbComp.eval (P.serverQuery s idx)).map (fun q _ => q) := by
-        rw [P.eval_coalitionQuery, P.eval_serverQuery, PMF.map_comp]
-        congr 1
-        funext ⟨_, q⟩ ⟨_, hu⟩
-        simpa using congrArg q (Finset.mem_singleton.mp hu)
+        rw [P.eval_coalitionQuery, P.eval_serverQuery]
+        exact (PMF.map_map_eq_map _ fun ⟨_, q⟩ => funext fun ⟨_, hu⟩ => by
+          simpa using congrArg q (Finset.mem_singleton.mp hu).symm).symm
       rw [hlift i, hlift i', h s i i']
 
 theorem IsTPrivate.isPrivate {t : ℕ} (ht : 1 ≤ t) (h : P.IsTPrivate t) : P.IsPrivate :=
@@ -195,11 +195,9 @@ theorem isTPrivate_iff_tuple {t : ℕ} :
     have hrecover (idx : ι) : ProbComp.eval (P.coalitionQuery T idx) =
         (ProbComp.eval (P.tupleQuery servers idx)).map
           (fun f u => f ⟨(e u).val, (e u).isLt.trans_le hT⟩) := by
-      rw [P.eval_coalitionQuery, P.eval_tupleQuery, PMF.map_comp]
-      congr 1
-      funext rq u
-      change rq.2 u.val = rq.2 (servers ⟨(e u).val, (e u).isLt.trans_le hT⟩)
-      simp only [servers, dite_eq_left (e u).isLt, Fin.eta, Equiv.symm_apply_apply]
+      rw [P.eval_coalitionQuery, P.eval_tupleQuery]
+      exact (PMF.map_map_eq_map _ fun rq => funext fun u => by
+        simp only [servers, dite_eq_left (e u).isLt, Fin.eta, Equiv.symm_apply_apply]).symm
     rw [hrecover i, hrecover i', h servers i i']
 
 /-- **`t`-privacy transfer.** If the queries that `P'` sends for `i` have the law of the queries

@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -445,6 +443,33 @@ theorem mem_merkleInputs_of_extractMerkleCollision {leaf₁ leaf₂ : List Bool}
 
 /-! ### Polynomial time -/
 
+/-- Internal state `(level, pos, path)` threaded through `merklePath`. -/
+private structure MerklePathState where
+  /-- Current tree level. -/
+  level : List (List Bool)
+  /-- Current node position within the level (unary). -/
+  pos : ℕ
+  /-- Authentication siblings collected so far. -/
+  path : List (List Bool)
+
+/-- Encoding of `MerklePathState` matching
+`encProd (encList encBits) (encProd encUnary (encList encBits))`. -/
+private enc_structure encMerklePathState : MerklePathState where
+  level : (encList encBits), pos : encUnary, path : (encList encBits)
+
+/-- Internal input `(key, leaves, idx)` for `merklePath`. -/
+private structure MerklePathIn where
+  /-- Hash key `k`. -/
+  key : List Bool
+  /-- Leaf list. -/
+  leaves : List (List Bool)
+  /-- Leaf position `i` (unary). -/
+  idx : ℕ
+
+/-- Encoding of `MerklePathIn` matching `encProd encBits (encProd (encList encBits) encUnary)`. -/
+private enc_structure encMerklePathIn : MerklePathIn where
+  key : encBits, leaves : (encList encBits), idx : encUnary
+
 section PolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
@@ -482,7 +507,7 @@ private theorem computableInPolyTime_merkleLeafLevel
     (hleaves : ComputableInPolyTime leaves encIn (encList encBits)) :
     ComputableInPolyTime (fun a => merkleLeafLevel H (k a) (leaves a)) encIn
       (encList encBits) := by
-  polytime [merkleLeafLevel]
+  realize_ppt [merkleLeafLevel]
 
 @[local fun_prop]
 private theorem computableInPolyTime_merkleParents
@@ -493,9 +518,7 @@ private theorem computableInPolyTime_merkleParents
     (hlevel : ComputableInPolyTime level encIn (encList encBits)) :
     ComputableInPolyTime (fun a => merkleParents H (k a) (level a)) encIn
       (encList encBits) := by
-  dsimp only [merkleParents]
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime)
-  polytime
+  realize_ppt [merkleParents]
 
 private theorem computableInPolyTime_iterate_merkleParents
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -508,7 +531,7 @@ private theorem computableInPolyTime_iterate_merkleParents
     (par := fun p : List Bool × List (List Bool) => p.1)
     (count := fun p => Nat.clog 2 p.2.length)
     (step := fun k level => merkleParents H k level)
-    (by polytime) (by polytime) (by polytime) (by polytime)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun p _ level => LevelInv p.1 p.2.length level)
     (fun p => levelInv_merkleLeafLevel hlen p.1 p.2)
     (fun _ _ _ _ hinv => hinv.merkleParents hlen)
@@ -528,14 +551,66 @@ theorem computableInPolyTime_merkleRoot
   ComputableInPolyTime.listHeadDWithInput
     (computableInPolyTime_iterate_merkleParents hH hlen) (.const [])
 
+private def merklePathStepStruct (H : List Bool → List Bool → List Bool) (k : List Bool)
+    (state : MerklePathState) : MerklePathState :=
+  ⟨merkleParents H k state.level, state.pos / 2,
+    state.path ++ [state.level.getD (merkleSibling state.pos) []]⟩
+
+private theorem merklePathStepStruct_iterate (k : List Bool) :
+    ∀ (j : ℕ) (s : MerklePathState),
+      let r := (merklePathStep H k)^[j] (s.level, s.pos, s.path)
+      (merklePathStepStruct H k)^[j] s = ⟨r.1, r.2.1, r.2.2⟩
+  | 0, _ => rfl
+  | j + 1, s => by
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+    exact merklePathStepStruct_iterate k j (merklePathStepStruct H k s)
+
 private theorem computableInPolyTime_merklePathStep
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
-      (fun p : List Bool × (List (List Bool) × ℕ × List (List Bool)) => merklePathStep H p.1 p.2)
-      (encProd encBits (encProd (encList encBits) (encProd encUnary (encList encBits))))
-      (encProd (encList encBits) (encProd encUnary (encList encBits))) := by
-  polytime [merklePathStep, merkleSibling]
+      (fun p : List Bool × MerklePathState => merklePathStepStruct H p.1 p.2)
+      (encProd encBits encMerklePathState) encMerklePathState := by
+  realize_ppt [merklePathStepStruct, merkleSibling]
+
+private theorem computableInPolyTime_merklePath_struct
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = k.length) :
+    ComputableInPolyTime
+      (fun p : MerklePathIn => merklePath H p.key p.leaves p.idx)
+      encMerklePathIn (encList encBits) := by
+  have hiter := (ComputableInPolyTime.iterateWith_spec
+    (encIn := encMerklePathIn) (encPar := encBits) (encState := encMerklePathState)
+    (par := fun p : MerklePathIn => p.key)
+    (count := fun p => Nat.clog 2 p.leaves.length)
+    (init := fun p => (⟨merkleLeafLevel H p.key p.leaves, p.idx, []⟩ : MerklePathState))
+    (step := fun k state => merklePathStepStruct H k state)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (computableInPolyTime_merklePathStep hH)
+    (fun p j state => LevelInv p.key p.leaves.length state.level ∧ state.pos ≤ p.idx ∧
+      (∀ y ∈ state.path, y.length ≤ p.key.length) ∧ state.path.length ≤ j)
+    (fun p => ⟨levelInv_merkleLeafLevel hlen p.key p.leaves, le_rfl, by simp, by simp⟩)
+    (fun p j state _ hinv => ⟨hinv.1.merkleParents hlen,
+      (Nat.div_le_self _ _).trans hinv.2.1,
+      by
+        intro y hy
+        simp only [merklePathStepStruct, List.mem_append, List.mem_singleton] at hy
+        rcases hy with hy | rfl
+        · exact hinv.2.2.1 y hy
+        · rcases List.getD_mem_or state.level (merkleSibling state.pos) [] with hmem | hnil
+          · exact (hinv.1.1 _ hmem).le
+          · simp only [hnil, List.length_nil, zero_le],
+      by simpa [merklePathStepStruct] using hinv.2.2.2⟩)
+    (size := fun p => 3 * ((2 * p.leaves.length + 1) * (2 * p.key.length + 1)) + 2 * p.idx + 2)
+    (by growth_poly) ?_).1
+  · exact (encMerklePathState_path_polyTime hiter).of_enc_eq fun p => by
+      simp only [merklePath, merklePathStepStruct_iterate]
+  · intro p j state hj hinv
+    have hlevel := length_encList_level_le (fun y hy => (hinv.1.1 y hy).le) hinv.1.2
+    have hpath := length_encList_level_le hinv.2.2.1
+      (hinv.2.2.2.trans (hj.trans (Nat.lt_pow_self (by norm_num)).le))
+    have := hinv.2.1
+    enc_len [encMerklePathState_apply]
 
 /-- Computing an authentication path is polynomial-time for a polynomial-time keyed hash whose
 digests have the length of the key. -/
@@ -547,39 +622,10 @@ theorem computableInPolyTime_merklePath
     ComputableInPolyTime
       (fun p : List Bool × List (List Bool) × ℕ => merklePath H p.1 p.2.1 p.2.2)
       (encProd encBits (encProd (encList encBits) encUnary)) (encList encBits) := by
-  have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd encBits (encProd (encList encBits) encUnary))
-    (par := fun p : List Bool × List (List Bool) × ℕ => p.1)
-    (count := fun p => Nat.clog 2 p.2.1.length)
-    (init := fun p => (merkleLeafLevel H p.1 p.2.1, p.2.2, []))
-    (step := fun k state => merklePathStep H k state)
-    (by polytime) (by polytime) (by polytime) (computableInPolyTime_merklePathStep hH)
-    (fun p j state => LevelInv p.1 p.2.1.length state.1 ∧ state.2.1 ≤ p.2.2 ∧
-      (∀ y ∈ state.2.2, y.length ≤ p.1.length) ∧ state.2.2.length ≤ j)
-    (fun p => ⟨levelInv_merkleLeafLevel hlen p.1 p.2.1, le_rfl, by simp, by simp⟩)
-    (fun p j state _ hinv => ⟨hinv.1.merkleParents hlen,
-      (Nat.div_le_self _ _).trans hinv.2.1,
-      by
-        intro y hy
-        simp only [merklePathStep, List.mem_append, List.mem_singleton] at hy
-        rcases hy with hy | rfl
-        · exact hinv.2.2.1 y hy
-        · rcases List.getD_mem_or state.1 (merkleSibling state.2.1) [] with hmem | hnil
-          · exact (hinv.1.1 _ hmem).le
-          · simp only [hnil, List.length_nil, zero_le],
-      by simpa [merklePathStep] using hinv.2.2.2⟩)
-    (size := fun p => 3 * ((2 * p.2.1.length + 1) * (2 * p.1.length + 1)) + 2 * p.2.2 + 2)
-    (by growth_poly) ?_).1
-  · exact (ComputableInPolyTime.snd _ _).comp
-      ((ComputableInPolyTime.snd _ _).comp hiter)
-  · intro p j state hj hinv
-    have hlevel := length_encList_level_le (fun y hy => (hinv.1.1 y hy).le) hinv.1.2
-    have hpath := length_encList_level_le hinv.2.2.1
-      (hinv.2.2.2.trans (hj.trans (Nat.lt_pow_self (by norm_num)).le))
-    simp only [encProd_apply, encUnary_apply, List.length_append, length_delimit,
-      List.length_replicate]
-    have := hinv.2.1
-    omega
+  exact (computableInPolyTime_merklePath_struct hH hlen).comp
+    (by fun_prop : ComputableInPolyTime
+      (fun p : List Bool × List (List Bool) × ℕ => (⟨p.1, p.2.1, p.2.2⟩ : MerklePathIn))
+      (encProd encBits (encProd (encList encBits) encUnary)) encMerklePathIn)
 
 /-- Computing the list of hash inputs along a Merkle authentication path is polynomial-time for a
 polynomial-time keyed hash whose digests have the length of the key. -/
@@ -600,7 +646,7 @@ theorem computableInPolyTime_merkleInputs
     (encB := encProd (encList encBits) encUnary)
     (init := fun a => ([leaf a], i a))
     (step := fun k state sibling => merkleInputsStep H k state sibling)
-    hk hpath (by polytime) (by polytime [merkleInputsStep])
+    hk hpath (by realize_ppt) (by realize_ppt [merkleInputsStep])
     (growth := fun a => 8 * (k a).length + 8 * (encList encBits (path a)).length + 6)
     ((((PolyBounded.const 8).mul hk.polyBounded_length).add
       ((PolyBounded.const 8).mul hpath.polyBounded_length)).add (.const 6))
@@ -618,8 +664,6 @@ theorem computableInPolyTime_merkleInputs
         omega)
   exact (ComputableInPolyTime.fst _ _).comp hfold
 
-attribute [local fun_prop] computableInPolyTime_merkleInputs
-
 /-- Recomputing a root from an opening is polynomial-time for a polynomial-time keyed hash whose
 digests have the length of the key. -/
 @[program_certificate]
@@ -631,7 +675,7 @@ theorem computableInPolyTime_merkleRootOfPath
       (fun p : List Bool × List Bool × ℕ × List (List Bool) =>
         merkleRootOfPath H p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encBits (encProd encBits (encProd encUnary (encList encBits)))) encBits := by
-  polytime [merkleRootOfPath]
+  realize_ppt [merkleRootOfPath]
 
 /-- Extracting a collision from two openings is polynomial-time for a polynomial-time keyed hash
 whose digests have the length of the key. -/
@@ -646,14 +690,7 @@ theorem computableInPolyTime_extractMerkleCollision
       (encProd encBits (encProd (encProd encBits encBits)
         (encProd encUnary (encProd (encList encBits) (encList encBits)))))
       (encProd encBits encBits) := by
-  let E := encProd encBits (encProd (encProd encBits encBits)
-    (encProd encUnary (encProd (encList encBits) (encList encBits))))
-  have hinputs₁ : ComputableInPolyTime
-      (fun p => merkleInputs H p.1 p.2.1.1 p.2.2.1 p.2.2.2.1) E (encList encBits) := by polytime
-  have hinputs₂ : ComputableInPolyTime
-      (fun p => merkleInputs H p.1 p.2.1.2 p.2.2.1 p.2.2.2.2) E (encList encBits) := by polytime
-  have _ := (ComputableInPolyTime.zip encBits encBits).comp (hinputs₁.prod hinputs₂)
-  polytime [extractMerkleCollision]
+  realize_ppt [extractMerkleCollision]
 
 end PolyTime
 

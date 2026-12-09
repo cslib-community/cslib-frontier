@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -434,13 +434,10 @@ theorem AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log
             (m₁ := fun k => ampReps F k * F.outLen k) (s := ampShrinkLen)
             (by fun_prop) (by fun_prop) (by fun_prop) hB))
       refine ⟨ampGoodIdx F accSet N₀, ampGoodIdx_lt_ampGridCount F accSet hN₀, ?_⟩
-      refine negligible_of_eventually_le
-        ((hesc_neg.polynomiallyBounded_mul (dyadicSize_polynomiallyBounded.comp
-            (computableInPolyTime_ampReps F).polynomiallyBounded)).add
-          ((negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul
-            (p := fun n => 4 * n + 6) (by fun_prop)))
-        (Filter.eventually_atTop.mpr ⟨N₀, fun n hn =>
-          amp_randomCollisionGame_succProbability_le F accSet hself hN₀ B hn⟩)
+      have _ := dyadicSize_polynomiallyBounded.comp
+        (computableInPolyTime_ampReps F).polynomiallyBounded
+      negligible eventually Filter.eventually_atTop.mpr ⟨N₀, fun n hn =>
+        amp_randomCollisionGame_succProbability_le F accSet hself hN₀ B hn⟩
   }, fun _ => rfl⟩
 
 /-- Specialization of `AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log` to a

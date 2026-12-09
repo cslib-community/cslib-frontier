@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -21,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.Tuple.Take
 
 /-!
@@ -210,7 +209,6 @@ def reedSolomonTableRequest (pivots : PivotBasis) (x y graphY : List Bool) : Boo
   if inSpanBool 2 pivots (x.map Bool.toNat) && decide (y = graphY) then (false, x)
   else (true, proofCellBits x y)
 
-open ComputableInPolyTime in
 /-- Routing one encoded table cell is polynomial time in the supplied coordinates, pivot
 basis, and vertical value. -/
 theorem computableInPolyTime_reedSolomonTableRequest {γ : Type} {input : γ ↪ List Bool}
@@ -220,12 +218,9 @@ theorem computableInPolyTime_reedSolomonTableRequest {γ : Type} {input : γ ↪
     (hgraphY : ComputableInPolyTime graphY input encBits) :
     ComputableInPolyTime (fun a => reedSolomonTableRequest (pivots a) (x a) (y a) (graphY a))
       input (encProd encBool encBits) := by
-  have hvec := BinaryField.computableInPolyTime_boolToNatVector.comp hx
-  have hspan := computableInPolyTime_inSpanBool.comp (((const 2).prod hpivots).prod hvec)
-  have hcondition := bool_and.comp (hspan.prod (decide_eq' hy hgraphY))
-  unfold reedSolomonTableRequest
-  exact ite hcondition ((const false).prod hx)
-    ((const true).prod (bitsAppend (const [false, false]) (bitsAppend hx hy)))
+  have := BinaryField.computableInPolyTime_boolToNatVector
+  have := computableInPolyTime_inSpanBool
+  polytime [reedSolomonTableRequest, proofCellBits]
 
 private theorem tableSource_map_eq_tableRequest (B : Basis (Fin n) (ZMod 2) F)
     (split : ReedSolomonSplit F) (pivots : PivotBasis) (hpivots : IsPivotBasis 2 n pivots)
@@ -245,7 +240,6 @@ private def verticalWord (table : List (List (List Bool))) (parent : List (List 
     (x : List Bool) : List Bool :=
   (BinaryField.subspaceEvalWords table (parent.take (parent.length / 2)) [x]).headD []
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_verticalWord
     {γ : Type} {input : γ ↪ List Bool} {table : γ → List (List (List Bool))}
     {parent : γ → List (List Bool)} {x : γ → List Bool}
@@ -253,10 +247,8 @@ private theorem computableInPolyTime_verticalWord
     (hparent : ComputableInPolyTime parent input (encList encBits))
     (hx : ComputableInPolyTime x input encBits) :
     ComputableInPolyTime (fun a => verticalWord (table a) (parent a) (x a)) input encBits := by
-  have hhalf := unary_div' ((length_list encBits).comp hparent) (const 2)
-  have hvalues := BinaryField.computableInPolyTime_subspaceEvalWords htable
-    (listTakeWithInput hparent hhalf) (cons' hx (const []))
-  exact (headD (encA := encBits) []).comp hvalues
+  have := @BinaryField.computableInPolyTime_subspaceEvalWords
+  polytime [verticalWord]
 
 private theorem verticalWord_eq_fieldBits (B : Basis (Fin n) (ZMod 2) F)
     {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
@@ -392,7 +384,6 @@ theorem reedSolomonPullbackRequest_proofCell (B : Basis (Fin n) (ZMod 2) F)
       reedSolomonProofCellRequest B ((if row then .inl label else .inr label) :: path) x y := by
   cases row <;> rfl
 
-open ComputableInPolyTime in
 /-- Lifting one request is polynomial time in the supplied table, parent basis, branch
 choice and child request. The request uses the word codec's channel and payload pair. -/
 theorem computableInPolyTime_reedSolomonPullbackRequest
@@ -407,14 +398,9 @@ theorem computableInPolyTime_reedSolomonPullbackRequest
     ComputableInPolyTime
       (fun a => reedSolomonPullbackRequest (table a) (parent a) (row a) (choice a) (request a))
       input (encProd encBool encBits) := by
-  have hchild := hrequest.snd'
-  have hproof := (const (encOut := encBool) true).prod
-    (bitsCons (bool_not.comp hrow) (bitsCons hrow (bitsAppend hchoice hchild)))
-  have hrowInput := computableInPolyTime_reedSolomonTableRequestOfBasis htable hparent hchild
-    (computableInPolyTime_verticalWord htable hparent hchoice)
-  have hcolumnInput :=
-    computableInPolyTime_reedSolomonTableRequestOfBasis htable hparent hchoice hchild
-  exact ite hrequest.fst' hproof (ite hrow hrowInput hcolumnInput)
+  have := @computableInPolyTime_reedSolomonTableRequestOfBasis
+  have := @computableInPolyTime_verticalWord
+  polytime [reedSolomonPullbackRequest, proofBranchBits]
 
 /-- For the current ordered basis, a row's input request reads its cell in the parent
 table, with the parent source selected by the typed router. -/
@@ -603,6 +589,7 @@ private theorem length_reedSolomonPullbackRequest_le (table : List (List (List B
     simp only [proofBranchBits, proofCellBits, List.length_cons, List.length_append] <;> omega
 
 open ComputableInPolyTime in
+open scoped ReedSolomonPathFrame in
 /-- The root request for a supplied encoded path is polynomial time in the multiplication
 table, framed path and leaf point. Each lift adds at most a polynomial number of bits. -/
 theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ List Bool}
@@ -614,13 +601,7 @@ theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ 
     ComputableInPolyTime (fun a => reedSolomonPathRequest (table a) (frames a) (point a))
       input (encProd encBool encBits) := by
   let encRequest := encProd encBool encBits
-  let encState := encProd BinaryField.encTable encRequest
-  have hdata := fst encState ReedSolomonPathFrame.enc
-  have hframe := snd encState ReedSolomonPathFrame.enc
-  have hstep := computableInPolyTime_reedSolomonPullbackRequest hdata.fst'
-    (ReedSolomonPathFrame.enc_parent_polyTime hframe)
-    (ReedSolomonPathFrame.enc_row_polyTime hframe)
-    (ReedSolomonPathFrame.enc_choice_polyTime hframe) hdata.snd'
+  have := @computableInPolyTime_reedSolomonPullbackRequest
   have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
   have hgrowth := (hframes.polyBounded_length.add hwidth).add (PolyBounded.const 2)
   unfold reedSolomonPathRequest
@@ -628,8 +609,7 @@ theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ 
   refine foldlWith_of_bounded_growth (encA := ReedSolomonPathFrame.enc) (encB := encRequest)
     (step := fun table request frame =>
       reedSolomonPullbackRequest table frame.parent frame.row frame.choice request)
-    htable (listReverseWithInput hframes)
-    ((const false).prod hpoint) hstep hgrowth ?_
+    htable (by polytime) (by polytime) (by polytime) hgrowth ?_
   intro a request frame hmem
   have hchoice := (ReedSolomonPathFrame.enc_choice_length_le frame).trans
     (length_le_encList_of_mem _ (List.mem_reverse.mp hmem))

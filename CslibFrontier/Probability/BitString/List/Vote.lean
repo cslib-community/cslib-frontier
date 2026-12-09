@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -50,10 +50,7 @@ theorem map_listNonpositiveMargin_true {α : Type*} (source : PMF α)
     (votes : α → List Bool) (truth : α → Bool) :
     (source.map (fun x => listNonpositiveMargin (votes x) (truth x))) true =
       source.toOuterMeasure {x | listVoteMargin (votes x) (truth x) ≤ 0} := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext x
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, listNonpositiveMargin_eq_true,
-    Set.mem_ofPred_eq]
+  rw [Probability.PMF.map_apply_eq_toOuterMeasure]
+  simp only [listNonpositiveMargin_eq_true]
 
 end Cslib.BitString

@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word queries for affine labeling
@@ -105,12 +105,8 @@ theorem isOraclePPTOn_readAffineLabels {Op α : Type} [DecidableEq Op] [Finite O
     (hpoint : ComputableInPolyTime point input encBits) :
     IsOraclePPTOn input (encList encBits)
       (fun a => readAffineLabels channel (slots a) (modulusTail a) (point a)) := by
-  unfold readAffineLabels
-  have hin := fst input AffineLabelSlot.enc
-  have haddress := AffineLabelSlot.polyTime_address (snd input AffineLabelSlot.enc)
-    (hmodulus.comp hin) (hpoint.comp hin)
-  exact IsOraclePPTOn.mapM_query_take channel (mapWith haddress id' hslots)
-    (length_bits.comp hmodulus)
+  have _ := @AffineLabelSlot.polyTime_address
+  exact IsOraclePPTOn.mapM_query_take channel (by polytime) (by polytime)
 
 /-- Against fixed replies the reader returns the bounded reply words in slot order. -/
 theorem run_readAffineLabels {Op : Type} (channel : Op) (slots : List AffineLabelSlot)

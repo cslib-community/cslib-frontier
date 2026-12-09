@@ -13,8 +13,8 @@ public import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Conditional Reconstruction for Shamir Shares under a Dispute and Accusation Interface (`n > 3t`)
@@ -267,23 +267,8 @@ private theorem reconstruct_eq_eval_zero_of_matchesPolyOn (params : Params F Par
     reconstruct params S (fun i : S => v i.val) = p.eval 0 := by
   have hpoly : Polynomial.sharingPolynomial (p.eval 0)
       (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.val + 1)) = p := by
-    ext m
-    cases m with
-    | zero =>
-      rw [Polynomial.coeff_zero_sharingPolynomial, _root_.Polynomial.coeff_zero_eq_eval_zero]
-    | succ k =>
-      simp only [Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add,
-        _root_.Polynomial.coeff_C_succ, zero_add, _root_.Polynomial.coeff_X_mul]
-      by_cases hk : k < params.threshold
-      · exact Polynomial.tailPolynomial_coeff params.threshold
-          (fun j : Fin params.threshold => p.coeff (j.val + 1)) ⟨k, hk⟩
-      · have hdeg : p.natDegree < k + 1 := by
-          have := natDegree_le_of_degree_lt_succ hp.left
-          omega
-        rw [_root_.Polynomial.coeff_eq_zero_of_natDegree_lt hdeg]
-        exact _root_.Polynomial.coeff_eq_zero_of_degree_lt
-          ((Polynomial.tailPolynomial_degree_lt params.threshold _).trans_le
-            (WithBot.coe_le_coe.mpr (Nat.not_lt.mp hk)))
+    rw [← _root_.Polynomial.coeff_zero_eq_eval_zero]
+    exact Polynomial.sharingPolynomial_tailPolynomial_coeff hp.left
   have hfun : (fun i : S => v i.val) =
       fun i : S => share params (fun k => p.coeff (k.val + 1)) (p.eval 0) i.val := by
     funext i
@@ -449,10 +434,7 @@ theorem matchesCoeffs_iff_matchesPolyOn (params : Params F Party) (acc : Finset 
     let p : _root_.Polynomial F :=
       ∑ k : Fin (params.threshold + 1), _root_.Polynomial.C (coeffs k) * _root_.Polynomial.X ^ k.val
     refine ⟨p, ⟨?_, ?_⟩, ?_⟩
-    · refine (_root_.Polynomial.degree_sum_le _ _).trans_lt
-        ((Finset.sup_lt_iff (WithBot.bot_lt_coe (params.threshold + 1 : ℕ))).mpr fun k _ => ?_)
-      compute_degree
-      exact WithBot.coe_lt_coe.mpr k.isLt
+    · nat_degree
     · intro i hi
       simp only [p, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
         _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X]

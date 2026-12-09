@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.BigOperators
@@ -1008,17 +1009,10 @@ theorem countQueries_fredmanSort_le {n r m : ℕ} {G : Type*} [AddCommGroup G] [
     have h4 : (4 : ℕ) ^ (m - 1) = 2 ^ (2 * (m - 1)) := by
       rw [show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul]
     rw [h4] at hpow
-    have hcard_lt : Γ.card < 2 ^ (Nat.log 2 Γ.card + 1) :=
-      Nat.lt_pow_succ_log_self (by decide) Γ.card
-    have hlt : 2 ^ q < 2 ^ (Nat.log 2 Γ.card + 2 * (m - 1) + 1) := by
-      calc 2 ^ q
-          ≤ 2 ^ (2 * (m - 1)) * Γ.card := hpow
-        _ < 2 ^ (2 * (m - 1)) * 2 ^ (Nat.log 2 Γ.card + 1) :=
-            Nat.mul_lt_mul_of_pos_left hcard_lt (by positivity)
-        _ = 2 ^ (Nat.log 2 Γ.card + 2 * (m - 1) + 1) := by
-            rw [← pow_add]; congr 1; omega
     have hq_lt : q < Nat.log 2 Γ.card + 2 * (m - 1) + 1 :=
-      (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hlt
+      (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+        (hpow.trans_lt (by nat_log : 2 ^ (2 * (m - 1)) * Γ.card <
+          2 ^ (Nat.log 2 Γ.card + 2 * (m - 1) + 1)))
     omega
   · unfold fredmanSort
     simp only [hm, ↓reduceDIte, FreeM.countQueries_pure, Nat.zero_le]
@@ -1470,17 +1464,11 @@ theorem countQueries_fredmanSort_realizable_le (K : Type*) [Field K] [LinearOrde
     | succ m' =>
       simp only [Nat.add_sub_cancel]
       nlinarith
-  have hpow_le : (realizableLexPerms K f).card ≤ 2 ^ (2 * S.card * Nat.clog 2 (m + 1)) := by
-    calc (realizableLexPerms K f).card
-        ≤ (2 * Nat.choose m 2 + 1) ^ S.card := hcard
-      _ ≤ ((m + 1) ^ 2) ^ S.card := Nat.pow_le_pow_left h2m S.card
-      _ ≤ ((2 ^ Nat.clog 2 (m + 1)) ^ 2) ^ S.card :=
-          Nat.pow_le_pow_left (Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) (m + 1)) 2) S.card
-      _ = 2 ^ (2 * S.card * Nat.clog 2 (m + 1)) := by
-          rw [← pow_mul, ← pow_mul]; congr 1; ring
   have hlog : Nat.log 2 (realizableLexPerms K f).card ≤ 2 * S.card * Nat.clog 2 (m + 1) := by
-    have h1 := Nat.log_mono_right (b := 2) hpow_le
-    rwa [Nat.log_pow (by decide : 1 < 2)] at h1
+    have : Nat.clog 2 (m + 1) * 2 * S.card = 2 * S.card * Nat.clog 2 (m + 1) := by ring
+    have hpow_le : (realizableLexPerms K f).card ≤ 2 ^ (2 * S.card * Nat.clog 2 (m + 1)) := by
+      nat_log
+    nat_log
   omega
 
 /-! ### Section 4: Tie-Cycle Monotonicity, Binary Search, and Linear-Form Sorting -/
@@ -3015,9 +3003,8 @@ private lemma real_rpow_odd_half (r n : ℕ) :
 private lemma clog_le_logParam (n : ℕ) :
     Nat.clog 2 (n + 1) ≤ logParam n := by
   unfold logParam
-  refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
-  have h := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 2)
-  omega
+  have : n + 1 ≤ n + 2 := by omega
+  nat_log
 
 private lemma nat_log_mul_logParam_lt {n : ℕ} (hn : 2 ≤ n) :
     Nat.log 2 (n * logParam n) < 2 * logParam n := by
@@ -3026,20 +3013,14 @@ private lemma nat_log_mul_logParam_lt {n : ℕ} (hn : 2 ≤ n) :
     by_cases h16 : 16 ≤ n
     · have := three_mul_logParam_le h16; omega
     · by_cases h6 : 6 ≤ n
-      · have hlt : Nat.log 2 (n + 2) < 5 :=
-          (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) (by omega)).mpr (by omega)
+      · have : Nat.log 2 (n + 2) < 5 := by nat_log
         unfold logParam; omega
-      · have hlt : Nat.log 2 (n + 2) < 3 :=
-          (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) (by omega)).mpr (by omega)
+      · have : Nat.log 2 (n + 2) < 3 := by nat_log
         unfold logParam; omega
-  have hmul : n * logParam n < 2 ^ (2 * logParam n) := by
-    calc n * logParam n
-        ≤ (n + 2) * (n + 2) := Nat.mul_le_mul (by omega) hL
-      _ < 2 ^ logParam n * 2 ^ logParam n := Nat.mul_lt_mul'' h1 h1
-      _ = 2 ^ (2 * logParam n) := by rw [← pow_add, two_mul]
-  exact (Nat.log_lt_iff_lt_pow (by decide : 1 < 2)
-    (by have := three_le_logParam hn; exact Nat.ne_of_gt (Nat.mul_pos (by omega) (by omega)))).mpr
-    hmul
+  have : n ≤ n + 2 := by omega
+  have := three_le_logParam hn
+  have : 0 < n * logParam n := Nat.mul_pos (by omega) (by omega)
+  nat_log
 
 private lemma sqrt_logParam_le_three_fifths {n : ℕ} (h16 : 16 ≤ n) :
     Real.sqrt (logParam n : ℝ) ≤ (3 / 5 : ℝ) * Real.sqrt (n : ℝ) := by
@@ -3141,19 +3122,13 @@ private lemma gp_large_block_nat {n : ℕ} (h16 : 16 ≤ n) :
       _ = 2 * n * s := by ring
   have hpowL : n + 2 < 2 ^ L := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 2)
   have hclog_m : Nat.clog 2 (g * (s * (s - 1)) + 1) ≤ 2 * L + 1 := by
-    have h2 : g * (s * (s - 1)) + 1 ≤ 2 * n * n + 1 := by
+    have : g * (s * (s - 1)) + 1 ≤ 2 * ((n + 2) * (n + 2)) := by
       have : 2 * n * s ≤ 2 * n * n := Nat.mul_le_mul_left (2 * n) (by omega)
-      omega
-    refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
-    calc g * (s * (s - 1)) + 1 ≤ 2 * n * n + 1 := h2
-      _ ≤ 2 * ((n + 2) * (n + 2)) := by nlinarith
-      _ ≤ 2 * (2 ^ L * 2 ^ L) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul (le_of_lt hpowL) (le_of_lt hpowL))
-      _ = 2 ^ (2 * L + 1) := by rw [← pow_add, ← two_mul, ← pow_succ']
+      nlinarith
+    nat_log
   have hlog_ss_lt : Nat.log 2 (s * s) < 2 * L :=
     lt_of_le_of_lt (Nat.log_mono_right (b := 2) hsq_le) (nat_log_mul_logParam_lt (by omega))
-  have hlog_s_lt : Nat.log 2 s < L :=
-    (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) (by omega)).mpr (by omega)
+  have hlog_s_lt : Nat.log 2 s < L := by nat_log
   have hg_le : g ≤ n / s + 1 := by
     rw [show g = (n + s - 1) / s from rfl, Nat.add_sub_one_div_eq_ite (by omega : 0 < s)]
     split_ifs <;> omega
@@ -4386,12 +4361,8 @@ private lemma clog_gpBlock_le {R n : ℕ} (hR : 1 ≤ R) (hRn : R ≤ n) :
       _ ≤ (n + n) * n := Nat.mul_le_mul (by omega) (by omega)
       _ = 2 * n * n := by ring
   have h1 : n + 2 < 2 ^ logParam n := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 2)
-  refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
-  calc g * (s * (s - 1)) + 1 ≤ 2 * n * n + 1 := by omega
-    _ ≤ 2 * ((n + 2) * (n + 2)) := by nlinarith
-    _ ≤ 2 * (2 ^ logParam n * 2 ^ logParam n) :=
-        Nat.mul_le_mul_left 2 (Nat.mul_le_mul (le_of_lt h1) (le_of_lt h1))
-    _ = 2 ^ (2 * logParam n + 1) := by rw [← pow_add, ← two_mul, ← pow_succ']
+  have : g * (s * (s - 1)) + 1 ≤ 2 * ((n + 2) * (n + 2)) := by nlinarith
+  nat_log
 
 private lemma distinctThreeSum_prefix_nat_le {n : ℕ} (hn3 : 3 ≤ n) :
     n * Nat.clog 2 n + (n - 1) + (Nat.log 2 n + 2) + n * (Nat.log 2 n + 2) ≤
@@ -5381,18 +5352,8 @@ theorem countQueries_realEvenKSum_le {r n : ℕ} (hr : 2 ≤ r)
   · simp only [Nat.zero_pow (by omega : 0 < r), mul_zero] at hq_sort hq_scan ⊢
     omega
   have hclog_m : Nat.clog 2 (n ^ r + n ^ r + 1) ≤ r * n + 2 := by
-    refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
-    have h1 : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-    have hnr : n ^ r ≤ (n + 1) ^ r := Nat.pow_le_pow_left (by omega) r
-    have hnr2 : (n + 1) ^ r ≤ 2 ^ (r * n) := by
-      calc (n + 1) ^ r
-          ≤ (2 ^ n) ^ r := Nat.pow_le_pow_left h1 r
-        _ = 2 ^ (r * n) := by rw [← pow_mul, mul_comm]
-    have hpos : 1 ≤ 2 ^ (r * n) := Nat.one_le_pow _ _ (by omega)
-    calc n ^ r + n ^ r + 1
-        ≤ 2 ^ (r * n) + 2 ^ (r * n) + 2 ^ (r * n) := by omega
-      _ ≤ 4 * 2 ^ (r * n) := by omega
-      _ = 2 ^ (r * n + 2) := by rw [pow_add]; ring
+    have : n ^ r ≤ 2 ^ (r * n) := by nat_log
+    nat_log
   have hn2_le : n * n ≤ n ^ r := by
     have h1 : n ^ 2 ≤ n ^ r := Nat.pow_le_pow_right hn hr
     simpa only [sq] using h1
@@ -5815,7 +5776,6 @@ private lemma oddKSum_clog_bounds {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
       _ ≤ (N + N) * s := Nat.mul_le_mul_right s (by omega)
       _ = 2 * N * s := by ring
   have hclog_N : Nat.clog 2 (N + 1) ≤ r * L := by
-    refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
     have h1 : n + 1 ≤ 2 ^ L := by
       have := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 2)
       unfold L logParam
@@ -5834,20 +5794,14 @@ private lemma oddKSum_clog_bounds {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
         · have hk0 : k = 0 := by omega
           subst hk0
           simp only [zero_add, pow_one, le_refl]
-    calc N + 1 ≤ (n + 1) ^ r := h2 r hr
-      _ ≤ (2 ^ L) ^ r := Nat.pow_le_pow_left h1 r
-      _ = 2 ^ (r * L) := by rw [← pow_mul, mul_comm]
+    have : N + 1 ≤ (n + 1) ^ r := h2 r hr
+    nat_log
   have hclog_m : Nat.clog 2 (g * (s * (s - 1)) + 1) ≤ 2 * r * L + 1 := by
-    refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
     have hm2 : g * (s * (s - 1)) + 1 ≤ 2 * (N + 1) * (N + 1) := by
       have : 2 * N * s ≤ 2 * N * N := Nat.mul_le_mul_left (2 * N) hs_le_N
       nlinarith
-    have hN1 : N + 1 ≤ 2 ^ (r * L) :=
-      (Nat.le_pow_clog (by decide : 1 < 2) (N + 1)).trans (Nat.pow_le_pow_right (by omega) hclog_N)
-    calc g * (s * (s - 1)) + 1 ≤ 2 * (N + 1) * (N + 1) := hm2
-      _ ≤ 2 * 2 ^ (r * L) * 2 ^ (r * L) := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hN1) hN1
-      _ = 2 ^ (2 * r * L + 1) := by
-          rw [mul_assoc, ← pow_add, ← two_mul, show 2 * (r * L) = 2 * r * L by ring, ← pow_succ']
+    have : 1 + r * L + r * L = 2 * r * L + 1 := by ring
+    nat_log
   exact ⟨hm_le, hclog_N, hclog_m⟩
 
 private lemma sqrt_logParam_le_five_fourths_logb {n : ℕ} (hn : 2 ≤ n) :

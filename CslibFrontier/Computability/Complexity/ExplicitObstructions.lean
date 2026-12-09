@@ -39,8 +39,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -49,6 +51,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -425,21 +428,17 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha
         rw [Multiset.mem_toFinset, Polynomial.mem_roots hQne, Polynomial.IsRoot.def,
           Polynomial.eval_map, ← Polynomial.aeval_def, map_sub, ha, sub_self]
-      have hdegP : P.degree < n := by
-        refine (degree_sub_le _ _).trans_lt (max_lt ?_ ?_)
-        · simpa using degree_polyOfBits_lt (List.ofFn p.1)
-        · simpa using degree_polyOfBits_lt (List.ofFn p.2)
-      have hnatP : P.natDegree < n := by
-        rw [degree_eq_natDegree hPne] at hdegP
-        exact_mod_cast hdegP
-      have hnatQ : Q.natDegree ≤ P.natDegree := Polynomial.natDegree_map_le
+      have _ : (polyOfBits (List.ofFn p.1)).degree < n := by
+        simpa using degree_polyOfBits_lt (List.ofFn p.1)
+      have _ : (polyOfBits (List.ofFn p.2)).degree < n := by
+        simpa using degree_polyOfBits_lt (List.ofFn p.2)
       calc
         (Finset.univ.filter fun a : BinaryField w =>
             aeval a (polyOfBits (List.ofFn p.1)) = aeval a (polyOfBits (List.ofFn p.2))).card
             ≤ Q.roots.toFinset.card := Finset.card_le_card hsub
         _ ≤ Q.roots.card := Multiset.toFinset_card_le _
         _ ≤ Q.natDegree := Polynomial.card_roots' Q
-        _ ≤ n := (hnatQ.trans hnatP.le)
+        _ ≤ n := by nat_degree
   have hbad_lt : bad.card < Fintype.card (BinaryField w) := by
     rw [BinaryField.card hw]
     calc
@@ -502,24 +501,56 @@ private theorem polyHashMod_eq_xorMask {n w : ℕ} (hw : w ≠ 0) (α : List Boo
 
 /-! ### Polynomial-time computability of `polyHashMod` -/
 
-private theorem computableInPolyTime_xorAccum {α : Type} {encA : α ↪ List Bool} :
-    ComputableInPolyTime
-      (fun p : (α × (List Bool × List Bool)) × Bool =>
-        if p.2 then p.1.2.2.zipWith xor p.1.2.1 else p.1.2.2)
-      (encProd (encProd encA (encProd encBits encBits)) encBool) encBits := by
-  let encIn := encProd (encProd encA (encProd encBits encBits)) encBool
-  exact ComputableInPolyTime.ite
-    (by fun_prop : ComputableInPolyTime (fun p => p.2) encIn encBool)
-    (ComputableInPolyTime.bitsZipWithInput xor
-      (by fun_prop : ComputableInPolyTime (fun p => p.1.2.2) encIn encBits)
-      (by fun_prop : ComputableInPolyTime (fun p => p.1.2.1) encIn encBits))
-    (by fun_prop : ComputableInPolyTime (fun p => p.1.2.2) encIn encBits)
+/-- Input to binary-field multiplication modulo `modulus`: the modulus and the two operands. -/
+private structure FieldMulIn where
+  modulus : List Bool
+  lhs : List Bool
+  rhs : List Bool
+
+private enc_structure encFieldMulIn : FieldMulIn where
+  modulus : encBits,
+  lhs : encBits,
+  rhs : encBits
+
+/-- Input to `polyHashMod`: the field modulus, evaluation point, and message bits. -/
+private structure PolyHashIn where
+  modulus : List Bool
+  point : List Bool
+  msg : List Bool
+
+private enc_structure encPolyHashIn : PolyHashIn where
+  modulus : encBits,
+  point : encBits,
+  msg : encBits
+
+/-- Input to one `polyHashStep` fold step: modulus, point, current power, accumulator, and bit. -/
+private structure PolyHashStepIn where
+  modulus : List Bool
+  point : List Bool
+  pow : List Bool
+  acc : List Bool
+  bit : Bool
+
+private enc_structure encPolyHashStepIn : PolyHashStepIn where
+  modulus : encBits,
+  point : encBits,
+  pow : encBits,
+  acc : encBits,
+  bit : encBool
+
+private theorem computableInPolyTime_xorAccum {γ : Type} {enc : γ ↪ List Bool}
+    {pow acc : γ → List Bool} {b : γ → Bool}
+    (hpow : ComputableInPolyTime pow enc encBits)
+    (hacc : ComputableInPolyTime acc enc encBits)
+    (hb : ComputableInPolyTime b enc encBool) :
+    ComputableInPolyTime (fun x => if b x then (acc x).zipWith xor (pow x) else acc x)
+      enc encBits :=
+  ComputableInPolyTime.ite hb (ComputableInPolyTime.bitsZipWithInput xor hacc hpow) hacc
 
 private theorem computableInPolyTime_fieldMulMod :
     ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool =>
-        BinaryField.fieldMulMod p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits encBits) encBits) encBits := by
+      (fun p : FieldMulIn => BinaryField.fieldMulMod p.modulus p.lhs p.rhs)
+      encFieldMulIn encBits := by
   let word : List Bool → List Bool → List Bool := fun g x =>
     (x ++ List.replicate (g.length - 1) false).take (g.length - 1)
   have hword_eq : ∀ g x,
@@ -537,31 +568,38 @@ private theorem computableInPolyTime_fieldMulMod :
       (encProd encBits encBits) encBits := by
     polytime [word]
   have hcomp : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool =>
-        modMulBits p.1.1 (word p.1.1 p.1.2) (word p.1.1 p.2))
-      (encProd (encProd encBits encBits) encBits) encBits := by
+      (fun p : FieldMulIn => modMulBits p.modulus (word p.modulus p.lhs) (word p.modulus p.rhs))
+      encFieldMulIn encBits := by
     polytime
   exact hcomp.of_enc_eq fun p => by
     simp only [encBits_apply, BinaryField.fieldMulMod, hword_eq]
 
 private theorem computableInPolyTime_polyHashMod :
     ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool => polyHashMod p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits encBits) encBits) encBits := by
+      (fun p : PolyHashIn => polyHashMod p.modulus p.point p.msg)
+      encPolyHashIn encBits := by
   let stepFn : (List Bool × List Bool) → (List Bool × List Bool) → Bool →
       List Bool × List Bool := fun pa st b => polyHashStep pa.1 pa.2 st b
+  have hstepStruct : ComputableInPolyTime
+      (fun p : PolyHashStepIn => polyHashStep p.modulus p.point (p.pow, p.acc) p.bit)
+      encPolyHashStepIn (encProd encBits encBits) := by
+    have hleft : ComputableInPolyTime
+        (fun p : PolyHashStepIn => BinaryField.fieldMulMod p.modulus p.pow p.point)
+        encPolyHashStepIn encBits :=
+      computableInPolyTime_fieldMulMod.comp
+        (encFieldMulIn_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop))
+    have hright := computableInPolyTime_xorAccum
+      (pow := fun p : PolyHashStepIn => p.pow) (acc := fun p => p.acc) (b := fun p => p.bit)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+    exact (hleft.prod hright).of_enc_eq fun p => by
+      cases p.bit <;> simp [polyHashStep]
   have hstep : ComputableInPolyTime
       (fun p : ((List Bool × List Bool) × (List Bool × List Bool)) × Bool =>
         stepFn p.1.1 p.1.2 p.2)
       (encProd (encProd (encProd encBits encBits) (encProd encBits encBits)) encBool)
-      (encProd encBits encBits) := by
-    let encIn := encProd (encProd (encProd encBits encBits) (encProd encBits encBits)) encBool
-    have hleft := computableInPolyTime_fieldMulMod.comp
-      (((by fun_prop : ComputableInPolyTime (fun p => p.1.1.1) encIn encBits).prod
-        (by fun_prop : ComputableInPolyTime (fun p => p.1.2.1) encIn encBits)).prod
-        (by fun_prop : ComputableInPolyTime (fun p => p.1.1.2) encIn encBits))
-    exact (hleft.prod computableInPolyTime_xorAccum).of_enc_eq fun p => by
-      cases p.2 <;> simp [stepFn, polyHashStep]
+      (encProd encBits encBits) :=
+    hstepStruct.comp (encPolyHashStepIn_mk_polyTime
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
   have hone : ComputableInPolyTime oneBits encUnary encBits := by
     have hzero : ComputableInPolyTime (fun w : ℕ => decide (w = 0)) encUnary encBool :=
       ComputableInPolyTime.unary_beq ComputableInPolyTime.id' (ComputableInPolyTime.const 0)
@@ -575,28 +613,28 @@ private theorem computableInPolyTime_polyHashMod :
       fun w => by
         unfold oneBits
         by_cases hw : w = 0 <;> simp [hw]
-  have hpar : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => p.1)
-      (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) := by fun_prop
-  have hlist : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => p.2)
-      (encProd (encProd encBits encBits) encBits) encBits := by fun_prop
-  have hw : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => p.1.1.length - 1)
-      (encProd (encProd encBits encBits) encBits) encUnary :=
+  have hpar : ComputableInPolyTime (fun p : PolyHashIn => (p.modulus, p.point))
+      encPolyHashIn (encProd encBits encBits) := by fun_prop
+  have hlist : ComputableInPolyTime (fun p : PolyHashIn => p.msg)
+      encPolyHashIn encBits := by fun_prop
+  have hw : ComputableInPolyTime (fun p : PolyHashIn => p.modulus.length - 1)
+      encPolyHashIn encUnary :=
     ComputableInPolyTime.unary_sub'
       (ComputableInPolyTime.length_bits_comp (by fun_prop))
       (ComputableInPolyTime.const 1)
   have hinit : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool =>
-        (oneBits (p.1.1.length - 1), List.replicate (p.1.1.length - 1) false))
-      (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) :=
+      (fun p : PolyHashIn =>
+        (oneBits (p.modulus.length - 1), List.replicate (p.modulus.length - 1) false))
+      encPolyHashIn (encProd encBits encBits) :=
     (hone.comp hw).prod ((ComputableInPolyTime.bitsReplicate false).comp hw)
   have hfold : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool =>
-        p.2.foldl (stepFn p.1)
-          (oneBits (p.1.1.length - 1), List.replicate (p.1.1.length - 1) false))
-      (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) := by
+      (fun p : PolyHashIn =>
+        p.msg.foldl (stepFn (p.modulus, p.point))
+          (oneBits (p.modulus.length - 1), List.replicate (p.modulus.length - 1) false))
+      encPolyHashIn (encProd encBits encBits) := by
     refine ComputableInPolyTime.foldlWith_of_bounded_growth
       (encA := encBool) (encL := encBits) hpar hlist hinit hstep
-      (growth := fun p => 2 * p.1.1.length + 4) (by growth_poly) fun p state b _ => ?_
+      (growth := fun p => 2 * p.modulus.length + 4) (by growth_poly) fun p state b _ => ?_
     simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, stepFn,
       polyHashStep, BinaryField.length_fieldMulMod]
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_zipWith] <;> omega
@@ -1230,29 +1268,41 @@ private def hashLookupPred (A : ℕ → List (List Bool × Bool)) (W : ℕ)
 private def hashLookupLang (A : ℕ → List (List Bool × Bool)) (W : ℕ) : Language Bool :=
   {y : List Bool | hashLookupPred A W (y, 2 ^ y.length) = true}
 
+/-- Hash lookup query parameters for `hashLookupLang_mem_E`: modulus, point, and target hash. -/
+private structure HashLookupPar where
+  modulus : List Bool
+  point : List Bool
+  target : List Bool
+
+private enc_structure encHashLookupPar : HashLookupPar where
+  modulus : encBits,
+  point : encBits,
+  target : encBits
+
 private theorem hashLookupLang_mem_E {A : ℕ → List (List Bool × Bool)}
     (hA : ComputableInPolyTime A encUnary encObstruction) (W : ℕ) :
     hashLookupLang A W ∈ E encBits := by
   refine setOf_mem_E_of_computableInPolyTime_pad (Ψ := hashLookupPred A W) ?_
   unfold hashLookupPred
   have htest : ComputableInPolyTime
-      (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) =>
-        decide (polyHashMod r.1.1.1 r.1.1.2 r.2.1 = r.1.2))
-      (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool)) encBool := by
+      (fun r : HashLookupPar × (List Bool × Bool) =>
+        decide (polyHashMod r.1.modulus r.1.point r.2.1 = r.1.target))
+      (encProd encHashLookupPar (encProd encBits encBool)) encBool := by
     have hargs : ComputableInPolyTime
-        (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) => (r.1.1, r.2.1))
-        (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool))
-        (encProd (encProd encBits encBits) encBits) := by polytime
+        (fun r : HashLookupPar × (List Bool × Bool) =>
+          PolyHashIn.mk r.1.modulus r.1.point r.2.1)
+        (encProd encHashLookupPar (encProd encBits encBool)) encPolyHashIn := by polytime
     exact ComputableInPolyTime.decide_eq' (computableInPolyTime_polyHashMod.comp hargs)
       (by polytime)
   have hpar : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
-        ((((p.1.drop (p.1.length / (1 + 3 * W))).take (W * (p.1.length / (1 + 3 * W)))) ++ [true],
-          (p.1.drop (p.1.length / (1 + 3 * W) + W * (p.1.length / (1 + 3 * W)))).take
-            (W * (p.1.length / (1 + 3 * W)))),
-          (p.1.drop (p.1.length / (1 + 3 * W) + 2 * (W * (p.1.length / (1 + 3 * W))))).take
+        HashLookupPar.mk
+          (((p.1.drop (p.1.length / (1 + 3 * W))).take (W * (p.1.length / (1 + 3 * W)))) ++ [true])
+          ((p.1.drop (p.1.length / (1 + 3 * W) + W * (p.1.length / (1 + 3 * W)))).take
+            (W * (p.1.length / (1 + 3 * W))))
+          ((p.1.drop (p.1.length / (1 + 3 * W) + 2 * (W * (p.1.length / (1 + 3 * W))))).take
             (W * (p.1.length / (1 + 3 * W)))))
-      (encProd encBits encUnary) (encProd (encProd encBits encBits) encBits) := by
+      (encProd encBits encUnary) encHashLookupPar := by
     polytime
   have hn : ComputableInPolyTime
       (fun p : List Bool × ℕ => boundedBinaryValue p.2 (p.1.take (p.1.length / (1 + 3 * W))))
@@ -1508,12 +1558,8 @@ private theorem exists_nat_log_pow_eq {D : ℕ} (hD : 1 ≤ D) {m : ℕ}
     have hrat : ((a + 1 : ℝ) / a) ^ D < 2 := by
       have h1 : (a + 1 : ℝ) / a = 1 + 1 / (a : ℝ) := by field_simp
       rw [h1]
-      have h2 : (1 + 1 / (a : ℝ)) ^ D ≤ Real.exp ((D : ℝ) / a) := by
-        calc
-          (1 + 1 / (a : ℝ)) ^ D ≤ (Real.exp (1 / (a : ℝ))) ^ D :=
-            pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp (1 / (a : ℝ))]) D
-          _ = Real.exp ((D : ℝ) * (1 / (a : ℝ))) := by rw [← Real.exp_natCast_mul]
-          _ = Real.exp ((D : ℝ) / a) := by ring_nf
+      have h2 : (1 + 1 / (a : ℝ)) ^ D ≤ Real.exp ((D : ℝ) / a) :=
+        (Real.one_add_pow_le_exp (by positivity) D).trans_eq (by rw [mul_one_div])
       have h3 : (D : ℝ) / a ≤ 1 / 2 := by
         rw [div_le_div_iff₀ ha_pos (by norm_num)]
         cast_linarith [ha]

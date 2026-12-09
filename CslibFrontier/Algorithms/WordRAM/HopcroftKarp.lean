@@ -133,7 +133,7 @@ private def roundTime (m r E : ℕ) : ℕ :=
 
 /-- Instruction bound `O((1 + m + r + E) (1 + √ν))` for `coreCode` on a CSR graph with sides `m, r`,
 `E` edge entries, and maximum matching cardinality `ν`. -/
-@[expose] def coreTime (m r E ν : ℕ) : ℕ :=
+@[expose, local wram_arith] def coreTime (m r E ν : ℕ) : ℕ :=
   (2 * Nat.sqrt ν + 1) * (100 * m + 47 * r + 112 * E + 48) + 5 * r + 6
 
 private theorem exec_phaseLoop {w bOff : ℕ} {inst : SparseInstance} :
@@ -287,7 +287,6 @@ theorem core_exec {w bOff : ℕ} (inst : SparseInstance) (x : Data 34)
     Nat.mul_le_mul_right _ (by omega)
   refine WP.exists_execWithin ?_
   unfold coreCode
-  refine WP.seq ?_
   wram_call hfill framed with v₁ m₁ rfl
   wram_exec * [hb.hone]
   have hcsr₂ : CSRMem inst bOff (fill x.mem (bOff + inst.m + 1 + inst.numEdges) inst.r inst.m) :=
@@ -374,11 +373,9 @@ private theorem exec_emitMatchingCode {w bOff : ℕ} (inst : SparseInstance) (x 
   refine WP.exists_execWithin ?_
   unfold emitMatchingCode
   wram_exec *
-  refine WP.loop_count (N := inst.r) (T := 11) P (by decide) (by wram_simp [hb.hrr])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; simp [mp], fun _ hk => absurd hk (by simp [mw, mp]), fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit inst.r cost 11 [hb.hrr]
+  · simp [mp, mw]
   · intro t hlt v m ht_eq ⟨hacc_y, hblk_y, hf_y⟩
-    wram_simp at ht_eq hacc_y hblk_y hf_y
     let u₀ : Fin inst.r := ⟨t, hlt⟩
     have hmp_le : (mp t).length ≤ t := hmp_len t
     have hcm_v : m (bOff + inst.m + 1 + inst.numEdges + t) =
@@ -436,7 +433,6 @@ private theorem exec_emitMatchingCode {w bOff : ℕ} (inst : SparseInstance) (x 
       · wram_simp
         exact hf_y a (by omega)
   · intro v m _ ⟨hacc₁, hblk₁, _⟩
-    wram_simp at hacc₁ hblk₁
     have hacc_card : v acc = inst.maxMatchingCard := by
       rw [hacc₁, hmp_full, inst.length_matchingPairs]
     wram_exec * [hb.htwo, hb_ob, hacc_card]
@@ -487,7 +483,7 @@ def sparsePerfectProgram : Program .standard 34 :=
 
 /-- Instruction bound `O((1 + m + r + E) (1 + √ν))` for `sparseMatchingProgram`,
 `sparseCardProgram`, and `sparsePerfectProgram`. -/
-@[expose] def sparseTime (m r E ν : ℕ) : ℕ :=
+@[expose, local wram_arith] def sparseTime (m r E ν : ℕ) : ℕ :=
   (2 * Nat.sqrt ν + 1) * (100 * m + 47 * r + 112 * E + 48) + 18 * r + 45
 
 /-- Instance-only `O((1 + m + r + E) (1 + √(min m r)))` upper bound on `sparseTime`. -/
@@ -560,8 +556,7 @@ private theorem exec_sparseCode {w : ℕ} (inst : SparseInstance) (hw : Fits w i
   wram_call (exec_emitMatchingCode inst y₂ hb₂ hmate₂ hfit_all)
     with z ⟨hbz, hout_z, hfit_out, hacc_z⟩
   refine ⟨?_, hbz, hout_z, hfit_out, hacc_z⟩
-  unfold sparseTime coreTime
-  omega
+  wram_omega
 
 /-- **`O((1 + m + r + |E|) (1 + √ν))` Word-RAM maximum bipartite matching (`ExecutesList`).** -/
 theorem executesList_sparseMatching {w : ℕ} (inst : SparseInstance) (hw : Fits w inst.wordBound) :
@@ -569,8 +564,7 @@ theorem executesList_sparseMatching {w : ℕ} (inst : SparseInstance) (hw : Fits
       steps ≤ sparseTime inst.m inst.r inst.numEdges inst.maxMatchingCard := by
   obtain ⟨z, ⟨t, ht, hex⟩, _, hout, hfit, _⟩ := exec_sparseCode inst hw
   refine ⟨t + 1, hout ▸ hex.executesList outBase (by rwa [hout]), ?_⟩
-  unfold sparseTime at ht ⊢
-  omega
+  wram_omega
 
 /-- Instance-only `O((1 + m + r + |E|) (1 + √(min m r)))` corollary of
 `executesList_sparseMatching`. -/
@@ -594,8 +588,7 @@ theorem executes_sparseCard {w : ℕ} (inst : SparseInstance) (hw : Fits w inst.
       steps ≤ sparseTime inst.m inst.r inst.numEdges inst.maxMatchingCard := by
   obtain ⟨z, ⟨t, ht, hex⟩, _, _, _, hacc⟩ := exec_sparseCode inst hw
   refine ⟨t + 1, hacc ▸ hex.executes acc, ?_⟩
-  unfold sparseTime at ht ⊢
-  omega
+  wram_omega
 
 /-- **`Program.ComputesInTime` form of `executes_sparseCard`.** -/
 theorem computesInTime_sparseCard :
@@ -625,8 +618,7 @@ theorem executes_sparsePerfect {w : ℕ} (inst : SparseInstance) (hw : Fits w in
   obtain ⟨z', he_t, hacc'⟩ := htail
   obtain ⟨t, ht, hex⟩ := he_sp.seq he_t
   refine ⟨t + 1, hacc' ▸ hex.executes acc, ?_⟩
-  unfold sparseTime at ht ⊢
-  omega
+  wram_omega
 
 /-- **`Program.DecidesInTime` form of `executes_sparsePerfect`.** -/
 theorem decidesInTime_sparsePerfect :
@@ -658,7 +650,7 @@ def denseCardProgram : Program .standard 34 :=
 
 /-- Instruction bound `O((1 + m + r)² (1 + √ν))` for `denseMatchingProgram`
 and `denseCardProgram`. -/
-@[expose] def denseTime (m r ν : ℕ) : ℕ :=
+@[expose, local wram_arith] def denseTime (m r ν : ℕ) : ℕ :=
   (2 * Nat.sqrt ν + 1) * (112 * m * r + 100 * m + 47 * r + 48) +
     9 * m * r + 8 * m + 18 * r + 50
 
@@ -713,11 +705,10 @@ private theorem exec_denseCode {w : ℕ} (inst : DenseInstance) (hw : Fits w ins
     nlinarith
   refine ⟨z, (he_setup.seq (he_core.seq he_emit)).mono ?_,
     hout_z, hfit_out, hacc_z⟩
-  unfold denseTime
   change (9 * inst.m * inst.r + 8 * inst.m + 35) +
       (coreTime inst.m inst.r inst.toSparse.numEdges inst.maxMatchingCard +
         (13 * inst.r + 7)) ≤ _
-  omega
+  wram_omega
 
 /-- **`O((1 + m + r)² (1 + √ν))` Word-RAM dense maximum bipartite matching (`ExecutesList`).** -/
 theorem executesList_denseMatching {w : ℕ} (inst : DenseInstance) (hw : Fits w inst.wordBound) :
@@ -725,8 +716,7 @@ theorem executesList_denseMatching {w : ℕ} (inst : DenseInstance) (hw : Fits w
       steps ≤ denseTime inst.m inst.r inst.maxMatchingCard := by
   obtain ⟨z, ⟨t, ht, hex⟩, hout, hfit, _⟩ := exec_denseCode inst hw
   refine ⟨t + 1, hout ▸ hex.executesList outBase (by rwa [hout]), ?_⟩
-  unfold denseTime at ht ⊢
-  omega
+  wram_omega
 
 /-- **`Program.ComputesListInTime` form of `executesList_denseMatching`.** -/
 theorem computesListInTime_denseMatching :
@@ -741,8 +731,7 @@ theorem executes_denseCard {w : ℕ} (inst : DenseInstance) (hw : Fits w inst.wo
       steps ≤ denseTime inst.m inst.r inst.maxMatchingCard := by
   obtain ⟨z, ⟨t, ht, hex⟩, _, _, hacc⟩ := exec_denseCode inst hw
   refine ⟨t + 1, hacc ▸ hex.executes acc, ?_⟩
-  unfold denseTime at ht ⊢
-  omega
+  wram_omega
 
 /-- **`Program.ComputesInTime` form of `executes_denseCard`.** -/
 theorem computesInTime_denseCard :

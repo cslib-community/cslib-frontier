@@ -14,9 +14,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.Blocks
@@ -585,10 +586,8 @@ theorem sum_evalCoeffList_pullbackReplacementRow {K : Type*} [CommRing K]
         simpa only [row, length_pullbackReplacementRow] using Finset.mem_range.mp hv
       rw [evalCoeffList_map_intCast_eq_sum_range t _
         (length_coeff_of_mem_pullbackReplacementRow (List.getD_mem [] hv_lt)).le, Finset.sum_mul]
-    rw [Finset.sum_congr rfl hv_eq, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun v _ => ?_
-    rw [hslice row v k]; ring
+    rw [Finset.sum_congr rfl hv_eq]
+    sum_ring [hslice row]
   have hk_step (k : ℕ) (hk : k ∈ Finset.range R) :
       t ^ k * (∑ v ∈ Finset.range n,
           (((row.map fun poly => poly.getD k 0).getD v 0 : ℤ) : K) * x v) =
@@ -596,9 +595,8 @@ theorem sum_evalCoeffList_pullbackReplacementRow {K : Type*} [CommRing K]
           ((uRow.getD y []).getD k 0 : K) * t ^ k * copyEmbedExec placements incVars x pe.1 y := by
     dsimp only [row]
     rw [map_coeff_pullbackReplacementRow n R placements incVars e blockRepl
-      (Finset.mem_range.mp hk), sum_pullbackMeasurementRow_mul hvars hD, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [hslice _ y k]; ring
+      (Finset.mem_range.mp hk), sum_pullbackMeasurementRow_mul hvars hD]
+    sum_ring [hslice _ _ k]
   rw [hlhs, Finset.sum_congr rfl hk_step, Finset.sum_comm]
   refine Finset.sum_congr rfl fun y _ => ?_
   have hlen_y : (uRow.getD y []).length ≤ R :=
@@ -1093,22 +1091,17 @@ This is the layout `encList (encList encNat)` of `Cslib.LinearAlgebra.encVarSets
 abbrev _root_.Cslib.LinearAlgebra.encSchedules : List (List ℕ) ↪ List Bool :=
   encList (encList encNat)
 
-private theorem cp_take : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.take p.2)
-    (encProd (encList encNat) encUnary) (encList encNat) := by fun_prop
-
-private theorem cp_count : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.count p.2)
-    (encProd (encList encNat) encNat) encUnary := by fun_prop
+attribute [local fun_prop] listGetElem?_binary_with
 
 /-- Compositional plain polynomial-time certificate for `fiberRanks`. -/
 @[fun_prop] theorem computableInPolyTime_fiberRanksWithInput {Input : Type}
     {encIn : Input ↪ List Bool} {labels : Input → List ℕ}
     (hlabels : ComputableInPolyTime labels encIn (encList encNat)) :
     ComputableInPolyTime (fun x => fiberRanks (labels x)) encIn (encList encNat) := by
-  unfold fiberRanks
-  apply mapWithInput (range.comp ((length_list encNat).comp hlabels))
-  have htake := cp_take.comp ((hlabels.comp (fst encIn encUnary)).prod (snd encIn encUnary))
-  have hval := listGetDWithInput (hlabels.comp (fst encIn encUnary)) (snd encIn encUnary) 0
-  exact unary_to_binary.comp (cp_count.comp (htake.prod hval))
+  have h : ComputableInPolyTime (fun x => fiberRanks (labels x)) encIn (encList encUnary) := by
+    polytime [fiberRanks]
+  simpa only [Function.comp_def, List.map_id'] using
+    (ComputableInPolyTime.map unary_to_binary).comp h
 
 /-- `fiberRanks` is computable in polynomial time on framed lists of binary naturals. -/
 @[fun_prop] theorem computableInPolyTime_fiberRanks :
@@ -1120,12 +1113,7 @@ private theorem cp_count : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.
     (hD : ComputableInPolyTime D encIn encNat)
     (hlabels : ComputableInPolyTime labels encIn (encList encNat)) :
     ComputableInPolyTime (fun x => flatPlacement (D x) (labels x)) encIn (encList encNat) := by
-  have hfib := computableInPolyTime_fiberRanksWithInput hlabels
-  unfold flatPlacement
-  apply mapWithInput ((zip encNat encNat).comp (hfib.prod hlabels))
-  have hp1 := fst encIn (encProd encNat encNat)
-  have hp2 := snd encIn (encProd encNat encNat)
-  exact binary_add.comp ((binary_mul' hp2.fst' (hD.comp hp1)).prod hp2.snd')
+  polytime [flatPlacement]
 
 /-- `flatPlacement` is computable in polynomial time from `(D, labels)`. -/
 @[fun_prop] theorem computableInPolyTime_flatPlacement :
@@ -1141,33 +1129,15 @@ private theorem cp_count : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.
       encIn (encList encNat) := by
   have hfilt : ComputableInPolyTime
       (fun x => varGroupList (varSchedules x) (t x) (g x)) encIn (encList encUnary) := by
-    unfold varGroupList
-    apply filterWithInput (range.comp ((length_list (encList encNat)).comp hsched))
-    have hrow := listGetDWithInput (hsched.comp (fst encIn encUnary)) (snd encIn encUnary) []
-    exact decide_eq'
-      (listGetD_binary 0 hrow (ht.comp (fst encIn encUnary))) (hg.comp (fst encIn encUnary))
-  have hmap : ComputableInPolyTime (List.map id) (encList encUnary) (encList encNat) :=
-    mapWithInput id' (unary_to_binary.comp (snd (encList encUnary) encUnary))
-  exact (hmap.comp hfilt).of_enc_eq fun _ => congrArg (encList encNat) (by simp)
+    polytime [varGroupList]
+  simpa only [Function.comp_def, List.map_id'] using
+    (ComputableInPolyTime.map unary_to_binary).comp hfilt
 
 /-- `varGroupList` is computable in polynomial time on `(varSchedules, (t, g))`. -/
 @[fun_prop] theorem computableInPolyTime_varGroupList :
     ComputableInPolyTime
       (fun ((varSchedules, t, g) : List (List ℕ) × (ℕ × ℕ)) => varGroupList varSchedules t g)
       (encProd encSchedules (encProd encNat encNat)) (encList encNat) := by fun_prop
-
-private theorem ite_eq_and_intBin {Q : Type} {encQ : Q ↪ List Bool} {a₁ a₂ b₁ b₂ : Q → ℕ}
-    {val : Q → ℤ} (ha₁ : ComputableInPolyTime a₁ encQ encNat)
-    (ha₂ : ComputableInPolyTime a₂ encQ encNat)
-    (hb₁ : ComputableInPolyTime b₁ encQ encNat)
-    (hb₂ : ComputableInPolyTime b₂ encQ encNat)
-    (hval : ComputableInPolyTime val encQ encIntBin) :
-    ComputableInPolyTime
-      (fun q => if a₁ q = a₂ q ∧ b₁ q = b₂ q then val q else 0) encQ encIntBin := by
-  have hcond := bool_and.comp ((decide_eq' ha₁ ha₂).prod (decide_eq' hb₁ hb₂))
-  refine (hcond.ite' hval (const 0)).of_enc_eq fun q => congrArg encIntBin ?_
-  dsimp only [Function.comp_def]
-  by_cases h1 : a₁ q = a₂ q <;> [by_cases h2 : b₁ q = b₂ q <;> simp [h1, h2]; simp [h1]]
 
 /-- Compositional plain polynomial-time certificate for `pullbackMeasurementRow` (`n` in unary). -/
 @[fun_prop] theorem computableInPolyTime_pullbackMeasurementRowWithInput {Input : Type}
@@ -1181,16 +1151,7 @@ private theorem ite_eq_and_intBin {Q : Type} {encQ : Q ↪ List Bool} {a₁ a₂
     ComputableInPolyTime
       (fun x => pullbackMeasurementRow (n x) (placements x) (incVars x) (copyIdx x) (auxRow x))
       encIn (encList encIntBin) := by
-  unfold pullbackMeasurementRow; apply mapWithInput (range.comp hn); apply intBin_sum.comp
-  apply mapWithInput ((zip (encProd encNat encNat) encNat).comp
-    ((hpl.comp (fst encIn encUnary)).prod (hinc.comp (fst encIn encUnary))))
-  have hxin : ComputableInPolyTime (fun q : (Input × ℕ) × ((ℕ × ℕ) × ℕ) => q.1.1)
-      (encProd (encProd encIn encUnary) (encProd (encProd encNat encNat) encNat)) encIn :=
-    (fst encIn encUnary).comp (fst _ _)
-  exact ite_eq_and_intBin
-    ((fst encNat encNat).comp ((fst _ _).comp (snd _ _))) (hcopy.comp hxin)
-    ((snd _ _).comp (snd _ _)) (unary_to_binary.comp ((snd encIn encUnary).comp (fst _ _)))
-    (listGetD_binary 0 (haux.comp hxin) ((snd encNat encNat).comp ((fst _ _).comp (snd _ _))))
+  polytime [pullbackMeasurementRow]
 
 /-- `pullbackMeasurementRow` is computable in polynomial time with `n` in `encUnary`. -/
 @[fun_prop] theorem computableInPolyTime_pullbackMeasurementRow :
@@ -1214,14 +1175,7 @@ unary). -/
     ComputableInPolyTime
       (fun x => pullbackMeasurementMatrix (n x) (h x) (placements x) (incVars x) (blockMeas x))
       encIn encIntTable := by
-  unfold pullbackMeasurementMatrix; apply flatMapWithInput (range.comp hh)
-  apply mapWithInput (hmeas.comp (fst encIn encUnary))
-  exact computableInPolyTime_pullbackMeasurementRowWithInput
-    (hn.comp ((fst encIn encUnary).comp (fst _ _)))
-    (hpl.comp ((fst encIn encUnary).comp (fst _ _)))
-    (hinc.comp ((fst encIn encUnary).comp (fst _ _)))
-    (unary_to_binary.comp ((snd encIn encUnary).comp (fst _ _)))
-    (snd _ _)
+  polytime [pullbackMeasurementMatrix]
 
 /-- `pullbackMeasurementMatrix` is computable in polynomial time with `(n, h)` in `encUnary`. -/
 @[fun_prop] theorem computableInPolyTime_pullbackMeasurementMatrix :
@@ -1240,9 +1194,7 @@ unary). -/
     (hmat : ComputableInPolyTime mat encIn encIntTable) :
     ComputableInPolyTime (fun x => restrictGroupColumns (groupVars x) (mat x))
       encIn encIntTable := by
-  unfold restrictGroupColumns; apply mapWithInput hmat
-  apply mapWithInput (hgroup.comp (fst encIn (encList encIntBin)))
-  exact listGetD_binary 0 ((snd encIn (encList encIntBin)).comp (fst _ _)) (snd _ _)
+  polytime [restrictGroupColumns]
 
 /-- `restrictGroupColumns` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_restrictGroupColumns :
@@ -1264,25 +1216,7 @@ unary). -/
       encIn encIntTable := by
   unfold pullbackReplacementRow
   refine Cslib.computableInPolyTime_tabulateTable hn hR ?_
-  dsimp only [Cslib.rowEntry]
-  have hpe : ComputableInPolyTime _ encIn (encProd encNat encNat) :=
-    listGetD_binary (0, 0) hpl he
-  have hce := (fst encNat encNat).comp hpe
-  have huRow : ComputableInPolyTime _ encIn (encList (encList encIntBin)) :=
-    listGetD_binary [] hrepl ((snd encNat encNat).comp hpe)
-  have hzip0 := (zip (encProd encNat encNat) encNat).comp (hpl.prod hinc)
-  have hxin_vk : ComputableInPolyTime (fun vk : (Input × ℕ) × ℕ => vk.1.1)
-      (encProd (encProd encIn encUnary) encUnary) encIn := (fst encIn encUnary).comp (fst _ _)
-  apply intBin_sum.comp; apply mapWithInput (hzip0.comp hxin_vk)
-  have hxin := hxin_vk.comp (fst (encProd (encProd encIn encUnary) encUnary)
-    (encProd (encProd encNat encNat) encNat))
-  have hpoly : ComputableInPolyTime _ _ (encList encIntBin) :=
-    listGetD_binary [] (huRow.comp hxin) ((snd encNat encNat).comp ((fst _ _).comp (snd _ _)))
-  exact ite_eq_and_intBin
-    ((fst encNat encNat).comp ((fst _ _).comp (snd _ _))) (hce.comp hxin)
-    ((snd _ _).comp (snd _ _))
-    (unary_to_binary.comp ((snd encIn encUnary).comp ((fst _ _).comp (fst _ _))))
-    ((listGetD 0).comp (hpoly.prod ((snd _ _).comp (fst _ _))))
+  polytime [Cslib.rowEntry]
 
 /-- `pullbackReplacementRow` is computable in polynomial time with `(n, R)` in `encUnary`. -/
 @[fun_prop] theorem computableInPolyTime_pullbackReplacementRow :

@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyExchange
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # HMQV Raw Diffie–Hellman Key Derivation: Algebraic Core and Passive Key Exchange
@@ -195,16 +195,8 @@ private theorem uniformOfFintype_map_affSmul (hcard : Fintype.card G = q) (s c :
     (hc : c ≠ 0) (peerTerm : G) (hpeer : peerTerm ≠ 0) :
     (PMF.uniformOfFintype (ZMod q)).map (fun z => (s + c * z) • peerTerm) =
       PMF.uniformOfFintype G := by
-  let act : ZMod q → G := fun z => z • peerTerm
-  have hinj : Function.Injective act := smul_left_injective (ZMod q) hpeer
-  have hbij : Function.Bijective act :=
-    (Fintype.bijective_iff_injective_and_card act).mpr ⟨hinj, by rw [ZMod.card, hcard]⟩
-  have hcomp :
-      (fun z : ZMod q => (s + c * z) • peerTerm) =
-        Equiv.ofBijective act hbij ∘ (Equiv.addLeft s ∘ Equiv.mulLeft₀ c hc) := rfl
-  rw [hcomp, ← PMF.map_comp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (Equiv.mulLeft₀ c hc),
-    PMF.uniformOfFintype_map_equiv (Equiv.addLeft s)]
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective act hbij)
+  relabel_uniform (fun z : ZMod q => (s + c * z) • peerTerm)
+  rw [ZMod.card, hcard]
 
 /-- **Unconditioned static marginal uniformity**: for fixed `x : ZMod q` with `H (x • g) idB ≠ 0`
 and `Y + H Y idA • B ≠ 0`, sampling `a` uniformly over `ZMod q` induces `PMF.uniformOfFintype G`
@@ -304,78 +296,39 @@ abbrev IsPolyTimeChallenge (F : PrimeOrderGroupFamily)
     let sigma := W + hmqvDDHShift g (H d) idA idB az bz U V
     adversary n ⟨⟨d, az • g, bz • g, U, V⟩, sigma⟩
 
-private theorem isPPT_hmqvEavToDDH_aux (F : PrimeOrderGroupFamily) {Id : Type*}
+private theorem computableInPolyTime_hmqvDDHShift (F : PrimeOrderGroupFamily) {Id : Type*}
     (H : (d : F.Desc) → F.Carrier d → Id → ZMod (F.order d)) (idA idB : Id)
     (hHB : IsPolyTimeChallenge F (fun d P => H d P idB))
-    (hHA : IsPolyTimeChallenge F (fun d P => H d P idA))
-    {adversary : Eavesdropper (HMQVTranscript F) (HMQVKey F)}
-    (hA : adversary.IsPPT (encHMQVTranscript F) (encHMQVKey F))
-    {encMid : (F.DDHInput × ℕ) × ℕ ↪ List Bool}
-    (hx : ComputableInPolyTime (fun p : (F.DDHInput × ℕ) × ℕ => p.fst.fst) encMid F.encDDHInput)
-    (ha : ComputableInPolyTime (fun p : (F.DDHInput × ℕ) × ℕ => p.fst.snd) encMid encNat)
-    (hb : ComputableInPolyTime (fun p : (F.DDHInput × ℕ) × ℕ => p.snd) encMid encNat) :
-    IsPPTOn encMid encBool fun pair =>
-      adversary pair.fst.fst.secParam
-        ⟨⟨pair.fst.fst.groupParameters,
-          (pair.fst.snd : ZMod (F.order pair.fst.fst.groupParameters)) •
-            F.generator pair.fst.fst.groupParameters,
-          (pair.snd : ZMod (F.order pair.fst.fst.groupParameters)) •
-            F.generator pair.fst.fst.groupParameters,
-          pair.fst.fst.leftPublic, pair.fst.fst.rightPublic⟩,
-          pair.fst.fst.candidateShared +
-            hmqvDDHShift (F.generator pair.fst.fst.groupParameters)
-              (H pair.fst.fst.groupParameters) idA idB pair.fst.snd pair.snd
-              pair.fst.fst.leftPublic pair.fst.fst.rightPublic⟩ := by
-  have hd := F.encDDHInput_groupParameters_polyTime hx
-  have hu := F.encDDHInput_leftPublic_polyTime hx
-  have hv := F.encDDHInput_rightPublic_polyTime hx
-  have hchalB : ComputableInPolyTime
-      (fun p : (F.DDHInput × ℕ) × ℕ => (H p.fst.fst.groupParameters p.fst.fst.leftPublic idB).val)
-      encMid encNat :=
-    hHB.comp (encHMQVChallengeInput_mk_polyTime F hd hu)
-  have hchalA : ComputableInPolyTime
+    (hHA : IsPolyTimeChallenge F (fun d P => H d P idA)) :
+    ComputableInPolyTime
       (fun p : (F.DDHInput × ℕ) × ℕ =>
-        (H p.fst.fst.groupParameters p.fst.fst.rightPublic idA).val)
-      encMid encNat :=
-    hHA.comp (encHMQVChallengeInput_mk_polyTime F hd hv)
-  have hσ : ComputableInPolyTime
+        F.encode p.1.1.groupParameters
+          (p.1.1.candidateShared +
+            hmqvDDHShift (F.generator p.1.1.groupParameters) (H p.1.1.groupParameters)
+              idA idB p.1.2 p.2 p.1.1.leftPublic p.1.1.rightPublic))
+      (encProd (encProd F.encDDHInput encNat) encNat) encBits := by
+  have _ := hHB.comp (by realize_ppt :
+    ComputableInPolyTime (fun p : (F.DDHInput × ℕ) × ℕ =>
+      (⟨p.1.1.groupParameters, p.1.1.leftPublic⟩ : HMQVChallengeInput F))
+      (encProd (encProd F.encDDHInput encNat) encNat) (encHMQVChallengeInput F))
+  have _ := hHA.comp (by realize_ppt :
+    ComputableInPolyTime (fun p : (F.DDHInput × ℕ) × ℕ =>
+      (⟨p.1.1.groupParameters, p.1.1.rightPublic⟩ : HMQVChallengeInput F))
+      (encProd (encProd F.encDDHInput encNat) encNat) (encHMQVChallengeInput F))
+  refine (by realize_ppt : ComputableInPolyTime
       (fun p : (F.DDHInput × ℕ) × ℕ =>
-        F.encode p.fst.fst.groupParameters
-          (p.fst.fst.candidateShared +
-            hmqvDDHShift (F.generator p.fst.fst.groupParameters) (H p.fst.fst.groupParameters)
-              idA idB p.fst.snd p.snd p.fst.fst.leftPublic p.fst.fst.rightPublic))
-      encMid encBits := by
-    have hshift : ComputableInPolyTime
-        (fun p : (F.DDHInput × ℕ) × ℕ =>
-          F.encode p.fst.fst.groupParameters
-            (p.fst.fst.candidateShared +
-              ((((H p.fst.fst.groupParameters p.fst.fst.rightPublic idA).val * p.snd : ℕ) :
-                  ZMod (F.order p.fst.fst.groupParameters)) • p.fst.fst.leftPublic +
-                (((H p.fst.fst.groupParameters p.fst.fst.leftPublic idB).val * p.fst.snd : ℕ) :
-                  ZMod (F.order p.fst.fst.groupParameters)) • p.fst.fst.rightPublic +
-                ((((H p.fst.fst.groupParameters p.fst.fst.leftPublic idB).val * p.fst.snd) *
-                  ((H p.fst.fst.groupParameters p.fst.fst.rightPublic idA).val * p.snd) : ℕ) :
-                  ZMod (F.order p.fst.fst.groupParameters)) •
-                  F.generator p.fst.fst.groupParameters)))
-        encMid encBits := by
-      fun_prop
-    refine hshift.of_enc_eq fun p => ?_
-    simp only [hmqvDDHShift, Nat.cast_mul, ZMod.natCast_zmod_val]
-  exact IsPPTOn.preprocess hA
-    (prepare := fun p : (F.DDHInput × ℕ) × ℕ =>
-      (p.fst.fst.secParam,
-        (⟨⟨p.fst.fst.groupParameters,
-          (p.fst.snd : ZMod (F.order p.fst.fst.groupParameters)) •
-            F.generator p.fst.fst.groupParameters,
-          (p.snd : ZMod (F.order p.fst.fst.groupParameters)) •
-            F.generator p.fst.fst.groupParameters,
-          p.fst.fst.leftPublic, p.fst.fst.rightPublic⟩,
-          p.fst.fst.candidateShared +
-            hmqvDDHShift (F.generator p.fst.fst.groupParameters)
-              (H p.fst.fst.groupParameters) idA idB p.fst.snd p.snd
-              p.fst.fst.leftPublic p.fst.fst.rightPublic⟩ :
-          KeyExchange.View (HMQVTranscript F) (HMQVKey F))))
-    (by fun_prop)
+        F.encode p.1.1.groupParameters
+          (p.1.1.candidateShared +
+            ((((H p.1.1.groupParameters p.1.1.rightPublic idA).val * p.2 : ℕ) :
+                ZMod (F.order p.1.1.groupParameters)) • p.1.1.leftPublic +
+              (((H p.1.1.groupParameters p.1.1.leftPublic idB).val * p.1.2 : ℕ) :
+                ZMod (F.order p.1.1.groupParameters)) • p.1.1.rightPublic +
+              ((((H p.1.1.groupParameters p.1.1.leftPublic idB).val * p.1.2) *
+                ((H p.1.1.groupParameters p.1.1.rightPublic idA).val * p.2) : ℕ) :
+                ZMod (F.order p.1.1.groupParameters)) •
+                F.generator p.1.1.groupParameters)))
+      (encProd (encProd F.encDDHInput encNat) encNat) encBits).of_enc_eq fun p => ?_
+  simp only [hmqvDDHShift, Nat.cast_mul, ZMod.natCast_zmod_val]
 
 /-- `hmqvEavToDDH` is uniform strict PPT when `H` and `adversary` are efficient. -/
 theorem isPPT_hmqvEavToDDH (F : PrimeOrderGroupFamily) {Id : Type*}
@@ -385,12 +338,9 @@ theorem isPPT_hmqvEavToDDH (F : PrimeOrderGroupFamily) {Id : Type*}
     {adversary : Eavesdropper (HMQVTranscript F) (HMQVKey F)}
     (hA : adversary.IsPPT (encHMQVTranscript F) (encHMQVKey F)) :
     (hmqvEavToDDH F H idA idB adversary).IsPPT := by
-  have hs {α : Type} {enc : α ↪ List Bool} {x : α → F.DDHInput}
-      (hx : ComputableInPolyTime x enc F.encDDHInput) :
-      IsPPTOn enc encNat fun a => F.sampleExp (x a).secParam (x a).groupParameters :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  refine IsPPTOn.bind_with (hs .id') <| IsPPTOn.bind_with (hs (by fun_prop)) ?_
-  exact isPPT_hmqvEavToDDH_aux F H idA idB hHB hHA hA (by fun_prop) (by fun_prop) (by fun_prop)
+  unfold Eavesdropper.IsPPT at hA
+  have _ := computableInPolyTime_hmqvDDHShift F H idA idB hHB hHA
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, hmqvEavToDDH]
 
 /-- Ideal key distribution for passive HMQV: uniform group element in `F.Carrier`. -/
 @[expose] noncomputable def hmqvIdealKey (F : PrimeOrderGroupFamily)

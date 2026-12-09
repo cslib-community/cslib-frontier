@@ -13,11 +13,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Concentr
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Defs
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Nat.Radix.Unique
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.MvPolynomial.Monad
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.RingTheory.MvPolynomial.Tower
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # An explicit set of concentrating shifts for any individual degree
@@ -193,20 +193,16 @@ private theorem eval_node_seedPoint (δ : ℕ) (P : Finset (Fin n → Fin k)) (e
 private theorem natDegree_seedPoint_le (δ : ℕ) (P : Finset (Fin n → Fin k)) (j : Fin n) :
     (seedPoint F δ P j).natDegree ≤ P.card := by
   classical
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun e _ => ?_
   have hinj : Function.Injective fun e : Fin P.card => ((e : ℕ) : F) :=
     Nat.cast_injective.comp Fin.val_injective
-  compute_degree
-  rw [Lagrange.natDegree_basis hinj.injOn (mem_univ _), card_univ, Fintype.card_fin]
-  exact Nat.sub_le _ _
+  have _ (e : Fin P.card) := Lagrange.natDegree_basis hinj.injOn (mem_univ e)
+  nat_degree [seedPoint]
 
 omit [CharZero F] in
 private theorem natDegree_eval_C_seedPoint_le (δ : ℕ) (P : Finset (Fin n → Fin k)) (c : F)
     (j : Fin n) : ((seedPoint F δ P j).eval (Polynomial.C c)).natDegree ≤ (δ + 1) ^ k := by
-  rw [eval_C_seedPoint]
-  exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun e _ =>
-    (Polynomial.natDegree_C_mul_X_pow_le _ _).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (Fin.is_lt _).le)
+  nat_degree [eval_C_seedPoint]
+  exact Nat.pow_le_pow_right (Nat.succ_pos _) (Fin.is_lt _).le
 
 /-- **The seed point is concentrating.** For a perfect family `P` of colourings with `k` colours
 and `w < 2 ^ k`, no nonzero combination of `w` shifts by `seedPoint F δ P` of polynomials in a set

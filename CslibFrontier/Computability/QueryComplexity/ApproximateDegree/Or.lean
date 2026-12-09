@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 public import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # The approximate degree of disjunction
@@ -86,11 +86,8 @@ theorem approxDegree_threshold_one_right_le {d : ℕ} (hd : 2 * n ≤ d ^ 2 + 1)
   have hτ0 : 0 < τ := by linarith
   set Q : ℝ[X] := 1 - C τ⁻¹ * (Chebyshev.T ℝ d).comp L
   have hQdeg : Q.natDegree ≤ d := by
-    have hLdeg : (C ((n : ℝ) / N) - C (1 / N) * X).natDegree ≤ 1 := by compute_degree!
-    have hTL : ((Chebyshev.T ℝ d).comp L).natDegree ≤ d :=
-      natDegree_comp_le.trans ((Nat.mul_le_mul_left _ hLdeg).trans_eq (by simp))
-    dsimp only [Q]
-    compute_degree!
+    have _ : (Chebyshev.T ℝ d).natDegree = d := by rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
+    nat_degree
   refine approxDegree_le_of_mem_lowDegree (p := fun x => Q.eval (weight x : ℝ))
     (lowDegree_mono hQdeg (eval_weight_mem_lowDegree Q)) fun x => ?_
   have hQ (t : ℝ) : Q.eval t = 1 - τ⁻¹ * (Chebyshev.T ℝ d).eval (L.eval t) := by

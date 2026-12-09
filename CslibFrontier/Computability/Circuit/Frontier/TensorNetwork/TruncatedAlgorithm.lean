@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedResources
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial truncation order from a contraction over `A_P`
@@ -132,25 +131,17 @@ theorem TruncatedContractionAlgorithm.bound {entry : T → List Bool → List �
   | (_, ℓ, _, G) =>
     decide (DescribedNetwork.pointCount ℓ G ≤ 2 ^ (FastContraction.modulus G.numEdges).length)
 
-/-- The network of an input. -/
-private theorem network_polyTime :
-    ComputableInPolyTime (fun ((_, _, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G)
-      (encTrunc encT) (DescribedNetwork.encDescribed encT) :=
-  (ComputableInPolyTime.snd _ _).snd'.snd'
+attribute [local fun_prop] FastContraction.modulus_polyTime
 
 /-- **The guard is polynomial-time.** -/
 theorem truncGuard_polyTime :
     ComputableInPolyTime (truncGuard (T := T)) (encTrunc encT) encBool := by
   have hpc := ComputableInPolyTime.unary_to_binary.comp (pointCount_polyTime (encT := encT).comp
-    ((ComputableInPolyTime.const ([] : List ℕ)).prod ComputableInPolyTime.id'))
-  have h2 := ComputableInPolyTime.binary_two_pow.comp ((ComputableInPolyTime.length_list _).comp
-    (FastContraction.modulus_polyTime.comp
-      (DescribedNetwork.numEdges_polyTime.comp (network_polyTime (encT := encT)))))
-  refine (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.binary_lt' h2 hpc)).of_enc_eq
-    fun ⟨P, ℓ, r, G⟩ => congrArg encBool ?_
-  dsimp [truncGuard]
-  rw [← decide_not]
-  exact decide_eq_decide.mpr Nat.not_lt.symm
+    (g := fun x : ℕ × ℕ × ℕ × DescribedNetwork T => (([] : List ℕ), x)) (by polytime))
+  have h2 := ComputableInPolyTime.binary_two_pow.comp
+    (show ComputableInPolyTime (fun x : ℕ × ℕ × ℕ × DescribedNetwork T =>
+      (FastContraction.modulus x.2.2.2.numEdges).length) (encTrunc encT) encUnary by polytime)
+  exact (ComputableInPolyTime.binary_le' hpc h2).of_enc_eq fun ⟨_, _, _, _⟩ => rfl
 
 /-- **Admissible inputs pass the guard from some size on.** With at most `C s` vertices, at least
 `s` edges and `ℓ ≤ D s`, the guard holds once `s ≥ 4 (C D + 1)`: the modulus has degree at least
@@ -205,9 +196,8 @@ theorem modulusEdges_polyTime :
     ComputableInPolyTime
       (fun ((P, ℓ, r, G) : ℕ × ℕ × ℕ × DescribedNetwork T) =>
         (FastContraction.modulus G.numEdges, (P, ℓ, r, G)))
-      (encTrunc encT) (encEngine encT) :=
-  (FastContraction.modulus_polyTime.comp
-    (DescribedNetwork.numEdges_polyTime.comp network_polyTime)).prod ComputableInPolyTime.id'
+      (encTrunc encT) (encEngine encT) := by
+  polytime [encEngine]
 
 variable {core : ℕ × List ℕ × ℕ × DescribedNetwork (SpecDesc T) → List ℕ}
 

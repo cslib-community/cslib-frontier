@@ -11,14 +11,13 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.P
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Code
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -269,7 +268,7 @@ theorem allocSpan_execWithin {base w w₀ n k : ℕ}
       x₁.mem = x.mem ∧
       x₁.regs (qfReg 0) = base ∧
       x₁.regs (qfReg 240) = base + space w w₀ n k := by
-  wram_exec [allocSpan, hfr]
+  wram_exec * [allocSpan]
   exact ⟨rfl, by wram_simp, by wram_simp⟩
 
 /-- Initialize the Four-Russians carryless multiplication table, sample the two-stage quotient seed,
@@ -298,20 +297,17 @@ theorem extractSeed_remInitData (base w w₀ n : ℕ) (x : Data rQF) (γ : ℕ) 
     ReducedKWise.extractSeed base w₀ (quotBits w₀ n) (quotBits w₀ n) 5
       (remInitData base w w₀ n x γ).mem =
     ReducedKWise.extractSeed base w₀ (quotBits w₀ n) (quotBits w₀ n) 5 x.mem := by
-  have hmem (a : ℕ) (ha : a ≠ remSeedAddr base w w₀ n) :
-      (remInitData base w w₀ n x γ).mem a = x.mem a :=
-    Function.update_of_ne ha _ _
   have hslice (a c m : ℕ) (hm : a + m ≤ remSeedAddr base w w₀ n) :
       Tabulation.extractSlice a c m (remInitData base w w₀ n x γ).mem =
         Tabulation.extractSlice a c m x.mem := by
-    funext idx; simp only [Tabulation.extractSlice]
-    rw [hmem _ (by have := idx.isLt; omega)]
-  dsimp only [ReducedKWise.extractSeed]
-  refine Prod.ext (by
-    dsimp only [ReducedKWise.extractTop]
-    exact congrArg _ (hslice base (w₀ - 1) 1 (by wram_omega))) (by
-    dsimp only [ReducedKWise.extractBot]
-    exact congrArg _ (hslice (base + 1) _ _ (by wram_omega)))
+    funext idx
+    have : a + idx.val ≠ remSeedAddr base w w₀ n := by have := idx.isLt; omega
+    simp only [Tabulation.extractSlice, remInitData]
+    update_simp
+  refine Prod.ext
+    (congrArg (ReducedKWise.topSliceEquiv w₀) (hslice base (w₀ - 1) 1 (by wram_omega)))
+    (congrArg (ReducedKWise.botSliceEquiv w₀ (quotBits w₀ n) (quotBits w₀ n) 5)
+      (hslice (base + 1) _ _ (by wram_omega)))
 
 theorem map_extractFilterSeed_eval_sampleSeedsComp (base w w₀ n : ℕ) (x₂ : Data rQF) :
     ((sampleSeedsComp base w w₀ n x₂).eval).map
@@ -380,12 +376,14 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
     obtain ⟨hz1_0, htab1, hseed1, hframe1, hsteps1⟩ :=
       ReducedKWise.mem_support_resampleComp hx₂_0 htab hz1
     set y := remInitData base w w₀ n (z1.1.extend kwiseMap x₂) γ.val
+    have hy_mem (a : ℕ) (ha : a ≠ remSeedAddr base w w₀ n) : y.mem a = z1.1.mem a := by
+      update_simp [y, remInitData]
     have hmem_out (a : ℕ) (ha : a < base ∨ fullBase base w w₀ n ≤ a) : y.mem a = x₁.mem a :=
-      (Function.update_of_ne (by rcases ha with h | h <;> wram_omega [h]) _ _).trans <|
+      (hy_mem a (by rcases ha with h | h <;> wram_omega [h])).trans <|
         (hframe1 a (ha.imp_right fun h => by wram_omega [h])).trans
           (hframe_tab a (ha.imp (fun h => by wram_omega [h]) (fun h => by wram_omega [h])))
     have hmem_below : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = z1.1.mem a :=
-      fun a ha => Function.update_of_ne (by wram_omega [ha]) _ _
+      fun a ha => hy_mem a (by wram_omega [ha])
     have hγ : γ.val < 2 ^ (w₀ - 1) :=
       Nat.lt_of_lt_of_le γ.isLt (Nat.sub_add_cancel Nat.one_le_two_pow).le
     refine ⟨⟨hbdd_z, ?_, ?_, (tableRep_congr hmem_below).mpr htab1, ?_, ?_, ?_⟩,
@@ -526,8 +524,7 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
   have hop_lt : opTag o < 4 := by cases o <;> simp [opTag]
   have hfit_u : Fits w u.val := h1 ▸ hx_bdd.1 (qfReg 1)
   set s₀ : Memory.State := ⟨x.mem, base + space w w₀ n k⟩
-  refine WP.exists_execWithin ?_
-  wram_exec [opCode, h1]
+  wram_exec * [opCode]
   refine WP.bounded (hx_bdd.set hfit_u) ?_
   wram_call (ReducedKWise.evalCode_execWithin hw₀_pos (by omega) hU hb_lt.le hc_lt
       (fits_kwiseSpace hfit_space) p.1 u ((x.set (qfReg 246) u.val).comap kwiseMap)
@@ -538,17 +535,15 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
     fun j hj => hfr2 j fun i hi => by
       have := i.isLt; have : i.val = j.val := congrArg Fin.val hi; omega
   clear hfr2
-  have hfit_q : Fits w (quotHash U w₀ n p.1 u).val :=
-    (show s2.regs (qfReg 2) = _ from hs2_2) ▸ hs2_bdd.1 (qfReg 2)
-  wram_exec [show s2.regs (qfReg 246) = u.val by regs_frame,
-    show s2.regs (qfReg 2) = (quotHash U w₀ n p.1 u).val from hs2_2]
+  have hfit_q : Fits w (quotHash U w₀ n p.1 u).val := hs2_2 ▸ hs2_bdd.1 (qfReg 2)
+  wram_exec * [show s2.regs (qfReg 246) = u.val by regs_frame, hs2_2]
   refine WP.bounded ((hs2_bdd.set hfit_u).set hfit_q) (WP.Exact.toWP ?_)
   wram_call (remEvalCode_exec hw₀_pos (by omega) hU hfit_space p.2 u
       (x := (s2.set (qfReg 1) u.val).set (qfReg 245) (quotHash U w₀ n p.1 u).val)
       (by regs_frame) (by regs_frame) (by simpa [hs2_mem] using hrem_seed))
     with s5 ⟨hs5_mem, hs5_0, hs5_3, hfr5⟩
   intro hs5_bdd
-  wram_exec [show s5.regs (qfReg 245) = (quotHash U w₀ n p.1 u).val by regs_frame]
+  wram_exec * [show s5.regs (qfReg 245) = (quotHash U w₀ n p.1 u).val by regs_frame]
   have hs6_mem : s5.mem = x.mem := hs5_mem.trans hs2_mem
   have hinv_s6 : FilterInv n S (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
       (extractFilterState base w w₀ n k s5.mem) := by rwa [hs6_mem]

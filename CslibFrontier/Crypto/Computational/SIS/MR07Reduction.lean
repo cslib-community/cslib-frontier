@@ -21,24 +21,14 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.Shorten
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 
-import CslibFrontier.Algorithms.LatticeReduction.Potential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Data.Nat.Log
 
 /-!
 # Strict-PPT `GIVP` Reduction from `ℓ₂`-SIS (Micciancio–Regev Finite-Parameter Step)
@@ -81,7 +71,7 @@ public section
 namespace Cslib.Crypto.SIS.MR07
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
-open Turing.MultiTapeTM ComputableInPolyTime ProbabilityTheory ZLattice
+open Turing.MultiTapeTM ProbabilityTheory ZLattice
 open scoped IntTable IncGDDInput BigOperators ENNReal NNReal RealInnerProductSpace _root_.Matrix
 
 attribute [local irreducible] encRat encIntBin encNat IntTable.enc IncGDDInput.enc
@@ -159,87 +149,10 @@ theorem computableInPolyTime_mr07GIVPSchedules {P : SISParams} (hP : MR07ParamPo
     ComputableInPolyTime prec GIVPInput.enc encUnary ∧
     ComputableInPolyTime maxTrials GIVPInput.enc encUnary ∧
     ComputableInPolyTime Tamp GIVPInput.enc encUnary := by
-  have cU : ∀ k : ℕ, ComputableInPolyTime (fun _ : GIVPInput => k) GIVPInput.enc encUnary :=
-    fun k => ComputableInPolyTime.const k
-  have hκ : ComputableInPolyTime GIVPInput.secParam GIVPInput.enc encUnary := by fun_prop
-  have hB : ComputableInPolyTime GIVPInput.basisB GIVPInput.enc IntTable.enc := by fun_prop
-  have hn : ComputableInPolyTime (fun inp : GIVPInput => P.n inp.secParam) GIVPInput.enc encUnary :=
-    hP.hn.comp hκ
-  have hm : ComputableInPolyTime (fun inp : GIVPInput => P.m inp.secParam) GIVPInput.enc encUnary :=
-    hP.hm.comp hκ
-  have hβ : ComputableInPolyTime (fun inp : GIVPInput => P.β inp.secParam) GIVPInput.enc encUnary :=
-    hP.hβ.comp hκ
-  have hM : ComputableInPolyTime (fun inp : GIVPInput => intTableMaxColSqNorm inp.basisB)
-      GIVPInput.enc encNat := computableInPolyTime_intTableMaxColSqNorm.comp hB
-  have hR : ComputableInPolyTime
-      (fun inp : GIVPInput =>
-        MR07Shorten.shortenRoundBound (P.n inp.secParam) (intTableMaxColSqNorm inp.basisB))
-      GIVPInput.enc encUnary :=
-    computableInPolyTime_shortenRoundBound.comp (hn.prod hM)
-  have hκc : ComputableInPolyTime (fun inp : GIVPInput => (inp.secParam + 1) ^ c)
-      GIVPInput.enc encUnary := by
-    induction c with
-    | zero =>
-      exact (show (fun inp : GIVPInput => (inp.secParam + 1) ^ 0) = fun _ => 1 from
-        funext fun _ => pow_zero _).symm ▸ cU 1
-    | succ c ih =>
-      have hstep : ComputableInPolyTime
-          (fun inp : GIVPInput => (inp.secParam + 1) ^ c * (inp.secParam + 1))
-          GIVPInput.enc encUnary :=
-        unary_mul.comp (ih.prod (unary_add.comp (hκ.prod (cU 1))))
-      exact (show (fun inp : GIVPInput => (inp.secParam + 1) ^ (c + 1)) = _ from
-        funext fun inp => pow_succ _ _).symm ▸ hstep
-  have hbase : ComputableInPolyTime
-      (fun inp : GIVPInput =>
-        48 * (P.m inp.secParam) ^ 2 * P.n inp.secParam * P.β inp.secParam *
-          (inp.secParam + 1) ^ c)
-      GIVPInput.enc encUnary := by
-    have hm2 : ComputableInPolyTime (fun inp : GIVPInput => (P.m inp.secParam) ^ 2)
-        GIVPInput.enc encUnary := by
-      have h := unary_mul.comp (hm.prod hm)
-      rwa [show ((fun p : ℕ × ℕ => p.1 * p.2) ∘ fun inp : GIVPInput =>
-          (P.m inp.secParam, P.m inp.secParam)) = (fun inp => (P.m inp.secParam) ^ 2) from
-        funext fun inp => by dsimp only [Function.comp_apply]; ring] at h
-    have h1 := unary_mul.comp ((cU 48).prod hm2)
-    have h2 := unary_mul.comp (h1.prod hn)
-    have h3 := unary_mul.comp (h2.prod hβ)
-    exact unary_mul.comp (h3.prod hκc)
-  have hclog_unary : ∀ {f : GIVPInput → ℕ}, ComputableInPolyTime f GIVPInput.enc encUnary →
-      ComputableInPolyTime (fun inp => Nat.clog 2 (f inp)) GIVPInput.enc encUnary := fun hf =>
-    (unary_clog_const 2).comp hf
-  have hLerr : ComputableInPolyTime
-      (fun inp : GIVPInput =>
-        mr07ErrBits (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c)
-      GIVPInput.enc encUnary := by
-    unfold mr07ErrBits
-    exact unary_add.comp ((hclog_unary (unary_add.comp (hbase.prod (cU 1)))).prod (cU 2))
-  have hprec : ComputableInPolyTime
-      (fun inp : GIVPInput =>
-        mr07Prec (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c)
-      GIVPInput.enc encUnary := by
-    unfold mr07Prec
-    have h824 := unary_add.comp ((unary_mul.comp ((cU 8).prod hLerr)).prod (cU 24))
-    have hprod := unary_mul.comp (hbase.prod h824)
-    exact unary_add.comp ((hclog_unary (unary_add.comp (hprod.prod (cU 1)))).prod (cU 4))
-  have hmaxTrials : ComputableInPolyTime
-      (fun inp : GIVPInput =>
-        mr07MaxTrials (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c)
-      GIVPInput.enc encUnary := by
-    unfold mr07MaxTrials
-    have h26 := unary_add.comp ((unary_mul.comp ((cU 2).prod hLerr)).prod (cU 6))
-    exact unary_mul.comp ((unary_mul.comp ((cU 16).prod h26)).prod hLerr)
-  have hTamp : ComputableInPolyTime
-      (fun inp : GIVPInput =>
-        mr07AmpTrials (P.m inp.secParam) (P.β inp.secParam) inp.secParam c
-          (MR07Shorten.shortenRoundBound (P.n inp.secParam) (intTableMaxColSqNorm inp.basisB)))
-      GIVPInput.enc encUnary := by
-    unfold mr07AmpTrials
-    have hclogR := hclog_unary (unary_add.comp (hR.prod (cU 1)))
-    have htail := unary_add.comp ((unary_add.comp (hκ.prod hclogR)).prod (cU 2))
-    have h2βm := unary_mul.comp ((unary_mul.comp ((cU 2).prod hβ)).prod hm)
-    exact unary_mul.comp
-      ((unary_mul.comp ((unary_mul.comp ((cU 12).prod h2βm)).prod hκc)).prod htail)
-  exact ⟨hR, hLerr, hprec, hmaxTrials, hTamp⟩
+  have _ := computableInPolyTime_intTableMaxColSqNorm
+  have _ := computableInPolyTime_shortenRoundBound
+  refine ⟨by realize_ppt, by realize_ppt [mr07ErrBits], by realize_ppt [mr07Prec, mr07ErrBits],
+    by realize_ppt [mr07MaxTrials, mr07ErrBits], by realize_ppt [mr07AmpTrials]⟩
 
 /-! ### 2. Closed Quantitative Error-Budget & Amplification Bounds -/
 
@@ -525,66 +438,13 @@ private theorem isPPTOn_mr07GIVPShortenStep {P : SISParams} (hP : MR07ParamPolyT
     {F : P.Solver} (hF : F.IsPPT) :
     IsPPTOn (encProd GIVPInput.enc IntTable.enc) IntTable.enc
       (fun p => mr07GIVPShortenStep P c F p.1 p.2) := by
-  obtain ⟨_, hLerr, hprec, hmaxTrials, hTamp⟩ := computableInPolyTime_mr07GIVPSchedules hP c
-  let encP := encProd GIVPInput.enc IntTable.enc
-  have hp1 := fst GIVPInput.enc IntTable.enc
-  have hp2 := snd GIVPInput.enc IntTable.enc
-  have hκ : ComputableInPolyTime (fun p : GIVPInput × IntTable => p.1.secParam) encP encUnary :=
-    (by fun_prop : ComputableInPolyTime GIVPInput.secParam GIVPInput.enc encUnary).comp hp1
-  have hB : ComputableInPolyTime (fun p : GIVPInput × IntTable => p.1.basisB) encP IntTable.enc :=
-    (by fun_prop : ComputableInPolyTime GIVPInput.basisB GIVPInput.enc IntTable.enc).comp hp1
-  have hiStar : ComputableInPolyTime (fun p : GIVPInput × IntTable => intTableMaxSqNormIdx p.2)
-      encP encUnary :=
-    computableInPolyTime_intTableMaxSqNormIdx.comp hp2
-  have ht : ComputableInPolyTime (fun p : GIVPInput × IntTable => ratOrthoTargetIntTable p.2)
-      encP (encList encRat) :=
-    computableInPolyTime_ratOrthoTargetIntTable.comp hp2
-  have hrSq : ComputableInPolyTime
-      (fun p : GIVPInput × IntTable =>
-        ((intTableColSqNorm p.2 (intTableMaxSqNormIdx p.2) : ℕ) : ℚ) / 64)
-      encP encRat := by
-    have hsqN : ComputableInPolyTime
-        (fun p : GIVPInput × IntTable => intTableColSqNorm p.2 (intTableMaxSqNormIdx p.2))
-        encP encNat :=
-      computableInPolyTime_intTableColSqNorm.comp (hp2.prod hiStar)
-    have hsqQ : ComputableInPolyTime
-        (fun p : GIVPInput × IntTable =>
-          ((intTableColSqNorm p.2 (intTableMaxSqNormIdx p.2) : ℕ) : ℚ))
-        encP encRat := by
-      have h := rat_intCast.comp (intBin_natCast.comp hsqN)
-      rwa [show ((Int.cast : ℤ → ℚ) ∘ ((Nat.cast : ℕ → ℤ) ∘
-          fun p : GIVPInput × IntTable => intTableColSqNorm p.2 (intTableMaxSqNormIdx p.2))) =
-          (fun p : GIVPInput × IntTable =>
-            ((intTableColSqNorm p.2 (intTableMaxSqNormIdx p.2) : ℕ) : ℚ)) from
-        funext fun _ => by simp] at h
-    exact rat_div' hsqQ (const 64)
-  have hincInp : ComputableInPolyTime
-      (fun p : GIVPInput × IntTable =>
-        IncGDDInput.mk p.1.secParam p.1.basisB p.2 (ratOrthoTargetIntTable p.2)
-          (((intTableColSqNorm p.2 (intTableMaxSqNormIdx p.2) : ℕ) : ℚ) / 64)
-          (mr07AmpTrials (P.m p.1.secParam) (P.β p.1.secParam) p.1.secParam c
-            (MR07Shorten.shortenRoundBound (P.n p.1.secParam) (intTableMaxColSqNorm p.1.basisB)))
-          (mr07ErrBits (P.n p.1.secParam) (P.m p.1.secParam) (P.β p.1.secParam) p.1.secParam c)
-          (mr07Prec (P.n p.1.secParam) (P.m p.1.secParam) (P.β p.1.secParam) p.1.secParam c)
-          (mr07MaxTrials (P.n p.1.secParam) (P.m p.1.secParam) (P.β p.1.secParam) p.1.secParam c)
-          (mr07ErrBits (P.n p.1.secParam) (P.m p.1.secParam) (P.β p.1.secParam) p.1.secParam c))
-      encP IncGDDInput.enc :=
-    IncGDDInput.enc_mk_polyTime hκ hB hp2 ht hrSq
-      (hTamp.comp hp1) (hLerr.comp hp1) (hprec.comp hp1) (hmaxTrials.comp hp1) (hLerr.comp hp1)
-  have hcall := (isPPTOn_mr07IncGDDReduction hP hF).preprocess hincInp
-  have hupd : ComputableInPolyTime
-      (fun q : (GIVPInput × IntTable) × List ℤ =>
-        guardedUpdateIntTable (P.n q.1.1.secParam) q.1.2 (intTableMaxSqNormIdx q.1.2) q.2)
-      (encProd encP (encList encIntBin)) IntTable.enc := by
-    have hq1 := fst encP (encList encIntBin)
-    have hq2 := snd encP (encList encIntBin)
-    have hn' := (hP.hn.comp hκ).comp hq1
-    have hT' := hp2.comp hq1
-    have hi' := hiStar.comp hq1
-    exact computableInPolyTime_guardedUpdateIntTable.comp ((hn'.prod hT').prod (hi'.prod hq2))
-  refine (hcall.keep_input.map hupd).congr fun p => ?_
-  simp only [mr07GIVPShortenStep, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-    Function.comp_apply]
+  obtain ⟨_, _, _, _, _⟩ := computableInPolyTime_mr07GIVPSchedules hP c
+  have _ := computableInPolyTime_intTableMaxSqNormIdx
+  have _ := computableInPolyTime_ratOrthoTargetIntTable
+  have _ := computableInPolyTime_intTableColSqNorm
+  have _ := computableInPolyTime_guardedUpdateIntTable
+  have _ := isPPTOn_mr07IncGDDReduction hP hF
+  realize_ppt [mr07GIVPShortenStep]
 
 /-- Unconditional strict-PPT certificate for `mr07GIVPReduction` via `IsPPTOn.iterateWith_spec`,
 handling all inputs (including malformed `inp.basisB`) with the cubic encoding-length bound

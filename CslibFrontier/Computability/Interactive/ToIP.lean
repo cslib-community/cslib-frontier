@@ -19,8 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Bridge from Public-Coin Interactive Reductions to `IP`
@@ -542,9 +543,7 @@ theorem acceptProb_wordVerifier_honestWordProver {α : Type}
     rw [h1, runWith_honestWordState_runWordRounds s codecs hLawful V.samplers P,
       World.plain_eval_execute]
     simp [PMF.map_comp, Function.comp_def]
-  rw [Complexity.acceptProb, hdist, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  rfl
+  rw [Complexity.acceptProb, hdist, Probability.PMF.map_apply_eq_toOuterMeasure]
 
 /-- **Completeness transfer**: if a plain-model reduction `R` is complete with error `ε_c` and
 `codecs` is lawful, then for every valid statement-witness pair `(x, w)`, the compiled honest
@@ -566,14 +565,8 @@ theorem Reduction.Complete.acceptProb_wordVerifier
       Sᶜ ⊆ {r | ¬ (r.output = some r.result.1 ∧ relOut r.result.1 r.result.2)} := by
     rintro r (hr : ¬ r.output.isSome) ⟨h1, _⟩
     exact hr (by simp [h1])
-  have hSc : μ.toOuterMeasure Sᶜ ≤ ε_c :=
-    (MeasureTheory.OuterMeasure.mono _ hcompl).trans hfail
-  have hsum : μ.toOuterMeasure S + μ.toOuterMeasure Sᶜ = 1 :=
-    Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal μ S
-  rw [tsub_le_iff_right]
-  calc (1 : ℝ≥0∞)
-    _ = μ.toOuterMeasure S + μ.toOuterMeasure Sᶜ := hsum.symm
-    _ ≤ μ.toOuterMeasure S + ε_c := add_le_add le_rfl hSc
+  exact Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le μ S
+    ((MeasureTheory.OuterMeasure.mono _ hcompl).trans hfail)
 
 /-! ### Adversarial decoding and soundness transfer -/
 
@@ -923,43 +916,14 @@ theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
       IsOraclePPTOn encIn (encProd encBool encs.transcript)
         (fun _ : α => runWordRounds s codecs smp)
   | [], (), (), (), _ => by
-      change IsOraclePPTOn encIn (encProd encBool encUnit) (fun _ : α => pure (true, ()))
-      exact (ComputableInPolyTime.const (true, ())).isOraclePPTOn
+      realize_ppt [runWordRounds, RoundEncodings.transcript]
   | .prover M _ :: s, (encM, encs), (c, cs), smp, ⟨⟨hValid, hDec⟩, hcs⟩ => by
-      simp only [runWordRounds, RoundEncodings.transcript]
-      have hq : IsOraclePPTOn encIn encBits
-          (fun _ : α => List.take c.limit <$> ProbOracleComp.query ((), [])) :=
-        IsOraclePPTOn.query_take () (ComputableInPolyTime.const [])
-          (ComputableInPolyTime.const c.limit)
       have hrest := isOraclePPTOn_runWordRounds (encProd encIn encBits) s encs cs smp hcs
-      have hpost : ComputableInPolyTime
-          (fun p : (α × List Bool) × (Bool × Transcript s) =>
-            ((c.decode p.1.2).isSome && p.2.1, (c.decodeOrDefault p.1.2, p.2.2)))
-          (encProd (encProd encIn encBits) (encProd encBool encs.transcript))
-          (encProd encBool (encProd encM encs.transcript)) := by
-        have hp12 : ComputableInPolyTime
-            (fun p : (α × List Bool) × (Bool × Transcript s) => p.1.2)
-            (encProd (encProd encIn encBits) (encProd encBool encs.transcript)) encBits := by
-          fun_prop
-        exact ((hValid.comp hp12).bool_and' (by fun_prop)).prod
-          ((hDec.comp hp12).prod (by fun_prop))
-      exact hq.bind_with (hrest.map_with hpost)
+      realize_ppt [runWordRounds, RoundEncodings.transcript]
   | .verifier C :: s, (encC, encs), (c, cs), (smp, smps), ⟨⟨hsmp, hEnc⟩, hcs⟩ => by
-      simp only [runWordRounds, RoundEncodings.transcript]
-      have hsample : IsOraclePPTOn encIn encC (fun _ : α => ProbOracleComp.sample smp) :=
-        (hsmp.isOraclePPTOn (Operation := Unit)).preprocess (ComputableInPolyTime.const ())
-      have hsend : IsOraclePPTOn (encProd encIn encC) encBits
-          (fun p : α × C => List.take 0 <$> ProbOracleComp.query ((), c.encode p.2)) :=
-        IsOraclePPTOn.query_take () (hEnc.comp (by fun_prop)) (.const 0)
       have hrest := isOraclePPTOn_runWordRounds
         (encProd (encProd encIn encC) encBits) s encs cs smps hcs
-      have hpost : ComputableInPolyTime
-          (fun p : ((α × C) × List Bool) × (Bool × Transcript s) =>
-            (p.2.1, (p.1.1.2, p.2.2)))
-          (encProd (encProd (encProd encIn encC) encBits) (encProd encBool encs.transcript))
-          (encProd encBool (encProd encC encs.transcript)) :=
-        by fun_prop
-      exact hsample.bind_with (hsend.bind_with (hrest.map_with hpost))
+      realize_ppt [runWordRounds, RoundEncodings.transcript]
 
 /-- If the round codecs and challenge samplers of `s` are polynomial-time and the verifier's
 acceptance predicate `(V.outputOn x τ).isSome` is polynomial-time in `(x, τ)`, then the compiled
@@ -972,12 +936,8 @@ theorem Verifier.isOraclePPTOn_wordVerifierWith
       (fun p : Statement × Transcript s => (V.outputOn p.1 p.2).isSome)
       (encProd encStmt encs.transcript) encBool) :
     IsOraclePPTOn encStmt encBool (V.wordVerifierWith codecs smp) := by
-  have hp122 : ComputableInPolyTime
-      (fun p : Statement × (Bool × Transcript s) => (p.1, p.2.2))
-      (encProd encStmt (encProd encBool encs.transcript))
-      (encProd encStmt encs.transcript) := by fun_prop
-  exact (isOraclePPTOn_runWordRounds encStmt s encs codecs smp hRounds).map_with <|
-    ComputableInPolyTime.bool_and' (by fun_prop) (hDecide.comp hp122)
+  have hrun := isOraclePPTOn_runWordRounds encStmt s encs codecs smp hRounds
+  realize_ppt [Verifier.wordVerifierWith]
 
 /-- Special case of `Verifier.isOraclePPTOn_wordVerifierWith` when `smp = V.samplers`. -/
 theorem Verifier.isOraclePPTOn_wordVerifier

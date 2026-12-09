@@ -20,8 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Bind
@@ -474,20 +474,19 @@ private theorem negligible_inv_order_add_div_pow_two_pow (d : ℕ → F.Desc) {c
     (hc : 4 * c ≤ 2 ^ N) (f : ℕ → ℝ≥0)
     (hf : ∀ n, f n ≤ ((F.order (d n) : ℝ≥0)⁻¹ + (c : ℝ≥0) / 2 ^ n) ^ n) :
     Negligible f := by
-  refine negligible_of_eventually_le
-    (negligible_geometric (by norm_num : (3 / 4 : ℝ≥0) < 1)) ?_
-  filter_upwards [Filter.eventually_ge_atTop N] with n hn
-  refine (hf n).trans (pow_le_pow_left' ?_ n)
-  have hq : (2 : ℝ≥0) ≤ F.order (d n) := by exact_mod_cast (F.prime_order (d n)).two_le
-  have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by positivity) hq
-  have hcn : (c : ℝ≥0) / 2 ^ n ≤ 1 / 4 := by
-    have hpow : (4 * c : ℝ≥0) ≤ 2 ^ n := by
-      exact_mod_cast hc.trans (Nat.pow_le_pow_right (by norm_num) hn)
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    simpa [mul_comm] using hpow
-  exact (add_le_add hinv hcn).trans_eq (by ext; norm_num)
+  negligible eventually (show ∀ᶠ n in Filter.atTop, f n ≤ (3 / 4 : ℝ≥0) ^ n by
+    filter_upwards [Filter.eventually_ge_atTop N] with n hn
+    refine (hf n).trans (pow_le_pow_left' ?_ n)
+    have hq : (2 : ℝ≥0) ≤ F.order (d n) := by exact_mod_cast (F.prime_order (d n)).two_le
+    have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
+      rw [one_div]
+      exact inv_anti₀ (by positivity) hq
+    have hcn : (c : ℝ≥0) / 2 ^ n ≤ 1 / 4 := by
+      have hpow : (4 * c : ℝ≥0) ≤ 2 ^ n := by
+        exact_mod_cast hc.trans (Nat.pow_le_pow_right (by norm_num) hn)
+      rw [div_le_div_iff₀ (by positivity) (by positivity)]
+      simpa [mul_comm] using hpow
+    exact (add_le_add hinv hcn).trans_eq (by ext; norm_num))
 
 /-- Against any stateful cheating signer `D` (even computationally unbounded), passing `k`
 sequential confirmation exchanges on a forged `zW ≠ encode d (sign x m)` occurs with probability at
@@ -691,12 +690,10 @@ independent challenges via `undeniableConfirmChallenge`, the honest signer answe
 theorem undeniableDisavowHonest_valid_eq_zero (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     (x : ZMod (F.order d)) :
     Game.succProbability (F.undeniableDisavowHonestGame n d m x (F.encode d (sign x m))) = 0 := by
-  have hfalse :
-      F.undeniableDisavowHonestGame n d m x (F.encode d (sign x m)) = PMF.pure false := by
-    simp only [undeniableDisavowHonestGame, F.eval_undeniableConfirmChallenge, pmf_norm,
-      undeniableSignWord_encode, undeniableDisavowCheck_encode, disavows_sign_iff, ne_eq,
-      not_true_eq_false, and_false, decide_false, PMF.bind_const]
-  simp [Game.succProbability, hfalse]
+  rw [Game.succProbability_eq_zero_iff]
+  simp only [undeniableDisavowHonestGame, F.eval_undeniableConfirmChallenge, pmf_norm,
+    undeniableSignWord_encode, undeniableDisavowCheck_encode, disavows_sign_iff, ne_eq,
+    not_true_eq_false, and_false, decide_false, PMF.bind_const]
 
 /-- Completeness of honest disavowal on canonical forgeries `zW = encode d z` with
 `z ≠ sign x m`: failure probability is at most `2 * (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n`.
@@ -736,14 +733,12 @@ theorem undeniableDisavowHonest_forgery_fail_le (n : ℕ) (d : F.Desc) (m : F.Ca
     · simp only [ha₁, ne_eq, not_false_eq_true, true_and, decide_true, PMF.pure_apply,
         Bool.false_eq_true, ↓reduceIte, zero_add]
       exact hzero.le
-  have hexact_nn : Game.failProbability exactGame ≤ 2 * (F.order d : ℝ≥0)⁻¹ := by
-    have hne : F.order d ≠ 0 := (F.prime_order d).ne_zero
-    ennreal_to_nnreal [Game.failProbability] using hexact
   have hfail : Game.failProbability (F.undeniableDisavowHonestGame n d m x (F.encode d z)) ≤
       Game.failProbability exactGame + 2 / 2 ^ n := by
     simpa only [Game.succProbability_not] using
       Game.succProbability_le_add_of_advantage_le ((Game.advantage_not _ _).trans_le hadv)
-  exact hfail.trans (add_le_add hexact_nn le_rfl)
+  exact hfail.trans (add_le_add (Game.failProbability_le_iff_apply_false_le.mpr (by
+    simpa [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)] using hexact)) le_rfl)
 
 /-- Two-challenge false-disavowal game against an arbitrary cheating signer `D` on a valid
 signature `(pk = x • g, z = sign x m)`. -/

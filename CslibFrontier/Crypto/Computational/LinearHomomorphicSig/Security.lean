@@ -25,9 +25,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -1540,15 +1541,6 @@ private theorem lhsSampleId_bad_le (idLen : ℕ) (seen : List (List Bool)) :
   rw [hcard']
   exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (by positivity)
 
-private theorem toOuterMeasure_eq_zero_of_support {α : Type*} (p : PMF α) (s : Set α)
-    (hs : ∀ x ∈ p.support, x ∉ s) : p.toOuterMeasure s = 0 := by
-  rw [PMF.toOuterMeasure_apply]
-  refine (tsum_congr fun x => ?_).trans tsum_zero
-  by_cases hxp : x ∈ p.support
-  · exact Set.indicator_of_notMem (hs x hxp) _
-  · rw [PMF.mem_support_iff, not_not] at hxp
-    exact Set.indicator_apply_eq_zero.mpr fun _ => hxp
-
 private theorem lhsRealOracle_bad_sign_le (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc))
     (payload : List Bool) (st : LHSRealState P desc) (hcF : st.collided = false) :
@@ -1576,7 +1568,7 @@ private theorem lhsRealOracle_bad_sign_le (P : DecodablePairingGroupFamily) (des
                 { st with collided := st.collided || st.seenIds.any (· == fid) }).map
                 f).toOuterMeasure {x | x.2.collided = true} = 0 := by
             intro f hf
-            refine toOuterMeasure_eq_zero_of_support _ _ fun x hx => ?_
+            refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx => ?_
             supp_cases hx with ⟨y, hy, rfl⟩
             have hcol := (lhsRealFillTags_collided_seenIds P desc false fid _ _ hy).1
             simp [Set.mem_ofPred_eq, hf y, hcol, hcF, hsf]
@@ -1601,7 +1593,7 @@ private theorem lhsRealOracle_bad_hash_zero (P : DecodablePairingGroupFamily) (d
     (payload : List Bool) (st : LHSRealState P desc) (hcF : st.collided = false) :
     (lhsRealOracle P desc d m idLen gs sk (true, payload) st).toOuterMeasure
         {x : List Bool × LHSRealState P desc | x.2.collided = true} = 0 := by
-  refine toOuterMeasure_eq_zero_of_support _ _ fun x hx => ?_
+  refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx => ?_
   dsimp only [lhsRealOracle] at hx
   simp only [↓reduceIte] at hx
   cases hdec : lhsHashReqDecoder.decode payload with
@@ -1864,7 +1856,7 @@ private theorem lhsSimGenStep_hash_preserves_inv (tagDim : ℕ → ℕ)
     (hinv : lhsSimHashInv (tagDim c.secParam) st) :
     lhsSimHashInv (tagDim c.secParam)
       (lhsSimGenStep tagDim P c rev (true, payload) st r1 r2 fid μs).2 := by
-  dsimp only [lhsSimGenStep]
+  dsimp only [Function.comp_def, lhsSimGenStep]
   simp only [hc, Bool.false_eq_true, ↓reduceIte]
   cases hdec : lhsHashReqDecoder.decode payload with
   | none => exact hinv
@@ -1925,7 +1917,7 @@ private theorem lhsSimGenStep_sign_preserves_inv (tagDim : ℕ → ℕ)
     (hμ : μs.length = tagDim c.secParam) (hinv : lhsSimHashInv (tagDim c.secParam) st) :
     lhsSimHashInv (tagDim c.secParam)
       (lhsSimGenStep tagDim P c rev (false, payload) st r1 r2 fid μs).2 := by
-  dsimp only [lhsSimGenStep]
+  dsimp only [Function.comp_def, lhsSimGenStep]
   simp only [hc, Bool.false_eq_true, ↓reduceIte]
   cases hdec : lhsSignReqDecoder.decode payload with
   | none => exact hinv
@@ -2389,11 +2381,7 @@ private theorem lhsRealFillTags_fresh_eq (P : DecodablePairingGroupFamily)
               (⟨fid, (j :: js)[k], yVec k • P.G₀.generator desc, fromHash⟩ :
                 LHSRealHashEntry P desc)).reverse ++ st.hashTable
             seenIds := lhsInsertSeen fid st.seenIds })
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-        (Fin.consEquiv (fun _ : Fin (js.length + 1) => ZMod (P.G₀.order desc))),
-      PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def, Fin.consEquiv]
-    rfl
+    relabel_uniform (Fin.consEquiv (fun _ : Fin (js.length + 1) => ZMod (P.G₀.order desc)))
 
 private theorem lhsLookupRealHash_none_of_any_false {P : DecodablePairingGroupFamily}
     {desc : P.G₀.Desc} {m : ℕ} {st : LHSRealState P desc}
@@ -2870,18 +2858,17 @@ private theorem lhsHashStep_relate_miss (tagDim : ℕ → ℕ) (P : DecodablePai
       (lhsRealHTToSim_spec P c.desc β st.hashTable rest_mem)).1, hlu]; rfl
   rw [PMF.bind_comm]
   peel_binds r1
-  conv_lhs =>
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.addLeft (r1 * β)), PMF.bind_map]
-  peel_binds r2
+  symm
+  relabel_uniform (fun r2 : ZMod (P.G₀.order c.desc) => r1 * β + r2) with r2
+  symm
   have hr1 : modOrder (P.G₀.order c.desc) r1.val = r1.val := by
     simp [modOrder, hq.ne', Nat.mod_eq_of_lt (ZMod.val_lt r1)]
   have hr2 : modOrder (P.G₀.order c.desc) r2.val = r2.val := by
     simp [modOrder, hq.ne', Nat.mod_eq_of_lt (ZMod.val_lt r2)]
-  have hadd : Equiv.addLeft (r1 * β) r2 = r1 * β + r2 := rfl
   have hcons := lhsRealSignedEntryOf_cons_miss P c.desc d m gs α st hinv fid j
     ((r1 * β + r2) • P.G₀.generator c.desc) true hlu
   dsimp only [Function.comp_def, lhsSimGenStep]
-  simp only [hadd, hc, Bool.false_eq_true, ↓reduceIte, hdec, Option.elim, hcSpec.hm, hj, his,
+  simp only [hc, Bool.false_eq_true, ↓reduceIte, hdec, Option.elim, hcSpec.hm, hj, his,
     hr1, hr2, lhsHashWordOfExps_caller P c.desc hcSpec.hv₀ r1 r2, hcons,
     ← smul_eq_lhsDlog P c.desc rfl, add_sub_cancel_left]
 
@@ -2965,15 +2952,6 @@ private theorem lhsNoColl_simRev_hash (tagDim idLen : ℕ → ℕ) (P : Decodabl
     · simp only [hj, ↓reduceIte, PMF.pure_bind]
       exact lhsNoColl_simRev_hash_noop tagDim P d m c α β gs st payload hc fun rest _ _ => by
         simp [lhsSimGenStep, hdec, hcSpec.hm, hj]
-
-private theorem pmf_map_fin_uniform_shift {α β : Type*} [Fintype α] [Nonempty α] [AddCommGroup α]
-    {n m : ℕ} (h : n = m) (shift : Fin m → α) (g : (Fin n → α) → β) (g' : (Fin m → α) → β)
-    (hg : ∀ yVec : Fin m → α, g (fun i => shift (i.cast h) + yVec (i.cast h)) = g' yVec) :
-    (PMF.uniformOfFintype (Fin n → α)).map g = (PMF.uniformOfFintype (Fin m → α)).map g' := by
-  subst h
-  conv_lhs =>
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.addLeft shift), PMF.map_comp]
-  exact congrArg (fun f => PMF.map f _) (funext hg)
 
 private theorem lhsSign_relate_lhs (P : DecodablePairingGroupFamily)
     (d m : ℕ) (c : LHSSimCaller P) (α β : ZMod (P.G₀.order c.desc))
@@ -3086,25 +3064,24 @@ private theorem lhsSign_relate_ok (tagDim : ℕ → ℕ) (P : DecodablePairingGr
   simp only [pmf_norm, lhsRealRelate]
   have hLHS := lhsSign_relate_lhs P d m c α β gs st hinv hc basis fid hfidNot
   simp_rw [hLHS]
-  rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (Equiv.arrowCongr (finCongr List.length_range.symm) (Equiv.refl _)),
-    PMF.bind_map]
   let rowSums : Fin m → ZMod (P.G₀.order c.desc) := fun j =>
     lhsDlog P c.desc (∑ i : Fin d, toBasis (q := P.G₀.order c.desc) d m basis j i • gs i)
-  have hcastBack : ∀ {a b : ℕ} (h1 : a = b) (h2 : b = a) (i : Fin a),
-      (i.cast h1).cast h2 = i := fun _ _ _ => rfl
-  simp only [Function.comp_def, Equiv.arrowCongr_apply, Equiv.refl_apply,
-    finCongr_symm, finCongr_apply, hcastBack]
+  pmf_hoist (lhsRealHTToSim P c.desc β st.hashTable)
   peel_binds rest
-  refine (pmf_map_fin_uniform_shift hcSpec.hm rowSums _ _ fun yVec => ?_).symm
+  relabel_uniform ((Equiv.arrowCongr (finCongr (List.length_range.trans hcSpec.hm.symm))
+    (Equiv.refl _)).trans (Equiv.addLeft fun j : Fin (tagDim c.secParam) =>
+      rowSums (j.cast hcSpec.hm))) with yVec'
+  let yVec : Fin m → ZMod (P.G₀.order c.desc) := fun j => yVec' (j.cast List.length_range.symm)
   have hSim := lhsSimSignEntries_eq_real P d m tagDim c α β gs hcSpec fid basis hval yVec
   dsimp only at hSim
   have hμCast : (List.ofFn fun j : Fin (tagDim c.secParam) =>
-      (rowSums (j.cast hcSpec.hm) + yVec (j.cast hcSpec.hm)).val) =
+      (rowSums (j.cast hcSpec.hm) + yVec' (j.cast (hcSpec.hm.trans List.length_range.symm))).val) =
       List.ofFn fun j : Fin m => (rowSums j + yVec j).val := by
     apply List.ext_getElem (by simp [hcSpec.hm])
     intro k hk _
-    simp
+    simp [yVec]
+  simp only [Function.comp_def, Equiv.trans_apply, Equiv.coe_addLeft, Equiv.arrowCongr_apply,
+    Equiv.refl_apply, finCongr_symm, finCongr_apply, Pi.add_apply]
   rw [hμCast]
   simp only [lhsSimGenStep, hc, Bool.false_eq_true, ↓reduceIte, hdec, Option.elim,
     hcSpec.hgensLen, hcSpec.hm, hval, hseen]
@@ -3285,8 +3262,7 @@ private theorem modInv_smul_cancel {q : ℕ} [Fact q.Prime] {G : Type*} [AddComm
   have hq : 0 < q := (Fact.out : q.Prime).pos
   have hndvd : ¬ q ∣ A := fun hd => hA ((ZMod.natCast_eq_zero_iff A q).mpr hd)
   have hcop : Nat.Coprime A q := ((Fact.out : q.Prime).coprime_iff_not_dvd.mpr hndvd).symm
-  rw [BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val, smul_smul,
-    inv_mul_cancel₀ hA, one_smul]
+  rw [BinaryGcd.natCast_modInv_eq_inv hq hcop, smul_smul, inv_mul_cancel₀ hA, one_smul]
 
 private def lhsResolveTagObs (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (hm : List Bool → ℕ → Option LHSHashWordEntry) (fid : List Bool) (j : ℕ)
@@ -3538,15 +3514,9 @@ private theorem lhsCoCDHExactDesc_inner_reindexed (P : DecodablePairingGroupFami
           (PMF.uniformOfFintype (Fin m → ZMod (P.G₀.order desc))).bind fun yMiss =>
             lhsCoCDHExtractLeaf P tagDim n d m desc α β ys aVec out yMiss := by
   have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
-  conv_lhs =>
-    rw [(Cslib.Probability.PMF.uniformOfFintype_map_equiv
-        (Equiv.addLeft (fun i => -(aVec i * β)))).symm,
-      PMF.bind_map]
-  peel_binds ys
-  have hsub : Equiv.addLeft (fun i => -(aVec i * β)) ys = fun i => ys i - aVec i * β := by
-    ext i; change -(aVec i * β) + ys i = ys i - aVec i * β; ring
-  dsimp only [Function.comp_def]
-  rw [hsub]
+  symm
+  relabel_uniform (fun ys : Fin d → ZMod (P.G₀.order desc) => fun i => ys i - aVec i * β) with ys
+  symm
   have hge := lhsExactCaller_gensEnc_sub P n desc d α β aVec ys
   have hpk : (⟨desc, (lhsExactCaller P n desc d α β aVec fun i => ys i - aVec i * β).gensEnc,
       (lhsExactCaller P n desc d α β aVec fun i => ys i - aVec i * β).u₁Word⟩ :
@@ -3557,17 +3527,13 @@ private theorem lhsCoCDHExactDesc_inner_reindexed (P : DecodablePairingGroupFami
     rfl
   rw [hpk, lhsSimRevExactOracle_caller_indep]
   peel_binds out
-  conv_lhs =>
-    arg 2; ext cs
-    rw [(Cslib.Probability.PMF.uniformOfFintype_map_equiv
-        (Equiv.addLeft (fun j => -(cs j * β)))).symm,
-      PMF.map_comp]
-  have hsub2 : ∀ cs yMiss : Fin m → ZMod (P.G₀.order desc),
-      Equiv.addLeft (fun j => -(cs j * β)) yMiss = fun j => yMiss j - cs j * β := fun cs yMiss => by
-    ext j; change -(cs j * β) + yMiss j = yMiss j - cs j * β; ring
   dsimp only [lhsCoCDHExtractLeaf]
-  simp only [Function.comp_def, hsub2]
-  pmf_swap
+  conv_rhs =>
+    simp only [PMF.map]
+    rw [PMF.bind_comm]
+  peel_binds cs
+  relabel_uniform (Equiv.addRight (fun j => cs j * β)) with es
+  simp only [Function.comp_def, Equiv.coe_addRight, Pi.add_apply, add_sub_cancel_right]
 
 private theorem lhsCoCDHExactDesc_step_rel (P : DecodablePairingGroupFamily)
     (tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n d m : ℕ) (hm : tagDim n = m)
@@ -5249,12 +5215,8 @@ private theorem lhsClean_eq_map_win (P : DecodablePairingGroupFamily)
   intro d m μ win
   rw [PMF.iid_uniformOfFintype]
   dsimp only [μ, win]
-  simp only [pmf_norm]
-  peel_binds α
-  rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod (P.G₀.order desc)))
-    ((PMF.uniformOfFintype (Fin d → ZMod (P.G₀.order desc))).bind fun ys =>
-      lhsCleanBody P desc d m (idLen n) adversary n α ys)]
-  peel_binds _ ys
+  simp only [pmf_norm, PMF.bind_const]
+  peel_binds α ys
   exact lhsCleanBody_eq_fillTags P desc d m (idLen n) adversary n α ys
 
 private theorem succProbability_lhsClean_le_twice_coCdhExact (P : DecodablePairingGroupFamily)

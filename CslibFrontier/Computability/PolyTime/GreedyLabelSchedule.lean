@@ -18,6 +18,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -604,7 +605,7 @@ theorem length_encEdges_le_of_lt {n m : ℕ} {edges : List (ℕ × ℕ)}
     intro x hx; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain ⟨hf, hv⟩ := h e he
     have h1 := length_encNat_mono (by omega : e.1 ≤ n + m)
     have h2 := length_encNat_mono (by omega : e.2 ≤ n + m)
-    rw [length_encProd]; omega
+    enc_len
   simpa only [List.length_map, smul_eq_mul] using
     List.sum_le_length_nsmul _ (6 * (encNat (n + m)).length + 3) hle
 
@@ -625,12 +626,11 @@ theorem length_encPartialSchedules_le {n m Q r : ℕ}
     have hle : ∀ x ∈ L.map (fun o => 2 * (encSilentOption (encList encNat) o).length + 1),
         x ≤ 2 * Q * (2 * (encNat r).length + 1) + 3 := by
       intro x hx; obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hx; cases o with
-      | none => simp only [encSilentOption_none, List.length_nil]; omega
+      | none => enc_len
       | some w =>
         obtain ⟨hlw, hmw⟩ := hw (some w) ho w rfl
         have hwl := length_encList_word_le hlw hmw
-        simp only [encSilentOption_some, List.length_cons]
-        rw [Nat.mul_assoc 2 Q]; omega
+        enc_len [Nat.mul_assoc 2 Q]
     simpa only [List.length_map, smul_eq_mul] using
       List.sum_le_length_nsmul _ (2 * Q * (2 * (encNat r).length + 1) + 3) hle
   rw [encPartialSchedules, length_encProd]
@@ -661,9 +661,6 @@ theorem length_encSlotSelectState_run_valid_le {n m Q r C : ℕ} {edges : List (
   have hsch := length_encPartialSchedules_le h1 h2 hw1 hw2
   have helen := length_encNat_le_self edges.length
   have hnlen := length_encNat_le_self n; have hQlen := length_encNat_le_self Q
-  refine (length_encSlotSelectState_run_le n Q r C edges scheds slot hj).trans ?_
-  simp only [encStreamSlotIn, encScoreParams, length_encProd, encUnary_apply, List.length_replicate,
-    encBool_apply, List.length_singleton]
   have hcub : 2 * (2 * (n + m) * (2 * Q * (2 * (encNat r).length + 1) + 3) + 1) +
       8 * Q * (encNat r).length + 22 * (n + m) + 14 * Q + 18 * (encNat r).length + 34 ≤
       36 * (n + m + 1) * (Q + 1) * ((encNat r).length + 1) := by
@@ -681,7 +678,8 @@ theorem length_encSlotSelectState_run_valid_le {n m Q r C : ℕ} {edges : List (
       (4 * (edges.length * (6 * (encNat (n + m)).length + 3)) + 2 * edges.length) +
       (4 * (edges.length * (encNat (n + m)).length) + 14 * edges.length) by ring]
     exact Nat.le_add_right _ _
-  omega
+  refine (length_encSlotSelectState_run_le n Q r C edges scheds slot hj).trans ?_
+  enc_len [encStreamSlotIn, encScoreParams]
 
 /-- All-prefix live-state bit-length bound for the outer `(n + m)`-slot `IndexFold.run` loop across
 every visited slot prefix `s ≤ n + m`, in terms of input parameters and valid edges. -/
@@ -692,18 +690,13 @@ theorem length_encOuterState_run_valid_le {n m Q r C : ℕ} {edges : List (ℕ �
         (((n, m, Q), (r, C), edges), (List.replicate n none, List.replicate m none)))).length ≤
       24 * (n + m + 1) * (Q + 1) * ((encNat r).length + 1) +
         28 * edges.length * ((encNat (n + m)).length + 1) + 8 * (encNat C).length + 40 := by
-  let init := (List.replicate n (none : Option (List ℕ)),
-    List.replicate m (none : Option (List ℕ)))
-  have hp := run_greedySlotStepBody_params ((n, m, Q), (r, C), edges) init s
+  have hp := run_greedySlotStepBody_params ((n, m, Q), (r, C), edges)
+    (List.replicate n none, List.replicate m none) s
   obtain ⟨h1, h2, hw1, hw2⟩ := run_greedySlotStepBody_wf n m Q r C edges s
   have hsch := length_encPartialSchedules_le h1 h2 hw1 hw2
+  dsimp only [slotStateSchedules] at hsch
   have hed := length_encEdges_le_of_lt hedges
   have hslen := (length_encNat_le_self s).trans hs
-  rw [IndexFold.length_run]
-  simp only [encOuterAcc, length_encProd]
-  rw [hp]
-  simp only [encScheduleParams, length_encProd, encUnary_apply, List.length_replicate]
-  dsimp only [slotStateSchedules] at hsch
   have hcub : (2 * (n + m) * (2 * Q * (2 * (encNat r).length + 1) + 3) + 1) +
       10 * (n + m) + 4 * Q + 8 * (encNat r).length + 23 ≤
       24 * (n + m + 1) * (Q + 1) * ((encNat r).length + 1) := by
@@ -723,7 +716,8 @@ theorem length_encOuterState_run_valid_le {n m Q r C : ℕ} {edges : List (ℕ �
         (16 * (edges.length * (encNat (n + m)).length) + 22 * edges.length) := by ring
     rw [hring]
     exact Nat.le_add_right _ _
-  omega
+  rw [IndexFold.length_run]
+  enc_len [encOuterAcc, hp, encScheduleParams]
 
 private theorem scheduleParams_parts_le (p : ScheduleParams) :
     p.1.1 + p.1.2.1 ≤ (encScheduleParams p).length ∧
@@ -758,9 +752,7 @@ theorem length_encOuterState_run_le (p : ScheduleParams) {s : ℕ}
         (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hparts.2.2.1) 1)) 3)).trans_eq (by ring)
   dsimp only [slotStateSchedules] at hsch ⊢
   rw [IndexFold.length_run]
-  simp only [encOuterAcc, length_encProd]
-  rw [hp, ← hL]
-  omega
+  enc_len [encOuterAcc, hp, ← hL]
 
 /-- `slotOfIndex` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_slotOfIndex :
@@ -850,8 +842,7 @@ private def finalizeBalancedSchedules (q : OuterAcc) : List (List ℕ) × List (
 
 private theorem computableInPolyTime_outerCount :
     ComputableInPolyTime outerCount encScheduleParams encNat := by
-  unfold outerCount
-  exact ComputableInPolyTime.unary_to_binary.comp (by polytime [encScheduleParams])
+  polytime [outerCount, encScheduleParams]
 
 private theorem computableInPolyTime_outerInit :
     ComputableInPolyTime outerInit encScheduleParams encOuterAcc := by
@@ -859,23 +850,8 @@ private theorem computableInPolyTime_outerInit :
 
 private theorem computableInPolyTime_finalizeBalancedSchedules :
     ComputableInPolyTime finalizeBalancedSchedules encOuterAcc encCompleteSchedules := by
-  have hmap {l : OuterAcc → List (Option (List ℕ))}
-      (hl : ComputableInPolyTime l encOuterAcc (encList (encSilentOption (encList encNat)))) :
-      ComputableInPolyTime (fun q => (l q).map fun o => o.getD (List.replicate q.1.1.2.2 0))
-        encOuterAcc (encList (encList encNat)) := by
-    polytime [encOuterAcc, encScheduleParams, encPartialSchedules]
-  have hvar := hmap (l := fun q => q.2.1) (by polytime [encOuterAcc, encPartialSchedules])
-  have hraw2 := hmap (l := fun q => q.2.2) (by polytime [encOuterAcc, encPartialSchedules])
-  unfold finalizeBalancedSchedules normalizeEmptyFactorSchedules encCompleteSchedules
-  refine hvar.prod (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-  have hany : ComputableInPolyTime
-      (fun q : OuterAcc × ℕ => q.1.1.2.2.any fun e => decide (e.1 = q.2))
-      (encProd encOuterAcc encUnary) encBool :=
-    ComputableInPolyTime.anyWithInput (by polytime [encOuterAcc, encScheduleParams])
-      (ComputableInPolyTime.decide_eq' (by polytime)
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-  exact hany.ite' (ComputableInPolyTime.listGetDWithInput (hraw2.comp' (.fst _ _)) (.snd _ _) [])
-    (by polytime [encOuterAcc, encScheduleParams])
+  polytime [finalizeBalancedSchedules, normalizeEmptyFactorSchedules, encCompleteSchedules,
+    encOuterAcc, encScheduleParams, encPartialSchedules]
 
 private noncomputable def outerAccCertificate :
     NativeCertificate
@@ -944,7 +920,7 @@ private theorem outerAccCert_factorTimePolySpace :
   · have h := length_encOuterState_run_le p hs
     change (encProd encNat encOuterAcc (IndexFold.run greedySlotStepBody s (outerInit p))).length ≤
       bOuter (encScheduleParams p).length at h
-    rw [length_encProd] at h; omega
+    enc_len at h ⊢
 
 /-- `greedySchedulePassCertificate` runs in `(r ^ Q + 1) * poly(|input|)` native time and
 polynomial workspace. -/

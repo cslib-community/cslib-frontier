@@ -14,7 +14,8 @@ public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -311,19 +312,13 @@ theorem isOraclePPT_baseForger
     {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encBits encBits) (baseForger H bound adversary) := by
-  have hrun := hadversary.run_interpret_preprocess_open
+  have hrun := hadversary.run_interpret_preprocess_open_of_finite
     (prepare := fun c : (ℕ × List Bool) × List Bool =>
       (c.1.1, encProd encBits encBits (c.1.2, c.2)))
     (handler := fun (c : (ℕ × List Bool) × List Bool) request state =>
       hashSigningHandler H c.2 (bound c.1.1) request state)
     (initial := fun _ => ())
-    (resources := fun c _ => bound c.1.1)
     (by realize_ppt) (isOraclePPTOn_hashSigningHandler H hH hboundPoly) (.const ())
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
-    (fun c request state _ result hresult => by
-      cases state
-      supp_cases hresult [hashSigningHandler] with ⟨_, ⟨raw, -, rfl⟩, rfl⟩
-      exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩)
   realize_ppt [baseForger]
 
 private theorem isQueryBounded_hashSigningHandler
@@ -584,8 +579,7 @@ theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
     (isOraclePPT_baseForger H hH hboundPoly hadversary)
   have hcol := hcr.negligible (collisionFinder S H hH hlen adversary)
     (isPPT_collisionFinder S H hH hlen hadversary)
-  exact negligible_of_le (hbase.add hcol)
-    (succProbability_eufCmaGame_le S H hH hlen hbound_le adversary)
+  negligible using succProbability_eufCmaGame_le S H hH hlen hbound_le adversary
 
 /-- **Theorem 13.4** specialized to a bundled `HashFamily` ([KatzLindell2020], Section 13.3,
 p. 468). -/

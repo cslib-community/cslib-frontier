@@ -13,8 +13,8 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Verifying Additive-Share Product Relations (Protocol 23.5 and Lemma 23.1)
@@ -226,9 +226,7 @@ theorem discrepancyPoly_natDegree_le (d₁ d₂ : PartyDeal q m) (hm : 2 * m < q
   have := interpPoly_natDegree_le d₂.b (by omega)
   have := interpPoly_natDegree_le d₁.c (by omega)
   have := interpPoly_natDegree_le d₂.c (by omega)
-  dsimp only [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
-  compute_degree
-  omega
+  nat_degree [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
 
 theorem discrepancyPoly_ne_zero_of_not_productRelations {d₁ d₂ : PartyDeal q m} (hm : 2 * m < q)
     (hnot : ¬ ProductRelations d₁.triples d₂.triples) :

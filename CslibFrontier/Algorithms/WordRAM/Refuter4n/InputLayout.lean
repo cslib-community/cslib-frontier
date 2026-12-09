@@ -815,7 +815,6 @@ private theorem exec_litX0 {w W : ℕ} (y : Data 24) (L : List ℕ) (hW : Fits w
     ∃ z, ExecWithin w litX0 y z 6 ∧ z.mem = y.mem ∧
       (∀ i : Fin 24, i ≠ rX0 → z.regs i = y.regs i) ∧
       z.regs rX0 = wireLit (y.regs rN) L (y.regs rX0) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [litX0, hfour]
   · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp [wireLit, hc]⟩
   · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp [wireLit, hc, hm (by omega)]⟩
@@ -865,7 +864,6 @@ private theorem exec_absorbBlk {w : ℕ} (y : Data 24) (hw : 5 ≤ w)
       z.regs rT = absorbNeg (y.regs rT) (y.regs rX0) (y.regs rX1) := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   have hlo := swapLo_lt _ ht
-  refine WP.exists_execWithin ?_
   wram_exec * [absorbBlk, hone, htwo, hthree, hfive]
   all_goals exact ⟨rfl, fun i h1 h2 h3 => by wram_simp, by
     wram_simp
@@ -909,7 +907,6 @@ private theorem exec_classBlk {w W : ℕ} (y : Data 24) (hW : Fits w W) (hw : 5 
       ∀ a, (a < y.regs rRow + 3 * (y.regs rN + y.regs rI) ∨
         y.regs rRow + 3 * (y.regs rN + y.regs rI) + 3 ≤ a) → z.mem a = y.mem a := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
-  refine WP.exists_execWithin ?_
   wram_exec * [classBlk, hone, hzero, htwo, hthree, hfour, hfive]
   all_goals
     refine ⟨fun i h1 h2 h3 h4 h5 => by wram_simp, ?_, ?_, fun c hc3 => ?_, fun a ha => ?_⟩
@@ -967,7 +964,6 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
       (∀ i : Fin 24, i ≠ rT → i ≠ rX0 → i ≠ rX1 → i ≠ rA → y₁.regs i = y.regs i) ∧
       y₁.regs rT = tr.tag ∧ y₁.regs rX0 = tr.left ∧ y₁.regs rX1 = tr.right ∧
       y₁.regs rA = y.regs rA + 3 := by
-    refine WP.exists_execWithin ?_
     wram_exec * [readBlk, hone, htr₀, htr₁, htr₂]
     exact ⟨rfl, fun i h1 h2 h3 h4 => by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp⟩
@@ -983,7 +979,6 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
       y₂.regs rC = o.lit ∧ y₂.regs rG = y.regs rG + (if o.row.isSome then y.regs rP else 0) ∧
       (∀ c < 3, y₂.mem (R + c) = rowField o.row c) ∧
       ∀ a, (a < R ∨ R + 3 ≤ a) → y₂.mem a = y.mem a := by
-    refine WP.exists_execWithin ?_
     by_cases ht : tr.tag < 16
     · obtain ⟨ha₀, ha₁⟩ := hok.2.1 ht
       have hlook (x) (hx : n ≤ x) (hxj : x < n + j) :
@@ -1144,7 +1139,6 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       y₀.regs rTwo = 2 ∧ y₀.regs rThree = 3 ∧ y₀.regs rFour = 4 ∧ y₀.regs rFive = 5 ∧
       y₀.regs r16 = 16 ∧ y₀.regs rRow = row ∧ y₀.regs rLit = top ∧ y₀.regs rPhi = phi ∧
       y₀.regs rBase = base ∧ y₀.regs rP = 1 ∧ y₀.regs rG = 0 ∧ y₀.regs rI = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec * [setup, hi1, hi2]
     refine ⟨rfl, ?_⟩
     repeat' apply And.intro
@@ -1164,11 +1158,9 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
   refine WP.exists_execWithin ?_
   unfold initCode initTime
   wram_call he₀ with _ rfl
-  refine WP.seq ?_
-  refine WP.loop_count (N := n) (T := 4) P₁ (by decide) eN (by simp only [eI₀, Nat.zero_le])
-    (eI₀ ▸ ⟨eP₀, fun _ hk => absurd hk (Nat.not_lt_zero _), fun a _ => congrFun hm₀ a⟩) ?_ ?_
+  wram_loop_count P₁ limit n cost 4 [eI₀, eP₀]
+  · exact ⟨rfl, fun a _ => congrFun hm₀ a⟩
   · intro k hlt _ mem hk_eq ⟨hp, hm, hf⟩
-    wram_simp at hk_eq hp hm hf
     have := hpw k (by omega)
     wram_exec * [phiBody, ePhi, eOne, hk_eq, hp]
     refine ⟨by wram_simp, by wram_simp; rw [pow_succ]; ring, fun j hj => ?_, fun a ha => ?_⟩
@@ -1177,7 +1169,6 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       · wram_simp
     · wram_simp [hf a (by omega)]
   · intro v₁ m₁ hI₁ ⟨hP₁, hphi₁, hf₁⟩
-    wram_simp at hI₁ hP₁ hphi₁ hf₁
     have := hpw n (by omega)
     wram_exec * [mid, hP₁]
     set m₂ : ℕ → ℕ := Function.update m₁ base (2 ^ n - 1)
@@ -1188,14 +1179,10 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       update_simp [m₂]
       rw [hf₁ a (by omega)]
       exact hi0 a (by omega)
-    refine WP.loop_count (N := s) (T := 71) (Q m₂) (by decide) (by wram_simp [eS])
-      (by wram_simp [Nat.zero_le])
-      ⟨by wram_simp, by wram_simp [hP₁], by wram_simp [eG₀]; rfl,
-        fun j hj => absurd hj (Nat.not_lt_zero _),
-        fun j hj => absurd hj (Nat.not_lt_zero _),
-        fun _ _ _ => by simp only [m₂, Data.set_mem, Data.write_mem, Data.havoc_mem]⟩ ?_ ?_
+    wram_loop_count (Q m₂) limit s cost 71 [Q, eS]
+    · exact ⟨by wram_simp [hP₁], by wram_simp [eG₀]; rfl,
+        fun _ _ _ => by simp only [m₂, Data.set_mem, Data.write_mem, Data.havoc_mem]⟩
     · intro k hks v mem hk ⟨hA, hp, hg, hlit, hrw, hf⟩
-      wram_simp at hk hA hp hg hlit hrw hf
       have hin : ∀ a, a < base → mem a = m₀ a := fun a ha => by
         rw [hf a (by omega) (by omega), hm₁in a ha]
       have hgm := gmask_add C k
@@ -1237,7 +1224,6 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
         · exact (fz _ (by omega) (by omega)).trans (hrw j hj c hc)
         · exact rowz c hc
     · intro v₃ m₃ hI₃ ⟨hA₃, hP₃, hG₃, hlit₃, hrow₃, hf₃⟩
-      wram_simp at hI₃ hA₃ hP₃ hG₃ hlit₃ hrow₃ hf₃
       have hin₃ : ∀ a, a < base → m₃ a = m₀ a := fun a ha => by
         rw [hf₃ a (by omega) (by omega), hm₁in a ha]
       have hwo := Wire.toNat_lt (C.outputs 0)

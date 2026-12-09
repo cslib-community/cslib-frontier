@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -393,9 +391,8 @@ theorem computableInPolyTime_evalSystem_word :
   have hmon : ComputableInPolyTime
       (fun q : List ℕ × List Bool => q.1.all (fun v => q.2.getD v false))
       (encProd (encList encNat) encBits) encBool :=
-    allWithInput (fst (encList encNat) encBits)
-      (listGetD_binary (encA := encBool) (encL := encBits) false
-        ((snd (encList encNat) encBits).comp (fst _ _)) (snd _ _))
+    allWithInput (fst _ _) (listGetD_binary (encA := encBool) (encL := encBits) false
+      (by polytime) (by polytime))
   have heq : ComputableInPolyTime
       (fun q : List (List ℕ) × List Bool => evalMonomialList q.1 (fun v => q.2.getD v false))
       (encProd (encList (encList encNat)) encBits) encBool := by
@@ -404,19 +401,9 @@ theorem computableInPolyTime_evalSystem_word :
       (par := Prod.snd) (list := Prod.fst) (init := fun _ => false)
       (step := fun word acc m => xor acc (m.all (fun v => word.getD v false)))
       (snd _ _) (fst _ _) (const false) ?_ (B := fun _ => 1) (PolyBounded.const 1)
-      (fun _ _ _ => by
-        cases (((_ : List (List ℕ)).take _).foldl _ false) <;> decide)
-    have hacc := (snd encBits encBool).comp (fst (encProd encBits encBool) (encList encNat))
-    have hword := (fst encBits encBool).comp (fst (encProd encBits encBool) (encList encNat))
-    have hm := snd (encProd encBits encBool) (encList encNat)
-    exact (of_finite (fun r : Bool × Bool => xor r.1 r.2)).comp
-      (hacc.prod (hmon.comp (hm.prod hword)))
-  unfold evalSystem
-  exact allWithInput (fst encSparseSystem encBits)
-    (bool_not.comp (heq.comp
-      ((snd (encProd encSparseSystem encBits) (encList (encList encNat))).prod
-        ((snd encSparseSystem encBits).comp
-          (fst (encProd encSparseSystem encBits) (encList (encList encNat)))))))
+      (fun _ _ _ => by cases (((_ : List (List ℕ)).take _).foldl _ false) <;> decide)
+    polytime
+  polytime [evalSystem]
 
 /-- Native resource certificate for `countSystemExhaustive` over
 `(encUnary, encSparseSystem) → encNat`. -/

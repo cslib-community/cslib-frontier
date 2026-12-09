@@ -14,13 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Set splitting
@@ -338,15 +333,12 @@ theorem computableInPolyTime_toCNF :
 theorem computableInPolyTime_toDeclaredCNF :
     ComputableInPolyTime toDeclaredCNF encSetSplitting encDeclaredCNF := by
   unfold toDeclaredCNF CNF.relabel Clause.relabel Prod.map
-  refine encDeclaredCNF_mk_polyTime (by fun_prop)
-    (ComputableInPolyTime.mapWithInput computableInPolyTime_toCNF
-      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _) ?_))
-  have hv : ComputableInPolyTime
-      (fun p : (SetSplittingInstance × Clause ℕ) × Literal ℕ => p.1.1.distinctGround.idxOf p.2.1)
-      (encProd (encProd encSetSplitting (encClause encNat)) (encProd encNat encBool)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
-  fun_prop
+  refine encDeclaredCNF_mk_polyTime (by polytime) ?_
+  have _ {α : Type} {enc : α ↪ List Bool} {l : α → List ℕ} {v : α → ℕ}
+      (hl : ComputableInPolyTime l enc (encList encNat)) (hv : ComputableInPolyTime v enc encNat) :
+      ComputableInPolyTime (fun a => (l a).idxOf (v a)) enc encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.idxOfWithInput hl hv)
+  polytime
 
 end SetSplittingInstance
 

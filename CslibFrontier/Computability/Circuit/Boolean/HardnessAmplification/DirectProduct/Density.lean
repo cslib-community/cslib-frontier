@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Decode
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Probability.TwoStage
@@ -208,10 +209,7 @@ theorem sum_card_filter_good_ge (C' : (Fin k → U) → Fin k → V) (f : U → 
       calc Real.log (512 / (ε * δ ^ 2)) = ε / 64 * (64 / ε * Real.log (512 / (ε * δ ^ 2))) := by
             field_simp
         _ ≤ ε / 64 * s := mul_le_mul_of_nonneg_left hs (by positivity)
-    calc Real.exp (-(ε / 64 * s)) ≤ Real.exp (-Real.log (512 / (ε * δ ^ 2))) :=
-          Real.exp_le_exp.2 (by linarith)
-      _ = ε * δ ^ 2 / 512 := by
-          rw [Real.exp_neg, Real.exp_log (by positivity), inv_div]
+    exact Real.exp_neg_le_div_of_log (by norm_num) (by positivity) h1
   -- each agreeing seed is good, sparse, or dense with a heavy tail
   have hsplit : ∀ P : Finset (Fin k), (#(agreeing C' f) : ℝ) ≤
       #{b₀ ∈ agreeing C' f |

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityLowerBound
 import CslibFrontier.Probability.Collision
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -264,12 +265,8 @@ private theorem bind_iid_paninski_map_some_eq {m k : ℕ} [NeZero m] {h1 : |(1 :
     have hRHS : ((paninskiMixture m h1 k).map
         (fun x : Fin k → Fin m × Bool => fun i => some (x i))
         (fun i => some (x i))).toReal = (paninskiMixture m h1 k x).toReal := by
-      rw [PMF.map_apply, tsum_eq_single x]
-      · simp
-      · intro x' hx'
-        simp only [ite_eq_right_iff]
-        intro hEq
-        exact absurd (funext fun i => Option.some.inj (congrFun hEq.symm i)) hx'
+      rw [map_apply_eq_of_unique _ rfl fun _ _ h =>
+        funext fun i => Option.some.inj (congrFun h i)]
     rw [hRHS, paninskiMixture_apply_toReal, bind_apply_toReal]
     refine Finset.sum_congr rfl fun σ _ => ?_
     rw [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
@@ -298,12 +295,7 @@ private theorem bind_iid_paninski_map_some_eq {m k : ℕ} [NeZero m] {h1 : |(1 :
       simp [hiid0]
     have hRHS0 : ((paninskiMixture m h1 k).map
         (fun x : Fin k → Fin m × Bool => fun i => some (x i)) z).toReal = 0 := by
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr]
-      · simp
-      · intro x
-        simp only [ite_eq_right_iff]
-        intro hEq
-        exact absurd ⟨x, hEq.symm⟩ hz
+      rw [map_apply_eq_zero_of_forall_ne _ fun x _ h => hz ⟨x, h⟩, ENNReal.toReal_zero]
     rw [hLHS0, hRHS0]
 
 private theorem odd_pow_mul_collisionProbability_paninskiMixture_le {m k : ℕ} [NeZero m]

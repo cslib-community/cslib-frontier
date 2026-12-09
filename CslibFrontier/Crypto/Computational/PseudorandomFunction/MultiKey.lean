@@ -11,16 +11,14 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Several independent keys of a pseudorandom function
@@ -173,23 +171,15 @@ private theorem isOraclePPTOn_prfMultiHandler
   refine IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin t))
     (tag := fun x : HandlerInput t => x.2.1.1)
     (branch := fun i x => prfMultiHandler family t j x.1.1.1 x.1.2 (i, x.2.1.2) x.2.2)
-    (by polytime) fun i => ?_
+    (by realize_ppt) fun i => ?_
   by_cases hlt : i.val < j
   · simp only [prfMultiHandler, hlt, ↓reduceIte]
-    refine IsOraclePPTOn.ite (by polytime) ?_
-      (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
-    exact (IsPPTOn.memoize (input := handlerInputEncoding t)
-      (keyEncoding := encProd (encFinEnum (Fin t)) encBits) (valueEncoding := encBits)
-      (compute := fun (x : HandlerInput t) (_ : Fin t × List Bool) =>
-        BitString.sampleList x.1.1.1)
-      (query := fun x : HandlerInput t => (i, x.2.1.2)) (cache := fun x => x.2.2)
-      (ComputableInPolyTime.sampleList (by polytime)) (by polytime) (by polytime)).isOraclePPTOn
+    realize_ppt
   by_cases heq : i.val = j
   · simp only [prfMultiHandler, heq, ↓reduceIte, lt_irrefl]
-    exact (IsOraclePPTOn.query_take () (by polytime) (by polytime)).map_with
-      (f := fun (x : HandlerInput t) reply => (reply, x.2.2)) (by polytime)
+    realize_ppt
   · simp only [prfMultiHandler, hlt, heq, ↓reduceIte]
-    exact (ComputableInPolyTime.isPPTOn (by polytime [prfOracle, keyBlock])).isOraclePPTOn
+    realize_ppt [prfOracle, keyBlock]
 
 /-- The hybrid reduction is oracle PPT whenever the multi-key adversary is. -/
 theorem isOraclePPT_prfMultiReduction
@@ -205,11 +195,10 @@ theorem isOraclePPT_prfMultiReduction
       prfMultiHandler family t j caller.1.1 caller.2 request cache)
     (prepare := fun caller => caller.1) (initial := fun _ => [])
     (resources := fun caller query => 8 * t + 4 * query.length + 2 * caller.1.1 + 8)
-    (by polytime) (isOraclePPTOn_prfMultiHandler hfamily t j) (.const [])
+    (by realize_ppt) (isOraclePPTOn_prfMultiHandler hfamily t j) (.const [])
     (fun caller cache => ∀ entry ∈ cache, entry.2.length ≤ caller.1.1) (fun _ => by simp)
-    (by polytime) ?_
-  · exact ((ComputableInPolyTime.sampleList (count := fun p : ℕ × List Bool => t * p.1)
-      (by polytime)).isOraclePPTOn.bind_with (hrun.map (by polytime))).isOraclePPT
+    (by realize_ppt) ?_
+  · realize_ppt [prfMultiReduction]
   intro caller ⟨i, query⟩ cache hcache result hresult
   dsimp only [cacheEncoding]
   have hkeyLength : (encProd (encFinEnum (Fin t)) encBits (i, query)).length ≤
@@ -365,10 +354,8 @@ private theorem run_semanticHandler (family : List Bool → List Bool → List B
     · simp only [OracleComp.sumHandler, adapter, eagerOracle, randomFunctionOracle]
       split_ifs <;> simp [Function.curry]
   simp only [adapted, OracleComp.interpret_interpret, hlazy, heager] at h
-  rw [← h, PMF.pi_uniformOfFintype,
-    ← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin t) (BitString n) (BitString n)),
-    PMF.bind_map]
-  rfl
+  rw [← h, PMF.pi_uniformOfFintype]
+  relabel_uniform (Equiv.curry (Fin t) (BitString n) (BitString n))
 
 /-- The blocks of a uniform `t * n`-bit word are independent uniform `n`-bit words. -/
 private theorem uniformList_bind_keyBlock {β : Type} (t n : ℕ) (f : (Fin t → List Bool) → PMF β) :
@@ -377,10 +364,9 @@ private theorem uniformList_bind_keyBlock {β : Type} (t n : ℕ) (f : (Fin t �
         (fun keys => f (fun i => List.ofFn (keys i))) := by
   let e : BitString (t * n) ≃ (Fin t → BitString n) :=
     (finProdFinEquiv.arrowCongr (Equiv.refl Bool)).symm.trans (Equiv.curry (Fin t) (Fin n) Bool)
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.bind_map, BitString.uniformList, PMF.bind_map]
-  congr 1 with w : 1
-  simp only [Function.comp_apply]
-  congr 1 with i : 1
+  rw [BitString.uniformList]
+  relabel_uniform e with w
+  congr 2 with i : 1
   apply List.ext_getElem
   · simp only [keyBlock, List.length_take, List.length_drop, List.length_ofFn]
     have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt i.isLt)

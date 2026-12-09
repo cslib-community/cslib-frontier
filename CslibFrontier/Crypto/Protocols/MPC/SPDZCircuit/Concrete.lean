@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
+import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -117,9 +119,7 @@ theorem indistinguishableWithin_spdzOnlineGame {q m inCount outCount : ℕ} [NeZ
     (Within : ℕ → Resource → (AuthCircuitOnlineView C I → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (spdzOnlineRealGame C I alpha inputs)
       (spdzOnlineSimGame C I inputs) Within (fun _ _ => 0) := by
-  have hm : NeZero m := ⟨by
-    rintro rfl
-    exact hI (Finset.eq_univ_of_forall fun i => i.elim0)⟩
+  have hm : NeZero m := Fin.neZero_of_ne_univ hI
   intro n _ D _
   simp only [spdzOnlineRealGame, spdzOnlineSimGame, eval_spdzOnlineReal_eq_sim C I hI alpha inputs]
   exact (Game.advantage_self _).le
@@ -368,9 +368,8 @@ theorem not_indistinguishableWithin_spdzOnline_fullCoalition {q m inCount outCou
     simpa [spdzOnlineRealGame] using
       (eval_fullCoalitionMaskDistinguisher C g target alpha inputs₂).trans
         (by simp [target, hne.symm])
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-    rw [hg1, hg2, Game.advantage_pure_true_left]
-    simpa [Game.failProbability] using hε)
+  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
+    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
 
 /-- Deterministic zero-triple online execution (`triples _ = default`): models failing to randomize
 Beaver masks across an arithmetic circuit. -/
@@ -428,9 +427,8 @@ theorem not_indistinguishableWithin_detZeroTriple {q m inCount outCount : ℕ}
       (detZeroTripleDistinguisher C I g (res₁.wireShares (mulLeftWire g)).secret) n =
       PMF.pure false := by
     simp [detZeroTripleOnlineGame, detZeroTripleDistinguisher, hmask inputs₂, res₁, hne.symm]
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-    rw [hg1, hg2, Game.advantage_pure_true_left]
-    simpa [Game.failProbability] using hε)
+  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
+    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
 
 end Attacks
 

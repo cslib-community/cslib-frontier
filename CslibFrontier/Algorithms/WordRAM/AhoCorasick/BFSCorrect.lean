@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSModel
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Correctness of the Pure Breadth-First Aho–Corasick Automaton
@@ -149,14 +150,14 @@ theorem innerStep_spec {P : List (List ℕ)} {σ : ℕ} {T : PTrie}
         qTail := B.qTail + 1 }
     have hdisc' : B'.disc = insert s B.disc := disc_push_queue B s
     have hexp' : B'.expAt qHead₀ = B.expAt qHead₀ :=
-      expAt_congr fun i hi => Function.update_of_ne (by omega) _ _
+      expAt_congr fun i hi => by update_simp [B']
     obtain ⟨hδe, hδr⟩ := delta_update_spec (σ := σ) hr_not_exp (Finset.subset_insert s B.disc)
       (Finset.mem_insert_self s _) (by rw [hs_str, nextMove_of_isNode (htrie_iff.mpr hs_pos)])
       hinv.delta_exp hinv.delta_r
     refine
       { qHead_eq := hinv.qHead_eq
         qHead_le := Nat.le_succ_of_le hinv.qHead_le
-        r_eq := (Function.update_of_ne hqh_lt.ne _ _).trans hinv.r_eq
+        r_eq := (by update_simp [B', hqh_lt.ne] : B'.queue qHead₀ = B.queue qHead₀).trans hinv.r_eq
         q_bounds := fun i hi => ⟨(hqueue i hi).1, (hqueue i hi).2.1⟩
         q_inj := hqueue_inj
         disc_iff := fun w hw => by
@@ -164,14 +165,11 @@ theorem innerStep_spec {P : List (List ℕ)} {σ : ℕ} {T : PTrie}
             ← hs_def, @eq_comm _ w s]
           simp only [or_comm, or_left_comm, or_assoc]
         q_mono := fun i j hij hj => by
-          dsimp only [B'] at hj ⊢
           rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hjl | rfl
-          · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+          · update_simp [B']
             exact hinv.q_mono i j hij hjl
-          · rcases Nat.lt_or_eq_of_le hij with hil | rfl
-            · rw [Function.update_of_ne (by omega), Function.update_self, hs_depth]
-              exact hinv.q_depth_ub i hil
-            · exact Nat.le_refl _
+          · rcases Nat.lt_or_eq_of_le hij with hil | rfl <;> update_simp [B']
+            exacts [hs_depth ▸ hinv.q_depth_ub i hil, Nat.le_refl _]
         q_depth_ub := fun j hj => (hqueue j hj).2.2
         lt_depth_mem_exp := hexp' ▸ hinv.lt_depth_mem_exp
         le_depth_mem_disc := fun v hv hdv =>

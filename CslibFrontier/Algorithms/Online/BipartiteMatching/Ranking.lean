@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.TupleSampler
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -1524,12 +1525,9 @@ theorem exists_rand_harmonic_upper_bound {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ 
           (triArrivals n σ)).card : ℝ)) / (Fintype.card (Equiv.Perm (Fin n)) : ℝ) :=
       div_nonneg (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _)
     exact hnn.trans h0
-  obtain ⟨σ, _, hle⟩ := RandAlg.exists_expectedMatchingSize_le ν (triArrivals n) hB (fun A => by
-    have havg := det_triArrivals_avg_le_harmonic hn hs A
-    convert havg using 1
-    rw [div_eq_inv_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    simp [ν, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv]) μ
+  obtain ⟨σ, _, hle⟩ := RandAlg.exists_expectedMatchingSize_le ν (triArrivals n) hB (fun A =>
+    (Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div _).trans_le
+      (det_triArrivals_avg_le_harmonic hn hs A)) μ
   exact ⟨σ, hle⟩
 
 private theorem log_div_le_harmonic_sub {s n : ℕ} (hs : s ≤ n) :

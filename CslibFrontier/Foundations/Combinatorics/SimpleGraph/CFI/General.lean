@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Two
@@ -134,35 +135,6 @@ instance {f : V → ZMod 2} : Fintype (CFIVertexOn B f) :=
       left_inv y := by rcases y with ⟨_, ⟨_, _⟩⟩ | ⟨⟨_, _⟩, _⟩ | ⟨_, _⟩ <;> rfl
       right_inv x := by cases x <;> rfl }
 
-private theorem card_parity_subtype {ι : Type*} [Fintype ι] [DecidableEq ι] (i₀ : ι) (c : ZMod 2) :
-    Fintype.card {α : ι → ZMod 2 // ∑ i, α i = c} = 2 ^ (Fintype.card ι - 1) := by
-  let e : {α : ι → ZMod 2 // ∑ i, α i = c} ≃ ({i : ι // i ≠ i₀} → ZMod 2) :=
-    { toFun := fun α i => α.val i.val
-      invFun := fun β =>
-        ⟨fun i => if h : i = i₀ then c + ∑ j : {j : ι // j ≠ i₀}, β j else β ⟨i, h⟩, by
-          have hsplit := Fintype.sum_eq_add_sum_subtype_ne
-            (fun i => if h : i = i₀ then c + ∑ j : {j : ι // j ≠ i₀}, β j else β ⟨i, h⟩) i₀
-          rw [hsplit]
-          simp only [↓reduceDIte]
-          have hrest : (∑ x : {x : ι // x ≠ i₀},
-              if h : x.val = i₀ then c + ∑ j : {j : ι // j ≠ i₀}, β j else β ⟨x.val, h⟩) =
-              ∑ j : {j : ι // j ≠ i₀}, β j :=
-            Fintype.sum_congr _ _ fun x => by simp [x.property]
-          rw [hrest, add_assoc, CharTwo.add_self_eq_zero, add_zero]⟩
-      left_inv := fun ⟨α, hα⟩ => by
-        refine Subtype.ext (funext fun i => ?_)
-        by_cases hi : i = i₀
-        · subst hi
-          simp only [↓reduceDIte]
-          have hsplit := Fintype.sum_eq_add_sum_subtype_ne α i
-          rw [hα] at hsplit
-          have := congrArg (· + ∑ x : {x : ι // x ≠ i}, α x.val) hsplit
-          simpa only [add_assoc, CharTwo.add_self_eq_zero, add_zero] using this
-        · simp [hi]
-      right_inv := fun β => funext fun ⟨i, hi⟩ => by simp [hi] }
-  rw [Fintype.card_congr e, Fintype.card_fun, ZMod.card, Fintype.card_subtype_compl,
-    Fintype.card_subtype_eq]
-
 /-- Exact vertex count of `CFIVertexOn B f` when every vertex of `B` has at least one neighbor:
 each vertex `v` contributes `2 ^ (B.degree v - 1)` gadget vertices and each edge of `B` contributes
 `3` vertices (two edge vertices and one apex). -/
@@ -182,7 +154,18 @@ theorem card_cfiVertexOn_eq {f : V → ZMod 2} (hdeg : ∀ v : V, ∃ w : V, B.A
       ∑ v : V, 2 ^ (B.degree v - 1) := by
     refine Finset.sum_congr rfl fun v _ => ?_
     obtain ⟨w, hvw⟩ := hdeg v
-    rw [card_parity_subtype ⟨w, hvw⟩ (f v)]
+    let sumHom : ({w : V // B.Adj v w} → ZMod 2) →+ ZMod 2 :=
+      { toFun := fun α => ∑ x, α x
+        map_zero' := Finset.sum_const_zero
+        map_add' := fun _ _ => Finset.sum_add_distrib }
+    have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective sumHom
+      (fun b => ⟨Pi.single ⟨w, hvw⟩ b, by simp [sumHom]⟩) (f v)
+    have hpos : 1 ≤ Fintype.card {w : V // B.Adj v w} :=
+      Fintype.card_pos_iff.mpr ⟨⟨w, hvw⟩⟩
+    rw [ZMod.card, Fintype.card_fun, ZMod.card, ← Fintype.card_subtype,
+      ← Nat.sub_add_cancel hpos, pow_succ] at hmul
+    change Fintype.card {x // sumHom x = f v} = _
+    rw [Nat.eq_of_mul_eq_mul_right (by decide : 0 < 2) hmul]
     congr 2
     rw [← B.card_neighborSet_eq_degree v]
     rfl

@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Parity
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native frozen parity-query computation
@@ -47,9 +42,7 @@ attribute [local fun_prop] encFrame_vertexCount_polyTime encFrame_segments_polyT
 theorem fiber_polyTime :
     ComputableInPolyTime (fun p : Graph × ℕ => fiber p.1 p.2)
       (encProd encGraph encNat) (encList encNat) := by
-  unfold fiber
-  apply ComputableInPolyTime.filterWithInput (encA := encNat) (by fun_prop)
-  fun_prop
+  polytime [fiber]
 
 /-- Binary-indexed endpoint fibers of a computed graph and vertex are native polynomial-time. -/
 @[fun_prop] theorem fiber_polyTime' {α : Type} {enc : α ↪ List Bool}
@@ -62,76 +55,34 @@ theorem fiber_polyTime :
 /-- The dense/full-order validator has no raw well-formedness premise. -/
 theorem validate_polyTime :
     ComputableInPolyTime validate encFixedRotationInput encBool := by
-  unfold validate
-  refine ((((by fun_prop : ComputableInPolyTime _ _ encBool).bool_and'
-    (ComputableInPolyTime.allWithInput (by fun_prop)
-      (ComputableInPolyTime.binary_lt' (by fun_prop) (by fun_prop)))).bool_and'
-        (by fun_prop)).bool_and' ?_)
-  apply ComputableInPolyTime.allWithInput (by fun_prop)
-  apply ComputableInPolyTime.optionElimWithInput (by fun_prop) (ComputableInPolyTime.const true)
-  fun_prop
+  polytime [validate]
 
 /-- Twice subdivision preserves list occurrence identity and is native on every raw input. -/
 theorem subdivide_polyTime :
     ComputableInPolyTime subdivide encFixedRotationInput (encList encSegment) := by
-  unfold subdivide encSegment
-  apply ComputableInPolyTime.flatMapWithInput (by fun_prop)
-  have ha : ComputableInPolyTime
-      (fun p : FixedRotationInput × ((ℕ × ℕ) × ℕ) => p.1.graph.vertices.length + 2 * p.2.2)
-      (encProd encFixedRotationInput (encProd (encProd encNat encNat) encUnary)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hb : ComputableInPolyTime
-      (fun p : FixedRotationInput × ((ℕ × ℕ) × ℕ) => p.1.graph.vertices.length + 2 * p.2.2 + 1)
-      (encProd encFixedRotationInput (encProd (encProd encNat encNat) encUnary)) encNat :=
-    ComputableInPolyTime.binary_add' ha (ComputableInPolyTime.const 1)
-  fun_prop
+  polytime [subdivide, encSegment]
 
 private theorem centerBlocks_polyTime :
     ComputableInPolyTime centerBlocks encFixedRotationInput (encList encNat) := by
-  unfold centerBlocks
-  apply ComputableInPolyTime.flatMapWithInput (encA := encNat) (by fun_prop)
-  exact ComputableInPolyTime.cons' (by fun_prop)
-    (ComputableInPolyTime.mapWithInput (by fun_prop)
-      (ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop)))
+  polytime [centerBlocks]
 
 attribute [local fun_prop] centerBlocks_polyTime
 
 /-- The full reference order is built from bounded list scans, including malformed words. -/
 theorem referenceOrder_polyTime :
     ComputableInPolyTime referenceOrder encFixedRotationInput (encList encNat) := by
-  unfold referenceOrder
-  apply ComputableInPolyTime.listAppend' centerBlocks_polyTime
-  apply ComputableInPolyTime.filterWithInput
-  · apply ComputableInPolyTime.mapWithInput (encA := encNat) (by fun_prop)
-    exact ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop)
-  · exact ComputableInPolyTime.bool_not.comp (by fun_prop)
+  polytime [referenceOrder]
 
 attribute [local fun_prop] subdivide_polyTime referenceOrder_polyTime
 
 /-- Frame construction is native, with its unary stride funded by actual list lengths. -/
 theorem frame_polyTime : ComputableInPolyTime frame encFixedRotationInput encFrame := by
-  unfold frame subdivisionSize
-  fun_prop
+  polytime [frame, subdivisionSize]
 
 private theorem independent_polyTime : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × (ℕ × ℕ) => independent p.1 p.2)
     (encProd (encProd encNat encNat) (encProd encNat encNat)) encBool := by
-  unfold independent
-  fun_prop
-
-private theorem moveLabels_polyTime : ComputableInPolyTime
-    (fun p : (ℕ × ℕ) × (Segment × (ℕ × ℕ)) => moveLabels p.1.1 p.1.2 p.2.1 p.2.2)
-    (encProd (encProd encUnary encUnary) (encProd encSegment (encProd encNat encNat)))
-    (encList encNat) := by
-  unfold moveLabels moveLabel encSegment
-  have hprod : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (Segment × (ℕ × ℕ)) => p.1.2 * p.1.1)
-      (encProd (encProd encUnary encUnary) (encProd encSegment (encProd encNat encNat))) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  exact ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.const [])
-    (ComputableInPolyTime.cons' (ComputableInPolyTime.binary_add' hprod (by fun_prop))
-      (ComputableInPolyTime.cons' (ComputableInPolyTime.binary_add' hprod (by fun_prop))
-        (ComputableInPolyTime.const [])))
+  polytime [independent]
 
 private theorem moveLabels_polyTime' {α : Type} {enc : α ↪ List Bool}
     {n i : α → ℕ} {e : α → Segment} {f : α → ℕ × ℕ}
@@ -140,14 +91,7 @@ private theorem moveLabels_polyTime' {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encSegment)
     (hf : ComputableInPolyTime f enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => moveLabels (n x) (i x) (e x) (f x)) enc (encList encNat) := by
-  simpa only [Function.comp_def] using moveLabels_polyTime.comp ((hn.prod hi).prod (he.prod hf))
-
-private theorem crossing_polyTime : ComputableInPolyTime
-    (fun p : (List ℕ × (ℕ × ℕ)) × (ℕ × ℕ) => crossing p.1.1 p.1.2 p.2)
-    (encProd (encProd (encList encNat) (encProd encNat encNat)) (encProd encNat encNat))
-    encBool := by
-  unfold crossing between
-  fun_prop
+  polytime [moveLabels, moveLabel]
 
 private theorem crossing_polyTime' {α : Type} {enc : α ↪ List Bool}
     {order : α → List ℕ} {e f : α → ℕ × ℕ}
@@ -155,7 +99,7 @@ private theorem crossing_polyTime' {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc (encProd encNat encNat))
     (hf : ComputableInPolyTime f enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => crossing (order x) (e x) (f x)) enc encBool := by
-  simpa only [Function.comp_def] using crossing_polyTime.comp ((ho.prod he).prod hf)
+  polytime [crossing, between]
 
 attribute [local fun_prop] independent_polyTime moveLabels_polyTime' crossing_polyTime'
 
@@ -167,21 +111,14 @@ private theorem row_polyTime :
   refine ComputableInPolyTime.of_enc_eq (encMid := encProd (encList encNat) encBool)
     (f := fun p : (Frame × (Segment × ℕ)) × (Segment × ℕ) =>
       ((row p.1.1 p.1.2 p.2).vars, (row p.1.1 p.1.2 p.2).rhs)) ?_ fun _ => rfl
-  unfold row encSegment
-  fun_prop
+  polytime [row, encSegment]
 
 attribute [local fun_prop] row_polyTime
 
 /-- Sparse row emission scans only segment occurrences, with width at most four. -/
 theorem compileFrame_polyTime :
     ComputableInPolyTime compileFrame encFrame XORSAT.encoding := by
-  unfold compileFrame XORSAT.encoding
-  apply ComputableInPolyTime.flatMapWithInput (by fun_prop)
-  apply ComputableInPolyTime.mapWithInput
-  · apply ComputableInPolyTime.filterWithInput (by fun_prop)
-    unfold encSegment
-    fun_prop
-  · exact row_polyTime
+  polytime [compileFrame, XORSAT.encoding]
 
 /-- The full graph/order-to-XOR compiler is an ordinary native polynomial-time function. -/
 theorem compile_polyTime :

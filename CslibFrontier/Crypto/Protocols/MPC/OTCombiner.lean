@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Information-Theoretic 1-out-of-2 Oblivious Transfer Combiners
@@ -699,15 +699,14 @@ theorem perfectSemiHonestPrivate_senderOTCombiner (Op : Type) (op₀ op₁ : Op)
       · let m : Fin k → Bool → R := x 0
         simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, hsp0, ↓reduceIte, pmf_norm,
           ProbComp.eval_uniform, bind_pure_comp]
-        conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft m), PMF.map_comp]
-        refine PMF.map_congr_on_support _ _ _ fun r _ => funext fun ⟨i, hi⟩ => by
-          fin_cases i
-          · exact absurd hi h0
-          · dsimp only [Equiv.subLeft, Equiv.coe_fn_mk, Finset.restrict, Function.comp_def]
-            simp only [candidateOTAnswer_1, scLeakage_senderPrivate, ↓reduceIte]
-            rw [show (fun j => x 0 j (x 1 j) - (m - r) j (x 1 j)) = fun j => r j (x 1 j) from
-              funext fun j => sub_sub_cancel _ _]
-            rfl
+        relabel_uniform ← (fun r : Fin k → Bool → R => m - r) with r
+        funext ⟨i, hi⟩
+        fin_cases i
+        · exact absurd hi h0
+        · simp only [Finset.restrict, candidateOTAnswer_1, scLeakage_senderPrivate, ↓reduceIte]
+          rw [show (fun j => x 0 j (x 1 j) - (m - r) j (x 1 j)) = fun j => r j (x 1 j) from
+            funext fun j => sub_sub_cancel _ _]
+          rfl
       · have hsp1 : (mode op₁).senderPrivate = true := hsp.resolve_left hsp0
         simp only [senderOTCombinerSim, h0, ↓reduceDIte, h1, hsp0, Bool.false_eq_true,
           ↓reduceIte, pmf_norm, ProbComp.eval_uniform, bind_pure_comp]
@@ -1017,19 +1016,8 @@ private theorem eval_pi_receiverOTCoins (Op : Type) (op₀ op₁ : Op) (k : ℕ)
         (fun p (i : Fin 2) => match i with | ⟨0, _⟩ => p.fst | ⟨1, _⟩ => p.snd) := by
   rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
   simp only [receiverOTCombiner, Fin.succ_zero_eq_one, pmf_norm, ProbComp.eval_uniform]
-  have hmap : ∀ a : receiverOTCoins k R 0,
-      (PMF.uniformOfFintype (receiverOTCoins k R 1)).bind
-          (fun a₁ => PMF.pure (Fin.cons a (Fin.cons a₁ fun i => i.elim0))) =
-        (PMF.uniformOfFintype (receiverOTCoins k R 1)).map
-          (fun a₁ => Fin.cons a (Fin.cons a₁ fun i => i.elim0)) :=
-    fun _ => PMF.bind_pure_comp _ _
-  refine (congrArg (PMF.bind (PMF.uniformOfFintype (ReceiverOTSenderCoins k R)))
-    (funext hmap)).trans ?_
-  refine (PMF.uniformOfFintype_bind_map (fun (a : ReceiverOTSenderCoins k R) (a₁ : Fin k → Bool) =>
-    Fin.cons (α := receiverOTCoins k R) a (Fin.cons a₁ fun i => i.elim0))).trans ?_
-  refine PMF.map_congr_on_support _ _ _ fun ab _ => ?_
-  funext i
-  fin_cases i <;> rfl
+  relabel_uniform (Equiv.refl (ReceiverOTSenderCoins k R × (Fin k → Bool))) with ab
+  exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
 
 private theorem evalWith_receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
@@ -1238,12 +1226,11 @@ theorem perfectSemiHonestPrivate_receiverOTCombiner (Op : Type) (op₀ op₁ : O
       by_cases hrp0 : (mode op₀).receiverPrivate = true
       · simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, ↓reduceIte, pmf_norm,
           bind_pure_comp, ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-        conv_lhs =>
-          rw [← PMF.uniformOfFintype_map_equiv (receiverOTFlipEquiv (x 1)), PMF.map_comp]
-        refine PMF.map_congr_on_support _ _ _ fun ⟨pads, b₀⟩ _ => funext fun ⟨i, hi⟩ => by
-          fin_cases i
-          · rfl
-          · exact absurd hi h1
+        relabel_uniform ← (receiverOTFlipEquiv (x 1)) with p
+        funext ⟨i, hi⟩
+        fin_cases i
+        · rfl
+        · exact absurd hi h1
       · by_cases hrp1 : (mode op₁).receiverPrivate = true <;>
           simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, hrp0, hrp1, Bool.false_eq_true,
             ↓reduceIte, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
@@ -1256,16 +1243,15 @@ theorem perfectSemiHonestPrivate_receiverOTCombiner (Op : Type) (op₀ op₁ : O
       rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1, PMF.map_comp]
       simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
         ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-      conv_lhs =>
-        rw [← PMF.uniformOfFintype_map_equiv (receiverOTShiftEquiv (x 0) (x 1)), PMF.map_comp]
-      refine PMF.map_congr_on_support _ _ _ fun ⟨pads, b₀⟩ _ => funext fun ⟨i, hi⟩ => by
-        fin_cases i
-        · exact absurd hi h0
-        · obtain ⟨hz0, hz1, hzt⟩ :=
-            receiverOTShift_chosen (x 1) (fun j => x 0 j (!(x 1 j))) b₀ pads
-          dsimp only [receiverOTShiftEquiv, Equiv.coe_fn_mk, Finset.restrict, Function.comp_def]
-          simp only [candidateOTAnswer_1, rcLeakage_senderPrivate]
-          rw [hz0, hz1, hzt, receiverOTMaskTable_shift (x 0) (x 1) b₀ pads]
+      relabel_uniform ← (receiverOTShiftEquiv (x 0) (x 1)) with p
+      funext ⟨i, hi⟩
+      fin_cases i
+      · exact absurd hi h0
+      · obtain ⟨hz0, hz1, hzt⟩ :=
+          receiverOTShift_chosen (x 1) (fun j => x 0 j (!(x 1 j))) p.2 p.1
+        dsimp only [receiverOTShiftEquiv, Equiv.coe_fn_mk, Finset.restrict]
+        simp only [candidateOTAnswer_1, rcLeakage_senderPrivate]
+        rw [hz0, hz1, hzt, receiverOTMaskTable_shift (x 0) (x 1) p.2 p.1]
     · -- Coalition `∅`
       rw [evalWith_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1, PMF.map_comp]
       simp only [receiverOTCombinerSim, h0, ↓reduceDIte, h1, ProbComp.eval_pure]

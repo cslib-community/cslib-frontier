@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -85,6 +86,8 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
+
+attribute [local wram_arith] cubbyExp bChunk
 
 /-- Faithful 5-word register encoding of `EncodedKey`:
 * word `0`: `fac` (facility index),
@@ -303,8 +306,7 @@ private theorem kickGeom_of_params {c U w n_max : ℕ}
     (by decide : 64 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left hL2 6)
   refine ⟨hm_ge, hm_lt_w, hm_le_a, ha_le_w, max_eq_right (by omega), Dynamic.one_le_logLogFactor _,
     h640, h4b, ?_, by omega, hcf_lt, ?_⟩
-  · unfold SuccinctWhp.bWhp cubbyExp
-    omega
+  · wram_omega
   · rw [hpow6]
     omega
 
@@ -370,8 +372,7 @@ private theorem hashEnv_of_params {w c U k n_max base idx : ℕ}
   refine ⟨hfit_base.of_le (Nat.le_add_left _ _), hfit_base, ?_⟩
   have hb_pos : 0 < SuccinctWhp.bCharWhp n_max := by
     have := g.hm_ge
-    unfold SuccinctWhp.bCharWhp
-    omega
+    wram_omega
   have hb_lt : SuccinctWhp.bCharWhp n_max < w := by
     have := g.h4b
     have := g.hm_lt_w
@@ -471,8 +472,7 @@ private theorem evalGenPre_of_witness {w c U k n_max base : ℕ} {qenv : QEnv} {
   dsimp only [mkQEnv, BitPackedDoubleTabulation.hpPowB_mk]
   have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
     have := g.hm_ge
-    unfold SuccinctWhp.bCharWhp
-    omega
+    wram_omega
   exact (by omega : salt < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos (by omega))
 
 private theorem multiLimbPre_fac_of_witness {w c U k n_max base : ℕ} {qenv : QEnv}
@@ -487,14 +487,12 @@ private theorem multiLimbPre_fac_of_witness {w c U k n_max base : ℕ} {qenv : Q
   · rw [hw.hqenv]
     dsimp only [mkQEnv, mkQuotientParams]
     have := g.hm_lt_w
-    unfold SuccinctWhp.bWhp
-    omega
+    wram_omega
   · rw [hw.hqenv]
     dsimp only [mkQEnv, BitPackedDoubleTabulation.hpPowB_mk]
     have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
       have := g.hm_ge
-      unfold SuccinctWhp.bCharWhp
-      omega
+      wram_omega
     exact (by decide : 0 + 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
   · rw [hw.hqenv]
     dsimp only [mkQEnv, BitPackedDoubleTabulation.hpBChar_mk]
@@ -709,8 +707,7 @@ private theorem realizes_nrIntraStepGen :
       have hm_w : 3 * Dynamic.logLogFactor n_max < w := by
         have := g.hadd_m
         have := g.hm_lt_w
-        unfold cubbyExp at *
-        omega
+        first | omega | wram_omega
       exact (Nat.xor_lt_two_pow hhalf hm).trans (Nat.pow_lt_pow_right Nat.one_lt_two hm_w)
     have hqsh : qenv.qp.shPfxHi = SuccinctWhp.bWhp n_max + cubbyExp n_max + 1 := by
       rw [hw.hqenv]
@@ -824,8 +821,7 @@ private theorem nrIntraLoop_safe_and_bounds {w : ℕ} {d : NrIntraLoopInput} {s 
   have h6 : d.qenv.qp.sixEll = cubbyExp n_max := congrArg QuotientParams.sixEll hqp
   have h33 : d.qenv.qp.threeEll + d.qenv.qp.threeEll ≤ d.qenv.qp.sixEll := by
     rw [h3, h6]
-    unfold cubbyExp
-    omega
+    wram_omega
   let res := (Memory.spec 0).clientResult s (iterate nrIntraStepGenProg env d.nRounds st0)
   have hsh : res.hi <<< d.qenv.qp.threeEll < 2 ^ d.qenv.qp.sixEll :=
     shiftLeft_lt_two_pow_of_lt hinv.2.2.1 h33
@@ -879,8 +875,7 @@ private theorem add_lt_two_pow_of_cubby {U w n_max x y : ℕ} (g : KickGeom U w 
   exact h1.trans ((Nat.pow_le_pow_right two_pos (by
     have := g.hadd_m
     have := g.hell1
-    unfold cubbyExp at *
-    omega)).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two g.hm_lt_w))
+    wram_omega)).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two g.hm_lt_w))
 
 private theorem sBase12_fits {w c U k n_max base : ℕ} {qenv : QEnv} {s : Memory.State}
     (hw : QuotientWitness w c U k n_max base qenv s) :
@@ -1480,8 +1475,7 @@ private theorem evalGen_framedTriple {c U w k n_max base salt xWord : ℕ} {idx 
     omega
   have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
     have := g.hm_ge
-    unfold SuccinctWhp.bCharWhp
-    omega
+    wram_omega
   have hs_lt : salt < 2 ^ SuccinctWhp.bCharWhp n_max :=
     (by omega : salt < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos (by omega))
   have hx_w0 : xWord < 2 ^ SuccinctWhp.w0Whp U := by rwa [g.hmax_a]
@@ -1888,25 +1882,16 @@ theorem evalAuxKeyProg_spec {c U w k n_max base : ℕ} {θ : KickSeedPrefix c U 
   refine framedTriple_seq4 h0 h1 h2 h3 (by omega) ?_
   unfold evalAuxKey
   congr 1
-  · exact evalSingleSeed_and_mask ((cubbyCapBits_le_cubbyExp k n_max).trans
-      (by
-        unfold cubbyExp
-        omega))
-  · exact evalSingleSeed_and_mask (by
-      unfold cubbyExp
-      omega)
-  · exact evalSingleSeed_and_mask (by
-      unfold bChunk SuccinctWhp.bCharWhp
-      omega)
+  · exact evalSingleSeed_and_mask ((cubbyCapBits_le_cubbyExp k n_max).trans (by wram_omega))
+  · exact evalSingleSeed_and_mask (by wram_omega)
+  · exact evalSingleSeed_and_mask (by wram_omega)
 
 private theorem evalSeed2_and_mask {c U w n_max : ℕ} (g : KickGeom U w n_max)
     (θ : KickSeedPrefix c U n_max 32) (inPre : ℕ) :
     evalSingleSeed c U n_max 2 θ 0 inPre (SuccinctWhp.bCharWhp n_max) &&&
       (cubbySize n_max - 1) = evalSingleSeed c U n_max 2 θ 0 inPre (cubbyExp n_max) := by
   have h640 := g.h640
-  exact evalSingleSeed_and_mask (by
-    unfold cubbyExp
-    omega)
+  exact evalSingleSeed_and_mask (by wram_omega)
 
 /-- Read-only `Memory.FramedTriple` specification (empty frame `∅`, admissibility, unchanged state,
 memory charge `28 * singleEvalCost c`, and exact pure refinement against `encodeKey`) for

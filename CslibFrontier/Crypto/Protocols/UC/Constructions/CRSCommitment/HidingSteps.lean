@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Bind
 public import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # CRS-Hybrid Dual-Mode DDH Commitment: Honest-Committer Step Kernels
@@ -405,14 +404,6 @@ the simulator's commitment randomness distribution `dR`. -/
           | _, _, _ => (st.recState, fSt)
       PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd { st with recState := next.1 }, next.2))
 
-private theorem evalFcomSimProg_sample {α : Type} (C : Finset (Fin 2)) (sp : ProbComp α)
-    (fSt : CommitmentState) :
-    evalFcomSimProg C (ProbOracleComp.sample sp) fSt = sp.eval.map (·, fSt) := by
-  dsimp only [evalFcomSimProg]
-  erw [Machine.liftRightProgram_sample, Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample]
-  rfl
-
 private theorem evalFcomSimProg_bind_backdoor {α : Type} (C : Finset (Fin 2))
     (bd : CommitmentBackdoor) (fSt : CommitmentState)
     (k : RoutedNetR CommitmentOutput (Option CommitmentOutput) →
@@ -427,8 +418,9 @@ private theorem evalFcomSimProg_bind_sample {α β : Type} (C : Finset (Fin 2)) 
     (k : α → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
       (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β) :
     evalFcomSimProg C (ProbOracleComp.sample sp >>= k) fSt =
-      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt := by
-  rw [evalFcomSimProg_bind, evalFcomSimProg_sample, PMF.bind_map]; rfl
+      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt :=
+  Machine.closeEval_runFrom_liftRightProgram_sample_bind _
+    (corruptRouter C (fcom.toProtocol 0 C)) sp k fSt
 
 /-- Closing the ideal execution handler when `0 ∉ C` equals `idealSimStepWithPMF` driven by
 `F.sampleExp`. -/

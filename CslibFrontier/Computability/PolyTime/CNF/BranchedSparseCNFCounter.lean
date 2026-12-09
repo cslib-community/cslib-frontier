@@ -208,12 +208,10 @@ theorem computableInPolyTime_leafDensityRatio (k : ℕ) :
     ComputableInPolyTime (fun p : Unit × ℕ => leafDensityRatio k p.2)
       (encProd encUnit encUnary) encUnary := by
   obtain ⟨C_u, d_u, hCu⟩ := exists_leafDensityRatio_le_poly k
-  have _ := ComputableInPolyTime.unary_pow d_u
-  have hval := (computableInPolyTime_leafDensityRatio_binary k).comp'
-    (ComputableInPolyTime.unary_to_binary.comp' (.snd encUnit encUnary))
+  have _ := computableInPolyTime_leafDensityRatio_binary k
   exact (ComputableInPolyTime.binary_min_unary'
     (by polytime : ComputableInPolyTime (fun p : Unit × ℕ => C_u * (p.2 + 1) ^ d_u) _ encUnary)
-    hval).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
+    (by polytime)).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
 
 /-! ### 3. Unconditional Output Caps & Semantic Exactness Across All Width-`≤ k` CNFs -/
 
@@ -353,14 +351,12 @@ private def denseFallbackGuard (k : ℕ) (x : (Unit × ℕ) × CNF ℕ) : Bool :
 
 private theorem computableInPolyTime_denseFallbackGuard (k : ℕ) :
     ComputableInPolyTime (denseFallbackGuard k) encLeafInput encBool := by
-  let u := ComputableInPolyTime.unary_to_binary
-  have _ := u.comp' ((computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF))
-  have _ := u.comp' ((ComputableInPolyTime.snd encUnit encUnary).comp' (.fst encLeafCtx encCNF))
+  have _ := (computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF)
+  have _ := computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary)
+  have _ := SAT.computableInPolyTime_length (.snd encLeafCtx encCNF)
   unfold denseFallbackGuard
-  exact ComputableInPolyTime.bool_and'
-    (computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary))
-    (ComputableInPolyTime.binary_lt' (by polytime)
-      (u.comp' (SAT.computableInPolyTime_length (.snd encLeafCtx encCNF))))
+  exact ComputableInPolyTime.bool_and' (by polytime)
+    (ComputableInPolyTime.binary_lt' (by polytime) (by polytime))
 
 private theorem computableInPolyTime_leafExhProj :
     ComputableInPolyTime (fun x : (Unit × ℕ) × CNF ℕ => (x.1.2, x.2))

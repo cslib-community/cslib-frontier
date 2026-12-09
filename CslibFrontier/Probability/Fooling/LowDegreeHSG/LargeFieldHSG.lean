@@ -16,10 +16,12 @@ public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -345,23 +347,8 @@ private theorem card_filter_linearForm_mul_ne_zero {F K : Type*} [Field F] [Fint
     refine ⟨(c * (τ v₀)⁻¹) • (v₀ * z⁻¹), ?_⟩
     change τ (((c * (τ v₀)⁻¹) • (v₀ * z⁻¹)) * z) = c
     rw [smul_mul_assoc, map_smul, inv_mul_cancel_right₀ hz, smul_eq_mul, inv_mul_cancel_right₀ hv₀]
-  have hfib : ∀ c : F, #{v : K | φ v = c} = #{v : K | φ v = 0} := by
-    intro c
-    obtain ⟨xc, hxc⟩ := hsurj c
-    refine Finset.card_bij (fun v _ => v - xc) ?_ ?_ ?_
-    · intro v hv
-      simp only [mem_filter, mem_univ, true_and] at hv ⊢
-      rw [map_sub, hv, hxc, sub_self]
-    · intro v₁ _ v₂ _ h; exact sub_left_injective h
-    · intro v hv
-      simp only [mem_filter, mem_univ, true_and] at hv
-      refine ⟨v + xc, ?_, add_sub_cancel_right v xc⟩
-      simp only [mem_filter, mem_univ, true_and, map_add, hv, hxc, zero_add]
   have htotal : Fintype.card K = Fintype.card F * #{v : K | φ v = 0} := by
-    have hpart := Finset.card_eq_sum_card_fiberwise (f := fun v : K => φ v)
-      (s := (univ : Finset K)) (t := (univ : Finset F)) (fun _ _ => mem_univ _)
-    rw [card_univ] at hpart
-    rw [hpart, sum_congr rfl fun c _ => hfib c, sum_const, card_univ, smul_eq_mul]
+    rw [mul_comm, AddMonoidHom.card_filter_eq_mul_card_of_surjective φ hsurj 0]
   have hsplit : #{v : K | φ v = 0} + #{v : K | φ v ≠ 0} = Fintype.card K := by
     simpa only [card_univ] using
       card_filter_add_card_filter_not (s := (univ : Finset K)) (p := fun v => φ v = 0)
@@ -726,17 +713,15 @@ private theorem card_units_mvDiffDir_ne_zero_of_pPow_dvd {F : Type*} [Field F] [
     (Finset.sum_add_distrib).symm.trans (sum_congr rfl fun i _ => Nat.sub_add_cancel (hle i))
   have hH_deg_le : H.natDegree ≤ p ^ t := by
     rw [show H = _ from hH_eq]
-    refine (Polynomial.natDegree_sub_le _ _).trans (max_le
-      ((Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun α hα => ?_)) (by simp))
-    dsimp only [Function.comp_apply]
+    nat_degree
+    rename_i α hα
     split_ifs with hle
-    · refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
-      rw [Polynomial.natDegree_X_pow]
+    · nat_degree
       have hα_le : ∑ i : Fin n, α i ≤ P.totalDegree :=
         (Finsupp.sum_fintype α (fun _ e => e) (fun _ => rfl)).symm ▸ MvPolynomial.le_totalDegree hα
       have := hsum_add hle
       omega
-    · simp
+    · nat_degree
   have hH_lead : H.coeff (p ^ t) = (∑ j : Fin n, b' j * w j) ^ (p ^ t) := by
     rw [show H = _ from hH_eq, Polynomial.coeff_sub, Polynomial.coeff_C, ite_eq_right hpt_pos.ne',
       sub_zero, Polynomial.finsetSum_coeff]
@@ -922,9 +907,7 @@ private theorem card_filter_sum_mul_pow_eq_zero_le {K : Type*} [Field K] [Fintyp
       Fin.val_inj, mul_ite, mul_one, mul_zero, Polynomial.coeff_zero] at hcoeff
     rw [sum_ite_eq, ite_eq_left (mem_univ i₀)] at hcoeff
     exact hi₀ hcoeff
-  have hdeg : P.natDegree ≤ n - 1 :=
-    Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (by omega)
+  have hdeg : P.natDegree ≤ n - 1 := by nat_degree
   refine le_trans (Polynomial.card_le_degree_of_subset_roots fun x hx => ?_) hdeg
   rw [Polynomial.mem_roots hP, Polynomial.IsRoot.def]
   simpa [P, Polynomial.eval_finsetSum] using hx

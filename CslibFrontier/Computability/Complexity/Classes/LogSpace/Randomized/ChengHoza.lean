@@ -1018,6 +1018,23 @@ private theorem chSchedule_triple_budgets {ρ α : Type} (encR : ρ ↪ List Boo
   exact ⟨chTriple_lift (inputLength_inSpace enc), chTriple_lift hT, chTriple_lift hB,
     chTriple_lift hW, chTriple_lift hN, chTriple_lift hm, chTriple_lift hSc⟩
 
+/-- Private structured view of `ℕ × (CHSeedPair × α)` used inside `chWalkTarget_inSpace`,
+eliminating repeated `.2.1` / `.2.2` projection chains. -/
+private structure CHWalkIn (α : Type) where
+  /-- Sample index `r < chM`. -/
+  round : ℕ
+  /-- Seed and layered endpoint pair `(seed, u, v)`. -/
+  seedPair : CHSeedPair
+  /-- Input instance `a`. -/
+  input : α
+
+/-- Private right-nested `encProd` encoding of `CHWalkIn α`, agreeing bit-for-bit with
+`encProd encNat (encProd encCHSeedPair enc)`. -/
+private enc_structure encCHWalkIn (α : Type) (enc : α ↪ List Bool) : CHWalkIn α where
+  round : encNat,
+  seedPair : encCHSeedPair,
+  input : enc
+
 private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : HittingSetGenerator)
     {cG : ℕ} (hcG : ∀ n, G.seedLen n ≤ cG * (Nat.log2 n + 1)) (c d K : ℕ)
     {α : Type} (enc : α ↪ List Bool) :
@@ -1028,65 +1045,69 @@ private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : Hittin
         (encNat r).length + ((encCHSeedPair sp).length + chLogBudget enc a) := by
   intro D
   apply inSpace_of_chTripleCtx
-  obtain ⟨hlen_B, hT_B, hB_B, hW_B, hN_B, hm_B, hScale_B⟩ :=
+  let toTuple (p : CHWalkIn α) : ℕ × (CHSeedPair × α) := (p.round, p.seedPair, p.input)
+  have heq : ∀ p : CHWalkIn α,
+      encProd encNat (encProd encCHSeedPair enc) (toTuple p) = encCHWalkIn α enc p := fun _ => rfl
+  let encB : CHWalkIn α ↪ List Bool := encCHWalkIn α enc
+  let SB (p : CHWalkIn α) : ℕ := chTripleBudget encCHSeedPair enc (toTuple p)
+  obtain ⟨hlen_t, hT_t, hB_t, hW_t, hN_t, hm_t, hScale_t⟩ :=
     chSchedule_triple_budgets encCHSeedPair enc k d D K
+  let lift {β : Type} {e : β ↪ List Bool} {f : ℕ × CHSeedPair × α → β}
+      (h : ComputableInSpace f (encProd encNat (encProd encCHSeedPair enc)) e
+        (chTripleBudget encCHSeedPair enc)) :
+      ComputableInSpace (fun p : CHWalkIn α => f (toTuple p)) encB e SB :=
+    h.of_encIn_eq toTuple heq
+  have hlen_B := lift hlen_t
+  have hT_B := lift hT_t
+  have hB_B := lift hB_t
+  have hW_B := lift hW_t
+  have hN_B := lift hN_t
+  have hm_B := lift hm_t
+  have hScale_B := lift hScale_t
+  have hr_B := lift (chTriple_fst encCHSeedPair enc)
+  have hsp_B := lift (chTriple_mid encCHSeedPair enc)
+  dsimp only [toTuple] at hlen_B hT_B hB_B hW_B hN_B hm_B hScale_B hr_B hsp_B
   have hB_pos (a : α) : 0 < chB D (enc a).length :=
     radix_pos_of_radixExponent (State := State) c (enc a).length
   have hW_pos (a : α) : 0 < chW k D (enc a).length :=
     vertexBound_pos_of_pos (k := k) (hB_pos a)
-  let β := ℕ × (CHSeedPair × α)
-  let encB : β ↪ List Bool := encProd encNat (encProd encCHSeedPair enc)
-  let SB := chTripleBudget encCHSeedPair enc
-  have hr_B := chTriple_fst encCHSeedPair enc
-  have hsp_B := chTriple_mid encCHSeedPair enc
-  have hu_B := encCHSeedPair_u_budget hsp_B
-  have hv_B := encCHSeedPair_v_budget hsp_B
-  have hi_B := budget_natDiv hu_B hW_B
-  have hq0_B := budget_natMod hu_B hW_B
-  have hj_B := budget_natDiv hv_B hW_B
-  have ht_B := budget_natMod hv_B hW_B
-  have hbase_B := budget_natAdd
-    (budget_natMul
-      (budget_natAdd
-        (budget_natMul (budget_natAdd (budget_natMul hu_B hN_B) hv_B) hm_B)
-        hr_B)
-      hT_B)
-    hi_B
-  let regsAt (p : β) (s : ℕ) : CHWalkRegs :=
-    let (r, (sp, a)) := p
-    let len := (enc a).length
-    let cur := chWalkID M G (enc a) (chB D len) (chScale k d D K len) sp.seed
-      ((((sp.u * chN k d D len + sp.v) * chM k d D K len + r) * chT d len +
-        sp.u / chW k D len)) (sp.u % chW k D len) s
-    ⟨sp.v / chW k D len - sp.u / chW k D len, len, chB D len, chScale k d D K len, sp.seed,
-      (((sp.u * chN k d D len + sp.v) * chM k d D K len + r) * chT d len +
-        sp.u / chW k D len),
+  let regsAt (p : CHWalkIn α) (s : ℕ) : CHWalkRegs :=
+    let len := (enc p.input).length
+    let cur := chWalkID M G (enc p.input) (chB D len) (chScale k d D K len) p.seedPair.seed
+      ((((p.seedPair.u * chN k d D len + p.seedPair.v) * chM k d D K len + p.round) * chT d len +
+        p.seedPair.u / chW k D len)) (p.seedPair.u % chW k D len) s
+    ⟨p.seedPair.v / chW k D len - p.seedPair.u / chW k D len, len, chB D len,
+      chScale k d D K len, p.seedPair.seed,
+      (((p.seedPair.u * chN k d D len + p.seedPair.v) * chM k d D K len + p.round) * chT d len +
+        p.seedPair.u / chW k D len),
       s, cur, queryIndex (k := k) (chB D len) cur⟩
-  have hinit_B : ComputableInSpace (fun p : β => regsAt p 0) encB encCHWalkRegs SB :=
-    encCHWalkRegs_mk_budget (budget_natSub hj_B hi_B) hlen_B hB_B hScale_B
-      (encCHSeedPair_seed_budget hsp_B) hbase_B (budget_const 0) hq0_B
-      (queryIndex_budget (k := k) hB_B hq0_B)
-  have hstep_B := chWalkStep_inSpace M G hcG
-    (w := fun p : β => let (_, (_, a)) := p; enc a)
-    (chTriple_inputBit encCHSeedPair enc) (chTriple_log_le encCHSeedPair enc)
+  have hinit_B : ComputableInSpace (fun p : CHWalkIn α => regsAt p 0) encB encCHWalkRegs SB := by
+    have := queryIndex_budget (k := k) hB_B (by space : ComputableInSpace
+      (fun p : CHWalkIn α => p.seedPair.u % chW k D (enc p.input).length) encB encNat SB)
+    space [regsAt, chWalkID]
+  have hstep_B := chWalkStep_inSpace M G hcG (encB := encB) (S := SB)
+    (w := fun p : CHWalkIn α => enc p.input)
+    ((chTriple_inputBit encCHSeedPair enc).of_encIn_eq (encIn' := encProd encNat encB)
+      (fun q : ℕ × CHWalkIn α => (q.1, toTuple q.2)) (fun _ => rfl))
+    (fun p => by simpa only [encB, ← heq p] using chTriple_log_le encCHSeedPair enc (toTuple p))
   obtain ⟨cInit, hcInit⟩ := hinit_B.length_le
   obtain ⟨cB, hcB⟩ := hB_B.length_le
   obtain ⟨cW, hcW⟩ := hW_B.length_le
   let Kreg := cInit + cB + cW + 2
-  have hT_regs (p : β) (s : ℕ)
-      (hs : s ≤ let (_, (sp, a)) := p;
-        sp.v / chW k D (enc a).length - sp.u / chW k D (enc a).length) :
+  have hT_regs (p : CHWalkIn α) (s : ℕ)
+      (hs : s ≤ p.seedPair.v / chW k D (enc p.input).length -
+        p.seedPair.u / chW k D (enc p.input).length) :
       (encCHWalkRegs (regsAt p s)).length + SB p ≤ (18 * Kreg + 2) * (SB p + 1) + 20 := by
     rcases p with ⟨r, sp, a⟩
-    have h0 := hcInit (r, (sp, a))
-    have h1 := hcB (r, (sp, a))
-    have h2 := hcW (r, (sp, a))
-    have hs_len : (encNat s).length ≤ (encNat (regsAt (r, (sp, a)) s).bound).length :=
+    have h0 := hcInit ⟨r, sp, a⟩
+    have h1 := hcB ⟨r, sp, a⟩
+    have h2 := hcW ⟨r, sp, a⟩
+    have hs_len : (encNat s).length ≤ (encNat (regsAt ⟨r, sp, a⟩ s).bound).length :=
       length_encNat_mono hs
-    have hcur_len : (encNat (regsAt (r, (sp, a)) s).curID).length ≤
+    have hcur_len : (encNat (regsAt ⟨r, sp, a⟩ s).curID).length ≤
         (encNat (chW k D (enc a).length)).length :=
       length_encNat_mono (chWalkID_lt M G (enc a) (hB_pos a) _ _ _ _ (Nat.mod_lt _ (hW_pos a)) s).le
-    have hq_len : (encNat (regsAt (r, (sp, a)) s).query).length ≤
+    have hq_len : (encNat (regsAt ⟨r, sp, a⟩ s).query).length ≤
         (encNat (chB D (enc a).length)).length :=
       length_encNat_mono (queryIndex_lt (hB_pos a) _).le
     simp only [regsAt, chWalkID, encCHWalkRegs_apply, encCHWalkRegsFields,
@@ -1094,22 +1115,33 @@ private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : Hittin
     dsimp only [Kreg, SB] at *
     nlinarith
   have hloop := ComputableInSpace.loopWith
-    (step := chWalkStep M G fun p : β => let (_, (_, a)) := p; enc a)
+    (step := chWalkStep M G fun p : CHWalkIn α => enc p.input)
     (T := fun q => (encCHWalkRegs q.1).length + SB q.2)
     (B := fun p => (18 * Kreg + 2) * (SB p + 1) + 20)
-    regsAt (fun p => let (_, (sp, a)) := p;
-      sp.v / chW k D (enc a).length - sp.u / chW k D (enc a).length)
+    regsAt
+    (fun p => p.seedPair.v / chW k D (enc p.input).length -
+      p.seedPair.u / chW k D (enc p.input).length)
     hinit_B hstep_B (fun _ => rfl)
     (fun ⟨r, sp, a⟩ s hs => by simp only [chWalkStep, regsAt, ite_eq_left hs, chWalkID])
     (fun ⟨_, _, _⟩ => by simp only [chWalkStep, regsAt, Nat.lt_irrefl, ↓reduceIte])
     hT_regs
-  have hcurFin := encCHWalkRegs_curID_budget (hloop.weaken ⟨18 * Kreg + 25, fun p => by
-    have := chTriple_log_le encCHSeedPair enc p
-    dsimp only [SB] at *; nlinarith⟩)
-  exact (budget_ite (budget_natLe hi_B hj_B) (budget_natEq hcurFin ht_B)
-    (budget_const false)).of_enc_eq fun ⟨r, sp, a⟩ => by
-      dsimp only [chWalkTarget, regsAt]
-      by_cases h : sp.u / chW k D (enc a).length ≤ sp.v / chW k D (enc a).length <;> simp [h]
+  have hcurFin : ComputableInSpace _ encB encNat SB :=
+    encCHWalkRegs_curID_budget (hloop.weaken ⟨18 * Kreg + 25, fun p => by
+      have : (encB p).length.log2 ≤ SB p := by
+        simpa only [encB, SB, ← heq p] using chTriple_log_le encCHSeedPair enc (toTuple p)
+      dsimp only [SB] at *; nlinarith⟩)
+  clear hloop
+  have hstruct : ComputableInSpace (fun p : CHWalkIn α => chWalkTarget M G d D K enc (toTuple p))
+      encB encBool SB :=
+    (by space : ComputableInSpace (fun p : CHWalkIn α =>
+      if p.seedPair.u / chW k D (enc p.input).length ≤
+          p.seedPair.v / chW k D (enc p.input).length then
+        decide ((regsAt p (p.seedPair.v / chW k D (enc p.input).length -
+          p.seedPair.u / chW k D (enc p.input).length)).curID =
+          p.seedPair.v % chW k D (enc p.input).length)
+      else false) encB encBool SB).of_enc_eq fun ⟨_, _, _⟩ => rfl
+  exact hstruct.of_encIn_eq (encIn' := encProd encNat (encProd encCHSeedPair enc))
+    (fun q : ℕ × CHSeedPair × α => ⟨q.1, q.2.1, q.2.2⟩) (fun _ => rfl)
 
 private theorem chEmpCount_inSpace (M : MultiTapePTM k Bool State) (G : HittingSetGenerator)
     {cG : ℕ} (hcG : ∀ n, G.seedLen n ≤ cG * (Nat.log2 n + 1)) (c d K : ℕ)
@@ -1436,11 +1468,10 @@ private theorem chAcceptCountEst_inSpace (M : MultiTapePTM k Bool State) (G : Hi
     have ht_G := chTriple_fst encNat enc
     have hz_G := chTriple_mid encNat enc
     have hstart_G := chTriple_lift (encR := encNat) (startID_budget M.toNTM hB_S)
-    have hbad_G := bad_budget (k := k) (State := State) hB_G hlen_G ht_G
-    have hv_G := budget_natAdd (budget_natMul hT_G hW_G) ht_G
-    have hemp_G := chEmpCount_triple_inSpace M G hcG c d K
-      (encCHSeedPair_mk_budget hz_G hstart_G hv_G)
-    exact (budget_ite hbad_G hemp_G (budget_const 0)).of_enc_eq fun ⟨_, _, _⟩ => rfl
+    have := bad_budget (k := k) (State := State) hB_G hlen_G ht_G
+    have := chEmpCount_triple_inSpace M G hcG c d K
+      (encCHSeedPair_mk_budget hz_G hstart_G (budget_natAdd (budget_natMul hT_G hW_G) ht_G))
+    space [chAccTerm]
   obtain ⟨cwm, hcwm⟩ := (budget_natMul hW_S hm_S).length_le
   have hsum_le : (fun p : ℕ × α => (encNat (chAcceptCountEst M G d D K enc p)).length) ≼
       fun p : ℕ × α => (encNat p.1).length + chLogBudget enc p.2 := by

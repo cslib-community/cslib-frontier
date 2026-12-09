@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.NatCodec
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Permutation
 import Mathlib.Data.List.Rotate
 import Mathlib.Data.List.Sublists
@@ -947,8 +945,7 @@ theorem computableInPolyTime_gadgetNode {α : Type} {enc : α ↪ List Bool} {u 
     (hb : ComputableInPolyTime b enc encBool) :
     ComputableInPolyTime (fun a => gadgetNode (u a) (v a) (j a) (b a)) enc encNat := by
   have hbit : ComputableInPolyTime (fun a => if b a then Sum.inr (j a) else Sum.inl (j a))
-      enc (encSum encUnary encUnary) :=
-    ite' hb ((sumInr encUnary encUnary).comp hj) ((sumInl encUnary encUnary).comp hj)
+      enc (encSum encUnary encUnary) := by polytime
   have hinner : ComputableInPolyTime
       (fun a => (NatCodec.nat.sum .nat) (if b a then Sum.inr (j a) else Sum.inl (j a)))
       enc encNat :=
@@ -965,16 +962,7 @@ theorem computableInPolyTime_layers : ComputableInPolyTime layers encGraph encUn
 /-- **The reduction is polynomial-time.** -/
 @[fun_prop]
 theorem computableInPolyTime_reduce : ComputableInPolyTime reduce encGraph encGraph := by
-  have hm := computableInPolyTime_layers
-  have hv : ComputableInPolyTime (fun G => G.vertices.map origNode ++
-      G.edges.flatMap (gadgetVertices (layers G))) encGraph (encList encNat) := by
-    unfold gadgetVertices
-    fun_prop
-  have he : ComputableInPolyTime (fun G => G.edges.flatMap (gadgetArcs (layers G))) encGraph
-      (encList (encProd encNat encNat)) := by
-    unfold gadgetArcs
-    fun_prop
-  exact encGraph_mk_polyTime hv he
+  polytime [reduce, gadgetGraph, gadgetVertices, gadgetArcs]
 
 /-- A factor-two estimate of the cycle count decides Hamiltonicity using the factor-four gap.
 The inequalities avoid division: `#CYCLE ≤ 2A` and `A ≤ 2#CYCLE`. -/

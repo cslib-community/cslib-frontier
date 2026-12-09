@@ -13,14 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Stateless tree signatures from an indexed signature scheme
@@ -323,17 +318,7 @@ theorem computableInPolyTime_certifyStep :
       (encProd (encProd (encProd encUnary encBits) encCertState) encBool) encCertState := by
   have _ := computableInPolyTime_nodeKey (T := T) hcoins
   have _ := computableInPolyTime_signAt (T := T) hcoins
-  let E := encProd (encProd (encProd encUnary encBits) encCertState) encBool
-  have hchild : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × CertState) × Bool =>
-        nodeKey S T coins p.1.1.1 p.1.1.2 (p.1.2.node ++ [p.2]))
-      E (encProd encBits encBits) := by polytime
-  have hsig : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × CertState) × Bool =>
-        signAt S T coins p.1.1.2 p.1.2.node p.1.2.keyPair.2 p.2.toNat
-          (nodeKey S T coins p.1.1.1 p.1.1.2 (p.1.2.node ++ [p.2])).1)
-      E encBits := by polytime
-  exact encCertState_mk_polyTime (by polytime) hchild (by polytime)
+  realize_ppt [certifyStep]
 
 /-- Parameter and secret key bundled as the left input of `certify`. -/
 private structure KeyParam where
@@ -439,10 +424,9 @@ theorem computableInPolyTime_certify :
       have := Nat.mul_le_mul hconsumed
         (show 2 * (2 * Bk x + 1 + Bs x) + 1 ≤ 4 * Bk x + 2 * Bs x + 3 by omega)
       enc_len [encCertState_apply, encCertStateFields, hpath, hkey]
-  have hbridge : ComputableInPolyTime
+  exact (hmain.comp (by realize_ppt : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainInput))
-      (encProd (encProd encUnary encBits) encBits) encChainInput := by fun_prop
-  exact (hmain.comp hbridge).of_enc_eq fun _ => rfl
+      (encProd (encProd encUnary encBits) encBits) encChainInput)).of_enc_eq fun _ => rfl
 
 include hcoins in
 /-- Signing at a given leaf is computable in polynomial time. -/
@@ -473,21 +457,15 @@ include hcoins hkeyLen in
 theorem isPPTOn_keyGen :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S T coins keyLen) := by
   have _ := computableInPolyTime_nodeKey (T := T) hcoins
-  unfold keyGen
-  exact IsPPTOn.bind_with (left := encBits) (ComputableInPolyTime.sampleList hkeyLen)
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [keyGen]
 
 include hcoins hdepth in
 /-- Signing is uniformly strict PPT. -/
 theorem isPPTOn_sign :
     IsPPTOn (encProd encBits encBits) encBits
       (fun p => sign S T coins depth p.1 p.2) := by
-  have _ := keyDecoder.computableInPolyTime
   have _ := computableInPolyTime_signWithLeaf (T := T) hcoins
-  unfold sign
-  refine IsPPTOn.ite (by polytime) ?_ (ComputableInPolyTime.const []).isPPTOn
-  exact IsPPTOn.bind_with (left := encBits) (ComputableInPolyTime.sampleList (by polytime))
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [sign]
 
 /-- Input bundle for `chainCheck`. -/
 private structure ChainCheckInput where
@@ -512,19 +490,6 @@ private theorem computableInPolyTime_chainCheck :
       (fun q : ChainCheckInput => chainCheck S q.root q.leaf q.certificates)
       encChainCheckInput (encProd encBool encBits) := by
   have _ := S.verify_polyTime
-  have hzip : ComputableInPolyTime
-      (fun q : ChainCheckInput =>
-        (q.leaf.take (q.leaf.length - 1)).zip q.certificates)
-      encChainCheckInput (encList (encProd encBool (encProd encBits encBits))) :=
-    (ComputableInPolyTime.zip encBool (encProd encBits encBits)).comp
-      ((ComputableInPolyTime.bitsToList.comp (by polytime)).prod (by polytime))
-  have hstep' : ComputableInPolyTime
-      (fun p : (Bool × (Bool × List Bool)) × (Bool × (List Bool × List Bool)) =>
-        verifyStep S p.1.2 p.2)
-      (encProd (encProd encBool (encProd encBool encBits))
-        (encProd encBool (encProd encBits encBits)))
-      (encProd encBool encBits) := by
-    polytime [verifyStep]
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encBool) (encA := encProd encBool (encProd encBits encBits))
     (encL := encList (encProd encBool (encProd encBits encBits)))
@@ -533,9 +498,8 @@ private theorem computableInPolyTime_chainCheck :
       (q.leaf.take (q.leaf.length - 1)).zip q.certificates)
     (init := fun q => (true, q.root))
     (step := fun _ state e => verifyStep S state e)
-    (.const false) hzip (by polytime) hstep'
-    (growth := fun q => (encChainCheckInput q).length + 3)
-    (PolyBounded.self.add (.const 3)) ?_
+    (.const false) (by realize_ppt) (by realize_ppt) (by realize_ppt [verifyStep])
+    (growth := fun q => (encChainCheckInput q).length + 3) (by growth_poly) ?_
   rintro ⟨root, leaf, certs⟩ ⟨ok, curPk⟩ ⟨bit, childPk, sig⟩ he
   have hmem := length_le_encList_of_mem (encProd encBits encBits) (List.of_mem_zip he).2
   have hle : (encList (encProd encBits encBits) certs).length ≤

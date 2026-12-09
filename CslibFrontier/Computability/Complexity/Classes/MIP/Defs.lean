@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Probabilistic.Oracle.SingleOracle
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Multiprover interactive proofs (`MIP₂` and `MIP`)
@@ -124,11 +125,7 @@ theorem run_singleOracle_independent (P : ι → Prover Unit) (i₀ : ι)
       (fun x => (x.1, Function.update state i₀ x.2))).map
         (fun x => (x.1, x.2 i₀)) =
     ((P i₀).respond ((), msg)).run (state i₀)
-  rw [PMF.map_comp]
-  convert PMF.map_id (((P i₀).respond ((), msg)).run (state i₀)) using 1
-  congr 1
-  funext x
-  simp only [Function.comp_apply, Function.update_self, Prod.eta, id_eq]
+  exact PMF.map_map_eq_self _ fun _ => by simp only [Function.update_self, Prod.eta]
 
 /-- A single-channel verifier routed to prover `i₀` has the exact same acceptance probability
 against `independent P` as the original verifier against `P i₀`. -/

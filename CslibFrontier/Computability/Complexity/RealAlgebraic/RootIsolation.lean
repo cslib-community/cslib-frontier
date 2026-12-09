@@ -14,14 +14,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SturmBitBounds
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -238,12 +236,7 @@ private theorem coeffList_binOp_polyTime {op : ℚ → ℚ → ℚ}
         CoeffList.trim (List.zipWithAll (fun x y => op (x.getD 0) (y.getD 0)) pq.1 pq.2))
       (encProd encRatPoly encRatPoly) encRatPoly := by
   simp only [zipWithAll_getD_eq_map_range]
-  refine trim_computableInPolyTime.comp (mapWithInput
-    (range.comp (unary_max.comp (((length_list encRat).comp (fst _ _)).prod
-      ((length_list encRat).comp (snd _ _))))) ?_)
-  exact hop.comp
-    ((listGetDWithInput ((fst _ _).comp (fst _ _)) (snd _ _) 0).prod
-     (listGetDWithInput ((snd _ _).comp (fst _ _)) (snd _ _) 0))
+  polytime
 
 @[local fun_prop]
 private theorem coeffList_add_polyTime {α : Type} {encIn : α ↪ List Bool} {p q : α → List ℚ}
@@ -262,9 +255,7 @@ private theorem coeffList_sub_polyTime {α : Type} {encIn : α ↪ List Bool} {p
 @[local fun_prop]
 private theorem coeffList_neg_polyTime :
     ComputableInPolyTime (CoeffList.neg (R := ℚ)) encRatPoly encRatPoly := by
-  unfold CoeffList.neg
-  exact trim_computableInPolyTime.comp
-    (mapWith (rat_neg.comp (snd encBool encRat)) (const false) id')
+  polytime [CoeffList.neg]
 
 @[local fun_prop]
 private theorem coeffList_smul_polyTime {α : Type} {encIn : α ↪ List Bool}
@@ -289,13 +280,8 @@ private theorem coeffList_deriv_polyTime :
     ComputableInPolyTime (CoeffList.deriv (R := ℚ)) encRatPoly encRatPoly := by
   have hmap : ComputableInPolyTime
       (fun p : List ℚ => (List.range (p.length - 1)).map
-        fun i => p.getD (i + 1) 0 * ((i + 1 : ℕ) : ℚ))
-      encRatPoly encRatPoly := by
-    refine mapWithInput (by fun_prop) ?_
-    have hi1 : ComputableInPolyTime (fun q : List ℚ × ℕ => q.2 + 1)
-        (encProd encRatPoly encUnary) encUnary := by fun_prop
-    exact rat_mul' (listGetDWithInput (fst _ _) hi1 0)
-      (rat_natCast.comp (unary_to_binary.comp hi1))
+        fun i => p.getD (i + 1) 0 * ((i + 1 : ℕ) : ℚ)) encRatPoly encRatPoly := by
+    polytime
   refine (trim_computableInPolyTime.comp hmap).of_enc_eq fun p => congrArg encRatPoly ?_
   simp only [CoeffList.deriv, Function.comp_apply, Nat.cast_add, Nat.cast_one]
 
@@ -912,15 +898,12 @@ private theorem signVariations_rat_eq (l : List ℚ) :
     simp only [List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not] at hq
     exact hq.2
 
+@[local fun_prop]
 private theorem signVariations_polyTime :
     ComputableInPolyTime (List.signVariations (α := ℚ)) encRatPoly encUnary := by
-  have hnz : ComputableInPolyTime _ encRatPoly encRatPoly := filter (bool_not.comp rat_isZero)
-  have hbs : ComputableInPolyTime _ encRatPoly (encList encBool) :=
-    mapWith (rat_lt' (const 0) (snd encBool encRat)) (const false) hnz
-  have hzip := (zip encBool encBool).comp (hbs.prod ((listTail encBool).comp hbs))
-  have htest : ComputableInPolyTime (fun p : Bool × (Bool × Bool) => p.2.1 != p.2.2)
-      (encProd encBool (encProd encBool encBool)) encBool := of_finite _
-  exact (countPWith htest (const false) hzip).of_enc_eq fun l =>
+  exact (by polytime : ComputableInPolyTime (fun l : List ℚ =>
+    let bs := (l.filter (fun q => !decide (q = 0))).map (fun q => decide (0 < q))
+    (bs.zip bs.tail).countP (fun p => p.1 != p.2)) encRatPoly encUnary).of_enc_eq fun l =>
     congrArg encUnary (signVariations_rat_eq l)
 
 /-- Evaluating `Cslib.RealRoot.sturmVariationsList` at a rational point is computable in polynomial
@@ -928,9 +911,7 @@ time from `encProd encSturmSeq encRat` to `encUnary`. -/
 theorem sturmVariationsList_computableInPolyTime :
     ComputableInPolyTime (fun sx : List (List ℚ) × ℚ => sturmVariationsList sx.1 sx.2)
       (encProd encSturmSeq encRat) encUnary := by
-  unfold sturmVariationsList
-  exact signVariations_polyTime.comp
-    (mapWith evalCoeffList_computableInPolyTime (snd _ _) (fst _ _))
+  polytime [sturmVariationsList]
 
 @[local fun_prop]
 private theorem sturmVariationsList_polyTime' {α : Type} {encIn : α ↪ List Bool}
@@ -1000,14 +981,13 @@ theorem cauchyBoundNat_computableInPolyTime :
     funext cs
     simp only [cauchyBoundNat, List.getLastD_eq_getLast?, List.tail_reverse, List.reverse_reverse]
   rw [heq]
-  have ht := trim_computableInPolyTime
-  have hcond := unary_le' ((length_list encRat).comp ht) (const 1)
   have hb : ComputableInPolyTime
       (fun cs : List ℚ =>
         maxAbsList (CoeffList.trim cs).reverse.tail.reverse / |(CoeffList.trim cs).getLastD 1| + 1)
       encRatPoly encRat := by fun_prop
-  exact hcond.ite_decide (const 1)
-    (binary_add' (binary_div' (intBin_natAbs.comp (rat_num.comp hb)) (rat_den.comp hb)) (const 1))
+  exact (by polytime : ComputableInPolyTime (fun cs : List ℚ =>
+    decide ((CoeffList.trim cs).length ≤ 1)) encRatPoly encBool).ite_decide (const 1)
+    (by polytime)
 
 private theorem lcmDens_eq_foldl (cs : List ℚ) :
     lcmDens cs = cs.foldl (fun acc q => Nat.lcm acc q.den) 1 := by
@@ -1023,12 +1003,9 @@ private theorem lcmDens_eq_foldl (cs : List ℚ) :
 @[local fun_prop]
 private theorem lcmDens_polyTime :
     ComputableInPolyTime lcmDens encRatPoly encNat := by
-  have hstep : ComputableInPolyTime (fun p : ℕ × ℚ => Nat.lcm p.1 p.2.den)
-      (encProd encNat encRat) encNat :=
-    binary_lcm' (fst _ _) (rat_den.comp (snd _ _))
   have hfold := foldl' (encA := encRat) (encB := encNat) (encL := encRatPoly)
     (list := id) (init := fun _ => 1) (step := fun acc q => Nat.lcm acc q.den)
-    id' (const 1) hstep
+    id' (const 1) (binary_lcm' (fst _ _) (by polytime))
     (B := fun cs => 2 * ((encRatPoly cs).length + 1) ^ 2) (by growth_poly)
     fun cs i _ => by
       let L := (encRatPoly cs).length
@@ -1067,22 +1044,13 @@ private theorem sqNormList_eq_map_sum (ns : List ℤ) :
 
 private theorem mignotteSepSqInv_polyTime :
     ComputableInPolyTime mignotteSepSqInv encRatPoly encNat := by
-  have ht := trim_computableInPolyTime
-  have hd_u := unary_sub' ((length_list encRat).comp ht) (const 1)
-  have hd_b := unary_to_binary.comp hd_u
-  have hD := lcmDens_polyTime.comp ht
-  have hns : ComputableInPolyTime _ encRatPoly (encList encIntBin) :=
-    mapWith (intBin_mul' (rat_num.comp (snd _ _))
-      (intBin_natCast.comp (binary_div' (fst _ _) (rat_den.comp (snd _ _))))) hD ht
-  have hsn : ComputableInPolyTime _ encRatPoly encNat :=
-    binary_sum.comp (mapWith
-      (binary_mul' (intBin_natAbs.comp (snd encBool encIntBin))
-        (intBin_natAbs.comp (snd encBool encIntBin)))
-      (const false) hns)
-  refine (binary_mul'
-    (binary_pow' hd_b (unary_add' hd_u (const 2)))
-    (binary_pow' hsn (unary_sub' hd_u (const 1)))).of_enc_eq fun cs => congrArg encNat ?_
-  simp only [mignotteSepSqInv, clearDenomsList, sqNormList_eq_map_sum, Function.comp_apply]
+  let ns (cs : List ℚ) := (CoeffList.trim cs).map fun q =>
+    q.num * ((lcmDens (CoeffList.trim cs) / q.den : ℕ) : ℤ)
+  refine (by fun_prop : ComputableInPolyTime (fun cs : List ℚ =>
+    ((CoeffList.trim cs).length - 1) ^ ((CoeffList.trim cs).length - 1 + 2) *
+      (((ns cs).map fun a => a.natAbs * a.natAbs).sum) ^ ((CoeffList.trim cs).length - 1 - 1))
+    encRatPoly encNat).of_enc_eq fun cs => congrArg encNat ?_
+  simp only [mignotteSepSqInv, clearDenomsList, sqNormList_eq_map_sum, ns]
 
 private theorem clog4_eq_size_pred_div2 (X : ℕ) :
     Nat.clog 4 X = ((X - 1).size + 1) / 2 := by

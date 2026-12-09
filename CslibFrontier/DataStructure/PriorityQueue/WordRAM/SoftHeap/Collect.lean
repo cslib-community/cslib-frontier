@@ -217,73 +217,61 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
     exact ⟨whileSafe_of_not (by simp), FramedTriple.pure ⟨rfl, rfl, fun _ hi => nomatch hi⟩⟩
   | cons it rest ih =>
     cases fuel with
-    | zero => simp only [List.length_cons] at hfuel; omega
+    | zero =>
+      simp only [List.length_cons] at hfuel
+      omega
     | succ fuel' =>
       have hid_ne : hd ≠ 0 := hil.head_ne_zero (List.cons_ne_nil _ _)
       rcases ItemListRep.pop hil with ⟨rfl, _, _, hrest⟩
       set nxt := s.mem (itemBase + 3 * it.id + 2)
       set curOut₁ := if it.origKey < ck then curOut + 1 else curOut
+      have hlen_eq : (corrVals ck (it :: rest)).length =
+          (if it.origKey < ck then 1 else 0) + (corrVals ck rest).length := by
+        by_cases hcor : it.origKey < ck <;> simp [corrVals_cons, hcor]
+        omega
       have hstep := collectItemsStep_spec (ck := ck) (outBase := outBase) (curOut := curOut)
         hwf hil (hlt_items it List.mem_cons_self) fun hcor => by
-          simp only [corrVals_cons, hcor, ↓reduceIte, List.length_cons] at hcap; omega
-      obtain ⟨hv_st, -, hmod_st, hres_st, hfr_st, hval_st⟩ := framedTriple_iff_realization.mp hstep
-      set s₁ := (Memory.spec 0).clientState s
-        (collectItemsStep ((itemBase, ck, outBase), (it.id, curOut)))
+          simp only [hcor, ↓reduceIte] at hlen_eq
+          omega
+      obtain ⟨_, s₁, hres_eq, hs₁_eq, hft_st, hmod_st, ⟨rfl, hfr_st, hval_st⟩, hwf₁⟩ :=
+        (hstep.wellFormed hwf).exists_eq
       have hagree_rest : ∀ it' ∈ rest, ∀ k < 3,
           s.mem (itemBase + 3 * it'.id + k) = s₁.mem (itemBase + 3 * it'.id + k) := by
         intro it' hit' k hk
-        have hlt' := hlt_items it' (List.mem_cons_of_mem _ hit')
+        have hlt' := hlt_items it' (.tail _ hit')
         refine (hmod_st.mem_eq_of_not_mem (by omega) fun ⟨h1, h2⟩ => ?_).symm
-        by_cases hcor : it.origKey < ck
-        · simp only [corrVals_cons, hcor, ↓reduceIte, List.length_cons] at hcap h2
-          exact hdisj it' (List.mem_cons_of_mem _ hit') k hk _ h1 (by omega) rfl
-        · simp only [hcor, ↓reduceIte] at h2; omega
-      have hcap₁ : curOut₁ + (corrVals ck rest).length ≤ outCap := by
-        by_cases hcor : it.origKey < ck <;>
-          simp only [curOut₁, corrVals_cons, hcor, ↓reduceIte, List.length_cons] at hcap ⊢ <;> omega
+        split_ifs at hlen_eq h2
+        · exact hdisj it' (.tail _ hit') k hk _ h1 (by omega) rfl
+        · omega
+      have hcurOut₁ : curOut₁ = curOut + if it.origKey < ck then 1 else 0 := by
+        dsimp only [curOut₁]
+        split_ifs <;> omega
       obtain ⟨hsafe_ih, hft_ih⟩ := ih nxt (if nxt = 0 then 0 else tail) curOut₁ fuel'
-        (wellFormed_clientState hwf hv_st) (ItemListRep.congr hagree_rest hrest)
-        (by simp only [List.length_cons] at hfuel; omega) hcap₁
-        (fun it' hit' => hfr_st ▸ hlt_items it' (List.mem_cons_of_mem _ hit'))
+        hwf₁ (ItemListRep.congr hagree_rest hrest)
+        (Nat.le_of_succ_le_succ hfuel) (by omega)
+        (fun it' hit' => hfr_st ▸ hlt_items it' (.tail _ hit'))
         (hfr_st ▸ hout_lt)
-        (fun it' hit' k hk a ha1 ha2 =>
-          hdisj it' (List.mem_cons_of_mem _ hit') k hk a
-            (by dsimp only [curOut₁] at ha1; split_ifs at ha1 <;> omega) ha2)
-      have hlen_eq : (corrVals ck (it :: rest)).length =
-          (if it.origKey < ck then 1 else 0) + (corrVals ck rest).length := by
-        by_cases hcor : it.origKey < ck <;> simp [corrVals_cons, hcor]; omega
-      refine ⟨whileSafe_succ_pos hid_ne ⟨h16, hout_fit.of_le (by dsimp [collectCurOut]; omega)⟩
-        (hres_st ▸ hsafe_ih), ?_⟩
+        (fun it' hit' k hk a ha1 ha2 => hdisj it' (.tail _ hit') k hk a (by omega) ha2)
+      refine ⟨whileSafe_succ_pos hid_ne ⟨h16, show Fits w (curOut + 1) by fits⟩
+        (hres_eq ▸ hs₁_eq ▸ hsafe_ih), ?_⟩
       simp only [boundedWhile, ne_eq, hid_ne, not_false_eq_true, ↓reduceIte]
       refine FramedTriple.mono (c := 4 + 4 * rest.length) ?_
-        (by simp only [List.length_cons]; omega) fun _ _ => id
-      refine FramedTriple.seq hstep (fun a ⟨h1, h2⟩ => ⟨h1, by omega⟩) ?_
-      rw [hres_st]
-      refine hft_ih.weaken (fun a ⟨h1, h2⟩ => ?_) fun r s₂ ⟨hr2, hfr₂, hget₂⟩ hmod₂ => ?_
-      · by_cases hcor : it.origKey < ck <;>
-          simp only [curOut₁, corrVals_cons, hcor, ↓reduceIte, List.length_cons, Set.mem_Ico]
-            at h1 h2 ⊢ <;> omega
-      · refine ⟨by by_cases hcor : it.origKey < ck <;>
-            simp only [curOut₁, corrVals_cons, hcor, ↓reduceIte, List.length_cons] at hr2 ⊢ <;>
-            omega, hfr₂.trans hfr_st, fun i hi => ?_⟩
-        by_cases hcor : it.origKey < ck
-        · simp only [corrVals_cons, hcor, ↓reduceIte] at hi ⊢
-          cases i with
-          | zero =>
-            have hnot : outBase + curOut + 0 ∉
-                Set.Ico (outBase + curOut₁) (outBase + curOut₁ + (corrVals ck rest).length) := by
-              simp only [curOut₁, hcor, ↓reduceIte, Set.mem_Ico]; omega
-            have hlt0 : outBase + curOut + 0 < s₁.frontier := by
-              rw [hfr_st]; simp only [corrVals_cons, hcor, ↓reduceIte, List.length_cons] at hcap
-              omega
-            rw [hmod₂.mem_eq_of_not_mem hlt0 hnot, Nat.add_zero, hval_st hcor]; rfl
-          | succ j =>
-            simp only [List.length_cons] at hi
-            have hget := hget₂ j (by omega)
-            simp only [curOut₁, hcor, ↓reduceIte] at hget
-            rwa [show outBase + curOut + (j + 1) = outBase + (curOut + 1) + j by omega]
-        · simp only [corrVals_cons, curOut₁, hcor, ↓reduceIte] at hi hget₂ ⊢
-          exact hget₂ i hi
+        (Nat.le_of_eq (by rw [List.length_cons, Nat.mul_succ, Nat.add_comm])) fun _ _ => id
+      refine hft_st.call_eq (fun a ⟨h1, h2⟩ => ⟨h1, by omega⟩) ?_
+      refine hft_ih.weaken (fun a ⟨h1, h2⟩ => ⟨by omega, by omega⟩)
+        fun r s₂ ⟨hr2, hfr₂, hget₂⟩ hmod₂ => ⟨by omega, hfr₂.trans hfr_st, fun i hi => ?_⟩
+      by_cases hcor : it.origKey < ck
+      · simp only [corrVals_cons, curOut₁, hcor, ↓reduceIte] at hi hlen_eq hget₂ hmod₂ ⊢
+        cases i with
+        | zero =>
+          rw [hmod₂.mem_eq_of_not_mem (by omega) (fun ⟨h1, _⟩ => by omega),
+            Nat.add_zero, hval_st hcor]
+          rfl
+        | succ j =>
+          rw [show outBase + curOut + (j + 1) = outBase + (curOut + 1) + j by omega]
+          exact hget₂ j (Nat.lt_of_succ_lt_succ hi)
+      · simp only [corrVals_cons, curOut₁, hcor, ↓reduceIte] at hi hget₂ ⊢
+        exact hget₂ i hi
 
 private theorem collectItems_spec {w itemBase ck outBase hd tail curOut fuel outCap : ℕ}
     {items : List SHItem} {s : Memory.State}
@@ -331,14 +319,15 @@ private theorem collectNodeStep_head_zero_spec
         ∀ i (hi : i < (nodeCorruptedAt roots idx).length),
           s'.mem (outBase + curOut + i) = (nodeCorruptedAt roots idx)[i] := by
   have hn_lt : h.nodeBase + 12 * idx + 11 < s.frontier := by
-    have := hinv.nc_max; have := hinv.node_pool_lt; omega
+    have := hinv.nc_max
+    have := hinv.node_pool_lt
+    omega
   rw [hcor0, hcnt0]
   refine ⟨⟨h16, hidx_fit, fun hz => absurd hhd0 hz⟩, ?_⟩
   dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
     collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
-  refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
-  simp only [hhd0, ↓reduceIte]
-  exact FramedTriple.pure ⟨rfl, rfl, hinv, fun _ hi => nomatch hi⟩
+  framed_triple [hhd0]
+  exact ⟨rfl, rfl, hinv, fun _ hi => nomatch hi⟩
 
 private theorem collectNodeStep_spec
     {w ic₀ nc₀ maxItems maxNodes outBase outCount outCap fuel : ℕ}
@@ -365,24 +354,22 @@ private theorem collectNodeStep_spec
         ∀ i (hi : i < (nodeCorruptedAt roots idx).length),
           s'.mem (outBase + curOut + i) = (nodeCorruptedAt roots idx)[i] := by
   have h16 := hinv.fits16
-  have hidx_fit : Fits w (idx + 1) :=
-    hinv.wf.fits_of_lt_frontier (by have := hinv.nc_max; have := hinv.node_pool_lt; omega)
+  have hnc_max := hinv.nc_max
+  have hnode_lt := hinv.node_pool_lt
+  have hidx_fit : Fits w (idx + 1) := hinv.wf.fits_of_lt_frontier (by omega)
   by_cases hlive : idx ∈ forestNodeIds roots
-  · have hmem_fst : idx ∈ (forestNodeEntries roots).map Prod.fst :=
-      forestNodeEntries_map_fst roots ▸ hlive
-    rcases List.mem_map.mp hmem_fst with ⟨⟨e_id, e_ck, e_items⟩, he_in, hfst⟩
-    dsimp only at hfst; subst hfst
+  · rcases List.mem_map.mp (forestNodeEntries_map_fst roots ▸ hlive) with
+      ⟨⟨e_id, e_ck, e_items⟩, he_in, rfl⟩
     have hflt := list_filter_fst_eq_singleton
       (forestNodeEntries_map_fst roots ▸ hinv.nodeIds_nodup) he_in
     have hcor_eq : nodeCorruptedAt roots e_id = corrVals e_ck e_items := by
       simp [nodeCorruptedAt, hflt]
     have hcnt_eq : nodeItemCountAt roots e_id = e_items.length := by
       simp [nodeItemCountAt, hflt]
-    have ⟨t, ht_in, he_t⟩ : ∃ t ∈ roots, (e_id, e_ck, e_items) ∈ t.nodeEntries := by
-      simpa [forestNodeEntries, List.mem_flatMap] using he_in
+    obtain ⟨t, ht_in, he_t⟩ := List.mem_flatMap.mp he_in
     rcases (hinv.trees_mem t ht_in).nodeEntries_rep (e_id, e_ck, e_items) he_t with
       ⟨_, hck_eq, hil⟩
-    dsimp only at hcor_eq hcnt_eq hck_eq hil
+    dsimp only at hck_eq hil
     rw [hcor_eq] at hcap
     rw [hcor_eq, hcnt_eq]
     cases e_items with
@@ -395,42 +382,31 @@ private theorem collectNodeStep_spec
         hil.head_ne_zero (List.cons_ne_nil _ _)
       have hlen_le : (it :: rest).length ≤ fuel := by
         have hlen_fe := hinv.forestEntries_length_le
-        have hsub_len : ((it :: rest).map (fun x => (x, e_ck))).length ≤
-            (forestEntries roots).length := by
-          rw [← forestNodeEntries_flatMap]
-          exact list_length_le_flatMap (f := fun e => e.2.2.map (fun x => (x, e.2.1))) he_in
-        rw [List.length_map] at hsub_len; omega
-      have hmem_fe : ∀ x ∈ it :: rest, x.id ∈ forestItemIds roots := fun x hx =>
-        mem_forestItemIds_of_mem_entries (by
-          rw [← forestNodeEntries_flatMap, List.mem_flatMap]
-          exact ⟨(e_id, e_ck, it :: rest), he_in, List.mem_map_of_mem hx⟩)
-      have hlt_items : ∀ x ∈ it :: rest, h.itemBase + 3 * x.id + 2 < s.frontier := fun x hx => by
-        have := (hinv.itemIds_range x.id (hmem_fe x hx)).2
-        have := hinv.ic_max; have := hinv.item_pool_lt; omega
-      have hdisj_it : ∀ x ∈ it :: rest, ∀ k < 3, ∀ a,
-          outBase + curOut ≤ a → a < outBase + outCap → a ≠ h.itemBase + 3 * x.id + k := by
-        intro x hx k hk a ha1 ha2 heqa
-        have hxr := hinv.itemIds_range x.id (hmem_fe x hx)
-        have := hinv.ic_max
-        exact hout_disj a (by omega) ha2 (Or.inl ⟨by omega, by omega⟩)
-      obtain ⟨hsafe_c, hft_c⟩ := collectItems_spec h16 hinv.wf hil hlen_le hcap hlt_items
-        hout_lt hout_fit hdisj_it
+        have hsub_len := list_length_le_flatMap
+          (f := fun e : ℕ × ℕ × List SHItem => e.2.2.map (fun x => (x, e.2.1))) he_in
+        simp only [forestNodeEntries_flatMap, List.length_map] at hsub_len
+        omega
+      have hmem_fe (x : SHItem) (hx : x ∈ it :: rest) : x.id ∈ forestItemIds roots :=
+        mem_forestItemIds_of_mem_entries (forestNodeEntries_flatMap roots ▸
+          List.mem_flatMap.mpr ⟨(e_id, e_ck, it :: rest), he_in, List.mem_map_of_mem hx⟩)
+      have hic_max := hinv.ic_max
+      have hitem_lt := hinv.item_pool_lt
+      obtain ⟨hsafe_c, hft_c⟩ := collectItems_spec h16 hinv.wf hil hlen_le hcap
+        (fun x hx => by
+          have := (hinv.itemIds_range x.id (hmem_fe x hx)).2
+          omega)
+        hout_lt hout_fit fun x hx k hk a ha1 ha2 heqa => by
+          have := hinv.itemIds_range x.id (hmem_fe x hx)
+          exact hout_disj a (by omega) ha2 (.inl ⟨by omega, by omega⟩)
+      obtain ⟨_, s', -, -, hft_eq, hmod, ⟨rfl, hfr, hget⟩, hwf'⟩ :=
+        (hft_c.wellFormed hinv.wf).exists_eq
       refine ⟨⟨h16, hidx_fit, fun _ => hck_eq ▸ hsafe_c⟩, ?_⟩
-      have hn_lt : h.nodeBase + 12 * e_id + 11 < s.frontier := by
-        have := hinv.nc_max; have := hinv.node_pool_lt; omega
       dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
         collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
-      refine FramedTriple.mono (c := 4 * (it :: rest).length + 1 + 1) ?_ (by omega) fun _ _ => id
-      refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
-      simp only [hhd_ne, ↓reduceIte, hck_eq]
-      refine FramedTriple.call (c₂ := 0) (hft_c.wellFormed hinv.wf) subset_rfl
-        fun r s' ⟨⟨hr, hfr, hget⟩, hwf'⟩ hmod => ?_
-      refine FramedTriple.pure ⟨by rw [hr], hfr, ?_, hget⟩
-      refine hinv.congr_outside hwf' hfr fun a ha => ?_
-      have ha_lt : a < s.frontier := by
-        rcases ha with ⟨_, hhi⟩ | ⟨_, hhi⟩
-        · exact lt_of_lt_of_le hhi hinv.item_pool_lt
-        · exact lt_of_lt_of_le hhi hinv.node_pool_lt
+      framed_triple [hhd_ne, hck_eq]
+      refine ⟨rfl, hfr, hinv.congr_outside hwf' hfr fun a ha => ?_, hget⟩
+      have ha_lt : a < s.frontier :=
+        ha.elim (fun h => h.2.trans_le hitem_lt) (fun h => h.2.trans_le hnode_lt)
       exact hmod.mem_eq_of_not_mem ha_lt fun ⟨h1, h2⟩ => hout_disj a (by omega) (by omega) ha
   · have hnil := forestNodeEntries_filter_eq_nil hlive
     exact collectNodeStep_head_zero_spec h16 hinv hidx_le hidx_fit
@@ -484,13 +460,15 @@ private theorem collectNode_iterate_spec
     intro k m hk
     induction hk with
     | refl => exact le_rfl
-    | @step m _ ih => rw [hpref_succ m, List.length_append]; omega
+    | @step m _ ih =>
+      rw [hpref_succ m, List.length_append]
+      omega
   obtain ⟨hsafe, hft⟩ := FramedTriple.iterate_sum (w := w) (s := s)
     (body := collectNodeStep) (safe := collectNodeStepSafe)
     (d := (h.itemBase, h.nodeBase, outBase, fuel)) (n := n) (a₀ := (idx, curOut))
     (S := Set.Ico (outBase + curOut) (outBase + curOut + (pref n).length))
-    (cost := fun k => 2 + 4 * nodeItemCountAt roots (idx + k))
-    (inv := fun k st t =>
+    (fun k => 2 + 4 * nodeItemCountAt roots (idx + k))
+    (fun k st t =>
       st = (idx + k, curOut + (pref k).length) ∧
       t.frontier = s.frontier ∧
       SHInv w ic₀ nc₀ maxItems maxNodes h roots created t ∧
@@ -506,21 +484,19 @@ private theorem collectNode_iterate_spec
         (by omega)
       refine ⟨hsafe_k, hft_k.weaken (fun x ⟨h1, h2⟩ => ⟨by omega, by omega⟩)
         fun r t' ⟨hr', hfr', hinv', hget'⟩ hmod' => ?_⟩
-      refine ⟨by rw [hr', hpref_succ k, List.length_append]; ext <;> dsimp <;> omega,
-        hfr'.trans hfr, hinv', fun j hj => ?_⟩
+      refine ⟨hr'.trans (Prod.ext (by omega) ?_), hfr'.trans hfr, hinv', fun j hj => ?_⟩
+      · rw [hpref_succ k, List.length_append]
+        omega
       simp only [hpref_succ k] at hj ⊢
       by_cases hjk : j < (pref k).length
-      · have hnot : outBase + curOut + j ∉ Set.Ico (outBase + (curOut + (pref k).length))
-            (outBase + (curOut + (pref k).length) + (nodeCorruptedAt roots (idx + k)).length) := by
-          simp only [Set.mem_Ico]; omega
-        rw [hmod'.mem_eq_of_not_mem (by rw [hfr]; omega) hnot, hget_t j hjk,
-          List.getElem_append_left hjk]
-      · have hge : (pref k).length ≤ j := Nat.le_of_not_lt hjk
-        have hj' : j - (pref k).length < (nodeCorruptedAt roots (idx + k)).length := by
-          rw [List.length_append] at hj; omega
+      · rw [hmod'.mem_eq_of_not_mem (hfr.symm ▸ by omega) (fun ⟨h1, _⟩ => by omega),
+          hget_t j hjk, List.getElem_append_left hjk]
+      · have hj' : j - (pref k).length < (nodeCorruptedAt roots (idx + k)).length := by
+          rw [List.length_append] at hj
+          omega
         rw [show outBase + curOut + j =
               outBase + (curOut + (pref k).length) + (j - (pref k).length) by omega,
-          hget' (j - (pref k).length) hj', List.getElem_append_right hge])
+          hget' (j - (pref k).length) hj', List.getElem_append_right (Nat.le_of_not_lt hjk)])
     (fun _ _ h _ => h)
   exact ⟨hsafe, hft.mono (sum_range_collect_cost roots idx n).le fun _ _ => id⟩
 
@@ -558,73 +534,56 @@ theorem shCollectCorrupted_spec {w ic₀ nc₀ maxItems maxNodes outBase outCoun
       8 * (h.itemCount - ic₀) := by
   let keys := (List.range (h.nodeCount - nc₀)).map (fun i => (nc₀ + 1) + i)
   let written := keys.flatMap (nodeCorruptedAt roots)
-  have hkeys_nd : keys.Nodup :=
-    List.Nodup.map_on (fun _ _ _ _ hab => by omega) List.nodup_range
-  have hkeys_sub : ∀ e ∈ forestNodeEntries roots, e.1 ∈ keys := by
-    intro e he
-    have hrng := hinv.nodeIds_range e.1 (forestNodeEntries_map_fst roots ▸ List.mem_map_of_mem he)
-    exact List.mem_map.mpr ⟨e.1 - (nc₀ + 1), List.mem_range.mpr (by omega), by omega⟩
   have hperm_fne :
       (keys.flatMap (fun k => (forestNodeEntries roots).filter (fun e => decide (e.1 = k)))).Perm
         (forestNodeEntries roots) :=
-    List.flatMap_filter_key_perm Prod.fst hkeys_nd hkeys_sub
-  have hwritten_eq : written =
-      (keys.flatMap (fun k => (forestNodeEntries roots).filter (fun e => decide (e.1 = k)))).flatMap
-        (fun e => corrVals e.2.1 e.2.2) :=
-    (List.flatMap_assoc ..).symm
+    List.flatMap_filter_key_perm Prod.fst
+      (List.Nodup.map_on (fun _ _ _ _ hab => by omega) List.nodup_range) fun e he => by
+        have hrng := hinv.nodeIds_range e.1
+          (forestNodeEntries_map_fst roots ▸ List.mem_map_of_mem he)
+        exact List.mem_map.mpr ⟨e.1 - (nc₀ + 1), List.mem_range.mpr (by omega), by omega⟩
   have hcorr_flat :
       (forestNodeEntries roots).flatMap (fun e => corrVals e.2.1 e.2.2) =
-        ((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).map
-          (fun p => p.1.val) := by
+        ((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).map (·.1.val) := by
     rw [← forestNodeEntries_flatMap, List.filter_flatMap, List.map_flatMap]
     exact List.flatMap_congr fun ⟨_, ck, items⟩ _ => (filter_map_entries_eq_corrVals ck items).symm
   have hwritten_perm : written.Perm
-      (((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).map
-        (fun p => p.1.val)) := by
-    rw [hwritten_eq, ← hcorr_flat]
-    exact List.Perm.flatMap_right (fun e => corrVals e.2.1 e.2.2) hperm_fne
+      (((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).map (·.1.val)) := by
+    rw [show written = _ from (List.flatMap_assoc ..).symm, ← hcorr_flat]
+    exact hperm_fne.flatMap_right _
   have hwritten_len : written.length =
       ((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).length := by
     simpa [List.length_map] using hwritten_perm.length_eq
+  have hnc_le := hinv.nc_le
+  have hnc_max := hinv.nc_max
+  have hnode_lt := hinv.node_pool_lt
   obtain ⟨hsafe_it, hft_it⟩ := collectNode_iterate_spec (h.nodeCount - nc₀) (nc₀ + 1) outCount hinv
-    (by omega) (by have := hinv.nc_le; omega) hfuel le_rfl hout_lt hout_fit hout_disj
+    (by omega) (by omega) hfuel le_rfl hout_lt hout_fit hout_disj
     (hwritten_len.symm ▸ hout_le)
   have hsum_cnt : (keys.map (nodeItemCountAt roots)).sum = (forestEntries roots).length := by
-    have hperm_len := (List.Perm.flatMap_right
-      (fun ⟨_, ck, items⟩ => items.map (fun it => (it, ck))) hperm_fne).length_eq
+    have hperm_len := (hperm_fne.flatMap_right
+      (fun ⟨_, ck, items⟩ => items.map (fun it => (it, ck)))).length_eq
     rw [forestNodeEntries_flatMap] at hperm_len
     simp only [List.flatMap_assoc, List.length_flatMap, List.length_map] at hperm_len
     exact hperm_len
-  have hnc_fit : Fits w (nc₀ + 1) :=
-    hinv.wf.fits_of_lt_frontier
-      (by have := hinv.nc_le; have := hinv.nc_max; have := hinv.node_pool_lt; omega)
+  have hcost_le : 2 * (h.nodeCount - nc₀) + 4 * (keys.map (nodeItemCountAt roots)).sum ≤
+      8 * (h.itemCount - ic₀) := by
+    have := hinv.nc_roots_le
+    have := hinv.forestEntries_length_le
+    omega
+  have hnc_fit : Fits w (nc₀ + 1) := hinv.wf.fits_of_lt_frontier (by omega)
   have hft : FramedTriple w s (shCollectCorrupted (h, nc₀, outBase, outCount, fuel))
-      (8 * (h.itemCount - ic₀))
-      (Set.Ico (outBase + outCount) (outBase + outCount + written.length))
-      fun newOut s' =>
-        s'.frontier = s.frontier ∧
-        newOut = outCount + written.length ∧
+      (8 * (h.itemCount - ic₀)) (Set.Ico (outBase + outCount) (outBase + outCount + written.length))
+      fun newOut s' => s'.frontier = s.frontier ∧ newOut = outCount + written.length ∧
         SHInv w ic₀ nc₀ maxItems maxNodes h roots created s' ∧
-        ∀ j (hj : j < written.length), s'.mem (outBase + outCount + j) = written[j] := by
-    have hcost_le : 2 * (h.nodeCount - nc₀) + 4 * (keys.map (nodeItemCountAt roots)).sum ≤
-        8 * (h.itemCount - ic₀) := by
-      have := hinv.nc_roots_le; have := hinv.forestEntries_length_le; rw [hsum_cnt]; omega
-    exact (FramedTriple.call (c₂ := 0) hft_it subset_rfl
-      fun r s' ⟨hr, hfr, hinv', hget⟩ _ =>
-        FramedTriple.pure ⟨hfr, congrArg Prod.snd hr, hinv', hget⟩).mono
-      (by omega) fun _ _ => id
-  obtain ⟨hv, hcost, hfr, hmod, hres, hinv', hget⟩ := FramedTriple.realization_of_frontier_eq hft
-  refine ⟨hv, ⟨hinv.fits16, hinv.nc_le, hnc_fit, hsafe_it⟩, hres.trans (by rw [hwritten_len]), hfr,
-    fun a ha => by obtain ⟨h1, h2⟩ := hmod a ha; exact ⟨h1, by rw [hres]; omega⟩, hinv', ?_, hcost⟩
-  have hrange_eq : (List.range (((Memory.spec 0).clientResult s
-      (shCollectCorrupted (h, nc₀, outBase, outCount, fuel))) - outCount)).map
-      (fun i => ((Memory.spec 0).clientState s
-        (shCollectCorrupted (h, nc₀, outBase, outCount, fuel))).mem
-          (outBase + outCount + i)) = written := by
-    rw [hres, Nat.add_sub_cancel_left]
-    refine List.ext_getElem (by simp) fun i hi₁ _ => ?_
-    simp only [List.length_map, List.length_range] at hi₁
-    simpa only [List.getElem_map, List.getElem_range] using hget i hi₁
-  exact hrange_eq.symm ▸ hwritten_perm
+        ∀ j (hj : j < written.length), s'.mem (outBase + outCount + j) = written[j] :=
+    (hft_it.call (c₂ := 0) subset_rfl fun _ _ ⟨hr, hfr, hinv', hget⟩ _ =>
+      .pure ⟨hfr, congrArg Prod.snd hr, hinv', hget⟩).mono (by omega) fun _ _ => id
+  obtain ⟨hv, hcost, hfr, hmod, hres, hinv', hget⟩ := hft.realization_of_frontier_eq
+  refine ⟨hv, ⟨hinv.fits16, hnc_le, hnc_fit, hsafe_it⟩,
+    hres.trans (by rw [hwritten_len]), hfr,
+    fun a ha => ⟨(hmod a ha).1, hres.symm ▸ (Nat.add_assoc .. ▸ (hmod a ha).2)⟩, hinv', ?_, hcost⟩
+  refine (List.Perm.of_eq (List.ext_getElem (by simp [hres]) fun i _ hi => ?_)).trans hwritten_perm
+  simpa only [List.getElem_map, List.getElem_range] using hget i hi
 
 end Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap

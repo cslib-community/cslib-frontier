@@ -20,7 +20,9 @@ The promise problems of Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam a
 thresholds, derived from `localAndXorClass_MKtPAt` (Proposition 39 (A1O), at `n ^ 2` and `2 n ^ 2`
 with `n = log₂ N`) and `GapMCSP.localAndXorClass_yesSet` (Proposition 43 (B1O)); the AND-O-XOR
 shape excludes the constant `false`; and the boundary of `(n − k)`-Clique on three vertices
-(Proposition 50 (E1O)).
+(Proposition 50 (E1O)). For Theorem 47 (D1O): the instance at `MCSP[2 ^ √n]`, over formulas and
+over parity gates, and a promise problem that a GapAND over a gate reading nothing does not
+separate.
 -/
 
 set_option linter.privateModule false
@@ -118,6 +120,49 @@ example : ¬(⟨0, Fin.elim0, .gate (.base (.const false)) Fin.elim0⟩ :
   have := (congrArg (fun F : OracleFormula 0 =>
     Circuits.Formula.eval F (oracleInterpretation ⊤) Fin.elim0) h).trans (htrue gates)
   simp [Circuits.Boolean.interpretation] at this
+
+/-- The size bound `2 ^ √n` is `2 ^ o(n)`. -/
+private theorem subexponentiallyBounded_two_pow_sqrt :
+    SubexponentiallyBounded fun n => 2 ^ Nat.sqrt n := by
+  intro c
+  filter_upwards [eventually_ge_atTop ((3 * c + 1) * (3 * c + 1))] with n hn
+  have hsqrt : 3 * c + 1 ≤ Nat.sqrt n := Nat.le_sqrt.2 hn
+  have hclog : Nat.clog 2 (2 ^ Nat.sqrt n + 1) ≤ Nat.sqrt n + 1 := by
+    rw [Nat.clog_le_iff_le_pow one_lt_two, pow_succ]
+    have := Nat.one_le_two_pow (n := Nat.sqrt n)
+    omega
+  have hsq := Nat.sqrt_le n
+  nlinarith
+
+/-- Theorem 47 (D1O) for `MCSP[2 ^ √n]`. -/
+example : ∃ ℓ : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (ℓ N : ℝ) ≤ (N : ℝ) ^ ε) ∧
+    LocalGapAndFormulaClass (fun N => N + 1) ℓ (fun N => 4 ^ Nat.clog 2 N)
+      (GapMCSP.yesSet fun n => 2 ^ Nat.sqrt n) (GapMCSP.yesSet fun n => 2 ^ Nat.sqrt n)ᶜ :=
+  GapMCSP.localGapAndFormulaClass_yesSet subexponentiallyBounded_two_pow_sqrt
+
+/-- The same instance over parity gates. -/
+example : ∃ ℓ : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (ℓ N : ℝ) ≤ (N : ℝ) ^ ε) ∧
+    LocalGapAndXorClass (fun N => N + 1) ℓ
+      (GapMCSP.yesSet fun n => 2 ^ Nat.sqrt n) (GapMCSP.yesSet fun n => 2 ^ Nat.sqrt n)ᶜ :=
+  GapMCSP.localGapAndXorClass_yesSet subexponentiallyBounded_two_pow_sqrt
+
+/-- The reject side of the GapAND classes is a real condition: one oracle gate that reads nothing
+cannot accept the word `1` and reject the word `0`. -/
+example (S : ℕ → ℕ) :
+    ¬LocalGapAndFormulaClass (fun _ => 1) (fun _ => 0) S {[true]} {[false]} := by
+  rintro ⟨O, h⟩
+  obtain ⟨-, args, hlen, -, hyes, hno⟩ := h 1
+  have hargs : args 0 = [] := List.length_eq_zero_iff.1 (Nat.le_zero.1 (hlen 0))
+  have hsame (x y : BitString 1) :
+      Circuits.Formula.eval (OracleFormula.query (args 0)) (oracleInterpretation O) x = true →
+        Circuits.Formula.eval (OracleFormula.query (args 0)) (oracleInterpretation O) y =
+          true := by
+    rw [hargs, OracleFormula.eval_query_eq_true_iff, OracleFormula.eval_query_eq_true_iff]
+    exact id
+  have htrue := hsame (fun _ => true) (fun _ => false) (hyes (fun _ => true) rfl 0)
+  have hcount := hno (fun _ => false) rfl
+  rw [Finset.filter_true_of_mem fun r _ => Subsingleton.elim (0 : Fin 1) r ▸ htrue] at hcount
+  simp at hcount
 
 /-- A triangle is a clique on all three vertices. -/
 example : List.ofFn (fun _ : Fin (edgeCount 3) => true) ∈ largeCliqueWords fun _ => 0 := by

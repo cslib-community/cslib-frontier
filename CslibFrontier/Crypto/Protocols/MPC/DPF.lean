@@ -14,25 +14,14 @@ public import CslibFrontier.Crypto.Protocols.PIR.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Crypto.Primitives.PRG.Game
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.Neg
-import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Two-party distributed point functions and GGM-tree steps
@@ -684,21 +673,8 @@ private def finConsEquiv (α : Type) (n : ℕ) : α × (Fin n → α) ≃ (Fin (
 private theorem eval_treeDPFSimKey (κ n : ℕ) (Out : Type) [Fintype Out] [Nonempty Out] :
     ProbComp.eval (treeDPFSimKey κ n Out) = PMF.uniformOfFintype (DPFTreeKey κ n Out) := by
   simp only [treeDPFSimKey, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  have heq :
-      ((PMF.uniformOfFintype (BitString κ)).bind fun initSeed =>
-        (PMF.uniformOfFintype (Fin n → DPFCW κ)).bind fun cws =>
-          (PMF.uniformOfFintype Out).bind fun cwOut =>
-            PMF.pure ({ initSeed, cws, cwOut } : DPFTreeKey κ n Out)) =
-      (PMF.uniformOfFintype (BitString κ × (Fin n → DPFCW κ) × Out)).map
-        (dpfTreeKeyEquivProd κ n Out).symm := by
-    rw [← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    congr 1 with initSeed : 1
-    rw [PMF.map_comp, PMF.map_bind]
-    congr 1 with cws : 1
-    rw [PMF.map_comp]
-    rfl
-  rw [heq]
-  exact PMF.uniformOfFintype_map_equiv (dpfTreeKeyEquivProd κ n Out).symm
+  conv_rhs => rw [← PMF.bind_pure (PMF.uniformOfFintype _)]
+  relabel_uniform (dpfTreeKeyEquivProd κ n Out).symm
 
 /-- Symmetric tail generation seen from party `b`'s viewpoint given `(stB, stOther)`. -/
 private def dpfGenTailParty {κ : ℕ} {Out : Type} [AddCommGroup Out]
@@ -938,23 +914,8 @@ private theorem hybridTailDist_self_eq_uniform {κ : ℕ} {Out : Type} [AddCommG
       hybridTailDist_self_eq_uniform prg convert hconv b (dpfStep prg stB cw₀ (α 0))
         (Fin.tail α) β
     simp_rw [hih]
-    have hprod :
-        ((PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
-          (PMF.uniformOfFintype ((Fin m → DPFCW κ) × Out)).map fun tail =>
-            (Fin.cons cw₀ tail.fst, tail.snd)) =
-          (PMF.uniformOfFintype (DPFCW κ × (Fin m → DPFCW κ) × Out)).map
-            (fun p : DPFCW κ × (Fin m → DPFCW κ) × Out =>
-              ((Fin.cons p.fst p.snd.fst : Fin (m + 1) → DPFCW κ), p.snd.snd)) := by
-      conv_rhs => rw [← PMF.uniformOfFintype_prod]
-      rw [PMF.map_bind]
-      congr 1 with cw₀ : 1
-      rw [PMF.map_comp]
-      rfl
-    rw [hprod]
-    let e : (DPFCW κ × (Fin m → DPFCW κ) × Out) ≃ (Fin (m + 1) → DPFCW κ) × Out :=
-      (Equiv.prodAssoc (DPFCW κ) (Fin m → DPFCW κ) Out).symm.trans
-        (Equiv.prodCongr (finConsEquiv (DPFCW κ) m) (Equiv.refl Out))
-    exact PMF.uniformOfFintype_map_equiv e
+    relabel_uniform ((Equiv.prodAssoc (DPFCW κ) (Fin m → DPFCW κ) Out).symm.trans
+      (Equiv.prodCongr (finConsEquiv (DPFCW κ) m) (Equiv.refl Out)))
 
 private theorem hybridTailDist_n_eq_sim {κ n : ℕ} {Out : Type} [AddCommGroup Out]
     [Fintype Out] [Nonempty Out]
@@ -968,19 +929,7 @@ private theorem hybridTailDist_n_eq_sim {κ n : ℕ} {Out : Type} [AddCommGroup 
       ProbComp.eval (treeDPFSimKey κ n Out) := by
   simp_rw [hybridTailDist_self_eq_uniform prg convert hconv b _ α β]
   rw [eval_treeDPFSimKey]
-  have hprod :
-      ((PMF.uniformOfFintype (BitString κ)).bind fun sB =>
-        (PMF.uniformOfFintype ((Fin n → DPFCW κ) × Out)).map fun tail =>
-          ({ initSeed := sB, cws := tail.fst, cwOut := tail.snd } : DPFTreeKey κ n Out)) =
-        (PMF.uniformOfFintype (BitString κ × (Fin n → DPFCW κ) × Out)).map
-          (dpfTreeKeyEquivProd κ n Out).symm := by
-    conv_rhs => rw [← PMF.uniformOfFintype_prod]
-    rw [PMF.map_bind]
-    congr 1 with sB : 1
-    rw [PMF.map_comp]
-    rfl
-  rw [hprod]
-  exact PMF.uniformOfFintype_map_equiv (dpfTreeKeyEquivProd κ n Out).symm
+  relabel_uniform (dpfTreeKeyEquivProd κ n Out).symm
 
 /-- Single-coordinate PRG reduction adversary for level `ω : Fin n`, given party `b`'s node
 state `stB` at level `ω`. -/
@@ -1026,29 +975,7 @@ private theorem eval_stepAdv_real_and_ideal {κ : ℕ} {Out : Type} [AddCommGrou
         dsimp only [Function.comp_def]
         rw [dpfGenTailParty_succ]
         rfl
-      · simp only [PRG.Generator.idealExperiment, treeDPFStepAdv, Fin.cases_zero, Fin.val_zero,
-          hybridTailDist]
-        rw [← PMF.uniformOfFintype_bind_bijective
-          (dpfHopEquiv prg stB.seed stB.ctrl (α 0)).symm.bijective (fun _ => rfl)]
-        have hsimp : (PMF.uniformOfFintype (DPFCW κ × BitString κ)).bind (fun p =>
-            let outOther := (dpfHopEquiv prg stB.seed stB.ctrl (α 0)).symm p
-            let cw := dpfCWFromOut prg stB.seed outOther (α 0)
-            let stB' := dpfStep prg stB cw (α 0)
-            let stOther' := dpfStepOut outOther (!stB.ctrl) cw (α 0)
-            let tail := dpfGenTailParty prg convert b stB' stOther' (Fin.tail α) β
-            D (Fin.cons cw tail.fst, tail.snd)) =
-            ((PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
-              ((PMF.uniformOfFintype (BitString κ)).map fun sOther' =>
-                dpfGenTailParty prg convert b (dpfStep prg stB cw₀ (α 0))
-                  ⟨sOther', !(dpfStep prg stB cw₀ (α 0)).ctrl⟩ (Fin.tail α) β).map fun tail =>
-                (Fin.cons cw₀ tail.fst, tail.snd)).bind D := by
-          rw [← PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_bind]
-          congr 1 with cw₀ : 1
-          rw [PMF.bind_map, PMF.bind_map, PMF.bind_map]
-          congr 1 with sOther' : 1
-          obtain ⟨hcw, hnode⟩ := dpfHopEquiv_symm_spec prg stB (α 0) cw₀ sOther'
-          dsimp only [Function.comp_def]
-          rw [hcw, hnode]
+      · simp only [PRG.Generator.idealExperiment, treeDPFStepAdv, Fin.cases_zero, Fin.val_zero]
         have hhyb1 : hybridTailDist prg convert 1 b stB α β =
             (PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
               ((PMF.uniformOfFintype (BitString κ)).map fun sOther' =>
@@ -1056,8 +983,10 @@ private theorem eval_stepAdv_real_and_ideal {κ : ℕ} {Out : Type} [AddCommGrou
                   ⟨sOther', !(dpfStep prg stB cw₀ (α 0)).ctrl⟩ (Fin.tail α) β).map fun tail =>
                 (Fin.cons cw₀ tail.fst, tail.snd) := by
           cases m <;> rfl
-        rw [hsimp, ← hhyb1]
-        rfl
+        rw [hhyb1]
+        relabel_uniform (dpfHopEquiv prg stB.seed stB.ctrl (α 0)).symm with p
+        obtain ⟨hcw, hnode⟩ := dpfHopEquiv_symm_spec prg stB (α 0) p.1 p.2
+        rw [hcw, hnode]
     · have ih (cw₀ : DPFCW κ) := eval_stepAdv_real_and_ideal b prg convert ω'
         (dpfStep prg stB cw₀ (α 0)) (Fin.tail α) β
         (fun tail => D (Fin.cons cw₀ tail.fst, tail.snd))
@@ -1277,11 +1206,9 @@ private theorem map_encodeDPFCW_uniform (κ : ℕ) :
             simp only [h3, show ¬ κ + 1 < κ by omega, ↓reduceIte, show κ + 1 - κ = 1 by omega,
               List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, hlt, ↓reduceDIte]
             exact congrArg u (Fin.ext h3.symm) }
-  have heq : (encodeDPFCW : DPFCW κ → List Bool) = List.ofFn ∘ e := by
-    funext cw
-    exact (BitString.ofFn_ofList (length_encodeDPFCW cw)).symm
-  rw [heq, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e]
-  rfl
+  rw [BitString.uniformList]
+  relabel_uniform e with cw
+  exact (BitString.ofFn_ofList (length_encodeDPFCW cw)).symm
 
 private theorem map_flatten_encodeDPFCW_uniform (κ : ℕ) :
     ∀ n : ℕ,
@@ -1293,32 +1220,16 @@ private theorem map_flatten_encodeDPFCW_uniform (κ : ℕ) :
     exact PMF.bind_const _ _
   | n + 1 => by
     rw [show (n + 1) * (κ + 2) = (κ + 2) + n * (κ + 2) by ring, BitString.uniformList_add,
-      ← map_encodeDPFCW_uniform κ, ← map_flatten_encodeDPFCW_uniform κ n,
-      ← PMF.uniformOfFintype_map_equiv (finConsEquiv (DPFCW κ) n),
-      ← PMF.uniformOfFintype_prod, PMF.map_comp, PMF.map_bind, PMF.bind_map]
-    congr 1; funext cw₀
-    dsimp only [Function.comp_def]
-    rw [PMF.map_comp, PMF.map_comp]
-    congr 1; funext rest
+      ← map_encodeDPFCW_uniform κ, ← map_flatten_encodeDPFCW_uniform κ n]
+    relabel_uniform (finConsEquiv (DPFCW κ) n) with p
     simp [finConsEquiv, List.ofFn_succ]
 
 private theorem eval_treeDPFSimKey_map_encode (κ n : ℕ) :
     (ProbComp.eval (treeDPFSimKey κ n (BitString κ))).map encodeDPFTreeKey =
       BitString.uniformList (κ + n * (κ + 2) + κ) := by
-  rw [eval_treeDPFSimKey,
-    ← PMF.uniformOfFintype_map_equiv (dpfTreeKeyEquivProd κ n (BitString κ)).symm,
-    PMF.map_comp, BitString.uniformList_add, BitString.uniformList_add,
-    ← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_bind]
-  rw [show BitString.uniformList κ = (PMF.uniformOfFintype (BitString κ)).map List.ofFn from rfl,
-    PMF.bind_map]
-  congr 1; funext initSeed
-  dsimp only [Function.comp_def]
-  rw [PMF.map_bind, ← map_flatten_encodeDPFCW_uniform κ n, PMF.bind_map, PMF.bind_map,
-    PMF.map_bind]
-  congr 1; funext cws
-  dsimp only [Function.comp_def]
-  rw [PMF.map_comp, PMF.map_comp, PMF.map_comp]
-  rfl
+  rw [eval_treeDPFSimKey, BitString.uniformList_add, BitString.uniformList_add,
+    ← map_flatten_encodeDPFCW_uniform κ n, BitString.uniformList]
+  relabel_uniform (dpfTreeKeyEquivProd κ n (BitString κ)).symm
 
 /-! ### Pure word-level BGI GGM-tree routines and polynomial-time witnesses -/
 
@@ -1423,24 +1334,6 @@ private theorem length_dpfCWWordFromOut_le (κ : ℕ) (outB outOther : List Bool
   dsimp only [dpfCWWordFromOut]
   cases keep <;> simp
 
-private theorem dpfStepWordOut_polyTime :
-    ComputableInPolyTime
-      (fun p : (ℕ × List Bool × Bool) × (List Bool × Bool) =>
-        dpfStepWordOut p.fst.fst p.fst.snd.fst p.fst.snd.snd p.snd.fst p.snd.snd)
-      (encProd (encProd encUnary (encProd encBits encBool)) (encProd encBits encBool))
-      (encProd encBits encBool) := by
-  unfold dpfStepWordOut
-  polytime
-
-private theorem dpfCWWordFromOut_polyTime :
-    ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (List Bool × Bool) =>
-        dpfCWWordFromOut p.fst.fst p.fst.snd p.snd.fst p.snd.snd)
-      (encProd (encProd encUnary encBits) (encProd encBits encBool))
-      encBits := by
-  unfold dpfCWWordFromOut
-  polytime
-
 private abbrev encDPFTailState :
     ((List Bool × Bool) × (List Bool × Bool) × List Bool) ↪ List Bool :=
   encProd (encProd encBits encBool) (encProd (encProd encBits encBool) encBits)
@@ -1452,34 +1345,7 @@ private theorem dpfGenTailStep_polyTime {generator : List Bool → List Bool}
         dpfGenTailStep generator p.fst.fst p.fst.snd p.snd)
       (encProd (encProd (encProd encUnary encBits) encDPFTailState) encUnary)
       encDPFTailState := by
-  let encIn := encProd (encProd (encProd encUnary encBits) encDPFTailState) encUnary
-  have hκ : ComputableInPolyTime (fun p => p.fst.fst.fst) encIn encUnary := by polytime
-  have hα : ComputableInPolyTime (fun p => p.fst.fst.snd) encIn encBits := by polytime
-  have hsB : ComputableInPolyTime (fun p => p.fst.snd.fst.fst) encIn encBits := by polytime
-  have htB : ComputableInPolyTime (fun p => p.fst.snd.fst.snd) encIn encBool := by polytime
-  have hsO : ComputableInPolyTime (fun p => p.fst.snd.snd.fst.fst) encIn encBits := by polytime
-  have htO : ComputableInPolyTime (fun p => p.fst.snd.snd.fst.snd) encIn encBool := by polytime
-  have hcws : ComputableInPolyTime (fun p => p.fst.snd.snd.snd) encIn encBits := by polytime
-  have hi : ComputableInPolyTime (fun p => p.snd) encIn encUnary := by polytime
-  have hkeep : ComputableInPolyTime (fun p => p.fst.fst.snd.getD p.snd false) encIn encBool := by
-    polytime
-  have houtB : ComputableInPolyTime (fun p => generator p.fst.snd.fst.fst) encIn encBits :=
-    hgen.comp hsB
-  have houtO : ComputableInPolyTime (fun p => generator p.fst.snd.snd.fst.fst) encIn encBits :=
-    hgen.comp hsO
-  have hcw : ComputableInPolyTime
-      (fun p => dpfCWWordFromOut p.fst.fst.fst (generator p.fst.snd.fst.fst)
-        (generator p.fst.snd.snd.fst.fst) (p.fst.fst.snd.getD p.snd false))
-      encIn encBits :=
-    dpfCWWordFromOut_polyTime.comp ((hκ.prod houtB).prod (houtO.prod hkeep))
-  have hnextB := dpfStepWordOut_polyTime.comp ((hκ.prod (houtB.prod htB)).prod (hcw.prod hkeep))
-  have hnextO := dpfStepWordOut_polyTime.comp ((hκ.prod (houtO.prod htO)).prod (hcw.prod hkeep))
-  have hcws' : ComputableInPolyTime
-      (fun p => p.fst.snd.snd.snd ++ dpfCWWordFromOut p.fst.fst.fst (generator p.fst.snd.fst.fst)
-        (generator p.fst.snd.snd.fst.fst) (p.fst.fst.snd.getD p.snd false))
-      encIn encBits :=
-    ComputableInPolyTime.bitsAppend hcws hcw
-  exact hnextB.prod (hnextO.prod hcws')
+  realize_ppt [dpfGenTailStep, dpfStepWordOut, dpfCWWordFromOut]
 
 private theorem dpfGenTailWord_polyTime {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) :
@@ -1492,20 +1358,17 @@ private theorem dpfGenTailWord_polyTime {generator : List Bool → List Bool}
       encBits := by
   let encIn := encProd (encProd encUnary (encProd encBits encBits))
     (encProd (encProd encBits encBool) (encProd encBits encBool))
-  have hpar : ComputableInPolyTime (fun x => (x.fst.fst, x.fst.snd.fst))
-      encIn (encProd encUnary encBits) := by polytime
-  have hlist : ComputableInPolyTime (fun x => List.range x.fst.snd.fst.length)
-      encIn (encList encUnary) := by polytime
-  have hinit : ComputableInPolyTime (fun x => (x.snd.fst, x.snd.snd, ([] : List Bool)))
-      encIn encDPFTailState := by polytime
-  have hgrowth_pt : ComputableInPolyTime (fun x => 9 * x.fst.fst + 12) encIn encUnary := by
-    polytime
-  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
+  have _ := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encProd encUnary encBits) (encL := encList encUnary)
     (encB := encDPFTailState) (encA := encUnary) (encIn := encIn)
-    hpar hlist hinit (dpfGenTailStep_polyTime hgen)
+    (par := fun x => (x.fst.fst, x.fst.snd.fst))
+    (list := fun x => List.range x.fst.snd.fst.length)
+    (init := fun x => (x.snd.fst, x.snd.snd, ([] : List Bool)))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (dpfGenTailStep_polyTime hgen)
     (growth := fun x => 9 * x.fst.fst + 12)
-    (by simpa only [encUnary_apply, List.length_replicate] using hgrowth_pt.polyBounded_length)
+    (by simpa only [encUnary_apply, List.length_replicate] using
+      (by realize_ppt : ComputableInPolyTime (fun x => 9 * x.fst.fst + 12) encIn encUnary)
+        |>.polyBounded_length)
     (fun x st i _ => by
       have h1 := length_dpfStepWordOut_le x.fst.fst (generator st.fst.fst) st.fst.snd
         (dpfCWWordFromOut x.fst.fst (generator st.fst.fst) (generator st.snd.fst.fst)
@@ -1520,33 +1383,7 @@ private theorem dpfGenTailWord_polyTime {generator : List Bool → List Bool}
       have hb1 : ∀ u : Bool, (encBool u).length = 1 := fun u => by cases u <;> rfl
       simp only [hb1]
       omega)
-  have hβ : ComputableInPolyTime (fun x => x.fst.snd.snd) encIn encBits := by polytime
-  have hfB : ComputableInPolyTime
-      (fun x => ((List.range x.fst.snd.fst.length).foldl
-        (dpfGenTailStep generator (x.fst.fst, x.fst.snd.fst))
-        (x.snd.fst, x.snd.snd, [])).fst.fst) encIn encBits :=
-    (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp hfold)
-  have hfO : ComputableInPolyTime
-      (fun x => ((List.range x.fst.snd.fst.length).foldl
-        (dpfGenTailStep generator (x.fst.fst, x.fst.snd.fst))
-        (x.snd.fst, x.snd.snd, [])).snd.fst.fst) encIn encBits :=
-    (ComputableInPolyTime.fst _ _).comp
-      ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hfold))
-  have hfC : ComputableInPolyTime
-      (fun x => ((List.range x.fst.snd.fst.length).foldl
-        (dpfGenTailStep generator (x.fst.fst, x.fst.snd.fst))
-        (x.snd.fst, x.snd.snd, [])).snd.snd) encIn encBits :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hfold)
-  have hcwOut : ComputableInPolyTime
-      (fun x => List.zipWith xor (List.zipWith xor x.fst.snd.snd
-        ((List.range x.fst.snd.fst.length).foldl
-          (dpfGenTailStep generator (x.fst.fst, x.fst.snd.fst))
-          (x.snd.fst, x.snd.snd, [])).fst.fst)
-        ((List.range x.fst.snd.fst.length).foldl
-          (dpfGenTailStep generator (x.fst.fst, x.fst.snd.fst))
-          (x.snd.fst, x.snd.snd, [])).snd.fst.fst) encIn encBits := by
-    polytime
-  exact ComputableInPolyTime.bitsAppend hfC hcwOut
+  realize_ppt [dpfGenTailWord]
 
 private theorem dpfPrefixStep_polyTime {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) :
@@ -1556,21 +1393,7 @@ private theorem dpfPrefixStep_polyTime {generator : List Bool → List Bool}
       (encProd (encProd (encProd encUnary (encProd encBits encBits)) (encProd encBits encBool))
         encUnary)
       (encProd encBits encBool) := by
-  let encIn := encProd
-    (encProd (encProd encUnary (encProd encBits encBits)) (encProd encBits encBool)) encUnary
-  have hκ : ComputableInPolyTime (fun p => p.fst.fst.fst) encIn encUnary := by polytime
-  have hs : ComputableInPolyTime (fun p => p.fst.snd.fst) encIn encBits := by polytime
-  have ht : ComputableInPolyTime (fun p => p.fst.snd.snd) encIn encBool := by polytime
-  have hout : ComputableInPolyTime (fun p => generator p.fst.snd.fst) encIn encBits :=
-    hgen.comp hs
-  have hcw : ComputableInPolyTime
-      (fun p => (p.fst.fst.snd.snd.drop (p.snd * (p.fst.fst.fst + 2))).take (p.fst.fst.fst + 2))
-      encIn encBits := by
-    polytime
-  have hdir : ComputableInPolyTime (fun p => p.fst.fst.snd.fst.getD p.snd false)
-      encIn encBool := by
-    polytime
-  exact dpfStepWordOut_polyTime.comp ((hκ.prod (hout.prod ht)).prod (hcw.prod hdir))
+  realize_ppt [dpfPrefixStep, dpfStepWordOut]
 
 private theorem dpfAdvancePrefixWord_polyTime {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) :
@@ -1583,20 +1406,15 @@ private theorem dpfAdvancePrefixWord_polyTime {generator : List Bool → List Bo
       (encProd encBits encBool) := by
   let encIn := encProd (encProd encUnary (encProd encBits encBits))
     (encProd (encProd encBits encBool) encUnary)
-  have hpar : ComputableInPolyTime (fun x => x.fst)
-      encIn (encProd encUnary (encProd encBits encBits)) := by polytime
-  have hlist : ComputableInPolyTime (fun x => List.range x.snd.snd)
-      encIn (encList encUnary) := by polytime
-  have hinit : ComputableInPolyTime (fun x => x.snd.fst)
-      encIn (encProd encBits encBool) := by polytime
-  have hgrowth_pt : ComputableInPolyTime (fun x => 2 * x.fst.fst + 2) encIn encUnary := by
-    polytime
   exact ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encProd encUnary (encProd encBits encBits)) (encL := encList encUnary)
     (encB := encProd encBits encBool) (encA := encUnary) (encIn := encIn)
-    hpar hlist hinit (dpfPrefixStep_polyTime hgen)
+    (par := Prod.fst) (list := fun x => List.range x.snd.snd) (init := fun x => x.snd.fst)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (dpfPrefixStep_polyTime hgen)
     (growth := fun x => 2 * x.fst.fst + 2)
-    (by simpa only [encUnary_apply, List.length_replicate] using hgrowth_pt.polyBounded_length)
+    (by simpa only [encUnary_apply, List.length_replicate] using
+      (by realize_ppt : ComputableInPolyTime (fun x => 2 * x.fst.fst + 2) encIn encUnary)
+        |>.polyBounded_length)
     (fun x st i _ => by
       have h1 := length_dpfStepWordOut_le x.fst.fst (generator st.fst) st.snd
         ((x.fst.snd.snd.drop (i * (x.fst.fst + 2))).take (x.fst.fst + 2))
@@ -1605,52 +1423,6 @@ private theorem dpfAdvancePrefixWord_polyTime {generator : List Bool → List Bo
       have hb1 : ∀ u : Bool, (encBool u).length = 1 := fun u => by cases u <;> rfl
       simp only [hb1]
       omega)
-
-private theorem treeDPFAssembleWord_full_polyTime {generator : List Bool → List Bool} (b : Bool)
-    {α β : ℕ → List Bool}
-    (hgen : ComputableInPolyTime generator encBits encBits)
-    (hα : ComputableInPolyTime α encUnary encBits)
-    (hβ : ComputableInPolyTime β encUnary encBits) :
-    ComputableInPolyTime
-      (fun x : (((ℕ × List Bool) × ℕ) × List Bool) × List Bool =>
-        treeDPFAssembleWord generator x.fst.fst.fst.fst b (α x.fst.fst.fst.fst)
-          (β x.fst.fst.fst.fst) x.fst.fst.snd x.fst.snd x.snd x.fst.fst.fst.snd)
-      (encProd (encProd (encProd (encProd encUnary encBits) encUnary) encBits) encBits)
-      encBits := by
-  let encIn := encProd (encProd (encProd (encProd encUnary encBits) encUnary) encBits) encBits
-  have hκ : ComputableInPolyTime (fun x => x.fst.fst.fst.fst) encIn encUnary := by polytime
-  have hprgOut : ComputableInPolyTime (fun x => x.fst.fst.fst.snd) encIn encBits := by polytime
-  have hω : ComputableInPolyTime (fun x => x.fst.fst.snd) encIn encUnary := by polytime
-  have hsB : ComputableInPolyTime (fun x => x.fst.snd) encIn encBits := by polytime
-  have hcwsP : ComputableInPolyTime (fun x => x.snd) encIn encBits := by polytime
-  have hα' : ComputableInPolyTime (fun x => α x.fst.fst.fst.fst) encIn encBits := hα.comp hκ
-  have hβ' : ComputableInPolyTime (fun x => β x.fst.fst.fst.fst) encIn encBits := hβ.comp hκ
-  have hb : ComputableInPolyTime (fun _ : (((ℕ × List Bool) × ℕ) × List Bool) × List Bool => b)
-      encIn encBool := ComputableInPolyTime.const b
-  have hcur := (dpfAdvancePrefixWord_polyTime hgen).comp
-    ((hκ.prod (hα'.prod hcwsP)).prod ((hsB.prod hb).prod hω))
-  have hcurS := (ComputableInPolyTime.fst _ _).comp hcur
-  have hcurT := (ComputableInPolyTime.snd _ _).comp hcur
-  have houtB := hgen.comp hcurS
-  have hkeep : ComputableInPolyTime (fun x => (α x.fst.fst.fst.fst).getD x.fst.fst.snd false)
-      encIn encBool := by
-    polytime
-  have hcw := dpfCWWordFromOut_polyTime.comp ((hκ.prod houtB).prod (hprgOut.prod hkeep))
-  have hnextB := dpfStepWordOut_polyTime.comp ((hκ.prod (houtB.prod hcurT)).prod (hcw.prod hkeep))
-  have hnotT : ComputableInPolyTime
-      (fun x => !(dpfAdvancePrefixWord generator x.fst.fst.fst.fst x.fst.snd b
-        (α x.fst.fst.fst.fst) x.snd x.fst.fst.snd).snd) encIn encBool := by
-    polytime
-  have hnextO := dpfStepWordOut_polyTime.comp
-    ((hκ.prod (hprgOut.prod hnotT)).prod (hcw.prod hkeep))
-  have hαDrop : ComputableInPolyTime
-      (fun x => (α x.fst.fst.fst.fst).drop (x.fst.fst.snd + 1)) encIn encBits := by
-    polytime
-  have htail := (dpfGenTailWord_polyTime hgen).comp
-    ((hκ.prod (hαDrop.prod hβ')).prod (hnextB.prod hnextO))
-  have hp1 := ComputableInPolyTime.bitsAppend hsB hcwsP
-  have hp2 := ComputableInPolyTime.bitsAppend hp1 hcw
-  exact ComputableInPolyTime.bitsAppend hp2 htail
 
 /-- **Uniform strict-PPT certificate for `treeDPFWordReduction`**: whenever `generator`, `depth`,
 `α`, `β` are computable in deterministic polynomial time and `D` is a uniform strict-PPT
@@ -1665,15 +1437,9 @@ theorem isPPT_treeDPFWordReduction {generator : List Bool → List Bool} (b : Bo
     (hβ : ComputableInPolyTime β encUnary encBits)
     (hD : IsPPT encBool D) :
     IsPPT encBool (treeDPFWordReduction generator b depth α β D) := by
-  have hass := treeDPFAssembleWord_full_polyTime b hgen hα hβ
-  have hcall : IsPPTOn
-      (encProd (encProd (encProd (encProd encUnary encBits) encUnary) encBits) encBits) encBool
-      (fun x => D x.fst.fst.fst.fst (treeDPFAssembleWord generator x.fst.fst.fst.fst b
-        (α x.fst.fst.fst.fst) (β x.fst.fst.fst.fst) x.fst.fst.snd x.fst.snd x.snd
-        x.fst.fst.fst.snd)) :=
-    hD.preprocess (by polytime) hass
-  unfold treeDPFWordReduction
-  ppt
+  have _ := dpfAdvancePrefixWord_polyTime hgen
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [treeDPFWordReduction, treeDPFAssembleWord, dpfStepWordOut, dpfCWWordFromOut]
 
 /-! ### Exact equivalence between word-level and typed BGI GGM-tree reductions -/
 
@@ -2171,13 +1937,13 @@ private theorem treeDPF_word_advantage_le (generator : List Bool → List Bool)
       exact eval_wordReduction_on_map κ (PMF.uniformOfFintype (BitString κ))
         (fun s => BitString.ofList (2 * κ + 2) (generator (List.ofFn s)))
         generator hlen b depth α β D hα hβ
-    have hideal_true :
-        distinguishingGame (BitString.uniformList (2 * κ + 2))
-            (treeDPFWordReduction generator b depth α β D κ) true =
-          ((m : ENNReal) / (M : ENNReal)) * PRG.Generator.idealExperiment adv true := by
-      rw [PRG.Generator.idealExperiment, ← PMF.uniformOfFintype_map_equiv (prgOutEquiv κ),
-        PMF.bind_map]
-      exact eval_wordReduction_on_map κ (PMF.uniformOfFintype (BitString (2 * κ + 2))) id
+    have hideal : PRG.Generator.idealExperiment adv =
+        (PMF.uniformOfFintype (BitString (2 * κ + 2))).bind (adv ∘ prgOutEquiv κ) := by
+      unfold PRG.Generator.idealExperiment
+      relabel_uniform (prgOutEquiv κ)
+    have hideal_true : distinguishingGame (BitString.uniformList (2 * κ + 2)) _ true =
+        ((m : ENNReal) / (M : ENNReal)) * PRG.Generator.idealExperiment adv true :=
+      hideal.symm ▸ eval_wordReduction_on_map κ (PMF.uniformOfFintype (BitString (2 * κ + 2))) id
         generator hlen b depth α β D hα hβ
     have hadv_word :
         (Game.advantage (distinguishingGame (generatorEnsemble generator κ)
@@ -2247,18 +2013,13 @@ theorem treeDPF_pir_word_indistinguishable {generator : List Bool → List Bool}
     ComputationallyIndistinguishable
       (fun κ => ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α κ))
       (fun κ => BitString.uniformList (κ + 1 + depth κ * (κ + 3) + 1)) := by
-  have hdepth' : ComputableInPolyTime (fun j => depth (j - 1)) encUnary encUnary := by
-    exact hdepth.comp (by polytime)
-  have hα' : ComputableInPolyTime (fun j => α (j - 1)) encUnary encBits := by
-    exact hα.comp (by polytime)
-  have hβ' : ComputableInPolyTime
-      (fun j => if j = 0 then [] else true :: List.replicate (j - 1) false)
-      encUnary encBits := by
-    polytime
-  have hbase := (treeDPF_word_indistinguishable hprg b hdepth' hα' hβ'
+  have hbase := (treeDPF_word_indistinguishable hprg b
+    (depth := fun j => depth (j - 1)) (α := fun j => α (j - 1))
+    (β := fun j => if j = 0 then [] else true :: List.replicate (j - 1) false)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun j => hα_len (j - 1))
     (fun j => by cases j <;> simp)).shift 1
-  have hmap := hbase.map (f := fun κ w => w.take (κ + 1 + depth κ * (κ + 3) + 1)) (by polytime)
+  have hmap := hbase.map (f := fun κ w => w.take (κ + 1 + depth κ * (κ + 3) + 1)) (by realize_ppt)
   have hleft :
       (fun κ => (ProbComp.eval (treeDPFKeyWord generator b (fun j => α (j - 1))
           (fun j => if j = 0 then [] else true :: List.replicate (j - 1) false) (κ + 1))).map

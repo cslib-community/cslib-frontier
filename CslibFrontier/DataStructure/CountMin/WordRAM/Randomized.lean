@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Structured
 public import CslibFrontier.DataStructure.CountMin.Probability
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
 import CslibFrontier.Computability.WordRAM.Randomized.Expected
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -203,7 +203,7 @@ private theorem sampleSeedsBody_execRand {w base d w₀ M k : ℕ}
         (ram_exact[ *rRowPtr ← rTmp1; rRowPtr ← rRowPtr + rOne; rCur ← rCur + rOne ])
         (x.set rTmp1 v.val) (seedBodyData base k x v.val) 3 := by
       dsimp only [seedAddr] at hPtr
-      wram_exec [hPtr, hOne, hCur]
+      wram_exec * []
       ext i : 2
       · fin_cases i <;> simp +decide [seedBodyData, Data.write, seedAddr, Nat.add_assoc]
       · simp +decide [seedBodyData, Data.write, seedAddr]
@@ -276,13 +276,9 @@ private theorem sampleSeedsLoopComp_support (base w₀ : ℕ) :
         simpa [seedBodyData, Data.write, hmem] using hvlt
       | succ r =>
         simpa only [show k + (r + 1) = k + 1 + r by omega] using hlt r (by omega)
-    · have hmem := hout a (by
-        rcases ha with ha | ha
-        · exact Or.inl (by unfold seedAddr at ha ⊢; omega)
-        · exact Or.inr (by unfold seedAddr at ha ⊢; omega))
-      have hne : a ≠ seedAddr base k := by
-        rcases ha with ha | ha <;> (unfold seedAddr at ha ⊢; omega)
-      simpa [seedBodyData, Data.write, Function.update_of_ne hne] using hmem
+    · unfold seedAddr at ha
+      rw [hout a (show a < base + 3 + (k + 1) ∨ base + 3 + (k + 1 + n) ≤ a by omega)]
+      rcases ha with h | h <;> update_simp [seedBodyData, Data.write, seedAddr]
 
 private theorem sampleSeedsLoopComp_dist (base w₀ : ℕ) :
     ∀ (n k : ℕ) (x : Data rCM),
@@ -325,14 +321,8 @@ private theorem sampleSeedsLoopComp_dist (base w₀ : ℕ) :
           extractSeed, hhead, hvlt, ↓reduceDIte]
       · simp only [Fin.val_succ, Fin.cons_succ]; congr 1; omega
     rw [hbind]
-    refine (PMF.uniformOfFintype_bind_bijective eFin.bijective
-      (k := fun b => (PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))).map
-        (fun tail => Fin.cons (α := fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))) b tail))
-      (fun _ => rfl)).trans ?_
-    rw [PMF.uniformOfFintype_bind_map,
-      ← PMF.uniformOfFintype_map_equiv
-        (Fin.consEquiv (fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))))]
-    rfl
+    relabel_uniform ((eFin.prodCongr (Equiv.refl _)).trans
+      (Fin.consEquiv fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))))
 
 private theorem sampleSeedsCode_execRand {w base d w₀ M : ℕ}
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
@@ -356,7 +346,7 @@ private theorem sampleSeedsCode_execRand {w base d w₀ M : ℕ}
       rD ← *rBase; rOne ← #1; rTmp1 ← rBase + rOne; rTmp2 ← *rTmp1; rTmp2 ← rTmp2 - rOne;
       rMask ← rOne <<< rTmp2; rMask ← rMask - rOne; rTmp1 ← #3;
       rRowPtr ← rBase + rTmp1; rCur ← #0 ]) x x₁ 10 := by
-    wram_exec [hrep.base_eq, hrep.header_d, hrep.header_w0, hshift]
+    wram_exec * [hshift]
     ext i : 2
     · fin_cases i <;> simp +decide [x₁, seedAddr, hrep.base_eq]
     · rfl

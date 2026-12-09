@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -116,15 +117,6 @@ theorem HoldsFactorList.mono_frontier {base : ℕ} {fs : List (FactorTable ℕ �
 
 /-! ### Primitive 1: Linear membership scan (`memScan`) -/
 
-private structure ScanState where
-  cur : ℕ
-  found : ℕ
-
-private word_enc_structure encScanState : ScanState where
-  cur : wordWords, found : wordWords
-
-private instance : WordEncoding ScanState := ⟨2, encScanState⟩
-
 /-- Arguments `(ptr, len, key)` for `memScan` and `filterNe`. -/
 structure MemScanArgs where
   /-- Field `target` of `MemScanArgs`. -/
@@ -140,95 +132,26 @@ word_enc_structure encMemScanArgs : MemScanArgs where
 
 instance : WordEncoding MemScanArgs := ⟨3, encMemScanArgs⟩
 
-private def memScanStep (env : ℕ × ScanState) : Memory.Prog ScanState := do
-  let v ← Memory.read env.2.cur
-  pure ⟨env.2.cur + 1, if v = env.1 then 1 else env.2.found⟩
-
 /-- Linear scan returning `1` iff `key` occurs in the slice `[ptr, ptr + len)`. -/
-def memScan (args : MemScanArgs) : Memory.Prog ℕ := do
-  let res ← iterate memScanStep args.target args.len ⟨args.base, 0⟩
-  pure res.found
+def memScan (args : MemScanArgs) : Memory.Prog ℕ :=
+  arrayContainsProg args.target args.base args.len
 
 theorem memScan_state (args : MemScanArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (memScan args) = s := by
-  unfold memScan
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of memScanStep args.target (fun _ _ => rfl) args.len ⟨args.base, 0⟩ s
-
-theorem memScan_cost (args : MemScanArgs) (s : Memory.State) :
-    memoryCost (memScan args) s ≤ args.len := by
-  unfold memScan
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  simpa using memoryCost_iterate_le_of memScanStep 1 args.target (fun _ _ => le_rfl)
-    args.len ⟨args.base, 0⟩ s
-
-theorem memScan_valid {w : ℕ} (args : MemScanArgs) {s : Memory.State}
-    (hb : args.base + args.len ≤ s.frontier) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (memScan args)) := by
-  unfold memScan
-  refine validHistory_bind_step ?_ (validHistory_pure w _ _)
-  suffices ∀ len cur, cur + len ≤ s.frontier → ∀ found,
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (iterate memScanStep args.target len ⟨cur, found⟩)) from
-    this args.len args.base hb 0
-  intro len
-  induction len with
-  | zero => intro _ _ _; exact validHistory_pure w s _
-  | succ len ih =>
-    intro cur hcur found
-    change (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (memScanStep (args.target, ⟨cur, found⟩) >>= iterate memScanStep args.target len))
-    have hlt : cur < s.frontier := by omega
-    refine validHistory_bind_step (validHistory_read_bind hlt (validHistory_pure w s _)) ?_
-    exact ih (cur + 1) (by omega) _
+    (Memory.spec 0).clientState s (memScan args) = s :=
+  arrayContainsProg_state args.target args.base args.len s
 
 theorem memScan_result {args : MemScanArgs} {xs : List ℕ} {s : Memory.State}
     (hxs : Block.HoldsList args.base xs s.mem) (hlen : xs.length = args.len) :
-    (Memory.spec 0).clientResult s (memScan args) = if args.target ∈ xs then 1 else 0 := by
-  unfold memScan
-  rw [StateTransitionSpec.clientResult_bind]
-  suffices ∀ (ys : List ℕ) (cur found : ℕ), Block.HoldsList cur ys s.mem →
-      ((Memory.spec 0).clientResult s
-        (iterate memScanStep args.target ys.length ⟨cur, found⟩)).found =
-      if args.target ∈ ys then 1 else found by
-    rw [← hlen]
-    exact this xs args.base 0 hxs
-  intro ys
-  induction ys with
-  | nil => intro cur found _; rfl
-  | cons u rest ih =>
-    intro cur found hcur
-    obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hcur
-    change ((Memory.spec 0).clientResult s
-      (memScanStep (args.target, ⟨cur, found⟩) >>=
-        iterate memScanStep args.target rest.length)).found = _
-    rw [StateTransitionSpec.clientResult_bind]
-    have hstep_st : (Memory.spec 0).clientState s (memScanStep (args.target, ⟨cur, found⟩)) = s :=
-      rfl
-    have hstep_res : (Memory.spec 0).clientResult s (memScanStep (args.target, ⟨cur, found⟩)) =
-        ⟨cur + 1, if u = args.target then 1 else found⟩ := by
-      rw [← hhead]; rfl
-    rw [hstep_st, hstep_res, ih (cur + 1) _ htail]
-    by_cases heq : args.target = u
-    · subst heq; simp
-    · simp [heq, Ne.symm heq]
+    (Memory.spec 0).clientResult s (memScan args) = if args.target ∈ xs then 1 else 0 :=
+  arrayContainsProg_result hxs hlen
 
 theorem memScan_realizes :
     Realizes .exact memScan WordEncoding.encode WordEncoding.encode
       (fun w args _ => Fits w 1 ∧ Fits w (args.base + args.len)) (fun _ _ => 0) := by
   unfold memScan
-  realize
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun j st _ => st.cur + j = d.base + d.len) (fun j st t hinv => ?_)
-    (show (⟨d.base, 0⟩ : ScanState).cur + d.len = d.base + d.len from rfl)
-  dsimp only
-  refine ⟨?_, ?_⟩
-  · split_ifs
-    · exact ⟨h.2.of_le (by omega), h.1⟩
-    · exact h.2.of_le (by omega)
-  · change (st.cur + 1) + j = d.base + d.len
-    omega
+  realize [realizes_arrayContainsProg]
+  · exact h.1
+  · exact h.2
 
 /-- `memScan` reading a list `xs` below the frontier meets a framed triple that modifies nothing
 and fixes its result, `1` exactly when the key occurs in `xs`, and its final state. -/
@@ -237,8 +160,7 @@ theorem memScan_framed {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memor
     (hb : args.base + args.len ≤ s.frontier) :
     Memory.FramedTriple w s (memScan args) args.len ∅ fun r t =>
       r = (if args.target ∈ xs then 1 else 0) ∧ t = s :=
-  Memory.FramedTriple.of_readOnly (memScan_valid (w := w) args hb) (memScan_state args s)
-    (memScan_result hxs hlen) (memScan_cost args s)
+  arrayContainsProg_holdsList hb hxs hlen
 
 /-! ### Descriptor writer (`writeDesc`), live partitioning (`partitionLive`), and `buildOutScope` -/
 
@@ -317,6 +239,14 @@ theorem holdsFactorList_append {base : ℕ} {fs gs : List (FactorTable ℕ ℕ)}
     have heq : base + 4 + 4 * rest.length = base + 4 * (rest.length + 1) := by ring
     rw [ih, heq]
     exact and_assoc.symm
+
+/-- Descriptor `k` of a factor-descriptor list. -/
+theorem HoldsFactorList.getElem {base : ℕ} {fs : List (FactorTable ℕ ℕ)}
+    {s : Memory.State} (h : HoldsFactorList base fs s) {k : ℕ} (hk : k < fs.length) :
+    HoldsFactor (base + 4 * k) fs[k] s := by
+  rw [← List.take_append_drop k fs, holdsFactorList_append, List.drop_eq_getElem_cons hk,
+    List.length_take_of_le hk.le] at h
+  exact h.2.1
 
 theorem allDataBelow_append {F base : ℕ} {fs gs : List (FactorTable ℕ ℕ)}
     {s : Memory.State} :

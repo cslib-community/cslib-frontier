@@ -11,17 +11,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The successor of a tuple of bounded weight in polynomial time
@@ -71,30 +68,26 @@ enc_structure encScanState : ScanState where
 theorem computableInPolyTime_scanStep :
     ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => scanStep q.1 q.2)
       (encProd encScanState (encProd encNat encNat)) encScanState := by
-  let enc := encProd encScanState (encProd encNat encNat)
-  have hr : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.1.budget) enc encNat := by
-    fun_prop
-  have hrest : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.1.remaining) enc encUnary :=
-    by fun_prop
-  have hpre : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.1.read) enc
-      (encList encNat) := by fun_prop
-  have hbest : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.1.best) enc
-      (encSilentOption (encList encNat)) := by fun_prop
-  have hw : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.2.1) enc encNat := by fun_prop
-  have hb : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.2.2) enc encNat := by fun_prop
-  have hb1 : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) => q.2.2 + 1) enc encNat :=
-    ComputableInPolyTime.binary_add.comp (hb.prod (.const 1))
-  have hrest1 := ComputableInPolyTime.unary_sub' hrest (.const 1)
-  have hnew : ComputableInPolyTime (fun q : ScanState × (ℕ × ℕ) =>
-      some (q.1.read ++ (q.2.2 + 1) :: List.replicate (q.1.remaining - 1) 0)) enc
-      (encSilentOption (encList encNat)) :=
-    (ComputableInPolyTime.optionSome (encList encNat)).comp (ComputableInPolyTime.listAppend' hpre
-      (ComputableInPolyTime.cons' hb1 (ComputableInPolyTime.replicate hrest1 (.const 0))))
-  have hcond := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.binary_mul' hw hb1) hr
-  have h := encScanState_mk_polyTime
-    (ComputableInPolyTime.binary_sub' hr (ComputableInPolyTime.binary_mul' hw hb))
-    hrest1 ((ComputableInPolyTime.snoc encNat).comp (hpre.prod hb)) (hcond.ite' hnew hbest)
-  exact h.of_enc_eq fun ⟨_, _, _⟩ => by simp only [scanStep, decide_eq_true_eq, Function.comp_apply]
+  let Q := ScanState × (ℕ × ℕ)
+  let enc : Q ↪ List Bool := encProd encScanState (encProd encNat encNat)
+  have hrep := ComputableInPolyTime.replicate (encA := encNat)
+    (by polytime : ComputableInPolyTime (fun q : Q => q.1.remaining - 1) enc encUnary) (.const 0)
+  have hnew : ComputableInPolyTime (fun q : Q =>
+      some (q.1.read ++ (q.2.2 + 1) :: List.replicate (q.1.remaining - 1) 0))
+      enc (encSilentOption (encList encNat)) :=
+    (ComputableInPolyTime.optionSome (encList encNat)).comp
+      (ComputableInPolyTime.listAppend' (by polytime)
+        (ComputableInPolyTime.cons' (by polytime) hrep))
+  have hbest := ComputableInPolyTime.ite_decide
+    (ComputableInPolyTime.binary_lt'
+      (by polytime : ComputableInPolyTime (fun q : Q => q.2.1 * (q.2.2 + 1)) enc encNat)
+      (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget) enc encNat))
+    hnew (by polytime : ComputableInPolyTime (fun q : Q => q.1.best) enc _)
+  exact (encScanState_mk_polyTime
+    (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget - q.2.1 * q.2.2) enc encNat)
+    (by polytime : ComputableInPolyTime (fun q : Q => q.1.remaining - 1) enc encUnary)
+    (by polytime : ComputableInPolyTime (fun q : Q => q.1.read ++ [q.2.2]) enc (encList encNat))
+    hbest).of_enc_eq fun ⟨_, _, _⟩ => rfl
 
 /-- The coordinates of the zipped pairs form a prefix of the tuple. -/
 private theorem map_snd_zip_prefix (ws β : List ℕ) : (ws.zip β).map Prod.snd <+: β := by
@@ -125,21 +118,12 @@ the enumeration of the tuples of bounded weight has polynomial delay. -/
 theorem computableInPolyTime_budgetNext :
     ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => budgetNext x.1 x.2.1 x.2.2)
       encBudgetInput (encSilentOption (encList encNat)) := by
-  have hws : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => x.1) encBudgetInput
-      (encList encNat) := by unfold encBudgetInput; fun_prop
-  have hp : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => x.2.1) encBudgetInput encNat := by
-    unfold encBudgetInput; fun_prop
-  have hβ : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => x.2.2) encBudgetInput
-      (encList encNat) := by unfold encBudgetInput; fun_prop
-  have hlist := (ComputableInPolyTime.zip encNat encNat).comp (hws.prod hβ)
-  have hinit : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ =>
-      (⟨x.2.1, x.1.length, [], none⟩ : ScanState)) encBudgetInput encScanState :=
-    encScanState_mk_polyTime hp ((ComputableInPolyTime.length_list _).comp hws)
-      (ComputableInPolyTime.const (encOut := encList encNat) [])
-      (ComputableInPolyTime.const (encOut := encSilentOption (encList encNat)) none)
   have hproj : ComputableInPolyTime (fun s : ScanState => s.best) encScanState
-      (encSilentOption (encList encNat)) := by fun_prop
-  refine (hproj.comp (ComputableInPolyTime.foldl_spec (step := scanStep) hlist hinit
+      (encSilentOption (encList encNat)) := by polytime
+  refine (hproj.comp (ComputableInPolyTime.foldl_spec (step := scanStep)
+    (list := fun x : List ℕ × ℕ × List ℕ => x.1.zip x.2.2)
+    (init := fun x : List ℕ × ℕ × List ℕ => (⟨x.2.1, x.1.length, [], none⟩ : ScanState))
+    (by polytime [encBudgetInput]) (by polytime [encBudgetInput])
     computableInPolyTime_scanStep
     (fun x consumed s => s.budget ≤ x.2.1 ∧ s.remaining ≤ x.1.length ∧
       s.read = consumed.map Prod.snd ∧

@@ -59,16 +59,13 @@ theorem exec {w : ℕ} (x : Data 4) (ha : Fits w (x.regs a)) (hb : Fits w (x.reg
   let I (y : Data 4) : Prop := y.regs zero = 0 ∧
     Nat.gcd (y.regs a) (y.regs b) = Nat.gcd (x.regs a) (x.regs b) ∧
     Fits w (y.regs a) ∧ Fits w (y.regs b) ∧ y.mem = x.mem
-  refine WP.loop_invariant (T := 3) I (fun y => y.regs b)
-    (by dsimp only [I]; wram_simp [ha, hb]) ?_ fun v m ⟨hz, hg, _, _, hm⟩ hc => ?_
-  · rintro v m ⟨hz, hg, hfa, hfb, hm⟩ hc
-    wram_simp [Cond.holds_lt] at hz hg hfa hfb hm hc
+  wram_loop_invariant I measure (fun y => y.regs b) cost 3 [ha, hb]
+  · rintro v m ⟨hg, hfa, hfb, hm⟩ hc
     wram_exec * [body]
-    dsimp only [I]
-    wram_simp [hz, hfb, hm]
+    wram_simp [hfb, hm]
     refine ⟨⟨?_, by fits⟩, Nat.mod_lt _ (by omega)⟩
     rw [← hg, Nat.gcd_comm (v b), ← Nat.gcd_rec, Nat.gcd_comm]
-  · wram_simp [Cond.holds_lt] at hz hg hm hc ⊢
+  · rintro v m ⟨hg, _, _, hm⟩ hc
     exact ⟨by omega, by rwa [show v b = 0 by omega, Nat.gcd_zero_right] at hg, hm⟩
 
 /-- Run Euclid's algorithm on any injectively chosen registers. -/

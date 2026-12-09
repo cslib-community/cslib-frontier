@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.FieldDivision
@@ -395,11 +396,8 @@ private theorem aeval_gcd_mem_derivable [DecidableEq F] {L : List (MvPolynomial 
         have h2 := totalDegree_aeval_le_natDegree hS (q / p)
         omega)
     have hrem_deg : (q % p).natDegree ≤ d := by
-      by_cases hr0 : q % p = 0
-      · simp [hr0]
-      · rw [Polynomial.degree_eq_natDegree hr0, Polynomial.degree_eq_natDegree hpz] at hlt
-        norm_cast at hlt
-        omega
+      rw [Polynomial.degree_eq_natDegree hpz] at hlt
+      nat_degree
     rw [EuclideanDomain.gcd_val]
     exact ih (q % p) hlt p hrem_deg hpd hrem hdp
 
@@ -502,12 +500,9 @@ public theorem PC.refutableInDegree_subsetSumPoly_one {m : F}
           algebraMap_eq]; ring
       exact hdiff ▸ Submodule.sub_mem _ hderB hsub
     have hgd : g.natDegree ≤ d := by
-      have h1 : (Polynomial.C m - Polynomial.X : Polynomial F).natDegree ≤ 1 :=
-        (Polynomial.natDegree_sub_le _ _).trans (max_le (by simp) Polynomial.natDegree_X_le)
-      have h2 := (Polynomial.natDegree_comp_le (p := descPochhammer F (B.card + 1))
-        (q := Polynomial.C m - Polynomial.X)).trans
-        ((Nat.mul_le_mul (descPochhammer_natDegree F _).le h1).trans_eq (Nat.mul_one _))
-      dsimp only [g, d, k]; omega
+      have _ := descPochhammer_natDegree F (B.card + 1)
+      dsimp only [d, k]
+      nat_degree
     exact PC.exists_isProof_of_mem_derivable hax_mem
       ((totalDegree_subsetSumPoly_le _ _).trans (by dsimp only [d, k]; omega))
       (one_mem_derivable_of_isCoprime hSA

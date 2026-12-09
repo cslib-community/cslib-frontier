@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Foundations.Data.BitString.List
 
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Arthur–Merlin classes MA and AM
@@ -230,13 +228,8 @@ private theorem exists_truncated_verifier_append {encB : β ↪ List Bool} {f : 
             (List.ofFn v).take (p₂.eval (encB (f a)).length)) := by
   obtain ⟨P₁, T₁, hT₁, hP₁, hT₁e⟩ := exists_truncated_verifier hf p₁ (.snd encB encBits)
   obtain ⟨P₂, T₂, hT₂, hP₂, hT₂e⟩ := exists_truncated_verifier hf p₂ (.snd encB encBits)
-  have hP₁u : ComputableInPolyTime (fun a => P₁.eval (enc a).length) enc encUnary :=
-    (ComputableInPolyTime.unary_eval P₁).comp (ComputableInPolyTime.encoding_length enc)
   refine ⟨P₁, P₂, fun x => V (f x.1, T₁ x ++ T₂ (x.1, x.2.drop (P₁.eval (enc x.1).length))),
-    hV.comp ((hf.comp (.fst enc encBits)).prod (.bitsAppend hT₁
-      (hT₂.comp ((ComputableInPolyTime.fst enc encBits).prod
-        (.bitsDropWithInput (.snd enc encBits) (hP₁u.comp (.fst enc encBits))))))),
-    hP₁, hP₂, fun a u v => ?_⟩
+    hV.comp (encIn := encProd enc encBits) (by polytime), hP₁, hP₂, fun a u v => ?_⟩
   simp only [hT₁e, hT₂e]
   rw [List.take_append_of_le_length (by simpa using hP₁ a), List.drop_left' List.length_ofFn]
 
@@ -325,24 +318,14 @@ private theorem unionMAVerifier_pt {q₁ p₁ q₂ p₂ : Polynomial ℕ}
     (hV₂ : ComputableInPolyTime V₂ (encProd enc encBits) encBool) :
     ComputableInPolyTime (unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂)
       (encProd enc encBits) encBool := by
-  open ComputableInPolyTime in
-  unfold unionMAVerifier
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst enc encBits)
-  have htag : ComputableInPolyTime (fun x : α × List Bool => x.2.headD false)
-      (encProd enc encBits) encBool :=
-    (listHeadDWithInput (bitsToList.comp (snd enc encBits)) (const false)).of_enc_eq fun _ => rfl
   have hbranch (Vi : α × List Bool → Bool)
       (hVi : ComputableInPolyTime Vi (encProd enc encBits) encBool) (qi pi : Polynomial ℕ) :
       ComputableInPolyTime (fun x : α × List Bool =>
         Vi (x.1, (x.2.drop 1).take (qi.eval (enc x.1).length) ++
           (x.2.drop ((1 + q₁ + q₂).eval (enc x.1).length)).take (pi.eval (enc x.1).length)))
         (encProd enc encBits) encBool :=
-    hVi.comp ((fst enc encBits).prod (bitsAppend
-      (bitsTakeWithInput (bitsDropWithInput (snd enc encBits) (const 1)) ((unary_eval qi).comp hn))
-      (bitsTakeWithInput (bitsDropWithInput (snd enc encBits) ((unary_eval (1 + q₁ + q₂)).comp hn))
-        ((unary_eval pi).comp hn))))
-  exact ite' (bool_not.comp htag) (hbranch V₁ hV₁ q₁ p₁) (hbranch V₂ hV₂ q₂ p₂)
+    hVi.comp (encIn := encProd enc encBits) (by polytime)
+  polytime [unionMAVerifier]
 
 private theorem unionMAVerifier_tag (enc : α ↪ List Bool) (q₁ p₁ q₂ p₂ : Polynomial ℕ)
     (V₁ V₂ : α × List Bool → Bool) (a : α)

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
@@ -244,21 +245,20 @@ private theorem ccaOracleWith_eq (E : SymmetricCipher) :
 
 private theorem simConstForge_joint_preserve (E : SymmetricCipher) (oneTime : Bool)
     (allow : List (List Bool) → Bool) (ctBound : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ)
-    (n : ℕ) (k : List Bool) (bit : Bool) (q : Bool × List Bool) (s : Bool × List (List Bool))
-    (hs : s.1 = (oneTime && !s.2.isEmpty)) (ha : (!oneTime || !s.1) = allow s.2)
-    (a : List Bool) (s' : Bool × List (List Bool))
-    (hsupp : (a, s') ∈ ((ProbOracleComp.runWith
+    (n : ℕ) (k : List Bool) (bit : Bool) (q : Bool × List Bool) (s₁ : Bool) (s₂ : List (List Bool))
+    (hs : s₁ = (oneTime && !s₂.isEmpty)) (ha : (!oneTime || !s₁) = allow s₂)
+    (a : List Bool) (s₁' : Bool) (s₂' : List (List Bool))
+    (hsupp : ((a, s₁'), s₂') ∈ (ProbOracleComp.runWith
         (fun q s => ProbComp.eval (ccaOracleWith E allow n k bit q s))
-        ((simConstForgeHandler oneTime n (ctBound n) decBound q).run s.1) s.2).map
-        fun ⟨⟨a, b⟩, c⟩ => (a, b, c)).support) :
-    s'.1 = (oneTime && !s'.2.isEmpty) := by
+        ((simConstForgeHandler oneTime n (ctBound n) decBound q).run s₁) s₂).support) :
+    s₁' = (oneTime && !s₂'.isEmpty) := by
   rcases q with ⟨isDec, word⟩
   simp only [simConstForgeHandler, StateT.run, ha] at hsupp
   cases isDec <;> split_ifs at hsupp <;>
     simp_all [ccaOracleWith, apply_ite ProbComp.eval, runWith_norm, pmf_norm]
-  · rcases hsupp with ⟨_, _, _, rfl, rfl⟩
+  · rcases hsupp with ⟨_, _, ⟨_, rfl⟩, rfl⟩
     simp
-  · rcases hsupp with ⟨_, _, hmem, _, rfl⟩
+  · rcases hsupp with ⟨_, hmem, ⟨_, rfl⟩, rfl⟩
     split_ifs at hmem <;> simp_all
 
 private theorem simConstForge_joint_step (E : SymmetricCipher) (oneTime : Bool)
@@ -266,18 +266,18 @@ private theorem simConstForge_joint_step (E : SymmetricCipher) (oneTime : Bool)
     (n : ℕ) (k : List Bool) (hk : k ∈ (ProbComp.eval (E.keyGen n)).support) (bit : Bool)
     (hctBound : E.CiphertextLengthLE n (ctBound n))
     (hdecBound : ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
-    (q : Bool × List Bool) (s : Bool × List (List Bool))
-    (ha : (!oneTime || !s.1) = allow s.2) (hallowE : allow (s.2.map (false :: ·)) = allow s.2) :
-    ((ProbOracleComp.runWith (fun q s => ProbComp.eval (ccaOracleWith E allow n k bit q s))
-          ((simConstForgeHandler oneTime n (ctBound n) decBound q).run s.1) s.2).map
-        fun ⟨⟨a, b⟩, c⟩ => (a, b, c)).map (fun (a, s') => (a, s'.2.map (false :: ·))) =
+    (q : Bool × List Bool) (s₁ : Bool) (s₂ : List (List Bool))
+    (ha : (!oneTime || !s₁) = allow s₂) (hallowE : allow (s₂.map (false :: ·)) = allow s₂) :
+    (ProbOracleComp.runWith (fun q s => ProbComp.eval (ccaOracleWith E allow n k bit q s))
+          ((simConstForgeHandler oneTime n (ctBound n) decBound q).run s₁) s₂).map
+        (fun x => (x.1.1, x.2.map (false :: ·))) =
       ProbComp.eval (ccaOracleWith (constForgeExtension E) allow n k bit q
-        (s.2.map (false :: ·))) := by
+        (s₂.map (false :: ·))) := by
   rcases q with ⟨isDec, word⟩
   cases isDec
   · simp only [simConstForgeHandler, StateT.run, ccaOracleWith, ha, hallowE,
       Bool.false_eq_true, ↓reduceIte]
-    by_cases hcond : (allow s.2 && ((undelimit word).length == n) &&
+    by_cases hcond : (allow s₂ && ((undelimit word).length == n) &&
         ((dropDelimited word).length == n)) = true
     · have hmb : (if bit then dropDelimited word else undelimit word).length = n := by
         cases bit <;> simp_all
@@ -317,21 +317,19 @@ private theorem eval_ccaGame_constForgeExtension_with (E : SymmetricCipher) (one
         return out.1) := by
   simp only [simConstForgeCCA, ProbOracleComp.eval_run_interpret_eq_runWith, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-  have h := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant
-    (fun q (p : Bool × List (List Bool)) =>
-      (ProbOracleComp.runWith (fun q s => ProbComp.eval (ccaOracleWith E allow n k bit q s))
-        ((simConstForgeHandler oneTime n (ctBound n) decBound q).run p.1) p.2).map
-        fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
+  have h := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_run_interpret_map_state_of_invariant
+    (simConstForgeHandler oneTime n (ctBound n) decBound)
+    (fun q s => ProbComp.eval (ccaOracleWith E allow n k bit q s))
     (fun q s => ProbComp.eval (ccaOracleWith (constForgeExtension E) allow n k bit q s))
-    (fun p : Bool × List (List Bool) => p.2.map (false :: ·))
-    (fun p : Bool × List (List Bool) => p.1 = (oneTime && !p.2.isEmpty))
-    (fun q s hs _ s' => simConstForge_joint_preserve E oneTime allow ctBound decBound n k bit
-      q s hs (hallowE s.1 s.2 hs) _ s')
-    (fun q s hs => simConstForge_joint_step E oneTime allow ctBound decBound n k hk bit hctBound
-      (hdecBound k hk) q s (hallowE s.1 s.2 hs) (hmap s.2))
-    (adversary n []) (false, []) (by simp))
-  simpa only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret, List.map_nil,
-    runWith_norm, ← PMF.bind_pure_comp, pmf_norm, Function.comp_def] using h.symm
+    (fun (_ : Bool) (l : List (List Bool)) => l.map (false :: ·))
+    (fun s₁ s₂ => s₁ = (oneTime && !s₂.isEmpty))
+    (fun q s₁ s₂ hs => simConstForge_joint_preserve E oneTime allow ctBound decBound n k bit
+      q s₁ s₂ hs (hallowE s₁ s₂ hs))
+    (fun q s₁ s₂ hs => simConstForge_joint_step E oneTime allow ctBound decBound n k hk bit hctBound
+      (hdecBound k hk) q s₁ s₂ (hallowE s₁ s₂ hs) (hmap s₂))
+    (adversary n []) false [] (by simp))
+  simpa only [ProbOracleComp.runWith_bind, List.map_nil, runWith_norm, ← PMF.bind_pure_comp,
+    pmf_norm, Function.comp_def] using h.symm
 
 /-- Exact zero-loss `PMF` equality between `(constForgeExtension E).ccaGame` and `E.ccaGame`
 simulated via `simConstForgeCCA false`. -/
@@ -419,13 +417,12 @@ theorem isOraclePPT_simConstForgeCCA (oneTime : Bool) {ctBound : ℕ → ℕ}
       (encProd encUnary encBits) encUnary)
     {adversary : CCAAdversary} (h : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (simConstForgeCCA oneTime ctBound decBound adversary) := by
-  have hrun := h.run_interpret_preprocess_open_of_state_le
+  have hrun := h.run_interpret_preprocess_open_of_finite
     (input := encProd encUnary encBits) (operationEncoding := encBool) (stateEncoding := encBool)
     (handler := fun (caller : ℕ × List Bool) =>
       simConstForgeHandler oneTime caller.1 (ctBound caller.1) decBound)
     (prepare := id) (initial := fun _ => false)
-    ComputableInPolyTime.id' (by cases oneTime <;> ppt [simConstForgeHandler])
-    (.const false) (.const 1) fun _ b => by cases b <;> rfl
+    ComputableInPolyTime.id' (by cases oneTime <;> ppt [simConstForgeHandler]) (.const false)
   unfold simConstForgeCCA
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
 

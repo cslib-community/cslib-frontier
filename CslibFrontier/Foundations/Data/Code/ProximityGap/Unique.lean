@@ -10,17 +10,18 @@ module
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.Content
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Proximity gaps for Reed–Solomon codes in the unique-decoding regime
@@ -109,11 +110,8 @@ private lemma card_filter_eval_ne_zero_ge {R : Type*} [CommRing R] [IsDomain R]
     [Fintype ι] [DecidableEq R] {β : ι → R} (hβ : Function.Injective β)
     {p : R[X]} (hp : p ≠ 0) :
     Fintype.card ι - p.natDegree ≤ (Finset.univ.filter fun i => p.eval (β i) ≠ 0).card := by
-  have hcompl : (Finset.univ.filter fun i => p.eval (β i) = 0).card ≤ p.natDegree := by
-    rw [← card_image_of_injective _ hβ]
-    refine card_le_degree_of_subset_roots fun y hy => ?_
-    obtain ⟨i, hi, rfl⟩ := mem_image.1 hy
-    exact (mem_roots hp).2 (mem_filter.1 hi).2
+  have hcompl : (Finset.univ.filter fun i => p.eval (β i) = 0).card ≤ p.natDegree :=
+    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hp hβ.injOn fun _ hi => (mem_filter.1 hi).2
   have htot := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset ι))
     (fun i => p.eval (β i) = 0)
   rw [card_univ] at htot
@@ -346,7 +344,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
       | inr t =>
         change (-(curveCoordPoly u (ρ a) * C (α (ρ a) ^ (t : ℕ)))).natDegree ≤ d
         have := natDegree_curveCoordPoly_le u (ρ a)
-        compute_degree!
+        nat_degree
     · rw [Fintype.sum_sum_type]
       simp [colDeg, mul_comm]
   have hN_eval_zero : ∀ z ∈ S, N.det.eval z = 0 := fun z hz => by
@@ -364,9 +362,8 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
     have hNy : (N.map (evalRingHom z)).mulVec y = 0 := funext fun a => by
       rw [Pi.zero_apply, Matrix.mulVec, dotProduct, Fintype.sum_sum_type]
       have hdegQ : Q.natDegree < k + e := by
-        by_cases hQ0 : Q = 0
-        · rw [hQ0, natDegree_zero]; omega
-        · exact (natDegree_lt_iff_degree_lt hQ0).2 (add_comm e k ▸ hsol.degree_lt)
+        have := hsol.degree_lt
+        nat_degree
       have hQsum : ∑ t : Fin (k + e), (N.map (evalRingHom z)) a (.inl t) * y (.inl t) =
           Q.eval (α (ρ a)) := by
         rw [eval_eq_sum_range' hdegQ, ← Fin.sum_univ_eq_sum_range]
@@ -389,8 +386,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
       rw [Matrix.mulVec_mulVec, ← hU, Units.inv_mul, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
       exact hy_ne h1
     simpa only [coe_evalRingHom] using (RingHom.map_det (evalRingHom z) N).trans hdet0
-  exact hN_det (eq_zero_of_degree_lt_of_eval_finset_eq_zero S
-    (by rw [degree_eq_natDegree hN_det, Nat.cast_lt]; exact hN_deg.trans_lt hde_lt_S) hN_eval_zero)
+  exact hN_det (eq_zero_of_degree_lt_of_eval_finset_eq_zero S (by nat_degree) hN_eval_zero)
 
 private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective α)
     {J : Finset ι} (hJ_ne : 0 < J.card) {Araw : F[X][Y]} {h : F[X]}
@@ -400,17 +396,13 @@ private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective
   let qJ : ι → F[X] := fun i => if hi : i ∈ J then (hdvd i hi).choose else 0
   let A : F[X][Y] := ∑ j ∈ J, C (qJ j) * (Lagrange.basis J α j).map C
   have hA_deg : A.degree < (J.card : ℕ) := by
-    refine (degree_sum_le _ _).trans_lt ?_
-    rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
-    intro j hj
-    compute_degree
-    rw [Lagrange.degree_basis hα.injOn hj]
-    exact Nat.cast_lt.2 (by omega)
+    have _ (j : ι) (hj : j ∈ J) := Lagrange.natDegree_basis hα.injOn hj
+    nat_degree
   refine ⟨A, hA_deg, sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero
     (J.image fun i => C (α i)) ?_ ?_)⟩
   · have hinjC : Function.Injective (fun i : ι => (C (α i) : F[X])) := C_injective.comp hα
     rw [card_image_of_injective _ hinjC]
-    compute_degree!
+    nat_degree
   · intro y hy
     obtain ⟨i, hi, rfl⟩ := mem_image.1 hy
     have hAeval : A.eval (C (α i)) = qJ i := by
@@ -444,7 +436,7 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
     | inr t =>
       simp only [M, Sum.elim_inr, colDeg]
       have := natDegree_curveCoordPoly_le u i
-      compute_degree!
+      nat_degree
   have hdep := berlekampWelch_cols_not_linearIndependent (α := α) (e := e) (k := k) (d := d)
     u S hde_lt_S hclose hk1
   obtain ⟨x, hx_ne, hMx, hx_deg⟩ := exists_cramer_kernel_vec M colDeg hM_deg hdep
@@ -604,10 +596,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     have hgz_ne : g.map (evalRingHom z) ≠ 0 := fun h0 =>
       hB_map_ne z (by rw [hB_eq, Polynomial.map_mul, h0, zero_mul])
     rw [hA_eq, hB_eq, Polynomial.map_mul, Polynomial.map_mul] at hABz
-    have hPz_le : Pz.natDegree ≤ k - 1 := by
-      by_cases h0 : Pz = 0
-      · rw [h0, natDegree_zero]; exact Nat.zero_le _
-      · have := (natDegree_lt_iff_degree_lt h0).2 hPz_deg; omega
+    have hPz_le : Pz.natDegree ≤ k - 1 := by nat_degree
     exact ⟨Pz, hPz_le, (mul_left_cancel₀ hgz_ne (by simpa only [mul_left_comm] using hABz)).trans
       (mul_comm _ _)⟩
   have haX_le : A₀.natDegree ≤ k - 1 + B₀.natDegree :=
@@ -647,13 +636,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     conv_lhs => rw [eq_C_of_natDegree_eq_zero hbX_zero, eq_C_of_natDegree_eq_zero h2]
   set c₀ : F := (B₀.coeff 0).coeff 0
   have hc₀_ne : c₀ ≠ 0 := fun h0 => hB₀_ne (by rw [hB₀_eq_CC, h0, C_0, C_0])
-  refine ⟨C (C c₀⁻¹) * A₀, ?_, ?_⟩
-  · by_cases hP0 : C (C c₀⁻¹) * A₀ = 0
-    · rw [hP0, degree_zero]; exact WithBot.bot_lt_coe _
-    · rw [degree_eq_natDegree hP0, Nat.cast_lt]
-      have : (C (C c₀⁻¹) * A₀).natDegree ≤ k - 1 :=
-        (natDegree_C_mul_le _ _).trans (by rwa [hbX_zero, add_zero] at haX_le)
-      omega
+  refine ⟨C (C c₀⁻¹) * A₀, by nat_degree, ?_⟩
   · calc A = g * A₀ := hA_eq
       _ = g * (C (C c₀⁻¹) * C (C c₀) * A₀) := by
           rw [← C_mul, ← C_mul, inv_mul_cancel₀ hc₀_ne, C_1, C_1, one_mul]
@@ -795,8 +778,7 @@ theorem exists_correlatedAgreement_curve_unique {α : ι → F} {e k d : ℕ}
       S.card ≤ (bad.biUnion fun i => (curveCoordPoly u i).roots.toFinset).card :=
         card_le_card hS_sub
       _ ≤ bad.card * d := card_biUnion_le_card_mul _ _ _ fun i _ =>
-          (Multiset.toFinset_card_le _).trans
-            ((card_roots' _).trans (natDegree_curveCoordPoly_le u i))
+          (Polynomial.card_roots_toFinset_le _).trans (natDegree_curveCoordPoly_le u i)
       _ ≤ Fintype.card ι * d := Nat.mul_le_mul_right d (Finset.card_le_univ bad)
       _ = d * Fintype.card ι := mul_comm _ _
     omega

@@ -98,8 +98,7 @@ private theorem not_succWithin_of_apply_pure_true {Adversary Resource : Type*}
     ¬ Game.SuccWithin game Within ε := by
   intro hsucc
   have hle := hsucc n r F hw
-  rw [hprob] at hle
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hle
+  ennreal_to_nnreal [hprob, Game.succProbability, PMF.pure_apply_self] at hle
   exact not_lt_of_ge hle hlt
 
 /-- **Tightness of the zero-query `1 / |Y n|` term (`¬ Game.SuccWithin`)**: any concrete bound
@@ -147,11 +146,10 @@ theorem succWithin_nonceStrongGame {K M N Y : ℕ → Type}
     Game.SuccWithin
       (fun (F : ∀ k, NonceForger (M k) (N k) (Y k)) n => nonceStrongGame (seed n) (hash n) (F n))
       (fun _ (_ : Unit) _ => True)
-      (fun n _ => max (ε n) (Fintype.card (Y n) : ℝ≥0)⁻¹) := by
-  intro n _ F _
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top
-    ((nonceStrongGame_le_max (hh n) (F n)).trans_eq ?_)).trans_eq (ENNReal.toNNReal_coe _)
-  simp [ENNReal.coe_max, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+      (fun n _ => max (ε n) (Fintype.card (Y n) : ℝ≥0)⁻¹) := fun n _ F _ => by
+  ennreal_to_nnreal [Game.succProbability, ← ENNReal.coe_natCast (Fintype.card (Y n)),
+    ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ← ENNReal.coe_max] using
+    nonceStrongGame_le_max (hh n) (F n)
 
 /-- **Sharp concrete ideal randomized-nonce Carter–Wegman SUF-CMA security (`Game.SuccWithin`)**
 ([BonehShoup2023], Theorem 7.9 with a truly random function): any `Q`-query `RandomNonceForger`

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Rewinding.Consistency
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -403,13 +403,9 @@ theorem toOuterMeasure_sampleList_accepts_le {x : α} {π : List Bool}
     (hsound : 2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
     (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
       {ρ | V.accepts x π ρ = true} ≤ 1 / 2 := by
-  have hmap : (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
-      {ρ | V.accepts x π ρ = true} =
-      ((BitString.uniformList (V.coins x)).map fun ρ => V.accepts x π ρ) true := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      BitString.eval_sampleList]
-    rfl
-  rw [hmap, uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
+  rw [BitString.eval_sampleList,
+    ← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure _ (fun ρ => V.accepts x π ρ) true,
+    uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
     ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness))]
   calc (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)
       = 1 / 2 * (2 * (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)) := by
@@ -585,13 +581,9 @@ theorem HashFamily.kilianSound (hH : HashFamily H) {enc : α ↪ List Bool} {L :
           length_le_length_encList _ _
       _ ≤ c₂ * ((encKilianCommitment enc cm).length + 1) ^ d₂ := hlen₂ cm
       _ ≤ c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by gcongr
-  have hpoly : PolynomiallyBounded fun n => c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by
-    fun_prop
   have hbind := (merklePositionBinding_of_hashFamily hH fun _ leaf => leaf.length == 1).negligible _
     (isPPT_kilianBindingAdversary hV hcoins hP)
-  refine negligible_of_le ((negligible_geometric (by norm_num : (1 / 2 : NNReal) < 1)).add
-    (hbind.sqrt.polynomiallyBounded_mul hpoly)) fun n => ?_
-  exact succProbability_kilianSoundnessGame_le L P n _ hpcp.sound (hM n)
+  negligible using fun n => succProbability_kilianSoundnessGame_le L P n _ hpcp.sound (hM n)
 
 /-- **Verifier input size against strict PPT provers**: for a PCP verifier using
 `O(log |enc x|)` random bits and any uniform strict PPT cheating prover `P`, every verifier view

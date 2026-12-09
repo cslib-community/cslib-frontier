@@ -13,11 +13,10 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Data.Nat.Totient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import Mathlib.Data.Nat.Size
@@ -177,9 +176,7 @@ theorem unitOrOne_val_coe_unit {N : ℕ} (u : (ZMod N)ˣ) :
 theorem computableInPolyTime_unitOrOne {α : Type} {input : α ↪ List Bool} {N r : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => unitOrOne (N a) (r a)) input encNat := by
-  unfold unitOrOne
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' hr hN)
-      (ComputableInPolyTime.const 1)) hr (ComputableInPolyTime.const 1)
+  have _ := @ComputableInPolyTime.binary_gcd'
+  realize_ppt [unitOrOne]
 
 end Cslib.Crypto

@@ -16,12 +16,9 @@ import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -355,53 +352,17 @@ private theorem isAlternatingVerifier_padded :
     eval_certPoly, alternation_true_cons, alternation_false_cons, alternation_nil, List.append_nil]
   exact ⟨paddedVerifier_complete x N, paddedVerifier_sound x N⟩
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_paddedVerifier :
     ComputableInPolyTime paddedVerifier (encProd padInEnc encBits) encBool := by
-  have hp : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1)
-      (encProd padInEnc encBits) padInEnc := fst padInEnc encBits
-  have hw : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.2)
-      (encProd padInEnc encBits) encBits := snd padInEnc encBits
-  have hx : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1.1)
-      (encProd padInEnc encBits) encBits := (fst encBits encUnary).comp hp
-  have hN : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1.2)
-      (encProd padInEnc encBits) encUnary := (snd encBits encUnary).comp hp
-  have hxn : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1.1.length)
-      (encProd padInEnc encBits) encUnary := length_bits.comp hx
-  have hL : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => padLen z.1)
+  have _ := MCSP.computableInPolyTime_tableVerifier
+  have _ : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => padLen z.1)
       (encProd padInEnc encBits) encUnary :=
-    (encoding_length padInEnc).comp hp
-  have hC : ComputableInPolyTime
-      (fun z : (List Bool × ℕ) × List Bool => certLength (padLen z.1) (padLen z.1))
-      (encProd padInEnc encBits) encUnary := by
-    unfold certLength
-    fun_prop
-  have hs : ComputableInPolyTime
-      (fun z : (List Bool × ℕ) × List Bool => z.1.2 / (z.1.1.length + 1))
-      (encProd padInEnc encBits) encNat :=
-    unary_to_binary.comp (unary_div' hN (by fun_prop))
-  have hNbin : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1.2)
-      (encProd padInEnc encBits) encNat := unary_to_binary.comp hN
-  have hpow : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => 2 ^ z.1.1.length)
-      (encProd padInEnc encBits) encNat := binary_two_pow.comp hxn
-  have hNeq : ComputableInPolyTime
+    (ComputableInPolyTime.encoding_length padInEnc).comp (by polytime)
+  have _ : ComputableInPolyTime
       (fun z : (List Bool × ℕ) × List Bool => decide (z.1.2 = 2 ^ z.1.1.length))
-      (encProd padInEnc encBits) encBool := hNbin.decide_eq' hpow
-  have hT := bitsTakeWithInput hw hN
-  have hT' := bitsTakeWithInput (bitsDropWithInput hw hL) hN
-  have hc := bitsDropWithInput hw (show ComputableInPolyTime
-    (fun z : (List Bool × ℕ) × List Bool => 2 * padLen z.1)
-    (encProd padInEnc encBits) encUnary by fun_prop)
-  have hc' := bitsDropWithInput hw (show ComputableInPolyTime
-    (fun z : (List Bool × ℕ) × List Bool => 2 * padLen z.1 + certLength (padLen z.1) (padLen z.1))
-    (encProd padInEnc encBits) encUnary by fun_prop)
-  have hnotV := bool_not.comp'
-    (MCSP.computableInPolyTime_tableVerifier.comp' ((hT.prod hs).prod hc))
-  have hlt := bool_not.comp' (binary_lt' (bitsBinaryValue.comp' hT') (bitsBinaryValue.comp' hT))
-  have hV' := MCSP.computableInPolyTime_tableVerifier.comp' ((hT'.prod hs).prod hc')
-  have hval := MCSP.computableInPolyTime_tableValue.comp (hT.prod hx)
-  unfold paddedVerifier
-  exact bool_and' (bool_and' hNeq (bool_and' hnotV (bool_or' hlt hV'))) hval
+      (encProd padInEnc encBits) encBool :=
+    ComputableInPolyTime.decide_eq' (encB := encNat) (by polytime) (by polytime)
+  polytime [paddedVerifier, certLength]
 
 /-- **`shannonHardLanguage` lies in `EXPSPACE encBits`.** -/
 theorem shannonHardLanguage_mem_EXPSPACE :

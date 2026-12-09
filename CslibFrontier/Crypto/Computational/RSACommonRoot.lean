@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Shamir's trick: a common root from coprime exponents
@@ -201,18 +202,10 @@ theorem computableInPolyTime_commonRoot {α : Type} {enc : α ↪ List Bool} {n 
     (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun a => commonRoot (n a) (e a) (f a) (w a) (y a)) enc encNat := by
   have hs := ComputableInPolyTime.binary_modInv' he hf
-  unfold commonRoot
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hf (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.binary_mod' hy hn)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' hf (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.binary_mod' hw hn)
-      (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul' (computableInPolyTime_powMod hn hy hs)
-          (computableInPolyTime_powMod hn (ComputableInPolyTime.binary_modInv' hw hn)
-            (ComputableInPolyTime.binary_div'
-              (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_mul' he hs)
-                (ComputableInPolyTime.const 1)) hf))) hn))
+  have := computableInPolyTime_powMod hn hy hs
+  have := computableInPolyTime_powMod hn (ComputableInPolyTime.binary_modInv' hw hn)
+    (by polytime : ComputableInPolyTime (fun a => (e a * BinaryGcd.modInv (e a) (f a) - 1) / f a)
+      enc encNat)
+  polytime [commonRoot]
 
 end Cslib.Crypto

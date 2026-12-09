@@ -12,6 +12,8 @@ public import CslibFrontier.Probability.PMF.Independence
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Fintype.Pi
@@ -309,20 +311,14 @@ theorem coeff_keyPoly (A : SymBivar F t) (x : F) (k : ℕ) :
 /-- Each party's key polynomial has degree strictly less than `t + 1`. -/
 theorem keyPoly_degree_lt (A : SymBivar F t) (x : F) :
     (keyPoly A x).degree < ((t + 1 : ℕ) : WithBot ℕ) := by
-  rw [keyPoly]
-  refine lt_of_le_of_lt (Polynomial.degree_sum_le Finset.univ _)
-    ((Finset.sup_lt_iff (WithBot.bot_lt_coe (t + 1))).mpr fun j _ => ?_)
-  refine lt_of_le_of_lt (Polynomial.degree_C_mul_X_pow_le _ _) ?_
-  exact WithBot.coe_lt_coe.mpr j.isLt
+  nat_degree [keyPoly]
 
 /-- **Exact non-interactive key agreement**: `pairKey A x y = pairKey A y x` for all `x, y : F`. -/
 theorem pairKey_symm (A : SymBivar F t) (x y : F) :
     pairKey A x y = pairKey A y x := by
   simp only [pairKey, Finset.sum_mul]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  rw [A.symm i j]
-  ring
+  sum_ring [A.symm]
 
 end KeyAgreement
 
@@ -338,15 +334,7 @@ theorem keyPoly_add (A B : SymBivar F t) (x : F) :
 /-- Scaling the dealer polynomial by `c` scales every key polynomial by `c`. -/
 theorem keyPoly_smul (c : F) (A : SymBivar F t) (x : F) :
     keyPoly (c • A) x = Polynomial.C c * keyPoly A x := by
-  simp only [keyPoly, smul_coeff, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  have hsum :
-      ∑ i : Fin (t + 1), c * A.coeff i j * x ^ (i : ℕ) =
-        c * ∑ i : Fin (t + 1), A.coeff i j * x ^ (i : ℕ) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun _ _ => by ring
-  rw [hsum, map_mul]
-  ring
+  sum_ring [keyPoly, smul_coeff, map_sum, map_mul]
 
 /-- The pairwise key of a sum of dealer polynomials is the sum of the pairwise keys. -/
 theorem pairKey_add (A B : SymBivar F t) (x y : F) :
@@ -385,11 +373,8 @@ private theorem keyPoly_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x :
   have hinner (j : Fin (t + 1)) :
       ∑ i : Fin (t + 1), (rankOne (t := t) p).coeff i j * x ^ (i : ℕ) =
         p.eval x * p.coeff (j : ℕ) := by
-    calc ∑ i : Fin (t + 1), p.coeff (i : ℕ) * p.coeff (j : ℕ) * x ^ (i : ℕ)
-        = (∑ i : Fin (t + 1), p.coeff (i : ℕ) * x ^ (i : ℕ)) * p.coeff (j : ℕ) := by
-            rw [Finset.sum_mul]
-            refine Finset.sum_congr rfl fun i _ => by ring
-      _ = p.eval x * p.coeff (j : ℕ) := by rw [sum_fin_coeff_mul_pow hp x]
+    rw [← sum_fin_coeff_mul_pow hp x]
+    sum_ring [rankOne]
   simp_rw [hinner, map_mul, mul_assoc, ← Finset.mul_sum, sum_fin_coeff_mul_C_X_pow hp]
 
 /-- For `p.natDegree ≤ t`, `pairKey (rankOne p) x y = p.eval x * p.eval y`. -/

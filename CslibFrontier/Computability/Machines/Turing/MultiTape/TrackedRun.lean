@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.FiniteConfiguration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time runs of a fixed deterministic machine
@@ -183,18 +182,15 @@ theorem computableInPolyTime_trackedStep (tm : MultiTapeTM k Bool State) :
   rw [heq]
   refine ComputableInPolyTime.finite_cases
     (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
-    ((ComputableInPolyTime.finiteCfg_state.prod
-      (ComputableInPolyTime.finiteCfg_inputSymbol.prod
-        ComputableInPolyTime.finiteCfg_workTapeSymbols)).comp (.fst _ _))
-    fun ⟨q, symbol, work⟩ => ?_
+    (by polytime) fun ⟨q, symbol, work⟩ => ?_
   cases q with
   | none => exact ComputableInPolyTime.id'
   | some q =>
     refine ((ComputableInPolyTime.finiteCfg_step _).comp (.fst _ _)).prod
       (ComputableInPolyTime.pi fun i => ?_)
-    simpa only [SignType.coe_neg, sub_neg_eq_add, Function.comp_def] using
-      (ComputableInPolyTime.int_sub_sign (-((tm.tr q symbol work).workTapes i).2)).comp
-        ((ComputableInPolyTime.pi_apply encIntUnary i).comp (.snd _ _))
+    simpa only [SignType.coe_neg, sub_neg_eq_add] using (by polytime : ComputableInPolyTime
+      (fun c : FiniteCfg k Bool State × (Fin k → ℤ) =>
+        c.2 i - (-((tm.tr q symbol work).workTapes i).2 : ℤ)) encTrackedCfg encIntUnary)
 
 /-- Storage bounds along a tracked run of `steps` steps on an input of length at most
 `inputSize`. -/
@@ -234,8 +230,7 @@ private theorem length_encTracked_le : ∃ C : ℕ, ∀ (inputSize steps : ℕ)
   have hfin : (encFiniteCfg c.1).length ≤ C * (inputSize + steps + 0 + 1) := by
     refine le_trans ?_ (hC _ _ 0 (⟨c.1, Empty.elim⟩ : FiniteConfig k Bool State Empty)
       ⟨h.input, h.work, h.output, fun e => e.elim, fun e => e.elim⟩)
-    simp only [encFiniteConfig_apply, length_encProd]
-    lia
+    enc_len [encFiniteConfig_apply]
   have hpos : (encPi encIntUnary c.2).length ≤ k * (2 * (steps + 1) + 1) := by
     simpa using length_encPi_le encIntUnary c.2 (bound := steps + 1) fun i => by
       have := abs_le.mp (h.positions i)
@@ -261,10 +256,7 @@ theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
       (encProd encBits encUnary x).length + 1)) (by growth_poly) ?_).1
   intro x i c hi hc
   refine (hC _ _ _ hc).trans (Nat.mul_le_mul_left C ?_)
-  have h1 := length_le_encProd_left encBits encUnary x
-  have h2 := length_le_encProd_right encBits encUnary x
-  simp only [encBits_apply, encUnary_apply, List.length_replicate] at h1 h2
-  lia
+  enc_len
 
 end PolyTime
 

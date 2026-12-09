@@ -16,8 +16,8 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.AlgebraicIndependent.Basic
 
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful
@@ -140,30 +140,6 @@ private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     rw [totalDegree_mul_of_isDomain hp hu,
       (isUnit_iff_totalDegree_eq_zero_of_ne_zero hu).mp u.isUnit, add_zero]
 
-private theorem pderiv_ne_zero_of_coeff_ne_zero {σ F : Type*} [Field F]
-    {g : MvPolynomial σ F} {d : σ →₀ ℕ} {i : σ} (hd : g.coeff d ≠ 0)
-    (hdi_pos : 0 < d i) (hcast_ne : ((d i : ℕ) : F) ≠ 0) :
-    pderiv i g ≠ 0 := by
-  classical
-  intro h0
-  let s : σ →₀ ℕ := d - Finsupp.single i 1
-  have hs_add : s + Finsupp.single i 1 = d := by
-    ext j
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-      Finsupp.single_apply]
-    by_cases hij : i = j
-    · subst hij; simp only [↓reduceIte]; omega
-    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
-  have hsi : s i + 1 = d i := by
-    have := congrArg (fun f : σ →₀ ℕ => f i) hs_add
-    simpa only [Finsupp.add_apply, Finsupp.single_eq_same] using this
-  have hcoeff := congrArg (fun q : MvPolynomial σ F => q.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
-  have hcast' : ((s i : F) + 1) ≠ 0 := by
-    rw [← Nat.cast_one, ← Nat.cast_add, hsi]
-    exact hcast_ne
-  exact mul_ne_zero hd hcast' hcoeff
-
 end Helpers
 
 /-! ### Section 1: Universal Separable Jacobi Soundness Over Every Field -/
@@ -212,11 +188,8 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
   have hmul_divP : ∀ d ∈ g.support, p • divP d = d := fun d hd => Finsupp.ext fun i => by
     simp only [Finsupp.smul_apply, divP, Finsupp.mapRange_apply, smul_eq_mul]
     refine Nat.mul_div_cancel' ?_
-    rcases eq_or_ne (d i) 0 with hdi | hdi
-    · exact hdi ▸ dvd_zero p
-    · exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
-        pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd)
-          (Nat.pos_of_ne_zero hdi) hcast (hp0 i)
+    exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
+      pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast (hp0 i)
   let Fp := pthPowerSubfield F p hp
   let B := Module.Basis.ofVectorSpace ↥Fp F
   let rootP (z : ↥Fp) : F := if z = 0 then 0 else z.property.choose
@@ -639,7 +612,7 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
         have hcast_ne : ((d none : ℕ) : F) ≠ 0 := by
           rw [hdn_eq, Ne, CharP.cast_eq_zero_iff F p]
           exact fun hdvd => absurd (Nat.le_of_dvd hδ₀_pos hdvd) (by omega)
-        exact pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) (hdn_eq ▸ hδ₀_pos) hcast_ne
+        exact pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast_ne
       have hpnone_deg_lt : (pderiv none R_min).degreeOf none < δ₀ := by
         rw [degreeOf_eq_sup, Finset.sup_lt_iff hδ₀_pos]
         intro μ hμ
@@ -689,24 +662,10 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
     have hsum_B : (∑ l : Fin r, ((fB l).totalDegree - 1)) =
         ∑ i ∈ B, ((f i).totalDegree - 1) := by
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
-    rw [← hsum_B, Matrix.det_apply]
-    refine totalDegree_finsetSum_le fun σ _ => (totalDegree_smul_le _ _).trans ?_
-    by_cases hprod0 : (∏ l : Fin r, M_minor (σ l) l) = 0
-    · rw [hprod0, totalDegree_zero]; exact Nat.zero_le _
-    · have hfac_ne : ∀ l : Fin r, M_minor (σ l) l ≠ 0 := fun l hl0 =>
-        hprod0 (Finset.prod_eq_zero (Finset.mem_univ l) hl0)
-      calc (∏ l : Fin r, M_minor (σ l) l).totalDegree
-          ≤ ∑ l : Fin r, (M_minor (σ l) l).totalDegree := totalDegree_finsetProd _ _
-        _ = ∑ l : Fin r, (M_minor l (σ.symm l)).totalDegree := by
-            rw [← σ.symm.sum_comp]
-            exact Finset.sum_congr rfl fun l _ => by rw [Equiv.apply_symm_apply]
-        _ ≤ ∑ l : Fin r, ((fB l).totalDegree - 1) := by
-            refine Finset.sum_le_sum fun l _ => ?_
-            have hne_l : pderiv (ι (σ.symm l)) (fB l) ≠ 0 := by
-              simpa [M_minor, jacobianMatrix] using hfac_ne (σ.symm l)
-            have hlt := totalDegree_pderiv_lt hne_l
-            change (pderiv (ι (σ.symm l)) (fB l)).totalDegree ≤ _
-            omega
+    have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
+      totalDegree_pderiv_le (fB i) (ι j)
+    total_degree [hsum_B.symm, Matrix.det_apply]
+    exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
     exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne (hM_deg.trans_lt hS)
   exact ⟨eB, ι, c, hc_mem, hc_eval_ne⟩
@@ -770,14 +729,12 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
   have hsubst_ι : ∀ l : Fin r, substFn (ι l) = X l := ι.injective.extend_apply X _
   have hsubst_out : ∀ j : Fin n, j ∉ Set.range ι → substFn j = C (c j) := fun j hj =>
     Function.extend_apply' X (fun j => C (c j)) j hj
-  have hΦ_deg : ∀ i : Fin m, (Φ (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
-    totalDegree_aeval_le (fun j => by
-      by_cases hj : j ∈ Set.range ι
-      · obtain ⟨l, rfl⟩ := hj
-        rw [hsubst_ι l]
-        exact totalDegree_X_le l
-      · rw [hsubst_out j hj, totalDegree_C]
-        exact Nat.zero_le 1) (f i)
+  have hsubst_deg (j : Fin n) : (substFn j).totalDegree ≤ 1 := by
+    by_cases hj : j ∈ Set.range ι
+    · obtain ⟨l, rfl⟩ := hj
+      total_degree [hsubst_ι l]
+    · total_degree [hsubst_out j hj]
+  have hΦ_deg : ∀ i : Fin m, (Φ (f i)).totalDegree ≤ (f i).totalDegree := fun i => by total_degree
   have hΦ_supp : ∀ i : Fin m, #(Φ (f i)).support ≤ #(f i).support := by
     intro i
     let projExp (d : Fin n →₀ ℕ) : Fin r →₀ ℕ := d.comapDomain ι ι.injective.injOn
@@ -901,13 +858,10 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
   let P_v : MvPolynomial (Fin n) F := M_prod.det
   have hPv_deg : P_v.totalDegree ≤ r * (r + 1) / 2 := by
     dsimp only [P_v]
-    rw [← sum_fin_succ_eq_choose r, Matrix.det_apply]
-    total_degree
+    total_degree [(sum_fin_succ_eq_choose r).symm, Matrix.det_apply]
     refine Finset.sum_le_sum fun l _ => ?_
     dsimp only [M_prod, V_poly]
-    rw [Matrix.mul_apply]
-    simp only [Matrix.map_apply, Matrix.of_apply]
-    total_degree
+    total_degree [Matrix.mul_apply, Matrix.map_apply, Matrix.of_apply]
   have hPv_ne : P_v ≠ 0 := by
     let φ_sub : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin r) F :=
       aeval (Function.extend ι X (0 : Fin n → MvPolynomial (Fin r) F))
@@ -1131,7 +1085,7 @@ private theorem deg_add_one_le_sum_of_first_pos
         exact Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp hj_pos)
       · rw [Ne, CharP.cast_eq_zero_iff F p]
         exact fun hdvd => absurd (Nat.le_of_dvd hj_pos hdvd) (by omega)
-    exact ⟨j, pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hj_pos hcast_ne⟩
+    exact ⟨j, pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast_ne⟩
   let W := A * pderiv j B - B * pderiv j A
   have hW_ne : W ≠ 0 := fun hW0 => by
     obtain ⟨q, hq⟩ := hcAB.dvd_of_dvd_mul_left ⟨pderiv j B, (sub_eq_zero.mp hW0).symm⟩
@@ -1242,9 +1196,7 @@ theorem max_totalDegree_lt_sum_prime_totalDegree_of_three_term
       have hA0 : A.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.1
       have hB0 : B.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.2
       have hC_eq : C_poly = -(A + B) := by linear_combination hABC
-      have hC0 : C_poly.totalDegree ≤ 0 := by
-        rw [hC_eq]
-        total_degree
+      have hC0 : C_poly.totalDegree ≤ 0 := by total_degree [hC_eq]
       have : max A.totalDegree (max B.totalDegree C_poly.totalDegree) ≤ 0 :=
         max_le (by omega) (max_le (by omega) hC0)
       omega

@@ -11,9 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import Mathlib.RingTheory.Norm.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -536,7 +538,7 @@ private theorem valuation_X_mem_of_prodLinearPoly_mem {F : Type*} [Field F] {s :
 /-- Lifting an integral relation in `FractionRing R` over `Subring.closure Sgen` back to a
 subalgebra `A ≤ R` whenever `Subring.closure Sgen` lies in the image of `A`. -/
 private theorem isIntegral_of_isIntegral_fractionRing_closure {F R : Type*} [CommRing F]
-    [CommRing R] [IsDomain R] [Algebra F R] (A : Subalgebra F R) (Sgen : Set (FractionRing R))
+    [CommRing R] [Algebra F R] (A : Subalgebra F R) (Sgen : Set (FractionRing R))
     (hsub : Subring.closure Sgen ≤ ((algebraMap R (FractionRing R)).comp A.val.toRingHom).range)
     {x : R} (hx : IsIntegral (Subring.closure Sgen) (algebraMap R (FractionRing R) x)) :
     IsIntegral A x := by
@@ -547,16 +549,7 @@ private theorem isIntegral_of_isIntegral_fractionRing_closure {F R : Type*} [Com
   choose coeffA hcoeffA using hlift
   let qA : Polynomial A :=
     Polynomial.X ^ q.natDegree + ∑ n ∈ range q.natDegree, Polynomial.C (coeffA n) * Polynomial.X ^ n
-  have hqA_monic : qA.Monic := by
-    refine Polynomial.monic_X_pow_add ((Polynomial.degree_sum_le _ _).trans_lt ?_)
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe q.natDegree)).mpr fun n hn => ?_
-    calc (Polynomial.C (coeffA n) * Polynomial.X ^ n).degree
-        ≤ (Polynomial.C (coeffA n)).degree + (Polynomial.X ^ n).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ 0 + (n : WithBot ℕ) :=
-          add_le_add Polynomial.degree_C_le (by rw [Polynomial.degree_X_pow])
-      _ = (n : WithBot ℕ) := zero_add _
-      _ < (q.natDegree : WithBot ℕ) := WithBot.coe_lt_coe.mpr (mem_range.mp hn)
+  have hqA_monic : qA.Monic := Polynomial.monic_X_pow_add (by nat_degree)
   refine ⟨qA, hqA_monic, ?_⟩
   apply IsFractionRing.injective R (FractionRing R)
   rw [map_zero]
@@ -1039,11 +1032,7 @@ private theorem natDegree_minpoly_le_of_pows_mem_span {K E : Type*} [Field K] [F
         exact absurd (mem_univ k₀) h
     rw [hq0, Polynomial.coeff_zero] at hcoeff
     exact hk₀ hcoeff.symm
-  have hq_deg : q.natDegree ≤ d := by
-    refine (Polynomial.natDegree_sum_le _ _).trans ?_
-    rw [Finset.fold_max_le]
-    exact ⟨Nat.zero_le d, fun k _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le (c k) k.val).trans (Nat.le_of_lt_succ k.isLt)⟩
+  have hq_deg : q.natDegree ≤ d := by nat_degree
   have hq_eval : Polynomial.aeval x q = 0 := by
     have hval := congrArg Subtype.val hsum0
     simp only [Submodule.coe_sum, SetLike.val_smul, ZeroMemClass.coe_zero, pows] at hval
@@ -1201,16 +1190,11 @@ theorem card_prod_linear_system_le_factorial {F : Type*} [Field F] {s : ℕ}
   obtain ⟨μ, hμ_monic, hμ_deg, hμ_eval⟩ := exists_monic_annihilator_le_factorial a' ha' θ
   let Q : Polynomial F' := μ.map (MvPolynomial.eval b')
   have hQ_monic : Q.Monic := hμ_monic.map (MvPolynomial.eval b')
-  have hroots : S'.image val ⊆ Q.roots.toFinset := by
-    intro w hw
-    obtain ⟨z, hz, rfl⟩ := mem_image.mp hw
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hQ_monic.ne_zero, Polynomial.IsRoot, ← hθ z hz]
-    exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
   calc #S = #S' := (card_map emb).symm
-    _ = #(S'.image val) := (card_image_of_injOn hval_inj).symm
-    _ ≤ #Q.roots.toFinset := card_le_card hroots
-    _ ≤ Q.roots.card := Multiset.toFinset_card_le _
-    _ ≤ Q.natDegree := Polynomial.card_roots' Q
+    _ ≤ Q.natDegree := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hQ_monic.ne_zero
+        hval_inj fun z hz => by
+          rw [← hθ z hz]
+          exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
     _ ≤ s.factorial := by rwa [hμ_monic.natDegree_map]
 
 end KollarRonyaiSzaboAlgebra

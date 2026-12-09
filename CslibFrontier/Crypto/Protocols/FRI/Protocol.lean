@@ -469,6 +469,12 @@ theorem domainSize_eq_arity_mul_succ (params : FRISmoothParams F) (i : Fin param
   rw [domainSize, arity, domainSize, ← pow_add, params.cumLog_succ i]
   exact congrArg (2 ^ ·) (by omega)
 
+/-- Equivalence between `Fin (params.arity i * params.domainSize (i.val + 1))` and
+`Fin (params.domainSize i.val)` for a smooth folding round `i : Fin params.m`. -/
+abbrev fiberDomainEquiv (params : FRISmoothParams F) (i : Fin params.m) :
+    Fin (params.arity i * params.domainSize (i.val + 1)) ≃ Fin (params.domainSize i.val) :=
+  finCongr (params.domainSize_eq_arity_mul_succ i).symm
+
 /-- Folding round `i` shrinks the Reed–Solomon code dimension by a factor of `arity i`. -/
 theorem dim_eq_arity_mul_succ (params : FRISmoothParams F) (i : Fin params.m) :
     params.dim i.val = params.arity i * params.dim (i.val + 1) := by

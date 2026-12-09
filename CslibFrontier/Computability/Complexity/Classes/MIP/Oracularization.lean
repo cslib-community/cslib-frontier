@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -30,6 +31,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Oracularization: `PCPPoly ⊆ MIP₂`
@@ -758,21 +760,8 @@ private theorem pow_round_le (T : ℕ) :
     rw [div_le_one (by positivity)]
     linarith [(Nat.cast_nonneg T : (0 : ℝ) ≤ T)]
   rw [← ENNReal.ofReal_pow (by linarith)]
-  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 := by
-    calc (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1))
-        ≤ Real.exp (-(1 / (4 * ((T : ℝ) + 1)))) ^ (8 * (T + 1)) :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) _
-      _ = Real.exp (-2) := by
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          push_cast
-          field_simp
-          ring
-      _ ≤ 1 / 3 := by
-          rw [Real.exp_neg, one_div]
-          refine inv_anti₀ (by norm_num) ?_
-          have := Real.add_one_le_exp 2
-          linarith
+  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 :=
+    Real.pow_le_one_third (by linarith) le_rfl (by push_cast; field_simp; norm_num)
   calc ENNReal.ofReal ((1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)))
       ≤ ENNReal.ofReal (1 / 3) := ENNReal.ofReal_le_ofReal hreal
     _ = 1 / 3 := by
@@ -819,23 +808,6 @@ private theorem handler_eq_handlerT : handler = handlerT := by
   simp only [handler, handlerT, bind_map_left, headD_take_one]
   simp
 
-private theorem checkedReply_polyTime :
-    ComputableInPolyTime
-      (fun y : List Bool × CheckState × List Bool =>
-        ([y.1.headD false], CheckState.mk (y.2.1.count + 1)
-          (y.2.1.disagreed || (y.2.2.headD false != y.1.headD false))))
-      (encProd encBits (encProd encCheckState encBits)) (encProd encBits encCheckState) := by
-  have singleton : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-    ComputableInPolyTime.of_finite _
-  have flag : ComputableInPolyTime (fun t : Bool × Bool × Bool => t.1 || (t.2.1 != t.2.2))
-      (encProd encBool (encProd encBool encBool)) encBool := ComputableInPolyTime.of_finite _
-  apply ComputableInPolyTime.prod
-  · exact singleton.comp (by fun_prop)
-  · apply encCheckState_mk_polyTime
-    · fun_prop
-    · exact flag.comp (g := fun y : List Bool × CheckState × List Bool =>
-        (y.2.1.disagreed, y.2.2.headD false, y.1.headD false)) (by fun_prop)
-
 /-- The truncated handler is strict oracle PPT, with the checked index given as a binary natural.
 -/
 private theorem isOraclePPTOn_handlerT :
@@ -844,46 +816,7 @@ private theorem isOraclePPTOn_handlerT :
       (encProd encBits encCheckState)
       (fun x : (α × ℕ) × ((Unit × List Bool) × CheckState) =>
         handlerT x.1.2 x.2.1 x.2.2) := by
-  -- the reply of prover `0`
-  have h₀ : IsOraclePPTOn (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
-      encBits (fun x : (α × ℕ) × ((Unit × List Bool) × CheckState) =>
-      List.take 1 <$> ProbOracleComp.query
-        (spec := fun _ : Fin 2 × List Bool => List Bool) ((0 : Fin 2), x.2.1.2)) :=
-    IsOraclePPTOn.query_take (0 : Fin 2) (by fun_prop) (by fun_prop)
-  -- the checked branch: prover `1` is asked too
-  have h₁ : IsOraclePPTOn
-      (encProd (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
-        encBits) (encProd encBits encCheckState)
-      (fun p : ((α × ℕ) × ((Unit × List Bool) × CheckState)) × List Bool => do
-        let r₁ ← List.take 1 <$> ProbOracleComp.query
-          (spec := fun _ : Fin 2 × List Bool => List Bool) ((1 : Fin 2), p.1.2.1.2)
-        pure ([p.2.headD false], ⟨p.1.2.2.count + 1,
-          p.1.2.2.disagreed || (r₁.headD false != p.2.headD false)⟩)) :=
-    (IsOraclePPTOn.query_take (1 : Fin 2) (by fun_prop) (by fun_prop)).bind_with
-      (ComputableInPolyTime.isOraclePPTOn (checkedReply_polyTime.comp
-        (g := fun x : (((α × ℕ) × (Unit × List Bool) × CheckState) × List Bool) × List Bool =>
-          (x.1.2, x.1.1.2.2, x.2)) (by fun_prop)))
-  have h₂ : IsOraclePPTOn
-      (encProd (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
-        encBits) (encProd encBits encCheckState)
-      (fun p : ((α × ℕ) × ((Unit × List Bool) × CheckState)) × List Bool =>
-        (pure ([p.2.headD false], ⟨p.1.2.2.count + 1, p.1.2.2.disagreed⟩) :
-          WordOracleComp (Fin 2) (List Bool × CheckState))) :=
-    ComputableInPolyTime.isOraclePPTOn (by fun_prop)
-  have hc : ComputableInPolyTime
-      (fun p : ((α × ℕ) × (Unit × List Bool) × CheckState) × List Bool =>
-        decide (p.1.2.2.count = p.1.1.2))
-      (encProd (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState) encBits)
-      encBool := ComputableInPolyTime.decide_eq' (encB := encNat) (by fun_prop) (by fun_prop)
-  exact IsOraclePPTOn.bind_with
-    (second := fun (x : (α × ℕ) × ((Unit × List Bool) × CheckState)) (r₀ : List Bool) =>
-      if decide (x.2.2.count = x.1.2) = true then do
-        let r₁ ← List.take 1 <$> ProbOracleComp.query
-          (spec := fun _ : Fin 2 × List Bool => List Bool) ((1 : Fin 2), x.2.1.2)
-        pure ([r₀.headD false], CheckState.mk (x.2.2.count + 1)
-          (x.2.2.disagreed || (r₁.headD false != r₀.headD false)))
-      else pure ([r₀.headD false], CheckState.mk (x.2.2.count + 1) x.2.2.disagreed))
-        h₀ (IsOraclePPTOn.cond hc h₁ h₂)
+  realize_ppt [handlerT]
 
 /-- **The coin-sampled oracularized round is strict oracle PPT** when the proof verifier is and
 the number of index bits is computed in polynomial time. -/
@@ -919,16 +852,7 @@ theorem isOraclePPTOn_roundBits {V : α → WordOracleComp Unit Bool}
     have h3 : (encBool b).length = (encBool st.disagreed).length := by
       cases b <;> cases st.disagreed <;> rfl
     omega
-  have hsample : IsOraclePPTOn (Operation := Fin 2) enc encBits
-      (fun a => ProbOracleComp.sample (BitString.sampleList (m a))) :=
-    IsPPTOn.isOraclePPTOn (IsPPTOn.preprocess isPPTOn_sampleList hm)
-  have hcont : IsOraclePPTOn (encProd enc encBits) encBool
-      (fun p : α × List Bool => (fun r : Bool × CheckState => r.1 && !r.2.disagreed) <$>
-        checked (V p.1) (ofBits p.2)) :=
-    (IsOraclePPTOn.preprocess hrun (prepare := fun p : α × List Bool => (p.1, ofBits p.2))
-      (by fun_prop)).map (by fun_prop)
-  unfold roundBits
-  exact IsOraclePPTOn.bind_with hsample (by simpa only [bind_pure_comp] using hcont)
+  realize_ppt [roundBits]
 
 end Oracularize
 

@@ -17,8 +17,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Logics.Propositional.CNF.XorCNF
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
@@ -724,8 +722,8 @@ private lemma affineSub_X {n : ℕ} (v : Fin n) :
   simp only [affineSub, aeval_X]
 
 private lemma totalDegree_affineSub_le {n : ℕ} (p : MvPolynomial (Fin n) R) :
-    (affineSub n R p).totalDegree ≤ p.totalDegree :=
-  MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) p
+    (affineSub n R p).totalDegree ≤ p.totalDegree := by
+  total_degree [affineSub]
 
 private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool) :
@@ -915,10 +913,7 @@ private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (F
     · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₂, hZ_err v₁ v₃ v₂⟩
     · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₃, hZ_err v₁ v₂ v₃⟩
     · refine ⟨ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩), ?_⟩
-      have hpar_deg : pPar.totalDegree ≤ 3 :=
-        (ParitySystem.totalDegree_parityPoly_le (H e) (b e)).trans (by rw [hk e])
-      dsimp only [Z]
-      total_degree
+      total_degree [ParitySystem.totalDegree_parityPoly_le, hk e]
   · rw [hHe, affineSub_xorClause_eq h12 h13 h23 A]
     simp only [errs, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
     have h18 : (C (1 / 8 : R) : MvPolynomial (Fin n) R) * 4 = C (1 / 2 : R) :=
@@ -967,6 +962,121 @@ private lemma exists_sq_mod_ideal_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Fin
         linear_combination h12.symm]
     exact exists_sq_mod_ideal_box b v 1 (by norm_num)
 
+private theorem psatzPseudoExpectationOfSOS_map_mul_eq_zero {m n d : ℕ}
+    {H : Fin m → Finset (Fin n)} (b : Fin m → Bool)
+    (E : SOS.PseudoExpectation ((xorParitySystem H b).toPolys R) (2 * d + 2))
+    {g q : MvPolynomial (Fin n) R} (hg : g ∈ SOS.Psatz.booleanAxioms (Fin n) R)
+    (hq : (q * g).totalDegree ≤ d) :
+    (E.toLinearMap.comp (affineSub n R).toLinearMap) (q * g) = 0 := by
+  obtain ⟨v, rfl⟩ := SOS.Psatz.mem_booleanAxioms.1 hg
+  simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply]
+  have hbool : affineSub n R (X v ^ 2 - X v) = C (1 / 4 : R) * (X v ^ 2 - 1) := by
+    rw [map_sub, map_pow, affineSub_X]
+    have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
+      rw [← map_pow]
+      norm_num
+    have h24 : (C (1 / 4 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 2 : R) := by
+      rw [show (2 : MvPolynomial (Fin n) R) = C 2 from rfl, ← map_mul]
+      norm_num
+    rw [mul_pow, h14]
+    linear_combination (-(1 - X v)) * h24.symm
+  have hmul : affineSub n R (q * (X v ^ 2 - X v)) =
+      (C (1 / 4 : R) * affineSub n R q) * (X v ^ 2 - 1) := by
+    rw [map_mul, hbool]
+    ring
+  rw [hmul]
+  refine E.map_mul_eq_zero (X v ^ 2 - 1)
+    (ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v) _ ?_
+  rw [← hmul]
+  exact (totalDegree_affineSub_le _).trans (hq.trans (by omega))
+
+omit [IsStrictOrderedRing R] in
+private theorem psatzPseudoExpectationOfSOS_err_sum_eq_zero {m n d : ℕ}
+    {H : Fin m → Finset (Fin n)} (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool)
+    (E : SOS.PseudoExpectation ((xorParitySystem H b).toPolys R) (2 * d + 2))
+    {T : Finset (MvPolynomial (Fin n) R)} {t : MvPolynomial (Fin n) R}
+    {errs : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R)}
+    (hT_in : (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b))
+    (herrs : ∀ p ∈ errs, p.2 ∈ (xorParitySystem H b).toPolys R ∧ (p.1 * p.2).totalDegree ≤ 4)
+    (ht : 2 * t.totalDegree + 2 * (#T + 1) ≤ 2 * d) :
+    E.toLinearMap (t ^ 2 * ((errs.map fun p => p.1 * p.2).sum *
+      ∏ g ∈ T, affineSub n R g)) = 0 := by
+  have hprod_deg : (∏ g ∈ T, affineSub n R g).totalDegree ≤ #T := by
+    have h1 : ∀ g ∈ T, (affineSub n R g).totalDegree ≤ 1 := fun g hg =>
+      (totalDegree_affineSub_le g).trans
+        (totalDegree_eq_one_of_mem_cnfIneqs hk b g (hT_in hg)).le
+    total_degree
+  have hrew_aux : ∀ (L : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R))
+      (a b : MvPolynomial (Fin n) R),
+      a * ((L.map fun p => p.1 * p.2).sum * b) =
+        (L.map fun p => (a * b * p.1) * p.2).sum := by
+    intro L a b
+    induction L with
+    | nil => simp only [List.map_nil, List.sum_nil, zero_mul, mul_zero]
+    | cons p l ih =>
+      simp only [List.map_cons, List.sum_cons, add_mul, mul_add, ih]
+      ring
+  rw [hrew_aux errs (t ^ 2) (∏ g ∈ T, affineSub n R g), map_list_sum, List.map_map]
+  refine List.sum_eq_zero (List.forall_mem_map.2 fun p hp => ?_)
+  dsimp only [Function.comp_def]
+  obtain ⟨hp_mem, hp_deg⟩ := herrs p hp
+  refine E.map_mul_eq_zero p.2 hp_mem _ ?_
+  have hassoc : t ^ 2 * (∏ g ∈ T, affineSub n R g) * p.1 * p.2 =
+      t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2) := by ring
+  rw [hassoc]
+  have hd_all : (t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2)).totalDegree ≤
+      2 * t.totalDegree + #T + 4 := by total_degree
+  omega
+
+private theorem psatzPseudoExpectationOfSOS_map_sq_mul_prod_nonneg {m n d : ℕ}
+    {H : Fin m → Finset (Fin n)} (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool)
+    (E : SOS.PseudoExpectation ((xorParitySystem H b).toPolys R) (2 * d + 2))
+    (S : Finset (MvPolynomial (Fin n) R)) (s : MvPolynomial (Fin n) R)
+    (hS : (S : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b))
+    (hdeg : 2 * s.totalDegree + ∑ f ∈ S, f.totalDegree ≤ d) :
+    0 ≤ (E.toLinearMap.comp (affineSub n R).toLinearMap) (s ^ 2 * ∏ f ∈ S, f) := by
+  classical
+  simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, map_mul, map_pow, map_prod]
+  have hcardS : ∑ f ∈ S, f.totalDegree = #S := by
+    calc ∑ f ∈ S, f.totalDegree = ∑ _ ∈ S, 1 :=
+          Finset.sum_congr rfl fun f hf => totalDegree_eq_one_of_mem_cnfIneqs hk b f (hS hf)
+      _ = #S := by simp only [Finset.sum_const, smul_eq_mul, mul_one]
+  rw [hcardS] at hdeg
+  have hprod_nonneg : ∀ (T : Finset (MvPolynomial (Fin n) R)) (t : MvPolynomial (Fin n) R),
+      (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b) →
+      2 * t.totalDegree + 2 * #T ≤ 2 * d →
+      0 ≤ E.toLinearMap (t ^ 2 * ∏ f ∈ T, affineSub n R f) := by
+    intro T
+    induction T using Finset.induction_on with
+    | empty =>
+      intro t _ ht
+      rw [prod_empty, mul_one]
+      refine E.map_sq_nonneg t ?_
+      simp only [card_empty, mul_zero, add_zero] at ht
+      omega
+    | insert f T hfT ih =>
+      intro t hTsub ht
+      have hf_in : f ∈ (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R)) :=
+        hTsub (mem_insert_self f T)
+      have hT_in : (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b) :=
+        fun g hg => hTsub (mem_insert_of_mem hg)
+      obtain ⟨c, u, errs, hc0, hu_deg, herrs, hf_eq⟩ :=
+        exists_sq_mod_ideal_of_mem_cnfIneqs (R := R) hk b f hf_in
+      rw [prod_insert hfT, hf_eq, add_mul, mul_add]
+      have hleft : t ^ 2 * (C c * u ^ 2 * ∏ g ∈ T, affineSub n R g) =
+          C c * ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by ring
+      rw [map_add, hleft, C_mul', map_smul, smul_eq_mul]
+      rw [card_insert_of_notMem hfT] at ht
+      have h1 : 0 ≤ c * E.toLinearMap ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by
+        refine mul_nonneg hc0 (ih (t * u) hT_in ?_)
+        have htu : (t * u).totalDegree ≤ t.totalDegree + 1 := by total_degree
+        omega
+      have h2 := psatzPseudoExpectationOfSOS_err_sum_eq_zero hk b E hT_in herrs ht
+      linarith
+  exact hprod_nonneg S (affineSub n R s) hS (by
+    have := totalDegree_affineSub_le s
+    omega)
+
 /-- **Lifting a `±1` `SOS` pseudo-expectation to `0/1` `SOS.Psatz` on `xorCNF`**: over any strictly
 ordered field `R`, any degree-`(2 * d + 2)` `±1` pseudo-expectation for `xorParitySystem H b`
 (with `#(H e) = 3`) induces a degree-`d` `0/1` `SOS.Psatz` pseudo-expectation on `xorCNF H b`. -/
@@ -978,95 +1088,8 @@ private noncomputable def psatzPseudoExpectationOfSOS {m n d : ℕ} {H : Fin m �
   toLinearMap := E.toLinearMap.comp (affineSub n R).toLinearMap
   map_one := by
     simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, map_one, E.map_one]
-  map_mul_eq_zero g hg q hq := by
-    obtain ⟨v, rfl⟩ := SOS.Psatz.mem_booleanAxioms.1 hg
-    simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply]
-    have hbool : affineSub n R (X v ^ 2 - X v) = C (1 / 4 : R) * (X v ^ 2 - 1) := by
-      rw [map_sub, map_pow, affineSub_X]
-      have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
-        rw [← map_pow]; norm_num
-      have h24 : (C (1 / 4 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 2 : R) := by
-        rw [show (2 : MvPolynomial (Fin n) R) = C 2 from rfl, ← map_mul]; norm_num
-      rw [mul_pow, h14]
-      linear_combination (-(1 - X v)) * h24.symm
-    have hmul : affineSub n R (q * (X v ^ 2 - X v)) =
-        (C (1 / 4 : R) * affineSub n R q) * (X v ^ 2 - 1) := by
-      rw [map_mul, hbool]; ring
-    rw [hmul]
-    refine E.map_mul_eq_zero (X v ^ 2 - 1)
-      (ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v) _ ?_
-    rw [← hmul]
-    exact (totalDegree_affineSub_le _).trans (hq.trans (by omega))
-  map_sq_mul_prod_nonneg S s hS hdeg := by
-    classical
-    simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, map_mul, map_pow, map_prod]
-    have hcardS : ∑ f ∈ S, f.totalDegree = #S := by
-      calc ∑ f ∈ S, f.totalDegree = ∑ _ ∈ S, 1 :=
-            Finset.sum_congr rfl fun f hf => totalDegree_eq_one_of_mem_cnfIneqs hk b f (hS hf)
-        _ = #S := by simp only [Finset.sum_const, smul_eq_mul, mul_one]
-    rw [hcardS] at hdeg
-    have hprod_nonneg : ∀ (T : Finset (MvPolynomial (Fin n) R)) (t : MvPolynomial (Fin n) R),
-        (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b) →
-        2 * t.totalDegree + 2 * #T ≤ 2 * d →
-        0 ≤ E.toLinearMap (t ^ 2 * ∏ f ∈ T, affineSub n R f) := by
-      intro T
-      induction T using Finset.induction_on with
-      | empty =>
-        intro t _ ht
-        rw [prod_empty, mul_one]
-        exact E.map_sq_nonneg t (by simp only [card_empty, mul_zero, add_zero] at ht; omega)
-      | insert f T hfT ih =>
-        intro t hTsub ht
-        have hf_in : f ∈ (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R)) :=
-          hTsub (mem_insert_self f T)
-        have hT_in : (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b) :=
-          fun g hg => hTsub (mem_insert_of_mem hg)
-        obtain ⟨c, u, errs, hc0, hu_deg, herrs, hf_eq⟩ :=
-          exists_sq_mod_ideal_of_mem_cnfIneqs (R := R) hk b f hf_in
-        rw [prod_insert hfT, hf_eq, add_mul, mul_add]
-        have hleft : t ^ 2 * (C c * u ^ 2 * ∏ g ∈ T, affineSub n R g) =
-            C c * ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by ring
-        rw [map_add, hleft, C_mul', map_smul, smul_eq_mul]
-        have h1 : 0 ≤ c * E.toLinearMap ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by
-          refine mul_nonneg hc0 (ih (t * u) hT_in ?_)
-          have htu : (t * u).totalDegree ≤ t.totalDegree + 1 :=
-            (totalDegree_mul t u).trans (by omega)
-          rw [card_insert_of_notMem hfT] at ht
-          omega
-        have h2 : E.toLinearMap (t ^ 2 * ((errs.map fun p => p.1 * p.2).sum *
-            ∏ g ∈ T, affineSub n R g)) = 0 := by
-          have hprod_deg : (∏ g ∈ T, affineSub n R g).totalDegree ≤ #T := by
-            have h1 : ∀ g ∈ T, (affineSub n R g).totalDegree ≤ 1 := fun g hg =>
-              (totalDegree_affineSub_le g).trans
-                (totalDegree_eq_one_of_mem_cnfIneqs hk b g (hT_in hg)).le
-            total_degree
-          have hrew_aux : ∀ (L : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R))
-              (a b : MvPolynomial (Fin n) R),
-              a * ((L.map fun p => p.1 * p.2).sum * b) =
-                (L.map fun p => (a * b * p.1) * p.2).sum := by
-            intro L a b
-            induction L with
-            | nil => simp only [List.map_nil, List.sum_nil, zero_mul, mul_zero]
-            | cons p l ih =>
-              simp only [List.map_cons, List.sum_cons, add_mul, mul_add, ih]
-              ring
-          have hrew := hrew_aux errs (t ^ 2) (∏ g ∈ T, affineSub n R g)
-          rw [hrew, map_list_sum, List.map_map]
-          refine List.sum_eq_zero (List.forall_mem_map.2 fun p hp => ?_)
-          dsimp only [Function.comp_def]
-          obtain ⟨hp_mem, hp_deg⟩ := herrs p hp
-          refine E.map_mul_eq_zero p.2 hp_mem _ ?_
-          have hassoc : t ^ 2 * (∏ g ∈ T, affineSub n R g) * p.1 * p.2 =
-              t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2) := by ring
-          rw [hassoc]
-          have hd_all : (t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2)).totalDegree ≤
-              2 * t.totalDegree + #T + 4 := by total_degree
-          rw [card_insert_of_notMem hfT] at ht
-          omega
-        linarith
-    exact hprod_nonneg S (affineSub n R s) hS (by
-      have := totalDegree_affineSub_le s
-      omega)
+  map_mul_eq_zero _ hg _ hq := psatzPseudoExpectationOfSOS_map_mul_eq_zero b E hg hq
+  map_sq_mul_prod_nonneg := psatzPseudoExpectationOfSOS_map_sq_mul_prod_nonneg hk b E
 
 /-- **Schoenebeck's `0/1` `CNF` `SOS.Psatz` degree lower bound for 3-uniform boundary expanders**:
 over every strictly ordered field `R`, if `H` is a 3-uniform `(r, 1/2)` unique-boundary expander

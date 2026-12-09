@@ -11,11 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BitBounds
 
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.List.GetD
-import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
 # Polynomial Coefficient Bit Bounds and Frontier Size Bounds for Rational Sturm Sequences
@@ -97,9 +98,8 @@ private theorem exists_cramer_rep_of_inj_mulVec {R H : ℕ} {ι : Type*} [Fintyp
   classical
   let SQ : Matrix (Fin R) ι ℚ := S.map (algebraMap ℤ ℚ)
   have hrank : SQ.rank = Fintype.card ι := by
-    have hf := SQ.mulVecLin.finrank_range_add_finrank_ker
-    rwa [LinearMap.ker_eq_bot'.2 hinj, finrank_bot, add_zero, Module.finrank_fintype_fun_eq_card,
-      Matrix.finrank_range_mulVecLin] at hf
+    have hf := Matrix.rank_add_finrank_ker_mulVecLin SQ
+    rwa [LinearMap.ker_eq_bot'.2 hinj, finrank_bot, add_zero] at hf
   obtain ⟨r0, c0, -, hc0, hdet0⟩ := Matrix.exists_submatrix_det_ne_zero SQ
   let e : Fin SQ.rank ≃ ι := Equiv.ofBijective c0
     ((Fintype.bijective_iff_injective_and_card c0).2 ⟨hc0, by rw [Fintype.card_fin, hrank]⟩)
@@ -492,8 +492,7 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
     set v := polyFromFin (z ∘ Sum.inr)
     have hu_le : u.natDegree ≤ nu - 1 := natDegree_polyFromFin_le _
     have hv_le : v.natDegree ≤ nv - 1 := natDegree_polyFromFin_le _
-    have hW_top : (u * FQ₀ + v * FQ₁).natDegree ≤ d₀ + d₁ - δ := natDegree_add_le_of_degree_le
-      (natDegree_mul_le.trans (by omega)) (natDegree_mul_le.trans (by omega))
+    have hW_top : (u * FQ₀ + v * FQ₁).natDegree ≤ d₀ + d₁ - δ := by nat_degree
     have hW : ∀ m, d ≤ m → (u * FQ₀ + v * FQ₁).coeff m = 0 := fun m hm => by
       rcases le_or_gt m (d₀ + d₁ - δ) with hmD | hmD
       · obtain ⟨r, rfl⟩ : ∃ r, m = d + r := ⟨m - d, by omega⟩
@@ -507,9 +506,7 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
       have hdeg := natDegree_mul (sub_ne_zero.2 hne) h0
       rw [show (u * ti.2.2 - v * ti.2.1) * FQ₀ = ti.2.2 * (u * FQ₀ + v * FQ₁) - v * ti.1 by
         linear_combination -v * hbez] at hdeg
-      have := (natDegree_sub_le _ _).trans_lt (max_lt (natDegree_mul_le.trans_lt
-          (show ti.2.2.natDegree + (u * FQ₀ + v * FQ₁).natDegree < d₀ by omega))
-        (natDegree_mul_le.trans_lt (show v.natDegree + ti.1.natDegree < d₀ by omega)))
+      have : (ti.2.2 * (u * FQ₀ + v * FQ₁) - v * ti.1).natDegree < d₀ := by nat_degree
       omega
     -- Since `Ũ' Ṽ - Ũ Ṽ' = 1`, `v = Ṽ q` with `deg q ≤ 0`, so `(u, v) = c (Ũ, Ṽ)` and `W = c E`.
     have hv_fac : v = ti.2.2 * (ti1.2.1 * v - ti1.2.2 * u) := by

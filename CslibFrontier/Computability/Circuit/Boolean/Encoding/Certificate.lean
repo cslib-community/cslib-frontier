@@ -13,14 +13,9 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Circuit.Encoding.Layer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -262,25 +257,21 @@ theorem length_certificate_code {n s : ℕ} (c : Circuit signature n 1) (hs : c.
 open ComputableInPolyTime
 
 /-- Reading a gate from a row is polynomial-time, for the field width in unary. -/
+@[local fun_prop]
 private theorem computableInPolyTime_readRow :
     ComputableInPolyTime (fun p : ℕ × List Bool => readRow p.1 p.2)
       (encProd encUnary encBits) encGate := by
   have hc₀ : ComputableInPolyTime (fun p : ℕ × List Bool => ((p.2.drop 3).take p.1).count true)
-      (encProd encUnary encBits) encNat := unary_to_binary.comp (by fun_prop)
+      (encProd encUnary encBits) encNat := unary_to_binary.comp (by polytime)
   have hc₁ : ComputableInPolyTime (fun p : ℕ × List Bool =>
       ((p.2.drop (3 + p.1)).take p.1).count true) (encProd encUnary encBits) encNat :=
-    unary_to_binary.comp (by fun_prop)
+    unary_to_binary.comp (by polytime)
   unfold readRow
   exact finite_cases (tagEncoding := encOp) (branch := fun op (p : ℕ × List Bool) => (op,
     [((p.2.drop 3).take p.1).count true, ((p.2.drop (3 + p.1)).take p.1).count true].take
       (signature.Arity op)))
-    ((of_finite (encIn := encProd encBool (encProd encBool encBool)) Op.ofBits).comp
-      (show ComputableInPolyTime (fun p : ℕ × List Bool =>
-        (p.2.getD 0 false, p.2.getD 1 false, p.2.getD 2 false)) _ _ by fun_prop))
-    fun op => (const op).prod <| match op with
-      | .const _ => const []
-      | .not => cons' hc₀ (const [])
-      | .and | .or => cons' hc₀ (cons' hc₁ (const []))
+    ((of_finite (encIn := encProd encBool (encProd encBool encBool)) Op.ofBits).comp (by polytime))
+    fun op => by cases op <;> polytime
 
 /-- Checking that a list of gates is a code is polynomial-time, with the number of inputs in
 unary. -/
@@ -299,13 +290,9 @@ theorem computableInPolyTime_readCertificate {γ : Type} {encIn : γ ↪ List Bo
     (hs : ComputableInPolyTime s encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => readCertificate (n a) (s a) (w a)) encIn
-      (encProd (encList encGate) encNat) :=
-  (mapWithInput (bitsRowsWithInput (bitsCountWithInput (bitsTakeWithInput hw hs) (const true))
-      (by fun_prop) (bitsDropWithInput hw (by fun_prop)))
-    (computableInPolyTime_readRow.comp (show ComputableInPolyTime
-      (fun p : γ × List Bool => (n p.1 + s p.1, p.2)) (encProd encIn encBits)
-      (encProd encUnary encBits) by fun_prop))).prod
-    (unary_to_binary.comp (bitsCountWithInput
-      (bitsTakeWithInput (bitsDropWithInput hw hs) (by fun_prop)) (const true)))
+      (encProd (encList encGate) encNat) := by
+  have : ComputableInPolyTime (fun a => ((w a).drop (s a) |>.take (n a + s a)).count true)
+      encIn encNat := unary_to_binary.comp (by polytime)
+  polytime [readCertificate]
 
 end Cslib.Circuits.Boolean

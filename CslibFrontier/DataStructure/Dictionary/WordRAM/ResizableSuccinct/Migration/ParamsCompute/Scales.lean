@@ -170,13 +170,9 @@ theorem computeLogScales_arith {w U N : ℕ}
     Nat.log 2 (max N 4 - 1) + 1 = Nat.clog 2 (max N 4) ∧
     Nat.log 2 (Nat.clog 2 (max N 4) - 1) + 1 = Dynamic.logLogFactor N ∧
     Fits w (3 * Dynamic.logLogFactor N) := by
-  have hN_fit : Fits w N := hU.of_le hNU
-  have hlogN_lt : Nat.log 2 N < w := by
-    by_contra hge
-    have : 2 ^ w ≤ 2 ^ Nat.log 2 N := Nat.pow_le_pow_right two_pos (by omega)
-    have := Nat.pow_log_le_self 2 (by omega : N ≠ 0)
-    change N < 2 ^ w at hN_fit; omega
-  have hmaxN4_fit : Fits w (max N 4) := max_lt hN_fit (h225.of_le (by decide))
+  have hN_fit : Fits w N := by fits
+  have hlogN_lt : Nat.log 2 N < w := Nat.log_lt_of_lt_pow (by omega) hN_fit
+  have hmaxN4_fit : Fits w (max N 4) := by fits
   have hclog1_ge2 : 2 ≤ Nat.clog 2 (max N 4) := by
     have : Nat.clog 2 4 = 2 := by decide
     rw [← this]; exact Nat.clog_mono_right 2 (le_max_right N 4)
@@ -356,8 +352,7 @@ private theorem realizesBounded_minEffCap :
     try dsimp only at *)
   all_goals try exact h2
   rw [Nat.shiftRight_eq_div_pow] at hc
-  rw [Nat.shiftLeft_eq]
-  exact hN_fit.of_le (by change ¬ N / 4 < numMicro at hc; omega)
+  fits
 
 private def dirSlabsProg : ℕ × ℕ → Memory.Prog ℕ
   | (bBits, llf) => do

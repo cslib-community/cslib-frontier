@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -96,79 +95,50 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
     (hs : s < slots g) (hw : Fits w (wordBound g)) :
     ∃ y, ExecWithin w startCode x y (7 * L + 12) ∧
       StateAt g (start S s) y ∧ y.regs rOuterIdx = x.regs rOuterIdx := by
+  have hC := hT.consts
   have hcb := tabRow_hi_le_candBase (g := g) hs
-  have : Fits w (s * L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + s * L) := fits_top hw (by wram_omega)
-  obtain ⟨x1, hx1, hc1, hs1, htmp1, hlab1, hidx1, hm1⟩ :
-      ∃ x1, ExecWithin w startPre x x1 3 ∧
-        ConstRegs g x1 ∧ x1.regs rSrc = s ∧ x1.regs rTmp2 = tabBase g + s * L ∧
-        x1.regs rLabIdx = 0 ∧ x1.regs rOuterIdx = x.regs rOuterIdx ∧ x1.mem = x.mem := by
-    wram_exec [startPre, hT.consts.zero, hT.consts.regL, hT.consts.tabB, hs_reg]
-    exact ⟨by wram_simp [hT.consts], by wram_simp [hs_reg], by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp⟩
+  have htop := fits_top hw le_rfl
   let P (k : ℕ) (z : Data 34) : Prop :=
-    ConstRegs g z ∧ z.regs rSrc = s ∧ z.regs rTmp2 = tabBase g + s * L ∧
-    z.regs rOuterIdx = x.regs rOuterIdx ∧
     (∀ a < k, z.mem (tabBase g + s * L + a) = a) ∧
     (∀ a < k, z.mem (candBase g + a) = 1) ∧
     ∀ addr, ¬ (tabBase g + s * L ≤ addr ∧ addr < tabBase g + s * L + k) →
       ¬ (candBase g ≤ addr ∧ addr < candBase g + k) → z.mem addr = x.mem addr
-  obtain ⟨x2, hx2, ⟨hc2, hs2, _, hidx2, htab2, hcand2, hfr2⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rLabIdx) (limit := rL) (body := startBody)
-      (N := L) (T := 5) P (fun _ hz => hz.1.regL)
-      (fun z ⟨hzC, hzS, hzT2, hzIdx, hzTab, hzCand, hzFr⟩ hk => by
-        set k := z.regs rLabIdx
-        have hk_reg : z.regs rLabIdx = k := rfl
-        have : Fits w (tabBase g + s * L + k) := fits_top hw (by wram_omega)
-        have : Fits w (candBase g + k) := fits_top hw (by wram_omega)
-        have : Fits w (k + 1) := fits_top hw (by wram_omega)
-        wram_exec [startBody, hzC.one, hzC.candB, hzT2, hk_reg]
-        refine ⟨⟨by wram_simp [hzC], by wram_simp [hzS], by wram_simp [hzT2],
-          by wram_simp [hzIdx], ?_, ?_, ?_⟩, by wram_simp⟩
-        · intro a ha
-          by_cases hak : a = k
-          · subst hak
-            update_simp
-          · update_simp
-            exact hzTab a (by omega)
-        · intro a ha
-          by_cases hak : a = k
-          · subst hak
-            update_simp
-          · update_simp
-            exact hzCand a (by omega)
-        · intro addr h1 h2
-          update_simp
-          exact hzFr addr (by omega) (by omega))
-      (hlab1.symm ▸ Nat.zero_le L)
-      (hlab1.symm ▸ ⟨hc1, hs1, htmp1, hidx1, fun _ h => absurd h (Nat.not_lt_zero _),
-        fun _ h => absurd h (Nat.not_lt_zero _), fun addr _ _ => congrFun hm1 addr⟩)
-  rw [hlab1, Nat.sub_zero] at hx2
-  have : Fits w (visBase g + s) := fits_top hw (by wram_omega)
-  obtain ⟨y, hx3, hc3, hstk3, hcmp3, hidx3, hym⟩ :
-      ∃ y, ExecWithin w startPost x2 y 5 ∧
-        ConstRegs g y ∧ y.regs rStackLen = 1 ∧ y.regs rCompLen = 0 ∧
-        y.regs rOuterIdx = x.regs rOuterIdx ∧
-        y.mem = Function.update (Function.update x2.mem (visBase g + s) 1) (stackBase g) s := by
-    wram_exec [startPost, hc2.zero, hc2.one, hc2.visB, hc2.stackB, hs2]
-    exact ⟨by wram_simp [hc2], by wram_simp, by wram_simp, by wram_simp [hidx2], by wram_simp⟩
-  refine ⟨y, (hx1.seq (hx2.seq hx3)).mono (by omega), ?_, hidx3⟩
-  refine ⟨hT.set_slot hs hc3 rfl nofun (fun _ h => by
-      cases h
-      refine ⟨by update_simp [hym], fun a ha => ?_⟩
-      update_simp [hym]
-      exact htab2 a ha)
-      (fun a ha hrow hvis => by
-        update_simp [hym]
-        exact hfr2 a hrow (by omega)),
-    hT.len_table ▸ potential_start (hT.len_table ▸ hs),
-    fun a ha => by
-      update_simp [hym]
-      exact hcand2 a ha,
-    hstk3, fun u hu => (List.mem_singleton.mp hu) ▸ hs,
-    by simp only [start, List.reverse_singleton, holdsList_cons_iff, holdsList_nil, and_true, hym,
-      Function.update_self],
-    hcmp3, Nat.zero_le _, fun _ h => by simp only [start, List.not_mem_nil] at h, holdsList_nil _ _⟩
+  refine WP.exists_execWithin ?_
+  wram_exec * [startCode, startPre]
+  refine WP.loop_count (N := L) (T := 5) P (by decide) (by wram_simp [hC.regL])
+    (by wram_simp [Nat.zero_le])
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
+      fun _ _ _ => rfl⟩
+    (fun k hk regs m hidx ⟨hzTab, hzCand, hzFr⟩ => ?_)
+    (fun regs m _ ⟨htab2, hcand2, hfr2⟩ => ?_)
+  · wram_simp at hidx hzTab hzCand hzFr
+    wram_exec * [startBody, hidx]
+    refine ⟨by wram_simp, ?_, ?_,
+      fun addr h1 h2 => by update_simp using hzFr addr (by omega) (by omega)⟩
+    · intro a ha
+      by_cases hak : a = k
+      · subst hak
+        update_simp
+      · update_simp using hzTab a (by omega)
+    · intro a ha
+      by_cases hak : a = k
+      · subst hak
+        update_simp
+      · update_simp using hzCand a (by omega)
+  · wram_simp at htab2 hcand2 hfr2
+    wram_exec * [startPost]
+    refine ⟨?_, by wram_simp⟩
+    refine ⟨hT.set_slot hs (by wram_simp [hC]) rfl nofun (fun _ h => by
+        cases h
+        exact ⟨by update_simp, fun a ha => by update_simp using htab2 a ha⟩)
+        (fun a ha hrow hvis => by update_simp using hfr2 a hrow (by omega)),
+      hT.len_table ▸ potential_start (hT.len_table ▸ hs),
+      fun a ha => by update_simp using hcand2 a ha,
+      by wram_simp [start, List.length_singleton], fun u hu => (List.mem_singleton.mp hu) ▸ hs,
+      by simp only [start, List.reverse_singleton, holdsList_cons_iff, holdsList_nil, and_true]
+         update_simp,
+      by wram_simp [start, List.length_nil], Nat.zero_le _,
+      fun _ h => by simp only [start, List.not_mem_nil] at h, holdsList_nil _ _⟩
 
 /-- Specification for `pruneCode`. -/
 theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))
@@ -190,14 +160,9 @@ theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
   have hcb_s := tabRow_hi_le_candBase (g := g) hs_lt
   have hcb_d := tabRow_hi_le_candBase (g := g) hd_lt
   have hed := edge_end_le_headBase hj
-  have hf (t : ℕ) (ht : t ≤ outBaseAddr g + slots g + 2) : Fits w t := fits_top hw ht
-  obtain ⟨_, _, _, _, _, _⟩ : Fits w (e.src * L) ∧ Fits w (e.dst * L) ∧
-      Fits w (visBase g + e.src) ∧ Fits w (visBase g + e.dst) ∧ Fits w (tabBase g + e.src * L) ∧
-      Fits w (tabBase g + e.dst * L) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> exact fits_top hw (by wram_omega)
+  have htop := fits_top hw le_rfl
   apply WP.exists_execWithin
-  wram_exec [pruneCode, edgeVisLoad, extendPrep, hC.visB, hC.one, hC.zero, hC.regL, hC.tabB,
-    hsrc_reg, hdst_reg]
+  wram_exec * [pruneCode, edgeVisLoad, extendPrep]
   case pos.pos =>
     rename_i hvs
     obtain ⟨f, hgs⟩ := Option.ne_none_iff_exists'.mp fun hn => by
@@ -220,7 +185,7 @@ theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
         have hcfa : m (4 + j * (L + 2) + ((f ⟨_, hk⟩).val + 2)) =
             (e.constraint (f ⟨_, hk⟩)).val :=
           (hfr _ (by wram_omega)).trans (hS.inp.edge_val j hj _ hfk)
-        wram_exec [pruneBody, hC.zero, hC.one, hC.two, hC.candB, heptr, hck, hfa, hha, hcfa, hf]
+        wram_exec * [pruneBody, hck, hfa, hha, hcfa]
         all_goals wram_simp (disch := assumption)
         · rename_i hcand
           exact (Function.update_eq_self_iff.mpr (by

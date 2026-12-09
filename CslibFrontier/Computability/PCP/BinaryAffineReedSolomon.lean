@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
@@ -21,6 +19,8 @@ import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A binary affine verifier with encoded Reed–Solomon subchecks
@@ -62,6 +62,8 @@ open scoped ENNReal Polynomial
 private abbrev Channel := AffineProximityWordOp Unit Unit
 private abbrev PairedChannel := AffineProximityWordOp Bool Bool
 
+open scoped BinaryAffineVerifierInput
+
 private def reedSolomonSubcheck {α Op : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
     (check : α → ℕ → List (List (List Bool)) → List (List Bool) → List Bool →
@@ -91,12 +93,8 @@ private theorem isOraclePPTOn_reedSolomonSubcheck {α : Type} {input : α ↪ Li
     IsOraclePPTOn (encProd input encBits) encBool
       (reedSolomonSubcheck prepare basisWords (fun _ =>
         reedSolomonEncodedOracleCheckOnTapeWithChannels dataChannel proofChannel)) := by
-  have hinput := fst input encBits
-  have htail := BinaryAffineVerifierInput.enc_modulusTail_polyTime (hprepare.comp hinput)
   exact isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels dataChannel proofChannel
-    (length_bits.comp htail)
-    (BinaryField.computableInPolyTime_powerMulTable.comp (htail.bitsAppend (const [true])))
-    (hbasis.comp hinput) (snd input encBits)
+    (by polytime) (by polytime) (by polytime) (by polytime)
 
 /-- The assembled shared-tape checker is strict oracle PPT given certificates for the affine
 preparation and the framed basis words. Reply handling is bounded on all five channels. -/
@@ -141,14 +139,12 @@ private theorem isOraclePPTOn_binaryAffinePairedReedSolomonRandomCheck
     (hquotient : ComputableInPolyTime quotientExponent input encNat) :
     IsOraclePPTOn input encBool (binaryAffinePairedReedSolomonRandomCheck prepare basisWords
       labelingExponent quotientExponent) := by
-  have hinput := fst input encBits
-  have htail := BinaryAffineVerifierInput.enc_modulusTail_polyTime (hprepare.comp hinput)
   have hcheck (data original shifted : AffineProximityWordOp Bool Bool) {exponent : α → ℕ}
-      (h : ComputableInPolyTime exponent input encNat) :=
+      (h : ComputableInPolyTime exponent input encNat) :
+      IsOraclePPTOn (encProd input encBits) encBool
+        (pairedReedSolomonSubcheck prepare basisWords data original shifted exponent) :=
     isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired data original shifted
-      (length_bits.comp htail)
-      (BinaryField.computableInPolyTime_powerMulTable.comp (htail.bitsAppend (const [true])))
-      (hbasis.comp hinput) (snd input encBits) (h.comp hinput)
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
   exact isOraclePPTOn_binaryAffineRandomCheck _ _ _ _ _ _ hprepare
     (hcheck _ _ _ hlabeling) (hcheck _ _ _ hquotient)
 
@@ -159,13 +155,7 @@ private def canonicalPreparation (input : BinaryAffineVerifierInput) : BinaryAff
 
 private theorem canonicalPreparation_polyTime : ComputableInPolyTime canonicalPreparation
     BinaryAffineVerifierInput.enc BinaryAffineVerifierInput.enc := by
-  have htail := BinaryAffineVerifierInput.enc_modulusTail_polyTime id'
-  have hw := length_bits.comp htail
-  have hcoins := computableInPolyTime_reedSolomonTapeBudget.comp hw
-  exact BinaryAffineVerifierInput.enc_mk_polyTime htail
-    (BinaryAffineVerifierInput.enc_roots_polyTime id')
-    (BinaryAffineVerifierInput.enc_slots_polyTime id')
-    (BinaryAffineVerifierInput.enc_terms_polyTime id') hcoins hcoins hw
+  polytime [canonicalPreparation]
 
 private def nativeCutoff (p : BinaryAffineVerifierInput) : ℕ :=
   2 ^ p.modulusTail.length / 8
@@ -193,17 +183,9 @@ theorem isOraclePPTOn_binaryAffineCanonicalPairedReedSolomonRandomCheck
     (hdegree : ComputableInPolyTime answerDegree input encNat) :
     IsOraclePPTOn input encBool (binaryAffineCanonicalPairedReedSolomonRandomCheck
       prepare answerDegree) := by
-  have hw := length_bits.comp (BinaryAffineVerifierInput.enc_modulusTail_polyTime hprepare)
-  have hcutoff := binary_div' (binary_two_pow.comp hw) (const 8)
-  have hroots := (length_list encBits).comp
-    (BinaryAffineVerifierInput.enc_roots_polyTime hprepare)
-  have hslots := (length_list AffineLabelSlot.enc).comp
-    (BinaryAffineVerifierInput.enc_slots_polyTime hprepare)
-  have hquotient := binary_mul' (binary_mul' (unary_to_binary.comp hslots) hdegree)
-    (unary_to_binary.comp (unary_sub' hroots (const 1)))
+  have := canonicalPreparation_polyTime
   exact isOraclePPTOn_binaryAffinePairedReedSolomonRandomCheck
-    (canonicalPreparation_polyTime.comp hprepare) (bitsSingles.comp hw)
-    (binary_sub' hcutoff (unary_to_binary.comp hroots)) (binary_sub' hcutoff hquotient)
+    (by polytime) (by polytime) (by polytime [nativeCutoff]) (by polytime [nativeCutoff])
 
 private theorem listSingles_eq_basisWords {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {w : ℕ} (B : Module.Basis (Fin w) (ZMod 2) F) :
@@ -279,10 +261,9 @@ private theorem exists_affineComparisonAndQuotient {K : Type*} [Field K] {k d : 
   obtain ⟨comparison, hdegree, heval⟩ :=
     exists_affineConstraintComposition constraint labeling scale offset
   have hcomparison : comparison.degree < (quotientDegree + H.card : ℕ) := by
-    apply Polynomial.degree_le_natDegree.trans_lt
-    exact_mod_cast (show comparison.natDegree < quotientDegree + H.card from
-      (hdegree.trans (Nat.add_le_add (Nat.mul_le_mul hs hlabel) haddress)).trans_lt
-        (by have := hH.card_pos; dsimp only [quotientDegree]; omega))
+    have := Nat.mul_le_mul hs hlabel
+    have := hH.card_pos
+    nat_degree
   have hvanishing : comparison.eval ∈ Code.vanishingReedSolomon id H (quotientDegree + H.card) :=
     Code.mem_vanishingReedSolomon.mpr
       ⟨comparison, hcomparison, fun x hx => (heval x).trans (hzero x hx), rfl⟩
@@ -355,9 +336,8 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
   intro k H scale offset hH hlabel haddress hanswer hlabelCutoff hquotientCutoff hzero
   classical
   let quotientDegree := k * answerBound * (H.card - 1)
-  have hlabelDegree : labeling.degree < (H.card : ℕ) :=
-    Polynomial.degree_le_natDegree.trans_lt (by exact_mod_cast
-      (show labeling.natDegree < H.card by have := hH.card_pos; omega))
+  have hHpos := hH.card_pos
+  have hlabelDegree : labeling.degree < (H.card : ℕ) := by nat_degree
   obtain ⟨comparison, quotient, hquotientDegree, heval, hproduct⟩ :=
     exists_affineComparisonAndQuotient constraint scale offset H hH labeling hlabel
       haddress hanswer hzero
@@ -366,7 +346,6 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
     by_contra! hwidth
     have hsmall := Nat.pow_le_pow_right (by decide : 0 < 2)
       (show (p).modulusTail.length ≤ 1 by omega)
-    have := hH.card_pos
     omega
   let labelChannel : PairedChannel := .inl (.inl ())
   let comparisonChannel : PairedChannel := .inr (.inl ())

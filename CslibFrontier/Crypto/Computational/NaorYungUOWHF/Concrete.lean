@@ -12,8 +12,9 @@ public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security of Naor–Yung universal one-way hash functions
@@ -161,15 +162,11 @@ theorem isPPT_naorYungHashInverter
     (hf : ComputableInPolyTime f encBits encBits)
     (hmaxBlocks : ComputableInPolyTime maxBlocks encUnary encUnary)
     (ha : adversary.IsPPT) :
-    IsPPT encBits (naorYungHashInverter f maxBlocks adversary) := by
-  have hkeyLen : ComputableInPolyTime (fun m => (m + 1) * (m + 2)) encUnary encUnary := by
-    polytime
-  have hblockLen : ComputableInPolyTime (fun m => m + 1) encUnary encUnary := by
-    polytime
-  exact isPPT_naorYungStepInverter hf
+    IsPPT encBits (naorYungHashInverter f maxBlocks adversary) :=
+  isPPT_naorYungStepInverter hf
     (isPPT_naorYungCascadeAdversary hf
       (isPPT_uowhfTreeAdversary (computableInPolyTime_naorYungCompressionEval hf)
-        hkeyLen hblockLen hmaxBlocks ha))
+        (by realize_ppt) (by realize_ppt) hmaxBlocks ha))
 
 /-- **Unconditional end-to-end concrete Naor–Yung inequality**: for every length-preserving
 bijection `f` with polynomial-time certificate `hf`, every `n` with `1 ≤ maxBlocks n < 2 ^ n`
@@ -278,8 +275,8 @@ theorem isPPT_naorYungStepInvertBreak
     (hf : ComputableInPolyTime f encBits encBits)
     (hinv : ComputableInPolyTime inv encBits encBits) :
     (naorYungStepInvertBreak f inv).IsPPT where
-  choose := by ppt [naorYungStepInvertBreak]
-  find := by ppt [naorYungStepInvertBreak]
+  choose := by realize_ppt [naorYungStepInvertBreak]
+  find := by realize_ppt [naorYungStepInvertBreak]
 
 private theorem naorYungStepInvertBreak_wins_nonzero
     {f inv : List Bool → List Bool} {n : ℕ}
@@ -369,18 +366,11 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
   have hone := Probability.PMF.apply_true_add_apply_false ((BitString.uniformList (n + 2)).map pred)
   have hfalse_le :
       ((BitString.uniformList (n + 2)).map pred) false ≤ (1 : ℝ≥0∞) / 2 ^ (n + 2) := by
-    rw [PMF.map_apply, tsum_eq_single z]
-    · split_ifs
-      · exact BitString.uniformList_apply_le (n + 2) z
-      · exact zero_le
-    · intro δ hδ
-      by_cases hlen : δ.length = n + 2
-      · have hpred : pred δ = true := naorYungStepInvertBreak_wins_nonzero hinv hlen hδ
-        simp only [hpred, Bool.false_eq_true, ↓reduceIte]
-      · have hz0 : BitString.uniformList (n + 2) δ = 0 := by
-          by_contra hne
-          exact hlen (BitString.length_of_mem_support_uniformList hne)
-        simp only [hz0, ite_self]
+    refine le_trans (PMF.map_apply_le_toOuterMeasure (s := {z}) _ _ _
+      fun δ hmem hpred => by_contra fun hδ => Bool.noConfusion <| hpred.symm.trans <|
+        naorYungStepInvertBreak_wins_nonzero hinv
+          (BitString.length_of_mem_support_uniformList hmem) hδ) ?_
+    simpa [PMF.toOuterMeasure_apply_singleton] using BitString.uniformList_apply_le (n + 2) z
   have hfalse_nn :
       (((BitString.uniformList (n + 2)).map pred) false).toNNReal ≤
         (1 : ℝ≥0) / (2 ^ (n + 2) : ℝ≥0) := by
@@ -400,8 +390,8 @@ def naorYungStepHeadFlipFinder : TargetCollisionFinder where
 
 /-- `naorYungStepHeadFlipFinder` is uniformly strict PPT in both stages. -/
 theorem isPPT_naorYungStepHeadFlipFinder : naorYungStepHeadFlipFinder.IsPPT where
-  choose := by ppt [naorYungStepHeadFlipFinder]
-  find := by ppt [naorYungStepHeadFlipFinder]
+  choose := by realize_ppt [naorYungStepHeadFlipFinder]
+  find := by realize_ppt [naorYungStepHeadFlipFinder]
 
 /-- Whenever `f` satisfies `f (flipHeadBit (0^{n+2})) = f (0^{n+2})` (for example `ignoreHeadBit g`
 for a one-way permutation `g`), `naorYungStepHeadFlipFinder` wins `targetCollisionGame` against

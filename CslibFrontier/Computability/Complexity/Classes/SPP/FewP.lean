@@ -13,13 +13,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # FewP is in SPP
@@ -312,45 +310,24 @@ followed by `prev` as raw bits. -/
 enc_structure encState : State where
   ok : encBool, parity : encBool, ended : encBool, started : encBool, prev : encBits
 
-/-- A slot grows the encoded state by at most its length. -/
-private theorem length_encState_step (acc : List Bool → Bool) (s : State) (slot : List Bool) :
-    (encState (step acc s slot)).length ≤ (encState s).length + slot.length := by
-  unfold step
-  split <;> simp only [encState_apply, length_encProd, encBool_apply, List.length_singleton,
-    encBits_apply, List.length_tail] <;> omega
-
 /-- **The verifiers are polynomial-time.** -/
 theorem computableInPolyTime_verifier {enc : α ↪ List Bool} {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (p q : Polynomial ℕ)
     (b : Bool) :
     ComputableInPolyTime (verifier enc p q V b) (encProd enc encBits) encBool := by
   have hP : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length + 1)
-      (encProd enc encBits) encUnary := by fun_prop
-  have hQ : ComputableInPolyTime (fun x : α × List Bool => q.eval (enc x.1).length)
-      (encProd enc encBits) encUnary := by fun_prop
-  have hlt : ComputableInPolyTime
-      (fun x : (α × State) × List Bool => decide (binaryValue x.1.2.prev < binaryValue x.2.tail))
-      (encProd (encProd enc encState) encBits) encBool :=
-    ComputableInPolyTime.binary_lt' (by fun_prop) (by fun_prop)
-  have hstep : ComputableInPolyTime
-      (fun x : (α × State) × List Bool => step (fun c => V (x.1.1, c)) x.1.2 x.2)
-      (encProd (encProd enc encState) encBits) encState := by
-    unfold step
-    fun_prop
+      (encProd enc encBits) encUnary := by polytime
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
+    (encA := encBits) (encL := encList encBits) (encB := encState)
     (par := fun x : α × List Bool => x.1) (encP := enc)
     (list := fun x => listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length + 1) x.2)
     (init := fun _ => init) (step := fun a s slot => step (fun c => V (a, c)) s slot)
-    (ComputableInPolyTime.fst enc encBits) (by fun_prop)
-    (ComputableInPolyTime.const init) hstep hP.polyBounded
+    (by polytime) (by polytime) (by polytime) (by polytime [step]) hP.polyBounded
     (fun x s slot hslot => by
-      have := length_encState_step (fun c => V (x.1, c)) s slot
-      rw [length_of_mem_listRows hslot] at this
-      exact this)
-  have hacc : ComputableInPolyTime (accepts b) encState encBool := by
-    unfold accepts
-    fun_prop
-  exact hacc.comp hfold
+      have := length_of_mem_listRows hslot
+      unfold step
+      split <;> enc_len [encState_apply, List.length_tail])
+  polytime [verifier, accepts]
 
 end SortedSubsets
 

@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exponential time by padding
@@ -93,16 +92,10 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
   have hq₀ : 0 < q := div_pos hd₀ (by positivity)
   have hq₁ : q < 1 := (div_lt_one (by positivity)).mpr (by linarith)
   refine ⟨q, pad, hpq, hq₀, hq₁, ?_, ?_⟩
-  · have hexp : ComputableInPolyTime exponent enc encUnary := by
-      open ComputableInPolyTime in
-      exact unary_mul' (const (A * step))
-        (unary_pow_clog_const (unary_add' hμ (const 1)) step base)
+  · have hexp : ComputableInPolyTime exponent enc encUnary := by polytime [exponent]
     have hpost : ComputableInPolyTime
         (fun a : α × ℕ => a.2 * ((enc a.1).length + 1) ^ e)
-        (encProd enc encUnary) encUnary := by
-      open ComputableInPolyTime in
-      exact unary_mul' (snd _ _)
-        ((unary_pow e).comp (unary_add' ((encoding_length enc).comp (fst _ _)) (const 1)))
+        (encProd enc encUnary) encUnary := by polytime
     obtain ⟨C, D, hpad⟩ := hpost.exists_computableInO_pad hexp
     refine ⟨D * (A * step * step), D,
       (ComputableInTimeO.of_computableInO hpad (T := fun a =>

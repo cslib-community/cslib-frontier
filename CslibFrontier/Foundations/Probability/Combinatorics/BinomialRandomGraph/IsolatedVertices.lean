@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Probability/Combinatorics/BinomialRandomGraph/`)
 
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Probability.Moments.Variance
 
@@ -329,13 +330,10 @@ theorem tendsto_binomialRandom_real_exists_isIsolated_atTop {p : ℕ → I}
   rw [Fintype.card_fin]
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp 1 * Real.exp (-(n * p n)) :=
-    calc (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp (-(p n : ℝ)) ^ (n - 1) :=
-          pow_le_pow_left₀ (by linarith [unitInterval.le_one (p n)]) (Real.one_sub_le_exp_neg _) _
-      _ = Real.exp (-((n - 1 : ℕ) * (p n : ℝ))) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ Real.exp (1 + -(n * p n)) := Real.exp_le_exp.2 <| by
-          rw [Nat.cast_sub hn, Nat.cast_one]; nlinarith [unitInterval.le_one (p n)]
-      _ = Real.exp 1 * Real.exp (-(n * p n)) := Real.exp_add _ _
+  have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp 1 * Real.exp (-(n * p n)) := by
+    rw [← Real.exp_add, show (1 : ℝ) + -(n * p n) = -((n : ℝ) * p n - 1) by ring]
+    refine Real.one_sub_pow_le_exp (unitInterval.le_one (p n)) ?_
+    rw [Nat.cast_sub hn, Nat.cast_one]; nlinarith [unitInterval.le_one (p n)]
   calc (n : ℝ) * (1 - p n) ^ (n - 1) ≤ n * (Real.exp 1 * Real.exp (-(n * p n))) := by gcongr
     _ = _ := by ring
 

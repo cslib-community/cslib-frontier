@@ -110,7 +110,6 @@ private theorem exec_rlCore {w : ℕ} (y : Data 32) (r : GateRow) (hT : y.regs l
     have := key 0; rwa [Nat.shiftRight_zero] at this
   have h3 : Fits w 3 := Fits.mono (by decide : 3 < 2 ^ 4) h4
   have hBC : Reg.argB ≠ Reg.argC := by decide
-  refine WP.exists_execWithin ?_
   unfold rlCore
   by_cases hl : r.left < 2
   · have hi0 : idx (decide (r.left = 1)) false = r.left + r.left := by
@@ -162,7 +161,6 @@ theorem exec_rowLitCode_row {w b N J : ℕ} {r : GateRow} (x : Data 32)
   obtain ⟨rt, rl, rr⟩ := hrow
   have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
   have hN2 : Fits w (N + 2) := Fits.mono Nat.lt_two_pow_self hw
-  refine WP.exists_execWithin ?_
   wram_exec * [rowLitCode, rlLoad, hb, hJ, ht, hl, hrr]
   wram_call (exec_rlCore (r := r)) with y₂ ⟨m₂, a₂, c₂, k₂⟩
   refine ⟨by omega, by wram_simp [m₂], a₂, c₂, fun i hi h₁ h₂ => ?_⟩
@@ -343,7 +341,6 @@ private theorem exec_candCode {w p q : ℕ} (z : Data 32) (hq : z.regs Reg.scanI
     rw [Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow]
   have s₀ : q &&& 1 = q % 2 := Nat.and_one_is_mod q
   have hpc := pairCode_pairCand p q
-  refine WP.exists_execWithin ?_
   unfold candCode
   by_cases hsw : q / 4 % 2 = 0
   all_goals
@@ -385,12 +382,10 @@ private theorem exec_memLoop {w R k a₁ a₂ : ℕ} {l : List (ℕ × ℕ)} (z 
       memBody.Preserves i := by decide
   let Inv (j : ℕ) (y : Data 32) : Prop :=
     y.mem = z.mem ∧ y.regs mAd = R + 2 * j ∧ y.regs mF = (decide ((a₁, a₂) ∈ l.take j)).toNat
-  refine WP.exists_execWithin ?_
   wram_exec * [memLoop, hR]
-  refine WP.loop_count (N := k) (T := 10) Inv (by decide) (by wram_simp [hk])
-    (by wram_simp [Nat.zero_le]) ⟨rfl, by wram_simp, by wram_simp; rfl⟩ ?_ ?_
+  wram_loop_count Inv limit k cost 10 [hk]
+  · rfl
   · intro j hlt _ mem hj ⟨hm, ha, hf⟩
-    wram_simp at hj hm ha hf
     obtain ⟨o₁, o₂⟩ := hrec j hlt
     have hjl : j < l.length := by omega
     by_cases e₁ : (l.getD j (0, 0)).1 = a₁ <;> by_cases e₂ : (l.getD j (0, 0)).2 = a₂ <;>
@@ -398,7 +393,7 @@ private theorem exec_memLoop {w R k a₁ a₂ : ℕ} {l : List (ℕ × ℕ)} (z 
       exact ⟨by wram_simp, by wram_simp [hm], by wram_simp; ring,
         by wram_simp [mem_take_succ hjl, e₁, e₂]⟩
   · intro _ _ _ ⟨hm, _, hf⟩
-    refine ⟨by wram_simp; omega, hm, by rw [hf, ← hkl, List.take_length],
+    refine ⟨by omega, hm, by rw [hf, ← hkl, List.take_length],
       fun i hi => by wram_simp [Data.havoc_regs_of_preserves (hpres i hi), hi.1, hi.2.1, hi.2.2.1]⟩
 
 /-- One candidate test `pairTest` of `pairSearchCode`: compute the candidate record (`candCode`),
@@ -417,8 +412,6 @@ private theorem exec_pairTest {w R p q k : ℕ} {P : PackedState} (z : Data 32)
         y.regs i = z.regs i := by
   have hpres : ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨ i = Reg.wT ∨
       14 ≤ i.val) → pairTest.Preserves i := by decide
-  have hb₁ := Bool.toNat_le (P.params.testBit (q / 8))
-  have hb₂ := Bool.toNat_le (P.params.testBit (q / 8) && decide (pairCode (pairCand p q) ∈ P.pairs))
   obtain ⟨y, he, hres⟩ : ∃ y, ExecWithin w pairTest z y (12 * k + 24) ∧
       y.regs Reg.result = (P.params.testBit (q / 8) &&
         decide (pairCode (pairCand p q) ∈ P.pairs)).toNat := by
@@ -467,7 +460,6 @@ theorem exec_pairSearchCode {w b N E n p k : ℕ} {P : PackedState} (x : Data 32
       P.params.testBit (q / 8) && decide (pairCode (pairCand p q) ∈ P.pairs)) with
     | none => rfl
     | some j => exact (List.mem_range.1 (List.mem_of_find?_eq_some h)).le
-  refine WP.exists_execWithin ?_
   unfold pairSearchCode
   wram_exec * [hI.pairCount, hk, hI.params, hsl, hpar]
   wram_call (exec_scanCode (T := 12 * k + 24) pairTest

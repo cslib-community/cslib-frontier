@@ -409,26 +409,9 @@ theorem primZeroOne_roundtrip_framedTriple
     hdisj_stream hdisj_clmul
   refine hF.call subset_rfl fun c₁ t₁ ⟨hc₁, hfr₁, hwf₁⟩ hmod₁ => ?_
   rw [hc₁]
-  have hdisj_sI : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
-      (triStreamSet w totalBitsI tp1) :=
-    Set.disjoint_union_left.mpr ⟨hdisj_stream, triScratch_disjoint_stream hvpI⟩
-  have hdisj_cI : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
-      (triClmulSet w tp1) :=
-    Set.disjoint_union_left.mpr ⟨hdisj_clmul, triScratch_disjoint_clmul hvpI⟩
-  have hdisj_sR : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
-      (routerStreamSet w totalBitsR p.topRouter) :=
-    Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_stream, hdisj_rstream⟩
-  have hdisj_cR : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
-      (routerClmulSet w p.topRouter) :=
-    Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_clmul, hdisj_rclmul⟩
-  have hθI := extractTrinomialSeed_of_modifies hvpI hvpI.two_mul_halfLimbs_mul_cEff hmod₁ hdisj_sI
-  have htab₁ := hvpI.clmulTabRep_of_modifies htabI hmod₁ hdisj_cI
-  have hr₁' := hr.of_modifies hmod₁ hdisj_cR
-  have hxR_rec :
-      (xR.val &&& (2 ^ p.idTriTemplate.sOut - 1)) +
-        ((xR.val >>> p.idTriTemplate.sOut) <<< p.idTriTemplate.sOut) = xR.val := by
-    simpa only [Nat.one_shiftLeft, Nat.shiftLeft_eq, one_mul] using
-      (Nat.mask_split_pow xR.val p.idTriTemplate.sOut).1
+  obtain ⟨hθI, htab₁, hr₁', hdisj_sR⟩ := routerId_roundtrip_transport hr hvpI htabI hmod₁
+    hdisj_stream hdisj_clmul hdisj_rstream hdisj_rclmul
+  have hxR_rec := Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft xR.val p.idTriTemplate.sOut
   set f1 := (trinomialPolyHash t_stepI tp1.kDeg U_I tp1.sOut
     (extractTrinomialSeed tp1.streamBase tp1.seedBitOff tp1.cEff tp1.halfLimbs tp1.kDeg t_stepI w
       hvpI.two_mul_halfLimbs_mul_cEff s₀.mem)
@@ -660,8 +643,7 @@ theorem coordOneToPrimZeroGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
   have hxR_eq : (seeds.primZeroToOneEquiv p0).2.1.val + (c.quot.val <<< p.idTriTemplate.sOut) =
       p0.2.2.val := by
     rw [hp1_1, hq_eq, hI_lay.sOut_eq]
-    simpa only [Nat.one_shiftLeft, Nat.shiftLeft_eq, one_mul] using
-      (Nat.mask_split_pow p0.2.2.val (P.idBits 1)).1
+    exact Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft _ _
   have hq_fit : Fits w c.quot.val := by
     rw [hq_eq]
     exact hxR_fit.of_le (Nat.shiftRight_le _ _)

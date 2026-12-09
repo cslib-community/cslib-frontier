@@ -12,6 +12,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
@@ -112,9 +113,7 @@ private theorem Stored.gateRows_of_eq (h : Stored L P mem) (hgl : P.gateRows.len
       mem' (L.rowAddr J 2) = (P.gateRows.getD J ⟨0, 0, 0⟩).right := by
   obtain ⟨g₁, g₂, g₃⟩ := h.gateRow hJ
   have key (c : ℕ) (hc : c < 3) : mem' (L.rowAddr J c) = mem (L.rowAddr 0 0 + 3 * J + c) :=
-    (hfr _ (by unfold Layout.rowAddr; omega)
-      (by unfold Layout.rowAddr Layout.eqnAddr; omega)).trans
-      (congrArg mem (by unfold Layout.rowAddr; omega))
+    (hfr _ (by wram_omega) (by wram_omega)).trans (congrArg mem (by wram_omega))
   exact ⟨(key 0 (by omega)).trans g₁, (key 1 (by omega)).trans g₂, (key 2 (by omega)).trans g₃⟩
 
 /-- New masks, output code and count for the tables of `P`, in a memory that agrees with `mem`
@@ -129,14 +128,11 @@ private theorem Stored.of_low {P' : PackedState} (h : Stored L P mem)
   refine ⟨hp, ha, hg, ho, hk, ?_, ?_, ?_, ?_⟩
   · rw [hgr]; exact h.gateRows.congr fun c hc _ => hrest c hc
   · rw [her]
-    exact h.eqnRows.congr fun c hc _ =>
-      hrest c (by unfold Layout.eqnAddr at hc; unfold Layout.rowAddr; omega)
+    exact h.eqnRows.congr fun c hc _ => hrest c (by wram_omega)
   · rw [hpr]
-    exact h.phiRows.congr fun c hc _ =>
-      hrest c (by unfold Layout.phiAddr at hc; unfold Layout.rowAddr; omega)
+    exact h.phiRows.congr fun c hc _ => hrest c (by wram_omega)
   · rw [hpa]
-    exact h.pairs.congr fun c hc _ =>
-      hrest c (by unfold Layout.pairAddr at hc; unfold Layout.rowAddr; omega)
+    exact h.pairs.congr fun c hc _ => hrest c (by wram_omega)
 
 /-- A new parameter mask. -/
 private theorem Stored.withParams (h : Stored L P mem) (a : ℕ) :
@@ -167,14 +163,13 @@ private theorem Stored.setRows (h : Stored L P mem) (hgl : P.gateRows.length ≤
     (hp : ∀ i < pr.length, mem' (L.phiAddr i) = pr.getD i 0)
     (hfr : ∀ c, (c < L.eqnAddr 0 ∨ L.phiAddr L.n ≤ c) → mem' c = mem c) :
     Stored L { P with eqnRows := er, phiRows := pr } mem' := by
-  obtain ⟨h₀, h₁, h₂, h₃⟩ := h.low_of_eq fun k hk =>
-    hfr (L.base + k) (.inl (by unfold Layout.eqnAddr; omega))
+  obtain ⟨h₀, h₁, h₂, h₃⟩ := h.low_of_eq fun k hk => hfr (L.base + k) (.inl (by wram_omega))
   refine Stored.of_words h₀ h₁ h₂ h₃
-    ((hfr (L.base + 4) (.inl (by unfold Layout.eqnAddr; omega))).trans h.pairCount)
+    ((hfr (L.base + 4) (.inl (by wram_omega))).trans h.pairCount)
     (fun _ hJ => h.gateRows_of_eq hgl (fun c _ hc => hfr c (.inl hc)) hJ) he hp (fun k hk => ?_)
   obtain ⟨p₁, p₂⟩ := h.pair hk
-  exact ⟨(hfr (L.pairAddr k 0) (.inr (by unfold Layout.phiAddr Layout.pairAddr; omega))).trans p₁,
-    (hfr (L.pairAddr k 1) (.inr (by unfold Layout.phiAddr Layout.pairAddr; omega))).trans p₂⟩
+  exact ⟨(hfr (L.pairAddr k 0) (.inr (by wram_omega))).trans p₁,
+    (hfr (L.pairAddr k 1) (.inr (by wram_omega))).trans p₂⟩
 
 /-- A new equation word at the name `e < L.E`, for a state with at most `L.N` gate rows. If `P`
 has no equation word `e`, the state is the same and the cell written is one that `Stored` does not
@@ -203,11 +198,9 @@ private theorem Stored.substPhi {x u : ℕ} (h : Stored L P mem) (hgl : P.gateRo
     Stored L { P with phiRows := P.phiRows.map (substWord x u) } mem' := by
   refine h.setRows hgl.le P.eqnRows (P.phiRows.map (substWord x u))
     (fun e (he : e < P.eqnRows.length) =>
-      (hfr (L.eqnAddr e) (.inl (by unfold Layout.eqnAddr Layout.phiAddr; omega))).trans
-        (h.eqnRow he))
+      (hfr (L.eqnAddr e) (.inl (by wram_omega))).trans (h.eqnRow he))
     (fun i hi => ?_)
-    (fun c hc => hfr c (hc.imp_left fun hc' => by
-      unfold Layout.eqnAddr at hc'; unfold Layout.phiAddr; omega))
+    (fun c hc => hfr c (hc.imp_left fun hc' => by wram_omega))
   rw [List.length_map] at hi
   rw [List.getD_map_of_lt (substWord x u) P.phiRows 0 0 hi]; exact hphi i hi
 
@@ -221,18 +214,14 @@ private theorem Stored.setPairs (h : Stored L P mem) (hgl : P.gateRows.length = 
       mem' (L.pairAddr i 1) = (l'.getD i (0, 0)).2)
     (hfr : ∀ c, c ≠ L.base + 4 → c < L.pairAddr 0 0 → mem' c = mem c) :
     Stored L { P with pairs := l' } mem' := by
-  obtain ⟨h₀, h₁, h₂, h₃⟩ := h.low_of_eq fun k hk =>
-    hfr (L.base + k) (by omega) (by unfold Layout.pairAddr; omega)
+  obtain ⟨h₀, h₁, h₂, h₃⟩ := h.low_of_eq fun k hk => hfr (L.base + k) (by omega) (by wram_omega)
   exact Stored.of_words h₀ h₁ h₂ h₃ hcount
     (fun _ hJ => h.gateRows_of_eq hgl.le
-      (fun c hc₁ hc₂ => hfr c (by unfold Layout.rowAddr at hc₁; omega)
-        (by unfold Layout.eqnAddr at hc₂; unfold Layout.pairAddr; omega)) hJ)
+      (fun c hc₁ hc₂ => hfr c (by wram_omega) (by wram_omega)) hJ)
     (fun e (he : e < P.eqnRows.length) =>
-      (hfr (L.eqnAddr e) (by unfold Layout.eqnAddr; omega)
-        (by unfold Layout.eqnAddr Layout.pairAddr; omega)).trans (h.eqnRow he))
+      (hfr (L.eqnAddr e) (by wram_omega) (by wram_omega)).trans (h.eqnRow he))
     (fun i (hi : i < P.phiRows.length) =>
-      (hfr (L.phiAddr i) (by unfold Layout.phiAddr; omega)
-        (by unfold Layout.phiAddr Layout.pairAddr; omega)).trans (h.phiRow hi))
+      (hfr (L.phiAddr i) (by wram_omega) (by wram_omega)).trans (h.phiRow hi))
     hrec
 
 /-- A new pair record `c`, appended after the records, with the new count, for a state with `L.N`
@@ -289,7 +278,6 @@ private theorem exec_maskAt {w b k i t : ℕ} {op : Code .standard 32} {f : ℕ 
         (ram[ wT ← #k; wQ ← Reg.base + wT; *wQ ← Reg.result ])) : Code .standard 32) x y (t + 6) ∧
       y.mem = Function.update x.mem (b + k) (f (x.mem (b + k)) i) ∧
       ∀ j : Fin 32, 14 ≤ j.val → j ≠ Reg.argA → y.regs j = x.regs j := by
-  refine WP.exists_execWithin ?_
   wram_exec *
   wram_call (hop _) with z ⟨hm, hr, hres⟩
   wram_exec *
@@ -333,7 +321,6 @@ private theorem exec_setEqnCode {w e u : ℕ} {L : Layout} (x : Data 32)
     ∃ y, ExecWithin w setEqnCode x y 7 ∧ y.mem = Function.update x.mem (L.eqnAddr e) u ∧
       ∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j := by
   unfold Layout.eqnAddr at hf ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [setEqnCode]
   refine ⟨?_, fun j hj => ?_⟩
   · wram_simp
@@ -369,7 +356,6 @@ theorem exec_dropTrivialEqnCode {w e : ℕ} {L : Layout} {P : PackedState} (x : 
       ∀ c, (c < L.eqnAddr 0 ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Nat.add_zero] at *
-  refine WP.exists_execWithin ?_
   unfold dropTrivialEqnCode
   wram_exec *
   wram_call (exec_setEqnCode (L := ⟨b, N, E, n⟩) (e := e) (u := 0)) [Layout.eqnAddr]
@@ -531,7 +517,6 @@ private theorem exec_pairBase {w m : ℕ} {L : Layout} (x : Data 32)
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.pairAddr, Nat.mul_zero, Nat.add_zero] at *
-  refine WP.exists_execWithin ?_
   wram_exec * [pairBase]
   refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, fun i hi => ?_⟩
   have := not_mem_lowRegs hi
@@ -572,7 +557,6 @@ theorem exec_addPairCode {w : ℕ} {L : Layout} {P : PackedState} {c : ℕ × �
         b + 5 + 3 * N + E + n + 2 * P.pairs.length + 1 < a) → y.mem a = x.mem a := by
     refine WP.exists_execWithin ?_
     unfold addPairCode
-    refine WP.seq ?_
     wram_call (exec_pairBase (L := ⟨b, N, E, n⟩) (m := P.pairs.length) x ..) framed
         [hcnt, Layout.pairAddr]
       with v₁ m₁ ⟨hm₁, ht₁, hq₁, hs₁, -⟩
@@ -597,7 +581,6 @@ private theorem exec_swPhi {w : ℕ} {L : Layout} (y : Data 32) (hb : y.regs Reg
       z.regs Reg.passBase = L.phiAddr 0 ∧ z.regs Reg.passLen = L.n ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → z.regs i = y.regs i := by
   simp only [Layout.phiAddr, Nat.add_zero] at hf ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [swPhi]
   refine ⟨rfl, by wram_simp; omega, by wram_simp, fun i hi h₁ h₂ => ?_⟩
   have := not_mem_lowRegs hi
@@ -638,7 +621,6 @@ theorem exec_swapCode {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Dat
   have hfQ : Fits w (2 ^ Q) := Nat.pow_lt_pow_right (by decide) (by omega)
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
-  refine WP.exists_execWithin ?_
   unfold swapCode
   -- the two masks
   wram_exec *
@@ -730,7 +712,6 @@ private theorem exec_maWord {w N J : ℕ} (r : GateRow) (y : Data 32)
   have hc0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by
     simpa using Nat.shiftRight_and_one r.tt 0
   have hfw : Fits w (2 ^ (N + 2) - 1) := by change _ < 2 ^ w; omega
-  refine WP.exists_execWithin ?_
   unfold maWord
   cases h0 : r.tt.testBit 0 <;> cases h1 : r.tt.testBit 1 <;> cases h2 : r.tt.testBit 2 <;>
     wram_exec * [ht, hl, hr, hJ, hN, hc0, h0, h1, h2, Nat.shiftRight_and_one, Nat.shiftLeft_eq,
@@ -764,7 +745,6 @@ theorem exec_moveAffineCode {w J e : ℕ} {L : Layout} {P : PackedState} (x : Da
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
   have hfJ : Fits w (2 ^ J) := Nat.pow_lt_pow_right (by decide) (by omega)
-  refine WP.exists_execWithin ?_
   unfold moveAffineCode
   wram_exec * [maRead, a₁, a₂, a₃]
   wram_call (exec_argWordCode (N := N) (a := r.left)) [hrow.2.1, h4, hn1] with y₂ ⟨m₂, f₂, w₂⟩
@@ -867,24 +847,17 @@ private theorem exec_pairFilterCode {w x : ℕ} {L : Layout} {P : PackedState} (
       ∀ c, c ≠ b + 4 → (c < R ∨ R + 2 * m ≤ c) → y.mem c = y₀.mem c := by
     refine WP.exists_execWithin ?_
     unfold pairFilterCode pfStart
-    refine WP.seq ?_
-    refine WP.seq ?_
     wram_call (exec_pairBase (L := ⟨b, N, E, n⟩) (m := m) y₀ ..) framed [hcnt, Layout.pairAddr]
       with v₁ m₁ ⟨hm₁, ht₁, hq₁, hs₁, -⟩
     have hs₁' : v₁ wS = R := hs₁
     wram_exec *
-    refine WP.loop_count (N := m) (T := 18)
+    wram_loop_count
       (fun j z => z.regs fK = (F j).length ∧
         (∀ i < (F j).length, z.mem (R + 2 * i) = ((F j).getD i (0, 0)).1 ∧
           z.mem (R + 2 * i + 1) = ((F j).getD i (0, 0)).2) ∧
-        ∀ c, (c < R ∨ R + 2 * j ≤ c) → z.mem c = y₀.mem c)
-      (by decide) (by wram_simp [hq₁]) (by wram_simp [Nat.zero_le])
-      ⟨by wram_simp [F, List.take_zero, List.filter_nil, List.length_nil],
-        fun i hi => by wram_simp [F, List.take_zero, List.filter_nil, List.length_nil,
-          Nat.not_lt_zero] at hi,
-        fun c _ => by wram_simp [hm₁]⟩ ?_ ?_
+        ∀ c, (c < R ∨ R + 2 * j ≤ c) → z.mem c = y₀.mem c) limit m cost 18 [hq₁, hm₁]
+    · simp [F]
     · intro j hj v mem hidx ⟨hK, hrec, hfr⟩
-      wram_simp at hidx hK hrec hfr
       set p := P.pairs[j]
       have hpD : P.pairs.getD j (0, 0) = p := List.getD_eq_getElem _ _ hj
       obtain ⟨o₁, o₂⟩ : y₀.mem (R + 2 * j) = p.1 ∧ y₀.mem (R + 2 * j + 1) = p.2 :=
@@ -923,7 +896,6 @@ private theorem exec_pairFilterCode {w x : ℕ} {L : Layout} {P : PackedState} (
             rw [List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
             exact ⟨by wram_simp, by wram_simp⟩
     · rintro v mem hidx ⟨hK, hrec, hfr⟩
-      wram_simp at hidx hK hrec hfr
       wram_exec * [ht₁, hK]
       have hFm : F m = P.pairs.filter (pairAvoids x) := by simp [F, m]
       refine ⟨Stored.setPairs hI hgl hel hpl _ (by wram_simp [hFm]) (fun i hi => ?_)

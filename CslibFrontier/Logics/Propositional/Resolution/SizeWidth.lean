@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
@@ -80,10 +81,6 @@ theorem IsProof.append_of_forall {ls es : List (Clause V)} (h : φ.IsProof ls)
     rcases hes e List.mem_cons_self with he | ⟨c₁, h₁, c₂, h₂, u, hu₁, hu₂, rfl⟩
     · exact ih.mem he
     · exact ih.resolvent u (List.mem_append_right _ h₁) (List.mem_append_right _ h₂) hu₁ hu₂
-
-/-- Clauses of a formula, listed in any order, form a proof from it. -/
-theorem IsProof.of_forall_mem {es : List (Clause V)} (hes : ∀ e ∈ es, e ∈ φ) : φ.IsProof es := by
-  simpa using IsProof.nil.append_of_forall (φ := φ) fun e he => Or.inl (hes e he)
 
 /-- Fixing a variable does not widen clauses. -/
 theorem width_le_of_mem_restrict {v : V} {b : Bool} {k : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k)
@@ -233,9 +230,7 @@ private theorem refutableInWidth_of_countP_wide (N d k : ℕ) :
       simp only [hb, pow_zero, mul_one, Nat.lt_one_iff] at hcount
       omega
     have hvars (γ : Bool) : (φ.restrict v γ).vars.toFinset.card ≤ n := by
-      have := (Finset.card_le_card (vars_restrict_subset (b := γ))).trans_eq
-        (Finset.card_erase_of_mem hv)
-      omega
+      finset_card [vars_restrict_subset (φ := φ) (v := v) (b := γ)]
     have hk' (γ : Bool) : ∀ c ∈ φ.restrict v γ, c.width ≤ k := fun c hc =>
       width_le_of_mem_restrict hk hc
     -- the restrictions of the refutation

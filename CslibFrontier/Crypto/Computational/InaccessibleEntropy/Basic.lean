@@ -13,12 +13,10 @@ public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.Entropy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -298,15 +296,7 @@ theorem isPPT_sanitizeWordCollisionFinder {inLen : ℕ → ℕ}
     (hA : Probability.IsPPT Turing.MultiTapeTM.encBits A) :
     Probability.IsPPT Turing.MultiTapeTM.encBits
       (sanitizeWordCollisionFinder inLen evalWord A) := by
-  let Q := (ℕ × List Bool) × List Bool
-  let encL := Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits
-  let encQ : Q ↪ List Bool := Cslib.Encoding.encProd encL Turing.MultiTapeTM.encBits
-  have hfst := Turing.MultiTapeTM.ComputableInPolyTime.fst encL Turing.MultiTapeTM.encBits
-  have hraw := Turing.MultiTapeTM.ComputableInPolyTime.snd encL Turing.MultiTapeTM.encBits
-  have hpost := (((hraw.trans .length_bits).beq (hinLen.comp hfst.fst')).bool_and'
-    ((heval.comp (hfst.fst'.prod hraw)).beq (heval.comp hfst))).ite hraw hfst.snd'
-  exact IsPPTOn.isPPT (hA.on.bind_with
-    (hpost.of_enc_eq (α := Q) (encIn := encQ) fun _ => rfl).isPPTOn)
+  realize_ppt [sanitizeWordCollisionFinder]
 
 /-- Because `z ∈ accSet n z`, falling back to `zWord` on non-colliding outputs leaves
 `accessibleEscapeGame` identical as a `ProbComp Bool` program. -/

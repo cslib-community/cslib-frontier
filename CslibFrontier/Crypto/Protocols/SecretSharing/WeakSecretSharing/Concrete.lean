@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -204,8 +205,7 @@ theorem advantage_sharingPrivacyGame_shareRecoveryAttack
         (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) κ) = 1 := by
   obtain ⟨ht, hf⟩ :=
     sharingPrivacyGame_shareRecoveryAttack_eq params corrupt corruptDispute s₀ s₁ hauth hne
-  rw [ht, hf, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [ht, hf, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end ConcretePrivacy
 
@@ -269,14 +269,12 @@ theorem wssValidity_succWithin {F Party : ℕ → Type*}
     Game.SuccWithin (wssValidityFailureGame params) Within (fun _ _ => 0) := by
   intro κ res adv hW
   obtain ⟨hc, hdisp, hspec⟩ := hAdmit κ res adv hW
-  have hgame : wssValidityFailureGame params adv κ = PMF.pure false := by
-    rw [wssValidityFailureGame, Probability.PMF.map_eq_pure_iff]
-    intro rnd _
-    obtain ⟨hw, hquiet, hcatch⟩ := hspec rnd
-    have hval := wss_valid (params κ) (hn κ) hc hdisp rnd (adv.s κ) hw hquiet hcatch
-    simp [hval]
-  rw [hgame]
-  simp [Game.succProbability]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  rw [wssValidityFailureGame, Probability.PMF.map_eq_pure_iff]
+  intro rnd _
+  obtain ⟨hw, hquiet, hcatch⟩ := hspec rnd
+  have hval := wss_valid (params κ) (hn κ) hc hdisp rnd (adv.s κ) hw hquiet hcatch
+  simp [hval]
 
 /-- Explicit threshold-violation false-accusation attack where corrupt parties broadcast honest
 shares and every corrupt party accuses every party (`accuse κ _ j _ := decide (j ∈ corrupt κ)`),
@@ -335,9 +333,9 @@ theorem succProbability_wssValidityFailureGame_falseAccusation {F Party : ℕ �
     (corrupt : ∀ κ, Finset (Party κ)) (s : ∀ κ, F κ) {κ : ℕ}
     (hc : (params κ).threshold + 1 ≤ (corrupt κ).card) :
     Game.succProbability
-      (wssValidityFailureGame params (falseAccusationValidityAttack params corrupt s) κ) = 1 := by
-  rw [wssValidityFailureGame_falseAccusation_eq_pure_true params corrupt s hc]
-  simp [Game.succProbability]
+      (wssValidityFailureGame params (falseAccusationValidityAttack params corrupt s) κ) = 1 :=
+  Game.succProbability_eq_one_iff.mpr
+    (wssValidityFailureGame_falseAccusation_eq_pure_true params corrupt s hc)
 
 end ConcreteValidity
 
@@ -397,14 +395,12 @@ theorem wssWeakBinding_succWithin {F Party : ℕ → Type*}
     Game.SuccWithin (wssBindingBreakGame params) Within (fun _ _ => 0) := by
   intro κ res adv hW
   obtain ⟨hc, hd, hsupp⟩ := hAdmit κ res adv hW
-  have hgame : wssBindingBreakGame params adv κ = PMF.pure false := by
-    rw [wssBindingBreakGame, Probability.PMF.map_eq_pure_iff]
-    intro wa hwa
-    obtain ⟨hw, hquiet⟩ := hsupp wa hwa
-    rcases wss_weak_binding (params κ) (hn κ) hc hd hw hquiet with
-      hrec | hrec <;> simp [hrec]
-  rw [hgame]
-  simp [Game.succProbability]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  rw [wssBindingBreakGame, Probability.PMF.map_eq_pure_iff]
+  intro wa hwa
+  obtain ⟨hw, hquiet⟩ := hsupp wa hwa
+  rcases wss_weak_binding (params κ) (hn κ) hc hd hw hquiet with
+    hrec | hrec <;> simp [hrec]
 
 /-- Explicit weak-binding equivocation adversary via `Shamir.interpCoeffs` when
 `honestCore.card ≤ params.threshold` and `2 * params.threshold + 1 ≤ n` (triggered both at `n = 3t`
@@ -486,9 +482,9 @@ theorem succProbability_wssBindingBreakGame_coreEquivocation {F Party : ℕ → 
     (hcoreLe : ∀ κ, (honestCore (corrupt κ) (disputed κ)).card ≤ (params κ).threshold)
     {κ : ℕ} (hn2 : 2 * (params κ).threshold + 1 ≤ Fintype.card (Party κ)) :
     Game.succProbability (wssBindingBreakGame params
-      (coreEquivocationBindingAttack params corrupt disputed hcoreLe) κ) = 1 := by
-  rw [(coreEquivocationBindingAttack_props params corrupt disputed hcoreLe hn2).2.2]
-  simp [Game.succProbability]
+      (coreEquivocationBindingAttack params corrupt disputed hcoreLe) κ) = 1 :=
+  Game.succProbability_eq_one_iff.mpr
+    (coreEquivocationBindingAttack_props params corrupt disputed hcoreLe hn2).2.2
 
 end ConcreteWeakBinding
 

@@ -15,9 +15,10 @@ public import Mathlib.LinearAlgebra.BilinearMap
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # R1CS-to-QAP Compilation and Groth16 Pairing Verification
@@ -225,19 +226,6 @@ theorem R1CS.toQAP_satisfies_iff [Fact q.Prime] (inst : R1CS q m ℓ n)
   refine forall_congr' fun j => ?_
   simp only [QAP.residual, eval_sub, eval_mul, eval_evalLin_interpolate hinj, sub_eq_zero]
 
-/-- Degree bound `degree < m` for any linear combination of `m`-node Lagrange interpolants. -/
-private theorem degree_evalLin_interpolate_lt [Fact q.Prime] {k : ℕ} {roots : Fin m → ZMod q}
-    (hinj : Function.Injective roots) (mat : Fin m → Fin k → ZMod q)
-    (assignment : Fin k → ZMod q) :
-    (QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
-      assignment).degree < (m : WithBot ℕ) := by
-  rw [QAP.evalLin, ← mem_degreeLT]
-  refine Submodule.sum_mem _ fun i _ => ?_
-  rw [← smul_eq_C_mul]
-  refine Submodule.smul_mem _ _ (mem_degreeLT.mpr ?_)
-  simpa only [Finset.card_univ, Fintype.card_fin] using
-    Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots) hinj.injOn
-
 /-- `natDegree` bound `< m' + 1` for a linear combination of `(m' + 1)`-node Lagrange
 interpolants. -/
 private theorem natDegree_evalLin_interpolate_lt [Fact q.Prime] {m' k : ℕ}
@@ -245,11 +233,9 @@ private theorem natDegree_evalLin_interpolate_lt [Fact q.Prime] {m' k : ℕ}
     (mat : Fin (m' + 1) → Fin k → ZMod q) (assignment : Fin k → ZMod q) :
     (QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
       assignment).natDegree < m' + 1 := by
-  by_cases hp : QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
-      assignment = 0
-  · rw [hp, natDegree_zero]
-    exact Nat.succ_pos m'
-  · exact (natDegree_lt_iff_degree_lt hp).mpr (degree_evalLin_interpolate_lt hinj mat assignment)
+  have _ (i : Fin k) :=
+    Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots) hinj.injOn
+  nat_degree [QAP.evalLin]
 
 /-- **Quotient degree bound**: for any quotient `h` witnessing
 `(inst.toQAP roots).residual pub priv = Lagrange.nodal Finset.univ roots * h` on distinct roots
@@ -280,9 +266,7 @@ theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
       have hw : (QAP.evalLin (inst.toQAP roots).w (Fin.append pub priv)).natDegree < m' + 1 :=
         natDegree_evalLin_interpolate_lt hinj _ _
       have hresDeg : ((inst.toQAP roots).residual pub priv).natDegree < 2 * (m' + 1) := by
-        unfold QAP.residual
-        compute_degree
-        omega
+        nat_degree [QAP.residual]
       have hprodDeg :
           (Lagrange.nodal Finset.univ roots * h).natDegree = m' + 1 + h.natDegree := by
         rw [Lagrange.nodal_monic.natDegree_mul' hh, Lagrange.natDegree_nodal,
@@ -493,15 +477,8 @@ private theorem sum_coeff_hG1_eq {qap : QAP q ℓ n} {pub : Fin ℓ → ZMod q} 
         (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.w i).eval td.tau)) * td.delta⁻¹ := by
   have hev := congrArg (eval td.tau) hres
   simp only [QAP.residual, eval_sub, eval_mul, eval_evalLin] at hev
-  calc ∑ k : Fin d, h.coeff k.val * (td.tau ^ k.val * qap.target.eval td.tau * td.delta⁻¹)
-      = (∑ k : Fin d, h.coeff k.val * td.tau ^ k.val) *
-          (qap.target.eval td.tau * td.delta⁻¹) := by
-        rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun k _ => by ring
-    _ = (qap.target.eval td.tau * h.eval td.tau) * td.delta⁻¹ := by
-        rw [← eval_eq_sum_fin hdeg td.tau]
-        ring
-    _ = _ := by rw [← hev]
+  rw [hev, eval_eq_sum_fin hdeg td.tau]
+  sum_ring
 
 /-- **Simulator validity**: for every valid trapdoor (`γ ≠ 0 ∧ δ ≠ 0`), every public input `pub`,
 and all scalars `aRand, bRand : ZMod q`, `simProof` passes `verify`. -/
@@ -561,12 +538,10 @@ theorem prove_setupPK_eq_simProof (qap : QAP q ℓ n) (g₁ : G₁) (g₂ : G₂
         td.beta * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.u i).eval td.tau) +
         td.alpha * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.v i).eval td.tau) +
         ∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.w i).eval td.tau := by
-      simp only [wireCombo, Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [wireCombo]
     have hpriv : (∑ j : Fin n, priv j * (wireCombo qap td (Fin.natAdd ℓ j) * td.delta⁻¹)) =
         (∑ j : Fin n, priv j * wireCombo qap td (Fin.natAdd ℓ j)) * td.delta⁻¹ := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun j _ => by ring
+      sum_ring
     have hprivVal : ∑ j : Fin n, priv j * wireCombo qap td (Fin.natAdd ℓ j) =
         (td.beta * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.u i).eval td.tau) +
           td.alpha * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.v i).eval td.tau) +

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # A supplied-word ID callee with a runtime offset
@@ -143,19 +144,12 @@ theorem length_loaded_le (r : Request) (s : Context) (h : load r = some s)
   dsimp only
   omega
 
+attribute [local fun_prop] QueryMachine.encLocated_mk_budget in
 /-- Uniform native load: parameter preparation is shared, and only a binary offset is attached. -/
 theorem load_inSpace : ComputableInSpace load encRequest (encSilentOption encContext)
     (fun r => (encRequest r).length) := by
-  have hid := of_inO (ComputableInO.of_eq (encIn := encRequest) (encMid := encRequest) fun _ => rfl)
-  have hp := budget_comp_linear prepare_inSpace (encRequest_parameters_budget hid)
-  have ho := encRequest_offset_budget (fst encRequest encState)
-  have hs := snd encRequest encState
-  have hsome := budget_optionSome (QueryMachine.encLocated_mk_budget State encState ho hs)
-  have hnone :=
-    budget_const (Bs := fun a => (encRequest a).length) (encIn := encRequest)
-      (encB := encSilentOption encContext) none
-  exact (budget_comp_linear (optionElimSnd hnone hsome) (budget_prod hid hp)).of_enc_eq
-    fun r => by cases hp : prepare r.parameters <;> simp [load, hp]
+  have := prepare_inSpace
+  space [load, Option.map]
 
 /-- A same-input caller resumes with the exact final offset-reader state, after one entry step,
 the measured number of reads, and one return step. -/

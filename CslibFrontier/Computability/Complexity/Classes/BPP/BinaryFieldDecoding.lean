@@ -26,7 +26,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
@@ -35,6 +37,7 @@ import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
@@ -680,12 +683,9 @@ theorem coeffWeight_eq_pow_charTwo {w : ℕ} (hw : w ≠ 0) {k : ℕ} (hk1 : 1 �
     C (1 + s ^ (q - 1)) + ∑ j ∈ Finset.Ico 1 q, C (s ^ (q - 1 - j)) * X ^ j
   have hP_deg : P.degree < #(univ : Finset (BinaryField w)) := by
     rw [Finset.card_univ, hcard]
-    refine (degree_add_le _ _).trans_lt (max_lt
-      (degree_C_le.trans_lt (by exact_mod_cast (by omega : 0 < q)))
-      ((degree_sum_le _ _).trans_lt
-        ((Finset.sup_lt_iff (WithBot.bot_lt_coe q)).2 fun j hj =>
-          (degree_C_mul_X_pow_le j _).trans_lt
-            (WithBot.coe_lt_coe.2 (Nat.cast_lt.2 (Finset.mem_Ico.1 hj).2)))))
+    have _ : 0 < q := Nat.two_pow_pos w
+    nat_degree
+    exact Nat.le_sub_one_of_lt (Finset.mem_Ico.1 ‹_›).2
   have hP_eq : P = Lagrange.basis (univ : Finset (BinaryField w)) id s := by
     rw [Lagrange.eq_interpolate (s := univ) (v := id) (Set.injOn_id _) hP_deg,
       Lagrange.interpolate_apply, Finset.sum_eq_single s]
@@ -1228,9 +1228,7 @@ theorem card_bfHintDecode_ne_le {w d D : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
         exact Finset.mem_image.2 ⟨ab.1, Finset.mem_range.2 (by omega), Prod.ext rfl hb0.symm⟩
       omega
     omega
-  refine (Finset.card_le_card (t := (S.eval P).roots.toFinset) fun τ hτ => ?_).trans
-    ((Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' _).trans hSdeg))
-  rw [Multiset.mem_toFinset, Polynomial.mem_roots hS0, Polynomial.IsRoot.def]
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hS0 fun τ hτ => ?_).trans hSdeg
   by_contra hne
   have hlam : (derivative Q).evalEval τ (P.eval τ) ≠ 0 := by
     simpa only [hQS, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero, one_mul,
@@ -2123,6 +2121,18 @@ private theorem length_encTable_of_basisShape {w n : ℕ} {B : List (List (List 
   exact (length_encList_le encBits v (b := w) fun u hu => by
     simpa only [encBits_apply] using (hvB.2 u hu).le).trans (Nat.mul_le_mul_right _ hvB.1.le)
 
+/-- Parameters for the Gaussian elimination kernel fold: multiplication table, field width,
+and ambient dimension. -/
+private structure KernelPar where
+  tab : List (List (List Bool))
+  width : ℕ
+  dim : ℕ
+
+private enc_structure encKernelPar : KernelPar where
+  tab : encTable,
+  width : encUnary,
+  dim : encUnary
+
 /-- Kernel basis computation is polynomial-time. -/
 @[local fun_prop]
 private theorem computableInPolyTime_bfKernelBasis {tab : α → List (List (List Bool))}
@@ -2134,16 +2144,15 @@ private theorem computableInPolyTime_bfKernelBasis {tab : α → List (List (Lis
     ComputableInPolyTime (fun x => bfKernelBasis (tab x) (w x) (n x) (rows x)) input encTable := by
   unfold bfKernelBasis
   have hstep : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List (List Bool))) × List (List Bool) =>
-        bfKernelStep q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd (encProd encTable encUnary) encUnary) encTable) (encList encBits))
-      encTable := by
+      (fun q : (KernelPar × List (List (List Bool))) × List (List Bool) =>
+        bfKernelStep q.1.1.tab q.1.1.width q.1.1.dim q.1.2 q.2)
+      (encProd (encProd encKernelPar encTable) (encList encBits)) encTable := by
     fun_prop
   exact (foldlWith_spec (encA := encList encBits) (encL := encTable)
-    (par := fun x => ((tab x, w x), n x)) (list := rows)
+    (par := fun x => KernelPar.mk (tab x) (w x) (n x)) (list := rows)
     (init := fun x => bfIdentityBasis (w x) (n x))
-    (step := fun p basis a => bfKernelStep p.1.1 p.1.2 p.2 basis a)
-    ((htab.prod hw).prod hn) hrows (by fun_prop) hstep
+    (step := fun p basis a => bfKernelStep p.tab p.width p.dim basis a)
+    (by fun_prop) hrows (by fun_prop) hstep
     (fun x _ state => BasisShape (w x) (n x) state)
     (fun x => basisShape_bfIdentityBasis (w x) (n x))
     (fun _ _ _ _ _ h => basisShape_bfKernelStep h _)
@@ -2308,32 +2317,35 @@ private theorem computableInPolyTime_bfEvalPoly {tab : α → List (List (List B
   unfold bfEvalPoly
   fun_prop
 
-/-- Packed Hensel fold parameters, paired into a binary tree for `foldlWith_spec`. -/
-private abbrev HenselPar :=
-  (((List (List (List Bool)) × ℕ) × (List (ℕ × ℕ) × List (List Bool))) ×
-    (List Bool × List Bool)) × (List (List Bool) × ℕ)
+/-- Parameters for the Hensel lifting fold in `computableInPolyTime_bfHenselFold`. -/
+private structure HenselPar where
+  tab : List (List (List Bool))
+  width : ℕ
+  mons : List (ℕ × ℕ)
+  coeffs : List (List Bool)
+  tau : List Bool
+  lamInv : List Bool
+  pts : List (List Bool)
+  fieldSize : ℕ
 
-/-- Framing encoding for packed Hensel fold parameters. -/
-private abbrev encHenselPar : HenselPar ↪ List Bool :=
-  encProd (encProd (encProd (encProd encTable encUnary)
-    (encProd encMonomialList (encList encBits)))
-    (encProd encBits encBits)) (encProd (encList encBits) encUnary)
+private enc_structure encHenselPar : HenselPar where
+  tab : encTable,
+  width : encUnary,
+  mons : encMonomialList,
+  coeffs : (encList encBits),
+  tau : encBits,
+  lamInv : encBits,
+  pts : (encList encBits),
+  fieldSize : encUnary
 
 /-- One Hensel lifting fold step parameterized by `HenselPar`. -/
 private def bfHenselFoldStep (p : HenselPar) (acc : List (List Bool)) (j : ℕ) : List (List Bool) :=
-  let tab := p.1.1.1.1
-  let w := p.1.1.1.2
-  let mons := p.1.1.2.1
-  let coeffs := p.1.1.2.2
-  let τ := p.1.2.1
-  let lamInv := p.1.2.2
-  let pts := p.2.1
-  let q := p.2.2
-  let num := BitString.listXor w (pts.map fun s =>
-    let wt := bfPow tab w s (q - 1 - (j + 1))
-    let val := bfEvalBivariate tab w mons coeffs (bfAdd w s τ) (bfEvalPoly tab w acc s)
-    fieldMul tab wt val)
-  acc ++ [fieldMul tab num lamInv]
+  let num := BitString.listXor p.width (p.pts.map fun s =>
+    let wt := bfPow p.tab p.width s (p.fieldSize - 1 - (j + 1))
+    let val := bfEvalBivariate p.tab p.width p.mons p.coeffs
+      (bfAdd p.width s p.tau) (bfEvalPoly p.tab p.width acc s)
+    fieldMul p.tab wt val)
+  acc ++ [fieldMul p.tab num p.lamInv]
 
 /-- The Hensel lifting coefficient fold is polynomial-time when `2 ^ w` is polynomially bounded. -/
 private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : α → ℕ}
@@ -2352,7 +2364,7 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
     (par := par) (list := fun x => List.range (d x)) (init := fun x => [a x])
     (step := bfHenselFoldStep) hpar (by fun_prop) (by fun_prop) hstep
     (fun x consumed state => state.length = consumed.length + 1 ∧
-      ∀ u ∈ state, u.length ≤ (a x).length + (par x).1.1.1.1.length)
+      ∀ u ∈ state, u.length ≤ (a x).length + (par x).tab.length)
     (fun x => ⟨rfl, fun u hu => by simp only [List.mem_singleton] at hu; subst hu; omega⟩)
     (fun x consumed state value _ h => by
       refine ⟨by simp [bfHenselFoldStep, h.1], fun u hu => ?_⟩
@@ -2360,11 +2372,11 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
       rcases hu with hu | rfl
       · exact h.2 u hu
       · simp [length_fieldMul])
-    (size := fun x => (d x + 1) * (2 * ((a x).length + (par x).1.1.1.1.length) + 1))
+    (size := fun x => (d x + 1) * (2 * ((a x).length + (par x).tab.length) + 1))
     (by growth_poly) (fun x consumed state hpref h => by
       have hclen : consumed.length ≤ d x := by
         simpa only [List.length_range] using hpref.length_le
-      exact (length_encList_le encBits state (b := (a x).length + (par x).1.1.1.1.length)
+      exact (length_encList_le encBits state (b := (a x).length + (par x).tab.length)
         fun u hu => by simpa only [encBits_apply] using h.2 u hu).trans
         (Nat.mul_le_mul_right _ (by omega)))).1
 
@@ -2388,11 +2400,17 @@ private theorem computableInPolyTime_bfHenselValue {tab : α → List (List (Lis
   have hq : ComputableInPolyTime (fun x => 2 ^ w x) input encUnary :=
     computableInPolyTime_two_pow_of_polyBounded hw h2w
   let par (x : α) : HenselPar :=
-    ((((tab x, w x), (mons x, coeffs x)), (τ x, fieldInv (tab x) (w x)
-      (bfEvalDerivY (tab x) (w x) (mons x) (coeffs x) (τ x) (a x)))),
-      (BitString.enumList (w x), 2 ^ w x))
+    { tab := tab x
+      width := w x
+      mons := mons x
+      coeffs := coeffs x
+      tau := τ x
+      lamInv := fieldInv (tab x) (w x)
+        (bfEvalDerivY (tab x) (w x) (mons x) (coeffs x) (τ x) (a x))
+      pts := BitString.enumList (w x)
+      fieldSize := 2 ^ w x }
   have hpar : ComputableInPolyTime par input encHenselPar := by
-    dsimp only [par, encHenselPar]
+    dsimp only [par]
     fun_prop
   have hfold := computableInPolyTime_bfHenselFold hpar hd ha
   have hres : ComputableInPolyTime (fun x => bfEvalPoly (tab x) (w x)

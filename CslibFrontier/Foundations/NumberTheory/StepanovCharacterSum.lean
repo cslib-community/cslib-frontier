@@ -16,11 +16,11 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.FieldTheory.Finite.Trace
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Stepanov polynomial-method character sum bounds
@@ -126,13 +126,6 @@ namespace FiniteField
 
 /-! ### Shared polynomial-method primitives -/
 
-private theorem natDegree_sum_lt {R ι : Type*} [Semiring R] (s : Finset ι) (f : ι → R[X])
-    {b : ℕ} (hb : 0 < b) (hf : ∀ i ∈ s, (f i).natDegree < b) :
-    (∑ i ∈ s, f i).natDegree < b := by
-  have hle : (∑ i ∈ s, f i).natDegree ≤ b - 1 :=
-    natDegree_sum_le_of_forall_le s f fun i hi => Nat.le_sub_one_of_lt (hf i hi)
-  omega
-
 private theorem card_le_mul_sqrt_of_le_sq {q C : ℕ} (hq : q ≤ C ^ 2) :
     (q : ℝ) ≤ (C : ℝ) * Real.sqrt q := by
   have hsqrt_le : Real.sqrt q ≤ (C : ℝ) := by
@@ -202,7 +195,7 @@ private theorem exists_hasseDeriv_pow_term {R : Type*} [CommRing R] {f : R[X]} {
     · have hdeg_hd : (hasseDeriv ij.2 f).natDegree ≤ t :=
         (natDegree_hasseDeriv_le f ij.2).trans ((Nat.sub_le _ _).trans hf)
       have h : (ij.2 - 1) + ij.1 + 1 = k + 1 := by omega
-      compute_degree
+      nat_degree
       nlinarith
 
 private theorem exists_hasseDeriv_pow {R : Type*} [CommRing R] (f : R[X]) {t : ℕ}
@@ -252,12 +245,12 @@ private theorem exists_hasseDeriv_mul_pow {R : Type*} [CommRing R] {g f : R[X]}
       · rw [hU, hexp, pow_add]; ring
       · have hdeg_g : (hasseDeriv ij.1 g).natDegree < J :=
           (natDegree_hasseDeriv_le g ij.1).trans_lt ((Nat.sub_le _ _).trans_lt hg)
-        compute_degree
+        nat_degree
         nlinarith
     · exact ⟨0, fun h => absurd h hij⟩
   choose W hW using hterm
-  refine ⟨∑ ij ∈ Finset.antidiagonal k, W ij, ?_,
-    natDegree_sum_lt _ _ (by omega) fun ij hij => (hW ij hij).2⟩
+  have hWdeg (ij) (hij : ij ∈ Finset.antidiagonal k) := (hW ij hij).2
+  refine ⟨∑ ij ∈ Finset.antidiagonal k, W ij, ?_, by nat_degree⟩
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun ij hij => (hW ij hij).1
 
@@ -288,7 +281,7 @@ private theorem exists_hasseDeriv_pow_mod_self_term {R : Type*} [CommRing R] {G 
         omega
       rw [hAB₁, hZ₂, add_mul, ← hexp, pow_add]
       ring
-    · compute_degree
+    · nat_degree
       nlinarith
 
 private theorem exists_sum_antidiagonal_mod_le {R : Type*} [CommRing R]
@@ -389,9 +382,7 @@ private theorem exists_ne_zero_ker_poly {F Idx : Type*} [Field F] [Fintype Idx]
     by_contra! hall
     exact hv_ne (funext hall)
   refine ⟨v, hv_ex, fun k => ?_⟩
-  have hsum_deg : (∑ i : Idx, C (v i) * Φ k i).natDegree < D :=
-    natDegree_sum_lt _ _ hD fun i _ =>
-      (natDegree_C_mul_le (v i) (Φ k i)).trans_lt (hdeg k i)
+  have hsum_deg : (∑ i : Idx, C (v i) * Φ k i).natDegree < D := by nat_degree
   ext m
   rw [coeff_zero]
   by_cases hm : m < D
@@ -591,12 +582,6 @@ private noncomputable def fiberBlockPoly {F : Type*} [CommRing F] {B E d : ℕ}
     (v : BlockIdx B E d → F) (e : Fin B) (j : Fin E) : F[X] :=
   ∑ r : Fin d, C (v ⟨e, j, r⟩) * X ^ (r : ℕ)
 
-private theorem fiberBlockPoly_natDegree_le {F : Type*} [CommRing F] {B E d : ℕ}
-    (v : BlockIdx B E d → F) (e : Fin B) (j : Fin E) :
-    (fiberBlockPoly v e j).natDegree ≤ d - 1 :=
-  natDegree_sum_le_of_forall_le _ _ fun r _ =>
-    (fun (_ : (r : ℕ) ≤ d - 1) => by compute_degree!) (Nat.le_sub_one_of_lt r.isLt)
-
 private theorem exists_fiberBlockPoly_ne_zero {F : Type*} [CommRing F] {B E d : ℕ}
     {v : BlockIdx B E d → F} (hv : ∃ i, v i ≠ 0) :
     ∃ e j, fiberBlockPoly v e j ≠ 0 := by
@@ -655,16 +640,14 @@ private theorem mul_card_le_fiberBlock_natDegree {F : Type*} [Field F] [Fintype 
     (hP_ne : P ≠ 0) (hP_vanish : ∀ x ∈ S, ∀ m < M, (hasseDeriv m P).eval x = 0) :
     M * S.card ≤ (d - 1) * Fintype.card F + (E - 1) + D_R := by
   refine (mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne hP_vanish).trans ?_
-  rw [hP_eq]
-  refine natDegree_sum_le_of_forall_le _ _ fun e _ =>
-    natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-  have h1 : (expand F (Fintype.card F) (fiberBlockPoly v e j)).natDegree ≤
-      (d - 1) * Fintype.card F := by
+  have h1 (e : Fin B) (j : Fin E) :
+      (expand F (Fintype.card F) (fiberBlockPoly v e j)).natDegree ≤ (d - 1) * Fintype.card F := by
     rw [natDegree_expand]
-    exact Nat.mul_le_mul_right _ (fiberBlockPoly_natDegree_le v e j)
-  have := hR e
-  compute_degree
-  omega
+    refine Nat.mul_le_mul_right _ ?_
+    unfold fiberBlockPoly
+    nat_degree
+  rw [hP_eq]
+  nat_degree
 
 /-! ### Quadratic character Stepanov bound -/
 
@@ -851,8 +834,8 @@ private theorem mul_card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F
         hasseDeriv (m : ℕ) ((X - C α) ^ (j : ℕ) * f ^ (M + (e : ℕ) * E)) =
           f ^ (M + (e : ℕ) * E - (m : ℕ)) * W ∧ W.natDegree < E + M * t := fun m e j => by
     have hj_deg : ((X - C α) ^ (j : ℕ)).natDegree < E := by
-      compute_degree
-      exact j.isLt
+      have _ := j.isLt
+      nat_degree
     obtain ⟨W, hW, hW_deg⟩ :=
       exists_hasseDeriv_mul_pow (N := M + (e : ℕ) * E) (k := (m : ℕ)) hj_deg hf_deg.le (by omega)
     exact ⟨W, hW, hW_deg.trans_le (Nat.add_le_add_left (Nat.mul_le_mul_right t m.isLt.le) E)⟩
@@ -861,15 +844,12 @@ private theorem mul_card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F
     C ((c : F) ^ (i.blk : ℕ)) * X ^ (i.deg : ℕ) * W m i.blk i.shift
   have hΦ_deg : ∀ m i, (Φ m i).natDegree < D := fun m i => by
     have := hW_deg m i.blk i.shift
-    dsimp only [Φ]
-    compute_degree
-    omega
+    nat_degree
   obtain ⟨v, hv_ne, hv_ker⟩ :=
     exists_ne_zero_ker_poly (by omega : 0 < D) ((card_blockIdx 2 E d).symm ▸ hdim) Φ hΦ_deg
   have hR_deg : ∀ e : Fin 2, (f ^ (M + (e : ℕ) * E)).natDegree ≤ (M + E) * t := fun e => by
     have he1 : (e : ℕ) ≤ 1 := Nat.le_of_lt_succ e.isLt
-    compute_degree
-    rw [hf_deg]
+    nat_degree
     exact Nat.mul_le_mul_right t (by nlinarith)
   exact mul_card_le_fiberBlock_natDegree hE_pos v (fun e => f ^ (M + (e : ℕ) * E)) hR_deg rfl
     (quadraticChar_auxPoly_ne_zero hα hE_pos h2E hv_ne)
@@ -1278,7 +1258,7 @@ private theorem hasseDeriv_artinSchreier_term_dvd {F : Type*} [Field F] {p n t M
         rw [hs_eq]
         ring
       omega
-    compute_degree
+    nat_degree
     nlinarith [Nat.mul_le_mul_left (b - p ^ i) hQ_deg, Nat.mul_le_mul_left (p ^ i) hW_deg]
 
 private theorem hasseDeriv_artinSchreier_term {F : Type*} [Field F] {p n t M b i : ℕ}
@@ -1471,7 +1451,7 @@ private theorem artinSchreier_hasseDeriv_GQ_term {F : Type*} [Field F] {G Q : F[
           have hexp : (p - 1) * E - ab.2 = ((p - 1) * E - 2 * k₂) + ab.2 := by omega
           rw [hUQ_eq, he_top, Nat.sub_self, pow_zero, hab1, hasseDeriv_zero,
             LinearMap.id_apply, one_mul, hexp, pow_add]; ring
-        · compute_degree
+        · nat_degree
           nlinarith
       · refine ⟨0, 0, ?_, by simp⟩
         rw [he_top, Nat.sub_self, pow_zero, hasseDeriv_apply_one ab.1 (Nat.pos_of_ne_zero hab1)]
@@ -1498,7 +1478,7 @@ private theorem artinSchreier_hasseDeriv_GQ_term {F : Type*} [Field F] {G Q : F[
             _ = Q ^ ((p - 1) * E - 2 * k₂) * (BG * (Q ^ ab.2 * UQ)) := by
                   rw [← pow_add, hexp_tot]
         rw [hpow_comb]; ring
-      · compute_degree
+      · nat_degree
         nlinarith
 
 private theorem artinSchreier_hasseDeriv_GQ {F : Type*} [Field F] {G Q : F[X]}
@@ -1542,17 +1522,17 @@ private theorem artinSchreier_hasseDeriv_shift_GQ {F : Type*} [Field F] {G Q : F
       · change J_poly * _ = _
         rw [hB₂_eq, mul_add, hexp_m, pow_add]; ring
       · have hj_deg : J_poly.natDegree < E := by
-          have hpow_j : ((X - C α) ^ (j : ℕ)).natDegree ≤ (j : ℕ) := by compute_degree!
+          have hpow_j : ((X - C α) ^ (j : ℕ)).natDegree ≤ (j : ℕ) := by nat_degree
           exact (natDegree_hasseDeriv_le _ _).trans_lt
             ((Nat.sub_le _ _).trans_lt (hpow_j.trans_lt j.isLt))
         have hm_le : (m : ℕ) ≤ M := m.isLt.le
-        compute_degree
+        nat_degree
         nlinarith
     · exact ⟨0, 0, fun h => absurd h hk₁₂⟩
   choose R₄ W₄ hRW₄ using hfull
+  have hW₄deg (k₁₂) (hk₁₂ : k₁₂ ∈ Finset.antidiagonal (m : ℕ)) := (hRW₄ k₁₂ hk₁₂).2
   refine ⟨∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), R₄ k₁₂,
-    ∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), W₄ k₁₂, ?_,
-    natDegree_sum_lt _ _ (by omega) fun k₁₂ hk₁₂ => (hRW₄ k₁₂ hk₁₂).2⟩
+    ∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), W₄ k₁₂, ?_, by nat_degree⟩
   rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun k₁₂ hk₁₂ => (hRW₄ k₁₂ hk₁₂).1
 
@@ -1641,20 +1621,14 @@ private theorem artinSchreier_gen_natDegree_le {p n : ℕ} [Fact p.Prime] {F : T
     rw [natDegree_prod_of_monic _ _ fun y _ => monic_X_sub_C y]
     simp
   have hA_deg : A_c.natDegree ≤ U.card := by
-    have hP₀_deg : P₀.natDegree ≤ U.card := natDegree_sum_le_of_forall_le _ _ fun y hy => by
-      have hprod_deg : (∏ y' ∈ U.erase y, (X - C y')).natDegree = U.card - 1 := by
-        rw [natDegree_prod_of_monic _ _ fun y' _ => monic_X_sub_C y']
-        simp [Finset.card_erase_of_mem hy]
-      exact (natDegree_C_mul_le _ _).trans (hprod_deg.le.trans (Nat.sub_le U.card 1))
-    dsimp only [A_c]
-    compute_degree
-    omega
+    nat_degree
+    exact Finset.card_erase_le
   have hG_deg : G.natDegree ≤ p ^ (n - 1) * U.card :=
     natDegree_sum_le_of_forall_le _ _ fun i hi => by
       have hi_lt : i < n := Finset.mem_range.mp hi
       have hpi_le : p ^ i ≤ p ^ (n - 1) := Nat.pow_le_pow_right (by omega) (by omega)
       have hadd : p ^ i + (p ^ (n - 1) - p ^ i) = p ^ (n - 1) := by omega
-      compute_degree
+      nat_degree
       nlinarith [Nat.mul_le_mul_left (p ^ i) hA_deg]
   exact ⟨hQ_deg, hA_deg, hG_deg⟩
 
@@ -1700,20 +1674,17 @@ private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Ty
   let Φ : Fin M → BlockIdx p E d → F[X] := fun m i => X ^ (i.deg : ℕ) * W m i.blk i.shift
   have hΦ_deg : ∀ m i, (Φ m i).natDegree < d + E + 2 * M * t := fun m i => by
     have := (hRW m i.blk i.shift).2
-    dsimp only [Φ, t]
-    compute_degree
-    omega
+    dsimp only [t]
+    nat_degree
   obtain ⟨v, hv_ne, hv_ker⟩ :=
     exists_ne_zero_ker_poly (by omega) ((card_blockIdx p E d).symm ▸ hdim) Φ hΦ_deg
   have huα : u α ≠ 0 := by rw [hU_def] at hα; exact (Finset.mem_filter.mp hα).2
   have hR_deg : ∀ e : Fin p, (G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)).natDegree ≤
       (p - 1) * E * t := fun e => by
-    have := e.isLt
-    compute_degree
-    refine (Nat.add_le_add (Nat.mul_le_mul_left _ hG_deg)
-      (Nat.mul_le_mul_left _ hQ_deg.le)).trans_eq ?_
+    have he_le : (e : ℕ) ≤ p - 1 := Nat.le_sub_one_of_lt e.isLt
+    nat_degree
     dsimp only [E, t]
-    rw [← Nat.mul_assoc, ← Nat.add_mul, ← Nat.add_mul, Nat.sub_add_cancel (by omega)]
+    nlinarith [Nat.sub_add_cancel he_le]
   exact mul_card_le_fiberBlock_natDegree hE_pos v
     (fun e => G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)) hR_deg rfl
     (artinSchreier_auxPoly_ne_zero hα hp_prime.pos hE_pos hpE

@@ -10,13 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Static
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Complexity.Classes.AverageCase.Ensemble
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -831,7 +832,7 @@ theorem isOraclePPT_singleDeliverAdv (user msg : List Bool) (prefixLen : ℕ →
     (hpred : ComputableInPolyTime (fun x : ℕ × List Bool => pred x.1 x.2)
       (encProd encUnary encBits) encBool) :
     IsOraclePPT encBool (singleDeliverAdv user msg prefixLen pred) := by
-  ppt [singleDeliverAdv]
+  realize_ppt [singleDeliverAdv]
 
 private theorem eval_singleDeliverAdv (P : Protocol) {n : ℕ} (user msg : List Bool)
     (huser : ¬ P.TooLong n user) (hmsg : ¬ P.TooLong n msg)
@@ -950,8 +951,7 @@ private theorem idealAdvantage_singleDeliver_error_eq_one (P : Protocol) (n : �
       out.key rh.ttp hcf]
     dsimp only [adv, errPrefix]
     simp [List.take_of_length_le]
-  rw [Protocol.idealAdvantage, h0, h1, Game.advantage_pure_false, Game.succProbability]
-  simp
+  rw [Protocol.idealAdvantage, h0, h1, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Exact `= 1` distinguishing advantage achieved by `singleDeliverAdv` whenever a bounded
 `(user, msg)` execution always finishes with an unregistered partner (`partner ≠ user`) and reply
@@ -1006,7 +1006,7 @@ theorem not_staticallySecure_of_unregisteredPartner (P : Protocol)
   rintro ⟨pf, _, hsec⟩
   let errPrefix := encDeliverReply ⟨msgOut, .finished, partner, none⟩
   let adv := singleDeliverAdv user msg (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
-  have hppt : IsOraclePPT encBool adv := by ppt [adv, singleDeliverAdv, errPrefix]
+  have hppt : IsOraclePPT encBool adv := by realize_ppt [adv, singleDeliverAdv, errPrefix]
   have hev := ((hsec adv hppt) 0).eventually (Iio_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
   obtain ⟨n, hlt, huser, hmsg, hstep⟩ := (hev.and_frequently hbound).exists
   simp only [pow_zero, one_mul] at hlt
@@ -1177,18 +1177,10 @@ theorem staticAdvantage_singleDeliver_predictableKey_fresh_eq (P : Protocol) (n 
     predict_step_key_length P n user msg msgOut user k₀ hstep
   have h0 := eval_predictable_real P n user user msg msgOut k₀ huser hmsg hstep
   have h1 := eval_predictable_ideal_fresh P n pf user msg msgOut k₀ huser hmsg hstep hfresh
-  have hsucc0 : Game.succProbability (ProbComp.eval (P.run none adv n)) = 1 := by
-    rw [h0]; simp [Game.succProbability]
-  have hsucc1 : Game.succProbability (ProbComp.eval (P.run (some { partner := pf n }) adv n)) =
-      (2 ^ P.keyLength n : ℝ≥0)⁻¹ := by
-    rw [h1, Game.succProbability, eval_fresh_eq_inv_pow hk₀]
-    rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
-  rw [Protocol.staticAdvantage, Game.advantage, NNReal.nnDist_eq, hsucc0, hsucc1]
-  have hinv_le : (2 ^ P.keyLength n : ℝ≥0)⁻¹ ≤ 1 := by
-    have hpow : (1 : ℝ≥0) ≤ 2 ^ P.keyLength n := one_le_pow₀ (by norm_num)
-    exact inv_le_one_of_one_le₀ hpow
-  have hzero : (2 ^ P.keyLength n : ℝ≥0)⁻¹ - 1 = 0 := tsub_eq_zero_of_le hinv_le
-  rw [hzero, max_eq_left zero_le]
+  rw [Protocol.staticAdvantage, h0, h1, Game.advantage_pure_true_left, Game.failProbability_eq,
+    (Game.succProbability_eq_iff_apply_true_eq (c := (2 ^ P.keyLength n : ℝ≥0)⁻¹)).mpr (by
+      simpa only [ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow,
+        ENNReal.coe_ofNat] using eval_fresh_eq_inv_pow hk₀)]
 
 /-- Across every partner function `pf`, a predictable-key session step on `(user, msg)` admits
 a `3`-query distinguisher achieving advantage at least `1 - (2 ^ (P.keyLength n) : ℝ≥0)⁻¹` (exact
@@ -1213,10 +1205,7 @@ theorem staticAdvantage_singleDeliver_predictableKey_ge (P : Protocol) (n : ℕ)
       not_and_or.mp hfp
     have h0 := eval_predictable_real P n user partner msg msgOut k₀ huser hmsg hstep
     have h1 := eval_predictable_ideal_other P n pf user partner msg msgOut k₀ huser hmsg hstep hne
-    have hadv : P.staticAdvantage pf adv n = 1 := by
-      rw [Protocol.staticAdvantage, h0, h1, Game.advantage_pure_false, Game.succProbability]
-      simp
-    rw [hadv]
+    rw [Protocol.staticAdvantage, h0, h1, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
     exact tsub_le_self
 
 /-- Any predictable-key execution witness at `(n, r)` with
@@ -1258,9 +1247,7 @@ theorem not_staticallySecure_of_predictableKey (P : Protocol)
   let expected : ℕ → List Bool := fun m => encDeliverReply ⟨msgOut, .finished, partner, some (k₀ m)⟩
   let adv :=
     singleDeliverAdv user msg (fun m => (expected m).length + 1) (fun m r => r == expected m)
-  have hexp : ComputableInPolyTime expected encUnary encBits := by
-    unfold expected; fun_prop
-  have hppt : IsOraclePPT encBool adv := by ppt [adv, singleDeliverAdv, expected]
+  have hppt : IsOraclePPT encBool adv := by realize_ppt [adv, singleDeliverAdv, expected]
   have hev := ((hsec adv hppt) 0).eventually (Iio_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 2))
   obtain ⟨n, hlt, hn, huser, hmsg, hstep⟩ := (hev.and_frequently hbound).exists
   simp only [pow_zero, one_mul] at hlt

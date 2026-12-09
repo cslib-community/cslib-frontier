@@ -12,14 +12,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Crypto.Game.Forgery.MultiKey
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 -- The bridge uses `IndexedVqState`, `freshPair_projectSlotLog` and
 -- `eval_vqForgeExperiment_firstWinSlotForger`, and unfolds `recordWinningSlots`,
@@ -37,7 +32,7 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multi-key MAC security with verification queries
@@ -399,20 +394,12 @@ private def MACScheme.multiKeyVqWordHandler (M : MACScheme) (caller : MultiKeyVq
 private theorem MACScheme.isOraclePPTOn_multiKeyVqWordHandler (M : MACScheme) :
     IsOraclePPTOn encMultiKeyVqHandlerInput (encProd encBits encMultiKeyVqState)
       (fun x : MultiKeyVqHandlerInput => M.multiKeyVqWordHandler x.caller x.request x.state) := by
-  have hcontains : ComputableInPolyTime
-      (fun x : IndexedWordInput => x.state.log.contains
-        ((x.request.1.1, undelimit x.request.2), dropDelimited x.request.2))
-      encIndexedWordInput encBool := by
-    simp only [List.contains_eq_mem]
-    fun_prop
   have hindexed : IsOraclePPTOn encIndexedWordInput (encProd encBits encMultiKeyVqState)
       (fun x : IndexedWordInput => indexedWordHandler M x.caller x.request x.state) := by
-    ppt [indexedWordHandler, wordSigningReply, wordVerificationReply, MultiKeyVqCaller.keyAt]
+    realize_ppt [indexedWordHandler, wordSigningReply, wordVerificationReply,
+      MultiKeyVqCaller.keyAt]
   exact hindexed.preprocess (prepare := fun x : MultiKeyVqHandlerInput =>
-    ⟨x.caller, decodeIndexedVqWord x.request, x.state⟩)
-    (by
-      unfold decodeIndexedVqWord
-      fun_prop)
+    ⟨x.caller, decodeIndexedVqWord x.request, x.state⟩) (by realize_ppt [decodeIndexedVqWord])
 
 private theorem wordSigningReply_length_le (M : MACScheme) (caller : MultiKeyVqCaller)
     (slot : ℕ) (msg tag : List Bool)
@@ -536,10 +523,7 @@ private theorem MACScheme.isOraclePPTOn_runMultiKeyVqWordForger (M : MACScheme) 
     M.isOraclePPTOn_multiKeyVqWordHandler.preprocess
       (prepare := fun p : MultiKeyVqCaller ×
           ((Bool × List Bool) × VqOracleState (ℕ × List Bool) (List Bool)) =>
-        ⟨p.1, p.2.1, p.2.2⟩)
-      (by
-        unfold encHandlerCall
-        fun_prop)
+        ⟨p.1, p.2.1, p.2.2⟩) (by realize_ppt [encHandlerCall])
   unfold MACScheme.runMultiKeyVqWordForger
   apply hadversary.run_interpret_preprocess_open
     (operationEncoding := encBool) (stateEncoding := encMultiKeyVqState)
@@ -655,33 +639,8 @@ theorem MACScheme.isOraclePPT_multiKeyVqWordReduction (M : MACScheme) {tagLimit 
     {adversary : ℕ → List Bool → WordOracleComp Bool Unit}
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT (encFinEnum Unit) (M.multiKeyVqWordReduction tagLimit setup adversary) := by
-  let encChoice := encProd (encProd encUnary encBits) encMultiKeyVqWordSetup
-  let encGuess := encProd encChoice encUnary
-  let choice := ComputableInPolyTime.snd (encProd encUnary encBits) encMultiKeyVqWordSetup
-  let context := ComputableInPolyTime.fst encChoice encUnary
-  let count := encMultiKeyVqWordSetup_additionalKeys_polyTime choice
-  let parameter := context.fst'.fst'
-  have hguess := (isPPTOn_sampleDyadicIndex count).isOraclePPTOn (Operation := Bool)
-  have hkeys := ((M.isPPTOn_keyGen_comp parameter).replicate
-    (count.comp context)).isOraclePPTOn (Operation := Bool)
-  have hrun := (M.isOraclePPTOn_runMultiKeyVqWordForger hadversary).map
-    (ComputableInPolyTime.fst _ _)
-  let args := ComputableInPolyTime.fst encGuess (encList encBits)
-  let paramWithKeys := parameter.comp args
-  have hcaller := encMultiKeyVqCaller_mk_polyTime paramWithKeys args.snd'
-    (hlimit.comp paramWithKeys) (ComputableInPolyTime.snd encGuess (encList encBits))
-    (encMultiKeyVqWordSetup_aux_polyTime (choice.comp (context.comp args)))
-  have hcontinue : IsOraclePPTOn encGuess (encFinEnum Unit) (fun x =>
-      if x.2 ≤ x.1.2.additionalKeys then do
-        let keys ← ProbOracleComp.sample
-          (OracleComp.replicate x.1.2.additionalKeys (M.keyGen x.1.1.1))
-        Prod.fst <$> M.runMultiKeyVqWordForger adversary
-          ⟨x.1.1.1, x.2, tagLimit x.1.1.1, keys, x.1.2.aux⟩
-      else pure ()) := by
-    exact IsOraclePPTOn.ite (by fun_prop) (hkeys.bind_with (hrun.preprocess hcaller))
-      (ComputableInPolyTime.const ()).isPPTOn.isOraclePPTOn
-  exact ((hsetup.isOraclePPTOn (Operation := Bool)).bind_with
-    (hguess.bind_with hcontinue)).isOraclePPT
+  have _ := M.isOraclePPTOn_runMultiKeyVqWordForger hadversary
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [MACScheme.multiKeyVqWordReduction])
 
 /-- The security implication in [BonehShoup2023], Version 0.6, Exercise 6.3(b), printed
 pp. 246–247, in the strict word-oracle model. An efficient adversary chooses a positive number of

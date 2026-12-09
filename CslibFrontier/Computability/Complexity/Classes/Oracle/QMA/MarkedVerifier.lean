@@ -221,7 +221,7 @@ private def singleEmb {W : ℕ} (k : Fin W) : Fin 1 ↪ Fin W :=
 
 /-- Action of a single Hadamard gate on qubit `k` on an embedded state whose `k`-th wire is
 disjoint from `e`. -/
-private theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
+theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (hsk : s k = false) (ψ : Qubits n) :
     (Circuit.ofCodes W [(true, k.val, [])]).eval (embedState e s ψ) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ +
@@ -306,8 +306,9 @@ private theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : 
   rw [map_smul, hket false _ hzk, hupd_f, hupd_t]
   simp only [Bool.false_eq_true, ↓reduceIte, smul_add, smul_comm (ψ.ofLp z)]
 
-/-- Action of a single Hadamard gate on `|−⟩_k ⊗ |ψ⟩_e` produces `|1⟩_k ⊗ |ψ⟩_e`. -/
-private theorem eval_hadamard_minus_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
+/-- Applying a Hadamard gate on qubit `k` to the `|−⟩`-superposition over `k` recovers
+`embedState e (Function.update s k true) ψ`. -/
+theorem eval_hadamard_minus_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (hsk : s k = false) (ψ : Qubits n) :
     (Circuit.ofCodes W [(true, k.val, [])]).eval
         ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ -
@@ -373,41 +374,7 @@ private theorem eval_controlled_reflectGate_embedState_agreeOff {n W : ℕ} (e :
   rw [unitaryEquiv_apply, mulVec, dotProduct, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
     embedState_apply, ite_eq_left hy]
   have hyk : y k = s k := hy k hk
-  have hsum :
-      ∑ z : Fin W → Bool,
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ) y z *
-          (embedState e s ψ).ofLp z =
-      ∑ x' : Fin n → Bool,
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ) y (glue e x' s) *
-          ψ.ofLp x' := by
-    have hzero : ∀ z : Fin W → Bool, ¬AgreeOff e z s →
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ) y z *
-          (embedState e s ψ).ofLp z = 0 := fun z hz => by
-      rw [embedState_apply, ite_eq_right hz, mul_zero]
-    rw [← Finset.sum_subset (Finset.subset_univ (univ.filter fun z => AgreeOff e z s))
-      (fun z _ hz => hzero z (by simpa only [mem_filter, mem_univ, true_and] using hz))]
-    refine Finset.sum_bij (fun z _ => z ∘ e) (fun _ _ => mem_univ _) ?_ ?_ ?_
-    · intro z₁ hz₁ z₂ hz₂ heq
-      simp only [mem_filter, mem_univ, true_and] at hz₁ hz₂
-      funext j
-      by_cases hj : ∃ i, e i = j
-      · obtain ⟨i, rfl⟩ := hj
-        exact congrFun heq i
-      · push Not at hj
-        exact (hz₁ j hj).trans (hz₂ j hj).symm
-    · intro x' _
-      exact ⟨glue e x' s, mem_filter.mpr ⟨mem_univ _, agreeOff_glue e x' s⟩, glue_comp e x' s⟩
-    · intro z hz
-      simp only [mem_filter, mem_univ, true_and] at hz
-      have hglue : glue e (z ∘ e) s = z := by
-        funext j
-        by_cases hj : ∃ i, e i = j
-        · obtain ⟨i, rfl⟩ := hj
-          rw [glue_apply_emb, Function.comp_apply]
-        · push Not at hj
-          rw [glue_of_not _ _ _ hj, hz j hj]
-      rw [embedState_apply, ite_eq_left hz, hglue]
-  rw [hsum]
+  rw [sum_mul_embedState]
   have hoff (x' : Fin n → Bool) :
       ∀ j, (¬∃ i, A' i = j) → y j = glue e x' s j := fun j hj => by
     have hje : ∀ i, e i ≠ j := fun i hi => hj ⟨i.succ, (hsucc i).trans hi⟩
@@ -652,32 +619,12 @@ private theorem markedStateVerifier_acceptProb_eq_of_pos (U : UnitaryOracle)
         ((UnitaryOracleCircuit.toCircuit W U (markedVerifierInstructions n)).eval
           (embedState (blockEmb n (by omega : n + n ≤ W)) (inputState W x) ψ))
         (accepting W) := by
-  intro n W ψ
-  unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-    UniformUnitaryOracleVerifierFamily.initialState UniformUnitaryOracleVerifierFamily.witnessQubits
-  have hne : x.length ≠ 0 := by omega
-  have haux :
-      ∀ (D : UnitaryOracleCircuitDescription)
-        (hD : D = { width := W, witnessLength := n, instructions := markedVerifierInstructions n })
-        (hwf : D.WellFormed x.length) (w' : Qubits D.witnessLength)
-        (hw' : ∀ z : Fin n → Bool, ψ.ofLp z = w'.ofLp (z ∘ Fin.cast (by rw [hD]))),
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
-            (embedState (blockEmb x.length hwf.input_le) (inputState D.width x) w'))
-          (accepting D.width) =
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit W U (markedVerifierInstructions n)).eval
-            (embedState (blockEmb n (by omega : n + n ≤ W)) (inputState W x) ψ))
-          (accepting W) := by
-    intro D hD hwf w' hw'
-    subst hD
-    have hweq : w' = ψ := by
-      ext z
-      exact (hw' z).symm
-    rw [hweq]
-  exact haux (markedStateVerifier.description x.length)
-    (by change markedVerifierDesc x.length = _; unfold markedVerifierDesc; rw [ite_eq_right hne])
-    (markedStateVerifier.wellFormed x.length) w (fun _ => rfl)
+  exact markedStateVerifier.acceptProb_eq_of_description_eq U x
+    (markedVerifierInstructions x.length)
+    (by
+      change markedVerifierDesc x.length = _
+      unfold markedVerifierDesc
+      rw [ite_eq_right (by omega)]) w
 
 private theorem eval_midInstructions_apply (U : UnitaryOracle) (n : ℕ)
     (φ : Qubits (3 * n + 3)) :
@@ -845,24 +792,7 @@ theorem markedStateVerifier_acceptProb_no_of_not_all_true (U : UnitaryOracle) (x
     (w : Qubits (markedStateVerifier.description x.length).witnessLength) :
     markedStateVerifier.acceptProb U x w = 0 := by
   rcases hx with rfl | hall
-  · unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-      UniformUnitaryOracleVerifierFamily.initialState
-      UniformUnitaryOracleVerifierFamily.witnessQubits
-    change measureProb
-      ((UnitaryOracleCircuit.toCircuit 1 U []).eval
-        (embedState (blockEmb 0 (by omega : 0 + 0 ≤ 1)) (inputState 1 [])
-          (WithLp.toLp 2 fun z => w.ofLp z)))
-      (accepting 1) = 0
-    simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil]
-    unfold measureProb
-    refine Finset.sum_eq_zero fun y hy => ?_
-    rw [mem_accepting Nat.one_pos] at hy
-    have hnot : ¬AgreeOff (blockEmb 0 (by omega : 0 + 0 ≤ 1)) y (inputState 1 []) := by
-      intro hagree
-      have h0 := hagree ⟨0, Nat.one_pos⟩ (fun i => Fin.elim0 i)
-      rw [hy] at h0
-      simp [inputState] at h0
-    rw [embedState_apply, ite_eq_right hnot, norm_zero, zero_pow two_ne_zero]
+  · exact markedStateVerifier.acceptProb_nil_of_description_eq U rfl w
   · by_cases hx0 : x.length = 0
     · have hnil : x = [] := List.eq_nil_of_length_eq_zero hx0
       subst hnil

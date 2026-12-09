@@ -13,14 +13,10 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -367,30 +363,7 @@ theorem computableInPolyTime_traceSymCoords : ComputableInPolyTime
     (fun p : ((List (List (List Bool)) × ℕ) × ℕ) × List Bool =>
       traceSymCoords p.1.1.1 p.1.1.2 p.1.2 p.2)
     (encProd (encProd (encProd encTable encUnary) encUnary) encBits) encBool := by
-  let encP := encProd (encProd (encProd encTable encUnary) encUnary) encBits
-  let encQ := encProd encP encUnary
-  have htabP : ComputableInPolyTime (fun p => p.1.1.1) encP encTable :=
-    (fst _ _).comp ((fst _ _).comp (fst _ _))
-  have hrP : ComputableInPolyTime (fun p => p.1.1.2) encP encUnary :=
-    (snd _ _).comp ((fst _ _).comp (fst _ _))
-  have htP : ComputableInPolyTime (fun p => p.1.2) encP encUnary :=
-    (snd _ _).comp (fst _ _)
-  have htabQ : ComputableInPolyTime (fun q => q.1.1.1.1) encQ encTable :=
-    htabP.comp (fst _ _)
-  have hlenQ : ComputableInPolyTime (fun q => q.1.1.1.1.length) encQ encUnary :=
-    (length_list (encList encBits)).comp htabQ
-  have hxQ : ComputableInPolyTime (fun q => q.1.2) encQ encBits :=
-    (snd _ _).comp (fst _ _)
-  have hiQ : ComputableInPolyTime (fun q => q.2) encQ encUnary := snd _ _
-  have hrQ : ComputableInPolyTime (fun q => q.1.1.1.2) encQ encUnary :=
-    hrP.comp (fst _ _)
-  unfold traceSymCoords
-  refine bitsListDot (computableInPolyTime_traceVector htabP)
-    (computableInPolyTime_esymmCoords' htabP htP ?_)
-  refine mapWithInput (unary_range' hrP) ?_
-  exact computableInPolyTime_powerPred' htabQ
-    (bitsTakeWithInput (bitsDropWithInput hxQ (unary_mul.comp (hlenQ.prod hiQ))) hlenQ)
-    (unary_sub.comp (hrQ.prod hiQ))
+  polytime [traceSymCoords]
 
 /-! ### The explicit disperser -/
 
@@ -404,11 +377,8 @@ theorem computableInPolyTime_explicitDisperser :
       (fun x : List Bool => explicitDisperser x.length (BitString.ofList x.length x))
       encBits encBool := by
   rw [← funext explicitDisperserProgram_eq]
-  unfold explicitDisperserProgram
-  simpa only [Function.comp_def] using computableInPolyTime_traceSymCoords.comp
-    ((((computableInPolyTime_explicitTable.comp length_bits).prod
-      (computableInPolyTime_numBlocks.comp length_bits)).prod
-      (computableInPolyTime_symDegree.comp length_bits)).prod id')
+  have _ := computableInPolyTime_traceSymCoords
+  polytime [explicitDisperserProgram]
 
 /-- **The explicit affine disperser is in `P`**: the bit lists `x` with
 `explicitDisperser x.length (BitString.ofList x.length x) = true` form a problem in `P`. -/

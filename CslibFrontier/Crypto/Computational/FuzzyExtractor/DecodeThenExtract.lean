@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Basic
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # LWE decode-then-extract computational fuzzy extractor
@@ -298,8 +298,7 @@ theorem realDistribution_decodeThenExtract_add_uniform (m n q : ℕ) [NeZero q]
   pmf_swap with A c
   pmf_hoist (occ := 2) (PMF.uniformOfFintype (Fin n → ZMod q))
   congr 1 with x : 1
-  exact Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight x)
-    (fun u => PMF.pure (u, DecodeHelper.mk A c x))
+  relabel_uniform (· + x)
 
 /-- On a uniform source with the additive key derivation `ext s x = s + x`, every distinguisher
 has advantage `0` against `decodeThenExtract`. -/
@@ -368,15 +367,15 @@ theorem realDistribution_lweFuzzyExtractor_uniform (m k l q : ℕ) [NeZero q]
   simp only [pmf_norm, realDistribution, idealDistribution, lweFuzzyExtractor, decodeThenExtract,
     ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_unit]
   rw [uniform_bind_offset fun A s c =>
-    PMF.pure (fun i => s (Fin.castAdd l i), DecodeHelper.mk A c ())]
-  symm
-  rw [uniform_bind_offset fun A _ c =>
+    PMF.pure (fun i => s (Fin.castAdd l i), DecodeHelper.mk A c ()),
+    uniform_bind_offset fun A _ c =>
     (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun u => PMF.pure (u, DecodeHelper.mk A c ())]
   congr 1 with A : 1
-  symm
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (Fin.appendEquiv k l)]
-  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, Fin.append_left]
-  pmf_swap
+  rw [PMF.bind_const]
+  pmf_swap with c
+  refine Eq.trans ?_ (PMF.bind_const (PMF.uniformOfFintype (Fin l → ZMod q)) _)
+  relabel_uniform ((Equiv.prodComm _ _).trans (Fin.appendEquiv k l)) with p
+  simp [Fin.appendEquiv, Fin.append_left]
 
 /-- The real-key branch of the reduction behind [FullerMengReyzin2020], Lemma 4.7 (from
 Akavia, Goldwasser, and Vaikuntanathan), as an LWE distinguisher: given a sample `(A₂, c₂)` for

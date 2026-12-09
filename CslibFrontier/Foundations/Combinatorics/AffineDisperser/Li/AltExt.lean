@@ -18,13 +18,14 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Alternating extraction and polynomial `𝔽₂`-linear correlation breakers
@@ -176,10 +177,7 @@ theorem dist_strongExtractor_nearUniform_seed_add_le
       (PY.bind fun y => (PMF.uniformOfFintype (BitString m)).map fun u => (y, u)).map e := by
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, e, Equiv.coe_fn_mk]
     refine congrArg (PY.bind ·) (funext fun y => ?_)
-    have hshift : ((PMF.uniformOfFintype (BitString m)).map fun u => (y, u + shift y)) =
-        ((PMF.uniformOfFintype (BitString m)).map (Equiv.addRight (shift y))).map (y, ·) :=
-      (PMF.map_comp _ _ _).symm
-    rw [hshift, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform (fun u => u + shift y)
   rw [hL, hR]
   exact (dist_map_le _ _ e).trans
     (dist_strongExtractor_nearUniform_seed_le hext hPX PY seed)
@@ -214,10 +212,8 @@ theorem dist_strongExtractor_weakSeed_le
         refine Finset.sum_le_sum fun s _ => ?_
         rw [← mul_assoc]
         refine mul_le_mul_of_nonneg_right ?_ dist_nonneg
-        rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-        have hmul : (Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed) * (Fintype.card Seed : ℝ)⁻¹ =
-            (2 : ℝ) ^ (-kSeed) := by field_simp
-        rw [hmul]
+        rw [PMF.uniformOfFintype_apply_toReal, mul_right_comm, mul_inv_cancel₀ (by positivity),
+          one_mul]
         exact (le_minEntropy_iff _).mp hseed s
     _ = ((Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed)) *
           ∑ s : Seed, ((PMF.uniformOfFintype Seed) s).toReal *

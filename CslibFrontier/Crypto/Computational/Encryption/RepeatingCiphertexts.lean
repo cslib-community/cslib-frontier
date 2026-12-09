@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -22,6 +23,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Repeating Ciphertexts under Chosen-Plaintext Attack
@@ -164,16 +166,13 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
     intro caller request seen _ result hresult
     unfold repeatWrapperStep at hresult
     split_ifs at hresult with hlenEq
-    · obtain ⟨r, hr, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
+    · supp_cases hresult with ⟨r, hr, _, ⟨rawCt, -, rfl⟩, rfl⟩
       have hrLen : r.length = caller.1 := BitString.length_of_mem_support_uniformList <| by
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
-      obtain ⟨c, hc, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨rawCt, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
-      cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, (List.length_take_le _ _).trans (by omega), ?_⟩
       have := List.length_take_le (ctBound caller.1) rawCt
       enc_len [EState, hrLen]
-    · cases OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult
       exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
   unfold repeatToCPAAdversary
   simpa only [bind_pure_comp] using (IsOraclePPTOn.map hrun
@@ -186,23 +185,12 @@ theorem isQueryBounded_repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
     {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ} (aux : List Bool)
     (hq : (A n []).IsQueryBounded q) :
     (repeatToCPAAdversary ctBound A n aux).IsQueryBounded q := by
-  have hstep : ∀ req (seen : List (List Bool × List Bool)),
-      ((repeatWrapperStep n (ctBound n) req).run seen).IsQueryBounded 1 := by
-    intro req seen
-    dsimp only [StateT.run]
-    unfold repeatWrapperStep
-    by_cases hlen : (req.2.length == n) = true
-    · simp only [hlen, ↓reduceIte]
-      refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun r =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encProd encBits encBits (req.2, r)))).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simp
-    · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
-      exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-  simpa only [repeatToCPAAdversary, bind_pure_comp, OracleComp.isCostBounded_map_iff] using
-    ProbOracleComp.IsCostBounded.run_interpret hstep hq []
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun req seen => ?_) hq []).bind_pure
+  dsimp only [StateT.run, repeatWrapperStep]
+  split_ifs
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+  · exact .pure _ 1
 
 /-- In Experiment `true` (`b = 1`), every recorded entry `(c, r)` in `repeatToCPAAdversary`
 satisfies `c ∈ support(E.encrypt n k r)` when `ctBound n` bounds ciphertext lengths on `n`-bit
@@ -231,20 +219,15 @@ private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : Symmetri
         at hstep
       unfold repeatWrapperStep at hstep
       by_cases hq : (q.2.length == n) = true
-      · simp only [hq, ↓reduceIte, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
-          undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm,
-          PMF.mem_support_bind_iff] at hstep
-        obtain ⟨r, hr, hstep⟩ := hstep
+      · supp_cases hstep [hq, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
+          undelimit_encProd_encBits, dropDelimited_encProd_encBits] with
+          ⟨r, hr, _, ⟨rawCt, hrawCt, rfl⟩, rfl, rfl⟩
         have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
-        simp only [hrLen, beq_self_eq_true, Bool.and_self, ↓reduceIte, pmf_norm,
-          PMF.mem_support_pure_iff] at hstep
-        obtain ⟨rawCt, hrawCt, heq⟩ := hstep
-        rw [List.take_of_length_le (hctBound k hk r hrLen rawCt hrawCt)] at heq
-        obtain ⟨-, rfl⟩ := Prod.mk.inj heq.symm
+        simp only [hrLen, beq_self_eq_true, Bool.and_self, ↓reduceIte] at hrawCt
+        rw [List.take_of_length_le (hctBound k hk r hrLen rawCt hrawCt)]
         exact List.forall_mem_cons.mpr ⟨⟨hrLen, hrawCt⟩, hseen⟩
-      · simp only [hq, Bool.false_eq_true, ↓reduceIte, runWith_norm,
-          PMF.mem_support_pure_iff] at hstep
-        exact (Prod.mk.inj hstep).2 ▸ hseen)
+      · supp_cases hstep [hq, Bool.false_eq_true, runWith_norm]
+        exact hseen)
     (A n []) [] (by simp) out.1 out.2 hout
   refine Bool.eq_false_iff.mpr fun hcol => ?_
   simp only [hasDistinctCollision, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
@@ -271,9 +254,7 @@ private theorem map_fst_of_mem_support_pairWithUniform {n : ℕ} {cs : List (Lis
   induction cs generalizing seen with
   | nil => simp_all [pairWithUniform]
   | cons c rest ih =>
-    simp only [pairWithUniform, pmf_norm, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at h
-    obtain ⟨prev, hprev, r, -, rfl⟩ := h
+    supp_cases h [pairWithUniform] with ⟨prev, hprev, r, -, rfl⟩
     simp [ih hprev]
 
 private theorem hasDistinctCollision_cons_of_true (x : List Bool × List Bool)

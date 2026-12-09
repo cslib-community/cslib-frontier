@@ -17,14 +17,10 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
@@ -2960,17 +2956,11 @@ private theorem zeroSliceCode_spec {ω base len : ℕ} (x : Data 28)
   · intro j hj v m hj_eq ⟨hpref, hfr⟩
     wram_simp at hj_eq hpref hfr
     wram_exec * [zeroSliceBody, hz, ho, hb, hj_eq]
-    refine ⟨by wram_simp [hj_eq], ?_, ?_⟩
-    · intro k hk
-      wram_simp [Data.write_mem]
-      rcases eq_or_ne k j with rfl | hkj
-      · exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hpref k (by omega)
-    · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hfr a (by omega)
+    refine ⟨by wram_simp [hj_eq], ?_, fun a ha => by update_simp using hfr a (by omega)⟩
+    intro k hk
+    rcases eq_or_ne k j with rfl | hkj
+    · update_simp
+    · update_simp using hpref k (by omega)
   · intro v m _ ⟨hpref, hfr⟩
     exact ⟨by wram_simp; omega, hpref, hfr⟩
 
@@ -2993,17 +2983,11 @@ private theorem copySliceCode_spec {ω dst src len : ℕ} (x : Data 28)
     wram_simp at hj_eq hpref hfr
     have hsrc_eq : m (src + j) = x.mem (src + j) := hfr (src + j) (by omega)
     wram_exec * [copySliceBody, ho, hd, hs, hj_eq, hsrc_eq]
-    refine ⟨by wram_simp [hj_eq], ?_, ?_⟩
-    · intro k hk
-      wram_simp [Data.write_mem]
-      rcases eq_or_ne k j with rfl | hkj
-      · exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hpref k (by omega)
-    · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hfr a (by omega)
+    refine ⟨by wram_simp [hj_eq], ?_, fun a ha => by update_simp using hfr a (by omega)⟩
+    intro k hk
+    rcases eq_or_ne k j with rfl | hkj
+    · update_simp
+    · update_simp using hpref k (by omega)
   · intro v m _ ⟨hpref, hfr⟩
     exact ⟨by wram_simp; omega, hpref, hfr⟩
 
@@ -3034,11 +3018,8 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold modPowCode
   wram_exec * [ho]
-  refine WP.loop_invariant (T := 7) I μ
-    ⟨by wram_simp [ha]; exact hbase, by wram_simp [hb]; exact le_rfl, by wram_simp; exact hp,
-      by wram_simp [ha, hb], rfl⟩ ?_ ?_
+  wram_loop_invariant I measure μ cost 7 [hz, ha, hb]
   · intro v m ⟨sha, shb, shc, heq, hmem⟩ hcond
-    wram_simp [Cond.holds_lt, hz] at sha shb shc heq hmem hcond
     have hbne : v tmpB ≠ 0 := hcond.ne'
     have hca_le : v tmpC * v tmpA ≤ p * p := Nat.mul_le_mul shc.le sha.le
     have haa_le : v tmpA * v tmpA ≤ p * p := Nat.mul_le_mul sha.le sha.le
@@ -3064,10 +3045,10 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
       exact ⟨⟨haa_mod, hshr_le, shc, hstep_eq, by wram_simp [hmem]⟩,
         by wram_simp [μ]; exact size_shiftRight_one_lt hcond⟩
   · intro v m ⟨_, _, _, heq, hmem⟩ hstop
-    wram_simp [Cond.holds_lt, hz, not_lt, Nat.le_zero] at heq hmem hstop
-    rw [hstop, modPowAux] at heq
+    have h0 : v tmpB = 0 := by omega
+    rw [h0, modPowAux] at heq
     simp only [↓reduceIte] at heq
-    exact ⟨by wram_simp [μ, hb]; omega, by wram_simp [heq], by wram_simp [hmem]⟩
+    exact ⟨by wram_simp [μ, hb]; omega, heq, hmem⟩
 
 private theorem reduceRowInnerCode_spec {ω p w rBase pBase negF : ℕ} (x : Data 28)
     (hp : 0 < p) (hneg : negF < p)
@@ -3116,8 +3097,7 @@ private theorem reduceRowInnerCode_spec {ω p w rBase pBase negF : ℕ} (x : Dat
         have hiff : (j.val < k + 1) ↔ (j.val < k) := by omega
         simp [hiff]
     · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact hfr a (by omega)
   · intro v m _ ⟨hcur, hfr⟩
     exact ⟨by wram_simp; omega, fun j => by simpa [j.isLt] using hcur j, hfr⟩
@@ -3345,34 +3325,22 @@ private theorem normRowLoop_spec {ω p w workBase rBase inv : ℕ} (m : Data 28)
     have hmod_lt : row j₀ * inv % p < p := Nat.mod_lt _ (by omega)
     have hlt_addr := List.mul_add_lt_sq piv.isLt hk
     wram_exec * [normRowBody, hmc.hp, hmc.hone, hm_rb, hm_pb, hm_inv, hk_eq, hrow_j]
-    refine ⟨by wram_simp [hk_eq], ?_, ?_, ?_⟩
-    · intro c
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact snh c
-    · intro i j
-      wram_simp [Data.write_mem]
-      by_cases hij : i = piv ∧ j.val = k
-      · obtain ⟨rfl, hjeq⟩ := hij
-        have hjf : j = j₀ := Fin.ext hjeq
-        subst hjf
-        rw [Function.update_self]
-        simp [j₀]
-      · have haddr_ne : workBase + 2 * w + w * w + i.val * w + j.val ≠
-            workBase + 2 * w + w * w + piv.val * w + k := fun heq => by
-          obtain ⟨hd, hm⟩ := Nat.mul_add_inj_right j.isLt hk (by omega : i.val * w + j.val =
-            piv.val * w + k)
-          exact hij ⟨Fin.ext hd, hm⟩
-        rw [Function.update_of_ne haddr_ne, snu i j]
-        have hiff : (i = piv ∧ j.val ≤ k) ↔ (i = piv ∧ j.val < k) := by
-          constructor
-          · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
-          · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
-        simp [hiff]
-    · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact sfr a ha
+    refine ⟨by wram_simp [hk_eq], fun c => by update_simp using snh c, ?_,
+      fun a ha => by update_simp using sfr a ha⟩
+    intro i j
+    by_cases hij : i = piv ∧ j.val = k
+    · obtain ⟨rfl, hjeq⟩ := hij
+      have hjf : j = j₀ := Fin.ext hjeq
+      subst hjf
+      update_simp
+    · have hne : ¬(i.val = piv.val ∧ j.val = k) := fun ⟨h1, h2⟩ => hij ⟨Fin.ext h1, h2⟩
+      update_simp
+      rw [snu i j]
+      have hiff : (i = piv ∧ j.val ≤ k) ↔ (i = piv ∧ j.val < k) := by
+        constructor
+        · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
+        · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
+      simp [hiff]
   · intro v mem _ ⟨ynh, ynu, yfr⟩
     exact ⟨by wram_simp [hm_j]; omega, ynh, fun i j => by simpa [j.isLt] using ynu i j, yfr⟩
 
@@ -3397,8 +3365,7 @@ private theorem insertPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
   have hpiv_w_le : piv.val * w ≤ w * w := by nlinarith
   have hrow_piv_mem :
       (Function.update x.mem (workBase + w + w * w + piv.val) 1) (rBase + piv.val) = row piv := by
-    rw [Function.update_of_ne (by omega)]
-    exact hrow_mem piv
+    update_simp using hrow_mem piv
   refine WP.exists_execWithin ?_
   unfold insertPivotCode
   wram_exec * [hcore.hnh, hcore.hone, hcore.hw, hcore.hnu, hcore.hp, hrb, hpiv_reg, hrow_piv_mem]
@@ -3414,19 +3381,15 @@ private theorem insertPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     by_cases hcp : c = piv
     · subst hcp
       simp
-    · rw [Function.update_of_ne hcp, Function.update_of_ne (fun h => hcp (Fin.ext (by omega)))]
-      exact hnh_mem c
+    · update_simp using hnh_mem c
   have hm_nu : MatMem m₁ (workBase + 2 * w + w * w) w nextU := fun i j => by
-    rw [hm_mem, Function.update_of_ne (by omega)]
-    exact hnu_mem i j
+    update_simp [hm_mem] using hnu_mem i j
   have hm_row : VecMem m₁ rBase w row := fun j => by
-    rw [hm_mem, Function.update_of_ne (by omega)]
-    exact hrow_mem j
+    update_simp [hm_mem] using hrow_mem j
   wram_call (normRowLoop_spec _ hp (by struct_frame hcore) (by wram_simp [hrb]) piv
       (by wram_simp) (by wram_simp) (by wram_simp [hm_inv, inv]) hinv_lt hrb_ge hrb_le
-      hrow_lt (by simpa only [Data.set_mem, Data.havoc_mem] using hm_nh)
-      (by simpa only [Data.set_mem, Data.havoc_mem] using hm_nu)
-      (by simpa only [Data.set_mem, Data.havoc_mem] using hm_row) hfit) framed
+      hrow_lt (by update_simp using hm_nh) (by update_simp using hm_nu)
+      (by update_simp using hm_row) hfit) framed
     with v₂ m₂ ⟨ynh, ynu, yfr⟩
   have hsize_le : (p - 2).size ≤ Nat.log 2 p + 1 :=
     Nat.size_le.mpr (lt_of_le_of_lt (Nat.sub_le p 2) (Nat.lt_pow_succ_log_self Nat.one_lt_two p))
@@ -3635,12 +3598,9 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
         subst hjf
         rw [Function.update_self]
         simp [u₀]
-      · have haddr_ne : workBase + 2 * w + 2 * (w * w) + u.val * w + j.val ≠
-            workBase + 2 * w + 2 * (w * w) + k * w + t.col := fun heq => by
-          obtain ⟨hd, hm⟩ := Nat.mul_add_inj_right j.isLt ht_col
-            (by omega : u.val * w + j.val = k * w + t.col)
-          exact huj ⟨Fin.ext hd, hm.symm⟩
-        rw [Function.update_of_ne haddr_ne, hWcur u j]
+      · have hne : ¬(u.val = k ∧ j.val = t.col) := fun ⟨h1, h2⟩ => huj ⟨Fin.ext h1, h2.symm⟩
+        update_simp
+        rw [hWcur u j]
         have hiff : (u.val ≤ k ∧ t.col = j.val) ↔ (u.val < k ∧ t.col = j.val) := by
           constructor
           · rintro ⟨hu, hj⟩
@@ -3649,8 +3609,7 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
           · rintro ⟨hu, hj⟩; exact ⟨by omega, hj⟩
         simp [hiff]
     · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact sfr a ha
   · intro v m _ ⟨_, _, hWcur, yfr⟩
     exact ⟨by wram_simp [hu0]; omega, fun u j => by simpa [u.isLt] using hWcur u j, yfr⟩
@@ -4392,23 +4351,18 @@ private theorem setupCode_spec {ω p w src snk numL : ℕ} (input : List ℕ)
     by wram_simp, by wram_simp, ?_, ?_, ?_, ?_⟩
   · intro c
     simp only [initStateNat]
-    wram_simp [Data.write_mem]
-    rw [Function.update_of_ne (by omega)]
     by_cases hc : c.val = src
-    · rw [hc, Function.update_self]; simp
-    · rw [Function.update_of_ne (by omega)]
-      simp only [hc, ↓reduceIte, Data.init, show input.length + 1 + c.val ≠ 0 by omega, ↓reduceIte,
+    · update_simp
+    · update_simp
+      simp only [↓reduceIte, Data.init, show input.length + 1 + c.val ≠ 0 by omega, ↓reduceIte,
         List.getD_eq_getElem?_getD,
         List.getElem?_eq_none (by omega : input.length ≤ input.length + 1 + c.val - 1),
         Option.getD_none]
   · intro i j
     simp only [initStateNat, Matrix.of_apply]
-    wram_simp [Data.write_mem]
     by_cases hij : i.val = src ∧ j.val = src
-    · rw [hij.1, hij.2, Function.update_self]; simp
-    · have hne_u : workBase + w + i.val * w + j.val ≠ workBase + w + src * w + src := fun heq =>
-        hij (Nat.mul_add_inj_right j.isLt hsrc_lt (by omega : i.val * w + j.val = src * w + src))
-      update_simp
+    · update_simp [hij.1, hij.2]
+    · update_simp
       simp only [↓reduceIte, Data.init,
         show input.length + 1 + w + i.val * w + j.val ≠ 0 by omega, ↓reduceIte,
         List.getD_eq_getElem?_getD,
@@ -4416,8 +4370,7 @@ private theorem setupCode_spec {ω p w src snk numL : ℕ} (input : List ℕ)
           (by omega : input.length ≤ input.length + 1 + w + i.val * w + j.val - 1),
         Option.getD_none]
   · wram_simp [Data.write_mem]
-    update_simp
-    exact hm4
+    update_simp using hm4
   · intro a ha
     wram_simp [Data.write_mem]
     update_simp
@@ -4659,173 +4612,53 @@ section PolyTimeLowering
 
 open _root_.Turing.MultiTapeTM.ComputableInPolyTime
 
-private theorem unary_sum_polyTime :
-    ComputableInPolyTime (fun l : List ℕ => l.sum) (encList encUnary) encUnary := by
-  have heq (l : List ℕ) : l.sum = l.foldl (· + ·) 0 := by
-    have hgen (acc : ℕ) (xs : List ℕ) : xs.foldl (· + ·) acc = acc + xs.sum := by
-      induction xs generalizing acc with
-      | nil => simp
-      | cons a xs ih => simp [ih, Nat.add_assoc]
-    simpa using (hgen 0 l).symm
-  have hsum_le (l : List ℕ) : l.sum ≤ (encList encUnary l).length := by
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      enc_len [List.sum_cons]
-  have hfold := foldl' (encA := encUnary) (encB := encUnary) (encL := encList encUnary)
-    (list := id) (init := fun _ => 0) (step := fun a b => a + b)
-    id' (const 0) unary_add (B := fun l => (encList encUnary l).length) .self
-    (fun l i _ => by
-      simp only [encUnary_apply, List.length_replicate, id_eq]
-      rw [← heq]
-      exact (hsum_le (l.take i)).trans (length_encList_take_le encUnary l i))
-  simpa only [← heq, id_eq] using hfold
+attribute [local fun_prop] binary_mod' decide_nodup
 
+@[local fun_prop]
+private theorem idxOf_bin {α β : Type} [DecidableEq β] {encIn : α ↪ List Bool}
+    {encB : β ↪ List Bool} {l : α → List β} {a : α → β}
+    (hl : ComputableInPolyTime l encIn (encList encB)) (ha : ComputableInPolyTime a encIn encB) :
+    ComputableInPolyTime (fun x => (l x).idxOf (a x)) encIn encNat :=
+  unary_to_binary.comp (idxOfWithInput hl ha)
+
+@[local fun_prop]
 private theorem boolReduceNatTerm_polyTime :
     ComputableInPolyTime boolReduceNatTerm encSparseNatCellTerm encSparseNatCellTerm := by
-  have hexp : ComputableInPolyTime (fun t : SparseNatCellTerm => if t.exp = 0 then 0 else 1)
-      encSparseNatCellTerm encNat :=
-    (((encSparseNatCellTerm_exp_polyTime id').decide_eq' (const 0)).ite'
-      (encMid := encNat) (const 0) (const 1)).of_enc_eq fun t => by simp
-  exact encSparseNatCellTerm_mk_polyTime
-    (encSparseNatCellTerm_row_polyTime id')
-    (encSparseNatCellTerm_col_polyTime id')
-    hexp
-    (encSparseNatCellTerm_coeff_polyTime id')
+  polytime [boolReduceNatTerm]
 
 /-- `ModSparseROABP.boolReduce` is computable in polynomial time. -/
 theorem ModSparseROABP.boolReduce_polyTime :
     ComputableInPolyTime ModSparseROABP.boolReduce encModSparseROABP encModSparseROABP := by
-  unfold ModSparseROABP.boolReduce
-  have hlayer : ComputableInPolyTime (List.map boolReduceNatTerm)
-      encSparseNatLayer encSparseNatLayer :=
-    mapWithInput id' (boolReduceNatTerm_polyTime.comp (snd encSparseNatLayer encSparseNatCellTerm))
-  have hlayers : ComputableInPolyTime (fun inst : ModSparseROABP =>
-      inst.layers.map (List.map boolReduceNatTerm))
-      encModSparseROABP encSparseNatLayerList :=
-    mapWithInput (encModSparseROABP_layers_polyTime id')
-      (hlayer.comp (snd encModSparseROABP encSparseNatLayer))
-  exact encModSparseROABP_mk_polyTime
-    (encModSparseROABP_modulus_polyTime id')
-    (encModSparseROABP_numVars_polyTime id')
-    (encModSparseROABP_width_polyTime id')
-    (encModSparseROABP_src_polyTime id')
-    (encModSparseROABP_snk_polyTime id')
-    (encModSparseROABP_order_polyTime id')
-    hlayers
+  polytime [ModSparseROABP.boolReduce]
 
+@[local fun_prop]
 private theorem activeStates_polyTime :
     ComputableInPolyTime ModSparseROABP.activeStates encModSparseROABP (encList encNat) := by
   unfold ModSparseROABP.activeStates
-  have hflat : ComputableInPolyTime (fun inst : ModSparseROABP => inst.layers.flatten)
-      encModSparseROABP (encList encSparseNatCellTerm) :=
-    (flatten encSparseNatCellTerm).comp (encModSparseROABP_layers_polyTime id')
-  have hpairList : ComputableInPolyTime
-      (fun q : ModSparseROABP × SparseNatCellTerm => [q.snd.row, q.snd.col])
-      (encProd encModSparseROABP encSparseNatCellTerm) (encList encNat) :=
-    (encSparseNatCellTerm_row_polyTime (snd _ _)).cons'
-      ((encSparseNatCellTerm_col_polyTime (snd _ _)).cons' (const []))
-  have hraw : ComputableInPolyTime (fun inst : ModSparseROABP =>
-      inst.src :: inst.snk :: (inst.layers.flatten.flatMap fun t => [t.row, t.col]))
-      encModSparseROABP (encList encNat) :=
-    (encModSparseROABP_src_polyTime id').cons'
-      ((encModSparseROABP_snk_polyTime id').cons' (flatMapWithInput hflat hpairList))
-  exact eraseDupsByWithInput hraw (decide_eq' (fst _ _).snd' (snd _ _))
+  exact eraseDupsByWithInput (by polytime) (by polytime)
 
+@[local fun_prop]
 private theorem layerActiveExps_polyTime :
     ComputableInPolyTime layerActiveExps encSparseNatLayer (encList encNat) := by
   unfold layerActiveExps
-  have hexps : ComputableInPolyTime (fun terms : List SparseNatCellTerm =>
-      terms.map fun t => t.exp) encSparseNatLayer (encList encNat) :=
-    mapWithInput id' (encSparseNatCellTerm_exp_polyTime (snd _ _))
-  exact eraseDupsByWithInput hexps (decide_eq' (fst _ _).snd' (snd _ _))
+  exact eraseDupsByWithInput (by polytime) (by polytime)
 
 private theorem encodeGroupedLayer_polyTime :
     ComputableInPolyTime
       (fun q : (ℕ × List ℕ) × List SparseNatCellTerm =>
         encodeGroupedLayer q.fst.fst q.fst.snd q.snd)
       (encProd (encProd encNat (encList encNat)) encSparseNatLayer) (encList encNat) := by
-  unfold encodeGroupedLayer
-  let encQ := encProd (encProd encNat (encList encNat)) encSparseNatLayer
-  have hterms : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × List SparseNatCellTerm => q.snd) encQ encSparseNatLayer :=
-    snd _ _
-  have hexps : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × List SparseNatCellTerm => layerActiveExps q.snd)
-      encQ (encList encNat) :=
-    layerActiveExps_polyTime.comp hterms
-  have hexpsLen : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × List SparseNatCellTerm => (layerActiveExps q.snd).length)
-      encQ encNat :=
-    unary_to_binary.comp ((length_list encNat).comp hexps)
-  have hgrp : ComputableInPolyTime
-      (fun r : ((ℕ × List ℕ) × List SparseNatCellTerm) × ℕ =>
-        r.fst.snd.filter fun t => decide (t.exp = r.snd))
-      (encProd encQ encNat) encSparseNatLayer :=
-    filterWithInput (hterms.comp (fst encQ encNat))
-      (decide_eq' (encSparseNatCellTerm_exp_polyTime (snd _ _))
-        ((snd encQ encNat).comp (fst _ _)))
-  have hgrpLen : ComputableInPolyTime
-      (fun r : ((ℕ × List ℕ) × List SparseNatCellTerm) × ℕ =>
-        (r.fst.snd.filter fun t => decide (t.exp = r.snd)).length)
-      (encProd encQ encNat) encNat :=
-    unary_to_binary.comp ((length_list encSparseNatCellTerm).comp hgrp)
-  have htermWords : ComputableInPolyTime
-      (fun u : (((ℕ × List ℕ) × List SparseNatCellTerm) × ℕ) × SparseNatCellTerm =>
-        [u.fst.fst.fst.snd.idxOf u.snd.row,
-         u.fst.fst.fst.snd.idxOf u.snd.col,
-         u.snd.coeff % u.fst.fst.fst.fst])
-      (encProd (encProd encQ encNat) encSparseNatCellTerm) (encList encNat) := by
-    have hstates : ComputableInPolyTime
-        (fun u : (((ℕ × List ℕ) × List SparseNatCellTerm) × ℕ) × SparseNatCellTerm =>
-          u.fst.fst.fst.snd)
-        (encProd (encProd encQ encNat) encSparseNatCellTerm) (encList encNat) :=
-      (fst _ _).fst'.fst'.snd'
-    have hmod : ComputableInPolyTime
-        (fun u : (((ℕ × List ℕ) × List SparseNatCellTerm) × ℕ) × SparseNatCellTerm =>
-          u.fst.fst.fst.fst)
-        (encProd (encProd encQ encNat) encSparseNatCellTerm) encNat :=
-      (fst _ _).fst'.fst'.fst'
-    have hrow := unary_to_binary.comp
-      (idxOfWithInput hstates (encSparseNatCellTerm_row_polyTime (snd _ _)))
-    have hcol := unary_to_binary.comp
-      (idxOfWithInput hstates (encSparseNatCellTerm_col_polyTime (snd _ _)))
-    have hcoeff := binary_mod' (encSparseNatCellTerm_coeff_polyTime (snd _ _)) hmod
-    exact hrow.cons' (hcol.cons' (hcoeff.cons' (const [])))
-  have hgrpBody : ComputableInPolyTime
-      (fun r : ((ℕ × List ℕ) × List SparseNatCellTerm) × ℕ =>
-        let grp := r.fst.snd.filter fun t => decide (t.exp = r.snd)
-        grp.length :: (grp.flatMap fun t =>
-          [r.fst.fst.snd.idxOf t.row, r.fst.fst.snd.idxOf t.col, t.coeff % r.fst.fst.fst]))
-      (encProd encQ encNat) (encList encNat) :=
-    hgrpLen.cons' (flatMapWithInput hgrp htermWords)
-  exact hexpsLen.cons' (flatMapWithInput hexps hgrpBody)
+  polytime [encodeGroupedLayer]
 
 /-- WordRAM input encoding `encodeModSparseROABP` is computable in polynomial time. -/
+@[local fun_prop]
 theorem encodeModSparseROABP_polyTime :
     ComputableInPolyTime encodeModSparseROABP encModSparseROABP (encList encNat) := by
   unfold encodeModSparseROABP
-  have hmod := encModSparseROABP_modulus_polyTime id'
-  have hstates := activeStates_polyTime
-  have hw := unary_to_binary.comp ((length_list encNat).comp hstates)
-  have hsrc := unary_to_binary.comp
-    (idxOfWithInput hstates (encModSparseROABP_src_polyTime id'))
-  have hsnk := unary_to_binary.comp
-    (idxOfWithInput hstates (encModSparseROABP_snk_polyTime id'))
-  have hL := unary_to_binary.comp
-    ((length_list encSparseNatLayer).comp (encModSparseROABP_layers_polyTime id'))
-  have hhdr : ComputableInPolyTime (fun inst : ModSparseROABP =>
-      [inst.modulus, inst.activeStates.length, inst.activeStates.idxOf inst.src,
-       inst.activeStates.idxOf inst.snk, inst.layers.length])
-      encModSparseROABP (encList encNat) :=
-    hmod.cons' (hw.cons' (hsrc.cons' (hsnk.cons' (hL.cons' (const [])))))
-  have hpar : ComputableInPolyTime (fun inst : ModSparseROABP =>
-      (inst.modulus, inst.activeStates))
-      encModSparseROABP (encProd encNat (encList encNat)) :=
-    hmod.prod hstates
-  have hbody := flatMapWith encodeGroupedLayer_polyTime hpar
-    (encModSparseROABP_layers_polyTime id')
-  exact listAppend' hhdr hbody
+  refine listAppend' ?_ (flatMapWith encodeGroupedLayer_polyTime
+    (par := fun inst : ModSparseROABP => (inst.modulus, inst.activeStates))
+    (list := ModSparseROABP.layers) ?_ ?_)
+  all_goals polytime
 
 private def decideIntWellFormed (inst : IntSparseROABP) : Bool :=
   decide (inst.src < inst.width) &&
@@ -4840,69 +4673,15 @@ private theorem decideIntWellFormed_eq_true_iff (inst : IntSparseROABP) :
     decideIntWellFormed inst = true ↔ inst.WellFormed := by
   simp [decideIntWellFormed, IntSparseROABP.WellFormed, and_assoc]
 
+@[local fun_prop]
 private theorem decideIntWellFormed_polyTime :
     ComputableInPolyTime decideIntWellFormed encIntSparseROABP encBool := by
-  unfold decideIntWellFormed
-  have h1 := binary_lt' (encIntSparseROABP_src_polyTime id')
-    (encIntSparseROABP_width_polyTime id')
-  have h2 := binary_lt' (encIntSparseROABP_snk_polyTime id')
-    (encIntSparseROABP_width_polyTime id')
-  have h3 := decide_eq'
-    ((length_list encNat).comp (encIntSparseROABP_order_polyTime id'))
-    ((length_list encSparseIntLayer).comp (encIntSparseROABP_layers_polyTime id'))
-  have h4 := decide_nodup (encIntSparseROABP_order_polyTime id')
-  have h5 := allWith
-    (binary_lt' (snd encIntSparseROABP encNat)
-      (encIntSparseROABP_numVars_polyTime (fst encIntSparseROABP encNat)))
-    id' (encIntSparseROABP_order_polyTime id')
-  have h6inner : ComputableInPolyTime
-      (fun q : IntSparseROABP × List SparseIntCellTerm =>
-        q.snd.all fun t => decide (t.row < q.fst.width) && decide (t.col < q.fst.width))
-      (encProd encIntSparseROABP encSparseIntLayer) encBool :=
-    allWith
-      (bool_and'
-        (binary_lt' (encSparseIntCellTerm_row_polyTime (snd _ _))
-          (encIntSparseROABP_width_polyTime (fst _ _)))
-        (binary_lt' (encSparseIntCellTerm_col_polyTime (snd _ _))
-          (encIntSparseROABP_width_polyTime (fst _ _))))
-      (fst encIntSparseROABP encSparseIntLayer)
-      (snd encIntSparseROABP encSparseIntLayer)
-  have h6 := allWith h6inner id' (encIntSparseROABP_layers_polyTime id')
-  exact bool_and' (bool_and' (bool_and' (bool_and' (bool_and' h1 h2) h3) h4) h5) h6
+  polytime [decideIntWellFormed]
 
 private theorem reduceMod_unary_polyTime :
     ComputableInPolyTime (fun q : IntSparseROABP × ℕ => q.fst.reduceMod q.snd)
       (encProd encIntSparseROABP encUnary) encModSparseROABP := by
-  unfold IntSparseROABP.reduceMod
-  let encQ := encProd encIntSparseROABP encUnary
-  have hinst := fst encIntSparseROABP encUnary
-  have hp : ComputableInPolyTime (fun q : IntSparseROABP × ℕ => q.snd) encQ encNat :=
-    unary_to_binary.comp (snd encIntSparseROABP encUnary)
-  have hterm : ComputableInPolyTime
-      (fun r : ℕ × SparseIntCellTerm =>
-        ({ row := r.snd.row, col := r.snd.col, exp := r.snd.exp,
-           coeff := (r.snd.coeff % (r.fst : ℤ)).toNat } : SparseNatCellTerm))
-      (encProd encNat encSparseIntCellTerm) encSparseNatCellTerm :=
-    encSparseNatCellTerm_mk_polyTime
-      (encSparseIntCellTerm_row_polyTime (snd _ _))
-      (encSparseIntCellTerm_col_polyTime (snd _ _))
-      (encSparseIntCellTerm_exp_polyTime (snd _ _))
-      (intBin_emodNat' (encSparseIntCellTerm_coeff_polyTime (snd _ _)) (fst _ _))
-  have hlayer : ComputableInPolyTime
-      (fun r : ℕ × List SparseIntCellTerm =>
-        r.snd.map fun t =>
-          ({ row := t.row, col := t.col, exp := t.exp,
-             coeff := (t.coeff % (r.fst : ℤ)).toNat } : SparseNatCellTerm))
-      (encProd encNat encSparseIntLayer) encSparseNatLayer :=
-    mapWith hterm (fst encNat encSparseIntLayer) (snd encNat encSparseIntLayer)
-  have hlayers := mapWith hlayer hp (encIntSparseROABP_layers_polyTime hinst)
-  exact encModSparseROABP_mk_polyTime hp
-    (encIntSparseROABP_numVars_polyTime hinst)
-    (encIntSparseROABP_width_polyTime hinst)
-    (encIntSparseROABP_src_polyTime hinst)
-    (encIntSparseROABP_snk_polyTime hinst)
-    (encIntSparseROABP_order_polyTime hinst)
-    hlayers
+  polytime [IntSparseROABP.reduceMod]
 
 private def trivialZeroModROABP : ModSparseROABP where
   modulus := 2
@@ -4933,14 +4712,13 @@ private theorem safeReduceMod_modulus_le (q : IntSparseROABP × ℕ) :
   unfold safeReduceMod
   split_ifs <;> simp [IntSparseROABP.reduceMod, trivialZeroModROABP]
 
+@[local fun_prop]
 private theorem safeReduceMod_polyTime :
     ComputableInPolyTime safeReduceMod
       (encProd encIntSparseROABP encUnary) encModSparseROABP := by
   unfold safeReduceMod
-  have hcond := bool_and'
-    (decideIntWellFormed_polyTime.comp (fst encIntSparseROABP encUnary))
-    (unary_decide_prime.comp (snd encIntSparseROABP encUnary))
-  exact hcond.ite' reduceMod_unary_polyTime (const trivialZeroModROABP)
+  exact ite' (bool_and' (by polytime) (unary_decide_prime.comp (snd _ _)))
+    reduceMod_unary_polyTime (const trivialZeroModROABP)
 
 private def safeModWidth (q : IntSparseROABP × ℕ) : ℕ :=
   let m := safeReduceMod q
@@ -4949,14 +4727,7 @@ private def safeModWidth (q : IntSparseROABP × ℕ) : ℕ :=
 
 private theorem safeModWidth_polyTime :
     ComputableInPolyTime safeModWidth (encProd encIntSparseROABP encUnary) encUnary := by
-  unfold safeModWidth ModSparseROABP.effWidth
-  have henc := encodeModSparseROABP_polyTime.comp safeReduceMod_polyTime
-  have hw := (length_list encNat).comp (activeStates_polyTime.comp safeReduceMod_polyTime)
-  have hlen := (encoding_length (encList encNat)).comp henc
-  have hp := unary_add.comp ((snd encIntSparseROABP encUnary).prod (const 2))
-  have hs := unary_add.comp ((unary_add.comp ((unary_add.comp (hp.prod hw)).prod hlen)).prod
-    (const 32))
-  exact unary_add.comp ((unary_mul.comp ((const 2).prod hs)).prod (const 4))
+  polytime [safeModWidth, ModSparseROABP.effWidth]
 
 private theorem safeModWidth_inputFits (q : IntSparseROABP × ℕ) :
     InputFits (safeModWidth q) (encodeModSparseROABP (safeReduceMod q)) := by
@@ -5037,38 +4808,7 @@ private theorem safeModTime_polyBounded :
     L * (64 * w * w * w * t + 32 * w * w * t + 64 * w * w + 32 * w * lp + 64 * w + 64) +
       32 * t * w + 64 * w * w + 64 * w + 128
   have hub_poly : ComputableInPolyTime ub encQ encUnary := by
-    unfold ub ModSparseROABP.effWidth
-    have hL : ComputableInPolyTime (fun q => (safeReduceMod q).layers.length) encQ encUnary :=
-      (length_list encSparseNatLayer).comp
-        (encModSparseROABP_layers_polyTime safeReduceMod_polyTime)
-    have hw : ComputableInPolyTime (fun q => (safeReduceMod q).activeStates.length)
-        encQ encUnary :=
-      (length_list encNat).comp (activeStates_polyTime.comp safeReduceMod_polyTime)
-    have ht : ComputableInPolyTime (fun q => (safeReduceMod q).layers.flatten.length)
-        encQ encUnary :=
-      (length_list encSparseNatCellTerm).comp
-        ((flatten encSparseNatCellTerm).comp
-          (encModSparseROABP_layers_polyTime safeReduceMod_polyTime))
-    have hlp : ComputableInPolyTime (fun q : IntSparseROABP × ℕ => q.snd + 3) encQ encUnary :=
-      unary_add.comp ((snd encIntSparseROABP encUnary).prod (const 3))
-    have mulU {f g : IntSparseROABP × ℕ → ℕ}
-        (hf : ComputableInPolyTime f encQ encUnary)
-        (hg : ComputableInPolyTime g encQ encUnary) :
-        ComputableInPolyTime (fun q => f q * g q) encQ encUnary :=
-      unary_mul.comp (hf.prod hg)
-    have addU {f g : IntSparseROABP × ℕ → ℕ}
-        (hf : ComputableInPolyTime f encQ encUnary)
-        (hg : ComputableInPolyTime g encQ encUnary) :
-        ComputableInPolyTime (fun q => f q + g q) encQ encUnary :=
-      unary_add.comp (hf.prod hg)
-    have h1 := mulU (mulU (mulU (mulU (const 64) hw) hw) hw) ht
-    have h2 := mulU (mulU (mulU (const 32) hw) hw) ht
-    have h3 := mulU (mulU (const 64) hw) hw
-    have h4 := mulU (mulU (const 32) hw) hlp
-    have h5 := mulU (const 64) hw
-    have hinner := addU (addU (addU (addU (addU h1 h2) h3) h4) h5) (const 64)
-    exact addU (addU (addU (addU (mulU hL hinner) (mulU (mulU (const 32) ht) hw)) h3) h5)
-      (const 128)
+    polytime [ub, ModSparseROABP.effWidth]
   obtain ⟨c, d, hub⟩ := hub_poly.polyBounded.exists_le
   refine PolyBounded.of_forall_le c d fun q => ?_
   refine le_trans ?_ (hub q)
@@ -5137,6 +4877,7 @@ private theorem safeModDecideNat_polyTime :
     (encodeModSparseROABP_polyTime.comp safeReduceMod_polyTime)
     safeModTime_polyBounded
 
+@[local fun_prop]
 private theorem intCoeffBitBudget_polyTime :
     ComputableInPolyTime intCoeffBitBudget encIntSparseROABP encUnary := by
   have heq (inst : IntSparseROABP) :
@@ -5148,31 +4889,15 @@ private theorem intCoeffBitBudget_polyTime :
     | cons L ls ih =>
       simp only [List.map_cons, List.sum_cons, List.flatten_cons, List.map_append,
         List.sum_append, ih]
-  have hflat : ComputableInPolyTime (fun inst : IntSparseROABP => inst.layers.flatten)
-      encIntSparseROABP (encList encSparseIntCellTerm) :=
-    (flatten encSparseIntCellTerm).comp (encIntSparseROABP_layers_polyTime id')
-  have hterm : ComputableInPolyTime
-      (fun q : IntSparseROABP × SparseIntCellTerm => q.snd.coeff.natAbs.size + 1)
-      (encProd encIntSparseROABP encSparseIntCellTerm) encUnary :=
-    unary_add.comp
-      ((binary_size.comp (intBin_natAbs.comp (encSparseIntCellTerm_coeff_polyTime (snd _ _)))).prod
-        (const 1))
-  have hsum := unary_sum_polyTime.comp
-    (mapWithInput (f := fun _ t => t.coeff.natAbs.size + 1) hflat hterm)
-  exact hsum.of_enc_eq fun inst => congrArg encUnary (heq inst)
+  exact (by polytime : ComputableInPolyTime
+      (fun inst : IntSparseROABP =>
+        (inst.layers.flatten.map fun t => t.coeff.natAbs.size + 1).sum)
+      encIntSparseROABP encUnary).of_enc_eq fun inst => congrArg encUnary (heq inst)
 
+@[local fun_prop]
 private theorem crtPrimeBound_polyTime :
     ComputableInPolyTime crtPrimeBound encIntSparseROABP encUnary := by
-  unfold crtPrimeBound crtNumPrimes
-  have hL := (length_list encSparseIntLayer).comp (encIntSparseROABP_layers_polyTime id')
-  have hw := binary_size.comp (encIntSparseROABP_width_polyTime id')
-  have hB := intCoeffBitBudget_polyTime
-  have hK := unary_add.comp ((unary_mul.comp (hL.prod (unary_add.comp (hw.prod hB)))).prod
-    (const 1))
-  have hK1 := unary_add.comp (hK.prod (const 1))
-  have hlog := unary_log_two.comp hK1
-  have hfac := unary_add.comp ((unary_mul.comp ((const 2).prod hlog)).prod (const 4))
-  exact unary_mul.comp (hK1.prod hfac)
+  polytime [crtPrimeBound, crtNumPrimes]
 
 private def decideSparseRatROABPPIT (inst : IntSparseROABP) : Bool :=
   decideIntWellFormed inst &&
@@ -5181,18 +4906,12 @@ private def decideSparseRatROABPPIT (inst : IntSparseROABP) : Bool :=
 
 private theorem decideSparseRatROABPPIT_polyTime :
     ComputableInPolyTime decideSparseRatROABPPIT encIntSparseROABP encBool := by
-  unfold decideSparseRatROABPPIT
-  have hrange : ComputableInPolyTime (fun inst : IntSparseROABP =>
-      List.range (crtPrimeBound inst + 1)) encIntSparseROABP (encList encUnary) :=
-    range.comp (unary_add.comp (crtPrimeBound_polyTime.prod (const 1)))
-  have hbody : ComputableInPolyTime
-      (fun q : IntSparseROABP × ℕ =>
-        !decide q.snd.Prime || decide (safeModDecideNat q = 1))
+  have _ : ComputableInPolyTime
+      (fun q : IntSparseROABP × ℕ => !decide q.2.Prime || decide (safeModDecideNat q = 1))
       (encProd encIntSparseROABP encUnary) encBool :=
-    bool_or'
-      (bool_not.comp (unary_decide_prime.comp (snd encIntSparseROABP encUnary)))
+    bool_or' (bool_not.comp (unary_decide_prime.comp (snd encIntSparseROABP encUnary)))
       (safeModDecideNat_polyTime.decide_eq' (const 1))
-  exact bool_and' decideIntWellFormed_polyTime (allWith hbody id' hrange)
+  polytime [decideSparseRatROABPPIT]
 
 /-- Deterministic polynomial-time membership `SparseRatROABPPIT ∈ Complexity.P encIntSparseROABP`,
 certified by lowering `sparseRazShpilkaProgram` via Cook–Reckhow

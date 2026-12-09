@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 import CslibFrontier.Crypto.Game.Concrete
@@ -20,7 +21,6 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The Luby–Rackoff block ciphers from a pseudorandom function
@@ -377,37 +377,6 @@ private theorem interpret_feistelNetworkInvQuery (oracle : Fin t × List Bool �
       Probability.PMF.monad_bind_eq_bind, PMF.pure_bind, interpret_feistelInvRoundQuery]
     rfl
 
-/-- Feistel query rounds never lengthen a word. -/
-private theorem length_le_of_mem_support_feistelNetworkQuery (rounds : List (Fin t)) (n : ℕ) :
-    ∀ (block reply : List Bool), reply ∈ OracleComp.support (feistelNetworkQuery rounds n block) →
-      reply.length ≤ block.length := by
-  induction rounds with
-  | nil =>
-    intro block reply hreply
-    simpa [feistelNetworkQuery, OracleComp.support] using congrArg List.length hreply |>.le
-  | cons i rounds ih =>
-    intro block reply hreply
-    supp_cases hreply [feistelNetworkQuery, List.foldlM_cons, feistelRoundQuery] with
-      ⟨_, ⟨_, ⟨raw, -, rfl⟩, rfl⟩, hrest⟩
-    refine (ih _ _ hrest).trans ?_
-    simp only [List.length_append, List.length_drop, List.length_zipWith, List.length_take]; omega
-
-/-- Inverse Feistel query rounds never lengthen a word. -/
-private theorem length_le_of_mem_support_feistelNetworkInvQuery (rounds : List (Fin t))
-    (n : ℕ) : ∀ (block reply : List Bool),
-      reply ∈ OracleComp.support (feistelNetworkInvQuery rounds n block) →
-      reply.length ≤ block.length := by
-  induction rounds with
-  | nil =>
-    intro block reply hreply
-    simpa [feistelNetworkInvQuery, OracleComp.support] using congrArg List.length hreply |>.le
-  | cons i rounds ih =>
-    intro block reply hreply
-    supp_cases hreply [feistelNetworkInvQuery, List.foldrM_cons, feistelInvRoundQuery] with
-      ⟨word, hword, _, ⟨raw, -, rfl⟩, rfl⟩
-    refine le_trans ?_ (ih _ _ hword)
-    simp only [List.length_append, List.length_drop, List.length_zipWith, List.length_take]; omega
-
 end Queries
 
 /-- Each Feistel round query issues at most `1` external PRF query. -/
@@ -442,30 +411,6 @@ private theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (
     rw [feistelNetworkInvQuery, List.foldrM_cons, List.length_cons]
     exact (ih block).bind fun word => isQueryBounded_feistelInvRoundQuery i n word
 
-/-- Substituting a stateless handler with its own oracle calls into an oracle-PPT adversary is
-oracle PPT, when the handler is oracle PPT and its replies are bounded by an efficient allowance.
--/
-private theorem isOraclePPT_interpret_handler {Operation External : Type} [DecidableEq Operation]
-    [FinEnum Operation] [DecidableEq External]
-    {adversary : ℕ → List Bool → WordOracleComp Operation Bool}
-    (hadversary : IsOraclePPT encBool adversary)
-    {handler : ℕ → Operation × List Bool → WordOracleComp External (List Bool)}
-    (hhandler : IsOraclePPTOn
-      (encProd (encProd encUnary encBits) (encProd (encFinEnum Operation) encBits)) encBits
-      (fun x : (ℕ × List Bool) × (Operation × List Bool) => handler x.1.1 x.2))
-    {resources : ℕ → List Bool → ℕ}
-    (hresources : ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × List Bool => resources pair.1.1 pair.2)
-      (encProd (encProd encUnary encBits) encBits) encUnary)
-    (hreply : ∀ n request, ∀ reply ∈ OracleComp.support (handler n request),
-      reply.length ≤ resources n request.2) :
-    IsOraclePPT encBool (fun n aux => OracleComp.interpret
-      (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) (handler n))
-      (adversary n aux)) :=
-  (hadversary.on.interpret_preprocess_open' (handler := fun caller => handler caller.1)
-    (prepare := id) (resources := fun caller => resources caller.1) ComputableInPolyTime.id'
-    hhandler hresources fun caller => hreply caller.1).isOraclePPT
-
 /-! ### The reduction to three PRF keys -/
 
 /-- Answer one block query through three PRF channels, which provide the three Feistel rounds.
@@ -483,17 +428,13 @@ Malformed blocks are answered with `[]` without querying. -/
 /-- The adapter is oracle PPT for every oracle-PPT block-cipher adversary. -/
 theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (lubyRackoffAdversary adversary) := by
-  refine isOraclePPT_interpret_handler hadversary (by
+    IsOraclePPT encBool (lubyRackoffAdversary adversary) :=
+  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    (handler := fun caller req => lubyRackoffQuery caller.1 req.2) (prepare := id)
+    ComputableInPolyTime.id' (by
       simp only [lubyRackoffQuery, feistelNetworkQuery, List.foldlM_cons, List.foldlM_nil,
         bind_pure]
-      realize_ppt [feistelRoundQuery])
-    (resources := fun n _ => 2 * n) (by realize_ppt) fun n request reply hreply => ?_
-  simp only [lubyRackoffQuery] at hreply
-  split_ifs at hreply with hblock
-  · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
-  · supp_cases hreply
-    simp
+      realize_ppt [feistelRoundQuery])).isOraclePPT
 
 /-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
 most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
@@ -855,22 +796,16 @@ with `strongLubyRackoffQuery`. -/
 /-- The bidirectional adapter is oracle PPT for every oracle-PPT adversary. -/
 theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) := by
-  refine isOraclePPT_interpret_handler hadversary (by
+    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) :=
+  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Bool)
+    (handler := fun caller => strongLubyRackoffQuery caller.1) (prepare := id)
+    ComputableInPolyTime.id' (by
       have _ : ComputableInPolyTime (fun x : (ℕ × List Bool) × (Bool × List Bool) => x.2.1)
           (encProd (encProd encUnary encBits) (encProd (encFinEnum Bool) encBits)) encBool :=
         (ComputableInPolyTime.of_finite id).comp (by realize_ppt)
       simp only [strongLubyRackoffQuery, feistelNetworkQuery, feistelNetworkInvQuery,
         List.foldlM_cons, List.foldlM_nil, List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
-      realize_ppt [feistelRoundQuery, feistelInvRoundQuery])
-    (resources := fun n _ => 2 * n) (by realize_ppt)
-    fun n ⟨inverse, block⟩ reply hreply => ?_
-  simp only [strongLubyRackoffQuery] at hreply
-  split_ifs at hreply with hblock hinverse
-  · exact (length_le_of_mem_support_feistelNetworkInvQuery _ _ _ _ hreply).trans hblock.le
-  · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
-  · supp_cases hreply
-    simp
+      realize_ppt [feistelRoundQuery, feistelInvRoundQuery])).isOraclePPT
 
 /-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
 query count by at most `4`. -/

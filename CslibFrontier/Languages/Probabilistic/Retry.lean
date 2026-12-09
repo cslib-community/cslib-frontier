@@ -15,9 +15,11 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Option
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Bounded retries and independent coordinates
@@ -400,13 +402,11 @@ private theorem eval_retry_none_eq (attempt : ProbComp (Option α)) (fuel : ℕ)
 `(Pr[attempt = none]) ^ fuel`. -/
 theorem eval_retrySome_none (attempt : ProbComp (Option α)) (fuel : ℕ) :
     ProbComp.eval (retrySome attempt fuel) none = (ProbComp.eval attempt none) ^ fuel := by
-  rw [retrySome, ProbComp.eval_map, PMF.map_apply]
-  refine (tsum_eq_single (none : Option (Option α)) fun o ho => ?_).trans ?_
-  · rcases o with _ | (_ | b)
-    · exact absurd rfl ho
-    · simp [eval_retry_some_none attempt fuel]
-    · simp
-  · simpa using eval_retry_none_eq attempt fuel
+  rw [retrySome, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (f := Option.join) (a₀ := none) (b := none) rfl
+      fun o ho h => by rcases o with _ | _ | b <;> simp_all [PMF.mem_support_iff,
+        eval_retry_some_none]]
+  exact eval_retry_none_eq attempt fuel
 
 /-- Exact probability of returning `some a` under `retrySome attempt fuel`:
 `Pr[attempt = some a] * ∑ i < fuel, (Pr[attempt = none]) ^ i`. -/
@@ -414,35 +414,24 @@ theorem eval_retrySome_some (attempt : ProbComp (Option α)) (fuel : ℕ) (a : �
     ProbComp.eval (retrySome attempt fuel) (some a) =
       ProbComp.eval attempt (some a) *
         ∑ i ∈ Finset.range fuel, (ProbComp.eval attempt none) ^ i := by
-  rw [retrySome, ProbComp.eval_map, PMF.map_apply, tsum_eq_single (some (some a))]
-  · simp only [Option.join_some, ↓reduceIte]
-    rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
-    simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    congr 1
-    have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
-      ext o
-      cases o <;> simp
-    rw [hset, PMF.toOuterMeasure_apply_singleton]
-  · intro o ho
-    rcases o with _ | (_ | b)
-    · simp
-    · simp
-    · have hfalse : (some a = some b) = False := eq_false fun h => ho (by
-        have hb := Option.some.inj h
-        subst hb
-        rfl)
-      simp only [Option.join_some, hfalse, ↓reduceIte]
+  rw [retrySome, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (f := Option.join) (a₀ := some (some a)) (b := some a)
+      rfl fun o _ h => by rcases o with _ | _ | b <;> simp_all]
+  rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
+  simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  congr 1
+  have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
+    ext o
+    cases o <;> simp
+  rw [hset, PMF.toOuterMeasure_apply_singleton]
 
 private lemma toOuterMeasure_isSome_eq_one_sub (attempt : ProbComp (Option α)) :
     (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} =
       1 - ProbComp.eval attempt none := by
-  have hset := setOf_isSome_compl_eq (α := α)
-  have hc := Probability.PMF.toOuterMeasure_add_compl_ennreal
-    (ProbComp.eval attempt) {o : Option α | o.isSome = true}
-  rw [hset, PMF.toOuterMeasure_apply_singleton] at hc
-  exact ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.coe_le_one _ _)) hc
+  rw [← PMF.toOuterMeasure_apply_singleton, ← setOf_isSome_compl_eq,
+    ← Probability.PMF.toOuterMeasure_compl, compl_compl]
 
 private lemma toOuterMeasure_isSome_ne_zero (attempt : ProbComp (Option α))
     (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
@@ -563,10 +552,9 @@ theorem closeTo_retrySome_totalConditionedSome (attempt : ProbComp (Option α))
     exact closeTo_retrySome_conditioned attempt hgood fuel hfail
   · rw [totalConditionedSome_of_not_exists attempt hgood]
     have hnone : ProbComp.eval attempt none = 1 := by
-      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 := by
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        intro o ho hmem
-        exact hgood ⟨o, hmem, ho⟩
+      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 :=
+        Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun o ho hmem =>
+          hgood ⟨o, hmem, ho⟩
       have hsub := toOuterMeasure_isSome_eq_one_sub attempt
       rw [h0] at hsub
       exact le_antisymm (PMF.coe_le_one _ _) (tsub_eq_zero_iff_le.mp hsub.symm)

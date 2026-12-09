@@ -311,12 +311,6 @@ private theorem realizesBounded_findPromoteHdr :
     have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
     have hhf := hval.hfitRegs.1
     have := hval.bounds_for_omega
-    have := Nat.div_le_self (s.mem (d.hdrBase + 0)) d.K
-    have h0 := hmem.mem_fits (d.hdrBase + 0)
-    have h1 := hmem.mem_fits (d.hdrBase + 1)
-    have h4 := hmem.mem_fits (d.hdrBase + 4)
-    have h5 := hmem.mem_fits (d.hdrBase + 5)
-    have h6 := hmem.mem_fits (d.hdrBase + 6)
     first | omega | fits
 
 private theorem realizesBounded_findPromoteCand :
@@ -1809,7 +1803,6 @@ private theorem realizesBounded_maybeStartDemoteWrBkt5 :
          Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
        have : 11 * L.K ≤ 16 * L.M * L.K :=
          Nat.mul_le_mul_right L.K (Nat.le_trans (by decide) (Nat.le_mul_of_pos_right 16 hval.hM))
-       have := Nat.mod_lt (hd_b + 5 * L.K) (by omega : 0 < 6 * L.K)
        first | omega | fits)
 
 private theorem realizesBounded_maybeStartDemoteWrites :

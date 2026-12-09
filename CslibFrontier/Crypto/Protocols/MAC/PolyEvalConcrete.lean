@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 import CslibFrontier.Crypto.Protocols.MAC.OneTime
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -90,11 +91,9 @@ theorem succWithin_forgeExperiment_add_uniform_of_duf {K M Y : ℕ → Type}
           (Signer.ofSign (fun (key : K n × Y n) m => pure (H n key.1 m + key.2))).oneTime
           (fun _ (key : K n × Y n) m t => decide (H n key.1 m + key.2 = t)) freshPair (A n)))
       (fun _ (_ : Unit) _ => True)
-      (fun n _ => ε n) := by
-  intro n _ A _
-  simpa only [Game.succProbability, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top
-      (forgeExperiment_hash_freshPair_le (UHF.isPairwiseUnpredictable_add_uniform (h n)) (A n))
+      (fun n _ => ε n) := fun n _ A _ => by
+  ennreal_to_nnreal [Game.succProbability] using
+    forgeExperiment_hash_freshPair_le (UHF.isPairwiseUnpredictable_add_uniform (h n)) (A n)
 
 end OneTimeConcrete
 

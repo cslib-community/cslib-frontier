@@ -187,26 +187,17 @@ private theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bo
       (fun q => (encRequestArgs encG q).length)) :
     ComputableInSpace (request start) (encContext encG) (encSilentOption encT)
       (fun q => (encContext encG q).length) := by
-  have hsome : ComputableInSpace (fun p : Context γ × Need => some (start (p.1.1, p.1.2.1, p.2)))
-      (encProd (encContext encG) encNeed) (encSilentOption encT)
-      (fun p => (encProd (encContext encG) encNeed p).length) := by space
   have := budget_comp_linear need_inSpace (snd encG encFullState)
-  refine (budget_comp_linear (optionElimSnd (budget_const none) hsome)
-    (by space : ComputableInSpace (fun q : Context γ => (q, q.need))
-      (encContext encG) (encProd (encContext encG) (encSilentOption encNeed))
-      fun q => (encContext encG q).length)).of_enc_eq fun q => by
-    cases hn : q.need <;> simp [request, hn]
+  space [request, Option.map]
 
 private theorem advance_inSpace (encG : γ ↪ List Bool) :
     ComputableInSpace (fun a : Context γ × Reply => advance a.1 a.2)
       (encProd (encContext encG) encReply) (encContext encG)
       (fun a => (encProd (encContext encG) encReply a).length) := by
-  have hq := fst (encContext encG) encReply
-  have hmeta := fst' hq
-  have hfull := snd' hq
-  have hreply := snd (encContext encG) encReply
-  exact (budget_prod hmeta
-    (budget_comp_linear step_inSpace (budget_prod hfull hreply))).of_enc_eq fun _ => rfl
+  have := budget_comp_linear stepState_inSpace (by space : ComputableInSpace
+    (fun a : Context γ × Reply => (a.1.2, a.2)) (encProd (encContext encG) encReply) encStepArgs
+    fun a => (encProd (encContext encG) encReply a).length)
+  space [advance]
 
 private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (answer : τ → Reply)

@@ -18,6 +18,7 @@ public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Characteristic polynomial of the critical-value quotient
@@ -166,10 +167,8 @@ theorem totalDegree_coeff_relativeCriticalLower_le (hell : 1 ≤ ell)
     ((criticalLower ell (fun _ => 0) (X none) (relativeSource F) i).coeff s).totalDegree ≤
       F.totalDegree + 1 := by
   rw [criticalLower, zero_pow (by omega : ell ≠ 0), C_0, zero_sub, AddMonoidAlgebra.coeff_neg,
-    Finsupp.neg_apply, totalDegree_neg, coeff_C_mul, coeff_pderiv]
-  grw [totalDegree_mul, totalDegree_mul, totalDegree_X, ← Nat.cast_succ, ← C_eq_natCast,
-    totalDegree_C, totalDegree_coeff_relativeSource_le]
-  omega
+    Finsupp.neg_apply, coeff_C_mul, coeff_pderiv, ← Nat.cast_succ, ← C_eq_natCast]
+  total_degree [totalDegree_coeff_relativeSource_le]
 
 /-- Each coefficient of the zero-centered relative deformed objective has parameter degree
 at most the source degree plus one. The separated potential has constant coefficients.
@@ -184,10 +183,8 @@ theorem totalDegree_coeff_relativeDeformedPolynomial_le (ell : ℕ)
         (potentialPolynomial ell (fun _ : Fin n => (0 : ℤ))).map C := by
     simpa only [map_zero] using (potentialPolynomial_map C ell (fun _ : Fin n => (0 : ℤ))).symm
   simp only [deformedPolynomial, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
-    hpotential, coeff_map, coeff_C_mul]
-  grw [totalDegree_add, totalDegree_C, totalDegree_mul, totalDegree_mul, ← C_eq_natCast,
-    totalDegree_C, totalDegree_X, totalDegree_coeff_relativeSource_le]
-  omega
+    hpotential, coeff_map, coeff_C_mul, ← C_eq_natCast]
+  total_degree [totalDegree_coeff_relativeSource_le]
 
 /-- The relative critical-value polynomial with zero centers. Its coefficients retain
 the penalty variable at `none` and the original parameters at `some i`. -/

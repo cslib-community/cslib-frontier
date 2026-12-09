@@ -269,9 +269,7 @@ private theorem realizes_iterLog3 : Realizes .exact
       WordEncoding.encode WordEncoding.encode
       (fun w _ _ => Fits w 3) (fun x _ => 3 * (Nat.log 2 x + 3)) := by
     realize [realizes_iterLogProg]
-    all_goals
-      have h3 := h
-      exact h3.of_le (by decide)
+    all_goals fits
   exact hraw
 
 /-! ## Section 3: Private Finish Stage (`optimalMSFFinishProg`) -/
@@ -308,7 +306,7 @@ private theorem realizes_optimalMSFFinishProg : Realizes .exact
     | exact h.2.2.2 (by assumption) |>.1
     | exact h.2.2.2 (by assumption) |>.2.1
     | exact h.2.2.2 (by assumption) |>.2.2
-    | (have h16 := h.1; have hfront := hmem.frontier_fits; fits)
+    | (have h16 := h.1; fits)
 
 private theorem optimalMSFFinishProg_spec {w nOrig n₀ nEnd r0 selBuf ebEnd selLen : ℕ}
     {es : List (WeightedEdge nOrig ℕ)} {accIds : List (Fin es.length)}
@@ -357,7 +355,7 @@ private theorem optimalMSFFinishProg_spec {w nOrig n₀ nEnd r0 selBuf ebEnd sel
     simp only [optimalMSFFinishProg, hm0, ↓reduceIte]
     exact (hemit.frame_mono (Set.subset_univ _)).mono (by omega) fun _ _ ⟨hout, _, _, hlist⟩ =>
       ⟨_, hrem_msf, by simp only [List.length_map]; omega, hlist,
-        by rw [hout]; exact hfit.of_le (by simp only [List.length_map]; omega)⟩
+        by rw [hout, List.length_map]; fits⟩
   · have hes_bd : ∀ j < esEnd.length,
         s.mem (ebEnd + 4 * j) < nEnd ∧ s.mem (ebEnd + 4 * j + 1) < nEnd := fun j hj => by
       obtain ⟨hu, hv, _, _⟩ := hes_holds j hj
@@ -433,7 +431,7 @@ private theorem optimalMSFFinishProg_spec {w nOrig n₀ nEnd r0 selBuf ebEnd sel
       FramedTriple.call_eq h2 (Set.subset_univ _) <|
       (h3.frame_mono (Set.subset_univ _)).mono le_rfl fun _ _ ⟨hout, _, _, hlist⟩ =>
         ⟨allIds.map fun i => es[i.val], hrem_msf, by simp [allIds, htot_le], hlist,
-          by rw [hout]; exact hfit.of_le (by simp only [List.length_map]; omega)⟩).mono
+          by rw [hout, List.length_map]; fits⟩).mono
       (by rw [Nat.mul_assoc 889]; omega) fun _ _ => id
 
 /-! ## Section 4: Private Small-Vertex (`optimalMSFBranchA`) & Large-Vertex (`optimalMSFBranchB`) -/
@@ -466,7 +464,7 @@ private theorem realizes_optimalMSFBranchA : Realizes .exact
     | exact h.2.2.1
     | exact h.2.2.2.2.1
     | exact h.2.2.2.2.2
-    | (have h16 := h.1; have hfront := hmem.frontier_fits; fits)
+    | (have h16 := h.1; fits)
 
 private theorem optimalMSFBranchA_spec {w nOrig n₀ edgeBase₀ : ℕ}
     {es : List (WeightedEdge nOrig ℕ)} {es₀ : List (IndexedEdge n₀)} {s : Memory.State}
@@ -538,23 +536,20 @@ private theorem optimalMSFBranchA_spec {w nOrig n₀ edgeBase₀ : ℕ}
   have hraw3 : HoldsEdges 3 es s₃.mem := holdsEdges_frame hraw fun a _ _ =>
     (hmod2.mem_eq_of_not_mem (by dsimp only; omega) (by simp only [Set.mem_Ico]; omega)).trans
       (hmod1.mem_eq_of_not_mem (by omega) (Set.notMem_empty a))
-  have h3 := emitMSFEdges_spec (es := es) (d := ⟨3, s₁.frontier, dc.numEdges⟩) h16 hwf3 hraw3
-    (by dsimp only; omega) hrem_mem3 (by dsimp only; omega) hrem_len.symm hfit_emit
-  dsimp only at h3
+  obtain ⟨out, s₄, -, -, h3, -, hout, -, -, hlist⟩ := (emitMSFEdges_spec (es := es)
+    (d := ⟨3, s₁.frontier, dc.numEdges⟩) h16 hwf3 hraw3 (by dsimp only; omega) hrem_mem3
+    (by dsimp only; omega) hrem_len.symm hfit_emit).exists_eq
+  dsimp only at h3 hout hlist
   refine msfStage_iff.mpr ⟨⟨h16, by dsimp only; fits,
-    ⟨h16, hes0_fr, hfit_dc, hes0_bd⟩, ?_⟩,
-    (FramedTriple.call_eq h1 (Set.subset_univ _) <|
-      FramedTriple.allocDirty_bind hfit_alloc <|
-      FramedTriple.call_eq h2 (Set.subset_univ _) <|
-      (h3.frame_mono (Set.subset_univ _)).mono le_rfl fun _ _ ⟨hout, _, _, hlist⟩ =>
-        ⟨_, hrem_msf, by simp [hrem_len, hdc2_le], hlist,
-          by rw [hout]; exact hfit.of_le (by simp only [List.length_map]; omega)⟩).mono
-      (by omega) fun _ _ => id⟩
-  dsimp only
-  rw [h_dc, h_s1]
-  refine ⟨hfit_alloc, ⟨h16, by dsimp only; omega, by dsimp only; omega⟩, ?_⟩
-  rw [h_s3]
-  exact ⟨h16, by dsimp only; omega, hfit_emit, hsrc_lt3⟩
+    ⟨h16, hes0_fr, hfit_dc, hes0_bd⟩, ?_⟩, ?_⟩
+  · dsimp only
+    rw [h_dc, h_s1]
+    refine ⟨hfit_alloc, ⟨h16, by dsimp only; omega, by dsimp only; omega⟩, ?_⟩
+    rw [h_s3]
+    exact ⟨h16, by dsimp only; omega, hfit_emit, hsrc_lt3⟩
+  · unfold optimalMSFBranchA
+    framed_triple
+    exact ⟨_, hrem_msf, by simp [hrem_len, hdc2_le], hlist, by rw [hout, List.length_map]; fits⟩
 
 private def optimalMSFBranchB (a : OptimalMSFBranchBArgs) : Memory.Prog ℕ := do
   let tableBase ← precomputeDTProg a.r0
@@ -602,9 +597,7 @@ private theorem realizes_optimalMSFBranchB : Realizes .exact
     unfold optimalMSFBranchB
     realize [realizes_precomputeDTProg, realizes_pr02LoopBodyProg, realizes_optimalMSFFinishProg]
     · exact h.2.2.2.2.2.2.1
-    · have h16 := h.1; have hfront := hmem.frontier_fits; have h1 := h.2.1
-      have h2 := h.2.2.1; have h3 := h.2.2.2.1; have h4 := h.2.2.2.2.1
-      have h5 := h.2.2.2.2.2.1; have h6 := h.2.2.2.2.2.2.2.1
+    · rcases h with ⟨h16, h1, h2, h3, h4, h5, -, h6, -⟩
       fits
     · exact fun _ => h.2.2.2.2.2.2.2.2.1
     · exact h.2.2.2.2.2.2.2.2.2
@@ -696,8 +689,8 @@ private theorem optimalMSFBranchB_spec {w nOrig n₀ edgeBase₀ : ℕ}
           hesc_len.symm ha_n (ha_2m ha1) (htab1.congr htib1 hbelow) (htib1.mono le_rfl hbelow)
           (by have := hmt.1; omega) le_rfl hmt.1 hholds_cur (hesc_len ▸ ha_eb) hacc_len hacc_mem
           hinv_cur (by fits)
-        obtain ⟨hv_b, -, hmod_b, -, hfr_b, ha'01, ha'_exit, ha'_cont, ha'_n, ha'_m, ha'_eb,
-          hwt', -, hcost_b, accIds', esNext, hnext_len, hnext_holds, -, hacc'_len, hacc'_mem,
+        obtain ⟨hv_b, -, hmod_b, -, hfr_b, ha'01, ha'_exit, ha'_cont, ha'_n, ha'_m, ha'_eb, hwt',
+          -, hcost_b, accIds', esNext, hnext_len, hnext_holds, -, hacc'_len, hacc'_mem,
           hinv_next⟩ := framedTriple_iff_realization.mp hbd
         have hmod_S : Memory.Modifies S t _ :=
           hmod_b.mono fun x hx => by simp only [env, S, Set.mem_Ico] at hx ⊢; omega
@@ -737,18 +730,17 @@ private theorem optimalMSFBranchB_spec {w nOrig n₀ edgeBase₀ : ℕ}
     (by fits)
   rw [hesFin_len] at hfin
   obtain ⟨hsafe_fin, hfin⟩ := msfStage_iff.mp hfin
+  obtain ⟨r_fin, s_fin, -, -, hfin, -, hpost_fin⟩ := hfin.exists_eq
   have hopt_le : optDepthMN es₀.length n₀ ≤ optDepthMN es.length nOrig :=
     (optDepthMN_mono_m hm₀_le).trans (optDepthMN_mono_n hn₀_le)
-  refine msfStage_iff.mpr ⟨⟨h16, ?_, ?_, ?_, ?_, ?_,
-    (precomputeDTProgSafe_iff w r0 s).mpr hfit_dt, ?_⟩,
-    (FramedTriple.call_eq h1 (Set.subset_univ _) <|
-      FramedTriple.allocDirty_bind hfit_alloc <|
-      FramedTriple.call_eq (FramedTriple.univ_of_realization hv_loop hcost_loop h_stFin h_s3)
-        subset_rfl hfin).mono ?_ fun _ _ => id⟩
-  all_goals try first | fits | (dsimp only; fits) | omega | (dsimp only; omega)
-  dsimp only
-  rw [h_tb, h_s1]
-  exact ⟨hfit_alloc, hsafe_loop, by rw [h_stFin, h_s3]; exact hsafe_fin⟩
+  have hloop := FramedTriple.univ_of_realization hv_loop hcost_loop h_stFin h_s3
+  refine msfStage_iff.mpr ⟨⟨h16, by fits, by fits, by fits, by fits, by fits,
+    (precomputeDTProgSafe_iff w r0 s).mpr hfit_dt, ?_⟩, ?_⟩
+  · dsimp only
+    rw [h_tb, h_s1]
+    exact ⟨hfit_alloc, hsafe_loop, by rw [h_stFin, h_s3]; exact hsafe_fin⟩
+  · unfold optimalMSFBranchB
+    framed_triple
 
 /-! ## Section 5: Private Dispatch (`optimalMSFPositiveProg`, `optimalMSFNonEmptyProg`) -/
 
@@ -778,7 +770,7 @@ private theorem realizes_optimalMSFPositiveProg : Realizes .exact
     unfold optimalMSFPositiveProg
     realize [realizes_iterLog3, realizes_optimalMSFBranchA, realizes_optimalMSFBranchB]
     all_goals first
-      | exact h.1.of_le (by decide)
+      | fits [h.1]
       | exact h.2.1 (by assumption)
       | exact h.2.2 (by assumption)
   refine hraw.consequence (fun _ _ _ _ _ h => h) fun a s => ?_
@@ -811,9 +803,9 @@ private theorem realizes_optimalMSFNonEmptyProg : Realizes .exact
         else 3 * (Nat.log 2 pre.numVertices + 3) + (a.numEdges + 1)) := by
     unfold optimalMSFNonEmptyProg
     realize [realizes_initPreprocessProg, realizes_emitMSFEdges', realizes_optimalMSFPositiveProg]
-    · exact h.1.of_le (by decide)
+    · fits [h.1]
     · exact h.2.1
-    · exact h.1.of_le (by decide)
+    · fits [h.1]
     · exact h.2.2.1 hc
     · exact h.2.2.2 hc
   refine realizes_consequence_of hraw (fun _ _ _ _ _ _ h => h) fun w a s _ hmem hsafe => ?_
@@ -856,8 +848,7 @@ private theorem optimalMSFNonEmptyProg_spec {w n : ℕ} (es : List (WeightedEdge
       s.mem (3 + 3 * j) < n ∧ s.mem (3 + 3 * j + 1) < n := fun j hj => by
     obtain ⟨hu, hv, _⟩ := hraw j hj
     exact ⟨hu ▸ es[j].u.isLt, hv ▸ es[j].v.isLt⟩
-  have hfit_init : Fits w (s.frontier + (21 * es.length + 3 * n + 1)) :=
-    hfit.of_le (by rw [hs_fr]; omega)
+  have hfit_init : Fits w (s.frontier + (21 * es.length + 3 * n + 1)) := by fits
   -- Stage 1: preprocessing indexes the edges and drops self-loops and heavier parallel edges.
   obtain ⟨pre, s₁, h_pre, h_s1, h1, hmod1, hpre1_2m, hpre1_n, hpre21_m, hpre_eb, hpre22_fr,
     hs1_fr, hwf1, es₀, hes₀_len, hes₀_holds, -, hself0, hinv0⟩ :=
@@ -874,30 +865,33 @@ private theorem optimalMSFNonEmptyProg_spec {w n : ℕ} (es : List (WeightedEdge
         (30 * optDepthMN es.length n + 78700 * es.length + 651400 * n + 1814200) Set.univ
         (MSFEmitted w es) by
     obtain ⟨hs0, hs1, hft⟩ := h
-    refine msfStage_iff.mpr ⟨⟨h16, ⟨h16, by dsimp only; omega, hfit_init, hraw_bd⟩, ?_⟩,
-      (FramedTriple.call_eq h1 (Set.subset_univ _) hft).mono
-        (by linarith) fun _ _ => id⟩
-    dsimp only
-    rw [h_pre, h_s1]
-    exact ⟨hs0, hs1⟩
+    refine msfStage_iff.mpr ⟨⟨h16, ⟨h16, by dsimp only; omega, hfit_init, hraw_bd⟩, ?_⟩, ?_⟩
+    · dsimp only
+      rw [h_pre, h_s1]
+      exact ⟨hs0, hs1⟩
+    · unfold optimalMSFNonEmptyProg
+      eapply FramedTriple.mono (hQ := fun _ _ => id)
+      · framed_triple_step
+        exact hft
+      · linarith
   by_cases hm0 : pre.numEdges = 0
   · have hemit := emitMSFEdges_spec (es := es) (d := ⟨3, 0, 0⟩) (selIds := []) h16 hwf1 hraw1
       (by dsimp only; omega) (fun j hj => absurd hj (Nat.not_lt_zero _)) (by dsimp only; omega)
-      rfl (hfit.of_le (by dsimp only; omega))
+      rfl (by dsimp only; fits)
     dsimp only at hemit
-    refine ⟨fun _ => ⟨h16, by dsimp only; omega, hfit.of_le (by dsimp only; omega),
+    refine ⟨fun _ => ⟨h16, by dsimp only; omega, by dsimp only; fits,
       fun j hj => absurd hj (Nat.not_lt_zero _)⟩, fun h => absurd hm0 h, ?_⟩
     simp only [hm0, ↓reduceIte]
     exact (hemit.frame_mono (Set.subset_univ _)).mono (by omega) fun _ _ ⟨hout, _, _, hlist⟩ =>
       ⟨[], isMinSpanningForest_nil_of_all_self es (hself0.mp hm0), Nat.zero_le _,
-        by simpa using hlist,
-        by rw [hout]; exact hfit.of_le (by simp only [List.length_nil]; omega)⟩
+        by simpa using hlist, by rw [hout, List.length_nil]; fits⟩
   · obtain ⟨r0, s₂, h_r0, h_s2, hl, -, hs2_eq, hr0_eq⟩ :=
       (iterLogProg_spec w 3 pre.numVertices s₁).exists_eq
     rw [hs2_eq] at h_s2 hl
     have hfit' : Fits w (s₁.frontier + 4570 * es.length + 760 * n +
-        2 * es.length * max 1 (Nat.iterLog 3 n) + 97400) := hfit.of_le (by
-      unfold optimalMSFWordBound; omega)
+        2 * es.length * max 1 (Nat.iterLog 3 n) + 97400) := by
+      unfold optimalMSFWordBound at hfit
+      fits
     have hA : r0 < 24 → optimalMSFBranchASafe w
         ⟨es.length, pre.numVertices, pre.numEdges, pre.edgeBase⟩ s₁ ∧
         FramedTriple w s₁ (optimalMSFBranchA
@@ -906,8 +900,7 @@ private theorem optimalMSFNonEmptyProg_spec {w n : ℕ} (es : List (WeightedEdge
           (MSFEmitted w es) :=
       fun hr24 => by
         have hA := msfStage_iff.mp (optimalMSFBranchA_spec h16 hwf1 hpre1_n (by omega)
-          (hr0_eq ▸ hr24) hraw1 (by omega) hes₀_holds (hes₀_len ▸ hpre22_fr) hinv0
-          (hfit.of_le (by unfold optimalMSFWordBound; omega)))
+          (hr0_eq ▸ hr24) hraw1 (by omega) hes₀_holds (hes₀_len ▸ hpre22_fr) hinv0 (by fits))
         rw [hes₀_len] at hA
         exact ⟨hA.1, hA.2.mono (by omega) fun _ _ => id⟩
     have hB : ¬r0 < 24 → optimalMSFBranchBSafe w
@@ -960,7 +953,7 @@ theorem realizes_optimalMSFProg :
       split_ifs at h
       first
         | exact h
-        | (have h16 := h.1; have hfront := hmem.frontier_fits; fits)
+        | (have h16 := h.1; fits)
   refine hraw.consequence (fun _ _ _ _ _ h => h) fun a _ => ?_
   split_ifs <;> omega
 
@@ -990,34 +983,33 @@ theorem optimalMSFProg_spec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     subst hes_nil
     set s := Memory.State.init (Kruskal.encode ([] : List (WeightedEdge n ℕ)))
     have hwb := optimalMSFWordBound_ge n 0
-    have h16 : Fits w 16 := hfit.of_le (by simp only [List.length_nil] at hfit ⊢; omega)
+    simp only [List.length_nil] at hfit
+    have h16 : Fits w 16 := by fits
     have hwf : Memory.WellFormed w s :=
-      Memory.wellFormed_init (Kruskal.inputFits_encode []
-        (hfit.of_le (by simp only [List.length_nil] at hfit ⊢; omega)) fun _ h => by simp at h)
-        (hfit.of_le (by simp [Kruskal.length_encode]; omega))
+      Memory.wellFormed_init (Kruskal.inputFits_encode [] (by fits) fun _ h => by simp at h)
+        (by rw [Kruskal.length_encode]; fits)
     have hs_fr : s.frontier = 3 := by simp [s, Memory.State.init, Kruskal.length_encode]
-    have hfit_emit : Fits w (s.frontier + (3 * ([] : List (Fin 0)).length + 1)) :=
-      hfit.of_le (by rw [hs_fr]; simp only [List.length_nil] at hfit ⊢; omega)
-    have hemit := framedTriple_iff_realization.mp
+    have hfit_emit : Fits w (s.frontier + (3 * ([] : List (Fin 0)).length + 1)) := by fits
+    obtain ⟨outBase, s', hout_res, hs'_st, hemit', -, hout_eq, -, -, hout_list⟩ :=
       (emitMSFEdges_spec (w := w) (n := n) (d := ⟨3, 0, ([] : List (Fin 0)).length⟩)
         (es := ([] : List (WeightedEdge n ℕ))) (selIds := ([] : List (Fin 0))) (s := s)
-        h16 hwf (holdsEdges_init (r := 0) []) (by dsimp only; rw [hs_fr]; omega)
-        (fun j hj => by simp at hj) (by dsimp only; rw [hs_fr]; omega) rfl hfit_emit)
-    dsimp only at hemit; simp only [List.length_nil] at hemit
-    rcases hemit with ⟨hv, hc, _, hout_eq, _, _, hout_list⟩
+        h16 hwf (holdsEdges_init (r := 0) []) (by dsimp only; omega)
+        (fun j hj => by simp at hj) (by dsimp only; omega) rfl hfit_emit).exists_eq
+    dsimp only at hout_res hs'_st hemit' hout_eq hout_list
+    simp only [List.length_nil] at hout_res hs'_st hemit' hout_eq hout_list
+    have hc := (memoryCost_eq_totalCost w _ s).trans_le hemit'.cost_le
     have hsafe : emitMSFEdgesSafe w ⟨3, 0, 0⟩ s :=
-      ⟨h16, by dsimp only; rw [hs_fr]; omega, by simpa using hfit_emit,
-        fun j hj => by dsimp only at hj; omega⟩
+      ⟨h16, by dsimp only; omega, by simpa using hfit_emit, fun j hj => by dsimp only at hj; omega⟩
     have hprog : optimalMSFProg ⟨n, ([] : List (WeightedEdge n ℕ)).length⟩ =
         emitMSFEdges ⟨3, 0, 0⟩ := by simp [optimalMSFProg]
     have hsafe' : optimalMSFSafe w ⟨n, ([] : List (WeightedEdge n ℕ)).length⟩ s := by
       simpa [optimalMSFSafe] using hsafe
     refine ⟨hsafe', ?_, [], isMinSpanningForest_nil_of_all_self [] (fun _ h => by simp at h),
       Nat.zero_le _, ?_, ?_, ?_⟩
-    · rw [hprog]; exact hv
-    · rw [hprog, hout_list]; simp
-    · rw [hprog, hout_eq]
-      exact hfit.of_le (by rw [hs_fr]; simp only [List.length_nil] at hfit ⊢; omega)
+    · rw [hprog]; exact hemit'.validHistory
+    · rw [hprog, hs'_st, hout_res, hout_list]; simp
+    · rw [hprog, hout_res, hout_eq]
+      fits
     · rw [hprog]; simp only [List.length_nil] at hc ⊢; omega
   · have hspec := optimalMSFNonEmptyProg_spec es hw_fit hfit
     have hprog : optimalMSFProg ⟨n, es.length⟩ = optimalMSFNonEmptyProg ⟨n, es.length⟩ := by

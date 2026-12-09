@@ -13,13 +13,11 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 public import CslibFrontier.Logics.Propositional.Tseitin
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.RingTheory.MvPolynomial.Basic
@@ -135,8 +133,7 @@ theorem juntaPoly_def (pos neg : Finset σ) :
 /-- Total degree of `juntaPoly pos neg` is at most `#pos + #neg`. -/
 theorem totalDegree_juntaPoly_le (pos neg : Finset σ) :
     (juntaPoly pos neg : MvPolynomial σ R).totalDegree ≤ #pos + #neg := by
-  rw [juntaPoly_def]
-  total_degree
+  total_degree [juntaPoly_def]
 
 /-- On `{0, 1}` assignments, `juntaPoly pos neg` is `1` when `pos` are `true` and `neg` are
 `false`, and `0` otherwise. -/
@@ -1014,17 +1011,6 @@ private theorem litNegPoly_add_litNegPoly_not (v : σ) :
   simp only [litNegPoly, ↓reduceIte, Bool.false_eq_true]
   ring
 
-private theorem totalDegree_litNegPoly_le (l : Literal σ) :
-    (litNegPoly (R := R) l).totalDegree ≤ 1 := by
-  cases h : l.2 <;> simp only [litNegPoly, h, Bool.false_eq_true, ↓reduceIte]
-  · exact totalDegree_X_le l.1
-  · exact totalDegree_one_sub_X_le l.1
-
-private theorem totalDegree_prod_litNegPoly_le (T : Finset (Literal σ)) :
-    (∏ l ∈ T, litNegPoly (R := R) l).totalDegree ≤ #T := by
-  have := totalDegree_litNegPoly_le (σ := σ) (R := R)
-  total_degree
-
 private theorem exists_junta_of_nonTaut (S : Finset (Literal σ))
     (htaut : ¬ ∃ v : σ, (v, true) ∈ S ∧ (v, false) ∈ S) :
     ∃ (pos neg : Finset σ), Disjoint pos neg ∧ #pos + #neg = #S ∧
@@ -1111,9 +1097,7 @@ private theorem taut_prod_deg [DecidableEq σ] {S : Finset (Literal σ)} {v : σ
     (hv1 : (v, true) ∈ S) (hv2 : (v, false) ∈ S) {w : ℕ} (hSw : #S ≤ w) :
     ((-(∏ l ∈ (S.erase (v, true)).erase (v, false), litNegPoly (R := R) l)) *
         (X v ^ 2 - X v)).totalDegree ≤ w := by
-  have h1 := totalDegree_prod_litNegPoly_le (R := R) ((S.erase (v, true)).erase (v, false))
-  have hcard := card_erase_compl_pair hv1 hv2
-  total_degree
+  total_degree [litNegPoly, card_erase_compl_pair hv1 hv2]
 
 end ResolutionHelpers
 
@@ -1153,10 +1137,7 @@ private theorem decomp_prod_litNegPoly_mul_lit {φ : CNF σ} {w : ℕ}
       cases b <;> simp [litNegPoly] <;> ring
     have hdeg1 : ((∏ l ∈ S₁.erase a', litNegPoly (R := R) l) *
         (X a'.1 ^ 2 - X a'.1)).totalDegree ≤ w := by
-      have h_er := (totalDegree_prod_litNegPoly_le (R := R) (S₁.erase a')).trans
-        (by rw [card_erase_of_mem ha'])
-      have hpos : 1 ≤ #S₁ := card_pos.2 ⟨a', ha'⟩
-      total_degree
+      total_degree [litNegPoly, card_erase_of_mem ha', card_pos.2 ⟨a', ha'⟩]
     rw [hprod1]
     exact SheraliAdams.decomp_add (prod_litNegPoly_decomp S₁ (by omega))
       (SheraliAdams.decomp_eqTerm _ a'.1 hdeg1)
@@ -1222,11 +1203,8 @@ private theorem decomp_negJunta_mul_clause {φ : CNF σ} {w : ℕ} {c : Clause �
       ring
     have hdeg : (((-(∏ l ∈ S', litNegPoly (R := R) l)) * c.toIneq.toPoly) *
         (X v ^ 2 - X v)).totalDegree ≤ w + 1 := by
-      have h1 := totalDegree_prod_litNegPoly_le (R := R) S'
-      have h2 := Ineq.totalDegree_toPoly_le (R := R) c.toIneq
       have hcard : #S' + 2 = #c.toFinset := card_erase_compl_pair hv1 hv2
-      have hcw' : #c.toFinset ≤ w := hcw
-      total_degree
+      total_degree [litNegPoly, Ineq.totalDegree_toPoly_le, Clause.width]
     rw [hid]
     exact SheraliAdams.decomp_eqTerm _ v hdeg
   · obtain ⟨pos, neg, hdisj, hcard, hprod⟩ :=
@@ -1259,11 +1237,7 @@ private theorem decomp_neg_negJunta_mul_lit {φ : CNF σ} {w : ℕ} {c : Clause 
     rcases l with ⟨v, _ | _⟩ <;> simp [litNegPoly] <;> ring
   have hdeg : ((∏ l' ∈ c.toFinset.erase l, litNegPoly (R := R) l') *
       (X l.1 ^ 2 - X l.1)).totalDegree ≤ w + 1 := by
-    have h1 := (totalDegree_prod_litNegPoly_le (R := R) (c.toFinset.erase l)).trans
-      (by rw [card_erase_of_mem hl])
-    have hpos : 1 ≤ #c.toFinset := card_pos.2 ⟨l, hl⟩
-    have hcw' : #c.toFinset ≤ w := hcw
-    total_degree
+    total_degree [litNegPoly, card_erase_of_mem hl, card_pos.2 ⟨l, hl⟩, Clause.width]
   rw [hid]
   exact SheraliAdams.decomp_eqTerm _ l.1 hdeg
 
@@ -1294,11 +1268,7 @@ private theorem decomp_neg_litNegPoly_mul {φ : CNF σ} {w : ℕ} {a : Literal �
         rcases a with ⟨v, _ | _⟩ <;> simp [litNegPoly] <;> ring
       have hdeg : ((-(∏ l ∈ c.toFinset.erase a, litNegPoly (R := R) l)) *
           (X a.1 ^ 2 - X a.1)).totalDegree ≤ w + 1 := by
-        have h1' := (totalDegree_prod_litNegPoly_le (R := R) (c.toFinset.erase a)).trans
-          (le_of_eq (card_erase_of_mem hac))
-        have hpos : 1 ≤ #c.toFinset := card_pos.2 ⟨a, hac⟩
-        have hcw' : #c.toFinset ≤ w := hcw
-        total_degree
+        total_degree [litNegPoly, card_erase_of_mem hac, card_pos.2 ⟨a, hac⟩, Clause.width]
       rw [hid]
       exact SheraliAdams.decomp_eqTerm _ a.1 hdeg
     · rw [negJuntaPoly, prod_insert hac, sub_self]
@@ -1846,46 +1816,54 @@ private def embedSuccInv {k n : ℕ} (f : Fin k ↪ Fin n) (j : Fin n)
       have h2' : t₂.val = k := by omega
       exact h1'.trans h2'.symm⟩
 
+private abbrev embedSuccRestrict {k n : ℕ} (g : Fin (k + 1) ↪ Fin n) : Fin k ↪ Fin n :=
+  ⟨fun i => g i.castSucc, g.injective.comp (Fin.castSucc_injective k)⟩
+
+private theorem embedSuccToFun_last_notMem {k n : ℕ} (g : Fin (k + 1) ↪ Fin n) :
+    g (Fin.last k) ∉ Finset.univ.image (embedSuccRestrict g) := by
+  intro h
+  rw [mem_image] at h
+  obtain ⟨i, _, hi⟩ := h
+  exact Fin.castSucc_ne_last i ((EmbeddingLike.apply_eq_iff_eq g).1 hi)
+
+private abbrev embedSuccToFun (k n : ℕ) (g : Fin (k + 1) ↪ Fin n) :
+    Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f} :=
+  ⟨embedSuccRestrict g, ⟨g (Fin.last k), embedSuccToFun_last_notMem g⟩⟩
+
+private theorem embedSuccEquiv_left_inv (k n : ℕ) (g : Fin (k + 1) ↪ Fin n) :
+    embedSuccInv (embedSuccToFun k n g).1 (embedSuccToFun k n g).2.val
+      (embedSuccToFun k n g).2.property = g := by
+  refine Function.Embedding.ext fun t => ?_
+  change (if h : t.val < k then g ((⟨t.val, h⟩ : Fin k).castSucc) else g (Fin.last k)) = g t
+  split_ifs with ht
+  · rfl
+  · have htk : t.val = k := by omega
+    have hlast : t = Fin.last k := Fin.ext htk
+    rw [hlast]
+
+private theorem embedSuccEquiv_right_inv (k n : ℕ)
+    (p : Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f}) :
+    embedSuccToFun k n (embedSuccInv p.1 p.2.val p.2.property) = p := by
+  rcases p with ⟨f, ⟨j, hj⟩⟩
+  have hfst : embedSuccRestrict (embedSuccInv f j hj) = f :=
+    Function.Embedding.ext fun x => by
+      change (if h : (x.castSucc : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = f x
+      simp
+  have hsnd : (embedSuccInv f j hj) (Fin.last k) = j := by
+    change (if h : (Fin.last k : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = j
+    simp
+  refine Sigma.ext hfst ?_
+  refine (Subtype.heq_iff_coe_eq (fun a => ?_)).2 hsnd
+  dsimp only
+  rw [hfst]
+
 private def embedSuccEquiv (k n : ℕ) :
     (Fin (k + 1) ↪ Fin n) ≃
       Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f} where
-  toFun g :=
-    ⟨⟨fun i => g i.castSucc, fun _ _ h =>
-        Fin.ext (congrArg (Fin.val : Fin (k + 1) → ℕ) ((EmbeddingLike.apply_eq_iff_eq g).1 h))⟩,
-      ⟨g (Fin.last k), fun h => by
-        rw [mem_image] at h
-        obtain ⟨i, _, hi⟩ := h
-        have hlt : i.val < k := i.isLt
-        change g i.castSucc = g (Fin.last k) at hi
-        have hEq := congrArg Fin.val ((EmbeddingLike.apply_eq_iff_eq g).1 hi)
-        simp only [Fin.val_castSucc, Fin.val_last] at hEq
-        omega⟩⟩
+  toFun := embedSuccToFun k n
   invFun p := embedSuccInv p.1 p.2.val p.2.property
-  left_inv g := by
-    refine Function.Embedding.ext fun t => ?_
-    change (if h : t.val < k then g ((⟨t.val, h⟩ : Fin k).castSucc) else g (Fin.last k)) = g t
-    split_ifs with ht
-    · rfl
-    · have htk : t.val = k := by omega
-      have hlast : t = Fin.last k := Fin.ext htk
-      rw [hlast]
-  right_inv p := by
-    rcases p with ⟨f, ⟨j, hj⟩⟩
-    have hfst :
-        (⟨fun i : Fin k => (embedSuccInv f j hj) i.castSucc, fun _ _ h =>
-          Fin.ext (congrArg (Fin.val : Fin (k + 1) → ℕ)
-            ((EmbeddingLike.apply_eq_iff_eq (embedSuccInv f j hj)).1 h))⟩ :
-          Fin k ↪ Fin n) = f :=
-      Function.Embedding.ext fun x => by
-        change (if h : (x.castSucc : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = f x
-        simp
-    have hsnd : (embedSuccInv f j hj) (Fin.last k) = j := by
-      change (if h : (Fin.last k : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = j
-      simp
-    refine Sigma.ext hfst ?_
-    refine (Subtype.heq_iff_coe_eq (fun a => ?_)).2 hsnd
-    dsimp only
-    rw [hfst]
+  left_inv := embedSuccEquiv_left_inv k n
+  right_inv := embedSuccEquiv_right_inv k n
 
 private def phpPair {m n k : ℕ} (hm : n < m) (hk : k ≤ n) (i : Fin k) (f : Fin k ↪ Fin n) :
     Fin m × Fin n :=

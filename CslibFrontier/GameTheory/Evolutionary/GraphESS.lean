@@ -1315,8 +1315,7 @@ theorem exists_game_adversarial_linear_mutant_beats_all_incumbent_neighbors :
     rw [Real.norm_of_nonneg measureReal_nonneg]
     simp only [B_iso, hn0, ↓reduceDIte]
     exact (hiso hn0).trans ((Real.exp_le_exp.2 (neg_le_neg hlog)).trans_eq <| by
-      rw [Real.exp_neg, show (2 : ℝ) * Real.log (n : ℝ) = Real.log ((n : ℝ) ^ 2) by
-        rw [Real.log_pow]; norm_num, Real.exp_log (by positivity), one_div])
+      simpa only [Nat.cast_ofNat, one_div] using Real.exp_neg_natCast_mul_log 2 (by positivity))
   filter_upwards [hae_deg, hae_iso] with G hdeg h_iso ε' hε'
   classical
   let θ : ℝ := min (ε' / 2) ((1 - q') / 4)

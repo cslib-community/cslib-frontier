@@ -12,8 +12,10 @@ public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import Mathlib.Algebra.Polynomial.Bivariate
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Init
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Foundations.LinearAlgebra.KernelVector
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.ToLin
@@ -341,13 +343,12 @@ theorem degree_polyOfCoeffs_lt (cs : List F) : (polyOfCoeffs cs).degree < cs.len
   induction cs with
   | nil => simp
   | cons c cs ih =>
-    rw [polyOfCoeffs_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-    refine (Polynomial.degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-    · exact Polynomial.degree_C_le.trans_lt (by norm_cast; omega)
-    · rcases eq_or_ne (polyOfCoeffs cs) 0 with h0 | h0
-      · simp [h0]
-      · rw [Polynomial.degree_mul, Polynomial.degree_X, add_comm (1 : WithBot ℕ)]
-        exact WithBot.add_lt_add_right WithBot.coe_ne_bot ih
+    rw [polyOfCoeffs_cons, List.length_cons]
+    rcases eq_or_ne (polyOfCoeffs cs) 0 with h0 | h0
+    · rw [h0, mul_zero, add_zero]
+      nat_degree
+    have := (Polynomial.natDegree_lt_iff_degree_lt h0).mpr ih
+    nat_degree
 
 section DecidableF
 
@@ -398,15 +399,8 @@ private theorem rrStep_invariants {enumF : List F} (hnodup : enumF.Nodup)
       obtain ⟨hsh_ne, _, hdeg⟩ := natDegree_evalZeroPoly_stripX_shiftY_le ha (β := β)
       exact ⟨evalZeroPoly_stripX_ne_zero hsh_ne,
         (Polynomial.rootMultiplicity_pos ha).mpr hroot, hdeg⟩
-    have hmult_sum : ∑ β ∈ roots_a.toFinset, q.rootMultiplicity β ≤ q.natDegree := by
-      classical
-      simp only [← Polynomial.count_roots]
-      calc ∑ β ∈ roots_a.toFinset, q.roots.count β
-          ≤ ∑ β ∈ roots_a.toFinset ∪ q.roots.toFinset, q.roots.count β :=
-            Finset.sum_le_sum_of_subset Finset.subset_union_left
-        _ = q.roots.card := Multiset.sum_count_eq_card fun β hβ =>
-            Finset.mem_union_right _ (Multiset.mem_toFinset.mpr hβ)
-        _ ≤ q.natDegree := Polynomial.card_roots' q
+    have hmult_sum : ∑ β ∈ roots_a.toFinset, q.rootMultiplicity β ≤ q.natDegree :=
+      Polynomial.sum_rootMultiplicity_le_natDegree q roots_a.toFinset
     have hlen_a : roots_a.length ≤ q.natDegree := by
       have hcard_eq : #roots_a.toFinset = ∑ _β ∈ roots_a.toFinset, 1 := by simp
       rw [← List.toFinset_card_of_nodup hroots_nodup, hcard_eq]
@@ -754,14 +748,10 @@ theorem sudanBoxInterpolant_eval_eq_zero {pts : List (F × F)} {A_X B_Y d : ℕ}
       have hmul : d * b ≤ d * (B_Y - 1) := Nat.mul_le_mul_left d (by omega)
       omega
     have hdeg_le : (Q.eval P).natDegree ≤ (A_X - 1) + d * (B_Y - 1) := hwd.natDegree_eval_le hP
-    have hsub : good ⊆ (Q.eval P).roots.toFinset := by
-      intro α hα
-      rw [Multiset.mem_toFinset, Polynomial.mem_roots hQP, Polynomial.IsRoot,
-        Polynomial.eval_eval_eq_evalEval]
-      exact sudanBoxInterpolant_evalEval_eq_zero pts A_X B_Y (hgood α hα)
     have hroots_le : #good ≤ (Q.eval P).natDegree :=
-      (Finset.card_le_card hsub).trans
-        ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' _))
+      Polynomial.card_le_natDegree_of_forall_eval_eq_zero hQP fun α hα => by
+        rw [Polynomial.eval_eval_eq_evalEval]
+        exact sudanBoxInterpolant_evalEval_eq_zero pts A_X B_Y (hgood α hα)
     omega
 
 end DecidableF
@@ -1137,11 +1127,7 @@ theorem mem_rsHadamardSudanRoots {F : Type*} [Field F] [Fintype F] [DecidableEq 
     simp only [pts, rsHadamardInnerPoints, List.mem_flatMap, List.mem_map, List.mem_filter,
       decide_eq_true_eq]
     exact ⟨α, hfull α, P.eval α, ⟨hfull _, (Finset.mem_filter.mp hα).2⟩, rfl⟩
-  have hP_natDeg : P.natDegree ≤ d := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · exact le_trans (Nat.le_sub_one_of_lt ((Polynomial.natDegree_lt_iff_degree_lt hP0).mpr hP_deg))
-        (le_max_right 1 _)
+  have hP_natDeg : P.natDegree ≤ d := by nat_degree
   have hQ_ne : Q ≠ 0 := sudanBoxInterpolant_ne_zero hpts_lt
   have hQ_eval : Q.eval P = 0 := sudanBoxInterpolant_eval_eq_zero hP_natDeg hgood_mem hgood_ge
   have hmem_rr : (List.ofFn fun i : Fin k_rs => P.coeff i.val) ∈ rrRoots enumF Q k_rs := by

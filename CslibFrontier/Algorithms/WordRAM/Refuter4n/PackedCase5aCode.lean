@@ -47,6 +47,7 @@ open Cslib.Circuits.Boolean.AffineDisperser4n
 open Reg (dA dB dC d4 d5 d6 d7 d8 d9)
 
 attribute [local wram_arith] Layout.top Layout.eqnAddr Layout.phiAddr Layout.pairAddr Layout.rowAddr
+  deleteConstraintTime pDeleteEqnTime
 
 /-! ### Case 5a -/
 
@@ -70,7 +71,6 @@ private theorem exec_aoSt {w Z i v : ℕ} (s : Fin 32) (z : Data 32) (hZ : z.reg
     (hs : z.regs s = v) (hsA : s ≠ dA) (hf : Fits w (Z + i)) :
     ∃ z', ExecWithin w (aoSt i s) z z' 3 ∧ z'.mem = Function.update z.mem (Z + i) v ∧
       ∀ j : Fin 32, j ≠ dA → z'.regs j = z.regs j := by
-  refine WP.exists_execWithin ?_
   wram_exec * [aoSt, hZ, hs, hsA]
   exact ⟨by wram_simp, fun j h₁ => by wram_simp⟩
 
@@ -78,7 +78,6 @@ private theorem exec_aoLd {w Z i v : ℕ} (d : Fin 32) (z : Data 32) (hZ : z.reg
     (hm : z.mem (Z + i) = v) (hf : Fits w (Z + i)) :
     ∃ z', ExecWithin w (aoLd i d) z z' 3 ∧ z'.mem = z.mem ∧ z'.regs d = v ∧
       ∀ j : Fin 32, j ≠ dA → j ≠ d → z'.regs j = z.regs j := by
-  refine WP.exists_execWithin ?_
   wram_exec * [aoLd, hZ, hm]
   exact ⟨by wram_simp, by wram_simp, fun j h₁ h₂ => by wram_simp⟩
 
@@ -86,7 +85,6 @@ private theorem exec_aoLd {w Z i v : ℕ} (d : Fin 32) (z : Data 32) (hZ : z.reg
 private theorem exec_argC0 {w : ℕ} (z : Data 32) :
     ∃ y, ExecWithin w (ram[ Reg.argC ← #0 ] : Code .standard 32) z y 1 ∧ y.mem = z.mem ∧
       y.regs Reg.argC = 0 ∧ ∀ r : Fin 32, r ≠ Reg.argC → y.regs r = z.regs r := by
-  refine WP.exists_execWithin ?_
   wram_exec *
   exact ⟨rfl, by wram_simp, fun r h₁ => by wram_simp [h₁]⟩
 
@@ -246,7 +244,6 @@ private theorem exec_aoOther {w N p : ℕ} {r : GateRow} (z : Data 32)
       Code .standard 32) z y 4 ∧ y.mem = z.mem ∧
       y.regs d5 = (if r.left = p + 2 then r.right - 2 else r.left - 2) ∧
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
     by_cases hlp : r.left = p + 2 <;>
     · wram_exec * [hp, hB, hl, hr, hlp, hl2, hr2]
       refine ⟨rfl, by wram_simp; simp [hlp], fun i hi => ?_⟩
@@ -276,8 +273,6 @@ private theorem exec_aoFix {w N wv : ℕ} {r : GateRow} (z : Data 32)
   have := hrow.1
   have hbool (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hq0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
-  have hfa := Bool.toNat_le (rowFixArg r wv).1
-  refine WP.exists_execWithin ?_
   unfold aoFix
   by_cases hrw : r.right = wv + 2
   case' pos =>
@@ -368,7 +363,7 @@ def andOnPairCode : Code .standard 32 := .seq aoZ (pairLookupCode ao1)
 
 /-- The time bound of `andOnPairCode` in the library's Word-RAM cost model, for `k` pair
 records. -/
-@[expose] def andOnPairTime (N E n k : ℕ) : ℕ :=
+@[expose, local wram_arith] def andOnPairTime (N E n k : ℕ) : ℕ :=
   2 * (8 * N * (12 * k + 32)) + 122 * (N + E) + 310 * N + 98 * E + 42 * n + 60 * k + 1000
 
 private theorem pairs_length_restrictAvoid (N x la ln : ℕ) (P : PackedState) :
@@ -530,8 +525,8 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
     hb₇ hN₇ hE₇ t₇ hsel h4 hw (by wram_omega)
     (by rw [m₇]; exact I₆) hP₅
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
-  refine ⟨y, (e₁.seq (hex (e₅.seq (e₆.seq (e₇.seq ey))))).mono
-    (by unfold deleteConstraintTime; omega), Iy, fun i hi hL => ?_, fun c' hc' => ?_⟩
+  refine ⟨y, (e₁.seq (hex (e₅.seq (e₆.seq (e₇.seq ey))))).mono (by omega),
+    Iy, fun i hi hL => ?_, fun c' hc' => ?_⟩
   · exact ((ry.mono (keptRegs_subset (B := pairInSystemChanged) (by decide)))
     ⟨hi, hL⟩).trans (K₇ i hi hL)
   · have hc'E : c' < b ∨ b + 5 + 3 * N + E ≤ c' := hc'.imp_right fun h => by omega
@@ -542,7 +537,6 @@ private theorem exec_aoK {w N : ℕ} {R : Option ℕ} (z : Data 32)
     (hR : ∀ K, R = some K → K < N) :
     ∃ z', ExecWithin w aoK z z' 4 ∧ z'.mem = z.mem ∧ z'.regs d4 = R.getD 0 ∧
       ∀ i : Fin 32, i ≠ d4 → z'.regs i = z.regs i := by
-  refine WP.exists_execWithin ?_
   unfold aoK
   cases R with
   | none =>
@@ -575,7 +569,6 @@ private theorem exec_aoSel {w N E Z Hc K Hw : ℕ} (z : Data 32) (hZ : z.regs Re
       if d6 = d7 then [ d5 ← d8 ] else [ d5 ← d6 ] ] : Code .standard 32) z₂ y 7 ∧
       y.mem = z₂.mem ∧ y.regs d5 = (if Hc = K then (if Hw = N + E then Hc else Hw) else Hc) ∧
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = z₂.regs i := by
-    refine WP.exists_execWithin ?_
     by_cases h₁ : Hw = N + E <;> by_cases h₂ : Hc = K
     all_goals
       wram_exec * [hC₂, hN₂, hE₂, h6, v₂, h₁, h₂]
@@ -647,8 +640,7 @@ private theorem exec_aoSt₂Copy {w b N E n Z i v₁ v₂ v₃ : ℕ} {P : Packe
     update_simp
   exact ⟨x₃, fun eC => (e₁.seq (e₂.seq (e₃.seq eC))).mono (by omega), hM, v₃',
     fun r hr₁ hr₂ => (rx₃ r hr₂).trans ((rx₂ r hr₁).trans (rx₁ r hr₁)), hm,
-    hI.of_eq_below_of_codeOK hP hk fun c hc =>
-      hm c (.inl (by dsimp only [Layout.top] at hc; omega))⟩
+    hI.of_eq_below_of_codeOK hP hk fun c hc => hm c (.inl (by wram_omega))⟩
 
 /-- The case `bf ≠ q.bias w` (`aoC0`), from a state with the partner `qp` of `w` and its bias in
 `Reg.pairFst` and `Reg.argD` and the spill cells `Z`, `Z + 1`, `Z + 2` (the code of a child `Hr`
@@ -697,7 +689,7 @@ private theorem exec_aoC0 {w b N E n Z G p₀ p₂ pb wv bf cv qp qpb : ℕ} {Hr
     update_simp
     rw [m₃₁, m₃₀, hm₂₉ c hc]
   have hI₃₃ : Stored ⟨b, N, E, n⟩ P x₃₃.mem := hI.of_eq_below_of_codeOK hP hk
-    fun c hc => hm₃₃ c (.inl (by dsimp only [Layout.top] at hc; omega))
+    fun c hc => hm₃₃ c (.inl (by wram_omega))
   obtain ⟨x₃₄, e₃₄, m₃₄, c₃₄, -, r₃₄⟩ := exec_childrenCode x₃₃ (by regs_frame) (by regs_frame)
     (by regs_frame) b₃₃ hqp hw (by fits) hI₃₃ hP.gateRows_length
     hP.eqnRows_length hgates heq
@@ -736,8 +728,7 @@ private theorem exec_aoC0 {w b N E n Z G p₀ p₂ pb wv bf cv qp qpb : ℕ} {Hr
     (by simpa [hM, Function.update_apply] using t₆) (by simp [hM])
     (by simp [hM]) (by simp [hM]) (by simp [hM])
     hp₂ hpb hwv hbf hqp hqpb hGN hcv hKN hsel_lt h4 hw haddr
-    (hI.of_eq_below_of_codeOK hP hk fun c hc =>
-      hm₃₆ c (.inl (by dsimp only [Layout.top] at hc; omega))) hP hk
+    (hI.of_eq_below_of_codeOK hP hk fun c hc => hm₃₆ c (.inl (by wram_omega))) hP hk
   rw [hsel_dec] at Iy
   exact ⟨y, (e₂₉ (e₃₀.seq (e₃₁.seq (e₃₂.seq (e₃₃.seq (e₃₄.seq (e₃₅.seq (e₃₆.seq ey)))))))).mono
       (by omega), Iy,
@@ -986,8 +977,7 @@ private theorem exec_ao2 {w b N E n Z G p : ℕ} {pr : ZeroPair} {row : GateRow}
     (by regs_frame) (by regs_frame)
     (by simpa [hM, Function.update_apply] using t₀) (by simpa [hM, Function.update_apply] using t₁)
     (by simp [hM]) (by simp [hM]) (by simp [hM]) (by simp [hM]) hp₂ hwN hGN hmr h4 hw h8 haddr
-    (hI.of_eq_below_of_codeOK hP hk fun c hc =>
-      hmem₂₀ c (.inl (by dsimp only [Layout.top] at hc; omega))) hP hk
+    (hI.of_eq_below_of_codeOK hP hk fun c hc => hmem₂₀ c (.inl (by wram_omega))) hP hk
   exact ⟨y, (e₁₃ (e₁₄.seq (e₁₅.seq (e₁₆.seq (e₁₇.seq (e₁₈.seq (e₁₉.seq (e₂₀.seq ey)))))))).mono
       (by omega), Iy,
     fun i hi hL => (ry i hi hL).trans (K₂₀ i hi hL),
@@ -1040,7 +1030,6 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
       ∀ i : Fin 32, i ≠ dC → y.regs i = x₉.regs i := by
     have hN' : x₉.regs Reg.argN = N := (r₉ (by decide)).trans (by regs_frame)
     have hE' : x₉.regs Reg.numE = E := (r₉ (by decide)).trans (by regs_frame)
-    refine WP.exists_execWithin ?_
     wram_exec * [hN', hE']
     exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
   -- the registers kept from `z` up to `x₁₀`
@@ -1113,8 +1102,7 @@ theorem exec_andOnPairCode {w G p : ℕ} {L : Layout} {P : PackedState} (x : Dat
         y.regs Reg.numIn = L.n ∧
       ∀ c, (c < L.base ∨ L.top + 11 ≤ c) → y.mem c = x.mem c := by
   obtain ⟨b, N, E, n⟩ := L
-  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by
-    dsimp only [Layout.top]; omega
+  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by wram_omega
   rw [htop] at haddr ⊢
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at *
   obtain ⟨Z, hZv⟩ : ∃ Z, b + 5 + 3 * N + E + n + 2 * N = Z := ⟨_, rfl⟩
@@ -1124,7 +1112,6 @@ theorem exec_andOnPairCode {w G p : ℕ} {L : Layout} {P : PackedState} (x : Dat
   obtain ⟨x₀, e₀, m₀, z₀, r₀⟩ : ∃ y, ExecWithin w aoZ x y 10 ∧ y.mem = x.mem ∧
       y.regs Reg.eqnIdx = Z ∧ ∀ i : Fin 32, i ≠ Reg.eqnIdx → i ≠ dA → i ≠ dC →
         y.regs i = x.regs i := by
-    refine WP.exists_execWithin ?_
     wram_exec * [aoZ, hb, hN, hE, hn]
     exact ⟨rfl, by wram_simp; omega, fun i h₁ h₂ h₃ => by wram_simp [h₁, h₂, h₃]⟩
   -- the pair of `p`
@@ -1153,14 +1140,12 @@ theorem exec_andOnPairCode {w G p : ℕ} {L : Layout} {P : PackedState} (x : Dat
     have hpf : pFindPair N p P = none := by rw [hpfQ, ite_eq_right hQ8]
     have hpd : pApplyStep N E P (.andOnPair G p) = P := by
       simp only [pApplyStep, pAndOnPair, hpf]
-    exact ⟨x₃, (e₀.seq (hnone hQ8)).mono
-      (by unfold andOnPairTime; omega), by rw [hpd, hmem₃]; exact hI,
+    exact ⟨x₃, (e₀.seq (hnone hQ8)).mono (by wram_omega), by rw [hpd, hmem₃]; exact hI,
       hfin x₃ (fun i _ _ => rfl) (fun c _ => rfl)⟩
   -- `p` is paired: the rest of the program from `x₃`
   obtain ⟨-, -, -, hfound⟩ := hsome hQ8
   obtain ⟨y, ey, Iy, ry, my⟩ := exec_ao1 x₃ hb₃ hN₃ hE₃ hn₃ (by regs_frame) hZv (by regs_frame)
     (by regs_frame) q₃ hQ hQ8 hpN hGN h4 hw h8 haddr (by rw [hmem₃]; exact hI) hP hk
-  exact ⟨y, (e₀.seq (hfound ey)).mono
-    (by unfold andOnPairTime deleteConstraintTime pDeleteEqnTime; omega), Iy, hfin y ry my⟩
+  exact ⟨y, (e₀.seq (hfound ey)).mono (by wram_omega), Iy, hfin y ry my⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

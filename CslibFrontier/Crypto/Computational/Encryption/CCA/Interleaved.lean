@@ -33,6 +33,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -687,7 +688,7 @@ theorem CCA2AdversaryOf.IsQueryBounded.toInterleaved {Msg : Type}
     (adversary.toInterleaved).IsQueryBounded (fun _ => 1) Q₁ Q₂ := by
   refine ⟨fun _ => le_rfl, fun n pk _ _ => ?_, fun n _ state lastReply => ?_⟩
   · dsimp only [CCA2AdversaryOf.toInterleaved]
-    exact (hQ.1 n pk).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    exact (hQ.1 n pk).bind_pure
   · dsimp only [CCA2AdversaryOf.toInterleaved]
     split_ifs
     · exact hQ.2 n _ _
@@ -1062,26 +1063,48 @@ private theorem isOraclePPTOn_interleavedOpenRoundStep {Msg : Type} [Inhabited M
   isOraclePPTOn_filterInterleaved (nOf := Prod.fst) (by fun_prop) hdecBound
     (isOraclePPTOn_interleavedInnerRound hvalid hencrypt hdecBound hA roundBit)
 
-/-- Input encoding for the round-iteration tuple `(count, (n, pk), initSt)`. -/
-private abbrev EInterleavedLoop :
-    (ℕ × (ℕ × List Bool) × InterleavedLoopState) ↪ List Bool :=
-  encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState)
+/-- Key context for the interleaved round loop: security parameter and public key. -/
+private structure LoopKey where
+  /-- Security parameter `n` (encoded in unary). -/
+  secParam : ℕ
+  /-- Challenge public key word. -/
+  pk : List Bool
+
+/-- Framing encoding of `LoopKey`: unary `secParam` followed by `pk`, matching
+`encProd encUnary encBits`. -/
+private enc_structure encLoopKey : LoopKey where
+  secParam : encUnary, pk : encBits
+
+/-- Input to the interleaved round-iteration loop: round count, key context, and initial state. -/
+private structure InterleavedLoopInput where
+  /-- Number of interleaved rounds to iterate (encoded in unary). -/
+  count : ℕ
+  /-- Security parameter and public key `(n, pk)`. -/
+  key : LoopKey
+  /-- Initial loop state. -/
+  initState : InterleavedLoopState
+
+/-- Framing encoding of `InterleavedLoopInput`: unary `count`, `encLoopKey key`, and
+`encInterleavedLoopState initState` in field order, matching
+`encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState)`. -/
+private enc_structure EInterleavedLoop : InterleavedLoopInput where
+  count : encUnary, key : encLoopKey, initState : encInterleavedLoopState
 
 /-- Per-round state-length growth bound for `interleavedOpenRoundStep`. -/
 private def interleavedLoopGrowth (cs ds ce de cd dd : ℕ)
-    (q : ℕ × (ℕ × List Bool) × InterleavedLoopState) : ℕ :=
-  let B := cs * (q.2.1.1 + q.2.1.2.length + 2) ^ ds
-  let ctMax := ce * (2 * q.2.1.1 + 2 * q.2.1.2.length + B + 5) ^ de
-  let decMax := cd * (2 * q.2.1.1 + B + 3) ^ dd
+    (q : InterleavedLoopInput) : ℕ :=
+  let B := cs * (q.key.secParam + q.key.pk.length + 2) ^ ds
+  let ctMax := ce * (2 * q.key.secParam + 2 * q.key.pk.length + B + 5) ^ de
+  let decMax := cd * (2 * q.key.secParam + B + 3) ^ dd
   2 * B + 4 * ctMax + 2 * decMax + 8
 
 private theorem polyBounded_interleavedLoopGrowth (cs ds ce de cd dd : ℕ) :
     PolyBounded (fun q => (EInterleavedLoop q).length)
       (interleavedLoopGrowth cs ds ce de cd dd) := by
-  have hnPoly : PolyBounded (fun q => (EInterleavedLoop q).length) (fun q => q.2.1.1) :=
-    PolyBounded.self.mono fun q => by enc_len [EInterleavedLoop]
-  have hpkPoly : PolyBounded (fun q => (EInterleavedLoop q).length) (fun q => q.2.1.2.length) :=
-    PolyBounded.self.mono fun q => by enc_len [EInterleavedLoop]
+  have hnPoly : PolyBounded (fun q => (EInterleavedLoop q).length) (fun q => q.key.secParam) :=
+    PolyBounded.self.mono fun q => by enc_len [EInterleavedLoop_apply, encLoopKey_apply]
+  have hpkPoly : PolyBounded (fun q => (EInterleavedLoop q).length) (fun q => q.key.pk.length) :=
+    PolyBounded.self.mono fun q => by enc_len [EInterleavedLoop_apply, encLoopKey_apply]
   unfold interleavedLoopGrowth
   growth_poly
 
@@ -1150,10 +1173,11 @@ private theorem length_interleavedOpenRoundStep_le {Msg : Type} [Inhabited Msg]
     {decBound : ℕ → List Bool → ℕ}
     {adversary : InterleavedCCA2AdversaryOf Msg}
     (roundBit : Bool) {cs ds ce de cd dd : ℕ}
-    (q : ℕ × (ℕ × List Bool) × InterleavedLoopState) (st : InterleavedLoopState)
-    (hlenStep : ∀ out ∈ OracleComp.support (adversary.step q.2.1.1 q.2.1.2 st.state st.lastReply),
+    (q : InterleavedLoopInput) (st : InterleavedLoopState)
+    (hlenStep : ∀ out ∈ OracleComp.support
+        (adversary.step q.key.secParam q.key.pk st.state st.lastReply),
       (encProd (encCCAQuery encMsg) encBits out).length ≤
-        cs * (q.2.1.1 + q.2.1.2.length + 2) ^ ds)
+        cs * (q.key.secParam + q.key.pk.length + 2) ^ ds)
     (hlenEnc : ∀ (a : ℕ × List Bool × Msg) (result : List Bool),
       result ∈ (ProbComp.eval (encrypt a.1 a.2.1 a.2.2)).support →
       (encBits result).length ≤
@@ -1162,14 +1186,15 @@ private theorem length_interleavedOpenRoundStep_le {Msg : Type} [Inhabited Msg]
       (encUnary (decBound a.1 a.2)).length ≤
         cd * ((encProd encUnary encBits a).length + 1) ^ dd) :
     ∀ next ∈ OracleComp.support
-        (interleavedOpenRoundStep valid encrypt decBound adversary roundBit q.2.1.1 q.2.1.2 st),
+        (interleavedOpenRoundStep valid encrypt decBound adversary roundBit
+          q.key.secParam q.key.pk st),
       (encInterleavedLoopState next).length ≤
         (encInterleavedLoopState st).length + interleavedLoopGrowth cs ds ce de cd dd q := by
   refine length_interleavedOpenRoundStep_le_aux hlenStep (fun m hm ct hct => ?_) (fun c hc => ?_)
-  · have he := hlenEnc (q.2.1.1, q.2.1.2, m) ct hct
+  · have he := hlenEnc (q.key.secParam, q.key.pk, m) ct hct
     simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at he
     exact he.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) de))
-  · have hd := hlenDec (q.2.1.1, c)
+  · have hd := hlenDec (q.key.secParam, c)
     simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hd
     exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) dd))
 
@@ -1199,18 +1224,29 @@ private theorem isOraclePPTOn_iterate_interleavedOpenRoundStep {Msg : Type} [Inh
   obtain ⟨cs, ds, hlenStep⟩ := hA.step_length_le
   obtain ⟨ce, de, hlenEnc⟩ := hencrypt.length_le
   obtain ⟨cd, dd, hlenDec⟩ := hdecBound.polyBounded_length.exists_le
-  exact IsOraclePPTOn.iterateWith_of_bounded_growth
-    (initial := fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState => q.2.2)
-    (count := fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState => q.1)
-    (step := fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState =>
-      interleavedOpenRoundStep valid encrypt decBound adversary roundBit q.2.1.1 q.2.1.2)
-    (by fun_prop) (by fun_prop)
-    ((isOraclePPTOn_interleavedOpenRoundStep hvalid hencrypt hdecBound hA roundBit).preprocess
-      (prepare := fun pair : (ℕ × (ℕ × List Bool) × InterleavedLoopState) × InterleavedLoopState =>
-        (pair.1.2.1, pair.2)) (by fun_prop))
-    (polyBounded_interleavedLoopGrowth cs ds ce de cd dd)
-    (fun q st => length_interleavedOpenRoundStep_le valid roundBit q st
-      (hlenStep q.2.1.1 q.2.1.2 st.state st.lastReply) hlenEnc hlenDec)
+  have hiter : IsOraclePPTOn (Operation := Unit) EInterleavedLoop encInterleavedLoopState
+      (fun q : InterleavedLoopInput =>
+        OracleComp.iterate q.count
+          (interleavedOpenRoundStep valid encrypt decBound adversary roundBit
+            q.key.secParam q.key.pk)
+          q.initState) :=
+    IsOraclePPTOn.iterateWith_of_bounded_growth
+      (initial := InterleavedLoopInput.initState)
+      (count := InterleavedLoopInput.count)
+      (step := fun q : InterleavedLoopInput =>
+        interleavedOpenRoundStep valid encrypt decBound adversary roundBit
+          q.key.secParam q.key.pk)
+      (by fun_prop) (by fun_prop)
+      ((isOraclePPTOn_interleavedOpenRoundStep hvalid hencrypt hdecBound hA roundBit).preprocess
+        (prepare := fun pair : InterleavedLoopInput × InterleavedLoopState =>
+          ((pair.1.key.secParam, pair.1.key.pk), pair.2)) (by fun_prop))
+      (polyBounded_interleavedLoopGrowth cs ds ce de cd dd)
+      (fun q st => length_interleavedOpenRoundStep_le valid roundBit q st
+        (hlenStep q.key.secParam q.key.pk st.state st.lastReply) hlenEnc hlenDec)
+  exact hiter.preprocess (ComputableInPolyTime.of_eq
+    (encIn := encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState))
+    (f := fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState =>
+      (⟨q.1, ⟨q.2.1.1, q.2.1.2⟩, q.2.2⟩ : InterleavedLoopInput)) fun _ => rfl)
 
 /-- Phase 1 (`choose`) of `interleavedToSingleAt` is uniformly strict oracle PPT in
 `((n, pk), split)`. -/
@@ -1339,17 +1375,11 @@ private theorem isQueryBounded_interleavedInnerRound {Msg : Type} [Inhabited Msg
   · simp only [hch, ↓reduceIte]
     by_cases hval : valid n pk qOut.challengePair.1 qOut.challengePair.2 = true
     · simp only [hval, ↓reduceIte]
-      exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      exact ((ProbOracleComp.IsQueryBounded.sample _).bind_pure).mono (Nat.zero_le 1)
     · simp only [hval, Bool.false_eq_true, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 1
+      exact .pure _ 1
   · simp only [hch, Bool.false_eq_true, ↓reduceIte]
-    have hq : ProbOracleComp.IsQueryBounded
-        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), qOut.decryptCiphertext)) 1 :=
-      ProbOracleComp.IsQueryBounded.query _
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+    exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem isQueryBounded_interleavedOpenRoundStep {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -1361,10 +1391,8 @@ private theorem isQueryBounded_interleavedOpenRoundStep {Msg : Type} [Inhabited 
     (roundBit : Bool) (n : ℕ) (pk : List Bool) (loopSt : InterleavedLoopState) :
     ProbOracleComp.IsQueryBounded
       (interleavedOpenRoundStep valid encrypt decBound adversary roundBit n pk loopSt)
-      (qStep n + 1) := by
-  dsimp only [interleavedOpenRoundStep]
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-  exact ProbOracleComp.IsCostBounded.run_interpret
+      (qStep n + 1) :=
+  ProbOracleComp.IsCostBounded.run_interpret_map_fst
     (isQueryBounded_multiPhase2FilterHandler (decBound n) loopSt.forbidden)
     (isQueryBounded_interleavedInnerRound valid encrypt decBound hstep roundBit n pk loopSt) ()
 
@@ -1379,20 +1407,17 @@ private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabite
       (Q n * (qStep n + 1)) := by
   rcases hQ with ⟨hRounds, hStep, _⟩
   dsimp only [interleavedToSingle, interleavedToSingleAt]
-  rw [← Nat.zero_add (Q n * (qStep n + 1))]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun split => ?_
+  refine ProbOracleComp.isCostBounded_sample_bind fun split => ?_
   by_cases hlt : split < adversary.numRounds n
   · simp only [hlt, decide_true, ↓reduceIte]
     have hiter := OracleComp.IsCostBounded.iterate
       (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hStep true n pk)
       split initInterleavedLoopState
     refine (hiter.bind (m := qStep n) fun stMid => ?_).mono ?_
-    · rw [← Nat.add_zero (qStep n)]
-      refine ((OracleComp.isCostBounded_map_iff Prod.fst _ _).mpr
-        (ProbOracleComp.IsCostBounded.run_interpret
-          (isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden)
-          (hStep n pk stMid.state stMid.lastReply) ())).bind (m := 0) fun _ => ?_
-      split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+    · refine (ProbOracleComp.IsCostBounded.run_interpret_map_fst
+        (isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden)
+        (hStep n pk stMid.state stMid.lastReply) ()).bind_zero_right fun _ => ?_
+      split_ifs <;> exact .pure _ 0
     · have hle : split + 1 ≤ Q n := lt_of_lt_of_le hlt (hRounds n)
       calc
         split * (qStep n + 1) + qStep n ≤ (split + 1) * (qStep n + 1) := by
@@ -1400,7 +1425,7 @@ private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabite
           omega
         _ ≤ Q n * (qStep n + 1) := Nat.mul_le_mul_right _ hle
   · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1))
+    exact .pure _ (Q n * (qStep n + 1))
 
 private theorem isQueryBounded_interleavedToSingle_guess {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -1423,14 +1448,13 @@ private theorem isQueryBounded_interleavedToSingle_guess {Msg : Type} [Inhabited
         decSt.remRounds ⟨decSt.state, true :: ct, ct :: decSt.forbidden⟩
       refine (hiter.bind fun finalSt => ?_).mono
         (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcap) _)
-      refine (ProbOracleComp.IsCostBounded.run_interpret
+      exact (ProbOracleComp.IsCostBounded.run_interpret
         (isQueryBounded_multiPhase2FilterHandler (decBound n) finalSt.forbidden)
-        (hFinish n decSt.pk finalSt.state finalSt.lastReply) ()).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+        (hFinish n decSt.pk finalSt.state finalSt.lastReply) ()).bind_pure
     · simp only [decSt, hact, Bool.false_eq_true, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
+      exact .pure _ (Q n * (qStep n + 1) + qFinish n)
   · simp only [decSt, hcap, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
+    exact .pure _ (Q n * (qStep n + 1) + qFinish n)
 
 /-- `interleavedToSingle` satisfies an explicit Phase 1 query budget `Q n * (qStep n + 1)` and
 Phase 2 query budget `Q n * (qStep n + 1) + qFinish n` whenever `adversary.IsQueryBounded Q qStep

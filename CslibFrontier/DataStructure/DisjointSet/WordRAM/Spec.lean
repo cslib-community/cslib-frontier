@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Program
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -77,8 +77,7 @@ theorem allocSpanCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) {x : Da
       x₁.regs rBase = b ∧
       x₁.regs rFrontier = b + (2 * n + 1) ∧
       x₁.regs rLen = n := by
-  refine WP.exists_execWithin ?_
-  wram_exec [allocSpanCode, hfr, hn]
+  wram_exec * [allocSpanCode]
   refine ⟨rfl, by wram_simp, by wram_simp; omega, by wram_simp [hn]⟩
 
 /-- `initSetupCode` initializes `mem[b] := n` and `mem[b + 1 + i] := i` on zeroed
@@ -93,46 +92,30 @@ theorem initSetupCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) {x₁ :
       MatchesState b n (UnionFind.init n) y.mem ∧
       Modifies (Block.mk b (2 * n + 1)).footprint x₁.mem y.mem := by
   refine WP.exists_execWithin (WP.bounded hbdd ?_)
-  wram_exec [initSetupCode, hb, hn]
-  refine WP.name fun x₀ hx₀ => ?_
+  wram_exec * [initSetupCode]
   let P (j : ℕ) (z : Data 17) : Prop :=
-    z.regs rOne = 1 ∧ z.regs rBase = b ∧ z.regs rLen = n ∧
-      z.regs rFrontier = b + (2 * n + 1) ∧ z.regs rPar = b + 1 + j ∧
-      (∀ i < j, z.mem (b + 1 + i) = i) ∧
-      (∀ a, ¬(b + 1 ≤ a ∧ a < b + 1 + j) → z.mem a = x₀.mem a)
-  have hcur0 : x₀.regs rCur = 0 := by rw [hx₀]; wram_simp
-  have hP0 : P (x₀.regs rCur) x₀ := by
-    rw [hcur0]
-    exact ⟨by rw [hx₀]; wram_simp, by rw [hx₀]; wram_simp [hb], by rw [hx₀]; wram_simp [hn],
-      by rw [hx₀]; wram_simp [hfr], by rw [hx₀]; wram_simp, fun _ hi => (Nat.not_lt_zero _ hi).elim,
-      fun _ _ => rfl⟩
-  obtain ⟨y, hy_loop, hPn, _⟩ := ExecWithin.loop_count (w := w) (N := n) (T := 3)
-    (index := rCur) (limit := rLen) (body := initLoopBody) P
-    (fun z hz => hz.2.2.1)
-    (fun z hz hj => by
-      obtain ⟨ho, hbz, hnz, hfrz, hparz, hpref, hout⟩ := hz
-      refine WP.exists_execWithin ?_
-      wram_exec [initLoopBody, ho, hparz]
-      have hstep := prefix_write_step hpref hout rfl
-      exact ⟨⟨by wram_simp [ho], by wram_simp [hbz], by wram_simp [hnz],
-        by wram_simp [hfrz], by wram_simp [hparz, ho]; omega, hstep.1, hstep.2⟩,
-        by wram_simp [ho]⟩)
-    (by rw [hcur0]; exact Nat.zero_le n) hP0
-  refine WP.of_execWithin hy_loop fun hbdd_y => ?_
-  obtain ⟨_, hby, hny, hfry, _, hpref, hout⟩ := hPn
-  have hx₀_mem : x₀.mem = Function.update x₁.mem b n := by
-    ext a
-    rw [hx₀]
-    rfl
-  have hm : MatchesState b n (UnionFind.init n) y.mem := by
-    refine MatchesState.init ?_ hpref fun i hi => ?_
-    · rw [hout b (by omega), hx₀_mem, Function.update_self]
-    · rw [hout (b + 1 + n + i) (by omega), hx₀_mem, Function.update_of_ne (by omega)]
-      exact hzero _ (by simp only [Block.mem_footprint, Block.Owns]; omega)
-  refine ⟨by rw [hcur0]; omega, hfry,
-    Rep.of_matches hbdd_y hby hny hm (UnionFind.rep_init n), hm, fun a ha => ?_⟩
-  simp only [Block.mem_footprint, Block.Owns] at ha
-  rw [hout a (by omega), hx₀_mem, Function.update_of_ne (by omega)]
+    z.regs rPar = b + 1 + j ∧
+    (∀ i < j, z.mem (b + 1 + i) = i) ∧
+    (∀ a, ¬(b + 1 ≤ a ∧ a < b + 1 + j) → z.mem a = Function.update x₁.mem b n a)
+  wram_loop_count P limit n cost 3 [hn, Data.write_mem, Nat.zero_le]
+  · intro j hj v m hidx ⟨hparz, hpref, hout⟩
+    wram_exec * [initLoopBody, hidx, hparz]
+    have hstep := prefix_write_step hpref hout rfl
+    wram_simp [P, Data.write_mem, hparz]
+    exact ⟨by omega, hstep.1, hstep.2⟩
+  · intro v m _ ⟨_, hpref, hout⟩ hbdd_y
+    have hm : MatchesState b n (UnionFind.init n) m := by
+      refine MatchesState.init ?_ hpref fun i hi => ?_
+      · rw [hout b (by omega), Function.update_self]
+      · rw [hout (b + 1 + n + i) (by omega)]
+        update_simp
+        exact hzero _ (by simp only [Block.mem_footprint, Block.Owns]; omega)
+    refine ⟨by omega, by wram_simp [hfr],
+      Rep.of_matches hbdd_y (by wram_simp [hb]) (by wram_simp [hn])
+        (by rwa [Data.havoc_mem]) (UnionFind.rep_init n), hm, fun a ha => ?_⟩
+    simp only [Block.mem_footprint, Block.Owns] at ha
+    rw [hout a (by omega)]
+    update_simp
 
 /-! ## Two-pass path-compressing `find` -/
 
@@ -149,7 +132,7 @@ private theorem findRootLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   have hp_mem : x.mem (b + 1 + cur.val) = uf.parent cur.val := hmem cur.val hcur_lt
   have hcond : (Cond.eq rFlag rOne).Holds x := by simp only [Cond.holds_eq, hflag, hone]
   refine WP.exists_execWithin (WP.loop_iter hcond ?_)
-  wram_exec [findRootBody, hpbase, hcur, hp_mem]
+  wram_exec * [findRootBody]
   case pos =>
     refine WP.loop_exit (by simp only [Cond.holds_eq]; wram_simp [hone]) ?_
     refine ⟨?_, ?_, rfl⟩
@@ -196,16 +179,16 @@ private theorem compress_step_parent_eq {b n : ℕ} {uf : Batteries.UnionFind}
   by_cases hjeq : j = cur.val
   · subst hjeq
     simp only [↓reduceIte]
-    rw [hy_out (b + 1 + cur.val) (fun k _ hk heq => by
-      have : k = cur.val := by omega
-      subst this; omega), Function.update_self]
+    rw [hy_out (b + 1 + cur.val) fun k _ hk heq =>
+        absurd ((by omega : k = cur.val) ▸ hk) (Nat.not_le_of_gt hrank_lt),
+      Function.update_self]
   · simp only [hjeq, hpar_arr, ↓reduceIte]
     by_cases hjn : uf.rank uf.arr[cur.val].parent ≤ uf.rank j
     · exact hy_par j hj hjn
-    · rw [hy_out (b + 1 + j) (fun k _ hk heq => by
-        have : k = j := by omega
-        subst this; omega), Function.update_of_ne (by omega), hmem j hj hle]
-      exact (UnionFind.find_parent_of_rank_lt uf next (Nat.lt_of_not_ge hjn)).symm
+    · rw [hy_out (b + 1 + j) fun k _ hk heq => hjn ((by omega : k = j) ▸ hk)]
+      update_simp
+      exact (hmem j hj hle).trans
+        (UnionFind.find_parent_of_rank_lt uf next (Nat.lt_of_not_ge hjn)).symm
 
 private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {uf : Batteries.UnionFind} (hsz : uf.size = n) (cur : Fin uf.size) {x : Data 17}
@@ -220,7 +203,7 @@ private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   have hcur_lt : cur.val < n := hsz ▸ cur.isLt
   have hcond : (Cond.eq rFlag rOne).Holds x := by simp only [Cond.holds_eq, hflag, hone]
   refine WP.exists_execWithin (WP.loop_iter hcond ?_)
-  wram_exec [compressBody, hcur, hroot, hpbase, hmem cur.val hcur_lt (Nat.le_refl _)]
+  wram_exec * [compressBody, hmem cur.val hcur_lt (Nat.le_refl _)]
   case pos =>
     have hpar_self : uf.parent cur.val = cur.val := Batteries.UnionFind.rootD_eq_self.mp hc.symm
     have hpar_arr : uf.arr[cur.val].parent = cur.val :=
@@ -229,9 +212,9 @@ private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       ⟨?_, fun j hj hle => ?_, fun _ _ => rfl⟩
     · rw [UnionFind.findSteps_eq uf cur, ite_eq_left hpar_arr]
     · rw [UnionFind.find_parent_eq]
-      by_cases hjeq : j = cur.val
-      · subst hjeq; simp only [↓reduceIte]; exact (hmem cur.val hj hle).trans (hpar_self.trans hc)
-      · simp only [hjeq, hpar_arr, ↓reduceIte]; exact hmem j hj hle
+      rcases eq_or_ne j cur.val with rfl | hjeq
+      · simpa only [Data.set_mem, ↓reduceIte] using (hmem cur.val hj hle).trans (hpar_self.trans hc)
+      · simpa only [Data.set_mem, hjeq, hpar_arr, ↓reduceIte] using hmem j hj hle
   case neg =>
     refine WP.name fun x₁ hx₁ => ?_
     have hpar_arr : uf.arr[cur.val].parent ≠ cur.val := by
@@ -243,25 +226,26 @@ private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       rw [show next.val = uf.parent cur.val from (Batteries.UnionFind.parentD_eq cur.isLt).symm,
         Batteries.UnionFind.rootD_parent]
     have _ := Nat.sub_lt_sub_left (uf.lt_rankMax cur.val) hrank_lt
-    have hx₁_mem : x₁.mem = Function.update x.mem (b + 1 + cur.val) (uf.rootD cur.val) := by
-      ext a; rw [hx₁]; rfl
+    have hx₁_mem : x₁.mem = Function.update x.mem (b + 1 + cur.val) (uf.rootD cur.val) :=
+      congrArg Data.mem hx₁
     have hmem_next : ∀ j < n, uf.rank next.val ≤ uf.rank j → x₁.mem (b + 1 + j) = uf.parent j := by
       intro j hj hle
-      have hne : j ≠ cur.val := fun h => by subst h; omega
+      have hne : j ≠ cur.val := fun h => Nat.not_le_of_gt hrank_lt (h ▸ hle)
       update_simp [hx₁_mem]
       exact hmem j hj (Nat.le_trans (Nat.le_of_lt hrank_lt) hle)
     obtain ⟨y, hy, hy_par, hy_out⟩ := compressLoop_exec hfit hsz next (x := x₁)
-      (by rw [hx₁]; wram_simp [hpbase]) (by rw [hx₁]; wram_simp [hone])
-      (by rw [hx₁]; wram_simp [hflag])
-      (by rw [hx₁]; wram_simp [next, Batteries.UnionFind.parentD_eq cur.isLt])
-      (by rw [hx₁]; wram_simp [hroot, hroot_next]) hmem_next
+      (by wram_simp [hx₁, hpbase]) (by wram_simp [hx₁, hone]) (by wram_simp [hx₁, hflag])
+      (by wram_simp [hx₁, next, Batteries.UnionFind.parentD_eq cur.isLt])
+      (by wram_simp [hx₁, hroot, hroot_next]) hmem_next
     have hpos_next := UnionFind.findSteps_pos uf next
     refine WP.of_execWithin hy ⟨?_,
       compress_step_parent_eq cur hpar_arr hmem hy_par (fun a ha => by
         rw [hy_out a ha, hx₁_mem]),
       fun a ha => by
+        have := ha cur.val hcur_lt (Nat.le_refl _)
         rw [hy_out a (fun k hk hle' => ha k hk (Nat.le_trans (Nat.le_of_lt hrank_lt) hle')),
-          hx₁_mem, Function.update_of_ne (ha cur.val hcur_lt (Nat.le_refl _))]⟩
+          hx₁_mem]
+        update_simp⟩
     rw [UnionFind.findSteps_eq uf cur, ite_eq_right hpar_arr]
     dsimp only [next] at hpos_next ⊢
     omega
@@ -284,66 +268,48 @@ theorem findCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
         ⟨c.1, (UnionFind.compressWithSteps_size s.uf elem').trans s.size_eq, s.numComp⟩ y.mem ∧
       Modifies (Block.mk (b + 1) n).footprint x.mem y.mem := by
   intro elem' c
-  refine WP.exists_execWithin ?_
-  wram_exec [findCode, hstart]
-  refine WP.name fun x₁ hx₁ => ?_
-  obtain ⟨y₁, hy₁, hy₁_cur, hy₁_mem⟩ := findRootLoop_exec hfit s.size_eq elem'
-    (x := x₁)
-    (by rw [hx₁]; wram_simp [hpbase])
-    (by rw [hx₁]; wram_simp [hone])
-    (by rw [hx₁]; wram_simp)
-    (by rw [hx₁]; wram_simp [elem'])
-    (by intro i hi; rw [hx₁]; exact hm.parent_eq i hi)
-  refine WP.of_execWithin hy₁ ?_
-  have hy₁_start : y₁.regs rStart = elem.val :=
-    (hy₁.regs_eq (by decide)).trans (by rw [hx₁]; wram_simp [hstart])
-  have hy₁_pbase : y₁.regs rPBase = b + 1 :=
-    (hy₁.regs_eq (by decide)).trans (by rw [hx₁]; wram_simp [hpbase])
-  have hy₁_one : y₁.regs rOne = 1 :=
-    (hy₁.regs_eq (by decide)).trans (by rw [hx₁]; wram_simp [hone])
-  have hy₁_mem_x : y₁.mem = x.mem := hy₁_mem.trans (by rw [hx₁]; rfl)
-  wram_exec [hy₁_cur, hy₁_start]
-  refine WP.name fun x₂ hx₂ => ?_
-  have hx₂_mem_x : x₂.mem = x.mem := (by rw [hx₂]; rfl : x₂.mem = y₁.mem).trans hy₁_mem_x
-  obtain ⟨y₂, hy₂, hy₂_par, hy₂_out⟩ := compressLoop_exec hfit s.size_eq elem'
-    (x := x₂)
-    (by rw [hx₂]; wram_simp [hy₁_pbase])
-    (by rw [hx₂]; wram_simp [hy₁_one])
-    (by rw [hx₂]; wram_simp)
-    (by rw [hx₂]; wram_simp [elem'])
-    (by rw [hx₂]; wram_simp)
-    (fun j hj _ => by rw [hx₂_mem_x]; exact hm.parent_eq j hj)
-  refine WP.of_execWithin hy₂ ⟨?_, ?_, ?_, fun a ha => ?_⟩
-  · have hpos := UnionFind.findSteps_pos s.uf elem'
-    omega
-  · exact (hy₂.regs_eq (by decide)).trans (by rw [hx₂]; wram_simp [elem'])
-  · refine ⟨?_, fun j hj => ?_, fun j hj => ?_⟩
-    · rw [hy₂_out b (fun _ _ _ => by omega), hx₂_mem_x]
-      exact hm.numComp_eq
-    · dsimp only [c]
-      rw [UnionFind.compressWithSteps_fst]
-      by_cases hle : s.uf.rank elem'.val ≤ s.uf.rank j
-      · exact hy₂_par j hj hle
-      · rw [hy₂_out (b + 1 + j) (fun k _ hk heq => by
-          have : k = j := by omega
-          subst this
-          omega), hx₂_mem_x]
-        exact (hm.parent_eq j hj).trans
-          (UnionFind.find_parent_of_rank_lt s.uf elem' (Nat.lt_of_not_ge hle)).symm
-    · rw [hy₂_out (b + 1 + n + j) (fun k hk _ => by omega), hx₂_mem_x]
-      simp only [c, UnionFind.compressWithSteps_fst, UnionFind.find_rank]
-      exact hm.rank_eq j hj
-  · simp only [Block.mem_footprint, Block.Owns] at ha
-    rw [hy₂_out a (fun k hk _ => by omega), hx₂_mem_x]
+  wram_exec * [findCode]
+  wram_call (findRootLoop_exec hfit s.size_eq elem' ..) framed [hpbase, hone]
+    with v₁ m₁ ⟨hy₁_cur, hy₁_mem⟩
+  · wram_exec * []
+    wram_call (compressLoop_exec hfit s.size_eq elem' ..)
+        framed [hpbase, hone, hstart, hy₁_cur]
+      with v₂ m₂ ⟨hy₂_par, hy₂_out⟩
+    · refine ⟨by have := UnionFind.findSteps_pos s.uf elem'; omega,
+        by wram_simp [hy₁_cur, elem'], ?_, fun a ha => ?_⟩
+      · refine ⟨?_, fun j hj => ?_, fun j hj => ?_⟩
+        · wram_simp [hy₂_out b (fun _ _ _ => by omega), hy₁_mem, hm.numComp_eq]
+        · dsimp only [c]
+          rw [UnionFind.compressWithSteps_fst]
+          by_cases hle : s.uf.rank elem'.val ≤ s.uf.rank j
+          · exact hy₂_par j hj hle
+          · rw [hy₂_out (b + 1 + j) (fun k _ hk heq => by
+              have : k = j := by omega
+              subst this
+              omega), hy₁_mem]
+            exact (hm.parent_eq j hj).trans
+              (UnionFind.find_parent_of_rank_lt s.uf elem' (Nat.lt_of_not_ge hle)).symm
+        · rw [hy₂_out (b + 1 + n + j) (fun k hk _ => by omega), hy₁_mem]
+          simp only [c, UnionFind.compressWithSteps_fst, UnionFind.find_rank]
+          exact hm.rank_eq j hj
+      · simp only [Block.mem_footprint, Block.Owns] at ha
+        rw [hy₂_out a (fun k hk _ => by omega), hy₁_mem]
+    · wram_simp [elem']
+    · intro j hj _
+      wram_simp [hy₁_mem, hm.parent_eq j hj]
+  · wram_simp [elem']
+  · exact hm.parent_eq
 
 /-! ## Union-by-rank `link` -/
 
 private theorem update_parent_eq {b n : ℕ} {uf : Batteries.UnionFind} {mem : ℕ → ℕ}
     (hpar : ∀ i < n, mem (b + 1 + i) = uf.parent i) (c p : ℕ) {i : ℕ} (hi : i < n) :
     Function.update mem (b + 1 + c) p (b + 1 + i) = if c = i then p else uf.parent i := by
-  by_cases hci : c = i
-  · subst hci; simp only [↓reduceIte, Function.update_self]
-  · rw [ite_eq_right hci, Function.update_of_ne (by omega)]; exact hpar i hi
+  rcases eq_or_ne c i with rfl | hci
+  · simp only [↓reduceIte, Function.update_self]
+  · rw [ite_eq_right hci]
+    update_simp
+    exact hpar i hi
 
 private theorem matchesState_link_no_promote {b n : ℕ} {s : UnionFind.State n} {mem : ℕ → ℕ}
     (hm : MatchesState b n s mem) {rx ry : Fin s.uf.size}
@@ -356,7 +322,8 @@ private theorem matchesState_link_no_promote {b n : ℕ} {s : UnionFind.State n}
       (Function.update (Function.update mem (b + 1 + child) par) b (s.numComp - 1)) where
   numComp_eq := Function.update_self _ _ _
   parent_eq i hi := by
-    rw [Function.update_of_ne (by omega), Batteries.UnionFind.parent_link hyroot, ite_eq_right hne]
+    update_simp
+    rw [Batteries.UnionFind.parent_link hyroot, ite_eq_right hne]
     by_cases hlt : s.uf.rank ry.val < s.uf.rank rx.val
     · simp only [hlt, ↓reduceIte]; exact update_parent_eq hm.parent_eq ry.val rx.val hi
     · simp only [hlt, ↓reduceIte]; exact update_parent_eq hm.parent_eq rx.val ry.val hi
@@ -390,8 +357,9 @@ private theorem matchesState_link_le_eq {b n : ℕ} {s : UnionFind.State n} {mem
       exact hm.rank_eq i hi
 
 private theorem modifies_update_of_mem {F : Finset ℕ} {m : ℕ → ℕ} {a v : ℕ} (ha : a ∈ F) :
-    Modifies F m (Function.update m a v) := fun _ hc =>
-  Function.update_of_ne (fun heq => by subst heq; exact hc ha) _ _
+    Modifies F m (Function.update m a v) := fun x hc => by
+  have : x ≠ a := fun h => hc (h ▸ ha)
+  update_simp
 
 /-- `linkCode` links distinct roots `rx, ry` by rank matching `Batteries.UnionFind.link` and
 decrements `mem[b]` within `18` instructions. -/
@@ -419,9 +387,8 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     simp only [Block.mem_footprint, Block.Owns]; omega
   have hfp_ry : b + 1 + n + ry.val ∈ (Block.mk b (2 * n + 1)).footprint := by
     simp only [Block.mem_footprint, Block.Owns]; omega
-  refine WP.exists_execWithin ?_
   by_cases hxy : rx.val = ry.val
-  · wram_exec [linkCode, hans, hroot, hxy]
+  · wram_exec * [linkCode, hxy]
     refine ⟨by wram_simp [hxy], ?_, Modifies.refl _ _⟩
     simp only [Data.set_mem, hxy, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
       UnionFind.link_self s.uf hyroot hxy]
@@ -432,7 +399,7 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     have hnc_m : x.mem b = s.numComp := hm.numComp_eq
     have hbne : (rx.val != ry.val) = true := bne_iff_ne.mpr hxy
     by_cases hgt : s.uf.rank ry.val < s.uf.rank rx.val
-    · wram_exec [linkCode, hans, hroot, hxy, hb, hn, hpbase, hone, hrk_x, hrk_y, hnc_m, hgt]
+    · wram_exec * [linkCode, hxy, hgt]
       refine ⟨by wram_simp [hxy], ?_, ?_⟩
       · simpa only [Data.set_mem, Data.write_mem, hbne, hgt, ↓reduceIte] using
           matchesState_link_no_promote hm hyroot hxy (by omega)
@@ -443,14 +410,14 @@ theorem linkCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
           have := s.size_eq
           have := hvalid.rank_succ_lt_of_ne_roots rx.isLt ry.isLt hxroot hyroot hxy heq
           omega
-        wram_exec [linkCode, hans, hroot, hxy, hb, hn, hpbase, hone, hrk_x, hrk_y, hnc_m, hgt, heq]
+        wram_exec * [linkCode, hxy, hgt, heq]
         refine ⟨by wram_simp [hxy], ?_, ?_⟩
         · simpa only [Data.set_mem, Data.write_mem, hbne, ↓reduceIte] using
             matchesState_link_le_eq hm hyroot hxy heq
         · simpa only [Data.set_mem, Data.write_mem, Finset.union_self] using
             ((modifies_update_of_mem hfp_px).trans (modifies_update_of_mem hfp_ry)).trans
               (modifies_update_of_mem hfp_b)
-      · wram_exec [linkCode, hans, hroot, hxy, hb, hn, hpbase, hone, hrk_x, hrk_y, hnc_m, hgt, heq]
+      · wram_exec * [linkCode, hxy, hgt, heq]
         refine ⟨by wram_simp [hxy], ?_, ?_⟩
         · simpa only [Data.set_mem, Data.write_mem, hbne, hgt, ↓reduceIte] using
             matchesState_link_no_promote hm hyroot hxy heq
@@ -492,43 +459,14 @@ private theorem twoFindsCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       MatchesState b n ⟨c₂.1, hsz₂, s.numComp⟩ z.mem ∧
       Modifies (Block.mk b (2 * n + 1)).footprint d.mem z.mem := by
   intro x' c₁ hsz₁ y' c₂ hsz₂
-  refine WP.exists_execWithin ?_
-  wram_exec [twoFindsCode, hxreg]
-  refine WP.name fun d₁ hd₁ => ?_
-  obtain ⟨z₁, hz₁, hz₁_root, hz₁_m, hz₁_mod⟩ :=
-    findCode_exec hfit xElem (x := d₁)
-      (by rw [hd₁]; wram_simp [hpbase])
-      (by rw [hd₁]; wram_simp [hone])
-      (by rw [hd₁]; wram_simp)
-      (by rw [hd₁]; exact hm)
-  refine WP.of_execWithin hz₁ ?_
-  have hz₁_b : z₁.regs rBase = b := (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp [hb])
-  have hz₁_n : z₁.regs rLen = n := (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp [hn])
-  have hz₁_1 : z₁.regs rOne = 1 := (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp [hone])
-  have hz₁_pb : z₁.regs rPBase = b + 1 :=
-    (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp [hpbase])
-  have hz₁_y : z₁.regs rArgY = yElem.val :=
-    (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp [hyreg])
-  have hz₁_z : z₁.regs rZero = d.regs rZero :=
-    (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp)
-  have hz₁_t0 : z₁.regs rTag0 = d.regs rTag0 :=
-    (hz₁.regs_eq (by decide)).trans (by rw [hd₁]; wram_simp)
-  wram_exec [hz₁_root, hz₁_y]
-  refine WP.name fun d₂ hd₂ => ?_
-  obtain ⟨z₂, hz₂, hz₂_root, hz₂_m, hz₂_mod⟩ :=
-    findCode_exec hfit (s := ⟨c₁.1, hsz₁, s.numComp⟩) yElem (x := d₂)
-      (by rw [hd₂]; wram_simp [hz₁_pb])
-      (by rw [hd₂]; wram_simp [hz₁_1])
-      (by rw [hd₂]; wram_simp)
-      (by rw [hd₂]; exact hz₁_m)
-  refine WP.of_execWithin hz₂ ⟨?_,
-    (hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp [hz₁_b]),
-    (hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp [hz₁_n]),
-    (hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp [hz₁_1]),
-    (hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp [hz₁_pb]),
-    (hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp [hz₁_z]),
-    (hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp [hz₁_t0]),
-    ?_, ?_, hz₂_m, ?_⟩
+  wram_exec * [twoFindsCode]
+  wram_call (findCode_exec hfit xElem ..) framed [hpbase, hone, hxreg]
+    with v₁ m₁ ⟨hz₁_root, hz₁_m, hz₁_mod⟩
+  wram_exec * []
+  wram_call (findCode_exec hfit (s := ⟨c₁.1, hsz₁, s.numComp⟩) yElem ..)
+      framed [hb, hn, hpbase, hone, hyreg, hz₁_m]
+    with v₂ m₂ ⟨hz₂_root, hz₂_m, hz₂_mod⟩
+  refine ⟨?_, ?_, ?_, hz₂_m, ?_⟩
   · have hs1 : c₁.2.2 = UnionFind.findSteps s.uf x' :=
       congrArg (fun p => p.2.2) (UnionFind.compressWithSteps_eq s.uf x')
     have hs2 : c₂.2.2 = UnionFind.findSteps c₁.1 y' :=
@@ -537,19 +475,12 @@ private theorem twoFindsCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     omega
   · have hr1 : c₁.2.1.val = s.uf.rootD xElem.val :=
       congrArg (fun p => p.2.1.val) (UnionFind.compressWithSteps_eq s.uf x')
-    exact ((hz₂.regs_eq (by decide)).trans (by rw [hd₂]; wram_simp)).trans hr1.symm
+    wram_simp [hz₁_root, hr1]
   · have hr2 : c₂.2.1.val = c₁.1.rootD yElem.val :=
       congrArg (fun p => p.2.1.val) (UnionFind.compressWithSteps_eq c₁.1 y')
     exact hz₂_root.trans hr2.symm
-  · have hmod₁ : Modifies (Block.mk b (2 * n + 1)).footprint d.mem z₁.mem := by
-      have : d₁.mem = d.mem := by rw [hd₁]; rfl
-      rw [← this]
-      exact modifies_parent_to_block hz₁_mod
-    have hmod₂ : Modifies (Block.mk b (2 * n + 1)).footprint z₁.mem z₂.mem := by
-      have : d₂.mem = z₁.mem := by rw [hd₂]; rfl
-      rw [← this]
-      exact modifies_parent_to_block hz₂_mod
-    simpa only [Finset.union_self] using hmod₁.trans hmod₂
+  · simpa only [Finset.union_self] using
+      (modifies_parent_to_block hz₁_mod).trans (modifies_parent_to_block hz₂_mod)
 
 private theorem opCode_same_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {s : UnionFind.State n} {x : Data 17} (xElem yElem : Fin n)
@@ -561,30 +492,22 @@ private theorem opCode_same_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       MatchesState b n (UnionFind.step s (.same xElem yElem)).state y.mem ∧
       Modifies (Block.mk b (2 * n + 1)).footprint x.mem y.mem := by
   obtain ⟨ht1, ht0, hxreg, hyreg⟩ := harg
-  refine WP.exists_execWithin ?_
-  wram_exec [opCode, ht1, hb]
-  refine WP.name fun x₀ hx₀ => ?_
-  obtain ⟨z, hz, hzb, hzn, _, _, hzz, hzt0, hz_r1, hz_r2, hz_m, hz_mod⟩ :=
-    twoFindsCode_exec hfit xElem yElem (d := x₀)
-      (by rw [hx₀]; wram_simp [hb]) (by rw [hx₀]; wram_simp [hn])
-      (by rw [hx₀]; wram_simp) (by rw [hx₀]; wram_simp)
-      (by rw [hx₀]; wram_simp [hxreg]) (by rw [hx₀]; wram_simp [hyreg]) (by rw [hx₀]; exact hm)
-  refine WP.of_execWithin hz ?_
-  have hzt0' : z.regs rTag0 = 0 := hzt0.trans (by rw [hx₀]; wram_simp [ht0])
-  have hzz' : z.regs rZero = 0 := hzz.trans (by rw [hx₀]; wram_simp)
-  have hmod_z : Modifies (Block.mk b (2 * n + 1)).footprint x.mem z.mem := by
-    have : x₀.mem = x.mem := by rw [hx₀]; rfl
-    rwa [← this]
-  wram_exec [hzt0', hzz', hz_r1, hz_r2]
+  wram_exec * [opCode]
+  wram_call (twoFindsCode_exec hfit xElem yElem (by wram_simp [hb]) (by wram_simp [hn])
+      (by wram_simp) (by wram_simp) (by wram_simp [hxreg]) (by wram_simp [hyreg]) hm)
+    with z ⟨hzb, hzn, _, _, hzz, hzt0, hz_r1, hz_r2, hz_m, hz_mod⟩
+  have hzt0' : z.regs rTag0 = 0 := hzt0.trans (by wram_simp [ht0])
+  have hzz' : z.regs rZero = 0 := hzz.trans (by wram_simp)
+  wram_exec * []
   case pos =>
     refine ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
-      by wram_simp [hzb], by wram_simp [hzn], hz_m, hmod_z⟩
+      by wram_simp [hzb], by wram_simp [hzn], hz_m, hz_mod⟩
     have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).2.1.val ==
         (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).2.1.val) = true := beq_iff_eq.mpr hc
     simp only [decodeOp, UnionFind.step, hbeq]; wram_simp
   case neg =>
     refine ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
-      by wram_simp [hzb], by wram_simp [hzn], hz_m, hmod_z⟩
+      by wram_simp [hzb], by wram_simp [hzn], hz_m, hz_mod⟩
     have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).2.1.val ==
         (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).2.1.val) = false := beq_false_of_ne hc
     simp only [decodeOp, UnionFind.step, hbeq]; wram_simp
@@ -608,18 +531,12 @@ private theorem opCode_union_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   set s := stateOfMem b n x.mem
   have hm : MatchesState b n s x.mem := hr.matchesState
   obtain ⟨ht1, ht0, hxreg, hyreg⟩ := harg
-  refine WP.exists_execWithin ?_
-  wram_exec [opCode, ht1, hr.base_eq]
-  refine WP.name fun x₀ hx₀ => ?_
-  obtain ⟨z, hz, hzb, hzn, hz1, hzpb, hzz, hzt0, hz_r1, hz_r2, hz_m, hz_mod⟩ :=
-    twoFindsCode_exec hfit xElem yElem (d := x₀)
-      (by rw [hx₀]; wram_simp [hr.base_eq]) (by rw [hx₀]; wram_simp [hr.size_eq])
-      (by rw [hx₀]; wram_simp) (by rw [hx₀]; wram_simp)
-      (by rw [hx₀]; wram_simp [hxreg]) (by rw [hx₀]; wram_simp [hyreg]) (by rw [hx₀]; exact hm)
-  refine WP.of_execWithin hz ?_
-  have hzt0' : z.regs rTag0 ≠ 0 := by rw [hzt0, hx₀]; wram_simp; exact ht0
-  have hzz' : z.regs rZero = 0 := hzz.trans (by rw [hx₀]; wram_simp)
-  wram_exec [hzt0', hzz']
+  wram_exec * [opCode]
+  wram_call (twoFindsCode_exec hfit xElem yElem ..) [hr.base_eq, hr.size_eq, hxreg, hyreg, hm]
+    with z ⟨hzb, hzn, hz1, hzpb, hzz, hzt0, hz_r1, hz_r2, hz_m, hz_mod⟩
+  have hzt0' : z.regs rTag0 ≠ 0 := by rw [hzt0]; wram_simp; exact ht0
+  have hzz' : z.regs rZero = 0 := hzz.trans (by wram_simp)
+  wram_exec * [hzt0']
   let x' : Fin s.uf.size := ⟨xElem.val, s.size_eq.symm ▸ xElem.isLt⟩
   let c₁ := UnionFind.compressWithSteps s.uf x'
   have hsz₁ : c₁.1.size = n := (UnionFind.compressWithSteps_size s.uf x').trans s.size_eq
@@ -643,8 +560,8 @@ private theorem opCode_union_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     linkCode_exec hfit (s := ⟨c₂.1, hsz₂, s.numComp⟩) hvalid₂ hxroot hyroot
       (hr.uf_rep.numComp_eq ▸ p.numComponents_le) hnc_pos hzb hzn hzpb hz1 hz_r1 hz_r2 hz_m
   have hmod_w : Modifies (Block.mk b (2 * n + 1)).footprint x.mem w'.mem := by
-    have : x₀.mem = x.mem := by rw [hx₀]; rfl
-    rw [← this]; simpa only [Finset.union_self] using hz_mod.trans hw'_mod
+    wram_simp at hz_mod
+    simpa only [Finset.union_self] using hz_mod.trans hw'_mod
   refine WP.of_execWithin hw' ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
     (hw'.regs_eq (by decide)).trans hzb, (hw'.regs_eq (by decide)).trans hzn, hw'_m, hmod_w⟩
   change (if w'.regs rAns = 0 then some false else if w'.regs rAns = 1 then some true else none) =
@@ -686,9 +603,8 @@ theorem opCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       hmy.stateOfMem_eq, hmody, ht⟩
   cases o with
   | numComponents =>
-    refine WP.exists_execWithin ?_
     have ht1 : x.regs rTag1 = 1 := harg
-    wram_exec [opCode, ht1, hr.base_eq, hm.numComp_eq]
+    wram_exec * [opCode]
     exact ⟨by simp only [opCost]; omega, by wram_simp [decodeOp, UnionFind.step],
       by wram_simp [hr.base_eq], by wram_simp [hr.size_eq], hm, Modifies.refl _ _⟩
   | same xElem yElem => exact opCode_same_exec hfit xElem yElem hr.base_eq hr.size_eq hm harg
@@ -724,26 +640,20 @@ state-only potential `pot : UnionFind.State n → ℕ` and abstract step inequal
     (bounded := Rep.bounded)
     (arguments_fit := by
       intro _ o _ i _
-      have hf1 : Fits w 1 := hfit.of_le (by omega)
       cases o with
       | same x y =>
+        have := x.isLt
+        have := y.isLt
         simp only [encodeOp]
-        split_ifs
-        · exact hfit.of_le (by have := x.isLt; omega)
-        · exact hfit.of_le (by have := y.isLt; omega)
-        · exact fits_zero w
+        split_ifs <;> fits
       | union x y =>
+        have := x.isLt
+        have := y.isLt
         simp only [encodeOp]
-        split_ifs
-        · exact hf1
-        · exact hfit.of_le (by have := x.isLt; omega)
-        · exact hfit.of_le (by have := y.isLt; omega)
-        · exact fits_zero w
+        split_ifs <;> fits
       | numComponents =>
         simp only [encodeOp]
-        split_ifs
-        · exact hf1
-        · exact fits_zero w)
+        split_ifs <;> fits)
     (encode_matches := by
       intro o regs
       cases o <;> simp +decide [argMatch, encodeOp])

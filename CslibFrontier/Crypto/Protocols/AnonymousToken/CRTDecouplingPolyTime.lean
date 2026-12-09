@@ -513,7 +513,7 @@ private theorem computableInPolyTime_baseLabel_comp (setup : WordG85Setup)
 private theorem computableInPolyTime_bumpBal :
     ComputableInPolyTime (CommitMsg.bumpBal (Nullifier := List Bool) (Context := List Bool))
       encCommitMsg encCommitMsg := by
-  unfold CommitMsg.bumpBal; fun_prop
+  realize_ppt [CommitMsg.bumpBal]
 
 attribute [local fun_prop] computableInPolyTime_msgs_comp computableInPolyTime_baseLabel_comp
   computableInPolyTime_bumpBal WordG85Setup.nMult_polyTime WordG85Setup.lam_polyTime
@@ -549,59 +549,35 @@ private theorem isPPTOn_runLazyH5 (setup : WordG85Setup) (adv : WordCRTAdversary
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (lazyH5HandlerWord (setup.ivLen c.1) (setup.nMult c.1)
             (setup.nMask c.1) (setup.lam c.1)))
-        (adv c.1 (encWordCRTInput c.2))).run []) := by
-  let eCaller := encProd encUnary encWordCRTInput
-  let growth (c : ℕ × WordCRTInput) (_ : List Bool) : ℕ :=
-    8 * setup.ivLen c.1 + 8 * setup.nMult c.1 + 4 * setup.lam c.1 + 2 * setup.nMask c.1 + 15
-  have hprep : ComputableInPolyTime
-      (fun c : ℕ × WordCRTInput => (c.1, encWordCRTInput c.2))
-      eCaller (encProd encUnary encBits) := by
-    have _ : ComputableInPolyTime encWordCRTInput encWordCRTInput encBits := .of_eq fun _ => rfl
-    realize_ppt [eCaller]
-  have hhandler : IsPPTOn (encHandlerCall eCaller encUnit encWordH5Cache)
-      (encProd encBits encWordH5Cache)
-      (fun ⟨c, req, cache⟩ =>
-        lazyH5HandlerWord (setup.ivLen c.1) (setup.nMult c.1)
-          (setup.nMask c.1) (setup.lam c.1) req cache) := by
-    realize_ppt [lazyH5HandlerWord, canonicalizeWordH5Query, eCaller]
-  have hgrowth : PolyBounded
-      (fun p : (ℕ × WordCRTInput) × List Bool => (encProd eCaller encBits p).length)
-      (fun ⟨c, w⟩ => growth c w) :=
-    (show ComputableInPolyTime (fun p : (ℕ × WordCRTInput) × List Bool => growth p.1 p.2)
-      (encProd eCaller encBits) encUnary by
-      realize_ppt [growth, eCaller]).polyBounded
-  exact hadv.run_interpret_preprocess_of_bounded_growth (operationEncoding := encUnit)
-    (growth := growth) hprep hhandler (.const []) (fun _ _ => True) (fun _ => trivial) hgrowth
+        (adv c.1 (encWordCRTInput c.2))).run []) :=
+  hadv.run_interpret_preprocess_of_bounded_growth (operationEncoding := encUnit)
+    (prepare := fun c : ℕ × WordCRTInput => (c.1, encWordCRTInput c.2))
+    (growth := fun c _ =>
+      8 * setup.ivLen c.1 + 8 * setup.nMult c.1 + 4 * setup.lam c.1 + 2 * setup.nMask c.1 + 15)
+    (by realize_ppt) (by realize_ppt [lazyH5HandlerWord, canonicalizeWordH5Query]) (.const [])
+    (fun _ _ => True) (fun _ => trivial)
+    (show ComputableInPolyTime _ (encProd (encProd encUnary encWordCRTInput) encBits) encUnary by
+      realize_ppt).polyBounded
     fun c req cache _ res hres => ⟨trivial, lazyH5HandlerWord_growth _ _ _ _ req cache hres⟩
 
 private theorem isPPTOn_runBadH5WordWithChallenge (setup : WordG85Setup)
     (adv : WordCRTAdversary) (hadv : IsOraclePPT encBool adv) :
     IsPPTOn encWordBadH5Args encWordBadH5Result (runBadH5WordWithChallenge setup adv) := by
-  have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
-      (List.range (setup.qTok a.n)).mapM fun j =>
-        if j = a.jStar then pure (List.replicate (setup.lam a.n) false)
-        else setup.Com.openSample a.n) := by
-    refine IsPPTOn.mapMWith (element := encUnary) ?_ (by realize_ppt)
-    have _ := setup.Com.openSample_ppt
-    realize_ppt
+  have _ := setup.Com.openSample_ppt
+  have _ := setup.ivGen_ppt
   have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun _ => BitString.sampleList (setup.lam a.n)) :=
     IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
   have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun j => setup.ivGen a.n a.ck j) :=
-    IsPPTOn.mapMWith (element := encUnary) (by
-      have _ := setup.ivGen_ppt
-      realize_ppt) (by realize_ppt)
+    IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
   have _ : IsPPTOn encWordBadH5Args (encList encWordGateTable) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun _ =>
         (List.range (setup.nMult a.n)).mapM fun _ => BitString.sampleList (setup.nMask a.n)) :=
     IsPPTOn.mapMWith (element := encUnary)
       (IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)) (by realize_ppt)
   have _ := isPPTOn_runLazyH5 setup adv hadv
-  have _ : ComputableInPolyTime encCommitMsg encCommitMsg encBits := .of_eq fun _ => rfl
-  unfold runBadH5WordWithChallenge
-  dsimp only
-  realize_ppt
+  realize_ppt [runBadH5WordWithChallenge]
 
 private theorem computableInPolyTime_badH5WordPred (setup : WordG85Setup)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -619,7 +595,6 @@ private theorem computableInPolyTime_badH5WordPred (setup : WordG85Setup)
       (fun x => badH5WordPred setup (n x) (ck x) (jStar x) (ivStar x) (dStar x) (m0 x) (cStar x)
         (q x))
       encIn encBool := by
-  have _ : ComputableInPolyTime encCommitMsg encCommitMsg encBits := .of_eq fun _ => rfl
   realize_ppt [badH5WordPred]
 
 attribute [local fun_prop] computableInPolyTime_badH5WordPred
@@ -628,16 +603,8 @@ attribute [local fun_prop] computableInPolyTime_badH5WordPred
 theorem isPPT_badH5HidingReductionWord (setup : WordG85Setup) (adv : WordCRTAdversary)
     (hadv : IsOraclePPT encBool adv) :
     (badH5HidingReductionWord setup adv).IsPPT := by
-  have _ : ComputableInPolyTime encCommitMsg encCommitMsg encBits := .of_eq fun _ => rfl
-  have _ : ComputableInPolyTime encWordBadH5HidingState encWordBadH5HidingState encBits :=
-    .of_eq fun _ => rfl
-  constructor
-  · have _ : IsPPTOn (encProd encUnary encBits) encUnary
-        (fun p => ProbComp.sampleDyadicIndex (setup.qTok p.1)) :=
-      Cslib.Probability.isPPTOn_sampleDyadicIndex (by realize_ppt)
-    realize_ppt [badH5HidingReductionWord]
-  · have _ := isPPTOn_runBadH5WordWithChallenge setup adv hadv
-    realize_ppt [badH5HidingReductionWord]
+  have _ := isPPTOn_runBadH5WordWithChallenge setup adv hadv
+  exact ⟨by realize_ppt [badH5HidingReductionWord], by realize_ppt [badH5HidingReductionWord]⟩
 
 /-- `badH5BindingReductionWord` is uniform strict PPT in the sense required by
 `CommitmentScheme.Binding`. -/
@@ -645,12 +612,8 @@ theorem isPPTOn_badH5BindingReductionWord (setup : WordG85Setup) (adv : WordCRTA
     (hadv : IsOraclePPT encBool adv) :
     IsPPTOn (encProd encUnary encBits) encWordBindingCollision
       (fun p => badH5BindingReductionWord setup adv p.1 p.2) := by
-  have _ : IsPPTOn (encProd encUnary encBits) encUnary
-      (fun p => ProbComp.sampleDyadicIndex (setup.qTok p.1)) :=
-    Cslib.Probability.isPPTOn_sampleDyadicIndex (by realize_ppt)
   have _ := isPPTOn_runBadH5WordWithChallenge setup adv hadv
   have _ := setup.Com.openSample_ppt
-  have _ : ComputableInPolyTime encCommitMsg encCommitMsg encBits := .of_eq fun _ => rfl
   realize_ppt [badH5BindingReductionWord]
 
 /-! ### 5. Eager-vs-lazy `H5` simulation and exact advantage equalities -/

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 
@@ -540,15 +541,14 @@ private theorem mergeBody_exec {w wtb wb s : ℕ}
   unfold mergeBody
   refine WP.seq ?_
   wram_call (popTwo_exec sws hn_pos trees y hyo hyn hywtb hywb hstep
-      hyi1 hyh2 hlt hpool_sz hy_sws (hfit_mem.of_le (by omega)) (hfit_mem.of_le (by omega))
+      hyi1 hyh2 hlt hpool_sz hy_sws (by fits) (by fits)
       hwf hq₂) framed with v₂ m₂
     ⟨i1_mid, q₂', q₂'', hm₂, hi1_2, hh2_2, hpool_next, hua_lt, hub_lt, hua_av, hub_av, hub_ne_a,
       hav_both, hwf1, hwf2, hq2_2, hpop1, hpop2⟩
   have hperm_ab := (popMin_perm hwf hpop1).trans ((popMin_perm hwf1 hpop2).cons _)
   have hsum_ab := (hperm_ab.map WeightedTree.wt).sum_eq
   simp only [List.map_cons, List.sum_cons] at hsum_ab
-  have hfit_wt_sum : Fits w (v₂ wA + v₂ wB) := hfit_sum.of_le (by omega)
-  wram_exec * [mergeTail, hfit_wt_sum]
+  wram_exec * (disch := first | fits | omega) [mergeTail]
   let T_new : CodeTree (Fin sws.length) :=
     .branch (trees.getD (v₂ uA) (.leaf ⟨0, hn_pos⟩)) (trees.getD (v₂ uB) (.leaf ⟨0, hn_pos⟩))
   have hget {j : ℕ} (hj : j < sws.length + s) :
@@ -950,7 +950,7 @@ theorem fromSortedCode_exec {w : ℕ} (ws : List ℕ)
   wram_exec * [fromSortedCode, fromSortedSetup, Data.init_regs, Data.init_mem_zero]
   wram_call (twoQueueCore_exec (wtb := 1) (wb := ws.length + 1) ws _ (by wram_simp) (by wram_simp)
       (by wram_simp) (by wram_simp) (by wram_simp) (Block.holdsList_init (r := 23) ws) (by omega)
-      (hfit_mem.of_le (by omega)) hfit_sum) framed with v m
+      (by fits) hfit_sum) framed with v m
     ⟨lens, hmod_tq, hout_addr, hout_eq, hlens_len, hnil, hpos⟩
   have hout_reg : v out = (if ws = [] then 1 else 4 * ws.length + 1) := by
     rw [hout_addr]
@@ -1000,11 +1000,7 @@ theorem fromSortedProgram_spec {w : ℕ} (ws : List ℕ)
     fromSortedCode_exec ws hfit_mem hfit_sum
   have hfit_out : Fits w (y.regs Reg.out + (outputList y.mem (y.regs Reg.out)).length) := by
     rw [hout_eq, hlens_len, hout_addr]
-    by_cases hws_nil : ws = []
-    · subst hws_nil
-      exact hfit_mem.of_le (by simp)
-    · simp only [hws_nil, ↓reduceIte]
-      exact hfit_mem.of_le (by omega)
+    split_ifs with h <;> (try simp only [h, List.length_nil, add_zero]) <;> fits
   have hex_list : ExecutesList w fromSortedProgram (.init ws) lens (t_exact + 1) := by
     rw [fromSortedProgram, ← hout_eq]
     exact hex_code.executesList Reg.out hfit_out
@@ -1093,13 +1089,11 @@ private theorem gather_exec {w kb pb wtb : ℕ} (ws perm sws : List ℕ) (yS : D
       exact h.get _ hp_lt_n
     wram_exec * [gatherBody, hstep, hread_p, hread_w]
     refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame, fun j hj hj' => ?_⟩
-    wram_simp [Data.write_mem]
     by_cases hjeq : j = k
     · subst hjeq
-      rw [Function.update_self]
+      update_simp
       simp [hsws_def]
-    · rw [Function.update_of_ne (by omega)]
-      exact hpreG j (by omega) hj'
+    · update_simp using hpreG j (by omega) hj'
   · intro v m _ ⟨hmodG, hdone⟩
     wram_simp [Data.havoc_mem] at hmodG hdone ⊢
     exact ⟨by omega, hmodG,
@@ -1136,8 +1130,7 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
   wram_exec *
   refine WP.loop_count (N := ws.length) (T := 9) Inv (by decide) (by wram_simp *)
     (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
-  · refine ⟨by wram_simp [Data.write_mem]; exact Function.update_self _ _ _, ?_,
-      fun _ hj => by wram_simp at hj⟩
+  · refine ⟨by update_simp, ?_, fun _ hj => by wram_simp at hj⟩
     wram_simp [Data.write_mem]
     exact Modifies.write_of_owns (base := fo) (n := ws.length + 1) ⟨le_rfl, by omega⟩ ws.length
   · intro k hk v m hstep ⟨hv_mfo, hmodSc, hpreSc⟩
@@ -1154,19 +1147,17 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
     wram_exec * [scatterBody, hstep, hread_p, hread_d]
     refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame,
       by wram_simp [Data.write_mem]; mem_frame, fun j hj hjp => ?_⟩
-    wram_simp [Data.write_mem]
     by_cases hjeq : j = k
     · subst hjeq
-      exact Function.update_self _ _ _
+      update_simp
     · have hne_idx : perm[j] ≠ perm[k] := fun heq =>
         hjeq ((hperm_nodup.getElem_inj_iff (i := j) (j := k)).mp heq)
-      rw [Function.update_of_ne (by omega)]
-      exact hpreSc j (by omega) hjp
+      update_simp using hpreSc j (by omega) hjp
   · intro v m _ ⟨hyF_mfo, hmodSc_end, hscat_done⟩
     wram_simp [Data.havoc_mem] at hyF_mfo hmodSc_end hscat_done ⊢
     wram_exec *
-    wram_simp [Data.set_mem, Data.havoc_mem]
-    exact ⟨hmodSc_end, hyF_mfo, fun j hjp => hscat_done j (by omega) hjp⟩
+    exact ⟨by update_simp using hmodSc_end, by wram_simp, by update_simp using hyF_mfo,
+      fun j hjp => by update_simp using hscat_done j (by omega) hjp⟩
 
 private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : List ℕ)
     (hperm_range : perm.Perm (List.range ws.length))
@@ -1300,7 +1291,7 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
   refine WP.seq ?_
   wram_call (gather_exec (kb := 1) (pb := ws.length + 1) (wtb := 3 * ws.length + 1) ws perm sws yS
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hyS_wtb rfl hperm_len
-      hperm_bound hperm_hold hyS_ws (by omega) (by omega) (hfit_mem.of_le (by omega))) framed
+      hperm_bound hperm_hold hyS_ws (by omega) (by omega) (by fits)) framed
     with vG mG ⟨hmodG, hyG_sws⟩
   have hyG_ws : Block.HoldsList 1 ws mG := by ram_keep hyS_ws using hmodG
   have hyG_perm : Block.HoldsList (ws.length + 1) perm mG := by ram_keep hperm_hold using hmodG
@@ -1308,7 +1299,7 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
   wram_call (twoQueueCore_exec (wtb := 3 * ws.length + 1) (wb := 4 * ws.length + 1) sws _
       (by regs_frame) (by regs_frame) (by wram_simp * [hsws_len]) (by regs_frame) (by regs_frame)
       (by simpa only [Data.havoc_mem] using hyG_sws) (by omega)
-      (hfit_mem.of_le (by omega)) (by rwa [hsws_sum])) framed
+      (by fits) (by rwa [hsws_sum])) framed
     with vQ mQ ⟨sortedLens, hmodQ, hyQout, hsorted_out, hsorted_len, _, hQ_pos⟩
   have hyQ_ws : Block.HoldsList 1 ws mQ := by ram_keep hyG_ws using hmodQ
   have hyQ_perm : Block.HoldsList (ws.length + 1) perm mQ := by ram_keep hyG_perm using hmodQ
@@ -1320,7 +1311,7 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
       (by regs_frame) hperm_len hperm_bound hperm_nodup
       (by simpa only [Data.havoc_mem] using hyQ_perm)
       (by simpa only [Data.havoc_mem] using hsorted_out) (hsorted_len.trans hsws_len)
-      (by omega) htqOut_lt (hfit_mem.of_le (by omega))) framed
+      (by omega) htqOut_lt (by fits)) framed
     with vF mF ⟨hmodSc, hyF_out, hyF_mfo, hscat_done⟩
   let finalLens := outputList mF (9 * ws.length + 2)
   have hfl_len : finalLens.length = ws.length := by simp [finalLens, hyF_mfo]
@@ -1374,12 +1365,9 @@ theorem huffmanProgram_spec {w : ℕ} (ws : List ℕ)
                   fun a => (code a).length * symWeight ws a).sum)) := by
   obtain ⟨yF, finalLens, ⟨t_exact, ht_le, hex_code⟩, _, hyF_out, hout_eq, hfl_len, hnil, hpos⟩ :=
     huffmanCode_exec ws hfit_mem hfit_sum
-  have hfit_out : Fits w (yF.regs Reg.out + (outputList yF.mem (yF.regs Reg.out)).length) := by
-    rw [hout_eq, hyF_out, hfl_len]
-    exact hfit_mem.of_le (by omega)
   have hex_list : ExecutesList w huffmanProgram (.init ws) finalLens (t_exact + 1) := by
     rw [huffmanProgram, ← hout_eq]
-    exact hex_code.executesList Reg.out hfit_out
+    exact hex_code.executesList Reg.out (by rw [hout_eq, hyF_out, hfl_len]; fits)
   exact ⟨finalLens, t_exact + 1, hex_list, by omega, hfl_len, hnil, hpos⟩
 
 end Cslib.Algorithms.WordRAM.Huffman

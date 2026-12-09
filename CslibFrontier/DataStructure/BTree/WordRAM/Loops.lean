@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -171,7 +169,7 @@ theorem copyArrayCode_spec {w srcBase dstBase N : ℕ} {x : Data 20}
   have hlen : x.regs (copyRegMap ArrayCopy.len) = N := hlim
   change z.mem = ArrayCopy.copyPrefix x.mem (x.regs rSrc) (x.regs rDst) (x.regs rLim) at hzm
   rw [hsrc, hdst, hlim] at hzm
-  wram_exec [h1]
+  wram_exec * []
   refine fun hb => ⟨by omega, fun hkeep => ⟨hb, hzm, fun reg hnot => ?_⟩⟩
   by_cases hor : reg = rOne
   · subst hor; wram_simp [ho]
@@ -213,22 +211,14 @@ theorem shiftLoop_spec {w arrBase upper count : ℕ} {x : Data 20}
   apply WP.exists_execWithin_preserves
     (P := fun reg => reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20))) (by decide)
   refine WP.bounded hbdd ?_
-  wram_exec [shiftLoop]
-  let P (j : ℕ) (z : Data 20) : Prop :=
-    z.mem = shiftArrRight arrBase upper j x.mem ∧
-      z.regs rOne = 1 ∧ z.regs rSrc = arrBase ∧ z.regs rDst = upper ∧ z.regs rLim = count
-  wram_call (ExecWithin.loop_count (w := w) (N := count) (T := 7) (index := rIdx) (limit := rLim)
-    (body := shiftBody) P (fun _ h => h.2.2.2.2)
-    (fun z ⟨hmem_z, ho_z, hsrc_z, hdst_z, hlim_z⟩ hj => by
-      apply WP.exists_execWithin
-      wram_exec [shiftBody, ho_z, hsrc_z, hdst_z]
-      dsimp only [P]
-      wram_simp [ho_z, hsrc_z, hdst_z, hlim_z, Data.set_mem, Data.write_mem]
-      have hsub : upper - z.regs rIdx - 1 = upper - 1 - z.regs rIdx := by omega
-      simp only [shiftArrRight, hmem_z, hsub])
-    (Nat.zero_le count) ⟨rfl, by wram_simp [ho, hsrc, hdst, hlim]⟩)
-    with y ⟨⟨hymem, -⟩, -⟩
-  exact fun hb => ⟨by wram_simp; omega, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
+  wram_exec * [shiftLoop]
+  wram_loop_count (fun j z => z.mem = shiftArrRight arrBase upper j x.mem) limit count cost 7 [hlim]
+  · rfl
+  · intro k hk v m hidx hmem_z
+    wram_exec * [shiftBody, ho, hsrc, hdst, hidx]
+    wram_simp [Data.set_mem, Data.write_mem, shiftArrRight, hmem_z,
+      show upper - k - 1 = upper - 1 - k by omega]
+  · exact fun v m _ hymem hb => ⟨by omega, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
 
 private def slotScanBody : Code .standard 20 := ram[
   rTmp1 ← rSrc + rIdx;
@@ -264,25 +254,17 @@ theorem slotScanLoop_spec {w base t u k m : ℕ} {x : Data 20}
   apply WP.exists_execWithin_preserves
     (P := fun reg => reg ∉ ([rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20))) (by decide)
   refine WP.bounded hbdd ?_
-  wram_exec [slotScanLoop]
-  let P (j : ℕ) (z : Data 20) : Prop :=
-    z.mem = x.mem ∧ z.regs rSlot = slotCount base t x.mem u k j ∧ z.regs rZero = 0 ∧
-      z.regs rOne = 1 ∧ z.regs rKey = k ∧ z.regs rSrc = nodeAddr base t u + 2 ∧ z.regs rLim = m
-  wram_call (ExecWithin.loop_count (w := w) (N := m) (T := 6) (index := rIdx) (limit := rLim)
-    (body := slotScanBody) P (fun _ h => h.2.2.2.2.2.2)
-    (fun z ⟨hmem_z, hslot_z, hz_z, ho_z, hk_z, hsrc_z, hlim_z⟩ hj => by
-      have := slotCount_le base t x.mem u k (z.regs rIdx)
-      have hkj : z.mem (nodeAddr base t u + 2 + z.regs rIdx) =
-          keyAt base t x.mem u (z.regs rIdx) := by
-        rw [hmem_z]; rfl
-      apply WP.exists_execWithin
-      wram_exec [slotScanBody, ho_z, hk_z, hsrc_z, hslot_z, hkj]
-      all_goals
-        dsimp only [P]
-        wram_simp [hmem_z, hslot_z, hz_z, ho_z, hk_z, hsrc_z, hlim_z, slotCount, hc])
-    (Nat.zero_le m) ⟨rfl, rfl, by wram_simp [hz, ho, hkey, hsrc, hlim]⟩)
-    with y ⟨⟨hymem, hyslot, hyz, -⟩, -⟩
-  exact fun hb => ⟨by wram_simp; omega, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
+  wram_exec * [slotScanLoop]
+  wram_loop_count
+    (fun j z => z.mem = x.mem ∧ z.regs rSlot = slotCount base t x.mem u k j ∧ z.regs rZero = 0)
+    limit m cost 6 [hlim, slotCount, hz]
+  · intro j hj v m' hidx ⟨hmem_z, hslot_z, hz_z⟩
+    have := slotCount_le base t x.mem u k j
+    have hkj : m' (nodeAddr base t u + 2 + j) = keyAt base t x.mem u j := congrFun hmem_z _
+    wram_exec * [slotScanBody, ho, hkey, hsrc, hidx, hslot_z, hkj]
+    all_goals wram_simp [hmem_z, hslot_z, hz_z, slotCount, hc]
+  · exact fun v m' _ ⟨hymem, hyslot, hyz⟩ hb =>
+      ⟨by omega, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
 
 private def loadNodeHeader : Code .standard 20 := ram[
   rSrc ← rCur * rStride;
@@ -326,7 +308,7 @@ theorem loadAndScan_spec {w base capNodes t u k : ℕ} {x : Data 20}
     (P := fun reg => reg ∉ ([rSrc, rNumK, rLim, rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)))
     (by decide)
   refine WP.bounded hbdd ?_
-  wram_exec [loadAndScan, loadNodeHeader, ho, hbase, hstride, hcur, hna, hnk]
+  wram_exec * [loadAndScan, loadNodeHeader, hna]
   wram_call (slotScanLoop_spec (base := base) (t := t) (u := u) (k := k))
     with y ⟨-, hymem, hyslot, hyz, hreg⟩
   case hbdd =>

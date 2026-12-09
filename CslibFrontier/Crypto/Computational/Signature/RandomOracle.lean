@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -132,21 +132,17 @@ private theorem runWith_runLoggedForger_toROM (S : Scheme PK SK M Sig) (A : Forg
         (spec := ROMSignature.ForgerSpec M Empty Sig Unit) (ProbComp.unifFin k)))
         fun m => ROMSignature.logSigning (.inl m) from funext fun
     | .inl _ => by simp [sumHandler, ProbOracleComp.sample, ProbComp.unifFin]
-    | .inr _ => by simp [sumHandler, ProbOracleComp.query],
-    ProbOracleComp.runWith_run_interpret, PMF.map_comp]
-  exact ProbOracleComp.runWith_map_state _
-    (fun m log => ProbComp.eval (ProbOracleComp.logOracle (Signer.ofSign S.sign sk) m log))
-    (fun (state : List (M × Sig) × List (Empty × Unit)) => state.1.reverse)
-    (fun m ⟨pairs, cache⟩ => by
-      simp only [ROMSignature.forgerWorldImpl, toROM, StateT.run, interp_norm, pmf_norm,
-        ROMSignature.logSigning, bind_pure_comp, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query]
-      have hpure (σ : Sig) : (pure σ : StateT (List (Empty × Unit)) PMF Sig) cache =
-          PMF.pure (σ, cache) := rfl
-      simp only [Prod.map_fst, List.reverse_cons, hpure, PMF.pure_map, ProbOracleComp.logOracle,
-        Signer.ofSign_apply, ProbComp.eval_map]
-      rfl)
-    (A pk) ([], [])
+    | .inr _ => by simp [sumHandler, ProbOracleComp.query]]
+  refine ProbOracleComp.runWith_run_interpret_map_state _ _ _
+    (fun pairs (_ : List (Empty × Unit)) => pairs.reverse) (fun m pairs cache => ?_) (A pk) [] []
+  simp only [ROMSignature.forgerWorldImpl, toROM, StateT.run, interp_norm, pmf_norm,
+    ROMSignature.logSigning, bind_pure_comp, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.logOracle, Signer.ofSign_apply,
+    ProbComp.eval_map, Prod.map, List.reverse_cons]
+  have hpure (σ : Sig) : (pure σ : StateT (List (Empty × Unit)) PMF Sig) cache =
+      PMF.pure (σ, cache) := rfl
+  simp only [hpure, PMF.pure_map]
+  exact (PMF.bind_pure_comp _ _).symm
 
 /-- **The random-oracle experiment of `S.toROM` is the forgery experiment of `S`**: for every
 freshness condition `fresh`, the random-oracle experiment that accepts a verified candidate fresh

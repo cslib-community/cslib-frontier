@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search
 public import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -112,14 +113,9 @@ private theorem readCoords_exec {w n : ℕ} (k : MatrixSegment) (e : Fin n × Fi
   all_goals
     obtain ⟨ha, hb⟩ := Block.holdsList_cons_iff.mp hi
     try obtain ⟨hb, _⟩ := Block.holdsList_cons_iff.mp hb
-    wram_exec [MatrixSegment.readCoords, bodyCost, ho, ht, ha, hb, hf]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · wram_simp [coords, ht, ha, hb]; rfl
-    · wram_simp [coords, ht, ha, hb]; rfl
-    · wram_simp [ho, Nat.add_assoc]
-    · wram_simp
-    · intro j hj hr hc
-      wram_simp [hj, hr, hc]
+    wram_exec * [MatrixSegment.readCoords, bodyCost]
+    exact ⟨by wram_simp [coords]; rfl, by wram_simp [coords]; rfl,
+      by wram_simp [Nat.add_assoc], by wram_simp, fun j hj hr hc => by wram_simp [hj, hr, hc]⟩
 
 private theorem markBody_exec {w n b : ℕ} (k : MatrixSegment) (e : Fin n × Fin n) (d : Data 12)
     (hb : d.regs base = b) (hp : d.regs pitch = 2 + n)
@@ -133,19 +129,15 @@ private theorem markBody_exec {w n b : ℕ} (k : MatrixSegment) (e : Fin n × Fi
   have hp' := (hfr pitch (by decide) (by decide) (by decide)).trans hp
   have hb' := (hfr base (by decide) (by decide) (by decide)).trans hb
   have ho' := (hfr one (by decide) (by decide) (by decide)).trans ho
-  have hfit : Fits w (b + (coords k e).1.val * (2 + n) + (coords k e).2.val) := by
-    have := address_lt b (coords k e); unfold address at this; fits
+  have := address_lt b (coords k e)
+  unfold address at this
   let c : Code .standard 12 := ram[ row ← row * pitch; row ← row + col; row ← row + base;
     *row ← one ]
   have hs : ∃ z, Exec w c a z 4 ∧
       z.regs cur = a.regs cur ∧ z.mem = Function.update a.mem (address b (coords k e)) 1 ∧
       Frame a z := by
-    wram_exec [c, hr, hc, hp', hb', ho', hfit]
-    refine ⟨?_, ?_, ?_⟩
-    · wram_simp
-    · wram_simp [address, hr, hp', hc, hb', ho']
-    · intro j _ hj _
-      wram_simp [hj]
+    wram_exec * [c]
+    exact ⟨by wram_simp, by wram_simp [address], fun j _ hj _ => by wram_simp [hj]⟩
   obtain ⟨z, hz, hzcur, hzmem, hzregs⟩ := hs
   refine ⟨z, ?_, hzcur.trans hu, hm ▸ hzmem,
     fun j h₁ h₂ h₃ => (hzregs j h₁ h₂ h₃).trans (hfr j h₁ h₂ h₃)⟩
@@ -179,17 +171,14 @@ private theorem markSegment_exec {w n b : ℕ} (k : MatrixSegment) (L : List (Fi
     obtain ⟨he, htail⟩ := Block.holdsList_append_iff.mp hi
     have hlen : 0 < (words k e).length := by cases k <;> simp [words]
     have hcond : (Cond.lt cur k.endReg).Holds d := by change _ < _; omega
-    obtain ⟨a, ha, hcur, hm, hfr⟩ := markBody_exec k e d hb hp ho ht he
-      (hf.of_le (by omega)) hw
+    obtain ⟨a, ha, hcur, hm, hfr⟩ := markBody_exec k e d hb hp ho ht he (by fits) hw
     have hstop := hfr k.endReg (by cases k <;> decide) (by cases k <;> decide)
       (by cases k <;> decide)
     have hsep' : b + (2 + n) * (2 + n) ≤ a.regs cur := by omega
     have hadd := address_lt b (coords k e)
     have htail' : Block.HoldsList (a.regs cur) (L.flatMap (words k)) a.mem := by
       rw [hcur]
-      apply htail.frame
-      intro j hj _
-      rw [hm, Function.update_of_ne (by omega)]
+      exact htail.frame fun j hj _ => by update_simp [hm]
     obtain ⟨z, hz, hend, hmem, hregs⟩ := ih a
       ((hfr base (by decide) (by decide) (by decide)).trans hb)
       ((hfr pitch (by decide) (by decide) (by decide)).trans hp)
@@ -265,9 +254,9 @@ private theorem seg_layout {w n b : ℕ} {T : ExchTables (Fin n)} {d : Data 12}
     simp [List.length_flatMap, Nat.mul_comm]
   cases k <;> simp only [entries, words, MatrixSegment.endReg, inputReg, List.flatMap_map,
     ← List.map_eq_flatMap, List.length_map, len]
-  · exact ⟨s, hdis, hf.of_le (by omega), hs⟩
-  · exact ⟨t, by omega, hf.of_le (by omega), ht⟩
-  · exact ⟨f, by omega, hf.of_le (by omega), ha⟩
+  · exact ⟨s, hdis, by fits, hs⟩
+  · exact ⟨t, by omega, by fits, ht⟩
+  · exact ⟨f, by omega, by fits, ha⟩
   · exact ⟨g, by omega, hf, hb⟩
 
 private structure Partial {n : ℕ} (b : ℕ) (d : Data 12) (pos : ℕ)
@@ -285,7 +274,7 @@ private theorem advance {w n b : ℕ} {T : ExchTables (Fin n)} {d z : Data 12}
   have hzstop := p.regs k.endReg (by cases k <;> decide) (by cases k <;> decide)
     (by cases k <;> decide)
   have hcur := p.cursor
-  have hw : Fits w (b + (2 + n) * (2 + n)) := hf.of_le (by omega)
+  have hw : Fits w (b + (2 + n) * (2 + n)) := by fits
   have hi' : Block.HoldsList (z.regs cur) ((entries T k).flatMap (words k)) z.mem := by
     rw [hcur]
     apply hi.frame
@@ -322,13 +311,8 @@ private theorem prepare_exec {w n b : ℕ} {T : ExchTables (Fin n)} {d : Data 12
   have hx : ∃ a, Exec w (ram[ col ← pitch * pitch; col ← base + col; row ← base ]) d a 3 ∧
       a.regs row = b ∧ a.regs col = b + (2 + n) * (2 + n) ∧ a.mem = d.mem ∧
       ∀ j, j ≠ row → j ≠ col → a.regs j = d.regs j := by
-    wram_exec [h.pitch, h.base, hw]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · wram_simp [h.base]
-    · wram_simp [h.pitch, h.base]
-    · wram_simp
-    · intro j hr hc
-      wram_simp [hr, hc]
+    wram_exec * []
+    exact ⟨by wram_simp, by wram_simp, by wram_simp, fun j hr hc => by wram_simp [hr, hc]⟩
   obtain ⟨a, ha, hr, hc, hm, hf⟩ := hx
   have hz := zeroFill_exec (w := w) (x := a) (cur := row) (stop := col)
     (zero := zero) (one := one) (by decide) (by decide) (by decide)
@@ -341,7 +325,8 @@ private theorem prepare_exec {w n b : ℕ} {T : ExchTables (Fin n)} {d : Data 12
   rw [hclock] at hrun
   refine ⟨_, hrun, ⟨?_, ?_, ?_⟩⟩
   · intro j _ hj hc
-    simpa [Function.update_of_ne hj] using hf j hj hc
+    update_simp
+    exact hf j hj hc
   · simpa [cur, row] using hf cur (by decide) (by decide)
   · funext j
     simp [hr, hc, hm, paint]

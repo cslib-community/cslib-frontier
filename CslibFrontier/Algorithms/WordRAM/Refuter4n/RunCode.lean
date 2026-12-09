@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -75,6 +75,8 @@ namespace Cslib.Algorithms.WordRAM.Refuter4n
 open Cslib.WordRAM Cslib.Circuits Cslib.Circuits.Boolean.AffineDisperser4n
 open Cslib.Circuits.Boolean.SemiCircuit
 
+attribute [local wram_arith] Layout.top nameBound eqnBound workEnd
+
 variable {n : ℕ}
 
 /-! ### The entry block -/
@@ -102,28 +104,14 @@ private theorem exec_enterCode {w n s : ℕ} (x : Data 32) (h1 : x.mem 1 = n) (h
     ∃ y, ExecWithin w enterCode x y 14 ∧ y.mem = x.mem ∧ y.regs Reg.numIn = n ∧
       y.regs Reg.argN = n + s ∧ y.regs Reg.numE = 5 * n + 7 * s ∧
       y.regs Reg.base = 4 + 3 * s := by
-  -- `4 < 2 ^ w`, so `2 ^ w ≥ 8`
   have h3 : 3 ≤ w := by
     by_contra h
     have : 2 ^ w ≤ 2 ^ 2 := Nat.pow_le_pow_right (by decide) (by omega)
-    have : (2 : ℕ) ^ 2 = 4 := rfl
     have : 4 + 3 * s < 2 ^ w := hb
     omega
   have f7 : Fits w 7 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h3)
-  have f1 : Fits w 1 := f7.of_le (by decide)
-  have f2 : Fits w 2 := f7.of_le (by decide)
-  have f3 : Fits w 3 := f7.of_le (by decide)
-  have f4 : Fits w 4 := f7.of_le (by decide)
-  have f5 : Fits w 5 := f7.of_le (by decide)
-  have g1 : Fits w (n + s) := hE.of_le (by omega)
-  have g2 : Fits w (n * 5) := hE.of_le (by omega)
-  have g3 : Fits w (s * 7) := hE.of_le (by omega)
-  have g4 : Fits w (n * 5 + s * 7) := hE.of_le (by omega)
-  have g5 : Fits w (s * 3) := hb.of_le (by omega)
-  have g6 : Fits w (s * 3 + 4) := hb.of_le (by omega)
   unfold enterCode
-  refine WP.exists_execWithin ?_
-  wram_exec [h1, h2, f1, f2, f3, f4, f5, f7, g1, g2, g3, g4, g5, g6]
+  wram_exec *
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp; omega⟩
 
 /-! ### The program -/
@@ -145,7 +133,7 @@ def runCode : Code .standard 32 :=
 /-- The end of the workspace of the run: the image and, past it, the scratch cells of the step
 programs (`eqnBound C + nameBound C + 1` cells, at least `11`), which contain the scratch cells of
 `initCode`. -/
-@[expose] def runEnd (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
+@[expose, local wram_arith] def runEnd (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
   (layout C).top + max (eqnBound C + nameBound C + 1) 11
 
 /-- The instruction bound of `runCode`, in the library's Word-RAM cost model: the decoding, the
@@ -156,16 +144,12 @@ each at the largest number `nameBound C` of pair records, plus the last loop tes
     (5 * n + 7 * C.size) * (stepTimeBound (nameBound C) (eqnBound C) n (nameBound C) +
       chooseTime (nameBound C) (eqnBound C) (nameBound C) + 2) + 2
 
-private theorem runEnd_eq (C : Circuit (fullSignature 2 Bool) n 1) :
-    runEnd C = (layout C).base + 5 + 5 * nameBound C + eqnBound C + n +
-      max (eqnBound C + nameBound C + 1) 11 := rfl
-
 /-- **Fit of the workspace of the run.** At an admitted width every address of the run, up to
 `runEnd C`, fits in a word. -/
 theorem fits_runEnd (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : FitsWidth C w) :
     Fits w (runEnd C) :=
-  fits_of_fitsWidth C hw (by simp only [runEnd, layout, Layout.top, nameBound, eqnBound]; omega)
-    (fun h => by simp only [runEnd, layout, Layout.top, nameBound, eqnBound] at h ⊢; omega)
+  fits_of_fitsWidth C hw (by simp only [runEnd, layout]; wram_omega)
+    (fun h => by simp only [runEnd, layout] at h ⊢; wram_omega)
 
 /-! ### The input in memory -/
 
@@ -211,9 +195,6 @@ private theorem RunInv.step {C : Circuit (fullSignature 2 Bool) n 1} {w k : ℕ}
       refuterMeasure (loopStep^[k + 1] (initialState C)) <
         refuterMeasure (loopStep^[k] (initialState C)) := by
   have hfe := fits_runEnd C hw
-  have hre := runEnd_eq C
-  have htop : Layout.top ⟨(layout C).base, nameBound C, eqnBound C, n⟩ =
-      (layout C).base + 5 + 5 * nameBound C + eqnBound C + n := rfl
   obtain ⟨hwN, hw7⟩ := hw
   obtain ⟨P, hI, hR⟩ := h.rep
   have hV := (valid_iterate C k).1
@@ -230,19 +211,21 @@ private theorem RunInv.step {C : Circuit (fullSignature 2 Bool) n 1} {w k : ℕ}
   have hr : StepRegs x.regs c := by
     have := h.choice
     rwa [hch] at this
+  have hlay : (layout C).N = nameBound C ∧ (layout C).E = eqnBound C ∧ (layout C).n = n :=
+    ⟨rfl, rfl, rfl⟩
   obtain ⟨y, P', ey, Iy, Ry, yb, yN, yE, yn, fy⟩ := hR.exec_stepCode x hV hch hfresh h.base h.argN
-    h.numE h.numIn hr hwN (hfe.of_le (by omega)) (hfe.of_le (by omega)) hI
+    h.numE h.numIn hr hwN (by wram_omega) (by wram_omega) hI
   rw [← hstep] at Ry hdrop
   have hk' := Ry.length_pairs_le hV'
   obtain ⟨z, ez, mz, cz, lz, zb, zN, zE, zn⟩ := Ry.exec_chooseCode hV' y yb yN yE yn (by omega) hwN
-    (hfe.of_le (by omega)) Iy
+    (by wram_omega) Iy
   refine ⟨z, (ey.seq ez).mono (Nat.add_le_add
       ((stepTime_le _ _ _ _ c).trans (stepTimeBound_mono _ _ _ (hR.length_pairs_le hV)))
       (chooseTime_mono _ _ hk')),
     ⟨⟨P', mz ▸ Iy, Ry⟩, zb, zN, zE, zn, cz, lz, fun a ha => ?_, fun a ha => ?_⟩, hdrop⟩
   · rw [mz, fy a (Or.inl ha)]
     exact h.input a ha
-  · rw [mz, fy a (Or.inr ⟨by omega, by omega⟩)]
+  · rw [mz, fy a (Or.inr ⟨by wram_omega, by wram_omega⟩)]
     exact h.above a ha
 
 /-! ### The run -/
@@ -256,17 +239,16 @@ private theorem exec_runCode_inv (C : Circuit (fullSignature 2 Bool) n 1) {w : �
     ∃ k y, ExecWithin w runCode (.init (encode C)) y (runTime C) ∧ RunInv C k y ∧
       chooseStep? (loopStep^[k] (initialState C)) = none := by
   have hfe := fits_runEnd C hw
-  have hre := runEnd_eq C
   have hwN := hw.1
   have hw7 := hw.2
   obtain ⟨hn₀, hs₀, hz₀⟩ := init_encode_header (r := 32) C
   have hR₀ := rep_initialPacked C
   have hV₀ := (valid_iterate C 0).1
   have hbase : (layout C).base = 4 + 3 * C.size := rfl
+  have hlay : (layout C).N = nameBound C ∧ (layout C).E = eqnBound C ∧ (layout C).n = n :=
+    ⟨rfl, rfl, rfl⟩
   have hNE : nameBound C = n + C.size ∧ eqnBound C = 5 * n + 7 * C.size := ⟨rfl, rfl⟩
-  have hwe : workEnd C ≤ runEnd C := by
-    simp only [workEnd, runEnd, eqnBound, nameBound]
-    omega
+  have hwe : workEnd C ≤ runEnd C := by wram_omega
   -- the decoding, in the bank of the run
   obtain ⟨y₁, e₁, ⟨hst, hfr⟩, -⟩ := ExecWithin.rename_post initBank_injective
     (x := (Data.init (encode C) : Data 32))
@@ -279,18 +261,18 @@ private theorem exec_runCode_inv (C : Circuit (fullSignature 2 Bool) n 1) {w : �
   -- the entry block
   obtain ⟨y₂, e₂, m₂, yn, yN, yE, yb⟩ := exec_enterCode (w := w) y₁
     ((hfr 1 (Or.inl (by omega))).trans hn₀) ((hfr 2 (Or.inl (by omega))).trans hs₀)
-    (hfe.of_le (by omega)) (hfe.of_le (by omega))
+    (by wram_omega) (by wram_omega)
   -- the first choice
   have hk₀ := hR₀.length_pairs_le hV₀
   obtain ⟨y₃, e₃, m₃, c₃, l₃, zb, zN, zE, zn⟩ := hR₀.exec_chooseCode hV₀ y₂ (yb.trans hbase.symm)
-    (yN.trans hNE.1.symm) (yE.trans hNE.2.symm) yn (by omega) hwN (hfe.of_le (by omega))
+    (yN.trans hNE.1.symm) (yE.trans hNE.2.symm) yn (by omega) hwN (by wram_omega)
     (m₂ ▸ hI₁)
   have hinv : RunInv C 0 y₃ :=
     ⟨⟨_, by rw [m₃, m₂]; exact hI₁, hR₀⟩, zb, zN, zE, zn, c₃, l₃,
       fun a ha => by rw [m₃, m₂]; exact hfr a (Or.inl ha),
       fun a ha => by
         rw [m₃, m₂, hfr a (Or.inr (hwe.trans ha))]
-        exact hz₀ a (by omega)⟩
+        exact hz₀ a (by wram_omega)⟩
   -- the loop
   obtain ⟨k, y, e₄, hy, hnc⟩ := ExecWithin.loop_invariant_state (w := w) (T := iterTime C)
     (fun k x => RunInv C k x) (fun k => refuterMeasure (loopStep^[k] (initialState C)))

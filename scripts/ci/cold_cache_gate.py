@@ -22,6 +22,7 @@ is longer than the 183 minutes `main` took to save the first snapshot after #773
 import os
 import subprocess
 import time
+from urllib.parse import quote
 
 try:
     from scripts.ci.cancel_stale_merge_groups import (ACTIVE, WORKFLOW, Error, gh, reason,
@@ -44,7 +45,7 @@ ROUND = 3 * 60
 def snapshot_exists(repository: str, prefix: str) -> bool:
     """Whether `main` has an Actions cache entry whose key starts with `prefix`."""
     return gh(f"repos/{repository}/actions/caches?ref=refs/heads/main&per_page=1"
-              f"&key={prefix}")["total_count"] > 0
+              f"&key={quote(prefix, safe='')}")["total_count"] > 0
 
 
 def main_is_building(repository: str) -> bool:
@@ -80,6 +81,9 @@ def deadline(repository: str, event: str, run_id: str) -> float:
     """
     if event != "merge_group":
         return time.monotonic() + PULL_REQUEST_WAIT
+    if not run_id or not run_id.isascii() or not run_id.isdigit():
+        print(f"Could not establish the merge group's deadline: invalid run id {run_id!r}")
+        return time.monotonic()
     try:
         budget = queue_timeout(repository) - COLD_BUILD - MARGIN
         created = timestamp(gh(f"repos/{repository}/actions/runs/{run_id}")["created_at"])
@@ -122,10 +126,27 @@ def gate(repository: str, prefix: str, deadline: float) -> tuple[str, int]:
 
 
 def main() -> int:
-    repository = os.environ["GITHUB_REPOSITORY"]
-    why, waited = gate(repository, os.environ["LAKE_KEY_PREFIX"],
-                       deadline(repository, os.environ["GITHUB_EVENT_NAME"],
-                                os.environ["GITHUB_RUN_ID"]))
+    repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    prefix = os.environ.get("LAKE_KEY_PREFIX", "").strip()
+    event = os.environ.get("GITHUB_EVENT_NAME", "").strip()
+    run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+    missing = [
+        name for name, value in (
+            ("GITHUB_REPOSITORY", repository),
+            ("LAKE_KEY_PREFIX", prefix),
+            ("GITHUB_EVENT_NAME", event),
+        )
+        if not value
+    ]
+    if event == "merge_group" and not run_id:
+        missing.append("GITHUB_RUN_ID")
+    if missing:
+        print(
+            "Lean build may start: missing environment variable(s) "
+            f"{', '.join(missing)} (waited 0 min)."
+        )
+        return 0
+    why, waited = gate(repository, prefix, deadline(repository, event, run_id))
     notice = "::notice title=Cold-cache gate::" if waited >= RETRY else ""
     print(f"{notice}Lean build may start: {why} (waited {waited // 60} min).")
     return 0

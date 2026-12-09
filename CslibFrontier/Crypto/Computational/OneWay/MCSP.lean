@@ -12,28 +12,18 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
-import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.MCSP.Shannon
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.OneWayToPRF
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.Uniform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # MCSP in BPP rules out one-way functions
@@ -99,7 +89,7 @@ thresholds `⌊2 ^ m / (5 m)⌋`. The parts of the distinguisher live in the nam
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM ComputableInPolyTime Complexity Circuits
+open Probability Turing.MultiTapeTM Complexity Circuits
   Circuits.Boolean
 open scoped BigOperators
 
@@ -145,7 +135,7 @@ variable {p : Polynomial ℕ} {V : MCSP.Instance × List Bool → Bool}
 theorem isPPTOn_mcspRun
     (hV : ComputableInPolyTime V (encProd MCSP.encInstance encBits) encBool) :
     IsPPTOn MCSP.encInstance encBool (mcspRun p V) := by
-  ppt [mcspRun]
+  realize_ppt [mcspRun]
 
 /-- The acceptance probability of `mcspRun` is the fraction of accepting coin strings. -/
 theorem toReal_eval_mcspRun (p : Polynomial ℕ) (V : MCSP.Instance × List Bool → Bool)
@@ -224,6 +214,7 @@ theorem computableInPolyTime_tableArity (d : ℕ) :
   fun_prop [tableArity]
 
 /-- The table size `2 ^ m` is computed in unary from the unary parameter. -/
+@[local fun_prop]
 theorem computableInPolyTime_two_pow_tableArity (d : ℕ) :
     ComputableInPolyTime (fun n => 2 ^ tableArity d n) encUnary encUnary := by
   simpa only [tableArity, ← pow_mul] using
@@ -236,19 +227,19 @@ theorem computableInPolyTime_tableQueries (d : ℕ) :
       tableQueries input.1 (tableArity d input.1)) (encProd encUnary encBits)
       (encList encBits) := by
   unfold tableQueries
-  have harity := (computableInPolyTime_tableArity d).comp (fst encUnary encBits)
-  refine mapWithInput (bitsEnumList harity
-    (size := fun L => (2 * (L + 1)) ^ d * (2 * (d * (2 * (L + 1))) + 1)) (by fun_prop)
-    fun input => ?_) ?_
-  · obtain ⟨n, aux⟩ := input
-    dsimp only [tableArity]
-    have hn : n ≤ (encProd encUnary encBits (n, aux)).length := by enc_len
-    set L := (encProd encUnary encBits (n, aux)).length
-    have hpow : 2 ^ Nat.clog 2 n ≤ 2 * (L + 1) := (Nat.two_pow_clog_two_le n).trans (by omega)
-    have hclog : Nat.clog 2 n ≤ 2 * (L + 1) := Nat.lt_two_pow_self.le.trans hpow
-    exact Nat.mul_le_mul ((pow_mul' 2 d _).trans_le (Nat.pow_le_pow_left hpow d)) (by nlinarith)
-  · exact bitsAppend ((bitsReplicate false).comp
-      (unary_sub.comp ((fst _ _).fst'.prod (harity.comp (fst _ _))))) (snd _ _)
+  refine ComputableInPolyTime.mapWithInput
+    (ComputableInPolyTime.bitsEnumList (count := fun input : ℕ × List Bool => tableArity d input.1)
+      (by realize_ppt)
+      (size := fun L => (2 * (L + 1)) ^ d * (2 * (d * (2 * (L + 1))) + 1)) (by fun_prop)
+      fun input => ?_)
+    (by realize_ppt)
+  obtain ⟨n, aux⟩ := input
+  dsimp only [tableArity]
+  have hn : n ≤ (encProd encUnary encBits (n, aux)).length := by enc_len
+  set L := (encProd encUnary encBits (n, aux)).length
+  have hpow : 2 ^ Nat.clog 2 n ≤ 2 * (L + 1) := (Nat.two_pow_clog_two_le n).trans (by omega)
+  have hclog : Nat.clog 2 n ≤ 2 * (L + 1) := Nat.lt_two_pow_self.le.trans hpow
+  exact Nat.mul_le_mul ((pow_mul' 2 d _).trans_le (Nat.pow_le_pow_left hpow d)) (by nlinarith)
 
 /-- The instance read from the answers is computed in polynomial time. -/
 @[fun_prop]
@@ -256,12 +247,11 @@ theorem computableInPolyTime_tableInstance (d : ℕ) :
     ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
       tableInstance (tableArity d pair.1.1) pair.2) (encProd (encProd encUnary encBits) encBits)
       MCSP.encInstance := by
-  let p1 := (fst (encProd encUnary encBits) encBits).fst'
-  have hsize := (computableInPolyTime_two_pow_tableArity d).comp p1
-  refine ((bitsTakeWithInput (bitsAppend (snd _ _) ((bitsReplicate false).comp hsize)) hsize).prod
-    (unary_to_binary.comp (unary_div.comp (hsize.prod (unary_mul.comp
-      ((const 5).prod ((computableInPolyTime_tableArity d).comp p1))))))).of_enc_eq fun pair => ?_
-  simp [MCSP.encInstance_apply, tableInstance, BitString.ofFn_ofList_eq_take]
+  refine (by realize_ppt : ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
+    ((pair.2 ++ List.replicate (2 ^ tableArity d pair.1.1) false).take (2 ^ tableArity d pair.1.1),
+      (2 ^ tableArity d pair.1.1) / (5 * tableArity d pair.1.1)))
+    (encProd (encProd encUnary encBits) encBits) (encProd encBits encNat)).of_enc_eq fun pair => by
+    simp [MCSP.encInstance_apply, tableInstance, BitString.ofFn_ofList_eq_take]
 
 /-- **The Kabanets–Cai distinguisher is uniform strict oracle PPT**, for a polynomial-time
 decider `V`: it makes `2 ^ m ≤ (2 (n + 1)) ^ d` queries of length `n` and runs `V` on a truth table
@@ -269,7 +259,7 @@ of `2 ^ m` bits. -/
 theorem isOraclePPT_mcspDistinguisher (d : ℕ)
     (hV : ComputableInPolyTime V (encProd MCSP.encInstance encBits) encBool) :
     IsOraclePPT encBool (mcspDistinguisher p V d) := by
-  ppt [mcspDistinguisher]
+  realize_ppt [mcspDistinguisher]
 
 /-! ### The advantage of the distinguisher -/
 
@@ -390,10 +380,8 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
             ← PMF.toReal_uniformOfFintype_bind_apply]
           rfl
       _ ≤ 1 / 3 + 1 / 12 := by linarith
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.succProbability, Game.succProbability,
-    ENNReal.coe_toNNReal_eq_toReal, ENNReal.coe_toNNReal_eq_toReal]
-  push_cast
-  exact le_trans (by linarith) (le_abs_self _)
+  exact NNReal.coe_le_coe.mp
+    (le_trans (by norm_num) (Game.sub_le_coe_advantage_of_le hreal hideal))
 
 /-- **Kabanets–Cai** [Kabanets and Cai][KabanetsCai2000]: if MCSP is in `BPP`, with
 instances encoded by their truth table and threshold, then no function is one-way. -/

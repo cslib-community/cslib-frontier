@@ -459,9 +459,7 @@ theorem slotOf_lt_and_injective {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotSto
           rw [← hslab.ownerB_ptr b₁ hb₁ _ hs1_q, hp_eq, hslab.ownerB_ptr b₂ hb₂ _ hs2_q]
         have hs_eq : j₁ / slabSize n_max = j₂ / slabSize n_max := by
           rw [← hslab.ownerS_ptr b₁ hb₁ _ hs1_q, hp_eq, hslab.ownerS_ptr b₂ hb₂ _ hs2_q]
-        refine ⟨hb_eq, ?_⟩
-        rw [← Nat.div_add_mod j₁ (slabSize n_max), ← Nat.div_add_mod j₂ (slabSize n_max),
-          hs_eq, hrem_eq]
+        exact ⟨hb_eq, by stride_omega⟩
       · omega
       · omega
       · -- Both in tails

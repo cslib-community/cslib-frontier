@@ -232,23 +232,18 @@ theorem litBody_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (l : Li
       z.regs lptr = y.regs lptr + 1 := by
   have := hf.fits
   have := hf.pos
-  have hbool (a : Bool) : Fits w a.toNat := by have := Bool.toNat_le a; fits
-  have := hbool l.2
-  have := hbool b
-  refine WP.exists_execWithin ?_
   unfold litBody
   by_cases hvx : l.1 = x
   · subst hvx
     wram_exec * [hl, hf.one_eq, litCode_shiftRight, litCode_and_one, hf.x_eq, hb, hh, ho,
       one_sub_toNat_xor, Bool.toNat_or_toNat, Bool.toNat_and_toNat]
-    · exact ⟨rfl, by wram_simp; simp +decide [litHas], by wram_simp; simp +decide [litOk],
-        by wram_simp⟩
-    all_goals exact hbool _
+    exact ⟨rfl, by wram_simp; simp +decide [litHas], by wram_simp; simp +decide [litOk],
+      by wram_simp⟩
   · have hvx' : l.1.val ≠ x.val := fun h' => hvx (Fin.ext h')
     have hbx : (l.1 == x) = false := beq_eq_false_iff_ne.mpr hvx
     by_cases hve : optCode (τ l.1) = 1 - l.2.toNat <;>
       wram_exec * [hl, hf.one_eq, hf.zero_eq, litCode_shiftRight, litCode_and_one, hf.x_eq, hvx',
-        hf.stored l.1, hve, ho, hbool]
+        hf.stored l.1, hve, ho]
     · exact ⟨rfl, by wram_simp [hh]; simp +decide [litHas, hbx],
         by wram_simp [ho]; simp +decide [litOk, hvx, (optCode_eq_one_sub_iff _ _).mp hve],
         by wram_simp⟩
@@ -322,13 +317,12 @@ theorem clauseLoop_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (ψ 
     obtain ⟨hpc, hpψ⟩ := holdsList_append_iff.mp hp'
     obtain ⟨hlen, hlits⟩ := holdsList_cons_iff.mp (encodeClause_eq c ▸ hpc)
     simp only [List.length_append, length_encodeClause] at he hpψ
-    have hbool (a : Bool) : Fits w a.toNat := by have := Bool.toNat_le a; fits
     refine ⟨by omega, ?_⟩
     unfold clauseBody clauseInit clauseDone
     wram_exec * [hlen, h1, hz]
     wram_call (litLoop_spec τ x b c false true _ ..) framed [*] with v₂ m₂ ⟨rfl, hh₂, ho₂, hp₂⟩
     simp only [Bool.false_or, Bool.true_and] at hh₂ ho₂
-    wram_exec * [hh₂, ho₂, hfnd', Bool.toNat_and_toNat, Bool.toNat_or_toNat, hbool]
+    wram_exec * [hh₂, ho₂, hfnd', Bool.toNat_and_toNat, Bool.toNat_or_toNat]
     refine ⟨f' || unitTest τ x b c, ?_⟩
     wram_simp
     exact ⟨by omega, (show v ptr + (c.length + 1) = v ptr + 1 + c.length by omega) ▸ hpψ,
@@ -349,7 +343,6 @@ theorem unitScan_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (φ : 
     ∃ z, ExecWithin w unitScan y z (14 * (encodeClauses φ).length + 4) ∧ z.mem = y.mem ∧
       z.regs fnd = (φ.any (unitTest τ x b)).toNat := by
   obtain ⟨hz, h1, h2, hx, hst, hfit, hpos⟩ := hf
-  refine WP.exists_execWithin ?_
   wram_exec * [unitScan, hz]
   wram_call (clauseLoop_spec τ x b φ false _ ..) framed [*] with v m ⟨rfl, hfz⟩
   exact ⟨by omega, rfl, by simpa using hfz⟩
@@ -364,7 +357,6 @@ theorem forcedCode_spec (φ : CNF (Fin n)) (τ : Fin n → Option Bool) (x : Fin
       z.regs res = optCode (forced φ τ x) := by
   obtain ⟨hz, h1, h2, hx, hst, hfit, hpos⟩ := hf
   rw [forced_eq_ite]
-  refine WP.exists_execWithin ?_
   wram_exec * [forcedCode, h1]
   wram_call (unitScan_spec τ x true φ _ ..) framed [*] with v₁ m₁ ⟨rfl, hfnd₁⟩
   by_cases ht : φ.any (unitTest τ x true) = true

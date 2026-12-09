@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bitwise
 
@@ -181,12 +182,10 @@ private theorem computableInPolyTime_popStep [Fintype Operation] :
     (encProd encFiniteConfig encBits) (encProd encFiniteConfig encBits) := by
   have _ := machine.pendingQuery_pt
   have _ := machine.localStep_pt
-  unfold popStep
-  exact ComputableInPolyTime.ite
-    ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isSome).comp (by polytime))
-    ((machine.receiveBit_pt.comp ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (by polytime)))).prod (by polytime)) (by polytime)
+  have _ := machine.receiveBit_pt
+  have _ : ComputableInPolyTime (Option.isSome (α := Operation × Control))
+      (encFinite _) encBool := .of_finite _
+  polytime [popStep]
 
 /-- **A clocked run against a list of answers is polynomial-time** in the encoded input and the
 list together. -/
@@ -223,15 +222,13 @@ theorem computableInPolyTime_popRun [Finite Operation] {α : Type} {input : α �
   have hit := ComputableInPolyTime.iterate hcount hinit
     machine.computableInPolyTime_popStep hbound fun x i hi => by
       obtain ⟨h₁, h₂⟩ := hspace x i
-      have hlen : (encProd input encBits x).length = 2 * (input x.1).length + 1 + x.2.length :=
-        length_encProd _ _ x
       have hpow : c * ((input x.1).length + 1) ^ d ≤
           c * ((encProd input encBits x).length + 1) ^ d :=
-        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
+        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by enc_len) d)
       have hc : _ ≤ cf * ((encProd input encBits x).length +
           c * ((encProd input encBits x).length + 1) ^ d + 1 + 1) :=
-        (hcf _ _ _ _ h₁).trans (Nat.mul_le_mul_left cf (by omega))
-      rw [length_encProd, encBits_apply]; omega
+        (hcf _ _ _ _ h₁).trans (Nat.mul_le_mul_left cf (by enc_len at hpow ⊢))
+      enc_len at hc ⊢
   exact ComputableInPolyTime.comp
     (f := fun p : FiniteConfig k Bool Control Operation × List Bool => p.1.tapes.output)
     (by fun_prop) hit

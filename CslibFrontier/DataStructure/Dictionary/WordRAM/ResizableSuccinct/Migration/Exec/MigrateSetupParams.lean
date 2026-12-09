@@ -197,14 +197,13 @@ private theorem migrateComputeArenaCode_exec {w L_peak newMeta offNew iwOld iwNe
       exact ⟨RDemonicExec.branch_neg (c := .lt mIwOld mIwNew)
         (fun h : x.regs mIwOld < x.regs mIwNew => hlt (h_iwo.symm.trans_lt (h.trans_eq h_iwn)))
         hcp, hb⟩
-  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.const_bdd mCur 6 hx₁b hL (hfit_peak.of_le (by omega))
+  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.const_bdd mCur 6 hx₁b hL (by fits)
   set x₂ := x₁.set mCur 6
   obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.add_bdd mArenaWords mArenaWords mCur arenaW hx₂b hL
-    (by simp [x₂, x₁, RData.set, arenaW]) (hfit_peak.of_le (by dsimp only [arenaW]; omega))
+    (by simp [x₂, x₁, RData.set, arenaW]) (by fits)
   set x₃ := x₂.set mArenaWords arenaW
   obtain ⟨hex₄, hx₄b⟩ := RDemonicExec.add_bdd mArena mNewMeta mOffNew arenaB hx₃b hL
-    (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on, arenaB])
-    (hfit_peak.of_le (by dsimp only [arenaB]; omega))
+    (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on, arenaB]) (by fits)
   set x₄ := x₃.set mArena arenaB
   obtain ⟨hex₅, hx₅b⟩ := RDemonicExec.add_bdd mPeakFront mArena mArenaWords peakF hx₄b hL
     (by simp [x₄, x₃, RData.set, peakF]) hfit_peak
@@ -288,7 +287,6 @@ theorem migrateSetupParamsCode_exec {U V w N_old n n_init base : ℕ}
   have hiwn_le_aw : iwNew ≤ arenaW := (le_max_right _ _).trans (Nat.le_add_right _ 6)
   have hfr_le_peak : x.frontier ≤ peakF := by
     simp only [hfr, hce_old, hpeak_eq, arenaB, newMeta]; omega
-  have hfit_n : Fits w n := hsplit.root_hdr.fits_U.of_le hnU
   obtain ⟨s₁, hex₁, hs₁b, hs₁m, hs₁f, habi₁, hs₁_cnt, hs₁_iwo, hs₁_nm, hs₁_fr, hs₁_nn,
       hs₁_ohp, hs₁_ocp⟩ :=
     migrateLoadOldCode_exec hx hn hev hfr hfr_le_peak hsplit hbase
@@ -303,7 +301,7 @@ theorem migrateSetupParamsCode_exec {U V w N_old n n_init base : ℕ}
   have hf_1_3 : MigFrame _ s₁ s₃ := MigFrame.of_set.set_right
   obtain ⟨s₄, hex_wp1, hs₄b, hs₄f, hs₄_fr, hs₄_off, -, hpar_wp1, hframe_wp1, hf₄⟩ :=
     exec_wWriteParams (base + 63) hs₃b hfr_le_peak hs₁f ((hf_1_3 _ rfl).trans hs₁_fr)
-      hw hN_new_pos hNU_new hV hfit_n (hs₁m.symm ▸ hsplit.root_hdr)
+      hw hN_new_pos hNU_new hV (by fits) (hs₁m.symm ▸ hsplit.root_hdr)
       (by rw [hfr, hce_old]; omega) (by rw [hfr, hce_old]; omega)
       (by dsimp only [arenaB, newMeta, offNew, N_new] at hfit_ar ⊢; fits)
       ((hf_1_3 _ rfl).trans hs₁_base) (by simp [s₃, RData.set])

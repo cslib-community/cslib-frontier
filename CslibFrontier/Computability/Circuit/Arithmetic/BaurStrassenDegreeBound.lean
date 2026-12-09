@@ -18,10 +18,12 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.WireNumber
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.Sym.Card
@@ -33,7 +35,6 @@ import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import Mathlib.RingTheory.MvPolynomial.Symmetric.FundamentalTheorem
 import Mathlib.RingTheory.Polynomial.Vieta
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -2708,12 +2709,6 @@ private theorem coeff_prod_X_add_C {R ι : Type*} [CommRing R]
   · intro hmem
     exact absurd (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)) hmem
 
-private theorem natDegree_prod_X_add_C_le {L : Type*} [CommRing L] {ι : Type*}
-    (s : Finset ι) (f : ι → L) :
-    (∏ u ∈ s, (Polynomial.X + Polynomial.C (f u))).natDegree ≤ s.card :=
-  (Polynomial.natDegree_prod_le _ _).trans
-    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp))
-
 private theorem pderiv_esymm_eq {R : Type*} [CommRing R] {n k : ℕ} (hk : 1 ≤ k) (i : Fin n) :
     pderiv i (esymm (Fin n) R k) =
       ∑ t ∈ (Finset.univ.erase i).powersetCard (k - 1), ∏ r ∈ t, X r := by
@@ -3363,20 +3358,10 @@ private theorem prodSubEvalMatrix_det_ne_zero {L : Type*} [Field L] {n : ℕ} (h
     exact Finset.sum_congr rfl fun _ _ => by ring
   have hQ0 : Q = 0 := by
     by_contra hne
-    have hsub : Finset.univ.image b ⊆ Q.roots.toFinset := by
-      rintro _ hx
-      obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hx
-      exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hne).mpr (hQ_eval j))
-    have hcard : n ≤ Q.roots.card := by
-      calc n = (Finset.univ.image b).card := by
-              rw [Finset.card_image_of_injective _ hb, Finset.card_fin]
-        _ ≤ Q.roots.toFinset.card := Finset.card_le_card hsub
-        _ ≤ Q.roots.card := Multiset.toFinset_card_le Q.roots
-    have hdeg : Q.natDegree < n :=
-      (Polynomial.natDegree_sum_le_of_forall_le Finset.univ _ fun r _ =>
-        (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (by omega)).trans_lt
-        (Nat.sub_lt hn zero_lt_one)
-    have hle := hcard.trans (Polynomial.card_roots' Q)
+    have hcard := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := Finset.univ)
+      hne hb.injOn fun j _ => hQ_eval j
+    have hdeg : Q.natDegree < n := by nat_degree
+    rw [Finset.card_univ, Fintype.card_fin] at hcard
     omega
   ext r
   have hcoeff := congrArg (fun f : Polynomial L => f.coeff (n - 1 - r.val)) hQ0
@@ -3515,8 +3500,7 @@ private theorem esymm_jacobian_det_ne_zero {L : Type*} [Field L] {m : ℕ}
       exact haev
     simp_rw [hterm]
     let Q := ∏ s ∈ Finset.univ.erase i, (Polynomial.X + Polynomial.C (w s))
-    have hQ_deg : Q.natDegree ≤ m - 1 :=
-      (natDegree_prod_X_add_C_le _ _).trans (by simp)
+    have hQ_deg : Q.natDegree ≤ m - 1 := by nat_degree
     have hsum_Q : ∑ r : Fin m,
         Q.coeff (m - 1 - r.val) * (-w j) ^ (m - 1 - r.val) = Q.eval (-w j) := by
       let rev : Fin m ≃ Fin m := Fin.revPerm
@@ -4003,15 +3987,8 @@ private theorem esymmSpecMatrix_det_ne_zero_le {L : Type*} [Field L] {n k : ℕ}
   have hG_deg (b : Fin m0) : (esymmSpecG (n := n) (k := k) a b).natDegree ≤ m0 - 1 := by
     dsimp only [esymmSpecG]
     rw [ite_eq_left hk_le]
-    split_ifs with hb0
-    · exact (natDegree_prod_X_add_C_le _ _).trans (by simp [m0])
-    · refine (natDegree_prod_X_add_C_le _ _).trans ?_
-      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]
-      omega
-  have hR_deg : Rpoly.natDegree < m0 :=
-    (Polynomial.natDegree_sum_le_of_forall_le Finset.univ _ fun b _ =>
-      (Polynomial.natDegree_C_mul_le _ _).trans (hG_deg b)).trans_lt
-      (Nat.sub_lt hm0_pos zero_lt_one)
+    split_ifs with hb0 <;> nat_degree
+  have hR_deg : Rpoly.natDegree < m0 := by nat_degree
   have hR0 : Rpoly = 0 := by
     ext t
     rw [Polynomial.coeff_zero]
@@ -4040,9 +4017,7 @@ private theorem esymmSpecMatrix_det_ne_zero_le {L : Type*} [Field L] {n k : ℕ}
       have hb_deg : (esymmSpecG (n := n) (k := k) a b).natDegree < m0 - 1 := by
         dsimp only [esymmSpecG]
         rw [ite_eq_left hk_le, dite_eq_right hb_pos]
-        refine (natDegree_prod_X_add_C_le _ _).trans_lt ?_
-        rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]
-        omega
+        nat_degree
       rw [Polynomial.coeff_C_mul, Polynomial.coeff_eq_zero_of_natDegree_lt hb_deg, mul_zero]
     · intro hmem
       exact absurd (Finset.mem_univ b0) hmem
@@ -4129,11 +4104,7 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
         rw [ih ij.2 (by omega) (by omega), mul_zero]
       · intro hmem
         exact absurd (Finset.mem_antidiagonal.mpr (zero_add t)) hmem
-  have hH_deg : H_sum.natDegree < m0 := by
-    refine (Polynomial.natDegree_sum_le_of_forall_le Finset.univ _ fun b _ => ?_).trans_lt
-      (Nat.sub_lt hm0_pos zero_lt_one)
-    refine (Polynomial.natDegree_C_mul_le _ _).trans ((natDegree_prod_X_add_C_le _ _).trans ?_)
-    rw [Finset.card_erase_of_mem (Finset.mem_univ b), Finset.card_fin]
+  have hH_deg : H_sum.natDegree < m0 := by nat_degree
   have hH0 : H_sum = 0 := by
     ext t
     rw [Polynomial.coeff_zero]

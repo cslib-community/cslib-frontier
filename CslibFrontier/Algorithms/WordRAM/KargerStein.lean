@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.PreservesMask
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Algorithms.WordRAM.NatLog
 import CslibFrontier.Tactic.StrideOmega
@@ -318,10 +316,8 @@ private theorem thresholdCode_exec {w k : ℕ} {x : Data 24} (hk : 7 ≤ k)
     y.regs val1 = 2 * y.regs targetT * (y.regs targetT - 1)
   refine WP.exists_execWithin ?_
   wram_exec * [thresholdCode, thresholdPre, hactiveK]
-  refine WP.loop_invariant (T := 4) I (fun z => t_star - z.regs targetT)
-    ⟨rfl, by wram_simp, by wram_simp [ht_ge2, t_star], by wram_simp⟩ ?_ ?_
+  wram_loop_invariant I measure (fun z => t_star - z.regs targetT) cost 4 [ht_ge2]
   · intro v m ⟨hym, hyt_ge, hyt_le, hyv1⟩ hc
-    wram_simp [Cond.holds_lt] at hym hyt_ge hyt_le hyv1 hc
     have hlt_prod : 2 * v targetT * (v targetT - 1) < k * (k - 1) := by omega
     have ht_lt : v targetT < t_star := by
       by_contra hge
@@ -337,14 +333,11 @@ private theorem thresholdCode_exec {w k : ℕ} {x : Data 24} (hk : 7 ≤ k)
     wram_simp [I, hym]
     exact ⟨⟨by omega, by omega⟩, by omega⟩
   · intro v m ⟨hym, hyt_ge, hyt_le, hyv1⟩ hc_exit
-    wram_simp [Cond.holds_lt] at hym hyt_ge hyt_le hyv1 hc_exit
     have hyt_eq : v targetT = t_star := le_antisymm hyt_le <| by
       by_contra hlt'
       have := fastCutThreshold_lt_of_lt (by omega : 4 ≤ k) hyt_ge (Nat.lt_of_not_ge hlt')
       omega
-    refine ⟨?_, by wram_simp [hym], by wram_simp [hactiveK], by wram_simp [hyt_eq, t_star]⟩
-    wram_simp
-    omega
+    exact ⟨by omega, hym, hactiveK, hyt_eq⟩
 
 /-- Inner column loop body of `copySubmatrixCode`: copy `mem[idx + vReg]` to `mem[rem + vReg]`. -/
 def copySubColBody : Code .standard 24 := ram[
@@ -408,11 +401,9 @@ private theorem copySubRow_exec {w wb str dstBase t : ℕ} {W : Fin t → Fin t 
       q.mem (dstBase + i.val * t + j.val) = W i j
   refine WP.exists_execWithin ?_
   wram_exec * [copySubRowBody]
-  refine WP.loop_count (N := t) (T := 5) P (by decide) (by wram_simp [hyt])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨hymod, fun i j hij => hij.elim (hydone i j) fun ⟨_, h⟩ => by simp at h⟩ ?_ ?_
+  wram_loop_count P limit t cost 5 [hyt]
+  · exact ⟨hymod, fun i j hij => hij.elim (hydone i j) fun ⟨_, h⟩ => by simp at h⟩
   · intro v_val hv_lt _ m hv_eq ⟨hmod, hdone⟩
-    wram_simp at hv_eq hmod hdone
     let v : Fin t := ⟨v_val, hv_lt⟩
     have := matAddr_lt_end (wb := wb) hstr u v
     have := matAddr_lt_end (wb := dstBase) (le_refl t) u v
@@ -433,7 +424,6 @@ private theorem copySubRow_exec {w wb str dstBase t : ℕ} {W : Fin t → Fin t 
         exact hdone i j (hij.imp_right fun ⟨rfl, h⟩ =>
           ⟨rfl, Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h) fun he => huv ⟨rfl, Fin.ext he⟩⟩)
   · intro _ _ _ ⟨hmod, hdone⟩
-    wram_simp at hmod hdone
     wram_exec * [copySubRowPost, hy1, hystr, hyt, hyidx, hyrem, hyu]
     exact ⟨by wram_simp, by wram_simp; ring, by wram_simp; ring,
       by wram_simp; exact hmod, fun i j hij => by
@@ -457,20 +447,17 @@ private theorem copySubmatrixCode_exec {w wb str dstBase t : ℕ} {W : Fin t →
     ∀ i j : Fin t, i.val < u_val → y.mem (dstBase + i.val * t + j.val) = W i j
   refine WP.exists_execWithin ?_
   wram_exec * [copySubmatrixCode, copySubPre, hwBase, hdst]
-  refine WP.loop_count (N := t) (T := 7 * t + 6) P (by decide) (by wram_simp [htargetT])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; omega, by wram_simp; omega, Modifies.refl _ _, fun _ _ h => by simp at h⟩ ?_ ?_
+  wram_loop_count P limit t cost (7 * t + 6) [htargetT]
+  · exact ⟨by omega, by omega, Modifies.refl _ _⟩
   · intro u_val hu_lt _ m hu_eq ⟨hidx, hrem, hmod, hdone⟩
-    wram_simp at hu_eq hidx hrem hmod hdone
     wram_call (copySubRow_exec hstr hdisj hwEnd hdstEnd hmat ⟨u_val, hu_lt⟩
       (by wram_simp [hone]) (by wram_simp [hstride]) (by wram_simp [htargetT])
       (by wram_simp [hu_eq]) (by wram_simp [hidx]) (by wram_simp [hrem])
       (by wram_simp [hmod]) (by wram_simp; exact hdone))
       framed with v₁ m₁ ⟨hu', hidx', hrem', hmod', hdone'⟩
-    exact ⟨le_rfl, by wram_simp [hu'], by wram_simp [hidx'], by wram_simp [hrem'],
-      by wram_simp; exact hmod', by wram_simp; exact hdone'⟩
+    exact ⟨le_rfl, by wram_simp [hu'], by wram_simp [hidx'], by wram_simp [hrem'], hmod', hdone'⟩
   · intro _ _ _ ⟨_, _, hymod, hydone⟩
-    exact ⟨by wram_simp; exact le_of_eq (by ring), fun i j => hydone i j i.isLt, hymod⟩
+    exact ⟨by exact le_of_eq (by ring), fun i j => hydone i j i.isLt, hymod⟩
 
 /-- Contracting a multigraph never increases `totalDoubledWeight`. -/
 theorem totalDoubledWeight_le_of_isContractionOf {n k : ℕ} {W₀ : Fin n → Fin n → ℕ}

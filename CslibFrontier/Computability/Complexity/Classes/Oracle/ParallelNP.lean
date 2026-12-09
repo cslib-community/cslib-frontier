@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.ListOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Cslib.Foundations.Data.Polynomial.Monotone
@@ -135,6 +136,29 @@ theorem mem_OddMaxSAT {φ : CNF ℕ} :
 
 /-! ### Part 1: `PNPLog ⊆ PNPParallel` via bounded-query trace enumeration and list replay -/
 
+/-- Deterministic coin-fixed trace state: configuration, remaining answers, and logged queries. -/
+private structure PopTraceState (k : ℕ) (Control Operation : Type) where
+  /-- Current finite machine configuration. -/
+  cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation
+  /-- Remaining oracle answer bits to supply. -/
+  answers : List Bool
+  /-- Logged oracle query words emitted so far. -/
+  queries : List (List Bool)
+
+noncomputable section
+
+variable {k : ℕ} {Control Operation : Type} [Finite Control] [Fintype Operation]
+
+private enc_structure encPopTraceState : PopTraceState k Control Operation where
+  cfg : (encFiniteConfig (k := k) (State := Control) (Oracle := Operation)),
+  answers : encBits,
+  queries : (encList encBits)
+
+end
+
+attribute [local fun_prop] encPopTraceState_cfg_polyTime encPopTraceState_answers_polyTime
+  encPopTraceState_queries_polyTime encPopTraceState_mk_polyTime
+
 section LogToParallel
 
 variable {k : ℕ} {Control Operation : Type} [DecidableEq Operation]
@@ -142,13 +166,12 @@ variable {k : ℕ} {Control Operation : Type} [DecidableEq Operation]
 /-- Execute one coin-fixed instruction against a list of remaining answers while logging every
 submitted query word. -/
 private def popTraceStep (machine : MultiTapePTM k Bool Control Operation)
-    (st : (MultiTapeMachine.FiniteConfig k Bool Control Operation × List Bool) × List (List Bool)) :
-    (MultiTapeMachine.FiniteConfig k Bool Control Operation × List Bool) × List (List Bool) :=
-  if (machine.pendingQuery st.1.1).isSome then
-    ((machine.receiveBit (st.1.1, st.1.2.headD false), st.1.2.tail),
-      st.2 ++ [machine.pendingRequest st.1.1])
+    (st : PopTraceState k Control Operation) : PopTraceState k Control Operation :=
+  if (machine.pendingQuery st.cfg).isSome then
+    ⟨machine.receiveBit (st.cfg, st.answers.headD false), st.answers.tail,
+      st.queries ++ [machine.pendingRequest st.cfg]⟩
   else
-    ((machine.localStep st.1.1, st.1.2), st.2)
+    ⟨machine.localStep st.cfg, st.answers, st.queries⟩
 
 /-- List of oracle answer bits received at actual query instructions during a `fuel`-step coin-fixed
 run from `cfg` against `g`. -/
@@ -271,16 +294,16 @@ private theorem popTraceStep_iterate_eq_queryWords (machine : MultiTapePTM k Boo
     (s : List Bool) (acc : List (List Bool))
     (hs : ∀ i < (queryAnswersFrom machine g cfg fuel).length,
       s.getD i false = (queryAnswersFrom machine g cfg fuel).getD i false) :
-    ((popTraceStep machine)^[fuel] ((cfg, s), acc)).2 =
+    ((popTraceStep machine)^[fuel] ⟨cfg, s, acc⟩).queries =
       acc ++ queryWordsFrom machine g cfg fuel := by
   induction fuel generalizing cfg s acc with
   | zero => simp [queryWordsFrom]
   | succ fuel ih =>
     rw [Function.iterate_succ_apply, queryWordsFrom]
     by_cases hq : (machine.pendingQuery cfg).isSome
-    · have hstep : popTraceStep machine ((cfg, s), acc) =
-          ((machine.receiveBit (cfg, s.headD false), s.tail),
-            acc ++ [machine.pendingRequest cfg]) := by
+    · have hstep : popTraceStep machine ⟨cfg, s, acc⟩ =
+          ⟨machine.receiveBit (cfg, s.headD false), s.tail,
+            acc ++ [machine.pendingRequest cfg]⟩ := by
         simp only [popTraceStep, hq, ↓reduceIte]
       have h0 : s.headD false = g (machine.pendingRequest cfg) := by
         have hlen : 0 < (queryAnswersFrom machine g cfg (fuel + 1)).length := by
@@ -304,7 +327,7 @@ private theorem popTraceStep_iterate_eq_queryWords (machine : MultiTapePTM k Boo
         | nil => simpa using hget
         | cons b tl => simpa using hget
     · have hqf : (machine.pendingQuery cfg).isSome = false := Bool.eq_false_iff.2 hq
-      have hstep : popTraceStep machine ((cfg, s), acc) = ((machine.localStep cfg, s), acc) := by
+      have hstep : popTraceStep machine ⟨cfg, s, acc⟩ = ⟨machine.localStep cfg, s, acc⟩ := by
         simp only [popTraceStep, hqf, Bool.false_eq_true, ↓reduceIte]
       have hcfg : machine.localStep cfg = machine.answerStep (fun q => [g q.2]) cfg := by
         rw [machine.answerStep_bit g cfg, ite_eq_right hq]
@@ -345,8 +368,7 @@ private theorem oracleRepliesFrom_congr_of_queryWords
 private theorem computableInPolyTime_popTraceStep [Finite Control] [Fintype Operation]
     (machine : MultiTapePTM k Bool Control Operation) :
     ComputableInPolyTime (popTraceStep machine)
-      (encProd (encProd encFiniteConfig encBits) (encList encBits))
-      (encProd (encProd encFiniteConfig encBits) (encList encBits)) := by
+      encPopTraceState encPopTraceState := by
   have _ := machine.pendingQuery_pt
   have _ := machine.receiveBit_pt
   have _ := machine.pendingRequest_pt
@@ -361,13 +383,12 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
     ComputableInPolyTime
       (fun x : α × ℕ =>
         ((popTraceStep machine)^[cm * ((enc x.1).length + 1) ^ dm]
-          ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])).2)
+          ⟨MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2, []⟩).queries)
       (encProd enc encUnary) (encList encBits) := by
   let _ := Fintype.ofFinite Operation
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
   let EIn := encProd enc encUnary
-  let ESt := encProd (encProd (encFiniteConfig (k := k) (State := Control) (Oracle := Operation))
-    encBits) (encList encBits)
+  let ESt := encPopTraceState (k := k) (Control := Control) (Operation := Operation)
   have hcount : ComputableInPolyTime (fun x : α × ℕ => cm * ((enc x.1).length + 1) ^ dm)
       EIn encUnary := by
     realize_ppt [EIn]
@@ -381,16 +402,16 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
     ComputableInPolyTime.finiteConfig_init (by realize_ppt [EIn]) machine.initial
   have hinit : ComputableInPolyTime
       (fun x : α × ℕ =>
-        ((MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Operation)
-          machine.initial (enc x.1), Nat.bits x.2), ([] : List (List Bool)))) EIn ESt := by
+        PopTraceState.mk (MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Operation)
+          machine.initial (enc x.1)) (Nat.bits x.2) ([] : List (List Bool))) EIn ESt := by
     realize_ppt [EIn, ESt]
   have hinv (x : α × ℕ) (i : ℕ) :
       let st := (popTraceStep machine)^[i]
-        ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])
-      MultiTapeMachine.FiniteConfig.SpaceBound (enc x.1).length i 1 st.1.1 ∧
-      st.1.2.length ≤ (Nat.bits x.2).length ∧
-      st.2.length ≤ i ∧
-      ∀ w ∈ st.2, w.length ≤ i := by
+        ⟨MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2, []⟩
+      MultiTapeMachine.FiniteConfig.SpaceBound (enc x.1).length i 1 st.cfg ∧
+      st.answers.length ≤ (Nat.bits x.2).length ∧
+      st.queries.length ≤ i ∧
+      ∀ w ∈ st.queries, w.length ≤ i := by
     induction i with
     | zero =>
       exact ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, le_rfl, le_rfl, by simp⟩
@@ -398,13 +419,14 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
       obtain ⟨hsb, hslen, hqlen, hqw⟩ := ih
       rw [Function.iterate_succ_apply']
       set st := (popTraceStep machine)^[i]
-        ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])
+        ⟨MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2, []⟩
       unfold popTraceStep
       split_ifs with hq
       · have hsb' : MultiTapeMachine.FiniteConfig.SpaceBound (enc x.1).length (i + 1) 1
-            (machine.receiveBit (st.1.1, st.1.2.headD false)) := by
-          have := machine.spaceBound_answerStep (fun _ => st.1.2.headD false) hsb
-          rwa [machine.answerStep_bit (fun _ => st.1.2.headD false) st.1.1, ite_eq_left hq] at this
+            (machine.receiveBit (st.cfg, st.answers.headD false)) := by
+          have := machine.spaceBound_answerStep (fun _ => st.answers.headD false) hsb
+          rwa [machine.answerStep_bit (fun _ => st.answers.headD false) st.cfg,
+            ite_eq_left hq] at this
         have hreq := machine.length_pendingRequest_le hsb
         refine ⟨hsb', List.length_tail.trans_le ((Nat.sub_le _ 1).trans hslen),
           by simp only [List.length_append, List.length_singleton]; omega, fun w hw => ?_⟩
@@ -413,16 +435,16 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
         · simp only [List.mem_singleton] at hw'
           exact hw' ▸ hreq.trans (Nat.le_succ i)
       · have hsb' : MultiTapeMachine.FiniteConfig.SpaceBound (enc x.1).length (i + 1) 1
-            (machine.localStep st.1.1) := by
+            (machine.localStep st.cfg) := by
           have := machine.spaceBound_answerStep (fun _ => false) hsb
-          rwa [machine.answerStep_bit (fun _ => false) st.1.1, ite_eq_right hq] at this
+          rwa [machine.answerStep_bit (fun _ => false) st.cfg, ite_eq_right hq] at this
         exact ⟨hsb', hslen, hqlen.trans (Nat.le_succ i),
           fun w hw => (hqw w hw).trans (Nat.le_succ i)⟩
   have hbound : PolyBounded (fun x : α × ℕ => (EIn x).length)
       (fun x =>
-        2 * (2 * (cf * ((EIn x).length + cm * ((EIn x).length + 1) ^ dm + 1 + 1)) + 1 +
-          (EIn x).length) + 1 +
-        (cm * ((EIn x).length + 1) ^ dm) * (2 * (cm * ((EIn x).length + 1) ^ dm) + 1)) := by
+        2 * (cf * ((EIn x).length + cm * ((EIn x).length + 1) ^ dm + 1 + 1)) + 1 +
+          (2 * (EIn x).length + 1 +
+            (cm * ((EIn x).length + 1) ^ dm) * (2 * (cm * ((EIn x).length + 1) ^ dm) + 1))) := by
     growth_poly
   have hit := ComputableInPolyTime.iterate hcount hinit (computableInPolyTime_popTraceStep machine)
     hbound fun x i hi => by
@@ -437,18 +459,18 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
       have h2 : x.2 ≤ L := by enc_len [L, EIn]
       omega
     have hiT : i ≤ T := hi.trans (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
-    set initSt := ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2),
-      ([] : List (List Bool)))
-    have hcfg_le : (encFiniteConfig ((popTraceStep machine)^[i] initSt).1.1).length ≤
+    set initSt : PopTraceState k Control Operation :=
+      ⟨MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2, []⟩
+    have hcfg_le : (encFiniteConfig ((popTraceStep machine)^[i] initSt).cfg).length ≤
         cf * (L + T + 1 + 1) :=
       (hcf _ _ _ _ hsb).trans (Nat.mul_le_mul_left cf (by omega))
-    have hlist_le : (encList encBits ((popTraceStep machine)^[i] initSt).2).length ≤
+    have hlist_le : (encList encBits ((popTraceStep machine)^[i] initSt).queries).length ≤
         T * (2 * T + 1) := by
       refine (length_encList_le encBits _ (b := T) (fun w hw => ?_)).trans ?_
       · exact (hqw w hw).trans hiT
       · exact Nat.mul_le_mul_right _ (hqlen.trans hiT)
-    enc_len [ESt]
-  exact hit.snd'
+    enc_len [ESt, encPopTraceState_apply, encPopTraceStateFields]
+  exact encPopTraceState_queries_polyTime hit
 
 private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Unit)
@@ -501,7 +523,7 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
   let T : α → ℕ := fun a => cm * ((enc a).length + 1) ^ dm
   let traceQ : α × ℕ → List (List Bool) := fun x =>
     ((popTraceStep machine)^[T x.1]
-      ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])).2
+      ⟨MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2, []⟩).queries
   let gen : α → List (List Bool) := fun a =>
     (List.range (P.eval (enc a).length)).flatMap (fun j => traceQ (a, j))
   have hgen : ComputableInPolyTime gen enc (encList encBits) := by

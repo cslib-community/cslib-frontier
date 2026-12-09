@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.IsChain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Hamiltonian paths between unspecified endpoints
@@ -104,15 +102,10 @@ private theorem computableInPolyTime_anyVerifier {r : Graph → ℕ → ℕ → 
       (Graph.verifyOrdering (fun G => G.vertices) fun G p =>
         decide (p ≠ []) && Graph.chainBool (r G) p)
       (encProd encGraph encBits) encBool := by
-  have hproj : ComputableInPolyTime
-      (fun q : ((Graph × List ℕ) × ℕ) × ℕ => ((q.1.1.1, q.1.2), q.2))
-      (encProd (encProd (encProd encGraph (encList encNat)) encNat) encNat)
-      (encProd (encProd encGraph encNat) encNat) := by
-    fun_prop
-  refine Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
-    (bool_and' ?_ (Graph.computableInPolyTime_chainBool (hr.comp hproj) (snd _ _)))
-  simpa only [Function.comp_def, _root_.decide_not] using
-    bool_not.comp ((snd _ _).decide_eq' (const []))
+  have _ : ComputableInPolyTime (fun p : Graph × List ℕ => Graph.chainBool (r p.1) p.2)
+      (encProd encGraph (encList encNat)) encBool :=
+    Graph.computableInPolyTime_chainBool (by polytime) (by polytime)
+  exact Graph.computableInPolyTime_verifyOrdering (by polytime [encGraph]) (by polytime)
 
 /-! ### Directed Hamiltonian paths between unspecified endpoints -/
 

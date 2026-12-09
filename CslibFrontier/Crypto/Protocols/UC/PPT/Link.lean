@@ -10,18 +10,14 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT closure of UC linking
@@ -122,18 +118,18 @@ theorem Machine.IsReplyBounded.routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → 
   rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;> simp only [UC.routeCorrupt, UC.routeNet,
     WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] <;> intro s x hx
   · split_ifs at hx with hi
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
+    · supp_cases hx [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, StateT.run_pure]
       exact (Nat.le_add_left _ _).trans (Nat.le_add_right _ _)
     · exact (hle p (.inl (i, inp)) s x hx).trans (by omega)
   · split_ifs at hx with hi
-    · simp only [StateT.run_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hx
-      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+    · supp_cases hx [StateT.run_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] with
+        ⟨y, hy, rfl⟩
       rw [encSum_inl, List.length_cons]
       exact Nat.succ_le_succ ((hle p (.inl (i, inp)) s y hy).trans (Nat.le_add_right _ _))
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
+    · supp_cases hx [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, StateT.run_pure]
       enc_len
-  · simp only [StateT.run_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hx
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+  · supp_cases hx [StateT.run_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] with
+      ⟨y, hy, rfl⟩
     rw [encSum_inr, List.length_cons]
     exact Nat.succ_le_succ ((hle p (.inr nq) s y hy).trans (Nat.le_add_right _ _))
 
@@ -161,12 +157,9 @@ private theorem exists_word_of_mem_support_lowerWith_query_bind_pure
     (hx : x ∈ OracleComp.support
       (ProbOracleComp.lowerWith I limit (ProbOracleComp.query q >>= fun r => pure (r, s)))) :
     ∃ w : List Bool, x.1 = I.decodeReply q (List.take limit w) := by
-  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery] at hx
-  obtain ⟨r, hr, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-  obtain ⟨t, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-  obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
-  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+  supp_cases hx [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery] with
+    ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
   exact ⟨w, rfl⟩
 
 /-- Library infrastructure (no cited result): the forwarding machine `Machine.id` is
@@ -223,18 +216,15 @@ theorem Machine.IsReplyBounded.hybridWrap
   · rw [StateT.run, support_lowerWith_liftParty subParty nq] at hx
     exact (hle p (.inl qp) s x hx).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
   · simp only [StateT.run_map] at hx
-    simp only [StateT.run, liftParty_map, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_map] at hx
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+    supp_cases hx [StateT.run, liftParty_map, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_map] with ⟨y, hy, rfl⟩
     rw [← OracleComp.support, ← ProbOracleComp.lowerWith,
       support_lowerWith_liftParty subParty nq] at hy
     have h1 := hle p (.inr qm) s y hy
     enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
-  · simp only [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
+  · supp_cases hx [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-      WordInterface.lowerQuery] at hx
-    obtain ⟨w, _, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+      WordInterface.lowerQuery] with ⟨w, -, rfl⟩
     have h1 : (nq.reply _).length ≤ bN p := hleN p qs w
     enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
 
@@ -260,11 +250,9 @@ private theorem hybridSim_pass_reply_le
       bOut p + ((party.reply none).length + 1) := by
   let net₁ := WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))
   let net₂ := WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query] at hy
-  dsimp only [WordInterface.lowerQuery, WordInterface.net] at hy
-  obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-  obtain ⟨t, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-  obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
+  supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+    ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] with
+    ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
   have hle := hleOut p q₂ w
   cases hdec : net₂.replyDecoder.decode (List.take p.replyBound w) with
   | inl o =>
@@ -325,11 +313,9 @@ theorem Machine.IsReplyBounded.hybridSim
     exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
       (Nat.le_add_left _ _)
   · dsimp only [UC.hybridSim, hybridSimMachine, StateT.run, Functor.map, StateT.map] at hy
-    rw [liftSubNet, OracleComp.interpret_bind] at hy
-    simp only [OracleComp.interpret_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure] at hy
-    obtain ⟨z, hz, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    supp_cases hy [liftSubNet, OracleComp.interpret_bind, OracleComp.interpret_pure,
+      ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with
+      ⟨z, hz, rfl⟩
     have hz' : z ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net subPort₂)
         (p.replyBound + c₀) (((S p.secParam p.corrupted).handle qs).run s)) :=
       support_lowerWith_liftSubNet party raw sub subNet₂ p.replyBound _ hz
@@ -459,13 +445,10 @@ theorem RepliesFitOn.query_of_run_eq_pure
       (ProbOracleComp.query q >>= k) s0 sO :=
   .query
     (fun x hx => by
-      rw [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map] at hx
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)).1
+      supp_cases hx [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map]
       exact hLen)
     (fun x hx => by
-      rw [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map] at hx
-      obtain ⟨h1, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1
+      supp_cases hx [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map]
       exact hk)
 
 /-- Truncating exported replies preserves the full joint distribution of result,
@@ -562,11 +545,8 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable
   rcases hM with ⟨cert⟩
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin n))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by fun_prop
-  have henv : ComputableInPolyTime envParam encEnvParam encEnvParam := by fun_prop
-  refine (hZ.isOraclePPTOn_run_wordHandle cert hparam henv).congr fun e State oracle s => ?_
+  refine (hZ.isOraclePPTOn_run_wordHandle cert (param := param) (envParam := envParam)
+    (by realize_ppt [param]) (by realize_ppt [envParam])).congr fun e State oracle s => ?_
   simp only [wordRun, wordRunFrom, Machine.link, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
@@ -606,13 +586,7 @@ theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R :
   obtain ⟨c, d, hcd⟩ := hpoly.exists_le
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin n))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by fun_prop
-  have hcap : ComputableInPolyTime cap encEnvParam encUnary :=
-    (show ComputableInPolyTime (fun k : ℕ => c * (k + 1) ^ d) encUnary encUnary by fun_prop).comp
-      ((ComputableInPolyTime.encoding_length (encPPTParam n)).comp hparam)
-  refine ⟨cap, hcap, fun e _ _ _ _ _ => ?_⟩
+  refine ⟨cap, by realize_ppt [cap, param], fun e _ _ _ _ _ => ?_⟩
   apply RepliesFitOn.mono_cap _ (hcd (param e))
   apply RepliesFitOn.of_global
   exact hle (param e)
@@ -703,30 +677,26 @@ theorem WordPort.isPPTOn_run_constReply {Q R α β : Type} (port : WordPort Q R)
     (hreply : ComputableInPolyTime reply encIn port.reply) :
     IsPPTOn encIn encOut (fun a => (K (secParam a) (aux a)).run (fun _ => pure (reply a))) := by
   let word (a : α) : List Bool := port.reply (reply a)
-  have hword : ComputableInPolyTime word encIn encBits := hreply.encoding_comp
-  have hlen : ComputableInPolyTime (fun a => (word a).length) encIn encUnary :=
-    ComputableInPolyTime.length_bits.comp hword
   let prepare (a : α) : EnvParam := ⟨secParam a, (word a).length, aux a⟩
-  have hprep : ComputableInPolyTime prepare encIn encEnvParam := by
-    unfold prepare
-    fun_prop
   let O (a : α) (_ : Unit × List Bool) : StateT Unit ProbComp (List Bool) :=
     StateT.lift (pure (word a))
-  let hEnc := encHandlerCall encIn (encFinite Unit) encUnit
-  have ho : IsPPTOn hEnc (encProd encBits encUnit)
+  have _ := hreply.encoding_comp
+  have ho : IsPPTOn (encHandlerCall encIn (encFinite Unit) encUnit) (encProd encBits encUnit)
       (fun p : α × (Unit × List Bool) × Unit => O p.1 p.2.1 p.2.2) := by
-    have hproj : ComputableInPolyTime (fun p : α × (Unit × List Bool) × Unit => p.1)
-        hEnc encIn := by
-      unfold hEnc encHandlerCall; fun_prop
-    exact ((hword.comp hproj).prod (.const ())).isPPTOn
-  have hrun := hK.isPPTOn_runState (oracle := O) (initial := fun _ => ())
-    (resources := fun a _ => (word a).length) hprep ho (.const ()) (fun _ _ => True)
-    (fun _ => trivial) (hlen.comp (ComputableInPolyTime.fst encIn encBits))
+    realize_ppt [O, word, encHandlerCall, StateT.lift]
+  have hrun := hK.isPPTOn_runState (stateEncoding := encUnit) (prepare := prepare)
+    (oracle := O) (initial := fun _ => ()) (resources := fun a _ => (word a).length)
+    (by realize_ppt [prepare, word]) ho (.const ()) (fun _ _ => True) (fun _ => trivial)
+    (by realize_ppt [word])
     (fun a _ s _ y hy => by
       change y ∈ (pure (word a, s) : PMF (List Bool × Unit)).support at hy
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
       exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
-  refine (hrun.map (ComputableInPolyTime.fst encOut encUnit)).congr fun a => ?_
+  refine (by realize_ppt : IsPPTOn encIn encOut fun a =>
+    Prod.fst <$> (ProbOracleComp.runState
+      (ProbOracleComp.lowerWith (WordInterface.net port) (prepare a).replyBound
+        (K (prepare a).secParam (prepare a).aux))
+      (O a)).run ()).congr fun a => ?_
   dsimp only [O, prepare]
   let prog : ProbOracleComp (fun _ : Unit × List Bool => List Bool) β :=
     ProbOracleComp.lowerWith (WordInterface.net port) (word a).length (K (secParam a) (aux a))

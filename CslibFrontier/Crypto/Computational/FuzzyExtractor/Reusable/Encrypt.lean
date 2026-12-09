@@ -17,9 +17,7 @@ public import Mathlib.Data.ZMod.ValMinAbs
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -28,10 +26,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Encryption-based strongly reusable fuzzy extractor from LWE
@@ -471,11 +469,7 @@ private theorem uniform_bind_splitRows {m l Q : ℕ} {α β : Type} [Fintype α]
         (PMF.uniformOfFintype (Fin l → α)).bind fun xB =>
           (PMF.uniformOfFintype (Fin Q → Fin l → α)).bind fun xQ =>
             k (joinRows xA xB xQ) := by
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (splitRowsEquiv m l Q α) k]
-  congr 1 with xA : 1
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl _)
-    (fun b => k ((splitRowsEquiv m l Q α) (xA, b)))]
-  rfl
+  relabel_uniform (splitRowsEquiv m l Q α)
 
 private theorem uniform_bind_splitMatrixRows {m n l Q : ℕ} {α β : Type}
     [Fintype α] [Inhabited α]
@@ -1176,10 +1170,7 @@ private theorem computableInPolyTime_matrixRowsWord {rows n w offset : α → �
     (hoffset : ComputableInPolyTime offset input encUnary) :
     ComputableInPolyTime (fun a => matrixRowsWord (rows a) (n a) (w a) (word a) (offset a))
       input encBits := by
-  unfold matrixRowsWord
-  apply flatMapToBitsWithInput (by polytime)
-  apply flatMapToBitsWithInput (by polytime)
-  polytime
+  realize_ppt [matrixRowsWord]
 
 /-- `cipherRowsWord` is computed in polynomial time from polynomial-time inputs. -/
 @[local fun_prop]
@@ -1194,18 +1185,7 @@ private theorem computableInPolyTime_cipherRowsWord {rows n w offset : α → �
     ComputableInPolyTime
       (fun a => cipherRowsWord (rows a) (n a) (w a) (word a) (offset a) (coins a) (key a))
       input encBits := by
-  unfold cipherRowsWord halfOf
-  apply flatMapToBitsWithInput (by polytime)
-  apply bitsLow (by polytime)
-  have hsum : ComputableInPolyTime
-      (fun p : α × ℕ => ((List.range (n p.1)).map fun j =>
-        Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (word p.1) (offset p.1 + p.2) (j + 1) *
-          (coins p.1).getD j 0).sum)
-      (encProd input encUnary) encNat :=
-    (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
-      (mapWithInput (encA := encUnary) (by polytime) (by polytime))
-  exact binary_add' (binary_add' (by polytime) hsum)
-    (ite' (by polytime) (binary_div' (by polytime) (const 2)) (const 0))
+  realize_ppt [cipherRowsWord, halfOf]
 
 /-- `viewWordOf` is computed in polynomial time from polynomial-time inputs. -/
 private theorem computableInPolyTime_viewWordOf {m n l w : α → ℕ} {word key : α → List Bool}
@@ -1215,8 +1195,9 @@ private theorem computableInPolyTime_viewWordOf {m n l w : α → ℕ} {word key
     (hkey : ComputableInPolyTime key input encBits) :
     ComputableInPolyTime (fun a => viewWordOf (m a) (n a) (l a) (w a) (word a) (key a))
       input encBits := by
-  polytime [viewWordOf]
+  realize_ppt [viewWordOf]
 
+attribute [local fun_prop] computableInPolyTime_replyWordOf in
 /-- `blockOracle` is strict PPT in the security-parameter inputs and word. -/
 private theorem isPPTOn_blockOracle {m n l w t : α → ℕ} {word : α → List Bool}
     (hm : ComputableInPolyTime m input encUnary) (hn : ComputableInPolyTime n input encUnary)
@@ -1227,19 +1208,11 @@ private theorem isPPTOn_blockOracle {m n l w t : α → ℕ} {word : α → List
       fun call : α × (Unit × List Bool) × ℕ =>
         blockOracle (m call.1) (n call.1) (l call.1) (w call.1) (t call.1) (word call.1)
           call.2.1 call.2.2 := by
-  unfold blockOracle
-  refine (IsPPTOn.ite (by polytime) ?_ (by ppt)).congr fun _ => rfl
-  let encKeyed :=
-    encProd (encProd (encHandlerCall input (encFinEnum Unit) encUnary) (encList encNat)) encBits
-  have hrep := computableInPolyTime_replyWordOf (input := encKeyed)
-    (m := fun p => m p.1.1.1) (n := fun p => n p.1.1.1) (w := fun p => w p.1.1.1)
-    (t := fun p => t p.1.1.1) (helper := fun p => word p.1.1.1) (coins := fun p => p.1.2)
-    (request := fun p => p.1.1.2.1.2)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-    (by polytime)
-  ppt [leakWordOf]
+  realize_ppt [blockOracle, leakWordOf]
 
 end PolyTime
+
+attribute [local fun_prop] computableInPolyTime_viewWordOf
 
 /-! ### The certificates -/
 
@@ -1269,32 +1242,32 @@ private theorem isPPTOn_queryWords (hm : ComputableInPolyTime m encUnary encUnar
   let encIn := LWE.encInput n R w
   let input := encProd encIn encBits
   let bound (κ : ℕ) := 4 * (m κ * w κ) + 4 * (l κ * (n κ * w κ)) + 2 * (l κ * w κ) + l κ + 5
-  have hκ : ComputableInPolyTime (fun p : LWE.Input n R w × List Bool => p.1.secParam)
-      input encUnary := by polytime
+  let M (p : LWE.Input n R w × List Bool) :=
+    Cslib.Matrix.toBinary (LWE.augmentedMatrix p.1.matrix p.1.target)
+  have _ := LWE.computableInPolyTime_augmentedWord (n := n) (m := R) (w := w)
+  have hs := LWE.computableInPolyTime_secParam.comp (ComputableInPolyTime.fst encIn encBits)
   have hword := LWE.computableInPolyTime_augmentedWord.comp (ComputableInPolyTime.fst encIn encBits)
-  have hview := hκ.prod
-    (computableInPolyTime_viewWordOf (hm.comp hκ) (hn.comp hκ) (hl.comp hκ) (hw.comp hκ)
-      hword (ComputableInPolyTime.snd encIn encBits))
   have hrun := hA.query.isPPTOn_runState (input := input) (operationEncoding := encFinEnum Unit)
     (stateEncoding := encUnary)
+    (prepare := fun p => (p.1.secParam, viewWordOf (m p.1.secParam) (n p.1.secParam)
+      (l p.1.secParam) (w p.1.secParam) (M p) p.2))
     (oracle := fun p => blockOracle (m p.1.secParam) (n p.1.secParam) (l p.1.secParam)
-      (w p.1.secParam) (t p.1.secParam)
-      (Cslib.Matrix.toBinary (LWE.augmentedMatrix p.1.matrix p.1.target)))
+      (w p.1.secParam) (t p.1.secParam) (M p))
     (initial := fun _ => 0) (resources := fun p _ => bound p.1.secParam)
-    hview ((isPPTOn_blockOracle (hm.comp hκ) (hn.comp hκ) (hl.comp hκ) (hw.comp hκ)
-      (ht.comp hκ) hword).congr fun ⟨_, _, _⟩ => rfl)
-    (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (by polytime [bound])
+    (by realize_ppt [M])
+    ((isPPTOn_blockOracle (hm.comp hs) (hn.comp hs) (hl.comp hs) (hw.comp hs) (ht.comp hs)
+      hword).congr fun ⟨_, _, _⟩ => rfl)
+    (by realize_ppt) (fun _ _ => True) (fun _ => trivial) (by realize_ppt [bound])
     fun p request k _ result hresult => ⟨trivial, by
       simp only [blockOracle] at hresult
       split_ifs at hresult
       · supp_cases hresult with ⟨coins, _, key, ⟨r, rfl⟩, rfl⟩
         have := length_leakWordOf_le (m p.1.secParam) (n p.1.secParam) (l p.1.secParam)
-          (w p.1.secParam) (t p.1.secParam) k
-          (Cslib.Matrix.toBinary (LWE.augmentedMatrix p.1.matrix p.1.target)) coins r request.2
+          (w p.1.secParam) (t p.1.secParam) k (M p) coins r request.2
         simp only [encBitString_apply, encUnary_apply, List.length_replicate, bound]; omega
       · supp_cases hresult
         simp only [List.length_nil, encUnary_apply, List.length_replicate]; omega⟩
-  exact (hrun.map (ComputableInPolyTime.fst encBits encUnary)).congr fun _ => rfl
+  realize_ppt [queryWords]
 
 /-- **`LWEFamily.encryptRealReduction` is PPT.** When `m, n, l, w, t` are computable in polynomial
 time in unary, the real-key reduction of a uniform strict oracle PPT word adversary is a uniform
@@ -1306,8 +1279,8 @@ theorem isPPT_encryptRealReduction (hm : ComputableInPolyTime m encUnary encUnar
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary) {Q : ℕ → ℕ}
     {A : WordReuseAdversary} (hA : A.IsPPT) :
     (encryptRealReduction (m := m) (n := n) (l := l) (w := w) t Q A).IsPPT := by
-  have hguess := hA.guess
-  exact (by ppt [realWords] : IsPPTOn _ _ (realWords t Q A)).congr (eval_realWords t Q A)
+  have _ := hA.guess
+  exact (by realize_ppt [realWords] : IsPPTOn _ _ (realWords t Q A)).congr (eval_realWords t Q A)
 
 /-- **`LWEFamily.encryptIdealReduction` is PPT.** When `m, n, l, w, t` are computable in
 polynomial time in unary, the ideal-key reduction of a uniform strict oracle PPT word adversary is
@@ -1319,8 +1292,8 @@ theorem isPPT_encryptIdealReduction (hm : ComputableInPolyTime m encUnary encUna
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary) {Q : ℕ → ℕ}
     {A : WordReuseAdversary} (hA : A.IsPPT) :
     (encryptIdealReduction (m := m) (n := n) (l := l) (w := w) t Q A).IsPPT := by
-  have hguess := hA.guess
-  exact (by ppt [idealWords] : IsPPTOn _ _ (idealWords t Q A)).congr (eval_idealWords t Q A)
+  have _ := hA.guess
+  exact (by realize_ppt [idealWords] : IsPPTOn _ _ (idealWords t Q A)).congr (eval_idealWords t Q A)
 
 end LWEFamily
 

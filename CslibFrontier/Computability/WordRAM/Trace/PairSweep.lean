@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
@@ -117,22 +117,10 @@ structure StepFits (w : ℕ) (x : Data 10) : Prop where
 native arithmetic, load and store instructions. -/
 theorem body_exec (w : ℕ) (x : Data 10) (hone : x.regs one = 1) (h : StepFits w x) :
     Exec w body x (stepData x) 19 := by
-  have hu := h.uses
-  have hp := h.pairs
-  have hj := h.junction
-  have ht := h.table
-  have hc := h.count.of_le (Nat.sub_le (x.regs remaining) 1)
-  have hd := h.nonempty
-  have hu₁ := hu.of_le (show x.regs uses + 1 ≤ x.regs uses + 2 by omega)
-  have hp₁ := hp.of_le (show x.regs pairs + 1 ≤ x.regs pairs + 4 by omega)
-  have hp₂ := hp.of_le (show x.regs pairs + 2 ≤ x.regs pairs + 4 by omega)
-  have hp₃ := hp.of_le (show x.regs pairs + 3 ≤ x.regs pairs + 4 by omega)
-  have hj₁ := hj.of_le (show x.regs junction + 1 ≤ x.regs junction + 3 by omega)
-  have hj₂ := hj.of_le (show x.regs junction + 2 ≤ x.regs junction + 3 by omega)
+  obtain ⟨_, _, _, _, _, _⟩ := h
   have next (a k : ℕ) : a + k + 1 = a + (k + 1) := by omega
   refine WP.Exact.exec ?_
-  wram_exec [body, readUse, emitPairs, bump, putEndpoint, hone, hu, hu₁, hp, hp₁, hp₂, hp₃,
-    hj, hj₁, hj₂, ht, hc, hd, next]
+  wram_exec * [body, readUse, emitPairs, bump, putEndpoint, next]
   ext i : 2
   · fin_cases i <;> wram_simp [stepData]
   · rfl
@@ -226,8 +214,8 @@ theorem code_exec (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     (hwires : ∀ k < L.count, m (L.useBase + 2 * k) < L.wireCount) :
     Exec w code (initial L m) (afterUses L.count (initial L m)) (21 * L.count + 2) := by
   let x := initial L m
-  have hp := hfit.of_le (le_max_left (L.pairBase + 4 * L.count) _)
-  have hj := hfit.of_le (le_max_right _ (3 * (L.wireCount + L.count)))
+  have hpb : L.pairBase + 4 * L.count ≤ L.endBound := le_max_left ..
+  have hjb : 3 * (L.wireCount + L.count) ≤ L.endBound := le_max_right ..
   obtain ⟨huse, htable⟩ := hsep
   rw [Nat.mul_comm 21 L.count]
   refine Exec.loop (afterUses · x) L.count 19 ?_ ?_ ?_
@@ -249,14 +237,10 @@ theorem code_exec (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     change _ = L.count - i at hc
     have he := prefix_source L m ⟨huse, htable⟩ i (L.useBase + 2 * i) (by omega)
     have hwire := hwires i hi
-    apply body_exec w (afterUses i x) (h₁.trans rfl)
-    constructor
-    · exact hp.of_le (by rw [hu]; omega)
-    · exact hp.of_le (by rw [hd]; omega)
-    · exact hj.of_le (by rw [hj']; omega)
-    · exact hp.of_le (by rw [ht, hu, he]; omega)
-    · exact hp.of_le (by rw [hc]; omega)
-    · rwa [hc, Nat.sub_pos_iff_lt]
+    exact body_exec w (afterUses i x) (h₁.trans rfl)
+      ⟨by fits, by fits, by fits,
+        by simpa only [ht, hu, ← he] using (by fits : Fits w (L.tableBase + m (L.useBase + 2 * i))),
+        by fits, by omega⟩
 
 /-- In the ordered consumer graph, this is the raw output incidence of the wire or its
 most recent junction strictly before the given consumer index. -/

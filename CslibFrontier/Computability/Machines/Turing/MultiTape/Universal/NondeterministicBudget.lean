@@ -322,10 +322,9 @@ variable {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
 public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
     (hp : ComputableInSpace p encIn encNat Bs)
     (ha : ComputableInSpace a encIn (encSilentOption encBool) Bs) :
-    ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs :=
-  (budget_finite (encC := eSym) (fun q : Bool × Option Bool => if q.1 then none else q.2.map eBit)
-    (budget_prod (budget_natIsZero hp) ha)).of_enc_eq fun x => by
-      by_cases h : p x = 0 <;> simp [nuSym, h]
+    ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs := by
+  have := budget_finite (encC := eSym) (fun b : Option Bool => b.map eBit) ha
+  space [nuSym]
 
 @[local fun_prop]
 private lemma nuKey_budget {c : γ → SCfg} {a : γ → Option ℕ}
@@ -338,23 +337,19 @@ private lemma nuKey_budget {c : γ → SCfg} {a : γ → Option ℕ}
 private lemma nuApply_budget {e : γ → Act} {c : γ → SCfg} {a : γ → Option ℕ}
     (he : ComputableInSpace e encIn eAct Bs) (hc : ComputableInSpace c encIn eCfg Bs)
     (ha : ComputableInSpace a encIn eSym Bs) :
-    ComputableInSpace (fun x => nuApply (e x) (c x) (a x)) encIn eCfg Bs :=
-  eCfg_mk_budget (eAct_state_budget he)
-    (budget_comp_lin (of_inO moveInput_inO) linear_succ
-      (budget_prod (eCfg_inputPos_budget hc) (budget_prod ha (eAct_inputTape_budget he))))
-    (budget_comp_linear (of_inO applyTapes_inO)
-      (budget_prod (eCfg_workTapes_budget hc) (eAct_workTapes_budget he)))
+    ComputableInSpace (fun x => nuApply (e x) (c x) (a x)) encIn eCfg Bs := by
+  have := (of_inO moveInput_inO).weaken linear_succ
+  have := of_inO applyTapes_inO
+  space [nuApply]
 
 @[local fun_prop]
 private lemma fits_budget {c : γ → SCfg} {b : γ → ℕ}
     (hc : ComputableInSpace c encIn eCfg Bs) (hb : ComputableInSpace b encIn encUnary Bs) :
     ComputableInSpace (fun x => decide ((eCfg (c x)).length ≤ b x)) encIn encBool Bs := by
-  have hlen : ComputableInSpace (fun c : SCfg => (eCfg c).length) eCfg encUnary
-      fun c => (eCfg c).length := of_inO (ComputableInO.lengthUnary.comp_enc eCfg)
-  have hle : ComputableInSpace (fun q : ℕ × ℕ => decide (q.1 ≤ q.2)) (encProd encUnary encUnary)
-      encBool fun q => (encProd encUnary encUnary q).length :=
-    (of_inO ComputableInO.unaryLe).weaken linear_succ
-  exact budget_comp_linear hle (budget_prod (budget_comp_linear hlen hc) hb)
+  have := budget_comp_linear (of_inO (ComputableInO.lengthUnary.comp_enc eCfg)) hc
+  exact budget_comp_linear ((of_inO ComputableInO.unaryLe).weaken linear_succ)
+    (by space : ComputableInSpace (fun x => ((eCfg (c x)).length, b x))
+      encIn (encProd encUnary encUnary) Bs)
 
 @[local fun_prop]
 private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}

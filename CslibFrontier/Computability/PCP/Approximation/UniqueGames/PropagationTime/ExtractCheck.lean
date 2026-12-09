@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Phase 4 symbolic execution: solution extraction, edge checking, and output header
@@ -105,63 +106,41 @@ theorem extractCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x
       ConstRegs g y ∧ InputAt g y.mem ∧
       HoldsList (outBaseAddr g + 2)
         ((List.range (slots g)).map fun v => (labelling (List.finRange L) g v).val) y.mem := by
-  obtain ⟨x0, hx0, hT0, hidx0⟩ :
-      ∃ x0, ExecWithin w (ram[ rOuterIdx ← rZero ] : Code .standard 34) x x0 1 ∧
-        TableStateAt g (run (List.finRange L) g) x0 ∧ x0.regs rOuterIdx = 0 := by
-    wram_exec [hT.consts.zero]
-    exact ⟨hT.of_eq (by wram_simp [hT.consts]) (by wram_simp), by wram_simp⟩
+  have hC := hT.consts
+  have htop := fits_top hw le_rfl
   let labVal (v : ℕ) : ℕ := (labelling (List.finRange L) g v).val
   let P (k : ℕ) (z : Data 34) : Prop :=
-    ConstRegs g z ∧
     (∀ v < k, z.mem (outBaseAddr g + 2 + v) = labVal v) ∧
-    ∀ addr, ¬ (outBaseAddr g + 2 ≤ addr ∧ addr < outBaseAddr g + 2 + k) → z.mem addr = x0.mem addr
-  obtain ⟨y, hy, ⟨hyC, hyOut, hyFr⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rOuterIdx) (limit := rN) (body := extractBody)
-      (N := slots g) (T := 10) P
-      (fun z hz => hz.1.regN)
-      (fun z hz hv => by
-        obtain ⟨hzC, hzOut, hzFr⟩ := hz
-        set v := z.regs rOuterIdx
-        have hv_reg : z.regs rOuterIdx = v := rfl
-        have : Fits w (visBase g + v) := fits_top hw (by wram_omega)
-        have : Fits w (outBaseAddr g + 2) := fits_top hw (by wram_omega)
-        have : Fits w (outBaseAddr g + 2 + v) := fits_top hw (by wram_omega)
-        have : Fits w (v + 1) := fits_top hw (by wram_omega)
-        cases hgv : (run (List.finRange L) g).get v with
-        | none =>
-          have hvis0 : z.mem (visBase g + v) = 0 :=
-            (hzFr _ (by wram_omega)).trans (hT0.vis_none v hv hgv)
-          have h0 : 0 = labVal v := by
-            simp only [labVal, labelling, hgv, Option.elim_none, default, Fin.val_zero]
-          have hpws := prefix_write_step hzOut hzFr (congrArg _ h0)
-          wram_exec [extractBody, hzC.zero, hzC.one, hzC.two, hzC.visB, hzC.outB, hv_reg, hvis0]
-          refine ⟨⟨by wram_simp [hzC], hpws⟩, ?_⟩
-          wram_simp
-        | some fn =>
-          obtain ⟨hvis1, htab_fn⟩ := hT0.vis_some v hv fn hgv
-          have hvis1' : z.mem (visBase g + v) = 1 := (hzFr _ (by wram_omega)).trans hvis1
-          have hv_cb := tabRow_hi_le_candBase (g := g) hv
-          have hf0_mem : z.mem (tabBase g + v * L) = (fn default).val := by
-            have hdef : (⟨0, NeZero.pos L⟩ : Fin L) = default := rfl
-            rw [hzFr _ (by wram_omega)]
-            simpa only [Nat.add_zero, hdef] using htab_fn 0 (NeZero.pos L)
-          have : Fits w (v * L) := fits_top hw (by wram_omega)
-          have : Fits w (tabBase g + v * L) := fits_top hw (by wram_omega)
-          have hfn : (fn default).val = labVal v := by
-            simp only [labVal, labelling, hgv, Option.elim_some]
-          have hpws := prefix_write_step hzOut hzFr (congrArg _ hfn)
-          wram_exec [extractBody,
-            hzC.one, hzC.two, hzC.regL, hzC.visB, hzC.tabB, hzC.outB, hv_reg, hvis1',
-            hf0_mem]
-          refine ⟨⟨by wram_simp [hzC], hpws⟩, ?_⟩
-          wram_simp)
-      (by rw [hidx0]; exact Nat.zero_le _)
-      (by rw [hidx0]; exact ⟨hT0.consts, fun _ h => by omega, fun _ _ => rfl⟩)
-  rw [hidx0, Nat.sub_zero] at hy
-  refine ⟨y, (hx0.seq hy).mono (by omega), hyC,
-    hT0.inp.frame (fun a ha => hyFr a (by wram_omega)), fun i => ?_⟩
-  simpa only [Block.read, labVal, Fin.getElem_fin, List.getElem_map, List.getElem_range] using
-    hyOut i.val (by simpa only [List.length_map, List.length_range] using i.isLt)
+    ∀ addr, ¬ (outBaseAddr g + 2 ≤ addr ∧ addr < outBaseAddr g + 2 + k) → z.mem addr = x.mem addr
+  wram_exec * [extractCode]
+  wram_loop_count P limit (slots g) cost 10 [hC.regN]
+  · intro v hv regs m hidx ⟨hzOut, hzFr⟩
+    cases hgv : (run (List.finRange L) g).get v with
+    | none =>
+      have hvis0 : m (visBase g + v) = 0 := (hzFr _ (by wram_omega)).trans (hT.vis_none v hv hgv)
+      have h0 : 0 = labVal v := by
+        simp only [labVal, labelling, hgv, Option.elim_none, default, Fin.val_zero]
+      wram_exec * [extractBody, hidx, hvis0]
+      wram_simp [P, Data.write_mem]
+      exact prefix_write_step hzOut hzFr (congrArg _ h0)
+    | some fn =>
+      obtain ⟨hvis1, htab_fn⟩ := hT.vis_some v hv fn hgv
+      have hvis1' : m (visBase g + v) = 1 := (hzFr _ (by wram_omega)).trans hvis1
+      have hv_cb := tabRow_hi_le_candBase (g := g) hv
+      have hf0_mem : m (tabBase g + v * L) = (fn default).val := by
+        have hdef : (⟨0, NeZero.pos L⟩ : Fin L) = default := rfl
+        rw [hzFr _ (by wram_omega)]
+        simpa only [Nat.add_zero, hdef] using htab_fn 0 (NeZero.pos L)
+      have hfn : (fn default).val = labVal v := by
+        simp only [labVal, labelling, hgv, Option.elim_some]
+      wram_exec * [extractBody, hidx, hvis1', hf0_mem]
+      wram_simp [P, Data.write_mem]
+      exact prefix_write_step hzOut hzFr (congrArg _ hfn)
+  · intro regs m _ ⟨hyOut, hyFr⟩
+    refine ⟨by omega, by wram_simp [hC],
+      hT.inp.frame (fun a ha => hyFr a (by wram_omega)), fun i => ?_⟩
+    simpa only [Block.read, labVal, Fin.getElem_fin, List.getElem_map, List.getElem_range] using
+      hyOut i.val (by simpa only [List.length_map, List.length_range] using i.isLt)
 
 /-- Specification for `checkCode`. -/
 theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x : Data 34)
@@ -173,65 +152,50 @@ theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
       ConstRegs g y ∧
       y.regs ok = (check g (labelling (List.finRange L) g)).toNat ∧
       y.mem = x.mem := by
-  have hewb := edges_lt_wordBound g
-  obtain ⟨x0, hx0, hc0, hok0, hidx0, hm0⟩ : ∃ x0, ExecWithin w checkInit x x0 2 ∧
-      ConstRegs g x0 ∧ x0.regs ok = 1 ∧ x0.regs rOuterIdx = 0 ∧ x0.mem = x.mem := by
-    wram_exec [checkInit, hc.zero, hc.one]
-    exact ⟨by wram_simp [hc], by wram_simp, by wram_simp, by wram_simp⟩
+  have htop := fits_top hw le_rfl
   set σ := labelling (List.finRange L) g
   let P (k : ℕ) (z : Data 34) : Prop :=
-    ConstRegs g z ∧
     z.regs ok = ((g.edges.take k).all fun e => decide (e.constraint (σ e.src) = σ e.dst)).toNat ∧
     z.mem = x.mem
-  obtain ⟨y, hy, ⟨hyC, hyOk, hyMem⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rOuterIdx) (limit := rE) (body := checkBody)
-      (N := g.edges.length) (T := 17) P
-      (fun z hz => hz.1.regE)
-      (fun z hz hj => by
-        obtain ⟨hzC, hzOk, hzMem⟩ := hz
-        set j := z.regs rOuterIdx
-        have hj_reg : z.regs rOuterIdx = j := rfl
-        set e := g.edges[j]
-        have hs_lt : e.src < slots g := src_lt_slots (List.getElem_mem hj)
-        have hd_lt : e.dst < slots g := dst_lt_slots (List.getElem_mem hj)
-        have hed := edge_end_le_wordBound hj
-        have hsrc_ltL := (σ e.src).isLt
-        have hsrc_mem : z.mem (4 + j * (L + 2)) = e.src := hzMem ▸ hinp.edge_src j hj
-        have hdst_mem : z.mem (4 + j * (L + 2) + 1) = e.dst := hzMem ▸ hinp.edge_dst j hj
-        have hlv (u : ℕ) (hu : u < slots g) : z.mem (outBaseAddr g + 2 + u) = (σ u).val := by
-          rw [hzMem, hout.get u (by simpa only [List.length_map, List.length_range] using hu)]
-          simp only [List.getElem_map, List.getElem_range]
-        have hc_mem : z.mem (4 + j * (L + 2) + ((σ e.src).val + 2)) =
-            (e.constraint (σ e.src)).val := by
-          rw [hzMem]
-          simpa only [Fin.eta] using hinp.edge_val j hj (σ e.src).val hsrc_ltL
-        have : Fits w (outBaseAddr g + 2) := fits_top hw (by wram_omega)
-        have : Fits w (outBaseAddr g + 2 + e.src) := fits_top hw (by wram_omega)
-        have : Fits w (outBaseAddr g + 2 + e.dst) := fits_top hw (by wram_omega)
-        have hall_next : ((g.edges.take (j + 1)).all fun d =>
-              decide (d.constraint (σ d.src) = σ d.dst)) =
-            (((g.edges.take j).all fun d => decide (d.constraint (σ d.src) = σ d.dst)) &&
-              decide (e.constraint (σ e.src) = σ e.dst)) := by
-          rw [List.take_succ_eq_append_getElem hj, List.all_append, List.all_cons, List.all_nil,
-            Bool.and_true]
-        by_cases heq_v : (e.constraint (σ e.src)).val = (σ e.dst).val
-        · wram_exec [checkBody, hzC.one, hzC.two, hzC.stride, hzC.edgeB, hzC.outB, hj_reg,
-            hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem, heq_v]
-          refine ⟨⟨by wram_simp [hzC], ?_, by wram_simp [hzMem]⟩, by wram_simp⟩
-          wram_simp [hzOk]
-          rw [hall_next, decide_eq_true (Fin.ext heq_v), Bool.and_true]
-        · wram_exec [checkBody, hzC.zero, hzC.one, hzC.two, hzC.stride, hzC.edgeB, hzC.outB, hj_reg,
-            hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem, heq_v]
-          refine ⟨⟨by wram_simp [hzC], ?_, by wram_simp [hzMem]⟩, by wram_simp⟩
-          wram_simp
-          rw [hall_next, decide_eq_false (fun h => heq_v (congrArg Fin.val h)),
-            Bool.and_false, Bool.toNat_false])
-      (by rw [hidx0]; exact Nat.zero_le _)
-      (by rw [hidx0]
-          exact ⟨hc0, by simp only [hok0, List.take_zero, List.all_nil, Bool.toNat_true], hm0⟩)
-  rw [hidx0, Nat.sub_zero] at hy
-  exact ⟨y, (hx0.seq hy).mono (by omega), hyC,
-    by simpa only [check, List.take_length] using hyOk, hyMem⟩
+  wram_exec * [checkCode, checkInit]
+  wram_loop_count P limit g.edges.length cost 17 [hc.regE, List.take_zero, List.all_nil,
+    Bool.toNat_true]
+  · intro j hj regs m hidx ⟨hzOk, hzMem⟩
+    set e := g.edges[j]
+    have hs_lt : e.src < slots g := src_lt_slots (List.getElem_mem hj)
+    have hd_lt : e.dst < slots g := dst_lt_slots (List.getElem_mem hj)
+    have hed := edge_end_le_headBase hj
+    have hsrc_ltL := (σ e.src).isLt
+    have hsrc_mem : m (4 + j * (L + 2)) = e.src := hzMem ▸ hinp.edge_src j hj
+    have hdst_mem : m (4 + j * (L + 2) + 1) = e.dst := hzMem ▸ hinp.edge_dst j hj
+    have hlv (u : ℕ) (hu : u < slots g) : m (outBaseAddr g + 2 + u) = (σ u).val := by
+      rw [hzMem, hout.get u (by simpa only [List.length_map, List.length_range] using hu)]
+      simp only [List.getElem_map, List.getElem_range]
+    have hc_mem : m (4 + j * (L + 2) + ((σ e.src).val + 2)) =
+        (e.constraint (σ e.src)).val := by
+      rw [hzMem]
+      simpa only [Fin.eta] using hinp.edge_val j hj (σ e.src).val hsrc_ltL
+    have hall_next : ((g.edges.take (j + 1)).all fun d =>
+          decide (d.constraint (σ d.src) = σ d.dst)) =
+        (((g.edges.take j).all fun d => decide (d.constraint (σ d.src) = σ d.dst)) &&
+          decide (e.constraint (σ e.src) = σ e.dst)) := by
+      rw [List.take_succ_eq_append_getElem hj, List.all_append, List.all_cons, List.all_nil,
+        Bool.and_true]
+    by_cases heq_v : (e.constraint (σ e.src)).val = (σ e.dst).val
+    · wram_exec * [checkBody, hidx, hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem,
+        heq_v]
+      refine ⟨by wram_simp, ?_, by wram_simp [hzMem]⟩
+      wram_simp [hzOk]
+      rw [hall_next, decide_eq_true (Fin.ext heq_v), Bool.and_true]
+    · wram_exec * [checkBody, hidx, hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem,
+        heq_v]
+      refine ⟨by wram_simp, ?_, by wram_simp [hzMem]⟩
+      wram_simp
+      rw [hall_next, decide_eq_false (fun h => heq_v (congrArg Fin.val h)),
+        Bool.and_false, Bool.toNat_false]
+  · intro regs m _ ⟨hyOk, hyMem⟩
+    exact ⟨by omega, by wram_simp [hc],
+      by simpa only [check, List.take_length] using hyOk, hyMem⟩
 
 /-- Specification for `finishCode`. -/
 theorem finishCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x : Data 34)
@@ -246,22 +210,21 @@ theorem finishCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x 
       outputList y.mem (y.regs outBase) =
         encodeSolution (slots g) (solve (List.finRange L) g) ∧
       Fits w (y.regs outBase + (encodeSolution (slots g) (solve (List.finRange L) g)).length) := by
-  have : Fits w (outBaseAddr g + 1) := fits_top hw (by wram_omega)
-  have : Fits w (slots g + 1) := fits_top hw (by wram_omega)
+  have htop := fits_top hw le_rfl
   cases hchk : check g (labelling (List.finRange L) g) with
   | true =>
     have hok1 : x.regs ok = 1 := by simp only [hok, hchk, Bool.toNat_true]
     have hsolve : solve (List.finRange L) g = some (labelling (List.finRange L) g) := by
       simp only [solve, hchk, ↓reduceIte]
-    wram_exec [finishCode, hc.one, hc.regN, hc.outB, hok1]
+    wram_exec * [finishCode]
     refine ⟨by wram_simp [hc.outB], ?_, ?_, ?_⟩
     · wram_simp [hok1, hsolve, Option.isSome_some, Bool.toNat_true]
     · wram_simp [hc.outB]
       rw [hsolve, outputList_eq_iff]
       refine ⟨?_, holdsList_cons_iff.mpr ⟨Function.update_self .., hout.frame fun a _ _ => ?_⟩⟩
-      · rw [Function.update_of_ne (by omega), Function.update_self]
+      · update_simp
         simp only [encodeSolution, List.length_cons, List.length_map, List.length_range]
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      · update_simp
     · wram_simp [hc.outB]
       exact hsolve ▸ fits_top hw (by
         simp only [encodeSolution, List.length_cons, List.length_map, List.length_range]
@@ -270,14 +233,13 @@ theorem finishCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x 
     have hok0 : x.regs ok = 0 := by simp only [hok, hchk, Bool.toNat_false]
     have hsolve : solve (List.finRange L) g = none := by
       simp only [solve, hchk, Bool.false_eq_true, ↓reduceIte]
-    wram_exec [finishCode, hc.zero, hc.one, hc.outB, hok0]
+    wram_exec * [finishCode]
     refine ⟨by wram_simp [hc.outB], ?_, ?_, ?_⟩
     · wram_simp [hok0, hsolve, Option.isSome_none, Bool.toNat_false]
     · wram_simp [hc.outB]
       rw [hsolve, outputList_eq_iff]
       refine ⟨?_, holdsList_cons_iff.mpr ⟨Function.update_self .., holdsList_nil _ _⟩⟩
-      rw [Function.update_of_ne (by omega), Function.update_self]
-      simp only [encodeSolution, List.length_singleton]
+      update_simp
     · wram_simp [hc.outB]
       refine hsolve ▸ fits_top hw (by
         simp only [encodeSolution, List.length_singleton]

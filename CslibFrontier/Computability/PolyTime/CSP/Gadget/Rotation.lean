@@ -139,10 +139,7 @@ private theorem firstVariableDart_polyTime (encSrc : Src ↪ List Bool) :
       (encProd (encCSP encSrc encNat) encNat) encNat := by
   have hocc := computableInPolyTime_occurrences encSrc encNat
   unfold encOccurrenceRecord at hocc
-  have _ := ComputableInPolyTime.idxOfWithInput (by polytime : ComputableInPolyTime
-    (fun p : CSP Src ℕ × ℕ => p.1.occurrences.map fun o => o.2.2) _ (encList encNat))
-    (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  polytime
 
 private theorem sourceCycle_polyTime (encSrc : Src ↪ List Bool) :
     ComputableInPolyTime (fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ =>
@@ -232,11 +229,8 @@ malformed words and empty targets. The counter encodings are converted explicitl
 theorem computableInPolyTime_certificate (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × List (List ℕ) => certificate p.1 p.2)
       (encTargetCycles encRel) Graph.encRotationCertificate := by
-  have hq := ComputableInPolyTime.snd (encTargetCycles encRel) (encProd encUnary encUnary)
-  have _ := ComputableInPolyTime.unary_to_binary.comp' hq.fst'
-  have _ := ComputableInPolyTime.unary_to_binary.comp' hq.snd'
-  exact Graph.encRotationCertificate_mk_polyTime <|
-    ComputableInPolyTime.flatMapWithInput (successorPairs_polyTime encRel) (by polytime)
+  have _ := successorPairs_polyTime encRel
+  polytime [certificate]
 
 /-- Full native computation of the explicit candidate target certificate from the original
 CSP and original binary source certificate. There is no valid-input premise on this bound. -/

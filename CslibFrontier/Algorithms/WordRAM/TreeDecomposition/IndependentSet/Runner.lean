@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.RootPas
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -45,6 +46,8 @@ namespace Cslib.Algorithms.WordRAM.TreeDecomposition
 open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
+
+attribute [local wram_arith] MWISInstance.wordBound
 
 private theorem rp_cost_poly_le {b0 M : ℕ} (h0 : b0 ≤ M) :
     b0 * (2 * b0 + 1) + b0 * 2 + 1 ≤ 5 * M ^ 2 + 5 * M + 17 := by
@@ -130,9 +133,8 @@ theorem runMWISProg_spec {w : ℕ} (inst : MWISInstance)
   have hpow_12 : (inst.numNodes + 1) * 2 ^ inst.maxBagLen ≤
       (2 * inst.numNodes + 1) * 2 ^ inst.maxBagLen :=
     Nat.mul_le_mul_right _ (by omega)
-  have hfit_init_peak : Fits w (s₀.frontier + 4 * (n + 1) + (n + 1) * 2 ^ M) :=
-    hw.of_le (by simp only [s₀, n, M, hfr₀, MWISInstance.wordBound]; omega)
-  have hfit_raw : Fits w s₀.frontier := hfit_init_peak.of_le (by omega)
+  have hfit_init_peak : Fits w (s₀.frontier + 4 * (n + 1) + (n + 1) * 2 ^ M) := by wram_omega
+  have hfit_raw : Fits w s₀.frontier := by wram_omega
   obtain ⟨hv_init, _, hfr₁, hlay₁, hc_init⟩ :=
     initNodesProg_spec (w := w) inst hwt₀ hadj₀ hpar₀ hbags₀ hfit_init_peak hfit_raw
   let rawBagsPtr := 3 + m + m * m + (n + 1)
@@ -140,12 +142,10 @@ theorem runMWISProg_spec {w : ℕ} (inst : MWISInstance)
   let descBase := (Memory.spec 0).clientResult s₀ (initNodesProg ⟨rawBagsPtr, n + 1⟩)
   have hfr₁' : s₁.frontier ≤ inst.encode.length + 1 + 4 * (n + 1) + (n + 1) * 2 ^ M := by
     dsimp only [s₁, rawBagsPtr, m, n, M, s₀] at hfr₁ ⊢; omega
-  have hfit_proc_peak : Fits w (s₁.frontier + n * 2 ^ M) :=
-    hw.of_le (by
-      simp only [n, M, MWISInstance.wordBound, Nat.add_mul, Nat.one_mul, Nat.two_mul] at hfr₁' ⊢
-      omega)
-  have hfit_val : Fits w ((n + 1) * M * inst.maxWeight) :=
-    hw.of_le (by simp only [n, M, MWISInstance.wordBound]; omega)
+  have hfit_proc_peak : Fits w (s₁.frontier + n * 2 ^ M) := by
+    have : (n + 1) * 2 ^ M + n * 2 ^ M = (2 * n + 1) * 2 ^ M := by ring
+    wram_omega
+  have hfit_val : Fits w ((n + 1) * M * inst.maxWeight) := by wram_omega
   obtain ⟨hv_proc, _, ⟨tblFinal, hlay₂, _, hagree₂⟩, hc_proc⟩ :=
     processNodesProg_spec (w := w) inst descBase hlay₁ hfit_proc_peak hfit_val
   let procArgs : ProcessNodesArgs := ⟨m, 3 + m, 3, 3 + m + m * m, descBase, n⟩
@@ -204,9 +204,8 @@ private theorem runMWISProg_init_helper {w : ℕ} (inst : MWISInstance)
       (2 * inst.numNodes + 1) * 2 ^ inst.maxBagLen :=
     Nat.mul_le_mul_right _ (by omega)
   have hfit_init_peak : Fits w ((Memory.State.init inst.encode).frontier +
-      4 * (inst.numNodes + 1) + (inst.numNodes + 1) * 2 ^ inst.maxBagLen) :=
-    hw.of_le (by simp only [hfr₀, MWISInstance.wordBound]; omega)
-  have hfit_raw : Fits w (Memory.State.init inst.encode).frontier := hfit_init_peak.of_le (by omega)
+      4 * (inst.numNodes + 1) + (inst.numNodes + 1) * 2 ^ inst.maxBagLen) := by wram_omega
+  have hfit_raw : Fits w (Memory.State.init inst.encode).frontier := by wram_omega
   obtain ⟨_, hdesc_eq, hfr₁, hlay₁, _⟩ :=
     initNodesProg_spec (w := w) inst hwt₀ hadj₀ hpar₀ hbags₀ hfit_init_peak hfit_raw
   exact ⟨hdesc_eq, hfr₀ ▸ hfr₁, hlay₁⟩
@@ -226,42 +225,38 @@ theorem runMWISProg_realizes :
     obtain ⟨hfr₀, _, hm1, hm2, _, _, _, hbags₀⟩ := init_decode inst
     try rw [hm1]
     try rw [hm2]
-  all_goals try exact hw.of_le (by simp only [MWISInstance.wordBound]; omega)
+  all_goals try wram_omega
   · have hpow_12 : (inst.numNodes + 1) * 2 ^ inst.maxBagLen ≤
         (2 * inst.numNodes + 1) * 2 ^ inst.maxBagLen := Nat.mul_le_mul_right _ (by omega)
     exact ⟨inst.bags, inst.maxBagLen, inst.bags_len,
-      fun B hB => List.mem_le_foldl_max (List.mem_map_of_mem hB), hbags₀,
-      hw.of_le (by simp only [hfr₀, MWISInstance.wordBound]; omega)⟩
+      fun B hB => List.mem_le_foldl_max (List.mem_map_of_mem hB), hbags₀, by wram_omega⟩
   · obtain ⟨_, hfr₁', hlay₁⟩ := runMWISProg_init_helper inst hw
-    refine ⟨inst, fun i => List.replicate (2 ^ (inst.bagAt i).length) 0,
-      rfl, rfl, rfl, rfl, hlay₁, prefixMaxSum_replicate_zero _ _, hw.of_le ?_,
-      hw.of_le (by simp only [MWISInstance.wordBound]; omega)⟩
-    simp only [MWISInstance.wordBound, Nat.add_mul, Nat.one_mul, Nat.two_mul] at hfr₁' ⊢; omega
+    have h2n1 : (inst.numNodes + 1) * 2 ^ inst.maxBagLen + inst.numNodes * 2 ^ inst.maxBagLen =
+        (2 * inst.numNodes + 1) * 2 ^ inst.maxBagLen := by ring
+    exact ⟨inst, fun i => List.replicate (2 ^ (inst.bagAt i).length) 0,
+      rfl, rfl, rfl, rfl, hlay₁, prefixMaxSum_replicate_zero _ _, by wram_omega, by wram_omega⟩
   all_goals
     obtain ⟨hdesc_eq, hfr₁', hlay₁⟩ := runMWISProg_init_helper inst hw
   all_goals try
     (change (Memory.spec 0).clientResult _ _ = _ at hdesc_eq
      rw [hdesc_eq, hfr₀]
-     exact hw.of_le (by simp only [MWISInstance.wordBound]; omega))
+     wram_omega)
   · let initProg := initNodesProg
       ⟨3 + inst.numVerts + inst.numVerts * inst.numVerts + (inst.numNodes + 1), inst.numNodes + 1⟩
     let s₁ := (Memory.spec 0).clientState (Memory.State.init inst.encode) initProg
     let descRes := (Memory.spec 0).clientResult (Memory.State.init inst.encode) initProg
     have h2n1 : (inst.numNodes + 1) * 2 ^ inst.maxBagLen + inst.numNodes * 2 ^ inst.maxBagLen =
         (2 * inst.numNodes + 1) * 2 ^ inst.maxBagLen := by ring
-    have hfit_proc_peak : Fits w (s₁.frontier + inst.numNodes * 2 ^ inst.maxBagLen) := hw.of_le (by
-      dsimp only [s₁, initProg] at hfr₁' ⊢
-      simp only [MWISInstance.wordBound]; omega)
-    have hfit_val : Fits w ((inst.numNodes + 1) * inst.maxBagLen * inst.maxWeight) :=
-      hw.of_le (by simp only [MWISInstance.wordBound]; omega)
+    have hfit_proc_peak : Fits w (s₁.frontier + inst.numNodes * 2 ^ inst.maxBagLen) := by
+      dsimp only [s₁, initProg] at hfr₁' ⊢; wram_omega
+    have hfit_val : Fits w ((inst.numNodes + 1) * inst.maxBagLen * inst.maxWeight) := by wram_omega
     obtain ⟨_, hfr₂, ⟨tblFinal, hlay₂, hpfx₂, _⟩, _⟩ :=
       processNodesProg_spec (w := w) inst descRes hlay₁ hfit_proc_peak hfit_val
     have hfr₂_bound : ((Memory.spec 0).clientState s₁
         (processNodesProg ⟨inst.numVerts, 3 + inst.numVerts, 3,
           3 + inst.numVerts + inst.numVerts * inst.numVerts, descRes, inst.numNodes⟩)).frontier ≤
         inst.wordBound := by
-      dsimp only [s₁, initProg, descRes] at hfr₁' hfr₂ ⊢
-      simp only [MWISInstance.wordBound]; omega
+      dsimp only [s₁, initProg, descRes] at hfr₁' hfr₂ ⊢; wram_omega
     dsimp only [s₁, initProg, descRes] at hfr₂_bound hlay₂
     let zeroFin : Fin (inst.numNodes + 1) := 0
     obtain ⟨h0_len, h0_pow, _, h0_bag⟩ := hlay₂.bags_holds zeroFin
@@ -286,10 +281,10 @@ theorem runMWISProg_realizes :
       hlay₂.adj_holds, hlay₂.wt_holds,
       h0_bag, h0_len.symm, inst.bagAt_mem_lt zeroFin,
       h0_tbl, by rwa [h0_pow], by rwa [h0_len],
-      hw.of_le (by have := inst.adjMatrix_len ▸ hlay₂.adj_holds.1; omega),
-      hw.of_le (by have := inst.weights_len ▸ hlay₂.wt_holds.1; omega),
-      hw.of_le (by have := h0_len ▸ h0_bag.1; omega),
-      hw.of_le ((h0_tlen.trans h0_pow.symm ▸ h0_tbl.1).trans hfr₂_bound),
+      by wram_omega [inst.adjMatrix_len ▸ hlay₂.adj_holds.1],
+      by wram_omega [inst.weights_len ▸ hlay₂.wt_holds.1],
+      by wram_omega [h0_len ▸ h0_bag.1],
+      by wram_omega [h0_tlen.trans h0_pow.symm ▸ h0_tbl.1],
       hfit_val⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

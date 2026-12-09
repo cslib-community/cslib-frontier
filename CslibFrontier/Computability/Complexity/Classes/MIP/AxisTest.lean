@@ -27,6 +27,7 @@ import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Axis-line verification for a bit-valued proof oracle
@@ -118,7 +119,6 @@ theorem exists_assignment_of_checkAxis [NeZero n]
   let η : ℝ := 1 / (1000 * d ^ 3)
   let L (i : Fin n) (z : Fin n → F) (t : F) := (lines i z).slope * t + (lines i z).intercept
   have hn : 0 < n := NeZero.pos n
-  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
   have hd : (0 : ℝ) < d := by dsimp [d]; positivity
   have hnd : (n : ℝ) ≤ d := by dsimp [d]; linarith
   have hqr : (1000 : ℝ) * d ^ 3 ≤ Fintype.card F := by dsimp [d]; exact_mod_cast hq
@@ -130,7 +130,7 @@ theorem exists_assignment_of_checkAxis [NeZero n]
     apply one_div_le_one_div_of_le (by positivity)
     calc 400 * (n : ℝ) ^ 2 ≤ 1000 * d ^ 2 := by gcongr; norm_num
       _ ≤ 1000 * d ^ 3 := mul_le_mul_of_nonneg_left
-        (pow_le_pow_right₀ (by dsimp [d]; linarith : 1 ≤ d) (by decide : 2 ≤ 3)) (by norm_num)
+        (pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by decide)) (by norm_num)
   have hε : η ≤ 1 / (800 * (n : ℝ) ^ 3) := by
     apply one_div_le_one_div_of_le (by positivity)
     gcongr; norm_num
@@ -343,12 +343,10 @@ private theorem closeTo_sampleAxisChallenge (n p precision : ℕ) [hzero : NeZer
   have hf : ((PMF.uniformOfFintype (Fin 1 → ZMod n)).map
         (fun v => List.ofFn fun j => (v j).val)).map (fun v => v.headD 0) =
       (PMF.uniformOfFintype (Fin n)).map Fin.val := by
-    rw [← PMF.uniformOfFintype_map_equiv e, _root_.PMF.map_comp, _root_.PMF.map_comp]
-    congr 1
-    funext v
+    relabel_uniform e with v
     cases n with
     | zero => exact (NeZero.ne (0 : ℕ) rfl).elim
-    | succ k => simp [e, Function.comp_def, List.ofFn_succ, Equiv.funUnique, ZMod.finEquiv]; rfl
+    | succ k => simp [e, List.ofFn_succ, Equiv.funUnique, ZMod.finEquiv]; rfl
   rw [hf] at hi
   have hx := ProbComp.closeTo_replicate_sampleModIndex_precision n p precision
   have joint := hi.bind (fun i _ => hx.map (Prod.mk i))

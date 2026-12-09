@@ -18,7 +18,6 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Successor
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import Mathlib.Data.Nat.Log
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
@@ -153,7 +152,7 @@ theorem insert_dispatch_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
       z.regs out = 0 ∧
       (∀ a, a < base ∨ base + span d ≤ a → z.mem a = s.mem a) := by
   have := five_le_span d
-  wram_exec [program, setup, hroot, harg, htag]
+  wram_exec * [program, setup]
   wram_call (insertLoop_spec (base := base) (key := key) (tree := tree) ..) framed [hr]
     with v m ⟨hrep, hframe⟩
   exact ⟨by omega, hrep, hframe⟩
@@ -216,7 +215,7 @@ theorem member_dispatch_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32
       z.regs found = (if tree.member query then 1 else 0) ∧
       z.mem = s.mem := by
   have := five_le_span d
-  wram_exec [program, setup, hroot, harg, htag]
+  wram_exec * [program, setup]
   wram_call (memberLoop_spec (base := base) (query := query) (tree := tree) ..) framed [hr]
     with v m ⟨hout, hfound, hmem⟩
   exact ⟨by omega, hout, hfound, hmem⟩
@@ -283,7 +282,7 @@ theorem successor_dispatch_spec {d w base stackBase₀ query : ℕ} {tree : Tree
       z.regs sp = stackBase₀ ∧
       (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
   have := five_le_span d
-  wram_exec [program, setup, hroot, hstk, harg, htag]
+  wram_exec * [program, setup]
   wram_call (successor_loop_spec (stackBase₀ := stackBase₀) (base := base) (query := query)
     (tree := tree) ..) framed [hr, hstk] with v m ⟨hfound, hans, hsp, hrep, hframe⟩
   exact ⟨by omega, hfound, hans, hrep, hsp, hframe⟩
@@ -368,7 +367,7 @@ theorem erase_dispatch_spec {d w base stackBase₀ key : ℕ} {tree : Tree d} {s
       (∀ a, (a < base ∨ base + span d ≤ a) →
         (a < stackBase₀ ∨ stackBase₀ + d ≤ a) → z.mem a = s.mem a) := by
   have := five_le_span d
-  wram_exec [program, setup, hroot, hstk, harg, htag]
+  wram_exec * [program, setup]
   wram_call (erase_loop_spec (stackBase₀ := stackBase₀) (base := base) (key := key)
     (tree := tree) ..) framed [hr, hstk] with v m ⟨hrep, hsp, hframe⟩
   exact ⟨by omega, hrep, hsp, hframe⟩
@@ -406,7 +405,7 @@ theorem predecessor_dispatch_spec {d w base stackBase₀ query : ℕ} {tree : Tr
       z.regs sp = stackBase₀ ∧
       (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
   have := five_le_span d
-  wram_exec [program, setup, hroot, hstk, harg, htag]
+  wram_exec * [program, setup]
   wram_call (predecessor_loop_spec (stackBase₀ := stackBase₀) (base := base) (query := query)
     (tree := tree) ..) framed [hr, hstk] with v m ⟨hfound, hans, hsp, hrep, hframe⟩
   exact ⟨by omega, hfound, hans, hrep, hsp, hframe⟩
@@ -442,14 +441,13 @@ theorem minimum_dispatch_spec {d w base : ℕ} {tree : Tree d} {s : Data 32}
       z.mem = s.mem := by
   have h5_le := five_le_span d
   have hheader := hr.header
-  apply WP.exists_execWithin
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · have h0 : s.mem base = 0 := hheader.1
-    wram_exec [program, setup, minimumPhase, hroot, htag, h0]
+    wram_exec * [program, setup, minimumPhase]
     exact ⟨by wram_simp [Tree.minimum, hb, Option.map_none, Option.isSome, Bool.false_eq_true],
       by wram_simp [Tree.minimum, hb, Option.map_none], by wram_simp⟩
   · obtain ⟨h1 : s.mem base = 1, ⟨hm, _⟩, _⟩ := hheader
-    wram_exec [program, setup, minimumPhase, readAt, hroot, htag, h1, hm]
+    wram_exec * [program, setup, minimumPhase, readAt]
     exact ⟨by wram_simp [Tree.minimum, hb, Option.map_some, Option.isSome],
       by wram_simp [Tree.minimum, hb, Option.map_some], by wram_simp⟩
 
@@ -512,11 +510,11 @@ private theorem allocSpanCode_exec {w base d : ℕ} {x : Data 32}
       x₁.mem = x.mem ∧ x₁.regs root = base ∧
       x₁.regs tableBase = base + (span d + 4 * (d + 1)) ∧ x₁.regs depth = d := by
   have h5_le := five_le_span d
-  wram_exec [allocSpanCode, initSetup, hfr]
+  wram_exec * [allocSpanCode, initSetup]
   wram_call (sizeLoop_spec (w := w) (d := d) d (k := 0) (by omega) (by fits) (by fits))
     [hdepth, universeSize, span]
     with s₂ ⟨hs₂0, hs₂1, hs₂2, hs₂3, hs₂4, hs₂5, hs₂r, hs₂d, _, hs₂t, hs₂m⟩
-  wram_exec [hs₂1, hs₂4, hs₂r, hs₂d, hs₂t]
+  wram_exec * []
   exact ⟨by wram_simp [hs₂m], by wram_simp [hs₂r], by wram_simp; omega, by wram_simp [hs₂d]⟩
 
 private theorem initSetupCode_exec {w base d : ℕ} {x₁ : Data 32}
@@ -528,22 +526,13 @@ private theorem initSetupCode_exec {w base d : ℕ} {x₁ : Data 32}
       Rep (Tree.empty d) base y.mem ∧
       Modifies (Block.mk base (span d + 4 * (d + 1))).footprint x₁.mem y.mem := by
   have h5_le := five_le_span d
-  obtain ⟨z, ⟨n, hn, he_init⟩, hrep, hr_z, hstk_z, _, hframe⟩ :=
-    init_dispatch_spec ha hroot hdepth
+  refine WP.exists_execWithin (WP.bounded hx₁ ?_)
+  unfold initSetupCode
+  wram_call (init_dispatch_spec ha hroot hdepth) with z ⟨hrep, hr_z, hstk_z, _, hframe⟩
   have hd_z : z.regs depth = d := (by regs_frame : z.regs depth = x₁.regs depth).trans hdepth
-  obtain ⟨y, he_tail, hy_r, hy_stk, hy_tbl, hy_mem⟩ :
-      ∃ y, ExecWithin w (ram[ one ← #1; four ← #4; tmp ← depth + one; tmp ← tmp * four;
-        tableBase ← stackBase + tmp ]) z y 5 ∧
-        y.regs root = base ∧ y.regs stackBase = base + span d ∧
-        y.regs tableBase = base + (span d + 4 * (d + 1)) ∧ y.mem = z.mem := by
-    apply WP.exists_execWithin
-    wram_exec [hd_z, hstk_z]
-    exact ⟨by wram_simp [hr_z], by wram_simp [hstk_z], by wram_simp; omega, by wram_simp⟩
-  have hfull : ExecWithin w initSetupCode x₁ y (8 * span d + 20 * d + 29) := by
-    change ExecWithin w (.seq initProgram _) x₁ y _
-    exact (he_init.within.seq he_tail).mono (by omega)
-  refine ⟨y, hfull, hfull.bounded hx₁, hy_r, hy_stk, hy_tbl, hy_mem ▸ hrep, fun a ha_not => ?_⟩
-  rw [hy_mem]
+  wram_exec * []
+  refine fun hy_bdd => ⟨by omega, hy_bdd, by wram_simp [hr_z], by wram_simp [hstk_z],
+    by wram_simp; omega, hrep, fun a ha_not => ?_⟩
   exact hframe a (by simp only [Block.mem_footprint, Block.Owns] at ha_not; omega)
 
 private theorem incCur_subroutineCode_eval {w : ℕ} {x : Data 32}
@@ -797,7 +786,7 @@ operation (`potential = 0`). -/
     (decode := decodeOp)
     (bounded := SetRep.bounded)
     (arguments_fit := fun o ho j _ =>
-      arguments_fit (stackBase₀ := base + span d) le_rfl (ha.of_le (by omega)) o ho j)
+      arguments_fit (stackBase₀ := base + span d) le_rfl (by fits) o ho j)
     (encode_matches := fun o regs => by cases o <;> simp +decide [argMatchOp, encodeOp])
     (rep_supported := fun hreg hmem hbdd hr => by
       obtain ⟨t, hv, rfl, hrt⟩ := hr.tree
@@ -818,7 +807,7 @@ operation (`potential = 0`). -/
         le_rfl, hmod⟩)
     (step_exec := fun o hr hv harg => by
       obtain ⟨y, n, hn, he, hdec, hrep, hfr⟩ :=
-        program_step_spec le_rfl (ha.of_le (by omega)) o hr hv harg
+        program_step_spec le_rfl (by fits) o hr hv harg
       refine ⟨y, n, he, hdec, hrep, fun a ha_not => ?_, by omega⟩
       simp only [Block.mem_footprint, Block.Owns] at ha_not
       exact hfr a (by omega) (by omega))
@@ -887,12 +876,12 @@ theorem client_spec {d w base : ℕ} (ha : Fits w (base + span d + 4 * (d + 1)))
     have hx_p : SetRep d base (base + span d) w s' ((dynamicProgram d w).prepare o x') :=
       (stateTransitionImpl ha).rep_supported hreg (fun _ _ => rfl)
         ((dynamicProgram d w).prepare_bounded hx'.bounded
-          (fun j _ => arguments_fit (stackBase₀ := base + span d) le_rfl (ha.of_le (by omega))
+          (fun j _ => arguments_fit (stackBase₀ := base + span d) le_rfl (by fits)
             o ho' j)) hx'
     have harg : argMatchOp o ((dynamicProgram d w).prepare o x').regs :=
       (stateTransitionImpl ha).encode_matches o x'.regs
     obtain ⟨z, n, _, hz, _, _, hfr⟩ :=
-      program_step_spec le_rfl (ha.of_le (by omega)) o hx_p ho' harg
+      program_step_spec le_rfl (by fits) o hx_p ho' harg
     obtain ⟨k, _, hcopy⟩ := (ExecWithin.copy_self : ExecWithin w (.op (.copy out out)) z z 1)
     have hfull :
         WordRAM.Exec w (dynamicProgram d w).code ((dynamicProgram d w).prepare o x') z (n + k) :=
@@ -1059,10 +1048,12 @@ private theorem orderedSet_step_spec {d w base : ℕ}
   have hval : (spec d w).valid (s.map Fin.valEmbedding) (opOfOrderedSet o) := by
     cases o with
     | insert k => exact k.isLt
-    | contains q | delete q | successor q => exact ha.of_le (by have := q.isLt; omega)
+    | contains q | delete q | successor q =>
+      change Fits w q.val
+      fits [q.isLt]
     | minimum => trivial
   obtain ⟨y, n, hn, he, hdec, hrep', hfr⟩ :=
-    program_step_spec le_rfl (ha.of_le (by omega)) (opOfOrderedSet o)
+    program_step_spec le_rfl (by fits) (opOfOrderedSet o)
       (finSetRep_iff_setRep.mp hx) hval (by cases o <;> exact harg)
   refine ⟨y, n, he, ?_, ?_, fun a ha_not => ?_, hn⟩
   · cases o with

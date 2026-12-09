@@ -12,6 +12,7 @@ public import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 public import CslibFrontier.MachineLearning.Rademacher.GrowthFunction
 public import CslibFrontier.MachineLearning.Rademacher.UniformMargin
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.Combination
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -362,20 +363,7 @@ private theorem exp_mul_voteWeight_mul_two_sqrt {ε ρ : ℝ} (hε₀ : 0 < ε) 
     exp (ρ * voteWeight ε) * (2 * √(ε * (1 - ε))) =
       2 * ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2) := by
   have h1m : 0 < 1 - ε := by linarith
-  have harg : ρ * (Real.log ((1 - ε) / ε) / 2) = Real.log ((1 - ε) / ε) * (ρ / 2) := by ring
-  have hexp : exp (ρ * voteWeight ε) = (1 - ε) ^ (ρ / 2) * ε ^ (-(ρ / 2)) := by
-    rw [voteWeight, harg, ← Real.rpow_def_of_pos (div_pos h1m hε₀),
-      Real.div_rpow h1m.le hε₀.le, div_eq_mul_inv, Real.rpow_neg hε₀.le]
-  have hsqrt : √(ε * (1 - ε)) = ε ^ ((1 : ℝ) / 2) * (1 - ε) ^ ((1 : ℝ) / 2) := by
-    rw [Real.sqrt_eq_rpow, Real.mul_rpow hε₀.le h1m.le]
-  rw [hexp, hsqrt]
-  calc (1 - ε) ^ (ρ / 2) * ε ^ (-(ρ / 2)) *
-        (2 * (ε ^ ((1 : ℝ) / 2) * (1 - ε) ^ ((1 : ℝ) / 2)))
-      = 2 * (ε ^ ((1 : ℝ) / 2) * ε ^ (-(ρ / 2))) *
-          ((1 - ε) ^ ((1 : ℝ) / 2) * (1 - ε) ^ (ρ / 2)) := by ring
-    _ = 2 * ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2) := by
-        rw [← Real.rpow_add hε₀, ← Real.rpow_add h1m]
-        ring_nf
+  real_log [voteWeight]
 
 /-- Monotonicity of `ε ↦ ε ^ p * (1 - ε) ^ (1 - p)` on `(0, p]`, by `log t ≤ t - 1`. -/
 private theorem rpow_mul_one_sub_rpow_le {ε b p : ℝ} (hε₀ : 0 < ε) (hεb : ε ≤ b)
@@ -394,10 +382,7 @@ private theorem rpow_mul_one_sub_rpow_le {ε b p : ℝ} (hε₀ : 0 < ε) (hεb 
       (b - ε) * (b - p) / (b * (1 - b)) by field_simp; ring]
     exact div_nonpos_of_nonpos_of_nonneg
       (mul_nonpos_of_nonneg_of_nonpos (by linarith) (by linarith)) (by positivity)
-  rw [Real.log_div hε₀.ne' hb₀.ne', Real.log_div hε₁.ne' hb₁.ne'] at hlog
-  rw [Real.rpow_def_of_pos hε₀, Real.rpow_def_of_pos hε₁, Real.rpow_def_of_pos hb₀,
-    Real.rpow_def_of_pos hb₁, ← Real.exp_add, ← Real.exp_add]
-  exact Real.exp_le_exp.mpr (by linarith)
+  real_log [hlog]
 
 /-- For `y > 1`, `2 * log y < y - y⁻¹`, since `(y - y⁻¹ - 2 log y)' = (1 - y⁻¹)² > 0`. -/
 private theorem two_mul_log_lt_sub_inv {y : ℝ} (hy : 1 < y) : 2 * Real.log y < y - y⁻¹ := by
@@ -445,13 +430,6 @@ private theorem log_margin_factor_neg {x : ℝ} (hx₀ : 0 < x) (hx₁ : x < 1) 
     exact div_neg_of_neg_of_pos (sub_neg.mpr (two_mul_log_lt_sub_inv hy)) (by norm_num)
   simpa [f] using hanti ⟨le_rfl, hx₀.le⟩ ⟨hx₀.le, le_rfl⟩ hx₀
 
-/-- Rewrite `((1 - 2 γ) ^ (1 - ρ)) * ((1 + 2 γ) ^ (1 + ρ))` as `exp` of a log combination. -/
-private theorem exp_log_marginFactor {γ ρ : ℝ} (h1m : 0 < 1 - 2 * γ) (h1p : 0 < 1 + 2 * γ) :
-    exp ((1 - ρ) * Real.log (1 - 2 * γ) + (1 + ρ) * Real.log (1 + 2 * γ)) =
-      (1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ) := by
-  rw [Real.exp_add, mul_comm (1 - ρ), Real.rpow_def_of_pos h1m,
-    mul_comm (1 + ρ), Real.rpow_def_of_pos h1p]
-
 /-- Convex-combination identity splitting the log margin factor between `ρ = 0` and `ρ = γ`. -/
 private theorem log_marginFactor_affine {γ ρ : ℝ} (hγ : γ ≠ 0) :
     (1 - ρ) * Real.log (1 - 2 * γ) + (1 + ρ) * Real.log (1 + 2 * γ) =
@@ -473,8 +451,7 @@ theorem marginFactor_lt_one {γ ρ : ℝ} (hγ₀ : 0 < γ) (hγ₁ : γ < 1 / 2
   have h1m : 0 < 1 - 2 * γ := by linarith
   have h1p : 0 < 1 + 2 * γ := by linarith
   have hzero : Real.log (1 - 2 * γ) + Real.log (1 + 2 * γ) < 0 := by
-    rw [← Real.log_mul h1m.ne' h1p.ne']
-    exact Real.log_neg (by positivity) (by nlinarith)
+    real_log [show (1 - 2 * γ) * (1 + 2 * γ) < 1 by nlinarith]
   have hsum_neg : (1 - ρ) * Real.log (1 - 2 * γ) + (1 + ρ) * Real.log (1 + 2 * γ) < 0 := by
     rw [log_marginFactor_affine hγ₀.ne']
     rcases eq_or_lt_of_le hρ₀ with rfl | hρ_pos
@@ -483,7 +460,7 @@ theorem marginFactor_lt_one {γ ρ : ℝ} (hγ₀ : 0 < γ) (hγ₁ : γ < 1 / 2
         (sub_nonneg.mpr ((div_le_one hγ₀).2 hργ)) hzero.le
       have h2 := mul_neg_of_pos_of_neg (div_pos hρ_pos hγ₀) (log_marginFactor_at_edge_neg hγ₀ hγ₁)
       linarith
-  simpa only [exp_log_marginFactor h1m h1p, Real.exp_zero] using Real.exp_lt_exp.mpr hsum_neg
+  real_log [hsum_neg]
 
 /-- Exponential upper bound for the per-round margin factor: for `0 < γ < 1/2` and `0 ≤ ρ ≤ γ`,
 `√((1 - 2 γ) ^ (1 - ρ) * (1 + 2 γ) ^ (1 + ρ)) ≤ exp (-2 γ (γ - ρ))`. At `ρ = 0`, this recovers
@@ -504,8 +481,7 @@ theorem sqrt_marginFactor_le_exp {γ ρ : ℝ} (hγ₀ : 0 < γ) (hγ₁ : γ < 
       (log_marginFactor_at_edge_neg hγ₀ hγ₁).le
     have h3 : (1 - ρ / γ) * (-(4 * γ ^ 2)) = -(4 * γ * (γ - ρ)) := by field_simp
     linarith
-  rw [Real.sqrt_le_left (by positivity), ← Real.exp_natCast_mul, ← exp_log_marginFactor h1m h1p]
-  exact Real.exp_le_exp.mpr (hle.trans_eq (by push_cast; ring))
+  real_log [hle]
 
 open OnlineLearning.Experts in
 /-- **AdaBoost empirical margin distribution bound, product form**
@@ -600,25 +576,10 @@ theorem marginCount_normalizedScore_le_pow (S : Fin m → α × Bool)
       rw [show 1 - (1 - ρ) / 2 = (1 + ρ) / 2 by ring] at hmono
       have h1m : 0 < 1 - 2 * γ := by linarith
       have h1p : 0 < 1 + 2 * γ := by linarith
-      have hhalf_eq : 2 * (1 / 2 - γ) ^ ((1 - ρ) / 2) * (1 - (1 / 2 - γ)) ^ ((1 + ρ) / 2) =
-          √((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ)) := by
-        rw [show 1 - (1 / 2 - γ : ℝ) = (1 + 2 * γ) / 2 by ring,
-          show (1 / 2 - γ : ℝ) = (1 - 2 * γ) / 2 by ring,
-          Real.div_rpow h1m.le zero_le_two, Real.div_rpow h1p.le zero_le_two,
-          Real.sqrt_eq_rpow, Real.mul_rpow (Real.rpow_nonneg h1m.le _)
-            (Real.rpow_nonneg h1p.le _),
-          ← Real.rpow_mul h1m.le, ← Real.rpow_mul h1p.le]
-        have h2pow : (2 : ℝ) ^ ((1 - ρ) / 2) * (2 : ℝ) ^ ((1 + ρ) / 2) = 2 := by
-          rw [← Real.rpow_add zero_lt_two,
-            show (1 - ρ) / 2 + (1 + ρ) / 2 = 1 by ring, Real.rpow_one]
-        rw [mul_assoc, ← mul_div_mul_comm, h2pow, mul_div_cancel₀ _ two_ne_zero]
-        ring_nf
-      calc 2 * ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2)
-          = 2 * (ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2)) := by ring
-        _ ≤ 2 * ((1 / 2 - γ) ^ ((1 - ρ) / 2) * (1 - (1 / 2 - γ)) ^ ((1 + ρ) / 2)) :=
-            mul_le_mul_of_nonneg_left hmono zero_le_two
-        _ = √((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ)) := by
-            rw [← mul_assoc, hhalf_eq]
+      have h1e : 0 < 1 - ε := by linarith [hε t (mem_range.mp ht)]
+      rw [show (1 / 2 - γ : ℝ) = (1 - 2 * γ) / 2 by ring,
+        show 1 - (1 - 2 * γ) / 2 = (1 + 2 * γ) / 2 by ring] at hmono
+      real_log [hmono]
   calc ∏ t ∈ range T, 2 * (rounds S A t).error S ^ ((1 - ρ) / 2) *
         (1 - (rounds S A t).error S) ^ ((1 + ρ) / 2)
       ≤ ∏ _t ∈ range T, √((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ)) :=
@@ -640,10 +601,9 @@ theorem marginCount_normalizedScore_le_exp (S : Fin m → α × Bool)
       signVal (S i).2 * normalizedScore S A T (S i).1 ≤ ρ).card : ℝ) / m ≤
       exp (-(2 * γ * (γ - ρ) * T)) := by
   refine (marginCount_normalizedScore_le_pow S A hT hγ₀ hγ₁ hρ₀ (by linarith) hε).trans ?_
-  calc (√((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ))) ^ T
-      ≤ (exp (-(2 * γ * (γ - ρ)))) ^ T :=
-        pow_le_pow_left₀ (Real.sqrt_nonneg _) (sqrt_marginFactor_le_exp hγ₀ hγ₁ hρ₀ hργ) T
-    _ = exp (-(2 * γ * (γ - ρ) * T)) := by rw [← Real.exp_natCast_mul]; ring_nf
+  have h1m : 0 < 1 - 2 * γ := by linarith
+  have h1p : 0 < 1 + 2 * γ := by linarith
+  real_log [sqrt_marginFactor_le_exp hγ₀ hγ₁ hρ₀ hργ]
 
 /-- **End-to-end margin generalization bound for AdaBoost under an edge assumption**
 [SchapireFreundBartlettLee1998, Theorems 2 and 5] [MohriRostamizadehTalwalkar2018, Section 7.3.3,

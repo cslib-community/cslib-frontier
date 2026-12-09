@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Step 1: Zero-Denominator Siegel Interpolation Along Parameterized Curves
@@ -116,15 +116,13 @@ private theorem natDegree_coeff_shift_polyOfTable_le {d D B r : ℕ}
   rw [polyOfTable, map_sum, finsetSum_coeff, finsetSum_coeff]
   refine (natDegree_sum_le _ _).trans (Finset.sup_le fun p _ => ?_)
   set cz : F[X] := ∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)
-  have hcz_deg : cz.natDegree ≤ B := (natDegree_sum_le _ _).trans (Finset.sup_le fun t _ =>
-    (natDegree_C_mul_X_pow_le _ _).trans (by omega))
+  have hcz_deg : cz.natDegree ≤ B := by nat_degree
   change ((((shift (C x) w (C (C cz * X ^ p.val.1) * X ^ p.val.2)).coeff v).coeff u).natDegree) ≤ _
   rw [C_mul_X_pow_eq_monomial, C_mul_X_pow_eq_monomial, coeff_coeff_shift_monomial]
-  have hp2 : p.val.2 ≤ maxYDeg d D := Finset.le_sup (f := Prod.snd) p.property
-  have hmul : (p.val.2 - v) * w.natDegree ≤ r * maxYDeg d D :=
-    (Nat.mul_le_mul (Nat.sub_le _ _) hw).trans (mul_comm _ r ▸ Nat.mul_le_mul_right r hp2)
-  compute_degree
-  omega
+  have hp2 : p.val.2 - v ≤ maxYDeg d D :=
+    (Nat.sub_le _ _).trans (Finset.le_sup (f := Prod.snd) p.property)
+  nat_degree
+  nlinarith
 
 /-- Step 1 (Siegel interpolation in `F[Z][X][Y]`): zero-denominator multiplicity-`m` interpolant
 with explicit `Z`-degree bound `siegelZDeg n m d D r`. -/
@@ -181,16 +179,13 @@ theorem exists_siegel_interpolant [DecidableEq F] {ι : Type*} [Fintype ι] (α 
     have h2 : #M * (B + 1) = R_eq * (B + 1) + (#M - R_eq) * (B + 1) := by
       rw [← add_mul, Nat.add_sub_of_le hinterp.le]
     omega
-  obtain ⟨c, hc_mem, hc_ne⟩ := (Submodule.ne_bot_iff _).1 <|
-    LinearMap.ker_ne_bot_of_finrank_lt (f := Φ) (by
-      simpa only [Module.finrank_fintype_fun_eq_card] using hcard_lt)
+  obtain ⟨c, hc_ne, hc_mem⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt Φ hcard_lt
   refine ⟨polyOfTable M B c, (not_iff_not.2 (polyOfTable_eq_zero_iff M B c)).2 hc_ne,
     weightedDegree_polyOfTable_le d D B c, natDegree_polyOfTable_le d D B c,
     degZ_polyOfTable_le M B c, fun i u₀ v₀ huv => ?_⟩
   ext t; rw [coeff_zero]
   by_cases ht : t < B + r * D_Y + 1
-  · exact (hΦ_eq c (i, ⟨(u₀, v₀), mem_multPairs.2 huv⟩, ⟨t, ht⟩)).symm.trans
-      (congrFun (LinearMap.mem_ker.1 hc_mem) _)
+  · exact (hΦ_eq c (i, ⟨(u₀, v₀), mem_multPairs.2 huv⟩, ⟨t, ht⟩)).symm.trans (congrFun hc_mem _)
   · have hdeg := natDegree_coeff_shift_polyOfTable_le c (α i) (curveWord u i)
       (Nat.le_of_lt_succ (Polynomial.ofFn_natDegree_lt (Nat.succ_pos r) _)) u₀ v₀
     exact coeff_eq_zero_of_natDegree_lt (by dsimp only [M, B, D_Y] at *; omega)

@@ -15,17 +15,14 @@ public import CslibFrontier.GameTheory.Strategic.ApproxNash
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Matrix.Notation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -428,16 +425,7 @@ private lemma payoffs_mixPure {M N : Type*} [Fintype M] [Fintype N]
       one_mul]
     have hlin : xStar ⬝ᵥ (fun i => (1 - δ) * (G.A *ᵥ yStar) i + δ * G.A i j₂) =
         (1 - δ) * G.payoff₁ xStar yStar + δ * (xStar ᵥ* G.A) j₂ := by
-      simp only [dotProduct, mul_add, sum_add_distrib, G.payoff₁_eq_dotProduct]
-      have h1 : ∑ i, xStar i * ((1 - δ) * (G.A *ᵥ yStar) i) =
-          (1 - δ) * ∑ i, xStar i * (G.A *ᵥ yStar) i := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-      have h2 : ∑ i, xStar i * (δ * G.A i j₂) = δ * ∑ i, xStar i * G.A i j₂ := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-      rw [h1, h2]
-      rfl
+      sum_ring [dotProduct, vecMul, mul_add, G.payoff₁_eq_dotProduct]
     rw [hlin]
     dsimp only [g₁]
     ring
@@ -445,14 +433,7 @@ private lemma payoffs_mixPure {M N : Type*} [Fintype M] [Fintype N]
     simp only [yHat, mixPure, add_dotProduct, smul_dotProduct, single_dotProduct, smul_eq_mul,
       one_mul]
     congr 1
-    simp only [hxHatB, dotProduct, mul_add, sum_add_distrib]
-    have h1 : ∑ j, yStar j * ((1 - α) * (xStar ᵥ* G.B) j) = (1 - α) * G.payoff₂ xStar yStar := by
-      rw [G.payoff₂_eq_dotProduct, dotProduct, mul_sum]
-      exact sum_congr rfl fun _ _ => by ring
-    have h2 : ∑ j, yStar j * (α * G.B i₁ j) = α * (G.B *ᵥ yStar) i₁ := by
-      simp only [mulVec, dotProduct, mul_sum]
-      exact sum_congr rfl fun _ _ => by ring
-    rw [h1, h2]
+    sum_ring [hxHatB, dotProduct, mulVec, mul_add, G.payoff₂_eq_dotProduct]
 
 /-- Scalar weight bounds for `bbmAdaptiveDelta`: proves `δ ∈ [0, 1]` and equalizes the row and
 column regret upper bounds at or below `ε`. -/
@@ -1092,16 +1073,14 @@ private lemma solveGame_diff_isNash {m n : ℕ} [NeZero m] [NeZero n]
     have heq : (xR ᵥ* (G.A - G.B)) j =
         -(∑ i : Fin m, (sol.row i : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ i : Fin m, (sol.row i : ℝ) * ((A i j : ℝ) - (B i j : ℝ))) = _
-      rw [← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by ring
+      sum_ring [mul_sub]
     cast_linarith [hrow_le j]
   have hminimax : IsMinimaxFeasible (G.A - G.B) yR (-(sol.value : ℝ)) := by
     refine ⟨hyR, fun i => ?_⟩
     have heq : ((G.A - G.B) *ᵥ yR) i =
         -(∑ j : Fin n, (sol.col j : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ j : Fin n, ((A i j : ℝ) - (B i j : ℝ)) * (sol.col j : ℝ)) = _
-      rw [← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by ring
+      sum_ring [sub_mul, mul_sub]
     cast_linarith [hcol_ge i]
   obtain ⟨hx_opt, hy_opt⟩ := isMaximinOptimal_and_isMinimaxOptimal_of_feasible hmaximin hminimax
   exact isNash_zeroSum_of_lpOptimal hx_opt hy_opt
@@ -1737,85 +1716,22 @@ def dmpHalfCode (c : BimatrixCode) : StrategyPair :=
       y := (List.range c.cols).map fun j => if j = j₀ then (1 : ℚ) else 0 }
   else { x := [], y := [] }
 
+@[local fun_prop]
 private theorem bestColZeroRow_polytime :
     ComputableInPolyTime bestColZeroRow encBimatrix encUnary := by
-  unfold bestColZeroRow
-  have hmatB : ComputableInPolyTime (fun c : BimatrixCode => c.matB) encBimatrix
-      (encList (encList encRat)) := encBimatrix_matB_polyTime .id'
-  have hrow0 : ComputableInPolyTime (fun c : BimatrixCode => c.matB.headD []) encBimatrix
-      (encList encRat) := (headD (encA := encList encRat) []).comp hmatB
-  refine optionGetDWithInput (findWithInput (range.comp codeCols_polytime) ?_) (const 0)
-  refine allWithInput (range.comp (codeCols_polytime.comp (fst encBimatrix encUnary))) ?_
-  have hc := (fst encBimatrix encUnary).comp (fst (encProd encBimatrix encUnary) encUnary)
-  have hj := (snd encBimatrix encUnary).comp (fst (encProd encBimatrix encUnary) encUnary)
-  have hj' := snd (encProd encBimatrix encUnary) encUnary
-  exact rat_le' (listGetDWithInput (hrow0.comp hc) hj' 0)
-    (listGetDWithInput (hrow0.comp hc) hj 0)
+  polytime [bestColZeroRow]
 
+@[local fun_prop]
 private theorem bestRowAtCol_polytime :
     ComputableInPolyTime (fun p : BimatrixCode × ℕ => bestRowAtCol p.1 p.2)
       (encProd encBimatrix encUnary) encUnary := by
-  unfold bestRowAtCol
-  have hmatA : ComputableInPolyTime (fun c : BimatrixCode => c.matA) encBimatrix
-      (encList (encList encRat)) := encBimatrix_matA_polyTime .id'
-  have hc0 := fst encBimatrix encUnary
-  refine optionGetDWithInput
-    (findWithInput (range.comp (codeRows_polytime.comp hc0)) ?_) (const 0)
-  refine allWithInput
-    (range.comp (codeRows_polytime.comp (hc0.comp (fst (encProd encBimatrix encUnary) encUnary))))
-    ?_
-  have hp := (fst (encProd encBimatrix encUnary) encUnary).comp
-    (fst (encProd (encProd encBimatrix encUnary) encUnary) encUnary)
-  have hc := hc0.comp hp
-  have hj₀ := (snd encBimatrix encUnary).comp hp
-  have hi := (snd (encProd encBimatrix encUnary) encUnary).comp
-    (fst (encProd (encProd encBimatrix encUnary) encUnary) encUnary)
-  have hi' := snd (encProd (encProd encBimatrix encUnary) encUnary) encUnary
-  exact rat_le'
-    (listGetDWithInput (listGetDWithInput (hmatA.comp hc) hi' []) hj₀ 0)
-    (listGetDWithInput (listGetDWithInput (hmatA.comp hc) hi []) hj₀ 0)
+  polytime [bestRowAtCol]
 
 /-- **`dmpHalfCode` is computable in polynomial time on a multi-tape Turing machine.** -/
 @[fun_prop]
 theorem dmpHalfCode_polytime :
     ComputableInPolyTime dmpHalfCode encBimatrix encWitness := by
-  have hj₀ : ComputableInPolyTime bestColZeroRow encBimatrix encUnary := bestColZeroRow_polytime
-  have hi₁ : ComputableInPolyTime (fun c : BimatrixCode => bestRowAtCol c (bestColZeroRow c))
-      encBimatrix encUnary := bestRowAtCol_polytime.comp ((id' (encIn := encBimatrix)).prod hj₀)
-  have hx : ComputableInPolyTime
-      (fun c : BimatrixCode => (List.range c.rows).map fun i =>
-        (if i = 0 then (1 / 2 : ℚ) else 0) +
-          (if i = bestRowAtCol c (bestColZeroRow c) then (1 / 2 : ℚ) else 0))
-      encBimatrix (encList encRat) := by
-    refine mapWithInput (range.comp codeRows_polytime) ?_
-    have hc := fst encBimatrix encUnary
-    have hi := snd encBimatrix encUnary
-    have ht1 := ite_decide (decide_eq' hi (const 0))
-      (const (encOut := encRat) (1 / 2 : ℚ)) (const (encOut := encRat) 0)
-    have ht2 := ite_decide (decide_eq' hi (hi₁.comp hc))
-      (const (encOut := encRat) (1 / 2 : ℚ)) (const (encOut := encRat) 0)
-    exact rat_add' ht1 ht2
-  have hy : ComputableInPolyTime
-      (fun c : BimatrixCode => (List.range c.cols).map fun j =>
-        if j = bestColZeroRow c then (1 : ℚ) else 0)
-      encBimatrix (encList encRat) := by
-    refine mapWithInput (range.comp codeCols_polytime) ?_
-    exact ite_decide
-      (decide_eq' (snd encBimatrix encUnary) (hj₀.comp (fst encBimatrix encUnary)))
-      (const (encOut := encRat) (1 : ℚ)) (const (encOut := encRat) 0)
-  have hpair : ComputableInPolyTime
-      (fun c : BimatrixCode =>
-        if c.wellFormedB then
-          StrategyPair.mk
-            ((List.range c.rows).map fun i =>
-              (if i = 0 then (1 / 2 : ℚ) else 0) +
-                (if i = bestRowAtCol c (bestColZeroRow c) then (1 / 2 : ℚ) else 0))
-            ((List.range c.cols).map fun j => if j = bestColZeroRow c then (1 : ℚ) else 0)
-        else StrategyPair.mk [] [])
-      encBimatrix encWitness :=
-    ite' wellFormedB_polytime (encWitness_mk_polyTime hx hy)
-      (const (encOut := encWitness) ⟨[], []⟩)
-  exact hpair.of_enc_eq fun c => rfl
+  polytime [dmpHalfCode]
 
 /-- **Soundness of `dmpHalfCode`** ([DaskalakisMehtaPapadimitriou2006, Section 3, Theorem 1]): on
 any well-formed `[0, 1]`-normalized `BimatrixCode`, `dmpHalfCode c` outputs a `(1 / 2)`-approximate
@@ -2001,17 +1917,7 @@ private theorem ratListDot_polytime {α : Type} {encIn : α ↪ List Bool}
     (hu : ComputableInPolyTime u encIn (encList encRat))
     (hv : ComputableInPolyTime v encIn (encList encRat)) :
     ComputableInPolyTime (fun x => ratListDot (k x) (u x) (v x)) encIn encRat := by
-  unfold ratListDot
-  have hDu := prodDenList_polytime hu
-  have hDv := prodDenList_polytime hv
-  have hus : ComputableInPolyTime
-      (fun x => (u x).map (scaledEntry (prodDenList (u x)))) encIn (encList encIntBin) :=
-    mapWithInput hu (scaledEntry_polytime (hDu.comp (fst encIn encRat)) (snd encIn encRat))
-  have hvs : ComputableInPolyTime
-      (fun x => (v x).map (scaledEntry (prodDenList (v x)))) encIn (encList encIntBin) :=
-    mapWithInput hv (scaledEntry_polytime (hDv.comp (fst encIn encRat)) (snd encIn encRat))
-  have hdot := listDotProduct.comp (hk.prod (hus.prod hvs))
-  exact rat_divInt' hdot (intBin_mul' hDu hDv)
+  polytime [ratListDot]
 
 @[local fun_prop]
 private theorem matMulVecList_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2022,27 +1928,7 @@ private theorem matMulVecList_polytime {α : Type} {encIn : α ↪ List Bool}
     (hv : ComputableInPolyTime v encIn (encList encRat)) :
     ComputableInPolyTime (fun x => matMulVecList (m x) (n x) (M x) (v x)) encIn
       (encList encRat) := by
-  unfold matMulVecList
-  refine mapWithInput (range.comp hm) ?_
-  have hx := fst encIn encUnary
-  have hi := snd encIn encUnary
-  exact ratListDot_polytime (hn.comp hx)
-    (listTakeWithInput (listGetDWithInput (hM.comp hx) hi []) (hn.comp hx))
-    (listTakeWithInput (hv.comp hx) (hn.comp hx))
-
-private theorem ratMatCol_polytime {α : Type} {encIn : α ↪ List Bool}
-    {m : α → ℕ} {M : α → List (List ℚ)}
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
-    ComputableInPolyTime
-      (fun p : α × ℕ => (List.range (m p.1)).map fun i => ((M p.1).getD i []).getD p.2 0)
-      (encProd encIn encUnary) (encList encRat) := by
-  have hx := fst encIn encUnary
-  have hj := snd encIn encUnary
-  refine mapWithInput (range.comp (hm.comp hx)) ?_
-  have hp := fst (encProd encIn encUnary) encUnary
-  have hi := snd (encProd encIn encUnary) encUnary
-  exact listGetDWithInput (listGetDWithInput (hM.comp (hx.comp hp)) hi []) (hj.comp hp) 0
+  polytime [matMulVecList]
 
 @[local fun_prop]
 private theorem vecMulMatList_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2053,11 +1939,7 @@ private theorem vecMulMatList_polytime {α : Type} {encIn : α ↪ List Bool}
     (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
     ComputableInPolyTime (fun x => vecMulMatList (m x) (n x) (u x) (M x)) encIn
       (encList encRat) := by
-  unfold vecMulMatList
-  refine mapWithInput (range.comp hn) ?_
-  have hx := fst encIn encUnary
-  exact ratListDot_polytime (hm.comp hx) (listTakeWithInput (hu.comp hx) (hm.comp hx))
-    (ratMatCol_polytime hm hM)
+  polytime [vecMulMatList]
 
 @[local fun_prop]
 private theorem argmaxListRat_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2065,14 +1947,7 @@ private theorem argmaxListRat_polytime {α : Type} {encIn : α ↪ List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hl : ComputableInPolyTime l encIn (encList encRat)) :
     ComputableInPolyTime (fun x => argmaxListRat (m x) (l x)) encIn encUnary := by
-  unfold argmaxListRat
-  refine optionGetDWithInput (findWithInput (range.comp hm) ?_) (const 0)
-  refine allWithInput (range.comp (hm.comp (fst encIn encUnary))) ?_
-  have hp := fst (encProd encIn encUnary) encUnary
-  have hx := (fst encIn encUnary).comp hp
-  have hk := (snd encIn encUnary).comp hp
-  have hk' := snd (encProd encIn encUnary) encUnary
-  exact rat_le' (listGetDWithInput (hl.comp hx) hk' 0) (listGetDWithInput (hl.comp hx) hk 0)
+  polytime [argmaxListRat]
 
 @[local fun_prop]
 private theorem mixPureListRat_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2083,15 +1958,7 @@ private theorem mixPureListRat_polytime {α : Type} {encIn : α ↪ List Bool}
     (hidx : ComputableInPolyTime idx encIn encUnary) :
     ComputableInPolyTime (fun x => mixPureListRat (m x) (w x) (z x) (idx x)) encIn
       (encList encRat) := by
-  unfold mixPureListRat
-  refine mapWithInput (range.comp hm) ?_
-  have hx := fst encIn encUnary
-  have hk := snd encIn encUnary
-  have hterm1 := rat_mul' (rat_sub' (const (encOut := encRat) 1) (hw.comp hx))
-    (listGetDWithInput (hz.comp hx) hk 0)
-  have hterm2 := ite_decide (decide_eq' hk (hidx.comp hx))
-    (hw.comp hx) (const (encOut := encRat) 0)
-  exact rat_add' hterm1 hterm2
+  polytime [mixPureListRat]
 
 @[local fun_prop]
 private theorem transposeRatList_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2101,9 +1968,9 @@ private theorem transposeRatList_polytime {α : Type} {encIn : α ↪ List Bool}
     (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
     ComputableInPolyTime (fun x => transposeRatList (m x) (n x) (M x)) encIn
       (encList (encList encRat)) := by
-  unfold transposeRatList
-  exact mapWithInput (range.comp hn) (ratMatCol_polytime hm hM)
+  polytime [transposeRatList]
 
+@[local fun_prop]
 private theorem bbmRefineOrientedList_polytime {α : Type} {encIn : α ↪ List Bool}
     {m n : α → ℕ} {matA matB : α → List (List ℚ)} {xL yL : α → List ℚ}
     (hm : ComputableInPolyTime m encIn encUnary)
@@ -2115,80 +1982,24 @@ private theorem bbmRefineOrientedList_polytime {α : Type} {encIn : α ↪ List 
     ComputableInPolyTime
       (fun x => bbmRefineOrientedList (m x) (n x) (matA x) (matB x) (xL x) (yL x))
       encIn encWitness := by
-  have hAy := matMulVecList_polytime hm hn hA hyL
-  have hBy := matMulVecList_polytime hm hn hB hyL
-  have hxTake := listTakeWithInput hxL hm
-  have hyTake := listTakeWithInput hyL hn
-  have hu₁ := ratListDot_polytime hm hxTake hAy
-  have hu₂ := ratListDot_polytime hm hxTake hBy
-  have hi₁ := argmaxListRat_polytime hm hAy
-  have hg₁ := rat_sub' (listGetDWithInput hAy hi₁ 0) hu₁
-  have hα : ComputableInPolyTime
-      (fun x => if (matMulVecList (m x) (n x) (matA x) (yL x)).getD
-          (argmaxListRat (m x) (matMulVecList (m x) (n x) (matA x) (yL x))) 0 -
-          ratListDot (m x) ((xL x).take (m x)) (matMulVecList (m x) (n x) (matA x) (yL x)) ≤
-          9 / 20 then (3 / 5 : ℚ) else 1) encIn encRat :=
-    ite_decide (rat_le' hg₁ (const (9 / 20 : ℚ))) (const (3 / 5 : ℚ)) (const (1 : ℚ))
-  have hxHat := mixPureListRat_polytime hm hα hxL hi₁
-  have hxHatB := vecMulMatList_polytime hm hn hxHat hB
-  have hj₂ := argmaxListRat_polytime hn hxHatB
-  have hxStarB := vecMulMatList_polytime hm hn hxL hB
-  have hd := rat_sub' (listGetDWithInput hxStarB hj₂ 0) hu₂
-  have hmax0d := ite_decide (rat_le' (const (0 : ℚ)) hd) hd (const (0 : ℚ))
-  have h1subα := rat_sub' (const (1 : ℚ)) hα
-  have ht := rat_mul' h1subα hmax0d
-  have hL₂ := rat_add' ht (rat_mul' hα (rat_sub' (const (1 : ℚ)) hg₁))
-  have hL₁₀ := rat_mul' h1subα hg₁
-  have hδ := ite_decide (rat_le' hL₂ hL₁₀) (const (0 : ℚ))
-    (rat_div' (rat_sub' hL₂ hL₁₀)
-      (rat_sub' (rat_add' (const (1 : ℚ)) hα) hg₁))
-  have hyHat := mixPureListRat_polytime hn hδ hyL hj₂
-  have hfull := ite_decide (rat_le' hg₁ (const bbmRatApproxBound))
-    (encWitness_mk_polyTime hxTake hyTake)
-    (encWitness_mk_polyTime hxHat hyHat)
-  refine hfull.of_enc_eq fun x => congrArg encWitness ?_
-  have hmax_eq : ∀ q : ℚ, (if decide (0 ≤ q) = true then q else 0) = max 0 q := fun q => by
-    by_cases h : (0 : ℚ) ≤ q
-    · simp [h]
-    · push Not at h
-      simp [not_le.2 h, max_eq_left h.le]
-  dsimp only [bbmRefineOrientedList, bbmAdaptiveDeltaRat, Function.comp_apply]
-  simp only [decide_eq_true_eq] at hmax_eq ⊢
-  simp only [hmax_eq]
+  simp only [bbmRefineOrientedList, bbmAdaptiveDeltaRat, max_def]
+  fun_prop
 
 /-- **`bbmRefineFromZeroSum` is computable in polynomial time on a multi-tape Turing machine.** -/
 @[fun_prop]
 theorem bbmRefineFromZeroSum_polytime :
     ComputableInPolyTime bbmRefineFromZeroSum encBimatrixZeroSumInput encWitness := by
-  have hc := encBimatrixZeroSumInput_code_polyTime .id'
-  have hz := encBimatrixZeroSumInput_zeroSumEq_polyTime .id'
-  have hxL := encWitness_x_polyTime hz
-  have hyL := encWitness_y_polyTime hz
-  have hm := codeRows_polytime.comp hc
-  have hn := codeCols_polytime.comp hc
-  have hA := encBimatrix_matA_polyTime hc
-  have hB := encBimatrix_matB_polyTime hc
-  have hguard := bool_and'
-    (bool_and' (wellFormedB_polytime.comp hc)
-      (decide_eq' ((length_list encRat).comp hxL) hm))
-    (decide_eq' ((length_list encRat).comp hyL) hn)
-  have hAy := matMulVecList_polytime hm hn hA hyL
-  have hxB := vecMulMatList_polytime hm hn hxL hB
-  have hBy := matMulVecList_polytime hm hn hB hyL
-  have hxTake := listTakeWithInput hxL hm
-  have hg₁ := rat_sub' (listGetDWithInput hAy (argmaxListRat_polytime hm hAy) 0)
-    (ratListDot_polytime hm hxTake hAy)
-  have hg₂ := rat_sub' (listGetDWithInput hxB (argmaxListRat_polytime hn hxB) 0)
-    (ratListDot_polytime hm hxTake hBy)
-  have horient1 := bbmRefineOrientedList_polytime hm hn hA hB hxL hyL
-  have horient2 := bbmRefineOrientedList_polytime hn hm
-    (transposeRatList_polytime hm hn hB) (transposeRatList_polytime hm hn hA) hyL hxL
-  have hswap2 := encWitness_mk_polyTime (encWitness_y_polyTime horient2)
-    (encWitness_x_polyTime horient2)
-  have hbody := ite_decide (rat_le' hg₂ hg₁) horient1 hswap2
-  refine (ite' hguard hbody (const (encOut := encWitness) ⟨[], []⟩)).of_enc_eq fun inp =>
-    congrArg encWitness ?_
-  dsimp only [bbmRefineFromZeroSum, Function.comp_apply]
+  have hwf : ComputableInPolyTime (fun inp : BimatrixZeroSumInput => inp.code.wellFormedB)
+      encBimatrixZeroSumInput encBool := wellFormedB_polytime.comp (by polytime)
+  have hrows : ComputableInPolyTime (fun inp : BimatrixZeroSumInput => inp.code.rows)
+      encBimatrixZeroSumInput encUnary := codeRows_polytime.comp (by polytime)
+  have hcols : ComputableInPolyTime (fun inp : BimatrixZeroSumInput => inp.code.cols)
+      encBimatrixZeroSumInput encUnary := codeCols_polytime.comp (by polytime)
+  have hguard : ComputableInPolyTime (fun inp : BimatrixZeroSumInput =>
+      inp.code.wellFormedB && decide (inp.zeroSumEq.x.length = inp.code.rows) &&
+        decide (inp.zeroSumEq.y.length = inp.code.cols)) encBimatrixZeroSumInput encBool :=
+    bool_and' (bool_and' hwf (decide_eq' (by polytime) hrows)) (decide_eq' (by polytime) hcols)
+  exact (hguard.ite' (by fun_prop) (const (⟨[], []⟩ : StrategyPair))).of_enc_eq fun _ => rfl
 
 private lemma matMulVecList_getD {m n : ℕ} {M : List (List ℚ)} {v : List ℚ}
     (hrows : ∀ r ∈ M, r.length = n) (hMlen : M.length = m) (hv : v.length = n) (i : Fin m) :

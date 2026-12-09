@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -347,13 +348,9 @@ theorem eval_fullSignProb_apply_mem [Fact q.Prime] {G₁ : Type} [AddCommGroup G
       ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
   simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_apply, tsum_eq_single ⟨r, hsalt⟩]
-  · simp only [PMF.pure_apply, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply,
-      card_validSalt hy]
-  · intro a ha
-    have hne : fullSignVal g₁ x y m r ≠ fullSignVal g₁ x y m a.val := fun h =>
-      ha (Subtype.ext (congrArg FullSig.salt h.symm))
-    simp only [PMF.pure_apply, hne, ↓reduceIte, mul_zero]
+  rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := ⟨r, hsalt⟩) fun a _ ha =>
+    PMF.pure_apply_of_ne _ _ fun h => ha (Subtype.ext (congrArg FullSig.salt h.symm))]
+  simp only [PMF.pure_apply_self, mul_one, PMF.uniformOfFintype_apply, card_validSalt hy]
 
 /-- Every signature in the support of `fullSignProb` passes `fullVerify`. -/
 theorem fullVerify_of_mem_support_fullSignProb [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]

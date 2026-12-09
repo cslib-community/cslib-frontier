@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Memory
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Native matrix-building loop for Convolution-3SUM
@@ -96,16 +97,13 @@ theorem exec {w : ℕ} (A : Args) (x : Data 28)
     obtain ⟨hr, ho, ha, hm⟩ := hy
     have hinput : ∀ i < A.N, y.mem (A.base + i) = encode (A.values i) := fun i hi => by
       rw [hm, A.input_filled x.mem _ hbelow (by omega) (by omega) hi]; exact hmem i hi
-    have hinc : Fits (w + 2) (y.regs Cell.cell + 1) := hacfit.of_le (by omega)
-    refine WP.exists_execWithin ?_
     wram_exec [body]
     wram_call (Cell.exec_step y rfl
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame)
-      hinput hlt hidx hF hnF hμ haddr (habfit.of_le (by omega))
-      (hbcfit.of_le (by omega)) (hacfit.of_le (by omega)) hbelow (by omega))
+      hinput hlt hidx hF hnF hμ haddr (by fits) (by fits) (by fits) hbelow (by omega))
       framed with v m ⟨hzmem, hzf, hzreg⟩
-    wram_exec [ho]
+    wram_exec (disch := first | fits | omega) [ho]
     refine ⟨⟨?_, by wram_simp [ho], by wram_simp [ha], ?_⟩, by wram_simp⟩
     · intro i hi
       have hne : i ≠ Cell.cell := Fin.ne_of_val_ne (by dsimp only [P, Cell.cell] at hi ⊢; omega)
@@ -117,9 +115,7 @@ theorem exec {w : ℕ} (A : Args) (x : Data 28)
     · wram_simp
       rw [A.filled_succ x.mem hABBC hBCAC hlt, ← hm]
       simpa only [Args.valueAB, Args.valueBC, Args.valueAC] using hzmem
-  have h1 : Fits (w + 2) 1 := (show Fits 2 1 from by decide).mono (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [program, ht]
+  wram_exec (disch := first | fits | omega) [program, ht]
   wram_call (ExecWithin.loop_count Inv (fun _ hy => hy.2.2.1) hbody (by wram_simp; omega)
     ⟨fun i hi => by
       have hne : i ≠ area ∧ i ≠ one ∧ i ≠ Cell.cell := by

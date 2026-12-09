@@ -17,14 +17,13 @@ public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -348,35 +347,29 @@ private theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => crtSqrt (y x) (a x) (b x)) enc encNat := by
   unfold crtSqrt
-  have ha_pos : ∀ x, 0 < (if a x = 0 then 1 else a x) := fun x => by split_ifs <;> omega
-  have hb_pos : ∀ x, 0 < (if b x = 0 then 1 else b x) := fun x => by split_ifs <;> omega
-  have ha' : ComputableInPolyTime (fun x => if a x = 0 then 1 else a x) enc encNat := by fun_prop
-  have hb' : ComputableInPolyTime (fun x => if b x = 0 then 1 else b x) enc encNat := by fun_prop
-  have hsp : ComputableInPolyTime
-      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) ha' ha_pos
-  have hsq : ComputableInPolyTime
-      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) hb' hb_pos
-  have hinv : ComputableInPolyTime
-      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hb (by fun_prop) ha' ha_pos
-  have hmod := @ComputableInPolyTime.binary_mod'
-  have hsub : ∀ {u v : α → ℕ}, ComputableInPolyTime u enc encNat →
-      ComputableInPolyTime v enc encNat →
-      ComputableInPolyTime (fun x => u x - v x) enc encNat :=
-    fun hu hv => ComputableInPolyTime.binary_sub.comp (hu.prod hv)
   dsimp only
-  fun_prop
+  have _ : ComputableInPolyTime
+      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  have _ : ComputableInPolyTime
+      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  have _ : ComputableInPolyTime
+      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hb (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  realize_ppt
 
 private theorem computableInPolyTime_rabinFactorPair {α : Type} {enc : α ↪ List Bool}
     {u N : α → ℕ}
     (hu : ComputableInPolyTime u enc encNat)
     (hN : ComputableInPolyTime N enc encNat) :
     ComputableInPolyTime (fun x => rabinFactorPair (u x) (N x)) enc (encProd encNat encNat) := by
-  unfold rabinFactorPair
-  have hg := ComputableInPolyTime.binary_gcd' hu hN
-  fun_prop
+  realize_ppt [rabinFactorPair]
+
+attribute [local fun_prop] computableInPolyTime_crtSqrt computableInPolyTime_rabinFactorPair
 
 /-- `factorToRabin F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
@@ -384,12 +377,7 @@ theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encNat
       (fun input => factorToRabin F input.1 input.2) := by
-  unfold factorToRabin
-  have hcrt := @computableInPolyTime_crtSqrt
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
+  realize_ppt [factorToRabin, encModulusChallengeInput]
 
 /-- `rabinToFactor A` is uniform PPT whenever `A` is uniform PPT. -/
 theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
@@ -397,34 +385,7 @@ theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
       (fun input => A input.1 input.2)) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => rabinToFactor A input.1 input.2) := by
-  unfold rabinToFactor rabinEval
-  have hpair := @computableInPolyTime_rabinFactorPair
-  have hlen : ComputableInPolyTime (fun input : ℕ × ℕ => 2 * input.2.bits.length)
-      (encProd encUnary encNat) encUnary := by fun_prop
-  refine IsPPTOn.bind_with hlen.sampleList ?_
-  have hcond : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool =>
-        decide (1 < Nat.gcd (ofBits x.2) x.1.2 ∧ Nat.gcd (ofBits x.2) x.1.2 < x.1.2))
-      (encProd (encProd encUnary encNat) encBits) encBool := by fun_prop
-  have hyes : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool => rabinFactorPair (ofBits x.2) x.1.2)
-      (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat) :=
-    hpair (by fun_prop) (by fun_prop)
-  have hno_branch : IsPPTOn (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat)
-      (fun x : (ℕ × ℕ) × List Bool => do
-        let x' ← A x.1.1 (x.1.2, (ofBits x.2) ^ 2 % x.1.2)
-        pure (rabinFactorPair (ofBits x.2 + x') x.1.2)) :=
-    IsPPTOn.bind_with
-      (IsPPTOn.preprocess hA
-        (prepare := fun x : (ℕ × ℕ) × List Bool =>
-          (x.1.1, (x.1.2, (ofBits x.2) ^ 2 % x.1.2)))
-        (by
-          simp only [pow_two]
-          have := @ComputableInPolyTime.binary_mod'
-          fun_prop))
-      (hpair (by fun_prop) (by fun_prop)).isPPTOn
-  exact (IsPPTOn.cond hcond hyes.isPPTOn hno_branch).congr
-    (fun _ => by simp only [decide_eq_true_eq])
+  realize_ppt [rabinToFactor, rabinEval]
 
 /-- On a nontrivial factorization `a * b = N` of a Blum modulus, `crtSqrt` returns a square root of
 every Rabin image `x ^ 2 % N`. -/

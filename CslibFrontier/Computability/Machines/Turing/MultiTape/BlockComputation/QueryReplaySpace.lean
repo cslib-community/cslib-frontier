@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.Space
 
@@ -207,7 +206,6 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
         cases (a.workTapes h).1 <;> (dsimp only; space)
     have := budget_finite (encC := encFinite OutputSummary) (fun t : OutputSummary =>
       t.append a.output) (track_inSpace (k := k) (Q := Q))
-    dsimp only [Option.elim]
     exact configMk inputLength_inSpace width_inSpace (by space) (by assumption)
       (budget_const a.state) (by assumption) (by assumption) (by assumption)
 
@@ -217,25 +215,21 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) :
     ComputableInSpace (machine M).next (encProd encConfig (encSilentOption encBool)) encConfig
       (fun p => (encProd encConfig (encSilentOption encBool) p).length) := by
   classical
-  have hs := fst (encConfig (k := k) (Q := Q)) (encSilentOption encBool)
-  have hsymbol := snd (encConfig (k := k) (Q := Q)) (encSilentOption encBool)
-  have hp := budget_comp_linear inputPos_inSpace hs
-  have hcontrol := budget_comp_linear control_inSpace hs
-  have hsymbols' := budget_finite (encC := encFinite (Fin k → Option Bool)) id
-    (budget_comp_linear symbols_inSpace hs)
-  have hsymbol' := budget_finite (encC := encFinite (Option Bool)) id hsymbol
-  have hboundary := budget_finite (encC := encBool) (fun q : Bool × Bool => q.1 || q.2)
-    (budget_prod (budget_natIsZero hp)
-      (budget_natEq hp (budget_natSucc (budget_comp_linear inputLength_inSpace hs))))
-  have hread := budget_ite hboundary (budget_const none) hsymbol'
+  have := symbols_inSpace (k := k) (Q := Q)
   have ha := budget_finite (encC := encFinite (Option (Action k Bool Q)))
     (fun q : Option Q × Option Bool × (Fin k → Option Bool) =>
-      q.1.map (fun c => M.tr c q.2.1 q.2.2))
-    (budget_prod hcontrol (budget_prod hread hsymbols'))
-  refine (finite_cases ha fun a => budget_comp_linear (fixedActionTick_inSpace a) hs).of_enc_eq
-    fun p => ?_
-  simp only [machine, tick, MultiTapeNTM.ConfigurationGraph.inputSymbol, Bool.or_eq_true,
-    Bool.decide_iff, id_eq]
+      q.1.map fun c => M.tr c q.2.1 q.2.2)
+    (by space [MultiTapeNTM.ConfigurationGraph.inputSymbol] : ComputableInSpace
+      (fun p : Config k Q × Option Bool =>
+        (p.1.control, MultiTapeNTM.ConfigurationGraph.inputSymbol p.1.inputLength p.1.inputPos p.2,
+          symbols p.1))
+      (encProd encConfig (encSilentOption encBool))
+      (encProd (encFinite (Option Q)) (encProd (encSilentOption encBool)
+        (encPi (encFinite (Option Bool)))))
+      fun p => (encProd encConfig (encSilentOption encBool) p).length)
+  refine (finite_cases ha fun a =>
+    budget_comp_linear (fixedActionTick_inSpace a) (fst _ _)).of_enc_eq fun p => ?_
+  simp only [machine, tick]
   cases p.1.control <;> rfl
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay

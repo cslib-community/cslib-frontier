@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Cost
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -839,9 +840,7 @@ theorem semiHonestAdvantage_tightOuter_compose_eq_one (L : ℕ) :
       fun c hc => ?_).trans (PMF.bind_const _ _)
     have hlt : c < 2 ^ L := (ProbComp.mem_support_sampleBinaryNat_iff L c).mp hc
     rw [decide_eq_true (Nat.le_sub_one_of_lt hlt)]
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
-    PMF.pure_apply]
-  simp
+  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Exact outer advantage of `tightOuter L` in `tightWorld` against `composeDistinguisher`:
 equals `(2 ^ L : ℝ≥0)⁻¹`. -/
@@ -865,10 +864,9 @@ theorem semiHonestAdvantage_tightOuter_eq (L : ℕ) :
         (fun _ => tightSub) (fun _ => tightSubSim) {0} (fun _ => ()) tightDist,
       composeRoundEnv_tightOuter_eq L 0 (Nat.zero_le _)]
     simp only [Nat.le_zero]
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
-    Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
+  ennreal_to_nnreal [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left,
+    Game.succProbability, Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
     eval_sampleBinaryNat_point L 0 (Nat.two_pow_pos L)]
-  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
 /-- Exact round-hybrid advantage at hop `j < 2 ^ L - 1` for `tightOuter L`: equals
 `(2 ^ L : ℝ≥0)⁻¹`. -/

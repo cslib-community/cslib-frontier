@@ -132,7 +132,7 @@ theorem remInitCode_execRand {base w w₀ n k : ℕ} (hw₀ : w₀ ≤ w)
   set s2 := s1.set (qfReg 30) (remSeedAddr base w w₀ n)
   set s3 := s2.set (qfReg 31) (2 ^ (w₀ - 1) - 1)
   have e2 : Exec w (.op (.exactBin .add (qfReg 30) (qfReg 0) (qfReg 30)) : Code .exact rQF)
-      s1 s2 1 := by wram_exec [s1, h0, base_add_remSeedOff]
+      s1 s2 1 := by wram_exec * [s1, h0, base_add_remSeedOff]
   have e4 := ExecRand.rand (B := .exact) (w := w) (dst := qfReg 32) (src := qfReg 31)
     (x := s3) (by simp [s3, hfit_bound])
   rw [show s3.regs (qfReg 31) = 2 ^ (w₀ - 1) - 1 by simp [s3]] at e4
@@ -198,7 +198,6 @@ theorem remEvalCode_exec {base w U w₀ n k : ℕ}
       y.regs (qfReg 3) = (remHash U w₀ k γ u).val ∧
       ∀ j : Fin rQF, 240 ≤ j.val → y.regs j = x.regs j := by
   have hfit_addr : Fits w (base + remSeedOff w w₀ n) := by wram_omega
-  have hfit_addr' : Fits w (remSeedAddr base w w₀ n) := hfit_addr
   have hfit_sh : Fits w (w₀ - remBits w₀ k) := by
     fits [hw₀, @Nat.lt_two_pow_self w]
   have hrem_eq : oddMulModWord w₀ γ.val u.val >>> (w₀ - remBits w₀ k) =
@@ -209,11 +208,10 @@ theorem remEvalCode_exec {base w U w₀ n k : ℕ}
   have hfit_rem : Fits w (remHash U w₀ k γ u).val := by
     fits [(remHash U w₀ k γ u).isLt, Nat.pow_le_pow_right two_pos ((remBits_le_w₀ w₀ k).trans hw₀)]
   have hmin : min w₀ (3 * w₀) = w₀ := min_eq_left (by omega)
-  have hle : remSeedOff w w₀ n ≤ remSeedAddr base w w₀ n := by simp [remSeedAddr, remSeedOff]
   have hsub : remSeedAddr base w w₀ n - remSeedOff w w₀ n = base := by
     simp [remSeedAddr, remSeedOff]
   have hk1 : kwiseMap 1 = qfReg 1 := rfl
-  wram_exec [remEvalCode, h0, show base + remSeedOff w w₀ n = remSeedAddr base w w₀ n from rfl]
+  wram_exec * [remEvalCode, h0, show base + remSeedOff w w₀ n = remSeedAddr base w w₀ n from rfl]
   wram_call (ReducedKWise.reduceKeyCode_exec (b := w₀) hw₀_pos hw₀
     (((x.set (qfReg 30) (remSeedOff w w₀ n)).set (qfReg 0) (remSeedAddr base w w₀ n)).comap
       kwiseMap)
@@ -226,7 +224,8 @@ theorem remEvalCode_exec {base w U w₀ n k : ℕ}
   have hy3 : y₀.regs (qfReg 3) = oddMulModWord w₀ γ.val u.val := by
     rw [show qfReg 3 = kwiseMap 3 from rfl, hy₀_3]
     wram_simp [hseed, hk1, h1, hmin, Nat.shiftRight_zero]
-  wram_exec [hy0, hy3, hsub, hrem_eq]
+  wram_exec * [hy0, hy3, hsub, hrem_eq, show remSeedOff w w₀ n ≤ remSeedAddr base w w₀ n by
+    simp [remSeedAddr, remSeedOff]]
   refine ⟨by wram_simp [hy₀_mem], by wram_simp, by wram_simp, fun j hj => ?_⟩
   have hj0 : j ≠ qfReg 0 := by fin_index [val_qfReg]
   have hj3 : j ≠ qfReg 3 := by fin_index [val_qfReg]
@@ -239,14 +238,6 @@ theorem remEvalCode_exec {base w U w₀ n k : ℕ}
 private noncomputable def loadOffCode (d : Fin 248) (off : ℕ) : Code .exact rQF :=
   .seq (.op (.const (qfReg d) off))
        (.op (.exactBin .add (qfReg d) (qfReg 0) (qfReg d)))
-
-private theorem loadOffCode_exec {base w off : ℕ} {d : Fin 248} (hd : d ≠ 0)
-    (hfit : Fits w (base + off)) {x : Data rQF} (h0 : x.regs (qfReg 0) = base) :
-    Exec w (loadOffCode d off) x (x.set (qfReg d) (base + off)) 2 := by
-  have hd' : qfReg 0 ≠ qfReg d := by simp [qfReg_inj, hd.symm]
-  wram_exec [loadOffCode, h0]
-  cases x
-  simp [Data.set]
 
 /-- Source register map `Fin 15 → Fin rQF` (`qfReg 10 .. qfReg 24`) for `clusterOpProg`. -/
 private noncomputable def clusterSrcRegs (i : Fin (WordEncoding.width ClusterInput)) : Fin rQF :=
@@ -311,6 +302,10 @@ private theorem loadClusterInputCode_exec {base w w₀ n k : ℕ}
     hsafe.fits_encode i
   have hf3 : Fits w (2 ^ quotBits w₀ n) := hfit_i 3
   have hf4 : Fits w (2 ^ quotBits w₀ n - 1) := hfit_i 4
+  have hf5 : Fits w (base + fullOff w w₀ n) := base_add_fullOff base w w₀ n ▸ hfit_i 5
+  have hf6 : Fits w (base + occOff w w₀ n) := base_add_occOff base w w₀ n ▸ hfit_i 6
+  have hf7 : Fits w (base + runOff w w₀ n) := base_add_runOff base w w₀ n ▸ hfit_i 7
+  have hf8 : Fits w (base + remOff w w₀ n) := base_add_remOff base w w₀ n ▸ hfit_i 8
   have hf9 : Fits w (slotPackShift (quotBits w₀ n) 1 w) := hfit_i 9
   have hf10 : Fits w (2 ^ slotPackShift (quotBits w₀ n) 1 w - 1) := hfit_i 10
   have hf11 : Fits w (slotPackShift (quotBits w₀ n) (remBits w₀ k) w) := hfit_i 11
@@ -319,21 +314,10 @@ private theorem loadClusterInputCode_exec {base w w₀ n k : ℕ}
   have hf14 : Fits w (2 ^ remBits w₀ k - 1) := hfit_i 14
   refine ⟨?_, rfl, by simp +decide [x₁, loadClusterInputData, h0],
     by simp +decide [x₁, loadClusterInputData, hfr], ?_⟩
-  · wram_exec [loadClusterInputCode, h2, h3, h247]
-    refine WP.Exact.of_exec (loadOffCode_exec (d := 15) (by decide)
-      (by rw [base_add_fullOff]; exact hfit_i 5) (by wram_simp [h0])) ?_
-    wram_exec
-    refine WP.Exact.of_exec (loadOffCode_exec (d := 16) (by decide)
-      (by rw [base_add_occOff]; exact hfit_i 6) (by wram_simp [h0])) ?_
-    wram_exec
-    refine WP.Exact.of_exec (loadOffCode_exec (d := 17) (by decide)
-      (by rw [base_add_runOff]; exact hfit_i 7) (by wram_simp [h0])) ?_
-    wram_exec
-    refine WP.Exact.of_exec (loadOffCode_exec (d := 18) (by decide)
-      (by rw [base_add_remOff]; exact hfit_i 8) (by wram_simp [h0])) ?_
-    wram_exec
-    simp only [x₁, loadClusterInputData, mkClusterInput, base_add_fullOff, base_add_occOff,
-      base_add_runOff, base_add_remOff]
+  · wram_exec * [loadClusterInputCode, loadOffCode, h0, h2, h3, h247]
+    cases x
+    simp +decide [x₁, loadClusterInputData, mkClusterInput, Data.set,
+      base_add_fullOff, base_add_occOff, base_add_runOff, base_add_remOff]
   funext i
   change x₁.regs (clusterSrcRegs i) = ClusterInput.words d i
   fin_cases i <;> (simp +decide [x₁, loadClusterInputData, clusterSrcRegs]; rfl)

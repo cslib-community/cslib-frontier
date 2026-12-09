@@ -294,7 +294,7 @@ private def searchBody : Code .standard 14 := ram[
 private theorem exec_searchBody {w : ℕ} (y : Data 14) (v : ℕ)
     (hone : y.regs rOne = 1) (hzero : y.regs rZero = 0)
     (ha : Fits w (y.regs rBase + y.regs rK)) (hk : Fits w (y.regs rK + 1))
-    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) (h1 : Fits w 1) :
+    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) :
     ∃ z, ExecWithin w searchBody y z 12 ∧ z.mem = y.mem ∧
       (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
       z.regs rK = y.regs rK + 1 ∧
@@ -302,8 +302,6 @@ private theorem exec_searchBody {w : ℕ} (y : Data 14) (v : ℕ)
         else y.regs rPiv) ∧
       z.regs rFound = (if v.testBit (y.regs rC) = true ∧ y.regs rFound = 0 then 1
         else y.regs rFound) := by
-  have := Bool.toNat_le (v.testBit (y.regs rC))
-  have := Nat.shiftRight_le v (y.regs rC)
   refine WP.exists_execWithin ?_
   wram_exec * [searchBody, Nat.shiftRight_and_one]
   all_goals
@@ -361,14 +359,13 @@ private theorem exec_search {w b : ℕ} (W : List ℕ) (y : Data 14)
       z.regs rFound = (if (prefPiv c W k).isSome then 1 else 0)
   refine WP.exists_execWithin ?_
   wram_exec * [search]
-  refine WP.loop_count (N := W.length) (T := 12) P (by decide) (by wram_simp [hm])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp, by wram_simp; simp [prefPiv], by wram_simp; simp [prefPiv]⟩ ?_ ?_
+  wram_loop_count P limit W.length cost 12 [hm]
+  · simp [prefPiv]
   · intro k hlt v m hk ⟨hzm, hpiv, hfound⟩
     wram_call (exec_searchBody _ (W.getD k 0) ..)
       [hone, hzero, hbase, hk, hzm, hmem _ hlt, hWfit _ (List.getD_mem 0 hlt), hmfit]
       with z' ⟨hm', -, hk', hpiv', hfound'⟩
-    refine ⟨le_rfl, by wram_simp [hk', hk], hm'.trans hzm, ?_, ?_⟩
+    refine ⟨le_rfl, by wram_simp [hk', hk], by wram_simp [hm', hzm], ?_, ?_⟩
     · wram_simp [hpiv', hfound, prefPiv_succ hlt, hpiv, hk, ← hc]
       generalize W.getD k 0 = v'
       cases prefPiv c W k <;> cases v'.testBit c <;> simp
@@ -376,7 +373,7 @@ private theorem exec_search {w b : ℕ} (W : List ℕ) (y : Data 14)
       generalize W.getD k 0 = v'
       cases prefPiv c W k <;> cases v'.testBit c <;> simp
   · intro v m _ ⟨hzm, hpiv, _⟩
-    exact ⟨by wram_simp; omega, hzm,
+    exact ⟨by omega, hzm,
       fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,
       by rw [hpiv, prefPiv_length]⟩
 
@@ -396,8 +393,6 @@ private theorem exec_elimBody {w : ℕ} (y : Data 14) (v : ℕ)
         (elimWord (y.regs rC) (y.regs rPiv) v) ∧
       (∀ i : Fin 14, (i.val < 6 ∨ i = rPiv) → z.regs i = y.regs i) ∧
       z.regs rK = y.regs rK + 1 := by
-  have := Bool.toNat_le (v.testBit (y.regs rC))
-  have := Nat.shiftRight_le v (y.regs rC)
   refine WP.exists_execWithin ?_
   wram_exec * [elimBody, Nat.shiftRight_and_one]
   all_goals
@@ -437,9 +432,8 @@ theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
   let P (k : ℕ) (z : Data 14) : Prop := z.mem = mem k
   refine WP.exists_execWithin ?_
   wram_exec * [elimPass]
-  refine WP.loop_count (N := W.length) (T := 12) P (by decide) (by wram_simp [hm])
-    (by wram_simp; exact Nat.zero_le _)
-    (by wram_simp; funext a; simp only [mem]; split_ifs <;> first | rfl | omega) ?_ ?_
+  wram_loop_count P limit W.length cost 12 [hm]
+  · funext a; simp only [mem]; split_ifs <;> first | rfl | omega
   · intro k hlt v m hk hzm
     have hread : (Data.havoc elimBody (y.set rK 0) v m).mem
         ((Data.havoc elimBody (y.set rK 0) v m).regs rBase +
@@ -456,7 +450,6 @@ theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
       [hone, hbase, hk, hmfit, hread, hWfit _ (List.getD_mem 0 hlt), hxor_fit]
       with z' ⟨hm', -, hk'⟩
     refine ⟨le_rfl, by wram_simp [hk', hk], ?_⟩
-    dsimp only [P]
     rw [hm', hzm]
     wram_simp [hbase, hk, ← hc, ← hpvdef]
     funext a
@@ -469,7 +462,7 @@ theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
       simp only [mem]
       split_ifs <;> first | rfl | omega
   · intro v m _ hzm
-    refine ⟨by wram_simp; omega,
+    refine ⟨by omega,
       fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,
       fun j hj => ?_, fun a ha => ?_⟩
     · rw [hzm]
@@ -494,11 +487,9 @@ private theorem exec_colBody {w n b : ℕ} (W : List ℕ) (y : Data 14)
   have hWfit : ∀ x ∈ W, Fits w x := fun x hx => by have := hWlt x hx; fits
   refine WP.exists_execWithin ?_
   unfold colBody
-  refine WP.seq ?_
   wram_call (exec_search W y hm hbase hone hzero hmfit hmem hWfit) framed
     with v₁ m₁ ⟨hm₁, -, hp₁⟩
   have hpv : v₁ rPiv < 2 ^ (n + 1) := by rw [hp₁]; exact pivotWord_lt (Nat.two_pow_pos _) hWlt
-  refine WP.seq ?_
   wram_call (exec_elimPass (n := n) (b := b) W _ ..) framed
     [hm, hbase, hone, hmfit, hn, hm₁, hmem, hWlt, hpv]
     with v₂ m₂ ⟨-, hm₂, hf₂⟩
@@ -520,13 +511,11 @@ private def checkBody : Code .standard 14 := ram[
 private theorem exec_checkBody {w : ℕ} (y : Data 14) (v : ℕ)
     (hone : y.regs rOne = 1) (hzero : y.regs rZero = 0)
     (ha : Fits w (y.regs rBase + y.regs rK)) (hk : Fits w (y.regs rK + 1))
-    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) (h1 : Fits w 1) :
+    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) :
     ∃ z, ExecWithin w checkBody y z 12 ∧ z.mem = y.mem ∧
       (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
       z.regs rK = y.regs rK + 1 ∧
       z.regs rOk = (if v.testBit (y.regs rN) = true then 0 else y.regs rOk) := by
-  have := Bool.toNat_le (v.testBit (y.regs rN))
-  have := Nat.shiftRight_le v (y.regs rN)
   refine WP.exists_execWithin ?_
   wram_exec * [checkBody, Nat.shiftRight_and_one]
   all_goals
@@ -553,20 +542,20 @@ private theorem exec_check {w b : ℕ} (W : List ℕ) (y : Data 14)
     z.mem = y.mem ∧ z.regs rOk = ((W.take k).all fun x => !x.testBit n).toNat
   refine WP.exists_execWithin ?_
   wram_exec * [check]
-  refine WP.loop_count (N := W.length) (T := 12) P (by decide) (by wram_simp [hm])
-    (by wram_simp; exact Nat.zero_le _) ⟨by wram_simp, by wram_simp; simp⟩ ?_ ?_
+  wram_loop_count P limit W.length cost 12 [hm]
+  · simp
   · intro k hlt v m hk ⟨hzm, hok⟩
     wram_call (exec_checkBody _ (W.getD k 0) ..)
-      [hone, hzero, hbase, hk, hmfit, hzm, hmem _ hlt, hWfit _ (List.getD_mem 0 hlt), h1]
+      [hone, hzero, hbase, hk, hmfit, hzm, hmem _ hlt, hWfit _ (List.getD_mem 0 hlt)]
       with z' ⟨hm', -, hk', hok'⟩
-    refine ⟨le_rfl, by wram_simp [hk', hk], hm'.trans hzm, ?_⟩
+    refine ⟨le_rfl, by wram_simp [hk', hk], by wram_simp [hm', hzm], ?_⟩
     wram_simp [hok', hok, take_succ_eq hlt, List.all_append, ← hn]
     generalize W.getD k 0 = v'
     simp only [List.all_cons, List.all_nil, Bool.and_true]
     generalize (W.take k).all (fun x => !x.testBit n) = t
     cases v'.testBit n <;> cases t <;> simp
   · intro v m _ ⟨hzm, hok⟩
-    exact ⟨by wram_simp; omega,
+    exact ⟨by omega,
       fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,
       hzm, by rw [hok, List.take_length]⟩
 
@@ -648,17 +637,15 @@ private theorem exec_elimCode_words_exact {w b n : ℕ} (W : List ℕ) (x : Data
   refine WP.exists_execWithin ?_
   unfold elimCode eliminate
   wram_exec * [start]
-  refine WP.loop_count (N := n) (T := 28 * m + 9) P (by decide) (by wram_simp [hn])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨fun j hj => by wram_simp; exact hrows j hj, fun _ _ => by wram_simp⟩ ?_ ?_
+  wram_loop_count P limit n cost (28 * m + 9) [hn]
   · intro c hlt v mem hc ⟨hmem, hfr⟩
     have hlen : (cols W c).length = m := by rw [length_cols, hWlen]
     wram_call (exec_colBody (n := n) (cols W c) _ ..)
       [hm, hb, hlen, hfit, hnfit, hnn, hc, hlt, hmem, cols_lt hWlt c]
       with z ⟨-, hc', hmem', hfr'⟩
     refine ⟨by rw [hlen], by wram_simp [hc', hc],
-      fun j hj => by simpa only [hc, cols] using hmem' j (by rw [hlen]; exact hj),
-      fun a ha => (hfr' a (by rw [hlen]; exact ha)).trans (hfr a ha)⟩
+      fun j hj => by wram_simp [hc, cols] at hmem' ⊢; exact hmem' j (by rw [hlen]; exact hj),
+      fun a ha => by wram_simp [hfr' a (by rw [hlen]; exact ha), hfr a ha]⟩
   · intro v mem _ ⟨hmem₁, hfr₁⟩
     have hlenn : (cols W n).length = m := by rw [length_cols, hWlen]
     have hWfitn : ∀ u ∈ cols W n, Fits w u := fun u hu => by have := cols_lt hWlt n u hu; fits
@@ -666,11 +653,11 @@ private theorem exec_elimCode_words_exact {w b n : ℕ} (W : List ℕ) (x : Data
       [hm, hb, hlenn, hfit, hmem₁, hWfitn, h1]
       with y₂ ⟨hr₂, hm₂, hok⟩
     refine ⟨?_, ?_, fun i hi => ?_, fun a ha => ?_⟩
-    · rw [hlenn]; wram_simp; ring_nf; omega
+    · rw [hlenn]; ring_nf; omega
     · wram_simp [hok, hn]
     · rw [hr₂ i (by omega)]
       fin_cases i <;> first | exact absurd hi (by decide) | wram_simp
-    · rw [hm₂, hfr₁ a ha]
+    · wram_simp [hm₂, hfr₁ a ha]
 
 /-- The callable routine in a caller-given window, with its exact instruction count. -/
 private theorem exec_elimCode_exact {w b : ℕ} (q : Instance) (x : Data 14)

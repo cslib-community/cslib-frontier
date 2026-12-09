@@ -13,13 +13,9 @@ public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Computational.LWE.Regev
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -84,7 +80,7 @@ uniform strict PPT whenever `Q` is polynomial-time computable (`isPPT_lorDisting
 
 namespace Cslib.Crypto.Regev
 
-open Probability BitString Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open Probability BitString Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
 /-- Canonical ciphertext words: `n + 1` residues, `w` low-order-first bits each. -/
@@ -248,25 +244,7 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (m a) (w a) (publicWord a) (message a) (coins a) (j a))
       input encNat := by
-  unfold encryptEntry
-  have hterm : ComputableInPolyTime
-      (fun p : α × ℕ => if (coins p.1).getD p.2 false
-        then Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (publicWord p.1) p.2 (j p.1) else 0)
-      (encProd input encUnary) encNat :=
-    ((bitsGetD false).comp ((hcoins.comp (fst input encUnary)).prod (snd input encUnary))).ite'
-      (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop)
-        (snd input encUnary) (by fun_prop)) (const 0)
-  have hsum := (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
-    (mapWithInput
-      (f := fun a r => if (coins a).getD r false
-        then Cslib.Matrix.binaryEntry (n a + 1) (w a) (publicWord a) r (j a) else 0)
-      (range.comp hm) hterm)
-  have hmsg : ComputableInPolyTime
-      (fun a => if j a = 0 then (message a).toNat * 2 ^ (w a - 1) else 0) input encNat := by
-    simpa only [Function.comp_apply, beq_iff_eq] using (beq hj (const 0)).ite'
-      (binary_mul' (unary_to_binary.comp ((of_finite Bool.toNat).comp hmessage))
-        (binary_pow' (const 2) (by fun_prop))) (const 0)
-  exact binary_mod.comp ((binary_add.comp (hsum.prod hmsg)).prod (binary_pow' (const 2) hw))
+  realize_ppt [encryptEntry]
 
 /-- The word encryption is polynomial-time on arbitrary public words and coins, charging the
 complete ciphertext output. -/
@@ -282,9 +260,7 @@ theorem computableInPolyTime_encryptWithCoinsSerialized
     ComputableInPolyTime
       (fun a => encryptWithCoinsSerialized (n a) (m a) (w a) (publicWord a) (message a)
         (coins a)) input encBits := by
-  unfold encryptWithCoinsSerialized
-  exact flatMapToBitsWithInput (range.comp (by fun_prop))
-    (by fun_prop)
+  realize_ppt [encryptWithCoinsSerialized]
 
 /-- The complete encryption program is strict PPT on arbitrary public words and messages. -/
 @[fun_prop]
@@ -296,9 +272,7 @@ theorem isPPTOn_encryptSerialized {publicWord : α → List Bool} {message : α 
     (hmessage : ComputableInPolyTime message input encBool) :
     IsPPTOn input encBits
       (fun a => encryptSerialized (n a) (m a) (w a) (publicWord a) (message a)) := by
-  have hsample := (isPPTOn_uniform_bool input).replicate_bool hm
-  unfold encryptSerialized
-  ppt
+  realize_ppt [encryptSerialized]
 
 /-- Compute the Regev decryption residue `c ⬝ᵥ (1, -t)` modulo `2 ^ w` in polynomial time. -/
 @[fun_prop]
@@ -342,10 +316,8 @@ theorem isPPT_lweDistinguisher {n m w : ℕ → ℕ} {adversary : Encryption.Adv
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
-    (hadversary : adversary.IsPPT) : IsPPT encBool (lweDistinguisher n m w adversary) := by
-  apply Encryption.isPPT_keyDistinguisher ?_ hadversary
-  exact isPPTOn_encryptSerialized (hn.comp (by fun_prop)) (hm.comp (by fun_prop))
-    (hw.comp (by fun_prop)) (by fun_prop) (by fun_prop)
+    (hadversary : adversary.IsPPT) : IsPPT encBool (lweDistinguisher n m w adversary) :=
+  Encryption.isPPT_keyDistinguisher (by realize_ppt) hadversary
 
 /-- The word-level adversary at parameter `security` as a typed two-stage adversary: it reads the
 public matrix through `Matrix.toBinary` and the challenge ciphertext through
@@ -541,9 +513,8 @@ private theorem isPPTOn_encryptSerialized_keyed {n m w : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPTOn (encKeyedInput encBool) encBits
       (fun ⟨security, pk, msg⟩ =>
-        encryptSerialized (n security) (m security) (w security) pk msg) :=
-  isPPTOn_encryptSerialized (hn.comp (by fun_prop)) (hm.comp (by fun_prop))
-    (hw.comp (by fun_prop)) (by fun_prop) (by fun_prop)
+        encryptSerialized (n security) (m security) (w security) pk msg) := by
+  realize_ppt
 
 /-- Parameterized strict PPT certificate for `lorDistinguisherSerialized` with a computed challenge
 bit. -/

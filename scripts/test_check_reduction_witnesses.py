@@ -107,6 +107,30 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(reductions[UNCERTIFIED].paths(), {SCHNORR_PATH, CLIENT_PATH})
         self.assertEqual(set(c.uncertified(reductions)), {UNCERTIFIED, EXEMPT})
 
+    def test_parse_and_parse_checks_ignore_lean_warning_lines_and_scan_fails_without_summary(
+        self,
+    ) -> None:
+        noisy = "\n".join([
+            "SecurityPremises.lean:1:0: warning: unused variable",
+            "{α : Type} (x : α)",
+            "{corrupt json",
+            "[1, 2]",
+            VIA_OUTPUT,
+        ])
+        reductions, summary = c.parse(noisy)
+        self.assertEqual(summary, {"theorems": 4, "modules": 4, "missing": []})
+        self.assertEqual(set(reductions), {CERTIFIED, UNCERTIFIED, EXEMPT, VIA_REDUCTION})
+        checks = c.parse_checks(noisy)
+        self.assertEqual(set(checks), {VIA_REDUCTION})
+
+        empty = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
+        with mock.patch.object(c.subprocess, "run", return_value=empty), \
+                mock.patch.object(c.cha, "context_modules", return_value=[]), \
+                mock.patch.object(c.csp, "library_modules", return_value=[]):
+            with self.assertRaises(SystemExit) as raised:
+                c.scan(c.ROOT, c.ROOT, c.ROOT)
+        self.assertIn("no summary row", str(raised.exception.code))
+
 
 class CompareTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -149,6 +173,36 @@ class CompareTests(unittest.TestCase):
     def test_entries_need_a_justification(self) -> None:
         baseline = {**BASELINE, UNCERTIFIED: entry(SCHNORR_PATH, why="  ")}
         self.assertEqual(c.compare(self.reductions, baseline, None).unjustified, [UNCERTIFIED])
+
+    def test_outside_matches_exact_value_equality_including_nested_consumers(self) -> None:
+        r1 = self.reductions[UNCERTIFIED]
+        r2 = self.reductions[EXEMPT]
+        scoped_copy = {**SCOPED_ENTRY, "consumers": dict(SCOPED_ENTRY["consumers"])}
+        scoped_diff = {**SCOPED_ENTRY, "consumers": {**SCOPED_ENTRY["consumers"], "X": "concrete"}}
+        everywhere = c.Problems(
+            new=[r1, r2],
+            stale=[(UNCERTIFIED, entry(SCHNORR_PATH), "r1"),
+                   (EXEMPT, entry(SIGNATURE_PATH), "r2"),
+                   (VIA_REDUCTION, SCOPED_ENTRY, "r3"),
+                   (VIA_REDUCTION, scoped_diff, "r3")],
+            unjustified=[UNCERTIFIED, EXEMPT],
+            invalid=[(VIA_REDUCTION, SCOPED_ENTRY, "bad"),
+                     (VIA_REDUCTION, scoped_diff, "bad"),
+                     (VIA_REDUCTION, SCOPED_ENTRY, "other")],
+        )
+        here = c.Problems(
+            new=[r1],
+            stale=[(VIA_REDUCTION, scoped_copy, "r3")],
+            unjustified=[EXEMPT],
+            invalid=[(VIA_REDUCTION, scoped_copy, "bad")],
+        )
+        expected = c.Problems(
+            [p for p in everywhere.new if p not in here.new],
+            [p for p in everywhere.stale if p not in here.stale],
+            [p for p in everywhere.unjustified if p not in here.unjustified],
+            [p for p in everywhere.invalid if p not in here.invalid],
+        )
+        self.assertEqual(c.outside(everywhere, here), expected)
 
 
 class ViaTests(unittest.TestCase):

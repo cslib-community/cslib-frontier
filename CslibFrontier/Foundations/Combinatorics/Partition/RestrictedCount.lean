@@ -29,11 +29,16 @@ The proof reads the coefficient of `X ^ n` off Mathlib's product formula
 ## Main definitions
 
 * `Nat.Partition.restrictedCount`: the dynamic-programming count.
+* `Nat.Partition.restrictedFactor`: the factor `1 / (1 - X ^ (i + 1))` of the generating function.
 
 ## Main results
 
 * `PowerSeries.coeff_inv_one_sub_X_pow`: the coefficients of `1 / (1 - X ^ k)`.
-* `Nat.Partition.card_restricted_eq_restrictedCount`: the count is correct.
+* `PowerSeries.coeff_mul_of_X_pow_dvd_sub_one`: a factor that is `1` modulo `X ^ (n + 1)` does not
+  change the coefficient of `X ^ n`.
+* `Nat.Partition.coeff_prod_restrictedFactor`: `restrictedCount` reads coefficients of the product.
+* `Nat.Partition.card_restricted_eq_restrictedCount`: the count is correct
+  (`card_restricted_eq_restrictedCount_of_le` for any bound `k ≥ n` on the parts).
 -/
 
 public section
@@ -76,12 +81,17 @@ where `k + 1` divides `j` and `j = 0` unless `p (k + 1)`. -/
   | k + 1, m => ∑ j ∈ range (m + 1),
       if (p (k + 1) ∧ (k + 1) ∣ j) ∨ j = 0 then restrictedCount k (m - j) else 0
 
-/-- The factor of Mathlib's product formula for the parts equal to `i + 1`. -/
-private noncomputable def factor (i : ℕ) : ℚ⟦X⟧ := if p (i + 1) then (1 - X ^ (i + 1))⁻¹ else 1
+/-- The factor `1 / (1 - X ^ (i + 1))` of the generating function of partitions into parts
+satisfying `p`, or `1` when `i + 1` does not satisfy `p`. -/
+noncomputable def restrictedFactor (i : ℕ) : ℚ⟦X⟧ := if p (i + 1) then (1 - X ^ (i + 1))⁻¹ else 1
+
+theorem restrictedFactor_def (i : ℕ) :
+    restrictedFactor p i = if p (i + 1) then (1 - X ^ (i + 1))⁻¹ else 1 := by
+  rw [restrictedFactor]
 
 private theorem coeff_factor (i j : ℕ) :
-    coeff j (factor p i) = if (p (i + 1) ∧ (i + 1) ∣ j) ∨ j = 0 then 1 else 0 := by
-  unfold factor
+    coeff j (restrictedFactor p i) = if (p (i + 1) ∧ (i + 1) ∣ j) ∨ j = 0 then 1 else 0 := by
+  unfold restrictedFactor
   split_ifs with hp h h
   · rw [coeff_inv_one_sub_X_pow (Nat.succ_pos i),
       ite_eq_left (h.elim And.right fun h => h ▸ dvd_zero _)]
@@ -89,8 +99,9 @@ private theorem coeff_factor (i j : ℕ) :
   · simp_all [coeff_one]
   · simp_all [coeff_one]
 
-private theorem coeff_prod_factor (k m : ℕ) :
-    coeff m (∏ i ∈ range k, factor p i) = restrictedCount p k m := by
+/-- `restrictedCount p k m` is the coefficient of `X ^ m` in `∏_{i < k} restrictedFactor p i`. -/
+theorem coeff_prod_restrictedFactor (k m : ℕ) :
+    coeff m (∏ i ∈ range k, restrictedFactor p i) = restrictedCount p k m := by
   induction k generalizing m with
   | zero => simp [restrictedCount, coeff_one]
   | succ k ih =>
@@ -110,7 +121,8 @@ private theorem factor_eq_tsum {K : Type*} [TopologicalSpace K] [DiscreteTopolog
   exact WithPiTopology.tsum_pow_mul_one_sub_of_constantCoeff_eq_zero (by simp)
 
 /-- Multiplying by a series that is `1` modulo `X ^ (n + 1)` keeps the coefficient of `X ^ n`. -/
-private theorem coeff_mul_of_X_pow_dvd_sub_one {A B : ℚ⟦X⟧} {n : ℕ} (h : X ^ (n + 1) ∣ B - 1) :
+theorem _root_.PowerSeries.coeff_mul_of_X_pow_dvd_sub_one {R : Type*} [CommRing R] {A B : R⟦X⟧}
+    {n : ℕ} (h : X ^ (n + 1) ∣ B - 1) :
     coeff n (A * B) = coeff n A := by
   obtain ⟨C, hC⟩ := h
   have : A * B = A + X ^ (n + 1) * (A * C) := by
@@ -118,9 +130,9 @@ private theorem coeff_mul_of_X_pow_dvd_sub_one {A B : ℚ⟦X⟧} {n : ℕ} (h :
     ring
   rw [this, map_add, coeff_X_pow_mul', ite_eq_right (by omega), add_zero]
 
-private theorem X_pow_dvd_factor_sub_one {n i : ℕ} (hi : n ≤ i) :
-    X ^ (n + 1) ∣ factor p i - 1 := by
-  unfold factor
+private theorem X_pow_dvd_restrictedFactor_sub_one {n i : ℕ} (hi : n ≤ i) :
+    X ^ (n + 1) ∣ restrictedFactor p i - 1 := by
+  unfold restrictedFactor
   split_ifs
   · have h0 : constantCoeff (1 - X ^ (i + 1) : ℚ⟦X⟧) ≠ 0 := by simp
     have : (1 - X ^ (i + 1) : ℚ⟦X⟧)⁻¹ - 1 = X ^ (i + 1) * (1 - X ^ (i + 1))⁻¹ := by
@@ -130,29 +142,36 @@ private theorem X_pow_dvd_factor_sub_one {n i : ℕ} (hi : n ≤ i) :
     exact (pow_dvd_pow X (by omega)).mul_right _
   · simp
 
-/-- The number of partitions of `n` into parts satisfying `p` is `restrictedCount p n n`. -/
-theorem card_restricted_eq_restrictedCount (n : ℕ) :
-    #(restricted n p) = restrictedCount p n n := by
+/-- The number of partitions of `n` into parts satisfying `p` is `restrictedCount p k n` for every
+`k ≥ n`: parts larger than `n` cannot occur. -/
+theorem card_restricted_eq_restrictedCount_of_le {n k : ℕ} (hnk : n ≤ k) :
+    #(restricted n p) = restrictedCount p k n := by
   let _ : TopologicalSpace ℚ := ⊥
   have _ : DiscreteTopology ℚ := ⟨rfl⟩
-  have hlim : HasProd (factor p) (PowerSeries.mk fun n => (#(restricted n p) : ℚ)) := by
+  have hlim : HasProd (restrictedFactor p) (PowerSeries.mk fun n => (#(restricted n p) : ℚ)) := by
     convert hasProd_powerSeriesMk_card_restricted ℚ p using 1
     ext1 i
-    unfold factor
+    unfold restrictedFactor
     split_ifs
     exacts [factor_eq_tsum i, rfl]
   rw [HasProd, WithPiTopology.tendsto_iff_coeff_tendsto] at hlim
-  have hconst : Filter.Tendsto (fun s => coeff n (∏ i ∈ s, factor p i)) Filter.atTop
-      (nhds (coeff n (∏ i ∈ range n, factor p i))) := by
-    refine tendsto_atTop_of_eventually_const fun s (hs : s ≥ range n) => ?_
+  have hconst : Filter.Tendsto (fun s => coeff n (∏ i ∈ s, restrictedFactor p i)) Filter.atTop
+      (nhds (coeff n (∏ i ∈ range k, restrictedFactor p i))) := by
+    refine tendsto_atTop_of_eventually_const fun s (hs : s ≥ range k) => ?_
     rw [← prod_sdiff hs, mul_comm, coeff_mul_of_X_pow_dvd_sub_one]
     refine prod_induction _ (fun g => X ^ (n + 1) ∣ g - 1) (fun a b ha hb => ?_) (by simp)
-      fun i hi => X_pow_dvd_factor_sub_one p (by simpa using (mem_sdiff.mp hi).2)
+      fun i hi => X_pow_dvd_restrictedFactor_sub_one p
+        (hnk.trans (by simpa using (mem_sdiff.mp hi).2))
     have : a * b - 1 = (a - 1) * b + (b - 1) := by ring
     rw [this]
     exact (ha.mul_right b).add hb
   have := tendsto_nhds_unique (hlim n) hconst
-  rw [coeff_mk, coeff_prod_factor] at this
+  rw [coeff_mk, coeff_prod_restrictedFactor] at this
   exact_mod_cast this
+
+/-- The number of partitions of `n` into parts satisfying `p` is `restrictedCount p n n`. -/
+theorem card_restricted_eq_restrictedCount (n : ℕ) :
+    #(restricted n p) = restrictedCount p n n :=
+  card_restricted_eq_restrictedCount_of_le p le_rfl
 
 end Nat.Partition

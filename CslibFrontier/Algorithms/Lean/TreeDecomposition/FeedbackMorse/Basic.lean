@@ -11,9 +11,10 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import Mathlib.Combinatorics.Digraph.Basic
 public import Mathlib.Combinatorics.Digraph.Orientation
 public import Mathlib.Basic.Real.Basic
+import Cslib.Foundations.Relation.Basic
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.List.Perm.Basic
-import Mathlib.Order.Extension.Linear
 
 /-!
 # Feedback Morse Matchings, Feedback Morse Orders, and Boundary Restrictions
@@ -46,12 +47,6 @@ variable {V : Type u}
 /-- A digraph is loopless when no vertex has a self-loop. -/
 @[expose] def IsLoopless (D : _root_.Digraph V) : Prop :=
   ∀ v : V, ¬ D.Adj v v
-
-/-- A digraph whose arcs strictly increase a strict order is acyclic. -/
-private theorem isAcyclic_of_strictOrder {D : _root_.Digraph V} {lt : V → V → Prop}
-    [IsStrictOrder V lt] (hstep : ∀ ⦃u v : V⦄, D.Adj u v → lt u v) : Relation.Acyclic D.Adj :=
-  ⟨fun v hvv =>
-    irrefl_of lt v (Relation.transGen_minimal (r' := lt) (fun _ _ h => hstep h) v v hvv)⟩
 
 /-- An arc matching of `D` is a loopless subdigraph `M ≤ D` in which every vertex has total degree
 (in-degree plus out-degree) at most one. -/
@@ -214,7 +209,8 @@ digraph. -/
 private theorem isAcyclic_reverseArcs_backwardArcs {D : _root_.Digraph V} (hD : IsLoopless D)
     (lt : V → V → Prop) [IsStrictTotalOrder V lt] :
     Relation.Acyclic (reverseArcs D (backwardArcs D lt)).Adj :=
-  isAcyclic_of_strictOrder fun _ _ h => reverseArcs_backwardArcs_lt hD h
+  Relation.acyclic_le (fun _ _ h => reverseArcs_backwardArcs_lt hD h)
+    Relation.Acyclic.of_trans_irrefl
 
 /-- Every feedback Morse order on a loopless digraph induces a feedback Morse matching via its
 backward arcs. -/
@@ -223,28 +219,6 @@ theorem IsFeedbackMorseOrder.isFeedbackMorseMatching {D : _root_.Digraph V} (hD 
     IsFeedbackMorseMatching D (backwardArcs D lt) := by
   have := h.isStrictTotalOrder
   exact ⟨h.isArcMatching_backwardArcs, isAcyclic_reverseArcs_backwardArcs hD lt⟩
-
-/-- Szpilrajn topological sorting for arbitrary acyclic digraphs: every acyclic digraph has a
-strict total order along which all arcs strictly increase. -/
-private theorem exists_strictTotalOrder_of_isAcyclic {H : _root_.Digraph V}
-    (hH : Relation.Acyclic H.Adj) :
-    ∃ lt : V → V → Prop, IsStrictTotalOrder V lt ∧ ∀ ⦃u v : V⦄, H.Adj u v → lt u v := by
-  let _ : PartialOrder V :=
-    { le := Relation.ReflTransGen H.Adj
-      le_refl := fun _ => .refl
-      le_trans := fun _ _ _ => Relation.ReflTransGen.trans
-      le_antisymm := fun a b hab hba => by
-        rcases Relation.ReflTransGen.cases_head hab with rfl | ⟨c, hac, hcb⟩
-        · rfl
-        · exact (hH.irrefl a (Relation.TransGen.head'_iff.mpr ⟨c, hac, hcb.trans hba⟩)).elim }
-  let f : V → LinearExtension V := toLinearExtension
-  have hf : Function.Injective f := fun _ _ h => h
-  refine ⟨fun a b => f a < f b, hf.isStrictTotalOrder_onFun (· < ·), fun u v huv => ?_⟩
-  have hle : (u : V) ≤ v := Relation.ReflTransGen.single huv
-  have hne : u ≠ v := by
-    rintro rfl
-    exact hH.irrefl u (.single huv)
-  exact lt_of_le_of_ne (toLinearExtension.monotone hle) hne
 
 /-- If a strict order `lt` is a topological extension of `reverseArcs D M` for an arc matching `M`,
 then `backwardArcs D lt` coincides identically with `M`. -/
@@ -266,7 +240,7 @@ order `lt` on `V`. -/
 theorem IsFeedbackMorseMatching.exists_isFeedbackMorseOrder {D M : _root_.Digraph V}
     (h : IsFeedbackMorseMatching D M) :
     ∃ lt : V → V → Prop, IsFeedbackMorseOrder D lt ∧ backwardArcs D lt = M := by
-  obtain ⟨lt, hsto, hstep⟩ := exists_strictTotalOrder_of_isAcyclic h.isAcyclic_reverseArcs
+  obtain ⟨lt, hsto, hstep⟩ := h.isAcyclic_reverseArcs.exists_strictTotalOrder
   have := hsto
   have heq : backwardArcs D lt = M := backwardArcs_eq_of_reverseArcs_lt hstep h.isArcMatching.le
   refine ⟨lt, ⟨hsto, ?_⟩, heq⟩

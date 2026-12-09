@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.CharP.Two
 
@@ -160,10 +161,8 @@ private def product (p : BinaryEvaluationInput) (quotient : List Bool) : List Bo
     (fun _ => length_modBits _ _) (fun p _ root _ hacc => length_productStep p.1 hacc root)
     (size := fun p => (encProd enc encBits p).length) PolyBounded.self ?_
   intro p acc hacc
-  rw [encBits_apply, hacc]
-  refine (enc_modulusTail_length_le p.1).trans ?_
-  rw [length_encProd]
-  omega
+  have h := enc_modulusTail_length_le p.1
+  enc_len [hacc] at h ⊢
 
 /-- Read the input and quotient symbols at the sampled point. Accept when the input symbol
 equals the quotient symbol multiplied by the product of all point-minus-root factors. -/

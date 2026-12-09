@@ -13,15 +13,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Inversion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -360,13 +357,11 @@ theorem rsaOneWay_iff_encoded (gen : RSAGen) :
   · intro h W hW
     let A : RSAInverter := fun n pk y =>
       (fun z => (⟨z % pk.N, Nat.mod_lt _ y.pos⟩ : Fin pk.N)) <$> W n (⟨pk, y.pos⟩, y)
-    have hA : A.IsPPT := by
-      refine ((hW.preprocess (prepare := fun x : RSAInput =>
+    have hA : A.IsPPT :=
+      ((hW.preprocess (prepare := fun x : RSAInput =>
           (x.secParam, ⟨x.publicKey, x.challenge.pos⟩, (x.challenge : ℕ)))
-          (.of_eq fun _ => rfl)).map_with
-        (f := fun x z => z % x.publicKey.N)
-        (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop))).congr fun x => ?_
-      simp only [A, Functor.map_map]
+          (.of_eq fun _ => rfl)).map_with (f := fun x z => z % x.publicKey.N)
+        (by realize_ppt)).congr fun x => by simp only [A, Functor.map_map]
     refine negligible_of_le (h A hA) fun n => ?_
     rw [rsaInversionGame_eq]
     refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
@@ -384,8 +379,7 @@ theorem rsaOneWay_iff_encoded (gen : RSAGen) :
     set E' := encProd encUnary (encProd
       ((Function.Embedding.subtype fun pk : RSAPublicKey => 0 < pk.N).trans encRSAPublicKey)
       encNat)
-    have hold := h (fun n t => E (E' (n, t)))
-      (hEppt.preprocess ComputableInPolyTime.id'.encoding_comp)
+    have hold := h (fun n t => E (E' (n, t))) (by realize_ppt)
     refine negligible_of_le hold fun n => le_of_eq ?_
     rw [rsaInversionGame_eq]
     have hrun (desc : RSADesc) (x : Fin desc.modulus) :

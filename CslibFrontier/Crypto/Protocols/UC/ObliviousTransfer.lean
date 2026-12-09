@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -947,8 +949,7 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
       (1 / 2 : ℝ≥0) := by
   have hstep (matchFn : Bool → Bool → Option (Bool × Bool) → Bool)
       (hbound : ∀ s res,
-        (∑' u : Bool, coinBoolPMF u * if true = matchFn s u res then 1 else 0) ≤
-          (1 / 2 : ℝ≥0∞)) :
+        (coinBoolPMF.bind fun u => PMF.pure (matchFn s u res)) true ≤ (1 / 2 : ℝ≥0∞)) :
       Game.succProbability (coinBoolPMF.bind fun s =>
         coinBoolPMF.bind fun u =>
         (view s).bind fun a =>
@@ -959,22 +960,21 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
     refine Game.succProbability_bind_le_of_support _ _ fun a _ => ?_
     rw [PMF.bind_comm coinBoolPMF (evalRes a).eval]
     refine Game.succProbability_bind_le_of_support _ _ fun res _ => ?_
-    simp only [Game.succProbability, PMF.bind_apply, PMF.pure_apply]
-    convert ENNReal.toNNReal_mono (b := (1 / 2 : ℝ≥0∞)) (by norm_num) (hbound s res)
-    rw [← ENNReal.coe_inj, ENNReal.coe_toNNReal (by norm_num)]
-    norm_num
+    ennreal_to_nnreal [Game.succProbability] using hbound s res
   cases b
   · refine hstep otGuessMatch fun s res => ?_
-    rw [tsum_bool]
+    rw [PMF.bind_apply, tsum_bool]
     rcases res with _ | ⟨g₀, g₁⟩
     · simp [otGuessMatch]
-    · cases h1 : decide (g₀ = s) <;> cases g₁ <;> simp [otGuessMatch, coinBoolPMF_apply, h1]
+    · cases h1 : decide (g₀ = s) <;> cases g₁ <;>
+        simp [otGuessMatch, coinBoolPMF_apply, PMF.pure_apply, h1]
   · rw [otGuessGame, PMF.bind_comm coinBoolPMF coinBoolPMF]
     refine hstep (fun s u => otGuessMatch u s) fun s res => ?_
-    rw [tsum_bool]
+    rw [PMF.bind_apply, tsum_bool]
     rcases res with _ | ⟨g₀, g₁⟩
     · simp [otGuessMatch]
-    · cases g₀ <;> cases h2 : decide (g₁ = s) <;> simp [otGuessMatch, coinBoolPMF_apply, h2]
+    · cases g₀ <;> cases h2 : decide (g₁ = s) <;>
+        simp [otGuessMatch, coinBoolPMF_apply, PMF.pure_apply, h2]
 
 private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
     (prog : ProbOracleComp
@@ -1154,17 +1154,13 @@ private theorem acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv {M
     (scheme.acceptProb κ false : ℝ) + scheme.acceptProb κ true - 3 / 2 ≤
       advantage scheme.toProtocol (fot Bool).toProtocol (dummyAdversary 2 _ _) S {1}
         (corruptOTReceiverEnv scheme) κ z := by
-  have hreal_lb := acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z
-  have hideal_ub := NNReal.coe_le_coe.mpr
-    (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
-  rw [show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num] at hideal_ub
-  rw [advantage, Game.coe_advantage]
-  have habs := le_abs_self
-    ((Game.succProbability (exec scheme.toProtocol (dummyAdversary 2 _ _) {1}
-        (corruptOTReceiverEnv scheme) κ z).eval : ℝ) -
-      Game.succProbability (exec (fot Bool).toProtocol S {1}
-        (corruptOTReceiverEnv scheme) κ z).eval)
-  linarith
+  have hideal_ub : (Game.succProbability (exec (fot Bool).toProtocol S {1}
+      (corruptOTReceiverEnv scheme) κ z).eval : ℝ) ≤ 1 / 2 := by
+    simpa using NNReal.coe_le_coe.mpr
+      (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
+  rw [advantage]
+  linarith [Game.sub_le_coe_advantage_of_le
+    (acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z) hideal_ub]
 
 /-- **Concrete Impossibility of One-Message Plain-Model OT:** if `scheme.recv` has polynomial call
 budget `pR` and at security parameter `κ` the error bound `ε` satisfies

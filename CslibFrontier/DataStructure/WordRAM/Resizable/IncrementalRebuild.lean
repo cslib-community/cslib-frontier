@@ -33,9 +33,12 @@ accessors, bijection and hysteresis invariants (`Valid`, `DriftInv`, `WellBalanc
 top-level deamortized operations `stepAppend` and `stepPopBack` with their exact payload-slot
 packing (`totalItems = virtLen false + virtLen true`), virtual-array, invariant-preservation, and
 worst-case physical-swap-count contracts (`≤ 16` swaps per `stepAppend`, `≤ 17` swaps per
-`stepPopBack`), the exposed physical-page-directory transposition helper `swapPhysPages`, and the
-five encapsulated transition primitives (`swapTailSlots`, `maybeStartJob`, `tick`, `rawAppend`,
-`rawPopBack`) together with their reusable specification lemmas. No `OPT` or metadata-space theorem
+`stepPopBack`), the exposed physical-page-directory transposition helper `swapPhysPages`,
+the exposed background-job transition helpers (`startSideJob`, `tick`, `tickOne`,
+`commitPromoteState`, `commitDemoteSwapState`, `commitDemoteBuildState`), and the
+encapsulated virtual-array and background-job transition primitives (`rawAppend`, `rawPopBack`,
+`swapTailSlots`, `maybeStartJob`) together with their reusable specification API.
+specification lemmas. No `OPT` or metadata-space theorem
 is proved here; Word-RAM program realizations, epoch-capacity schedules, and resizable dictionary
 endpoints live in downstream modules tracked by `#3167` and `#5356`.
 
@@ -72,21 +75,22 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   bijection, active-job, potential, hysteresis, and bounded-slack deamortization invariants
   (`WellBalanced st := DriftInv st 0`).
 * `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapPhysPages`,
-  `PagePairState.startSideJob`: exposed physical-page-directory transposition and per-side job
-  selection helpers.
-* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapTailSlots`,
-  `PagePairState.maybeStartJob`, `PagePairState.tick`, `PagePairState.rawAppend`,
-  `PagePairState.stepAppend`, `PagePairState.rawPopBack`, `PagePairState.stepPopBack`:
-  deamortized virtual append/popBack operations and the five encapsulated background transition
-  primitives.
+  `PagePairState.startSideJob`, `PagePairState.tick`, `PagePairState.tickOne`,
+  `PagePairState.commitPromoteState`, `PagePairState.commitDemoteSwapState`,
+  `PagePairState.commitDemoteBuildState`:
+  exposed physical-page-directory transposition and background-job transition helpers.
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.rawAppend`, `PagePairState.stepAppend`,
+  `PagePairState.rawPopBack`, `PagePairState.stepPopBack`,
+  `PagePairState.swapTailSlots`, `PagePairState.maybeStartJob`:
+  deamortized virtual append/popBack operations and encapsulated transition primitives.
 
 ## Main results
 
-* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`, `iterSwaps_add`,
-  `iterSwaps_spec`: per-offset physical-slot swap invariance under block-level transposition maps,
-  2D point-update value transposition, disjoint-slot swap invariance, additive loop composition, and
-  generic `k`-step invariant, swap-bound, and lookup preservation for swap-emitting transitions over
-  an arbitrary side/bucket index type.
+* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`, `applySwaps_eqOn`,
+  `iterSwaps_add`, `iterSwaps_spec`: per-offset physical-slot swap invariance under block-level
+  transposition maps, 2D point-update value transposition, disjoint-slot and bounded-interval swap
+  invariance, additive loop composition, and generic `k`-step invariant, swap-bound, and lookup
+  preservation for swap-emitting transitions over an arbitrary side/bucket index type.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -220,6 +224,27 @@ theorem applySwaps_of_ne {α : Type*} :
       applySwaps_of_ne rest _ (fun s hs => hne s (List.mem_cons_of_mem _ hs))]
     obtain ⟨h1, h2⟩ := hne sw List.mem_cons_self
     exact PhysSwap.apply_of_ne sw arr h1 h2
+
+/-- Pointwise agreement on `[0, n)` is preserved by `applySwaps sws` when every swap in `sws`
+operates strictly below `n`. -/
+theorem applySwaps_eqOn {α : Type*} {n : ℕ} {f g : ℕ → α} (hfg : ∀ d < n, f d = g d)
+    {sws : List PhysSwap} (hsw : ∀ sw ∈ sws, sw.p₁ < n ∧ sw.p₂ < n) {d : ℕ} (hd : d < n) :
+    applySwaps sws f d = applySwaps sws g d := by
+  induction sws generalizing f g d with
+  | nil => exact hfg d hd
+  | cons sw rest ih =>
+    have ⟨h1, h2⟩ := hsw sw List.mem_cons_self
+    refine ih (fun j hj => ?_) (fun s hs => hsw s (List.mem_cons_of_mem _ hs)) hd
+    by_cases hj2 : j = sw.p₂
+    · subst hj2
+      simp only [PhysSwap.apply_p₂]
+      exact hfg _ h1
+    · by_cases hj1 : j = sw.p₁
+      · subst hj1
+        simp only [PhysSwap.apply_p₁]
+        exact hfg _ h2
+      · simp only [PhysSwap.apply_of_ne _ _ hj1 hj2]
+        exact hfg _ hj
 
 /-- Iterate a single-step swap-emitting transition `step` left-to-right `k` times, accumulating
 emitted `PhysSwap`s in execution order. -/
@@ -1096,7 +1121,8 @@ theorem maybeStartJob_of_idle {st : PagePairState} (h : st.job = .idle) :
   rw [h]
   rfl
 
-private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :=
+/-- Commit a completed `.promote` job, moving one full page from tail to `fullPages s`. -/
+@[expose] def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :=
   let B := st.pageSize
   let Q := st.totalPages
   let q_s := st.fullPages s
@@ -1104,7 +1130,7 @@ private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :
     fullPages := Function.update st.fullPages s (q_s + 1)
     tailCount := Function.update st.tailCount s (st.tailCount s - B)
     tailHead := Function.update st.tailHead s ((st.tailHead s + B) % (4 * B))
-    pageOf := set2 st.pageOf s q_s Q
+    pageOf := Function.update st.pageOf s (Function.update (st.pageOf s) q_s Q)
     ownerSide := Function.update st.ownerSide Q s
     ownerVp := Function.update st.ownerVp Q q_s
     job := .idle }
@@ -1122,11 +1148,14 @@ private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :
     ownerSide := Function.update (Function.update st.ownerSide p₁ s₂) p₂ s₁
     ownerVp := Function.update (Function.update st.ownerVp p₁ vp₂) p₂ vp₁ }
 
-private def commitDemoteSwapState (st : PagePairState) (s : Bool) : PagePairState :=
+/-- Commit a completed `.demoteSwap` job, swapping the freed page with `totalPages - 1` and
+entering `.demoteBuild`. -/
+@[expose] def commitDemoteSwapState (st : PagePairState) (s : Bool) : PagePairState :=
   { st.swapPhysPages (st.pageOf s (st.fullPages s - 1)) (st.totalPages - 1) with
     job := .demoteBuild s 0 }
 
-private def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairState :=
+/-- Commit a completed `.demoteBuild` job, returning the freed page's capacity to tail `s`. -/
+@[expose] def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairState :=
   let B := st.pageSize
   { st with
     fullPages := Function.update st.fullPages s (st.fullPages s - 1)
@@ -1134,7 +1163,8 @@ private def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairSta
     tailHead := Function.update st.tailHead s ((st.tailHead s + 3 * B) % (4 * B))
     job := .idle }
 
-private def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
+/-- Execute one step of the active background promotion/demotion job without starting a new job. -/
+@[expose] def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
   let B := st.pageSize
   let Q := st.totalPages
   match st.job with
@@ -1157,7 +1187,7 @@ private def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
       let k_cur := (st.tailHead s + 3 * B + cur) % (4 * B)
       let res_cur := ((Q - 1) * B + cur) % (8 * B)
       ({ st with
-          tailRes := set2 st.tailRes s k_cur res_cur
+          tailRes := Function.update st.tailRes s (Function.update (st.tailRes s) k_cur res_cur)
           tailOwnerSide := Function.update st.tailOwnerSide res_cur s
           tailOwnerRing := Function.update st.tailOwnerRing res_cur k_cur
           job := .demoteBuild s (cur + 1) }, [])
@@ -1166,7 +1196,7 @@ private def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
 
 /-- Advance one step of the active background promotion/demotion job (emitting at most `1`
 `PhysSwap`) and immediately launch the next pending job if `.idle` is reached. -/
-def tick (st : PagePairState) : PagePairState × List PhysSwap :=
+@[expose] def tick (st : PagePairState) : PagePairState × List PhysSwap :=
   let (st₁, sws) := st.tickOne
   (st₁.maybeStartJob, sws)
 
@@ -1665,7 +1695,7 @@ private theorem tickOne_promote_commit {st : PagePairState} {slack : ℕ} {s : B
       (fun side vp hvp => by
         by_cases hc : side = s ∧ vp = st.fullPages s
         · obtain ⟨rfl, rfl⟩ := hc
-          simp [st₁, commitPromoteState, set2]
+          simp [st₁, commitPromoteState]
         · have hne := Nat.ne_of_lt (hv.page_lt side vp (hvp_old hvp hc))
           rw [show st₁.pageOf side vp = st.pageOf side vp from set2_of_ne _ _ _ _ _ _ hc]
           simp [st₁, commitPromoteState, Function.update_of_ne hne,
@@ -2235,6 +2265,7 @@ theorem tick_driftInv {st : PagePairState} {slack : ℕ} (hd : DriftInv st slack
     by_cases hcur : cur < st.pageSize
     · rw [ite_eq_left hcur]
       obtain ⟨hd1, htp1⟩ := tickOne_demoteBuild_step hd hj hcur
+      dsimp only [set2] at hd1 htp1
       exact ⟨hd1, rfl, rfl, rfl, Nat.zero_le 1, by simp, fun arr side idx hidx => by
         simp only [applySwaps_nil, virtAt, maybeStartJob_toPhys, htp1 side idx hidx]⟩
     · rw [ite_eq_right hcur]
@@ -2818,6 +2849,73 @@ theorem swapTailSlots_meta_eq (st : PagePairState) (p₁ p₂ : ℕ) :
   unfold swapTailSlots swapTailSlotsState
   split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- `tickOne` preserves `pageSize` and `totalItems`, and keeps `tailCount side < 4 * pageSize`
+for both sides whenever `st.Valid` and `st.JobValid`. -/
+theorem tickOne_meta_bounds {st : PagePairState} (hv : st.Valid) (hjv : st.JobValid) :
+    st.tickOne.1.pageSize = st.pageSize ∧
+    (∀ side, st.tickOne.1.tailCount side < 4 * st.pageSize) ∧
+    st.tickOne.1.totalItems = st.totalItems := by
+  have htc := hv.tailCount_lt
+  cases hjob : st.job with
+  | idle =>
+    simp only [tickOne, hjob]
+    exact ⟨trivial, htc, trivial⟩
+  | promote s cur =>
+    obtain ⟨_, hB_lt, _⟩ := by simpa only [JobValid, hjob] using hjv
+    simp only [tickOne, hjob]
+    split_ifs
+    · obtain ⟨hps', hfp', htc', _⟩ :=
+        swapTailSlots_meta_eq st (st.tailPhys s cur) (st.totalPages * st.pageSize + cur)
+      refine ⟨hps', fun sd => ?_, ?_⟩
+      · dsimp only
+        rw [htc']
+        exact htc sd
+      · simp only [totalItems, virtLen]
+        rw [hps', hfp', htc']
+    · refine ⟨rfl, fun sd => ?_, ?_⟩
+      · by_cases hs : sd = s
+        · subst hs
+          simp only [commitPromoteState, Function.update_self]
+          have := htc sd
+          omega
+        · simp only [commitPromoteState, Function.update_of_ne hs]
+          exact htc sd
+      · have hvirt : (st.commitPromoteState s).virtLen s = st.virtLen s := by
+          simp only [virtLen, commitPromoteState, Function.update_self]
+          rw [Nat.add_mul, Nat.one_mul]
+          omega
+        cases s
+        · rw [totalItems, totalItems, hvirt]
+          simp only [virtLen, commitPromoteState, Function.update_of_ne Bool.false_ne_true.symm]
+        · rw [totalItems, totalItems, hvirt]
+          simp only [virtLen, commitPromoteState, Function.update_of_ne Bool.false_ne_true]
+  | demoteSwap s cur =>
+    simp only [tickOne, hjob]
+    split_ifs <;> exact ⟨rfl, htc, rfl⟩
+  | demoteBuild s cur =>
+    obtain ⟨_, hq_pos, _⟩ := by simpa only [JobValid, hjob] using hjv
+    simp only [tickOne, hjob]
+    split_ifs
+    · exact ⟨rfl, htc, rfl⟩
+    · refine ⟨rfl, fun sd => ?_, ?_⟩
+      · by_cases hs : sd = s
+        · subst hs
+          simp only [commitDemoteBuildState, Function.update_self]
+          have := htc sd
+          omega
+        · simp only [commitDemoteBuildState, Function.update_of_ne hs]
+          exact htc sd
+      · have hvirt : (st.commitDemoteBuildState s).virtLen s = st.virtLen s := by
+          simp only [virtLen, commitDemoteBuildState, Function.update_self]
+          have := (Nat.one_mul st.pageSize) ▸ Nat.mul_le_mul_right st.pageSize hq_pos
+          rw [Nat.sub_mul, Nat.one_mul]
+          omega
+        cases s
+        · rw [totalItems, totalItems, hvirt]
+          simp only [virtLen, commitDemoteBuildState, Function.update_of_ne Bool.false_ne_true.symm]
+        · rw [totalItems, totalItems, hvirt]
+          simp only [virtLen, commitDemoteBuildState, Function.update_of_ne Bool.false_ne_true]
+
 /-- Once side `false` is empty, a single `tick` keeps side `false` empty and preserves any
 identity-mapped full-page prefix `[0, min k (fullPages true))` on side `true`. -/
 theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : st.JobValid)
@@ -2848,8 +2946,8 @@ theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : s
         dsimp only [commitPromoteState] at hvp ⊢
         simp only [Function.update_self] at hvp
         by_cases heq : vp = st.fullPages true
-        · simp [heq, set2, htotP]
-        · simp [set2, heq, hpref vp (by omega)]
+        · simp [heq, htotP, Function.update]
+        · simp [heq, Function.update, hpref vp (by omega)]
   | demoteSwap s cur =>
     rw [hjob] at hj
     cases s

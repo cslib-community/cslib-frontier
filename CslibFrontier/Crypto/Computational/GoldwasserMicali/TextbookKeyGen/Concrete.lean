@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -103,15 +105,10 @@ probability at most `1 / 2 ^ (n + 1)` (library-adapted capped rejection sampling
 [KatzLindell2020], Construction 15.28, p. 555). -/
 theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
     Game.succProbability (qnrSampleFailGame p n) ≤ (1 : ℝ≥0) / 2 ^ (n + 1) := by
-  have heq :
-      (qnrSampleFailGame p n) true =
-        (ProbComp.eval (sampleNonresidueModPrime n p)).toOuterMeasure
-          {a | isNonresidueModPrime p a = false} := by
-    rw [← PMF.toOuterMeasure_apply_singleton, qnrSampleFailGame, PMF.toOuterMeasure_map_apply]
-    simp only [Set.preimage, Set.mem_singleton_iff, Bool.not_eq_true']
-  rw [Game.succProbability, heq]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top (toOuterMeasure_not_isNonresidueModPrime_le hp n)
-    ).trans_eq (ENNReal.toNNReal_coe _)
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
+  simpa only [Bool.not_eq_true', one_div, ENNReal.coe_inv (pow_ne_zero _ two_ne_zero),
+    ENNReal.coe_pow, ENNReal.coe_ofNat, ← one_div] using
+    toOuterMeasure_not_isNonresidueModPrime_le hp n
 
 /-- Concrete single-bit decryption-error game for `textbookKeyGen gen`: run a plaintext-choosing
 program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ m`. -/
@@ -151,8 +148,6 @@ private theorem succWithin_roundTripErrorGame {Msg : Type} [DecidableEq Msg]
           return decide (decFn keys.2 ct ≠ msg))
       Within (fun n _ => (1 : ℝ≥0) / 2 ^ n) := by
   intro n _ chooseMsg _
-  rw [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   have hbind :
       ((ProbComp.eval (textbookKeyGen gen n)).bind fun keys =>
         (ProbComp.eval (chooseMsg n keys.1)).bind fun msg =>
@@ -174,7 +169,8 @@ private theorem succWithin_roundTripErrorGame {Msg : Type} [DecidableEq Msg]
     rw [hcorrect k msg hct]
     simp only [ne_eq, not_true_eq_false, decide_false,
       PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, le_rfl]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hbind).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    ProbComp.eval_bind, ProbComp.eval_pure] using hbind
 
 /-- Concrete single-bit adaptive decryption-error bound for `textbookKeyGen gen` ([KatzLindell2020],
 Construction 15.28, p. 555, with library-adapted capped sampling error): for any resource
@@ -246,15 +242,11 @@ decryption failure in `fixedKeyDecryptErrorGame` with exact probability `1`. -/
 theorem succProbability_fixedKeyDecryptErrorGame_of_isSquare (d : ModulusDesc) {z : ℕ}
     (hz : z.Coprime (d.p * d.q)) (hsq : IsSquare (ZMod.unitOfCoprime z hz)) (n : ℕ) :
     Game.succProbability (fixedKeyDecryptErrorGame d z alwaysTrueMsg n) = 1 := by
-  have hge : (1 : ℝ≥0∞) ≤ (fixedKeyDecryptErrorGame d z alwaysTrueMsg n) true := by
-    dsimp only [fixedKeyDecryptErrorGame, alwaysTrueMsg]
-    simp only [pmf_norm]
-    refine Cslib.Probability.PMF.le_bind_apply_on_support _ fun ct hct => ?_
-    rw [decrypt_encrypt_eq_false_of_isSquare d hz hsq true hct]
-    simp only [Bool.false_bne, PMF.pure_apply_self, le_rfl]
-  have heq : (fixedKeyDecryptErrorGame d z alwaysTrueMsg n) true = 1 :=
-    le_antisymm (PMF.coe_le_one _ true) hge
-  rw [Game.succProbability, heq, ENNReal.toNNReal_one]
+  dsimp only [fixedKeyDecryptErrorGame, alwaysTrueMsg]
+  simp only [pmf_norm]
+  refine Game.succProbability_bind_eq_of_support _ fun ct hct =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  rw [decrypt_encrypt_eq_false_of_isSquare d hz hsq true hct, Bool.false_bne]
 
 /-- Bitwise multi-bit chosen-message adversary exploiting a public parameter `z ∈ jacobiNegSet`:
 submits `([false], [true])` and checks `jacobiSym` on the first ciphertext frame. -/
