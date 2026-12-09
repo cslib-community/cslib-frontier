@@ -10,6 +10,7 @@ module
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtables
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
+import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
 /-!
 # Native Word-RAM Tests for `MinimapInit.BaseSubtables`
@@ -29,14 +30,7 @@ open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.WordRAM.BitPa
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 open Bitstream SchemeSampler
 open CslibFrontierTests.DataStructure.WordRAM KickTreeTestSupport SubconstantMinimapPowChoose
-
-/-- Concrete `MinimapElemEnv` fixture reusing `testInitEnv` (`idBits = 2, elemOff = 3200`). -/
-private abbrev testElemEnv : MinimapElemEnv :=
-  { base := testInitEnv, idBits := 2, elemOff := 3200 }
-
-/-- Concrete `MinimapScanEnv` fixture reusing `testElemEnv` (`schemeOff = 3584, actOff = 3300`). -/
-private abbrev testScanEnv : MinimapScanEnv :=
-  { elem := testElemEnv, schemeOff := 3584, actOff := 3300 }
+  SubconstantMinimapScanAct
 
 /-- Concrete `MinimapBaseSubEnv` fixture extending `testScanEnv` with `bufOff = 3400`. -/
 private abbrev testBaseEnv : MinimapBaseSubEnv := { scan := testScanEnv, bufOff := 3400 }
@@ -44,89 +38,24 @@ private abbrev testBaseEnv : MinimapBaseSubEnv := { scan := testScanEnv, bufOff 
 private theorem dj {a b c d : ℕ} (h : b ≤ c ∨ d ≤ a := by decide) :
     DisjointIntervals a b c d := h
 
-private theorem testBaseValid : testBaseEnv.Valid 2 90 :=
-  { toScanValid :=
-    { nLeaf_pos := by decide, nLeaf_le_uLeaf := by decide, spillRadix_eq := rfl
-      spillRadix_pos := by decide, hdrUniv_le_pow := by decide, hdrBits_le_w := by decide
-      subEntryBits_le_w := by decide, subTabOff_eq := by decide, two_nLeaf_lt_slotBits := by decide
-      subBits_le_w := by decide, three_slotBits_le_w := by decide, transSubOff_eq := by decide
-      transMetaOff_eq := by decide, relocOff_eq := by decide, two_mul_nLeaf_le_uLeaf := by decide
-      chooseUn_eq := by decide, chooseUn_lt_pow := by decide, uLeaf_add_nLeaf_lt_pow := by decide
-      tables_choose_disjoint := dj, writeEndBit_fits := by decide, frontier_le := by decide
-      uLeaf_le_pow_idBits := by decide, idBits_le_w := by decide, pow_elem_disjoint := dj,
-      choose_elem_disjoint := dj, elemWriteEndBit_fits := by decide, elemFrontier_le := by decide,
-      uLeaf_eq := by decide, subEntry_lt_pow := by decide, idBits_succ_le_w := by decide,
-      tables_act_disjoint := dj
-      elem_act_disjoint := dj, scanEndBit_fits := by decide, scanFrontier_le := by decide }
-    scheme_tables_disjoint := dj, scheme_choose_disjoint := dj, scheme_elem_disjoint := dj,
-    scheme_act_disjoint := dj, scheme_buf_disjoint := dj, tables_elem_disjoint := dj,
-    tables_buf_disjoint := dj, choose_act_disjoint := dj, choose_buf_disjoint := dj,
-    elem_buf_disjoint := dj, act_buf_disjoint := dj,
-    baseEndBit_fits := by decide, baseFrontier_le := by decide }
-
-private def writeSlice (base startBit width w : ℕ) (f : ℕ → ℕ) : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
-  | 0, mem => mem
-  | k + 1, mem =>
-    writeBitsAt base (startBit + k * width) width w (writeSlice base startBit width w f k mem) (f k)
-
-private theorem readBitsAt_writeSlice_self {base startBit width w n i : ℕ} {f mem : ℕ → ℕ}
-    (hw : 0 < w) (hf : ∀ j < n, f j < 2 ^ width) (hi : i < n) :
-    readBitsAt base (startBit + i * width) width w (writeSlice base startBit width w f n mem) =
-      f i := by
-  induction n with
-  | zero => exact absurd hi (Nat.not_lt_zero _)
-  | succ k ih =>
-    dsimp only [writeSlice]
-    rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hlt | rfl
-    · have := Nat.succ_mul i width ▸ Nat.mul_le_mul_right width hlt
-      rw [readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by omega))]
-      exact ih (fun j hj => hf j (Nat.lt_succ_of_lt hj)) hlt
-    · exact readBitsAt_writeBitsAt_self base _ width w _ (hf i hi)
-
-private theorem readBitsAt_writeSlice_disjoint {base startBit width w n off k : ℕ}
-    {f mem : ℕ → ℕ} (hw : 0 < w) (hd : off + k ≤ startBit ∨ startBit + n * width ≤ off) :
-    readBitsAt base off k w (writeSlice base startBit width w f n mem) =
-      readBitsAt base off k w mem := by
-  induction n with
-  | zero => rfl
-  | succ m ih =>
-    rw [Nat.succ_mul] at hd
-    exact (readBitsAt_writeBitsAt_of_disjoint hw (by omega) _ _).trans (ih (by omega))
-
-private theorem writeSlice_lt_two_pow {base startBit width w n : ℕ} {f mem : ℕ → ℕ}
-    (hkw : width ≤ w) (hmem : ∀ a, mem a < 2 ^ w) (a : ℕ) :
-    writeSlice base startBit width w f n mem a < 2 ^ w := by
-  induction n generalizing a with
-  | zero => exact hmem a
-  | succ m ih => exact writeBitsAt_lt_two_pow hkw ih (f m) a
-
-private theorem writeSlice_outside {base startBit width w n totalBits a : ℕ} {f mem : ℕ → ℕ}
-    (hw : 0 < w) (hw0 : 0 < width) (hbd : startBit + n * width ≤ totalBits)
-    (ha : ¬(base ≤ a ∧ a < base + packedWords totalBits 1 w)) :
-    writeSlice base startBit width w f n mem a = mem a := by
-  induction n with
-  | zero => rfl
-  | succ m ih =>
-    rw [Nat.succ_mul] at hbd
-    exact (writeBitsAt_outside hw (by omega : startBit + m * width < totalBits) _ _ ha).trans
-      (ih (by omega))
+private theorem testBaseValid : testBaseEnv.Valid 2 90 where
+  toScanValid := testScanValid
+  scheme_tables_disjoint := dj
+  scheme_choose_disjoint := dj
+  scheme_elem_disjoint := dj
+  scheme_act_disjoint := dj
+  scheme_buf_disjoint := dj
+  tables_elem_disjoint := dj
+  tables_buf_disjoint := dj
+  choose_act_disjoint := dj
+  choose_buf_disjoint := dj
+  elem_buf_disjoint := dj
+  act_buf_disjoint := dj
+  baseEndBit_fits := by decide
+  baseFrontier_le := by decide
 
 private theorem not_mem_baseWriteRegion_80 : (80 : ℕ) ∉ testBaseEnv.writeRegion := fun h =>
   absurd (Set.mem_Ico.mp (show (80 : ℕ) ∈ Set.Ico _ _ from h)).2 (by decide)
-
-private noncomputable def elemEntryVal (k : ℕ) : ℕ :=
-  if h : k / 2 < 6 then
-    let S := (Cslib.BitString.subsetEquiv 4 2).symm ⟨k / 2, h⟩
-    (S.val.orderEmbOfFin S.property ⟨k % 2, Nat.mod_lt k (by decide)⟩).val
-  else 0
-
-private theorem elemEntryVal_lt (k : ℕ) : elemEntryVal k < 2 ^ 2 := by
-  dsimp only [elemEntryVal]
-  split_ifs with hk
-  · exact Fin.isLt _
-  · decide
-
-private def baseSentinelMem : ℕ → ℕ := fun a => if a = 80 then 42 else 0
 private noncomputable abbrev baseSubS0 : { S : Finset (Fin 4) // S.card = 2 } :=
   (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
 private noncomputable abbrev baseSubA0 : Fin 4 :=
@@ -177,6 +106,7 @@ private theorem testMem_elemTabRep (actFn bufFn : ℕ → ℕ) :
   dsimp only [elemEntryVal]
   simp only [show (si.val * 2 + r.val) / 2 = si.val by omega,
     show (si.val * 2 + r.val) % 2 = r.val by omega, hsi, ↓reduceDIte]
+  rfl
 
 private theorem testMem_scheme (actFn bufFn : ℕ → ℕ) (i : Fin 4) :
     IsPermSlice 5 (3584 + i.val * (6 * 3)) 3 64 6 (Equiv.refl (Fin 6)) (testMem actFn bufFn) :=
@@ -250,15 +180,6 @@ private theorem testBaseEnv_fits : ∀ i, Fits testBaseEnv.mm.w (WordEncoding.en
   fun i => by
     fin_cases i
     all_goals decide
-
-private theorem fits_prod {α β : Type} [WordEncoding α] [WordEncoding β] {w : ℕ} {a : α} {b : β}
-    (ha : ∀ i, Fits w (WordEncoding.encode a i)) (hb : ∀ j, Fits w (WordEncoding.encode b j)) :
-    ∀ k, Fits w (WordEncoding.encode (a, b) k) :=
-  Fin.addCases (fun i => by simpa [WordEncoding.encode, Fin.appendEquiv] using ha i)
-    (fun j => by simpa [WordEncoding.encode, Fin.appendEquiv] using hb j)
-
-private theorem fits_nat {w n : ℕ} (hn : n < 2 ^ w := by decide) :
-    ∀ i, Fits w (WordEncoding.encode n i) := Fin.forall_fin_one.mpr hn
 
 private theorem testMem_roundActFn_lt : ∀ z < 6, roundActFn z < 2 ^ 1 := fun z _ => by
   dsimp only [roundActFn]

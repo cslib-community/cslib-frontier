@@ -126,7 +126,10 @@ attribute [local wram_arith] MinimapBaseSubEnv.bufEndBit MinimapBaseSubEnv.write
   mmTransMetaOff mmLookupEndOff mmSubTabOff DisjointIntervals
   MinimapBaseSubEnv.chooseUn MinimapBaseSubEnv.idBits MinimapBaseSubEnv.elemOff
   MinimapBaseSubEnv.actOff MinimapBaseSubEnv.schemeOff MinimapBaseSubEnv.bufOff
-/-- Word footprint modified during Stage 4b (leaves `schemeSlice` above `writeEndBit` intact). -/
+/-- Conservative word footprint (`Set.Ico streamBase (streamBase + packedWords writeEndBit 1 w)`)
+covering Stage 4b writes (leaving bits in `[writeEndBit, endBit)` untouched; word-level
+disjointness from `schemeSlice` additionally requires `packedWords env.writeEndBit 1 w * w ≤
+env.schemeOff`). -/
 @[expose] def MinimapBaseSubEnv.writeRegion (env : MinimapBaseSubEnv) : Set ℕ :=
   Set.Ico env.mm.streamBase (env.mm.streamBase + packedWords env.writeEndBit 1 env.mm.w)
 
@@ -171,39 +174,17 @@ structure MinimapBaseSubEnv.Valid (env : MinimapBaseSubEnv) (X : ℕ) (frontier 
   /-- Allocated bitstream words (including `schemeSlice`) lie strictly below `frontier`. -/
   baseFrontier_le : env.mm.streamBase + packedWords env.endBit 1 env.mm.w ≤ frontier
 
-/-- Stage 4a's writable footprint `env.scan.writeEndBit` lies within `env.writeEndBit`. -/
-theorem MinimapBaseSubEnv.scan_writeEnd_le (env : MinimapBaseSubEnv) :
+private theorem MinimapBaseSubEnv.scan_writeEnd_le (env : MinimapBaseSubEnv) :
     env.scan.writeEndBit ≤ env.writeEndBit := le_max_left _ _
-/-- Scratch buffer `bufTab` ends at or before `env.writeEndBit`. -/
-theorem MinimapBaseSubEnv.bufEndBit_le_writeEnd (env : MinimapBaseSubEnv) :
+private theorem MinimapBaseSubEnv.bufEndBit_le_writeEnd (env : MinimapBaseSubEnv) :
     env.bufEndBit ≤ env.writeEndBit := le_max_right _ _
-/-- Stage 4b's writable footprint `env.writeEndBit` lies within `env.endBit`. -/
-theorem MinimapBaseSubEnv.writeEndBit_le_endBit (env : MinimapBaseSubEnv) :
+private theorem MinimapBaseSubEnv.writeEndBit_le_endBit (env : MinimapBaseSubEnv) :
     env.writeEndBit ≤ env.endBit := le_max_left _ _
-/-- Stage 4a's touched footprint `env.scan.endBit` lies within `env.endBit`. -/
-theorem MinimapBaseSubEnv.scan_endBit_le (env : MinimapBaseSubEnv) :
-    env.scan.endBit ≤ env.endBit :=
-  max_le (le_max_right _ _) ((le_max_left _ _).trans (le_max_left _ _))
-/-- Stage 4a's writable word region is contained in `env.writeRegion`. -/
-theorem MinimapBaseSubEnv.scan_writeRegion_subset (env : MinimapBaseSubEnv) :
-    env.scan.writeRegion ⊆ env.writeRegion := fun _ ha =>
-  ⟨ha.1, ha.2.trans_le (Nat.add_le_add_left
-    (BitPackedArray.packedWords_mono env.scan_writeEnd_le (le_refl 1)) _)⟩
-/-- Allocated bitstream words for `env.writeEndBit` lie strictly below `frontier`. -/
-theorem MinimapBaseSubEnv.Valid.frontier_writeEnd {env : MinimapBaseSubEnv} {X fr : ℕ}
+private theorem MinimapBaseSubEnv.Valid.frontier_writeEnd {env : MinimapBaseSubEnv} {X fr : ℕ}
     (hv : env.Valid X fr) : env.mm.streamBase + packedWords env.writeEndBit 1 env.mm.w ≤ fr :=
   (Nat.add_le_add_left
     (BitPackedArray.packedWords_mono env.writeEndBit_le_endBit (le_refl 1)) _).trans
     hv.baseFrontier_le
-
-private theorem MinimapBaseSubEnv.Valid.subEntryBits_pos {env : MinimapBaseSubEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : 1 ≤ env.mm.subEntryBits := by
-  by_contra h0
-  have heq : env.mm.subEntryBits = 0 := by omega
-  have hlt := hv.subEntry_lt_pow
-  rw [heq, pow_zero] at hlt
-  have := hv.nLeaf_pos
-  nlinarith
 
 private theorem strided_entry_lt {base n₁ n₂ w bnd i₁ i₂ : ℕ} (hi₁ : i₁ < n₁) (hi₂ : i₂ < n₂)
     (hw : 0 < w) (hb : base + n₁ * n₂ * w ≤ bnd) : base + (i₁ * n₂ + i₂) * w < bnd := by
@@ -217,7 +198,7 @@ private theorem MinimapBaseSubEnv.Valid.subTab_entry_lt {env : MinimapBaseSubEnv
         env.mm.subEntryBits < env.writeEndBit := by
   have h1 := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) hu
   have h2 := (hv.toScanValid.subTab_hi_le_tables hsub).2
-  have := hv.subEntryBits_pos
+  have := hv.toScanValid.subEntryBits_pos
   have := env.scan_writeEnd_le
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
   rw [Nat.add_mul]
@@ -235,10 +216,9 @@ private theorem MinimapBaseSubEnv.Valid.elem_entry_lt {env : MinimapBaseSubEnv}
     (((le_max_right _ _).trans (le_max_left _ _)).trans
       (env.scan_writeEnd_le.trans env.writeEndBit_le_endBit))
 
-private theorem MinimapBaseSubEnv.Valid.scheme_entry_lt {env : MinimapBaseSubEnv}
-    {X fr rnd z : ℕ} (_hv : env.Valid X fr) (hrnd : rnd < env.mm.uLeaf)
-    (hz : z < env.mm.uLeaf + env.mm.nLeaf) : env.schemeOff +
-      (rnd * (env.mm.uLeaf + env.mm.nLeaf) + z) * (env.idBits + 1) < env.endBit :=
+private theorem MinimapBaseSubEnv.scheme_entry_lt (env : MinimapBaseSubEnv)
+    {rnd z : ℕ} (hrnd : rnd < env.mm.uLeaf) (hz : z < env.mm.uLeaf + env.mm.nLeaf) :
+    env.schemeOff + (rnd * (env.mm.uLeaf + env.mm.nLeaf) + z) * (env.idBits + 1) < env.endBit :=
   strided_entry_lt hrnd hz (Nat.succ_pos _) (le_max_right _ _)
 
 private theorem MinimapBaseSubEnv.Valid.buf_entry_lt {env : MinimapBaseSubEnv}
@@ -250,55 +230,34 @@ private theorem MinimapBaseSubEnv.Valid.buf_entry_lt {env : MinimapBaseSubEnv}
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
   wram_omega
 
-private theorem MinimapBaseSubEnv.Valid.act_entry_lt {env : MinimapBaseSubEnv}
-    {X fr z : ℕ} (_hv : env.Valid X fr) (hz : z < env.mm.uLeaf + env.mm.nLeaf) :
-    env.actOff + z < env.endBit :=
+private theorem MinimapBaseSubEnv.act_entry_lt (env : MinimapBaseSubEnv)
+    {z : ℕ} (hz : z < env.mm.uLeaf + env.mm.nLeaf) : env.actOff + z < env.endBit :=
   (Nat.add_lt_add_left hz env.actOff).trans_le
     ((le_max_right _ _).trans (env.scan_writeEnd_le.trans env.writeEndBit_le_endBit))
 
 private theorem MinimapBaseSubEnv.Valid.slotBits_le_w {env : MinimapBaseSubEnv}
     {X fr : ℕ} (hv : env.Valid X fr) : env.rep.slotBits ≤ env.mm.w :=
   hv.three_slotBits_le_w.trans' (Nat.le_mul_of_pos_left _ (by decide))
-private theorem MinimapBaseSubEnv.Valid.actEndBit_le_writeEnd {env : MinimapBaseSubEnv}
-    {X fr : ℕ} (_hv : env.Valid X fr) : env.scan.actEndBit ≤ env.writeEndBit :=
+
+private theorem MinimapBaseSubEnv.actEndBit_le_writeEnd (env : MinimapBaseSubEnv) :
+    env.scan.actEndBit ≤ env.writeEndBit :=
   (le_max_right env.scan.elem.writeEndBit env.scan.actEndBit).trans
     (le_max_left env.scan.writeEndBit env.bufEndBit)
 
-/-- Read-only `Memory.FramedTriple` for `readBitsAtGenProg` within `[0, env.endBit)`. -/
-theorem readBitsAt_base_ft {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
+private theorem readBitsAt_base_ft {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) {bitPos width : ℕ} (hpos : bitPos < env.endBit) :
     Memory.FramedTriple env.mm.w s (readBitsAtGenProg ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩)
       2 ∅ fun r t => r = readBitsAt env.mm.streamBase bitPos width env.mm.w s.mem ∧ t = s :=
   readBitsAtGenProg_framedTriple rfl hv.w_pos hpos hv.baseFrontier_le
 
-/-- `Memory.FramedTriple` for `writeBitsAtGenProg` writing within `env.writeRegion`. -/
-theorem writeBitsAt_base_ft {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
+private theorem writeBitsAt_base_ft {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
-    {bitPos width val : ℕ} (hkw : width ≤ env.mm.w)
-    (hpos : bitPos < env.writeEndBit) : Memory.FramedTriple env.mm.w s (writeBitsAtGenProg
-        (⟨env.mm.streamBase, bitPos, width, env.mm.w⟩, val)) 4 env.writeRegion fun r t =>
-      r = () ∧ t = ⟨writeBitsAt env.mm.streamBase bitPos width env.mm.w s.mem val, s.frontier⟩ :=
-  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hv.frontier_writeEnd).mono le_rfl
-    fun _ _ h => ⟨rfl, h⟩
-
-private theorem writeBitsAt_region_step (env : MinimapScanEnv) {s : Memory.State}
-    (hw : 0 < env.elem.base.ctx.env.w) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
-    {lo hi bitPos width val : ℕ} (hkw : width ≤ env.elem.base.ctx.env.w)
-    (hlo : lo ≤ bitPos) (hhi : bitPos + width ≤ hi) :
-    let base := env.elem.base.ctx.env.streamBase
-    let w := env.elem.base.ctx.env.w
-    let t : Memory.State :=
-      { mem := writeBitsAt base bitPos width w s.mem val, frontier := s.frontier }
-    Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
-    (val < 2 ^ width → readBitsAt base bitPos width w t.mem = val) ∧
-    (∀ bp len, (bp + len ≤ bitPos ∨ bitPos + width ≤ bp) →
-      readBitsAt base bp len w t.mem = readBitsAt base bp len w s.mem) ∧
-    (∀ bp len, (bp + len ≤ lo ∨ hi ≤ bp) →
-      readBitsAt base bp len w t.mem = readBitsAt base bp len w s.mem) :=
-  ⟨hwf.writeBitsAt hkw val, rfl,
-    fun hval => readBitsAt_writeBitsAt_self _ _ _ _ _ hval,
-    fun _ _ h => readBitsAt_writeBitsAt_of_disjoint hw (by omega) s.mem val,
-    fun _ _ h => readBitsAt_writeBitsAt_of_disjoint hw (by omega) s.mem val⟩
+    {bitPos width val : ℕ} (hkw : width ≤ env.mm.w) (hpos : bitPos < env.writeEndBit) :
+    Memory.FramedTriple env.mm.w s
+      (writeBitsAtGenProg (⟨env.mm.streamBase, bitPos, width, env.mm.w⟩, val)) 4 env.writeRegion
+      fun r t =>
+        r = () ∧ t = ⟨writeBitsAt env.mm.streamBase bitPos width env.mm.w s.mem val, s.frontier⟩ :=
+  writeBitsAtGenProg_framedTriple_unit hkw hpos hwf hv.frontier_writeEnd
 
 private theorem MinimapBaseSubEnv.Valid.roundFacts {env : MinimapBaseSubEnv}
     {X fr : ℕ} (hv : env.Valid X fr) :
@@ -312,9 +271,9 @@ private theorem MinimapBaseSubEnv.Valid.roundFacts {env : MinimapBaseSubEnv}
     Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hv.uLeaf_add_nLeaf_lt_pow,
     Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hv.uLeaf_add_nLeaf_lt_pow,
     hv.uLeaf_add_nLeaf_lt_pow, hv.chooseUn_lt_pow_w,
-    hv.idBits_pos, hv.subEntryBits_pos, hv.two_le_slotBits hv.nLeaf_pos, hv.slotBits_le_w,
-    hv.baseEndBit_fits, Nat.lt_two_pow_self, hv.two_mul_nLeaf_le_uLeaf, hv.nLeaf_pos,
-    hv.idBits_succ_le_w, hv.six_le_w⟩
+    hv.idBits_pos, hv.toScanValid.subEntryBits_pos, hv.two_le_slotBits hv.nLeaf_pos,
+    hv.slotBits_le_w, hv.baseEndBit_fits, Nat.lt_two_pow_self, hv.two_mul_nLeaf_le_uLeaf,
+    hv.nLeaf_pos, hv.idBits_succ_le_w, hv.six_le_w⟩
 
 private theorem readBitsAt_base_ft_val {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) {bitPos width val : ℕ} (hpos : bitPos < env.endBit)
@@ -322,16 +281,6 @@ private theorem readBitsAt_base_ft_val {env : MinimapBaseSubEnv} {X : ℕ} {s : 
     Memory.FramedTriple env.mm.w s (readBitsAtGenProg ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩)
       2 ∅ fun r t => r = val ∧ t = s :=
   (readBitsAt_base_ft hv hpos).mono le_rfl fun _ _ h => ⟨h.1.trans heq, h.2⟩
-
-private theorem encode_prod_castAdd' {α β : Type} [WordEncoding α] [WordEncoding β]
-    (p : α × β) (i : Fin (WordEncoding.width α)) :
-    WordEncoding.encode p (Fin.castAdd (WordEncoding.width β) i) = WordEncoding.encode p.1 i := by
-  simp [WordEncoding.encode, Fin.appendEquiv]
-
-private theorem encode_prod_natAdd' {α β : Type} [WordEncoding α] [WordEncoding β]
-    (p : α × β) (j : Fin (WordEncoding.width β)) :
-    WordEncoding.encode p (Fin.natAdd (WordEncoding.width α) j) = WordEncoding.encode p.2 j := by
-  simp [WordEncoding.encode, Fin.appendEquiv]
 
 private def reindexLeftIx {m₁ m₂ n : ℕ} (ix : Fin m₁ → Fin m₂) : Fin (m₁ + n) → Fin (m₂ + n) :=
   Fin.addCases (fun i => (ix i).castAdd n) (fun j => Fin.natAdd m₂ j)
@@ -342,9 +291,11 @@ private theorem encode_reindexLeft {ε δ γ : Type} [WordEncoding ε] [WordEnco
     (ec : ε × γ) (i : Fin (WordEncoding.width (δ × γ))) :
     WordEncoding.encode (g ec.1, ec.2) i = WordEncoding.encode ec (reindexLeftIx ix i) := by
   rcases ec with ⟨e, c⟩
+  change appendWords WordEncoding.encode WordEncoding.encode (g e, c) i =
+    appendWords WordEncoding.encode WordEncoding.encode (e, c) (reindexLeftIx ix i)
   refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · simp [reindexLeftIx, encode_prod_castAdd', hg e j]
-  · simp [reindexLeftIx, encode_prod_natAdd']
+  · simp [reindexLeftIx, appendWords_castAdd, hg e j]
+  · simp [reindexLeftIx, appendWords_natAdd]
 
 private theorem realizes_pullbackWords {δ₁ δ₂ α : Type}
     [WordEncoding δ₁] [WordEncoding δ₂] [WordEncoding α] {p : δ₁ → Memory.Prog α} (g : δ₂ → δ₁)
@@ -410,32 +361,29 @@ private abbrev StepDisjFrom (env : MinimapBaseSubEnv)
 
 /-! ### 2. Single-round ball-matching loop (`matchRoundLoopProg`) -/
 
-/-- Flat `12`-word projection of `MinimapBaseSubEnv` for fast Word-RAM realization proofs. -/
-structure RoundStepEnv where
-  /-- Machine word width `w`. -/ w : ℕ
-  /-- Base word address of the unified bitstream. -/ streamBase : ℕ
-  /-- Leaf ID universe size `U'`. -/ uLeaf : ℕ
-  /-- Leaf slot capacity `n'`. -/ nLeaf : ℕ
-  /-- Element identifier bit width `idBits`. -/ idBits : ℕ
-  /-- Bit width per `subTab` entry. -/ subEntryBits : ℕ
-  /-- Bit offset of base subtable `subTab`. -/ subTabOff : ℕ
-  /-- Bit width per scratch buffer slot. -/ slotBits : ℕ
-  /-- Bit offset of the `elem` table. -/ elemOff : ℕ
-  /-- Bit offset of the active bitmask `act`. -/ actOff : ℕ
-  /-- Bit offset of the sampled `scheme` array. -/ schemeOff : ℕ
-  /-- Bit offset of the scratch round buffer `buf`. -/ bufOff : ℕ
+private structure RoundStepEnv where
+  w : ℕ
+  streamBase : ℕ
+  uLeaf : ℕ
+  nLeaf : ℕ
+  idBits : ℕ
+  subEntryBits : ℕ
+  subTabOff : ℕ
+  slotBits : ℕ
+  elemOff : ℕ
+  actOff : ℕ
+  schemeOff : ℕ
+  bufOff : ℕ
   deriving DecidableEq
 
-/-- Faithful `12`-word encoding of `RoundStepEnv`. -/
-word_enc_structure encRoundStepEnv : RoundStepEnv where
+private word_enc_structure encRoundStepEnv : RoundStepEnv where
   w : wordWords, streamBase : wordWords, uLeaf : wordWords, nLeaf : wordWords,
   idBits : wordWords, subEntryBits : wordWords, subTabOff : wordWords, slotBits : wordWords,
   elemOff : wordWords, actOff : wordWords, schemeOff : wordWords, bufOff : wordWords
 
-instance : WordEncoding RoundStepEnv := ⟨12, encRoundStepEnv⟩
+private instance : WordEncoding RoundStepEnv := ⟨12, encRoundStepEnv⟩
 
-/-- Flat `12`-word projection of `MinimapBaseSubEnv`. -/
-abbrev MinimapBaseSubEnv.toRoundStepEnv (env : MinimapBaseSubEnv) : RoundStepEnv :=
+private abbrev MinimapBaseSubEnv.toRoundStepEnv (env : MinimapBaseSubEnv) : RoundStepEnv :=
   ⟨env.mm.w, env.mm.streamBase, env.mm.uLeaf, env.mm.nLeaf, env.idBits, env.mm.subEntryBits,
     env.mm.subTabOff, env.rep.slotBits, env.elemOff, env.actOff, env.schemeOff, env.bufOff⟩
 
@@ -444,8 +392,7 @@ private def RoundStepHeadPre (w : ℕ) : (RoundStepEnv × (ℕ × ℕ)) × ℕ �
     ∃ (env : MinimapBaseSubEnv) (X : ℕ), env.toRoundStepEnv = re ∧ env.mm.w = w ∧
       env.Valid X s.frontier ∧ subIdx < env.chooseUn ∧ roundIdx < env.mm.uLeaf ∧ r < env.mm.nLeaf
 
-/-- Head read phase of `matchRoundStepProg` over flat `RoundStepEnv`. -/
-@[expose] def matchRoundHeadProg : (RoundStepEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
+private def matchRoundHeadProg : (RoundStepEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
   | ((re, subIdx, roundIdx), r) => do
     let a ← readBitsAtGenProg
       ⟨re.streamBase, re.elemOff + (subIdx * re.nLeaf + r) * re.idBits, re.idBits, re.w⟩
@@ -471,8 +418,8 @@ private theorem realizes_matchRoundHead :
         env.idBits) env.idBits env.mm.w s.mem < env.mm.uLeaf :=
       hv.uLeaf_eq ▸ readBitsAt_lt _ _ _ _ _
     have hel_bd := hv.elem_entry_lt hsub hr
-    have ha_bd := hv.act_entry_lt (ha_lt.trans_le (Nat.le_add_right _ _))
-    have hsc_bd := hv.scheme_entry_lt hrnd (ha_lt.trans_le (Nat.le_add_right _ _))
+    have ha_bd := env.act_entry_lt (ha_lt.trans_le (Nat.le_add_right _ _))
+    have hsc_bd := env.scheme_entry_lt hrnd (ha_lt.trans_le (Nat.le_add_right _ _))
     have := Nat.le_mul_of_pos_right (subIdx * env.mm.nLeaf + r) hv.idBits_pos
     have := Nat.le_mul_of_pos_right (roundIdx * (env.mm.uLeaf + env.mm.nLeaf) +
       readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + r) * env.idBits)
@@ -490,8 +437,7 @@ private theorem realizes_matchRoundHead :
       | exact ⟨env.endBit, rfl, hv.w_pos, hv.idBits_succ_le_w, hsc_bd, hv.baseFrontier_le⟩
       | omega
 
-/-- Zero-write buffer step returning `r + 1` over flat `RoundStepEnv`. -/
-@[expose] def matchRoundZeroBufProg : RoundStepEnv × ℕ → Memory.Prog ℕ
+private def matchRoundZeroBufProg : RoundStepEnv × ℕ → Memory.Prog ℕ
   | (re, r) => do
     writeBitsAtGenProg (⟨re.streamBase, re.bufOff + r * re.slotBits, re.slotBits, re.w⟩, 0)
     pure (r + 1)
@@ -519,8 +465,7 @@ private theorem realizes_matchRoundZeroBuf :
       | (have hlt := hv.two_nLeaf_lt_slotBits.trans_le (Nat.pow_le_pow_right two_pos hsb_w)
          omega)
 
-/-- Match-write epilogue updating `subTab` and `buf` from `nextZ` over flat `RoundStepEnv`. -/
-@[expose] def matchRoundFinishProg : ((RoundStepEnv × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+private def matchRoundFinishProg : ((RoundStepEnv × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
   | (((re, subIdx), (r, a)), nextZ) =>
     if re.uLeaf ≤ nextZ ∧ nextZ < re.uLeaf + re.nLeaf then do
       writeBitsAtGenProg (⟨re.streamBase, re.subTabOff + (subIdx * re.uLeaf + a) * re.subEntryBits,
@@ -553,7 +498,7 @@ private theorem realizes_matchRoundFinish :
     obtain ⟨_, h0w, _, _, _, _, _, _, h2sb, hsb_w, _, _, _, _, _, _⟩ := hv.roundFacts
     have hst_bd := (hv.subTab_entry_lt hsub ha).trans_le env.writeEndBit_le_endBit
     have hbuf_end := (hv.buf_entry_lt hr).trans_le env.writeEndBit_le_endBit
-    have := Nat.le_mul_of_pos_right (subIdx * env.mm.uLeaf + a) hv.subEntryBits_pos
+    have := Nat.le_mul_of_pos_right (subIdx * env.mm.uLeaf + a) hv.toScanValid.subEntryBits_pos
     have := Nat.le_mul_of_pos_right r (Nat.lt_of_lt_of_le Nat.zero_lt_two h2sb)
     try rw [clientState_writeBitsAtGenProg] at *
     dsimp only [BitAccessPre, RoundZeroPre, Fits, MinimapBaseSubEnv.toRoundStepEnv,
@@ -588,25 +533,21 @@ private theorem encode_toRoundStep_1 (d : MinimapBaseSubEnv × ℕ)
       WordEncoding.encode d (reindexLeftIx roundStepEnvIdx i) :=
   encode_reindexLeft MinimapBaseSubEnv.toRoundStepEnv encode_toRoundStepEnv d i
 
-/-- Head read wrapper lifted to `MinimapBaseSubEnv`. -/
-abbrev matchRoundHeadBase : (MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
+private abbrev matchRoundHeadBase : (MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
   | ((e, sr), r) => matchRoundHeadProg ((e.toRoundStepEnv, sr), r)
 
-/-- Zero-write buffer wrapper lifted to `MinimapBaseSubEnv`. -/
-abbrev matchRoundZeroBufBase : MinimapBaseSubEnv × ℕ → Memory.Prog ℕ :=
+private abbrev matchRoundZeroBufBase : MinimapBaseSubEnv × ℕ → Memory.Prog ℕ :=
   fun d => matchRoundZeroBufProg (d.1.toRoundStepEnv, d.2)
 
-/-- Match-write epilogue wrapper lifted to `MinimapBaseSubEnv`. -/
-abbrev matchRoundFinishBase : ((MinimapBaseSubEnv × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+private abbrev matchRoundFinishBase : ((MinimapBaseSubEnv × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
   | (((e, s), ra), nz) => matchRoundFinishProg (((e.toRoundStepEnv, s), ra), nz)
 
-/-- Circle-scan wrapper lifted to `MinimapBaseSubEnv`. -/
-abbrev scanCircleNextBase : MinimapBaseSubEnv × (ℕ × ℕ) → Memory.Prog ℕ :=
+private abbrev scanCircleNextBase : MinimapBaseSubEnv × (ℕ × ℕ) → Memory.Prog ℕ :=
   fun d => scanCircleNextProg (d.1.scan, d.2)
 
 /-- Word-RAM step matching active ball `r` of subset `subIdx` in round `roundIdx`, writing
 `1 + r + n' * b` into `subTab[subIdx * U' + a]` and `1 + b` (or `0` if unmatched) into `buf[r]`. -/
-@[expose] def matchRoundStepProg : (MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+def matchRoundStepProg : (MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
   | ((env, subIdx, roundIdx), r) => do
     let (ok, a, pa) ← matchRoundHeadBase ((env, subIdx, roundIdx), r)
     if ok = 1 then do
@@ -661,97 +602,10 @@ private theorem realizes_matchRoundFinishBase :
     fun _ ⟨⟨⟨_, _⟩, _, _⟩, _⟩ _ ⟨X, hw, hv, hs, hr, ha⟩ =>
       ⟨_, X, rfl, hw, hv, hs, hr, ha⟩).congr fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
 
-private theorem encode_nat_zero (n : ℕ) :
-    WordEncoding.encode n (0 : Fin (WordEncoding.width ℕ)) = n := rfl
-
-private theorem fin_add_cases {m n : ℕ} {P : Fin (m + n) → Prop}
-    (hl : ∀ i : Fin m, P (Fin.castAdd n i)) (hr : ∀ j : Fin n, P (Fin.natAdd m j)) :
-    ∀ k : Fin (m + n), P k := fun k =>
-  if h : k.val < m then (Fin.ext rfl : Fin.castAdd n ⟨k.val, h⟩ = k) ▸ hl ⟨k.val, h⟩
-  else (Fin.ext (Nat.add_sub_cancel' (not_lt.mp h)) :
-    Fin.natAdd m ⟨k.val - m, by omega⟩ = k) ▸ hr ⟨k.val - m, by omega⟩
-
-private abbrev RStepD0 := (MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ
-private abbrev RStepD1 := RStepD0 × (ℕ × (ℕ × ℕ))
-private abbrev RStepD2 := RStepD1 × ℕ
-private abbrev wN := WordEncoding.width ℕ
-private abbrev wN2 := WordEncoding.width (ℕ × ℕ)
-private abbrev wN3 := WordEncoding.width (ℕ × (ℕ × ℕ))
-
-private theorem unitOne_realizes :
-    Realizes .exact (fun _ : Unit => (pure 1 : Memory.Prog ℕ)) WordEncoding.encode
-      WordEncoding.encode (fun w _ _ => Fits w 1) (fun _ _ => 0) := by
-  realize
-  exact h
-
-private def matchRound_ixScan :
-    Fin (WordEncoding.width (MinimapBaseSubEnv × (ℕ × ℕ))) → Fin (WordEncoding.width RStepD2) :=
-  Fin.addCases (fun j => (((j.castAdd wN2).castAdd wN).castAdd wN3).castAdd wN) (Fin.addCases
-    (fun j => (((Fin.natAdd (WordEncoding.width MinimapBaseSubEnv)
-      (Fin.natAdd wN j)).castAdd wN).castAdd wN3).castAdd wN)
-    (fun j => (Fin.natAdd (WordEncoding.width RStepD0)
-      (Fin.natAdd wN (Fin.natAdd wN j))).castAdd wN))
-
-private theorem matchRound_encScan (d : RStepD2) :
-    ∀ i, WordEncoding.encode (d.1.1.1.1, (d.1.1.1.2.2, d.1.2.2.2)) i =
-      WordEncoding.encode d (matchRound_ixScan i) := by
-  refine fin_add_cases (fun j => ?_) (fin_add_cases (fun j => ?_) (fun j => ?_))
-  all_goals simp only [matchRound_ixScan, Fin.addCases_left, Fin.addCases_right,
-    encode_prod_castAdd', encode_prod_natAdd']
-
-private def matchRound_ixFinish :
-    Fin (WordEncoding.width (((MinimapBaseSubEnv × ℕ) × (ℕ × ℕ)) × ℕ)) →
-      Fin (WordEncoding.width (RStepD2 × ℕ)) :=
-  Fin.addCases (Fin.addCases (Fin.addCases
-    (fun j => ((((j.castAdd wN2).castAdd wN).castAdd wN3).castAdd wN).castAdd wN)
-    (fun j => ((((Fin.natAdd (WordEncoding.width MinimapBaseSubEnv)
-      (j.castAdd wN)).castAdd wN).castAdd wN3).castAdd wN).castAdd wN)) (Fin.addCases
-    (fun j => (((Fin.natAdd (WordEncoding.width (MinimapBaseSubEnv × (ℕ × ℕ)))
-      j).castAdd wN3).castAdd wN).castAdd wN)
-    (fun j => ((Fin.natAdd (WordEncoding.width RStepD0)
-      (Fin.natAdd wN (j.castAdd wN))).castAdd wN).castAdd wN)))
-    (fun j => Fin.natAdd (WordEncoding.width RStepD2) j)
-
-private theorem matchRound_encFinish (d : RStepD2 × ℕ) :
-    ∀ i, WordEncoding.encode (((d.1.1.1.1.1, d.1.1.1.1.2.1), (d.1.1.1.2, d.1.1.2.2.1)), d.2) i =
-      WordEncoding.encode d (matchRound_ixFinish i) := by
-  refine fin_add_cases (fin_add_cases (fin_add_cases (fun j => ?_) (fun j => ?_))
-    (fin_add_cases (fun j => ?_) (fun j => ?_))) (fun j => ?_)
-  all_goals simp only [matchRound_ixFinish, Fin.addCases_left, Fin.addCases_right,
-    encode_prod_castAdd', encode_prod_natAdd']
-
-private def matchRound_ixZero :
-    Fin (WordEncoding.width (MinimapBaseSubEnv × ℕ)) → Fin (WordEncoding.width RStepD2) :=
-  Fin.addCases (fun j => (((j.castAdd wN2).castAdd wN).castAdd wN3).castAdd wN)
-    (fun j => ((Fin.natAdd (WordEncoding.width (MinimapBaseSubEnv × (ℕ × ℕ)))
-      j).castAdd wN3).castAdd wN)
-
-private theorem matchRound_encZero (d : RStepD2) : ∀ i, WordEncoding.encode (d.1.1.1.1, d.1.1.2) i =
-      WordEncoding.encode d (matchRound_ixZero i) := by
-  refine fin_add_cases (fun j => ?_) (fun j => ?_)
-  all_goals simp only [matchRound_ixZero, Fin.addCases_left, Fin.addCases_right,
-    encode_prod_castAdd', encode_prod_natAdd']
-
-private def matchRound_iSt1 : Fin (WordEncoding.width RStepD2) :=
-  (Fin.natAdd (WordEncoding.width RStepD0) (Fin.castAdd wN2 (0 : Fin wN))).castAdd wN
-
-private def matchRound_iOne : Fin (WordEncoding.width RStepD2) :=
-  Fin.natAdd (WordEncoding.width RStepD1) (0 : Fin wN)
-
-private theorem matchRound_test_eq (d : RStepD0) (st : ℕ × (ℕ × ℕ)) :
-    test (Cond.eq matchRound_iSt1 matchRound_iOne)
-      (((WordEncoding.encode.prodMap WordEncoding.encode).trans
-        (Fin.appendEquiv (WordEncoding.width RStepD1) (WordEncoding.width ℕ)).toEmbedding)
-        ((d, st), (1 : ℕ))) ↔ st.1 = 1 := by
-  change test (Cond.eq matchRound_iSt1 matchRound_iOne) (WordEncoding.encode ((d, st), (1 : ℕ))) ↔
-    st.1 = 1
-  simp [test, Cond.Holds, matchRound_iSt1, matchRound_iOne, encode_prod_castAdd',
-    encode_prod_natAdd', encode_nat_zero]
-
-private theorem matchRoundHead_state (env : MinimapBaseSubEnv) (subIdx roundIdx r : ℕ)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (matchRoundHeadBase ((env, subIdx, roundIdx), r)) = s := by
-  dsimp only [matchRoundHeadBase, matchRoundHeadProg, MinimapBaseSubEnv.toRoundStepEnv]
+private theorem clientState_matchRoundHeadProg (d : (RoundStepEnv × (ℕ × ℕ)) × ℕ)
+    (s : Memory.State) : (Memory.spec 0).clientState s (matchRoundHeadProg d) = s := by
+  rcases d with ⟨⟨re, subIdx, roundIdx⟩, r⟩
+  dsimp only [matchRoundHeadProg]
   rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
     StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
   split_ifs
@@ -786,37 +640,31 @@ private theorem matchRoundHead_result (env : MinimapBaseSubEnv) (subIdx roundIdx
 private theorem realizes_matchRoundStep :
     Realizes .exact matchRoundStepProg WordEncoding.encode WordEncoding.encode
       MatchRoundStepPre (fun _ _ => 0) := by
-  have h1 := unitOne_realizes.reindex (fun _ : RStepD1 => ())
-    (WordEncoding.encode (α := RStepD1)) (fun i => Fin.elim0 i) (fun _ i => Fin.elim0 i)
-  have hscan := realizes_scanCircleNextBase.reindex
-    (fun d : RStepD2 => (d.1.1.1.1, (d.1.1.1.2.2, d.1.2.2.2)))
-    (WordEncoding.encode (α := RStepD2)) matchRound_ixScan matchRound_encScan
-  have hfin := realizes_matchRoundFinishBase.reindex
-    (fun d : RStepD2 × ℕ => (((d.1.1.1.1.1, d.1.1.1.1.2.1), (d.1.1.1.2, d.1.1.2.2.1)), d.2))
-    (WordEncoding.encode (α := RStepD2 × ℕ)) matchRound_ixFinish matchRound_encFinish
-  have hzero := realizes_matchRoundZeroBufBase.reindex (fun d : RStepD2 => (d.1.1.1.1, d.1.1.2))
-    (WordEncoding.encode (α := RStepD2)) matchRound_ixZero matchRound_encZero
-  refine ((realizes_matchRoundHeadBase.bind₀ (h1.bind₀
-    (Realizes.branch₀ (.eq matchRound_iSt1 matchRound_iOne)
-      (hscan.bind₀ hfin) hzero))).congr fun ⟨⟨env, subIdx, roundIdx⟩, r⟩ => by
-    dsimp only [matchRoundStepProg]
-    congr 1).consequence_valid fun w ⟨⟨env, subIdx, roundIdx⟩, r⟩ s _ _ _ h => ?_
-  obtain ⟨X, hew, hv, hsub, hrnd, hr⟩ := h
-  subst hew
-  refine ⟨⟨X, rfl, hv, hsub, hrnd, hr⟩, Nat.one_lt_pow hv.w_pos.ne' (by decide), ?_⟩
-  have ha_lt : readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + r) *
-      env.idBits) env.idBits env.mm.w s.mem < env.mm.uLeaf :=
-    hv.uLeaf_eq ▸ readBitsAt_lt _ _ _ _ _
-  rw [matchRoundHead_state, StateTransitionSpec.clientState_pure,
-    StateTransitionSpec.clientResult_pure, if_congr (matchRound_test_eq _ _) rfl rfl]
-  rw [matchRoundHead_result]
-  dsimp only
-  split_ifs with hact hpa
-  · simp only [scanCircleNextBase]
-    rw [clientState_scanCircleNextProg]
-    exact ⟨⟨X, trivial, hv, hrnd, hpa⟩, ⟨X, trivial, hv, hsub, hr, ha_lt⟩⟩
-  all_goals dsimp only at *
-  all_goals exact ⟨X, rfl, hv, hr⟩
+  realize [realizes_matchRoundHeadBase, realizes_scanCircleNextBase,
+    realizes_matchRoundFinishBase, realizes_matchRoundZeroBufBase]
+  all_goals
+    clear hwords
+    rcases d with ⟨⟨env, subIdx, roundIdx⟩, r⟩
+    obtain ⟨X, hew, hv, hsub, hrnd, hr⟩ := h
+    subst hew
+    have ha_lt : readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + r) *
+        env.idBits) env.idBits env.mm.w s.mem < env.mm.uLeaf :=
+      hv.uLeaf_eq ▸ readBitsAt_lt _ _ _ _ _
+    try rw [show matchRoundHeadBase ((env, subIdx, roundIdx), r) =
+        matchRoundHeadProg ((env.toRoundStepEnv, subIdx, roundIdx), r) from rfl,
+      clientState_matchRoundHeadProg] at *
+    try rw [matchRoundHead_result] at *
+    try rw [show scanCircleNextBase (env, roundIdx, _) =
+        scanCircleNextProg (env.scan, roundIdx, _) from rfl,
+      clientState_scanCircleNextProg] at *
+    dsimp only at *
+    try split_ifs at *
+    all_goals first
+      | exact Nat.one_lt_pow hv.w_pos.ne' (by decide)
+      | exact ⟨X, rfl, hv, hsub, hrnd, hr⟩
+      | exact ⟨X, rfl, hv, hrnd, by assumption⟩
+      | exact ⟨X, rfl, hv, hsub, hr, ha_lt⟩
+      | exact ⟨X, rfl, hv, hr⟩
 
 /-- Bounded loop running `fuel` steps of `matchRoundStepProg` from index `r₀`. -/
 @[expose] def matchRoundLoopProg : ((MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ
@@ -832,33 +680,20 @@ theorem realizes_matchRoundLoop :
       prog_cost [matchRoundStepProg, matchRoundHeadBase, matchRoundHeadProg,
         memoryCost_readBitsAtGenProg]
 
-private theorem clientState_matchRoundHead {d a t} :
-    ((Memory.spec 0).clientState t (matchRoundHeadProg (d, a))).frontier = t.frontier := by
-  dsimp only [matchRoundHeadProg]
-  rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
-    StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
-  split_ifs
-  · rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
-    split_ifs
-    all_goals rw [StateTransitionSpec.clientState_pure]
-  · rw [StateTransitionSpec.clientState_pure]
-
 /-- `matchRoundStepProg` preserves the memory frontier. -/
 theorem frontier_matchRoundStep {d a t} :
     ((Memory.spec 0).clientState t (matchRoundStepProg (d, a))).frontier = t.frontier := by
   rcases d with ⟨env, subIdx, roundIdx⟩
   dsimp only [matchRoundStepProg, matchRoundHeadBase, scanCircleNextBase,
     matchRoundFinishBase, matchRoundFinishProg, matchRoundZeroBufBase, matchRoundZeroBufProg]
-  rw [StateTransitionSpec.clientState_bind]
-  rcases (Memory.spec 0).clientResult t
-      (matchRoundHeadProg ((env.toRoundStepEnv, subIdx, roundIdx), a)) with ⟨ok, ball, pa⟩
+  rw [StateTransitionSpec.clientState_bind, clientState_matchRoundHeadProg]
   split_ifs
   · rw [StateTransitionSpec.clientState_bind, clientState_scanCircleNextProg]
     split_ifs
     all_goals repeat rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
-    all_goals rw [StateTransitionSpec.clientState_pure, clientState_matchRoundHead]
+    all_goals rw [StateTransitionSpec.clientState_pure]
   · rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
-      StateTransitionSpec.clientState_pure, clientState_matchRoundHead]
+      StateTransitionSpec.clientState_pure]
 
 private abbrev MatchStepPost (env : MinimapBaseSubEnv) (subIdx r : ℕ) (a : Fin env.mm.uLeaf)
     (rm : Option (Fin env.mm.nLeaf)) (s : Memory.State) (res : ℕ) (s' : Memory.State) : Prop :=
@@ -875,6 +710,24 @@ private abbrev MatchStepPost (env : MinimapBaseSubEnv) (subIdx r : ℕ) (a : Fin
     readBitsAt env.mm.streamBase off width env.mm.w s'.mem =
       readBitsAt env.mm.streamBase off width env.mm.w s.mem)
 
+private theorem matchRoundLoop_subTab_disj_buf {X fr subIdx : ℕ} {env : MinimapBaseSubEnv}
+    (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
+    (u : Fin env.mm.uLeaf) : env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
+        env.mm.subEntryBits + env.mm.subEntryBits ≤ env.bufOff ∨
+    env.bufEndBit ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
+        env.mm.subEntryBits := by
+  obtain ⟨_, hhi⟩ := hv.toScanValid.subTab_hi_le_tables hsub
+  have hm := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) u.isLt
+  have hlo : env.mm.mmTabBitOff ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
+      env.mm.subEntryBits := by
+    have := hv.subTabOff_eq
+    dsimp only [MinimapBaseSubEnv.mm] at *
+    wram_omega
+  have hdb := hv.tables_buf_disjoint
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
+  simp only [Nat.add_mul, Nat.one_mul] at hhi hlo hm ⊢
+  wram_omega
+
 private theorem matchRoundStepProg_ft_writeSub {X subIdx r : ℕ} {env : MinimapBaseSubEnv}
     {s : Memory.State} (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
     (hsub : subIdx < env.chooseUn) (hr : r < env.mm.nLeaf) (a : Fin env.mm.uLeaf)
@@ -886,8 +739,7 @@ private theorem matchRoundStepProg_ft_writeSub {X subIdx r : ℕ} {env : Minimap
       env.rep.slotBits env.mm.w p1 (1 + b.val)
     MatchStepPost env subIdx r a (some b) s (r + 1) ⟨p2, s.frontier⟩ := by
   have hmul_a := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) a.isLt
-  have hmul_r := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hr
-  have hr1 := writeBitsAt_region_step env.scan hv.w_pos hwf hv.subEntryBits_le_w
+  have hr1 := writeBitsAt_region_step env.mm.streamBase env.mm.w hv.w_pos hwf hv.subEntryBits_le_w
     (lo := env.mm.subTabOff + subIdx * env.mm.uLeaf * env.mm.subEntryBits)
     (hi := env.mm.subTabOff + (subIdx + 1) * env.mm.uLeaf * env.mm.subEntryBits)
     (bitPos := env.mm.subTabOff + (subIdx * env.mm.uLeaf + a.val) * env.mm.subEntryBits)
@@ -899,38 +751,29 @@ private theorem matchRoundStepProg_ft_writeSub {X subIdx r : ℕ} {env : Minimap
       simp only [Nat.add_mul, Nat.one_mul] at hmul_a ⊢
       omega)
   have hbuf_hi : env.bufOff + r * env.rep.slotBits + env.rep.slotBits ≤ env.bufEndBit := by
-    have hm_r : r * env.rep.slotBits + env.rep.slotBits ≤ env.mm.nLeaf * env.rep.slotBits :=
-      Nat.succ_mul r env.rep.slotBits ▸ Nat.mul_le_mul_right env.rep.slotBits hr
+    have := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hr
     dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
     wram_omega
-  have hr2 := writeBitsAt_region_step env.scan (s := ⟨_, s.frontier⟩) hv.w_pos hr1.1
-    hv.slotBits_le_w (lo := env.bufOff) (hi := env.bufEndBit)
+  have hr2 := writeBitsAt_region_step env.mm.streamBase env.mm.w (s := ⟨_, s.frontier⟩)
+    hv.w_pos hr1.1 hv.slotBits_le_w (lo := env.bufOff) (hi := env.bufEndBit)
     (bitPos := env.bufOff + r * env.rep.slotBits) (width := env.rep.slotBits) (val := 1 + b.val)
     (Nat.le_add_right _ _) hbuf_hi
-  have hd_tb := hv.tables_buf_disjoint
-  have htab_lo : env.mm.mmTabBitOff ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + a.val) *
-      env.mm.subEntryBits := by
-    have := hv.subTabOff_eq
-    dsimp only [MinimapBaseSubEnv.mm] at *
-    wram_omega
-  obtain ⟨_, htab_hi⟩ := hv.toScanValid.subTab_hi_le_tables hsub
-  simp only [Nat.add_mul, Nat.one_mul] at hmul_a hmul_r htab_lo htab_hi
+  have hdisj := matchRoundLoop_subTab_disj_buf hv hsub a
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
   have hb_lt : 1 + b.val < 2 ^ env.rep.slotBits :=
-    (by
-      have hb_n : b.val < env.scan.elem.base.ctx.env.nLeaf := b.isLt
-      omega : 1 + b.val < 2 * env.scan.elem.base.ctx.env.nLeaf + 1).trans
-      hv.two_nLeaf_lt_slotBits
+    (Nat.lt_succ_of_le (by omega : 1 + b.val ≤ 2 * env.mm.nLeaf)).trans hv.two_nLeaf_lt_slotBits
   refine ⟨rfl, hr2.1, rfl, hr2.2.2.1 hb_lt, fun b' hb' => ?_,
     fun off wid db ds => (hr2.2.2.2.1 off wid (by
-        simp only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at db ⊢
-        exact db)).trans (hr1.2.2.2.1 off wid (by
-        simp only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at ds ⊢
-        exact ds rfl))⟩
+      simp only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at db ⊢
+      exact db)).trans (hr1.2.2.2.1 off wid (by
+      simp only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at ds ⊢
+      exact ds rfl))⟩
   rw [← Option.some.inj hb', hr2.2.2.2.1 _ _ (by
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep]
-    simp only [Nat.add_mul]
-    wram_omega)]
+    rcases hdisj with h | h
+    · left
+      exact h.trans (Nat.le_add_right _ _)
+    · right
+      exact hbuf_hi.trans h)]
   exact hr1.2.2.1 ((by nlinarith [hr, b.isLt] : 1 + r + env.mm.nLeaf * b.val ≤
     env.mm.nLeaf * env.mm.nLeaf).trans_lt hv.subEntry_lt_pow)
 
@@ -1032,7 +875,7 @@ private theorem matchRoundStepProg_ft_zeroBuf {X subIdx r : ℕ} {env : MinimapB
       writeBitsAtGenProg (⟨env.mm.streamBase, env.bufOff + r * env.rep.slotBits,
         env.rep.slotBits, env.mm.w⟩, 0)
       pure (r + 1)) 4 env.writeRegion (MatchStepPost env subIdx r a rm s) := by
-  have hrb := writeBitsAt_region_step env.scan hv.w_pos hwf hv.slotBits_le_w
+  have hrb := writeBitsAt_region_step env.mm.streamBase env.mm.w hv.w_pos hwf hv.slotBits_le_w
     (lo := env.bufOff) (hi := env.bufEndBit) (bitPos := env.bufOff + r * env.rep.slotBits)
     (width := env.rep.slotBits) (val := 0) (Nat.le_add_right _ _) (by
       have := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hr
@@ -1065,35 +908,41 @@ private theorem matchRoundStepProg_ft_active {X subIdx roundIdx r : ℕ} {env : 
         (DynamicMatching.roundMatchOpt (scheme ⟨roundIdx, hrnd⟩) A B a) s) := by
   intro si S a
   set rm := DynamicMatching.roundMatchOpt (scheme ⟨roundIdx, hrnd⟩) A B a
-  obtain ⟨hpa_eq, hpa_lt, _, hspec⟩ := scanCircle_at_round hrnd hsch hA hB (a := a) haA
+  obtain ⟨hpa_eq, hpa_lt, hnz_lt, hspec⟩ := scanCircle_at_round hrnd hsch hA hB (a := a) haA
+  set nextZ := scanCircleNextIdx
+    ((scanCircleStepPure (fun z => readBitsAt env.mm.streamBase (env.actOff + z) 1 env.mm.w s.mem)
+      (fun z => readBitsAt env.mm.streamBase (env.schemeOff + (roundIdx *
+        (env.mm.uLeaf + env.mm.nLeaf) + z) * (env.idBits + 1)) (env.idBits + 1) env.mm.w s.mem)
+      (scheme ⟨roundIdx, hrnd⟩ (Fin.castAdd env.mm.nLeaf a)).val)^[env.mm.uLeaf + env.mm.nLeaf]
+      ⟨0, 0, env.mm.uLeaf + env.mm.nLeaf, 0, env.mm.uLeaf + env.mm.nLeaf, 0⟩)
   have hr_head := matchRoundHeadProg_ft_one
     (readBitsAt_base_ft_val hv (hv.elem_entry_lt hsub hr) (helem si ⟨r, hr⟩))
-    (readBitsAt_base_ft_val hv (hv.act_entry_lt (a.isLt.trans_le (Nat.le_add_right _ _)))
+    (readBitsAt_base_ft_val hv (env.act_entry_lt (a.isLt.trans_le (Nat.le_add_right _ _)))
       ((hA a).trans (ite_eq_left haA)))
     (readBitsAt_base_ft_val hv
-      (hv.scheme_entry_lt hrnd (a.isLt.trans_le (Nat.le_add_right _ _))) hpa_eq) hpa_lt
+      (env.scheme_entry_lt hrnd (a.isLt.trans_le (Nat.le_add_right _ _))) hpa_eq) hpa_lt
   have hsc := scanCircleNextProg_ft hv.toScanValid hrnd hpa_lt
   change (if h : _ then _ else _) = rm at hspec
   unfold matchRoundStepProg matchRoundHeadBase scanCircleNextBase
     matchRoundFinishBase matchRoundFinishProg matchRoundZeroBufBase matchRoundZeroBufProg
-  refine (hr_head.call_eq (c₂ := 4 * (env.mm.uLeaf + env.mm.nLeaf) + 8)
-    (Set.empty_subset _) ?_).mono (by omega) fun _ _ => id
-  dsimp only
-  rw [ite_eq_left rfl]
-  refine (hsc.call_eq (c₂ := 8) (Set.empty_subset _) ?_).mono (by
-    dsimp only [MinimapBaseSubEnv.mm] at *
-    omega) fun _ _ => id
-  split_ifs with hge
-  · set b : Fin env.mm.nLeaf := ⟨_ - env.mm.uLeaf, Nat.sub_lt_left_of_lt_add hge.1 hge.2⟩
-    have hrm_eq : rm = some b := ((dite_eq_left hge).symm.trans hspec).symm
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapBaseSubEnv.actOff,
+    MinimapBaseSubEnv.schemeOff, MinimapBaseSubEnv.idBits, MinimapBaseSubEnv.bufOff]
+    at hnz_lt hspec ⊢
+  framed_triple [hr_head, hsc]
+  · rename_i hge'
+    have hge1 : env.mm.uLeaf ≤ nextZ := hge'.1
+    set b : Fin env.mm.nLeaf := ⟨nextZ - env.mm.uLeaf, Nat.sub_lt_left_of_lt_add hge1 hnz_lt⟩
+    have hrm_eq : rm = some b := ((dite_eq_left hge').symm.trans hspec).symm
     have hwb := matchRoundStepProg_ft_writeBoth hv hwf hsub hr a b
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.actOff,
-      MinimapBaseSubEnv.schemeOff, MinimapBaseSubEnv.idBits] at hwb ⊢
-    exact hrm_eq ▸ hwb
-  · have hrm_eq : rm = none := ((dite_eq_right hge).symm.trans hspec).symm
+    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapBaseSubEnv.actOff,
+      MinimapBaseSubEnv.schemeOff, MinimapBaseSubEnv.idBits, MinimapBaseSubEnv.bufOff] at hwb
+    exact (hrm_eq ▸ hwb).mono le_rfl fun _ _ => id
+  · rename_i hneg
+    have hrm_eq : rm = none := ((dite_eq_right hneg).symm.trans hspec).symm
     have hzb := matchRoundStepProg_ft_zeroBuf (subIdx := subIdx) (a := a) hv hwf hr hrm_eq
     dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapBaseSubEnv.bufOff] at hzb
-    exact hzb.mono (by omega) fun _ _ => id
+    exact hzb.mono le_rfl fun _ _ => id
+  · omega
 
 private theorem matchRoundStepProg_ft {X subIdx roundIdx r : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
@@ -1115,53 +964,23 @@ private theorem matchRoundStepProg_ft {X subIdx roundIdx r : ℕ} {env : Minimap
       rw [hA a, ite_eq_right haA]
     have hr_head := matchRoundHeadProg_ft_zero (roundIdx := roundIdx)
       (readBitsAt_base_ft_val hv (hv.elem_entry_lt hsub hr) (helem si ⟨r, hr⟩))
-      (readBitsAt_base_ft_val hv (hv.act_entry_lt (a.isLt.trans_le (Nat.le_add_right _ _))) hact0)
+      (readBitsAt_base_ft_val hv (env.act_entry_lt (a.isLt.trans_le (Nat.le_add_right _ _))) hact0)
+    have hzb := matchRoundStepProg_ft_zeroBuf (subIdx := subIdx) (a := a) hv hwf hr
+      (DynamicMatching.roundMatchOpt_eq_none_of_not_mem (scheme ⟨roundIdx, hrnd⟩) A B haA)
     unfold matchRoundStepProg matchRoundHeadBase matchRoundZeroBufBase matchRoundZeroBufProg
-    refine (hr_head.call_eq (c₂ := 4) (Set.empty_subset _) ?_).mono (by omega) fun _ _ => id
-    dsimp only [MinimapBaseSubEnv.toRoundStepEnv]
-    rw [ite_eq_right (by decide)]
-    exact matchRoundStepProg_ft_zeroBuf hv hwf hr
-      (DynamicMatching.roundMatchOpt_eq_none_of_not_mem _ A B haA)
+    framed_triple [hr_head, (by decide : (0 : ℕ) ≠ 1), hzb]
 
-private theorem preserve_elem_scheme {X fr : ℕ} {env : MinimapBaseSubEnv}
-    {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
-    {s t : Memory.State} (hv : env.Valid X fr) (helem : ElemTabRep env.scan.elem s.mem)
-    (hsch : SchemeRep env scheme s.mem)
-    (hdisj : ∀ off width, (off + width ≤ env.mm.mmTabBitOff ∨ mmTablesEndOff env.mm env.rep ≤ off) →
-      (off + width ≤ env.actOff ∨ env.scan.actEndBit ≤ off) →
-      (off + width ≤ env.bufOff ∨ env.bufEndBit ≤ off) → readBitsAt env.mm.streamBase off width
-        env.mm.w t.mem = readBitsAt env.mm.streamBase off width env.mm.w s.mem) :
-    ElemTabRep env.scan.elem t.mem ∧ SchemeRep env scheme t.mem := by
-  have := hv.idBits_pos
-  refine ⟨fun si r => ?_, fun i z => ?_⟩
-  · have hi : si.val * env.mm.nLeaf + r.val < env.chooseUn * env.mm.nLeaf := by
-      dsimp only [MinimapBaseSubEnv.chooseUn, MinimapBaseSubEnv.mm] at *
-      have hsi : si.val < env.scan.elem.base.chooseUn := hv.chooseUn_eq.symm ▸ si.isLt
-      have := StrideOmega.mul_add_le_of_lt (s := env.scan.elem.base.ctx.env.nLeaf) hsi
-      omega
-    have hmul := StrideOmega.mul_add_le_of_lt (s := env.idBits) hi
-    have hte := hv.tables_elem_disjoint
-    have hea := hv.elem_act_disjoint
-    have heb := hv.elem_buf_disjoint
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-    exact (hdisj _ _ (by wram_omega) (by wram_omega) (by wram_omega)).trans (helem si r)
-  · have hi : i.val * (env.mm.uLeaf + env.mm.nLeaf) + z.val < env.mm.uLeaf *
-        (env.mm.uLeaf + env.mm.nLeaf) := by
-      have := StrideOmega.mul_add_le_of_lt (s := env.mm.uLeaf + env.mm.nLeaf) i.isLt
-      omega
-    have hmul := StrideOmega.mul_add_le_of_lt (s := env.idBits + 1) hi
-    have hst := hv.scheme_tables_disjoint
-    have hsa := hv.scheme_act_disjoint
-    have hsb := hv.scheme_buf_disjoint
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-    rw [show env.schemeOff + i.val * ((env.scan.elem.base.ctx.env.uLeaf +
-        env.scan.elem.base.ctx.env.nLeaf) * (env.scan.elem.idBits + 1)) +
-        z.val * (env.scan.elem.idBits + 1) = env.schemeOff +
-        (i.val * (env.scan.elem.base.ctx.env.uLeaf + env.scan.elem.base.ctx.env.nLeaf) +
-        z.val) * (env.scan.elem.idBits + 1) by ring]
-    refine (hdisj _ _ (by wram_omega) (by wram_omega) (by wram_omega)).trans ?_
-    convert hsch i z using 2
-    ring
+private theorem preserve_elem_of_disj {X fr : ℕ} {env : MinimapBaseSubEnv} {s t : Memory.State}
+    (hv : env.Valid X fr) (helem : ElemTabRep env.scan.elem s.mem)
+    (hdisj : ∀ off width, env.elemOff ≤ off → off + width ≤ env.scan.elem.elemEndBit →
+      readBitsAt env.mm.streamBase off width env.mm.w t.mem =
+        readBitsAt env.mm.streamBase off width env.mm.w s.mem) :
+    ElemTabRep env.scan.elem t.mem := fun si r => by
+  have hsi : si.val < env.scan.elem.base.chooseUn := by
+    rw [hv.chooseUn_eq]
+    exact si.isLt
+  obtain ⟨_, hhi, hend⟩ := env.scan.elem.elemEntry_bounds hsi r.isLt
+  exact (hdisj _ _ (Nat.le_add_right _ _) (hhi.trans hend)).trans (helem si r)
 
 private theorem matchRound_preserve_ctx {X subIdx : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s t : Memory.State}
@@ -1176,22 +995,37 @@ private theorem matchRound_preserve_ctx {X subIdx : ℕ} {env : MinimapBaseSubEn
         readBitsAt env.mm.streamBase off width env.mm.w s.mem) :
     ElemTabRep env.scan.elem t.mem ∧ SchemeRep env scheme t.mem ∧
       ActARep env A t.mem ∧ ActBRep env B t.mem := by
-  obtain ⟨_, _⟩ := hv.toScanValid.subTab_hi_le_tables hsub
-  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-  have hpes := preserve_elem_scheme (t := t) hv helem hsch fun o w dt _ db =>
+  have hsub_disj : ∀ off width, (off + width ≤ env.mm.mmTabBitOff ∨
+        mmTablesEndOff env.mm env.rep ≤ off) →
+      (off + width ≤ env.bufOff ∨ env.bufEndBit ≤ off) →
+      readBitsAt env.mm.streamBase off width env.mm.w t.mem =
+        readBitsAt env.mm.streamBase off width env.mm.w s.mem := fun o w dt db =>
     hdisj o w db (by
-      have dt' : o + w ≤ env.scan.elem.base.ctx.env.mmTabBitOff ∨
-          mmTablesEndOff env.scan.elem.base.ctx.env env.scan.elem.base.ctx.layout ≤ o := dt
-      omega)
-  have hta := hv.tables_act_disjoint
-  have hab := hv.act_buf_disjoint
-  refine ⟨hpes.1, hpes.2, fun u => ?_, fun b => ?_⟩
-  · have hu := u.isLt
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hu ⊢
-    exact (hdisj _ _ (by wram_omega) (by wram_omega)).trans (hA u)
-  · have hb := b.isLt
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hb ⊢
-    exact (hdisj _ _ (by wram_omega) (by wram_omega)).trans (hB b)
+      have hsub_hi := hv.toScanValid.subTab_hi_le_tables hsub
+      dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at dt ⊢
+      wram_omega [hsub_hi])
+  refine ⟨preserve_elem_of_disj hv helem fun o w _ _ => hsub_disj o w
+      (by wram_omega [hv.tables_elem_disjoint]) (by wram_omega [hv.elem_buf_disjoint]),
+    fun i z => ?_, fun u => by
+      have hu := u.isLt
+      dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hu hsub_disj ⊢
+      exact (hsub_disj _ _ (by wram_omega [hv.tables_act_disjoint])
+        (by wram_omega [hv.act_buf_disjoint])).trans (hA u), fun b => by
+      have hb := b.isLt
+      dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hb hsub_disj ⊢
+      exact (hsub_disj _ _ (by wram_omega [hv.tables_act_disjoint])
+        (by wram_omega [hv.act_buf_disjoint])).trans (hB b)⟩
+  have hi := i.isLt
+  have hz := z.isLt
+  have hst := hv.scheme_tables_disjoint
+  have hsb := hv.scheme_buf_disjoint
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapScanEnv.schemeEndBit]
+    at hi hz hst hsb hsub_disj ⊢
+  have h1 := StrideOmega.mul_add_le_of_lt (s := (env.scan.elem.base.ctx.env.uLeaf +
+    env.scan.elem.base.ctx.env.nLeaf) * (env.idBits + 1)) hi
+  have h2 := StrideOmega.mul_add_le_of_lt (s := env.idBits + 1) hz
+  rw [Nat.mul_assoc] at hst hsb
+  exact (hsub_disj _ _ (by wram_omega) (by wram_omega)).trans (hsch i z)
 
 private abbrev SubTabLoopCell {uLeaf nLeaf : ℕ} (scheme : DynamicMatching.Scheme uLeaf nLeaf)
     (S : { S : Finset (Fin uLeaf) // S.card = nLeaf })
@@ -1225,24 +1059,6 @@ private def MatchRoundLoopInv (env : MinimapBaseSubEnv)
     readBitsAt env.mm.streamBase off width env.mm.w t.mem =
       readBitsAt env.mm.streamBase off width env.mm.w s.mem)
 
-private theorem matchRoundLoop_subTab_disj_buf {X fr subIdx : ℕ} {env : MinimapBaseSubEnv}
-    (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
-    (u : Fin env.mm.uLeaf) : env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
-        env.mm.subEntryBits + env.mm.subEntryBits ≤ env.bufOff ∨
-    env.bufEndBit ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
-        env.mm.subEntryBits := by
-  obtain ⟨_, hhi⟩ := hv.toScanValid.subTab_hi_le_tables hsub
-  have hm := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) u.isLt
-  have hlo : env.mm.mmTabBitOff ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
-      env.mm.subEntryBits := by
-    have := hv.subTabOff_eq
-    dsimp only [MinimapBaseSubEnv.mm] at *
-    wram_omega
-  have hdb := hv.tables_buf_disjoint
-  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-  simp only [Nat.add_mul, Nat.one_mul] at hhi hlo hm ⊢
-  wram_omega
-
 private theorem matchRoundLoop_step_disj_buf {X fr subIdx k : ℕ} {env : MinimapBaseSubEnv}
     (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn) (hk : k < env.mm.nLeaf)
     (u : Fin env.mm.uLeaf) : env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
@@ -1257,54 +1073,12 @@ private theorem matchRoundLoop_step_disj_buf {X fr subIdx k : ℕ} {env : Minima
   exact (matchRoundLoop_subTab_disj_buf hv hsub u).elim
     (fun h => .inl (h.trans (Nat.le_add_right _ _))) (fun h => .inr (hbuf_hi.trans h))
 
-private theorem matchRoundLoop_step_sub_eq {X subIdx roundIdx k : ℕ} {env : MinimapBaseSubEnv}
-    {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
-    {s t t' : Memory.State} (hv : env.Valid X s.frontier) (hsub : subIdx < env.chooseUn)
-    (hrnd : roundIdx < env.mm.uLeaf) (hk : k < env.mm.nLeaf)
-    (hinv : MatchRoundLoopInv env scheme s subIdx roundIdx (hv.chooseUn_eq ▸ hsub) hrnd k k t)
-    (hsub' : SubTabWriteAt env scheme hv hsub hrnd hk t'.mem)
-    (hbp : StepDisjFrom env scheme hv hsub hrnd hk t t') :
-    let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-    let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
-    let ak := S.val.orderEmbOfFin S.property ⟨k, hk⟩
-    readBitsAt env.mm.streamBase (env.mm.subTabOff + (subIdx * env.mm.uLeaf + ak.val) *
-          env.mm.subEntryBits) env.mm.subEntryBits env.mm.w t'.mem = SubTabLoopCell scheme S
-      (DynamicMatching.stateAt scheme S.val Finset.univ roundIdx) (scheme ⟨roundIdx, hrnd⟩)
-      (k + 1) ak := by
-  set S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-    ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-  set ak := S.val.orderEmbOfFin S.property ⟨k, hk⟩
-  set st := DynamicMatching.stateAt scheme S.val Finset.univ roundIdx
-  set π := scheme ⟨roundIdx, hrnd⟩
-  have hak_rank : ((S.val.orderIsoOfFin S.property).symm
-      ⟨ak, S.val.orderEmbOfFin_mem S.property ⟨k, hk⟩⟩).val = k :=
-    congrArg Fin.val ((S.val.orderIsoOfFin S.property).symm_apply_apply ⟨k, hk⟩)
-  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-  have huS := S.val.orderEmbOfFin_mem S.property ⟨k, hk⟩
-  cases hrm : DynamicMatching.roundMatchOpt π st.1 st.2 ak with
-  | none =>
-    dsimp only [S, st, π, ak, MinimapBaseSubEnv.mm] at hrm
-    rw [hbp _ _ (matchRoundLoop_step_disj_buf hv hsub hk ak)
-        (fun hm => by
-          dsimp only [MinimapBaseSubEnv.mm] at hm
-          simp only [hrm, Option.isSome_none, Bool.false_eq_true] at hm),
-      hinv.2.2.2.2.1 ak]
-    dsimp only [SubTabLoopCell, S, st, π, ak] at hrm huS ⊢
-    simp only [huS, ↓reduceDIte, hrm, Option.isNone_none, or_true, and_true]
-  | some b =>
-    have hmb := DynamicMatching.matching_apply scheme S.val S.property.le ⟨ak, huS⟩
-    rw [DynamicMatching.matchOpt_eq_matchOptOn,
-      DynamicMatching.matchOptOn_eq_some_of_roundMatchOpt scheme S.val Finset.univ hrnd hrm] at hmb
-    dsimp only [SubTabLoopCell, S, st, π, ak] at hrm hmb huS hak_rank ⊢
-    simp only [huS, ↓reduceDIte, hrm, Option.isNone_some, Bool.false_eq_true, false_or,
-      Nat.lt_succ_self k, not_true_eq_false, and_false, ↓reduceIte, hak_rank]
-    have hsb := hsub' b hrm
-    dsimp only [MinimapBaseSubEnv.mm, S, ak] at hsb
-    exact (congrArg Fin.val (Option.some.inj hmb)).symm ▸ hsb
-
 private theorem strided_cell_le {base off w i j : ℕ} (h : i < j) :
-    base + (off + i + 1) * w ≤ base + (off + j) * w :=
-  Nat.add_le_add_left (Nat.mul_le_mul_right w (by omega)) base
+    base + (off + i) * w + w ≤ base + (off + j) * w := by
+  calc base + (off + i) * w + w
+      = base + ((off + i) * w + 1 * w) := by rw [Nat.add_assoc, Nat.one_mul]
+    _ = base + (off + i + 1) * w := by rw [← Nat.add_mul]
+    _ ≤ base + (off + j) * w := Nat.add_le_add_left (Nat.mul_le_mul_right w (by omega)) base
 
 private theorem matchRoundLoop_step_sub {X subIdx roundIdx k : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
@@ -1313,34 +1087,58 @@ private theorem matchRoundLoop_step_sub {X subIdx roundIdx k : ℕ} {env : Minim
     (hinv : MatchRoundLoopInv env scheme s subIdx roundIdx (hv.chooseUn_eq ▸ hsub) hrnd k k t)
     (hsub' : SubTabWriteAt env scheme hv hsub hrnd hk t'.mem)
     (hbp : StepDisjFrom env scheme hv hsub hrnd hk t t') (u : Fin env.mm.uLeaf) :
-    let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-    let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
+    let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
+      ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
     readBitsAt env.mm.streamBase (env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
           env.mm.subEntryBits) env.mm.subEntryBits env.mm.w t'.mem = SubTabLoopCell scheme S
       (DynamicMatching.stateAt scheme S.val Finset.univ roundIdx) (scheme ⟨roundIdx, hrnd⟩)
       (k + 1) u := by
   set S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
     ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-  let ak := S.val.orderEmbOfFin S.property ⟨k, hk⟩
-  by_cases hu : u = ak
-  · exact hu ▸ matchRoundLoop_step_sub_eq hv hsub hrnd hk hinv hsub' hbp
-  · have hak_rank : ((S.val.orderIsoOfFin S.property).symm
-        ⟨ak, S.val.orderEmbOfFin_mem S.property ⟨k, hk⟩⟩).val = k :=
-      congrArg Fin.val ((S.val.orderIsoOfFin S.property).symm_apply_apply ⟨k, hk⟩)
-    have hu_ne : ak.val ≠ u.val := Fin.val_ne_of_ne (Ne.symm hu)
-    rw [hbp _ _ (matchRoundLoop_step_disj_buf hv hsub hk u) (fun _ =>
-      (Nat.lt_or_gt_of_ne hu_ne).elim (fun h => .inr (strided_cell_le h)) (fun h => .inl (by
-        have := strided_cell_le (base := env.mm.subTabOff) (off := subIdx * env.mm.uLeaf)
-          (w := env.mm.subEntryBits) h
-        dsimp only [ak, S] at this
-        rw [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at this
-        exact this))), hinv.2.2.2.2.1 u]
-    by_cases huS : u ∈ S.val
-    · have hne_rk : ((S.val.orderIsoOfFin S.property).symm ⟨u, huS⟩).val ≠ k := fun heq =>
-        hu (congrArg Subtype.val ((S.val.orderIsoOfFin S.property).symm.injective
+  have huS := S.val.orderEmbOfFin_mem S.property ⟨k, hk⟩
+  have hak_rank : ((S.val.orderIsoOfFin S.property).symm ⟨_, huS⟩).val = k :=
+    congrArg Fin.val ((S.val.orderIsoOfFin S.property).symm_apply_apply ⟨k, hk⟩)
+  by_cases hu : u = S.val.orderEmbOfFin S.property ⟨k, hk⟩
+  · subst hu
+    cases hrm : DynamicMatching.roundMatchOpt (scheme ⟨roundIdx, hrnd⟩)
+        (DynamicMatching.stateAt scheme S.val Finset.univ roundIdx).1
+        (DynamicMatching.stateAt scheme S.val Finset.univ roundIdx).2
+        (S.val.orderEmbOfFin S.property ⟨k, hk⟩) with
+    | none =>
+      have hrm' := hrm
+      dsimp only [S] at hrm'
+      rw [hbp _ _ (matchRoundLoop_step_disj_buf hv hsub hk _)
+          (fun hm => by simp only [hrm', Option.isSome_none, Bool.false_eq_true] at hm),
+        hinv.2.2.2.2.1 _]
+      dsimp only [SubTabLoopCell, S] at hrm huS ⊢
+      simp only [huS, ↓reduceDIte, hrm, Option.isNone_none, or_true, and_true]
+    | some b =>
+      have hmb := DynamicMatching.matching_apply scheme S.val S.property.le ⟨_, huS⟩
+      rw [DynamicMatching.matchOpt_eq_matchOptOn,
+        DynamicMatching.matchOptOn_eq_some_of_roundMatchOpt
+          scheme S.val Finset.univ hrnd hrm] at hmb
+      dsimp only [SubTabLoopCell, S] at hrm hmb huS hak_rank ⊢
+      simp only [huS, ↓reduceDIte, hrm, Option.isNone_some, Bool.false_eq_true, false_or,
+        Nat.lt_succ_self k, not_true_eq_false, and_false, ↓reduceIte, hak_rank]
+      have hsb := hsub' b hrm
+      dsimp only [MinimapBaseSubEnv.mm, S] at hsb
+      exact (congrArg Fin.val (Option.some.inj hmb)).symm ▸ hsb
+  · rw [hbp _ _ (matchRoundLoop_step_disj_buf hv hsub hk u) (fun _ =>
+        (Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne hu)).elim (fun h => Or.inl (strided_cell_le h))
+          (fun h => Or.inr (by
+            have h' := strided_cell_le (base := env.mm.subTabOff) (off := subIdx * env.mm.uLeaf)
+              (w := env.mm.subEntryBits) h
+            rw [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc]
+            exact h'))),
+      hinv.2.2.2.2.1 u]
+    by_cases huS' : u ∈ S.val
+    · have hne_rk : ((S.val.orderIsoOfFin S.property).symm ⟨u, huS'⟩).val ≠ k := fun heq => hu
+        (congrArg Subtype.val ((S.val.orderIsoOfFin S.property).symm.injective
           (Fin.ext (heq.trans hak_rank.symm))))
-      simp only [SubTabLoopCell, S, huS, ↓reduceDIte, Nat.lt_succ_iff_lt_or_eq, hne_rk, or_false]
-    · simp only [SubTabLoopCell, S, huS, ↓reduceDIte]
+      dsimp only [SubTabLoopCell, S] at huS' hne_rk ⊢
+      simp only [huS', ↓reduceDIte, Nat.lt_succ_iff_lt_or_eq, hne_rk, or_false]
+    · dsimp only [SubTabLoopCell, S] at huS' ⊢
+      simp only [huS', ↓reduceDIte]
 
 private theorem matchRoundLoop_end_sub {uLeaf nLeaf roundIdx : ℕ}
     (scheme : DynamicMatching.Scheme uLeaf nLeaf) (hrnd : roundIdx < uLeaf)
@@ -1356,15 +1154,13 @@ private theorem matchRoundLoop_end_sub {uLeaf nLeaf roundIdx : ℕ}
   set π := scheme ⟨roundIdx, hrnd⟩
   dsimp only [SubTabLoopCell]
   by_cases huS : u ∈ S.val
-  · rw [dite_eq_left huS]
-    have hmem : (u ∈ S.val \ (DynamicMatching.roundStep π st).1) ↔
+  · have hmem : (u ∈ S.val \ (DynamicMatching.roundStep π st).1) ↔
         ¬(u ∈ st.1 ∧ (DynamicMatching.roundMatchOpt π st.1 st.2 u).isNone) := by
-      dsimp only [st]
-      rw [DynamicMatching.roundStep_fst π, mem_sdiff, mem_filter]
-      simp only [huS, true_and]
+      simp only [st, DynamicMatching.roundStep_fst π, mem_sdiff, mem_filter, huS, true_and]
     by_cases huA : u ∈ st.1 ∧ (DynamicMatching.roundMatchOpt π st.1 st.2 u).isNone
-    · rw [dite_eq_right (hmem.not.mpr (not_not.mpr huA)), ite_eq_left ⟨huA.1, .inr huA.2⟩]
-    · rw [dite_eq_left (hmem.mpr huA), ite_eq_right fun ⟨h1, h2⟩ =>
+    · rw [dite_eq_left huS, dite_eq_right (hmem.not.mpr (not_not.mpr huA)),
+        ite_eq_left ⟨huA.1, .inr huA.2⟩]
+    · rw [dite_eq_left huS, dite_eq_left (hmem.mpr huA), ite_eq_right fun ⟨h1, h2⟩ =>
         h2.elim (absurd ((S.val.orderIsoOfFin S.property).symm ⟨u, huS⟩).isLt) fun h => huA ⟨h1, h⟩]
   · rw [dite_eq_right huS, dite_eq_right fun h => huS (mem_sdiff.mp h).1]
 
@@ -1384,15 +1180,14 @@ private theorem matchRoundLoop_init {X subIdx roundIdx : ℕ} {env : MinimapBase
     MatchRoundLoopInv env scheme s subIdx roundIdx (hv.chooseUn_eq ▸ hsub) hrnd 0 0 s := by
   refine ⟨rfl, hwf, rfl, fun j hj => absurd hj (Nat.not_lt_zero _), fun u => ?_, fun _ _ _ _ => rfl⟩
   rw [hsubA u]
-  set S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-    ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
   dsimp only [SubTabLoopCell]
+  let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
+    ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
   by_cases huS : u ∈ S.val
-  · rw [dite_eq_left huS]
-    by_cases hu1 : u ∈ (DynamicMatching.stateAt scheme S.val Finset.univ roundIdx).1
-    · exact (dite_eq_right fun h => (mem_sdiff.mp h).2 hu1).trans
-        (ite_eq_left ⟨hu1, .inl (Nat.not_lt_zero _)⟩).symm
-    · exact (dite_eq_left (mem_sdiff.mpr ⟨huS, hu1⟩)).trans (ite_eq_right fun h => hu1 h.1).symm
+  · by_cases hu1 : u ∈ (DynamicMatching.stateAt scheme S.val Finset.univ roundIdx).1
+    · rw [dite_eq_right fun h => (mem_sdiff.mp h).2 hu1, dite_eq_left huS,
+        ite_eq_left ⟨hu1, .inl (Nat.not_lt_zero _)⟩]
+    · rw [dite_eq_left (mem_sdiff.mpr ⟨huS, hu1⟩), dite_eq_left huS, ite_eq_right fun h => hu1 h.1]
   · rw [dite_eq_right fun h => huS (mem_sdiff.mp h).1, dite_eq_right huS]
 
 private theorem matchRoundLoop_step {X subIdx roundIdx k r : ℕ} {env : MinimapBaseSubEnv}
@@ -1416,33 +1211,35 @@ private theorem matchRoundLoop_step {X subIdx roundIdx k r : ℕ} {env : Minimap
   obtain ⟨helem_t, hsch_t, hA_t, hB_t⟩ :=
     matchRound_preserve_ctx hv hsub helem hsch A_eq B_eq hdisjt
   have hst := matchRoundStepProg_ft hv_t hwft hsub hrnd hk helem_t hsch_t hA_t hB_t
-  set S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
+  let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
     ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
+  have hb := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hk
+  have hlt := (S.val.orderEmbOfFin S.property ⟨k, hk⟩).isLt
+  have hdb := matchRoundLoop_subTab_disj_buf hv hsub (S.val.orderEmbOfFin S.property ⟨k, hk⟩)
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, S] at hb hlt hdb
+  simp only [Nat.add_mul] at hdb
   refine ⟨⟨X, rfl, hv_t, hsub, hrnd, hk⟩, hst.mono le_rfl fun _ t' ⟨hr', hwft', hfrt', hbuf',
       hsub', hbp⟩ => ⟨hr', hwft', hfrt'.trans hfrt, fun j hj => ?_,
-    matchRoundLoop_step_sub hv hsub hrnd hk hinv' hsub' hbp, fun off wid db ds => (hbp off wid (by
-      have := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hk
-      dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-      rw [Nat.add_mul, Nat.one_mul]
-      wram_omega) (fun _ => by
-      have := (S.val.orderEmbOfFin S.property ⟨k, hk⟩).isLt
-      have hm := Nat.mul_le_mul_right env.mm.subEntryBits
-        (by
-          rw [Nat.add_mul, Nat.one_mul]
-          omega : subIdx * env.mm.uLeaf + (S.val.orderEmbOfFin S.property ⟨k, hk⟩).val + 1 ≤
-            (subIdx + 1) * env.mm.uLeaf)
-      dsimp only [MinimapBaseSubEnv.mm, S] at ds hm ⊢
-      simp only [Nat.add_mul, Nat.one_mul] at ds hm ⊢
-      omega)).trans (hdisjt off wid db ds)⟩⟩
+    matchRoundLoop_step_sub hv hsub hrnd hk hinv' hsub' hbp, fun off wid db ds => by
+      refine (hbp off wid ?_ ?_).trans (hdisjt off wid db ds)
+      · dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at db ⊢
+        simp only [Nat.add_mul, Nat.one_mul] at ⊢
+        wram_omega
+      · have ds' := ds
+        have hm := StrideOmega.mul_add_le_of_lt
+          (s := env.scan.elem.base.ctx.env.subEntryBits) hlt
+        dsimp only [MinimapBaseSubEnv.mm, S] at ds' ⊢
+        simp only [Nat.add_mul, Nat.one_mul] at ds' ⊢
+        omega⟩⟩
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with heq | hjlt
   · exact (Fin.ext heq : j = ⟨k, hk⟩) ▸ hbuf'
   · have hdis := strided_cell_le (base := env.bufOff) (off := 0) (w := env.rep.slotBits) hjlt
     have hjm := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) (hjlt.trans hk)
-    have hdb := matchRoundLoop_subTab_disj_buf hv hsub (S.val.orderEmbOfFin S.property ⟨k, hk⟩)
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, S] at *
-    simp only [Nat.zero_add, Nat.add_mul, Nat.one_mul] at hdis
-    rw [hbp _ _ (by omega) (fun _ => by
-      simp only [Nat.add_mul] at hdb ⊢
+    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hdis hjm
+    simp only [Nat.zero_add] at hdis
+    rw [hbp _ _ (Or.inl hdis) (fun _ => by
+      dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, S] at hdb hjm ⊢
+      simp only [Nat.add_mul, Nat.one_mul] at ⊢
       wram_omega)]
     exact hbuft j hjlt
 
@@ -1506,8 +1303,7 @@ theorem matchRoundLoopProg_ft {X subIdx roundIdx : ℕ} {env : MinimapBaseSubEnv
 
 /-! ### 3. Active-bitmask commit loop (`commitRoundLoopProg`) -/
 
-/-- Core active-bitmask commit step over flat `RoundStepEnv`. -/
-@[expose] def commitRoundCoreProg : (RoundStepEnv × ℕ) × ℕ → Memory.Prog ℕ
+private def commitRoundCoreProg : (RoundStepEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((re, subIdx), r) => do
     let a ← readBitsAtGenProg
       ⟨re.streamBase, re.elemOff + (subIdx * re.nLeaf + r) * re.idBits, re.idBits, re.w⟩
@@ -1543,13 +1339,14 @@ private theorem realizes_commitRoundCore :
     have ha_lt : readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + r) *
         env.idBits) env.idBits env.mm.w s.mem < env.mm.uLeaf :=
       hv.uLeaf_eq ▸ readBitsAt_lt _ _ _ _ _
-    have ha_bd := hv.act_entry_lt (ha_lt.trans_le (Nat.le_add_right _ _))
-    have ha_u := hv.act_entry_lt (Nat.lt_add_of_pos_right hv.nLeaf_pos)
+    have ha_bd := env.act_entry_lt (ha_lt.trans_le (Nat.le_add_right _ _))
+    have ha_u := env.act_entry_lt (Nat.lt_add_of_pos_right hv.nLeaf_pos)
     set m := readBitsAt env.mm.streamBase (env.bufOff + r * env.rep.slotBits)
       env.rep.slotBits env.mm.w s.mem
     have h_act_m : ∀ hm : 0 < m ∧ m ≤ env.mm.nLeaf, env.actOff + env.mm.uLeaf + (m - 1) <
         env.endBit := fun hm => by
-      have := hv.act_entry_lt (by wram_omega : env.mm.uLeaf + (m - 1) < env.mm.uLeaf + env.mm.nLeaf)
+      have := env.act_entry_lt
+        (by wram_omega : env.mm.uLeaf + (m - 1) < env.mm.uLeaf + env.mm.nLeaf)
       wram_omega
     repeat rw [clientState_readBitsAtGenProg] at *
     simp only [clientResult_readBitsAtGenProg] at *
@@ -1569,7 +1366,7 @@ private theorem realizes_commitRoundCore :
       | omega
 
 /-- Word-RAM step committing round match `buf[r]` out of the active ball/bin bitmasks `act`. -/
-@[expose] def commitRoundStepProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
+def commitRoundStepProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, subIdx), r) => commitRoundCoreProg ((env.toRoundStepEnv, subIdx), r)
 
 /-- Safety precondition for `commitRoundStepProg` at machine word width `w`. -/
@@ -1632,7 +1429,6 @@ private abbrev CommitStepPost (env : MinimapBaseSubEnv) (r : ℕ) (a : Fin env.m
 
 private theorem commitRoundStepProg_ft_some {X subIdx r : ℕ} {env : MinimapBaseSubEnv}
     {s : Memory.State} (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
-    (_hsub : subIdx < env.chooseUn) (hr : r < env.mm.nLeaf)
     (a : Fin env.mm.uLeaf) (b : Fin env.mm.nLeaf)
     (hr_el : Memory.FramedTriple env.mm.w s (readBitsAtGenProg ⟨env.mm.streamBase, env.elemOff +
       (subIdx * env.mm.nLeaf + r) * env.idBits, env.idBits, env.mm.w⟩) 2 ∅
@@ -1644,31 +1440,33 @@ private theorem commitRoundStepProg_ft_some {X subIdx r : ℕ} {env : MinimapBas
       12 env.writeRegion (CommitStepPost env r a (some b) s) := by
   have := a.isLt
   have hhi_act : env.actOff + env.mm.uLeaf + env.mm.nLeaf ≤ env.writeEndBit := by
-    have := hv.actEndBit_le_writeEnd
+    have := env.actEndBit_le_writeEnd
     dsimp only [MinimapBaseSubEnv.mm] at *
     wram_omega
   have h1w : 1 ≤ env.mm.w := Nat.le_trans (by decide) hv.six_le_w
-  have hr1 := writeBitsAt_region_step env.scan hv.w_pos hwf h1w
+  have hr1 := writeBitsAt_region_step env.mm.streamBase env.mm.w hv.w_pos hwf h1w
     (lo := env.actOff) (hi := env.actOff + env.mm.uLeaf + env.mm.nLeaf)
     (Nat.le_add_right _ _) (by omega) (bitPos := env.actOff + a.val) (width := 1) (val := 0)
   let s1 : Memory.State :=
     ⟨writeBitsAt env.mm.streamBase (env.actOff + a.val) 1 env.mm.w s.mem 0, s.frontier⟩
-  have hr2 := writeBitsAt_region_step env.scan (s := s1) hv.w_pos hr1.1 h1w
+  have hr2 := writeBitsAt_region_step env.mm.streamBase env.mm.w (s := s1) hv.w_pos hr1.1 h1w
     (lo := env.actOff + env.mm.uLeaf) (hi := env.actOff + env.mm.uLeaf + env.mm.nLeaf)
     (Nat.le_add_right _ _) (by omega)
     (bitPos := env.actOff + env.mm.uLeaf + b.val) (width := 1) (val := 0)
+  have hge : 0 < 1 + b.val ∧ 1 + b.val ≤ env.mm.nLeaf := ⟨by omega, by omega⟩
+  have hw1 := writeBitsAt_base_ft hv hwf h1w (by omega)
+    (bitPos := env.actOff + a.val) (width := 1) (val := 0)
+  have hw2 : Memory.FramedTriple env.mm.w s1 (writeBitsAtGenProg (⟨env.mm.streamBase,
+      env.actOff + env.mm.uLeaf + (1 + b.val - 1), 1, env.mm.w⟩, 0)) 4 env.writeRegion fun r t =>
+      r = () ∧ t = ⟨writeBitsAt env.mm.streamBase (env.actOff + env.mm.uLeaf + b.val) 1
+        env.mm.w s1.mem 0, s1.frontier⟩ := by
+    rw [Nat.add_sub_cancel_left]
+    exact writeBitsAt_base_ft (s := s1) hv hr1.1 h1w (by omega)
+      (bitPos := env.actOff + env.mm.uLeaf + b.val) (width := 1) (val := 0)
   unfold commitRoundStepProg commitRoundCoreProg
   dsimp only [MinimapBaseSubEnv.toRoundStepEnv]
-  refine (hr_el.call_eq (c₂ := 10) (Set.empty_subset _) (hr_buf.call_eq (c₂ := 8)
-    (Set.empty_subset _) ?_)).mono (by omega) fun _ _ => id
-  rw [ite_eq_left (⟨by omega, by omega⟩ : 0 < 1 + b.val ∧ 1 + b.val ≤ env.mm.nLeaf),
-    Nat.add_sub_cancel_left]
-  refine (writeBitsAt_base_ft hv hwf h1w (by omega) (bitPos := env.actOff + a.val) (width := 1)
-      (val := 0)).call_eq (c₂ := 4) Set.Subset.rfl
-    ((writeBitsAt_base_ft (s := s1) hv hr1.1 h1w (by omega)
-      (bitPos := env.actOff + env.mm.uLeaf + b.val) (width := 1) (val := 0)).call_eq (c₂ := 0)
-      Set.Subset.rfl (Memory.FramedTriple.pure
-        ⟨rfl, hr2.1, rfl, fun u => ?_, fun b' => ?_, fun off wid hd => ?_⟩))
+  framed_triple [hr_el, hr_buf, hge, hw1, hw2]
+  refine ⟨rfl, hr2.1, rfl, fun u => ?_, fun b' => ?_, fun off wid hd => ?_⟩
   · rw [hr2.2.2.2.1 (env.actOff + u.val) 1
       (Or.inl (Nat.le_trans (Nat.add_le_add_left u.isLt _) (Nat.le_add_right _ _)))]
     by_cases hu : u = a
@@ -1706,18 +1504,16 @@ private theorem commitRoundStepProg_ft {X subIdx r : ℕ} {env : MinimapBaseSubE
     ((hv.buf_entry_lt hr).trans_le env.writeEndBit_le_endBit) hbuf
   cases rm with
   | none =>
+    have hneg : ¬(0 < 0 ∧ 0 ≤ env.mm.nLeaf) := by omega
     unfold commitRoundStepProg commitRoundCoreProg
     dsimp only [MinimapBaseSubEnv.toRoundStepEnv]
-    refine (hr_el.call_eq (c₂ := 10) (Set.empty_subset _) (hr_buf.call_eq (c₂ := 8)
-      (Set.empty_subset _) ?_)).mono (by omega) fun _ _ => id
-    rw [ite_eq_right (by omega : ¬(0 < 0 ∧ 0 ≤ env.mm.nLeaf))]
-    exact Memory.FramedTriple.pure
-      ⟨rfl, hwf, rfl, fun _ => by simp, fun _ => by simp, fun _ _ _ => rfl⟩
-  | some b => exact commitRoundStepProg_ft_some hv hwf hsub hr a b hr_el hr_buf
+    framed_triple [hr_el, hr_buf, hneg]
+    exact ⟨rfl, hwf, rfl, fun _ => by simp, fun _ => by simp, fun _ _ _ => rfl⟩
+  | some b => exact commitRoundStepProg_ft_some hv hwf a b hr_el hr_buf
 
-private theorem commitRoundLoop_preserve {X subIdx k : ℕ} {env : MinimapBaseSubEnv}
-    {s t : Memory.State} (hv : env.Valid X s.frontier)
-    (_hsub : subIdx < env.chooseUn) (hk : k < env.mm.nLeaf) (helem : ElemTabRep env.scan.elem s.mem)
+private theorem commitRoundLoop_preserve {X k : ℕ} {env : MinimapBaseSubEnv}
+    {s t : Memory.State} (hv : env.Valid X s.frontier) (hk : k < env.mm.nLeaf)
+    (helem : ElemTabRep env.scan.elem s.mem)
     {rm : Fin env.mm.nLeaf → Option (Fin env.mm.nLeaf)} (hbuf : BufRmRep env rm s.mem)
     (hdisj : ∀ off width, (off + width ≤ env.actOff ∨ env.scan.actEndBit ≤ off) →
       readBitsAt env.mm.streamBase off width env.mm.w t.mem =
@@ -1725,21 +1521,11 @@ private theorem commitRoundLoop_preserve {X subIdx k : ℕ} {env : MinimapBaseSu
     ElemTabRep env.scan.elem t.mem ∧ readBitsAt env.mm.streamBase
       (env.bufOff + k * env.rep.slotBits) env.rep.slotBits env.mm.w t.mem =
       match rm ⟨k, hk⟩ with | none => 0 | some b => 1 + b.val := by
-  have := hv.idBits_pos
-  refine ⟨fun si' r' => ?_, ?_⟩
-  · have := StrideOmega.mul_add_le_of_lt (s := env.scan.elem.base.ctx.env.nLeaf)
-      (hv.chooseUn_eq.symm ▸ si'.isLt : si'.val < env.scan.elem.base.chooseUn)
-    have := StrideOmega.mul_add_le_of_lt (s := env.idBits)
-      (by
-        dsimp only [MinimapBaseSubEnv.mm] at *
-        wram_omega : si'.val * env.mm.nLeaf + r'.val < env.chooseUn * env.mm.nLeaf)
-    have := hv.elem_act_disjoint
-    dsimp only [MinimapBaseSubEnv.mm] at *
-    exact (hdisj _ _ (by wram_omega)).trans (helem si' r')
-  · have := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hk
-    have := hv.act_buf_disjoint
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-    exact (hdisj _ _ (by wram_omega)).trans (hbuf ⟨k, hk⟩)
+  have := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hk
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
+  exact ⟨preserve_elem_of_disj hv helem fun o w hlo hhi =>
+      hdisj o w (by wram_omega [hv.elem_act_disjoint]),
+    (hdisj _ _ (by wram_omega [hv.act_buf_disjoint])).trans (hbuf ⟨k, hk⟩)⟩
 
 private abbrev CommitLoopInv (env : MinimapBaseSubEnv) (s : Memory.State)
     (A : Finset (Fin env.mm.uLeaf)) (B : Finset (Fin env.mm.nLeaf))
@@ -1776,7 +1562,7 @@ private theorem commitRoundLoop_step {X subIdx k : ℕ} {env : MinimapBaseSubEnv
         ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩) rm (k + 1)) := by
   obtain ⟨_, hwft, hfrt, hAt, hBt, hdisjt⟩ := hinv
   have hv_t : env.Valid X t.frontier := hfrt.symm ▸ hv
-  obtain ⟨helem_t, hbuf_t⟩ := commitRoundLoop_preserve hv hsub hk helem hbuf hdisjt
+  obtain ⟨helem_t, hbuf_t⟩ := commitRoundLoop_preserve hv hk helem hbuf hdisjt
   have hst := commitRoundStepProg_ft hv_t hwft hsub hk helem_t (rm ⟨k, hk⟩) hbuf_t
   set S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
     ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
