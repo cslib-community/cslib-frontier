@@ -96,10 +96,7 @@ theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
       PRFWithin n (mapRes n r) (prefixFreeCollisionReduction width outLen valid guessPair))
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn width valid family) :
     Game.SuccWithin
       (collisionGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
@@ -108,7 +105,8 @@ theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
   intro n r guessPair hw
   have hred := succProbability_collisionGame_le_prefixFreeCollisionReduction
     (width := width) (outLen := outLen) (valid := valid) (oracleValid := oracleValid)
-    family guessPair n (hDomain (n := n)) (hExtend (n := n))
+    family guessPair n (hDomain (n := n))
+    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
     (prefixFreeCollisionReduction width outLen valid guessPair) (hwithin n r guessPair hw))
@@ -144,10 +142,7 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
       maxBlocks n * q n r < 2 ^ width n)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn width valid family) :
     Game.SuccWithin
       (multiQueryGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
@@ -157,7 +152,8 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
   have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
     (oracleValid := oracleValid) family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw)
-    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n)) (hExtend (n := n))
+    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n))
+    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
     (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch)

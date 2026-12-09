@@ -42,6 +42,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import Mathlib.Data.Nat.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Size
@@ -4788,18 +4789,11 @@ private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
   set logN := Nat.log 2 n + 1
   have hlog_pos : 1 ≤ logN := Nat.succ_pos _
   have hr_le : r ≤ Bp * logN := by
-    have hn1 : n + 1 ≤ 2 ^ logN := Nat.lt_pow_succ_log_self one_lt_two n
-    have hpow : (n + 1) ^ d ≤ 2 ^ (d * logN) := by
-      calc (n + 1) ^ d ≤ (2 ^ logN) ^ d := Nat.pow_le_pow_left hn1 d
-        _ = 2 ^ (logN * d) := (pow_mul 2 logN d).symm
-        _ = 2 ^ (d * logN) := by rw [Nat.mul_comm]
+    have hA : A < 2 ^ Nat.size (A + 1) := (Nat.lt_succ_self A).trans (Nat.lt_size_self _)
     have hP_lt : P < 2 ^ (Nat.size (A + 1) + d * logN) := by
-      calc P ≤ A * (n + 1) ^ d := hP_poly n
-        _ < (A + 1) * (n + 1) ^ d := Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self A)
-            (Nat.pow_pos (Nat.succ_pos n))
-        _ < 2 ^ Nat.size (A + 1) * 2 ^ (d * logN) :=
-            Nat.mul_lt_mul_of_lt_of_le (Nat.lt_size_self _) hpow (Nat.two_pow_pos _)
-        _ = 2 ^ (Nat.size (A + 1) + d * logN) := (pow_add ..).symm
+      refine (hP_poly n).trans_lt ?_
+      dsimp only [logN]
+      nat_log
     have hsz : r ≤ Nat.size (A + 1) + d * logN := Nat.size_le.mpr hP_lt
     dsimp only [Bp]
     nlinarith

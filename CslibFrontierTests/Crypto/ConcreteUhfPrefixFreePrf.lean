@@ -122,10 +122,7 @@ private theorem test_multiQuery_prefixFreePRF_resource_varying
     (hBlocks : ∀ n word, valid n word = true → word.length / n ≤ 1)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn id valid family) :
     Game.SuccWithin
       (UHF.multiQueryGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))

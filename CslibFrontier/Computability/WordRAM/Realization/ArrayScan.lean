@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -29,7 +30,9 @@ This module provides reusable read-only `Memory.Prog` scan and exponentiation pr
    unchanged memory state.
 2. `arrayContainsProg`: linear membership scan over `[base, base + len)`, returning `1` iff
    `target` occurs in the slice and `0` otherwise, instantiated directly from `arrayFoldProg`.
-3. `powProg`: bounded-word repeated-multiplication exponentiation computing `base ^ exp` in `exp`
+3. `arrayMaxProg`: linear maximum scan over `[base, base + len)`, returning the maximum word (or
+   `0` on an empty slice), instantiated directly from `arrayFoldProg`.
+4. `powProg`: bounded-word repeated-multiplication exponentiation computing `base ^ exp` in `exp`
    read-only steps, with both `RealizesBounded .exact` and `Realizes .exact` certificates.
 
 All constructions and specifications are original Word-RAM realization infrastructure over
@@ -39,6 +42,7 @@ All constructions and specifications are original Word-RAM realization infrastru
 
 * `Cslib.WordRAM.Realization.arrayFoldProg`: parameterized read-only array-fold loop combinator.
 * `Cslib.WordRAM.Realization.arrayContainsProg`: linear membership scan over `[base, base + len)`.
+* `Cslib.WordRAM.Realization.arrayMaxProg`: linear maximum scan over `[base, base + len)`.
 * `Cslib.WordRAM.Realization.powProg`: bounded-word exponentiation `base ^ exp`.
 
 ## Main results
@@ -56,6 +60,12 @@ All constructions and specifications are original Word-RAM realization infrastru
   `Cslib.WordRAM.Realization.arrayContainsProg_holdsList`,
   `Cslib.WordRAM.Realization.realizes_arrayContainsProg`: specifications and realization
   certificate for `arrayContainsProg`.
+* `Cslib.WordRAM.Realization.arrayMaxProg_state`,
+  `Cslib.WordRAM.Realization.memoryCost_arrayMaxProg_le`,
+  `Cslib.WordRAM.Realization.arrayMaxProg_framed`,
+  `Cslib.WordRAM.Realization.arrayMaxProg_spec`,
+  `Cslib.WordRAM.Realization.realizes_arrayMaxProg`: specifications and realization certificate
+  for `arrayMaxProg`.
 * `Cslib.WordRAM.Realization.powProg_state`, `Cslib.WordRAM.Realization.powProg_result`,
   `Cslib.WordRAM.Realization.powProg_spec`, `Cslib.WordRAM.Realization.realizesBounded_powProg`,
   `Cslib.WordRAM.Realization.realizes_powProg`: specifications and realization certificates for
@@ -420,6 +430,73 @@ theorem realizes_arrayContainsProg :
   realize [hfold]
   · exact h.1
   · exact h.2
+
+/-! ## Linear maximum scan (`arrayMaxProg`) -/
+
+private def maxStep (x : (Unit × ℕ) × ℕ) : Memory.Prog ℕ :=
+  let ((_, a), v) := x
+  pure (if a ≤ v then v else a)
+
+/-- Linear maximum scan over `[base, base + len)`: returns the maximum of the `len` consecutive
+words starting at `base` (or `0` when `len = 0`). -/
+def arrayMaxProg (base len : ℕ) : Memory.Prog ℕ :=
+  arrayFoldProg maxStep () base len 0
+
+/-- `arrayMaxProg` is read-only and leaves memory unchanged. -/
+theorem arrayMaxProg_state (base len : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (arrayMaxProg base len) = s :=
+  arrayFoldProg_state (fun _ _ => rfl) () base len 0 s
+
+/-- Total-interpreter memory cost bound for `arrayMaxProg`: at most `len` reads. -/
+theorem memoryCost_arrayMaxProg_le (base len : ℕ) (s : Memory.State) :
+    memoryCost (arrayMaxProg base len) s ≤ len := by
+  simpa only [arrayMaxProg, Nat.zero_add, Nat.one_mul] using
+    memoryCost_arrayFoldProg_le (c := 0) (step := maxStep) (fun _ _ => le_rfl) () base len 0 s
+
+/-- Framed triple specification for `arrayMaxProg`: read-only (`S = ∅`), costs at most `len`, and
+returns the left fold of `max` over `[base, base + len)`. -/
+theorem arrayMaxProg_framed {w base len : ℕ} {s : Memory.State} (hbound : base + len ≤ s.frontier) :
+    Memory.FramedTriple w s (arrayMaxProg base len) len ∅ fun r t =>
+      r = (List.ofFn fun i : Fin len => s.mem (base + i.val)).foldl max 0 ∧ t = s := by
+  have hmax : (fun a v : ℕ => if a ≤ v then v else a) = max :=
+    funext fun a => funext fun v => (Nat.max_def (n := a) (m := v)).symm
+  refine (arrayFoldProg_pure_framed (w := w) (f := fun (_ : Unit) a v => if a ≤ v then v else a)
+    (env := ()) (base := base) (len := len) (init := 0) (s := s) hbound).mono le_rfl ?_
+  rintro r t ⟨rfl, rfl⟩
+  exact ⟨by rw [hmax], rfl⟩
+
+/-- In the total memory interpreter, `arrayMaxProg base len` returns an upper bound of the `len`
+words starting at `base` that lies below every common upper bound `B` of those words. -/
+theorem arrayMaxProg_spec {base len B : ℕ} {s : Memory.State}
+    (hB : ∀ i < len, s.mem (base + i) ≤ B) :
+    let m := (Memory.spec 0).clientResult s (arrayMaxProg base len)
+    m ≤ B ∧ ∀ i < len, s.mem (base + i) ≤ m := by
+  have hfold : (Memory.spec 0).clientResult s (arrayMaxProg base len) =
+      (List.ofFn fun i : Fin len => s.mem (base + i.val)).foldl max 0 := by
+    rw [arrayMaxProg, show maxStep = fun ((_, a), v) => pure (max a v) from
+      funext fun ((_, a), v) => by simp [maxStep, Nat.max_def]]
+    exact arrayFoldProg_pure_result (f := fun _ => max) () base len 0 s
+  refine ⟨hfold ▸ List.foldl_max_le (Nat.zero_le B) fun x hx => ?_, fun i hi => ?_⟩
+  · rcases List.mem_ofFn.mp hx with ⟨j, rfl⟩
+    exact hB j.val j.isLt
+  · exact hfold ▸ List.mem_le_foldl_max (List.mem_ofFn.mpr ⟨⟨i, hi⟩, rfl⟩)
+
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `arrayMaxProg`. -/
+theorem realizes_arrayMaxProg :
+    Realizes .exact (fun (base, len) => arrayMaxProg base len)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (base, len) _ => Fits w (base + len)) (fun _ _ => 0) := by
+  have hstep : Realizes .exact maxStep WordEncoding.encode WordEncoding.encode
+      (fun _ _ _ => True) (fun _ _ => 0) := by
+    unfold maxStep
+    realize
+  have hfold := realizes_arrayFoldProg (Env := Unit) (Acc := ℕ)
+    (pre := fun w (((_, base), len), _) _ => Fits w (base + len)) hstep
+    fun _ _ _ _ _ _ _ hfit =>
+      ⟨hfit, fun _ _ => True, trivial, fun _ _ _ _ => ⟨trivial, rfl, trivial⟩⟩
+  unfold arrayMaxProg
+  realize [hfold]
+  exact h
 
 /-! ## Bounded-word exponentiation (`powProg`) -/
 

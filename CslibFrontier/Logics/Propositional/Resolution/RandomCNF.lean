@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -238,11 +239,7 @@ private theorem random3CNFProb_or_le {n m : ℕ} (P Q : (Fin m → Exact3Clause 
   classical
   rw [random3CNFProb_eq, random3CNFProb_eq, random3CNFProb_eq, ← add_div]
   gcongr
-  have hsub : Finset.univ.filter (fun ω => P ω ∨ Q ω) ⊆
-      Finset.univ.filter P ∪ Finset.univ.filter Q := fun ω hω => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hω ⊢
-    exact hω
-  exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+  exact_mod_cast Finset.card_filter_le_add Finset.univ fun _ _ h => h
 
 private theorem random3CNFProb_exists_le {n m : ℕ} {ι : Type*} (s : Finset ι)
     (P : ι → (Fin m → Exact3Clause n) → Prop) :

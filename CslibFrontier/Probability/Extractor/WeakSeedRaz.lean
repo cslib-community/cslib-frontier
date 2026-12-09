@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Data.Fintype.BigOperators
@@ -143,12 +144,7 @@ private theorem sum_eval_eq_le {F Y : Type*} [Field F] [Fintype F] [DecidableEq 
         if (P y₁).eval α = (P y₂).eval α then (1 : ℝ) else 0) =
       ∑ y₁ : Y, ∑ y₂ : Y, (p₂ y₁).toReal * (p₂ y₂).toReal *
         ((Finset.univ.filter fun α : F => (P y₁).eval α = (P y₂).eval α).card : ℝ) := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y₁ _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y₂ _ => ?_
-    rw [← Finset.mul_sum]
-    simp only [Finset.sum_boole]
+    sum_ring [← Finset.sum_boole]
   rw [hswap]
   have hbound (y₁ y₂ : Y) :
       (p₂ y₁).toReal * (p₂ y₂).toReal *
@@ -213,28 +209,19 @@ private theorem sum_univ_sq_bias_weakSeedRaz {F Y : Type*} [Field F] [Fintype F]
     congr 2; congr 1; ring
   rw [Fintype.sum_prod_type]
   simp_rw [hterm]
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun α _ => ?_
-  rw [Finset.sum_comm]
-  have hswap (y₁ : Y) :
-      (∑ β : F, ∑ y₂ : Y, (p₂ y₁).toReal * (p₂ y₂).toReal *
-          zmod2Sign (binaryTraceFn ℓ (μ * ((P y₁).eval α + (P y₂).eval α) * β))) =
-        ∑ y₂ : Y, ∑ β : F, (p₂ y₁).toReal * (p₂ y₂).toReal *
-          zmod2Sign (binaryTraceFn ℓ (μ * ((P y₁).eval α + (P y₂).eval α) * β)) :=
-    Finset.sum_comm
-  simp_rw [hswap, ← Finset.mul_sum]
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y₁ _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y₂ _ => ?_
-  rw [sum_zmod2Sign_binaryTraceFn_mul hcard hℓ (μ * ((P y₁).eval α + (P y₂).eval α))]
-  have heq : μ * ((P y₁).eval α + (P y₂).eval α) = 0 ↔ (P y₁).eval α = (P y₂).eval α := by
-    rw [mul_eq_zero, or_iff_right hμ, CharTwo.add_eq_zero]
-  by_cases h : (P y₁).eval α = (P y₂).eval α
-  · have h' : μ * ((P y₁).eval α + (P y₂).eval α) = 0 := heq.mpr h
-    rw [ite_eq_left h', ite_eq_left h, mul_one]; ring
-  · have h' : μ * ((P y₁).eval α + (P y₂).eval α) ≠ 0 := fun hz => h (heq.mp hz)
-    rw [ite_eq_right h', ite_eq_right h, mul_zero, mul_zero]
+  have hinner (α : F) (y₁ y₂ : Y) :
+      (∑ β : F, zmod2Sign (binaryTraceFn ℓ (μ * ((P y₁).eval α + (P y₂).eval α) * β))) =
+        (Fintype.card F : ℝ) * if (P y₁).eval α = (P y₂).eval α then 1 else 0 := by
+    rw [sum_zmod2Sign_binaryTraceFn_mul hcard hℓ]
+    have heq : μ * ((P y₁).eval α + (P y₂).eval α) = 0 ↔ (P y₁).eval α = (P y₂).eval α := by
+      rw [mul_eq_zero, or_iff_right hμ, CharTwo.add_eq_zero]
+    by_cases h : (P y₁).eval α = (P y₂).eval α
+    · rw [ite_eq_left (heq.mpr h), ite_eq_left h, mul_one]
+    · rw [ite_eq_right (mt heq.mp h), ite_eq_right h, mul_zero]
+  calc _ = ∑ α : F, ∑ y₁ : Y, ∑ y₂ : Y, (p₂ y₁).toReal * (p₂ y₂).toReal *
+          ∑ β : F, zmod2Sign (binaryTraceFn ℓ (μ * ((P y₁).eval α + (P y₂).eval α) * β)) := by
+        sum_ring
+    _ = _ := by sum_ring [hinner]
 
 /-- **Mean-squared Walsh–Hadamard bias bound for `weakSeedRaz`**: for every nonzero character
 `lam : Fin r → ZMod 2`, independent sources `p₁` (`H∞ ≥ k₁`) and `p₂` (`H∞ ≥ k₂`),

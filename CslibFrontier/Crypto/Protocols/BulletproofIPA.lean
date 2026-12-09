@@ -71,8 +71,10 @@ This module formalizes only deterministic completeness on fixed challenges (`ipa
   `Cslib.Crypto.Protocols.BulletproofIPA.ipaExtract3`: generator-basis decompositions,
   discrete-log relations, and 3-transcript `(L, P, R)` extraction.
 * `Cslib.Crypto.Protocols.BulletproofIPA.IPAExtractResult`,
-  `Cslib.Crypto.Protocols.BulletproofIPA.ipaExtractStep`: constructive single-step algebraic
-  extractor from four nonzero challenges with pairwise distinct squares.
+  `Cslib.Crypto.Protocols.BulletproofIPA.ipaExtractStepScalar`,
+  `Cslib.Crypto.Protocols.BulletproofIPA.ipaExtractStep`: constructive pure-scalar and
+  group-level single-step algebraic extractors from four nonzero challenges with pairwise distinct
+  squares.
 
 ## Main results
 
@@ -141,7 +143,8 @@ private def splitPowTwoEquiv (k : ℕ) : (Fin (2 ^ k) ⊕ Fin (2 ^ k)) ≃ Fin (
 @[expose] def rightHalf {k : ℕ} {α : Type*} (v : Fin (2 ^ (k + 1)) → α) : Fin (2 ^ k) → α :=
   fun i => v (rightIdx i)
 
-private def combineHalves {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α) :
+/-- Concatenate left and right halves of length `2 ^ k` into a length-`2 ^ (k + 1)` vector. -/
+@[expose] def combineHalves {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α) :
     Fin (2 ^ (k + 1)) → α :=
   fun j =>
     if h : j.val < 2 ^ k then l ⟨j.val, h⟩
@@ -151,12 +154,14 @@ private def combineHalves {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α) :
         exact j.isLt
       omega⟩
 
-private theorem combineHalves_leftIdx {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α)
+/-- Left-half projection of `combineHalves`. -/
+theorem combineHalves_leftIdx {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α)
     (i : Fin (2 ^ k)) :
     combineHalves l r (leftIdx i) = l i := by
   simp [combineHalves, leftIdx, i.isLt]
 
-private theorem combineHalves_rightIdx {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α)
+/-- Right-half projection of `combineHalves`. -/
+theorem combineHalves_rightIdx {k : ℕ} {α : Type*} (l r : Fin (2 ^ k) → α)
     (i : Fin (2 ^ k)) :
     combineHalves l r (rightIdx i) = r i := by
   have hnot : ¬ (2 ^ k + i.val < 2 ^ k) := by omega
@@ -456,7 +461,9 @@ structure DLRelation {F G : Type*} [CommSemiring F] [AddCommGroup G] [Module F G
   /-- The linear combination evaluates to `0 : G`. -/
   sum_eq_zero : ipaBasisCommit gens coeffs = 0
 
-private def foldDecomp {F : Type*} [Field F] {k : ℕ}
+/-- Expand a folded witness `w'` at nonzero challenge `x` into its length-`2 ^ (k + 1)`
+generator-basis coordinates. -/
+@[expose] def ipaFoldDecomp {F : Type*} [Field F] {k : ℕ}
     (x : Fˣ) (w' : IPAWitness F (2 ^ k)) : IPABasisDecomp F (2 ^ (k + 1)) where
   a := combineHalves (fun i => (x⁻¹ : Fˣ).val * w'.a i) (fun i => x.val * w'.a i)
   b := combineHalves (fun i => x.val * w'.b i) (fun i => (x⁻¹ : Fˣ).val * w'.b i)
@@ -464,8 +471,8 @@ private def foldDecomp {F : Type*} [Field F] {k : ℕ}
 
 private theorem ipaBasisCommit_foldDecomp {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
     {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
-    ipaBasisCommit gens (foldDecomp x w') = ipaCommit (ipaFoldGenerators gens x) w' := by
-  simp only [ipaBasisCommit, foldDecomp, ipaCommit, ipaFoldGenerators, smul_add,
+    ipaBasisCommit gens (ipaFoldDecomp x w') = ipaCommit (ipaFoldGenerators gens x) w' := by
+  simp only [ipaBasisCommit, ipaFoldDecomp, ipaCommit, ipaFoldGenerators, smul_add,
     smul_smul, Finset.sum_add_distrib]
   rw [sum_pow_two_succ (fun j => combineHalves _ _ j • gens.g j),
     sum_pow_two_succ (fun j => combineHalves _ _ j • gens.h j)]
@@ -544,9 +551,9 @@ structure IPATripleDecomp (F : Type*) (n : ℕ) where
 private def weightedDecomp {F : Type*} [Field F] {k : ℕ}
     (c : Fin 3 → F) (x : Fin 3 → Fˣ) (w' : Fin 3 → IPAWitness F (2 ^ k)) :
     IPABasisDecomp F (2 ^ (k + 1)) where
-  a i := ∑ j : Fin 3, (c j * (x j).val ^ 2) * (foldDecomp (x j) (w' j)).a i
-  b i := ∑ j : Fin 3, (c j * (x j).val ^ 2) * (foldDecomp (x j) (w' j)).b i
-  z := ∑ j : Fin 3, (c j * (x j).val ^ 2) * (foldDecomp (x j) (w' j)).z
+  a i := ∑ j : Fin 3, (c j * (x j).val ^ 2) * (ipaFoldDecomp (x j) (w' j)).a i
+  b i := ∑ j : Fin 3, (c j * (x j).val ^ 2) * (ipaFoldDecomp (x j) (w' j)).b i
+  z := ∑ j : Fin 3, (c j * (x j).val ^ 2) * (ipaFoldDecomp (x j) (w' j)).z
 
 /-- Extract explicit generator-basis decompositions `(L, P, R)` from three nonzero challenges
 `x : Fin 3 → Fˣ` and folded witnesses `w' : Fin 3 → IPAWitness F (2 ^ k)` by inverting the
@@ -559,6 +566,39 @@ def ipaExtract3 {F : Type*} [Field F] {k : ℕ}
     P := weightedDecomp (ipaLagrangeP y) x w'
     R := weightedDecomp (ipaLagrangeR y) x w' }
 
+/-- Explicit 3-term Lagrange coordinate formulas for `ipaExtract3`. -/
+theorem ipaExtract3_coords {F : Type*} [Field F] {k : ℕ}
+    (x : Fin 3 → Fˣ) (w' : Fin 3 → IPAWitness F (2 ^ k)) :
+    let y : Fin 3 → F := fun j => (x j).val ^ 2
+    let f (j : Fin 3) := ipaFoldDecomp (x j) (w' j)
+    let cL : Fin 3 → F := ![
+      (1 / ((y 0 - y 1) * (y 0 - y 2))) * y 0,
+      (1 / ((y 1 - y 0) * (y 1 - y 2))) * y 1,
+      (1 / ((y 2 - y 0) * (y 2 - y 1))) * y 2]
+    let cP : Fin 3 → F := ![
+      (-(y 1 + y 2) / ((y 0 - y 1) * (y 0 - y 2))) * y 0,
+      (-(y 0 + y 2) / ((y 1 - y 0) * (y 1 - y 2))) * y 1,
+      (-(y 0 + y 1) / ((y 2 - y 0) * (y 2 - y 1))) * y 2]
+    let cR : Fin 3 → F := ![
+      ((y 1 * y 2) / ((y 0 - y 1) * (y 0 - y 2))) * y 0,
+      ((y 0 * y 2) / ((y 1 - y 0) * (y 1 - y 2))) * y 1,
+      ((y 0 * y 1) / ((y 2 - y 0) * (y 2 - y 1))) * y 2]
+    (ipaExtract3 x w').L =
+        ⟨fun i => cL 0 * (f 0).a i + (cL 1 * (f 1).a i + cL 2 * (f 2).a i),
+          fun i => cL 0 * (f 0).b i + (cL 1 * (f 1).b i + cL 2 * (f 2).b i),
+          cL 0 * (f 0).z + (cL 1 * (f 1).z + cL 2 * (f 2).z)⟩ ∧
+      (ipaExtract3 x w').P =
+        ⟨fun i => cP 0 * (f 0).a i + (cP 1 * (f 1).a i + cP 2 * (f 2).a i),
+          fun i => cP 0 * (f 0).b i + (cP 1 * (f 1).b i + cP 2 * (f 2).b i),
+          cP 0 * (f 0).z + (cP 1 * (f 1).z + cP 2 * (f 2).z)⟩ ∧
+      (ipaExtract3 x w').R =
+        ⟨fun i => cR 0 * (f 0).a i + (cR 1 * (f 1).a i + cR 2 * (f 2).a i),
+          fun i => cR 0 * (f 0).b i + (cR 1 * (f 1).b i + cR 2 * (f 2).b i),
+          cR 0 * (f 0).z + (cR 1 * (f 1).z + cR 2 * (f 2).z)⟩ := by
+  refine ⟨?_, ?_, ?_⟩ <;> ext <;>
+    simp [ipaExtract3, weightedDecomp, ipaLagrangeL, ipaLagrangeP, ipaLagrangeR, lagrangeDenom,
+      Fin.sum_univ_three, add_assoc]
+
 private theorem ipaBasisCommit_weightedDecomp {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
     {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G) (round : IPARound G)
     (x : Fin 3 → Fˣ) (w' : Fin 3 → IPAWitness F (2 ^ k))
@@ -570,7 +610,7 @@ private theorem ipaBasisCommit_weightedDecomp {F G : Type*} [Field F] [AddCommGr
         (∑ j : Fin 3, c j * (x j).val ^ 2) • P +
         (∑ j : Fin 3, c j * ((x j).val ^ 2) ^ 2) • round.L := by
   let d (j : Fin 3) : IPABasisDecomp F (2 ^ (k + 1)) :=
-    basisSMul (c j * (x j).val ^ 2) (foldDecomp (x j) (w' j))
+    basisSMul (c j * (x j).val ^ 2) (ipaFoldDecomp (x j) (w' j))
   have hsum : weightedDecomp c x w' =
       ⟨fun i => ∑ j : Fin 3, (d j).a i,
         fun i => ∑ j : Fin 3, (d j).b i,
@@ -641,13 +681,16 @@ inductive IPAExtractResult {F G : Type*} [CommSemiring F] [AddCommGroup G] [Modu
   | witness (w : IPAWitness F n) (hP : ipaCommit gens w = P)
   | relation (rel : DLRelation gens)
 
-private def stepDiscrepancy {F : Type*} [Field F] {k : ℕ}
+/-- Discrepancy decomposition `x^2 • dec.L + dec.P + x^{-2} • dec.R - ipaFoldDecomp x w'`. -/
+@[expose] def ipaStepDiscrepancy {F : Type*} [Field F] {k : ℕ}
     (dec : IPATripleDecomp F (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
-    IPABasisDecomp F (2 ^ (k + 1)) :=
-  basisSub
-    (basisAdd (basisSMul (x.val ^ 2) dec.L)
-      (basisAdd dec.P (basisSMul ((x⁻¹ : Fˣ).val ^ 2) dec.R)))
-    (foldDecomp x w')
+    IPABasisDecomp F (2 ^ (k + 1)) where
+  a i := (x.val ^ 2 * dec.L.a i + (dec.P.a i + (x⁻¹ : Fˣ).val ^ 2 * dec.R.a i)) -
+    (ipaFoldDecomp x w').a i
+  b i := (x.val ^ 2 * dec.L.b i + (dec.P.b i + (x⁻¹ : Fˣ).val ^ 2 * dec.R.b i)) -
+    (ipaFoldDecomp x w').b i
+  z := (x.val ^ 2 * dec.L.z + (dec.P.z + (x⁻¹ : Fˣ).val ^ 2 * dec.R.z)) -
+    (ipaFoldDecomp x w').z
 
 private theorem ipaBasisCommit_stepDiscrepancy {F G : Type*} [Field F] [AddCommGroup G]
     [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G) (round : IPARound G)
@@ -657,8 +700,13 @@ private theorem ipaBasisCommit_stepDiscrepancy {F G : Type*} [Field F] [AddCommG
     (hR : ipaBasisCommit gens dec.R = round.R)
     (x : Fˣ) (w' : IPAWitness F (2 ^ k))
     (hw : ipaCommit (ipaFoldGenerators gens x) w' = ipaFoldTarget P round x) :
-    ipaBasisCommit gens (stepDiscrepancy dec x w') = 0 := by
-  simp only [stepDiscrepancy, ipaBasisCommit_sub, ipaBasisCommit_add, ipaBasisCommit_smul,
+    ipaBasisCommit gens (ipaStepDiscrepancy dec x w') = 0 := by
+  have heq : ipaStepDiscrepancy dec x w' =
+      basisSub
+        (basisAdd (basisSMul (x.val ^ 2) dec.L)
+          (basisAdd dec.P (basisSMul ((x⁻¹ : Fˣ).val ^ 2) dec.R)))
+        (ipaFoldDecomp x w') := rfl
+  simp only [heq, ipaBasisCommit_sub, ipaBasisCommit_add, ipaBasisCommit_smul,
     ipaBasisCommit_foldDecomp, hL, hP, hR, hw, ipaFoldTarget]
   abel
 
@@ -694,17 +742,17 @@ private theorem foldWitness_of_all_discrepancy_zero {F : Type*} [Field F] {k : �
     (dec : IPATripleDecomp F (2 ^ (k + 1))) (x : Fin 4 → Fˣ)
     (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
     (w' : Fin 4 → IPAWitness F (2 ^ k))
-    (hzero : ∀ j : Fin 4, stepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩) (j : Fin 4) :
+    (hzero : ∀ j : Fin 4, ipaStepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩) (j : Fin 4) :
     w' j = ipaFoldWitness ⟨dec.P.a, dec.P.b⟩ (x j) := by
   ext i
   · refine scalar_fold_consistency x hx (leftHalf dec.L.a i) (leftHalf dec.P.a i)
       (leftHalf dec.R.a i) (rightHalf dec.L.a i) (rightHalf dec.P.a i)
       (rightHalf dec.R.a i) (fun m => (w' m).a i) (fun m => ?_) (fun m => ?_) j
     · have h := congrArg (fun d => d.a (leftIdx i)) (hzero m)
-      simpa [stepDiscrepancy, basisSub, basisAdd, basisSMul, foldDecomp, leftHalf,
+      simpa [ipaStepDiscrepancy, basisSub, basisAdd, basisSMul, ipaFoldDecomp, leftHalf,
         combineHalves_leftIdx, sub_eq_zero, add_assoc] using h
     · have h := congrArg (fun d => d.a (rightIdx i)) (hzero m)
-      simpa [stepDiscrepancy, basisSub, basisAdd, basisSMul, foldDecomp, rightHalf,
+      simpa [ipaStepDiscrepancy, basisSub, basisAdd, basisSMul, ipaFoldDecomp, rightHalf,
         combineHalves_rightIdx, sub_eq_zero, add_assoc] using h
   · simp only [ipaFoldWitness]
     rw [add_comm (((x j)⁻¹ : Fˣ).val * leftHalf dec.P.b i)]
@@ -712,10 +760,10 @@ private theorem foldWitness_of_all_discrepancy_zero {F : Type*} [Field F] {k : �
       (rightHalf dec.R.b i) (leftHalf dec.L.b i) (leftHalf dec.P.b i)
       (leftHalf dec.R.b i) (fun m => (w' m).b i) (fun m => ?_) (fun m => ?_) j
     · have h := congrArg (fun d => d.b (rightIdx i)) (hzero m)
-      simpa [stepDiscrepancy, basisSub, basisAdd, basisSMul, foldDecomp, rightHalf,
+      simpa [ipaStepDiscrepancy, basisSub, basisAdd, basisSMul, ipaFoldDecomp, rightHalf,
         combineHalves_rightIdx, sub_eq_zero, add_assoc] using h
     · have h := congrArg (fun d => d.b (leftIdx i)) (hzero m)
-      simpa [stepDiscrepancy, basisSub, basisAdd, basisSMul, foldDecomp, leftHalf,
+      simpa [ipaStepDiscrepancy, basisSub, basisAdd, basisSMul, ipaFoldDecomp, leftHalf,
         combineHalves_leftIdx, sub_eq_zero, add_assoc] using h
 
 private theorem extract_witness_of_all_discrepancy_zero {F G : Type*} [Field F] [AddCommGroup G]
@@ -723,7 +771,7 @@ private theorem extract_witness_of_all_discrepancy_zero {F G : Type*} [Field F] 
     (dec : IPATripleDecomp F (2 ^ (k + 1))) (hP : ipaBasisCommit gens dec.P = P)
     (x : Fin 4 → Fˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
     (w' : Fin 4 → IPAWitness F (2 ^ k))
-    (hzero : ∀ j : Fin 4, stepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩) :
+    (hzero : ∀ j : Fin 4, ipaStepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩) :
     ipaCommit gens ⟨dec.P.a, dec.P.b⟩ = P := by
   have hz_eq (j : Fin 3) :
       ∑ m : Fin 3, ![dec.R.z - dotProduct (rightHalf dec.P.a) (leftHalf dec.P.b),
@@ -731,7 +779,7 @@ private theorem extract_witness_of_all_discrepancy_zero {F G : Type*} [Field F] 
           dec.L.z - dotProduct (leftHalf dec.P.a) (rightHalf dec.P.b)] m *
         ((x j.castSucc).val ^ 2) ^ m.val = 0 := by
     have hz := congrArg IPABasisDecomp.z (hzero j.castSucc)
-    simp only [stepDiscrepancy, basisSub, basisAdd, basisSMul, foldDecomp] at hz
+    simp only [ipaStepDiscrepancy, ipaFoldDecomp] at hz
     rw [foldWitness_of_all_discrepancy_zero dec x hx w' hzero j.castSucc,
       dotProduct_fold ⟨dec.P.a, dec.P.b⟩ (x j.castSucc)] at hz
     simp only [Fin.sum_univ_three, Fin.isValue, Fin.val_zero, Fin.val_one, Fin.val_two,
@@ -749,9 +797,106 @@ private def findNonzeroDiscrepancy {F : Type*} [Field F] [DecidableEq F] {k : �
     (dec : IPATripleDecomp F (2 ^ (k + 1))) (x : Fin 4 → Fˣ) (w' : Fin 4 → IPAWitness F (2 ^ k)) :
     Option (Fin 4) :=
   (List.finRange 4).find? fun j =>
-    decide ((stepDiscrepancy dec (x j) (w' j)).a ≠ 0 ∨
-      (stepDiscrepancy dec (x j) (w' j)).b ≠ 0 ∨
-      (stepDiscrepancy dec (x j) (w' j)).z ≠ 0)
+    decide ((ipaStepDiscrepancy dec (x j) (w' j)).a ≠ 0 ∨
+      (ipaStepDiscrepancy dec (x j) (w' j)).b ≠ 0 ∨
+      (ipaStepDiscrepancy dec (x j) (w' j)).z ≠ 0)
+
+/-- Pure-scalar 4-transcript single-step IPA extractor returning either a folded-up witness `.inl w`
+or a discrepancy basis decomposition `.inr δ`. -/
+def ipaExtractStepScalar {F : Type*} [Field F] [DecidableEq F] {k : ℕ}
+    (x : Fin 4 → Fˣ) (w' : Fin 4 → IPAWitness F (2 ^ k)) :
+    IPAWitness F (2 ^ (k + 1)) ⊕ IPABasisDecomp F (2 ^ (k + 1)) :=
+  let dec := ipaExtract3 (fun j : Fin 3 => x j.castSucc) (fun j => w' j.castSucc)
+  match findNonzeroDiscrepancy dec x w' with
+  | some j => .inr (ipaStepDiscrepancy dec (x j) (w' j))
+  | none => .inl ⟨dec.P.a, dec.P.b⟩
+
+/-- Explicit sequential `if`-branch unfolding of `ipaExtractStepScalar`. -/
+theorem ipaExtractStepScalar_eq_ite {F : Type*} [Field F] [DecidableEq F] {k : ℕ}
+    (x : Fin 4 → Fˣ) (w' : Fin 4 → IPAWitness F (2 ^ k)) :
+    let dec := ipaExtract3 (fun j : Fin 3 => x j.castSucc) (fun j => w' j.castSucc)
+    let δ (j : Fin 4) := ipaStepDiscrepancy dec (x j) (w' j)
+    let nz (d : IPABasisDecomp F (2 ^ (k + 1))) := d.a ≠ 0 ∨ d.b ≠ 0 ∨ d.z ≠ 0
+    ipaExtractStepScalar x w' =
+      if nz (δ 0) then .inr (δ 0)
+      else if nz (δ 1) then .inr (δ 1)
+      else if nz (δ 2) then .inr (δ 2)
+      else if nz (δ 3) then .inr (δ 3)
+      else .inl ⟨dec.P.a, dec.P.b⟩ := by
+  dsimp only [ipaExtractStepScalar, findNonzeroDiscrepancy]
+  rw [show List.finRange 4 = [0, 1, 2, 3] by decide]
+  simp only [List.find?_cons, List.find?_nil]
+  split_ifs with h0 h1 h2 h3
+  · simp [h0]
+  · simp [h0, h1]
+  · simp [h0, h1, h2]
+  · simp [h0, h1, h2, h3]
+  · simp [h0, h1, h2, h3]
+
+/-- Witness-branch specification for `ipaExtractStepScalar`. -/
+theorem ipaExtractStepScalar_witness_spec {F G : Type*} [Field F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G)
+    (round : IPARound G) (x : Fin 4 → Fˣ)
+    (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
+    (w' : Fin 4 → IPAWitness F (2 ^ k))
+    (hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
+      ipaFoldTarget P round (x j))
+    {w : IPAWitness F (2 ^ (k + 1))}
+    (hext : ipaExtractStepScalar x w' = .inl w) :
+    ipaCommit gens w = P ∧ ∀ j : Fin 4, w' j = ipaFoldWitness w (x j) := by
+  let x3 : Fin 3 → Fˣ := fun j => x j.castSucc
+  let dec := ipaExtract3 x3 (fun j => w' j.castSucc)
+  dsimp only [ipaExtractStepScalar] at hext
+  cases hfind : findNonzeroDiscrepancy dec x w' with
+  | some j => rw [hfind] at hext; cases hext
+  | none =>
+    rw [hfind] at hext
+    cases hext
+    have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
+      fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
+    obtain ⟨_, hP, _⟩ := ipaExtract3_spec gens P round x3 hx3
+      (fun j => w' j.castSucc) (fun j => hw j.castSucc)
+    have hnone : ∀ j : Fin 4, ipaStepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩ := by
+      intro j
+      have hfalse := List.find?_eq_none.mp hfind j (List.mem_finRange j)
+      simp only [decide_eq_true_eq, not_or, not_not] at hfalse
+      obtain ⟨ha, hb, hz⟩ := hfalse
+      exact IPABasisDecomp.ext ha hb hz
+    exact ⟨extract_witness_of_all_discrepancy_zero gens P dec hP x hx w' hnone,
+      foldWitness_of_all_discrepancy_zero dec x hx w' hnone⟩
+
+/-- Relation-branch specification for `ipaExtractStepScalar`. -/
+theorem ipaExtractStepScalar_relation_spec {F G : Type*} [Field F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G)
+    (round : IPARound G) (x : Fin 4 → Fˣ)
+    (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
+    (w' : Fin 4 → IPAWitness F (2 ^ k))
+    (hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
+      ipaFoldTarget P round (x j))
+    {δ : IPABasisDecomp F (2 ^ (k + 1))}
+    (hext : ipaExtractStepScalar x w' = .inr δ) :
+    ((∃ i, δ.a i ≠ 0) ∨ (∃ i, δ.b i ≠ 0) ∨ δ.z ≠ 0) ∧ ipaBasisCommit gens δ = 0 := by
+  let x3 : Fin 3 → Fˣ := fun j => x j.castSucc
+  let dec := ipaExtract3 x3 (fun j => w' j.castSucc)
+  dsimp only [ipaExtractStepScalar] at hext
+  cases hfind : findNonzeroDiscrepancy dec x w' with
+  | none => rw [hfind] at hext; cases hext
+  | some j =>
+    rw [hfind] at hext
+    cases hext
+    have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
+      fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
+    obtain ⟨hL, hP, hR⟩ := ipaExtract3_spec gens P round x3 hx3
+      (fun m => w' m.castSucc) (fun m => hw m.castSucc)
+    have hsat : (ipaStepDiscrepancy dec (x j) (w' j)).a ≠ 0 ∨
+        (ipaStepDiscrepancy dec (x j) (w' j)).b ≠ 0 ∨
+        (ipaStepDiscrepancy dec (x j) (w' j)).z ≠ 0 := by
+      simpa only [decide_eq_true_eq] using List.find?_some hfind
+    refine ⟨?_, ipaBasisCommit_stepDiscrepancy gens P round dec hL hP hR (x j) (w' j) (hw j)⟩
+    rcases hsat with ha | hb | hz
+    · exact Or.inl (Function.ne_iff.mp ha)
+    · exact Or.inr (Or.inl (Function.ne_iff.mp hb))
+    · exact Or.inr (Or.inr hz)
 
 /-- Single-step algebraic Bulletproofs extractor: given commitment `P`, round message `round`,
 four nonzero challenges `x : Fin 4 → Fˣ` with pairwise distinct squares `x_i ^ 2 ≠ x_j ^ 2`, and
@@ -765,43 +910,16 @@ def ipaExtractStep {F G : Type*} [Field F] [DecidableEq F] [AddCommGroup G] [Mod
     (hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
       ipaFoldTarget P round (x j)) :
     IPAExtractResult gens P :=
-  let x3 : Fin 3 → Fˣ := fun j => x j.castSucc
-  let dec := ipaExtract3 x3 (fun j => w' j.castSucc)
-  let h3 :=
-    have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
-      fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
-    ipaExtract3_spec gens P round x3 hx3 (fun j => w' j.castSucc) (fun j => hw j.castSucc)
-  match hfind : findNonzeroDiscrepancy dec x w' with
-  | some j =>
-    let δ := stepDiscrepancy dec (x j) (w' j)
-    have hsat : δ.a ≠ 0 ∨ δ.b ≠ 0 ∨ δ.z ≠ 0 := by
-      have hspec := List.find?_some hfind
-      simpa only [δ, decide_eq_true_eq] using hspec
-    have hnontriv : (∃ i, δ.a i ≠ 0) ∨ (∃ i, δ.b i ≠ 0) ∨ δ.z ≠ 0 := by
-      rcases hsat with ha | hb | hz
-      · exact Or.inl (Function.ne_iff.mp ha)
-      · exact Or.inr (Or.inl (Function.ne_iff.mp hb))
-      · exact Or.inr (Or.inr hz)
-    have hzero : ipaBasisCommit gens δ = 0 := by
-      obtain ⟨hL, hP, hR⟩ := h3
-      exact ipaBasisCommit_stepDiscrepancy gens P round dec hL hP hR (x j) (w' j) (hw j)
-    IPAExtractResult.relation ⟨δ, hnontriv, hzero⟩
-  | none =>
-    have hnone : ∀ j : Fin 4, stepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩ := by
-      intro j
-      have hfalse := List.find?_eq_none.mp hfind j (List.mem_finRange j)
-      simp only [decide_eq_true_eq, not_or, not_not] at hfalse
-      obtain ⟨ha, hb, hz⟩ := hfalse
-      exact IPABasisDecomp.ext ha hb hz
-    have hP : ipaBasisCommit gens dec.P = P := by
-      obtain ⟨_, hP, _⟩ := h3
-      exact hP
-    IPAExtractResult.witness ⟨dec.P.a, dec.P.b⟩
-      (by exact extract_witness_of_all_discrepancy_zero gens P dec hP x hx w' hnone)
+  match hext : ipaExtractStepScalar x w' with
+  | .inl w => IPAExtractResult.witness w
+      (ipaExtractStepScalar_witness_spec gens P round x hx w' hw hext).1
+  | .inr δ =>
+    let h := ipaExtractStepScalar_relation_spec gens P round x hx w' hw hext
+    IPAExtractResult.relation ⟨δ, h.1, h.2⟩
 
 private theorem foldDecomp_ipaFoldWitness {F : Type*} [Field F] {k : ℕ}
     (w : IPAWitness F (2 ^ (k + 1))) (u : Fˣ) :
-    foldDecomp u (ipaFoldWitness w u) =
+    ipaFoldDecomp u (ipaFoldWitness w u) =
       basisAdd
         (basisSMul (u.val ^ 2)
           ⟨combineHalves 0 (leftHalf w.a), combineHalves (rightHalf w.b) 0,
@@ -812,24 +930,24 @@ private theorem foldDecomp_ipaFoldWitness {F : Type*} [Field F] {k : ℕ}
               dotProduct (rightHalf w.a) (leftHalf w.b)⟩)) := by
   ext j
   · rcases (splitPowTwoEquiv k).surjective j with ⟨i | i, rfl⟩
-    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inl, foldDecomp, ipaFoldWitness,
+    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inl, ipaFoldDecomp, ipaFoldWitness,
         basisAdd, basisSMul, combineHalves_leftIdx, leftHalf, rightHalf, Pi.zero_apply,
         mul_zero, zero_add, Units.val_inv_eq_inv_val]
       field_simp [u.ne_zero]
-    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inr, foldDecomp, ipaFoldWitness,
+    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inr, ipaFoldDecomp, ipaFoldWitness,
         basisAdd, basisSMul, combineHalves_rightIdx, leftHalf, rightHalf, Pi.zero_apply,
         mul_zero, add_zero, Units.val_inv_eq_inv_val]
       field_simp [u.ne_zero]
   · rcases (splitPowTwoEquiv k).surjective j with ⟨i | i, rfl⟩
-    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inl, foldDecomp, ipaFoldWitness,
+    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inl, ipaFoldDecomp, ipaFoldWitness,
         basisAdd, basisSMul, combineHalves_leftIdx, leftHalf, rightHalf, Pi.zero_apply,
         mul_zero, add_zero, Units.val_inv_eq_inv_val]
       field_simp [u.ne_zero]; ring
-    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inr, foldDecomp, ipaFoldWitness,
+    · simp only [splitPowTwoEquiv, Equiv.coe_fn_mk, Sum.elim_inr, ipaFoldDecomp, ipaFoldWitness,
         basisAdd, basisSMul, combineHalves_rightIdx, leftHalf, rightHalf, Pi.zero_apply,
         mul_zero, zero_add, Units.val_inv_eq_inv_val]
       field_simp [u.ne_zero]; ring
-  · simp only [foldDecomp, basisAdd, basisSMul, dotProduct_fold, add_assoc]
+  · simp only [ipaFoldDecomp, basisAdd, basisSMul, dotProduct_fold, add_assoc]
 
 private theorem weightedDecomp_ipaFoldWitness {F : Type*} [Field F] {k : ℕ}
     (w : IPAWitness F (2 ^ (k + 1))) (x3 : Fin 3 → Fˣ) (c : Fin 3 → F) :
@@ -844,7 +962,7 @@ private theorem weightedDecomp_ipaFoldWitness {F : Type*} [Field F] {k : ℕ}
             ⟨combineHalves (rightHalf w.a) 0, combineHalves 0 (leftHalf w.b),
               dotProduct (rightHalf w.a) (leftHalf w.b)⟩)) := by
   let d (j : Fin 3) : IPABasisDecomp F (2 ^ (k + 1)) :=
-    basisSMul (c j * (x3 j).val ^ 2) (foldDecomp (x3 j) (ipaFoldWitness w (x3 j)))
+    basisSMul (c j * (x3 j).val ^ 2) (ipaFoldDecomp (x3 j) (ipaFoldWitness w (x3 j)))
   have hsum : weightedDecomp c x3 (fun j => ipaFoldWitness w (x3 j)) =
       ⟨fun i => ∑ j : Fin 3, (d j).a i,
         fun i => ∑ j : Fin 3, (d j).b i,
@@ -869,16 +987,12 @@ private theorem weightedDecomp_ipaFoldWitness {F : Type*} [Field F] {k : ℕ}
   ext <;> simp only [basisAdd, basisSMul, Finset.sum_add_distrib, ← Finset.sum_mul]
 
 /-- When every folded witness `w' j` is honestly formed as `ipaFoldWitness w (x j)`,
-`ipaExtractStep` returns `.witness w hP`. -/
-theorem ipaExtractStep_of_foldWitness {F G : Type*} [Field F] [DecidableEq F]
-    [AddCommGroup G] [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G)
-    (round : IPARound G) (x : Fin 4 → Fˣ)
-    (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
+`ipaExtractStepScalar` returns `.inl w`. -/
+theorem ipaExtractStepScalar_of_foldWitness {F : Type*} [Field F] [DecidableEq F] {k : ℕ}
+    (x : Fin 4 → Fˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
     (w : IPAWitness F (2 ^ (k + 1))) (w' : Fin 4 → IPAWitness F (2 ^ k))
-    (hw' : ∀ j : Fin 4, w' j = ipaFoldWitness w (x j))
-    (hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
-      ipaFoldTarget P round (x j)) :
-    ∃ hP, ipaExtractStep gens P round x hx w' hw = .witness w hP := by
+    (hw' : ∀ j : Fin 4, w' j = ipaFoldWitness w (x j)) :
+    ipaExtractStepScalar x w' = .inl w := by
   let x3 : Fin 3 → Fˣ := fun j => x j.castSucc
   have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
     fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
@@ -906,22 +1020,37 @@ theorem ipaExtractStep_of_foldWitness {F G : Type*} [Field F] [DecidableEq F]
     dsimp only [dec, ipaExtract3]
     rw [hfun, weightedDecomp_ipaFoldWitness, hmul 0 0, hmul 0 1, hmul 0 2]
     ext i <;> simp [R₀, basisAdd, basisSMul]
-  have hzero (j : Fin 4) : stepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩ := by
-    rw [stepDiscrepancy, hL, hP0, hR, hw' j, foldDecomp_ipaFoldWitness]
-    ext <;> simp only [basisSub, L₀, P₀, R₀, Pi.zero_apply, sub_self]
+  have hzero (j : Fin 4) : ipaStepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩ := by
+    rw [ipaStepDiscrepancy, hL, hP0, hR, hw' j, foldDecomp_ipaFoldWitness]
+    ext <;> simp only [basisAdd, basisSMul, L₀, P₀, R₀, Pi.zero_apply, sub_self]
   have hfind : findNonzeroDiscrepancy dec x w' = none :=
     List.find?_eq_none.mpr fun j _ => by simp [hzero j]
-  have hP : ipaCommit gens w = P := by
-    obtain ⟨_, hP3, _⟩ := ipaExtract3_spec gens P round x3 hx3
-      (fun j => w' j.castSucc) (fun j => hw j.castSucc)
-    change ipaBasisCommit gens dec.P = P at hP3
-    rwa [hP0] at hP3
+  dsimp only [ipaExtractStepScalar]
+  rw [hfind, hP0]
+
+/-- When every folded witness `w' j` is honestly formed as `ipaFoldWitness w (x j)`,
+`ipaExtractStep` returns `.witness w hP`. -/
+theorem ipaExtractStep_of_foldWitness {F G : Type*} [Field F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G)
+    (round : IPARound G) (x : Fin 4 → Fˣ)
+    (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
+    (w : IPAWitness F (2 ^ (k + 1))) (w' : Fin 4 → IPAWitness F (2 ^ k))
+    (hw' : ∀ j : Fin 4, w' j = ipaFoldWitness w (x j))
+    (hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
+      ipaFoldTarget P round (x j)) :
+    ∃ hP, ipaExtractStep gens P round x hx w' hw = .witness w hP := by
+  have hsc := ipaExtractStepScalar_of_foldWitness x hx w w' hw'
+  have hP := (ipaExtractStepScalar_witness_spec gens P round x hx w' hw hsc).1
   refine ⟨hP, ?_⟩
   dsimp only [ipaExtractStep]
   split
-  · rename_i hsome; rw [hfind] at hsome; cases hsome
-  · congr 1
-    rw [hP0]
+  · next w₁ hext =>
+    have hw1 : w₁ = w := Sum.inl.inj (hext.symm.trans hsc)
+    subst hw1
+    rfl
+  · next δ hext =>
+    have hcontra := hext.symm.trans hsc
+    cases hcontra
 
 /-- Whenever `ipaExtractStep` returns `.witness w hP`, `w` folds to every transcript `w' j`. -/
 theorem foldWitness_of_ipaExtractStep_eq_witness {F G : Type*} [Field F] [DecidableEq F]
@@ -934,20 +1063,12 @@ theorem foldWitness_of_ipaExtractStep_eq_witness {F G : Type*} [Field F] [Decida
     {w : IPAWitness F (2 ^ (k + 1))} {hP : ipaCommit gens w = P}
     (hext : ipaExtractStep gens P round x hx w' hw = .witness w hP) :
     ∀ j : Fin 4, w' j = ipaFoldWitness w (x j) := by
-  let x3 : Fin 3 → Fˣ := fun j => x j.castSucc
-  let dec := ipaExtract3 x3 (fun j => w' j.castSucc)
   dsimp only [ipaExtractStep] at hext
   split at hext
-  · cases hext
-  · rename_i hfind
+  · next w₁ hsc =>
     cases hext
-    have hnone : ∀ j : Fin 4, stepDiscrepancy dec (x j) (w' j) = ⟨0, 0, 0⟩ := by
-      intro j
-      have hfalse := List.find?_eq_none.mp hfind j (List.mem_finRange j)
-      simp only [decide_eq_true_eq, not_or, not_not] at hfalse
-      obtain ⟨ha, hb, hz⟩ := hfalse
-      exact IPABasisDecomp.ext ha hb hz
-    exact foldWitness_of_all_discrepancy_zero dec x hx w' hnone
+    exact (ipaExtractStepScalar_witness_spec gens P round x hx w' hw hsc).2
+  · cases hext
 
 end Extraction
 

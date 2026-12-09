@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.BellareMicaliOT.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.BellareMicaliOT
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
@@ -1000,13 +1001,11 @@ theorem succProbability_bmOTMaliciousBothMessagesGame_le_cdhWord
     Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
       bmOT_malicious_real_advantage_ideal F n d R
   have h2 : Game.succProbability ((setup n).bind fun d => bmOTMaliciousRealIdeal F n d R) ≤
-      Game.succProbability ((setup n).bind fun d => bmOTMaliciousCDHIdeal F n d R) := by
-    refine Game.succProbability_mono ?_
-    simp only [bmOTMaliciousRealIdeal, bmOTMaliciousCDHIdeal, PMF.bind_apply]
-    refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
-    refine tsum_le_tsum fun c => mul_le_mul_of_nonneg_left ?_ zero_le
-    refine tsum_le_tsum fun r => mul_le_mul_of_nonneg_left ?_ zero_le
-    exact bmOT_malicious_ideal_le_cdhIdeal F n d R c r
+      Game.succProbability ((setup n).bind fun d => bmOTMaliciousCDHIdeal F n d R) :=
+    Game.succProbability_bind_mono_on_support _ fun d _ =>
+      Game.succProbability_bind_mono_on_support _ fun c _ =>
+        Game.succProbability_bind_mono_on_support _ fun r _ =>
+          Game.succProbability_mono (bmOT_malicious_ideal_le_cdhIdeal F n d R c r)
   have h3 := bmOT_malicious_cdhIdeal_advantage_cdhWord F setup R n
   calc _ ≤ Game.succProbability ((setup n).bind fun d => bmOTMaliciousRealIdeal F n d R) +
             4 / 2 ^ n := Game.succProbability_le_add_of_advantage_le h1

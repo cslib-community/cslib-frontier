@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Eval.Coeff
@@ -92,10 +93,7 @@ private theorem newton_eval_nat (g : ℤ → ℤ) (n : ℕ) :
       intro a; have h1 := ih (a + 1)
       have h2 := ih a
       have hsum : ∑ j ∈ range (n + 1), (n.choose j : ℤ) * fwdDiff g (j + 1) a =
-            g (a + 1 + n) - g (a + n) := by
-        rw [h1, h2, ← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [fwdDiff, mul_sub]
+            g (a + 1 + n) - g (a + n) := by sum_ring [h1, h2, fwdDiff]
       have hrec : g (a + ((n + 1 : ℕ) : ℤ)) = g (a + n) + (g (a + 1 + n) - g (a + n)) := by
         have harg : a + ((n + 1 : ℕ) : ℤ) = a + 1 + (n : ℤ) := by push_cast; ring
         rw [harg]; ring
@@ -105,9 +103,7 @@ private theorem newton_eval_nat (g : ℤ → ℤ) (n : ℕ) :
       have hpascal : ∑ k ∈ range (n + 1), ((n + 1).choose (k + 1) : ℤ) * fwdDiff g (k + 1) a =
             (∑ k ∈ range (n + 1), (n.choose k : ℤ) * fwdDiff g (k + 1) a) +
             ∑ k ∈ range (n + 1), (n.choose (k + 1) : ℤ) * fwdDiff g (k + 1) a := by
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [Nat.choose_succ_succ, Nat.cast_add, add_mul]
+        sum_ring [Nat.choose_succ_succ, Nat.cast_add]
       rw [hpascal]
       have hshift : (∑ j ∈ range (n + 1), (n.choose j : ℤ) * fwdDiff g j a) =
             (∑ k ∈ range (n + 1), (n.choose (k + 1) : ℤ) * fwdDiff g (k + 1) a) +

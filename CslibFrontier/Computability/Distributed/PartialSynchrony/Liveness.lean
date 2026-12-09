@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
+public import CslibFrontier.Computability.Distributed.Byzantine.Basic
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
 public import CslibFrontier.Computability.Distributed.RoundRobin
+import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
 import Mathlib.Data.Fintype.EquivFin
 import CslibFrontier.Tactic.FinsetCard
 
@@ -28,7 +29,7 @@ when deterministic partial-synchrony consensus is solvable
 
 * `Cslib.Distributed.PartialSynchrony.PartialSyncProtocol.toSyncProtocol`: specializes a
   `PartialSyncProtocol` at `GST = 0` without message omissions (`deliver = fun _ _ _ => true`) to a
-  synchronous `Cslib.Distributed.Byzantine.Protocol`.
+  synchronous `Cslib.Distributed.Byzantine.SyncProtocol`.
 
 ## Main results
 
@@ -50,7 +51,7 @@ when deterministic partial-synchrony consensus is solvable
   [Theorem 3.1, p. 297][DworkLynchStockmeyer1988] via a three-subround rotating-coordinator
   view-locking protocol).
 * `Cslib.Distributed.PartialSynchrony.not_partialSync_of_le_three_t`: synchronous `GST = 0`
-  reduction from `Cslib.Distributed.Byzantine.Protocol.not_solvesByzantineAgreement` refuting
+  reduction from `Cslib.Distributed.Byzantine.SyncProtocol.not_solvesByzantineAgreement` refuting
   fixed-round `R` agreement, validity, and termination at `deliver = fun _ _ _ => true` for
   `2 ≤ Fintype.card P ≤ 3 * t`.
 * `Cslib.Distributed.PartialSynchrony.not_omissionPartialSync_weakUnanimity`,
@@ -554,38 +555,38 @@ end OmissionLiveness
 
 /-! ### Synchronous `GST = 0` reduction and tight lower bounds (`2t < n` and `3t < n`) -/
 
-/-- Specializes a `PartialSyncProtocol P V S M` to a synchronous Boolean
-`Cslib.Distributed.Byzantine.Protocol P S (Option M)` at `GST = 0` (`deliver = fun _ _ _ => true`),
-mapping input bits `false ↦ v₀`, `true ↦ v₁` and testing `output i s = some v₁`. -/
-@[expose] def PartialSyncProtocol.toSyncProtocol {P V S M : Type*} [DecidableEq V]
-    (π : PartialSyncProtocol P V S M) (v₀ v₁ : V) :
-    Cslib.Distributed.Byzantine.Protocol P S (Option M) where
-  init i b := π.init i (if b then v₁ else v₀)
+/-- Specializes a `PartialSyncProtocol P V S M` to a synchronous
+`Cslib.Distributed.Byzantine.SyncProtocol P V (Option V) S (Option M)` at `GST = 0`
+(`deliver = fun _ _ _ => true`), wrapping every honest message in `some`. -/
+@[expose] def PartialSyncProtocol.toSyncProtocol {P V S M : Type*}
+    (π : PartialSyncProtocol P V S M) :
+    Byzantine.SyncProtocol P V (Option V) S (Option M) where
+  init := π.init
   send r i s j := some (π.send r i s j)
-  update r i s m := π.update r i s m
-  output i s := decide (π.output i s = some v₁)
+  update := π.update
+  output := π.output
 
 /-- With zero network omissions (`deliver = fun _ _ _ => true`), `byzantineState` coincides round
-for round with `(π.toSyncProtocol v₀ v₁).state`. -/
+for round with `π.toSyncProtocol.state`. -/
 theorem PartialSyncProtocol.byzantineState_always_eq_state {P V S M : Type*}
-    [DecidableEq P] [DecidableEq V] (π : PartialSyncProtocol P V S M) (v₀ v₁ : V)
-    (F : Finset P) (adv : ℕ → P → P → Option M) (b : P → Bool) :
-    ∀ r i, π.byzantineState F (fun _ _ _ => true) adv (fun j => if b j then v₁ else v₀) r i =
-      (π.toSyncProtocol v₀ v₁).state F adv b r i
+    [DecidableEq P] (π : PartialSyncProtocol P V S M)
+    (F : Finset P) (adv : ℕ → P → P → Option M) (x : P → V) :
+    ∀ r i, π.byzantineState F (fun _ _ _ => true) adv x r i =
+      π.toSyncProtocol.state F adv x r i
   | 0, _ => rfl
   | r + 1, i => by
-    rw [PartialSyncProtocol.byzantineState, Cslib.Distributed.Byzantine.Protocol.state]
+    rw [PartialSyncProtocol.byzantineState, Byzantine.SyncProtocol.state]
     congr 1
-    · exact π.byzantineState_always_eq_state v₀ v₁ F adv b r i
+    · exact π.byzantineState_always_eq_state F adv x r i
     · funext j
       by_cases hj : j ∈ F <;>
         simp [hj, PartialSyncProtocol.toSyncProtocol,
-          π.byzantineState_always_eq_state v₀ v₁ F adv b r j]
+          π.byzantineState_always_eq_state F adv x r j]
 
 /-- **Synchronous-special-case impossibility (`not_partialSync_of_le_three_t`):** since `GST = 0`
-with `deliver = fun _ _ _ => true` embeds synchronous `Byzantine.Protocol` directly,
-`Cslib.Distributed.Byzantine.Protocol.not_solvesByzantineAgreement` rules out any protocol that
-achieves fixed-round `R` agreement, correct-input validity, and termination at
+with `deliver = fun _ _ _ => true` embeds synchronous `Byzantine.SyncProtocol` directly,
+`Cslib.Distributed.Byzantine.SyncProtocol.not_solvesByzantineAgreement` rules out any protocol
+that achieves fixed-round `R` agreement, correct-input validity, and termination at
 `deliver = fun _ _ _ => true` when `2 ≤ Fintype.card P ≤ 3 * t`. -/
 theorem not_partialSync_of_le_three_t {P V S M : Type*}
     [Fintype P] [DecidableEq P] [Nontrivial V]
@@ -601,23 +602,26 @@ theorem not_partialSync_of_le_three_t {P V S M : Type*}
     (hbdd : ∀ F : Finset P, F.card ≤ t → ∀ adv x,
       ∀ i ∉ F, (π.byzantineDecision F (fun _ _ _ => true) adv x R i).isSome = true) :
     False := by
-  classical
-  obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
-  refine (π.toSyncProtocol v₀ v₁).not_solvesByzantineAgreement (t := t) (R := R) h2 h3 ?_
-  have hdec (F : Finset P) (adv) (b : P → Bool) (i : P) :
-      (π.toSyncProtocol v₀ v₁).decision F adv b R i =
-        decide (π.byzantineDecision F (fun _ _ _ => true) adv
-          (fun k => if b k then v₁ else v₀) R i = some v₁) :=
-    congrArg ((π.toSyncProtocol v₀ v₁).output i)
-      (π.byzantineState_always_eq_state v₀ v₁ F adv b R i).symm
-  refine ⟨fun F hF adv b i hi j hj => ?_, fun F hF adv b bit hbit i hi => ?_⟩
-  · obtain ⟨wi, hwi⟩ := Option.isSome_iff_exists.1 (hbdd F hF adv _ i hi)
-    obtain ⟨wj, hwj⟩ := Option.isSome_iff_exists.1 (hbdd F hF adv _ j hj)
-    rw [hdec, hdec, hwi, hwj, hag F hF adv _ i hi j hj wi wj hwi hwj]
-  · obtain ⟨wi, hwi⟩ := Option.isSome_iff_exists.1 (hbdd F hF adv _ i hi)
-    rw [hdec, hwi, hval F hF adv _ (if bit then v₁ else v₀)
-      (fun k hk => by simp only [hbit k hk]) i hi wi hwi]
-    cases bit <;> simp [hne]
+  obtain ⟨v₀, _, _⟩ := exists_pair_ne V
+  let π' : Byzantine.SyncProtocol P V V S (Option M) :=
+    { init := π.init, send := fun r i s j => some (π.send r i s j), update := π.update,
+      output := fun i s => (π.output i s).getD v₀ }
+  have hdec (F : Finset P) (adv) (x : P → V) (i : P) :
+      π'.decision F adv x R i =
+        (π.byzantineDecision F (fun _ _ _ => true) adv x R i).getD v₀ := by
+    rw [Byzantine.SyncProtocol.decision,
+      Byzantine.SyncProtocol.state_eq_of_init_eq π' π.toSyncProtocol x x
+        rfl rfl (fun _ => rfl) F adv R,
+      PartialSyncProtocol.byzantineDecision, π.byzantineState_always_eq_state]
+  refine π'.not_solvesByzantineAgreement (t := t) (R := R) h2 h3
+    ⟨fun F hF adv x i hi j hj => ?_, fun F hF adv x v hv i hi => ?_⟩
+  · obtain ⟨wi, hwi⟩ := Option.isSome_iff_exists.1 (hbdd F hF adv x i hi)
+    obtain ⟨wj, hwj⟩ := Option.isSome_iff_exists.1 (hbdd F hF adv x j hj)
+    simp only [hdec, hwi, hwj, Option.getD_some]
+    exact hag F hF adv x i hi j hj wi wj hwi hwj
+  · obtain ⟨wi, hwi⟩ := Option.isSome_iff_exists.1 (hbdd F hF adv x i hi)
+    simp only [hdec, hwi, Option.getD_some]
+    exact hval F hF adv x v hv i hi wi hwi
 
 /-- **Unbounded unauthenticated Byzantine impossibility (`not_solvesByzantinePartialSync`,
 [Dwork, Lynch and Stockmeyer, §1.2 and Table I, p. 291][DworkLynchStockmeyer1988]):** when
@@ -629,7 +633,7 @@ As noted in [Dwork, Lynch and Stockmeyer, §1.2, p. 291][DworkLynchStockmeyer198
 unauthenticated Byzantine faults with correct-input validity (`∀ i ∉ F, x i = v`) the `2 ≤ |P| ≤ 3t`
 lower bound reduces at `GST = 0` (`deliver = fun _ _ _ => true`) to the completely synchronous
 bound of [Pease, Shostak and Lamport][PeaseShostakLamport1980], proved here via the synchronous
-covering simulation `Cslib.Distributed.Byzantine.Protocol.state_eq_coverState` of
+double-cover lemma `Cslib.Distributed.Byzantine.SyncProtocol.exists_hexagon_adv` of
 [Fischer, Lynch and Merritt][FischerLynchMerritt1985] (distinct from DLS Theorem 4.4, p. 306, which
 establishes `2 ≤ N ≤ 3t` for *authenticated* Byzantine faults and *weak unanimity* via pre-`GST`
 partition delay and is not formalized here). -/
@@ -638,90 +642,33 @@ theorem not_solvesByzantinePartialSync {P V S M : Type*}
     (π : PartialSyncProtocol P V S M) {t : ℕ}
     (h2 : 2 ≤ Fintype.card P) (h3 : Fintype.card P ≤ 3 * t) :
     ¬ π.SolvesByzantinePartialSync t := by
-  classical
   intro h
   obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
-  let e := Fintype.equivFin P
-  let g : P → Fin 3 := fun i => ⟨2 * (e i : ℕ) % 3, Nat.mod_lt _ (by omega)⟩
-  have hcard : ∀ k : Fin 3, (Finset.univ.filter fun i => g i = k).card ≤ t := fun k =>
-    calc (Finset.univ.filter fun i => g i = k).card
-        ≤ (Finset.range t).card := Finset.card_le_card_of_injOn (fun i => (e i : ℕ) / 3)
-          (fun i _ => Finset.mem_coe.2
-            (Finset.mem_range.2 (Nat.div_lt_of_lt_mul ((e i).isLt.trans_le h3))))
-          (fun i hi j hj hij => e.injective <| Fin.ext <| by
-            have hi' := congrArg Fin.val (Finset.mem_filter.1 hi).2
-            have hj' := congrArg Fin.val (Finset.mem_filter.1 hj).2
-            dsimp only [g] at hi' hj' hij
-            omega)
-      _ = t := Finset.card_range t
-  let a : P := e.symm ⟨0, by omega⟩
-  let c : P := e.symm ⟨1, by omega⟩
-  have ha : g a = 0 := by simp only [a, g, Equiv.apply_symm_apply]; rfl
-  have hc : g c = 2 := by simp only [c, g, Equiv.apply_symm_apply]; rfl
-  let πs := π.toSyncProtocol v₀ v₁
-  let cross : P → P → Bool := fun i j => decide ((g i = 0 ∧ g j = 2) ∨ (g i = 2 ∧ g j = 0))
-  let nbr : P × Bool → P → P × Bool := fun p j => (j, p.2 ^^ cross p.1 j)
-  let cover := πs.coverState Prod.fst Prod.snd nbr
-  let adv : (P → Bool) → ℕ → P → P → Option M := fun σ r j i =>
-    πs.send r j (cover r (nbr (i, σ i) j)) i
-  let Fk : Fin 3 → Finset P := fun k => Finset.univ.filter fun i => g i = k
-  have hnotMem : ∀ (k : Fin 3) (i : P), i ∉ Fk k ↔ g i ≠ k := fun k i => by
-    simp only [Fk, Finset.mem_filter, Finset.mem_univ, true_and]
-  have hgst0 : ∀ k : Fin 3, IsGST (fun _ _ _ => true) (Fk k) 0 := fun _ _ _ _ _ _ _ => rfl
-  have key : ∀ (k : Fin 3) (σ : P → Bool),
-      (∀ i j, g i ≠ k → g j ≠ k → (σ i ^^ cross i j) = σ j) →
-      ∀ r i, g i ≠ k →
-        π.byzantineDecision (Fk k) (fun _ _ _ => true) (adv σ)
-          (fun j => if σ j then v₁ else v₀) r i = π.output i (cover r (i, σ i)) := by
-    intro k σ hσ r i hi
-    simp only [PartialSyncProtocol.byzantineDecision,
-      π.byzantineState_always_eq_state v₀ v₁ (Fk k) (adv σ) σ r i]
-    rw [Cslib.Distributed.Byzantine.Protocol.state_eq_coverState πs Prod.fst Prod.snd nbr
-      (Fk k) (adv σ) σ (fun i => (i, σ i)) (fun _ _ => rfl) (fun _ _ => rfl)
-      (fun i hi' j hj' => by
-        simp only [nbr, Prod.mk.injEq, true_and]
-        exact hσ i j ((hnotMem k i).1 hi') ((hnotMem k j).1 hj'))
-      (fun _ _ _ _ _ => rfl) r i ((hnotMem k i).2 hi)]
-  have ha₁ : g a ≠ 1 := by rw [ha]; decide
-  have hc₁ : g c ≠ 1 := by rw [hc]; decide
-  -- Unanimous run helper when `k ∈ {0, 2}` is faulty and all inputs equal `bit`.
-  have hrun : ∀ (k : Fin 3) (bit : Bool) (p : P), (k = 0 ∨ k = 2) → g p ≠ k →
-      ∃ R, π.output p (cover R (p, bit)) = some (if bit then v₁ else v₀) := by
-    intro k bit p hk hp
-    obtain ⟨R, hR⟩ := h.termination (Fk k) (hcard k) (fun _ _ _ => true) 0 (adv fun _ => bit)
-      (fun _ => if bit then v₁ else v₀) (hgst0 k) p ((hnotMem k p).2 hp)
+  obtain ⟨g, a, c, hcard, ha, hc⟩ := Byzantine.exists_three_partition h2 h3
+  obtain ⟨adv₀, adv₁, adv₂, hst₂, hst₀⟩ := π.toSyncProtocol.exists_hexagon_adv g v₀ v₁
+  have hnotMem : ∀ (k : Fin 3) (i : P), i ∉ ({j | g j = k} : Finset P) ↔ g i ≠ k := by simp
+  have hgst0 : ∀ F : Finset P, IsGST (fun _ _ _ => true) F 0 := fun _ _ _ _ _ _ _ => rfl
+  have hrun (k : Fin 3) (adv : ℕ → P → P → Option M) (v : V) (p : P) (hp : g p ≠ k) :
+      ∃ R, π.byzantineDecision {j | g j = k} (fun _ _ _ => true) adv (fun _ => v) R p =
+        some v := by
+    obtain ⟨R, hR⟩ := h.termination _ (hcard k) _ 0 adv (fun _ => v) (hgst0 _) p
+      ((hnotMem k p).2 hp)
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hR
-    have hw_eq := h.validity (Fk k) (hcard k) (fun _ _ _ => true) (adv fun _ => bit)
-      (fun _ => if bit then v₁ else v₀) (if bit then v₁ else v₀) (fun _ _ => rfl)
-      R p ((hnotMem k p).2 hp) w hw
-    rw [hw_eq] at hw
-    refine ⟨R, ?_⟩
-    rw [← key k (fun _ => bit) (fun i j hi hj => by
-      rcases hk with rfl | rfl <;>
-        simp only [cross, hi, hj, false_and, and_false, or_self, decide_false, Bool.xor_false])
-      R p hp]
-    exact hw
-  obtain ⟨R₀, hcov₀⟩ := hrun 0 false c (Or.inl rfl) (hc.symm ▸ by decide)
-  obtain ⟨R₂, hcov₂⟩ := hrun 2 true a (Or.inr rfl) (ha.symm ▸ by decide)
-  -- Run 1 (`G₁` faulty, `G₀` placed in copy `true` and `G₂` in copy `false`): `a` decides `v₁` at
-  -- `R₂` and `c` decides `v₀` at `R₀`, violating unconditional agreement.
-  have hfin : ∀ u v : Fin 3, u ≠ 1 → v ≠ 1 →
-      (decide (u = 0) ^^ decide ((u = 0 ∧ v = 2) ∨ (u = 2 ∧ v = 0))) = decide (v = 0) := by
-    decide
-  let σ₁ : P → Bool := fun i => decide (g i = 0)
-  have h20 : (2 : Fin 3) ≠ 0 := by decide
-  have hdec_a : π.byzantineDecision (Fk 1) (fun _ _ _ => true) (adv σ₁)
-      (fun j => if σ₁ j then v₁ else v₀) R₂ a = some v₁ := by
-    simpa only [key 1 σ₁ (fun _ _ => hfin _ _) R₂ a ha₁, σ₁, ha, decide_true, ↓reduceIte] using
-      hcov₂
-  have hdec_c : π.byzantineDecision (Fk 1) (fun _ _ _ => true) (adv σ₁)
-      (fun j => if σ₁ j then v₁ else v₀) R₀ c = some v₀ := by
-    simpa only [key 1 σ₁ (fun _ _ => hfin _ _) R₀ c hc₁, σ₁, hc, h20, decide_false,
-      Bool.false_eq_true, ↓reduceIte] using hcov₀
-  have hag := h.agreement (Fk 1) (hcard 1) (fun _ _ _ => true) (adv σ₁)
-    (fun j => if σ₁ j then v₁ else v₀) R₂ R₀ a ((hnotMem 1 a).2 ha₁) c ((hnotMem 1 c).2 hc₁)
-    v₁ v₀ hdec_a hdec_c
-  exact hne hag.symm
+    exact ⟨R, hw.trans (congrArg some (h.validity _ (hcard k) _ adv (fun _ => v) v
+      (fun _ _ => rfl) R p ((hnotMem k p).2 hp) w hw))⟩
+  obtain ⟨R₀, hdec₀⟩ := hrun 0 adv₀ v₀ c (by simp [hc])
+  obtain ⟨R₂, hdec₂⟩ := hrun 2 adv₂ v₁ a (by simp [ha])
+  have hdec_c : π.byzantineDecision {j | g j = 1} (fun _ _ _ => true) adv₁
+      (fun j => if g j = 0 then v₁ else v₀) R₀ c = some v₀ := by
+    simpa only [PartialSyncProtocol.byzantineDecision,
+      π.byzantineState_always_eq_state, hst₂ R₀ c hc] using hdec₀
+  have hdec_a : π.byzantineDecision {j | g j = 1} (fun _ _ _ => true) adv₁
+      (fun j => if g j = 0 then v₁ else v₀) R₂ a = some v₁ := by
+    simpa only [PartialSyncProtocol.byzantineDecision,
+      π.byzantineState_always_eq_state, hst₀ R₂ a ha] using hdec₂
+  exact hne (h.agreement _ (hcard 1) _ adv₁ _ R₀ R₂
+    c ((hnotMem 1 c).2 (by simp [hc])) a ((hnotMem 1 a).2 (by simp [ha]))
+    v₀ v₁ hdec_c hdec_a)
 
 /-- Prefix indistinguishability on a closed group `S : P → Prop` for `omissionState`: if `x₁` and
 `x₂` agree on `S`, and before round `N` the delivery schedules `d₁` and `d₂` agree on every
