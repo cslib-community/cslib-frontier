@@ -124,19 +124,16 @@ register_result "ffnr-q-prime-no-one-way-permutations" where
   sources := [
     { paper := FennerFortnowNaikRogers2003, theorem := "Proposition 9 (ii)",
       locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), \
-        §5, p. 8" }
+        §1, p. 1 and §5, p. 8" }
   ]
   theorems := [
+    Cslib.Complexity.PropositionQ'.exists_inverse_of_bijective,
     Cslib.Complexity.PropositionQ'.not_oneWayPermutation
   ]
-  review := .agentReviewed
-  reviewNote := "Independent source check on PR #12802 (issuecomment-7535273028) against the \
-    6 Nov 1995 preliminary version."
-  scope := "For Q′ relative to an oracle in P (which includes the unrelativized statement) and \
-    the library's cryptographic one-way permutations (negligible inversion against uniform PPT \
-    inverters). The source's §1 (p. 1) defines one-way functions in the worst case (one-to-one, \
-    honest, not invertible in polynomial time), and Proposition 9 (ii) does not restate the \
-    notion; refuting the cryptographic notion is the weaker statement, although the proof gives \
-    a deterministic polynomial-time inverse, which also refutes the worst-case notion. The \
-    library has no worst-case notion of one-way permutation. Numbering follows the 6 Nov 1995 \
-    preliminary version."
+  review := .recorded
+  scope := "One-way functions in the source's worst-case sense (§1, p. 1: one-to-one, honest, \
+    not invertible in polynomial time): every honest bijection on words computable in polynomial \
+    time has an inverse computable in polynomial time, stated relative to every oracle; the \
+    source is unrelativized, which is the case of an oracle in P. The second theorem is a \
+    corollary for the library's cryptographic one-way permutations, for Q′ relative to an \
+    oracle in P. Numbering follows the 6 Nov 1995 preliminary version."

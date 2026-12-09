@@ -136,7 +136,7 @@ private theorem PropositionQ'.exists_between (hQ : PropositionQ' A)
   let ask : List Bool × List Bool → List Bool := fun xπ =>
     delimit xπ.1 ++ (xπ.2 ++ false :: List.replicate (m xπ.1 - xπ.2.length - 1) true)
   let round : List Bool → List Bool → List Bool := fun x π => π ++ [up (ask (x, π))]
-  refine ⟨fun x => (round x)^[m x] [], ComputableInPolyTimeWithOracle.iterate_bit
+  refine ⟨fun x => (round x)^[m x] [], ComputableInPolyTimeWithOracle.iterate
     (input := encBits) (encσ := encBits) hup (req := ask) (by unfold ask; fun_prop)
     (upd := fun p : (List Bool × List Bool) × Bool => p.1.2 ++ [p.2]) (by fun_prop)
     (init := fun _ => []) (ComputableInPolyTime.const []) hm

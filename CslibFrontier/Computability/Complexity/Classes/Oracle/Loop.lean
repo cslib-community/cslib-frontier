@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 A loop whose rounds each ask one question with an answer computable in polynomial time relative
 to an oracle language `A`, and then update a state in polynomial time, is itself
 polynomial time relative to `A`, provided it runs a polynomial number of rounds and its states stay
-polynomially long (`Cslib.Complexity.ComputableInPolyTimeWithOracle.iterate_bit`). The question of
+polynomially long (`Cslib.Complexity.ComputableInPolyTimeWithOracle.iterate`). The question of
 a round may depend on the state, so later questions may depend on earlier answers. The size bound
 is an invariant that has to hold whatever the answers are, since the certificate of polynomial
 time covers every oracle.
@@ -29,7 +29,7 @@ The word of the first `n a` bits `g (a, i)` is such a loop
 
 ## Main results
 
-* `Cslib.Complexity.ComputableInPolyTimeWithOracle.iterate_bit`.
+* `Cslib.Complexity.ComputableInPolyTimeWithOracle.iterate`.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.map_range`.
 -/
 
@@ -47,7 +47,7 @@ computable in polynomial time relative to `A`, the question `req (a, s)` and the
 number of rounds `n a` is computable in unary. If an invariant, preserved by the update with every
 answer, bounds the states polynomially, then running `n a` rounds from `init a` is polynomial time
 relative to `A`. -/
-theorem ComputableInPolyTimeWithOracle.iterate_bit {β γ σ : Type} {encβ : β ↪ List Bool}
+theorem ComputableInPolyTimeWithOracle.iterate {β γ σ : Type} {encβ : β ↪ List Bool}
     {encγ : γ ↪ List Bool} {encσ : σ ↪ List Bool} {g : β → γ} {req : α × σ → β}
     {upd : (α × σ) × γ → σ} {init : α → σ} {n : α → ℕ}
     (hg : ComputableInPolyTimeWithOracle A g encβ encγ)
@@ -101,7 +101,7 @@ theorem ComputableInPolyTimeWithOracle.map_range {g : α × ℕ → Bool} {n : �
     (hn : ComputableInPolyTime n input encUnary) :
     ComputableInPolyTimeWithOracle A (fun a => (List.range (n a)).map fun i => g (a, i))
       input encBits := by
-  have := iterate_bit (encσ := encBits) (inv := fun _ i s => s.length = i) hg
+  have := iterate (encσ := encBits) (inv := fun _ i s => s.length = i) hg
     (req := fun pair : α × List Bool => (pair.1, pair.2.length)) (by fun_prop)
     (upd := fun p : (α × List Bool) × Bool => p.1.2 ++ [p.2]) (by fun_prop)
     (ComputableInPolyTime.const []) hn (fun _ => rfl) (fun a i s b _ hs => by simp [hs])
