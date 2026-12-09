@@ -20,6 +20,7 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.PDeriv
@@ -528,9 +529,7 @@ private lemma hasDerivAt_eval_add_smul {n : ℕ} (x v : Fin n → ℝ)
     have hsum : (∑ j : Fin n, eval x (pderiv j (p + q)) * v j) =
         (∑ j : Fin n, eval x (pderiv j p) * v j) +
         (∑ j : Fin n, eval x (pderiv j q) * v j) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [map_add, map_add, add_mul]
+      sum_ring [map_add]
     rw [hsum]
     have hfun : (fun t : ℝ => eval (x + t • v) (p + q)) =
         (fun t : ℝ => eval (x + t • v) p + eval (x + t • v) q) := by
@@ -1011,8 +1010,7 @@ theorem card_components_mvPolyZero_le {n d k : ℕ}
       simp only [rPen, neg_neg]
       have hfactor : (∑ r : Fin k, C (2 : ℝ) * h r * pderiv j (h r)) =
           C (2 : ℝ) * ∑ r : Fin k, h r * pderiv j (h r) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ => by ring
+        sum_ring
       rw [hfactor]
       have hcoeff : (C ((2 * p : ℝ)⁻¹) : MvPolynomial (Fin n) ℝ) * (C μ * C (2 : ℝ)) =
           C (μ / (p : ℝ)) := by
@@ -2346,9 +2344,7 @@ private lemma exists_good_perturbation {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m)
               ∑ r' ∈ S', lam r' * (boolSgn (s r') *
                 (eval x (pderiv j (P r')) + gridPt K t (Sum.inl (r', j)))) := by
             rw [← Finset.sum_coe_sort S']
-            refine Finset.sum_congr rfl fun r' _ => ?_
-            simp only [u]
-            ring
+            sum_ring [u]
           simp only [αRec, dite_eq_right hr', hsum_eq]
           have hsgn := boolSgn_mul_self (s r)
           have hmul := congrArg (fun z => boolSgn (s r) * z) hgj
@@ -2604,8 +2600,7 @@ private lemma exists_good_perturbation {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m)
               ∑ r' ∈ S', lam r' * (boolSgn (s r') *
                 (eval x (pderiv j (P r')) + gridPt K t (Sum.inl (r', j)))) := by
             rw [hxRec_eq, ← Finset.sum_coe_sort S']
-            refine Finset.sum_congr rfl fun r' _ => ?_
-            simp only [u]; ring
+            sum_ring [u]
           simp only [αRec, dite_eq_right hr', hsum_eq]
           rw [hxRec_eq]
           have hsgn := boolSgn_mul_self (s r)
@@ -2757,8 +2752,7 @@ private lemma exists_good_perturbation {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m)
       intro j
       have : (∑ r ∈ S, lam' r * evalGradH (gridPt K t) r (s r) j x) =
           c * ∑ r ∈ S, lam r * evalGradH (gridPt K t) r (s r) j x := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ => by simp only [lam']; ring
+        sum_ring [lam']
       rw [this, hall j, mul_zero]
     exact hnot2 (⟨S, hS1, hSn⟩, s, rstar)
       ⟨hrstar, hα_full, x, lam', hx, hlam'_star, hlam'_b, hx_zero, hgrad'⟩
@@ -2803,10 +2797,7 @@ private lemma exists_good_perturbation {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m)
       intro j
       have : (∑ r ∈ S, lam' r * evalGradH (gridPt K t) r (s r) j x) + 2 * μ' * x j =
           c * ((∑ r ∈ S, lam r * evalGradH (gridPt K t) r (s r) j x) + 2 * μ * x j) := by
-        rw [mul_add, Finset.mul_sum]
-        congr 1
-        · refine Finset.sum_congr rfl fun r _ => by simp only [lam']; ring
-        · simp only [μ']; ring
+        sum_ring [lam', μ']
       rw [this, hall j, mul_zero]
     exact hnot3 (⟨S, hS1, hSn⟩, s, rstar, jstar, β)
       ⟨hrstar, hα_full, x, lam', μ', hx, hx_sq, hβ_ge, hlam'_star, hlam'_b, hμ'_b, hx_zero, hgrad'⟩
@@ -3167,24 +3158,15 @@ private lemma pascal_warren_sum (β : ℕ → ℕ) (ℓ c : ℕ) :
       2 * (∑ j ∈ Finset.range (ℓ + 1), 2 ^ j * ℓ.choose j * β (c + 1 + j)) =
       (∑ j ∈ Finset.range ℓ, 2 ^ (j + 1) * ℓ.choose j * β (c + (j + 1))) +
         2 ^ (ℓ + 1) * 1 * β (c + (ℓ + 1)) := by
-    rw [Finset.sum_range_succ, mul_add, Finset.mul_sum]
-    congr 1
-    · refine Finset.sum_congr rfl fun j _ => ?_
-      have hidx : c + 1 + j = c + (j + 1) := by omega
-      rw [hidx, pow_succ']
-      ring
-    · have hidx : c + 1 + ℓ = c + (ℓ + 1) := by omega
-      rw [hidx, Nat.choose_self, pow_succ']
-      ring
+    have hidx : ∀ j, c + 1 + j = c + (j + 1) := fun j => by omega
+    rw [Finset.sum_range_succ]
+    sum_ring [hidx, Nat.choose_self, pow_succ']
   rw [hsplit_rhs, hsplit_rhs2, hsplit_lhs1, hsplit_lhs2]
   have hmid :
       (∑ j ∈ Finset.range ℓ, 2 ^ (j + 1) * ℓ.choose (j + 1) * β (c + (j + 1))) +
         (∑ j ∈ Finset.range ℓ, 2 ^ (j + 1) * ℓ.choose j * β (c + (j + 1))) =
       ∑ j ∈ Finset.range ℓ, 2 ^ (j + 1) * (ℓ + 1).choose (j + 1) * β (c + (j + 1)) := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Nat.choose_succ_succ]
-    ring
+    sum_ring [Nat.choose_succ_succ]
   omega
 
 private def maxAbsPoly {n m : ℕ} (hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ)
@@ -3623,20 +3605,15 @@ private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
                         coeff (Sum.inr ()) * w (Sum.inr ()) j :=
                       Fintype.sum_unique fun a₂ : Unit => coeff (Sum.inr a₂) * w (Sum.inr a₂) j
                     rw [hunit] at hj
-                    have hmul := congrArg (fun z => z * Lmax⁻¹) hj
-                    rw [zero_mul, add_mul, Finset.sum_mul] at hmul
                     rw [← Finset.sum_coe_sort S]
-                    have h1 : (∑ r : {r // r ∈ S}, lam r.val *
-                        eval x0 (pderiv j (hPoly r.val (s r.val)))) =
-                        ∑ r : {r // r ∈ S},
-                          coeff (Sum.inl r) * w (Sum.inl r) j * Lmax⁻¹ :=
-                      Finset.sum_congr rfl fun r _ => by
-                        simp only [lam, dite_eq_left r.property, w, div_eq_mul_inv]; ring
-                    rw [h1]
-                    have h2 : 2 * μ * x0 j = coeff (Sum.inr ()) * w (Sum.inr ()) j * Lmax⁻¹ := by
-                      simp only [μ, w, div_eq_mul_inv]; ring
-                    rw [h2]
-                    exact hmul
+                    have hd (r : {r // r ∈ S}) : lam r.val = coeff (Sum.inl r) / Lmax :=
+                      dite_eq_left r.property
+                    have heq : (∑ r : {r // r ∈ S}, lam r.val *
+                          eval x0 (pderiv j (hPoly r.val (s r.val)))) + 2 * μ * x0 j =
+                        ((∑ r : {r // r ∈ S}, coeff (Sum.inl r) * w (Sum.inl r) j) +
+                          coeff (Sum.inr ()) * w (Sum.inr ()) j) * Lmax⁻¹ := by
+                      sum_ring [hd, μ, w, div_eq_mul_inv]
+                    rw [heq, hj, zero_mul]
                   have hμ_le : |μ| ≤ Mμ := by
                     have hj_ex : ∃ j0 : Fin n, R / (n : ℝ) ≤ x0 j0 ^ 2 := by
                       by_contra hnone
@@ -3724,16 +3701,14 @@ private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
                     ∑ r ∈ S, lam r * eval x0 (pderiv j (hPoly r (s r))) = 0 := by
                   intro j
                   have hj := hlin j
-                  have hmul := congrArg (fun z => z * Lmax⁻¹) hj
-                  rw [zero_mul, Finset.sum_mul] at hmul
                   rw [← Finset.sum_coe_sort S]
-                  have h1 : (∑ r : {r // r ∈ S}, lam r.val *
-                      eval x0 (pderiv j (hPoly r.val (s r.val)))) =
-                      ∑ r : {r // r ∈ S}, coeff r * w r j * Lmax⁻¹ :=
-                    Finset.sum_congr rfl fun r _ => by
-                      simp only [lam, dite_eq_left r.property, w, div_eq_mul_inv]; ring
-                  rw [h1]
-                  exact hmul
+                  have hd (r : {r // r ∈ S}) : lam r.val = coeff r / Lmax :=
+                    dite_eq_left r.property
+                  have heq : (∑ r : {r // r ∈ S}, lam r.val *
+                        eval x0 (pderiv j (hPoly r.val (s r.val)))) =
+                      (∑ r : {r // r ∈ S}, coeff r * w r j) * Lmax⁻¹ := by
+                    sum_ring [hd, w, div_eq_mul_inv]
+                  rw [heq, hj, zero_mul]
                 exact hnot_Cint ⟨hx0_X, lam, ⟨r1.val, r1.property, hlam_r1⟩, hlam_le,
                   fun r hr => dite_eq_right hr, hgrad0⟩
               obtain ⟨v, hv⟩ := exists_dot_eq_of_linearIndependent w hli rhs
@@ -3748,8 +3723,7 @@ private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
               have hexp : (∑ j : Fin n, (x0 j + u * v j) ^ 2) =
                   (∑ j : Fin n, x0 j ^ 2) + u * (∑ j : Fin n, 2 * x0 j * v j) +
                     u ^ 2 * Vnorm := by
-                simp only [Vnorm, Finset.mul_sum, ← Finset.sum_add_distrib]
-                refine Finset.sum_congr rfl fun j _ => by ring
+                sum_ring [Vnorm]
               rw [hexp, hbdry, hv_bdry hbdry]
               have huVn : u * Vnorm ≤ 1 := by
                 have hle : u * (1 + Vnorm) ≤ 1 := by

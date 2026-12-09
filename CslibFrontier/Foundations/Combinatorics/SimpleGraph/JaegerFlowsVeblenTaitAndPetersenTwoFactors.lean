@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 
+import CslibFrontier.Algorithms.Lean.Matroid.Union
+import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Rat.Cast.Order
@@ -591,27 +593,6 @@ private theorem multiEdgeConn_mono {n m : ℕ} {G : FinLoopMultigraph n m} {F₁
     (hsub : F₁ ⊆ F₂) {u v : Fin n} (h : MultiEdgeConn G F₁ u v) : MultiEdgeConn G F₂ u v :=
   multiWalkIn_mono_edges hsub h
 
-private theorem multiEdgeConn_of_forall_edge {n m : ℕ} {G : FinLoopMultigraph n m}
-    {F₁ F₂ : Finset (Fin m)} (hstep : ∀ e ∈ F₁, MultiEdgeConn G F₂ (G.tail e) (G.head e))
-    {u v : Fin n} (h : MultiEdgeConn G F₁ u v) : MultiEdgeConn G F₂ u v := by
-  have hwalk : ∀ d x y, MultiWalkIn G F₁ d x y → MultiEdgeConn G F₂ x y := by
-    intro d
-    induction d with
-    | zero =>
-      intro x y hxy
-      change x = y at hxy
-      subst hxy
-      exact multiEdgeConn_refl G F₂ x
-    | succ d ih =>
-      intro x y hxy
-      rcases hxy with hxy | ⟨w, hw, e, he, ⟨ht, hh⟩ | ⟨ht, hh⟩⟩
-      · exact ih x y hxy
-      · subst ht; subst hh
-        exact multiEdgeConn_trans (ih x (G.tail e) hw) (hstep e he)
-      · subst ht; subst hh
-        exact multiEdgeConn_trans (ih x (G.head e) hw) (multiEdgeConn_symm (hstep e he))
-  exact hwalk n u v h
-
 private def multiComp {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (v : Fin n) : Finset (Fin n) :=
   Finset.univ.filter fun u => MultiEdgeConn G F v u
@@ -908,33 +889,7 @@ theorem isMultiForest_iff_acyclic {n m : ℕ} (G : FinLoopMultigraph n m) (F : F
       · have her : (insert e s).erase e = s := Finset.erase_insert he
         simpa only [her] using hacyc e (Finset.mem_insert_self e s)
 
-/-! #### Fundamental circuits, chordless swap, and Edmonds matroid partitioning -/
-
-private theorem multiEdgeConn_eq_of_compCount_eq {n m : ℕ} {G : FinLoopMultigraph n m}
-    {F₁ F₂ : Finset (Fin m)} (himp : ∀ x y, MultiEdgeConn G F₁ x y → MultiEdgeConn G F₂ x y)
-    (hcard : multiCompCount G F₁ = multiCompCount G F₂) :
-    ∀ x y, MultiEdgeConn G F₁ x y ↔ MultiEdgeConn G F₂ x y := by
-  have hsub : compReps G F₂ ⊆ compReps G F₁ := by
-    intro v hv
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun u hu => ?_⟩
-    exact (Finset.mem_filter.mp hv).right u (himp v u hu)
-  have heq_reps : compReps G F₂ = compReps G F₁ :=
-    Finset.eq_of_subset_of_card_le hsub (by
-      rw [← multiCompCount_eq_card_compReps, ← multiCompCount_eq_card_compReps, hcard])
-  intro x y
-  refine ⟨himp x y, fun hxy => ?_⟩
-  set r₁ := multiCompRep G F₁ x
-  set r₂ := multiCompRep G F₁ y
-  have hr₁ : r₁ ∈ compReps G F₂ := heq_reps ▸ multiCompRep_mem_compReps G F₁ x
-  have hr₂ : r₂ ∈ compReps G F₂ := heq_reps ▸ multiCompRep_mem_compReps G F₁ y
-  have hr₁₂ : MultiEdgeConn G F₂ r₁ r₂ :=
-    multiEdgeConn_trans (himp _ _ (multiEdgeConn_symm (multiCompRep_conn G F₁ x)))
-      (multiEdgeConn_trans hxy (himp _ _ (multiCompRep_conn G F₁ y)))
-  have h12 : r₁ ≤ r₂ := (Finset.mem_filter.mp hr₁).right r₂ hr₁₂
-  have h21 : r₂ ≤ r₁ := (Finset.mem_filter.mp hr₂).right r₁ (multiEdgeConn_symm hr₁₂)
-  have hreq : r₁ = r₂ := le_antisymm h12 h21
-  have hr₁y : MultiEdgeConn G F₁ r₁ y := hreq ▸ multiEdgeConn_symm (multiCompRep_conn G F₁ y)
-  exact multiEdgeConn_trans (multiCompRep_conn G F₁ x) hr₁y
+/-! #### Fundamental paths and graphic-matroid bridge -/
 
 private def fundPath {n m : ℕ} (G : FinLoopMultigraph n m) (I : Finset (Fin m))
     (u v : Fin n) : Finset (Fin m) :=
@@ -993,614 +948,68 @@ private theorem fundPath_spec {n m : ℕ} {G : FinLoopMultigraph n m} {I : Finse
   have hlt := Finset.card_erase_lt_of_mem hyK
   omega
 
-private def swapList {m : ℕ} : Finset (Fin m) → List (Fin m × Fin m) → Finset (Fin m)
-  | I, [] => I
-  | I, (a, b) :: rest => swapList (insert a (I.erase b)) rest
+private theorem multiEdgeConn_iff_fromEdgeSet_reachable {n m : ℕ} (G : FinLoopMultigraph n m)
+    (F : Finset (Fin m)) (u v : Fin n) :
+    MultiEdgeConn G F u v ↔
+      (SimpleGraph.fromEdgeSet
+        ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))).Reachable u v := by
+  let H := SimpleGraph.fromEdgeSet
+    ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))
+  constructor
+  · intro huv
+    have hwalk : ∀ d x y, MultiWalkIn G F d x y → H.Reachable x y := by
+      intro d
+      induction d with
+      | zero =>
+        intro x y hxy
+        exact hxy ▸ SimpleGraph.Reachable.rfl
+      | succ d ih =>
+        intro x y hxy
+        rcases hxy with hxy | ⟨w, hw, e, he, hend⟩
+        · exact ih x y hxy
+        · refine (ih x w hw).trans ?_
+          by_cases hwy : w = y
+          · exact hwy ▸ SimpleGraph.Reachable.rfl
+          · have hadj : H.Adj w y := by
+              rw [SimpleGraph.fromEdgeSet_adj]
+              refine ⟨⟨e, he, Sym2.eq_iff.mpr hend⟩, hwy⟩
+            exact hadj.reachable
+    exact hwalk n u v huv
+  · rintro ⟨p⟩
+    induction p with
+    | nil => exact multiEdgeConn_refl G F _
+    | @cons a b _ hadj _ ih =>
+      rw [SimpleGraph.fromEdgeSet_adj] at hadj
+      rcases hadj.left with ⟨e, he, hs⟩
+      exact multiEdgeConn_trans (multiEdgeConn_of_adj ⟨e, he, Sym2.eq_iff.mp hs⟩) ih
 
-private theorem chordless_swap_forest {n m : ℕ} (G : FinLoopMultigraph n m) :
-    ∀ (pairs : List (Fin m × Fin m)) (I : Finset (Fin m)),
-      IsMultiForest G I →
-      (pairs.map Prod.fst).Nodup →
-      (pairs.map Prod.snd).Nodup →
-      (∀ p ∈ pairs, p.fst ∉ I ∧ p.snd ∈ I) →
-      (∀ p ∈ pairs, ¬ IsMultiForest G (insert p.fst I) ∧
-        IsMultiForest G (insert p.fst (I.erase p.snd))) →
-      (∀ i j (hi : i < pairs.length) (hj : j < pairs.length), i < j →
-        ¬ IsMultiForest G (insert pairs[i].fst (I.erase pairs[j].snd))) →
-      IsMultiForest G (swapList I pairs) ∧
-        (∀ x y, MultiEdgeConn G (swapList I pairs) x y ↔ MultiEdgeConn G I x y) ∧
-        (∀ e, e ∈ swapList I pairs ↔
-          (e ∈ I ∧ e ∉ pairs.map Prod.snd) ∨ e ∈ pairs.map Prod.fst)
-  | [], I, hI, _, _, _, _, _ => by
-    refine ⟨hI, fun _ _ => Iff.rfl, fun e => ?_⟩
-    simp only [swapList, List.map_nil, List.not_mem_nil, not_false_eq_true, and_true, or_false]
-  | (a, b) :: rest, I, hI, hnd1, hnd2, hmem, hsw, hnoch => by
-    have ha_notI : a ∉ I := (hmem (a, b) List.mem_cons_self).left
-    have hb_inI : b ∈ I := (hmem (a, b) List.mem_cons_self).right
-    have ha_connI : MultiEdgeConn G I (G.tail a) (G.head a) := by
-      have hnf := (hsw (a, b) List.mem_cons_self).left
-      rw [isMultiForest_insert_iff G ha_notI] at hnf
-      by_contra hnc
-      exact hnf ⟨hI, hnc⟩
-    set K := insert a (I.erase b)
-    have hK_for : IsMultiForest G K := (hsw (a, b) List.mem_cons_self).right
-    have ha_notEr : a ∉ I.erase b := fun h => ha_notI (Finset.mem_of_mem_erase h)
-    have hK_card : K.card = I.card := by
-      rw [Finset.card_insert_of_notMem ha_notEr, Finset.card_erase_of_mem hb_inI]
-      have hpos : 1 ≤ I.card := Finset.card_pos.mpr ⟨b, hb_inI⟩
-      omega
-    have hK_conn : ∀ x y, MultiEdgeConn G K x y ↔ MultiEdgeConn G I x y := by
-      refine multiEdgeConn_eq_of_compCount_eq ?_ ?_
-      · intro x y hxy
-        refine multiEdgeConn_of_forall_edge (fun e he => ?_) hxy
-        rcases Finset.mem_insert.mp he with rfl | heEr
-        · exact ha_connI
-        · exact multiEdgeConn_of_mem (Finset.mem_of_mem_erase heEr)
-      · unfold IsMultiForest at hK_for hI
-        omega
-    have hnd1' : a ∉ rest.map Prod.fst ∧ (rest.map Prod.fst).Nodup := List.nodup_cons.mp hnd1
-    have hnd2' : b ∉ rest.map Prod.snd ∧ (rest.map Prod.snd).Nodup := List.nodup_cons.mp hnd2
-    have hmemK : ∀ p ∈ rest, p.fst ∉ K ∧ p.snd ∈ K := by
-      intro p hp
-      have hpI := hmem p (List.mem_cons_of_mem _ hp)
-      have hp1 : p.fst ≠ a := fun h => hnd1'.left (h ▸ List.mem_map_of_mem hp)
-      have hp2 : p.snd ≠ b := fun h => hnd2'.left (h ▸ List.mem_map_of_mem hp)
-      refine ⟨?_, ?_⟩
-      · intro h
-        rcases Finset.mem_insert.mp h with h1 | h2
-        · exact hp1 h1
-        · exact hpI.left (Finset.mem_of_mem_erase h2)
-      · exact Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨hp2, hpI.right⟩)
-    have hK_er_conn : ∀ (j : ℕ) (hj : j < rest.length),
-        ∀ x y, MultiEdgeConn G (K.erase rest[j].snd) x y ↔
-          MultiEdgeConn G (I.erase rest[j].snd) x y := by
-      intro j hj
-      set bj := rest[j].snd
-      have hbj_mem : rest[j] ∈ rest := List.getElem_mem hj
-      have hbj_inI : bj ∈ I := (hmem rest[j] (List.mem_cons_of_mem _ hbj_mem)).right
-      have hbj_inK : bj ∈ K := (hmemK rest[j] hbj_mem).right
-      have ha_notEr_bj : a ∉ I.erase bj := fun h => ha_notI (Finset.mem_of_mem_erase h)
-      have hnoch_j : ¬ IsMultiForest G (insert a (I.erase bj)) := by
-        have h := hnoch 0 (j + 1) (Nat.zero_lt_succ _) (Nat.succ_lt_succ hj) (Nat.zero_lt_succ j)
-        exact h
-      have ha_conn_er : MultiEdgeConn G (I.erase bj) (G.tail a) (G.head a) := by
-        rw [isMultiForest_insert_iff G ha_notEr_bj] at hnoch_j
-        by_contra hnc
-        exact hnoch_j ⟨isMultiForest_subset hI (Finset.erase_subset bj I), hnc⟩
-      have hKer_for : IsMultiForest G (K.erase bj) :=
-        isMultiForest_subset hK_for (Finset.erase_subset bj K)
-      have hIer_for : IsMultiForest G (I.erase bj) :=
-        isMultiForest_subset hI (Finset.erase_subset bj I)
-      refine multiEdgeConn_eq_of_compCount_eq ?_ ?_
-      · intro x y hxy
-        refine multiEdgeConn_of_forall_edge (fun e he => ?_) hxy
-        have he_ne_bj : e ≠ bj := (Finset.mem_erase.mp he).left
-        have heK : e ∈ K := (Finset.mem_erase.mp he).right
-        rcases Finset.mem_insert.mp heK with rfl | heIer
-        · exact ha_conn_er
-        · exact multiEdgeConn_of_mem
-            (Finset.mem_erase.mpr ⟨he_ne_bj, Finset.mem_of_mem_erase heIer⟩)
-      · unfold IsMultiForest at hKer_for hIer_for
-        rw [Finset.card_erase_of_mem hbj_inK, hK_card] at hKer_for
-        rw [Finset.card_erase_of_mem hbj_inI] at hIer_for
-        omega
-    have hswK : ∀ p ∈ rest, ¬ IsMultiForest G (insert p.fst K) ∧
-        IsMultiForest G (insert p.fst (K.erase p.snd)) := by
-      intro p hp
-      rcases List.getElem_of_mem hp with ⟨j, hj, rfl⟩
-      have hpK := hmemK rest[j] hp
-      have hpI := hmem rest[j] (List.mem_cons_of_mem _ hp)
-      have hswI := hsw rest[j] (List.mem_cons_of_mem _ hp)
-      refine ⟨?_, ?_⟩
-      · rw [isMultiForest_insert_iff G hpK.left]
-        intro ⟨_, hnc⟩
-        have hnf := hswI.left
-        rw [isMultiForest_insert_iff G hpI.left] at hnf
-        exact hnf ⟨hI, fun hc => hnc ((hK_conn _ _).mpr hc)⟩
-      · have hnotEr : rest[j].fst ∉ K.erase rest[j].snd :=
-          fun h => hpK.left (Finset.mem_of_mem_erase h)
-        have hnotErI : rest[j].fst ∉ I.erase rest[j].snd :=
-          fun h => hpI.left (Finset.mem_of_mem_erase h)
-        rw [isMultiForest_insert_iff G hnotEr]
-        have hswI' := hswI.right
-        rw [isMultiForest_insert_iff G hnotErI] at hswI'
-        refine ⟨isMultiForest_subset hK_for (Finset.erase_subset _ _), fun hc => ?_⟩
-        exact hswI'.right ((hK_er_conn j hj _ _).mp hc)
-    have hnochK : ∀ i j (hi : i < rest.length) (hj : j < rest.length), i < j →
-        ¬ IsMultiForest G (insert rest[i].fst (K.erase rest[j].snd)) := by
-      intro i j hi hj hij
-      have hpiK := hmemK rest[i] (List.getElem_mem hi)
-      have hpiI := hmem rest[i] (List.mem_cons_of_mem _ (List.getElem_mem hi))
-      have hnotErK : rest[i].fst ∉ K.erase rest[j].snd :=
-        fun h => hpiK.left (Finset.mem_of_mem_erase h)
-      have hnotErI : rest[i].fst ∉ I.erase rest[j].snd :=
-        fun h => hpiI.left (Finset.mem_of_mem_erase h)
-      rw [isMultiForest_insert_iff G hnotErK]
-      intro ⟨_, hnc⟩
-      have h := hnoch (i + 1) (j + 1) (Nat.succ_lt_succ hi) (Nat.succ_lt_succ hj)
-        (Nat.succ_lt_succ hij)
-      dsimp only [List.getElem_cons_succ] at h
-      rw [isMultiForest_insert_iff G hnotErI] at h
-      exact h ⟨isMultiForest_subset hI (Finset.erase_subset _ _),
-        fun hc => hnc ((hK_er_conn j hj _ _).mpr hc)⟩
-    rcases chordless_swap_forest G rest K hK_for hnd1'.right hnd2'.right hmemK hswK hnochK with
-      ⟨hResFor, hResConn, hResMem⟩
-    refine ⟨hResFor, fun x y => (hResConn x y).trans (hK_conn x y), fun e => ?_⟩
-    rw [swapList, hResMem]
-    simp only [K, Finset.mem_insert, Finset.mem_erase, List.map_cons, List.mem_cons, not_or]
-    constructor
-    · rintro (⟨rfl | ⟨heb, heI⟩, heNot⟩ | heIn)
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inl ⟨heI, heb, heNot⟩
-      · exact Or.inr (Or.inr heIn)
-    · rintro (⟨heI, heb, heNot⟩ | rfl | heIn)
-      · exact Or.inl ⟨Or.inr ⟨heb, heI⟩, heNot⟩
-      · refine Or.inl ⟨Or.inl rfl, fun haSnd => ?_⟩
-        rw [List.mem_map] at haSnd
-        rcases haSnd with ⟨p, hp, hpa⟩
-        exact ha_notI (hpa ▸ (hmem p (List.mem_cons_of_mem _ hp)).right)
-      · exact Or.inr heIn
-
-private def ExchArc {n m k : ℕ} (G : FinLoopMultigraph n m)
-    (I : Fin k → Finset (Fin m)) (x y : Fin m) : Prop :=
-  ∃ j : Fin k, y ∈ I j ∧ x ∉ I j ∧ IsMultiForest G (insert x ((I j).erase y))
-
-private def IsAugChain {n m k : ℕ} (G : FinLoopMultigraph n m)
-    (I : Fin k → Finset (Fin m)) (L : ℕ) (f : Fin (L + 1) → Fin m) : Prop :=
-  (∀ j : Fin k, f ⟨0, Nat.zero_lt_succ L⟩ ∉ I j) ∧
-  (∀ (t : ℕ) (ht : t < L),
-    ExchArc G I (f ⟨t, Nat.lt_succ_of_lt ht⟩) (f ⟨t + 1, Nat.succ_lt_succ ht⟩)) ∧
-  (∃ j₀ : Fin k, f ⟨L, Nat.lt_succ_self L⟩ ∉ I j₀ ∧
-    IsMultiForest G (insert (f ⟨L, Nat.lt_succ_self L⟩) (I j₀)))
-
-private theorem no_augChain_of_max_sum {n m k : ℕ} (G : FinLoopMultigraph n m)
-    (I : Fin k → Finset (Fin m))
-    (hfor : ∀ j : Fin k, IsMultiForest G (I j))
-    (hdisj : ∀ i j : Fin k, i ≠ j → Disjoint (I i) (I j))
-    (hmax : ∀ J : Fin k → Finset (Fin m),
-      (∀ j : Fin k, IsMultiForest G (J j)) →
-      (∀ i j : Fin k, i ≠ j → Disjoint (J i) (J j)) →
-      (∑ j : Fin k, (J j).card) ≤ ∑ j : Fin k, (I j).card) :
-    ∀ (L : ℕ) (f : Fin (L + 1) → Fin m), ¬ IsAugChain G I L f := by
-  intro L_init f_init h_init
-  have hex : ∃ L : ℕ, ∃ f : Fin (L + 1) → Fin m, IsAugChain G I L f := ⟨L_init, f_init, h_init⟩
-  classical
-  let L := Nat.find hex
-  rcases Nat.find_spec hex with ⟨f, hf0, hfarc, j₀, hj₀_not, hj₀_for⟩
-  have hmin : ∀ L' < L, ∀ f' : Fin (L' + 1) → Fin m, ¬ IsAugChain G I L' f' :=
-    fun L' hlt f' h => Nat.find_min hex hlt ⟨f', h⟩
-  -- 1. `f` is injective
-  have hfinj_lt : ∀ a b : Fin (L + 1), f a = f b → a.val < b.val → False := by
-    intro a b hab hlt
-    let d := b.val - a.val
-    have hd_pos : 0 < d := by omega
-    let L' := L - d
-    have hL'lt : L' < L := by omega
-    let f' : Fin (L' + 1) → Fin m := fun t =>
-      if ht : t.val < a.val then f ⟨t.val, by omega⟩ else f ⟨t.val + d, by omega⟩
-    refine hmin L' hL'lt f' ⟨?_, ?_, ?_⟩
-    · intro j
-      have h0 : f' ⟨0, Nat.zero_lt_succ L'⟩ = f ⟨0, Nat.zero_lt_succ L⟩ := by
-        simp only [f']
-        split_ifs with h
-        · rfl
-        · have ha0 : a.val = 0 := by omega
-          have hbd : 0 + d = b.val := by omega
-          have heq : (⟨0 + d, by omega⟩ : Fin (L + 1)) = b := Fin.ext hbd
-          have haeq : a = ⟨0, Nat.zero_lt_succ L⟩ := Fin.ext ha0
-          rw [heq, ← hab, haeq]
-      rw [h0]
-      exact hf0 j
-    · intro t ht
-      by_cases hta : t + 1 < a.val
-      · have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨t, by omega⟩ := by
-          simp only [f', show t < a.val by omega, dite_true]
-        have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨t + 1, by omega⟩ := by
-          simp only [f', hta, dite_true]
-        rw [h1, h2]
-        exact hfarc t (by omega)
-      · by_cases hta2 : t < a.val
-        · have hta_eq : t + 1 = a.val := by omega
-          have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨t, by omega⟩ := by
-            simp only [f', hta2, dite_true]
-          have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨t + 1, by omega⟩ := by
-            simp only [f', hta, dite_false]
-            have hbd : t + 1 + d = b.val := by omega
-            have heq1 : (⟨t + 1 + d, by omega⟩ : Fin (L + 1)) = b := Fin.ext hbd
-            have heq2 : (⟨t + 1, by omega⟩ : Fin (L + 1)) = a := Fin.ext hta_eq
-            rw [heq1, ← hab, heq2]
-          rw [h1, h2]
-          exact hfarc t (by omega)
-        · have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨t + d, by omega⟩ := by
-            simp only [f', hta2, dite_false]
-          have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨t + d + 1, by omega⟩ := by
-            simp only [f', show ¬ (t + 1 < a.val) by omega, dite_false]
-            congr 1; apply Fin.ext; dsimp; omega
-          rw [h1, h2]
-          exact hfarc (t + d) (by omega)
-    · refine ⟨j₀, ?_⟩
-      have hlast : f' ⟨L', Nat.lt_succ_self L'⟩ = f ⟨L, Nat.lt_succ_self L⟩ := by
-        simp only [f', show ¬ (L' < a.val) by omega, dite_false]
-        congr 1; apply Fin.ext; dsimp; omega
-      rw [hlast]
-      exact ⟨hj₀_not, hj₀_for⟩
-  have hfinj : Function.Injective f := by
-    intro a b hab
-    by_contra hne
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt | hgt
-    · exact hfinj_lt a b hab hlt
-    · exact hfinj_lt b a hab.symm hgt
-  -- 2. No early augmentation for `t < L`
-  have hno_early : ∀ (t : ℕ) (ht : t < L) (j : Fin k),
-      f ⟨t, Nat.lt_succ_of_lt ht⟩ ∉ I j →
-      ¬ IsMultiForest G (insert (f ⟨t, Nat.lt_succ_of_lt ht⟩) (I j)) := by
-    intro t ht j hj_not hj_for
-    let f' : Fin (t + 1) → Fin m := fun s => f ⟨s.val, by omega⟩
-    exact hmin t ht f' ⟨hf0, fun s hs => hfarc s (by omega), ⟨j, hj_not, hj_for⟩⟩
-  -- 3. No forward chords: `a + 1 < b ≤ L → ¬ ExchArc (f a) (f b)`
-  have hno_chord : ∀ (a b : ℕ) (ha : a < L) (hb : b ≤ L), a + 1 < b →
-      ¬ ExchArc G I (f ⟨a, Nat.lt_succ_of_lt ha⟩) (f ⟨b, Nat.lt_succ_of_le hb⟩) := by
-    intro a b ha hb hlt harc
-    let d := b - a - 1
-    have hd_pos : 0 < d := by omega
-    let L' := L - d
-    have hL'lt : L' < L := by omega
-    let f' : Fin (L' + 1) → Fin m := fun t =>
-      if ht : t.val ≤ a then f ⟨t.val, by omega⟩ else f ⟨t.val + d, by omega⟩
-    refine hmin L' hL'lt f' ⟨?_, ?_, ?_⟩
-    · intro j
-      have h0 : f' ⟨0, Nat.zero_lt_succ L'⟩ = f ⟨0, Nat.zero_lt_succ L⟩ := by
-        simp only [f', Nat.zero_le a, dite_true]
-      rw [h0]
-      exact hf0 j
-    · intro t ht
-      by_cases hta : t + 1 ≤ a
-      · have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨t, by omega⟩ := by
-          simp only [f', show t ≤ a by omega, dite_true]
-        have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨t + 1, by omega⟩ := by
-          simp only [f', hta, dite_true]
-        rw [h1, h2]
-        exact hfarc t (by omega)
-      · by_cases hta2 : t ≤ a
-        · have hteq : t = a := by omega
-          have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨a, Nat.lt_succ_of_lt ha⟩ := by
-            simp only [f', hta2, dite_true]
-            congr 1; exact Fin.ext hteq
-          have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨b, Nat.lt_succ_of_le hb⟩ := by
-            simp only [f', hta, dite_false]
-            congr 1; apply Fin.ext; dsimp; omega
-          rw [h1, h2]
-          exact harc
-        · have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨t + d, by omega⟩ := by
-            simp only [f', hta2, dite_false]
-          have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨t + d + 1, by omega⟩ := by
-            simp only [f', show ¬ (t + 1 ≤ a) by omega, dite_false]
-            congr 1; apply Fin.ext; dsimp; omega
-          rw [h1, h2]
-          exact hfarc (t + d) (by omega)
-    · refine ⟨j₀, ?_⟩
-      have hlast : f' ⟨L', Nat.lt_succ_self L'⟩ = f ⟨L, Nat.lt_succ_self L⟩ := by
-        simp only [f', show ¬ (L' ≤ a) by omega, dite_false]
-        congr 1; apply Fin.ext; dsimp; omega
-      rw [hlast]
-      exact ⟨hj₀_not, hj₀_for⟩
-  -- 4. Build per-forest swap lists and apply `chordless_swap_forest`
-  let idxOf (j : Fin k) : List (Fin L) :=
-    (List.finRange L).filter fun t => decide (f t.succ ∈ I j)
-  let pairsOf (j : Fin k) : List (Fin m × Fin m) :=
-    (idxOf j).map fun t => (f t.castSucc, f t.succ)
-  have huniq : ∀ {e : Fin m} {j₁ j₂ : Fin k}, e ∈ I j₁ → e ∈ I j₂ → j₁ = j₂ := by
-    intro e j₁ j₂ h1 h2
-    by_contra hne
-    exact Finset.disjoint_left.mp (hdisj j₁ j₂ hne) h1 h2
-  have hstep_j : ∀ (t : Fin L) (j : Fin k), f t.succ ∈ I j →
-      f t.castSucc ∉ I j ∧ IsMultiForest G (insert (f t.castSucc) ((I j).erase (f t.succ))) := by
-    intro t j hmem
-    rcases hfarc t.val t.isLt with ⟨j', hj'_in, hj'_not, hj'_for⟩
-    have hjj : j = j' := huniq hmem hj'_in
-    subst hjj
-    exact ⟨hj'_not, hj'_for⟩
-  have hidx_sorted : ∀ (j : Fin k) (i₁ i₂ : ℕ) (h1 : i₁ < (idxOf j).length)
-      (h2 : i₂ < (idxOf j).length), i₁ < i₂ → (idxOf j)[i₁].val < (idxOf j)[i₂].val := by
-    intro j
-    have hpw : (idxOf j).Pairwise (fun a b : Fin L => a.val < b.val) := by
-      refine List.Pairwise.filter _ ?_
-      rw [List.pairwise_iff_getElem]
-      intro a b ha hb hab
-      simp only [List.getElem_finRange]
-      exact hab
-    rw [List.pairwise_iff_getElem] at hpw
-    exact hpw
-  have hswap : ∀ j : Fin k,
-      IsMultiForest G (swapList (I j) (pairsOf j)) ∧
-      (∀ x y, MultiEdgeConn G (swapList (I j) (pairsOf j)) x y ↔ MultiEdgeConn G (I j) x y) ∧
-      (∀ e, e ∈ swapList (I j) (pairsOf j) ↔
-        (e ∈ I j ∧ e ∉ (pairsOf j).map Prod.snd) ∨ e ∈ (pairsOf j).map Prod.fst) := by
-    intro j
-    refine chordless_swap_forest G (pairsOf j) (I j) (hfor j) ?_ ?_ ?_ ?_ ?_
-    · have hmap : (pairsOf j).map Prod.fst = (idxOf j).map fun t => f t.castSucc := by
-        simp only [pairsOf, List.map_map]; rfl
-      rw [hmap]
-      refine ((List.nodup_finRange L).filter _).map ?_
-      intro a b hab
-      have := hfinj hab
-      exact Fin.ext (by simpa only [Fin.val_castSucc] using congrArg Fin.val this)
-    · have hmap : (pairsOf j).map Prod.snd = (idxOf j).map fun t => f t.succ := by
-        simp only [pairsOf, List.map_map]; rfl
-      rw [hmap]
-      refine ((List.nodup_finRange L).filter _).map ?_
-      intro a b hab
-      have := hfinj hab
-      exact Fin.ext (by
-        have h := congrArg Fin.val this
-        simp only [Fin.val_succ] at h
-        omega)
-    · intro p hp
-      rw [List.mem_map] at hp
-      rcases hp with ⟨t, ht, rfl⟩
-      have htin : f t.succ ∈ I j := by
-        simpa only [idxOf, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq] using ht
-      exact ⟨(hstep_j t j htin).left, htin⟩
-    · intro p hp
-      rw [List.mem_map] at hp
-      rcases hp with ⟨t, ht, rfl⟩
-      have htin : f t.succ ∈ I j := by
-        simpa only [idxOf, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq] using ht
-      have hs := hstep_j t j htin
-      exact ⟨hno_early t.val t.isLt j hs.left, hs.right⟩
-    · intro i₁ i₂ hi₁ hi₂ hlt
-      have hi₁' : i₁ < (idxOf j).length := by simpa only [pairsOf, List.length_map] using hi₁
-      have hi₂' : i₂ < (idxOf j).length := by simpa only [pairsOf, List.length_map] using hi₂
-      set t₁ := (idxOf j)[i₁]'hi₁'
-      set t₂ := (idxOf j)[i₂]'hi₂'
-      have htlt : t₁.val < t₂.val := hidx_sorted j i₁ i₂ hi₁' hi₂' hlt
-      have ht₁_in : f t₁.succ ∈ I j := by
-        have hmem := List.getElem_mem hi₁'
-        simpa only [idxOf, List.mem_filter, List.mem_finRange, true_and,
-          decide_eq_true_eq] using hmem
-      have ht₂_in : f t₂.succ ∈ I j := by
-        have hmem := List.getElem_mem hi₂'
-        simpa only [idxOf, List.mem_filter, List.mem_finRange, true_and,
-          decide_eq_true_eq] using hmem
-      have ht₁_not : f t₁.castSucc ∉ I j := (hstep_j t₁ j ht₁_in).left
-      have ht₂_not : f t₂.castSucc ∉ I j := (hstep_j t₂ j ht₂_in).left
-      have hne_adj : t₁.val + 1 ≠ t₂.val := by
-        intro heq
-        have hfeq : t₁.succ = t₂.castSucc := Fin.ext heq
-        exact ht₂_not (hfeq ▸ ht₁_in)
-      have hgap : t₁.val + 1 < t₂.val + 1 := by omega
-      have hnc := hno_chord t₁.val (t₂.val + 1) t₁.isLt t₂.isLt hgap
-      intro hfor_ch
-      have hget1 : (pairsOf j)[i₁].fst = f t₁.castSucc := by
-        simp only [pairsOf, List.getElem_map]; rfl
-      have hget2 : (pairsOf j)[i₂].snd = f t₂.succ := by
-        simp only [pairsOf, List.getElem_map]; rfl
-      rw [hget1, hget2] at hfor_ch
-      exact hnc ⟨j, ht₂_in, ht₁_not, hfor_ch⟩
-  let J : Fin k → Finset (Fin m) := fun j =>
-    if j = j₀ then insert (f ⟨L, Nat.lt_succ_self L⟩) (swapList (I j) (pairsOf j))
-    else swapList (I j) (pairsOf j)
-  have hmem_fst : ∀ (j : Fin k) (e : Fin m),
-      e ∈ (pairsOf j).map Prod.fst ↔ ∃ t : Fin L, f t.succ ∈ I j ∧ f t.castSucc = e := by
-    intro j e
-    simp only [pairsOf, idxOf, List.map_map, List.mem_map, List.mem_filter, List.mem_finRange,
-      true_and, decide_eq_true_eq, Function.comp_apply]
-  have hmem_snd : ∀ (j : Fin k) (e : Fin m),
-      e ∈ (pairsOf j).map Prod.snd ↔ ∃ t : Fin L, f t.succ ∈ I j ∧ f t.succ = e := by
-    intro j e
-    simp only [pairsOf, idxOf, List.map_map, List.mem_map, List.mem_filter, List.mem_finRange,
-      true_and, decide_eq_true_eq, Function.comp_apply]
-  have hxL_not : f ⟨L, Nat.lt_succ_self L⟩ ∉ swapList (I j₀) (pairsOf j₀) := by
-    rw [(hswap j₀).right.right, hmem_fst]
-    rintro (⟨h1, _⟩ | ⟨t, _, ht⟩)
-    · exact hj₀_not h1
-    · have := congrArg Fin.val (hfinj ht)
-      simp only [Fin.val_castSucc] at this
-      omega
-  have hJ_for : ∀ j : Fin k, IsMultiForest G (J j) := by
-    intro j
-    dsimp only [J]
-    split_ifs with hjj
-    · subst hjj
-      rw [isMultiForest_insert_iff G hxL_not]
-      refine ⟨(hswap j).left, fun hc => ?_⟩
-      have hc' := ((hswap j).right.left _ _).mp hc
-      exact ((isMultiForest_insert_iff G hj₀_not).mp hj₀_for).right hc'
-    · exact (hswap j).left
-  have hJ_disj : ∀ j₁ j₂ : Fin k, j₁ ≠ j₂ → Disjoint (J j₁) (J j₂) := by
-    intro j₁ j₂ hne
-    refine Finset.disjoint_left.mpr fun e he1 he2 => ?_
-    have classify : ∀ (j : Fin k), e ∈ J j →
-        (e ∈ I j ∧ ∀ t : Fin L, f t.succ ≠ e) ∨
-        (∃ t : Fin L, f t.succ ∈ I j ∧ f t.castSucc = e) ∨
-        (j = j₀ ∧ f ⟨L, Nat.lt_succ_self L⟩ = e) := by
-      intro j heJ
-      dsimp only [J] at heJ
-      split_ifs at heJ with hjj
-      · rcases Finset.mem_insert.mp heJ with rfl | heS
-        · exact Or.inr (Or.inr ⟨hjj, rfl⟩)
-        · rw [(hswap j).right.right, hmem_snd, hmem_fst] at heS
-          rcases heS with ⟨heI, hns⟩ | ⟨t, ht, hfe⟩
-          · exact Or.inl ⟨heI, fun t hte => hns ⟨t, hte.symm ▸ heI, hte⟩⟩
-          · exact Or.inr (Or.inl ⟨t, ht, hfe⟩)
-      · rw [(hswap j).right.right, hmem_snd, hmem_fst] at heJ
-        rcases heJ with ⟨heI, hns⟩ | ⟨t, ht, hfe⟩
-        · exact Or.inl ⟨heI, fun t hte => hns ⟨t, hte.symm ▸ heI, hte⟩⟩
-        · exact Or.inr (Or.inl ⟨t, ht, hfe⟩)
-    have not_both_1_f : ∀ (j : Fin k) (s : Fin (L + 1)),
-        (e ∈ I j ∧ ∀ t : Fin L, f t.succ ≠ e) → f s = e → False := by
-      intro j s ⟨heI, hns⟩ hse
-      by_cases hs0 : s.val = 0
-      · have hs : s = ⟨0, Nat.zero_lt_succ L⟩ := Fin.ext hs0
-        rw [hs] at hse
-        exact hf0 j (hse ▸ heI)
-      · let t : Fin L := ⟨s.val - 1, by omega⟩
-        have hts : t.succ = s := Fin.ext (by dsimp [t]; omega)
-        exact hns t (hts ▸ hse)
-    rcases classify j₁ he1 with h1 | ⟨t₁, ht₁, hfe₁⟩ | ⟨rfl, hfe₁⟩
-    · rcases classify j₂ he2 with h2 | ⟨t₂, _, hfe₂⟩ | ⟨_, hfe₂⟩
-      · exact hne (huniq h1.left h2.left)
-      · exact not_both_1_f j₁ t₂.castSucc h1 hfe₂
-      · exact not_both_1_f j₁ ⟨L, Nat.lt_succ_self L⟩ h1 hfe₂
-    · rcases classify j₂ he2 with h2 | ⟨t₂, ht₂, hfe₂⟩ | ⟨_, hfe₂⟩
-      · exact not_both_1_f j₂ t₁.castSucc h2 hfe₁
-      · have htEq : t₁ = t₂ := Fin.ext (by
-          have := congrArg Fin.val (hfinj (hfe₁.trans hfe₂.symm))
-          simpa only [Fin.val_castSucc] using this)
-        exact hne (huniq ht₁ (htEq ▸ ht₂))
-      · have := congrArg Fin.val (hfinj (hfe₁.trans hfe₂.symm))
-        simp only [Fin.val_castSucc] at this
-        omega
-    · rcases classify j₂ he2 with h2 | ⟨t₂, _, hfe₂⟩ | ⟨rfl, _⟩
-      · exact not_both_1_f j₂ ⟨L, Nat.lt_succ_self L⟩ h2 hfe₁
-      · have := congrArg Fin.val (hfinj (hfe₁.trans hfe₂.symm))
-        simp only [Fin.val_castSucc] at this
-        omega
-      · exact hne rfl
-  have hswap_card : ∀ j : Fin k, (swapList (I j) (pairsOf j)).card = (I j).card := by
-    intro j
-    have hf1 := (hswap j).left
-    have hf2 := hfor j
-    have hc : multiCompCount G (swapList (I j) (pairsOf j)) = multiCompCount G (I j) := by
-      simp only [multiCompCount, (hswap j).right.left]
-    unfold IsMultiForest at hf1 hf2
-    omega
-  have hsum_gt : ∑ j : Fin k, (I j).card < ∑ j : Fin k, (J j).card := by
-    have hcardJ : ∀ j : Fin k, (J j).card = (I j).card + if j = j₀ then 1 else 0 := by
-      intro j
-      dsimp only [J]
-      split_ifs with hjj
-      · subst hjj
-        rw [Finset.card_insert_of_notMem hxL_not, hswap_card]
-      · rw [hswap_card, add_zero]
-    simp only [hcardJ, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    omega
-  have hle := hmax J hJ_for hJ_disj
-  omega
-
-private theorem edmonds_matroid_partition {n m k : ℕ} (G : FinLoopMultigraph n m) :
-    ∃ (I : Fin k → Finset (Fin m)) (A : Finset (Fin m)),
-      (∀ j : Fin k, IsMultiForest G (I j)) ∧
-      (∀ i j : Fin k, i ≠ j → Disjoint (I i) (I j)) ∧
-      ∑ j : Fin k, (I j).card = k * (n - multiCompCount G A) + (Finset.univ \ A).card := by
-  let valid : Finset (Fin k → Finset (Fin m)) :=
-    Finset.univ.filter fun I =>
-      (∀ j : Fin k, IsMultiForest G (I j)) ∧
-      (∀ i j : Fin k, i ≠ j → Disjoint (I i) (I j))
-  have hne : valid.Nonempty := by
-    refine ⟨fun _ => ∅, Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun _ => ?_, fun _ _ _ => ?_⟩⟩
-    · unfold IsMultiForest
-      rw [Finset.card_empty, multiCompCount_empty, zero_add]
-    · exact Finset.disjoint_empty_left ∅
-  rcases Finset.exists_max_image valid (fun I => ∑ j : Fin k, (I j).card) hne with
-    ⟨I, hIv, hImax⟩
-  have hfor : ∀ j : Fin k, IsMultiForest G (I j) := (Finset.mem_filter.mp hIv).right.left
-  have hdisj : ∀ i j : Fin k, i ≠ j → Disjoint (I i) (I j) := (Finset.mem_filter.mp hIv).right.right
-  have hmax : ∀ J : Fin k → Finset (Fin m),
-      (∀ j : Fin k, IsMultiForest G (J j)) →
-      (∀ i j : Fin k, i ≠ j → Disjoint (J i) (J j)) →
-      (∑ j : Fin k, (J j).card) ≤ ∑ j : Fin k, (I j).card := by
-    intro J hJf hJd
-    exact hImax J (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hJf, hJd⟩)
-  classical
-  let Reach : Fin m → Prop := fun x =>
-    ∃ (L : ℕ) (f : Fin (L + 1) → Fin m),
-      (∀ j : Fin k, f ⟨0, Nat.zero_lt_succ L⟩ ∉ I j) ∧
-      (∀ (t : ℕ) (ht : t < L),
-        ExchArc G I (f ⟨t, Nat.lt_succ_of_lt ht⟩) (f ⟨t + 1, Nat.succ_lt_succ ht⟩)) ∧
-      f ⟨L, Nat.lt_succ_self L⟩ = x
-  let A : Finset (Fin m) := Finset.univ.filter Reach
-  have hReach_step : ∀ {x y : Fin m}, x ∈ A → ExchArc G I x y → y ∈ A := by
-    intro x y hx harc
-    rcases (Finset.mem_filter.mp hx).right with ⟨L, f, hf0, hfarc, hfx⟩
-    let f' : Fin (L + 1 + 1) → Fin m := fun t =>
-      if h : t.val ≤ L then f ⟨t.val, Nat.lt_succ_of_le h⟩ else y
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, L + 1, f', ?_, ?_, ?_⟩
-    · intro j
-      have h0 : f' ⟨0, Nat.zero_lt_succ (L + 1)⟩ = f ⟨0, Nat.zero_lt_succ L⟩ := by
-        simp only [f', Nat.zero_le L, dite_true]
-      rw [h0]
-      exact hf0 j
-    · intro t ht
-      by_cases htl : t < L
-      · have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨t, Nat.lt_succ_of_lt htl⟩ := by
-          simp only [f', show t ≤ L by omega, dite_true]
-        have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = f ⟨t + 1, Nat.succ_lt_succ htl⟩ := by
-          simp only [f', show t + 1 ≤ L by omega, dite_true]
-        rw [h1, h2]
-        exact hfarc t htl
-      · have hteq : t = L := by omega
-        have h1 : f' ⟨t, Nat.lt_succ_of_lt ht⟩ = f ⟨L, Nat.lt_succ_self L⟩ := by
-          simp only [f', show t ≤ L by omega, dite_true]
-          congr 1; exact Fin.ext hteq
-        have h2 : f' ⟨t + 1, Nat.succ_lt_succ ht⟩ = y := by
-          simp only [f', show ¬ (t + 1 ≤ L) by omega, dite_false]
-        rw [h1, h2, hfx]
-        exact harc
-    · simp only [f', show ¬ (L + 1 ≤ L) by omega, dite_false]
-  have hno_aug : ∀ x ∈ A, ∀ j : Fin k, x ∉ I j → ¬ IsMultiForest G (insert x (I j)) := by
-    intro x hx j hxj hforx
-    rcases (Finset.mem_filter.mp hx).right with ⟨L, f, hf0, hfarc, hfx⟩
-    exact no_augChain_of_max_sum G I hfor hdisj hmax L f
-      ⟨hf0, hfarc, ⟨j, hfx.symm ▸ hxj, hfx.symm ▸ hforx⟩⟩
-  have hA_conn : ∀ j : Fin k, ∀ x y, MultiEdgeConn G (I j ∩ A) x y ↔ MultiEdgeConn G A x y := by
-    intro j x y
-    constructor
-    · exact multiEdgeConn_mono Finset.inter_subset_right
-    · refine multiEdgeConn_of_forall_edge fun e heA => ?_
-      by_cases heI : e ∈ I j
-      · exact multiEdgeConn_of_mem (Finset.mem_inter.mpr ⟨heI, heA⟩)
-      · have hnf := hno_aug e heA j heI
-        rw [isMultiForest_insert_iff G heI] at hnf
-        have hconnI : MultiEdgeConn G (I j) (G.tail e) (G.head e) := by
-          by_contra hnc
-          exact hnf ⟨hfor j, hnc⟩
-        have hfp := (fundPath_spec (hfor j) hconnI).left
-        have hsub : fundPath G (I j) (G.tail e) (G.head e) ⊆ I j ∩ A := by
-          intro z hz
-          have hzI : z ∈ I j := (Finset.mem_filter.mp hz).left
-          have hzNc : ¬ MultiEdgeConn G ((I j).erase z) (G.tail e) (G.head e) :=
-            (Finset.mem_filter.mp hz).right
-          have heNotEr : e ∉ (I j).erase z := fun h => heI (Finset.mem_of_mem_erase h)
-          have hsw : IsMultiForest G (insert e ((I j).erase z)) :=
-            (isMultiForest_insert_iff G heNotEr).mpr
-              ⟨isMultiForest_subset (hfor j) (Finset.erase_subset z (I j)), hzNc⟩
-          exact Finset.mem_inter.mpr ⟨hzI, hReach_step heA ⟨j, hzI, heI, hsw⟩⟩
-        exact multiEdgeConn_mono hsub hfp
-  have hcard_inter : ∀ j : Fin k, (I j ∩ A).card = n - multiCompCount G A := by
-    intro j
-    have hcomp : multiCompCount G (I j ∩ A) = multiCompCount G A := by
-      simp only [multiCompCount, hA_conn j]
-    have hfor_inter : IsMultiForest G (I j ∩ A) :=
-      isMultiForest_subset (hfor j) Finset.inter_subset_left
-    unfold IsMultiForest at hfor_inter
-    omega
-  have hpart_compl : (Finset.univ : Finset (Fin k)).biUnion (fun j => I j \ A) =
-      Finset.univ \ A := by
-    ext e
-    simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_sdiff]
-    constructor
-    · rintro ⟨j, _, heA⟩
-      exact heA
-    · intro heA
-      by_contra hnone
-      push Not at hnone
-      have heU : ∀ j : Fin k, e ∉ I j := fun j hj => heA (hnone j hj)
-      have heInA : e ∈ A := by
-        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, 0, fun _ => e, ?_, ?_, rfl⟩
-        · exact heU
-        · intro t ht; exact absurd ht (Nat.not_lt_zero t)
-      exact heA heInA
-  have hsum_sdiff : (∑ j : Fin k, (I j \ A).card) = (Finset.univ \ A).card := by
-    rw [← hpart_compl, Finset.card_biUnion]
-    intro i _ j _ hij
-    exact Disjoint.mono Finset.sdiff_subset Finset.sdiff_subset (hdisj i j hij)
-  refine ⟨I, A, hfor, hdisj, ?_⟩
-  have hsplit : ∀ j : Fin k, (I j).card = (I j ∩ A).card + (I j \ A).card := by
-    intro j
-    exact (Finset.card_inter_add_card_sdiff (I j) A).symm
-  simp_rw [hsplit, Finset.sum_add_distrib, hcard_inter, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, smul_eq_mul, hsum_sdiff]
+private theorem multiCycleMatroid_eRk {n m : ℕ} (G : FinLoopMultigraph n m)
+    (F : Finset (Fin m)) :
+    (((⊤ : SimpleGraph (Fin n)).cycleMatroid).comapOn Set.univ
+        (fun e : Fin m => s(G.tail e, G.head e))).eRk (F : Set (Fin m)) =
+      ((n - multiCompCount G F : ℕ) : ℕ∞) := by
+  rw [Matroid.comapOn, Matroid.restrict_eRk_eq _ (Set.subset_univ _), Matroid.eRk_comap,
+    SimpleGraph.cycleMatroid_eRk, inf_top_eq, Nat.card_fin]
+  let H := SimpleGraph.fromEdgeSet
+    ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))
+  have hcc : Nat.card H.ConnectedComponent = multiCompCount G F := by
+    rw [multiCompCount_eq_card_compReps, ← Fintype.card_coe (compReps G F),
+      ← Nat.card_eq_fintype_card]
+    refine Nat.card_congr (Equiv.ofBijective
+      (fun c : H.ConnectedComponent =>
+        c.lift (fun v => (⟨multiCompRep G F v, multiCompRep_mem_compReps G F v⟩ :
+            {r // r ∈ compReps G F}))
+          fun u v p _ => Subtype.ext (multiCompRep_eq_of_conn
+            ((multiEdgeConn_iff_fromEdgeSet_reachable G F u v).mpr ⟨p⟩)))
+      ⟨?_, ?_⟩)
+    · intro c₁ c₂
+      refine SimpleGraph.ConnectedComponent.ind₂ (fun u v h => ?_) c₁ c₂
+      exact SimpleGraph.ConnectedComponent.sound
+        ((multiEdgeConn_iff_fromEdgeSet_reachable G F u v).mp
+          (multiCompRep_eq_iff.mp (congrArg Subtype.val h)))
+    · rintro ⟨r, hr⟩
+      exact ⟨H.connectedComponentMk r, Subtype.ext (mem_compReps_iff.mp hr)⟩
+  exact congrArg (fun c : ℕ => ((n - c : ℕ) : ℕ∞)) hcc
 
 /-- Partition of `Fin n` into pairwise disjoint nonempty blocks covering `Fin n`. -/
 @[expose] def IsFinVertPartition (n : ℕ) (P : Finset (Finset (Fin n))) : Prop :=
@@ -1629,6 +1038,61 @@ instance instDecidableIsFinVertPartition (n : ℕ) (P : Finset (Finset (Fin n)))
   ∃ T : Fin k → Finset (Fin m),
     (∀ i : Fin k, IsMultiSpanningTree G (T i)) ∧
       (∀ i j : Fin k, i ≠ j → Disjoint (T i) (T j))
+
+private theorem hasDisjointSpanningTrees_of_comp_bound {n m k : ℕ} (hn : 1 ≤ n) (hk : 0 < k)
+    (G : FinLoopMultigraph n m)
+    (hcut : ∀ A : Finset (Fin m), k * (multiCompCount G A - 1) ≤ (Finset.univ \ A).card) :
+    HasDisjointSpanningTrees G k := by
+  let M : Matroid (Fin m) :=
+    ((⊤ : SimpleGraph (Fin n)).cycleMatroid).comapOn Set.univ
+      (fun e => s(G.tail e, G.head e))
+  have hcomp_le : ∀ A : Finset (Fin m), multiCompCount G A ≤ n := fun A => by
+    rw [multiCompCount_eq_card_compReps]
+    simpa only [Fintype.card_fin] using Finset.card_le_univ (compReps G A)
+  have huniv_one : multiCompCount G Finset.univ = 1 := by
+    have h0 := hcut Finset.univ
+    rw [Finset.sdiff_self, Finset.card_empty] at h0
+    have hpos := multiCompCount_pos hn G Finset.univ
+    have hsub0 : multiCompCount G Finset.univ - 1 = 0 :=
+      (Nat.mul_eq_zero.mp (Nat.eq_zero_of_le_zero h0)).resolve_left (Nat.ne_of_gt hk)
+    omega
+  have hRank : M.eRank = ((n - 1 : ℕ) : ℕ∞) := by
+    rw [Matroid.eRank_def, Matroid.comapOn_ground_eq, ← Finset.coe_univ,
+      multiCycleMatroid_eRk G Finset.univ, huniv_one]
+  have hpack : ∀ T ⊆ M.E, (k : ℕ∞) * M.eRank ≤ (M.E \ T).encard + (k : ℕ∞) * M.eRk T := by
+    intro T _
+    let A : Finset (Fin m) := (Set.toFinite T).toFinset
+    have hTA : T = (A : Set (Fin m)) := (Set.toFinite T).coe_toFinset.symm
+    rw [hRank, Matroid.comapOn_ground_eq, hTA, ← Finset.coe_univ, ← Finset.coe_sdiff,
+      Set.encard_coe_eq_coe_finsetCard, multiCycleMatroid_eRk G A]
+    have hApos := multiCompCount_pos hn G A
+    have hAle := hcomp_le A
+    have hAb := hcut A
+    have hsplit : k * (n - 1) =
+        k * (multiCompCount G A - 1) + k * (n - multiCompCount G A) := by
+      rw [← Nat.mul_add]
+      congr 1
+      omega
+    exact_mod_cast (show k * (n - 1) ≤ (Finset.univ \ A).card + k * (n - multiCompCount G A)
+      by omega)
+  obtain ⟨B, hB, hdisj⟩ :=
+    (Cslib.Algorithms.Lean.Matroid.exists_disjoint_isBase_iff M (Set.toFinite M.E) k).mpr hpack
+  refine ⟨fun i => (Set.toFinite (B i)).toFinset, fun i => ?_, fun i j hij => ?_⟩
+  · set Ti := (Set.toFinite (B i)).toFinset
+    have hcard : Ti.card = n - 1 := by
+      have hc := (hB i).encard_eq_eRank
+      rw [hRank, ← (Set.toFinite (B i)).coe_toFinset, Set.encard_coe_eq_coe_finsetCard] at hc
+      exact_mod_cast hc
+    have hrk : n - multiCompCount G Ti = Ti.card := by
+      have hr := (hB i).indep.eRk_eq_encard
+      rw [← (Set.toFinite (B i)).coe_toFinset, multiCycleMatroid_eRk,
+        Set.encard_coe_eq_coe_finsetCard] at hr
+      exact_mod_cast hr
+    have hle := hcomp_le Ti
+    exact ⟨show Ti.card + multiCompCount G Ti = n by omega,
+      show multiCompCount G Ti = 1 by omega⟩
+  · rw [← Finset.disjoint_coe, Set.Finite.coe_toFinset, Set.Finite.coe_toFinset]
+    exact hdisj hij
 
 /-- Multigraph Nash-Williams–Tutte spanning-tree packing theorem (1961, `1 ≤ n`), powering the
 doubled-multigraph `2G` construction in Jaeger's `8`-flow theorem. -/
@@ -1715,7 +1179,7 @@ theorem nash_williams_tutte_tree_packing_iff {n m : ℕ} (hn : 1 ≤ n)
   · intro hpart
     rcases Nat.eq_zero_or_pos k with rfl | hk
     · exact ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0⟩
-    · rcases edmonds_matroid_partition G with ⟨I, A, hfor, hdisj, hsum⟩
+    · refine hasDisjointSpanningTrees_of_comp_bound hn hk G fun A => ?_
       let P : Finset (Finset (Fin n)) := (compReps G A).image (fun r => multiComp G A r)
       have hPcard : P.card = multiCompCount G A := by
         rw [multiCompCount_eq_card_compReps]
@@ -1760,40 +1224,7 @@ theorem nash_williams_tutte_tree_packing_iff {n m : ℕ} (hn : 1 ≤ n)
             multiEdgeConn_trans (multiEdgeConn_symm (multiCompRep_conn G A _))
               (multiEdgeConn_of_mem heA)⟩
         exact hnc (multiComp G A r) hB ⟨ht, hh⟩
-      have hcross_le : k * (P.card - 1) ≤ (Finset.univ \ A).card :=
-        le_trans (hpart P hPpart) (Finset.card_le_card hcross_sub)
-      have hPpos : 1 ≤ P.card := by
-        rw [hPcard]
-        exact multiCompCount_pos hn G A
-      have hPle : P.card ≤ n := by
-        rw [hPcard, multiCompCount_eq_card_compReps]
-        simpa only [Fintype.card_fin] using Finset.card_le_univ (compReps G A)
-      have hsum_ge : k * (n - 1) ≤ ∑ j : Fin k, (I j).card := by
-        rw [hsum, ← hPcard]
-        have hmul : k * (n - P.card) + k * (P.card - 1) = k * (n - 1) := by
-          rw [← Nat.mul_add]
-          congr 1
-          omega
-        omega
-      have hle_each : ∀ j : Fin k, (I j).card ≤ n - 1 := by
-        intro j
-        have hf := hfor j
-        have hp := multiCompCount_pos hn G (I j)
-        unfold IsMultiForest at hf
-        omega
-      have heq_each : ∀ j : Fin k, (I j).card = n - 1 := by
-        intro j
-        by_contra hne_j
-        have hlt_j : (I j).card < n - 1 := lt_of_le_of_ne (hle_each j) hne_j
-        have hsum_lt : ∑ i : Fin k, (I i).card < ∑ _i : Fin k, (n - 1) :=
-          Finset.sum_lt_sum (fun i _ => hle_each i) ⟨j, Finset.mem_univ j, hlt_j⟩
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hsum_lt
-        omega
-      refine ⟨I, fun j => ⟨hfor j, ?_⟩, hdisj⟩
-      have hf := hfor j
-      have hc := heq_each j
-      unfold IsMultiForest at hf
-      omega
+      exact hPcard ▸ le_trans (hpart P hPpart) (Finset.card_le_card hcross_sub)
 
 /-- Set of edges of `G` with exactly one endpoint in `S`. -/
 @[expose] def cutMultiEdgeSet {n m : ℕ} (G : FinLoopMultigraph n m)

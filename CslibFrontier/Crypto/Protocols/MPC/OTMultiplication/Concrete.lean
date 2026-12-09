@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
@@ -443,16 +444,12 @@ theorem not_indistinguishableWithin_tripleFromOTMul_out_fullCoalition (q : ℕ) 
     (hε : ε n res < 1 - (q : ℝ≥0)⁻¹) :
     ¬ Game.IndistinguishableWithin (tripleFromOTMulOutRealGame q Finset.univ)
       (tripleFromOTMulOutUniformGame q Finset.univ) Within ε := by
-  have hreal :
-      tripleFromOTMulOutRealGame q Finset.univ (beaverEqDistinguisher q) n = PMF.pure true := by
-    change tripleFromOTMulOutRealGame q Finset.univ (beaverEqDistinguisher q) 0 = PMF.pure true
-    exact eval_beaverEqDistinguisher_real q
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-    rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
-      show Game.succProbability
-        (tripleFromOTMulOutUniformGame q Finset.univ (beaverEqDistinguisher q) n) =
-        (q : ℝ≥0)⁻¹ from eval_beaverEqDistinguisher_uniform q]
-    exact hε)
+  exact Game.IndistinguishableWithin.not_of_lt n res _ hD <| hε.trans_le <|
+    Game.tsub_le_advantage_of_le
+      (by rw [show tripleFromOTMulOutRealGame q Finset.univ (beaverEqDistinguisher q) n =
+            PMF.pure true from eval_beaverEqDistinguisher_real q]
+          simp [Game.succProbability])
+      (eval_beaverEqDistinguisher_uniform q).le
 
 /-- Deterministic zero-coin version of `shareMulFromOTProtocol` (`sampleCoins _ := pure 0`),
 reusing `shareMulFromOTSteps q`. -/
@@ -635,18 +632,12 @@ theorem not_indistinguishableWithin_tripleFromOTMulZeroCoins (q : ℕ) [NeZero q
     ¬ Game.IndistinguishableWithin (tripleFromOTMulZeroCoinsRealGame q I)
       (tripleFromOTMulRealGame q I) Within ε := by
   rcases Nat.lt_or_eq_of_le (Nat.pos_of_ne_zero (NeZero.ne q)) with hq | rfl
-  · have hz1 :
-        tripleFromOTMulZeroCoinsRealGame q I (zeroTripleShareDistinguisher I h1) n =
-          PMF.pure true := by
-      change tripleFromOTMulZeroCoinsRealGame q I (zeroTripleShareDistinguisher I h1) 0 =
-        PMF.pure true
-      exact eval_zeroTripleShare_zeroCoins q I h1
-    exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-      rw [hz1, Game.advantage_pure_true_left, Game.failProbability_eq,
-        show Game.succProbability
-          (tripleFromOTMulRealGame q I (zeroTripleShareDistinguisher I h1) n) =
-          (q : ℝ≥0)⁻¹ ^ 3 from succ_zeroTripleShare_real q hq h1]
-      exact hε)
+  · exact Game.IndistinguishableWithin.not_of_lt n res _ hD <| hε.trans_le <|
+      Game.tsub_le_advantage_of_le
+        (by rw [show tripleFromOTMulZeroCoinsRealGame q I (zeroTripleShareDistinguisher I h1) n =
+              PMF.pure true from eval_zeroTripleShare_zeroCoins q I h1]
+            simp [Game.succProbability])
+        (succ_zeroTripleShare_real q hq h1).le
   · simp at hε
 
 end Attacks

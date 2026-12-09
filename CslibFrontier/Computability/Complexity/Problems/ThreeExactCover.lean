@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.SetCover
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Filter
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -143,12 +140,7 @@ attribute [local fun_prop] computableInPolyTime_windows
 private theorem computableInPolyTime_occ_unary :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encUnary) := by
-  unfold occ
-  have h1 : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ => (q.1.1.getD q.2 []).map Prod.fst)
-      (encProd (encProd encCNF encNat) encUnary) (encList encNat) := by
-    unfold encCNF
-    fun_prop
-  exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
+  polytime [occ, encCNF]
 
 /-- Listing the clause indices in which a variable occurs is computable in polynomial time. -/
 theorem computableInPolyTime_occ :

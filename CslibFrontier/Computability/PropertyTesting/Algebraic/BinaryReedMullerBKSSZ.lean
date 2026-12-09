@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.FieldSimp
@@ -897,18 +898,16 @@ private theorem exists_linearEquiv_dot_eq {n r : ℕ} (hrn : r ≤ n)
     { toFun := fun x k => ∑ i : Fin n, b k i * x i
       map_add' := fun _ _ => by ext k; simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' := fun _ _ => by
-        ext k; simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        exact sum_congr rfl fun _ _ => by ring }
+        ext k
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   have hMinj : Injective M := (injective_iff_map_eq_zero M).2 fun x hx => funext fun i₀ => by
     obtain ⟨c, hc⟩ := hlinSurj (Pi.single i₀ (1 : ZMod 2))
     calc x i₀ = ∑ i : Fin n, (Pi.single i₀ (1 : ZMod 2) : Fin n → ZMod 2) i * x i := by
           rw [sum_eq_single i₀ (fun _ _ hb => by simp [hb]) (by simp)]; simp
       _ = ∑ i : Fin n, (linComb c) i * x i := by rw [hc]
-      _ = ∑ i : Fin n, (∑ k : Fin n, c k * b k i) * x i := sum_congr rfl fun i _ => by
-          simp [linComb, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
       _ = ∑ k : Fin n, c k * (M x k) := by
-          simp_rw [sum_mul, mul_assoc]; rw [sum_comm]
-          exact sum_congr rfl fun _ _ => (mul_sum ..).symm
+          sum_ring [linComb, M, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply, Pi.smul_apply,
+            smul_eq_mul]
       _ = 0 := by simp [hx]
   refine ⟨LinearEquiv.ofBijective M (Finite.injective_iff_bijective.1 hMinj), fun j x => ?_⟩
   change ∑ i : Fin n, b (Fin.castLE hrn j) i * x i = ∑ i : Fin n, a j i * x i

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 public import CslibFrontier.Languages.Probabilistic.IdealCipher
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -131,11 +132,9 @@ private theorem fresh_card (c : Cache Block) (p : PermQuery Block) :
   classical
   have h (l : Cache Block) : Fintype.card Block - l.length ≤
       (Finset.univ.filter fun x : Block => l.lookup x = none).card := by
-    have hle := Cslib.RandomOracle.card_filter_lookup_isSome_le l
-    have heq := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset Block)) (fun x => l.lookup x = none)
-    simp only [Finset.card_univ, Option.ne_none_iff_isSome] at heq
-    omega
+    rw [Finset.card_filter_eq_sub, Finset.card_univ]
+    simp only [Option.ne_none_iff_isSome]
+    exact Nat.sub_le_sub_left (Cslib.RandomOracle.card_filter_lookup_isSome_le l) _
   cases p with
   | forward _ => simpa [freshAnswers, unusedRange, invLookup] using h (c.map Prod.swap)
   | inverse _ => simpa [freshAnswers, unusedDomain] using h c

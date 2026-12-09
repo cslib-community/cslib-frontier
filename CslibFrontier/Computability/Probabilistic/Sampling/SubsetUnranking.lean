@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Approximate Uniform PPT Subset Sampling via Combination Unranking
@@ -125,19 +126,11 @@ theorem dist_eval_sampleSubsetProgram_le {m n width : ℕ} (hn : n ≤ m) :
   have hU :
       (PMF.uniformOfFintype {S : Finset (Fin m) // S.card = n}).map Subtype.val =
         (PMF.uniformOfFintype (ZMod (m.choose n))).map f := by
-    let eZ : ZMod (m.choose n) ≃ Fin (m.choose n) :=
-      { toFun := fun r => ⟨r.val, r.val_lt⟩
-        invFun := fun i => (i.val : ZMod (m.choose n))
-        left_inv := fun r => ZMod.natCast_zmod_val r
-        right_inv := fun i => Fin.ext (ZMod.val_natCast_of_lt i.isLt) }
-    let e : ZMod (m.choose n) ≃ {S : Finset (Fin m) // S.card = n} :=
-      eZ.trans (BitString.subsetEquiv m n).symm
-    have h1 : PMF.uniformOfFintype {S : Finset (Fin m) // S.card = n} =
-        (PMF.uniformOfFintype (ZMod (m.choose n))).map e :=
-      (PMF.uniformOfFintype_map_equiv e).symm
-    rw [h1, PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun r => ?_)
-    simp [e, eZ, f]
+    relabel_uniform ← (fun r => (BitString.subsetEquiv m n).symm ⟨r.val, r.val_lt⟩) with r
+    · exact fun _ _ h =>
+        ZMod.val_injective _ (congrArg Fin.val ((BitString.subsetEquiv m n).symm.injective h))
+    · rw [ZMod.card, Fintype.card_congr (BitString.subsetEquiv m n), Fintype.card_fin]
+    · simp [f]
   rw [hμ, hU]
   exact (PMF.dist_map_le _ _ f).trans
     (ProbComp.dist_map_natCast_eval_sampleModNat_le width (m.choose n))

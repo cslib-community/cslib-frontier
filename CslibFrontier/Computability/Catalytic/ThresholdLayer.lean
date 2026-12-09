@@ -14,9 +14,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
@@ -1204,9 +1204,7 @@ theorem evalTopBitTape_eq (C : SymLayerCircuit) {k : ℕ} (hk : 1 ≤ k) (hm : C
     (x : Fin C.numInputs → Bool) (outGate : Fin C.numGates) (cat : List Bool)
     (hcat : flatBitCount C.maxDepth C.numGates k ≤ cat.length) :
     evalTopBitTape C k x outGate cat = (C.evalGate x outGate, cat) := by
-  have h2 : 2 ≤ 2 ^ k := by
-    calc 2 = 2 ^ 1 := by decide
-      _ ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
+  have h2 : 2 ≤ 2 ^ k := by nat_log
   unfold evalTopBitTape
   rw [evalTopBank_eq C h2 hm x outGate (decodeBanks C.maxDepth C.numGates k cat)]
   exact Prod.ext rfl (writeBanks_decodeBanks C.maxDepth C.numGates k cat hcat)
@@ -1225,9 +1223,7 @@ theorem two_pow_minBitWidth_le (m : ℕ) : 2 ^ minBitWidth m ≤ 2 * m + 2 := by
   unfold minBitWidth
   rcases eq_or_ne m 0 with rfl | hne
   · decide
-  · have hle : 2 ^ Nat.log 2 m ≤ m := Nat.pow_log_le_self 2 hne
-    rw [pow_succ']
-    omega
+  · nat_log
 
 /-- Explicit catalytic bit-budget bound at `k = minBitWidth m`:
 `flatBitCount d s (minBitWidth m) ≤ (d + 1) * s * (2 * m + 4) * (Nat.log 2 m + 1)`

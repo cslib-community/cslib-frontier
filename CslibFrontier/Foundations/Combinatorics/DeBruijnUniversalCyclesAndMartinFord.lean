@@ -13,8 +13,8 @@ public import Mathlib.Algebra.Group.End
 public import Mathlib.Data.Matrix.Mul
 
 import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.LinearAlgebra.Matrix.Block
-import Mathlib.Tactic.TypeStar
 
 /-!
 # De Bruijn Universal Cycles and Martin–Ford's Lex-Smallest Sequence
@@ -1390,10 +1390,8 @@ theorem deBruijnDigraph_natCard_isInArborescence (k n : ℕ) (hk : 1 ≤ k) (hn 
 private theorem eulerCircuit_length_eq {V : Type*} {m : ℕ}
     {src tgt : Fin m → V} {e₀ : Fin m}
     {l : List (Fin m)} (hl : Cslib.Multidigraph.IsEulerianCircuit src tgt e₀ l) :
-    l.length = m := by
-  have hmem : ∀ e : Fin m, e ∈ l.toFinset := fun e => List.mem_toFinset.mpr (hl.mem e)
-  have hfin : l.toFinset = Finset.univ := Finset.eq_univ_iff_forall.mpr hmem
-  rw [← List.toFinset_card_of_nodup hl.nodup, hfin, Finset.card_univ, Fintype.card_fin]
+    l.length = m :=
+  (hl.nodup.length_eq_card_of_forall_mem hl.mem).trans (Fintype.card_fin m)
 
 private theorem eulerCircuit_isChain_getElem {V E : Type*} {src tgt : E → V} {e₀ : E}
     {l : List E} (hl : Cslib.Multidigraph.IsEulerianCircuit src tgt e₀ l)

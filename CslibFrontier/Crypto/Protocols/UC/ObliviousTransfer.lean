@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.JointState
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
@@ -801,8 +802,7 @@ theorem toProtocol_polyBounded [DecidableEq Msg] {scheme : PlainSenderOT Msg}
     · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> rcases s with ⟨_ | c, rCh, rOut⟩] <;>
         simp only [toProtocol, StateT.run, h00, h0, ↓reduceIte] <;>
         first
-        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.send κ _ _)).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact (Machine.isQueryBounded_sample (h.send κ _ _)).bind_pure.mono (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
     · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases x] <;>
         simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
@@ -814,8 +814,7 @@ theorem toProtocol_polyBounded [DecidableEq Msg] {scheme : PlainSenderOT Msg}
         simp only [toProtocol, StateT.run] <;>
         (try split_ifs) <;>
         first
-        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.recv κ c b)).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact (Machine.isQueryBounded_sample (h.recv κ c b)).bind_pure.mono (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
 
 end PlainSenderOT
@@ -856,9 +855,7 @@ theorem corruptOTReceiverEnv_polyBounded {Msg : Type} {scheme : PlainSenderOT Ms
     (OracleComp.IsCostBounded.query _).bind fun netR => ?_
   rcases netR with _ | ⟨(_ | c) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
   refine (Machine.isQueryBounded_sample (hR κ c false)).bind fun _ => ?_
-  simp only [bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (Machine.isQueryBounded_sample (hR κ c true))
+  exact (Machine.isQueryBounded_sample (hR κ c true)).bind_pure
 
 /-- In the real execution with `C = {1}` and `dummyAdversary`, `corruptOTReceiverEnv scheme`
 recovers both `m₀` and `m₁` with probability at least `acceptProb false + acceptProb true - 1`. -/

@@ -14,6 +14,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
@@ -764,28 +765,17 @@ private theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [Decidable
   have hHcard : (H.card : ℝ) ≤ δ * (n : ℝ) := card_heavyCoords_le D hδ i
   have hupper : ∑ w : Fin n → Γ, (μ w).toReal *
       ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w ≤ s := by
-    calc
-      ∑ w : Fin n → Γ, (μ w).toReal *
-          ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w
-          ≤ ∑ w : Fin n → Γ, (μ w).toReal * s := by
-            refine Finset.sum_le_sum fun w _ ↦ ?_
-            by_cases hw : w ∈ μ.support
-            · have hdist : (hammingDist w (C b) : ℝ) ≤ δ * (n : ℝ) :=
-                (Nat.cast_le.mpr (hammingDist_le_of_mem_support_heavyResample hw)).trans hHcard
-              have hsnd :
-                  ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w ≤ s := by
-                have hmeas : ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w =
-                    ((evalNonadaptiveRelaxedDecoder D w i).toOuterMeasure
-                      {o : Option Γ | o ≠ some (target b i) ∧ o ≠ none}).toReal := by
-                  simp only [evalNonadaptiveRelaxedDecoder_eq_map, PMF.toOuterMeasure_map_apply]
-                  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-                  refine Finset.sum_congr rfl fun r _ ↦ ?_
-                  simp [bad]
-                rw [hmeas]
-                exact hD.soundness b i w hdist
-              exact mul_le_mul_of_nonneg_left hsnd ENNReal.toReal_nonneg
-            · simp [(μ.apply_eq_zero_iff w).mpr hw]
-      _ = s := by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+    refine Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun w hw ↦ ?_
+    have hdist : (hammingDist w (C b) : ℝ) ≤ δ * (n : ℝ) :=
+      (Nat.cast_le.mpr (hammingDist_le_of_mem_support_heavyResample hw)).trans hHcard
+    have hmeas : ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w =
+        ((evalNonadaptiveRelaxedDecoder D w i).toOuterMeasure
+          {o : Option Γ | o ≠ some (target b i) ∧ o ≠ none}).toReal := by
+      simp only [evalNonadaptiveRelaxedDecoder_eq_map, PMF.toOuterMeasure_map_apply]
+      rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
+      exact Finset.sum_congr rfl fun r _ ↦ by simp [bad]
+    rw [hmeas]
+    exact hD.soundness b i w hdist
   have hlower :
       ((D i).toOuterMeasure {r | IsRuleNonsmoothable C target L i b r}).toReal *
         (Fintype.card Γ : ℝ)⁻¹ ^ q ≤

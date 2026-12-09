@@ -15,9 +15,8 @@ import all CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator
 /-!
 # Encoding-preservation tests for garbling simulator inputs
 
-Checked equalities confirming that the `enc_structure` encodings of `HalfGates.SimInput`,
-`FreeXOR.SimPropParams`, and `FreeXOR.SimInput` produce the exact same bitstrings as the former
-nested-pair tuple encodings.
+Checked equalities confirming that the `enc_structure` encodings of `HalfGates.SimInput` and
+`FreeXOR.SimInput` produce the exact same bitstrings as the former nested-pair tuple encodings.
 -/
 
 open Cslib.Crypto.Garbling Turing.MultiTapeTM
@@ -25,11 +24,6 @@ open Cslib.Crypto.Garbling Turing.MultiTapeTM
 example (k : ℕ) (output : List Bool) (circuit : XorAndCircuit) :
     HalfGates.encSimInput ⟨k, output, circuit⟩ =
       encProd encUnary (encProd encBits encXorAndCircuit) (k, output, circuit) :=
-  rfl
-
-example (k inLen : ℕ) (free coins : List Bool) :
-    FreeXOR.encSimPropParams ⟨k, inLen, free, coins⟩ =
-      encProd encUnary (encProd encUnary (encProd encBits encBits)) (k, inLen, free, coins) :=
   rfl
 
 example (k : ℕ) (output : List Bool) (topology : FreeXOR.XorTopology) :

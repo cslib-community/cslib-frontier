@@ -51,6 +51,8 @@ Section 4, p. 665).
   or rightmost key.
 * `contains`, `split`, `join`, `insert`, `erase`, `minimum`, `successor`: self-adjusting
   dictionary and split/join operations.
+* `splayCost`, `splaySeq`, `splaySeqCost`, `splaySeqRotations`: single-splay and multi-access
+  sequence rotation-cost measures.
 
 ## Main results
 
@@ -101,6 +103,18 @@ structure SplayResult (α : Type*) where
   /-- Exact number of edge rotations executed (`0` if empty or already at the root). -/
   rotations : ℕ
   deriving DecidableEq, Repr
+
+/-- Sleator–Tarjan rotation-plus-one access cost for a single splay ([SleatorTarjan1985b],
+Section 2, p. 658): the number of edge rotations performed, or `1` when zero rotations are
+performed. Counts BST rotations (plus `1` at `0`), not machine instructions. -/
+@[expose] def splayCost (res : SplayResult α) : ℕ :=
+  max res.rotations 1
+
+theorem rotations_le_splayCost (res : SplayResult α) : res.rotations ≤ splayCost res :=
+  le_max_left _ _
+
+theorem one_le_splayCost (res : SplayResult α) : 1 ≤ splayCost res :=
+  le_max_right _ _
 
 /-- Output of `split`: left tree (`≤ x`), right tree (`> x`), and edge-rotation count. -/
 @[ext]
@@ -1064,6 +1078,49 @@ theorem successor_spec {t : BinaryTree α} (ht : Ordered t) (x : α) :
 theorem successor_answer_eq {t : BinaryTree α} (ht : Ordered t) (x : α) :
     (successor x t).answer = SearchTree.successor x t :=
   (successor_spec ht x).eq_least.trans (SearchTree.successor_spec ht x).eq_least.symm
+
+/-! ### Access Sequences and Rotation-Cost Measures -/
+
+/-- Execute a sequence of `splay` operations `xs` starting from `t`, returning the final tree
+and the list of per-operation `SplayResult`s. -/
+@[expose] def splaySeq : List α → BinaryTree α → BinaryTree α × List (SplayResult α)
+  | [], t => (t, [])
+  | x :: xs, t =>
+      let res := splay x t
+      let rest := splaySeq xs res.tree
+      (rest.1, res :: rest.2)
+
+/-- Total Sleator–Tarjan rotation-plus-one access cost (`∑ max rotations 1`) across an access
+sequence `xs` ([SleatorTarjan1985b], Section 2, p. 658). -/
+@[expose] def splaySeqCost (xs : List α) (t : BinaryTree α) : ℕ :=
+  ((splaySeq xs t).2.map splayCost).sum
+
+/-- Total edge rotations across an access sequence `xs`. -/
+@[expose] def splaySeqRotations (xs : List α) (t : BinaryTree α) : ℕ :=
+  ((splaySeq xs t).2.map SplayResult.rotations).sum
+
+@[simp] theorem splaySeq_nil (t : BinaryTree α) : splaySeq [] t = (t, []) := rfl
+
+@[simp] theorem splaySeqCost_nil (t : BinaryTree α) : splaySeqCost [] t = 0 := rfl
+
+@[simp] theorem splaySeqCost_cons (x : α) (xs : List α) (t : BinaryTree α) :
+    splaySeqCost (x :: xs) t = splayCost (splay x t) + splaySeqCost xs (splay x t).tree := rfl
+
+theorem splaySeqRotations_le_splaySeqCost (xs : List α) (t : BinaryTree α) :
+    splaySeqRotations xs t ≤ splaySeqCost xs t := by
+  induction xs generalizing t with
+  | nil => exact le_rfl
+  | cons x xs ih =>
+    simp only [splaySeqRotations, splaySeqCost, splaySeq, List.map_cons, List.sum_cons]
+    exact Nat.add_le_add (rotations_le_splayCost _) (ih _)
+
+theorem splaySeq_ordered_and_elements (xs : List α) {t : BinaryTree α} (ht : Ordered t) :
+    Ordered (splaySeq xs t).1 ∧ elements (splaySeq xs t).1 = elements t := by
+  fun_induction splaySeq xs t with
+  | case1 => exact ⟨ht, rfl⟩
+  | case2 x xs t _ _ ih =>
+    obtain ⟨ho, he⟩ := ih (ordered_splay ht x)
+    exact ⟨ho, he.trans (elements_splay x t)⟩
 
 end Ordered
 

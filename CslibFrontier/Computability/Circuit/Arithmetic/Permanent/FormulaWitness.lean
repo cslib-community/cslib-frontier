@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Formula
 import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -580,17 +581,13 @@ private theorem homogeneousComponent_one_gate_last {n s : ℕ}
     simp [linWeight]
   | add =>
     change MvPolynomial.homogeneousComponent 1 (wireVal q (wires 0) + wireVal q (wires 1)) = _
-    rw [map_add, ih (wires 0), ih (wires 1), ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [linWeight, Fin.lastCases_last, map_add, add_mul]
+    rw [map_add, ih (wires 0), ih (wires 1)]
+    sum_ring [linWeight, Fin.lastCases_last, map_add]
   | mul =>
     change MvPolynomial.homogeneousComponent 1 (wireVal q (wires 0) * wireVal q (wires 1)) = _
     rw [homogeneousComponent_mul_split (le_refl 1), Finset.Ico_self, Finset.sum_empty,
-      add_zero, ih (wires 0), ih (wires 1), Finset.mul_sum, Finset.mul_sum,
-      ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [linWeight, Fin.lastCases_last, constVal, map_add, map_mul]
-    ring
+      add_zero, ih (wires 0), ih (wires 1)]
+    sum_ring [linWeight, Fin.lastCases_last, constVal, map_add, map_mul]
 
 private theorem homogeneousComponent_one_wireVal {n s : ℕ}
     (p : Program (arithSignature K) n s) (w : Wire n s) :
@@ -801,10 +798,8 @@ private theorem homogeneousComponent_eq_sum_ptree {n s : ℕ}
           C (mulCoeff p w g) * ∑ m : {m : Fin k // 1 ≤ m.val},
             (∑ tl : PTree s m.val.val, tl.val p (mulLhs p g)) *
             (∑ tr : PTree s (k - m.val.val), tr.val p (mulRhs p g)) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun m _ => ?_
-        rw [Fintype.sum_prod_type]
-        simp only [PTree.val, mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul]
+        simp only [Fintype.sum_prod_type]
+        sum_ring [PTree.val]
       rw [heq_m]
       congr 1
       have hterm : ∀ m : {m : Fin k // 1 ≤ m.val},

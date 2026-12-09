@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
@@ -284,16 +284,14 @@ theorem bpPrefixLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ}
 
 /-! ## Phase B: `fillBackPtrOuterLoopProg` (populate `offBackPtr[b * cb + k]`) -/
 
-private def fillBackPtrInnerStepProg :
-    (HealRt × (ℕ × (ℕ × ℕ))) × ℕ → Memory.Prog ℕ
-  | ((rt, (b_in, (remBack_in, bpb_in))), k_in) => do
+private def fillBackPtrInnerBodyProg :
+    ((HealRt × (ℕ × (ℕ × ℕ))) × ℕ) × Unit → Memory.Prog Unit
+  | (((rt, (b_in, (remBack_in, bpb_in))), k_in), ()) => do
     let b ← pure b_in
     let remBack ← pure remBack_in
     let bp_b ← pure bpb_in
     let k ← pure k_in
     let zero_v ← pure 0
-    let one_v ← pure 1
-    let k1 ← pure (k + one_v)
     let idx ← pure (b * hlCB rt + k)
     if k < remBack then
       if bp_b ≤ hlNMax rt then
@@ -301,40 +299,36 @@ private def fillBackPtrInnerStepProg :
         if k ≤ remN then
           let v ← pure (bp_b + k)
           writePackedGenProg ((((hlBase rt, hlOffBp rt), (hlGBits rt, hlW rt)), idx), v)
-          pure k1
         else
           writePackedGenProg ((((hlBase rt, hlOffBp rt), (hlGBits rt, hlW rt)), idx), zero_v)
-          pure k1
       else
         writePackedGenProg ((((hlBase rt, hlOffBp rt), (hlGBits rt, hlW rt)), idx), zero_v)
-        pure k1
     else
       writePackedGenProg ((((hlBase rt, hlOffBp rt), (hlGBits rt, hlW rt)), idx), zero_v)
-      pure k1
 
-private theorem memoryCost_fillBackPtrInnerStep_pos
-    (d : (HealRt × (ℕ × (ℕ × ℕ))) × ℕ) (s : Memory.State) :
-    0 < memoryCost (fillBackPtrInnerStepProg d) s := by
-  rcases d with ⟨⟨rt, b, remBack, bp_b⟩, k⟩
-  unfold fillBackPtrInnerStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  split_ifs <;> (rw [memoryCost_bind]; change 0 < 4 + _; omega)
+private theorem memoryCost_fillBackPtrInnerBody_pos
+    (d : ((HealRt × (ℕ × (ℕ × ℕ))) × ℕ) × Unit) (s : Memory.State) :
+    1 ≤ memoryCost (fillBackPtrInnerBodyProg d) s := by
+  rcases d with ⟨⟨⟨rt, b, remBack, bp_b⟩, k⟩, ⟨⟩⟩
+  unfold fillBackPtrInnerBodyProg
+  simp only [pure_bind]
+  split_ifs <;> simp only [memoryCost_writePackedGen] <;> omega
 
 private def FillBackPtrInnerPre (w : ℕ)
-    (d : (HealRt × (ℕ × (ℕ × ℕ))) × ℕ) (_s : Memory.State) : Prop :=
-  HealRtEnvGen w d.1.1 ∧ d.1.2.1 < hlM d.1.1 ∧ d.2 < hlCB d.1.1
+    (d : ((HealRt × (ℕ × (ℕ × ℕ))) × ℕ) × Unit) (_s : Memory.State) : Prop :=
+  HealRtEnvGen w d.1.1.1 ∧ d.1.1.2.1 < hlM d.1.1.1 ∧ d.1.2 < hlCB d.1.1.1
 
-private theorem realizes_fillBackPtrInnerStep :
-    Realizes .exact fillBackPtrInnerStepProg
-      (WordEncoding.encode (α := (HealRt × (ℕ × (ℕ × ℕ))) × ℕ))
-      (WordEncoding.encode (α := ℕ))
+private theorem realizes_fillBackPtrInnerBody :
+    Realizes .exact fillBackPtrInnerBodyProg
+      (WordEncoding.encode (α := ((HealRt × (ℕ × (ℕ × ℕ))) × ℕ) × Unit))
+      (WordEncoding.encode (α := Unit))
       FillBackPtrInnerPre
       (fun _ _ => 0) := by
-  unfold fillBackPtrInnerStepProg
+  unfold fillBackPtrInnerBodyProg
   have hwp := realizes_writePackedGen
   realize
   all_goals (
-    rcases d with ⟨⟨rt, b, remBack, bp_b⟩, k⟩
+    rcases d with ⟨⟨⟨rt, b, remBack, bp_b⟩, k⟩, ⟨⟩⟩
     dsimp only [FillBackPtrInnerPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_rt⟩, hb_lt, hk_lt⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
@@ -345,42 +339,10 @@ private theorem realizes_fillBackPtrInnerStep :
     dsimp only [mkHealRt, hlBase, hlW, hlNMax, hlM, hlCB, hlGBits, hlOffBp] at *
     have hidx := mul_add_lt_mul_bound hb_lt hk_lt
     first
-    | exact henv.fits_const (by decide)
     | omega
     | exact henv.fits_of_le_n_max (by omega)
     | exact henv.packed_safe_of_le hgk hidx hseg
   )
-
-@[irreducible] private def fillBackPtrInnerLoopProg :
-    ((HealRt × (ℕ × (ℕ × ℕ))) × ℕ) × ℕ → Memory.Prog ℕ
-  | ((cfg, k₀), rem) => iterate fillBackPtrInnerStepProg cfg rem k₀
-
-private theorem realizes_fillBackPtrInnerLoop :
-    Realizes .exact fillBackPtrInnerLoopProg
-      (WordEncoding.encode (α := ((HealRt × (ℕ × (ℕ × ℕ))) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((cfg, k₀), rem) s =>
-        iterationSafe fillBackPtrInnerStepProg FillBackPtrInnerPre w cfg rem k₀ s)
-      (fun _ _ => 0) := by
-  unfold fillBackPtrInnerLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := HealRt × (ℕ × (ℕ × ℕ))))
-    (WordEncoding.encode (α := ℕ))
-    realizes_fillBackPtrInnerStep
-    memoryCost_fillBackPtrInnerStep_pos
-
-private theorem fillBackPtrInnerLoop_safe {c U V w n_max base b remBack bp_b : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hb : b < numBucketsWhp n_max) :
-    let rt := mkHealRt c U V w n_max base
-    ∀ rem k₀ (s : Memory.State),
-      k₀ + rem ≤ capBackWhp n_max →
-      iterationSafe fillBackPtrInnerStepProg FillBackPtrInnerPre w
-        (rt, (b, (remBack, bp_b))) rem k₀ s :=
-  iterationSafe_of_stateless_step fillBackPtrInnerStepProg FillBackPtrInnerPre
-    (fun _ hk _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb, hk⟩)
-    (fun _ _ _ => by
-      unfold fillBackPtrInnerStepProg; dsimp only [writePackedGenProg]
-      simp only [pure_bind]; split_ifs <;> (rw [clientResult_bind]; rfl))
 
 private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -389,7 +351,7 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
     let rt := mkHealRt c U V w n_max base
     let M := numBucketsWhp n_max
     let cb := capBackWhp n_max
-    let prog := fillBackPtrInnerLoopProg (((rt, (b, (remBack, bp_b))), 0), cb)
+    let prog := forRangeFoldProg fillBackPtrInnerBodyProg (rt, (b, (remBack, bp_b))) cb ()
     let s' := (Memory.spec 0).clientState s prog
     s'.frontier = s.frontier ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
@@ -409,23 +371,25 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
   have hbp_b_seg := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.1
   have hbp_end : offBackPtr c U V w n_max +
       packedWords (M * cb) (globalPtrBits n_max) w = offBackAux c U V w n_max := rfl
-  unfold fillBackPtrInnerLoopProg
-  obtain ⟨-, hvp, -, hprev, hoth, hout, hfr⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := fillBackPtrInnerStepProg)
-    (d := (rt, (b, (remBack, bp_b)))) (n := cb) (safe := fun _ _ _ => True) (a := 0) (s := s)
-    (fun k k' t => k' = k ∧
-      (∀ j < k, readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
-        (b * cb + j) = if j < remBack then bp_b + j else 0) ∧
-      (∀ b' < M, b' ≠ b → ∀ j < cb,
-        readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
-          (b' * cb + j) =
-          readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s.mem
-            (b' * cb + j)) ∧
-      (∀ a, (a < base + offBackPtr c U V w n_max ∨ base + offBackAux c U V w n_max ≤ a) →
-        t.mem a = s.mem a) ∧
-      t.frontier = s.frontier)
-    (fun k hk k' t ⟨hk', hprev, hoth, hout, hfr⟩ => by
-      subst k'
+  let inv (k : ℕ) (_ : Unit) (t : Memory.State) : Prop :=
+    (∀ j < k, readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
+      (b * cb + j) = if j < remBack then bp_b + j else 0) ∧
+    (∀ b' < M, b' ≠ b → ∀ j < cb,
+      readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
+        (b' * cb + j) =
+        readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s.mem
+          (b' * cb + j)) ∧
+    (∀ a, (a < base + offBackPtr c U V w n_max ∨ base + offBackAux c U V w n_max ≤ a) →
+      t.mem a = s.mem a) ∧
+    t.frontier = s.frontier
+  have h0 : inv 0 () s :=
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ _ _ => rfl, fun _ _ => rfl, rfl⟩
+  obtain ⟨-, hvp, hprev, hoth, hout, hfr⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True) (F := base + largeSpaceWhp c U V w n_max)
+    (body := fillBackPtrInnerBodyProg) (env := (rt, (b, (remBack, bp_b)))) (n := cb) (init := ())
+    (s := s) inv h0 fun k hk a t hi => by
+      rcases a with ⟨⟩
+      rcases hi with ⟨hprev, hoth, hout, hfr⟩
       have hidx := mul_add_lt_mul_bound hb hk
       set vVal := if k < remBack then bp_b + k else 0
       have hv_pow : vVal < 2 ^ globalPtrBits n_max := by
@@ -433,23 +397,19 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
       set m1 := writePacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
         (b * cb + k) vVal
       have hs1 : StepSpec w (base + largeSpaceWhp c U V w n_max) t
-          (fillBackPtrInnerStepProg ((rt, (b, (remBack, bp_b))), k))
-          { mem := m1, frontier := t.frontier } (k + 1) := by
-        unfold fillBackPtrInnerStepProg
+          (fillBackPtrInnerBodyProg (((rt, (b, (remBack, bp_b))), k), ()))
+          { mem := m1, frontier := t.frontier } () := by
+        unfold fillBackPtrInnerBodyProg
         dsimp only [rt, mkHealRt, hlBase, hlW, hlNMax, hlCB, hlGBits, hlOffBp]
         simp only [pure_bind]
         by_cases hkr : k < remBack
-        · have h1 : bp_b ≤ n_max := by omega
-          have h2 : k ≤ n_max - bp_b := by omega
-          simp only [hkr, h1, h2, ↓reduceIte]
-          dsimp only [m1, vVal]; simp only [hkr, ↓reduceIte]
-          exact (StepSpec.writePackedGen hw hgk hidx hbp_b_seg).bind (StepSpec.pure _ _)
+        · simp only [hkr, show bp_b ≤ n_max by omega, show k ≤ n_max - bp_b by omega, ↓reduceIte]
+          simpa only [m1, vVal, hkr, ↓reduceIte] using StepSpec.writePackedGen hw hgk hidx hbp_b_seg
         · simp only [hkr, ↓reduceIte]
-          dsimp only [m1, vVal]; simp only [hkr, ↓reduceIte]
-          exact (StepSpec.writePackedGen hw hgk hidx hbp_b_seg).bind (StepSpec.pure _ _)
+          simpa only [m1, vVal, hkr, ↓reduceIte] using StepSpec.writePackedGen hw hgk hidx hbp_b_seg
       refine ⟨trivial, hs1.valid, ?_⟩
-      rw [hs1.state_eq, hs1.result_eq]
-      refine ⟨rfl, fun j hj => ?_, fun b' hb' hne j hj => ?_, fun a ha => ?_, hfr⟩
+      rw [hs1.state_eq]
+      refine ⟨fun j hj => ?_, fun b' hb' hne j hj => ?_, fun a ha => ?_, hfr⟩
       · dsimp only [m1]
         rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
         · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hprev j hlt
@@ -459,8 +419,7 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
         exact readPacked_writePacked_of_ne hw _ hne_idx _
       · rw [← hout a ha]
         dsimp only [M, cb] at hidx hbp_end
-        exact writePacked_outside hw _ hidx _ (by omega))
-    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ _ _ => rfl, fun _ _ => rfl, rfl⟩
+        exact writePacked_outside hw _ hidx _ (by omega)
   exact ⟨hfr, hvp, hprev, hoth, hout⟩
 
 /-- Single bucket step of `fillBackPtrOuterLoopProg`. -/
@@ -478,13 +437,13 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
       let cnt ← pure (hi - lo)
       if hlCF rt ≤ cnt then
         let remBack ← pure (cnt - hlCF rt)
-        let _ ← fillBackPtrInnerLoopProg (((rt, (b, (remBack, bp_b))), zero_v), hlCB rt)
+        forRangeFoldProg fillBackPtrInnerBodyProg (rt, (b, (remBack, bp_b))) (hlCB rt) ()
         pure b1
       else
-        let _ ← fillBackPtrInnerLoopProg (((rt, (b, (zero_v, bp_b))), zero_v), hlCB rt)
+        forRangeFoldProg fillBackPtrInnerBodyProg (rt, (b, (zero_v, bp_b))) (hlCB rt) ()
         pure b1
     else
-      let _ ← fillBackPtrInnerLoopProg (((rt, (b, (zero_v, bp_b))), zero_v), hlCB rt)
+      forRangeFoldProg fillBackPtrInnerBodyProg (rt, (b, (zero_v, bp_b))) (hlCB rt) ()
       pure b1
 
 private theorem memoryCost_fillBackPtrOuterStep_pos (d : HealRt × ℕ) (s : Memory.State) :
@@ -503,7 +462,8 @@ private theorem realizes_fillBackPtrOuterStep :
       (fun _ _ => 0) := by
   unfold fillBackPtrOuterStepProg
   have hrp := realizes_readPackedGen
-  have hil := realizes_fillBackPtrInnerLoop
+  have hil := realizes_forRangeFoldProg realizes_fillBackPtrInnerBody
+    memoryCost_fillBackPtrInnerBody_pos
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize
   all_goals (
@@ -526,7 +486,8 @@ private theorem realizes_fillBackPtrOuterStep :
     | exact to_true_exists
         (henv.packed_safe_of_le hgk (idx := b + 1) (by omega) hseg.2.2.2.2.2.1)
     | exact to_true_exists (henv.bktMeta_safe (idx := 2 * b) (by omega))
-    | exact fillBackPtrInnerLoop_safe henv hb_lt (capBackWhp n_max) 0 s (by omega)
+    | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
+        ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb_lt, hk⟩, trivial⟩
   )
 
 /-- Outer bucket loop populating `offBackPtr`. -/
@@ -640,7 +601,7 @@ theorem fillBackPtrOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
         omega
       obtain ⟨hin_f, hin_vp, hin_k, hin_oth, hin_out⟩ := fillBackPtrInnerLoop_spec
         (b := b) (remBack := remBack) (bp_b := bp b) henv hb_lt hsum_le t
-      set inProg := fillBackPtrInnerLoopProg (((rt, (b, (remBack, bp b))), 0), cb)
+      set inProg := forRangeFoldProg fillBackPtrInnerBodyProg (rt, (b, (remBack, bp b))) cb ()
       set s_in := (Memory.spec 0).clientState t inProg
       have hin_step : StepSpec w (base + largeSpaceWhp c U V w n_max) t inProg s_in
           ((Memory.spec 0).clientResult t inProg) := ⟨rfl, rfl, hin_vp⟩

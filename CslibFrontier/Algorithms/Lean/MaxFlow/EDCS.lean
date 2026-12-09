@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -240,23 +241,15 @@ private theorem card_matching_filter_cover [DecidableEq L] [DecidableEq R]
       (M.filter fun e => ¬(e.fst ∉ C.left ∧ e.snd ∉ C.right)).card :=
     (Finset.card_filter_add_card_filter_not _).symm
   have hhit : (M.filter fun e => ¬(e.fst ∉ C.left ∧ e.snd ∉ C.right)).card ≤ C.size := by
-    have hsub : (M.filter fun e => ¬(e.fst ∉ C.left ∧ e.snd ∉ C.right)) ⊆
-        (M.filter fun e => e.fst ∈ C.left) ∪ (M.filter fun e => e.snd ∈ C.right) := by
-      intro e he
-      simp only [Finset.mem_filter, Finset.mem_union] at he ⊢
-      by_cases hl : e.fst ∈ C.left
-      · exact Or.inl ⟨he.1, hl⟩
-      · exact Or.inr ⟨he.1, by tauto⟩
     have hL : (M.filter fun e => e.fst ∈ C.left).card ≤ C.left.card :=
       card_filter_mem_le_of_injOn hM.injOn_fst
     have hR : (M.filter fun e => e.snd ∈ C.right).card ≤ C.right.card :=
       card_filter_mem_le_of_injOn hM.injOn_snd
-    calc (M.filter fun e => ¬(e.fst ∉ C.left ∧ e.snd ∉ C.right)).card
-        ≤ ((M.filter fun e => e.fst ∈ C.left) ∪ (M.filter fun e => e.snd ∈ C.right)).card :=
-          Finset.card_le_card hsub
-      _ ≤ (M.filter fun e => e.fst ∈ C.left).card + (M.filter fun e => e.snd ∈ C.right).card :=
-          Finset.card_union_le _ _
-      _ ≤ C.left.card + C.right.card := Nat.add_le_add hL hR
+    refine (Finset.card_le_card_add_card fun e he => ?_).trans (Nat.add_le_add hL hR)
+    simp only [Finset.mem_filter] at he ⊢
+    by_cases hl : e.fst ∈ C.left
+    · exact Or.inl ⟨he.1, hl⟩
+    · exact Or.inr ⟨he.1, by tauto⟩
   omega
 
 /-- Pure-`ℕ` EDCS matching approximation theorem via König's theorem ([Koenig1931]) and
@@ -384,23 +377,16 @@ theorem card_edgeSet_le_beta_mul_maxMatching {H : L × R → Bool} {beta : ℕ}
     · obtain ⟨u, hu⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero h0)
       have := hupper u v (Finset.mem_filter.mp hu).2
       omega
-  have hsub : edgeSet H ⊆
-      ((edgeSet H).filter fun e => e.fst ∈ C.left) ∪
-      ((edgeSet H).filter fun e => e.snd ∈ C.right) := by
-    intro ⟨u, v⟩ he
-    simp only [edgeSet, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at he ⊢
-    rcases hCmin.1 u v he with hu | hv
-    · exact Or.inl ⟨he, hu⟩
-    · exact Or.inr ⟨he, hv⟩
   have hL : ((edgeSet H).filter fun e => e.fst ∈ C.left).card ≤ beta * C.left.card :=
     (card_edgeSet_filter_fst H C.left).symm ▸ sum_le_mul_card_of_le C.left (degLeft H) hdegL
   have hR : ((edgeSet H).filter fun e => e.snd ∈ C.right).card ≤ beta * C.right.card :=
     (card_edgeSet_filter_snd H C.right).symm ▸ sum_le_mul_card_of_le C.right (degRight H) hdegR
   calc (edgeSet H).card
-      ≤ (((edgeSet H).filter fun e => e.fst ∈ C.left) ∪
-          ((edgeSet H).filter fun e => e.snd ∈ C.right)).card := Finset.card_le_card hsub
-    _ ≤ ((edgeSet H).filter fun e => e.fst ∈ C.left).card +
-        ((edgeSet H).filter fun e => e.snd ∈ C.right).card := Finset.card_union_le _ _
+      ≤ ((edgeSet H).filter fun e => e.fst ∈ C.left).card +
+          ((edgeSet H).filter fun e => e.snd ∈ C.right).card :=
+        Finset.card_le_card_add_card fun ⟨u, v⟩ he =>
+          (hCmin.1 u v (Finset.mem_filter.mp he).2).imp
+            (fun hu => Finset.mem_filter.mpr ⟨he, hu⟩) (fun hv => Finset.mem_filter.mpr ⟨he, hv⟩)
     _ ≤ beta * C.left.card + beta * C.right.card := Nat.add_le_add hL hR
     _ = beta * C.size := by unfold VertexCover.size; rw [Nat.mul_add]
     _ = beta * M_H.card := by rw [hCeq]

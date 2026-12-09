@@ -60,12 +60,14 @@ register_result "ffnr-q-karp-levin" where
       locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), §3, p. 5" }
   ]
   theorems := [
+    Cslib.Complexity.propositionQ_iff_forwardWitness,
     Cslib.Complexity.propositionQ_iff_levin
   ]
   review := .recorded
   scope := "Corollary 2 of the 6 Nov 1995 version of the paper, for Q relative to an oracle in P \
-    (which includes the unrelativized statement). NP sets are the languages of NP relations, and \
-    the conclusion is that every Karp reduction f is the instance map of a LevinReduction. The \
-    source's Eq. (1) (p. 4) gives only the forward witness map, taking witnesses of x to \
-    witnesses of f x; LevinReduction also carries the backward witness map, which equally follows \
-    from Theorem 1, (1) ⇔ (7)."
+    (which includes the unrelativized statement). NP sets are the languages of NP relations. The \
+    first theorem is the source's statement: Levin reductions as in Eq. (1) (p. 4), a Karp \
+    reduction f with a polynomial-time map taking witnesses of x to witnesses of f x, in both \
+    directions of the equivalence. The second states the equivalence with two-sided \
+    LevinReductions, which also carry the backward witness map; that map equally follows from \
+    Theorem 1, (1) ⇔ (7) (the source's p. 4 cites part (6), which reads as a slip for (7))."
