@@ -17,7 +17,6 @@ import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.E
 -- `import all`: reads private `Unlinkability` simulator hybrids (`runPause`, `resumeAfterCom`,
 -- `preLoopSim`, `challengeLoopSim`) for exact law equalities.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT

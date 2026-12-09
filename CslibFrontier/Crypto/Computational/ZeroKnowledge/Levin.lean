@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

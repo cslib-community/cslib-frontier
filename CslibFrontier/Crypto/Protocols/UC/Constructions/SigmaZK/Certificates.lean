@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

@@ -402,26 +402,6 @@ private enc_structure encSimViewInput : SimViewInput where
   query : encSimQuery,
   coins : encBits
 
-/-- Full input to `simRowData`: view input paired with gate and row coordinates. -/
-private structure SimRowInput where
-  /-- Simulator query and coins. -/
-  view : SimViewInput
-  /-- Gate index in the circuit topology. -/
-  gateIdx : ℕ
-  /-- Zero-indexed first input wire. -/
-  wireA : ℕ
-  /-- Zero-indexed second input wire. -/
-  wireB : ℕ
-  /-- Row index in `{0, 1, 2, 3}`. -/
-  rowIdx : ℕ
-
-private enc_structure encSimRowInput : SimRowInput where
-  view : encSimViewInput,
-  gateIdx : encUnary,
-  wireA : encUnary,
-  wireB : encUnary,
-  rowIdx : encUnary
-
 include hf in
 private theorem simViewWord_polyTime :
     ComputableInPolyTime (fun p : SimViewInput =>

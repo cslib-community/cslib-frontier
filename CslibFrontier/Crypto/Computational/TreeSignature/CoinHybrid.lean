@@ -15,12 +15,10 @@ public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Computational.TreeSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import Mathlib.Data.Nat.Pairing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -760,13 +758,13 @@ include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_certifyO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encCertState
       (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) := by
-  have _ : IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd encBits encBits)) encCertState
-      (fun p => OracleComp.iterate (depth p.1.1 - 1)
-        (certifyStepO S T p.1.1 p.1.2) ⟨[], p.2, []⟩) :=
-    (isOraclePPTOn_chain hkg hkb hsg hsb hdepth).1.preprocess
-      (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) => ⟨⟨p.1.1, p.1.2⟩, p.2⟩)
-      (by realize_ppt)
-  realize_ppt [certifyO]
+  have hchain := (isOraclePPTOn_chain hkg hkb hsg hsb hdepth).1
+  have hchainPair := hchain.preprocess
+    (input := encProd (encProd encUnary encBits) (encProd encBits encBits))
+    (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) =>
+      (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainLoopIn))
+    (by fun_prop)
+  exact (isOraclePPTOn_nodeKeyO (ComputableInPolyTime.fst _ _) (.const [])).bind_with hchainPair
 
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_signO_aux :

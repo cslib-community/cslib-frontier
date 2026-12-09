@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposi
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel

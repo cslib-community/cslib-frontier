@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve.PolyTim
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Sampler
 import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup

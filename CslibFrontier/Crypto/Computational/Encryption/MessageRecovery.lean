@@ -11,13 +11,11 @@ public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Message-recovery security from semantic security (Boneh–Shoup §2.2.3)

@@ -8,17 +8,16 @@ module
 -- upstream: local-only (tests)
 
 -- Narrow `import all` solely to verify that the private `enc_structure` encodings
--- `encSimQuery`, `encSimViewInput`, and `encSimRowInput` (on private structures `SimQuery`,
--- `SimViewInput`, and `SimRowInput`) in `Garbling.PointPermute.Simulator` match their former
--- nested `encProd` layouts bit-for-bit.
+-- `encSimQuery` and `encSimViewInput` (on private structures `SimQuery` and `SimViewInput`) in
+-- `Garbling.PointPermute.Simulator` match their former nested `encProd` layouts bit-for-bit.
 import all CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 
 /-!
 # Encoding word-preservation tests for `Garbling.PointPermute.Simulator`
 
-Checks that the private `enc_structure` encodings `encSimQuery`, `encSimViewInput`, and
-`encSimRowInput` (for `SimQuery`, `SimViewInput`, and `SimRowInput`) produce bit-for-bit identical
-words to their former nested `encProd` tuple encodings.
+Checks that the private `enc_structure` encodings `encSimQuery` and `encSimViewInput` (for
+`SimQuery` and `SimViewInput`) produce bit-for-bit identical words to their former nested `encProd`
+tuple encodings.
 -/
 
 namespace Cslib.Crypto.Garbling.PointPermute
@@ -33,12 +32,5 @@ example (k : ℕ) (output : List Bool) (topo : ValidTopo) (coins : List Bool) :
     encSimViewInput ⟨⟨k, output, topo⟩, coins⟩ =
       encProd (encProd encUnary (encProd encBits encValidTopo)) encBits
         ((k, (output, topo)), coins) := rfl
-
-example (k : ℕ) (output : List Bool) (topo : ValidTopo) (coins : List Bool)
-    (g a b i : ℕ) :
-    encSimRowInput ⟨⟨⟨k, output, topo⟩, coins⟩, g, a, b, i⟩ =
-      encProd (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits)
-        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))
-        (((k, (output, topo)), coins), (g, (a, (b, i)))) := rfl
 
 end Cslib.Crypto.Garbling.PointPermute

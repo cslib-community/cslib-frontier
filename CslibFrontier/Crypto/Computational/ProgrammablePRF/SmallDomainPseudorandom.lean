@@ -18,7 +18,6 @@ import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Data.Set.Finite.List
 
 /-!

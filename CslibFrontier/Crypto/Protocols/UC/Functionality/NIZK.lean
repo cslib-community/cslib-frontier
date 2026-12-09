@@ -1518,18 +1518,18 @@ private theorem computable_nizk_polls (n : ℕ) {R : ℕ → List Bool → List 
   have hreadP : ComputableInPolyTime
       (fun e : NIZKProveEntry n => match e.phase with | .delivered π => some (.proof π) | _ => none)
       (encNIZKProveEntry n) (nizkPartyPort n).reply :=
-    (by realize_ppt : ComputableInPolyTime
-      (fun e : NIZKProveEntry n =>
-        (provePhaseEquiv e.phase).elim (fun _ => none) (fun π => some (NIZKOutput.proof π)))
-      (encNIZKProveEntry n) (nizkPartyPort n).reply).of_enc_eq fun ⟨_, ph⟩ => by cases ph <;> rfl
+    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
+      (by realize_ppt : ComputableInPolyTime (fun π : List Bool => some (NIZKOutput.proof π))
+        encBits (nizkPartyPort n).reply)).comp
+      (computable_provePhaseToSum n)).of_enc_eq fun ⟨_, ph⟩ => by cases ph <;> rfl
   have hreadV : ComputableInPolyTime
       (fun e : NIZKVerifyEntry n =>
         match e.phase with | .settled ok => some (.verified ok) | _ => none)
       (encNIZKVerifyEntry n) (nizkPartyPort n).reply :=
-    (by realize_ppt : ComputableInPolyTime
-      (fun e : NIZKVerifyEntry n =>
-        (verifyPhaseEquiv e.phase).elim (fun _ => none) (fun ok => some (NIZKOutput.verified ok)))
-      (encNIZKVerifyEntry n) (nizkPartyPort n).reply).of_enc_eq fun ⟨_, ph⟩ => by cases ph <;> rfl
+    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
+      (by realize_ppt : ComputableInPolyTime (fun ok : Bool => some (NIZKOutput.verified ok))
+        encBool (nizkPartyPort n).reply)).comp
+      (computable_verifyPhaseToSum n)).of_enc_eq fun ⟨_, ph⟩ => by cases ph <;> rfl
   refine ⟨(computable_nizk_pollHandle n (fun s => s.proveEntries) (fun e => e.owner)
       (fun e => match e.phase with | .delivered π => some (.proof π) | _ => none)
       (by realize_ppt) (by realize_ppt) hreadP).of_enc_eq fun q => ?_,
@@ -1742,12 +1742,12 @@ private theorem computable_nizk_delVerify (n : ℕ) {R : ℕ → List Bool → L
         (encSilentOption encBits) (encNIZKVerifyEntry n) (encProd encBits encBits))
       (encNIZKState n) := by
     have _ := (computable_nizk_verdict n hR hwit).comp
-      (encIn := encNIZKDeliverPendIn n (Option (List Bool)) (NIZKVerifyEntry n)
-        (List Bool × List Bool) (encSilentOption encBits) (encNIZKVerifyEntry n)
-        (encProd encBits encBits))
-      (g := fun q : NIZKDeliverPendIn n (Option (List Bool)) (NIZKVerifyEntry n)
-          (List Bool × List Bool) => (⟨q.state, q.payload, q.arg.1, q.arg.2⟩ : NIZKVerdictIn n))
-      (by realize_ppt)
+      (by realize_ppt : ComputableInPolyTime
+        (fun q : NIZKDeliverPendIn n (Option (List Bool)) (NIZKVerifyEntry n)
+            (List Bool × List Bool) => (⟨q.state, q.payload, q.arg.1, q.arg.2⟩ : NIZKVerdictIn n))
+        (encNIZKDeliverPendIn n (Option (List Bool)) (NIZKVerifyEntry n) (List Bool × List Bool)
+          (encSilentOption encBits) (encNIZKVerifyEntry n) (encProd encBits encBits))
+        (encNIZKVerdictIn n))
     realize_ppt [onPend]
   refine (computable_nizk_deliverHandle (entries := fun s : NIZKState n => s.verifyEntries)
     (toSum := fun e : NIZKVerifyEntry n => verifyPhaseEquiv e.phase) onPend
