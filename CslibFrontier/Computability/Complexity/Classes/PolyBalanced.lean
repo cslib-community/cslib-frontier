@@ -120,7 +120,7 @@ theorem padWitness_unpadWitness {n : ℕ} {v : List Bool} (h : true ∈ v) (hv :
   rw [unpadWitness_append_true_replicate, padWitness, show n - u.length = k by omega]
 
 /-- Unpadding is computable in polynomial time. -/
-theorem computableInPolyTime_unpadWitness :
+@[fun_prop] theorem computableInPolyTime_unpadWitness :
     ComputableInPolyTime unpadWitness encBits encBits := by
   have : ComputableInPolyTime (fun v : List Bool => v.reverse.idxOf true) encBits encUnary :=
     ComputableInPolyTime.idxOfWithInput (list := fun v : List Bool => v.reverse)
@@ -186,10 +186,9 @@ theorem mem_padWitnesses_iff_decide {f : α × List Bool → Bool} (hf : ∀ x, 
   simp [padWitnesses, hf, and_assoc]
 
 /-- Padding preserves membership in `P`. -/
-theorem padWitnesses_mem_P (hW : W ∈ P (encProd enc encBits)) :
+theorem padWitnesses_mem_P (hW : W ∈ P (encProd enc encBits)) (p : Polynomial ℕ) :
     padWitnesses enc p W ∈ P (encProd enc encBits) := by
   obtain ⟨f, hf, hfW⟩ := hW
-  have := computableInPolyTime_unpadWitness
   have := computableInPolyTime_isPadded enc p
   exact ⟨_, by fun_prop, mem_padWitnesses_iff_decide hfW⟩
 

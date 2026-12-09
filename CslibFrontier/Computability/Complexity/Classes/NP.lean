@@ -145,7 +145,7 @@ theorem mem_NP_iff_polyBalanced {enc : α ↪ List Bool} {A : Set α} :
         fun x => by simp⟩, isVerifier_iff_image_fst.1 hA⟩
   · rintro ⟨W, hW, hWP, rfl⟩
     obtain ⟨p, W', ⟨f, hf, hfW⟩, hlen, hW', -⟩ :=
-      hW.exists_exact_length fun _ => padWitnesses_mem_P hWP
+      hW.exists_exact_length (padWitnesses_mem_P hWP)
     exact ⟨p, f, hf, hW' ▸ IsVerifier.of_exact_length hlen hfW⟩
 
 /-! ### Padded certificates -/

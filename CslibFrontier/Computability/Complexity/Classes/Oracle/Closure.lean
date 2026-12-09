@@ -185,7 +185,6 @@ variable {enc : α ↪ List Bool} {W : Set (α × List Bool)}
 theorem padWitnesses_mem_PWithOracle (hW : W ∈ PWithOracle A (encProd enc encBits))
     (p : Polynomial ℕ) : padWitnesses enc p W ∈ PWithOracle A (encProd enc encBits) := by
   obtain ⟨f, hf, hfW⟩ := hW
-  have := computableInPolyTime_unpadWitness
   exact ⟨_, (hf.preprocess (g := fun x : α × List Bool => (x.1, unpadWitness x.2))
     (by fun_prop)).map_with (g := fun x b =>
       decide (x.2.length = p.eval (enc x.1).length + 1 ∧ true ∈ x.2) && b)
