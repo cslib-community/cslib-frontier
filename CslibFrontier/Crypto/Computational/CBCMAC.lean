@@ -14,24 +14,15 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOrac
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
-import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -274,6 +265,7 @@ theorem length_lengthPrependedCbcMacFamily {family : List Bool → List Bool →
     (lengthPrependedCbcMacFamily family key msg).length = key.length :=
   length_lengthPrependedCbcMacWord (hlen key) msg
 
+@[local fun_prop]
 private theorem computableInPolyTime_cbcMacWord_with
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
@@ -302,18 +294,8 @@ theorem computableInPolyTime_cbcMacFamily
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => cbcMacFamily family p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  computableInPolyTime_cbcMacWord_with hpoly
-    (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits))
-    (ComputableInPolyTime.fst encBits encBits)
-    (ComputableInPolyTime.snd encBits encBits)
-
-private theorem computableInPolyTime_prependLengthWord_with
-    {α : Type} {input : α ↪ List Bool} {width : α → ℕ} {msg : α → List Bool}
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hmsg : ComputableInPolyTime msg input encBits) :
-    ComputableInPolyTime (fun a => prependLengthWord (width a) (msg a)) input encBits := by
-  realize_ppt [prependLengthWord]
+      (encProd encBits encBits) encBits := by
+  realize_ppt [cbcMacFamily]
 
 /-- `lengthPrependedCbcMacFamily family` is computable in deterministic polynomial time whenever
 `family` is. -/
@@ -323,13 +305,8 @@ theorem computableInPolyTime_lengthPrependedCbcMacFamily
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => lengthPrependedCbcMacFamily family p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  computableInPolyTime_cbcMacWord_with hpoly
-    (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits))
-    (ComputableInPolyTime.fst encBits encBits)
-    (computableInPolyTime_prependLengthWord_with
-      (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits))
-      (ComputableInPolyTime.snd encBits encBits))
+      (encProd encBits encBits) encBits := by
+  realize_ppt [lengthPrependedCbcMacFamily, lengthPrependedCbcMacWord, prependLengthWord]
 
 private theorem val_equivFin_testBit :
     ∀ {n m : ℕ}, m < 2 ^ n →

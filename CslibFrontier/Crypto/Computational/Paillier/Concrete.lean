@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Finite-control concrete security for Paillier encryption
@@ -90,71 +86,27 @@ private def dcrPost :
 
 private theorem computableInPolyTime_dcrPrepChoose :
     ComputableInPolyTime dcrPrepChoose encModulusChallengeInput (encProd encUnary encBits) := by
-  unfold dcrPrepChoose
-  polytime
+  realize_ppt [dcrPrepChoose]
+
+attribute [local fun_prop] computableInPolyTime_powMod
 
 private theorem computableInPolyTime_dcrPrepGuess (bit : Bool) :
     ComputableInPolyTime (dcrPrepGuess bit)
       (encProd (encProd encModulusChallengeInput (encChoiceOut encNat)) (encFinEnum Unit))
       encGuessInput := by
-  let EIn := encProd encModulusChallengeInput (encChoiceOut encNat)
-  let EDom := encProd EIn (encFinEnum Unit)
-  have h1 : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1)
-      EDom EIn := ComputableInPolyTime.fst EIn (encFinEnum Unit)
-  have hx : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1)
-      EDom encModulusChallengeInput := (ComputableInPolyTime.fst _ _).comp h1
-  have hn : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1.1)
-      EDom encUnary := (ComputableInPolyTime.fst _ _).comp hx
-  have hstate : ComputableInPolyTime
-      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => ChoiceOut.state z.1.2) EDom encBits :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp h1)
-  have hN := (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hx)
-  have hy := (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hx)
-  have hm₀ : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
-      ChoiceOut.msg₀ z.1.2) EDom encNat := by polytime
-  have hm₁ : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
-      ChoiceOut.msg₁ z.1.2) EDom encNat := by polytime
-  have hm : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
-      if bit then ChoiceOut.msg₁ z.1.2 else ChoiceOut.msg₀ z.1.2) EDom encNat := by
-    cases bit <;> assumption
-  have hN2 := computableInPolyTime_sq hN
-  have hct := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN2
-        (ComputableInPolyTime.binary_add' (ComputableInPolyTime.const 1) hN) hm) hy) hN2
-  exact hn.prod (hstate.prod hct.encoding_comp)
+  cases bit <;>
+    realize_ppt [dcrPrepGuess, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
 
 private theorem computableInPolyTime_dcrPost :
     ComputableInPolyTime dcrPost
       (encProd (encProd (encProd encModulusChallengeInput (encChoiceOut encNat))
         (encFinEnum Unit)) encBool) encBool := by
-  let EIn := encProd encModulusChallengeInput (encChoiceOut encNat)
-  let EZ := encProd EIn (encFinEnum Unit)
-  let EDom := encProd EZ encBool
-  have h1 : ComputableInPolyTime
-      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => v.1.1) EDom EIn :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hN : ComputableInPolyTime
-      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => v.1.1.1.2.1) EDom encNat :=
-    (ComputableInPolyTime.fst _ _).comp
-      ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp h1))
-  have hm₀ : ComputableInPolyTime
-      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => ChoiceOut.msg₀ v.1.1.2)
-      EDom encNat := by polytime
-  have hm₁ : ComputableInPolyTime
-      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => ChoiceOut.msg₁ v.1.1.2)
-      EDom encNat := by polytime
-  have hv : ComputableInPolyTime
-      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool =>
-        validMessages v.1.1.1.1 (encNat v.1.1.1.2.1)
-          (ChoiceOut.msg₀ v.1.1.2) (ChoiceOut.msg₁ v.1.1.2))
-      EDom encBool := by
-    simpa only [validMessages, ofBits_encNat, Function.comp_def] using
-      ComputableInPolyTime.decide_and
-        (ComputableInPolyTime.binary_lt' hm₀ hN)
-        (ComputableInPolyTime.binary_lt' hm₁ hN)
-  exact (ComputableInPolyTime.of_finite (fun p : Bool × Bool => p.1 && p.2)).comp
-    (hv.prod (ComputableInPolyTime.snd _ _))
+  have heq : dcrPost = fun ⟨⟨⟨⟨_, N, _⟩, choice⟩, _⟩, b⟩ =>
+      decide (ChoiceOut.msg₀ choice < N ∧ ChoiceOut.msg₁ choice < N) && b := by
+    funext ⟨⟨⟨⟨_, _, _⟩, _⟩, _⟩, _⟩
+    simp only [dcrPost, validMessages, ofBits_encNat]
+  rw [heq]
+  realize_ppt [ChoiceOut.msg₀, ChoiceOut.msg₁]
 
 end Timing
 
