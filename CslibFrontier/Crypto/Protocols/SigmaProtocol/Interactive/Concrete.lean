@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -184,9 +185,7 @@ theorem advantage_interactiveHVZK_accept_rejecting_sim_eq_one {R : X → Y → P
       Game.succProbability
         (P.interactiveHVZKSimGame simComp y (P.interactiveAcceptDistinguisher y) n) = 0 := by
     simp [hsim, Game.succProbability]
-  apply NNReal.coe_inj.mp
-  rw [Game.coe_advantage, hreal1, hsim0]
-  norm_num
+  rw [Game.advantage_eq_tsub_of_le (hsim0 ▸ zero_le), hreal1, hsim0, tsub_zero]
 
 end Distinguishers
 

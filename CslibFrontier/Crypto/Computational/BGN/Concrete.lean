@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Security for Boneh–Goh–Nissim 2-DNF Evaluation and Re-Randomization
@@ -206,9 +206,8 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
     have hshift : ∀ m : ZMod (k n),
         ((PMF.uniformOfFintype (ZMod (k n))).map fun u => m • (P n).g + u • (P n).g) =
           (PMF.uniformOfFintype (ZMod (k n))).map fun u => u • (P n).g := fun m => by
-      conv_rhs => rw [← PMF.uniformOfFintype_map_add_left m, PMF.map_comp]
-      refine congrArg (PMF.map · _) (funext fun u => ?_)
-      simp only [Function.comp_def, add_smul]
+      relabel_uniform (m + ·) with u
+      exact (add_smul m u (P n).g).symm
     rw [bgnSubgroupIdealGame, bgnSubgroupIdealGame, PMF.bind_map, PMF.bind_map]
     have hbind : ∀ m : ZMod (k n),
         ((PMF.uniformOfFintype (ZMod (k n))).bind fun u =>

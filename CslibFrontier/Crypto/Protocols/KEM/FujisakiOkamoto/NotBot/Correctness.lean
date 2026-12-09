@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -368,28 +369,26 @@ theorem advantage_coupledFilterGame_simFilterGame_le [Fintype M] [Nonempty M]
     OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
   set p := ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk) with hp
   peel_binds mStar
-  refine (CloseTo.bind_right_tsum _ (err := fun r : R =>
-    (if S.pke.dec sk (S.pke.encDet pk mStar r) = some mStar then 0 else 1) +
-      ((qG + qH : ℕ) : ℝ≥0∞) * p) fun rStar _ => ?_).mono ?_
-  swap
-  · simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    refine (add_le_add (le_of_eq_of_le ?_ (ENNReal.ofReal_le_ofReal
-      (S.pke.msgFailProb_le_keyPairMaxFailProb pk sk mStar))) le_rfl).trans_eq ?_
-    · rw [ExplicitCoinPKE.ofReal_msgFailProb, PMF.toOuterMeasure_apply]
-      exact tsum_congr fun r => by
-        by_cases h : S.pke.dec sk (S.pke.encDet pk mStar r) = some mStar <;> simp [h, Set.indicator]
-    · push_cast; ring
-  by_cases hr : S.pke.dec sk (S.pke.encDet pk mStar rStar) = some mStar
-  · rw [ite_eq_left hr, zero_add, eval_coupledHashH_init S pk sk mStar rStar hr, eval_simHashH_init]
-    refine CloseTo.bind_right _ fun x hx => ?_
-    have hgood : GoodCache S.pke pk sk x.2 := fun e he =>
-      (List.mem_singleton.mp (simHashHq_gCache_eq _ _ _ _ hx ▸ he)) ▸ hr
-    peel_binds _
-    exact closeTo_run_coupledFilterHandler_simFilterHandler S pk sk _ (d₁ pk sk) (d₂ pk)
-      (hd pk sk) _ (hq.ghCost _) hgood _
-  · rw [ite_eq_right hr]
-    exact fun e => (Probability.PMF.toOuterMeasure_le_one _ e).trans
-      (le_self_add.trans le_add_self)
+  refine Game.closeTo_iff_coe_advantage_le.mpr <|
+    (Game.coe_advantage_bind_le_affine_tsum _ _ _ (b := ((qG + qH : ℕ) : ℝ≥0∞) * p) (c := 1)
+      (err := {r : R | S.pke.dec sk (S.pke.encDet pk mStar r) ≠ some mStar}.indicator 1)
+      fun rStar _ => ?_).trans ?_
+  · by_cases hr : S.pke.dec sk (S.pke.encDet pk mStar rStar) = some mStar
+    · rw [Set.indicator_of_notMem (by simp [hr]), mul_zero, add_zero,
+        eval_coupledHashH_init S pk sk mStar rStar hr, eval_simHashH_init]
+      refine Game.closeTo_iff_coe_advantage_le.mp (CloseTo.bind_right _ fun x hx => ?_)
+      have hgood : GoodCache S.pke pk sk x.2 := fun e he =>
+        (List.mem_singleton.mp (simHashHq_gCache_eq _ _ _ _ hx ▸ he)) ▸ hr
+      peel_binds _
+      exact closeTo_run_coupledFilterHandler_simFilterHandler S pk sk _ (d₁ pk sk) (d₂ pk)
+        (hd pk sk) _ (hq.ghCost _) hgood _
+    · rw [Set.indicator_of_mem hr, Pi.one_apply, mul_one]
+      exact (ENNReal.coe_le_coe.mpr (Game.advantage_le_one _ _)).trans le_add_self
+  · rw [one_mul, ← Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator,
+      ← ExplicitCoinPKE.ofReal_msgFailProb]
+    exact (add_le_add le_rfl (ENNReal.ofReal_le_ofReal
+      (S.pke.msgFailProb_le_keyPairMaxFailProb pk sk mStar))).trans_eq
+      (by push_cast; ring)
 
 end Scheme
 
