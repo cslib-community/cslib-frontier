@@ -876,6 +876,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Lea
 public import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.TribesInfluence
 public import CslibFrontier.Algorithms.WordRAM.AKS.PolyPow
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Assurance
 public import CslibFrontier.Computability.Circuit.Decomposable
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Program
 public import CslibFrontier.Foundations.Combinatorics.Expander.FourthMoment
