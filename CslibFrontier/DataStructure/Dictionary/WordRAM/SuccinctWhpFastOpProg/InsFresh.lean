@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsAllocWrite
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Fast Insertion Fresh Commit & Overmars Step (`insCommitFreshGenProg`)
@@ -45,6 +46,7 @@ open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
+attribute [local wram_arith] FastState.overmarsSliceIdx FastState.liveSliceIdx
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
 /-- Allocate slot, write `(q_val, v_val)`, and insert into `buf curEp` or `slices lIdx`
@@ -227,10 +229,7 @@ private theorem overmarsBucketStepBounds_insFresh {c U V n_max b q_val v_val rKe
   set fsIns := fastInsertFresh c n_max b X q_val v_val rKey fp (fs.liveSliceIdx b) hasFpCollision
     (fastInsertAlloc n_max b X fs)
   have h2tl := (large_index_bounds hv.hth).2.2.1
-  have hL2 := two_le_slabScale n_max
-  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := by
-    calc 4096 = 2 ^ 12 := by decide
-      _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
+  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
   have hX_3L : X < 3 * (slabScale n_max) ^ 12 :=
     hX_tl.trans_le totalLocalCoordsWhp_le_three_mul
   obtain ⟨hce_ins, hlr_ins, hor_ins, hoa_ins, hoc_ins, hoi_ins⟩ : fsIns.curEp = fs.curEp ∧
@@ -262,9 +261,8 @@ private theorem overmarsBucketStepBounds_insFresh {c U V n_max b q_val v_val rKe
     cases hasFpCollision with
     | true => rfl
     | false =>
-      have hne_role := (hv.roles_valid b hb).2.2
       have hne_idx : fs.overmarsSliceIdx b ≠ fs.liveSliceIdx b := by
-        unfold FastState.overmarsSliceIdx FastState.liveSliceIdx; omega
+        wram_omega [(hv.roles_valid b hb).2.2]
       dsimp only [fsIns, fastInsertFresh, fastInsertAlloc]
       exact Function.update_of_ne hne_idx _ _
   refine ⟨hb, hce_ins ▸ hv.curEp_or, hlr_ins ▸ (hv.roles_valid b hb).1,
@@ -328,9 +326,8 @@ private theorem insFresh_step_bundle {c U V w n_max base b q_val v_val rKey fp :
   obtain ⟨hna_cap, hia_cap⟩ := bufTrie_caps_of_bounds hth hia_le hna_le
   obtain ⟨liveMap, hv_live, _⟩ := hv.live_valid b hb
   have hlic := liveInsCount_le_eight hv.toCore hb (hv.overmars_valid b hb)
-  have hlr_lt := (hv.roles_valid b hb).1
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
-    simp only [FastState.liveSliceIdx]; omega
+    wram_omega [(hv.roles_valid b hb).1]
   exact ⟨hwp1, hcf_fn, ⟨hna_cap, hia_cap, curMap, hv_cur⟩, ⟨hlIdx, hlic, liveMap, hv_live⟩,
     fastInsertFreshGenProg_fastStep hasFpCollision henv hv.curEp_or hb hX_tl hcf_fn hq_lt
       (val_lt_two_pow_valBits hv_v) (fun _ => ⟨hna_cap, hia_cap, curMap, hv_cur⟩)

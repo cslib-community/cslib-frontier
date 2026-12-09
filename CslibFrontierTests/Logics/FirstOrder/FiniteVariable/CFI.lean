@@ -21,7 +21,8 @@ import CslibFrontierTests.FOPebbleGames
   four-twist isomorphisms (`Pi.single 0 1 + Pi.single 2 1` and `fun _ => 1` are isomorphic to
   `cfiEven 0`), triple-twist non-isomorphism against `cfiEven 0`, non-isomorphism at the threshold
   `m = 3` (`K₃`), and the `m = 1` empty-type boundary (`IsEmpty (CFIVertex 1 (Pi.single 0 1))`)
-  showing sharpness of `2 ≤ m` in `CFIVertex.nonempty_of_two_le`.
+  showing sharpness of `2 ≤ Fintype.card V` in `CFIVertexOn.nonempty_of_connected` and the `n + 2`
+  bound of `Inhabited (CFIVertex (n + 2) f)`.
 * **Non-regularity.** Every `cfiEven k` fails `IsRegularOfDegree d` for all `d : ℕ` (`apex` has
   degree `2` while `gadget 0 0 _` has at least `3` distinct neighbors), showing that CFI graphs
   separate `1`-WL and `k`-WL outside the class of regular graphs.
@@ -41,11 +42,6 @@ open Cslib.Tests.FOPebbleGames
 
 /-! ### Concrete vertices, triangles, and supports in `cfiEven 0` -/
 
-/-- Helper showing that `s(0, 1)` is non-diagonal whenever `(1 : Fin m) ≠ 0`. -/
-theorem not_isDiag_01 {m : ℕ} [NeZero m] (h : (1 : Fin m) ≠ 0) :
-    ¬ (s((0 : Fin m), 1) : Sym2 (Fin m)).IsDiag :=
-  Sym2.mk_isDiag_iff.not.2 h.symm
-
 /-- The all-zero gadget vertex over base vertex `0` in `cfiEven k`. -/
 def zeroGadget (k : ℕ) : CFIVertex (2 * k + 4) 0 :=
   .gadget 0 0 (by simp only [Pi.zero_apply, Finset.sum_const_zero])
@@ -53,14 +49,14 @@ def zeroGadget (k : ℕ) : CFIVertex (2 * k + 4) 0 :=
 /-- In `cfiEven 0`, `zeroGadget 0` is adjacent to `edge s(0, 1) _ 0` and not to `edge s(0, 1) _ 1`.
 -/
 theorem zeroGadget_adj_edge_zero_and_not_one :
-    let he := not_isDiag_01 (m := 4) (by decide)
+    let he : s((0 : Fin 4), 1) ∈ (⊤ : SimpleGraph (Fin 4)).edgeSet := Fin.zero_ne_one
     (cfiEven 0).Adj (zeroGadget 0) (.edge s(0, 1) he 0) ∧
       ¬ (cfiEven 0).Adj (zeroGadget 0) (.edge s(0, 1) he 1) := by
   intro he
   refine ⟨?_, ?_⟩
-  · rw [zeroGadget, cfiGraph_adj_gadget_edge]
+  · rw [zeroGadget, cfiGraphOn_adj_gadget_edge]
     exact ⟨⟨1, by decide⟩, rfl, rfl⟩
-  · rw [zeroGadget, cfiGraph_adj_gadget_edge]
+  · rw [zeroGadget, cfiGraphOn_adj_gadget_edge]
     rintro ⟨w, -, hb⟩
     rw [Pi.zero_apply] at hb
     exact one_ne_zero hb
@@ -68,30 +64,30 @@ theorem zeroGadget_adj_edge_zero_and_not_one :
 /-- The pair `edge s(0, 1) _ 0`, `edge s(0, 1) _ 1` and `apex s(0, 1) _` form a triangle in
 `cfiEven 0`. -/
 theorem edge_pair_apex_triangle :
-    let he := not_isDiag_01 (m := 4) (by decide)
+    let he : s((0 : Fin 4), 1) ∈ (⊤ : SimpleGraph (Fin 4)).edgeSet := Fin.zero_ne_one
     (cfiEven 0).Adj (.edge s(0, 1) he 0) (.edge s(0, 1) he 1) ∧
       (cfiEven 0).Adj (.edge s(0, 1) he 1) (.apex s(0, 1) he) ∧
       (cfiEven 0).Adj (.apex s(0, 1) he) (.edge s(0, 1) he 0) := by
   intro he
   refine ⟨?_, ?_, ?_⟩
-  · rw [cfiGraph_adj_edge_edge]
+  · rw [cfiGraphOn_adj_edge_edge]
     exact ⟨rfl, by decide⟩
-  · rw [cfiGraph_adj_edge_apex]
-  · rw [cfiGraph_adj_apex_edge]
+  · rw [cfiGraphOn_adj_edge_apex]
+  · rw [cfiGraphOn_adj_apex_edge]
 
 /-- Concrete support cardinalities on `cfiEven 0`: `1` on a gadget vertex and `2` on an edge or
 apex vertex. -/
 example :
-    let he := not_isDiag_01 (m := 4) (by decide)
+    let he : s((0 : Fin 4), 1) ∈ (⊤ : SimpleGraph (Fin 4)).edgeSet := Fin.zero_ne_one
     (zeroGadget 0).support = {0} ∧
-      (CFIVertex.edge s(0, 1) he 0 : CFIVertex 4 0).support.card = 2 ∧
-      (CFIVertex.apex s(0, 1) he : CFIVertex 4 0).support.card = 2 := by
+      (CFIVertexOn.edge s(0, 1) he 0 : CFIVertex 4 0).support.card = 2 ∧
+      (CFIVertexOn.apex s(0, 1) he : CFIVertex 4 0).support.card = 2 := by
   intro he
   refine ⟨?_, ?_, ?_⟩
-  · rw [zeroGadget, CFIVertex.support_gadget]
-  · rw [CFIVertex.support_edge]
+  · rw [zeroGadget, CFIVertexOn.support_gadget]
+  · rw [CFIVertexOn.support_edge]
     decide
-  · rw [CFIVertex.support_apex]
+  · rw [CFIVertexOn.support_apex]
     decide
 
 /-! ### Positive twist isomorphisms, negative parity controls, and small-`m` boundaries -/
@@ -100,7 +96,8 @@ example :
 `cfiEven 0`. -/
 theorem nonempty_iso_double_twist_cfiEven_zero :
     Nonempty (cfiGraph 4 (Pi.single 0 1 + Pi.single 2 1) ≃g cfiEven 0) :=
-  ⟨(cfiFlipIso (u := (0 : Fin 4)) (w := 2) (by decide) (by simp only [zero_add])).symm⟩
+  ⟨(cfiFlipIsoOn (B := (⊤ : SimpleGraph (Fin 4))) (u := 0) (w := 2) (by decide)
+    (by simp only [zero_add])).symm⟩
 
 /-- Twisting all four base vertices of `K₄` (`∑ v, 1 = 0` in `ZMod 2`) also yields a graph
 isomorphic to `cfiEven 0`. -/
@@ -125,24 +122,23 @@ theorem isEmpty_iso_cfiGraph_three_zero_single :
     IsEmpty (cfiGraph 3 0 ≃g cfiGraph 3 (Pi.single 0 1)) :=
   isEmpty_iso_cfiGraph_of_sum_ne le_rfl (by decide)
 
-/-- Sharpness of `2 ≤ m` in `CFIVertex.nonempty_of_two_le`: at `m = 1`, the vertex type
-`CFIVertex 1 (Pi.single 0 1)` is empty because the empty sum on `{w : Fin 1 // w ≠ 0}` is `0 ≠ 1`
-and `K₁` has no non-diagonal edges. -/
+/-- Sharpness of `2 ≤ Fintype.card V` in `CFIVertexOn.nonempty_of_connected` (and `n + 2` in
+`Inhabited (CFIVertex (n + 2) f)`): at `m = 1`, the vertex type `CFIVertex 1 (Pi.single 0 1)` is
+empty because the empty sum on `{w : Fin 1 // (0 : Fin 1) ≠ w}` is `0 ≠ 1` and `K₁` has no edges.
+-/
 theorem isEmpty_cfiVertex_one_single : IsEmpty (CFIVertex 1 (Pi.single 0 1)) := by
   refine ⟨fun x => ?_⟩
   cases x with
   | gadget v α hα =>
     have hv0 : v = 0 := Subsingleton.elim v 0
     subst hv0
-    have hemp : IsEmpty {w : Fin 1 // w ≠ 0} := ⟨fun w => w.property (Subsingleton.elim w.val 0)⟩
+    have hemp : IsEmpty {w : Fin 1 // (⊤ : SimpleGraph (Fin 1)).Adj 0 w} :=
+      ⟨fun w => w.property (Subsingleton.elim 0 w.val)⟩
     rw [Fintype.sum_empty, Pi.single_eq_same] at hα
     exact zero_ne_one hα
-  | edge e he _ =>
+  | edge e he _ | apex e he =>
     induction e using Sym2.ind with
-    | _ v w => exact he (Sym2.mk_isDiag_iff.2 (Subsingleton.elim v w))
-  | apex e he =>
-    induction e using Sym2.ind with
-    | _ v w => exact he (Sym2.mk_isDiag_iff.2 (Subsingleton.elim v w))
+    | _ v w => exact he (Subsingleton.elim v w)
 
 /-! ### Non-regularity of `cfiEven k` -/
 
@@ -161,9 +157,9 @@ theorem not_isRegularOfDegree_cfiEven (k d : ℕ) : ¬ (cfiEven k).IsRegularOfDe
   have h12 : u1 ≠ u2 := by simp only [u1, u2, ne_eq, Fin.mk.injEq]; omega
   have h13 : u1 ≠ u3 := by simp only [u1, u3, ne_eq, Fin.mk.injEq]; omega
   have h23 : u2 ≠ u3 := by simp only [u2, u3, ne_eq, Fin.mk.injEq]; omega
-  have he01 : ¬ (s(u0, u1) : Sym2 (Fin (2 * k + 4))).IsDiag := Sym2.mk_isDiag_iff.not.2 h10.symm
-  have he02 : ¬ (s(u0, u2) : Sym2 (Fin (2 * k + 4))).IsDiag := Sym2.mk_isDiag_iff.not.2 h20.symm
-  have he03 : ¬ (s(u0, u3) : Sym2 (Fin (2 * k + 4))).IsDiag := Sym2.mk_isDiag_iff.not.2 h30.symm
+  have he01 : s(u0, u1) ∈ (⊤ : SimpleGraph (Fin (2 * k + 4))).edgeSet := h10.symm
+  have he02 : s(u0, u2) ∈ (⊤ : SimpleGraph (Fin (2 * k + 4))).edgeSet := h20.symm
+  have he03 : s(u0, u3) ∈ (⊤ : SimpleGraph (Fin (2 * k + 4))).edgeSet := h30.symm
   let a : CFIVertex (2 * k + 4) 0 := .apex s(u0, u1) he01
   let e₀ : CFIVertex (2 * k + 4) 0 := .edge s(u0, u1) he01 0
   let e₁ : CFIVertex (2 * k + 4) 0 := .edge s(u0, u1) he01 1
@@ -171,10 +167,10 @@ theorem not_isRegularOfDegree_cfiEven (k d : ℕ) : ¬ (cfiEven k).IsRegularOfDe
     intro y hy
     rw [mem_neighborFinset] at hy
     cases y with
-    | gadget _ _ _ => exact absurd hy (not_cfiGraph_adj_apex_gadget _ _ _ _ _)
-    | apex _ _ => exact absurd hy (not_cfiGraph_adj_apex_apex _ _ _ _)
+    | gadget _ _ _ => exact absurd hy (not_cfiGraphOn_adj_apex_gadget _ _ _ _ _)
+    | apex _ _ => exact absurd hy (not_cfiGraphOn_adj_apex_apex _ _ _ _)
     | edge e he b =>
-      rw [cfiGraph_adj_apex_edge] at hy
+      rw [cfiGraphOn_adj_apex_edge] at hy
       subst hy
       rw [Finset.mem_insert, Finset.mem_singleton]
       fin_cases b
@@ -191,9 +187,9 @@ theorem not_isRegularOfDegree_cfiEven (k d : ℕ) : ¬ (cfiEven k).IsRegularOfDe
     simp only [Finset.mem_insert, Finset.mem_singleton] at hy
     rw [mem_neighborFinset, zeroGadget]
     rcases hy with rfl | rfl | rfl
-    · exact (cfiGraph_adj_gadget_edge _ _ _ _ _ _).2 ⟨⟨u1, h10⟩, rfl, rfl⟩
-    · exact (cfiGraph_adj_gadget_edge _ _ _ _ _ _).2 ⟨⟨u2, h20⟩, rfl, rfl⟩
-    · exact (cfiGraph_adj_gadget_edge _ _ _ _ _ _).2 ⟨⟨u3, h30⟩, rfl, rfl⟩
+    · exact (cfiGraphOn_adj_gadget_edge _ _ _ _ _ _).2 ⟨⟨u1, h10.symm⟩, rfl, rfl⟩
+    · exact (cfiGraphOn_adj_gadget_edge _ _ _ _ _ _).2 ⟨⟨u2, h20.symm⟩, rfl, rfl⟩
+    · exact (cfiGraphOn_adj_gadget_edge _ _ _ _ _ _).2 ⟨⟨u3, h30.symm⟩, rfl, rfl⟩
   have hn12 : n₁ ≠ n₂ := fun h => h12 (Sym2.congr_right.1 (by injection h))
   have hn13 : n₁ ≠ n₃ := fun h => h13 (Sym2.congr_right.1 (by injection h))
   have hn23 : n₂ ≠ n₃ := fun h => h23 (Sym2.congr_right.1 (by injection h))
@@ -246,7 +242,7 @@ sentences — and both explicitly satisfy the `3`-variable rank-`3` triangle sen
 `triangle.toCounting` (unlike `C₆` vs `C₃ ⊕ C₃`, which `2`-WL and `triangle.toCounting` separate).
 -/
 theorem cfi_two_separates_two_wl_and_realizes_triangle :
-    let he := not_isDiag_01 (m := 8) (by decide)
+    let he : s((0 : Fin 8), 1) ∈ (⊤ : SimpleGraph (Fin 8)).edgeSet := Fin.zero_ne_one
     let b₀ : CFIVertex 8 (Pi.single 0 1) := .apex s(0, 1) he
     ¬ Nonempty (cfiEven 2 ≃g cfiOdd 2) ∧
       (∀ n, (cfiEven 2).wlHistogram 2 n = (cfiOdd 2).wlHistogram 2 n) ∧
@@ -262,9 +258,9 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
     let := (cfiEven 2).structure
     rw [FiniteVariable.Formula.realize_toCounting, realize_triangle_iff]
     exact ⟨.edge s(0, 1) he 0, .edge s(0, 1) he 1, .apex s(0, 1) he,
-      (cfiGraph_adj_edge_edge _ _ _ _ _ _).2 ⟨rfl, by decide⟩,
-      (cfiGraph_adj_edge_apex _ _ _ _ _).2 rfl,
-      (cfiGraph_adj_edge_apex _ _ _ _ _).2 rfl⟩
+      (cfiGraphOn_adj_edge_edge _ _ _ _ _ _).2 ⟨rfl, by decide⟩,
+      (cfiGraphOn_adj_edge_apex _ _ _ _ _).2 rfl,
+      (cfiGraphOn_adj_edge_apex _ _ _ _ _).2 rfl⟩
   have htri_odd : (letI := (cfiOdd 2).structure;
       triangle.toCounting.Realize fun _ => b₀) :=
     (realize_countingFormula_cfiEven_iff_cfiOdd (k := 2) (φ := triangle.toCounting)

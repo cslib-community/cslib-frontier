@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Symplectic Pauli subsystem codes, Cleaning Lemma, Union Lemma, and Quantum Singleton Bound
@@ -322,12 +321,8 @@ theorem isBareCorrectable_of_isCorrectable (C : SubsystemCode n) {M : Finset (Fi
 
 /-- Any region of cardinality strictly less than the dressed distance is dressed-correctable. -/
 theorem isCorrectable_of_card_lt (C : SubsystemCode n) {d : ℕ} (hD : C.HasDistance d)
-    {M : Finset (Fin n)} (hM : M.card < d) : C.IsCorrectable M := by
-  intro p ⟨hpC, hpM⟩
-  by_contra hnot
-  have hwt : d ≤ pauliVecWeight p := hD p hpC hnot
-  have hle : pauliVecWeight p ≤ M.card := Finset.card_le_card hpM
-  omega
+    {M : Finset (Fin n)} (hM : M.card < d) : C.IsCorrectable M :=
+  pauli_inf_supportedOn_le_of_card_lt hD hM
 
 /-- Subsets of dressed-correctable regions are dressed-correctable. -/
 theorem isCorrectable_mono (C : SubsystemCode n) {M₁ M₂ : Finset (Fin n)}
@@ -352,16 +347,8 @@ theorem isBareCorrectable_empty (C : SubsystemCode n) : C.IsBareCorrectable ∅ 
 `M` is dressed-correctable iff every bare logical operator decomposes as a stabilizer plus an
 operator supported outside `M`. -/
 theorem cleaning_lemma_iff (C : SubsystemCode n) (M : Finset (Fin n)) :
-    C.IsCorrectable M ↔ C.bareLogical ≤ C.stab ⊔ pauliSupportedOn Mᶜ := by
-  constructor
-  · intro hcorr
-    have h := sympOrth_antitone hcorr
-    rw [sympOrth_inf, dressedLogical, sympOrth_sympOrth, sympOrth_pauliSupportedOn] at h
-    exact h
-  · intro hclean
-    have h := sympOrth_antitone hclean
-    rw [sympOrth_sup, bareLogical, sympOrth_sympOrth, sympOrth_pauliSupportedOn, compl_compl] at h
-    exact h
+    C.IsCorrectable M ↔ C.bareLogical ≤ C.stab ⊔ pauliSupportedOn Mᶜ :=
+  sympOrth_inf_pauliSupportedOn_le_iff C.stab C.gauge M
 
 /-- **Subsystem Cleaning Lemma (bare-by-stabilizer witness)** (subsystem generalization of
 [BravyiTerhal2009, Lemma 1]; [Bravyi2011, Section VI]):
@@ -369,42 +356,23 @@ if `M` is dressed-correctable, every bare logical `p ∈ C(G)` has a stabilizer-
 representative `p + s` (`s ∈ S`) supported outside `M`. -/
 theorem cleaning_lemma (C : SubsystemCode n) {M : Finset (Fin n)} (hM : C.IsCorrectable M)
     {p : PauliVec n} (hp : p ∈ C.bareLogical) :
-    ∃ s ∈ C.stab, pauliSupp (p + s) ⊆ Mᶜ := by
-  have hmem := (C.cleaning_lemma_iff M).mp hM hp
-  rcases Submodule.mem_sup.mp hmem with ⟨s, hs, q, hq, rfl⟩
-  refine ⟨s, hs, ?_⟩
-  have hsum : s + q + s = q := by rw [add_comm s q, pauliVec_add_cancel_right]
-  rw [hsum]
-  exact hq
+    ∃ s ∈ C.stab, pauliSupp (p + s) ⊆ Mᶜ :=
+  exists_add_pauliSupp_subset_compl_of_mem_sup ((C.cleaning_lemma_iff M).mp hM hp)
 
 /-- **Subsystem Cleaning Lemma (dressed-by-gauge form)** ([Bravyi2011, Section VI]):
 `M` is bare-correctable iff every dressed logical operator decomposes as a gauge operator plus an
 operator supported outside `M`. -/
 theorem bare_cleaning_lemma_iff (C : SubsystemCode n) (M : Finset (Fin n)) :
-    C.IsBareCorrectable M ↔ C.dressedLogical ≤ C.gauge ⊔ pauliSupportedOn Mᶜ := by
-  constructor
-  · intro hcorr
-    have h := sympOrth_antitone hcorr
-    rw [sympOrth_inf, bareLogical, sympOrth_sympOrth, sympOrth_pauliSupportedOn] at h
-    exact h
-  · intro hclean
-    have h := sympOrth_antitone hclean
-    rw [sympOrth_sup, dressedLogical, sympOrth_sympOrth, sympOrth_pauliSupportedOn,
-      compl_compl] at h
-    exact h
+    C.IsBareCorrectable M ↔ C.dressedLogical ≤ C.gauge ⊔ pauliSupportedOn Mᶜ :=
+  sympOrth_inf_pauliSupportedOn_le_iff C.gauge C.stab M
 
 /-- **Subsystem Cleaning Lemma (dressed-by-gauge witness)** ([Bravyi2011, Section VI]):
 if `M` is bare-correctable, every dressed logical `p ∈ C(S)` has a gauge-equivalent
 representative `p + g` (`g ∈ G`) supported outside `M`. -/
 theorem bare_cleaning_lemma (C : SubsystemCode n) {M : Finset (Fin n)}
     (hM : C.IsBareCorrectable M) {p : PauliVec n} (hp : p ∈ C.dressedLogical) :
-    ∃ g ∈ C.gauge, pauliSupp (p + g) ⊆ Mᶜ := by
-  have hmem := (C.bare_cleaning_lemma_iff M).mp hM hp
-  rcases Submodule.mem_sup.mp hmem with ⟨g, hg, q, hq, rfl⟩
-  refine ⟨g, hg, ?_⟩
-  have hsum : g + q + g = q := by rw [add_comm g q, pauliVec_add_cancel_right]
-  rw [hsum]
-  exact hq
+    ∃ g ∈ C.gauge, pauliSupp (p + g) ⊆ Mᶜ :=
+  exists_add_pauliSupp_subset_compl_of_mem_sup ((C.bare_cleaning_lemma_iff M).mp hM hp)
 
 /-- **Subsystem Union Lemma (two regions)** (subsystem generalization of
 [BravyiPoulinTerhal2010, Lemma 2]; [Bravyi2011, Section VI]):
@@ -414,21 +382,8 @@ theorem isBareCorrectable_union_of_decoupled (C : SubsystemCode n) {G : Finset (
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = C.gauge)
     {M₁ M₂ : Finset (Fin n)} (h₁ : C.IsBareCorrectable M₁) (h₂ : C.IsBareCorrectable M₂)
     (hdec : IsDecoupled G M₁ M₂) :
-    C.IsBareCorrectable (M₁ ∪ M₂) := by
-  intro p ⟨hpB, hpU⟩
-  let p₁ := pauliRestrict M₁ p
-  let p₂ := pauliRestrict M₂ p
-  have hsplit : p₁ + p₂ = p := pauliRestrict_add_eq_of_subset_union hdec.1 hpU
-  have hp1S : p₁ ∈ C.stab :=
-    h₁ ⟨pauliRestrict_mem_sympOrth_of_isDecoupled hG hdec hpB hpU,
-      pauliSupp_pauliRestrict_subset M₁ p⟩
-  have hp2B : p₂ ∈ C.bareLogical := by
-    have hp2eq : p₂ = p + p₁ := by rw [← hsplit, add_comm p₁ p₂, pauliVec_add_cancel_right]
-    rw [hp2eq]
-    exact C.bareLogical.add_mem hpB (C.stab_le_bareLogical hp1S)
-  have hp2S : p₂ ∈ C.stab := h₂ ⟨hp2B, pauliSupp_pauliRestrict_subset M₂ p⟩
-  rw [← hsplit]
-  exact C.stab.add_mem hp1S hp2S
+    C.IsBareCorrectable (M₁ ∪ M₂) :=
+  sympOrth_inf_pauliSupportedOn_union_le_of_isDecoupled hG h₁ h₂ hdec
 
 /-- **Subsystem Union Lemma (finite family)** (subsystem generalization of
 [BravyiPoulinTerhal2010, Lemma 2]; [Bravyi2011, Section VI]):
@@ -454,21 +409,9 @@ theorem isBareCorrectable_union_of_boundary_lt (C : SubsystemCode n) {G : Finset
     (hbd : (S ∪ ((G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d) :
     C.IsBareCorrectable (M ∪ S) := by
   intro p ⟨hpB, hpMS⟩
-  obtain ⟨g, hg, hclean⟩ := C.bare_cleaning_lemma hM (C.bareLogical_le_dressedLogical hpB)
-  obtain ⟨gIn, hgIn_gauge, hpIn_bd⟩ := exists_boundary_cleaning_of_span hG hpMS hg hclean
-  have hpIn_D : p + gIn ∈ C.dressedLogical :=
-    C.dressedLogical.add_mem (C.bareLogical_le_dressedLogical hpB)
-      (C.gauge_le_dressedLogical hgIn_gauge)
-  have hpIn_G : p + gIn ∈ C.gauge := by
-    by_contra hnot
-    have hwt := hD (p + gIn) hpIn_D hnot
-    have hle := Finset.card_le_card hpIn_bd
-    change pauliVecWeight (p + gIn) ≤ _ at hle
-    omega
-  have hp_G : p ∈ C.gauge := by
-    rw [← pauliVec_add_cancel_right p gIn]
-    exact C.gauge.add_mem hpIn_G hgIn_gauge
-  exact ⟨hp_G, hpB⟩
+  have hpD := C.bareLogical_le_dressedLogical hpB
+  obtain ⟨g, hg, hclean⟩ := C.bare_cleaning_lemma hM hpD
+  exact ⟨mem_of_boundary_cleaning_lt hG C.gauge_le_dressedLogical hD hbd hpD hpMS hg hclean, hpB⟩
 
 /-! ### 4. Complement, Tripartition, and Subsystem Quantum Singleton Bounds -/
 
@@ -508,15 +451,10 @@ for any Pauli subsystem code on `n` qubits with `0 < logicalDim` and dressed dis
 `d`, `logicalDim + 2 * (d - 1) ≤ n`. -/
 theorem quantum_singleton_bound (C : SubsystemCode n) {d : ℕ}
     (hk : 0 < C.logicalDim) (hD : C.HasDistance d) :
-    C.logicalDim + 2 * (d - 1) ≤ n := by
-  by_cases hd : d ≤ 1
-  · have hle := C.logicalDim_le; omega
-  · have hdn := C.distance_le_n hk hD
-    obtain ⟨A, B, R, hA, hB, hR, hcov⟩ := exists_tripartition_of_le n (d - 1)
-    have hkR := C.logicalDim_le_card_of_correctable_pair
-      (C.isCorrectable_of_card_lt hD (by omega))
-      (C.isCorrectable_of_card_lt hD (by omega)) hcov
-    omega
+    C.logicalDim + 2 * (d - 1) ≤ n :=
+  quantum_singleton_bound_of_tripartition hk C.logicalDim_le
+    (fun hM => C.isCorrectable_of_card_lt hD hM)
+    (fun hA hB hcov => C.logicalDim_le_card_of_correctable_pair hA hB hcov)
 
 end SubsystemCode
 

@@ -201,13 +201,12 @@ private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (h
   let m := L.es.length
   obtain rfl : a.u = t := W.ha_u
   have hdead_lt : L.bufBase + a.u < s.frontier := by rw [W.hfr]; omega
-  have ha1_fit : Fits w (a.u + 1) := L.hfit_end.of_le (by omega)
+  have ha1_fit : Fits w (a.u + 1) := by fits [L.hfit_end]
   by_cases hd0 : s.mem (L.bufBase + a.u) ≠ 0
   · refine ⟨by rw [partOuterStepSafe_def]; exact ⟨L.h16, ha1_fit, hdead_lt, (absurd · hd0)⟩, 1, ?_⟩
     rw [partOuterStep_def]; dsimp only [PartLayout.toEnv]
-    refine FramedTriple.read_bind hdead_lt ?_
-    rw [ite_eq_left hd0]
-    exact FramedTriple.pure (c := 0) ⟨⟨{ W with
+    framed_triple [ite_eq_left hd0]
+    exact ⟨⟨{ W with
       ha_u := rfl
       hdead_cov := fun x hx => (Nat.lt_succ_iff_lt_or_eq.mp hx).elim (W.hdead_cov x) (· ▸ hd0) }⟩,
       by dsimp only [outerPotFn]; omega⟩
@@ -527,8 +526,8 @@ private theorem partRunRemLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Mem
         hvh_cp hfr_cp fun x hx => by_contra fun h => hx (hmod_cp x h)
       refine ⟨by
         rw [partEmitRemStepSafe_def]; dsimp only
-        exact ⟨h16, L.hfit_end.of_le (by omega), L.hfit_end.of_le (by omega),
-          L.hfit_end.of_le (by omega), by omega, fun _ => hsafe_cp⟩, ?_⟩
+        exact ⟨h16, by fits [L.hfit_end], by fits [L.hfit_end], by fits [L.hfit_end],
+          by omega, fun _ => hsafe_cp⟩, ?_⟩
       rw [partEmitRemStep_def]; framed_triple
       · rename_i hed0; rw [hst] at hed0
         have hsucc : slice (a.idx + 1) = slice a.idx ++ [L.es[a.idx]'hk] := by
@@ -684,8 +683,7 @@ theorem partitionProg_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge 
   have htree_s3 : HoldsIndexedEdges (L.bufBase + 10 * n) W.treeIndexedAll s₃.mem :=
     W.htree_mem.congr fun x _ _ => hs3_agree_pre x (by omega)
   -- Stage 4: `connectedComponentsProg` labels the conglomerates of the round trees.
-  have hcc := connectedComponentsProg_spec h16 hwf3 htree_s3 (by omega)
-    (L.hfit_end.of_le (by omega))
+  have hcc := connectedComponentsProg_spec h16 hwf3 htree_s3 (by omega) (by fits [L.hfit_end])
   rw [← W.htLen] at hcc
   obtain ⟨cc, s₄, h_cc, h_s4, hft4, hmod4,
     hcc1, hcc2, hs4_fr, hwf4, hcc_lt, hcc_surj, hcc_rel, -⟩ := hcc.exists_eq
@@ -704,8 +702,8 @@ theorem partitionProg_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge 
     refine ⟨h16, fun _ => ?_⟩
     dsimp only; rw [h_setup, h_s1, h_res, h_s2]
     dsimp only [PartLayout.toEnv]; rw [h_s3]
-    refine ⟨L.hfit_end.of_le (by omega), hsafe1, hsafe2, hsafe3,
-      by omega, L.hfit_end.of_le (by omega), fun j hj => ?_⟩
+    refine ⟨by fits [L.hfit_end], hsafe1, hsafe2, hsafe3,
+      by omega, by fits [L.hfit_end], fun j hj => ?_⟩
     have hj_t : j < W.treeIndexedAll.length := htl ▸ hj
     have hej := htree_s3 j hj_t
     exact ⟨hej.1 ▸ (W.treeIndexedAll[j]'hj_t).u.isLt, hej.2.1 ▸ (W.treeIndexedAll[j]'hj_t).v.isLt⟩

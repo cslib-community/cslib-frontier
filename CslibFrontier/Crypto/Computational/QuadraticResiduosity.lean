@@ -16,13 +16,9 @@ public import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Data.ZMod.Units
 public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 
 /-!
@@ -476,26 +472,17 @@ def factorToQR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ �
   let ab ← F n Ny.1
   return qrEulerTest Ny.1 Ny.2 ab.1 ab.2
 
-private theorem computableInPolyTime_qrEulerTest {α : Type} {enc : α ↪ List Bool}
-    {N y a b : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat)
-    (hy : ComputableInPolyTime y enc encNat)
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => qrEulerTest (N x) (y x) (a x) (b x)) enc encBool := by
-  have _ : ComputableInPolyTime
-      (fun x => y x ^ (a x / 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) (by fun_prop) fun x => by
-      split_ifs <;> omega
-  realize_ppt [qrEulerTest]
-
 /-- `factorToQR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToQR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool (fun input => factorToQR F input.1 input.2) := by
-  have _ := @computableInPolyTime_qrEulerTest
-  realize_ppt [factorToQR]
+  have _ : ComputableInPolyTime
+      (fun x : (ℕ × ℕ × ℕ) × ℕ × ℕ => x.1.2.2 ^ (x.2.1 / 2) % (if x.2.1 = 0 then 1 else x.2.1))
+      (encProd encModulusChallengeInput (encProd encNat encNat)) encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  realize_ppt [factorToQR, qrEulerTest]
 
 private theorem pow_div_two_mod_eq_one_iff_isSquare {a y : ℕ} (ha : a.Prime) {u : (ZMod a)ˣ}
     (hy : (y : ZMod a) = (u : ZMod a)) :

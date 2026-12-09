@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Term
 public import CslibFrontier.Computability.WordRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # A complete native cyclic-convolution coefficient
@@ -29,25 +30,22 @@ open Cslib.WordRAM Cslib.WordRAM.Signed Cslib.CyclicIntRing
 /-- A natural envelope for both input coefficients, products and every partial accumulator. -/
 @[expose] def magnitudeBound (p A B : ℕ) : ℕ := A + B + (p + 1) * (A * B) + 1
 
+attribute [local wram_arith] magnitudeBound
+
 /-- The envelope bounds the first input magnitude. -/
-theorem le_magnitudeBound_left (p A B : ℕ) : A ≤ magnitudeBound p A B := by
-  unfold magnitudeBound; omega
+theorem le_magnitudeBound_left (p A B : ℕ) : A ≤ magnitudeBound p A B := by stride_omega
 
 /-- The envelope bounds the second input magnitude. -/
-theorem le_magnitudeBound_right (p A B : ℕ) : B ≤ magnitudeBound p A B := by
-  unfold magnitudeBound; omega
+theorem le_magnitudeBound_right (p A B : ℕ) : B ≤ magnitudeBound p A B := by stride_omega
 
-private theorem product_le_bound (p A B : ℕ) : A * B ≤ magnitudeBound p A B := by
-  have := Nat.le_mul_of_pos_left (A * B) (by omega : 0 < p + 1)
-  unfold magnitudeBound; omega
+private theorem product_le_bound (p A B : ℕ) : A * B ≤ magnitudeBound p A B := by stride_omega
 
 private theorem partial_le_bound {p r k A B : ℕ} {u v : ℕ → ℤ}
     (hr : r < p) (hk : k ≤ p)
     (hu : ∀ i < p, (u i).natAbs ≤ A) (hv : ∀ i < p, (v i).natAbs ≤ B) :
     (partialConvolution p u v r k).natAbs ≤ magnitudeBound p A B := by
   have h := partialConvolution_natAbs_le hr hk hu hv
-  have := Nat.mul_le_mul_right (A * B) (by omega : k ≤ p + 1)
-  unfold magnitudeBound; omega
+  stride_omega
 
 /-- Compute the entire coefficient from the actual signed arrays. The bound includes the
 initialization, every indexed product/addition, all loop control and the final store/increment.
@@ -90,13 +88,13 @@ theorem exec_coefficient {w p r A B : ℕ} (x : Data 32) (u v : ℕ → ℤ)
           fits)
         (by
           wram_simp [hi]
-          exact ha.of_le (by omega))
+          fits)
         (by
           wram_simp [hlen, hrow, hi]
-          exact hb.of_le (by dsimp only [j] at hj; omega))
+          fits [hj])
         (by
           wram_simp [hlen]
-          exact h2p.of_le (by omega))
+          fits)
         (by wram_simp [hi, hmem, hA i hlt])
         (by wram_simp [hlen, hrow, hi, hmem, j, hB j hj])
         (by wram_simp [hacc]) (by wram_simp [hone]))
