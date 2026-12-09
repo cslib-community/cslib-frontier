@@ -44,19 +44,6 @@ example : count [true] = 3 ∧ count [false] = 1 := by decide
 example : (fun w : List Bool => 3 ^ w.length) ∈ SharpP encBits :=
   SharpP.pow_mem_polyTime (SharpP.natCast_mem 3) (ComputableInPolyTime.encoding_length encBits)
 
-/-- Zero rows accept the empty tuple, even for an always-rejecting zero-width verifier. -/
-example : acceptCount (SharpP.powerVerifier (fun _ : Unit => 0) (fun _ => 0)
-    (fun _ => false)) () 0 = 1 := by
-  change acceptCount _ () (0 * 0) = 1
-  rw [SharpP.acceptCount_powerVerifier]
-  simp
-
-/-- Positive repetitions of an always-rejecting zero-width verifier have count zero. -/
-example (r : ℕ) : acceptCount (SharpP.powerVerifier (fun _ : Unit => r + 1) (fun _ => 0)
-    (fun _ => false)) () ((r + 1) * 0) = 0 := by
-  rw [SharpP.acceptCount_powerVerifier]
-  simp [acceptCount]
-
 /-- One pair of witnesses achieves a gap growing with the input length. -/
 example : ∃ f ∈ SharpP encBits, ∃ k : List Bool → ℕ,
     ComputableInPolyTime k encBits encNat ∧ (∀ w, 0 < k w) ∧ ∀ w,

@@ -227,6 +227,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.TwoMask
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact
+public import CslibFrontier.Computability.Complexity.Classes.Counting.GapSubring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeLifts
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Prefix
 public import CslibFrontier.Foundations.Order.BoundedPotential.Product
@@ -11050,6 +11051,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.EdgeIsoperimetry
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedMultilinearHypercontractivity
 public import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
+public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 public import CslibFrontier.Computability.Complexity.Classes.BQP.ConstantGap
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
