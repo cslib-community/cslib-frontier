@@ -14202,6 +14202,7 @@ public import CslibFrontier.Foundations.NumberTheory.CornacchiaPellPowersHurwitz
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCoefficients
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAssignments
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
+public import CslibFrontier.Computability.WordRAM.WordTape
 public import CslibFrontier.Tactic.SuppCases
 public import CslibFrontier.Algorithms.LinearAlgebra.PositiveRealCertificate
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
