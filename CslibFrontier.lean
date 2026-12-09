@@ -138,7 +138,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.In
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionParity
 public import CslibFrontier.Foundations.BooleanAnalysis.Granularity
 public import CslibFrontier.Computability.Probabilistic.QueryBounds
-public import CslibFrontier.Computability.Complexity.Classes.IP.DownwardSelfCheckable
 public import CslibFrontier.Computability.Complexity.ExplicitObstructions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
