@@ -3012,6 +3012,7 @@ public import CslibFrontier.Logics.Propositional.CSP.BinaryDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowNoise
 public import CslibFrontier.Computability.Communication.DirectProductDiscrepancy
 public import CslibFrontier.Computability.DecisionTree.Truncate
+public import CslibFrontier.Crypto.Protocols.UC.Norm
 public import CslibFrontier.Foundations.Data.Finset.ExpectPi
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsertSpec
 public import CslibFrontier.Logics.BooleanClone.Formula
@@ -8319,6 +8320,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Boundar
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Bounds
 public import CslibFrontier.Crypto.Protocols.OPRF.Concrete
 public import CslibFrontier.Computability.Interactive.Sumcheck.Unambiguous
+public import CslibFrontier.Crypto.Protocols.UC.Norm.Init
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Layer
 public import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance
