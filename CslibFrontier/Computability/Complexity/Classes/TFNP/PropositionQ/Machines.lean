@@ -228,7 +228,10 @@ for NP relations `R` and `S`, every polynomial-time many-one reduction `f` of th
 to that of `S` is the instance map of a Levin reduction (`Cslib.Complexity.LevinReduction`). The
 source's Eq. (1) (p. 4) asks only for the forward witness map, taking witnesses of `x` for `R` to
 witnesses of `f x` for `S`; `LevinReduction` also carries the backward witness map, which equally
-follows from Theorem 1, (1) ⇔ (7). -/
+follows from Theorem 1, (1) ⇔ (7). So the forward direction is stronger than the source, and the
+converse is stated with the stronger two-sided hypothesis. Its proof uses only the forward map of a
+reduction from the trivial relation, whose backward map is automatic, so the source's forward-only
+converse follows from the same argument but is not the stated theorem. -/
 theorem propositionQ_iff_levin (hA : A ∈ P encBits) :
     PropositionQ A ↔ ∀ (R S : NPRelation encBits) (f : List Bool → List Bool),
       ComputableInPolyTime f encBits encBits → (∀ x, x ∈ R.language ↔ f x ∈ S.language) →

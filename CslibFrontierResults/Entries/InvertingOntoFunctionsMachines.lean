@@ -62,10 +62,16 @@ register_result "ffnr-q-karp-levin" where
   theorems := [
     Cslib.Complexity.propositionQ_iff_levin
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12823 (issuecomment-7543788165) against the \
+    6 Nov 1995 preliminary version; its scope correction is applied here."
   scope := "Corollary 2 of the 6 Nov 1995 version of the paper, for Q relative to an oracle in P \
     (which includes the unrelativized statement). NP sets are the languages of NP relations, and \
     the conclusion is that every Karp reduction f is the instance map of a LevinReduction. The \
     source's Eq. (1) (p. 4) gives only the forward witness map, taking witnesses of x to \
     witnesses of f x; LevinReduction also carries the backward witness map, which equally follows \
-    from Theorem 1, (1) ⇔ (7)."
+    from Theorem 1, (1) ⇔ (7) (the source's p. 4 cites part (6), which reads as a slip for (7)). \
+    So the forward direction is stronger than the source, and the converse is stated with the \
+    stronger two-sided hypothesis. Its proof uses only the forward map of a reduction from the \
+    trivial relation (whose backward map is automatic), so the source's forward-only converse \
+    follows from the same argument but is not the stated theorem."
