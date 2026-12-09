@@ -3385,6 +3385,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation
 public import CslibFrontier.Computability.Circuit.STConnectivity
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Separator
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
+public import CslibFrontier.Crypto.Protocols.UC.PushPropertiesConcrete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaBaseProg
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
