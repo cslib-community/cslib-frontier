@@ -67,14 +67,14 @@ variable {S Ω Ω' : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω']
 Markov kernel `κ`. -/
 theorem comp (h : PairwiseClose P ε δ) (κ : Kernel Ω Ω') [IsMarkovKernel κ] :
     PairwiseClose (fun s => κ ∘ₘ P s) ε δ :=
-  fun s s' _ hA => Probability.comp_apply_le_mul_add κ (h s s') hA
+  fun s s' A _ => Probability.comp_apply_le_mul_add κ (h s s') A
 
 /-- **Added independent noise.** If `P` is `(ε, δ)`-pairwise close, so is `fun s => P s ∗ ρ` for
 every probability law `ρ` of the added noise. -/
 theorem conv [AddMonoid Ω] [MeasurableAdd₂ Ω] (h : PairwiseClose P ε δ) (ρ : Measure Ω)
     [IsProbabilityMeasure ρ] :
     PairwiseClose (fun s => P s ∗ ρ) ε δ :=
-  fun s s' _ hA => Probability.conv_apply_le_mul_add ρ (h s s') hA
+  fun s s' A _ => Probability.conv_apply_le_mul_add ρ (h s s') A
 
 end PairwiseClose
 
