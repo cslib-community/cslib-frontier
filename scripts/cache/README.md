@@ -207,18 +207,22 @@ five seconds and the largest decrease. Compare warm PRs, cold pin builds, merge 
 publication before setting the repository variable `SDK_CLEANUP_MIN_GIB`. Keep margin for short
 peaks between samples. Unset the variable to restore the default.
 
-## Runner for `main`, merge-group and docs builds
+## Runner for `main`, merge-group, pull-request and docs builds
 
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
-`merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. The `docs`
+`merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
+`pull_request` run from a branch of this repository likewise runs on the runner named by
+`PR_BUILD_RUNNER` when set. GitHub does not pass repository variables to `pull_request` runs from
+forks, so those stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
---body cslib-ubuntu-24.04-8core`). Pull requests, manual runs of `lean_action_ci.yml`, non-`main`
-runs of `docs.yml`, and events whose variable is unset always use the standard `ubuntu-24.04`
-runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
+--body cslib-ubuntu-24.04-8core`). Pull requests from forks, manual runs of `lean_action_ci.yml`,
+non-`main` runs of `docs.yml`, and events whose variable is unset always use the standard
+`ubuntu-24.04` runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
 faster one publishes caches for more landed commits; setting `MERGE_GROUP_RUNNER` likewise drains
-queued merge batches sooner when queue wait rises; setting `DOCS_BUILD_RUNNER` speeds up uncached
+queued merge batches sooner when queue wait rises; setting `PR_BUILD_RUNNER` shortens
+pull-request builds; setting `DOCS_BUILD_RUNNER` speeds up uncached
 `doc-gen4` generation across the library and its dependencies. The cache keys depend on the
 operating system, architecture and base image family (`ImageOS`), not the runner size or image
 patch version, so standard and larger runners share `.lake` snapshots, Guide dependency caches and
@@ -227,20 +231,58 @@ merge-group handoffs.
 Larger runners are billed per minute even in public repositories. If the organization's Actions
 budget is exhausted or the runner is unavailable, the job fails before a runner is allocated:
 `main` shows a failed run and publishes no cache, a `docs` run fails without deploying, and merge
-groups stall until `MERGE_GROUP_RUNNER` is deleted. Delete a variable (`gh variable delete
-MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
+groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
+repository until `PR_BUILD_RUNNER` is deleted. Delete a variable (`gh variable delete MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER`,
+`PR_BUILD_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
 standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
-### Cache volume probe
+### `.lake` on the cache volume
 
-With the repository variable `CACHE_VOLUME_PROBE` set to `1`, `lean-checks` on pushes to `main`
-and on merge groups logs one `CACHE_VOLUME_PROBE {…}` line saying what it found under
-`/cache/cslib-frontier-probe/` on the runner's cache volume
-([#12122](https://github.com/cslib-community/cslib-frontier/issues/12122)). A `main` job leaves a
-marker there and a merge-group job leaves a file named after its run. The step is report-only,
-cannot fail the job and touches no build input. Delete the variable to turn it off.
+The Namespace profiles for `main` and merge groups share one 100 GB cache volume (tag
+`cslib-frontier-lake`), mounted at `/cache`. Only jobs on `main` may commit what they write to it
+("Protected branches" in the profile). With the repository variable `LAKE_CACHE_VOLUME` set to
+`main` (`gh variable set LAKE_CACHE_VOLUME --body main`), a push to `main` keeps `.lake` there
+([#12122](https://github.com/cslib-community/cslib-frontier/issues/12122),
+`scripts/ci/lake_volume.py`):
+
+- The job bind-mounts `/cache/cslib-frontier-lake/<packages key>/lake` at `.lake` and deletes the
+  directories of other keys, so a toolchain or manifest change starts from an empty directory.
+- A copy counts only if a marker says that an earlier job's build succeeded on it. The job then
+  only looks the packages entry up in the Actions cache instead of downloading it, and skips the
+  Mathlib download. If the entry is gone, the job saves it again from the volume's packages.
+  A marker without a `packages` directory beside it does not count.
+- Without a marker the job empties the directory and runs the usual steps, which fill it.
+- The handoff, remote-cache and build steps run unchanged. A job does not always get the newest
+  committed volume (in the probe below, only 24 of the 142 hits found what the immediately
+  preceding `main` job wrote), so the handoff still replaces `.lake/build`.
+- Lake's artifact cache (`LAKE_CACHE_DIR`) is `.lake/artifact-cache`. It has to be under the
+  same mount as `.lake/build` for Lake's hard links. The job deletes it, and any `handoff-*`
+  directory an interrupted handoff left, when it attaches and before it writes the marker.
+- The last step unmounts `.lake`.
+- The job logs one `LAKE_VOLUME {…}` line when it attaches and one when it writes the marker,
+  with the marker's age and the volume's free space.
+
+The handoff unpacks a second `.lake/build` next to the first (18.6 GB on December 8, 2026), so
+the job does not use the volume, and warns, when less than 30 GiB is free
+(`LAKE_VOLUME_MIN_FREE_GIB` changes the threshold). Enlarge the volume in the profile then.
+Without a volume, and on every other event, the job runs the same steps as with the variable
+unset. To start over, delete the variable, or change `CACHE_RECOVERY_GENERATION`, which is part of
+the key.
+
+With the variable set to `all`, merge groups read the volume as well
+([#10370](https://github.com/cslib-community/cslib-frontier/issues/10370)). A merge-group job
+mounts a copy only if it has a marker, and then skips the packages and Mathlib downloads like a
+push. Otherwise it leaves the volume as it found it and runs the usual steps. It writes no
+marker, and the runner discards whatever it leaves on the volume. Its ancestor handoff still
+replaces `.lake/build`: the copy is what a `main` job built, usually several commits back, and
+the handoff comes from a merge group just ahead in the queue. Each job's `LAKE_VOLUME {…}` line
+gives the copy's commit and age, to compare with the distance the handoff step logs.
+
+A report-only probe ran on both profiles from December 7 to 9, 2026: 142 of 170 `main` jobs and
+510 of 617 merge-group jobs found what an earlier `main` job had written (20 of the 28 `main`
+misses were in the first seven hours), and no job saw a file written by a merge-group job.
 
 ## Cold-cache gate
 
@@ -259,12 +301,18 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 - **Packages**, `.lake/packages` (about 2.3 GB), under
   `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
   and manifest.
-- **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
-  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
+- **Build snapshot**, `.lake/build`, under
+  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: **disabled by default**
+  since December 9, 2026 (`ENABLE_ACTIONS_BUILD_SNAPSHOT=true` opts back in). Once `.lake/build`
+  reached 7.83 GB compressed, saving it alongside `.lake/packages` (~2.3 GB) and `elan` (~0.86 GB)
+  exceeded the 10 GB Actions cache limit (~11.0 GB) and evicted `.lake/packages`, stalling
+  `cold-cache-gate` and disabling merge-group handoffs. Build outputs now come from merge-group
+  handoff artifacts and the remote per-module caches (`COMPLEXITYLIB_CACHE_URLS`).
 
 The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
-entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`), and in the
+entry of `main` (including any stale `lake-build-…` snapshots when `SNAPSHOT_KEY` is empty) once
+`.lake/packages` (and any opted-in snapshot) is present (`scripts/ci/prune_lake_caches.py`), and in the
 same `refs/heads/main` listing also prunes strictly older entries of the rolling nightly
 documentation caches (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`), keeping the newest
 entry per prefix (by `created_at`, breaking ties by `id` descending) while leaving fixed-key

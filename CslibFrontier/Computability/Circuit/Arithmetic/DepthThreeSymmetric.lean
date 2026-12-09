@@ -15,6 +15,7 @@ import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Polynomial.Vieta
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Depth-three circuits for elementary symmetric polynomials
@@ -776,19 +777,14 @@ theorem exists_cost_le_succ_esymm_benOr {n d : ℕ} (hd : d ≤ n) (α : Fin (n 
       exact Finset.sum_congr rfl fun r _ => by rw [map_pow]
     refine ⟨sumTermsCircuit N benOrTerm, ?_, ?_⟩
     · rw [eval_sumTermsCircuit]
-      simp_rw [hterm_poly, hvieta, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      have hinner : ∀ r ∈ Finset.range (N + 1),
-          (∑ j : Fin (N + 1), C (c j) * (esymm (Fin N) K r * C ((α j) ^ (N - r)))) =
-            if r = d then esymm (Fin N) K d else 0 := fun r hr => by
-        have hfac : (∑ j : Fin (N + 1), C (c j) * (esymm (Fin N) K r * C ((α j) ^ (N - r)))) =
-            esymm (Fin N) K r * C (∑ j : Fin (N + 1), c j * (α j) ^ (N - r)) := by
-          rw [map_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by rw [map_mul]; ring
-        rw [hfac, hlag r (Nat.lt_succ_iff.mp (Finset.mem_range.mp hr))]
-        split_ifs with h <;> simp [h]
-      rw [Finset.sum_congr rfl hinner, Finset.sum_ite_eq']
-      simp [hd, N]
+      trans ∑ r ∈ Finset.range (N + 1),
+          esymm (Fin N) K r * C (∑ j : Fin (N + 1), c j * (α j) ^ (N - r))
+      · sum_ring [hterm_poly, hvieta, map_sum, map_mul]
+      · rw [Finset.sum_congr rfl (g := fun r => if r = d then esymm (Fin N) K d else 0)
+            fun r hr => by
+              rw [hlag r (Nat.lt_succ_iff.mp (Finset.mem_range.mp hr))]
+              split_ifs with h <;> simp [h], Finset.sum_ite_eq']
+        simp [hd, N]
     · rw [cost_sumTermsCircuit]
 
 /-- **Unconditional exponential homogeneous vs. non-homogeneous depth-three separation:** for every

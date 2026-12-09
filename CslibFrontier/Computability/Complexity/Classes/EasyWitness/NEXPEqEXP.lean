@@ -184,27 +184,8 @@ private theorem computableInPolyTime_search {m S K : NEXPBoundedAcceptanceInstan
       (List.range p.2).any fun j => NEXPBoundedAcceptance.verifier (p.1,
         circuitTable (m p.1) (S p.1) (min p.2 (2 * p.1.steps + 1)) (BitString.lowBits (K p.1) j)))
       (encProd encNEXPBoundedAcceptanceInstance encUnary) encBool := by
-  set encQ := encProd (encProd encNEXPBoundedAcceptanceInstance encUnary) encUnary
-  have ha : ComputableInPolyTime (fun q : (NEXPBoundedAcceptanceInstance × ℕ) × ℕ => q.1.1)
-      encQ encNEXPBoundedAcceptanceInstance := by polytime
-  have hsteps := encNEXPBoundedAcceptanceInstance_steps_polyTime ha
-  have hlen : ComputableInPolyTime (fun q : (NEXPBoundedAcceptanceInstance × ℕ) × ℕ =>
-      min q.1.2 (2 * q.1.1.steps + 1)) encQ encUnary := by polytime
-  have hj : ComputableInPolyTime (fun q : (NEXPBoundedAcceptanceInstance × ℕ) × ℕ => q.2)
-      encQ encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have hmq := hm.comp ha
-  have hSq := hS.comp ha
-  have hKq := hK.comp ha
-  have htable : ComputableInPolyTime (fun q : (NEXPBoundedAcceptanceInstance × ℕ) × ℕ =>
-      circuitTable (m q.1.1) (S q.1.1) (min q.1.2 (2 * q.1.1.steps + 1))
-        (BitString.lowBits (K q.1.1) q.2)) encQ encBits := by
-    have hi : ComputableInPolyTime
-        (fun r : ((NEXPBoundedAcceptanceInstance × ℕ) × ℕ) × ℕ => r.2)
-        (encProd encQ encUnary) encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
-    unfold circuitTable
-    polytime
-  have hverify := NEXPBoundedAcceptance.computableInPolyTime_verifier
-  polytime
+  have _ := NEXPBoundedAcceptance.computableInPolyTime_verifier
+  polytime [circuitTable]
 
 /-- **`NEXP ⊆ P/poly` implies `NEXP = EXP`** ([ImpagliazzoKabanetsWigderson2002];
 [AroraBarak07], Lemma 16.26): if every language of bit strings in `NEXP` has polynomial-size
