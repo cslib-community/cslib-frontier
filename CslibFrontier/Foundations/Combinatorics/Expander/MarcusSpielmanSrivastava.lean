@@ -1590,7 +1590,7 @@ private lemma isMatching_image_map {V₁ V₂ : Type*} [Fintype V₁] [Fintype V
 
 /-- Pushing a matching in `matchingsFinset G₁` forward along an injective adjacency-preserving
 vertex map lands in `matchingsFinset G₂`. -/
-private theorem image_map_mem_matchingsFinset {V₁ V₂ : Type*} [Fintype V₁] [DecidableEq V₁]
+public theorem image_map_mem_matchingsFinset {V₁ V₂ : Type*} [Fintype V₁] [DecidableEq V₁]
     [Fintype V₂] [DecidableEq V₂] {G₁ : SimpleGraph V₁} {G₂ : SimpleGraph V₂}
     [DecidableRel G₁.Adj] [DecidableRel G₂.Adj]
     (f : V₁ → V₂) (hf_inj : Function.Injective f)
@@ -2428,13 +2428,6 @@ public theorem signedAdjMatrix_isSymm {V : Type*}
   · have h' : ¬ G.Adj u v := fun hc => h ((G.adj_comm u v).mp hc)
     simp [h, h']
 
-/-- The signed adjacency matrix of any simple graph is real symmetric (`IsHermitian`). -/
-private theorem signedAdjMatrix_isHermitian {V : Type*}
-    (G : SimpleGraph V) [DecidableRel G.Adj] (s : Sym2 V → Bool) :
-    (signedAdjMatrix G s).IsHermitian := by
-  simpa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial] using
-    (signedAdjMatrix_isSymm G s).eq
-
 /-- For any bipartite graph (`c : G.Coloring Bool`), the signed adjacency matrix `A_s` satisfies
 `D * A_s * D = -A_s` for the bipartition sign matrix `D = diag(±1)`. -/
 private theorem signedAdjMatrix_conj_bipartite {V : Type*} [Fintype V] [DecidableEq V]
@@ -2565,14 +2558,16 @@ private theorem abs_dotProduct_mulVec_le_of_eigenvalues {V : Type*} [Fintype V] 
     _ ≤ ∑ i : V, B * coeff i ^ 2 :=
       Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hval_le i) (sq_nonneg _)
 
-/-- For a real symmetric matrix `A` whose eigenvalues all satisfy `|λ| ≤ B`, the quadratic form
-satisfies `|f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f)` for every `f : V → ℝ`. -/
-private theorem abs_dotProduct_mulVec_le_of_charpoly_roots {V : Type*} [Fintype V] [DecidableEq V]
-    {A : Matrix V V ℝ} (hA : A.IsHermitian) {B : ℝ}
+/-- For a real symmetric matrix `A` whose characteristic polynomial roots all satisfy `|r| ≤ B`,
+the quadratic form satisfies `|f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f)` for every `f : V → ℝ`. -/
+public theorem abs_dotProduct_mulVec_le_of_charpoly_roots {V : Type*} [Fintype V] [DecidableEq V]
+    {A : Matrix V V ℝ} (hA : A.IsSymm) {B : ℝ}
     (hroots : ∀ r ∈ A.charpoly.roots, |r| ≤ B) (f : V → ℝ) :
-    |f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f) :=
-  abs_dotProduct_mulVec_le_of_eigenvalues hA
-    (fun i => hroots (hA.eigenvalues i) (eigenvalue_mem_charpoly_roots hA i)) f
+    |f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f) := by
+  have hH : A.IsHermitian := by
+    simpa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial] using hA.eq
+  exact abs_dotProduct_mulVec_le_of_eigenvalues hH
+    (fun i => hroots (hH.eigenvalues i) (eigenvalue_mem_charpoly_roots hH i)) f
 
 /-- Parameterized 2-lift bipartite Rayleigh-bound transfer: if `G` is `d`-regular with 2-coloring
 `c` and nontrivial Rayleigh bound `B`, and `s : Sym2 V → Bool` is an edge signing whose signed
@@ -2686,7 +2681,7 @@ public theorem isRamanujanBipartite_twoLift {V : Type*} [Fintype V]
       |r| ≤ 2 * Real.sqrt ((d : ℝ) - 1) := fun r hr =>
     abs_le.mpr ⟨by linarith [hs (-r) (neg_mem_roots_signedAdj_of_coloring G s c hr)], hs r hr⟩
   exact twoLift_bipartite_rayleigh_bound G hreg c hquad s
-    (abs_dotProduct_mulVec_le_of_charpoly_roots (signedAdjMatrix_isHermitian G s) habs_roots)
+    (abs_dotProduct_mulVec_le_of_charpoly_roots (signedAdjMatrix_isSymm G s) habs_roots)
 
 /-- Any `d`-regular bipartite Ramanujan graph with `3 ≤ d` on a nonempty vertex set is connected
 (since `2 √(d - 1) < d`, a second connected component would yield a balanced eigenvector of
