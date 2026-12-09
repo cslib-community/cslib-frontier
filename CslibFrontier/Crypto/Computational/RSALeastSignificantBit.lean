@@ -256,10 +256,10 @@ theorem computableInPolyTime_lsbQueries {α : Type} {enc : α ↪ List Bool} {N 
       (encProd enc encUnary) encNat :=
     ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
       fun p => hpos p.1
-  refine ComputableInPolyTime.mapWithInput (by realize_ppt) ?_
-  simpa only [Nat.mod_mul_mod] using (by realize_ppt : ComputableInPolyTime
-    (fun p : α × ℕ => (2 ^ ((p.2 + 1) * e p.1) % N p.1) * y p.1 % N p.1)
-    (encProd enc encUnary) encNat)
+  refine (by realize_ppt : ComputableInPolyTime
+    (fun a => (List.range (m a)).map fun i => (2 ^ ((i + 1) * e a) % N a) * y a % N a)
+    enc (encList encNat)).of_enc_eq fun a => ?_
+  simp only [lsbQueries, Nat.mod_mul_mod]
 
 /-- Computing `lsbRecover N m bits = (BitString.binaryValue bits * N + 2 ^ m - 1) / 2 ^ m` is
 computable in polynomial time when `N` is binary and `m` is unary. -/
@@ -295,9 +295,7 @@ theorem isPPT_lsbInverter {P : RSAPredictor} (hP : P.IsPPT) : (lsbInverter P).Is
           fun query => P x.secParam x.publicKey
             ⟨query % x.publicKey.N, Nat.mod_lt _ x.challenge.pos⟩) :=
     IsPPTOn.mapMWith (hP.preprocess hprepare) hqueries
-  have _ := computableInPolyTime_lsbRecover (enc := encProd encRSAInput (encList encBool))
-    (N := fun p => p.1.publicKey.N) (m := fun p => p.1.publicKey.N.size) (bits := fun p => p.2)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := @computableInPolyTime_lsbRecover
   simp only [RSAInverter.IsPPT, lsbInverter, map_bind, map_pure]
   realize_ppt
 

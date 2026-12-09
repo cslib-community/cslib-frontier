@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -935,13 +936,7 @@ private theorem levelBlocks_geom_le {w k d n j : ℕ} (hk : 2 ≤ k) (hd : 1 ≤
       (n : ℝ) / (n : ℝ) ^ (γ * β ^ (j + 1) - γ) :=
     div_le_div₀ (by positivity) hN₀R (by positivity) (prod_geomBlockSize_ge hk hd hn (j + 1))
   have hrpow_div : (n : ℝ) / (n : ℝ) ^ (γ * β ^ (j + 1) - γ) =
-      (n : ℝ) ^ (1 + γ - γ * β ^ (j + 1)) := by
-    conv_lhs =>
-      arg 1
-      rw [← Real.rpow_one (n : ℝ)]
-    rw [← Real.rpow_sub hnR_pos]
-    congr 1
-    ring
+      (n : ℝ) ^ (1 + γ - γ * β ^ (j + 1)) := by real_log
   have h1_le : (1 : ℝ) ≤ (n : ℝ) ^ (1 + γ - γ * β ^ (j + 1)) :=
     Real.one_le_rpow hnR_ge1 (by linarith only [hs_le_sd (j + 1) (by omega)])
   linarith only [hceil, hdiv_le, hrpow_div, h1_le]
@@ -970,10 +965,9 @@ private theorem level_wire_bound_geom {w k d n j cG totalW : ℕ} {C₁ : ℝ}
         ≤ (4 * (w : ℝ) * (n : ℝ) ^ ((γ * β ^ j) / ((k : ℝ) - 1))) ^ k :=
           pow_le_pow_left₀ (by positivity) hm1 k
       _ = (4 * (w : ℝ)) ^ k * ((n : ℝ) ^ ((γ * β ^ j) / ((k : ℝ) - 1))) ^ k := mul_pow _ _ _
-      _ = (4 * (w : ℝ)) ^ k * (n : ℝ) ^ ((k : ℝ) * ((γ * β ^ j) / ((k : ℝ) - 1))) := by
-          rw [← Real.rpow_natCast ((n : ℝ) ^ _) k, ← Real.rpow_mul hnR_pos.le,
-            mul_comm ((γ * β ^ j) / ((k : ℝ) - 1))]
-      _ = (4 * (w : ℝ)) ^ k * (n : ℝ) ^ (γ * β ^ (j + 1)) := by rw [hs_step j]
+      _ = (4 * (w : ℝ)) ^ k * (n : ℝ) ^ (γ * β ^ (j + 1)) := by
+          rw [show ((n : ℝ) ^ ((γ * β ^ j) / ((k : ℝ) - 1))) ^ k = (n : ℝ) ^ (γ * β ^ (j + 1)) by
+            real_log [hs_step j]]
   have hDj : (totalW : ℝ) ≤ C₁ * ((4 * (w : ℝ)) ^ k * (n : ℝ) ^ (γ * β ^ (j + 1))) :=
     hD.trans (mul_le_mul_of_nonneg_left hpow_k hC₁)
   have h1_le_ns : (1 : ℝ) ≤ (n : ℝ) ^ (γ * β ^ (j + 1)) :=
@@ -1013,13 +1007,8 @@ private theorem geomBlockSize_ge_of_ge_Nmin {w k d M₀ n : ℕ} (hw : 1 ≤ w) 
   have hnR_ge1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   have hceil : (((M₀ + 1 : ℕ) : ℝ) ^ (((k : ℝ) - 1) / γ)) ≤ (n : ℝ) :=
     (Nat.le_ceil _).trans (Nat.cast_le.2 ((Nat.le_succ _).trans ((le_max_right _ _).trans hn)))
-  have hM0_rpow : ((M₀ + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (γ / ((k : ℝ) - 1)) := by
-    have hγ_ne : γ ≠ 0 := ne_of_gt hγ_pos
-    have hk1_ne : (k : ℝ) - 1 ≠ 0 := ne_of_gt hk1_pos
-    have hpow := Real.rpow_le_rpow (by positivity) hceil (div_pos hγ_pos hk1_pos).le
-    rw [← Real.rpow_mul (by positivity)] at hpow
-    have hmul1 : ((k : ℝ) - 1) / γ * (γ / ((k : ℝ) - 1)) = 1 := by field_simp
-    rwa [hmul1, Real.rpow_one] at hpow
+  have hγ_pos' : 0 < γ := hγ_pos
+  have hM0_rpow : ((M₀ + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (γ / ((k : ℝ) - 1)) := by real_log [hceil]
   have hexp_le := div_le_div_of_nonneg_right (hs_ge_γ j) hk1_pos.le
   have h1 : ((M₀ + 1 : ℕ) : ℝ) ≤ (geomBlockSize k d n j : ℝ) :=
     hM0_rpow.trans ((Real.rpow_le_rpow_of_exponent_le hnR_ge1 hexp_le).trans
@@ -1193,37 +1182,17 @@ private theorem exists_depth_exponent_dominates {β : ℝ} (hβ : 1 < β) (a D�
     nlinarith
   have hβ_half_le : β ^ ((1 : ℝ) / 2) + 1 ≤ β ^ ((d : ℝ) / 2) := by
     have hsq := hd₁ d hd_ge_d1
-    have hrhs : (β ^ ((d : ℝ) / 2)) ^ 2 = β ^ d := by
-      rw [← Real.rpow_natCast (β ^ ((d : ℝ) / 2)) 2, ← Real.rpow_mul hβ_pos.le]
-      have : (d : ℝ) / 2 * (2 : ℕ) = (d : ℝ) := by
-        push_cast
-        ring
-      rw [this, Real.rpow_natCast]
+    have hrhs : (β ^ ((d : ℝ) / 2)) ^ 2 = β ^ d := by real_log
     rw [← hrhs] at hsq
     nlinarith [Real.rpow_nonneg hβ_pos.le ((1 : ℝ) / 2),
       Real.rpow_nonneg hβ_pos.le ((d : ℝ) / 2)]
   refine ⟨d, hd1, hD_ge, ha_le, ?_⟩
-  have hγD : γ ^ (-((a' * d + a' : ℕ) : ℝ)) = 1 / β ^ (((d : ℝ) + 1) / 2) := by
-    dsimp only [γ]
-    rw [← Real.rpow_mul hβ_pos.le, mul_neg, Real.rpow_neg hβ_pos.le, ← one_div]
-    have hD_cast : ((a' * d + a' : ℕ) : ℝ) = (a' : ℝ) * ((d : ℝ) + 1) := by
-      push_cast
-      ring
-    rw [hD_cast]
-    have hexp : 1 / (2 * (a' : ℝ)) * ((a' : ℝ) * ((d : ℝ) + 1)) = ((d : ℝ) + 1) / 2 := by
-      field_simp
-    rw [hexp]
+  have hγD : γ ^ (-((a' * d + a' : ℕ) : ℝ)) = 1 / β ^ (((d : ℝ) + 1) / 2) := by real_log [γ]
   rw [hγD]
   have hβ_half_ge1 : (1 : ℝ) ≤ β ^ ((d : ℝ) / 2) := Real.one_le_rpow hβ.le (by positivity)
   have hden_le : β ^ (((d : ℝ) + 1) / 2) ≤ β ^ d - 1 := by
-    have hsplit : β ^ (((d : ℝ) + 1) / 2) = β ^ ((1 : ℝ) / 2) * β ^ ((d : ℝ) / 2) := by
-      rw [← Real.rpow_add hβ_pos]
-      congr 1
-      ring
-    have hsq : β ^ ((d : ℝ) / 2) * β ^ ((d : ℝ) / 2) = β ^ d := by
-      rw [← Real.rpow_add hβ_pos]
-      have : (d : ℝ) / 2 + (d : ℝ) / 2 = (d : ℝ) := by ring
-      rw [this, Real.rpow_natCast]
+    have hsplit : β ^ (((d : ℝ) + 1) / 2) = β ^ ((1 : ℝ) / 2) * β ^ ((d : ℝ) / 2) := by real_log
+    have hsq : β ^ ((d : ℝ) / 2) * β ^ ((d : ℝ) / 2) = β ^ d := by real_log
     rw [hsplit]
     nlinarith
   exact one_div_le_one_div_of_le (Real.rpow_pos_of_pos hβ_pos _) hden_le

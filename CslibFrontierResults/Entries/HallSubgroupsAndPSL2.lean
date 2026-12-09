@@ -1,0 +1,52 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.GroupTheory.HallSubgroupsAndPSL2Dichotomy
+
+/-!
+# Collected results: Hall π-subgroups in solvable groups and the PSL₂(F) dichotomy
+-/
+
+register_result "hall-subgroups-solvable-groups" where
+  title := "Hall's existence, conjugacy, and domination theorems for finite solvable groups"
+  topic := "combinatorics"
+  sources := [
+    { paper := Hall1928, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.GroupTheory.HallAndPSL2.exists_isHallSubgroup,
+    Cslib.GroupTheory.HallAndPSL2.isHallSubgroup_conjugate,
+    Cslib.GroupTheory.HallAndPSL2.exists_conj_le_isHallSubgroup
+  ]
+  corollaries := [
+    Cslib.GroupTheory.HallAndPSL2.alternatingGroup_fin5_hall_failure_and_witness
+  ]
+  review := .recorded
+  scope := "For any finite solvable group G and any prime indicator π : ℕ → Bool, proves existence \
+    (exists_isHallSubgroup), conjugacy (isHallSubgroup_conjugate), and domination of \
+    π-subgroups (exists_conj_le_isHallSubgroup) by Hall π-subgroups, together with the \
+    non-solvable counterexample A₅ having no subgroup of order 15 or 20 \
+    (alternatingGroup_fin5_hall_failure_and_witness)."
+
+register_result "jordan-dickson-psl2-finite-field-dichotomy" where
+  title := "Jordan–Dickson simplicity and solvability dichotomy for PSL₂(F) over finite fields"
+  topic := "combinatorics"
+  sources := [
+    { paper := Dickson1901,
+      theorem := "Part II, Chapter I, §§103–106 (SL₂ center order and LF(2, q) simplicity)",
+      locator := "Teubner 1901, pp. 82–87" }
+  ]
+  theorems := [
+    Cslib.GroupTheory.HallAndPSL2.card_center_sl2_and_psl2,
+    Cslib.GroupTheory.HallAndPSL2.psl2_and_sl2_finite_field_dichotomy
+  ]
+  review := .recorded
+  scope := "For any finite field F of cardinality q, computes |Z(SL₂(F))| = gcd(2, q - 1) and \
+    |PSL₂(F)| = q(q² - 1) / gcd(2, q - 1) (card_center_sl2_and_psl2), and proves that \
+    PSL₂(F) is simple iff q ≥ 4 while both PSL₂(F) and SL₂(F) are solvable iff q ≤ 3 \
+    (psl2_and_sl2_finite_field_dichotomy). Historical attribution also includes C. Jordan (1870)."

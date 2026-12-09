@@ -18,6 +18,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
@@ -1029,14 +1030,13 @@ theorem zeroProbApproximator_joint_success_ge {Θ : Type*} [Fintype Θ] {n m : �
     rw [sub_le_iff_le_add, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun θ' _ => ?_
     rw [PMF.toOuterMeasure_map_apply]
-    have hcomp := PMF.toOuterMeasure_toReal_add_compl (zeroProbApproximator Hide A m θ')
-      {est | IsMultApprox ε (F.sample θ' (zeroBits n)).toReal est}
-    have hcmpl :
-        ((zeroProbApproximator Hide A m θ').toOuterMeasure
-            {est | IsMultApprox ε (F.sample θ' (zeroBits n)).toReal est}ᶜ).toReal =
-          ((zeroProbApproximator Hide A m θ').toOuterMeasure
-            {est | ¬ IsMultApprox ε (F.sample θ' (zeroBits n)).toReal est}).toReal := rfl
-    rw [hcmpl] at hcomp
+    have hcomp : ((zeroProbApproximator Hide A m θ').toOuterMeasure
+        {est | ¬ IsMultApprox ε (F.sample θ' (zeroBits n)).toReal est}).toReal =
+        1 - ((zeroProbApproximator Hide A m θ').toOuterMeasure
+          {est | IsMultApprox ε (F.sample θ' (zeroBits n)).toReal est}).toReal := by
+      simpa [Set.compl_ofPred] using PMF.toOuterMeasure_toReal_compl
+        (zeroProbApproximator Hide A m θ')
+        {est | IsMultApprox ε (F.sample θ' (zeroBits n)).toReal est}
     by_cases h : α / (2 ^ n : ℝ) ≤ (F.sample θ' (zeroBits n)).toReal
     · simp only [Set.mem_ofPred_eq, h, ↓reduceIte]
       change (F.prior θ').toReal ≤
@@ -1106,14 +1106,12 @@ theorem zeroProbApproximator_instance_fraction_ge {Θ : Type*} [Fintype Θ] {n m
     by_cases h : β < failP θ
     · exact Or.inr ⟨hθ, h⟩
     · left
-      have hcomp := PMF.toOuterMeasure_toReal_add_compl (zeroProbApproximator Hide A m θ)
-        {est | IsMultApprox ε (F.sample θ (zeroBits n)).toReal est}
-      have hcmpl :
-          ((zeroProbApproximator Hide A m θ).toOuterMeasure
-              {est | IsMultApprox ε (F.sample θ (zeroBits n)).toReal est}ᶜ).toReal = failP θ := rfl
-      rw [hcmpl] at hcomp
-      have hle : failP θ ≤ β := le_of_not_gt h
       change 1 - β ≤ _
+      have hcomp : failP θ = 1 - ((zeroProbApproximator Hide A m θ).toOuterMeasure
+          {est | IsMultApprox ε (F.sample θ (zeroBits n)).toReal est}).toReal := by
+        simpa [failP, Set.compl_ofPred] using PMF.toOuterMeasure_toReal_compl
+          (zeroProbApproximator Hide A m θ)
+          {est | IsMultApprox ε (F.sample θ (zeroBits n)).toReal est}
       linarith
   have hunion :
       (F.prior.toOuterMeasure acSet).toReal ≤

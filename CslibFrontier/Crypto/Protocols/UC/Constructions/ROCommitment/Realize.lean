@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracl
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -310,18 +311,14 @@ private theorem mem_support_of_runFrom_lift {ιL ιR α : Type} {L : ιL → Typ
     | inl k =>
       change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L
         (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) s)).support at h
-      supp_cases h [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-        Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-        Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, Function.comp_def]
-        with ⟨u, h2⟩
+      supp_cases h [Machine.closeEval_runFrom_liftRightProgram_sample_bind] with ⟨u, h2⟩
       change a ∈ OracleComp.support (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)
       exact OracleComp.mem_supportWith_bind_iff.mpr
         ⟨u, by simp only [ProbOracleComp.support_sample, supp_norm], ih u s h2⟩
     | inr q =>
       change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L
         (ProbOracleComp.query q >>= cont)) s)).support at h
-      supp_cases h [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] with ⟨⟨r, s₁⟩, -, h2⟩
+      supp_cases h [Machine.closeEval_runFrom_liftRightProgram_bind] with ⟨⟨r, s₁⟩, -, h2⟩
       exact OracleComp.mem_supportWith_bind_iff.mpr
         ⟨r, by rw [ProbOracleComp.supportWith_query]; exact Set.mem_univ _, ih r s₁ h2⟩
 
