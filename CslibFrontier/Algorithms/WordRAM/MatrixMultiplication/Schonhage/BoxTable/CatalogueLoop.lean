@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.CatalogueWrite
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native shared-catalogue scan
@@ -92,16 +91,13 @@ theorem exec_catalogueLoop {w L H D R : ℕ} (x : Data registers)
     CatalogueParameters L H D R y ∧
       y.regs Reg.count = Nat.count (Eligible L H) j ∧
       CataloguePrefix L H D R j x.mem y.mem
-  have hb (y : Data registers) (hy : P (y.regs Reg.slot) y) (hlt : y.regs Reg.slot < S) :
-      ∃ z, ExecWithin w catalogueStep y z (11 * L + 26) ∧ P (y.regs Reg.slot + 1) z ∧
-        z.regs Reg.slot = y.regs Reg.slot + 1 := by
-    obtain ⟨hp, hc, hprefix⟩ := hy
-    obtain ⟨z, hz, hzm, hzs, hzc, hzp, _⟩ := exec_catalogueStep y hp rfl hc hlt hfit
-    exact ⟨z, hz, ⟨hzp, hzc, hzm ▸ hprefix.step hlt hsep⟩, hzs⟩
-  obtain ⟨y, hy, ⟨hp, hc, hprefix⟩, hdone⟩ := ExecWithin.loop_count P (fun _ hy => hy.1.slots) hb
-    (by simp [hslot]) ⟨hx, by simp [hslot, hcount],
-      by simpa only [hslot] using CataloguePrefix.zero L H D R x.mem⟩
-  exact ⟨y, by simpa only [hslot, Nat.sub_zero, S, Nat.mul_comm, Nat.add_assoc] using hy,
-    hp, hdone, hc, hprefix⟩
+  wram_loop_count P limit S cost (11 * L + 26) [hslot, hx.slots]
+  · exact ⟨hx, by simp [hcount], CataloguePrefix.zero L H D R x.mem⟩
+  · intro s hlt v m hs ⟨hp, hc, hprefix⟩
+    refine WP.of_spec (exec_catalogueStep _ hp (by wram_simp [hs]) (by wram_simp [hc]) hlt hfit) ?_
+    rintro z ⟨hzm, hzs, hzc, hzp, -⟩
+    exact ⟨le_rfl, hzs, hzp, hzc, by simpa only [hzm, Data.havoc_mem] using hprefix.step hlt hsep⟩
+  · rintro v m hdone ⟨hp, hc, hprefix⟩
+    exact ⟨by dsimp only [S]; nlinarith, hp, hdone, hc, hprefix⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

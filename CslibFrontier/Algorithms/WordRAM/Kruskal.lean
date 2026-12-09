@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Algorithms.WordRAM.MergeSort
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Kruskal's Minimum Spanning Forest Algorithm on the Word RAM
@@ -652,19 +653,14 @@ private theorem ufInit_exec {w n m : ℕ} (x : Data 26)
   · intro s hs v m' hidx ⟨hmod, hpar, hrnk⟩
     wram_exec * [ufInitBody, hidx]
     refine ⟨by wram_simp, by mem_frame, fun i hi => ?_, fun i hi => ?_⟩
-    · wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      by_cases hieq : i = s
+    · by_cases hieq : i = s
       · subst hieq
-        exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hpar i (by omega)
-    · wram_simp [Data.write_mem]
-      by_cases hieq : i = s
+        update_simp
+      · update_simp using hpar i (by omega)
+    · by_cases hieq : i = s
       · subst hieq
-        exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact hrnk i (by omega)
+        update_simp
+      · update_simp using hrnk i (by omega)
   · intro v m' _ hI
     exact ⟨by omega, hI⟩
 
@@ -826,12 +822,10 @@ private theorem emitAndUnion_exec {w n m s : ℕ}
       have := a.isLt
       refine ⟨by mem_frame, fun z => ?_, fun z => by mem_frame [hufm.rnk_mem z],
         holdsEdges_frame hacc_emit fun c _ _ => Function.update_of_ne (by omega) _ _⟩
-      have := z.isLt
       by_cases hza : z = a
       · subst hza
         simp
-      · have hne : z.val ≠ a.val := fun h => hza (Fin.ext h)
-        rw [Function.update_of_ne hza]
+      · update_simp
         mem_frame [hufm.par_mem z]
     have hclose (a b : Fin n) (repOf' : Fin n → Fin n) (z : Data 26)
         (hmem : z.mem = Function.update M_emit (3 + 6 * m + a.val) b.val)
@@ -853,17 +847,12 @@ private theorem emitAndUnion_exec {w n m s : ℕ}
         p.merge e.u e.v, Function.update par rv ru, Function.update rnk ru (rnk ru + 1),
         (fun z => if repOf z = rv then ru else repOf z), acc ++ [e],
         ⟨ufValid_link_eq hufm.uf hneq hc, fun z => ?_, fun z => ?_, ?_⟩, ?_, by simp [hrel_f]⟩
-      · have := z.isLt
-        wram_simp [Data.write_mem]
-        rw [Function.update_of_ne (by omega)]
-        exact hL2 z
-      · wram_simp [Data.write_mem]
-        by_cases hzu : z = ru
+      · update_simp using hL2 z
+      · by_cases hzu : z = ru
         · subst hzu
-          simp [hc]
-        · have hne : z.val ≠ ru.val := fun h => hzu (Fin.ext h)
-          rw [Function.update_of_ne (by omega), Function.update_of_ne hzu]
-          exact hL3 z
+          rw [hc]
+          update_simp
+        · update_simp using hufm.rnk_mem z
       · wram_simp [Data.write_mem]
         exact holdsEdges_frame hL4 fun c _ _ => Function.update_of_ne (by omega) _ _
       · wram_simp * [List.length_append, List.length_singleton]

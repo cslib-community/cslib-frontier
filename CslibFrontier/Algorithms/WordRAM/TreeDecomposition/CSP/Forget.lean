@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -65,37 +66,30 @@ private word_enc_structure encForgetInnerArgs : ForgetInnerArgs where
 
 private instance : WordEncoding ForgetInnerArgs := ⟨10, encForgetInnerArgs⟩
 
-private def forgetInnerStep (p : ForgetInnerArgs × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
-  let a := p.1
-  let d := p.2.1
-  let acc := p.2.2
+private def forgetInnerBody (p : (ForgetInnerArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((a, d), acc) := p
   let idx ← radixProjProg ⟨a.q, a.bagPtr, a.bagLen, a.m, a.v, d, 1, a.cBagPtr, a.cBagLen⟩
   let cVal ← Memory.read (a.cTblPtr + idx)
-  let nextAcc := if a.mode = 1 then acc + cVal else (if cVal = 0 then acc else 1)
-  pure (d + 1, nextAcc)
+  pure (if a.mode = 1 then acc + cVal else (if cVal = 0 then acc else 1))
 
-private def forgetInnerProg (a : ForgetInnerArgs) : Memory.Prog ℕ := do
-  let res ← iterate forgetInnerStep a a.dLim (0, 0)
-  pure res.2
+private def forgetInnerProg (a : ForgetInnerArgs) : Memory.Prog ℕ :=
+  forRangeFoldProg forgetInnerBody a a.dLim 0
 
-private theorem forgetInnerStep_eval (a : ForgetInnerArgs) (d acc : ℕ) (t : Memory.State) :
+private theorem forgetInnerBody_eval (a : ForgetInnerArgs) (d acc : ℕ) (t : Memory.State) :
     let idx := (Memory.spec 0).clientResult t
       (radixProjProg ⟨a.q, a.bagPtr, a.bagLen, a.m, a.v, d, 1, a.cBagPtr, a.cBagLen⟩)
     let cVal := t.mem (a.cTblPtr + idx)
-    let nextAcc := if a.mode = 1 then acc + cVal else (if cVal = 0 then acc else 1)
-    (Memory.spec 0).clientState t (forgetInnerStep (a, (d, acc))) = t ∧
-    (Memory.spec 0).clientResult t (forgetInnerStep (a, (d, acc))) = (d + 1, nextAcc) := by
-  unfold forgetInnerStep
+    (Memory.spec 0).clientState t (forgetInnerBody ((a, d), acc)) = t ∧
+    (Memory.spec 0).clientResult t (forgetInnerBody ((a, d), acc)) =
+      if a.mode = 1 then acc + cVal else (if cVal = 0 then acc else 1) := by
+  unfold forgetInnerBody
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
     radixProjProg_state]
   exact ⟨rfl, rfl⟩
 
 private theorem forgetInnerProg_state (a : ForgetInnerArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (forgetInnerProg a) = s := by
-  unfold forgetInnerProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of forgetInnerStep a
-    (fun st m => (forgetInnerStep_eval a st.1 st.2 m).1) a.dLim (0, 0) s
+    (Memory.spec 0).clientState s (forgetInnerProg a) = s :=
+  forRangeFoldProg_state (fun d acc t => (forgetInnerBody_eval a d acc t).1) a.dLim 0 s
 
 private theorem forgetInnerProg_spec {w : ℕ} (counting : Bool) (a : ForgetInnerArgs)
     (hq : 0 < a.q) (hmode : a.mode = if counting then 1 else 0)
@@ -112,12 +106,11 @@ private theorem forgetInnerProg_spec {w : ℕ} (counting : Bool) (a : ForgetInne
   intro addFn
   set g := fun d => cTbl.getD (toRadix a.q cBagL (Function.update (ofRadix a.q LB a.m) a.v d)) 0
   have htf := hcTbl.1
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := forgetInnerStep)
-    (c := a.cBagLen * (a.bagLen + 1) + 1) (S := ∅) (safe := fun _ _ _ => True) (d := a)
-    (n := a.dLim) (a₀ := (0, 0)) (Q := fun st t => st.2 = dpAlgFold 0 addFn a.dLim g ∧ t = s)
-    (fun k st t => t = s ∧ st = (k, dpAlgFold 0 addFn k g)) ⟨rfl, rfl⟩
-    (fun k hk st t ⟨ht, hst⟩ _ => ⟨trivial, by
-      subst t hst
+  exact (forRangeFoldProg_framed_triple (w := w) (s := s) (body := forgetInnerBody)
+    (c := a.cBagLen * (a.bagLen + 1) + 1) (S := ∅) (env := a) (n := a.dLim) (init := 0)
+    (fun k acc t => t = s ∧ acc = dpAlgFold 0 addFn k g) ⟨rfl, rfl⟩
+    (fun k _ acc t ⟨ht, hacc⟩ _ => by
+      subst t hacc
       obtain ⟨hv_rp, hst_rp, hr_rp, hc_rp⟩ := radixProjProg_spec (w := w)
         ⟨a.q, a.bagPtr, a.bagLen, a.m, a.v, k, 1, a.cBagPtr, a.cBagLen⟩ hLB hLB_len hcBag hcBag_len
       simp only [radixProjAssign, ↓reduceIte] at hr_rp hc_rp
@@ -125,20 +118,17 @@ private theorem forgetInnerProg_spec {w : ℕ} (counting : Bool) (a : ForgetInne
       have hidx_lt :
           toRadix a.q cBagL (Function.update (ofRadix a.q LB a.m) a.v k) < cTbl.length :=
         hcTbl_len ▸ hcBag_len ▸ toRadix_lt hq _ _
-      unfold forgetInnerStep
+      unfold forgetInnerBody
       framed_triple
       refine ⟨rfl, ?_⟩
       rw [hcTbl.get _ hidx_lt, List.getElem_eq_getD 0, hmode]
-      cases counting <;> rfl⟩)
-    fun st t h _ => ⟨by rw [h.2], h.1⟩
-  unfold forgetInnerProg
-  exact Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-    fun st t h _ => Memory.FramedTriple.pure h) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+      cases counting <;> rfl)
+    fun _ _ h _ => ⟨h.2, h.1⟩).mono (Nat.mul_comm _ _).le fun _ _ => id
 
 private theorem forgetInnerProg_realizes :
     Realizes .exact forgetInnerProg WordEncoding.encode WordEncoding.encode
       (fun w a s =>
-        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.m ∧ Fits w a.dLim ∧
+        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.m ∧
         Fits w (a.bagPtr + a.bagLen) ∧
         Fits w (a.cBagPtr + a.cBagLen) ∧
         Fits w (a.q ^ a.cBagLen) ∧
@@ -149,57 +139,54 @@ private theorem forgetInnerProg_realizes :
           (∀ x ∈ cTbl, x ≤ cCap) ∧
           (a.mode = 1 → Fits w (a.dLim * cCap)))
       (fun _ _ => 0) := by
-  refine Realizes.mono_mul (work := fun a _ => a.dLim) ?_ 1 fun a s => ?_
-  · unfold forgetInnerProg
+  have hbody : Realizes .exact forgetInnerBody WordEncoding.encode WordEncoding.encode
+      (fun w ((a, d), acc) t =>
+        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.m ∧
+        Fits w (a.bagPtr + a.bagLen) ∧ Fits w (a.cBagPtr + a.cBagLen) ∧
+        Fits w (a.q ^ a.cBagLen) ∧
+        let idx := (Memory.spec 0).clientResult t
+          (radixProjProg ⟨a.q, a.bagPtr, a.bagLen, a.m, a.v, d, 1, a.cBagPtr, a.cBagLen⟩)
+        Fits w (a.cTblPtr + idx) ∧
+        (a.mode = 1 → Fits w (acc + t.mem (a.cTblPtr + idx))))
+      (fun _ _ => 0) := by
+    unfold forgetInnerBody
     realize [radixProjProg_realizes]
-    · obtain ⟨hq_pos, h1, hfit_q, hfit_m, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
-        cTbl, cCap, hcTbl_h, hcTbl_len, hcTbl_le, hfit_sumCap⟩ := h
-      refine iterationSafe_of_stepInv _ _ w _
-        (fun (j : ℕ) (st : ℕ × ℕ) (t : Memory.State) =>
-          j ≤ d.dLim ∧ st.1 + j = d.dLim ∧
-          HoldsIn d.cTblPtr cTbl t ∧
-          (if d.mode = 1 then st.2 ≤ st.1 * cCap else st.2 ≤ 1))
-        (fun j st t ⟨hj_le, hd_eq, hcTbl_t, hacc_bound⟩ => ?_)
-        ⟨le_rfl, Nat.zero_add _, hcTbl_h, by split_ifs <;> simp⟩
-      let rpArgs : RadixProjArgs :=
-        ⟨d.q, d.bagPtr, d.bagLen, d.m, d.v, st.1, 1, d.cBagPtr, d.cBagLen⟩
-      have hidx_lt : (Memory.spec 0).clientResult t (radixProjProg rpArgs) < d.q ^ d.cBagLen :=
-        radixProjProg_result_lt (args := rpArgs) hq_pos t
-      have hlt_len : (Memory.spec 0).clientResult t (radixProjProg rpArgs) < cTbl.length :=
-        hcTbl_len ▸ hidx_lt
-      have hcVal_le :
-          t.mem (d.cTblPtr + (Memory.spec 0).clientResult t (radixProjProg rpArgs)) ≤ cCap :=
-        hcTbl_t.get _ hlt_len ▸ hcTbl_le _ (List.getElem_mem hlt_len)
-      have hacc_next (hm1 : d.mode = 1) :
-          st.2 + t.mem (d.cTblPtr + (Memory.spec 0).clientResult t (radixProjProg rpArgs)) ≤
-            (st.1 + 1) * cCap := by
-        simp only [hm1, ↓reduceIte] at hacc_bound
-        exact Nat.succ_mul st.1 cCap ▸ Nat.add_le_add hacc_bound hcVal_le
-      obtain ⟨hst_ev, hres_ev⟩ := forgetInnerStep_eval d st.1 st.2 t
-      refine ⟨?_, Nat.le_of_succ_le hj_le, by simp only [hres_ev]; omega,
-        by rwa [hst_ev], ?_⟩
-      · dsimp only [forgetInnerStep]
-        rw [radixProjProg_state]
-        refine ⟨⟨h1, hq_pos, h1, hfit_q, hfit_m, hfit_bag, hfit_cBag, hfit_cPow⟩,
-          hfit_cTbl.of_le (by dsimp only [rpArgs] at hidx_lt; omega), h1, ?_⟩
-        by_cases hm1 : d.mode = 1
-        · simp only [hm1, ↓reduceIte]
-          exact ⟨by fits, (hfit_sumCap hm1).of_le
-            ((hacc_next hm1).trans (Nat.mul_le_mul_right cCap (by omega)))⟩
-        · simp only [hm1, ↓reduceIte] at hacc_bound ⊢
-          split_ifs
-          exacts [by fits, ⟨by fits, h1⟩]
-      · rw [hres_ev]
-        by_cases hm1 : d.mode = 1
-        · simpa only [hm1, ↓reduceIte] using hacc_next hm1
-        · simp only [hm1, ↓reduceIte] at hacc_bound ⊢
-          split_ifs <;> omega
-  · unfold forgetInnerProg
-    rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    have hquery : ∀ x m, 1 ≤ memoryCost (forgetInnerStep x) m := fun ⟨a', d', acc'⟩ m => by
-      prog_cost [forgetInnerStep, radixProjProg_state]
-    simpa only [iterationWork_zero, Nat.one_mul] using
-      Nat.le_succ_of_le (iterationWork_zero_le forgetInnerStep hquery a a.dLim (0, 0) s)
+    all_goals
+      obtain ⟨hq_pos, h1, hfit_q, hfit_m, hfit_bag, hfit_cBag, hfit_cPow, hfit_idx, hfit_add⟩ := h
+      try rw [radixProjProg_state] at *
+      first | exact hfit_add (by assumption) | assumption
+  have hloop := realizes_forRangeFoldProg hbody
+    fun _ _ => by prog_cost [forgetInnerBody, radixProjProg_state]
+  unfold forgetInnerProg
+  realize [hloop]
+  obtain ⟨hq_pos, h1, hfit_q, hfit_m, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
+    cTbl, cCap, hcTbl_h, hcTbl_len, hcTbl_le, hfit_sumCap⟩ := h
+  refine forRangeFoldSafe_of_inv
+    (fun k acc t => t = s ∧ if d.mode = 1 then acc ≤ k * cCap else acc ≤ 1)
+    ⟨rfl, by split_ifs <;> simp⟩ fun k hk acc t ⟨ht, hacc_bound⟩ => ?_
+  subst t
+  let rpArgs : RadixProjArgs := ⟨d.q, d.bagPtr, d.bagLen, d.m, d.v, k, 1, d.cBagPtr, d.cBagLen⟩
+  have hidx_lt : (Memory.spec 0).clientResult s (radixProjProg rpArgs) < d.q ^ d.cBagLen :=
+    radixProjProg_result_lt (args := rpArgs) hq_pos s
+  have hlt_len : (Memory.spec 0).clientResult s (radixProjProg rpArgs) < cTbl.length :=
+    hcTbl_len ▸ hidx_lt
+  have hcVal_le :
+      s.mem (d.cTblPtr + (Memory.spec 0).clientResult s (radixProjProg rpArgs)) ≤ cCap :=
+    hcTbl_h.get _ hlt_len ▸ hcTbl_le _ (List.getElem_mem hlt_len)
+  have hacc_next (hm1 : d.mode = 1) :
+      acc + s.mem (d.cTblPtr + (Memory.spec 0).clientResult s (radixProjProg rpArgs)) ≤
+        (k + 1) * cCap := by
+    simp only [hm1, ↓reduceIte] at hacc_bound
+    exact Nat.succ_mul k cCap ▸ Nat.add_le_add hacc_bound hcVal_le
+  obtain ⟨hst_ev, hres_ev⟩ := forgetInnerBody_eval d k acc s
+  refine ⟨⟨hq_pos, h1, hfit_q, hfit_m, hfit_bag, hfit_cBag, hfit_cPow,
+      by dsimp only [rpArgs] at hidx_lt; fits, fun hm1 =>
+      (hfit_sumCap hm1).of_le ((hacc_next hm1).trans (Nat.mul_le_mul_right cCap hk))⟩,
+    hst_ev, ?_⟩
+  rw [hres_ev]
+  by_cases hm1 : d.mode = 1
+  · simpa only [hm1, ↓reduceIte] using hacc_next hm1
+  · simp only [hm1, ↓reduceIte] at hacc_bound ⊢; split_ifs <;> omega
 
 private structure ForgetFillArgs where
   mode : ℕ
@@ -322,7 +309,7 @@ private theorem forgetFillProg_spec {w : ℕ} (counting : Bool) (a : ForgetFillA
 private theorem forgetFillProg_realizes :
     Realizes .exact forgetFillProg WordEncoding.encode WordEncoding.encode
       (fun w a s =>
-        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.dLim ∧
+        0 < a.q ∧ Fits w 1 ∧ Fits w a.q ∧
         Fits w (a.bagPtr + a.bagLen) ∧
         Fits w (a.cBagPtr + a.cBagLen) ∧
         Fits w (a.q ^ a.cBagLen) ∧
@@ -338,7 +325,7 @@ private theorem forgetFillProg_realizes :
   refine Realizes.mono_mul (work := fun a _ => a.tblLen) ?_ 1 fun a s => ?_
   · unfold forgetFillProg
     realize [forgetInnerProg_realizes]
-    · obtain ⟨hq_pos, h1, hfit_q, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl, hfit_tbl,
+    · obtain ⟨hq_pos, h1, hfit_q, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl, hfit_tbl,
         cTbl, cCap, hcTbl_hi, hcTbl_h, hcTbl_len, hcTbl_le, hfit_sumCap⟩ := h
       refine iterationSafe_of_stepInv _ _ w _
         (fun (j : ℕ) (m : ℕ) (t : Memory.State) =>
@@ -349,7 +336,7 @@ private theorem forgetFillProg_realizes :
       obtain ⟨hst_ev, hres_ev⟩ := forgetOuterStep_eval d m t
       refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, ?_⟩
       · dsimp only [forgetOuterStep]
-        exact ⟨⟨hq_pos, h1, hfit_q, by fits, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
+        exact ⟨⟨hq_pos, h1, hfit_q, by fits, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
           cTbl, cCap, hcTbl_t, hcTbl_len, hcTbl_le, hfit_sumCap⟩, by fits, by fits⟩
       · rw [hst_ev]
         exact holdsIn_write_outside hcTbl_t (.inr (by rw [hcTbl_len]; omega))

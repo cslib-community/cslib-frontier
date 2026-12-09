@@ -7,8 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Data.Nat.Sqrt
 
@@ -60,25 +59,19 @@ theorem exec {w : ℕ} (x : Data 6) (hfit : Fits w (4 * x.regs arg + 4)) :
       y.regs one = 1 := by
   let n := x.regs arg
   wram_exec [program]
-  let I (y : Data 6) : Prop := y.regs arg = n ∧ y.regs one = 1 ∧ y.regs bound = n + 1 ∧
+  let I (y : Data 6) : Prop :=
     y.regs next = y.regs root + 1 ∧ y.regs square = y.regs next * y.regs next ∧
     y.regs root ≤ Nat.sqrt n ∧ y.mem = x.mem
-  refine WP.of_spec
-    (ExecWithin.loop_invariant (T := 3) I (fun y => Nat.sqrt n - y.regs root) ?_ ?_) ?_
-  · rintro y ⟨ha, ho, hb, hn, hsq, hr, hm⟩ hc
-    have hsmall : y.regs next * y.regs next ≤ n := by
-      simp only [Cond.holds_lt, hsq, hb] at hc; omega
-    have hnext : y.regs next ≤ Nat.sqrt n := Nat.le_sqrt.mpr hsmall
-    wram_exec [body, ho]
-    dsimp only [I]
-    wram_simp [ha, ho, hb, hnext, hm]
+  wram_loop_invariant I measure (fun y => Nat.sqrt n - y.regs root) cost 3
+  · rintro v m ⟨hn, hsq, hr, hm⟩ hc
+    have hnext : v next ≤ Nat.sqrt n := Nat.le_sqrt.mpr (by dsimp only [n]; omega)
+    wram_exec [body]
+    wram_simp [hnext, hm]
     omega
-  · dsimp only [I, n]; wram_simp [Nat.zero_le]
-  · rintro y ⟨⟨ha, ho, hb, hn, hsq, hr, hm⟩, hc⟩
-    have hlarge : n < (y.regs root + 1) * (y.regs root + 1) := by
-      simp only [Cond.holds_lt, hsq, hn, hb] at hc; omega
-    have hout : y.regs root = Nat.sqrt n := by have := Nat.sqrt_lt.mpr hlarge; omega
-    exact ⟨by wram_simp; dsimp only [n] at *; omega, hout, ha, hm, ho⟩
+  · rintro v m ⟨hn, hsq, hr, hm⟩ hc
+    have hlarge : n < (v root + 1) * (v root + 1) := by dsimp only [n]; rw [hsq, hn] at hc; omega
+    have hout : v root = Nat.sqrt n := by have := Nat.sqrt_lt.mpr hlarge; omega
+    exact ⟨by dsimp only [n]; omega, hout, hm⟩
 
 /-- Run successive squares on any injectively chosen registers. -/
 theorem exec_rename {r w : ℕ} (f : Fin 6 → Fin r) (hf : f.Injective) (x : Data r)

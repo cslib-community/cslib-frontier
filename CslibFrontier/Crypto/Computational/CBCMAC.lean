@@ -47,11 +47,10 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
    fixed `ℓ n`-block messages (`0 < ℓ n`) gives standard `PseudorandomFunctionOver` security
    (`PseudorandomFunction.prfOver_cbcMac`) and `MACScheme` `SUFCMA` security
    (`PseudorandomFunction.sufCma_cbcFixedBlockMAC`, with `EUFCMA` via `MACScheme.SUFCMA.eufCma`).
-   As a CBC-MAC step toward #5801's open cascade / extendable-PRF / extension-attack item (after
-   [BonehShoup2023], Section 6.4.3, pp. 230–231; cascade `F*` and Definition 6.4 remain open), the
-   1-query length-extension forger `cbcExtensionForger` breaks variable-length `MACSUFCMAOn` and
-   `PseudorandomFunctionOn` for every length-preserving family (`not_macSufCmaOn_cbcMacFamily`,
-   `not_prfOn_cbcMacFamily`).
+   A CBC-MAC length-extension step after [BonehShoup2023], Section 6.4.3 (pp. 230–231), shows
+   that basic CBC-MAC fails `MACSUFCMAOn` and `PseudorandomFunctionOn` on the domain
+   `boundedBlockWordValid id (fun _ => 2)` for every length-preserving family. The corresponding
+   cascade proofs remain open in #5801.
 2. **Length-prepended CBC-MAC is a variable-length PRF and adaptive MAC** ([BonehShoup2023],
    Section 6.4.1 Theorem 6.3, pp. 226–229, Section 6.6.1 Method 1 via Section 6.6 Theorem 6.8,
    pp. 235–236, and Section 6.3 Theorem 6.2, p. 224):
@@ -83,7 +82,7 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
   receive `[]` without invoking the keyed family or recording a MAC query, matching
   `prfRealGame` and `MACScheme.sufCmaGame`.
 * **Execution-based prefix-freeness on valid queries.** [BonehShoup2023], Section 4.6.1,
-  Definition 4.5 (printed p. 152) and Section 6.4 (p. 226) require all queries of a prefix-free PRF
+  Definition 4.5 (printed p. 152) and Section 6.4 (p. 225) require all queries of a prefix-free PRF
   adversary to lie in `X_{>0}^{≤ ℓ}` with no query a proper prefix of another (repeated identical
   queries permitted). Because invalid word queries are answered with `[]` in both worlds without
   reaching CBC-MAC, `IsPrefixFreeOn valid outLen` imposes no-proper-prefix among valid queries along
@@ -139,9 +138,9 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
   concrete forgery bounds, and adaptive `MACSUFCMAOn` security on variable-length whole-block
   messages ([BonehShoup2023], Theorems 6.2, 6.3, and 6.8).
 * `isOraclePPT_cbcExtensionForger`, `eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger`,
-  `not_macSufCmaOn_cbcMacFamily`, `not_prfOn_cbcMacFamily`: CBC-MAC length-extension step toward
-  #5801 after [BonehShoup2023], Section 6.4.3 (pp. 230–231; cascade `F*` and Definition 6.4 remain
-  open).
+  `not_macSufCmaOn_cbcMacFamily`, `not_prfOn_cbcMacFamily`: CBC-MAC length-extension step for
+  #5801 after [BonehShoup2023], Section 6.4.3 (pp. 230–231), on
+  `boundedBlockWordValid id (fun _ => 2)`.
 * `isQueryBounded_cbcFixedBlockMacToPrfDistinguisher`,
   `isOraclePPT_cbcFixedBlockMacToPrfDistinguisher`,
   `succProbability_sufCmaGame_cbcFixedBlockMAC_le`,
@@ -1590,11 +1589,10 @@ theorem eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger
   rw [List.take_of_length_le htagLen.le]
   simp [hval2, hne, cbcMacFamily_zero_append_tag hlen hn hskLen]
 
-/-- CBC-MAC step toward #5801 after [BonehShoup2023], Section 6.4.3 (printed pp. 230–231), not the
-full Section 6.4.2–6.4.3 / Definition 6.4 cascade and extendable-PRF endpoint: for every
-length-preserving `family` (including any `PseudorandomFunction`), unmodified `cbcMacFamily family`
-fails `MACSUFCMAOn (boundedBlockWordValid id (fun _ => 2))` (and hence `MACEUFCMAOn` by
-`macSufCmaOn_iff_macEufCmaOn`). -/
+/-- CBC-MAC length-extension step for #5801 after [BonehShoup2023], Section 6.4.3 (printed
+pp. 230–231). For any length-preserving `family`, basic `cbcMacFamily family` fails
+`MACSUFCMAOn (boundedBlockWordValid id (fun _ => 2))`. This also rules out `MACEUFCMAOn` by
+`macSufCmaOn_iff_macEufCmaOn`. -/
 theorem not_macSufCmaOn_cbcMacFamily {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length) :
@@ -1607,9 +1605,8 @@ theorem not_macSufCmaOn_cbcMacFamily {family : List Bool → List Bool → List 
     Game.succProbability]
   simp
 
-/-- CBC-MAC step toward #5801 after [BonehShoup2023], Section 6.4.3 (printed p. 231), not the full
-Section 6.4.2–6.4.3 / Definition 6.4 cascade and extendable-PRF endpoint: for every
-length-preserving `family`, unmodified `cbcMacFamily family` fails
+/-- CBC-MAC length-extension step for #5801 after [BonehShoup2023], Section 6.4.3 (printed p. 231).
+For every length-preserving `family`, unmodified `cbcMacFamily family` fails
 `PseudorandomFunctionOn (boundedBlockWordValid id (fun _ => 2)) id`. -/
 theorem not_prfOn_cbcMacFamily {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →

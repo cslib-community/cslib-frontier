@@ -143,14 +143,6 @@ private abbrev PartInv (w x livePtr L : ℕ) (live : List (FactorTable ℕ ℕ))
     (HoldsFactorList (s.frontier + 4 * L + 4) (partRest x k live) t ∧
       AllDataBelow s.frontier (s.frontier + 4 * L + 4) (partRest x k live) t)
 
-/-- Descriptor `k` of a descriptor list. -/
-private theorem HoldsFactorList.getElem {base : ℕ} {fs : List (FactorTable ℕ ℕ)}
-    {s : Memory.State} (h : HoldsFactorList base fs s) {k : ℕ} (hk : k < fs.length) :
-    HoldsFactor (base + 4 * k) fs[k] s := by
-  rw [← List.take_append_drop k fs, holdsFactorList_append, List.drop_eq_getElem_cons hk,
-    List.length_take_of_le hk.le] at h
-  exact h.2.1
-
 /-- One step of the loop of `partitionLive` copies descriptor `k` to the bucket array if its scope
 contains `x`, and to the rest array otherwise. -/
 private theorem partitionStep_framed {w x livePtr L maxScope k : ℕ}

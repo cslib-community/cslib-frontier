@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.GameTheory.ResourceAllocation.SSVCG
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -265,23 +265,11 @@ theorem divisibleVCG_payoff_ge_zero_utility {C : ℝ} (hC : 0 ≤ C) {U : ι →
       · rcases eq_or_ne j i with rfl | hji
         · simp [y]
         · simp [y, hji, hx.1 j]
-      · have hsum_y : ∑ j, y j = ∑ j ∈ Finset.univ.erase i, x j := by
-          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-          simp only [y, Function.update_self, zero_add]
-          exact Finset.sum_congr rfl fun j hj =>
-            Function.update_of_ne (Finset.ne_of_mem_erase hj) 0 x
-        have hx_le := hx.2
-        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)] at hx_le
-        linarith [hx.1 i]
+      · have hsum_y := Finset.sum_apply_update_add_of_mem (Finset.mem_univ i) (fun _ v => v) x 0
+        linarith [hx.1 i, hx.2]
     have hmax := hd.2 y hy_feas
-    rw [KellyGame.welfare, KellyGame.welfare,
-      ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
+    rw [KellyGame.welfare, KellyGame.welfare, Finset.sum_apply_update_of_mem (Finset.mem_univ i) U,
       ← Finset.add_sum_erase _ _ (Finset.mem_univ i)] at hmax
-    have hy_sum : ∑ j ∈ Finset.univ.erase i, U j (y j) =
-        ∑ j ∈ Finset.univ.erase i, U j (x j) :=
-      Finset.sum_congr rfl fun j hj => by
-        simp [y, Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-    simp only [y, Function.update_self, hy_sum] at hmax
     linarith
   linarith
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.Data.Hamming
 
 /-!
@@ -329,21 +330,15 @@ theorem isTraceable_of_hammingDist {c d : ℕ} {Γ : Finset (ι → α)}
     IsTraceable c Γ := by
   intro C hCsub _ hCcard w hw u huΓ hmin
   by_contra huC
-  have hex : ∃ v ∈ C, c * (Fintype.card ι - d) < #{j : ι | w j = v j} := by
-    by_contra hno
-    push Not at hno
-    have hcov : Fintype.card ι ≤ ∑ x ∈ C, #{j : ι | w j = x j} := by
-      have h1 := card_filter_eq_le_sum_of_inFeasibleSet hw w
-      simp only [Finset.filter_true, Finset.card_univ] at h1
-      exact h1
-    have hsum : ∑ x ∈ C, #{j : ι | w j = x j} ≤ c ^ 2 * (Fintype.card ι - d) := by
-      calc ∑ x ∈ C, #{j : ι | w j = x j}
-          ≤ ∑ _x ∈ C, c * (Fintype.card ι - d) := Finset.sum_le_sum hno
-        _ = C.card * (c * (Fintype.card ι - d)) := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ c * (c * (Fintype.card ι - d)) := Nat.mul_le_mul_right _ hCcard
-        _ = c ^ 2 * (Fintype.card ι - d) := by rw [sq, mul_assoc]
-    omega
-  obtain ⟨v, hvC, hvg⟩ := hex
+  obtain ⟨v, hvC, hvg⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := C)
+    (f := fun x => #{j : ι | w j = x j}) (c := c * (Fintype.card ι - d)) <| by
+      have hcov : Fintype.card ι ≤ ∑ x ∈ C, #{j : ι | w j = x j} := by
+        simpa only [Finset.filter_true, Finset.card_univ] using
+          card_filter_eq_le_sum_of_inFeasibleSet hw w
+      have hmul : C.card * (c * (Fintype.card ι - d)) ≤ c ^ 2 * (Fintype.card ι - d) := by
+        rw [sq, mul_assoc]; exact Nat.mul_le_mul_right _ hCcard
+      rw [Nat.cast_id]
+      omega
   have hdv : hammingDist u w ≤ hammingDist v w := hmin v (hCsub hvC)
   have hsu := card_filter_eq_add_hammingDist u w
   have hsv := card_filter_eq_add_hammingDist w v

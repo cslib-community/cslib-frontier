@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.CardEmbedding
@@ -5193,18 +5194,11 @@ private theorem card_xorDagVertex_ge (r : ℕ) (hr10 : 10 ≤ r) :
 
 private theorem card_xorDagVertex_le (r : ℕ) (hr10 : 10 ≤ r) :
     Fintype.card (XorDagVertex r) + 2 ≤ 2 ^ (3 * r) := by
-  rw [card_xorDagVertex]
-  have hr_pow : r ≤ 2 ^ r := Nat.lt_two_pow_self.le
-  have h1 : 2 ^ (r - 2) * r ≤ 2 ^ (r - 2) * 2 ^ r := Nat.mul_le_mul_left _ hr_pow
-  have h2 : 2 ^ (r - 2) * r * 2 ^ r ≤ 2 ^ (3 * r - 2) := by
-    rw [show 3 * r - 2 = (r - 2) + r + r by omega, pow_add, pow_add]
-    exact Nat.mul_le_mul_right _ h1
-  have h3 : 2 ^ (3 * r) = 4 * 2 ^ (3 * r - 2) := by
-    have hr3 : 3 * r = (3 * r - 2) + 2 := by omega
-    rw [hr3, pow_add, mul_comm]; norm_num
-  have h4 : 2 ^ r ≤ 2 ^ (3 * r - 2) := Nat.pow_le_pow_right two_pos (by omega)
-  have h5 : 1 ≤ 2 ^ (3 * r - 2) := Nat.one_le_two_pow
-  rw [add_mul, one_mul]
+  rw [card_xorDagVertex, add_mul, one_mul]
+  have h1 : 2 ^ (r - 2) * r * 2 ^ r ≤ 2 ^ (3 * r - 2) := by nat_log
+  have h2 : 2 ^ r + (2 ^ r - 1) + 2 ≤ 2 ^ (3 * r - 2) :=
+    (Nat.add_le_add_right (Nat.add_le_add_left (Nat.sub_le _ _) _) _).trans (by nat_log)
+  have : (2 ^ (r - 2) * r * 2 ^ r) + (2 ^ r + (2 ^ r - 1) + 2) ≤ 2 ^ (3 * r) := by nat_log
   omega
 
 private theorem stoneBits_le (r : ℕ) (hr10 : 10 ≤ r) : stoneBits r ≤ 12 * r + 8 := by
@@ -5216,16 +5210,7 @@ private theorem stoneBits_le (r : ℕ) (hr10 : 10 ≤ r) : stoneBits r ≤ 12 * 
 private theorem two_pow_stoneBits_ge_bound (r : ℕ) :
     256 * (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤ 2 ^ stoneBits r := by
   rw [stoneBits]
-  have hlog := Nat.le_pow_clog one_lt_two (Fintype.card (XorDagVertex r) + 2)
-  have h4 : (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤
-      (2 ^ Nat.clog 2 (Fintype.card (XorDagVertex r) + 2)) ^ 4 :=
-    Nat.pow_le_pow_left hlog 4
-  rw [← pow_mul, mul_comm _ 4] at h4
-  calc 256 * (Fintype.card (XorDagVertex r) + 2) ^ 4
-      ≤ 2 ^ 8 * 2 ^ (4 * Nat.clog 2 (Fintype.card (XorDagVertex r) + 2)) :=
-        Nat.mul_le_mul_left 256 h4
-    _ = 2 ^ (4 * Nat.clog 2 (Fintype.card (XorDagVertex r) + 2) + 8) := by
-        rw [← pow_add, add_comm 8]
+  nat_log
 
 private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
     32 * Fintype.card (XorDagVertex r) ^ 2 ≤ 2 ^ stoneBits r ∧
@@ -5275,41 +5260,17 @@ private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
           have hsub_le : (2 ^ stoneBits r - N) ^ (2 ^ r) ≤ (2 ^ stoneBits r) ^ (2 ^ r) :=
             Nat.pow_le_pow_left (Nat.sub_le _ _) _
           omega
-  · have hr_pow : 2 ^ r = 128 * 2 ^ (r - 7) := by
-      have : r = (r - 7) + 7 := by omega
-      rw [this, pow_add, mul_comm]
-      norm_num
-    have h28 : 28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r ≤ 2 ^ (3 * r) := by
-      have h1 : 28 * 2 ^ (r - 7) ≤ 2 ^ r := by omega
-      have hpow3 : 2 ^ (3 * r) = 2 ^ r * 2 ^ r * 2 ^ r := by
-        have : 3 * r = r + r + r := by omega
-        rw [this, pow_add, pow_add]
-      rw [hpow3]
-      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1)
-    have hexp : 3 * r + 8 * 2 ^ (r - 7) ≤ N := by
+  · have hexp : 3 * r + 8 * 2 ^ (r - 7) ≤ N := by
       have hr2 : 2 ^ (2 * r) ≤ N := card_xorDagVertex_ge r hr10
-      have h3r_lem : ∀ m, 10 ≤ m → 3 * m ≤ 2 ^ m := by
-        intro m hm
-        induction m, hm using Nat.le_induction with
-        | base => norm_num
-        | succ k hk ih =>
-          rw [pow_succ']
-          have h4 : 4 ≤ 2 ^ k := by
-            have := Nat.pow_le_pow_right two_pos (by omega : 2 ≤ k)
-            exact (by norm_num : 4 ≤ 2 ^ 2).trans this
-          omega
-      have h3r : 3 * r ≤ 2 ^ r := h3r_lem r hr10
-      have h8t : 8 * 2 ^ (r - 7) ≤ 2 ^ r := by omega
-      have hadd : 2 ^ r + 2 ^ r ≤ 2 ^ (2 * r) := by
-        rw [two_mul, pow_add]
-        have : 2 ≤ 2 ^ r :=
-          (by norm_num : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega : 1 ≤ r))
-        nlinarith
+      have h3r : 3 * r ≤ 2 ^ r := by
+        have : r - 2 < 2 ^ (r - 2) := Nat.lt_two_pow_self
+        have : 2 ^ r = 4 * 2 ^ (r - 2) := by
+          rw [show r = (r - 2) + 2 by omega, pow_add, mul_comm]; norm_num
+        omega
+      have h8t : 8 * 2 ^ (r - 7) ≤ 2 ^ r := by nat_log
+      have hadd : 2 ^ r + 2 ^ r ≤ 2 ^ (2 * r) := by nat_log
       omega
-    calc 28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r * 2 ^ (8 * 2 ^ (r - 7))
-        ≤ 2 ^ (3 * r) * 2 ^ (8 * 2 ^ (r - 7)) := Nat.mul_le_mul_right _ h28
-      _ = 2 ^ (3 * r + 8 * 2 ^ (r - 7)) := (pow_add 2 _ _).symm
-      _ ≤ 2 ^ N := Nat.pow_le_pow_right two_pos hexp
+    nat_log
 
 private theorem card_le_card_prod_of_slices {γ α β : Type*} [Fintype α]
     (S : Finset γ) (e : γ → α × β) (he : Function.Injective e)
@@ -6772,12 +6733,9 @@ theorem two_pow_le_size_decisionDAG_binaryStoneCNF {r : ℕ} (hr10 : 10 ≤ r)
   have hcase1_bound : S_case1.card * 2 ^ (3 * t) ≤ 2 * Fintype.card Ω :=
     case1_card_bound hr10 hl1 hro hfind hD_le
   have ht8 : 8 ≤ t := Nat.pow_le_pow_right two_pos (by omega : 3 ≤ r - 7)
-  have h63_7 : 63 ≤ 2 ^ (7 * t) :=
-    (by norm_num : (63 : ℕ) ≤ 2 ^ (7 * 8)).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h63_5 : 63 ≤ 2 ^ (5 * t) :=
-    (by norm_num : (63 : ℕ) ≤ 2 ^ (5 * 8)).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h126_3 : 126 ≤ 2 ^ (3 * t) :=
-    (by norm_num : (126 : ℕ) ≤ 2 ^ (3 * 8)).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have h63_7 : 63 ≤ 2 ^ (7 * t) := by nat_log
+  have h63_5 : 63 ≤ 2 ^ (5 * t) := by nat_log
+  have h126_3 : 126 ≤ 2 ^ (3 * t) := by nat_log
   have hS_dead63 : S_dead.card * 63 ≤ Fintype.card Ω :=
     (Nat.mul_le_mul_left S_dead.card h63_7).trans hdead_bound
   have hS_case263 : S_case2.card * 63 ≤ Fintype.card Ω :=
@@ -6873,32 +6831,14 @@ theorem regular_ssubset_general :
     have hV_eq : V = N * q + 2 ^ q := by
       dsimp only [V, N, q]
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
-    have h1 : N * q ≤ 2 ^ (3 * r') * 2 ^ (r' + 2) := Nat.mul_le_mul hN_le hq_pow
-    have h2 : 2 ^ (3 * r') * 2 ^ (r' + 2) ≤ 2 ^ (12 * r' + 8) := by
-      rw [← pow_add]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    have h3 : 2 ^ q ≤ 2 ^ (12 * r' + 8) := Nat.pow_le_pow_right two_pos hq_le
-    have hpow9 : 2 ^ (12 * r' + 9) = 2 ^ (12 * r' + 8) + 2 ^ (12 * r' + 8) := by
-      rw [show 12 * r' + 9 = (12 * r' + 8) + 1 by omega, pow_succ']; ring
-    rw [hV_eq, hpow9]
-    exact Nat.add_le_add (h1.trans h2) h3
-  have hV1 : V + 1 ≤ 2 ^ (12 * r' + 10) := by
-    have hpow : 1 ≤ 2 ^ (12 * r' + 9) := Nat.one_le_two_pow
-    have hpow10 : 2 ^ (12 * r' + 10) = 2 ^ (12 * r' + 9) + 2 ^ (12 * r' + 9) := by
-      rw [show 12 * r' + 10 = (12 * r' + 9) + 1 by omega, pow_succ']; ring
-    omega
+    rw [hV_eq]
+    nat_log
+  have hV1 : V + 1 ≤ 2 ^ (12 * r' + 10) := by nat_log
   have hp_lt : p V < 2 ^ (2 ^ k) := by
     have hr'_eq : r' = k + 7 := by simp only [k]; omega
-    calc p V
-        ≤ c * (V + 1) ^ d := hpb V
-      _ ≤ 2 ^ cLog * (2 ^ (12 * r' + 10)) ^ d := by
-          exact Nat.mul_le_mul hc_le (Nat.pow_le_pow_left hV1 d)
-      _ = 2 ^ (cLog + d * (12 * r' + 10)) := by
-          rw [← pow_mul, mul_comm _ d, ← pow_add]
-      _ < 2 ^ (cLog + d * (12 * (k + 7) + 10) + 1) := by
-          rw [hr'_eq]
-          exact Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)
-      _ ≤ 2 ^ (2 ^ k) := Nat.pow_le_pow_right two_pos hlt.le
+    have := hpb V
+    rw [hr'_eq] at hV1
+    nat_log
   have hlb : 2 ^ (2 ^ k) ≤ P.size :=
     two_pow_le_regularRefutableInSize_binaryStoneCNF hr10 ⟨P, hreg, le_rfl⟩
   exact hp_lt.trans_le hlb

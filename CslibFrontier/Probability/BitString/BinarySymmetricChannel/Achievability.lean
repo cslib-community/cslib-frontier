@@ -17,6 +17,7 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Filter.AtTopBot.Archimedean
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -265,13 +266,10 @@ theorem exists_code_decodingError_le (p : I) (r K : ℕ) :
   -- Markov: at most `K` messages have union bound above `2 β`
   set B : Finset (Fin (2 * K)) := {m | 2 * β < ballBound p r E m} with hB
   have hBK : #B ≤ K := by
-    by_contra hlt
-    rw [not_le] at hlt
-    have h1 : ∑ m ∈ B, 2 * β < ∑ m ∈ B, ballBound p r E m :=
-      sum_lt_sum_of_nonempty (card_pos.mp (by omega)) fun m hm => (mem_filter.mp hm).2
-    have h2 : ∑ m ∈ B, ballBound p r E m ≤ ∑ m, ballBound p r E m :=
-      sum_le_sum_of_subset_of_nonneg (subset_univ _) fun m _ _ => ballBound_nonneg p r E m
-    rw [sum_const, nsmul_eq_mul] at h1
+    by_contra! hlt
+    have h1 : (#B : ℝ) * (2 * β) < ∑ m ∈ B, ballBound p r E m :=
+      card_mul_lt_sum (card_pos.mp (by omega)) fun m hm => (mem_filter.mp hm).2
+    have h2 := sum_le_sum_of_subset_of_nonneg (subset_univ B) fun m _ _ => ballBound_nonneg p r E m
     cast_nlinarith only [hlt, hE, h1, h2, hβ0]
   set G : Finset (Fin (2 * K)) := {m | ballBound p r E m ≤ 2 * β} with hG
   have hGK : K ≤ #G := by

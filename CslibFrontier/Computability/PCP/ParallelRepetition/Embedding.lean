@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.ParallelRepetition.CoordinateModel
 public import CslibFrontier.Probability.CorrelatedSampling.Embeddability
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.ProductConditioning
@@ -333,11 +334,9 @@ theorem exists_winProbOn_insert_le_of_sum_embeddable [Finite A] [Finite B]
     rw [← Real.sqrt_sq hk.le, ← Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hk.le]
     congr 1
     field_simp
-  obtain ⟨j, -, hj⟩ := Finset.exists_le_of_sum_le hfree (f := ε)
-    (g := fun _ => K * Real.sqrt (Z / #Cᶜ)) (by
-      rw [Finset.sum_const, Finset.card_univ, hcard, nsmul_eq_mul]
-      calc _ ≤ _ := hsum
-        _ = _ := by rw [← hsqrt]; ring)
+  obtain ⟨j, -, hj⟩ := Finset.exists_le_of_sum_le_card_mul hfree (f := ε)
+    (c := K * Real.sqrt (Z / #Cᶜ)) <| by
+      rw [Finset.card_univ, hcard]; exact hsum.trans_eq (by rw [← hsqrt]; ring)
   refine ⟨j, j.property, ?_⟩
   rw [← hcompl]
   exact G.winProbOn_insert_le ha hb C j hC ((hε j).mono hj)
