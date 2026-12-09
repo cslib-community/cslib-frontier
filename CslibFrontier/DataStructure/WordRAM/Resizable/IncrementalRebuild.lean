@@ -33,9 +33,11 @@ accessors, bijection and hysteresis invariants (`Valid`, `DriftInv`, `WellBalanc
 top-level deamortized operations `stepAppend` and `stepPopBack` with their exact payload-slot
 packing (`totalItems = virtLen false + virtLen true`), virtual-array, invariant-preservation, and
 worst-case physical-swap-count contracts (`≤ 16` swaps per `stepAppend`, `≤ 17` swaps per
-`stepPopBack`), the exposed physical-page-directory transposition helper `swapPhysPages`, and the
-five encapsulated transition primitives (`swapTailSlots`, `maybeStartJob`, `tick`, `rawAppend`,
-`rawPopBack`) together with their reusable specification lemmas. No `OPT` or metadata-space theorem
+`stepPopBack`), the exposed physical-page-directory transposition helper `swapPhysPages`,
+the exposed background-job transition helpers (`swapTailSlots`, `maybeStartJob`, `startSideJob`,
+`tick`, `tickOne`, `commitPromoteState`, `commitDemoteSwapState`, `commitDemoteBuildState`), and the
+encapsulated virtual-array primitives (`rawAppend`, `rawPopBack`) together with their reusable
+specification lemmas. No `OPT` or metadata-space theorem
 is proved here; Word-RAM program realizations, epoch-capacity schedules, and resizable dictionary
 endpoints live in downstream modules tracked by `#3167` and `#5356`.
 
@@ -72,21 +74,21 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   bijection, active-job, potential, hysteresis, and bounded-slack deamortization invariants
   (`WellBalanced st := DriftInv st 0`).
 * `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapPhysPages`,
-  `PagePairState.startSideJob`: exposed physical-page-directory transposition and per-side job
-  selection helpers.
-* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapTailSlots`,
-  `PagePairState.maybeStartJob`, `PagePairState.tick`, `PagePairState.rawAppend`,
-  `PagePairState.stepAppend`, `PagePairState.rawPopBack`, `PagePairState.stepPopBack`:
-  deamortized virtual append/popBack operations and the five encapsulated background transition
-  primitives.
+  `PagePairState.startSideJob`, `PagePairState.swapTailSlots`, `PagePairState.maybeStartJob`,
+  `PagePairState.tick`, `PagePairState.tickOne`, `PagePairState.commitPromoteState`,
+  `PagePairState.commitDemoteSwapState`, `PagePairState.commitDemoteBuildState`:
+  exposed physical-page-directory transposition and background-job transition helpers.
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.rawAppend`, `PagePairState.stepAppend`,
+  `PagePairState.rawPopBack`, `PagePairState.stepPopBack`:
+  deamortized virtual append/popBack operations and their encapsulated raw transition primitives.
 
 ## Main results
 
-* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`, `iterSwaps_add`,
-  `iterSwaps_spec`: per-offset physical-slot swap invariance under block-level transposition maps,
-  2D point-update value transposition, disjoint-slot swap invariance, additive loop composition, and
-  generic `k`-step invariant, swap-bound, and lookup preservation for swap-emitting transitions over
-  an arbitrary side/bucket index type.
+* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`, `applySwaps_eqOn`,
+  `iterSwaps_add`, `iterSwaps_spec`: per-offset physical-slot swap invariance under block-level
+  transposition maps, 2D point-update value transposition, disjoint-slot and bounded-interval swap
+  invariance, additive loop composition, and generic `k`-step invariant, swap-bound, and lookup
+  preservation for swap-emitting transitions over an arbitrary side/bucket index type.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -221,6 +223,27 @@ theorem applySwaps_of_ne {α : Type*} :
     obtain ⟨h1, h2⟩ := hne sw List.mem_cons_self
     exact PhysSwap.apply_of_ne sw arr h1 h2
 
+/-- Pointwise agreement on `[0, n)` is preserved by `applySwaps sws` when every swap in `sws`
+operates strictly below `n`. -/
+theorem applySwaps_eqOn {α : Type*} {n : ℕ} {f g : ℕ → α} (hfg : ∀ d < n, f d = g d)
+    {sws : List PhysSwap} (hsw : ∀ sw ∈ sws, sw.p₁ < n ∧ sw.p₂ < n) {d : ℕ} (hd : d < n) :
+    applySwaps sws f d = applySwaps sws g d := by
+  induction sws generalizing f g d with
+  | nil => exact hfg d hd
+  | cons sw rest ih =>
+    have ⟨h1, h2⟩ := hsw sw List.mem_cons_self
+    refine ih (fun j hj => ?_) (fun s hs => hsw s (List.mem_cons_of_mem _ hs)) hd
+    by_cases hj2 : j = sw.p₂
+    · subst hj2
+      simp only [PhysSwap.apply_p₂]
+      exact hfg _ h1
+    · by_cases hj1 : j = sw.p₁
+      · subst hj1
+        simp only [PhysSwap.apply_p₁]
+        exact hfg _ h2
+      · simp only [PhysSwap.apply_of_ne _ _ hj1 hj2]
+        exact hfg _ hj
+
 /-- Iterate a single-step swap-emitting transition `step` left-to-right `k` times, accumulating
 emitted `PhysSwap`s in execution order. -/
 @[expose] def iterSwaps {σ : Type*} (step : σ → σ × List PhysSwap) : ℕ → σ → σ × List PhysSwap
@@ -337,8 +360,7 @@ structure PagePairState where
   /-- Active incremental page promotion/demotion job. -/
   job : PageJob
 
-/-- Update a two-argument map at key `(i, j)` to `v`. -/
-@[expose] def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+private def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) : ι₁ → ι₂ → α :=
   Function.update f i (Function.update (f i) j v)
 
@@ -1106,7 +1128,7 @@ theorem maybeStartJob_of_idle {st : PagePairState} (h : st.job = .idle) :
     fullPages := Function.update st.fullPages s (q_s + 1)
     tailCount := Function.update st.tailCount s (st.tailCount s - B)
     tailHead := Function.update st.tailHead s ((st.tailHead s + B) % (4 * B))
-    pageOf := set2 st.pageOf s q_s Q
+    pageOf := Function.update st.pageOf s (Function.update (st.pageOf s) q_s Q)
     ownerSide := Function.update st.ownerSide Q s
     ownerVp := Function.update st.ownerVp Q q_s
     job := .idle }
@@ -1163,7 +1185,7 @@ entering `.demoteBuild`. -/
       let k_cur := (st.tailHead s + 3 * B + cur) % (4 * B)
       let res_cur := ((Q - 1) * B + cur) % (8 * B)
       ({ st with
-          tailRes := set2 st.tailRes s k_cur res_cur
+          tailRes := Function.update st.tailRes s (Function.update (st.tailRes s) k_cur res_cur)
           tailOwnerSide := Function.update st.tailOwnerSide res_cur s
           tailOwnerRing := Function.update st.tailOwnerRing res_cur k_cur
           job := .demoteBuild s (cur + 1) }, [])
@@ -1671,7 +1693,7 @@ private theorem tickOne_promote_commit {st : PagePairState} {slack : ℕ} {s : B
       (fun side vp hvp => by
         by_cases hc : side = s ∧ vp = st.fullPages s
         · obtain ⟨rfl, rfl⟩ := hc
-          simp [st₁, commitPromoteState, set2]
+          simp [st₁, commitPromoteState]
         · have hne := Nat.ne_of_lt (hv.page_lt side vp (hvp_old hvp hc))
           rw [show st₁.pageOf side vp = st.pageOf side vp from set2_of_ne _ _ _ _ _ _ hc]
           simp [st₁, commitPromoteState, Function.update_of_ne hne,
@@ -2241,6 +2263,7 @@ theorem tick_driftInv {st : PagePairState} {slack : ℕ} (hd : DriftInv st slack
     by_cases hcur : cur < st.pageSize
     · rw [ite_eq_left hcur]
       obtain ⟨hd1, htp1⟩ := tickOne_demoteBuild_step hd hj hcur
+      dsimp only [set2] at hd1 htp1
       exact ⟨hd1, rfl, rfl, rfl, Nat.zero_le 1, by simp, fun arr side idx hidx => by
         simp only [applySwaps_nil, virtAt, maybeStartJob_toPhys, htp1 side idx hidx]⟩
     · rw [ite_eq_right hcur]
@@ -2854,8 +2877,8 @@ theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : s
         dsimp only [commitPromoteState] at hvp ⊢
         simp only [Function.update_self] at hvp
         by_cases heq : vp = st.fullPages true
-        · simp [heq, set2, htotP]
-        · simp [set2, heq, hpref vp (by omega)]
+        · simp [heq, htotP, Function.update]
+        · simp [heq, Function.update, hpref vp (by omega)]
   | demoteSwap s cur =>
     rw [hjob] at hj
     cases s
