@@ -8671,6 +8671,7 @@ public import CslibFrontier.Foundations.Data.BitString.MajorityVote
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.State
 public import CslibFrontier.Computability.PCP.TernaryPredicateTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.ValidTriple
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical
 public import CslibFrontier.Crypto.Computational.PedersenCommitment.ProbComp
 public import CslibFrontier.Algorithms.LinearAlgebra.MinimumOrderCertificate
