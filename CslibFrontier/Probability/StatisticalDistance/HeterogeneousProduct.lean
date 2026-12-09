@@ -281,7 +281,7 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
         have hshift_eq :
             (∑ x, (Q x).toReal * (φ x - a)) - (∑ x, (P i x).toReal * (φ x - a)) =
               (∑ x, (Q x).toReal * φ x) - (∑ x, (P i x).toReal * φ x) := by
-          simp [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal]
+          simp [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
         have hηba : 0 ≤ η₁ * (b - a) := mul_nonneg hη₁ hba.le
         linarith
     have hmix_gap :
@@ -290,7 +290,7 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
       rw [sum_bind_mul w P ψ]
       have hrew : (∑ x, (Q x).toReal * ψ x) - (∑ i, (w i).toReal * ∑ x, (P i x).toReal * ψ x) =
           ∑ i, (w i).toReal * ((∑ x, (Q x).toReal * ψ x) - (∑ x, (P i x).toReal * ψ x)) := by
-        simp [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal]
+        simp [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
       rw [hrew]
       exact le_sum_toReal_mul_of_support w fun i _ ↦ hcomp i
     have hdist_mul := sum_sub_le_mul_dist (w.bind P) Q ψ hψ0 hψM

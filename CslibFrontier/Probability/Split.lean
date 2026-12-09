@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.IID.Occurrence
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.RealExpect
 
