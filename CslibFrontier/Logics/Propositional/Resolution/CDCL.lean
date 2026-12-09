@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.CDCL.System
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Cslib.Foundations.Relation.RelatesInSteps
+import CslibFrontier.Logics.Propositional.CNF.Vars
 
 /-!
 # CDCL with eager propagation and asserting clause learning
@@ -22,7 +23,8 @@ The steps (`Cslib.Algorithms.Lean.CDCL.EagerStep`) are:
 
 * **unit propagation**, while no clause is false;
 * **decide**, only if no clause is false and no unit propagation applies;
-* **restart**, only if no clause is false;
+* **restart**, only if no clause is false: at any such state, not only after a conflict, as in
+  Algorithm 1 of [PipatsrisawatDarwiche2011];
 * **fail**, if a clause is false and there is no decision;
 * **learn and backjump**, at a conflict, for a clause allowed by the learning scheme that is an
   *asserting clause* (`Cslib.Algorithms.Lean.CDCL.IsAssertingClause`): it follows from the
@@ -113,12 +115,6 @@ theorem Trail.beforeDecision_append {N M : Trail} {d : Literal ℕ}
   | cons e N ih =>
     have he := hN e List.mem_cons_self
     simpa [Trail.beforeDecision, he] using ih fun e' h => hN e' (List.mem_cons_of_mem _ h)
-
-theorem Trail.lits_append (N M : Trail) : Trail.lits (N ++ M) = Trail.lits N ++ Trail.lits M :=
-  List.map_append
-
-theorem Trail.vars_append (N M : Trail) : Trail.vars (N ++ M) = Trail.vars N ++ Trail.vars M :=
-  List.map_append
 
 private theorem Literal.negate_ne (l : Literal ℕ) : l.negate ≠ l := by
   obtain ⟨v, b⟩ := l
@@ -214,22 +210,11 @@ private theorem cons_clause {C : Clause ℕ} (h : EagerTrail F M)
     · exact fun c hc => by
         rcases List.mem_cons.1 hc with rfl | hc
         exacts [hC'.2, hprop c hc]
-    · obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hv
-      exact CNF.mem_vars.2 ⟨c, List.mem_cons_of_mem _ hc, b, hb⟩
+    · exact CNF.mem_vars_cons.2 (.inr hv)
 
 end EagerTrail
 
 /-! ### Conflict analysis -/
-
-/-- The resolvent of a clause `c` containing the negation of `l` with a clause `r` containing
-`l`. -/
-def resolveLit (c r : Clause ℕ) (l : Literal ℕ) : Clause ℕ :=
-  bif l.2 then r.resolvent c l.1 else c.resolvent r l.1
-
-private theorem mem_resolveLit {c r : Clause ℕ} {l x : Literal ℕ} :
-    x ∈ resolveLit c r l ↔ (x ∈ c ∧ x ≠ l.negate) ∨ (x ∈ r ∧ x ≠ l) := by
-  obtain ⟨v, b⟩ := l
-  cases b <;> simp [resolveLit, Std.Sat.Literal.negate, or_comm]
 
 /-- `C` is obtained from `c` by walking the trail from its newest literal and, at some implied
 literals whose negation occurs in the clause, resolving with a reason in `F`. -/
@@ -241,17 +226,17 @@ inductive TrailResolution (F : CNF ℕ) : Trail → Clause ℕ → Clause ℕ �
       TrailResolution F (e :: M) c C
   /-- Resolving with a reason of an implied literal. -/
   | resolve {M : Trail} {c r C : Clause ℕ} {l : Literal ℕ} (hr : r ∈ F) (hreason : M.IsReason r l)
-      (hc : l.negate ∈ c) (h : TrailResolution F M (resolveLit c r l) C) :
+      (hc : l.negate ∈ c) (h : TrailResolution F M (CNF.resolveOn l r c) C) :
       TrailResolution F (⟨l, false⟩ :: M) c C
 
 /-- The resolvent of a false clause with a reason is false below the resolved literal. -/
-private theorem falsifies_resolveLit {M T : Trail} {c r : Clause ℕ} {l : Literal ℕ}
+private theorem falsifies_resolveOn {M T : Trail} {c r : Clause ℕ} {l : Literal ℕ}
     (hreason : M.IsReason r l) (hMT : Trail.lits M ⊆ Trail.lits T)
-    (hc : ∀ x ∈ c, x ≠ l.negate → x.negate ∈ Trail.lits T) : T.Falsifies (resolveLit c r l) := by
+    (hc : ∀ x ∈ c, x ≠ l.negate → x.negate ∈ Trail.lits T) : T.Falsifies (CNF.resolveOn l r c) := by
   intro x hx
-  rcases mem_resolveLit.1 hx with ⟨hx, hne⟩ | ⟨hx, hne⟩
-  · exact hc x hx hne
+  rcases CNF.mem_resolveOn.1 hx with ⟨hx, hne⟩ | ⟨hx, hne⟩
   · exact hMT (hreason.2 x hx hne)
+  · exact hc x hx hne
 
 /-- Conflict analysis keeps the clause false. -/
 theorem TrailResolution.falsifies {F : CNF ℕ} {M : Trail} {c C : Clause ℕ}
@@ -262,7 +247,7 @@ theorem TrailResolution.falsifies {F : CNF ℕ} {M : Trail} {c C : Clause ℕ}
   | skip e _ ih => exact ih (fun x hx => hMT (List.mem_cons_of_mem _ hx)) hc
   | @resolve M _ _ _ _ _ hreason _ _ ih =>
     have hsub : Trail.lits M ⊆ Trail.lits T := fun x hx => hMT (List.mem_cons_of_mem _ hx)
-    exact ih hsub (falsifies_resolveLit hreason hsub fun x hx _ => hc x hx)
+    exact ih hsub (falsifies_resolveOn hreason hsub fun x hx _ => hc x hx)
 
 /-- Conflict analysis is a resolution derivation with at most one new line per trail literal. -/
 theorem TrailResolution.exists_isProof {F φ : CNF ℕ} {M : Trail} {c C : Clause ℕ}
@@ -275,12 +260,8 @@ theorem TrailResolution.exists_isProof {F φ : CNF ℕ} {M : Trail} {c C : Claus
     obtain ⟨ls', h', hC, hsub, hlen⟩ := ih hls hF hc
     exact ⟨ls', h', hC, hsub, hlen.trans (by simp)⟩
   | @resolve M c r C l hr hreason hneg _ ih =>
-    have hline : φ.IsProof (resolveLit c r l :: ls) := by
-      have hrl := hF r hr
-      obtain ⟨v, b⟩ := l
-      cases b
-      · exact hls.resolvent v hc hrl (by simpa [Std.Sat.Literal.negate] using hneg) hreason.1
-      · exact hls.resolvent v hrl hc hreason.1 (by simpa [Std.Sat.Literal.negate] using hneg)
+    have hline : φ.IsProof (CNF.resolveOn l r c :: ls) :=
+      hls.resolveOn (hF r hr) hc hreason.1 hneg
     obtain ⟨ls', h', hC, hsub, hlen⟩ := ih hline (fun r hr => List.mem_cons_of_mem _ (hF r hr))
       List.mem_cons_self
     refine ⟨ls', h', hC, fun x hx => hsub (List.mem_cons_of_mem _ hx), ?_⟩
@@ -305,7 +286,7 @@ private theorem EagerTrail.trailResolution_nil {F : CNF ℕ} {M : Trail} (h : Ea
       · exact hmem
     by_cases hneg : l.negate ∈ c
     · exact .resolve hr hreason hneg
-        (ih hdec' (falsifies_resolveLit hreason (List.Subset.refl _) htail))
+        (ih hdec' (falsifies_resolveOn hreason (List.Subset.refl _) htail))
     · exact .skip _ (ih hdec' fun x hx => htail x hx fun h => hneg (h ▸ hx))
   | decision => exact absurd (hdec _ List.mem_cons_self) (by simp)
 
@@ -362,7 +343,7 @@ def analyzeUIP (F : CNF ℕ) (K : Trail) : Trail → Clause ℕ → Clause ℕ
     if l.negate ∈ c then
       if ∀ x ∈ c, x ≠ l.negate → x.negate ∈ Trail.lits K then c
       else analyzeUIP F K M
-        (resolveLit c ((F.find? fun r => decide (Trail.IsReason M r l)).getD []) l)
+        (CNF.resolveOn l ((F.find? fun r => decide (Trail.IsReason M r l)).getD []) c)
     else analyzeUIP F K M c
 
 /-- The **first-UIP** learning scheme: analysis of the first false clause of the database. -/
@@ -409,15 +390,15 @@ private theorem analyzeUIP_spec {F : CNF ℕ} {K : Trail} {d : Literal ℕ} {N :
     split_ifs with hneg hlast
     · have hundef : l.1 ∉ Trail.vars (N ++ ⟨d, true⟩ :: K) :=
         (List.nodup_cons.1 h.nodup).1
-      have hlK : l ∉ Trail.lits K := fun hl => hundef (by
-        rw [Trail.vars_append]
-        exact List.mem_append_right _ (List.mem_cons_of_mem _ (Trail.mem_vars_of_mem_lits hl)))
+      have hlK : l ∉ Trail.lits K := fun hl => hundef
+        ((((List.suffix_cons _ _).trans (List.suffix_append _ _)).map _).subset
+          (Trail.mem_vars_of_mem_lits hl))
       exact ⟨.refl _ _, l.negate, hneg, by simpa using hlK, hlast⟩
     · obtain ⟨hr, hreason⟩ := find_reason h
       push Not at hlast
       obtain ⟨x, hx, hne, hxK⟩ := hlast
-      obtain ⟨hres, hu⟩ := ih hN' h' (falsifies_resolveLit hreason (List.Subset.refl _) htail)
-        ⟨x, mem_resolveLit.2 (.inl ⟨hx, hne⟩), hxK⟩
+      obtain ⟨hres, hu⟩ := ih hN' h' (falsifies_resolveOn hreason (List.Subset.refl _) htail)
+        ⟨x, CNF.mem_resolveOn.2 (.inr ⟨hx, hne⟩), hxK⟩
       exact ⟨.resolve hr hreason hneg hres, hu⟩
     · obtain ⟨hres, hu⟩ := ih hN' h' (fun x hx => htail x hx fun heq => hneg (heq ▸ hx)) hnew
       exact ⟨.skip _ hres, hu⟩
@@ -505,8 +486,7 @@ theorem EagerStep.eagerTrail {M M' : Trail} {F F' : CNF ℕ}
     refine ⟨fun hfalse => hxM (hfalse x hx), fun l hl => ?_⟩
     obtain rfl : x = l := by_contra fun hxl => hxM (hl.2 x hx hxl)
     refine absurd (Trail.mem_vars_of_mem_lits (hl.2 u hu hne.symm)) fun hmem => hundef ?_
-    rw [heq, Trail.vars_append]
-    exact List.mem_append_right _ (List.mem_cons_of_mem _ hmem)
+    exact heq ▸ (((List.suffix_cons _ _).trans (List.suffix_append _ _)).map _).subset hmem
 
 /-- Backjumping never leaves a clause false. -/
 private theorem noConflict_backjump {N M₀ : Trail} {F : CNF ℕ} {d u : Literal ℕ} {C : Clause ℕ}
@@ -542,9 +522,9 @@ theorem exists_eagerStep_learn {F : CNF ℕ} {M : Trail} {C : Clause ℕ} (h : E
   rw [Trail.beforeDecision_append hN₁] at hunew hrest
   have huK : u.1 ∉ Trail.vars K := fun hmem => by
     have hnodup := h.nodup
-    rw [Trail.vars_append] at hnodup
+    rw [vars_append] at hnodup
     have hnegM := hC.falsifies u hu
-    rw [Trail.lits_append] at hnegM
+    rw [lits_append] at hnegM
     rcases List.mem_append.1 hnegM with hneg | hneg
     · exact List.disjoint_of_nodup_append hnodup (by
         simpa [Std.Sat.Literal.negate] using Trail.mem_vars_of_mem_lits hneg)
@@ -567,9 +547,8 @@ theorem exists_eagerStep_learn {F : CNF ℕ} {M : Trail} {C : Clause ℕ} (h : E
         ∀ x ∈ C, x ≠ u → x.negate ∈ Trail.lits M'
     · obtain ⟨N', d', M', rfl, hunit'⟩ := hlower
       refine ih M'.length (by simp [← hlen]; omega) M' (N ++ ⟨d, true⟩ :: N') d' rfl
-        (by simp [heq]) (fun x hx => hsub ?_) hunit'
-      rw [Trail.vars_append]
-      exact List.mem_append_right _ (List.mem_cons_of_mem _ hx)
+        (by simp [heq]) (fun x hx => hsub
+          ((((List.suffix_cons _ _).trans (List.suffix_append _ _)).map _).subset hx)) hunit'
     have hundef : u.1 ∉ Trail.vars K' := fun hmem => huK (hsub hmem)
     have hlow : ∀ N' d' M', K' = N' ++ ⟨d', true⟩ :: M' →
         ∃ x ∈ C, x ≠ u ∧ x.negate ∉ Trail.lits M' := fun N' d' M' hsplit => by
@@ -655,18 +634,18 @@ private theorem Proved.step (hP : IsAnalysisScheme P) {φ : CNF ℕ} {s : ℕ} {
       obtain ⟨c, hc, _, hres⟩ := hP F _ C ht hC.asserting.1 hconf hPC
       obtain ⟨ls', hls', hCls, hsub, hlen'⟩ := hres.exists_isProof hls hF (hF _ hc)
       refine ⟨hstep'.eagerTrail ht, fun x hx => ?_, ls', hls', fun c hc => ?_, by omega⟩
-      · obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hx
-        rcases List.mem_cons.1 hc with rfl | hc
+      · rcases CNF.mem_vars_cons.1 hx with ⟨b, hb⟩ | hx
         · refine hv x (ht.mem_vars ?_)
           simpa [Std.Sat.Literal.negate] using
             Trail.mem_vars_of_mem_lits (hC.falsifies _ hb)
-        · exact hv x (CNF.mem_vars.2 ⟨c, hc, b, hb⟩)
+        · exact hv x hx
       · rcases List.mem_cons.1 hc with rfl | hc
         exacts [hCls, hsub (hF c hc)]
 
-/-- **Resolution polynomially simulates CDCL** [BeameKautzSabharwal2004]: if `P` learns only clauses
-obtained by conflict analysis, a run of `k` steps from `φ` to `fail` gives a resolution refutation
-with at most `|φ| + n * k` lines, where `n` is the number of variables of `φ`. -/
+/-- **Resolution polynomially simulates CDCL** [BeameKautzSabharwal2004, Lemma 3]: if `P`
+learns only clauses obtained by conflict analysis, a run of `k` steps from `φ` to `fail` gives a
+resolution refutation with at most `|φ| + n * k` lines, where `n` is the number of variables of
+`φ`. -/
 theorem refutableInSize_of_relatesInSteps (hP : IsAnalysisScheme P) {φ : CNF ℕ} {k : ℕ}
     (h : RelatesInSteps (EagerStep P) (.run [] φ) .fail k) :
     φ.RefutableInSize (φ.length + φ.vars.toFinset.card * k) := by

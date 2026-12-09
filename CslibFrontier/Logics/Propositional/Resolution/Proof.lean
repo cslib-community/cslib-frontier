@@ -51,6 +51,7 @@ clauses of `ψ` (`Cslib.Logic.PL.CNF.IsProof.comp`).
 * `Cslib.Logic.PL.CNF.RefutableInSize`, `Cslib.Logic.PL.CNF.RefutableInWidth`: refutability by a
   refutation with a bounded number of lines, or with lines of bounded width.
 * `Cslib.Logic.PL.CNF.restrictBy`: restricting a formula by a partial assignment.
+* `Cslib.Logic.PL.CNF.resolveOn`: the resolvent of two clauses oriented by a literal of the first.
 
 ## Main results
 
@@ -251,6 +252,27 @@ theorem width_le (h : φ.IsProof ls) (hc : c ∈ ls) : c.width ≤ 2 * φ.vars.t
       exact Nat.add_le_add Finset.card_image_le Finset.card_image_le
 
 end IsProof
+
+/-- The resolvent on the variable of `l` of a clause `d₀`, meant to contain `l`, and a clause `d₁`,
+meant to contain its negation: the premise with the positive literal is taken first. -/
+def resolveOn (l : Literal V) (d₀ d₁ : Clause V) : Clause V :=
+  if l.2 then d₀.resolvent d₁ l.1 else d₁.resolvent d₀ l.1
+
+/-- The literals of `resolveOn l d₀ d₁` are those of `d₀` other than `l` and those of `d₁` other
+than the negation of `l`. -/
+theorem mem_resolveOn {l m : Literal V} {d₀ d₁ : Clause V} :
+    m ∈ resolveOn l d₀ d₁ ↔ (m ∈ d₀ ∧ m ≠ l) ∨ (m ∈ d₁ ∧ m ≠ l.negate) := by
+  obtain ⟨v, _ | _⟩ := l
+  · exact Clause.mem_resolvent.trans Or.comm
+  · exact Clause.mem_resolvent
+
+/-- Resolving a line containing `l` with a line containing its negation adds a line to a proof. -/
+theorem IsProof.resolveOn (h : φ.IsProof ls) {l : Literal V} {d₀ d₁ : Clause V} (h₀ : d₀ ∈ ls)
+    (h₁ : d₁ ∈ ls) (hl₀ : l ∈ d₀) (hl₁ : l.negate ∈ d₁) :
+    φ.IsProof (CNF.resolveOn l d₀ d₁ :: ls) := by
+  obtain ⟨v, _ | _⟩ := l
+  · exact h.resolvent v h₁ h₀ hl₁ hl₀
+  · exact h.resolvent v h₀ h₁ hl₀ hl₁
 
 /-- A derivable clause is a line of some proof. -/
 theorem Derives.exists_isProof (h : φ.Derives c) : ∃ ls, φ.IsProof ls ∧ c ∈ ls := by

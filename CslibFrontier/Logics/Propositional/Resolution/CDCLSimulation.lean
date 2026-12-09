@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Resolution.CDCL
+import CslibFrontier.Logics.Propositional.CNF.Vars
 import Mathlib.Tactic.Ring.RingNF
 
 /-!
@@ -15,8 +16,9 @@ import Mathlib.Tactic.Ring.RingNF
 
 Pipatsrisawat and Darwiche showed that conflict-driven clause learning with restarts, any asserting
 learning scheme and unit propagation run to completion p-simulates general resolution
-[PipatsrisawatDarwiche2011]. Here: if `φ` has `n` variables and a resolution refutation with `s`
-lines, then for every `P` that allows an asserting clause at every conflict
+[PipatsrisawatDarwiche2011, Theorem 1 and Corollary 1]. Here: if `φ` has `n` variables and a
+resolution refutation with `s` lines, then for every `P` that allows an asserting clause at every
+conflict
 (`Cslib.Algorithms.Lean.CDCL.IsLearningScheme`) the system `Cslib.Algorithms.Lean.CDCL.EagerStep P`
 has a run of at most `4 n² (n + 2) s + n + 2` steps from `φ` to `fail`
 (`Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize`). The run chooses the
@@ -26,7 +28,8 @@ allows: a scheme allowing one clause at each conflict, such as first-UIP, fixes 
 Sizes count steps. Clauses are lists, so a learned clause may repeat literals, and the number of
 literals of the database is not bounded here. The bound is on the length of the run: the
 Cook–Reckhow packaging of the two systems, with encodings and a polynomial-time translation, is
-not included.
+not included, and neither is their polynomial-time construction of the branching sequence
+(Theorem 2).
 
 **Absorption.** `F` *absorbs* a clause `C` at a literal `l` of `C` if unit propagation on `F` from
 the negations of the other literals refutes `F` or derives `l`
@@ -268,7 +271,7 @@ private theorem exists_assume {F : CNF ℕ} {V : Finset ℕ} (hV : ∀ x ∈ F.v
     have hconf' : NoConflict F (K' ++ ⟨t, true⟩ :: (K ++ M)) := fun r hr hfalse =>
       hA (.inl ⟨r, hr, fun x hx => hK'.unitDerives hdec' _ (hfalse x hx)⟩)
     have hsub : t :: T ⊆ Trail.lits (K' ++ ⟨t, true⟩ :: (K ++ M)) := by
-      rw [Trail.lits_append]
+      rw [lits_append]
       exact List.cons_subset.2 ⟨List.mem_append_right _ List.mem_cons_self,
         fun x hx => List.mem_append_right _ (List.mem_cons_of_mem _ (hKT hx))⟩
     have hall := hrun.trans (.head _ _ _ _
@@ -321,13 +324,11 @@ private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset
         (hCsub B (List.Subset.refl _) h) hC
   have hd : EagerTrail F (⟨l.negate, true⟩ :: B) := .decision hB hBconf hBprop hundef (hCvars l hl)
   obtain ⟨Kc, hrunc, hT, hKcdec, hdonec⟩ := exists_propagate (P := P) hV hd
-  have hBT : Trail.lits B ⊆ Trail.lits (Kc ++ ⟨l.negate, true⟩ :: B) := fun x hx => by
-    rw [Trail.lits_append]
-    exact List.mem_append_right _ (List.mem_cons_of_mem _ hx)
+  have hBT : Trail.lits B ⊆ Trail.lits (Kc ++ ⟨l.negate, true⟩ :: B) :=
+    (((List.suffix_cons _ _).trans (List.suffix_append _ _)).map _).subset
   have hconfc : ¬ NoConflict F (Kc ++ ⟨l.negate, true⟩ :: B) := fun hconf =>
-    not_unitRefutes_of_propagated hconf (hdonec hconf) hT.nodup (hCsub _ hBT (by
-      rw [Trail.lits_append]
-      exact List.mem_append_right _ List.mem_cons_self)) hC
+    not_unitRefutes_of_propagated hconf (hdonec hconf) hT.nodup
+      (hCsub _ hBT (List.mem_map_of_mem (List.mem_append_right _ List.mem_cons_self))) hC
   obtain ⟨C', hPC, hC'⟩ := hP F _ hT ⟨⟨l.negate, true⟩, by simp, rfl⟩ hconfc
   obtain ⟨u, hu, _, hrest, M₀, hlearn, hnc⟩ := exists_eagerStep_learn hT hconfc hPC hC'
   rw [Trail.beforeDecision_append hKcdec] at hrest
@@ -419,10 +420,9 @@ private theorem reaches_absorbsAt (hP : IsLearningScheme P) {φ : CNF ℕ} {C : 
     have hsub : F ⊆ C' :: F := List.subset_cons_self _ _
     have hb' : Between φ M' (C' :: F) := by
       refine ⟨hnc, fun x hx => hsub (hb.subset hx), fun x hx => ?_⟩
-      obtain ⟨c, hc, b, hxc⟩ := CNF.mem_vars.1 hx
-      rcases List.mem_cons.1 hc with rfl | hc
+      rcases CNF.mem_vars_cons.1 hx with ⟨b, hxc⟩ | hx
       · exact hb.vars x (hC'vars _ hxc)
-      · exact hb.vars x (CNF.mem_vars.2 ⟨c, hc, b, hxc⟩)
+      · exact hb.vars x hx
     have hgrow : (derived F).card < (derived (C' :: F)).card := by
       refine Finset.card_lt_card ⟨fun x hx => ?_, fun h => hnot ?_⟩
       · obtain ⟨hx, hd⟩ := Finset.mem_filter.1 hx
@@ -431,33 +431,24 @@ private theorem reaches_absorbsAt (hP : IsLearningScheme P) {φ : CNF ℕ} {C : 
         ⟨List.mem_toFinset.2 (hb.vars _ (hC'vars u hu)), Finset.mem_univ _⟩
       exact (Finset.mem_filter.1 (h (Finset.mem_filter.2 ⟨hubox, hder⟩))).2
     have hmono := hle (C' :: F)
-    have hnext := ih (2 * n - (derived (C' :: F)).card) (by omega) M' (C' :: F) hb'
-      (hC.mono hsub) rfl
-    have hfirst : Reaches P φ M F (n + 2) (· = C' :: F) :=
-      .inr ⟨M', C' :: F, hrun, hb', hsub, rfl⟩
     have hcost : n + 2 + (2 * n - (derived (C' :: F)).card) * (n + 2) ≤ m * (n + 2) := by
       calc n + 2 + (2 * n - (derived (C' :: F)).card) * (n + 2)
           = (2 * n - (derived (C' :: F)).card + 1) * (n + 2) := by ring
         _ ≤ m * (n + 2) := Nat.mul_le_mul_right _ (by omega)
-    refine (hfirst.bind (k' := (2 * n - (derived (C' :: F)).card) * (n + 2))
-      (R := (AbsorbsAt · C l)) fun M'' F'' hb'' _ hF'' => ?_).mono hcost
-    subst hF''
-    exact ih _ (by omega) M'' (C' :: F) hb'' (hC.mono hsub) rfl
+    rcases ih (2 * n - (derived (C' :: F)).card) (by omega) M' (C' :: F) hb' (hC.mono hsub) rfl
+      with h | ⟨M'', F'', hrun', hb'', hsub', habs'⟩
+    · exact .inl (RelatesWithinSteps.mono hcost (hrun.trans h))
+    · exact .inr ⟨M'', F'', RelatesWithinSteps.mono hcost (hrun.trans hrun'), hb'',
+        fun x hx => hsub' (hsub hx), habs'⟩
 
 /-- Repeating conflicts until the whole clause is absorbed. -/
 private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Clause ℕ}
-    (hCvars : ∀ x ∈ C, x.1 ∈ φ.vars) {M : Trail} {F : CNF ℕ} (hb : Between φ M F)
-    (hC : OneProvable F C) :
+    (hCvars : ∀ x ∈ C, x.1 ∈ φ.vars) (hwidth : C.width ≤ 2 * φ.vars.toFinset.card) {M : Trail}
+    {F : CNF ℕ} (hb : Between φ M F) (hC : OneProvable F C) :
     Reaches P φ M F (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2))
       (Absorbs · C) := by
   classical
-  have hlen : C.dedup.length ≤ 2 * φ.vars.toFinset.card := by
-    have hsub : C.toFinset ⊆ φ.vars.toFinset ×ˢ (Finset.univ : Finset Bool) := fun x hx =>
-      Finset.mem_product.2
-        ⟨List.mem_toFinset.2 (hCvars x (List.mem_toFinset.1 hx)), Finset.mem_univ _⟩
-    have hcard := Finset.card_le_card hsub
-    rw [Finset.card_product, Finset.card_univ, Fintype.card_bool, List.card_toFinset C] at hcard
-    omega
+  have hlen : C.dedup.length ≤ 2 * φ.vars.toFinset.card := List.card_toFinset C ▸ hwidth
   generalize hn : φ.vars.toFinset.card = n at hlen ⊢
   suffices ∀ ls : List (Literal ℕ), (∀ x ∈ ls, x ∈ C) → ∀ M F, Between φ M F → OneProvable F C →
       Reaches P φ M F (ls.length * (2 * n * (n + 2))) fun F' => ∀ x ∈ ls, AbsorbsAt F' C x by
@@ -503,18 +494,20 @@ private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : Lis
       fun M' F' hb' _ h => ?_).mono (le_of_eq (by rw [List.length_cons]; ring))
     have hprov : OneProvable F' (c₁.resolvent c₂ v) :=
       oneProvable_resolvent (h c₁ h₁).1 (h c₂ h₂).1 hv₁ hv₂
+    have hres := hls.resolvent v h₁ h₂ hv₁ hv₂
     have hvars : ∀ x ∈ c₁.resolvent c₂ v, x.1 ∈ φ.vars := fun x hx =>
-      (hls.resolvent v h₁ h₂ hv₁ hv₂).fst_mem_vars List.mem_cons_self hx
-    refine (reaches_absorbs hP hvars hb' hprov).weaken fun F'' hsub habs c hc => ?_
+      hres.fst_mem_vars List.mem_cons_self hx
+    refine (reaches_absorbs hP hvars (hres.width_le List.mem_cons_self) hb' hprov).weaken
+      fun F'' hsub habs c hc => ?_
     rcases List.mem_cons.1 hc with rfl | hc
     · exact ⟨habs, hprov.mono hsub⟩
     · exact ⟨(h c hc).1.mono hsub, (h c hc).2.mono hsub⟩
 
-/-- **CDCL polynomially simulates resolution** [PipatsrisawatDarwiche2011]: if `φ` has `n`
-variables and a resolution refutation with at most `s` lines, then for every `P` that allows an
-asserting clause at every conflict, some run of eager CDCL learning only clauses allowed by `P`
-reaches `fail` within `4 n² (n + 2) s + n + 2` steps. The bound counts steps: clauses are lists
-that may repeat literals, and their total length is not bounded here. -/
+/-- **CDCL polynomially simulates resolution** [PipatsrisawatDarwiche2011, Theorem 1]: if
+`φ` has `n` variables and a resolution refutation with at most `s` lines, then for every `P` that
+allows an asserting clause at every conflict, some run of eager CDCL learning only clauses allowed
+by `P` reaches `fail` within `4 n² (n + 2) s + n + 2` steps. The bound counts steps: clauses are
+lists that may repeat literals, and their total length is not bounded here. -/
 theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ : CNF ℕ} {s : ℕ}
     (h : φ.RefutableInSize s) :
     RelatesWithinSteps (EagerStep P) (.run [] φ) .fail
@@ -545,7 +538,8 @@ theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ
   exact ⟨_, by omega, (RelatesInSteps.head _ _ _ _ (.restart hb'.noConflict) hrunK).tail
     _ _ _ _ (.fail hc hfalse hKdec)⟩
 
-/-- CDCL with **first-UIP** learning polynomially simulates resolution. -/
+/-- CDCL with **first-UIP** learning polynomially simulates resolution
+[PipatsrisawatDarwiche2011, Corollary 1]. -/
 theorem relatesWithinSteps_fail_firstUIP {φ : CNF ℕ} {s : ℕ} (h : φ.RefutableInSize s) :
     RelatesWithinSteps (EagerStep fun M F C => C = firstUIP M F) (.run [] φ) .fail
       (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2) * s +

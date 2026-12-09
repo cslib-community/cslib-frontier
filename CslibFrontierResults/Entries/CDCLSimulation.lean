@@ -14,7 +14,9 @@ register_result "cdcl-simulates-resolution" where
   title := "CDCL with restarts polynomially simulates resolution (Pipatsrisawat–Darwiche)"
   topic := "proof complexity"
   sources := [
-    { paper := PipatsrisawatDarwiche2011, theorem := unverified, locator := unverified }
+    { paper := PipatsrisawatDarwiche2011, theorem := "Theorem 1, Corollary 1",
+      locator := "§5, p. 16 of the authors' preprint dated September 26, 2010" },
+    { paper := BeameKautzSabharwal2004, theorem := "Lemma 3", locator := "§5, p. 336" }
   ]
   theorems := [Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize]
   corollaries := [Cslib.Algorithms.Lean.CDCL.refutableInSize_of_relatesInSteps,
@@ -31,10 +33,16 @@ register_result "cdcl-simulates-resolution" where
     scheme learns only clauses obtained from a false clause by resolving with reasons, a k-step \
     run to fail gives a refutation with at most |φ| + n k lines. Decisions, restarts and the \
     order of unit propagations are chosen by the proof, not by a heuristic. Sizes count steps and \
-    proof lines, not literals: clauses are lists and may repeat a literal. Cook–Reckhow \
-    p-simulation, with encodings and a polynomial-time translation, is not included. The \
-    source was not read, so its statements have not been compared with these. The solver loop and \
-    the conditions on learned clauses were compared with Atserias, Fichte and Thurley, JAIR 40, \
-    Sections 2.2 and 2.3, which restarts only after a conflict (here also at any other state \
-    without a false clause) and, without a restart, backtracks until the learned clause is no \
-    longer false (here to its assertion level)."
+    proof lines, not literals: clauses are lists and may repeat a literal. The polynomial-time \
+    construction of the branching sequence (Pipatsrisawat–Darwiche, Theorem 2) and Cook–Reckhow \
+    p-simulation with encodings are not included. Restarts are allowed at any state without a \
+    false clause, as in Algorithm 1 of Pipatsrisawat–Darwiche, and learned clauses need only \
+    follow semantically from the database, which makes the simulation of resolution cover more \
+    schemes."
+  review := .agentReviewed
+  reviewNote := "The non-author review reviewer-jetski-a29a-12834-r1 (an automated agent, not a \
+    person) read the authors' preprint of Pipatsrisawat–Darwiche dated September 26, 2010 and \
+    Lemma 3 of Beame–Kautz–Sabharwal, and compared them with the statements at a08970b5c2: \
+    https://github.com/cslib-community/cslib-frontier/pull/12834#issuecomment-7533430405. The \
+    published pagination of Pipatsrisawat–Darwiche was not checked. The authoring session read \
+    Lemma 3 but could not open the preprint."
