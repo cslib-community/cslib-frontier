@@ -8714,6 +8714,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ModularMatrixDeterminant
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
+public import CslibFrontier.Computability.WordRAM.Tape.Bridge
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Setup
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
 public import CslibFrontier.GameTheory.Mechanism.VCGLimits
