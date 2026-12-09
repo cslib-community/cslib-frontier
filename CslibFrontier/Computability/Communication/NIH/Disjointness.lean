@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Log
@@ -284,34 +285,18 @@ private lemma sum_sum_hellingerSq_le {κ α : Type*} [Fintype κ] [Finite α]
         (∑ a : α, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2) / 2 =
       ∑ a : α, (∑ x : κ, ∑ y : κ,
         (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2) / 2 := by
-    simp_rw [← Finset.sum_div]
-    refine congrArg (· / (2 : ℝ)) ?_
-    calc ∑ x : κ, ∑ y : κ, ∑ a : α, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2
-        = ∑ x : κ, ∑ a : α, ∑ y : κ, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2 :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ a : α, ∑ x : κ, ∑ y : κ, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2 :=
-          Finset.sum_comm
+    sum_ring
   have hrhs : ∑ x : κ, 2 * (Fintype.card κ : ℝ) *
         ((∑ a : α, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2) / 2) =
       ∑ a : α, (Fintype.card κ : ℝ) *
         ∑ x : κ, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 := by
-    have hstep (x : κ) : 2 * (Fintype.card κ : ℝ) *
-          ((∑ a : α, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2) / 2) =
-        ∑ a : α, (Fintype.card κ : ℝ) *
-          (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 := by
-      rw [← Finset.mul_sum]; ring
-    simp_rw [hstep]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => (Finset.mul_sum _ _ _).symm
+    sum_ring
   rw [hlhs, hrhs]
   refine Finset.sum_le_sum fun a _ => ?_
   let w : κ → ℝ := fun x => Real.sqrt (P x a).toReal - Real.sqrt (P₀ a).toReal
   have hvar : ∑ x : κ, ∑ y : κ, (w x - w y) ^ 2 =
       2 * (Fintype.card κ : ℝ) * ∑ x : κ, w x ^ 2 - 2 * (∑ x : κ, w x) ^ 2 := by
-    have hexp (x y : κ) : (w x - w y) ^ 2 = w x ^ 2 - 2 * (w x * w y) + w y ^ 2 := by ring
-    simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, ← Finset.sum_mul]
-    ring
+    sum_ring [sub_sq, Finset.card_univ]
   have hsub (x y : κ) : Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal = w x - w y := by
     simp only [w]; ring
   have hsq (x : κ) : (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 = w x ^ 2 := by

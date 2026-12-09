@@ -673,7 +673,6 @@ private def finConsEquiv (α : Type) (n : ℕ) : α × (Fin n → α) ≃ (Fin (
 private theorem eval_treeDPFSimKey (κ n : ℕ) (Out : Type) [Fintype Out] [Nonempty Out] :
     ProbComp.eval (treeDPFSimKey κ n Out) = PMF.uniformOfFintype (DPFTreeKey κ n Out) := by
   simp only [treeDPFSimKey, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  conv_rhs => rw [← PMF.bind_pure (PMF.uniformOfFintype _)]
   relabel_uniform (dpfTreeKeyEquivProd κ n Out).symm
 
 /-- Symmetric tail generation seen from party `b`'s viewpoint given `(stB, stOther)`. -/
@@ -741,26 +740,10 @@ private theorem dpfCWOut_map_uniform {κ : ℕ} {Out : Type} [AddCommGroup Out]
   rw [heq, ← PMF.map_comp, hconv]
   cases b <;> cases ht : stB.ctrl <;>
     simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true, Bool.not_false]
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => -(β - convert stB.seed + y)
-        invFun := fun w => -w - (β - convert stB.seed)
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => β - convert stB.seed + y
-        invFun := fun w => w - (β - convert stB.seed)
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => β - y + convert stB.seed
-        invFun := fun w => β + convert stB.seed - w
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => -(β - y + convert stB.seed)
-        invFun := fun w => w + β + convert stB.seed
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
+  · relabel_uniform (fun y => -(β - convert stB.seed + y))
+  · relabel_uniform (fun y => β - convert stB.seed + y)
+  · relabel_uniform (fun y => β - y + convert stB.seed)
+  · relabel_uniform (fun y => -(β - y + convert stB.seed))
 
 /-- Equivalence mapping a uniform PRG output pair `((uL, vL), (uR, vR))` to a correction
 word `cw` and next-level other-party seed `sOther'`, given `prg sB`, `tB`, and `keep`. -/
@@ -914,8 +897,8 @@ private theorem hybridTailDist_self_eq_uniform {κ : ℕ} {Out : Type} [AddCommG
       hybridTailDist_self_eq_uniform prg convert hconv b (dpfStep prg stB cw₀ (α 0))
         (Fin.tail α) β
     simp_rw [hih]
-    relabel_uniform ((Equiv.prodAssoc (DPFCW κ) (Fin m → DPFCW κ) Out).symm.trans
-      (Equiv.prodCongr (finConsEquiv (DPFCW κ) m) (Equiv.refl Out)))
+    relabel_uniform ((Equiv.prodAssoc _ _ _).symm.trans
+      (Equiv.prodCongr (finConsEquiv (DPFCW κ) m) (Equiv.refl _)))
 
 private theorem hybridTailDist_n_eq_sim {κ n : ℕ} {Out : Type} [AddCommGroup Out]
     [Fintype Out] [Nonempty Out]

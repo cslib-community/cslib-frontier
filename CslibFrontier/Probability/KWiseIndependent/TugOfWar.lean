@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Data.Finset.Prod
 import CslibFrontier.Foundations.Data.Finset.OffDiag
 import CslibFrontier.Probability.KWiseIndependent.SecondMoment
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Fin.VecNotation
@@ -204,16 +205,10 @@ theorem expect_sq_sum_mul_sign_sub_sq (hh : IsKWiseIndependentHash 4 h) (hε : �
   classical
   have hW (i : ι) : (∑ x ∈ S, f x * ε (h i x)) ^ 2 - ∑ x ∈ S, f x ^ 2 =
       ∑ p ∈ S.offDiag, f p.1 * f p.2 * (ε (h i p.1) * ε (h i p.2)) := by
-    rw [sq_sum_eq_sum_sq_add_sum_offDiag]
-    simp only [mul_pow, hε, mul_one, add_sub_cancel_left]
-    exact sum_congr rfl fun p _ => by ring
+    sum_ring [sq_sum_eq_sum_sq_add_sum_offDiag, mul_pow, hε, mul_one, add_sub_cancel_left]
   simp only [hW]
   rw [hh.expect_sq_sum_offDiag_mul_sign_mul_sign hε hε₀ S f f]
-  have hpair : ∀ p ∈ S.offDiag, f p.1 ^ 2 * f p.2 ^ 2 + f p.1 * f p.1 * (f p.2 * f p.2) =
-      2 * (f p.1 ^ 2 * f p.2 ^ 2) := fun p _ => by ring
-  rw [sum_congr rfl hpair, ← mul_sum, sq_sum_eq_sum_sq_add_sum_offDiag S fun x => f x ^ 2]
-  simp only [← pow_mul]
-  ring
+  sum_ring [sq_sum_eq_sum_sq_add_sum_offDiag S fun x => f x ^ 2, ← pow_mul, add_sub_cancel_left]
 
 /-- **The fourth moment of the tug-of-war sum** [AlonMatiasSzegedy1999, Theorem 2.2]: for a
 four-wise independent family of signs, `𝔼 Z⁴ = 3 (∑ f²)² - 2 ∑ f⁴`, that is
