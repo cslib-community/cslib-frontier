@@ -35,6 +35,8 @@ Strict `module` client checks verifying:
 
 assert_not_exists Real
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Foundations.Data.Code.MacWilliamsGleasonAndMDS
 
 open Finset Cslib.Code.MacWilliamsGleason
