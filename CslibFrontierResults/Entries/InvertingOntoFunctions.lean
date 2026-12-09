@@ -130,7 +130,9 @@ register_result "ffnr-q-prime-no-one-way-permutations" where
     Cslib.Complexity.PropositionQ'.exists_inverse_of_bijective,
     Cslib.Complexity.PropositionQ'.not_oneWayPermutation
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12802 (issuecomment-7536299484) against the \
+    6 Nov 1995 preliminary version."
   scope := "One-way functions in the source's worst-case sense (§1, p. 1: one-to-one, honest, \
     not invertible in polynomial time): every honest bijection on words computable in polynomial \
     time has an inverse computable in polynomial time, stated relative to every oracle; the \

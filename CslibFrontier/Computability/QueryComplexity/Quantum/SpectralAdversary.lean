@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 import CslibFrontier.Foundations.Quantum.Measurement.Restrict
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Spectral and negative-weight quantum adversary bounds
@@ -139,10 +140,7 @@ private theorem abs_sum_mul_re_inner_le {κ ι : Type*} [Fintype κ] [DecidableE
       (∑ x, ∑ y, M x y * u.ofLp x * v.ofLp y * RCLike.re (inner ℂ (φ x) (ψ y))) =
       ∑ p : ι × Bool, ∑ x, ∑ y,
         (u.ofLp x * coord φ x p) * M x y * (v.ofLp y * coord ψ y p) := by
-    simp only [hre, mul_sum]
-    conv_lhs => enter [2, x]; rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    sum_ring [hre]
   rw [hrewrite, Matrix.l2_opNorm_toEuclideanCLM]
   calc |∑ p : ι × Bool, ∑ x, ∑ y,
         (u.ofLp x * coord φ x p) * M x y * (v.ofLp y * coord ψ y p)|
@@ -502,11 +500,8 @@ private theorem advForm_step_eq_value (Γ : Matrix (ι → α) (ι → α) ℝ)
     · rw [inner_querySlice_valueOracle_of_eq step hxy, sub_self, diffMatrix_apply,
         ite_eq_right (not_not.2 hxy), zero_mul]
     · simp only [diffMatrix_apply, hxy, ne_eq, not_false_eq_true, ↓reduceIte, one_mul]
-  simp only [advForm, ← sum_sub_distrib, ← mul_sub, hdiff, mul_sum]
-  conv_lhs => enter [2, x]; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  exact sum_congr rfl fun i _ => sum_congr rfl fun x _ => sum_congr rfl fun y _ => by
-    rw [Matrix.hadamard_apply]; ring
+  simp only [advForm, ← sum_sub_distrib, ← mul_sub, hdiff]
+  sum_ring [Matrix.hadamard_apply]
 
 private theorem advForm_step_sub_le_value (Γ : Matrix (ι → α) (ι → α) ℝ)
     (u v : EuclideanSpace ℝ (ι → α)) (hu : ‖u‖ ≤ 1) (hv : ‖v‖ ≤ 1)
@@ -545,9 +540,8 @@ private theorem abs_inner_toEuclideanCLM_sub_advForm_le_value
       advForm Γ u v (fun x => runValue step U ψ₀ x 0) := by
     have hinner : inner ℂ (U 0 ψ₀) (U 0 ψ₀) = (1 : ℂ) := by
       rw [LinearIsometry.inner_map_map, inner_self_eq_norm_sq_to_K, hψ₀]; norm_num
-    rw [Matrix.inner_toEuclideanCLM]
-    simp only [advForm, runValue, hinner, dotProduct, Matrix.mulVec, mul_sum, RCLike.one_re]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    sum_ring [Matrix.inner_toEuclideanCLM, advForm, runValue, hinner, dotProduct, Matrix.mulVec,
+      RCLike.one_re]
   rw [h0, (sum_range_sub' (fun t => advForm Γ u v (fun x => runValue step U ψ₀ x t)) T).symm]
   calc |∑ t ∈ range T,
         (advForm Γ u v (fun x => runValue step U ψ₀ x t) -
@@ -825,9 +819,7 @@ theorem one_sub_mul_opNorm_le_spectral_value {Γ : Matrix (ι → α) (ι → α
             exact mul_le_mul_of_nonneg_left ((RCLike.abs_re_le_norm _).trans (hδ x y hxy))
               (mul_nonneg (mul_nonneg (hnonneg x y) (abs_nonneg _)) (abs_nonneg _))
     _ = δ * inner ℝ (Matrix.absVec u) (Matrix.toEuclideanCLM (𝕜 := ℝ) Γ (Matrix.absVec v)) := by
-          rw [Matrix.inner_toEuclideanCLM]
-          simp only [dotProduct, Matrix.mulVec, mul_sum, Matrix.absVec_apply]
-          exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+          sum_ring [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.absVec_apply]
     _ ≤ δ * ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ := mul_le_mul_of_nonneg_left
           ((le_abs_self _).trans (Matrix.abs_inner_toEuclideanCLM_le_opNorm Γ
             (Matrix.norm_absVec_le hu) (Matrix.norm_absVec_le hv))) hδ0
@@ -1073,11 +1065,8 @@ private theorem wsMatrix_nonneg (S : WeightScheme ι α) (x y : ι → α) : 0 �
 private theorem sum_wsRaw_mul (S : WeightScheme ι α) (g : (ι → α) → (ι → α) → ℝ) :
     ∑ x, ∑ y, wsRaw S x y * g x y = ∑ p ∈ S.R, S.w p * g p.1 p.2 := by
   calc ∑ x, ∑ y, wsRaw S x y * g x y
-      = ∑ x, ∑ y, ∑ p ∈ S.R, if p = (x, y) then S.w p * g x y else 0 := by
-          simp only [wsRaw, Matrix.of_apply, sum_filter, sum_mul, ite_mul, zero_mul]
-    _ = ∑ x, ∑ p ∈ S.R, ∑ y, if p = (x, y) then S.w p * g x y else 0 :=
-          sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ p ∈ S.R, ∑ x, ∑ y, if p = (x, y) then S.w p * g x y else 0 := sum_comm
+      = ∑ p ∈ S.R, ∑ x, ∑ y, if p = (x, y) then S.w p * g x y else 0 := by
+          sum_ring [wsRaw, Matrix.of_apply, sum_filter, ite_mul, zero_mul]
     _ = ∑ p ∈ S.R, S.w p * g p.1 p.2 :=
           sum_congr rfl fun p _ => by
             rw [← Fintype.sum_prod_type (f := fun xy : (ι → α) × (ι → α) =>
@@ -1163,15 +1152,13 @@ private theorem wsMatrix_hadamard_bilin_eq (S : WeightScheme ι α) (i : ι)
   let z : (ι → α) → ℝ := fun x => √(S.wtFst x + S.wtSnd x)
   let g (x y : ι → α) : ℝ := diffMatrix i x y * (|a.ofLp x| * |b.ofLp y|) / (z x * z y)
   calc ∑ x, ∑ y, wsMatrix S x y * diffMatrix i x y * (|a.ofLp x| * |b.ofLp y|)
-      = ∑ x, ∑ y, (wsRaw S x y * g x y + wsRaw S y x * g x y) :=
-          sum_congr rfl fun x _ => sum_congr rfl fun y _ => by
-            simp only [wsMatrix, Matrix.of_apply, z, g]; ring
+      = (∑ x, ∑ y, wsRaw S x y * g x y) + (∑ x, ∑ y, wsRaw S y x * g x y) := by
+          sum_ring [wsMatrix, Matrix.of_apply, z, g]
     _ = (∑ x, ∑ y, wsRaw S x y * g x y) + (∑ y, ∑ x, wsRaw S y x * g x y) := by
-          simp_rw [sum_add_distrib]
-          conv_lhs => rhs; rw [sum_comm]
+          rw [sum_comm (f := fun x y => wsRaw S y x * g x y)]
     _ = ∑ p ∈ S.R, S.w p * (g p.1 p.2 + g p.2 p.1) := by
-          rw [sum_wsRaw_mul, sum_wsRaw_mul, ← sum_add_distrib]
-          exact sum_congr rfl fun p _ => (mul_add _ _ _).symm
+          rw [sum_wsRaw_mul, sum_wsRaw_mul]
+          sum_ring
     _ = ∑ p ∈ S.R with p.1 i ≠ p.2 i,
           (S.w p / (z p.1 * z p.2)) *
             (|a.ofLp p.1| * |b.ofLp p.2| + |a.ofLp p.2| * |b.ofLp p.1|) := by

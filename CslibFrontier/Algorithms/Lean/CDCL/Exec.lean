@@ -534,12 +534,6 @@ theorem negate_inj {l l' : Literal ℕ} (h : l.negate = l'.negate) : l = l' := b
 private theorem negate_eq_iff {y l : Literal ℕ} : y.negate = l ↔ y = l.negate :=
   ⟨fun h => by subst h; simp, fun h => by subst h; simp⟩
 
-theorem lits_append (M N : Trail) : Trail.lits (M ++ N) = Trail.lits M ++ Trail.lits N :=
-  List.map_append ..
-
-theorem vars_append (M N : Trail) : Trail.vars (M ++ N) = Trail.vars M ++ Trail.vars N :=
-  List.map_append ..
-
 theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
     y ∈ Trail.lits (e :: M) ↔ y = e.lit ∨ y ∈ Trail.lits M := by
   simp [Trail.lits]
