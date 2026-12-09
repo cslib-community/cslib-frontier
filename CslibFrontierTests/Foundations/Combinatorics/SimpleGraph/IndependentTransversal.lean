@@ -77,16 +77,16 @@ example : ∃ f : Fin 2 → Fin 44, (∀ i, f i ∈ halves₂ i) ∧
 /-! ### The overlapping-parts corollary -/
 
 /-- The single edge `0 ~ 22` on `Fin 23`. -/
-def edge : SimpleGraph (Fin 23) where
+private def edge : SimpleGraph (Fin 23) where
   Adj u v := (u.val = 0 ∧ v.val = 22) ∨ (v.val = 0 ∧ u.val = 22)
   symm := ⟨fun _ _ h => h.symm⟩
   loopless := ⟨fun _ h => by omega⟩
 
-instance : DecidableRel edge.Adj := fun u v =>
+private local instance : DecidableRel edge.Adj := fun u v =>
   inferInstanceAs (Decidable ((u.val = 0 ∧ v.val = 22) ∨ (v.val = 0 ∧ u.val = 22)))
 
 /-- Two overlapping parts of `Fin 23`: `{0, …, 21}` and `{1, …, 22}`. -/
-def shifted (i : Fin 2) : Finset (Fin 23) := {v | i.val ≤ v.val ∧ v.val ≤ 21 + i.val}
+private def shifted (i : Fin 2) : Finset (Fin 23) := {v | i.val ≤ v.val ∧ v.val ≤ 21 + i.val}
 
 /-- The parts are not disjoint, so the disjoint-parts theorems do not apply directly. -/
 example : ¬Disjoint (shifted 0) (shifted 1) := by decide +kernel

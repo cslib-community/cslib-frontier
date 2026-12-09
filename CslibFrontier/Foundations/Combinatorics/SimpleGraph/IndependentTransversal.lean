@@ -44,8 +44,8 @@ soon as `s ≥ 2 e Δ`.
   theorem applies to those vertices.
 * `Cslib.Combinatorics.SimpleGraph.exists_independent_transversal_of_sum_cross_degree_le`: the
   same for parts that may overlap, counting for every vertex its neighbours in the other parts
-  with multiplicity. Also original to this library; it reduces to the previous corollary by
-  tagging every vertex with its part.
+  with multiplicity; the chosen vertices are pairwise non-adjacent but may repeat. Also original
+  to this library; it reduces to the previous corollary by tagging every vertex with its part.
 
 ## References
 
@@ -261,14 +261,6 @@ theorem exists_independent_transversal_of_sum_degree_le [DecidableEq α] [Decida
     (fun i => by cast_nlinarith [hW i, hcard i, Real.exp_one_lt_d9])
   exact ⟨f, fun i => hWV i (hf i), hadj⟩
 
-/-- The graph on `ι × α` joining `(i, v)` and `(j, u)` when `i ≠ j` and `v` and `u` are adjacent
-in `G`. Tagging every vertex of a part with the part's index turns overlapping parts into disjoint
-ones. -/
-private def taggedGraph : _root_.SimpleGraph (ι × α) where
-  Adj a b := a.1 ≠ b.1 ∧ G.Adj a.2 b.2
-  symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
-  loopless := ⟨fun _ h => h.1 rfl⟩
-
 /-- **Independent transversals of overlapping parts under an average-degree condition.** The parts
 `V i` need not be disjoint; a vertex may lie in several parts. For every part, count for each of
 its vertices `v` the neighbours of `v` in every *other* part, with multiplicity (a neighbour lying
@@ -276,17 +268,24 @@ in two other parts counts twice), and let the sum over the vertices of the part 
 times its size. If every part is nonempty and has at least `22 M` elements, one vertex `f i ∈ V i`
 can be picked from every part so that `f i` and `f j` are not adjacent for `i ≠ j`.
 
+The choices `f i` may repeat: a vertex in two parts can be picked for both (for instance when both
+parts are the same singleton and `M = 0`). So `f` is a family of pairwise non-adjacent choices,
+and an independent transversal only of the tagged parts `{i} × V i` below. This is the selection
+of pairwise agreeing extensions in Claim 77 of Egidy, Glaßer and Pleyer.
+
 This form is original to this library. It is what the conflict-graph argument of Egidy, Glaßer
 and Pleyer needs, where degrees are bounded part by part. The proof applies
-`exists_independent_transversal_of_sum_degree_le` to the parts `{i} × V i` of the graph that joins
-`(i, v)` and `(j, u)` when `i ≠ j` and `G.Adj v u`. -/
+`exists_independent_transversal_of_sum_degree_le` to the parts `{i} × V i` of
+`crossGraph G Prod.snd`, the graph that joins `(i, v)` and `(j, u)` when `i ≠ j` and `G.Adj v u`. -/
 theorem exists_independent_transversal_of_sum_cross_degree_le [DecidableEq ι]
     [DecidableRel G.Adj] {M : ℕ} (hne : ∀ i, (V i).Nonempty)
     (hdeg : ∀ i, ∑ v ∈ V i, ∑ j ∈ univ.erase i, #{u ∈ V j | G.Adj v u} ≤ M * #(V i))
     (hcard : ∀ i, 22 * M ≤ #(V i)) :
     ∃ f : ι → α, (∀ i, f i ∈ V i) ∧ Pairwise fun i j => ¬G.Adj (f i) (f j) := by
   classical
-  let H := taggedGraph (ι := ι) (G := G)
+  -- Tag every vertex with its part: the parts `{i} × V i` are disjoint, and two tagged vertices
+  -- are adjacent when their parts differ and their vertices are adjacent in `G`.
+  let H := crossGraph (ι := ι) G (Prod.snd : ι × α → α)
   let tag (i : ι) : α ↪ ι × α := ⟨(i, ·), fun _ _ h => (Prod.ext_iff.1 h).2⟩
   let W (i : ι) : Finset (ι × α) := (V i).map (tag i)
   have hW {i : ι} {a : ι × α} : a ∈ W i ↔ a.1 = i ∧ a.2 ∈ V i := by
