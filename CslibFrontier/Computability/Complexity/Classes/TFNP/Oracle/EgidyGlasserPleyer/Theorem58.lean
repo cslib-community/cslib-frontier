@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.ValidTriple
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Set.Finite.List
 
 /-!
 # Theorem 58 of Egidy, Glaßer and Pleyer, from Lemma 64
