@@ -4025,33 +4025,10 @@ private theorem det_interlacing_step_nonneg {K : Type*} [CommRing K]
 
 private theorem det_eq_sub_scale_row_zero {R : Type*} [CommRing R] {d : ℕ}
     (M : Matrix (Fin (d + 1)) (Fin (d + 1)) R) (c : Fin (d + 1) → R) :
-    M.det = (Matrix.of fun i j => if i = 0 then M 0 j else M i j - c i * M 0 j).det := by
-  let E : Matrix (Fin (d + 1)) (Fin (d + 1)) R :=
-    Matrix.of fun i j => if i = j then 1 else if j = 0 then -c i else 0
-  have hE : E.det = 1 := det_of_isUnitLowerTri
-    ⟨fun i j hij => by
-        simp only [E, Matrix.of_apply, ne_of_lt hij,
-          ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij), ↓reduceIte],
-      fun i => by simp only [E, Matrix.of_apply, ↓reduceIte]⟩
-  have hEM : E * M = Matrix.of fun i j => if i = 0 then M 0 j else M i j - c i * M 0 j := by
-    ext i j
-    rw [Matrix.mul_apply, Fin.sum_univ_succ]
-    by_cases hi : i = 0
-    · subst hi
-      simp only [E, Matrix.of_apply, ↓reduceIte, one_mul, Fin.succ_ne_zero,
-        (Fin.succ_ne_zero _).symm, zero_mul, Finset.sum_const_zero, add_zero]
-    · obtain ⟨i', rfl⟩ := Fin.exists_succ_eq.mpr hi
-      have htail : ∑ k : Fin d, E i'.succ k.succ * M k.succ j = M i'.succ j := by
-        rw [Finset.sum_eq_single i']
-        · simp only [E, Matrix.of_apply, ↓reduceIte, one_mul]
-        · intro k _ hki
-          simp only [E, Matrix.of_apply, Fin.succ_inj, hki.symm, Fin.succ_ne_zero, ↓reduceIte,
-            zero_mul]
-        · exact fun h => absurd (Finset.mem_univ _) h
-      rw [htail]
-      simp only [E, Matrix.of_apply, Fin.succ_ne_zero, ↓reduceIte]
-      ring
-  rw [← hEM, Matrix.det_mul, hE, one_mul]
+    M.det = (Matrix.of fun i j => if i = 0 then M 0 j else M i j - c i * M 0 j).det :=
+  (Matrix.det_eq_of_forall_row_eq_smul_add_const (fun i => if i = 0 then 0 else -c i) 0
+    (ite_eq_left rfl) fun i j => by
+      by_cases hi : i = 0 <;> simp [hi, sub_eq_add_neg]).symm
 
 private theorem det_alternantMatrix_pos_aux {K : Type*} [Field K] [LinearOrder K]
     [IsStrictOrderedRing K] :

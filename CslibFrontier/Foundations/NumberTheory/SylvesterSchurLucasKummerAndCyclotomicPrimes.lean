@@ -2413,7 +2413,8 @@ private theorem ss_r3_asymp {u : ℕ} (hu : 45 ≤ u) :
     calc 6 ^ 20 * ((w + 4) ^ (10 * (w / 3 + 2)) * (w + 4) ^ 10)
         ≤ 6 ^ 20 * (2 ^ (w / 3 + 2) * (w + 1) ^ (10 * (w / 3 + 2)) * (w + 4) ^ 10) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hrat)
-      _ = (6 ^ 20 * (w + 1) ^ (10 * (w / 3 + 2))) * (2 ^ (w / 3 + 2) * (w + 4) ^ 10) := by ring
+      _ = (6 ^ 20 * (w + 1) ^ (10 * (w / 3 + 2))) * (2 ^ (w / 3 + 2) * (w + 4) ^ 10) := by
+          rw [mul_assoc, mul_left_comm (2 ^ (w / 3 + 2)), ← mul_assoc]
       _ < 18 ^ (w ^ 2 / 8) * 18 ^ ((w + 3) ^ 2 / 8 - w ^ 2 / 8) :=
           lt_of_lt_of_le
             (Nat.mul_lt_mul_of_pos_right ih
@@ -2502,7 +2503,9 @@ private theorem ss_r4_asymp {u : ℕ} (hu : 53 ≤ u) :
         ≤ 729 ^ (w ^ 2 / 3) * 729 ^ (2 * w + 3) * (32 * (2 ^ K * (w + 1) ^ E) * (w + 4) ^ 20) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 32 hrat))
       _ = (729 ^ (w ^ 2 / 3) * (32 * (w + 1) ^ E)) *
-            (729 ^ (2 * w + 3) * (2 ^ K * (w + 4) ^ 20)) := by ring
+            (729 ^ (2 * w + 3) * (2 ^ K * (w + 4) ^ 20)) := by
+          rw [mul_comm (2 ^ K) ((w + 1) ^ E), ← mul_assoc 32, mul_assoc (32 * (w + 1) ^ E),
+            mul_mul_mul_comm]
       _ < 4096 ^ (w ^ 2 / 3) * (729 ^ (2 * w + 3) * (2 ^ K * (w + 4) ^ 20)) :=
           Nat.mul_lt_mul_of_pos_right ih (mul_pos (pow_pos (by decide) _)
             (mul_pos (pow_pos (by decide) _) (pow_pos (by omega) _)))
@@ -2854,7 +2857,7 @@ theorem sylvester_schur_theorem {k n : ℕ} (hk : 1 ≤ k) (hkn : k ≤ n) :
                           Nat.mul_lt_mul_of_pos_left (Nat.pow_lt_pow_left hB_pow5 (by decide))
                             (pow_pos (by omega) 5)
                       _ = (4 * k) ^ 5 * (m ^ (Nat.sqrt m / 3 + 2)) ^ 10 * (432 ^ k) ^ 2 := by
-                          ring
+                          rw [mul_pow ((m ^ (Nat.sqrt m / 3 + 2)) ^ 5), ← pow_mul, ← mul_assoc]
                   set u := Nat.sqrt (3 * k)
                   obtain ⟨hu53, hu_k, hm_lt, hsq_le⟩ :=
                     sqrt_mul_bounds (a := 3) (k := k) (m := m) (b := 53)
@@ -2895,8 +2898,9 @@ theorem sylvester_schur_theorem {k n : ℕ} (hk : 1 ≤ k) (hkn : k ≤ n) :
                             ((u + 1) ^ 2) ^ (10 * (u / 3 + 2)) * 729 ^ (k - u ^ 2 / 3) := by
                           rw [← pow_mul, mul_comm (u / 3 + 2) 10,
                             show 729 ^ k = 729 ^ (u ^ 2 / 3) * 729 ^ (k - u ^ 2 / 3) by
-                              rw [← pow_add, Nat.add_sub_of_le hu_k]]
-                          ring
+                              rw [← pow_add, Nat.add_sub_of_le hu_k],
+                            mul_right_comm (729 ^ (u ^ 2 / 3)),
+                            mul_right_comm (729 ^ (u ^ 2 / 3) * _)]
                   exact lt_asymm h4096_lt (ss_r4_asymp hu53)
 
 /-! ### 3. Elementary quadratic and small-moduli Dirichlet progressions (zero `Real`/`Complex`) -/

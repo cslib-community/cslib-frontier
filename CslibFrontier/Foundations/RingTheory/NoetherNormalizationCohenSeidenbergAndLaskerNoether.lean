@@ -404,33 +404,6 @@ private theorem isStrictPrimeChain_singleton {R : Type u} [CommRing R] {P : Idea
     simp only [List.length_singleton] at hi hj
     omega⟩
 
-private theorem isStrictPrimeChain_cons {R : Type u} [CommRing R] {P : Ideal R}
-    {ps : List (Ideal R)} (hP : P.IsPrime) (hps : IsStrictPrimeChain R ps)
-    (hlt : P < ps[0]'(List.length_pos_of_ne_nil hps.left)) :
-    IsStrictPrimeChain R (P :: ps) := by
-  refine ⟨List.cons_ne_nil _ _, fun X hX => ?_, fun ⟨i, hi⟩ ⟨j, hj⟩ hij => ?_⟩
-  · rcases List.mem_cons.mp hX with rfl | hX'
-    · exact hP
-    · exact hps.right.left X hX'
-  · have hij' : i < j := hij
-    cases i with
-    | zero =>
-      cases j with
-      | zero => exact absurd hij' (Nat.lt_irrefl 0)
-      | succ j' =>
-        simp only [List.getElem_cons_zero, List.getElem_cons_succ]
-        rcases Nat.eq_zero_or_pos j' with rfl | hj'pos
-        · exact hlt
-        · exact hlt.trans (hps.right.right ⟨0, List.length_pos_of_ne_nil hps.left⟩
-            ⟨j', Nat.lt_of_succ_lt_succ hj⟩ (Fin.mk_lt_mk.mpr hj'pos))
-    | succ i' =>
-      cases j with
-      | zero => exact absurd hij' (Nat.not_lt_zero _)
-      | succ j' =>
-        simp only [List.getElem_cons_succ]
-        exact hps.right.right ⟨i', Nat.lt_of_succ_lt_succ hi⟩ ⟨j', Nat.lt_of_succ_lt_succ hj⟩
-          (Fin.mk_lt_mk.mpr (Nat.lt_of_succ_lt_succ hij'))
-
 private theorem isStrictPrimeChain_append {R : Type u} [CommRing R] {ps qs : List (Ideal R)}
     (hps : IsStrictPrimeChain R ps) (hqs : IsStrictPrimeChain R qs)
     (hlt : ps[ps.length - 1]'(by have := List.length_pos_of_ne_nil hps.left; omega) <
@@ -466,6 +439,12 @@ private theorem isStrictPrimeChain_append {R : Type u} [CommRing R] {ps qs : Lis
           List.getElem_append_right (Nat.not_lt.mp hj')]
         exact hqs.right.right ⟨i - ps.length, by omega⟩ ⟨j - ps.length, by omega⟩
           (Fin.mk_lt_mk.mpr (by omega))
+
+private theorem isStrictPrimeChain_cons {R : Type u} [CommRing R] {P : Ideal R}
+    {ps : List (Ideal R)} (hP : P.IsPrime) (hps : IsStrictPrimeChain R ps)
+    (hlt : P < ps[0]'(List.length_pos_of_ne_nil hps.left)) :
+    IsStrictPrimeChain R (P :: ps) :=
+  isStrictPrimeChain_append (isStrictPrimeChain_singleton hP) hps hlt
 
 private theorem isStrictPrimeChain_take {R : Type u} [CommRing R] {ps : List (Ideal R)}
     (hps : IsStrictPrimeChain R ps) {k : ℕ} (hk : 0 < k) :
