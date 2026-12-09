@@ -411,13 +411,11 @@ private structure KilianStage0 (α : Type) where
   /-- Prover commitment (`encKilianCommitment enc`). -/
   cm : KilianCommitment α
 
-/-- Private stage-1 bundle for Kilian rewinding extraction: stage-0 fields plus a planted
-challenge coin tape. -/
+/-- Private stage-1 bundle for Kilian rewinding extraction: security parameter, prover commitment,
+and planted challenge coin tape. -/
 private structure KilianStage1 (α : Type) where
   /-- Security parameter `n` (unary `encUnary`). -/
   secParam : ℕ
-  /-- Hash-function key word (`encBits`). -/
-  key : List Bool
   /-- Prover commitment (`encKilianCommitment enc`). -/
   cm : KilianCommitment α
   /-- Planted PCP verifier coin tape (`encBits`). -/
@@ -430,11 +428,10 @@ private enc_structure encKilianStage0 (enc : α ↪ List Bool) : KilianStage0 α
   key : encBits,
   cm : (encKilianCommitment enc)
 
-/-- Private flat encoding of `KilianStage1 α`: framed unary `secParam`, framed `encBits` `key`,
-framed `encKilianCommitment enc` `cm`, then `encBits` `coin`. -/
+/-- Private flat encoding of `KilianStage1 α`: framed unary `secParam`, framed
+`encKilianCommitment enc` `cm`, then `encBits` `coin`. -/
 private enc_structure encKilianStage1 (enc : α ↪ List Bool) : KilianStage1 α where
   secParam : encUnary,
-  key : encBits,
   cm : (encKilianCommitment enc),
   coin : encBits
 
@@ -473,7 +470,7 @@ private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ Lis
       OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i))
       hrep (by realize_ppt)
   have _ := hinner.preprocess (input := encProd (encKilianStage0 enc) encBits)
-    (prepare := fun (p, coin) => (⟨p.secParam, p.key, p.cm, coin⟩ : KilianStage1 α))
+    (prepare := fun (p, coin) => (⟨p.secParam, p.cm, coin⟩ : KilianStage1 α))
     (by realize_ppt)
   realize_ppt [kilianCollectRuns]
 

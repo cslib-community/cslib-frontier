@@ -334,25 +334,6 @@ private enc_structure encCorePartyStepIn : CorePartyStepIn where
   input : pkeInputPort.query,
   state : encCorePKEState
 
-/-- Input bundle for the word-level channel-routed party transition `corePartyWordStep`. -/
-private structure CoreWordStepIn where
-  /-- Security parameter `κ` (unary `encUnary`). -/
-  secParam : ℕ
-  /-- Execution wire channel (`encPKEChan`). -/
-  chan : pkeExecWire.Channel
-  /-- Raw query payload word (`encBits`). -/
-  payload : List Bool
-  /-- Current `CorePKEState` (`encCorePKEState`). -/
-  state : CorePKEState
-
-/-- Purely private flat right-nested encoding of `CoreWordStepIn`: framed unary `secParam`, framed
-`encPKEChan` `chan`, framed `encBits` `payload`, then `encCorePKEState` `state`. -/
-private enc_structure encCoreWordStepIn : CoreWordStepIn where
-  secParam : encUnary,
-  chan : encPKEChan,
-  payload : encBits,
-  state : encCorePKEState
-
 private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakagePPT) :
     ComputableInPolyTime
       (fun p : CorePartyStepIn => corePartyStep (E.validMsg p.secParam) p.party p.input p.state)
@@ -406,22 +387,24 @@ private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakageP
 private theorem computable_corePartyWordStep {E : WordPKEScheme} (hLeak : E.LeakagePPT)
     (C : Finset (Fin 2)) :
     ComputableInPolyTime
-      (fun p : CoreWordStepIn => corePartyWordStep E C p.secParam (p.chan, p.payload) p.state)
-      encCoreWordStepIn (encProd encBits encCorePKEState) := by
+      (fun c : CoreStepCall => corePartyWordStep E C c.κ c.req c.state)
+      encCoreStepCall (encProd encBits encCorePKEState) := by
   have _ : ComputableInPolyTime
-      (fun p : CoreWordStepIn × (Fin 2 × PKEInput) =>
-        corePartyStep (E.validMsg p.1.secParam) p.2.1 p.2.2 p.1.state)
-      (encProd encCoreWordStepIn pkePartyPort.query)
+      (fun p : CoreStepCall × (Fin 2 × PKEInput) =>
+        corePartyStep (E.validMsg p.1.κ) p.2.1 p.2.2 p.1.state)
+      (encProd encCoreStepCall pkePartyPort.query)
       (encProd pkePartyPort.reply encCorePKEState) :=
     (computable_corePartyStep hLeak).comp'
-      (g := fun p : CoreWordStepIn × (Fin 2 × PKEInput) =>
-        (⟨p.1.secParam, p.2.1, p.2.2, p.1.state⟩ : CorePartyStepIn))
+      (g := fun p : CoreStepCall × (Fin 2 × PKEInput) =>
+        (⟨p.1.κ, p.2.1, p.2.2, p.1.state⟩ : CorePartyStepIn))
       (by realize_ppt [pkePartyPort, WordPort.party])
-  exact (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan) (tag := CoreWordStepIn.chan)
-    (branch := fun ch p => corePartyWordStep E C p.secParam (ch, p.payload) p.state)
+  exact (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan)
+    (tag := fun c : CoreStepCall => c.req.1)
+    (branch := fun ch c => corePartyWordStep E C c.κ (ch, c.req.2) c.state)
     (by realize_ppt) fun ch => by
       rcases pkeChan_eq ch with rfl | rfl <;>
-        realize_ppt [corePartyWordStep, pkeRealNetPort, WordPort.sum]).of_enc_eq fun _ => rfl
+        realize_ppt [corePartyWordStep, pkeRealNetPort, WordPort.sum]).of_enc_eq
+    fun _ => rfl
 
 private theorem isOraclePPTOn_coreDeliver0 {decBound : ℕ → List Bool → ℕ}
     (hdecB : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
@@ -474,14 +457,7 @@ theorem isOraclePPTOn_coreExecStep {E : WordPKEScheme} (hPPT : E.IsPPT)
       (fun c => coreExecStep E C decBound c.κ c.pk c.useDummy c.req c.state) := by
   have := isOraclePPTOn_coreDeliver0 hdecB
   have := isOraclePPTOn_coreDeliver1 hPPT hLeak
-  have hreq : ComputableInPolyTime CoreStepCall.req encCoreStepCall
-      (encProd encPKEChan encBits) := encCoreStepCall_req_polyTime .id'
-  have _ : ComputableInPolyTime
-      (fun c : CoreStepCall => corePartyWordStep E C c.κ c.req c.state)
-      encCoreStepCall (encProd encBits encCorePKEState) :=
-    (computable_corePartyWordStep hLeak C).comp'
-      (g := fun c : CoreStepCall => (⟨c.κ, c.req.1, c.req.2, c.state⟩ : CoreWordStepIn))
-      (by realize_ppt)
+  have := computable_corePartyWordStep hLeak C
   realize_ppt [coreExecStep]
 
 end Cslib.Crypto.Protocols.UC.UCPKEInternal

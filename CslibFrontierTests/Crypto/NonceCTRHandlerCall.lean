@@ -7,29 +7,24 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrowly scoped `import all` to verify the private `enc_structure` encodings
--- `encCallerCtx` and `encHandlerCallNonceCTR` while leaving the encodings private.
+-- Narrowly scoped `import all` to verify the private `enc_structure` encoding
+-- `encHandlerCallNonceCTR` while leaving the encoding private.
 import all CslibFrontier.Crypto.Computational.Encryption.NonceCTR
 
 /-!
-# Encoding word-equality tests for `NonceCTR` `CallerCtx` and `HandlerCall`
+# Encoding word-equality tests for `NonceCTR` `HandlerCall`
 
-Checks that the private `enc_structure` definitions `encCallerCtx` and `encHandlerCallNonceCTR`
-match their right-nested `encProd` layouts.
+Checks that the private `enc_structure` definition `encHandlerCallNonceCTR` matches its
+right-nested `encProd` layout.
 -/
 
 namespace CslibFrontierTests.NonceCTRHandlerCall
 
 open Cslib.Crypto Turing.MultiTapeTM
 
-example (c : CallerCtx) :
-    encCallerCtx c =
-      encProd encUnary (encProd encBits encBool) (c.secParam, c.aux, c.bit) :=
-  rfl
-
 example (x : HandlerCall) :
     encHandlerCallNonceCTR x =
-      encProd encCallerCtx
+      encProd (encProd encUnary encBool)
         (encProd (encProd (encFinEnum Unit) encBits) (encProd encBool (encList encBits)))
         (x.caller, x.request, x.state) :=
   rfl

@@ -32,7 +32,7 @@ example {α : Type} (enc : α ↪ List Bool) (x : KilianStage0 α) :
 
 example {α : Type} (enc : α ↪ List Bool) (x : KilianStage1 α) :
     encKilianStage1 enc x =
-      encProd encUnary (encProd encBits (encProd (encKilianCommitment enc) encBits))
-        (x.secParam, x.key, x.cm, x.coin) := rfl
+      encProd encUnary (encProd (encKilianCommitment enc) encBits)
+        (x.secParam, x.cm, x.coin) := rfl
 
 end Cslib.Crypto
