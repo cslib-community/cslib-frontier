@@ -661,6 +661,7 @@ _CSLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
     "Space",
     "StrideOmega",
     "SumMatch",
+    "SumRing",
     "SuppCases",
     "Synthesis",
     "TotalDegree",

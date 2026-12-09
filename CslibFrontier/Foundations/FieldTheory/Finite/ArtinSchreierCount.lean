@@ -136,8 +136,7 @@ omit [Fintype F] [CharP F 2] in
 /-- The trace polynomial `tr(X / a²)`, whose roots are the values with trace `0`. -/
 private lemma natDegree_tracePoly_le (n : ℕ) (a : F) :
     (frobeniusSum n (C (a⁻¹ ^ 2) * X)).natDegree ≤ 2 ^ (n - 1) := by
-  unfold frobeniusSum
-  nat_degree
+  nat_degree [frobeniusSum]
   exact Nat.pow_le_pow_right two_pos (Nat.le_sub_one_of_lt (Finset.mem_range.1 ‹_›))
 
 omit [Fintype F] [CharP F 2] in
