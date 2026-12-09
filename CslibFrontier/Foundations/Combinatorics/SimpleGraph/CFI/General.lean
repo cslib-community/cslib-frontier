@@ -33,8 +33,8 @@ vertex `v : V` by the parity gadget of assignments `α : {w : V // B.Adj v w} �
 `apex e he` ([CaiFurerImmerman1992], Section 6).
 
 * **Specialization to `K_m`.** `CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI`
-  specializes this construction to the complete graph `⊤ : SimpleGraph (Fin m)` via the canonical
-  isomorphism `SimpleGraph.cfiGraphIsoCfiGraphOnTop`.
+  specializes this construction to the complete graph `⊤ : SimpleGraph (Fin m)` via the
+  abbreviations `SimpleGraph.CFIVertex` and `SimpleGraph.cfiGraph`.
 * **Edge- and walk-twist isomorphisms.** Twisting `f` at both endpoints of an edge `B.Adj u w`
   yields an isomorphic graph (`SimpleGraph.cfiFlipIsoOn`), and composing along any walk
   `p : B.Walk u w` shifts a single-vertex twist from `u` to `w` (`SimpleGraph.cfiSingleWalkIso p`).

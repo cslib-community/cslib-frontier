@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Concrete query preservation and query-bounded multi-key PRF hybrid
@@ -50,20 +49,6 @@ open scoped NNReal
 
 /-! ### Exact `1:1` query preservation and `Game.WithinQueries` hybrid bound -/
 
-private theorem isQueryBounded_prfMultiHandler
-    (family : List Bool → List Bool → List Bool) (t j n : ℕ) (key : List Bool)
-    (q : Fin t × List Bool) (cache : MultiKeyCache t) :
-    (prfMultiHandler family t j n key q cache).IsQueryBounded 1 := by
-  rcases q with ⟨i, query⟩
-  simp only [prfMultiHandler]
-  split_ifs
-  · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-  · rw [Functor.map_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query ((), query))
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-
 /-- Each hybrid reduction `prfMultiReduction family t j adversary` preserves the adversary's
 external query budget `1:1` for arbitrary auxiliary input `aux`. -/
 theorem isQueryBounded_prfMultiReduction
@@ -71,9 +56,9 @@ theorem isQueryBounded_prfMultiReduction
     (adversary : MultiKeyDistinguisher t) (aux : List Bool)
     (hq : (adversary n aux).IsQueryBounded q) :
     (prfMultiReduction family t j adversary n aux).IsQueryBounded q :=
-  ProbOracleComp.isCostBounded_sample_bind fun key =>
-    ProbOracleComp.IsCostBounded.run_interpret_map_fst
-      (isQueryBounded_prfMultiHandler family t j n key) hq []
+  isQueryBounded_prfMultiReductionWithIndex family n n n t j <|
+    ProbOracleComp.isCostBounded_simulate (fun _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)) hq
 
 /-- Concrete `Game.IndistinguishableWithin` bound under `Game.WithinQueries`, losing a factor
 of `t`.

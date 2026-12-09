@@ -19,8 +19,11 @@ vertex carry independent colors. Routes and wires form the wiring layer of the r
 circuit satisfiability to de Bruijn coloring ([BenSassonSudan2008], §5.2, Definition 5.7 and
 Theorem 5.8; [PolishchukSpielman1994]).
 
-The existence of a routing for every permutation, the gate constraints, the drawing of a circuit
-as a coloring instance, the size bounds and an executable callback remain open under #8457.
+Every permutation of `(k + 1)`-bit words is realized by one static switch setting when the graph
+has `(k + 1) ^ 2 ≤ m + 1` layers, from any starting layer
+(`WrappedDeBruijnSwitchSchedule`, `exists_wrappedDeBruijnRoute_perm`). Assembling those routes
+into a wire coloring, the gate constraints, the drawing of a circuit as a coloring instance, the
+size bounds and an executable callback remain open under #8457.
 
 ## Main definitions
 

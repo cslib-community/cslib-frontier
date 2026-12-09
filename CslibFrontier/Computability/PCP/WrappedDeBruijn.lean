@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantita
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
@@ -189,11 +190,7 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
       vertices < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * vertices := by
   let d := Nat.log 2 vertices + 1
   have hd : d ≠ 0 := Nat.succ_ne_zero _
-  have hpow := Nat.pow_log_le_self 2 hv
-  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by
-    change 2 ^ (Nat.log 2 vertices + 1 + 1) ≤ _
-    rw [pow_succ, pow_succ]
-    omega
+  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
   have hcode : polyOfCode (wrappedDeBruijnTargetCode vertices) = leastIrreducible d :=
     polyOfCode_leastIrreducibleCode hd hbound
   have hcard : Nat.card (AdjoinRoot (leastIrreducible d)) = 2 ^ d := by
@@ -201,10 +198,7 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
     rw [Nat.card_eq_fintype_card, BinaryField.card hd]
   dsimp only
   rw [hcode, natDegree_leastIrreducible hd, hcard]
-  refine ⟨irreducible_leastIrreducible d, rfl, rfl, Nat.lt_pow_succ_log_self one_lt_two _, ?_⟩
-  change 2 ^ (Nat.log 2 vertices + 1) ≤ _
-  rw [pow_succ]
-  omega
+  exact ⟨irreducible_leastIrreducible d, rfl, rfl, by nat_log, by nat_log⟩
 
 /-- Compute the target modulus in polynomial time with a unary vertex count and unary code. -/
 @[fun_prop]

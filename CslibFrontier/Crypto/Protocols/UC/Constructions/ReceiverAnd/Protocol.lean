@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.SFE
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Receiver-output Boolean AND from ideal bit OT
@@ -130,8 +131,7 @@ theorem inOT_polyBounded : inOT.PolyBounded 1 := fun _ _ => by
   rcases q with ⟨i, x⟩ | ⟨⟩
   · fin_cases i <;> cases x <;> first
       | exact OracleComp.IsCostBounded.pure _ 1
-      | exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+      | exact (OracleComp.IsCostBounded.query _).bind_pure
   · exact OracleComp.IsCostBounded.pure _ 1
 
 /-- The straight-line simulator makes at most one oracle call per activation, including
@@ -144,9 +144,7 @@ theorem simulator_polyBounded : simulator.PolyBounded 1 := fun _ C => by
   · exact OracleComp.IsCostBounded.pure _ 1
   · fin_cases i <;> cases x <;> simp only [simulator, StateT.run] <;> split_ifs <;> first
       | exact OracleComp.IsCostBounded.pure _ 1
-      | exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by simp)
-  · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+      | exact (OracleComp.IsCostBounded.query _).bind_pure
+  · exact (OracleComp.IsCostBounded.query _).bind_pure
 
 end Cslib.Crypto.Protocols.UC.ReceiverAnd

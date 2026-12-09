@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -403,11 +404,8 @@ private theorem simVerifier_match_bound {A : Set (List Bool)} {k m : ℕ} {enc :
             ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card := by
           rw [pow_add]; ring
       _ ≤ 2 ^ N * 2 ^ (simSpoly Tpoly pA).eval n := hunion
-  have hsum := card_filter_add_card_filter_not
-    (s := (univ : Finset (BitString ((simSpoly Tpoly pA).eval n))))
-    (fun s => simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v)
-  rw [card_univ, BitString.card] at hsum
-  dsimp only [n] at hsum h16
+  rw [card_filter_eq_sub, card_univ, BitString.card]
+  dsimp only [n] at h16 ⊢
   omega
 
 private theorem simVerifier_weak_bound {enc : α ↪ List Bool} {p Spoly : Polynomial ℕ}

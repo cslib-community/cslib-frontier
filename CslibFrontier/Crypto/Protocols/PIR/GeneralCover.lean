@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 public import CslibFrontier.Crypto.Protocols.PIR.Indexed
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Ring
 
@@ -352,14 +353,11 @@ theorem indexedCommunication_indexedScheme (K : ExactRadiusOneCover S D) (ι : T
           pow_one, Nat.mul_comm (Fintype.card ι)])]
   simp only [Fintype.card_fun, Fintype.card_bool, ← pow_mul, Nat.mul_comm (Fintype.card ι),
     Nat.clog_pow 2 _ (by norm_num)]
-  calc ∑ s : S, (Fintype.card D * Fintype.card ι +
-        (1 + Fintype.card (K.AssignedNeighbour s) * Fintype.card ι))
-      = ∑ _s : S, (Fintype.card D * Fintype.card ι + 1) +
-          (∑ s : S, Fintype.card (K.AssignedNeighbour s)) * Fintype.card ι := by
-        rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = _ := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, K.sum_card_assignedNeighbour]; ring
+  trans Fintype.card S * (Fintype.card D * Fintype.card ι + 1) +
+      (∑ s : S, Fintype.card (K.AssignedNeighbour s)) * Fintype.card ι
+  · sum_ring [Finset.card_univ]
+  · rw [K.sum_card_assignedNeighbour]
+    ring
 
 /-- **Theorem 1's exact communication count for arbitrary radius-`1` covers**
 [CGKS, Section 3.3, Theorem 1, p. 9][ChorGoldreichKushilevitzSudan1998]: on any nonempty coordinate
