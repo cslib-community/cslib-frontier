@@ -2749,6 +2749,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Parti
 public import CslibFrontier.Foundations.Data.Code.Johnson
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchangeConcrete
 public import CslibFrontier.Probability.AffineSolutionSampling
 public import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
