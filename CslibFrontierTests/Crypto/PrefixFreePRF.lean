@@ -178,7 +178,9 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   exact isComputationalUHF_of_extendable_prefixFreePRF hPRF ComputableInPolyTime.id'
     (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id' hcap)
       (fun _ _ => aligned_of_cbcBlockValid)
-    cbcBlockValid_append (cbcMacFamily_extend family) negligible_inv_two_pow
+    cbcBlockValid_append (by
+      intro key left right block hl hr hb heq
+      exact cbcMacFamily_extend family rfl hl hr hb heq) negligible_inv_two_pow
 
 /-- The CBC-MAC application allows empty messages in the hash domain. -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :

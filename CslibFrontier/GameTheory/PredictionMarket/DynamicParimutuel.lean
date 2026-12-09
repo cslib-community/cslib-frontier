@@ -16,6 +16,7 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.FDeriv.Add
 import Mathlib.Analysis.Calculus.FDeriv.Comp
 import Mathlib.Analysis.Calculus.FDeriv.Mul
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -606,12 +607,7 @@ theorem dpmCost_update_sub_le [DecidableEq Ω] {κ : ℝ} (hκ : 0 ≤ κ) (q : 
   have hS : 0 ≤ ∑ j, q j ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
   have hupd_sum : ∑ j : Ω, Function.update q ω (q ω + δ) j ^ 2 =
       (∑ j, q j ^ 2) + 2 * δ * q ω + δ ^ 2 := by
-    rw [← Finset.add_sum_erase univ _ (mem_univ ω), ← Finset.add_sum_erase univ (fun j => q j ^ 2)
-      (mem_univ ω), Function.update_self]
-    have hrest : ∑ j ∈ univ.erase ω, Function.update q ω (q ω + δ) j ^ 2 =
-        ∑ j ∈ univ.erase ω, q j ^ 2 :=
-      sum_congr rfl fun j hj => by rw [Function.update_of_ne (mem_erase.mp hj).1]
-    rw [hrest]
+    rw [Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ ω) (fun _ x => x ^ 2)]
     ring
   have hq_le : q ω ≤ Real.sqrt (∑ j, q j ^ 2) :=
     Real.le_sqrt_of_sq_le (single_le_sum (fun j _ => sq_nonneg (q j)) (mem_univ ω))

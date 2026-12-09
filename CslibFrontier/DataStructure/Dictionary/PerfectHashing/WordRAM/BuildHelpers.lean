@@ -369,7 +369,7 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       by_cases hjeq : multiplyShift w₀ M₀ seed x = j
       · simp [x, hjeq]
       · update_simp
-        simp [x, hjeq, Data.havoc_mem]
+        simp [x, hjeq]
     · wram_simp [show a ≠ workBase + multiplyShift w₀ M₀ seed x by omega, hframe a ha]
   · intro v m _ hI
     wram_simp [I, Data.havoc_mem] at hI ⊢
@@ -775,10 +775,8 @@ theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       · wram_simp [show workBase + 2 * 2 ^ M₀ + j ≠ workBase + 2 * 2 ^ M₀ + jx by omega,
           hcurs j hj]
         simp [x, jx, hjeq, starts, pref]
-    · wram_simp [Data.write_mem, Data.set_mem]
-      exact scatterKeys_update_slots hM₀ seed keys hi hscat j hj k hk
-    · wram_simp [show a ≠ workBase + 3 * 2 ^ M₀ + (starts jx + pref i jx) by omega,
-        show a ≠ workBase + 2 * 2 ^ M₀ + jx by omega, hframe a ha]
+    · update_simp using scatterKeys_update_slots hM₀ seed keys hi hscat j hj k hk
+    · update_simp using hframe a ha
   exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' h6' h7' =>
     hy.regs_eq (by simp [scatterKeysCode, mulShiftBuild_preserves h6', Code.Preserves, Op.dest,
       Op.exactBin, h1'.symm, h2'.symm, h3'.symm, h4'.symm, h5'.symm, h6'.symm, h7'.symm]),
@@ -928,10 +926,8 @@ theorem secTryInsertCode_execWithin {w w₀ M outBase relOff sliceBase : ℕ}
              fun h => h.1⟩,
         fun hok1 s hs => by
           wram_simp at hok1
-          wram_simp [Data.write_mem, Data.set_mem]
-          exact secTryInsert_update_slots seed hi hs_lt ‹_› (hslots hok1) s hs,
-        fun a ha => by
-          wram_simp [show a ≠ outBase + relOff + multiplyShift w₀ M seed x by omega, hframe a ha]⟩
+          update_simp using secTryInsert_update_slots seed hi hs_lt ‹_› (hslots hok1) s hs,
+        fun a ha => by update_simp using hframe a ha⟩
     · have hne0 : m (outBase + relOff + multiplyShift w₀ M seed x) ≠ 0 := ‹_›
       refine ⟨by wram_simp, Or.inl (by wram_simp),
         by wram_simp [hinj_succ, ← hok_iff]

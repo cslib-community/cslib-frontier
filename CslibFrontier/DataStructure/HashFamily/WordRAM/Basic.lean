@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Word-RAM Hash-Family Implementation Interface
@@ -421,11 +422,7 @@ private theorem span_exec_subroutineCode
   have e₂ : ExecWithin (B := B) w (.op (.const (curReg r_core) H.space)) s₁ s₂ 1 :=
     (Exec.const hfit_sp).within
   have hs₂_fr : s₂.regs (frontierReg r_core) = base := by
-    have hne₁ : frontierReg r_core ≠ curReg r_core := by
-      simp [frontierReg, curReg, Fin.ext_iff]
-    have hne₂ : frontierReg r_core ≠ coreReg H.baseReg :=
-      (coreReg_ne_of_val_ge H.baseReg (by simp [frontierReg])).symm
-    simp [s₂, s₁, Data.set, Function.update_of_ne hne₁, Function.update_of_ne hne₂, hfr']
+    update_simp [s₂, s₁, frontierReg, curReg, coreReg] using hfr'
   have hs₂_cur : s₂.regs (curReg r_core) = H.space := by simp [s₂]
   set s₃ := s₂.set (frontierReg r_core) (base + H.space)
   have e₃ : ExecWithin w
@@ -437,22 +434,11 @@ private theorem span_exec_subroutineCode
     rw [hs₂_fr, hs₂_cur] at heval
     exact (Exec.op heval).within
   refine ⟨s₃, (e₁.seq (e₂.seq e₃)).mono (by omega), rfl, ?_, by simp [s₃, subroutineCode], ?_⟩
-  · have hne₁ : coreReg H.baseReg ≠ frontierReg r_core :=
-      coreReg_ne_of_val_ge H.baseReg (by simp [frontierReg])
-    have hne₂ : coreReg H.baseReg ≠ curReg r_core :=
-      coreReg_ne_of_val_ge H.baseReg (by simp [curReg])
-    simp [s₃, s₂, s₁, subroutineCode, Data.set,
-      Function.update_of_ne hne₁, Function.update_of_ne hne₂]
+  · update_simp [s₃, s₂, s₁, subroutineCode, frontierReg, curReg, coreReg]
   · intro j
-    have hne₁ : coreReg (H.initParams j) ≠ frontierReg r_core :=
-      coreReg_ne_of_val_ge (H.initParams j) (by simp [frontierReg])
-    have hne₂ : coreReg (H.initParams j) ≠ curReg r_core :=
-      coreReg_ne_of_val_ge (H.initParams j) (by simp [curReg])
     have hne₃ : coreReg (H.initParams j) ≠ coreReg H.baseReg :=
       fun h => H.params_ne_base j (coreReg_injective h)
-    simp only [s₃, s₂, s₁, subroutineCode, Data.set,
-      Function.update_of_ne hne₁, Function.update_of_ne hne₂, Function.update_of_ne hne₃]
-    exact hpar j
+    update_simp [s₃, s₂, s₁, subroutineCode, frontierReg, curReg, coreReg] using hpar j
 
 private def stateInv (H : Impl B r_core k_init w base U m params)
     (θ : H.Seed) (x : Data (r_core + 5)) : Prop :=

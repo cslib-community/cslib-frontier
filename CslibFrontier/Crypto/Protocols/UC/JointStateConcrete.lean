@@ -165,15 +165,13 @@ theorem compose_toJoint_to_emulatesWithin
     EmulatesWithin (UC.compose ρ.toJoint ρHat) (UC.composeMulti ρ F.toProtocol)
       (compSimPoly (pD + 1))
       (fun pA pZ κ => ε_joint κ ((absorbPoly (absorbPoly pZ pA) pρ).eval κ)) := by
-  intro AdvQ AdvR A pA hA
-  have hRes := compose_toJoint_indistinguishableWithin
-    (fun κ C => hρ κ C) (fun κ C => hSD κ C) hReal A (fun κ C => hA κ C)
-  refine ⟨compSim (jointDemux (hybridSim S_D)) A, pA * (pD + 1 + 1) + (pD + 1),
-    fun κ C => ?_, simPolyBound_compSim (pD + 1) pA, fun C Z pZ hZ κ z => ?_⟩
-  · simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one, ucCompSimBound] using
-      hRes.1 κ C
-  · simpa only [ucGame, advantage, eval_absorbPoly, ucAbsorbBound] using
-      hRes.2 κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)
+  have hSj : (jointDemux (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (hybridSim S_D)).PolyBounded (pD + 1) := fun κ C => by
+    simpa only [Polynomial.eval_add, Polynomial.eval_one] using
+      jointDemux_hybridSim_isBounded_at (fun C => hSD κ C) C
+  simpa only [eval_absorbPoly, ucAbsorbBound] using
+    (emulatesDummyWithin_of_game hSj
+      (compose_toJoint_dummy_indistinguishableWithin (fun κ C => hρ κ C) hReal)).emulatesWithin
 
 /-- Concrete factor-`1` JUC realization with polynomial budgets and negligible loss along polynomial
 schedules implies asymptotic `Emulates (compose ρ.toJoint ρHat) (composeMulti ρ F.toProtocol)`. -/

@@ -15,6 +15,7 @@ public import Mathlib.Analysis.Normed.Module.Seminorm.Basic
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -183,8 +184,7 @@ private theorem card_smul_prefixMask_eq_sum {ι α : Type*} [Fintype α] [Decida
   have hsum :
       (∑ ε : (Fin k.val → α) → Bool, signVal (ε px) * A x y * signVal (ε py)) =
         (∑ ε : (Fin k.val → α) → Bool, signVal (ε px) * signVal (ε py)) * A x y := by
-    rw [Finset.sum_mul]
-    exact Finset.sum_congr rfl fun ε _ => by ring
+    sum_ring
   rw [hsum, sum_signVal_mul_eq px py]
   by_cases hp : px = py
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hp), ite_eq_left_of_eq_true _ _ (eq_true (hiff.1 hp))]
@@ -286,9 +286,7 @@ private theorem opNorm_signDiag_le {κ : Type*} [Fintype κ] [DecidableEq κ] (d
   have heq :
       inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.of fun x y => d x * A x y * d y) v) =
         inner ℝ u' (Matrix.toEuclideanCLM (𝕜 := ℝ) A v') := by
-    simp only [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.of_apply, mul_sum,
-      u', v']
-    exact Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by ring
+    sum_ring [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.of_apply, u', v']
   rw [heq]
   exact (le_abs_self _).trans
     (Matrix.abs_inner_toEuclideanCLM_le_opNorm A (hnorm_scale u hu) (hnorm_scale v hv))
@@ -355,10 +353,7 @@ private theorem opNorm_transpose_eq {κ : Type*} [Fintype κ] [DecidableEq κ]
     have heq :
         inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) Bᵀ v) =
           inner ℝ v (Matrix.toEuclideanCLM (𝕜 := ℝ) B u) := by
-      simp only [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.transpose_apply,
-        mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.transpose_apply]
     rw [heq]
     exact (le_abs_self _).trans (Matrix.abs_inner_toEuclideanCLM_le_opNorm B hv hu)
   exact le_antisymm (hle A) (by simpa [Matrix.transpose_transpose] using hle Aᵀ)
@@ -750,9 +745,7 @@ private theorem symm_spectral_eigenvalue_le_opNorm {κ : Type*} [Fintype κ] [De
     rw [hmv]
     simp only [dotProduct, v]
     calc ∑ x, U x s * (lam s * U x s)
-        = lam s * ∑ x, U x s * U x s := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun x _ => by ring
+        = lam s * ∑ x, U x s * U x s := by sum_ring
       _ = lam s := by rw [hc, mul_one]
   rw [← hinner]
   exact Matrix.abs_inner_toEuclideanCLM_le_opNorm A hv hv
@@ -797,10 +790,7 @@ private theorem exists_symm_spectral {κ : Type*} [Fintype κ] [DecidableEq κ]
     funext y
     simp only [Matrix.mulVec, dotProduct, hentry]
     calc ∑ z, (∑ t, hH.eigenvalues t * U y t * U z t) * U z s
-        = ∑ t, hH.eigenvalues t * U y t * ∑ z, U z t * U z s := by
-            simp only [Finset.sum_mul, Finset.mul_sum]
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun z _ => by ring
+        = ∑ t, hH.eigenvalues t * U y t * ∑ z, U z t * U z s := by sum_ring
       _ = hH.eigenvalues s * U y s := by simp [hcol]
   exact ⟨hH.eigenvalues, U, hrow, hcol, hentry,
     symm_spectral_eigenvalue_le_opNorm A U hH.eigenvalues hcol hmulVec, hmulVec⟩
@@ -831,23 +821,7 @@ private theorem symm_opNorm_le_of_spectral_bound {κ : Type*} [Fintype κ] [Deci
   let cu : κ → ℝ := fun s => ∑ x, u.ofLp x * U x s
   let cv : κ → ℝ := fun s => ∑ y, v.ofLp y * U y s
   have hexpand : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) A v) = ∑ s, eigs s * cu s * cv s := by
-    calc inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) A v)
-        = ∑ x, ∑ y, ∑ s, eigs s * (u.ofLp x * U x s) * (v.ofLp y * U y s) := by
-            rw [Matrix.inner_toEuclideanCLM]
-            simp only [dotProduct, Matrix.mulVec, hentry]
-            refine Finset.sum_congr rfl fun x _ => ?_
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun y _ => ?_
-            rw [Finset.sum_mul, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun s _ => by ring
-      _ = ∑ s, ∑ x, ∑ y, eigs s * (u.ofLp x * U x s) * (v.ofLp y * U y s) := by
-            conv_lhs => enter [2, x]; rw [Finset.sum_comm]
-            rw [Finset.sum_comm]
-      _ = ∑ s, eigs s * cu s * cv s := by
-            refine Finset.sum_congr rfl fun s _ => ?_
-            simp only [cu, cv]
-            rw [Finset.sum_comm, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun y _ => by rw [Finset.mul_sum, Finset.sum_mul]
+    sum_ring [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, hentry, cu, cv]
   rw [hexpand]
   calc ∑ s, eigs s * cu s * cv s
       ≤ ∑ s, |eigs s| * (|cu s| * |cv s|) :=
@@ -1101,11 +1075,7 @@ private theorem sum_prod_gamma_eq_one {m k : ℕ}
 private theorem sum4_swap {α β γ δ : Type*} [Fintype α] [Fintype β] [Fintype γ] [Fintype δ]
     (F : α → β → γ → δ → ℝ) :
     (∑ a, ∑ b, ∑ c, ∑ d, F a b c d) = ∑ c, ∑ d, ∑ a, ∑ b, F a b c d := by
-  conv_lhs => enter [2, a]; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  conv_lhs => enter [2, a]; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
+  sum_ring
 
 private theorem sum_sum_prod_gamma_pair_eq_one {m k : ℕ}
     (E : Matrix (BitString k) (BitString k) ℝ) (γ : Bool → BitString k → ℝ)
@@ -1226,9 +1196,7 @@ private theorem inner_eq_composeMatrix_liftVec {m k : ℕ} {g : BooleanFunction 
           u.ofLp z * (Γf z w * v.ofLp w) *
             ∑ BX : Fin m → BitString k, ∑ BY : Fin m → BitString k,
               ∏ i : Fin m, γ (z i) (BX i) * E (BX i) (BY i) * γ (w i) (BY i) := by
-        rw [sum4_swap]
-        refine Finset.sum_congr rfl fun z _ => Finset.sum_congr rfl fun w _ => ?_
-        simp only [Finset.mul_sum]
+        sum_ring
     _ = ∑ z : BitString m, ∑ w : BitString m, u.ofLp z * (Γf z w * v.ofLp w) := by
         refine Finset.sum_congr rfl fun z _ => Finset.sum_congr rfl fun w _ => ?_
         rw [sum_sum_prod_gamma_pair_eq_one E γ hγpair z w, mul_one]
@@ -1440,8 +1408,7 @@ private theorem composeMatrix_block_expansion {m k : ℕ} {g : BooleanFunction k
     _ = ∑ S : Fin m → BitString k, lamD (S i₀) *
           (Γf.hadamard (diffMatrix i₀)) (fun r => g (BX r)) (fun r => g (BY r)) *
           ∏ r, frm r (BX r) (S r) * frm r (BY r) (S r) := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun S _ => by ring
+          sum_ring
 
 private theorem composeMatrix_regroup_fibers {m k : ℕ} (g : BooleanFunction k) (i₀ : Fin m)
     (Γf : Matrix (BitString m) (BitString m) ℝ)
@@ -1545,17 +1512,9 @@ private theorem composeMatrix_inner_expansion {m k : ℕ} {g : BooleanFunction k
                 (Γf.hadamard (diffMatrix i₀)) (fun r => g (BX r)) (fun r => g (BY r)) *
                 ∏ r, frm r (BX r) (S r) * frm r (BY r) (S r) := by
               rw [composeMatrix_block_expansion i₀ j₀ Γf hΓg lamD frm hD hE BX BY]
-        _ = _ := by
-              rw [Finset.mul_sum]
-              refine Finset.sum_congr rfl fun S _ => ?_
-              rw [Finset.prod_mul_distrib]
-              ring
+        _ = _ := by sum_ring [Finset.prod_mul_distrib]
     simp_rw [hterm]
-    conv_lhs => enter [2, BX]; rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun S _ => ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun BX _ => (Finset.mul_sum _ _ _).symm
+    sum_ring
   rw [hstep1]
   refine Finset.sum_congr rfl fun S _ => ?_
   rw [composeMatrix_regroup_fibers g i₀ Γf frm u v S]

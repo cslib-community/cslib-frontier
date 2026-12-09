@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Model
 public import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native counting of one adjacent run
@@ -84,36 +84,27 @@ theorem exec {w s n start stop k : ℕ} (x : Data 16)
     (hfit : Fits w (s + n)) :
     ∃ y, ExecWithin w code x y (8 * (stop - start) + 10) ∧
       y.regs idx = stop ∧ y.regs count = stop - start ∧ y.mem = x.mem := by
-  let I (y : Data 16) : Prop :=
-    y.regs len = n ∧ y.regs src = s ∧ y.regs key = k ∧ y.regs one = 1 ∧
-    start ≤ y.regs idx ∧ y.regs idx ≤ stop ∧ y.regs count = y.regs idx - start ∧
-    y.regs active ≤ 1 ∧ (y.regs active = 0 → y.regs idx = stop) ∧ y.mem = x.mem
-  have hbody (y : Data 16) (hy : I y) (hcond : (Cond.eq active one).Holds y) :
-      ∃ z, ExecWithin w body y z 6 ∧ I z ∧
-        stop - z.regs idx + z.regs active < stop - y.regs idx + y.regs active := by
-    obtain ⟨hyn, hys, hyk, hyo, hlo, hhi, hyc, hya, hyend, hym⟩ := hy
-    have hyflag : y.regs active = 1 := by simpa only [Cond.holds_eq, hyo] using hcond
-    apply WP.exists_execWithin
-    unfold body
-    by_cases hlt : y.regs idx < stop
-    · have hread : y.mem (s + y.regs idx) = k := hym ▸ hmem _ hlo hlt
-      wram_exec * [hread]
-      wram_simp * [I, hym]
-      exact ⟨⟨by omega, by omega, by omega, by simp⟩, by omega⟩
-    · have hend : y.regs idx = stop := by omega
+  unfold code
+  wram_loop_invariant
+    (fun y => start ≤ y.regs idx ∧ y.regs idx ≤ stop ∧ y.regs count = y.regs idx - start ∧
+      y.regs active ≤ 1 ∧ (y.regs active = 0 → y.regs idx = stop) ∧ y.mem = x.mem)
+    measure (fun y => stop - y.regs idx + y.regs active) cost 6 [hi, hc, ha, ho]
+  · intro v m ⟨hlo, hhi, hyc, hya, hyend, hym⟩ hyflag
+    by_cases hlt : v idx < stop
+    · have hread : m (s + v idx) = k := hym ▸ hmem _ hlo hlt
+      wram_exec * [body, hn, hs, hk, ho, hyflag, hyc, hread]
+      wram_simp [hym]
+      exact ⟨⟨by omega, by omega, by omega, by omega, by omega⟩, by omega⟩
+    · have hend : v idx = stop := by omega
       by_cases hsn : stop < n
-      · have hread : y.mem (s + stop) ≠ k := hym ▸ hnext hsn
-        wram_exec * [hend]
-        wram_simp * [I, hend, hyflag, hym, hle, le_rfl, implies_true]
-      · wram_exec * [hend]
-        wram_simp * [I, hend, hyflag, hym, hle, le_rfl, implies_true]
-  have hx : I x := ⟨hn, hs, hk, ho, by omega, by omega, by omega, by omega, by omega, rfl⟩
-  obtain ⟨y, he, hy, hnot⟩ := ExecWithin.loop_invariant I
-    (fun y => stop - y.regs idx + y.regs active) hbody hx
-  obtain ⟨_, _, _, hyo, _, _, hyc, hya, hyend, hym⟩ := hy
-  have hend : y.regs idx = stop := hyend (by simp only [Cond.holds_eq, hyo] at hnot; omega)
-  refine ⟨y, ?_, hend, hend ▸ hyc, hym⟩
-  simpa only [code, hi, ha, Nat.add_mul, Nat.one_mul, Nat.mul_comm, Nat.add_assoc] using he
+      · have hread : m (s + stop) ≠ k := hym ▸ hnext hsn
+        wram_exec * [body, hn, hs, hk, ho, hyflag, hyc, hend, hread]
+        wram_simp [hend, hyflag, hyc, hym, hle, le_rfl, implies_true]
+      · wram_exec * [body, hn, hs, hk, ho, hyflag, hyc, hend]
+        wram_simp [hend, hyflag, hyc, hym, hle, le_rfl, implies_true]
+  · intro v m ⟨_, _, hyc, hya, hyend, hym⟩ hnot
+    have hend : v idx = stop := hyend (by omega)
+    exact ⟨by omega, hend, hend ▸ hyc, hym⟩
 
 end Count
 end Cslib.Algorithms.WordRAM.Deduplicate

@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.ENNRealToReal
@@ -220,9 +221,7 @@ private theorem closeTo_runReal_runFb (S : Scheme PK SK M R CT K)
   have h := identicalUntilBad_log S G H Hfb pk sk s c
   have hclose := (h.closeTo_run prog []).map Prod.fst
   rw [map_fst_run_interpret_log, map_fst_run_interpret_log, h.bad_eq] at hclose
-  refine hclose.mono (le_of_eq ?_)
-  rw [hitSeed, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  exact congrArg _ (Set.ext fun _ => by simp)
+  exact hclose.mono (le_of_eq (by rw [hitSeed, map_decide_apply_true]; rfl))
 
 /-! ### Averaging over the randomness -/
 
@@ -275,12 +274,9 @@ private theorem expect_hitSeed_le [Fintype M] [Finite R] [Fintype CT] [Finite K]
       hx
   have hμ : ∀ s, ((ProbComp.eval S.sampleMsg).map id) s ≤ p := fun s => by
     rw [PMF.map_id]; exact hp s
-  change ((ProbComp.eval S.sampleMsg).map fun s => decide (s ∈ x.2)) true ≤ _
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  calc (ProbComp.eval S.sampleMsg).toOuterMeasure ((fun s => decide (s ∈ x.2)) ⁻¹' {true})
-      ≤ (ProbComp.eval S.sampleMsg).toOuterMeasure
-          {a | ∃ e ∈ x.2.map (·, ()), e.1 = id a} :=
-        (ProbComp.eval S.sampleMsg).toOuterMeasure.mono fun a ha => by simpa using ha
+  calc ((ProbComp.eval S.sampleMsg).map fun s => decide (s ∈ x.2)) true
+      ≤ (ProbComp.eval S.sampleMsg).toOuterMeasure {a | ∃ e ∈ x.2.map (·, ()), e.1 = id a} :=
+        map_apply_le_toOuterMeasure _ _ _ fun a _ ha => by simpa using ha
     _ ≤ (x.2.map (·, ())).length * p := RandomOracle.toOuterMeasure_exists_mem_fst_eq_le hμ _
     _ ≤ qH * p := by
         rw [List.length_map]

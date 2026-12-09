@@ -145,8 +145,7 @@ theorem weakSignWord_eq_encode_weakSignVal (P : PairingGroupFamily) (sk : Secret
     have hinv : (BinaryGcd.modInv ((sk.xNat + m) % P.G₀.order sk.desc) (P.G₀.order sk.desc) :
           ZMod (P.G₀.order sk.desc)) =
         ((sk.xNat : ZMod (P.G₀.order sk.desc)) + (m : ZMod (P.G₀.order sk.desc)))⁻¹ := by
-      rw [BinaryGcd.modInv_eq_zmod_inv_val hpos hcop, ZMod.natCast_zmod_val, ZMod.natCast_mod,
-        Nat.cast_add]
+      rw [BinaryGcd.natCast_modInv_eq_inv hpos hcop, ZMod.natCast_mod, Nat.cast_add]
     rw [hinv]
 
 /-- Deterministic word-level Weak Boneh–Boyen verification algorithm: checks `σWord` and
@@ -573,8 +572,8 @@ private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.
       Nat.Coprime (polyDivLinear q mStar f).2 q := by
     simpa only [f, ZMod.natCast_zmod_val] using hrem
   have hinv : (BinaryGcd.modInv (polyDivLinear q mStar f).2 q : ZMod q) =
-      (((polyDivLinear q mStar f).2 : ZMod q))⁻¹ := by
-    rw [BinaryGcd.modInv_eq_zmod_inv_val hpos hrem_spec.2.2, ZMod.natCast_zmod_val]
+      (((polyDivLinear q mStar f).2 : ZMod q))⁻¹ :=
+    BinaryGcd.natCast_modInv_eq_inv hpos hrem_spec.2.2
   have hneg1 : ((q - 1 : ℕ) : ZMod q) = -1 := ZMod.natCast_self_sub_one q
   have hev := evalCoeffList_polyDivLinear (m := mStar) hpos f x
   rw [hf_eval] at hev

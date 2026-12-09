@@ -94,7 +94,6 @@ theorem exec_layout {w n p k scratch : ℕ} (x : Data 128)
   have harea : 4 ^ k ≤ 4 ^ k * p := by
     simpa only [Nat.mul_one] using Nat.mul_le_mul_left (4 ^ k) (Nat.succ_le_of_lt hp)
   unfold layoutWordBound at hw
-  refine WP.exists_execWithin ?_
   wram_exec * [layout]
   wram_call (Power.exec 2 k (by decide) _ (by wram_simp) (by wram_simp) (by fits))
     canonical (Fin.castLE_injective _) with s ⟨value, _, _, memory, _, _⟩

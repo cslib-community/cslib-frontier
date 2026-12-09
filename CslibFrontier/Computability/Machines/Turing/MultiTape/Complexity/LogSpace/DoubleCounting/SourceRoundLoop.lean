@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -690,8 +689,8 @@ theorem enterRound_inSpace (roundStart : Registers κ → ρ)
 /-- Decode the optional source verdict in linear workspace. -/
 theorem reply_inSpace :
     ComputableInSpace reply (encState encContext encRound encMember) (encSilentOption encVerdict)
-      (fun s => (encState encContext encRound encMember s).length) :=
-  (sumElim (budget_const none) (budget_id (.refl _))).of_enc_eq fun | .inl _ | .inr _ => rfl
+      (fun s => (encState encContext encRound encMember s).length) := by
+  space [reply, encState]
 
 private theorem returnRound_inSpace (roundStart : Registers κ → ρ)
     (memberStart : Registers κ → μ)
@@ -704,21 +703,12 @@ private theorem returnRound_inSpace (roundStart : Registers κ → ρ)
       (encProd (encRegisters encContext) (encSilentOption encRoundUpdate))
       (encState encContext encRound encMember)
       (fun p => (encProd (encRegisters encContext) (encSilentOption encRoundUpdate) p).length) := by
-  have hsome : ComputableInSpace
-      (fun p : Registers κ × RoundUpdate => returnRound roundStart memberStart p.1 (some p.2))
-      (encProd (encRegisters encContext) encRoundUpdate)
-      (encState encContext encRound encMember)
-      (fun p => (encProd (encRegisters encContext) encRoundUpdate p).length) := by
-    have := enterRound_inSpace encContext encRound encMember roundStart hr
-    have hbad : ComputableInSpace ControllerVerdict.bad encNat encVerdict
-        (fun v => (encNat v).length) :=
-      (budget_sumInl (encC := encBool) (budget_id (enc := encNat) (.refl _))).of_enc_eq fun _ => rfl
-    unfold returnRound Registers.advance encState
-    dsimp only
-    simp only [beq_iff_eq]
-    space
-  exact (optionElimSnd (f := fun _ => (.inr none : State κ ρ μ))
-    (by space [encState]) hsome).of_enc_eq fun | (_, none) | (_, some _) => rfl
+  have := enterRound_inSpace encContext encRound encMember roundStart hr
+  have hbad : ComputableInSpace ControllerVerdict.bad encNat encVerdict
+      (fun v => (encNat v).length) :=
+    (budget_sumInl (encC := encBool) (budget_id (enc := encNat) (.refl _))).of_enc_eq fun _ => rfl
+  simp only [returnRound, Registers.advance, beq_eq_decide]
+  space [encState]
 
 variable (initial : Registers κ)
   (round : NondeterministicQueryMachine ρ) (roundStart : Registers κ → ρ)
@@ -733,16 +723,14 @@ theorem query_inSpace
     (hr : ComputableInSpace round.query encRound encNat (fun r => (encRound r).length))
     (hm : ComputableInSpace member.query encMember encNat (fun t => (encMember t).length)) :
     ComputableInSpace (M).query (encState encContext encRound encMember) encNat
-      (fun s => (encState encContext encRound encMember s).length) :=
-  (sumElim (sumElim (budget_comp_linear hr (snd (encRegisters encContext) encRound))
-    (budget_comp_linear hm (snd (encRegisters encContext) encMember)))
-    (budget_const 0)).of_enc_eq fun | .inl (.inl _) | .inl (.inr _) | .inr _ => rfl
+      (fun s => (encState encContext encRound encMember s).length) := by
+  space [machine, encState]
 
 /-- The phase tag distinguishes terminal from active rounds and membership calls. -/
 theorem halted_inSpace :
     ComputableInSpace (M).halted (encState encContext encRound encMember) encBool
-      (fun s => (encState encContext encRound encMember s).length) :=
-  (sumElim (budget_const false) (budget_const true)).of_enc_eq fun | .inl _ | .inr _ => rfl
+      (fun s => (encState encContext encRound encMember s).length) := by
+  space [machine, encState]
 
 /-- Advance one selector, preserving the suspended controller registers across a live call. -/
 theorem next_inSpace
@@ -764,33 +752,11 @@ theorem next_inSpace
     ComputableInSpace (M).next (encProd (encState encContext encRound encMember) encReadChoice)
       (encState encContext encRound encMember)
       (fun p => (encProd (encState encContext encRound encMember) encReadChoice p).length) := by
-  refine of_enc_eq (encB := encState encContext encRound encMember) (sumElimFst (sumElimFst
-    (f := fun p : (Registers κ × ρ) × Option Bool × Bool =>
-      if round.halted p.1.2 then
-        if p.2.2 then (.inr none : State κ ρ μ)
-        else returnRound roundStart memberStart p.1.1 (roundReply p.1.2)
-      else .inl (.inl (p.1.1, round.next (p.1.2, p.2))))
-    (g := fun p : (Registers κ × μ) × Option Bool × Bool =>
-      if member.halted p.1.2 then
-        if p.2.2 then (.inr none : State κ ρ μ)
-        else .inr (if (memberReply p.1.2).isSome then
-          some (.decided ((memberReply p.1.2).getD false)) else none)
-      else .inl (.inr (p.1.1, member.next (p.1.2, p.2))))
-    ?_ ?_)
-    (g := fun p : Option ControllerVerdict × Option Bool × Bool => (.inr p.1 : State κ ρ μ))
-    ?_) ?_
-  · have := returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart
-    space [encState]
-  · have hdecide : ComputableInSpace ControllerVerdict.decided encBool encVerdict
-        (fun v => (encBool v).length) :=
-      (budget_sumInr (encB := encNat) (budget_id (enc := encBool) (.refl _))).of_enc_eq fun _ => rfl
-    space [encState]
-  · space [encState]
-  · rintro ⟨(⟨r, s⟩ | ⟨r, s⟩) | verdict, read, bit⟩
-    · cases bit <;> cases round.halted s <;> rfl
-    · cases bit <;> cases hh : member.halted s <;> cases ha : memberReply s <;>
-        simp [machine, hh, ha]
-    · rfl
+  have := returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart
+  have hdecide : ComputableInSpace ControllerVerdict.decided encBool encVerdict
+      (fun v => (encBool v).length) :=
+    (budget_sumInr (encB := encNat) (budget_id (enc := encBool) (.refl _))).of_enc_eq fun _ => rfl
+  space [machine, Option.map, encState]
 
 /-- Compose the callback certificates for query, transition, halt and optional verdict
 decoding in workspace linear in the encoded arguments. -/

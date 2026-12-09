@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Span.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sigma
@@ -782,13 +783,8 @@ theorem caraEqAllocation_budget [Nonempty Ω] {P : ι → Ω → ℝ} (hP : ∀ 
   have hsum1 : ∑ ω, caraEqStatePrice P τ ω = 1 :=
     (caraEqStatePrice_mem_openProbSimplex hP τ).1.sum_eq_one
   simp only [caraEqAllocation, mul_sub, mul_add, sum_sub_distrib, sum_add_distrib, ← sum_mul,
-    hsum1, one_mul]
-  have hcomm : ∑ ω, caraEqStatePrice P τ ω * (τ i * Real.log (P i ω / caraEqStatePrice P τ ω)) =
-      τ i * ∑ ω, caraEqStatePrice P τ ω * Real.log (P i ω / caraEqStatePrice P τ ω) := by
-    rw [mul_sum]
-    exact sum_congr rfl fun ω _ => by ring
-  rw [hcomm]
-  ring
+    hsum1, one_mul, add_sub_assoc, add_eq_left, sub_eq_zero]
+  sum_ring
 
 /-- **Market clearing for CARA equilibrium allocations**: aggregate wealth across all traders
 equals aggregate initial wealth in every state `ω`. -/
@@ -824,10 +820,7 @@ theorem caraEqAllocation_clearing [Nonempty Ω] [Nonempty ι] {P : ι → Ω →
   have hswap : ∑ i, τ i * ∑ ω', caraEqStatePrice P τ ω' *
       Real.log (P i ω' / caraEqStatePrice P τ ω') =
       ∑ ω', caraEqStatePrice P τ ω' *
-        ∑ i, τ i * Real.log (P i ω' / caraEqStatePrice P τ ω') := by
-    simp only [mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun ω' _ => sum_congr rfl fun i _ => by ring
+        ∑ i, τ i * Real.log (P i ω' / caraEqStatePrice P τ ω') := by sum_ring
   rw [hswap]
   simp only [hsum_log, ← sum_mul, hsum1, one_mul]
   ring
@@ -882,9 +875,7 @@ theorem caraEqAllocation_optimal [Nonempty Ω] {P : ι → Ω → ℝ} (hP : ∀
     exact mul_le_mul_of_nonneg_left hineq hpos
   have hrhs_le : ∑ ω, Real.exp (-c / τ i) * π ω * ((w ω - wstar ω) / τ i) ≤ 0 := by
     have hrew : ∑ ω, Real.exp (-c / τ i) * π ω * ((w ω - wstar ω) / τ i) =
-        (Real.exp (-c / τ i) / τ i) * (∑ ω, π ω * w ω - ∑ ω, π ω * wstar ω) := by
-      rw [mul_sub, mul_sum, mul_sum, ← sum_sub_distrib]
-      exact sum_congr rfl fun ω _ => by ring
+        (Real.exp (-c / τ i) / τ i) * (∑ ω, π ω * w ω - ∑ ω, π ω * wstar ω) := by sum_ring
     rw [hrew, caraEqAllocation_budget hP τ w₀ i]
     exact mul_nonpos_of_nonneg_of_nonpos (div_nonneg (Real.exp_pos _).le (hτ i).le)
       (sub_nonpos.mpr hbud)
@@ -1016,9 +1007,7 @@ theorem cara_bnFamily_operationallyComplete {m : ℕ} {G : BayesNetDAG m} [Nonem
       exact sum_congr rfl fun j _ => Real.log_rpow (hP j ω) _
     rw [Real.log_div (hP i ω).ne' (hπpos ω).ne', hlog_pi]
     have hmul : τ i * ∑ j, (τ j / ∑ k, τ k) * Real.log (P j ω) =
-        ∑ j, τ i * (τ j / ∑ k, τ k) * Real.log (P j ω) := by
-      rw [mul_sum]
-      exact sum_congr rfl fun j _ => by ring
+        ∑ j, τ i * (τ j / ∑ k, τ k) * Real.log (P j ω) := by sum_ring
     simp only [c_i]
     linarith
   rw [hrep]

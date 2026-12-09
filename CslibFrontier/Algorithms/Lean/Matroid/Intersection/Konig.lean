@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
-public import Mathlib.Combinatorics.Matroid.Map
-import Mathlib.Combinatorics.Matroid.Constructions
 
 /-!
 # Bipartite matching as matroid intersection
@@ -33,17 +31,12 @@ of the cover.
 
 ## Main definitions
 
-* `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid`: the unit-capacity partition matroid of a
-  map `f : α → β`, in which a set is independent when `f` is injective on it.
 * `Cslib.Algorithms.Lean.Matroid.bipartiteEdges`: the edge set of `G : L × R → Bool` as a `Finset`.
 * `Cslib.Algorithms.Lean.Matroid.separatorCover`: the vertex cover `(fst '' U, snd '' (E \ U))`
   read off from a separator `U`.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid_indep_iff`,
-  `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid_eRk`: independence and rank in the
-  unit-capacity partition matroid.
 * `Cslib.Algorithms.Lean.Matroid.isMatching_iff_isCommonIndep`: matchings of `G` are exactly the
   common independent subsets of `bipartiteEdges G` for the two partition matroids.
 * `Cslib.Algorithms.Lean.Matroid.isVertexCover_separatorCover`,
@@ -63,30 +56,6 @@ public section
 namespace Cslib.Algorithms.Lean.Matroid
 
 open Cslib.Algorithms.Lean.MaxFlow
-
-/-! ### Unit-capacity partition matroids -/
-
-section PartitionMatroid
-
-variable {α β : Type*}
-
-/-- The unit-capacity partition matroid of `f : α → β`: its ground set is all of `α`, and a set `I`
-is independent exactly when `f` is injective on `I`, so each fibre of `f` is a block of capacity
-one. It is the free matroid on `β` pulled back along `f`. -/
-def unitPartitionMatroid (f : α → β) : Matroid α :=
-  (Matroid.freeOn Set.univ).comap f
-
-theorem unitPartitionMatroid_indep_iff {f : α → β} {I : Set α} :
-    (unitPartitionMatroid f).Indep I ↔ Set.InjOn f I := by
-  simp [unitPartitionMatroid]
-
-/-- The rank of `X` in the unit-capacity partition matroid of `f` is the number of blocks that
-`X` meets. -/
-theorem unitPartitionMatroid_eRk (f : α → β) (X : Set α) :
-    (unitPartitionMatroid f).eRk X = (f '' X).encard := by
-  rw [unitPartitionMatroid, Matroid.eRk_comap, Matroid.eRk_freeOn (Set.subset_univ _)]
-
-end PartitionMatroid
 
 /-! ### Matchings, separators and vertex covers -/
 

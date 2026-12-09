@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -813,10 +814,7 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
       exact hexpk.trans_le h3le_real
     have hm_pos_real : (0 : ℝ) < (m : ℝ) := (Real.exp_pos _).trans hexp_lt_m
     have hlog3_le : Real.log 3 ≤ (k : ℝ) * Real.log (k : ℝ) := by
-      have hlogk_pos : 0 < Real.log (k : ℝ) := Real.log_pos (by linarith)
-      calc Real.log 3 ≤ Real.log ((k : ℝ) ^ 2) := Real.log_le_log (by norm_num) (by nlinarith)
-        _ = 2 * Real.log (k : ℝ) := by rw [Real.log_pow]; norm_num
-        _ ≤ (k : ℝ) * Real.log (k : ℝ) := by nlinarith
+      real_log [show (3 : ℝ) ≤ (k : ℝ) ^ 2 by nlinarith]
     have hm_le_nat : m ≤ 3 * 2 ^ (k + 1) * (k + 1) ^ (k + 1) :=
       hm_lt_next.le.trans (Nat.mul_le_mul_left _ (Nat.factorial_le_pow (k + 1)))
     have hm_le : (m : ℝ) ≤ 3 * (2 : ℝ) ^ (k + 1) * ((k + 1 : ℕ) : ℝ) ^ (k + 1) := by
@@ -824,16 +822,7 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
     have hlogm_le : Real.log (m : ℝ) ≤ 6 * (k : ℝ) * Real.log (k : ℝ) := by
       have h1 := Real.add_mul_log_two_le (d := 1) hk_real zero_le_one
       have h2 := Real.add_one_mul_log_add_one_le hk_real
-      calc Real.log (m : ℝ)
-          ≤ Real.log (3 * (2 : ℝ) ^ (k + 1) * ((k + 1 : ℕ) : ℝ) ^ (k + 1)) :=
-            Real.log_le_log hm_pos_real hm_le
-        _ = Real.log 3 + ((k : ℝ) + 1) * Real.log 2 +
-              ((k : ℝ) + 1) * Real.log ((k : ℝ) + 1) := by
-            rw [Real.log_mul (by positivity) (by positivity),
-              Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow]
-            push_cast; ring
-        _ ≤ 6 * (k : ℝ) * Real.log (k : ℝ) := by
-            nlinarith [Real.log_pos (by linarith : (1 : ℝ) < k)]
+      real_log [hm_le]
     obtain ⟨hloglogm_pos, hratio_le_k⟩ :=
       Real.inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 6) hexp_lt_m hlogm_le
     have hk_bound := ballsIntoBins_expectedMakespan_ge_half_of_factorial (m := m) hk2 hfk_le
@@ -846,56 +835,24 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
     · subst hm3
       -- `13 / 12 < log 3 < 1.4` and `log (13 / 12) ≥ 1 / 13`, so `log 3 / log (log 3) < 18.2 < 20`.
       have hexp_1_12 : Real.exp (1 / 12 : ℝ) ≤ 12 / 11 := by
-        have h1 : (11 / 12 : ℝ) ≤ Real.exp (-(1 / 12 : ℝ)) := by
-          linarith [Real.add_one_le_exp (-(1 / 12 : ℝ))]
-        rw [Real.exp_neg] at h1
-        have hinv := inv_anti₀ (by norm_num : (0 : ℝ) < 11 / 12) h1
-        rw [inv_inv] at hinv
-        linarith [show (11 / 12 : ℝ)⁻¹ = 12 / 11 by norm_num]
-      have hexp_13_12 : Real.exp (13 / 12 : ℝ) < 3 := by
-        rw [show (13 / 12 : ℝ) = 1 + 1 / 12 by norm_num, Real.exp_add]
-        have he1 : Real.exp 1 < 2.7182818286 := Real.exp_one_lt_d9
-        nlinarith [Real.exp_pos (1 / 12 : ℝ)]
+        real_log [show (11 / 12 : ℝ) ≤ Real.exp (-(1 / 12 : ℝ)) by
+          linarith [Real.add_one_le_exp (-(1 / 12 : ℝ))]]
       have hlog3_gt : (13 / 12 : ℝ) < Real.log 3 := by
-        rw [← Real.log_exp (13 / 12 : ℝ)]
-        exact Real.log_lt_log (Real.exp_pos _) hexp_13_12
+        real_log [hexp_1_12, Real.exp_one_lt_d9,
+          show (2.7182818286 : ℝ) * (12 / 11) < 3 by norm_num]
       have hlog3_lt : Real.log 3 < 1.4 := by
-        have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
-          rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
-          norm_num
-        have hlt : Real.log 3 < Real.log 4 := Real.log_lt_log (by norm_num) (by norm_num)
-        linarith [Real.log_two_lt_d9]
+        real_log [show (3 : ℝ) < 4 by norm_num, Real.log_two_lt_d9]
       have hloglog3_ge : (1 / 13 : ℝ) ≤ Real.log (Real.log 3) := by
-        have hinv : Real.log ((13 / 12 : ℝ)⁻¹) ≤ (13 / 12 : ℝ)⁻¹ - 1 :=
-          Real.log_le_sub_one_of_pos (by norm_num)
-        rw [Real.log_inv] at hinv
-        have hmono : Real.log (13 / 12 : ℝ) ≤ Real.log (Real.log 3) :=
-          Real.log_le_log (by norm_num) hlog3_gt.le
-        linarith [show (13 / 12 : ℝ)⁻¹ = 12 / 13 by norm_num]
+        real_log [hlog3_gt, Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < (13 / 12 : ℝ)⁻¹)]
       rw [div_le_iff₀ (by cast_linarith)]
       cast_linarith
     · -- `4 ≤ m ≤ 23`: `4 / 3 < log m < 3.5` and `log (log m) ≥ 1 / 4`, so ratio `≤ 14 ≤ 20`.
       have hm4 : (4 : ℝ) ≤ (m : ℝ) := by exact_mod_cast (by omega : 4 ≤ m)
       have hm32 : (m : ℝ) ≤ 32 := by exact_mod_cast (by omega : m ≤ 32)
-      have hlogm_gt : (4 / 3 : ℝ) < Real.log (m : ℝ) := by
-        have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
-          rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
-          norm_num
-        have hle : Real.log 4 ≤ Real.log (m : ℝ) := Real.log_le_log (by norm_num) hm4
-        linarith [Real.log_two_gt_d9]
-      have hlogm_lt : Real.log (m : ℝ) < 3.5 := by
-        have hlog32 : Real.log (32 : ℝ) = 5 * Real.log 2 := by
-          rw [show (32 : ℝ) = 2 ^ 5 by norm_num, Real.log_pow]
-          norm_num
-        have hle : Real.log (m : ℝ) ≤ Real.log 32 := Real.log_le_log (by linarith) hm32
-        linarith [Real.log_two_lt_d9]
+      have hlogm_gt : (4 / 3 : ℝ) < Real.log (m : ℝ) := by real_log [hm4, Real.log_two_gt_d9]
+      have hlogm_lt : Real.log (m : ℝ) < 3.5 := by real_log [hm32, Real.log_two_lt_d9]
       have hloglogm_ge : (1 / 4 : ℝ) ≤ Real.log (Real.log (m : ℝ)) := by
-        have hinv : Real.log ((4 / 3 : ℝ)⁻¹) ≤ (4 / 3 : ℝ)⁻¹ - 1 :=
-          Real.log_le_sub_one_of_pos (by norm_num)
-        rw [Real.log_inv] at hinv
-        have hmono : Real.log (4 / 3 : ℝ) ≤ Real.log (Real.log (m : ℝ)) :=
-          Real.log_le_log (by norm_num) hlogm_gt.le
-        linarith [show (4 / 3 : ℝ)⁻¹ = 3 / 4 by norm_num]
+        real_log [hlogm_gt, Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < (4 / 3 : ℝ)⁻¹)]
       rw [div_le_iff₀ (by linarith)]
       linarith
 
