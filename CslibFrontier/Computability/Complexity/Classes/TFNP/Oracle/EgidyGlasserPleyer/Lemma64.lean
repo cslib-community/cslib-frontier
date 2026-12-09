@@ -434,7 +434,7 @@ private theorem exists_safe_update_delta_of_dom {t : Triple} (ht : t.Safe) {j : 
       rw [show n - i = n - (i + 1) + 1 by omega, pow_succ]
       ring)
     (fun i _ => Nat.succ_le_of_lt (show 0 < (90 * N ^ 2) ^ (n - i) * N by positivity))
-    (by rw [domLength_eq hm]; simpa [r] using hbig) n le_rfl Q hQ hQc
+    (by rw [domLength_eq hm, ENat.toNat_natCast]; simpa [r] using hbig) n le_rfl Q hQ hQc
   have hz : (interpret (m := Id) (languageOracle A.toSet) prog).length = stage m + 1 :=
     (length_interpret_transducer _ j _).trans List.length_replicate
   have hzw : interpret (m := Id) (languageOracle A.toSet) prog ∉ t.oracle.dom := by
