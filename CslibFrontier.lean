@@ -2187,6 +2187,7 @@ public import CslibFrontier.Crypto.Protocols.UndeniableSig
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearityDiagonal
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime
+public import CslibFrontier.Foundations.Relation.TopologicalOrder
 public import CslibFrontier.Computability.PolyTime.CNF.GreedyParitySearch
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
