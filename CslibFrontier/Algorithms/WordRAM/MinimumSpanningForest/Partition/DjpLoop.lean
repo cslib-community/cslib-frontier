@@ -1307,15 +1307,13 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
   let deadSet : Finset (Fin n) := Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)
   let s₁ : Memory.State := ⟨write3Mem L.bufBase n 0 cid u.val s₀.mem, s₀.frontier⟩
   have h16 := L.h16; have hn_pos := L.hn_pos; have hwf₀ := hsh₀.wf
-  have hu_fit : Fits w u.val := L.hfit_end.of_le (by omega)
-  have h0_fit : Fits w 0 := h16.of_le (by omega)
   have hs1_below : ∀ x < L.itemBase, s₁.mem x = s₀.mem x := fun x hx => by
     have := L.hit_nd; have := L.hnd_buf
     exact write3Mem_agree_outside (by omega) (by omega) (by omega)
   have hin₁ := (L.congr_below_itemBase hs1_below).1 hin₀
   have hcsr₁ := (L.congr_below_itemBase hs1_below).2 hcsr₀
   have hs1_sh : SHInv w ic0 nc0 (2 * m) (4 * m) h₀ [] (fun _ => 0) s₁ :=
-    hsh₀.congr_outside (write3Mem_wf hwf₀ hu_fit hcid_fit h0_fit) rfl fun a' ha' => by
+    hsh₀.congr_outside (write3Mem_wf hwf₀ (by fits) hcid_fit (by fits)) rfl fun a' ha' => by
       rcases L.inSHPool_lt_bufBase hib₀ hnb₀ ha' with ⟨h1, h2⟩
       exact write3Mem_agree_outside (by omega) (by omega) (by omega)
   have hs1_hedge : ∀ i < m, s₁.mem (L.bufBase + 14 * n + i) = edgeState0 i := fun i hi =>
@@ -1349,9 +1347,9 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
       FramedTriple w s₁ (if L.maxsize ≤ 1 then pure h₀ else partExpandVertex d) c Set.univ Q →
       FramedTriple w s₀ (partRoundInit d) (c + 1 + 1 + 1) Set.univ Q := fun h => by
     rw [partRoundInit_def]; dsimp only [d, PartLayout.toEnv]
-    refine .write_bind_of_mem (by rw [hfr₀]; omega) hu_fit trivial <| .write_bind_of_mem
+    refine .write_bind_of_mem (by rw [hfr₀]; omega) (by fits) trivial <| .write_bind_of_mem
       (by dsimp only; rw [hfr₀]; omega) hcid_fit trivial <| .write_bind_of_mem
-      (by dsimp only; rw [hfr₀]; omega) h0_fit trivial ?_
+      (by dsimp only; rw [hfr₀]; omega) (by fits) trivial ?_
     rw [hs1_def]; exact h
   have hsafe : (¬L.maxsize ≤ 1 → partExpandVertexSafe w d s₁) → partRoundInitSafe w d s₀ :=
     fun h => by

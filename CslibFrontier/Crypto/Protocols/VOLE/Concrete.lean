@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -136,9 +137,8 @@ theorem succProbability_voleMulCheckGame_le {F S : Type} [Field F] [Fintype F] [
     simp only [voleMulCheckGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, Function.comp_def]
   have hle : (voleMulCheckGame c) true ≤ 2 / (Fintype.card F : ℝ≥0∞) := by
-    rw [← PMF.toOuterMeasure_apply_singleton, hmap, PMF.toOuterMeasure_map_apply]
-    exact (MeasureTheory.measure_mono fun sd hsd => of_decide_eq_true hsd).trans
-      (toOuterMeasure_voleMulCheck_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.a c.b)
+    rw [hmap, Probability.PMF.map_decide_apply_true]
+    exact toOuterMeasure_voleMulCheck_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.a c.b
   ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **Concrete `2 / |F|` `Game.SuccWithin` soundness of `voleMulCheckGame`:** for arbitrary field
@@ -321,9 +321,8 @@ theorem qsScalarBatchCheck_succWithin {Adversary Resource : Type*} {Stmt Wit : T
     (idxOfC κ) (beta κ) (hinj κ) (betaW κ) (wirePos κ) (constraints κ) (hdeg κ) (hEncode κ)
     (strategy A κ).stmt (strategy A κ).rows (strategy A κ).dCorr (strategy A κ).preMsg
     (hfalse κ r A hw)
-  ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
-    qsScalarBatchCheckGame, PMF.toOuterMeasure_map_apply, Set.preimage,
-    Set.mem_singleton_iff] using hsound
+  ennreal_to_nnreal [Game.succProbability, qsScalarBatchCheckGame,
+    Probability.PMF.map_apply_eq_toOuterMeasure] using hsound
 
 /-! ### Non-vacuity: `2 / |F|` tightness and strict lower-bound refutation -/
 
@@ -363,15 +362,14 @@ theorem succProbability_voleMulCheckGame_twoRoot_eq (F : Type) [Field F] [Fintyp
       · exact Or.inl h0
       · exact Or.inr (sub_eq_zero.mp h1)
     · rintro (rfl | rfl) <;> simp
-  have houter : (voleMulCheckGame (voleTwoRootAdv F)).toOuterMeasure {true} =
+  have houter : (voleMulCheckGame (voleTwoRootAdv F)) true =
       (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
     classical
-    rw [hev, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype]
-    have hset : (Finset.univ.filter fun delta : F =>
-        delta ∈ (fun d : F => decide (d = 0 ∨ d = 1)) ⁻¹' {true}) = {0, 1} := by
+    rw [hev, Probability.PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype]
+    have hset : (Finset.univ.filter fun delta : F => delta = 0 ∨ delta = 1) = {0, 1} := by
       ext delta; simp
-    rw [hset, Finset.card_pair zero_ne_one, Nat.cast_ofNat, div_eq_mul_inv]
-  rw [PMF.toOuterMeasure_apply_singleton] at houter
+    rw [show (Finset.univ.filter (· ∈ {delta : F | delta = 0 ∨ delta = 1})) = {0, 1} from hset,
+      Finset.card_pair zero_ne_one, Nat.cast_ofNat, div_eq_mul_inv]
   ennreal_to_nnreal [Game.succProbability] using houter
 
 /-- **Non-vacuity refutation:** over any field family `F`, arbitrary `{Adversary Resource}`, and

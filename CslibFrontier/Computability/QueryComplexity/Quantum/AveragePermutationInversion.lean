@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PermutationInversion
 public import Mathlib.Data.Fintype.Perm
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Foundations.Quantum.Measurement.Readout
 import Mathlib.Algebra.Order.Chebyshev
@@ -80,36 +81,18 @@ section Combinatorics
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- The size of the fiber `{π : Equiv.Perm ι | π.symm target = i}` is independent of `i` and
-`target`. -/
-private theorem card_filter_symm_eq (i target i' target' : ι) :
-    #{π : Equiv.Perm ι | π.symm target = i} = #{π : Equiv.Perm ι | π.symm target' = i'} := by
-  let e (π : Equiv.Perm ι) : Equiv.Perm ι :=
-    Equiv.swap target target' * π * Equiv.swap i i'
-  have he_inv : ∀ π, e (e π) = π := fun π => by
-    simp only [e]
-    calc Equiv.swap target target' * (Equiv.swap target target' * π * Equiv.swap i i') *
-            Equiv.swap i i'
-        = (Equiv.swap target target' * Equiv.swap target target') * π *
-            (Equiv.swap i i' * Equiv.swap i i') := by simp only [mul_assoc]
-      _ = π := by simp
-  refine card_bij (fun π _ => e π) (fun π hπ => ?_)
-    (fun _ _ _ _ h => by simpa only [he_inv] using congrArg e h)
-    (fun σ hσ => ⟨e σ, ?_, he_inv σ⟩)
-  · simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_eq] at hπ ⊢
-    simp [e, Equiv.Perm.mul_apply, hπ]
-  · simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_eq] at hσ ⊢
-    simp [e, Equiv.Perm.mul_apply, hσ]
-
 /-- `#(permInvLeft I target)` equals `#I` times the common point-stabilizer cardinality. -/
 private theorem card_permInvLeft_eq_mul (I : Finset ι) (target o : ι) :
     #(permInvLeft I target) = #I * #{π : Equiv.Perm ι | π.symm o = o} := by
+  have hfib (x y : ι) : #{π : Equiv.Perm ι | π.symm y = x} = (Fintype.card ι - 1).factorial :=
+    (congrArg card (filter_congr fun _ _ => (Equiv.symm_apply_eq _).trans eq_comm)).trans
+      (Equiv.Perm.card_filter_apply_eq x y)
   have hu : permInvLeft I target =
       I.biUnion fun i => univ.filter fun π : Equiv.Perm ι => π.symm target = i := by
     ext π
     simp [permInvLeft]
   rw [hu, card_biUnion]
-  · simp only [fun i => card_filter_symm_eq i target o o, sum_const, smul_eq_mul]
+  · simp only [hfib, sum_const, smul_eq_mul]
   · intro i _ j _ hij
     exact disjoint_left.mpr fun π h₁ h₂ =>
       hij ((mem_filter.mp h₁).2.symm.trans (mem_filter.mp h₂).2)

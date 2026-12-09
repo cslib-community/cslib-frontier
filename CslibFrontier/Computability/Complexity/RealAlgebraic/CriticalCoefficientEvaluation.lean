@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientCharacteristicEvaluation
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Characteristic coefficients of parameterized critical systems
@@ -133,9 +134,7 @@ theorem criticalCoefficientValue_eq {p n m : ℕ} [Fact p.Prime]
   refine quotientCharacteristicValue_eq d hd r hr v ?_ hcut hdegree
     _ _ _ ?_ ?_ ?_
   · intro k _ hk
-    exact (totalDegree_mul _ _).trans (Nat.add_le_add
-      ((totalDegree_pow v k).trans (Nat.mul_le_mul hk hvdeg))
-      (totalDegree_jacobian_le d r hr))
+    total_degree [totalDegree_jacobian_le, Nat.mul_le_mul_right (d + 2) hk]
   · intro s _
     exact criticalObjectiveValue_cast F (d + 1) u _ value hv
   · intro s _

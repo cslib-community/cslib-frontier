@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
+import CslibFrontier.Foundations.Data.Nat.PairIdx
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Canonical MSF Decision-Tree Complexity `T*(m, n)` and Lower Bound
@@ -210,20 +210,6 @@ theorem optDepth_endsOfMask_le {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
   rw [hget]
   rfl
 
-private theorem pairIdx_inj {a₁ b₁ a₂ b₂ : ℕ} (h1 : a₁ < b₁) (h2 : a₂ < b₂)
-    (heq : pairIdx a₁ b₁ = pairIdx a₂ b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
-  have hlt : ∀ {x₁ y₁ x₂ y₂}, x₁ < y₁ → y₁ < y₂ → pairIdx x₁ y₁ < pairIdx x₂ y₂ :=
-    fun hxy hy => by
-      have h := pairIdx_lt_choose_two hxy hy
-      rw [Nat.choose_two_right] at h
-      dsimp only [pairIdx] at h ⊢
-      omega
-  rcases lt_trichotomy b₁ b₂ with h | rfl | h
-  · exact absurd heq (Nat.ne_of_lt (hlt h1 h))
-  · dsimp only [pairIdx] at heq
-    exact ⟨by omega, rfl⟩
-  · exact absurd heq.symm (Nat.ne_of_lt (hlt h2 h))
-
 private theorem length_maskEdgePairs_maskOfFinset {n : ℕ} (S : Finset (Fin (n.choose 2))) :
     (maskEdgePairs n (maskOfFinset S)).length = S.card := by
   rw [length_maskEdgePairs]
@@ -262,7 +248,7 @@ theorem optDepth_eq_endsOfMask_of_isSimple {e n : ℕ} (ends : Fin e → Sym2 (F
     ⟨fun i => ⟨pairIdx (pairOf i).1.val (pairOf i).2.val,
         pairIdx_lt_choose_two (hpair_lt i) (pairOf i).2.isLt⟩,
      fun i₁ i₂ heq => by
-       have ⟨h1, h2⟩ := pairIdx_inj (hpair_lt i₁) (hpair_lt i₂) (congrArg Fin.val heq)
+       have ⟨h1, h2⟩ := Nat.pairIdx_inj (hpair_lt i₁) (hpair_lt i₂) (congrArg Fin.val heq)
        refine hG'.2 ?_
        rw [hpair_sym2 i₁, hpair_sym2 i₂, Prod.ext (Fin.ext h1) (Fin.ext h2)]⟩
   let mask := maskOfFinset (Finset.univ.map idxFun)
@@ -277,7 +263,7 @@ theorem optDepth_eq_endsOfMask_of_isSimple {e n : ℕ} (ends : Fin e → Sym2 (F
     intro p hp
     obtain ⟨hlt, htb⟩ := mem_maskEdgePairs_iff.mp hp
     obtain ⟨i, hi⟩ := (hmem_iff _).mp htb
-    have ⟨h1, h2⟩ := pairIdx_inj (hpair_lt i) hlt hi
+    have ⟨h1, h2⟩ := Nat.pairIdx_inj (hpair_lt i) hlt hi
     exact ⟨i, Prod.ext (Fin.ext h1) (Fin.ext h2)⟩
   let f : Fin e → Fin (maskEdgePairs n mask).length := fun i =>
     ⟨(maskEdgePairs n mask).idxOf (pairOf i), List.idxOf_lt_length_of_mem (hmem_pairs i)⟩
@@ -814,10 +800,11 @@ theorem le_two_mul_optDepthMN {m n : ℕ} (hm : 3 ≤ m) (hn : 3 ≤ n) (hle : m
   have hcycIdx_inj : Function.Injective cycIdx := fun t₁ t₂ h => by
     dsimp only [cycIdx] at h
     split_ifs at h with h1 h2 h2
-    · exact Fin.ext (pairIdx_inj (Nat.lt_succ_self _) (Nat.lt_succ_self _) (congrArg Fin.val h)).1
-    · have := pairIdx_inj (Nat.lt_succ_self _) (by omega) (congrArg Fin.val h)
+    · exact Fin.ext
+        (Nat.pairIdx_inj (Nat.lt_succ_self _) (Nat.lt_succ_self _) (congrArg Fin.val h)).1
+    · have := Nat.pairIdx_inj (Nat.lt_succ_self _) (by omega) (congrArg Fin.val h)
       omega
-    · have := pairIdx_inj (by omega) (Nat.lt_succ_self _) (congrArg Fin.val h)
+    · have := Nat.pairIdx_inj (by omega) (Nat.lt_succ_self _) (congrArg Fin.val h)
       omega
     · exact Fin.ext (by omega)
   let cycSet : Finset (Fin (n.choose 2)) := Finset.univ.image cycIdx
@@ -870,9 +857,9 @@ theorem le_two_mul_optDepthMN {m n : ℕ} (hm : 3 ≤ m) (hn : 3 ≤ n) (hle : m
       simp only [Fin.getElem_fin] at hv
       dsimp only [cycIdx] at ht
       split_ifs at ht with ht1
-      · have heq := pairIdx_inj (Nat.lt_succ_self _) hlt (congrArg Fin.val ht)
+      · have heq := Nat.pairIdx_inj (Nat.lt_succ_self _) hlt (congrArg Fin.val ht)
         rcases Sym2.mem_iff.mp hv with rfl | rfl <;> omega
-      · have heq := pairIdx_inj (by omega) hlt (congrArg Fin.val ht)
+      · have heq := Nat.pairIdx_inj (by omega) hlt (congrArg Fin.val ht)
         rcases Sym2.mem_iff.mp hv with rfl | rfl <;> omega
     · exact lt_of_lt_of_eq v.isLt (min_eq_right (by omega : n ≤ m)).symm
   have hcyc_G := nat_cycle_edge_on_cycle ends k hk3 hkn hcyc hother

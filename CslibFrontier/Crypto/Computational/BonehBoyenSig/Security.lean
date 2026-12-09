@@ -14,10 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -790,11 +787,7 @@ theorem QSDHHard.weakCma_bounded (P : DecodablePairingGroupFamily) (setup : ℕ 
   obtain ⟨c, k, hdeg_le⟩ := polynomiallyBounded_iff_le.mp hdeg
   let deg' : ℕ → ℕ := fun n => c * (n + 1) ^ k
   have hdeg'_poly : PolynomiallyBounded deg' := by dsimp [deg']; fun_prop
-  have hdeg'_pt : ComputableInPolyTime deg' encUnary encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const c)
-      ((ComputableInPolyTime.unary_pow k).comp
-        (ComputableInPolyTime.unary_add' ComputableInPolyTime.id'
-          (ComputableInPolyTime.const 1)))
+  have hdeg'_pt : ComputableInPolyTime deg' encUnary encUnary := by realize_ppt [deg']
   have hq := hqsdh deg' hdeg'_poly (qsdhAdversary P.toPairingGroupFamily deg' A)
     (isPPT_qsdhAdversary P.toPairingGroupFamily hdeg'_pt hA)
   have hbound' : ∀ n, ∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,

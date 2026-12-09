@@ -14,8 +14,8 @@ public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -282,17 +282,11 @@ private theorem frobSq_nonneg {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) : 0 ≤
 
 private theorem matInner_sq_le_frobSq {n : ℕ} (A B : Matrix (Fin n) (Fin n) ℝ) :
     (matInner A B) ^ 2 ≤ frobSq A * frobSq B := by
-  unfold frobSq matInner
-  have h1 : (∑ i : Fin n, ∑ j : Fin n, A i j * B i j) =
-      ∑ p : Fin n × Fin n, A p.1 p.2 * B p.1 p.2 :=
-    (Fintype.sum_prod_type (fun p : Fin n × Fin n => A p.1 p.2 * B p.1 p.2)).symm
-  have hsq (M : Matrix (Fin n) (Fin n) ℝ) :
-      (∑ i : Fin n, ∑ j : Fin n, M i j * M i j) = ∑ p : Fin n × Fin n, (M p.1 p.2) ^ 2 := by
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => (sq _).symm
-  rw [h1, hsq A, hsq B]
-  exact Finset.sum_mul_sq_le_sq_mul_sq Finset.univ
-    (fun p : Fin n × Fin n => A p.1 p.2) (fun p : Fin n × Fin n => B p.1 p.2)
+  have htr (X Y : Matrix (Fin n) (Fin n) ℝ) : matInner X Y = (X * Yᵀ).trace := by
+    rw [matInner_eq_trace_transpose_mul, ← Matrix.trace_transpose, Matrix.transpose_mul,
+      Matrix.transpose_transpose, Matrix.trace_mul_comm]
+  simpa only [frobSq, htr, RCLike.re_to_real, Matrix.conjTranspose_eq_transpose_of_trivial] using
+    Matrix.sq_re_trace_mul_conjTranspose_le A B
 
 private theorem abs_matInner_le_of_sq {n : ℕ} {A B : Matrix (Fin n) (Fin n) ℝ} {a b : ℝ}
     (ha : 0 ≤ a) (hb : 0 ≤ b) (hA : frobSq A ≤ a ^ 2) (hB : frobSq B ≤ b ^ 2) :
@@ -307,39 +301,9 @@ private theorem abs_matInner_le_of_sq {n : ℕ} {A B : Matrix (Fin n) (Fin n) �
 `(X i j)^2 ≤ X i i * X j j`. -/
 private theorem posSemidef_entry_sq_le {n : ℕ} {X : Matrix (Fin n) (Fin n) ℝ}
     (hX : X.PosSemidef) (i j : Fin n) : X i j ^ 2 ≤ X i i * X j j := by
-  by_cases hij : i = j
-  · subst hij
-    rw [sq]
-  · have hsym : X j i = X i j := by
-      have := congrFun (congrFun hX.1 i) j
-      simpa [Matrix.conjTranspose_apply] using this
-    have hquad : ∀ a b : ℝ, 0 ≤ a ^ 2 * X i i + 2 * a * b * X i j + b ^ 2 * X j j := by
-      intro a b
-      let v : Fin n → ℝ := fun k => (if k = i then a else 0) + (if k = j then b else 0)
-      have hv := hX.dotProduct_mulVec_nonneg v
-      have hcalc : star v ⬝ᵥ X *ᵥ v = a ^ 2 * X i i + 2 * a * b * X i j + b ^ 2 * X j j := by
-        simp only [star_trivial, dotProduct, mulVec, v, Finset.sum_add_distrib, add_mul, mul_add,
-          ite_mul, zero_mul, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-        rw [hsym]
-        ring
-      linarith
-    have hii : 0 ≤ X i i := hX.diag_nonneg
-    have hjj : 0 ≤ X j j := hX.diag_nonneg
-    rcases eq_or_lt_of_le hii with h0 | hpos
-    · have h0' : X i i = 0 := h0.symm
-      by_contra hlt
-      push Not at hlt
-      have hne : X i j ≠ 0 := by
-        intro hzero
-        rw [hzero, h0', zero_pow (by norm_num), zero_mul] at hlt
-        exact lt_irrefl 0 hlt
-      have h1 := hquad (-(X j j + 1) / (2 * X i j)) 1
-      rw [h0', mul_zero, zero_add, one_pow, one_mul] at h1
-      have hcancel : 2 * (-(X j j + 1) / (2 * X i j)) * 1 * X i j = -(X j j + 1) := by
-        field_simp [hne]
-      linarith
-    · have h1 := hquad (-X i j) (X i i)
-      nlinarith
+  obtain ⟨w, hw⟩ := hX.exists_gram_vectors (Equiv.refl _)
+  rw [← hw i j, ← hw i i, ← hw j j, sq]
+  exact real_inner_mul_inner_self_le (w i) (w j)
 
 /-- Every matrix in the spectraplex has `‖X‖_F^2 ≤ 1`. -/
 private theorem isSpectraplex_frobSq_le_one {n : ℕ} {X : Matrix (Fin n) (Fin n) ℝ}
@@ -830,80 +794,27 @@ private theorem pow_mul_sub_le (m : ℕ) {μ μmax : ℝ} (h0 : 0 ≤ μ) (hle :
     ring
   linarith
 
-private theorem unitary_conj_trace {n : ℕ} (U : unitaryGroup (Fin n) ℝ)
-    (D : Matrix (Fin n) (Fin n) ℝ) :
-    ((U : Matrix (Fin n) (Fin n) ℝ) * D * star (U : Matrix (Fin n) (Fin n) ℝ)).trace =
-      D.trace := by
-  rw [Matrix.trace_mul_cycle, Unitary.coe_star_mul_self U, Matrix.one_mul]
-
-private theorem unitary_conj_mul {n : ℕ} (U : unitaryGroup (Fin n) ℝ)
-    (D₁ D₂ : Matrix (Fin n) (Fin n) ℝ) :
-    ((U : Matrix (Fin n) (Fin n) ℝ) * D₁ * star (U : Matrix (Fin n) (Fin n) ℝ)) *
-      ((U : Matrix (Fin n) (Fin n) ℝ) * D₂ * star (U : Matrix (Fin n) (Fin n) ℝ)) =
-    (U : Matrix (Fin n) (Fin n) ℝ) * (D₁ * D₂) * star (U : Matrix (Fin n) (Fin n) ℝ) := by
-  calc ((U : Matrix (Fin n) (Fin n) ℝ) * D₁ * star (U : Matrix (Fin n) (Fin n) ℝ)) *
-        ((U : Matrix (Fin n) (Fin n) ℝ) * D₂ * star (U : Matrix (Fin n) (Fin n) ℝ))
-      = (U : Matrix (Fin n) (Fin n) ℝ) * D₁ *
-          (star (U : Matrix (Fin n) (Fin n) ℝ) * (U : Matrix (Fin n) (Fin n) ℝ)) *
-          D₂ * star (U : Matrix (Fin n) (Fin n) ℝ) := by simp only [Matrix.mul_assoc]
-    _ = (U : Matrix (Fin n) (Fin n) ℝ) * (D₁ * D₂) * star (U : Matrix (Fin n) (Fin n) ℝ) := by
-          rw [Unitary.coe_star_mul_self U, Matrix.mul_one]
-          simp only [Matrix.mul_assoc]
-
 private theorem eigenvalues_abs_le_of_frobSq {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
     (hA : A.IsHermitian) {M : ℝ} (hM : 0 ≤ M) (hfrob : frobSq A ≤ M ^ 2) (i : Fin n) :
     |hA.eigenvalues i| ≤ M := by
-  let U := hA.eigenvectorUnitary
-  let γ := hA.eigenvalues
-  have hA_diag : A = (U : Matrix (Fin n) (Fin n) ℝ) * diagonal γ *
-      star (U : Matrix (Fin n) (Fin n) ℝ) := by
-    simpa [Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id] using hA.spectral_theorem
-  have hsum_sq : ∑ j : Fin n, γ j ^ 2 = frobSq A := by
-    have hA2 : A * A = (U : Matrix (Fin n) (Fin n) ℝ) * diagonal (fun j => γ j ^ 2) *
-        star (U : Matrix (Fin n) (Fin n) ℝ) := by
-      conv_lhs => rw [hA_diag]
-      rw [unitary_conj_mul, Matrix.diagonal_mul_diagonal]
-      simp_rw [sq]
-    rw [frobSq, matInner_eq_trace_mul_of_isHermitian hA A, hA2, unitary_conj_trace,
-      Matrix.trace_diagonal]
-  have hi : γ i ^ 2 ≤ M ^ 2 :=
-    (Finset.single_le_sum (fun j _ => sq_nonneg (γ j)) (Finset.mem_univ i)).trans
+  have hsum_sq : ∑ j : Fin n, hA.eigenvalues j ^ 2 = frobSq A := by
+    rw [frobSq, matInner_eq_trace_mul_of_isHermitian hA A]
+    simpa only [RCLike.re_to_real] using hA.re_trace_mul_self_eq_sum_eigenvalues_sq.symm
+  have hi : hA.eigenvalues i ^ 2 ≤ M ^ 2 :=
+    (Finset.single_le_sum (fun j _ => sq_nonneg (hA.eigenvalues j)) (Finset.mem_univ i)).trans
       (hsum_sq.le.trans hfrob)
-  nlinarith [sq_abs (γ i), abs_nonneg (γ i)]
+  nlinarith [sq_abs (hA.eigenvalues i), abs_nonneg (hA.eigenvalues i)]
 
-private theorem shifted_pow_diag {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
+private theorem shifted_pow_eq_cfc {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
     (hA : A.IsHermitian) (M : ℝ) (k : ℕ) :
-    (A + M • (1 : Matrix (Fin n) (Fin n) ℝ)) ^ k =
-      (hA.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) *
-        diagonal (fun i => (hA.eigenvalues i + M) ^ k) *
-        star (hA.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) := by
-  let U := hA.eigenvectorUnitary
-  let γ := hA.eigenvalues
-  have hU_mul : (U : Matrix (Fin n) (Fin n) ℝ) * star (U : Matrix (Fin n) (Fin n) ℝ) = 1 :=
-    Unitary.coe_mul_star_self U
-  have hB_diag : A + M • (1 : Matrix (Fin n) (Fin n) ℝ) =
-      (U : Matrix (Fin n) (Fin n) ℝ) * diagonal (fun i => γ i + M) *
-        star (U : Matrix (Fin n) (Fin n) ℝ) := by
-    have hA_diag : A = (U : Matrix (Fin n) (Fin n) ℝ) * diagonal γ *
-        star (U : Matrix (Fin n) (Fin n) ℝ) := by
-      simpa [Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id] using hA.spectral_theorem
-    have hM1 : M • (1 : Matrix (Fin n) (Fin n) ℝ) =
-        (U : Matrix (Fin n) (Fin n) ℝ) * diagonal (fun _ => M) *
-          star (U : Matrix (Fin n) (Fin n) ℝ) := by
-      rw [show diagonal (fun _ : Fin n => M) = M • (1 : Matrix (Fin n) (Fin n) ℝ) by
-        ext i j
-        simp [Matrix.diagonal_apply, Matrix.one_apply]]
-      rw [Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, hU_mul]
-    rw [hA_diag, hM1, ← Matrix.add_mul, ← Matrix.mul_add, ← Matrix.diagonal_add]
-  induction k with
-  | zero =>
-    simp only [pow_zero]
-    rw [show diagonal (fun _ : Fin n => (1 : ℝ)) = 1 from Matrix.diagonal_one, Matrix.mul_one,
-      hU_mul]
-  | succ k ih =>
-    rw [pow_succ, ih, hB_diag, unitary_conj_mul, Matrix.diagonal_mul_diagonal]
-    dsimp only [γ]
-    simp_rw [← pow_succ]
+    (A + M • (1 : Matrix (Fin n) (Fin n) ℝ)) ^ k = cfc (fun x : ℝ => (x + M) ^ k) A := by
+  have hshift : A + M • (1 : Matrix (Fin n) (Fin n) ℝ) = cfc (fun x : ℝ => x + M) A := by
+    have h := (hA.cfc_affine M 1).symm
+    have hfun : (fun x : ℝ => M + 1 * x) = fun x : ℝ => x + M := funext fun x => by ring
+    rw [hfun] at h
+    simpa [add_comm] using h
+  rw [hshift, ← cfc_pow (fun x : ℝ => x + M) k A
+    (by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)]
 
 private theorem matInner_le_max_eigenvalue {n : ℕ} {A Z : Matrix (Fin n) (Fin n) ℝ}
     (hA : A.IsHermitian) (hZ : IsSpectraplex Z) {μmax M : ℝ}
@@ -962,8 +873,8 @@ private theorem shifted_power_rayleigh_gap {n m : ℕ} {A : Matrix (Fin n) (Fin 
   intro P
   set B := A + M • (1 : Matrix (Fin n) (Fin n) ℝ)
   set μ : Fin n → ℝ := fun i => hA.eigenvalues i + M
-  have hB_pow_trace (k : ℕ) : (B ^ k).trace = ∑ i : Fin n, μ i ^ k := by
-    rw [shifted_pow_diag hA M k, unitary_conj_trace, Matrix.trace_diagonal]
+  have hB_pow_trace (k : ℕ) : (B ^ k).trace = ∑ i : Fin n, μ i ^ k :=
+    (congrArg Matrix.trace (shifted_pow_eq_cfc hA M k)).trans (hA.re_trace_cfc _)
   have hPtr_eq : P.trace = ∑ i : Fin n, μ i ^ m := hB_pow_trace m
   have hPtr_pos : 0 < P.trace := (pow_pos hμmax_pos m).trans_le hPtr_ge
   have hBY : matInner B ((1 / P.trace) • P) = (∑ i : Fin n, μ i ^ (m + 1)) / P.trace := by
@@ -1056,21 +967,16 @@ theorem lmo_power_spec {n r : ℕ} (hn : 1 ≤ n)
     have hlt : M + 1 ≤ μmax :=
       le_of_mul_le_mul_left (hsum_μ ▸ hle_sum) (Nat.cast_pos.mpr hn)
     linarith
-  have hPtr_eq : P.trace = ∑ i : Fin n, μ i ^ (2 ^ r) := by
-    dsimp only [P, B, μ]
-    rw [shifted_pow_diag hA M (2 ^ r), unitary_conj_trace, Matrix.trace_diagonal]
+  have hPtr_eq : P.trace = ∑ i : Fin n, μ i ^ (2 ^ r) :=
+    (congrArg Matrix.trace (shifted_pow_eq_cfc hA M (2 ^ r))).trans (hA.re_trace_cfc _)
   have hPtr_ge : μmax ^ (2 ^ r) ≤ P.trace := by
     rw [hPtr_eq]
     exact Finset.single_le_sum (fun i _ => pow_nonneg (hμ_nonneg i) _) (Finset.mem_univ iMax)
   have hPtr_pos : 0 < P.trace := (pow_pos hμmax_pos _).trans_le hPtr_ge
   have hP_psd : P.PosSemidef := by
-    rw [show P = (hA.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) *
-        diagonal (fun i => μ i ^ (2 ^ r)) *
-        star (hA.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) from
-      shifted_pow_diag hA M (2 ^ r)]
-    have hD : (diagonal (fun i => μ i ^ (2 ^ r))).PosSemidef :=
-      Matrix.PosSemidef.diagonal fun i => pow_nonneg (hμ_nonneg i) _
-    exact hD.mul_mul_conjTranspose_same _
+    rw [show P = cfc (fun x : ℝ => (x + M) ^ (2 ^ r)) A from shifted_pow_eq_cfc hA M (2 ^ r),
+      ← Matrix.nonneg_iff_posSemidef, ← cfc_zero (R := ℝ) (A := Matrix (Fin n) (Fin n) ℝ) A]
+    exact hA.cfc_le_cfc_iff.mpr fun i => pow_nonneg (hμ_nonneg i) _
   have hY_spec : IsSpectraplex ((1 / P.trace) • P) := by
     refine ⟨hP_psd.smul (by positivity), ?_⟩
     rw [Matrix.trace_smul, smul_eq_mul]

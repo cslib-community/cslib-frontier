@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
 public import CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform strict-PPT certificates and asymptotic notions for adaptive `Prv1` garbling
@@ -116,13 +115,9 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
     (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B) :
     Prv1Adversary.IsPPT encFn (encProd encBits encσ) (encPrvSimToPrv1State σ encσ)
       (fun k => prvSimToPrv1 (B k)) where
-  chooseFn := by
-    have := hB.choose
-    ppt [prvSimToPrv1]
-  chooseInput := by ppt [prvSimToPrv1]
-  guess := by
-    have := hB.guess
-    ppt [prvSimToPrv1]
+  chooseFn := by realize_ppt [prvSimToPrv1]
+  chooseInput := by realize_ppt [prvSimToPrv1]
+  guess := by realize_ppt [prvSimToPrv1]
 
 /-- Uniform strict-PPT certificate for `prv1SimulatorToPrv`: running stage 1 and stage 2 of a
 uniform strict-PPT stateful `Prv1Simulator` back to back yields a uniform strict-PPT selective
@@ -131,9 +126,7 @@ theorem isPPTOn_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {en
     {S : ℕ → Prv1Simulator Λ ρ} (hS : Prv1Simulator.IsPPT encΛ encρ S) :
     IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       fun ⟨k, y, φ⟩ => prv1SimulatorToPrv (S k) y φ := by
-  have := hS.garble
-  have := hS.input
-  ppt [prv1SimulatorToPrv]
+  realize_ppt [prv1SimulatorToPrv]
 
 /-! ## Asymptotic adaptive `prv1` notions and `prv1 → prv.sim` steps -/
 

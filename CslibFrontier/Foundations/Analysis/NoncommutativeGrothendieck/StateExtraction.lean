@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.MatrixSpectral
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.LocallyConvex.Separation
 
 /-!
@@ -215,10 +216,7 @@ theorem hermTraceFunctional_injective {m : Type*} [Fintype m] {R₁ R₂ : Matri
     have hsub : (D * D).trace.re = (R₁ * D).trace.re - (R₂ * D).trace.re := by
       simp only [D, Matrix.sub_mul, Matrix.trace_sub, Complex.sub_re]
     linarith
-  have hpsd : (Dᴴ * D).PosSemidef := posSemidef_conjTranspose_mul_self D
-  have htr0 : (Dᴴ * D).trace = 0 :=
-    Complex.ext (by rwa [hD.eq]) (Complex.nonneg_iff.mp hpsd.trace_nonneg).2.symm
-  exact sub_eq_zero.mp (Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp htr0)
+  exact sub_eq_zero.mp (hD.eq_zero_of_re_trace_mul_self_eq_zero hre0)
 
 /-- **Self-duality of the positive semidefinite cone**: a Hermitian matrix `R` is positive
 semidefinite if and only if `Re Tr(R H) ≥ 0` for every positive semidefinite `H`. -/
@@ -432,10 +430,9 @@ private theorem posDef_shift_one {p : Type*} [DecidableEq p] (c : ℝ) {δ : ℝ
   exact Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hδ)
 
 private theorem posSemidef_eq_zero_of_trace_re_zero {p : Type*} [Fintype p]
-    {M : Matrix p p ℂ} (hM : M.PosSemidef) (hM0 : M.trace.re = 0) : M = 0 := by
-  classical
-  simpa using (hM.trace_mul_eq_zero_iff Matrix.PosSemidef.one).mp <| by
-    simpa using Complex.ext hM0 (Complex.nonneg_iff.mp hM.trace_nonneg).2.symm
+    {M : Matrix p p ℂ} (hM : M.PosSemidef) (hM0 : M.trace.re = 0) : M = 0 :=
+  hM.trace_eq_zero_iff.mp (by
+    rw [← hM.isHermitian.ofReal_re_trace, RCLike.re_to_complex, hM0, RCLike.ofReal_zero])
 
 private theorem trace_smul_sq_re {p : Type*} [Fintype p] (D : Matrix p p ℂ)
     (H : selfAdjoint (Matrix p p ℂ)) (s : ℝ) :

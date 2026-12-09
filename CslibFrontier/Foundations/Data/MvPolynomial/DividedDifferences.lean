@@ -78,10 +78,10 @@ private theorem monomial_divided_differences (x : Fin n → A) (e : Fin n →₀
       rw [hsum, ← hd, ← hq, map_mul, eval_X, map_mul]
       change C (eval x q) * C (x i) - q * X i = _
       ring
-    · refine totalDegree_add_le ?_ (by split_ifs <;> simp)
-      by_cases hz : e'.degree = 0
-      · simp [hzero hz j]
-      · exact (totalDegree_mul_le (hbound j) (totalDegree_X_le i)).trans (by omega)
+    · by_cases hz : e'.degree = 0
+      · simp only [D, hzero hz j, zero_mul, zero_add]
+        total_degree
+      · total_degree
     · rw [← hq, pderiv_mul]
       simp only [D, map_add, map_mul, eval_X, hdiag]
       rcases eq_or_ne j i with rfl | hj
@@ -101,9 +101,7 @@ theorem polynomial_divided_differences (x : Fin n → A)
   classical
   choose D hdiff hdeg _ hdiag using
     (fun e : Fin n →₀ ℕ => monomial_divided_differences x e (p.coeff e))
-  refine ⟨fun i => ∑ e ∈ p.support, D e i, ?_,
-    fun i => totalDegree_finsetSum_le fun e he => (hdeg e i).trans
-      (by have : e.degree ≤ p.totalDegree := le_totalDegree he; omega), fun i => ?_⟩
+  refine ⟨fun i => ∑ e ∈ p.support, D e i, ?_, fun i => by total_degree, fun i => ?_⟩
   · calc
       C (eval x p) - p =
           ∑ e ∈ p.support, (C (eval x (monomial e (p.coeff e))) -
@@ -132,8 +130,7 @@ theorem purePowerDifference_mul (x : A) (i : Fin n) (d : ℕ) :
 
 theorem purePowerDifference_degree (x : A) (i : Fin n) (d : ℕ) :
     (purePowerDifference x i d).totalDegree ≤ d := by
-  rw [purePowerDifference]
-  total_degree
+  total_degree [purePowerDifference]
 
 theorem purePowerDifference_lower_degree (x : A) (i : Fin n) {d : ℕ} (hd : 1 ≤ d) :
     (purePowerDifference x i d - X i ^ d).totalDegree < d := by
