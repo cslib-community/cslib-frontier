@@ -3270,6 +3270,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.AverageSensi
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll.Concrete
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Restrict
 public import CslibFrontier.GameTheory.Polymatrix.Correlation
+public import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
 public import CslibFrontier.Logics.Propositional.CSP.Boolean.FiniteSignature
 public import CslibFrontier.Computability.WordRAM.Turing.ListOutput
 public import CslibFrontier.GameTheory.Strategic.Correlated
@@ -13281,6 +13282,7 @@ public import CslibFrontier.Probability.PMF.Union
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Control
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
+public import CslibFrontier.Foundations.Analysis.Fourier.Product
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Exec
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
