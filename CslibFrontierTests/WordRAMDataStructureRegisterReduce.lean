@@ -33,7 +33,7 @@ multi-register data structures so non-vacuity and register-count shrinkage are m
 
 namespace CslibFrontierTests.WordRAMDataStructureRegisterReduce
 
-open Cslib Cslib.WordRAM Cslib.WordRAM.RegisterReduce Cslib.WordRAM.Resizable
+open Cslib Cslib.WordRAM Cslib.WordRAM.RegisterReduce
 open Cslib.DataStructure Cslib.DataStructure.WordRAM
 open Cslib.DataStructure.WordRAM.RegisterReduce
 

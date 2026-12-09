@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Foundations.Data.List.LookupBEq
 
 /-!
 # Register-Count Reductions for Fixed-Memory Word-RAM Data Structures
@@ -65,14 +66,6 @@ private theorem exists_find?_eq_some {α : Type*} {l : List α} {p : α → Bool
   cases hf : l.find? p with
   | none => exact absurd hpx (List.find?_eq_none.mp hf x hx)
   | some u => exact ⟨u, rfl, List.mem_of_find?_eq_some hf, List.find?_some hf⟩
-
-/-- Finding the unique entry matching `f x` in a list whose `f`-image is `Nodup` returns `x`. -/
-theorem find?_eq_some_of_nodup_map {α β : Type*} [DecidableEq β] {l : List α} {f : α → β}
-    (hnd : (l.map f).Nodup) {x : α} (hx : x ∈ l) :
-    l.find? (fun u => decide (f u = f x)) = some x := by
-  obtain ⟨u, hf, hu, hueq⟩ := exists_find?_eq_some (p := fun u => decide (f u = f x)) hx
-    (decide_eq_true rfl)
-  exact List.inj_on_of_nodup_map hnd hu hx (of_decide_eq_true hueq) ▸ hf
 
 private theorem length_filter_ne_add_eq {α β : Type*} [DecidableEq β] (f : α → β) (b : β)
     (l : List α) :
@@ -1324,11 +1317,11 @@ theorem incCur_eval_reduced {B : Basis} {r_ds k_init r_phys w : ℕ}
 theorem encodePhys_fit {O : Type*} {r_ds k_init r_phys w : ℕ}
     {L : SubroutineLayout r_ds k_init r_phys} {input : Fin r_ds → Bool}
     {encode : O → Fin r_ds → ℕ} {o : O} (hfit : ∀ i, input i = true → Fits w (encode o i))
-    (honly : ∀ p ∈ L.inPairs, input p.2 = true) (hw0 : Fits w 0) (q : Fin r_phys) :
+    (honly : ∀ p ∈ L.inPairs, input p.2 = true) (q : Fin r_phys) :
     Fits w (encodePhys L encode o q) := by
   unfold encodePhys
   cases hf : L.inPairs.find? (fun p => decide (p.1 = q)) with
-  | none => exact hw0
+  | none => exact fits_zero w
   | some p => exact hfit p.2 (honly p (List.mem_of_find?_eq_some hf))
 
 /-- `encodePhys` satisfies `argMatchPhys` whenever `L.inPairs` covers `argMatch`. -/
@@ -1344,7 +1337,7 @@ theorem encodePhys_matches {O : Type*} {r_ds k_init r_phys : ℕ}
   rw [hrv p hp]
   dsimp only
   rw [ite_eq_left_iff.mpr fun h => absurd (decide_eq_true (L.in_ne_base p hp)) h, encodePhys,
-    find?_eq_some_of_nodup_map L.in_src_nodup hp]
+    List.find?_eq_some_of_nodup_map L.in_src_nodup hp]
 
 /-- Parking `L.inPairs` from a matching physical register file satisfies virtual `argMatch`. -/
 theorem updateVirtRegs_argMatch {O : Type*} {r_ds k_init r_phys : ℕ}
@@ -1352,7 +1345,7 @@ theorem updateVirtRegs_argMatch {O : Type*} {r_ds k_init r_phys : ℕ}
     {o : O} {regs : Fin r_phys → ℕ} (harg : argMatchPhys L argMatch o regs) (x : Data r_ds) :
     argMatch o (updateVirtRegs L.inPairs regs x).regs :=
   harg _ fun p hp => by
-    simp only [updateVirtRegs, find?_eq_some_of_nodup_map L.in_dst_nodup hp]
+    simp only [updateVirtRegs, List.find?_eq_some_of_nodup_map L.in_dst_nodup hp]
 
 /-- Parking `L.inPairs` leaves non-input virtual registers unchanged. -/
 theorem updateVirtRegs_of_not_input {r_ds k_init r_phys : ℕ}
@@ -1420,20 +1413,18 @@ theorem span_exec_reduced {B : Basis} {r_ds k_init r_phys w base space spanTime 
     simp [x₂, Data.set, L.params_not_frontier j, hjp0, hpar₁]
 
 /-- Prefix execution decrementing `L.pFrontier` by `r_ds + 1` and parking `initPairs`. -/
-theorem setup_prefix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : ℕ}
+theorem setup_prefix_exec {B : Basis} {r_ds k_init r_phys w base space : ℕ}
     {params : Fin k_init → ℕ} (φ : exactAdditive.Simulates B)
     (P : SubroutineCode B r_ds k_init) (L : SubroutineLayout r_ds k_init r_phys)
     (hbf : P.baseReg ≠ P.frontierReg)
     (hcompat : InitParamsCompat P base space params)
-    (hlay : FitsLayout r_ds w base 1 (r_ds + 1) L_addr)
-    (hfit_end : Fits w (base + (space + (r_ds + 1))))
     {x₂ : Data r_phys} (hx₂ : x₂.Bounded w) (hb₂ : x₂.regs L.pBase = base)
     (hfr₂ : x₂.regs L.pFrontier = base + (space + (r_ds + 1)))
     (hpar₂ : ∀ j, x₂.regs (L.initPhys j) = params j)
     (hz₂ : ∀ a ∈ (Block.mk base (space + (r_ds + 1))).footprint, x₂.mem a = 0) :
     let x₃ := (x₂.set L.p0 (r_ds + 1)).set L.pFrontier (base + space)
     let xVirt := updateVirtRegs (initPairs P L) x₃.regs (decodePhys base r_ds x₂)
-    ExecBoundedExact w (targetBound base (r_ds + 1) L_addr)
+    ExecBoundedExact w (base + (r_ds + 1))
       (.seq (.op (.const L.p0 (r_ds + 1)))
         (.seq (.op (subOp φ L.pFrontier L.pFrontier L.p0))
           (parkPairs φ L.p0 L.p1 L.pBase (initPairs P L))))
@@ -1445,7 +1436,7 @@ theorem setup_prefix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : 
       (∀ a ∈ (Block.mk base space).footprint, xVirt.mem a = 0) ∧
       Modifies (Block.mk base (space + (r_ds + 1))).footprint
         x₂.mem (embMem base 1 (r_ds + 1) 0 xVirt) := by
-  let L' := targetBound base (r_ds + 1) L_addr
+  let L' := base + (r_ds + 1)
   let x₃ := (x₂.set L.p0 (r_ds + 1)).set L.pFrontier (base + space)
   let xVirt := updateVirtRegs (initPairs P L) x₃.regs (decodePhys base r_ds x₂)
   have hx₃_b : x₃.regs L.pBase = base := by
@@ -1454,7 +1445,9 @@ theorem setup_prefix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : 
   have hx₃_par : ∀ j, x₃.regs (L.initPhys j) = params j := fun j => by
     have hjp0 : L.initPhys j ≠ L.p0 := fun h => L.params_not_clear j (by simp [h])
     simp [x₃, Data.set, L.params_not_frontier j, hjp0, hpar₂]
-  have hx₃_bdd : x₃.Bounded w := (hx₂.set hlay.slots_fits).set (hfit_end.of_le (by omega))
+  have hfit_end : Fits w (base + (space + (r_ds + 1))) := hfr₂ ▸ hx₂.1 L.pFrontier
+  have hslots : Fits w (r_ds + 1) := hfit_end.of_le (by omega)
+  have hx₃_bdd : x₃.Bounded w := (hx₂.set hslots).set (hfit_end.of_le (by omega))
   have hdoor : x₂.mem base = 0 := hz₂ base (by simp only [Block.mem_footprint, Block.Owns]; omega)
   have hagree : ∀ p₁ ∈ initPairs P L, ∀ p₂ ∈ initPairs P L, p₁.2 = p₂.2 →
       x₃.regs p₁.1 = x₃.regs p₂.1 := by
@@ -1473,7 +1466,7 @@ theorem setup_prefix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : 
     · rfl
   have hc1 : ExecBoundedExact (B := B) w L' (.op (.const L.p0 (r_ds + 1))) x₂
       (x₂.set L.p0 (r_ds + 1)) 1 :=
-    .op trivial (by simp [Op.eval, Data.put_of_fits hlay.slots_fits])
+    .op trivial (by simp [Op.eval, Data.put_of_fits hslots])
   have hc2 : ExecBoundedExact w L' (.op (subOp φ L.pFrontier L.pFrontier L.p0))
       (x₂.set L.p0 (r_ds + 1)) x₃ 1 := .op trivial (by
     have hsub : (x₂.set L.p0 (r_ds + 1)).regs L.pFrontier - (x₂.set L.p0 (r_ds + 1)).regs L.p0 =
@@ -1484,7 +1477,7 @@ theorem setup_prefix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : 
       (by simp [Data.set, L.p0_ne_pFrontier.symm, hfr₂]; omega)
       (hsub ▸ hfit_end.of_le (by omega)))
   have hpark := parkPairs_execBoundedExact φ L.p0_ne_p1 L.p0_ne_pBase L.p1_ne_pBase
-    hlay.base_add_fits (L' := L') (Nat.le_max_left _ _) (initPairs P L) x₃ hx₃_b hagree
+    (hfit_end.of_le (by omega)) (L' := L') le_rfl (initPairs P L) x₃ hx₃_b hagree
   have hlookup : ∀ p ∈ initPairs P L, xVirt.regs p.2 = x₃.regs p.1 := fun p hp => by
     obtain ⟨u, hf, hu, hueq⟩ := exists_find?_eq_some (p := fun u => decide (u.2 = p.2)) hp
       (decide_eq_true rfl)
@@ -1536,29 +1529,29 @@ theorem mkSetupOut_bounded {B : Basis} {r_ds k_init r_phys w base space : ℕ}
   exact (hinner.set (hfit_end.of_le (by omega))).set hfit_end
 
 /-- Suffix execution unparking `P.frontierReg` and restoring `L.pFrontier` after `initSetup`. -/
-theorem setup_suffix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : ℕ}
+theorem setup_suffix_exec {B : Basis} {r_ds k_init r_phys w base space : ℕ}
     (φ : exactAdditive.Simulates B) (P : SubroutineCode B r_ds k_init)
     (L : SubroutineLayout r_ds k_init r_phys)
-    (hlay : FitsLayout r_ds w base 1 (r_ds + 1) L_addr)
     (hfit_end : Fits w (base + (space + (r_ds + 1))))
     (initRegs : Fin r_phys → ℕ) (hb : initRegs L.pBase = base) (y : Data r_ds)
     (hfr : y.regs P.frontierReg = base + space) :
     let m := embMem base 1 (r_ds + 1) 0 y
     let zOut := mkSetupOut P L base space initRegs y
-    ExecBoundedExact w (targetBound base (r_ds + 1) L_addr)
+    ExecBoundedExact w (base + (r_ds + 1))
       (.seq (unparkPairs φ L.p0 L.pBase [(P.frontierReg, L.pFrontier)])
         (.seq (.op (.const L.p0 (r_ds + 1)))
           (.op (addOp φ L.pFrontier L.pFrontier L.p0))))
       ⟨clearCoreRegs L.p0 L.p1 initRegs, m⟩ zOut (unparkSteps 1 + 2) ∧
       zOut.regs L.pBase = base ∧ zOut.regs L.pFrontier = base + (space + (r_ds + 1)) ∧
       zOut.mem = m := by
-  let L' := targetBound base (r_ds + 1) L_addr
+  let L' := base + (r_ds + 1)
+  have hslots : Fits w (r_ds + 1) := hfit_end.of_le (by omega)
   let m := embMem base 1 (r_ds + 1) 0 y
   let x₁ : Data r_phys := ⟨clearCoreRegs L.p0 L.p1 initRegs, m⟩
   have hx₁_b : x₁.regs L.pBase = base := by
     simp [x₁, clearCoreRegs, L.p1_ne_pBase.symm, L.p0_ne_pBase.symm, hb]
-  have h1 := unparkPairs_execBoundedExact φ L.p0_ne_pBase hlay.base_add_fits (L' := L')
-    (Nat.le_max_left _ _) [(P.frontierReg, L.pFrontier)] (by simp [L.pBase_ne_pFrontier.symm]) x₁
+  have h1 := unparkPairs_execBoundedExact φ L.p0_ne_pBase (hfit_end.of_le (by omega)) (L' := L')
+    le_rfl [(P.frontierReg, L.pFrontier)] (by simp [L.pBase_ne_pFrontier.symm]) x₁
     hx₁_b
   let r₁ := unparkPairsRegs base L.p0 m [(P.frontierReg, L.pFrontier)] x₁.regs
   have hr₁_b : r₁ L.pBase = base := by
@@ -1571,7 +1564,7 @@ theorem setup_suffix_exec {B : Basis} {r_ds k_init r_phys w L_addr base space : 
       embMem_slot (by omega) y, hfr]
   have h2 : ExecBoundedExact (B := B) w L' (.op (.const L.p0 (r_ds + 1))) ⟨r₁, m⟩
       ((⟨r₁, m⟩ : Data r_phys).set L.p0 (r_ds + 1)) 1 :=
-    .op trivial (by simp [Op.eval, Data.put_of_fits hlay.slots_fits])
+    .op trivial (by simp [Op.eval, Data.put_of_fits hslots])
   have h3 : ExecBoundedExact (B := B) w L' (.op (addOp φ L.pFrontier L.pFrontier L.p0))
       ((⟨r₁, m⟩ : Data r_phys).set L.p0 (r_ds + 1)) (mkSetupOut P L base space initRegs y) 1 :=
     .op trivial (by
@@ -1660,7 +1653,7 @@ private theorem detSub_setup_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
       dilation * C.potential (decodePhys base r_ds zOut) ≤ dilation * C.initPotential ∧
       Modifies (Block.mk base (C.space + (r_ds + 1))).footprint x₂.mem zOut.mem := by
   obtain ⟨hpre, _, hx₃_b, hxV_bdd, hxV_b, hxV_fr, hxV_par, hxV_z, hmod_pre⟩ :=
-    setup_prefix_exec φ P L (base_ne_frontier_of_clear_nodup C.clear_nodup) hcompat hlay hfit_end
+    setup_prefix_exec φ P L (base_ne_frontier_of_clear_nodup C.clear_nodup) hcompat
       hx₂ hb₂ hfr₂ hpar₂ hz₂
   obtain ⟨y, ⟨ns, hns, hse⟩, hy_fr, hy_rep, hy_pot, hmod_s⟩ :=
     C.setup_exec hxV_bdd hxV_b hxV_fr hxV_par hxV_z
@@ -1674,7 +1667,7 @@ private theorem detSub_setup_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
       dsimp only [targetWidth, Bool.false_eq_true, ↓reduceIte] at hc
       rwa [coreMap_comap_clear L.p0_ne_p1 L.p0_ne_pBase L.p1_ne_pBase hx₃_b])
   rw [coreMap_extend_clear L.p0_ne_p1 L.p0_ne_pBase L.p1_ne_pBase hx₃_b] at hmid
-  obtain ⟨hsuf, hz_b, hz_fr, hz_m⟩ := setup_suffix_exec φ P L hlay hfit_end x₃.regs hx₃_b y hy_fr
+  obtain ⟨hsuf, hz_b, hz_fr, hz_m⟩ := setup_suffix_exec φ P L hfit_end x₃.regs hx₃_b y hy_fr
   have hseq := hpre.toExec.seq (hmid.toExec.seq hsuf.toExec)
   have hmod_all := hmod_pre.trans (embMem_modifies hmod_s)
   rw [Finset.union_self] at hmod_all
@@ -1772,8 +1765,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
   argMatch := argMatchPhys L C.argMatch
   decode := decodeOutPhys L C.decode
   bounded hr := hr.1
-  arguments_fit o hv q _ :=
-    encodePhys_fit (C.arguments_fit o hv) hin_only (hlay.base_add_fits.of_le (Nat.zero_le _)) q
+  arguments_fit o hv q _ := encodePhys_fit (C.arguments_fit o hv) hin_only q
   encode_matches o := encodePhys_matches (hin_cov o)
   rep_supported := subRep_supported (input := P.input) (rep := C.rep) C.rep_supported
   potential_supported _ :=
