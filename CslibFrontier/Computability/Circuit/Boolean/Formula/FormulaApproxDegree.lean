@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
+import CslibFrontier.Foundations.BooleanAnalysis.BernsteinMajority
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
@@ -918,151 +919,6 @@ private theorem exists_chebyshev_sep_poly {L : ℕ} (hL : 1 ≤ L) :
     rw [sq_abs] at hsq
     linarith
 
-/-- The degree-`(2 m + 1)` univariate Bernstein majority amplification polynomial
-`B_m(u) = ∑_{j = m + 1}^{2 m + 1} C(2 m + 1, j) u^j (1 - u)^{2 m + 1 - j}`. -/
-private noncomputable def bernsteinMajPoly (m : ℕ) : ℝ[X] :=
-  ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1),
-    C ((Nat.choose (2 * m + 1) j : ℝ)) * X ^ j * (1 - X) ^ (2 * m + 1 - j)
-
-private theorem natDegree_bernsteinMajPoly_le (m : ℕ) :
-    (bernsteinMajPoly m).natDegree ≤ 2 * m + 1 := by
-  refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun j hj => ?_)
-  have hj_le : j ≤ 2 * m + 1 := (mem_Icc.mp hj).2
-  refine Polynomial.natDegree_mul_le.trans ?_
-  have h1 : (C (Nat.choose (2 * m + 1) j : ℝ) * X ^ j).natDegree ≤ j :=
-    (Polynomial.natDegree_C_mul_le _ _).trans (Polynomial.natDegree_X_pow_le j)
-  have h2 : ((1 - X : ℝ[X]) ^ (2 * m + 1 - j)).natDegree ≤ 2 * m + 1 - j := by
-    refine Polynomial.natDegree_pow_le.trans ?_
-    have h1x : (1 - X : ℝ[X]).natDegree ≤ 1 :=
-      (Polynomial.natDegree_sub_le _ _).trans (max_le (by simp) Polynomial.natDegree_X_le)
-    nlinarith
-  omega
-
-private theorem sum_Icc_eq_sum_range_rev (m : ℕ) (f : ℕ → ℝ) :
-    ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1), f j =
-      ∑ k ∈ range (m + 1), f (2 * m + 1 - k) := by
-  refine Finset.sum_bij (fun j _ => 2 * m + 1 - j) ?_ ?_ ?_ ?_
-  · intro j hj
-    have := mem_Icc.mp hj
-    exact mem_range.mpr (by omega)
-  · intro a ha b hb h
-    have := mem_Icc.mp ha
-    have := mem_Icc.mp hb
-    omega
-  · intro k hk
-    have := mem_range.mp hk
-    exact ⟨2 * m + 1 - k, mem_Icc.mpr ⟨by omega, by omega⟩, by omega⟩
-  · intro j hj
-    have := mem_Icc.mp hj
-    congr 1
-    omega
-
-private theorem sum_range_add_sum_Icc (m : ℕ) (f : ℕ → ℝ) :
-    (∑ k ∈ range (m + 1), f k) + (∑ j ∈ Finset.Icc (m + 1) (2 * m + 1), f j) =
-      ∑ k ∈ range (2 * m + 2), f k := by
-  rw [← Finset.sum_union]
-  · congr 1
-    ext k
-    simp only [mem_union, mem_range, mem_Icc]
-    omega
-  · rw [Finset.disjoint_left]
-    intro k hk1 hk2
-    have := mem_range.mp hk1
-    have := mem_Icc.mp hk2
-    omega
-
-private theorem eval_bernsteinMajPoly_add_one_sub (m : ℕ) (u : ℝ) :
-    (bernsteinMajPoly m).eval u + (bernsteinMajPoly m).eval (1 - u) = 1 := by
-  simp only [bernsteinMajPoly, Polynomial.eval_finsetSum, eval_mul, eval_C, eval_pow, eval_sub,
-    eval_one, eval_X, sub_sub_cancel]
-  have hflip :
-      ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1),
-          (Nat.choose (2 * m + 1) j : ℝ) * (1 - u) ^ j * u ^ (2 * m + 1 - j) =
-        ∑ k ∈ range (m + 1),
-          (Nat.choose (2 * m + 1) k : ℝ) * u ^ k * (1 - u) ^ (2 * m + 1 - k) := by
-    rw [sum_Icc_eq_sum_range_rev]
-    refine sum_congr rfl fun k hk => ?_
-    have hk_le : k ≤ 2 * m + 1 := by
-      have := mem_range.mp hk
-      omega
-    rw [Nat.choose_symm hk_le, show 2 * m + 1 - (2 * m + 1 - k) = k by omega]
-    ring
-  rw [hflip, add_comm, sum_range_add_sum_Icc]
-  have hbin := add_pow u (1 - u) (2 * m + 1)
-  rw [add_sub_cancel, one_pow] at hbin
-  conv_rhs => rw [hbin]
-  refine sum_congr rfl fun k _ => by ring
-
-private theorem eval_bernsteinMajPoly_nonneg (m : ℕ) {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
-    0 ≤ (bernsteinMajPoly m).eval u := by
-  simp only [bernsteinMajPoly, Polynomial.eval_finsetSum, eval_mul, eval_C, eval_pow, eval_sub,
-    eval_one, eval_X]
-  exact sum_nonneg fun _ _ =>
-    mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (pow_nonneg hu0 _)) (pow_nonneg (by linarith) _)
-
-private theorem sum_choose_upper_half (m : ℕ) :
-    ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1), (Nat.choose (2 * m + 1) j : ℝ) = (4 : ℝ) ^ m := by
-  have hsymm :
-      ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1), (Nat.choose (2 * m + 1) j : ℝ) =
-        ∑ k ∈ range (m + 1), (Nat.choose (2 * m + 1) k : ℝ) := by
-    rw [sum_Icc_eq_sum_range_rev]
-    refine sum_congr rfl fun k hk => ?_
-    have hk_le : k ≤ 2 * m + 1 := by
-      have := mem_range.mp hk
-      omega
-    rw [Nat.choose_symm hk_le]
-  have htot :
-      (∑ k ∈ range (m + 1), (Nat.choose (2 * m + 1) k : ℝ)) +
-      (∑ j ∈ Finset.Icc (m + 1) (2 * m + 1), (Nat.choose (2 * m + 1) j : ℝ)) =
-        (2 : ℝ) ^ (2 * m + 1) := by
-    rw [sum_range_add_sum_Icc]
-    exact_mod_cast Nat.sum_range_choose (2 * m + 1)
-  have h2pow : (2 : ℝ) ^ (2 * m + 1) = 2 * (4 : ℝ) ^ m := by
-    rw [pow_succ', pow_mul]
-    norm_num
-  linarith
-
-/-- Sharp exponential tail bound for `bernsteinMajPoly m` on `[0, 1 / 2]`:
-`B_m(u) ≤ u * (4 * u * (1 - u)) ^ m`. -/
-private theorem eval_bernsteinMajPoly_le_of_le_half (m : ℕ) {u : ℝ} (hu0 : 0 ≤ u)
-    (hu1 : u ≤ 1 / 2) :
-    (bernsteinMajPoly m).eval u ≤ u * (4 * u * (1 - u)) ^ m := by
-  simp only [bernsteinMajPoly, Polynomial.eval_finsetSum, eval_mul, eval_C, eval_pow, eval_sub,
-    eval_one, eval_X]
-  have h1u : u ≤ 1 - u := by linarith
-  have h1u_nn : 0 ≤ 1 - u := by linarith
-  have hterm (j : ℕ) (hj : j ∈ Finset.Icc (m + 1) (2 * m + 1)) :
-      u ^ j * (1 - u) ^ (2 * m + 1 - j) ≤ u * (u * (1 - u)) ^ m := by
-    have hjm : m + 1 ≤ j := (mem_Icc.mp hj).1
-    have hjle : j ≤ 2 * m + 1 := (mem_Icc.mp hj).2
-    have hsplit : u ^ j = u * u ^ m * u ^ (j - (m + 1)) := by
-      have he : j = 1 + m + (j - (m + 1)) := by omega
-      conv_lhs => rw [he]
-      simp only [pow_add, pow_one]
-    calc u ^ j * (1 - u) ^ (2 * m + 1 - j)
-        = (u * u ^ m) * (u ^ (j - (m + 1)) * (1 - u) ^ (2 * m + 1 - j)) := by
-          rw [hsplit]
-          ring
-      _ ≤ (u * u ^ m) * ((1 - u) ^ (j - (m + 1)) * (1 - u) ^ (2 * m + 1 - j)) :=
-          mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ hu0 h1u _) (pow_nonneg h1u_nn _))
-            (mul_nonneg hu0 (pow_nonneg hu0 _))
-      _ = u * (u * (1 - u)) ^ m := by
-          rw [← pow_add, show j - (m + 1) + (2 * m + 1 - j) = m by omega, mul_pow]
-          ring
-  calc ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1),
-          (Nat.choose (2 * m + 1) j : ℝ) * u ^ j * (1 - u) ^ (2 * m + 1 - j)
-      = ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1),
-          (Nat.choose (2 * m + 1) j : ℝ) * (u ^ j * (1 - u) ^ (2 * m + 1 - j)) :=
-        sum_congr rfl fun _ _ => mul_assoc _ _ _
-    _ ≤ ∑ j ∈ Finset.Icc (m + 1) (2 * m + 1),
-          (Nat.choose (2 * m + 1) j : ℝ) * (u * (u * (1 - u)) ^ m) :=
-        sum_le_sum fun j hj => mul_le_mul_of_nonneg_left (hterm j hj) (Nat.cast_nonneg _)
-    _ = (4 : ℝ) ^ m * (u * (u * (1 - u)) ^ m) := by
-        rw [← sum_mul, sum_choose_upper_half]
-    _ = u * (4 * u * (1 - u)) ^ m := by
-        rw [mul_left_comm, ← mul_pow, ← mul_assoc]
-
 end PolynomialGadgets
 
 /-! ### Part 4: Real symmetric spectral helpers and kernel projection -/
@@ -1885,19 +1741,19 @@ private theorem exists_mem_lowDegree_approx_formula {n : ℕ} (F : Formula Boole
       exists_lowDegree_sep_of_isNNF_isConstFree
         (Formula.isNNF_nnf (F.restrict PartialAssignment.empty) false)
         (hH.isConstantFree.nnf false)
-    let q : BitString n → ℝ := fun x => (bernsteinMajPoly r).eval (p x)
+    let q : BitString n → ℝ := fun x => (majPoly r).eval (p x)
     have hq_deg : q ∈ lowDegree ℝ (Fin n) (20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1)) := by
-      have hle : (bernsteinMajPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1)) ≤
+      have hle : (majPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1)) ≤
           20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1) := by
-        calc (bernsteinMajPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1))
+        calc (majPoly r).natDegree * (20 * (Nat.sqrt G.leafSize + 1))
             ≤ (2 * r + 1) * (20 * (Nat.sqrt F.leafSize + 1)) :=
-              Nat.mul_le_mul (natDegree_bernsteinMajPoly_le r)
+              Nat.mul_le_mul (natDegree_majPoly_le r)
                 (Nat.mul_le_mul_left 20 (Nat.add_le_add_right (Nat.sqrt_le_sqrt hG_size) 1))
           _ = 20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1) := by ring
-      exact lowDegree_mono hle (eval_comp_mem_lowDegree hp_deg (bernsteinMajPoly r))
+      exact lowDegree_mono hle (eval_comp_mem_lowDegree hp_deg (majPoly r))
     have htail (t : ℝ) (ht0 : 0 ≤ t) (ht5 : t ≤ 1 / 5) :
-        (bernsteinMajPoly r).eval t ≤ (1 / 5 : ℝ) * (16 / 25 : ℝ) ^ r := by
-      have h1 := eval_bernsteinMajPoly_le_of_le_half r ht0 (by linarith)
+        (majPoly r).eval t ≤ (1 / 5 : ℝ) * (16 / 25 : ℝ) ^ r := by
+      have h1 := eval_majPoly_le_of_le_half r ht0 (by linarith)
       have h4t : 4 * t * (1 - t) ≤ 16 / 25 := by nlinarith
       have hpow : (4 * t * (1 - t)) ^ r ≤ (16 / 25 : ℝ) ^ r :=
         pow_le_pow_left₀ (by nlinarith) h4t r
@@ -1907,15 +1763,15 @@ private theorem exists_mem_lowDegree_approx_formula {n : ℕ} (F : Formula Boole
     cases hGx : G.eval interpretation x with
     | false =>
       rw [bitVal_false, sub_zero,
-        abs_of_nonneg (eval_bernsteinMajPoly_nonneg r (hp_01 x).1 (hp_01 x).2)]
+        abs_of_nonneg (eval_majPoly_nonneg r (hp_01 x).1 (hp_01 x).2)]
       exact htail (p x) (hp_01 x).1 (hp_false x hGx)
     | true =>
       rw [bitVal_true, abs_sub_comm]
-      have hsym := eval_bernsteinMajPoly_add_one_sub r (p x)
-      have hsub : 1 - q x = (bernsteinMajPoly r).eval (1 - p x) := by
+      have hsym := eval_majPoly_add_one_sub r (p x)
+      have hsub : 1 - q x = (majPoly r).eval (1 - p x) := by
         dsimp only [q]
         linarith
-      rw [hsub, abs_of_nonneg (eval_bernsteinMajPoly_nonneg r (by linarith [(hp_01 x).2])
+      rw [hsub, abs_of_nonneg (eval_majPoly_nonneg r (by linarith [(hp_01 x).2])
         (by linarith [(hp_01 x).1]))]
       exact htail (1 - p x) (by linarith [(hp_01 x).2]) (by linarith [hp_true x hGx])
 

@@ -8,7 +8,9 @@ module
 -- upstream: candidate (Mathlib, Mathlib/Analysis/MeanInequalitiesPow.lean)
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -34,6 +36,8 @@ multiplied by `y ^ (n + 1)`.
 * `Real.one_sub_pow_le_one_div_one_add_mul`: `(1 - p) ^ n ≤ 1 / (1 + n * p)` for `0 ≤ p ≤ 1`.
 * `Real.pow_add_mul_sub_le_pow`: `y ^ (n + 1) + (n + 1) * y ^ n * (x - y) ≤ x ^ (n + 1)` for
   `0 ≤ x` and `0 ≤ y`.
+* `Real.one_sub_sum_le_prod_one_sub`: Weierstrass / Bernoulli product lower bound
+  `1 - ∑ i ∈ s, f i ≤ ∏ i ∈ s, (1 - f i)` for `f i ∈ [0, 1]`.
 * `Real.two_pow_mul_pow_le`: `2 ^ (k + 1) * B ^ (B * (k + 1)) ≤ (B + 1) ^ (B * (k + 1))` for
   `1 ≤ B`.
 -/
@@ -76,6 +80,24 @@ theorem pow_add_mul_sub_le_pow {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) (n : �
           field_simp
           ring
       _ ≤ x ^ (n + 1) := hb
+
+/-- Weierstrass / Bernoulli product lower bound: `1 - ∑ i ∈ s, f i ≤ ∏ i ∈ s, (1 - f i)` for
+`f i ∈ [0, 1]`. -/
+theorem one_sub_sum_le_prod_one_sub {ι : Type*} (s : Finset ι) {f : ι → ℝ}
+    (hf0 : ∀ i ∈ s, 0 ≤ f i) (hf1 : ∀ i ∈ s, f i ≤ 1) :
+    1 - ∑ i ∈ s, f i ≤ ∏ i ∈ s, (1 - f i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.prod_insert ha]
+    have hih := ih (fun i hi => hf0 i (Finset.mem_insert_of_mem hi))
+      (fun i hi => hf1 i (Finset.mem_insert_of_mem hi))
+    have ha0 := hf0 a (Finset.mem_insert_self a s)
+    have ha1 := hf1 a (Finset.mem_insert_self a s)
+    have hsum_nn : 0 ≤ ∑ i ∈ s, f i :=
+      Finset.sum_nonneg fun i hi => hf0 i (Finset.mem_insert_of_mem hi)
+    nlinarith
 
 /-- Exponential form of Bernoulli's inequality:
 `2 ^ (k + 1) * B ^ (B * (k + 1)) ≤ (B + 1) ^ (B * (k + 1))` for every `1 ≤ B`. -/

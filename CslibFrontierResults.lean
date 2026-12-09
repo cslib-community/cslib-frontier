@@ -113,6 +113,7 @@ import CslibFrontierResults.Entries.AdWords
 import CslibFrontierResults.Entries.RangeAvoidanceLocalPRG
 import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.CommunicationAmbiguity
+import CslibFrontierResults.Entries.LCSHardness
 import CslibFrontierResults.Entries.DistributedVectorClock
 import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
@@ -173,6 +174,7 @@ import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
 import CslibFrontierResults.Entries.SmolenskyExtensions
 import CslibFrontierResults.Entries.ODonnellDerandomization
+import CslibFrontierResults.Entries.BogdanovObataTrevisan
 import CslibFrontierResults.Entries.BabaiSzemerediReachability
 import CslibFrontierResults.Entries.CircuitLowerBoundsAndPIT
 import CslibFrontierResults.Entries.SanthanamWilliams
@@ -221,6 +223,7 @@ import CslibFrontierResults.Entries.StieltjesConcentration
 import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
 import CslibFrontierResults.Entries.LSHNoiseStability
+import CslibFrontierResults.Entries.SherstovBooleanAnalysis
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
 import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
@@ -253,6 +256,7 @@ import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.AC0ShortPointList
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
+import CslibFrontierResults.Entries.AuxPDASpace
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
@@ -297,6 +301,7 @@ import CslibFrontierResults.Entries.BanditRegret
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SzemerediTrotter
 import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
+import CslibFrontierResults.Entries.RelativizedArthurMerlin
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance

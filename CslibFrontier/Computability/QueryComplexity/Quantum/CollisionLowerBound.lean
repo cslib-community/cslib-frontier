@@ -432,23 +432,7 @@ private theorem orbitAvg_comp_perm {n : ℕ} (f₀ : Fin n → Fin n)
 private theorem card_perm_agree_on_embedding {n k : ℕ} (x y : Fin k ↪ Fin n) :
     (Finset.univ.filter fun π : Equiv.Perm (Fin n) => ∀ j : Fin k, π (x j) = y j).card =
       (n - k).factorial := by
-  let U : Finset (Fin n) := Finset.univ.image x
-  let f : Fin n → Fin n := Function.extend x y id
-  have hfx : ∀ j : Fin k, f (x j) = y j := fun j => x.injective.extend_apply y id j
-  have hfinj : Set.InjOn f U := by
-    intro a ha b hb hab
-    obtain ⟨i, -, rfl⟩ := mem_image.1 ha
-    obtain ⟨j, -, rfl⟩ := mem_image.1 hb
-    rw [hfx i, hfx j] at hab
-    exact congrArg x (y.injective hab)
-  have hcard := Equiv.Perm.card_filter_forall_eq_of_injOn U f hfinj
-  rw [Fintype.card_fin, Finset.card_image_of_injective _ x.injective, Finset.card_fin] at hcard
-  rw [← hcard]
-  congr 1
-  ext π
-  simp only [mem_filter, mem_univ, true_and, U, mem_image]
-  exact ⟨fun h _ ⟨j, hj⟩ => hj ▸ (h j).trans (hfx j).symm,
-    fun h j => (h (x j) ⟨j, rfl⟩).trans (hfx j)⟩
+  convert Equiv.Perm.card_filter_forall_embedding_eq x y <;> simp [Fintype.card_fin]
 
 private def embedIntoFibersEquiv {n k b : ℕ} (idx : Fin k → Fin b)
     (g : Fin b ↪ Fin n) (f₀ : Fin n → Fin n) :
