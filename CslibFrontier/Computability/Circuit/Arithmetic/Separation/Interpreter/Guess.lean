@@ -271,12 +271,7 @@ theorem gbit_ev (p : List Bool)
   have h1 : Ev θ (.cons (.mul (.quote (ofBits p))) (.quote .nil)) x [⟨4, 1, [p], one⟩] := by
     have := Ev.cons (Ev.mul (Ev.quote (θ := θ) (ofBits p) x)) (Ev.quote .nil x)
     simpa [Run.det, Run.seq, Run.tick, one] using this
-  have := Ev.ite (L := fun r => if r.out = .nil then [.det 1 .nil] else [⟨4, 1, [p], one⟩])
-      (Ev.guess (θ := θ) x)
-    (b := .cons (.mul (.quote (ofBits p))) (.quote .nil)) (c := .quote .nil)
-    (fun r _ h => by rw [ite_eq_right h]; exact h1)
-        (fun r _ h => by rw [ite_eq_left h]; exact Ev.quote .nil x)
-  simpa [Run.det, Run.seq, Run.tick, one, gbit] using this
+  simpa [Run.delay, Run.det, gbit] using Ev.ite_guess h1 (Ev.quote .nil x)
 
 /-- Guess the digits of a number; multiply by the powers of a constant. `ν i` is the exponent in
 the name that is

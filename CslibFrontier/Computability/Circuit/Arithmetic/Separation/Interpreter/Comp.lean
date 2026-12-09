@@ -107,20 +107,6 @@ theorem mem_bindW_of {Q : List (A × Tree)} {R : Tree → List (A × Tree)} {q r
 @[expose] def Gives (θ : List Bool → A) (F : Fm) (x o : Tree) (c : ℕ) : Prop :=
     Does θ F x [(1, o)] c
 
-/-- Evaluating `.ite .guess G H` delays and concatenates the accepting runs of `H` and `G`. -/
-theorem Ev.ite_guess {G H : Fm} {x : Tree} {l l' : List (Run A)}
-    (hG : Ev θ G x l) (hH : Ev θ H x l') :
-    Ev θ (.ite .guess G H) x ((l' ++ l).map (Run.delay 2)) := by
-  have := Ev.ite (L := fun r => if r.out = .nil then l' else l) (Ev.guess x)
-    (fun _ _ h => by rw [ite_eq_right h]; exact hG)
-    (fun _ _ h => by rw [ite_eq_left h]; exact hH)
-  convert this using 1
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
-    Run.det, Tree.one, _root_.ite_true, reduceCtorEq, _root_.ite_false]
-  congr 1 <;> refine List.map_congr_left fun r _ => ?_ <;>
-    simp only [Run.delay, Run.seq, Run.tick, one_mul, List.nil_append, Run.mk.injEq, and_true] <;>
-    omega
-
 namespace Does
 
 variable {F G H : Fm} {x : Tree} {Q : List (A × Tree)} {c d : ℕ}

@@ -56,16 +56,8 @@ theorem diagF_ev {κ : List Bool → R} {D z : Tree} {g : Fm} {cg tD : ℕ} {P :
       lZ.flatMap fun s => (evl θ (Fm.ofTree D) s.out).map fun t =>
           ((Run.det 1 D).seq s).seq t |>.tick t.out
     with hlD
-  have e := Ev.ite (b := .quote .nil) (c := app D (ZE .id g))
-      (L := fun r => if r.out = .nil then lD else [.det 1 .nil])
-    (Ev.guess (θ := θ) z) (fun r _ h => by rw [ite_eq_right h]; exact .quote .nil z)
-        (fun r _ h => by rw [ite_eq_left h]; exact eD)
-  have hl : ([.det 1 .nil, .det 1 Tree.one] : List (Run A)).flatMap (fun r =>
-      (if r.out = .nil then lD else [.det 1 .nil]).map fun s => (r.seq s).tick s.out) =
-      (lD.map fun s => ((Run.det 1 .nil).seq s).tick s.out) ++
-          [((Run.det 1 Tree.one).seq (.det 1 .nil)).tick .nil] := by
-    simp [Run.det, Tree.one]
-  rw [hl] at e
+  have e := Ev.ite_guess (.quote .nil z) eD
+  rw [List.map_append, List.map_cons, List.map_nil] at e
   refine ⟨_, e, ?_, ?_⟩
   · intro r hr
     rw [List.mem_append] at hr
@@ -77,10 +69,10 @@ theorem diagF_ev {κ : List Bool → R} {D z : Tree} {g : Fm} {cg tD : ℕ} {P :
       rw [h4] at ht
       obtain ⟨c1, p1⟩ := (hD q hq).2 t ht
       refine ⟨?_, ?_⟩
-      · simp only [Run.seq, Run.tick, Run.det] at h1 ⊢
+      · simp only [Run.delay]
         omega
       · intro n hn
-        simp only [Run.seq, Run.tick, Run.det, List.nil_append] at hn
+        simp only [Run.delay] at hn
         rw [h2, List.mem_append] at hn
         rcases hn with hn | hn
         · exact h5 n hn
@@ -88,21 +80,20 @@ theorem diagF_ev {κ : List Bool → R} {D z : Tree} {g : Fm} {cg tD : ℕ} {P :
     · simp only [List.mem_singleton] at hr
       subst hr
       refine ⟨?_, ?_⟩
-      · simp only [Run.seq, Run.tick, Run.det]
+      · simp only [Run.delay, Run.det]
         omega
-      · simp [Run.seq, Run.tick, Run.det]
-  · have s1 : val κ (lD.map fun s => ((Run.det 1 .nil).seq s).tick s.out) = val κ lD := by
-      simp [val, Function.comp_def, wt_tick, wt_seq, wt_det]
+      · simp [Run.delay, Run.det]
+  · have s1 : val κ (lD.map (Run.delay 2)) = val κ lD := by
+      rw [val, List.map_map]
+      rfl
     have s2 : val κ lD = (Q.map fun q => q.2 * val κ (evl θ (Fm.ofTree D) (zq z z q.1))).sum := by
       rw [val_eq_sumF, hlD, sumF_app]
       simp only [val_eq_sumF]
       exact sum_rel (c := fun q : Bt × R => q.2) (o := fun q : Bt × R => zq z z q.1)
         (rZ.imp fun r q hr => ⟨hr.1, hr.2.1⟩)
     rw [← s2, ← s1]
-    simp only
-        [val, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
-            List.sum_nil,
-      wt_tick, wt_seq, wt_det, mul_one, add_zero]
+    simp only [val, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
+      List.sum_nil, wt, Run.delay, Run.det, map_one, List.prod_nil, mul_one, add_zero]
     ring
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

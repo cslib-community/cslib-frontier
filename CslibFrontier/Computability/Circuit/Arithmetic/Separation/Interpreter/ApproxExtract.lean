@@ -99,30 +99,18 @@ private theorem chT_ev {κ : List Bool → E} {S : Set (List Bool)} {c : ℕ} {x
         (o := fun w => o (true :: w)) fun w hw => h _ (by simp [hw])
     obtain ⟨l0, e0, r0⟩ := ih (f := fun w => f (false :: w))
         (o := fun w => o (false :: w)) fun w hw => h _ (by simp [hw])
-    refine ⟨_, Ev.ite (L := fun r => if r.out = .nil then l0 else l1) (Ev.guess x)
-      (fun r _ h => by rw [ite_eq_right h]; exact e1)
-          (fun r _ h => by rw [ite_eq_left h]; exact e0), ?_⟩
-    simp only
-        [KT.words, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
-            List.map_map,
-      Run.det, Tree.one, ite_true, reduceCtorEq, ite_false, Function.comp_def]
+    refine ⟨_, Ev.ite_guess e1 e0, ?_⟩
+    simp only [KT.words, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
+      List.map_map, Function.comp_def]
     refine List.rel_append ?_ ?_ <;> rw [List.forall₂_map_left_iff]
-    · refine r0.imp fun r q hr => ⟨?_, ?_, ?_, ?_, ?_⟩
-      · simp [Run.seq, Run.tick, hr.th]
-      · simp [Run.seq, Run.tick, hr.out]
-      · simpa [Run.seq, Run.tick] using hr.bill
-      · simpa [Run.seq, Run.tick] using hr.names
-      · have := hr.cost
-        simp only [Run.seq, Run.tick]
-        omega
-    · refine r1.imp fun r q hr => ⟨?_, ?_, ?_, ?_, ?_⟩
-      · simp [Run.seq, Run.tick, hr.th]
-      · simp [Run.seq, Run.tick, hr.out]
-      · simpa [Run.seq, Run.tick] using hr.bill
-      · simpa [Run.seq, Run.tick] using hr.names
-      · have := hr.cost
-        simp only [Run.seq, Run.tick]
-        omega
+    · refine r0.imp fun r q hr => ⟨hr.th, hr.out, hr.bill, hr.names, ?_⟩
+      have := hr.cost
+      simp only [Run.delay]
+      omega
+    · refine r1.imp fun r q hr => ⟨hr.th, hr.out, hr.bill, hr.names, ?_⟩
+      have := hr.cost
+      simp only [Run.delay]
+      omega
 
 end Choice
 
