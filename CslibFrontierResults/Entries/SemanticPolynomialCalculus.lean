@@ -126,8 +126,14 @@ register_result "semantic-sigma-pi-sigma-size-from-rank" where
     Cslib.Logic.PL.SemanticPC.exists_annihilator_of_le_rank,
     Cslib.Logic.PL.SemanticPC.exists_annihilator_of_two_mul_choose_lt
   ]
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages. The source is a preprint that is not peer reviewed."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-jetski-a29a-12923-r2 at \
+    c896477d3f of the 10 November 2026 release of ECCC TR26-316 (SHA-256 \
+    22df9fe9576edb899510e109d43515d7b0ff282b8e1c7bd5283c8ed683dcab60), checking Sections 2.1 \
+    and 2.2 and Section 4 through Theorem 4.4 and Lemma 4.7 with their proofs, and opening the \
+    definitions the statements name, in \
+    https://github.com/cslib-community/cslib-frontier/pull/12923#issuecomment-7537942979. \
+    The source is a preprint that is not peer reviewed."
   scope := "Over ZMod 2. A line is a ΣΠΣ circuit (SigmaPiSigma V, a list of lists of affine \
     forms), read through the set of points where it vanishes, and a refutation is \
     IsSemanticRefutation: every line is the zero set of an axiom, the whole cube, or contains the \
