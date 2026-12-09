@@ -16,18 +16,16 @@ to check both classic and split Lean metadata readers as well as the lexical reg
 from __future__ import annotations
 
 import argparse
-import bisect
-from collections import Counter, defaultdict
-from collections.abc import Iterable
 import hashlib
 import json
 import re
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lean_outputs import (  # noqa: E402
-    ATTR_BLOCK, DEFAULT_BUILD_DIR, GLOB_ROOTS, IDENT, ROOT, ROOTS,
+    ATTR_BLOCK, ATTRIBUTE_COMMAND, COMMAND_START, DEFAULT_BUILD_DIR, GLOB_ROOTS, IDENT, ROOT, ROOTS,
     Library, check_outputs, collect_declarations, is_internal, load_constants, module_role, run,
     source_path,
 )
@@ -41,144 +39,49 @@ TIDY_INTERNAL_PREFIXES = (
     "CslibFrontierTests/Machines/Turing/MultiTape/Internal/",
 )
 BRIDGE_TOKEN = re.compile(r"\.(?:tidy|of_tidy)(?![\w'!?])")
-LOCAL_FUN_PROP = re.compile(r"\s*(?:local|scoped)\s+fun_prop(?=\Z|[\s(])")
-INLINE_DECL = re.compile(
-    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
-    r"(?:theorem|lemma|def|abbrev|instance|opaque)\s+"
-)
-INDENTED_ATTRIBUTE_COMMAND = re.compile(
-    r"^[ \t]*attribute\s*\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]", re.M
-)
-INDENTED_COMMAND_START = re.compile(
-    r"^[ \t]*(?:@\[|/--|/-!|#|(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
-    r"scoped|local|meta)\s+)*(?:theorem|lemma|def|abbrev|opaque|axiom|instance|structure|class|"
-    r"inductive|example|namespace|section|end|open|universe|variable|include|omit|attribute|"
-    r"set_option|syntax|macro|macro_rules|elab|elab_rules|notation|notation3|infixl|infixr|infix|"
-    r"prefix|postfix|initialize|mutual|export|alias|register_simp_attr|declare_aesop_rule_sets|"
-    r"add_decl_doc|deriving)(?![\w'!?]))", re.M
-)
-SKIP_WS = re.compile(r"\s*")
-MENTIONS_TIDY = re.compile(r"Tidily|IsTidy|\.(?:of_)?tidy\b")
+LOCAL_FUN_PROP = re.compile(r"(?:^|,)\s*local\s+fun_prop\s*(?:,|$)")
 
 
-def has_local_fun_prop(attr_text: str) -> bool:
-    """Whether an attribute list contains a top-level `local` or `scoped` `fun_prop` item."""
-    if "fun_prop" not in attr_text:
-        return False
-    depth = 0
-    start = 0
-    for i, ch in enumerate(attr_text):
-        if ch in "([{":
-            depth += 1
-        elif ch in ")]}" and depth > 0:
-            depth -= 1
-        elif ch == "," and depth == 0:
-            if LOCAL_FUN_PROP.match(attr_text, start, i):
-                return True
-            start = i + 1
-    return LOCAL_FUN_PROP.match(attr_text, start) is not None
-
-
-def build_suffix_index(names: Iterable[str]) -> dict[str, list[str]]:
-    """Map each dot-separated suffix of every name to its sorted matching full names."""
-    index: dict[str, list[str]] = defaultdict(list)
-    for name in sorted(set(names)):
-        parts = name.split(".")
-        for i in range(len(parts)):
-            index[".".join(parts[i:])].append(name)
-    return dict(index)
-
-
-def _newline_offsets(text: str) -> list[int]:
-    offsets: list[int] = []
-    pos = text.find("\n")
-    while pos != -1:
-        offsets.append(pos)
-        pos = text.find("\n", pos + 1)
-    return offsets
-
-
-def tidy_source_signals(
-    text: str,
-    tidy_names: set[str],
-    known_names: set[str] | None = None,
-    *,
-    code: str | None = None,
-    tidy_index: dict[str, list[str]] | None = None,
-) -> dict:
-    """Lexical bridge occurrences and local/scoped registrations of known tidy-typed constants.
+def tidy_source_signals(text: str, tidy_names: set[str], known_names: set[str] | None = None
+                        ) -> dict:
+    """Lexical bridge occurrences and local registrations of known tidy-typed constants.
 
     Reuse the comment/string/character masks and attribute parser. Name suffix matching is
     conservative: an ambiguous suffix counts if any candidate has a tidy type. Unresolved
     local registrations are retained for review, not silently called plain. This does not
     expand macros, resolve local notation, or count semantic pairs of bridge applications.
     """
-    if code is None:
-        code = masks(text)[1]
-    newline_positions: list[int] | None = None
-
-    def line_at(pos: int) -> int:
-        nonlocal newline_positions
-        if newline_positions is None:
-            newline_positions = _newline_offsets(code)
-        return bisect.bisect_left(newline_positions, pos) + 1
-
-    bridges = [{"line": line_at(m.start()), "bridge": m[0][1:]}
-               for m in BRIDGE_TOKEN.finditer(code)]
+    code = masks(text)[1]
+    bridges = [{"line": code.count("\n", 0, m.start()) + 1,
+                "bridge": m[0][1:]} for m in BRIDGE_TOKEN.finditer(code)]
     local, unresolved = [], []
-    if "fun_prop" not in code:
-        return {"bridges": bridges, "local_tidy_fun_prop": local,
-                "unresolved_local_fun_prop": unresolved}
-    inline_blocks = list(ATTR_BLOCK.finditer(code))
-    chain_end = [0] * len(inline_blocks)
-    for idx in range(len(inline_blocks) - 1, -1, -1):
-        ws_end = SKIP_WS.match(code, inline_blocks[idx].end()).end()
-        if idx + 1 < len(inline_blocks) and ws_end == inline_blocks[idx + 1].start():
-            chain_end[idx] = chain_end[idx + 1]
-        else:
-            chain_end[idx] = ws_end
-    blocks: list[tuple[re.Match[str], int | None]] = [
-        (m, chain_end[idx]) for idx, m in enumerate(inline_blocks) if has_local_fun_prop(m[1])
-    ]
-    blocks += [(m, None) for m in INDENTED_ATTRIBUTE_COMMAND.finditer(code) if has_local_fun_prop(m[1])]
-    if not blocks:
-        return {"bridges": bridges, "local_tidy_fun_prop": local,
-                "unresolved_local_fun_prop": unresolved}
-    blocks.sort(key=lambda x: x[0].start())
-    known = known_names or ()
-    local_index: dict[str, list[str]] | None = None
-    for block, decl_pos in blocks:
+    blocks = [(m, False) for m in ATTR_BLOCK.finditer(code)]
+    blocks += [(m, True) for m in ATTRIBUTE_COMMAND.finditer(code)]
+    for block, command in sorted(blocks, key=lambda x: x[0].start()):
+        if not LOCAL_FUN_PROP.search(block[1]):
+            continue
+        after = code[block.end():]
         # An attribute command names one or more targets; an inline attribute precedes a decl.
-        if decl_pos is None:
-            following = INDENTED_COMMAND_START.search(code, block.end())
+        if command:
+            following = next(COMMAND_START.finditer(code, block.end()), None)
             target_text = code[block.end():following.start() if following else len(code)]
             targets = IDENT.findall(target_text)
             targets = targets[:targets.index("in")] if "in" in targets else targets
         else:
-            decl = INLINE_DECL.match(code, decl_pos)
-            target = IDENT.match(code, decl.end()) if decl else None
+            decl = re.match(r"\s*(?:(?:public|private|protected|noncomputable|unsafe|partial|"
+                            r"nonrec|meta)\s+)*(?:theorem|lemma|def|abbrev|instance|opaque)\s+",
+                            after)
+            target = IDENT.match(after, decl.end()) if decl else None
             targets = [target[0]] if target else []
-        line = line_at(block.start())
+        line = code.count("\n", 0, block.start()) + 1
         if not targets:
             unresolved.append({"line": line, "target": None})
-            continue
-        if local_index is None and tidy_names:
-            local_index = build_suffix_index(tidy_names)
         for target in targets:
             row = {"line": line, "target": target}
-            pub = tidy_index.get(target) if tidy_index else None
-            priv = local_index.get(target) if local_index else None
-            if pub and priv:
-                candidates = sorted(set(pub) | set(priv))
-            elif pub:
-                candidates = list(pub)
-            elif priv:
-                candidates = list(priv)
-            else:
-                candidates = []
+            candidates = [n for n in tidy_names if n == target or n.endswith("." + target)]
             if candidates:
-                local.append({**row, "candidates": candidates})
-            elif target not in known:
+                local.append({**row, "candidates": sorted(candidates)})
+            elif target not in (known_names or set()):
                 unresolved.append(row)
     return {"bridges": bridges, "local_tidy_fun_prop": local,
             "unresolved_local_fun_prop": unresolved}
@@ -229,7 +132,6 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
     known_suffixes = {".".join(parts[i:]) for n in constants
                       for parts in [n.split(".")] for i in range(len(parts))}
     public_tidy_names = {n for n in tidy_names if not n.startswith("_private.")}
-    public_tidy_index = build_suffix_index(public_tidy_names)
     private_tidy_names: dict[str, set[str]] = defaultdict(set)
     for n in tidy_names - public_tidy_names:
         private_tidy_names[constants[n]["m"]].add(n)
@@ -242,28 +144,14 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
     sources = [(m, source_path(m), True) for m in modules]
     sources += [(str(p.relative_to(ROOT)), p, False) for p in sorted(
         (ROOT / "guide").rglob("*.lean")) if ".lake" not in p.parts]
-    source_hash = hashlib.sha256()
-    for path in (source_path(root) for root in ROOTS if root not in GLOB_ROOTS):
-        source_hash.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
-        source_hash.update(path.read_bytes() + b"\0")
     for module, path, metadata in sources:
         rel = path.relative_to(ROOT).as_posix()
-        raw = path.read_bytes()
-        source_hash.update(rel.encode() + b"\0")
-        source_hash.update(raw + b"\0")
         if any(rel.startswith(p) for p in prefixes):
             continue
-        text = raw.decode("utf-8")
-        if "\r" in text:
-            text = text.replace("\r\n", "\n").replace("\r", "\n")
-        code = masks(text)[1]
-        signals = tidy_source_signals(
-            text,
-            private_tidy_names[module],
-            known_suffixes,
-            code=code,
-            tidy_index=public_tidy_index,
-        )
+        text = path.read_text()
+        signals = tidy_source_signals(text,
+                                      public_tidy_names | private_tidy_names[module],
+                                      known_suffixes)
         private = private_by_module[module] if metadata else None
         counts = {"public_tidy_statements": public_by_module[module]
                   if module.startswith("CslibFrontier.") else None,
@@ -272,10 +160,16 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
                   "bridge_occurrences": len(signals["bridges"])}
         rows.append({"module": module, "path": rel,
                      "role": module_role(module) if metadata else "guide", "counts": counts,
-                     "mentions_tidy": bool(MENTIONS_TIDY.search(code)),
+                     "mentions_tidy": bool(re.search(r"Tidily|IsTidy|\.(?:of_)?tidy\b",
+                                                       masks(text)[1])),
                      "private_tidy_declarations": private, **signals})
     keys = ("public_tidy_statements", "private_tidy_declarations",
             "local_tidy_fun_prop", "bridge_occurrences")
+    source_hash = hashlib.sha256()
+    for path in ([source_path(root) for root in ROOTS if root not in GLOB_ROOTS]
+                 + [p for _, p, _ in sources]):
+        source_hash.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
+        source_hash.update(path.read_bytes() + b"\0")
     provenance = {"revision": run(["git", "rev-parse", "HEAD"], capture_output=True).stdout.strip(),
                   "tree": run(["git", "rev-parse", "HEAD^{tree}"], capture_output=True).stdout.strip(),
                   "dirty": bool(run(["git", "status", "--porcelain"],
@@ -304,8 +198,6 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
 
 def tidy_usage_markdown(report: dict, top: int = 20) -> str:
     """Human view of the same report-only per-module data, with full detail in JSON."""
-    if top < 0:
-        raise ValueError(f"top must be non-negative, got {top}")
     out = ["### Proof-internal tidy usage (S4, report only)", "",
            "Measurement excludes: " + ", ".join(f"`{p}`" for p in report["internal_prefixes"]),
            "", "| Module | Public tidy statements | Private tidy declarations | Local tidy "
@@ -336,8 +228,6 @@ def main(argv: list[str] | None = None) -> int:
                         help="replace default prefixes with these repo-relative directories; "
                         "repeat for multiple directories (measurement only)")
     args = parser.parse_args(argv)
-    if args.top < 0:
-        parser.error("--top must be non-negative")
     prefixes = tuple(args.internal_prefix or TIDY_INTERNAL_PREFIXES)
     if any(not p.endswith("/") or p.startswith("/") or ".." in Path(p).parts for p in prefixes):
         parser.error("internal prefixes must be repo-relative directories ending in /")

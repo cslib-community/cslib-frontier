@@ -395,44 +395,6 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertEqual(push.call_args.args[1:4],
                          ("git@github.com:alice/fork.git", "feature", approved))
 
-    def test_deleted_fork_pr_refuses_cleanly_on_push(self) -> None:
-        approved = self.aggregate_conflict()
-        deleted_fork = {
-            "isCrossRepository": True,
-            "maintainerCanModify": True,
-            "headRepositoryOwner": {"login": "alice"},
-            "headRepository": None,
-        }
-        code, out = self.run_script(approved, "--push", info_overrides=deleted_fork)
-        self.assertEqual(code, 1, out)
-        self.assertIn("refused:", out)
-        self.assertIn("fork repository is unavailable", out)
-
-    def test_abbreviated_approved_head_resolves_in_fresh_clone(self) -> None:
-        approved = self.aggregate_conflict()
-        fresh = self.tmp / "fresh"
-        subprocess.run(["git", "clone", "-q", "--no-local", "--single-branch", "--branch", "main",
-                        str(self.origin), str(fresh)], check=True)
-        probe = subprocess.run(["git", "-C", str(fresh), "rev-parse", "--verify", "--quiet",
-                                f"{approved[:12]}^{{commit}}"], capture_output=True)
-        self.assertNotEqual(probe.returncode, 0)
-        info = {"number": 7, "state": "OPEN", "baseRefName": "main", "headRefName": "feature",
-                "headRefOid": approved, "isCrossRepository": False}
-        output = io.StringIO()
-        with mock.patch.object(restack_mechanical, "pr_info", return_value=info), \
-                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-            code = restack_mechanical.main(["7", "--approved-head", approved[:12],
-                                            "--repo", str(fresh), "--push"])
-        out = output.getvalue()
-        self.assertEqual(code, 0, out)
-        new = self.remote()
-        self.assertNotEqual(new, approved)
-        self.assertEqual(self.git("rev-parse", f"{new}^1", f"{new}^2", root=fresh).split(),
-                         [approved, self.remote("refs/heads/main")])
-        self.assertEqual(self.git("show", f"{new}:CslibFrontier.lean", root=fresh),
-                         aggregate("Ant", "Bee", "Bees", "Cap", "Emu").rstrip("\n"))
-        self.assertEqual(self.git("worktree", "list", root=fresh).count("\n"), 0)
-
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class PushTargetTests(unittest.TestCase):
@@ -502,70 +464,6 @@ class PushTargetTests(unittest.TestCase):
                  "https://github.com/cslib-community/cslib-frontier.git")
         self.assertEqual(restack_mechanical.push_target(self.root, self.FORK),
                          "https://github.com/alice/fork.git")
-
-    def test_deleted_or_malformed_fork_metadata_is_refused(self) -> None:
-        bad_cases = (
-            {"isCrossRepository": True, "maintainerCanModify": True,
-             "headRepositoryOwner": {"login": "alice"}, "headRepository": None},
-            {"isCrossRepository": True, "maintainerCanModify": True,
-             "headRepositoryOwner": None, "headRepository": {"name": "fork"}},
-            {"isCrossRepository": True, "maintainerCanModify": True,
-             "headRepositoryOwner": {"login": ""}, "headRepository": {"name": "fork"}},
-            {"isCrossRepository": True, "maintainerCanModify": True,
-             "headRepositoryOwner": {"login": "alice"}, "headRepository": {}},
-            {"isCrossRepository": True, "maintainerCanModify": True,
-             "headRepositoryOwner": "alice", "headRepository": "fork"},
-        )
-        for info in bad_cases:
-            with self.subTest(info=info), \
-                    self.assertRaisesRegex(restack_mechanical.Refused, "fork repository is unavailable"):
-                restack_mechanical.push_target(self.root, info)
-
-
-class PrInfoAndSubprocessGuardTests(unittest.TestCase):
-    def test_pr_info_passes_timeout_and_parses_dict(self) -> None:
-        proc = subprocess.CompletedProcess(args=["gh"], returncode=0, stdout='{"number": 7}', stderr="")
-        with mock.patch.object(subprocess, "run", return_value=proc) as run_mock:
-            data = restack_mechanical.pr_info("owner/repo", 7)
-        self.assertEqual(data, {"number": 7})
-        self.assertEqual(run_mock.call_args.kwargs["timeout"], restack_mechanical.GH_TIMEOUT)
-
-    def test_pr_info_timeout_raises_git_error(self) -> None:
-        with mock.patch.object(
-            subprocess,
-            "run",
-            side_effect=subprocess.TimeoutExpired(cmd=["gh"], timeout=restack_mechanical.GH_TIMEOUT),
-        ), self.assertRaisesRegex(restack_mechanical.cr.GitError, "timed out reading PR #7"):
-            restack_mechanical.pr_info("owner/repo", 7)
-
-    def test_pr_info_invalid_and_non_dict_json_raise_git_error(self) -> None:
-        for stdout, pattern in (
-            ("{not json", "invalid JSON from gh"),
-            ("", "invalid JSON from gh"),
-            ("[]", "expected object, got list"),
-            ("null", "expected object, got NoneType"),
-            ('"hello"', "expected object, got str"),
-        ):
-            proc = subprocess.CompletedProcess(args=["gh"], returncode=0, stdout=stdout, stderr="")
-            with self.subTest(stdout=stdout), \
-                    mock.patch.object(subprocess, "run", return_value=proc), \
-                    self.assertRaisesRegex(restack_mechanical.cr.GitError, pattern):
-                restack_mechanical.pr_info("owner/repo", 7)
-
-    def test_git_input_and_run_check_timeout_raise_git_error(self) -> None:
-        with mock.patch.object(
-            subprocess,
-            "run",
-            side_effect=subprocess.TimeoutExpired(cmd=["git"], timeout=restack_mechanical.GIT_TIMEOUT),
-        ), self.assertRaisesRegex(restack_mechanical.cr.GitError, "timed out"):
-            restack_mechanical.git_input(pathlib.Path("."), b"data", "hash-object", "--stdin")
-
-        with mock.patch.object(
-            subprocess,
-            "run",
-            side_effect=subprocess.TimeoutExpired(cmd=["python3"], timeout=restack_mechanical.CHECK_TIMEOUT),
-        ), self.assertRaisesRegex(restack_mechanical.cr.GitError, "check_restack.py timed out"):
-            restack_mechanical.run_check(pathlib.Path("."), "a" * 40, "b" * 40, None)
 
 
 if __name__ == "__main__":

@@ -215,6 +215,57 @@ def unpermStep (u : PageUnpermState) : PageUnpermState × List PhysSwap :=
   else
     (u, [])
 
+/-- Equation lemma for `PageUnpermState.beginUnperm`. -/
+theorem beginUnperm_def (u : PageUnpermState) :
+    u.beginUnperm =
+      if u.cleanPhase = 0 ∧ u.st.virtLen false = 0 then
+        ⟨u.st, if u.st.job = .idle then 2 else 1, 0, 0⟩
+      else
+        u := by
+  unfold beginUnperm
+  rfl
+
+/-- Equation lemma for `PageUnpermState.unpermStep`. -/
+theorem unpermStep_def (u : PageUnpermState) :
+    u.unpermStep =
+      let st := u.st
+      let B := st.pageSize
+      let Q := st.fullPages true
+      if u.cleanPhase = 1 then
+        if st.job = .idle then
+          (⟨st, 2, min u.cleanVp Q, 0⟩, [])
+        else
+          let (st', sws) := st.tick
+          (⟨st', 1, min u.cleanVp (st'.fullPages true), 0⟩, sws)
+      else if u.cleanPhase = 2 then
+        if u.cleanOff = 0 then
+          if Q ≤ u.cleanVp then
+            (⟨st, 3, 0, 0⟩, [])
+          else
+            let P_cur := st.pageOf true u.cleanVp
+            if P_cur = u.cleanVp then
+              (⟨st, 2, u.cleanVp + 1, 0⟩, [])
+            else
+              (⟨st, 2, u.cleanVp, 1⟩, [⟨P_cur * B, u.cleanVp * B⟩])
+        else if u.cleanOff < B then
+          let P_cur := st.pageOf true u.cleanVp
+          (⟨st, 2, u.cleanVp, u.cleanOff + 1⟩,
+            [⟨P_cur * B + u.cleanOff, u.cleanVp * B + u.cleanOff⟩])
+        else
+          let st_ms := (st.swapPhysPages (st.pageOf true u.cleanVp) u.cleanVp).maybeStartJob
+          let ph' := if st_ms.job = .idle then 2 else 1
+          (⟨st_ms, ph', min (u.cleanVp + 1) (st_ms.fullPages true), 0⟩, [])
+      else if u.cleanPhase = 3 then
+        if st.tailCount true ≤ u.cleanVp then
+          (⟨st, 4, u.cleanVp, 0⟩, [])
+        else
+          let (st', sws) := st.swapTailSlots (st.tailPhys true u.cleanVp) (Q * B + u.cleanVp)
+          (⟨st', 3, u.cleanVp + 1, 0⟩, sws)
+      else
+        (u, []) := by
+  unfold unpermStep
+  rfl
+
 private def slotOp (u : PageUnpermState) (wbRes : PagePairState × List PhysSwap)
     (actRes : PageUnpermState × List PhysSwap) : PageUnpermState × List PhysSwap :=
   if u.cleanPhase = 0 then
