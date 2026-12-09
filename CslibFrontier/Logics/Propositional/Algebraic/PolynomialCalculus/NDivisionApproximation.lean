@@ -28,8 +28,8 @@ functions of degree at most `w` is approximated by `a = ∏ l, (1 + q l)`, with 
 combination of the functions `1 + g j`. Then `a` has degree at most `r w` and `a T = T`, and the
 error `T + a` has few multiples of low degree on the points of the division: the space
 `(T + a) B^{≤k}_{F₀}` has dimension at most `H(k) (1 - H(k - w) / (2 H(k)))^r`, for the Hilbert
-function `H` of the division (`Cslib.Logic.PL.PC.exists_approximation`). When `2 w ≤ k` and
-`3 k ≤ n`, this is at most `2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w)`
+function `H` of the division (`Cslib.Logic.PL.PC.exists_approximation`). When `2 w ≤ k`,
+`3 k ≤ n` and `h ≥ 1`, this is at most `2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w)`
 (`Cslib.Logic.PL.PC.exists_approximation_exp`).
 
 As in `Cslib.Logic.PL.PC.nDivisionIndicator`, the space `a B^{≤k}_{F₀}` is the image of the
