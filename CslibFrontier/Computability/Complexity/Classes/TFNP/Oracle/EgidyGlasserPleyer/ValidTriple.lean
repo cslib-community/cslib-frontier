@@ -61,10 +61,10 @@ larger domains, and Claims 33 and 34 state `w ≠ w'`.
 * `Triple.Valid.withDelta_of_le`, `Triple.Safe.withDelta`: Claims 35 and 36.
 * `Triple.Valid.withRho_of_le`, `Triple.Valid.withRho_of_encodesAt`: Claims 37 and 38.
 * `Triple.Safe.exists_acceptingPaths_eq_empty`: Claim 39. Its assumption (4) is taken over the
-  codewords `code(j, u)` in `C_j`, as the source's proof uses it, not over all of `C`. Its
+  codewords `code(j, u)` in *C_j*, as the source's proof uses it, not over all of `C`. Its
   conclusion is stated as: some valid extension `(w', ϱ, Δ)` has a word `u` with `code(j, u)` in
   `dom w'` and `α^{w''}(j, u) = ∅` for every extension `w''` of `w'`; with `w'' = ofSet A` this
-  says that `N_j^A` rejects `u` for every language `A` extending `w'`.
+  says that *N_j^A* rejects `u` for every language `A` extending `w'`.
 
 ## References
 
