@@ -249,6 +249,23 @@ theorem answer_inSpace {τ : Type} (encT : τ ↪ List Bool) :
       (fun q => (encMachineState τ encT q).length) := by
   space [answer, result]
 
+/-- Private step-base record `(param, controller, readChoice)` passed alongside the optional
+active callee inside `machine_next_withParameter_inSpace`. -/
+private structure StepBase (κ : Type) where
+  /-- Extra immutable callback parameter (`encK`). -/
+  param : κ
+  /-- Suspended outer round controller state (`encState`). -/
+  controller : State
+  /-- Input bit read and nondeterministic branch choice (`encReadChoice`). -/
+  readChoice : Option Bool × Bool
+
+/-- Purely private flat right-nested encoding of `StepBase κ`: framed `encK` `param`, framed
+`encState` `controller`, then `encReadChoice` `readChoice`. -/
+private enc_structure encStepBase (κ : Type) (encK : κ ↪ List Bool) : StepBase κ where
+  param : encK,
+  controller : encState,
+  readChoice : encReadChoice
+
 /-- Step the scalar round with an extra immutable parameter for callback entry. -/
 theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bool)
     (encT : τ ↪ List Bool)
@@ -264,35 +281,38 @@ theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bo
     ComputableInSpace (fun ((k, q), read, choice) => (machine ctx N (start k) finish).next
       (q, read, choice)) encStep (encMachineState τ encT) (fun p => (encStep p).length) := by
   intro encStep
-  let encBase := encProd (encProd encK encState) encReadChoice
+  let encBase := encStepBase κ encK
   refine of_enc_eq (encB := encMachineState τ encT) (budget_comp_linear
     (encB := encProd encBase (encSilentOption encT))
     (f := fun p : (κ × MachineState τ) × Option Bool × Bool =>
-      (((p.1.1, p.1.2.controller), p.2), p.1.2.callee))
+      (⟨p.1.1, p.1.2.controller, p.2⟩, p.1.2.callee))
     (optionElimSnd
-      (f := fun p : (κ × State) × Option Bool × Bool =>
-        if p.2.2 then MachineState.mk (advance p.1.2 none) none
-        else MachineState.mk p.1.2 (some (start p.1.1 p.1.2.context (request p.1.2))))
-      (g := fun p : ((κ × State) × Option Bool × Bool) × τ =>
+      (f := fun b : StepBase κ =>
+        if b.readChoice.2 then MachineState.mk (advance b.controller none) none
+        else MachineState.mk b.controller (some (start b.param b.controller.context
+          (request b.controller))))
+      (g := fun p : StepBase κ × τ =>
         if N.halted p.2 then
-          if p.1.2.2 then MachineState.mk (advance p.1.1.2 none) none
-          else MachineState.mk (advance p.1.1.2 (finish p.2)) none
-        else MachineState.mk p.1.1.2 (some (N.next (p.2, p.1.2))))
+          if p.1.readChoice.2 then MachineState.mk (advance p.1.controller none) none
+          else MachineState.mk (advance p.1.controller (finish p.2)) none
+        else MachineState.mk p.1.controller (some (N.next (p.2, p.1.readChoice))))
       ?_ ?_) (by space)) ?_
   · have : ComputableInSpace
-        (fun p : (κ × State) × Option Bool × Bool => start p.1.1 p.1.2.context (request p.1.2))
-        encBase encT (fun p => (encBase p).length) :=
-      (budget_comp_linear hs (fst (encProd encK encState) encReadChoice)).of_enc_eq fun _ => rfl
+        (fun b : StepBase κ => start b.param b.controller.context (request b.controller))
+        encBase encT (fun b => (encBase b).length) :=
+      (budget_comp_linear hs (by space : ComputableInSpace
+        (fun b : StepBase κ => (b.param, b.controller))
+        encBase (encProd encK encState) fun b => (encBase b).length)).of_enc_eq fun _ => rfl
     have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : (κ × State) × Option Bool × Bool => (p.1.2, (none : Option Bool)))
-      encBase (encProd encState (encSilentOption encBool)) fun p => (encBase p).length)
+      (fun b : StepBase κ => (b.controller, (none : Option Bool)))
+      encBase (encProd encState (encSilentOption encBool)) fun b => (encBase b).length)
     space
   · have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : ((κ × State) × Option Bool × Bool) × τ => (p.1.1.2, (none : Option Bool)))
+      (fun p : StepBase κ × τ => (p.1.controller, (none : Option Bool)))
       (encProd encBase encT) (encProd encState (encSilentOption encBool))
       fun p => (encProd encBase encT p).length)
     have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : ((κ × State) × Option Bool × Bool) × τ => (p.1.1.2, finish p.2))
+      (fun p : StepBase κ × τ => (p.1.controller, finish p.2))
       (encProd encBase encT) (encProd encState (encSilentOption encBool))
       fun p => (encProd encBase encT p).length)
     space

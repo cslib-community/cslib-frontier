@@ -11,6 +11,7 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedCount
 import CslibFrontier.Tactic.PolyTime
@@ -300,6 +301,26 @@ private theorem computableInPolyTime_countTake {γ : Type} {encIn : γ ↪ List 
   rw [htk, List.count]
   congr 2
 
+/-- Private flat input bundle `(groups, group, edges, packets)` for `childHalf`. -/
+private structure ChildView where
+  /-- Vertex group assignment list (binary `encList encNat`). -/
+  groups : List ℕ
+  /-- Target group index `g` (binary `encNat`). -/
+  group : ℕ
+  /-- Parent `(row, column)` edges (binary `encList (encProd encNat encNat)`). -/
+  edges : List (ℕ × ℕ)
+  /-- Packet index per edge (binary `encList encNat`). -/
+  packets : List ℕ
+
+/-- Purely private flat right-nested encoding of `ChildView`: framed `encList encNat` `groups`,
+framed binary `group`, framed `encList (encProd encNat encNat)` `edges`, then `encList encNat`
+`packets`. -/
+private enc_structure encChildView : ChildView where
+  groups : (encList encNat),
+  group : encNat,
+  edges : (encList (encProd encNat encNat)),
+  packets : (encList encNat)
+
 /-- One half of the child edges: the ports at the end `sel` of group `g`. -/
 private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
     (hsel : ComputableInPolyTime sel (encProd encNat encNat) encNat) :
@@ -307,29 +328,35 @@ private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
       ((x.2.1.zip x.2.2).filter fun q => x.1.1.getD (sel q.1) 0 = x.1.2).map
         fun q => ((x.1.1.take (sel q.1)).count x.1.2, x.1.1.count x.1.2 + q.2))
       encChildInput (encList (encProd encNat encNat)) := by
-  unfold encChildInput
-  let encI := encProd (encProd (encList encNat) encNat)
-    (encProd (encList (encProd encNat encNat)) (encList encNat))
-  let encQ := encProd encI (encProd (encProd encNat encNat) encNat)
-  have hget : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      p.1.1.1.getD (sel p.2.1) 0) encQ encNat :=
-    ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
-  have hrank : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      (p.1.1.1.take (sel p.2.1)).count p.1.1.2) encQ encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      (computableInPolyTime_countTake (by polytime) (by polytime) (by polytime))
-  have hcountU : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      p.1.1.1.count p.1.1.2) encQ encUnary := by
-    have h : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-        p.1.1.1.countP (fun a => decide (a = p.1.1.2))) encQ encUnary := by
-      polytime
-    refine h.of_enc_eq fun p => ?_
-    rw [List.count]
-    congr 2
-  have hcount : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      p.1.1.1.count p.1.1.2) encQ encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hcountU
-  polytime
+  let encQ := encProd encChildView (encProd (encProd encNat encNat) encNat)
+  have hstruct : ComputableInPolyTime (fun x : ChildView =>
+      ((x.edges.zip x.packets).filter fun q => x.groups.getD (sel q.1) 0 = x.group).map
+        fun q => ((x.groups.take (sel q.1)).count x.group, x.groups.count x.group + q.2))
+      encChildView (encList (encProd encNat encNat)) := by
+    have hget : ComputableInPolyTime (fun p : ChildView × ((ℕ × ℕ) × ℕ) =>
+        p.1.groups.getD (sel p.2.1) 0) encQ encNat :=
+      ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
+    have hrank : ComputableInPolyTime (fun p : ChildView × ((ℕ × ℕ) × ℕ) =>
+        (p.1.groups.take (sel p.2.1)).count p.1.group) encQ encNat :=
+      ComputableInPolyTime.unary_to_binary.comp
+        (computableInPolyTime_countTake (by polytime) (by polytime) (by polytime))
+    have hcountU : ComputableInPolyTime (fun p : ChildView × ((ℕ × ℕ) × ℕ) =>
+        p.1.groups.count p.1.group) encQ encUnary := by
+      have h : ComputableInPolyTime (fun p : ChildView × ((ℕ × ℕ) × ℕ) =>
+          p.1.groups.countP (fun a => decide (a = p.1.group))) encQ encUnary := by
+        polytime
+      refine h.of_enc_eq fun p => ?_
+      rw [List.count]
+      congr 2
+    have hcount : ComputableInPolyTime (fun p : ChildView × ((ℕ × ℕ) × ℕ) =>
+        p.1.groups.count p.1.group) encQ encNat :=
+      ComputableInPolyTime.unary_to_binary.comp hcountU
+    polytime
+  have hpack : ComputableInPolyTime
+      (fun ((gs, g), (es, ps)) => (⟨gs, g, es, ps⟩ : ChildView)) encChildInput encChildView := by
+    unfold encChildInput
+    polytime
+  exact hstruct.comp hpack
 
 /-- **The native child edges are polynomial-time.** -/
 theorem computableInPolyTime_childEdgeList :
