@@ -1554,14 +1554,8 @@ private theorem maxRowIdx_appendAtRow {β : Type*} [LinearOrder β] (r cNew : �
       subst hreq
       rw [appendAtRow_getElem_eq_len]
       simp
-  have hq_mem : q ∈ (appendAtRow r q Q)[r]'hr_lt' := by
-    obtain ⟨xs, hxs⟩ := List.getLast?_eq_some_iff.mp hr_last
-    rw [hxs]
-    simp
-  have hq'_mem : q' ∈ (appendAtRow r q Q)[r']'hr' := by
-    obtain ⟨xs, hxs⟩ := List.getLast?_eq_some_iff.mp hlast'
-    rw [hxs]
-    simp
+  have hq_mem : q ∈ (appendAtRow r q Q)[r]'hr_lt' := List.mem_of_getLast? hr_last
+  have hq'_mem : q' ∈ (appendAtRow r q Q)[r']'hr' := List.mem_of_getLast? hlast'
   have hq'_le : q' ≤ q := by
     rcases mem_appendAtRow hr (List.getElem_mem hr') hq'_mem with rfl | ⟨row', hrow', hq'_in⟩
     · exact le_rfl
@@ -1767,8 +1761,7 @@ private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
             | some x =>
               rw [hgl] at hu1
               cases hu1
-              obtain ⟨xs, hxs⟩ := List.getLast?_eq_some_iff.mp hgl
-              exact hdl_rel p₁ (by simp [hxs])
+              exact hdl_rel p₁ (List.mem_of_getLast? hgl)
           | succ r₁' =>
             obtain ⟨_, y1, _, _, hub, _⟩ := unbumpFromRow_succ_eq_some hu1
             obtain ⟨pre, suf, x, hdl_eq, hub', _, _, _, _, _⟩ :=
@@ -2349,10 +2342,7 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
           unfoldRskAux strict N' P₁ (popCornerRow r₁ Q₀) ++ [(q₁, p₁)] := by
         simp [hN_cases, unfoldRskAux, rskUninsertStep, hmax₁, hubP₁]
       have hrel_last : biwordRel strict (q₁, p₁) (q, p) := by
-        have hq₁_mem : q₁ ∈ Q₀[r₁]'hrQ₁ := by
-          obtain ⟨xs, hxs⟩ := List.getLast?_eq_some_iff.mp hlast₁
-          rw [hxs]
-          simp
+        have hq₁_mem : q₁ ∈ Q₀[r₁]'hrQ₁ := List.mem_of_getLast? hlast₁
         obtain ⟨row', hrow', hq₁_in⟩ := hmemQ₀ (Q₀[r₁]'hrQ₁) (List.getElem_mem hrQ₁) q₁ hq₁_mem
         rcases lt_or_eq_of_le (hleQ row' hrow' q₁ hq₁_in) with hlt | rfl
         · exact Or.inl hlt
@@ -2478,11 +2468,6 @@ private theorem list_eq_of_pairwise_biwordRel_false_of_mem_iff {m n : ℕ}
         exact ⟨fun h => absurd h ha_not_as, fun h => absurd h ha_not_bs⟩
       · simpa only [List.mem_cons, hpa, false_or] using hmem p
 
-private theorem list_finRange_pairwise_lt (n : ℕ) : (List.finRange n).Pairwise (· < ·) := by
-  rw [List.pairwise_iff_getElem]
-  intro a b _ _ hab
-  simp [Fin.lt_def, hab]
-
 private theorem list_sum_map_finRange {m : ℕ} (f : Fin m → ℕ) :
     ((List.finRange m).map f).sum = ∑ i : Fin m, f i := by
   induction m with
@@ -2524,10 +2509,10 @@ private theorem matrixBiword_pairwise {m n : ℕ} (A : Matrix (Fin m) (Fin n) �
     (matrixBiword A).Pairwise (biwordRel true) := by
   unfold matrixBiword
   rw [List.pairwise_flatMap]
-  refine ⟨fun i _ => ?_, (list_finRange_pairwise_lt m).imp fun {i₁ i₂} hi x hx y hy => ?_⟩
+  refine ⟨fun i _ => ?_, (List.pairwise_lt_finRange m).imp fun {i₁ i₂} hi x hx y hy => ?_⟩
   · rw [List.pairwise_flatMap]
     refine ⟨fun j _ => List.pairwise_replicate.mpr (Or.inr (Or.inr ⟨rfl, le_rfl⟩)),
-      (list_finRange_pairwise_lt n).imp fun {j₁ j₂} hj x hx y hy => ?_⟩
+      (List.pairwise_lt_finRange n).imp fun {j₁ j₂} hj x hx y hy => ?_⟩
     rw [(List.mem_replicate.mp hx).right, (List.mem_replicate.mp hy).right]
     exact Or.inr ⟨rfl, le_of_lt hj⟩
   · rcases List.mem_flatMap.mp hx with ⟨j₁, _, hx⟩
@@ -2623,9 +2608,9 @@ private theorem boolMatrixBiword_pairwise {m n : ℕ} (B : Matrix (Fin m) (Fin n
     (boolMatrixBiword B).Pairwise (biwordRel false) := by
   unfold boolMatrixBiword
   rw [List.pairwise_flatMap]
-  refine ⟨fun i _ => ?_, (list_finRange_pairwise_lt m).imp fun {i₁ i₂} hi x hx y hy => ?_⟩
+  refine ⟨fun i _ => ?_, (List.pairwise_lt_finRange m).imp fun {i₁ i₂} hi x hx y hy => ?_⟩
   · rw [List.pairwise_filterMap]
-    exact (list_finRange_pairwise_lt n).imp fun {j₁ j₂} hj x hx y hy => by
+    exact (List.pairwise_lt_finRange n).imp fun {j₁ j₂} hj x hx y hy => by
       split_ifs at hx hy
       rw [← Option.some.inj hx, ← Option.some.inj hy]
       exact Or.inr ⟨rfl, hj⟩
