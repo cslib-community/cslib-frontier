@@ -599,11 +599,17 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
   simp [show f.val.n + g < f.val.n + (toCircuit f).size by omega, hgate]
 
 /-- Dropping the non-output prefix of a full wire-label table leaves the output wire labels. -/
-theorem drop_ofFn_labelBits_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire n s} (hm : m ≤ s)
+theorem drop_ofFn_labelBits_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire n s}
     (hout : ∀ o : Fin m, (outputs o).toNat = n + s - m + o.val)
     (A : Wire n s → BitString (k + 1) × Bool) :
     (List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).drop (n + s - m) =
       List.ofFn fun o => labelBits (A (outputs o)) := by
+  have hm : m ≤ n + s := by
+    rcases Nat.eq_zero_or_pos m with rfl | hpos
+    · exact Nat.zero_le _
+    · have hlt := (outputs ⟨m - 1, by omega⟩).toNat_lt
+      have heq : (outputs ⟨m - 1, by omega⟩).toNat = n + s - m + (m - 1) := hout ⟨m - 1, by omega⟩
+      omega
   apply List.ext_getElem (by simp; omega)
   intro o h₁ h₂
   simp only [List.length_ofFn] at h₂
@@ -650,7 +656,6 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
   dsimp only [inv]
   rw [List.take_of_length_le (by simp)]
   exact congrArg List.flatten (drop_ofFn_labelBits_eq_outputs
-    (size_toCircuit f ▸ f.property.m_le_q)
     (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit]) A)
 
 /-! ### Validity -/

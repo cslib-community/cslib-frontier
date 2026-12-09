@@ -699,7 +699,6 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
   simp only [evalWord, encodeFn, PointPermute.fnDecoder.decode_enc]
   exact HalfGates.drop_foldl_evalGate_eq_outputs _ _ X A
     (fun i => by simpa only [evalStep] using (hA (.input i)).symm)
-    (size_toCircuit f ▸ f.property.m_le_q)
     (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit])
     (evalGate_take hash k f table X A hA)
 

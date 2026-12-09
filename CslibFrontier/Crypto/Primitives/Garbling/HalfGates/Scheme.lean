@@ -613,7 +613,7 @@ theorem drop_foldl_evalGate_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire
     (step : List (List Bool) × ℕ → ℕ → List (List Bool) × ℕ)
     (blocks : List (List Bool)) (X : Fin n → BitString (k + 1) × Bool)
     (A : Wire n s → BitString (k + 1) × Bool)
-    (hinit : ∀ i : Fin n, A (.input i) = X i) (hm : m ≤ s)
+    (hinit : ∀ i : Fin n, A (.input i) = X i)
     (hout : ∀ o : Fin m, (outputs o).toNat = n + s - m + o.val)
     (hstep : ∀ g : Fin s,
       step ((List.ofFn fun v : Fin (n + s) =>
@@ -640,7 +640,7 @@ theorem drop_foldl_evalGate_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire
     hfold]
   dsimp only [inv]
   rw [List.take_of_length_le (by simp)]
-  exact congrArg List.flatten (PointPermute.drop_ofFn_labelBits_eq_outputs hm hout A)
+  exact congrArg List.flatten (PointPermute.drop_ofFn_labelBits_eq_outputs hout A)
 
 /-- **`Ev` follows a fixed point of an evaluation round.** If the labelling `A` of the wires of
 `toCircuit f` is left unchanged by one round of the typed evaluation of `table` on the input labels
@@ -657,7 +657,6 @@ theorem evalWord_encodeFn (k : ℕ) (f : XorAndCircuit)
   simp only [evalWord, encodeFn, PointPermute.fnDecoder.decode_enc]
   exact drop_foldl_evalGate_eq_outputs _ _ X A
     (fun i => by simpa only [evalStep] using (hA (.input i)).symm)
-    (size_toCircuit f ▸ f.isValid.m_le_q)
     (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit])
     (evalGate_take hash k f table X A hA)
 
