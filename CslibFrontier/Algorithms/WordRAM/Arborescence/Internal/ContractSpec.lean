@@ -328,12 +328,11 @@ public theorem contractTablesProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
       have hm_mul : m * n + n ≤ n * n := by stride_omega
       obtain ⟨hrow_safe, hrow_ft⟩ := fillContractRowProg_spec r x0 ⟨m, hm_lt⟩ a c f inCycle
         bEntry bExit t hk hws (hfr ▸ hf) hfit_diff (hin₀.of_modifies hk hf hmod subset_rfl) hB
+      obtain ⟨_, t1, -, -, hrow_eq, hrow_mod, ht1_fr, ht1_row⟩ := hrow_ft.exists_eq
       refine ⟨⟨by wram_omega, hrow_safe⟩, ?_⟩
       unfold contractOuterStep
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      refine Memory.FramedTriple.call (c₂ := 0) (S := nextTablesRegion ws n) hrow_ft
-        (by dsimp only; region_omega) fun _ t1 ⟨ht1_fr, ht1_row⟩ hrow_mod => ?_
-      refine Memory.FramedTriple.pure ⟨rfl, ht1_fr.trans hfr, fun u0 c0 hu0 => ?_⟩
+      framed_triple
+      refine ⟨rfl, ht1_fr.trans hfr, fun u0 c0 hu0 => ?_⟩
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu0) with hlt | heq
       · have hlt_mul : u0.val * n + c0.val < m * n := by stride_omega [c0.isLt]
         rw [hrow_mod.mem_eq_of_not_mem (by region_omega) (by region_omega),

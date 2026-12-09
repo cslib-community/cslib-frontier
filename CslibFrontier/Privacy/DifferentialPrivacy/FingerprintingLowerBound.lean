@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 import CslibFrontier.Probability.Azuma
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
@@ -161,12 +162,8 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
       rw [abs_of_nonneg (abs_nonneg _)]
       exact hf_le_one a
   rcases le_or_gt 1 β with hβ1 | hβ1
-  · calc ∑' a, (μ a).toReal * f a
-        ≤ ∑' a, (μ a).toReal * 1 :=
-          Summable.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (hf_le_one a)
-            ENNReal.toReal_nonneg) hsum_f ((Probability.PMF.summable_toReal μ).mul_right 1)
-      _ = 1 := by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
-      _ ≤ α + β := by linarith
+  · exact (Probability.PMF.tsum_toReal_mul_le_of_support μ hsum_f
+      fun a _ => hf_le_one a).trans (by linarith)
   · set S : Set (κ → ℝ) := {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}
     have hpt : ∀ a, f a ≤ α + Sᶜ.indicator (fun _ => (1 : ℝ)) a := fun a => by
       by_cases ha : a ∈ S
@@ -191,16 +188,9 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
       have hS : 1 - β ≤ (μ.toOuterMeasure S).toReal := by
         ennreal_to_real using hp
       linarith [Probability.PMF.toOuterMeasure_toReal_add_compl μ S]
-    calc ∑' a, (μ a).toReal * f a
-        ≤ ∑' a, ((μ a).toReal * α + (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a) :=
-          Summable.tsum_le_tsum (fun a => by
-            rw [← mul_add]
-            exact mul_le_mul_of_nonneg_left (hpt a) ENNReal.toReal_nonneg) hsum_f
-            (((Probability.PMF.summable_toReal μ).mul_right α).add hsum_ind)
-      _ = α + (μ.toOuterMeasure Sᶜ).toReal := by
-          rw [((Probability.PMF.summable_toReal μ).mul_right α).tsum_add hsum_ind,
-            tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, hind_eq]
-      _ ≤ α + β := by linarith
+    have hle := Probability.PMF.tsum_toReal_mul_le_affine_of_support μ (a := α) (b := 1)
+      hsum_f hsum_ind fun a _ => by simpa only [one_mul] using hpt a
+    linarith [hle, hind_eq, hcompl_le]
 
 private theorem fingerprinting_pos_add_neg_eq_abs {n : ℕ} {κ R : Type*} [Fintype κ]
     (M : (Fin n → κ → Bool) → PMF R) (proj : R → κ → ℝ) (hproj : ∀ r j, |proj r j| ≤ 1)

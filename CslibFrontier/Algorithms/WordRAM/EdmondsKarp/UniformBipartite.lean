@@ -12,10 +12,12 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -129,6 +131,9 @@ local macro "bm_omega" : tactic => `(tactic| (
     bmCovRBase, bmCovLBase, bmScrBase, bmMatBase, bmNodes, ekScratch, CtxFits] at *
   first | omega | nlinarith))
 
+attribute [local wram_arith] bmNodes bmMatBase bmScrBase bmCovLBase bmCovRBase bmScratch
+  bmWorkspace ekScratch bmMatchAddr
+
 private theorem inputFits_encodeBipartiteInput {m r w : ℕ} (G : Fin m × Fin r → Bool)
     (hw : Fits w (bmWorkspace m r)) : InputFits w (encodeBipartiteInput G) := by
   refine ⟨?_, fun x hx => ?_⟩
@@ -144,78 +149,61 @@ private theorem inputFits_encodeBipartiteInput {m r w : ℕ} (G : Fin m × Fin r
       · bm_omega
       · exact fits_zero w
 
-private def bmSrcStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  Memory.write (bmMatBase d.1.1 d.1.2 + (2 + d.2)) 1
-  pure (d.2 + 1)
+private def bmSrcBody (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  let ((m, r), u) := d
+  Memory.write (bmMatBase m r + (2 + u)) 1
 
-private def bmSnkStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let m := d.1.1
-  let r := d.1.2
-  Memory.write (bmMatBase m r + (2 + m + d.2) * bmNodes m r + 1) 1
-  pure (d.2 + 1)
+private def bmSnkBody (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  let ((m, r), v) := d
+  Memory.write (bmMatBase m r + (2 + m + v) * bmNodes m r + 1) 1
 
-private def bmEdgeInner (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let m := d.1.1.1
-  let r := d.1.1.2
-  let u := d.1.2
-  let v := d.2
+private def bmEdgeInnerBody (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit := do
+  let (((m, r), u), v) := d
   let g ← Memory.read (3 + u * r + v)
   let cap := if g = 0 then 0 else 1
   Memory.write (bmMatBase m r + (2 + u) * bmNodes m r + (2 + m + v)) cap
-  pure (v + 1)
 
-private def bmEdgeOuter (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
+private def bmEdgeOuterBody (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((m, r), u) := d
   let _ ← Memory.read 0
-  let _ ← iterate bmEdgeInner (d.1, d.2) d.1.2 0
-  pure (d.2 + 1)
+  forRangeProg bmEdgeInnerBody ((m, r), u) r
 
-private def bmCovRStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let m := d.1.1
-  let r := d.1.2
-  let v := d.2
+private def bmCovRBody (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((m, r), v) := d
   let nv := bmNodes m r
   let dv ← Memory.read (bmScrBase m r + nv * nv + (2 + m + v))
   let bit := if dv < nv then 1 else 0
   Memory.write (bmCovRBase m r + v) bit
-  pure (v + 1)
 
-private def bmCovLInner (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let m := d.1.1.1
-  let r := d.1.1.2
-  let u := d.1.2
-  let v := d.2
+private def bmCovLInnerBody (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit := do
+  let (((m, r), u), v) := d
   let nv := bmNodes m r
   let g ← Memory.read (3 + u * r + v)
   let dv ← Memory.read (bmScrBase m r + nv * nv + (2 + m + v))
   if g ≠ 0 ∧ dv = nv then
     Memory.write (bmCovLBase m r + u) 1
-    pure (v + 1)
   else
-    pure (v + 1)
+    pure ()
 
-private def bmCovLOuter (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let m := d.1.1
-  let r := d.1.2
-  let u := d.2
+private def bmCovLOuterBody (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((m, r), u) := d
   let nv := bmNodes m r
   let du ← Memory.read (bmScrBase m r + nv * nv + (2 + u))
   let bit := if du = nv then 1 else 0
   Memory.write (bmCovLBase m r + u) bit
-  let _ ← iterate bmCovLInner ((m, r), u) r 0
-  pure (u + 1)
+  forRangeProg bmCovLInnerBody ((m, r), u) r
 
 private def bmMain (d : ℕ × ℕ) : Memory.Prog ℕ := do
-  let m := d.1
-  let r := d.2
+  let (m, r) := d
   let nv := bmNodes m r
   let _ ← Memory.alloc (bmScratch m r)
   fillConstProg (bmMatBase m r) 0 (nv * nv)
-  let _ ← iterate bmSrcStep (m, r) m 0
-  let _ ← iterate bmSnkStep (m, r) r 0
-  let _ ← iterate bmEdgeOuter (m, r) m 0
+  forRangeProg bmSrcBody (m, r) m
+  forRangeProg bmSnkBody (m, r) r
+  forRangeProg bmEdgeOuterBody (m, r) m
   let res ← ekProg (⟨nv, bmMatBase m r, bmScrBase m r, 1⟩, (0, 1))
-  let _ ← iterate bmCovRStep (m, r) r 0
-  let _ ← iterate bmCovLOuter (m, r) m 0
+  forRangeProg bmCovRBody (m, r) r
+  forRangeProg bmCovLOuterBody (m, r) m
   pure res
 
 private def bmProg (_ : Unit) : Memory.Prog ℕ := do
@@ -229,130 +217,111 @@ private def pmProg (_ : Unit) : Memory.Prog ℕ := do
   let res ← bmMain (m, r)
   if m = r ∧ res = m then pure 1 else pure 0
 
-private theorem clientResult_bmEdgeInner (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bmEdgeInner d) = d.2 + 1 :=
-  rfl
+private theorem bmEdgeOuterLoop_realizes :
+    Realizes .exact (fun (d, n) => forRangeProg bmEdgeOuterBody d n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), cnt) _ => cnt = m ∧ Fits w (bmWorkspace m r)) (fun _ _ => 0) := by
+  have hinner : Realizes .exact bmEdgeInnerBody WordEncoding.encode WordEncoding.encode
+      (fun w (((m, r), u), v) _ => Fits w (bmWorkspace m r) ∧ u < m ∧ v < r) (fun _ _ => 0) := by
+    unfold bmEdgeInnerBody
+    realize
+    all_goals
+      obtain ⟨hw, hu, hv⟩ := h
+      have h1 : d.1.2 * d.1.1.2 + d.2 < d.1.1.1 * d.1.1.2 :=
+        Nat.mul_comm d.1.1.2 d.1.2 ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
+      have h2 : (2 + d.1.2) * (2 + (d.1.1.1 + d.1.1.2)) + (2 + d.1.1.1 + d.2) <
+          (2 + (d.1.1.1 + d.1.1.2)) * (2 + (d.1.1.1 + d.1.1.2)) :=
+        List.mul_add_lt_sq (by omega) (by omega)
+      bm_omega
+  have hinnerLoop := realizes_forRangeProg_stateless hinner
+    (fun _ _ => by prog_cost [bmEdgeInnerBody])
+    (pre := fun w (((m, r), u), cnt) _ => cnt = r ∧ u < m ∧ Fits w (bmWorkspace m r))
+    fun _ _ _ _ _ ⟨hcnt, hu, hw⟩ _ hv _ => ⟨hw, hu, hcnt ▸ hv⟩
+  have houter : Realizes .exact bmEdgeOuterBody WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), u) _ => Fits w (bmWorkspace m r) ∧ u < m) (fun _ _ => 0) := by
+    unfold bmEdgeOuterBody
+    realize [hinnerLoop]
+    all_goals
+      obtain ⟨hw, hu⟩ := h
+      assumption
+  exact realizes_forRangeProg_stateless houter
+    (fun _ _ => by prog_cost [bmEdgeOuterBody])
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hu _ => ⟨hw, hcnt ▸ hu⟩
 
-private theorem clientResult_bmEdgeOuter (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bmEdgeOuter d) = d.2 + 1 := by
-  unfold bmEdgeOuter
-  rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-
-private theorem clientResult_bmCovLInner (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bmCovLInner d) = d.2 + 1 := by
-  unfold bmCovLInner
-  rw [clientResult_bind_read, clientResult_bind_read]
-  split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
-
-private theorem clientResult_bmCovLOuter (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (bmCovLOuter d) = d.2 + 1 := by
-  unfold bmCovLOuter
-  rw [clientResult_bind_read, clientResult_bind_write, clientResult_bind, clientResult_pure]
-
-private theorem bmSrcStep_realizes :
-    Realizes .exact bmSrcStep (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1 d.1.2) ∧ d.2 < d.1.1) (fun _ _ => 0) := by
-  unfold bmSrcStep
-  realize
-  all_goals
-    obtain ⟨hw, hu⟩ := h
-    bm_omega
-
-private theorem bmSnkStep_realizes :
-    Realizes .exact bmSnkStep (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1 d.1.2) ∧ d.2 < d.1.2) (fun _ _ => 0) := by
-  unfold bmSnkStep
-  realize
-  all_goals
-    obtain ⟨hw, hv⟩ := h
-    have h1 : (2 + d.1.1 + d.2) * (2 + (d.1.1 + d.1.2)) + 1 <
-        (2 + (d.1.1 + d.1.2)) * (2 + (d.1.1 + d.1.2)) :=
-      List.mul_add_lt_sq (by omega) (by omega)
-    bm_omega
-
-private theorem bmEdgeInner_realizes :
-    Realizes .exact bmEdgeInner (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1.1 d.1.1.2) ∧ d.1.2 < d.1.1.1 ∧ d.2 < d.1.1.2)
-      (fun _ _ => 0) := by
-  unfold bmEdgeInner
-  realize
-  all_goals
-    obtain ⟨hw, hu, hv⟩ := h
-    have h1 : d.1.2 * d.1.1.2 + d.2 < d.1.1.1 * d.1.1.2 :=
-      Nat.mul_comm d.1.1.2 d.1.2 ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
-    have h2 : (2 + d.1.2) * (2 + (d.1.1.1 + d.1.1.2)) + (2 + d.1.1.1 + d.2) <
-        (2 + (d.1.1.1 + d.1.1.2)) * (2 + (d.1.1.1 + d.1.1.2)) :=
-      List.mul_add_lt_sq (by omega) (by omega)
-    bm_omega
-
-private theorem bmEdgeOuter_realizes :
-    Realizes .exact bmEdgeOuter (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1 d.1.2) ∧ d.2 < d.1.1) (fun _ _ => 0) := by
-  unfold bmEdgeOuter
-  realize [bmEdgeInner_realizes]
-  all_goals
-    obtain ⟨hw, hu⟩ := h
-    try bm_omega
-  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
-    (fun _ _ _ => by exact clientResult_bmEdgeInner _ _) _ _ _ (Nat.zero_add _).le
-
-private theorem bmCovRStep_realizes :
-    Realizes .exact bmCovRStep (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1 d.1.2) ∧ d.2 < d.1.2) (fun _ _ => 0) := by
-  unfold bmCovRStep
-  realize
-  all_goals
-    obtain ⟨hw, hv⟩ := h
-    bm_omega
-
-private theorem bmCovLInner_realizes :
-    Realizes .exact bmCovLInner (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1.1 d.1.1.2) ∧ d.1.2 < d.1.1.1 ∧ d.2 < d.1.1.2)
-      (fun _ _ => 0) := by
-  unfold bmCovLInner
-  realize
-  all_goals
-    obtain ⟨hw, hu, hv⟩ := h
-    have h1 : d.1.2 * d.1.1.2 + d.2 < d.1.1.1 * d.1.1.2 :=
-      Nat.mul_comm d.1.1.2 d.1.2 ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
-    bm_omega
-
-private theorem bmCovLOuter_realizes :
-    Realizes .exact bmCovLOuter (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => Fits w (bmWorkspace d.1.1 d.1.2) ∧ d.2 < d.1.1) (fun _ _ => 0) := by
-  unfold bmCovLOuter
-  realize [bmCovLInner_realizes]
-  all_goals
-    obtain ⟨hw, hu⟩ := h
-    try bm_omega
-  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
-    (fun _ _ _ => by exact clientResult_bmCovLInner _ _) _ _ _ (Nat.zero_add _).le
+private theorem bmCovLOuterLoop_realizes :
+    Realizes .exact (fun (d, n) => forRangeProg bmCovLOuterBody d n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), cnt) _ => cnt = m ∧ Fits w (bmWorkspace m r)) (fun _ _ => 0) := by
+  have hinner : Realizes .exact bmCovLInnerBody WordEncoding.encode WordEncoding.encode
+      (fun w (((m, r), u), v) _ => Fits w (bmWorkspace m r) ∧ u < m ∧ v < r) (fun _ _ => 0) := by
+    unfold bmCovLInnerBody
+    realize
+    all_goals
+      obtain ⟨hw, hu, hv⟩ := h
+      have h1 : d.1.2 * d.1.1.2 + d.2 < d.1.1.1 * d.1.1.2 :=
+        Nat.mul_comm d.1.1.2 d.1.2 ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
+      bm_omega
+  have hinnerLoop := realizes_forRangeProg_stateless hinner
+    (fun _ _ => by prog_cost [bmCovLInnerBody])
+    (pre := fun w (((m, r), u), cnt) _ => cnt = r ∧ u < m ∧ Fits w (bmWorkspace m r))
+    fun _ _ _ _ _ ⟨hcnt, hu, hw⟩ _ hv _ => ⟨hw, hu, hcnt ▸ hv⟩
+  have houter : Realizes .exact bmCovLOuterBody WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), u) _ => Fits w (bmWorkspace m r) ∧ u < m) (fun _ _ => 0) := by
+    unfold bmCovLOuterBody
+    realize [hinnerLoop]
+    all_goals
+      obtain ⟨hw, hu⟩ := h
+      bm_omega
+  exact realizes_forRangeProg_stateless houter
+    (fun _ _ => by prog_cost [bmCovLOuterBody])
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hu _ => ⟨hw, hcnt ▸ hu⟩
 
 private theorem bmMain_realizes :
     Realizes .exact bmMain (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w d _ => Fits w (bmWorkspace d.1 d.2) ∧ Fits w (ekBound (2 + (d.1 + d.2)) 1))
       (fun _ _ => 0) := by
+  have hsrc : Realizes .exact bmSrcBody WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), u) _ => Fits w (bmWorkspace m r) ∧ u < m) (fun _ _ => 0) := by
+    unfold bmSrcBody
+    realize
+    all_goals
+      obtain ⟨hw, hu⟩ := h
+      bm_omega
+  have hsrcLoop := realizes_forRangeProg_stateless hsrc
+    (fun _ _ => by prog_cost [bmSrcBody])
+    (pre := fun w ((m, r), cnt) _ => cnt = m ∧ Fits w (bmWorkspace m r))
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hu _ => ⟨hw, hcnt ▸ hu⟩
+  have hsnk : Realizes .exact bmSnkBody WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), v) _ => Fits w (bmWorkspace m r) ∧ v < r) (fun _ _ => 0) := by
+    unfold bmSnkBody
+    realize
+    all_goals
+      obtain ⟨hw, hv⟩ := h
+      have h1 : (2 + d.1.1 + d.2) * (2 + (d.1.1 + d.1.2)) + 1 <
+          (2 + (d.1.1 + d.1.2)) * (2 + (d.1.1 + d.1.2)) :=
+        List.mul_add_lt_sq (by omega) (by omega)
+      bm_omega
+  have hsnkLoop := realizes_forRangeProg_stateless hsnk
+    (fun _ _ => by prog_cost [bmSnkBody])
+    (pre := fun w ((m, r), cnt) _ => cnt = r ∧ Fits w (bmWorkspace m r))
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hv _ => ⟨hw, hcnt ▸ hv⟩
+  have hcovR : Realizes .exact bmCovRBody WordEncoding.encode WordEncoding.encode
+      (fun w ((m, r), v) _ => Fits w (bmWorkspace m r) ∧ v < r) (fun _ _ => 0) := by
+    unfold bmCovRBody
+    realize
+    all_goals
+      obtain ⟨hw, hv⟩ := h
+      bm_omega
+  have hcovRLoop := realizes_forRangeProg_stateless hcovR
+    (fun _ _ => by prog_cost [bmCovRBody])
+    (pre := fun w ((m, r), cnt) _ => cnt = r ∧ Fits w (bmWorkspace m r))
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hv _ => ⟨hw, hcnt ▸ hv⟩
   unfold bmMain
-  realize [realizes_fillConstProg_of_fits, bmSrcStep_realizes, bmSnkStep_realizes,
-    bmEdgeOuter_realizes,
-    ekProg_realizes, bmCovRStep_realizes, bmCovLOuter_realizes]
+  realize [realizes_fillConstProg_of_fits, hsrcLoop, hsnkLoop, bmEdgeOuterLoop_realizes,
+    ekProg_realizes, hcovRLoop, bmCovLOuterLoop_realizes]
   all_goals
     obtain ⟨hw, hwB⟩ := h
-    try bm_omega
-    try
-      exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
-        (fun _ _ _ => rfl) _ _ _ (Nat.zero_add _).le
-  · exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
-      (fun _ _ _ => by exact clientResult_bmEdgeOuter _ _) _ _ _ (Nat.zero_add _).le
-  · exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
-      (fun _ _ _ => by exact clientResult_bmCovLOuter _ _) _ _ _ (Nat.zero_add _).le
+    bm_omega
 
 private theorem bmProg_realizes :
     Realizes .exact bmProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
@@ -360,9 +329,7 @@ private theorem bmProg_realizes :
         Fits w (ekBound (2 + (st.mem 1 + st.mem 2)) 1)) (fun _ _ => 0) := by
   unfold bmProg
   realize [bmMain_realizes]
-  all_goals
-    obtain ⟨hw, hwB⟩ := h
-    bm_omega
+  all_goals obtain ⟨hw, hwB⟩ := h; bm_omega
 
 private theorem pmProg_realizes :
     Realizes .exact pmProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
@@ -370,62 +337,11 @@ private theorem pmProg_realizes :
         Fits w (ekBound (2 + (st.mem 1 + st.mem 2)) 1)) (fun _ _ => 0) := by
   unfold pmProg
   realize [bmMain_realizes]
-  all_goals
-    obtain ⟨hw, hwB⟩ := h
-    bm_omega
+  all_goals obtain ⟨hw, hwB⟩ := h; bm_omega
 
-private theorem memoryCost_bmMain_le (m r : ℕ) (s : Memory.State) :
-    memoryCost (bmMain (m, r)) s ≤ 5200 * (m + r + 1) ^ 5 := by
-  unfold bmMain
-  dsimp only
-  have hsrc : ∀ (u : ℕ) t, memoryCost (bmSrcStep ((m, r), u)) t ≤ 1 := fun _ _ => by
-    unfold bmSrcStep; exact le_refl 1
-  have hsnk : ∀ (v : ℕ) t, memoryCost (bmSnkStep ((m, r), v)) t ≤ 1 := fun _ _ => by
-    unfold bmSnkStep; exact le_refl 1
-  have hei : ∀ u v t, memoryCost (bmEdgeInner (((m, r), u), v)) t ≤ 2 := fun _ _ _ => by
-    unfold bmEdgeInner
-    exact memoryCost_read_bind_le fun _ _ => le_refl 1
-  have heo : ∀ (u : ℕ) t, memoryCost (bmEdgeOuter ((m, r), u)) t ≤ 1 + 2 * r := fun u t => by
-    unfold bmEdgeOuter
-    refine (memoryCost_read_bind_le (k := 2 * r) fun _ t' => ?_).trans (by omega)
-    have hit := memoryCost_iterate_le_of bmEdgeInner 2 ((m, r), u) (hei u) r 0 t'
-    exact (memoryCost_bind_le (k₂ := 0) hit fun _ _ => le_refl 0).trans (by omega)
-  have hcr : ∀ (v : ℕ) t, memoryCost (bmCovRStep ((m, r), v)) t ≤ 2 := fun _ _ => by
-    unfold bmCovRStep
-    exact memoryCost_read_bind_le fun _ _ => le_refl 1
-  have hcli : ∀ u v t, memoryCost (bmCovLInner (((m, r), u), v)) t ≤ 3 := fun _ _ _ => by
-    unfold bmCovLInner
-    refine (memoryCost_read_bind_le (k := 2) fun _ _ =>
-      (memoryCost_read_bind_le (k := 1) fun _ _ =>
-        memoryCost_ite_le (memoryCost_write_bind_le fun _ _ => by simp) (by simp)).trans
-      (by omega)).trans (by omega)
-  have hclo : ∀ (u : ℕ) t, memoryCost (bmCovLOuter ((m, r), u)) t ≤ 2 + 3 * r := fun u t => by
-    unfold bmCovLOuter
-    refine (memoryCost_read_bind_le (k := 1 + 3 * r) fun _ _ =>
-      (memoryCost_write_bind_le (k := 3 * r) fun _ t' => ?_).trans (by omega)).trans (by omega)
-    have hit := memoryCost_iterate_le_of bmCovLInner 3 ((m, r), u) (hcli u) r 0 t'
-    exact (memoryCost_bind_le (k₂ := 0) hit fun _ _ => le_refl 0).trans (by omega)
-  have htot : memoryCost (bmMain (m, r)) s ≤
-      (bmScratch m r + 1) + (bmNodes m r * bmNodes m r + (m + (r + ((1 + 2 * r) * m +
-        (ekCost (bmNodes m r) + (2 * r + ((2 + 3 * r) * m + 0))))))) := by
-    unfold bmMain
-    dsimp only
-    refine memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t1 => ?_
-    refine memoryCost_bind_le (memoryCost_fillConstProg_le _ _ _ t1) fun _ t2 => ?_
-    refine memoryCost_bind_le
-      (by simpa [Nat.one_mul] using memoryCost_iterate_le_of bmSrcStep 1 (m, r) hsrc m 0 t2)
-      fun _ t3 => ?_
-    refine memoryCost_bind_le
-      (by simpa [Nat.one_mul] using memoryCost_iterate_le_of bmSnkStep 1 (m, r) hsnk r 0 t3)
-      fun _ t4 => ?_
-    refine memoryCost_bind_le
-      (memoryCost_iterate_le_of bmEdgeOuter (1 + 2 * r) (m, r) heo m 0 t4) fun _ t5 => ?_
-    refine memoryCost_bind_le (memoryCost_ekProg_le _ 0 1 t5) fun _ t6 => ?_
-    refine memoryCost_bind_le
-      (memoryCost_iterate_le_of bmCovRStep 2 (m, r) hcr r 0 t6) fun _ t7 => ?_
-    refine memoryCost_bind_le
-      (memoryCost_iterate_le_of bmCovLOuter (2 + 3 * r) (m, r) hclo m 0 t7) fun _ _ => by simp
-  refine htot.trans ?_
+private theorem bmCost_le (m r : ℕ) :
+    (bmScratch m r + 1) + (bmNodes m r * bmNodes m r + m + r + (1 + 2 * r) * m +
+      ekCost (bmNodes m r) + 2 * r + (2 + 3 * r) * m) ≤ 5200 * (m + r + 1) ^ 5 := by
   dsimp only [bmScratch, bmNodes, ekScratch, ekCost]
   set k := m + r + 1
   have hm : m ≤ k := by omega
@@ -439,76 +355,6 @@ private theorem memoryCost_bmMain_le (m r : ℕ) (s : Memory.State) :
   have hnv2 : (2 + (m + r)) * (2 + (m + r)) ≤ 9 * k ^ 2 := by nlinarith
   nlinarith
 
-private abbrev BmReady (w m r : ℕ) (s : Memory.State) : Prop :=
-  Memory.WellFormed w s ∧ bmWorkspace m r ≤ s.frontier
-
-private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
-    (hwf : Memory.WellFormed w st) (hfr : st.frontier = 3 + m * r)
-    (hw : Fits w (bmWorkspace m r)) (hwB : Fits w (ekBound (bmNodes m r) 1)) :
-    (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (bmMain (m, r))) := by
-  unfold bmMain
-  dsimp only
-  have halloc : (Memory.spec w).ValidHistory st
-      ((Memory.spec w).clientHistory st (Memory.alloc (bmScratch m r))) :=
-    validHistory_alloc (by rw [hfr]; bm_omega)
-  refine validHistory_bind_step halloc ?_
-  have hs1 : BmReady w m r ((Memory.spec 0).clientState st (Memory.alloc (bmScratch m r))) :=
-    ⟨wellFormed_clientState hwf halloc,
-      by change bmWorkspace m r ≤ st.frontier + bmScratch m r; rw [hfr]; bm_omega⟩
-  refine validHistory_bind_inv hs1 (validHistory_fillConstProg (base := bmMatBase m r) (val := 0)
-    (count := bmNodes m r * bmNodes m r) hs1.1 (by have := hs1.2; bm_omega) (fits_zero w))
-    fun _ s2 hs2 => ?_
-  refine validHistory_iterate_nat_bind hs2 (fun u hu t ht => ⟨?_, rfl⟩) fun _ s3 hs3 => ?_
-  · unfold bmSrcStep
-    exact validHistory_write_bind (by have := ht.2; bm_omega)
-      (by bm_omega) (validHistory_pure _ _ _)
-  refine validHistory_iterate_nat_bind hs3 (fun v hv t ht => ⟨?_, rfl⟩) fun _ s4 hs4 => ?_
-  · unfold bmSnkStep
-    have h1 : (2 + m + v) * bmNodes m r + 1 < bmNodes m r * bmNodes m r :=
-      List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
-    exact validHistory_write_bind (by have := ht.2; bm_omega)
-      (by bm_omega) (validHistory_pure _ _ _)
-  refine validHistory_iterate_nat_bind hs4 (fun u hu t ht => ⟨?_, clientResult_bmEdgeOuter _ t⟩)
-    fun _ s5 hs5 => ?_
-  · unfold bmEdgeOuter
-    refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-    refine validHistory_iterate_nat_bind ht (fun v hv t' ht' => ⟨?_, clientResult_bmEdgeInner _ t'⟩)
-      fun _ _ _ => validHistory_pure _ _ _
-    unfold bmEdgeInner
-    dsimp only at hv
-    have h1 : u * r + v < m * r :=
-      Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
-    have h2 : (2 + u) * bmNodes m r + (2 + m + v) < bmNodes m r * bmNodes m r :=
-      List.mul_add_lt_sq (by dsimp only [bmNodes]; omega) (by dsimp only [bmNodes]; omega)
-    refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
-    exact validHistory_write_bind (by have := ht'.2; bm_omega)
-      (by split_ifs <;> bm_omega) (validHistory_pure _ _ _)
-  refine validHistory_bind_inv hs5 (validHistory_ekProg
-    (c := ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩) (src := 0) (snk := 1)
-    ⟨by bm_omega, by bm_omega, hwB⟩ (by bm_omega) (by bm_omega) hs5.1
-    (by have := hs5.2; bm_omega)) fun _ s6 hs6 => ?_
-  refine validHistory_iterate_nat_bind hs6 (fun v hv t ht => ⟨?_, rfl⟩) fun _ s7 hs7 => ?_
-  · unfold bmCovRStep
-    refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-    exact validHistory_write_bind (by have := ht.2; bm_omega)
-      (by split_ifs <;> bm_omega) (validHistory_pure _ _ _)
-  refine validHistory_iterate_nat_bind hs7 (fun u hu t ht => ⟨?_, clientResult_bmCovLOuter _ t⟩)
-    fun _ _ _ => validHistory_pure _ _ _
-  unfold bmCovLOuter
-  refine validHistory_read_bind (by have := ht.2; bm_omega) ?_
-  refine validHistory_bind_inv ht (validHistory_write (by have := ht.2; bm_omega)
-    (by split_ifs <;> bm_omega)) fun _ t1 ht1 => ?_
-  refine validHistory_iterate_nat_bind ht1 (fun v hv t' ht' => ⟨?_, clientResult_bmCovLInner _ t'⟩)
-    fun _ _ _ => validHistory_pure _ _ _
-  unfold bmCovLInner
-  have h1 : u * r + v < m * r :=
-    Nat.mul_comm r u ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
-  refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
-  refine validHistory_read_bind (by have := ht'.2; bm_omega) ?_
-  refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-  exact validHistory_write_bind (by have := ht'.2; bm_omega)
-    (by bm_omega) (validHistory_pure _ _ _)
-
 private theorem bipartiteFinEquiv_val {m r : ℕ} :
     (bipartiteFinEquiv m r .source).val = 0 ∧
     (bipartiteFinEquiv m r .sink).val = 1 ∧
@@ -518,259 +364,312 @@ private theorem bipartiteFinEquiv_val {m r : ℕ} :
   · simp [bipartiteFinEquiv, bipartiteVertexEquiv]
   · simp [bipartiteFinEquiv, bipartiteVertexEquiv]; omega
 
-private theorem bmBuild_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
-    (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) :
-    let st1 := (Memory.spec 0).clientState st
-      (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
-    let st2 := (Memory.spec 0).clientState st1 (iterate bmSrcStep (m, r) m 0)
-    let st3 := (Memory.spec 0).clientState st2 (iterate bmSnkStep (m, r) r 0)
-    let st4 := (Memory.spec 0).clientState st3 (iterate bmEdgeOuter (m, r) m 0)
-    (∀ u : Fin m, ∀ v : Fin r, st4.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) ∧
-      ∀ x y : Fin (bmNodes m r),
-        st4.mem (bmMatBase m r + x.val * bmNodes m r + y.val) =
-          (bipartiteFinNetwork G).cap x y := by
-  intro st1 st2 st3 st4
-  have h1 := fillConstProg_state (bmMatBase m r) 0 (bmNodes m r * bmNodes m r) st
-  have hG1 : ∀ u : Fin m, ∀ v : Fin r,
-      st1.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := by
-    intro u v
-    have hlt : u.val * r + v.val < m * r :=
-      Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
-    rw [h1.2 _ (Or.inl (by dsimp only [bmMatBase]; omega))]
-    exact hG u v
-  -- `E u v` is the capacity of the arc `left u → right v` read from the input matrix.
-  obtain ⟨E, hE⟩ : ∃ E : ℕ → ℕ → ℕ, ∀ u v, E u v = if st1.mem (3 + u * r + v) = 0 then 0 else 1 :=
-    ⟨_, fun _ _ => rfl⟩
-  -- Capacity matrix once the source arcs into the first `k₁` left vertices, the sink arcs out of
-  -- the first `k₂` right vertices, the edge rows `< ku` and the first `kv` cells of row `ku`
-  -- are set.
-  let F (k₁ k₂ ku kv x y : ℕ) : ℕ :=
-    if (x = 0 ∧ 2 ≤ y ∧ y < 2 + k₁) ∨ (2 + m ≤ x ∧ x < 2 + m + k₂ ∧ y = 1) then 1
-    else if (2 ≤ x ∧ x < 2 + ku ∧ 2 + m ≤ y ∧ y < 2 + m + r) ∨
-        (x = 2 + ku ∧ 2 + m ≤ y ∧ y < 2 + m + kv) then E (x - 2) (y - (2 + m))
-    else 0
-  let Inv (k₁ k₂ ku kv : ℕ) (t : Memory.State) : Prop :=
-    (∀ a < bmMatBase m r, t.mem a = st1.mem a) ∧ ∀ x y : Fin (bmNodes m r),
-      t.mem (bmMatBase m r + x.val * bmNodes m r + y.val) = F k₁ k₂ ku kv x.val y.val
-  have hcongr : ∀ {k₁ k₂ ku kv k₁' k₂' ku' kv' t}, Inv k₁ k₂ ku kv t →
-      (∀ x y, x < bmNodes m r → y < bmNodes m r → F k₁ k₂ ku kv x y = F k₁' k₂' ku' kv' x y) →
-      Inv k₁' k₂' ku' kv' t :=
-    fun hI hF => ⟨hI.1, fun x y => (hI.2 x y).trans (hF x y x.isLt y.isLt)⟩
-  -- Writing the single cell `(a, b)` keeps the invariant when it changes `F` only there.
-  have hwrite : ∀ {k₁ k₂ ku kv k₁' k₂' ku' kv' addr a b v} {t : Memory.State},
-      addr = bmMatBase m r + a * bmNodes m r + b → a < bmNodes m r → b < bmNodes m r →
-      Inv k₁ k₂ ku kv t →
-      (∀ x y, x < bmNodes m r → y < bmNodes m r →
-        (if x = a ∧ y = b then v else F k₁ k₂ ku kv x y) = F k₁' k₂' ku' kv' x y) →
-      Inv k₁' k₂' ku' kv' ⟨Function.update t.mem addr v, t.frontier⟩ := by
-    rintro _ _ _ _ _ _ _ _ _ a b v t rfl ha hb ⟨hlo, hmat⟩ hF
-    refine ⟨fun a' ha' => ?_, fun x y => ?_⟩
-    · update_simp
-      exact hlo a' ha'
-    · have hc : bmMatBase m r + x.val * bmNodes m r + y.val = bmMatBase m r + a * bmNodes m r + b ↔
-          x.val = a ∧ y.val = b := by
-        simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
-          (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
-      simp only [Function.update_apply, hc, hmat]
-      exact hF x.val y.val x.isLt y.isLt
-  have h2 := iterate_nat_inv bmSrcStep (m, r) m (fun k t => Inv k 0 0 0 t)
-    (fun k hk t hI => by
-      unfold bmSrcStep
-      rw [clientResult_bind_write, clientState_bind_write, clientResult_pure, clientState_pure]
-      refine ⟨rfl, hwrite (a := 0) (b := 2 + k) (by rw [Nat.zero_mul, Nat.add_zero])
-        (by bm_omega) (by bm_omega) hI fun x y _ _ => ?_⟩
-      dsimp only [F]; split_ifs <;> omega)
-    st1 ⟨fun _ _ => rfl, fun x y => by
-      rw [Nat.add_assoc, h1.1 _ (List.mul_add_lt_sq x.isLt y.isLt)]
-      dsimp only [F]; split_ifs <;> omega⟩
-  have h3 := iterate_nat_inv bmSnkStep (m, r) r (fun k t => Inv m k 0 0 t)
-    (fun k hk t hI => by
-      unfold bmSnkStep
-      rw [clientResult_bind_write, clientState_bind_write, clientResult_pure, clientState_pure]
-      refine ⟨rfl, hwrite (a := 2 + m + k) (b := 1) rfl (by bm_omega) (by bm_omega) hI
-        fun x y _ _ => ?_⟩
-      dsimp only [F]; split_ifs <;> omega)
-    st2 h2.2
-  have h4 := iterate_nat_inv bmEdgeOuter (m, r) m (fun ku t => Inv m r ku 0 t)
-    (fun ku hku t hI => by
-      have hinner := iterate_nat_inv bmEdgeInner ((m, r), ku) r (fun kv t' => Inv m r ku kv t')
-        (fun kv hkv t' hI' => by
-          have hlt : ku * r + kv < m * r :=
-            Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku hkv
-          unfold bmEdgeInner
-          rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
-            clientState_bind_write, clientResult_pure, clientState_pure]
-          dsimp only
-          rw [hI'.1 _ (by dsimp only [bmMatBase]; omega), ← hE]
-          refine ⟨rfl, hwrite (a := 2 + ku) (b := 2 + m + kv) rfl (by bm_omega) (by bm_omega)
-            hI' fun x y _ _ => ?_⟩
-          dsimp only [F]; split_ifs <;> first | rfl | omega | (congr 1 <;> omega))
-        t hI
-      unfold bmEdgeOuter
-      rw [clientResult_bind_read, clientResult_bind, clientResult_pure,
-        clientState_bind_read, clientState_bind, clientState_pure]
-      refine ⟨rfl, hcongr hinner.2 fun x y _ _ => ?_⟩
-      dsimp only [F]; split_ifs <;> first | rfl | omega)
-    st3 h3.2
-  obtain ⟨hlo4, hmat4⟩ := h4.2
-  refine ⟨fun u v => ?_, fun x y => ?_⟩
-  · have hlt : u.val * r + v.val < m * r :=
-      Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
-    rw [hlo4 _ (by dsimp only [bmMatBase]; omega)]
-    exact hG1 u v
-  · rw [hmat4 x y]
-    obtain ⟨hsrc0, hsnk1, hleft, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
-    have hx_eq : x = bipartiteFinEquiv m r ((bipartiteFinEquiv m r).symm x) :=
-      ((bipartiteFinEquiv m r).apply_symm_apply x).symm
-    have hy_eq : y = bipartiteFinEquiv m r ((bipartiteFinEquiv m r).symm y) :=
-      ((bipartiteFinEquiv m r).apply_symm_apply y).symm
-    change _ = (bipartiteNetwork G).cap ((bipartiteFinEquiv m r).symm x)
-        ((bipartiteFinEquiv m r).symm y)
-    generalize (bipartiteFinEquiv m r).symm x = bx at hx_eq
-    generalize (bipartiteFinEquiv m r).symm y = by_ at hy_eq
-    have hxval : x.val = (bipartiteFinEquiv m r bx).val := congrArg Fin.val hx_eq
-    have hyval : y.val = (bipartiteFinEquiv m r by_).val := congrArg Fin.val hy_eq
-    cases bx <;> cases by_ <;>
-      simp only [hsrc0, hsnk1, hleft, hright, bipartiteNetwork] at hxval hyval ⊢ <;>
-      dsimp only [F]
-    all_goals try (split_ifs <;> omega)
-    -- Remaining case: left u, right v
-    rename_i u v
-    have := u.isLt; have := v.isLt
-    rw [ite_eq_right (by omega), ite_eq_left (Or.inl (by omega)), show x.val - 2 = u.val by omega,
-      show y.val - (2 + m) = v.val by omega, hE, hG1]
-    cases G (u, v) <;> rfl
+private def bmBuildProg (m r : ℕ) : Memory.Prog Unit := do
+  fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r)
+  forRangeProg bmSrcBody (m, r) m
+  forRangeProg bmSnkBody (m, r) r
+  forRangeProg bmEdgeOuterBody (m, r) m
 
-private theorem bmCovR_spec {m r : ℕ} (st : Memory.State) :
-    let st' := (Memory.spec 0).clientState st (iterate bmCovRStep (m, r) r 0)
-    (∀ a < bmCovRBase m r, st'.mem a = st.mem a) ∧
-      (∀ v : Fin r, st'.mem (bmCovRBase m r + v.val) =
+private def bmCapF (m r : ℕ) (E : ℕ → ℕ → ℕ) (k₁ k₂ ku kv x y : ℕ) : ℕ :=
+  if (x = 0 ∧ 2 ≤ y ∧ y < 2 + k₁) ∨ (2 + m ≤ x ∧ x < 2 + m + k₂ ∧ y = 1) then 1
+  else if (2 ≤ x ∧ x < 2 + ku ∧ 2 + m ≤ y ∧ y < 2 + m + r) ∨
+      (x = 2 + ku ∧ 2 + m ≤ y ∧ y < 2 + m + kv) then E (x - 2) (y - (2 + m))
+  else 0
+
+private theorem bmMatWrite_inv {m r : ℕ} {E : ℕ → ℕ → ℕ} {k₁ k₂ ku kv k₁' k₂' ku' kv' addr a b v}
+    {mem : ℕ → ℕ} (haddr : addr = bmMatBase m r + a * bmNodes m r + b)
+    (ha : a < bmNodes m r) (hb : b < bmNodes m r)
+    (hmat : ∀ x y : Fin (bmNodes m r),
+      mem (bmMatBase m r + x.val * bmNodes m r + y.val) = bmCapF m r E k₁ k₂ ku kv x.val y.val)
+    (hF : ∀ x y, x < bmNodes m r → y < bmNodes m r →
+      (if x = a ∧ y = b then v else bmCapF m r E k₁ k₂ ku kv x y) =
+        bmCapF m r E k₁' k₂' ku' kv' x y) :
+    ∀ x y : Fin (bmNodes m r),
+      Function.update mem addr v (bmMatBase m r + x.val * bmNodes m r + y.val) =
+        bmCapF m r E k₁' k₂' ku' kv' x.val y.val := by
+  intro x y
+  subst haddr
+  have hc : bmMatBase m r + x.val * bmNodes m r + y.val =
+      bmMatBase m r + a * bmNodes m r + b ↔ x.val = a ∧ y.val = b := by
+    simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
+      (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
+  simp only [Function.update_apply, hc, hmat]
+  exact hF x.val y.val x.isLt y.isLt
+
+private theorem bmBuild_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
+    (hwf : Memory.WellFormed w st) (hfr : bmWorkspace m r ≤ st.frontier)
+    (hw : Fits w (bmWorkspace m r))
+    (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) :
+    Memory.FramedTriple w st (bmBuildProg m r)
+      (bmNodes m r * bmNodes m r + m + r + (1 + 2 * r) * m)
+      (Set.Ico (bmMatBase m r) (bmScrBase m r))
+      fun () st4 => st4.frontier = st.frontier ∧
+        ∀ x y : Fin (bmNodes m r),
+          st4.mem (bmMatBase m r + x.val * bmNodes m r + y.val) =
+            (bipartiteFinNetwork G).cap x y := by
+  let S := Set.Ico (bmMatBase m r) (bmScrBase m r)
+  let E (u v : ℕ) := if st.mem (3 + u * r + v) = 0 then 0 else 1
+  let MatInv (k₁ k₂ ku kv : ℕ) (t : Memory.State) : Prop :=
+    t.frontier = st.frontier ∧ ∀ x y : Fin (bmNodes m r),
+      t.mem (bmMatBase m r + x.val * bmNodes m r + y.val) = bmCapF m r E k₁ k₂ ku kv x.val y.val
+  have h1_ft : Memory.FramedTriple w st
+      (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
+      (bmNodes m r * bmNodes m r) S (fun () t => MatInv 0 0 0 0 t) :=
+    (fillConstProg_spec hwf (fits_zero w) (by bm_omega) (by bm_omega)).mono le_rfl
+      fun () t ⟨ht_fr, _, hzero⟩ => ⟨ht_fr, fun x y => by
+        rw [Nat.add_assoc, hzero _ (List.mul_add_lt_sq x.isLt y.isLt)]
+        dsimp only [bmCapF]; split_ifs <;> omega⟩
+  have h2_ft (t1 : Memory.State) (hI1 : MatInv 0 0 0 0 t1) :
+      Memory.FramedTriple w t1 (forRangeProg bmSrcBody (m, r) m) m S
+        (fun () t => MatInv m 0 0 0 t) :=
+    (forRangeProg_framed_triple (c := 1) (fun k t => MatInv k 0 0 0 t) hI1
+      (fun k hk t ⟨ht_fr, ht_mat⟩ _ => by
+        have hsq : 2 + k < bmNodes m r * bmNodes m r :=
+          Nat.lt_of_lt_of_le (by wram_omega) (Nat.le_mul_self _)
+        unfold bmSrcBody
+        framed_triple
+        exact ⟨ht_fr, bmMatWrite_inv (a := 0) (b := 2 + k) (by rw [Nat.zero_mul, Nat.add_zero])
+          (by bm_omega) (by bm_omega) ht_mat fun x y _ _ => by
+            dsimp only [bmCapF]; split_ifs <;> omega⟩)
+      fun _ h _ => h).mono (by omega) fun _ _ => id
+  have h3_ft (t2 : Memory.State) (hI2 : MatInv m 0 0 0 t2) :
+      Memory.FramedTriple w t2 (forRangeProg bmSnkBody (m, r) r) r S
+        (fun () t => MatInv m r 0 0 t) :=
+    (forRangeProg_framed_triple (c := 1) (fun k t => MatInv m k 0 0 t) hI2
+      (fun k hk t ⟨ht_fr, ht_mat⟩ _ => by
+        have hsq : (2 + m + k) * bmNodes m r + 1 < bmNodes m r * bmNodes m r :=
+          List.mul_add_lt_sq (by wram_omega) (by wram_omega)
+        unfold bmSnkBody
+        framed_triple
+        exact ⟨ht_fr, bmMatWrite_inv (a := 2 + m + k) (b := 1) rfl
+          (by bm_omega) (by bm_omega) ht_mat fun x y _ _ => by
+            dsimp only [bmCapF]; split_ifs <;> omega⟩)
+      fun _ h _ => h).mono (by omega) fun _ _ => id
+  have h4_ft (t3 : Memory.State) (hI3 : MatInv m r 0 0 t3) (hmod3 : Memory.Modifies S st t3) :
+      Memory.FramedTriple w t3 (forRangeProg bmEdgeOuterBody (m, r) m) ((1 + 2 * r) * m) S
+        (fun () t => MatInv m r m 0 t) :=
+    forRangeProg_framed_triple (fun ku t => MatInv m r ku 0 t) hI3
+      (fun ku hku t ⟨ht_fr, ht_mat⟩ hmod_o => by
+        have hmod_all := hmod3.trans hmod_o
+        have hinner : Memory.FramedTriple w t (forRangeProg bmEdgeInnerBody ((m, r), ku) r)
+            (2 * r) S (fun () t' => MatInv m r (ku + 1) 0 t') :=
+          forRangeProg_framed_triple (fun kv t' => MatInv m r ku kv t') ⟨ht_fr, ht_mat⟩
+            (fun kv hkv t' ⟨ht'_fr, ht'_mat⟩ hmod_i => by
+              have hlt : ku * r + kv < m * r :=
+                Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku hkv
+              have hsq : (2 + ku) * bmNodes m r + (2 + m + kv) < bmNodes m r * bmNodes m r :=
+                List.mul_add_lt_sq (by wram_omega) (by wram_omega)
+              have hg : t'.mem (3 + ku * r + kv) = st.mem (3 + ku * r + kv) :=
+                (hmod_all.trans hmod_i).2 _ (by bm_omega) (by simp only [S, Set.mem_Ico]; bm_omega)
+              have hfit_cap : Fits w (if t'.mem (3 + ku * r + kv) = 0 then 0 else 1) := by
+                split_ifs <;> bm_omega
+              unfold bmEdgeInnerBody
+              framed_triple
+              exact ⟨ht'_fr, bmMatWrite_inv (a := 2 + ku) (b := 2 + m + kv) rfl
+                (by bm_omega) (by bm_omega) ht'_mat fun x y _ _ => by
+                  dsimp only [bmCapF]
+                  by_cases hxy : x = 2 + ku ∧ y = 2 + m + kv
+                  · rcases hxy with ⟨rfl, rfl⟩
+                    rw [ite_eq_left ⟨rfl, rfl⟩, hg]
+                    conv_rhs =>
+                      rw [ite_eq_right (by omega), ite_eq_left (Or.inr ⟨rfl, by omega, by omega⟩)]
+                    simp only [E, Nat.add_sub_cancel_left]
+                  · rw [ite_eq_right hxy]; split_ifs <;> first | rfl | omega⟩)
+            fun _ ⟨ht'_fr, ht'_mat⟩ _ => ⟨ht'_fr, fun x y => (ht'_mat x y).trans (by
+              dsimp only [bmCapF]; split_ifs <;> first | rfl | omega)⟩
+        unfold bmEdgeOuterBody
+        framed_triple)
+      fun _ h _ => h
+  have hcomp : Memory.FramedTriple w st (bmBuildProg m r)
+      (bmNodes m r * bmNodes m r + m + r + (1 + 2 * r) * m) S (fun () t => MatInv m r m 0 t) := by
+    unfold bmBuildProg
+    refine (h1_ft.call subset_rfl fun () t1 h1 hm1 =>
+      (h2_ft t1 h1).call subset_rfl fun () t2 h2 hm2 =>
+        (h3_ft t2 h2).call subset_rfl fun () t3 h3 hm3 =>
+          h4_ft t3 h3 ((hm1.trans hm2).trans hm3)).mono (by omega) fun _ _ => id
+  refine hcomp.mono le_rfl fun () st4 ⟨hst4_fr, hmat4⟩ => ⟨hst4_fr, fun x y => ?_⟩
+  rw [hmat4 x y]
+  obtain ⟨hsrc0, hsnk1, hleft, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
+  have hx_eq := ((bipartiteFinEquiv m r).apply_symm_apply x).symm
+  have hy_eq := ((bipartiteFinEquiv m r).apply_symm_apply y).symm
+  change _ = (bipartiteNetwork G).cap ((bipartiteFinEquiv m r).symm x)
+      ((bipartiteFinEquiv m r).symm y)
+  generalize (bipartiteFinEquiv m r).symm x = bx at hx_eq
+  generalize (bipartiteFinEquiv m r).symm y = by_ at hy_eq
+  have hxval : x.val = (bipartiteFinEquiv m r bx).val := congrArg Fin.val hx_eq
+  have hyval : y.val = (bipartiteFinEquiv m r by_).val := congrArg Fin.val hy_eq
+  cases bx <;> cases by_ <;>
+    simp only [hsrc0, hsnk1, hleft, hright, bipartiteNetwork] at hxval hyval ⊢ <;>
+    dsimp only [bmCapF]
+  all_goals try (split_ifs <;> omega)
+  rename_i u v
+  have := u.isLt; have := v.isLt
+  rw [ite_eq_right (by omega), ite_eq_left (Or.inl (by omega)), show x.val - 2 = u.val by omega,
+    show y.val - (2 + m) = v.val by omega]
+  dsimp only [E]
+  rw [hG u v]
+  cases G (u, v) <;> rfl
+
+private theorem bmCovR_spec {w m r : ℕ} {st : Memory.State}
+    (hfr : bmWorkspace m r ≤ st.frontier) (hw : Fits w (bmWorkspace m r)) :
+    Memory.FramedTriple w st (forRangeProg bmCovRBody (m, r) r) (2 * r)
+      (Set.Ico (bmCovRBase m r) (bmCovRBase m r + r))
+      fun () st' => st'.frontier = st.frontier ∧
+        ∀ v : Fin r, st'.mem (bmCovRBase m r + v.val) =
+          if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) < bmNodes m r
+          then 1 else 0 :=
+  forRangeProg_framed_triple
+    (fun k t => t.frontier = st.frontier ∧ ∀ v : Fin r, v.val < k →
+      t.mem (bmCovRBase m r + v.val) =
         if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) < bmNodes m r
-        then 1 else 0) := by
-  have h := iterate_nat_inv bmCovRStep (m, r) r
-    (fun k t => (∀ a < bmCovRBase m r, t.mem a = st.mem a) ∧
-      (∀ v : Fin r, v.val < k → t.mem (bmCovRBase m r + v.val) =
-        if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) < bmNodes m r
-        then 1 else 0))
-    (fun k hk t ⟨hlo, hcov⟩ => by
-      unfold bmCovRStep
-      rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
-        clientState_bind_write, clientResult_pure, clientState_pure]
-      dsimp only
+        then 1 else 0)
+    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk t ⟨ht_fr, hcov⟩ hmod => by
       have hread : t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + k)) =
           st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + k)) :=
-        hlo _ (by bm_omega)
-      refine ⟨rfl, fun a ha => ?_, fun v hv => ?_⟩
-      · update_simp
-        exact hlo a ha
-      · by_cases hvk : v.val = k
-        · rw [hvk, Function.update_self, hread]
-        · update_simp
-          exact hcov v (by omega))
-    st ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  exact ⟨h.2.1, fun v => h.2.2 v v.isLt⟩
+        hmod.2 _ (by bm_omega) (by region_omega)
+      have hfit_bit : Fits w (if t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + k)) <
+          bmNodes m r then 1 else 0) := by split_ifs <;> bm_omega
+      unfold bmCovRBody
+      framed_triple
+      refine ⟨ht_fr, fun v hv => ?_⟩
+      dsimp only
+      rcases eq_or_ne v.val k with hvk | hne
+      · rw [hvk, Function.update_self, hread]
+      · rw [Function.update_of_ne (by omega)]
+        exact hcov v (by omega))
+    fun _ ⟨ht_fr, hcov⟩ _ => ⟨ht_fr, fun v => hcov v v.isLt⟩
 
-private theorem bmCovL_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
+private theorem bmCovL_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
+    (hfr : bmWorkspace m r ≤ st.frontier) (hw : Fits w (bmWorkspace m r))
     (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) :
-    let st' := (Memory.spec 0).clientState st (iterate bmCovLOuter (m, r) m 0)
-    (∀ a, (a < bmCovLBase m r ∨ bmCovRBase m r ≤ a) → st'.mem a = st.mem a) ∧
-      (∀ u : Fin m, st'.mem (bmCovLBase m r + u.val) =
-        if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + u.val)) = bmNodes m r ∨
-           ∃ v : Fin r, G (u, v) = true ∧
-             st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
-        then 1 else 0) := by
-  have h := iterate_nat_inv bmCovLOuter (m, r) m
-    (fun ku t => (∀ a, (a < bmCovLBase m r ∨ bmCovRBase m r ≤ a) → t.mem a = st.mem a) ∧
-      (∀ u : Fin m, u.val < ku → t.mem (bmCovLBase m r + u.val) =
-        if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + u.val)) = bmNodes m r ∨
-           ∃ v : Fin r, G (u, v) = true ∧
-             st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
-        then 1 else 0))
-    (fun ku hku t ⟨hfr, hcov⟩ => by
-      have hdu : t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) =
-          st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) :=
-        hfr _ (Or.inl (by bm_omega))
-      set t1 : Memory.State := ⟨Function.update t.mem (bmCovLBase m r + ku)
+    Memory.FramedTriple w st (forRangeProg bmCovLOuterBody (m, r) m) ((2 + 3 * r) * m)
+      (Set.Ico (bmCovLBase m r) (bmCovRBase m r))
+      fun () st' => st'.frontier = st.frontier ∧
+        ∀ u : Fin m, st'.mem (bmCovLBase m r + u.val) =
+          if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + u.val)) = bmNodes m r ∨
+             ∃ v : Fin r, G (u, v) = true ∧
+               st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
+          then 1 else 0 := by
+  let S := Set.Ico (bmCovLBase m r) (bmCovRBase m r)
+  let dist (idx : ℕ) := st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + idx)
+  let covL (u : Fin m) := dist (2 + u.val) = bmNodes m r ∨
+    ∃ v : Fin r, G (u, v) = true ∧ dist (2 + m + v.val) = bmNodes m r
+  let covLPre (u : Fin m) (kv : ℕ) := dist (2 + u.val) = bmNodes m r ∨
+    ∃ v : Fin r, v.val < kv ∧ G (u, v) = true ∧ dist (2 + m + v.val) = bmNodes m r
+  refine forRangeProg_framed_triple
+    (fun ku t => t.frontier = st.frontier ∧ ∀ u : Fin m, u.val < ku →
+      t.mem (bmCovLBase m r + u.val) = if covL u then 1 else 0)
+    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun ku hku t ⟨ht_fr, hcov⟩ hmod_o => by
+      have hdu : t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) = dist (2 + ku) :=
+        hmod_o.2 _ (by bm_omega) (by region_omega)
+      let t1 : Memory.State := ⟨Function.update t.mem (bmCovLBase m r + ku)
         (if t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) = bmNodes m r
          then 1 else 0), t.frontier⟩
-      have hinner := iterate_nat_inv bmCovLInner ((m, r), ku) r
-        (fun kv t' => (∀ a, a ≠ bmCovLBase m r + ku → t'.mem a = t.mem a) ∧
-          t'.mem (bmCovLBase m r + ku) =
-            if st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) = bmNodes m r ∨
-               ∃ v : Fin r, v.val < kv ∧ G (⟨ku, hku⟩, v) = true ∧
-                 st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r
-            then 1 else 0)
-        (fun kv hkv t' ⟨hne, hcur⟩ => by
-          have hlt : ku * r + kv < m * r :=
-            Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku hkv
-          have hg : t'.mem (3 + ku * r + kv) = if G (⟨ku, hku⟩, ⟨kv, hkv⟩) then 1 else 0 := by
-            rw [hne _ (by bm_omega), hfr _ (Or.inl (by bm_omega))]
-            exact hG ⟨ku, hku⟩ ⟨kv, hkv⟩
-          have hdv : t'.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + kv)) =
-              st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + kv)) := by
-            rw [hne _ (by bm_omega), hfr _ (Or.inl (by bm_omega))]
-          unfold bmCovLInner
-          rw [clientResult_bind_read, clientResult_bind_read, clientState_bind_read,
-            clientState_bind_read, hg, hdv]
-          by_cases hcond : (if G (⟨ku, hku⟩, ⟨kv, hkv⟩) = true then 1 else 0) ≠ 0 ∧
-              st.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + kv)) = bmNodes m r
-          · rw [ite_eq_left hcond, clientResult_bind_write, clientResult_pure,
-              clientState_bind_write, clientState_pure]
-            refine ⟨rfl, fun a ha => ?_, ?_⟩
-            · update_simp
-              exact hne a ha
-            · dsimp only; rw [Function.update_self, ite_eq_left]
-              exact Or.inr ⟨⟨kv, hkv⟩, by dsimp only; omega, by simpa using hcond.1, hcond.2⟩
-          · rw [ite_eq_right hcond, clientResult_pure, clientState_pure, hcur]
-            refine ⟨rfl, hne, if_congr (or_congr_right ⟨fun ⟨v, hv, h⟩ => ⟨v, by omega, h⟩,
-              fun ⟨v, hv, h1, h2⟩ => ⟨v, Nat.lt_of_le_of_ne (by omega) fun hvk => hcond ?_, h1,
-                h2⟩⟩) rfl rfl⟩
-            obtain rfl : v = ⟨kv, hkv⟩ := Fin.ext hvk
-            exact ⟨by simp [h1], h2⟩)
-        t1 ⟨fun a ha => by dsimp only [t1]; update_simp, by
-          dsimp only [t1]; rw [Function.update_self, hdu]
-          exact if_congr (or_iff_left fun ⟨_, hv, _⟩ => Nat.not_lt_zero _ hv).symm rfl rfl⟩
-      unfold bmCovLOuter
-      rw [clientResult_bind_read, clientResult_bind_write, clientResult_bind, clientResult_pure,
-        clientState_bind_read, clientState_bind_write, clientState_bind, clientState_pure]
-      refine ⟨rfl, fun a ha => ?_, fun u hu => ?_⟩
-      · rw [hinner.2.1 a (by rcases ha with ha | ha <;> bm_omega)]
-        exact hfr a ha
-      · by_cases huk : u.val = ku
-        · obtain rfl : u = ⟨ku, hku⟩ := Fin.ext huk
-          rw [hinner.2.2]
-          exact if_congr (or_congr_right ⟨fun ⟨v, _, h⟩ => ⟨v, h⟩,
-            fun ⟨v, h⟩ => ⟨v, v.isLt, h⟩⟩) rfl rfl
-        · rw [hinner.2.1 _ (by omega)]
-          exact hcov u (by omega))
-    st ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  exact ⟨h.2.1, fun u => h.2.2 u u.isLt⟩
+      have hinner : Memory.FramedTriple w t1 (forRangeProg bmCovLInnerBody ((m, r), ku) r)
+          (3 * r) {bmCovLBase m r + ku}
+          fun () t' => t'.frontier = st.frontier ∧
+            t'.mem (bmCovLBase m r + ku) = if covL ⟨ku, hku⟩ then 1 else 0 :=
+        forRangeProg_framed_triple
+          (fun kv t' => t'.frontier = st.frontier ∧
+            t'.mem (bmCovLBase m r + ku) = if covLPre ⟨ku, hku⟩ kv then 1 else 0)
+          ⟨ht_fr, by
+            dsimp only [t1]
+            rw [Function.update_self, hdu]
+            exact if_congr (or_iff_left fun ⟨_, hv, _⟩ => Nat.not_lt_zero _ hv).symm rfl rfl⟩
+          (fun kv hkv t' ⟨ht'_fr, hcur⟩ hmod_i => by
+            have hlt : ku * r + kv < m * r :=
+              Nat.mul_comm r ku ▸ Nat.mul_add_lt_mul_of_lt_of_lt hku hkv
+            have hread_orig (a : ℕ) (ha_fr : a < st.frontier) (ha_S : a ∉ S) :
+                t'.mem a = st.mem a := by
+              have hne : a ≠ bmCovLBase m r + ku := fun h => ha_S (h ▸ ⟨by bm_omega, by bm_omega⟩)
+              rw [hmod_i.2 a (by bm_omega) (by simpa only [Set.mem_singleton_iff] using hne)]
+              dsimp only [t1]
+              rw [Function.update_of_ne hne]
+              exact hmod_o.2 a ha_fr ha_S
+            have hg : t'.mem (3 + ku * r + kv) = if G (⟨ku, hku⟩, ⟨kv, hkv⟩) then 1 else 0 :=
+              (hread_orig _ (by bm_omega) (by region_omega)).trans (hG ⟨ku, hku⟩ ⟨kv, hkv⟩)
+            have hdv : t'.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + kv)) =
+                dist (2 + m + kv) :=
+              hread_orig _ (by bm_omega) (by region_omega)
+            unfold bmCovLInnerBody
+            framed_triple
+            · refine ⟨ht'_fr, ?_⟩
+              dsimp only
+              rw [Function.update_self, ite_eq_left]
+              rcases ‹_ ≠ 0 ∧ _› with ⟨hg1, hdv1⟩
+              rw [hg] at hg1
+              rw [hdv] at hdv1
+              exact Or.inr ⟨⟨kv, hkv⟩, Nat.lt_succ_self kv,
+                by revert hg1; cases G (⟨ku, hku⟩, ⟨kv, hkv⟩) <;> simp, hdv1⟩
+            · refine ⟨ht'_fr, hcur.trans (if_congr (or_congr_right ⟨fun ⟨v, hv, h⟩ =>
+                ⟨v, by omega, h⟩, fun ⟨v, hv, h1, h2⟩ => ⟨v, Nat.lt_of_le_of_ne (by omega)
+                  fun hvk => ?_, h1, h2⟩⟩) rfl rfl)⟩
+              obtain rfl : v = ⟨kv, hkv⟩ := Fin.ext hvk
+              exact ‹¬ (_ ∧ _)› ⟨by rw [hg]; simp [h1], hdv.trans h2⟩)
+          fun _ ⟨ht'_fr, hcur⟩ _ => ⟨ht'_fr, hcur.trans (if_congr (or_congr_right
+            ⟨fun ⟨v, _, h⟩ => ⟨v, h⟩, fun ⟨v, h⟩ => ⟨v, v.isLt, h⟩⟩) rfl rfl)⟩
+      have hfit_bit : Fits w (if t.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + ku)) =
+          bmNodes m r then 1 else 0) := by split_ifs <;> bm_omega
+      have hinner' : Memory.FramedTriple w t1 (forRangeProg bmCovLInnerBody ((m, r), ku) r)
+          (3 * r) S fun () t' => t'.frontier = st.frontier ∧ ∀ u : Fin m, u.val < ku + 1 →
+            t'.mem (bmCovLBase m r + u.val) = if covL u then 1 else 0 :=
+        hinner.weaken (by region_omega) fun _ t' ⟨ht'_fr, ht'_ku⟩ hmod_i => ⟨ht'_fr, fun u hu => by
+          rcases eq_or_ne u.val ku with huk | hne
+          · obtain rfl : u = ⟨ku, hku⟩ := Fin.ext huk
+            exact ht'_ku
+          · rw [hmod_i.2 _ (by bm_omega) (by region_omega)]
+            dsimp only [t1]
+            rw [Function.update_of_ne (by omega)]
+            exact hcov u (by omega)⟩
+      unfold bmCovLOuterBody
+      framed_triple)
+    fun _ ⟨ht_fr, hcov⟩ _ => ⟨ht_fr, fun u => hcov u u.isLt⟩
 
-private theorem bmMain_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
-    (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0)
-    (hfr : st.frontier = 3 + m * r) :
+private theorem bmMain_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
+    (hwf : Memory.WellFormed w st) (hfr : st.frontier = 3 + m * r)
+    (hw : Fits w (bmWorkspace m r)) (hwB : Fits w (ekBound (bmNodes m r) 1))
+    (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) :
     let st' := (Memory.spec 0).clientState st (bmMain (m, r))
     let res := (Memory.spec 0).clientResult st (bmMain (m, r))
-    ∃ (M : Finset (Fin m × Fin r)) (C : VertexCover (Fin m) (Fin r)),
-      IsMaxMatching G M ∧ IsMinVertexCover G C ∧ M.card = C.size ∧ res = M.card ∧
-      (∀ u : Fin m, ∀ v : Fin r,
-        st'.mem (bmMatchAddr m r u.val v.val) = if (u, v) ∈ M then 1 else 0) ∧
-      (∀ u : Fin m, st'.mem (bmCovLAddr m r u.val) = if u ∈ C.left then 1 else 0) ∧
-      (∀ v : Fin r, st'.mem (bmCovRAddr m r v.val) = if v ∈ C.right then 1 else 0) := by
+    (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (bmMain (m, r))) ∧
+      memoryCost (bmMain (m, r)) st ≤ 5200 * (m + r + 1) ^ 5 ∧
+      ∃ (M : Finset (Fin m × Fin r)) (C : VertexCover (Fin m) (Fin r)),
+        IsMaxMatching G M ∧ IsMinVertexCover G C ∧ M.card = C.size ∧ res = M.card ∧
+        (∀ u : Fin m, ∀ v : Fin r,
+          st'.mem (bmMatchAddr m r u.val v.val) = if (u, v) ∈ M then 1 else 0) ∧
+        (∀ u : Fin m, st'.mem (bmCovLAddr m r u.val) = if u ∈ C.left then 1 else 0) ∧
+        (∀ v : Fin r, st'.mem (bmCovRAddr m r v.val) = if v ∈ C.right then 1 else 0) := by
+  have hlt_mr (u : Fin m) (v : Fin r) : u.val * r + v.val < m * r :=
+    Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
+  have halloc : (Memory.spec w).ValidHistory st
+      ((Memory.spec w).clientHistory st (Memory.alloc (bmScratch m r))) :=
+    validHistory_alloc (by rw [hfr]; bm_omega)
   set st0 := (Memory.spec 0).clientState st (Memory.alloc (bmScratch m r))
+  have hwf0 : Memory.WellFormed w st0 := wellFormed_clientState hwf halloc
+  have hfr0 : bmWorkspace m r ≤ st0.frontier := by
+    change bmWorkspace m r ≤ st.frontier + bmScratch m r
+    rw [hfr]
+    bm_omega
   have hG0 : ∀ u : Fin m, ∀ v : Fin r,
-      st0.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := by
-    intro u v
-    have hlt : u.val * r + v.val < m * r :=
-      Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
-    exact (Memory.mem_step_of_lt_frontier st (.alloc (bmScratch m r)) (by rw [hfr]; omega)
-      (by simp)).trans (hG u v)
-  obtain ⟨hG4, hmat4⟩ := bmBuild_spec G hG0
-  set st1 := (Memory.spec 0).clientState st0
-    (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
-  set st2 := (Memory.spec 0).clientState st1 (iterate bmSrcStep (m, r) m 0)
-  set st3 := (Memory.spec 0).clientState st2 (iterate bmSnkStep (m, r) r 0)
-  set st4 := (Memory.spec 0).clientState st3 (iterate bmEdgeOuter (m, r) m 0)
+      st0.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := fun u v => by
+    have := hlt_mr u v
+    exact (Memory.mem_step_of_lt_frontier st (.alloc (bmScratch m r))
+      (by omega) (by simp)).trans (hG u v)
+  have hbuild := bmBuild_spec G hwf0 hfr0 hw hG0
+  obtain ⟨hvh_b, hmc_b, hmod_b, hfr4_eq, hmat4⟩ := framedTriple_iff_realization.mp hbuild
+  set st4 := (Memory.spec 0).clientState st0 (bmBuildProg m r)
+  have hwf4 : Memory.WellFormed w st4 := wellFormed_clientState hwf0 hvh_b
+  have hfr4 : bmWorkspace m r ≤ st4.frontier := hfr4_eq.symm ▸ hfr0
+  have hG4 : ∀ u : Fin m, ∀ v : Fin r,
+      st4.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := fun u v => by
+    have := hlt_mr u v
+    exact (hmod_b.2 _ (by bm_omega) (by region_omega)).trans (hG0 u v)
+  have hvh_ek : (Memory.spec w).ValidHistory st4 ((Memory.spec w).clientHistory st4
+      (ekProg (⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩, (0, 1)))) :=
+    validHistory_ekProg (c := ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩) (src := 0) (snk := 1)
+      ⟨by bm_omega, by bm_omega, hwB⟩ (by bm_omega) (by bm_omega) hwf4 (by bm_omega)
   have hst_ne : (bipartiteFinNetwork G).s ≠ (bipartiteFinNetwork G).t := fun h =>
     bipartiteNetwork_s_ne_t G ((bipartiteFinEquiv m r).injective h)
   have hcap_le1 : ∀ x y : Fin (bmNodes m r), (bipartiteFinNetwork G).cap x y ≤ 1 := fun x y => by
@@ -779,38 +678,60 @@ private theorem bmMain_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memo
     cases (bipartiteFinEquiv m r).symm x <;> cases (bipartiteFinEquiv m r).symm y <;>
       simp [bipartiteNetwork]
     split_ifs <;> omega
-  have hst0_eq : (bipartiteFinNetwork G).s.val = 0 ∧ (bipartiteFinNetwork G).t.val = 1 :=
-    ⟨bipartiteFinEquiv_val.1, bipartiteFinEquiv_val.2.1⟩
+  obtain ⟨hsrc0, hsnk1, hleft, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
   have hEk := ekProg_flow_spec (mb := bmMatBase m r) (sb := bmScrBase m r) (B := 1)
     (bipartiteFinNetwork G) hst_ne hcap_le1 (le_refl _) hmat4
-  rw [hst0_eq.1, hst0_eq.2] at hEk
-  obtain ⟨hEk_frame, fFin, hflow, hdist_le, _, hmin, hC_eq, hval, hres⟩ := hEk
+  rw [show (bipartiteFinNetwork G).s.val = 0 from hsrc0,
+    show (bipartiteFinNetwork G).t.val = 1 from hsnk1] at hEk
+  obtain ⟨hEk_frame, fFin, hflow, hdist_le, _, hmin, _, hval, hres⟩ := hEk
   set st5 := (Memory.spec 0).clientState st4
     (ekProg (⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩, (0, 1)))
-  set CFin : Finset (Fin (bmNodes m r)) :=
-    Finset.univ.filter fun x =>
-      st5.mem (distAddr ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩ x.val) < bmNodes m r
-  obtain ⟨hR_fr, hR_cov⟩ := bmCovR_spec (m := m) (r := r) st5
-  set st6 := (Memory.spec 0).clientState st5 (iterate bmCovRStep (m, r) r 0)
+  have hfr5 : bmWorkspace m r ≤ st5.frontier := hfr4.trans (Memory.frontier_le_clientState st4 _)
+  have hcovR := bmCovR_spec hfr5 hw
+  obtain ⟨hvh_r, hmc_r, hmod_r, hfr6_eq, hR_cov⟩ := framedTriple_iff_realization.mp hcovR
+  set st6 := (Memory.spec 0).clientState st5 (forRangeProg bmCovRBody (m, r) r)
+  have hfr6 : bmWorkspace m r ≤ st6.frontier := hfr6_eq.symm ▸ hfr5
   have hG6 : ∀ u : Fin m, ∀ v : Fin r,
-      st6.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := by
-    intro u v
-    have hlt : u.val * r + v.val < m * r :=
-      Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
-    rw [hR_fr _ (by bm_omega), hEk_frame _ (Or.inl (by bm_omega))]
+      st6.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := fun u v => by
+    have hlt := hlt_mr u v
+    rw [hmod_r.2 _ (by bm_omega) (by region_omega), hEk_frame _ (Or.inl (by bm_omega))]
     exact hG4 u v
-  obtain ⟨hL_fr, hL_cov⟩ := bmCovL_spec G hG6
-  set st7 := (Memory.spec 0).clientState st6 (iterate bmCovLOuter (m, r) m 0)
+  have hcovL := bmCovL_spec G hfr6 hw hG6
+  obtain ⟨hvh_l, hmc_l, hmod_l, _, hL_cov⟩ := framedTriple_iff_realization.mp hcovL
+  set st7 := (Memory.spec 0).clientState st6 (forRangeProg bmCovLOuterBody (m, r) m)
+  have hmain_eq : bmMain (m, r) = (do
+      let _ ← Memory.alloc (bmScratch m r)
+      bmBuildProg m r
+      let res ← ekProg (⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩, (0, 1))
+      forRangeProg bmCovRBody (m, r) r
+      forRangeProg bmCovLOuterBody (m, r) m
+      pure res) := by
+    simp only [bmMain, bmBuildProg, bind_assoc]
+  have hvh :
+      (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (bmMain (m, r))) := by
+    rw [hmain_eq]
+    exact validHistory_bind_step halloc <| validHistory_bind_step hvh_b <|
+      validHistory_bind_step hvh_ek <| validHistory_bind_step hvh_r <|
+      validHistory_bind_step hvh_l (validHistory_pure _ _ _)
+  have hmc : memoryCost (bmMain (m, r)) st ≤ 5200 * (m + r + 1) ^ 5 := by
+    rw [hmain_eq]
+    have hmc_ek := memoryCost_ekProg_le ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩ 0 1 st4
+    dsimp only [st0, st4, st5, st6] at hmc_b hmc_ek hmc_r hmc_l
+    have := bmCost_le m r
+    prog_cost
   have hst_main : (Memory.spec 0).clientState st (bmMain (m, r)) = st7 := by
-    unfold bmMain; dsimp only
-    rw [clientState_bind, clientState_bind, clientState_bind, clientState_bind,
-      clientState_bind, clientState_bind, clientState_bind, clientState_bind, clientState_pure]
+    rw [hmain_eq]
+    rw [clientState_bind, clientState_bind, clientState_bind, clientState_bind, clientState_bind,
+      clientState_pure]
   have hres_main : (Memory.spec 0).clientResult st (bmMain (m, r)) =
       (Memory.spec 0).clientResult st4
         (ekProg (⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩, (0, 1))) := by
-    unfold bmMain; dsimp only
+    rw [hmain_eq]
     rw [clientResult_bind, clientResult_bind, clientResult_bind, clientResult_bind,
-      clientResult_bind, clientResult_bind, clientResult_bind, clientResult_bind, clientResult_pure]
+      clientResult_bind, clientResult_pure]
+  set CFin : Finset (Fin (bmNodes m r)) :=
+    Finset.univ.filter fun x =>
+      st5.mem (distAddr ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩ x.val) < bmNodes m r
   let f := fFin.ofReindex (bipartiteFinEquiv m r)
   let S := Network.cutOfReindex (bipartiteFinEquiv m r) CFin
   have hS_cut : (bipartiteNetwork G).IsCut S :=
@@ -820,64 +741,61 @@ private theorem bmMain_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memo
   have hf_val : f.value = fFin.value := Network.Flow.value_ofReindex (bipartiteFinEquiv m r) fFin
   obtain ⟨hM_max, hC_min, hMC_eq⟩ :=
     bipartiteMatching_of_maxFlow_minCut hS_cut (by rw [hf_val, hval, hcap_eq])
-  refine ⟨flowToMatching f, cutToVertexCover G S, hM_max, hC_min, hMC_eq, ?_, ?_, ?_, ?_⟩
+  refine ⟨hvh, hmc, flowToMatching f, cutToVertexCover G S, hM_max, hC_min, hMC_eq, ?_, ?_, ?_,
+    ?_⟩
   · rw [hres_main, hres, ← hcap_eq]
     have hcoe := card_flowToMatching_coe f
     omega
   · intro u v
     rw [hst_main]
+    have hu := u.isLt
+    have hv := v.isLt
     have h1 : (2 + u.val) * bmNodes m r + (2 + m + v.val) < bmNodes m r * bmNodes m r :=
-      List.mul_add_lt_sq (by have := u.isLt; dsimp only [bmNodes]; omega)
-        (by have := v.isLt; dsimp only [bmNodes]; omega)
-    rw [hL_fr _ (Or.inl (by dsimp only [bmMatchAddr]; bm_omega)),
-      hR_fr _ (by dsimp only [bmMatchAddr]; bm_omega)]
+      List.mul_add_lt_sq (by wram_omega) (by wram_omega)
+    rw [hmod_l.2 _ (by bm_omega) (by region_omega),
+      hmod_r.2 _ (by bm_omega) (by region_omega)]
     have hfl := hflow (bipartiteFinEquiv m r (.left u)) (bipartiteFinEquiv m r (.right v))
-    obtain ⟨_, _, hleft, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
     rw [hleft u, hright v] at hfl
-    have haddr_m : bmMatchAddr m r u.val v.val =
-        bmScrBase m r + (2 + u.val) * bmNodes m r + (2 + m + v.val) := rfl
-    rw [haddr_m, hfl]
-    have hf_eq : fFin (bipartiteFinEquiv m r (.left u)) (bipartiteFinEquiv m r (.right v)) =
-        f (.left u) (.right v) := rfl
-    rw [hf_eq]
+    change st5.mem (bmScrBase m r + (2 + u.val) * bmNodes m r + (2 + m + v.val)) = _
+    rw [hfl]
     have hle1 : f (.left u) (.right v) ≤ 1 := by
       have := f.le_cap (.left u) (.right v)
       simp only [bipartiteNetwork] at this
       split_ifs at this <;> omega
     simp only [flowToMatching, Finset.mem_filter, Finset.mem_univ, true_and]
+    change f (.left u) (.right v) = if 0 < f (.left u) (.right v) then 1 else 0
     split_ifs <;> omega
   · intro u
     rw [hst_main]
     have haddr_l : bmCovLAddr m r u.val = bmCovLBase m r + u.val := by
-      dsimp only [bmCovLAddr, bmCovLBase, bmScrBase, bmMatBase, bmNodes, ekScratch]; ring
+      dsimp only [bmCovLAddr, bmCovLBase, bmScrBase, bmMatBase, bmNodes, ekScratch]
+      ring
     rw [haddr_l, hL_cov u]
-    have hdist_iff : ∀ x : Fin (bmNodes m r),
+    have hdist_iff (x : Fin (bmNodes m r)) :
         st6.mem (bmScrBase m r + bmNodes m r * bmNodes m r + x.val) = bmNodes m r ↔ x ∉ CFin := by
-      intro x
-      rw [hR_fr _ (by have := x.isLt; bm_omega)]
+      have hx := x.isLt
+      rw [hmod_r.2 _ (by bm_omega) (by region_omega)]
       have hl := hdist_le x
-      dsimp only [distAddr, bmNodes] at hl ⊢
-      simp only [CFin, Finset.mem_filter, Finset.mem_univ, true_and, distAddr, bmNodes]
+      simp only [CFin, Finset.mem_filter, Finset.mem_univ, true_and, distAddr, bmNodes] at hl ⊢
       omega
-    obtain ⟨_, _, hleft, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
     have hlu : st6.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + u.val)) = bmNodes m r ↔
         BipartiteVertex.left u ∉ S := by
       rw [← hleft u, hdist_iff]
       simp [S, Network.cutOfReindex]
-    have hrv : ∀ v : Fin r,
+    have hrv (v : Fin r) :
         st6.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) = bmNodes m r ↔
-          BipartiteVertex.right v ∉ S := fun v => by
+          BipartiteVertex.right v ∉ S := by
       rw [← hright v, hdist_iff]
       simp [S, Network.cutOfReindex]
     simp only [cutToVertexCover, Finset.mem_filter, Finset.mem_univ, true_and]
     exact if_congr (or_congr hlu (exists_congr fun v => and_congr_right fun _ => hrv v)) rfl rfl
   · intro v
     rw [hst_main]
+    have hv := v.isLt
     have haddr_r : bmCovRAddr m r v.val = bmCovRBase m r + v.val := by
       dsimp only [bmCovRAddr, bmCovRBase, bmCovLBase, bmScrBase, bmMatBase, bmNodes, ekScratch]
       ring
-    rw [haddr_r, hL_fr _ (Or.inr (by omega)), hR_cov v]
-    obtain ⟨_, _, _, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
+    rw [haddr_r, hmod_l.2 _ (by bm_omega) (by region_omega), hR_cov v]
     have hrv : st5.mem (bmScrBase m r + bmNodes m r * bmNodes m r + (2 + m + v.val)) < bmNodes m r ↔
         BipartiteVertex.right v ∈ S := by
       rw [← hright v]
@@ -917,7 +835,7 @@ private theorem exists_bm_run {body : ℕ → ℕ → Memory.Prog ℕ}
           step w prog ⟨pc, y⟩ = .halt ((Memory.spec 0).clientResult st (body m r)) ∧
           y.mem = ((Memory.spec 0).clientState st (body m r)).mem ∧
           steps + 1 ≤ C₀ * (memoryCost (body m r) st + 3) + 1 ∧
-          st.frontier = 3 + m * r := by
+          Memory.WellFormed w st ∧ st.frontier = 3 + m * r ∧ Fits w (bmWorkspace m r) := by
   obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     hreal.exists_standard_init_program_state_from_words 0
   refine ⟨R, C₀, pc, prog, fun {m r w} G hwB hvh => ?_⟩
@@ -935,7 +853,7 @@ private theorem exists_bm_run {body : ℕ → ℕ → Memory.Prog ℕ}
   rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
     memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, h1, h2] at hbound
   exact ⟨y, steps, hruns, hhalt, congrArg Memory.State.mem hmem,
-    hbound.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1), hfr⟩
+    hbound.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1), hwf, hfr, hw⟩
 
 /-- **Maximum bipartite matching and König vertex cover on the Word-RAM** ([Koenig1931];
 [CLRS2009], Section 26.3): one uniform flat program over `Basis.exact` that, on
@@ -960,11 +878,11 @@ theorem exists_bipartiteMatching_program :
   obtain ⟨R, C₀, pc, prog, hrun⟩ := exists_bm_run (body := fun m r => bmMain (m, r)) bmProg_realizes
   refine ⟨R, 5204 * C₀ + 2, pc, by omega, prog, fun {m r w} G hwB => ?_⟩
   set st := Memory.State.init (encodeBipartiteInput G)
-  obtain ⟨y, steps, hruns, hhalt, hymem, hbound, hfr⟩ :=
-    hrun G hwB fun hwf hfr hw => validHistory_bmMain hwf hfr hw hwB
-  obtain ⟨M, cov, hM, hC, hMC, hres, hm_mem, hcl_mem, hcr_mem⟩ :=
-    bmMain_spec G (bmInit_mem_edge G) hfr
-  have hmc := memoryCost_bmMain_le m r st
+  obtain ⟨y, steps, hruns, hhalt, hymem, hbound, hwf, hfr, hw⟩ :=
+    hrun G hwB fun hwf hfr hw => (bmMain_spec G hwf hfr hw hwB (bmInit_mem_edge G)).1
+  obtain ⟨_, hmc, M, cov, hM, hC, hMC, hres, hm_mem, hcl_mem, hcr_mem⟩ :=
+    bmMain_spec G hwf hfr hw hwB (bmInit_mem_edge G)
+  change memoryCost (bmMain (m, r)) st ≤ _ at hmc
   have hp : 1 ≤ (m + r + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
   refine ⟨y, steps, _, M, cov, hruns, hhalt, ?_, hM, hC, hMC, hres,
     fun u v => by rw [hymem]; exact hm_mem u v,
@@ -995,10 +913,11 @@ theorem exists_perfectMatching_program :
     pmProg_realizes
   refine ⟨R, 168000 * C₀ + 2, pc, by omega, prog, fun {n w} G hwB => ?_⟩
   set st := Memory.State.init (encodeBipartiteInput G)
-  obtain ⟨y, steps, hruns, hhalt, _, hbound, hfr⟩ := hrun G hwB fun hwf hfr hw =>
-    validHistory_bind_step (validHistory_bmMain hwf hfr hw hwB)
+  obtain ⟨y, steps, hruns, hhalt, _, hbound, hwf, hfr, hw⟩ := hrun G hwB fun hwf hfr hw =>
+    validHistory_bind_step (bmMain_spec G hwf hfr hw hwB (bmInit_mem_edge G)).1
       (validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _))
-  obtain ⟨M, _, hM, _, _, hres, _, _, _⟩ := bmMain_spec G (bmInit_mem_edge G) hfr
+  obtain ⟨_, hmc_main, M, _, hM, _, _, hres, _, _, _⟩ :=
+    bmMain_spec G hwf hfr hw hwB (bmInit_mem_edge G)
   have hres_pm : (Memory.spec 0).clientResult st
       (bmMain (n, n) >>= fun res => if n = n ∧ res = n then pure 1 else pure 0) =
       if M.card = n then 1 else 0 := by
@@ -1010,7 +929,7 @@ theorem exists_perfectMatching_program :
       if n = n ∧ res = n then pure 1 else pure 0) st ≤ 166400 * (n + 1) ^ 5 := by
     have hmain : memoryCost (bmMain (n, n) >>= fun res =>
         if n = n ∧ res = n then pure 1 else pure 0) st ≤ 5200 * (n + n + 1) ^ 5 + 0 :=
-      memoryCost_bind_le (memoryCost_bmMain_le n n st) fun _ _ => by
+      memoryCost_bind_le hmc_main fun _ _ => by
         rw [memoryCost_ite]; split_ifs <;> exact le_refl 0
     have h2 : (n + n + 1) ^ 5 ≤ (2 * (n + 1)) ^ 5 := Nat.pow_le_pow_left (by omega) 5
     have h25 : (2 * (n + 1)) ^ 5 = 32 * (n + 1) ^ 5 := by ring
