@@ -2861,6 +2861,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronousRed
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ZeroChoiceTime
 public import CslibFrontier.Computability.WordRAM.ArrayAppend
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.QPrimeWithoutQ
 public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Controller
