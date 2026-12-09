@@ -9,16 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.List.GetD
 
@@ -274,12 +270,8 @@ theorem computableInPolyTime_add :
 @[fun_prop] theorem computableInPolyTime_sub' {γ : Type} {encIn : γ ↪ List Bool}
     {J : γ → ℕ} {a b : γ → List ℤ} (hJ : ComputableInPolyTime J encIn encUnary)
     (ha : ComputableInPolyTime a encIn encJet) (hb : ComputableInPolyTime b encIn encJet) :
-    ComputableInPolyTime (fun x => sub (J x) (a x) (b x)) encIn encJet :=
-  have hx := ComputableInPolyTime.fst encIn encUnary
-  have hk := ComputableInPolyTime.snd encIn encUnary
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hJ)
-    (ComputableInPolyTime.intBin_sub.comp
-      (((ha.comp hx).listGetDWithInput hk 0).prod ((hb.comp hx).listGetDWithInput hk 0)))
+    ComputableInPolyTime (fun x => sub (J x) (a x) (b x)) encIn encJet := by
+  polytime [sub]
 
 theorem computableInPolyTime_sub :
     ComputableInPolyTime
@@ -292,9 +284,8 @@ theorem computableInPolyTime_sub :
 @[fun_prop] theorem computableInPolyTime_subConst' {γ : Type} {encIn : γ ↪ List Bool}
     {J : γ → ℕ} {c : γ → ℤ} {a : γ → List ℤ} (hJ : ComputableInPolyTime J encIn encUnary)
     (hc : ComputableInPolyTime c encIn encIntBin) (ha : ComputableInPolyTime a encIn encJet) :
-    ComputableInPolyTime (fun x => subConst (J x) (c x) (a x)) encIn encJet :=
-  computableInPolyTime_sub' hJ
-    ((ComputableInPolyTime.snoc encIntBin).comp ((ComputableInPolyTime.const []).prod hc)) ha
+    ComputableInPolyTime (fun x => subConst (J x) (c x) (a x)) encIn encJet := by
+  polytime [subConst]
 
 theorem computableInPolyTime_subConst :
     ComputableInPolyTime

@@ -253,14 +253,11 @@ open ComputableInPolyTime in
 private theorem basis_pt {α : Type} {enc : α ↪ List Bool} {q : α → TablePoint} {i : α → ℕ}
     (hq : ComputableInPolyTime q enc encTablePoint) (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun x => (q x).basis (i x)) enc encNat := by
-  unfold basis
-  have hw := encTablePoint_width_polyTime hq
-  exact ite_decide (binary_lt' hi (binary_two_pow.comp hw))
-    (computableInPolyTime_evalIndicatorMod (encTablePoint_modulus_polyTime hq)
-      (binaryWord_polyTime hw hi) (encTablePoint_point_polyTime hq)) (const 0)
+  have _ := @binaryWord_polyTime
+  polytime [basis]
 
 attribute [local fun_prop] basis_pt ComputableInPolyTime.binary_min'
-  ComputableInPolyTime.binary_two_pow ComputableInPolyTime.binary_mod'
+  ComputableInPolyTime.binary_mod'
 
 open ComputableInPolyTime in
 private theorem boundary_pt {α : Type} {enc : α ↪ List Bool} {q : α → TablePoint} {i v : α → ℕ}

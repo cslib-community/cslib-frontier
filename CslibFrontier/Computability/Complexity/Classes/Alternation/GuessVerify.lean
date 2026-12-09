@@ -15,11 +15,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Out
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Fin.Embedding
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Games of polynomially many moves are in `AP`
@@ -235,13 +233,12 @@ theorem IsGameVerifier.mem_AP {p : Polynomial ℕ} {V : α × List Bool → Bool
   have hL : ComputableInPolyTime L enc encUnary := by fun_prop
   set g : α → List Bool := fun a => delimit (List.replicate (L a) true) ++ enc a with hg_def
   have hg : ComputableInPolyTime g enc encBits :=
-    (hL.prod ComputableInPolyTime.id').of_enc_eq fun _ => rfl
+    (by polytime : ComputableInPolyTime (fun a => (L a, a)) enc (encProd encUnary enc)).of_enc_eq
+      fun _ => rfl
   have hLb : PolyBounded (fun a => (enc a).length) L := by growth_poly
   have hgl : PolyBounded (fun a => (enc a).length) fun a => (g a).length := by growth_poly
   have hV' : ComputableInPolyTime (fun x : List Bool × α => V (x.2, x.1))
-      (encProd encBits enc) encBool :=
-    hV.comp ((ComputableInPolyTime.snd encBits enc).prod
-      (ComputableInPolyTime.fst encBits enc))
+      (encProd encBits enc) encBool := by polytime
   obtain ⟨cg, dg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.polyTime hg
   obtain ⟨cv, dv, k₂, S₂, _, Tv, hTv⟩ := Internal.NormalForm.polyTime hV'
   -- the time bounds of the two deterministic phases

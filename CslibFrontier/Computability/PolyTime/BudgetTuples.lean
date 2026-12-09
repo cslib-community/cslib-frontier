@@ -118,21 +118,12 @@ the enumeration of the tuples of bounded weight has polynomial delay. -/
 theorem computableInPolyTime_budgetNext :
     ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => budgetNext x.1 x.2.1 x.2.2)
       encBudgetInput (encSilentOption (encList encNat)) := by
-  have hws : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => x.1) encBudgetInput
-      (encList encNat) := by unfold encBudgetInput; fun_prop
-  have hp : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => x.2.1) encBudgetInput encNat := by
-    unfold encBudgetInput; fun_prop
-  have hβ : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ => x.2.2) encBudgetInput
-      (encList encNat) := by unfold encBudgetInput; fun_prop
-  have hlist := (ComputableInPolyTime.zip encNat encNat).comp (hws.prod hβ)
-  have hinit : ComputableInPolyTime (fun x : List ℕ × ℕ × List ℕ =>
-      (⟨x.2.1, x.1.length, [], none⟩ : ScanState)) encBudgetInput encScanState :=
-    encScanState_mk_polyTime hp ((ComputableInPolyTime.length_list _).comp hws)
-      (ComputableInPolyTime.const (encOut := encList encNat) [])
-      (ComputableInPolyTime.const (encOut := encSilentOption (encList encNat)) none)
   have hproj : ComputableInPolyTime (fun s : ScanState => s.best) encScanState
-      (encSilentOption (encList encNat)) := by fun_prop
-  refine (hproj.comp (ComputableInPolyTime.foldl_spec (step := scanStep) hlist hinit
+      (encSilentOption (encList encNat)) := by polytime
+  refine (hproj.comp (ComputableInPolyTime.foldl_spec (step := scanStep)
+    (list := fun x : List ℕ × ℕ × List ℕ => x.1.zip x.2.2)
+    (init := fun x : List ℕ × ℕ × List ℕ => (⟨x.2.1, x.1.length, [], none⟩ : ScanState))
+    (by polytime [encBudgetInput]) (by polytime [encBudgetInput])
     computableInPolyTime_scanStep
     (fun x consumed s => s.budget ≤ x.2.1 ∧ s.remaining ≤ x.1.length ∧
       s.read = consumed.map Prod.snd ∧
