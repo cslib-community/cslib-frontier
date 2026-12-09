@@ -300,11 +300,9 @@ theorem one_sub_le_eval_run_liptonPermanentTrial_toReal (ν : Fin (n + 1) ↪ F)
     1 - ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
         A.permanent).toReal := by
-  have hcompl : ((ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))).toOuterMeasure
-      {y | y ≠ A.permanent}).toReal =
-      1 - (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M))) A.permanent).toReal := by
-    simpa only [PMF.toOuterMeasure_apply_singleton] using
-      Cslib.Probability.PMF.toOuterMeasure_toReal_compl _ ({A.permanent} : Set F)
+  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_compl
+    (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))) {A.permanent}
+  rw [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] at hcompl
   linarith [toOuterMeasure_run_liptonPermanentTrial_ne_toReal_le ν hν O A]
 
 private theorem error_ratio_le_of_le_div {d : ℕ} (hd : 0 < d)

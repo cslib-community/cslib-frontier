@@ -133,9 +133,8 @@ theorem succProbability_ringVerifyOpeningGame_le {n k : ℕ} [NeZero n]
   by_cases hne : f.x' ≠ f.x
   · have hle : (ringVerifyOpeningGame n k f) true ≤ 1 / (n.minFac : ℝ≥0∞) := by
       rw [ringVerifyOpeningGame, Probability.PMF.map_decide_apply_true]
-      refine le_trans (MeasureTheory.measure_mono ?_)
+      exact le_trans (MeasureTheory.measure_mono fun _ hd => hd.2)
         (toOuterMeasure_voleVerifyOpening_le_minFac (v := f.v) (v' := f.v') hne)
-      exact fun _ hd => hd.2
     have := (Nat.minFac_pos n).ne'
     ennreal_to_nnreal [Game.succProbability] using hle
   · have hzero : ringVerifyOpeningGame n k f = PMF.pure false := by
