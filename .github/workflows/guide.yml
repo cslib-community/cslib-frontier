@@ -33,8 +33,8 @@ env:
   MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: guide-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guide:
@@ -43,9 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # scripts/cache/get-missing.sh looks for the nearest ancestor whose outputs `main` CI
-          # uploaded.
-          fetch-depth: 100
+          # `select_guide.py` fetches only the PR base on demand; fetch the 100-commit ancestor
+          # history for `scripts/cache/get-missing.sh` only when `check == 'true'`.
+          fetch-depth: 1
       # Select whether this change touches anything in `CslibFrontierGuide`'s transitive import
       # closure (`check`) or the rendered guide/tooling inputs (`render`). Pure-leaf PRs outside the
       # guide closure exit fast without downloading `.lake` or compiling `CslibFrontierGuide`.
@@ -82,6 +82,9 @@ jobs:
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py
       # Download only the outputs that the restored `.lake` lacks (scripts/cache/README.md).
+      - name: Fetch history for missing build outputs
+        if: steps.changes.outputs.check == 'true'
+        run: git fetch --no-tags --depth=100 origin "${GITHUB_REF:-HEAD}"
       - name: Restore missing cslib-frontier build outputs
         if: steps.changes.outputs.check == 'true'
         continue-on-error: true
