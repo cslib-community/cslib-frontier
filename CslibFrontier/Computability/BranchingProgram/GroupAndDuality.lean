@@ -1023,18 +1023,12 @@ theorem two_le_readCount_of_weakDecides_andFn {n : ℕ} (hn : 2 ≤ n) {G : Type
   rw [hP, andFn_insertNth_true] at h11
   simp [andFn] at h11
 
-/-- Helper: splitting `∑ i : Fin (m + 1), f i = f i0 + ∑ j : Fin m, f (i0.succAbove j)`. -/
-private theorem sum_fin_succAbove {m : ℕ} (i0 : Fin (m + 1)) (f : Fin (m + 1) → ℕ) :
-    ∑ i : Fin (m + 1), f i = f i0 + ∑ j : Fin m, f (i0.succAbove j) := by
-  have h := Fin.sum_univ_succAbove f i0
-  exact h
-
 private theorem DualityDecomposition.length_eq {m : ℕ} {G : Type*} [Group G]
     {P : MonoidProgram (Fin (m + 1)) Bool G} {i0 : Fin (m + 1)}
     (D : DualityDecomposition P i0) (hr0 : readCount P i0 = 2) :
     P.toList.length =
       2 + (∑ j : Fin m, readCount D.interior j) + (∑ j : Fin m, readCount D.exterior j) := by
-  rw [← sum_readCount_eq_length, sum_fin_succAbove i0, hr0]
+  rw [← sum_readCount_eq_length, Fin.sum_univ_succAbove _ i0, hr0]
   have hadd : ∀ j : Fin m, readCount P (i0.succAbove j) =
       readCount D.interior j + readCount D.exterior j := fun j => (D.readCount_add j).symm
   simp_rw [hadd]
@@ -1753,15 +1747,16 @@ theorem isCAGroup_perm3 : IsCAGroup (Perm (Fin 3)) := by
     | ⟨0, _⟩ => exact h0.symm
     | ⟨1, _⟩ => exact h1.symm
     | ⟨2, _⟩ => exact h2.symm
-  have hca : ∀ ka kx ky : Fin 6,
-      t ka ≠ 1 → t ka * t kx = t kx * t ka → t ka * t ky = t ky * t ka →
-        t kx * t ky = t ky * t kx := by decide
+  have hcomm : ∀ ka kx : Fin 6,
+      t ka ≠ 1 → t ka * t kx = t kx * t ka →
+        ∃ n : Fin 3, t kx = t ka ^ n.val := by decide
   intro a ha x hx y hy
   obtain ⟨ka, rfl⟩ := hsurj a
   obtain ⟨kx, rfl⟩ := hsurj x
   obtain ⟨ky, rfl⟩ := hsurj y
-  exact hca ka kx ky ha ((Subgroup.mem_centralizer_iff.mp hx) _ rfl)
-    ((Subgroup.mem_centralizer_iff.mp hy) _ rfl)
+  obtain ⟨nx, hnx⟩ := hcomm ka kx ha ((Subgroup.mem_centralizer_iff.mp hx) _ rfl)
+  obtain ⟨ny, hny⟩ := hcomm ka ky ha ((Subgroup.mem_centralizer_iff.mp hy) _ rfl)
+  rw [hnx, hny, ← pow_add, ← pow_add, add_comm]
 
 theorem isTICentralizerGroup_perm3 : IsTICentralizerGroup (Perm (Fin 3)) :=
   isCAGroup_perm3.isTICentralizerGroup
@@ -2051,23 +2046,17 @@ private theorem a5_r3_comm_mem
   have happ (i : Fin 5) : p3 (z.val i) = z.val (p3 i) :=
     congrArg (fun q : Perm (Fin 5) => q i) hrz
   have hfix : ∀ i : Fin 5, p3 i = i → i = 3 ∨ i = 4 := by decide
-  have hz3 : z.val 3 = 3 ∨ z.val 3 = 4 := hfix _ (happ 3)
-  have hz4 : z.val 4 = 3 ∨ z.val 4 = 4 := hfix _ (happ 4)
   have h34 : (z.val 3 = 3 ∧ z.val 4 = 4) ∨ (z.val 3 = 4 ∧ z.val 4 = 3) := by
     have hne : z.val 3 ≠ z.val 4 := z.val.injective.ne (by decide)
-    rcases hz3 with h3 | h3 <;> rcases hz4 with h4 | h4
+    rcases hfix _ (happ 3) with h3 | h3 <;> rcases hfix _ (happ 4) with h4 | h4
     · exact absurd (h3.trans h4.symm) hne
     · exact Or.inl ⟨h3, h4⟩
     · exact Or.inr ⟨h3, h4⟩
     · exact absurd (h3.trans h4.symm) hne
-  have h0ne3 : z.val 0 ≠ 3 := by
-    rcases h34 with ⟨h3, _⟩ | ⟨_, h4⟩
-    · exact h3 ▸ z.val.injective.ne (by decide)
-    · exact h4 ▸ z.val.injective.ne (by decide)
-  have h0ne4 : z.val 0 ≠ 4 := by
-    rcases h34 with ⟨_, h4⟩ | ⟨h3, _⟩
-    · exact h4 ▸ z.val.injective.ne (by decide)
-    · exact h3 ▸ z.val.injective.ne (by decide)
+  have h0ne {c : Fin 5} (hc : p3 c = c) : z.val 0 ≠ c := fun h =>
+    (by decide : (1 : Fin 5) ≠ 0) (z.val.injective ((happ 0).symm.trans (h ▸ hc) |>.trans h.symm))
+  have h0ne3 : z.val 0 ≠ 3 := h0ne (by decide)
+  have h0ne4 : z.val 0 ≠ 4 := h0ne (by decide)
   have hpow : ∀ (a : Fin 5) (b : Bool), a ≠ 3 → a ≠ 4 → ∀ i : Fin 5,
       (match i with
       | ⟨0, _⟩ => a
@@ -2087,16 +2076,17 @@ private theorem a5_r3_comm_mem
     | ⟨3, _⟩ => exact h3
     | ⟨4, _⟩ => exact h4
   rcases h34 with ⟨h3, h4⟩ | ⟨h3, h4⟩
-  · have hzeq : z.val = p3 ^ (z.val 0).val := by simpa using hform true h3 h4
+  · have hzeq : z.val = p3 ^ (z.val 0).val := by
+      simpa only [↓reduceIte, mul_one] using hform true h3 h4
     match hw : z.val 0 with
-    | ⟨0, _⟩ => exact Or.inl (by simpa [hw] using hzeq)
-    | ⟨1, _⟩ => exact Or.inr (Or.inl (by simpa [hw] using hzeq))
-    | ⟨2, _⟩ => exact Or.inr (Or.inr (by simpa [hw, pow_two] using hzeq))
+    | ⟨0, _⟩ => exact Or.inl (by simpa only [hw, pow_zero] using hzeq)
+    | ⟨1, _⟩ => exact Or.inr (Or.inl (by simpa only [hw, pow_one] using hzeq))
+    | ⟨2, _⟩ => exact Or.inr (Or.inr (by simpa only [hw, pow_two] using hzeq))
     | ⟨3, _⟩ => exact absurd hw h0ne3
     | ⟨4, _⟩ => exact absurd hw h0ne4
   · exfalso
     have hzeq : z.val = p3 ^ (z.val 0).val * Equiv.swap (3 : Fin 5) 4 := by
-      simpa using hform false h3 h4
+      simpa only [Bool.false_eq_true, ↓reduceIte] using hform false h3 h4
     have hsign : Perm.sign z.val = 1 := z.property
     rw [hzeq, map_mul, map_pow, hp3_sign, one_pow, one_mul, Perm.sign_swap (by decide)] at hsign
     exact absurd hsign (by decide)

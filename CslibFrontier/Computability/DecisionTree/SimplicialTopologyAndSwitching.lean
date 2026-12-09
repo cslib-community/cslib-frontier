@@ -1347,24 +1347,27 @@ private theorem wedge_rank_2 (K : Type*) [Field K] :
   -- Upper bound `rank(∂₂) ≤ 3` via the explicit 2-cycle `∂₃({0, 3, 4, 5})`.
   have hle : (wedgeCircleSphereComplex.boundaryMatrix K 2).rank ≤ 3 := by
     let τ₀ : Finset (Fin 6) := {0, 3, 4, 5}
-    have hsub_τ₀ : ∀ σ ∈ τ₀.powerset, σ ∈ insert τ₀ wedgeCircleSphereComplex.faces := by decide
+    have hτ₀_card : τ₀.card = 4 := by decide
     let Δplus : AbstractSimplicialComplex (Fin 6) :=
       { faces := insert τ₀ wedgeCircleSphereComplex.faces
         empty_mem := Finset.mem_insert_of_mem wedgeCircleSphereComplex.empty_mem
         down_closed := fun {σ τ} hτ hστ => by
           rcases Finset.mem_insert.1 hτ with rfl | hτ'
-          · exact hsub_τ₀ σ (Finset.mem_powerset.2 hστ)
+          · by_cases hEq : σ = τ₀
+            · exact hEq ▸ Finset.mem_insert_self _ _
+            · refine Finset.mem_insert_of_mem (Finset.mem_filter.2
+                ⟨Finset.mem_powerset.2 (Finset.subset_univ _), Or.inr ⟨hστ, ?_⟩⟩)
+              have hlt := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hστ, hEq⟩)
+              omega
           · exact Finset.mem_insert_of_mem (wedgeCircleSphereComplex.down_closed hτ' hστ) }
-    have hk2 : Δplus.kFaces 2 = wedgeCircleSphereComplex.kFaces 2 :=
-      show (insert ({0, 3, 4, 5} : Finset (Fin 6)) wedgeCircleSphereComplex.faces).filter
-        (·.card = 2) = wedgeCircleSphereComplex.kFaces 2 by decide
-    have hk3_eq : Δplus.kFaces 3 = wedgeCircleSphereComplex.kFaces 3 :=
-      show (insert ({0, 3, 4, 5} : Finset (Fin 6)) wedgeCircleSphereComplex.faces).filter
-        (·.card = 3) = wedgeCircleSphereComplex.kFaces 3 by decide
+    have hk2 : Δplus.kFaces 2 = wedgeCircleSphereComplex.kFaces 2 := by
+      simp only [kFaces, Δplus, Finset.filter_insert, hτ₀_card, show (4 : ℕ) ≠ 2 by decide,
+        ↓reduceIte]
+    have hk3_eq : Δplus.kFaces 3 = wedgeCircleSphereComplex.kFaces 3 := by
+      simp only [kFaces, Δplus, Finset.filter_insert, hτ₀_card, show (4 : ℕ) ≠ 3 by decide,
+        ↓reduceIte]
     have hτ₀_mem : τ₀ ∈ Δplus.kFaces 4 :=
-      show ({0, 3, 4, 5} : Finset (Fin 6)) ∈
-        (insert ({0, 3, 4, 5} : Finset (Fin 6)) wedgeCircleSphereComplex.faces).filter
-          (·.card = 4) by decide
+      Finset.mem_filter.2 ⟨Finset.mem_insert_self _ _, hτ₀_card⟩
     let v : wedgeCircleSphereComplex.kFaces 3 → K := fun σ => boundarySign K σ.val τ₀
     have hv_ne : v ≠ 0 := by
       intro h0
@@ -1905,11 +1908,10 @@ private theorem whiteheadCollapsible_of_forall_queries_ne_univ :
             · simp [h]
           · cases b <;>
               simp only [h, ↓reduceDIte, ↓reduceIte, Bool.false_eq_true, Finset.mem_insert,
-                false_or, Finset.mem_map, BitString.mem_supportEquiv, Function.Embedding.coeFn_mk]
-            · exact ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩,
-                fun ⟨a, ha, hai⟩ => by rwa [show (⟨i, h⟩ : ι') = a from Subtype.ext hai.symm]⟩
-            · exact ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩,
-                fun ⟨a, ha, hai⟩ => by rwa [show (⟨i, h⟩ : ι') = a from Subtype.ext hai.symm]⟩
+                false_or, Finset.mem_map, BitString.mem_supportEquiv,
+                Function.Embedding.coeFn_mk] <;>
+            exact ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩,
+              fun ⟨a, ha, hai⟩ => by rwa [show (⟨i, h⟩ : ι') = a from Subtype.ext hai.symm]⟩
         have hbranch_col (b : Bool) (h0 : faceMap b ∅ ∈ Δ.faces) :
             (branchComplex b h0).WhiteheadCollapsible := by
           let tb := cond b t₁ t₀
