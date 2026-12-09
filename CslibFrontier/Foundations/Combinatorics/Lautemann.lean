@@ -59,7 +59,7 @@ The bound `m ≥ 2` is needed: at `m = 1`, an error of `1 / 2` carries no inform
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.5.2][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

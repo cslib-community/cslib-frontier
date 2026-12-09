@@ -245,21 +245,21 @@ theorem exists_perms_card_le_mul_card_filter_notMem :
   set 𝒮 : Finset (Finset V) := {S | 0 < #S ∧ 2 * #S ≤ n}
   -- Every tuple fails some nonempty set `S ∈ 𝒮`: each of its permutations keeps more than nine
   -- tenths of `S` inside `S`.
+  have hcover : (univ : Finset (Fin 30 → Perm V)) ⊆ 𝒮.biUnion fun S ↦
+      Fintype.piFinset fun _ ↦ {τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}} := by
+    intro σ _
+    obtain ⟨S, hS, hσ⟩ := h σ
+    refine mem_biUnion.2 ⟨S, mem_filter.2 ⟨mem_univ _, by have := hσ 0; omega, hS⟩,
+      Fintype.mem_piFinset.2 fun i ↦ mem_filter.2 ⟨mem_univ _, ?_⟩⟩
+    have := hσ i
+    have := card_filter_add_card_filter_not (s := S) fun v ↦ σ i v ∈ S
+    omega
   have hlow : ((n ! : ℕ) : ℝ) ^ 30 ≤
       ∑ S ∈ 𝒮, (#{τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}} : ℝ) ^ 30 := by
-    have hcard : #(univ : Finset (Fin 30 → Perm V)) ≤ ∑ S ∈ 𝒮,
-        #(Fintype.piFinset fun _ : Fin 30 ↦
-          {τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}}) :=
-      card_le_sum_card fun σ _ ↦ by
-        obtain ⟨S, hS, hσ⟩ := h σ
-        refine ⟨S, mem_filter.2 ⟨mem_univ _, by have := hσ 0; omega, hS⟩,
-          Fintype.mem_piFinset.2 fun i ↦ mem_filter.2 ⟨mem_univ _, ?_⟩⟩
-        have := hσ i
-        have := card_filter_add_card_filter_not (s := S) fun v ↦ σ i v ∈ S
-        omega
+    have := (card_le_card hcover).trans card_biUnion_le
     simp only [card_univ, Fintype.card_pi, Fintype.card_perm, prod_const, Fintype.card_fin,
-      Fintype.card_piFinset] at hcard
-    exact_mod_cast hcard
+      Fintype.card_piFinset] at this
+    exact_mod_cast this
   linarith [sum_card_filter_pow_thirty_le (V := V), (by positivity : (0 : ℝ) < (n ! : ℝ) ^ 30)]
 
 end Cslib

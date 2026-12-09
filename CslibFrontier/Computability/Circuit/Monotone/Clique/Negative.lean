@@ -329,11 +329,10 @@ noncomputable def acceptedColorings (r : ℕ) (F : Finset (Finset (Fin n))) : Fi
 vertices. -/
 private theorem card_filter_not_injOn_le {s : Finset (Fin n)} (hs : s.card ≤ w) :
     (univ.filter fun c : Coloring n r => ¬Set.InjOn c s).card ≤ w ^ 2 * r ^ (n - 1) :=
-  (card_filter_le_card_filter fun c _ hc =>
-    ⟨coe_empty ▸ Set.injOn_empty c, fun t ht => (mem_singleton.1 ht) ▸ hc⟩).trans
-    ((card_sunflowerBad_le (K := ∅) (card_singleton s)
-      (coe_singleton s ▸ Set.pairwise_singleton _ _) fun t ht => (mem_singleton.1 ht) ▸ hs).trans_eq
-      (by rw [pluckErrorCap, pow_one]))
+  (card_le_card fun c hc => mem_filter.2 ⟨mem_univ _, coe_empty ▸ Set.injOn_empty c, fun t ht =>
+    (mem_singleton.1 ht) ▸ (mem_filter.1 hc).2⟩).trans ((card_sunflowerBad_le (K := ∅)
+      (card_singleton s) (coe_singleton s ▸ Set.pairwise_singleton _ _)
+      fun t ht => (mem_singleton.1 ht) ▸ hs).trans_eq (by rw [pluckErrorCap, pow_one]))
 
 /-- **Approximators accept many colourings.** If `r` is at least twice `w ^ 2`, every nonempty
 family of sets of at most `w` vertices accepts at least half of the colourings. -/

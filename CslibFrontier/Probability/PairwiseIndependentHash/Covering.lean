@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Foundations.Data.Finset.CardCover
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
 /-!
