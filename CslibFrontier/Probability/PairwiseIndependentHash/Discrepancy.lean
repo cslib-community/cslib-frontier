@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -118,11 +119,7 @@ theorem expect_sq_weighted_sign_sum [Fintype α] [Nonempty α] {H : ι → α �
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have hexp (i : ι) : (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 =
       ∑ a : α, ∑ b : α, (w a * w b) * (BitString.signVal (H i a) * BitString.signVal (H i b)) := by
-    rw [sq, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    ring
+    sum_ring
   simp_rw [hexp]
   rw [Finset.sum_comm]
   have hinner (a : α) :
@@ -163,10 +160,11 @@ theorem weighted_discrepancy_eq_of_ge_half [Fintype α] {H : ι → α → Bool}
     have hmul_sign : BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) =
         w a₁ + ∑ a ∈ Finset.univ.erase a₁,
           w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) := by
-      rw [hsplit, mul_add, ← mul_assoc, mul_comm (BitString.signVal _) (w a₁), mul_assoc,
-        BitString.signVal_mul_self, mul_one, Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun a _ => by ring
+      rw [hsplit]
+      conv_rhs =>
+        lhs
+        rw [← mul_one (w a₁), ← BitString.signVal_mul_self (H i a₁)]
+      sum_ring
     have hnonneg : 0 ≤ BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) := by
       rw [hmul_sign]
       have hbound : -(1 - w a₁) ≤

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevWindowed
 public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Average-case depth-two weighted threshold circuit upper bounds for Andreev's function
@@ -103,16 +104,11 @@ theorem andreevSubcubeScore_eq_two_pow_mul_sum (b m r : ℕ) (w : BitString (2 ^
       (2 : ℤ) ^ #(andreevPrefixCoords b r) *
         ∑ c ∈ andreevSubcube b r (andreevParities b m w),
           (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) := by
-  unfold andreevSubcubeScore andreevTableScore; simp_rw [sum_mul]; rw [sum_comm]
-  calc ∑ c : BitString b, ∑ S ∈ andreevPrefixSubsets b r,
-        chi ℤ S c * (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) *
-          chi ℤ S (andreevParities b m w)
+  calc andreevSubcubeScore b m r w
       = ∑ c : BitString b,
           (∑ S ∈ andreevPrefixSubsets b r, chi ℤ S c * chi ℤ S (andreevParities b m w)) *
-            (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) :=
-        sum_congr rfl fun c _ => by
-          rw [sum_mul]
-          exact sum_congr rfl fun S _ => by ring
+            (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) := by
+        sum_ring [andreevSubcubeScore, andreevTableScore]
     _ = (2 : ℤ) ^ #(andreevPrefixCoords b r) *
           ∑ c ∈ andreevSubcube b r (andreevParities b m w),
             (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) := by
