@@ -11,10 +11,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Unified
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Real-Side Unified Flagged Coupling and Until-Bad Bound for Hashed-DH (`2HashDH`) UC OPRF
@@ -1268,11 +1268,8 @@ private theorem realU_step_inl_eval (F : DecodablePrimeOrderGroupFamily) (outBit
       obtain ⟨t, _, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp p_mem
       dsimp only [realUKernel]
       simp only [← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      conv_lhs =>
-        arg 2
-        ext h1'
-        rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulRight t)]
-      pmf_swap with r
+      rw [PMF.bind_comm]
+      relabel_uniform ← (· * t) with r
       peel_binds h1'
       have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 inp t ht0
       simp [realToUnified, hp, ht', decodeUnit_ofUnit]

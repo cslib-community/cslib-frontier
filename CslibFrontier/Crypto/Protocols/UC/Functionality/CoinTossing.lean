@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
@@ -128,12 +127,8 @@ theorem unifBool_isQueryBounded : unifBool.IsQueryBounded 1 :=
 
 /-- `unifBool` evaluates to the uniform distribution on `Bool`. -/
 @[simp] theorem eval_unifBool : unifBool.eval = PMF.uniformOfFintype Bool := by
-  have h : unifBool.eval = (PMF.uniformOfFintype (Fin 2)).map finTwoEquiv := by
-    simp only [unifBool, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
-    change (PMF.uniformOfFintype (Fin 2)).bind (fun x => PMF.pure (decide (x.val = 1))) =
-      (PMF.uniformOfFintype (Fin 2)).bind (fun x => PMF.pure (finTwoEquiv x))
-    congr 1
-  exact h.trans (PMF.uniformOfFintype_map_equiv finTwoEquiv)
+  simp only [unifBool, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
+  relabel_uniform finTwoEquiv
 
 /-- Each Boolean outcome has probability `2⁻¹` under `unifBool`. -/
 theorem eval_unifBool_apply (b : Bool) : unifBool.eval b = (2 : ℝ≥0∞)⁻¹ := by
@@ -142,14 +137,14 @@ theorem eval_unifBool_apply (b : Bool) : unifBool.eval b = (2 : ℝ≥0∞)⁻¹
 /-- Masking a uniform Boolean draw on the right by `k` preserves the distribution. -/
 theorem eval_unifBool_bind_xor (k : Bool) {α : Type} (f : Bool → PMF α) :
     unifBool.eval.bind (fun b => f (b ^^ k)) = unifBool.eval.bind f := by
-  simpa only [eval_unifBool, ← Bool.add_eq_xor] using
-    Cslib.Probability.PMF.uniformOfFintype_bind_add_right k f
+  rw [eval_unifBool]
+  relabel_uniform (· ^^ k)
 
 /-- Masking a uniform Boolean draw on the left by `k` preserves the distribution. -/
 theorem eval_unifBool_bind_xor_left (k : Bool) {α : Type} (f : Bool → PMF α) :
     unifBool.eval.bind (fun b => f (k ^^ b)) = unifBool.eval.bind f := by
-  simpa only [eval_unifBool, ← Bool.add_eq_xor] using
-    Cslib.Probability.PMF.uniformOfFintype_bind_add_left k f
+  simp only [Bool.xor_comm k]
+  exact eval_unifBool_bind_xor k f
 
 /-- Party inputs to `fcoin`: `toss` initiates participation and `query` polls for output. -/
 inductive CoinTossInput : Type | toss | query deriving DecidableEq, Repr

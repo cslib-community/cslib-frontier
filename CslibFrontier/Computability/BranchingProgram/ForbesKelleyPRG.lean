@@ -21,10 +21,10 @@ import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.SmallBias.Perm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Matrix.Mul
@@ -2526,27 +2526,11 @@ private theorem piPMF_eq_uniformOfFintype_map {α β : Type*} [Fintype α] [None
     have hinit : Fin.init (fun _ : Fin (r + 1) => (PMF.uniformOfFintype α).map g) =
         fun _ => (PMF.uniformOfFintype α).map g := rfl
     rw [piPMF, hinit, ← ih]
-    have h1 : (PMF.uniformOfFintype (Fin (r + 1) → α)).map (fun s q => g (s q)) =
-        (PMF.uniformOfFintype ((Fin r → α) × α)).map
-          (fun p q => g (Fin.snoc (α := fun _ => α) p.1 p.2 q)) := by
-      rw [← Probability.PMF.uniformOfFintype_map_equiv (snocInitEquiv r).symm, PMF.map_comp]
-      rfl
-    have h2 : (PMF.uniformOfFintype ((Fin r → α) × α)).map
-          (fun p q => g (Fin.snoc (α := fun _ => α) p.1 p.2 q)) =
-        (PMF.uniformOfFintype (Fin r → α)).bind fun x =>
-          (PMF.uniformOfFintype α).map fun y q => g (Fin.snoc (α := fun _ => α) x y q) :=
-      (Probability.PMF.uniformOfFintype_bind_map
-        (fun (x : Fin r → α) (y : α) => fun q => g (Fin.snoc (α := fun _ => α) x y q))).symm
-    rw [h1, h2, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun ts => ?_)
-    dsimp only [Function.comp_apply]
-    rw [PMF.map_comp]
-    refine congrArg (fun k => PMF.map k (PMF.uniformOfFintype α)) ?_
-    funext y
+    relabel_uniform (snocInitEquiv r) with s
     ext q
     induction q using Fin.lastCases with
-    | last => simp [Fin.snoc_last]
-    | cast j => simp [Fin.snoc_castSucc]
+    | last => simp [snocInitEquiv, Fin.snoc_last]
+    | cast j => simp [snocInitEquiv, Fin.snoc_castSucc, Fin.init]
 
 private theorem IsKWiseIndependent.map_perm {L k : ℕ} {T : PMF (Fin L → Bool)}
     (hT : IsKWiseIndependent k T) (π : Equiv.Perm (Fin L)) :
@@ -2916,25 +2900,6 @@ private theorem fk_error_bound (L w t r m E : ℕ) (ht1 : 1 ≤ t) (hE1 : 1 ≤ 
   calc _ ≤ 1 / (2 * (E : ℝ)) + 1 / (2 * (E : ℝ)) := add_le_add hround_err htop_inv
     _ = 1 / (E : ℝ) := by ring
 
-private theorem pmf_map_prod₃ {A B C D : Type*} [Fintype A] [Fintype B] [Fintype C]
-    [Nonempty A] [Nonempty B] [Nonempty C] (f : A × (B × C) → D) :
-    (PMF.uniformOfFintype (A × (B × C))).map f =
-      (PMF.uniformOfFintype B).bind fun b =>
-        (PMF.uniformOfFintype C).bind fun c =>
-          (PMF.uniformOfFintype A).map fun a => f (a, (b, c)) := by
-  rw [← Probability.PMF.uniformOfFintype_map_equiv (Equiv.prodComm (B × C) A), PMF.map_comp]
-  change (PMF.uniformOfFintype ((B × C) × A)).map (fun p => f (p.2, p.1)) = _
-  rw [← Probability.PMF.uniformOfFintype_bind_map (fun (bc : B × C) (a : A) => f (a, bc))]
-  have hBC : PMF.uniformOfFintype (B × C) =
-      (PMF.uniformOfFintype B).bind fun b =>
-        (PMF.uniformOfFintype C).map fun c => (b, c) := by
-    rw [Probability.PMF.uniformOfFintype_bind_map (Prod.mk : B → C → B × C)]
-    exact (PMF.map_id _).symm
-  rw [hBC, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun b => ?_)
-  rw [PMF.bind_map]
-  rfl
-
 /-- Seeded Forbes–Kelley restriction composition of any base/mask generator `gK` and shift
 generator `gX` over `t` rounds, unpacking `sK` base bits followed by `t` round blocks of
 `sK + sX` bits. -/
@@ -3028,20 +2993,9 @@ theorem map_fkGenOf_eq_fkDist {L t sK sX : ℕ}
         (fun _ => (PMF.uniformOfFintype (BitString sK)).map gK)
         (fun _ => (PMF.uniformOfFintype (BitString sX)).map gX)
         ((PMF.uniformOfFintype (BitString sK)).map gK) := by
-  have hcomp : fkGenOf (t := t) gK gX =
-      (fun p : BitString sK × ((Fin t → BitString sK) × (Fin t → BitString sX)) =>
-        fkCompose t (fun q => gK (p.2.1 q)) (fun q => gX (p.2.2 q)) (gK p.1)) ∘
-        fkSeedEquiv t sK sX := rfl
-  rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv (fkSeedEquiv t sK sX),
-    pmf_map_prod₃, fkDist_eq_piPMF, ← piPMF_eq_uniformOfFintype_map t gK,
-    ← piPMF_eq_uniformOfFintype_map t gX, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun sT => ?_)
-  dsimp only [Function.comp_apply]
-  rw [PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun sX => ?_)
-  dsimp only [Function.comp_apply]
-  rw [PMF.map_comp]
-  rfl
+  rw [fkDist_eq_piPMF, ← piPMF_eq_uniformOfFintype_map t gK,
+    ← piPMF_eq_uniformOfFintype_map t gX]
+  relabel_uniform ((fkSeedEquiv t sK sX).trans ((Equiv.prodComm _ _).trans (Equiv.prodAssoc _ _ _)))
 
 private def halfSplitEquiv (m : ℕ) : BitString (2 * m) ≃ BitString m × BitString m where
   toFun s := (fun i => s ⟨i.val, by omega⟩, fun i => s ⟨m + i.val, by omega⟩)
@@ -3083,8 +3037,7 @@ private theorem isSmallBias_powering_halfSplit {F : Type*} [Field F] {m : ℕ}
         (bits.symm fun i : Fin m => s ⟨i.val, by omega⟩,
          bits.symm fun i : Fin m => s ⟨m + i.val, by omega⟩)) =
       (PMF.uniformOfFintype (F × F)).map (powering bits L) := by
-    change (PMF.uniformOfFintype (BitString (2 * m))).map (powering bits L ∘ e) = _
-    rw [← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv e]
+    relabel_uniform e
   rw [hmap]
   simpa [hcard] using isSmallBias_powering bits (n := L)
 

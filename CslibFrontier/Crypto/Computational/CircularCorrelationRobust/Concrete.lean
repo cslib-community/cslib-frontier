@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete distinguishing attacks on circular correlation robustness
@@ -317,11 +318,7 @@ theorem advantage_repeatTweakAttack_eq {Key L T K : Type} [AddCommGroup L] [AddC
             rfl
         _ = (PMF.uniformOfFintype (K × Bool)).bind fun a₀ =>
               (PMF.uniformOfFintype (K × Bool)).map fun a₁ => (xor a₀.2 a₁.2 == true) := by
-            rw [← Probability.PMF.uniformOfFintype_map_equiv (finTwoArrowEquiv (K × Bool)).symm,
-              PMF.map_comp, ← Probability.PMF.uniformOfFintype_prod, PMF.map, Function.comp_def,
-              PMF.bind_bind]
-            simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, finTwoArrowEquiv_symm_apply,
-              Matrix.cons_val_zero, Matrix.cons_val_one, Function.comp_def]
+            relabel_uniform (finTwoArrowEquiv (K × Bool))
     rw [heval]
     exact succProbability_uniformOfFintype_pair_bool_xor_eq (Equiv.refl (K × Bool)) true
   rw [advantage, PRF.advantage, hreal]

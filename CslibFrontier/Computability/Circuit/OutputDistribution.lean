@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Output distributions of circuits
@@ -63,13 +64,10 @@ outputs in consecutive blocks (`Cslib.BitString.blocksEquiv`). -/
 theorem Circuit.outputDist_replicate (I : Interpretation σ Bool) (C : Circuit σ n m) (k : ℕ) :
     (C.replicate k).outputDist I =
       (iid (C.outputDist I) k).map (BitString.blocksEquiv (m := k) (k := m) (α := Bool)).symm := by
-  rw [outputDist, outputDist, iid_map, iid_uniformOfFintype, PMF.map_comp,
-    ← uniformOfFintype_map_equiv (BitString.blocksEquiv (m := k) (k := n) (α := Bool)),
-    PMF.map_comp]
-  congr 1 with x : 1
+  rw [outputDist, outputDist, iid_map, iid_uniformOfFintype]
+  relabel_uniform (BitString.blocksEquiv (m := k) (k := n) (α := Bool)) with x
   apply BitString.blocksEquiv.injective
-  simp only [Function.comp_apply, Equiv.apply_symm_apply, eval_replicate,
-    BitString.blocksEquiv_apply]
+  simp only [Equiv.apply_symm_apply, eval_replicate, BitString.blocksEquiv_apply]
   exact block_blockMap _ _
 
 end Cslib.Circuits
