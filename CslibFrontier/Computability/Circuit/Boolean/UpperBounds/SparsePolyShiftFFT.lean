@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Wiring
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.SMul
@@ -414,14 +415,12 @@ private theorem polyOfBitsFin_split {n m : ℕ} (hm : m ≤ n) (a : BitString n)
         Polynomial.X ^ m *
           polyOfBitsFin (fun i : Fin (n - m) => a ⟨m + i.val, by have := i.isLt; omega⟩) := by
   have hnm : m + (n - m) = n := by omega
-  simp only [polyOfBitsFin, Finset.mul_sum]
-  rw [← Fin.sum_congr' _ hnm, Fin.sum_univ_add]
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  change Polynomial.C (bitEquiv.symm (a ⟨m + i.val, _⟩)) * Polynomial.X ^ (m + i.val) =
-    Polynomial.X ^ m * (Polynomial.C (bitEquiv.symm (a ⟨m + i.val, _⟩)) * Polynomial.X ^ i.val)
-  rw [pow_add]
-  ring
+  have h1 (i : Fin m) : Fin.cast hnm (Fin.castAdd (n - m) i) =
+      ⟨i.val, lt_of_lt_of_le i.isLt hm⟩ := rfl
+  have h2 (i : Fin (n - m)) : Fin.cast hnm (Fin.natAdd m i) =
+      ⟨m + i.val, by omega⟩ := rfl
+  rw [polyOfBitsFin, ← Fin.sum_congr' _ hnm, Fin.sum_univ_add]
+  sum_ring [polyOfBitsFin, h1, h2, pow_add]
 
 private theorem polyOfBitsFin_two_pow_split {k : ℕ} (b : BitString (2 ^ (k + 1))) :
     polyOfBitsFin b =
@@ -2656,10 +2655,8 @@ theorem eval_subspaceAdditiveFftB2 {w k : ℕ} (hw : w ≠ 0) (β : Fin k → Bi
         (∑ i : Fin (2 ^ k), Polynomial.C (c0 i + t * c1 i) * subspaceBasisPoly (Fin.init β) i) =
           (∑ i : Fin (2 ^ k), Polynomial.C (c0 i) * subspaceBasisPoly (Fin.init β) i) +
             Polynomial.C t *
-              (∑ i : Fin (2 ^ k), Polynomial.C (c1 i) * subspaceBasisPoly (Fin.init β) i) := by
-      intro t
-      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => by simp only [map_add, map_mul]; ring
+              (∑ i : Fin (2 ^ k), Polynomial.C (c1 i) * subspaceBasisPoly (Fin.init β) i) :=
+      fun t => by sum_ring [map_add, map_mul]
     by_cases hu : u.val < 2 ^ k
     · let u' : Fin (2 ^ k) := ⟨u.val, hu⟩
       have hu_eq : u = ⟨u'.val, by have := u'.isLt; omega⟩ := Fin.ext rfl
@@ -3144,10 +3141,7 @@ private theorem sum_fieldVec_poly_bitplanes {n w : ℕ} (hw : w ≠ 0)
     rw [map_sum]
     refine Finset.sum_congr rfl fun b _ => ?_
     rw [Algebra.smul_def, map_mul, mul_comm]
-  simp_rw [hci, Finset.sum_mul, Polynomial.map_sum, Polynomial.map_mul, Polynomial.map_C,
-    Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun i _ => by ring
+  sum_ring [hci, Polynomial.map_sum, Polynomial.map_mul, Polynomial.map_C]
 
 /-- End-to-end monomial-input Cantor/Gao–Mateer additive FFT `B₂` circuit: converts monomial
 coefficients via `fieldVecLiftB2 w (monomialToCantorB2 k)` and evaluates on `ω + span β` via

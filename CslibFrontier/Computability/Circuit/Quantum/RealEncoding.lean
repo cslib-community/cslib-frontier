@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The real encoding of quantum circuits
@@ -174,16 +175,10 @@ theorem mulVec_realEncode {M' : Matrix (Fin (m + 1) → Bool) (Fin (m + 1) → B
   simp only [h, Fin.init_snoc, Fin.snoc_last, realEncode_apply_snoc, Bool.false_eq_true, ite_false,
     ite_true]
   cases z (Fin.last m)
-  · simp only [Bool.false_eq_true, ite_false, realEntry, Complex.re_sum, Complex.ofReal_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [Complex.mul_re]
-    push_cast
-    ring
-  · simp only [ite_true, realEntry, Complex.im_sum, Complex.ofReal_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [Complex.mul_im]
-    push_cast
-    ring
+  · sum_ring [Bool.false_eq_true, ite_false, realEntry, Complex.re_sum, Complex.ofReal_sum,
+      Complex.mul_re, Complex.ofReal_sub, Complex.ofReal_neg, Complex.ofReal_mul]
+  · sum_ring [ite_true, realEntry, Complex.im_sum, Complex.ofReal_sum, Complex.mul_im,
+      Complex.ofReal_add, Complex.ofReal_mul]
 
 /-! ### Simulation of circuits -/
 

@@ -16,6 +16,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -803,8 +804,7 @@ theorem evalWire_homogenize_tendsto {N g : ℕ} (P : Program (signature N) N g)
           filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
           simp only [Pi.smul_apply, smul_eq_mul]
           have hsum : ∑ i : Fin N, a i * (M * x i) = M * ∑ i : Fin N, a i * x i := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun i _ => by ring
+            sum_ring
           rw [hsum, add_div, mul_div_cancel_left₀ _ hM.ne']
         | scale c hc =>
           by_cases h0 : c = 0
@@ -1168,12 +1168,7 @@ theorem evalWire_faceRestrict_tendsto {N g : ℕ} (P : Program (signature N) N g
             Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_zero]
           have hsub : (∑ i : Fin N, a i * (u i + t * v i)) + b -
               ((∑ i : Fin N, a i * u i) + b) = t * ∑ i : Fin N, a i * v i := by
-            rw [Finset.mul_sum]
-            have : (∑ i : Fin N, a i * (u i + t * v i)) - ∑ i : Fin N, a i * u i =
-                ∑ i : Fin N, t * (a i * v i) := by
-              rw [← Finset.sum_sub_distrib]
-              exact Finset.sum_congr rfl fun i _ => by ring
-            linarith
+            sum_ring
           rw [hsub, mul_div_cancel_left₀ _ ht.ne']
         | scale c hc =>
           simp only [faceRestrictProgram, faceRestrictLine, evalWire_gate_last, interpretation]
@@ -1643,8 +1638,7 @@ private theorem evalWire_negateProgram {N g : ℕ} (P : Program (signature N) N 
         rcases l with ⟨op, ws⟩
         cases op with
         | affine a b =>
-          simp only [negFlipLine, interpretation, neg_mul, Finset.sum_neg_distrib]
-          ring
+          sum_ring [negFlipLine, interpretation]
         | scale c hc =>
           simp only [negFlipLine, interpretation, ih (ws 0), mul_neg]
         | add =>
@@ -1763,9 +1757,7 @@ theorem evalCircuit_negateCircuitNegInput {N : ℕ} (C : Circuit (signature N) N
       · rcases l with ⟨op, ws⟩
         cases op with
         | affine a b =>
-          simp only [negateProgramNegInput, evalWire_gate_last, interpretation, Pi.neg_apply,
-            mul_neg, Finset.sum_neg_distrib]
-          ring
+          sum_ring [negateProgramNegInput, evalWire_gate_last, interpretation, Pi.neg_apply]
         | scale c hc =>
           simp only [negateProgramNegInput, evalWire_gate_last, interpretation, ih (ws 0), mul_neg]
         | add =>

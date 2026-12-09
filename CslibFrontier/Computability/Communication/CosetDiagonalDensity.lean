@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.KRWUniversal
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
@@ -313,15 +314,6 @@ theorem diagLeafDist_le_inv_two_pow_sub_one {f : BooleanFunction m}
     _ = ((2 : ℝ) ^ (n - 1))⁻¹ * (2 * (2 : ℝ) ^ (n * (m - 1)) * (2 : ℝ) ^ (n - 1)) := by
         field_simp
 
-private theorem sum_toReal_diagLeafDist
-    (p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
-      (Fin m × Fin n))
-    (a b : BitString m) :
-    ∑ ℓ : Fin p.leafCount, (diagLeafDist p a b ℓ).toReal = 1 := by
-  have h1 : ∑ ℓ : Fin p.leafCount, diagLeafDist p a b ℓ = 1 := by
-    simpa only [tsum_fintype] using (diagLeafDist p a b).tsum_coe
-  rw [← ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _), h1, ENNReal.toReal_one]
-
 /-- **Uniform diagonal Shannon entropy lower bound:** for every `(a, b) ∈ f⁻¹(true) × f⁻¹(false)`
 and every deterministic protocol `p` solving `KWUniversalCompose f n`, the Shannon entropy of
 the leaf reached on uniform diagonal inputs `((a, Z), (b, Z))` is at least `n - 1`. -/
@@ -332,30 +324,16 @@ theorem sub_one_le_entropy_diagLeafDist {f : BooleanFunction m}
     {a b : BitString m} (ha : f a = true) (hb : f b = false) :
     ((n - 1 : ℕ) : ℝ) ≤ entropy (diagLeafDist p a b) := by
   rw [entropy_eq_sum_surprisal]
-  have hterm : ∀ ℓ : Fin p.leafCount,
-      (diagLeafDist p a b ℓ).toReal * ((n - 1 : ℕ) : ℝ) ≤
-        (diagLeafDist p a b ℓ).toReal * surprisal (diagLeafDist p a b) ℓ := by
-    intro ℓ
-    by_cases h0 : diagLeafDist p a b ℓ = 0
-    · simp [h0]
-    · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      have hpos : 0 < (diagLeafDist p a b ℓ).toReal :=
-        ENNReal.toReal_pos h0 (PMF.apply_ne_top _ _)
-      have hle := diagLeafDist_le_inv_two_pow_sub_one hp ha hb ℓ
-      have hlog : Real.logb 2 (diagLeafDist p a b ℓ).toReal ≤
-          Real.logb 2 ((2 : ℝ) ^ (n - 1))⁻¹ :=
-        Real.logb_le_logb_of_le (by norm_num) hpos hle
-      rw [Real.logb_inv, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog
-      rw [surprisal]
-      linarith
-  calc ((n - 1 : ℕ) : ℝ)
-      = (∑ ℓ : Fin p.leafCount, (diagLeafDist p a b ℓ).toReal) * ((n - 1 : ℕ) : ℝ) := by
-        rw [sum_toReal_diagLeafDist, one_mul]
-    _ = ∑ ℓ : Fin p.leafCount, (diagLeafDist p a b ℓ).toReal * ((n - 1 : ℕ) : ℝ) :=
-        Finset.sum_mul _ _ _
-    _ ≤ ∑ ℓ : Fin p.leafCount,
-          (diagLeafDist p a b ℓ).toReal * surprisal (diagLeafDist p a b) ℓ :=
-        Finset.sum_le_sum fun ℓ _ => hterm ℓ
+  refine Probability.PMF.le_sum_toReal_mul_of_support (diagLeafDist p a b) fun ℓ hℓ => ?_
+  have hpos : 0 < (diagLeafDist p a b ℓ).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hℓ) (PMF.apply_ne_top _ _)
+  have hle := diagLeafDist_le_inv_two_pow_sub_one hp ha hb ℓ
+  have hlog : Real.logb 2 (diagLeafDist p a b ℓ).toReal ≤
+      Real.logb 2 ((2 : ℝ) ^ (n - 1))⁻¹ :=
+    Real.logb_le_logb_of_le (by norm_num) hpos hle
+  rw [Real.logb_inv, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog
+  rw [surprisal]
+  linarith
 
 /-- **Leaf-count lower bound:** every deterministic protocol solving `KWUniversalCompose f n` for
 a non-constant outer function `f` has at least `2 ^ (n - 1)` leaves. -/
@@ -369,7 +347,7 @@ theorem two_pow_sub_one_le_leafCount_of_kwUniversalCompose {f : BooleanFunction 
   obtain ⟨b, hb⟩ := hf₀
   have hsum : (1 : ℝ) ≤ (p.leafCount : ℝ) * ((2 : ℝ) ^ (n - 1))⁻¹ := by
     calc (1 : ℝ) = ∑ ℓ : Fin p.leafCount, (diagLeafDist p a b ℓ).toReal :=
-          (sum_toReal_diagLeafDist p a b).symm
+          (Probability.PMF.sum_toReal (diagLeafDist p a b)).symm
       _ ≤ ∑ _ℓ : Fin p.leafCount, ((2 : ℝ) ^ (n - 1))⁻¹ :=
           Finset.sum_le_sum fun ℓ _ => diagLeafDist_le_inv_two_pow_sub_one hp ha hb ℓ
       _ = (p.leafCount : ℝ) * ((2 : ℝ) ^ (n - 1))⁻¹ := by

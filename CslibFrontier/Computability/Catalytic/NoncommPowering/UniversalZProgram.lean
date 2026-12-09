@@ -12,6 +12,7 @@ import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.LowerBound
 import CslibFrontier.Computability.Catalytic.NoncommPowering.SylvesterCRT
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Nat.Choose.Sum
 
@@ -875,11 +876,7 @@ private lemma graySylvesterProg_cleanlyComputesPowInAlg {k d : ℕ}
             (xChoice i)) : ℕ) : ℤ)) *
           ((lamPoly2 u * X ^ ((∑ i, (tauChoice i).val) +
             (∑ i, (xChoice i).val))) %ₘ Φ₂).coeff 0) := by
-      simp only [wFn, Finset.mul_sum]
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun xChoice _ => by ring
+      sum_ring [wFn]
     rw [hlin,
       single_branch_mask_sum hd hk_lt hΦ₁_mon hΦ₁_deg hLag₁ mask tauChoice,
       single_branch_mask_sum hd hk_lt hΦ₂_mon hΦ₂_deg hLag₂ mask tauChoice]
