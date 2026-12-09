@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Critic
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.ParameterDegree
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
@@ -102,9 +103,8 @@ theorem natDegree_multiplicationMatrix_charpoly_coeff_le [IsDomain R] [CharZero 
   let A := K + (Ω + n * (d + 1)) * H
   have ht (j : ℕ) (hj : 1 ≤ j) : ((M ^ j).trace).natDegree ≤ j * A := by
     rw [multiplicationMatrix_trace_pow d hd r hr v j]
-    have hnum : (v ^ j * jacobian (d + 1) r).totalDegree ≤ j * Ω + n * d :=
-      (totalDegree_mul _ _).trans (Nat.add_le_add ((totalDegree_pow _ _).trans
-        (Nat.mul_le_mul_left j hdeg)) (totalDegree_jacobian_le d r hr))
+    have hnum : (v ^ j * jacobian (d + 1) r).totalDegree ≤ j * Ω + n * d := by
+      total_degree [totalDegree_jacobian_le]
     refine (natDegree_residue_le (by omega) r (fun i => (hr i).trans_lt (Nat.lt_succ_self d))
       hparam _ ((hv.pow j).mul (jacobian_hasParameterDegree r hparam)) hnum).trans ?_
     calc
@@ -136,8 +136,7 @@ theorem totalDegree_multiplicationMatrix_charpoly_coeff_le {τ : Type*}
     exact (natDegree_aeval_scale_X (p.coeff s)).trans_le (hp s)
   let r' (i : Fin n) := (r i).map φ
   let v' := v.map φ
-  have hr' (i : Fin n) : (r' i).totalDegree ≤ d :=
-    (totalDegree_map_le φ (r i)).trans (hr i)
+  have hr' (i : Fin n) : (r' i).totalDegree ≤ d := by total_degree
   have hdegree := natDegree_multiplicationMatrix_charpoly_coeff_le hd r' hr'
     (fun i => hscaled (r i) H (hparam i)) v' ((totalDegree_map_le φ v).trans hdeg)
     (hscaled v K hv) k

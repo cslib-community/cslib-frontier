@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -559,8 +560,7 @@ private theorem isCostBounded_mapM_le {ι β γ : Type} {spec : OracleSpec ι} {
   | cons hd tl ih =>
     simpa [List.mapM_cons, Nat.succ_mul, Nat.add_comm] using
       (hf hd List.mem_cons_self).bind fun y =>
-        (ih fun x hx => hf x (List.mem_cons_of_mem _ hx)).bind fun ys =>
-          OracleComp.IsCostBounded.pure (y :: ys) 0
+        (ih fun x hx => hf x (List.mem_cons_of_mem _ hx)).bind_pure
 
 private theorem isCostBounded_mapM_zip_bind_pure {ι β γ δ ε : Type} {spec : OracleSpec ι}
     {cost : ι → ℕ} {xs : List β} {ys : List γ} {f : β × γ → OracleComp spec δ}
@@ -568,8 +568,7 @@ private theorem isCostBounded_mapM_zip_bind_pure {ι β γ δ ε : Type} {spec :
     (hlen : (xs.zip ys).length ≤ n)
     (hf : ∀ p ∈ xs.zip ys, OracleComp.IsCostBounded cost (f p) k) :
     OracleComp.IsCostBounded cost ((xs.zip ys).mapM f >>= fun r => pure (g r)) (n * k) :=
-  ((isCostBounded_mapM_le hf).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
-    (Nat.mul_le_mul_right k hlen)
+  (isCostBounded_mapM_le hf).bind_pure.mono (Nat.mul_le_mul_right k hlen)
 
 /-- `micaliVerifyRawBounded` issues at most `1` Fiat–Shamir oracle query on every `rawProof`. -/
 theorem isCostBounded_micaliFSCost_micaliVerifyRawBounded (V : PCPVerifier α) (σ m : ℕ) (x : α)
@@ -577,11 +576,11 @@ theorem isCostBounded_micaliFSCost_micaliVerifyRawBounded (V : PCPVerifier α) (
     OracleComp.IsCostBounded micaliFSCost (micaliVerifyRawBounded V σ m x rawProof) 1 := by
   unfold micaliVerifyRawBounded
   split_ifs
-  · exact OracleComp.IsCostBounded.pure _ _
+  · exact .pure _ _
   · refine (OracleComp.IsCostBounded.query (spec := MicaliSpec α) (cost := micaliFSCost)
-      (.inr _)).bind (m := 0) fun ρs => ?_
+      (.inr _)).bind_zero_right fun ρs => ?_
     dsimp only
-    split_ifs <;> try exact OracleComp.IsCostBounded.pure _ _
+    split_ifs <;> try exact .pure _ _
     exact OracleComp.IsCostBounded.liftLeft_of_cost_inl_eq_zero (cost := micaliFSCost)
       (fun _ => rfl) _
 
@@ -611,10 +610,9 @@ theorem isCostBounded_micaliMTCost_micaliVerifyRawBounded {V : PCPVerifier α} {
       (m * d * (kilianDepth V x + 1)) := by
   unfold micaliVerifyRawBounded
   split_ifs
-  · exact OracleComp.IsCostBounded.pure _ _
-  · rw [← Nat.zero_add (m * d * (kilianDepth V x + 1))]
-    refine (OracleComp.IsCostBounded.query (spec := MicaliSpec α) (cost := micaliMTCost)
-      (.inr _)).bind fun ρs => ?_
+  · exact .pure _ _
+  · refine (OracleComp.IsCostBounded.query (spec := MicaliSpec α) (cost := micaliMTCost)
+      (.inr _)).bind_zero_left fun ρs => ?_
     dsimp only
     split_ifs with hch _ hst <;> try exact OracleComp.IsCostBounded.pure _ _
     have hch' : ρs.length = m ∧ ∀ ρ ∈ ρs, ρ.length = V.coins x := by
@@ -1208,22 +1206,15 @@ private theorem isQueryBounded_iterate_merkleWordStep (σ n : ℕ)
   | succ n ih =>
     rw [OracleComp.iterate_succ_bind]
     have h1 : ProbOracleComp.IsQueryBounded (merkleWordStep σ st) 1 :=
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+      ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
     simpa [Nat.add_comm] using h1.bind fun st₁ => ih st₁
 
 private theorem isQueryBounded_merkleVerifyWord (σ depth : ℕ) (root : List Bool) (i : ℕ)
     (leaf : List Bool) (path : List (List Bool)) :
     ProbOracleComp.IsQueryBounded (merkleVerifyWord σ depth root i leaf path)
-      (path.length + 1) := by
-  unfold merkleVerifyWord
-  simpa only [Nat.add_zero] using
-    (isQueryBounded_iterate_merkleWordStep σ path.length (path, leaf, i)).bind
-      fun (_, finalIn, _) =>
-        ((OracleComp.isCostBounded_map_iff (List.take σ)
-          (ProbOracleComp.query (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-            (MicaliWordOp.merkle, finalIn)) 1).mpr (ProbOracleComp.IsQueryBounded.query _)).bind
-          fun _ => OracleComp.IsCostBounded.pure _ 0
+      (path.length + 1) :=
+  (isQueryBounded_iterate_merkleWordStep σ path.length (path, leaf, i)).bind fun (_, _, _) =>
+    ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem isQueryBounded_kilianVerifyWord_of_structValid {V : PCPVerifier α} {σ d : ℕ}
     {x : α} {root : List Bool} {ρs : List (List Bool)} {resp : KilianResponse}
@@ -1253,21 +1244,15 @@ theorem isQueryBounded_micaliVerifyRawWordCore {V : PCPVerifier α} {enc : α �
   dsimp only
   split_ifs
   · exact OracleComp.IsCostBounded.pure _ _
-  · have hqfs : ProbOracleComp.IsQueryBounded
-        (List.take (micaliFSReplyCap enc c inp.reps inp.stmt + 1) <$> ProbOracleComp.query
-          (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-          (MicaliWordOp.fs, encProd enc encBits
-            (inp.stmt, undelimit (rawProof.take (2 * inp.sigma + 1))))) 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    simpa only [Nat.mul_assoc] using
-      hqfs.bind (m := inp.reps * (d * (kilianDepth V inp.stmt + 1))) fun fsWord => by
-        split_ifs with _ h2 _ h4 <;> try exact OracleComp.IsCostBounded.pure _ _
-        have hch : ((Decoder.list Decoder.bits).decode fsWord).length = inp.reps ∧
-            ∀ ρ ∈ (Decoder.list Decoder.bits).decode fsWord, ρ.length = V.coins inp.stmt := by
-          simpa [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] using h2
-        have hkv := isQueryBounded_kilianVerifyWord_of_structValid (σ := inp.sigma)
-          (fun ρ hρ => hq inp.stmt ρ (hch.2 ρ hρ)) (by simpa using h4)
-        rwa [hch.1] at hkv
+  · rw [Nat.add_comm 1, Nat.mul_assoc]
+    refine ProbOracleComp.isCostBounded_query_map_bind fun fsWord => ?_
+    split_ifs with _ h2 _ h4 <;> try exact .pure _ _
+    have hch : ((Decoder.list Decoder.bits).decode fsWord).length = inp.reps ∧
+        ∀ ρ ∈ (Decoder.list Decoder.bits).decode fsWord, ρ.length = V.coins inp.stmt := by
+      simpa [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] using h2
+    have hkv := isQueryBounded_kilianVerifyWord_of_structValid (σ := inp.sigma)
+      (fun ρ hρ => hq inp.stmt ρ (hch.2 ρ hρ)) (by simpa using h4)
+    rwa [hch.1] at hkv
 
 theorem isQueryBounded_micaliVerifyRawWord {V : PCPVerifier α} {enc : α ↪ List Bool}
     {c d : ℕ} (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d)
@@ -1407,9 +1392,8 @@ private theorem isCostBounded_micaliMTCost_micaliVerify_sanitizeRaw (V : PCPVeri
       (m * d * (kilianDepth V x + 1)) := by
   classical
   unfold micaliVerify sanitizeRaw
-  rw [← Nat.zero_add (m * d * (kilianDepth V x + 1))]
   refine (OracleComp.IsCostBounded.query (spec := MicaliSpec α) (cost := micaliMTCost)
-    (.inr _)).bind fun ρs => ?_
+    (.inr _)).bind_zero_left fun ρs => ?_
   dsimp only
   split_ifs with hsan
   · have hkv : OracleComp.IsQueryBounded

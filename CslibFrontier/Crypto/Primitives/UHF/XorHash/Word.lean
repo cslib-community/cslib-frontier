@@ -14,11 +14,10 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -67,10 +66,8 @@ theorem computableInPolyTime_xorHashTaggedWord {α : Type} {input : α ↪ List 
     (hℓ : ComputableInPolyTime ℓ input encUnary)
     (hblock : ComputableInPolyTime block input encBits)
     (hi : ComputableInPolyTime i input encUnary) :
-    ComputableInPolyTime (fun a => xorHashTaggedWord (ℓ a) (block a) (i a)) input encBits :=
-  ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsAppend ((ComputableInPolyTime.bitsReplicate true).comp hi)
-      ((ComputableInPolyTime.bitsReplicate false).comp (.unary_sub' hℓ hi))) hblock
+    ComputableInPolyTime (fun a => xorHashTaggedWord (ℓ a) (block a) (i a)) input encBits := by
+  realize_ppt [xorHashTaggedWord]
 
 /-- Evaluate XOR-hash on at most the first `ℓ` blocks. The accumulator is initially
 `width` zero bits. A short reply reduces the accumulator's width, so malformed replies
@@ -159,26 +156,20 @@ by the framed list of blocks. The certificate covers arbitrary oracle reply leng
 theorem isOraclePPTOn_xorHashWordQueries :
     IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
       (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueries p.1.1 p.1.2 p.2) := by
-  let input := encProd (encProd encUnary encUnary) (encList encBits)
   have hrequests : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List (List Bool) =>
         (p.2.take p.1.1).zipIdx.map fun (block, i) => xorHashTaggedWord p.1.1 block i)
-      input (encList encBits) := by
-    refine ComputableInPolyTime.mapWithInput
-      ((ComputableInPolyTime.zipIdx encBits).comp (by fun_prop)) ?_
-    exact computableInPolyTime_xorHashTaggedWord (by fun_prop) (by fun_prop) (by fun_prop)
+      (encProd (encProd encUnary encUnary) (encList encBits)) (encList encBits) :=
+    ComputableInPolyTime.mapWithInput (by realize_ppt) (by realize_ppt)
   have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
           ProbOracleComp.query ((), p.2)) := by
-    simpa only [Functor.map_map, Function.comp_def] using
-      (IsOraclePPTOn.query_take () (request := Prod.snd)
-        (limit := fun p : List Bool × List Bool => p.1.length)
-        (input := encProd encBits encBits) (by fun_prop) (by fun_prop)).map_with
-        (f := fun (p : List Bool × List Bool) reply => List.zipWith Bool.xor p.1 reply)
-        (ComputableInPolyTime.bitsZipWithInput Bool.xor (by fun_prop) (by fun_prop))
-  refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests
-    ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop)) hstep (growth := 0)
+    simpa only [Functor.map_map, Function.comp_def] using (by realize_ppt :
+      IsOraclePPTOn (encProd encBits encBits) encBits fun p : List Bool × List Bool =>
+        (fun reply => List.zipWith Bool.xor p.1 reply) <$>
+          (List.take p.1.length <$> ProbOracleComp.query ((), p.2)))
+  refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests (by realize_ppt) hstep (growth := 0)
     fun acc _ _ hnext => ?_
   supp_cases hnext with ⟨reply, -, rfl⟩
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using

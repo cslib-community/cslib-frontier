@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -98,8 +97,7 @@ theorem toPoly_sum {ι : Type*} (s : Finset ι) (f : ι → Ineq V) :
 
 /-- The polynomial of an inequality is affine. -/
 theorem totalDegree_toPoly_le (I : Ineq V) : (I.toPoly (R := R)).totalDegree ≤ 1 := by
-  simp only [Ineq.toPoly, Finsupp.sum]
-  total_degree
+  total_degree [Ineq.toPoly, Finsupp.sum]
 
 /-- At a `0/1` point, the polynomial of an inequality is its slack `lhs - bound`. -/
 theorem eval_toPoly_toInt (σ : V → Bool) (I : Ineq V) :
