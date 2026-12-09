@@ -81,7 +81,10 @@ example :
     Tendsto (fun n => randomGraphProb n fun G =>
       SatisfiesInfinitary G (connectedInfinitary : InfinitaryFormula.{0, 0, 0} Language.graph 3))
       atTop (nhds 1) := by
-  rw [tendsto_randomGraphProb_infinitary_one_iff_radoGraph freeVars_connectedInfinitary,
+  rw [← tendsto_binomialRandom_real_infinitary_one_iff_tendsto_randomGraphProb
+      third_pos third_lt_one freeVars_connectedInfinitary,
+    tendsto_binomialRandom_real_infinitary_one_iff_radoGraph
+      third_pos third_lt_one freeVars_connectedInfinitary,
     satisfiesInfinitary_iff_realize radoGraph freeVars_connectedInfinitary (fun _ => 0)]
   exact (realize_connectedInfinitary_iff_connected radoGraph (fun _ => 0)).2 radoGraph_connected
 
@@ -243,7 +246,7 @@ example (k : ℕ) (φ : InfinitaryFormula.{0, 0, 0} HyperColorLang k) (hφ : φ.
       symbolProbs_mem hφ,
     (Relational.tendsto_infinitaryProb_bernoulliStructure_zero_iff_model (M₀ := M₀)
       symbolProbs_mem hφ).trans
-      (Relational.tendsto_infinitaryProb_uniformStructure_zero_iff_model (M₀ := M₀) hφ).symm⟩
+      (Relational.almostSurePebbleEquiv_uniformStructure.tendsto_zero_iff hφ).symm⟩
 
 example (k : ℕ) :
     ¬∃ φ : InfinitaryFormula.{0, 0, 0} HyperColorLang k, φ.freeVars = ∅ ∧
@@ -299,5 +302,14 @@ example :
         flagInfinitary) atTop (nhds 1)) := by
   simp only [infinitaryProb_flagInfinitary, tendsto_const_nhds_iff]
   norm_num
+
+/-- Consequently, `bernoulliStructure` on `NullaryLang` at `p = 1/3` is not almost surely
+pebble-equivalent to any `NullaryLang`-structure. -/
+example (M₀ : Type) [NullaryLang.Structure M₀] :
+    ¬AlmostSurePebbleEquiv (bernoulliStructure (L := NullaryLang) (fun _ => third)) M₀ := by
+  intro h
+  have hzo := h.zero_one_law (φ := flagInfinitary) (Set.eq_empty_of_isEmpty _)
+  simp only [infinitaryProb_flagInfinitary, tendsto_const_nhds_iff] at hzo
+  norm_num at hzo
 
 end CslibFrontierTests.Logics.FirstOrder.ZeroOneLaw.Infinitary

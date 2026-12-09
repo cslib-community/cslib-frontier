@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -693,11 +694,7 @@ private theorem sum_sq_card_liveSet_mul {n D : ℕ} [NeZero D] :
       refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
       by_cases hu : ω u = 0 <;> by_cases hv : ω v = 0 <;> simp [hu, hv]
     simp_rw [hsq]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [Finset.card_filter]
+    sum_ring [Finset.card_filter]
   rw [hswap, Finset.sum_mul]
   simp_rw [Finset.sum_mul]
   have hpair : ∀ u v : BitString n,
@@ -785,12 +782,7 @@ private theorem card_filter_liveSet_lt_le {n D T : ℕ} [NeZero D]
         (∑ ω : SampleSpace n D, ((liveSet ω).card : ℝ) ^ 2) -
           2 * μ * (∑ ω : SampleSpace n D, ((liveSet ω).card : ℝ)) +
           μ ^ 2 * Ω := by
-      have : ∀ ω : SampleSpace n D, (((liveSet ω).card : ℝ) - μ) ^ 2 =
-          ((liveSet ω).card : ℝ) ^ 2 - 2 * μ * ((liveSet ω).card : ℝ) + μ ^ 2 := fun _ => by ring
-      simp_rw [this, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
-        Finset.sum_const, card_univ, nsmul_eq_mul]
-      dsimp only [Ω]
-      ring
+      sum_ring [sub_sq, Ω]
     rw [hexp, hsum1]
     linarith
   have hmarkov : ((Finset.univ.filter fun ω : SampleSpace n D => (liveSet ω).card < T).card : ℝ) *
@@ -947,12 +939,7 @@ private theorem sum_truncSet_succ_le {n N m M d q D : ℕ} [NeZero D]
             (Finset.univ.filter fun ω : SampleSpace n D =>
               TruncConsistent H G₀ (liveSet ω) thresh r (Nat.le_of_succ_le hr) σ ∧
               (H.freshQueries ⟨r, hr⟩ σ ∩ liveSet ω).card = k).card * 2 ^ (k * N) := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun σ _ => ?_
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          simp only [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-            smul_eq_mul]
+          sum_ring [Finset.card_filter, ite_mul, one_mul, zero_mul]
       _ ≤ ∑ σ : RoundTranscript m q N r, ∑ k ∈ Finset.range (thresh ⟨r, hr⟩ + 1),
             (Finset.univ.filter fun ω : SampleSpace n D =>
               TruncConsistent H G₀ (liveSet ω) thresh r (Nat.le_of_succ_le hr) σ ∧

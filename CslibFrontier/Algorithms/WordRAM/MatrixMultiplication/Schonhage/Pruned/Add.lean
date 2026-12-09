@@ -46,7 +46,6 @@ theorem exec_addValue {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
       y.mem = Function.update x.mem (x.regs valueBase + q) (encode (a + b)) ∧
       (∀ i, ¬AddValueLocal i → y.regs i = x.regs i) := by
   have hdiv : Fits (w + 2) (q / 10) := hc.of_le (by omega)
-  refine WP.exists_execWithin ?_
   unfold addValue addValueLoad addValueStore
   wram_exec [hq, h10, hleft, hright, hp, hc, hdiv]
   wram_call (Signed.exec_add (r := 87) ha hb _ (by wram_simp) (by wram_simp))

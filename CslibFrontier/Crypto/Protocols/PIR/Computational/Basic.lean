@@ -242,6 +242,21 @@ section Comap
 variable {ι' β' : Type} {P : SingleServerCPIR ι' β'} {e : ι → ι'}
   {embed : (ι → β) → ι' → β'} {proj : β' → β}
 
+/-- The query of `P.comap e embed proj` for `i` is the query of `P` for `e i`. -/
+@[simp] theorem query_comap (n : ℕ) (i : ι) :
+    (P.comap e embed proj).query n i = P.query n (e i) := by
+  rw [comap]
+
+/-- The answer of `P.comap e embed proj` on `x` is the answer of `P` on `embed x`. -/
+@[simp] theorem answer_comap (n : ℕ) (x : ι → β) (q : List Bool) :
+    (P.comap e embed proj).answer n x q = P.answer n (embed x) q := by
+  rw [comap]
+
+/-- Reconstruction of `P.comap e embed proj` projects `P`'s reconstruction along `proj`. -/
+@[simp] theorem reconstruct_comap (n : ℕ) (i : ι) (st ans : List Bool) :
+    (P.comap e embed proj).reconstruct n i st ans = proj (P.reconstruct n (e i) st ans) := by
+  rw [comap]
+
 /-- The server query of `P.comap e embed proj` for `i` is the server query of `P` for `e i`. -/
 @[simp] theorem serverQuery_comap (n : ℕ) (i : ι) :
     (P.comap e embed proj).serverQuery n i = P.serverQuery n (e i) := by

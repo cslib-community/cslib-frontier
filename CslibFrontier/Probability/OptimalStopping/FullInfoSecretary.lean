@@ -15,6 +15,7 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -247,13 +248,11 @@ private noncomputable def gmPoly (r : ℕ) (x : ℝ) : ℝ :=
 private theorem gmPoly_succ (r : ℕ) (x : ℝ) :
     gmPoly (r + 1) x = x * gmPoly r x + (1 - x ^ (r + 1)) / ((r + 1 : ℕ) : ℝ) := by
   unfold gmPoly
-  rw [Finset.sum_Icc_succ_top (Nat.succ_pos r), Finset.mul_sum, Nat.sub_self, pow_zero]
-  have hsum : ∑ j ∈ Finset.Icc 1 r, (1 / (j : ℝ)) * (x ^ (r + 1 - j) - x ^ (r + 1)) =
-      ∑ j ∈ Finset.Icc 1 r, x * ((1 / (j : ℝ)) * (x ^ (r - j) - x ^ r)) := by
-    refine Finset.sum_congr rfl fun j hj => ?_
-    rw [show r + 1 - j = (r - j) + 1 by have := (Finset.mem_Icc.mp hj).2; omega, pow_succ, pow_succ]
-    ring
-  rw [hsum]; ring
+  rw [Finset.sum_Icc_succ_top (Nat.succ_pos r), Nat.sub_self, pow_zero]
+  have hpow (j : ℕ) (hj : j ∈ Finset.Icc 1 r) : x ^ (r + 1 - j) = x ^ (r - j) * x := by
+    rw [show r + 1 - j = (r - j) + 1 by have := (Finset.mem_Icc.mp hj).2; omega, pow_succ]
+  rw [Finset.sum_congr rfl fun j hj => by rw [hpow j hj]]
+  sum_ring [pow_succ]
 
 private theorem gmPoly_eq_pow_mul_gmSum (r : ℕ) {x : ℝ} (hx : x ≠ 0) :
     gmPoly r x = x ^ r * gmSum r x := by
@@ -902,15 +901,9 @@ theorem gmValue_zero_eq_sum {n : ℕ} (hn : 1 ≤ n) :
     rw [Finset.sum_sub_distrib, sum_Icc_one_eq_sum_range, sum_Icc_one_eq_sum_range,
       sum_Icc_one_eq_sum_range]
     simp only [Nat.add_sub_cancel]
-    have hL : ∑ i ∈ Finset.range n, gmAnti n (i + 1) (a (i + 1)) =
-        (∑ i ∈ Finset.range (n - 1), gmAnti n (i + 1) (a (i + 1))) + gmAnti n n (a n) := by
-      conv_lhs => rw [show n = (n - 1) + 1 by omega, Finset.sum_range_succ,
-        show n - 1 + 1 = n by omega]
-    have hR : ∑ i ∈ Finset.range n, gmAnti n (i + 1) (a i) =
-        gmAnti n 1 (a 0) + ∑ i ∈ Finset.range (n - 1), gmAnti n (i + 2) (a (i + 1)) := by
-      rw [← Nat.sub_add_cancel hn, Finset.sum_range_succ', add_comm, zero_add]
-      simp only [Nat.sub_add_cancel hn]
-    rw [hL, hR, Finset.sum_sub_distrib]; ring
+    rw [← Nat.sub_add_cancel hn, Finset.sum_range_succ, Finset.sum_range_succ']
+    simp only [Nat.sub_add_cancel hn, zero_add]
+    sum_ring
   have hF0 : gmAnti n 1 (a 0) = 0 := by
     rw [ha0]; unfold gmAnti; simp [zero_pow (show n ≠ 0 by omega)]
   have hFn : -gmAnti n n (a n) = 1 / (n : ℝ) := by
@@ -1423,8 +1416,7 @@ private theorem gmSeries_bounds {c : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (N : �
     let E : ℝ := c ^ (N + 1) * x ^ N * ((N + 1 : ℕ) : ℝ) / ((N.factorial : ℝ) * (N : ℝ))
     have hpoly_eq (u : ℝ) : ∑ m ∈ Finset.range N, a m * u ^ m =
         c * ∑ m ∈ Finset.range N, (c * x * u) ^ m / (m.factorial : ℝ) := by
-      rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun m _ => ?_
-      simp only [a, mul_pow, pow_succ]; ring
+      sum_ring [a, mul_pow, pow_succ]
     have hE_eq (u : ℝ) : E * u ^ N =
         c * ((c * x * u) ^ N * ((N + 1 : ℕ) : ℝ) / ((N.factorial : ℝ) * (N : ℝ))) := by
       simp only [E, mul_pow, pow_succ]; ring

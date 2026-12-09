@@ -23,7 +23,8 @@ private def initial : State model L :=
   { State.empty with data := fun i => if i = 0 then 5 else if i = 3 then 17 else 0 }
 private def source (_ : Fin 3) : Fin 4 := 3
 private def sampleCode : List (Instr model L) :=
-  AVLTree.PointerMachine.insert .zero .maxSucc .lt .heavy .le 1 source
+  (AVLTree.PointerMachine.Structured.insert (M := model)
+    .zero .maxSucc .lt .heavy .le 1 source).program
 
 -- All semantic, validity, source-register and width hypotheses are discharged concretely.
 example : ∃ (t : State model L) (tree : BinaryTree (Label model 2))
