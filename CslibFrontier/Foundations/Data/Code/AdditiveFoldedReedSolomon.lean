@@ -658,8 +658,7 @@ private theorem card_topWeight_diagZeros_le {F : Type*} [Field F] {s k : ℕ}
     le_antisymm ((Polynomial.natDegree_C_mul_le _ _).trans (Polynomial.natDegree_binomPoly_le F u₀))
       (Polynomial.le_natDegree_of_ne_zero hterm0_coeff)
   have hrest_deg : (∑ u ∈ S_top.erase u₀, term u).degree < (term u₀).degree := by
-    rw [Polynomial.degree_eq_natDegree hterm0_ne, hterm0_deg]
-    nat_degree
+    nat_degree [Polynomial.degree_eq_natDegree hterm0_ne, hterm0_deg]
     rename_i u hu
     have hu_lt : u < u₀ := lt_of_le_of_ne (hu₀_le u (mem_erase.mp hu).2) (mem_erase.mp hu).1
     have := Polynomial.natDegree_binomPoly_le F u

@@ -410,9 +410,10 @@ fallback) on remaining `ℕ` obligations. `nat_degree [f, h]` first simplifies t
 syntax (name := natDegreeTac) "nat_degree" (" [" Parser.Tactic.simpLemma,+ "]")? : tactic
 
 elab_rules : tactic
-  | `(tactic| nat_degree $[ [ $lems,* ] ]?) => do
+  | `(tactic| nat_degree $[ [ $lems,* ] ]?) => focus do
     if let some lems := lems then
-      evalTactic (← `(tactic| simp only [$lems,*]))
+      withoutRecover <| evalTactic (← `(tactic| simp only [$lems,*]))
+      if (← getUnsolvedGoals).isEmpty then return
     withMainContext do
       let g ← getMainGoal
       let target := (← instantiateMVars (← g.getType)).consumeMData

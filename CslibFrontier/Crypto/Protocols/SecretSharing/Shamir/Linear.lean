@@ -385,8 +385,7 @@ theorem degree_mulTailPolynomial_lt {t : ℕ} (a : F) {t₁ : _root_.Polynomial 
     simp [mulTailPolynomial, h0 ht₁, h0 ht₂]
   · refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
     norm_cast
-    unfold mulTailPolynomial
-    nat_degree
+    nat_degree [mulTailPolynomial]
 
 /-- Coefficient vector in `Fin (2 * t) → F` of the degree-`< 2 * t` tail polynomial of the product
 of two degree-$\le t$ Shamir sharing polynomials. -/

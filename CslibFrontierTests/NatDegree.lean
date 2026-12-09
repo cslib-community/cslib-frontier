@@ -88,18 +88,32 @@ example (a : R) (n d : ℕ) (c : Fin n → R) (p q : R[X]) (hp : p.natDegree ≤
     (w2Wrap a p).natDegree ≤ max d 1 ∧ q.natDegree ≤ max d 1 ∧
       (∑ i : Fin n, monomial i.val (c i)).natDegree ≤ n - 1 :=
   ⟨by nat_degree [w2Wrap, w2Aux], by nat_degree [← heq, w2Wrap, w2Aux], by nat_degree⟩
+
+-- Single-goal closure and multi-goal isolation for `nat_degree [lem, ...]`.
+set_option linter.style.multiGoal false in
+example (p q : R[X]) (hp : p.natDegree ≤ 0) :
+    (p.natDegree ≤ 0 ∧ (0 : R[X]).natDegree ≤ 0) ∧ (p.natDegree ≤ 0 ∧ True) ∧
+      (p.natDegree ≤ 0 ∧ (q + 0).natDegree ≤ q.natDegree) := by
+  refine ⟨⟨by nat_degree [hp], by nat_degree [Polynomial.natDegree_zero, le_rfl]⟩, ?_, ?_⟩
+  · constructor
+    nat_degree [hp]
+    trivial
+  · constructor
+    nat_degree [hp]
+    nat_degree
 end
 
--- Non-`ℕ` `WithBot.some` and unknown `[lem]` produce expected errors.
+-- Non-`ℕ` `WithBot.some` and unknown `[lem]` produce expected single errors.
 /-- error: nat_degree expects a `natDegree` or `degree` bound, got
   x < ↑3 -/
 #guard_msgs in
 example (x : WithBot ℤ) : x < WithBot.some (3 : ℤ) := by nat_degree
 
-/--
-error: Unknown identifier `noSuchNatDegreeDef`
----
-error: `simp` made no progress
--/
+/-- error: Unknown identifier `noSuchNatDegreeDef` -/
 #guard_msgs in
 example {R : Type*} [CommRing R] (p : R[X]) : p.natDegree ≤ 0 := by nat_degree [noSuchNatDegreeDef]
+
+/-- error: Unknown identifier `noSuchNatDegreeDef` -/
+#guard_msgs in
+example {R : Type*} [CommRing R] (a : R) (p : R[X]) : (w2Wrap a p).natDegree ≤ 0 := by
+  nat_degree [w2Wrap, noSuchNatDegreeDef]

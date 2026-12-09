@@ -65,10 +65,9 @@ omit [CharZero F] in
 private theorem natDegree_coeff_logDeriv_le {g : MvPolynomial (Fin n) F[X]} {k : ℕ}
     (h : ∀ μ, (g.coeff μ).natDegree ≤ k) (μ : Fin n →₀ ℕ) :
     ((logDeriv F n g).coeff μ).natDegree ≤ k + n := by
-  rw [coeff_logDeriv]
   have := natDegree_logDenom_le (F := F) (n := n)
   have := natDegree_logCoeff_le (F := F) (n := n)
-  nat_degree
+  nat_degree [coeff_logDeriv]
 
 omit [CharZero F] in
 private theorem natDegree_coeff_iterate_logDeriv_le (p : MvPolynomial (Fin n) F) (m : ℕ)

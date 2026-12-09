@@ -1008,8 +1008,7 @@ theorem natDegree_auxReplacementRow_le (Q r A₀ R : ℕ) (u y : AuxLabel Q r) :
     (auxReplacementRow Q r A₀ R u y).natDegree ≤ R - 1 := by
   unfold auxReplacementRow
   by_cases hne : M0 Q r A₀ R u y = 0
-  · simp only [hne, map_zero, zero_mul, add_zero]
-    nat_degree
+  · nat_degree [hne, map_zero, zero_mul, add_zero]
   · have := (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
     nat_degree
 

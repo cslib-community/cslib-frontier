@@ -125,8 +125,7 @@ private theorem thresholdPoly_eval_zero {m t : ℕ} (d : ZMod m) (a : Fin t → 
 theorem thresholdPolyLift_degree_le {m t : ℕ} (d : ZMod m) (a : Fin t → ZMod m) :
     (thresholdPolyLift d a).degree ≤ t := by
   refine Polynomial.degree_le_natDegree.trans (Nat.cast_le.mpr ?_)
-  unfold thresholdPolyLift
-  nat_degree
+  nat_degree [thresholdPolyLift]
 
 private theorem thresholdPolyLift_degree_lt {m t : ℕ} {α : Type*} {S : Finset α}
     (htS : t < S.card) (d : ZMod m) (a : Fin t → ZMod m) :

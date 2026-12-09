@@ -187,10 +187,9 @@ theorem natDegree_coeff_prod_parityFactorCleared_le [CommRing R] (I : Finset κ)
     rintro (_ | s) <;> simp [Polynomial.coeff_one]
   | insert a I ha ih =>
     intro s
-    rw [prod_insert ha, card_insert_of_notMem ha, Polynomial.coeff_mul]
     have _ := natDegree_coeff_parityFactorCleared_le ℓ Δ (A_i a) hΔ (hA a (mem_insert_self a I))
     have _ := ih (fun i hi => hA i (mem_insert_of_mem hi))
-    nat_degree
+    nat_degree [prod_insert ha, card_insert_of_notMem ha, Polynomial.coeff_mul]
     have := Finset.mem_antidiagonal.mp ‹_›
     nlinarith
 
