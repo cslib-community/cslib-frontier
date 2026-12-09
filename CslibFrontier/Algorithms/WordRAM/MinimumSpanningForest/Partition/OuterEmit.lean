@@ -803,16 +803,16 @@ theorem partMarkDeadLoop_spec {w n : ℕ} (L : PartLayout w n)
       simp only [hv_eq]
       refine ⟨by omega, by omega, hst_fr, fun k hk => ?_, fun x => ?_⟩
       · by_cases hkt : k.val = t
-        · simp (disch := omega) only [Function.update_apply, ite_eq_left, ite_eq_right]
+        · update_simp
           exact congrArg (fun k => (lift k).val) (Fin.ext hkt.symm : kFin = k)
-        · simp (disch := omega) only [Function.update_apply, ite_eq_right]
+        · update_simp
           exact hcl_vals k (by omega)
       · by_cases hxv : x = vk
         · subst hxv
-          simp only [Function.update_apply, ↓reduceIte]
+          update_simp
           rw [ite_eq_left ⟨kFin, by simp [kFin], rfl⟩]
-        · simp (disch := (have := Fin.val_ne_of_ne hxv; omega)) only [Function.update_apply,
-            ite_eq_right]
+        · have := Fin.val_ne_of_ne hxv
+          update_simp
           rw [hdead_vals x]
           refine if_congr ⟨fun ⟨k, hk1, hkx⟩ => ⟨k, by omega, hkx⟩, fun ⟨k, hk1, hkx⟩ =>
             ⟨k, Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hk1) fun hkt => hxv ?_, hkx⟩⟩ rfl rfl
@@ -855,8 +855,7 @@ theorem partWriteRoundMeta_spec {w n : ℕ} (L : PartLayout w n)
       t.mem (L.bufBase + 6 * n + 3 * numComps + 2) = cEdgeBase ∧
       t.mem (L.bufBase + 9 * n + numComps) = cLiftBase) (by
     rw [partWriteRoundMeta_def]; framed_triple
-    refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;>
-      simp (disch := omega) only [Function.update_apply, ite_eq_right, ↓reduceIte])
+    refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> update_simp)
   refine ⟨by rw [partWriteRoundMetaSafe_def]; dsimp only; exact ⟨h16, by omega, by omega⟩, hv, hfr',
     wellFormed_clientState hwf hv, hS, ?_, h0, h1, h2, h3⟩
   simp [partWriteRoundMeta_def, memoryCost_bind', memoryCost_write, client_simps]

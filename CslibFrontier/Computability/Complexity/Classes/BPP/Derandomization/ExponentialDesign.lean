@@ -11,13 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # An exponential-time set system for the Nisan–Wigderson generator
@@ -142,17 +139,10 @@ private theorem paddedDesign_two_pow (q k i : ℕ) :
   simp only [paddedDesign, Nat.log_pow (by norm_num : 1 < 2), min_self, expDesign]
 
 private theorem computableInPolyTime_paddedDesign (q : ℕ) :
-    ComputableInPolyTime (paddedDesign q) (encProd (encProd encUnary encNat) encUnary) encBits := by
-  set enc := encProd (encProd encUnary encNat) encUnary
-  have hs : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => min x.1.1 (Nat.log 2 x.2)) enc
-      encUnary :=
-    .unary_min' ((ComputableInPolyTime.fst encUnary encNat).comp (.fst _ _))
-      (ComputableInPolyTime.binary_log_two.comp
-        (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)))
-  have ht := (ComputableInPolyTime.unary_div_const (10 * q ^ 2 + 1)).comp hs
-  exact ComputableInPolyTime.listGetD_binary (encA := encBits) []
-    (computableInPolyTime_greedyMasks hs (.unary_mul' (.const q) ht) ht (by growth_poly))
-    ((ComputableInPolyTime.snd encUnary encNat).comp (.fst _ _))
+    ComputableInPolyTime (paddedDesign q) (encProd (encProd encUnary encNat) encUnary) encBits :=
+  ComputableInPolyTime.listGetD_binary (encA := encBits) []
+    (computableInPolyTime_greedyMasks (by polytime) (by polytime) (by polytime) (by growth_poly))
+    (by polytime)
 
 /-- **The greedy set system is exponential-time computable.** On inputs `(k, i)` with `k` in
 unary and `i` in binary, `expDesign q` is computable within time `O(2 ^ (δ k) (L + 1) ^ e)`, for

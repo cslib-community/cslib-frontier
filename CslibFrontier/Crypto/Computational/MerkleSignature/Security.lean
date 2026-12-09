@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -567,28 +568,55 @@ private theorem isPPTOn_plantKeys :
   have _ := S.keyGen_ppt
   realize_ppt [plantKeys]
 
-/-- The encoding of the one-time forger's caller: the parameter, the challenge key, the leaf,
-the hash key and the planted key list. -/
-private abbrev encCaller :
-    (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ↪ List Bool :=
-  encProd (encProd (encProd encUnary encBits) encUnary)
-    (encProd encBits (encList (encProd encBits encBits)))
+/-- Unary security parameter paired with the one-time challenge verification key. -/
+private structure PlantedHeader where
+  /-- Unary security parameter `n`. -/
+  secParam : ℕ
+  /-- Challenge one-time verification key `vk`. -/
+  challengeVk : List Bool
+
+private enc_structure encPlantedHeader : PlantedHeader where
+  secParam : encUnary,
+  challengeVk : encBits
+
+/-- Challenge header paired with the planted leaf index `i`. -/
+private structure PlantedTarget where
+  /-- Security parameter and challenge verification key. -/
+  header : PlantedHeader
+  /-- Uniformly chosen planted leaf index (unary). -/
+  leaf : ℕ
+
+private enc_structure encPlantedTarget : PlantedTarget where
+  header : encPlantedHeader,
+  leaf : encUnary
+
+/-- Caller context of `oneTimeForger`: target parameters paired with planted Merkle tree keys. -/
+private structure PlantedCaller where
+  /-- Security parameter, challenge key, and planted leaf index. -/
+  target : PlantedTarget
+  /-- Hash key `k`. -/
+  hashKey : List Bool
+  /-- List of one-time `(vk, sk)` keypairs with `challengeVk` planted at `leaf`. -/
+  keys : List (List Bool × List Bool)
+
+private enc_structure encPlantedCaller : PlantedCaller where
+  target : encPlantedTarget,
+  hashKey : encBits,
+  keys : (encList (encProd encBits encBits))
 
 /-- The encoding of the planted handler's input: the caller, the request and the indexed log. -/
 private noncomputable abbrev encHandlerInput :
-    ((((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-      ((Unit × List Bool) × List (ℕ × List Bool))) ↪ List Bool :=
-  encProd encCaller
+    (PlantedCaller × ((Unit × List Bool) × List (ℕ × List Bool))) ↪ List Bool :=
+  encProd encPlantedCaller
     (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits)))
 
 include hH hlen hcap in
 private theorem isOraclePPTOn_plantedHandler {bound : ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime bound encUnary encUnary) :
     IsOraclePPTOn encHandlerInput (encProd encBits (encList (encProd encUnary encBits)))
-      (fun p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-          ((Unit × List Bool) × List (ℕ × List Bool)) =>
-        plantedHandler S H depth p.1.1.1.1 p.1.2.1 p.1.2.2 p.1.1.2 (bound p.1.1.1.1) p.2.1
-          p.2.2) := by
+      (fun p : PlantedCaller × ((Unit × List Bool) × List (ℕ × List Bool)) =>
+        plantedHandler S H depth p.1.target.header.secParam p.1.hashKey p.1.keys
+          p.1.target.leaf (bound p.1.target.header.secParam) p.2.1 p.2.2) := by
   have := S.sign_ppt
   have := computableInPolyTime_merklePath hH hlen
   have hsignWith : IsPPTOn
@@ -598,30 +626,24 @@ private theorem isOraclePPTOn_plantedHandler {bound : ℕ → ℕ}
   realize_ppt [plantedHandler, encodeSignature]
 
 /-- A per-request size bound for the planted handler's reply and added log entry. -/
-private def handlerBound (cs ds : ℕ) (bound : ℕ → ℕ)
-    (c : ((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool)))
-    (w : List Bool) : ℕ :=
-  2 * bound c.1.1.1 + 2 * (cs * (3 * (encCaller c).length + 2) ^ ds) +
-    2 * ((2 * (encCaller c).length + 1) * (2 * (encCaller c).length + 1)) +
-      4 * (encCaller c).length + 6 * w.length + 8
+private def handlerBound (cs ds : ℕ) (bound : ℕ → ℕ) (c : PlantedCaller) (w : List Bool) : ℕ :=
+  2 * bound c.target.header.secParam + 2 * (cs * (3 * (encPlantedCaller c).length + 2) ^ ds) +
+    2 * ((2 * (encPlantedCaller c).length + 1) * (2 * (encPlantedCaller c).length + 1)) +
+      4 * (encPlantedCaller c).length + 6 * w.length + 8
 
-private theorem computableInPolyTime_handlerBound
-    {α β γ : Type} {enc : ((ℕ × α) × β) × γ ↪ List Bool}
-    (cs ds : ℕ) {bound : ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun c : ((ℕ × α) × β) × γ => bound c.1.1.1)
-      enc encUnary) :
+private theorem computableInPolyTime_handlerBound (cs ds : ℕ) {bound : ℕ → ℕ}
+    (hbound : ComputableInPolyTime (fun c : PlantedCaller => bound c.target.header.secParam)
+      encPlantedCaller encUnary) :
     ComputableInPolyTime
-      (fun pair : (((ℕ × α) × β) × γ) × List Bool =>
-        2 * bound pair.1.1.1.1 + 2 * (cs * (3 * (enc pair.1).length + 2) ^ ds) +
-          2 * ((2 * (enc pair.1).length + 1) * (2 * (enc pair.1).length + 1)) +
-            4 * (enc pair.1).length + 6 * pair.2.length + 8)
-      (encProd enc encBits) encUnary := by
-  have hfst := ComputableInPolyTime.fst enc encBits
+      (fun pair : PlantedCaller × List Bool => handlerBound cs ds bound pair.1 pair.2)
+      (encProd encPlantedCaller encBits) encUnary := by
+  have hfst := ComputableInPolyTime.fst encPlantedCaller encBits
   have hL := hfst.encoding_comp.trans ComputableInPolyTime.length_bits
-  have hW := (ComputableInPolyTime.snd enc encBits).trans ComputableInPolyTime.length_bits
+  have hW := (ComputableInPolyTime.snd encPlantedCaller encBits).trans
+    ComputableInPolyTime.length_bits
   have hb := hfst.trans hbound
   -- An explicit chain: `fun_prop` on this goal exhausts the default heartbeat budget at `whnf`,
-  -- unfolding `(enc pair.1).length` for the generic encoding `enc`.
+  -- unfolding `(encPlantedCaller pair.1).length`.
   open ComputableInPolyTime in
   have h2L1 := unary_add' (unary_mul' (const 2) hL) (const 1)
   exact unary_add'
@@ -651,11 +673,12 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     {bound : ℕ → ℕ} {cs ds : ℕ}
     (hsignLen : ∀ a : List Bool × List Bool, ∀ result ∈ (ProbComp.eval (S.sign a.1 a.2)).support,
       (encBits result).length ≤ cs * ((encProd encBits encBits a).length + 1) ^ ds)
-    (c : ((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool)))
+    (c : PlantedCaller)
     (request : Unit × List Bool) (signed : List (ℕ × List Bool))
     (result : List Bool × List (ℕ × List Bool))
     (hres : result ∈ OracleComp.support
-      (plantedHandler S H depth c.1.1.1 c.2.1 c.2.2 c.1.2 (bound c.1.1.1) request signed)) :
+      (plantedHandler S H depth c.target.header.secParam c.hashKey c.keys
+        c.target.leaf (bound c.target.header.secParam) request signed)) :
     result.1.length ≤ handlerBound cs ds bound c request.2 ∧
       (encList (encProd encUnary encBits) result.2).length ≤
         (encList (encProd encUnary encBits) signed).length +
@@ -663,10 +686,12 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
   obtain ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩ := c
   obtain ⟨⟨⟩, w⟩ := request
   unfold handlerBound
-  have hkL : k.length ≤ (encCaller (((n, vk), i), k, keys)).length := by enc_len [encCaller]
+  have hkL : k.length ≤ (encPlantedCaller ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩).length := by
+    enc_len [encPlantedCaller_apply, encPlantedCallerFields]
   have hkeysL : (encList (encProd encBits encBits) keys).length ≤
-      (encCaller (((n, vk), i), k, keys)).length := by enc_len [encCaller]
-  generalize (encCaller (((n, vk), i), k, keys)).length = L at hkL hkeysL ⊢
+      (encPlantedCaller ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩).length := by
+    enc_len [encPlantedCaller_apply, encPlantedCallerFields]
+  generalize (encPlantedCaller ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩).length = L at hkL hkeysL ⊢
   have hkeyLen : ∀ u, (keys.getD u ([], [])).1.length ≤ L ∧
       (keys.getD u ([], [])).2.length ≤ L := by
     intro u
@@ -727,9 +752,11 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
   have := computableInPolyTime_publicKey hH hlen
   have := isPPTOn_leafIndex hcap
   have := isPPTOn_plantKeys (S := S) hcap
-  have hrun :=
+  have hrunStruct :=
     hadversary.run_interpret_preprocess_open
-      (prepare := fun c => (c.1.1.1, publicKey H c.2.1 c.2.2))
+      (input := encPlantedCaller)
+      (prepare := fun c : PlantedCaller =>
+        (c.target.header.secParam, publicKey H c.hashKey c.keys))
       (initial := fun _ => ([] : List (ℕ × List Bool)))
       (resources := fun c w => handlerBound cs ds bound c w)
       (by realize_ppt) (isOraclePPTOn_plantedHandler hH hlen hcap hboundPoly) (.const [])
@@ -737,6 +764,13 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
       (computableInPolyTime_handlerBound cs ds (by realize_ppt))
       (fun c request state _ result hresult =>
         ⟨trivial, plantedHandler_bound hlen hsignLen c request state result hresult⟩)
+  have hrun := hrunStruct.preprocess (ComputableInPolyTime.of_eq
+    (encIn := encProd (encProd (encProd encUnary encBits) encUnary)
+      (encProd encBits (encList (encProd encBits encBits))))
+    (f := fun (((n, vk), i), k, keys) => PlantedCaller.mk ⟨⟨n, vk⟩, i⟩ k keys)
+    fun (((n, vk), i), k, keys) => by
+      simp only [encPlantedCaller_apply, encPlantedCallerFields, encPlantedTarget_apply,
+        encPlantedTargetFields, encPlantedHeader_apply, encPlantedHeaderFields, encProd_apply])
   realize_ppt [oneTimeForger, oneTimeForgerAt]
 
 end Efficiency

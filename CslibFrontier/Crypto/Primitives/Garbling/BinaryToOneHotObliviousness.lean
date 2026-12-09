@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 
@@ -316,8 +314,7 @@ theorem realGame_reduction [Module (ZMod 2) L] [Fintype Key] [Nonempty Key] (H :
     eval_run_reduction]
   congr 1 with k : 1
   -- The input labels are the zero-labels shifted by the offsets of the bits of `x`.
-  symm
-  relabel_uniform (Equiv.addRight fun t => bitOffset (δ k) (x t)) with X
+  relabel_uniform ← (Equiv.addRight fun t => bitOffset (δ k) (x t)) with X
   simp only [Equiv.coe_addRight, Pi.add_def, CCR.keyed, runSteps_oracle]
 
 /-- Against the fresh uniform oracle, the ciphertexts produced by `oracleSteps` are uniform on

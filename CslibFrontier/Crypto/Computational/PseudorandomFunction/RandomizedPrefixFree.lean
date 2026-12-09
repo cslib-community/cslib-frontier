@@ -19,6 +19,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -278,7 +279,7 @@ private theorem isQueryBounded_guardedReductionWith (seed : ℕ → ProbComp (Li
     (hQ : (A n aux).IsQueryBounded Q) :
     (guardedReductionWith seed valid encode outLen A finish n aux).IsQueryBounded Q := by
   unfold guardedReductionWith
-  refine ((ProbOracleComp.IsQueryBounded.sample _).bind (m := Q) fun key => ?_).mono (by simp)
+  refine ProbOracleComp.isCostBounded_sample_bind fun key => ?_
   apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
   unfold guardedOracleRun
   refine ProbOracleComp.IsCostBounded.run_interpret (fun request cache => ?_) hQ []
@@ -289,9 +290,8 @@ private theorem isQueryBounded_guardedReductionWith (seed : ℕ → ProbComp (Li
     · exact .pure _ 1
     · unfold guardedOracleReply
       split
-      · exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono (by decide)
-      · simp only [bind_pure_comp, OracleComp.isCostBounded_map_iff]
-        exact ProbOracleComp.IsQueryBounded.query ((), encode n key request.2)
+      · exact (ProbOracleComp.IsQueryBounded.sample _).bind_pure.mono (Nat.zero_le 1)
+      · exact (ProbOracleComp.IsQueryBounded.query ((), encode n key request.2)).bind_pure
   · exact .pure _ 1
 
 private noncomputable def guardedReduction (seed : ℕ → ProbComp (List Bool))

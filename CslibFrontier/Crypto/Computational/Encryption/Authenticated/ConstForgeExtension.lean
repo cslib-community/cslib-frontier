@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -419,13 +419,12 @@ theorem isOraclePPT_simConstForgeCCA (oneTime : Bool) {ctBound : ℕ → ℕ}
       (encProd encUnary encBits) encUnary)
     {adversary : CCAAdversary} (h : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (simConstForgeCCA oneTime ctBound decBound adversary) := by
-  have hrun := h.run_interpret_preprocess_open_of_state_le
+  have hrun := h.run_interpret_preprocess_open_of_finite
     (input := encProd encUnary encBits) (operationEncoding := encBool) (stateEncoding := encBool)
     (handler := fun (caller : ℕ × List Bool) =>
       simConstForgeHandler oneTime caller.1 (ctBound caller.1) decBound)
     (prepare := id) (initial := fun _ => false)
-    ComputableInPolyTime.id' (by cases oneTime <;> ppt [simConstForgeHandler])
-    (.const false) (.const 1) fun _ b => by cases b <;> rfl
+    ComputableInPolyTime.id' (by cases oneTime <;> ppt [simConstForgeHandler]) (.const false)
   unfold simConstForgeCCA
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
 

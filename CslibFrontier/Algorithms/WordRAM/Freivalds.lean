@@ -650,7 +650,6 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   set zAddr := yAddr + m with hzAddr
   set wAddr := zAddr + l with hwAddr
   have hxvec : readVec q x.mem xAddr n = bit ∘ σ := readVec_eq_bit_comp_bitsAt hbits
-  have hbit_le := Bool.toNat_le (curOk && check A B C (bit ∘ σ))
   apply WP.exists_execWithin
   unfold checkCurrentVec callMulB callMulA callMulC
   -- 1. `callMulB`: compute `y = B *ᵥ (bit ∘ σ)` at `yAddr`

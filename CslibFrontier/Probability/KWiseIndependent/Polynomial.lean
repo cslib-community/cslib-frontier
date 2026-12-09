@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.HashFamily.Polynomial
 public import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -69,12 +70,10 @@ theorem isKWiseIndependentHash_polynomialHash (k : ℕ) :
       Lagrange.eval_interpolate_at_node r (Set.injOn_id _) x.property]
     simp only [r, x.property, ↓reduceDIte]
   change polynomialHash (fun j : Fin k => P.coeff j) x = y x
-  by_cases hP : P = 0
-  · rw [← hnode, hP]
-    simp [polynomialHash]
-  · have hdeg : P.natDegree < k := by
-      rw [natDegree_lt_iff_degree_lt hP]
-      exact (Lagrange.degree_interpolate_lt r (Set.injOn_id _)).trans_le (by exact_mod_cast hT)
-    rw [polynomialHash_eq_eval P hdeg, hnode]
+  have hdeg : P.natDegree < k := by
+    have := Lagrange.degree_interpolate_lt (s := T) r (Set.injOn_id _)
+    have := Finset.card_pos.mpr ⟨x.val, x.property⟩
+    nat_degree
+  rw [polynomialHash_eq_eval P hdeg, hnode]
 
 end Cslib.Probability

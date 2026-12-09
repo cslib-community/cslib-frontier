@@ -9,15 +9,12 @@ module
 
 public import CslibFrontier.Computability.MCSP.PartialHardness.Evaluator
 public import CslibFrontier.Computability.MCSP.PartialNP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Fold
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
@@ -111,6 +108,9 @@ theorem seedWidth_eq (I : CMMSAInstance) (lam : ℕ) :
 
 variable {α : Type} {input : α ↪ List Bool}
 
+attribute [local fun_prop] CMMSAInstance.isPolyTime_formulas CMMSAInstance.isPolyTime_weights
+  CMMSAInstance.isPolyTime_threshold
+
 /-- Reading term `t` of formula `j` is polynomial-time, with `j` in binary and `t` in unary. -/
 @[fun_prop]
 theorem computableInPolyTime_term {I : α → CMMSAInstance} {j t : α → ℕ}
@@ -170,21 +170,16 @@ theorem computableInPolyTime_seedWidth {I : α → CMMSAInstance} {lam : α → 
 theorem computableInPolyTime_slotWidth {I : α → CMMSAInstance} {lam : α → ℕ} (k : ℕ)
     (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hlam : ComputableInPolyTime lam input encUnary) :
-    ComputableInPolyTime (fun a => slotWidth (I a) k (lam a)) input encUnary :=
-  ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const k)
-      (computableInPolyTime_seedWidth hI hlam))
-    (ComputableInPolyTime.const 1)
+    ComputableInPolyTime (fun a => slotWidth (I a) k (lam a)) input encUnary := by
+  polytime [slotWidth]
 
 /-- The input length is polynomial-time, in unary. -/
 @[fun_prop]
 theorem computableInPolyTime_inputLength {I : α → CMMSAInstance} {lam : α → ℕ} (Δ k : ℕ)
     (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hlam : ComputableInPolyTime lam input encUnary) :
-    ComputableInPolyTime (fun a => inputLength (I a) Δ k (lam a)) input encUnary :=
-  ComputableInPolyTime.unary_add' (computableInPolyTime_indexWidth hI)
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const (Δ * Δ))
-      (computableInPolyTime_slotWidth k hI hlam))
+    ComputableInPolyTime (fun a => inputLength (I a) Δ k (lam a)) input encUnary := by
+  polytime [inputLength]
 
 /-- The offset of a slot is polynomial-time, in unary. -/
 @[fun_prop]
@@ -192,11 +187,8 @@ theorem computableInPolyTime_slotOffset {I : α → CMMSAInstance} {lam t q : α
     (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hlam : ComputableInPolyTime lam input encUnary) (ht : ComputableInPolyTime t input encUnary)
     (hq : ComputableInPolyTime q input encUnary) :
-    ComputableInPolyTime (fun a => slotOffset (I a) Δ k (lam a) (t a) (q a)) input encUnary :=
-  ComputableInPolyTime.unary_add' (computableInPolyTime_indexWidth hI)
-    (ComputableInPolyTime.unary_mul' (computableInPolyTime_slotWidth k hI hlam)
-      (ComputableInPolyTime.unary_add' hq
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const Δ) ht)))
+    ComputableInPolyTime (fun a => slotOffset (I a) Δ k (lam a) (t a) (q a)) input encUnary := by
+  polytime [slotOffset]
 
 private theorem two_pow_inputLength_eq (I : CMMSAInstance) (Δ k lam : ℕ) :
     2 ^ inputLength I Δ k lam =
@@ -247,9 +239,10 @@ private theorem computableInPolyTime_foldl_xor_range {g : α → ℕ → Bool} {
 theorem computableInPolyTime_mod_two_pow_indexWidth {I : α → CMMSAInstance} {x : α → ℕ}
     (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hx : ComputableInPolyTime x input encNat) :
-    ComputableInPolyTime (fun a => x a % 2 ^ indexWidth (I a)) input encNat :=
-  ComputableInPolyTime.binary_mod.comp
-    (hx.prod (ComputableInPolyTime.binary_two_pow.comp (computableInPolyTime_indexWidth hI)))
+    ComputableInPolyTime (fun a => x a % 2 ^ indexWidth (I a)) input encNat := by
+  polytime
+
+attribute [local fun_prop] computableInPolyTime_mod_two_pow_indexWidth
 
 /-- A slot bit computed from explicit tables is polynomial-time, for fixed `Δ` and `k`: the
 instance `I` (in `CMMSAInstance.encoding`), `λ` and the slot `(t, q)` in unary, the tables `T` and
@@ -264,19 +257,11 @@ theorem computableInPolyTime_slotBitN {I : α → CMMSAInstance} {lam t q x : α
     (hq : ComputableInPolyTime q input encUnary) :
     ComputableInPolyTime (fun a => slotBitN (I a) Δ k (lam a) (T a) (x a) (t a) (q a))
       input encBool := by
-  have hv := computableInPolyTime_var hI (computableInPolyTime_mod_two_pow_indexWidth hI hx) ht hq
-  have hoff := computableInPolyTime_slotOffset Δ k hI hlam ht hq
-  have hW := computableInPolyTime_seedWidth hI hlam
   unfold slotBitN
-  refine computableInPolyTime_foldl_xor_range k
-    (ComputableInPolyTime.binary_testBit hx (ComputableInPolyTime.unary_add' hoff
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const k) hW))) fun i _ => ?_
+  refine computableInPolyTime_foldl_xor_range k (by polytime) fun i _ => ?_
   exact ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
-    (ComputableInPolyTime.listGetD_binary (encA := encBits) (encL := encList encBits) [] hT hv)
-    (ComputableInPolyTime.binary_mod.comp ((ComputableInPolyTime.binary_div' hx
-      (ComputableInPolyTime.binary_two_pow.comp (ComputableInPolyTime.unary_add' hoff
-        (ComputableInPolyTime.unary_mul' hW (ComputableInPolyTime.const i))))).prod
-      (ComputableInPolyTime.binary_two_pow.comp (computableInPolyTime_varLength hI hlam hv))))
+    (ComputableInPolyTime.listGetD_binary (encA := encBits) (encL := encList encBits) [] hT
+      (by polytime)) (by polytime)
 
 /-- The parity of a term computed from explicit tables is polynomial-time, for fixed `Δ` and `k`:
 the instance `I` (in `CMMSAInstance.encoding`), `λ` and the term `t` in unary, the tables `T` and
@@ -290,13 +275,8 @@ theorem computableInPolyTime_termParityN {I : α → CMMSAInstance} {lam t x : �
     (hx : ComputableInPolyTime x input encNat) (ht : ComputableInPolyTime t input encUnary) :
     ComputableInPolyTime (fun a => termParityN (I a) Δ k (lam a) (T a) (x a) (t a))
       input encBool := by
-  have hterm := computableInPolyTime_term hI (computableInPolyTime_mod_two_pow_indexWidth hI hx) ht
   unfold termParityN
-  refine computableInPolyTime_foldl_xor_range Δ (ComputableInPolyTime.const false) fun q _ => ?_
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const q)
-      ((ComputableInPolyTime.length_list _).comp hterm))
-    (computableInPolyTime_slotBitN Δ k hI hlam hT hx ht (ComputableInPolyTime.const q))
+  exact computableInPolyTime_foldl_xor_range Δ (by polytime) fun q _ => by polytime
 
 /-- An entry computed from explicit tables is polynomial-time, for fixed `Δ` and `k`: the instance
 `I` (in `CMMSAInstance.encoding`), `λ` in unary, the tables `T` and the input `x` in binary. -/
@@ -309,26 +289,19 @@ theorem computableInPolyTime_entryN {I : α → CMMSAInstance} {lam x : α → �
     (hx : ComputableInPolyTime x input encNat) :
     ComputableInPolyTime (fun a => entryN (I a) Δ k (lam a) (T a) (x a))
       input (encSilentOption encBool) := by
-  have hj := computableInPolyTime_mod_two_pow_indexWidth hI hx
+  have _ : ComputableInPolyTime (fun _ : α => List.range Δ) input (encList encUnary) := .const _
   have hlen := (ComputableInPolyTime.length_list _).comp <|
     ComputableInPolyTime.listGetD_binary (encA := encDNFOver encNat)
-      (encL := encList (encDNFOver encNat)) [] (CMMSAInstance.isPolyTime_formulas hI) hj
-  have hnot (t : ℕ) := ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const t) hlen)
-  have hpar (t : ℕ) :=
-    computableInPolyTime_termParityN Δ k hI hlam hT hx (ComputableInPolyTime.const t)
-  unfold entryN
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.binary_lt' hj (ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.length_list _).comp (CMMSAInstance.isPolyTime_formulas hI))))
-    (ComputableInPolyTime.ite' (encC := encBool)
-      (ComputableInPolyTime.allConst (List.range Δ) fun t _ =>
-        ComputableInPolyTime.bool_or' (hnot t) (hpar t)) (ComputableInPolyTime.const _)
-      (ComputableInPolyTime.ite' (encC := encBool)
-        (ComputableInPolyTime.allConst (List.range Δ) fun t _ =>
-          ComputableInPolyTime.bool_or' (hnot t) (ComputableInPolyTime.bool_not.comp (hpar t)))
-        (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)))
-    (ComputableInPolyTime.const _)
+      (encL := encList (encDNFOver encNat)) [] (CMMSAInstance.isPolyTime_formulas hI)
+      (computableInPolyTime_mod_two_pow_indexWidth hI hx)
+  have _ : ComputableInPolyTime
+      (fun p : α × ℕ =>
+        !decide (p.2 < ((I p.1).formulas.getD (x p.1 % 2 ^ indexWidth (I p.1)) []).length))
+      (encProd input encUnary) encBool :=
+    ComputableInPolyTime.bool_not.comp
+      (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.snd _ _)
+        (hlen.comp (ComputableInPolyTime.fst _ _)))
+  polytime [entryN]
 
 /-- The whole table computed from explicit tables is polynomial-time, for fixed `Δ` and `k`: the
 instance `I` (in `CMMSAInstance.encoding`), `λ` in unary, the tables `T`. -/
@@ -339,12 +312,8 @@ theorem computableInPolyTime_tableN {I : α → CMMSAInstance} {lam : α → ℕ
     (hlam : ComputableInPolyTime lam input encUnary)
     (hT : ComputableInPolyTime T input (encList encBits)) :
     ComputableInPolyTime (fun a => tableN (I a) Δ k (lam a) (T a)) input PartialMCSP.encTable := by
-  have h₁ := ComputableInPolyTime.fst input encUnary
-  unfold tableN
-  exact ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.unary_range' (computableInPolyTime_two_pow_inputLength Δ k hI hlam))
-    (computableInPolyTime_entryN Δ k (hI.comp h₁) (hlam.comp h₁) (hT.comp h₁)
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd input encUnary)))
+  have _ := computableInPolyTime_two_pow_inputLength Δ k hI hlam
+  polytime [tableN]
 
 /-- The size threshold is polynomial-time, in unary. -/
 @[fun_prop]
@@ -352,14 +321,11 @@ theorem computableInPolyTime_sizeThreshold {I : α → CMMSAInstance} {lam : α 
     (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hlam : ComputableInPolyTime lam input encUnary) :
     ComputableInPolyTime (fun a => sizeThreshold (I a) (lam a) P) input encUnary := by
-  have hsize := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
-    (ComputableInPolyTime.const 2) (CMMSAInstance.isPolyTime_threshold hI)) hlam
-  unfold sizeThreshold tableLength
-  exact ComputableInPolyTime.unary_div'
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const (P + 2))
-      (ComputableInPolyTime.unary_pow_clog_const hsize 2 2))
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const P)
-      ((ComputableInPolyTime.unary_clog_const 2).comp hsize))
+  have _ := ComputableInPolyTime.unary_pow_clog_const (by polytime :
+    ComputableInPolyTime (fun a => 2 * (I a).threshold * lam a) input encUnary) 2 2
+  have _ := (ComputableInPolyTime.unary_clog_const 2).comp (by polytime :
+    ComputableInPolyTime (fun a => 2 * (I a).threshold * lam a) input encUnary)
+  polytime [sizeThreshold, tableLength]
 
 /-- **The partial MCSP instance is polynomial-time from explicit tables**, for fixed `Δ`, `k` and
 `P`. If `T a` has the table of every variable of `I a` under the functions `f a`, then

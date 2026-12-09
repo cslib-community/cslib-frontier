@@ -17,8 +17,8 @@ public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MotzkinStraus
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -287,34 +287,11 @@ private theorem cliqueQuad_add_smul [Fintype V] (G : SimpleGraph V) [DecidableRe
       cliqueQuad G x + 2 * t * ((G.adjMatrix ℝ *ᵥ x) u - (G.adjMatrix ℝ *ᵥ x) v) +
         t * (x u - x v) + t ^ 2 := by
   intro d
-  set A := G.adjMatrix ℝ
-  have hsymm : Aᵀ = A := G.transpose_adjMatrix
-  have hd (y : V → ℝ) : d ⬝ᵥ y = y u - y v := by
-    simp only [d, Pi.sub_apply, dotProduct, Pi.single_apply, sub_mul, Finset.sum_sub_distrib,
-      ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have hdAd : d ⬝ᵥ (A *ᵥ d) = 0 := by
-    have hrow (w : V) : (A *ᵥ d) w = A w u - A w v := by
-      simp only [d, mulVec, dotProduct, Pi.sub_apply, Pi.single_apply, mul_sub,
-        Finset.sum_sub_distrib, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte]
-    rw [hd, hrow u, hrow v]
-    simp only [A, SimpleGraph.adjMatrix_apply, G.loopless.irrefl, hadj, G.adj_comm v u, ↓reduceIte,
-      sub_self]
   have hquadA :
-      (x + t • d) ⬝ᵥ A *ᵥ (x + t • d) =
-        x ⬝ᵥ A *ᵥ x + 2 * t * ((A *ᵥ x) u - (A *ᵥ x) v) := by
-    have hdx : d ⬝ᵥ (A *ᵥ x) = (A *ᵥ x) u - (A *ᵥ x) v := hd (A *ᵥ x)
-    have hxd : x ⬝ᵥ (A *ᵥ d) = d ⬝ᵥ (A *ᵥ x) := by
-      rw [dotProduct_mulVec, dotProduct_comm, ← mulVec_transpose, hsymm]
-    calc (x + t • d) ⬝ᵥ A *ᵥ (x + t • d)
-        = (x + t • d) ⬝ᵥ (A *ᵥ x + t • (A *ᵥ d)) := by rw [mulVec_add, mulVec_smul]
-      _ = x ⬝ᵥ (A *ᵥ x) + t * (x ⬝ᵥ (A *ᵥ d)) + t * (d ⬝ᵥ (A *ᵥ x)) +
-            t * (t * (d ⬝ᵥ (A *ᵥ d))) := by
-          simp only [add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
-            smul_eq_mul]
-          ring
-      _ = x ⬝ᵥ A *ᵥ x + 2 * t * ((A *ᵥ x) u - (A *ᵥ x) v) := by
-          rw [hxd, hdx, hdAd]; ring
+      (x + t • d) ⬝ᵥ G.adjMatrix ℝ *ᵥ (x + t • d) =
+        x ⬝ᵥ G.adjMatrix ℝ *ᵥ x +
+          2 * t * ((G.adjMatrix ℝ *ᵥ x) u - (G.adjMatrix ℝ *ᵥ x) v) :=
+    SimpleGraph.dotProduct_adjMatrix_add_smul G hadj x t
   have hsqDiff :
       ∑ w : V, (x + t • d) w ^ 2 - ∑ w : V, x w ^ 2 = 2 * t * (x u - x v) + 2 * t ^ 2 := by
     rw [← Finset.sum_sub_distrib]

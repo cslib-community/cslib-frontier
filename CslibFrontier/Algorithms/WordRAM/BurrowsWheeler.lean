@@ -308,21 +308,16 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
     y.mem = rankCountMem x.mem L (x.regs cBase) (x.regs sigma) (x.regs pBase) j
   refine WP.exists_execWithin ?_
   wram_exec * [scanRankAndCount]
-  refine WP.loop_count (N := x.regs len) (T := 9) P (by decide) (by wram_simp)
-    (by wram_simp; exact Nat.zero_le _) (by
-      wram_simp
-      funext a
-      by_cases h1 : x.regs cBase ≤ a ∧ a < x.regs cBase + x.regs sigma
-      · have ha : x.regs cBase + (a - x.regs cBase) = a := by omega
-        have h0 := hzero (a - x.regs cBase) (by omega)
-        rw [ha] at h0
-        simp only [Data.set_mem, rankCountMem, h1, and_self, ↓reduceIte, List.take_zero,
-          List.count_nil, h0]
-      · have h2 : ¬(x.regs pBase ≤ a ∧ a < x.regs pBase + 0) := by omega
-        simp only [Data.set_mem, rankCountMem, h1, h2, ↓reduceIte]) ?_ ?_
+  wram_loop_count P limit (x.regs len) cost 9
+  · funext a
+    by_cases h1 : x.regs cBase ≤ a ∧ a < x.regs cBase + x.regs sigma
+    · have ha : x.regs cBase + (a - x.regs cBase) = a := by omega
+      have h0 := hzero (a - x.regs cBase) (by omega)
+      rw [ha] at h0
+      simp only [rankCountMem, h1, and_self, ↓reduceIte, List.take_zero, List.count_nil, h0]
+    · have h2 : ¬(x.regs pBase ≤ a ∧ a < x.regs pBase + 0) := by omega
+      simp only [rankCountMem, h1, h2, ↓reduceIte]
   · intro j hlt v m hj_eq hm
-    dsimp only [P] at hm
-    wram_simp at hj_eq hm
     have hj : j < L.length := by omega
     have hsym_lt : L[j] < x.regs sigma := hvalid _ (List.getElem_mem hj)
     have hread_L : m (x.regs src + j) = L[j] := by
@@ -343,7 +338,6 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
       omega
     wram_exec * [rankCountBody, ho, hj_eq, hread_L, hread_C]
     refine ⟨by wram_simp, ?_⟩
-    dsimp only [P]
     wram_simp
     rw [hm, rankCountMem_succ _ _ _ _ _ _ hdisj_cp hj hsym_lt]
   · intro v m _ hm
@@ -371,11 +365,9 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
     y.regs acc = L.countP (· < j) ∧ y.mem = cTableMem x.mem L (x.regs cBase) j
   refine WP.exists_execWithin ?_
   wram_exec * [prefixSumC]
-  refine WP.loop_count (N := x.regs sigma) (T := 5) P (by decide) (by wram_simp)
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; simp, by wram_simp [cTableMem]; rfl⟩ ?_ ?_
+  wram_loop_count P limit (x.regs sigma) cost 5
+  · exact ⟨by simp, rfl⟩
   · intro j hlt v m hj_eq ⟨hacc, hm⟩
-    wram_simp at hj_eq hacc hm
     have hread : m (x.regs cBase + j) = L.count j := by
       rw [hm, cTableMem, writeWords_of_not_owns (by simp [Block.Owns])]
       exact hcnt _ hlt
@@ -386,8 +378,7 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
     wram_simp
     rw [hm, cTableMem_succ]
   · intro v m _ ⟨_, hm⟩
-    exact ⟨by wram_simp; omega, hm,
-      fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp⟩
+    exact ⟨by omega, hm, fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp⟩
 
 /-- `buildTablesCode` builds `C[0..sigma)` at `cBase` and `rankTable L` at `pBase` within
 `11 * sigma + 11 * |L| + 13` instructions, preserving all other memory cells and the parameter
@@ -410,14 +401,12 @@ theorem buildTablesCode_exec {w : ℕ} (x : Data 16) (L : List ℕ)
       (∀ i : Fin 16, i.val ≤ 6 → y.regs i = x.regs i) := by
   refine WP.exists_execWithin ?_
   unfold buildTablesCode clearC
-  refine WP.seq ?_
   wram_call (Histogram.exec_clearBlock cBase sigma idx addr zero one (by decide) x h1 hc) framed
     with v₁ m₁ ⟨hm₁, -, hz₁, ho₁⟩
   have hin₁ : ∀ i (hi : i < L.length), m₁ (x.regs src + i) = L[i] := fun i hi => by
     rw [hm₁, Cslib.WordRAM.clear, ite_eq_right (by omega)]; exact hinput i hi
   have hzero₁ : ∀ b < x.regs sigma, m₁ (x.regs cBase + b) = 0 := fun b hb => by
     rw [hm₁, Cslib.WordRAM.clear, ite_eq_left (by omega)]
-  refine WP.seq ?_
   wram_call (exec_scanRankAndCount _ L ..) framed
     [hlen_eq, hs, hc, hp, hdisj_sc, hdisj_cp, hvalid, hin₁, hzero₁, hz₁, ho₁, implies_true]
     with v₂ m₂ ⟨hm₂, -⟩

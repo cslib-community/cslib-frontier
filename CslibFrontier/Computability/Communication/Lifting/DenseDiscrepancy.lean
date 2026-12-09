@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Lifting.Partition
 public import CslibFrontier.Computability.Communication.Discrepancy.Extractor
 public import CslibFrontier.Computability.Communication.Discrepancy.Xor
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -41,9 +42,8 @@ theorem IsDense.map_restrict_toReal_le (hX : IsDense τ F X) (hτ : 0 < τ)
       (fun x => ∀ i ∈ I, x i = α i) := by
     ext x
     simp +contextual [funext_iff, Subtype.forall, α]
-  rw [← _root_.PMF.toOuterMeasure_apply_singleton,
-    _root_.PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFinset_toReal]
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, heq]
+  rw [PMF.map_apply_eq_toOuterMeasure, PMF.toOuterMeasure_uniformOfFinset_toReal]
+  simp only [Set.mem_ofPred_eq, heq]
   rw [div_le_iff₀ (by exact_mod_cast hne.card_pos), mul_comm, ← div_eq_mul_inv,
     le_div_iff₀ (pow_pos hτ _)]
   change ((X.filter fun x => ∀ i ∈ I, x i = α i).card : ℝ) * τ ^ I.card ≤ _
@@ -146,10 +146,8 @@ theorem IsDense.map_restrict_agreeOn_toReal_le (hX : IsDense τ F X) (hτ : 0 < 
       (fun i => β i)).toReal ≤
       (X.card : ℝ) / ((agreeOn X J α).card * τ ^ (I.card + J.card)) := by
   classical
-  rw [← _root_.PMF.toOuterMeasure_apply_singleton,
-    _root_.PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFinset_toReal]
-  simpa only [Set.mem_preimage, Set.mem_singleton_iff, funext_iff,
-    Subtype.forall, agreeOn] using
+  rw [PMF.map_apply_eq_toOuterMeasure, PMF.toOuterMeasure_uniformOfFinset_toReal]
+  simpa only [Set.mem_ofPred_eq, funext_iff, Subtype.forall, agreeOn] using
     hX.card_agreeOn_agreeOn_div_le hτ hIF hJF hdisj α β hne
 
 end Cslib.Communication.Lifting

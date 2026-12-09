@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -184,23 +185,12 @@ theorem isQueryBounded_repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
     {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ} (aux : List Bool)
     (hq : (A n []).IsQueryBounded q) :
     (repeatToCPAAdversary ctBound A n aux).IsQueryBounded q := by
-  have hstep : ∀ req (seen : List (List Bool × List Bool)),
-      ((repeatWrapperStep n (ctBound n) req).run seen).IsQueryBounded 1 := by
-    intro req seen
-    dsimp only [StateT.run]
-    unfold repeatWrapperStep
-    by_cases hlen : (req.2.length == n) = true
-    · simp only [hlen, ↓reduceIte]
-      refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun r =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encProd encBits encBits (req.2, r)))).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simp
-    · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
-      exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-  simpa only [repeatToCPAAdversary, bind_pure_comp, OracleComp.isCostBounded_map_iff] using
-    ProbOracleComp.IsCostBounded.run_interpret hstep hq []
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun req seen => ?_) hq []).bind_pure
+  dsimp only [StateT.run, repeatWrapperStep]
+  split_ifs
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+  · exact .pure _ 1
 
 /-- In Experiment `true` (`b = 1`), every recorded entry `(c, r)` in `repeatToCPAAdversary`
 satisfies `c ∈ support(E.encrypt n k r)` when `ctBound n` bounds ciphertext lengths on `n`-bit

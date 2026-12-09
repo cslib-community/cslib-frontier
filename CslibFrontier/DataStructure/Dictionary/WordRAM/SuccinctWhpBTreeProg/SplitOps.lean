@@ -456,9 +456,7 @@ theorem realizesBounded_writeSplitFourLayout :
     have hi2 : r.nodeBase + idx2 < B.totalNodes := by omega
     have hi3 : r.nodeBase + idx3 < B.totalNodes := by omega
     first
-    | exact hv.htot.of_le hi1.le
-    | exact hv.htot.of_le hi2.le
-    | exact hv.htot.of_le hi3.le
+    | fits [hv.htot]
     | exact hv.meta_safe hi1
     | exact hv.keys_safe hi1
     | exact hv.vals_safe hi1

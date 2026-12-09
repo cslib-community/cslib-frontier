@@ -9,10 +9,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelWitness
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Fixed-width witnesses for critical feasibility
@@ -91,10 +91,7 @@ theorem criticalFeasibilityWitnessWidth_polyTime {α : Type} {enc : α ↪ List 
     (hN : ComputableInPolyTime N enc encUnary) :
     ComputableInPolyTime (fun w => criticalFeasibilityWitnessWidth (D w) (N w))
       enc encUnary := by
-  have hsize := binary_size.comp hD
-  exact unary_add' (unary_mul' (.const 2) (unary_add'
-    (unary_add' (unary_mul' (.const 2) (unary_mul' hN
-      (unary_add' (unary_mul' (.const 4) hsize) (.const 7)))) (.const 1)) hsize)) (.const 1)
+  polytime [criticalFeasibilityWitnessWidth]
 
 private theorem exists_padded_witness {D N e : ℕ} (L : List (Fin D × SignType))
     (hL : L.length ≤ N) (he : e ≤ D) :

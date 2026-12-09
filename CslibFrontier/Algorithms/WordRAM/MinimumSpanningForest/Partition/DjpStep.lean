@@ -616,7 +616,6 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
   have hwf := hsh.wf
   have hfuel_fit : Fits w (500 * (2 * m + 1)) := by
     simpa [partSHFuel, shFuelBound, partRankThreshold] using L.hfit_fuel
-  have hbuf_fit : Fits w (L.bufBase + 14 * n + 14 * m) := L.hfit_end.of_le (by omega)
   have hst_lt : L.bufBase + 14 * n + eIdx < s.frontier := by rw [hfr]; omega
   have hnb_fr : L.bufBase + n + nb < s.frontier := by rw [hfr]; omega
   have he_lt_fr : L.edgeBase + 4 * eIdx + 2 < s.frontier := by
@@ -624,16 +623,15 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
   by_cases hcond : s.mem (L.bufBase + 14 * n + eIdx) = 0 ∧ s.mem (L.bufBase + n + nb) ≠ cid
   · obtain ⟨hst, hnb⟩ := hcond
     have hcap_lt : h.itemCount < 2 * m := by omega
-    have he_fit : Fits w eIdx := L.hfit_end.of_le (by omega)
-    have hwt_fit : Fits w (s.mem (L.edgeBase + 4 * eIdx + 2)) := hwf.mem_fits _
     have hfuel_ge : shFuelBound h.rankThreshold (2 * m) ≤ 500 * (2 * m + 1) := by
       rw [hrt]; dsimp only [shFuelBound, partRankThreshold]; exact le_rfl
-    have hins_all := shInsert_spec hsh hcap_lt he_fit hwt_fit hfuel_ge hfuel_fit
+    have hins_all := shInsert_spec (val := eIdx) (origKey := s.mem (L.edgeBase + 4 * eIdx + 2))
+      hsh hcap_lt (by fits [L.hfit_end]) (by fits) hfuel_ge hfuel_fit
     rcases hins_all with ⟨hv_ins, hsafe_ins, h_ib, h_nb, h_ic, _h_nc, h_rt, h_sfr, h_mod,
       roots', created', hsh', hperm', hent', hpot'⟩
     have hsafe : partTryInsertEdgeSafe w d s := by
-      rw [partTryInsertEdgeSafe_def]
-      exact ⟨h16, hfuel_fit, hbuf_fit, hst_lt, fun _ => ⟨hnb_fr, fun _ => ⟨he_lt_fr, hsafe_ins⟩⟩⟩
+      simp only [partTryInsertEdgeSafe_def, d]
+      exact ⟨h16, hfuel_fit, by fits, hst_lt, fun _ => ⟨hnb_fr, fun _ => ⟨he_lt_fr, hsafe_ins⟩⟩⟩
     set insP := shInsert (h, eIdx, s.mem (L.edgeBase + 4 * eIdx + 2), 500 * (2 * m + 1))
     have hft_ins := FramedTriple.of_realization (S := Set.univ) hv_ins h_sfr fun _ _ => trivial
     obtain ⟨hvh, hcost, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
@@ -655,8 +653,8 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
       · exact .inr ⟨hst, hnb, hp1.trans (by rw [hwt_eq]), hwt_eq ▸ hp2⟩
       · exact .inl hc₀
   · have hsafe : partTryInsertEdgeSafe w d s := by
-      rw [partTryInsertEdgeSafe_def]
-      exact ⟨h16, hfuel_fit, hbuf_fit, hst_lt, fun h0 =>
+      simp only [partTryInsertEdgeSafe_def, d]
+      exact ⟨h16, hfuel_fit, by fits, hst_lt, fun h0 =>
         ⟨hnb_fr, fun hne => absurd ⟨h0, hne⟩ hcond⟩⟩
     obtain ⟨hvh, hcost_le, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
       (p := partTryInsertEdge d) (S := ∅) (c := 2) (Q := fun r t => r = h ∧ t = s)).mp (by

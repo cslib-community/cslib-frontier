@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.Hybrid
@@ -208,25 +209,10 @@ theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
       (request : Unit × List Bool) (_ : Unit) : ProbComp (List Bool × Unit) :=
     pure (if request.2.length = ctx.slot then []
       else (seeds ctx).getD request.2.length [], ())
-  have hrun := hadversary.run_interpret_preprocess
+  have hrun := hadversary.run_interpret_preprocess_of_finite
     (input := encInverterCtx) (operationEncoding := encUnit) (stateEncoding := encUnit)
     (prepare := prepare) (handler := handler)
-    (resources := fun ctx _ => (encList encBits (seeds ctx)).length)
     (by realize_ppt [prepare]) (by realize_ppt [handler, seeds]) (.const ())
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt [seeds])
-    (fun ctx request _ _ result hres => by
-      dsimp only [handler] at hres
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-      subst hres
-      refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
-      dsimp only
-      split_ifs with heq
-      · simp
-      · rw [List.getD_eq_getElem?_getD]
-        cases hget : (seeds ctx)[request.2.length]? with
-        | none => simp
-        | some v =>
-          simpa using length_le_encList_of_mem encBits (List.mem_of_getElem? hget))
   let body : ℕ → List Bool → ProbComp (List Bool) := fun n y => do
     let g ← ProbComp.sampleDyadicIndex (t n)
     if g < t n then do

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
@@ -421,19 +422,17 @@ theorem probability_naiveBitCheckIdealGuessGame (q : ℕ) (A : ZMod q → ProbCo
       (ProbComp.eval (naiveBitCheckIdealGuessGame q A)) true = (2 : ℝ≥0∞)⁻¹ := by
     simp only [naiveBitCheckIdealGuessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
       eval_naiveBitCheckIdealExp, ProbComp.eval_pure, PMF.pure_bind]
-    rw [PMF.bind_comm, PMF.bind_apply, tsum_bool]
+    rw [PMF.bind_comm, Probability.PMF.bind_bool_apply]
     have hsum :
         ((ProbComp.eval (A 0)) true + (ProbComp.eval (A 0)) false) = 1 := by
       rw [add_comm, ← tsum_bool]
       exact (ProbComp.eval (A 0)).tsum_coe
     have hguess : ∀ c : Bool,
         ((PMF.uniformOfFintype Bool).bind fun a => PMF.pure (decide (c = a))) true =
-          (2 : ℝ≥0∞)⁻¹ := by
-      intro c
-      rw [PMF.bind_apply, tsum_bool]
-      cases c <;> simp [PMF.uniformOfFintype_apply]
-    rw [hguess false, hguess true, ← add_mul, add_comm ((ProbComp.eval (A 0)) false),
-      hsum, one_mul]
+          (2 : ℝ≥0∞)⁻¹ := fun c => by
+      rw [Probability.PMF.uniformOfFintype_bool_bind_apply]
+      cases c <;> simp
+    rw [hguess false, hguess true, ← add_mul, hsum, one_mul]
   rw [heval, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
 /-- In the uniform-bit guessing game, the `δ = 1` attack outperforms every ideal-world observer

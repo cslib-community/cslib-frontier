@@ -925,10 +925,9 @@ theorem natDegree_ksUnivarSubst_le {R : Type*} [CommSemiring R] {n B q d : ℕ} 
     (ksUnivarSubst B q f).natDegree ≤ d * (q - 1) := by
   refine (MvPolynomial.natDegree_aeval_le_mul (k := q - 1) (fun i => ?_) f).trans
     (Nat.mul_le_mul_right _ hf)
-  refine (Polynomial.natDegree_X_pow_le (ksWeight B q i)).trans ?_
   have hlt : (B ^ i.val) % q < q := Nat.mod_lt _ hq
   dsimp only [ksWeight]
-  omega
+  nat_degree
 
 theorem natDegree_probeUnivarSubst_le {R : Type*} [CommSemiring R] {n d B q : ℕ} (hq : 1 ≤ q)
     (k : Fin n) {f : MvPolynomial (Fin n) R} (hf : f.totalDegree ≤ d) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Nat.Choose.Cast
 
 /-!
@@ -1319,16 +1320,16 @@ private theorem makeSigma_update_fst {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf
   have hup : update σ k₁ (some true) = update ρ₂ j.var (some j.neg) := by
     funext r
     by_cases hrj : r = j.var
-    · subst hrj; dsimp only [σ, makeSigma]; rw [update_of_ne hjk₁, update_self, update_self]
+    · subst hrj
+      update_simp [σ, makeSigma]
     · by_cases hr2 : r = k₂
-      · subst hr2; dsimp only [σ, makeSigma, ρ₂]
-        rw [update_of_ne hk_ne.symm, update_of_ne hrj, update_self, update_of_ne hrj, update_self]
+      · subst hr2
+        update_simp [σ, makeSigma, ρ₂]
       · by_cases hr1 : r = k₁
-        · subst hr1; dsimp only [σ, makeSigma, ρ₂]
-          rw [update_self, update_of_ne hrj, update_of_ne hr2, hk₁]
-        · dsimp only [σ, makeSigma, ρ₂]
-          rw [update_of_ne hr1, update_of_ne hrj, update_of_ne hr2,
-            update_of_ne hr1, update_of_ne hrj, update_of_ne hr2]
+        · subst hr1
+          update_simp [σ, makeSigma, ρ₂]
+          exact hk₁.symm
+        · update_simp [σ, makeSigma, ρ₂]
   have hρ2_3 := mem_filter.mp (mem_filter.mp hρ2_E).1
   have hρ2_C := mem_filter.mp hρ2_3.1
   have hj_ρ2 : ρ₂ j.var = none := by simp [ρ₂, hj_free, hjk₂]
@@ -1398,10 +1399,8 @@ private theorem makeSigma_critVars2_eq {φ₁ φ₂ : DMFormula n} {j : φ₁.Le
     critVars2 φ₂ (makeSigma j π k₁ k₂) = {k₁, k₂} := by
   let σ := makeSigma j π k₁ k₂
   change critVars2 φ₂ σ = {k₁, k₂}
-  have hσ_k1 : σ k₁ = none := by
-    dsimp only [σ, makeSigma]; rw [update_of_ne hjk₁.symm, update_of_ne hk_ne, update_self]
-  have hσ_k2 : σ k₂ = none := by
-    dsimp only [σ, makeSigma]; rw [update_of_ne hjk₂.symm, update_self]
+  have hσ_k1 : σ k₁ = none := by update_simp [σ, makeSigma]
+  have hσ_k2 : σ k₂ = none := by update_simp [σ, makeSigma]
   have hσ_j : σ j.var = some j.neg := by simp [σ, makeSigma]
   have hp1 := makeSigma_update_fst hk₁ hjk₁ hjk₂ hk_ne hj_free hρ2_E hρ2_lit
   have hp2 := makeSigma_symm j π hk_ne ▸
@@ -1459,10 +1458,8 @@ private theorem makeSigma_props {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
   let σ := makeSigma j π k₁ k₂
   change σ ∈ goodSigmas φ₁ φ₂ ∧ critVars2 φ₂ σ = {k₁, k₂} ∧
     update σ k₁ (some true) ∈ Aj φ₁ Finset.univ j ∧ rpWeight p σ = qParam p * rpWeight p π
-  have hσ_k1 : σ k₁ = none := by
-    dsimp only [σ, makeSigma]; rw [update_of_ne hjk₁.symm, update_of_ne hk_ne, update_self]
-  have hσ_k2 : σ k₂ = none := by
-    dsimp only [σ, makeSigma]; rw [update_of_ne hjk₂.symm, update_self]
+  have hσ_k1 : σ k₁ = none := by update_simp [σ, makeSigma]
+  have hσ_k2 : σ k₂ = none := by update_simp [σ, makeSigma]
   have hp1_res := makeSigma_update_fst hπk₁ hjk₁ hjk₂ hk_ne hj_free hρ2_E hρ2_lit
   have hp2_res := makeSigma_symm j π hk_ne ▸
     makeSigma_update_fst hπk₂ hjk₂ hjk₁ hk_ne.symm hj_free hρ1_E hρ1_lit

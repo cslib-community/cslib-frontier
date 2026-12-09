@@ -60,8 +60,8 @@ OTHER = "Other"
 
 DECL_KINDS = ("theorem", "lemma", "def", "abbrev", "instance", "structure", "inductive", "class")
 _DECL_RE = re.compile(
-    rb"^(?:@\[[^\]\n]*\]\s*)?"
-    rb"(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|scoped)\s+)*"
+    rb"^(?:@\[[^\]\n]*\][ \t]*(?:\n[ \t]*)?)?"
+    rb"(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec|scoped|local|meta)[ \t]+)*"
     rb"(theorem|lemma|def|abbrev|instance|structure|inductive|class)\b",
     re.MULTILINE,
 )
@@ -240,7 +240,7 @@ def read_commits(repo: Path, ref: str = "HEAD") -> list[Commit]:
     """First-parent commits touching `.lean` files, oldest first."""
     out = _git(repo, "log", "--reverse", "--first-parent", "--diff-merges=first-parent",
                "--no-renames", "--raw", "--no-abbrev", "--format=C%x00%H%x00%ct%x00%an%x00%s",
-               ref, "--", "*.lean")
+               "--end-of-options", ref, "--", "*.lean")
     commits: list[Commit] = []
     raw: list[tuple[str, str | None]] = []
     for line in out.splitlines():
@@ -364,6 +364,7 @@ class History:
 
     def __init__(self, repo: Path | str = ".", ref: str = "HEAD", cache: Path | None = None):
         self.repo = Path(_git(Path(repo).resolve(), "rev-parse", "--show-toplevel").strip())
+        self.ref = ref
         self.commits = read_commits(self.repo, ref)
         self.blobs = BlobCache(cache or HERE / ".cache" / "blobs.json")
         self.blobs.fill(self.repo, {b for c in self.commits for _, b in c.changes if b})

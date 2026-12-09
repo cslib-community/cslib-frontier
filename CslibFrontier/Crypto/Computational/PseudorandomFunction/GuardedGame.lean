@@ -35,13 +35,15 @@ accepted domain corresponds to rekeying this cache.
   injection on the accepted domain.
 * `Cslib.Crypto.eval_prfIdealGameOn_simulate_guard`: tightening the domain by query substitution
   preserves the ideal PRF game's output law.
+* `Cslib.Crypto.prf_indistinguishable_iff_nonemptyDomainQueries`: requiring all queries to be
+  nonempty and in the domain gives the same security test on a domain that excludes the empty word.
 -/
 
 public section
 
 namespace Cslib.Crypto
 
-open Probability
+open Probability Turing.MultiTapeTM
 
 private abbrev Cache := List (List Bool × List Bool)
 
@@ -225,5 +227,43 @@ theorem eval_prfIdealGameOn_simulate_guard
     (eval_prfIdealGameOn_injective_precomposition (valid := guard) (targetValid := valid)
       (encode := fun _ => id) (outLen := outLen) (n := n)
       (fun _ _ _ _ h => h) hsub adversary).symm
+
+/-- On a polynomial-time word domain excluding the empty word, prefix-free PRF
+indistinguishability is equivalent to testing only adversaries whose queries are structurally
+in the nonempty domain. The guard preserves both games using complete accepted replies. -/
+theorem prf_indistinguishable_iff_nonemptyDomainQueries
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {family : List Bool → List Bool → List Bool}
+    (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
+      (encProd encUnary encBits) encBool)
+    (hEmpty : ∀ n, valid n [] = false) :
+    let real := fun adversary n => ProbComp.eval (prfRealGameOn valid family adversary n)
+    let ideal := fun adversary n => ProbComp.eval (prfIdealGameOn valid outLen adversary n)
+    Game.Indistinguishable real ideal (IsPrefixFreeOraclePPT valid outLen) ↔
+      Game.Indistinguishable real ideal (fun adversary =>
+        IsPrefixFreeOraclePPT valid outLen adversary ∧
+          ∀ n, (adversary n []).QueriesSatisfy (fun q => valid n q.2 = true ∧ q.2 ≠ [])) := by
+  intro real ideal
+  refine ⟨fun h => h.of_admissible fun _ hA => hA.1, ?_⟩
+  intro h adversary hA
+  let guarded : OracleDistinguisher := fun n aux => ProbOracleComp.simulate
+    (guardWordOracleQuery (valid n) id) (adversary n aux)
+  have hguarded := hA.simulate_guard hvalid
+  have hqueries (n : ℕ) :
+      (guarded n []).QueriesSatisfy (fun q => valid n q.2 = true ∧ q.2 ≠ []) :=
+    (hguarded.2 n []).mono fun q hq => ⟨hq, fun he => by simp [he, hEmpty n] at hq⟩
+  refine negligible_of_le (h guarded ⟨hguarded.1, hqueries⟩) fun n => ?_
+  have hreal : real guarded n = real adversary n := by
+    simp only [real, guarded, prfRealGameOn, ProbComp.eval_bind, ProbOracleComp.run_simulate]
+    refine PMF.bind_congr_on_support _ _ _ fun key _ => ?_
+    apply congrArg (fun oracle => ProbComp.eval ((adversary n []).run oracle))
+    funext req
+    by_cases hv : valid n req.2 = true <;> simp [guardWordOracleQuery, prfOracleOn, hv]
+  have hideal : ideal guarded n = ideal adversary n := by
+    simp only [ideal, guarded, eval_prfIdealGameOn_runWith, ProbOracleComp.runWith_simulate]
+    congr 2
+    funext req cache
+    by_cases hv : valid n req.2 = true <;> simp [guardWordOracleQuery, cachedDistOracle, hv]
+  rw [hreal, hideal]
 
 end Cslib.Crypto

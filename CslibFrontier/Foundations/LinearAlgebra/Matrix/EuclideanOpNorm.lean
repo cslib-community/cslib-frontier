@@ -43,6 +43,8 @@ Bilinear operator-norm characterization, Schur's test, and entry bounds for the 
   rectangle-sum bounds for arbitrary finite rectangular matrices.
 * `Matrix.abs_entry_le_norm_toEuclideanCLM`: every entry magnitude is at most
   `‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖`.
+* `Matrix.opNorm_toEuclideanCLM_mask_le`: masking rows and columns of a matrix by predicates
+  does not increase its Euclidean operator norm.
 -/
 
 public section
@@ -168,6 +170,30 @@ theorem abs_entry_le_norm_toEuclideanCLM {κ : Type*} [Fintype κ] [DecidableEq 
   have h := abs_inner_toEuclideanCLM_le_opNorm A (u := EuclideanSpace.single x 1)
     (v := EuclideanSpace.single y 1) (by simp [PiLp.norm_single]) (by simp [PiLp.norm_single])
   simpa [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec] using h
+
+/-- Row-column masking does not increase the Euclidean operator norm of a real matrix. -/
+theorem opNorm_toEuclideanCLM_mask_le {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (p q : κ → Prop) [DecidablePred p] [DecidablePred q] (A : Matrix κ κ ℝ) :
+    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.of fun x y => if p x ∧ q y then A x y else 0)‖ ≤
+      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ := by
+  refine opNorm_toEuclideanCLM_le_of_inner _ (norm_nonneg _) fun u v hu hv => ?_
+  let u' : EuclideanSpace ℝ κ := WithLp.toLp 2 fun x => if p x then u.ofLp x else 0
+  let v' : EuclideanSpace ℝ κ := WithLp.toLp 2 fun y => if q y then v.ofLp y else 0
+  have hu' : ‖u'‖ ≤ 1 := by
+    rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one] at hu ⊢
+    exact (Finset.sum_le_sum fun x _ => by by_cases hx : p x <;> simp [u', hx, sq_nonneg]).trans hu
+  have hv' : ‖v'‖ ≤ 1 := by
+    rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one] at hv ⊢
+    exact (Finset.sum_le_sum fun y _ => by by_cases hy : q y <;> simp [v', hy, sq_nonneg]).trans hv
+  have heq : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ)
+        (Matrix.of fun x y => if p x ∧ q y then A x y else 0) v) =
+      inner ℝ u' (Matrix.toEuclideanCLM (𝕜 := ℝ) A v') := by
+    simp only [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.of_apply, mul_sum,
+      u', v']
+    exact Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by
+      by_cases hx : p x <;> by_cases hy : q y <;> simp [hx, hy]
+  rw [heq]
+  exact (le_abs_self _).trans (abs_inner_toEuclideanCLM_le_opNorm A hu' hv')
 
 /-- Cauchy–Schwarz for a finite real matrix bilinear form. Extracted from Samuel Schlesinger's
 Forster proof, and shared by the operator-norm and Hadamard-matrix bounds. -/

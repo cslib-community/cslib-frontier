@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.Uniform
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -561,15 +562,9 @@ private theorem uniformOfFintype_eq_singleton_prob [Fintype F] (m : ℕ) (k0 : F
     [DecidablePred (· = k0)] :
     ((PMF.uniformOfFintype (Fin m → F)).map (fun keys => decide (keys = k0))) true =
       ((Fintype.card F : ENNReal) ^ m)⁻¹ := by
-  rw [PMF.map_apply, tsum_eq_single k0]
-  · split_ifs with h
-    · simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    · exact False.elim (h (decide_eq_true rfl).symm)
-  · intro k hk
-    have hne : (true = decide (k = k0)) → False := by
-      intro heq
-      exact hk (of_decide_eq_true heq.symm)
-    exact ite_eq_right hne
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := k0) (decide_eq_true rfl)
+    fun _ _ h => of_decide_eq_true h]
+  simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
 
 private noncomputable def forgeWrongSecretPred [DecidableEq Party] [DecidableEq F]
     (params : Shamir.Params F Party) (m : ℕ) (T S : Finset Party) (secret : F)

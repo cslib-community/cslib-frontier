@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Instantiating cleared parity-polynomial specialization with Section 4 replacement designs
@@ -299,11 +300,9 @@ theorem natDegree_evalVarReplacementRowPoly_le {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
     (e : ScopeIncidence scope) (x : Fin n → Bool) :
     (evalVarReplacementRowPoly D e x).natDegree ≤ R - 1 := by
-  rw [evalVarReplacementRowPoly]
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun u _ => (Polynomial.natDegree_C_mul_le _ _).trans
-    (D.natDegree_replacementRow_le e u)⟩
+  unfold evalVarReplacementRowPoly
+  have := D.natDegree_replacementRow_le e
+  nat_degree
 
 /-- `evalVarReplacementRowScaledIntPoly D e x` has `natDegree ≤ R - 1`. -/
 theorem natDegree_evalVarReplacementRowScaledIntPoly_le {F : Type*} [Fintype F]

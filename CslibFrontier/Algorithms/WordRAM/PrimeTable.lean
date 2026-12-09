@@ -105,15 +105,15 @@ private theorem exec_test {w m : ℕ} (x : Data 15) (htwo : x.regs two = 2)
     ∃ y, ExecWithin w test x y (7 * m + 9) ∧
       y.regs flag = (if (x.regs cursor).Prime then 1 else 0) ∧ y.mem = x.mem ∧
       ∀ i, 6 ≤ i.val → y.regs i = x.regs i := by
-  wram_exec [test, htwo]
+  wram_exec * [test]
   · have hnp : ¬(x.regs cursor).Prime := fun h => by have := h.two_le; omega
     wram_simp [hnp]
     intro i hi
     exact Data.set_regs_of_ne (fun h => absurd (h ▸ hi) (by decide)) _
-  · refine WP.of_spec (ExecWithin.rename_post trial_injective (PrimeTrial.exec _ ?_ ?_)) ?_
-    · dsimp only [Data.comap_regs, trialRegisters, PrimeTrial.arg]; wram_simp; omega
-    · dsimp only [Data.comap_regs, trialRegisters, PrimeTrial.arg]; wram_simp; fits
-    rintro y ⟨⟨hyf, _, hym⟩, hframe⟩
+  · wram_call (ExecWithin.rename_post trial_injective (PrimeTrial.exec _
+      (by dsimp only [Data.comap_regs, trialRegisters, PrimeTrial.arg]; wram_simp; omega)
+      (by dsimp only [Data.comap_regs, trialRegisters, PrimeTrial.arg]; wram_simp; fits)))
+      with y ⟨⟨hyf, _, hym⟩, hframe⟩
     dsimp only [Data.comap_regs, Data.comap_mem, trialRegisters, PrimeTrial.arg,
       PrimeTrial.flag] at hyf hym ⊢
     wram_simp at hyf ⊢
@@ -135,35 +135,33 @@ theorem exec {w : ℕ} (x : Data 15)
       y.regs count = #(Nat.primesLE (x.regs limit)) ∧
       y.regs limit = x.regs limit ∧ y.regs base = x.regs base := by
   let m := x.regs limit
-  wram_exec [program]
+  wram_exec * [program]
   let P (j : ℕ) (y : Data 15) : Prop := y.regs limit = m ∧ y.regs base = x.regs base ∧
     y.regs stop = m + 1 ∧ y.regs one = 1 ∧ y.regs zero = 0 ∧ y.regs two = 2 ∧
     y.regs count = Nat.primeCounting' j ∧ y.mem = memory x.mem (x.regs base) j
-  refine WP.of_spec
-    (ExecWithin.loop_count (N := m + 1) (T := 7 * m + 13) P (fun _ hy => hy.2.2.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨hl, hb, hs, ho, hz, ht, hcount, hm⟩ hlt
-    unfold body
-    refine (WP.seq ?_).exists_execWithin
-    wram_call (exec_test y ht (by omega) hfit) with z ⟨hzf, hzm, hzr⟩
-    have hzb : z.regs base = x.regs base := (hzr base (by decide)).trans hb
-    have hzi : z.regs cursor = y.regs cursor := hzr cursor (by decide)
-    have hzc : z.regs count = Nat.primeCounting' (y.regs cursor) :=
-      (hzr count (by decide)).trans hcount
-    have hzo : z.regs one = 1 := (hzr one (by decide)).trans ho
-    have hzf_le : z.regs flag ≤ 1 := by rw [hzf]; split_ifs <;> omega
-    have hcnt_le : Nat.primeCounting' (y.regs cursor) ≤ y.regs cursor := Nat.count_le _
-    wram_exec [hzb, hzi, hzc, hzo]
-    dsimp only [P]
-    wram_simp [hzb, hzi, hzm, hm, hzf]
-    exact ⟨(hzr limit (by decide)).trans hl, (hzr stop (by decide)).trans hs, hzo,
-      (hzr zero (by decide)).trans hz, (hzr two (by decide)).trans ht,
-      by simp only [Nat.primeCounting', Nat.count_succ],
-      (memory_succ x.mem (x.regs base) (y.regs cursor)).symm⟩
-  · wram_simp
-  · dsimp only [P, m]; wram_simp [Nat.primeCounting', Nat.count_zero, memory_zero]
-  · rintro y ⟨⟨hl, hb, _, _, _, _, hcount, hm⟩, _⟩
-    refine ⟨?_, hm, ?_, hl, hb⟩
-    · wram_simp; dsimp only [m]; exact le_rfl
-    · rw [hcount, Nat.primesLE_card_eq_primeCounting, Nat.primeCounting]
+  wram_call (ExecWithin.loop_count (N := m + 1) (T := 7 * m + 13) P (fun _ hy => hy.2.2.1)
+    (fun y ⟨hl, hb, hs, ho, hz, ht, hcount, hm⟩ hlt => by
+      refine WP.exists_execWithin ?_
+      unfold body
+      wram_call (exec_test y ht (by omega) hfit) with z ⟨hzf, hzm, hzr⟩
+      have hzb : z.regs base = x.regs base := (hzr base (by decide)).trans hb
+      have hzi : z.regs cursor = y.regs cursor := hzr cursor (by decide)
+      have hzc : z.regs count = Nat.primeCounting' (y.regs cursor) :=
+        (hzr count (by decide)).trans hcount
+      have hzo : z.regs one = 1 := (hzr one (by decide)).trans ho
+      have hzf_le : z.regs flag ≤ 1 := by rw [hzf]; split_ifs <;> omega
+      have hcnt_le : Nat.primeCounting' (y.regs cursor) ≤ y.regs cursor := Nat.count_le _
+      wram_exec *
+      dsimp only [P]
+      wram_simp [hzb, hzi, hzm, hm, hzf]
+      exact ⟨(hzr limit (by decide)).trans hl, (hzr stop (by decide)).trans hs, hzo,
+        (hzr zero (by decide)).trans hz, (hzr two (by decide)).trans ht,
+        by simp only [Nat.primeCounting', Nat.count_succ],
+        (memory_succ x.mem (x.regs base) (y.regs cursor)).symm⟩)
+    (by wram_simp)
+    (by dsimp only [P, m]; wram_simp [Nat.primeCounting', Nat.count_zero, memory_zero]))
+    with y ⟨⟨hl, hb, _, _, _, _, hcount, hm⟩, _⟩
+  exact ⟨by dsimp only [m]; exact le_rfl, hm,
+    by rw [hcount, Nat.primesLE_card_eq_primeCounting, Nat.primeCounting], hl, hb⟩
 
 end Cslib.Algorithms.WordRAM.PrimeTable

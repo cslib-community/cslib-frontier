@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -89,10 +90,6 @@ open scoped Cslib.Probability.PMF ENNReal NNReal
 
 /-! ### Concrete `B2A` privacy and input privacy -/
 
-private theorem neZero_of_ne_univ {m : ℕ} {I : Finset (Fin m)} (hI : I ≠ Finset.univ) :
-    NeZero m :=
-  ⟨fun hm => hI (by subst hm; exact Finset.eq_univ_of_forall fun i => Fin.elim0 i)⟩
-
 /-- Against every proper static coalition `I ≠ Finset.univ`, `b2aProtocol` achieves `0`-error
 `Game.IndistinguishableWithin` in `daBitWorld` with unrestricted `ProbComp` simulator `b2aSim`
 (`#5293`). -/
@@ -105,7 +102,7 @@ theorem indistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero q]
       (jointIdealGame (b2aFunctionality q m) I (b2aSim q m I) x)
       (jointRealGame (b2aProtocol q m) (daBitWorld q m) I x)
       Within (fun _ _ => 0) := by
-  have : NeZero m := neZero_of_ne_univ hI
+  have : NeZero m := Fin.neZero_of_ne_univ hI
   exact perfectSemiHonestPrivateProper_indistinguishableWithin
     (perfectSemiHonestPrivateProper_b2aProtocol q m) I hI Within x
 
@@ -123,7 +120,7 @@ theorem inputIndistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero q]
       (jointRealGame (b2aProtocol q m) (daBitWorld q m) I x₀)
       (jointRealGame (b2aProtocol q m) (daBitWorld q m) I x₁)
       Within (fun _ _ => 0) := by
-  have : NeZero m := neZero_of_ne_univ hI
+  have : NeZero m := Fin.neZero_of_ne_univ hI
   exact inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper
     (perfectSemiHonestPrivateProper_b2aProtocol q m) I hI Within hres
     (by simp [b2aFunctionality, hsum])
@@ -151,7 +148,7 @@ theorem indistinguishableWithin_daBitShares (q m : ℕ) [NeZero q]
     Game.IndistinguishableWithin (daBitSharesRealGame q m I) (daBitSharesIdealGame q m I)
       Within (fun _ _ => 0) :=
   fun _ _ D _ => by
-    have : NeZero m := neZero_of_ne_univ hI
+    have : NeZero m := Fin.neZero_of_ne_univ hI
     rw [daBitSharesRealGame, daBitSharesIdealGame, eval_restrict_sampleDaBit I hI,
       Game.advantage_self]
 
@@ -177,7 +174,7 @@ theorem indistinguishableWithin_edaBitShares (q k m : ℕ) [NeZero q]
     Game.IndistinguishableWithin (edaBitSharesRealGame q k m I) (edaBitSharesIdealGame q k m I)
       Within (fun _ _ => 0) :=
   fun _ _ D _ => by
-    have : NeZero m := neZero_of_ne_univ hI
+    have : NeZero m := Fin.neZero_of_ne_univ hI
     rw [edaBitSharesRealGame, edaBitSharesIdealGame, eval_restrict_sampleEdaBit I hI,
       Game.advantage_self]
 
