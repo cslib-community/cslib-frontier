@@ -12094,6 +12094,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupPro
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
+public import CslibFrontier.GameTheory.SocialChoice.StochasticDominance
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxRound
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Isometry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative.Resources
