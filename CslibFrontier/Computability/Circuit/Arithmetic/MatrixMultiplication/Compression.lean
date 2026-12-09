@@ -123,6 +123,7 @@ private theorem compression_saves {w h e m γ σ b : ℝ} (hw : 1 ≤ w)
     (hlower : e * w ^ σ ≤ m) :
     3 * (m * h ^ (-γ) + e * h ^ (σ / 4)) ≤ m * w ^ (-b) := by
   have hw' : 0 < w := zero_lt_one.trans_le hw
+  have hh0 : 0 < h := by linarith
   have hσ : 0 < σ := by linarith
   have hleft : m * h ^ (-γ) ≤ m * w ^ (-(2 * b)) :=
     mul_le_mul_of_nonneg_left (show h ^ (-γ) ≤ w ^ (-(2 * b)) by real_log [hh]) hm
