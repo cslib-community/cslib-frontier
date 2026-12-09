@@ -1673,6 +1673,7 @@ public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Budget
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 public import CslibFrontier.Algorithms.Lean.CDCL.Watched
 public import CslibFrontier.Computability.Interactive.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.A5SpectralKilianObstruction
 public import CslibFrontier.Computability.Distributed.Paxos.Quorums
 public import CslibFrontier.Computability.Communication.RandomizedEquality
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program
@@ -9116,6 +9117,7 @@ public import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftDown
 public import CslibFrontier.Foundations.Geometry.Polygonal.CutGerms
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
+public import CslibFrontier.Computability.Circuit.Fusion.AlgebraicSubspace
 public import CslibFrontier.Computability.WordRAM.BoundedExecRename
 public import CslibFrontier.Crypto.Game.DistributionalSearch
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom.Paths
@@ -11881,6 +11883,7 @@ public import CslibFrontier.Probability.IngletonConeFour
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting
 public import CslibFrontier.Foundations.MeasureTheory.Integral.IntegralEqImproper
 public import CslibFrontier.Foundations.Combinatorics.Expander.IteratedProd
+public import CslibFrontier.Computability.Circuit.Boolean.S5QuasigroupKilian
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
