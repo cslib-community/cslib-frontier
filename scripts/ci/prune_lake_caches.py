@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Delete superseded Actions cache entries of `main`.
 
-Deletes the `lake-` entries of `main` except PACKAGES_KEY and SNAPSHOT_KEY, and prunes strictly
-older entries of `main` for each rolling per-run prefix in ROLLING_PREFIXES (keeping the newest
-entry per prefix by `created_at`, breaking ties by `id` descending).
+Deletes the `lake-` entries of `main` except PACKAGES_KEY and (when non-empty) SNAPSHOT_KEY, and
+prunes strictly older entries of `main` for each rolling per-run prefix in ROLLING_PREFIXES
+(keeping the newest entry per prefix by `created_at`, breaking ties by `id` descending).
 
-A push to `main` runs this after it has saved its build snapshot (scripts/cache/README.md).
-No `lake-` entry is deleted unless SNAPSHOT_KEY is listed on `main`. A failed deletion or
+A push to `main` runs this after ensuring `.lake/packages` (and optionally a build snapshot) is in
+the Actions cache (scripts/cache/README.md). No `lake-` entry is deleted unless SNAPSHOT_KEY (when
+non-empty) or PACKAGES_KEY (when SNAPSHOT_KEY is empty) is listed on `main`. A failed deletion or
 unorderable rolling timestamp is reported, the rest are still tried, and the exit status is then 1.
 Needs `gh` with `actions: write`.
 """
@@ -59,11 +60,13 @@ def select_superseded_rolling(entries: list[dict]) -> tuple[list[dict], list[str
 
 
 def main() -> int:
-    keep = {}
-    for variable, kind in (("PACKAGES_KEY", "packages"), ("SNAPSHOT_KEY", "build")):
-        keep[variable] = os.environ[variable]
-        if not keep[variable].startswith(f"{PREFIX}{kind}-"):
-            raise SystemExit(f"error: {variable} is not a {kind} key: {keep[variable]!r}")
+    packages = os.environ["PACKAGES_KEY"]
+    if not packages.startswith(f"{PREFIX}packages-"):
+        raise SystemExit(f"error: PACKAGES_KEY is not a packages key: {packages!r}")
+    snapshot = os.environ.get("SNAPSHOT_KEY", "")
+    if snapshot and not snapshot.startswith(f"{PREFIX}build-"):
+        raise SystemExit(f"error: SNAPSHOT_KEY is not a build key: {snapshot!r}")
+    kept = {packages} | ({snapshot} if snapshot else set())
     caches = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/caches"
     # List `main`'s cache entries once, deduplicating by id across pages; filter by ref again.
     seen: dict[int, dict] = {}
@@ -82,12 +85,12 @@ def main() -> int:
         entry for entry in entries
         if isinstance(entry.get("key"), str) and entry["key"].startswith(PREFIX)
     ]
-    snapshot = keep["SNAPSHOT_KEY"]
-    if all(entry["key"] != snapshot for entry in lake_entries):
-        print(f"::warning::{snapshot} is not in the Actions cache; no {PREFIX} entries deleted")
+    required = snapshot or packages
+    if all(entry["key"] != required for entry in lake_entries):
+        print(f"::warning::{required} is not in the Actions cache; no {PREFIX} entries deleted")
         status = 1
     else:
-        to_delete.extend(entry for entry in lake_entries if entry["key"] not in keep.values())
+        to_delete.extend(entry for entry in lake_entries if entry["key"] not in kept)
 
     rolling_stale, warnings = select_superseded_rolling(entries)
     for message in warnings:

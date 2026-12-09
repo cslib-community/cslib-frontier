@@ -6,7 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Probability.StochasticDomination.Adapted
@@ -310,12 +310,8 @@ theorem azuma_bernoulli_lower {α : Type*}
   let q : ℕ → ℝ := fun t => 1 - p t
   have hq0 : ∀ t < N, 0 ≤ q t := fun t ht => sub_nonneg.2 (hp1 t ht)
   have hq : ∀ t < N, ∀ h ∈ (seqProcess step t).support,
-      ((step t h).toOuterMeasure ((E t h)ᶜ)).toReal ≤ q t := by
-    intro t ht h hh
-    have hcompl : ((step t h).toOuterMeasure ((E t h)ᶜ)).toReal +
-        ((step t h).toOuterMeasure (E t h)).toReal = 1 := by
-      rw [add_comm]; exact PMF.toOuterMeasure_toReal_add_compl (step t h) (E t h)
-    dsimp only [q]
+      ((step t h).toOuterMeasure ((E t h)ᶜ)).toReal ≤ q t := fun t ht h hh => by
+    rw [PMF.toOuterMeasure_toReal_compl]
     linarith [hp t ht h hh]
   have hμq : ∑ t ∈ Finset.range N, q t = (N : ℝ) - μ := by
     simp only [q, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul,

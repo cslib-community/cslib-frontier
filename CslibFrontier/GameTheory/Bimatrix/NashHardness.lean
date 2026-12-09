@@ -20,6 +20,7 @@ import CslibFrontier.Logics.Propositional.CNF.Compact
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.GetD
@@ -376,13 +377,9 @@ private theorem mulVec_lit {N : ℕ} (φ : CNF (Fin N))
     · subst hv; cases b <;> simp <;> ring
     · have hv' : v ≠ v' := Ne.symm hv
       simp [hv, hv']; ring
-  simp only [hterm, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_ite_eq',
-    Finset.mem_univ, ↓reduceIte]
-  have hnon := nonLitMass_eq hy
-  change ((N : ℝ) - 1) * litMass y - ((N : ℝ) - 1) * y (.lit v (!b)) +
-      (-2) * ∑ v' : Fin N, y (.var v') + (-2) * ∑ c : Fin φ.length, y (.cl c) +
-      (-2) * y .default = _
-  linarith
+  simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [← nonLitMass_eq hy]
+  sum_ring [litMass, varMass]
 
 private theorem mulVec_var {N : ℕ} (φ : CNF (Fin N))
     {y : GilboaZemelStrategy N φ.length → ℝ} (hy : IsMixedStrategy y) (v : Fin N) :
@@ -401,13 +398,9 @@ private theorem mulVec_var {N : ℕ} (φ : CNF (Fin N))
     · subst hv; simp [varMass]
     · have hv' : v ≠ v' := Ne.symm hv
       simp [hv, hv']; ring
-  simp only [hterm, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_ite_eq',
-    Finset.mem_univ, ↓reduceIte]
-  have hnon := nonLitMass_eq hy
-  change (N : ℝ) * litMass y - (N : ℝ) * varMass y v +
-      (-1) * ∑ v' : Fin N, y (.var v') + (-1) * ∑ c : Fin φ.length, y (.cl c) +
-      (-1) * y .default = _
-  linarith
+  simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [← nonLitMass_eq hy]
+  sum_ring [litMass, varMass]
 
 private theorem mulVec_cl {N : ℕ} (φ : CNF (Fin N))
     {y : GilboaZemelStrategy N φ.length → ℝ} (hy : IsMixedStrategy y) (c : Fin φ.length) :

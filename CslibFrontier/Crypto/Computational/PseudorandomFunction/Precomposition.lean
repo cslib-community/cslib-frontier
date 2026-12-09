@@ -47,17 +47,6 @@ private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → Lis
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (encode n) (outLen n)) (A n aux)
 
-private theorem queriesSatisfy_forward (valid : List Bool → Bool)
-    (encode : List Bool → List Bool) (width : ℕ) (request : Unit × List Bool) :
-    (precomposeWordOracleQuery valid encode width request).QueriesSatisfy
-      (fun q => ∃ input, valid input = true ∧ encode input = q.2) := by
-  unfold precomposeWordOracleQuery
-  split
-  next hvalid =>
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      (ProbOracleComp.QueriesSatisfy.query ⟨request.2, hvalid, rfl⟩)
-  next => exact OracleComp.QueriesSatisfy.pure []
-
 private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
@@ -147,7 +136,10 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     refine ⟨isOraclePPT_reduction hvalid hencode houtLen hA, ?_⟩
     intro n oracle _ _ result hr x hx _ y hy _ hne hpre
     have hQueries := ProbOracleComp.queriesSatisfy_simulate
-      (queriesSatisfy_forward (valid n) (encode n) (outLen n)) (A n [])
+      (fun request => queriesSatisfy_precomposeWordOracleQuery
+        (valid := valid n) (encode := encode n) (width := outLen n)
+        (P := fun word => ∃ input, valid n input = true ∧ encode n input = word)
+        (fun h => ⟨request.2, h, rfl⟩)) (A n [])
     obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
     obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
     exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)

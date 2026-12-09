@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Probability.LevyDistance
 import CslibFrontier.Foundations.Probability.Multilinear.Invariance
 import CslibFrontier.Foundations.RingTheory.Polynomial.Hermite
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Algebra.MvPolynomial.Rename
@@ -422,8 +423,8 @@ private theorem integral_norm_pow_four_le_three_sq {n m : ℕ} (b : Fin n → Fi
       (√(∑ i : Fin n, (b i ⬝ᵥ g) ^ 2)) ^ 4 =
         ∑ i : Fin n, ∑ j : Fin n, (b i ⬝ᵥ g) ^ 2 * (b j ⬝ᵥ g) ^ 2 := by
     rw [show (4 : ℕ) = 2 * 2 by norm_num, pow_mul,
-      Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _), sq, Finset.sum_mul]
-    exact Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _
+      Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
+    sum_ring
   simp_rw [hexpand]
   rw [integral_finset_sum_helper Finset.univ fun i _ =>
     integrable_finset_sum_helper Finset.univ fun j _ => hi_prod i j]
@@ -448,7 +449,7 @@ private theorem integral_norm_pow_four_le_three_sq {n m : ℕ} (b : Fin n → Fi
       ≤ ∑ i : Fin n, ∑ j : Fin n, 3 * (∑ k : Fin m, b i k ^ 2) * (∑ k : Fin m, b j k ^ 2) :=
         Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => hpair i j
     _ = 3 * (∑ i : Fin n, ∑ k : Fin m, b i k ^ 2) ^ 2 := by
-        simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul]; ring
+        sum_ring
 
 /-- Elementary Gaussian Khintchine lower bound:
 `E[‖B g‖₂] ≥ (√3)⁻¹ ‖B‖_F`. -/
@@ -808,17 +809,10 @@ private theorem exists_poly_mul_eq_deriv_rotU {n m d : ℕ} (hd : 1 ≤ d)
     omega
   · dsimp only [R]
     rw [← Polynomial.coe_evalRingHom, map_sum]
-    simp only [map_sum, map_mul, Polynomial.coe_evalRingHom, Polynomial.eval_C,
-      Complex.ofReal_sum, Complex.ofReal_mul]
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    conv_lhs => rw [Finset.mul_sum]
-    conv_rhs => rw [Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hQeval j i θ, hv_eval i θ]
     have hd_eq : d = (d - 1) + 1 := (Nat.sub_add_cancel hd).symm
     conv_rhs => rw [hd_eq, pow_succ]
-    ring
+    sum_ring [map_sum, map_mul, Polynomial.coe_evalRingHom, Polynomial.eval_C,
+      Complex.ofReal_sum, Complex.ofReal_mul, hQeval, hv_eval]
 
 private theorem intervalIntegral_single_no_zero {h h' : ℝ → ℝ} {a b ε : ℝ}
     (hab : a ≤ b) (hε : 0 ≤ ε)
@@ -1543,10 +1537,7 @@ private theorem integral_sum_mul_normalizedHermite_sq (s : Finset ℕ) (b : ℕ 
       ∑ k ∈ s, b k ^ 2 := by
   have hpt (x : ℝ) : (∑ k ∈ s, b k * normalizedHermite (f k) x) ^ 2 =
       ∑ j ∈ s, ∑ k ∈ s, (b j * b k) * (normalizedHermite (f j) x * normalizedHermite (f k) x) := by
-    rw [sq, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => by ring
+    sum_ring
   simp_rw [hpt]
   have hint_jk (j k : ℕ) : Integrable
       (fun x => (b j * b k) * (normalizedHermite (f j) x * normalizedHermite (f k) x))
@@ -2246,9 +2237,7 @@ private theorem filtered_surface_area_inner_x {n m : ℕ} (P : Fin m → MvPolyn
         by_cases hz : |v ⬝ᵥ z| ≤ ε
         · simp only [hx, hz, and_self, ↓reduceIte]
           congr 2
-          simp only [adjMulDP, dotProduct, Finset.mul_sum, Finset.sum_mul]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by ring
+          sum_ring [adjMulDP, dotProduct]
         · simp [hx, hz]
       simp_rw [hGy]
       by_cases hz : |v ⬝ᵥ z| ≤ ε
@@ -2473,9 +2462,7 @@ private theorem hasDerivAt_sum_eval_sq_rotU {n m : ℕ} (Q : Fin m → MvPolynom
     simp only [Nat.cast_ofNat]
     ring
   convert HasDerivAt.fun_sum fun j _ => hterm j using 1
-  simp only [wVec, dotProduct, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by ring
+  sum_ring [wVec, dotProduct]
 
 private theorem le_sobolevFilter {n m : ℕ} (Q : Fin m → MvPolynomial (Fin n) ℝ) (x y : Fin n → ℝ)
     {θ : ℝ} (hθ : θ ∈ Set.Icc 0 (2 * π)) :
@@ -2571,7 +2558,7 @@ private theorem lintegral_wVec_norm_le {n m : ℕ} (Q : Fin m → MvPolynomial (
             (fun j => MvPolynomial.eval x (Q j))
             (fun j => MvPolynomial.eval x (MvPolynomial.pderiv i (Q j)))
       _ = (∑ j : Fin m, MvPolynomial.eval x (Q j) ^ 2) * frobDPSq Q x := by
-          rw [← Finset.mul_sum]; congr 1; exact Finset.sum_comm
+          sum_ring [frobDPSq]
   have hf1_eq (x : Fin n → ℝ) : f1 x ^ 2 = ∑ j : Fin m, MvPolynomial.eval x (Q j) ^ 2 :=
     Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)
   have hf2_eq (x : Fin n → ℝ) : f2 x ^ 2 = frobDPSq Q x :=
@@ -2779,8 +2766,7 @@ private theorem sqrt_sum_add_le {m : ℕ} (a b : Fin m → ℝ) :
     exact Real.le_sqrt_of_sq_le hcs
   have hexp : ∑ j : Fin m, (a j + b j) ^ 2 =
       (∑ j : Fin m, a j ^ 2) + 2 * (∑ j : Fin m, a j * b j) + ∑ j : Fin m, b j ^ 2 := by
-    have hpt (j : Fin m) : (a j + b j) ^ 2 = a j ^ 2 + 2 * (a j * b j) + b j ^ 2 := by ring
-    simp_rw [hpt, Finset.sum_add_distrib, ← Finset.mul_sum]
+    sum_ring
   rw [hexp, add_sq, Real.sq_sqrt ha, Real.sq_sqrt hb]
   linarith
 

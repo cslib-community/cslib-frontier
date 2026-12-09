@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Analysis.Complex.Basic
 
+import CslibFrontier.Tactic.SumRing
+
 /-!
 # Measuring tensor powers of an isometry on entangled states
 
@@ -70,12 +72,8 @@ theorem tensorPowerApply_insertNth {n : ℕ} (A : κ → β → ℂ) (Φ : (Fin 
       ∑ b, A a b * ∑ w, Φ (j.insertNth b w) * ∏ i, A (v i) (w i) := by
   unfold tensorPowerApply
   rw [← (Fin.insertNthEquiv (fun _ => β) j).sum_comp, Fintype.sum_prod_type]
-  refine sum_congr rfl fun b _ => ?_
-  rw [mul_sum]
-  refine sum_congr rfl fun w _ => ?_
-  simp only [Fin.insertNthEquiv, Equiv.coe_fn_mk, Fin.prod_univ_succAbove _ j,
+  sum_ring [Fin.insertNthEquiv, Equiv.coe_fn_mk, Fin.prod_univ_succAbove _ j,
     Fin.insertNth_apply_same, Fin.insertNth_apply_succAbove]
-  ring
 
 variable [Fintype κ] (A : κ → β → ℂ)
 

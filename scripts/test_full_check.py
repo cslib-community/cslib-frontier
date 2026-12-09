@@ -696,6 +696,7 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
     def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
         save = self.step("Save .lake/packages to the Actions cache")
+        self.assertEqual(save.get("id"), "save-packages")
         self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
                          + " && steps.packages-cache.outputs.cache-primary-key != ''"
                          " && steps.packages-cache.outputs.cache-hit != 'true'"
@@ -713,7 +714,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
     def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
         name = "Delete superseded .lake entries from the Actions cache"
         self.assertNotIn(name, self.names)
-        self.assertEqual(self.step("Save .lake/build to the Actions cache").get("id"), "save-build")
+        save_build = self.step("Save .lake/build to the Actions cache")
+        self.assertEqual(save_build.get("id"), "save-build")
+        self.assertIn("vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true'", save_build["if"])
         # The job that builds pull requests and merge groups cannot write to Actions.
         build = job_lines(self.text, "lean-checks")
         build = build[:build.index("    steps:")]
@@ -721,13 +724,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertNotIn("      actions: write", build)
         self.assertIn("      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}",
                       build)
+        self.assertIn(
+            "      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || "
+            "steps.save-packages.outcome == 'success') && 'true' || '' }}", build)
         self.assertIn("      snapshot-key: ${{ steps.save-build.outcome == 'success' && "
                       "steps.lake-cache.outputs.cache-primary-key || '' }}", build)
         job = job_lines(self.text, "prune-lake-caches")
         job = [line.strip() for line in job[:job.index("    steps:")]]
         for line in ("needs: lean-checks", "continue-on-error: true", "actions: write",
                      "${{ !cancelled() && " + self.MAIN + " &&",
-                     "needs.lean-checks.outputs.snapshot-key != '' }}"):
+                     "needs.lean-checks.outputs.packages-key != '' &&",
+                     "(needs.lean-checks.outputs.snapshot-key != '' ||",
+                     "needs.lean-checks.outputs.packages-ready == 'true') }}"):
             self.assertIn(line, job)
         checkout, prune = job_steps(self.text, "prune-lake-caches")
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))

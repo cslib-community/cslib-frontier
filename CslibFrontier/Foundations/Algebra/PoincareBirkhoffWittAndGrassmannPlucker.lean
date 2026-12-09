@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Lie.UniversalEnveloping
 public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Sym.Card
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
@@ -111,15 +112,9 @@ theorem lieBracketVec_lie_axioms {R : Type u} [CommRing R] {d : ℕ} (L : FreeLi
         lieBracketVec L w (lieBracketVec L u v) = 0 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · funext k
-    simp only [lieBracketVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul,
-      Finset.sum_add_distrib, Finset.mul_sum]
-    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun i _ =>
-      Finset.sum_congr rfl fun j _ => by simp only [mul_assoc]) rfl
+    sum_ring [lieBracketVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
   · funext k
-    simp only [lieBracketVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add, add_mul,
-      Finset.sum_add_distrib, Finset.mul_sum]
-    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun i _ =>
-      Finset.sum_congr rfl fun j _ => by rw [mul_left_comm (u i) r, mul_assoc, mul_assoc]) rfl
+    sum_ring [lieBracketVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
   · funext k
     simp only [lieBracketVec, Pi.zero_apply]
     rw [← Fintype.sum_prod_type' (fun i j => u i * u j * L.structConst i j k)]
@@ -159,19 +154,12 @@ theorem lieBracketVec_lie_axioms {R : Type u} [CommRing R] {d : ℕ} (L : FreeLi
         lieBracketVec L a (lieBracketVec L b c) r' =
           ∑ i : Fin d, ∑ j : Fin d, ∑ k : Fin d,
             a i * b j * c k * (∑ m : Fin d, L.structConst j k m * L.structConst i m r') := by
-      dsimp only [lieBracketVec]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      trans (∑ m : Fin d, ∑ j : Fin d, ∑ k : Fin d,
-          a i * b j * c k * (L.structConst j k m * L.structConst i m r'))
-      · refine Finset.sum_congr rfl fun m _ => ?_
-        rw [Finset.mul_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.mul_sum, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun k _ => by simp only [mul_assoc]
-      · rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun k _ => (Finset.mul_sum ..).symm
+      have h1 : lieBracketVec L a (lieBracketVec L b c) r' =
+          ∑ i : Fin d, ∑ j : Fin d, ∑ m : Fin d, ∑ k : Fin d,
+            a i * b j * c k * (L.structConst j k m * L.structConst i m r') := by
+        sum_ring [lieBracketVec]
+      rw [h1]
+      sum_ring
     rw [hterm u v w, hterm v w u, hterm w u v]
     have h2 :
         (∑ j : Fin d, ∑ k : Fin d, ∑ i : Fin d,

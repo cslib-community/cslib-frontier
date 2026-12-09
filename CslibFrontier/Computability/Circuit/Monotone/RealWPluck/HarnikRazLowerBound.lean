@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazApprox
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -351,23 +352,13 @@ private theorem weightedSum_telescoping {α : Type*} [Fintype α]
         (t (j + 1) - t j) *
           (open Classical in ∑ x : α, if t (j + 1) ≤ g x then w x else 0) := by
   classical
-  calc (∑ x : α, w x * g x)
-      = ∑ x : α, (w x * a + ∑ j ∈ Finset.range M,
-          (t (j + 1) - t j) * (if t (j + 1) ≤ g x then w x else 0)) := by
-        refine Finset.sum_congr rfl fun x _ => ?_
-        conv_lhs => rw [htel x]
-        rw [mul_add, Finset.mul_sum]
-        congr 1
-        refine Finset.sum_congr rfl fun j _ => ?_
-        split_ifs <;> ring
-    _ = (∑ x : α, w x) * a + ∑ j ∈ Finset.range M,
-          (t (j + 1) - t j) * (∑ x : α, if t (j + 1) ≤ g x then w x else 0) := by
-        rw [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_comm]
-        congr 1
-        exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-    _ = a + ∑ j ∈ Finset.range M,
-          (t (j + 1) - t j) * (∑ x : α, if t (j + 1) ≤ g x then w x else 0) := by
-        rw [hw, one_mul]
+  have hite (x : α) (j : ℕ) : (if t (j + 1) ≤ g x then w x else 0) =
+      w x * (if t (j + 1) ≤ g x then (1 : ℝ) else 0) := by split_ifs <;> ring
+  conv_lhs =>
+    enter [2, x]
+    rw [htel x]
+  conv_rhs => rw [← one_mul a, ← hw]
+  sum_ring [hite]
 
 private theorem bernoulliExpect_telescoping {U : Type*} [Fintype U]
     (p a : ℝ) (M : ℕ) (t : ℕ → ℝ) (g : Finset U → ℝ)

@@ -279,29 +279,6 @@ private theorem reparamMap_inv (g : G) (H : (Fin n → G) → M → (Fin n → G
   · simp only [sign, j.property, ↓reduceDIte]
   · simp only [sign, j.property, ↓reduceDIte]
 
-private def reparamEquiv (g : G) (H : (Fin n → G) → M → (Fin n → G) → ZMod q)
-    (ring : Fin n → G) (m : M) (π₁ π₂ : Fin n) {sk₁ sk₂ : ZMod q}
-    (hsk₁ : ring π₁ = sk₁ • g) (hsk₂ : ring π₂ = sk₂ • g) :
-    (ZMod q × ({i : Fin n // i ≠ π₁} → ZMod q) × ({i : Fin n // i ≠ π₁} → ZMod q)) ≃
-      (ZMod q × ({i : Fin n // i ≠ π₂} → ZMod q) × ({i : Fin n // i ≠ π₂} → ZMod q)) where
-  toFun := reparamMap g H ring m π₁ π₂ sk₁ sk₂
-  invFun := reparamMap g H ring m π₂ π₁ sk₂ sk₁
-  left_inv := reparamMap_inv g H ring m π₁ π₂ hsk₁ hsk₂
-  right_inv := reparamMap_inv g H ring m π₂ π₁ hsk₂ hsk₁
-
-private theorem signDist_eq_map [NeZero q] (g : G)
-    (H : (Fin n → G) → M → (Fin n → G) → ZMod q) (ring : Fin n → G) (m : M)
-    (π : Fin n) (sk : ZMod q) :
-    signDist g H ring m π sk =
-      (PMF.uniformOfFintype (ZMod q × ({i : Fin n // i ≠ π} → ZMod q) ×
-        ({i : Fin n // i ≠ π} → ZMod q))).map
-          (fun (r, cSim, sSim) => sign g H ring m π sk r cSim sSim) := by
-  change ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (PMF.uniformOfFintype ({i : Fin n // i ≠ π} → ZMod q)).bind fun cSim =>
-        (PMF.uniformOfFintype ({i : Fin n // i ≠ π} → ZMod q)).map fun sSim =>
-          sign g H ring m π sk r cSim sSim) = _
-  simp_rw [Cslib.Probability.PMF.uniformOfFintype_bind_map]
-
 /-- **Unconditional zero-ROM signer ambiguity (anonymity)**: whenever `ring π₁ = sk₁ • g` and
 `ring π₂ = sk₂ • g`, `signDist` produces the exact same `PMF (RingSig G q n)` for every fixed
 function `H` and message `m`, with no assumption on any non-signer ring key. -/
@@ -309,9 +286,10 @@ theorem signDist_eq [NeZero q] (g : G) (H : (Fin n → G) → M → (Fin n → G
     (ring : Fin n → G) (m : M) (π₁ π₂ : Fin n) {sk₁ sk₂ : ZMod q}
     (hsk₁ : ring π₁ = sk₁ • g) (hsk₂ : ring π₂ = sk₂ • g) :
     signDist g H ring m π₁ sk₁ = signDist g H ring m π₂ sk₂ := by
-  rw [signDist_eq_map, signDist_eq_map]
-  relabel_uniform (reparamEquiv g H ring m π₁ π₂ hsk₁ hsk₂) with p
-  exact (sign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ p.1 p.2.1 p.2.2).symm
+  simp only [signDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  relabel_uniform ⟨reparamMap g H ring m π₁ π₂ sk₁ sk₂, reparamMap g H ring m π₂ π₁ sk₂ sk₁,
+    reparamMap_inv g H ring m π₁ π₂ hsk₁ hsk₂, reparamMap_inv g H ring m π₂ π₁ hsk₂ hsk₁⟩ with p
+  exact congrArg PMF.pure (sign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ p.1 p.2.1 p.2.2).symm
 
 end CDSProbability
 
@@ -526,26 +504,6 @@ private theorem aosReparamMap_inv (g : G) (H : (Fin n → G) → M → G → ZMo
     simp only [aosSign, aosResp, ↓reduceDIte, add_sub_cancel_right]
   · simp only [aosSign, aosResp, j.property, ↓reduceDIte]
 
-private def aosReparamEquiv (g : G) (H : (Fin n → G) → M → G → ZMod q)
-    (ring : Fin n → G) (m : M) (π₁ π₂ : Fin n) {sk₁ sk₂ : ZMod q}
-    (hsk₁ : ring π₁ = sk₁ • g) (hsk₂ : ring π₂ = sk₂ • g) :
-    (ZMod q × ({i : Fin n // i ≠ π₁} → ZMod q)) ≃
-      (ZMod q × ({i : Fin n // i ≠ π₂} → ZMod q)) where
-  toFun := aosReparamMap g H ring m π₁ π₂ sk₁ sk₂
-  invFun := aosReparamMap g H ring m π₂ π₁ sk₂ sk₁
-  left_inv := aosReparamMap_inv g H ring m π₁ π₂ hsk₁ hsk₂
-  right_inv := aosReparamMap_inv g H ring m π₂ π₁ hsk₂ hsk₁
-
-private theorem aosSignDist_eq_map [NeZero q] (g : G) (H : (Fin n → G) → M → G → ZMod q)
-    (ring : Fin n → G) (m : M) (π : Fin n) (sk : ZMod q) :
-    aosSignDist g H ring m π sk =
-      (PMF.uniformOfFintype (ZMod q × ({i : Fin n // i ≠ π} → ZMod q))).map
-        (fun (r, sSim) => aosSign g H ring m π sk r sSim) := by
-  change ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (PMF.uniformOfFintype ({i : Fin n // i ≠ π} → ZMod q)).map fun sSim =>
-        aosSign g H ring m π sk r sSim) = _
-  exact Cslib.Probability.PMF.uniformOfFintype_bind_map (aosSign g H ring m π sk)
-
 /-- **AOS unconditional zero-ROM signer ambiguity (anonymity)**: whenever `ring π₁ = sk₁ • g` and
 `ring π₂ = sk₂ • g`, `aosSignDist` produces the exact same `PMF (CyclicSig q n)` for every fixed
 chain hash `H` and message `m`, with no assumption on any non-signer ring key. -/
@@ -553,9 +511,11 @@ theorem aosSignDist_eq [NeZero q] (g : G) (H : (Fin n → G) → M → G → ZMo
     (ring : Fin n → G) (m : M) (π₁ π₂ : Fin n) {sk₁ sk₂ : ZMod q}
     (hsk₁ : ring π₁ = sk₁ • g) (hsk₂ : ring π₂ = sk₂ • g) :
     aosSignDist g H ring m π₁ sk₁ = aosSignDist g H ring m π₂ sk₂ := by
-  rw [aosSignDist_eq_map, aosSignDist_eq_map]
-  relabel_uniform (aosReparamEquiv g H ring m π₁ π₂ hsk₁ hsk₂) with p
-  exact (aosSign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ p.1 p.2).symm
+  simp only [aosSignDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  relabel_uniform ⟨aosReparamMap g H ring m π₁ π₂ sk₁ sk₂, aosReparamMap g H ring m π₂ π₁ sk₂ sk₁,
+    aosReparamMap_inv g H ring m π₁ π₂ hsk₁ hsk₂,
+    aosReparamMap_inv g H ring m π₂ π₁ hsk₂ hsk₁⟩ with p
+  exact congrArg PMF.pure (aosSign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ p.1 p.2).symm
 
 end AOSProbability
 
