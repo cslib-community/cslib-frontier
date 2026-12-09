@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 import CslibFrontier.Computability.MCSP.Shannon
 import CslibFrontier.Crypto.Computational.OneWayToPRF
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
@@ -21,7 +22,6 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -380,10 +380,8 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
             ← PMF.toReal_uniformOfFintype_bind_apply]
           rfl
       _ ≤ 1 / 3 + 1 / 12 := by linarith
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.succProbability, Game.succProbability,
-    ENNReal.coe_toNNReal_eq_toReal, ENNReal.coe_toNNReal_eq_toReal]
-  push_cast
-  exact le_trans (by linarith) (le_abs_self _)
+  exact NNReal.coe_le_coe.mp
+    (le_trans (by norm_num) (Game.sub_le_coe_advantage_of_le hreal hideal))
 
 /-- **Kabanets–Cai** [Kabanets and Cai][KabanetsCai2000]: if MCSP is in `BPP`, with
 instances encoded by their truth table and threshold, then no function is one-way. -/

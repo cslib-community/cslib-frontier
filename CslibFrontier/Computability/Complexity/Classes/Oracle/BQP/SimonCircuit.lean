@@ -14,9 +14,6 @@ import CslibFrontier.Computability.Complexity.AffineDisperser.Li.Berlekamp
 import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Tactic.PolyTime
@@ -135,26 +132,8 @@ private def simonPostFn : ℕ × List Bool → List Bool := fun ⟨ℓ, w⟩ =>
 
 private theorem computableInPolyTime_simonPostFn :
     ComputableInPolyTime simonPostFn (encProd encUnary encBits) encBits := by
-  let encIn := encProd encUnary encBits
-  have hpos : ComputableInPolyTime (fun u : ℕ × List Bool => decide (1 ≤ u.1)) encIn encBool :=
-    ComputableInPolyTime.unary_le' (.const 1) (by polytime)
-  have hx : ComputableInPolyTime (fun u : ℕ × List Bool => u.2.take u.1) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (by polytime) (by polytime)
-  have hall : ComputableInPolyTime (fun u : ℕ × List Bool => (u.2.take u.1).all id)
-      encIn encBool :=
-    ComputableInPolyTime.bitsAllWithInput hx (by polytime)
-  have hxs : ComputableInPolyTime
-      (fun u : ℕ × List Bool => (u.2.drop u.1).take ((u.1 + 2) * u.1)) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput (by polytime) (by polytime)) (by polytime)
-  have hkern : ComputableInPolyTime
-      (fun u : ℕ × List Bool =>
-        simonHasKernel (u.1 + 2) u.1 ((u.2.drop u.1).take ((u.1 + 2) * u.1)))
-      encIn encBool :=
-    computableInPolyTime_simonHasKernel.comp (((by polytime : ComputableInPolyTime
-      (fun u : ℕ × List Bool => (u.1 + 2, u.1)) encIn (encProd encUnary encUnary))).prod hxs)
-  exact ComputableInPolyTime.bitsCons
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hpos hall) hkern) (.const [])
+  have _ := computableInPolyTime_simonHasKernel
+  polytime [simonPostFn]
 
 private def simonXBase (n ℓ : ℕ) : ℕ := 2 * n + 2 * ℓ + 2
 

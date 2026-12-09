@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 
 /-!
 # Estimates for the crossing inequality
@@ -37,17 +37,13 @@ open Finset Filter
 /-- `log (A n + 1) ≤ η √n` for all large `n`, for every `A ≥ 0` and `η > 0`. -/
 theorem eventually_log_le_mul_sqrt {A : ℝ} (hA : 0 ≤ A) {η : ℝ} (hη : 0 < η) :
     ∀ᶠ n : ℕ in atTop, Real.log (A * n + 1) ≤ η * Real.sqrt n := by
-  have h1 : (fun x : ℝ => Real.log x) =o[atTop] fun x => x ^ (1 / 2 : ℝ) :=
-    isLittleO_log_rpow_atTop (by norm_num)
-  have h2 := tendsto_natCast_atTop_atTop (R := ℝ) |>.eventually (h1.bound (half_pos hη))
-  have h3 : ∀ᶠ n : ℕ in atTop, Real.log (A + 1) / (η / 2) ≤ Real.sqrt n :=
-    (Real.tendsto_sqrt_atTop.comp (tendsto_natCast_atTop_atTop (R := ℝ))).eventually_ge_atTop _
-  filter_upwards [h2, h3, eventually_ge_atTop 1] with n h2 h3 hn
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_log_add_le_rpow η⁻¹ (Real.log (A + 1) / η) one_half_pos),
+    eventually_ge_atTop 1] with n hdom hn
   have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  rw [div_le_iff₀ (half_pos hη)] at h3
-  rw [← Real.sqrt_eq_rpow, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (Real.sqrt_nonneg _)]
-      at h2
-  have h4 := (le_abs_self _).trans h2
+  rw [← Real.sqrt_eq_rpow] at hdom
+  have hmul := mul_le_mul_of_nonneg_left hdom hη.le
+  rw [mul_add, ← mul_assoc, mul_inv_cancel₀ hη.ne', one_mul, mul_div_cancel₀ _ hη.ne'] at hmul
   calc Real.log (A * n + 1) ≤ Real.log ((A + 1) * n) :=
         Real.log_le_log (by positivity) (by nlinarith)
     _ = Real.log (A + 1) + Real.log n := Real.log_mul (by positivity) (by positivity)

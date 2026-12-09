@@ -42,6 +42,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -1557,12 +1558,8 @@ private theorem exists_nat_log_pow_eq {D : ℕ} (hD : 1 ≤ D) {m : ℕ}
     have hrat : ((a + 1 : ℝ) / a) ^ D < 2 := by
       have h1 : (a + 1 : ℝ) / a = 1 + 1 / (a : ℝ) := by field_simp
       rw [h1]
-      have h2 : (1 + 1 / (a : ℝ)) ^ D ≤ Real.exp ((D : ℝ) / a) := by
-        calc
-          (1 + 1 / (a : ℝ)) ^ D ≤ (Real.exp (1 / (a : ℝ))) ^ D :=
-            pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp (1 / (a : ℝ))]) D
-          _ = Real.exp ((D : ℝ) * (1 / (a : ℝ))) := by rw [← Real.exp_natCast_mul]
-          _ = Real.exp ((D : ℝ) / a) := by ring_nf
+      have h2 : (1 + 1 / (a : ℝ)) ^ D ≤ Real.exp ((D : ℝ) / a) :=
+        (Real.one_add_pow_le_exp (by positivity) D).trans_eq (by rw [mul_one_div])
       have h3 : (D : ℝ) / a ≤ 1 / 2 := by
         rw [div_le_div_iff₀ ha_pos (by norm_num)]
         cast_linarith [ha]

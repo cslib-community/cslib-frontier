@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -827,20 +828,16 @@ theorem securityAdvantage_decodeThenExtract_id_eq
         Probability.PMF.bind_apply_of_forall _ fun _ =>
           Probability.PMF.bind_apply_of_forall _ fun _ => ?_
     rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply]
-  have hr : (Game.succProbability
-      ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).realGame W
-        keyLeakageDistinguisher) : ℝ) = 1 := by
-    rw [Game.coe_succProbability, hreal]
-    simp
-  have hi : (Game.succProbability
-      ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).idealGame W
-        keyLeakageDistinguisher) : ℝ) = 1 / (Fintype.card Key : ℝ) := by
-    rw [Game.coe_succProbability, hideal]
-    simp [ENNReal.toReal_inv]
-  have hnonneg : (0 : ℝ) ≤ 1 - 1 / (Fintype.card Key : ℝ) := by
-    have hcard : (1 : ℝ) ≤ Fintype.card Key := by exact_mod_cast Fintype.card_pos (α := Key)
-    exact sub_nonneg.mpr (div_le_self zero_le_one hcard)
-  rw [FuzzyExtractor.securityAdvantage, Game.coe_advantage, hr, hi, abs_of_nonneg hnonneg]
+  have hr : Game.succProbability ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).realGame
+      W keyLeakageDistinguisher) = 1 := by
+    simp [Game.succProbability, hreal]
+  have hi : Game.succProbability ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).idealGame
+      W keyLeakageDistinguisher) = (Fintype.card Key : ℝ≥0)⁻¹ := by
+    simp [Game.succProbability, hideal, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have hle : (Fintype.card Key : ℝ≥0)⁻¹ ≤ 1 := hi ▸ Game.succProbability_le_one _
+  rw [FuzzyExtractor.securityAdvantage, Game.advantage_eq_tsub_of_le (by rwa [hr, hi]),
+    hr, hi, NNReal.coe_sub hle]
+  simp [one_div]
 
 /-- If `ext _ s := s` exposes the key in the public seed of `decodeThenExtract`, then no
 concrete resource predicate admitting `keyLeakageDistinguisher` can certify

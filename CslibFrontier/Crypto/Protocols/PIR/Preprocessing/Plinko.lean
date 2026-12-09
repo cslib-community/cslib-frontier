@@ -15,9 +15,9 @@ public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Finset.Powerset
 
 /-!
@@ -1081,25 +1081,11 @@ private theorem uniformOfFintype_bind_buildQuery {c w : ℕ} [Fact (Even c)] [Ne
           (PMF.uniformOfFintype (Fin w)).bind fun r =>
             k (buildQuery x P.val o.val b r)) =
       (ProbComp.eval (plinkoSim c w)).bind k := by
-  have hcomm (P : RegBlocksContaining c x.1) :
-      ((PMF.uniformOfFintype (OffsetsContaining c w x)).bind fun o =>
-        (PMF.uniformOfFintype Bool).bind fun b =>
-          (PMF.uniformOfFintype (Fin w)).bind fun r =>
-            k (buildQuery x P.val o.val b r)) =
-      (PMF.uniformOfFintype Bool).bind fun b =>
-        (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' =>
-          k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩ := by
-    pmf_swap with b
-    exact Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv (queryOffsetsEquiv x)
-      (fun o' => k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩)
   simp only [plinkoSim, ProbComp.eval_uniform, pmf_norm]
-  trans ((PMF.uniformOfFintype (RegBlocksContaining c x.1)).bind fun P =>
-    (PMF.uniformOfFintype Bool).bind fun b =>
-      (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' =>
-        k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩)
-  · congr 1; funext P; exact hcomm P
-  · exact Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv (queryBlocksEquiv Fact.out x.1)
-      (fun S => (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' => k ⟨S.val, o'⟩)
+  pmf_hoist (PMF.uniformOfFintype Bool)
+  rw [PMF.bind_comm]
+  relabel_uniform (queryBlocksEquiv Fact.out x.1) with S
+  relabel_uniform (queryOffsetsEquiv x)
 
 /-- Single-query distribution step for `buildQuery` under an assumed conditioned-uniform hint law
 (after [Hoover, Patel, Persiano and Yeo, Section 5.2, p. 22][HooverPatelPersianoYeo2025]; not

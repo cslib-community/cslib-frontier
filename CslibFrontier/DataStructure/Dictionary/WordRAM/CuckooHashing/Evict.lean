@@ -352,7 +352,6 @@ theorem allocSpan_execWithin {w base c_exp n_max U : ℕ} {x : Data 19}
       x₁.regs 4 = U := by
   have hfit_sp : Fits w (space c_exp n_max) := by fits
   unfold allocSpan spanSteps
-  refine WP.exists_execWithin (WP.seq ?_)
   wram_exec *
   wram_call (computeScaleCode_execWithin (c_exp := c_exp) (n_max := n_max) hfit_sp hfit_ev)
     with d ⟨hd_mem, hd_low, -, -, -, -, -, hd_13⟩
@@ -1330,7 +1329,7 @@ private theorem evictRoundBodyCode_execWithin {w base c_exp n_max U fuel : ℕ}
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   unfold evictRoundBodyCode evictRoundSteps branchHeaderPosCode decHeader15Code
     storeHeaderCode loadHeaderCode
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call (putTableSlotCode_execWithin false hhdr hrep_hash hslots htiv he hlen_le hmem_keys
       h0 hm11 hm12 hw hfit_end)
     with s1 ⟨hs1_0, hs1_slots, hs1_tiv, hs1_out, hs1_frame⟩

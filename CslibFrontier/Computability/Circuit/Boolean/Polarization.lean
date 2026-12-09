@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Probability.StatisticalDistance.Polarization
 public import CslibFrontier.Probability.StatisticalDistance.XORSampling
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
@@ -183,16 +184,14 @@ theorem outputDist_xorMixCircuit {n m : ℕ} (C₀ C₁ : Circuit signature n m)
     (xorMixCircuit C₀ C₁ j c).outputDist interpretation =
       (xorMix (C₀.outputDist interpretation) (C₁.outputDist interpretation) (j + 1) c).map
         (BitString.blocksEquiv (m := j + 1) (k := m) (α := Bool)).symm := by
-  rw [Circuit.outputDist, Circuit.outputDist, Circuit.outputDist, xorMix_map_uniform,
-    PMF.map_comp, ← uniformOfFintype_map_equiv
-      ((Equiv.prodCongr (Equiv.refl _)
-        (BitString.blocksEquiv (m := j + 1) (k := n) (α := Bool)).symm).trans
-        (Fin.appendEquiv j ((j + 1) * n))), PMF.map_comp]
-  congr 1 with ⟨r, d⟩ : 1
+  rw [Circuit.outputDist, Circuit.outputDist, Circuit.outputDist, xorMix_map_uniform]
+  relabel_uniform ((Equiv.prodCongr (Equiv.refl _)
+    (BitString.blocksEquiv (m := j + 1) (k := n) (α := Bool)).symm).trans
+    (Fin.appendEquiv j ((j + 1) * n))) with p
   apply BitString.blocksEquiv.injective
-  simp only [Function.comp_apply, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.coe_refl,
-    Prod.map_apply, id, Equiv.apply_symm_apply, BitString.blocksEquiv_apply]
-  exact eval_xorMixCircuit C₀ C₁ j c r d
+  simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.coe_refl, Equiv.apply_symm_apply,
+    BitString.blocksEquiv_apply]
+  exact (eval_xorMixCircuit C₀ C₁ j c p.1 p.2).symm
 
 /-- **The polarization construction on circuits** [SahaiVadhan2003, proof of Lemma 3.3]: the XOR
 construction on `k + 1` coordinates applied to `ell` independent copies of the XOR construction on

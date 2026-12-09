@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Eager
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Splitting the next prefix-hybrid table
@@ -120,16 +120,14 @@ theorem eval_prefixHybridGame_add_eq_split (valid : ℕ → List Bool → Bool)
   rw [eval_prefixHybridGame_eq_eager_of_index (splitPrefixKey hwidth)
     (splitPrefixIndex cut width) valid family adversary n (cut + width)
     (fun query hv => splitPrefixKey_index hwidth (hquery query hv))]
-  rw [← PMF.uniformOfFintype_map_equiv splitTable, PMF.bind_map]
-  have hreply (table : SplitPrefix cut width → BitString n) (query : List Bool) :
-      family (List.ofFn (table (splitPrefixIndex cut width query)))
-          (query.drop (cut + width)) =
-        prefixHybridSplitAnswer family (splitTable table).1 (splitTable table).2 query := by
-    by_cases h : query.length ≤ cut
-    · have hdrop : query.drop (cut + width) = [] := List.drop_eq_nil_of_le (by omega)
-      simp [prefixHybridSplitAnswer_of_length_le h, splitPrefixIndex, h, hdrop, hnil, splitTable]
-    · simp [prefixHybridSplitAnswer_of_lt_length (Nat.lt_of_not_ge h), splitPrefixIndex, h,
-        splitTable]
-  simp only [Function.comp_def, hreply]
+  relabel_uniform splitTable with table
+  congr 2
+  funext request
+  congr 2
+  by_cases h : request.2.length ≤ cut
+  · have hdrop : request.2.drop (cut + width) = [] := List.drop_eq_nil_of_le (by omega)
+    simp [prefixHybridSplitAnswer_of_length_le h, splitPrefixIndex, h, hdrop, hnil, splitTable]
+  · simp [prefixHybridSplitAnswer_of_lt_length (Nat.lt_of_not_ge h), splitPrefixIndex, h,
+      splitTable]
 
 end Cslib.Crypto

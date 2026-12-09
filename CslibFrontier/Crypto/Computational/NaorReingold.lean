@@ -429,15 +429,11 @@ noncomputable def naorReingoldHybridGame (d : F.Desc) (n k : ℕ)
 theorem naorReingoldHybridGame_zero (d : F.Desc) (n : ℕ)
     (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
     F.naorReingoldHybridGame d n 0 adv = F.naorReingoldRealGame d n adv := by
-  let e : ZMod (F.order d) ≃ (BitString 0 → ZMod (F.order d)) :=
-    (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm
-  simp only [naorReingoldHybridGame, naorReingoldRealGame, PMF.monad_bind_eq_bind]
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  congr 1 with α₀ : 1
-  dsimp only [Function.comp_apply]
+  unfold naorReingoldHybridGame naorReingoldRealGame
+  relabel_uniform (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm with α₀
   congr 1 with α : 1
   congr 1 with x : 1
-  simp [naorReingoldHybridEval, naorReingoldEval, e]
+  simp [naorReingoldHybridEval, naorReingoldEval]
 
 /-- At depth `n`, `naorReingoldHybridGame` is the ideal random-function experiment. -/
 @[simp]

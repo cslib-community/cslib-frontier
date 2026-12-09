@@ -470,10 +470,7 @@ private theorem dedupPrep_write_ft {w normBase m idx a b : ℕ}
   · dsimp only [k]
     update_simp
   · dsimp only [k]
-    rcases j with ⟨_ | _ | _ | j, hj⟩ <;>
-      first
-      | exact absurd hj (by omega)
-      | (simp only [Function.update_apply]; split_ifs <;> first | rfl | omega)
+    rcases j with ⟨_ | _ | _ | j, hj⟩ <;> first | exact absurd hj (by omega) | update_simp
 
 private theorem dedupPrep_framed {w n edgeBase normBase : ℕ} {es : List (IndexedEdge n)}
     {s : Memory.State} (h16 : Fits w 16) (hwf : Memory.WellFormed w s)

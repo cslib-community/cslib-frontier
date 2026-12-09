@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.GroupTheory.Index
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
@@ -57,16 +57,13 @@ theorem card_filter_vecMul_eq_mul_two_pow {k n : ℕ} {x : Fin k → ZMod 2} (hx
   have hrow (z : Fin n → ZMod 2) : x ᵥ* (of fun r j => if r = i then z j else 0) = z := by
     funext j
     simp [vecMul, dotProduct, hi1]
-  have hfiber (z : Fin n → ZMod 2) :
-      #{G : Matrix (Fin k) (Fin n) (ZMod 2) | x ᵥ* G = z} =
-        #{G : Matrix (Fin k) (Fin n) (ZMod 2) | x ᵥ* G = 0} :=
-    AddMonoidHom.card_fiber_eq_of_mem_range (vecMulBilin (ZMod 2) (ZMod 2) x :
-      Matrix (Fin k) (Fin n) (ZMod 2) →ₗ[ZMod 2] _) ⟨_, hrow z⟩ ⟨_, hrow 0⟩
-  have hsum := card_eq_sum_card_fiberwise (s := (univ : Finset (Matrix (Fin k) (Fin n) (ZMod 2))))
-    (t := univ) (f := fun G => x ᵥ* G) fun _ _ => mem_univ _
-  simp only [hfiber, sum_const, card_univ, smul_eq_mul] at hsum
-  simpa [hfiber y, ZMod.card, ← pow_mul, mul_comm] using
-    show _ = Fintype.card (Fin k → Fin n → ZMod 2) from hsum.symm
+  have hsurj : Function.Surjective (vecMulBilin (ZMod 2) (ZMod 2) x :
+      Matrix (Fin k) (Fin n) (ZMod 2) →ₗ[ZMod 2] _) := fun z => ⟨_, hrow z⟩
+  have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective
+    (vecMulBilin (ZMod 2) (ZMod 2) x : Matrix (Fin k) (Fin n) (ZMod 2) →ₗ[ZMod 2] _) hsurj y
+  change #{G : Matrix (Fin k) (Fin n) (ZMod 2) | x ᵥ* G = y} *
+      Fintype.card (Fin n → ZMod 2) = Fintype.card (Fin k → Fin n → ZMod 2) at hmul
+  simpa [Fintype.card_fun, ZMod.card, ← pow_mul, mul_comm] using hmul
 
 /-- **The distance of random linear codes** [Goldreich, Proposition E.1][Goldreich2008]. If
 `2 d ≤ n` and `k + t ≤ n (1 - H₂(d / n))`, where `H₂(δ) = Real.binEntropy δ / Real.log 2` is the

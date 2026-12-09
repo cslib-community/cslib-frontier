@@ -396,7 +396,6 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6 ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [copyAugCode, hb.hone]
   let P (t : ℕ) (y : Data 34) : Prop :=
     y.regs augLen = augPairs.length + t ∧
@@ -404,11 +403,8 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6 ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a)
-  refine WP.loop_count (N := k + 1) (T := 10) P (by decide) (by wram_simp) (by wram_simp)
-    ⟨by wram_simp [haugLen], by simpa using haugM, fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit (k + 1) cost 10 [haugLen, haugM, List.take_zero, List.append_nil]
   · intro t hlt v m hidx ⟨hal_y, haug_y, hf_y⟩
-    rw [Data.havoc_mem] at haug_y hf_y
-    wram_simp at hidx hal_y
     have hlt_st : t < stackPairs.length := by omega
     have hsu : m (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + t) =
         (stackPairs[t]'hlt_st).1.val := (hf_y _ (by omega)).trans (hstackM t hlt).1
@@ -437,7 +433,7 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
       wram_simp
   · intro v m _ ⟨hal', haug', hf'⟩
     rw [List.take_of_length_le (by omega)] at haug'
-    refine ⟨by wram_simp; omega, fun i hi => ?_, by wram_simp [hact],
+    refine ⟨by omega, fun i hi => ?_, by wram_simp [hact],
       by rw [List.length_append, hlen_st]; exact hal', haug', hf'⟩
     rw [Data.havoc_regs_of_preserves (copyAugBody_preserves i hi)]
     wram_simp
@@ -574,7 +570,6 @@ theorem exec_dfsStep_pop {w bOff k d : ℕ} {inst : SparseInstance}
   have hoff_u1 : x.mem (bOff + u.val + 1) = inst.offset (u.val + 1) := by
     simpa [Nat.add_assoc] using hfr.hcsr.hoff hu_lt
   have hnl : ¬inst.offset u.val + pre.length < inst.offset (u.val + 1) := by omega
-  refine WP.exists_execWithin ?_
   unfold dfsStepBody
   by_cases hd0 : d = 0
   · subst hd0
@@ -640,7 +635,6 @@ theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
       x₁.mem = Function.update x.mem
         (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + d)
         (inst.offset u.val + pre.length + 1) := by
-    refine WP.exists_execWithin ?_
     unfold dfsStepBody
     by_cases hvv_t : vget vis v = true
     · have hvis_v :
@@ -833,7 +827,6 @@ theorem exec_dfsStep_push {w bOff k d : ℕ} {inst : SparseInstance}
       x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + (d + 1)) =
         inst.offset w₀.val ∧
       (∀ a, DfsSubtreeOutside inst bOff d a → x_push.mem a = x.mem a) := by
-    refine WP.exists_execWithin ?_
     wram_exec * [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
       hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone,
       hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt_k, hfr.hsu, hfr.hsp, hlt_lim, henc_m,

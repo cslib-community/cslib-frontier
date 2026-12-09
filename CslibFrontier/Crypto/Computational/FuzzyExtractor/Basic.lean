@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Game.Experiment
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -162,11 +163,8 @@ at least `1 - δ` ([FullerMengReyzin2020], Definition 2.1, item 3). -/
 theorem CorrectWithError.one_sub_le_succProbability [DecidableEq Key]
     {fe : FuzzyExtractor M Key Helper} {dis : M → M → ℕ} {t : ℕ} {δ : ℝ≥0}
     (h : fe.CorrectWithError dis t δ) {w w' : M} (hdis : dis w w' ≤ t) :
-    1 - δ ≤ Game.succProbability (fe.reproduceGame w w') := by
-  refine tsub_le_iff_right.mpr
-    ((Game.succProbability_add_failProbability (fe.reproduceGame w w')).symm.trans_le ?_)
-  gcongr
-  exact h w w' hdis
+    1 - δ ≤ Game.succProbability (fe.reproduceGame w w') :=
+  Game.one_sub_le_succProbability_of_failProbability_le (h w w' hdis)
 
 /-- Relaxing the error bound `δ` or shrinking the distance threshold `t` preserves
 `CorrectWithError`. -/

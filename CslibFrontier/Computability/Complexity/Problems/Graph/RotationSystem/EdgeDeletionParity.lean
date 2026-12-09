@@ -42,22 +42,13 @@ theorem exists_faceEven_extension_deleteLastEdge {G : Graph} {u v : ℕ}
   let q := Perm.extendRemoveNone (removeNone g) p false
   let P := Perm.extendRemoveNone g q false
   have houter : P (g none) = P none := (Perm.extendRemoveNone_none g q false).symm
-  have hinner : P (g (some none)) = P (some none) := by
-    calc
-      P (g (some none)) = q (removeNone g none) :=
-        Perm.extendRemoveNone_apply_some g q false none
-      _ = q none := (Perm.extendRemoveNone_none (removeNone g) p false).symm
-      _ = P (some none) := (Perm.extendRemoveNone_some g q false none).symm
-  have hold (a : Dart G) : P (some (some a)) = p a := by
-    simp only [P, q, Perm.extendRemoveNone_some]
+  have hinner : P (g (some none)) = P (some none) :=
+    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false
+  have hold (a : Dart G) : P (some (some a)) = p a := rfl
   have hnext (a : Dart G) : P (g (some (some a))) = p (r.deleteLastEdge.faceNext a) := by
-    calc
-      P (g (some (some a))) = q (removeNone g (some a)) :=
-        Perm.extendRemoveNone_apply_some g q false (some a)
-      _ = p (removeNone (removeNone g) a) :=
-        Perm.extendRemoveNone_apply_some (removeNone g) p false a
-      _ = p (r.deleteLastEdge.faceNext a) :=
-        congrArg (fun h : Perm (Dart G) => p (h a)) r.faceNext_deleteLastEdge.symm
+    rw [show P (g (some (some a))) = p (removeNone (removeNone g) a) from
+      Perm.extendRemoveNone_extendRemoveNone_apply_some_some g p false false a,
+      r.faceNext_deleteLastEdge]
   have hrestore (z : Option (Option (Dart G))) : f z = g (swap (some none) none z) := by
     simp only [g, Perm.coe_mul, Function.comp_apply, swap_apply_self]
   let bit := P (some none) ^^ P none

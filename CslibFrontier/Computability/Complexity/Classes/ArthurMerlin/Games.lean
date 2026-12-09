@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.GameShape
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Public-coin Arthur–Merlin games with a fixed pattern of moves
@@ -326,15 +325,10 @@ theorem mem_AMGameClass_cons_merlin {enc : α ↪ List Bool} {B : Set (α × Lis
       (encProd enc encBits (a, List.ofFn y)).length = L.eval (enc a).length := by
     simp only [length_encProd, encBits_apply, List.length_ofFn, hLdef, Polynomial.eval_add,
       Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
-  have hp : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    ((ComputableInPolyTime.unary_eval p).comp (.encoding_length enc)).comp (.fst _ _)
   refine ⟨(.prover, p) :: G.map (fun x => (x.1, x.2.comp L)),
     fun x => VB ((x.1, x.2.take (p.eval (enc x.1).length)),
-      x.2.drop (p.eval (enc x.1).length)), ?_, ?_, fun a => ?_⟩
+      x.2.drop (p.eval (enc x.1).length)), ?_, by polytime, fun a => ?_⟩
   · simp [Function.comp_def, hG]
-  · exact hVB.comp (((ComputableInPolyTime.fst _ _).prod
-      (.bitsTakeWithInput (.snd _ _) hp)).prod (.bitsDropWithInput (.snd _ _) hp))
   · have heval : evalShape (G.map fun x => (x.1, x.2.comp L)) (enc a).length =
         evalShape G (L.eval (enc a).length) := by
       simp [evalShape, List.map_map, Function.comp_def, Polynomial.eval_comp]

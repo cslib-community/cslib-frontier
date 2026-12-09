@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.PMF.Bind
@@ -444,14 +445,11 @@ theorem succProbability_aiInversionGame_le_advantage_aiPrg (G : AuxInputFamily)
     by_cases h : x.length = G.inputLen z.length ∧ G.eval z x = y
     · exact ⟨x, h⟩
     · simp [h] at hdec
-  have hreal : ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z) true =
-      ProbComp.eval (aiInversionGame G A z) true := rfl
-  have hsub := le_abs_self
-    ((Game.succProbability (ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z)) : ℝ) -
-      Game.succProbability (ProbComp.eval (aiPrgIdealGame G (aiPrgInverterDist G A) z)))
-  rw [Game.coe_advantage]
-  rw [Game.coe_succProbability, Game.coe_succProbability, hreal] at hsub ⊢
-  rw [Game.coe_succProbability]
+  have hsub := Game.sub_le_coe_advantage_of_le
+    (g₁ := ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z))
+    (g₂ := ProbComp.eval (aiPrgIdealGame G (aiPrgInverterDist G A) z)) le_rfl hideal
+  have hreal : (Game.succProbability (ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z)) :
+      ℝ) = Game.succProbability (ProbComp.eval (aiInversionGame G A z)) := rfl
   linarith
 
 /-- Unbounded brute-force image-membership distinguisher for `G`: accepts `y` iff `y` is the image

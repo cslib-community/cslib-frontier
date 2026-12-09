@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.LinearAlgebra.CubeSum
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
@@ -93,11 +90,9 @@ theorem prod_range_mem {f : α × ℕ → ℕ} {r : α → ℕ}
   have hk : ComputableInPolyTime k enc encUnary := by dsimp [k]; fun_prop
   have hW : ComputableInPolyTime W
       (encProd (encProd enc encUnary) encBits) encBool := by dsimp [W, width]; fun_prop
-  convert mem_SharpP_of_polyTime_length
-    (polyTime_indexedProductVerifier hr hk hW)
-    ((ComputableInPolyTime.unary_mul.comp (hr.prod hk))) using 1
+  convert mem_SharpP_of_polyTime_length (r := fun a => r a * k a)
+    (polyTime_indexedProductVerifier hr hk hW) (by polytime) using 1
   ext a
-  change _ = acceptCount (indexedProductVerifier r k W) a (r a * k a)
   rw [acceptCount_indexedProductVerifier]
   apply prod_congr rfl
   intro i hi
@@ -118,11 +113,9 @@ theorem GapP.prod_range_mem {g : α × ℕ → ℤ} {r : α → ℕ}
   obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
   let select : (α × List Bool) × ℕ → ℕ := fun x =>
     if x.1.2.getD x.2 false then f₂ (x.1.1, x.2) else f₁ (x.1.1, x.2)
-  have hreindex : ComputableInPolyTime
-      (fun x : (α × List Bool) × ℕ => (x.1.1, x.2))
-      (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by fun_prop
   have hselect : select ∈ SharpP (encProd (encProd enc encBits) encUnary) :=
-    SharpP.ite_mem (by fun_prop) (SharpP.comp_mem h₂ hreindex) (SharpP.comp_mem h₁ hreindex)
+    SharpP.ite_mem (by polytime) (SharpP.comp_mem h₂ (by polytime))
+      (SharpP.comp_mem h₁ (by polytime))
   have hprod := SharpP.prod_range_mem hselect (hr.comp (.fst enc encBits))
   have hsign : ComputableInPolyTime
       (fun x : α × List Bool => (-1 : ℤ) ^ x.2.countP id)

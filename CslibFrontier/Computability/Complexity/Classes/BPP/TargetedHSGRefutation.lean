@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Combinatorics.Lautemann
@@ -353,19 +352,10 @@ private theorem prefixDensityPromise_mem_PromiseBPP (p : Polynomial ℕ)
   let test (u : List Bool) : ProbComp Bool :=
     OracleComp.testProbabilityLT (trials u) (num u) (denom u) (prefixDensityTrial p V u)
   let solver (u : List Bool) : ProbComp Bool := Bool.not <$> test u
-  have hdec : ComputableInPolyTime dec encBits encPrefixDensityQuery :=
-    prefixDensityQueryDecoder.computableInPolyTime
-  have hinst : ComputableInPolyTime (fun u => (dec u).inst) encBits encBits :=
-    encPrefixDensityQuery_inst_polyTime hdec
-  have hstep : ComputableInPolyTime (fun u => (dec u).step) encBits encUnary :=
-    encPrefixDensityQuery_step_polyTime hdec
-  have hm : ComputableInPolyTime mFn encBits encUnary := by dsimp only [mFn]; fun_prop
-  have hmax : ComputableInPolyTime (fun u => max 1 (mFn u)) encBits encUnary :=
-    ComputableInPolyTime.unary_max.comp ((ComputableInPolyTime.const 1).prod hm)
-  have hinvTol : ComputableInPolyTime invTol encBits encUnary := by dsimp only [invTol]; fun_prop
-  have htrials : ComputableInPolyTime trials encBits encUnary := by dsimp only [trials]; fun_prop
-  have hnum : ComputableInPolyTime num encBits encUnary := by dsimp only [num]; fun_prop
-  have hdenom : ComputableInPolyTime denom encBits encUnary := by dsimp only [denom]; fun_prop
+  have htrials : ComputableInPolyTime trials encBits encUnary := by
+    polytime [trials, invTol, mFn, dec]
+  have hnum : ComputableInPolyTime num encBits encUnary := by polytime [num, mFn, dec]
+  have hdenom : ComputableInPolyTime denom encBits encUnary := by polytime [denom, mFn, dec]
   have hsolver_ppt : IsPPTOn encBits encBool solver :=
     ((isPPTOn_prefixDensityTrial p hV).testProbabilityLT htrials hnum hdenom).map
       ComputableInPolyTime.bool_not

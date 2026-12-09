@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.Hint
 public import CslibFrontier.Crypto.Computational.MLDSA.KeyOnly
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # ML-DSA compressed-verification key-only reduction
@@ -271,15 +271,14 @@ theorem succProbability_compressedKoaGame_le_selfTargetGame (hP : P.Valid)
     (compressedKoaGame P d keys H adv).succProbability ≤
       (selfTargetGame P keys (selfTargetHash P H) (compressedSelfTargetRadius P d)
         (compressedSelfTargetReduction P d adv)).succProbability := by
-  refine Game.succProbability_mono
-    (Probability.PMF.bind_apply_mono_on_support _ _ fun pk _ => ?_)
+  refine Game.succProbability_bind_mono_on_support _ fun pk _ => ?_
   simp only [compressedKoaExperiment, selfTargetExperiment, compressedSelfTargetReduction,
     bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun ⟨msg, σ⟩ _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨msg, σ⟩ _ => ?_
   by_cases hv : compressedVerify P d H pk msg σ = true
   · rw [hv, decide_eq_true (isSelfTargetSolution_of_compressedVerify hP hγq hd hv)]
   · rw [Bool.not_eq_true] at hv
-    simp [hv]
+    simp [Game.succProbability, hv]
 
 /-- **Finite key-only bound in the compressed, polynomial-challenge model.** Against honest
 keys, success is at most the short-law Module-LWE advantage of the explicit distinguisher plus

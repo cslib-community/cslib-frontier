@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 public import CslibFrontier.Logics.FirstOrder.Reduction.Nontrivial
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
@@ -113,13 +114,10 @@ theorem independentSet_copies_iff [Finite J] [Finite M] [Nonempty J] :
           invFun := fun p => ⟨⟨p.1, p.2.val⟩, p.2.property⟩
           left_inv := fun _ => rfl
           right_inv := fun _ => rfl }
-    obtain ⟨j, hj⟩ : ∃ j, {x : M | RelMap sizedGraph.size ![x]}.ncard ≤
-        {v : M | (⟨j, v⟩ : Copies J M) ∈ S}.ncard := by
-      by_contra! h
-      have hlt := Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty (α := J)) fun j _ => h j
-      rw [← hsum, hS, Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Nat.card_eq_fintype_card]
-        at hlt
-      exact lt_irrefl _ hlt
+    obtain ⟨j, -, hj⟩ := Finset.exists_le_of_card_mul_le_sum (Finset.univ_nonempty (α := J))
+      (f := fun j => {v : M | (⟨j, v⟩ : Copies J M) ∈ S}.ncard)
+      (c := {x : M | RelMap sizedGraph.size ![x]}.ncard) <| by
+        rw [Finset.card_univ, Nat.cast_id, ← Nat.card_eq_fintype_card, ← hS, hsum]
     obtain ⟨t, hts, ht⟩ := Set.exists_subset_card_eq hj
     refine ⟨t, ht, fun x hx y hy hxy hadj => ?_⟩
     refine hind (hts hx) (hts hy) (fun h => hxy (congrArg Copies.val h)) ?_

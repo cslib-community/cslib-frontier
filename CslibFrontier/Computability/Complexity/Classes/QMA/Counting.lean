@@ -17,9 +17,6 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -107,21 +104,19 @@ theorem traceGap_mem_GapP (V : UniformVerifierFamily) {d : α → ℕ}
     enc x.1.1 ++ BitString.listBlock (m x.1.1) x.1.2 x.2 ++
       List.replicate (V.width (enc x.1.1).length - ((enc x.1.1).length + m x.1.1)) false
   have hreg : ComputableInPolyTime reg (encProd (encProd enc encBits) encUnary) encBits := by
-    dsimp only [reg, BitString.listBlock]
-    fun_prop
+    polytime [reg, BitString.listBlock]
   let gs : (α × List Bool) × ℕ → List GateCode := fun x => V.gates (enc x.1.1).length
   have hgs : ComputableInPolyTime gs (encProd (encProd enc encBits) encUnary)
-      (encList encGateCode) := by dsimp only [gs]; fun_prop
+      (encList encGateCode) := by polytime [gs]
   let reg' : (α × List Bool) × ℕ → List Bool := fun x => reg (x.1, x.2 + 1)
   have hreg' : ComputableInPolyTime reg' (encProd (encProd enc encBits) encUnary) encBits :=
-    hreg.comp (by fun_prop)
+    hreg.comp (by polytime)
   have hprod := GapP.prod_range_mem (onesPairGap_mem_GapP [0] hgs hreg hreg')
-    (r := fun x : α × List Bool => d x.1) (by fun_prop)
+    (r := fun x : α × List Bool => d x.1) (by polytime)
   let closed : α × List Bool → Bool := fun x =>
     decide (BitString.listBlock (m x.1) x.2 0 = BitString.listBlock (m x.1) x.2 (d x.1))
   have hclosed : ComputableInPolyTime closed (encProd enc encBits) encBool := by
-    dsimp only [closed, BitString.listBlock]
-    fun_prop
+    polytime [closed, BitString.listBlock]
   have hsum := GapP.sum_bits_mem (GapP.ite_mem hclosed hprod GapP.zero_mem)
     (r := fun a => (d a + 1) * m a) (by fun_prop)
   convert hsum using 2 with a
@@ -162,21 +157,18 @@ private theorem exists_trace_gap_threshold {c s : ℕ → ℝ} {B D : ℕ → �
   let m : α → ℕ := fun a => V.witnessLength (enc a).length
   let h : α → ℕ := fun a => hadamardCount (V.gates (enc a).length)
   let J : α → ℕ := fun a => b a * (m a + 1)
-  have hb : ComputableInPolyTime b enc encUnary := hBp.comp (by fun_prop)
-  have he : ComputableInPolyTime e enc encUnary := hDp.comp (by fun_prop)
+  have hb : ComputableInPolyTime b enc encUnary := by polytime [b]
+  have he : ComputableInPolyTime e enc encUnary := by polytime [e]
   have hh : ComputableInPolyTime h enc encUnary := by
     simp only [h, hadamardCount_eq_countP]
-    fun_prop
-  have hJ : ComputableInPolyTime J enc encUnary := by dsimp only [J, m]; fun_prop
+    polytime
+  have hJ : ComputableInPolyTime J enc encUnary := by polytime [J, m]
   let g : α → ℤ := fun a => (e a : ℤ) ^ J a * V.traceGap (enc a) (J a)
   let T : α → ℤ := fun a => (((b a : ℤ) + 1) * 2 ^ h a) ^ J a
-  have hbZ : ComputableInPolyTime (fun a => (b a : ℤ)) enc encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp hb)
-  have heZ : ComputableInPolyTime (fun a => (e a : ℤ)) enc encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp he)
   have hg : g ∈ GapP enc :=
-    GapP.mul_mem (GapP.pow_mem_polyTime (mem_GapP_of_polyTime heZ) hJ) (traceGap_mem_GapP V hJ)
-  have hT : ComputableInPolyTime T enc encIntBin := by dsimp only [T]; fun_prop
+    GapP.mul_mem (GapP.pow_mem_polyTime (mem_GapP_of_polyTime (by polytime)) hJ)
+      (traceGap_mem_GapP V hJ)
+  have hT : ComputableInPolyTime T enc encIntBin := by polytime [T]
   refine ⟨g, hg, T, hT, fun a => ⟨fun ha => ?_, fun hno => ?_⟩⟩
   all_goals
     have hTr : (T a : ℝ) = ((b a : ℝ) + 1) ^ J a * 2 ^ (h a * J a) := by

@@ -13,8 +13,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Params
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
 
 /-!
@@ -462,10 +462,8 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
     refine (hseq.mono (fun _ h => h) ?_ ?_).congr_law ?_
     · rw [Nat.succ_mul]
     · rw [Nat.succ_mul]
-    · rw [Cslib.Probability.PMF.uniformOfFintype_bind_map]
-      exact PMF.uniformOfFintype_map_equiv
-        ((Equiv.prodComm (Fin j → SingleKickSeed c U n_max) (SingleKickSeed c U n_max)).trans
-          (Fin.snocEquiv fun _ => SingleKickSeed c U n_max))
+    · relabel_uniform ((Equiv.prodComm (Fin j → SingleKickSeed c U n_max)
+        (SingleKickSeed c U n_max)).trans (Fin.snocEquiv fun _ => SingleKickSeed c U n_max))
 
 /-- Exact randomized Word-RAM specification for `resampleWindowCode c U w n_max k`: for any `k ≥ 1`
 with `U ≤ 2 ^ w`, `Fits w (base + headerWords + k * seedSpace c w n_max)`, `x.Bounded w`, and

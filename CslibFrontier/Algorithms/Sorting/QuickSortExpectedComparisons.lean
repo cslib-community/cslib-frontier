@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Field
@@ -1283,10 +1284,8 @@ theorem randQuickSort_expected_comparisons {α : Type} {W : Type*} [LinearOrder 
     have hpush := Cslib.Probability.PMF.tsum_toReal_map_mul_natCast
       (Cslib.Probability.PMF.uniformOfFintype (Equiv.Perm (Fin n)))
       quicksortComparisons (fun k => k)
-    rw [hpush]
-    simp only [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_perm,
-      Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast, inv_mul_eq_div,
-      ← Finset.sum_div]
+    rw [hpush, Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_perm,
+      Fintype.card_fin]
     exact quicksort_expected_comparisons n
 
 end Cslib.Algorithms.Sorting

@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.IID.Birthday
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Shearer
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Perm
@@ -122,8 +123,7 @@ theorem logb_card_le_sum_card_div_mul_logb_parts
     dsimp only [J]
     rw [entropy_bind_pair, entropy_uniform]
     congr 1
-    simp_rw [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hK_ent,
-      Finset.mul_sum]
+    simp_rw [uniformOfFintype_apply_toReal, hK_ent, Finset.mul_sum]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => ?_
     have hsplit : ∑ x : V, (Fintype.card V : ℝ)⁻¹ *
@@ -398,8 +398,7 @@ theorem card_powersetCard_injOn_le_choose_mul_div_pow
           ((uniformOfFintype (Fin t → α)) x).toReal *
             (if (fun i => f (x i)) ∈ {y | Function.Injective y} then (1 : ℝ) else 0) =
           if Function.Injective (f ∘ x) then ((Fintype.card α : ℝ) ^ t)⁻¹ else 0 := fun x => by
-        rw [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-          Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+        rw [uniformOfFintype_apply_toReal, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
         change _ * (if Function.Injective (f ∘ x) then (1 : ℝ) else 0) = _
         split_ifs <;> ring
       simp_rw [hpt, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,

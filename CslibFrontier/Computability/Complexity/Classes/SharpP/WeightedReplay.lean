@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Probability.AdaptiveWeights
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # GapP weights for finite oracle replay
@@ -72,40 +71,23 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
     (hD : D ∈ GapP enc)
     (hH : H ∈ GapP (encProd enc encBits)) :
     weightedReplay machine input T D H ∈ GapP enc := by
-  -- reindex to the argument shape of the replay-prefix polynomial-time lemmas; the
-  -- compositions are elaborated without an expected type, which keeps unification first-order
-  have hreplay : ComputableInPolyTime
-      (fun x : (α × List Bool) × ℕ => ((input x.1.1, x.1.2), x.2))
-      (encProd (encProd enc encBits) encUnary) (encProd (encProd encBits encBits) encUnary) := by
-    fun_prop
-  have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-  have hrequest := (ComputableInPolyTime.fst _ _).fst'.prod
-    (machine.replayPrefix_pendingRequest_pt.comp hreplay)
+  have _ := machine.replayPrefix_isQuery_pt
+  have _ := machine.replayPrefix_pendingRequest_pt
   let p : (α × List Bool) × ℕ → ℤ := fun x =>
     let cfg := machine.replayPrefix (input x.1.1) x.1.2 x.2
     if (machine.pendingQuery cfg).isSome then H (x.1.1, machine.pendingRequest cfg) else 0
   have hp : p ∈ GapP (encProd (encProd enc encBits) encUnary) :=
-    GapP.ite_mem hquery (GapP.comp_mem hH hrequest) GapP.zero_mem
+    GapP.ite_mem (by polytime) (GapP.comp_mem hH (by polytime)) GapP.zero_mem
   have hdenom : (fun x : (α × List Bool) × ℕ => D x.1.1) ∈
       GapP (encProd (encProd enc encBits) encUnary) :=
-    GapP.comp_mem hD (by fun_prop)
-  have hbit : ComputableInPolyTime
-      (fun x : (α × List Bool) × ℕ => x.1.2.getD x.2 false)
-      (encProd (encProd enc encBits) encUnary) encBool := by fun_prop
-  have hfactor := GapP.ite_mem hbit hp (GapP.sub_mem' hdenom hp)
+    GapP.comp_mem hD (by polytime)
+  have hfactor := GapP.ite_mem (c := fun x : (α × List Bool) × ℕ => x.1.2.getD x.2 false)
+    (by polytime) hp (GapP.sub_mem' hdenom hp)
   have hprod := GapP.prod_range_mem hfactor
-    (r := fun x : α × List Bool => x.2.length) (by fun_prop)
-  have hout : ComputableInPolyTime
-      (fun x : α × List Bool => (machine.replayOutput (input x.1) x.2).headD false)
-      (encProd enc encBits) encBool := by
-    have hreindex : ComputableInPolyTime
-        (fun x : α × List Bool => (input x.1, x.2))
-        (encProd enc encBits) (encProd encBits encBits) := by fun_prop
-    exact (ComputableInPolyTime.headD false).comp
-      (machine.computableInPolyTime_replayOutput.comp hreindex)
+    (r := fun x : α × List Bool => x.2.length) (by polytime)
   have hmask : (fun x : α × List Bool =>
       if (machine.replayOutput (input x.1) x.2).headD false then (1 : ℤ) else 0) ∈
-      GapP (encProd enc encBits) := GapP.ite_mem hout GapP.one_mem GapP.zero_mem
+      GapP (encProd enc encBits) := GapP.ite_mem (by polytime) GapP.one_mem GapP.zero_mem
   convert GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT using 1
   funext a
   simp only [weightedReplay, acceptWeight_eq_sum, pathWeight_eq_prod]
