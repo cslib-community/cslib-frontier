@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Data.Fintype.BigOperators
@@ -239,8 +240,7 @@ theorem eval_literal {V : Type*} [Fintype V] [DecidableEq V] (v : V) (b : Bool)
 /-- `add` corresponds to pointwise addition. -/
 @[simp] theorem eval_add {V : Type*} [Fintype V] (f g : AffineForm V) (x : V → ZMod 2) :
     (f.add g).eval x = f.eval x + g.eval x := by
-  simp only [eval, add, Pi.add_apply, add_mul, sum_add_distrib]
-  ring
+  sum_ring [eval, add, Pi.add_apply]
 
 /-- `neg` corresponds to adding `1` in `ZMod 2`. -/
 @[simp] theorem eval_neg {V : Type*} [Fintype V] (f : AffineForm V) (x : V → ZMod 2) :
@@ -282,13 +282,8 @@ theorem isAffine_eval {V : Type*} [Fintype V] (f : AffineForm V) :
     IsAffine f.eval := by
   intro x y z
   have h2 : ∀ a : ZMod 2, a + a = 0 := by decide
-  simp only [eval, Pi.add_apply, mul_add, sum_add_distrib]
-  calc f.const + ((∑ v, f.weights v * x v) + (∑ v, f.weights v * y v) + ∑ v, f.weights v * z v)
-      = (f.const + f.const) + f.const +
-          ((∑ v, f.weights v * x v) + (∑ v, f.weights v * y v) + ∑ v, f.weights v * z v) := by
-        rw [h2, zero_add]
-    _ = (f.const + ∑ v, f.weights v * x v) + (f.const + ∑ v, f.weights v * y v) +
-          (f.const + ∑ v, f.weights v * z v) := by ring
+  rw [eval, ← zero_add f.const, ← h2 f.const]
+  sum_ring [eval, Pi.add_apply]
 
 /-- Two affine forms have the same evaluation function if and only if they are equal. -/
 theorem eval_eq_eval_iff {V : Type*} [Fintype V] (f g : AffineForm V) :

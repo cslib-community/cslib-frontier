@@ -122,12 +122,8 @@ theorem queriesSatisfy_hashThenPRFWordReduction
   intro key hkey
   rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hkey
   have hlen := BitString.length_of_mem_support_uniformList hkey
-  refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
-  unfold precomposeWordOracleQuery
-  split_ifs with hrequest
-  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query
-      (q := ((), H n key request.2)) (p := fun q => P q.2) (hH key request.2 hlen hrequest))
-  · exact OracleComp.QueriesSatisfy.pure _
+  exact ProbOracleComp.queriesSatisfy_simulate
+    (fun request => queriesSatisfy_precomposeWordOracleQuery (hH key request.2 hlen)) _
 
 /-- The word reduction is uniform strict oracle PPT when the hash evaluator, domain test and
 unary width schedules are polynomial-time, and the original adversary is strict oracle PPT. -/

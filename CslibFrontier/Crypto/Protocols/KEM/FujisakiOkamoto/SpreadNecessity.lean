@@ -12,7 +12,9 @@ import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -312,14 +314,11 @@ theorem advantage_eagerIndCcaBotGame_simBotGame_probeDecapsAdv
     eval_roIndCcaBotGame_probeDecapsAdv, eval_simBotGame_probeDecapsAdv, hmsg,
     Game.advantage_pure_false]
   change (((PMF.uniformOfFintype M).map (fun mStar => decide (mStar ≠ m₀))) true).toReal = _
-  have hmap : (PMF.uniformOfFintype M).map (fun mStar => decide (mStar ≠ m₀)) true =
-      (Finset.univ.filter (fun mStar : M => mStar ≠ m₀)).card / (Fintype.card M : ℝ≥0∞) := by
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, true_eq_decide_iff, div_eq_mul_inv,
-      tsum_fintype, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-  rw [hmap, Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ m₀), Finset.card_univ,
-    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
+  rw [Probability.PMF.map_decide_apply_true, Probability.PMF.toOuterMeasure_uniformOfFintype]
+  simp only [Set.mem_ofPred_eq, Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ m₀),
+    Finset.card_univ, ← div_eq_mul_inv, ENNReal.toReal_div, ENNReal.toReal_natCast,
     Nat.cast_sub Fintype.card_pos, Nat.cast_one, sub_div,
-    div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+    div_self (Nat.cast_ne_zero (R := ℝ).mpr Fintype.card_ne_zero)]
 
 end Evaluation
 

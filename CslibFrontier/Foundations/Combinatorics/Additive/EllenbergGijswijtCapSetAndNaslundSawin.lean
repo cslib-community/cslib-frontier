@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
 
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.FieldTheory.Finite.Basic
@@ -252,9 +253,7 @@ theorem exists_ortho_card_support_ge (F : Type*) [Field F] [DecidableEq F] {A : 
         simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' := fun c h => by
         ext t
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        refine sum_congr rfl fun a _ => ?_
-        ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   let W := LinearMap.ker φ
   have hW_dim : Fintype.card A - r₀ ≤ Module.finrank F W := by
     dsimp only [W]
@@ -357,8 +356,7 @@ private theorem card_le_of_hasOrderSliceRankLe_diagonal_two (F : Type*) [Field F
         simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' := fun s h => by
         ext t
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        exact sum_congr rfl fun _ _ => by ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   have hinj : Function.Injective Ψ := by
     rw [injective_iff_map_eq_zero]
     intro h hh
@@ -378,10 +376,7 @@ private theorem card_le_of_hasOrderSliceRankLe_diagonal_two (F : Type*) [Field F
               sum_congr rfl fun b _ => by
                 rw [hT ![a, b]]
                 exact congr_arg (· * h b) (sum_congr rfl fun t _ => hpq t a b)
-        _ = ∑ t : Fin r, p t a * (∑ b : A, q t b * h b) := by
-              simp_rw [sum_mul, mul_assoc]
-              rw [sum_comm]
-              exact sum_congr rfl fun _ _ => (mul_sum _ _ _).symm
+        _ = ∑ t : Fin r, p t a * (∑ b : A, q t b * h b) := by sum_ring
         _ = 0 := sum_eq_zero fun t _ => by
               change p t a * Ψ h t = 0
               rw [congr_fun hh t, Pi.zero_apply, mul_zero]
@@ -423,8 +418,7 @@ private theorem contract_sliceRank_succ (F : Type*) [Field F] {m r : ℕ}
     fun z => ∑ a : A, h a * v₀ (e₁ s).val (liftTail s a z), fun _ => rfl⟩, fun y => ?_⟩
   have hexp : ∑ a : A, h a * T (Fin.cons a (fun j => (y j).val)) =
       ∑ t : Fin r, ∑ a : A, h a * S t (Fin.cons a (fun j => (y j).val)) := by
-    simp_rw [hT, mul_sum]
-    exact sum_comm
+    sum_ring [hT]
   dsimp only
   rw [hexp, ← sum_filter_add_sum_filter_not (univ : Finset (Fin r)) (fun t => c t = 0)]
   have hI₀_zero : ∑ t ∈ I₀, ∑ a : A, h a * S t (Fin.cons a (fun j => (y j).val)) = 0 := by
@@ -442,9 +436,7 @@ private theorem contract_sliceRank_succ (F : Type*) [Field F] {m r : ℕ}
       dsimp only [w]
       conv_lhs => rw [← Fin.succ_pred p.val hi_ne0, Fin.cons_succ]
     calc ∑ a : A, h a * S t (Fin.cons a (fun j => (y j).val))
-        = (∑ a : A, u₀ t a * h a) * v₀ t w := by
-            rw [sum_mul]
-            exact sum_congr rfl fun a _ => by rw [hSt a]; ring
+        = (∑ a : A, u₀ t a * h a) * v₀ t w := by sum_ring [hSt]
       _ = 0 := by rw [hortho t hct0, zero_mul]
   change ∑ t ∈ I₀, _ + ∑ t ∈ I₁, _ = _
   rw [hI₀_zero, zero_add]
@@ -718,9 +710,7 @@ private theorem homog_cramer_cube_le {p n a b : ℕ} (hp : 1 ≤ p) (hab : a ≤
           sum_le_sum_of_subset (product_subset_product (filter_subset _ _)
             (product_subset_product (filter_subset _ _) (filter_subset _ _)))
     _ = (∑ α : Fin n → Fin p, wt α) ^ 3 := by
-          rw [sum_product]
-          simp_rw [sum_product, tripleWt, mul_assoc, ← mul_sum, ← sum_mul]
-          ring
+          sum_ring [sum_product, tripleWt, pow_three]
     _ = (∑ j ∈ range p, a ^ j * b ^ (p - 1 - j)) ^ (3 * n) := by
           rw [hwt_sum, ← pow_mul, mul_comm n 3]
 

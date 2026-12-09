@@ -13,7 +13,8 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
+import CslibFrontier.Computability.Circuit.Boolean.PolyApprox
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityApproximation
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
@@ -159,30 +160,16 @@ theorem exists_lowDegree_approx_modOracle {n ℓ : ℕ} (hℓ : 1 ≤ ℓ) (A : 
         C.size * 2 ^ n := by
   choose F hdeg herr using fun (op : ModOracleOp) (u : BitString n → Fin op.arity → Bool) =>
     exists_modOracle_gate_approx hℓ A op u
-  let tr := C.program.trace (approxPairInterpretation (modOracleInterpretation 2 A) F) inputPair
   let B (j : ℕ) : ℕ := ∏ i ∈ Icc 1 j, max ℓ (O i)
   have hB : Monotone B := fun i j hij => prod_le_prod_of_subset_of_one_le
     (Icc_subset_Icc_right hij) fun _ _ _ => hℓ.trans (le_max_left _ _)
-  have hwire (w) : (tr w).2 ∈ lowDegree (ZMod 2) (Fin n) (B (C.program.wireDepthsWith cost w)) := by
-    induction w using C.program.wire_induction with
-    | input i =>
-      have h : B 0 = 1 := by simp [B]
-      rw [Program.wireDepthsWith_input, h]
-      exact bitVal_mem_lowDegree i
-    | gate k ih =>
-      have hstep : degreeFactor ℓ (C.program.lines k).op *
-          B (C.program.depthsWith cost k - cost (C.program.lines k).op) ≤
-          B (C.program.depthsWith cost k) :=
-        degreeFactor_mul_prod_le hℓ O hcost (C.program.cost_le_depthsWith cost k) (hC k)
-      simp only [tr, Program.trace_gate, Program.wireDepthsWith_gateWire]
-      refine lowDegree_mono hstep (hdeg (C.program.lines k).op
-        (fun x a => (tr ((C.program.lines k).wires a)).1 x) _
-        (fun a => (tr ((C.program.lines k).wires a)).2) fun a => lowDegree_mono (hB ?_) (ih a))
-      have := C.program.wireDepthsWith_lines_add_le cost k a
-      omega
+  have hwire := snd_trace_approxPair_mem_lowDegree_with (modOracleInterpretation 2 A) F
+    C.program cost (by simp [B]) hB (fun k v hv => lowDegree_mono
+      (degreeFactor_mul_prod_le hℓ O hcost (C.program.cost_le_depthsWith cost k) (hC k))
+      (hdeg (C.program.lines k).op _ _ v hv)) (C.outputs 0)
   have hout : B (C.program.wireDepthsWith cost (C.outputs 0)) ≤ B (C.depthWith cost) :=
     hB (C.wireDepthsWith_outputs_le_depthWith cost 0)
-  exact ⟨(tr (C.outputs 0)).2, lowDegree_mono hout (hwire _),
+  exact ⟨_, lowDegree_mono hout hwire,
     card_snd_trace_approxPair_ne_mul_le (modOracleInterpretation 2 A) F herr C.program
       (C.outputs 0)⟩
 

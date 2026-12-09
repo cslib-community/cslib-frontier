@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
@@ -621,11 +622,7 @@ private theorem eqLiftMatrix_eq_sum_eqKronProj {K : Type u} [Field K] {V : Type*
     · refine Finset.prod_congr rfl fun v hv => by
         have hnot : v ∉ S := Finset.mem_compl.mp hv
         simp [hnot]
-  simp only [hexpand, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  rw [Matrix.sum_apply]
-  refine Finset.sum_congr rfl fun S _ => ?_
-  simp only [Matrix.smul_apply, smul_eq_mul, eqCoeff, Finset.sum_mul, mul_assoc]
+  sum_ring [hexpand, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, eqCoeff]
 
 private theorem eqCoeff_eq_sum_superset {K : Type u} [CommRing K] {V : Type*}
     [Fintype V] [DecidableEq V] (t : ℕ) (w : Finset V → K) (S : Finset V) :
@@ -658,12 +655,8 @@ private theorem eqCoeff_eq_sum_superset {K : Type u} [CommRing K] {V : Type*}
         obtain ⟨v₀, hv₀T, hv₀z⟩ := hTz
         exact Finset.prod_eq_zero hv₀T (by simp [hv₀z])
       simp only [h1, hTz, ↓reduceIte, zero_mul, mul_zero]
-  simp only [hprod, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun T _ => ?_
-  rw [Finset.sum_filter]
-  refine Finset.sum_congr rfl fun z _ => ?_
-  split_ifs <;> ring
+  have hif (T z : Finset V) := (mul_boole (T ⊆ z) (w z)).symm
+  sum_ring [hprod, Finset.sum_filter, hif]
 
 /-- **General equality-lifting rank lower bound**: if `(t : K) ≠ 0` and the total weight
 `∑ z, w z` is nonzero in `K`, then `(eqLiftMatrix w).rank ≥ (t - 1) ^ Fintype.card V`. -/

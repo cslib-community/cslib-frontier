@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Counts
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.Tactic.FinCases
@@ -514,23 +515,21 @@ private theorem sum_batchSize_le (e : T.Ed 0) :
         batchSize ch lhat n a c γ + batchSize ch lhat n c a γ) := by
         have h1 (a c : Fin A) (γ : T.X 0) : (if a = c then 0 else
             batchSize ch lhat n a c γ * (R.path (ch a) (ch c) γ).count e) =
-            (if a = c then 0 else batchSize ch lhat n a c γ * w a γ) +
-              if a = c then 0 else batchSize ch lhat n a c γ * w c γ := by
-          split_ifs
-          · rfl
-          · rw [Routes.path_def, List.count_append, List.count_reverse, mul_add]
-        simp only [h1, sum_add_distrib, mul_sum]
-        rw [sum_comm (s := univ) (t := univ) (f := fun a c => ∑ γ,
-          if a = c then 0 else batchSize ch lhat n a c γ * w c γ), ← sum_add_distrib]
-        refine sum_congr rfl fun a _ => ?_
-        simp only [← sum_add_distrib]
-        rw [sum_comm]
-        refine sum_congr rfl fun γ _ => sum_congr rfl fun c _ => ?_
-        by_cases h : c = a
-        · subst h
-          simp
-        · rw [ite_eq_right (Ne.symm h), ite_eq_right h, ite_eq_right h]
-          ring
+            (if c = a then 0 else batchSize ch lhat n a c γ) * w a γ +
+              (if a = c then 0 else batchSize ch lhat n a c γ) * w c γ := by
+          by_cases h : a = c
+          · subst h
+            simp
+          · simp [h, Ne.symm h, Routes.path_def, List.count_append, List.count_reverse, mul_add, w]
+        have h2 (a c : Fin A) (γ : T.X 0) :
+            (if c = a then 0 else batchSize ch lhat n a c γ + batchSize ch lhat n c a γ) =
+              (if c = a then 0 else batchSize ch lhat n a c γ) +
+                (if c = a then 0 else batchSize ch lhat n c a γ) := by
+          split_ifs <;> rfl
+        simp only [h1, sum_add_distrib]
+        rw [sum_comm (f := fun a c => ∑ γ,
+          (if a = c then 0 else batchSize ch lhat n a c γ) * w c γ)]
+        sum_ring [h2]
     _ ≤ ∑ a, ∑ γ, w a γ * (lhat / Fintype.card (T.X 0) + 2 * A) := by
         gcongr with a _ γ _
         exact hB a γ

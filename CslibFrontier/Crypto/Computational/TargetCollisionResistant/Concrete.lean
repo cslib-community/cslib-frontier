@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarget
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -514,46 +514,26 @@ theorem succProbability_targetCollisionGame_targetedPairHash_le
           adversary n)) ≤
       (2 : ℝ≥0) / (2 ^ n : ℝ≥0) := by
   let hit (m₀ k : List Bool) : Bool := decide (k = m₀ ∨ k = flipHeadBit m₀)
-  have hgame :
-      (ProbComp.eval
-        (targetCollisionGame id (fun _ => targetedPairHash) (fun m x => x.length == m)
-          adversary n)) true ≤
-        ((ProbComp.eval (adversary.choose n)).bind fun choice =>
-          (BitString.uniformList n).bind fun k => PMF.pure (hit choice.1 k)) true := by
-    simp only [targetCollisionGame, id_eq, ProbComp.eval_bind, ProbComp.eval_pure,
+  refine le_trans (b := Game.succProbability ((ProbComp.eval (adversary.choose n)).bind
+      fun choice => (BitString.uniformList n).bind fun k => PMF.pure (hit choice.1 k))) ?_ ?_
+  · simp only [targetCollisionGame, id_eq, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList]
-    refine PMF.bind_apply_mono_on_support _ _ fun choice _ => ?_
-    refine PMF.bind_apply_mono_on_support _ _ fun k hk => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun choice _ =>
+      Game.succProbability_bind_mono_on_support _ fun k hk => ?_
     have hk_len : k.length = n := BitString.length_of_mem_support_uniformList hk
-    calc ((ProbComp.eval (adversary.find n choice.2 k)).bind fun m₁ =>
-            PMF.pure (isCollision targetedPairHash (fun m x => x.length == m) n k choice.1 m₁))
-            true
-        ≤ ((ProbComp.eval (adversary.find n choice.2 k)).bind fun _ =>
-            PMF.pure (hit choice.1 k)) true := by
-          refine PMF.bind_apply_mono_on_support _ _ fun m₁ _ => ?_
-          cases hcol : isCollision targetedPairHash (fun m x => x.length == m) n k choice.1 m₁
-          · simp
-          · obtain ⟨hm₀, hm₁, hne, heq⟩ := isCollision_eq_true_iff.mp hcol
-            have hhit : hit choice.1 k = true := by
-              rw [decide_eq_true_iff]
-              exact targetedPairHash_collision_mem hk_len (beq_iff_eq.mp hm₀)
-                (beq_iff_eq.mp hm₁) hne heq
-            simp [hhit]
-      _ = (PMF.pure (hit choice.1 k)) true := by rw [PMF.bind_const]
-  have hbind :
-      ((ProbComp.eval (adversary.choose n)).bind fun choice =>
-        (BitString.uniformList n).bind fun k => PMF.pure (hit choice.1 k)) true ≤
-        (2 : ℝ≥0∞) / (2 ^ n : ℝ≥0∞) := by
-    rw [PMF.bind_apply]
-    calc ∑' choice, (ProbComp.eval (adversary.choose n)) choice *
-            ((BitString.uniformList n).bind fun k => PMF.pure (hit choice.1 k)) true
-        ≤ ∑' choice : List Bool × List Bool,
-            (ProbComp.eval (adversary.choose n)) choice * ((2 : ℝ≥0∞) / (2 ^ n : ℝ≥0∞)) :=
-          tsum_le_tsum fun choice : List Bool × List Bool =>
-            mul_le_mul_of_nonneg_left (targetedPairHash_hit_prob_le choice.1) zero_le
-      _ = (2 : ℝ≥0∞) / (2 ^ n : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  ennreal_to_nnreal [Game.succProbability] using hgame.trans hbind
+    refine (Game.succProbability_bind_mono_on_support _ fun m₁ _ => ?_).trans_eq
+      (congrArg Game.succProbability (PMF.bind_const _ _))
+    cases hcol : isCollision targetedPairHash (fun m x => x.length == m) n k choice.1 m₁
+    · simp [Game.succProbability]
+    · obtain ⟨hm₀, hm₁, hne, heq⟩ := isCollision_eq_true_iff.mp hcol
+      have hhit : hit choice.1 k = true := by
+        rw [decide_eq_true_iff]
+        exact targetedPairHash_collision_mem hk_len (beq_iff_eq.mp hm₀)
+          (beq_iff_eq.mp hm₁) hne heq
+      simp [hhit]
+  · refine Game.succProbability_le_iff_apply_true_le.mpr ?_
+    rw [ENNReal.coe_div (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
+    exact PMF.bind_apply_le_on_support _ fun choice _ => targetedPairHash_hit_prob_le choice.1
 
 /-- **Unconditional concrete `Game.SuccWithin` TCR security for `targetedPairHash`**: holds against
 every resource predicate `Within` with bound `if n = 0 then 0 else 2 / 2 ^ n` (exact `0` at `n = 0`
