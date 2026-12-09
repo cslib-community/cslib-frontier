@@ -2838,6 +2838,7 @@ public import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Spa
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdReconstruction
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Scalar
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Geometry
+public import CslibFrontier.Probability.PMF.Marginal
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.ZeroOne
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
 public import CslibFrontier.Computability.Probabilistic.BoundedUniform
