@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.InputLayout
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Values
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Prepare
 
 /-!
 Actual native constructor/query regressions. The ordinary headers, both signed arrays,
