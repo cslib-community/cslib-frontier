@@ -217,6 +217,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalRootL
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Labeling
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
+public import CslibFrontier.Logics.Propositional.Frege.Sequent
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 public import CslibFrontier.Foundations.Data.Finset.ExpectResample
@@ -2829,6 +2830,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.IteratedPDerivSpan
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Completeness
 public import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 public import CslibFrontier.Foundations.Probability.Gaussian.Projection
+public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.Depth2LinArb
 public import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingUnits
 public import CslibFrontier.Foundations.Order.Changes
@@ -5406,6 +5408,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Standar
 public import CslibFrontier.GameTheory.Contract.CombinatorialAgency
 public import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
+public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.ProbHelpers
 public import CslibFrontier.Foundations.Combinatorics.Subsets.PermImageCount
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Rado
 public import CslibFrontier.Computability.PCP.ParallelRepetition
@@ -7095,6 +7098,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Crypto.Game.Retry
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Height
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.MultiTapeSim
+public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.CircuitStructure
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CoinReplay
