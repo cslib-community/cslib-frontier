@@ -12,7 +12,9 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
@@ -70,9 +72,9 @@ left by `exists_edmondsKarp_program`. -/
 
 attribute [local wram_arith] ekWorkspace ekScratch ekBound CtxFits
 
-private def ekMaxStep (d : ℕ × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
-  let x ← Memory.read (d.1 + d.2.1)
-  if d.2.2 < x then pure (d.2.1 + 1, x) else pure (d.2.1 + 1, d.2.2)
+private def ekMaxCombine (d : (Unit × ℕ) × ℕ) : Memory.Prog ℕ :=
+  let ((_, a), v) := d
+  pure (if a ≤ v then v else a)
 
 private def ekFullMain (d : ℕ × ℕ × ℕ) : Memory.Prog ℕ := do
   let n := d.1
@@ -80,8 +82,8 @@ private def ekFullMain (d : ℕ × ℕ × ℕ) : Memory.Prog ℕ := do
   let t := d.2.2
   let _ ← Memory.alloc (ekScratch n)
   if s < n ∧ t < n then
-    let m ← iterate ekMaxStep 4 (n * n) (0, 0)
-    ekProg (⟨n, 4, 4 + n * n, m.2⟩, (s, t))
+    let m ← arrayFoldProg ekMaxCombine () 4 (n * n) 0
+    ekProg (⟨n, 4, 4 + n * n, m⟩, (s, t))
   else
     pure 0
 
@@ -91,62 +93,20 @@ private def ekFullProg (_ : Unit) : Memory.Prog ℕ := do
   let t ← Memory.read 3
   ekFullMain (n, s, t)
 
-private theorem ekMaxStep_realizes :
-    Realizes .exact ekMaxStep (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d _ => Fits w (d.1 + d.2.1) ∧ Fits w (d.2.1 + 1)) (fun _ _ => 0) := by
-  unfold ekMaxStep
-  realize
-  · exact h.1
-  · exact h.2
-  · exact h.2
-
 private theorem ekMaxScan_spec {base len B : ℕ} {st : Memory.State}
     (hB : ∀ i < len, st.mem (base + i) ≤ B) :
-    let r := (Memory.spec 0).clientResult st (iterate ekMaxStep base len (0, 0))
-    r.2 ≤ B ∧ ∀ i < len, st.mem (base + i) ≤ r.2 := by
-  have hst : ∀ a t, (Memory.spec 0).clientState t (ekMaxStep (base, a)) = t := fun a t => by
-    unfold ekMaxStep
-    rw [clientState_bind_read]
-    split_ifs <;> rfl
-  have hinv := iterate_invariant_of ekMaxStep base
-    (fun rem (p : ℕ × ℕ) t => t = st ∧ p.1 + rem = len ∧ p.2 ≤ B ∧
-      ∀ i < p.1, st.mem (base + i) ≤ p.2)
-    (fun rem p t ⟨ht, hsum, hle, hall⟩ => by
-      subst ht
-      refine ⟨hst p t, ?_⟩
-      unfold ekMaxStep
-      rw [clientResult_bind_read]
-      dsimp only
-      split_ifs with hlt
-      · rw [clientResult_pure]
-        dsimp only
-        refine ⟨by omega, hB p.1 (by omega), fun i hi => ?_⟩
-        by_cases hip : i = p.1
-        · subst hip; exact le_rfl
-        · exact (hall i (by omega)).trans (Nat.le_of_lt hlt)
-      · rw [clientResult_pure]
-        dsimp only
-        refine ⟨by omega, hle, fun i hi => ?_⟩
-        by_cases hip : i = p.1
-        · subst hip; omega
-        · exact hall i (by omega))
-    (n := len) (a := (0, 0)) (s := st)
-    ⟨rfl, Nat.zero_add _, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  exact ⟨hinv.2.2.1, fun i hi => hinv.2.2.2 i (by omega)⟩
-
-private theorem ekMaxScan_state (base len : ℕ) (st : Memory.State) :
-    (Memory.spec 0).clientState st (iterate ekMaxStep base len (0, 0)) = st :=
-  clientState_iterate_eq_of ekMaxStep base (fun _ t => by
-    unfold ekMaxStep
-    rw [clientState_bind_read]
-    split_ifs <;> rfl) len (0, 0) st
-
-private theorem clientResult_ekMaxStep_fst (d : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    ((Memory.spec 0).clientResult s (ekMaxStep d)).1 = d.2.1 + 1 := by
-  unfold ekMaxStep
-  rw [clientResult_bind_read]
-  split_ifs <;> rfl
+    let m := (Memory.spec 0).clientResult st (arrayFoldProg ekMaxCombine () base len 0)
+    m ≤ B ∧ ∀ i < len, st.mem (base + i) ≤ m := by
+  have hres := arrayFoldProg_pure_result (f := fun (_ : Unit) a v => if a ≤ v then v else a)
+    () base len 0 st
+  have hmax : (fun a v : ℕ => if a ≤ v then v else a) = max :=
+    funext fun a => funext fun v => (Nat.max_def (n := a) (m := v)).symm
+  dsimp only
+  rw [show ekMaxCombine = fun ((e, a), v) => pure (if a ≤ v then v else a) from rfl, hres, hmax]
+  refine ⟨List.foldl_max_le (Nat.zero_le B) fun x hx => ?_, fun i hi => ?_⟩
+  · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx
+    exact hB j.val j.isLt
+  · exact List.mem_le_foldl_max (List.mem_ofFn.mpr ⟨⟨i, hi⟩, rfl⟩)
 
 private theorem ekFullMain_realizes :
     Realizes .exact ekFullMain (WordEncoding.encode (α := ℕ × ℕ × ℕ))
@@ -154,15 +114,21 @@ private theorem ekFullMain_realizes :
       (fun w d st => st.frontier = 4 + d.1 * d.1 ∧ Fits w (ekWorkspace d.1) ∧
         ∃ B, (∀ i < d.1 * d.1, st.mem (4 + i) ≤ B) ∧ Fits w (ekBound d.1 B))
       (fun _ _ => 0) := by
+  have hComb : Realizes .exact ekMaxCombine WordEncoding.encode WordEncoding.encode
+      (fun _ _ _ => True) (fun _ _ => 0) := by
+    unfold ekMaxCombine
+    realize
+  have hScan : Realizes .exact (fun (((e, base), len), init) =>
+      arrayFoldProg ekMaxCombine e base len init) WordEncoding.encode WordEncoding.encode
+      (fun w (((_, base), len), _) _ => Fits w (base + len)) (fun _ _ => 0) :=
+    realizes_arrayFoldProg hComb fun _ _ _ _ _ _ _ hfit =>
+      ⟨hfit, fun _ _ => True, trivial, fun _ _ _ _ => ⟨trivial, rfl, trivial⟩⟩
   unfold ekFullMain
-  realize [ekMaxStep_realizes, ekProg_realizes]
+  realize [hScan, ekProg_realizes]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
     try assumption
     try wram_omega
-  · exact iterationSafe_of_stepInv _ _ w _ (fun rem (p : ℕ × ℕ) _ => p.1 + rem = d.1 * d.1)
-      (fun _ _ _ hsum => ⟨by wram_omega,
-        by rw [clientResult_ekMaxStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
   · have hal : ∀ i < d.1 * d.1,
         ((Memory.spec 0).clientState s (Memory.alloc (ekScratch d.1))).mem (4 + i) ≤ B :=
       fun i hi => (Memory.mem_step_of_lt_frontier s (.alloc (ekScratch d.1))
@@ -187,19 +153,20 @@ private theorem memoryCost_ekFullProg_le (s : Memory.State) :
   unfold ekFullMain
   dsimp only
   set n := s.mem 1
-  have hstep : ∀ (p : ℕ × ℕ) t, memoryCost (ekMaxStep (4, p)) t ≤ 1 := fun p t => by
-    prog_cost [ekMaxStep]
   have hmain : memoryCost (do
       let _ ← Memory.alloc (ekScratch n)
       if s.mem 2 < n ∧ s.mem 3 < n then
-        let m ← iterate ekMaxStep 4 (n * n) (0, 0)
-        ekProg (⟨n, 4, 4 + n * n, m.2⟩, (s.mem 2, s.mem 3))
+        let m ← arrayFoldProg ekMaxCombine () 4 (n * n) 0
+        ekProg (⟨n, 4, 4 + n * n, m⟩, (s.mem 2, s.mem 3))
       else pure 0) s ≤ (ekScratch n + 1) + (n * n + ekCost n) := by
     refine memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t => ?_
     refine memoryCost_ite_le ?_ (by simp)
-    exact memoryCost_bind_le
-      (by simpa [Nat.one_mul] using memoryCost_iterate_le_of ekMaxStep 1 4 hstep (n * n) (0, 0) t)
-      fun m t' => memoryCost_ekProg_le ⟨n, 4, 4 + n * n, m.2⟩ (s.mem 2) (s.mem 3) t'
+    have hcost : memoryCost (arrayFoldProg ekMaxCombine () 4 (n * n) 0) t ≤ n * n := by
+      simpa only [Nat.zero_add, Nat.one_mul] using
+        memoryCost_arrayFoldProg_le (c := 0) (step := ekMaxCombine)
+          (fun _ _ => le_rfl) () 4 (n * n) 0 t
+    exact memoryCost_bind_le hcost
+      fun m t' => memoryCost_ekProg_le ⟨n, 4, 4 + n * n, m⟩ (s.mem 2) (s.mem 3) t'
   have h1 : (n + 1) ^ 2 ≤ (n + 1) ^ 5 := Nat.pow_le_pow_right (Nat.succ_pos n) (by decide)
   have h2 : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (Nat.succ_pos n)
   dsimp only [ekScratch, ekCost] at hmain
@@ -276,22 +243,18 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     wram_omega
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   have hmx : (Memory.spec w).ValidHistory st1
-      ((Memory.spec w).clientHistory st1 (iterate ekMaxStep 4 (n * n) (0, 0))) := by
-    refine validHistory_iterate_fst (Inv := fun t => Memory.WellFormed w t ∧
-        ekWorkspace n ≤ t.frontier) (n * n) 0 0 (fun i hi b t ht => ⟨?_, ?_⟩) ⟨hwf1, hfr1⟩
-    · unfold ekMaxStep
-      refine validHistory_read_bind (by wram_omega [ht.2]) ?_
-      exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
-    · exact clientResult_ekMaxStep_fst _ t
+      ((Memory.spec w).clientHistory st1 (arrayFoldProg ekMaxCombine () 4 (n * n) 0)) :=
+    (arrayFoldProg_pure_framed (f := fun (_ : Unit) a v => if a ≤ v then v else a)
+      (base := 4) (len := n * n) (init := 0) (s := st1) (by wram_omega)).validHistory
   refine validHistory_bind_step hmx ?_
-  rw [ekMaxScan_state]
+  rw [arrayFoldProg_state (fun _ _ => rfl)]
   have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
     (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (by rw [hfr]; omega)
       (by simp)).trans_le (flowInit_le hB hi)
   have hM := (ekMaxScan_spec hal).1
   exact validHistory_ekProg
     (c := ⟨n, 4, 4 + n * n,
-      ((Memory.spec 0).clientResult st1 (iterate ekMaxStep 4 (n * n) (0, 0))).2⟩)
+      (Memory.spec 0).clientResult st1 (arrayFoldProg ekMaxCombine () 4 (n * n) 0)⟩)
     ⟨by dsimp only; omega, by wram_omega, hwB.of_le (by dsimp only [ekBound]; gcongr)⟩
     N.s.isLt N.t.isLt hwf1 (by wram_omega)
 
@@ -344,25 +307,25 @@ theorem exists_edmondsKarp_program :
   have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
     (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (by rw [hfr]; omega)
       (by simp)).trans_le (flowInit_le hB hi)
-  set M := ((Memory.spec 0).clientResult st1 (iterate ekMaxStep 4 (n * n) (0, 0))).2
+  set M := (Memory.spec 0).clientResult st1 (arrayFoldProg ekMaxCombine () 4 (n * n) 0)
   have hM_ge : ∀ u v : Fin n, N.cap u v ≤ M := fun u v => by
     have h := (ekMaxScan_spec hal).2 (u.val * n + v.val) (List.mul_add_lt_sq u.isLt v.isLt)
     rw [show 4 + (u.val * n + v.val) = 4 + u.val * n + v.val by omega, hmat1 u v] at h
     exact h
   have hst_ek : (Memory.spec 0).clientState st (ekFullProg ()) =
       (Memory.spec 0).clientState st1 (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val))) := by
-    unfold ekFullProg
+    unfold ekFullProg ekFullMain
     rw [clientState_bind_read, clientState_bind_read, clientState_bind_read, h1, h2, h3]
-    unfold ekFullMain
     dsimp only
-    rw [clientState_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, clientState_bind, ekMaxScan_state]
+    rw [clientState_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, clientState_bind,
+      arrayFoldProg_state (fun _ _ => rfl)]
   have hres_ek : (Memory.spec 0).clientResult st (ekFullProg ()) =
       (Memory.spec 0).clientResult st1 (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val))) := by
-    unfold ekFullProg
+    unfold ekFullProg ekFullMain
     rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read, h1, h2, h3]
-    unfold ekFullMain
     dsimp only
-    rw [clientResult_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, clientResult_bind, ekMaxScan_state]
+    rw [clientResult_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, clientResult_bind,
+      arrayFoldProg_state (fun _ _ => rfl)]
   obtain ⟨_, f, hflow, _, hmax, hmin, hC_eq, hval, hres⟩ :=
     ekProg_flow_spec N hst hM_ge (le_refl (4 + n * n)) hmat1
   have hymem : y.mem =
