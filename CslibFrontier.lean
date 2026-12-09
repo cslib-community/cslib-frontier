@@ -12235,6 +12235,7 @@ public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterEmit
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTables
 public import CslibFrontier.Computability.Communication.PaturiSimon
+public import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DepthParameters
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Progress
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Extend
