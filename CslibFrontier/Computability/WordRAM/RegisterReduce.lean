@@ -1173,6 +1173,11 @@ private def instrLen (subWidth : Bool) (off slots : ℕ) : Instr B r → ℕ
 def programOffset (subWidth : Bool) (off slots basePC : ℕ) (p : Program B r) (k : ℕ) : ℕ :=
   basePC + ((p.take k).map (instrLen φ subWidth off slots)).sum
 
+/-- Source instruction `0` starts at `basePC`. -/
+@[simp] theorem programOffset_zero (subWidth : Bool) (off slots basePC : ℕ) (p : Program B r) :
+    programOffset φ subWidth off slots basePC p 0 = basePC := by
+  simp [programOffset]
+
 private def emitInstr (subWidth : Bool) (off slots pc : ℕ) (offs : ℕ → ℕ) :
     Instr B r → Program B 3
   | .op o => (compileOp φ subWidth off slots o).assemble pc
