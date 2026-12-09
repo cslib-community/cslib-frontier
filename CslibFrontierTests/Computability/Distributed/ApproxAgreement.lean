@@ -24,6 +24,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Distributed.ApproxAgreement
 
 open Cslib Cslib.Distributed Cslib.Distributed.AsyncByzantine Cslib.Distributed.ApproxAgreement
+open Cslib.Distributed.Byzantine (SyncProtocol)
 
 /-! ### Part 1: Kernel-evaluated `trimmed`, `midTrim`, and `multisetMidTrim` over `ℚ` -/
 
@@ -308,37 +309,37 @@ example (adv : ℕ → Fin 4 → Fin 4 → ℚ) (x : Fin 4 → ℚ)
   norm_num
 
 -- Unit-interval synchronous solvability and monotonicity (`Fin 4, t = 1`, `ε = 1 / 16` in `R = 4`).
-example : (syncApproxProtocol (Fin 4) ℚ 1).SolvesUnitSyncApproxAgreement 1 4 (1 / 16) :=
+example : SolvesUnitSyncApproxAgreement (syncApproxProtocol (Fin 4) ℚ 1) 1 4 (1 / 16) :=
   solvesUnitSyncApproxAgreement_syncApprox (by decide) (by norm_num)
 
-example : (syncApproxProtocol (Fin 4) ℚ 1).SolvesUnitSyncApproxAgreement 0 4 (1 / 8) :=
+example : SolvesUnitSyncApproxAgreement (syncApproxProtocol (Fin 4) ℚ 1) 0 4 (1 / 8) :=
   (solvesUnitSyncApproxAgreement_syncApprox (P := Fin 4) (K := ℚ) (t := 1) (R := 4) (ε := 1 / 16)
     (by decide) (by norm_num)).mono (Nat.zero_le 1) (by norm_num)
 
 -- Sharp unit-interval synchronous threshold instantiations (`Fin 1`, `Fin 3`, `Fin 4`).
-example : ∃ (S M : Type) (π : SyncProtocol (Fin 1) ℚ S M) (R : ℕ),
-    π.SolvesUnitSyncApproxAgreement 5 R (1 / 1000) :=
+example : ∃ (S M : Type) (π : SyncProtocol (Fin 1) ℚ ℚ S M) (R : ℕ),
+    SolvesUnitSyncApproxAgreement π 5 R (1 / 1000) :=
   (exists_solvesUnitSyncApproxAgreement_iff (Fin 1) ℚ 5 (by norm_num) (by norm_num)).mpr
     (Or.inl (by decide))
 
-example : ¬ ∃ (S M : Type) (π : SyncProtocol (Fin 3) ℚ S M) (R : ℕ),
-    π.SolvesUnitSyncApproxAgreement 1 R (1 / 3) := by
+example : ¬ ∃ (S M : Type) (π : SyncProtocol (Fin 3) ℚ ℚ S M) (R : ℕ),
+    SolvesUnitSyncApproxAgreement π 1 R (1 / 3) := by
   rw [exists_solvesUnitSyncApproxAgreement_iff (Fin 3) ℚ 1 (by norm_num) (by norm_num)]
   decide
 
-example : ∃ (S M : Type) (π : SyncProtocol (Fin 4) ℚ S M) (R : ℕ),
-    π.SolvesUnitSyncApproxAgreement 1 R (1 / 100) :=
+example : ∃ (S M : Type) (π : SyncProtocol (Fin 4) ℚ ℚ S M) (R : ℕ),
+    SolvesUnitSyncApproxAgreement π 1 R (1 / 100) :=
   (exists_solvesUnitSyncApproxAgreement_iff (Fin 4) ℚ 1 (by norm_num) (by norm_num)).mpr
     (Or.inr (by decide))
 
 -- Unit-interval synchronous `2 ≤ |P| ≤ 3 * t` impossibility (`ε = 1 / 3` and `ε = 99 / 100 < 1`).
-example {S M : Type} (π : SyncProtocol (Fin 3) ℚ S M) (R : ℕ) :
-    ¬ π.SolvesUnitSyncApproxAgreement 1 R (99 / 100) :=
-  π.not_solvesUnitSyncApproxAgreement (by decide) (by decide) (by norm_num)
+example {S M : Type} (π : SyncProtocol (Fin 3) ℚ ℚ S M) (R : ℕ) :
+    ¬ SolvesUnitSyncApproxAgreement π 1 R (99 / 100) :=
+  not_solvesUnitSyncApproxAgreement π (by decide) (by decide) (by norm_num)
 
-example {S M : Type} (π : SyncProtocol (Fin 2) ℚ S M) (R : ℕ) :
-    ¬ π.SolvesUnitSyncApproxAgreement 1 R (1 / 3) :=
-  π.not_solvesUnitSyncApproxAgreement (by decide) (by decide) (by norm_num)
+example {S M : Type} (π : SyncProtocol (Fin 2) ℚ ℚ S M) (R : ℕ) :
+    ¬ SolvesUnitSyncApproxAgreement π 1 R (1 / 3) :=
+  not_solvesUnitSyncApproxAgreement π (by decide) (by decide) (by norm_num)
 
 -- Unit-interval asynchronous solvability (`Fin 6, t = 1`, `ε = 1 / 8` in `R = 3` rounds).
 example : (asyncApproxProtocol (Fin 6) ℚ 1 3).SolvesUnitAsyncApproxAgreement 1 (1 / 8) :=

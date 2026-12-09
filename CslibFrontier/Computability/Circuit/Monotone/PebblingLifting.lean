@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Discrepancy
 import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
 import CslibFrontier.Computability.Communication.Operations
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
@@ -553,21 +554,11 @@ private theorem eval_orBalanced {n : ℕ} (l : List (Circuit signature n 1)) (x 
     rfl (fun c => by simp)
     (fun _ _ _ _ _ _ hu hv => by rw [eval_or2Circuit, hu, hv, List.any_append]) l
 
-private theorem sum_map_size_le {n s : ℕ} :
-    ∀ {l : List (Circuit signature n 1)}, (∀ c ∈ l, c.size ≤ s) →
-      (l.map Circuit.size).sum ≤ l.length * s
-  | [], _ => Nat.zero_le _
-  | c :: cs, hs => by
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
-    rw [add_comm (cs.length * s) s]
-    exact Nat.add_le_add (hs c (List.mem_cons_self ..))
-      (sum_map_size_le fun d hd => hs d (List.mem_cons_of_mem _ hd))
-
 private theorem size_orBalanced_le {n s : ℕ} {l : List (Circuit signature n 1)} (hl : l ≠ [])
     (hs : ∀ c ∈ l, c.size ≤ s) :
     (orBalanced n l).size ≤ l.length * (s + 1) := by
   rw [orBalanced, Circuit.size_balanced or2Circuit _ hl, or2Circuit, Circuit.size_oneGate, mul_one]
-  have hsum := sum_map_size_le hs
+  have hsum : (l.map Circuit.size).sum ≤ l.length * s := List.sum_map_le_length_mul hs
   have hsub : l.length - 1 ≤ l.length := Nat.sub_le _ _
   rw [Nat.mul_add, mul_one]
   omega

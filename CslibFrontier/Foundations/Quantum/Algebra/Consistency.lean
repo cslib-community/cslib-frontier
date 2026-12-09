@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Consistent measurements are close
@@ -73,10 +74,7 @@ theorem agreement_map_map {β γ : Type*} [Fintype β] [Fintype γ] [DecidableEq
     (φ ((if f a = z then P.effect a else 0) * (if g b = z then Q.effect b else 0))).re
   change (∑ z, ∑ b, ∑ a, c z b a) = _
   calc
-    _ = ∑ b, ∑ a, ∑ z, c z b a := by
-      rw [sum_comm]
-      exact sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ a, ∑ b, ∑ z, c z b a := sum_comm
+    _ = ∑ a, ∑ b, ∑ z, c z b a := by sum_ring
     _ = _ := by
       refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
       have hc (z : γ) : c z b a =

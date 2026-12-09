@@ -53,7 +53,6 @@ theorem exec_suffix {w : ℕ} (child : Bool) (x : Data registers) (q : ℕ)
       (∀ i, ¬SuffixLocal i → y.regs i = x.regs i) := by
   have hqfit : Fits w (shortened child q) := hs.of_le (by omega)
   cases child <;> (
-    refine WP.exists_execWithin ?_
     unfold putSuffix
     simp only [Bool.false_eq_true, ↓reduceIte]
     wram_exec [hq, h10, (by simpa [shortened] using hqfit : Fits w _)]
@@ -163,7 +162,6 @@ theorem exec_scanStep {w : ℕ} (child : Bool) (x : Data registers) (q : ℕ)
             (x.regs stamps + shortened child q) (x.regs epoch) else x.mem) ∧
       (∀ i, ¬ScanStepLocal i → y.regs i = x.regs i) := by
   have hmod : Fits w (q % 10) := h10fit.of_le (Nat.le_of_lt (Nat.mod_lt _ (by decide)))
-  refine WP.exists_execWithin ?_
   wram_exec [scanStep, scanLoad, hq, h10, hread, hmod]
   wram_call (exec_scanDispatch child _ q (by wram_simp) (by wram_simp)
     (by wram_simp [h1]) (by wram_simp [h10]) (by wram_simp [h9])

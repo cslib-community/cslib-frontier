@@ -13,11 +13,8 @@ public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.Permutation
-import Mathlib.Data.List.Rotate
-import Mathlib.Data.List.Sublists
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Counting simple directed cycles: #CYCLE
@@ -861,17 +858,11 @@ theorem four_mul_lt_two_pow_of_notMem_DirHamCycle (h : G ∉ DirHamCycle) :
   have hshort : ∀ r : List ℕ, G.IsSimpleCycle (r : Cycle ℕ) → r.length < n := by
     intro r hr
     obtain ⟨hne, hnd, hv, hc⟩ := Graph.isSimpleCycle_coe.1 hr
-    have hsub : r.toFinset ⊆ G.vertices.toFinset := fun v hv' => by
-      simpa using hv v (by simpa using hv')
+    have hsub : ∀ v ∈ r, v ∈ G.vertices.toFinset := fun v hv' => List.mem_toFinset.2 (hv v hv')
     have hn : n = G.vertices.toFinset.card := Graph.length_distinctVertices G
-    have hle : r.length ≤ n := by
-      rw [← List.toFinset_card_of_nodup hnd, hn]
-      exact Finset.card_le_card hsub
-    refine lt_of_le_of_ne hle fun heq => h ⟨r, hnd, fun v => ⟨hv v, fun hv' => ?_⟩, hne, hc⟩
-    have hEq := Finset.eq_of_subset_of_card_le hsub (by
-      rw [List.toFinset_card_of_nodup hnd, heq, hn])
-    have : v ∈ r.toFinset := hEq ▸ List.mem_toFinset.2 hv'
-    exact List.mem_toFinset.1 this
+    refine lt_of_le_of_ne (hn ▸ hnd.length_le_card_of_subset hsub) fun heq =>
+      h ⟨r, hnd, fun v => ⟨hv v, fun hv' => hnd.mem_of_subset_of_card_le_length hsub
+        (heq.trans hn).ge (List.mem_toFinset.2 hv')⟩, hne, hc⟩
   let T : Finset (List ℕ × (Fin (n - 1) → Fin m → Bool)) :=
     ((nodupLists G.distinctVertices).toFinset.filter fun r => r.length < n) ×ˢ Finset.univ
   let F : List ℕ × (Fin (n - 1) → Fin m → Bool) → Cycle ℕ :=

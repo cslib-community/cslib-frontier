@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.IsChain
 import CslibFrontier.Tactic.PolyTime
 
@@ -373,13 +374,9 @@ private theorem mem_HamPath_of_mem_LongPath
     (h : ⟨pendantCopy ⟨G, s, t⟩ i, G.distinctVertices.length + 2⟩ ∈ LongPath) :
     (⟨G, s, t⟩ : PathInstance) ∈ HamPath := by
   obtain ⟨q, ⟨hnd, hV, hch⟩, hlen⟩ := mem_LongPath_iff.1 h
-  have hfin : q.toFinset = (pendantCopy ⟨G, s, t⟩ i).vertices.toFinset := by
-    refine Finset.eq_of_subset_of_card_le
-      (fun w hw => List.mem_toFinset.2 (hV w (List.mem_toFinset.1 hw))) ?_
-    rw [card_pendantCopy, List.toFinset_card_of_nodup hnd, hlen]
-  have hmem : ∀ w ∈ (pendantCopy ⟨G, s, t⟩ i).vertices, w ∈ q := fun w hw => by
-    rw [← List.mem_toFinset, hfin, List.mem_toFinset]
-    exact hw
+  have hmem : ∀ w ∈ (pendantCopy ⟨G, s, t⟩ i).vertices, w ∈ q := fun w hw =>
+    hnd.mem_of_subset_of_card_le_length (fun x hx => List.mem_toFinset.2 (hV x hx))
+      (by rw [card_pendantCopy, hlen]) (List.mem_toFinset.2 hw)
   have hcov : ∀ v ∈ G.vertices, copyLabel G i v ∈ q := fun v hv =>
     hmem _ (mem_pendantCopy_fst.2 (Or.inr (Or.inr ⟨v, hv, rfl⟩)))
   have hend0 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd (hmem _ pair_zero_mem_pendantCopy)

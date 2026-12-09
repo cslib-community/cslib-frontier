@@ -39,7 +39,6 @@ public theorem exec_layout {w L m N Q : ℕ} (x : Data 160)
   have hsmall (v : ℕ) (hv : v ≤ 16 * (L + N + Q + memoryEnd L m N Q + 16)) :
       Fits w v := hl.of_le hv
   have reg {r v} (h : (x.comap bank).regs r = v) : x.regs (bank r) = v := h
-  refine WP.exists_execWithin ?_
   wram_exec (disch := refine hsmall _ ?_; simp only [memoryEnd, stampBase, scratchBase,
     outputBase, groupedBase, originalBase, codeBase, offsetBase, snapshotBase, inputEnd,
     BandPreparation.memoryEnd, Wanted.memoryLimit_eq]; ring_nf; omega)

@@ -43,6 +43,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -354,10 +355,8 @@ private theorem eval_runClosedConfigFrom_ofDeterministic {k : ℕ} {State : Type
     t (p.initialConfig input) ()
   rw [OracleComp.run_interpret_stateless] at h
   have hfst := congrArg (PMF.map Prod.fst) h
-  rw [PMF.monad_map_eq_map, PMF.map_comp, PMF.pure_map] at hfst
-  change PMF.map id _ = _ at hfst
-  rw [PMF.map_id, ← OracleComp.evalWith_eq_interpret] at hfst
-  exact hfst
+  rwa [PMF.monad_map_eq_map, Probability.PMF.map_map_eq_self _ fun _ => rfl, PMF.pure_map,
+    ← OracleComp.evalWith_eq_interpret] at hfst
 
 /-- Deterministic preimage of a `PPTIME` language under a `ComputableInO` function. -/
 private theorem preimage_mem_PPTIME {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}

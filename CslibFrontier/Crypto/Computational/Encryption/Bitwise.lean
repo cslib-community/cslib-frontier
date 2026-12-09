@@ -57,8 +57,9 @@ exponentially long public keys and `2⁻ⁿ` per-bit leakage fails `WordINDCPA`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Encryption.bitwiseEncrypt`, `Cslib.Crypto.Encryption.bitwiseDecrypt`: framed
-  bit-by-bit encryption and decryption of bit words from a single-bit scheme.
+* `Cslib.Crypto.Encryption.bitwiseEncrypt`, `Cslib.Crypto.Encryption.bitwiseDecrypt`,
+  `Cslib.Crypto.Encryption.bitwiseReEncrypt`: framed bit-by-bit encryption, decryption, and
+  re-encryption of bit words from a single-bit scheme.
 * `Cslib.Crypto.Encryption.validBoundedWords`: equal-length challenge admissibility with an explicit
   upper bound `maxLen n`.
 * `Cslib.Crypto.Encryption.bitwiseToSingleAt`, `Cslib.Crypto.Encryption.bitwiseToSingle`:
@@ -71,8 +72,11 @@ exponentially long public keys and `2⁻ⁿ` per-bit leakage fails `WordINDCPA`.
 
 * `Cslib.Crypto.Encryption.isPPTOn_bitwiseEncrypt`,
   `Cslib.Crypto.Encryption.computableInPolyTime_bitwiseDecrypt`,
-  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseEncrypt`: efficiency and support-level round-trip
-  correctness of `bitwiseEncrypt` and `bitwiseDecrypt`.
+  `Cslib.Crypto.Encryption.computableInPolyTime_bitwiseReEncrypt`,
+  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseEncrypt`,
+  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt`: efficiency and
+  support-level round-trip correctness of `bitwiseEncrypt`, `bitwiseDecrypt`, and
+  `bitwiseReEncrypt`.
 * `Cslib.Crypto.Encryption.computableInPolyTime_validBoundedWords`: polynomial-time evaluation of
   `validBoundedWords maxLen` for unary polynomial-time `maxLen`.
 * `Cslib.Crypto.Encryption.isPPT_bitwiseToSingleAt`,
@@ -119,6 +123,13 @@ noncomputable def bitwiseEncrypt (encrypt : ℕ → List Bool → Bool → ProbC
 def bitwiseDecrypt (decrypt : List Bool → List Bool → Bool) (sk ct : List Bool) : List Bool :=
   (frames ct).map (decrypt sk)
 
+/-- Split `ct` into its framed bit ciphertexts via `frames`, transform each with `reEnc rk`, and
+re-frame the resulting ciphertext list with `encList encBits`. -/
+@[expose]
+def bitwiseReEncrypt (reEnc : List Bool → List Bool → List Bool)
+    (rk ct : List Bool) : List Bool :=
+  encList encBits ((frames ct).map (reEnc rk))
+
 /-- `bitwiseEncrypt encrypt` is uniformly strict PPT whenever `encrypt` is. -/
 @[program_certificate]
 theorem isPPTOn_bitwiseEncrypt {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
@@ -145,6 +156,23 @@ theorem computableInPolyTime_bitwiseDecrypt {decrypt : List Bool → List Bool �
     bitwiseDecrypt decrypt sk (encList encBits cts) = cts.map (decrypt sk) := by
   simp only [bitwiseDecrypt, frames_encList, List.map_map, Function.comp_def, encBits_apply]
 
+/-- `bitwiseReEncrypt reEnc` is computable in polynomial time whenever `reEnc` is. -/
+theorem computableInPolyTime_bitwiseReEncrypt {reEnc : List Bool → List Bool → List Bool}
+    (hre : ComputableInPolyTime (fun ⟨rk, ct⟩ => reEnc rk ct)
+      (encProd encBits encBits) encBits) :
+    ComputableInPolyTime (fun ⟨rk, ct⟩ => bitwiseReEncrypt reEnc rk ct)
+      (encProd encBits encBits) encBits :=
+  (ComputableInPolyTime.mapWithInput
+    (f := fun (p : List Bool × List Bool) ct => reEnc p.1 ct)
+    (by have := computableInPolyTime_frames; polytime)
+    (by have := hre; polytime)).encoding_comp
+
+/-- `bitwiseReEncrypt reEnc rk` on a framed list maps `reEnc rk` across it. -/
+@[simp] theorem bitwiseReEncrypt_encList (reEnc : List Bool → List Bool → List Bool)
+    (rk : List Bool) (cts : List (List Bool)) :
+    bitwiseReEncrypt reEnc rk (encList encBits cts) = encList encBits (cts.map (reEnc rk)) := by
+  simp only [bitwiseReEncrypt, frames_encList, List.map_map, Function.comp_def, encBits_apply]
+
 /-- Support-level round-trip correctness of `bitwiseEncrypt` and `bitwiseDecrypt`: if `decrypt sk`
 recovers every bit encrypted under `pk`, then `bitwiseDecrypt decrypt sk` recovers every bit word
 encrypted by `bitwiseEncrypt encrypt n pk`. -/
@@ -162,6 +190,25 @@ theorem bitwiseDecrypt_bitwiseEncrypt {encrypt : ℕ → List Bool → Bool → 
   | nil => rfl
   | cons hhead _ ih =>
     simp only [List.map_cons, hcorrect _ _ hhead, ih]
+
+/-- Support-level re-encryption correctness for bitwise schemes: if `decrypt₂ sk₂ (reEnc rk c)`
+recovers every bit `b` encrypted under `pk₁`, then `bitwiseDecrypt decrypt₂ sk₂` recovers every
+bit word after `bitwiseReEncrypt reEnc rk`. -/
+theorem bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt
+    {encrypt₁ : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {reEnc : List Bool → List Bool → List Bool}
+    {decrypt₂ : List Bool → List Bool → Bool} {n : ℕ} {pk₁ rk sk₂ : List Bool}
+    (hstep : ∀ b ct, ct ∈ (ProbComp.eval (encrypt₁ n pk₁ b)).support →
+      decrypt₂ sk₂ (reEnc rk ct) = b)
+    (bits : List Bool) {ct : List Bool}
+    (hct : ct ∈ (ProbComp.eval (bitwiseEncrypt encrypt₁ n pk₁ bits)).support) :
+    bitwiseDecrypt decrypt₂ sk₂ (bitwiseReEncrypt reEnc rk ct) = bits := by
+  have hrew : bitwiseDecrypt decrypt₂ sk₂ (bitwiseReEncrypt reEnc rk ct) =
+      bitwiseDecrypt (fun _ c => decrypt₂ sk₂ (reEnc rk c)) sk₂ ct := by
+    simp only [bitwiseDecrypt, bitwiseReEncrypt, frames_encList, List.map_map, Function.comp_def,
+      encBits_apply]
+  rw [hrew]
+  exact bitwiseDecrypt_bitwiseEncrypt hstep bits hct
 
 /-- Admissibility predicate for equal-length bit-word challenges of length at most `maxLen n`. -/
 @[expose]

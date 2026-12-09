@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.Sym.Card
@@ -1193,9 +1194,7 @@ private theorem mem_setGraphSubalgebra_insert_iff {K : Type*} [CommRing K]
           ∑ xy : Fin (N₁ + 1) × Fin (N₂ + 1),
             ((p₁ xy.1 : Polynomial _) * (p₂ xy.2 : Polynomial _)) *
               Polynomial.monomial 1 v ^ ((xy.1 : ℕ) + (xy.2 : ℕ)) := by
-        refine Finset.sum_congr rfl fun xy _ => by
-          rw [pow_add]
-          ring
+        sum_ring [pow_add]
       rw [hrewrite]
       trans ∑ x : Fin (N₁ + N₂ + 1),
           ∑ xy : Fin (N₁ + 1) × Fin (N₂ + 1),
@@ -1252,9 +1251,7 @@ private noncomputable def setGraphEvalMap (K : Type*) [Field K] {n : ℕ}
     change ∑ j : Fin (t + 1), ↑((a + b) j) * v ^ (j : ℕ) =
       (∑ j : Fin (t + 1), ↑(a j) * v ^ (j : ℕ)) +
         ∑ j : Fin (t + 1), ↑(b j) * v ^ (j : ℕ)
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Pi.add_apply, Submodule.coe_add, add_mul]
+    sum_ring [Pi.add_apply, Submodule.coe_add]
   map_smul' r a := Subtype.ext <| by
     change ∑ j : Fin (t + 1), ↑((r • a) j) * v ^ (j : ℕ) =
       r • ∑ j : Fin (t + 1), ↑(a j) * v ^ (j : ℕ)
@@ -2272,22 +2269,13 @@ private theorem aeval_linear_eq_zero_imp {K : Type*} [Field K] {n : ℕ}
   let L : Fin n → MvPolynomial (Fin n) K := fun j => ∑ r : Fin n, C (J⁻¹ j r) * X r
   have hinv := Matrix.mul_nonsing_inv J (IsUnit.mk0 _ hJ)
   have hcomp_L (i : Fin n) : aeval L (∑ j : Fin n, C (J i j) * X j) = X i := by
-    rw [map_sum]
-    simp only [map_mul, aeval_C, MvPolynomial.algebraMap_eq, aeval_X, L, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    have hsum_r (r : Fin n) :
-        ∑ j : Fin n, C (J i j) * (C (J⁻¹ j r) * X r) = (if i = r then 1 else 0) * X r := by
-      have hid : ∑ j : Fin n, J i j * J⁻¹ j r = if i = r then 1 else 0 := by
-        simpa [Matrix.mul_apply, Matrix.one_apply] using congrFun (congrFun hinv i) r
-      have hl : ∑ j : Fin n, C (J i j) * (C (J⁻¹ j r) * X r) =
-          C (∑ j : Fin n, J i j * J⁻¹ j r) * X r := by
-        simp_rw [← mul_assoc, ← map_mul, ← Finset.sum_mul, ← map_sum]
-      rw [hl, hid]
-      split_ifs <;> simp
-    rw [Finset.sum_congr rfl fun r _ => hsum_r r, Finset.sum_eq_single i]
-    · simp
-    · intro r _ hri; simp [Ne.symm hri]
-    · exact fun hmem => absurd (Finset.mem_univ i) hmem
+    have hswap : aeval L (∑ j : Fin n, C (J i j) * X j) =
+        ∑ r : Fin n, C (∑ j : Fin n, J i j * J⁻¹ j r) * X r := by
+      sum_ring [map_sum, map_mul, aeval_C, MvPolynomial.algebraMap_eq, aeval_X, L]
+    have hid (r : Fin n) : ∑ j : Fin n, J i j * J⁻¹ j r = if i = r then 1 else 0 := by
+      simpa [Matrix.mul_apply, Matrix.one_apply] using congrFun (congrFun hinv i) r
+    rw [hswap]
+    simp [hid]
   have h0 := congrArg (aeval L) hg
   rw [map_zero, ← AlgHom.comp_apply, MvPolynomial.comp_aeval] at h0
   simpa [Function.comp_def, hcomp_L, MvPolynomial.aeval_X_left_apply] using h0
@@ -4078,11 +4066,8 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
         (esymmSpecG (n := n) (k := k) a b).coeff (r.val + 1) = (Q1 * H_b b).coeff r.val := by
       dsimp only [esymmSpecG, Q1, H_b]
       rw [ite_eq_right hk_gt, mul_assoc, Polynomial.coeff_X_mul]
-    dsimp only [H_sum]
-    rw [Finset.mul_sum]
-    have heq2 : ∑ b : Fin m0, Q1 * (Polynomial.C (μ b) * H_b b) =
-        ∑ b : Fin m0, Polynomial.C (μ b) * (Q1 * H_b b) :=
-      Finset.sum_congr rfl fun b _ => by ring
+    have heq2 : Q1 * H_sum = ∑ b : Fin m0, Polynomial.C (μ b) * (Q1 * H_b b) := by
+      sum_ring [H_sum]
     rw [heq2, Polynomial.finsetSum_coeff]
     simpa [Polynomial.coeff_C_mul, hG_eq] using hr
   have hQ1_0 : Q1.coeff 0 = 1 := by

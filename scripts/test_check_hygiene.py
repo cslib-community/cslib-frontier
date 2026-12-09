@@ -1115,7 +1115,7 @@ class AgentsSizeTests(unittest.TestCase):
     def test_agents_md_limit_normalizes_crlf_checkouts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "AGENTS.md"
-            # Exactly AGENTS_MAX_BYTES in LF across 512 lines, but 33,280 raw bytes with CRLF.
+            # Exactly AGENTS_MAX_BYTES in LF across 320 lines, but 20,800 raw bytes with CRLF.
             lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.AGENTS_MAX_BYTES // 64)
             self.assertEqual(len(lf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
             crlf_at_limit = lf_at_limit.replace(b"\n", b"\r\n")

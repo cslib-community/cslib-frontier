@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.WordAggregateSignature
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
@@ -705,14 +706,11 @@ theorem succProbability_asigGame_rogueKeyForger (P : BiDecodablePairingGroupFami
     simp [asigFresh]
   have hdec : ∀ w, (Decoder.unary.pair Decoder.bits).decode (encProd encUnary encBits (n, w)) =
       (n, w) := fun w => Decoder.decode_enc _ _
-  have heval :
-      ProbComp.eval ((naiveBLS P d hd H hH).asigGame
-        (rogueKeyForger P.toPairingGroupFamily d H skAdv msg) n) = PMF.pure true := by
-    simp only [asigGame, naiveBLS, blsBase, rogueKeyForger, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbOracleComp.runState_pure, StateT.run_pure, PMF.bind_bind, PMF.pure_bind, hdec]
-    drop_uniform with α
-    exact congrArg PMF.pure (hall α)
-  simp only [Game.succProbability, heval, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [asigGame, naiveBLS, blsBase, rogueKeyForger, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.runState_pure, StateT.run_pure, PMF.bind_bind, PMF.pure_bind, hdec]
+  drop_uniform with α
+  exact congrArg PMF.pure (hall α)
 
 /-- **Attack Game 15.2 / Definition 15.5 refutation ([BonehShoup2023], Section 15.5.2.2, p. 632):**
 naive BLS aggregate signatures (without message augmentation or proofs of possession) are

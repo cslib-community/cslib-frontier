@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Probability.MartonTransportation
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
@@ -418,9 +419,9 @@ private theorem conditionalSnd_map_msg_fst {Γ Ω : Type*} [Finite Γ] [Finite �
   have hb_supp : b ∈ (J.map Prod.fst).support := by
     rw [PMF.map_comp]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨z₀, hz₀_supp, hz₀_b⟩
-  have hm_eq : ((J.map Prod.fst) b).toReal = (Q.toOuterMeasure {z | msg z = b}).toReal := by
-    rw [PMF.map_comp, map_apply_toReal, toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun z _ => by by_cases h : msg z = b <;> simp [h, eq_comm]
+  have hm_eq : ((J.map Prod.fst) b).toReal = (Q.toOuterMeasure {z | msg z = b}).toReal :=
+    congrArg ENNReal.toReal <| (congrArg (· b) (PMF.map_comp ..)).trans
+      (map_apply_eq_toOuterMeasure ..)
   ext θ
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
   rw [conditionalSnd_apply J b hb_supp, ENNReal.toReal_div, hm_eq, map_apply_toReal,
@@ -471,10 +472,9 @@ private theorem klSum_map_fst_le_split {Ω : Type*} [Finite Ω] (Q : PMF (Θ × 
   change klSum (Q.map Prod.fst) μ_out ≤ klSum J (M.bind fun b => μ_out.map (b, ·)) at hdp
   have hchain := klSum_pair_bind_eq J M (fun _ => μ_out) hsupp_J
   rw [klSum_self, zero_add, Fintype.sum_bool] at hchain
-  have hMT : (M true).toReal = (Q.toOuterMeasure {z | msg z = true}).toReal := by
-    dsimp only [M, J]
-    rw [PMF.map_comp, map_apply_toReal, toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun z _ => by cases msg z <;> simp
+  have hMT : (M true).toReal = (Q.toOuterMeasure {z | msg z = true}).toReal :=
+    congrArg ENNReal.toReal <|
+      (congrArg (· true) (PMF.map_comp ..)).trans (map_apply_eq_toOuterMeasure ..)
   have hMF : (M false).toReal = 1 - (Q.toOuterMeasure {z | msg z = true}).toReal := by
     have := sum_toReal M
     rw [Fintype.sum_bool, hMT] at this; linarith
@@ -523,10 +523,9 @@ theorem outerEventKL_le_expected_step (μ_out : PMF Θ) (ν : Θ → ∀ i, PMF 
   have hR_pos : 0 < (L.toOuterMeasure R).toReal := (toOuterMeasure_toReal_pos_iff L R).mpr hR
   have hQ_false_eq : (Q.toOuterMeasure {z | msg z = false}).toReal =
       1 - stepTrueProb L R hR msg := by
-    have h := toOuterMeasure_toReal_add_compl Q {z | msg z = true}
-    have hc : ({z : Θ × (∀ i, α i) | msg z = true}ᶜ : Set _) = {z | msg z = false} := by
-      ext z; simp
-    rw [hc] at h; change stepTrueProb L R hR msg + _ = 1 at h; linarith
+    rw [show {z : Θ × (∀ i, α i) | msg z = false} = {z | msg z = true}ᶜ from
+      Set.ext fun _ => by simp, toOuterMeasure_toReal_compl]
+    rfl
   rcases (stepTrueProb_nonneg L R hR msg).eq_or_lt with hq0 | hq_pos
   · have hF1 : (Q.toOuterMeasure {z | msg z = false}).toReal = 1 := by linarith
     rw [← hq0, sub_zero, one_mul, zero_mul, add_zero]

@@ -95,9 +95,11 @@ producing no output).
   `Cslib.Crypto.Protocols.UC.HelperOT.realizes_helperOT_of_helperHonest`: zero-error UC
   emulation (`advantage = 0`) against the dummy adversary and against every call-bounded adversary
   with linear simulator overhead `X * 5 + 4`, whenever `(2 : Fin 3) ∉ C`.
-* `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_not_realizes_corruptHelper`,
-  `Cslib.Crypto.Protocols.UC.HelperOT.not_realizes_helperOT`: impossibility (`advantage ≥ 1 / 2`)
-  when the helper is corrupted (`C = {2}`).
+* `Cslib.Crypto.Protocols.UC.HelperOT.corruptHelperEnv_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_not_realizes_corruptHelper`,
+  `Cslib.Crypto.Protocols.UC.HelperOT.not_realizes_helperOT`: `5`-call bound for
+  `corruptHelperEnv` and impossibility (`advantage ≥ 1 / 2`) when the helper is corrupted
+  (`C = {2}`).
 
 ## References
 
@@ -1233,13 +1235,21 @@ receiver `1` chooses `b : Bool`, and the corrupted helper then runs `corruptHelp
   let _ ← queryParty 1 (.choose b)
   liftNet (corruptHelperTail M)
 
-private theorem corruptHelperEnv_polyBounded (M : Type) [AddCommGroup M] (b : Bool) :
-    (corruptHelperEnv M b).PolyBounded 5 := fun _ _ => by
-  rw [Polynomial.eval_ofNat]
+/-- Distinguishing environment `corruptHelperEnv M b` makes at most `5` calls in total. -/
+theorem corruptHelperEnv_isQueryBounded (M : Type) [AddCommGroup M] (b : Bool)
+    (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (corruptHelperEnv M b κ z) 5 := by
+  dsimp only [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet,
+    ProbOracleComp.query]
   exact .liftBind _ _ 4 fun _ => .liftBind _ _ 3 fun _ =>
     Machine.isQueryBounded_liftRightProgram _ (.liftBind _ _ 2 fun _ =>
       .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun r => by
         rcases r with _ | (_ | _ | _ | ⟨_ | _⟩ | _) <;> exact .pure _ 0)
+
+private theorem corruptHelperEnv_polyBounded (M : Type) [AddCommGroup M] (b : Bool) :
+    (corruptHelperEnv M b).PolyBounded 5 := fun κ z => by
+  rw [Polynomial.eval_ofNat]
+  exact corruptHelperEnv_isQueryBounded M b κ z
 
 private theorem eval_exec_real_corruptHelperEnv (M : Type) [AddCommGroup M] [Fintype M]
     (b : Bool) (κ : ℕ) (z : List Bool) :
