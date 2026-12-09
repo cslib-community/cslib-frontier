@@ -85,8 +85,11 @@ The other results of Section 5.1 for this scheme are in
 `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect` (programming correctness,
 from Theorem 5.1) and
 `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPseudorandom` (pseudorandomness).
-Theorem 5.1's XOR functional programming privacy is not part of these modules; it is left to
-the later parts of #12289.
+Theorem 5.1's XOR functional programming privacy is in
+`CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPrivacy`, the whole of Theorem 5.1
+with the key sizes in `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity`, and
+Corollary 5.2 in `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainRandomSim`; the
+results inventory registers them as `small-domain-pprf` and `small-domain-pprf-random-sim`.
 
 ## References
 
@@ -127,6 +130,10 @@ theorem length_of_mem_allWords {k : ℕ} {w : List Bool} (hw : w ∈ allWords k)
 
 /-- The bin of a leaf before the offset: the number written by its first `binBits` bits. -/
 def leafBin (binBits : ℕ) (leaf : List Bool) : ℕ := binaryValue (leaf.take binBits)
+
+/-- A bin index has `binBits` bits. -/
+theorem leafBin_lt (binBits : ℕ) (leaf : List Bool) : leafBin binBits leaf < 2 ^ binBits :=
+  (binaryValue_lt_two_pow _).trans_le (Nat.pow_le_pow_right two_pos (List.length_take_le _ _))
 
 /-- Shift a bin by the number written by `offset`, modulo `2 ^ binBits`. -/
 def shiftBin (binBits bin : ℕ) (offset : List Bool) : ℕ := (bin + binaryValue offset) % 2 ^ binBits

@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
@@ -87,9 +87,7 @@ theorem not_NEXP_subset_NP : ¬ (NEXP encBits ⊆ NP encBits) := by
   let h₁ (y : List Bool) : List Bool := y ++ List.replicate (2 ^ y.length) true
   let g₂ (x : List Bool) : List Bool := delimit x ++ List.replicate (2 ^ (x.length + 4)) true
   have hB₁ : h₁ ⁻¹' B ∈ NP encBits := hSub (preimage_append_two_pow_mem_NEXP hB)
-  have hf_add : ComputableInPolyTime (fun n : ℕ => n + 4) encUnary encUnary :=
-    ComputableInPolyTime.unary_add.comp (.prod .id' (.const 4))
-  have hB₂ := preimage_pad_mem_NEXP (enc := encBits) (f := fun n => n + 4) hB₁ hf_add
+  have hB₂ := preimage_pad_mem_NEXP (enc := encBits) (f := fun n => n + 4) hB₁ (by polytime)
     fun n => Nat.le_add_right n 4
   have hL_eq : L = g₂ ⁻¹' (h₁ ⁻¹' B) := Set.ext fun x => by
     change x ∈ L ↔ h₁ (g₂ x) ∈ B

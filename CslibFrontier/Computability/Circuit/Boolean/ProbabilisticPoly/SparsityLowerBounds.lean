@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.MajorityCorrelation
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -324,34 +325,25 @@ private theorem eval_restrict_mem_lowDegree {R : Type*} [CommRing R] {σ τ : Ty
 
 /-- Exact binomial ratio inequality in `ℕ`:
 `Nat.choose (m - r) (k - r) * m ^ r ≤ k ^ r * Nat.choose m k` for all `r ≤ k ≤ m`. -/
-private theorem choose_sub_mul_pow_le (m k : ℕ) : ∀ r : ℕ, r ≤ k → k ≤ m →
-    Nat.choose (m - r) (k - r) * m ^ r ≤ k ^ r * Nat.choose m k
-  | 0, _, _ => by simp only [Nat.sub_zero, pow_zero, mul_one, one_mul, le_refl]
-  | r + 1, hrk, hkm => by
-    have ih := choose_sub_mul_pow_le m k r (Nat.le_of_succ_le hrk) hkm
-    have hmr_pos : 0 < m - r := by omega
-    have hkr_pos : 0 < k - r := by omega
-    have hid : (m - r) * Nat.choose (m - (r + 1)) (k - (r + 1)) =
-        (k - r) * Nat.choose (m - r) (k - r) := by
-      have h1 : m - r = (m - (r + 1)) + 1 := by omega
-      have h2 : k - r = (k - (r + 1)) + 1 := by omega
-      rw [h1, h2]
-      simpa only [mul_comm] using Nat.add_one_mul_choose_eq (m - (r + 1)) (k - (r + 1))
-    have hcross : (k - r) * m ≤ (m - r) * k := by
-      zify [Nat.le_of_succ_le hrk, (Nat.le_of_succ_le hrk).trans hkm]
-      have hkm' : (k : ℤ) ≤ (m : ℤ) := Nat.cast_le.2 hkm
-      have hr0 : (0 : ℤ) ≤ (r : ℤ) := Nat.cast_nonneg r
-      nlinarith
-    have hmul : (m - r) * (Nat.choose (m - (r + 1)) (k - (r + 1)) * m ^ (r + 1)) ≤
-        (m - r) * (k ^ (r + 1) * Nat.choose m k) := by
-      calc (m - r) * (Nat.choose (m - (r + 1)) (k - (r + 1)) * m ^ (r + 1))
-          = ((m - r) * Nat.choose (m - (r + 1)) (k - (r + 1))) * (m ^ r * m) := by
-            rw [pow_succ]; ring
-        _ = ((k - r) * Nat.choose (m - r) (k - r)) * (m ^ r * m) := by rw [hid]
-        _ = ((k - r) * m) * (Nat.choose (m - r) (k - r) * m ^ r) := by ring
-        _ ≤ ((m - r) * k) * (k ^ r * Nat.choose m k) := Nat.mul_le_mul hcross ih
-        _ = (m - r) * (k ^ (r + 1) * Nat.choose m k) := by rw [pow_succ]; ring
-    exact Nat.le_of_mul_le_mul_left hmul hmr_pos
+private theorem choose_sub_mul_pow_le (m k r : ℕ) (hrk : r ≤ k) (hkm : k ≤ m) :
+    Nat.choose (m - r) (k - r) * m ^ r ≤ k ^ r * Nat.choose m k := by
+  have hdesc := Nat.descFactorial_mul_pow_le hkm r
+  have hid : Nat.choose (m - r) (k - r) * m.descFactorial r =
+      Nat.choose m k * k.descFactorial r := by
+    rw [Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_factorial_mul_choose]
+    calc (m - r).choose (k - r) * (r.factorial * m.choose r)
+        = r.factorial * (m.choose r * (m - r).choose (k - r)) := by ring
+      _ = r.factorial * (m.choose k * k.choose r) := by rw [← Nat.choose_mul hrk]
+      _ = m.choose k * (r.factorial * k.choose r) := by ring
+  have hmul : m.descFactorial r * (Nat.choose (m - r) (k - r) * m ^ r) ≤
+      m.descFactorial r * (k ^ r * Nat.choose m k) := by
+    calc m.descFactorial r * (Nat.choose (m - r) (k - r) * m ^ r)
+        = (Nat.choose (m - r) (k - r) * m.descFactorial r) * m ^ r := by ring
+      _ = Nat.choose m k * (k.descFactorial r * m ^ r) := by rw [hid]; ring
+      _ ≤ Nat.choose m k * (k ^ r * m.descFactorial r) := Nat.mul_le_mul_left _ hdesc
+      _ = m.descFactorial r * (k ^ r * Nat.choose m k) := by ring
+  exact Nat.le_of_mul_le_mul_left hmul
+    (Nat.descFactorial_pos.mpr (by omega))
 
 /-- Uniform `k`-subset intersection bound: the number of `k`-subsets `A ⊆ Fin m` meeting `V` in at
 least `r` elements satisfies

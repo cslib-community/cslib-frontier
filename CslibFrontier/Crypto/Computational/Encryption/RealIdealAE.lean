@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -257,9 +257,9 @@ private theorem map_runWith_cpaToAEHandler (E : SymmetricCipher) (ctBound : ℕ 
     (request : Unit × List Bool) (state : Unit × List (List Bool)) :
     ((ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeRealOracle n k q s))
         ((cpaToAEHandler n (ctBound n) bit request).run state.1) state.2).map
-      (fun result => (result.1.1, result.1.2, result.2))).map (fun x => (x.1, ())) =
-      (ProbComp.eval (symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
-        E.encrypt n k bit request)).map (·, ()) := by
+      (fun result => (result.1.1, result.1.2, result.2))).map Prod.fst =
+      ProbComp.eval (symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
+        E.encrypt n k bit request) := by
   simp only [StateT.run, cpaToAEHandler, symmetricCPAReplyOn]
   by_cases hlenEq : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
     true
@@ -269,10 +269,8 @@ private theorem map_runWith_cpaToAEHandler (E : SymmetricCipher) (ctBound : ℕ 
     have hmbLen : (if bit then dropDelimited request.2 else undelimit request.2).length = n := by
       cases bit <;> simp [hlenEq]
     simp only [hmbLen, beq_self_eq_true, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
-    apply PMF.bind_congr_on_support
-    intro ct hct
+    refine (PMF.bind_congr_on_support _ _ _ fun ct hct => ?_).trans (PMF.bind_pure _)
     rw [List.take_of_length_le (hctBound _ hmbLen ct hct)]
-    rfl
   · simp only [hlenEq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
       ProbOracleComp.runWith_pure, PMF.pure_map]
 
@@ -286,15 +284,9 @@ theorem eval_aeRealGame_cpaToAEAdversary (E : SymmetricCipher) (ctBound : ℕ �
       ProbComp.eval (E.cpaGame adversary bit n) := by
   simp only [aeRealGame, cpaGame, symmetricCPAGameOn, cpaToAEAdversary, runWith_norm, pmf_norm]
   peel_binds k
-  have hsim := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_map_state _
-      (fun q (u : Unit) =>
-        (ProbComp.eval (symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
-          E.encrypt n k bit q)).map (·, u))
-      (fun _ => ()) (map_runWith_cpaToAEHandler E ctBound bit n k (hctBound k k_mem))
-      (adversary n []) ((), [])
-  exact (PMF.bind_pure_comp Prod.fst _).trans
-    (by simpa only [runWith_norm, pmf_norm] using hsim)
+  exact (PMF.bind_pure_comp Prod.fst _).trans <|
+    ProbOracleComp.runWith_map_fst_of_reply _ _
+      (map_runWith_cpaToAEHandler E ctBound bit n k (hctBound k k_mem)) (adversary n []) ((), [])
 
 /-- Against the ideal oracle, one step of `cpaToAEHandler` does not depend on the fixed bit: both
 selectable messages have length `n`, and the ideal oracle encrypts the all-zero message. -/

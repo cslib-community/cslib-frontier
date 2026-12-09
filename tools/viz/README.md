@@ -31,8 +31,11 @@ the project homepage (`../`), the checked user guide (`../guide/`), complexity-c
 | `prs.html` | **Pull requests.** Headline numbers (merged, last 7 days, time to merge, open now), an interactive galaxy of every pull request by time and area (with URL-hash filter persistence), and the PR charts |
 | `agents.html` | **Workers.** Active public worker IDs in the last 7 and 30 days, daily trends, and GitHub accounts with links to evidence |
 
+The Books page also displays searchable citation indexes, including Katz–Lindell. These list
+items already cited in Lean. Coverage statistics use the audit inventories.
+
 `pages.build` also writes a compact `search-index.json` (root-relative `viz/...` URLs for pages,
-areas, and audited books) consumed by the site-wide search palette. Pages embed their data and
+areas, and books) consumed by the site-wide search palette. Pages embed their data and
 need no remote scripts, so they also work opened from disk. They share light/dark theme tokens
 and `localStorage("viz-theme")` with `tools/stats/`, persist selection and filter state in the
 URL hash, and work at phone width. Every chart in the gallery has a dark version and a CSV of

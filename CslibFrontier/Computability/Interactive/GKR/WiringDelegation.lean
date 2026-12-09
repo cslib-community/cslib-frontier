@@ -14,8 +14,6 @@ import CslibFrontier.Computability.Complexity.Classes.IP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PolyTime
 
@@ -68,10 +66,7 @@ theorem wiringValueLanguage_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform en
   have hs := computableInPolySpace_evalWiringByEnumeration hu hw
   let encQ := encWiringMLEQuery I encI encUnary
   have hq := ComputableInPolyTime.fst encQ encNat
-  have _ := encWiringMLEQuery_layer_polyTime I encI encUnary hq
   have _ := hu.depth_polyTime.comp' (encWiringMLEQuery_index_polyTime I encI encUnary hq)
-  have _ := ComputableInPolyTime.binary_lt' (.const 0)
-    (encWiringMLEQuery_modulus_polyTime I encI encUnary hq)
   have hvalid : ComputableInPolyTime (fun u : WiringMLEQuery I × ℕ =>
       decide (u.1.layer < (C u.1.index).depth) && decide (0 < u.1.modulus))
       (encProd encQ encNat) encBool := by polytime

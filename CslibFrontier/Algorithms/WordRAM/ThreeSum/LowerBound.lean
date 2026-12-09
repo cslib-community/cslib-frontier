@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
 public import CslibFrontier.Algorithms.ThreeSum.Defs
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 
 /-!
 # Native 3SUM input-reading lower bound
@@ -159,18 +159,12 @@ theorem decidesInTime_lowerBound {B : Basis} {r κ n w : ℕ} {p : Program B r}
 
 private theorem exists_sublinear_bound {a : ℝ} (ha : a < 1) (c N : ℕ) :
     ∃ n : ℕ, N ≤ n ∧ c * ⌈(n : ℝ) ^ a⌉₊ + 2 < n := by
-  have hlim := ((tendsto_rpow_neg_atTop (sub_pos.mpr ha)).comp
-    (tendsto_natCast_atTop_atTop (R := ℝ))).const_mul ((c : ℝ) + 1)
-  have hp : -(1 - a) = a - 1 := by ring
-  simp only [hp, mul_zero, Function.comp_apply] at hlim
-  obtain ⟨n, hn, hs, hl⟩ := ((Filter.eventually_ge_atTop N).and
-    ((hlim.eventually_lt_const (by norm_num : (0 : ℝ) < 1 / 2)).and
-      (tendsto_natCast_atTop_atTop.eventually_gt_atTop (2 * (c : ℝ) + 6)))).exists
+  obtain ⟨n, hn, hdom⟩ := ((Filter.eventually_ge_atTop N).and
+    (tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_add_le_rpow ha one_pos (c : ℝ) ((c : ℝ) + 3)))).exists
   refine ⟨n, hn, ?_⟩
-  have hnpos : (0 : ℝ) < n := by linarith
-  rw [Real.rpow_sub hnpos, Real.rpow_one, ← mul_div_assoc, div_lt_iff₀ hnpos] at hs
-  have hnn := Real.rpow_nonneg hnpos.le a
-  have hceil := Nat.ceil_lt_add_one hnn
+  rw [Real.rpow_one] at hdom
+  have hceil := Nat.ceil_lt_add_one (Real.rpow_nonneg (Nat.cast_nonneg n) a)
   exact_mod_cast (by nlinarith [Nat.cast_nonneg (α := ℝ) c] : (c : ℝ) * ⌈(n : ℝ) ^ a⌉₊ + 2 < n)
 
 /-- The established native 3SUM decision notion cannot hold at any exponent below one on the

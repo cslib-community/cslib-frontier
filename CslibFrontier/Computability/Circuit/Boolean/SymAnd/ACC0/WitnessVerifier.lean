@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
@@ -888,14 +889,11 @@ private theorem exists_computableInO_witnessLength {r_w : ℕ} (hr : 0 < r_w) :
   have hnr_self (k : ℕ) : Nat.nthRoot r_w k ≤ k :=
     (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (n := r_w) (a := k) (Or.inl hr.ne'))
   have hroot : ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r_w x.length)
-      encBits encUnary := by
-    have hlen_bits : ComputableInPolyTime (fun x : List Bool => x.length) encBits encUnary := by
-      fun_prop
-    have hbin := ComputableInPolyTime.binary_nthRoot'
-      (ComputableInPolyTime.const (encIn := encBits) r_w)
-      (ComputableInPolyTime.unary_to_binary.comp hlen_bits)
-    exact ComputableInPolyTime.binary_to_unary_bounded hbin hlen_bits
-      (fun x => hnr_self x.length)
+      encBits encUnary :=
+    ComputableInPolyTime.binary_to_unary_bounded
+      (ComputableInPolyTime.binary_nthRoot' (.const r_w)
+        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
+      (by polytime) (fun x => hnr_self x.length)
   obtain ⟨Tr, Sr, hTr, hSr, hrootO⟩ := hroot.exists_computableInO
   obtain ⟨Cr, dr, hTr_le⟩ := hTr.exists_le
   have hpowO := ComputableInO.unary_two_pow.comp hrootO

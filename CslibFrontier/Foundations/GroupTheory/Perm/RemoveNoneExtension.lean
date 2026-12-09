@@ -54,4 +54,19 @@ theorem extendRemoveNone_apply_some (f : Perm (Option α)) (p : α → β) (base
     rw [hf] at he
     rw [extendRemoveNone, Option.some.inj he]
 
+/-- Extending twice over two nested removed points leaves the inner deleted step constant. -/
+theorem extendRemoveNone_extendRemoveNone_apply_some_none (g : Perm (Option (Option α)))
+    (p : α → β) (base₁ base₂ : β) :
+    extendRemoveNone g (extendRemoveNone (Equiv.removeNone g) p base₁) base₂ (g (some none)) =
+      extendRemoveNone g (extendRemoveNone (Equiv.removeNone g) p base₁) base₂ (some none) := by
+  rw [extendRemoveNone_apply_some, ← extendRemoveNone_none, extendRemoveNone_some]
+
+/-- Extending twice over two nested removed points maps each doubly retained successor to the
+doubly reduced permutation's successor value. -/
+theorem extendRemoveNone_extendRemoveNone_apply_some_some (g : Perm (Option (Option α)))
+    (p : α → β) (base₁ base₂ : β) (a : α) :
+    extendRemoveNone g (extendRemoveNone (Equiv.removeNone g) p base₁) base₂ (g (some (some a))) =
+      p (Equiv.removeNone (Equiv.removeNone g) a) := by
+  rw [extendRemoveNone_apply_some, extendRemoveNone_apply_some]
+
 end Equiv.Perm

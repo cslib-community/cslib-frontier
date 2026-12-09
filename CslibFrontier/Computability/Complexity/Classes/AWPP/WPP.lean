@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.AWPP
 public import CslibFrontier.Computability.Complexity.Classes.WPP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Wide gaps are almost-wide gaps
@@ -42,22 +42,18 @@ variable {α : Type} {enc : α ↪ List Bool}
 theorem WPP_subset_AWPP : WPP enc ⊆ AWPP enc := by
   rintro A ⟨g, hg, f, hf, hf0, hrange, hA⟩
   let k a := (f a * f a).toNat
-  have hk : ComputableInPolyTime k enc encNat :=
-    ComputableInPolyTime.intBin_toNat.comp (hf.intBin_mul' hf)
+  have hk : ComputableInPolyTime k enc encNat := by polytime [k]
   let r a := (encNat (k a)).length
-  have hr : ComputableInPolyTime r enc encUnary :=
-    (ComputableInPolyTime.encoding_length encNat).comp hk
+  have hr : ComputableInPolyTime r enc encUnary := by polytime [r]
   let D a : ℤ := 2 ^ r a
   have hD : D ∈ GapP enc := by
     simpa only [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat, D] using
-      SharpP.natCast_mem_GapP
-        (mem_SharpP_of_polyTime (ComputableInPolyTime.binary_two_pow.comp hr))
+      SharpP.natCast_mem_GapP (mem_SharpP_of_polyTime (f := fun a => 2 ^ r a) (by polytime))
   let G := g * g
   have hG : G ∈ GapP enc := GapP.mul_mem hg hg
   have hnum := GapP.sub_mem' (GapP.add_mem (GapP.mul_mem hG hD) (GapP.mul_mem hG hD))
     (GapP.mul_mem hG hG)
-  refine mem_AWPP_of_polyTime_exponent hnum
-    ((ComputableInPolyTime.unary_add.comp (hr.prod hr))) (fun a => ?_)
+  refine mem_AWPP_of_polyTime_exponent hnum (r := fun a => r a + r a) (by polytime) (fun a => ?_)
   have hkcast : (k a : ℤ) = f a * f a := Int.toNat_of_nonneg (mul_self_nonneg _)
   have hkpos : 0 < k a := by have := mul_self_pos.mpr (hf0 a); omega
   have hrs : r a = (k a).size := by simp [r, encNat_apply, Nat.size_eq_bits_len]
@@ -71,7 +67,7 @@ theorem WPP_subset_AWPP : WPP enc ⊆ AWPP enc := by
   have hupp : (k a : ℤ) ≤ D a := by
     dsimp only [D]
     exact mod_cast hrs ▸ (Nat.lt_size_self (k a)).le
-  simp only [Pi.sub_apply, Pi.add_apply, Pi.mul_apply, Function.comp_apply, pow_add]
+  simp only [Pi.sub_apply, Pi.add_apply, Pi.mul_apply, pow_add]
   change (0 ≤ G a * D a + G a * D a - G a * G a ∧
       G a * D a + G a * D a - G a * G a ≤ D a * D a) ∧
     (a ∈ A → 2 * (D a * D a) ≤ 3 * (G a * D a + G a * D a - G a * G a)) ∧

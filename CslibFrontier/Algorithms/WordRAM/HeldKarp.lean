@@ -347,7 +347,6 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
   have hmul : I.n + 1 ≤ 2 ^ I.n * (I.n + 1) := Nat.le_mul_of_pos_left _ hpow1
   have hpow_mul : 2 ^ I.n ≤ 2 ^ I.n * (I.n + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [setupCode, setupInit, hn_mem]
   wram_loop_count
     (fun k y => y.mem = (Data.init I.encode : Data 18).mem ∧ y.regs rDpBase = 2 + k * (I.n + 1))
@@ -544,7 +543,6 @@ private theorem exec_targetStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
   have hsq : I.n + 1 ≤ (I.n + 1) * (I.n + 1) := Nat.le_mul_self _
   have hfit_addr : Fits w (dp0 + mask * (I.n + 1) + tIdx) := fit_table_cell hwS hlt ht_lt
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [targetStep, targetInit]
   wram_loop_count
     (fun k u => u.mem = st.mem ∧ BitRegs I k u ∧
@@ -593,7 +591,6 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
   have hmask_mul : (mask + 1) * (I.n + 1) ≤ 2 ^ I.n * (I.n + 1) := Nat.mul_le_mul_right _ hlt
   have hwS := hw.1
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [maskStep, maskZeroT]
   wram_loop_count
     (fun tIdx st => DistIntact I st.mem ∧ TableInv I mask st.mem ∧

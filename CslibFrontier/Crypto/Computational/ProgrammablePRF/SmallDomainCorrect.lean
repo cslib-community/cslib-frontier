@@ -287,10 +287,6 @@ private noncomputable def emptyBinTest : Distinguisher := fun n word => do
   pure ((listRows (2 ^ statBallBits ballBits n) n word).all fun row =>
     !decide (row.take (binBits n) = bin))
 
-/-- A bin index has `b` bits. -/
-private theorem leafBin_lt (b : ℕ) (y : List Bool) : leafBin b y < 2 ^ b :=
-  (binaryValue_lt_two_pow _).trans_le (Nat.pow_le_pow_right two_pos (List.length_take_le _ _))
-
 /-- Shifting `ℓ` by `j` modulo `2 ^ b` gives `t` exactly when `ℓ` is `t - j` in `Fin (2 ^ b)`. -/
 private theorem add_mod_eq_iff {b ℓ t : ℕ} (hℓ : ℓ < 2 ^ b) (ht : t < 2 ^ b) (j : Fin (2 ^ b)) :
     (ℓ + j) % 2 ^ b = t ↔ ℓ = ((⟨t, ht⟩ : Fin (2 ^ b)) - j : Fin (2 ^ b)) := by
@@ -531,9 +527,11 @@ private theorem isPPT_emptyBinTest {binBits ballBits : ℕ → ℕ}
   unfold IsPPT emptyBinTest
   realize_ppt
 
-/-- **Programming correctness of Figure 2 on GGM**, one component toward Theorem 5.1 of
-[GhoshalZhouShiPeng2025]; Theorem 5.1's XOR functional programming privacy and its entry in the
-results inventory are left to the later parts of #12289. Figure 2 on the GGM tree of a secure
+/-- **Programming correctness of Figure 2 on GGM**, one component of Theorem 5.1 of
+[GhoshalZhouShiPeng2025], which `PseudorandomGenerator.smallDomainPRF_secure` (in
+`CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity`) states in full, with the
+privacy of `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPrivacy`, and the results
+inventory registers as `small-domain-pprf`. Figure 2 on the GGM tree of a secure
 length-doubling generator satisfies programming correctness when the number of balls
 `m = 2 ^ ballBits λ` is polynomially bounded and `ω(n · log λ)` for `n = 2 ^ binBits λ` bins, with
 logarithms computable in polynomial time (which the construction needs to be uniform strict PPT).

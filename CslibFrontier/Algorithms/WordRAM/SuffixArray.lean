@@ -329,7 +329,6 @@ private theorem kasaiSetupAndZero_spec (I : KasaiInput) {w : ℕ}
   obtain ⟨hm1, hm2, htxt, hsa⟩ := init_kasaiEncode I
   let n := I.text.length
   let m := I.sa.length
-  refine WP.exists_execWithin ?_
   wram_exec * [kasaiSetup, kasaiZeroInit, Data.init_regs, hm1, hm2]
   refine WP.of_execWithin (zeroFill_exec (cur := t0) (stop := out) (zero := zero) (one := one)
     (by decide) (by decide) (by decide) (by wram_simp) (by wram_simp) ?_ ?_).within ?_
@@ -382,7 +381,6 @@ private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
   let m := I.sa.length
   let P (r : ℕ) (s : Data 20) : Prop :=
     KasaiMem I (rankArray n (I.sa.take r)).toList (List.replicate n 0) s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [scatterCode]
   wram_loop_count P limit m cost 6 [hrx₁.sl_eq]
   · intro r hr v m' hidx hmem'
@@ -583,9 +581,7 @@ theorem kasaiCode_exec (I : KasaiInput) {w : ℕ}
       Block.HoldsList (3 + I.text.length) I.sa y.mem := by
   refine WP.exists_execWithin ?_
   unfold kasaiCode
-  refine WP.seq ?_
   wram_call (kasaiSetupAndZero_spec I hw) with x₁ ⟨hrx₁, hmem₁⟩
-  refine WP.seq ?_
   wram_call (scatterCode_spec I hw x₁ hrx₁ hmem₁) with x₂ ⟨hrx₂, hmem₂⟩
   wram_exec * [kasaiMainCode]
   wram_loop_potential (KasaiLoopInv I) potential (kasaiPotential I) [hrx₂.tl_eq, hrx₂.out_eq]
@@ -855,7 +851,6 @@ private theorem cmpSuffixCode_spec (I : SearchInput) {w : ℕ}
     ∃ s', ExecWithin w cmpSuffixCode s s' (16 * I.pat.length + 23) ∧
       s'.regs resReg = encodeOrd (cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg]) ∧
       s'.mem = s.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec * [cmpSuffixCode, cmpPrep, hs.sa_holds.get (s.regs midReg) hm]
   wram_call (cmpLoop_spec I hw I.pat.length _ (by wram_simp) (by struct_frame hs)
     (by wram_simp) (by wram_simp)) framed with v m ⟨hres, hmem⟩
@@ -925,7 +920,6 @@ private theorem twoBisections_spec (I : SearchInput) {w : ℕ}
       refine ⟨by struct_frame hs, by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_⟩
       wram_simp [hres, probeBelow, hget]
       cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
-  refine WP.exists_execWithin ?_
   wram_exec * [searchSetup, twoBisectionsCode, Data.init_regs, hm1, hm2, hm3]
   wram_call (searchBisect_exec I hw _ (hprobe true)
     (by constructor <;> first | assumption | wram_simp)
@@ -955,7 +949,6 @@ theorem rangeSearchCode_exec (I : SearchInput) {w : ℕ}
       Block.HoldsList (4 + I.text.length + I.sa.length) I.pat y.mem := by
   refine WP.exists_execWithin ?_
   unfold rangeSearchCode
-  refine WP.seq ?_
   wram_call (twoBisections_spec I hw) with x₂ ⟨hrx₂, hx₂_sv, hx₂_lo⟩
   wram_exec * [rangeSearchFinish]
   refine ⟨?_, by wram_simp [hrx₂.out_eq], by wram_simp [hrx₂.out_eq]; fits,

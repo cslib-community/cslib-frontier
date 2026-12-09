@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtractio
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashReduction
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Game-Based Bounds for Pseudoentropy Extraction and Prediction
@@ -167,14 +167,11 @@ private theorem constLabelDistinguisher_ideal_succProbability {Observation Label
           PMF.pure (decide (digest = hash n key (List.replicate (count n) (labelFn n)))) := by
     simp only [pmf_norm, extractLabelsIdealGame, extractLabelsIdeal, constLabelDistinguisher]
     exact PMF.bind_const _ _
-  have htrue : (extractLabelsIdealGame (fun m => (·, labelFn m) <$> obsSource m) count outputBits
-      seed (constLabelDistinguisher count outputBits labelFn hash) n) true =
-      ((2 : ℝ≥0∞)⁻¹ ^ outputBits n) := by
-    rw [hideal, PMF.bind_apply]
-    simp only [bind_pure_decide_eq_apply_true', uniformOfFintype_apply, BitString,
-      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
-      ENNReal.inv_pow, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  ennreal_to_nnreal [Game.succProbability] using htrue
+  rw [Game.succProbability_eq_iff_apply_true_eq, hideal, PMF.bind_apply]
+  simp only [bind_pure_decide_eq_apply_true', uniformOfFintype_apply, BitString,
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+    ENNReal.inv_pow, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+    ENNReal.coe_pow, ENNReal.coe_inv two_ne_zero, ENNReal.coe_ofNat]
 
 /-- Zero-entropy lower-bound attack on repeated extraction: when the source outputs a deterministic
 label `labelFn n`, `constLabelDistinguisher` achieves distinguishing advantage

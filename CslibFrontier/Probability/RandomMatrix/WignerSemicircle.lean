@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.Polynomial.Basic
@@ -503,12 +504,10 @@ private theorem integral_inv_one_add_mul_exp {w : ℂ} (hw : ‖w‖ < 1) :
   have hgap : 0 < 1 - ‖w‖ := sub_pos.mpr hw
   refine eq_of_forall_dist_le fun ε hε => ?_
   obtain ⟨K, hK⟩ : ∃ K : ℕ, 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) ≤ ε := by
-    have htend : Filter.Tendsto
-        (fun K : ℕ => 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖))) Filter.atTop (nhds 0) := by
-      have h0 := (((tendsto_pow_atTop_nhds_zero_of_lt_one (norm_nonneg w) hw).comp
-        (Filter.tendsto_add_atTop_nat 1)).div_const (1 - ‖w‖)).const_mul (2 * π)
-      simpa only [Function.comp_def, zero_div, mul_zero] using h0
-    exact (htend.eventually (ge_mem_nhds hε)).exists
+    obtain ⟨K, hK⟩ := ((Filter.tendsto_add_atTop_nat 1).eventually
+      (Real.eventually_mul_pow_lt (2 * π / (1 - ‖w‖)) ‖w‖ (by rw [abs_norm]; exact hw) hε)).exists
+    exact ⟨K, by linarith [show 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) =
+      2 * π / (1 - ‖w‖) * ‖w‖ ^ (K + 1) by ring]⟩
   have hiA : IntervalIntegrable (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹)
       volume (-π) π :=
     Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) (one_add_mul_exp_ne_zero hw)) _ _
