@@ -90,7 +90,8 @@ open Finset
 `(finrank F U - finrank F U') + (finrank F V - finrank F V') + (finrank F W - finrank F W')`
 over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes identically
 (for finite-dimensional `U, V, W`, each term is the exact subspace codimension). -/
-@[expose, nolint unusedArguments] noncomputable def trilinearSliceRank {F U V W : Type*} [Field F]
+@[expose, nolint unusedArguments]
+noncomputable def trilinearSliceRank {F U V W : Type*} [Field F]
     [AddCommGroup U] [Module F U] [FiniteDimensional F U]
     [AddCommGroup V] [Module F V] [FiniteDimensional F V]
     [AddCommGroup W] [Module F W] [FiniteDimensional F W]
@@ -103,7 +104,8 @@ over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes 
 
 /-- Mode-1 analytic rank `-Real.logb |F| ((∑ u : U, |F| ^ (-rank (T u))) / |U|)` of a trilinear
 form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` over a finite field `F`. -/
-@[expose, nolint unusedArguments] noncomputable def trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
+@[expose, nolint unusedArguments]
+noncomputable def trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
     [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
     [AddCommGroup V] [Module F V] [FiniteDimensional F V]
     [AddCommGroup W] [Module F W] [FiniteDimensional F W]
