@@ -33,22 +33,25 @@ The proof is the Rényi route of order 2 at the measure level.
 * *One Gaussian:* the law `𝓝(m₀, v)` has density `f` with respect to `𝓝(m₁, v)`, obtained by
   exponential tilting (`Cslib.Probability.gaussianReal_tilted_mul`), and
   `∫ f² d𝓝(m₁, v) = exp ((m₀ - m₁)² / v)`, from the moment generating function. This is the
-  Rényi divergence `D₂ = (m₀ - m₁)² / v` of [Mironov2017, Proposition 7, p. 270] at order `α = 2`.
+  Rényi divergence `D₂ = (m₀ - m₁)² / v` of [Mironov2017, §VI, Proposition 7] at order `α = 2`.
 * *Products:* densities and their second moments multiply over independent coordinates
   (`MeasureTheory.Measure.pi_withDensity`, `MeasureTheory.lintegral_fintype_prod_eq_prod`), so the
   record's second moment is `exp (∑ j, ∑ k, (m s j k - m s' j k)² / v)`.
 * *Conversion:* if `μ = ν.withDensity f` and `∫ f² dν ≤ exp D`, then
-  `μ A ≤ exp (D + log (1 / δ)) · ν A + δ` for every measurable `A` and `0 < δ`
+  `μ A ≤ exp (D + log (1 / δ)) · ν A + δ` for every set `A` and `0 < δ`
   (`Cslib.Privacy.measure_le_of_lintegral_sq_le`). This is the conversion from Rényi to
-  approximate differential privacy [Mironov2017, Proposition 3, p. 267] at order `α = 2`. Mironov
+  approximate differential privacy [Mironov2017, §IV, Proposition 3] at order `α = 2`. Mironov
   proves it from the probability-preservation inequality, by Hölder's inequality
-  [Mironov2017, Proposition 10]; here the pointwise inequality `f ≤ r f² + 1 / r` with
+  [Mironov2017, Appendix, Proposition 10]; here the pointwise inequality `f ≤ r f² + 1 / r` with
   `r = δ / exp D` gives it in one step.
 
 The analytic Gaussian mechanism [BalleWang2018, Theorem 8] calibrates the noise exactly through
 the Gaussian distribution function and gives smaller `ε` for the same `δ`; it is not proved here.
 Unlike the classical Gaussian-mechanism theorem [DworkRoth2014, Theorem A.1], the bound here
 holds for every `ε` (no restriction to `ε < 1`).
+
+Locators for [Mironov2017] are section and proposition numbers, checked against the CSF 2017
+proceedings version (pp. 263–275), where Propositions 3, 7 and 10 are on pp. 267, 270 and 275.
 
 ## Main results
 
@@ -86,26 +89,29 @@ private theorem le_ofReal_mul_sq_add (x : ℝ≥0∞) {r : ℝ} (hr : 0 < r) :
   nlinarith [ENNReal.toReal_nonneg (a := x)]
 
 /-- **Rényi order 2 to approximate closeness, for measures.** If `μ` has density `f` with respect
-to `ν` and `∫ f² dν ≤ exp D`, then `μ A ≤ exp (D + log (1 / δ)) · ν A + δ` for every measurable
-`A` and every `0 < δ`: the case `α = 2` of [Mironov2017, Proposition 3, p. 267]. -/
-theorem measure_le_of_lintegral_sq_le {μ ν : Measure Ω} {f : Ω → ℝ≥0∞} (hf : Measurable f)
+to `ν` and `∫ f² dν ≤ exp D`, then `μ A ≤ exp (D + log (1 / δ)) · ν A + δ` for every set `A`
+and every `0 < δ`: the case `α = 2` of [Mironov2017, §IV, Proposition 3]. -/
+theorem measure_le_of_lintegral_sq_le {μ ν : Measure Ω} {f : Ω → ℝ≥0∞}
     (hμ : μ = ν.withDensity f) {D : ℝ} (hD : ∫⁻ x, f x ^ 2 ∂ν ≤ ENNReal.ofReal (exp D))
-    {δ : ℝ} (hδ : 0 < δ) {A : Set Ω} (hA : MeasurableSet A) :
+    {δ : ℝ} (hδ : 0 < δ) {A : Set Ω} :
     μ A ≤ ENNReal.ofReal (exp (D + log (1 / δ))) * ν A + ENNReal.ofReal δ := by
+  obtain ⟨t, hAt, ht, hνt⟩ : ∃ t, A ⊆ t ∧ MeasurableSet t ∧ ν t = ν A :=
+    ⟨_, subset_toMeasurable ν A, measurableSet_toMeasurable ν A, measure_toMeasurable A⟩
   set r := δ / exp D
   have hr : 0 < r := by positivity
-  have hpt (x : Ω) : A.indicator f x ≤
-      ENNReal.ofReal r * f x ^ 2 + ENNReal.ofReal (1 / r) * A.indicator 1 x := by
-    by_cases hx : x ∈ A
+  have hpt (x : Ω) : t.indicator f x ≤
+      ENNReal.ofReal r * f x ^ 2 + ENNReal.ofReal (1 / r) * t.indicator 1 x := by
+    by_cases hx : x ∈ t
     · simpa [hx] using le_ofReal_mul_sq_add (f x) hr
     · simp [hx]
-  calc μ A = ∫⁻ x, A.indicator f x ∂ν := by rw [hμ, withDensity_apply _ hA, lintegral_indicator hA]
-    _ ≤ ∫⁻ x, (ENNReal.ofReal r * f x ^ 2 + ENNReal.ofReal (1 / r) * A.indicator 1 x) ∂ν :=
+  calc μ A ≤ μ t := measure_mono hAt
+    _ = ∫⁻ x, t.indicator f x ∂ν := by rw [hμ, withDensity_apply _ ht, lintegral_indicator ht]
+    _ ≤ ∫⁻ x, (ENNReal.ofReal r * f x ^ 2 + ENNReal.ofReal (1 / r) * t.indicator 1 x) ∂ν :=
         lintegral_mono hpt
     _ = ENNReal.ofReal r * ∫⁻ x, f x ^ 2 ∂ν + ENNReal.ofReal (1 / r) * ν A := by
-        rw [lintegral_add_left ((hf.pow_const 2).const_mul _), lintegral_const_mul _
-          (hf.pow_const 2), lintegral_const_mul _ (measurable_one.indicator hA),
-          lintegral_indicator_one hA]
+        rw [lintegral_add_right _ ((measurable_one.indicator ht).const_mul _),
+          lintegral_const_mul' _ _ ENNReal.ofReal_ne_top,
+          lintegral_const_mul _ (measurable_one.indicator ht), lintegral_indicator_one ht, hνt]
     _ ≤ ENNReal.ofReal r * ENNReal.ofReal (exp D) + ENNReal.ofReal (1 / r) * ν A := by gcongr
     _ = ENNReal.ofReal (exp (D + log (1 / δ))) * ν A + ENNReal.ofReal δ := by
         rw [← ENNReal.ofReal_mul hr.le, add_comm, exp_add, exp_log (by positivity)]
@@ -175,14 +181,14 @@ theorem pairwiseClose_pi_gaussianReal {S : Type*} {N d : ℕ} (m : S → Fin N �
     (hm : ∀ s s', ∑ j, ∑ k, (m s j k - m s' j k) ^ 2 ≤ E) {δ : ℝ} (hδ : 0 < δ) :
     PairwiseClose (fun s => Measure.pi fun j => Measure.pi fun k => gaussianReal (m s j k) v)
       (E / σsq + log (1 / δ)) (ENNReal.ofReal δ) := by
-  intro s s' A hA
+  intro s s' A _
   have hv0 : v ≠ 0 := by
     rintro rfl
     simp only [NNReal.coe_zero] at hv
     linarith
-  obtain ⟨f, hf, hμ, hc⟩ := exists_pi_eq_withDensity fun j =>
+  obtain ⟨f, -, hμ, hc⟩ := exists_pi_eq_withDensity fun j =>
     exists_pi_eq_withDensity fun k => exists_gaussianReal_eq_withDensity (m s j k) (m s' j k) hv0
-  refine measure_le_of_lintegral_sq_le hf hμ (hc.trans_le (ENNReal.ofReal_le_ofReal ?_)) hδ hA
+  refine measure_le_of_lintegral_sq_le hμ (hc.trans_le (ENNReal.ofReal_le_ofReal ?_)) hδ
   rw [exp_le_exp]
   have hE : 0 ≤ E := (by simp : (0 : ℝ) ≤ ∑ j, ∑ k, (m s j k - m s j k) ^ 2).trans (hm s s)
   calc ∑ j, ∑ k, (m s j k - m s' j k) ^ 2 / (v : ℝ)
