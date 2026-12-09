@@ -149,8 +149,9 @@ register_result "semantic-sigma-pi-sigma-size-from-rank" where
     sets of at most k of n − r coordinates. Both forms of Lemma 4.7 are listed under \
     corollaries: they are stated over any space of \
     functions of degree at most k (the source takes all of them) and for functions computed by \
-    product terms of rank at least r. Not claimed: Theorem 4.5 and Corollary 4.6 (bounded \
-    bottom degree) and the applications of Sections 6 and 7."
+    product terms of rank at least r. Theorem 4.5 and Corollary 4.6 (bounded bottom degree) are \
+    the entry semantic-sigma-pi-sigma-pi-size-from-rank. Not claimed: the applications of \
+    Sections 6 and 7."
 
 register_result "semantic-sigma-pi-sigma-pi-size-from-rank" where
   title := "Alekseev et al.: size of semantic ΣΠΣΠ[w] polynomial calculus refutations from the \
