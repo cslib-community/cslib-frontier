@@ -285,15 +285,18 @@ private theorem modVal_basePDigits_zero (p : ℕ) (g : List ℕ) :
     rw [basePDigits_zero_val, zero, List.map_const', List.length_range]
   rw [h, modVal_zero]
 
-/-- For `1 < p`, `basePDigits p g.length 1` represents `1` in `ModRing p g`. -/
-private theorem modVal_basePDigits_one {p : ℕ} (hp : 1 < p) (g : List ℕ) :
+/-- `basePDigits p g.length 1` represents `1` in `ModRing p g`. -/
+private theorem modVal_basePDigits_one (p : ℕ) (g : List ℕ) :
     modVal p g (basePDigits p g.length 1) = 1 := by
+  rcases eq_or_ne p 1 with rfl | hp
+  · exact (subsingleton_of_zero_eq_one
+      ((natCast_modulus (n := 1) (fl := g)).symm.trans Nat.cast_one)).elim _ _
   have h : basePDigits p g.length 1 = one g := by
     cases g with
     | nil => rfl
     | cons _ _ =>
-      rw [List.length_cons, basePDigits_succ, Nat.mod_eq_of_lt hp, Nat.div_eq_of_lt hp,
-        basePDigits_zero_val]
+      rw [List.length_cons, basePDigits_succ, Nat.one_mod_eq_one.2 hp,
+        Nat.div_eq_zero_iff.2 (by omega), basePDigits_zero_val]
       refine List.ext_getElem (by simp [one]) fun i _ _ => ?_
       cases i <;> simp [one]
   rw [h, modVal_one]
@@ -342,10 +345,11 @@ private theorem exists_irreducible_monic_natDegree_eq {p : ℕ} [Fact p.Prime] {
 
 /-- `(monicOf g).map (Int.castRingHom (ZMod p))` is irreducible over `ZMod p` iff
 `isIrreducibleMonicP p (p ^ g.length) g = true`. -/
-private theorem irreducible_iff_isIrreducibleMonicP {p : ℕ} [Fact p.Prime] {g : List ℕ}
-    (hg : 1 ≤ g.length) :
+private theorem irreducible_iff_isIrreducibleMonicP {p : ℕ} [Fact p.Prime] {g : List ℕ} :
     Irreducible ((monicOf g).map (Int.castRingHom (ZMod p))) ↔
       isIrreducibleMonicP p (p ^ g.length) g = true := by
+  rcases Nat.lt_or_ge g.length 1 with hg0 | hg
+  · simp [monicOf, Nat.lt_one_iff.mp hg0, isIrreducibleMonicP]
   have hp : p.Prime := Fact.out
   have hm : ((monicOf g).map (Int.castRingHom (ZMod p))).Monic := (monic_monicOf g).map _
   have hdom : Irreducible ((monicOf g).map (Int.castRingHom (ZMod p))) ↔
@@ -398,7 +402,7 @@ private theorem leastIrreducibleMonicP_spec {p : ℕ} [Fact p.Prime] {w : ℕ} (
   have hdig₀ : basePDigits p w c₀ = g₀ := hg₀_len ▸ basePDigits_evalCoeffList hp.pos g₀ hg₀_lt
   have hok₀ : isIrreducibleMonicP p (p ^ w) (basePDigits p w c₀) = true := by
     rw [hdig₀, ← hg₀_len]
-    exact (irreducible_iff_isIrreducibleMonicP (hg₀_len.symm ▸ hw)).1 hg₀_irr
+    exact irreducible_iff_isIrreducibleMonicP.1 hg₀_irr
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
     ((List.find?_isSome (p := fun c => isIrreducibleMonicP p (p ^ w) (basePDigits p w c))).2
       ⟨c₀, List.mem_range.2 hc₀_lt, hok₀⟩)
@@ -409,7 +413,7 @@ private theorem leastIrreducibleMonicP_spec {p : ℕ} [Fact p.Prime] {w : ℕ} (
   have hlen : (basePDigits p w c).length = w := length_basePDigits p w c
   rw [hres]
   refine ⟨hlen, mem_basePDigits_lt hp.pos w c, ?_⟩
-  rw [irreducible_iff_isIrreducibleMonicP (hlen.symm ▸ hw), hlen]
+  rw [irreducible_iff_isIrreducibleMonicP, hlen]
   exact htest
 
 /-! #### Multiplicative inverse and `FieldOps` instance for `ModRing p g` -/
@@ -464,7 +468,7 @@ private theorem extOps_lawful {p : ℕ} [Fact p.Prime] {g : List ℕ}
       toField_mul := modVal_mulMod hp.pos
       toField_inv := modVal_extInv
       toField_node_zero := modVal_basePDigits_zero p g
-      toField_node_one := modVal_basePDigits_one hp.one_lt g
+      toField_node_one := modVal_basePDigits_one p g
       node_injOn := node_injOn_range hp.pos g }
 
 /-! #### Polynomial-time certificates for `ModSumCheck` operations -/
@@ -500,19 +504,14 @@ private lemma basePDigits_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (h
         have hmod : st.1 % p < p := Nat.mod_lt _ hp
         enc_len [encList_append]⟩)
 
-private lemma listUnaryToBinary {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encUnary)) :
-    ComputableInPolyTime l encIn (encList encNat) := by
-  simpa only [Function.comp_def, List.map_id'] using (map unary_to_binary).comp hl
-
-private lemma listBinaryToUnary_of_lt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
+private lemma listBinaryToUnary_of_le {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     {l : γ → List ℕ} (hl : ComputableInPolyTime l encIn (encList encNat))
-    (hlt : ∀ x, ∀ a ∈ l x, a < p) :
+    (hle : ∀ x, ∀ a ∈ l x, a ≤ p) :
     ComputableInPolyTime l encIn (encList encUnary) :=
   ((map (binary_min_unary' (const p) id')).comp hl).of_enc_eq fun x => by
     congr 1
     exact (l x).map_id.symm.trans
-      (List.map_congr_left fun a ha => (Nat.min_eq_right (hlt x a ha).le).symm)
+      (List.map_congr_left fun a ha => (Nat.min_eq_right (hle x a ha)).symm)
 
 private lemma zero_pt {γ : Type} {encIn : γ ↪ List Bool} {g : γ → List ℕ}
     (hg : ComputableInPolyTime g encIn (encList encUnary)) :
@@ -528,21 +527,22 @@ private lemma addSmulMod_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp
     (hb : ComputableInPolyTime b encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => addSmulMod p (g x) (a x) (k x) (b x))
       encIn (encList encUnary) :=
-  listBinaryToUnary_of_lt p
-    (computableInPolyTime_addSmulMod (const p) (listUnaryToBinary hg) (listUnaryToBinary ha)
-      (unary_to_binary.comp hk) (listUnaryToBinary hb))
-    fun _ _ => lt_of_mem_addSmulMod hp
+  listBinaryToUnary_of_le p
+    (computableInPolyTime_addSmulMod (const p) (hg.reencodeList unary_to_binary)
+      (ha.reencodeList unary_to_binary) (unary_to_binary.comp hk)
+      (hb.reencodeList unary_to_binary))
+    fun _ _ h => (lt_of_mem_addSmulMod hp h).le
 
 private lemma extConst_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
     {g : γ → List ℕ} {c : γ → ℕ}
     (hg : ComputableInPolyTime g encIn (encList encUnary))
     (hc : ComputableInPolyTime c encIn encUnary) :
     ComputableInPolyTime (fun x => extConst p (g x) (c x)) encIn (encList encUnary) := by
-  have hg' := listUnaryToBinary hg
-  exact listBinaryToUnary_of_lt p
+  have hg' := hg.reencodeList unary_to_binary
+  exact listBinaryToUnary_of_le p
     (computableInPolyTime_addSmulMod (const p) hg' (computableInPolyTime_zero hg')
       (unary_to_binary.comp hc) (computableInPolyTime_one hg'))
-    fun _ _ => lt_of_mem_addSmulMod hp
+    fun _ _ h => (lt_of_mem_addSmulMod hp h).le
 
 private lemma mulMod_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
     {g a b : γ → List ℕ}
@@ -550,10 +550,10 @@ private lemma mulMod_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0
     (ha : ComputableInPolyTime a encIn (encList encUnary))
     (hb : ComputableInPolyTime b encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => mulMod p (g x) (a x) (b x)) encIn (encList encUnary) :=
-  listBinaryToUnary_of_lt p
-    (computableInPolyTime_mulMod (const p) (fun _ => hp) (listUnaryToBinary hg)
-      (listUnaryToBinary ha) (listUnaryToBinary hb))
-    fun _ _ => lt_of_mem_mulMod hp
+  listBinaryToUnary_of_le p
+    (computableInPolyTime_mulMod (const p) (fun _ => hp) (hg.reencodeList unary_to_binary)
+      (ha.reencodeList unary_to_binary) (hb.reencodeList unary_to_binary))
+    fun _ _ h => (lt_of_mem_mulMod hp h).le
 
 private lemma isIrreducibleMonicP_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
     {q : γ → ℕ} {g : γ → List ℕ}
