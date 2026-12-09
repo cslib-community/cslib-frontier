@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 public import CslibFrontier.Computability.WordRAM.Allocation
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Tests for `update_simp`, `stride_omega`, and `PackedSlice`
@@ -305,6 +306,56 @@ private def shadowMap (x : ℕ) : ℕ := x + 1
 example (f g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (shadowMap : f = Function.update g a 7) :
     f k = g k := by
   update_simp [shadowMap]
+
+-- Ground `Fin` updates: false `k = a` checks must not emit bogus `decide` proofs (`update_simp`
+-- and `reduceUpdate`), and non-reducing `Classical.propDecidable` ground guards fail safely
+example (f5 : Fin 5 → ℕ) (f2 : Fin 2 → ℕ) (a b c : ℕ) :
+    Function.update (Function.update (Function.update f5 2 a) 3 b) 4 c 3 = b ∧
+      Function.update (Function.update f2 0 a) 1 b 0 = a ∧
+      (@ite ℕ (∃ n : ℕ, n = 0) (Classical.propDecidable _) 10 20) = 10 := by
+  refine ⟨by update_simp, by simp only [reduceUpdate], ?_⟩
+  let _ : Decidable (∃ n : ℕ, n = 0) := Classical.propDecidable _
+  fail_if_success update_simp
+  simp
+
+-- Symbolic-modulus `Fin` literals: `(2 : Fin (11 + r)) ≠ 1` discharges via `omega` without
+-- calling `decide`, whereas unconstrained `Fin (n + 1)` refuses (counterexample `n = 0`)
+example (r : ℕ) (f : Fin (11 + r) → ℕ) (v₁ v₂ : ℕ) :
+    Function.update (Function.update f 1 v₁) 7 v₂ 2 = f 2 := by
+  update_simp
+
+example (n : ℕ) (f : Fin (n + 1) → ℕ) (v : ℕ) (h : Function.update f 1 v 2 = f 2) :
+    Function.update f 1 v 2 = f 2 := by
+  fail_if_success update_simp
+  exact h
+
+-- `Fin.mk`, `Fin.castAdd`, and unfolded `Fin`-returning definitions via `Fin.ne_of_val_ne`
+private def testFinReg (j : Fin 3) : Fin 128 := ⟨91 + j.val, by omega⟩
+
+example (f : Fin 128 → ℕ) (i : Fin 128) (hi : i.val < 88 ∨ 96 ≤ i.val) (v : ℕ) :
+    Function.update f (testFinReg 2) v i = f i := by
+  update_simp [testFinReg]
+
+example (r : ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r) (v₁ v₂ : ℕ) :
+    Function.update (Function.update f ⟨r + 4, by omega⟩ v₁) ⟨r + 1, by omega⟩ v₂
+      (Fin.castAdd 5 b) = f (Fin.castAdd 5 b) := by
+  update_simp
+
+-- `Data.havoc_mem` reduces directly (applied and unapplied), and `update_simp using` simplifies
+-- both goal and hypothesis types before closing
+example (c : Code .standard 4) (x : Data 4) (v : Fin 4 → ℕ) (m : ℕ → ℕ) (a : ℕ)
+    (P : (ℕ → ℕ) → Prop) (hP : P (Data.havoc c x v m).mem) (hm : m a = 5) :
+    ((Data.havoc c x v m).write (a + 1) 9).mem a = 5 ∧ P ((Data.havoc c x v m).set 0 7).mem := by
+  refine ⟨by update_simp using hm, by update_simp using hP⟩
+
+-- Outer metavariable safety: `tryDecide?` and `tryFinValNe?` never assign outer mvars
+example (r : ℕ) (f2 : Fin 2 → ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r) (v : ℕ) :
+    ∃ x : ℕ, Function.update f2 0 v 1 = f2 1 ∧
+      Function.update f ⟨r + 4, by omega⟩ v (Fin.castAdd 5 b) = f (Fin.castAdd 5 b) ∧ x = 42 := by
+  refine ⟨?x, ?h1, ?h2, ?h3⟩
+  case h1 => update_simp
+  case h2 => update_simp
+  case h3 => exact rfl
 
 end UpdateSimpTests
 

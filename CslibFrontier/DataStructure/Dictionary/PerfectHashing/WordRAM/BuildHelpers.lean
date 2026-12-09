@@ -369,7 +369,7 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       by_cases hjeq : multiplyShift w₀ M₀ seed x = j
       · simp [x, hjeq]
       · update_simp
-        simp [x, hjeq, Data.havoc_mem]
+        simp [x, hjeq]
     · wram_simp [show a ≠ workBase + multiplyShift w₀ M₀ seed x by omega, hframe a ha]
   · intro v m _ hI
     wram_simp [I, Data.havoc_mem] at hI ⊢
