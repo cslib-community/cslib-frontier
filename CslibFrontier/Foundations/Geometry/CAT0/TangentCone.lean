@@ -36,6 +36,11 @@ The *logarithm* `log o y = pt o y |o y|` keeps the distance to `o` as the norm
 * `Cslib.CAT0.Tangent.log`: the logarithm map.
 * `Cslib.CAT0.Tangent.tangentCone`: the cone and its logarithm.
 
+## Main results
+
+* `Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`: the first-variation angle inequality at a
+  barycenter.
+
 ## References
 
 * [M. R. Bridson and A. Haefliger, *Metric Spaces of Non-Positive Curvature*, II.3.18 and

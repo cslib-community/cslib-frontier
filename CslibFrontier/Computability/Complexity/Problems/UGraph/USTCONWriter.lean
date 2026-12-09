@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.UGraph
 public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
-import CslibFrontier.Computability.Complexity.Problems.STCON.Header
 
 /-!
 # Writing instances of undirected connectivity from undirected graphs in logarithmic space
@@ -123,7 +122,7 @@ private theorem reachesOut_rows {N : ℕ} (hN : ∀ r c, numV.eval [G.n, r, c] =
         (List.range N).map (entryOf within position endpoint G r)) ∧ ∀ x ∈ regs, x ≤ B := by
   simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
     (fun r c => [G.n, r, c]) (fun r c => [entryOf within position endpoint G r c])
-    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩) hB
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
     (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
     (fun _ _ => by simp) (fun _ _ => by simp) hN
     (fun hr hc => bounded3 hnB (hr.trans hB) (hc.trans hB))

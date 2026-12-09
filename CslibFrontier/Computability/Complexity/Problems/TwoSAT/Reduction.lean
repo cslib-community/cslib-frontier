@@ -300,7 +300,7 @@ private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ 
   reachesOut_nestedForCode
     (fun u v => [I.n, I.s, I.t, u, v, 0])
     (fun u v => if arc I u v then literalBits u false ++ literalBits v true ++ [false] else [])
-    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩) hB
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
     (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
     (fun _ _ => by simp) (fun _ _ => by simp) (fun _ _ => rfl)
     (fun hu hv => bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB)

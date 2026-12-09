@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Foundations.Data.List.Lookup

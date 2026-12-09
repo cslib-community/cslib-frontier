@@ -129,7 +129,7 @@ private theorem reachesOut_rows {N : ℕ}
   simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
     (fun r c => [I.n, I.s, I.t, r, c])
     (fun r c => [entryOf guard₁ pos₁ guard₂ pos₂ test I r c])
-    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩) hB
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
     (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
     (fun _ _ => by simp) (fun _ _ => by simp) hN
     (fun hr hc => I.regs_le hnB (hr.trans hB) (hc.trans hB))
