@@ -349,6 +349,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.
 public import CslibFrontier.Probability.CorrelatedSampling
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
+public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit
 public import CslibFrontier.Probability.LocalLemma
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Rank
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Trace
@@ -14012,6 +14013,7 @@ public import CslibFrontier.Computability.MCSP.PartialHardness.EvaluatorPolyTime
 public import CslibFrontier.Probability.PMF.UniformCollisionInsert
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDetector
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
+public import CslibFrontier.Foundations.NumberTheory.ExecDesignPrime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.GameTheory.Bimatrix.LemkeHowson
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
@@ -14132,6 +14134,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Sweep
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
+public import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
 public import CslibFrontier.Algorithms.PointerMachine.MergeSort
