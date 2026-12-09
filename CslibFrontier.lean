@@ -1528,7 +1528,6 @@ public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Request
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Sloppy
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinCharTwoResolutionSeparation
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Search
 public import CslibFrontier.Computability.MCSP.FormulaLowerBound.Hastad
@@ -8603,7 +8602,6 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Fallback
 public import CslibFrontier.Probability.PMF.Markov
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteError
 public import CslibFrontier.Crypto.Protocols.PIR.SmoothConverse
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinCharacteristicSeparations
 public import CslibFrontier.Algorithms.Lean.PessimisticEstimator
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
@@ -12790,7 +12788,6 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.SimplifyCrossings
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.GarblerSetup
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegreeTradeoff
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 public import CslibFrontier.Crypto.Computational.SNOVA.SigningAttempts
 public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets
