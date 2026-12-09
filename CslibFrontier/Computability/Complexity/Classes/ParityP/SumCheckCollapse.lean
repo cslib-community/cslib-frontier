@@ -1509,6 +1509,24 @@ private theorem extOps_isPolyTime (p : ℕ) (hp : 0 < p) :
 
 end PolyTimeExt
 
+/-- Private oracle-call record `(ctx, prefixVals, point)` used by `extOracleOf_pt`. -/
+private structure ExtOracleCall (γ : Type) where
+  /-- Outer verification context. -/
+  ctx : γ
+  /-- Previous challenge vectors already fixed. -/
+  prefixVals : List (List ℕ)
+  /-- Evaluation point index `u` (unary). -/
+  point : ℕ
+
+/-- Private flattened right-nested `encProd` encoding of `ExtOracleCall γ` (`ctx` via `encIn`,
+`prefixVals` via `encList (encList encUnary)`, `point` in unary `encUnary`); purely private helper
+layout (no public encoded words change). -/
+private enc_structure encExtOracleCall (γ : Type) (encIn : γ ↪ List Bool) :
+    ExtOracleCall γ where
+  ctx : encIn,
+  prefixVals : (encList (encList encUnary)),
+  point : encUnary
+
 end ModSumCheck
 
 /-! ### 3. `ModP p` Prover Oracle and `ModP p ⊆ P/poly → ModP p ⊆ MA` -/
@@ -1976,26 +1994,29 @@ private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) 
     (hg : ComputableInPolyTime g encIn (encList encUnary))
     (hadv : ComputableInPolyTime adv encIn encBits) :
     ComputableInPolyTime
-      (fun t : (γ × List (List ℕ)) × ℕ =>
-        extOracleOf p S W_blk (m t.1.1) (φ t.1.1) (g t.1.1) (adv t.1.1) t.1.2 t.2)
-      (encProd (encProd encIn (encList (encList encUnary))) encUnary) (encList encUnary) := by
+      (fun t : ModSumCheck.ExtOracleCall γ =>
+        extOracleOf p S W_blk (m t.ctx) (φ t.ctx) (g t.ctx) (adv t.ctx) t.prefixVals t.point)
+      (ModSumCheck.encExtOracleCall γ encIn) (encList encUnary) := by
   open ComputableInPolyTime in
-  let encQ := encProd (encProd encIn (encList (encList encUnary))) encUnary
-  have hγ : ComputableInPolyTime (fun t : (γ × List (List ℕ)) × ℕ => t.1.1) encQ encIn :=
-    (fst _ _).fst'
-  have hr : ComputableInPolyTime (fun t : (γ × List (List ℕ)) × ℕ => t.1.2)
-      encQ (encList (encList encUnary)) := (fst _ _).snd'
-  have hglen : ComputableInPolyTime (fun t : (γ × List (List ℕ)) × ℕ => (g t.1.1).length)
+  let encQ := ModSumCheck.encExtOracleCall γ encIn
+  have hγ : ComputableInPolyTime (fun t : ModSumCheck.ExtOracleCall γ => t.ctx) encQ encIn :=
+    ModSumCheck.encExtOracleCall_ctx_polyTime γ encIn id'
+  have hr : ComputableInPolyTime (fun t : ModSumCheck.ExtOracleCall γ => t.prefixVals)
+      encQ (encList (encList encUnary)) :=
+    ModSumCheck.encExtOracleCall_prefixVals_polyTime γ encIn id'
+  have hu : ComputableInPolyTime (fun t : ModSumCheck.ExtOracleCall γ => t.point) encQ encUnary :=
+    ModSumCheck.encExtOracleCall_point_polyTime γ encIn id'
+  have hglen : ComputableInPolyTime (fun t : ModSumCheck.ExtOracleCall γ => (g t.ctx).length)
       encQ encUnary := (length_list encUnary).comp (hg.comp hγ)
-  have huVec := ModSumCheck.basePDigits_pt p hp hglen (snd _ _)
+  have huVec := ModSumCheck.basePDigits_pt p hp hglen hu
   have hpref := listAppend' hr (cons' huVec (const []))
   unfold extOracleOf
   refine mapWithInput (range.comp hglen) ?_
   have hq : ComputableInPolyTime
-      (fun z : (((γ × List (List ℕ)) × ℕ) × ℕ) × ℕ =>
+      (fun z : (ModSumCheck.ExtOracleCall γ × ℕ) × ℕ =>
         encExtSumCheckQuery
-          ⟨φ z.1.1.1.1, g z.1.1.1.1,
-            z.1.1.1.2 ++ [ModSumCheck.basePDigits p (g z.1.1.1.1).length z.1.1.2],
+          ⟨φ z.1.1.ctx, g z.1.1.ctx,
+            z.1.1.prefixVals ++ [ModSumCheck.basePDigits p (g z.1.1.ctx).length z.1.1.point],
             z.1.2, z.2⟩)
       (encProd (encProd encQ encUnary) encUnary) encBits :=
     encoding_comp (encExtSumCheckQuery_mk_polyTime
@@ -2167,7 +2188,8 @@ private theorem extVerifyFormula_pt {γ : Type} {encIn : γ ↪ List Bool} (p : 
   unfold extVerifyFormula
   exact (ModSumCheck.extOps_isPolyTime p hp).verify ((extCard_pt p hφ).prod hg) hφ
     (ModSumCheck.extConst_pt p hglen hc₀) (extChallengesOf_pt p hp hφ hcoins)
-    (extOracleOf_pt p hp S W_blk hm hφ hg hadv)
+    ((extOracleOf_pt p hp S W_blk hm hφ hg hadv).comp
+      (ModSumCheck.encExtOracleCall_mk_polyTime γ encIn (fst _ _).fst' (fst _ _).snd' (snd _ _)))
 
 end ExtVerifyPT
 

@@ -14,6 +14,7 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
@@ -436,31 +437,22 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have : NeZero n := ⟨hn.ne'⟩
   let finMax : (Fin n → ℝ≥0) → ℝ≥0 := fun x => Finset.univ.sup' Finset.univ_nonempty x
   let ν : PMF ℝ≥0 := (piFin μ).map finMax
-  have hexp_pos : 0 < Real.exp (-1) := Real.exp_pos _
   have hexp_lt1 : Real.exp (-1) < 1 := by
     rw [Real.exp_lt_one_iff]; norm_num
   have hq_pos : (0 : ℝ≥0∞) < ENNReal.ofReal (1 - Real.exp (-1)) :=
     ENNReal.ofReal_pos.mpr (by linarith)
   have hq_le1 : ENNReal.ofReal (1 - Real.exp (-1)) ≤ 1 := by
     rw [← ENNReal.ofReal_one]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
+    exact ENNReal.ofReal_le_ofReal (by linarith [Real.exp_pos (-1)])
   obtain ⟨τ, hgt, hge⟩ := PMF.exists_tail_quantile ν hq_pos hq_le1
-  have h1 : ENNReal.ofReal (1 - Real.exp (-1)) + ENNReal.ofReal (Real.exp (-1)) = 1 := by
-    rw [← ENNReal.ofReal_add (by linarith) hexp_pos.le, sub_add_cancel, ENNReal.ofReal_one]
+  have h1 : ENNReal.ofReal (Real.exp (-1)) = 1 - ENNReal.ofReal (1 - Real.exp (-1)) := by
+    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by linarith), sub_sub_cancel]
   have hIic_ge : ENNReal.ofReal (Real.exp (-1)) ≤ ν.toOuterMeasure (Set.Iic τ) := by
-    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ioi τ)
-    rw [Set.compl_Ioi] at hc
-    refine ENNReal.le_of_add_le_add_left (a := ENNReal.ofReal (1 - Real.exp (-1)))
-      ENNReal.ofReal_ne_top ?_
-    rw [h1, ← hc]
-    gcongr
+    rw [h1, ← Set.compl_Ioi]
+    exact Probability.PMF.one_sub_le_toOuterMeasure_compl ν (Set.Ioi τ) hgt
   have hIio_le : ν.toOuterMeasure (Set.Iio τ) ≤ ENNReal.ofReal (Real.exp (-1)) := by
-    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ici τ)
-    rw [Set.compl_Ici] at hc
-    refine ENNReal.le_of_add_le_add_left (a := ν.toOuterMeasure (Set.Ici τ))
-      (toOuterMeasure_ne_top _ _) ?_
-    rw [hc, ← h1]
-    gcongr
+    rw [h1, ← Set.compl_Ici, Probability.PMF.toOuterMeasure_compl]
+    exact tsub_le_tsub_left hge 1
   let g : ℝ → ℝ := fun p =>
     ∏ i : Fin n, (1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + p * (μ i τ).toReal))
   have hg_cont : ContinuousOn g (Set.Icc 0 1) := by
@@ -469,9 +461,7 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have hIic_eq (i : Fin n) :
       1 - ((μ i).toOuterMeasure (Set.Ioi τ)).toReal =
         ((μ i).toOuterMeasure (Set.Iic τ)).toReal := by
-    have hadd := toOuterMeasure_toReal_add_compl (μ i) (Set.Ioi τ)
-    rw [Set.compl_Ioi] at hadd
-    linarith
+    rw [← Set.compl_Ioi, Probability.PMF.toOuterMeasure_toReal_compl]
   have hIio_eq (i : Fin n) :
       1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + (μ i τ).toReal) =
         ((μ i).toOuterMeasure (Set.Iio τ)).toReal := by
