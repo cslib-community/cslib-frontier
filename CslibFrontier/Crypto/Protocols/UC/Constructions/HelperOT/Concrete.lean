@@ -32,7 +32,8 @@ with corrupted-helper quantitative `1 / 2` separation bounds over arbitrary reso
   (sender `0` and receiver `1` honest), `corruptHelperEnv` makes `5` calls total
   (`corruptHelperEnv_isQueryBounded`) and refutes every simulator with concrete error `< 1 / 2`
   against any `Within` admitting both `⟨{2}, corruptHelperEnv M b, aux⟩` witnesses (`b : Bool`),
-  hence against `ucWithinCalls` (`5 ≤ qZ`), `EmulatesDummyWithin`, and `RealizesWithin`.
+  hence against `ucWithinCalls` (`5 ≤ qZ`), `EmulatesDummyWithin`, and `RealizesWithin` (under
+  the pointwise polynomial budget `5 ≤ q.eval κ`).
 * **Originality:** All concrete `Game.IndistinguishableWithin` transfers and `5`-call
   corrupted-helper separations in this module are original library infrastructure and are not taken
   from a cited source.
@@ -43,8 +44,8 @@ with corrupted-helper quantitative `1 / 2` separation bounds over arbitrary reso
   `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_compSim_indistinguishableWithin_of_honest`:
   unconditional honest-helper `0`-error `Game.IndistinguishableWithin` dummy-adversary realization
   and arbitrary-adversary `compSim` compilation over arbitrary `{Resource : Type*}` and `Within`.
-* `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_compose_dummy_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_compose_indistinguishableWithin`: concrete
+* `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_compose_dummy_indistinguishableWithin_of_honest`,
+  `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_compose_indistinguishableWithin_of_honest`: concrete
   single-session subroutine replacement in `UC.compose` over arbitrary `{Resource : Type*}` and
   `Within` for dummy and arbitrary adversaries.
 * `Cslib.Crypto.Protocols.UC.HelperOT.not_indistinguishableWithin_corruptHelper_of_within`,
@@ -102,7 +103,7 @@ theorem helperOT_compSim_indistinguishableWithin_of_honest (M : Type) [AddCommGr
 /-- Concrete single-session composition for `helperOTProtocol` under the dummy adversary: replacing
 `helperOTProtocol M` by `(fot M).toProtocol` inside any hybrid protocol `ρ` yields `0`-error
 indistinguishability with `hybridSim (helperOTSim M)` over any honest-helper `Within`. -/
-theorem helperOT_compose_dummy_indistinguishableWithin {In Out NetQ NetR : Type}
+theorem helperOT_compose_dummy_indistinguishableWithin_of_honest {In Out NetQ NetR : Type}
     (M : Type) [AddCommGroup M] [Fintype M]
     (ρ : HybridProtocol 3 In Out NetQ NetR (OTInput M) (OTOutput M)) {Resource : Type*}
     {Within : ℕ → Resource → UCTest 3 In Out
@@ -125,7 +126,7 @@ theorem helperOT_compose_dummy_indistinguishableWithin {In Out NetQ NetR : Type}
 `helperOTProtocol M` by `(fot M).toProtocol` inside any hybrid protocol `ρ` yields `0`-error
 indistinguishability with `compSim (hybridSim (helperOTSim M)) A` over any honest-helper
 `Within`. -/
-theorem helperOT_compose_indistinguishableWithin {In Out NetQ NetR AdvQ AdvR : Type}
+theorem helperOT_compose_indistinguishableWithin_of_honest {In Out NetQ NetR AdvQ AdvR : Type}
     (M : Type) [AddCommGroup M] [Fintype M]
     (ρ : HybridProtocol 3 In Out NetQ NetR (OTInput M) (OTOutput M)) {Resource : Type*}
     {Within : ℕ → Resource → UCTest 3 In Out AdvQ AdvR → Prop}
@@ -189,28 +190,38 @@ theorem not_indistinguishableWithin_corruptHelper (M : Type) [AddCommGroup M] [F
   not_indistinguishableWithin_corruptHelper_of_within M S κ qZ []
     (fun b => (corruptHelperEnv_isQueryBounded M b κ []).mono hq) hε
 
-/-- Concrete refutation of `EmulatesDummyWithin` whenever `ε q κ < 1 / 2` for a polynomial
-environment budget `q` with `∀ κ', 5 ≤ q.eval κ'`. -/
+/-- Concrete refutation of `EmulatesDummyWithin` whenever `ε q κ < 1 / 2` at a security
+parameter `κ` where `5 ≤ q.eval κ`. -/
 theorem not_emulatesDummyWithin_helperOT (M : Type) [AddCommGroup M] [Fintype M]
     (pD q : Polynomial ℕ) {ε : Polynomial ℕ → ℕ → ℝ≥0}
-    (hq : ∀ κ', 5 ≤ q.eval κ') (κ : ℕ) (hε : ε q κ < 1 / 2) :
+    (κ : ℕ) (hq : 5 ≤ q.eval κ) (hε : ε q κ < 1 / 2) :
     ¬ EmulatesDummyWithin (helperOTProtocol M) (fot M).toProtocol pD ε := by
   rintro ⟨S, _, hadv⟩
   exact not_indistinguishableWithin_corruptHelper_of_within M S κ q []
-    (Within := fun _ q' test => test.env.PolyBounded q') (ε := fun κ' q' => ε q' κ')
-    (fun b κ' z => (corruptHelperEnv_isQueryBounded M b κ' z).mono (hq κ')) hε
-    fun _ q' test htest => by
+    (Within := fun κ' q' test => Environment.PolyBounded
+      (fun κ'' z => if κ'' = κ' then test.env κ'' z else pure false) q')
+    (ε := fun κ' q' => ε q' κ')
+    (fun b κ' z => by
+      by_cases hκ : κ' = κ
+      · subst hκ
+        simpa only [↓reduceIte] using (corruptHelperEnv_isQueryBounded M b κ' z).mono hq
+      · simp only [hκ, ↓reduceIte]
+        exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _))
+    hε
+    fun κ' q' test htest => by
       dsimp only [ucDummyGame, ucGame]
-      exact hadv test.corrupted test.env q' htest _ test.aux
+      simpa only [advantage, exec, ↓reduceIte] using
+        hadv test.corrupted (fun κ'' z => if κ'' = κ' then test.env κ'' z else pure false)
+          q' htest κ' test.aux
 
-/-- Concrete refutation of `RealizesWithin` (and `EmulatesWithin`) whenever `ε 1 q κ < 1 / 2` for
-a polynomial environment budget `q` with `∀ κ', 5 ≤ q.eval κ'`. -/
+/-- Concrete refutation of `RealizesWithin` (and `EmulatesWithin`) whenever `ε 1 q κ < 1 / 2` at
+a security parameter `κ` where `5 ≤ q.eval κ`. -/
 theorem not_realizesWithin_helperOT (M : Type) [AddCommGroup M] [Fintype M]
     (g q : Polynomial ℕ) {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (hq : ∀ κ', 5 ≤ q.eval κ') (κ : ℕ) (hε : ε 1 q κ < 1 / 2) :
+    (κ : ℕ) (hq : 5 ≤ q.eval κ) (hε : ε 1 q κ < 1 / 2) :
     ¬ RealizesWithin (helperOTProtocol M) (fot M) g ε := by
   intro h
   obtain ⟨pD, _, hdum⟩ := h.emulatesDummyWithin
-  exact not_emulatesDummyWithin_helperOT M pD q hq κ hε hdum
+  exact not_emulatesDummyWithin_helperOT M pD q κ hq hε hdum
 
 end Cslib.Crypto.Protocols.UC.HelperOT
