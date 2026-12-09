@@ -3571,15 +3571,18 @@ private theorem computableInLogSpace_litSubCircuit_family (sufMode : ℕ)
 for every length `n` the slice of `A` reduces to `B` via `modeProj sufMode n (k n) (r n)` with
 logspace-computable `r` and `k`, then `A ∈ LUniformNC d`. -/
 private theorem mem_LUniformNC_of_modeProj {d : ℕ} (sufMode : ℕ)
-    {A B : Language Bool} (hB : B ∈ LUniformNC d)
+    {A B : Language Bool} (hB : B ∈ LogspaceUniformNC d)
     {r : ℕ → List Bool} (hr : ComputableInLogSpace r encUnary encBits)
     {k : ℕ → ℕ} (hk : ComputableInLogSpace k encUnary encUnary)
     (hk_le : ∀ n, k n ≤ (r n).length + n + 1)
     (hred : ∀ (n : ℕ) (x : BitString n),
       List.ofFn (litSubEval (modeProj sufMode n (k n) (r n)) x) ∈ B ↔ List.ofFn x ∈ A) :
-    A ∈ LUniformNC d := by
-  obtain ⟨U, c, s, -, hUgen, hU⟩ := hB
-  have hgen_fam := computableInLogSpace_litSubCircuit_family sufMode hr hk hk_le hUgen
+    A ∈ LogspaceUniformNC d := by
+  obtain ⟨U, hUgen, c, hU⟩ := hB
+  have hgen_fam : Circuit.IsLogspaceUniform Boolean.encOp fun n =>
+      litSubCircuit (modeProj sufMode n (k n) (r n))
+        (U ((r n).length + sufLen sufMode n (k n))) :=
+    computableInLogSpace_litSubCircuit_family sufMode hr hk hk_le hUgen
   have hN_log := ComputableInLogSpace.unaryAdd
     (ComputableInLogSpace.bitsLength.comp hr)
     (computableInLogSpace_sufLen_unary sufMode hk)
@@ -3593,10 +3596,8 @@ private theorem mem_LUniformNC_of_modeProj {d : ℕ} (sufMode : ℕ)
     have hlg := log2_succ_le_length_encNat ((r n).length + sufLen sufMode n (k n))
     rw [Nat.log2_eq_log_two] at hlg hlen
     exact hlg.trans hlen
-  refine LUniformNC.of_logSpace
-    (fun n => litSubCircuit (modeProj sufMode n (k n) (r n))
-      (U ((r n).length + sufLen sufMode n (k n))))
-    (c * K ^ d + 1) hgen_fam fun n => ⟨?_, ?_⟩
+  refine ⟨fun n => litSubCircuit (modeProj sufMode n (k n) (r n))
+      (U ((r n).length + sufLen sufMode n (k n))), hgen_fam, c * K ^ d + 1, fun n => ⟨?_, ?_⟩⟩
   · intro x
     funext j
     fin_cases j
@@ -3610,7 +3611,7 @@ private theorem mem_LUniformNC_of_modeProj {d : ℕ} (sufMode : ℕ)
     exact hred n x
   · have hd1 := depth_litSubCircuit_le (modeProj sufMode n (k n) (r n))
       (U ((r n).length + sufLen sufMode n (k n)))
-    have hd2 := (hU ((r n).length + sufLen sufMode n (k n))).2.1
+    have hd2 := (hU ((r n).length + sufLen sufMode n (k n))).2
     have hpow : (Nat.log 2 ((r n).length + sufLen sufMode n (k n)) + 1) ^ d ≤
         K ^ d * (Nat.log 2 n + 1) ^ d := by
       calc (Nat.log 2 ((r n).length + sufLen sufMode n (k n)) + 1) ^ d
@@ -3663,8 +3664,8 @@ private theorem ofFn_litSubEval_mode0 (n : ℕ) (r : List Bool) (x : BitString n
 
 /-- **`MonotoneCircuitValue ∈ LUniformNC d ↔ P ⊆ LUniformNC d`** for every depth exponent `d`. -/
 theorem MonotoneCircuitValue.image_mem_LUniformNC_iff_P_subset (d : ℕ) :
-    (encMonotoneCircuitValue '' MonotoneCircuitValue : Language Bool) ∈ LUniformNC d ↔
-      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LUniformNC d := by
+    (encMonotoneCircuitValue '' MonotoneCircuitValue : Language Bool) ∈ LogspaceUniformNC d ↔
+      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LogspaceUniformNC d := by
   constructor
   · intro hMCV A hA
     obtain ⟨f, hfpoly, hAf⟩ := hA
@@ -3740,12 +3741,12 @@ theorem MonotoneCircuitValue.image_mem_LUniformNC_iff_P_subset (d : ℕ) :
 
 /-- **`MonotoneCircuitValue ∈ LUniformNCAll ↔ P ⊆ LUniformNCAll`**. -/
 theorem MonotoneCircuitValue.image_mem_LUniformNCAll_iff_P_subset :
-    (encMonotoneCircuitValue '' MonotoneCircuitValue : Language Bool) ∈ LUniformNCAll ↔
-      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LUniformNCAll := by
+    (encMonotoneCircuitValue '' MonotoneCircuitValue : Language Bool) ∈ LogspaceUniformNCAll ↔
+      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LogspaceUniformNCAll := by
   constructor
   · intro hMCV A hA
-    obtain ⟨d, hd⟩ := mem_LUniformNCAll.mp hMCV
-    exact mem_LUniformNCAll.mpr
+    obtain ⟨d, hd⟩ := mem_LogspaceUniformNCAll.mp hMCV
+    exact mem_LogspaceUniformNCAll.mpr
       ⟨d, (MonotoneCircuitValue.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
   · intro h
     exact h MonotoneCircuitValue.image_mem_P
@@ -4510,8 +4511,8 @@ private theorem length_encCNF_flip (φ : CNF ℕ) : (encCNF φ.flip).length = (e
 
 /-- **`HornSAT ∈ LUniformNC d ↔ P ⊆ LUniformNC d`** for every depth exponent `d`. -/
 theorem HornSAT.image_mem_LUniformNC_iff_P_subset (d : ℕ) :
-    (encCNF '' HornSAT : Language Bool) ∈ LUniformNC d ↔
-      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LUniformNC d := by
+    (encCNF '' HornSAT : Language Bool) ∈ LogspaceUniformNC d ↔
+      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LogspaceUniformNC d := by
   constructor
   · intro hHorn A hA
     obtain ⟨f, hfpoly, hAf⟩ := compl_mem_P hA
@@ -4559,19 +4560,19 @@ theorem HornSAT.image_mem_LUniformNC_iff_P_subset (d : ℕ) :
 
 /-- **`HornSAT ∈ LUniformNCAll ↔ P ⊆ LUniformNCAll`**. -/
 theorem HornSAT.image_mem_LUniformNCAll_iff_P_subset :
-    (encCNF '' HornSAT : Language Bool) ∈ LUniformNCAll ↔
-      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LUniformNCAll := by
+    (encCNF '' HornSAT : Language Bool) ∈ LogspaceUniformNCAll ↔
+      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LogspaceUniformNCAll := by
   constructor
   · intro hHorn A hA
-    obtain ⟨d, hd⟩ := mem_LUniformNCAll.mp hHorn
-    exact mem_LUniformNCAll.mpr ⟨d, (HornSAT.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
+    obtain ⟨d, hd⟩ := mem_LogspaceUniformNCAll.mp hHorn
+    exact mem_LogspaceUniformNCAll.mpr ⟨d, (HornSAT.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
   · intro h
     exact h HornSAT.image_mem_P
 
 /-- **`DualHornSAT ∈ LUniformNC d ↔ P ⊆ LUniformNC d`** for every depth exponent `d`. -/
 theorem DualHornSAT.image_mem_LUniformNC_iff_P_subset (d : ℕ) :
-    (encCNF '' DualHornSAT : Language Bool) ∈ LUniformNC d ↔
-      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LUniformNC d := by
+    (encCNF '' DualHornSAT : Language Bool) ∈ LogspaceUniformNC d ↔
+      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LogspaceUniformNC d := by
   constructor
   · intro hDual A hA
     obtain ⟨f, hfpoly, hAf⟩ := compl_mem_P hA
@@ -4627,12 +4628,12 @@ theorem DualHornSAT.image_mem_LUniformNC_iff_P_subset (d : ℕ) :
 
 /-- **`DualHornSAT ∈ LUniformNCAll ↔ P ⊆ LUniformNCAll`**. -/
 theorem DualHornSAT.image_mem_LUniformNCAll_iff_P_subset :
-    (encCNF '' DualHornSAT : Language Bool) ∈ LUniformNCAll ↔
-      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LUniformNCAll := by
+    (encCNF '' DualHornSAT : Language Bool) ∈ LogspaceUniformNCAll ↔
+      ∀ {A : Set (List Bool)}, A ∈ @P _ encBits → (A : Language Bool) ∈ LogspaceUniformNCAll := by
   constructor
   · intro hDual A hA
-    obtain ⟨d, hd⟩ := mem_LUniformNCAll.mp hDual
-    exact mem_LUniformNCAll.mpr ⟨d, (DualHornSAT.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
+    obtain ⟨d, hd⟩ := mem_LogspaceUniformNCAll.mp hDual
+    exact mem_LogspaceUniformNCAll.mpr ⟨d, (DualHornSAT.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
   · intro h
     exact h DualHornSAT.image_mem_P
 
