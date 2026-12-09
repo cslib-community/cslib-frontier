@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.WramOmega
 
@@ -7846,15 +7847,10 @@ private theorem filter_isSome_update_pair {n : ℕ} (mate : Fin n → Option (Fi
     (Finset.univ.filter fun u : Fin n =>
         (Function.update (Function.update mate a va) b vb u).isSome) =
       insert b (insert a (Finset.univ.filter fun u : Fin n => (mate u).isSome)) := by
-  ext u
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-  by_cases hu1 : u = b
-  · subst hu1
-    simp [hv.right]
-  · by_cases hu2 : u = a
-    · subst hu2
-      simp [hu1, hv.left]
-    · simp [hu1, hu2]
+  rw [Finset.filter_apply_update_of_pos (Finset.mem_univ b)
+      (fun _ (o : Option (Fin n)) => o.isSome = true) (Function.update mate a va) vb hv.2,
+    Finset.filter_apply_update_of_pos (Finset.mem_univ a)
+      (fun _ (o : Option (Fin n)) => o.isSome = true) mate va hv.1]
 private theorem nsMod_free {n mCap base : ℕ} {m₁ m₂ : ℕ → ℕ}
     (hm : ∀ a, a < base + 3 * n ∨ (base + 5 * n ≤ a ∧ a < base + 5 * n + 8 * mCap) ∨
     base + 5 * n + 12 * mCap ≤ a → m₂ a = m₁ a) :
