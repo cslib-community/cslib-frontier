@@ -652,7 +652,6 @@ public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborAsymptotics
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Init.Table
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Rotation
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG.External
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
@@ -7907,7 +7906,6 @@ public import CslibFrontier.Computability.Automata.Omega.UniversalTreesAndQuasiP
 public import CslibFrontier.Computability.Circuit.CriticalPath
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjectionProd
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Insert
 public import CslibFrontier.Crypto.Computational.WeakPRF
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage0
@@ -8731,7 +8729,6 @@ public import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 public import CslibFrontier.Crypto.Primitives.Garbling.Rerandomizable
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 public import CslibFrontier.Foundations.Computability.GrowingGrammar
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Balance
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Program
@@ -10336,7 +10333,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Client
 public import CslibFrontier.Algorithms.Lean.BinPacking.Basic
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Dictionary
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryJohnsonIOP
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Randomized
