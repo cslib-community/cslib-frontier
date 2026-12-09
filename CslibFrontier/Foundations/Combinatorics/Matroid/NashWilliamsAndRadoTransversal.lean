@@ -1263,17 +1263,6 @@ private theorem frank_card_weighted_matroid_intersection_finite {E : Type u} [Fi
       omega
     · exact ⟨I', w₁', w₂', fun e => (hw'_sum e).trans (hw_sum e), hOpt₁', hOpt₂'⟩
 
-private theorem map_subtype_eq_filter {E : Type u} [DecidableEq E] (S J : Finset E) :
-    (J.subtype (· ∈ S)).map (Function.Embedding.subtype (· ∈ S)) = J.filter (· ∈ S) := by
-  ext e
-  simp
-
-private theorem sum_filter_eq_sum_subtype {E : Type u} [DecidableEq E] {S : Finset E}
-    {w' : E → ℤ} {u : S → ℤ} (hw : ∀ s : S, w' s.val = u s) (J : Finset E) :
-    ∑ e ∈ J.filter (· ∈ S), w' e = ∑ s ∈ J.subtype (· ∈ S), u s := by
-  rw [← map_subtype_eq_filter S J, Finset.sum_map]
-  exact Finset.sum_congr rfl fun s _ => hw s
-
 private theorem comap_subtype_indep_iff {E : Type u} (M : Matroid E) {S : Finset E}
     (K : Finset S) :
     (M.comap (Subtype.val : S → E)).Indep (K : Set S) ↔
@@ -1301,8 +1290,8 @@ theorem frank_card_weighted_matroid_intersection {E : Type u}
   let emb : S ↪ E := Function.Embedding.subtype (· ∈ S)
   obtain ⟨I₀, hI₀1, hI₀2, hI₀c⟩ := hk
   have hI₀_map : (I₀.subtype (· ∈ S)).map emb = I₀ :=
-    (map_subtype_eq_filter S I₀).trans (Finset.filter_eq_self.mpr fun e he =>
-      hfin.mem_toFinset.mpr ⟨hI₀1.subset_ground he, hI₀2.subset_ground he⟩)
+    Finset.subtype_map_of_mem fun e he =>
+      hfin.mem_toFinset.mpr ⟨hI₀1.subset_ground he, hI₀2.subset_ground he⟩
   obtain ⟨I, u₁, u₂, hu_sum, hOpt₁, hOpt₂⟩ :=
     frank_card_weighted_matroid_intersection_finite
       (M₁.comap (Subtype.val : S → E)) (M₂.comap (Subtype.val : S → E)) (w ∘ Subtype.val)
@@ -1318,13 +1307,14 @@ theorem frank_card_weighted_matroid_intersection {E : Type u}
     refine ⟨(comap_subtype_indep_iff M I).mp hOpt.1, (Finset.card_map emb).trans hOpt.2.1,
       fun J hJ hJc => ?_⟩
     have hsum_I : ∑ e ∈ I.map emb, w' e = ∑ s ∈ I, u s :=
-      (Finset.sum_map I emb w').trans (Finset.sum_congr rfl fun s _ => hw_in s)
+      Finset.sum_subtype_map_embedding fun s _ => hw_in s
     by_cases hne : (J.filter (· ∉ S)).Nonempty
     · let B : ℤ := ∑ s : S, |u s|
       have habs : ∀ T : Finset S, |∑ s ∈ T, u s| ≤ B := fun T =>
         (Finset.abs_sum_le_sum_abs _ _).trans
           (Finset.sum_le_univ_sum_of_nonneg fun _ => abs_nonneg _)
-      rw [← Finset.sum_filter_add_sum_filter_not J (· ∈ S), sum_filter_eq_sum_subtype hw_in J,
+      rw [← Finset.sum_filter_add_sum_filter_not J (· ∈ S), ← Finset.subtype_map (· ∈ S),
+        Finset.sum_subtype_map_embedding fun s _ => hw_in s,
         Finset.sum_congr rfl fun e he =>
           hw_out e (hJ.subset_ground (Finset.mem_filter.mp he).1) (Finset.mem_filter.mp he).2,
         Finset.sum_const, nsmul_eq_mul, hsum_I]
@@ -1332,9 +1322,9 @@ theorem frank_card_weighted_matroid_intersection {E : Type u}
         show (1 : ℤ) ≤ (J.filter (· ∉ S)).card from Int.ofNat_le.mpr (Finset.card_pos.mpr hne),
         (abs_le.mp (habs (J.subtype (· ∈ S)))).2, (abs_le.mp (habs I)).1]
     · have hJ_map : (J.subtype (· ∈ S)).map emb = J :=
-        (map_subtype_eq_filter S J).trans (Finset.filter_eq_self.mpr fun e he =>
-          by_contra fun hnot => hne ⟨e, Finset.mem_filter.mpr ⟨he, hnot⟩⟩)
-      rw [← hJ_map, map_subtype_eq_filter, sum_filter_eq_sum_subtype hw_in J, hsum_I]
+        Finset.subtype_map_of_mem fun e he =>
+          by_contra fun hnot => hne ⟨e, Finset.mem_filter.mpr ⟨he, hnot⟩⟩
+      rw [← hJ_map, Finset.sum_subtype_map_embedding fun s _ => hw_in s, hsum_I]
       exact hOpt.2.2 (J.subtype (· ∈ S)) ((comap_subtype_indep_iff M _).mpr (hJ_map.symm ▸ hJ))
         (by rw [← Finset.card_map emb, hJ_map, hJc])
   let B₁ : ℤ := ∑ s : S, |u₁ s|
@@ -1433,7 +1423,7 @@ theorem frank_weighted_matroid_intersection {E : Type u}
     let JS : Finset S := J.subtype (· ∈ S)
     have hJS_ind : (M.comap Subtype.val).Indep (JS : Set S) :=
       (comap_subtype_indep_iff M JS).mpr
-        ((map_subtype_eq_filter S J).symm ▸
+        ((Finset.subtype_map (· ∈ S)).symm ▸
           hJ.subset (Finset.coe_subset.mpr (Finset.filter_subset _ J)))
     have hJS_le : JS.card ≤ n := by simpa only [Fintype.card_coe] using Finset.card_le_univ JS
     obtain ⟨DJ, _, hDJ_card⟩ := Finset.exists_subset_card_eq
@@ -1446,10 +1436,11 @@ theorem frank_weighted_matroid_intersection {E : Type u}
     rw [Finset.sum_disjSum, Finset.sum_sum_eq_sum_toLeft_add_sum_toRight,
       Finset.sum_congr rfl fun d _ => hu_const d, Finset.sum_congr rfl fun d _ => hu_const d,
       Finset.sum_const, Finset.sum_const, hDJ_card, nsmul_eq_mul, nsmul_eq_mul] at hSJ_le
-    rw [← Finset.sum_filter_add_sum_filter_not J (· ∈ S), sum_filter_eq_sum_subtype hw'_in J,
+    rw [← Finset.sum_filter_add_sum_filter_not J (· ∈ S), ← Finset.subtype_map (· ∈ S),
+      Finset.sum_subtype_map_embedding fun x _ => hw'_in x,
       Finset.sum_eq_zero fun e he =>
         hw'_out e (hJ.subset_ground (Finset.mem_filter.mp he).1) (Finset.mem_filter.mp he).2,
-      add_zero, (Finset.sum_map I emb w').trans (Finset.sum_congr rfl fun x _ => hw'_in x)]
+      add_zero, Finset.sum_subtype_map_embedding fun x _ => hw'_in x]
     simp only [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
     have hbal : ((n + 1 - JS.card : ℕ) : ℤ) + JS.card = T.toRight.card + T.toLeft.card := by
       dsimp only [I, D] at hT_card
