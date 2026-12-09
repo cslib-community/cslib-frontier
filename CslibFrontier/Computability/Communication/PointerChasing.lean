@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -416,7 +417,7 @@ private theorem le_unfixedDensity_univ_empty_of_le {n : ℕ} [Nonempty (Fin n)] 
     (2 : ℝ) ^ (x - (n : ℝ) / 4 + ((∅ : Finset (Fin n)).card : ℝ)) ≤
       unfixedDensity (Finset.univ : Finset (Fin n → Fin n)) ∅ := by
   rw [unfixedDensity_univ_empty, Finset.card_empty, Nat.cast_zero, add_zero]
-  exact (two_rpow_le_of_le (by linarith)).trans_eq (Real.rpow_zero 2)
+  real_log
 
 /-- First-speaker message fixing + fixed-set cleanup step in Viola's round elimination: fix a
 popular leaf `(d, q)` of `msg` on `B₀ ⊆ B`, then fix all non-alive unfixed coordinates of `B₀` to
@@ -443,9 +444,9 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
     have hexp : (2 : ℝ) ^ d * (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) ≤
         (2 : ℝ) ^ ((msg.maxDepthAdd AlternatingProtocol.secondNeed : ℝ) -
           (n : ℝ) / 4 + F_B.card) := by
-      rw [← Real.rpow_natCast (2 : ℝ) d, ← Real.rpow_add two_pos]
-      exact two_rpow_le_of_le
-        (by cast_linarith [hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed])
+      have : (d : ℝ) + q.secondNeed ≤ msg.maxDepthAdd AlternatingProtocol.secondNeed := by
+        exact_mod_cast hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed
+      real_log
     exact le_of_mul_le_mul_left (hexp.trans (hdensB.trans hB_le)) (by positivity)
   have hB₀_ne : B₀.Nonempty :=
     nonempty_of_unfixedDensity_pos (lt_of_lt_of_le (Real.rpow_pos_of_pos two_pos _) hB₀_dens)
@@ -456,10 +457,9 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
     have hstep : (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B'.card) =
         (2 : ℝ) ^ (F_B'.card - F_B.card) *
           (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) := by
-      rw [← Real.rpow_natCast (2 : ℝ) (F_B'.card - F_B.card), ← Real.rpow_add two_pos]
-      congr 1
-      rw [Nat.cast_sub (Finset.card_le_card hFB_sub)]
-      ring
+      have : ((F_B'.card - F_B.card : ℕ) : ℝ) = F_B'.card - F_B.card :=
+        Nat.cast_sub (Finset.card_le_card hFB_sub)
+      real_log
     exact (hstep ▸ mul_le_mul_of_nonneg_left hB₀_dens (by positivity)).trans hB'_grow
   have hFB'_le : (F_B'.card : ℝ) ≤ (n : ℝ) / 4 := by
     have hle1 := (hB'_dens.trans (unfixedDensity_le_one hfixB')).trans_eq (Real.rpow_zero 2).symm
@@ -494,12 +494,9 @@ private theorem bob_fiber_density_ge {n : ℕ} (hn : 2 ≤ n)
     nlinarith
   have hexp : (2 : ℝ) ^ ((need₁ : ℝ) - (n : ℝ) / 4 + (insert p₀ F_A).card) ≤
       (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card) / 2 := by
-    have hdiv : (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card) / 2 =
-        (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card - 1) := by
-      rw [Real.rpow_sub two_pos, Real.rpow_one]
-    rw [hdiv]
-    refine two_rpow_le_of_le ?_
-    cast_linarith
+    have : (2 : ℝ) + need₁ ≤ need₂ := by exact_mod_cast hneed
+    rw [hins]
+    real_log
   exact hexp.trans ((div_le_div_of_nonneg_right hdensA zero_le_two).trans hhalf)
 
 /-- **Two-sided round-elimination impossibility** (generalizing [Viola2025, Theorem 1] to allow

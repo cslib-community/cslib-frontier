@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exponential time by padding
@@ -56,8 +57,8 @@ theorem DecidableInExpTime.of_computableInPolyTime_pad {α : Type} {enc : α ↪
   obtain ⟨C, D, h⟩ := hΨ.exists_computableInO_pad hν
   refine ⟨D, DecidableInExpTime.of_computableInO h hA C D fun a => ?_⟩
   have h2 : (2 : ℝ) ^ (D * ν a) ≤ (2 : ℝ) ^ ((D : ℝ) * (μ a : ℝ)) := by
-    rw [show (D : ℝ) * (μ a : ℝ) = ((D * μ a : ℕ) : ℝ) by push_cast; ring, Real.rpow_natCast]
-    exact pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_left D (hνμ a))
+    have : (D : ℝ) * ν a ≤ D * μ a := by exact_mod_cast Nat.mul_le_mul_left D (hνμ a)
+    real_log
   push_cast
   rw [mul_assoc]
   exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right h2 (by positivity)) (by positivity)
@@ -81,9 +82,7 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
   have hbase : 1 < base := Nat.one_lt_pow (by omega) (by decide)
   have hstep : 1 ≤ step := Nat.one_le_two_pow
   have hlog : Real.logb (base : ℝ) (step : ℝ) = q := by
-    simp only [base, step, q, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one,
-      Real.logb, Real.log_pow]
-    field_simp [(Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne']
+    real_log [base, step, q, Real.logb, Real.log_pos one_lt_two]
   have hpq : p < q := by
     have h := (div_lt_iff₀ (sub_pos.mpr hp)).mp ((le_max_right _ _).trans_lt hd)
     exact (lt_div_iff₀ (by positivity)).mpr (by nlinarith)
@@ -111,9 +110,9 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
       exact mul_le_mul_of_nonneg_left hup (by positivity)
     have hrate : (2 : ℝ) ^ (D * exponent a) ≤
         (2 : ℝ) ^ (((D * (A * step * step) : ℕ) : ℝ) * (μ a + 1 : ℝ) ^ q) := by
-      rw [← Real.rpow_natCast, Nat.cast_mul, Nat.cast_mul D, mul_assoc]
-      exact Real.rpow_le_rpow_of_exponent_le one_le_two
-        (mul_le_mul_of_nonneg_left hexpUp (Nat.cast_nonneg D))
+      have hmul := mul_le_mul_of_nonneg_left hexpUp (Nat.cast_nonneg D)
+      push_cast at hmul
+      real_log
     have hpoly : 0 ≤ ((enc a).length + 1 : ℝ) ^ D := by positivity
     simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one,
       mul_assoc] using

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
 public import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.FDeriv.Add
 import Mathlib.Analysis.Calculus.FDeriv.Comp
@@ -291,9 +292,9 @@ theorem hasDerivAt_lmsrCost_update [Nonempty Ω] [DecidableEq Ω] {b : ℝ} (hb 
 /-- Fundamental LMSR log-price identity: `q ω - C(q) = b * log (lmsrPrice b q ω)`. -/
 theorem sub_lmsrCost_eq_mul_log_lmsrPrice [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (ω : Ω) :
     q ω - lmsrCost b q = b * Real.log (lmsrPrice b q ω) := by
-  rw [lmsrPrice_apply, Real.log_div (Real.exp_pos _).ne' (sum_exp_pos b q).ne', Real.log_exp,
-    lmsrCost_apply]
-  field_simp [hb.ne']
+  have := sum_exp_pos b q
+  rw [lmsrPrice_apply, lmsrCost_apply]
+  real_log
 
 /-- Mathematical identity (original to this formalization): the Bregman divergence
 `bregmanDivergence (lmsrCost b) (lmsrPrice b) q₂ q₁` equals `b` times the KL divergence (expected
@@ -456,10 +457,8 @@ theorem exists_lmsrTraderPayoff_zero_gt [Nonempty Ω] {b : ℝ} (hb : 0 < b)
       have hM_eq : Real.exp (-(ε / b)) * M + δ * M = M := by rw [hδ_def]; ring
       have hM_mul : δ * M = Fintype.card Ω := mul_div_cancel₀ _ hδ_pos.ne'
       linarith [mul_lt_of_lt_one_left (sub_pos.mpr hcard_gt) (sub_pos.mp hδ_pos)]
-    have hlog_gt : -(ε / b) < Real.log (lmsrPrice b q ω) := by
-      simpa only [Real.log_exp] using Real.log_lt_log (Real.exp_pos _) hprice_gt
-    linarith [mul_lt_mul_of_pos_left hlog_gt hb,
-      (mul_neg b (ε / b)).trans (congrArg Neg.neg (mul_div_cancel₀ ε hb.ne'))]
+    have := lmsrPrice_pos b q ω
+    real_log [hprice_gt]
 
 /-! ### Conditional LMSR securities (Exercise 26.3, pp. 674–675) -/
 
@@ -593,8 +592,8 @@ private theorem sum_exp_lmsrCondUpdate [DecidableEq Ω] {b : ℝ} (hb : 0 < b) (
   have hexp_c : Real.exp (c / b) =
       (∑ ω ∈ ψ, Real.exp ((q ω + if ω ∈ φ then δ else 0) / b)) /
         ∑ ω ∈ ψ, Real.exp (q ω / b) := by
-    simp only [c, lmsrCondCost_apply, ← mul_sub, mul_div_cancel_left₀ _ hb.ne',
-      Real.exp_sub, Real.exp_log hpos1, Real.exp_log hpos0]
+    simp only [c, lmsrCondCost_apply]
+    real_log
   rw [← Finset.sum_filter_add_sum_filter_not univ (fun ω : Ω => ω ∈ ψ),
     ← Finset.sum_filter_add_sum_filter_not univ (fun ω : Ω => ω ∈ ψ)]
   have hfilt : univ.filter (fun ω : Ω => ω ∈ ψ) = ψ := by ext ω; simp
@@ -623,10 +622,9 @@ theorem lmsrCost_lmsrCondUpdate_sub [DecidableEq Ω] {b : ℝ} (hb : 0 < b) (φ 
     lmsrCost b (lmsrCondUpdate b φ ψ q δ) - lmsrCost b q =
       lmsrCondCost b ψ (fun ω' => q ω' + if ω' ∈ φ then δ else 0) - lmsrCondCost b ψ q := by
   have : Nonempty Ω := ⟨hψ.choose⟩
-  rw [lmsrCost_apply, lmsrCost_apply, sum_exp_lmsrCondUpdate hb φ hψ q δ,
-    Real.log_mul (Real.exp_pos _).ne' (sum_exp_pos b q).ne', Real.log_exp, mul_add,
-    mul_div_cancel₀ _ hb.ne']
-  ring
+  have := sum_exp_pos b q
+  rw [lmsrCost_apply, lmsrCost_apply, sum_exp_lmsrCondUpdate hb φ hψ q δ]
+  real_log
 
 /-- **Exercise 26.3(b), conditional security payoff** ([PennockSami2007, p. 675]): moving the LMSR
 state from `q` to `lmsrCondUpdate b φ ψ q δ` delivers exact conditional-security net payoff:

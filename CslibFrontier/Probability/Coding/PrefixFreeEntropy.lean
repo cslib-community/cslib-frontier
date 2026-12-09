@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.InformationTheory.Coding.Kraft
 
 /-!
@@ -95,8 +96,8 @@ theorem entropy_le_expected_length_of_isPrefixFree {α : Type*} [Fintype α]
     exact ENNReal.toReal_ofReal (by positivity)
   have hmass_ge (a : α) (ha : a ∈ p.support) :
       (2 : ℝ) ^ (-((enc a).length : ℝ)) ≤ (q a).toReal := by
-    rw [hq_toReal a ha, Real.rpow_neg (by norm_num), Real.rpow_natCast, ← inv_pow]
-    exact le_div_self (by positivity) hZ_pos hZ_le
+    rw [hq_toReal a ha]
+    real_log [hZ_le]
   have hsupp : p.support ⊆ q.support := fun a ha => (PMF.mem_support_iff q a).mpr fun h0 =>
     not_le.mpr (by simp [h0]) (hmass_ge a ha)
   exact (entropy_le_sum_mul_surprisal hsupp).trans <|
@@ -306,9 +307,7 @@ theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Typ
           _ = (q o).toReal := by field_simp
       have hlog : Real.logb 2 (pW * (r o).toReal * M / (q o).toReal) =
           Real.logb 2 pW + Real.logb 2 M - PMF.surprisal r o + PMF.surprisal q o := by
-        rw [Real.logb_div (mul_pos (mul_pos hpW_pos hro) hM).ne' hqo.ne',
-          Real.logb_mul (mul_pos hpW_pos hro).ne' hM.ne', Real.logb_mul hpW_pos.ne' hro.ne']
-        dsimp only [PMF.surprisal]; ring
+        real_log [PMF.surprisal, Real.logb, Real.log_pos one_lt_two]
       linarith [mul_le_mul_of_nonneg_left (hlog ▸ hmin) hro.le]
     · simp [(_root_.PMF.apply_eq_zero_iff r o).mpr ho]
   have hsum := Finset.sum_le_sum (s := Finset.univ) fun (o : ObsT) _ => hterm o

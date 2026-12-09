@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.ThreeSum.ChanHe.ConvolutionSizes
 public import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingTime
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Uniform runtime transfer for the canonical ordinary 3SUM visitor
@@ -91,11 +92,9 @@ theorem packed_side_eventually_le_rpow (κ : ℕ) {ε : ℝ} (hε : 0 < ε) :
     exact hs.trans (hm.trans_eq (by ring))
   have hsq : (t : ℝ) ^ 2 ≤ ((n : ℝ) ^ (1 / 2 + ε : ℝ)) ^ 2 := by
     have hmul := mul_le_mul_of_nonneg_left hlog (Nat.cast_nonneg n)
-    have hexp : (1 / 2 + ε) * (2 : ℕ) = 1 + 2 * ε := by push_cast; ring
     have hpow : (t : ℝ) ^ 2 ≤ n * (n : ℝ) ^ (2 * ε) := by cast_nlinarith only [hs', hmul]
-    refine hpow.trans_eq (Eq.symm ?_)
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity), hexp,
-      Real.rpow_add (by positivity), Real.rpow_one]
+    have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+    exact hpow.trans_eq (by real_log)
   exact (sq_le_sq₀ (Nat.cast_nonneg t) (by positivity)).mp hsq
 
 /-- The actual native emitted-node allowance has the same degree-seven logarithmic estimate
@@ -163,13 +162,14 @@ theorem preprocessing_eventually_le_rpow (κ : ℕ) {a : ℝ} (ha : 3 / 2 < a) :
   have hm := mul_le_mul_of_nonneg_left hlog (show (0 : ℝ) ≤ (n : ℝ) * t by positivity)
   have hsmall : (ChanHe.Preprocessing.cost κ n : ℝ) ≤ (n : ℝ) * t * (n : ℝ) ^ ε := by
     cast_nlinarith only [hp', hm]
-  calc
-    _ ≤ (n : ℝ) * (n : ℝ) ^ (1 / 2 + ε : ℝ) * (n : ℝ) ^ ε := hsmall.trans (by gcongr)
-    _ = (n : ℝ) ^ (1 + (1 / 2 + ε) + ε : ℝ) := by
-      rw [Real.rpow_add (by positivity) (1 + (1 / 2 + ε) : ℝ) ε,
-        Real.rpow_add (by positivity) (1 : ℝ) (1 / 2 + ε : ℝ), Real.rpow_one]
-    _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n))
-      (by dsimp only [ε]; linarith)
+  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
+  have ht0 : (0 : ℝ) < t := by exact_mod_cast ht1
+  have htr : (n : ℝ) * (t : ℝ) * (n : ℝ) ^ ε ≤ (n : ℝ) ^ a := by
+    generalize (t : ℝ) = tr at ht ht0 ⊢
+    clear hsmall hm hp' hp hsqrt hnt ht1 hlog t
+    clear hlog K
+    real_log [ε, ht]
+  exact hsmall.trans htr
 
 /-- A uniform ET saving δ gives the actual charged ordinary host every exponent above 2-δ/2. -/
 theorem exists_cost_bound {r : ℕ} (c : Host.Callee r) {δ a : ℝ}
@@ -201,25 +201,17 @@ theorem exists_cost_bound {r : ℕ} (c : Host.Callee r) {δ a : ℝ}
     have ht0 : (0 : ℝ) < t := by linarith
     change (t : ℝ) ≤ (n : ℝ) ^ (1 / 2 + ε : ℝ) at ht
     have hb : (T : ℝ) ≤ C * (t : ℝ) ^ (3 - δ) := htime n hnN
-    have hpow : (t : ℝ) ^ (4 - δ) = (t : ℝ) * (t : ℝ) ^ (3 - δ) := by
-      have h4 : 4 - δ = 1 + (3 - δ) := by ring
-      rw [h4, Real.rpow_add ht0, Real.rpow_one]
+    have hpow : (t : ℝ) ^ (4 - δ) = (t : ℝ) * (t : ℝ) ^ (3 - δ) := by real_log
     have hT : 2 * (t : ℝ) * T ≤ 2 * C * (t : ℝ) ^ (4 - δ) :=
       calc
         _ ≤ 2 * (t : ℝ) * (C * (t : ℝ) ^ (3 - δ)) := by gcongr
         _ = _ := by rw [hpow]; ring
-    have hcube : (t : ℝ) ^ 3 ≤ (t : ℝ) ^ (4 - δ) :=
-      Real.rpow_ofNat (t : ℝ) 3 ▸ Real.rpow_le_rpow_of_exponent_le ht1 (by linarith)
+    have hcube : (t : ℝ) ^ 3 ≤ (t : ℝ) ^ (4 - δ) := by real_log
     have hcall : (Host.callerTime (instanceLength κ n) T + 12 : ℕ) ≤
         (2 * C + 355) * (t : ℝ) ^ (4 - δ) := by
       dsimp only [t] at hT hcube ⊢
       cast_nlinarith only [callerTime_add_twelve_le (instanceLength κ n) T, hT, hcube]
-    have hscale : (n : ℝ) ^ ε * (t : ℝ) ^ (4 - δ) ≤ (n : ℝ) ^ a :=
-      calc
-        _ ≤ (n : ℝ) ^ ε * ((n : ℝ) ^ (1 / 2 + ε : ℝ)) ^ (4 - δ) := by gcongr
-        _ = (n : ℝ) ^ (ε + (1 / 2 + ε) * (4 - δ) : ℝ) := by
-          rw [← Real.rpow_mul (by positivity), ← Real.rpow_add (by positivity)]
-        _ ≤ _ := Real.rpow_le_rpow_of_exponent_le hn1 hscaleExp
+    have hscale : (n : ℝ) ^ ε * (t : ℝ) ^ (4 - δ) ≤ (n : ℝ) ^ a := by real_log [ht]
     have hprod : (instanceBound κ n : ℝ) * (Host.callerTime (instanceLength κ n) T + 12 : ℕ) ≤
         (2 * C + 355) * (n : ℝ) ^ a :=
       calc

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.Asymptotics.Lemmas
 
@@ -120,8 +121,7 @@ theorem isBigO_pow_mul_log (h : DivideConquerBound T a b n₀ T₀ fun n => c * 
   have hlogb : 0 < Real.log b := Real.log_pos hb'
   refine IsBigO.of_bound ((b : ℝ) ^ d * (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b)) ?_
   filter_upwards [eventually_ge_atTop b] with n hn
-  have hL : 1 ≤ Real.logb b n := (Real.logb_self_eq_one hb').symm.trans_le
-    (Real.logb_le_logb_of_le hb' (by positivity) (by exact_mod_cast hn))
+  have hL : 1 ≤ Real.logb b n := by real_log [Real.logb, show (b : ℝ) ≤ n by exact_mod_cast hn]
   have hlog : 0 ≤ Real.log n := Real.log_natCast_nonneg n
   rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
   have hmain : (T n : ℝ) ≤ ((b : ℝ) * n) ^ d * (T₀ + c * n₀ ^ d * (clog b n : ℝ)) := by
@@ -212,16 +212,12 @@ theorem rpow_le_mul (h : DivideConquerLower T a b n₀ T₀ f)
     have hq : n / n₀ < b ^ (k + 1) := Nat.lt_pow_succ_log_self hb (n / n₀)
     have hmod := Nat.mod_lt n (by omega : 0 < n₀)
     nlinarith [Nat.div_add_mod n n₀]
-  have hlog_nn : 0 ≤ Real.logb b (a : ℝ) :=
-    Real.logb_nonneg (by exact_mod_cast hb) (by exact_mod_cast ha)
-  have hb0 : (0 : ℝ) < b := by exact_mod_cast (by omega : 0 < b)
-  have hrpow : (n : ℝ) ^ Real.logb b a ≤ (n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k) :=
-    (Real.rpow_le_rpow (Nat.cast_nonneg n)
-      (by exact_mod_cast hlt.le : (n : ℝ) ≤ (n₀ : ℝ) * (b : ℝ) ^ (k + 1)) hlog_nn).trans_eq <| by
-      rw [Real.mul_rpow (Nat.cast_nonneg n₀) (by positivity), ← Real.rpow_natCast (b : ℝ),
-        ← Real.rpow_mul hb0.le, mul_comm ((k + 1 : ℕ) : ℝ), Real.rpow_mul hb0.le,
-        Real.rpow_logb hb0 (by exact_mod_cast (by omega : b ≠ 1)) (by positivity),
-        Real.rpow_natCast, pow_succ, mul_comm (a : ℝ)]
+  have hb1 : (1 : ℝ) < b := by exact_mod_cast hb
+  have ha1 : (1 : ℝ) ≤ a := by exact_mod_cast ha
+  have hn0 : (0 : ℝ) < n₀ := by exact_mod_cast hn₀
+  have hn' : (0 : ℝ) < n := by exact_mod_cast (hn₀.trans hn)
+  have hrpow : (n : ℝ) ^ Real.logb b a ≤ (n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k) := by
+    real_log [Real.logb, show (n : ℝ) ≤ (n₀ : ℝ) * (b : ℝ) ^ (k + 1) by exact_mod_cast hlt.le]
   have hT : (a : ℝ) ^ k * T₀ ≤ (T n : ℝ) := by exact_mod_cast h.pow_log_mul_le ha hb hnb hn
   calc (T₀ : ℝ) * (n : ℝ) ^ Real.logb b a
       ≤ (T₀ : ℝ) * ((n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k)) := by gcongr
@@ -264,9 +260,9 @@ theorem pow_mul_log_isBigO (h : DivideConquerLower T a b n₀ T₀ fun n => c * 
       _ = b ^ (2 * k + 1) := by rw [← pow_add]; congr 1; omega
       _ ≤ b ^ (3 * k) := Nat.pow_le_pow_right (by omega) (by omega)
   have hlog_le : Real.log n ≤ 3 * Real.log b * k := by
-    calc Real.log n ≤ Real.log ((b : ℝ) ^ (3 * k)) :=
-          Real.log_le_log (by exact_mod_cast hnpos) (by exact_mod_cast hn_le_b3k)
-      _ = 3 * Real.log b * k := by rw [Real.log_pow]; push_cast; ring
+    have hn_pos : (0 : ℝ) < n := by exact_mod_cast hnpos
+    have hb_pos : (0 : ℝ) < b := by exact_mod_cast (by omega : 0 < b)
+    real_log [show (n : ℝ) ≤ (b : ℝ) ^ (3 * k) by exact_mod_cast hn_le_b3k]
   have hnbk_le : n₀ * b ^ k ≤ n :=
     (Nat.mul_le_mul_left n₀ (Nat.pow_log_le_self b
       ((Nat.mul_pos hn₀ (by omega)).trans_le hdiv_ge).ne')).trans (Nat.mul_div_le n n₀)

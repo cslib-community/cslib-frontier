@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Size-sensitive reductions, summed disjoint-instance lists, and live-workspace accumulation
@@ -1127,17 +1128,14 @@ private theorem stack_exp_absorb {A_ov B_ov R_cnt leafMax Cp : ℝ} {K₀ K₁ M
   have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
   have hY1 : 1 ≤ Y := Real.one_le_rpow (by norm_num) (by positivity)
   have hexp : (2 : ℝ) ^ (δ * ((scale * μ + offset : ℕ) : ℝ)) = 2 ^ (δ * offset) * Y := by
-    rw [← Real.rpow_add (by norm_num)]
-    exact congrArg (2 ^ ·) (by push_cast; ring)
+    real_log [Y]
   have hmul : k * 2 ^ (δ * offset) * Y * ((leafLen : ℝ) + 1) ^ e ≤
       k * 2 ^ (δ * offset) * Cp * Y * P :=
     (mul_le_mul_of_nonneg_left hll (by positivity)).trans_eq (by ring)
   have hleaf' : leafMax ≤ k * 2 ^ (δ * offset) * Cp * Y * P + (k + 1) := by
     rw [hexp, ← mul_assoc] at hleaf
     linarith
-  have hXY : (2 : ℝ) ^ ((1 / M + scale * δ) * μ) = X * Y := by
-    rw [← Real.rpow_add (by norm_num)]
-    exact congrArg (2 ^ ·) (by ring)
+  have hXY : (2 : ℝ) ^ ((1 / M + scale * δ) * μ) = X * Y := by real_log [X, Y]
   have hround_sum : B_ov + leafMax ≤ (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1)) * (Y * P) := by
     linarith [mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity : 0 ≤ P) hY1) hCp0,
       le_mul_of_one_le_right (by positivity : (0 : ℝ) ≤ k + 1)
@@ -1160,8 +1158,8 @@ private theorem rounds_succ_exp_le {rounds ν μA : α → ℕ} {K₀ K₁ M : �
           Nat.mul_le_mul_left K₀ (Nat.pow_le_pow_right two_pos (hν a))
       _ = K₀ * 2 ^ K₁ * 2 ^ (μA a / M) := by rw [pow_add]; ring
   have h₂ : ((2 ^ (μA a / M) : ℕ) : ℝ) ≤ 2 ^ ((1 / M : ℝ) * μA a) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, one_div_mul_eq_div]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) Nat.cast_div_le
+    have : ((μA a / M : ℕ) : ℝ) ≤ (μA a : ℝ) / M := Nat.cast_div_le
+    real_log
   have h₃ : (1 : ℝ) ≤ 2 ^ ((1 / M : ℝ) * μA a) := Real.one_le_rpow (by norm_num) (by positivity)
   have h₄ : (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * 2 ^ ((1 / M : ℝ) * μA a) :=
     (show (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * ((2 ^ (μA a / M) : ℕ) : ℝ) from mod_cast h₁).trans
