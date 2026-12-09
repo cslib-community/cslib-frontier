@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.State
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Module.BigOperators
 import Mathlib.Data.Nat.Cast.Field
@@ -212,17 +213,13 @@ theorem exists_catalyst_of_stateSet_eq_empty [IsOrderedAddMonoid S] (T : S) (k :
     · have h := congrFun hyA ⟨v, hv⟩
       simp only [vecMul, dotProduct, A, Pi.zero_apply] at h
       have : ((∑ a : rows, (c a : ℤ) * a.val.coef T k v : ℤ) : ℚ) = N * 0 := by
-        rw [← h, mul_sum]
-        push_cast
-        exact sum_congr rfl fun a _ => by rw [hc]; ring
+        sum_ring [← h, Int.cast_sum, Int.cast_mul, Int.cast_natCast, hc]
       exact_mod_cast this.trans (mul_zero _)
     · exact sum_eq_zero fun a _ => by
         rw [Finsupp.notMem_support_iff.mp fun h => hv (hsupp a a.property h), mul_zero]
   have hconst : ∑ a : rows, (c a : ℤ) * a.val.const R < 0 := by
     have : ((∑ a : rows, (c a : ℤ) * a.val.const R : ℤ) : ℚ) = N * (y ⬝ᵥ b) := by
-      simp only [dotProduct, b, mul_sum]
-      push_cast
-      exact sum_congr rfl fun a _ => by rw [hc]; ring
+      sum_ring [dotProduct, b, Int.cast_sum, Int.cast_mul, Int.cast_natCast, hc]
     exact_mod_cast this.trans_lt (mul_neg_of_pos_of_neg (by exact_mod_cast hN) hyb)
   -- Evaluate the combination in the Grothendieck group.
   choose lo hi d hle hw using Atom.witness T k R hzero hR

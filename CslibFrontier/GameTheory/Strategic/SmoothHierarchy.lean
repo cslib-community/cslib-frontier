@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Smooth
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -324,10 +325,7 @@ theorem IsSmooth.expected_socialCost_le_of_isPureBayesNash {B : BayesianCostGame
   have h3 : ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (s' θ' i)
       = ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
           ∑ i, B.cost i (θ' i) (update (fun j => β j (θ j)) i (s' θ' i)) := by
-    rw [sum_comm]
-    refine sum_congr rfl fun θ' _ => ?_
-    simp only [interimCost, mul_sum]
-    exact sum_comm
+    sum_ring [interimCost]
   have h4 : ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
         ∑ i, B.cost i (θ' i) (update (fun j => β j (θ j)) i (s' θ' i))
       ≤ ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
@@ -341,15 +339,8 @@ theorem IsSmooth.expected_socialCost_le_of_isPureBayesNash {B : BayesianCostGame
         (lam * B.socialCost θ' (s' θ') + μ * B.socialCost θ (fun j => β j (θ j)))
       = lam * (∑ θ', productWeight p θ' * B.socialCost θ' (s' θ')) +
           μ * (∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j))) := by
-    have hring1 (w a b : ℝ) : w * (lam * a + μ * b) = lam * a * w + μ * (w * b) := by ring
-    have hring2 (w a b : ℝ) : w * (lam * a + b) = lam * (w * a) + b * w := by ring
-    have inner (θ' : ∀ i, Θ i) : ∑ θ, productWeight p θ *
-          (lam * B.socialCost θ' (s' θ') + μ * B.socialCost θ (fun j => β j (θ j)))
-        = lam * B.socialCost θ' (s' θ') +
-            μ * ∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j)) := by
-      simp only [hring1, sum_add_distrib, ← mul_sum, htot, mul_one]
-    simp_rw [inner]
-    simp only [hring2, sum_add_distrib, ← mul_sum, htot, mul_one]
+    conv_rhs => rw [← one_mul (lam * _), ← mul_one (μ * _), ← htot]
+    sum_ring
   rw [div_mul_eq_mul_div, le_div_iff₀ (by linarith)]
   nlinarith
 

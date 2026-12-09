@@ -266,9 +266,11 @@ jobs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
       # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
       bump-publication: ${{ steps.upload-bump-publication.outputs.artifact-id }}
-      # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
-      # job saved a snapshot.
+      # For `prune-lake-caches`: the entries to keep. `packages-ready` is true when this run
+      # restored or saved `.lake/packages`. The snapshot key is empty unless
+      # `ENABLE_ACTIONS_BUILD_SNAPSHOT` is enabled and the save succeeded.
       packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
+      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || steps.save-packages.outcome == 'success') && 'true' || '' }}
       snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
@@ -788,6 +790,7 @@ jobs:
       # download above completed: later jobs skip that download after a hit, so an entry holding
       # only the modules this build compiled would never be repaired (#12389).
       - name: Save .lake/packages to the Actions cache
+        id: save-packages
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -801,13 +804,16 @@ jobs:
         with:
           path: ./.lake/packages
           key: ${{ steps.packages-cache.outputs.cache-primary-key }}
-      # Retain archives produced by staging alongside the validated build outputs. A later
-      # check or staging failure still leaves reusable outputs, but never authorizes publication.
-      # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
+      # `.lake/build` exceeded 7.8 GB compressed alongside `.lake/packages` (~2.3 GB) and `elan`
+      # (~0.86 GB), overflowing GitHub's 10 GB Actions cache limit and evicting `.lake/packages`
+      # (which trips `cold-cache-gate` and disables merge-group handoffs). Build outputs instead
+      # come from merge-group handoffs and the remote per-module caches (`COMPLEXITYLIB_CACHE_URLS`).
+      # Set `ENABLE_ACTIONS_BUILD_SNAPSHOT=true` only if `.lake/build` fits under 10 GB again.
       - name: Save .lake/build to the Actions cache
         id: save-build
         if: >-
           ${{ !cancelled() &&
+              vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true' &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.lake-cache.outputs.cache-hit != 'true' &&
@@ -853,7 +859,9 @@ jobs:
     needs: lean-checks
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          needs.lean-checks.outputs.snapshot-key != '' }}
+          needs.lean-checks.outputs.packages-key != '' &&
+          (needs.lean-checks.outputs.snapshot-key != '' ||
+           needs.lean-checks.outputs.packages-ready == 'true') }}
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5

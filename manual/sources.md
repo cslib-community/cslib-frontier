@@ -1556,6 +1556,11 @@ Figure 1, p. 7: the garbling scheme for mixed-moduli simple circuits, in which a
 Proof sketch of Theorem 1, pp. 7–8: it replaces every ciphertext with `a ≠ 0` using only the oracle of Definition 1, hence with `m - 1` queries under one tweak, and states the authenticity bound `1 / 2^λ` (p. 8).
 Moduli are not restricted to primes: the gadgets use mod-`(b + 1)` wires (§5, p. 8), output modulus `k + 1` (§6.2, p. 11) and `Z_{p+q-1}` (§6.3, pp. 12–13).
 §4.3 does not analyse zero divisors of composite moduli.
+Our formalization differs in four places from §4.1–§4.3 and Figure 1 (pp. 5–8).
+First, `Mult_c` in `CslibFrontier.Crypto.Primitives.Garbling.BMR16` and `CslibFrontier.Crypto.Primitives.Garbling.BMR16.Word` accepts any residue `c` modulo `m`, not only `c` coprime to `m` (§4.1).
+Second, `BMR16` and `BMR16.Word` decode output wires from the colours of the output zero labels rather than output-label hashes, and omit the obliviousness and authenticity claims of Theorem 1 (formalizing only correctness and the finite-circuit reduction identity in this layer).
+Third, `CslibFrontier.Crypto.Primitives.Garbling.MixedModulus` relaxes §4.3 Definition 1's distinct-tweak `g` condition in `CCRAdversary.IsLegal` to require `a ≠ 0` and per-tweak consistency on `(g, i, X, a)`, allowing the `m - 1` projection queries under one gate tweak `g`.
+Fourth, `BMR16.Word` represents circuits, views, and parameters via unary list encodings and explicit sort schedules `(ms, ks)` (`sortModAt ms i ≥ 2` and `sortKeyLenAt ks i`) rather than fixing `λ_m = ⌈λ / log m⌉`.
 An earlier pass read the ePrint text on 2026-11-09.
 
 <a id="bmr90"></a>

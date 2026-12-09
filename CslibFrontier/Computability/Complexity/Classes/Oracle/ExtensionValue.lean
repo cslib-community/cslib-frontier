@@ -117,17 +117,12 @@ private theorem computableInPolyTime_bitRequest :
       (encProd encBits encUnary) encBits := by
   have _ := ExtensionQueryData.decoder.computableInPolyTime
   exact (encExtensionQueryData_mk_polyTime (by polytime) (by polytime) (by polytime)
-    (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-    (ComputableInPolyTime.unary_to_binary.comp (by polytime))).encoding_comp
+    (by polytime) (by polytime)).encoding_comp
 
 private theorem computableInPolyTime_blockNumbers :
-    ComputableInPolyTime blockNumbers (encProd encBits encBits) encBits := by
-  have hblock : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × ℕ =>
-        ofBits ((p.1.2.drop (p.2 * widthRead p.1.1)).take (widthRead p.1.1)))
-      (encProd (encProd encBits encBits) encUnary) encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by polytime)
-  exact (ComputableInPolyTime.mapWithInput (by polytime) hblock).encoding_comp
+    ComputableInPolyTime blockNumbers (encProd encBits encBits) encBits :=
+  (ComputableInPolyTime.mapWithInput (by polytime)
+    (ComputableInPolyTime.bitsToNat.comp (by polytime))).encoding_comp
 
 namespace ExtensionOracle
 
