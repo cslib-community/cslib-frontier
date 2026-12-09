@@ -19,6 +19,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -399,11 +400,8 @@ private theorem eval_exec_absorbSampler {n : ℕ} {In Out NetQ NetR AdvQ AdvR : 
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR)
     (draw : Computational.Sampler) (κ : ℕ) :
     (exec π A C (absorbSampler draw Z) κ []).eval =
-      Computational.sampled (exec π A C Z) draw κ := by
-  simp only [exec, absorbSampler, Machine.run, Machine.link, Machine.runFrom_bind,
-    Machine.runFrom_sample, bind_map_left, map_bind, Machine.closeProgram_bind,
-    Machine.closeProgram_sample, ProbComp.eval_bind, Computational.sampled]
-  exact PMF.bind_comm _ _ _
+      Computational.sampled (exec π A C Z) draw κ :=
+  Machine.eval_run_sample_bind _ _ _
 
 private theorem eval_answerTuple_sample_bind {F : DecodablePrimeOrderGroupFamily} {α β : Type}
     (p : ProbComp α) (k : α → ProbOracleComp (DhTuplePort F) β) (t : DhTuple F) :
@@ -411,13 +409,6 @@ private theorem eval_answerTuple_sample_bind {F : DecodablePrimeOrderGroupFamily
   change ProbOracleComp.run (ProbOracleComp.sample p >>= k) (fun _ => pure t) = _
   rw [ProbOracleComp.run_bind, ProbOracleComp.run_sample]
   rfl
-
-private theorem link_sample_bind {ιI ιE α β : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : Machine I E) (p : ProbComp α) (k : α → ProbOracleComp E β) :
-    M.link (ProbOracleComp.sample p >>= k) =
-      (ProbOracleComp.sample M.init >>= fun s0 =>
-        ProbOracleComp.sample p >>= fun a => Prod.fst <$> M.runFrom (k a) s0) := by
-  simp only [Machine.link, Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, map_bind]
 
 private theorem eval_dhDistinguisher_absorbSampler (F : DecodablePrimeOrderGroupFamily)
     {AdvQ AdvR : Type}
@@ -433,8 +424,7 @@ private theorem eval_dhDistinguisher_absorbSampler (F : DecodablePrimeOrderGroup
     (draw κ >>= fun aux =>
       answerTuple ((routeCorrupt ∅ ((dhTupleChallenge F).toMachine κ ∅)).link
         ((liftAdversary (A κ ∅)).link (Z κ aux))) t).eval
-  rw [link_sample_bind]
-  simp only [Machine.link, Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, map_bind,
+  simp only [Machine.link, Machine.runFrom_sample_bind, map_bind,
     eval_answerTuple_sample_bind, ProbComp.eval_bind]
   have hswap : ∀ s0,
       ((liftAdversary (A κ ∅)).init.eval.bind fun sA =>

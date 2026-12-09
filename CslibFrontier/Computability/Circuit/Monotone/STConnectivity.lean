@@ -65,8 +65,8 @@ players' graphs. The graphs below are this library's write-up.
   Karchmer–Wigderson theorem (`Monotone.eformulaDepth_eq_ecomplexity`) turns bits into formula
   depth.
 
-A matching upper bound on the depth, and with it the separation of the monotone versions of
-`NC¹` and `AC¹` that the source draws, is not proved here (cslib-frontier issue #890).
+The matching upper bound on the depth, and with it the separation of the monotone versions of
+`NC¹` and `AC¹`, is in `CslibFrontier.Computability.Circuit.Monotone.STConnectivityUpperBound`.
 
 ## Main results
 

@@ -3550,7 +3550,6 @@ private theorem setupCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w 
   have h9 : curAddr inst.n + (inst.n + 1) = ordAddr inst.n := rfl
   have h10 : ordAddr inst.n + (inst.n + 1) = outAddr inst.n := rfl
   have _ := fits_addr hw le_rfl
-  refine WP.exists_execWithin ?_
   wram_exec [setupCode, init_mem_n inst, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
     fits_addr hw (by unfold inCostAddr; nlinarith : inCostAddr inst.n ≤ _),
     fits_addr hw (by unfold inBalAddr; nlinarith : inBalAddr inst.n ≤ _),
@@ -3640,7 +3639,6 @@ private theorem zeroNOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
   have hf_o1 : Fits w (outAddr inst.n + 1) :=
     fits_addr hw (by
       unfold outAddr ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
-  refine WP.exists_execWithin ?_
   wram_exec [zeroNOutCode, hx.houtBase, hx.hcOne, hf_o1]
   have hge := capAddr_le_outAddr inst.n
   have hy_ctx : CtxInv inst
@@ -3660,7 +3658,6 @@ private theorem infeasOutCode_spec (inst : CostFlowInstance) {w : ℕ} {x : Data
     (hx : CtxInv inst x) :
     ∃ y, ExecWithin w infeasOutCode x y 1 ∧ CtxInv inst y ∧
       outputList y.mem (y.regs outBase) = [] := by
-  refine WP.exists_execWithin ?_
   wram_exec [infeasOutCode, hx.houtBase, hx.hcZero]
   have hy_ctx : CtxInv inst (x.write (outAddr inst.n) 0) :=
     hx.write_ge (capAddr_le_outAddr inst.n) 0
@@ -3716,7 +3713,6 @@ private theorem rowCapLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w
   capSumLoop_spec inst hw u rowCapBody (inst.cap u) (inst.cap_le_maxCap u)
     (fun t v htc htu htv hf_pos hf_j1 => by
       have _ := fits_addr hw le_rfl
-      refine WP.exists_execWithin ?_
       wram_exec [rowCapBody, htv, htc.hrNOrig, htu, htc.hcTwo, htc.mem_cap u v, htc.hcOne,
         hf_pos, hf_j1]
       exact ⟨(((((htc.set (by decide) _).set (by decide) _).set (by decide) _).set
@@ -3735,7 +3731,6 @@ private theorem colCapLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w
   capSumLoop_spec inst hw u colCapBody (fun v => inst.cap v u) (fun v => inst.cap_le_maxCap v u)
     (fun t v htc htu htv hf_pos hf_j1 => by
       have _ := fits_addr hw le_rfl
-      refine WP.exists_execWithin ?_
       wram_exec [colCapBody, htv, htc.hrNOrig, htu, htc.hcTwo, htc.mem_cap v u, htc.hcOne,
         hf_pos, hf_j1]
       exact ⟨(((((htc.set (by decide) _).set (by decide) _).set (by decide) _).set
@@ -3915,7 +3910,6 @@ private theorem balCheckBody_spec (inst : CostFlowInstance) {w : ℕ}
       s₁.regs rEx = (inst.balance u).natAbs ∧
       s₁.regs rCur = (if inst.balance u < 0 then 1 else 0) ∧
       s₁.regs rPos = 0 ∧ s₁.regs rV = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [balCheckPre, hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero,
       Signed.encode_div_two, Signed.encode_mod_two, hf_ibk, hf_mag, hf_sgn]
     exact ⟨(((((hsc.set (by decide) _).set (by decide) _).set (by decide) _).set
@@ -3953,7 +3947,6 @@ private theorem balCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
     s.regs rDelta = ∑ u ∈ Finset.univ.filter (fun u : Fin inst.n => u.val < k), posBalPart inst u ∧
     s.regs rRc = ∑ u ∈ Finset.univ.filter (fun u : Fin inst.n => u.val < k), negBalPart inst u
   have hinit : ∃ x₁, ExecWithin w balCheckInit x x₁ 4 ∧ BInv 0 x₁ ∧ x₁.regs rU = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [balCheckInit, hx.hcOne, hx.hcZero]
     refine ⟨⟨(((hx.set (by decide) _).set (by decide) _).set (by decide) _).set (by decide) _,
       rfl, by simp [Data.set_regs_of_ne, Data.set_regs_self],
@@ -4064,7 +4057,6 @@ private theorem phase1ZeroLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fi
     (fun s _ hs => hs.2.2.2.1)
     (fun k s hlt hk ⟨hsc, hsn, hs2n, hsrc, hsm⟩ => by
       have hkm : k < (inst.n + 1) * (inst.n + 1) := hlt
-      refine WP.exists_execWithin ?_
       wram_exec [phase1ZeroBody, hk, hsc.hbaseCap, hsc.hbaseScCost, hsc.hbaseFlow, hsc.hcZero,
         hsc.hcOne, fits_capAddr_add hw hkm.le, fits_scCostAddr_add hw hkm.le,
         fits_flowAddr_add hw hkm.le, fits_addr hw (by nlinarith : k + 1 ≤ _)]
@@ -4121,7 +4113,6 @@ private theorem phase1CopyLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fi
           have _ := fits_addr hw le_rfl
           have hf6 : Fits w (capAddr inst.n + (ku * (inst.n + 1) + kv)) :=
             fits_addr hw (by unfold capAddr; nlinarith)
-          refine WP.exists_execWithin ?_
           wram_exec [phase1CopyRowBody, htu, htc.hrNOrig, hkv, htc.hcTwo,
             htc.mem_cap ⟨ku, hult⟩ ⟨kv, hvlt⟩, htn, htc.hbaseCap, htc.hcOne, hf6]
           have hlt_sq : ku * (inst.n + 1) + kv < (inst.n + 1) * (inst.n + 1) :=
@@ -4331,7 +4322,6 @@ private theorem phase1ArtLoop_spec (inst : CostFlowInstance) {w : ℕ}
       have hbal_mem : s.mem (inBalAddr inst.n + k) = Signed.encode (inst.balance v) := hsc.mem_bal v
       obtain ⟨hf_ibk, hf_mag, hf_sgn⟩ := fits_balance_parts inst hw hin hlt
       have _ := fits_addr hw le_rfl
-      refine WP.exists_execWithin ?_
       unfold phase1ArtBody
       by_cases hpos : 0 < inst.balance v
       · have hmag_pos : 0 < (inst.balance v).natAbs := by omega
@@ -4413,7 +4403,6 @@ private theorem phase1PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
   have h1 : ∃ x₁, ExecWithin w phase1PrepInit x x₁ 4 ∧ CtxInv inst x₁ ∧
       x₁.regs rN = inst.n + 1 ∧ x₁.regs rTwoN = 2 * (inst.n + 1) ∧
       x₁.regs rRc = (inst.n + 1) * (inst.n + 1) ∧ x₁.regs rIdx = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [phase1PrepInit, hx.hrNOrig, hx.hcOne, hx.hcZero,
       show inst.n + 1 + (inst.n + 1) = 2 * (inst.n + 1) by omega]
     exact ⟨(((hx.set (by decide) _).set (by decide) _).set (by decide) _).set (by decide) _,
@@ -4431,7 +4420,6 @@ private theorem phase1PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
   have h4 : ∃ x₄, ExecWithin w phase1ArtInit x₃ x₄ 4 ∧ CtxInv inst x₄ ∧ x₄.mem = x₃.mem ∧
       x₄.regs rN = inst.n + 1 ∧ x₄.regs rTwoN = 2 * (inst.n + 1) ∧
       x₄.regs rDelta = 2 * (inst.n + 2) + 1 ∧ x₄.regs rV = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [phase1ArtInit, hx₃_n, hx₃_c.hcOne, hx₃_c.hcZero,
       show inst.n + 1 + 1 = inst.n + 2 by omega,
       show inst.n + 2 + (inst.n + 2) = 2 * (inst.n + 2) by omega]
@@ -4471,7 +4459,6 @@ private theorem phase1SatCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
     s.regs rRel = if ∀ v : Fin inst.n, v.val < k → satAt v then 1 else 0
   have hinit : ∃ x₁, ExecWithin (B := .standard) w (ram[ rRel ← cOne; rV ← cZero ]) x x₁ 2 ∧
       P 0 x₁ ∧ x₁.regs rV = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [hx.hcOne, hx.hcZero]
     refine ⟨⟨(hx.set (by decide) _).set (by decide) _, rfl, by wram_simp [hrN], ?_⟩, by wram_simp⟩
     wram_simp; simp
@@ -4498,7 +4485,6 @@ private theorem phase1SatCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
           fits_flowAddr_add hw (by nlinarith), fits_capAddr_add hw (by nlinarith)⟩
       obtain ⟨hf1, hf2, hf3, hf4⟩ := hf_cell inst.n k le_rfl (by omega)
       obtain ⟨hf5, hf6, hf7, hf8⟩ := hf_cell k inst.n (by omega) le_rfl
-      refine WP.exists_execWithin ?_
       unfold phase1SatCheckBody
       by_cases h1 : f.toFun r v' = (phase1Network inst).cap r v' <;>
         by_cases h2 : f.toFun v' r = (phase1Network inst).cap v' r <;>
@@ -4574,7 +4560,6 @@ private theorem phase2CompactFlowPart_spec (inst : CostFlowInstance) {w : ℕ}
   have hcap_in : t.mem (2 + (ku * inst.n + kv)) = inst.cap u₀ v₀ := htc.mem_cap u₀ v₀
   have hlt_dst := mul_add_lt_succ_sq hult hvlt
   have _ := fits_addr hw le_rfl
-  refine WP.exists_execWithin ?_
   wram_exec [phase2CompactFlowPart, htu, htn, htv, htc.hbaseFlow, hfl_src, htc.hrNOrig,
     htc.hcTwo, hcap_in, htc.hbaseCap,
     fits_flowAddr_add hw (by nlinarith : ku * (inst.n + 1) + kv ≤ _),
@@ -4661,7 +4646,6 @@ private theorem phase2ScaleCostPart_spec (inst : CostFlowInstance) {w : ℕ}
     split_ifs <;> exact fits_addr hw (by omega)
   have hf13 : Fits w ((inst.cost u₀ v₀).natAbs * (inst.n + 1) +
       (inst.cost u₀ v₀).natAbs * (inst.n + 1)) := fits_val_of_cost_bound hw hn (by omega)
-  refine WP.exists_execWithin ?_
   wram_exec [phase2ScaleCostPart, ht₁_c.hrInCost, ht₁_idx, hcost_in₁, ht₁_c.hcTwo,
     ht₁_n, ht₁_c.hbaseScCost, ht₁_v, ht₁_c.hcOne, Signed.encode_div_two, Signed.encode_mod_two,
     fits_addr hw (by unfold inCostAddr; nlinarith : inCostAddr inst.n + (ku * inst.n + kv) ≤ _),
@@ -4795,7 +4779,6 @@ private theorem phase2PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
   have hf_2n : Fits w (2 * inst.n) := fits_addr hw (by nlinarith)
   have htail : ∃ y, ExecWithin w phase2PrepTail x₁ y 2 ∧ CtxInv inst y ∧ y.mem = x₁.mem ∧
       y.regs rN = inst.n ∧ y.regs rTwoN = 2 * inst.n := by
-    refine WP.exists_execWithin ?_
     wram_exec [phase2PrepTail, hx₁_c.hrNOrig, show inst.n + inst.n = 2 * inst.n by omega, hf_2n]
     exact ⟨(hx₁_c.set (by decide) _).set (by decide) _, rfl, by wram_simp, by wram_simp⟩
   obtain ⟨y, hy_ex, hy_c, hy_mem, hy_n, hy_2n⟩ := htail
@@ -4878,7 +4861,6 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
       x₁.mem (outAddr inst.n) = 1 + inst.n * inst.n + inst.n ∧
       x₁.mem (outAddr inst.n + 1) = 1 ∧ (∀ a < outAddr inst.n, x₁.mem a = x.mem a) := by
     have _ := fits_addr hw le_rfl
-    refine WP.exists_execWithin ?_
     wram_exec [writeOutHdr, hx.hrNOrig, hx.hcOne, hx.houtBase, hx.hcZero,
       fits_outAddr_add hw (by omega : 1 ≤ _)]
     refine ⟨((((((hx.set (by decide) _).set (by decide) _).set (by decide) _).write_ge
@@ -4906,7 +4888,6 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
         simpa [u, v, Nat.mul_comm] using Nat.div_add_mod k inst.n
       have hfl_val : s.mem (flowAddr inst.n + k) = f u v := by
         rw [hslow _ (by omega), hx₁_low _ (by omega), ← hk_eq, hflow]
-      refine WP.exists_execWithin ?_
       wram_exec [copyFlowOutBody, hk, hsc.hbaseFlow, hfl_val, hsc.houtBase, hsc.hcTwo, hsc.hcOne,
         fits_flowAddr_add hw (by nlinarith : k ≤ _), fits_outAddr_add hw (by omega : 2 ≤ _),
         hf_out 2 k (by omega), fits_addr hw (by nlinarith : k + 1 ≤ _)]
@@ -4935,7 +4916,6 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
       have hf4 : Fits w (outAddr inst.n + 2 + inst.n * inst.n + k) := by
         rw [Nat.add_assoc, Nat.add_assoc]
         exact fits_outAddr_add hw (by omega)
-      refine WP.exists_execWithin ?_
       wram_exec [copyPiOutBody, hk, hsc.hbasePi, hpi_val, hsc.houtBase, hsc.hcTwo, hsrc, hsc.hcOne,
         fits_piAddr_add hw (by omega : k ≤ _), fits_outAddr_add hw (by omega : 2 ≤ _),
         hf_out 2 (inst.n * inst.n) (by omega), hf4, fits_addr hw (by nlinarith : k + 1 ≤ _)]
@@ -5103,7 +5083,6 @@ private theorem exec_signedSub_pi_mod2 (inst : CostFlowInstance) {w : ℕ}
       (∀ r : Fin 38, 9 ≤ r.val → r ≠ rAddr → r ≠ rEx → y.regs r = x₁.regs r) ∧
       y.regs Signed.result = Signed.encode (r1 - pv) ∧
       y.regs rEx = if r1 - pv < 0 then 1 else 0 := by
-  refine WP.exists_execWithin ?_
   wram_exec [hres, hx₁.hbasePi, hv, hpv_m, hf_piv]
   refine WP.name fun x₂ hx₂ => ?_
   obtain ⟨y₂, hy₂_ex, hy₂_ctx, hy₂_mem, hy₂_res, hf₂⟩ := exec_signedSub_ctx_3set hw hx₁
@@ -5174,7 +5153,6 @@ private theorem satInitLoop_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
   obtain ⟨y, hy_ex, hyc, hyn, hy2n, hye, hyee, hyrep, hypi, hym⟩ :=
     exec_loop_count_zero w satInitBody rIdx 7 P (fun s _ hs => hs.2.1)
     (fun k s hlt hk ⟨hsc, hsn, hs2n, hse, hsee, hsrep, hspi, hsm⟩ => by
-      refine WP.exists_execWithin ?_
       wram_exec [satInitBody, hk, hsc.hbaseEx, hsc.hbaseCur, hsc.hbaseOrd, hsc.hcZero, hsc.hcOne,
         fits_exAddr_add hw (by omega : k ≤ _), fits_curAddr_add hw (by omega : k ≤ _),
         fits_ordAddr_add hw (by omega : k ≤ _), fits_addr hw (by nlinarith : k + 1 ≤ _)]
@@ -5250,7 +5228,6 @@ private theorem satCellCalc_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
   have hpu := hrep.hpi u
   have hpv := hrep.hpi v
   obtain ⟨hc_sf, hpu_sf, hsum_sf, -, hpv_sf⟩ := signed_fits_arc_rc_parts hw hctx hpi_abs u v u v
-  refine WP.exists_execWithin ?_
   wram_exec [satCellCalc, hrU, hrN, hrV, hx.hbaseScCost, hmc, hx.hbasePi, hpu,
     hf1, hf2, hf3, hf4]
   refine WP.name fun x₁ hx₁ => ?_
@@ -5299,7 +5276,6 @@ private theorem exec_exCellSignedOp (inst : CostFlowInstance) {w k : ℕ}
     unfold Signed.encode
     rw [ite_eq_right (by omega : ¬ ((δ : ℤ) < 0)), Int.natAbs_natCast]
     omega
-  refine WP.exists_execWithin ?_
   wram_exec [exUpdateCode, hx.hbaseEx, hv, hmem, hdel, hf_ex, hf_2d]
   refine WP.name fun x₁ hx₁ => ?_
   obtain ⟨y₁, hy₁_ex, hy₁_ctx, hy₁_mem, hy₁_res, hf₁⟩ := exec_signedOp_with_ctx
@@ -5517,7 +5493,6 @@ private theorem satCellNeg_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
       x₂.regs rU = u.val ∧ x₂.regs rV = v.val ∧
       x₂.regs rDelta = M.cap u v - f.toFun u v ∧
       x₂.mem = Function.update x₁.mem (flowAddr inst.n + (u.val * N + v.val)) (M.cap u v) := by
-    refine WP.exists_execWithin ?_
     wram_exec [satCellNegPre, hx₁_c.hbaseCap, hx₁_idx, hrep.hcap u v, hx₁_c.hbaseFlow,
       hrep.hflow u v, hf_cap, hf_fl, hf_sub]
     exact ⟨(((((hx₁_c.set (by decide) _).set (by decide) _).set (by decide) _).set
@@ -5550,7 +5525,6 @@ private theorem satCellPos_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
       x₂.regs rEps = x₁.regs rEps ∧ x₂.regs rEpsEnc = x₁.regs rEpsEnc ∧
       x₂.regs rU = u.val ∧ x₂.regs rV = v.val ∧ x₂.regs rDelta = f.toFun u v ∧
       x₂.mem = Function.update x₁.mem (flowAddr inst.n + (u.val * N + v.val)) 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [satCellPosPre, hx₁_c.hbaseFlow, hx₁_idx, hrep.hflow u v, hx₁_c.hcZero, hf_fl]
     exact ⟨((hx₁_c.set (by decide) _).set (by decide) _).write_ge
         ((capAddr_le_flow inst.n).trans (Nat.le_add_right _ _)) _,
@@ -5879,7 +5853,6 @@ private theorem loadSlotFwdCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   have hpu_m : x.mem (piAddr inst.n + u.val) = Signed.encode (π u) := hrep.hpi u
   have hpv_m : x.mem (piAddr inst.n + c) = Signed.encode (π v) := hrep.hpi v
   have hrc_eq : f.resCap a = M.cap u v - f.toFun u v := rfl
-  refine WP.exists_execWithin ?_
   unfold loadSlotFwdCode
   by_cases hpos : 0 < M.cap u v - f.toFun u v
   · obtain ⟨hc_sf, hpu_sf, hsum_sf, -, hpv_sf⟩ := signed_fits_arc_rc_parts hw hctx hpi_abs u v u v
@@ -5962,7 +5935,6 @@ private theorem loadSlotBwdCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   have hcost_eq : resReducedCost (scaledNetwork M) π a =
       π u - (scaledNetwork M).cost v u - π v := by
     simp only [resReducedCost, CostNetwork.resCost, a, Bool.false_eq_true, ↓reduceIte]; omega
-  refine WP.exists_execWithin ?_
   unfold loadSlotBwdCode
   by_cases hpos : 0 < f.toFun v u
   · obtain ⟨hc_sf, hpu_sf, -, hdiff_sf, hpv_sf⟩ := signed_fits_arc_rc_parts hw hctx hpi_abs v u u v
@@ -6069,7 +6041,6 @@ private theorem pushFlowLoadCode_spec (inst : CostFlowInstance) {w idx flVal : �
     ∃ x₁, ExecWithin w pushFlowLoadCode x x₁ 2 ∧ CtxInv inst x₁ ∧ x₁.mem = x.mem ∧
       (∀ r : Fin 38, r ≠ rAddr → r ≠ rEx → x₁.regs r = x.regs r) ∧
       x₁.regs rAddr = flowAddr inst.n + idx ∧ x₁.regs rEx = flVal := by
-  refine WP.exists_execWithin ?_
   wram_exec [pushFlowLoadCode, hx.hbaseFlow, hrIdx, hm, hf_fl]
   exact ⟨(hx.set (by decide) _).set (by decide) _, rfl,
     fun r h1 h2 => by rw [Data.set_regs_of_ne h2, Data.set_regs_of_ne h1],
@@ -6116,7 +6087,6 @@ private theorem pushFlowExUTail_spec (inst : CostFlowInstance) {w idx flNew exNa
       x₁.regs rDelta = exNat - δ ∧
       x₁.mem = Function.update (Function.update x.mem (flowAddr inst.n + idx) flNew)
         (exAddr inst.n + uVal) ((exNat - δ) + (exNat - δ)) := by
-  refine WP.exists_execWithin ?_
   wram_exec [pushFlowExUTail, hrAddr, hrEx, hrDel, hrA2, hx.hbaseEx, hrU,
     hf_sub, hf_2exu, hf_exu]
   refine ⟨((((hx.write_ge hge_fl _).set (by decide) _).set (by decide) _).set
@@ -6387,7 +6357,6 @@ private theorem pushExVCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
   have hexv_sf : GenericRAM.Signed.Fits (w - 2) exv := signed_fits_ex_bound hw hexv_b
   have hd_sf : GenericRAM.Signed.Fits (w - 2) (δ : ℤ) :=
     signed_fits_ex_bound hw (by simpa using hδ_b)
-  refine WP.exists_execWithin ?_
   wram_exec [pushExVCode, hx.hbaseEx, hrV, hmv, hrA2, hf_exv, hf_2d]
   refine WP.name fun x₂ hx₂ => ?_
   have hx₂_l : x₂.regs Signed.left = Signed.encode exv := by
@@ -6439,7 +6408,6 @@ private theorem pushCurUpdateCode_spec (inst : CostFlowInstance) {N : ℕ} (M : 
         (∀ r : Fin 38, r ≠ rCur → r ≠ rAddr → r ≠ rEx → y.regs r = x.regs r) ∧
         y.regs rCur = c + 1 ∧
         y.mem = Function.update x.mem (curAddr inst.n + u.val) (c + 1) := by
-      refine WP.exists_execWithin ?_
       wram_exec [hrCur, hx.hcOne, hx.hbaseCur, hrU, hf_c1, hf_curu]
       exact ⟨((hx.set (by decide) _).set (by decide) _).write_ge hge_curu _,
         fun r hr1 hr2 _ => by
@@ -6573,7 +6541,6 @@ private theorem relabelStepCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
     signed_fits_of_scaling_cost hw hctx ((hpi_abs u).trans (by omega))
   have hε_sf : GenericRAM.Signed.Fits (w - 2) (ε : ℤ) :=
     signed_fits_of_scaling_cost hw hctx (by simpa using hε_le.trans (by omega))
-  refine WP.exists_execWithin ?_
   wram_exec [relabelStepCode, hx.hbasePi, hrU, hrep.hpi u, hrEpsEnc, hf_piu]
   refine WP.name fun x₁ hx₁ => ?_
   obtain ⟨y₁, hy₁_ex, hy₁_ctx, hy₁_mem, hy₁_res, hf₁⟩ := exec_signedSub_ctx_3set hw hx
@@ -6646,7 +6613,6 @@ private theorem advanceCurCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cos
   have hu := u.isLt
   have hf_c1 : Fits w (c + 1) := fits_addr hw (by nlinarith)
   obtain ⟨hf_curu, hge_curu⟩ := curAddr_fits_ge inst hw hctx u
-  refine WP.exists_execWithin ?_
   wram_exec [advanceCurCode, hrCur, hx.hcOne, hx.hbaseCur, hrU, hf_c1, hf_curu]
   refine ⟨((hx.set (by decide) _).set (by decide) _).write_ge hge_curu _,
     by wram_simp [hrN], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
@@ -6730,7 +6696,6 @@ private theorem dischargeInitCode_spec (inst : CostFlowInstance) {N : ℕ}
     split_ifs <;> exact fits_addr hw (by omega)
   have hf_div : Fits w (f.excess u).natAbs :=
     fits_val_of_ex_bound hw (by have := hctx.hex_bound f u; nlinarith)
-  refine WP.exists_execWithin ?_
   unfold dischargeInitCode
   by_cases hneg : f.excess u < 0
   · wram_exec [hx.hcZero, hx.hbaseCur, hrU, hrep.hcur u, hx.hbaseEx, hrep.hex u, hx.hcTwo,
@@ -6963,7 +6928,6 @@ private theorem shiftOrderLoop_spec (inst : CostFlowInstance) {N : ℕ}
         x₁.regs rIdx = k ∧ x₁.regs rN = x.regs rN ∧ x₁.regs rTwoN = x.regs rTwoN ∧
         x₁.regs rEps = x.regs rEps ∧ x₁.regs rEpsEnc = x.regs rEpsEnc ∧ x₁.regs rU = x.regs rU ∧
         x₁.mem = Function.update x.mem (ordAddr inst.n + (k + 1)) z0.val := by
-      refine WP.exists_execWithin ?_
       wram_exec [shiftOrderBody, hidx, hx.hcOne, show k + 1 - 1 = k by omega, hx.hbaseOrd, hmk,
         hf_k, hf_a1, hf_a2]
       refine ⟨hx.of_regs_mem (fun i _ hi2 => by
@@ -7351,7 +7315,6 @@ private theorem zeroPiLoop_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
   obtain ⟨x₁, hx₁_ex, hx₁_P⟩ := exec_loop_count_zero w zeroPiBody rIdx 3 PZ
     (fun s _ hs => hs.2.1)
     (fun k s hlt hk ⟨hsc, hsn, hs2n, hsrep, hspi⟩ => by
-      refine WP.exists_execWithin ?_
       wram_exec [zeroPiBody, hsc.hbasePi, hk, hsc.hcZero, hsc.hcOne,
         fits_piAddr_add hw (by omega : k ≤ _), fits_addr hw (by nlinarith : k + 1 ≤ _)]
       refine ⟨⟨((hsc.set (by decide) _).write_ge
@@ -7400,7 +7363,6 @@ private theorem maxScCostBody_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
       x₁.regs rN = x.regs rN ∧ x₁.regs rTwoN = x.regs rTwoN ∧ x₁.regs rRc = x.regs rRc ∧
       x₁.regs rDelta = x.regs rDelta ∧ x₁.regs rIdx = k ∧
       x₁.regs rEx = ((scaledNetwork M).cost u v).natAbs := by
-    refine WP.exists_execWithin ?_
     wram_exec [maxScCostLoad, hx.hbaseScCost, hrIdx, hcost_m, hx.hcTwo, Signed.encode_div_two,
       hf1, hf2]
     exact ⟨((hx.set (by decide) _).set (by decide) _).set (by decide) _, rfl,
@@ -7453,7 +7415,6 @@ private theorem initScaleCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
   have hmid : ∃ x₂, ExecWithin w initScaleMid x₁ x₂ 3 ∧ CtxInv inst x₂ ∧ x₂.mem = x₁.mem ∧
       x₂.regs rN = N ∧ x₂.regs rTwoN = 2 * N ∧ x₂.regs rRc = N * N ∧ x₂.regs rDelta = 0 ∧
       x₂.regs rIdx = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [initScaleMid, hx₁_n, hx₁_c.hcZero, hf_nn]
     exact ⟨((hx₁_c.set (by decide) _).set (by decide) _).set (by decide) _, rfl,
       by wram_simp [hx₁_n], by wram_simp [hx₁_2n], by wram_simp, by wram_simp, by wram_simp⟩
@@ -7495,7 +7456,6 @@ private theorem initScaleCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
   have htail : ∃ x₄, ExecWithin w initScaleTail x₃ x₄ 2 ∧ CtxInv inst x₄ ∧ x₄.mem = x₁.mem ∧
       x₄.regs rN = N ∧ x₄.regs rTwoN = 2 * N ∧ x₄.regs rDelta = maxScaledCost M + 1 ∧
       x₄.regs rEps = 1 := by
-    refine WP.exists_execWithin ?_
     wram_exec [initScaleTail, hx₃_del', hx₃_c.hcOne, hf_m1]
     exact ⟨(hx₃_c.set (by decide) _).set (by decide) _, hx₃_mem, by wram_simp [hx₃_n],
       by wram_simp [hx₃_2n], by wram_simp, by wram_simp⟩
@@ -7549,7 +7509,6 @@ private theorem costScaleLoopCode_spec (inst : CostFlowInstance) {N : ℕ}
     have hpre : ∃ x₁, ExecWithin w (ram[ rEps ← rEps / cTwo; rEpsEnc ← rEps + rEps ]) x x₁ 2 ∧
         CtxInv inst x₁ ∧ x₁.mem = x.mem ∧ x₁.regs rN = N ∧ x₁.regs rTwoN = 2 * N ∧
         x₁.regs rEps = 2 ^ k ∧ x₁.regs rEpsEnc = Signed.encode ((2 ^ k : ℕ) : ℤ) := by
-      refine WP.exists_execWithin ?_
       wram_exec [hrEps, hx.hcTwo, hdiv, hf_2k, hf_2k2]
       exact ⟨(hx.set (by decide) _).set (by decide) _, rfl, by wram_simp [hrN], by wram_simp [hr2N],
         by wram_simp, by wram_simp [henc_2k]⟩

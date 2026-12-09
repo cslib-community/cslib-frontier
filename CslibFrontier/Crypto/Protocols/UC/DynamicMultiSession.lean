@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.PMFSwap
@@ -792,11 +793,10 @@ private theorem eval_run_lazy_eq_eager {ιE : Type} {E : ιE → Type} {τ σ α
     | query_bind q cont ih =>
       intro s
       rcases q with k | e
-      · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind,
-          ← ProbOracleComp.sample_unifFin, Machine.runFrom_sample, bind_map_left, map_bind,
-          Machine.closeEval_bind, Machine.closeEval_sample]
+      · simp only [PFunctor.FreeM.bind_eq_bind, ← ProbOracleComp.sample_unifFin,
+          Machine.closeEval_map, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
         pmf_swap with a
-        exact ih a s
+        simpa only [← Machine.closeEval_map] using ih a s
       · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind,
           Machine.runFrom_call M_lazy (.inr e), Machine.runFrom_call M_eager (.inr e),
           Machine.handler]
@@ -896,9 +896,8 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
         · refine Or.inr ?_
           dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, lazyInit,
             StateT.run]
-          simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-            Machine.liftRightProgram_map, Machine.runFrom_bind, Machine.runFrom_sample,
-            bind_map_left, Machine.runFrom_map, map_bind, Functor.map_map]
+          simp only [Machine.runFrom_liftRightProgram_sample_bind, Machine.liftRightProgram_map,
+            Machine.runFrom_map, map_bind, Functor.map_map]
           rfl) p
 
 /-- Hybrid telescoping bound for dynamic-SID sessions: for any `b`-query-bounded absorbed

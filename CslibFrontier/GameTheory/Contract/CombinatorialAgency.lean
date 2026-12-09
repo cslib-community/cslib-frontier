@@ -21,6 +21,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.CompleteLattice.Defs
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -755,16 +756,10 @@ theorem exists_profile_countTrue {n k : ℕ} (hk : k ≤ n) :
 
 theorem countTrue_update_false {n : ℕ} {a : Fin n → Bool} {i : Fin n} (hai : a i = true) :
     countTrue (Function.update a i false) = countTrue a - 1 := by
-  have hmem : i ∈ Finset.univ.filter (fun j => a j = true) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hai⟩
-  have heq : Finset.univ.filter (fun j => Function.update a i false j = true) =
-      (Finset.univ.filter (fun j => a j = true)).erase i := by
-    ext j
-    by_cases hji : j = i
-    · subst hji; simp
-    · simp only [mem_filter, mem_univ, true_and, mem_erase, ne_eq, Function.update_of_ne hji]
-      exact ⟨fun h => ⟨hji, h⟩, fun h => h.2⟩
-  rw [countTrue, countTrue, heq, Finset.card_erase_of_mem hmem]
+  have h := Finset.card_filter_apply_update_of_neg_of_pos (Finset.mem_univ i)
+    (fun _ (b : Bool) => b = true) a false (by simp) hai
+  unfold countTrue
+  omega
 
 theorem countTrue_pos_of_true {n : ℕ} {a : Fin n → Bool} {i : Fin n} (hai : a i = true) :
     0 < countTrue a :=

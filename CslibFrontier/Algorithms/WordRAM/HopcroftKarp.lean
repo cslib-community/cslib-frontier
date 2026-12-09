@@ -18,7 +18,6 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -288,7 +287,6 @@ theorem core_exec {w bOff : ℕ} (inst : SparseInstance) (x : Data 34)
     Nat.mul_le_mul_right _ (by omega)
   refine WP.exists_execWithin ?_
   unfold coreCode
-  refine WP.seq ?_
   wram_call hfill framed with v₁ m₁ rfl
   wram_exec * [hb.hone]
   have hcsr₂ : CSRMem inst bOff (fill x.mem (bOff + inst.m + 1 + inst.numEdges) inst.r inst.m) :=
@@ -375,11 +373,9 @@ private theorem exec_emitMatchingCode {w bOff : ℕ} (inst : SparseInstance) (x 
   refine WP.exists_execWithin ?_
   unfold emitMatchingCode
   wram_exec *
-  refine WP.loop_count (N := inst.r) (T := 11) P (by decide) (by wram_simp [hb.hrr])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; simp [mp], fun _ hk => absurd hk (by simp [mw, mp]), fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit inst.r cost 11 [hb.hrr]
+  · simp [mp, mw]
   · intro t hlt v m ht_eq ⟨hacc_y, hblk_y, hf_y⟩
-    wram_simp at ht_eq hacc_y hblk_y hf_y
     let u₀ : Fin inst.r := ⟨t, hlt⟩
     have hmp_le : (mp t).length ≤ t := hmp_len t
     have hcm_v : m (bOff + inst.m + 1 + inst.numEdges + t) =
@@ -437,7 +433,6 @@ private theorem exec_emitMatchingCode {w bOff : ℕ} (inst : SparseInstance) (x 
       · wram_simp
         exact hf_y a (by omega)
   · intro v m _ ⟨hacc₁, hblk₁, _⟩
-    wram_simp at hacc₁ hblk₁
     have hacc_card : v acc = inst.maxMatchingCard := by
       rw [hacc₁, hmp_full, inst.length_matchingPairs]
     wram_exec * [hb.htwo, hb_ob, hacc_card]

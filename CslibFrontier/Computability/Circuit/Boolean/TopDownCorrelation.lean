@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.TopDown
 public import CslibFrontier.Computability.Communication.TopDown.Correlation
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -419,20 +419,18 @@ theorem two_rpow_lt_add_size_of_near_parity {d : ℕ} (hd : 2 ≤ d) :
 private theorem strictMajorityDeficitBound_add_one_eventually_le {r c : ℝ} (hr : 0 < r)
     (hc : 0 < c) :
     ∃ N : ℕ, ∀ n : ℕ, N ≤ n → strictMajorityDeficitBound n + 1 ≤ c * (n : ℝ) ^ r := by
-  have hlog := isLittleO_log_rpow_atTop hr
-  have hs := (Real.isLittleO_const_log_atTop (c := (131 : ℝ)).trans hlog).add
-    (hlog.const_mul_left (Real.log 2)⁻¹)
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (tendsto_natCast_atTop_atTop.eventually (hs.def hc))
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  obtain ⟨N, hN⟩ := eventually_atTop.mp <| tendsto_natCast_atTop_atTop.eventually <|
+    Real.eventually_mul_log_add_le_rpow (1 / (c * Real.log 2)) (131 / c) hr
   refine ⟨max N 1, fun n hn => ?_⟩
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by omega)
-  have hbound := hN n (by omega)
-  rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (by positivity),
-    abs_of_nonneg (by positivity)] at hbound
-  have hlogb : Real.logb 2 (2 * ((n : ℝ) + 1)) ≤ 2 + (Real.log 2)⁻¹ * Real.log n := by
-    have h := logb_two_mul_add_one_le (show 1 ≤ n by omega)
-    have hlog2 : Real.logb 2 (n : ℝ) = (Real.log 2)⁻¹ * Real.log n := by
-      rw [Real.logb, div_eq_mul_inv, mul_comm]
+  have hlogb := logb_two_mul_add_one_le (show 1 ≤ n by omega)
+  have hbd : (Real.log 2)⁻¹ * Real.log n + 131 ≤ c * (n : ℝ) ^ r := by
+    have h := mul_le_mul_of_nonneg_left (hN n (by omega)) hc.le
+    have : c * (1 / (c * Real.log 2) * Real.log n + 131 / c) =
+        (Real.log 2)⁻¹ * Real.log n + 131 := by field_simp
     linarith
+  have hlog2_eq : Real.logb 2 (n : ℝ) = (Real.log 2)⁻¹ * Real.log n := by
+    rw [Real.logb, div_eq_mul_inv, mul_comm]
   rw [strictMajorityDeficitBound]
   linarith
 
@@ -559,7 +557,7 @@ theorem abs_agreement_parity_sub_half_le_rpow (d : ℕ) {β : ℝ} (hβ : 0 < β
   have hKpos : 0 < K := by positivity
   have hc : 0 < c := by positivity
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp <| tendsto_natCast_atTop_atTop.eventually <|
-    (isLittleO_log_rpow_atTop hγ).def hc
+    Real.eventually_log_le_mul_rpow hγ hc
   refine ⟨max N₀ 16, fun n hn C hCd hsize => ?_⟩
   have hn16 : 16 ≤ n := le_of_max_le_right hn
   have hn1 : 0 < n := by omega
@@ -583,11 +581,8 @@ theorem abs_agreement_parity_sub_half_le_rpow (d : ℕ) {β : ℝ} (hβ : 0 < β
       Real.rpow_le_rpow_of_exponent_le (by linarith) (by linarith)
     dsimp only [mBits]
     linarith
-  have hlog_bd : Real.log n ≤ c * (n : ℝ) ^ (1 - 2 * ((d + 1 : ℕ) : ℝ) * β) := by
-    have h := hN₀ n (le_of_max_le_left hn)
-    rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (by linarith),
-      abs_of_nonneg (by positivity)] at h
-    exact h
+  have hlog_bd : Real.log n ≤ c * (n : ℝ) ^ (1 - 2 * ((d + 1 : ℕ) : ℝ) * β) :=
+    hN₀ n (le_of_max_le_left hn)
   have hK_le : K * (n : ℝ) ^ (2 * ((d + 1 : ℕ) : ℝ) * β) * (2 * r) ≤ n := by
     have hsplit : (n : ℝ) ^ (2 * ((d + 1 : ℕ) : ℝ) * β) *
         (n : ℝ) ^ (1 - 2 * ((d + 1 : ℕ) : ℝ) * β) = n := by
@@ -666,14 +661,13 @@ theorem abs_agreement_parity_sub_half_le_of_size_le_pow (d k : ℕ) :
   obtain ⟨N₁, hN₁⟩ := abs_agreement_parity_sub_half_le_rpow d hβ hβlt
   have hD : (0 : ℝ) < ((k + 2 : ℕ) : ℝ) := by positivity
   obtain ⟨N₂, hN₂⟩ := eventually_atTop.mp <| tendsto_natCast_atTop_atTop.eventually <|
-    (isLittleO_log_rpow_atTop hβ).def (div_pos (Real.log_pos one_lt_two) hD)
+    Real.eventually_log_le_mul_rpow hβ (div_pos (Real.log_pos one_lt_two) hD)
   refine ⟨max (max N₁ N₂) 2, fun n hn C hCd hCsize => ?_⟩
   have hn2 : 2 ≤ n := le_of_max_le_right hn
   have hnpos : (0 : ℝ) < n := by positivity
   have hlog : ((k + 2 : ℕ) : ℝ) * Real.log n ≤ Real.log 2 * (n : ℝ) ^ β := by
-    have h := (le_abs_self _).trans (hN₂ n (le_of_max_le_right (le_of_max_le_left hn)))
-    rw [Real.norm_eq_abs, abs_of_nonneg (Real.rpow_nonneg hnpos.le _), div_mul_eq_mul_div,
-      le_div_iff₀ hD] at h
+    have h := hN₂ n (le_of_max_le_right (le_of_max_le_left hn))
+    rw [div_mul_eq_mul_div, le_div_iff₀ hD] at h
     linarith
   have hsize : (n : ℝ) + C.size ≤ (2 : ℝ) ^ ((n : ℝ) ^ β) := by
     calc (n : ℝ) + C.size ≤ (n : ℝ) + n ^ k := by gcongr; exact_mod_cast hCsize
@@ -857,79 +851,14 @@ theorem two_rpow_lt_add_size_of_near_majority_superConstDepth {n : ℕ} (hn : 2 
 private theorem eventually_logb_pow_add_le_two_rpow_sqrt_logb (k : ℕ) (C : ℝ) :
     ∃ N : ℕ, ∀ n : ℕ, N ≤ n →
       (Real.logb 2 n) ^ k + C ≤ (2 : ℝ) ^ Real.sqrt (Real.logb 2 n) := by
-  have hlog2pos : 0 < Real.log 2 := Real.log_pos one_lt_two
-  let m : ℕ := 2 * k + 1
-  have hmpos : (0 : ℝ) < (m : ℝ) := by positivity
-  let α : ℝ := 1 / (m : ℝ)
-  have hα : 0 < α := by dsimp [α]; positivity
-  have hlog := (isLittleO_log_rpow_atTop hα).def
-    (show (0 : ℝ) < Real.log 2 / 2 by positivity)
-  obtain ⟨B₁, hB₁⟩ := eventually_atTop.mp hlog
-  let B : ℝ := max (max B₁ (2 * max C 1)) 2
-  have hBpos : 0 < B := lt_of_lt_of_le two_pos (le_max_right _ _)
-  let E : ℕ := ⌈(Real.logb 2 B) ^ 2⌉₊ + 1
-  refine ⟨2 ^ E, fun n hn => ?_⟩
-  have hlog_ge : (E : ℝ) ≤ Real.logb 2 n := logb_ge_of_two_pow_le hn
-  have hL0 : 0 ≤ Real.logb 2 n := le_trans (Nat.cast_nonneg E) hlog_ge
-  set s := Real.sqrt (Real.logb 2 n)
-  have hlogB0 : 0 ≤ Real.logb 2 B :=
-    Real.logb_nonneg one_lt_two (le_trans one_le_two (le_max_right _ _))
-  have hs_ge : Real.logb 2 B ≤ s := by
-    rw [← Real.sqrt_sq hlogB0]
-    refine Real.sqrt_le_sqrt ((Nat.le_ceil _).trans ?_)
-    have hE : (⌈(Real.logb 2 B) ^ 2⌉₊ : ℝ) ≤ (E : ℝ) := by
-      dsimp only [E]
-      cast_linarith
-    exact hE.trans hlog_ge
-  set x : ℝ := (2 : ℝ) ^ s
-  have hx_ge_B : B ≤ x := by
-    have hB_eq : (2 : ℝ) ^ Real.logb 2 B = B := Real.rpow_logb two_pos (by norm_num) hBpos
-    rw [← hB_eq]
-    exact Real.rpow_le_rpow_of_exponent_le one_le_two hs_ge
-  have hx1 : 1 ≤ x := le_trans (by norm_num : (1 : ℝ) ≤ 2) ((le_max_right _ _).trans hx_ge_B)
-  have hxpos : 0 < x := lt_of_lt_of_le zero_lt_one hx1
-  have hlogx : Real.log x = Real.log 2 * s := by
-    dsimp only [x]
-    rw [Real.log_rpow two_pos, mul_comm]
-  have h1 := hB₁ x ((le_max_left _ _).trans ((le_max_left _ _).trans hx_ge_B))
-  rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (Real.log_nonneg hx1),
-    abs_of_nonneg (Real.rpow_nonneg hxpos.le _), hlogx] at h1
-  have hs_le : s ≤ (1 / 2) * x ^ α := by
-    have hmul : Real.log 2 * s ≤ Real.log 2 * ((1 / 2) * x ^ α) := by linarith
-    exact le_of_mul_le_mul_left hmul hlog2pos
-  have hpow_le : (Real.logb 2 n) ^ k ≤ (1 / 2) * x := by
-    have hs2 : s ^ 2 = Real.logb 2 n := Real.sq_sqrt hL0
-    have hpow2k : s ^ (2 * k) ≤ ((1 / 2) * x ^ α) ^ (2 * k) :=
-      pow_le_pow_left₀ (Real.sqrt_nonneg _) hs_le (2 * k)
-    have hhalf_le : ((1 / 2 : ℝ) ^ (2 * k)) ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-    have hxpow : (x ^ α) ^ (2 * k) ≤ x := by
-      rw [← Real.rpow_natCast (x ^ α) (2 * k), ← Real.rpow_mul hxpos.le]
-      calc x ^ (α * (2 * k : ℕ))
-          ≤ x ^ (1 : ℝ) := by
-            refine Real.rpow_le_rpow_of_exponent_le hx1 ?_
-            dsimp only [α, m]
-            rw [one_div_mul_eq_div, div_le_one (by positivity)]
-            cast_linarith
-        _ = x := Real.rpow_one x
-    by_cases hk0 : k = 0
-    · subst hk0
-      simp only [pow_zero]
-      have hx2 : 2 ≤ x := (le_max_right _ _).trans hx_ge_B
-      linarith
-    · have hhalf2 : ((1 / 2 : ℝ) ^ (2 * k)) ≤ 1 / 2 := by
-        have hk1 : 1 ≤ 2 * k := by omega
-        calc (1 / 2 : ℝ) ^ (2 * k) ≤ (1 / 2 : ℝ) ^ 1 :=
-              pow_le_pow_of_le_one (by norm_num) (by norm_num) hk1
-          _ = 1 / 2 := pow_one _
-      calc (Real.logb 2 n) ^ k = (s ^ 2) ^ k := by rw [hs2]
-        _ = s ^ (2 * k) := (pow_mul s 2 k).symm
-        _ ≤ ((1 / 2) * x ^ α) ^ (2 * k) := hpow2k
-        _ = (1 / 2 : ℝ) ^ (2 * k) * (x ^ α) ^ (2 * k) := mul_pow _ _ _
-        _ ≤ (1 / 2) * x := mul_le_mul hhalf2 hxpow (by positivity) (by norm_num)
-  have hC_le : C ≤ (1 / 2) * x := by
-    have h2C : 2 * max C 1 ≤ x := ((le_max_right _ _).trans (le_max_left _ _)).trans hx_ge_B
-    linarith [le_max_left C 1]
-  linarith
+  have hev : ∀ᶠ x : ℝ in atTop, x ^ k + C ≤ (2 : ℝ) ^ Real.sqrt x := by
+    filter_upwards [Real.eventually_mul_rpow_le_rpow_rpow (1 + |C|) k one_lt_two one_pos
+        (by norm_num : (0 : ℝ) < 1 / 2), eventually_ge_atTop (1 : ℝ)] with x hx hx1
+    rw [Real.rpow_natCast, one_mul, ← Real.sqrt_eq_rpow] at hx
+    have h1 : (1 : ℝ) ≤ x ^ k := one_le_pow₀ hx1
+    nlinarith [le_abs_self C, mul_le_mul_of_nonneg_left h1 (abs_nonneg C)]
+  exact eventually_atTop.mp <|
+    ((Real.tendsto_logb_atTop one_lt_two).comp tendsto_natCast_atTop_atTop).eventually hev
 
 /-- **Purely top-down re-proof (zero switching lemma) of super-quasipolynomial near-parity hardness
 at super-constant depth `topDownDepthSchedule n + 1`**: for every `k : ℕ`, for all large `n`, every

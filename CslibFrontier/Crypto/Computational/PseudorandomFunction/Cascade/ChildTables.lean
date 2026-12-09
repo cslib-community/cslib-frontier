@@ -98,18 +98,13 @@ private theorem realChildAnswer_eq {inLen : ℕ → ℕ}
     have hkey : key.length = n := List.length_ofFn
     have hbase : (family key block).length = n :=
       (hlen key block (by rw [hkey, hblock])).trans hkey
-    have hrem : inLen n ∣ (query.drop (cut + inLen n)).length := by
-      rw [List.length_drop]
-      exact Nat.dvd_sub ha (dvd_add (Nat.dvd_mul_left _ _) (dvd_refl _))
     simp only [prefixHybridIndependentLabelOracle, hv, ↓reduceIte,
       show depth * inLen n < query.length from h, hparent, hbits]
     change cascadeFamily inLen family key (query.drop cut) =
       cascadeFamily inLen family (List.ofFn (BitString.ofList n (family key block)))
         (query.drop (cut + inLen n))
     rw [BitString.ofFn_ofList hbase, ← hsplit,
-      cascadeFamily_append hlen key (by rwa [hkey])
-        (by rw [hkey, hblock])
-        (by rwa [hkey]),
+      cascadeFamily_append hlen key (by rw [hkey, hblock]),
       cascadeFamily_oneBlock (key := key) (block := block) (by rwa [hkey]) (by rw [hkey, hblock])]
   · have hs : query.length ≤ depth * inLen n := Nat.le_of_not_gt h
     rw [prefixHybridSplitAnswer_of_length_le hs]

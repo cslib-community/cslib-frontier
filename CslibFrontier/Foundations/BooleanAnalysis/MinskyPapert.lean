@@ -16,13 +16,13 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Tribes
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -116,15 +116,9 @@ private theorem le_natDegree_of_alt_sign {r : ℕ} {q : ℝ[X]} {pts : Fin (r + 
   choose z hzIoo hzroot using hex
   have hzmono : StrictMono z := fun i j hij =>
     ((hzIoo i).2.trans_le (hmono.monotone (by fin_index))).trans (hzIoo j).1
-  have hsub : univ.image z ⊆ q.roots.toFinset := fun x hx => by
-    obtain ⟨i, -, rfl⟩ := mem_image.1 hx
-    rw [Multiset.mem_toFinset, mem_roots hq0]
-    exact hzroot i
-  calc r = #(univ : Finset (Fin r)) := (Fintype.card_fin r).symm
-    _ = #(univ.image z) := (card_image_of_injective _ hzmono.injective).symm
-    _ ≤ #q.roots.toFinset := card_le_card hsub
-    _ ≤ q.roots.card := Multiset.toFinset_card_le q.roots
-    _ ≤ q.natDegree := Polynomial.card_roots' q
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := (univ : Finset (Fin r))) hq0
+      hzmono.injective.injOn fun i _ => hzroot i
 
 /-! ### Multi-block Minsky–Papert symmetrization -/
 

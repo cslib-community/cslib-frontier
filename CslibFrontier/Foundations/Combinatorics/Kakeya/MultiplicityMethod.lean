@@ -15,6 +15,7 @@ public import Mathlib.Data.Finsupp.Antidiagonal
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
@@ -753,20 +754,6 @@ theorem vanishingMult_le_rootMultiplicity_aeval {σ R : Type*} [CommRing R]
   exact pow_X_sub_C_dvd_aeval_of_vanishesToOrder P C t₀
     (vanishesToOrder_vanishingMult P (fun i => (C i).eval t₀))
 
-/-- The sum of root multiplicities of a polynomial over any finite set of points is at most its
-degree. -/
-theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDomain R]
-    (p : Polynomial R) (S : Finset R) :
-    ∑ t ∈ S, p.rootMultiplicity t ≤ p.natDegree := by
-  classical
-  simp only [← Polynomial.count_roots]
-  calc
-    ∑ t ∈ S, p.roots.count t ≤ ∑ t ∈ S ∪ p.roots.toFinset, p.roots.count t :=
-      Finset.sum_le_sum_of_subset Finset.subset_union_left
-    _ = p.roots.card := Multiset.sum_count_eq_card fun t ht =>
-      Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ht)
-    _ ≤ p.natDegree := Polynomial.card_roots' p
-
 end VanishingMult
 
 /-! ### 3. Extended Schwartz–Zippel with multiplicities -/
@@ -961,7 +948,7 @@ private theorem sum_vanishingMult_piFinset_one_le {R : Type*} [CommRing R] [IsDo
         ≤ ∑ t ∈ S, p.rootMultiplicity t := Finset.sum_le_sum fun t _ => by
       simpa only [Polynomial.eval_X] using
         vanishingMult_le_rootMultiplicity_aeval P (fun _ : Fin 1 => Polynomial.X) t hp_ne
-    _ ≤ p.natDegree := sum_rootMultiplicity_le_natDegree p S
+    _ ≤ p.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree p S
     _ ≤ P.totalDegree := hdeg
 
 private theorem sum_piFinset_snoc_split {R : Type*} {m : ℕ} (S : Finset R)
@@ -1056,7 +1043,7 @@ private theorem sum_vanishingMult_fiber_le {R : Type*} [CommRing R] [IsDomain R]
     _ = S.card * vanishingMult P_lead a' + ∑ b ∈ S, g.rootMultiplicity b := by
       rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul]
     _ ≤ S.card * vanishingMult P_lead a' + dn :=
-      Nat.add_le_add_left ((sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
+      Nat.add_le_add_left ((Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
 
 /-- **Extended Schwartz–Zippel lemma with multiplicities** ([DvirKoppartySarafSudan2013];
 extending [Schwartz1980] and [Zippel1979]): over any integral domain `R`, the sum of vanishing
@@ -1314,7 +1301,7 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
           = ∑ _t : F, (m - α.sum (fun _ k => k)) := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
       _ ≤ ∑ t : F, g.rootMultiplicity t := Finset.sum_le_sum fun t _ => hroot t
-      _ ≤ g.natDegree := sum_rootMultiplicity_le_natDegree g Finset.univ
+      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
   have hg_deg : g.natDegree ≤ d - α.sum (fun _ k => k) :=
     (MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans
       ((totalDegree_mvHasseDeriv_le α P).trans (Nat.sub_le_sub_right hP_deg _))
@@ -2047,7 +2034,7 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hsum_le : (m - β.sum (fun _ c => c)) * Kx.card ≤ g.natDegree :=
         (by rw [Finset.sum_const, smul_eq_mul, mul_comm] :
             (m - β.sum (fun _ c => c)) * Kx.card = ∑ _y ∈ Kx, (m - β.sum (fun _ c => c))).trans_le
-          ((Finset.sum_le_sum hroot).trans (sum_rootMultiplicity_le_natDegree g Kx))
+          ((Finset.sum_le_sum hroot).trans (Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
       have hg_deg : g.natDegree ≤ (d - β.sum (fun _ c => c)) * (r - 1) :=
         (MvPolynomial.natDegree_aeval_le_mul (fun j => natDegree_lagrangeCurvePoly_le α x j)
           (mvHasseDeriv β P)).trans (Nat.mul_le_mul_right (r - 1)
@@ -2337,15 +2324,10 @@ theorem card_badSeeds_affineCurveMerger_le {K F : Type*} [CommRing K] [Fintype K
       _ ≤ ∑ c ∈ (Finset.univ : Finset (Fin k → K)).erase 0,
             (Finset.univ.filter (fun y : F => (polyOf c).eval y = 0)).card :=
         Finset.card_biUnion_le
-      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) := by
-        refine Finset.sum_le_sum fun c hc => ?_
-        have hpc_ne := hpoly_ne c (Finset.mem_erase.mp hc).left
-        have hsub_roots : Finset.univ.filter (fun y : F => (polyOf c).eval y = 0) ⊆
-            (polyOf c).roots.toFinset := fun y hy => by
-          rw [Multiset.mem_toFinset, Polynomial.mem_roots hpc_ne]
-          exact (Finset.mem_filter.mp hy).right
-        exact ((Finset.card_le_card hsub_roots).trans (Multiset.toFinset_card_le _)).trans
-          ((Polynomial.card_roots' _).trans (hpoly_deg c))
+      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) :=
+        Finset.sum_le_sum fun c hc =>
+          (Polynomial.card_filter_eval_eq_zero_le
+            (hpoly_ne c (Finset.mem_erase.mp hc).left) _).trans (hpoly_deg c)
       _ = (r - 1) * (Fintype.card K ^ k - 1) := by
         rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
           Finset.card_univ, Fintype.card_fun, Fintype.card_fin, mul_comm]

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import Mathlib.Topology.Algebra.InfiniteSum.Basic
 public import Mathlib.Topology.MetricSpace.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -730,10 +731,8 @@ theorem eventually_not_dominant_invest_symmetricIDSSpec {p q L c : ℝ}
       (symmetricIDSSpec (Fin (n + 1)) p q L c).toCostGame.IsPureNash (fun _ => false) := by
   have hpq_pos : 0 < p * q := mul_pos hp0 hq0
   have hpq_le1 : p * q ≤ 1 := by nlinarith
-  have hpow : Filter.Tendsto (fun n : ℕ => p * L * (1 - p * q) ^ n) Filter.atTop (nhds 0) := by
-    simpa only [mul_zero] using tendsto_const_nhds.mul
-      (tendsto_pow_atTop_nhds_zero_of_lt_one (r := 1 - p * q) (by linarith) (by linarith))
-  filter_upwards [hpow.eventually (gt_mem_nhds hc)] with n hn
+  filter_upwards [Real.eventually_mul_pow_lt (p * L) (1 - p * q)
+      (abs_lt.mpr ⟨by linarith, by linarith⟩) hc] with n hn
   have hcrit : ∀ i : Fin (n + 1),
       (symmetricIDSSpec (Fin (n + 1)) p q L c).criticalCost i (fun _ => false) =
         p * L * (1 - p * q) ^ n := fun i => by

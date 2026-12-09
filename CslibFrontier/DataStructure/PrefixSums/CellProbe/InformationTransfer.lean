@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -903,11 +904,9 @@ theorem exists_le_mul_seqProbes {n k S c w : ℕ} (hn : 2 ^ k ≤ n) (hw : 1 ≤
       (D.runSeq (pdOps k x)).1 =
         ((PrefixSums.spec (ZMod (2 ^ w))).run (List.replicate n 0) (pdOps k x)).2) :
     ∃ x : PDInput k w, 2 ^ k * k ≤ 4 * (c + 1) * D.seqProbes (pdOps k x) := by
-  have hle : ∑ _x : PDInput k w, 2 ^ k * k ≤
-      ∑ x : PDInput k w, 4 * (c + 1) * D.seqProbes (pdOps k x) := by
-    rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Finset.mul_sum]
-    exact card_mul_le_sum_seqProbes hn hw hS D hD
-  obtain ⟨x, -, hx⟩ := Finset.exists_le_of_sum_le Finset.univ_nonempty hle
+  obtain ⟨x, -, hx⟩ := Finset.exists_le_of_card_mul_le_sum Finset.univ_nonempty
+    (f := fun x => 4 * (c + 1) * D.seqProbes (pdOps k x)) (c := 2 ^ k * k) <| by
+      rw [Finset.card_univ, ← Finset.mul_sum]; exact card_mul_le_sum_seqProbes hn hw hS D hD
   exact ⟨x, hx⟩
 
 /-- **Distributional Pătraşcu–Demaine `Ω(log n)` lower bound in `ℝ≥0∞`** for cell-probe Yao

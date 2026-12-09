@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 import CslibFrontier.Foundations.Algebra.DFT
 import CslibFrontier.Foundations.Algebra.Negacyclic
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import Mathlib.Data.BitVec
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -3472,46 +3473,31 @@ theorem complexity_mulBits_b2_le_nlogn_loglogn (w : ℕ) :
   obtain ⟨c, hc, hsz⟩ := exists_b2Circuit_mulBits_nlogn_loglogn w
   exact (complexity_le_of_computes c hc).trans hsz
 
-/-- Pure-`ℕ` eventual square-root domination: for any `M : ℕ`, `(M * (clog₂ (w + 2) + 2)^2)^2 < w`
+/-- Eventual square-root domination: for any `M : ℕ`, `(M * (clog₂ (w + 2) + 2)^2)^2 < w`
 for all sufficiently large `w`. -/
 private theorem exists_mul_clog_sq_lt_sqrt (M : ℕ) :
     ∃ w₀ : ℕ, 0 < w₀ ∧ ∀ w ≥ w₀, (M * (Nat.clog 2 (w + 2) + 2) ^ 2) ^ 2 < w := by
-  have hpow_dom : ∀ t ≥ 24, (2 * t + 8) ^ 4 < 2 ^ t := fun t ht => by
-    induction t, ht using Nat.le_induction with
-    | base => decide
-    | succ t ht ih =>
-      have hratio : (2 * (t + 1) + 8) ^ 4 ≤ 2 * (2 * t + 8) ^ 4 := by
-        nlinarith [sq_nonneg t, sq_nonneg (t ^ 2)]
-      calc (2 * (t + 1) + 8) ^ 4 ≤ 2 * (2 * t + 8) ^ 4 := hratio
-        _ < 2 * 2 ^ t := Nat.mul_lt_mul_of_pos_left ih (by decide)
-        _ = 2 ^ (t + 1) := (pow_succ' 2 t).symm
-  let K := max 26 (Nat.clog 2 (M ^ 2 + 1) + 2)
-  refine ⟨2 ^ (2 * K), Nat.two_pow_pos _, fun w hw => ?_⟩
-  set L := Nat.clog 2 (w + 2)
-  have hL_ge : 2 * K ≤ L :=
-    (Nat.clog_pow 2 (2 * K) (by decide)).symm ▸ Nat.clog_mono_right 2 (by omega)
-  have h2L2_le_w : 2 ^ (L - 2) ≤ w := by
-    have hlt : 2 ^ (L - 1) < w + 2 := by
-      have := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < w + 2)
-      rwa [Nat.pred_eq_sub_one] at this
-    have h1 : 2 ^ (L - 1) = 2 * 2 ^ (L - 2) := by
-      rw [← pow_succ', show L - 2 + 1 = L - 1 by omega]
-    have h2 : 2 ≤ 2 ^ (L - 2) :=
-      (show 2 = 2 ^ 1 by decide) ▸ Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hM2_lt : M ^ 2 < 2 ^ K := by
-    have h1 : M ^ 2 + 1 ≤ 2 ^ Nat.clog 2 (M ^ 2 + 1) := Nat.le_pow_clog (by decide) _
-    have h2 : 2 ^ Nat.clog 2 (M ^ 2 + 1) ≤ 2 ^ K := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hL4_lt : (L + 2) ^ 4 < 2 ^ (L - 2 - K) :=
-    lt_of_le_of_lt (Nat.pow_le_pow_left (by omega : L + 2 ≤ 2 * (L - 2 - K) + 8) 4)
-      (hpow_dom (L - 2 - K) (by omega))
-  have hsplit : 2 ^ K * 2 ^ (L - 2 - K) = 2 ^ (L - 2) := by
-    rw [← pow_add, show K + (L - 2 - K) = L - 2 by omega]
-  calc (M * (L + 2) ^ 2) ^ 2 = M ^ 2 * (L + 2) ^ 4 := by ring
-    _ < 2 ^ K * 2 ^ (L - 2 - K) := Nat.mul_lt_mul'' hM2_lt hL4_lt
-    _ = 2 ^ (L - 2) := hsplit
-    _ ≤ w := h2L2_le_w
+  obtain ⟨w₀, hw₀⟩ := Filter.eventually_atTop.mp <|
+    Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 2 3 4 (K := (M : ℝ) ^ 2 + 1)
+      (by positivity) one_pos
+  refine ⟨max w₀ 1, by omega, fun w hw => ?_⟩
+  have hdom := hw₀ w (le_of_max_le_left hw)
+  rw [Real.rpow_one, Nat.cast_ofNat] at hdom
+  have hclog : Nat.clog 2 (w + 2) ≤ Nat.log 2 (w + 2) + 1 :=
+    (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).2 (Nat.lt_pow_succ_log_self one_lt_two _).le
+  have hbase : ((Nat.clog 2 (w + 2) + 2 : ℕ) : ℝ) ≤ (Nat.log 2 (w + 2) : ℝ) + 3 := by
+    exact_mod_cast (by omega : Nat.clog 2 (w + 2) + 2 ≤ Nat.log 2 (w + 2) + 3)
+  have hpow : ((Nat.clog 2 (w + 2) + 2 : ℕ) : ℝ) ^ 4 ≤ ((Nat.log 2 (w + 2) : ℝ) + 3) ^ 4 :=
+    pow_le_pow_left₀ (by positivity) hbase 4
+  have hpos : (0 : ℝ) < ((Nat.log 2 (w + 2) : ℝ) + 3) ^ 4 := by positivity
+  have hreal : (((M * (Nat.clog 2 (w + 2) + 2) ^ 2) ^ 2 : ℕ) : ℝ) < (w : ℝ) := by
+    have hcast : (((M * (Nat.clog 2 (w + 2) + 2) ^ 2) ^ 2 : ℕ) : ℝ) =
+        (M : ℝ) ^ 2 * ((Nat.clog 2 (w + 2) + 2 : ℕ) : ℝ) ^ 4 := by
+      push_cast
+      ring
+    rw [hcast]
+    nlinarith [mul_le_mul_of_nonneg_left hpow (sq_nonneg (M : ℝ))]
+  exact_mod_cast hreal
 
 /-- **Unconditional asymptotic separation over Karatsuba (`O(w ^ log₂ 3)`):**
 for every positive constant `ε > 0`, for all sufficiently large bit-widths `w`, the `B₂` circuit

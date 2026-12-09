@@ -11,9 +11,6 @@ public import CslibFrontier.Crypto.Computational.SIS.Module
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Languages.Probabilistic.Vector
@@ -108,58 +105,9 @@ private enc_structure encExpandInput : ExpandInput where
   params : encMatrixParams,
   coeffs : matrixCoefficientEncoding
 
-/-- Outer-loop state during matrix expansion: expansion input paired with a scalar row index. -/
-private structure RowStep where
-  /-- Expansion parameters and coefficients. -/
-  input : ExpandInput
-  /-- Expanded scalar row index. -/
-  row : ℕ
-
-private enc_structure encRowStep : RowStep where
-  input : encExpandInput,
-  row : encUnary
-
-/-- Inner-loop state during matrix expansion: outer-loop state paired with a scalar column index. -/
-private structure CellStep where
-  /-- Expansion input and scalar row index. -/
-  step : RowStep
-  /-- Expanded scalar column index. -/
-  col : ℕ
-
-private enc_structure encCellStep : CellStep where
-  step : encRowStep,
-  col : encUnary
-
-/-- Full input to `rotationResidue`: ring degree, modulus, polynomial coefficients, and
-within-block row and column indices. -/
-private structure RotInput where
-  /-- Unary ring degree. -/
-  deg : ℕ
-  /-- Binary modulus. -/
-  modulus : ℕ
-  /-- Binary polynomial coefficients. -/
-  coeffs : List ℕ
-  /-- Row index modulo the ring degree. -/
-  row : ℕ
-  /-- Column index modulo the ring degree. -/
-  col : ℕ
-
-private enc_structure encRotInput : RotInput where
-  deg : encUnary,
-  modulus : encNat,
-  coeffs : (encList encNat),
-  row : encUnary,
-  col : encUnary
-
 private def rotationResidue (n q : ℕ) (a : List ℕ) (r s : ℕ) : ℕ :=
   let value : ℤ := (a.getD (if s ≤ r then r - s else n + r - s) 0 : ℕ)
   ((if s ≤ r then value else -value) % (q : ℤ)).toNat
-
-private theorem rotationResidue_polyTime :
-    ComputableInPolyTime
-      (fun a : RotInput => rotationResidue a.deg a.modulus a.coeffs a.row a.col)
-      encRotInput encNat := by
-  fun_prop [rotationResidue]
 
 private def expandedRows (d k n q : ℕ) (a : MatrixCoefficients) : List (List ℕ) :=
   (List.range (d * n)).map fun i => (List.range (k * n)).map fun j =>
@@ -171,27 +119,7 @@ private theorem expandedRows_polyTime :
         expandedRows a.params.shape.grid.rows a.params.shape.grid.cols a.params.shape.deg
           a.params.modulus a.coeffs)
       encExpandInput (encList (encList encNat)) := by
-  have hpre : ComputableInPolyTime
-      (fun p : CellStep =>
-        RotInput.mk p.step.input.params.shape.deg p.step.input.params.modulus
-          ((p.step.input.coeffs.getD (p.step.row / p.step.input.params.shape.deg) []).getD
-            (p.col / p.step.input.params.shape.deg) [])
-          (p.step.row % p.step.input.params.shape.deg)
-          (p.col % p.step.input.params.shape.deg))
-      encCellStep encRotInput := by
-    fun_prop
-  have hpack : ComputableInPolyTime
-      (fun ((inp, r), c) => CellStep.mk ⟨inp, r⟩ c)
-      (encProd (encProd encExpandInput encUnary) encUnary) encCellStep :=
-    .of_eq fun ((inp, r), c) => by
-      simp only [encCellStep_apply, encCellStepFields, encRowStep_apply, encRowStepFields,
-        encProd_apply]
-  unfold expandedRows
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · fun_prop
-  · apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-    · fun_prop
-    · exact (rotationResidue_polyTime.comp hpre).comp hpack
+  realize_ppt [expandedRows, rotationResidue]
 
 private def expandedWord (a : ExpandInput) : List Bool :=
   encList (encList encNat)
@@ -275,11 +203,7 @@ private noncomputable def sampledMatrixWord (a : SamplerParams) : ProbComp (List
 
 private theorem sampledMatrixWord_ppt :
     IsPPTOn encSamplerParams encBits sampledMatrixWord := by
-  have _ : ComputableInPolyTime
-      (fun p : SamplerParams × MatrixCoefficients =>
-        expandedWord ⟨⟨p.1.shape, 2 ^ p.1.bitWidth⟩, p.2⟩)
-      (encProd encSamplerParams matrixCoefficientEncoding) encBits :=
-    expandedWord_polyTime.comp (by fun_prop)
+  have _ := expandedWord_polyTime
   realize_ppt [sampledMatrixWord]
 
 private theorem eval_matrixCoefficients (d k n w : ℕ) :

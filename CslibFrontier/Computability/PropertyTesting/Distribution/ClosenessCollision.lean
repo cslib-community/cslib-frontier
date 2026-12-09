@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.IID.CrossCollisionCount
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Cast
 
 /-!
@@ -123,39 +124,20 @@ variable (p q : PMF α) (k : ℕ)
 omit [DecidableEq α] in
 private theorem sum_sum_left (f : (Fin k → α) → ℝ) :
     ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * f x = ∑ x, (iid p k x).toReal * f x := by
-  refine sum_congr rfl fun x _ => ?_
-  calc ∑ y, (iid p k x).toReal * (iid q k y).toReal * f x
-      = (iid p k x).toReal * f x * ∑ y, (iid q k y).toReal := by
-        simp_rw [mul_right_comm _ _ (f x), ← mul_sum]
-    _ = (iid p k x).toReal * f x := by rw [sum_toReal, mul_one]
+  rw [show ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * f x =
+      (∑ y, (iid q k y).toReal) * ∑ x, (iid p k x).toReal * f x by sum_ring, sum_toReal, one_mul]
 
 omit [DecidableEq α] in
 private theorem sum_sum_right (g : (Fin k → α) → ℝ) :
     ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * g y = ∑ y, (iid q k y).toReal * g y := by
-  rw [Finset.sum_comm, ← sum_sum_left q p k g]
-  simp only [mul_comm (iid p k _).toReal]
-
-omit [DecidableEq α] in
-private theorem sum_sum_mul (f g : (Fin k → α) → ℝ) :
-    ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * (f x * g y) =
-      (∑ x, (iid p k x).toReal * f x) * ∑ y, (iid q k y).toReal * g y := by
-  rw [sum_mul]
-  exact sum_congr rfl fun x _ => (sum_congr rfl fun y _ => by ring).trans (mul_sum ..).symm
-
-omit [DecidableEq α] in
-private theorem sum_sum_const (c : ℝ) :
-    ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * c = c := by
-  calc ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * c = ∑ x, (iid p k x).toReal * c :=
-        sum_sum_left p q k fun _ => c
-    _ = c := by rw [← sum_mul, sum_toReal, one_mul]
+  rw [show ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * g y =
+      (∑ x, (iid p k x).toReal) * ∑ y, (iid q k y).toReal * g y by sum_ring, sum_toReal, one_mul]
 
 omit [DecidableEq α] in
 private theorem sum_sub_sq_eq :
     ∑ a, ((p a).toReal - (q a).toReal) ^ 2 =
       collisionProbability p + collisionProbability q - 2 * ∑ a, (p a).toReal * (q a).toReal := by
-  rw [collisionProbability_eq_sum, collisionProbability_eq_sum, mul_sum, ← sum_add_distrib,
-    ← sum_sub_distrib]
-  exact sum_congr rfl fun a _ => by ring
+  sum_ring [collisionProbability_eq_sum]
 
 omit [DecidableEq α] in
 /-- Expansion of the second moment of `A f₁ + A f₂ - L f₃ - m` over two independent samples, where
@@ -170,12 +152,11 @@ private theorem sum_sum_sub_sq (L m : ℝ) (f₁ f₂ : (Fin k → α) → ℝ)
         2 * L * ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * (f₃ x y * f₂ y) -
         2 * m * ∑ x, (iid p k x).toReal * f₁ x - 2 * m * ∑ y, (iid q k y).toReal * f₂ y +
         2 * L * m * ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * f₃ x y := by
-  rw [← sum_sum_left p q k (fun x => f₁ x ^ 2), ← sum_sum_right p q k (fun y => f₂ y ^ 2),
-    ← sum_sum_mul, ← sum_sum_left p q k f₁, ← sum_sum_right p q k f₂]
-  conv_rhs => rw [← sum_sum_const p q k (m ^ 2)]
-  simp only [mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
-  refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-  ring
+  rw [Finset.sum_mul_sum, ← sum_sum_left p q k (fun x => f₁ x ^ 2),
+    ← sum_sum_right p q k (fun y => f₂ y ^ 2), ← sum_sum_left p q k f₁, ← sum_sum_right p q k f₂,
+    show m ^ 2 = (∑ y, (iid q k y).toReal) * (∑ x, (iid p k x).toReal) * m ^ 2 by
+      rw [sum_toReal, sum_toReal, one_mul, one_mul]]
+  sum_ring
 
 /-- **Mean of the collision statistic**: for `k` independent samples of each of `p` and `q`, the
 expected collision statistic is `C(k, 2) ‖p - q‖₂²`
@@ -215,9 +196,7 @@ theorem sum_sum_iid_mul_closenessStatistic_sub_sq (hk : k ≠ 0) :
     sum_iid_mul_collisionCount, sum_sum_iid_mul_crossCollisionCount]
   have hR : ∑ a, ((p a).toReal + (q a).toReal) * ((p a).toReal - (q a).toReal) ^ 2 =
       ∑ a, (p a).toReal ^ 3 + ∑ a, (q a).toReal ^ 3 - ∑ a, (p a).toReal * (q a).toReal ^ 2 -
-        ∑ a, (p a).toReal ^ 2 * (q a).toReal := by
-    rw [← sum_add_distrib, ← sum_sub_distrib, ← sum_sub_distrib]
-    exact sum_congr rfl fun a _ => by ring
+        ∑ a, (p a).toReal ^ 2 * (q a).toReal := by sum_ring
   rw [hR, sum_sub_sq_eq, Nat.cast_choose_two]
   have hk' : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk
   field_simp
@@ -286,9 +265,7 @@ theorem sum_sum_iid_mul_closenessStatistic_sub_sq_le_sqrt_sum_pow_four (p q : PM
     have hA : ∑ a, ((p a).toReal + (q a).toReal) ^ 2 ≤ 4 * b := by
       have h : ∑ a, ((p a).toReal + (q a).toReal) ^ 2 = 2 * (collisionProbability p +
           collisionProbability q) - ∑ a, ((p a).toReal - (q a).toReal) ^ 2 := by
-        rw [collisionProbability_eq_sum, collisionProbability_eq_sum, ← sum_add_distrib, mul_sum,
-          ← sum_sub_distrib]
-        exact sum_congr rfl fun a _ => by ring
+        sum_ring [collisionProbability_eq_sum]
       linarith [sum_nonneg fun a (_ : a ∈ univ) => sq_nonneg ((p a).toReal - (q a).toReal)]
     have hS : 0 ≤ ∑ a, ((p a).toReal - (q a).toReal) ^ 4 := sum_nonneg fun _ _ => by positivity
     have h4 : (2 : ℝ) ^ 2 = 4 := by norm_num
