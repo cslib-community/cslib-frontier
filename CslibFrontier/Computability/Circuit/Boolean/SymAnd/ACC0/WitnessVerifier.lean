@@ -100,7 +100,8 @@ Wigderson.
   succinct 3-CNF represented by an `ACC⁰[m]` decoder circuit.
 * `Cslib.Circuits.Boolean.SymAnd.variableIndex`: the number of a variable of `r` bits.
 * `Cslib.Circuits.Boolean.SymAnd.CheckedACC0Decoders`: polynomial-time uniform constant-depth
-  decoders `D (x, e)` with check circuits `C₁ (x, e)`, for a certificate `e` of polynomial length.
+  decoders `D (x, e)` with check circuits `C₁ (x, e)`, for a certificate `e` of quasi-polynomial
+  length.
 * `Cslib.Circuits.Boolean.SymAnd.badClauseExt`: constant-depth `ACC⁰[m]` bad-clause verifier.
 * `Cslib.Circuits.Boolean.SymAnd.decodeExtWitness`,
   `Cslib.Circuits.Boolean.SymAnd.certificateCircuitExt`: depth-capped witness decoder and total
@@ -1169,8 +1170,7 @@ to be trusted when the check circuit is unsatisfiable. Both families are polynom
 of constant depth. This is the form in which Williams compresses the polynomial-size decoders of a
 succinct reduction into `ACC⁰[m]` under `P ⊆ ACC⁰` ([Williams2014], Lemma 3.1), whose certificates
 are the codes of the guessed circuits, quasi-polynomially long when `P` has quasi-polynomial-size
-circuits;
-`exists_checkedDecoders` builds it. -/
+circuits; `exists_checkedDecoders` builds it. -/
 structure CheckedACC0Decoders (dC dD : ℕ) (q₁ q J : List Bool → ℕ) where
   /-- The length of the certificate `e` of an instance. -/
   certLength : List Bool → ℕ
@@ -1224,11 +1224,10 @@ private theorem le_succ_pow_mul {n c P L : ℕ} (hP : 1 ≤ P) (hL : L ≤ c * P
 /-- **Subexponential-savings `NTIME` simulation of checked small `ACC⁰` witnesses**: the
 checked-decoder analogue of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT`. The decoder
 `R.decoder (x, e)` may depend on a certificate `e` of quasi-polynomial length `R.certLength x`,
-which a
-second constant-depth `ACC⁰[m]` circuit `R.check (x, e)` must certify by being unsatisfiable. For
-every depth bounds `dC`, `dD`, `dW` and modulus `m > 0` there are `r_w > 0`, `0 < δ < 1`, `c₀ > 0`
-such that for every polynomial-time uniform such family with quasilinear input counts `q₁`, `q`
-the language `checkedACC0WitnessLanguage m dW R.check R.decoder R.certLength
+which a second constant-depth `ACC⁰[m]` circuit `R.check (x, e)` must certify by being
+unsatisfiable. For every depth bounds `dC`, `dD`, `dW` and modulus `m > 0` there are `r_w > 0`,
+`0 < δ < 1`, `c₀ > 0` such that for every polynomial-time uniform such family with quasilinear
+input counts `q₁`, `q` the language `checkedACC0WitnessLanguage m dW R.check R.decoder R.certLength
 (fun x => 2 ^ Nat.nthRoot r_w |x|)` lies in `NTIME(⌊2 ^ (n - c₀ * n ^ δ)⌋₊)`. The machine guesses
 `e` and the witness circuit and runs the `ACC⁰-SAT` algorithm once on the disjunction of the two
 padded circuits. -/

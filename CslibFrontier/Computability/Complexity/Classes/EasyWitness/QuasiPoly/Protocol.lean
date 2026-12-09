@@ -216,7 +216,7 @@ private noncomputable def Data.qpma : QPMA where
     · simp [hn]
     · simp only [hn, ↓reduceIte]
       exact length_bits_le D.hr (not_lt.mp hn) (D.advNum_le (not_lt.mp hn))
-  len_le n := proofLen_add_coinLen_le D.hr D.c D.d n
+  len_le n := proofLen_add_coinLen_le D.c D.d n
   promise x hx π := by
     by_cases hn : x.length < 2
     · have : ∀ ρ : BitString (coinLen D.r D.c D.d x.length),
@@ -315,7 +315,7 @@ public theorem exists_QPMA_almost_everywhere_hard_of_structured {K : Language Bo
         2 ^ (C * (Nat.log 2 (s₂ n) + 1) ^ κ) <
           complexity interpretation (single (M.language.slice (s₂ n))) := by
   have hr : κ + 2 ≠ 0 := Nat.succ_ne_zero _
-  obtain ⟨A, hA, hdiag⟩ := exists_padded_PSPACE_eventually_lt hr
+  obtain ⟨A, hA, hdiag⟩ := exists_padded_PSPACE_eventually_lt
   obtain ⟨f, hf, hfK⟩ := hK.hard encBits A hA
   obtain ⟨q, chk, hchk, hcomp, hsound⟩ := hK.check
   obtain ⟨C₀, D₀, hlen⟩ := hf.polyBounded_length.exists_le

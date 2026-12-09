@@ -169,13 +169,13 @@ theorem length_evalPrefix_le_proofLen (hr : r ≠ 0) (hn : 2 ≤ n) {a size : �
   nat_log
 
 /-- The exponents of the proof and of the coins are below `B * L ^ (r * r)`. -/
-private theorem exps_le (hr : r ≠ 0) (c d n : ℕ) :
+private theorem exps_le (c d n : ℕ) :
     proofExp r c n ≤ (2 * (c + 2) ^ r + d * (c + 3) + 12) * (Nat.log 2 n + 1) ^ (r * r) ∧
     coinExp r c d n ≤ (2 * (c + 2) ^ r + d * (c + 3) + 12) * (Nat.log 2 n + 1) ^ (r * r) := by
   have h1 := one_le_lg n
   unfold proofExp coinExp
   have hrr : (Nat.log 2 n + 1) ^ r ≤ (Nat.log 2 n + 1) ^ (r * r) :=
-    Nat.pow_le_pow_right h1 (Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hr))
+    Nat.pow_le_pow_right h1 (Nat.le_mul_self r)
   have hX : 1 ≤ (Nat.log 2 n + 1) ^ (r * r) := Nat.one_le_pow _ _ h1
   generalize (Nat.log 2 n + 1) ^ (r * r) = X at *
   generalize (Nat.log 2 n + 1) ^ r = Y at *
@@ -198,13 +198,13 @@ private theorem mul_pow_succ_le (B m : ℕ) {L : ℕ} (hL2 : 2 ≤ L) :
 
 /-- **The proofs and the coins together have quasi-polynomial length**
 `2 ^ (⌊log₂ n⌋ + 1) ^ k`, for `k = qpmaExp r c d`. -/
-theorem proofLen_add_coinLen_le (hr : r ≠ 0) (c d n : ℕ) :
+theorem proofLen_add_coinLen_le (c d n : ℕ) :
     proofLen r c n + coinLen r c d n ≤ 2 ^ (Nat.log 2 n + 1) ^ qpmaExp r c d := by
   by_cases hn : n < 2
   · simp [proofLen, coinLen, hn]
   have hn2 : 2 ≤ n := not_lt.mp hn
   have hL2 := two_le_lg hn2
-  obtain ⟨h1, h2⟩ := exps_le hr c d n
+  obtain ⟨h1, h2⟩ := exps_le c d n
   set L := Nat.log 2 n + 1 with hL
   set B := 2 * (c + 2) ^ r + d * (c + 3) + 12 with hB
   have hpow : B * L ^ (r * r) + 1 ≤ L ^ (B + (r * r + 1)) := mul_pow_succ_le B _ hL2
@@ -221,7 +221,7 @@ theorem advBound_le (hr : r ≠ 0) (c d n : ℕ) :
     omega
   · simp only [advBound, hn, ↓reduceIte]
     exact (instBound_le_proofLen hr (not_lt.mp hn)).trans
-      ((Nat.le_add_right _ _).trans (proofLen_add_coinLen_le hr c d n))
+      ((Nat.le_add_right _ _).trans (proofLen_add_coinLen_le c d n))
 
 /-- The advice, a number of at most `advBound r c n`, has `O((log n) ^ k)` bits. -/
 theorem length_bits_le (hr : r ≠ 0) (hn : 2 ≤ n) {a : ℕ} (ha : a ≤ instBound r c n) :
