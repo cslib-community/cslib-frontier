@@ -18,20 +18,16 @@ import Mathlib.Tactic.NormNum.Prime
 Private test client exercising `CslibFrontier.Crypto.Computational.FROST.Scheme` over the
 order-`11` Schnorr subgroup modulo `23` (`(23, 11, 2)`):
 
-* Wire codec round-trips (`encFROSTCommitWord` / `decFROSTCommitWord`, `encFROSTSignReq` /
-  `decFROSTSignReq`, `encFROSTShareReply`, `encFROSTCommitMap`).
-* Domain-separated random-oracle payload injectivity (`frostBindPayload`, `frostSigPayload`) and
-  polynomial-time composition checks (`by polytime`).
-* Executable `decide` and ZMod checks on word-level Shamir polynomial evaluation
-  (`Polynomial.evalCoeffListMod`, `frostLagrangeWeight`), quorum checks (`frostQuorumValid`),
-  commitment map lookup (`frostLookupCommit`), and corrupted round-1 group-membership validation
-  (`frostCorruptCommitsValid`), including rejection of non-subgroup elements.
-* Share verification (`frostVerifyShareWord`), negative invalid-share rejection, and group
-  commitment / aggregate signature verification bridges (`frostCommitPair_encode`,
-  `frostBoundCommitWord_encode`, `frostGroupCommitWord_encode`, `frostPartialSignWord_encode`,
-  `frostAggregateWord_encode`, `frostVerifyWord_encode_eq`).
+* Wire decoder polynomial-time composition (`decFROSTSignReq`, `decFROSTCommitWord`).
+* Executable `decide` and `ZMod 11` checks on Lagrange reconstruction
+  (`Polynomial.evalCoeffListMod`, `frostLagrangeWeight`, `shamirNodes_nodup_zmod`), quorum checks
+  (`frostQuorumValid`), commitment map lookup (`frostLookupCommit`), and corrupted round-1
+  group-membership validation (`frostCorruptCommitsValid`), including rejection of non-subgroup
+  elements.
+* Negative invalid-share rejection (`frostVerifyShareWord`, `frostCommitPair`).
 * Cross-module oracle-PPT instantiation (`isOraclePPTOn_frostSignSession`) and `@[fun_prop]`
-  composition checks on `schnorrDecodableGroups`, plus a concrete non-vacuous
+  composition checks (`frostBindPayload`, `frostSessionCommitsB`, `frostSessionReplies`,
+  `frostCorruptCommitsValid`) on `schnorrDecodableGroups`, plus a concrete non-vacuous
   `frost_honest_completeness` theorem on `(23, 11, 2)`.
 -/
 
@@ -141,36 +137,7 @@ example (dN eN rho lam share c : ℕ) :
       (schnorrGroups.encode d23 vk) badZ.val.bits = false :=
   wrong_partial_rejected schnorrGroups d23 dN eN rho lam share c
 
-private theorem d23_groupCommit_and_aggregate_encode
-    (cp₁ cp₂ : CommitPair (schnorrGroups.Carrier d23)) (rho₁ rho₂ : ℕ)
-    (z₁ z₂ : ZMod (schnorrGroups.order d23)) :
-    schnorrGroups.frostGroupCommitWord schnorrDecodableGroups.isElem d23
-        [(⟨schnorrGroups.encode d23 cp₁.D, schnorrGroups.encode d23 cp₁.E⟩, rho₁),
-         (⟨schnorrGroups.encode d23 cp₂.D, schnorrGroups.encode d23 cp₂.E⟩, rho₂)] =
-      schnorrGroups.encode d23
-        (boundCommit cp₁ (rho₁ : ZMod (schnorrGroups.order d23)) +
-          boundCommit cp₂ (rho₂ : ZMod (schnorrGroups.order d23))) ∧
-      schnorrGroups.frostAggregateWord d23
-        (schnorrGroups.encode d23
-          (boundCommit cp₁ (rho₁ : ZMod (schnorrGroups.order d23)) +
-            boundCommit cp₂ (rho₂ : ZMod (schnorrGroups.order d23))))
-        [z₁.val.bits, z₂.val.bits] =
-      encProd encBits encBits
-        (schnorrGroups.encode d23
-          (boundCommit cp₁ (rho₁ : ZMod (schnorrGroups.order d23)) +
-            boundCommit cp₂ (rho₂ : ZMod (schnorrGroups.order d23))),
-          schnorrGroups.encScalar d23 (z₁ + z₂)) := by
-  refine ⟨?_, ?_⟩
-  · have h := schnorrGroups.frostGroupCommitWord_encode schnorrDecodableGroups.isElem_eq_true_iff
-      d23 [(cp₁, rho₁), (cp₂, rho₂)]
-    simpa [add_zero] using h
-  · simpa [frostAggregateWord_encode] using
-      schnorrGroups.frostAggregateWord_encode d23
-        (boundCommit cp₁ (rho₁ : ZMod (schnorrGroups.order d23)) +
-          boundCommit cp₂ (rho₂ : ZMod (schnorrGroups.order d23)))
-        [z₁, z₂]
-
-/-! ### Efficiency certificates (`@[fun_prop]`, `IsPPTOn`, `IsOraclePPTOn`) and completeness -/
+/-! ### Efficiency certificates (`@[fun_prop]`, `IsOraclePPTOn`) and completeness -/
 
 example {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {d : α → schnorrGroups.Desc} {parties threshold width : α → ℕ}
@@ -226,32 +193,6 @@ example {α : Type} {enc : α ↪ List Bool}
   have helem := schnorrDecodableGroups.computableInPolyTime_isElem
   refine ⟨by polytime, by polytime, by polytime, by polytime, by polytime, by polytime⟩
 
-private theorem d23_honest_completeness (n width : ℕ) {pk : List Bool} {vks : List (List Bool)}
-    {shares : List ℕ}
-    (hkey : (pk, vks, shares) ∈
-      (ProbComp.eval (schnorrGroups.frostKeyGen n d23 3 2)).support)
-    (msg : List Bool) {store : List (List Bool × BitString width)}
-    {repliesWord : List Bool} {store' : List (List Bool × BitString width)}
-    (hsig : (repliesWord, store') ∈
-      (ProbOracleComp.runWith (frostLazyROM width)
-        (schnorrGroups.frostSignSession schnorrDecodableGroups.isElem n d23 3 2 width
-          pk [] shares (encFROSTSignReq ⟨[0, 2], msg, []⟩)) store).support) :
-    ∃ (replies : List FROSTShareReply) (R : schnorrGroups.Carrier d23) (c : BitString width),
-      repliesWord = encSilentOption (encList encFROSTShareReply) (some replies) ∧
-      store'.lookup (schnorrGroups.frostSigPayload d23 (schnorrGroups.encode d23 R) pk msg) =
-        some c ∧
-      (∀ r ∈ replies, ∃ rho, schnorrGroups.frostVerifyShareWord d23 r.commit rho
-        (frostLagrangeWeight (schnorrGroups.order d23) [0, 2] r.party)
-        (ofBits (List.ofFn c)) (vks.getD r.party []) r.response = true) ∧
-      ProbOracleComp.runWith (frostLazyROM width)
-          (schnorrGroups.frostVerifyWord d23 width pk msg
-            (schnorrGroups.frostAggregateWord d23 (schnorrGroups.encode d23 R)
-              (replies.map FROSTShareReply.response))) store' =
-        PMF.pure (true, store') :=
-  schnorrGroups.frost_honest_completeness schnorrDecodableGroups.isElem_eq_true_iff
-    n d23 3 2 width (by decide) (by decide : 3 < schnorrGroups.order d23)
-    hkey (by decide : frostQuorumValid 3 2 [0, 2] = true) msg hsig
-
 private theorem d23_honest_completeness_nonvacuous (n width : ℕ) (msg : List Bool)
     (store : List (List Bool × BitString width)) :
     ∃ (pk : List Bool) (vks : List (List Bool)) (shares : List ℕ)
@@ -271,7 +212,10 @@ private theorem d23_honest_completeness_nonvacuous (n width : ℕ) (msg : List B
     (ProbOracleComp.runWith (frostLazyROM width)
       (schnorrGroups.frostSignSession schnorrDecodableGroups.isElem n d23 3 2 width
         pk [] shares (encFROSTSignReq ⟨[0, 2], msg, []⟩)) store).support_nonempty
-  obtain ⟨replies, R, c, -, hlook, -, hver⟩ := d23_honest_completeness n width hkey msg hsig
+  obtain ⟨replies, R, c, -, hlook, -, hver⟩ :=
+    schnorrGroups.frost_honest_completeness schnorrDecodableGroups.isElem_eq_true_iff
+      n d23 3 2 width (by decide) (by decide : 3 < schnorrGroups.order d23)
+      hkey (by decide : frostQuorumValid 3 2 [0, 2] = true) msg hsig
   exact ⟨pk, vks, shares, replies, R, c, store', hkey, hlook, hver⟩
 
 end CslibFrontierTests.Crypto.FROSTScheme

@@ -22,8 +22,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PPT
@@ -1096,41 +1094,39 @@ theorem frost_honest_completeness {isElem : F.Desc × List Bool → Bool}
   rcases hpair with ⟨rfl, rfl⟩
   have hmem_c := (Cslib.RandomOracle.mem_support_memoize_iff _ _ st₁ (c, stRaw')).mp hc
   dsimp only at hmem_c
-  obtain ⟨hl, hst⟩ | ⟨_, _, hst⟩ := hmem_c
-  all_goals
-    have htake : List.take width (List.ofFn c) = List.ofFn c := List.take_of_length_le (by simp)
-    have hlen : (rhoBits.map ofBits).length = quorum.length := by
-      simp [runWith_mapM_query_length quorum _ hrho]
-    have hlkp := honestNonces_lookup_mem F hnodup hnonces'
-    obtain ⟨hcB, hrp, hverShares⟩ := F.frostSession_commits_replies_spec d quorum quorum shares vks
-      hvks (fun i hi => hshLen ▸ hlt i hi) nonces hlkp (rhoBits.map ofBits) hlen
-      (ofBits (List.ofFn c))
-    set R : F.Carrier d := ((quorum.zip (rhoBits.map ofBits)).map fun p =>
-      let de := (nonces.lookup p.1).getD (0, 0)
-      boundCommit (commitNonces (F.generator d) (⟨de.1, de.2⟩ : NoncePair (F.order d)))
-        (p.2 : ZMod (F.order d))).sum
-    have hRword : F.frostGroupCommitWord isElem d
-        ((F.frostSessionCommitsB d quorum [] [] nonces).map Prod.snd |>.zip
-          (rhoBits.map ofBits)) = F.encode d R := by
-      rw [hcB, frostGroupCommitWord_encode F hmem]
-      simp [R, List.map_map, Function.comp_def]
-    have hlookR : stRaw'.lookup (F.frostSigPayload d (F.encode d R)
-        (F.encode d ((Polynomial.ofCoeffList
-          (coeffs.map (Nat.cast : ℕ → ZMod (F.order d)))).eval 0 • F.generator d))
-        msg) = some c := by
-      first
-      | exact by simpa only [hst, hRword] using hl
-      | simp only [hst, hRword, List.lookup_cons_self]
-    refine ⟨_, R, c, rfl, hlookR, by simpa only [htake] using hverShares, ?_⟩
-    rw [htake, hrp, frostAggregateWord_encode]
-    have hsum := sum_agg_partialSign_eq F d quorum quorum shares hlt nonces (rhoBits.map ofBits)
-      hlen (ofBits (List.ofFn c)) coeffs hsh
-    dsimp only at hsum
-    rw [sum_lagrange_shares_eq_sk F d hp hclen hq] at hsum
-    rw [F.frostVerifyWord_encode_eq d width _ msg ⟨R, _⟩ (frostLazyROM width) stRaw'
-      (List.ofFn c) stRaw' (by simp [frostLazyROM, Cslib.memoize_of_some _ _ _ c hlookR])]
-    congr 2
-    simp only [verify, decide_eq_true_eq, ↓reduceIte, and_self, htake]
-    simpa only [R, List.map_map, Function.comp_def] using hsum
+  have htake : List.take width (List.ofFn c) = List.ofFn c := List.take_of_length_le (by simp)
+  have hlen : (rhoBits.map ofBits).length = quorum.length := by
+    simp [runWith_mapM_query_length quorum _ hrho]
+  have hlkp := honestNonces_lookup_mem F hnodup hnonces'
+  obtain ⟨hcB, hrp, hverShares⟩ := F.frostSession_commits_replies_spec d quorum quorum shares vks
+    hvks (fun i hi => hshLen ▸ hlt i hi) nonces hlkp (rhoBits.map ofBits) hlen
+    (ofBits (List.ofFn c))
+  set R : F.Carrier d := ((quorum.zip (rhoBits.map ofBits)).map fun p =>
+    let de := (nonces.lookup p.1).getD (0, 0)
+    boundCommit (commitNonces (F.generator d) (⟨de.1, de.2⟩ : NoncePair (F.order d)))
+      (p.2 : ZMod (F.order d))).sum
+  have hRword : F.frostGroupCommitWord isElem d
+      ((F.frostSessionCommitsB d quorum [] [] nonces).map Prod.snd |>.zip
+        (rhoBits.map ofBits)) = F.encode d R := by
+    rw [hcB, frostGroupCommitWord_encode F hmem]
+    simp [R, List.map_map, Function.comp_def]
+  have hlookR : stRaw'.lookup (F.frostSigPayload d (F.encode d R)
+      (F.encode d ((Polynomial.ofCoeffList
+        (coeffs.map (Nat.cast : ℕ → ZMod (F.order d)))).eval 0 • F.generator d))
+      msg) = some c := by
+    obtain ⟨hl, hst⟩ | ⟨_, _, hst⟩ := hmem_c
+    · simpa only [hst, hRword] using hl
+    · simp only [hst, hRword, List.lookup_cons_self]
+  refine ⟨_, R, c, rfl, hlookR, by simpa only [htake] using hverShares, ?_⟩
+  rw [htake, hrp, frostAggregateWord_encode]
+  have hsum := sum_agg_partialSign_eq F d quorum quorum shares hlt nonces (rhoBits.map ofBits)
+    hlen (ofBits (List.ofFn c)) coeffs hsh
+  dsimp only at hsum
+  rw [sum_lagrange_shares_eq_sk F d hp hclen hq] at hsum
+  rw [F.frostVerifyWord_encode_eq d width _ msg ⟨R, _⟩ (frostLazyROM width) stRaw'
+    (List.ofFn c) stRaw' (by simp [frostLazyROM, Cslib.memoize_of_some _ _ _ c hlookR])]
+  congr 2
+  simp only [verify, decide_eq_true_eq, ↓reduceIte, and_self, htake]
+  simpa only [R, List.map_map, Function.comp_def] using hsum
 
 end Cslib.Crypto.PrimeOrderGroupFamily
