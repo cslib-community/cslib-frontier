@@ -106,7 +106,6 @@ theorem exec {w : ℕ} (x : Data 15)
   have hnarea : n * n ≤ (n * n) * (n * n) := Nat.le_mul_self (n * n)
   have hquot : (n * n) * (n * n) / D ≤ (n * n) * (n * n) := Nat.div_le_self ..
   have hdivB : (sOf D + g - 1) / g ≤ sOf D + g := (Nat.div_le_self ..).trans (Nat.sub_le ..)
-  refine WP.exists_execWithin ?_
   unfold program squareRoot between finish
   wram_exec
   wram_call (NatSqrt.exec _ (by wram_simp; exact hD))

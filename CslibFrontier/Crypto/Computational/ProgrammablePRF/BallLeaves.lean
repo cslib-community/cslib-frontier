@@ -22,6 +22,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # The GGM leaves of all balls, as a pseudorandom generator
@@ -146,15 +147,11 @@ theorem uniformList_map_listRows_leafBin {a b n : ℕ} (hb : b ≤ n) :
     simp only [uniformList, PMF.map_comp]
     rfl
   calc (uniformList (2 ^ a * n)).map (fun word => (listRows (2 ^ a) n word).map (leafBin b))
-      = ((uniformList (2 ^ a * n)).map (listRows (2 ^ a) n)).map (List.map (leafBin b)) := by
-        rw [PMF.map_comp]
-        rfl
+      = ((uniformList (2 ^ a * n)).map (listRows (2 ^ a) n)).map (List.map (leafBin b)) :=
+        (PMF.map_map_eq_map _ fun _ => rfl).symm
     _ = ((PMF.uniformOfFintype (Fin (2 ^ a) → BitString n)).map fun rows i => bin (rows i)).map
           fun F => List.ofFn fun i => (F i : ℕ) := by
-        rw [uniformList_listRows, PMF.map_comp, PMF.map_comp]
-        congr 1
-        funext rows
-        simp only [Function.comp_apply, List.map_ofFn]
+        rw [uniformList_listRows, PMF.map_map_eq_map _ fun _ => List.map_ofFn, PMF.map_comp]
         rfl
     _ = _ := by
         rw [← Probability.PMF.pi_uniformOfFintype, ← Probability.PMF.pi_map, hbin,

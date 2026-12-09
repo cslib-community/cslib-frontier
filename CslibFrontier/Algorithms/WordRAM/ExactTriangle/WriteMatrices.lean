@@ -188,7 +188,6 @@ theorem exec {w : ℕ} (side : Bool) (A : Args) (R : ℕ → ℕ) (x : Data 17)
       (∀ a, ¬(Block.mk A.dst (A.n * A.D)).Owns a → y.mem a = x.mem a) := by
   let E := entry side A R
   rcases hside : side with _ | _ <;> (
-    refine WP.exists_execWithin ?_
     wram_exec [program, hx.size, hx.dimension]
     wram_fold (fun rest y =>
         y.regs idx + rest.length = A.n * A.D ∧

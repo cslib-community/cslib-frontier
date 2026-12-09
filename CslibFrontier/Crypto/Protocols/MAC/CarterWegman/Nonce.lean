@@ -700,7 +700,7 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
   and otherwise `[]`.
 * `verify sk msg nonce tag` checks `msg.length == msgLen n`, `nonce.length == n`, and
   `BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n] == tag`. -/
-noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
+@[expose] noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
     (seed : ℕ → ProbComp (List Bool))
     (hash : ℕ → List Bool → List Bool → List Bool)
     (family : List Bool → List Bool → List Bool)

@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ca
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Flat
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.PreservesMask
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Exact physical pointer-input box products
@@ -34,6 +35,9 @@ open CallableProduct
 /-- Full charge including conservative original-input and answer normalization. -/
 @[expose] def timeBound (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) : ℕ :=
   coreTime m t qs + 2 + 7 * (QueriedProduct.inputEnd m N qs.length + 1) + 7 * qs.length + 14
+
+attribute [local wram_arith] CallableBoxProduct.timeBound CallableBoxProduct.coreTime
+  timeBound coreTime
 
 private theorem pointer_registers_preserved :
     program.Preserves Reg.left ∧ program.Preserves Reg.right ∧ program.Preserves Reg.queries := by
@@ -85,19 +89,15 @@ theorem exec {W b m t N s r q : ℕ}
       QueriedProduct.outputBase (21 * m) m N qs.length + qs.length + 2 <
         windowSize N qs.length := hspan.trans_lt hbudget
   obtain ⟨y, hy, ⟨yr, yi, yv, yf⟩, _⟩ := ExecWithin.rename_post callableBank_injective
-    (exec_finish (c.comap callableBank) cb cI cQ cO cM (Nat.two_pow_pos _) hsep
+    (exec_finish (W := W) (c.comap callableBank) cb cI cQ cO cM (Nat.two_pow_pos _) hsep
       (State.init (BoxProduct.input true (21 * m) t X Y qs) : State 160).data.mem
-      (fun i => Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)) ci cv
-      (hfit.of_le (by omega)))
-  have he : ExecWithin W program x y
-      (coreTime m t qs + (2 + 7 * (QueriedProduct.inputEnd m N qs.length + 1) +
-        7 * qs.length + 14)) := hc.seq hy
-  refine ⟨y, he.mono (by unfold timeBound; omega), yr, yv, yi, ?_, ?_, ?_, ?_⟩
-  · intro a ha
-    exact (yf a (by omega) (by omega)).trans (cf a ha)
-  · exact (he.regs_eq pointer_registers_preserved.1).trans hs
-  · exact (he.regs_eq pointer_registers_preserved.2.1).trans hr
-  · exact (he.regs_eq pointer_registers_preserved.2.2).trans hq
+      (fun i => Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)) ci cv (by wram_omega))
+  have he : ExecWithin W program x y _ := hc.seq hy
+  refine ⟨y, he.mono (by wram_omega), yr, yv, yi,
+    fun a ha => (yf a (by omega) (by omega)).trans (cf a ha),
+    (he.regs_eq pointer_registers_preserved.1).trans hs,
+    (he.regs_eq pointer_registers_preserved.2.1).trans hr,
+    (he.regs_eq pointer_registers_preserved.2.2).trans hq⟩
 
 /-- Allowance identity relating `CallableBoxProduct.timeBound` plus `gatherTime` to `timeBound`
 plus the translated snapshot-copy term. -/
@@ -105,8 +105,7 @@ theorem timeBound_ledger (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) :
     CallableBoxProduct.timeBound m t qs + gatherTime (N * D m) qs.length =
       timeBound m t qs + 3 * (7 * QueriedProduct.inputEnd m N qs.length + 10) := by
   have hs := PointerInput.source_ledger (21 * m) m t qs
-  unfold CallableBoxProduct.timeBound CallableBoxProduct.coreTime timeBound coreTime
-  omega
+  wram_omega
 
 /-- One fixed flat native instruction list, returning the physical answer pointer. -/
 @[expose] def nativeCode : Program .standard 173 :=
@@ -131,8 +130,7 @@ theorem nativeCode_fixed : nativeCode.length ≤ 131584 ∧ ¬nativeCode.ReadsWi
     decide +kernel
   simp only [nativeCode, Code.program, List.length_append, Code.length_assemble,
     List.length_singleton, program, core, setupLayout, Cslib.Program.Code.size,
-    Code.size_rename] at hts ⊢
-  simp only [Code.size] at hsnap_size hcs hcp hs hps hgs hts ⊢
+    Code.size_rename, Code.size] at hsnap_size hcs hcp hs hps hgs hts ⊢
   omega
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PointerBoxProduct

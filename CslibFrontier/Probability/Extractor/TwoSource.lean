@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.StatisticalDistance
 
 /-!
@@ -118,11 +119,7 @@ theorem IsStrongTwoSourceExtractor.isTwoSourceExtractor [Fintype Y]
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
     simpa only [PMF.map, Function.comp_def] using
       PMF.bind_comm q p (fun y x => PMF.pure (ext x y))
-  have hright : (q.bind fun y => (PMF.uniformOfFintype Output).map fun z => (y, z)).map
-      Prod.snd = PMF.uniformOfFintype Output := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact (PMF.bind_const _ _).trans (PMF.map_id _)
-  rw [← hleft, ← hright]
+  rw [← hleft, ← map_snd_bind_pair_const q (PMF.uniformOfFintype Output)]
   exact (dist_map_le _ _ Prod.snd).trans (h p q hp hq)
 
 /-! ### The bias of a bit -/
