@@ -632,18 +632,14 @@ private theorem butterflyProg_spec {w n : ℕ}
   have h2le : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
   have hmul : 3 * 2 ^ (n - 1) * n ≤ 3 * n * 2 ^ n :=
     (Nat.mul_right_comm 3 _ n).trans_le (Nat.mul_le_mul_left _ h2le)
+  obtain ⟨_, t, -, -, hloop_eq, hframe, h⟩ := hloop.exists_eq
   unfold butterflyProg
-  refine (Memory.FramedTriple.call_eq hp (Set.empty_subset _)
-    (Memory.FramedTriple.write_bind_of_mem (by omega) hfit_2n (by simp)
-      (Memory.FramedTriple.call hloop (fun x hx => by
-          simp only [Set.mem_Ico, Set.mem_ofPred_eq] at hx ⊢
-          omega)
-        fun _ t h ⟨_, hframe⟩ =>
-        Memory.FramedTriple.pure (c := 0) ⟨?_, ?_⟩))).mono (by omega) fun _ _ => id
-  · have hmem1 : t.mem 1 = 2 ^ n :=
-      (hframe 1 (by dsimp only [s₂]; omega) (by simp)).trans
-        (Function.update_self 1 (2 ^ n) s₀.mem)
-    rw [outputList_eq_iff]
+  framed_triple
+  have hmem1 : t.mem 1 = 2 ^ n :=
+    (hframe.2 1 (by dsimp only [s₂]; omega) (by simp)).trans
+      (Function.update_self 1 (2 ^ n) s₀.mem)
+  refine ⟨?_, ?_⟩
+  · rw [outputList_eq_iff]
     refine ⟨by simp [hmem1], fun k => ?_⟩
     have hk_lt : k.val < 2 ^ n := by simpa using k.isLt
     change t.mem (1 + 1 + k.val) =
