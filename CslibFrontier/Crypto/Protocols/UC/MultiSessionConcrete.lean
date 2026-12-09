@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Languages.Probabilistic.UniformNat
@@ -639,8 +640,7 @@ private theorem eval_exec_orMultiEnv_eq_dummy (m : ℕ)
     change Prod.fst <$> (Prod.map (fun o : Option Bool => o.getD false) _root_.id <$>
         (StateT.lift (ProbOracleComp.query
           (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))).run sS) = _
-    rw [StateT.run_lift, bind_pure_comp, Functor.map_map, Functor.map_map]
-    rfl
+    uc_norm [bind_pure_comp]
   rw [habs, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
   refine congrArg (corruptRouter ∅ (π κ ∅)).init.eval.bind (funext fun s => ?_)
   rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom, ProbOracleComp.runWith_sample_bind,
@@ -672,16 +672,14 @@ private theorem eval_exec_composeMulti_orMultiHybrid (m : ℕ) (coin : ProbComp 
             ProbOracleComp.query
               (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))
           s) = _
-    rw [ProbOracleComp.sample_pure, pure_bind]
-    erw [Machine.runFrom_map, Machine.runFrom_query, routeCorrupt_handle_inl]
-    simp only [Finset.notMem_empty, ↓reduceIte]
+    uc_norm [routeCorrupt_handle_inl, Finset.notMem_empty, ↓reduceIte]
     erw [multiHybridWrap_handle_inl]
     have hstep : ((orMultiHybrid m κ ∅).handle (.inl ((0 : Fin 1), ()))).run () =
         (fun b : Bool => (some b, ())) <$>
           ((List.finRange m).foldlM
             (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := rfl
-    erw [hstep, liftMultiParty_map, Functor.map_map, Functor.map_map]
-    exact id_map _
+    erw [hstep, liftMultiParty_map]
+    uc_norm [Option.getD_some]
   rw [habs_prog, Machine.eval_run_eq_bind_closeEval]
   have hinit :
       (sessionRouter (∅ : Finset (Fin 1)) fun _ =>
@@ -691,12 +689,9 @@ private theorem eval_exec_composeMulti_orMultiHybrid (m : ℕ) (coin : ProbComp 
     exact ProbComp.eval_pi_eq_piFin _
   rw [hinit, ← PMF.bind_pure_comp]
   refine congrArg (PMF.piFin fun _ : Fin m => coin.eval).bind (funext fun s : Fin m → Bool => ?_)
-  rw [closeEval_runFrom_foldlM_sessionRouter, Bool.false_or]
-  erw [PMF.pure_map]
   have hany : (List.finRange m).any (fun j => s j) = decide (∃ j : Fin m, s j = true) :=
     Bool.eq_iff_iff.mpr (by simp [List.any_eq_true, List.mem_finRange])
-  rw [hany]
-  rfl
+  uc_norm [closeEval_runFrom_foldlM_sessionRouter, Bool.false_or, hany]
 
 /-- **Exact multi-session lower bound (`= 1 - (1 - 1 / 2 ^ L) ^ m`)**: against ANY (possibly
 computationally and call-unbounded) simulator `S`, `orMultiEnv m` distinguishes

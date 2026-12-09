@@ -14,8 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -70,19 +68,18 @@ theorem computableInPolyTime_scanStep :
       (encProd encScanState (encProd encNat encNat)) encScanState := by
   let Q := ScanState × (ℕ × ℕ)
   let enc : Q ↪ List Bool := encProd encScanState (encProd encNat encNat)
-  have hrep := ComputableInPolyTime.replicate (encA := encNat)
-    (by polytime : ComputableInPolyTime (fun q : Q => q.1.remaining - 1) enc encUnary) (.const 0)
-  have hnew : ComputableInPolyTime (fun q : Q =>
-      some (q.1.read ++ (q.2.2 + 1) :: List.replicate (q.1.remaining - 1) 0))
-      enc (encSilentOption (encList encNat)) :=
-    (ComputableInPolyTime.optionSome (encList encNat)).comp
-      (ComputableInPolyTime.listAppend' (by polytime)
-        (ComputableInPolyTime.cons' (by polytime) hrep))
-  have hbest := ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.binary_lt'
-      (by polytime : ComputableInPolyTime (fun q : Q => q.2.1 * (q.2.2 + 1)) enc encNat)
-      (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget) enc encNat))
-    hnew (by polytime : ComputableInPolyTime (fun q : Q => q.1.best) enc _)
+  have _ : ComputableInPolyTime (fun q : Q => List.replicate (q.1.remaining - 1) 0)
+      enc (encList encNat) :=
+    ComputableInPolyTime.replicate (by polytime) (.const 0)
+  have hbest : ComputableInPolyTime (fun q : Q =>
+      if q.2.1 * (q.2.2 + 1) < q.1.budget then
+        some (q.1.read ++ (q.2.2 + 1) :: List.replicate (q.1.remaining - 1) 0)
+      else q.1.best) enc (encSilentOption (encList encNat)) :=
+    ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.binary_lt'
+        (by polytime : ComputableInPolyTime (fun q : Q => q.2.1 * (q.2.2 + 1)) enc encNat)
+        (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget) enc encNat))
+      ((ComputableInPolyTime.optionSome (encList encNat)).comp (by polytime)) (by polytime)
   exact (encScanState_mk_polyTime
     (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget - q.2.1 * q.2.2) enc encNat)
     (by polytime : ComputableInPolyTime (fun q : Q => q.1.remaining - 1) enc encUnary)

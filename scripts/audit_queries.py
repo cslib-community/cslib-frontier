@@ -60,12 +60,11 @@ NOTATION_COMMAND = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)?(?:(?:scoped|local)\s+)?"
     r"(?:notation3?|infixl?|infixr|prefix|postfix|macro|macro_rules|syntax|elab|elab_rules)\b",
     re.M)
-_UNFOLD_KEYWORD = re.compile(r"\b(?:unfold|delta|unfold_let)\b(?=\s)")
-_REWRITE_HEAD_KW = re.compile(
+UNFOLD_TACTIC = re.compile(r"\b(?:unfold|delta|unfold_let)\b(?:\s+[^\s;⟨(\[\],]+)*\s+$")
+REWRITE_HEAD = re.compile(
     r"\b(?:simp|simp_all|dsimp|simp_rw|rw|rwa|rewrite|erw|nth_rewrite|nth_rw|simpa|simp_arith|"
-    r"field_simp|norm_num|grind|unfold)\b")
-LIST_ELEMENT = re.compile(r"\s*(?:(?:←|<-)\s*)?")
-_ATTR_SCOPE = re.compile(r"^(local|scoped)(?:\s*\[[^\]]*\])?(?=\s|$)\s*")
+    r"field_simp|norm_num|grind|unfold)\b[^\[\]\n]*$")
+LIST_ELEMENT = re.compile(r"\s*(?:←|<-)?\s*")
 
 
 # --- Pure helpers (unit-tested in scripts/test_audit_queries.py) --------------------------------
@@ -104,22 +103,11 @@ def utf16_index(line: str, column: int) -> int:
     return len(line)
 
 
-def _has_unfold_head(before: str) -> bool:
-    """Whether `before` ends with `unfold`/`delta`/`unfold_let` followed by arguments and space,
-    checked in linear time without regex backtracking."""
-    if not before or not before[-1].isspace():
-        return False
-    i = len(before) - 1
-    while i >= 0 and before[i] not in ";⟨([],":
-        i -= 1
-    return _UNFOLD_KEYWORD.search(before, i + 1) is not None
-
-
 def unfolds_at(lines: list[str], line: int, index: int) -> bool:
     """Whether the identifier at `lines[line][index]` (masked code) is an argument of `unfold` or
     `delta`, or an element of the lemma list of a rewriting or simplifying tactic."""
     before = lines[line][:index]
-    if _has_unfold_head(before):
+    if UNFOLD_TACTIC.search(before):
         return True
     text = "\n".join(lines[max(0, line - 8):line] + [before])
     depth, element = 0, None
@@ -134,8 +122,7 @@ def unfolds_at(lines: list[str], line: int, index: int) -> bool:
             if char != "[" or not LIST_ELEMENT.fullmatch(text[i + 1:] if element is None
                                                           else element):
                 return False
-            head_start = max(text.rfind("\n", 0, i), text.rfind("[", 0, i), text.rfind("]", 0, i))
-            return _REWRITE_HEAD_KW.search(text, head_start + 1, i) is not None
+            return REWRITE_HEAD.search(text[text.rfind("\n", 0, i) + 1:i]) is not None
         elif char == "," and not depth and element is None:
             element = text[i + 1:]
             if not LIST_ELEMENT.fullmatch(element):
@@ -149,7 +136,7 @@ def split_top_level(text: str) -> list[str]:
         if char in "([{":
             depth += 1
         elif char in ")]}":
-            depth = max(0, depth - 1)
+            depth -= 1
         elif char == "," and not depth:
             items.append(text[start:i])
             start = i + 1
@@ -161,13 +148,11 @@ def attribute_names(attrs: str) -> set[str]:
     """Attribute names in the body of `@[…]` or `attribute […]`, without `local` ones."""
     names = set()
     for item in split_top_level(attrs):
-        if m := _ATTR_SCOPE.match(item):
-            if m[1] == "local":
-                continue
-            item = item[m.end():]
-            if not item:
-                continue
         words = item.split()
+        if words[0] == "local":
+            continue
+        if words[0] == "scoped" and len(words) > 1:
+            words = words[1:]
         names.add(words[0].rstrip("!?"))
     return names
 
@@ -184,11 +169,7 @@ def header_info(header: str) -> tuple[str | None, set[str]]:
 def matches(name: str, token: str) -> bool:
     """Whether `token` denotes `name`: the name or one of its suffixes on a component boundary,
     ignoring a private prefix."""
-    plain = name
-    if name.startswith("_private."):
-        sep = name.find(".0.", 9)
-        if sep > 9 and ".." not in name[9:sep] and not any(ch.isspace() for ch in name[9:sep]):
-            plain = name[sep + 3:]
+    plain = re.sub(r"^_private\.[^0-9]*\.0\.", "", name)
     return plain == token or plain.endswith("." + token)
 
 
@@ -315,18 +296,8 @@ def location(decl: dict) -> str:
     return f"CslibFrontier/{decl['path']}:{line}"
 
 
-def _matches_prefix(path: str, prefix: str) -> bool:
-    norm = prefix.removeprefix("./")
-    if not norm or norm == ".":
-        return True
-    if norm.endswith("/"):
-        base = norm.rstrip("/")
-        return bool(base) and path.startswith(base + "/")
-    return path == norm or path == norm + ".lean" or path.startswith(norm + "/")
-
-
 def under(path: str, prefixes: list[str]) -> bool:
-    return not prefixes or any(_matches_prefix(path, prefix) for prefix in prefixes)
+    return not prefixes or path.startswith(tuple(prefixes))
 
 
 def reference_lines(decls: dict[str, dict], prefixes: list[str], unused: bool) -> list[str]:
