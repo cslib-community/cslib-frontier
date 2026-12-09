@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -139,37 +139,34 @@ private theorem mkInitFastRtGenProg_spec {c U V w n_max base : ℕ}
     pure_bind]
   exact ⟨rfl, rfl, rfl, validProg_pure _⟩
 
-/-- Step writing `overmarsRole b := 1` at `16 * b + 4` in `offBktMeta` (`d = (rt, b)`). -/
-@[irreducible] private def initOmRoleStepProg : InitFastRt × ℕ → Memory.Prog ℕ
-  | (rt, b_in) => do
+/-- Step writing `overmarsRole b := 1` at `16 * b + 4` in `offBktMeta` (`d = ((rt, b), ())`). -/
+@[irreducible] private def initOmRoleBodyProg : (InitFastRt × ℕ) × Unit → Memory.Prog Unit
+  | ((rt, b_in), ()) => do
     let b ← pure b_in
     let one_v ← pure 1
     let idx ← pure (16 * b + 4)
     writePackedGenProg ((((ifrBase rt, ifrOffBm rt), (ifrGBits rt, ifrW rt)), idx), one_v)
-    pure (b + one_v)
 
-private theorem memoryCost_initOmRoleStep_pos (d : InitFastRt × ℕ) (s : Memory.State) :
-    0 < memoryCost (initOmRoleStepProg d) s := by
-  rcases d with ⟨rt, b⟩
-  unfold initOmRoleStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 4 + 0
-  omega
+private theorem memoryCost_initOmRoleBody (d : (InitFastRt × ℕ) × Unit) (s : Memory.State) :
+    memoryCost (initOmRoleBodyProg d) s = 4 := by
+  rcases d with ⟨⟨rt, b⟩, ⟨⟩⟩
+  unfold initOmRoleBodyProg
+  simp only [pure_bind, memoryCost_writePackedGen]
 
-private def InitOmRoleStepPre (w : ℕ) (d : InitFastRt × ℕ) (_s : Memory.State) : Prop :=
-  InitFastRtEnv w d.1 ∧ d.2 < ifrM d.1
+private def InitOmRoleBodyPre (w : ℕ) (d : (InitFastRt × ℕ) × Unit) (_s : Memory.State) : Prop :=
+  InitFastRtEnv w d.1.1 ∧ d.1.2 < ifrM d.1.1
 
-private theorem realizes_initOmRoleStep :
-    Realizes .exact initOmRoleStepProg
-      (WordEncoding.encode (α := InitFastRt × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      InitOmRoleStepPre
+private theorem realizes_initOmRoleBody :
+    Realizes .exact initOmRoleBodyProg
+      (WordEncoding.encode (α := (InitFastRt × ℕ) × Unit))
+      (WordEncoding.encode (α := Unit))
+      InitOmRoleBodyPre
       (fun _ _ => 0) := by
-  unfold initOmRoleStepProg
+  unfold initOmRoleBodyProg
   realize [realizes_writePackedGen]
   all_goals (
-    rcases d with ⟨rt, b⟩
-    dsimp only [InitOmRoleStepPre] at h
+    rcases d with ⟨⟨rt, b⟩, ⟨⟩⟩
+    dsimp only [InitOmRoleBodyPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_rt⟩, hb_lt⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize ifrBase rt = base at henv heq_rt
@@ -185,40 +182,14 @@ private theorem realizes_initOmRoleStep :
     | exact henv.packed_safe_of_le hgk (by omega : 16 * b + 4 < 16 * numBucketsWhp n_max) hseg
   )
 
-@[irreducible] private def initOmRoleLoopProg : (InitFastRt × ℕ) × ℕ → Memory.Prog ℕ
-  | ((rt, b₀), rem) => iterate initOmRoleStepProg rt rem b₀
-
-private theorem realizes_initOmRoleLoop :
-    Realizes .exact initOmRoleLoopProg
-      (WordEncoding.encode (α := (InitFastRt × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((rt, b₀), rem) s =>
-        iterationSafe initOmRoleStepProg InitOmRoleStepPre w rt rem b₀ s)
-      (fun _ _ => 0) := by
-  unfold initOmRoleLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := InitFastRt))
-    (WordEncoding.encode (α := ℕ))
-    realizes_initOmRoleStep
-    memoryCost_initOmRoleStep_pos
-
-private theorem initOmRoleLoop_safe {c U V w n_max base : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) :
-    ∀ rem b₀ (s : Memory.State), b₀ + rem ≤ numBucketsWhp n_max →
-      iterationSafe initOmRoleStepProg InitOmRoleStepPre w (mkInitFastRt c U V w n_max base) rem
-        b₀ s :=
-  iterationSafe_of_stateless_step _ _ (fun _ hb _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb⟩)
-    fun _ _ _ => by
-      unfold initOmRoleStepProg; simp only [pure_bind, clientResult_bind, clientResult_pure_whp]
-
-/-- From zeroed `offBktMeta`, `initOmRoleLoopProg` sets `overmarsRole b := 1` for every bucket in
-`4 * numBucketsWhp n_max` charges, writing only inside `offBktMeta`. -/
+/-- From zeroed `offBktMeta`, the `initOmRoleBodyProg` fold sets `overmarsRole b := 1` for every
+bucket in `4 * numBucketsWhp n_max` charges, writing only inside `offBktMeta`. -/
 private theorem initOmRoleLoop_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) (s : Memory.State)
     (hz : ∀ idx < 16 * numBucketsWhp n_max,
       readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem idx = 0) :
     let M := numBucketsWhp n_max
-    let prog := initOmRoleLoopProg ((mkInitFastRt c U V w n_max base, 0), M)
+    let prog := forRangeFoldProg initOmRoleBodyProg (mkInitFastRt c U V w n_max base) M ()
     let s' := (Memory.spec 0).clientState s prog
     s'.frontier = s.frontier ∧
     memoryCost prog s = 4 * M ∧
@@ -240,27 +211,24 @@ private theorem initOmRoleLoop_spec {c U V w n_max base : ℕ}
   have h1_lt : 1 < 2 ^ globalPtrBits n_max :=
     Nat.one_lt_two_pow (globalPtrBits_pos_of_large henv.2.2.2.1).ne'
   set rt := mkInitFastRt c U V w n_max base
-  -- Step `b` writes `1` at entry `16 * b + 4` and returns `b + 1`.
   have hstep : ∀ b < M, ∀ t : Memory.State,
-      CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t (initOmRoleStepProg (rt, b))
+      CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t (initOmRoleBodyProg ((rt, b), ()))
         { mem := writePacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w t.mem
-            (16 * b + 4) 1, frontier := t.frontier } (b + 1) 4 := fun b hb t => by
-    unfold initOmRoleStepProg
+            (16 * b + 4) 1, frontier := t.frontier } () 4 := fun b hb t => by
+    unfold initOmRoleBodyProg
     simp only [pure_bind]
-    exact (CostBoundedStep.writePackedGen hw hgk (by omega : 16 * b + 4 < 16 * M) hbm_b).bind
-      (g := fun _ => pure (b + 1)) (.pure _ _)
-  unfold initOmRoleLoopProg
-  obtain ⟨-, hvp, -, hf, hbm, hout⟩ := validProg_iterate_of_inv (n := M)
-    (safe := InitOmRoleStepPre) (F := base + largeSpaceWhp c U V w n_max) (d := rt)
-    (fun k b t => b = k ∧ t.frontier = s.frontier ∧
+    exact CostBoundedStep.writePackedGen hw hgk (by omega : 16 * b + 4 < 16 * M) hbm_b
+  obtain ⟨-, hvp, hf, hbm, hout⟩ := validProg_forRangeFold_of_inv (n := M)
+    (safe := InitOmRoleBodyPre) (F := base + largeSpaceWhp c U V w n_max) (env := rt) (init := ())
+    (fun k _ t => t.frontier = s.frontier ∧
       (∀ idx < 16 * M, readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w
         t.mem idx = if idx % 16 = 4 ∧ idx / 16 < k then 1 else 0) ∧
       ∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
         t.mem a = s.mem a)
-    (fun k hk b t ⟨hb, hf, hbm, hout⟩ => by
-      subst hb
-      rw [(hstep b hk t).clientState_eq, (hstep b hk t).clientResult_eq]
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk⟩, (hstep b hk t).validProg, rfl, hf,
+    ⟨rfl, fun idx hidx => by rw [hz idx hidx, ite_eq_right (by omega)], fun _ _ => rfl⟩
+    fun b hb _ t ⟨hf, hbm, hout⟩ => by
+      rw [(hstep b hb t).clientState_eq]
+      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb⟩, (hstep b hb t).validProg, hf,
         fun idx hidx => ?_, fun a ha => ?_⟩
       · rw [readPacked_writePacked_update hw h1_lt
           (f := fun idx => if idx % 16 = 4 ∧ idx / 16 < b then 1 else 0) (hbm idx hidx)]
@@ -268,91 +236,52 @@ private theorem initOmRoleLoop_spec {c U V w n_max base : ℕ}
         have hdm := Nat.div_add_mod idx 16
         split_ifs <;> omega
       · rw [← hout a ha]; exact writePacked_outside hw _ (by omega : 16 * b + 4 < 16 * M) _
-          (by omega))
-    ⟨rfl, rfl, fun idx hidx => by rw [hz idx hidx, ite_eq_right (by omega)], fun _ _ => rfl⟩
-  refine ⟨hf, memoryCost_iterate_eq_of _ 4 rt (fun b t => ?_) M 0 s, hvp, hbm, hout⟩
-  unfold initOmRoleStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-    memoryCost_writePackedGen, memoryCost_pure]
+          (by omega)
+  exact ⟨hf, memoryCost_forRangeFoldProg_eq (fun _ _ _ => memoryCost_initOmRoleBody _ _) M () s,
+    hvp, hbm, hout⟩
 
-/-- Step writing `poolFreeStack j := j` in `offPoolFreeStack` (`d = (rt, j)`). -/
-@[irreducible] private def initFreeStackStepProg : InitFastRt × ℕ → Memory.Prog ℕ
-  | (rt, j_in) => do
+/-- Step writing `poolFreeStack j := j` in `offPoolFreeStack` (`d = ((rt, j), ())`). -/
+@[irreducible] private def initFreeStackBodyProg : (InitFastRt × ℕ) × Unit → Memory.Prog Unit
+  | ((rt, j_in), ()) => do
     let j ← pure j_in
-    let one_v ← pure 1
     writePackedGenProg ((((ifrBase rt, ifrOffPs rt), (ifrGBits rt, ifrW rt)), j), j)
-    pure (j + one_v)
 
-private theorem memoryCost_initFreeStackStep_pos (d : InitFastRt × ℕ) (s : Memory.State) :
-    0 < memoryCost (initFreeStackStepProg d) s := by
-  rcases d with ⟨rt, j⟩
-  unfold initFreeStackStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 4 + 0
-  omega
+private theorem memoryCost_initFreeStackBody (d : (InitFastRt × ℕ) × Unit) (s : Memory.State) :
+    memoryCost (initFreeStackBodyProg d) s = 4 := by
+  rcases d with ⟨⟨rt, j⟩, ⟨⟩⟩
+  unfold initFreeStackBodyProg
+  simp only [pure_bind, memoryCost_writePackedGen]
 
-private def InitFreeStackStepPre (w : ℕ) (d : InitFastRt × ℕ) (_s : Memory.State) : Prop :=
-  InitFastRtEnv w d.1 ∧ d.2 < ifrPoolSize d.1
+private def InitFreeStackBodyPre (w : ℕ) (d : (InitFastRt × ℕ) × Unit) (_s : Memory.State) : Prop :=
+  InitFastRtEnv w d.1.1 ∧ d.1.2 < ifrPoolSize d.1.1
 
-private theorem realizes_initFreeStackStep :
-    Realizes .exact initFreeStackStepProg
-      (WordEncoding.encode (α := InitFastRt × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      InitFreeStackStepPre
+private theorem realizes_initFreeStackBody :
+    Realizes .exact initFreeStackBodyProg
+      (WordEncoding.encode (α := (InitFastRt × ℕ) × Unit))
+      (WordEncoding.encode (α := Unit))
+      InitFreeStackBodyPre
       (fun _ _ => 0) := by
-  unfold initFreeStackStepProg
+  unfold initFreeStackBodyProg
   realize [realizes_writePackedGen]
-  all_goals (
-    rcases d with ⟨rt, j⟩
-    dsimp only [InitFreeStackStepPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_rt⟩, hj_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    generalize ifrBase rt = base at henv heq_rt
-    subst heq_rt
-    have hps_le : poolSizeWhp n_max ≤ n_max := Nat.sub_le _ _
-    have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
-    have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-    dsimp only [mkInitFastRt, ifrBase, ifrW, ifrPoolSize, ifrGBits, ifrOffPs] at hj_lt ⊢
-    first
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.packed_safe_of_le hgk hj_lt hseg
-  )
+  rcases d with ⟨⟨rt, j⟩, ⟨⟩⟩
+  dsimp only [InitFreeStackBodyPre] at h
+  obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_rt⟩, hj_lt⟩ := h
+  have hw_eq := henv.2.2.1; subst hw_eq
+  generalize ifrBase rt = base at henv heq_rt
+  subst heq_rt
+  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  dsimp only [mkInitFastRt, ifrBase, ifrW, ifrPoolSize, ifrGBits, ifrOffPs] at hj_lt ⊢
+  exact henv.packed_safe_of_le hgk hj_lt hseg
 
-@[irreducible] private def initFreeStackLoopProg : (InitFastRt × ℕ) × ℕ → Memory.Prog ℕ
-  | ((rt, j₀), rem) => iterate initFreeStackStepProg rt rem j₀
-
-private theorem realizes_initFreeStackLoop :
-    Realizes .exact initFreeStackLoopProg
-      (WordEncoding.encode (α := (InitFastRt × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((rt, j₀), rem) s =>
-        iterationSafe initFreeStackStepProg InitFreeStackStepPre w rt rem j₀ s)
-      (fun _ _ => 0) := by
-  unfold initFreeStackLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := InitFastRt))
-    (WordEncoding.encode (α := ℕ))
-    realizes_initFreeStackStep
-    memoryCost_initFreeStackStep_pos
-
-private theorem initFreeStackLoop_safe {c U V w n_max base : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) :
-    ∀ rem j₀ (s : Memory.State), j₀ + rem ≤ poolSizeWhp n_max →
-      iterationSafe initFreeStackStepProg InitFreeStackStepPre w (mkInitFastRt c U V w n_max base)
-        rem j₀ s :=
-  iterationSafe_of_stateless_step _ _ (fun _ hj _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hj⟩)
-    fun _ _ _ => by
-      unfold initFreeStackStepProg; simp only [pure_bind, clientResult_bind, clientResult_pure_whp]
-
-/-- From zeroed `offPoolFreeStack`, `initFreeStackLoopProg` sets `poolFreeStack j := j` for every
-pool slot in `4 * poolSizeWhp n_max` charges, writing only inside `offPoolFreeStack`. -/
+/-- From zeroed `offPoolFreeStack`, the `initFreeStackBodyProg` fold sets `poolFreeStack j := j`
+for every pool slot in `4 * poolSizeWhp n_max` charges, writing only inside `offPoolFreeStack`. -/
 private theorem initFreeStackLoop_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) (s : Memory.State)
     (hz : ∀ idx < poolSizeWhp n_max,
       readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w s.mem idx = 0) :
     let ps := poolSizeWhp n_max
-    let prog := initFreeStackLoopProg ((mkInitFastRt c U V w n_max base, 0), ps)
+    let prog := forRangeFoldProg initFreeStackBodyProg (mkInitFastRt c U V w n_max base) ps ()
     let s' := (Memory.spec 0).clientState s prog
     s'.frontier = s.frontier ∧
     memoryCost prog s = 4 * ps ∧
@@ -373,41 +302,34 @@ private theorem initFreeStackLoop_spec {c U V w n_max base : ℕ}
       packedWords ps (globalPtrBits n_max) w = offPoolOwner c U V w n_max := rfl
   have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   set rt := mkInitFastRt c U V w n_max base
-  -- Step `j` writes `j` at entry `j` and returns `j + 1`.
   have hstep : ∀ j < ps, ∀ t : Memory.State,
-      CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t (initFreeStackStepProg (rt, j))
+      CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t (initFreeStackBodyProg ((rt, j), ()))
         { mem := writePacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w
-            t.mem j j, frontier := t.frontier } (j + 1) 4 := fun j hj t => by
-    unfold initFreeStackStepProg
+            t.mem j j, frontier := t.frontier } () 4 := fun j hj t => by
+    unfold initFreeStackBodyProg
     simp only [pure_bind]
-    exact (CostBoundedStep.writePackedGen hw hgk hj hps_b).bind (g := fun _ => pure (j + 1))
-      (.pure _ _)
-  unfold initFreeStackLoopProg
-  obtain ⟨-, hvp, -, hf, hps_r, hout⟩ := validProg_iterate_of_inv (n := ps)
-    (safe := InitFreeStackStepPre) (F := base + largeSpaceWhp c U V w n_max) (d := rt)
-    (fun k j t => j = k ∧ t.frontier = s.frontier ∧
+    exact CostBoundedStep.writePackedGen hw hgk hj hps_b
+  obtain ⟨-, hvp, hf, hps_r, hout⟩ := validProg_forRangeFold_of_inv (n := ps)
+    (safe := InitFreeStackBodyPre) (F := base + largeSpaceWhp c U V w n_max) (env := rt)
+    (init := ())
+    (fun k _ t => t.frontier = s.frontier ∧
       (∀ idx < ps, readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w
         t.mem idx = if idx < k then idx else 0) ∧
       ∀ a, (a < base + offPoolFreeStack c U V w n_max ∨ base + offPoolOwner c U V w n_max ≤ a) →
         t.mem a = s.mem a)
-    (fun k hk j t ⟨hj, hf, hps, hout⟩ => by
-      subst hj
-      rw [(hstep j hk t).clientState_eq, (hstep j hk t).clientResult_eq]
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk⟩, (hstep j hk t).validProg, rfl, hf,
+    ⟨rfl, fun idx hidx => by rw [hz idx hidx, ite_eq_right (Nat.not_lt_zero _)], fun _ _ => rfl⟩
+    fun j hj _ t ⟨hf, hps, hout⟩ => by
+      rw [(hstep j hj t).clientState_eq]
+      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hj⟩, (hstep j hj t).validProg, hf,
         fun idx hidx => ?_, fun a ha => ?_⟩
       · rw [readPacked_writePacked_update hw
-          (lt_two_pow_globalPtrBits_of_le_n_max (hk.le.trans hps_le))
+          (lt_two_pow_globalPtrBits_of_le_n_max (hj.le.trans hps_le))
           (f := fun idx => if idx < j then idx else 0) (hps idx hidx)]
         simp only [Function.update_apply]
         split_ifs <;> omega
-      · rw [← hout a ha]; exact writePacked_outside hw _ hk _ (by omega))
-    ⟨rfl, rfl, fun idx hidx => by rw [hz idx hidx, ite_eq_right (Nat.not_lt_zero _)],
-      fun _ _ => rfl⟩
-  refine ⟨hf, memoryCost_iterate_eq_of _ 4 rt (fun j t => ?_) ps 0 s, hvp,
-    fun idx hidx => (hps_r idx hidx).trans (ite_eq_left hidx), hout⟩
-  unfold initFreeStackStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-    memoryCost_writePackedGen, memoryCost_pure]
+      · rw [← hout a ha]; exact writePacked_outside hw _ hj _ (by omega)
+  exact ⟨hf, memoryCost_forRangeFoldProg_eq (fun _ _ _ => memoryCost_initFreeStackBody _ _) ps () s,
+    hvp, fun idx hidx => (hps_r idx hidx).trans (ite_eq_left hidx), hout⟩
 
 /-- Write the five non-zero initial fast-state header words (`d = (base, poolSize)`). -/
 @[irreducible] private def initFastHdrsProg : ℕ × ℕ → Memory.Prog Unit
@@ -472,9 +394,8 @@ private theorem initFastHdrsProg_step {w F base ps : ℕ}
 @[irreducible] def initFastGenProg : WhpCoreParams × ℕ → Memory.Prog Unit
   | d => do
     let rt ← mkInitFastRtGenProg d
-    let zero_v ← pure 0
-    let _ ← initOmRoleLoopProg ((rt, zero_v), ifrM rt)
-    let _ ← initFreeStackLoopProg ((rt, zero_v), ifrPoolSize rt)
+    forRangeFoldProg initOmRoleBodyProg rt (ifrM rt) ()
+    forRangeFoldProg initFreeStackBodyProg rt (ifrPoolSize rt) ()
     initFastHdrsProg (ifrBase rt, ifrPoolSize rt)
 
 theorem realizes_initFastGen :
@@ -483,13 +404,16 @@ theorem realizes_initFastGen :
       (WordEncoding.encode (α := Unit))
       (fun w d _ => WhpLargeEnvGen w d.1 d.2)
       (fun _ _ => 0) := by
+  have hOm := realizes_forRangeFoldProg realizes_initOmRoleBody fun d s =>
+    (memoryCost_initOmRoleBody d s).symm ▸ Nat.succ_le_succ (Nat.zero_le 3)
+  have hFs := realizes_forRangeFoldProg realizes_initFreeStackBody fun d s =>
+    (memoryCost_initFreeStackBody d s).symm ▸ Nat.succ_le_succ (Nat.zero_le 3)
   unfold initFastGenProg
-  realize [realizes_mkInitFastRtGen, realizes_initOmRoleLoop, realizes_initFreeStackLoop,
-      realizes_initFastHdrs]
+  realize [realizes_mkInitFastRtGen, hOm, hFs, realizes_initFastHdrs]
   all_goals (
     rcases d with ⟨cp, base⟩
     obtain ⟨c, U, V, w₀, n_max, henv, rfl⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
+    obtain rfl := henv.2.2.1
     have hth := henv.2.2.2.1
     have hw3 := WhpLargeEnv.three_le_w henv
     have h32_sp : 32 ≤ largeSpaceWhp c U V w n_max := by wram_omega
@@ -499,8 +423,8 @@ theorem realizes_initFastGen :
     try dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize] at *
     first
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact initOmRoleLoop_safe henv (numBucketsWhp n_max) 0 _ (by omega)
-    | exact initFreeStackLoop_safe henv (poolSizeWhp n_max) 0 _ (by omega)
+    | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
+        ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk⟩, trivial⟩
     | exact hw3
     | exact henv.fits_largeSpace.of_le (by omega)
   )
@@ -533,15 +457,17 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
     (base := base) henv.2.2.2.1 s
   -- The run: two loops fill the bucket-metadata and pool-free-stack tables of the zeroed body,
   -- then the header words are written.
+  set p1 := forRangeFoldProg initOmRoleBodyProg rt (numBucketsWhp n_max) ()
+  set p2 := forRangeFoldProg initFreeStackBodyProg rt (poolSizeWhp n_max) ()
   obtain ⟨hf1, hmc1, hvp1, hbm1, hout1⟩ :=
     initOmRoleLoop_spec henv s fun idx (hidx : idx < 16 * numBucketsWhp n_max) =>
       readPacked_eq_zero_of_zero_range hw hidx fun a ha1 ha2 => hz_body a (by omega) (by omega)
-  set s1 := (Memory.spec 0).clientState s (initOmRoleLoopProg ((rt, 0), numBucketsWhp n_max))
+  set s1 := (Memory.spec 0).clientState s p1
   obtain ⟨hf2, hmc2, hvp2, hps2, hout2⟩ :=
     initFreeStackLoop_spec henv s1 fun idx (hidx : idx < poolSizeWhp n_max) =>
       readPacked_eq_zero_of_zero_range hw hidx fun a ha1 ha2 =>
         (hout1 a (Or.inr (by omega))).trans (hz_body a (by omega) (by omega))
-  set s2 := (Memory.spec 0).clientState s1 (initFreeStackLoopProg ((rt, 0), poolSizeWhp n_max))
+  set s2 := (Memory.spec 0).clientState s1 p2
   obtain ⟨hmc3, m, h3, hhdr, hkeep⟩ := initFastHdrsProg_step
     (F := base + largeSpaceWhp c U V w n_max) (base := base) (ps := poolSizeWhp n_max) (by omega)
     (WhpLargeEnv.three_le_w henv) (henv.fits_of_le_n_max (Nat.sub_le _ _)) s2 fun off hoff =>
@@ -552,12 +478,9 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
       { mem := m, frontier := s2.frontier } () (0 + (4 * numBucketsWhp n_max +
         (4 * poolSizeWhp n_max + 5))) := by
     unfold initFastGenProg
-    simp only [pure_bind]
     exact (CostBoundedStep.of hmk).bind <|
-      (⟨rfl, rfl, hmc1.le, hvp1⟩ : CostBoundedStep _ _ s
-        (initOmRoleLoopProg ((rt, 0), numBucketsWhp n_max)) s1 _ _).bind <|
-      (⟨rfl, rfl, hmc2.le, hvp2⟩ : CostBoundedStep _ _ s1
-        (initFreeStackLoopProg ((rt, 0), poolSizeWhp n_max)) s2 _ _).bind h3
+      (⟨rfl, rfl, hmc1.le, hvp1⟩ : CostBoundedStep _ _ s p1 s1 _ _).bind <|
+      (⟨rfl, rfl, hmc2.le, hvp2⟩ : CostBoundedStep _ _ s1 p2 s2 _ _).bind h3
   -- Outside the header block and the two filled tables, the memory is the initial one.
   have hm : ∀ a, (a < base ∨ base + 32 ≤ a) →
       (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
@@ -609,8 +532,8 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
     -- The remaining entries are bucket-metadata words: `overmarsRole` is `1`, the rest `0`.
     all_goals rw [hbm _ (by omega)]; split_ifs <;> omega
   · unfold initFastGenProg
-    simp only [pure_bind, memoryCost_bind', hmk.1, hmk.2.1, hmk.2.2.1]
-    dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize, s1, s2, rt] at hmc1 hmc2 hmc3 ⊢
+    simp only [memoryCost_bind', hmk.1, hmk.2.1, hmk.2.2.1]
+    dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize, p1, p2, s1, s2, rt] at hmc1 hmc2 hmc3 ⊢
     rw [hmc1, hmc2, hmc3, initFastCostWhp]
     omega
 
@@ -704,9 +627,9 @@ private theorem chk_quot_safe {c U V w n_max base idx : ℕ}
 /-! ### Part 3a: Bucket load-balance loop (`checkAllBalancedCsr`) -/
 
 /-- Step checking `checkBalancedBucketNat M δ N (fbStart (b + 1) - fbStart b)`
-(`d = ((crt, N), (b, okAcc))`). -/
-@[irreducible] private def chkBalStepProg : (ChkRt × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((crt, N_in), (b_in, ok_in)) => do
+(`d = (((crt, N), b), okAcc)`). -/
+@[irreducible] private def chkBalBodyProg : ((ChkRt × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+  | (((crt, N_in), b_in), ok_in) => do
     let N ← pure N_in
     let b ← pure b_in
     let okAcc ← pure ok_in
@@ -727,61 +650,61 @@ private theorem chk_quot_safe {c U V w n_max base idx : ℕ}
           if rN = zero_v then
             if δ ≤ qN then
               let lb0 ← pure (qN - δ)
-              if lb0 ≤ xb then pure (b1, one_v) else pure (b1, zero_v)
+              if lb0 ≤ xb then pure one_v else pure zero_v
             else
-              pure (b1, one_v)
+              pure one_v
           else
             let q1 ← pure (qN + one_v)
             if δ ≤ q1 then
               let lb1 ← pure (q1 - δ)
-              if lb1 ≤ xb then pure (b1, one_v) else pure (b1, zero_v)
+              if lb1 ≤ xb then pure one_v else pure zero_v
             else
-              pure (b1, one_v)
+              pure one_v
         else
-          pure (b1, zero_v)
+          pure zero_v
       else
         if zero_v ≤ ub then
           if rN = zero_v then
             if δ ≤ qN then
               let lb0 ← pure (qN - δ)
-              if lb0 ≤ zero_v then pure (b1, one_v) else pure (b1, zero_v)
+              if lb0 ≤ zero_v then pure one_v else pure zero_v
             else
-              pure (b1, one_v)
+              pure one_v
           else
             let q1 ← pure (qN + one_v)
             if δ ≤ q1 then
               let lb1 ← pure (q1 - δ)
-              if lb1 ≤ zero_v then pure (b1, one_v) else pure (b1, zero_v)
+              if lb1 ≤ zero_v then pure one_v else pure zero_v
             else
-              pure (b1, one_v)
+              pure one_v
         else
-          pure (b1, zero_v)
+          pure zero_v
     else
-      pure (b1, zero_v)
+      pure zero_v
 
-private theorem memoryCost_chkBalStep_pos (d : (ChkRt × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    0 < memoryCost (chkBalStepProg d) s := by
-  rcases d with ⟨⟨crt, N⟩, b, okAcc⟩
-  unfold chkBalStepProg
+private theorem memoryCost_chkBalBody_pos (d : ((ChkRt × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (chkBalBodyProg d) s := by
+  rcases d with ⟨⟨⟨crt, N⟩, b⟩, okAcc⟩
+  unfold chkBalBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 2 + _
+  change 1 ≤ 2 + _
   omega
 
-private def ChkBalStepPre (w : ℕ) (d : (ChkRt × ℕ) × (ℕ × ℕ)) (_s : Memory.State) : Prop :=
-  ChkRtEnvGen w d.1.1 ∧ d.1.2 ≤ ckNMax d.1.1 ∧ d.2.1 < ckM d.1.1
+private def ChkBalBodyPre (w : ℕ) (d : ((ChkRt × ℕ) × ℕ) × ℕ) (_s : Memory.State) : Prop :=
+  ChkRtEnvGen w d.1.1.1 ∧ d.1.1.2 ≤ ckNMax d.1.1.1 ∧ d.1.2 < ckM d.1.1.1
 
-private theorem realizes_chkBalStep :
-    Realizes .exact chkBalStepProg
-      (WordEncoding.encode (α := (ChkRt × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      ChkBalStepPre
+private theorem realizes_chkBalBody :
+    Realizes .exact chkBalBodyProg
+      (WordEncoding.encode (α := ((ChkRt × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      ChkBalBodyPre
       (fun _ _ => 0) := by
-  unfold chkBalStepProg
+  unfold chkBalBodyProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize [realizes_readPackedGen]
   all_goals (
-    rcases d with ⟨⟨crt, N⟩, b, okAcc⟩
-    dsimp only [ChkBalStepPre] at h
+    rcases d with ⟨⟨⟨crt, N⟩, b⟩, okAcc⟩
+    dsimp only [ChkBalBodyPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_crt⟩, hN_le, hb_lt⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize ckBase crt = base at henv heq_crt
@@ -808,54 +731,28 @@ private theorem realizes_chkBalStep :
     | exact chk_fb_safe henv (by omega)
   )
 
-@[irreducible] private def chkBalLoopProg : ((ChkRt × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((cfg, acc), rem) => iterate chkBalStepProg cfg rem acc
-
-private theorem realizes_chkBalLoop :
-    Realizes .exact chkBalLoopProg
-      (WordEncoding.encode (α := ((ChkRt × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cfg, acc), rem) s =>
-        iterationSafe chkBalStepProg ChkBalStepPre w cfg rem acc s)
-      (fun _ _ => 0) := by
-  unfold chkBalLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := ChkRt × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_chkBalStep
-    memoryCost_chkBalStep_pos
-
 private theorem chkBalLoop_spec {c U V w n_max base N : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) (hN_le : N ≤ n_max) (s : Memory.State) :
     let crt := mkChkRt c U V w n_max base
     let M := numBucketsWhp n_max
     let fbMem := fun b => readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w
       s.mem b
-    ∀ rem b₀ ok₀,
-      b₀ + rem ≤ M →
-      (ok₀ = if checkAllBalancedCsr M (deltaWhp n_max) N fbMem b₀ then 1 else 0) →
-      let prog := chkBalLoopProg (((crt, N), (b₀, ok₀)), rem)
-      iterationSafe chkBalStepProg ChkBalStepPre w (crt, N) rem (b₀, ok₀) s ∧
-      (Memory.spec 0).clientState s prog = s ∧
-      (Memory.spec 0).clientResult s prog =
-        (b₀ + rem, if checkAllBalancedCsr M (deltaWhp n_max) N fbMem (b₀ + rem) then 1 else 0) ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  intro crt M fbMem rem b₀ ok₀ hle hok
+    let prog := forRangeFoldProg chkBalBodyProg (crt, N) M 1
+    forRangeFoldSafe chkBalBodyProg ChkBalBodyPre w (crt, N) M 1 s ∧
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog =
+      (if checkAllBalancedCsr M (deltaWhp n_max) N fbMem M then 1 else 0) ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
+  intro crt M fbMem
   have hw := henv.2.1
   have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
-  subst hok
-  unfold chkBalLoopProg
-  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)
-    (body := chkBalStepProg) (safe := ChkBalStepPre) (d := (crt, N)) (s := s)
+  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_forRangeFold_readOnly (n := M)
+    (body := chkBalBodyProg) (safe := ChkBalBodyPre) (env := (crt, N)) (s := s)
     (w := w) (F := base + largeSpaceWhp c U V w n_max)
-    (fun k => (b₀ + k, if checkAllBalancedCsr M (deltaWhp n_max) N fbMem (b₀ + k) then 1 else 0))
-    fun k hk => by
-      have hb_lt : b₀ + k < M := by omega
-      rw [← Nat.add_assoc b₀ k 1]
-      clear hk hle
-      generalize b₀ + k = b at hb_lt ⊢
+    (fun b => if checkAllBalancedCsr M (deltaWhp n_max) N fbMem b then 1 else 0)
+    fun b hb_lt => by
       generalize hok : (if checkAllBalancedCsr M (deltaWhp n_max) N fbMem b then 1 else 0) = ok
-      unfold chkBalStepProg
+      unfold chkBalBodyProg
       refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hN_le, hb_lt⟩, ?_, ?_, ?_⟩
       · simp only [pure_bind]
         refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
@@ -880,8 +777,7 @@ private theorem chkBalLoop_spec {c U V w n_max base N : ℕ}
             rfl
           rw [hr_beq]
           split_ifs <;>
-            simp only [clientResult_pure_whp, Prod.mk.injEq, true_and,
-              Bool.and_eq_true, decide_eq_true_eq] at * <;>
+            simp only [clientResult_pure_whp, Bool.and_eq_true, decide_eq_true_eq] at * <;>
             omega
         · simp only [Bool.eq_false_iff.mpr hbal0, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
             zero_ne_one, clientResult_pure_whp]
@@ -896,161 +792,140 @@ read-only. `realize` needs a numeral encoding width, so each instance states its
 `Realizes` lemmas. -/
 
 /-- Inner step of `checkNoEqBefore key target`, reading `key j` with `keyAt (cfg, j)`
-(`d = ((cfg, target), (j, ok))`). -/
-@[irreducible] private def pdInnerStepProg {α : Type} (keyAt : α × ℕ → Memory.Prog ℕ) :
-    (α × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((cfg, target_in), (j_in, ok_in)) => do
+(`d = (((cfg, target), j), ok)`). -/
+@[irreducible] private def pdInnerBodyProg {α : Type} (keyAt : α × ℕ → Memory.Prog ℕ) :
+    ((α × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+  | (((cfg, target_in), j_in), ok_in) => do
     let target ← pure target_in
     let j ← pure j_in
     let ok ← pure ok_in
     let zero_v ← pure 0
     let one_v ← pure 1
     let kj ← keyAt (cfg, j)
-    let j1 ← pure (j + one_v)
     if ok = one_v then
-      if kj = target then pure (j1, zero_v) else pure (j1, one_v)
+      if kj = target then pure zero_v else pure one_v
     else
-      pure (j1, zero_v)
+      pure zero_v
 
-private theorem memoryCost_pdInnerStep_pos {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
-    (hpos : ∀ x s, 0 < memoryCost (keyAt x) s) (d : (α × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    0 < memoryCost (pdInnerStepProg keyAt d) s := by
-  rcases d with ⟨⟨cfg, target⟩, j, ok⟩
-  unfold pdInnerStepProg
+private theorem memoryCost_pdInnerBody_pos {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
+    (hpos : ∀ x s, 0 < memoryCost (keyAt x) s) (d : ((α × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (pdInnerBodyProg keyAt d) s := by
+  rcases d with ⟨⟨⟨cfg, target⟩, j⟩, ok⟩
+  unfold pdInnerBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
   have := hpos (cfg, j) s
   omega
 
-@[irreducible] private def pdInnerLoopProg {α : Type} (keyAt : α × ℕ → Memory.Prog ℕ) :
-    ((α × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((cfg, acc), rem) => iterate (pdInnerStepProg keyAt) cfg rem acc
-
 /-- Outer step of `checkPairwiseDistinctOn key`, reading `key i` with `keyAt (cfg, i)` and running
-the inner loop over `j < i` (`d = (cfg, (i, ok))`). -/
-@[irreducible] private def pdOuterStepProg {α : Type} (keyAt : α × ℕ → Memory.Prog ℕ) :
-    α × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | (cfg, (i_in, ok_in)) => do
+the inner fold over `j < i` (`d = ((cfg, i), ok)`). -/
+@[irreducible] private def pdOuterBodyProg {α : Type} (keyAt : α × ℕ → Memory.Prog ℕ) :
+    (α × ℕ) × ℕ → Memory.Prog ℕ
+  | ((cfg, i_in), ok_in) => do
     let i ← pure i_in
     let ok ← pure ok_in
     let zero_v ← pure 0
     let one_v ← pure 1
     let ki ← keyAt (cfg, i)
-    let inn ← pdInnerLoopProg keyAt (((cfg, ki), (zero_v, one_v)), i)
-    let i1 ← pure (i + one_v)
-    if ok = one_v then pure (i1, inn.2) else pure (i1, zero_v)
+    let inn ← forRangeFoldProg (pdInnerBodyProg keyAt) (cfg, ki) i one_v
+    if ok = one_v then pure inn else pure zero_v
 
-private theorem memoryCost_pdOuterStep_pos {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
-    (hpos : ∀ x s, 0 < memoryCost (keyAt x) s) (d : α × (ℕ × ℕ)) (s : Memory.State) :
-    0 < memoryCost (pdOuterStepProg keyAt d) s := by
-  rcases d with ⟨cfg, i, ok⟩
-  unfold pdOuterStepProg
+private theorem memoryCost_pdOuterBody_pos {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
+    (hpos : ∀ x s, 0 < memoryCost (keyAt x) s) (d : (α × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (pdOuterBodyProg keyAt d) s := by
+  rcases d with ⟨⟨cfg, i⟩, ok⟩
+  unfold pdOuterBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
   have := hpos (cfg, i) s
   omega
 
-@[irreducible] private def pdOuterLoopProg {α : Type} (keyAt : α × ℕ → Memory.Prog ℕ) :
-    (α × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((cfg, acc), rem) => iterate (pdOuterStepProg keyAt) cfg rem acc
-
-/-- Inner loop: from `ok₀` recording `checkNoEqBefore key target j₀`, `rem` steps record
-`checkNoEqBefore key target (j₀ + rem)`, provided `keyAt (cfg, j)` computes `key j` read-only for
-`j < N`. -/
+/-- Inner fold over `0 .. rem - 1` decides `checkNoEqBefore key target rem`, provided
+`keyAt (cfg, j)` computes `key j` read-only for `j < N`. -/
 private theorem pdInnerLoop_spec {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
     {KeyPre : ℕ → α × ℕ → Memory.State → Prop} {w F N : ℕ} {cfg : α} {key : ℕ → ℕ}
     {s : Memory.State}
     (hkey : ∀ j < N, KeyPre w (cfg, j) s ∧ (Memory.spec 0).clientState s (keyAt (cfg, j)) = s ∧
       (Memory.spec 0).clientResult s (keyAt (cfg, j)) = key j ∧ ValidProg w F s (keyAt (cfg, j)))
-    (target rem j₀ ok₀ : ℕ) (hle : j₀ + rem ≤ N)
-    (hok : ok₀ = if checkNoEqBefore key target j₀ then 1 else 0) :
-    let prog := pdInnerLoopProg keyAt (((cfg, target), (j₀, ok₀)), rem)
-    iterationSafe (pdInnerStepProg keyAt) (fun w d s => KeyPre w (d.1.1, d.2.1) s) w
-      (cfg, target) rem (j₀, ok₀) s ∧
+    (target rem : ℕ) (hle : rem ≤ N) :
+    let prog := forRangeFoldProg (pdInnerBodyProg keyAt) (cfg, target) rem 1
+    forRangeFoldSafe (pdInnerBodyProg keyAt) (fun w d s => KeyPre w (d.1.1.1, d.1.2) s) w
+      (cfg, target) rem 1 s ∧
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
-      (j₀ + rem, if checkNoEqBefore key target (j₀ + rem) then 1 else 0) ∧
+      (if checkNoEqBefore key target rem then 1 else 0) ∧
     ValidProg w F s prog := by
-  subst hok
-  unfold pdInnerLoopProg
-  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)
-    (body := pdInnerStepProg keyAt) (safe := fun w d s => KeyPre w (d.1.1, d.2.1) s)
-    (d := (cfg, target)) (s := s) (F := F)
-    (fun k => (j₀ + k, if checkNoEqBefore key target (j₀ + k) then 1 else 0)) fun k hk => by
-      obtain ⟨hpre, hst, hres, hvp⟩ := hkey (j₀ + k) (by omega)
-      unfold pdInnerStepProg
+  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_forRangeFold_readOnly (n := rem)
+    (body := pdInnerBodyProg keyAt) (safe := fun w d s => KeyPre w (d.1.1.1, d.1.2) s)
+    (env := (cfg, target)) (s := s) (F := F)
+    (fun k => if checkNoEqBefore key target k then 1 else 0) fun k hk => by
+      obtain ⟨hpre, hst, hres, hvp⟩ := hkey k (by omega)
+      unfold pdInnerBodyProg
       simp only [pure_bind]
       refine ⟨hpre, validProg_bind hvp ?_, ?_, ?_⟩
       · rw [hst]; split_ifs <;> exact validProg_pure _
       · rw [clientState_bind, hst]; split_ifs <;> rfl
-      · rw [clientResult_bind, hst, hres, ← Nat.add_assoc]
+      · rw [clientResult_bind, hst, hres]
         dsimp only [checkNoEqBefore]
-        by_cases hc : checkNoEqBefore key target (j₀ + k) = true
-        · by_cases he : key (j₀ + k) = target <;> simp [hc, he]
+        by_cases hc : checkNoEqBefore key target k = true
+        · by_cases he : key k = target <;> simp [hc, he]
         · simp [Bool.eq_false_iff.mpr hc]
   exact ⟨hsafe, hst, hres, hvp⟩
 
-/-- The inner loop that `pdOuterStepProg` runs at index `i < N`, after reading `key i`, is safe. -/
+/-- The inner fold that `pdOuterBodyProg` runs at index `i < N`, after reading `key i`, is safe. -/
 private theorem pdOuterStep_inner_safe {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
     {KeyPre : ℕ → α × ℕ → Memory.State → Prop} {w F N : ℕ} {cfg : α} {key : ℕ → ℕ}
     {s : Memory.State}
     (hkey : ∀ j < N, KeyPre w (cfg, j) s ∧ (Memory.spec 0).clientState s (keyAt (cfg, j)) = s ∧
       (Memory.spec 0).clientResult s (keyAt (cfg, j)) = key j ∧ ValidProg w F s (keyAt (cfg, j)))
     {i : ℕ} (hi : i < N) :
-    iterationSafe (pdInnerStepProg keyAt) (fun w d s => KeyPre w (d.1.1, d.2.1) s) w
-      (cfg, (Memory.spec 0).clientResult s (keyAt (cfg, i))) i (0, 1)
+    forRangeFoldSafe (pdInnerBodyProg keyAt) (fun w d s => KeyPre w (d.1.1.1, d.1.2) s) w
+      (cfg, (Memory.spec 0).clientResult s (keyAt (cfg, i))) i 1
       ((Memory.spec 0).clientState s (keyAt (cfg, i))) := by
   rw [(hkey i hi).2.1]
-  exact (pdInnerLoop_spec hkey _ i 0 1 (by omega) rfl).1
+  exact (pdInnerLoop_spec hkey _ i hi.le).1
 
-/-- Outer loop: from `ok₀` recording `checkPairwiseDistinctOn key i₀`, `rem` steps record
-`checkPairwiseDistinctOn key (i₀ + rem)`, provided `keyAt (cfg, j)` computes `key j` read-only for
-`j < N`. -/
+/-- Outer fold over `0 .. rem - 1` decides `checkPairwiseDistinctOn key rem`, provided
+`keyAt (cfg, j)` computes `key j` read-only for `j < N`. -/
 private theorem pdOuterLoop_spec {α : Type} {keyAt : α × ℕ → Memory.Prog ℕ}
     {KeyPre : ℕ → α × ℕ → Memory.State → Prop} {w F N : ℕ} {cfg : α} {key : ℕ → ℕ}
     {s : Memory.State}
     (hkey : ∀ j < N, KeyPre w (cfg, j) s ∧ (Memory.spec 0).clientState s (keyAt (cfg, j)) = s ∧
       (Memory.spec 0).clientResult s (keyAt (cfg, j)) = key j ∧ ValidProg w F s (keyAt (cfg, j)))
-    (rem i₀ ok₀ : ℕ) (hle : i₀ + rem ≤ N)
-    (hok : ok₀ = if checkPairwiseDistinctOn key i₀ then 1 else 0) :
-    let prog := pdOuterLoopProg keyAt ((cfg, (i₀, ok₀)), rem)
-    iterationSafe (pdOuterStepProg keyAt) (fun w d s => KeyPre w (d.1, d.2.1) s) w cfg rem
-      (i₀, ok₀) s ∧
+    (rem : ℕ) (hle : rem ≤ N) :
+    let prog := forRangeFoldProg (pdOuterBodyProg keyAt) cfg rem 1
+    forRangeFoldSafe (pdOuterBodyProg keyAt) (fun w d s => KeyPre w (d.1.1, d.1.2) s) w cfg rem
+      1 s ∧
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
-      (i₀ + rem, if checkPairwiseDistinctOn key (i₀ + rem) then 1 else 0) ∧
+      (if checkPairwiseDistinctOn key rem then 1 else 0) ∧
     ValidProg w F s prog := by
-  subst hok
-  unfold pdOuterLoopProg
-  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)
-    (body := pdOuterStepProg keyAt) (safe := fun w d s => KeyPre w (d.1, d.2.1) s)
-    (d := cfg) (s := s) (F := F)
-    (fun k => (i₀ + k, if checkPairwiseDistinctOn key (i₀ + k) then 1 else 0)) fun k hk => by
-      obtain ⟨hpre, hst, hres, hvp⟩ := hkey (i₀ + k) (by omega)
-      obtain ⟨_, hin_st, hin_res, hin_vp⟩ :=
-        pdInnerLoop_spec hkey (key (i₀ + k)) (i₀ + k) 0 1 (by omega) rfl
-      rw [Nat.zero_add] at hin_res
-      unfold pdOuterStepProg
+  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_forRangeFold_readOnly (n := rem)
+    (body := pdOuterBodyProg keyAt) (safe := fun w d s => KeyPre w (d.1.1, d.1.2) s)
+    (env := cfg) (s := s) (F := F)
+    (fun k => if checkPairwiseDistinctOn key k then 1 else 0) fun k hk => by
+      obtain ⟨hpre, hst, hres, hvp⟩ := hkey k (by omega)
+      obtain ⟨_, hin_st, hin_res, hin_vp⟩ := pdInnerLoop_spec hkey (key k) k (by omega)
+      unfold pdOuterBodyProg
       simp only [pure_bind]
       refine ⟨hpre, validProg_bind hvp ?_, ?_, ?_⟩
       · rw [hst, hres]; refine validProg_bind hin_vp ?_; rw [hin_st]
         split_ifs <;> exact validProg_pure _
       · rw [clientState_bind, hst, hres, clientState_bind, hin_st]; split_ifs <;> rfl
-      · rw [clientResult_bind, hst, hres, clientResult_bind, hin_st, hin_res, ← Nat.add_assoc]
+      · rw [clientResult_bind, hst, hres, clientResult_bind, hin_st, hin_res]
         dsimp only [checkPairwiseDistinctOn]
-        by_cases hc1 : checkPairwiseDistinctOn key (i₀ + k) = true <;>
-          by_cases hc2 : checkNoEqBefore key (key (i₀ + k)) (i₀ + k) = true
+        by_cases hc1 : checkPairwiseDistinctOn key k = true <;>
+          by_cases hc2 : checkNoEqBefore key (key k) k = true
         · simp [hc1, hc2]
         · simp [hc1, Bool.eq_false_iff.mpr hc2]
         · simp [Bool.eq_false_iff.mpr hc1]
         · simp [Bool.eq_false_iff.mpr hc1]
   exact ⟨hsafe, hst, hres, hvp⟩
 
-/-- A key read at an index below `ckNMax crt` leaves room for the incremented index. -/
-private theorem ChkHashEnv.fits_succ {w : ℕ} {crt : ChkRt} {hrt : HashRt} {s : Memory.State}
-    {i : ℕ} (h : ChkHashEnv w crt hrt s) (hi : i < ckNMax crt) : Fits w (i + 1) := by
-  obtain ⟨c, U, V, w₀, n_max, θ, henv, heq_crt, -, -⟩ := h
+/-- `ChkHashEnv` ensures `1` fits in a `w`-bit word. -/
+private theorem ChkHashEnv.fits_one {w : ℕ} {crt : ChkRt} {hrt : HashRt} {s : Memory.State}
+    (h : ChkHashEnv w crt hrt s) : Fits w 1 := by
+  obtain ⟨c, U, V, w₀, n_max, θ, henv, -, -, -⟩ := h
   have hw_eq := henv.2.2.1; subst hw_eq
-  rw [heq_crt] at hi
-  exact henv.fits_of_le_n_max hi
+  exact henv.fits_const (by decide)
 
 /-! ### Part 3c: Pairwise-distinct `rKeyAt` check (`checkPairwiseDistinctOn rKeyAt N`) -/
 
@@ -1169,63 +1044,37 @@ private theorem csrRKeyAtProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U 
     (k := fun b q => rKeyOfQuotRtProg ((mkHashRt c U w n_max base, b), q))
     henv hi ⟨hrk_st, hrk_res, hrk_vp⟩
 
-private theorem realizes_rKeyInnerStep :
-    Realizes .exact (pdInnerStepProg csrRKeyAtProg)
-      (WordEncoding.encode (α := ((ChkRt × HashRt) × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => CsrRKeyAtPre w (d.1.1, d.2.1) s)
+private theorem realizes_rKeyInnerBody :
+    Realizes .exact (pdInnerBodyProg csrRKeyAtProg)
+      (WordEncoding.encode (α := (((ChkRt × HashRt) × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      (fun w d s => CsrRKeyAtPre w (d.1.1.1, d.1.2) s)
       (fun _ _ => 0) := by
-  unfold pdInnerStepProg
+  unfold pdInnerBodyProg
   realize [realizes_csrRKeyAt]
   all_goals first
     | exact h
-    | fits [h.1.fits_succ h.2]
+    | fits [h.1.fits_one]
 
-private theorem realizes_rKeyInnerLoop :
-    Realizes .exact (pdInnerLoopProg csrRKeyAtProg)
-      (WordEncoding.encode (α := (((ChkRt × HashRt) × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cfg, acc), rem) s => iterationSafe (pdInnerStepProg csrRKeyAtProg)
-        (fun w d s => CsrRKeyAtPre w (d.1.1, d.2.1) s) w cfg rem acc s)
+private theorem realizes_rKeyOuterBody :
+    Realizes .exact (pdOuterBodyProg csrRKeyAtProg)
+      (WordEncoding.encode (α := ((ChkRt × HashRt) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      (fun w d s => CsrRKeyAtPre w (d.1.1, d.1.2) s)
       (fun _ _ => 0) := by
-  unfold pdInnerLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := (ChkRt × HashRt) × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_rKeyInnerStep
-    (memoryCost_pdInnerStep_pos memoryCost_csrRKeyAt_pos)
-
-private theorem realizes_rKeyOuterStep :
-    Realizes .exact (pdOuterStepProg csrRKeyAtProg)
-      (WordEncoding.encode (α := (ChkRt × HashRt) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => CsrRKeyAtPre w (d.1, d.2.1) s)
-      (fun _ _ => 0) := by
-  unfold pdOuterStepProg
-  realize [realizes_csrRKeyAt, realizes_rKeyInnerLoop]
+  have hInner := realizes_forRangeFoldProg realizes_rKeyInnerBody
+    (memoryCost_pdInnerBody_pos memoryCost_csrRKeyAt_pos)
+  unfold pdOuterBodyProg
+  realize [realizes_csrRKeyAt, hInner]
   all_goals first
     | exact h
-    | fits [h.1.fits_succ h.2]
-    | (rcases d with ⟨⟨crt, hrt⟩, i, ok⟩
+    | fits [h.1.fits_one]
+    | (rcases d with ⟨⟨⟨crt, hrt⟩, i⟩, ok⟩
        obtain ⟨⟨c, U, V, w₀, n_max, θ, henv, heq_crt, heq_hrt, hseed⟩, hi⟩ := h
        have hw_eq := henv.2.2.1; subst hw_eq
        generalize ckBase crt = base at henv heq_crt heq_hrt hseed
        subst heq_crt; subst heq_hrt
        exact pdOuterStep_inner_safe (csrRKeyAtProg_spec henv hseed) hi)
-
-private theorem realizes_rKeyOuterLoop :
-    Realizes .exact (pdOuterLoopProg csrRKeyAtProg)
-      (WordEncoding.encode (α := ((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((ch, acc), rem) s => iterationSafe (pdOuterStepProg csrRKeyAtProg)
-        (fun w d s => CsrRKeyAtPre w (d.1, d.2.1) s) w ch rem acc s)
-      (fun _ _ => 0) := by
-  unfold pdOuterLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := ChkRt × HashRt))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_rKeyOuterStep
-    (memoryCost_pdOuterStep_pos memoryCost_csrRKeyAt_pos)
 
 /-! ### Part 3d: Per-bucket collision-free salt discovery (`findSaltInRange` into `offBktMeta`) -/
 
@@ -1314,44 +1163,32 @@ private theorem csrFpAtProg_spec {c U V w n_max base salt lo len : ℕ} {θ : Se
     (k := fun b q => fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), q))
     henv hidx ⟨hfp_st, hfp_res, hfp_vp⟩
 
-private theorem realizes_fpInnerStep :
-    Realizes .exact (pdInnerStepProg csrFpAtProg)
-      (WordEncoding.encode (α := ((((ChkRt × HashRt) × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => CsrFpAtPre w (d.1.1, d.2.1) s)
+private theorem realizes_fpInnerBody :
+    Realizes .exact (pdInnerBodyProg csrFpAtProg)
+      (WordEncoding.encode (α := (((((ChkRt × HashRt) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      (fun w d s => CsrFpAtPre w (d.1.1.1, d.1.2) s)
       (fun _ _ => 0) := by
-  unfold pdInnerStepProg
+  unfold pdInnerBodyProg
   realize [realizes_csrFpAt]
   all_goals first
     | exact h
-    | exact Fits.of_le (h.1.fits_succ h.2) (Nat.succ_le_succ (Nat.le_add_left _ _))
+    | fits [h.1.fits_one]
 
-private theorem realizes_fpInnerLoop :
-    Realizes .exact (pdInnerLoopProg csrFpAtProg)
-      (WordEncoding.encode (α := (((((ChkRt × HashRt) × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cfg, acc), rem) s => iterationSafe (pdInnerStepProg csrFpAtProg)
-        (fun w d s => CsrFpAtPre w (d.1.1, d.2.1) s) w cfg rem acc s)
+private theorem realizes_fpOuterBody :
+    Realizes .exact (pdOuterBodyProg csrFpAtProg)
+      (WordEncoding.encode (α := ((((ChkRt × HashRt) × ℕ) × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      (fun w d s => CsrFpAtPre w (d.1.1, d.1.2) s)
       (fun _ _ => 0) := by
-  unfold pdInnerLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := (((ChkRt × HashRt) × ℕ) × ℕ) × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_fpInnerStep
-    (memoryCost_pdInnerStep_pos memoryCost_csrFpAt_pos)
-
-private theorem realizes_fpOuterStep :
-    Realizes .exact (pdOuterStepProg csrFpAtProg)
-      (WordEncoding.encode (α := (((ChkRt × HashRt) × ℕ) × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => CsrFpAtPre w (d.1, d.2.1) s)
-      (fun _ _ => 0) := by
-  unfold pdOuterStepProg
-  realize [realizes_csrFpAt, realizes_fpInnerLoop]
+  have hInner := realizes_forRangeFoldProg realizes_fpInnerBody
+    (memoryCost_pdInnerBody_pos memoryCost_csrFpAt_pos)
+  unfold pdOuterBodyProg
+  realize [realizes_csrFpAt, hInner]
   all_goals first
     | exact h
-    | exact Fits.of_le (h.1.fits_succ h.2) (Nat.succ_le_succ (Nat.le_add_left _ _))
-    | (rcases d with ⟨⟨⟨⟨crt, hrt⟩, salt⟩, lo⟩, t, ok⟩
+    | fits [h.1.fits_one]
+    | (rcases d with ⟨⟨⟨⟨⟨crt, hrt⟩, salt⟩, lo⟩, t⟩, ok⟩
        obtain ⟨⟨c, U, V, w₀, n_max, θ, henv, heq_crt, heq_hrt, hseed⟩, hidx⟩ := h
        have hw_eq := henv.2.2.1; subst hw_eq
        generalize ckBase crt = base at henv heq_crt heq_hrt hseed
@@ -1359,24 +1196,10 @@ private theorem realizes_fpOuterStep :
        exact pdOuterStep_inner_safe
          (csrFpAtProg_spec (salt := salt) (len := t + 1) henv hseed hidx) (Nat.lt_succ_self t))
 
-private theorem realizes_fpOuterLoop :
-    Realizes .exact (pdOuterLoopProg csrFpAtProg)
-      (WordEncoding.encode (α := ((((ChkRt × HashRt) × ℕ) × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cfg, acc), rem) s => iterationSafe (pdOuterStepProg csrFpAtProg)
-        (fun w d s => CsrFpAtPre w (d.1, d.2.1) s) w cfg rem acc s)
-      (fun _ _ => 0) := by
-  unfold pdOuterLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := ((ChkRt × HashRt) × ℕ) × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_fpOuterStep
-    (memoryCost_pdOuterStep_pos memoryCost_csrFpAt_pos)
-
-/-- Step searching candidate salt `salt = 0 .. sMax - 1` (`d = ((ch, (lo, len)), (salt, prev))`). -/
-@[irreducible] private def findSaltStepProg :
-    ((ChkRt × HashRt) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((ch, (lo_in, len_in)), (salt_in, prev_in)) => do
+/-- Step searching candidate salt `salt = 0 .. sMax - 1` (`d = (((ch, (lo, len)), salt), prev)`). -/
+@[irreducible] private def findSaltBodyProg :
+    (((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ
+  | (((ch, (lo_in, len_in)), salt_in), prev_in) => do
     let lo ← pure lo_in
     let len ← pure len_in
     let salt ← pure salt_in
@@ -1384,40 +1207,41 @@ private theorem realizes_fpOuterLoop :
     let zero_v ← pure 0
     let one_v ← pure 1
     let _ ← Memory.read (ckBase ch.1)
-    let s1 ← pure (salt + one_v)
     if prev = zero_v then
-      let chk ← pdOuterLoopProg csrFpAtProg (((((ch, salt), lo), (zero_v, one_v)), len))
-      if chk.2 = one_v then pure (s1, s1) else pure (s1, zero_v)
+      let chk ← forRangeFoldProg (pdOuterBodyProg csrFpAtProg) ((ch, salt), lo) len one_v
+      if chk = one_v then pure (salt + one_v) else pure zero_v
     else
-      pure (s1, prev)
+      pure prev
 
-private theorem memoryCost_findSaltStep_pos
-    (d : ((ChkRt × HashRt) × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
-    0 < memoryCost (findSaltStepProg d) s := by
-  rcases d with ⟨⟨ch, lo, len⟩, salt, prev⟩
-  unfold findSaltStepProg
+private theorem memoryCost_findSaltBody_pos
+    (d : (((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (findSaltBodyProg d) s := by
+  rcases d with ⟨⟨⟨ch, lo, len⟩, salt⟩, prev⟩
+  unfold findSaltBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 1 + _
+  change 1 ≤ 1 + _
   omega
 
-private def FindSaltStepPre (w : ℕ)
-    (d : ((ChkRt × HashRt) × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ChkHashEnv w d.1.1.1 d.1.1.2 s ∧
-  d.1.2.1 + d.1.2.2 ≤ ckNMax d.1.1.1 ∧
-  d.2.1 < ckSMax d.1.1.1
+private def FindSaltBodyPre (w : ℕ)
+    (d : (((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  ChkHashEnv w d.1.1.1.1 d.1.1.1.2 s ∧
+  d.1.1.2.1 + d.1.1.2.2 ≤ ckNMax d.1.1.1.1 ∧
+  d.1.2 < ckSMax d.1.1.1.1
 
-private theorem realizes_findSaltStep :
-    Realizes .exact findSaltStepProg
-      (WordEncoding.encode (α := ((ChkRt × HashRt) × (ℕ × ℕ)) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      FindSaltStepPre
+private theorem realizes_findSaltBody :
+    Realizes .exact findSaltBodyProg
+      (WordEncoding.encode (α := (((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      FindSaltBodyPre
       (fun _ _ => 0) := by
-  unfold findSaltStepProg
+  have hFpOuter := realizes_forRangeFoldProg realizes_fpOuterBody
+    (memoryCost_pdOuterBody_pos memoryCost_csrFpAt_pos)
+  unfold findSaltBodyProg
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
-  realize [realizes_fpOuterLoop]
+  realize [hFpOuter]
   all_goals (
-    rcases d with ⟨⟨⟨crt, hrt⟩, lo, len⟩, salt, prev⟩
-    dsimp only [FindSaltStepPre] at h
+    rcases d with ⟨⟨⟨⟨crt, hrt⟩, lo, len⟩, salt⟩, prev⟩
+    dsimp only [FindSaltBodyPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, θ, henv, heq_crt, heq_hrt, hseed⟩, hlen_le, hs_lt⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize ckBase crt = base at henv heq_crt heq_hrt hseed
@@ -1430,27 +1254,8 @@ private theorem realizes_findSaltStep :
     | exact henv.fits_const (by decide)
     | (have := henv.fits_hdr_addr (off := 0) (by decide); simpa using this)
     | exact henv.fits_of_le_n_max (by omega)
-    | exact (pdOuterLoop_spec (csrFpAtProg_spec (salt := salt) henv hseed hlen_le) len 0 1
-        (by omega) rfl).1
+    | exact (pdOuterLoop_spec (csrFpAtProg_spec (salt := salt) henv hseed hlen_le) len le_rfl).1
   )
-
-@[irreducible] private def findSaltLoopProg :
-    (((ChkRt × HashRt) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((cfg, acc), rem) => iterate findSaltStepProg cfg rem acc
-
-private theorem realizes_findSaltLoop :
-    Realizes .exact findSaltLoopProg
-      (WordEncoding.encode (α := (((ChkRt × HashRt) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cfg, acc), rem) s =>
-        iterationSafe findSaltStepProg FindSaltStepPre w cfg rem acc s)
-      (fun _ _ => 0) := by
-  unfold findSaltLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := (ChkRt × HashRt) × (ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_findSaltStep
-    memoryCost_findSaltStep_pos
 
 private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
     {θ : SeedWhp c U n_max} {s : Memory.State}
@@ -1468,30 +1273,22 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
       if hs : salt < sMaxWhp c n_max then
         if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
       else 0
-    ∀ rem s₀ prev₀,
-      s₀ + rem ≤ sMaxWhp c n_max →
-      (prev₀ = findSaltInRange fpMem lo len s₀) →
-      let prog := findSaltLoopProg ((((crt, hrt), (lo, len)), (s₀, prev₀)), rem)
-      iterationSafe findSaltStepProg FindSaltStepPre w ((crt, hrt), (lo, len)) rem (s₀, prev₀) s ∧
-      (Memory.spec 0).clientState s prog = s ∧
-      (Memory.spec 0).clientResult s prog =
-        (s₀ + rem, findSaltInRange fpMem lo len (s₀ + rem)) ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  intro crt hrt fbMem qMem fpMem rem s₀ prev₀ hle hprev
+    let prog := forRangeFoldProg findSaltBodyProg ((crt, hrt), (lo, len)) (sMaxWhp c n_max) 0
+    forRangeFoldSafe findSaltBodyProg FindSaltBodyPre w ((crt, hrt), (lo, len))
+      (sMaxWhp c n_max) 0 s ∧
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog = findSaltInRange fpMem lo len (sMaxWhp c n_max) ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
+  intro crt hrt fbMem qMem fpMem
   have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
-  subst hprev
-  unfold findSaltLoopProg
-  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)
-    (body := findSaltStepProg) (safe := FindSaltStepPre) (d := ((crt, hrt), (lo, len))) (s := s)
+  obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_forRangeFold_readOnly (n := sMaxWhp c n_max)
+    (body := findSaltBodyProg) (safe := FindSaltBodyPre) (env := ((crt, hrt), (lo, len))) (s := s)
     (F := base + largeSpaceWhp c U V w n_max)
-    (fun k => (s₀ + k, findSaltInRange fpMem lo len (s₀ + k))) fun k hk => by
-      have hs_lt : s₀ + k < sMaxWhp c n_max := by omega
-      obtain ⟨_, hfo_st, hfo_res, hfo_vp⟩ := pdOuterLoop_spec (cfg := (((crt, hrt), s₀ + k), lo))
-        (key := fun t => fpMem (s₀ + k) (lo + t)) (csrFpAtProg_spec henv hseed hlen_le)
-        len 0 1 (by omega) rfl
-      rw [Nat.zero_add] at hfo_res
-      set prev := findSaltInRange fpMem lo len (s₀ + k) with hprev
-      unfold findSaltStepProg
+    (fun k => findSaltInRange fpMem lo len k) fun k hs_lt => by
+      obtain ⟨_, hfo_st, hfo_res, hfo_vp⟩ := pdOuterLoop_spec (cfg := (((crt, hrt), k), lo))
+        (key := fun t => fpMem k (lo + t)) (csrFpAtProg_spec henv hseed hlen_le) len le_rfl
+      set prev := findSaltInRange fpMem lo len k with hprev
+      unfold findSaltBodyProg
       simp only [pure_bind]
       refine ⟨⟨⟨c, U, V, w, n_max, θ, henv, rfl, rfl, hseed⟩, hlen_le, hs_lt⟩,
         validProg_bind (validProg_read hbase_lt) ?_, ?_, ?_⟩
@@ -1505,14 +1302,14 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
         split_ifs
         · rw [clientState_bind, hfo_st]; split_ifs <;> rfl
         · rfl
-      · rw [clientResult_bind, ← Nat.add_assoc s₀ k 1]
+      · rw [clientResult_bind]
         change (Memory.spec 0).clientResult s (if prev = 0 then _ else _) = _
         dsimp only [findSaltInRange]
         rw [← hprev]
         by_cases hp0 : prev = 0
         · simp only [hp0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
           rw [clientResult_bind, hfo_res]
-          by_cases hc : checkPairwiseDistinctOn (fun t => fpMem (s₀ + k) (lo + t)) len = true
+          by_cases hc : checkPairwiseDistinctOn (fun t => fpMem k (lo + t)) len = true
           · simp [hc]
           · simp [Bool.eq_false_iff.mpr hc]
         · have hp_bne : (prev != 0) = true := bne_iff_ne.mpr hp0
@@ -1523,7 +1320,7 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
 (`d = ((((base, offBm), (gBits, w)), (sMax, b)), (allOk, s1))`). Separating this leaf from
 51-word `(ChkRt × HashRt) × (ℕ × ℕ)` keeps `realize` width encoding small and fast. -/
 @[irreducible] private def writeSaltResultProg :
-    (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+    (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog ℕ
   | ((((base_in, offBm_in), (gBits_in, w_in)), (sMax_in, b_in)), (ok_in, s1_in)) => do
     let base ← pure base_in
     let offBm ← pure offBm_in
@@ -1535,19 +1332,18 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
     let s1 ← pure s1_in
     let zero_v ← pure 0
     let one_v ← pure 1
-    let b1 ← pure (b + one_v)
     let idxBm ← pure (16 * b + one_v)
     if s1 ≤ sMax then
       if one_v ≤ s1 then
         let sVal ← pure (s1 - one_v)
         writePackedGenProg ((((base, offBm), (gBits, w)), idxBm), sVal)
-        if allOk = one_v then pure (b1, one_v) else pure (b1, zero_v)
+        if allOk = one_v then pure one_v else pure zero_v
       else
         writePackedGenProg ((((base, offBm), (gBits, w)), idxBm), zero_v)
-        pure (b1, zero_v)
+        pure zero_v
     else
       writePackedGenProg ((((base, offBm), (gBits, w)), idxBm), zero_v)
-      pure (b1, zero_v)
+      pure zero_v
 
 private def WriteSaltResultPre (w : ℕ) :
     (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.State → Prop
@@ -1563,7 +1359,7 @@ private def WriteSaltResultPre (w : ℕ) :
 private theorem realizes_writeSaltResult :
     Realizes .exact writeSaltResultProg
       (WordEncoding.encode (α := (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
+      (WordEncoding.encode (α := ℕ))
       WriteSaltResultPre
       (fun _ _ => 0) := by
   unfold writeSaltResultProg
@@ -1595,8 +1391,7 @@ private theorem writeSaltResultProg_spec {c U V w n_max base b allOk s1 : ℕ}
     let m' := writePacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem
       (16 * b + 1) (s1 - 1)
     (Memory.spec 0).clientState s prog = { mem := m', frontier := s.frontier } ∧
-    (Memory.spec 0).clientResult s prog =
-      (b + 1, if allOk = 1 ∧ s1 ≠ 0 then 1 else 0) ∧
+    (Memory.spec 0).clientResult s prog = (if allOk = 1 ∧ s1 ≠ 0 then 1 else 0) ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
   have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
@@ -1625,10 +1420,10 @@ private theorem writeSaltResultProg_spec {c U V w n_max base b allOk s1 : ℕ}
         (validProg_pure _)
 
 /-- Step finding `salt1Of b` for bucket `b` and writing `salt1Of b - 1` into `offBktMeta[16*b + 1]`
-(`d = ((crt, hrt), (b, allOk))`). -/
-@[irreducible] private def findSaltsBktStepProg :
-    (ChkRt × HashRt) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((crt, hrt), (b_in, ok_in)) => do
+(`d = (((crt, hrt), b), allOk)`). -/
+@[irreducible] private def findSaltsBktBodyProg :
+    ((ChkRt × HashRt) × ℕ) × ℕ → Memory.Prog ℕ
+  | (((crt, hrt), b_in), ok_in) => do
     let b ← pure b_in
     let allOk ← pure ok_in
     let zero_v ← pure 0
@@ -1639,26 +1434,25 @@ private theorem writeSaltResultProg_spec {c U V w n_max base b allOk s1 : ℕ}
     if lo ≤ hi then
       if hi ≤ ckNMax crt then
         let len ← pure (hi - lo)
-        let fsRes ← findSaltLoopProg
-          (((((crt, hrt), (lo, len)), (zero_v, zero_v)), ckSMax crt))
+        let fsRes ← forRangeFoldProg findSaltBodyProg ((crt, hrt), (lo, len)) (ckSMax crt) zero_v
         writeSaltResultProg
           ((((ckBase crt, ckOffBm crt), (ckGBits crt, ckW crt)), (ckSMax crt, b)),
-           (allOk, fsRes.2))
-      else pure (b1, zero_v)
-    else pure (b1, zero_v)
+           (allOk, fsRes))
+      else pure zero_v
+    else pure zero_v
 
-private theorem memoryCost_findSaltsBktStep_pos
-    (d : (ChkRt × HashRt) × (ℕ × ℕ)) (s : Memory.State) :
-    0 < memoryCost (findSaltsBktStepProg d) s := by
-  rcases d with ⟨⟨crt, hrt⟩, b, allOk⟩
-  unfold findSaltsBktStepProg
+private theorem memoryCost_findSaltsBktBody_pos
+    (d : ((ChkRt × HashRt) × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (findSaltsBktBodyProg d) s := by
+  rcases d with ⟨⟨⟨crt, hrt⟩, b⟩, allOk⟩
+  unfold findSaltsBktBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 2 + _
+  change 1 ≤ 2 + _
   omega
 
-private def FindSaltsBktStepPre (w : ℕ)
-    (d : (ChkRt × HashRt) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ChkHashEnv w d.1.1 d.1.2 s ∧ d.2.1 < ckM d.1.1
+private def FindSaltsBktBodyPre (w : ℕ)
+    (d : ((ChkRt × HashRt) × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  ChkHashEnv w d.1.1.1 d.1.1.2 s ∧ d.1.2 < ckM d.1.1.1
 
 private theorem findSaltInRange_le {fpAt : ℕ → ℕ → ℕ} {lo len k : ℕ} :
     findSaltInRange fpAt lo len k ≤ k := by
@@ -1696,18 +1490,19 @@ private theorem findSaltInRange_congr {f g : ℕ → ℕ → ℕ} {lo len k : �
     rw [ih fun salt hs => h salt (Nat.lt_succ_of_lt hs), checkPairwiseDistinctOn_congr
       fun t ht => h k (Nat.lt_succ_self k) (lo + t) (Nat.le_add_right lo t) (by omega)]
 
-private theorem realizes_findSaltsBktStep :
-    Realizes .exact findSaltsBktStepProg
-      (WordEncoding.encode (α := (ChkRt × HashRt) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      FindSaltsBktStepPre
+private theorem realizes_findSaltsBktBody :
+    Realizes .exact findSaltsBktBodyProg
+      (WordEncoding.encode (α := ((ChkRt × HashRt) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      FindSaltsBktBodyPre
       (fun _ _ => 0) := by
-  unfold findSaltsBktStepProg
+  have hFindSalt := realizes_forRangeFoldProg realizes_findSaltBody memoryCost_findSaltBody_pos
+  unfold findSaltsBktBodyProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_findSaltLoop, realizes_writeSaltResult]
+  realize [realizes_readPackedGen, hFindSalt, realizes_writeSaltResult]
   all_goals (
-    rcases d with ⟨⟨crt, hrt⟩, b, allOk⟩
-    dsimp only [FindSaltsBktStepPre] at h
+    rcases d with ⟨⟨⟨crt, hrt⟩, b⟩, allOk⟩
+    dsimp only [FindSaltsBktBodyPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, θ, henv, heq_crt, heq_hrt, hseed⟩, hb_lt⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize ckBase crt = base at henv heq_crt heq_hrt hseed
@@ -1727,8 +1522,7 @@ private theorem realizes_findSaltsBktStep :
        set lo := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem b
        set hi := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem (b + 1)
        obtain ⟨hfsl_sf, _, _, _⟩ :=
-         findSaltLoop_spec (lo := lo) (len := hi - lo) henv hseed (by omega)
-           (sMaxWhp c n_max) 0 0 (by omega) rfl (s := s)
+         findSaltLoop_spec (lo := lo) (len := hi - lo) henv hseed (by omega) (s := s)
        have hrt_eta :
            (((mkHashRt c U w n_max base).1.1, (mkHashRt c U w n_max base).1.2),
             ((mkHashRt c U w n_max base).2.1.1, (mkHashRt c U w n_max base).2.1.2),
@@ -1739,24 +1533,6 @@ private theorem realizes_findSaltsBktStep :
        simp only [hrt_eta] at *
        exact hfsl_sf)
   )
-
-@[irreducible] private def findSaltsBktLoopProg :
-    ((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((ch, acc), rem) => iterate findSaltsBktStepProg ch rem acc
-
-private theorem realizes_findSaltsBktLoop :
-    Realizes .exact findSaltsBktLoopProg
-      (WordEncoding.encode (α := ((ChkRt × HashRt) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((ch, acc), rem) s =>
-        iterationSafe findSaltsBktStepProg FindSaltsBktStepPre w ch rem acc s)
-      (fun _ _ => 0) := by
-  unfold findSaltsBktLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := ChkRt × HashRt))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_findSaltsBktStep
-    memoryCost_findSaltsBktStep_pos
 
 private def allSaltsFoundRec (salt1Of : ℕ → ℕ) : ℕ → Bool
   | 0 => true
@@ -1784,27 +1560,18 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
       else 0
     let salt1Of : ℕ → ℕ := fun b =>
       findSaltInRange fpMem (fbMem b) (fbMem (b + 1) - fbMem b) (sMaxWhp c n_max)
-    ∀ rem b₀ ok₀ (s : Memory.State),
-      b₀ + rem ≤ M →
-      (∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
-        s.mem a = s₀.mem a) →
-      (∀ b < b₀,
-        readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem (16 * b + 1) =
-          salt1Of b - 1) →
-      (ok₀ = if allSaltsFoundRec salt1Of b₀ then 1 else 0) →
-      let prog := findSaltsBktLoopProg (((crt, hrt), (b₀, ok₀)), rem)
-      let s' := (Memory.spec 0).clientState s prog
-      iterationSafe findSaltsBktStepProg FindSaltsBktStepPre w (crt, hrt) rem (b₀, ok₀) s ∧
-      s'.frontier = s.frontier ∧
-      (Memory.spec 0).clientResult s prog =
-        (b₀ + rem, if allSaltsFoundRec salt1Of (b₀ + rem) then 1 else 0) ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-      (∀ b < b₀ + rem,
-        readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s'.mem (16 * b + 1) =
-          salt1Of b - 1) ∧
-      (∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
-        s'.mem a = s₀.mem a) := by
-  intro crt hrt M fbMem qMem fpMem salt1Of rem
+    let prog := forRangeFoldProg findSaltsBktBodyProg (crt, hrt) M 1
+    let s' := (Memory.spec 0).clientState s₀ prog
+    forRangeFoldSafe findSaltsBktBodyProg FindSaltsBktBodyPre w (crt, hrt) M 1 s₀ ∧
+    s'.frontier = s₀.frontier ∧
+    (Memory.spec 0).clientResult s₀ prog = (if allSaltsFoundRec salt1Of M then 1 else 0) ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s₀ prog ∧
+    (∀ b < M,
+      readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s'.mem (16 * b + 1) =
+        salt1Of b - 1) ∧
+    (∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
+      s'.mem a = s₀.mem a) := by
+  intro crt hrt M fbMem qMem fpMem salt1Of
   have hw := henv.2.1
   have hth := henv.2.2.2.1
   have hsMax_lt := (large_bounds_lt_n_max hth).2.2.2.2.1
@@ -1822,29 +1589,22 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
   have hl_pa : offPermAct c U V w n_max =
       offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
   have hpa_le_bm : offPermAct c U V w n_max ≤ offBktMeta c U V w n_max := by wram_omega
-  intro bs ok s₁ hle hout₁ hsalts₁ hok
-  subst hok
-  unfold findSaltsBktLoopProg
-  obtain ⟨hsafe, hvp, hres, hf, hsalts, hout⟩ := validProg_iterate_of_inv (n := rem)
-    (body := findSaltsBktStepProg) (safe := FindSaltsBktStepPre) (d := (crt, hrt)) (w := w)
-    (F := base + largeSpaceWhp c U V w n_max)
-    (a := (bs, if allSaltsFoundRec salt1Of bs then 1 else 0)) (s := s₁)
-    (fun k a t => a = (bs + k, if allSaltsFoundRec salt1Of (bs + k) then 1 else 0) ∧
-      t.frontier = s₁.frontier ∧
-      (∀ b < bs + k, readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w t.mem
+  obtain ⟨hsafe, hvp, hres, hf, hsalts, hout⟩ := validProg_forRangeFold_of_inv (n := M)
+    (body := findSaltsBktBodyProg) (safe := FindSaltsBktBodyPre) (env := (crt, hrt)) (w := w)
+    (F := base + largeSpaceWhp c U V w n_max) (init := 1) (s := s₀)
+    (fun k a t => a = (if allSaltsFoundRec salt1Of k then 1 else 0) ∧
+      t.frontier = s₀.frontier ∧
+      (∀ b < k, readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w t.mem
         (16 * b + 1) = salt1Of b - 1) ∧
       ∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
         t.mem a = s₀.mem a)
-    (fun k hk a s ⟨ha, hf, hsalts, hout⟩ => by
+    ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
+    fun b₀ hb_lt a s ⟨ha, hf, hsalts, hout⟩ => by
       subst ha
-      have hb_lt : bs + k < M := by omega
-      rw [← Nat.add_assoc bs k 1]
-      clear hk hle hsalts₁ hout₁
-      generalize bs + k = b₀ at hb_lt hsalts ⊢
       generalize hok : (if allSaltsFoundRec salt1Of b₀ then 1 else 0) = ok₀
       have hseed_s : SeedWhpMemRep base c U w n_max θ s.mem :=
         SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hout a (Or.inl (by omega))).symm) hseed₀
-      have hpre : FindSaltsBktStepPre w ((crt, hrt), (b₀, ok₀)) s :=
+      have hpre : FindSaltsBktBodyPre w (((crt, hrt), b₀), ok₀) s :=
         ⟨⟨c, U, V, w, n_max, θ, henv, rfl, rfl, hseed_s⟩, hb_lt⟩
       have hfb_eq : ∀ k ≤ M,
           readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem k = fbMem k :=
@@ -1859,8 +1619,7 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
       set len := hi - lo
       have hlo_len : lo + len ≤ n_max := by dsimp only [fbMem] at hlo_le_hi hhi_le_n; wram_omega
       obtain ⟨_, hfsl_st, hfsl_res, hfsl_vp⟩ := findSaltLoop_spec (lo := lo) (len := len)
-        henv hseed_s hlo_len (sMaxWhp c n_max) 0 0 (by omega) rfl (s := s)
-      rw [Nat.zero_add] at hfsl_res
+        henv hseed_s hlo_len (s := s)
       -- Identify `findSaltLoop_spec`'s `fpMem` on `s` with `fpMem` on `s₀`
       have hfp_congr : ∀ salt idx, idx < n_max →
           (let fb_s := fun b => readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w
@@ -1882,13 +1641,13 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
       have hsVal_pow : s1_val - 1 < 2 ^ globalPtrBits n_max :=
         lt_two_pow_globalPtrBits_of_le_n_max (by omega)
       have hidx_bm : 16 * b₀ + 1 < 16 * M := by omega
-      set p1 := findSaltsBktStepProg ((crt, hrt), (b₀, ok₀))
+      set p1 := findSaltsBktBodyProg (((crt, hrt), b₀), ok₀)
       set m1 := writePacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem
         (16 * b₀ + 1) (s1_val - 1)
       have hfsl_res' : (Memory.spec 0).clientResult s
-          (findSaltLoopProg
-            (((((mkChkRt c U V w n_max base, mkHashRt c U w n_max base), (lo, len)), (0, 0)),
-              sMaxWhp c n_max))) = (sMaxWhp c n_max, s1_val) := hfsl_res
+          (forRangeFoldProg findSaltBodyProg
+            ((mkChkRt c U V w n_max base, mkHashRt c U w n_max base), (lo, len))
+            (sMaxWhp c n_max) 0) = s1_val := hfsl_res
       obtain ⟨hws_st, hws_res, hws_vp⟩ := writeSaltResultProg_spec (b := b₀) (allOk := ok₀)
         (s1 := s1_val) henv hb_lt hs1_le (s := s)
       have hlo_hi' : fbMem b₀ ≤ fbMem (b₀ + 1) := hlo_le_hi
@@ -1897,15 +1656,15 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
       -- The step reads `lo, hi`, finds the salt, and writes it with the updated flag.
       obtain ⟨r, C, ⟨hs_step, hr_step, -, hvp_step⟩, hr⟩ : ∃ r C, CostBoundedStep w
           (base + largeSpaceWhp c U V w n_max) s p1 { mem := m1, frontier := s.frontier } r C ∧
-          r = (b₀ + 1, ok1) := by
-        unfold p1 findSaltsBktStepProg
+          r = ok1 := by
+        unfold p1 findSaltsBktBodyProg
         simp only [pure_bind]
         refine ⟨_, _,
           (CostBoundedStep.readPackedGen hw (by omega) hfb_b (hfb_eq b₀ hb_lt.le)).bind <|
           (CostBoundedStep.readPackedGen hw (by omega) hfb_b (hfb_eq (b₀ + 1) hb_lt)).bind <|
           .if_pos hlo_hi' <| .if_pos hhi_n' <|
           (CostBoundedStep.mk hfsl_st hfsl_res' le_rfl hfsl_vp).bind <|
-          CostBoundedStep.mk hws_st hws_res le_rfl hws_vp, Prod.ext rfl ?_⟩
+          CostBoundedStep.mk hws_st hws_res le_rfl hws_vp, ?_⟩
         dsimp only [ok1, allSaltsFoundRec, s1_val]
         rw [← hok]
         by_cases ha0 : allSaltsFoundRec salt1Of b₀ = true
@@ -1929,8 +1688,7 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
         · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hsalts b hlt
         · exact readPacked_writePacked_self _ _ _ _ _ hsVal_pow
       rw [hs_step, hr_step]
-      exact ⟨hpre, hvp_step, rfl, hf, hsalts1, hout1⟩)
-    ⟨rfl, rfl, hsalts₁, hout₁⟩
+      exact ⟨hpre, hvp_step, rfl, hf, hsalts1, hout1⟩
   exact ⟨hsafe, hf, hres, hvp, hsalts, hout⟩
 
 /-! ### Part 3e: Top-level `checkGoodSeedOnStateGenProg` -/
@@ -1941,48 +1699,28 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
     let one_v ← pure 1
     let N ← readPackedGenProg (((ckBase crt, ckOffFb crt), (ckGBits crt, ckW crt)), ckM crt)
     if N ≤ ckNMax crt then
-      let bal ← chkBalLoopProg (((crt, N), (zero_v, one_v)), ckM crt)
-      let inj ← pdOuterLoopProg csrRKeyAtProg (((crt, hrt), (zero_v, one_v)), N)
-      let slts ← findSaltsBktLoopProg (((crt, hrt), (zero_v, one_v)), ckM crt)
-      if bal.2 = one_v then
-        if inj.2 = one_v then pure slts.2 else pure zero_v
+      let bal ← forRangeFoldProg chkBalBodyProg (crt, N) (ckM crt) one_v
+      let inj ← forRangeFoldProg (pdOuterBodyProg csrRKeyAtProg) (crt, hrt) N one_v
+      let slts ← forRangeFoldProg findSaltsBktBodyProg (crt, hrt) (ckM crt) one_v
+      if bal = one_v then
+        if inj = one_v then pure slts else pure zero_v
       else
         pure zero_v
     else pure zero_v
 
 private theorem findSaltsBktLoop_safe {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
-    (henv : WhpLargeEnv c U V w n_max w base) :
-    let crt := mkChkRt c U V w n_max base
-    let hrt := mkHashRt c U w n_max base
-    ∀ rem b₀ ok₀ (s : Memory.State),
-      b₀ + rem ≤ numBucketsWhp n_max →
-      SeedWhpMemRep base c U w n_max θ s.mem →
-      iterationSafe findSaltsBktStepProg FindSaltsBktStepPre w (crt, hrt) rem (b₀, ok₀) s := by
-  intro crt hrt rem bs oks s₁ hle₁ hseed₁
+    (henv : WhpLargeEnv c U V w n_max w base) (s₁ : Memory.State)
+    (hseed₁ : SeedWhpMemRep base c U w n_max θ s₁.mem) :
+    forRangeFoldSafe findSaltsBktBodyProg FindSaltsBktBodyPre w
+      (mkChkRt c U V w n_max base, mkHashRt c U w n_max base) (numBucketsWhp n_max) 1 s₁ := by
+  set crt := mkChkRt c U V w n_max base
+  set hrt := mkHashRt c U w n_max base
   have hw := henv.2.1
   have hq_le_bm := offQuot_le_offBktMeta c U V w n_max
-  refine iterationSafe_of_stepInv findSaltsBktStepProg FindSaltsBktStepPre w (crt, hrt)
-    (fun j a t => a.1 + j ≤ numBucketsWhp n_max ∧ SeedWhpMemRep base c U w n_max θ t.mem)
-    (fun j a s h => ?_) (a := (bs, oks)) ⟨hle₁, hseed₁⟩
-  obtain ⟨b₀, ok₀⟩ := a
-  obtain ⟨hle, hseed⟩ := h
-  dsimp only at hle
-  have hb_lt : b₀ < numBucketsWhp n_max := by omega
-  have hpre : FindSaltsBktStepPre w ((crt, hrt), (b₀, ok₀)) s :=
+  refine forRangeFoldSafe_of_inv (fun _ _ t => SeedWhpMemRep base c U w n_max θ t.mem) hseed₁
+    fun b₀ hb_lt ok₀ s hseed => ?_
+  have hpre : FindSaltsBktBodyPre w (((crt, hrt), b₀), ok₀) s :=
     ⟨⟨c, U, V, w, n_max, θ, henv, rfl, rfl, hseed⟩, hb_lt⟩
-  set p1 := findSaltsBktStepProg ((crt, hrt), (b₀, ok₀))
-  have hws_fst : ∀ cfg okv sv s',
-      ((Memory.spec 0).clientResult s' (writeSaltResultProg (cfg, (okv, sv)))).1 =
-        cfg.2.2 + 1 := by
-    intro ⟨⟨⟨b0, ob0⟩, gb0, w0⟩, sm0, bk0⟩ okv sv s'
-    unfold writeSaltResultProg; dsimp only; simp only [pure_bind]
-    by_cases hsm : sv ≤ sm0
-    · simp only [hsm, ↓reduceIte]
-      by_cases h1s : 1 ≤ sv
-      · simp only [h1s, ↓reduceIte]; rw [clientResult_bind]
-        split_ifs <;> rfl
-      · simp only [h1s, ↓reduceIte]; rw [clientResult_bind]; rfl
-    · simp only [hsm, ↓reduceIte]; rw [clientResult_bind]; rfl
   have hws_mem : ∀ okv sv s',
       ∃ vVal,
         ((Memory.spec 0).clientState s'
@@ -2003,42 +1741,31 @@ private theorem findSaltsBktLoop_safe {c U V w n_max base : ℕ} {θ : SeedWhp c
         rw [clientState_bind, clientState_writePackedGen]; exact ⟨0, rfl⟩
     · simp only [hsm, ↓reduceIte]
       rw [clientState_bind, clientState_writePackedGen]; exact ⟨0, rfl⟩
-  have hfst : ((Memory.spec 0).clientResult s p1).1 = b₀ + 1 := by
-    dsimp only [p1]; unfold findSaltsBktStepProg; dsimp only
-    simp only [pure_bind]
-    rw [clientResult_bind, clientState_readPackedGen, clientResult_bind,
-      clientState_readPackedGen]
-    split_ifs with h1 h2
-    · rw [clientResult_bind]; exact hws_fst _ _ _ _
-    · rfl
-    · rfl
-  have hseed' : SeedWhpMemRep base c U w n_max θ ((Memory.spec 0).clientState s p1).mem := by
-    dsimp only [p1]; unfold findSaltsBktStepProg; dsimp only
-    simp only [pure_bind]
-    rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen,
-      clientState_bind, clientState_readPackedGen, clientResult_readPackedGen]
-    split_ifs with h1 h2
-    · rw [clientState_bind]
-      set lo := readPacked (ckBase crt + ckOffFb crt) (ckGBits crt) (ckW crt) s.mem b₀
-      set hi := readPacked (ckBase crt + ckOffFb crt) (ckGBits crt) (ckW crt) s.mem (b₀ + 1)
-      dsimp only [crt, mkChkRt, ckBase, ckW, ckNMax, ckGBits, ckOffFb] at h1 h2 lo hi ⊢
-      obtain ⟨_, hfsl_st, _, _⟩ := findSaltLoop_spec (lo := lo) (len := hi - lo)
-        henv hseed (by omega) (sMaxWhp c n_max) 0 0 (by omega) rfl (s := s)
-      dsimp only [crt, hrt, mkChkRt, ckSMax, ckOffBm] at hfsl_st ⊢
-      rw [hfsl_st]
-      obtain ⟨vVal, hm_eq⟩ := hws_mem ok₀
-        ((Memory.spec 0).clientResult s
-          (findSaltLoopProg
-            (((((crt, mkHashRt c U w n_max base), (lo, hi - lo)),
-              (0, 0)), sMaxWhp c n_max)))).2 s
-      dsimp only [crt, mkChkRt] at hm_eq
-      rw [hm_eq]
-      exact SeedWhpMemRep.congr_hash hw (fun a _ ha2 =>
-        (writePacked_outside hw _ (by omega : 16 * b₀ + 1 < 16 * numBucketsWhp n_max) _ (by
-          omega)).symm) hseed
-    · exact hseed
-    · exact hseed
-  exact ⟨hpre, by rw [hfst]; omega, hseed'⟩
+  refine ⟨hpre, ?_⟩
+  unfold findSaltsBktBodyProg; dsimp only
+  simp only [pure_bind]
+  rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen,
+    clientState_bind, clientState_readPackedGen, clientResult_readPackedGen]
+  split_ifs with h1 h2
+  · rw [clientState_bind]
+    set lo := readPacked (ckBase crt + ckOffFb crt) (ckGBits crt) (ckW crt) s.mem b₀
+    set hi := readPacked (ckBase crt + ckOffFb crt) (ckGBits crt) (ckW crt) s.mem (b₀ + 1)
+    dsimp only [crt, mkChkRt, ckBase, ckW, ckNMax, ckGBits, ckOffFb] at h1 h2 lo hi ⊢
+    obtain ⟨_, hfsl_st, _, _⟩ := findSaltLoop_spec (lo := lo) (len := hi - lo)
+      henv hseed (by omega) (s := s)
+    dsimp only [crt, hrt, mkChkRt, ckSMax, ckOffBm] at hfsl_st ⊢
+    rw [hfsl_st]
+    obtain ⟨vVal, hm_eq⟩ := hws_mem ok₀
+      ((Memory.spec 0).clientResult s
+        (forRangeFoldProg findSaltBodyProg
+          ((crt, mkHashRt c U w n_max base), (lo, hi - lo)) (sMaxWhp c n_max) 0)) s
+    dsimp only [crt, mkChkRt] at hm_eq
+    rw [hm_eq]
+    exact SeedWhpMemRep.congr_hash hw (fun a _ ha2 =>
+      (writePacked_outside hw _ (by omega : 16 * b₀ + 1 < 16 * numBucketsWhp n_max) _ (by
+        omega)).symm) hseed
+  · exact hseed
+  · exact hseed
 
 private theorem realizes_checkGoodSeedBody :
     Realizes .exact checkGoodSeedBodyProg
@@ -2046,10 +1773,13 @@ private theorem realizes_checkGoodSeedBody :
       (WordEncoding.encode (α := ℕ))
       (fun w d s => ChkHashEnv w d.1 d.2 s)
       (fun _ _ => 0) := by
+  have hBal := realizes_forRangeFoldProg realizes_chkBalBody memoryCost_chkBalBody_pos
+  have hRKey := realizes_forRangeFoldProg realizes_rKeyOuterBody
+    (memoryCost_pdOuterBody_pos memoryCost_csrRKeyAt_pos)
+  have hSalts := realizes_forRangeFoldProg realizes_findSaltsBktBody memoryCost_findSaltsBktBody_pos
   unfold checkGoodSeedBodyProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_chkBalLoop, realizes_rKeyOuterLoop,
-      realizes_findSaltsBktLoop]
+  realize [realizes_readPackedGen, hBal, hRKey, hSalts]
   all_goals (
     rcases d with ⟨crt, hrt⟩
     obtain ⟨c, U, V, w₀, n_max, θ, henv, heq_crt, heq_hrt, hseed⟩ := h
@@ -2065,11 +1795,9 @@ private theorem realizes_checkGoodSeedBody :
        set N := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem
          (numBucketsWhp n_max)
        obtain ⟨hbl_sf, hbl_st, _, _⟩ := chkBalLoop_spec (N := N) henv (by omega) s
-         (numBucketsWhp n_max) 0 1 (by omega) rfl
        obtain ⟨hrl_sf, hrl_st, _, _⟩ :=
-         pdOuterLoop_spec (csrRKeyAtProg_spec henv hseed) N 0 1 (by omega) rfl
-       have hsl_sf := findSaltsBktLoop_safe (V := V) henv (numBucketsWhp n_max) 0 1 s
-         (by omega) hseed
+         pdOuterLoop_spec (csrRKeyAtProg_spec henv hseed) N (by omega)
+       have hsl_sf := findSaltsBktLoop_safe (V := V) henv s hseed
        dsimp only [mkChkRt] at hbl_sf hbl_st hrl_sf hrl_st hsl_sf
        simp only [hbl_st, hrl_st] at *
        first
@@ -2168,9 +1896,8 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
   set qMem := fun k => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem k
   have hfb_eq : ∀ b ≤ M, fbMem b = csr.fbStart b := hrep.2.1
   have hq_eq : ∀ i < n_max, qMem i = csr.qArr i := fun i hi => (hrep.2.2 i hi).1
-  -- Loop 1: `chkBalLoopProg`
-  obtain ⟨_, hbl_st, hbl_res, hbl_vp⟩ := chkBalLoop_spec henv hN_le s M 0 1 (by omega) rfl
-  rw [Nat.zero_add] at hbl_res
+  -- Loop 1: balance fold
+  obtain ⟨_, hbl_st, hbl_res, hbl_vp⟩ := chkBalLoop_spec henv hN_le s
   have hbal_congr : ∀ k ≤ M,
       checkAllBalancedCsr M (deltaWhp n_max) N fbMem k =
         checkAllBalancedCsr M (deltaWhp n_max) N csr.fbStart k := by
@@ -2181,7 +1908,7 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
       dsimp only [checkAllBalancedCsr]
       rw [ihk (Nat.le_of_succ_le hk), hfb_eq k (Nat.le_of_succ_le hk), hfb_eq (k + 1) hk]
   rw [hbal_congr M le_rfl] at hbl_res
-  -- Loop 2: `pdOuterLoopProg csrRKeyAtProg`
+  -- Loop 2: `rKeyAt` injectivity fold
   let keyValAt : ℕ → ℕ := fun i =>
     feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) (csrBucketOfIdx csr.fbStart i M)
       (csr.qArr i)
@@ -2199,17 +1926,15 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
     dsimp only [rKeyAt, keyValAt]
     rw [csrBucketOfIdx_congr hfb_eq]
     simp only [hqi]
-  obtain ⟨_, hrl_st, hrl_res, hrl_vp⟩ := pdOuterLoop_spec hrk N 0 1 (Nat.zero_add N).le rfl
-  rw [Nat.zero_add] at hrl_res
-  -- Loop 3: `findSaltsBktLoopProg`
+  obtain ⟨_, hrl_st, hrl_res, hrl_vp⟩ := pdOuterLoop_spec hrk N le_rfl
+  -- Loop 3: per-bucket salt fold
   have hfb_adj : ∀ b < M, fbMem b ≤ fbMem (b + 1) ∧ fbMem (b + 1) ≤ n_max := fun b hb => by
     rw [hfb_eq b hb.le, hfb_eq (b + 1) hb]
     exact ⟨hv.2.1 b hb, (hmono (b + 1) M hb le_rfl).trans hN_le⟩
   obtain ⟨_, hsl_f, hsl_res, hsl_vp, hsl_salts, hsl_out⟩ :=
-    findSaltsBktLoop_spec henv hseed hfb_adj M 0 1 s (by omega) (fun _ _ => rfl)
-      (fun _ h => absurd h (Nat.not_lt_zero _)) rfl
-  rw [Nat.zero_add] at hsl_res hsl_salts
-  set s_sl := (Memory.spec 0).clientState s (findSaltsBktLoopProg (((crt, hrt), (0, 1)), M))
+    findSaltsBktLoop_spec henv hseed hfb_adj
+  set s_sl := (Memory.spec 0).clientState s
+    (forRangeFoldProg findSaltsBktBodyProg (crt, hrt) M 1)
   -- Identify `salt1Of` on `fbMem, qMem` with `checkGoodSeedOnState`'s `salt1Of`
   let fpAt : ℕ → ℕ → ℕ := fun salt i =>
     if hs : salt < sMaxWhp c n_max then

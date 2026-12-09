@@ -557,7 +557,7 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
       have hword := hpre.eq_of_length (by simp only [prependLengthWord, List.length_append,
         BitString.length_lowBits, hlen])
       simpa only [prependLengthWord, heq, List.append_cancel_left_eq] using hword
-  have hPRF := hBlock.precompose_prefixFreeEncoding hDomain hEncode .id' hTarget hPrefix
+  have hPRF := hBlock.precompose_prefixFreeEncoding hDomain hEncode hTarget hPrefix
   exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
 
 -- A bitwise client specializes the generalized block guard to the CBC-MAC guard and

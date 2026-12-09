@@ -29,10 +29,16 @@ open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 open CallableProduct
 
+attribute [local wram_arith] QueriedProduct.outputBase QueriedProduct.groupedBase
+  QueriedProduct.originalBase QueriedProduct.codeBase QueriedProduct.offsetBase
+  QueriedProduct.snapshotBase QueriedProduct.inputEnd
+
 /-- Setup, source layout, native gather, and the remaining translated source instructions. -/
 @[expose] def coreTime (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) : ℕ :=
   517 * Nat.clog 2 (N + qs.length + 3) + 184 + 3 * PointerInput.prefixTime (21 * m) +
     gatherTime (N * D m) qs.length + 3 * BoxProduct.snapshotTimeBound (21 * m) m t qs
+
+attribute [local wram_arith] coreTime
 
 /-- Execute the pointer-gather front and the snapshot-based box-product continuation
 `BoxProduct.programFromSnapshot`. -/
@@ -89,30 +95,23 @@ theorem exec_core {W b m t N s r q : ℕ}
   have head (a : ℕ) (ha : 0 < a) (ha5 : a < 5) :
       x.mem (b + a) = (State.init (QueriedProduct.input true (21 * m) X Y qs) :
         State 160).data.mem a :=
-    (hheader a ha5).trans (hsource a ha (by unfold QueriedProduct.inputEnd; omega))
-  obtain ⟨u, hu, up, ut, ub, uM, ubound, um, uf⟩ := exec_setupLayout x hb
+    (hheader a ha5).trans (hsource a ha (by wram_omega))
+  obtain ⟨u, hu, up, ut, ub, uM, ubound, um, uf⟩ := exec_setupLayout (W := W) x hb
     (by rw [head 1 (by decide) (by decide)]; rfl)
     (by rw [head 2 (by decide) (by decide)]; rfl)
     (by rw [head 3 (by decide) (by decide)]; rfl)
     (by rw [head 4 (by decide) (by decide)]; rfl)
-    hthreshold ht hN (hfit.of_le (by omega))
+    hthreshold ht hN (by fits)
   have hspan : QueriedProduct.snapshotBase (21 * m) m N qs.length +
-      QueriedProduct.inputEnd m N qs.length < windowSize N qs.length := by
-    have hsnap : QueriedProduct.snapshotBase (21 * m) m N qs.length +
-        QueriedProduct.inputEnd m N qs.length ≤
-          QueriedProduct.outputBase (21 * m) m N qs.length := by
-      unfold QueriedProduct.outputBase QueriedProduct.groupedBase QueriedProduct.originalBase
-        QueriedProduct.codeBase QueriedProduct.offsetBase
-      omega
-    have := (CallableBoxProduct.spans_le_budget (21 * m) m t N qs.length).2
-    exact (hsnap.trans (by omega)).trans_lt hbudget
-  have hS : 5 ≤ QueriedProduct.snapshotBase (21 * m) m N qs.length := by
-    unfold QueriedProduct.snapshotBase QueriedProduct.inputEnd; omega
+      QueriedProduct.inputEnd m N qs.length < windowSize N qs.length :=
+    (by wram_omega [(CallableBoxProduct.spans_le_budget (21 * m) m t N qs.length).2] :
+      _ ≤ BoxProduct.wordBudget (21 * m) m t N qs.length).trans_lt hbudget
+  have hS : 5 ≤ QueriedProduct.snapshotBase (21 * m) m N qs.length := by wram_omega
   obtain ⟨us, ur, uq⟩ : u.regs Reg.left = s ∧ u.regs Reg.right = r ∧ u.regs Reg.queries = q := by
     regs_frame
-  obtain ⟨g, hg, gm, gf⟩ := exec_gather u ub up.snapshot up.matrixWords up.queryCount
-    up.two up.five us ur uq hS hsb hrb hqb
-    (hfit.of_le (by unfold QueriedProduct.inputEnd at hspan; omega))
+  dsimp only [QueriedProduct.inputEnd] at hspan
+  obtain ⟨g, hg, gm, gf⟩ := exec_gather (W := W) u ub up.snapshot up.matrixWords up.queryCount
+    up.two up.five us ur uq hS hsb hrb hqb (by fits)
   obtain ⟨gb, gM⟩ :
       g.regs Reg.base = b ∧
       g.regs (callableBank CallableProduct.Reg.modulus) = windowSize N qs.length := by regs_frame
@@ -125,8 +124,7 @@ theorem exec_core {W b m t N s r q : ℕ}
   have gt : (view (sourceWidth N qs.length) b g).regs BoxProduct.Reg.threshold = t :=
     (gf _ (by decide)).trans ut
   have gframe (a : ℕ) (ha : a < b ∨ b + windowSize N qs.length ≤ a) : g.mem a = x.mem a := by
-    rw [gm, gatherMemory_outside _ _ _ _ _ _ _ _ _
-      (by unfold QueriedProduct.inputEnd at hspan; omega), um]
+    rw [gm, gatherMemory_outside _ _ _ _ _ _ _ _ _ (by wram_omega), um]
   have gsnapshot (a : ℕ) (ha : a < QueriedProduct.inputEnd m N qs.length) :
       (view (sourceWidth N qs.length) b g).mem
         (QueriedProduct.snapshotBase (21 * m) m N qs.length + a) = original a := by
@@ -140,14 +138,13 @@ theorem exec_core {W b m t N s r q : ℕ}
     change g.mem (b + a) % _ = _
     rw [gm, gatherMemory_outside _ _ _ _ _ _ _ _ _ (Or.inl (by omega)), um,
       hheader a ha5, Nat.mod_eq_of_lt (hi'.2 a)]
-    exact hsource a ha (by unfold QueriedProduct.inputEnd; omega)
+    exact hsource a ha (by wram_omega)
   obtain ⟨p, hp, pp, _, pv, pi, pt, _⟩ := BoxProduct.exec_fromSnapshot hw (show m ≤ 21 * m by omega)
     ht true X Y qs original (view (sourceWidth N qs.length) b g) hsource gp gt gheader gsnapshot
     hXabs hYabs (fun _ => ⟨fun i k => (hX i k).1, fun k j => (hY k j).1⟩) hmag hbudget'
   obtain ⟨y, hy, ym, yf, _⟩ := exec_source (by simpa only [htwo] using hp) (by decide) gvbound g
-    ⟨rfl, gb, gM⟩ (setup_fits (by fits)).1
-    (hfit.of_le (by change b + windowSize N qs.length ≤ _; omega))
-  refine ⟨y, (hu.seq (hg.seq hy)).mono (by unfold coreTime; omega),
+    ⟨rfl, gb, gM⟩ (setup_fits (by fits)).1 (show Fits W (b + windowSize N qs.length) by fits)
+  refine ⟨y, (hu.seq (hg.seq hy)).mono (by wram_omega),
     ym.base_eq, ym.modulus_eq, ym.regs _ |>.trans pp.inputSize,
     ym.regs _ |>.trans pp.queryCount, ym.regs _ |>.trans pp.output,
     fun i => (ym.mem _).trans (pv i), ?_, fun a ha => (yf a ha).trans (gframe a ha)⟩

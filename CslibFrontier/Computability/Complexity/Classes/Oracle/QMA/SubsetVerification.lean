@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Quantum.HadamardLayer
 import CslibFrontier.Computability.Circuit.Quantum.PhaseOracle
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -2191,9 +2192,8 @@ private theorem copyCircuit_accept_norm_sq {n r : ℕ} (hn : 6 ≤ n) (hr : r < 
          (1 / 2 : ℝ) * ‖inner ℂ (preimageState σ) (copyWitnessSlice hr φ ext)‖ ^ 2) := by
   intro W out
   rw [← norm_sq_bitProj_add_compl (copyCoinFin n r hr),
-    copyCircuit_branch_true hn hr hUn hφ, copyCircuit_branch_false hn hr U hφ,
-    Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun ext _ => by ring
+    copyCircuit_branch_true hn hr hUn hφ, copyCircuit_branch_false hn hr U hφ]
+  sum_ring
 
 /-- Single-copy soundness on any NO permutation `σ`: applying copy `r` and projecting onto
 `out_r = true` shrinks squared norm by at least `3 / 4`, for any `φ` with `AncZero n r φ`. -/
@@ -4033,23 +4033,13 @@ private theorem avgPivot_sub {n : ℕ} (hn : 6 ≤ n) (J : Finset (Bucket n)) (g
 private theorem avgPivot_mul {n : ℕ} (hn : 6 ≤ n) (J : Finset (Bucket n)) (g : BucketMap n)
     (C : ℝ) (f : BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ) :
     avgPivot hn J g (fun c π => C * f c π) = C * avgPivot hn J g f := by
-  simp only [avgPivot, ← Finset.mul_sum]
-  simp_rw [mul_left_comm _ C, ← Finset.mul_sum]
-  ring
+  sum_ring [avgPivot]
 
 private theorem avgPivot_sum {n : ℕ} {α : Type*} (hn : 6 ≤ n) (J : Finset (Bucket n))
     (g : BucketMap n) (t : Finset α)
     (G : α → BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ) :
     avgPivot hn J g (fun c π => ∑ x ∈ t, G x c π) = ∑ x ∈ t, avgPivot hn J g (G x) := by
-  simp only [avgPivot]
-  have h1 (c : BucketMap n) :
-      ((specPermFinset hn (pivSpec J g c)).card : ℝ)⁻¹ *
-        ∑ π ∈ specPermFinset hn (pivSpec J g c), ∑ x ∈ t, G x c π =
-      ∑ x ∈ t, ((specPermFinset hn (pivSpec J g c)).card : ℝ)⁻¹ *
-        ∑ π ∈ specPermFinset hn (pivSpec J g c), G x c π := by
-    rw [Finset.sum_comm, Finset.mul_sum]
-  simp_rw [h1]
-  rw [Finset.sum_comm, Finset.mul_sum]
+  sum_ring [avgPivot]
 
 private theorem avgPivot_mono {n : ℕ} (hn : 6 ≤ n) (J : Finset (Bucket n)) (g : BucketMap n)
     {f₁ f₂ : BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ}
@@ -4099,8 +4089,7 @@ private theorem avg_bucketSwap_eq {n : ℕ} (hn : 6 ≤ n) {ι α : Type*} [Fint
     (s.card : ℝ)⁻¹ * ∑ a ∈ s, (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι,
       ((specPermFinset hn (modSpec J g (f a))).card : ℝ)⁻¹ *
         ∑ σ ∈ specPermFinset hn (modSpec J g (f a)), P i σ := by
-  simp_rw [avgPivot_mul, avgPivot_sum, avgPivot_bucketSwap]
-  rw [← Finset.mul_sum, Finset.sum_comm, mul_left_comm, Finset.mul_sum]
+  sum_ring [avgPivot_mul, avgPivot_sum, avgPivot_bucketSwap]
 
 private theorem sum_disjoint_bucketPair_le {n : ℕ} (hn : 6 ≤ n) (U : Finset (Bucket n))
     (b₁ b₂ : Bool) (a₁ a₂ : BucketMap n) (hne : ∀ v ∈ U, b₁ ≠ b₂ ∨ a₁ v ≠ a₂ v)
@@ -4357,9 +4346,7 @@ private theorem quadPot_forward_step_diff_eq {n W : ℕ} (hn : 6 ≤ n)
       ∑ y : Fin n → Bool, ‖activeSlice A active (quadMix hn J F ψ' c π) y‖ ^ 2 =
       ∑ z : Fin n → Bool, ‖V' z‖ ^ 2 :=
     (Fintype.sum_equiv π (fun z => ‖V' z‖ ^ 2) _ fun z => by rw [hact2 z]).symm
-  rw [hin_sum, hre2, Finset.sum_sub_distrib]
-  change _ - _ = _
-  ring
+  sum_ring [hin_sum, hre2]
 
 /-- Unified bucket-swap perturbation formula on the `halfBit = false` (YES-side) and
 `halfBit = true, a ≠ c v` (NO-side) regions for `quadPot_forward_step_pointwise_le`. -/

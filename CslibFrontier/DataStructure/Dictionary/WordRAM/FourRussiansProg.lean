@@ -17,9 +17,9 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import Mathlib.Tactic.Ring
 
 /-!
 # Generic Precomputed Four-Russians Word-RAM Lookup Tables (`FourRussiansProg`)
@@ -352,21 +352,12 @@ private theorem valid_arith {p : FRTablesParams} {frontier : ℕ}
   have hbw : p.b ≤ p.w := by omega
   have hpB_lt : p.powB * p.b < 2 ^ p.w := by
     rw [hv.powB_eq]
-    calc 2 ^ p.b * p.b ≤ 2 ^ p.b * 2 ^ p.b := Nat.mul_le_mul_left _ (@Nat.lt_two_pow_self p.b).le
-      _ = 2 ^ (2 * p.b) := by rw [← Nat.pow_add, Nat.two_mul]
-      _ < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    have : p.b < 2 ^ p.b := Nat.lt_two_pow_self
+    nat_log
   have hpK_lt : p.powBHalf * p.b * p.b * p.b < 2 ^ p.w := by
     rw [hv.powBHalf_eq]
-    have hbh : 2 ^ (p.b / 2) ≤ 2 ^ p.b := Nat.pow_le_pow_right two_pos (by omega)
-    have hbp := (@Nat.lt_two_pow_self p.b).le
-    calc 2 ^ (p.b / 2) * p.b * p.b * p.b
-        ≤ 2 ^ p.b * 2 ^ p.b * 2 ^ p.b * 2 ^ p.b :=
-          Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul hbh hbp) hbp) hbp
-      _ = 2 ^ (4 * p.b) := by
-          rw [← Nat.pow_add, ← Nat.pow_add, ← Nat.pow_add]
-          congr 1
-          omega
-      _ < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two hv.four_b_lt_w
+    have : p.b < 2 ^ p.b := Nat.lt_two_pow_self
+    nat_log
   have hbase_lt : p.base < frontier := by
     have hpop := hv.pop_in_bounds
     have h2 : 2 ≤ packedWords p.powB p.b p.w := by
@@ -1707,20 +1698,10 @@ private theorem limb_log_eq {b v d k : ℕ} (hv0 : 0 < v) (hd : 0 < d)
   have hlt1 : v < (d + 1) * 2 ^ (k * b) := by
     rw [hpow]
     exact (Nat.div_lt_iff_lt_mul hBpow).mp (by omega)
-  have h1 := Nat.pow_log_le_self 2 hd.ne'
-  have h2 := Nat.lt_pow_succ_log_self Nat.one_lt_two d
-  have hlo : 2 ^ (k * b + Nat.log 2 d) ≤ v := by
-    rw [Nat.pow_add]
-    exact (Nat.mul_le_mul_left _ h1).trans (by
-      rw [mul_comm]
-      exact hdiv)
-  have hhi : v < 2 ^ (k * b + Nat.log 2 d + 1) := by
-    rw [Nat.pow_succ, Nat.pow_add]
-    calc v < (d + 1) * 2 ^ (k * b) := hlt1
-      _ ≤ (2 ^ (Nat.log 2 d + 1)) * 2 ^ (k * b) := Nat.mul_le_mul_right _ h2
-      _ = 2 ^ (k * b) * 2 ^ Nat.log 2 d * 2 := by
-          rw [Nat.pow_succ]
-          ring
+  have h1 : d + 1 ≤ 2 ^ (Nat.log 2 d + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two d
+  have hlo : 2 ^ (k * b + Nat.log 2 d) ≤ v :=
+    (by nat_log : 2 ^ (k * b + Nat.log 2 d) ≤ d * 2 ^ (k * b)).trans hdiv
+  have hhi : v < 2 ^ (k * b + Nat.log 2 d + 1) := hlt1.trans_le (by nat_log)
   exact le_antisymm (Nat.le_log_of_pow_le Nat.one_lt_two hlo)
     (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow hv0.ne' hhi))
 

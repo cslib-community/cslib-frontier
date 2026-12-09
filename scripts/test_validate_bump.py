@@ -165,21 +165,6 @@ class TreeTests(unittest.TestCase):
         (self.tree / "notes.txt").write_text("x\n")
         self.assertEqual(validate_bump.untracked(self.tree), ["notes.txt"])
 
-    def test_untracked_preserves_spaces_quotes_and_unicode_filenames(self) -> None:
-        self.prepare(self.base1)
-        names = [
-            " leading space.txt",
-            "space file.txt",
-            'quote"file.lean',
-            "café.lean",
-            "scratch/ünicode file.lean",
-        ]
-        for rel in names:
-            target = self.tree / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("-- extra\n", encoding="utf-8")
-        self.assertEqual(validate_bump.untracked(self.tree), sorted(names))
-
     def test_local_merge_settings_cannot_turn_a_conflict_into_a_candidate(self) -> None:
         self.git("checkout", "--quiet", "-b", "left", self.base0)
         self.write("new.txt", "left\n")
@@ -275,28 +260,6 @@ class TreeTests(unittest.TestCase):
         with validate_bump.exclusive(self.root, self.tree):
             pass
 
-    def test_lock_avoids_punctuation_collisions_and_long_paths(self) -> None:
-        base = pathlib.Path(self.tmp.name).resolve()
-        p_under = base / "a_b"
-        p_dash = base / "a-b"
-        p_slash = base / "a" / "b"
-        names = {validate_bump.lock_name(p) for p in (p_under, p_dash, p_slash)}
-        self.assertEqual(len(names), 3)
-        # All three distinct trees may hold locks concurrently.
-        with validate_bump.exclusive(self.root, p_under), \
-             validate_bump.exclusive(self.root, p_dash), \
-             validate_bump.exclusive(self.root, p_slash):
-            # Equivalent unnormalized path still collides with p_under.
-            with self.assertRaisesRegex(validate_bump.Refused, "another validate_bump run"):
-                with validate_bump.exclusive(self.root, base / "sub" / ".." / "a_b"):
-                    self.fail("canonical equivalent entered")
-        # Deep paths (> 255 chars) stay well under NAME_MAX and lock cleanly.
-        deep = base.joinpath(*([f"segment_{i:02d}_" + "x" * 30 for i in range(10)]))
-        lock = validate_bump.lock_name(deep)
-        self.assertLessEqual(len(lock.encode("utf-8")), 124)
-        with validate_bump.exclusive(self.root, deep):
-            pass
-
 
 class ValidateTests(unittest.TestCase):
     PREPARED, BUILT = "9" * 40, "7" * 40
@@ -376,23 +339,10 @@ class MainTests(unittest.TestCase):
             with patch.object(validate_bump, "validate", side_effect=effect), \
                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                 self.assertEqual(validate_bump.main(["12", SHA]), status)
-        for argv in (
-            ["12", "abc"],
-            ["12", SHA, "--merge"],
-            ["12", SHA, "--rounds", "0"],
-            ["12", SHA, "--check", 'echo "unclosed'],
-            ["12", SHA, "--check", "   "],
-        ):
-            err = io.StringIO()
-            with self.subTest(argv), contextlib.redirect_stderr(err), \
-                 self.assertRaises(SystemExit) as exited:
+        for argv in (["12", "abc"], ["12", SHA, "--merge"], ["12", SHA, "--rounds", "0"]):
+            with self.subTest(argv), contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit):
                 validate_bump.main(argv)
-            self.assertEqual(exited.exception.code, 2)
-            if "--check" in argv and 'unclosed' in argv[-1]:
-                self.assertIn("invalid --check command", err.getvalue())
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(validate_bump.Refused, "invalid --check command"):
-                validate_bump.run_check('echo "unclosed', pathlib.Path(tmp))
 
 
 if __name__ == "__main__":

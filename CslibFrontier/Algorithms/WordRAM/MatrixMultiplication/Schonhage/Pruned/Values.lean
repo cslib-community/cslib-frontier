@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Values and flat addresses of the native recursion
@@ -37,10 +38,8 @@ open Finset
 theorem leafIndex_cons {n : ℕ} (lam : Term) (v : Leaf n) :
     (Encoding.leafIndex (Fin.cons lam v)).val =
       (Encoding.termDigits.symm lam).val + 10 * (Encoding.leafIndex v).val := by
-  simp only [Encoding.leafIndex, finFunctionFinEquiv_apply, Fin.sum_univ_succ,
-    Fin.cons_zero, Fin.cons_succ, Fin.val_zero, pow_zero, mul_one, Fin.val_succ,
-    pow_succ, mul_sum]
-  exact congrArg _ (sum_congr rfl fun _ _ => by ring)
+  sum_ring [Encoding.leafIndex, finFunctionFinEquiv_apply, Fin.sum_univ_succ,
+    Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ, pow_succ]
 
 /-- The native prefix/stride update selects exactly the existing mathematical child slice. -/
 theorem slice_strided {n : ℕ} (a : ℕ → ℤ) (p s : ℕ) (lam : Term) :

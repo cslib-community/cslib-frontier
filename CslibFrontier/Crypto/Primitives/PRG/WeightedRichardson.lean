@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.SmallBias.Powering
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -522,12 +523,7 @@ private theorem sum_expanderMatrixProd_mul {V D S : Type*} [Fintype V] [Fintype 
       ∑ m : S, 𝔼 v : V, f m v * (G.walk ^ 1) (g m) v := by
     have hstep (v : V) (i : D) :
         ∑ t : S, (A v * B (G.neighbor v i)) s t * φ t = ∑ m : S, f m v * g m (G.neighbor v i) := by
-      simp_rw [Matrix.mul_apply, Finset.sum_mul]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun m _ => by
-        dsimp only [f, g]
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun t _ => mul_assoc _ _ _
+      sum_ring [Matrix.mul_apply, f, g]
     simp_rw [Finset.expect_mul]
     rw [← Finset.expect_sum_comm]
     refine (Finset.expect_congr rfl fun v _ => ?_).trans (Finset.expect_sum_comm _ _ _)

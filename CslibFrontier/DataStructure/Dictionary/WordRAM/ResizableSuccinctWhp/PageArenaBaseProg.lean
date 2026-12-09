@@ -18,6 +18,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfi
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bit-Packed Page-Arena Layout, Accessors, and `O(1)` Virtual Translation (`PageArenaBaseProg`)
@@ -48,7 +49,8 @@ virtual-to-physical translation (`pageToPhysBoundedProg`, `pageReadVirtBoundedPr
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.extractPageUnperm_congr`,
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.decodePageJob_eq_idle_iff`,
+  `extractPageUnperm_congr`, `extractPageUnperm_of_clean`,
   `extractPageUnperm_of_dir`, `extractPageUnperm_of_tail`, `extractPageUnperm_of_job`,
   `extractPageUnperm_of_sideMeta`, `extractPagePair_writePageOf`, `extractPagePair_writeOwner`,
   `extractPagePair_writeTailRes`, `extractPagePair_writeTailOwner`, `arenaPairAt_congr`.
@@ -287,6 +289,13 @@ end PageArenaLayout
   cases j with
   | idle => rfl
   | promote s _ | demoteSwap s _ | demoteBuild s _ => cases s <;> rfl
+
+/-- Characterization of when `decodePageJob` decodes to `PageJob.idle`. -/
+theorem decodePageJob_eq_idle_iff (kind sideNat cur : ℕ) :
+    decodePageJob kind sideNat cur = .idle ↔ kind = 0 ∨ 4 ≤ kind := by
+  unfold decodePageJob
+  split_ifs <;> simp_all
+  omega
 
 /-- Extract `PagePairState` from memory words according to `L`. -/
 @[expose] def extractPagePair (L : PageArenaLayout) (mem : ℕ → ℕ) : PagePairState where
@@ -598,7 +607,7 @@ private theorem extractPagePair_of_parts {L : PageArenaLayout} {m₁ m₂ : ℕ 
   exact ⟨h2, hfp, htc, hth, hdir.1, hdir.2.1, hdir.2.2, htail.1, htail.2.1, htail.2.2, hjb⟩
 
 private theorem extractPagePair_hdr_fields_eq {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
-    (hh : ∀ k < 9, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k)) :
+    (hh : ∀ k, 3 ≤ k → k ≤ 8 → m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k)) :
     (extractPagePair L m₁).fullPages = (extractPagePair L m₂).fullPages ∧
     (extractPagePair L m₁).tailCount = (extractPagePair L m₂).tailCount ∧
     (extractPagePair L m₁).tailHead = (extractPagePair L m₂).tailHead := by
@@ -607,7 +616,7 @@ private theorem extractPagePair_hdr_fields_eq {L : PageArenaLayout} {m₁ m₂ :
   refine ⟨?_, ?_, ?_⟩
   all_goals
     ext side
-    cases side <;> exact hh _ (by decide)
+    cases side <;> exact hh _ (by decide) (by decide)
 
 /-- Update the directory components of `extractPageUnperm` when headers and tail reads agree. -/
 theorem extractPageUnperm_of_dir {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
@@ -624,7 +633,8 @@ theorem extractPageUnperm_of_dir {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
         cleanOff := m₂ (L.hdrBase + 12)
         st := { extractPagePair L m₂ with
           pageOf := po, ownerSide := os, ownerVp := ov } } := by
-  obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq fun k hk => hh k (by omega)
+  obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq
+    fun k _ _ => hh k (by omega)
   obtain ⟨htr, htos, htor⟩ := extractPagePair_tail_eq_of htail
   have hjb : (extractPagePair L m₁).job = (extractPagePair L m₂).job := by
     unfold extractPagePair
@@ -649,7 +659,8 @@ theorem extractPageUnperm_of_tail {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ
         cleanOff := m₂ (L.hdrBase + 12)
         st := { extractPagePair L m₂ with
           tailRes := tr, tailOwnerSide := tos, tailOwnerRing := tor } } := by
-  obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq fun k hk => hh k (by omega)
+  obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq
+    fun k _ _ => hh k (by omega)
   obtain ⟨hpo, hos, hov⟩ := extractPagePair_dir_eq_of hdir
   have hjb : (extractPagePair L m₁).job = (extractPagePair L m₂).job := by
     unfold extractPagePair
@@ -675,7 +686,7 @@ theorem extractPageUnperm_of_job {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
         cleanOff := m₂ (L.hdrBase + 12)
         st := { extractPagePair L m₂ with job := jb } } := by
   obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq
-    fun k hk => hh k (by omega) (by omega) (by omega) (by omega)
+    fun k hk1 hk2 => hh k (by omega) (by omega) (by omega) (by omega)
   obtain ⟨hpo, hos, hov⟩ := extractPagePair_dir_eq_of hdir
   obtain ⟨htr, htos, htor⟩ := extractPagePair_tail_eq_of htail
   unfold extractPageUnperm
@@ -716,20 +727,27 @@ theorem extractPageUnperm_of_sideMeta {L : PageArenaLayout} {m₁ m₂ : ℕ →
       ⟨hpo, hos, hov⟩ ⟨htr, htos, htor⟩ hjb,
     hh 0 (by decide) (by decide), hh 1 (by decide) (by decide), hh 12 (by decide) (by decide)]
 
-private theorem extractPagePair_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
-    (heq : ∀ a ∈ L.metaSet, m₁ a = m₂ a) :
-    extractPagePair L m₁ = extractPagePair L m₂ := by
-  have hs : ∀ k < 14, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k) := fun k hk =>
-    heq _ (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))
-  obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq fun k hk => hs k (by omega)
-  exact extractPagePair_of_parts (hs 2 (by decide)) hfp htc hth
-    (extractPagePair_dir_eq_of (L := L) fun d hlt =>
-      readPacked_congr hw (fun a ha => heq a (Or.inl (Or.inr ha))) hlt)
-    (extractPagePair_tail_eq_of (L := L) fun t hlt =>
-      readPacked_congr hw (fun a ha => heq a (Or.inr ha)) hlt)
-    (by
-      unfold extractPagePair
-      rw [hs 9 (by decide), hs 10 (by decide), hs 11 (by decide)])
+/-- Update `extractPageUnperm` when only the clean headers (`0, 1, 12`) may differ while headers
+`2..11`, `L.dirSet`, and `L.tailSet` agree. -/
+theorem extractPageUnperm_of_clean {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
+    (hh : ∀ k, 2 ≤ k → k ≤ 11 → m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k))
+    (hdir : ∀ a ∈ L.dirSet, m₁ a = m₂ a) (htail : ∀ a ∈ L.tailSet, m₁ a = m₂ a) :
+    extractPageUnperm L m₁ =
+      ⟨extractPagePair L m₂, m₁ (L.hdrBase + 0), m₁ (L.hdrBase + 1), m₁ (L.hdrBase + 12)⟩ := by
+  obtain ⟨hfp, htc, hth⟩ := extractPagePair_hdr_fields_eq
+    fun k hk1 hk2 => hh k (by omega) (by omega)
+  obtain ⟨hpo, hos, hov⟩ := extractPagePair_dir_eq_of (L := L)
+    fun _ hlt => readPacked_congr hw hdir hlt
+  obtain ⟨htr, htos, htor⟩ := extractPagePair_tail_eq_of (L := L)
+    fun _ hlt => readPacked_congr hw htail hlt
+  have hjb : (extractPagePair L m₁).job = (extractPagePair L m₂).job := by
+    unfold extractPagePair
+    rw [hh 9 (by decide) (by decide), hh 10 (by decide) (by decide),
+      hh 11 (by decide) (by decide)]
+  have hst := extractPagePair_of_parts (hh 2 (by decide) (by decide)) hfp htc hth
+    ⟨hpo, hos, hov⟩ ⟨htr, htos, htor⟩ hjb
+  dsimp only [extractPageUnperm]
+  rw [hst]
 
 /-- Congruence: `extractPageUnperm L` depends only on memory inside `L.metaSet`. -/
 theorem extractPageUnperm_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
@@ -737,8 +755,10 @@ theorem extractPageUnperm_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} 
     extractPageUnperm L m₁ = extractPageUnperm L m₂ := by
   have hs : ∀ k < 14, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k) := fun k hk =>
     heq _ (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))
-  unfold extractPageUnperm
-  rw [extractPagePair_congr hw heq, hs 0 (by decide), hs 1 (by decide), hs 12 (by decide)]
+  rw [extractPageUnperm_of_clean hw (fun k hk1 hk2 => hs k (by omega))
+    (fun a ha => heq a (Or.inl (Or.inr ha))) (fun a ha => heq a (Or.inr ha)),
+    hs 0 (by decide), hs 1 (by decide), hs 12 (by decide)]
+  rfl
 
 /-- Congruence: `arenaPairAt L · p` (`p < L.nCap`) depends only on `L.itemSet`. -/
 theorem arenaPairAt_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
@@ -796,9 +816,7 @@ theorem clientState_pageReadScalarPairProg (x : ℕ × ℕ) (s : Memory.State) :
 @[simp] theorem memoryCost_pageReadScalarPairProg (x : ℕ × ℕ) (s : Memory.State) :
     memoryCost (pageReadScalarPairProg x) s = 2 := by
   rcases x with ⟨a₁, a₂⟩
-  unfold pageReadScalarPairProg
-  rw [Realization.memoryCost_bind', memoryCost_read, clientState_read,
-    Realization.memoryCost_bind', memoryCost_read, memoryCost_pure]
+  prog_cost [pageReadScalarPairProg]
 
 private theorem clientResult_bind_pageReadScalarPairProg {α : Type} (a₁ a₂ : ℕ) (s : Memory.State)
     (k : ℕ × ℕ → Memory.Prog α) :
@@ -837,9 +855,7 @@ def pageWriteScalarTripleProg : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ)) �
     (x : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     memoryCost (pageWriteScalarTripleProg x) s = 3 := by
   rcases x with ⟨⟨_, _, _⟩, ⟨_, _, _⟩⟩
-  unfold pageWriteScalarTripleProg
-  rw [Realization.memoryCost_bind', memoryCost_write, Realization.memoryCost_bind',
-    memoryCost_write, memoryCost_write]
+  prog_cost [pageWriteScalarTripleProg]
 
 theorem rwConfined_pageWriteScalarTripleProg {a₁ a₂ a₃ v₁ v₂ v₃ : ℕ} {R W : Set ℕ}
     {s : Memory.State} (h₁ : a₁ ∈ W) (h₂ : a₂ ∈ W) (h₃ : a₃ ∈ W) :

@@ -572,11 +572,9 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
             (fun _ _ => Nat.zero_le _)
         obtain ⟨hsafe_rc, hrc_ft⟩ := readCompMeta_spec (w := w) ⟨compMetaBase, liftMetaBase, k⟩
           (s := t) h16 (by dsimp only; omega) (by dsimp only; omega)
-        have hrc_eq := hrc_ft.mono le_rfl
-          (Q' := fun res s' => res = ⟨r.numVerts, r.compLocal.length, eb, lb⟩ ∧ s' = t)
-          fun _ _ ⟨hr, hs⟩ =>
-            ⟨hr.trans (by rw [hmeta_t.numVerts_eq ⟨k, hk⟩, hmeta_t.numEdges_eq ⟨k, hk⟩]), hs⟩
-        obtain ⟨-, -, -, hres_rc, hst_rc⟩ := framedTriple_iff_realization.mp hrc_eq
+        obtain ⟨_, _, hres_rc, hst_rc, hrc_eq, -, hr_rc, hs_rc⟩ := hrc_ft.exists_eq
+        rw [hmeta_t.numVerts_eq ⟨k, hk⟩, hmeta_t.numEdges_eq ⟨k, hk⟩] at hr_rc
+        subst hr_rc hs_rc
         obtain ⟨hsafe_ev, hev_ft⟩ := evalAndLiftDTComp_spec (r := r) (eb := eb) (lb := lb)
           (fcBase := fcBase) (fcLen := fcLen) h16 htwf (hmeta_t.numVerts_le ⟨k, hk⟩)
           (hmeta_t.lift_injective ⟨k, hk⟩) (hmeta_t.compGlobal_verts ⟨k, hk⟩)
@@ -857,7 +855,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
         (32 * H_rem.length + 3 * nConglom + 4) ∅ fun r' t' => r' = cr ∧ t' = s₃ := by
       unfold pr02SolveHRemPrep
       framed_triple
-    obtain ⟨-, -, -, hres_prep, hst_prep⟩ := framedTriple_iff_realization.mp hprep
+    obtain ⟨_, _, hres_prep, hst_prep, -, -, rfl, rfl⟩ := hprep.exists_eq
     refine ⟨⟨h16, fun h => absurd h hm0, fun _ => ?_⟩, ?_⟩
     · unfold pr02SolveHRemNonEmptySafe pr02SolveHRemPrepSafe retagIndexedProgSafe liftHRemProgSafe
       dsimp only [d]
