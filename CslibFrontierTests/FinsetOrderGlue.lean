@@ -65,4 +65,11 @@ example : optionalValues = glue selected card_selected
     exact (not_not.mp ha).symm
   · decide +kernel
 
+/-- Elements strictly below the `i`-th enumerated element of a finite set number `i.val`. -/
+example :
+    (selected.filter fun a => a < selected.orderEmbOfFin card_selected 0).card = 0 ∧
+      (selected.filter fun a => a < selected.orderEmbOfFin card_selected 1).card = 1 :=
+  ⟨card_filter_lt_orderEmbOfFin selected card_selected 0,
+    card_filter_lt_orderEmbOfFin selected card_selected 1⟩
+
 end CslibFrontierTests.FinsetOrderGlue

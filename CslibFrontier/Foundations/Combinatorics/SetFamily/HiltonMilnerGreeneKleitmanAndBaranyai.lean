@@ -347,40 +347,6 @@ private lemma resWt_isSome_of_mem_walkEdges {n : ℕ} {lt : Fin n → Fin n → 
     · exact hw.left
     · exact resWt_isSome_of_mem_walkEdges hw.right he'
 
-private lemma card_filter_snd_eq_sum_ind {α : Type*} [Fintype α] [DecidableEq α]
-    (E : Finset (α × α)) (w : α) :
-    ((E.filter fun e => e.snd = w).card : ℤ) = ∑ u : α, if (u, w) ∈ E then (1 : ℤ) else 0 := by
-  have hcard : (E.filter fun e => e.snd = w).card = ∑ u : α, if (u, w) ∈ E then 1 else 0 := by
-    rw [← Finset.card_filter]
-    refine Finset.card_bij (fun e _ => e.fst) ?_ ?_ ?_
-    · intro e he
-      have he' := Finset.mem_filter.mp he
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, he'.right ▸ he'.left⟩
-    · intro e₁ h₁ e₂ h₂ heq
-      exact Prod.ext heq
-        ((Finset.mem_filter.mp h₁).right.trans (Finset.mem_filter.mp h₂).right.symm)
-    · intro u hu
-      exact ⟨(u, w), Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hu).right, rfl⟩, rfl⟩
-  rw [hcard, Nat.cast_sum]
-  exact Finset.sum_congr rfl fun u _ => by split_ifs <;> rfl
-
-private lemma card_filter_fst_eq_sum_ind {α : Type*} [Fintype α] [DecidableEq α]
-    (E : Finset (α × α)) (w : α) :
-    ((E.filter fun e => e.fst = w).card : ℤ) = ∑ u : α, if (w, u) ∈ E then (1 : ℤ) else 0 := by
-  have hcard : (E.filter fun e => e.fst = w).card = ∑ u : α, if (w, u) ∈ E then 1 else 0 := by
-    rw [← Finset.card_filter]
-    refine Finset.card_bij (fun e _ => e.snd) ?_ ?_ ?_
-    · intro e he
-      have he' := Finset.mem_filter.mp he
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, he'.right ▸ he'.left⟩
-    · intro e₁ h₁ e₂ h₂ heq
-      exact Prod.ext
-        ((Finset.mem_filter.mp h₁).right.trans (Finset.mem_filter.mp h₂).right.symm) heq
-    · intro u hu
-      exact ⟨(w, u), Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hu).right, rfl⟩, rfl⟩
-  rw [hcard, Nat.cast_sum]
-  exact Finset.sum_congr rfl fun u _ => by split_ifs <;> rfl
-
 private lemma sum_splitV_eq {n : ℕ} (g : SplitV n → ℤ) :
     (∑ u : SplitV n, g u) =
       g vT + g vS + ((∑ z : Fin n, g (vOut z)) + ∑ z : Fin n, g (vIn z)) := by
@@ -489,15 +455,30 @@ private lemma exists_flow_cost_add_of_simple_cycle {n : ℕ} {lt : Fin n → Fin
       ind sA v + ind (fA x) v + ∑ z ∈ univ.erase x, ind (fA z) v =
         ind v sA + ind v (fA x) + ∑ z ∈ univ.erase x, ind v (fA z) :=
     fun v sA sB fA fB x hsum hsB1 hsB2 hfB1 hfB2 => by
+      have hcard_filt :
+          ∀ (q : SplitV n → SplitV n × SplitV n) (proj : SplitV n × SplitV n → SplitV n),
+            Function.Injective q → (∀ u, proj (q u) = v) → (∀ e, proj e = v → ∃ u, q u = e) →
+            ((E.filter fun e => proj e = v).card : ℤ) =
+              ∑ u : SplitV n, if q u ∈ E then (1 : ℤ) else 0 := fun q proj hq hproj hsurj => by
+        have heq : (E.filter fun e => proj e = v) = (univ.filter fun u => q u ∈ E).image q := by
+          ext e
+          simp only [Finset.mem_filter, Finset.mem_image, Finset.mem_univ, true_and]
+          exact ⟨fun ⟨he, hp⟩ => let ⟨u, hu⟩ := hsurj e hp; ⟨u, hu.symm ▸ he, hu⟩,
+            fun ⟨u, hu, he⟩ => he ▸ ⟨hu, hproj u⟩⟩
+        rw [heq, Finset.card_image_of_injective _ hq, ← Finset.sum_boole]
       have hin : ((E.filter fun e => e.snd = v).card : ℤ) =
           ind sA v + ind (fA x) v + ∑ z ∈ univ.erase x, ind (fA z) v := by
-        rw [card_filter_snd_eq_sum_ind, hsum (fun u => ind u v), hsB1,
-          Finset.sum_eq_zero fun z _ => hfB1 z, ← Finset.add_sum_erase _ _ (mem_univ x)]
+        rw [hcard_filt (fun u => (u, v)) Prod.snd (fun _ _ h => (Prod.mk.inj h).left)
+            (fun _ => rfl) (fun e he => ⟨e.fst, Prod.ext rfl he.symm⟩),
+          hsum (fun u => ind u v), hsB1, Finset.sum_eq_zero fun z _ => hfB1 z,
+          ← Finset.add_sum_erase _ _ (mem_univ x)]
         ring
       have hout : ((E.filter fun e => e.fst = v).card : ℤ) =
           ind v sA + ind v (fA x) + ∑ z ∈ univ.erase x, ind v (fA z) := by
-        rw [card_filter_fst_eq_sum_ind, hsum (fun u => ind v u), hsB2,
-          Finset.sum_eq_zero fun z _ => hfB2 z, ← Finset.add_sum_erase _ _ (mem_univ x)]
+        rw [hcard_filt (fun u => (v, u)) Prod.fst (fun _ _ h => (Prod.mk.inj h).right)
+            (fun _ => rfl) (fun e he => ⟨e.snd, Prod.ext he.symm rfl⟩),
+          hsum (fun u => ind v u), hsB2, Finset.sum_eq_zero fun z _ => hfB2 z,
+          ← Finset.add_sum_erase _ _ (mem_univ x)]
         ring
       rw [← hin, ← hout, hindeg_eq_outdeg v]
   -- Note: `fEZ x x` should be `0` identically (`lt` is irreflexive); we define `fE'` with `x ≠ y`.
@@ -813,6 +794,16 @@ private lemma exists_nodup_walk_le {n : ℕ} {lt : Fin n → Fin n → Prop} [De
       obtain ⟨w', h1, h2, h3, h4, h5⟩ := ih w_short hshort_len hshort_ok
       exact ⟨w', h1, h2, h3.trans hhead, h4.trans hlast, h5.trans hshort_wt⟩
 
+private lemma card_filter_rel_lt_of_trans {α : Type*} [Fintype α] {R : α → α → Prop}
+    [DecidableRel R] (htrans : ∀ a b c, R a b → R b c → R a c) (hirr : ∀ x, ¬ R x x)
+    {x y : α} (hxy : R x y) :
+    (univ.filter fun z : α => R y z).card < (univ.filter fun z : α => R x z).card := by
+  refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr
+    ⟨fun z hz => Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, htrans x y z hxy (Finset.mem_filter.mp hz).right⟩,
+     fun heq => hirr y (Finset.mem_filter.mp
+       (heq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxy⟩)).right⟩)
+
 /-- Every vertex of Frank's residual graph is reachable from `vS` by a valid residual walk. -/
 private lemma exists_resWalk_from_vS {n : ℕ} {lt : Fin n → Fin n → Prop} [DecidableRel lt]
     (htrans : ∀ a b c, lt a b → lt b c → lt a c) (hirr : ∀ x, ¬ lt x x)
@@ -853,16 +844,8 @@ private lemma exists_resWalk_from_vS {n : ℕ} {lt : Fin n → Fin n → Prop} [
             Finset.single_le_sum (f := fun z => f.fE z y) (fun _ _ => Nat.zero_le _)
               (Finset.mem_univ x)
           have := f.hcons_in y; have := f.hv_le y; omega
-        have hsub : (univ.filter fun z : Fin n => lt y z) ⊂ (univ.filter fun z : Fin n => lt x z) :=
-          Finset.ssubset_iff_subset_ne.mpr
-            ⟨fun z hz => Finset.mem_filter.mpr
-              ⟨Finset.mem_univ _, htrans x y z hy_lt (Finset.mem_filter.mp hz).right⟩,
-             fun heq => by
-               have : y ∈ univ.filter fun z : Fin n => lt y z :=
-                 heq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hy_lt⟩
-               exact hirr y (Finset.mem_filter.mp this).right⟩
-        have hcard_lt : (univ.filter fun z : Fin n => lt y z).card ≤ m := by
-          have := Finset.card_lt_card hsub; omega
+        have hcard_lt : (univ.filter fun z : Fin n => lt y z).card ≤ m :=
+          Nat.le_of_lt_succ ((card_filter_rel_lt_of_trans htrans hirr hy_lt).trans_le hm)
         obtain ⟨w, hw_ok, hw_head, hw_last⟩ := ih y hcard_lt hy_v1
         have hw_ne : w ≠ [] := fun h => by simp [h] at hw_head
         let w' := w.dropLast ++ [vOut y, vIn y, vOut x]
@@ -918,16 +901,6 @@ private lemma eq_one_or_existsUnique_of_add_sum_eq_one {α : Type*} [Fintype α]
       (Finset.subset_univ ({y, z} : Finset α)) (fun _ _ _ => Nat.zero_le _)
     rw [Finset.sum_pair (Ne.symm hne)] at hle
     omega
-
-private lemma card_filter_rel_lt_of_trans {α : Type*} [Fintype α] {R : α → α → Prop}
-    [DecidableRel R] (htrans : ∀ a b c, R a b → R b c → R a c) (hirr : ∀ x, ¬ R x x)
-    {x y : α} (hxy : R x y) :
-    (univ.filter fun z : α => R y z).card < (univ.filter fun z : α => R x z).card := by
-  refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr
-    ⟨fun z hz => Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, htrans x y z hxy (Finset.mem_filter.mp hz).right⟩,
-     fun heq => hirr y (Finset.mem_filter.mp
-       (heq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxy⟩)).right⟩)
 
 /-- Active-vertex chain extraction: every `fV x = 1` vertex belongs to a unique chain starting at
 `fS = 1` and ending at `fT = 1`, along which `fE x_i x_{i+1} = 1`. -/

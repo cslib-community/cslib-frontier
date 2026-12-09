@@ -878,15 +878,8 @@ private theorem common_zeros_congr_ringEquiv {F K : Type*} [Field F] [Finite F]
   classical
   let : Fintype F := Fintype.ofFinite F
   let : Fintype K := Fintype.ofFinite K
-  let sF : Finset (Fin n → F) := univ.filter fun x => ∀ i : Fin r, eval x (P i) = 0
-  let sK : Finset (Fin n → K) :=
-    univ.filter fun y => ∀ i : Fin r, eval y ((P i).map e.toRingHom) = 0
-  have hF : ({x : Fin n → F | ∀ i : Fin r, eval x (P i) = 0} : Set (Fin n → F)) = ↑sF := by
-    ext x; simp [sF]
-  have hK : ({y : Fin n → K | ∀ i : Fin r, eval y ((P i).map e.toRingHom) = 0} : Set (Fin n → K)) =
-      ↑sK := by
-    ext y; simp [sK]
-  rw [hF, hK, Set.ncard_coe_finset, Set.ncard_coe_finset]
+  rw [← Finset.coe_filter_univ, ← Finset.coe_filter_univ,
+    Set.ncard_coe_finset, Set.ncard_coe_finset]
   refine Finset.card_bij (fun x _ => e ∘ x) ?_ ?_ ?_
   · intro x hx
     have hx' := (mem_filter.mp hx).right
@@ -1199,11 +1192,6 @@ private theorem charP_of_card_eq_prime_pow (F : Type u) [Field F] [Fintype F]
       exact dvd_pow_self p_ch (PNat.ne_zero _)
     exact ((Nat.prime_dvd_prime_iff_eq hp_ch hp).mp (hp_ch.dvd_of_dvd_pow hdvd)).symm
   exact hp_eq ▸ hp_ch_inst
-
-private theorem ncard_setOf_eq_card_filter {α : Type*} [Fintype α]
-    (p : α → Prop) [DecidablePred p] :
-    Set.ncard {x : α | p x} = (univ.filter p).card := by
-  simpa [Finset.coe_filter] using Set.ncard_coe_finset (univ.filter p)
 
 private theorem sum_houWeight_mul_mod_eq {ι : Type*} {p f : ℕ} (hp : 2 ≤ p) (hf : 1 ≤ f)
     (ℓ : Fin f) (s : Finset ι) (a b : ι → ℕ) :
@@ -1705,7 +1693,7 @@ private theorem unified_katz_and_morenoMoreno_type0 (K : Type) [Field K] [Fintyp
         have hsum := dvd_add h2 h3
         rwa [sub_add_sub_cancel] at hsum
     set Zfin : Finset (Fin n → K) := univ.filter fun a => ∀ i : Fin r, eval a (P i) = 0
-    rw [ncard_setOf_eq_card_filter, ← hreflect Zfin.card target]
+    rw [← Finset.coe_filter_univ, Set.ncard_coe_finset, ← hreflect Zfin.card target]
     have hpt_ie : ∀ a : Fin n → K,
         (p : R) ^ M ∣
           (∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) - (if a ∈ Zfin then (1 : R) else 0) := by
@@ -1923,7 +1911,8 @@ private theorem ncard_eval_zero_add_ne_zero (F : Type u) [Field F] [Fintype F]
     Set.ncard {x : Fin n → F | eval x P = 0} +
       Set.ncard {x : Fin n → F | eval x P ≠ 0} = Fintype.card F ^ n := by
   classical
-  rw [ncard_setOf_eq_card_filter, ncard_setOf_eq_card_filter]
+  rw [← Finset.coe_filter_univ, ← Finset.coe_filter_univ,
+    Set.ncard_coe_finset, Set.ncard_coe_finset]
   have h := Finset.card_filter_add_card_filter_not (s := (univ : Finset (Fin n → F)))
     (fun x : Fin n → F => eval x P = 0)
   rwa [Finset.card_univ, Fintype.card_fun, Fintype.card_fin] at h
@@ -2183,12 +2172,7 @@ private theorem exists_normPoly_galoisField (p f s : ℕ) [Fact p.Prime]
         rw [LinearEquiv.symm_apply_apply, ← mul_assoc, Units.mul_inv, one_mul,
           LinearEquiv.apply_symm_apply]
   refine ⟨N_s, hdeg, hzero_iff, fun a ha => ?_⟩
-  have hncard_eq : Set.ncard {y : Fin s → K | eval y N_s = a} =
-      (univ.filter fun y : Fin s → K => eval y N_s = a).card := by
-    have hset : ({y : Fin s → K | eval y N_s = a} : Set (Fin s → K)) =
-        ↑(univ.filter fun y : Fin s → K => eval y N_s = a) := by ext y; simp
-    rw [hset, Set.ncard_coe_finset]
-  rw [hncard_eq]
+  rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
   have hpart_all : (∑ c : K, (univ.filter fun y : Fin s → K => eval y N_s = c).card) =
       (p ^ f) ^ s := by
     have h := Finset.card_eq_sum_card_image (eval · N_s) (univ : Finset (Fin s → K))
@@ -2227,13 +2211,6 @@ private theorem exists_normPoly_galoisField (p f s : ℕ) [Fact p.Prime]
       (p ^ f - 1) * ∑ m ∈ range s, (p ^ f) ^ m := by omega
   exact Nat.eq_of_mul_eq_mul_left (by omega : 0 < p ^ f - 1) hmul_eq
 
-private theorem sum_range_pow_int_split {q s : ℕ} (hs : 1 ≤ s) :
-    (∑ m ∈ range s, (q : ℤ) ^ m) = 1 + (q : ℤ) * ∑ m ∈ range (s - 1), (q : ℤ) ^ m := by
-  conv_lhs => rw [show s = (s - 1) + 1 by omega, Finset.sum_range_succ']
-  rw [pow_zero, Finset.mul_sum, add_comm]
-  congr 1
-  exact Finset.sum_congr rfl fun x _ => pow_succ' (q : ℤ) x
-
 /-- Norm-sum recurrence on `t + 1` disjoint blocks of sizes `s₀, …, s_t ≥ 2`. -/
 private theorem exists_normSum_exact_valuation_galoisField (p f : ℕ) [Fact p.Prime]
     (hf : 1 ≤ f) (L : List ℕ) (hL : L ≠ []) (hge2 : ∀ s ∈ L, 2 ≤ s) {B : ℕ}
@@ -2267,28 +2244,34 @@ private theorem exists_normSum_exact_valuation_galoisField (p f : ℕ) [Fact p.P
       exists_normPoly_galoisField p f s hf (by omega)
     have hNs_fiber : ∀ a : K, a ≠ 0 →
         (univ.filter fun y : Fin s → K => eval y N_s = a).card = ∑ m ∈ range s, q ^ m :=
-      fun a ha => (ncard_setOf_eq_card_filter _).symm.trans (hNs_fiber_nc a ha)
+      fun a ha => by
+        rw [← Set.ncard_coe_finset, Finset.coe_filter_univ]
+        exact hNs_fiber_nc a ha
     have hNs_zero_card : (univ.filter fun u : Fin s → K => eval u N_s = 0).card = 1 := by
       rw [show (univ.filter fun u : Fin s → K => eval u N_s = 0) = {0} by ext u; simp [hNs_zero],
         card_singleton]
     by_cases hL'_nil : L' = []
     · subst hL'_nil
       simp only [List.length_singleton, range_one, prod_singleton, List.getD_cons_zero]
-      refine ⟨N_s, 1, ∑ m ∈ range s, q ^ m, hNs_deg.trans hsB, (hNs_zero 0).mpr rfl,
-        (ncard_setOf_eq_card_filter _).trans hNs_zero_card, hNs_fiber_nc, ?_⟩
-      have hsplit := sum_range_pow_int_split (q := q) (s := s) (by omega)
-      have hcast : ((∑ m ∈ range s, q ^ m : ℕ) : ℤ) = ∑ m ∈ range s, (q : ℤ) ^ m := by
-        simp only [Nat.cast_sum, Nat.cast_pow]
-      rw [hcast, hsplit]
+      refine ⟨N_s, 1, ∑ m ∈ range s, q ^ m, hNs_deg.trans hsB, (hNs_zero 0).mpr rfl, by
+        rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
+        exact hNs_zero_card, hNs_fiber_nc, ?_⟩
+      have hcast : ((∑ m ∈ range s, q ^ m : ℕ) : ℤ) =
+          (q : ℤ) * (∑ m ∈ range (s - 1), (q : ℤ) ^ m) + 1 := by
+        rw [Nat.cast_sum, ← geom_sum_succ, Nat.sub_add_cancel (by omega : 1 ≤ s)]
+        simp only [Nat.cast_pow]
+      rw [hcast]
       ring
     · obtain ⟨G', z', u', hG'_deg, hG'_0, hz'_nc, hu'_nc, hdiff'⟩ :=
         ih hL'_nil (fun x hx => hge2 x (List.mem_cons_of_mem s hx))
           (fun x hx => hleB x (List.mem_cons_of_mem s hx))
-      have hz'_card : (univ.filter fun x : Fin L'.sum → K => eval x G' = 0).card = z' :=
-        (ncard_setOf_eq_card_filter _).symm.trans hz'_nc
+      have hz'_card : (univ.filter fun x : Fin L'.sum → K => eval x G' = 0).card = z' := by
+        rw [← Set.ncard_coe_finset, Finset.coe_filter_univ]
+        exact hz'_nc
       have hu'_card : ∀ a : K, a ≠ 0 →
-          (univ.filter fun x : Fin L'.sum → K => eval x G' = a).card = u' :=
-        fun a ha => (ncard_setOf_eq_card_filter _).symm.trans (hu'_nc a ha)
+          (univ.filter fun x : Fin L'.sum → K => eval x G' = a).card = u' := fun a ha => by
+        rw [← Set.ncard_coe_finset, Finset.coe_filter_univ]
+        exact hu'_nc a ha
       let G : MvPolynomial (Fin (s + L'.sum)) K :=
         MvPolynomial.rename (Fin.castAdd L'.sum) N_s +
           MvPolynomial.rename (Fin.natAdd s) G'
@@ -2369,36 +2352,41 @@ private theorem exists_normSum_exact_valuation_galoisField (p f : ℕ) [Fact p.P
         ring
       set z := (univ.filter fun x : Fin (s + L'.sum) → K => eval x G = 0).card
       set u := (univ.filter fun x : Fin (s + L'.sum) → K => eval x G = 1).card
-      refine ⟨G, z, u, hG_deg, hG_0, ncard_setOf_eq_card_filter _,
-        fun a ha => (ncard_setOf_eq_card_filter _).trans ?_, ?_⟩
-      · have h1 := hfiber_G a
-        have h2 := hfiber_G 1
-        rw [hu'_card a ha] at h1
-        rw [hu'_card 1 one_ne_zero] at h2
-        exact Int.ofNat_inj.mp (h1.trans h2.symm)
-      · have hz_eq := hfiber_G 0
-        have hu_eq := hfiber_G 1
-        rw [hz'_card] at hz_eq
-        rw [hu'_card 1 one_ne_zero] at hu_eq
-        change (z : ℤ) = _ at hz_eq
-        change (u : ℤ) = _ at hu_eq
-        have h1_sub_us : (1 : ℤ) - (u_s : ℤ) =
-            -(q : ℤ) * ∑ m ∈ range (s - 1), (q : ℤ) ^ m := by
-          have hcast : (u_s : ℤ) = ∑ m ∈ range s, (q : ℤ) ^ m := by
-            simp only [u_s, Nat.cast_sum, Nat.cast_pow]
-          rw [hcast, sum_range_pow_int_split (by omega)]
-          ring
-        have hdiff_cur : (z : ℤ) - (u : ℤ) =
-            (-(q : ℤ) * ∑ m ∈ range (s - 1), (q : ℤ) ^ m) * ((z' : ℤ) - (u' : ℤ)) := by
-          rw [hz_eq, hu_eq, ← h1_sub_us]
-          ring
-        rw [hdiff_cur, hdiff', List.length_cons, Finset.prod_range_succ', List.getD_cons_zero]
-        have hshift : (∏ k ∈ range L'.length,
-            -(q : ℤ) * ∑ m ∈ range ((s :: L').getD (k + 1) 0 - 1), (q : ℤ) ^ m) =
-            ∏ j ∈ range L'.length,
-              -(q : ℤ) * ∑ m ∈ range (L'.getD j 0 - 1), (q : ℤ) ^ m :=
-          Finset.prod_congr rfl fun k _ => by simp
-        rw [hshift, mul_comm]
+      refine ⟨G, z, u, hG_deg, hG_0, by
+        rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
+        rfl,
+        fun a ha => by
+          rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
+          have h1 := hfiber_G a
+          have h2 := hfiber_G 1
+          rw [hu'_card a ha] at h1
+          rw [hu'_card 1 one_ne_zero] at h2
+          exact Int.ofNat_inj.mp (h1.trans h2.symm),
+        ?_⟩
+      have hz_eq := hfiber_G 0
+      have hu_eq := hfiber_G 1
+      rw [hz'_card] at hz_eq
+      rw [hu'_card 1 one_ne_zero] at hu_eq
+      change (z : ℤ) = _ at hz_eq
+      change (u : ℤ) = _ at hu_eq
+      have h1_sub_us : (1 : ℤ) - (u_s : ℤ) =
+          -(q : ℤ) * ∑ m ∈ range (s - 1), (q : ℤ) ^ m := by
+        have hcast : (u_s : ℤ) = (q : ℤ) * (∑ m ∈ range (s - 1), (q : ℤ) ^ m) + 1 := by
+          rw [← geom_sum_succ, Nat.sub_add_cancel (by omega : 1 ≤ s)]
+          simp only [u_s, Nat.cast_sum, Nat.cast_pow]
+        rw [hcast]
+        ring
+      have hdiff_cur : (z : ℤ) - (u : ℤ) =
+          (-(q : ℤ) * ∑ m ∈ range (s - 1), (q : ℤ) ^ m) * ((z' : ℤ) - (u' : ℤ)) := by
+        rw [hz_eq, hu_eq, ← h1_sub_us]
+        ring
+      rw [hdiff_cur, hdiff', List.length_cons, Finset.prod_range_succ', List.getD_cons_zero]
+      have hshift : (∏ k ∈ range L'.length,
+          -(q : ℤ) * ∑ m ∈ range ((s :: L').getD (k + 1) 0 - 1), (q : ℤ) ^ m) =
+          ∏ j ∈ range L'.length,
+            -(q : ℤ) * ∑ m ∈ range (L'.getD j 0 - 1), (q : ℤ) ^ m :=
+        Finset.prod_congr rfl fun k _ => by simp
+      rw [hshift, mul_comm]
 
 /-- Extract exact `q`-adic valuation `t = L.length - 1` when `t + 2 ≤ S`. -/
 private theorem exact_q_valuation_of_normSum_diff {q S t z u : ℕ} {A_odd : ℤ} (hq : 2 ≤ q)
@@ -2572,9 +2560,7 @@ private theorem exists_normSum_exact_q_dvd_galoisField (p f : ℕ) [Fact p.Prime
   have hncard_fin : ∀ c : K,
       Set.ncard {x : Fin L.sum → K | eval x G = c} =
         (univ.filter fun x : Fin L.sum → K => eval x G = c).card := fun c => by
-    have hs : ({x : _ | eval x G = c} : Set _) = ↑(univ.filter fun x => eval x G = c) := by
-      ext x; simp
-    rw [hs, Set.ncard_coe_finset]
+    rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
   have hz_pos : 1 ≤ z := by
     rw [← hz_nc, hncard_fin]
     exact Finset.card_pos.mpr ⟨0, mem_filter.mpr ⟨mem_univ _, hG_0⟩⟩
@@ -2630,7 +2616,8 @@ private theorem ncard_common_zeros_rename_equiv {K : Type*} [Field K] [Finite K]
       Set.ncard {y : Fin m → K | ∀ i : Fin r, eval y (P i) = 0} := by
   classical
   let : Fintype K := Fintype.ofFinite K
-  rw [ncard_setOf_eq_card_filter, ncard_setOf_eq_card_filter]
+  rw [← Finset.coe_filter_univ, ← Finset.coe_filter_univ,
+    Set.ncard_coe_finset, Set.ncard_coe_finset]
   refine Finset.card_bij (fun z _ => z ∘ e) ?_ ?_ ?_
   · intro z hz
     refine mem_filter.mpr ⟨mem_univ _, fun i => ?_⟩
@@ -2650,7 +2637,8 @@ private theorem ncard_common_zeros_castAdd {K : Type*} [Field K] [Fintype K]
         ∀ i : Fin r, eval z (MvPolynomial.rename (Fin.castAdd k) (P i)) = 0} =
       Fintype.card K ^ k * Set.ncard {y : Fin m → K | ∀ i : Fin r, eval y (P i) = 0} := by
   classical
-  rw [ncard_setOf_eq_card_filter, ncard_setOf_eq_card_filter]
+  rw [← Finset.coe_filter_univ, ← Finset.coe_filter_univ,
+    Set.ncard_coe_finset, Set.ncard_coe_finset]
   have hbij :
       (univ.filter fun z : Fin (m + k) → K =>
         ∀ i : Fin r, eval z (MvPolynomial.rename (Fin.castAdd k) (P i)) = 0).card =
@@ -2915,7 +2903,8 @@ theorem exists_common_zeros_exact_katz_valuation (F : Type u) [Field F] [Fintype
       have hPK_ncard : Set.ncard {x : Fin n → K | ∀ i : Fin r, eval x (P_K i) = 0} =
           Set.ncard {z : Fin m → K | eval z G_m = 0} := by
         rw [ncard_common_zeros_rename_equiv (finCongr hm_eq) Q_comb,
-          ncard_setOf_eq_card_filter, ncard_setOf_eq_card_filter]
+          ← Finset.coe_filter_univ, ← Finset.coe_filter_univ,
+          Set.ncard_coe_finset, Set.ncard_coe_finset]
         refine Finset.card_bij (fun x _ => x ∘ Fin.natAdd S_other) ?_ ?_ ?_
         · intro x hx
           have hx' := (mem_filter.mp hx).right i_max
@@ -3226,7 +3215,8 @@ theorem exists_common_zeros_exact_morenoMoreno_valuation (F : Type u) [Field F] 
     rwa [Equiv.symm_apply_apply] at h1
   have hPK_ncard : Set.ncard {x : Fin n → K | ∀ i : Fin r, eval x (P_K i) = 0} =
       Set.ncard {y : Fin (n * f) → ZMod p | ∀ ik : Fin (r * f), eval y (Q ik) = 0} := by
-    rw [ncard_setOf_eq_card_filter, ncard_setOf_eq_card_filter]
+    rw [← Finset.coe_filter_univ, ← Finset.coe_filter_univ,
+      Set.ncard_coe_finset, Set.ncard_coe_finset]
     have heval_PK : ∀ (x : Fin n → K) (i : Fin r),
         eval x (P_K i) = 0 ↔ ∀ k : Fin f, eval (yMap x) (Q (finProdFinEquiv (i, k))) = 0 := by
       intro x i
@@ -3344,8 +3334,7 @@ theorem exists_frobenius_morenoMoreno_beats_katz (F : Type u) [Field F] [Fintype
   let epow := Equiv.ofBijective _ hbij_pow
   have hncard : Set.ncard {x : Fin n → F | eval x P = 0} = Fintype.card F ^ (n - 1) := by
     let sZ := univ.filter fun x : Fin n → F => eval x P = 0
-    have hsZ : ({x : Fin n → F | eval x P = 0} : Set _) = ↑sZ := by ext x; simp [sZ]
-    rw [hsZ, Set.ncard_coe_finset]
+    rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
     let n' := n - 1
     have hn_eq : n' + 1 = n := by omega
     have hbij : sZ.card = (univ : Finset (Fin n' → F)).card := by
@@ -3452,8 +3441,7 @@ theorem exists_norm_katz_beats_morenoMoreno (F : Type u) [Field F] [Fintype F]
     rw [hsF, hsK] at hcongr
     rw [← hcongr]
     let sZ := univ.filter fun y : Fin 3 → K => eval y P_K = 0
-    have hsZ : ({y : Fin 3 → K | eval y P_K = 0} : Set _) = ↑sZ := by ext y; simp [sZ]
-    rw [hsZ, Set.ncard_coe_finset]
+    rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
     have hbij : sZ.card = (univ : Finset K).card := by
       refine Finset.card_bij (fun y _ => y 2) ?_ ?_ ?_
       · intro _ _; exact mem_univ _
@@ -3882,7 +3870,7 @@ theorem kasamiLinPetersonWeight_le_ncard_eval_ne_zero (F : Type u) [Field F] [Fi
   obtain ⟨x₀, hx₀⟩ := hne
   have h1 := hind n d (redPoly P) ((hred_deg P).trans hdeg) (hred_degOf P)
     ⟨x₀, by rwa [hred_eval]⟩
-  rw [ncard_setOf_eq_card_filter]
+  rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
   simpa only [hred_eval] using h1
 
 private theorem prod_one_sub_X_pow_spec {F : Type u} [Field F] [Fintype F]
@@ -3980,7 +3968,7 @@ theorem exists_ncard_eval_ne_zero_eq_kasamiLinPetersonWeight (F : Type u) [Field
       refine and_congr_right fun _ => ?_
       simp [sub_ne_zero]
     have hncard : Set.ncard {x : Fin n → F | eval x P ≠ 0} = (q - s) * q ^ (n - 1 - t) := by
-      rw [ncard_setOf_eq_card_filter]
+      rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
       let S_comp : Finset F := univ \ S₀
       have hS_comp_card : S_comp.card = q - s := by
         rw [Finset.card_sdiff_of_subset (subset_univ S₀), card_univ, hS₀_card]

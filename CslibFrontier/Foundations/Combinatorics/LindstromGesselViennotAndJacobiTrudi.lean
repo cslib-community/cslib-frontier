@@ -33,6 +33,7 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
+import CslibFrontier.Foundations.Data.Finset.OrderGlue
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Coeff
@@ -2958,23 +2959,6 @@ private theorem diag_disjoint_level_bound {W H : ℕ} (hW : 0 < W)
       congr 1
     exact hdisj v hvp hvq
 
-private theorem card_filter_lt_orderEmbOfFin {n k : ℕ} (S : Finset (Fin n)) (hS : S.card = k)
-    (r : Fin k) :
-    (S.filter fun a : Fin n => a.val < (S.orderEmbOfFin hS r).val).card = r.val := by
-  have h1 : (S.filter fun a : Fin n => a.val < (S.orderEmbOfFin hS r).val) =
-      (Finset.univ.image (S.orderEmbOfFin hS)).filter
-        (fun a : Fin n => a.val < (S.orderEmbOfFin hS r).val) :=
-    congrArg (Finset.filter fun a : Fin n => a.val < (S.orderEmbOfFin hS r).val)
-      (Finset.image_orderEmbOfFin_univ S hS).symm
-  rw [h1, Finset.filter_image,
-    Finset.card_image_of_injective _ (S.orderEmbOfFin hS).injective]
-  have hlt : (Finset.univ.filter fun j : Fin k =>
-      (S.orderEmbOfFin hS j).val < (S.orderEmbOfFin hS r).val) = Finset.Iio r := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio]
-    exact (S.orderEmbOfFin hS).lt_iff_lt
-  rw [hlt, Fin.card_Iio]
-
 /-- **Second (Nägelsbach–Kostka / Dual) Jacobi–Trudi Identity** over every `[CommRing R]`, stated on
 Mathlib's `MvPolynomial.esymm`. -/
 theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n : ℕ) {ℓ m : ℕ}
@@ -3154,7 +3138,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n : ℕ) {ℓ m : ℕ}
           (fun k _ => k.isLt) hstart (nonIntersecting_disjoint_of_lt hPni hjj' (hPeq j') (hPeq j))
           y (by rw [min_self]; exact (colEmb j ⟨r.val, hr_lt_j⟩).isLt.le)
         have hcard_j : ((S j).filter fun a : Fin n => a.val < y).card = r.val :=
-          card_filter_lt_orderEmbOfFin (S j) (hScard j) ⟨r.val, hr_lt_j⟩
+          Finset.card_filter_lt_orderEmbOfFin (S j) (hScard j) ⟨r.val, hr_lt_j⟩
         have hcard_j' : r.val + 1 ≤ ((S j').filter fun a : Fin n => a.val < y).card := by
           have hsub : insert (colEmb j' r)
               ((S j').filter fun a : Fin n => a.val < (colEmb j' r).val) ⊆
@@ -3166,9 +3150,10 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n : ℕ) {ℓ m : ℕ}
                 ⟨(Finset.mem_filter.mp ha').left, lt_trans (Finset.mem_filter.mp ha').right hlt⟩
           have hnot : colEmb j' r ∉ (S j').filter fun a : Fin n => a.val < (colEmb j' r).val := by
             simp
+          have hcard_r : ((S j').filter fun a : Fin n => a.val < (colEmb j' r).val).card = r.val :=
+            Finset.card_filter_lt_orderEmbOfFin (S j') (hScard j') r
           have hle := Finset.card_le_card hsub
-          rw [Finset.card_insert_of_notMem hnot,
-            card_filter_lt_orderEmbOfFin (S j') (hScard j') r] at hle
+          rw [Finset.card_insert_of_notMem hnot, hcard_r] at hle
           exact hle
         have hj_lt := j.isLt
         dsimp only [j'] at hlev hcard_j'
