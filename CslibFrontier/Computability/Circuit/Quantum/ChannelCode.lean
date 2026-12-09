@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # General quantum circuit operations with mid-circuit measurements, resets, and classical control
@@ -619,13 +619,8 @@ private theorem pureState_eval_placed (w : ℕ) (U : unitaryGroup (Fin w → Boo
     pureState (WithLp.toLp 2 ((U : Matrix _ _ ℂ) *ᵥ ψ.ofLp)) =
       (U : Matrix _ _ ℂ) * pureState ψ * (U : Matrix _ _ ℂ)ᴴ := by
   ext y x
-  simp only [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
-    conjTranspose_apply, Finset.sum_mul, star_sum, star_mul']
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  ring
+  sum_ring [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
+    conjTranspose_apply, star_sum, star_mul']
 
 private theorem runDM_map_unitary (w : ℕ) (gs : List PhaseGateCode) (ψ : Qubits w) :
     ChannelOpCode.runDM w (gs.map ChannelOpCode.unitary) (pureState ψ) =
@@ -1099,11 +1094,9 @@ private theorem isRealSym_conj {ι : Type*} [Fintype ι] {K σ : Matrix ι ι �
     rw [hre (K j a) (hK j a)]
     simp [Complex.mul_im, hK i b, hσ.1 b a, hK j a]
   · intro i j
-    simp only [Matrix.mul_apply, conjTranspose_apply, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    rw [hre (K j b) (hK j b), hre (K i a) (hK i a), hσ.2 a b]
-    ring
+    have hKstar (r c : ι) : star (K r c) = K r c := hre (K r c) (hK r c)
+    conv_lhs => rw [show σ = σ.transpose from Matrix.ext hσ.2]
+    sum_ring [Matrix.mul_apply, conjTranspose_apply, Matrix.transpose_apply, hKstar]
 
 /-- Every single-gate `GateCode` circuit matrix has real entries (zero imaginary part). -/
 theorem im_ofCodes_singleton {q : ℕ} (g : GateCode) (y x : Fin q → Bool) :

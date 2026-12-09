@@ -63,6 +63,7 @@ Diffie–Hellman key exchange ([BonehShoup2023], Sections 15.4–15.6 and 15.8) 
   polynomial time on encodings.
 * `Cslib.Crypto.PairingGroupFamily.ofSmulGenerator`: constructs a `PairingGroupFamily` from a plain
   pairing function satisfying `pair d (α • g₀) (β • g₁) = (α * β) • gT`.
+* `Cslib.Crypto.PairingGroupFamily.fintypeGT`: non-instance `Fintype` witness on `P.GT.Carrier d`.
 
 ## Main results
 
@@ -362,6 +363,12 @@ theorem pair_right_generator_injective (d : P.G₀.Desc) :
   obtain ⟨a₂, rfl⟩ := P.G₀.smul_generator_surjective d σ₂
   simp only [map_smul, LinearMap.smul_apply, P.pair_generator] at h
   rw [P.GT.toFamily.smul_generator_injective d h]
+
+/-- Non-instance `Fintype` witness on `P.GT.Carrier d`, matching `ZMod (P.G₀.order d)` via
+`P.GT.toFamily.smul_generator_bijective d`. -/
+@[instance_reducible]
+noncomputable def fintypeGT (d : P.G₀.Desc) : Fintype (P.GT.Carrier d) :=
+  Fintype.ofBijective _ (P.GT.toFamily.smul_generator_bijective d)
 
 /-- The encoded pairing of computed elements. -/
 @[fun_prop] theorem computableInPolyTime_encode_pair {α : Type} {enc : α ↪ List Bool}

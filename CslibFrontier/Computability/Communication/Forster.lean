@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Topology.Algebra.Module.FiniteDimension
@@ -98,16 +99,10 @@ private theorem card_mul_le_of_unit_vectors {K : Type*} [Fintype K] (M : Matrix 
     _ ≤ ∑ y, ∑ x, μ * (a x ⬝ᵥ b y) ^ 2 := sum_le_sum fun y _ => by
         rw [← mul_sum]; exact mul_le_mul_of_nonneg_left (hc y) hμ
     _ ≤ ∑ y, ∑ x, M x y * (a x ⬝ᵥ b y) := sum_le_sum fun y _ => sum_le_sum fun x _ => hM x y
-    _ = ∑ k, ∑ x, ∑ y, a x k * M x y * b y k := by
-        simp only [dotProduct, mul_sum]
-        rw [sum_comm]
-        refine (sum_congr rfl fun x _ => ?_).trans sum_comm
-        rw [sum_comm]
-        exact sum_congr rfl fun y _ => sum_congr rfl fun k _ => by ring
+    _ = ∑ k, ∑ x, ∑ y, a x k * M x y * b y k := by sum_ring [dotProduct]
     _ ≤ ∑ k, lam * √(∑ x, a x k ^ 2) * √(∑ y, b y k ^ 2) :=
         sum_le_sum fun k _ => (le_abs_self _).trans (hspec (fun x => a x k) (fun y => b y k))
-    _ = lam * ∑ k, √(∑ x, a x k ^ 2) * √(∑ y, b y k ^ 2) := by
-        rw [mul_sum]; exact sum_congr rfl fun k _ => by ring
+    _ = lam * ∑ k, √(∑ x, a x k ^ 2) * √(∑ y, b y k ^ 2) := by sum_ring
     _ ≤ lam * (√(∑ k, ∑ x, a x k ^ 2) * √(∑ k, ∑ y, b y k ^ 2)) :=
         mul_le_mul_of_nonneg_left (Real.sum_sqrt_mul_sqrt_le _
           (fun k => sum_nonneg fun x _ => sq_nonneg _)

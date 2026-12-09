@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Rectangular kernels of block evaluations
@@ -232,16 +233,9 @@ private lemma blockMatrix_mulVec {w q e : ℕ} (A : Fin w → Matrix (Fin q) (Fi
     (α : Fin q) (β : Fin e) :
     (blockMatrix A X).mulVec (fun j => v j.2 j.1) (α, β) = blockEval A X v β α := by
   classical
-  simp only [blockMatrix, Matrix.mulVec, dotProduct, Matrix.sum_apply,
-    Matrix.kronecker_apply, Finset.sum_mul, Fintype.sum_prod_type,
-    blockEval, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply,
+  sum_ring [blockMatrix, Matrix.mulVec, dotProduct, Matrix.sum_apply, Matrix.kronecker_apply,
+    Fintype.sum_prod_type, blockEval, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply,
     Pi.smul_apply, smul_eq_mul]
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  conv_lhs => arg 2; ext δ; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
 
 /-- If `blockMatrix A X` is a unit, then `blockEval A X` is injective. -/
 lemma blockEval_injective_of_isUnit {w q e : ℕ}

@@ -13,6 +13,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -334,15 +335,10 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
     exact hspan a b₀
   have hshift_m : ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * (v a ⬝ᵥ ℓ t) =
       ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a := by
-    have h0 : ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * m = 0 := by
-      rw [← sum_mul, sum_sub_distrib, sum_fplProb, sum_fplProb, sub_self, zero_mul]
-    calc ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * (v a ⬝ᵥ ℓ t)
-        = ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a +
-            ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * m := by
-          rw [← sum_add_distrib]
-          exact sum_congr rfl fun a _ => by dsimp only [h]; ring
-      _ = ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a := by
-          rw [h0, add_zero]
+    rw [← add_zero (∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a),
+      ← show ((∑ a : α, fplProb v ε ℓ t a) - ∑ a : α, fplProb v ε ℓ (t + 1) a) * m = 0 by
+        rw [sum_fplProb, sum_fplProb, sub_self, zero_mul]]
+    sum_ring [h, sub_mul, mul_sub]
   rw [hshift_m]
   -- Bound `(volume (S ∩ A a)).toReal - (volume (S' ∩ A a)).toReal` by `(S \ S')`:
   have hS_fin : volume S ≠ ⊤ := by rw [volume_unitIcc]; exact ENNReal.one_ne_top
@@ -378,11 +374,7 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
     _ ≤ (∑ i : ι, |δ i|) * R :=
         mul_le_mul_of_nonneg_right (by ennreal_to_real using volume_Icc_diff_shift_le δ) hR
     _ = ε * R * ∑ i : ι, |ℓ t i| := by
-        have hδ_sum : ∑ i : ι, |δ i| = ε * ∑ i : ι, |ℓ t i| := by
-          rw [mul_sum]
-          exact sum_congr rfl fun i _ => by
-            simp only [δ, Pi.smul_apply, smul_eq_mul, abs_mul, abs_of_nonneg hε]
-        rw [hδ_sum]; ring
+        sum_ring [δ, Pi.smul_apply, smul_eq_mul, abs_mul, abs_of_nonneg hε]
 
 /-! ### Expected regret bounds -/
 
@@ -493,7 +485,7 @@ theorem fpl_regret_le (v : α → ι → ℝ) {ε D R A : ℝ} (hε : 0 < ε) (h
         ≤ ∑ _t ∈ range T, (ε * R * A) := sum_le_sum fun t ht =>
           (fpl_stability_step v hε.le hR ℓ t (hspan t (mem_range.mp ht))).trans
             (mul_le_mul_of_nonneg_left (hl1 t (mem_range.mp ht)) (mul_nonneg hε.le hR))
-      _ = ε * (R * A * T) := by rw [sum_const, card_range, nsmul_eq_mul]; ring
+      _ = ε * (R * A * T) := by sum_ring [card_range]
   linarith
 
 /-- **Tuned FPL expected regret `2 * √(D * (R * A * T))`**: setting `ε = √(D / (R * A * T))`

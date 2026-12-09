@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Core
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -259,11 +259,7 @@ theorem fpFourierCoeff_genParityZero [NeZero p] (hn : 1 ≤ n) (α : Fin n → Z
       if ∃ r : ZMod p, α = fun _ => r then (p : ℂ)⁻¹ else 0 := by
   have hlin : fpFourierCoeff (genParityZero p n) α =
       (p : ℂ)⁻¹ * ∑ r : ZMod p, fpFourierCoeff (chiFp (fun _ => r)) α := by
-    simp only [fpFourierCoeff, genParityZero_eq_avg_chiFp, mul_sum, sum_mul]
-    rw [sum_comm]
-    refine sum_congr rfl fun r _ => ?_
-    refine sum_congr rfl fun x _ => ?_
-    ring
+    sum_ring [fpFourierCoeff, genParityZero_eq_avg_chiFp]
   rw [hlin]
   simp_rw [fpFourierCoeff_chiFp]
   by_cases h : ∃ r : ZMod p, α = fun _ => r
