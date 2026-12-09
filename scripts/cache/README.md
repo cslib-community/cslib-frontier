@@ -856,11 +856,14 @@ an exact existing cache key is not overwritten, and ordinary save failures are w
 archives increase snapshot size and can evict older entries. The retired
 `RETAIN_PUBLICATION_ARCHIVES` variable no longer changes the ordering.
 
-Every push to `main` saves this snapshot, and that is deliberate
+Until December 9, 2026 every push to `main` saved this snapshot, deliberately
 ([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)). Staging needs one archive
-for every module, and the snapshot is what carries them: a push that kept 16,489 archives packed
+for every module, and the snapshot carried them: a push that kept 16,489 archives packed
 the few missing ones in 11 s, while packing all of them after a complete restore from a remote origin
-took 21 to 33 minutes (December 2026).
+took 21 to 33 minutes (December 2026). The save is now off by default
+([The two `.lake` entries in the Actions cache](#the-two-lake-entries-in-the-actions-cache)). The
+first push to `main` with neither a snapshot nor a handoff staged in 6 min 52 s
+([run 48299630817](https://github.com/cslib-community/cslib-frontier/actions/runs/48299630817)).
 
 Compare representative runs with the same toolchain, thread settings, recovery generation and
 comparable source changes. Record source SHA, restored cache key, archive counts, and Actions
