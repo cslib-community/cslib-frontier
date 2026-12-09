@@ -21,6 +21,7 @@ import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Constant-rate local depolarizing noise for layered quantum circuits
@@ -596,13 +597,8 @@ private theorem unitary_conj_pureState {ι : Type*} [Fintype ι] [DecidableEq ι
     (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace ℂ ι) :
     (U : Matrix ι ι ℂ) * pureState ψ * (U : Matrix ι ι ℂ)ᴴ = pureState (unitaryEquiv U ψ) := by
   ext y z
-  simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, pureState_apply, unitaryEquiv_apply,
+  sum_ring [Matrix.mul_apply, Matrix.conjTranspose_apply, pureState_apply, unitaryEquiv_apply,
     Matrix.mulVec, dotProduct, star_sum, star_mul']
-  rw [Finset.sum_mul]
-  simp_rw [Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-  ring
 
 private theorem noisyCircuitBodyDensity_eq_sum_conj {n : ℕ}
     (L : List (List (PlacedGate n))) (ρ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) (lam : ℝ) :
@@ -762,14 +758,9 @@ theorem noisyMeasureProb_eq_density_trace {n : ℕ} (L : List (List (PlacedGate 
         pureState (noisyEval L ψ E) := fun E =>
     unitary_conj_pureState (Circuit.matrix (noisyCircuit L E)) ψ
   simp_rw [hpure]
-  unfold noisyMeasureProb measureProb
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, Complex.re_sum]
-  refine Finset.sum_congr rfl fun E _ => ?_
-  rw [pureState_apply, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-  simp only [← Complex.ofReal_mul, Complex.ofReal_re]
+  sum_ring [noisyMeasureProb, measureProb, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
+    Complex.re_sum, pureState_apply, Complex.star_def, Complex.mul_conj,
+    Complex.normSq_eq_norm_sq, ← Complex.ofReal_mul, Complex.ofReal_re]
 
 /-! ### Section 4: Pair-disjoint fault isolation theorem -/
 

@@ -33,8 +33,8 @@ env:
   MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: guide-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guide:
@@ -43,9 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # scripts/cache/get-missing.sh looks for the nearest ancestor whose outputs `main` CI
-          # uploaded.
-          fetch-depth: 100
+          # `select_guide.py` fetches the PR base at depth 1 on demand, and
+          # `scripts/cache/get-missing.sh` (`scripts/cache/restore.py`) deepens `HEAD` to 100
+          # commits on demand when `check == 'true'` and cache restoration is enabled.
+          fetch-depth: 1
       # Select whether this change touches anything in `CslibFrontierGuide`'s transitive import
       # closure (`check`) or the rendered guide/tooling inputs (`render`). Pure-leaf PRs outside the
       # guide closure exit fast without downloading `.lake` or compiling `CslibFrontierGuide`.

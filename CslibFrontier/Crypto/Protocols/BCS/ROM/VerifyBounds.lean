@@ -12,21 +12,32 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.OfFn
 
 /-!
-# Verifier query-cost bounds and support invariants for `bcsVerifyROM`
+# Verifier query-cost bounds, support invariants, and ROM security games for BCS
 
-Proves per-channel query-cost bounds (`IsCostBounded`) for `bcsChallengesProg` and `bcsVerifyROM`
-together with support invariants connecting accepting `bcsVerifyROM` runs under `bcsMemoize` in a
-good state to doomed IOP transcripts accepted by `iopVerify` ([BenSassonChiesaSpooner2016]; compare
-[ChiesaYogev2024], Construction 25.1.1 and Lemma 18.5.7).
+Proves per-channel query-cost bounds (`IsCostBounded`) for `bcsChallengesProg` and `bcsVerifyROM`,
+support invariants connecting accepting `bcsVerifyROM` runs under `bcsMemoize` on a collision-free
+Merkle trace to valid Fiat–Shamir chains and extracted IOP transcripts accepted by `iopVerify`, and
+defines the shared two-channel BCS ROM soundness and straight-line knowledge-soundness programs and
+experiments (`bcsSoundnessProg`, `bcsSoundnessGame`, `bcsExecROM`, `bcsKnowledgeSoundnessGame`)
+together with their query-cost bounds ([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024],
+Lemma 18.5.7, Construction 25.1.1, and Construction 26.1.3).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.BCS.bcsOpeningsMerkleQueries`: total Merkle hash query budget required to
   verify a list of `MerkleOpening`s.
+* `Cslib.Crypto.Protocols.BCS.bcsSoundnessProg`, `Cslib.Crypto.Protocols.BCS.bcsSoundnessGame`:
+  two-channel `OracleComp` soundness program and lazy random-oracle soundness experiment.
+* `Cslib.Crypto.Protocols.BCS.bcsExecROM`: combined prover-and-verifier execution in the
+  two-channel BCS random-oracle model.
+* `Cslib.Crypto.Protocols.BCS.bcsKnowledgeSoundnessGame`: straight-line ROM knowledge-soundness
+  experiment extracting `bcsExtractWitness` from the prover's Merkle trace `tr_P` before running
+  `bcsVerifyROM`.
 
 ## Main results
 
@@ -38,16 +49,21 @@ good state to doomed IOP transcripts accepted by `iopVerify` ([BenSassonChiesaSp
   query-count bounds for `bcsVerifyROM` in terms of `bcsOpeningsMerkleQueries` or uniform query and
   opening-path bounds.
 * `Cslib.Crypto.Protocols.BCS.validFSChain_of_mem_support_bcsChallengesProg`,
-  `Cslib.Crypto.Protocols.BCS.exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM`,
-  `Cslib.Crypto.Protocols.BCS.exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM`: support
-  invariants linking `bcsChallengesProg` and accepting `bcsVerifyROM` executions to recorded
-  Fiat–Shamir chains and accepting `iopVerify` transcripts.
+  `Cslib.Crypto.Protocols.BCS.exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM`:
+  support invariants linking `bcsChallengesProg` and accepting `bcsVerifyROM` executions to
+  recorded Fiat–Shamir chains and accepting `iopVerify` transcripts.
+* `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsSoundnessProg`,
+  `Cslib.Crypto.Protocols.BCS.bcsSoundnessGame_eq_run_bcsMemoize`,
+  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsExecROM`,
+  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsExecROM`: query-cost bounds for
+  `bcsSoundnessProg` and `bcsExecROM`, and equivalence between `bcsSoundnessGame` and `bcsMemoize`.
 
 ## References
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapter 18 (Lemma 18.5.7) and Chapter 25 (Construction 25.1.1).
+  Chapter 18 (Lemma 18.5.7), Chapter 25 (Construction 25.1.1), and Chapter 26
+  (Construction 26.1.3).
 -/
 
 public section
@@ -245,32 +261,114 @@ theorem exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM
     (fun j idx val path hq => hpaths ((j, idx), ⟨val, path⟩) (hchals_eq ▸ hq))
     (by simpa only [bcsVerify, evalPure_bcsVerifyOpeningsProg, hchals_eq] using heval_MT.symm)
 
-/-- An accepting verification that ends in a good state yields a doomed accepted IOP transcript:
-if `bcsVerifyROM iop encSym x prf` accepts from `st₁` and ends in `st₃`, `BCSGoodState` on `S`
-holds at `st₃`, and `x ∈ S`, then for some challenges the transcript extracted from `st₃` is a
-valid Fiat–Shamir chain, is doomed, and is accepted by `iopVerify`. -/
-theorem exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM
-    [BEq Stmt] [LawfulBEq Stmt] [BEq Chal] [LawfulBEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    {encSym : Sym → List Bool} {decSym : List Bool → Sym}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ)
-    {S : Set Stmt} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
-    {x : Stmt} {prf : BCSProof r Sym}
-    {st₁ st₃ : BCSTraceState Stmt Chal}
-    (hV : (true, st₃) ∈
-      ((OracleComp.interpret (bcsMemoize σ) (bcsVerifyROM iop encSym x prf)).run st₁).support)
-    (hgood : BCSGoodState r d S doomed decSym defaultSym st₃) (hx : x ∈ S) :
-    ∃ chals : Fin r → Chal,
-      ValidFSChain st₃.2 x (List.ofFn prf.roots) (List.ofFn chals) ∧
-      doomed x (List.ofFn fun j : Fin r =>
-        (bcsExtractOracles decSym defaultSym st₃.1 d prf.roots j, chals j)) ∧
-      iopVerify iop x chals (bcsExtractOracles decSym defaultSym st₃.1 d prf.roots) = true := by
-  obtain ⟨chals, hchain, hacc⟩ :=
-    exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ x prf
-      hV hgood.1
-  exact ⟨chals, hchain, bcsExtractTranscript_ofFn .. ▸
-    hgood.2 x hx _ _ (by simp) hchain, hacc⟩
-
 end SupportInvariants
+
+/-! #### Two-channel ROM soundness and knowledge-soundness experiments -/
+
+section ROMGames
+
+variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
+
+open Classical in
+/-- The BCS ROM soundness execution as an `OracleComp (BCSROMSpec Stmt Chal)` program: run the
+cheating prover `P` to obtain `(x, prf)`, run `bcsVerifyROM iop encSym x prf`, and return `true`
+when `x ∉ lang` and the verifier accepts. -/
+@[expose] noncomputable def bcsSoundnessProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (encSym : Sym → List Bool) (lang : Set Stmt)
+    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) :
+    OracleComp (BCSROMSpec Stmt Chal) Bool := do
+  let (x, prf) ← P
+  let ok ← bcsVerifyROM iop encSym x prf
+  return decide (x ∉ lang) && ok
+
+/-- If `P` makes at most `t_MT` Merkle hash queries and `bcsVerifyROM iop encSym x prf` makes at
+most `q_V` Merkle hash queries for every `(x, prf) ∈ P.support`, then `bcsSoundnessProg` makes at
+most `t_MT + q_V` Merkle hash queries. -/
+theorem isCostBounded_bcsMTCost_bcsSoundnessProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (encSym : Sym → List Bool) (lang : Set Stmt)
+    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_MT q_V : ℕ}
+    (hMT : IsCostBounded bcsMTCost P t_MT)
+    (hV : ∀ x prf, (x, prf) ∈ P.support →
+      IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) q_V) :
+    IsCostBounded bcsMTCost (bcsSoundnessProg iop encSym lang P) (t_MT + q_V) := by
+  open Classical in
+  exact hMT.bind_on_support fun (x, prf) hmem => (hV x prf hmem).bind fun ok => .pure _ 0
+
+/-- The BCS ROM soundness experiment with `σ`-bit Merkle digests: runs `bcsSoundnessProg` against
+the shared lazy random oracle `RandomOracle.answer (bcsOracleDist Stmt Chal σ)` from an empty cache.
+-/
+@[expose] noncomputable def bcsSoundnessGame [DecidableEq Stmt] [DecidableEq Chal]
+    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (encSym : Sym → List Bool) (lang : Set Stmt)
+    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) (σ : ℕ) : PMF Bool :=
+  (OracleComp.runWith (RandomOracle.answer (bcsOracleDist Stmt Chal σ))
+    (bcsSoundnessProg iop encSym lang P) (fun _ => none)).map Prod.fst
+
+theorem bcsSoundnessGame_eq_run_bcsMemoize [DecidableEq Stmt] [DecidableEq Chal]
+    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (encSym : Sym → List Bool) (lang : Set Stmt)
+    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) (σ : ℕ) :
+    bcsSoundnessGame iop encSym lang P σ =
+      ((OracleComp.interpret (bcsMemoize σ) (bcsSoundnessProg iop encSym lang P)).run ([], [])).map
+        Prod.fst := by
+  rw [bcsSoundnessGame, show bcsOracleDist Stmt Chal σ =
+      sumHandler (spec₁ := MerkleHashSpec) (spec₂ := BCSFSSpec Stmt Chal)
+        (fun _ => BitString.uniformList σ) (fun _ => PMF.uniformOfFintype Chal) from
+    funext fun | .inl _ => rfl | .inr _ => rfl]
+  exact (RandomOracle.map_fst_run_interpret_memoizeSum_nil _ _ _).symm
+
+/-- Combined prover-and-verifier execution in the two-channel BCS random-oracle model: runs `P` to
+obtain `(x, prf)` and then runs `bcsVerifyROM iop encSym x prf`, returning `((x, prf), ok)`. -/
+@[expose] def bcsExecROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) :
+    OracleComp (BCSROMSpec Stmt Chal) ((Stmt × BCSProof r Sym) × Bool) := do
+  let (x, prf) ← P
+  let ok ← bcsVerifyROM iop encSym x prf
+  return ((x, prf), ok)
+
+theorem isCostBounded_bcsFSCost_bcsExecROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (encSym : Sym → List Bool)
+    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_FS : ℕ}
+    (hFS : IsCostBounded bcsFSCost P t_FS) :
+    IsCostBounded bcsFSCost (bcsExecROM iop encSym P) (t_FS + r) := by
+  unfold bcsExecROM
+  exact hFS.bind fun (x, prf) =>
+    (isCostBounded_bcsFSCost_bcsVerifyROM iop encSym x prf).bind fun ok =>
+      IsCostBounded.pure ((x, prf), ok) 0
+
+theorem isCostBounded_bcsMTCost_bcsExecROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (encSym : Sym → List Bool)
+    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_MT q_V : ℕ}
+    (hMT : IsCostBounded bcsMTCost P t_MT)
+    (hV : ∀ x prf, (x, prf) ∈ P.support →
+      IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) q_V) :
+    IsCostBounded bcsMTCost (bcsExecROM iop encSym P) (t_MT + q_V) := by
+  unfold bcsExecROM
+  exact hMT.bind_on_support fun (x, prf) hmem =>
+    (hV x prf hmem).bind fun ok =>
+      IsCostBounded.pure ((x, prf), ok) 0
+
+open Classical in
+/-- **Straight-line BCS ROM knowledge soundness experiment** (`bcsKnowledgeSoundnessGame`), run
+once in the memoized two-channel ROM `bcsMemoize σ` from the empty traces `([], [])`:
+1. the cheating prover `P` outputs `(x, prf)`;
+2. the Merkle trace `tr_P` recorded so far (the prover's own queries) gives the candidate witness
+   `w := bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots`, straight-line from
+   `tr_P` alone, before the verifier runs and with zero rewinding;
+3. `bcsVerifyROM iop encSym x prf` continues in the same oracle to obtain `ok`;
+4. the game outputs `true` iff `ok = true` and `¬ rel x w`. -/
+@[expose] noncomputable def bcsKnowledgeSoundnessGame [BEq Stmt] [BEq Chal]
+    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (rel : Stmt → Wit → Prop) (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
+    (encSym : Sym → List Bool) (decSym : List Bool → Sym) (defaultSym : Sym)
+    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) (σ : ℕ) : PMF Bool :=
+  StateT.run' (s := (([], []) : BCSTraceState Stmt Chal)) do
+    let (x, prf) ← OracleComp.interpret (bcsMemoize σ) P
+    let (tr_P, _) ← get
+    let w := bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots
+    let ok ← OracleComp.interpret (bcsMemoize σ) (bcsVerifyROM iop encSym x prf)
+    return ok && decide (¬ rel x w)
+
+end ROMGames
 
 end Cslib.Crypto.Protocols.BCS

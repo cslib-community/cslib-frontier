@@ -30,6 +30,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Ring.Fin
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -1158,24 +1159,16 @@ theorem IsStronglyRegular.rationality_and_multiplicity_integrality
         Finset.sum_add_distrib, ← Finset.mul_sum, hArow j, Finset.sum_ite_eq, Finset.mem_univ,
         ↓reduceIte]
       ring
-    calc
-      ∑ i : Fin (n + 1), (M.mulVec x) i
-        = ∑ i : Fin (n + 1), ∑ j : Fin (n + 1), M i j * x j := rfl
-      _ = ∑ j : Fin (n + 1), (∑ i : Fin (n + 1), M i j) * x j := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul _ _ _).symm
-      _ = (2 * (k : ℚ) + (mu : ℚ) - (lam : ℚ)) * ∑ j : Fin (n + 1), x j := by
-          simp only [hcol, ← Finset.mul_sum]
-      _ = 0 := by rw [hx0, mul_zero]
+    have h1 : ∑ i : Fin (n + 1), (M.mulVec x) i =
+        ∑ j : Fin (n + 1), (∑ i : Fin (n + 1), M i j) * x j := by
+      sum_ring [Matrix.mulVec, dotProduct]
+    rw [h1]
+    simp_rw [hcol, ← Finset.mul_sum, hx0, mul_zero]
   have hB_intertwine : ∀ y : Fin n → ℚ, M.mulVec (liftVec y) = liftVec (B.mulVec y) := by
     intro y
-    have hsucc : ∀ i : Fin n, (M.mulVec (liftVec y)) i.succ = (B.mulVec y) i := by
-      intro i
-      simp only [Matrix.mulVec, dotProduct, Fin.sum_univ_succ, liftVec, Fin.cases_zero,
+    have hsucc : ∀ i : Fin n, (M.mulVec (liftVec y)) i.succ = (B.mulVec y) i := fun i => by
+      sum_ring [Matrix.mulVec, dotProduct, Fin.sum_univ_succ, liftVec, Fin.cases_zero,
         Fin.cases_succ, B, Matrix.of_apply]
-      rw [mul_neg, Finset.mul_sum, ← Finset.sum_neg_distrib, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      ring
     ext k_idx
     refine Fin.cases ?_ (fun i => by simpa only [liftVec, Fin.cases_succ] using hsucc i) k_idx
     have hs := hM_sum0 (liftVec y) (hsum_lift y)
@@ -1209,11 +1202,9 @@ theorem IsStronglyRegular.rationality_and_multiplicity_integrality
       simp only [Matrix.of_apply, Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply,
         hAdiag i.succ, Fin.succ_ne_zero i, ↓reduceIte, smul_eq_mul, mul_zero, zero_add,
         mul_one, add_zero]
-    have htr_sum : B.trace = ∑ i : Fin n, (((mu : ℚ) - (lam : ℚ)) - 2 * A i.succ 0) := by
-      unfold Matrix.trace Matrix.diag
-      exact Finset.sum_congr rfl fun i _ => hdiagB i
-    rw [htr_sum, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, ← Finset.mul_sum, hsumA0]
+    have htr : B.trace = (n : ℚ) * ((mu : ℚ) - (lam : ℚ)) - 2 * ∑ i : Fin n, A i.succ 0 := by
+      sum_ring [Matrix.trace, Matrix.diag, hdiagB, Fintype.card_fin]
+    rw [htr, hsumA0]
     push_cast [srgTraceOrth]
     ring
   by_cases hSqΔ : IsSquare (srgDiscriminant k lam mu)
@@ -1403,12 +1394,8 @@ private theorem sum_cube_nonneg_of_symm_idem {V : Type u} [Fintype V]
       ∑ i : V, ∑ j : V, (E a i * E a j) * (E b i * E b j) * E i j := by
     intro a b
     have hexp : ∀ c : V, (∑ i : V, E a i * E b i * E c i) ^ 2 =
-        ∑ i : V, ∑ j : V, ((E a i * E a j) * (E b i * E b j)) * (E c i * E c j) := by
-      intro c
-      rw [sq, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by ring
+        ∑ i : V, ∑ j : V, ((E a i * E a j) * (E b i * E b j)) * (E c i * E c j) := fun c => by
+      sum_ring
     simp_rw [hexp]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => ?_
