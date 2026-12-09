@@ -12097,6 +12097,7 @@ public import CslibFrontier.Computability.Machines.RISCV.RV64I.Encoding
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
 public import CslibFrontier.Foundations.Logic.ChurchRosserLambdaCalculusSKICombinatorsAndTaitSTLC
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.RoleSums
+public import CslibFrontier.Probability.Distinguishing.MeasuredFloor
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
