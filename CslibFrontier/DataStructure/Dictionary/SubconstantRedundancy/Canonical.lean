@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -159,12 +160,10 @@ theorem two_le_n (h : ValidRegime U V n R p_min q_min p_max q_max) : 2 ≤ n :=
 
 theorem univ_le_pow (h : ValidRegime U V n R p_min q_min p_max q_max) :
     U ≤ n ^ (p_max + 1) := by
+  have := h.two_le_n
+  have := h.univ_upper
   have hexp : q_max + p_max ≤ q_max * (p_max + 1) := by have := h.q_max_pos; nlinarith
-  have hpow : U ^ q_max ≤ (n ^ (p_max + 1)) ^ q_max := calc
-    U ^ q_max ≤ n ^ (q_max + p_max) := h.univ_upper
-    _ ≤ n ^ (q_max * (p_max + 1)) := Nat.pow_le_pow_right (by have := h.two_le_n; omega) hexp
-    _ = (n ^ (p_max + 1)) ^ q_max := by rw [← Nat.pow_mul, Nat.mul_comm]
-  exact (Nat.pow_le_pow_iff_left (by have := h.q_max_pos; omega)).mp hpow
+  exact (Nat.pow_le_pow_iff_left (n := q_max) (by have := h.q_max_pos; omega)).mp (by nat_log)
 
 theorem n_pow_succ_le_univ_pow (h : ValidRegime U V n R p_min q_min p_max q_max) :
     n ^ (q_min + 1) ≤ U ^ q_min :=
@@ -173,10 +172,9 @@ theorem n_pow_succ_le_univ_pow (h : ValidRegime U V n R p_min q_min p_max q_max)
 
 theorem two_mul_n_le_univ (h : ValidRegime U V n R p_min q_min p_max q_max) :
     2 * n ≤ U := by
-  have h2n : 2 ^ q_min ≤ n :=
-    (Nat.pow_le_pow_right Nat.two_pos (by
-      have := h.mul_param_le_log (by decide : 1 ≤ 2560000); omega)).trans
-      (Nat.pow_log_le_self 2 (by have := h.two_le_n; omega))
+  have := h.mul_param_le_log (by decide : 1 ≤ 2560000)
+  have := h.two_le_n
+  have h2n : 2 ^ q_min ≤ n := by nat_log
   have hpow : (2 * n) ^ q_min ≤ U ^ q_min := calc
     (2 * n) ^ q_min = 2 ^ q_min * n ^ q_min := Nat.mul_pow 2 n q_min
     _ ≤ n * n ^ q_min := Nat.mul_le_mul_right _ h2n
@@ -188,14 +186,9 @@ theorem log_univ_bounds (h : ValidRegime U V n R p_min q_min p_max q_max) :
     Nat.log 2 n ≤ Nat.log 2 U ∧ Nat.log 2 U ≤ 2 * (p_max + 1) * Nat.log 2 n := by
   have hUn : n ≤ U := by have := h.two_mul_n_le_univ; omega
   have hL4 : 4 ≤ Nat.log 2 n := h.four_le_log
-  refine ⟨Nat.log_mono_right hUn, Nat.lt_succ_iff.mp
-    ((Nat.log_lt_iff_lt_pow Nat.one_lt_two (by have := h.two_le_n; omega)).mpr ?_)⟩
-  calc U ≤ n ^ (p_max + 1) := h.univ_le_pow
-    _ ≤ (2 ^ (Nat.log 2 n + 1)) ^ (p_max + 1) :=
-        Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le _
-    _ = 2 ^ ((Nat.log 2 n + 1) * (p_max + 1)) := (Nat.pow_mul 2 _ _).symm
-    _ < 2 ^ (2 * (p_max + 1) * Nat.log 2 n + 1) :=
-        Nat.pow_lt_pow_right Nat.one_lt_two (by nlinarith)
+  have := h.univ_le_pow
+  have : (Nat.log 2 n + 1) * (p_max + 1) < 2 * (p_max + 1) * Nat.log 2 n + 1 := by nlinarith
+  exact ⟨by nat_log, by nat_log⟩
 
 theorem four_mul_log_univ_le_sq_log (h : ValidRegime U V n R p_min q_min p_max q_max) :
     4 * Nat.log 2 U ≤ (Nat.log 2 n) ^ 2 := by
@@ -215,19 +208,15 @@ theorem two_pow_logStar_le_log_log (h : ValidRegime U V n R p_min q_min p_max q_
   have _ := h.four_le_log
   set L := Nat.log 2 n
   set t := Nat.log 2 L
-  have hcl1 : Nat.clog 2 n ≤ L + 1 :=
-    Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le
-  have hcl2 : Nat.clog 2 (Nat.clog 2 n) ≤ t + 2 :=
-    (Nat.clog_mono_right 2 hcl1).trans (Nat.clog_le_of_le_pow
-      ((Nat.lt_pow_succ_log_self Nat.one_lt_two L : L < 2 ^ (t + 1)).trans_le
-        (Nat.pow_le_pow_right Nat.two_pos (by omega))))
+  have hcl1 : Nat.clog 2 n ≤ L + 1 := by nat_log
+  have hcl2 : Nat.clog 2 (Nat.clog 2 n) ≤ t + 2 := by nat_log
   have h2m : 2 ^ Nat.clog 2 (Nat.clog 2 (Nat.clog 2 n)) ≤ 2 * (t + 2) := by
     rcases Nat.eq_zero_or_pos (Nat.clog 2 (Nat.clog 2 n)) with h0 | hpos
     · simp [h0]; omega
     · exact (Nat.pow_clog_le_mul Nat.one_lt_two hpos.ne').trans (Nat.mul_le_mul_left 2 hcl2)
+  have := Nat.logStar_le_triple_clog_add_three n
   calc 2 ^ Nat.logStar n
-      ≤ 2 ^ (Nat.clog 2 (Nat.clog 2 (Nat.clog 2 n)) + 3) :=
-        Nat.pow_le_pow_right Nat.two_pos (Nat.logStar_le_triple_clog_add_three n)
+      ≤ 2 ^ (Nat.clog 2 (Nat.clog 2 (Nat.clog 2 n)) + 3) := by nat_log
     _ = 8 * 2 ^ Nat.clog 2 (Nat.clog 2 (Nat.clog 2 n)) := by rw [Nat.pow_add]; ring
     _ ≤ 32 * (t + 1) := by omega
 
@@ -243,21 +232,19 @@ theorem redundancyRatio_bounds (h : ValidRegime U V n R p_min q_min p_max q_max)
   have ht_pow : 2 ^ t ≤ L := Nat.pow_log_le_self 2 (by omega)
   have h704s : 704 * s ≤ 2 ^ s := by
     obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (show 30 ≤ s by omega)
-    have hmul : 2 ^ 15 * (15 + d) ^ 2 ≤ 2 ^ s :=
-      (Nat.mul_le_mul_left _ (Nat.sq_le_two_pow (by omega))).trans
-        (by rw [← Nat.pow_add]; exact Nat.pow_le_pow_right Nat.two_pos (by omega))
+    have hsq : (15 + d) ^ 2 ≤ 2 ^ (15 + d) := Nat.sq_le_two_pow (by omega)
+    have hmul : 2 ^ 15 * (15 + d) ^ 2 ≤ 2 ^ s := by nat_log
     have hlin : 15 + d ≤ (15 + d) ^ 2 := Nat.le_self_pow (by decide) _
     have : 2 ^ 15 = 32768 := by decide
     nlinarith
   have hn_large : 2 * 704 * s ≤ n := by
-    have h1 : 2 * (704 * s) ≤ 2 * L :=
-      (Nat.mul_le_mul_left 2 (h704s.trans (Nat.pow_le_pow_right Nat.two_pos (by omega)))).trans
-        (Nat.mul_le_mul_left 2 ht_pow)
-    have h2L : 2 * L ≤ 2 ^ L :=
+    have := h.two_le_n
+    have : 2 * 704 * s ≤ 2 * 2 ^ s := by omega
+    have : 2 * L ≤ 2 ^ L :=
       ((Nat.mul_le_mul_right L (by omega : 2 ≤ L)).trans_eq (sq L).symm).trans
         (Nat.sq_le_two_pow hL4)
-    exact ((Nat.mul_assoc 2 704 s).symm ▸ h1.trans h2L).trans
-      (Nat.pow_log_le_self 2 (by have := h.two_le_n; omega))
+    have : 2 * 704 * s ≤ 2 * L := by nat_log
+    nat_log
   set M := max minRedundancyRatio (2 ^ Nat.logStar n)
   have hls : 2 ^ Nat.logStar n ≤ 32 * (t + 1) := h.two_pow_logStar_le_log_log
   have hM_le : M ≤ 352 * s := max_le (by dsimp [minRedundancyRatio]; omega) (by omega)
@@ -283,10 +270,8 @@ theorem redundancyRatio_bounds (h : ValidRegime U V n R p_min q_min p_max q_max)
       have := Nat.mod_lt n hM_pos
       have : M ≤ M * (n / M) := Nat.le_mul_of_pos_right M hdiv_ge1
       rw [Nat.succ_mul, Nat.mul_assoc 2]; omega
-    calc (redundancyRatio n R) ^ 10 ≤ (2 ^ s) ^ 10 := Nat.pow_le_pow_left (by omega) 10
-      _ = 2 ^ (s * 10) := (Nat.pow_mul 2 s 10).symm
-      _ ≤ 2 ^ t := Nat.pow_le_pow_right Nat.two_pos (by omega)
-      _ ≤ L := ht_pow
+    have : redundancyRatio n R ≤ 2 ^ s := by omega
+    nat_log
 
 theorem one_le_redundancyRatio (h : ValidRegime U V n R p_min q_min p_max q_max) :
     1 ≤ redundancyRatio n R :=
@@ -308,10 +293,9 @@ theorem treeDepth_le_logStar_add_four (h : ValidRegime U V n R p_min q_min p_max
       _ ≤ L * L := Nat.mul_le_mul_left L hpL
       _ = L ^ 2 := (sq L).symm
       _ ≤ 2 ^ L := Nat.sq_le_two_pow hL4
-  have hU_tower : U ≤ 2 ^ (2 ^ L) :=
-    h.univ_le_pow.trans <|
-      (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le _).trans
-        ((Nat.pow_mul 2 _ _).symm ▸ Nat.pow_le_pow_right Nat.two_pos hexp_le)
+  have hU_tower : U ≤ 2 ^ (2 ^ L) := by
+    have := h.univ_le_pow
+    nat_log
   have hU_ls : Nat.logStar U ≤ Nat.logStar n + 2 := (Nat.logStar_le_iff).mpr <|
     hU_tower.trans (Nat.pow_le_pow_right Nat.two_pos (Nat.pow_le_pow_right Nat.two_pos
       ((Nat.log_le_self 2 n).trans (Nat.le_twoTower_logStar n))))
@@ -324,9 +308,8 @@ theorem three_le_logStar (h : ValidRegime U V n R p_min q_min p_max q_max) :
   by_contra hlt
   have htw := (Nat.le_twoTower_logStar n).trans
     (Nat.twoTower_monotone (by omega : Nat.logStar n ≤ 2))
-  have h16 : 2 ^ 4 ≤ n :=
-    (Nat.pow_le_pow_right Nat.two_pos h.four_le_log).trans
-      (Nat.pow_log_le_self 2 (by have := h.two_le_n; omega))
+  have := h.four_le_log; have := h.two_le_n
+  have h16 : 2 ^ 4 ≤ n := by nat_log
   have : Nat.twoTower 2 = 4 := by decide
   omega
 

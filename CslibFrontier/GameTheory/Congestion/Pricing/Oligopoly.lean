@@ -15,6 +15,7 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Shift
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Order.Compact
 import Mathlib.Topology.Order.IntermediateValue
@@ -239,10 +240,8 @@ theorem SmoothConvexLatencies.latency_sub_lt_of_pos {Link : Type*}
   linarith [mul_lt_mul_of_pos_right ((div_lt_one hx).mpr (show x - r < x by linarith)) hpos]
 
 private theorem sum_lt_of_lt_div_card {ι : Type*} {S : Finset ι} (hne : S.Nonempty)
-    {f : ι → ℝ} {B : ℝ} (h : ∀ q ∈ S, f q < B / S.card) : ∑ q ∈ S, f q < B := by
-  have hcard : (S.card : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hne.card_pos.ne'
-  calc ∑ q ∈ S, f q < ∑ _q ∈ S, (B / S.card) := Finset.sum_lt_sum_of_nonempty hne h
-    _ = B := by rw [Finset.sum_const, nsmul_eq_mul, mul_div_cancel₀ _ hcard]
+    {f : ι → ℝ} {B : ℝ} (h : ∀ q ∈ S, f q < B / S.card) : ∑ q ∈ S, f q < B :=
+  (Finset.sum_lt_card_mul hne h).trans_eq (mul_div_cancel₀ _ (Nat.cast_ne_zero.2 hne.card_pos.ne'))
 
 /-- For a finite set `S` of active links with positive latency derivatives and any total-step
 budget `B > 0`, there is a margin `b > 0` such that every latency drop `μ ∈ (0, b)` is realized

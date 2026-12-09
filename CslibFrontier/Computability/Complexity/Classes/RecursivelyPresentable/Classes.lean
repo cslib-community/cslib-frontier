@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Two
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -507,10 +508,6 @@ private theorem computableInPolyTime_phEvalCap :
       (size := fun L => (L + 1) * (2 * L + 1)) (by fun_prop) two_pow_capWidth_budget
   have _ := UniformDiagonalization.computableInPolyTime_pIndexedCap
   have _ := computableInPolyTime_initPol_true
-  have hpb : PolyBounded (fun s : CapInput => (encCapInput s).length)
-      (fun s => 3 + ((encCapInput s).length + 1) * (2 * (encCapInput s).length + 1)) :=
-    (PolyBounded.const 3).add
-      ((PolyBounded.self.add (.const 1)).mul (((PolyBounded.const 2).mul .self).add (.const 1)))
   have hiter := ComputableInPolyTime.iterateWith
     (encIn := encCapInput) (encPar := encUnary) (encState := encBlockState)
     (par := fun s => s.clocked.clock) (count := fun s => s.clocked.query.tag.level)
@@ -523,7 +520,7 @@ private theorem computableInPolyTime_phEvalCap :
     (step := stepBlock)
     (by polytime) (by polytime) (by polytime) computableInPolyTime_stepBlock
     (bound := fun s => 3 + ((encCapInput s).length + 1) * (2 * (encCapInput s).length + 1))
-    hpb
+    (by growth_poly)
     fun s r _ => by
       have hlen := length_iterate_stepBlock_le s.clocked.clock r
         ⟨initPol true s.clocked.query.tag.level,

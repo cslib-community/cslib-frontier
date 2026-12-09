@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.Extractor.LeftoverHash
 public import CslibFrontier.Probability.MinEntropy
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
@@ -169,7 +170,7 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
             (P.mult - P.dropOrder + 1) := by rw [sum_const, smul_eq_mul]
       _ ≤ ∑ t ∈ univ.filter (fun t : F => lagrangeCurveMerger P.nodes x t ∈ B),
             g.rootMultiplicity t := sum_le_sum hrm_ge
-      _ ≤ g.natDegree := sum_rootMultiplicity_le_natDegree g _
+      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g _
       _ ≤ P.polyDeg * (Λ - 1) := hg_deg
 
 /-- Output distribution of the DKSS Lagrange curve merger on a joint block source `μ` (sampling

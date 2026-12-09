@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Bind
@@ -367,9 +368,8 @@ theorem not_indistinguishableWithin_spdzOnline_fullCoalition {q m inCount outCou
     simpa [spdzOnlineRealGame] using
       (eval_fullCoalitionMaskDistinguisher C g target alpha inputs₂).trans
         (by simp [target, hne.symm])
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-    rw [hg1, hg2, Game.advantage_pure_true_left]
-    simpa [Game.failProbability] using hε)
+  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
+    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
 
 /-- Deterministic zero-triple online execution (`triples _ = default`): models failing to randomize
 Beaver masks across an arithmetic circuit. -/
@@ -427,9 +427,8 @@ theorem not_indistinguishableWithin_detZeroTriple {q m inCount outCount : ℕ}
       (detZeroTripleDistinguisher C I g (res₁.wireShares (mulLeftWire g)).secret) n =
       PMF.pure false := by
     simp [detZeroTripleOnlineGame, detZeroTripleDistinguisher, hmask inputs₂, res₁, hne.symm]
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-    rw [hg1, hg2, Game.advantage_pure_true_left]
-    simpa [Game.failProbability] using hε)
+  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
+    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
 
 end Attacks
 

@@ -115,19 +115,6 @@ private theorem computableInPolyTime_arithOp_const :
     ComputableInPolyTime (ArithOp.const : ℚ → ArithOp ℚ) encRat encRatArithOp :=
   (sumInr encBool encRat).of_enc_eq fun _ => rfl
 
-private theorem polyTime_binGate {α : Type} {enc : α ↪ List Bool}
-    (op : ArithOp ℚ) {w₁ w₂ : α → ℕ}
-    (hw₁ : ComputableInPolyTime w₁ enc encNat)
-    (hw₂ : ComputableInPolyTime w₂ enc encNat) :
-    ComputableInPolyTime (fun a => (op, [w₁ a, w₂ a])) enc (Circuit.encGate encRatArithOp) :=
-  (const (encOut := encRatArithOp) op).prod (hw₁.cons' (hw₂.cons' (const [])))
-
-private theorem polyTime_constGate {α : Type} {enc : α ↪ List Bool} {q : α → ℚ}
-    (hq : ComputableInPolyTime q enc encRat) :
-    ComputableInPolyTime (fun a => (ArithOp.const (q a), ([] : List ℕ)))
-      enc (Circuit.encGate encRatArithOp) :=
-  (computableInPolyTime_arithOp_const.comp hq).prod (const [])
-
 /-! ### Constructive Bird division-free determinant circuit -/
 
 section BirdCircuit
@@ -378,34 +365,7 @@ def birdDetCircuit (n : ℕ) : Circuit (arithSignature ℚ) (n * n) 1 :=
 private theorem code_birdDetCircuit (n : ℕ) : (birdDetCircuit n).code = birdDetCode n :=
   Circuit.code_of_ofCode_eq_some (Option.some_get (isSome_ofCode_birdDetCode n)).symm
 
-private theorem polyTime_ite_eq_zero {α : Type} {enc : α ↪ List Bool}
-    {u t e : α → ℕ}
-    (hu : ComputableInPolyTime u enc encNat)
-    (ht : ComputableInPolyTime t enc encNat)
-    (he : ComputableInPolyTime e enc encNat) :
-    ComputableInPolyTime (fun a => if u a = 0 then t a else e a) enc encNat := by
-  refine ((hu.decide_eq' (const 0)).ite ht he).of_enc_eq fun a => congrArg encNat ?_
-  by_cases h : u a = 0 <;> simp [h]
-
-private theorem polyTime_ite_lt {α : Type} {enc : α ↪ List Bool}
-    {u v t e : α → ℕ}
-    (hu : ComputableInPolyTime u enc encNat)
-    (hv : ComputableInPolyTime v enc encNat)
-    (ht : ComputableInPolyTime t enc encNat)
-    (he : ComputableInPolyTime e enc encNat) :
-    ComputableInPolyTime (fun a => if u a < v a then t a else e a) enc encNat := by
-  refine ((binary_lt' hu hv).ite ht he).of_enc_eq fun a => congrArg encNat ?_
-  by_cases h : u a < v a <;> simp [h]
-
-private theorem computableInPolyTime_birdEntryBase {α : Type} {enc : α ↪ List Bool}
-    {n t p : α → ℕ}
-    (hn : ComputableInPolyTime n enc encNat)
-    (ht : ComputableInPolyTime t enc encNat)
-    (hp : ComputableInPolyTime p enc encNat) :
-    ComputableInPolyTime (fun a => birdEntryBase (n a) (t a) (p a)) enc encNat := by
-  unfold birdEntryBase birdEntrySize
-  fun_prop
-
+@[local fun_prop]
 private theorem computableInPolyTime_birdStageWire {α : Type} {enc : α ↪ List Bool}
     {n t i j : α → ℕ}
     (hn : ComputableInPolyTime n enc encNat)
@@ -413,12 +373,10 @@ private theorem computableInPolyTime_birdStageWire {α : Type} {enc : α ↪ Lis
     (hi : ComputableInPolyTime i enc encNat)
     (hj : ComputableInPolyTime j enc encNat) :
     ComputableInPolyTime (fun a => birdStageWire (n a) (t a) (i a) (j a)) enc encNat := by
-  have hbase := computableInPolyTime_birdEntryBase hn
-    (t := fun a => t a - 1) (p := fun a => j a + n a * i a) (by polytime) (by polytime)
-  refine (polyTime_ite_eq_zero ht
-    (t := fun a => j a + n a * i a)
-    (e := fun a => birdEntryBase (n a) (t a - 1) (j a + n a * i a) + (3 * n a + 2))
-    (by polytime) (by polytime)).of_enc_eq fun a => congrArg encNat ?_
+  refine (by polytime [birdEntryBase, birdEntrySize] : ComputableInPolyTime
+    (fun a => if t a = 0 then j a + n a * i a
+      else birdEntryBase (n a) (t a - 1) (j a + n a * i a) + (3 * n a + 2))
+    enc encNat).of_enc_eq fun a => congrArg encNat ?_
   cases t a <;> simp [birdStageWire]
 
 /-- Step input `(size, stage, pos, col)` for `birdStepGates`. -/
@@ -456,120 +414,53 @@ private theorem computableInPolyTime_birdStepGates :
     ComputableInPolyTime
       (fun q : BirdStepIn => birdStepGates q.size q.stage q.pos q.col)
       encBirdStepIn (encList (Circuit.encGate encRatArithOp)) := by
-  have hn : ComputableInPolyTime (fun q : BirdStepIn => q.size) encBirdStepIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have ht : ComputableInPolyTime (fun q : BirdStepIn => q.stage) encBirdStepIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have hp : ComputableInPolyTime (fun q : BirdStepIn => q.pos) encBirdStepIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have hr : ComputableInPolyTime (fun q : BirdStepIn => q.col) encBirdStepIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have hi := binary_div' hp hn
-  have hj := binary_mod' hp hn
-  have hnn := binary_mul' hn hn
-  have hbase := computableInPolyTime_birdEntryBase hn ht hp
-  have hr1 := binary_mul' (const 3) (binary_sub' hr (const 1))
-  have hdPrev := polyTime_ite_eq_zero hr hnn (binary_add' hbase hr1)
-  have htPrev := polyTime_ite_eq_zero hr hnn (binary_add' (binary_add' hbase hr1) (const 2))
-  have hdiag := polyTime_ite_lt hi hr (computableInPolyTime_birdStageWire hn ht hr hr) hnn
-  have hrow := polyTime_ite_lt hi hr (computableInPolyTime_birdStageWire hn ht hi hr) hnn
-  have hcol := computableInPolyTime_birdStageWire hn (const 0) hr hj
-  have hw3 := binary_add' (binary_add' hbase (binary_mul' (const 3) hr)) (const 1)
-  exact (polyTime_binGate .add hdPrev hdiag).cons'
-    ((polyTime_binGate .mul hrow hcol).cons'
-      ((polyTime_binGate .add htPrev hw3).cons' (const [])))
+  polytime [birdStepGates, birdEntryBase, birdEntrySize]
 
 private theorem computableInPolyTime_birdFinishEntryGates :
     ComputableInPolyTime
       (fun q : BirdEntryIn => birdFinishEntryGates q.size q.stage q.pos)
       encBirdEntryIn (encList (Circuit.encGate encRatArithOp)) := by
-  have hn : ComputableInPolyTime (fun q : BirdEntryIn => q.size) encBirdEntryIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have ht : ComputableInPolyTime (fun q : BirdEntryIn => q.stage) encBirdEntryIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have hp : ComputableInPolyTime (fun q : BirdEntryIn => q.pos) encBirdEntryIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have hnn := binary_mul' hn hn
-  have hbase := computableInPolyTime_birdEntryBase hn ht hp
-  have hij_w := computableInPolyTime_birdStageWire hn (const 0) (binary_div' hp hn)
-    (binary_mod' hp hn)
-  have hn1 := binary_mul' (const 3) (binary_sub' hn (const 1))
-  have h3n := binary_add' hbase (binary_mul' (const 3) hn)
-  exact (polyTime_binGate .mul (binary_add' hnn (const 1)) (binary_add' hbase hn1)).cons'
-    ((polyTime_binGate .mul h3n hij_w).cons'
-      ((polyTime_binGate .add (binary_add' h3n (const 1))
-        (binary_add' (binary_add' hbase hn1) (const 2))).cons' (const [])))
+  polytime [birdFinishEntryGates, birdEntryBase, birdEntrySize]
 
 private theorem computableInPolyTime_birdEntryGates :
     ComputableInPolyTime
       (fun q : BirdEntryIn => birdEntryGates q.size q.stage q.pos)
       encBirdEntryIn (encList (Circuit.encGate encRatArithOp)) := by
-  have hn_u : ComputableInPolyTime (fun q : BirdEntryIn => q.size) encBirdEntryIn encUnary := by
-    polytime
-  have haccum : ComputableInPolyTime
+  have _ := computableInPolyTime_birdStepGates
+  have _ := computableInPolyTime_birdFinishEntryGates
+  have _ : ComputableInPolyTime
       (fun q : BirdEntryIn => birdAccumPrefix q.size q.stage q.pos q.size)
       encBirdEntryIn (encList (Circuit.encGate encRatArithOp)) := by
-    have hmk : ComputableInPolyTime
+    exact flatMapWithInput (by polytime)
+      (computableInPolyTime_birdStepGates.comp (by polytime : ComputableInPolyTime
         (fun er : BirdEntryIn × ℕ => BirdStepIn.mk er.1.size er.1.stage er.1.pos er.2)
-        (encProd encBirdEntryIn encUnary) encBirdStepIn := by
-      polytime
-    exact flatMapWithInput (range.comp hn_u) (computableInPolyTime_birdStepGates.comp hmk)
-  exact listAppend' haccum computableInPolyTime_birdFinishEntryGates
+        (encProd encBirdEntryIn encUnary) encBirdStepIn))
+  polytime [birdEntryGates]
 
 private theorem computableInPolyTime_birdHeaderGates :
     ComputableInPolyTime
       (fun n : ℕ => birdHeaderGates (n - 1))
       encUnary (encList (Circuit.encGate encRatArithOp)) := by
-  have hsign_q : ComputableInPolyTime
-      (fun n : ℕ => (if (n - 1) % 2 = 0 then (1 : ℚ) else -1)) encUnary encRat := by
-    polytime
-  exact (polyTime_constGate (const 0)).cons'
-    ((polyTime_constGate (const (-1))).cons'
-      ((polyTime_constGate hsign_q).cons' (const [])))
+  polytime [birdHeaderGates]
 
 /-- The serialized code of `birdDetCircuit n` is computable in polynomial time from `n` in unary. -/
 theorem computableInPolyTime_code_birdDetCircuit :
     ComputableInPolyTime (fun n => (birdDetCircuit n).code) encUnary encRatArithCode := by
   suffices ComputableInPolyTime birdDetCode encUnary encRatArithCode from
     this.of_enc_eq fun n => by rw [code_birdDetCircuit]
+  have _ := computableInPolyTime_birdHeaderGates
   have hstage : ComputableInPolyTime
       (fun q : ℕ × ℕ => birdStagePrefix q.1 q.2 (q.1 * q.1))
-      (encProd encUnary encUnary) (encList (Circuit.encGate encRatArithOp)) := by
-    have hmk : ComputableInPolyTime
+      (encProd encUnary encUnary) (encList (Circuit.encGate encRatArithOp)) :=
+    flatMapWithInput (by polytime)
+      (computableInPolyTime_birdEntryGates.comp (by polytime : ComputableInPolyTime
         (fun q : (ℕ × ℕ) × ℕ => BirdEntryIn.mk q.1.1 q.1.2 q.2)
-        (encProd (encProd encUnary encUnary) encUnary) encBirdEntryIn := by
-      polytime
-    exact flatMapWithInput (by polytime) (computableInPolyTime_birdEntryGates.comp hmk)
-  have hstages : ComputableInPolyTime
+        (encProd (encProd encUnary encUnary) encUnary) encBirdEntryIn))
+  have _ : ComputableInPolyTime
       (fun n : ℕ => birdStagesPrefix n (n - 1))
       encUnary (encList (Circuit.encGate encRatArithOp)) :=
     flatMapWithInput (by polytime) hstage
-  have hn_bin : ComputableInPolyTime (fun n : ℕ => n) encUnary encNat := unary_to_binary
-  have hk_bin := binary_sub' hn_bin (const 1)
-  have hnn_bin := binary_mul' hn_bin hn_bin
-  have hlast_w := computableInPolyTime_birdStageWire hn_bin hk_bin (const 0) (const 0)
-  have hpos_gates : ComputableInPolyTime
-      (fun n : ℕ =>
-        birdHeaderGates (n - 1) ++ birdStagesPrefix n (n - 1) ++
-          [(ArithOp.mul, [n * n + 2, birdStageWire n (n - 1) 0 0])])
-      encUnary (encList (Circuit.encGate encRatArithOp)) :=
-    listAppend' (listAppend' computableInPolyTime_birdHeaderGates hstages)
-      ((polyTime_binGate .mul (binary_add' hnn_bin (const 2)) hlast_w).cons' (const []))
-  have hpos_out : ComputableInPolyTime
-      (fun n : ℕ => [n * n + 3 + (n - 1) * (n * n * birdEntrySize n)])
-      encUnary (encList encNat) :=
-    (binary_add' (binary_add' hnn_bin (const 3))
-      (binary_mul' hk_bin
-        (binary_mul' hnn_bin (binary_add' (binary_mul' (const 3) hn_bin) (const 3))))).cons'
-      (const [])
-  have hzero : ComputableInPolyTime
-      (fun _ : ℕ => ([(ArithOp.const (1 : ℚ), ([] : List ℕ))], [0]))
-      encUnary encRatArithCode :=
-    ((polyTime_constGate (const 1)).cons' (const [])).prod ((const 0).cons' (const []))
-  refine ((hn_bin.decide_eq' (const 0)).ite hzero (hpos_gates.prod hpos_out)).of_enc_eq fun n =>
-    congrArg encRatArithCode ?_
-  dsimp only [birdDetCode]
-  by_cases hn0 : n = 0 <;> simp [hn0]
+  polytime [birdDetCode, birdEntrySize]
 
 private noncomputable abbrev birdPolyInterp (n : ℕ) :
     Interpretation (arithSignature ℚ) (MvPolynomial (Fin (n * n)) ℚ) :=
@@ -1110,19 +1001,11 @@ private theorem computableInPolyTime_code_sditTermCircuit {α : Type} {enc : α 
     dsimp only [sditTermCircuit]
     rw [dite_eq_right h, Circuit.code_oneGate]
     simp
-  have hlt_code : ComputableInPolyTime
-      (fun a : α =>
-        ([(ArithOp.const (q a), ([] : List ℕ)), (ArithOp.mul, [m a, idx a])], [m a + 1]))
-      enc encRatArithCode :=
-    ((polyTime_constGate hq).cons' ((polyTime_binGate .mul hm hidx).cons' (const []))).prod
-      ((by polytime : ComputableInPolyTime (fun a => m a + 1) enc encNat).cons' (const []))
-  have hge_code : ComputableInPolyTime
-      (fun a : α => ([(ArithOp.const (0 : ℚ), ([] : List ℕ))], [m a]))
-      enc encRatArithCode :=
-    ((polyTime_constGate (const 0)).cons' (const [])).prod (hm.cons' (const []))
-  have hcond : ComputableInPolyTime (fun a : α => decide (idx a < m a)) enc encBool := by
-    polytime
-  refine (hcond.ite hlt_code hge_code).of_enc_eq fun a => ?_
+  refine (by polytime : ComputableInPolyTime
+      (fun a : α => if idx a < m a then
+          ([(ArithOp.const (q a), ([] : List ℕ)), (ArithOp.mul, [m a, idx a])], [m a + 1])
+        else ([(ArithOp.const (0 : ℚ), ([] : List ℕ))], [m a]))
+      enc encRatArithCode).of_enc_eq fun a => ?_
   by_cases h : idx a < m a
   · simp [h, hcode_lt a h]
   · simp [h, hcode_ge a h]
@@ -1203,9 +1086,9 @@ private theorem computableInPolyTime_code_zeroGate {α : Type} {enc : α ↪ Lis
     {m : α → ℕ} (hm : ComputableInPolyTime m enc encNat) :
     ComputableInPolyTime
       (fun a => (Circuit.oneGate (σ := arithSignature ℚ) (n := m a)
-        (ArithOp.const 0) Fin.elim0).code) enc encRatArithCode :=
-  (((polyTime_constGate (const 0)).cons' (const [])).prod (hm.cons' (const []))).of_enc_eq
-    fun _ => by simp [Circuit.code_oneGate]
+        (ArithOp.const 0) Fin.elim0).code) enc encRatArithCode := by
+  simpa [Circuit.code_oneGate] using (by polytime : ComputableInPolyTime
+    (fun a => ([(ArithOp.const (0 : ℚ), ([] : List ℕ))], [m a])) enc encRatArithCode)
 
 private theorem computableInPolyTime_code_sditEntryCircuit {α : Type} {enc : α ↪ List Bool}
     {mat : α → SymbolicLinearMatrix} {row col : α → ℕ}

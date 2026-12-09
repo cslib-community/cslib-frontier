@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -369,11 +370,8 @@ private theorem hybrid_opt_pos_of_infiniteSlope {M : SSVCGMechanism ι} (hC : 0 
   have hsum : ∑ j, x j = M.capacity :=
     hx.sum_eq_capacity (hybridGame_strictMonoOn hfam hθ hUi.strictMonoOn)
   refine lt_of_le_of_ne (hx.1.1 i) (Ne.symm fun hxi0 => ?_)
-  obtain ⟨k, hki, hxk⟩ : ∃ k, k ≠ i ∧ 0 < x k := by
-    by_contra! hall
-    have hle0 : ∑ j, x j ≤ 0 := Finset.sum_nonpos fun j _ =>
-      if hji : j = i then hji ▸ hxi0.le else hall j hji
-    linarith
+  obtain ⟨k, -, hxk⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ) (f := x) (by linarith)
+  have hki : k ≠ i := fun h => hxk.ne' (h ▸ hxi0)
   set g := M.surrogate (θ k)
   have hg : IsAdmissibleUtility g := hfam.admissible (θ k) (hθ k)
   set bound := derivWithin g (Ici 0) 0

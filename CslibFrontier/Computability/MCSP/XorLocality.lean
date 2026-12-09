@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Oracle.XorFormula
 public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
@@ -137,16 +139,11 @@ theorem localGapAndXorClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyBound
   let k (N : ℕ) : ℕ := computableFunctionsLogBound (Nat.log 2 N) (s (Nat.log 2 N))
   have hk : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, ((k N + 18 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
     intro ε hε
-    have h19 : ∀ᶠ N : ℕ in atTop, (19 : ℝ) ≤ (N : ℝ) ^ (ε / 2) :=
-      ((tendsto_rpow_atTop (half_pos hε)).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 19
-    filter_upwards [eventually_computableFunctionsLogBound_le_rpow hs _ (half_pos hε), h19,
-      eventually_gt_atTop 0] with N hkN h19N hN
-    have hsplit : (N : ℝ) ^ ε = (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) := by
-      rw [← Real.rpow_add (by exact_mod_cast hN), add_halves]
+    filter_upwards [eventually_computableFunctionsLogBound_le_rpow hs _ (half_pos hε),
+      tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 1 18)] with N hkN hdom
     change (k N : ℝ) ≤ _ at hkN
-    push_cast
-    rw [hsplit]
-    nlinarith
+    cast_linarith
   refine ⟨fun N => k N + 6 * Nat.size N + 23, fun ε hε => ?_,
     localGapAndXorClass_of_ncard_le disjoint_compl_right (ncard_setOf_ofFn_mem_yesSet_le s)⟩
   filter_upwards [(eventually_andXor_bounds hk).1 ε hε] with N h

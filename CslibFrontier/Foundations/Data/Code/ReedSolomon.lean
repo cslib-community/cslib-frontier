@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.OfFn
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.RingTheory.Polynomial.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
@@ -195,11 +196,8 @@ variable [Fintype ι] [DecidableEq F]
 
 /-- A nonzero polynomial vanishes at no more of the distinct points `α i` than its degree. -/
 theorem card_filter_eval_eq_zero_le (hα : Function.Injective α) {p : F[X]} (hp : p ≠ 0) :
-    #{i | p.eval (α i) = 0} ≤ p.natDegree := by
-  rw [← card_image_of_injective _ hα]
-  refine card_le_degree_of_subset_roots fun a ha => ?_
-  obtain ⟨i, hi, rfl⟩ := mem_image.1 ha
-  exact (mem_roots hp).2 (mem_filter.1 hi).2
+    #{i | p.eval (α i) = 0} ≤ p.natDegree :=
+  Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hp hα.injOn fun _ hi => (mem_filter.1 hi).2
 
 /-- Two distinct polynomials of `natDegree` at most `d` agree at no more than `d` of the distinct
 points `α i`. -/

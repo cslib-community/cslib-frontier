@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # Largeness of the restriction property
@@ -111,19 +112,12 @@ theorem prob_exists_constant_restriction_le (n k : ℕ) :
 
 private theorem eventually_four_mul_le (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, 4 * n ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
-  have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have h := (tendsto_exp_mul_div_rpow_atTop (1 / ε) (Real.log 2) hlog).comp
-    ((tendsto_rpow_atTop hε).comp tendsto_natCast_atTop_atTop)
-  filter_upwards [h.eventually_ge_atTop 4, eventually_gt_atTop (0 : ℕ)] with n hn hn₀
-  have hpos : 0 < (n : ℝ) := by exact_mod_cast hn₀
-  change 4 ≤ Real.exp (Real.log 2 * (n : ℝ) ^ ε) / ((n : ℝ) ^ ε) ^ (1 / ε) at hn
-  rw [← Real.rpow_mul hpos.le, mul_one_div_cancel hε.ne', Real.rpow_one] at hn
-  have hle : (4 : ℝ) * n ≤ (2 : ℝ) ^ ⌈(n : ℝ) ^ ε⌉₊ := calc
-    _ ≤ Real.exp (Real.log 2 * (n : ℝ) ^ ε) := (le_div_iff₀ hpos).mp hn
-    _ = (2 : ℝ) ^ ((n : ℝ) ^ ε) := (Real.rpow_def_of_pos (by norm_num) _).symm
-    _ ≤ _ := by
-      rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_le_rpow_rpow 4 1 one_lt_two one_pos hε)] with n hn
+  rw [Real.rpow_one, one_mul] at hn
+  have hle : (4 : ℝ) * n ≤ (2 : ℝ) ^ ⌈(n : ℝ) ^ ε⌉₊ := hn.trans <| by
+    rw [← Real.rpow_natCast]
+    exact Real.rpow_le_rpow_of_exponent_le one_le_two (Nat.le_ceil _)
   exact_mod_cast hle
 
 /-- Arora–Barak, 2007 web draft, Chapter 22, Exercise §2. For every fixed `0 < ε < 1`,

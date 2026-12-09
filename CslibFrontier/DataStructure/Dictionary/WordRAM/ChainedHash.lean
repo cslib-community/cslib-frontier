@@ -18,7 +18,6 @@ public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Chained Hash Table on the Randomized Word RAM
@@ -1080,7 +1079,6 @@ theorem opCode_spec {U V n_max w base : ℕ}
   wram_call (evalBucket_spec hw hS hr hu_reg)
     with x₁ ⟨hx₁_bdd, hmx₁, hbase1, htag1, hargU1, hargV1, hout1, hz1, ho1,
       hhb1, hkb1, hvb1, hxb1, hcur1, hfnd1⟩
-  apply WP.seq
   wram_call (findInChain_spec hS hr.card_le hbL.chain hmx₁ hx₁_bdd hz1 ho1 hkb1 hxb1 hargU1 hcur1)
     framed with v m ⟨hy_bdd, hmy, hres⟩
   have hres' :
