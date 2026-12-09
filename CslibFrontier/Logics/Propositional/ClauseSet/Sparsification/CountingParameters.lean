@@ -146,8 +146,7 @@ private theorem candidate_accepts {k B : ℕ} (hk : 2 ≤ k) :
   let a := Nat.clog 2 (4 * g); let s := k - 1
   have hL : Nat.clog 2 (L + 1) ≤ L := by nat_log
   have hm : candidateExponent k B ≤ offset k + 2 * L := by
-    dsimp only [candidateExponent, L] at *
-    omega
+    dsimp only [candidateExponent, L] at *; omega
   have hbudget : g * (a + s * offset k + 2 * s) ≤ 2 ^ offset k := offset_budget hk
   have hcoeff : g * (a + s * candidateExponent k B) ≤ 2 ^ offset k * (L + 1) := by
     calc g * (a + s * candidateExponent k B)
@@ -264,11 +263,10 @@ tests. This is a count of candidates, not a native bit-operation bound. -/
 theorem exists_clog_countingThresholdBase_le {k : ℕ} (hk : 2 ≤ k) :
     ∃ D : ℕ, ∀ B : ℕ, 1 ≤ B →
       Nat.clog 2 (countingThresholdBase k B) ≤ D + 2 * Nat.clog 2 B := by
-  refine ⟨offset k, fun B hB => ?_⟩
-  have := thresholdBase_le_candidate hk hB
-  have : Nat.clog 2 (Nat.clog 2 B + 1) ≤ Nat.clog 2 B := by nat_log
-  unfold candidateExponent at *
-  nat_log
+  refine ⟨offset k, fun B hB => (Nat.clog_le_of_le_pow (thresholdBase_le_candidate hk hB)).trans ?_⟩
+  have h : Nat.clog 2 (Nat.clog 2 B + 1) ≤ Nat.clog 2 B :=
+    Nat.clog_le_of_le_pow Nat.lt_two_pow_self
+  dsimp only [candidateExponent]; omega
 
 /-- The selected geometric parameter gives the rounded binomial-tail bound for every variable
 budget `N`, including zero. This is only a numerical bound; counting tree words is separate. -/

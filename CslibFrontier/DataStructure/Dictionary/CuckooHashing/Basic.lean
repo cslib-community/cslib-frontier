@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Lattice.Nat
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega

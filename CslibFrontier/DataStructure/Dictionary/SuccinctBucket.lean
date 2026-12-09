@@ -955,9 +955,9 @@ theorem globalMetaLen_mul_globalPtrBits_le (n : ℕ) :
     by_cases hb : bucketBits n = 0
     · simp only [globalMetaVarLen, hb, ↓reduceIte, Nat.zero_mul, Nat.add_zero]
       have hlog : Nat.log 2 n ≤ 3 * Dynamic.logLogFactor n := by grind [bucketBits]
-      have hclog : globalPtrBits n ≤ 3 * Dynamic.logLogFactor n + 1 := by
-        unfold globalPtrBits
-        nat_log
+      have hclog : globalPtrBits n ≤ 3 * Dynamic.logLogFactor n + 1 :=
+        Nat.clog_le_of_le_pow ((Nat.lt_pow_succ_log_self (by decide) n).trans_le
+          (Nat.pow_le_pow_right (by decide) (by omega)))
       calc 4 * globalPtrBits n ≤ 20 * 1 * Dynamic.logLogFactor n := by omega
         _ ≤ 20 * n * Dynamic.logLogFactor n :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 20 hn)

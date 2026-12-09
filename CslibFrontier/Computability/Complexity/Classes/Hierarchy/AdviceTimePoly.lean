@@ -285,9 +285,9 @@ theorem DTIME_poly_not_subset_infinitelyOften_DTIMEWithAdvice_log (d c : ℕ) (h
     rw [tendsto_atTop_atTop]
     intro M
     refine ⟨2 ^ (2 ^ M), fun n hn => ?_⟩
-    dsimp only [β]
-    have : 2 ^ M ≤ Nat.log 2 (n + 4) := by nat_log
-    nat_log
+    have h1 : 2 ^ M ≤ Nat.log 2 (n + 4) :=
+      (Nat.le_log_iff_pow_le (by decide) (by omega)).mpr (hn.trans (by omega))
+    exact (Nat.le_log_iff_pow_le (by decide) (by omega)).mpr (h1.trans (by omega))
   have hblock : ∀ᶠ n in atTop, dyadicBlockExp (α n) (β n) ≤ n := by
     filter_upwards [eventually_log_pow_le_succ (c + 4) 1, eventually_ge_atTop 10] with n hn h10
     have hα_le : α n ≤ c * Nat.log 2 (n + 4) :=

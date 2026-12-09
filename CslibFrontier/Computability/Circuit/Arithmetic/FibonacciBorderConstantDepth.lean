@@ -1354,11 +1354,10 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
   have hsm_le : ((SPFormula.smCost d ^ Δ : ℕ) : ℝ) ≤
       (2 : ℝ) ^ ((k : ℝ) * ((d : ℝ) ^ (1 / (E : ℝ)) / 512)) := by
     have hnat : SPFormula.smCost d ^ Δ ≤ 2 ^ (8 * Δ * d * (Nat.log 2 (d + 1) + 1)) := by
-      have hsm := smCost_le_two_pow_mul_log hd_ge_1
-      have hmul : (8 * d * (Nat.log 2 (d + 1) + 1)) * Δ =
-          8 * Δ * d * (Nat.log 2 (d + 1) + 1) := by ring
-      clear * - hsm hmul
-      nat_log
+      calc SPFormula.smCost d ^ Δ
+          ≤ (2 ^ (8 * d * (Nat.log 2 (d + 1) + 1))) ^ Δ :=
+            Nat.pow_le_pow_left (smCost_le_two_pow_mul_log hd_ge_1) Δ
+        _ = 2 ^ (8 * Δ * d * (Nat.log 2 (d + 1) + 1)) := by rw [← pow_mul]; congr 1; ring
     have hcast : ((SPFormula.smCost d ^ Δ : ℕ) : ℝ) ≤
         (2 : ℝ) ^ ((8 * Δ * d * (Nat.log 2 (d + 1) + 1) : ℕ) : ℝ) := by
       rw [Real.rpow_natCast]; exact_mod_cast hnat
@@ -1383,9 +1382,8 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
     le_of_mul_le_mul_left (hsplit.trans_le (h2.trans (hmain.trans h3)))
       (Real.rpow_pos_of_pos two_pos _)
   have hn_le_2pow : (n : ℝ) ≤ (2 : ℝ) ^ (2 * (k : ℝ)) := by
-    have hle : n ≤ 2 ^ (2 * k) := by
-      clear * - hk_ge_1
-      nat_log
+    have hlt : n < 2 ^ (k + 1) := Nat.lt_pow_succ_log_self one_lt_two n
+    have hle : n ≤ 2 ^ (2 * k) := hlt.le.trans (Nat.pow_le_pow_right two_pos (by omega))
     have hcast : (n : ℝ) ≤ ((2 ^ (2 * k) : ℕ) : ℝ) := by exact_mod_cast hle
     simpa only [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, Nat.cast_mul] using hcast
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast NeZero.pos n

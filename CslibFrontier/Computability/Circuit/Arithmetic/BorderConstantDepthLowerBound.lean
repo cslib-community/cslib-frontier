@@ -775,10 +775,8 @@ private theorem border_tower_arith {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : bor
   have h2M : 2 ^ M ≤ d := Nat.pow_log_le_self 2 hd_pos.ne'
   have h2d : 2 ^ d ≤ L := Nat.pow_log_le_self 2 hL_pos.ne'
   have hd18 : 18 ≤ d := by
-    have h16 : 16 ≤ 2 ^ K₀ := by
-      clear * - hK₀
-      nat_log
-    have : 2 ^ 16 ≤ 2 ^ 2 ^ K₀ := Nat.pow_le_pow_right two_pos h16
+    have h16 : 16 ≤ 2 ^ K₀ := (by norm_num : 16 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos hK₀)
+    have h65 : 2 ^ 16 ≤ 2 ^ 2 ^ K₀ := Nat.pow_le_pow_right two_pos h16
     omega
   have hL4 : 4 ≤ L := by
     have : 2 ^ 18 ≤ 2 ^ d := Nat.pow_le_pow_right two_pos hd18
@@ -808,14 +806,12 @@ private theorem border_tower_arith {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : bor
       _ ≤ 2 ^ d := hcube d hd18
       _ ≤ L := h2d
   refine ⟨hm2, hΔ1, by omega, hn1, hsz, h2half, hm_lt, hquad, fun A hA => ?_⟩
-  have hsq : Kv * (4 ^ Δ - 1) ≤ 2 ^ Kv := by
-    have : 4 ^ Δ - 1 ≤ Kv := by omega
-    have := Nat.sq_le_two_pow hK4
-    nlinarith
-  change A ≤ 2 ^ Kv at hA
-  refine Nat.le_trans ?_ h2M
-  clear * - hA hsq h2K
-  nat_log
+  calc A ^ (4 ^ Δ - 1) ≤ (2 ^ Kv) ^ (4 ^ Δ - 1) := Nat.pow_le_pow_left hA _
+    _ ≤ (2 ^ Kv) ^ Kv := Nat.pow_le_pow_right Nat.one_le_two_pow (by omega)
+    _ = 2 ^ (Kv ^ 2) := by rw [← pow_mul, sq]
+    _ ≤ 2 ^ (2 ^ Kv) := Nat.pow_le_pow_right two_pos (Nat.sq_le_two_pow hK4)
+    _ ≤ 2 ^ M := Nat.pow_le_pow_right two_pos h2K
+    _ ≤ d := h2M
 
 /-- **Field-uniform superpolynomial constant-depth border lower bound for formulas approximating
 `IMM_{n, d(n)}`** for any `d(n) → ∞` (unrestricted Laurent pole order, threshold `n₀` independent
@@ -837,9 +833,8 @@ theorem SPFormula.exists_forall_pow_lt_nodeCount_of_approximates_imm_of_tendsto 
   have hL_pos : 1 ≤ Nat.log 2 n := by nat_log
   set d' := min (d n) (Nat.log 2 (Nat.log 2 n))
   obtain ⟨hdq, hdpow_two⟩ := hD d' (le_min (hn₁ n ((le_max_left _ _).trans hn)) (by nat_log))
-  have h2d' : 2 ^ d' ≤ Nat.log 2 n := by
-    have : d' ≤ Nat.log 2 (Nat.log 2 n) := min_le_right _ _
-    nat_log
+  have h2d' : 2 ^ d' ≤ Nat.log 2 n :=
+    (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans (Nat.pow_log_le_self 2 (by omega))
   obtain ⟨G, hGP, hGnode, hGΔ⟩ :=
     SPFormula.exists_approximates_of_isProjection e (immVarEquiv n d') hFP
       (isProjection_imm_of_le (min_le_left _ _))

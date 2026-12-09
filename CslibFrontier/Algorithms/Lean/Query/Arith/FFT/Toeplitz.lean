@@ -17,7 +17,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.Ring
 
 /-!
 # FFT-Based Toeplitz Matrix-Vector Multiplication in the Arithmetic Query Model

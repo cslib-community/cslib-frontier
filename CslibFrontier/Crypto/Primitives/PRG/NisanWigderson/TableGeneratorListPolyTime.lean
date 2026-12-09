@@ -127,11 +127,10 @@ theorem computableInPolyTime_tableCell {α : Type} {input : α ↪ List Bool}
       (lowBits (ℓ x) (i x))
     have hlt : binaryValue (hornerWord (fieldTable (e x)) (e x) (lowBits (e x) (j x))
         (lowBits (ℓ x) (i x))).reverse ≤ B x := by
-      have hbv := binaryValue_lt_two_pow
-        (hornerWord (fieldTable (e x)) (e x) (lowBits (e x) (j x)) (lowBits (ℓ x) (i x))).reverse
-      rw [List.length_reverse] at hbv
-      have := hle x
-      nat_log
+      refine (binaryValue_lt_two_pow _).le.trans ?_
+      rw [List.length_reverse]
+      exact (Nat.pow_le_pow_right (by norm_num) hlen).trans
+        ((Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)).trans (hle x))
     rw [tableCell, boundedBinaryValue_eq, Nat.min_eq_right hlt]
   rw [hfun]
   realize_ppt

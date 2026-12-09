@@ -137,13 +137,12 @@ private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N
   have hK64 : 64 ≤ slabSize N := by
     have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
       ((le_bMinWhp c).trans (bMinWhp_le_log hth))
-    have hell3 : 3 ≤ Dynamic.logLogFactor N := by
-      unfold Dynamic.logLogFactor
-      have : 8 ≤ Nat.clog 2 (max N 4) := by nat_log
-      nat_log
-    have hL8 : 8 ≤ slabScale N := by
-      unfold slabScale
-      nat_log
+    have hell3 : 3 ≤ Dynamic.logLogFactor N :=
+      (by decide : 3 ≤ Nat.clog 2 8).trans <|
+        Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
+          (Nat.log_le_clog 2 _))
+    have hL8 : 8 ≤ slabScale N :=
+      (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
     nlinarith
   have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
   have hML2 : numBucketsWhp N * slabScale N ^ 2 ≤ N / 1024 :=

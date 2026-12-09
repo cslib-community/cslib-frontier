@@ -133,11 +133,11 @@ private theorem approximates_of_powerSeries {σ : Type*} (Qps : MvPolynomial σ 
 
 private theorem lt_two_mul_dim_pow {t : ℕ} (ht : 1 ≤ t) (n : ℕ) :
     n < (2 * dim t n) ^ (8 * t) := by
-  have hL : Nat.log 2 n < (1 + Nat.log 2 n / (8 * t)) * (8 * t) := by
-    have := Nat.lt_mul_div_succ (Nat.log 2 n) (by omega : 0 < 8 * t)
-    nlinarith
-  unfold dim
-  nat_log
+  have hL := Nat.lt_mul_div_succ (Nat.log 2 n) (by omega : 0 < 8 * t)
+  calc n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
+    _ ≤ 2 ^ ((Nat.log 2 n / (8 * t) + 1) * (8 * t)) :=
+        Nat.pow_le_pow_right two_pos (by rw [mul_comm]; omega)
+    _ = (2 * dim t n) ^ (8 * t) := by rw [pow_mul, dim, pow_succ, mul_comm]
 
 private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemiring S]
     (φ : R →+* S) (a : σ → R) (p : MvPolynomial σ R) :

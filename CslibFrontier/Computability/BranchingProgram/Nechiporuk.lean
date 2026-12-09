@@ -415,14 +415,14 @@ private theorem le_two_mul_queriesIn_add_one_mul_clog {ι : Type*} [Fintype ι] 
     · calc r ≤ 2 * k + 1 := by omega
         _ = (2 * k + 1) * 1 := (Nat.mul_one _).symm
         _ ≤ (2 * k + 1) * Nat.clog 2 (r + 2) := Nat.mul_le_mul_left _ hclog1
-    · have hsub : #(BitString.subfunctions P.eval Y) ≤ (k + 2) ^ (2 * k + 1) :=
-        card_subfunctions_le_of_branchingProgram P Y
-      have hk_r : k + 2 ≤ r + 2 := by omega
-      have hk_clog : k + 2 ≤ 2 ^ Nat.clog 2 (r + 2) := by nat_log
-      have hpow : #(BitString.subfunctions P.eval Y) ≤ 2 ^ ((2 * k + 1) * Nat.clog 2 (r + 2)) := by
-        nat_log
-      have : 2 ^ r ≤ 2 ^ ((2 * k + 1) * Nat.clog 2 (r + 2)) := hr.trans hpow
-      nat_log
+    · have hk_clog : k + 2 ≤ 2 ^ Nat.clog 2 (r + 2) :=
+        (show k + 2 ≤ r + 2 by omega).trans (Nat.le_pow_clog one_lt_two (r + 2))
+      have hpow : 2 ^ r ≤ 2 ^ ((2 * k + 1) * Nat.clog 2 (r + 2)) := by
+        calc 2 ^ r ≤ #(BitString.subfunctions P.eval Y) := hr
+          _ ≤ (k + 2) ^ (2 * k + 1) := card_subfunctions_le_of_branchingProgram P Y
+          _ ≤ (2 ^ Nat.clog 2 (r + 2)) ^ (2 * k + 1) := Nat.pow_le_pow_left hk_clog _
+          _ = 2 ^ ((2 * k + 1) * Nat.clog 2 (r + 2)) := by rw [← pow_mul, Nat.mul_comm]
+      exact (Nat.pow_le_pow_iff_right one_lt_two).mp hpow
 
 /-- **Nechiporuk's bound for branching programs**, uniform-block form: if each of `#s` pairwise
 disjoint blocks `Y i` has at least `2 ^ r` subfunctions under `P.eval`, then

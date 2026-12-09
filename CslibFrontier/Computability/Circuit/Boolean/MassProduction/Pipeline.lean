@@ -133,9 +133,8 @@ theorem pipelineOverhead_le {t p w ℓ b s copies : ℕ} (hs : s + 1 = 2 ^ b) (h
   have hb : b ≤ ℓ * b := Nat.le_mul_of_pos_left b hℓ
   have hbits : Nat.clog 2 b ≤ ℓ * b := by nat_log
   have hslots : 2 ^ (ℓ * b) = (s + 1) ^ ℓ := by rw [hs, ← pow_mul, mul_comm]
-  have hss : s < 2 ^ (ℓ * b) := by
-    have : s < 2 ^ b := by omega
-    nat_log
+  have hss : s < 2 ^ (ℓ * b) := (show s < 2 ^ b by omega).trans_le
+    (Nat.pow_le_pow_right (by decide) hb)
   have hp : 1 ≤ 2 ^ p := Nat.one_le_two_pow
   have h1 : Nat.clog 2 (t + 2 ^ p) ≤ D := by
     have : t ≤ t + copies := by omega
