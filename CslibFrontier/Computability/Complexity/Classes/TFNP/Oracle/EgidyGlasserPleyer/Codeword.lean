@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.TimeBound
+import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.DropRight
 
 /-!
 # The codewords of the Egidy–Glaßer–Pleyer oracle construction
@@ -45,8 +45,8 @@ for fixed `i`, it is computable in polynomial time from `v`; its exact length do
   function).
 * `Cslib.Complexity.EgidyGlasserPleyer.length_code_mem_stages`: Observation 14.
 * `Cslib.Complexity.EgidyGlasserPleyer.timeBound_lt_length_code`: Observation 15, and
-  `.two_mul_timeBound_lt_length_code`, the bound `2 p_i(|v|) ≤ |code(i, v)|` used in the proof of
-  Claim 46.
+  `.two_mul_timeBound_lt_length_code`, the bound `2 p_i(|v|) < |code(i, v)|`, which strengthens the
+  `≤` used in the proof of Claim 46.
 * `Cslib.Complexity.EgidyGlasserPleyer.computableInPolyTime_code`: Claim 16, on multi-tape Turing
   machines. The source's linear-time bound of Claim 11 is not formalized.
 
@@ -69,11 +69,11 @@ open Turing.MultiTapeTM ComputableInPolyTime
 @[expose] def stageCeil (n : ℕ) : ℕ := stage (Nat.clog 2 (Nat.clog 2 n))
 
 /-- `n ≤ s_k` exactly when `⌈log₂ ⌈log₂ n⌉⌉ ≤ k`. -/
-theorem le_stage_iff {n k : ℕ} : n ≤ stage k ↔ Nat.clog 2 (Nat.clog 2 n) ≤ k := by
+private theorem le_stage_iff {n k : ℕ} : n ≤ stage k ↔ Nat.clog 2 (Nat.clog 2 n) ≤ k := by
   rw [stage, ← Nat.clog_le_iff_le_pow one_lt_two, ← Nat.clog_le_iff_le_pow one_lt_two]
 
-/-- **Claim 11** [EgidyGlasserPleyer2026], without its time bound: `stageCeil n` is the smallest
-stage at least `n`. -/
+/-- `stageCeil n` is the smallest stage at least `n`: the specification of the function computed in
+[EgidyGlasserPleyer2026, Claim 11], whose linear-time bound is not formalized. -/
 theorem isLeast_stageCeil (n : ℕ) : IsLeast {s ∈ stages | n ≤ s} (stageCeil n) := by
   refine ⟨⟨⟨_, rfl⟩, le_stage_iff.2 le_rfl⟩, ?_⟩
   rintro _ ⟨⟨k, rfl⟩, hk⟩
@@ -130,23 +130,17 @@ private theorem code_eq (i : ℕ) (v : List Bool) : ∃ a, code i v =
     encProd encNat encBits (i, v) ++ true :: List.replicate a false :=
   ⟨_, by simp only [code, List.append_assoc, List.cons_append, ← List.replicate_add]; rfl⟩
 
-/-- Removing the trailing zeros and then the last bit recovers `x` from `x 1 0^a`. -/
-private theorem dropLast_rdropWhile (x : List Bool) (a : ℕ) :
-    ((x ++ true :: List.replicate a false).rdropWhile (· = false)).dropLast = x := by
-  induction a with
-  | zero => simp [List.rdropWhile_concat_neg]
-  | succ a ih =>
-    rwa [List.replicate_succ', ← List.cons_append, ← List.append_assoc,
-      List.rdropWhile_concat_pos _ _ _ (by simp)]
-
 /-- **Observation 13** [EgidyGlasserPleyer2026]: `code` is injective in both arguments jointly. -/
 theorem code_injective : Function.Injective (Function.uncurry code) := by
   rintro ⟨i, v⟩ ⟨j, w⟩ h
   obtain ⟨a, ha⟩ := code_eq i v
   obtain ⟨b, hb⟩ := code_eq j w
-  have h := congrArg (fun x => (x.rdropWhile (· = false)).dropLast) h
-  simp only [Function.uncurry_apply_pair, ha, hb, dropLast_rdropWhile] at h
-  exact (encProd encNat encBits).injective h
+  -- Reversed, a codeword is a block of zeros, the delimiter `1` and the reversed pair.
+  have h := congrArg List.reverse h
+  simp only [Function.uncurry_apply_pair, ha, hb, List.reverse_append, List.reverse_cons,
+    List.reverse_replicate, List.append_assoc, List.singleton_append] at h
+  exact (encProd encNat encBits).injective
+    (List.reverse_injective (List.replicate_not_append_cons_inj (a := true) h).2)
 
 /-- **Observation 14** [EgidyGlasserPleyer2026]: the length of a codeword is a stage. -/
 theorem length_code_mem_stages (i : ℕ) (v : List Bool) : (code i v).length ∈ stages := by
@@ -168,7 +162,7 @@ theorem timeBound_lt_length_code (i : ℕ) (v : List Bool) :
   omega
 
 /-- The arguments `(j, u)` of a codeword `code(j, u)`, by choice; unspecified on other words. -/
-@[expose] noncomputable def codeArgs (w : List Bool) : ℕ × List Bool :=
+noncomputable def codeArgs (w : List Bool) : ℕ × List Bool :=
   Function.invFun (Function.uncurry code) w
 
 /-- `codeArgs` recovers the arguments of a codeword. -/
