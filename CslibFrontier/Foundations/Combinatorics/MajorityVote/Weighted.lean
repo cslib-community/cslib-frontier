@@ -35,7 +35,7 @@ proof: weight the bad outcomes by `2`, so that the expected weight of a tuple is
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
