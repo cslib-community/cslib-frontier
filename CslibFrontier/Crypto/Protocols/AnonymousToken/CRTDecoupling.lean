@@ -225,7 +225,7 @@ uniform and independent of `r j` and `h5`. -/
 
 /-- Probability `Pr[¬ Function.Injective iv]` of an IV collision across the `qTok` proofs in
 `g85FullRun` (`0` for counter IVs; replaces a fixed `2 ^ (-λ)` constant bound). -/
-noncomputable def g85IvCollisionProb [Fintype IV]
+@[expose] noncomputable def g85IvCollisionProb [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) : ℝ :=
   (((ProbComp.eval (g85FullRun setup)).map fun (_, _, ivColl) => ivColl) true).toReal
 
@@ -273,13 +273,6 @@ private noncomputable def h5LogHandler {IV : Type} {nMult lam nMask : ℕ}
     PMF ((Fin nMask → ZMod 2) × List (H5Query IV nMult lam)) :=
   pure (h5 q, q :: qs)
 
-/-- `ProbComp`-valued variant of `h5LogHandler` for `ProbOracleComp.runState`. -/
-private def h5LogHandlerP {IV : Type} {nMult lam nMask : ℕ}
-    (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
-    (q : H5Query IV nMult lam) :
-    StateT (List (H5Query IV nMult lam)) ProbComp (Fin nMask → ZMod 2) :=
-  fun qs => pure (h5 q, q :: qs)
-
 /-- State passed across the two stages of `badH5HidingReduction`. -/
 structure BadH5HidingState (CommitKey : Type) (qTok : ℕ) where
   /-- Commitment key `ck`. -/
@@ -289,7 +282,7 @@ structure BadH5HidingState (CommitKey : Type) (qTok : ℕ) where
 
 /-- Shared `BadH5` log-running helper executing `setup.adv` with challenge commitment `cStar` at
 target token index `jStar` and logging all `H5` queries. -/
-private noncomputable def runBadH5WithChallenge [Fintype IV]
+@[expose] noncomputable def runBadH5WithChallenge [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     (ck : CommitKey) (jStar : Fin qTok) (cStar : C) :
     ProbComp (IV × (Fin lam → ZMod 2) × List (H5Query IV nMult lam)) := do
@@ -301,7 +294,7 @@ private noncomputable def runBadH5WithChallenge [Fintype IV]
   let tok : Fin qTok → CRTProofToken C IV nMult lam nMask := fun j =>
     let c := if j = jStar then cStar else setup.Com.eval ck (setup.msgs ck j) (rOthers j)
     ⟨c, iv j, d j, cmult j⟩
-  let res ← ((setup.adv ck tok).runState (h5LogHandlerP h5)).run []
+  let res ← ((setup.adv ck tok).runState (fun q qs => pure (h5 q, q :: qs))).run []
   return (iv jStar, d jStar, res.2)
 
 /-- Explicit `TwoStage` hiding reduction for `BadH5` (concrete query-bounded step, `#7068`,
@@ -309,7 +302,7 @@ sampling the full `H5` table rather than lazy oracle simulation): chooses a unif
 `j*`, submits `(msgs ck j*, (msgs ck j*).bumpBal)` (`bumpBal ≠ msgs ck j*`) to `Com.toScheme`,
 plugs challenge `c*` into token `j*`, and tests whether any logged `H5` query recovers an opening
 `r*` satisfying `Com.eval ck (msgs ck j*) r* = c*`. -/
-noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
+@[expose] noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     [NeZero qTok] :
     TwoStage CommitKey (MessagePair (CommitMsg Nullifier Context)) C Bool
@@ -329,7 +322,7 @@ noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
 /-- Explicit commitment-binding reduction (concrete step, `#7068`, sampling the full `H5` table)
 extracting a `BindingCollision` between `msgs ck j*` and `(msgs ck j*).bumpBal` whenever
 `badH5HidingReduction` hits under `b_hide = true`. -/
-noncomputable def badH5BindingReduction [DecidableEq C] [Fintype IV]
+@[expose] noncomputable def badH5BindingReduction [DecidableEq C] [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     [NeZero qTok] (ck : CommitKey) :
     ProbComp (Commitment.BindingCollision (CommitMsg Nullifier Context) C (Fin lam → ZMod 2)) := do
@@ -528,8 +521,7 @@ private lemma g85Bad_le_hiding [DecidableEq C] [Fintype IV]
           CRTProofToken C IV nMult lam nMask)) =
         mkTok setup ck (Function.update rOthers jStar rStar) d iv cmult :=
       funext fun j => by by_cases hj : j = jStar <;> simp [hj]
-    simp only [htok, ProbOracleComp.eval_runState, h5LogHandlerP, hitAt, Function.update_self,
-      pmf_norm]
+    simp only [htok, ProbOracleComp.eval_runState, hitAt, Function.update_self, pmf_norm]
     rfl
   have hlog (ck r d iv h5 cmult) :
       (logRun setup ck r d iv h5 cmult).map (fun res => res.2.any (isBadH5Query setup ck iv d r)) =

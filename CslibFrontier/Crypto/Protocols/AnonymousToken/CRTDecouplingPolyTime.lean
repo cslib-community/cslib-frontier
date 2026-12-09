@@ -18,9 +18,6 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTim
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 public import CslibFrontier.Languages.Probabilistic.UniformNat
--- `import all`: unfolds private/unexposed `CRTDecoupling` definitions (`runBadH5WithChallenge`,
--- `h5LogHandlerP`, `badH5HidingReduction`, `badH5BindingReduction`, `g85IvCollisionProb`).
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -889,7 +886,7 @@ private theorem eval_runBadH5WordWithChallenge_any_eq (setup : WordG85Setup)
                 dStar)) = cStar)) := by
   simp only [runBadH5WordWithChallenge, runBadH5WithChallenge, WordG85Setup.toTyped,
     openingCommitmentZMod, samplePi_eq_pi, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, ProbOracleComp.eval_runState, h5LogHandlerP]
+    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, ProbOracleComp.eval_runState]
   rw [eval_mapM_range_eq_pi_map, eval_sample_d, eval_mapM_range_eq_pi_map,
     eval_sample_cmult, PMF.bind_comm (PMF.uniformOfFintype (H5Query _ _ _ → _)),
     eval_sample_rOthers]
