@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StepMachineComp
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StepMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-! # A direct resource-certified streaming emitter
@@ -27,18 +27,6 @@ run_elab do
       throwError "unexpected higher tidy calculus or old bundle: {name}"
 
 namespace CslibFrontierTests.Internal.StepMachineResourceCertificate
-
-open StepMachine
-
-example (c : Countdown) :
-    encCountdown c = encProd encNat (encProd encBool encNat) (c.k, c.found, c.len) := rfl
-
-example {σf σg : Type} (encF : σf ↪ List Bool) (encG : σg ↪ List Bool)
-    (s : CompState σf σg) :
-    encCompState encF encG s =
-      encProd (encProd encG encNat)
-        (encProd encPhase (encProd encF (encProd encNat (encProd encBool encNat))))
-        (s.g, s.phase, s.f, s.cd.k, s.cd.found, s.cd.len) := rfl
 
 example {σ : Type} (encS : σ ↪ List Bool) (a : StepMachine.Action σ Bool) :
     StepMachine.encAction encS a =
@@ -104,18 +92,14 @@ theorem halts (word : List Bool) : emitter.HaltsAt word (word.length + 1) := by
   refine ⟨(finish word).1, fun i hi => ?_⟩
   simpa [emitter] using (prefix_run word i (by omega)).1
 
--- Whole-run uncharged BigO contract, refutation of the charged O analogue, zero-round halted
--- initializer path, and full composition telescope.
-example {σf σg : Type} {f : StepMachine σf Bool Bool} {g : StepMachine σg Bool Bool}
-    {encF : σf ↪ List Bool} {encG : σg ↪ List Bool}
-    {Tf Sf : σf → ℕ} {Tg Sg : σg → ℕ}
-    (hf : f.ResourceCertificate encF Tf Sf) (hg : g.ResourceCertificate encG Tg Sg) :
+-- Whole-run uncharged BigO contract, refutation of the charged O analogue, and zero-round halted
+-- initializer path.
+example :
     ComputableInBigO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1) ∧
     (¬ ComputableInO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1)) ∧
-    (∃ t, ComputableInBigO (fun _ : List Bool => ([] : List Bool)) encBits encBits t (fun _ => 1)) ∧
-    (g.comp f).ResourceCertificate (StepMachine.encCompState encF encG)
-      (StepMachine.compTime encF encG Tf Sf Tg) (StepMachine.compSpace encF encG Sf Sg) := by
-  refine ⟨?_, ?_, ?_, hf.comp hg⟩
+    (∃ t, ComputableInBigO (fun _ : List Bool => ([] : List Bool))
+      encBits encBits t (fun _ => 1)) := by
+  refine ⟨?_, ?_, ?_⟩
   · have h := certificate.computableInBigO (encIn := encBits) (encOut := encBits)
       (id : List Bool → List Bool) (fun w => w.length + 1) halts
       (fun w => (finish w).2.symm)
