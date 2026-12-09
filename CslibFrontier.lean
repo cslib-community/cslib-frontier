@@ -12207,6 +12207,7 @@ public import CslibFrontier.Probability.StatisticalDistance.L2Uniformity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 public import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GeneralizedSingleton
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.ChannelConcrete
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOps
 public import CslibFrontier.Computability.WordRAM.RegisterLoad
