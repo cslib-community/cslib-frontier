@@ -12,6 +12,7 @@ public import Mathlib.GroupTheory.SpecificGroups.Quaternion
 public import Mathlib.RepresentationTheory.Character
 public import Mathlib.RepresentationTheory.Coinduced
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Units
 import Mathlib.FieldTheory.Minpoly.IsIntegrallyClosed
@@ -1470,21 +1471,17 @@ private theorem charInner_sum_mul_irred {K : Type u} {G : Type v} [Field K] [IsA
     {r : ℕ} {d : Fin r → ℕ} (S : CompleteIrrepSystem K G r d) (c : Fin r → K) (i : Fin r) :
     (Fintype.card G : K)⁻¹ * ∑ g : G,
         (∑ j : Fin r, c j * (S.rep j).character g) * (S.rep i).character g⁻¹ = c i := by
-  simp_rw [Finset.sum_mul, mul_assoc]
-  rw [Finset.sum_comm, Finset.mul_sum, Finset.sum_eq_single i]
-  · have hp : (Fintype.card G : K)⁻¹ * ∑ g : G, c i *
-        ((S.rep i).character g * (S.rep i).character g⁻¹) =
-        c i * charInner (S.rep i).character (S.rep i).character := by
-      dsimp only [charInner]; rw [← Finset.mul_sum]; ring
-    rw [hp, charInner_irred_self hcard (S.irred i), mul_one]
-  · intro j _ hji
-    have hp : (Fintype.card G : K)⁻¹ * ∑ g : G, c j *
-        ((S.rep j).character g * (S.rep i).character g⁻¹) =
-        c j * charInner (S.rep j).character (S.rep i).character := by
-      dsimp only [charInner]; rw [← Finset.mul_sum]; ring
-    rw [hp, charInner_irred_noniso hcard (S.irred j) (S.irred i) (S.pairwise_noniso j i hji),
-      mul_zero]
-  · intro hnot; exact absurd (Finset.mem_univ i) hnot
+  calc (Fintype.card G : K)⁻¹ * ∑ g : G,
+        (∑ j : Fin r, c j * (S.rep j).character g) * (S.rep i).character g⁻¹
+      = ∑ j : Fin r, c j * charInner (S.rep j).character (S.rep i).character := by
+          sum_ring [charInner]
+    _ = c i := by
+          rw [Finset.sum_eq_single i]
+          · rw [charInner_irred_self hcard (S.irred i), mul_one]
+          · intro j _ hji
+            rw [charInner_irred_noniso hcard (S.irred j) (S.irred i) (S.pairwise_noniso j i hji),
+              mul_zero]
+          · intro hnot; exact absurd (Finset.mem_univ i) hnot
 
 end Part1SecondOrthHelpers
 
@@ -1562,15 +1559,10 @@ theorem schur_second_orthogonality_and_class_functions {K : Type u} {G : Type v}
       rw [Representation.char_conj]
     have hf'_orth : ∀ i : Fin r, charInner f' (Representation.character (S.rep i)) = 0 := by
       intro i
-      dsimp only [charInner, f']
-      simp_rw [sub_mul, Finset.sum_sub_distrib, mul_sub]
-      rw [sub_eq_zero]
-      have hrhs : (Fintype.card G : K)⁻¹ * ∑ g : G,
-          (∑ j : Fin r, charInner f (S.rep j).character * (S.rep j).character g) *
-            (S.rep i).character g⁻¹ =
-          charInner f (S.rep i).character :=
-        charInner_sum_mul_irred hcard S (fun j => charInner f (S.rep j).character) i
-      exact hrhs.symm
+      have hrhs := charInner_sum_mul_irred hcard S (fun j => charInner f (S.rep j).character) i
+      rw [← sub_self (charInner f (S.rep i).character)]
+      nth_rw 2 [← hrhs]
+      sum_ring [charInner, f']
     -- Central operator `zOp ρ := ∑ g : G, f' g⁻¹ • ρ g` vanishes on every `S.rep i`.
     have hz_zero_irred : ∀ i : Fin r, (∑ g : G, f' g⁻¹ • (S.rep i) g) = 0 := by
       intro i
@@ -1780,8 +1772,7 @@ theorem schur_second_orthogonality_and_class_functions {K : Type u} {G : Type v}
         (Fintype.card G : K)⁻¹ * ((conjClassFinset h).card : K) *
           ∑ i : Fin r,
             Representation.character (S.rep i) g * Representation.character (S.rep i) h⁻¹ := by
-      rw [hf_g, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [hf_g]
     have horb := card_centralizer_mul_card_conjClass h
     have horbK : ((Finset.univ.filter fun x : G => x * h = h * x).card : K) *
         ((conjClassFinset h).card : K) = (Fintype.card G : K) := by
@@ -1846,14 +1837,7 @@ theorem nonempty_equiv_iff_character_eq_and_isIrreducible_iff {K : Type u} {G : 
           (∑ j : Fin r, (m j : K) * Representation.character (S.rep j) g⁻¹) =
         ∑ i : Fin r, ∑ j : Fin r, (m i : K) * (m j : K) *
           charInner (Representation.character (S.rep i)) (Representation.character (S.rep j)) := by
-      simp_rw [Finset.sum_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      dsimp only [charInner]
-      rw [Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun g _ => by ring
+      sum_ring [charInner]
     rw [hsplit, Nat.cast_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [Finset.sum_eq_single i]
@@ -3812,18 +3796,13 @@ theorem frobenius_schur_indicator_and_involution_count {K : Type u} {G : Type v}
                 map_add' := fun v₁ v₂ => by
                   simp only [map_add, Finsupp.add_apply, mul_add, Finset.sum_add_distrib]
                 map_smul' := fun c v => by
-                  simp only [map_smul, Finsupp.smul_apply, smul_eq_mul, Finset.mul_sum,
-                    RingHom.id_apply]
-                  exact Finset.sum_congr rfl fun i _ =>
-                    Finset.sum_congr rfl fun j _ => by ring }
+                  sum_ring [map_smul, Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
             map_add' := fun u₁ u₂ => LinearMap.ext fun v => by
               simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.add_apply, map_add,
                 Finsupp.add_apply, add_mul, Finset.sum_add_distrib]
             map_smul' := fun c u => LinearMap.ext fun v => by
-              simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, map_smul,
-                Finsupp.smul_apply, smul_eq_mul, Finset.mul_sum, RingHom.id_apply]
-              exact Finset.sum_congr rfl fun i _ =>
-                Finset.sum_congr rfl fun j _ => by ring }
+              sum_ring [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, map_smul,
+                Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
         map_add' := fun _ _ => rfl
         map_smul' := fun _ _ => rfl
         left_inv := fun B => by
@@ -3875,15 +3854,9 @@ theorem frobenius_schur_indicator_and_involution_count {K : Type u} {G : Type v}
       change B (ρ g⁻¹ (b i)) (ρ g⁻¹ (b j)) =
         ((M_act g⁻¹).transpose * eMat B * M_act g⁻¹) i j
       conv_lhs => rw [← b.sum_repr (ρ g⁻¹ (b i)), ← b.sum_repr (ρ g⁻¹ (b j))]
-      simp only [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply, smul_eq_mul,
-        Matrix.mul_apply, Matrix.transpose_apply]
-      simp_rw [Finset.mul_sum, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun l _ => Finset.sum_congr rfl fun k _ => ?_
-      have heMat : eMat B k l = B (b k) (b l) := rfl
-      rw [heMat,
-        show M_act g⁻¹ k i = b.repr (ρ g⁻¹ (b i)) k from LinearMap.toMatrix_apply b b _ k i,
-        show M_act g⁻¹ l j = b.repr (ρ g⁻¹ (b j)) l from LinearMap.toMatrix_apply b b _ l j]
-      ring
+      have heMat (k l) : eMat B k l = B (b k) (b l) := rfl
+      sum_ring [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply, smul_eq_mul,
+        Matrix.mul_apply, Matrix.transpose_apply, heMat, M_act, LinearMap.toMatrix_apply]
     let SymM : Submodule K (Matrix (Fin d) (Fin d) K) :=
       { carrier := {A | A.transpose = A}
         zero_mem' := Matrix.transpose_zero
@@ -4329,11 +4302,7 @@ theorem frobenius_schur_indicator_and_involution_count {K : Type u} {G : Type v}
     calc ∑ i : Fin r, frobeniusSchurInd (S.rep i) * (d i : K)
         = (Fintype.card G : K)⁻¹ * ∑ g : G,
             ∑ i : Fin r, (d i : K) * Representation.character (S.rep i) (g ^ 2) := by
-          dsimp only [frobeniusSchurInd]
-          simp_rw [Finset.mul_sum, Finset.sum_mul]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun g _ => ?_
-          refine Finset.sum_congr rfl fun i _ => by ring
+          sum_ring [frobeniusSchurInd]
       _ = (Fintype.card G : K)⁻¹ * ∑ g : G, Representation.character (regRepFun K G) (g ^ 2) := by
           congr 1
           refine Finset.sum_congr rfl fun g _ => ?_
@@ -6118,21 +6087,11 @@ theorem burnside_brauer_faithful_tensor_power {K : Type u} {G : Type v} {V W : T
         Q.coeff k * ((Fintype.card G : K) *
           charInner (Representation.character (tensorPowRep ρ k)) (Representation.character σ)) :=
             by
-    have hterm : ∀ g : G, Q.eval (Representation.character ρ g) * Representation.character σ g⁻¹ =
-        ∑ k ∈ Finset.range (Q.natDegree + 1),
-          Q.coeff k * (Representation.character (tensorPowRep ρ k) g *
-            Representation.character σ g⁻¹) := by
-      intro g
-      rw [Polynomial.eval_eq_sum_range, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [hpow_char k g, mul_assoc]
-    simp_rw [hterm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← Finset.mul_sum]
-    congr 1
-    dsimp only [charInner]
-    rw [← mul_assoc, mul_inv_cancel₀ hcard, one_mul]
+    have hcard_mul (f₁ f₂ : G → K) :
+        (Fintype.card G : K) * charInner f₁ f₂ = ∑ g : G, f₁ g * f₂ g⁻¹ := by
+      dsimp only [charInner]
+      rw [← mul_assoc, mul_inv_cancel₀ hcard, one_mul]
+    sum_ring [Polynomial.eval_eq_sum_range, hpow_char, hcard_mul]
   rw [hsum_expand] at hsum_Q_ne
   have hex_k : ∃ k ∈ Finset.range (Q.natDegree + 1),
       charInner (Representation.character (tensorPowRep ρ k)) (Representation.character σ) ≠ 0 := by
