@@ -130,7 +130,7 @@ theorem Safe.exists_mem_assurances_eq_false (ht : t.Safe) {u : List Bool}
     rw [assurances, ite_eq_left hu'] at hτ'
     obtain ⟨p, hdom, -⟩ := hτ'
     rw [hdom, p.reach_eq_singleton hR, Finset.coe_singleton]
-  · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hv.mem_dom_of_mem_assurances hτ)
+  · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (mem_dom_of_mem_assurances hτ)
     have := extends_of_mem_assurances hτ hu' hb
     rw [hb, ← hw'u, ← this]
 
@@ -277,11 +277,11 @@ theorem Safe.exists_extends_of_agree (ht : t.Safe) {F : Finset (List Bool)} (hF 
     _ ≤ stage K := le_stage K
 
 /-- The domain of an assurance of `q` consists of words of length at most `|q|`. -/
-theorem Valid.dom_subset_of_mem_assurances (ht : t.Valid) {q : List Bool} {τ : PartialOracle}
+theorem dom_subset_of_mem_assurances {q : List Bool} {τ : PartialOracle}
     (hτ : τ ∈ assurances t q) : τ.dom ⊆ {v | v.length ≤ q.length} := fun v hv => by
   by_cases hvq : v = q
   · exact (show v.length ≤ q.length from hvq ▸ le_rfl)
-  · exact (ht.length_lt_of_mem_assurances hτ hv hvq).le
+  · exact (length_lt_of_mem_assurances hτ hv hvq).le
 
 open Classical in
 /-- **Pairwise agreeing assurances are realized together** [EgidyGlasserPleyer2026, proofs of
@@ -304,7 +304,7 @@ theorem Safe.exists_extends_of_pairwise (ht : t.Safe) {Q : Finset (List Bool)}
     exact absurd (dite_eq_right h : T v = none) (Option.isSome_iff_ne_none.mp hv)
   set S : Set (List Bool) := ⋃ q ∈ Q, (τ q).dom
   have hS : S.Finite := Set.Finite.biUnion Q.finite_toSet fun q hq =>
-    (List.finite_length_le Bool q.length).subset (ht.dom_subset_of_mem_assurances (hτ q hq))
+    (List.finite_length_le Bool q.length).subset (dom_subset_of_mem_assurances (hτ q hq))
   obtain ⟨w', hv, hle, hext⟩ := ht.exists_extends_of_agree (T := T) (F := hS.toFinset)
     (fun v hv => by
       obtain ⟨q, hq, hvq⟩ := hTdom hv
@@ -314,7 +314,7 @@ theorem Safe.exists_extends_of_pairwise (ht : t.Safe) {Q : Finset (List Bool)}
     (fun v ⟨hvT, hvw⟩ => by
       obtain ⟨q, hq, hvq⟩ := hTdom hvT
       rw [hTq hq hvq]
-      exact ht.eqOn_of_mem_assurances (hτ q hq) ⟨hvq, hvw⟩)
+      exact eqOn_of_mem_assurances (hτ q hq) ⟨hvq, hvw⟩)
     (fun v hvT hlen => by
       obtain ⟨q, hq, hvq⟩ := hTdom hvT
       rw [hTq hq hvq]

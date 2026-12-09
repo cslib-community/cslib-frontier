@@ -126,15 +126,15 @@ private theorem half_add_one_le (hm : t.oracle.dom = {v | v.length ≤ stage m})
 
 /-- An assurance of a word of `dom A_i` is defined on at most `N` words, inside `dom A_i`, if
 `s_{m+i+1} ≤ N`. -/
-private theorem assurance_bounds (ht : t.Valid) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+private theorem assurance_bounds (hm : t.oracle.dom = {v | v.length ≤ stage m})
     {i N : ℕ} (hN : stage (m + i + 1) ≤ N) {q : List Bool} (hq : q ∈ (approx t m r i).dom)
     {τ : PartialOracle} (hτ : τ ∈ assurances t q) :
     τ.dom.Finite ∧ τ.dom.ncard ≤ N ∧ τ.dom ⊆ (approx t m r i).dom := by
-  have hsub := ht.dom_subset_of_mem_assurances hτ
+  have hsub := Triple.dom_subset_of_mem_assurances hτ
   have hNq := half_add_one_le hm hN hq
   rw [dom_approx hm] at hq ⊢
   exact ⟨(List.finite_length_le Bool q.length).subset hsub,
-    (ht.ncard_dom_le_of_mem_assurances hτ).trans hNq,
+    (ncard_dom_le_of_mem_assurances hτ).trans hNq,
     fun v hv => show v.length < _ from (hsub hv).trans_lt hq⟩
 
 open Classical in
@@ -216,7 +216,7 @@ private theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length
   set B' := approx t m r (i + 1)
   have hN' : stage (m + (i + 1) + 1) ≤ N := by rwa [show m + (i + 1) + 1 = m + i + 2 by omega]
   have hbd (q) (hq : q ∈ Q) (τ) (hτ : τ ∈ assurances t q) :=
-    assurance_bounds (r := r) ht.toValid hm hN' (hQ hq) hτ
+    assurance_bounds (r := r) hm hN' (hQ hq) hτ
   have hpos : 0 < N * r (i + 1) := Nat.mul_pos ((Nat.two_pow_pos _).trans_le hN) hr1
   have hNq (q) (hq : q ∈ Q) : q.length / 2 + 1 ≤ N := half_add_one_le hm hN' (hQ hq)
   have heasy (q : List Bool) : ∃ τ : PartialOracle,
@@ -261,7 +261,7 @@ private theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length
     · rw [show τ q = g q from ite_eq_left hqh]
       exact (hg q hqh).2.1
     · rw [show τ q = τe q from ite_eq_right hqh]
-      exact (hQe q hq hqh).2 ⟨ht.toValid.mem_dom_of_mem_assurances (hQe q hq hqh).1, hQ hq⟩
+      exact (hQe q hq hqh).2 ⟨mem_dom_of_mem_assurances (hQe q hq hqh).1, hQ hq⟩
   · by_cases hqh : q ∈ Qh
     · rw [show τ q = g q from ite_eq_left hqh] at hvq ⊢
       exact (hg q hqh).2.2 v (hSfin.mem_toFinset.2 hv) hvq
@@ -309,10 +309,10 @@ private theorem realizable_zero (ht : t.Safe) (hm : t.oracle.dom = {v | v.length
   have hN' : stage (m + 0 + 1) ≤ N := hN
   refine realizable_of_assurances ht (Qh := ∅) (S := (approx t m r 0).dom) (N := N) τ
     (fun q hq => (hτ q (hQ hq)).1) (fun q hq => (hτ q (hQ hq)).2 q
-      (ht.toValid.mem_dom_of_mem_assurances (hτ q (hQ hq)).1)) hQ
-    (fun q hq => (assurance_bounds ht.toValid hm hN' (hQ hq) (hτ q (hQ hq)).1).2.1) hbig
+      (mem_dom_of_mem_assurances (hτ q (hQ hq)).1)) hQ
+    (fun q hq => (assurance_bounds hm hN' (hQ hq) (hτ q (hQ hq)).1).2.1) hbig
     (fun q hq v _ hv => (hτ q (hQ hq)).2 v hv)
-    (fun q hq _ => (assurance_bounds ht.toValid hm hN' (hQ hq) (hτ q (hQ hq)).1).2.2) (by simp)
+    (fun q hq _ => (assurance_bounds hm hN' (hQ hq) (hτ q (hQ hq)).1).2.2) (by simp)
 
 /-- **Claim 71** [EgidyGlasserPleyer2026]: let `(w, ϱ, Δ)` be safe with `dom w = Σ≤s_m`, and let
 the thresholds satisfy `r_i = 90 N² r_{i+1}` and `r_i ≥ 1` for `i ≤ n`, with `s_{m+n+1} ≤ N` and
