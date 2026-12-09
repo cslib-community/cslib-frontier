@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
-public import CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood
+public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Set.Finite.Lattice
 

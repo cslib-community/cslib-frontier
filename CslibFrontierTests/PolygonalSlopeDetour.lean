@@ -8,7 +8,7 @@ module
 -- upstream: local-only (ordinary clients of finite slope detours)
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import Mathlib.Tactic.NormNum
 
 /-!

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathData
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.OrdinaryRing
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCrossoverLayout
-public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedSpokes
+public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 public import CslibFrontier.Logics.Propositional.CNF.Compact
 
 /-!

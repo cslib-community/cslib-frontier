@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement
-import CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood
+import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import Mathlib.Analysis.Complex.Convex
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.Normed.Module.Convex

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDetourPlacement
 import CslibFrontierTests.RotationReferenceStar
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Tactic.NormNum
 
 /-!

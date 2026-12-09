@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RouteSupports
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Geometry.Polygonal.SquareMove
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
 # Square moves of embedded drawings with fixed routes

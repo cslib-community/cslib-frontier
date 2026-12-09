@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Frame
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
-public import CslibFrontier.Foundations.Geometry.Polygonal.ParabolaChord
+public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
 import Mathlib.Data.Bool.Basic
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Basic

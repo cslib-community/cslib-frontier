@@ -21,8 +21,6 @@ run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=
     [`CslibFrontier.Foundations.Geometry.Polygonal.RayParity,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RayParityEven,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity,
      `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse]
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]

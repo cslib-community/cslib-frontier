@@ -40,14 +40,11 @@ run_cmd do
        `SplitIntervals),
      (`CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization ++
        `SplitUnchanged),
-     `CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters,
+     `CslibFrontier.Foundations.Geometry.Polygonal.Concatenate,
      `CslibFrontier.Foundations.Geometry.Polygonal.CircleChord,
-     `CslibFrontier.Foundations.Geometry.Polygonal.CircleConnector,
-     `CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps,
-     `CslibFrontier.Foundations.Geometry.Polygonal.CutGerms,
-     `CslibFrontier.Foundations.Geometry.Polygonal.FiniteAngleOrder,
-     `CslibFrontier.Foundations.Geometry.Polygonal.LineEnds,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RayOrder,
+     `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction,
+     `CslibFrontier.Foundations.Geometry.Polygonal.Segment,
+     `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder,
      `CslibFrontier.Foundations.GroupTheory.Perm.RemoveTwo,
      `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.BouquetOrder]
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]

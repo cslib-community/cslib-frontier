@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationEmbedding
-public import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import Mathlib.Analysis.Normed.Module.Convex
 
 /-!

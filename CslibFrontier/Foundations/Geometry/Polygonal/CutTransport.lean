@@ -7,10 +7,10 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentCuts
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
-import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.LinarithCast

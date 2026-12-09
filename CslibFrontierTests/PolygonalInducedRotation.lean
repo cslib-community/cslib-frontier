@@ -12,8 +12,8 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.V
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
-import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 
 /-! Ordinary module clients read the rotation from actual geometry, without a supplied
 realization. They check a degree-thirteen star's literal clockwise triple and reject its

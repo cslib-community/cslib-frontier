@@ -5,7 +5,7 @@ Authors: Erik Demaine, OpenAI
 -/
 
 import CslibFrontier.Foundations.Geometry.Polygonal.Join
-import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
+import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
 import Lean.Util.CollectAxioms
 import Batteries.Linter
@@ -22,7 +22,6 @@ run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=
     [`CslibFrontier.Foundations.Geometry.Polygonal.Join,
-     `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan,
      `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder,
      `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction,

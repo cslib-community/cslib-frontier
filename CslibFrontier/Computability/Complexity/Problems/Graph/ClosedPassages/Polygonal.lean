@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionCutEnds
 import Mathlib.Analysis.Convex.StrictConvexSpace
 import Mathlib.Analysis.InnerProductSpace.Convex
 import Mathlib.Tactic.Linarith

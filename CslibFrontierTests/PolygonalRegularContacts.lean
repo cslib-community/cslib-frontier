@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.St
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.CutComponent
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpace
-public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
-public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityEven
+public import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 import Mathlib.Algebra.BigOperators.Fin
 

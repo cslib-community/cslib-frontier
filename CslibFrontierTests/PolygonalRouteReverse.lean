@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary clients of indexed polygonal reversal)
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
 import Mathlib.Tactic.NormNum
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutChecks
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Mathlib.Data.List.Zip
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith

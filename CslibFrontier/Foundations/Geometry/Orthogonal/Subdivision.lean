@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.Nodup
 import Mathlib.Tactic.Abel

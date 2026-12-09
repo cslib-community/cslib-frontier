@@ -12,8 +12,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 public import Mathlib.Topology.Homotopy.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 import CslibFrontier.Foundations.Geometry.ArcHomotopy
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
-import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Topology.Path
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.Normed.Affine.AddTorsor

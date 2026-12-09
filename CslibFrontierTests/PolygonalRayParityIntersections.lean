@@ -7,11 +7,9 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: local-only (ordinary straight-observation parity clients)
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityIntersections
-import CslibFrontier.Foundations.Geometry.Polygonal.Perturbation
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionCutEnds
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
+public import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
+import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.SegmentSign
 import Mathlib.Analysis.Convex.PathConnected

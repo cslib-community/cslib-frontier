@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Cu
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Bouquet
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
-import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
-import CslibFrontier.Foundations.Geometry.Polygonal.SquareMove
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

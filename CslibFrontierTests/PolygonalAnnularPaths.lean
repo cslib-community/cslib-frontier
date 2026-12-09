@@ -7,8 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary annular routing client)
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.AnnularSpokes
-import CslibFrontier.Foundations.Geometry.Polygonal.AnnularPaths
+public import CslibFrontier.Foundations.Geometry.Polygonal.AnnularPaths
 import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import Mathlib.Tactic.FinCases

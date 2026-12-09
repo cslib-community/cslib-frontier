@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Directions
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Reverse
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
 

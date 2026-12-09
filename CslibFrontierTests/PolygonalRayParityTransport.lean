@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary-import transport across a crossing)
 
-import CslibFrontier.Foundations.Geometry.Polygonal.SegmentRays
+import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Logic.Equiv.Fin.Rotate
 import Mathlib.Tactic.FinCases

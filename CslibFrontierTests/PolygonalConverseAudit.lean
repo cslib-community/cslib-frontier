@@ -5,7 +5,7 @@ Authors: Erik Demaine, OpenAI
 -/
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
-import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 import Lean.Util.CollectAxioms
 import Batteries.Linter
 
@@ -22,15 +22,9 @@ run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=
     [`CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder,
-     `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan,
      `CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder,
-     `CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RayOrder,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RayParityTransport,
-     `CslibFrontier.Foundations.Geometry.Polygonal.RayParityGerms,
+     `CslibFrontier.Foundations.Geometry.Polygonal.RoutePath,
      `CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors,
-     `CslibFrontier.Foundations.Geometry.Polygonal.SegmentRays,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors,
      `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Sectors,

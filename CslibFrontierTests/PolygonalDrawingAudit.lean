@@ -26,7 +26,6 @@ run_cmd do
     [`CslibFrontier.Foundations.Geometry.Polygonal.Route,
      `CslibFrontier.Foundations.Geometry.Polygonal.Segment,
      `CslibFrontier.Foundations.Geometry.Polygonal.Germs,
-     `CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Neighborhood,

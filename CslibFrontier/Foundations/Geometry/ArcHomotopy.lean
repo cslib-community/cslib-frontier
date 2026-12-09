@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Homotopy.Path
-import CslibFrontier.Foundations.Topology.PathHomotopy
+import CslibFrontier.Foundations.Topology.Path
 import Mathlib.Topology.Homotopy.Affine
 import Mathlib.Topology.TietzeExtension
 

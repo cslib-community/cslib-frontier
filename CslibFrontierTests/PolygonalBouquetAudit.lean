@@ -18,9 +18,9 @@ open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=
-    [`CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing,
-     `CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder,
-     `CslibFrontier.Foundations.Geometry.Polygonal.Translation,
+    [`CslibFrontier.Foundations.Geometry.Polygonal.RoutePath,
+     `CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder,
+     `CslibFrontier.Foundations.Geometry.Polygonal.Segment,
      `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.BouquetOrder,
      `CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Bouquet,
      `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Bouquet]

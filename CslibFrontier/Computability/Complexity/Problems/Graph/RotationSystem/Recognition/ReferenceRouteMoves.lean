@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDrawing
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CrossingNeighborhoods
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Data.Finset.DenselyOrdered
 

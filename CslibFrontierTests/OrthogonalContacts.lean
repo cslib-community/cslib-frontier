@@ -5,7 +5,7 @@ Authors: Erik Demaine
 -/
 
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
-import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+import CslibFrontier.Foundations.Geometry.Orthogonal
 
 /-! Finite checks and continuous geometric consequences, including forbidden overlaps. -/
 
