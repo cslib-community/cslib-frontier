@@ -21,9 +21,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZM
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
@@ -286,10 +288,6 @@ private theorem getD_ge_length_eq_zero {L : List K} {a : ℕ} (ha : L.length ≤
     L.getD a 0 = 0 := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none ha]
   rfl
-
-private theorem getD_map_mul (f : K → K) (L : List K) {i : ℕ} (hi : i < L.length) :
-    (L.map f).getD i 0 = f (L.getD i 0) := by
-  simp [List.getD_eq_getElem?_getD, hi]
 
 private theorem unitCoord_getD (r i : ℕ) (hi : i ≤ r) :
     (List.replicate r (0 : K) ++ [(1 : K)]).getD i 0 = if i = r then 1 else 0 := by
@@ -573,7 +571,7 @@ private theorem basisInv_append_pivot_normInv (m : ℕ) (rows : List (List K)) (
     rw [hget_lt ha (by omega)]
   · rw [hget_last ht t.isLt]
     refine ⟨by simp [newB, hlen2, ht, r], fun col => ?_⟩
-    rw [getD_map_mul _ cur (hlen1.symm ▸ col.isLt),
+    rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt),
       show cur.getD col.val 0 = rowVec m rows j col -
         ∑ a : Fin r, coord.getD a.val 0 * rowVec m rows (st.basis[a.val]).rowIdx col by
         rw [← hsum col]
@@ -605,7 +603,7 @@ private theorem basisInv_append_pivot_normInv (m : ℕ) (rows : List (List K)) (
       have hinv_a : newB.invCoord.getD a.castSucc.val 0 = -(inv * coord.getD a.val 0) := by
         simp only [newB, Fin.val_castSucc]
         rw [List.getD_append _ _ _ _ (by simp [r, hlen2, a.isLt]),
-          getD_map_mul _ coord (hlen2.symm ▸ a.isLt)]
+          List.getD_map_of_lt _ coord 0 0 (hlen2.symm ▸ a.isLt)]
       rw [hinv_a, hget_lt (show a.castSucc.val < r from a.isLt) (by omega)]
       dsimp only [Fin.val_castSucc]
       ring
@@ -657,8 +655,8 @@ private theorem basisInv_append_pivot_rowNormSpan (m : ℕ) (rows : List (List K
           ∑ a : Fin r, coord.getD a.val 0 • rowVec m rows (st.basis[a.val]).rowIdx := by
       funext col
       simp only [Pi.add_apply, Pi.smul_apply, Finset.sum_apply, smul_eq_mul]
-      rw [getD_map_mul _ cur (hlen1.symm ▸ col.isLt), ← mul_assoc, mul_inv_cancel₀ hp_ne, one_mul,
-        hsum col]
+      rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt), ← mul_assoc, mul_inv_cancel₀ hp_ne,
+        one_mul, hsum col]
     choose μ hμ using hrowNormSpan
     let μ' : Fin (t.val + 1) → K := fun s =>
       if hs : s.val < r then
@@ -929,10 +927,10 @@ private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
       exact (hech ⟨t.val, ht⟩).2 ⟨s.val, hs⟩ hst
     · rw [hget_last ht t.isLt]
       refine ⟨?_, fun s hst => ?_⟩
-      · rw [getD_map_mul _ cur (hlen1.symm ▸ hp_lt)]
+      · rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hp_lt)]
         exact inv_mul_cancel₀ hp_ne
       · have hs : s.val < r := by omega
-        rw [hget_lt hs s.isLt, getD_map_mul _ cur (hlen1.symm ▸ hpivCol ⟨s.val, hs⟩),
+        rw [hget_lt hs s.isLt, List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hpivCol ⟨s.val, hs⟩),
           hkill s.val hs, mul_zero]
 
 private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List (List K))
@@ -4283,112 +4281,63 @@ section ZModPolyTime
 
 variable {p : ℕ} [Fact p.Prime] {α : Type} {encIn : α ↪ List Bool}
 
-@[local fun_prop]
 private theorem zmod_add_polyTime {f g : α → ZMod p}
     (hf : ComputableInPolyTime f encIn (encZMod p))
     (hg : ComputableInPolyTime g encIn (encZMod p)) :
     ComputableInPolyTime (fun x => f x + g x) encIn (encZMod p) :=
   (ComputableInPolyTime.of_finite (fun q : ZMod p × ZMod p => q.1 + q.2)).comp (hf.prod hg)
 
-@[local fun_prop]
 private theorem zmod_sub_polyTime {f g : α → ZMod p}
     (hf : ComputableInPolyTime f encIn (encZMod p))
     (hg : ComputableInPolyTime g encIn (encZMod p)) :
     ComputableInPolyTime (fun x => f x - g x) encIn (encZMod p) :=
   (ComputableInPolyTime.of_finite (fun q : ZMod p × ZMod p => q.1 - q.2)).comp (hf.prod hg)
 
-@[local fun_prop]
 private theorem zmod_mul_polyTime {f g : α → ZMod p}
     (hf : ComputableInPolyTime f encIn (encZMod p))
     (hg : ComputableInPolyTime g encIn (encZMod p)) :
     ComputableInPolyTime (fun x => f x * g x) encIn (encZMod p) :=
   (ComputableInPolyTime.of_finite (fun q : ZMod p × ZMod p => q.1 * q.2)).comp (hf.prod hg)
 
-@[local fun_prop]
 private theorem zmod_neg_polyTime {f : α → ZMod p}
     (hf : ComputableInPolyTime f encIn (encZMod p)) :
     ComputableInPolyTime (fun x => -f x) encIn (encZMod p) :=
   (ComputableInPolyTime.of_finite (fun z : ZMod p => -z)).comp hf
 
-@[local fun_prop]
 private theorem zmod_inv_polyTime {f : α → ZMod p}
     (hf : ComputableInPolyTime f encIn (encZMod p)) :
     ComputableInPolyTime (fun x => (f x)⁻¹) encIn (encZMod p) :=
   (ComputableInPolyTime.of_finite (fun z : ZMod p => z⁻¹)).comp hf
 
-@[local fun_prop]
-private theorem zmod_ne_zero_polyTime {f : α → ZMod p}
-    (hf : ComputableInPolyTime f encIn (encZMod p)) :
-    ComputableInPolyTime (fun x => decide (f x ≠ 0)) encIn encBool :=
-  (ComputableInPolyTime.of_finite (fun z : ZMod p => decide (z ≠ 0))).comp hf
+end ZModPolyTime
 
-@[local fun_prop]
-private theorem zmod_beq_zero_polyTime {f : α → ZMod p}
-    (hf : ComputableInPolyTime f encIn (encZMod p)) :
-    ComputableInPolyTime (fun x => f x == 0) encIn encBool :=
-  (ComputableInPolyTime.of_finite (fun z : ZMod p => z == 0)).comp hf
+-- Post-`polytimeSimpFallback` specializations required by `fun_prop` on this file's goals:
+-- 1. `polytimeSimpFallback` rewrites `List.getD` via `@[simp] List.getD_eq_getElem?_getD` to
+--    `(l x)[i x]?.getD d`, which bypasses `@[fun_prop] listGetDWithInput` and otherwise forces
+--    exponential Aesop search through `optionGetDWithInput` across nested `getD` conditionals
+--    (`subEntryZero`/`subEntryPos` in `razShpilkaDataEquiv_polyTime`, `addMatEntry` in
+--    `generalAdd_polyTime`).
+-- 2. `polytimeSimpFallback` rewrites `(!stk.isEmpty) = true` to `stk = []` (`List.decidableEqNil`)
+--    in `rpnDataStep_polyTime`; `ComputableInPolyTime.decide_eq'` cannot apply because
+--    `GeneralNoncommABPData p` has no `DecidableEq` instance.
 
-@[local fun_prop]
-private theorem polytime_ite {β : Type} {encOut : β ↪ List Bool}
-    {c : α → Bool} {f g : α → β}
-    (hc : ComputableInPolyTime c encIn encBool)
-    (hf : ComputableInPolyTime f encIn encOut)
-    (hg : ComputableInPolyTime g encIn encOut) :
-    ComputableInPolyTime (fun x => if c x then f x else g x) encIn encOut :=
-  ComputableInPolyTime.ite hc hf hg
-
-@[local fun_prop]
-private theorem polytime_ite_decide {β : Type} {encOut : β ↪ List Bool}
-    {P : α → Prop} [DecidablePred P] {f g : α → β}
-    (hP : ComputableInPolyTime (fun x => decide (P x)) encIn encBool)
-    (hf : ComputableInPolyTime f encIn encOut)
-    (hg : ComputableInPolyTime g encIn encOut) :
-    ComputableInPolyTime (fun x => if P x then f x else g x) encIn encOut :=
-  ComputableInPolyTime.ite_decide hP hf hg
-
-@[local fun_prop]
-private theorem polytime_bool_not {f : α → Bool}
-    (hf : ComputableInPolyTime f encIn encBool) :
-    ComputableInPolyTime (fun x => !(f x)) encIn encBool :=
-  ComputableInPolyTime.bool_not.comp hf
-
-@[local fun_prop]
-private theorem polytime_getElem?_getD {β : Type} {encB : β ↪ List Bool}
-    {l : α → List β} {i : α → ℕ}
+private theorem polytime_getElem?_getD {α β : Type} {encIn : α ↪ List Bool}
+    {encB : β ↪ List Bool} {l : α → List β} {i : α → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encB))
     (hi : ComputableInPolyTime i encIn encUnary) (d : β) :
     ComputableInPolyTime (fun x => (l x)[i x]?.getD d) encIn encB := by
   simpa only [← List.getD_eq_getElem?_getD] using ComputableInPolyTime.listGetDWithInput hl hi d
 
-@[local fun_prop]
-private theorem polytime_unary_decide_eq {f g : α → ℕ}
-    (hf : ComputableInPolyTime f encIn encUnary)
-    (hg : ComputableInPolyTime g encIn encUnary) :
-    ComputableInPolyTime (fun x => decide (f x = g x)) encIn encBool := by
-  convert ComputableInPolyTime.unary_beq hf hg using 1
-
-@[local fun_prop]
-private theorem polytime_decide_or {P Q : α → Prop} [DecidablePred P] [DecidablePred Q]
-    (hP : ComputableInPolyTime (fun x => decide (P x)) encIn encBool)
-    (hQ : ComputableInPolyTime (fun x => decide (Q x)) encIn encBool) :
-    ComputableInPolyTime (fun x => decide (P x ∨ Q x)) encIn encBool := by
-  convert ComputableInPolyTime.bool_or' hP hQ using 1
-
-@[local fun_prop]
-private theorem polytime_list_decide_eq_nil {β : Type} {encB : β ↪ List Bool}
-    {l : α → List β} (hl : ComputableInPolyTime l encIn (encList encB)) :
+private theorem polytime_list_decide_eq_nil {α β : Type} {encIn : α ↪ List Bool}
+    {encB : β ↪ List Bool} {l : α → List β}
+    (hl : ComputableInPolyTime l encIn (encList encB)) :
     ComputableInPolyTime (fun x => decide (l x = [])) encIn encBool := by
   convert (ComputableInPolyTime.listIsEmpty' encB).comp' hl using 1
   funext x
   cases l x <;> rfl
 
-end ZModPolyTime
-
 attribute [local fun_prop] zmod_add_polyTime zmod_sub_polyTime zmod_mul_polyTime
-  zmod_neg_polyTime zmod_inv_polyTime zmod_ne_zero_polyTime zmod_beq_zero_polyTime
-  polytime_ite polytime_ite_decide polytime_bool_not polytime_getElem?_getD
-  polytime_unary_decide_eq polytime_decide_or polytime_list_decide_eq_nil
-  ComputableInPolyTime.bool_and' ComputableInPolyTime.bool_or'
+  zmod_neg_polyTime zmod_inv_polyTime polytime_getElem?_getD polytime_list_decide_eq_nil
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
   encBasisVec_mk_polyTime encBasisState_mk_polyTime encNoncommABPData_mk_polyTime
@@ -4648,13 +4597,14 @@ private theorem basisReduce_polyTime :
       (encProd (encList encUnary) (encZModMat p)) := by
   let encPair := encProd encUnary (encZModMat p)
   have hfold : ComputableInPolyTime
-      (fun q : ℕ × List (List (ZMod p)) => q.2.zipIdx.foldl (basisReduceStep q.1) ⟨[], []⟩)
+      (fun q : ℕ × List (List (ZMod p)) =>
+        q.2.zipIdx.foldl (basisReduceStep q.1) { basis := [], rowCoords := [] })
       encPair (encBasisState p) :=
     (ComputableInPolyTime.foldlWith_spec
       (encIn := encPair) (encP := encUnary) (encA := encProd (encList (encZMod p)) encUnary)
       (encB := encBasisState p) (encL := encList (encProd (encList (encZMod p)) encUnary))
       (par := fun q => q.1) (list := fun q => q.2.zipIdx)
-      (init := fun _ => (⟨[], []⟩ : BasisState (ZMod p)))
+      (init := fun _ => ({ basis := [], rowCoords := [] } : BasisState (ZMod p)))
       (by polytime) (by polytime) (by polytime) basisReduceStep_polyTime
       BasisReduceSizeInv (fun _ => by simp [BasisReduceSizeInv]) basisReduceStep_preserves_sizeInv
       (PolyBounded.of_forall_le _ 2 (fun _ => le_rfl))
@@ -6348,7 +6298,6 @@ private theorem generalAdd_polyTime {α : Type} {encIn : α ↪ List Bool}
       encIn (encGeneralNoncommABPData p) := by
   polytime [GeneralNoncommABPData.add, addMat, addMatRow, addMatEntry]
 
-@[local fun_prop]
 private theorem razShpilkaGeneralDataEquiv_polyTime :
     ComputableInPolyTime (razShpilkaGeneralDataEquiv (p := p))
       (encGeneralNoncommABPPairData p) encBool := by
@@ -6816,7 +6765,7 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
         Cslib.Circuits.Formula.noncommPolynomial_const]
     | add =>
       obtain ⟨i1, c1, v1, h1, hok1, hp1⟩ := ih 0 stk
-      obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (⟨n, i1, c1, v1⟩ :: stk)
+      obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
       refine ⟨_, _, _, ?_, add_shapeOK hok1 hok2, ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
@@ -6825,7 +6774,7 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
           ← Cslib.Circuits.Formula.noncommPolynomial_add]
     | mul =>
       obtain ⟨i1, c1, v1, h1, hok1, hp1⟩ := ih 0 stk
-      obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (⟨n, i1, c1, v1⟩ :: stk)
+      obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
       refine ⟨_, _, _, ?_, mul_shapeOK hok1 hok2, ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
