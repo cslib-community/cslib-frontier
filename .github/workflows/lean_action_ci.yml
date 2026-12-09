@@ -289,9 +289,10 @@ jobs:
         run: python3 -B scripts/ci/runner_disk.py start
       # With the repository variable LAKE_CACHE_VOLUME set to `main`, a push to `main` keeps `.lake`
       # on the runner's cache volume, which only `main` jobs may commit (#12122,
-      # scripts/cache/README.md). After a hit the packages restore below only looks the entry up,
-      # so a missing entry is still saved again at the end. Without a volume, or after a miss,
-      # the job runs the same steps as with the variable unset. Delete the variable to turn it off.
+      # scripts/cache/README.md). After a hit the packages restore below only looks the entry up
+      # and the Mathlib download is skipped; a missing entry is saved again from the volume's
+      # packages. Without a volume, or after a miss, the job runs the same steps as with the
+      # variable unset. Delete the variable to turn it off.
       - name: Attach .lake from the runner's cache volume
         id: lake-volume
         if: >-
@@ -359,10 +360,12 @@ jobs:
       - uses: ./.github/actions/install-lean
       # An exact `.lake/packages` hit already holds Mathlib's compiled files; `lake exe cache get`
       # would download every archive again, since it only looks in `~/.cache/mathlib` (#12389).
+      # The same holds after a hit on the cache volume.
       - name: Restore Mathlib cache with retries
         id: mathlib-cache
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.lake-volume.outputs.hit != 'true' &&
           !(steps.packages-cache.outcome == 'success' &&
             steps.packages-cache.outputs.cache-hit == 'true')
         continue-on-error: true
@@ -797,7 +800,8 @@ jobs:
       # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request
       # links it before linting, which takes a few seconds. Optional. Skipped unless the Mathlib
       # download above completed: later jobs skip that download after a hit, so an entry holding
-      # only the modules this build compiled would never be repaired (#12389).
+      # only the modules this build compiled would never be repaired (#12389). A hit on the cache
+      # volume counts as well: its marker is written under the same condition.
       - name: Save .lake/packages to the Actions cache
         id: save-packages
         if: >-
@@ -806,7 +810,8 @@ jobs:
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.packages-cache.outputs.cache-primary-key != '' &&
               steps.packages-cache.outputs.cache-hit != 'true' &&
-              steps.mathlib-cache.outputs.restored == 'true' &&
+              (steps.mathlib-cache.outputs.restored == 'true' ||
+               steps.lake-volume.outputs.hit == 'true') &&
               steps.build.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -865,6 +870,13 @@ jobs:
         env:
           LAKE_VOLUME_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
         run: python3 -B scripts/ci/lake_volume.py seal
+      # Last use of `.lake`: unmount it so that nothing holds the volume when the runner commits it.
+      - name: Detach .lake from the cache volume
+        if: >-
+          always() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.lake-volume.outputs.attached == 'true'
+        continue-on-error: true
+        run: python3 -B scripts/ci/lake_volume.py detach
       - name: Report runner disk use
         if: >-
           !cancelled() && steps.ancestor-handoff.outputs.exit-status != '125' &&

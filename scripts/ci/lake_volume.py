@@ -2,10 +2,12 @@
 
 `attach` bind-mounts `<volume>/cslib-frontier-lake/<key>/lake` at `.lake`, where `<key>` names the
 toolchain and manifest, and reports whether an earlier job left a complete copy there. `seal`
-marks the copy complete after a successful build. scripts/cache/README.md describes the layout.
+marks the copy complete after a successful build and `detach` unmounts it.
+scripts/cache/README.md describes the layout.
 """
 
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -38,17 +40,33 @@ def _directory(env) -> Path | None:
 def _read_marker(path: Path, now: float) -> dict | None:
     try:
         found = json.loads(path.read_text(encoding="utf-8"))
-        return {"sha": str(found["sha"]), "run": str(found["run"]),
-                "age_s": round(now - float(found["time"]))}
+        written = found["time"]
+        if isinstance(written, bool) or not math.isfinite(written):
+            return None
+        return {"sha": str(found["sha"]), "run": str(found["run"]), "age_s": round(now - written)}
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def _remove_transients(source: Path) -> None:
+    """Delete Lake's artifact cache and what an interrupted handoff left in `.lake`."""
+    for path in [source / "artifact-cache", *source.glob("handoff-*")]:
+        _remove(path)
 
 
 def _bind_mount(source: Path, target: Path) -> None:
     subprocess.run(["sudo", "mount", "--bind", str(source), str(target)], check=True)
 
 
-def attach(env, now: float, mount=_bind_mount) -> dict:
+def _unmount(target: Path) -> None:
+    subprocess.run(["sudo", "umount", str(target)], check=True)
+
+
+def _dot_lake(env) -> Path:
+    return Path(env.get("GITHUB_WORKSPACE") or ".").resolve() / ".lake"
+
+
+def attach(env, now: float, mount=_bind_mount, unmount=_unmount) -> dict:
     result = {"attached": False, "hit": False, "marker": None}
     directory = _directory(env)
     if directory is None:
@@ -57,30 +75,38 @@ def attach(env, now: float, mount=_bind_mount) -> dict:
     # What the probe of #12122 left behind.
     _remove(volume / "cslib-frontier-probe")
     # One toolchain and manifest at a time, so the volume stays within its size.
+    if directory.parent.is_symlink():
+        _remove(directory.parent)
     directory.parent.mkdir(exist_ok=True)
     for other in directory.parent.iterdir():
         if other.name != directory.name:
             _remove(other)
-    result["marker"] = _read_marker(directory / MARKER, now)
+    source = directory / "lake"
+    if not directory.is_symlink() and (source / "packages").is_dir():
+        result["marker"] = _read_marker(directory / MARKER, now)
     if result["marker"] is None:
         _remove(directory)
+    source.mkdir(parents=True, exist_ok=True)
+    # Lake hard-links its artifact cache into `.lake/build`, so the cache sits under the same
+    # mount and starts empty, as on a runner without a volume; otherwise it would keep every
+    # replaced build alive.
+    _remove_transients(source)
     free = shutil.disk_usage(volume).free
     result["free_gib"] = round(free / GIB, 1)
     if free < float(env.get("LAKE_VOLUME_MIN_FREE_GIB") or DEFAULT_MIN_FREE_GIB) * GIB:
         result["low_space"] = True
         return result
-    source = directory / "lake"
-    source.mkdir(parents=True, exist_ok=True)
-    lake = Path(env.get("GITHUB_WORKSPACE") or ".").resolve() / ".lake"
+    lake = _dot_lake(env)
     lake.mkdir(exist_ok=True)
     if any(lake.iterdir()):
         return result
     mount(source, lake)
-    # The marker returns only after this job's build succeeds. Lake hard-links its artifact cache
-    # into `.lake/build`, so the cache sits under the same mount and starts empty, as on a runner
-    # without a volume; otherwise it would keep every replaced build alive.
-    (directory / MARKER).unlink(missing_ok=True)
-    _remove(source / "artifact-cache")
+    try:
+        # The marker returns only after this job's build succeeds.
+        (directory / MARKER).unlink(missing_ok=True)
+    except BaseException:
+        unmount(lake)
+        raise
     result["lake_cache_dir"] = str(lake / "artifact-cache")
     result["attached"] = True
     result["hit"] = result["marker"] is not None
@@ -89,8 +115,9 @@ def attach(env, now: float, mount=_bind_mount) -> dict:
 
 def seal(env, now: float) -> dict:
     directory = _directory(env)
-    if directory is None or not (directory / "lake").is_dir():
+    if directory is None or not (directory / "lake" / "packages").is_dir():
         return {"sealed": False}
+    _remove_transients(directory / "lake")
     payload = {"sha": env.get("GITHUB_SHA"), "time": now,
                "run": f"{env.get('GITHUB_RUN_ID')}-{env.get('GITHUB_RUN_ATTEMPT')}"}
     pending = directory / (MARKER + ".tmp")
@@ -99,6 +126,11 @@ def seal(env, now: float) -> dict:
     usage = shutil.disk_usage(directory.parents[1])
     return {"sealed": True, "used_gib": round(usage.used / GIB, 1),
             "free_gib": round(usage.free / GIB, 1)}
+
+
+def detach(env, unmount=_unmount) -> dict:
+    unmount(_dot_lake(env))
+    return {"detached": True}
 
 
 def _append(variable: str, lines: list[str]) -> None:
@@ -115,6 +147,8 @@ def main() -> int:
             result = attach(os.environ, time.time())
         elif mode == "seal":
             result = seal(os.environ, time.time())
+        elif mode == "detach":
+            result = detach(os.environ)
         else:
             raise ValueError(f"Unknown mode: {mode!r}")
     except Exception as error:  # noqa: BLE001 - the volume is optional

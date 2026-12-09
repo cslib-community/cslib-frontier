@@ -190,6 +190,8 @@ CI_ONLY = {
         "CI cache on the `main` runner's cache volume (#12122)",
     "Mark .lake on the cache volume complete":
         "CI cache on the `main` runner's cache volume (#12122)",
+    "Detach .lake from the cache volume":
+        "CI cache on the `main` runner's cache volume (#12122)",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake/build from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",

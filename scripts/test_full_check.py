@@ -703,7 +703,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
                          " && steps.packages-cache.outputs.cache-hit != 'true'"
                          # Later jobs skip the Mathlib download after a hit, so they never repair
                          # an entry saved after a failed download (#12389).
-                         " && steps.mathlib-cache.outputs.restored == 'true'"
+                         # A hit on the cache volume has the same guarantee (#12122).
+                         " && (steps.mathlib-cache.outputs.restored == 'true' ||"
+                         " steps.lake-volume.outputs.hit == 'true')"
                          " && steps.build.outcome == 'success' }}")
         self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([

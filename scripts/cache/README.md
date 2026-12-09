@@ -235,7 +235,7 @@ the runner group in the organization's settings for that.
 
 ### `.lake` on the cache volume
 
-The Namespace profiles for `main` and merge groups share one 50 GB cache volume (tag
+The Namespace profiles for `main` and merge groups share one 100 GB cache volume (tag
 `cslib-frontier-lake`), mounted at `/cache`. Only jobs on `main` may commit what they write to it
 ("Protected branches" in the profile). With the repository variable `LAKE_CACHE_VOLUME` set to
 `main` (`gh variable set LAKE_CACHE_VOLUME --body main`), a push to `main` keeps `.lake` there
@@ -247,12 +247,15 @@ The Namespace profiles for `main` and merge groups share one 50 GB cache volume 
 - A copy counts only if a marker says that an earlier job's build succeeded on it. The job then
   only looks the packages entry up in the Actions cache instead of downloading it, and skips the
   Mathlib download. If the entry is gone, the job saves it again from the volume's packages.
+  A marker without a `packages` directory beside it does not count.
 - Without a marker the job empties the directory and runs the usual steps, which fill it.
 - The handoff, remote-cache and build steps run unchanged. A job does not always get the newest
-  committed volume (in the probe below, 24 of 142 hits were from the previous `main` job), so
-  the handoff still replaces `.lake/build`.
-- Lake's artifact cache (`LAKE_CACHE_DIR`) is `.lake/artifact-cache`, emptied at the start of
-  each job. It has to be under the same mount as `.lake/build` for Lake's hard links.
+  committed volume (in the probe below, only 24 of the 142 hits found what the immediately
+  preceding `main` job wrote), so the handoff still replaces `.lake/build`.
+- Lake's artifact cache (`LAKE_CACHE_DIR`) is `.lake/artifact-cache`. It has to be under the
+  same mount as `.lake/build` for Lake's hard links. The job deletes it, and any `handoff-*`
+  directory an interrupted handoff left, when it attaches and before it writes the marker.
+- The last step unmounts `.lake`.
 - The job logs one `LAKE_VOLUME {…}` line when it attaches and one when it writes the marker,
   with the marker's age and the volume's free space.
 
