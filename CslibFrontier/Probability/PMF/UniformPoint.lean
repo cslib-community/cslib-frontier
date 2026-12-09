@@ -19,8 +19,10 @@ equality with a fixed point `a` accepts with probability `μ a`
 (`bind_pure_decide_eq_apply_true`, `map_decide_eq_apply_true`). The unprimed bind form and the
 uniform form test `a = x`; `bind_pure_decide_eq_apply_true'` and the map form test `x = a`. For a
 uniform draw from a nonempty finite type `α` this is `(Fintype.card α)⁻¹`
-(`uniformOfFintype_bind_decide_eq_apply_true`). More generally, a Boolean test that accepts at most
-one value accepts a uniform draw with probability at most `(Fintype.card α)⁻¹`
+(`uniformOfFintype_bind_decide_eq_apply_true`), and at least one of two independent uniform draws
+matches a fixed point with probability `(2 * Fintype.card α - 1) / (Fintype.card α) ^ 2`
+(`uniformOfFintype_bind_decide_or_eq_apply_true`). More generally, a Boolean test that accepts at
+most one value accepts a uniform draw with probability at most `(Fintype.card α)⁻¹`
 (`uniformOfFintype_bind_pure_apply_true_le`), and so does a set with at most one member
 (`toOuterMeasure_uniformOfFintype_le_of_subsingleton`). Guessing games use this bound: an
 adversary whose view is independent of a uniform secret guesses it with probability at most
@@ -32,8 +34,9 @@ adversary whose view is independent of a uniform secret guesses it with probabil
   `Cslib.Probability.PMF.bind_pure_decide_eq_apply_true`,
   `Cslib.Probability.PMF.map_decide_eq_apply_true`: predicate and point-equality acceptance
   probabilities.
-* `Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true`: a uniform draw equals a
-  fixed point with probability `(Fintype.card α)⁻¹`.
+* `Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true`,
+  `Cslib.Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true`: exact point-equality
+  acceptance probabilities for one or two independent uniform draws.
 * `Cslib.Probability.PMF.map_fst_apply_true_eq_card_mul_uniform_guess`: the exact loss from
   guessing the index of a successful outcome.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_pure_apply_true_le`: a test accepting at most one
@@ -119,5 +122,40 @@ theorem toOuterMeasure_uniformOfFintype_le_of_subsingleton {s : Set α} (hs : s.
   obtain rfl | ⟨a, rfl⟩ := hs.eq_empty_or_singleton
   · simp
   · rw [PMF.toOuterMeasure_apply_singleton, uniformOfFintype_apply]
+
+/-- For two independent uniform draws from `α`, at least one matches its target with probability
+`(2 * Fintype.card α - 1) / (Fintype.card α) ^ 2`. -/
+theorem uniformOfFintype_bind_decide_or_eq_apply_true [DecidableEq α] (a b : α) :
+    ((uniformOfFintype α).bind fun x => (uniformOfFintype α).bind fun y =>
+      PMF.pure (decide (x = a ∨ y = b))) true =
+      (2 * (Fintype.card α : ℝ≥0∞) - 1) / (Fintype.card α : ℝ≥0∞) ^ 2 := by
+  have hinner (x : α) :
+      ((uniformOfFintype α).bind fun y => PMF.pure (decide (x = a ∨ y = b))) true =
+        if x = a then 1 else (Fintype.card α : ℝ≥0∞)⁻¹ := by
+    by_cases hx : x = a
+    · simp [hx, PMF.bind_const]
+    · simp only [hx, false_or, ↓reduceIte]
+      simpa only [@eq_comm _ b] using uniformOfFintype_bind_decide_eq_apply_true b
+  have hq0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hqtop : (Fintype.card α : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hinv : (Fintype.card α : ℝ≥0∞)⁻¹ =
+      (Fintype.card α : ℝ≥0∞) *
+        ((Fintype.card α : ℝ≥0∞)⁻¹ * (Fintype.card α : ℝ≥0∞)⁻¹) := by
+    rw [← mul_assoc, ENNReal.mul_inv_cancel hq0 hqtop, one_mul]
+  have hnum : (Fintype.card α : ℝ≥0∞) + ((Fintype.card α - 1 : ℕ) : ℝ≥0∞) =
+      2 * (Fintype.card α : ℝ≥0∞) - 1 := by
+    refine ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_
+    norm_cast
+    have := Fintype.card_pos (α := α)
+    omega
+  rw [PMF.bind_apply, tsum_fintype]
+  simp only [hinner, PMF.uniformOfFintype_apply]
+  rw [← Finset.sum_erase_add _ _ (Finset.mem_univ a),
+    Finset.sum_congr (g := fun _ => (Fintype.card α : ℝ≥0∞)⁻¹ * (Fintype.card α : ℝ≥0∞)⁻¹) rfl
+      fun x hx => by simp [Finset.ne_of_mem_erase hx]]
+  simp only [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
+    nsmul_eq_mul, ↓reduceIte, mul_one, add_comm]
+  conv_lhs => arg 1; rw [hinv]
+  rw [← add_mul, hnum, div_eq_mul_inv, sq, ENNReal.mul_inv (Or.inl hq0) (Or.inl hqtop)]
 
 end Cslib.Probability.PMF
