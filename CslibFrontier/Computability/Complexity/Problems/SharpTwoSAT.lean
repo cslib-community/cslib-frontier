@@ -899,17 +899,13 @@ theorem clauseWeightCombine_spec (φ : CNF ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_zVar {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
     (hf : ComputableInPolyTime f enc encUnary) (hg : ComputableInPolyTime g enc encUnary) :
-    ComputableInPolyTime (fun a => zVar (f a) (g a)) enc encNat := by
-  unfold zVar
-  exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    ComputableInPolyTime (fun a => zVar (f a) (g a)) enc encNat := by polytime [zVar]
 
 @[local fun_prop]
 private theorem computableInPolyTime_uVar {α : Type} {enc : α ↪ List Bool} {f g h : α → ℕ}
     (hf : ComputableInPolyTime f enc encUnary) (hg : ComputableInPolyTime g enc encUnary)
     (hh : ComputableInPolyTime h enc encUnary) :
-    ComputableInPolyTime (fun a => uVar (f a) (g a) (h a)) enc encNat := by
-  unfold uVar
-  exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    ComputableInPolyTime (fun a => uVar (f a) (g a) (h a)) enc encNat := by polytime [uVar]
 
 private theorem computableInPolyTime_clauseWeightTwoSAT :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => clauseWeightTwoSAT p.1 p.2)

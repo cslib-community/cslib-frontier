@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.IID.CollisionCount
 public import CslibFrontier.Probability.PMF.Event
 public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformSubset
 import Mathlib.Data.Nat.Choose.Cast
 
@@ -74,10 +75,8 @@ theorem iid_not_injective_le_of_mass_le (μ : PMF α) (k : ℕ) {bound : ℝ}
 theorem iid_injective_ge_of_mass_le (μ : PMF α) (k : ℕ) {bound : ℝ}
     (h : ∀ a, (μ a).toReal ≤ bound) :
     1 - k.choose 2 * bound ≤ ((iid μ k).toOuterMeasure {x | Function.Injective x}).toReal := by
-  have hc := toOuterMeasure_toReal_add_compl (iid μ k) {x | Function.Injective x}
-  have hb := iid_not_injective_le_of_mass_le μ k h
-  change _ + ((iid μ k).toOuterMeasure {x | ¬ Function.Injective x}).toReal = 1 at hc
-  linarith
+  rw [← compl_compl {x | Function.Injective x}, toOuterMeasure_toReal_compl]
+  exact sub_le_sub_left (iid_not_injective_le_of_mass_le μ k h) 1
 
 /-- The two distinct-tuple probabilities in the light-atom case of submission 865.
 Their sum exceeds one by at least `1/k`; the source subsequently telescopes `k` hybrid steps. -/

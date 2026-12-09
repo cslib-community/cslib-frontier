@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.IID.Occurrence
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Split distributions
@@ -141,10 +141,8 @@ theorem sum_iid_mul_collisionProbability_split_le (μ : PMF α) (m : ℕ) :
         sum_congr rfl fun i _ => by
           rw [mul_sum, mul_sum]
           exact sum_congr rfl fun _ _ => by ring
-    _ ≤ ∑ i, (μ i).toReal * (1 / (m + 1)) := by
-        refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+    _ ≤ 1 / (m + 1) := sum_toReal_mul_le_of_support μ fun i _ => by
         rw [le_div_iff₀ (by positivity), mul_comm]
         exact mul_sum_iid_mul_inv_occurrenceCount_le μ m i
-    _ = 1 / (m + 1) := by rw [← sum_mul, sum_toReal, one_mul]
 
 end Cslib.Probability.PMF

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # `p`-biased Fourier analysis
@@ -279,14 +280,10 @@ theorem bernoulliWeight_mul_sum_biasedChi_mul_biasedChi (hp : 0 < p) (hp1 : p < 
 `0 < p < 1`, `f = ∑_S f̂(S) φ_S`. -/
 theorem sum_biasedFourierCoeff_mul_biasedChi (hp : 0 < p) (hp1 : p < 1) (f : (ι → Bool) → ℝ)
     (x : ι → Bool) : ∑ S, biasedFourierCoeff p f S * biasedChi p S x = f x := by
-  simp only [biasedFourierCoeff, bernoulliAverage, sum_mul]
-  rw [sum_comm]
-  calc ∑ y, ∑ S, bernoulliWeight p y * (f y * biasedChi p S y) * biasedChi p S x
-      = ∑ y, f y * (if x = y then 1 else 0) := by
-        refine sum_congr rfl fun y _ => ?_
-        rw [← bernoulliWeight_mul_sum_biasedChi_mul_biasedChi hp hp1, mul_sum, mul_sum]
-        exact sum_congr rfl fun S _ => by ring
-    _ = f x := by simp
+  calc ∑ S, biasedFourierCoeff p f S * biasedChi p S x
+      = ∑ y, f y * (bernoulliWeight p y * ∑ S, biasedChi p S x * biasedChi p S y) := by
+          sum_ring [biasedFourierCoeff, bernoulliAverage]
+    _ = f x := by simp [bernoulliWeight_mul_sum_biasedChi_mul_biasedChi hp hp1]
 
 /-- **Plancherel's identity** for biased Fourier coefficients, for `0 < p < 1`, one of the formulas
 of [O'Donnell, Proposition 8.16][ODonnell2014]. -/
@@ -294,12 +291,10 @@ theorem bernoulliAverage_mul_eq_sum_biasedFourierCoeff_mul (hp : 0 < p) (hp1 : p
     (f g : (ι → Bool) → ℝ) :
     bernoulliAverage p (fun x => f x * g x) =
       ∑ S, biasedFourierCoeff p f S * biasedFourierCoeff p g S := by
-  have hg (x : ι → Bool) : f x * g x = ∑ S, biasedFourierCoeff p g S * (f x * biasedChi p S x) := by
-    conv_lhs => rw [← sum_biasedFourierCoeff_mul_biasedChi hp hp1 g x]
-    rw [mul_sum]
-    exact sum_congr rfl fun S _ => by ring
-  simp only [hg, bernoulliAverage_sum, bernoulliAverage_const_mul]
-  exact sum_congr rfl fun S _ => mul_comm _ _
+  conv_lhs =>
+    enter [2, x, 2]
+    rw [← sum_biasedFourierCoeff_mul_biasedChi hp hp1 g x]
+  sum_ring [bernoulliAverage, biasedFourierCoeff]
 
 /-- **Parseval's identity** for biased Fourier coefficients, for `0 < p < 1`, one of the formulas
 of [O'Donnell, Proposition 8.16][ODonnell2014]. -/
@@ -354,11 +349,8 @@ of the derivative `Dᵢ h`, for every `p`. Since `σ² = 4p(1 - p)`, this is the
 theorem bernoulliAverage_mul_signVal_sub (h : (ι → Bool) → ℝ) (p : ℝ) (i : ι) :
     (bernoulliAverage p fun x => h x * (signVal (x i) - (1 - 2 * p))) =
       4 * p * (1 - p) * bernoulliAverage p (derivative i h) := by
-  rw [bernoulliAverage_eq_bernoulliAverage_update p i, ← bernoulliAverage_const_mul]
-  congr 1
-  funext x
-  simp only [Function.update_self, derivative, signVal_false, signVal_true]
-  ring
+  rw [bernoulliAverage_eq_bernoulliAverage_update p i]
+  sum_ring [bernoulliAverage, Function.update_self, derivative, signVal_false, signVal_true]
 
 /-- The step `f̂(i) = σ 𝔼_p[D_{x_i} f]` of the proof of [O'Donnell, (8.8)][ODonnell2014] (p. 225):
 for `0 < p < 1`, a degree-one biased coefficient is `σ` times a mean derivative, where `D_{x_i} f`
@@ -369,11 +361,7 @@ theorem biasedFourierCoeff_singleton (hp : 0 < p) (hp1 : p < 1) (i : ι) (f : (�
   have hσ := biasedStd_ne_zero hp hp1
   have hc : biasedFourierCoeff p f {i} =
       (biasedStd p)⁻¹ * bernoulliAverage p fun x => f x * (signVal (x i) - (1 - 2 * p)) := by
-    rw [biasedFourierCoeff, ← bernoulliAverage_const_mul]
-    congr 1
-    funext x
-    rw [biasedChi, prod_singleton, biasedBasis]
-    ring
+    sum_ring [biasedFourierCoeff, bernoulliAverage, biasedChi, prod_singleton, biasedBasis]
   rw [hc, bernoulliAverage_mul_signVal_sub, ← mul_assoc, ← mul_assoc]
   congr 1
   field_simp

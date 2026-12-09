@@ -16,6 +16,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
+import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
@@ -1491,104 +1492,16 @@ trees of `G` form a matroid base family. -/
 theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [Fintype G.edgeSet]
     [DecidableEq G.edgeSet] (hconn : G.Connected) :
     IsMatroidBaseFamily (spanningTreeFamily G) := by
-  have := Fintype.ofFinite V
-  classical
-  refine ⟨spanningTreeFamily_nonempty hconn, fun S₁ hS₁ S₂ hS₂ e he => ?_⟩
-  obtain ⟨he₁, he₂⟩ := Finset.mem_sdiff.1 he
-  set T₁ := G.edgeSubgraph S₁
-  set T₂ := G.edgeSubgraph S₂
-  have hT₁ : SimpleGraph.IsSpanningTree G T₁ := (mem_spanningTreeFamily_iff S₁).1 hS₁
-  have hT₂ : SimpleGraph.IsSpanningTree G T₂ := (mem_spanningTreeFamily_iff S₂).1 hS₂
-  have heT₁ : e.val ∈ T₁.edgeSet := (G.mem_edgeSet_edgeSubgraph S₁ e).2 he₁
-  have heT₂ : e.val ∉ T₂.edgeSet := mt (G.mem_edgeSet_edgeSubgraph S₂ e).1 he₂
-  rcases e with ⟨e₀, he₀G⟩
-  induction e₀ using Sym2.ind with
-  | _ u v =>
-    set T₁' := T₁.deleteEdges {s(u, v)}
-    have hbridge : T₁.IsBridge s(u, v) :=
-      SimpleGraph.isAcyclic_iff_forall_isBridge.1 hT₁.2.isAcyclic heT₁
-    have hnotReach : ¬ T₁'.Reachable u v := SimpleGraph.isBridge_iff.1 hbridge
-    let C : Finset V := Finset.univ.filter fun w => T₁'.Reachable u w
-    have huC : u ∈ C := Finset.mem_filter.2 ⟨Finset.mem_univ _, SimpleGraph.Reachable.refl u⟩
-    have hvC : v ∉ C := fun hv => hnotReach (Finset.mem_filter.1 hv).2
-    have hCproper : C ≠ Finset.univ := fun hEq => hvC (hEq ▸ Finset.mem_univ v)
-    obtain ⟨f₀, hf₀T₂, a, haC, b, hbC, rfl⟩ :=
-      SimpleGraph.exists_isOutgoingEdge hT₂.2.connected ⟨u, huC⟩ hCproper
-    have hf₀G : s(a, b) ∈ G.edgeSet := SimpleGraph.edgeSet_mono hT₂.1 hf₀T₂
-    let f : G.edgeSet := ⟨s(a, b), hf₀G⟩
-    have hfS₂ : f ∈ S₂ := (G.mem_edgeSet_edgeSubgraph S₂ f).1 hf₀T₂
-    have hf_not_T₁ : s(a, b) ∉ T₁.edgeSet := by
-      intro hfT₁
-      have hne_ef : s(a, b) ≠ s(u, v) := fun hEq =>
-        heT₂ (show s(u, v) ∈ T₂.edgeSet from hEq ▸ hf₀T₂)
-      have hadj' : T₁'.Adj a b := (SimpleGraph.deleteEdges_adj).2 ⟨T₁.mem_edgeSet.1 hfT₁, hne_ef⟩
-      exact hbC (Finset.mem_filter.2 ⟨Finset.mem_univ _,
-        (Finset.mem_filter.1 haC).2.trans hadj'.reachable⟩)
-    have hfS₁ : f ∉ S₁ := mt (G.mem_edgeSet_edgeSubgraph S₁ f).2 hf_not_T₁
-    refine ⟨f, Finset.mem_sdiff.2 ⟨hfS₂, hfS₁⟩, (mem_spanningTreeFamily_iff _).2 ?_⟩
-    set S₃ := insert f (S₁.erase ⟨s(u, v), he₀G⟩)
-    set T₃ := G.edgeSubgraph S₃
-    have hT₃_eq : T₃ = T₁' ⊔ SimpleGraph.edge a b := by
-      apply SimpleGraph.edgeSet_inj.1
-      have hab : a ≠ b := (T₂.mem_edgeSet.1 hf₀T₂).ne
-      rw [SimpleGraph.edgeSet_edgeSubgraph, SimpleGraph.edgeSet_sup,
-        SimpleGraph.edgeSet_deleteEdges, SimpleGraph.edgeSet_edge,
-        SimpleGraph.edgeSet_edgeSubgraph]
-      ext z
-      simp only [S₃, Finset.coe_insert, Finset.coe_erase, Set.image_insert_eq, Set.mem_insert_iff,
-        Set.mem_image, Set.mem_sdiff, Set.mem_singleton_iff, Set.mem_union]
-      constructor
-      · rintro (rfl | ⟨x, ⟨hx₁, hxne⟩, rfl⟩)
-        · exact Or.inr ⟨rfl, by simpa [f] using hab⟩
-        · exact Or.inl ⟨⟨x, hx₁, rfl⟩, fun hEq => hxne (Subtype.ext hEq)⟩
-      · rintro (⟨⟨x, hx₁, rfl⟩, hne⟩ | ⟨rfl, _⟩)
-        · exact Or.inr ⟨x, ⟨hx₁, fun hEq => hne (congrArg Subtype.val hEq)⟩, rfl⟩
-        · exact Or.inl rfl
-    have hreach_uv : ∀ w : V, T₁'.Reachable u w ∨ T₁'.Reachable v w := by
-      intro w
-      obtain ⟨p⟩ := hT₁.2.connected u w
-      have haux : ∀ {x y : V} (q : T₁.Walk x y),
-          (T₁'.Reachable u x ∨ T₁'.Reachable v x) →
-          (T₁'.Reachable u y ∨ T₁'.Reachable v y) := by
-        intro x y q
-        induction q with
-        | nil => exact id
-        | @cons x₁ x₂ x₃ hstep q ih =>
-          intro hstart
-          apply ih
-          by_cases hEq : s(x₁, x₂) = s(u, v)
-          · rcases Sym2.eq_iff.1 hEq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-            · exact Or.inr (SimpleGraph.Reachable.refl _)
-            · exact Or.inl (SimpleGraph.Reachable.refl _)
-          · have hadj' : T₁'.Adj x₁ x₂ := (SimpleGraph.deleteEdges_adj).2 ⟨hstep, hEq⟩
-            exact hstart.imp (fun h => h.trans hadj'.reachable) (fun h => h.trans hadj'.reachable)
-      exact haux p (Or.inl (SimpleGraph.Reachable.refl u))
-    have hT₃_conn : T₃.Connected := by
-      have : Nonempty V := hconn.nonempty
-      rw [hT₃_eq]
-      have hvb : T₁'.Reachable v b := (hreach_uv b).resolve_left fun hub =>
-        hbC (Finset.mem_filter.2 ⟨Finset.mem_univ _, hub⟩)
-      have hab_adj : (T₁' ⊔ SimpleGraph.edge a b).Adj a b :=
-        Or.inr ((SimpleGraph.edge_adj a b a b).2
-          ⟨Or.inl ⟨rfl, rfl⟩, (T₂.mem_edgeSet.1 hf₀T₂).ne⟩)
-      have huv_T₃ : (T₁' ⊔ SimpleGraph.edge a b).Reachable u v :=
-        ((Finset.mem_filter.1 haC).2.mono le_sup_left).trans
-          (hab_adj.reachable.trans (hvb.symm.mono le_sup_left))
-      have hall : ∀ w : V, (T₁' ⊔ SimpleGraph.edge a b).Reachable u w := fun w =>
-        (hreach_uv w).elim (fun h => h.mono le_sup_left)
-          (fun h => huv_T₃.trans (h.mono le_sup_left))
-      exact ⟨fun x y => (hall x).symm.trans (hall y)⟩
-    have hT₃_card : T₃.edgeFinset.card + 1 = Fintype.card V := by
-      rw [SimpleGraph.card_edgeFinset_edgeSubgraph]
-      have hf_not_er : f ∉ S₁.erase ⟨s(u, v), he₀G⟩ := fun h => hfS₁ (Finset.mem_of_mem_erase h)
-      have hS₃card : S₃.card = S₁.card := by
-        rw [Finset.card_insert_of_notMem hf_not_er, Finset.card_erase_of_mem he₁,
-          Nat.sub_add_cancel (Finset.card_pos.2 ⟨_, he₁⟩)]
-      rw [hS₃card, ← SimpleGraph.card_edgeFinset_edgeSubgraph G S₁, hT₁.2.card_edgeFinset]
-    refine ⟨SimpleGraph.edgeSubgraph_le G S₃, ?_⟩
-    rw [SimpleGraph.isTree_iff_connected_and_card, Nat.card_eq_fintype_card,
-      Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
-    exact ⟨hT₃_conn, hT₃_card⟩
+  have hbij : Set.BijOn (Subtype.val : G.edgeSet → Sym2 V) Set.univ G.cycleMatroid.E := by
+    rw [G.cycleMatroid_ground]
+    exact ⟨fun e _ => e.property, Subtype.val_injective.injOn,
+      fun e he => ⟨⟨e, he⟩, trivial, rfl⟩⟩
+  refine (isMatroidBaseFamily_iff_exists_matroid _).2
+    ⟨G.cycleMatroid.comapOn Set.univ Subtype.val, Matroid.comapOn_ground_eq, fun S => ?_⟩
+  rw [mem_spanningTreeFamily_iff, Matroid.comapOn_isBase_iff_of_bijOn hbij,
+    and_iff_left (Set.subset_univ _), SimpleGraph.cycleMatroid_isBase_iff hconn,
+    ← G.edgeSet_edgeSubgraph S, SimpleGraph.fromEdgeSet_edgeSet, SimpleGraph.IsSpanningTree,
+    SimpleGraph.edgeSet_subset_edgeSet]
 
 /-- **Exercise 13.12 ([HartlineKarlin2007], p. 361; Example 13.51, p. 351):**
 for any finite connected bridgeless simple graph `G`, the VCG spanning-tree auction has total

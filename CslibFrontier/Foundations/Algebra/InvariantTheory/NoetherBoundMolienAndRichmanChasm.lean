@@ -55,6 +55,7 @@ public import Mathlib.RingTheory.MvPolynomial.WeightedHomogeneous
 import CslibFrontier.Foundations.Algebra.BooleanCubePolarization
 import CslibFrontier.Foundations.Combinatorics.InclusionMatrix
 import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Module.LinearMap.End
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -2336,8 +2337,7 @@ theorem richmanInvariant_two_eq (p : ℕ) [Fact p.Prime] :
       ← MvPolynomial.C_eq_natCast, pow_add, map_mul, map_mul, hbin_zmod j hjle, hbin_zmod k hkle]
     ring
   simp_rw [hexp]
-  rw [Finset.sum_comm]
-  have hswap : (∑ j ∈ Finset.range p, ∑ t : ZMod p, ∑ k ∈ Finset.range p,
+  have hswap : (∑ t : ZMod p, ∑ j ∈ Finset.range p, ∑ k ∈ Finset.range p,
       MvPolynomial.C (t ^ (j + k)) *
         (MvPolynomial.C (((-1 : ZMod p) ^ j) * ((-1 : ZMod p) ^ k)) *
           (MvPolynomial.X (0 : Fin (2 * 2)) ^ j * MvPolynomial.X 2 ^ (p - 1 - j) *
@@ -2347,10 +2347,7 @@ theorem richmanInvariant_two_eq (p : ℕ) [Fact p.Prime] :
           (MvPolynomial.C (((-1 : ZMod p) ^ j) * ((-1 : ZMod p) ^ k)) *
             (MvPolynomial.X (0 : Fin (2 * 2)) ^ j * MvPolynomial.X 2 ^ (p - 1 - j) *
               (MvPolynomial.X 1 ^ k * MvPolynomial.X 3 ^ (p - 1 - k)))) := by
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← Finset.sum_mul, ← map_sum]
+    sum_ring [map_sum]
   rw [hswap]
   have hRHS : -(MvPolynomial.X (0 : Fin (2 * 2)) * MvPolynomial.X 3 -
         MvPolynomial.X 1 * MvPolynomial.X 2) ^ (p - 1) -

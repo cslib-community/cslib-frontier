@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
@@ -329,8 +330,8 @@ private theorem eval_map_cons_some_cons (μ : PMF (Option (List Bool))) (b c : B
   · subst h
     exact Probability.PMF.map_apply_of_injective μ
       (Option.map_injective (List.cons_injective)) (some v)
-  · rw [PMF.map_apply]
-    exact tsum_eq_zero_iff.2 fun o => by cases o <;> simp [Ne.symm h]
+  · exact Probability.PMF.map_apply_eq_zero_of_forall_ne μ fun o _ ho => by
+      cases o <;> simp_all
 
 private theorem eval_bind_descend_some_cons (μ : PMF (Option Bool))
     (next : Bool → ProbComp (Option (List Bool))) (c : Bool) (v : List Bool) :
@@ -342,9 +343,9 @@ private theorem eval_bind_descend_some_cons (μ : PMF (Option Bool))
 
 private theorem eval_bind_descend_some_nil (μ : PMF (Option Bool))
     (next : Bool → ProbComp (Option (List Bool))) :
-    (μ.bind fun o => ProbComp.eval (descend next o)) (some []) = 0 := by
-  rw [PMF.bind_apply]
-  exact tsum_eq_zero_iff.2 fun o => by cases o <;> simp [descend, ProbComp.eval_map]
+    (μ.bind fun o => ProbComp.eval (descend next o)) (some []) = 0 :=
+  Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero μ fun o _ => by
+    cases o <;> simp [descend, ProbComp.eval_map]
 
 /-- One level of a walk: estimate both children, run the branching coin, and descend. -/
 theorem eval_walk_succ (R : SelfReducible enc W) (A : α → ℕ → ℕ → ProbComp (ℕ × ℕ))
@@ -877,16 +878,14 @@ theorem sampler_eq_zero_of_notMem (R : SelfReducible enc W) (A : α → ℕ → 
     (x : α) (q : ℕ) {v : List Bool} (hv : v ∉ W x) :
     ProbComp.eval (R.sampler A x q) (some v) = 0 := by
   rw [sampler, ProbComp.eval_bind]
-  refine Probability.PMF.bind_apply_of_forall _ fun e => ?_
-  rw [ProbComp.eval_map, PMF.map_apply]
-  refine tsum_eq_zero_iff.2 fun
-    | none | some none => by simp
-    | some (some w) => by
-      rcases eq_or_ne v w with rfl | hvw
-      · rw [ProbComp.eval_eq_evalWith, OracleComp.evalWith_retry_some, ← ProbComp.eval_eq_evalWith,
-          eval_trial_eq_zero R A x q e hv]
-        simp
-      · simp [hvw]
+  refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun e _ => ?_
+  rw [ProbComp.eval_map]
+  refine Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun
+    | none, _, h | some none, _, h => by simp at h
+    | some (some w), hw, h => by
+      obtain rfl : w = v := by simpa using h
+      exact hw (by rw [ProbComp.eval_eq_evalWith, OracleComp.evalWith_retry_some,
+        ← ProbComp.eval_eq_evalWith, eval_trial_eq_zero R A x q e hv]; simp)
 
 /-- **Approximate counting gives almost uniform sampling** (output law). If `A` estimates the
 number of witnesses within relative error `1 / p` with probability at least `1 - 2 ^ (-t)`, for

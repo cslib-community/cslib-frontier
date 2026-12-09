@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
 public import CslibFrontier.Foundations.Geometry.CAT0.BarycentricScore
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Probability.Minimax
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 
 /-!
@@ -257,12 +258,9 @@ private theorem score_mix {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHa
   simp only [EuclideanCone.pairing_piFamily_tip]
   change ∑ i, ∑ k, pairing (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i))
       ((c k).K.dilate (√(w k)) ((c k).Z ℓ (b ℓ i))) = _
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [(c k).K.pairing_dilate_left (sqrt_nonneg _), (c k).K.pairing_dilate_right (sqrt_nonneg _),
-    ← mul_assoc, mul_self_sqrt (hw k)]
+  sum_ring [fun k => (c k).K.pairing_dilate_left (sqrt_nonneg (w k)),
+    fun k => (c k).K.pairing_dilate_right (sqrt_nonneg (w k)), ← mul_assoc,
+    fun k => mul_self_sqrt (hw k)]
 
 /-- **Symmetrization over the cyclic translates.** A configuration for the translates
 `(ℓ, t) ↦ (i ↦ b_ℓ(i + t))` scoring at least `v` on each of them gives, in the product of `n`
