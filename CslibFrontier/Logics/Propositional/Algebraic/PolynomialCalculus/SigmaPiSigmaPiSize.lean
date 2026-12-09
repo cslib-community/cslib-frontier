@@ -12,11 +12,9 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Ps
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivisionApproximation
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Size of semantic `ΣΠΣΠ[w]` refutations on the `n`-division

@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Size of semantic `ΣΠΣ` refutations from the rank of a pseudo-reduction operator
