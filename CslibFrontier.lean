@@ -5587,6 +5587,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Foundations.Probability.Gaussian.CDF
 public import CslibFrontier.DataStructure.BPlusTree.PredSucc
 public import CslibFrontier.Foundations.Data.BitString.ListParity
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Codeword
 public import CslibFrontier.Computability.PCP.AssignmentTester.Selection
 public import CslibFrontier.Foundations.Data.BitString.Support.Weight
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Characterization
