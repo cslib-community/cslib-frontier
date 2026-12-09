@@ -51,11 +51,11 @@ theorem exec_lowAddend {w : ℕ} {a b : ℤ} (x : Data registers)
       y.regs Signed.right = Signed.encode (a * b) ∧ y.mem = x.mem by
     obtain ⟨y, he, hr, hm⟩ := this
     exact ⟨y, he, hr, hm, fun i hi => he.regs_eq (by unfold LeafLocal at hi; decide +revert)⟩
-  wram_exec [lowAddend, lowProduct]
+  wram_exec * [lowAddend, lowProduct]
   wram_call (BoxTable.exec_leafProduct ha hb hab _
     (by wram_simp; exact hleft) (by wram_simp; exact hright)
     (by wram_simp; exact hp) (by wram_simp; exact hq)) with v ⟨hprod, hmem, _⟩
-  wram_exec [hprod]
+  wram_exec *
   exact ⟨by wram_simp, by simpa only [Data.set_mem] using hmem⟩
 
 /-- The threshold addend is an actual offset-one directory lookup and stored signed load. -/
@@ -87,10 +87,10 @@ theorem exec_addAnswer {w : ℕ} {a b : ℤ} (x : Data registers)
       y.regs Reg.answer = Signed.encode (a + b) ∧ y.mem = x.mem by
     obtain ⟨y, he, hr, hm⟩ := this
     exact ⟨y, he, hr, hm, fun i hi => he.regs_eq (by unfold LeafLocal at hi; decide +revert)⟩
-  wram_exec [addAnswer, *]
+  wram_exec * [addAnswer]
   wram_call (Signed.exec_add (r := 55) ha hb _ (by wram_simp) (by wram_simp [hadd]))
     with v ⟨hsum, hframe⟩
-  wram_exec [hsum]
+  wram_exec *
   exact ⟨by wram_simp; rfl, by simpa only [Data.set_mem] using hframe.1⟩
 
 /-- The complete actual leaf branch charges direct products or stored-box lookup and addition. -/
@@ -112,25 +112,23 @@ theorem exec_leaf {w D V AA BB T c e d t r : ℕ} {a b v z : ℤ} (x : Data regi
     ∃ y, ExecWithin (w + 2) leaf x y 39 ∧
       y.regs Reg.answer = Signed.encode (z + if d < t then a * b else v) ∧
       y.mem = x.mem ∧ (∀ i, ¬LeafLocal i → y.regs i = x.regs i) := by
-  by_cases hdt : d < t
-  · obtain ⟨u, hu, hvu, hum, huf⟩ := exec_lowAddend x ha hb hab
-      (by simpa only [hAA, hc] using (hlow hdt).1)
-      (by simpa only [hBB, hc] using (hlow hdt).2)
-      (hfit.of_le (by rw [hAA, hc]; omega))
-      (hfit.of_le (by rw [hBB, hc]; omega))
-    have hua : u.regs Reg.answer = Signed.encode z := (hu.regs_eq (by decide)).trans hacc
-    obtain ⟨y, hy, hya, hym, _⟩ := exec_addAnswer u hz hab hua hvu
-    have hex : ExecWithin (w + 2) leaf x y 39 :=
-      ((hu.branch_pos (by simpa only [Cond.holds_lt, hd, ht] using hdt)).seq hy).mono (by omega)
-    exact ⟨y, hex, by simpa only [ite_eq_left hdt] using hya, hym.trans hum,
-      fun i hi => hex.regs_eq (by unfold LeafLocal at hi; decide +revert)⟩
-  · obtain ⟨u, hu, hvu, hum, _⟩ := exec_boxAddend x hD hV hT hc he h1
-      (hhigh hdt).1 (hhigh hdt).2 (hfit.of_le (by omega))
-    have hua : u.regs Reg.answer = Signed.encode z := (hu.regs_eq (by decide)).trans hacc
-    obtain ⟨y, hy, hya, hym, _⟩ := exec_addAnswer u hz hv hua hvu
-    have hex : ExecWithin (w + 2) leaf x y 39 :=
-      ((hu.branch_neg (by simpa only [Cond.holds_lt, hd, ht] using hdt)).seq hy).mono (by omega)
-    exact ⟨y, hex, by simpa only [ite_eq_right hdt] using hya, hym.trans hum,
-      fun i hi => hex.regs_eq (by unfold LeafLocal at hi; decide +revert)⟩
+  suffices ∃ y, ExecWithin (w + 2) leaf x y 39 ∧
+      y.regs Reg.answer = Signed.encode (z + if d < t then a * b else v) ∧ y.mem = x.mem by
+    obtain ⟨y, hex, hya, hm⟩ := this
+    exact ⟨y, hex, hya, hm, fun i hi => hex.regs_eq (by unfold LeafLocal at hi; decide +revert)⟩
+  refine WP.exists_execWithin ?_
+  unfold leaf
+  wram_exec [hd, ht]
+  · rename_i hcode
+    wram_call (exec_lowAddend x ha hb hab (by simpa only [hAA, hcode] using (hlow hc).1)
+      (by simpa only [hBB, hcode] using (hlow hc).2)
+      (by rw [hAA, hcode]; fits) (by rw [hBB, hcode]; fits)) with u ⟨hvu, hum, huf⟩
+    wram_call (exec_addAnswer u hz hab (by regs_frame) hvu) with y ⟨hya, hym, _⟩
+    exact ⟨by omega, by simpa only [ite_eq_left hc] using hya, hym.trans hum⟩
+  · rename_i hcode
+    wram_call (exec_boxAddend x hD hV hT hcode he h1 (hhigh hc).1 (hhigh hc).2 (by fits))
+      with u ⟨hvu, hum, huf⟩
+    wram_call (exec_addAnswer u hz hv (by regs_frame) hvu) with y ⟨hya, hym, _⟩
+    exact ⟨by omega, by simpa only [ite_eq_right hc] using hya, hym.trans hum⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

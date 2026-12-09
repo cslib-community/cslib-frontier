@@ -14,9 +14,10 @@ import Mathlib.Tactic.NormNum
 /-!
 # Client Witnesses for `WeightEnumerator`
 
-Concrete finite-dimensional witnesses exercising `krawtchoukQ`, `trace_weylHeisenberg`,
-`shorLaflammeA`, `shorLaflammeB`, `quantumMacWilliams_krawtchouk`, `quantumMacWilliams_transform`,
-`shorLaflamme_ineq`, and `hasDistance_iff_weightEnumerator_eq` on the trivial `[[1, 2, 1]]` code.
+Concrete finite-dimensional witnesses exercising `Polynomial.krawtchoukPoly`,
+`trace_weylHeisenberg`, `shorLaflammeA`, `shorLaflammeB`, `quantumMacWilliams_krawtchouk`,
+`quantumMacWilliams_transform`, `shorLaflamme_ineq`, and `hasDistance_iff_weightEnumerator_eq` on
+the trivial `[[1, 2, 1]]` code.
 -/
 
 public section
@@ -27,9 +28,15 @@ open Cslib.Quantum.ErrorCorrection Matrix Finset
 
 /-- Concrete values of the `4`-ary Krawtchouk polynomial `K_k(1; 2, 4)` matching
 `(x + 3 y)(x - y) = x^2 + 2 x y - 3 y^2`. -/
-theorem krawtchoukQ_four_two_one :
-    krawtchoukQ 4 2 0 1 = 1 ∧ krawtchoukQ 4 2 1 1 = 2 ∧ krawtchoukQ 4 2 2 1 = -3 := by
-  simp only [krawtchoukQ, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty]
+theorem krawtchoukPoly_four_two_one :
+    (Polynomial.krawtchoukPoly ℝ 4 2 0).eval (1 : ℝ) = 1 ∧
+      (Polynomial.krawtchoukPoly ℝ 4 2 1).eval (1 : ℝ) = 2 ∧
+      (Polynomial.krawtchoukPoly ℝ 4 2 2).eval (1 : ℝ) = -3 := by
+  have h1 : (1 : ℝ) = ((1 : ℕ) : ℝ) := by norm_num
+  rw [h1, Polynomial.eval_krawtchoukPoly_natCast (4 : ℝ) (by omega : (1 : ℕ) ≤ 2) 0,
+    Polynomial.eval_krawtchoukPoly_natCast (4 : ℝ) (by omega : (1 : ℕ) ≤ 2) 1,
+    Polynomial.eval_krawtchoukPoly_natCast (4 : ℝ) (by omega : (1 : ℕ) ≤ 2) 2]
+  simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty]
   norm_num
 
 /-- On the trivial `[[1, 2, 1]]` full-space qubit code `P = 1`, we have `A_0 = B_0 = 1`,
@@ -80,7 +87,8 @@ theorem trivial_one_qubit_code_witness :
   have hB1 : shorLaflammeB P 1 = 3 := by
     rw [quantumMacWilliams_krawtchouk hP hK 1]
     simp only [hdim, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, hA0, hA1,
-      krawtchoukQ]
+      Polynomial.krawtchoukPoly_one, Polynomial.eval_sub, Polynomial.eval_mul,
+      Polynomial.eval_C, Polynomial.eval_X]
     norm_num
   have hd1 : HasDistance P 1 :=
     (hasDistance_iff_weightEnumerator_eq hP hK).mpr fun j hj => by

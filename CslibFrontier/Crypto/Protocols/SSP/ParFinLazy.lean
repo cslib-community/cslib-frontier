@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Tactic.PMFSwap
 
@@ -113,14 +114,10 @@ theorem isBounded_parFinLazy {SID : Type} [DecidableEq SID] {ιE : Type} {E : ι
     have hinit : OracleComp.IsQueryBounded
         (ProbOracleComp.sample (spec := OracleSpec.empty) (M sid).init) t :=
       Machine.isQueryBounded_sample (hM sid).1
-    refine (hinit.bind fun st =>
-      ((hM sid).2 q st).bind fun x =>
-        OracleComp.IsCostBounded.pure (x.1, Function.update s sid (some x.2)) 0).mono ?_
-    omega
+    exact (hinit.bind fun st => ((hM sid).2 q st).bind_pure).mono (by omega)
   | some st =>
     simp only [pure_bind]
-    exact (((hM sid).2 q st).bind fun x =>
-      OracleComp.IsCostBounded.pure (x.1, Function.update s sid (some x.2)) 0).mono (by omega)
+    exact ((hM sid).2 q st).bind_pure.mono (by omega)
 
 /-- The `Finset SID` of session identifiers queried along a transcript over
 `probOracleSpec (dynSessionSpec SID E)`. -/

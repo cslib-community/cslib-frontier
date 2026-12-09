@@ -237,10 +237,16 @@ private def branchProg : Program .standard 2 :=
 private def randProg : Program .standard 2 :=
   [.rand 0 1, .halt 0]
 
+private def twoStepProg : Program .standard 1 :=
+  [.op (.const 0 1), .halt 0]
+
 example :
     let d0 : Data 2 := ⟨![0, 0], fun _ => 0⟩
     (∃ y, ExecWithin 8 (ofProgramCode branchProg) (embedData ![0, 0, 0] d0) y 56 ∧
         y.regs ⟨4, by decide⟩ = 20) ∧
+      (∃ y, ExecBounded 1 2 (ofProgramCode twoStepProg)
+          (embedData ![0, 0, 0] ⟨![0], fun _ => 0⟩) y 20 ∧
+        y.regs ⟨3, by decide⟩ = 1) ∧
       ¬(ofProgramCode branchProg).ReadsWidth ∧ ¬(ofProgramCode randProg).ReadsWidth := by
   intro d0
   let d1 : Data 2 := d0.set 0 10
@@ -257,9 +263,16 @@ example :
     .head _ _ _ _ h0 (.head _ _ _ _ h1 (.head _ _ _ _ h2 (.refl _)))
   have he : Executes 8 branchProg ⟨0, d0⟩ 20 4 := ⟨⟨3, d2⟩, 3, hr, h3, rfl⟩
   have hbd : d0.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun _ => fits_zero 8⟩
-  obtain ⟨y, hy, _, hreg, _⟩ := ofProgramCode_execWithin_mem (w := 8) (w₀ := 8)
-    (by decide) le_rfl (by decide) hbd he
-  exact ⟨⟨y, hy, hreg⟩, ofProgramCode_not_readsWidth (by decide),
+  obtain ⟨y, hy, _, hreg, _⟩ := ofProgramCode_execBounded (w := 8) (w₀ := 8)
+    (by decide) (by decide) le_rfl (by decide) hbd he
+  have h2bd : (⟨![0], fun _ => 0⟩ : Data 1).Bounded 1 :=
+    ⟨Fin.forall_fin_one.mpr (by decide), fun _ => fits_zero 1⟩
+  have h2e : Executes 1 twoStepProg ⟨0, ⟨![0], fun _ => 0⟩⟩ 1 2 :=
+    Executes.of_run (fuel := 2) (by
+      simp [run, step, twoStepProg, Op.eval, Data.put, Data.set, Fits])
+  obtain ⟨y2, hy2, _, hreg2, _⟩ := ofProgramCode_execBounded (w := 1) (w₀ := 1)
+    (by decide) le_rfl le_rfl (by decide) h2bd h2e
+  exact ⟨⟨y, hy.toExecWithin, hreg⟩, ⟨y2, hy2, hreg2⟩, ofProgramCode_not_readsWidth (by decide),
     ofProgramCode_not_readsWidth (by decide)⟩
 
 /-! ## Exposed `RCode.IsShrinkFree` and `expandRCode` -/

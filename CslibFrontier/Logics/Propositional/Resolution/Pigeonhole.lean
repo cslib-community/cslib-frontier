@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Linarith
@@ -501,9 +502,7 @@ private theorem exists_le_countP_mem {α β : Type*} [DecidableEq α] (U : Finse
     ∃ x ∈ U, d * F.length ≤ F.countP (fun c => x ∈ S c) * #U := by
   refine exists_le_of_sum_le hU ?_
   rw [sum_const, nsmul_eq_mul, ← sum_mul, sum_countP_mem_eq_sum_card U S F hF]
-  have hge : F.length * d ≤ (F.map fun c => #(S c)).sum := by
-    simpa using List.sum_le_sum (l := F) (f := fun _ => d) (g := fun c => #(S c)) hwide
-  nlinarith
+  nlinarith [List.length_mul_le_sum_map hwide]
 
 private theorem countP_le_of_forall₂ {α β : Type*} {R : α → β → Prop} {p : α → Bool}
     {q : β → Bool} {as : List α} {bs : List β} (h : List.Forall₂ R as bs)

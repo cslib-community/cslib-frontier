@@ -72,83 +72,60 @@ theorem computableInPolyTime_fieldInv' {α : Type} {input : α ↪ List Bool}
   unfold fieldInv
   fun_prop
 
-/-- Multiplication table and coordinate bit-width of the binary extension field. -/
-private structure FieldCtx where
+/-- The parameters of a Lagrange numerator fold: field table, width, node, and evaluation point. -/
+private structure LagrangePar where
   /-- Binary-field multiplication table. -/
   table : List (List (List Bool))
   /-- Coordinate bit-width `w` (unary). -/
   width : ℕ
-
-/-- Encoding of `FieldCtx` matching `encProd encTable encUnary`. -/
-private enc_structure encFieldCtx : FieldCtx where
-  table : encTable, width : encUnary
-
-/-- Pair `(node, pt)` of a Lagrange interpolation node and evaluation point. -/
-private structure NodePt where
   /-- Interpolation node `a`. -/
   node : List Bool
   /-- Evaluation point `t`. -/
   pt : List Bool
 
-/-- Encoding of `NodePt` matching `encProd encBits encBits`. -/
-private enc_structure encNodePt : NodePt where
-  node : encBits, pt : encBits
-
-/-- The parameters of a Lagrange numerator: field context and `(node, pt)`. -/
-private structure LagrangePar where
-  /-- Field multiplication table and width. -/
-  field : FieldCtx
-  /-- Interpolation node and evaluation point. -/
-  pts : NodePt
-
-/-- Encoding of `LagrangePar` matching
-`encProd (encProd encTable encUnary) (encProd encBits encBits)`. -/
+/-- Purely private right-nested `encProd` layout of `LagrangePar`:
+`(table, (width, (node, pt)))` encoded with `encTable`, `encUnary`, `encBits`, `encBits`. -/
 private enc_structure encLagrangePar : LagrangePar where
-  field : encFieldCtx, pts : encNodePt
+  table : encTable, width : encUnary, node : encBits, pt : encBits
 
-/-- Field context together with the interpolation domain `E`. -/
-private structure LagrangeDom where
-  /-- Field multiplication table and width. -/
-  field : FieldCtx
+/-- Input of `lagrangeNum`: field table, width, interpolation domain `E`, node, and point. -/
+private structure LagrangeIn where
+  /-- Binary-field multiplication table. -/
+  table : List (List (List Bool))
+  /-- Coordinate bit-width `w` (unary). -/
+  width : ℕ
   /-- Interpolation domain `E`. -/
   nodes : List (List Bool)
+  /-- Interpolation node `a`. -/
+  node : List Bool
+  /-- Evaluation point `t`. -/
+  pt : List Bool
 
-/-- Encoding of `LagrangeDom` matching `encProd (encProd encTable encUnary) (encList encBits)`. -/
-private enc_structure encLagrangeDom : LagrangeDom where
-  field : encFieldCtx, nodes : (encList encBits)
-
-/-- Input `(dom, pts)` of `lagrangeNum`. -/
-private structure LagrangeIn where
-  /-- Field context and interpolation domain `E`. -/
-  dom : LagrangeDom
-  /-- Interpolation node and evaluation point. -/
-  pts : NodePt
-
-/-- Encoding of `LagrangeIn` matching
-`encProd (encProd (encProd encTable encUnary) (encList encBits)) (encProd encBits encBits)`. -/
+/-- Purely private right-nested `encProd` layout of `LagrangeIn`:
+`(table, (width, (nodes, (node, pt))))` encoded with `encTable`, `encUnary`, `encList encBits`,
+`encBits`, `encBits`. -/
 private enc_structure encLagrangeIn : LagrangeIn where
-  dom : encLagrangeDom, pts : encNodePt
+  table : encTable, width : encUnary, nodes : (encList encBits), node : encBits, pt : encBits
 
 /-- One step of the Lagrange numerator. -/
 private def lagrangeStep (par : LagrangePar) (acc a' : List Bool) : List Bool :=
-  if a' = par.pts.node then acc
-  else fieldMul par.field.table acc (Cslib.BitString.listXor par.field.width [par.pts.pt, a'])
+  if a' = par.node then acc
+  else fieldMul par.table acc (Cslib.BitString.listXor par.width [par.pt, a'])
 
 /-- **The Lagrange numerator is polynomial-time**, uniformly in the table, the width, the nodes,
 the node and the point: a fold over the nodes whose states are field elements. -/
 private theorem computableInPolyTime_lagrangeNum : ComputableInPolyTime
-    (fun p : LagrangeIn =>
-      lagrangeNum p.dom.field.table p.dom.field.width p.dom.nodes p.pts.node p.pts.pt)
+    (fun p : LagrangeIn => lagrangeNum p.table p.width p.nodes p.node p.pt)
     encLagrangeIn encBits := by
-  have hlen : ComputableInPolyTime (fun p : LagrangeIn => p.dom.field.table.length)
+  have hlen : ComputableInPolyTime (fun p : LagrangeIn => p.table.length)
       encLagrangeIn encUnary := by polytime
   unfold lagrangeNum
   exact foldlWith_of_bounded_growth (encA := encBits) (encL := encList encBits)
     (encIn := encLagrangeIn) (encP := encLagrangePar)
-    (par := fun p : LagrangeIn => (⟨p.dom.field, p.pts⟩ : LagrangePar))
-    (list := fun p => p.dom.nodes) (init := fun _ => [true]) (step := lagrangeStep)
+    (par := fun p : LagrangeIn => (⟨p.table, p.width, p.node, p.pt⟩ : LagrangePar))
+    (list := fun p => p.nodes) (init := fun _ => [true]) (step := lagrangeStep)
     (by polytime) (by polytime) (by polytime) (by polytime [lagrangeStep])
-    (growth := fun p => p.dom.field.table.length) hlen.polyBounded fun p state value _ => by
+    (growth := fun p => p.table.length) hlen.polyBounded fun p state value _ => by
       simp only [lagrangeStep]
       split_ifs
       · simp
@@ -167,10 +144,7 @@ theorem computableInPolyTime_lagrangeNum' {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun x => lagrangeNum (tab x) (w x) (E x) (a x) (t x)) input
       encBits := by
   simpa only [Function.comp_def] using
-    computableInPolyTime_lagrangeNum.comp
-      (encLagrangeIn_mk_polyTime
-        (encLagrangeDom_mk_polyTime (encFieldCtx_mk_polyTime htab hw) hE)
-        (encNodePt_mk_polyTime ha ht))
+    computableInPolyTime_lagrangeNum.comp (encLagrangeIn_mk_polyTime htab hw hE ha ht)
 
 /-- A Lagrange basis polynomial at a point, as a composition rule. -/
 @[fun_prop]
@@ -200,85 +174,48 @@ theorem computableInPolyTime_interpolateVal {α : Type} {input : α ↪ List Boo
       input encBits := by
   polytime [interpolateVal]
 
-/-- Field context paired with block length `b` (unary). -/
-private structure TermBlockCtx where
-  /-- Field multiplication table and coordinate width. -/
-  field : FieldCtx
+/-- The input of a term: field parameters, block dimensions, evaluation points, and word. -/
+private structure TermIn where
+  /-- Binary-field multiplication table. -/
+  table : List (List (List Bool))
+  /-- Coordinate bit-width `w` (unary). -/
+  width : ℕ
   /-- Block length `b` (unary). -/
   blockLen : ℕ
-
-/-- Encoding of `TermBlockCtx` matching `encProd (encProd encTable encUnary) encUnary`. -/
-private enc_structure encTermBlockCtx : TermBlockCtx where
-  field : encFieldCtx, blockLen : encUnary
-
-/-- Term header: field context, block length `b`, and block count `M` (unary). -/
-private structure TermHeader where
-  /-- Field context and block length. -/
-  blockCtx : TermBlockCtx
   /-- Number of blocks `M` (unary). -/
   numBlocks : ℕ
-
-/-- Encoding of `TermHeader` matching
-`encProd (encProd (encProd encTable encUnary) encUnary) encUnary`. -/
-private enc_structure encTermHeader : TermHeader where
-  blockCtx : encTermBlockCtx, numBlocks : encUnary
-
-/-- Interpolation nodes `E` and evaluation point coordinates `xs`. -/
-private structure TermEvalData where
   /-- Interpolation domain `E`. -/
   nodes : List (List Bool)
   /-- Coordinates `xs` of the evaluation point. -/
   coords : List (List Bool)
-
-/-- Encoding of `TermEvalData` matching `encProd (encList encBits) (encList encBits)`. -/
-private enc_structure encTermEvalData : TermEvalData where
-  nodes : (encList encBits), coords : (encList encBits)
-
-/-- Evaluation data paired with the accepted input word `z`. -/
-private structure TermPoints where
-  /-- Interpolation nodes and point coordinates. -/
-  data : TermEvalData
   /-- Accepted input word `z`. -/
   word : List Bool
 
-/-- Encoding of `TermPoints` matching
-`encProd (encProd (encList encBits) (encList encBits)) encBits`. -/
-private enc_structure encTermPoints : TermPoints where
-  data : encTermEvalData, word : encBits
-
-/-- The input of a term: field/block parameters and evaluation points/word. -/
-private structure TermIn where
-  /-- Field table, width, block length, and block count. -/
-  header : TermHeader
-  /-- Interpolation nodes, point coordinates, and accepted word `z`. -/
-  points : TermPoints
-
-/-- Encoding of `TermIn` matching
-`encProd (encProd (encProd (encProd encTable encUnary) encUnary) encUnary)` paired with
-`encProd (encProd (encList encBits) (encList encBits)) encBits`. -/
+/-- Purely private right-nested `encProd` layout of `TermIn`:
+`(table, (width, (blockLen, (numBlocks, (nodes, (coords, word))))))` encoded with `encTable`,
+`encUnary`, `encUnary`, `encUnary`, `encList encBits`, `encList encBits`, `encBits`. -/
 private enc_structure encTermIn : TermIn where
-  header : encTermHeader, points : encTermPoints
+  table : encTable, width : encUnary, blockLen : encUnary, numBlocks : encUnary,
+  nodes : (encList encBits), coords : (encList encBits), word : encBits
 
 /-- **A term of the extension is polynomial-time**: a fold over the `M` blocks whose states are
 field elements. -/
 private theorem computableInPolyTime_termVal : ComputableInPolyTime
     (fun p : TermIn =>
-      termVal p.header.blockCtx.field.table p.header.blockCtx.field.width
-        p.header.blockCtx.blockLen p.header.numBlocks
-        p.points.data.nodes p.points.data.coords p.points.word) encTermIn encBits := by
-  have hlen : ComputableInPolyTime (fun p : TermIn => p.header.blockCtx.field.table.length)
+      termVal p.table p.width p.blockLen p.numBlocks p.nodes p.coords p.word)
+    encTermIn encBits := by
+  have hlen : ComputableInPolyTime (fun p : TermIn => p.table.length)
       encTermIn encUnary := by
     polytime
   unfold termVal
   exact foldlWithInput_of_bounded_growth (encIn := encTermIn) (encA := encUnary)
     (encL := encList encUnary) (encB := encBits)
-    (list := fun p => List.range p.header.numBlocks) (init := fun _ => [true])
-    (step := fun p acc i => fieldMul p.header.blockCtx.field.table acc
-      (lagrangeVal p.header.blockCtx.field.table p.header.blockCtx.field.width p.points.data.nodes
-        (BitString.listBlock p.header.blockCtx.blockLen p.points.word i)
-        (p.points.data.coords.getD i [])))
+    (list := fun p => List.range p.numBlocks) (init := fun _ => [true])
+    (step := fun p acc i => fieldMul p.table acc
+      (lagrangeVal p.table p.width p.nodes
+        (BitString.listBlock p.blockLen p.word i) (p.coords.getD i [])))
     (by polytime) ⟨by polytime, by polytime [BitString.listBlock], inferInstance, inferInstance⟩
-    (growth := fun p => p.header.blockCtx.field.table.length)
+    (growth := fun p => p.table.length)
     ⟨hlen.polyBounded, fun p state value _ => by simp [length_fieldMul]⟩
 
 /-- A term of the extension, as a composition rule. -/
@@ -296,11 +233,7 @@ theorem computableInPolyTime_termVal' {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun x => termVal (tab x) (w x) (b x) (M x) (E x) (xs x) (z x))
       input encBits := by
   simpa only [Function.comp_def] using
-    computableInPolyTime_termVal.comp
-      (encTermIn_mk_polyTime
-        (encTermHeader_mk_polyTime
-          (encTermBlockCtx_mk_polyTime (encFieldCtx_mk_polyTime htab hw) hb) hM)
-        (encTermPoints_mk_polyTime (encTermEvalData_mk_polyTime hE hxs) hz))
+    computableInPolyTime_termVal.comp (encTermIn_mk_polyTime htab hw hb hM hE hxs hz)
 
 /-- **The low-degree extension at a point is polynomial-time**, as a composition rule. -/
 @[fun_prop]

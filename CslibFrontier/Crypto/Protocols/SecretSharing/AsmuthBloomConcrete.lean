@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
@@ -186,9 +187,8 @@ theorem advantage_asmuthBloomShareGame_reconstructTest (params : ∀ κ, AsmuthB
       dsimp only [Function.comp_def, asmuthBloomReconstructTest]
       rw [ProbComp.eval_pure, asmuthBloomReconstruct_asmuthBloomShare (params κ) (U κ) hU s α]
     exact PMF.bind_const _ _
-  rw [asmuthBloomShareGame, asmuthBloomShareGame, hcollapse, hcollapse,
-    decide_eq_true_eq.mpr rfl, decide_eq_false_iff_not.mpr hne]
-  simp [Game.advantage, Game.succProbability]
+  rw [asmuthBloomShareGame, asmuthBloomShareGame, hcollapse, hcollapse, decide_eq_true_eq.mpr rfl,
+    decide_eq_false_iff_not.mpr hne, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- The uniform-secret prediction game on coalition `U κ`: a uniform secret `s` is shared, and the
 adversary `A κ` wins when its guess equals `s`. -/
@@ -344,8 +344,7 @@ theorem advantage_mignotteSingleShareGame_consecutive (mp : (κ : ℕ) → Migno
   have h₁ : mignotteSingleShareGame mp i (fun k => (mp k).topProd + 2)
       (mignotteSingleShareTest mp i (fun k => (mp k).topProd + 1)) κ = PMF.pure false := by
     simp [mignotteSingleShareGame, mignotteSingleShareTest, hne]
-  rw [h₀, h₁]
-  simp [Game.advantage, Game.succProbability]
+  rw [h₀, h₁, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end Mignotte
 

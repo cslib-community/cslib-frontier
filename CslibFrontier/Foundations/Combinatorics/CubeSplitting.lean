@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -98,11 +99,8 @@ theorem card_exists_val_eq_zero [DecidableEq ι] :
   have hpi : (univ.filter fun p : ι → Fin m => ¬∃ i, (p i : ℕ) = 0) =
       Fintype.piFinset fun _ => univ.filter fun t : Fin m => (t : ℕ) ≠ 0 := by
     ext p; simp [Fintype.mem_piFinset]
-  have hsum := card_filter_add_card_filter_not
-    (s := (univ : Finset (ι → Fin m))) (fun p => ∃ i, (p i : ℕ) = 0)
-  rw [hpi, Fintype.card_piFinset, prod_const, card_univ, hne, card_univ, Fintype.card_fun,
-    Fintype.card_fin] at hsum
-  omega
+  rw [card_filter_eq_sub, hpi, Fintype.card_piFinset, prod_const, card_univ, hne, card_univ,
+    Fintype.card_fun, Fintype.card_fin]
 
 /-- **Split cubes of a monotone separable form**: if every `F i` is monotone, the threshold `θ`
 splits at most `m ^ |ι| - (m - 1) ^ |ι|` of the `m ^ |ι|` unit cubes. -/

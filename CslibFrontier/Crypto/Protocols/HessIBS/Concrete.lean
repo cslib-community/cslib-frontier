@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
@@ -209,14 +210,10 @@ theorem not_hessFixedNonceForge_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ G
       (hessFixedNonceForgeGame P H s qid target k)
       (fun n r adv => adv.IsQueryBounded (qBound n r) ∧ adv.QueriesSatisfy (· ≠ target))
       ε := by
-  intro hsucc
-  have hadm : (hessNonceReuseForger P H m₁ m₂ target 0).IsQueryBounded (qBound n r) ∧
-      (hessNonceReuseForger P H m₁ m₂ target 0).QueriesSatisfy (· ≠ target) :=
+  refine Game.SuccWithin.not_of_lt n r (hessNonceReuseForger P H m₁ m₂ target 0)
     ⟨(isQueryBounded_hessNonceReuseForger P H m₁ m₂ target 0).mono hq2,
-      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ 0⟩
-  have hb := hsucc n r (hessNonceReuseForger P H m₁ m₂ target 0) hadm
-  rw [hessFixedNonceForgeGame_forger_eq_pure_true P H s qid m₁ m₂ target k 0 n hv] at hb
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hb
-  exact not_le_of_gt hlt hb
+      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ 0⟩ ?_
+  rwa [Game.succProbability_eq_one_iff.mpr
+    (hessFixedNonceForgeGame_forger_eq_pure_true P H s qid m₁ m₂ target k 0 n hv)]
 
 end Cslib.Crypto.Protocols.HessIBS

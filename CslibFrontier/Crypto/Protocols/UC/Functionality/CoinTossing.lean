@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
 
@@ -122,8 +123,7 @@ def unifBool : ProbComp Bool := do
 
 /-- `unifBool` makes at most one call. -/
 theorem unifBool_isQueryBounded : unifBool.IsQueryBounded 1 :=
-  ((OracleComp.IsCostBounded.query (1 : ℕ)).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  (OracleComp.IsCostBounded.query (1 : ℕ)).bind_pure
 
 /-- `unifBool` evaluates to the uniform distribution on `Bool`. -/
 @[simp] theorem eval_unifBool : unifBool.eval = PMF.uniformOfFintype Bool := by
@@ -238,8 +238,7 @@ theorem fcoin_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (fcoin.toProtocol κ C
   · change ((fcoin.onInput i x).run s).IsQueryBounded 1
     dsimp only [fcoin, StateT.run]; cases x <;> split_ifs <;>
       first | exact OracleComp.IsCostBounded.pure _ 1
-            | exact (unifBool_isQueryBounded.bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+            | exact unifBool_isQueryBounded.bind_pure
   · change ((fcoin.onBackdoor q).run s).IsQueryBounded 1
     cases q <;> exact OracleComp.IsCostBounded.pure _ 1
 

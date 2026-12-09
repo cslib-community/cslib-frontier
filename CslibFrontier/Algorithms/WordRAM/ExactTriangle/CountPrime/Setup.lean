@@ -78,17 +78,13 @@ theorem exec_setup {W n p scratch a b c : ℕ} (x : Data 128) (hp0 : 0 < p)
     (hw : Fits W (layoutWordBound n p (Nat.clog 2 n) scratch + n + Nat.clog 2 n + 8)) :
     ∃ y, ExecWithin W setup x y (9 * Nat.clog 2 n + 31) ∧
       CounterRegisters n p (Nat.clog 2 n) scratch a b c y ∧ y.mem = x.mem := by
-  let k := Nat.clog 2 n
-  obtain ⟨s, logRun, depth, h0, h1, h2, h4, memory, keep⟩ := exec_logarithm x
-    (by rw [hn]; exact hw.of_le (by omega))
-  have sk : s.regs Reg.depth = k := by simpa only [hn] using depth
-  obtain ⟨y, layoutRun, L, ym, yr⟩ := exec_layout s hp0
-    (by regs_frame) (by regs_frame) sk (by regs_frame) h2
-    (hw.of_le (by dsimp only [k]; omega))
-  refine ⟨y, (logRun.seq layoutRun).mono ?_, ⟨L, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ym.trans memory⟩
-  · rw [hn]
-    dsimp only [k]
-    omega
-  all_goals regs_frame
+  obtain ⟨s, logRun, depth, h0, h1, h2, h4, memory, keep⟩ :=
+    exec_logarithm (w := W) x (hn.symm ▸ by fits)
+  have sk : s.regs Reg.depth = Nat.clog 2 n := by simpa only [hn] using depth
+  obtain ⟨y, layoutRun, L, ym, yr⟩ := exec_layout (w := W) s hp0
+    (by regs_frame) (by regs_frame) sk (by regs_frame) h2 (by fits)
+  refine ⟨y, (logRun.seq layoutRun).mono (by rw [hn]; omega),
+    ⟨L, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      by regs_frame⟩, ym.trans memory⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime
