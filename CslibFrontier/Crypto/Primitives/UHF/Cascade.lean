@@ -68,8 +68,8 @@ private theorem prefixFree_cascade_extended
 private theorem cascade_collision_extend_of_positive
     {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool} {family : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOver width id family)
-    (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
-    : PRF.IsBlockExtendableOn width (PRF.positiveBlockDomain width valid)
+    (hAligned : ∀ n word, valid n word = true → width n ∣ word.length) :
+    PRF.IsBlockExtendableOn width (PRF.positiveBlockDomain width valid)
       (cascadeFamily width family) := by
   intro key left right block hl hr _ heq
   exact cascade_collision_extend hF.length_eq

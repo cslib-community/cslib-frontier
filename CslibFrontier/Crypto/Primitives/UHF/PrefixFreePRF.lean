@@ -376,9 +376,8 @@ theorem isComputationalUHF_of_extendable_prefixFreePRF
       isPrefixFreeOn_prefixFreeCollisionReduction haligned⟩
   negligible using fun n =>
     succProbability_collisionGame_le_prefixFreeCollisionReduction (outLen := outLen)
-      family guessPair n hDomain (fun hk hl hr hb heq => by
-        subst n
-        exact hExtend hl hr hb heq)
+      family guessPair n hDomain
+        (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 /-- Take at most `count` guesses, keep the first occurrence of each valid word, and extend each
 with the same fresh block. An exhausted block search produces no queries. This prepares the batch
@@ -804,8 +803,6 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
   simpa only [Pi.add_apply, prfRealGameOn, prfIdealGameOn, prefixFreeBatchReduction, hCapEq] using
     succProbability_multiQueryGame_le_prefixFreeBatchReduction (outLen := outLen)
       family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n) hRoomN hDomain
-        (fun hk hl hr hb heq => by
-          subst n
-          exact hExtend hl hr hb heq)
+        (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 end Cslib.Crypto.UHF
