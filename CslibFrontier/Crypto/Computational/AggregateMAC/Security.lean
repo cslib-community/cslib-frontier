@@ -23,6 +23,7 @@ import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Fixed-sender signing-only XOR aggregate MAC security
@@ -1009,12 +1010,7 @@ theorem succProbability_prfIdealGame_prfToAggMacDistinguisher_le (adversary : Ag
         (idealChannelGame n (aggMacChannelCore (singleToChannelForger adversary) n [])) := by
     simp only [prfIdealGame, prfToAggMacDistinguisher, idealChannelGame, id_eq, ProbComp.eval_bind,
       ProbComp.eval_uniform]
-    have hmap : PMF.uniformOfFintype (BitString n → BitString n) =
-        (PMF.uniformOfFintype (Unit → BitString n → BitString n)).map (fun f => f ()) :=
-      (Probability.PMF.uniformOfFintype_map_equiv
-        (Equiv.funUnique Unit (BitString n → BitString n))).symm
-    rw [hmap, PMF.bind_map]
-    rfl
+    relabel_uniform (Equiv.funUnique Unit _)
   rw [heq]
   exact succProbability_idealChannelGame_le n (singleToChannelForger adversary)
 

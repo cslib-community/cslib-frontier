@@ -9,17 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.SplitHop
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose.GuessAny
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.IID.Distinct
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -454,32 +452,12 @@ private noncomputable def cands {β : Type}
     PMF (Finset (Block × Block)) :=
   (ProbOracleComp.runWith IdealCipher.answer P fun _ => []).map fun x => touched x.2
 
-omit [Fintype Block] [Nonempty Block] in
 private theorem ne_nil_of_mem_support_answer {pq : PermQuery Block} {cache : Cache Block}
-    {a : Block} {c' : Cache Block} [Fintype Block] [Nonempty Block]
+    {a : Block} {c' : Cache Block}
     (h : (a, c') ∈ (RandomPermutation.answer pq cache).support) : c' ≠ [] := by
   rintro rfl
-  cases pq with
-  | forward x =>
-    cases hl : cache.lookup x with
-    | some y =>
-      simp only [RandomPermutation.answer, hl, PMF.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      simp at hl
-    | none =>
-      simp only [RandomPermutation.answer, hl] at h
-      split_ifs at h <;> simp at h
-  | inverse y =>
-    cases hl : invLookup cache y with
-    | some x =>
-      simp only [RandomPermutation.answer, hl, PMF.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      simp at hl
-    | none =>
-      simp only [RandomPermutation.answer, hl] at h
-      split_ifs at h <;> simp at h
+  cases pq <;> simp only [RandomPermutation.answer] at h <;> split at h <;>
+    (try split_ifs at h) <;> simp_all
 
 /-- A query of the lazy ideal cipher leaves its key's cache nonempty and changes no other. -/
 private theorem mem_support_idealCipher_answer {q : IdealCipher.Query (Block × Block) Block}
@@ -595,13 +573,6 @@ private def tableEquiv (T : ℕ) :
     refine Prod.ext (funext fun j => Fin.cases rfl (fun _ => rfl) j)
       (Prod.ext (funext fun j => Fin.cases rfl (fun _ => rfl) j) rfl)
 
-/-- A coordinate of a uniform function is uniform. -/
-private theorem uniform_map_eval {ι X : Type} [Fintype ι] [DecidableEq ι] [Fintype X]
-    [Nonempty X] (j : ι) :
-    (PMF.uniformOfFintype (ι → X)).map (fun f => f j) = PMF.uniformOfFintype X := by
-  rw [PMF.map, Cslib.Probability.PMF.bind_uniformOfFintype_update j]
-  simp [PMF.bind_const, PMF.bind_pure]
-
 /-- Birthday bound for a uniform tuple. -/
 private theorem uniform_not_injective_le {X : Type} [Fintype X] [Nonempty X] (k : ℕ) :
     (PMF.uniformOfFintype (Fin k → X)).toOuterMeasure {x | ¬Function.Injective x} ≤
@@ -642,8 +613,10 @@ private theorem toOuterMeasure_chainBad_le (T : ℕ) :
         ≤ ∑ _j : Fin T, 6 / (Fintype.card Block : ℝ≥0∞) := by
           refine Finset.sum_le_sum fun j _ => ?_
           have := hj j
-          rw [← uniform_map_eval j, ← Cslib.Probability.PMF.uniformOfFintype_prod_map_snd
-              (α := State Block), PMF.map_comp, PMF.toOuterMeasure_map_apply, h6] at this
+          rw [← Cslib.Probability.PMF.uniformOfFintype_pi_map_eval
+              (π := fun _ : Fin T => Fin 4 → Block) j,
+            ← Cslib.Probability.PMF.uniformOfFintype_prod_map_snd (α := State Block),
+            PMF.map_comp, PMF.toOuterMeasure_map_apply, h6] at this
           exact this
       _ = 6 * T / Fintype.card Block := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_div_assoc',
@@ -678,8 +651,8 @@ private theorem toOuterMeasure_bad_restProg_le (r : Run T Block) (y : Block)
         {C | ∃ K ∈ C, st.claimed K = true} := by
   rw [restProg, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
   simp only [show splitHandler L (.inr (.inl r)) (st, false) = (leakDist L r).map (·, (st, false))
-    from rfl, PMF.bind_map, Function.comp_def, runWith_splitHandler_simulate, leakDist,
-    PMF.bind_bind, PMF.bind_const, PMF.toOuterMeasure_bind_apply]
+    from rfl, pmf_norm, runWith_splitHandler_simulate, leakDist, PMF.bind_const,
+    PMF.toOuterMeasure_bind_apply]
   exact tsum_le_tsum fun o =>
     mul_le_mul_of_nonneg_left (toOuterMeasure_bad_splitAdvStep_le _ st hst) zero_le
 
@@ -837,7 +810,7 @@ theorem toOuterMeasure_splitWorld_bad_le [MeasurableSpace O] [DiscreteMeasurable
   rw [show (fun z => hitLaw L A (tableEquiv T z)) = hitLaw L A ∘ tableEquiv T from rfl,
     ← PMF.bind_map, Cslib.Probability.PMF.uniformOfFintype_map_equiv,
     ← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [hitLaw, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [hitLaw, pmf_norm]
 
 end Main
 
