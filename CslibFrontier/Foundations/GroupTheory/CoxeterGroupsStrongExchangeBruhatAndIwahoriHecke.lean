@@ -514,15 +514,6 @@ private theorem chebS_eval_two : ∀ k : ℕ, (chebS k).eval 2 = (k : ℚ) + 1
     push_cast
     ring
 
-private theorem chebS_eval_neg_two : ∀ k : ℕ, (chebS k).eval (-2) = (-1 : ℚ) ^ k * ((k : ℚ) + 1)
-  | 0 => by simp only [chebS, Polynomial.eval_one, pow_zero, Nat.cast_zero, zero_add, mul_one]
-  | 1 => by simp only [chebS, Polynomial.eval_X, pow_one, Nat.cast_one]; ring
-  | k + 2 => by
-    simp only [chebS, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_X,
-      chebS_eval_neg_two (k + 1), chebS_eval_neg_two k]
-    push_cast
-    ring
-
 private theorem chebP_mul_chebS_add (a : ℕ) :
     ∀ d : ℕ, chebP d * chebS (a + d) = chebS (a + 2 * d) + chebS a
   | 0 => by
@@ -627,49 +618,6 @@ private theorem chebS_comp_chebP (d : ℕ) (hd : 1 ≤ d) :
     rw [e1, e2] at hadd
     rw [hadd]
     ring
-
-private theorem chebS_mul_add_law (b : ℕ) :
-    ∀ a : ℕ, chebS (a + b + 2) = chebS (a + 1) * chebS (b + 1) - chebS a * chebS b
-  | 0 => by
-    have h1 : 0 + b + 2 = b + 2 := by omega
-    rw [h1, chebS, chebS, chebS, one_mul]
-  | 1 => by
-    have h1 : 1 + b + 2 = b + 3 := by omega
-    rw [h1]
-    have hS3 : chebS (b + 3) = Polynomial.X * chebS (b + 2) - chebS (b + 1) := rfl
-    have hS2 : chebS (b + 2) = Polynomial.X * chebS (b + 1) - chebS b := rfl
-    have hA2 : chebS 2 = Polynomial.X * Polynomial.X - 1 := rfl
-    have hA1 : chebS 1 = Polynomial.X := rfl
-    rw [hS3, hS2, hA2, hA1]
-    ring
-  | a + 2 => by
-    have h1 : a + 2 + b + 2 = (a + b + 2) + 2 := by omega
-    rw [h1]
-    have hrec : chebS (a + b + 2 + 2) =
-        Polynomial.X * chebS (a + b + 2 + 1) - chebS (a + b + 2) := rfl
-    have ih1 := chebS_mul_add_law b (a + 1)
-    have ih0 := chebS_mul_add_law b a
-    have e1 : a + b + 2 + 1 = a + 1 + b + 2 := by omega
-    rw [hrec, e1, ih1, ih0]
-    have hS3 : chebS (a + 3) = Polynomial.X * chebS (a + 2) - chebS (a + 1) := rfl
-    have hS2 : chebS (a + 2) = Polynomial.X * chebS (a + 1) - chebS a := rfl
-    rw [hS3, hS2]
-    ring
-
-private theorem chebS_cassini :
-    ∀ k : ℕ, chebS (k + 1) ^ 2 - chebS k * chebS (k + 2) = 1
-  | 0 => by
-    have h0 : chebS 0 = 1 := rfl
-    have h1 : chebS 1 = Polynomial.X := rfl
-    have h2 : chebS 2 = Polynomial.X * Polynomial.X - 1 := rfl
-    rw [h0, h1, h2]
-    ring
-  | k + 1 => by
-    have ih := chebS_cassini k
-    have hrec : chebS (k + 3) = Polynomial.X * chebS (k + 2) - chebS (k + 1) := rfl
-    have hrec2 : chebS (k + 2) = Polynomial.X * chebS (k + 1) - chebS k := rfl
-    rw [hrec]
-    linear_combination ih + chebS (k + 2) * hrec2
 
 private noncomputable def chebBisect (N : ℕ) : ℕ → ℚ × ℚ
   | 0 => (0, 2)
