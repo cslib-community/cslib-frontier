@@ -153,7 +153,9 @@ theorem sum_uniform_timeBoundedNat_lt_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1
     rw [hsum]
     have hle : (((Finset.univ : Finset (BitString n)).filter fun x =>
         timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n ≤
-        (2 : ℝ) ^ (n - k) / (2 : ℝ) ^ n := by gcongr; exact_mod_cast hcard
+        (2 : ℝ) ^ (n - k) / (2 : ℝ) ^ n := by
+      gcongr
+      exact_mod_cast hcard
     refine hle.trans_eq ?_
     rw [← Real.rpow_natCast 2 (n - k), Nat.cast_sub hkn]
     real_log

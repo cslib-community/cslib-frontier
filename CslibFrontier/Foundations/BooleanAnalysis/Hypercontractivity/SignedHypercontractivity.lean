@@ -156,7 +156,8 @@ theorem expect_noiseOp_pow_four_le_of_sq_le {ρ : ℝ} (hρ : ρ ^ 2 ≤ 1 / 3)
   have habs : |ρ| ≤ (√(4 - 1 : ℝ))⁻¹ := by
     rw [show (4 : ℝ) - 1 = 3 by norm_num]
     rcases (abs_nonneg ρ).eq_or_lt with h | h
-    · rw [← h]; positivity
+    · rw [← h]
+      positivity
     · have hρ' : |ρ| ^ 2 ≤ 1 / 3 := by rwa [sq_abs]
       real_log [hρ']
   have h4 := pow_le_pow_left₀ (lpNorm_nonneg _ _)

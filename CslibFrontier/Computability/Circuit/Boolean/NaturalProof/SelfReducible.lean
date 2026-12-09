@@ -161,11 +161,17 @@ private theorem succ_pow_sixteen_le {b : ℕ} (hb : 1 ≤ b) :
     (8 * b + 1) ^ (16 * b) ≤ 8 * (8 * b) ^ (16 * b) := by
   have hb0 : (0 : ℝ) < b := Nat.cast_pos.2 hb
   have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
-    have : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by field_simp; ring
-    rw [this]; exact Real.add_one_le_exp _
+    have : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
+      field_simp
+      ring
+    rw [this]
+    exact Real.add_one_le_exp _
   have h16 := pow_le_pow_left₀ (by positivity) h1 (16 * b)
   have h2 : Real.exp 1 ^ 2 ≤ (8 : ℝ) := by nlinarith [Real.exp_one_lt_d9, Real.exp_pos 1]
-  have hmul : ((16 * b : ℕ) : ℝ) * (1 / (8 * (b : ℝ))) = 2 := by push_cast; field_simp; ring
+  have hmul : ((16 * b : ℕ) : ℝ) * (1 / (8 * (b : ℝ))) = 2 := by
+    push_cast
+    field_simp
+    ring
   suffices ((8 * b + 1 : ℝ)) ^ (16 * b) ≤ 8 * (8 * b : ℝ) ^ (16 * b) by exact_mod_cast this
   real_log [h16, h2]
 

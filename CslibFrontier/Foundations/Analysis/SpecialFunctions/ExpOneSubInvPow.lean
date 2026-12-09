@@ -42,14 +42,18 @@ theorem exp_neg_one_le_one_sub_inv_pow {a : ℝ} {d : ℕ} (ha : (d : ℝ) + 1 �
   · rw [pow_zero, exp_le_one_iff]
     norm_num
   have ha0 : 0 < a - 1 := by cast_linarith
-  have hpos : 0 < 1 - a⁻¹ := by rw [sub_pos, inv_lt_one_iff₀]; right; linarith
+  have hpos : 0 < 1 - a⁻¹ := by
+    rw [sub_pos, inv_lt_one_iff₀]
+    right
+    linarith
   have heq : (1 - a⁻¹) * (1 / (a - 1) + 1) = 1 := by
     have : a - 1 ≠ 0 := ha0.ne'
     have : a ≠ 0 := by linarith
     field_simp
     ring
   have hd1 : (d : ℝ) * (1 / (a - 1)) ≤ 1 := by
-    rw [mul_one_div, div_le_one ha0]; linarith
+    rw [mul_one_div, div_le_one ha0]
+    linarith
   real_log [add_one_le_exp (1 / (a - 1)), heq]
 
 end Real

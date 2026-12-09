@@ -71,7 +71,8 @@ public theorem thin_timeBound_sparse (m N : ℕ) (qs : List (Fin N × Fin N))
   have hQ' : (qs.length : ℝ) * (2 : ℝ) ^ m ≤ (N : ℝ) ^ 2 := by exact_mod_cast hQ
   have hlen : (qs.length : ℝ) ≤ (D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2 := by
     rcases Nat.eq_zero_or_pos qs.length with h0 | hq0
-    · rw [h0, Nat.cast_zero]; positivity
+    · rw [h0, Nat.cast_zero]
+      positivity
     · have hN0 : (0 : ℝ) < N := Nat.cast_pos.2 (lt_of_lt_of_le (by rw [D]; positivity) hN)
       rw [D]
       real_log [hQ', (Nat.cast_nonneg m : (0 : ℝ) ≤ m)]

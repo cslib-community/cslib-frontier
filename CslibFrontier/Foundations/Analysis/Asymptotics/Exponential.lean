@@ -47,7 +47,8 @@ theorem eventually_mul_natCeil_two_rpow_le {e : ℕ → ℝ}
     apply (le_abs_self (e n)).trans
     simpa only [Real.norm_eq_abs, Nat.abs_cast] using hn
   rcases Nat.eq_zero_or_pos a with rfl | ha0
-  · simp only [zero_mul, Nat.cast_zero]; positivity
+  · simp only [zero_mul, Nat.cast_zero]
+    positivity
   have hpow : (2 : ℝ) ^ e n ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by real_log
   have hceil : ((a * ⌈C * (2 : ℝ) ^ e n⌉₊ : ℕ) : ℝ) ≤
       ((a : ℝ) * (C + 1)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by

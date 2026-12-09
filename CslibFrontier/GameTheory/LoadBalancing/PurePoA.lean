@@ -754,8 +754,8 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
         have h1 : (2 * x / Real.log x) * (Real.log x / 2) = x := by field_simp [hloglog_pos.ne']
         linarith [mul_le_mul_of_nonneg_right hge_r (half_pos hloglog_pos).le,
           mul_lt_mul_of_pos_left hlogr_gt hr_pos]
-      have hpow' : (r : ℝ) ^ r ≤ m := by exact_mod_cast hpow
-      have hlog_pow : (r : ℝ) * Real.log (r : ℝ) ≤ x := by real_log [hpow', x]
+      have hlog_pow : (r : ℝ) * Real.log (r : ℝ) ≤ x :=
+        Real.log_pow (r : ℝ) r ▸ Real.log_le_log (pow_pos hr_pos r) (by exact_mod_cast hpow)
       linarith
     have hval_lt : val < ((q : ℝ) + 1) * opt := (div_lt_iff₀ hopt).mp (Nat.lt_floor_add_one _)
     rw [mul_div_assoc] at hr_lt ⊢

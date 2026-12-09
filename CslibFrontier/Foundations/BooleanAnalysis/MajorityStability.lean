@@ -739,22 +739,22 @@ theorem noiseStability_signVal_majority_le {ρ : ℝ} (h₀ : 0 ≤ ρ) (h₁ : 
         cast_linarith
       real_log [hn1, h₁]
   have herr2 : ρ ^ (m + 1) ≤ √2 / √(t * n) := by
-    rcases h₀.eq_or_lt with rfl | hρ0
-    · rw [zero_pow (Nat.succ_ne_zero m)]
-      positivity
-    · have h1t : 0 < 1 - t := by
-        rw [ht]
-        nlinarith [sq_pos_of_pos hρ0]
-      have hmt : (1 : ℝ) + (m + 1 : ℕ) * t ≤ (1 + t) ^ (m + 1) :=
-        one_add_mul_le_pow (a := t) (by linarith) (m + 1)
-      have hprod : (1 - t) * (1 + t) ≤ 1 := by nlinarith
-      have h2t : t * n / 2 ≤ 1 + (m + 1 : ℕ) * t := by
-        rw [hn]
-        cast_nlinarith
-      have hρ2 : ρ ^ 2 = 1 - t := by
-        rw [ht]
-        ring
-      real_log [hρ2, hmt, hprod, h2t]
+    -- `(ρ²)^(m+1) (1 + (m+1) t) ≤ (1 - t)^(m+1) (1 + t)^(m+1) ≤ 1`
+    have hb := one_add_mul_le_pow (a := t) (by linarith) (m + 1)
+    have hprod : (1 - t) ^ (m + 1) * (1 + t) ^ (m + 1) ≤ 1 := by
+      rw [← mul_pow]
+      exact pow_le_one₀ (by nlinarith) (by nlinarith)
+    have h1t : 0 ≤ 1 - t := by rw [ht]; nlinarith
+    have hsq : (ρ ^ (m + 1)) ^ 2 ≤ 2 / (t * n) := by
+      rw [← pow_mul, mul_comm, pow_mul, show ρ ^ 2 = 1 - t by rw [ht]; ring]
+      rw [le_div_iff₀ (by positivity)]
+      have hmt : (1 : ℝ) + (m + 1 : ℕ) * t ≤ (1 + t) ^ (m + 1) := hb
+      have h2 : (1 - t) ^ (m + 1) * (1 + (m + 1 : ℕ) * t) ≤ 1 :=
+        (mul_le_mul_of_nonneg_left hmt (pow_nonneg h1t _)).trans hprod
+      rw [hn]
+      cast_nlinarith [pow_nonneg h1t (m + 1)]
+    have : ρ ^ (m + 1) ≤ √(2 / (t * n)) := Real.le_sqrt_of_sq_le hsq
+    rwa [Real.sqrt_div' 2 (by positivity : (0 : ℝ) ≤ t * n)] at this
   have hconst : 4 / π + √2 ≤ 3 := by
     have h3 := pi_gt_three
     have : 4 / π < 4 / 3 := by rw [div_lt_div_iff₀ hpi (by norm_num)]; linarith

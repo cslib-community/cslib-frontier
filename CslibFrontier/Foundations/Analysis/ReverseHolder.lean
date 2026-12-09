@@ -124,8 +124,8 @@ theorem lpNorm_mul_lpNorm_le_expect_mul {p : ℝ} (hp : p ≠ 0) (hp1 : p < 1) {
 theorem expect_mul_rpow_sub_one {p : ℝ} (hp : p ≠ 0) (hp1 : p ≠ 1) {f : α → ℝ}
     (hf : ∀ x, 0 < f x) :
     𝔼 x, f x * f x ^ (p - 1) = lpNorm p f * lpNorm (p / (p - 1)) fun x => f x ^ (p - 1) := by
-  have e1 (x : α) : f x * f x ^ (p - 1) = f x ^ p := by have := hf x; real_log
-  have e2 (x : α) : (f x ^ (p - 1)) ^ (p / (p - 1)) = f x ^ p := by have := hf x; real_log
+  have e1 (x : α) : f x * f x ^ (p - 1) = f x ^ p := by real_log [hf x]
+  have e2 (x : α) : (f x ^ (p - 1)) ^ (p / (p - 1)) = f x ^ p := by real_log [hf x]
   have hA : 0 < 𝔼 x, f x ^ p :=
     expect_pos (fun x _ => Real.rpow_pos_of_pos (hf x) _) univ_nonempty
   rw [lpNorm_of_nonneg p fun x => (hf x).le,

@@ -330,7 +330,9 @@ theorem pi_div_two_agm_le {y : ℝ≥0} (hy0 : 0 < y) (hy1 : y ≤ 1) :
       hgc.intervalIntegrable fun t _ => ?_).trans ?_
     · have hg : g t = (√(t ^ 2 + y ^ 2))⁻¹ := by
         have : √(1 + (t / y) ^ 2) * y = √(t ^ 2 + y ^ 2) := by
-          have hsq : (1 + (t / y) ^ 2) * y ^ 2 = t ^ 2 + y ^ 2 := by field_simp; ring
+          have hsq : (1 + (t / y) ^ 2) * y ^ 2 = t ^ 2 + y ^ 2 := by
+            field_simp
+            ring
           real_log [hsq]
         simp only [g, ← this]
         field_simp

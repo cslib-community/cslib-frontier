@@ -158,8 +158,10 @@ theorem exp_mul_binEntropy_le_succ_mul_choose {n w : ℕ} (hw : w ≤ n) :
       _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; push_cast; ring
   have hent : p ^ w * (1 - p) ^ (n - w) = exp (-(n * binEntropy p)) := by
     have h1p : 0 < 1 - p := by linarith
-    rw [binEntropy, mul_add, ← mul_assoc, ← mul_assoc, hnp,
-      show (n : ℝ) * (1 - p) = ((n - w : ℕ) : ℝ) by rw [Nat.cast_sub hw]; linarith]
+    have hnw : (n : ℝ) * (1 - p) = ((n - w : ℕ) : ℝ) := by
+      rw [Nat.cast_sub hw]
+      linarith
+    rw [binEntropy, mul_add, ← mul_assoc, ← mul_assoc, hnp, hnw]
     real_log
   have hch : 0 < n.choose w := Nat.choose_pos hw
   real_log [hmode, hent]
