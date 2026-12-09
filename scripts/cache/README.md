@@ -266,6 +266,15 @@ Without a volume, and on every other event, the job runs the same steps as with 
 unset. To start over, delete the variable, or change `CACHE_RECOVERY_GENERATION`, which is part of
 the key.
 
+With the variable set to `all`, merge groups read the volume as well
+([#10370](https://github.com/cslib-community/cslib-frontier/issues/10370)). A merge-group job
+mounts a copy only if it has a marker, and then skips the packages and Mathlib downloads like a
+push. Otherwise it leaves the volume as it found it and runs the usual steps. It writes no
+marker, and the runner discards whatever it leaves on the volume. Its ancestor handoff still
+replaces `.lake/build`: the copy is what a `main` job built, usually several commits back, and
+the handoff comes from a merge group just ahead in the queue. Each job's `LAKE_VOLUME {…}` line
+gives the copy's commit and age, to compare with the distance the handoff step logs.
+
 A report-only probe ran on both profiles from December 7 to 9, 2026: 142 of 170 `main` jobs and
 510 of 617 merge-group jobs found what an earlier `main` job had written (20 of the 28 `main`
 misses were in the first seven hours), and no job saw a file written by a merge-group job.
