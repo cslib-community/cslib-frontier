@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Dolev–Strong `n`-party authenticated broadcast in the `fsyncSig`-hybrid UC model
@@ -1254,8 +1255,7 @@ private theorem closeEval_stepPartiesProg (sender : Fin n) (t κ : ℕ) (ps : Li
             (.inr (.inr (.inl (.stepParty i))))).run (stH, stS)) =
             PMF.pure (.inr (.inl .ack), res) := by
         rw [closeEval_real_stepParty sender t κ ∅ i]; simp only [hhi, ↓reduceIte]; rfl
-      erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hstep,
-        PMF.pure_bind]
+      erw [Machine.closeEval_runFrom_query_bind, hstep, PMF.pure_bind]
       exact heval
     · intro p hp
       rcases List.mem_cons.mp hp with rfl | hpr
@@ -1298,8 +1298,8 @@ private theorem closeEval_runRoundsProg (sender : Fin n) (t κ : ℕ) :
         (hsub₁ ▸ hinp) (by omega) fun i => by rw [hnr₁ i (List.mem_finRange i), hcr₂]
     refine ⟨stH', stS', ?_, hinv', by omega, hsub'.trans hsub₁, fun i => by rw [hnr' i]; omega⟩
     dsimp only [runRoundsProg]
-    erw [Machine.runFrom_bind, Machine.closeEval_bind, heval₁, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
+    erw [Machine.closeEval_runFrom_bind, heval₁, PMF.pure_bind,
+      Machine.closeEval_runFrom_query_bind,
       closeEval_real_syncSig sender t κ ∅ (.inr .advanceRound), PMF.pure_bind]
     exact heval₂
 
@@ -1318,10 +1318,9 @@ private theorem closeEval_checkAllDeliveredProg (sender : Fin n) (t κ : ℕ) (m
         (.inl (i, .poll))).run (stH, stS)) = PMF.pure (some (.delivered (some m)), (stH, stS)) := by
       rw [closeEval_real_party sender t κ ∅ i .poll]
       simp only [hhi, ↓reduceIte, hdec i (List.mem_cons_self ..)]; rfl
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hpoll, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.closeEval_bind,
-      ih fun p hp => hdec p (List.mem_cons_of_mem i hp), PMF.pure_bind,
-      Machine.runFrom_pure, Machine.closeEval_pure]
+    erw [Machine.closeEval_runFrom_query_bind, hpoll, PMF.pure_bind,
+      Machine.closeEval_runFrom_bind, ih fun p hp => hdec p (List.mem_cons_of_mem i hp),
+      PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure]
     simp only [decide_true, Bool.and_self]; rfl
 
 /-- **Honest completeness of `dsProtocol`:** with no corruptions (`C = ∅`), executing
@@ -1356,16 +1355,14 @@ theorem eval_exec_dolevStrong_honest_complete (sender : Fin n) (t : ℕ) (m : M)
       PMF.pure (none, (stH₀, stS₀)) := by
     rw [closeEval_real_party sender t κ ∅ sender (.broadcast m)]
     simp only [Finset.notMem_empty, ↓reduceIte]; rfl
-  change Machine.closeEval (M₀.link (honestBroadcastEnv n sender t M m κ z)) = PMF.pure true
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map]
   have hinit : M₀.init.eval = PMF.pure ({}, stS₀) := by
     simp only [M₀, corruptRouter, dsProtocol, compose, Machine.comp, hybridWrap, dsHybrid,
       fsyncSig, IdealFunctionality.toProtocol, pure_bind, ProbComp.eval_pure]; rfl
-  erw [hinit, PMF.pure_bind]
+  rw [Machine.eval_run_of_init_pure _ _ hinit]
   dsimp only [honestBroadcastEnv]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hbc, PMF.pure_bind,
-    Machine.runFrom_bind, Machine.closeEval_bind, heval₁, PMF.pure_bind,
-    Machine.runFrom_bind, Machine.closeEval_bind, heval₂, PMF.pure_bind,
+  erw [Machine.closeEval_runFrom_query_bind, hbc, PMF.pure_bind,
+    Machine.closeEval_runFrom_bind, heval₁, PMF.pure_bind,
+    Machine.closeEval_runFrom_bind, heval₂, PMF.pure_bind,
     closeEval_checkAllDeliveredProg sender t κ m (List.finRange n) stH₂ stS₂ hdec, PMF.pure_map]
 
 end Theory

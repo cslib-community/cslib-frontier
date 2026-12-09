@@ -12,13 +12,15 @@ import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
 import CslibFrontier.Computability.PCP.TernaryPredicateTable
+import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
 
 /-! Checked binary-field constraint evaluation with repeated and absent variables, and
 interpolation with a missing value and an over-width evaluation point. The fixtures also
-cover term products, alphabet membership and ternary predicates with repeated slots. -/
+cover term products, alphabet membership, ternary predicates with repeated slots,
+and address selection. -/
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false
@@ -66,6 +68,35 @@ private theorem distinct_gf4_nodes : Function.Injective (fun i : Fin 2 =>
   rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
   fin_cases i <;> fin_cases j
   all_goals first | rfl | exact ((by decide : ¬ _) hcoord).elim
+
+-- Select the slice x₀ at the zero address and the constant one at the generator address.
+example :
+    let decode := fieldOfBits (modulusBasis [true, true])
+    let nodes : List (List Bool) := [[], [false, true]]
+    let slices : List (List PolynomialTerm) := [[⟨[true], [0]⟩], [⟨[true], []⟩]]
+    let terms := addressedTerms [true, true] nodes 1 slices
+    let values (i : Fin 2) (j : ℕ) :=
+      if j = 1 then decode (nodes.getD i []) else decode [false, true]
+    MvPolynomial.eval (values 0) (polynomialOfTerms (modulusBasis [true, true]) terms) =
+      decode [false, true] ∧
+    MvPolynomial.eval (values 1) (polynomialOfTerms (modulusBasis [true, true]) terms) = 1 := by
+  intro decode nodes slices terms values
+  have hselect (i : Fin 2) := eval_addressedTerms [true, true] nodes 1 slices i (values i)
+    distinct_gf4_nodes rfl
+  constructor
+  · rw [hselect 0]
+    change MvPolynomial.eval (values 0)
+      (polynomialOfTerms (modulusBasis [true, true]) [⟨[true], [0]⟩]) = decode [false, true]
+    simp only [polynomialOfTerms_eq_sum, List.map_cons, List.map_nil, List.sum_singleton,
+      List.prod_singleton]
+    rw [fieldOfBits_modulusBasis_one, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, one_mul]
+    rfl
+  · rw [hselect 1]
+    change MvPolynomial.eval (values 1)
+      (polynomialOfTerms (modulusBasis [true, true]) [⟨[true], []⟩]) = 1
+    simp only [polynomialOfTerms_eq_sum, List.map_cons, List.map_nil, List.sum_singleton,
+      List.prod_nil]
+    rw [mul_one, MvPolynomial.eval_C, fieldOfBits_modulusBasis_one]
 
 -- Interpolate at zero and the generator of GF(4). Horner returns zero at the node with a
 -- missing value and one at the over-width alias of zero.

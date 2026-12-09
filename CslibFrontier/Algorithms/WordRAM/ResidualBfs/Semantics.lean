@@ -132,35 +132,28 @@ private theorem scanLayer_spec
               refine ⟨trivial, ⟨fun a ha => ?_, fun x hx => ?_, fun x hx => ?_,
                 fun x hx => ?_, fun x hx hex => ?_, fun x hpos hlt => ?_⟩,
                 fun x hx hpos hx1 => ?_⟩
-              · update_simp
-                exact hi_low a ha
+              · update_simp using hi_low a ha
               · have hxv : x.val ≠ v := fun h => by obtain rfl : x = vFin := Fin.ext h; omega
-                update_simp
-                exact hi_le x hx
+                update_simp using hi_le x hx
               · have hxv : x.val ≠ v := fun h => by obtain rfl : x = vFin := Fin.ext h; omega
-                update_simp
-                exact hi_gt x hx
+                update_simp using hi_gt x hx
               · by_cases hxv : x.val = v
                 · left
                   update_simp
-                · update_simp
-                  exact hi_eq x hx
+                · update_simp using hi_eq x hx
               · by_cases hxv : x.val = v
                 · update_simp
-                · update_simp
-                  exact hi_found x hx hex
+                · update_simp using hi_found x hx hex
               · by_cases hxv : x.val = v
                 · obtain rfl : x = vFin := Fin.ext hxv
                   exact ⟨uFin, by update_simp, by rw [hres_u, hv_res], hcond.2⟩
                 · update_simp at hpos hlt
                   obtain ⟨p, hp1, hp2, hp3⟩ := hi_par x hpos hlt
                   refine ⟨p, ?_, hp2, hp3⟩
-                  update_simp
-                  exact hp1
+                  update_simp using hp1
               · by_cases hxv : x.val = v
                 · update_simp
-                · update_simp
-                  exact hi_cur x (by omega) hpos hx1
+                · update_simp using hi_cur x (by omega) hpos hx1
             · rw [ite_eq_right hcond]
               simp only [client_simps]
               refine ⟨trivial, ⟨hi_low, hi_le, hi_gt, hi_eq, hi_found, hi_par⟩,
@@ -230,8 +223,7 @@ theorem search_spec {s : Memory.State} (f : N.Flow)
   have hsrc := N.s.isLt
   have hs2_low : ∀ a < distBase c, s2.mem a = s.mem a := by
     intro a ha
-    update_simp
-    exact hfill.2 a (Or.inl ha)
+    update_simp using hfill.2 a (Or.inl ha)
   have hdist_fill : ∀ x : Fin (size c), s1.mem (distBase c + x.val) = size c := fun x =>
     hfill.1 x.val x.isLt
   have hinv0 : LayerInv size distBase predBase (c := c) f 0 s2 := by
@@ -239,14 +231,12 @@ theorem search_spec {s : Memory.State} (f : N.Flow)
     · have hx0 : f.resDist x = 0 := Nat.eq_zero_of_le_zero hle
       have hxs : x = N.s := f.eq_source_of_resDist_eq_zero hx0
       subst hxs
-      update_simp
-      exact hx0.symm
+      update_simp using hx0.symm
     · have hxs : x ≠ N.s := fun h => by
         rw [h] at hgt
         exact (Nat.not_lt_zero _) (f.resDist_source ▸ hgt)
       have hxne : x.val ≠ N.s.val := fun h => hxs (Fin.ext h)
-      update_simp
-      exact hdist_fill x
+      update_simp using hdist_fill x
     · by_cases hx0 : x.val = N.s.val
       · update_simp at hpos
         omega

@@ -109,7 +109,8 @@ class PrepareRunnerTests(unittest.TestCase):
         lean_selected = (
             "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
             "vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && "
-            "vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}"
+            "vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && "
+            "vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}"
         )
         docs_selected = (
             "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
@@ -136,7 +137,6 @@ class PrepareRunnerTests(unittest.TestCase):
         lean = (ROOT / ".github/workflows/lean_action_ci.yml").read_text()
         lean_job = lean.split("  lean-checks:\n", 1)[1].split("\n  ci-checks:\n", 1)[0]
         self.assertIn(f"    runs-on: {lean_selected}\n", lean_job)
-        self.assertNotIn("pull_request", lean_selected)
         docs = (ROOT / ".github/workflows/docs.yml").read_text()
         docs_job = docs.split("  docs:\n", 1)[1].split("\n  deploy:\n", 1)[0]
         self.assertIn(f"    runs-on: {docs_selected}\n", docs_job)

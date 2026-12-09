@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
 import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Strongly connected components
@@ -465,12 +466,8 @@ namespace IsSCCCondensation
 
 omit [DecidableEq V] in
 theorem length_flatten_eq_card [Fintype V] {comps : List (List V)}
-    (h : IsSCCCondensation adj comps) : comps.flatten.length = Fintype.card V := by
-  classical
-  rw [← List.toFinset_card_of_nodup h.nodup_flatten]
-  congr 1
-  ext v
-  simp [h.mem_flatten v]
+    (h : IsSCCCondensation adj comps) : comps.flatten.length = Fintype.card V :=
+  h.nodup_flatten.length_eq_card_of_forall_mem h.mem_flatten
 
 omit [DecidableEq V] in
 theorem length_le_card [Fintype V] {comps : List (List V)}

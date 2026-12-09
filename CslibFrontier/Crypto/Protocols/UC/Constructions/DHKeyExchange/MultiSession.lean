@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import
   CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -141,17 +142,6 @@ end Profiles
 
 section EmptyHelper
 
-private theorem eval_run_link_sample_bind {ιE ιF α β : Type} {E : ιE → Type} {F : ιF → Type}
-    (M₂ : Machine OracleSpec.empty F) (M₁ : Machine F E) (p : ProbComp α)
-    (k : α → ProbOracleComp E β) :
-    (M₂.run (M₁.link (ProbOracleComp.sample p >>= k))).eval =
-      p.eval.bind fun a => (M₂.run (M₁.link (k a))).eval := by
-  simp only [Machine.run, Machine.link, Machine.runFrom_bind, Machine.runFrom_sample,
-    bind_map_left, map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    ProbComp.eval_bind]
-  simp_rw [PMF.bind_comm M₁.init.eval p.eval]
-  rw [PMF.bind_comm M₂.init.eval p.eval]
-
 private theorem runWith_encodeOracle_lowerWith_of_inv {ιE α : Type} {E : ιE → Type}
     (m : Machine OracleSpec.empty E) (iE : WordInterface E) (L : ℕ)
     (Inv : m.State → Prop)
@@ -198,12 +188,9 @@ private theorem eval_run_adapt_lowerWith_of_inv {ιE α : Type} {E : ιE → Typ
       Inv s' ∧ (iE.reply q r).length ≤ L)
     (prog : ProbOracleComp E α) :
     (m.run (iE.toOracleCodec.adapt (prog.lowerWith iE L))).eval = (m.run prog).eval := by
-  simp only [Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    ProbComp.eval_bind, Machine.closeProgram_map, ProbComp.eval_map]
+  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
   apply congrArg (PMF.map Prod.fst)
-  change Machine.closeEval (m.runFrom (iE.toOracleCodec.adapt (prog.lowerWith iE L)) s0) =
-    Machine.closeEval (m.runFrom prog s0)
   rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom,
     ← iE.normalizeRequests_lowerWith (program := prog) (limit := L),
     ← iE.runWith_encodeOracle_eq_adapt_normalizeRequests]
@@ -798,12 +785,8 @@ private theorem sampled_dhMulti_eq_parFinLazy (F : DecodablePrimeOrderGroupFamil
   simp only [heval]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
-  rw [← eval_run_link_sample_bind
-    (SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d))
-    (dhMultiTupleOracle F SID d)]
-  change ((SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d)).run
-    ((dhMultiTupleOracle F SID d).link rawProg)).eval = _
-  rw [← Machine.run_comp, ← Machine.run_comp]
+  simp only [← Machine.run_comp]
+  rw [← Machine.eval_run_sample_bind]
   obtain ⟨hi, hs⟩ := dhMultiTupleMachine_inv_and_reply F descDecoder sidDecoder
     triple htriple L κ d (hLbound κ d hd)
   exact (eval_run_adapt_lowerWith_of_inv _ execI (L κ) _ hi hs rawProg).symm

@@ -19,6 +19,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.Trace
 import CslibFrontier.Foundations.GroupTheory.SL2F4Steinberg
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Group.Units.Hom
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Prod
@@ -127,12 +128,7 @@ theorem frobNormSq_mul_le {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) :
           (∑ k : Fin d, A i k ^ 2) * (∑ k : Fin d, B k j ^ 2) :=
           Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
             Finset.sum_mul_sq_le_sq_mul_sq univ (fun k => A i k) (fun k => B k j)
-    _ = (∑ i : Fin d, ∑ k : Fin d, A i k ^ 2) *
-          (∑ j : Fin d, ∑ k : Fin d, B k j ^ 2) := by
-          simp only [← Finset.mul_sum, ← Finset.sum_mul]
-    _ = frobNormSq A * frobNormSq B := by
-          rw [Finset.sum_comm (s := univ) (t := univ) (f := fun j k => B k j ^ 2)]
-          simp only [frobNormSq, sq]
+    _ = frobNormSq A * frobNormSq B := by sum_ring [frobNormSq]
 
 /-- **Frobenius Cauchy–Schwarz inequality over `ℝ`:** `(A * Bᵀ).trace² ≤ ‖A‖_F² * ‖B‖_F²`. -/
 theorem trace_mul_transpose_sq_le {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) :
@@ -487,9 +483,8 @@ private theorem trace_fourierMat_mul_transpose_of_orth {G : Type*} [Group G] [Fi
 private theorem sum_trace_mul_transpose_mul {G : Type*} [MulOneClass G] [Fintype G] {d : ℕ}
     (ρ : G →* Matrix (Fin d) (Fin d) ℝ) (M : Matrix (Fin d) (Fin d) ℝ) (h : G → ℝ) :
     (∑ g : G, (M * (ρ g)ᵀ).trace * h g) = (M * (fourierMat ρ h)ᵀ).trace := by
-  simp only [fourierMat, Matrix.transpose_sum, Matrix.transpose_smul, Matrix.mul_sum,
+  sum_ring [fourierMat, Matrix.transpose_sum, Matrix.transpose_smul, Matrix.mul_sum,
     Matrix.mul_smul, Matrix.trace_sum, Matrix.trace_smul, smul_eq_mul]
-  exact Finset.sum_congr rfl fun g _ => mul_comm _ _
 
 /-- **Peter–Weyl Fourier inversion on `SL₂(𝔽₄)`:** every real function `f : GF4.SL2 → ℝ` is
 reconstructed pointwise from its matrix Fourier coefficients at the five orthogonal real irreps

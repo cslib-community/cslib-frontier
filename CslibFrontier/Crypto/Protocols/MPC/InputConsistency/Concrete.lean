@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Field.ZMod
 
@@ -246,15 +247,13 @@ private theorem eval_macCheckSoundness_coordZero {q k : ℕ} [Fact (Nat.Prime q)
         PMF.pure (decide (alpha * linearCombAddHom e0 r = 0))) true = (q : ℝ≥0∞)⁻¹ := by
     intro alpha ha
     have ha0 : alpha ≠ 0 := (Finset.mem_erase.mp ha).1
-    have hmap : ((PMF.uniformOfFintype (Fin k → ZMod q)).bind fun r =>
-        PMF.pure (decide (alpha * linearCombAddHom e0 r = 0))) =
-        (PMF.uniformOfFintype (Fin k → ZMod q)).map
-          fun r => decide (alpha * linearCombAddHom e0 r = 0) := rfl
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    have hpre : (fun r : Fin k → ZMod q => decide (alpha * linearCombAddHom e0 r = 0)) ⁻¹' {true} =
+    change ((PMF.uniformOfFintype (Fin k → ZMod q)).map
+      fun r => decide (alpha * linearCombAddHom e0 r = 0)) true = _
+    rw [PMF.map_decide_apply_true]
+    have hpre : {r : Fin k → ZMod q | alpha * linearCombAddHom e0 r = 0} =
         {r | ∑ l, r l * (alpha • e0) l = 0} := Set.ext fun r => by
-      simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq, Set.mem_ofPred_eq,
-        linearCombAddHom_apply, Finset.mul_sum, Pi.smul_apply, smul_eq_mul]
+      simp only [Set.mem_ofPred_eq, linearCombAddHom_apply, Finset.mul_sum, Pi.smul_apply,
+        smul_eq_mul]
       refine iff_of_eq (congrArg (· = 0) (Finset.sum_congr rfl fun l _ => by ring))
     have hl0 : (alpha • e0) ⟨0, hk⟩ ≠ 0 := by simp [e0, ha0]
     rw [hpre, toOuterMeasure_uniform_linearComb_eq_zero hl0, ZMod.card, one_div]

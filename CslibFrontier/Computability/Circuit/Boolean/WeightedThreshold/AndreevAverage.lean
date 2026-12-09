@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevWindowed
 public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Average-case depth-two weighted threshold circuit upper bounds for Andreev's function
@@ -103,16 +105,11 @@ theorem andreevSubcubeScore_eq_two_pow_mul_sum (b m r : ℕ) (w : BitString (2 ^
       (2 : ℤ) ^ #(andreevPrefixCoords b r) *
         ∑ c ∈ andreevSubcube b r (andreevParities b m w),
           (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) := by
-  unfold andreevSubcubeScore andreevTableScore; simp_rw [sum_mul]; rw [sum_comm]
-  calc ∑ c : BitString b, ∑ S ∈ andreevPrefixSubsets b r,
-        chi ℤ S c * (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) *
-          chi ℤ S (andreevParities b m w)
+  calc andreevSubcubeScore b m r w
       = ∑ c : BitString b,
           (∑ S ∈ andreevPrefixSubsets b r, chi ℤ S c * chi ℤ S (andreevParities b m w)) *
-            (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) :=
-        sum_congr rfl fun c _ => by
-          rw [sum_mul]
-          exact sum_congr rfl fun S _ => by ring
+            (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) := by
+        sum_ring [andreevSubcubeScore, andreevTableScore]
     _ = (2 : ℤ) ^ #(andreevPrefixCoords b r) *
           ∑ c ∈ andreevSubcube b r (andreevParities b m w),
             (1 - 2 * ((andreevTable b m w c).toNat : ℤ)) := by
@@ -428,12 +425,9 @@ theorem card_andreevSubcubeEval_eq_le_card_eval_andreevWindowedCircuit_add (b m 
     #{w : BitString (2 ^ b + b * m) | andreevSubcubeEval b m r w = andreev b m w} ≤
       #{w : BitString (2 ^ b + b * m) |
         (andreevWindowedCircuit b m r B).eval interpretation w o = andreev b m w} +
-      #{w : BitString (2 ^ b + b * m) | ¬ andreevInWindow b m r B w} := by
-  refine (card_le_card ?_).trans (card_union_le _ _)
-  intro w hw; simp only [mem_filter, mem_univ, true_and, mem_union] at hw ⊢
-  by_cases hin : andreevInWindow b m r B w
-  · exact Or.inl ((eval_andreevWindowedCircuit_eq_subcubeEval_of_inWindow hin o).trans hw)
-  · exact Or.inr hin
+      #{w : BitString (2 ^ b + b * m) | ¬ andreevInWindow b m r B w} :=
+  card_filter_le_add univ fun w _ hw => (em (andreevInWindow b m r B w)).imp
+    (fun hin => (eval_andreevWindowedCircuit_eq_subcubeEval_of_inWindow hin o).trans hw) id
 
 /-- **Average-case `(1 / 2 + ε)`-correlation depth-two threshold circuit upper bound (`r < b`)**:
 for `r < b`, `0 ≤ t`, and `3 * t + 1 / 2 ≤ B`, `andreevWindowedCircuit b m r B` has

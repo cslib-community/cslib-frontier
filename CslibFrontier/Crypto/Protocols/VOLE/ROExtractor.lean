@@ -27,6 +27,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
@@ -1100,10 +1101,8 @@ private theorem toOuterMeasure_voleithStickyMemoize_step_le {ε_rel : ℝ≥0}
         exact ((PMF.uniformOfFintype Chal).toOuterMeasure.mono hsub).trans
           (hSound qf.stmt rows qf.dCorr qf.preMsg hrel)
       | true =>
-        refine le_trans (le_of_eq ?_) zero_le
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff]
-        refine Set.disjoint_left.mpr fun delta _ hpre => ?_
-        simp [OracleComp.FlagBad, fsLuckyBad, rows, hrel] at hpre
+        exact (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun delta _ hpre =>
+          by simp [OracleComp.FlagBad, fsLuckyBad, rows, hrel] at hpre).trans_le zero_le
 
 private theorem traceBudget_le {a b Q₁ Q₂ : ℕ} (ha : a ≤ Q₁) (hb : b ≤ Q₂) :
     ((a + 2 ^ d * b : ℕ) : ℝ≥0∞) / (2 ^ comLen : ℝ≥0∞) ≤
@@ -1615,9 +1614,9 @@ private theorem verifyGatedHandler_transfer
         have hc : st_res.2 = false := Bool.eq_false_iff.mpr hnot
         have hinv_res := runWith_sticky_preserves_goodInv expand decWit chalToIdx Rel checkRel
           (fun _ => hinv) hmem hc
-        rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        intro x hx hng
-        cases ok <;> (supp_cases hx; exact hng ⟨hc, hinv_res⟩)
+        rw [nonpos_iff_eq_zero]
+        exact Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hng => by
+          cases ok <;> (supp_cases hx; exact hng ⟨hc, hinv_res⟩)
       · rw [add_zero]
         simpa only [Nat.cast_one, one_mul] using
           toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state expand decWit chalToIdx Rel
@@ -1690,9 +1689,9 @@ theorem toOuterMeasure_runWith_verifyGatedHandler_le {d sdLen comLen rowLen : �
             expand chalToIdx toStmt toProof checkRel onReject onAccept₂)
           prog (([], []), log₀)).map pred) true +
         (voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel : ℝ≥0∞) := by
-  simp only [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  simp only [Probability.PMF.map_apply_eq_toOuterMeasure]
   exact verifyGatedHandler_transfer expand decWit chalToIdx Rel toStmt toProof checkRel hSound
-    onReject (fun _ => onAccept₁) onAccept₂ hAgree log₀ prog hm hleaf hfs (pred ⁻¹' {true})
+    onReject (fun _ => onAccept₁) onAccept₂ hAgree log₀ prog hm hleaf hfs {x | pred x = true}
 
 /-- Oracle specification for an adaptive `m`-call `VOLEitH` verification oracle alongside
 `VOLEITHROSpec`. -/
@@ -1798,7 +1797,7 @@ theorem voleithMultiVerifyROM_sound_bound {d sdLen comLen rowLen : ℕ}
         · supp_cases hmem [verifyGatedHandler]
           exact hf)
       A rfl fun _ hx hinv => Bool.noConfusion (hinv.symm.trans hx)
-  rw [hmv_eq, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [hmv_eq, Probability.PMF.map_apply_eq_toOuterMeasure]
   exact (verifyGatedHandler_transfer expand decWit chalToIdx Rel Prod.fst Prod.snd checkRel
     hSound false onReal onIdeal (fun tr p failed hrel => by simp [onReal, onIdeal, hrel])
     false A hm hleaf hfs {x | x.2.2 = true}).trans_eq (by rw [hclean, zero_add])

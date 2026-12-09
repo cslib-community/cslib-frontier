@@ -42,6 +42,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import Mathlib.Data.Nat.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Size
@@ -1223,22 +1224,9 @@ private theorem sr_parts_inSpace (d : Universal.Desc) :
     ComputableInSpace (srMachine d).finish encStreamRangeState encBits
       (fun s => (encStreamRangeState s).length) := by
   obtain ⟨-, hn, he, -, -⟩ := VirtualWord.Native.components_inSpace d
-  have hbitsLen : ComputableInSpace (List.length (α := Bool)) encBits encNat
-      (fun l => (encBits l).length) := of_inO ComputableInO.lengthNat
   have hsym : ComputableInSpace (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
       (QueryMachine.encStateRead encStreamRangeState) (encOption encBool)
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) := by
-    have : ComputableInSpace
-        (fun p : StreamRangeState × Option Bool => p.fst.pre.getD (p.fst.cfg.inputPos - 1) false)
-        (QueryMachine.encStateRead encStreamRangeState) encBool
-        (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
-      budget_comp_linear (f := fun p : StreamRangeState × Option Bool =>
-        (p.fst.pre, p.fst.cfg.inputPos - 1)) (bitsGetD false) (by space)
-    have : ComputableInSpace (fun p : StreamRangeState × Option Bool => p.fst.pre.length)
-        (QueryMachine.encStateRead encStreamRangeState) encNat
-        (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
-      budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.pre) hbitsLen
-        (by space)
     space [srSymbol, srVpos]
   have hdel : ComputableInSpace
       (fun p : StreamRangeState × Option Bool => delimit (encNat (p.fst.idx + 1)))
@@ -1246,13 +1234,8 @@ private theorem sr_parts_inSpace (d : Universal.Desc) :
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
     budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.idx + 1)
       (ComputableInSpace.delimit encNat) (by space)
-  refine ⟨?_, by dsimp only [srMachine]; space, by dsimp only [srMachine]; space,
-    by dsimp only [srMachine]; space, budget_const []⟩
-  have : ComputableInSpace (fun s : StreamRangeState => s.pre.length) encStreamRangeState encNat
-      (fun s => (encStreamRangeState s).length) :=
-    budget_comp_linear (f := StreamRangeState.pre) hbitsLen (by space)
-  dsimp only [srMachine]
-  space [srQuery, srVpos]
+  exact ⟨by space [srMachine, srQuery, srVpos], by space [srMachine], by space [srMachine],
+    by space [srMachine], budget_const []⟩
 
 private theorem srMachine_run_spec {α : Type} {encA : α ↪ List Bool}
     (d : Universal.Desc) (count : α → ℕ) (τ : α → ℕ → ℕ)
@@ -4806,18 +4789,11 @@ private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
   set logN := Nat.log 2 n + 1
   have hlog_pos : 1 ≤ logN := Nat.succ_pos _
   have hr_le : r ≤ Bp * logN := by
-    have hn1 : n + 1 ≤ 2 ^ logN := Nat.lt_pow_succ_log_self one_lt_two n
-    have hpow : (n + 1) ^ d ≤ 2 ^ (d * logN) := by
-      calc (n + 1) ^ d ≤ (2 ^ logN) ^ d := Nat.pow_le_pow_left hn1 d
-        _ = 2 ^ (logN * d) := (pow_mul 2 logN d).symm
-        _ = 2 ^ (d * logN) := by rw [Nat.mul_comm]
+    have hA : A < 2 ^ Nat.size (A + 1) := (Nat.lt_succ_self A).trans (Nat.lt_size_self _)
     have hP_lt : P < 2 ^ (Nat.size (A + 1) + d * logN) := by
-      calc P ≤ A * (n + 1) ^ d := hP_poly n
-        _ < (A + 1) * (n + 1) ^ d := Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self A)
-            (Nat.pow_pos (Nat.succ_pos n))
-        _ < 2 ^ Nat.size (A + 1) * 2 ^ (d * logN) :=
-            Nat.mul_lt_mul_of_lt_of_le (Nat.lt_size_self _) hpow (Nat.two_pow_pos _)
-        _ = 2 ^ (Nat.size (A + 1) + d * logN) := (pow_add ..).symm
+      refine (hP_poly n).trans_lt ?_
+      dsimp only [logN]
+      nat_log
     have hsz : r ≤ Nat.size (A + 1) + d * logN := Nat.size_le.mpr hP_lt
     dsimp only [Bp]
     nlinarith

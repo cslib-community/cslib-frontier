@@ -195,41 +195,15 @@ theorem ttcRounds_injective {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
 
 @[simp] theorem ttc_apply (i : Fin n) : sel.ttc i = sel.ttcRounds n Finset.univ i := rfl
 
-private theorem eq_ttcRounds_of_le {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k)
-    (ν : Allocation n) (S : Finset (Fin n)) (hSR : S ⊆ R) (hS : ∀ i ∈ S, ν i ∈ S)
-    (hle : ∀ i ∈ S, I.rank i (ν i) ≤ I.rank i (sel.ttcRounds k R i)) :
-    ∀ i ∈ S, ν i = sel.ttcRounds k R i := by
-  induction k generalizing R S with
-  | zero =>
-    intro i hi
-    have := hSR hi
-    simp_all
-  | succ k ih =>
-    intro i hi
-    have hR : R.Nonempty := ⟨i, hSR hi⟩
-    set C := sel.select R
-    have hC (a : Fin n) (ha : a ∈ S) (haC : a ∈ C) : ν a = I.topChoice R a := by
-      have h1 := hle a ha
-      rw [sel.ttcRounds_succ_of_mem hR haC] at h1
-      exact I.rank_injective a (le_antisymm h1 (I.rank_topChoice_le (hSR (hS a ha)) a))
-    by_cases hiC : i ∈ C
-    · rw [sel.ttcRounds_succ_of_mem hR hiC, hC i hi hiC]
-    rw [sel.ttcRounds_succ_of_notMem hR hiC]
-    have hmaps : ∀ a ∈ S ∩ C, ν a ∈ S ∩ C := fun a ha => by
-      obtain ⟨haS, haC⟩ := Finset.mem_inter.1 ha
-      exact Finset.mem_inter.2 ⟨hS a haS, hC a haS haC ▸ sel.topChoice_mem_select hR haC⟩
-    refine ih (sel.card_sdiff_select_le hk hR) (S \ C) (Finset.sdiff_subset_sdiff hSR le_rfl)
-      (fun a ha => ?_) (fun a ha => ?_) i (Finset.mem_sdiff.2 ⟨hi, hiC⟩)
-    · obtain ⟨haS, haC⟩ := Finset.mem_sdiff.1 ha
-      exact Finset.mem_sdiff.2 ⟨hS a haS, fun hνC => haC
-        (Finset.mem_inter.1 (mem_of_apply_mem ν hmaps (Finset.mem_inter.2 ⟨hS a haS, hνC⟩))).2⟩
-    · simpa only [sel.ttcRounds_succ_of_notMem hR (Finset.mem_sdiff.1 ha).2] using
-        hle a (Finset.sdiff_subset ha)
-
 /-- Any `CycleSelector` execution produces an allocation in the strict core. -/
 theorem inStrictCore_ttc : I.InStrictCore sel.ttc := by
   rintro S ⟨ν, hS, hle, i, hi, hlt⟩
-  exact (sel.eq_ttcRounds_of_le (by simp) ν S (Finset.subset_univ S) hS hle i hi ▸ hlt).false
+  have heq := eq_ttcRounds_of_le (select := sel.select) (rounds := sel.ttcRounds)
+    (fun hR => sel.card_sdiff_select_lt hR) (fun hR ha => sel.topChoice_mem_select hR ha)
+    (fun hR ha => sel.ttcRounds_succ_of_mem hR ha)
+    (fun hR ha => sel.ttcRounds_succ_of_notMem hR ha)
+    (by simp) ν S (Finset.subset_univ S) hS hle i hi
+  exact (heq ▸ hlt).false
 
 /-- **Cycle-selection order independence of TTC**: any `CycleSelector` execution yields the unique
 strict-core allocation `I.ttc`. -/

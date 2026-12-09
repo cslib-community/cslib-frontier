@@ -32,6 +32,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Padded-product hypergraph two-coloring and base-optimal branching-program decompositions
@@ -278,21 +279,10 @@ private theorem exists_padded_twoColoring_mul_le {ι : Type*} {L d_max : ℕ}
           exact ⟨(q.1.val, q.2.val), mem_filter.mpr ⟨mem_product.mpr ⟨q.1.property, q.2.property⟩,
             (mem_filter.mp hq).2⟩, Prod.ext (Subtype.ext rfl) (Subtype.ext rfl)⟩
       rw [hbij, Finset.card_filter, Fintype.sum_prod_type]
-    have hterm (Uhat : Finset Ω) :
-        (Ahat Uhat).card * (Bhat Uhat).card =
-          ∑ i : V, ∑ j : V, if Ehat i ⊆ Uhat ∧ Disjoint (Ehat j) Uhat then 1 else 0 := by
-      simp only [Ahat, Bhat, Finset.card_filter, Finset.sum_mul_sum]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      by_cases h1 : Ehat i ⊆ Uhat <;> by_cases h2 : Disjoint (Ehat j) Uhat <;> simp [h1, h2]
     calc ∑ Uhat : Finset Ω, (Ahat Uhat).card * (Bhat Uhat).card
-        = ∑ Uhat : Finset Ω, ∑ i : V, ∑ j : V,
-            if Ehat i ⊆ Uhat ∧ Disjoint (Ehat j) Uhat then 1 else 0 :=
-          Finset.sum_congr rfl fun Uhat _ => hterm Uhat
-      _ = ∑ i : V, ∑ j : V, #{Uhat : Finset Ω | Ehat i ⊆ Uhat ∧ Disjoint (Ehat j) Uhat} := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun i _ => ?_
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun j _ => (Finset.card_filter _ _).symm
+        = ∑ i : V, ∑ j : V, #{Uhat : Finset Ω | Ehat i ⊆ Uhat ∧ Disjoint (Ehat j) Uhat} := by
+            simp only [Ahat, Bhat, Finset.card_filter, Finset.sum_mul_sum]
+            sum_ring [ite_mul, one_mul, zero_mul, ite_and]
       _ = ∑ i : V, ∑ j : V,
             if Disjoint (E i.val) (E j.val) then 2 ^ (N - 2 * d_max) else 0 := by
           refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
@@ -304,11 +294,7 @@ private theorem exists_padded_twoColoring_mul_le {ι : Type*} {L d_max : ℕ}
             exact hd ((hEhat_disj_iff i j).mp (disjoint_of_subset_left hsub hdisj.symm))
       _ = (∑ i : V, ∑ j : V, if Disjoint (E i.val) (E j.val) then (1 : ℕ) else 0) *
             2 ^ (N - 2 * d_max) := by
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun i _ => ?_
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          split_ifs <;> simp
+          sum_ring [ite_mul, one_mul, zero_mul]
       _ = disjPairs.card * 2 ^ (N - 2 * d_max) := by rw [hcard_dp]
   -- Pick `Uhat*` maximizing `min #(Ahat Uhat) #(Bhat Uhat)`.
   obtain ⟨Ustar, _, hmax⟩ := Finset.exists_max_image (univ : Finset (Finset Ω))

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Tropical.Recession
 public import Cslib.Computability.Circuit.Basic
 public import Cslib.Computability.Circuit.Program
 public import Cslib.Computability.Circuit.Signature
@@ -16,17 +17,16 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Order.Filter.AtTopBot.Field
 import Mathlib.Topology.Algebra.Order.Field
 import Mathlib.Topology.Order.Basic
 import Mathlib.Topology.Order.Lattice
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -47,8 +47,8 @@ We prove:
 1. **Homogenization & `0 · g` elimination:** `homogenizeCircuit` removes all additive biases and
    `0 · g` gates without changing any complexity parameter, yielding the exact recession limit
    `lim_{M → +∞} f(M x) / M`. Any circuit approximating a positively 1-homogeneous target on a cone
-   `D` up to raywise sublinear additive error (`ApproxRaywise`) homogenizes to an exact circuit on
-   `D`.
+   `D` up to raywise sublinear additive error (`Tropical.ApproxRaywise`) homogenizes to an exact
+   circuit on `D`.
 2. **Exact finite-real directional-derivative face restriction:** `faceRestrictDir` computes the
    right directional derivative `D f(u; v) = lim_{t → 0^+} (f(u + t v) - f(u)) / t` of any
    bias-free circuit `C` without increasing any of the seven complexity parameters
@@ -67,7 +67,6 @@ We prove:
 
 * `Cslib.Circuits.SignedTropical.Op`, `Cslib.Circuits.SignedTropical.signature`,
   `Cslib.Circuits.SignedTropical.interpretation`, `Cslib.Circuits.SignedTropical.evalCircuit`
-* `Cslib.Circuits.SignedTropical.nonnegCone`, `Cslib.Circuits.SignedTropical.ApproxRaywise`
 * `Cslib.Circuits.SignedTropical.circuitAddGates`, `Cslib.Circuits.SignedTropical.circuitMaxGates`,
   `Cslib.Circuits.SignedTropical.circuitMaxWires`, `Cslib.Circuits.SignedTropical.circuitMinGates`,
   `Cslib.Circuits.SignedTropical.circuitMinWires`,
@@ -171,90 +170,6 @@ theorem evalWire_gate_last {N g : ℕ} (p : Program (signature N) N g)
       interpretation x line.op (fun i => evalWire p x (line.wires i)) := by
   simp only [evalWire, Program.trace, Wire.elim_gate, Program.eval_gate_last, Line.eval]
   rfl
-
-/-- Standard nonnegative orthant `ℝ_{≥ 0}^N`. -/
-@[expose] def nonnegCone (N : ℕ) : Set (Fin N → ℝ) :=
-  { x | ∀ i : Fin N, 0 ≤ x i }
-
-theorem smul_mem_nonnegCone {N : ℕ} {x : Fin N → ℝ} (hx : x ∈ nonnegCone N)
-    {M : ℝ} (hM : 0 ≤ M) : M • x ∈ nonnegCone N :=
-  fun i => mul_nonneg hM (hx i)
-
-/-- Raywise sublinear additive error on a domain `D ⊆ ℝ^N`: for every `x ∈ D`,
-`lim_{M → +∞} |f_C(M • x) - target(M • x)| / M = 0`. -/
-@[expose] def ApproxRaywise {N : ℕ} (D : Set (Fin N → ℝ))
-    (C : Circuit (signature N) N 1) (target : (Fin N → ℝ) → ℝ) : Prop :=
-  ∀ x ∈ D,
-    Tendsto (fun M : ℝ => |evalCircuit C (M • x) - target (M • x)| / M) atTop (nhds 0)
-
-theorem ApproxRaywise.of_exact {N : ℕ} {D : Set (Fin N → ℝ)}
-    {C : Circuit (signature N) N 1} {target : (Fin N → ℝ) → ℝ}
-    (hcone : ∀ x ∈ D, ∀ M : ℝ, 0 < M → M • x ∈ D)
-    (hex : ∀ x ∈ D, evalCircuit C x = target x) :
-    ApproxRaywise D C target := by
-  intro x hx
-  refine tendsto_const_nhds.congr' ?_
-  filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-  simp [hex (M • x) (hcone x hx M hM)]
-
-theorem ApproxRaywise.of_boundedError {N : ℕ} {D : Set (Fin N → ℝ)}
-    {C : Circuit (signature N) N 1} {target : (Fin N → ℝ) → ℝ} {B : ℝ}
-    (hcone : ∀ x ∈ D, ∀ M : ℝ, 0 < M → M • x ∈ D)
-    (hb : ∀ x ∈ D, |evalCircuit C x - target x| ≤ B) :
-    ApproxRaywise D C target := by
-  intro x hx
-  have htop : Tendsto (fun M : ℝ => B / M) atTop (nhds 0) :=
-    tendsto_const_nhds.div_atTop tendsto_id
-  refine squeeze_zero' ?_ ?_ htop
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-    exact div_nonneg (abs_nonneg _) hM.le
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-    exact div_le_div_of_nonneg_right (hb (M • x) (hcone x hx M hM)) hM.le
-
-theorem ApproxRaywise.of_sublinearL1 {N : ℕ} {D : Set (Fin N → ℝ)}
-    {C : Circuit (signature N) N 1} {target : (Fin N → ℝ) → ℝ}
-    (hcone : ∀ x ∈ D, ∀ M : ℝ, 0 < M → M • x ∈ D)
-    (hsub : ∀ ε : ℝ, 0 < ε → ∃ R : ℝ, ∀ x ∈ D,
-      R ≤ (∑ i : Fin N, |x i|) →
-      |evalCircuit C x - target x| ≤ ε * (∑ i : Fin N, |x i|)) :
-    ApproxRaywise D C target := by
-  intro x hx
-  set L : ℝ := ∑ i : Fin N, |x i| with hL_def
-  by_cases hL0 : L = 0
-  · have hx0 : x = 0 := by
-      funext i
-      have hi : |x i| ≤ L := Finset.single_le_sum (fun j _ => abs_nonneg (x j)) (Finset.mem_univ i)
-      have h0 : |x i| = 0 := le_antisymm (hL0 ▸ hi) (abs_nonneg _)
-      exact abs_eq_zero.mp h0
-    subst hx0
-    have hsmul : ∀ M : ℝ, M • (0 : Fin N → ℝ) = 0 := fun M => smul_zero M
-    have hconst : Tendsto (fun M : ℝ => |evalCircuit C 0 - target 0| / M) atTop (nhds 0) :=
-      tendsto_const_nhds.div_atTop tendsto_id
-    simpa only [hsmul] using hconst
-  · have hLpos : 0 < L := lt_of_le_of_ne
-      (Finset.sum_nonneg fun i _ => abs_nonneg (x i)) (Ne.symm hL0)
-    rw [Metric.tendsto_atTop]
-    intro ε hε
-    obtain ⟨R, hR⟩ := hsub (ε / (2 * L)) (by positivity)
-    refine ⟨max 1 (R / L), fun M hM => ?_⟩
-    have hMpos : 0 < M := lt_of_lt_of_le zero_lt_one (le_trans (le_max_left _ _) hM)
-    have hML : R ≤ M * L := by
-      have := le_trans (le_max_right 1 (R / L)) hM
-      exact (div_le_iff₀ hLpos).mp this
-    have hsum : ∑ i : Fin N, |(M • x) i| = M * L := by
-      rw [hL_def, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp only [Pi.smul_apply, smul_eq_mul, abs_mul, abs_of_pos hMpos]
-    have herr := hR (M • x) (hcone x hx M hMpos) (hsum ▸ hML)
-    rw [hsum] at herr
-    rw [Real.dist_eq, sub_zero, abs_of_nonneg (div_nonneg (abs_nonneg _) hMpos.le)]
-    have hdiv : |evalCircuit C (M • x) - target (M • x)| / M ≤ ε / 2 := by
-      rw [div_le_iff₀ hMpos]
-      have : ε / (2 * L) * (M * L) = ε / 2 * M := by
-        have hLne : L ≠ 0 := hLpos.ne'
-        field_simp
-      linarith
-    linarith
 
 /-! ### Exact complexity parameters and structural predicates -/
 
@@ -511,88 +426,6 @@ theorem sum_minCount_eq_minGates {N g : ℕ} (P : Program (signature N) N g) :
     rw [hlast]
     cases l.op <;> simp [Op.minCount]
 
-/-! ### Helper lemmas for limits of finite `sup'` and `inf'` -/
-
-theorem tendsto_finset_sup' {α ι : Type*} {l : Filter α} {s : Finset ι} (hs : s.Nonempty)
-    {f : ι → α → ℝ} {b : ι → ℝ} (hf : ∀ i ∈ s, Tendsto (f i) l (nhds (b i))) :
-    Tendsto (fun x => s.sup' hs (fun i => f i x)) l (nhds (s.sup' hs b)) := by
-  classical
-  induction hs using Finset.Nonempty.cons_induction with
-  | singleton a =>
-    simpa only [Finset.sup'_singleton] using hf a (Finset.mem_singleton_self a)
-  | cons a t hat ht ih =>
-    have ha := hf a (Finset.mem_cons_self a t)
-    have hts := ih (fun i hi => hf i (Finset.mem_cons_of_mem hi))
-    have hcons : (fun x => (Finset.cons a t hat).sup' (Finset.cons_nonempty hat)
-        (fun i => f i x)) = (fun x => max (f a x) (t.sup' ht (fun i => f i x))) := by
-      funext x; exact Finset.sup'_cons ht (fun i => f i x)
-    have hconsb : (Finset.cons a t hat).sup' (Finset.cons_nonempty hat) b =
-        max (b a) (t.sup' ht b) :=
-      Finset.sup'_cons ht b
-    rw [hcons, hconsb]
-    exact ha.max hts
-
-theorem tendsto_finset_inf' {α ι : Type*} {l : Filter α} {s : Finset ι} (hs : s.Nonempty)
-    {f : ι → α → ℝ} {b : ι → ℝ} (hf : ∀ i ∈ s, Tendsto (f i) l (nhds (b i))) :
-    Tendsto (fun x => s.inf' hs (fun i => f i x)) l (nhds (s.inf' hs b)) := by
-  classical
-  induction hs using Finset.Nonempty.cons_induction with
-  | singleton a =>
-    simpa only [Finset.inf'_singleton] using hf a (Finset.mem_singleton_self a)
-  | cons a t hat ht ih =>
-    have ha := hf a (Finset.mem_cons_self a t)
-    have hts := ih (fun i hi => hf i (Finset.mem_cons_of_mem hi))
-    have hcons : (fun x => (Finset.cons a t hat).inf' (Finset.cons_nonempty hat)
-        (fun i => f i x)) = (fun x => min (f a x) (t.inf' ht (fun i => f i x))) := by
-      funext x; exact Finset.inf'_cons ht (fun i => f i x)
-    have hconsb : (Finset.cons a t hat).inf' (Finset.cons_nonempty hat) b =
-        min (b a) (t.inf' ht b) :=
-      Finset.inf'_cons ht b
-    rw [hcons, hconsb]
-    exact ha.min hts
-
-private theorem sup'_div_pos {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
-    (f : ι → ℝ) {c : ℝ} (hc : 0 < c) :
-    s.sup' hs f / c = s.sup' hs (fun i => f i / c) := by
-  apply le_antisymm
-  · rw [div_le_iff₀ hc]
-    refine Finset.sup'_le hs _ fun i hi => ?_
-    rw [← div_le_iff₀ hc]
-    exact Finset.le_sup' (fun j => f j / c) hi
-  · refine Finset.sup'_le hs _ fun i hi => ?_
-    exact div_le_div_of_nonneg_right (Finset.le_sup' f hi) hc.le
-
-private theorem inf'_div_pos {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
-    (f : ι → ℝ) {c : ℝ} (hc : 0 < c) :
-    s.inf' hs f / c = s.inf' hs (fun i => f i / c) := by
-  apply le_antisymm
-  · refine Finset.le_inf' hs _ fun i hi => ?_
-    exact div_le_div_of_nonneg_right (Finset.inf'_le f hi) hc.le
-  · rw [le_div_iff₀ hc]
-    refine Finset.le_inf' hs _ fun i hi => ?_
-    rw [← le_div_iff₀ hc]
-    exact Finset.inf'_le (fun j => f j / c) hi
-
-private theorem sup'_sub_const {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
-    (f : ι → ℝ) (c : ℝ) :
-    s.sup' hs f - c = s.sup' hs (fun i => f i - c) := by
-  apply le_antisymm
-  · rw [sub_le_iff_le_add]
-    refine Finset.sup'_le hs _ fun i hi => ?_
-    rw [← sub_le_iff_le_add]
-    exact Finset.le_sup' (fun j => f j - c) hi
-  · refine Finset.sup'_le hs _ fun i hi => sub_le_sub_right (Finset.le_sup' f hi) c
-
-private theorem inf'_sub_const {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
-    (f : ι → ℝ) (c : ℝ) :
-    s.inf' hs f - c = s.inf' hs (fun i => f i - c) := by
-  apply le_antisymm
-  · refine Finset.le_inf' hs _ fun i hi => sub_le_sub_right (Finset.inf'_le f hi) c
-  · rw [le_sub_iff_add_le]
-    refine Finset.le_inf' hs _ fun i hi => ?_
-    rw [← le_sub_iff_add_le]
-    exact Finset.inf'_le (fun j => f j - c) hi
-
 /-! ### Lemma W1.1(1): Zero-elimination and recession homogenization -/
 
 /-- Homogenize one line: drop affine biases and replace `0 · g` with the zero leaf `⟨0, x⟩ + 0`. -/
@@ -803,8 +636,7 @@ theorem evalWire_homogenize_tendsto {N g : ℕ} (P : Program (signature N) N g)
           filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
           simp only [Pi.smul_apply, smul_eq_mul]
           have hsum : ∑ i : Fin N, a i * (M * x i) = M * ∑ i : Fin N, a i * x i := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun i _ => by ring
+            sum_ring
           rw [hsum, add_div, mul_div_cancel_left₀ _ hM.ne']
         | scale c hc =>
           by_cases h0 : c = 0
@@ -824,18 +656,16 @@ theorem evalWire_homogenize_tendsto {N g : ℕ} (P : Program (signature N) N g)
             add_div] using hadd
         | max r =>
           simp only [homogenizeProgram, evalWire_gate_last, homogenizeLine, interpretation]
-          have hsup := tendsto_finset_sup' (Finset.univ_nonempty (α := Fin (r + 1)))
-            (fun i _ => ih (ws i))
-          refine hsup.congr' ?_
+          refine (Tendsto.finset_sup'_nhds_apply (Finset.univ_nonempty (α := Fin (r + 1)))
+            (fun i _ => ih (ws i))).congr' ?_
           filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-          exact (sup'_div_pos Finset.univ_nonempty _ hM).symm
+          exact (map_finset_sup' (OrderIso.divRight₀ M hM) Finset.univ_nonempty _).symm
         | min r =>
           simp only [homogenizeProgram, evalWire_gate_last, homogenizeLine, interpretation]
-          have hinf := tendsto_finset_inf' (Finset.univ_nonempty (α := Fin (r + 1)))
-            (fun i _ => ih (ws i))
-          refine hinf.congr' ?_
+          refine (Tendsto.finset_inf'_nhds_apply (Finset.univ_nonempty (α := Fin (r + 1)))
+            (fun i _ => ih (ws i))).congr' ?_
           filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-          exact (inf'_div_pos Finset.univ_nonempty _ hM).symm
+          exact (map_finset_inf' (OrderIso.divRight₀ M hM) Finset.univ_nonempty _).symm
       · simp only [homogenizeProgram, evalWire_gate_castSucc]
         exact ih (.gate j')
 
@@ -851,28 +681,9 @@ on `D`. -/
 theorem homogenize_eq_target {N : ℕ} {D : Set (Fin N → ℝ)}
     {C : Circuit (signature N) N 1} {target : (Fin N → ℝ) → ℝ}
     (hhom : ∀ x ∈ D, ∀ M : ℝ, 0 < M → target (M • x) = M * target x)
-    (happrox : ApproxRaywise D C target) :
-    ∀ x ∈ D, evalCircuit (homogenizeCircuit C) x = target x := by
-  intro x hx
-  have h1 := homogenize_recession_tendsto C x
-  have h2 : Tendsto (fun M : ℝ => evalCircuit C (M • x) / M) atTop (nhds (target x)) := by
-    have hdiff : Tendsto (fun M : ℝ => |evalCircuit C (M • x) / M - target x|) atTop (nhds 0) := by
-      refine (happrox x hx).congr' ?_
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-      have hne : M ≠ 0 := hM.ne'
-      rw [hhom x hx M hM]
-      calc |evalCircuit C (M • x) - M * target x| / M
-          = |evalCircuit C (M • x) - M * target x| / |M| := by rw [abs_of_pos hM]
-        _ = |(evalCircuit C (M • x) - M * target x) / M| := (abs_div _ _).symm
-        _ = |evalCircuit C (M • x) / M - target x| := by
-            rw [sub_div, mul_div_cancel_left₀ _ hne]
-    rw [Metric.tendsto_atTop] at hdiff ⊢
-    intro ε hε
-    obtain ⟨R, hR⟩ := hdiff ε hε
-    exact ⟨R, fun M hM => by
-      have := hR M hM
-      rwa [Real.dist_eq, sub_zero, abs_abs, ← Real.dist_eq] at this⟩
-  exact tendsto_nhds_unique h1 h2
+    (happrox : Tropical.ApproxRaywise D (evalCircuit C) target) :
+    ∀ x ∈ D, evalCircuit (homogenizeCircuit C) x = target x :=
+  happrox.eq_of_tendsto hhom fun x _ => homogenize_recession_tendsto C x
 
 /-! ### Lemma W1.1(2): Finite-real directional-derivative face restriction -/
 
@@ -1067,7 +878,7 @@ theorem tendsto_sup'_rightDeriv {ι : Type*} [Fintype ι] [Nonempty ι]
     · exact (hstrict j hj).mono fun _ ht _ => ht
   have hlim : Tendsto (fun t : ℝ => I.sup' ⟨i₀, hi₀⟩ (fun i => (f i t - a i) / t))
       (nhdsWithin 0 (Set.Ioi 0)) (nhds (I.sup' ⟨i₀, hi₀⟩ d)) :=
-    tendsto_finset_sup' ⟨i₀, hi₀⟩ fun i _ => hf i
+    Tendsto.finset_sup'_nhds_apply ⟨i₀, hi₀⟩ fun i _ => hf i
   refine hlim.congr' ?_
   filter_upwards [self_mem_nhdsWithin, hall] with t (ht : 0 < t) hlt
   have hsup_eq : Finset.univ.sup' Finset.univ_nonempty (fun i => f i t) =
@@ -1079,10 +890,9 @@ theorem tendsto_sup'_rightDeriv {ι : Type*} [Fintype ι] [Nonempty ι]
       · exact (hlt j hj).le.trans (Finset.le_sup' (fun i => f i t) hi₀)
     · refine Finset.sup'_le ⟨i₀, hi₀⟩ _ fun i _ =>
         Finset.le_sup' (fun j => f j t) (Finset.mem_univ i)
-  rw [hsup_eq, sup'_sub_const ⟨i₀, hi₀⟩ (fun i => f i t) μ,
-    sup'_div_pos ⟨i₀, hi₀⟩ (fun i => f i t - μ) ht]
-  refine Finset.sup'_congr ⟨i₀, hi₀⟩ rfl fun i hi => ?_
-  rw [(Finset.mem_filter.mp hi).2]
+  rw [hsup_eq]
+  exact (Finset.sup'_congr ⟨i₀, hi₀⟩ rfl fun i hi => by simp [(Finset.mem_filter.mp hi).2]).trans
+    (map_finset_sup' ((OrderIso.subRight μ).trans (OrderIso.divRight₀ t ht)) ⟨i₀, hi₀⟩ _).symm
 
 /-- Right directional derivative of a finite nonempty `inf'` of functions admitting finite
 right directional derivatives at `0`. -/
@@ -1117,7 +927,7 @@ theorem tendsto_inf'_rightDeriv {ι : Type*} [Fintype ι] [Nonempty ι]
     · exact (hstrict j hj).mono fun _ ht _ => ht
   have hlim : Tendsto (fun t : ℝ => I.inf' ⟨i₀, hi₀⟩ (fun i => (f i t - a i) / t))
       (nhdsWithin 0 (Set.Ioi 0)) (nhds (I.inf' ⟨i₀, hi₀⟩ d)) :=
-    tendsto_finset_inf' ⟨i₀, hi₀⟩ fun i _ => hf i
+    Tendsto.finset_inf'_nhds_apply ⟨i₀, hi₀⟩ fun i _ => hf i
   refine hlim.congr' ?_
   filter_upwards [self_mem_nhdsWithin, hall] with t (ht : 0 < t) hlt
   have hinf_eq : Finset.univ.inf' Finset.univ_nonempty (fun i => f i t) =
@@ -1129,10 +939,9 @@ theorem tendsto_inf'_rightDeriv {ι : Type*} [Fintype ι] [Nonempty ι]
       by_cases hj : j ∈ I
       · exact Finset.inf'_le (fun i => f i t) hj
       · exact (Finset.inf'_le (fun i => f i t) hi₀).trans (hlt j hj).le
-  rw [hinf_eq, inf'_sub_const ⟨i₀, hi₀⟩ (fun i => f i t) μ,
-    inf'_div_pos ⟨i₀, hi₀⟩ (fun i => f i t - μ) ht]
-  refine Finset.inf'_congr ⟨i₀, hi₀⟩ rfl fun i hi => ?_
-  rw [(Finset.mem_filter.mp hi).2]
+  rw [hinf_eq]
+  exact (Finset.inf'_congr ⟨i₀, hi₀⟩ rfl fun i hi => by simp [(Finset.mem_filter.mp hi).2]).trans
+    (map_finset_inf' ((OrderIso.subRight μ).trans (OrderIso.divRight₀ t ht)) ⟨i₀, hi₀⟩ _).symm
 
 /-- **Lemma W1.1(2) (wire-level finite-real directional derivative):** holds for every program
 (note additive biases cancel in `(f(u + t • v) - f(u)) / t`). -/
@@ -1168,12 +977,7 @@ theorem evalWire_faceRestrict_tendsto {N g : ℕ} (P : Program (signature N) N g
             Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_zero]
           have hsub : (∑ i : Fin N, a i * (u i + t * v i)) + b -
               ((∑ i : Fin N, a i * u i) + b) = t * ∑ i : Fin N, a i * v i := by
-            rw [Finset.mul_sum]
-            have : (∑ i : Fin N, a i * (u i + t * v i)) - ∑ i : Fin N, a i * u i =
-                ∑ i : Fin N, t * (a i * v i) := by
-              rw [← Finset.sum_sub_distrib]
-              exact Finset.sum_congr rfl fun i _ => by ring
-            linarith
+            sum_ring
           rw [hsub, mul_div_cancel_left₀ _ ht.ne']
         | scale c hc =>
           simp only [faceRestrictProgram, faceRestrictLine, evalWire_gate_last, interpretation]
@@ -1643,8 +1447,7 @@ private theorem evalWire_negateProgram {N g : ℕ} (P : Program (signature N) N 
         rcases l with ⟨op, ws⟩
         cases op with
         | affine a b =>
-          simp only [negFlipLine, interpretation, neg_mul, Finset.sum_neg_distrib]
-          ring
+          sum_ring [negFlipLine, interpretation]
         | scale c hc =>
           simp only [negFlipLine, interpretation, ih (ws 0), mul_neg]
         | add =>
@@ -1763,9 +1566,7 @@ theorem evalCircuit_negateCircuitNegInput {N : ℕ} (C : Circuit (signature N) N
       · rcases l with ⟨op, ws⟩
         cases op with
         | affine a b =>
-          simp only [negateProgramNegInput, evalWire_gate_last, interpretation, Pi.neg_apply,
-            mul_neg, Finset.sum_neg_distrib]
-          ring
+          sum_ring [negateProgramNegInput, evalWire_gate_last, interpretation, Pi.neg_apply]
         | scale c hc =>
           simp only [negateProgramNegInput, evalWire_gate_last, interpretation, ih (ws 0), mul_neg]
         | add =>

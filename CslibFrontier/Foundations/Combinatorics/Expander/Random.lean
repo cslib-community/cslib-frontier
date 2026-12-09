@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.LinarithCast
@@ -83,34 +84,26 @@ private theorem card_filter_forall_eq_le (K : Finset V) (g : K → V)
 `s (s - 1) ⋯ (s - k + 1)` embeddings of `K` into `S`. -/
 private theorem card_filter_forall_mem_le (K S : Finset V) :
     #{σ : Perm V | ∀ v ∈ K, σ v ∈ S} ≤ (#S).descFactorial #K * (Fintype.card V - #K)! := by
-  have h : ({σ : Perm V | ∀ v ∈ K, σ v ∈ S} : Finset (Perm V)) ⊆
-      (univ : Finset (K ↪ S)).biUnion fun g ↦ {σ : Perm V | ∀ v : K, σ v = g v} :=
-    fun σ hσ ↦ mem_biUnion.2 ⟨⟨fun v ↦ ⟨σ v, (mem_filter.1 hσ).2 v v.property⟩,
+  rw [show (#S).descFactorial #K = #(univ : Finset (K ↪ S)) by simp [Fintype.card_embedding_eq]]
+  exact card_le_card_mul_of_forall_exists (fun g : K ↪ S ↦ {σ : Perm V | ∀ v : K, σ v = g v})
+    (fun σ hσ ↦ ⟨⟨fun v ↦ ⟨σ v, (mem_filter.1 hσ).2 v v.property⟩,
       fun _ _ h ↦ Subtype.ext (σ.injective (congrArg Subtype.val h))⟩, mem_univ _,
-      mem_filter.2 ⟨mem_univ _, fun _ ↦ rfl⟩⟩
-  calc #{σ : Perm V | ∀ v ∈ K, σ v ∈ S}
-      ≤ #(univ : Finset (K ↪ S)) * (Fintype.card V - #K)! :=
-        (card_le_card h).trans <|
-          card_biUnion_le_card_mul _ _ _ fun g _ ↦
-            card_filter_forall_eq_le K (fun v ↦ g v) fun _ _ hg ↦ g.injective (Subtype.ext hg)
-    _ = _ := by
-        rw [card_univ, Fintype.card_embedding_eq, Fintype.card_coe, Fintype.card_coe]
+      mem_filter.2 ⟨mem_univ _, fun _ ↦ rfl⟩⟩)
+    fun g _ ↦ card_filter_forall_eq_le K (fun v ↦ g v) fun _ _ hg ↦
+      g.injective (Subtype.ext hg)
 
 /-- At most `C(s, k) s (s - 1) ⋯ (s - k + 1) (n - k)!` permutations of an `n`-element type keep at
 least `k` points of an `s`-element set `S` inside `S`. -/
 private theorem card_filter_le_card_filter_mem_le (S : Finset V) (k : ℕ) :
     #{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} ≤
-      (#S).choose k * ((#S).descFactorial k * (Fintype.card V - k)!) :=
-  calc #{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}}
-      ≤ #((S.powersetCard k).biUnion fun K ↦ {σ : Perm V | ∀ v ∈ K, σ v ∈ S}) := by
-        refine card_le_card fun σ hσ ↦ ?_
-        obtain ⟨K, hK, hKc⟩ := exists_subset_card_eq (mem_filter.1 hσ).2
-        exact mem_biUnion.2 ⟨K, mem_powersetCard.2 ⟨hK.trans (filter_subset _ _), hKc⟩,
-          mem_filter.2 ⟨mem_univ _, fun v hv ↦ (mem_filter.1 (hK hv)).2⟩⟩
-    _ ≤ #(S.powersetCard k) * ((#S).descFactorial k * (Fintype.card V - k)!) :=
-      card_biUnion_le_card_mul _ _ _ fun K hK ↦
-        (mem_powersetCard.1 hK).2 ▸ card_filter_forall_mem_le K S
-    _ = _ := by rw [card_powersetCard]
+      (#S).choose k * ((#S).descFactorial k * (Fintype.card V - k)!) := by
+  rw [← card_powersetCard k S]
+  exact card_le_card_mul_of_forall_exists (fun K ↦ {σ : Perm V | ∀ v ∈ K, σ v ∈ S})
+    (fun σ hσ ↦ by
+      obtain ⟨K, hK, hKc⟩ := exists_subset_card_eq (mem_filter.1 hσ).2
+      exact ⟨K, mem_powersetCard.2 ⟨hK.trans (filter_subset _ _), hKc⟩,
+        mem_filter.2 ⟨mem_univ _, fun v hv ↦ (mem_filter.1 (hK hv)).2⟩⟩)
+    fun K hK ↦ (mem_powersetCard.1 hK).2 ▸ card_filter_forall_mem_le K S
 
 /-- A single term of the binomial expansion of `(2 + 1)^s`: `C(s, k) 2^k ≤ 3^s`. -/
 private theorem choose_mul_two_pow_le (s k : ℕ) : s.choose k * 2 ^ k ≤ 3 ^ s := by

@@ -105,7 +105,6 @@ private theorem exists_execWithin_insertBody_occupied {w base key m M : ℕ} {s 
       y.mem = writeBounds s.mem base (some (min m key, max M key)) →
       WP w insertTail y fun z T' => T' ≤ 21 ∧ P z) :
     ∃ z, ExecWithin w insertBody s z 37 ∧ P z := by
-  apply WP.exists_execWithin
   wram_exec * -split [insertBody, readAt, writeAt, heq]
   let m₁ := if key < m then Function.update s.mem (base + 1) key else s.mem
   refine WP.cut (fun y₁ T₁ => T₁ ≤ 4 ∧ InsertEntry base (max m key) y₁ ∧ y₁.mem = m₁) ?_ ?_
@@ -169,7 +168,6 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
     have hins : tree.insert key = tree.withBounds (some (key, key)) := by
       cases tree <;> simp_all [Tree.bounds, Tree.insert, Tree.withBounds]
     apply insertLoop_finish hs
-    apply WP.exists_execWithin
     wram_exec * [insertBody, writeAt]
     refine ⟨by wram_simp [hs.zero_eq], by wram_simp, ?_, ?_⟩
     · rw [hins]
@@ -185,7 +183,6 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
   · have hins : tree.insert key = tree := by
       cases tree <;> simp_all [Tree.bounds, Tree.insert, min_self]
     apply insertLoop_finish hs
-    apply WP.exists_execWithin
     wram_exec * [insertBody, readAt, heq]
     exact ⟨by wram_simp [hs.zero_eq], by wram_simp, by wram_simp [hins, hr],
       fun _ _ => by wram_simp⟩

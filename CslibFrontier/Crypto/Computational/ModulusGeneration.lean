@@ -20,6 +20,8 @@ import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -178,11 +180,9 @@ theorem eval_primeAttempt (n : ℕ) :
 of the verdict `b` on `p`. -/
 private theorem eval_primeAttempt_apply (n p : ℕ) (b : Bool) :
     ProbComp.eval (primeAttempt n) (p, b) =
-      ProbComp.eval (primeCandidate n) p * ProbComp.eval (millerRabinTest p n) b := by
-  rw [eval_primeAttempt, PMF.bind_apply, tsum_eq_single p]
-  · rw [PMF.map_apply, tsum_eq_single b (fun c hc => by simp [Ne.symm hc])]
-    simp
-  · exact fun q hq => by simp [PMF.map_apply, Ne.symm hq]
+      ProbComp.eval (primeCandidate n) p * ProbComp.eval (millerRabinTest p n) b :=
+  eval_primeAttempt n ▸ Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h =>
+    Prod.mk.inj h
 
 /-- An attempt passes the test on a number that is not prime with probability at most `4⁻ⁿ`. -/
 private theorem toOuterMeasure_primeAttempt_not_prime_le (n : ℕ) :
@@ -254,11 +254,8 @@ that a uniform `n`-bit candidate is not prime: an attempt on a prime candidate a
 theorem eval_randomPrime_none_le (n : ℕ) :
     ProbComp.eval (randomPrime n) none ≤
       (ProbComp.eval (primeCandidate n)).toOuterMeasure {p | ¬ p.Prime} ^ (3 * n ^ 2) := by
-  have hpre : (fun found : Option (ℕ × Bool) => found.map Prod.fst) ⁻¹' {none} = {none} := by
-    ext found
-    cases found <;> simp
-  rw [← PMF.toOuterMeasure_apply_singleton, eval_randomPrime, PMF.toOuterMeasure_map_apply, hpre,
-    PMF.toOuterMeasure_apply_singleton]
+  rw [eval_randomPrime, Probability.PMF.map_apply_eq_of_unique _ (f := Option.map Prod.fst)
+    (a₀ := none) (b := none) rfl fun _ _ h => Option.map_eq_none_iff.mp h]
   exact OracleComp.evalWith_retry_none_le _ _ _ (toOuterMeasure_primeAttempt_fail_le n) _
 
 /-- The probability that a uniform `n`-bit candidate satisfies `P` is the number of `n`-bit
@@ -352,12 +349,12 @@ theorem eval_randomPrime_some {n p : ℕ} (hlow : 2 ^ (n - 1) ≤ p) (hhigh : p 
     subst h
     simp only [zero_tsub, pow_zero] at hlow hhigh
     omega
-  have hpre : (fun found : Option (ℕ × Bool) => found.map Prod.fst) ⁻¹' {some p} =
+  have hpre : {found : Option (ℕ × Bool) | found.map Prod.fst = some p} =
       ↑({some (p, true), some (p, false)} : Finset (Option (ℕ × Bool))) := by
     ext found
     rcases found with _ | ⟨q, _ | _⟩ <;> simp
   have hne : (some (p, true) : Option (ℕ × Bool)) ≠ some (p, false) := by simp
-  rw [← PMF.toOuterMeasure_apply_singleton, eval_randomPrime, PMF.toOuterMeasure_map_apply, hpre,
+  rw [eval_randomPrime, Probability.PMF.map_apply_eq_toOuterMeasure, hpre,
     PMF.toOuterMeasure_apply_finset, Finset.sum_pair hne, eval_retry_primeAttempt_some,
     eval_retry_primeAttempt_some, eval_primeAttempt_apply, eval_primeCandidate_apply hn hlow hhigh,
     eval_millerRabinTest_of_prime hp]
@@ -537,9 +534,9 @@ theorem toOuterMeasure_genModulus_diag_le {n : ℕ} (hn : 1 < n) :
       exact hle.trans (eval_randomPrime_prime_le hn hp_lo hp_hi hp_prime)
     · have h0 : ((ProbComp.eval (randomPrime n)).bind fun b =>
           PMF.pure ((some p).bind fun p' => b.map fun q => (p' * q, p', q))).toOuterMeasure diag =
-          0 := by
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        rintro out hout ⟨r, rfl, hr_p, hr_lo, hr_hi⟩
+          0 := Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+            fun out hout ⟨r, hro, hr_p, hr_lo, hr_hi⟩ => by
+        subst hro
         rw [PMF.mem_support_bind_iff] at hout
         obtain ⟨_ | q, _, hq⟩ := hout
         · simp at hq

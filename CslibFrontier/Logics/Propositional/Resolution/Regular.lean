@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Prune
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -2124,18 +2125,8 @@ private theorem build_vertices_raw {h : ℕ} (k : ℕ) :
       (Finset.nodup_toList _) fun v hv => (Finset.mem_filter.1 (Finset.mem_toList.1 hv)).2
     have hcard_eq : (Finset.univ.filter fun v : PyramidVertex h => v.level < k + 1).card =
         (Finset.univ.filter fun v : PyramidVertex h => v.level < k).card + levelVerts.length := by
-      have hdisj : Disjoint (Finset.univ.filter fun v : PyramidVertex h => v.level < k)
-          (Finset.univ.filter fun v : PyramidVertex h => v.level = k) := by
-        rw [Finset.disjoint_filter]
-        intro x _ hx1 hx2
-        omega
-      have hunion : (Finset.univ.filter fun v : PyramidVertex h => v.level < k + 1) =
-          (Finset.univ.filter fun v : PyramidVertex h => v.level < k) ∪
-            (Finset.univ.filter fun v : PyramidVertex h => v.level = k) := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_union, Finset.mem_univ, true_and]
-        omega
-      rw [hunion, Finset.card_union_of_disjoint hdisj, Finset.length_toList]
+      rw [Finset.length_toList]
+      exact Finset.card_filter_eq_add _ (fun _ _ => by omega) (fun _ _ _ => by omega)
     refine ⟨st', hval', by omega, fun v hv => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.1 hv with hlt | heq
     · exact hdone' v (Or.inl hlt)

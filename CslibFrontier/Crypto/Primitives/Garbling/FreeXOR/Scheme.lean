@@ -7,14 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
-public import CslibFrontier.Crypto.Primitives.Garbling.Conventional
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
-public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Propagate
-public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
-public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Foundations.Data.List.Flatten
+public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Scheme
+import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 
 /-!
 # Free-XOR garbling as a garbling scheme
@@ -30,9 +25,10 @@ The Free-XOR garbling of `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR`, aft
 Schneider [KolesnikovSchneider2008] and Choi, Katz, Kumaresan and Zhou
 [ChoiKatzKumaresanZhou2012], as a garbling scheme in the sense of Bellare, Hoang and Rogaway
 [BellareHoangRogaway2012] (`Garbling.Scheme`) over valid conventional circuits (`ValidCircuit`):
-`FreeXOR.scheme hash`, with the hash family `hash`. Every gate whose truth table is XOR is marked
-free and emits no garbled rows; every other gate gets four point-and-permute rows masked by two
-single-key calls to `H'(x, t) = CCR.atLevel hash k ((x, false), t)`.
+`FreeXOR.scheme hash`, with the hash family `hash`, compiled via `GateGadget.WordGadget`
+(`FreeXOR.gadget hash`). Every gate whose truth table is XOR is marked free and emits no garbled
+rows; every other gate gets four point-and-permute rows masked by two single-key calls to
+`H'(x, t) = CCR.atLevel hash k ((x, false), t)`.
 
 At security parameter `k`, a label is a `(k + 1)`-bit key followed by its colour bit. Slot `a` of
 row `i` of gate `g` has the tweak `8 g + 2 i + a` reduced modulo `2 ^ k` (`PointPermute.tweak`).
@@ -63,12 +59,17 @@ evaluator follows every fixed point of the typed evaluation round
 
 ## Main definitions
 
+* `Cslib.Crypto.Garbling.FreeXOR.isXorGate`, `freeCircuit`: XOR-gate flags on conventional circuits.
+* `Cslib.Crypto.Garbling.FreeXOR.simPropWords`, `simBaseLabels`: topology-and-flag label
+  propagation via `GateGadget.topoFold`, shared with the simulator and reduction.
+* `Cslib.Crypto.Garbling.FreeXOR.gadget`: the Free-XOR `GateGadget.WordGadget`.
 * `Cslib.Crypto.Garbling.FreeXOR.scheme`: Free-XOR garbling as a garbling scheme.
 * `Cslib.Crypto.Garbling.FreeXOR.encodeFn`, `Cslib.Crypto.Garbling.FreeXOR.encodeGarbled`: the
   words of a typed garbled table and of a typed garbled circuit.
 
 ## Main results
 
+* `Cslib.Crypto.Garbling.FreeXOR.simPropWords_eq_propagate`: `simPropWords` matches `propagate`.
 * `Cslib.Crypto.Garbling.FreeXOR.gb_eq_encodeGarbled`: the garbler computes `garbleWith`.
 * `Cslib.Crypto.Garbling.FreeXOR.evalWord_encodeFn`: the evaluator computes the typed evaluation.
 * `Cslib.Crypto.Garbling.FreeXOR.scheme_correct`: the scheme is correct.
@@ -86,9 +87,13 @@ public section
 
 namespace Cslib.Crypto.Garbling.FreeXOR
 
-open Cslib.Circuits Turing.MultiTapeTM
+open Cslib.Circuits GateGadget
 
-/-! ### XOR gates -/
+/-! ### XOR gates and label propagation -/
+
+/-- Whether gate `g` of `f` computes XOR. -/
+@[expose] def isXorGate (f : ConventionalCircuit) (g : Fin f.q) : Bool :=
+  decide (f.G g = xor)
 
 /-- Whether a four-bit truth table `[G 0 0, G 0 1, G 1 0, G 1 1]` is XOR. -/
 @[expose] def isXorTable (t : List Bool) : Bool :=
@@ -106,105 +111,87 @@ theorem isXorTable_eq (G : Bool → Bool → Bool) :
     simp only [isXorTable, List.getD_cons_zero, List.getD_cons_succ] at htrue
     cases a <;> cases b <;> simp_all
 
-/-! ### Words -/
+/-- Whether each gate of `toCircuit f` is free (computes XOR). -/
+@[expose] noncomputable def freeCircuit (f : ValidCircuit) :
+    Fin (ConventionalCircuit.toCircuit f).size → Bool :=
+  fun g => isXorGate f.val (g.cast (ConventionalCircuit.size_toCircuit f))
+
+/-- The wire label words of the first `n + s` wires read/propagated from `coins` over topology `t`
+and XOR flags `free`: inputs and non-XOR gates read `(k + 2)`-bit blocks from `coins`, and XOR
+gates XOR their arguments' labels. -/
+@[expose] def simPropWords (k : ℕ) (t : Topo) (free coins : List Bool) : ℕ → List (List Bool) :=
+  topoFold t (fun i => BitString.listRow (k + 2) i coins) fun g a b =>
+    if free.getD g false then List.zipWith xor a b
+    else BitString.listRow (k + 2) (t.n + g) coins
+
+/-- A base label read from `coins` at wire `w`. -/
+@[expose] def simBaseLabels {n s : ℕ} (k : ℕ) (coins : List Bool) (w : Wire n s) :
+    BitString (k + 1) × Bool :=
+  labelOfWord k (BitString.listRow (k + 2) w.toNat coins)
+
+/-! ### Words and gate gadget -/
 
 variable (hash : List Bool → List Bool → List Bool)
 
 /-- The key-only hash at parameter `k` on words: hash the `(k + 1)`-bit key of `a` paired with
 colour `false` and the tweak `t`, reading the first `k + 2` bits. -/
 @[expose] def keyHashWord (k : ℕ) (a t : List Bool) : List Bool :=
-  HalfGates.hashWord hash k (BitString.listRow (k + 1) 0 a ++ [false]) t
+  hashWord hash k (BitString.listRow (k + 1) 0 a ++ [false]) t
 
-/-- The base label of wire `v` read from the coins: block `v` of `k + 2` bits after the offset
-key. -/
-@[expose] def baseWord (k : ℕ) (coins : List Bool) (v : ℕ) : List Bool :=
-  BitString.listRow (k + 2) v (coins.drop (k + 1))
+/-- A key-hash word has `k + 2` bits. -/
+@[simp] theorem length_keyHashWord (k : ℕ) (a t : List Bool) :
+    (keyHashWord hash k a t).length = k + 2 :=
+  length_hashWord hash k _ t
 
-/-- The zero labels of the first `n + s` wires of `f` at parameter `k`, in wire order: input wires
-and non-XOR gates read their base labels from `coins`, and an XOR gate takes the sum of its
-arguments' zero labels. -/
-@[expose] def propagateWords (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
-    (s : ℕ) : List (List Bool) :=
-  simPropWords k f.topo (List.ofFn (isXorGate f)) (coins.drop (k + 1)) s
-
-/-- Row `i` of non-XOR gate `g` of `f` at parameter `k`, from the offset `Δ` and the zero labels
-`labels` of all wires. -/
-@[expose] def rowWord (k : ℕ) (f : ConventionalCircuit) (Δ : List Bool)
-    (labels : List (List Bool)) (g : Fin f.q) (i : ℕ) : List Bool :=
-  let a := labels.getD (f.A g - 1) []
-  let b := labels.getD (f.B g - 1) []
-  let b₀ := i.testBit 1 ^^ HalfGates.colourWord k a
-  let b₁ := i.testBit 0 ^^ HalfGates.colourWord k b
-  let out := List.zipWith xor (labels.getD (f.n + g) []) (HalfGates.maskWord k Δ (f.G g b₀ b₁))
-  let m₀ := keyHashWord hash k (List.zipWith xor a (HalfGates.maskWord k Δ b₀))
-    (PointPermute.tweak k g i 0)
-  let m₁ := keyHashWord hash k (List.zipWith xor b (HalfGates.maskWord k Δ b₁))
-    (PointPermute.tweak k g i 1)
+/-- Row `inp.slot` of a non-XOR gate from its four-bit truth table, global offset and wire zero
+labels. -/
+@[expose] def rowWord (inp : GarbleGateIn) : List Bool :=
+  let b₀ := inp.slot.testBit 1 ^^ colourWord inp.secParam inp.left
+  let b₁ := inp.slot.testBit 0 ^^ colourWord inp.secParam inp.right
+  let bit := inp.table.getD ((if b₀ then 2 else 0) + (if b₁ then 1 else 0)) false
+  let out := List.zipWith xor inp.out (maskWord inp.secParam inp.offset bit)
+  let m₀ := keyHashWord hash inp.secParam
+    (List.zipWith xor inp.left (maskWord inp.secParam inp.offset b₀))
+    (PointPermute.tweak inp.secParam inp.gate inp.slot 0)
+  let m₁ := keyHashWord hash inp.secParam
+    (List.zipWith xor inp.right (maskWord inp.secParam inp.offset b₁))
+    (PointPermute.tweak inp.secParam inp.gate inp.slot 1)
   List.zipWith xor out (List.zipWith xor m₀ m₁)
 
-/-- The block of gate `g` in the garbled function, from the zero labels `labels` of all wires:
-its argument wires `A g` and `B g` as `w`-bit numbers, its XOR bit, and four rows when it is not an
-XOR gate. -/
-@[expose] def gateWord (k w : ℕ) (f : ConventionalCircuit) (Δ : List Bool)
-    (labels : List (List Bool)) (g : Fin f.q) : List Bool :=
-  BitString.lowBits w (f.A g) ++ BitString.lowBits w (f.B g) ++ [isXorGate f g] ++
-    if isXorGate f g then [] else
-      (List.ofFn fun i : Fin 4 => rowWord hash k f Δ labels g i).flatten
+/-- Evaluation of a non-XOR gate: select the row indexed by the argument label colours and unmask
+it with the two key-only hashes. -/
+@[expose] def evalNonXor (inp : EvalGateIn) : List Bool :=
+  let i := (if colourWord inp.secParam inp.left then 2 else 0) +
+    (if colourWord inp.secParam inp.right then 1 else 0)
+  List.zipWith xor (inp.cts.getD i [])
+    (List.zipWith xor
+      (keyHashWord hash inp.secParam inp.left (PointPermute.tweak inp.secParam inp.gate i 0))
+      (keyHashWord hash inp.secParam inp.right (PointPermute.tweak inp.secParam inp.gate i 1)))
 
-/-- The garbled function of `f`: the header `(k, n, m, q)`, then the blocks of its gates. -/
-@[expose] def fnWord (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
-  PointPermute.encFn ((k, f.n, f.m, f.q), (List.ofFn fun g : Fin f.q =>
-    gateWord hash k (PointPermute.wireWidth f.n f.q) f (HalfGates.offsetWord k coins)
-      (propagateWords k f coins f.q) g).flatten)
+/-- The Free-XOR word-level gate gadget: XOR gates (`isXorTable tt = true`) are free with tag bit
+`true` and no ciphertexts; non-XOR gates carry tag bit `false`, take a fresh per-gate coin label as
+their zero label, and emit four point-and-permute rows. -/
+@[expose] def gadget : WordGadget where
+  numCt := 4
+  hasGateCoin := true
+  freeTag := true
+  isFreeTable := isXorTable
+  zeroOut inp := inp.gateCoin
+  garbleCt := rowWord hash
+  evalOut := evalNonXor hash
+  length_zeroOut_le _ _ _ hc := hc
+  length_evalOut_le inp := by
+    simp only [evalNonXor, List.length_zipWith, length_keyHashWord]
+    omega
 
-/-- The decoding information of `f`: the colours of the zero labels of its last `m` wires. -/
-@[expose] def decInfoWord (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
-  List.ofFn fun o : Fin f.m =>
-    HalfGates.colourWord k ((propagateWords k f coins f.q).getD (f.n + f.q - f.m + o) [])
-
-/-- One gate of `Ev`, with the labels of the earlier wires and the position `pos` of the gate's
-block in the body: read the gate's argument wires and their labels, and append their sum for an XOR
-gate or the unmasked selected row for a non-XOR gate. -/
-@[expose] def evalGate (k w : ℕ) (body : List Bool) (state : List (List Bool) × ℕ) (g : ℕ) :
-    List (List Bool) × ℕ :=
-  let (labels, pos) := state
-  let block := body.drop pos
-  let a := labels.getD
-    (BitString.boundedBinaryValue labels.length (block.take w).reverse - 1) []
-  let b := labels.getD
-    (BitString.boundedBinaryValue labels.length ((block.drop w).take w).reverse - 1) []
-  if block.getD (2 * w) false then
-    (labels ++ [List.zipWith xor a b], pos + (2 * w + 1))
-  else
-    let i := (if HalfGates.colourWord k a then 2 else 0) +
-      (if HalfGates.colourWord k b then 1 else 0)
-    let row := (block.drop (2 * w + 1 + i * (k + 2))).take (k + 2)
-    let unmasked := List.zipWith xor row
-      (List.zipWith xor (keyHashWord hash k a (PointPermute.tweak k g i 0))
-        (keyHashWord hash k b (PointPermute.tweak k g i 1)))
-    (labels ++ [unmasked], pos + (2 * w + 1 + 4 * (k + 2)))
-
-/-- `Ev(F, X)`: read the header `(k, n, m, q)` of `F`, start from the `n` labels of `X`, evaluate
-the gates in order, and return the labels of the last `m` wires. -/
+/-- `Ev(F, X)`: evaluate a Free-XOR garbled function `F` on garbled input `X`. -/
 @[expose] def evalWord (F X : List Bool) : List Bool :=
-  let ((k, n, m, q), body) := PointPermute.fnDecoder.decode F
-  let (labels, _) := (List.range q).foldl (evalGate hash k (PointPermute.wireWidth n q) body)
-    (BitString.listRows n (k + 2) X, 0)
-  (labels.drop (n + q - m)).flatten
+  (gadget hash).evalWord F X
 
 /-- **Free-XOR garbling** as a garbling scheme over valid conventional circuits, with the hash
 family `hash`. -/
-@[expose] def scheme : Scheme ValidCircuit where
-  inLen f := f.val.n
-  outLen f := f.val.m
-  size f := f.val.q
-  ev f x := f.val.evalCirc x
-  coinLen k n _ q := (k + 1) + (n + q) * (k + 2)
-  gb k f coins :=
-    ⟨fnWord hash k f.val coins, HalfGates.encInfoWord k f.val coins, decInfoWord k f.val coins⟩
-  encode := projectiveEncode
-  evalGarbled := evalWord hash
-  decode := PointPermute.decodeWord
+@[expose] def scheme : Scheme ValidCircuit :=
+  (gadget hash).scheme Subtype.val
 
 /-- Its length readers are `(n, m, q)` and its semantics is `ConventionalCircuit.evalCirc`. -/
 theorem scheme_isCircuitScheme : (scheme hash).IsCircuitScheme :=
@@ -257,7 +244,7 @@ significant. -/
 /-- The typed base labels of all wires read from the coins. -/
 @[expose] def baseLabels {n s : ℕ} (k : ℕ) (coins : List Bool) (w : Wire n s) :
     BitString (k + 1) × Bool :=
-  labelOfWord k (baseWord k coins w.toNat)
+  labelOfWord k (inputWord k coins w.toNat)
 
 /-- The block of gate `g` of a garbled table over `(τ, free)` at parameter `k`: its argument wires,
 from `1`, as `w`-bit numbers, its free bit, and for a non-free gate its rows in `garbledRowOf`
@@ -287,16 +274,11 @@ then the blocks of the gates. -/
     labelBits (G.encoding ⟨j / 2, by omega⟩ (j.val.testBit 0))).flatten
   decInfo := List.ofFn G.decoding
 
-/-- A key-hash word has `k + 2` bits. -/
-@[simp] theorem length_keyHashWord (k : ℕ) (a t : List Bool) :
-    (keyHashWord hash k a t).length = k + 2 :=
-  HalfGates.length_hashWord hash k _ t
-
 /-- `CCR.atLevel hash k ((x, false), t)` as a word is `keyHashWord`. -/
 theorem labelBits_atLevel_keyOnly (k : ℕ) (x : BitString (k + 1)) (t : BitString k) :
     labelBits (CCR.atLevel hash k (x, false) t) =
       keyHashWord hash k (List.ofFn x) (List.ofFn t) := by
-  rw [HalfGates.labelBits_atLevel, keyHashWord]
+  rw [labelBits_atLevel, keyHashWord]
   congr 1
   rw [BitString.listRow_zero, BitString.ofList_ofFn, labelBits_apply]
 
@@ -304,7 +286,7 @@ theorem labelBits_atLevel_keyOnly (k : ℕ) (x : BitString (k + 1)) (t : BitStri
 theorem labelBits_atLevel_labelOfWord (k : ℕ) (a : List Bool) (t : BitString k) :
     labelBits (CCR.atLevel hash k ((labelOfWord k a).1, false) t) =
       keyHashWord hash k a (List.ofFn t) := by
-  rw [HalfGates.labelBits_atLevel, keyHashWord]
+  rw [labelBits_atLevel, keyHashWord]
   congr 1
   rw [labelBits_apply, BitString.listRow_zero]
   rfl
@@ -337,27 +319,65 @@ theorem ofFn_slotTweak_garbledRowOf (f : ValidCircuit) (k : ℕ) (g : Fin (toCir
   rw [PointPermute.rowIndex_testBit_of_eq_two harity hi,
     BitString.ofFn_ofList (by simp [PointPermute.tweak])]
 
-/-- A base label read from the coins, as a word, is `baseWord`. -/
+/-- A base label read from the coins, as a word, is `inputWord`. -/
 theorem labelBits_baseLabels {n s : ℕ} (k : ℕ) (coins : List Bool) (w : Wire n s) :
-    labelBits (baseLabels k coins w) = baseWord k coins w.toNat :=
-  labelBits_labelOfWord (BitString.length_listRow _ _ _)
+    labelBits (baseLabels k coins w) = inputWord k coins w.toNat :=
+  labelBits_labelOfWord (length_inputWord _ _ _)
 
-/-- **The garbler's zero labels are the typed propagated zero labels.** -/
-theorem propagateWords_eq (k : ℕ) (f : ValidCircuit) (coins : List Bool) {s : ℕ}
-    (hs : s ≤ f.val.q) :
-    propagateWords k f.val coins s =
+/-- On a valid circuit `f` and any flag list `free` agreeing with `isXorGate f.val` on
+`Fin f.val.q`, the first `n + s` words of `simPropWords` are the typed propagated `simBaseLabels`.
+-/
+theorem simPropWords_eq_propagate (k : ℕ) (f : ValidCircuit) (free coins : List Bool)
+    (hfree : ∀ g : Fin f.val.q, free.getD g false = isXorGate f.val g) (s : ℕ) :
+    simPropWords k f.val.topo free coins s =
       (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
         labelBits (propagate (toCircuit f).topology (freeCircuit f)
-          (baseLabels k coins) (Wire.ofNat v v.isLt))).take (f.val.n + s) :=
-  simPropWords_eq_propagate k f (List.ofFn (isXorGate f.val)) (coins.drop (k + 1))
-    (fun g => by simp [List.getD_eq_getElem?_getD]) hs
+          (simBaseLabels k coins) (Wire.ofNat v v.isLt))).take (f.val.n + s) := by
+  have hτ := (toCircuit f).isOrdered_topology
+  simp only [simPropWords, ConventionalCircuit.topo]
+  refine topoFold_eq_take_labels (size_toCircuit f)
+    (fun g => by
+      have := f.property.one_le_A g
+      have := f.property.A_lt_B g
+      have := f.property.B_lt_gate g
+      simp only [ConventionalCircuit.topo] at *; omega)
+    (fun g => by
+      have := f.property.one_le_A g
+      have := f.property.A_lt_B g
+      have := f.property.B_lt_gate g
+      simp only [ConventionalCircuit.topo] at *; omega)
+    _ _ _
+    (fun i => by
+      rw [propagate_input hτ, simBaseLabels, Wire.toNat_input,
+        labelBits_labelOfWord (BitString.length_listRow _ _ _)])
+    (fun g hA hB => by
+      have hfg : free.getD (g.cast (size_toCircuit f)).val false = freeCircuit f g := hfree _
+      simp only [hfg]
+      by_cases hfr : freeCircuit f g = true
+      · rw [ite_eq_left hfr, propagate_gate_of_free hτ (simBaseLabels k coins) hfr,
+          ← Fin.sum_congr' _ (arity_topology_toCircuit f g).symm, Fin.sum_univ_two, labelBits_add,
+          wires_toCircuit_zero f g hA, wires_toCircuit_one f g hB]
+      · have hfr' : freeCircuit f g = false := Bool.eq_false_iff.mpr hfr
+        rw [ite_eq_right hfr, propagate_gate_of_not_free hτ (simBaseLabels k coins) hfr',
+          simBaseLabels, Wire.toNat_gate, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
+        rfl)
+    s
 
-private theorem propagateWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
-    propagateWords k f.val coins f.val.q =
+private theorem zeroWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
+    (gadget hash).zeroWords k f.val coins f.val.q =
       List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
         labelBits (propagate (toCircuit f).topology (freeCircuit f)
           (baseLabels k coins) (Wire.ofNat v v.isLt)) := by
-  rw [propagateWords_eq k f coins le_rfl, List.take_of_length_le (by simp [size_toCircuit])]
+  have heq : (gadget hash).zeroWords k f.val coins f.val.q =
+      simPropWords k f.val.topo (List.ofFn (isXorGate f.val)) (coins.drop (k + 1)) f.val.q := by
+    simp only [WordGadget.zeroWords, simPropWords, gadget, truthTable, isXorTable_eq, ↓reduceIte,
+      inputWord, ConventionalCircuit.topo]
+    congr 2; funext g a b
+    simp [List.getD_eq_getElem?_getD, isXorGate]
+  rw [heq, simPropWords_eq_propagate k f _ _
+      (fun g => by simp [List.getD_eq_getElem?_getD]) f.val.q,
+    List.take_of_length_le (by simp [size_toCircuit])]
+  rfl
 
 /-- Library infrastructure (no cited result): looking up gate `g`'s wire in the `ofFn` label list
 of `toCircuit f` returns `labelBits (W (.gate g))`. -/
@@ -367,7 +387,7 @@ theorem getD_ofFn_wire_gate {k : ℕ} (f : ValidCircuit)
     (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
       labelBits (W (Wire.ofNat v v.isLt))).getD (f.val.n + g.val) [] =
       labelBits (W (.gate g)) := by
-  rw [HalfGates.getD_ofFn_labels W (i := f.val.n + g.val) (by omega),
+  rw [getD_ofFn_labels W (i := f.val.n + g.val) (by omega),
     show (Wire.ofNat (f.val.n + g.val) _ : Wire f.val.n (toCircuit f).size) = .gate g from
       Wire.toNat_injective (by simp)]
 
@@ -385,7 +405,7 @@ theorem getD_ofFn_wire_A {k : ℕ} (f : ValidCircuit)
   have hAB := f.property.A_lt_B (g.cast (size_toCircuit f))
   have hBg := f.property.B_lt_gate (g.cast (size_toCircuit f))
   simp only [ConventionalCircuit.topo, Fin.val_cast] at hAB hBg
-  rw [HalfGates.getD_ofFn_labels W (by omega), ← wires_toCircuit_zero f g (by omega)]
+  rw [getD_ofFn_labels W (by omega), ← wires_toCircuit_zero f g (by omega)]
 
 /-- Library infrastructure (no cited result): looking up gate `g`'s second argument wire `B g - 1`
 in the `ofFn` label list of `toCircuit f`. -/
@@ -400,7 +420,7 @@ theorem getD_ofFn_wire_B {k : ℕ} (f : ValidCircuit)
   have hsize := size_toCircuit f
   have hBg := f.property.B_lt_gate (g.cast (size_toCircuit f))
   simp only [ConventionalCircuit.topo, Fin.val_cast] at hBg
-  rw [HalfGates.getD_ofFn_labels W (by omega), ← wires_toCircuit_one f g (by omega)]
+  rw [getD_ofFn_labels W (by omega), ← wires_toCircuit_one f g (by omega)]
 
 /-- Library infrastructure (no cited result): looking up output wire `o` in the `ofFn` label list
 of `toCircuit f` returns `labelBits (W ((toCircuit f).outputs o))`. -/
@@ -412,7 +432,7 @@ theorem getD_ofFn_wire_output {k : ℕ} (f : ValidCircuit)
   have hm := f.property.m_le_q
   have hsize := size_toCircuit f
   simp only [ConventionalCircuit.topo] at hm
-  rw [HalfGates.getD_ofFn_labels W (by omega),
+  rw [getD_ofFn_labels W (by omega),
     show (Wire.ofNat (f.val.n + f.val.q - f.val.m + o) _ : Wire f.val.n (toCircuit f).size) =
       (toCircuit f).outputs o from
       Wire.toNat_injective (by rw [Wire.toNat_ofNat, toNat_outputs_toCircuit])]
@@ -459,37 +479,40 @@ theorem encodeGate_toCircuit (k : ℕ) (f : ValidCircuit)
 
 private theorem rowWord_garbleTable (k : ℕ) (f : ValidCircuit) (coins : List Bool)
     (g : Fin (toCircuit f).size) (hg : freeCircuit f g = false) {i : ℕ} (hi : i < 4) :
+    let gc := g.cast (size_toCircuit f)
+    let labels := (gadget hash).zeroWords k f.val coins f.val.q
     labelBits (garbleTable (toCircuit f) fullInterpretation
         (fun key t => CCR.atLevel hash k (key, false) t)
         (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (HalfGates.offsetKey k coins)
+        (offsetKey k coins)
         (propagate (toCircuit f).topology (freeCircuit f) (baseLabels k coins))
         (garbledRowOf _ g hg i)) =
-      rowWord hash k f.val (HalfGates.offsetWord k coins)
-        (propagateWords k f.val coins f.val.q) (g.cast (size_toCircuit f)) i := by
+      rowWord hash ⟨k, gc, offsetWord k coins, labels.getD (f.val.A gc - 1) [],
+        labels.getD (f.val.B gc - 1) [], labels.getD (f.val.n + gc) [],
+        truthTable (f.val.G gc), i⟩ := by
+  dsimp only
   have harity := arity_topology_toCircuit f g
   set W := propagate (toCircuit f).topology (freeCircuit f) (baseLabels k coins)
   have hb (s : Fin 2) :
       i.testBit ((toCircuit f).topology.arity g - 1 - (Fin.cast harity.symm s : Fin _).val) +
         (W ((toCircuit f).topology.wires g (Fin.cast harity.symm s))).2 =
-      (i.testBit (1 - s.val) ^^ HalfGates.colourWord k
+      (i.testBit (1 - s.val) ^^ colourWord k
         (labelBits (W ((toCircuit f).topology.wires g (Fin.cast harity.symm s))))) := by
-    simp [HalfGates.colourWord_labelBits, Bool.add_eq_xor, harity]
+    simp [colourWord_labelBits, Bool.add_eq_xor, harity]
   have ht (s : Fin 2) :
       List.ofFn (slotTweak (toCircuit f).topology (freeCircuit f) k
         ⟨⟨⟨g, hg⟩, fun a => i.testBit ((toCircuit f).topology.arity g - 1 - a.val)⟩,
           Fin.cast harity.symm s⟩) = PointPermute.tweak k g i s := by
     simpa [garbledRowOf] using ofFn_slotTweak_garbledRowOf f k g hg hi (Fin.cast harity.symm s)
-  rw [propagateWords_q]
-  simp only [rowWord, Fin.val_cast, getD_ofFn_wire_gate, getD_ofFn_wire_A, getD_ofFn_wire_B]
-  simp only [garbleTable, GarbledRow.gate, labelBits_add, label, garbledRowOf]
+  rw [zeroWords_q]
+  simp only [rowWord, getD_truthTable, Fin.val_cast, getD_ofFn_wire_gate, getD_ofFn_wire_A,
+    getD_ofFn_wire_B, garbleTable, GarbledRow.gate, labelBits_add, label, garbledRowOf]
   erw [fullInterpretation_lines_toCircuit f g, (Fin.sum_congr' _ harity.symm).symm]
   rw [Fin.sum_univ_two, labelBits_add,
-    show (HalfGates.offsetKey k coins, true) = CCR.offset (HalfGates.offsetKey k coins) from rfl]
+    show (offsetKey k coins, true) = CCR.offset (offsetKey k coins) from rfl]
   erw [hb 0, hb 1]
   simp only [Fin.val_zero, Fin.val_one, Nat.sub_zero, Nat.sub_self,
-    labelBits_atLevel_key, labelBits_add, HalfGates.labelBits_bitOffset, HalfGates.labelBits_offset,
-    ht 0, ht 1]
+    labelBits_atLevel_key, labelBits_add, labelBits_bitOffset, labelBits_offset, ht 0, ht 1]
   rfl
 
 private theorem encodeGate_garbleTable (k : ℕ) (f : ValidCircuit) (coins : List Bool)
@@ -499,20 +522,19 @@ private theorem encodeGate_garbleTable (k : ℕ) (f : ValidCircuit) (coins : Lis
         (garbleTable (toCircuit f) fullInterpretation
           (fun key t => CCR.atLevel hash k (key, false) t)
           (slotTweak (toCircuit f).topology (freeCircuit f) k)
-          (HalfGates.offsetKey k coins)
+          (offsetKey k coins)
           (propagate (toCircuit f).topology (freeCircuit f) (baseLabels k coins))) g =
-      gateWord hash k (PointPermute.wireWidth f.val.n f.val.q) f.val
-        (HalfGates.offsetWord k coins) (propagateWords k f.val coins f.val.q)
+      (gadget hash).gateWord k (PointPermute.wireWidth f.val.n f.val.q) f.val
+        (offsetWord k coins) ((gadget hash).zeroWords k f.val coins f.val.q)
         (g.cast (size_toCircuit f)) := by
-  rw [encodeGate_toCircuit]
-  simp only [gateWord]
-  have hfeq : isXorGate f.val (g.cast (size_toCircuit f)) = freeCircuit f g := rfl
-  rw [hfeq]
+  rw [encodeGate_toCircuit, WordGadget.gateWord]
+  have hfeq : isXorTable (truthTable (f.val.G (g.cast (size_toCircuit f)))) = freeCircuit f g :=
+    isXorTable_eq _
+  have hfeq' : isXorGate f.val (g.cast (size_toCircuit f)) = freeCircuit f g := rfl
   by_cases hg : freeCircuit f g = true
-  · have hg' : ¬ freeCircuit f g = false := by simp [hg]
-    rw [dite_eq_right hg', ite_eq_left hg]
+  · simp [gadget, hfeq, hfeq', hg]
   · have hg' : freeCircuit f g = false := Bool.eq_false_iff.mpr hg
-    rw [dite_eq_left hg', ite_eq_right hg]
+    simp only [hfeq', hg', ↓reduceDIte, gadget, hfeq, Bool.false_eq_true, ↓reduceIte]
     refine congrArg (_ ++ ·) (congrArg List.flatten (congrArg List.ofFn (funext fun i => ?_)))
     exact rowWord_garbleTable hash k f coins g hg' i.isLt
 
@@ -525,162 +547,24 @@ theorem gb_eq_encodeGarbled (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
       (garbleWith (toCircuit f) fullInterpretation
         (fun key t => CCR.atLevel hash k (key, false) t)
         (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (HalfGates.offsetKey k coins) (baseLabels k coins)) := by
+        (offsetKey k coins) (baseLabels k coins)) := by
   have hτ := (toCircuit f).isOrdered_topology
-  simp only [scheme, encodeGarbled, garbleWith, Scheme.Garbled.mk.injEq]
+  simp only [scheme, WordGadget.scheme, encodeGarbled, garbleWith, Scheme.Garbled.mk.injEq]
   refine ⟨?_, ?_, ?_⟩
-  · simp only [fnWord, encodeFn, encodeGate_garbleTable]
+  · simp only [WordGadget.fnWord, encodeFn, encodeGate_garbleTable]
     congr 2
     · rw [size_toCircuit]
-    · rw [List.ofFn_congr (size_toCircuit f)]
-      rfl
-  · simp only [HalfGates.encInfoWord, label, labelBits_add, propagate_input hτ]
+    · rw [List.ofFn_congr (size_toCircuit f)]; rfl
+  · simp only [encInfoWord, label, labelBits_add, propagate_input hτ]
     refine congrArg List.flatten (congrArg List.ofFn (funext fun j => ?_))
     rw [labelBits_baseLabels, Wire.toNat_input,
-      show (HalfGates.offsetKey k coins, true) = CCR.offset (HalfGates.offsetKey k coins) from rfl,
-      HalfGates.labelBits_bitOffset, HalfGates.labelBits_offset]
-    rfl
-  · simp only [decInfoWord, propagateWords_q]
+      show (offsetKey k coins, true) = CCR.offset (offsetKey k coins) from rfl,
+      labelBits_bitOffset, labelBits_offset]
+  · simp only [WordGadget.decInfoWord, zeroWords_q]
     refine congrArg List.ofFn (funext fun o => ?_)
-    rw [getD_ofFn_wire_output, HalfGates.colourWord_labelBits]
+    rw [getD_ofFn_wire_output, colourWord_labelBits]
 
-/-! ### Evaluation -/
-
-/-- `evalStep` on a non-free gate uses `garbledRowOf` at its binary colour index. -/
-private theorem rowIndex_colours_lt {k : ℕ} (f : ValidCircuit) (g : Fin (toCircuit f).size)
-    (A : Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) :
-    PointPermute.rowIndex (fun a => (A ((toCircuit f).topology.wires g a)).2) < 4 :=
-  PointPermute.rowIndex_lt_four (arity_topology_toCircuit f g) _
-
-/-- One gate of `Ev` on the labels of the earlier wires of a fixed point of an evaluation round, at
-the position of the gate's block, appends the label of the gate and moves past the block. -/
-private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
-    (table : GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)
-    (X : Fin f.val.n → BitString (k + 1) × Bool)
-    (A : Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool)
-    (hA : ∀ w, evalStep (toCircuit f).topology (freeCircuit f)
-      (fun key t => CCR.atLevel hash k (key, false) t)
-      (slotTweak (toCircuit f).topology (freeCircuit f) k) table X A w = A w)
-    (g : Fin (toCircuit f).size) :
-    evalGate hash k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-        (List.ofFn fun g => encodeGate k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-          (toCircuit f).topology (freeCircuit f) table g).flatten
-        ((List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-            labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g),
-          ((List.ofFn fun g => encodeGate k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-            (toCircuit f).topology (freeCircuit f) table g).take g).flatten.length) g =
-      ((List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-          labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g + 1),
-        ((List.ofFn fun g => encodeGate k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-          (toCircuit f).topology (freeCircuit f) table g).take (g + 1)).flatten.length) := by
-  set w := PointPermute.wireWidth f.val.n (toCircuit f).size
-  set blocks := fun g => encodeGate k w (toCircuit f).topology (freeCircuit f) table g with hblocks
-  have harity := arity_topology_toCircuit f g
-  have hA₁ := f.property.one_le_A (g.cast (size_toCircuit f))
-  have hAB := f.property.A_lt_B (g.cast (size_toCircuit f))
-  have hBg := f.property.B_lt_gate (g.cast (size_toCircuit f))
-  simp only [ConventionalCircuit.topo, Fin.val_cast] at hA₁ hAB hBg
-  have hgs := g.isLt
-  have hsize : f.val.n + (toCircuit f).size < 2 ^ w := Nat.lt_size_self _
-  have hw : PointPermute.wireWidth f.val.n f.val.q = w := by simp [w, size_toCircuit]
-  have hl := wires_toCircuit_zero f g (by omega)
-  have hr := wires_toCircuit_one f g (by omega)
-  have hg : (g : ℕ) < (List.ofFn blocks).length := by simp
-  rw [evalGate, List.drop_flatten_take _ hg, List.length_flatten_take_succ _ hg,
-    List.getElem_ofFn]
-  dsimp only
-  have hb_eq : blocks g = BitString.lowBits w (f.val.A (g.cast (size_toCircuit f))) ++
-      BitString.lowBits w (f.val.B (g.cast (size_toCircuit f))) ++
-      [freeCircuit f g] ++
-      if h : freeCircuit f g = false then
-        (List.ofFn fun i : Fin 4 => labelBits (table (garbledRowOf _ g h i))).flatten
-      else [] := by
-    change encodeGate k w (toCircuit f).topology (freeCircuit f) table g = _
-    rw [encodeGate_toCircuit, hw]
-    rfl
-  obtain ⟨hp₁, hp₂, hp₃, hp₄⟩ := HalfGates.block_parts (freeCircuit f g)
-    (cts := if h : freeCircuit f g = false then
-      (List.ofFn fun i : Fin 4 => labelBits (table (garbledRowOf _ g h i))).flatten
-      else [])
-    (more := ((List.ofFn blocks).drop (g + 1)).flatten)
-    (BitString.length_lowBits w (f.val.A (g.cast (size_toCircuit f))))
-    (BitString.length_lowBits w (f.val.B (g.cast (size_toCircuit f))))
-  rw [← hb_eq] at hp₁ hp₂ hp₃ hp₄
-  rw [hp₁, hp₂, hp₃, List.length_take, List.length_ofFn,
-    PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
-    PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
-    HalfGates.getD_take_labels A (by omega) (by omega),
-    HalfGates.getD_take_labels A (by omega) (by omega), ← hl, ← hr,
-    List.take_add_one (i := f.val.n + g), List.getElem?_ofFn]
-  have hgate : (Wire.ofNat (f.val.n + g) (by omega) : Wire f.val.n (toCircuit f).size) =
-      .gate g := Wire.toNat_injective (by simp)
-  simp only [show f.val.n + g < f.val.n + (toCircuit f).size by omega, dite_true,
-    Option.toList_some, hgate, ← hA (.gate g), evalStep]
-  have hc₀ : (Fin.cast harity.symm 0 : Fin ((toCircuit f).topology.arity g)) = ⟨0, by omega⟩ :=
-    Fin.ext rfl
-  have hc₁ : (Fin.cast harity.symm 1 : Fin ((toCircuit f).topology.arity g)) = ⟨1, by omega⟩ :=
-    Fin.ext rfl
-  by_cases hfr : freeCircuit f g = true
-  · have hfr' : ¬ freeCircuit f g = false := by simp [hfr]
-    rw [ite_eq_left hfr, dite_eq_right hfr']
-    simp only [hb_eq, dite_eq_right hfr', List.length_append, BitString.length_lowBits,
-      List.length_singleton, List.length_nil]
-    rw [← Fin.sum_congr' _ harity.symm, Fin.sum_univ_two, labelBits_add]
-    exact Prod.ext rfl (by omega)
-  · have hfr' : freeCircuit f g = false := Bool.eq_false_iff.mpr hfr
-    rw [ite_eq_right hfr, dite_eq_left hfr']
-    set idx := (if HalfGates.colourWord k (labelBits (A ((toCircuit f).topology.wires g
-        (Fin.cast harity.symm 0)))) then 2 else 0) +
-      (if HalfGates.colourWord k (labelBits (A ((toCircuit f).topology.wires g
-        (Fin.cast harity.symm 1)))) then 1 else 0) with hidx
-    have hidx_eq : idx = PointPermute.rowIndex fun a =>
-        (A ((toCircuit f).topology.wires g a)).2 := by
-      rw [hidx, PointPermute.rowIndex_of_eq_two harity, hc₀, hc₁,
-        HalfGates.colourWord_labelBits, HalfGates.colourWord_labelBits]
-    have hidx_lt : idx < 4 := hidx_eq ▸ rowIndex_colours_lt f g A
-    have hrow_eq : garbledRowOf (toCircuit f).topology g hfr' idx =
-        ⟨⟨g, hfr'⟩, fun a => (A ((toCircuit f).topology.wires g a)).2⟩ := by
-      simp only [garbledRowOf, hidx_eq, PointPermute.testBit_rowIndex_of_eq_two harity]
-    have htake_row : (((blocks g ++ ((List.ofFn blocks).drop (g + 1)).flatten).drop
-        (2 * w + 1 + idx * (k + 2))).take (k + 2)) =
-        labelBits (table ⟨⟨g, hfr'⟩, fun a => (A ((toCircuit f).topology.wires g a)).2⟩) := by
-      rw [← List.drop_drop (i := idx * (k + 2)) (j := 2 * w + 1), hp₄, dite_eq_left hfr']
-      have hlen_rows : (List.ofFn fun i : Fin 4 =>
-          labelBits (table (garbledRowOf (toCircuit f).topology g hfr' i))).flatten.length =
-          4 * (k + 2) := by
-        simp only [List.length_flatten, List.map_ofFn, Function.comp_def, length_labelBits,
-          List.sum_ofFn, Finset.sum_const, Finset.card_fin, smul_eq_mul]
-      have hlen_le : idx * (k + 2) + (k + 2) ≤
-          (List.ofFn fun i : Fin 4 =>
-            labelBits (table (garbledRowOf (toCircuit f).topology g hfr' i))).flatten.length := by
-        rw [hlen_rows]
-        linarith [Nat.mul_le_mul_right (k + 2) hidx_lt]
-      rw [List.drop_append_of_le_length (by omega),
-        List.take_append_of_le_length (by simp only [List.length_drop]; omega),
-        ← List.take_append_of_le_length (l₂ := List.replicate (k + 2) false)
-          (by simp only [List.length_drop]; omega),
-        show List.take (k + 2) (List.drop (idx * (k + 2))
-            (List.ofFn fun i : Fin 4 =>
-              labelBits (table (garbledRowOf (toCircuit f).topology g hfr' i))).flatten ++
-            List.replicate (k + 2) false) =
-          BitString.listRow (k + 2) idx (List.ofFn fun i : Fin 4 =>
-            labelBits (table (garbledRowOf (toCircuit f).topology g hfr' i))).flatten from rfl,
-        show idx = (⟨idx, hidx_lt⟩ : Fin 4).val from rfl,
-        BitString.listRow_flatten_ofFn _ (fun _ => length_labelBits _), hrow_eq]
-    have hlen_block : (blocks g).length = 2 * w + 1 + 4 * (k + 2) := by
-      simp only [hb_eq, dite_eq_left hfr', List.length_append, BitString.length_lowBits,
-        List.length_singleton, List.length_flatten, List.map_ofFn, Function.comp_def,
-        length_labelBits, List.sum_ofFn, Finset.sum_const, Finset.card_fin, smul_eq_mul]
-      omega
-    rw [htake_row, hlen_block]
-    refine Prod.ext ?_ (by omega)
-    have hsub (x y : BitString (k + 1) × Bool) : x - y = x + y :=
-      Prod.ext (funext fun i => BooleanRing.sub_eq_add (x.1 i) (y.1 i))
-        (BooleanRing.sub_eq_add x.2 y.2)
-    rw [hsub, labelBits_add,
-      ← Fin.sum_congr' _ harity.symm, Fin.sum_univ_two, labelBits_add, hc₀, hc₁,
-      labelBits_atLevel_key, labelBits_atLevel_key,
-      ofFn_slotTweak_mk, ofFn_slotTweak_mk, ← hidx_eq]
+/-! ### Evaluation and correctness -/
 
 /-- **`Ev` follows a fixed point of an evaluation round.** If the labelling `A` of the wires of
 `toCircuit f` is left unchanged by one round of the typed evaluation of `table` on the input labels
@@ -696,13 +580,55 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
     evalWord hash (encodeFn k (toCircuit f).topology (freeCircuit f) table)
         (List.ofFn fun i => labelBits (X i)).flatten =
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
-  simp only [evalWord, encodeFn, PointPermute.fnDecoder.decode_enc]
-  exact HalfGates.drop_foldl_evalGate_eq_outputs _ _ X A
+  let τ := (toCircuit f).topology
+  refine (gadget hash).evalWord_encFn _
+    (fun g => τ.wires g (Fin.cast (arity_topology_toCircuit f g).symm 0))
+    (fun g => τ.wires g (Fin.cast (arity_topology_toCircuit f g).symm 1))
+    X A
     (fun i => by simpa only [evalStep] using (hA (.input i)).symm)
     (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit])
-    (evalGate_take hash k f table X A hA)
-
-/-! ### Correctness -/
+    (fun g => by simpa [Wire.toNat_gate] using (toCircuit f).isOrdered_topology g _)
+    (fun g => by simpa [Wire.toNat_gate] using (toCircuit f).isOrdered_topology g _)
+    fun g => ?_
+  have harity : τ.arity g = 2 := arity_topology_toCircuit f g
+  have hhdr (w : ℕ) :
+      (List.ofFn fun a => BitString.lowBits w ((τ.wires g a).toNat + 1)).flatten =
+        BitString.lowBits w ((τ.wires g (Fin.cast harity.symm 0)).toNat + 1) ++
+          BitString.lowBits w ((τ.wires g (Fin.cast harity.symm 1)).toNat + 1) := by
+    rw [List.ofFn_congr harity]
+    simp [List.ofFn_succ]
+  by_cases hfr : freeCircuit f g = true
+  · left
+    refine ⟨by simp [encodeGate, hhdr, gadget, hfr, τ], ?_⟩
+    rw [← hA (.gate g)]
+    simp only [evalStep, hfr, Bool.true_eq_false, ↓reduceDIte]
+    rw [← Fin.sum_congr' _ harity.symm, Fin.sum_univ_two]
+  · right
+    have hfr' : freeCircuit f g = false := Bool.eq_false_iff.mpr hfr
+    have hpow : 2 ^ τ.arity g = 4 := by simp [harity]
+    refine ⟨fun i : Fin 4 => labelBits (table (garbledRowOf τ g hfr' i)),
+      fun _ => length_labelBits _, ?_, ?_⟩
+    · simp only [encodeGate, hhdr, gadget, hfr', ↓reduceDIte, Bool.not_true, τ]
+      exact congrArg (_ ++ ·) (congrArg List.flatten (List.ofFn_congr hpow _))
+    · have hc₀ : (Fin.cast harity.symm 0 : Fin (τ.arity g)) = ⟨0, by omega⟩ := Fin.ext rfl
+      have hc₁ : (Fin.cast harity.symm 1 : Fin (τ.arity g)) = ⟨1, by omega⟩ := Fin.ext rfl
+      set idx := PointPermute.rowIndex fun a => (A (τ.wires g a)).2
+      have hidx_eq : (if (A (τ.wires g (Fin.cast harity.symm 0))).2 then 2 else 0) +
+          (if (A (τ.wires g (Fin.cast harity.symm 1))).2 then 1 else 0) = idx := by
+        dsimp only [idx]
+        rw [PointPermute.rowIndex_of_eq_two harity, hc₀, hc₁]
+      have hidx_lt : idx < 4 := PointPermute.rowIndex_lt_four harity _
+      have hrow_eq : garbledRowOf τ g hfr' idx = ⟨⟨g, hfr'⟩, fun a => (A (τ.wires g a)).2⟩ := by
+        simp only [garbledRowOf, idx, PointPermute.testBit_rowIndex_of_eq_two harity]
+      have hsub (x y : BitString (k + 1) × Bool) : x - y = x + y :=
+        Prod.ext (funext fun i => BooleanRing.sub_eq_add (x.1 i) (y.1 i))
+          (BooleanRing.sub_eq_add x.2 y.2)
+      rw [← hA (.gate g)]
+      simp only [gadget, evalNonXor, colourWord_labelBits, hidx_eq, List.getD_eq_getElem?_getD,
+        List.getElem?_ofFn, hidx_lt, ↓reduceDIte, Option.getD_some, hrow_eq, evalStep, hfr']
+      rw [hsub, labelBits_add, ← Fin.sum_congr' _ harity.symm, Fin.sum_univ_two, labelBits_add,
+        labelBits_atLevel_key, labelBits_atLevel_key, ofFn_slotTweak_mk, ofFn_slotTweak_mk,
+        hc₀, hc₁]
 
 /-- **Correctness**: decoding the evaluation of an encoded input gives the circuit's output, for
 every hash family. -/
@@ -715,24 +641,24 @@ theorem scheme_correct : (scheme hash).Correct := by
   have hfix := evalStep_activeLabel (toCircuit f) fullInterpretation
     (fun key t => CCR.atLevel hash k (key, false) t)
     (slotTweak (toCircuit f).topology (freeCircuit f) k) (BitString.ofList f.val.n x)
-    (hfree_toCircuit f) hK (HalfGates.offsetKey k coins) (baseLabels k coins)
+    (hfree_toCircuit f) hK (offsetKey k coins) (baseLabels k coins)
   have hev := (isLocal_evalStep hτ (freeCircuit f) _ _ _ _).iterate_eq_of_isFixed 0 (funext hfix)
   have hrun := Garbled.run_garbleWith (toCircuit f) fullInterpretation
     (fun key t => CCR.atLevel hash k (key, false) t)
     (slotTweak (toCircuit f).topology (freeCircuit f) k) (BitString.ofList f.val.n x)
-    (hfree_toCircuit f) hK (HalfGates.offsetKey k coins) (baseLabels k coins)
+    (hfree_toCircuit f) hK (offsetKey k coins) (baseLabels k coins)
   rw [gb_eq_encodeGarbled]
-  simp only [scheme, encodeGarbled, garbleWith]
+  simp only [scheme, WordGadget.scheme, encodeGarbled, garbleWith]
   rw [PointPermute.projectiveEncode_labelBits (n := f.val.n)
-      (fun i b => label (HalfGates.offsetKey k coins)
+      (fun i b => label (offsetKey k coins)
         (propagate (toCircuit f).topology (freeCircuit f) (baseLabels k coins) (.input i)) b) hx]
+  change PointPermute.decodeWord _ (evalWord hash _ _) = _
   erw [evalWord_encodeFn hash k f _ _ _ hfix]
   rw [PointPermute.decodeWord_ofFn]
   have h := congrArg List.ofFn hrun
   rw [eval_toCircuit, BitString.ofFn_ofList hx] at h
   rw [← h]
-  congr 2
-  funext o
+  congr 2 with o
   have hev' := congrFun hev ((toCircuit f).outputs o)
   unfold Garbled.run evaluate
   simp only [garbleWith, Garbling.decode]

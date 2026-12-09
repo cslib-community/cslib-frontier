@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.PolyTime
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
@@ -20,8 +19,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
 
 This facade re-exports the multi-round Ben-Sasson–Chiesa–Spooner (BCS) random-oracle
 development (split across `ROM.Extract`, `ROM.PolyTime`, `ROM.Protocol`, `ROM.State`,
-`ROM.StickyBad`, `ROM.VerifyBounds`, `ROM.Soundness`, `ROM.KnowledgeSoundness`, and
-`ROM.StateRestoration`), lifting
+`ROM.VerifyBounds`, `ROM.StateRestoration`, `ROM.Soundness`, and `ROM.KnowledgeSoundness`), lifting
 (`CslibFrontier/Crypto/Protocols/BCS/Basic.lean`) to an explicit two-channel random-oracle model
 ([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024], Chapter 23 Definitions 23.2.1–23.2.3,
 printed pp. 261–262; Construction 25.1.1, Remark 25.1.3, Theorem 25.2.1, Lemma 25.2.2, and
@@ -63,16 +61,15 @@ standard-model Merkle trace-binding reductions:
    two-channel ROM (`bcsHonestROMGame_eq_pure_true`).
 3. **Adaptive two-channel ROM soundness (`bcsROMSoundness_bound`,
    `bcsROMSoundness_bound_of_prover_verifier`).** Given `IOPRoundByRoundSoundness iop lang doomed
-   goodStep` with per-round escape probability `≤ ε_rbr` under `PMF.uniformOfFintype Chal`, the
-   combined state invariant `BCSGoodState` requires `TraceCollisionFree tr_MT` together with
-   `BCSChainDoomed`: every recorded Fiat–Shamir chain `(rts, chals)` of length `≤ r` for `x ∉ lang`
-   maps under `bcsExtractTranscript` to a doomed IOP transcript prefix. Restricting the Merkle
-   forbidden-digest guard (`bcsForbiddenDigests`) to the first `r` roots of each Fiat–Shamir query
-   keeps the Merkle preimage/root-hit budget bounded by `3 * |tr_MT| + r * |tr_FS|` regardless of
-   adversarial Fiat–Shamir input lengths, while `fsOutOfOrderTargets` bounds out-of-order
-   Fiat–Shamir chain guessing by `|tr_FS| / |Chal|` per query. Accumulating both growing channel
-   budgets via `OracleComp.toOuterMeasure_bad_le_two_budgets` bounds adaptive cheating provers with
-   `t_FS` Fiat–Shamir queries and `Q_MT` total Merkle queries by
+   goodStep` with per-round escape probability `≤ ε_rbr` under `PMF.uniformOfFintype Chal`,
+   `ROM.Soundness` composes `bcsROMSoundness_of_stateRestoration` with
+   `stateRestorationSoundness_of_roundByRound` on `bcsSoundnessProg` / `bcsSoundnessGame` (defined
+   in `ROM.VerifyBounds`). Restricting the Merkle forbidden-digest guard (`bcsForbiddenDigests`, in
+   `ROM.State`) to the first `r` roots of each Fiat–Shamir query keeps the Merkle
+   preimage/root-hit budget bounded by `3 * |tr_MT| + r * |tr_FS|` regardless of adversarial
+   Fiat–Shamir input lengths, while `fsOutOfOrderTargets` bounds out-of-order Fiat–Shamir chain
+   guessing by `|tr_FS| / |Chal|` per query, bounding adaptive cheating provers with `t_FS`
+   Fiat–Shamir queries and `Q_MT` total Merkle queries by
    `(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / |Chal|)) +`
    `Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))`.
 4. **Adaptive straight-line ROM knowledge soundness (`IOPRoundByRoundKnowledgeSoundness`,
@@ -111,18 +108,18 @@ standard-model Merkle trace-binding reductions:
   printed pp. 261–262 / PDF pp. 277–278), while [ChiesaYogev2024], Chapter 31 (Definitions
   31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
   391 / PDF pp. 399, 402, 404, 407) reduces state-restoration soundness and knowledge soundness to
-  round-by-round hypotheses. This development provides both routes: `ROM.Soundness` /
-  `ROM.KnowledgeSoundness` prove direct ROM bounds from `IOPRoundByRoundSoundness` /
+  round-by-round hypotheses. This development factors through state restoration:
+  `ROM.StateRestoration` derives `IOPStateRestorationSoundness` /
+  `IOPStateRestorationKnowledgeSoundness` from `IOPRoundByRoundSoundness` /
   `IOPRoundByRoundKnowledgeSoundness` (whose deterministic `extract_of_doomed` on complete
   `doomed` transcripts is stronger than Definition 31.1.6's two-phase per-round experiment) with
-  per-round escape probability `≤ ε_rbr`, while `ROM.StateRestoration` derives
-  `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness` from those round-by-round
-  hypotheses and proves the state-restoration BCS ROM theorems directly from
-  `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness`. (Rewinding
-  state-restoration knowledge soundness, privacy salts, and BCS zero knowledge remain open in
-  #6042.)
-* *Explicit additive loss and query budgets:* Accumulating growing budgets across both channels via
-  `OracleComp.toOuterMeasure_bad_le_two_budgets` and
+  per-round escape probability `≤ ε_rbr` and proves the state-restoration BCS ROM theorems directly
+  from `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness`, while
+  `ROM.Soundness` and `ROM.KnowledgeSoundness` compose the two steps to obtain the round-by-round
+  BCS ROM bounds. (Rewinding state-restoration knowledge soundness, privacy salts, and BCS zero
+  knowledge remain open in #6042.)
+* *Explicit additive loss and query budgets:* Accumulating growing budgets across both channels in
+  `ROM.StateRestoration` together with
   `CslibFrontier/Crypto/Computational/MerkleTree/ROMExtract.lean` yields the explicit additive bound
   `(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / Fintype.card Chal)) + Q_MT *
   ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))` (rather than the book's state-restoration plus
@@ -166,17 +163,15 @@ standard-model Merkle trace-binding reductions:
   soundness of a `PublicCoinIOP` with a straight-line IOP extractor.
 * `Cslib.Crypto.Protocols.BCS.BCSTraceState`, `Cslib.Crypto.Protocols.BCS.bcsMemoize`,
   `Cslib.Crypto.Protocols.BCS.ValidFSChain`, `Cslib.Crypto.Protocols.BCS.bcsExtractTranscript`,
-  `Cslib.Crypto.Protocols.BCS.BCSChainDoomed`, `Cslib.Crypto.Protocols.BCS.BCSGoodState`,
   `Cslib.Crypto.Protocols.BCS.bcsForbiddenDigests`,
-  `Cslib.Crypto.Protocols.BCS.fsOutOfOrderTargets`: list-trace ROM handler and adaptive soundness
-  invariants.
+  `Cslib.Crypto.Protocols.BCS.fsOutOfOrderTargets`: list-trace ROM handler, recorded chain
+  predicate, partial transcript extraction, and per-channel bad-event target lists (`ROM.State`).
 * `Cslib.Crypto.Protocols.BCS.bcsMTCost`, `Cslib.Crypto.Protocols.BCS.bcsFSCost`,
   `Cslib.Crypto.Protocols.BCS.bcsOpeningsMerkleQueries`,
   `Cslib.Crypto.Protocols.BCS.bcsSoundnessProg`, `Cslib.Crypto.Protocols.BCS.bcsSoundnessGame`,
   `Cslib.Crypto.Protocols.BCS.bcsExecROM`,
-  `Cslib.Crypto.Protocols.BCS.bcsKnowledgeSoundnessGame`,
-  `Cslib.Crypto.Protocols.BCS.BCSExtractionFails`: per-channel query costs, ROM soundness and
-  knowledge-soundness experiments, and the straight-line extraction-failure event.
+  `Cslib.Crypto.Protocols.BCS.bcsKnowledgeSoundnessGame`: per-channel query costs and shared ROM
+  soundness and straight-line knowledge-soundness experiments (`ROM.VerifyBounds`).
 * `Cslib.Crypto.Protocols.BCS.SRIOPQuery`, `Cslib.Crypto.Protocols.BCS.SRIOPSpec`,
   `Cslib.Crypto.Protocols.BCS.SRIOPTranscript`, `Cslib.Crypto.Protocols.BCS.sriopHandler`,
   `Cslib.Crypto.Protocols.BCS.SRTranscriptUnlocked`,
@@ -203,9 +198,6 @@ standard-model Merkle trace-binding reductions:
   `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
   round-by-round knowledge soundness implies round-by-round soundness for `{x | ∃ w, rel x w}` and
   witness recovery along good challenge steps.
-* `Cslib.Crypto.Protocols.BCS.toOuterMeasure_bcsMemoize_not_goodState_step`,
-  `Cslib.Crypto.Protocols.BCS.toOuterMeasure_run_bcsMemoize_not_goodState_le`: single-step and
-  accumulated bad-state bounds for `bcsMemoize`.
 * `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le`: verifier query
@@ -213,8 +205,7 @@ standard-model Merkle trace-binding reductions:
 * `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_bound`,
   `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_bound_of_prover_verifier`: adaptive two-channel ROM
   soundness bounds for the BCS transform.
-* `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_trace_bound`,
-  `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
+* `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound_of_prover_verifier`: adaptive
   straight-line ROM knowledge soundness bounds without rewinding.
 * `Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound`,

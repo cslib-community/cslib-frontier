@@ -111,8 +111,8 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
 
 ## Main results
 
-* `cbcMacWord_append_block`: one-step chaining on aligned words, which preserves equal tags
-  under a common block extension.
+* `cbcMacWord_append_block`: one-step chaining on aligned words.
+* `cbcMacFamily_append_congr`: appending a common suffix to aligned messages preserves equal tags.
 
 * `computableInPolyTime_cbcMacFamily`, `computableInPolyTime_lengthPrependedCbcMacFamily`,
   `ofFn_blockCountBlock`: polynomial-time evaluation and exact bit-level agreement with
@@ -192,13 +192,23 @@ theorem cbcMacWord_append_block (family : List Bool → List Bool → List Bool)
   have hrow : BitString.listRows (block.length / n) n block = [block] := by
     simpa only [List.length_singleton, List.flatten_singleton, hblock, Nat.div_self hn] using
       BitString.listRows_flatten [block] fun _ hm => (List.mem_singleton.mp hm) ▸ hblock
-  simp only [cbcMacWord, BitString.listRows_append_aligned hn hmsg (dvd_of_eq hblock.symm), hrow,
+  simp only [cbcMacWord, BitString.listRows_append_aligned hmsg, hrow,
     List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- Keyed-family presentation of basic CBC-MAC at block width `key.length`. -/
 @[expose]
 def cbcMacFamily (family : List Bool → List Bool → List Bool) (key msg : List Bool) : List Bool :=
   cbcMacWord family key.length key msg
+
+/-- Equal CBC-MAC tags on aligned messages remain equal after appending any common suffix. -/
+theorem cbcMacFamily_append_congr (family : List Bool → List Bool → List Bool)
+    {key left right suffix : List Bool} (hLeft : key.length ∣ left.length)
+    (hRight : key.length ∣ right.length)
+    (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
+    cbcMacFamily family key (left ++ suffix) = cbcMacFamily family key (right ++ suffix) := by
+  simp only [cbcMacFamily, cbcMacWord] at hEq ⊢
+  rw [BitString.listRows_append_aligned hLeft, BitString.listRows_append_aligned hRight,
+    List.foldl_append, List.foldl_append, hEq]
 
 /-- Prepend the `n`-bit little-endian binary block count `BitString.lowBits n (msg.length / n)` to
 `msg` ([BonehShoup2023], Section 6.6.1, Method 1, printed p. 235). -/

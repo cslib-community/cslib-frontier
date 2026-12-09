@@ -26,7 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -36,7 +36,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1753,34 +1752,27 @@ theorem WordActMQOps.actMQConservationWordGame_succProbability_le
       (fun _ paramWord note r => ops.targetWord paramWord (ops.embedWord paramWord note) r)
       Conservation.creditNoteDecoder
       (ops.actNoteForgerWord sigBound S (rangeBoundedAdversaryWord replyBound bound A))
-  have hle_enn :
-      (actMQConservationWordGame encParam setup bound decMsg decTail F G encodeState refundEmbed
-          S A n) true ≤
-        (clawWordGame encParam setup S Message Tail encMsg decMsg encTail
-            (fun d => UOV.structuredTarget (F d) (G d)) C n) true +
-          (collisionGameFor setup G (fun _ _ _ => true) F_col n) true := by
-    simp only [actMQConservationWordGame, clawWordGame, collisionGameFor, Game.withSetup]
-    refine Cslib.Probability.PMF.bind_apply_le_add_on_support (setup n) true fun d hd => ?_
-    have hsplit := ENNReal.coe_le_coe.mpr
-      (actMQConservation_succProbability_le (bound n) (F d) (G d) (encodeState d) (refundEmbed d)
-        (hembed n d hd) (targetScheme S (encProd (encMsg d) (encTail d)) n)
-        (toActTyped (decMsg d) (decTail d) A n (encParam d)))
-    have hinv : Experiment.succProbability
-        (invalidReplyExperiment (targetScheme S (encProd (encMsg d) (encTail d)) n)
-          (Credit.target (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d)))
-          (Conservation.noteForger (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d))
-            (targetScheme S (encProd (encMsg d) (encTail d)) n)
-            (rangeBoundedAdversary (bound n)
-              (toActTyped (decMsg d) (decTail d) A n (encParam d))))) = 0 :=
-      invalidReplyExperiment_eq_zero_of_correct (targetScheme_correct S _ n) _ _
-    rw [hinv, add_zero] at hsplit
-    simp only [Experiment.succProbability, Game.succProbability] at hsplit
-    rw [← ops.eval_clawExperiment_actNoteForgerWord_rangeBounded_eq S sigBound replyBound bound
-      (fun m pk sk hkeys => hbound m (pk, sk) hkeys) hreplyOut A n d] at hsplit
-    rw [← ops.eval_gCollisionExperiment_actNoteForgerWord_rangeBounded_eq S sigBound replyBound
+  simp only [actMQConservationWordGame, clawWordGame, collisionGameFor, Game.withSetup]
+  refine Game.succProbability_bind_le_add_on_support (setup n) fun d hd => ?_
+  have hsplit :=
+    actMQConservation_succProbability_le (bound n) (F d) (G d) (encodeState d) (refundEmbed d)
+      (hembed n d hd) (targetScheme S (encProd (encMsg d) (encTail d)) n)
+      (toActTyped (decMsg d) (decTail d) A n (encParam d))
+  have hinv : Experiment.succProbability
+      (invalidReplyExperiment (targetScheme S (encProd (encMsg d) (encTail d)) n)
+        (Credit.target (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d)))
+        (Conservation.noteForger (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d))
+          (targetScheme S (encProd (encMsg d) (encTail d)) n)
+          (rangeBoundedAdversary (bound n)
+            (toActTyped (decMsg d) (decTail d) A n (encParam d))))) = 0 :=
+    invalidReplyExperiment_eq_zero_of_correct (targetScheme_correct S _ n) _ _
+  rw [hinv, add_zero] at hsplit
+  simp only [Experiment.succProbability] at hsplit
+  rw [← ops.eval_clawExperiment_actNoteForgerWord_rangeBounded_eq S sigBound replyBound bound
+    (fun m pk sk hkeys => hbound m (pk, sk) hkeys) hreplyOut A n d,
+    ← ops.eval_gCollisionExperiment_actNoteForgerWord_rangeBounded_eq S sigBound replyBound
       bound (fun m pk sk hkeys => hbound m (pk, sk) hkeys) hreplyOut A n d] at hsplit
-    simpa only [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hsplit
-  ennreal_to_nnreal [Game.succProbability] using hle_enn
+  exact hsplit
 
 /-- Asymptotic credit conservation for VOLE-ACT-MQ in the extracted model (`#7068`): assuming
 `WordStructuredClawUnforgeable` on `UOV.structuredTarget F G`, `CollisionResistantFor` on `G`,

@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Failure
 public import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # An explicit family with negligible bounded-signing failure
@@ -55,8 +54,7 @@ open scoped ENNReal NNReal _root_.Matrix
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskySigningParams :
     ComputableInPolyTime lyubashevskySigningParams encUnary encLyubashevskyParams := by
-  unfold lyubashevskySigningParams
-  fun_prop
+  realize_ppt [lyubashevskySigningParams]
 
 /-- The instantiated signer is strict PPT jointly in unary security and raw matrix/message
 sizes. No polynomial-length assumption on an arbitrary message sequence is implicit here. -/
@@ -71,8 +69,8 @@ theorem isPPTOn_lyubashevskySigningParams
         let (security, secret, matrix, msg) := input
         lyubashevskySignBoundedNative hash
           (⟨lyubashevskySigningParams security, secret, matrix, msg⟩, security + 1)) := by
-  apply (isPPTOn_lyubashevskySignBoundedNative hhash).preprocess
-  fun_prop
+  have _ := isPPTOn_lyubashevskySignBoundedNative hhash
+  realize_ppt
 
 /-- At the chosen radius every exact signing attempt fails with probability at most one half,
 uniformly over the deterministic hash and message. -/

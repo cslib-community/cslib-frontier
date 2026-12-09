@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 public import Mathlib.Analysis.Calculus.Deriv.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 
@@ -129,13 +130,7 @@ theorem hasDerivAt_bernoulliAverage (h : (ι → Bool) → ℝ) (p : ℝ) :
   have hsum := HasDerivAt.fun_sum (u := univ) fun s _ =>
     (HasDerivAt.fun_finsetProd (u := univ) fun j _ => hw j s).mul_const (h s)
   refine hsum.congr_deriv ?_
-  -- the derivative, regrouped by coordinate
-  simp only [smul_eq_mul, sum_mul]
-  rw [sum_comm]
-  refine sum_congr rfl fun i _ => ?_
-  rw [sum_prod_erase_mul_ite_mul_eq_bernoulliAverage]
-  congr 1 with x
-  ring
+  sum_ring [smul_eq_mul, sum_prod_erase_mul_ite_mul_eq_bernoulliAverage, bernoulliAverage]
 
 /-- The derivative in `p` of the `p`-biased expectation of `h` is `-2 ∑ᵢ 𝔼_p[Dᵢ h]`. With
 `μ = 1 - 2p`, this is the step `d/dμ 𝔼[h^{(p)}] = ∑ᵢ 𝔼[D_{x_i} h^{(p)}]` of the proof of (8.8)
