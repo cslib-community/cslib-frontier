@@ -26,7 +26,6 @@ import CslibFrontier.Computability.Complexity.Reduction.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.PolyTime

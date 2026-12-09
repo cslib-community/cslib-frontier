@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Complexity.Classes.FunctionTime.Decide
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
 import CslibFrontier.Tactic.PolyTime
