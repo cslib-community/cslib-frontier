@@ -32,8 +32,12 @@ import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Polynomial-Time Word-RAM Algorithms for Unknown-Order OBDD, Affine-Subspace, and Linear-Junta MCSP
@@ -195,8 +199,7 @@ private theorem init_mem_of_ge {r : ℕ} (x : MCSP.Instance) {a : ℕ} (ha : 2 ^
     (Data.init (encodeMCSPWords x) : Data r).mem a = 0 := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have ha0 : a ≠ 0 := by omega
-  have hlen : (encodeMCSPWords x).length ≤ a - 1 := by
-    rw [encodeMCSPWords_length]; omega
+  have hlen : (encodeMCSPWords x).length ≤ a - 1 := encodeMCSPWords_length x ▸ (by omega)
   simp only [Data.init, ha0, ↓reduceIte, List.getD_eq_getElem?_getD,
     List.getElem?_eq_none hlen, Option.getD_none]
 
@@ -227,21 +230,11 @@ private def maskToFinset {n : ℕ} (m : ℕ) : Finset (Fin n) :=
 private def finsetToMask {n : ℕ} (S : Finset (Fin n)) : ℕ :=
   ∑ i ∈ S, 2 ^ i.val
 
-private theorem sum_two_pow_fin (n : ℕ) : ∑ i : Fin n, 2 ^ i.val = 2 ^ n - 1 := by
-  induction n with
-  | zero => simp
-  | succ k ih =>
-    rw [Fin.sum_univ_castSucc, Fin.val_last]
-    simp only [Fin.val_castSucc]
-    rw [ih]
-    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    rw [pow_succ]; omega
-
 private theorem finsetToMask_lt {n : ℕ} (S : Finset (Fin n)) :
     finsetToMask S < 2 ^ n := by
   have hle : finsetToMask S ≤ ∑ i : Fin n, 2 ^ i.val :=
     Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  rw [sum_two_pow_fin] at hle
+  rw [Nat.sum_fin_two_pow] at hle
   have : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   omega
 
@@ -254,8 +247,8 @@ private theorem finsetToMask_eq_val_equivFin {n : ℕ} (S : Finset (Fin n)) :
     finsetToMask S = (BitString.equivFin n (fun i => decide (i ∈ S)) : ℕ) := by
   rw [BitString.val_equivFin_eq_sum, finsetToMask]
   have hterm : ∀ i : Fin n,
-      (decide (i ∈ S)).toNat * 2 ^ i.val = if i ∈ S then 2 ^ i.val else 0 := by
-    intro i; by_cases hi : i ∈ S <;> simp [hi]
+      (decide (i ∈ S)).toNat * 2 ^ i.val = if i ∈ S then 2 ^ i.val else 0 := fun i => by
+    by_cases hi : i ∈ S <;> simp [hi]
   simp only [hterm, Finset.sum_ite_mem, Finset.univ_inter]
 
 private theorem testBit_finsetToMask {n : ℕ} (S : Finset (Fin n)) (i : Fin n) :
@@ -278,10 +271,17 @@ private theorem finsetToMask_maskToFinset {n : ℕ} {m : ℕ} (hm : m < 2 ^ n) :
         (Nat.pow_le_pow_right Nat.two_pos (by omega))),
       Nat.testBit_lt_two_pow (hm.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)))]
 
+private theorem maskToFinset_nonempty_of_pos {n S : ℕ} (hS_pos : 1 ≤ S) (hS_lt : S < 2 ^ n) :
+    (maskToFinset (n := n) S).Nonempty := by
+  by_contra h0
+  have hmask := finsetToMask_maskToFinset hS_lt
+  rw [Finset.not_nonempty_iff_eq_empty.mp h0, finsetToMask, Finset.sum_empty] at hmask
+  omega
+
 private theorem testBit_two_pow_sub_one {n k : ℕ} (hk : k < n) :
     (2 ^ n - 1).testBit k = true := by
   have h := testBit_finsetToMask (n := n) Finset.univ ⟨k, hk⟩
-  have huniv : finsetToMask (Finset.univ : Finset (Fin n)) = 2 ^ n - 1 := sum_two_pow_fin n
+  have huniv : finsetToMask (Finset.univ : Finset (Fin n)) = 2 ^ n - 1 := Nat.sum_fin_two_pow n
   rw [huniv] at h
   simpa using h
 
@@ -290,7 +290,7 @@ private theorem maskToFinset_compl {n : ℕ} {m : ℕ} (hm : m < 2 ^ n) :
   have hsum : finsetToMask (maskToFinset (n := n) m) +
       finsetToMask (maskToFinset (n := n) m)ᶜ = 2 ^ n - 1 := by
     unfold finsetToMask
-    rw [Finset.sum_add_sum_compl, sum_two_pow_fin]
+    rw [Finset.sum_add_sum_compl, Nat.sum_fin_two_pow]
   rw [finsetToMask_maskToFinset hm] at hsum
   have heq : 2 ^ n - 1 - m = finsetToMask (maskToFinset (n := n) m)ᶜ := by omega
   rw [heq, maskToFinset_finsetToMask]
@@ -309,7 +309,8 @@ private theorem maskToFinset_sub_two_pow {n S : ℕ} {fi : Fin n} (hS : S < 2 ^ 
 private theorem finsetFilter_lt_succ_of_notMem {n i : ℕ} {A : Finset (Fin n)} (hi : i < n)
     (hnot : (⟨i, hi⟩ : Fin n) ∉ A) :
     (A.filter fun v : Fin n => v.val < i + 1) = A.filter fun v : Fin n => v.val < i := by
-  ext v; simp only [Finset.mem_filter]
+  ext v
+  simp only [Finset.mem_filter]
   refine ⟨fun ⟨hv, hlt⟩ => ⟨hv, ?_⟩, fun ⟨hv, hlt⟩ => ⟨hv, by omega⟩⟩
   by_cases hvi : v.val = i
   · exact absurd ((Fin.ext hvi : v = ⟨i, hi⟩) ▸ hv) hnot
@@ -319,12 +320,11 @@ private theorem finsetFilter_lt_succ_of_mem {n i : ℕ} {A : Finset (Fin n)} (hi
     (hmem : (⟨i, hi⟩ : Fin n) ∈ A) :
     (A.filter fun v : Fin n => v.val < i + 1) =
       insert ⟨i, hi⟩ (A.filter fun v : Fin n => v.val < i) := by
-  ext v; simp only [Finset.mem_filter, Finset.mem_insert]
+  ext v
+  simp only [Finset.mem_filter, Finset.mem_insert]
   constructor
   · rintro ⟨hv, hlt⟩
-    by_cases hvi : v.val = i
-    · left; exact Fin.ext hvi
-    · right; exact ⟨hv, by omega⟩
+    exact if hvi : v.val = i then Or.inl (Fin.ext hvi) else Or.inr ⟨hv, by omega⟩
   · rintro (rfl | ⟨hv, hlt⟩)
     · exact ⟨hmem, Nat.lt_succ_self i⟩
     · exact ⟨hv, by omega⟩
@@ -338,21 +338,20 @@ private theorem inf'_insert_dite {α : Type*} [DecidableEq α] (a : α) (A : Fin
   · rw [dite_eq_left (Finset.insert_nonempty _ _), dite_eq_right hA]
     have hempty : A = ∅ := Finset.not_nonempty_iff_eq_empty.mp hA
     have hsing : (insert a A).inf' (Finset.insert_nonempty _ _) F = F a := by
-      simp only [hempty]; exact Finset.inf'_singleton (b := a) (f := F)
+      simp [hempty]
     rw [hsing, min_eq_left hB]
 
 private theorem eq_two_pow_add_mul_of_min_bit {m j : ℕ} (hj : m.testBit j = true)
     (hmod : m % 2 ^ j = 0) : m = 2 ^ j + (m / 2 ^ (j + 1)) * 2 ^ (j + 1) := by
-  have hodd : (m / 2 ^ j) % 2 = 1 := by
-    have hbit := Nat.testBit_eq_decide_div_mod_eq (x := m) (i := j)
-    rw [hj] at hbit; exact of_decide_eq_true hbit.symm
+  have hodd : (m / 2 ^ j) % 2 = 1 :=
+    of_decide_eq_true (hj ▸ Nat.testBit_eq_decide_div_mod_eq (x := m) (i := j)).symm
   have h1 := Nat.div_add_mod m (2 ^ j)
   have h2 := Nat.div_add_mod (m / 2 ^ j) 2
   rw [hmod, add_zero] at h1
   rw [hodd, Nat.div_div_eq_div_mul, ← pow_succ] at h2
   calc m = 2 ^ j * (m / 2 ^ j) := h1.symm
     _ = 2 ^ j * (2 * (m / 2 ^ (j + 1)) + 1) := by rw [← h2]
-    _ = 2 ^ j + (m / 2 ^ (j + 1)) * 2 ^ (j + 1) := by rw [pow_succ]; ring
+    _ = 2 ^ j + (m / 2 ^ (j + 1)) * 2 ^ (j + 1) := by ring
 
 private theorem testBit_sub_one_of_min {m j : ℕ} (hj : m.testBit j = true)
     (hmin : ∀ k < j, m.testBit k = false) (k : ℕ) :
@@ -368,8 +367,9 @@ private theorem testBit_sub_one_of_min {m j : ℕ} (hj : m.testBit j = true)
   have hm_eq : m = 2 ^ j + q * 2 ^ (j + 1) := eq_two_pow_add_mul_of_min_bit hj hmod
   have h1le : 1 ≤ 2 ^ j := Nat.one_le_two_pow
   have hm1_eq : m - 1 = (2 ^ j - 1) + q * 2 ^ (j + 1) := by omega
-  have hlt1 : 2 ^ j - 1 < 2 ^ (j + 1) := by rw [pow_succ]; omega
-  have hlt0 : 2 ^ j < 2 ^ (j + 1) := by rw [pow_succ]; omega
+  have hlt1 : 2 ^ j - 1 < 2 ^ (j + 1) :=
+    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j))
+  have hlt0 : 2 ^ j < 2 ^ (j + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)
   rw [hm1_eq, testBit_add_mul_two_pow hlt1]
   by_cases hkj : k < j
   · simp [hkj, show k < j + 1 by omega, testBit_two_pow_sub_one hkj]
@@ -423,7 +423,7 @@ private theorem clear_lowest_bit {n U : ℕ} (hUpos : 0 < U) (hUlt : U < 2 ^ n) 
       by_cases hkj : k < j
       · simp [hkj, hmin k hkj, maskToFinset]
       · by_cases heq : k = j
-        · subst heq; simp [jf]
+        · simp [heq, jf]
         · have hne : (⟨k, hkn⟩ : Fin n) ≠ jf := by simp [jf, Fin.ext_iff, heq]
           simp [hkj, heq, hne, maskToFinset]
     · rw [Nat.testBit_lt_two_pow ((finsetToMask_lt _).trans_le
@@ -442,7 +442,7 @@ private theorem mem_submaskSet_iff {S t : ℕ} :
     t ∈ submaskSet S ↔ t &&& S = t := by
   simp only [submaskSet, Finset.mem_filter, Finset.mem_range, and_iff_right_iff_imp]
   intro h
-  have hle : t ≤ S := by rw [← h]; exact Nat.and_le_right
+  have hle : t ≤ S := h ▸ Nat.and_le_right
   omega
 
 private theorem mem_submaskSet_iff_subset {n S t : ℕ} (hS : S < 2 ^ n) :
@@ -450,7 +450,7 @@ private theorem mem_submaskSet_iff_subset {n S t : ℕ} (hS : S < 2 ^ n) :
   rw [mem_submaskSet_iff]
   constructor
   · intro h
-    have hle : t ≤ S := by rw [← h]; exact Nat.and_le_right
+    have hle : t ≤ S := h ▸ Nat.and_le_right
     refine ⟨lt_of_le_of_lt hle hS, fun i hi => ?_⟩
     simp only [maskToFinset, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
     have := congrArg (fun x => x.testBit i.val) h
@@ -543,7 +543,9 @@ private theorem submask_step_spec {S sub : ℕ} (hsub : sub ∈ submaskSet S) (h
         have hSk := congrArg (fun x => x.testBit k) hsub_and
         rw [Nat.testBit_and] at hSk
         rw [hSk, hsub2_rep, testBit_add_mul_two_pow (Nat.two_pow_pos (j + 1)), ite_eq_right hgt,
-          hsub_rep, testBit_add_mul_two_pow (by rw [pow_succ]; omega), ite_eq_right hgt]
+          hsub_rep,
+          testBit_add_mul_two_pow (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)),
+          ite_eq_right hgt]
   by_cases htlo : t < sub - 2 ^ j
   · omega
   · have htd : t / 2 ^ j = sub / 2 ^ j - 1 := by
@@ -566,70 +568,44 @@ private theorem submask_step_spec {S sub : ℕ} (hsub : sub ∈ submaskSet S) (h
     rw [htd, ← hsub2_mul] at h2
     omega
 
+private theorem sum_range_two_pow_maskToFinset {n : ℕ} (g : Finset (Fin n) → ℕ) :
+    ∑ U ∈ Finset.range (2 ^ n), g (maskToFinset (n := n) U) = ∑ S : Finset (Fin n), g S := by
+  refine Finset.sum_bij (fun U _ => maskToFinset (n := n) U)
+    (fun _ _ => Finset.mem_univ _) ?_ ?_ (fun _ _ => rfl)
+  · intro U₁ h₁ U₂ h₂ h
+    rw [← finsetToMask_maskToFinset (Finset.mem_range.mp h₁),
+      ← finsetToMask_maskToFinset (Finset.mem_range.mp h₂), h]
+  · intro S _
+    exact ⟨finsetToMask S, Finset.mem_range.mpr (finsetToMask_lt _), maskToFinset_finsetToMask S⟩
+
+private theorem sum_powerset_two_pow_card {α : Type*} (A : Finset α) :
+    ∑ T ∈ A.powerset, 2 ^ T.card = 3 ^ A.card := by
+  classical
+  have h := Finset.prod_add (fun _ : α => (2 : ℕ)) (fun _ => 1) A
+  simpa [Finset.prod_const, show (2 : ℕ) + 1 = 3 by decide] using h.symm
+
 private theorem sum_two_pow_sub_card (n : ℕ) :
     ∑ U ∈ Finset.range (2 ^ n), 2 ^ (n - (maskToFinset (n := n) U).card) = 3 ^ n := by
-  have hbij : ∑ U ∈ Finset.range (2 ^ n), 2 ^ (n - (maskToFinset (n := n) U).card) =
-      ∑ S : Finset (Fin n), 2 ^ S.card := by
-    refine Finset.sum_bij (fun U _ => (maskToFinset (n := n) U)ᶜ) ?_ ?_ ?_ ?_
-    · intro _ _; exact Finset.mem_univ _
-    · intro U₁ hU₁ U₂ hU₂ h
-      have h1 := Finset.mem_range.mp hU₁
-      have h2 := Finset.mem_range.mp hU₂
-      have heq : maskToFinset (n := n) U₁ = maskToFinset (n := n) U₂ := compl_injective h
-      rw [← finsetToMask_maskToFinset h1, ← finsetToMask_maskToFinset h2, heq]
-    · intro S _
-      refine ⟨finsetToMask Sᶜ, Finset.mem_range.mpr (finsetToMask_lt _), ?_⟩
-      rw [maskToFinset_finsetToMask, compl_compl]
-    · intro U _
-      rw [Finset.card_compl, Fintype.card_fin]
-  rw [hbij]
-  have hpow := add_pow (2 : ℕ) 1 n
-  simp only [one_pow, mul_one] at hpow
-  rw [show (2 : ℕ) + 1 = 3 by decide] at hpow
-  rw [hpow]
-  have hgrp : ∑ S : Finset (Fin n), 2 ^ S.card =
-      ∑ k ∈ Finset.range (n + 1), ∑ S ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
-        2 ^ S.card := by
-    rw [← Finset.sum_biUnion]
-    · congr 1
-      ext S
-      simp only [Finset.mem_univ, Finset.mem_biUnion, Finset.mem_range, Finset.mem_powersetCard,
-        Finset.subset_univ, true_and, true_iff]
-      exact ⟨S.card, Nat.lt_succ_of_le (Finset.card_le_univ S |>.trans_eq (Fintype.card_fin n)),
-        rfl⟩
-    · intro k₁ _ k₂ _ hne
-      exact Finset.disjoint_left.mpr fun S h1 h2 =>
-        hne ((Finset.mem_powersetCard.mp h1).2.symm.trans (Finset.mem_powersetCard.mp h2).2)
-  rw [hgrp]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [Finset.sum_congr rfl (fun S hS => by rw [(Finset.mem_powersetCard.mp hS).2]),
-    Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-    mul_comm, Nat.cast_id]
+  rw [sum_range_two_pow_maskToFinset (fun S => 2 ^ (n - S.card))]
+  have hcompl : ∑ S : Finset (Fin n), 2 ^ (n - S.card) =
+      ∑ S ∈ (Finset.univ : Finset (Fin n)).powerset, 2 ^ S.card :=
+    Finset.sum_bij (fun S _ => Sᶜ) (fun _ _ => Finset.mem_powerset.mpr (Finset.subset_univ _))
+      (fun _ _ _ _ h => compl_injective h) (fun S _ => ⟨Sᶜ, Finset.mem_univ _, compl_compl S⟩)
+      (fun S _ => by rw [Finset.card_compl, Fintype.card_fin])
+  rw [hcompl, sum_powerset_two_pow_card, Finset.card_univ, Fintype.card_fin]
 
 private theorem sum_level_submasks_mul_three (n : ℕ) :
     3 * ∑ S ∈ Finset.range (2 ^ n),
       ∑ _i ∈ maskToFinset (n := n) S, 2 ^ ((maskToFinset (n := n) S).card - 1) =
     n * 3 ^ n := by
-  have hbij : ∑ S ∈ Finset.range (2 ^ n),
-      ∑ _i ∈ maskToFinset (n := n) S, 2 ^ ((maskToFinset (n := n) S).card - 1) =
-      ∑ S : Finset (Fin n), ∑ _i ∈ S, 2 ^ (S.card - 1) := by
-    refine Finset.sum_bij (fun S _ => maskToFinset (n := n) S) ?_ ?_ ?_ ?_
-    · intro _ _; exact Finset.mem_univ _
-    · intro S₁ h₁ S₂ h₂ h
-      rw [← finsetToMask_maskToFinset (Finset.mem_range.mp h₁),
-        ← finsetToMask_maskToFinset (Finset.mem_range.mp h₂), h]
-    · intro S _
-      exact ⟨finsetToMask S, Finset.mem_range.mpr (finsetToMask_lt _),
-        maskToFinset_finsetToMask S⟩
-    · intro _ _; rfl
-  rw [hbij]
+  rw [sum_range_two_pow_maskToFinset (fun S => ∑ _i ∈ S, 2 ^ (S.card - 1))]
   have hswap : ∑ S : Finset (Fin n), ∑ _i ∈ S, 2 ^ (S.card - 1) =
       ∑ i : Fin n, ∑ S ∈ (Finset.univ : Finset (Finset (Fin n))).filter (i ∈ ·),
         2 ^ (S.card - 1) := by
     trans ∑ S : Finset (Fin n), ∑ i : Fin n, if i ∈ S then 2 ^ (S.card - 1) else 0
-    · refine Finset.sum_congr rfl fun S _ => by simp
+    · exact Finset.sum_congr rfl fun S _ => by simp
     · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => by rw [Finset.sum_filter]
+      exact Finset.sum_congr rfl fun i _ => by rw [Finset.sum_filter]
   rw [hswap]
   cases n with
   | zero => simp
@@ -645,46 +621,20 @@ private theorem sum_level_submasks_mul_three (n : ℕ) :
           rw [Finset.mem_powerset]
           exact Finset.erase_subset_erase i (Finset.subset_univ S)
         · intro S₁ h₁ S₂ h₂ h
-          have hi₁ := (Finset.mem_filter.mp h₁).2
-          have hi₂ := (Finset.mem_filter.mp h₂).2
-          rw [← Finset.insert_erase hi₁, ← Finset.insert_erase hi₂, h]
+          rw [← Finset.insert_erase (Finset.mem_filter.mp h₁).2,
+            ← Finset.insert_erase (Finset.mem_filter.mp h₂).2, h]
         · intro T hT
           have hiT : i ∉ T := fun h =>
             (Finset.mem_erase.mp (Finset.mem_powerset.mp hT h)).1 rfl
-          refine ⟨insert i T,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_insert_self _ _⟩,
+          exact ⟨insert i T, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_insert_self _ _⟩,
             Finset.erase_insert hiT⟩
         · intro S hS
           rw [Finset.card_erase_of_mem (Finset.mem_filter.mp hS).2]
-      rw [hbi]
       have hcard : (Finset.univ.erase i : Finset (Fin (m + 1))).card = m := by finset_card
-      have hsum_pow : ∑ T ∈ (Finset.univ.erase i).powerset, 2 ^ T.card =
-          ∑ k ∈ Finset.range (m + 1), (m.choose k) * 2 ^ k := by
-        have hgrp : ∑ T ∈ (Finset.univ.erase i).powerset, 2 ^ T.card =
-            ∑ k ∈ Finset.range (m + 1),
-              ∑ T ∈ (Finset.univ.erase i).powersetCard k, 2 ^ T.card := by
-          rw [← Finset.sum_biUnion]
-          · congr 1
-            ext T
-            simp only [Finset.mem_powerset, Finset.mem_biUnion, Finset.mem_range,
-              Finset.mem_powersetCard]
-            exact ⟨fun hT => ⟨T.card, Nat.lt_succ_of_le ((Finset.card_le_card hT).trans_eq hcard),
-              hT, rfl⟩, fun ⟨_, _, hT, _⟩ => hT⟩
-          · intro k₁ _ k₂ _ hne
-            exact Finset.disjoint_left.mpr fun T h1 h2 =>
-              hne ((Finset.mem_powersetCard.mp h1).2.symm.trans (Finset.mem_powersetCard.mp h2).2)
-        rw [hgrp]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [Finset.sum_congr rfl (fun T hT => by rw [(Finset.mem_powersetCard.mp hT).2]),
-          Finset.sum_const, Finset.card_powersetCard, hcard, smul_eq_mul]
-      rw [hsum_pow]
-      have hpow := add_pow (2 : ℕ) 1 m
-      simp only [one_pow, mul_one] at hpow
-      rw [show (2 : ℕ) + 1 = 3 by decide] at hpow
-      rw [hpow]
-      refine Finset.sum_congr rfl fun k _ => mul_comm _ _
+      rw [hbi, sum_powerset_two_pow_card, hcard]
     simp only [hinner, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    rw [pow_succ]; ring
+    rw [pow_succ]
+    ring
 
 /-! ### Section 2: OBDD Myhill–Nerode and reduced-node characterizations -/
 
@@ -699,12 +649,12 @@ theorem mem_prefixSet_iff {n : ℕ} (π : Equiv.Perm (Fin n)) (k : ℕ) (v : Fin
     fun h => ⟨π.symm v, h, Equiv.apply_symm_apply π v⟩⟩
 
 theorem prefixSet_zero {n : ℕ} (π : Equiv.Perm (Fin n)) :
-    prefixSet π 0 = ∅ := by
-  ext v; simp [mem_prefixSet_iff]
+    prefixSet π 0 = ∅ :=
+  Finset.ext fun v => by simp [mem_prefixSet_iff]
 
 theorem prefixSet_n {n : ℕ} (π : Equiv.Perm (Fin n)) :
-    prefixSet π n = Finset.univ := by
-  ext v; simp [mem_prefixSet_iff]
+    prefixSet π n = Finset.univ :=
+  Finset.ext fun v => by simp [mem_prefixSet_iff]
 
 theorem prefixSet_succ {n : ℕ} (π : Equiv.Perm (Fin n)) {k : ℕ} (hk : k < n) :
     prefixSet π (k + 1) = insert (π ⟨k, hk⟩) (prefixSet π k) := by
@@ -716,7 +666,7 @@ theorem prefixSet_succ {n : ℕ} (π : Equiv.Perm (Fin n)) {k : ℕ} (hk : k < n
     · left
       have : π.symm v = ⟨k, hk⟩ := Fin.ext h
       exact ((Equiv.eq_symm_apply π).mp this.symm).symm
-    · right; omega
+    · exact Or.inr (by omega)
   · rintro (rfl | hv)
     · simp
     · omega
@@ -772,32 +722,21 @@ private theorem eval_eq_of_prefixState_eq {n : ℕ} {S : Type*} (P : ReadOncePro
     P.eval x = P.eval y := by
   have hst : ∀ m, k ≤ m → roPrefixState P m x = roPrefixState P m y := by
     intro m hm
-    induction m with
-    | zero =>
-      have hk0 : k = 0 := by omega
-      subst hk0; exact hpref
-    | succ m ih =>
-      by_cases hkm : k ≤ m
-      · rw [roPrefixState_succ, roPrefixState_succ, ih hkm]
-        split_ifs with hmn
-        · rw [hsuf ⟨m, hmn⟩ hkm]
-        · rfl
-      · have : k = m + 1 := by omega
-        subst this; exact hpref
+    induction m, hm using Nat.le_induction with
+    | base => exact hpref
+    | succ m hkm ih =>
+      rw [roPrefixState_succ, roPrefixState_succ, ih]
+      split_ifs with hmn
+      · rw [hsuf ⟨m, hmn⟩ hkm]
+      · rfl
   by_cases hkn : k ≤ n
   · rw [ReadOnceProgram.eval, ReadOnceProgram.eval, ← roPrefixState_length, ← roPrefixState_length,
       hst n hkn]
   · have hge : ∀ (z : BitString n) (m : ℕ), n ≤ m → roPrefixState P m z = P.finalState z := by
       intro z m hm
-      induction m with
-      | zero =>
-        have hn0 : n = 0 := by omega
-        subst hn0; exact roPrefixState_length P z
-      | succ m ih =>
-        by_cases hnm : n ≤ m
-        · rw [roPrefixState_succ, dite_eq_right (by omega), ih hnm]
-        · have : n = m + 1 := by omega
-          subst this; exact roPrefixState_length P z
+      induction m, hm using Nat.le_induction with
+      | base => exact roPrefixState_length P z
+      | succ m hnm ih => rw [roPrefixState_succ, dite_eq_right (by omega), ih]
     rw [ReadOnceProgram.eval, ReadOnceProgram.eval, ← hge x k (by omega), ← hge y k (by omega),
       hpref]
 
@@ -998,12 +937,14 @@ private theorem equiv_snoc_erase {n m : ℕ} {S : Finset (Fin n)} (hm : S.card =
     ((Fintype.bijective_iff_injective_and_card toFun).mpr
       ⟨hinj, by rw [Fintype.card_fin, Fintype.card_coe, hm]⟩)
   refine ⟨σ, by simp [σ, toFun], fun k => by simp [σ, toFun, k.isLt], fun k hk => ?_, ?_, ?_⟩
-  · ext u; simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+  · ext u
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
     exact ⟨fun ⟨j, hj, h⟩ =>
         ⟨⟨j.val, by omega⟩, hj, by simpa [σ, toFun, show j.val < m by omega] using h⟩,
       fun ⟨j, hj, h⟩ =>
         ⟨⟨j.val, by omega⟩, hj, by simpa [σ, toFun, show j.val < m by omega] using h⟩⟩
-  · ext u; simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+  · ext u
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
     constructor
     · rintro ⟨j, hj, rfl⟩
       simp only [σ, Equiv.ofBijective_apply, toFun, hj, ↓reduceDIte]
@@ -1011,7 +952,8 @@ private theorem equiv_snoc_erase {n m : ℕ} {S : Finset (Fin n)} (hm : S.card =
     · intro hu
       let j' := σ'.symm ⟨u, hu⟩
       exact ⟨⟨j'.val, by omega⟩, j'.isLt, by simp [σ, toFun, j'.isLt, j']⟩
-  · ext u; simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+  · ext u
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
     exact ⟨fun ⟨j, _, h⟩ => h ▸ (σ j).property,
       fun hu => ⟨σ.symm ⟨u, hu⟩, (σ.symm _).isLt, by simp⟩⟩
 
@@ -1029,52 +971,58 @@ private theorem equiv_init_erase {n m : ℕ} {S : Finset (Fin n)} (hm : S.card =
   classical
   intro v
   have hvS : v ∈ S := (σ (Fin.last m)).property
-  have hcard_erase : (S.erase v).card = m := by rw [Finset.card_erase_of_mem hvS, hm]; omega
+  have hcard_erase : (S.erase v).card = m := by finset_card
   let toFun' : Fin m → S.erase v := fun j =>
     let u := σ j.castSucc
     ⟨u.val, Finset.mem_erase.mpr ⟨fun heq => by
-      have hval := congrArg Fin.val (σ.injective (Subtype.ext heq))
-      simp only [Fin.val_castSucc, Fin.val_last] at hval; omega, u.property⟩⟩
+      have hval := σ.injective (Subtype.ext heq)
+      fin_index, u.property⟩⟩
   have hinj' : Function.Injective toFun' := fun j₁ j₂ h => by
-    have hval := congrArg Fin.val (σ.injective (Subtype.ext (Subtype.mk.inj h)))
-    simp only [Fin.val_castSucc] at hval; exact Fin.ext hval
+    have hval := σ.injective (Subtype.ext (Subtype.mk.inj h))
+    fin_index
   let σ' : Fin m ≃ S.erase v := Equiv.ofBijective toFun'
     ((Fintype.bijective_iff_injective_and_card toFun').mpr
       ⟨hinj', by rw [Fintype.card_fin, Fintype.card_coe, hcard_erase]⟩)
   refine ⟨hvS, σ', fun _ => rfl, fun k hk => ?_, ?_, ?_⟩
-  · ext u; simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+  · ext u
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
     exact ⟨fun ⟨j, hj, h⟩ => ⟨j.castSucc, hj, h⟩, fun ⟨j, hj, h⟩ => ⟨⟨j.val, by omega⟩, hj, h⟩⟩
-  · ext u; simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+  · ext u
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
     constructor
     · rintro ⟨j, hj, rfl⟩
       exact Finset.mem_erase.mpr ⟨fun heq => by
-        have hval := congrArg Fin.val (σ.injective (Subtype.ext heq))
-        simp only [Fin.val_last] at hval; omega, (σ j).property⟩
+        have hval := σ.injective (Subtype.ext heq)
+        fin_index, (σ j).property⟩
     · intro hu
       obtain ⟨hne, huS⟩ := Finset.mem_erase.mp hu
       let j := σ.symm ⟨u, huS⟩
       have hjne : j ≠ Fin.last m := fun h => hne (by
-        have := congrArg (fun a => (σ a).val) h; simpa [j, v] using this)
-      exact ⟨j, by have : j.val ≠ m := fun h => hjne (Fin.ext h); omega, by simp [j]⟩
-  · ext u; simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+        have := congrArg (fun a => (σ a).val) h
+        simpa [j, v] using this)
+      exact ⟨j, by fin_index, by simp [j]⟩
+  · ext u
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
     exact ⟨fun ⟨j, _, h⟩ => h ▸ (σ j).property,
       fun hu => ⟨σ.symm ⟨u, hu⟩, (σ.symm _).isLt, by simp⟩⟩
 
+private def permToUnivEquiv (n : ℕ) :
+    Equiv.Perm (Fin n) ≃
+      (Fin (Finset.univ : Finset (Fin n)).card ≃ (Finset.univ : Finset (Fin n))) :=
+  Equiv.equivCongr (finCongr (by simp)).symm (equivFinsetUniv n)
+
 private theorem prefixSet_eq_filter_image (n k : ℕ) (π : Equiv.Perm (Fin n)) :
-    let eCard : Fin (Finset.univ : Finset (Fin n)).card ≃ Fin n := finCongr (by simp)
-    let σ := eCard.trans (π.trans (equivFinsetUniv n))
     ((Finset.univ.filter fun j : Fin (Finset.univ : Finset (Fin n)).card =>
-      j.val < k).image fun j => (σ j).val) = prefixSet π k := by
-  intro eCard σ
+      j.val < k).image fun j => (permToUnivEquiv n π j).val) = prefixSet π k := by
   ext v
   simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, mem_prefixSet_iff]
   constructor
   · rintro ⟨j, hj, rfl⟩
-    change (π.symm (π (eCard j))).val < k
-    rw [Equiv.symm_apply_apply]; exact hj
+    change (π.symm (π (finCongr (by simp) j))).val < k
+    rwa [Equiv.symm_apply_apply]
   · intro hv
-    refine ⟨eCard.symm (π.symm v), hv, ?_⟩
-    change π (eCard (eCard.symm (π.symm v))) = v
+    refine ⟨(finCongr (by simp)).symm (π.symm v), hv, ?_⟩
+    change π (finCongr (by simp) ((finCongr (by simp)).symm (π.symm v))) = v
     rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
 
 theorem widthDP_le_iff {n w : ℕ} (f : BooleanFunction n) (S : Finset (Fin n)) :
@@ -1101,40 +1049,36 @@ theorem widthDP_le_iff {n w : ℕ} (f : BooleanFunction n) (S : Finset (Fin n)) 
     rw [widthDP_eq_of_nonempty f hne, max_le_iff, Finset.inf'_le_iff]
     constructor
     · rintro ⟨hScard, v, hvS, hprev⟩
-      have hcard_erase : (S.erase v).card = m := by rw [Finset.card_erase_of_mem hvS, hm]; omega
+      have hcard_erase : (S.erase v).card = m := by simpa [hm] using Finset.card_erase_of_mem hvS
       obtain ⟨σ', hσ'⟩ := (ih (S.erase v) hcard_erase).mp hprev
       obtain ⟨σ, _, _, himg_le, _, himg_all⟩ := equiv_snoc_erase hm hvS σ'
       refine ⟨σ, fun k => ?_⟩
       by_cases hk : k.val ≤ m
-      · rw [himg_le k.val hk]; exact hσ' ⟨k.val, by omega⟩
-      · rw [show k.val = m + 1 by omega, himg_all]; exact hScard
+      · simpa only [himg_le k.val hk] using hσ' ⟨k.val, by omega⟩
+      · simpa only [show k.val = m + 1 by omega, himg_all] using hScard
     · rintro ⟨σ, hσ⟩
       obtain ⟨hvS, σ', _, himg_le, _, himg_all⟩ := equiv_init_erase hm σ
       have hScard : (subfunctions f Sᶜ).card ≤ w := by
-        have hlast := hσ ⟨m + 1, Nat.lt_succ_self _⟩; rwa [himg_all] at hlast
+        simpa only [himg_all] using hσ ⟨m + 1, Nat.lt_succ_self _⟩
       have hcard_erase : (S.erase (σ (Fin.last m)).val).card = m := by
-        rw [Finset.card_erase_of_mem hvS, hm]; omega
+        simp [hm]
       refine ⟨hScard, _, hvS, (ih _ hcard_erase).mpr ⟨σ', fun k => ?_⟩⟩
-      rw [himg_le k.val (by omega)]; exact hσ ⟨k.val, by omega⟩
+      simpa only [himg_le k.val (by omega)] using hσ ⟨k.val, by omega⟩
 
 theorem mem_permOBDDWidthMCSP_iff_widthDP_le (x : MCSP.Instance) :
     x ∈ PermOBDDWidthMCSP ↔ widthDP x.function Finset.univ ≤ x.threshold := by
   rw [PermOBDDWidthMCSP, Set.mem_ofPred_eq, widthDP_le_iff]
-  let eCard : Fin (Finset.univ : Finset (Fin x.arity)).card ≃ Fin x.arity := finCongr (by simp)
-  let eUniv : Fin x.arity ≃ (Finset.univ : Finset (Fin x.arity)) := equivFinsetUniv x.arity
   constructor
   · rintro ⟨π, P, hP⟩
     have hcard := (exists_readOnceProgram_iff_forall_card_subfunctions_le x.function π).mp ⟨P, hP⟩
-    refine ⟨eCard.trans (π.trans eUniv), fun k => ?_⟩
+    refine ⟨permToUnivEquiv x.arity π, fun k => ?_⟩
     rw [prefixSet_eq_filter_image x.arity k.val π]
-    exact hcard ⟨k.val, by have := k.isLt; simp at this; omega⟩
+    exact hcard ⟨k.val, by simpa using k.isLt⟩
   · rintro ⟨σ, hσ⟩
-    let π : Equiv.Perm (Fin x.arity) := eCard.symm.trans (σ.trans eUniv.symm)
-    have hσ_eq : eCard.trans (π.trans eUniv) = σ := by
-      ext j; simp only [Equiv.trans_apply, π, Equiv.apply_symm_apply, Equiv.symm_apply_apply]
+    let π := (permToUnivEquiv x.arity).symm σ
     refine ⟨π, (exists_readOnceProgram_iff_forall_card_subfunctions_le x.function π).mpr
       fun k => ?_⟩
-    rw [← prefixSet_eq_filter_image x.arity k.val π, hσ_eq]
+    rw [← prefixSet_eq_filter_image x.arity k.val π, Equiv.apply_symm_apply]
     exact hσ ⟨k.val, by simp [k.isLt]⟩
 
 /-- Number of non-redundant Bryant OBDD decision nodes at variable `v` given fixed prefix `S'`. -/
@@ -1153,7 +1097,7 @@ of `S`. -/
 termination_by S.card
 
 theorem nodeDP_empty {n : ℕ} (f : BooleanFunction n) : nodeDP f ∅ = 0 := by
-  rw [nodeDP]; simp
+  simp [nodeDP]
 
 theorem nodeDP_eq_of_nonempty {n : ℕ} (f : BooleanFunction n) {S : Finset (Fin n)}
     (hS : S.Nonempty) :
@@ -1201,23 +1145,20 @@ theorem reducedOBDDNodes_comp_perm {n : ℕ} (f : BooleanFunction n)
     · have hupd (b : Bool) : Function.update (x ∘ π.symm) (π i) b ∘ π = Function.update x i b := by
         funext j
         by_cases hj : j = i
-        · subst hj; simp
+        · simp [hj]
         · have hne : π j ≠ π i := fun h => hj (π.injective h)
           simp [hj, hne]
       simpa only [hupd] using hx
   · intro h₁ _ h₂ _ heq
     funext a
-    have hcomp : (a ∘ π.symm) ∘ π = a := by
-      funext j; simp [Function.comp_apply]
+    have hcomp : (a ∘ π.symm) ∘ π = a := funext fun j => by simp [Function.comp_apply]
     have := congrFun heq (a ∘ π.symm)
     rwa [hcomp] at this
   · intro h hh
     obtain ⟨hh_sub, x, hx⟩ := Finset.mem_filter.mp hh
     obtain ⟨z, rfl⟩ := mem_subfunctions.mp hh_sub
     refine ⟨fun a => f (Y₂.piecewise (a ∘ π.symm) z), Finset.mem_filter.mpr ⟨?_, x ∘ π, ?_⟩,
-      funext fun a => by
-        have hcomp : (a ∘ π) ∘ π.symm = a := by funext v; simp [Function.comp_apply]
-        dsimp only; rw [hcomp]⟩
+      funext fun a => by simp [Y₂, Function.comp_assoc]⟩
     · rw [mem_subfunctions]
       refine ⟨z ∘ π, funext fun a => ?_⟩
       congr 1
@@ -1234,8 +1175,8 @@ theorem reducedOBDDNodes_comp_perm {n : ℕ} (f : BooleanFunction n)
     · have hupd (b : Bool) : Function.update (x ∘ π) i b ∘ π.symm = Function.update x (π i) b := by
         funext v
         by_cases hv : v = π i
-        · subst hv; simp
-        · have hne : π.symm v ≠ i := fun h => hv (by rw [← h]; simp)
+        · simp [hv]
+        · have hne : π.symm v ≠ i := fun h => hv (π.apply_symm_apply v ▸ congrArg π h)
           simp [hv, hne]
       simpa only [hupd] using hx
 
@@ -1257,74 +1198,63 @@ theorem nodeDP_le_iff {n s : ℕ} (f : BooleanFunction n) (S : Finset (Fin n)) :
   | succ m ih =>
     have hne : S.Nonempty := Finset.card_pos.mp (by omega)
     rw [nodeDP_eq_of_nonempty f hne, Finset.inf'_le_iff]
+    have hsum_cast {σ : Fin (m + 1) ≃ S} {v : Fin n} {σ' : Fin m ≃ S.erase v}
+        (hcast : ∀ k : Fin m, (σ k.castSucc).val = (σ' k).val)
+        (himg_le : ∀ k ≤ m,
+          ((Finset.univ.filter fun j : Fin (m + 1) => j.val < k).image fun j => (σ j).val) =
+            (Finset.univ.filter fun j : Fin m => j.val < k).image fun j => (σ' j).val) :
+        (∑ k : Fin m, levelNodes f
+          ((Finset.univ.filter fun j : Fin (m + 1) => j.val < k.castSucc.val).image
+            fun j => (σ j).val) (σ k.castSucc).val) =
+          ∑ k : Fin m, levelNodes f
+            ((Finset.univ.filter fun j : Fin m => j.val < k.val).image fun j => (σ' j).val)
+            (σ' k).val :=
+      Finset.sum_congr rfl fun k _ => by rw [hcast k, Fin.val_castSucc, himg_le k.val k.isLt.le]
     constructor
     · rintro ⟨v, hvS, hle⟩
-      have hcard_erase : (S.erase v).card = m := by rw [Finset.card_erase_of_mem hvS, hm]; omega
+      have hcard_erase : (S.erase v).card = m := by finset_card
       obtain ⟨σ', hσ'⟩ := (ih (S.erase v) (s := nodeDP f (S.erase v)) hcard_erase).mp le_rfl
       obtain ⟨σ, hlast, hcast, himg_le, himg_m, _⟩ := equiv_snoc_erase hm hvS σ'
       refine ⟨σ, ?_⟩
-      rw [Fin.sum_univ_castSucc]
-      have h1 : (∑ k : Fin m, levelNodes f
-          ((Finset.univ.filter fun j : Fin (m + 1) => j.val < k.castSucc.val).image
-            fun j => (σ j).val) (σ k.castSucc).val) =
-          ∑ k : Fin m, levelNodes f
-            ((Finset.univ.filter fun j : Fin m => j.val < k.val).image fun j => (σ' j).val)
-            (σ' k).val :=
-        Finset.sum_congr rfl fun k _ => by rw [hcast k, Fin.val_castSucc, himg_le k.val k.isLt.le]
-      rw [h1, hlast, Fin.val_last, himg_m]; omega
+      rw [Fin.sum_univ_castSucc, hsum_cast hcast himg_le, hlast, Fin.val_last, himg_m]
+      omega
     · rintro ⟨σ, hσ⟩
       obtain ⟨hvS, σ', hcast, himg_le, himg_m, _⟩ := equiv_init_erase hm σ
       let v : Fin n := (σ (Fin.last m)).val
-      have hcard_erase : (S.erase v).card = m := by rw [Finset.card_erase_of_mem hvS, hm]; omega
-      rw [Fin.sum_univ_castSucc, Fin.val_last, himg_m] at hσ
-      have h1 : (∑ k : Fin m, levelNodes f
-          ((Finset.univ.filter fun j : Fin (m + 1) => j.val < k.castSucc.val).image
-            fun j => (σ j).val) (σ k.castSucc).val) =
-          ∑ k : Fin m, levelNodes f
-            ((Finset.univ.filter fun j : Fin m => j.val < k.val).image fun j => (σ' j).val)
-            (σ' k).val :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [← hcast k, Fin.val_castSucc, ← himg_le k.val k.isLt.le]
-      rw [h1] at hσ
+      have hcard_erase : (S.erase v).card = m := by finset_card
+      rw [Fin.sum_univ_castSucc, Fin.val_last, himg_m,
+        hsum_cast (fun k => (hcast k).symm) (fun k hk => (himg_le k hk).symm)] at hσ
       have hdp := (ih (S.erase v) hcard_erase).mpr ⟨σ', le_rfl⟩
-      exact ⟨v, hvS, by dsimp only [v] at hdp ⊢; omega⟩
+      refine ⟨v, hvS, ?_⟩
+      dsimp only [v] at hdp ⊢
+      omega
 
 theorem mem_permOBDDReducedNodeMCSP_iff_nodeDP_le (x : MCSP.Instance) :
     x ∈ PermOBDDReducedNodeMCSP ↔ nodeDP x.function Finset.univ ≤ x.threshold := by
   rw [PermOBDDReducedNodeMCSP, Set.mem_ofPred_eq, nodeDP_le_iff]
   let eCard : Fin (Finset.univ : Finset (Fin x.arity)).card ≃ Fin x.arity := finCongr (by simp)
-  let eUniv : Fin x.arity ≃ (Finset.univ : Finset (Fin x.arity)) := equivFinsetUniv x.arity
+  have hsum_eq (π : Equiv.Perm (Fin x.arity)) :
+      ∑ k : Fin (Finset.univ : Finset (Fin x.arity)).card,
+        levelNodes x.function
+          ((Finset.univ.filter fun j : Fin (Finset.univ : Finset (Fin x.arity)).card =>
+            j.val < k.val).image fun j => (permToUnivEquiv x.arity π j).val)
+          (permToUnivEquiv x.arity π k).val =
+        ∑ i : Fin x.arity, levelNodes x.function (prefixSet π i.val) (π i) :=
+    Finset.sum_bij (fun k _ => eCard k) (fun _ _ => Finset.mem_univ _)
+      (fun _ _ _ _ h => eCard.injective h)
+      (fun i _ => ⟨eCard.symm i, Finset.mem_univ _, Equiv.apply_symm_apply eCard i⟩)
+      fun k _ => by
+        rw [prefixSet_eq_filter_image x.arity k.val π]
+        rfl
   constructor
   · rintro ⟨π, hπ⟩
     rw [reducedOBDDNodes_comp_perm] at hπ
-    refine ⟨eCard.trans (π.trans eUniv), ?_⟩
-    have hsum : ∑ k : Fin (Finset.univ : Finset (Fin x.arity)).card,
-        levelNodes x.function
-          ((Finset.univ.filter fun j : Fin (Finset.univ : Finset (Fin x.arity)).card =>
-            j.val < k.val).image fun j => ((eCard.trans (π.trans eUniv)) j).val)
-          ((eCard.trans (π.trans eUniv)) k).val =
-        ∑ i : Fin x.arity, levelNodes x.function (prefixSet π i.val) (π i) :=
-      Finset.sum_bij (fun k _ => eCard k) (fun _ _ => Finset.mem_univ _)
-        (fun _ _ _ _ h => eCard.injective h)
-        (fun i _ => ⟨eCard.symm i, Finset.mem_univ _, Equiv.apply_symm_apply eCard i⟩)
-        fun k _ => by rw [prefixSet_eq_filter_image x.arity k.val π]; rfl
-    rw [hsum]; exact hπ
+    refine ⟨permToUnivEquiv x.arity π, ?_⟩
+    rwa [hsum_eq π]
   · rintro ⟨σ, hσ⟩
-    let π : Equiv.Perm (Fin x.arity) := eCard.symm.trans (σ.trans eUniv.symm)
-    have hσ_eq : eCard.trans (π.trans eUniv) = σ := by
-      ext j; simp only [Equiv.trans_apply, π, Equiv.apply_symm_apply, Equiv.symm_apply_apply]
-    refine ⟨π, ?_⟩
-    rw [reducedOBDDNodes_comp_perm]
-    have hsum : ∑ i : Fin x.arity, levelNodes x.function (prefixSet π i.val) (π i) =
-        ∑ k : Fin (Finset.univ : Finset (Fin x.arity)).card,
-          levelNodes x.function
-            ((Finset.univ.filter fun j : Fin (Finset.univ : Finset (Fin x.arity)).card =>
-              j.val < k.val).image fun j => (σ j).val) (σ k).val :=
-      Finset.sum_bij (fun i _ => eCard.symm i) (fun _ _ => Finset.mem_univ _)
-        (fun _ _ _ _ h => eCard.symm.injective h)
-        (fun k _ => ⟨eCard k, Finset.mem_univ _, Equiv.symm_apply_apply eCard k⟩)
-        fun i _ => by rw [← prefixSet_eq_filter_image x.arity i.val π, hσ_eq]; rfl
-    rw [hsum]; exact hσ
+    refine ⟨(permToUnivEquiv x.arity).symm σ, ?_⟩
+    rw [reducedOBDDNodes_comp_perm, ← hsum_eq, Equiv.apply_symm_apply]
+    exact hσ
 
 theorem card_subfunctions_compl_le {n : ℕ} (f : BooleanFunction n) (S : Finset (Fin n)) :
     (subfunctions f Sᶜ).card ≤ 2 ^ S.card := by
@@ -1350,14 +1280,14 @@ theorem nodeDP_le_two_pow_sub_one {n : ℕ} (f : BooleanFunction n) (S : Finset 
   induction m generalizing S with
   | zero =>
     have hS : S = ∅ := Finset.card_eq_zero.mp hm
-    subst hS; rw [nodeDP_empty]; omega
+    simp [hS, nodeDP_empty]
   | succ m ih =>
     have hne : S.Nonempty := Finset.card_pos.mp (by omega)
     rw [nodeDP_eq_of_nonempty f hne]
     obtain ⟨v, hvS⟩ := hne
     refine (Finset.inf'_le
       (f := fun v => nodeDP f (S.erase v) + levelNodes f (S.erase v) v) hvS).trans ?_
-    have hcard_erase : (S.erase v).card = m := by rw [Finset.card_erase_of_mem hvS, hm]; omega
+    have hcard_erase : (S.erase v).card = m := by simpa [hm] using Finset.card_erase_of_mem hvS
     have hih := ih (S.erase v) hcard_erase
     have hlev : levelNodes f (S.erase v) v ≤ 2 ^ m := by
       calc levelNodes f (S.erase v) v
@@ -1365,7 +1295,8 @@ theorem nodeDP_le_two_pow_sub_one {n : ℕ} (f : BooleanFunction n) (S : Finset 
         _ ≤ 2 ^ (S.erase v).card := card_subfunctions_compl_le f (S.erase v)
         _ = 2 ^ m := by rw [hcard_erase]
     have : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-    rw [pow_succ]; omega
+    rw [pow_succ]
+    omega
 
 /-! ### Section 2b: Shared subcube canonicalizer and OBDD Word-RAM deciders -/
 
@@ -1386,7 +1317,7 @@ private theorem testBit_add_two_pow_of_false {m j : ℕ} (h : m.testBit j = fals
     have h1 := Nat.div_add_mod m (2 ^ j)
     have h2 := Nat.div_add_mod (m / 2 ^ j) 2
     rw [heven, add_zero] at h2
-    calc m = m % 2 ^ j + (m / 2 ^ j) * 2 ^ j := by rw [mul_comm]; omega
+    calc m = m % 2 ^ j + (m / 2 ^ j) * 2 ^ j := (Nat.mod_add_div' m (2 ^ j)).symm
       _ = m % 2 ^ j + (2 * q) * 2 ^ j := by rw [← h2]
   have hm_add : m + 2 ^ j = m % 2 ^ j + (2 * q + 1) * 2 ^ j := by
     calc m + 2 ^ j = m % 2 ^ j + (2 * q) * 2 ^ j + 2 ^ j := by
@@ -1430,8 +1361,10 @@ private theorem add_two_pow_mem_submaskSet_of_erase {n U U' sub : ℕ} {j : Fin 
     (hsub : sub ∈ submaskSet (2 ^ n - 1 - U)) :
     sub ∈ submaskSet (2 ^ n - 1 - U') ∧
       (sub + 2 ^ j.val) ∈ submaskSet (2 ^ n - 1 - U') := by
-  have hS : 2 ^ n - 1 - U < 2 ^ n := by have := Nat.one_le_two_pow (n := n); omega
-  have hS' : 2 ^ n - 1 - U' < 2 ^ n := by have := Nat.one_le_two_pow (n := n); omega
+  have hS : 2 ^ n - 1 - U < 2 ^ n :=
+    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (Nat.two_pow_pos n) Nat.zero_lt_one)
+  have hS' : 2 ^ n - 1 - U' < 2 ^ n :=
+    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (Nat.two_pow_pos n) Nat.zero_lt_one)
   obtain ⟨hsub_lt, hsub_ss⟩ := (mem_submaskSet_iff_subset hS).mp hsub
   rw [maskToFinset_compl hU] at hsub_ss
   have hsub_compl : (maskToFinset (n := n) U)ᶜ ⊆ (maskToFinset (n := n) U')ᶜ := by
@@ -1448,7 +1381,7 @@ private theorem add_two_pow_mem_submaskSet_of_erase {n U U' sub : ℕ} {j : Fin 
     simp only [maskToFinset, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
       testBit_add_two_pow_of_false hjfalse]
     by_cases hv : v = j
-    · subst hv; simp
+    · simp [hv]
     · have hne : v.val ≠ j.val := fun h => hv (Fin.ext h)
       simp [hv, hne]
   have hadd_lt : sub + 2 ^ j.val < 2 ^ n := by
@@ -1478,10 +1411,9 @@ private theorem subfunAt_split_false {n : ℕ} (f : BooleanFunction n) {U U' sub
   funext v
   by_cases hv : v = j
   · subst hv
-    have hnotU' : v ∉ maskToFinset (n := n) U' := by rw [herase]; exact Finset.notMem_erase v _
+    have hnotU' : v ∉ maskToFinset (n := n) U' := herase ▸ Finset.notMem_erase v _
     simp [Finset.piecewise, hj, hnotU', hjfalse]
-  · have hiff : v ∈ maskToFinset (n := n) U' ↔ v ∈ maskToFinset (n := n) U := by
-      rw [herase, Finset.mem_erase]; exact ⟨fun h => h.2, fun h => ⟨hv, h⟩⟩
+  · have hiff : v ∈ maskToFinset (n := n) U' ↔ v ∈ maskToFinset (n := n) U := by simp [herase, hv]
     simp only [Finset.piecewise, hiff, Function.update_of_ne hv]
 
 private theorem subfunAt_split_true {n : ℕ} (f : BooleanFunction n) {U U' sub : ℕ} {j : Fin n}
@@ -1495,10 +1427,9 @@ private theorem subfunAt_split_true {n : ℕ} (f : BooleanFunction n) {U U' sub 
   funext v
   by_cases hv : v = j
   · subst hv
-    have hnotU' : v ∉ maskToFinset (n := n) U' := by rw [herase]; exact Finset.notMem_erase v _
+    have hnotU' : v ∉ maskToFinset (n := n) U' := herase ▸ Finset.notMem_erase v _
     simp [Finset.piecewise, hj, hnotU', testBit_add_two_pow_of_false hjfalse]
-  · have hiff : v ∈ maskToFinset (n := n) U' ↔ v ∈ maskToFinset (n := n) U := by
-      rw [herase, Finset.mem_erase]; exact ⟨fun h => h.2, fun h => ⟨hv, h⟩⟩
+  · have hiff : v ∈ maskToFinset (n := n) U' ↔ v ∈ maskToFinset (n := n) U := by simp [herase, hv]
     have hne : v.val ≠ j.val := fun h => hv (Fin.ext h)
     simp only [Finset.piecewise, hiff, Function.update_of_ne hv,
       testBit_add_two_pow_of_false hjfalse, hne, ↓reduceIte]
@@ -1534,7 +1465,8 @@ private theorem image_subfunAt_eq_subfunctions {n : ℕ} (f : BooleanFunction n)
     (hU : U < 2 ^ n) :
     (submaskSet (2 ^ n - 1 - U)).image (subfunAt f U) =
       subfunctions f (maskToFinset (n := n) U) := by
-  have hS : 2 ^ n - 1 - U < 2 ^ n := by have := Nat.one_le_two_pow (n := n); omega
+  have hS : 2 ^ n - 1 - U < 2 ^ n :=
+    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (Nat.two_pow_pos n) Nat.zero_lt_one)
   ext g
   simp only [Finset.mem_image, mem_subfunctions]
   constructor
@@ -1558,8 +1490,8 @@ private theorem image_subfunAt_eq_subfunctions {n : ℕ} (f : BooleanFunction n)
 private theorem subfunAt_zero_eq_const (x : MCSP.Instance) {sub : ℕ} (hsub : sub < 2 ^ x.arity)
     (a : BitString x.arity) :
     subfunAt x.function 0 sub a = x.table ⟨sub, hsub⟩ := by
-  have hm0 : maskToFinset (n := x.arity) 0 = ∅ := by
-    ext i; simp [maskToFinset, Nat.zero_testBit]
+  have hm0 : maskToFinset (n := x.arity) 0 = ∅ :=
+    Finset.ext fun i => by simp [maskToFinset, Nat.zero_testBit]
   unfold subfunAt
   rw [hm0]
   simp only [Finset.piecewise_empty, MCSP.Instance.function, MCSP.truthTable_symm_apply]
@@ -1579,7 +1511,7 @@ private theorem subfunAt_zero_eq_const (x : MCSP.Instance) {sub : ℕ} (hsub : s
 private theorem setup_fits_common {n w : ℕ} (hw : n + 4 ≤ w) :
     Fits w 0 ∧ Fits w 1 ∧ Fits w 2 ∧ Fits w 3 ∧ Fits w 4 ∧
       Fits w (2 ^ n) ∧ Fits w (2 ^ n + 4) ∧ Fits w (2 ^ n + 4 + 2 ^ n) := by
-  have h1 : 16 * 2 ^ n = 2 ^ (n + 4) := by rw [pow_add]; ring
+  have h1 : 16 * 2 ^ n = 2 ^ (n + 4) := by ring
   have h2 : 2 ^ (n + 4) ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hw
   have h2n : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   simp only [fits_iff]; omega
@@ -1853,12 +1785,17 @@ private def idBase (n : ℕ) : ℕ := 3 * 2 ^ n + 4
 private def stampBase (n : ℕ) : ℕ := 4 ^ n + 3 * 2 ^ n + 4
 private def valBase (n : ℕ) : ℕ := 2 * 4 ^ n + 3 * 2 ^ n + 4
 
+attribute [local wram_arith] cntBase dpBase idBase stampBase valBase
+
 private theorem obdd_fits_bound {n w v : ℕ} (hw : 2 * n + 4 ≤ w) (hv : v < 16 * 4 ^ n) :
     Fits w v := by
   have h1 : 16 * 4 ^ n = 2 ^ (2 * n + 4) := by
-    rw [pow_add, pow_mul]; norm_num; ring
+    rw [pow_add, pow_mul]
+    norm_num
+    ring
   have h2 : 2 ^ (2 * n + 4) ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hw
-  rw [fits_iff]; omega
+  rw [fits_iff]
+  omega
 
 private theorem obdd_two_pow_le_four_pow (n : ℕ) : 2 ^ n ≤ 4 ^ n :=
   Nat.pow_le_pow_left (by omega) n
@@ -1943,7 +1880,7 @@ private theorem BaseRegs.of_regs_eq {x : MCSP.Instance} {d y : Data 28} (hb : Ba
 private theorem BaseRegs.st {x : MCSP.Instance} {d : Data 28} (hb : BaseRegs x d)
     {r : Fin 28} (hr : r.val = 0 ∨ 13 < r.val) (v : ℕ) : BaseRegs x (d.set r v) :=
   hb.of_regs_eq fun i h1 h2 => by
-    have hne : i ≠ r := fun h => by subst h; omega
+    have hne : i ≠ r := fun h => absurd h (by omega)
     wram_simp [hne]
 
 private theorem BaseRegs.wr {x : MCSP.Instance} {d : Data 28} (hb : BaseRegs x d)
@@ -1952,22 +1889,19 @@ private theorem BaseRegs.wr {x : MCSP.Instance} {d : Data 28} (hb : BaseRegs x d
 
 private theorem obdd_shift_add_lt_four_pow {n U t : ℕ} (hU : U < 2 ^ n) (ht : t < 2 ^ n) :
     U <<< n + t < 4 ^ n := by
-  have h4eq : 4 ^ n = 2 ^ n * 2 ^ n := by
-    rw [← pow_add, show n + n = 2 * n by omega, pow_mul]; norm_num
+  have h4eq : 4 ^ n = 2 ^ n * 2 ^ n := mul_pow 2 2 n
   rw [Nat.shiftLeft_eq]
-  have hle := Nat.mul_le_mul_right (2 ^ n) hU
-  rw [Nat.succ_mul] at hle; omega
+  linarith [Nat.mul_le_mul_right (2 ^ n) hU, Nat.succ_mul U (2 ^ n)]
 
 private theorem obdd_row_lt_of_lt {n V U t : ℕ} (hVU : V < U) (ht : t < 2 ^ n) :
     idBase n + (V <<< n) + t < idBase n + (U <<< n) := by
   rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq]
-  have hle := Nat.mul_le_mul_right (2 ^ n) hVU
-  rw [Nat.succ_mul] at hle; omega
+  linarith [Nat.mul_le_mul_right (2 ^ n) hVU, Nat.succ_mul V (2 ^ n)]
 
 private theorem obdd_row_lt_stampBase {n U t : ℕ} (hU : U < 2 ^ n) (ht : t < 2 ^ n) :
     idBase n + (U <<< n) + t < stampBase n := by
   have hle := obdd_shift_add_lt_four_pow hU ht
-  dsimp only [idBase, stampBase]; omega
+  wram_omega
 
 /-- Any code preserving registers `1..13` preserves `BaseRegs`. -/
 private theorem BaseRegs.of_preserves {x : MCSP.Instance} {w T : ℕ} {c : Code .standard 28}
@@ -2084,7 +2018,7 @@ private theorem exec_dpDecisionCode (x : MCSP.Instance) {w v : ℕ} (hw : 2 * x.
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ v ≤ x.threshold) := by
   have h24 := obdd_two_pow_le_four_pow x.arity
   have hfdpAll : Fits w (dpBase x.arity + (2 ^ x.arity - 1)) :=
-    obdd_addr_fits hw (by dsimp only [dpBase]; omega)
+    obdd_addr_fits hw (by wram_omega)
   wram_exec [dpDecisionCode, hb.dpB, hb.all, hb.thr, hb.zero, hb.one, hv]
   · refine ⟨by wram_simp, ?_⟩
     have hlt_thr : x.threshold < v := ‹_›
@@ -2114,10 +2048,10 @@ private theorem exec_initU0Body (x : MCSP.Instance) {w j : ℕ} (hw : 2 * x.arit
   obtain ⟨_, hyb, hysub, hy3, hy4, hyid, hyfr⟩ := hy
   have h24 := obdd_two_pow_le_four_pow x.arity
   have hf3j : Fits w (3 + j) := obdd_addr_fits hw (by omega)
-  have hfidj : Fits w (idBase x.arity + j) := obdd_addr_fits hw (by dsimp only [idBase]; omega)
+  have hfidj : Fits w (idBase x.arity + j) := obdd_addr_fits hw (by wram_omega)
   have hfj1 : Fits w (j + 1) := obdd_addr_fits hw (by omega)
   have hmem_tab : y.mem (3 + j) = (x.table ⟨j, hjlt⟩).toNat := by
-    rw [hyfr (3 + j) (by simp only [idBase]; omega)]
+    rw [hyfr (3 + j) (by wram_omega)]
     exact init_mem_table x hjlt
   have hmem_upd :
       (∀ t (_ : t < j + 1) (htN : t < 2 ^ x.arity),
@@ -2150,7 +2084,7 @@ private theorem exec_initU0Body (x : MCSP.Instance) {w j : ℕ} (hw : 2 * x.arit
       by wram_simp,
       by wram_simp [hyb.one, show ∃ t < j + 1, ∃ ht : t < 2 ^ x.arity, x.table ⟨t, ht⟩ = false from
         ⟨j, by omega, hjlt, hfalse⟩],
-      by wram_simp [hy4, hiff_ne true (by rw [hfalse]; decide)],
+      by wram_simp [hy4, hiff_ne true (by simp [hfalse])],
       fun t ht htN => by simpa only [Data.set_mem, Data.write_mem] using hmem_upd.1 t ht htN,
       fun a ha => by simpa only [Data.set_mem, Data.write_mem] using hmem_upd.2 a ha⟩,
       by wram_simp⟩
@@ -2160,7 +2094,7 @@ private theorem exec_initU0Body (x : MCSP.Instance) {w j : ℕ} (hw : 2 * x.arit
     refine ⟨⟨by omega,
       by repeat (first | exact hyb | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)),
       by wram_simp,
-      by wram_simp [hy3, hiff_ne false (by rw [htrue]; decide)],
+      by wram_simp [hy3, hiff_ne false (by simp [htrue])],
       by wram_simp [hyb.one, show ∃ t < j + 1, ∃ ht : t < 2 ^ x.arity, x.table ⟨t, ht⟩ = true from
         ⟨j, by omega, hjlt, htrue⟩],
       fun t ht htN => by simpa only [Data.set_mem, Data.write_mem] using hmem_upd.1 t ht htN,
@@ -2177,7 +2111,7 @@ private theorem card_subfunctions_zero_eq (x : MCSP.Instance) :
   have hsub_all : submaskSet (N - 1 - 0) = Finset.range N := by
     ext t
     simp only [Nat.sub_zero,
-      mem_submaskSet_iff_subset (by have := Nat.one_le_two_pow (n := x.arity); omega : N - 1 < N),
+      mem_submaskSet_iff_subset (Nat.sub_lt (Nat.two_pow_pos x.arity) Nat.zero_lt_one : N - 1 < N),
       Finset.mem_range]
     dsimp only [N]
     rw [maskToFinset_all]
@@ -2228,17 +2162,13 @@ private theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
   wram_exec [hb.zero, hb.one, hb.three, hb.n, hb.thr, hb.twoN, hb.all, hb.fourN,
     hb.cntB, hb.dpB, hb.idB, hb.stampB, hb.valB]
   refine WP.name fun d1 hd1 => ?_
-  have hd1_sub : d1.regs rSub = 0 := by
-    subst hd1
-    wram_simp
+  have hd1_sub : d1.regs rSub = 0 := hd1 ▸ (by wram_simp)
   have hd1_I : InitU0Inv x 0 d1 := by
     subst hd1
     refine ⟨Nat.zero_le N, by repeat (first | exact hb | apply BaseRegs.st _ (by decide)),
-      by wram_simp, ?_, ?_, fun _ h _ => by omega, fun a _ => by simp [Data.set_mem, hmem]⟩
-    · wram_simp
-      simp
-    · wram_simp
-      simp
+      by wram_simp, by wram_simp [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte],
+      by wram_simp [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte],
+      fun _ h _ => by omega, fun a _ => by simp [Data.set_mem, hmem]⟩
   have hloop : ∃ z, ExecWithin w (.loop (.lt rSub rTwoN) initU0Body) d1 z
       ((N - 0) * (8 + 2) + 2) ∧ InitU0Inv x N z ∧ z.regs rSub = N := by
     rw [← hd1_sub]
@@ -2251,11 +2181,9 @@ private theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
   have hfsum : Fits w (z.regs rTmp3 + z.regs rTmp4) := by
     rw [hz3, hz4]
     split_ifs <;> exact obdd_fits_bound hw (by omega)
-  have hsub_lt : ∀ sub ∈ submaskSet (N - 1 - 0), sub < N := fun sub hsub => by
-    have := mem_submaskSet_iff.mp hsub
-    rw [Nat.sub_zero] at this
-    have : sub ≤ N - 1 := this ▸ Nat.and_le_right
-    omega
+  have hsub_lt : ∀ sub ∈ submaskSet (N - 1 - 0), sub < N := fun sub hsub =>
+    ((mem_submaskSet_iff_subset (Nat.sub_lt (Nat.two_pow_pos x.arity) Nat.zero_lt_one)).mp
+      (Nat.sub_zero (N - 1) ▸ hsub)).1
   wram_exec [hzb.cntB]
   refine ⟨by repeat (first | exact hzb | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)),
     ?_, ?_, ?_, ?_, ?_⟩
@@ -2266,8 +2194,9 @@ private theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
   · intro U hU sub hsub hn
     obtain rfl : U = 0 := by omega
     have hlt := hsub_lt sub hsub
-    simp only [Data.write_mem, Data.set_mem, Nat.zero_shiftLeft, Nat.add_zero]
-    rw [Function.update_of_ne (by dsimp only [idBase, cntBase]; omega), hzid sub hlt hlt]
+    simp only [Nat.zero_shiftLeft, Nat.add_zero]
+    update_simp
+    rw [hzid sub hlt hlt]
     have hpow2 : 2 ≤ 2 ^ x.arity := by simpa using Nat.pow_le_pow_right Nat.two_pos hn
     cases x.table ⟨sub, hlt⟩
     · exact Nat.two_pow_pos _
@@ -2276,10 +2205,9 @@ private theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
     obtain rfl : U = 0 := by omega
     have hlt₁ := hsub_lt sub₁ hsub₁
     have hlt₂ := hsub_lt sub₂ hsub₂
-    simp only [Data.write_mem, Data.set_mem, Nat.zero_shiftLeft, Nat.add_zero]
-    rw [Function.update_of_ne (by dsimp only [idBase, cntBase]; omega),
-      Function.update_of_ne (by dsimp only [idBase, cntBase]; omega),
-      hzid sub₁ hlt₁ hlt₁, hzid sub₂ hlt₂ hlt₂]
+    simp only [Nat.zero_shiftLeft, Nat.add_zero]
+    update_simp
+    rw [hzid sub₁ hlt₁ hlt₁, hzid sub₂ hlt₂ hlt₂]
     constructor
     · intro heq
       have hbeq : x.table ⟨sub₁, hlt₁⟩ = x.table ⟨sub₂, hlt₂⟩ := by
@@ -2292,15 +2220,13 @@ private theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
       rw [subfunAt_zero_eq_const x hlt₁, subfunAt_zero_eq_const x hlt₂] at this
       rw [this]
   · intro key hkey
-    simp only [Data.write_mem, Data.set_mem]
-    rw [Function.update_of_ne (by dsimp only [stampBase, cntBase]; omega),
-      hzfr (stampBase x.arity + key) (by dsimp only [stampBase, idBase]; omega),
-      init_mem_of_ge x (by dsimp only [stampBase]; omega)]
+    update_simp
+    rw [hzfr (stampBase x.arity + key) (by wram_omega),
+      init_mem_of_ge x (by wram_omega)]
     omega
   · intro j hj
-    simp only [Data.write_mem, Data.set_mem]
-    rw [Function.update_of_ne (by dsimp only [cntBase]; omega),
-      hzfr (3 + j) (by dsimp only [idBase]; omega)]
+    update_simp
+    rw [hzfr (3 + j) (by wram_omega)]
     exact init_mem_table x hj
 
 /-- Processed submask set during canonicalization at free-variable mask `U`. -/
@@ -2449,14 +2375,14 @@ private theorem canonInnerInv_hit (x : MCSP.Instance) {U U' bitJ sub : ℕ}
     CanonInnerInv x U U' bitJ d0 st'.1 st'.2 d' := by
   intro st'
   have hS_lt : 2 ^ x.arity - 1 - U < 2 ^ x.arity := by
-    have := Nat.one_le_two_pow (n := x.arity); omega
+    have := Nat.one_le_two_pow (n := x.arity)
+    omega
   have hsub_ltN : sub < 2 ^ x.arity := ((mem_submaskSet_iff_subset hS_lt).mp hsubS).1
   have hrowU_lt_st : idBase x.arity + (U <<< x.arity) + sub < stampBase x.arity :=
     obdd_row_lt_stampBase hUlt hsub_ltN
   have hst_lt_val : stampBase x.arity < valBase x.arity := by
     have : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by decide)
-    dsimp only [stampBase, valBase]
-    omega
+    wram_omega
   obtain ⟨hstate', hproc_step⟩ := canonProc_step (n := x.arity) hsubS
   have hne_sub : ∀ t ∈ canonProc x.arity U sub 1, t ≠ sub := fun t ht h => by
     subst h
@@ -2481,48 +2407,46 @@ private theorem canonInnerInv_hit (x : MCSP.Instance) {U U' bitJ sub : ℕ}
       stamp_back := fun key hkey hst => ?_
       proc_iff := fun t₁ ht₁ t₂ ht₂ => ?_
       stamp_le := fun key hkey => by
-        rw [hd'm, Function.update_of_ne (by omega)]
+        update_simp [hd'm]
         exact hInv.stamp_le key hkey
       frame := fun a ha => by
-        rw [hd'm, Function.update_of_ne (by omega)]
+        have : a ≠ idBase x.arity + (U <<< x.arity) + sub := by omega
+        update_simp [hd'm]
         exact hInv.frame a ha }
-  · rw [hd'm, hd'Next]
+  · rw [hd'Next]
     rcases Finset.mem_insert.mp (hproc_step ▸ ht) with rfl | ht
-    · change _ ∧ _ ∧ _
-      refine ⟨by rw [Function.update_self, ht0_val]; exact (hInv.proc_mem t0 ht0_proc).1, ?_, ?_⟩
-      · rw [Function.update_of_ne (ne_of_gt (lt_of_lt_of_le hrowU_lt_st (Nat.le_add_right _ _)))]
-        exact hcur
-      · rw [Function.update_self, Function.update_of_ne
-          (ne_of_gt (lt_of_lt_of_le (lt_trans hrowU_lt_st hst_lt_val) (Nat.le_add_right _ _)))]
-        rfl
-    · have hne := hne_sub t ht
+    · set key := canonPairKey x.arity U' bitJ d0.mem t
+      change d'.mem _ < _ ∧ d'.mem (stampBase x.arity + key) = U + 1 ∧
+        d'.mem (valBase x.arity + key) = d'.mem _
+      update_simp [hd'm]
+      exact ⟨ht0_val ▸ (hInv.proc_mem t0 ht0_proc).1, hcur, rfl⟩
+    · set key := canonPairKey x.arity U' bitJ d0.mem t
+      have hne := hne_sub t ht
       have hm := hInv.proc_mem t ht
-      refine ⟨by rw [Function.update_of_ne (by omega)]; exact hm.1, ?_, ?_⟩
-      · rw [Function.update_of_ne (ne_of_gt (lt_of_lt_of_le hrowU_lt_st (Nat.le_add_right _ _)))]
-        exact hm.2.1
-      · rw [Function.update_of_ne
-          (ne_of_gt (lt_of_lt_of_le (lt_trans hrowU_lt_st hst_lt_val) (Nat.le_add_right _ _))),
-          Function.update_of_ne (by omega)]
-        exact hm.2.2
-  · rw [hd'm, Function.update_of_ne (by omega)] at hst
+      change d'.mem _ < _ ∧ d'.mem (stampBase x.arity + key) = U + 1 ∧
+        d'.mem (valBase x.arity + key) = d'.mem _
+      update_simp [hd'm]
+      exact hm
+  · update_simp [hd'm] at hst
     obtain ⟨t, ht, htk, htv⟩ := hInv.stamp_back key hkey hst
     have hne := hne_sub t ht
     refine ⟨t, hproc_step ▸ Finset.mem_insert_of_mem ht, htk, ?_⟩
-    rw [hd'm, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    update_simp [hd'm]
     exact htv
-  · rw [hd'm]
-    rcases Finset.mem_insert.mp (hproc_step ▸ ht₁) with rfl | ht₁ <;>
+  · rcases Finset.mem_insert.mp (hproc_step ▸ ht₁) with rfl | ht₁ <;>
       rcases Finset.mem_insert.mp (hproc_step ▸ ht₂) with rfl | ht₂
     · simp
     · have hne := hne_sub t₂ ht₂
-      rw [Function.update_self, Function.update_of_ne (by omega), ht0_val, hsf_eq]
+      update_simp [hd'm]
+      rw [ht0_val, hsf_eq]
       exact hInv.proc_iff t0 ht0_proc t₂ ht₂
     · have hne := hne_sub t₁ ht₁
-      rw [Function.update_self, Function.update_of_ne (by omega), ht0_val, hsf_eq]
+      update_simp [hd'm]
+      rw [ht0_val, hsf_eq]
       exact hInv.proc_iff t₁ ht₁ t0 ht0_proc
     · have hne1 := hne_sub t₁ ht₁
       have hne2 := hne_sub t₂ ht₂
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      update_simp [hd'm]
       exact hInv.proc_iff t₁ ht₁ t₂ ht₂
 
 private theorem canonInnerInv_miss (x : MCSP.Instance) {U U' bitJ sub : ℕ}
@@ -2564,8 +2488,7 @@ private theorem canonInnerInv_miss (x : MCSP.Instance) {U U' bitJ sub : ℕ}
   have hsub_ltN : sub < 2 ^ x.arity := ((mem_submaskSet_iff_subset hS_lt).mp hsubS).1
   have hrowU_lt_st := hrow_lt sub hsubS
   have hst_lt_val : ∀ k < 4 ^ x.arity, stampBase x.arity + k < valBase x.arity := fun k hk => by
-    dsimp only [stampBase, valBase]
-    omega
+    wram_omega
   have hstS_lt_val := hst_lt_val keyS (hpairKey_lt sub hsubS)
   obtain ⟨hstate', hproc_step⟩ := canonProc_step (n := x.arity) hsubS
   have hproc_sub : ∀ t ∈ canonProc x.arity U sub 1,
@@ -2579,15 +2502,12 @@ private theorem canonInnerInv_miss (x : MCSP.Instance) {U U' bitJ sub : ℕ}
     have hkeq : canonPairKey x.arity U' bitJ d0.mem t0 = keyS :=
       (hpairKey_iff t0 (hproc_sub t0 ht0_proc).1 sub hsubS).mpr ht0_eq
     exact hcur_ne (hkeq ▸ (hInv.proc_mem t0 ht0_proc).2.1)
-  have hwr_other : ∀ a, a ≠ idBase x.arity + (U <<< x.arity) + sub →
-      a ≠ valBase x.arity + keyS → a ≠ stampBase x.arity + keyS → d'.mem a = d.mem a :=
-    fun a h1 h2 h3 => by
-      rw [hd'm, Function.update_of_ne h1, Function.update_of_ne h2, Function.update_of_ne h3]
   have hread_proc : ∀ t ∈ canonProc x.arity U sub 1,
       d'.mem (idBase x.arity + (U <<< x.arity) + t) =
         d.mem (idBase x.arity + (U <<< x.arity) + t) := fun t ht => by
     have hlt := hrow_lt t (hproc_sub t ht).1
-    exact hwr_other _ (fun h => (hproc_sub t ht).2 (Nat.add_left_cancel h)) (by omega) (by omega)
+    have hne := (hproc_sub t ht).2
+    update_simp [hd'm]
   refine
     { base := hd'b, rU_eq := hd'U, rS_eq := hd'S, rRowU_eq := hd'RowU, rRowUp_eq := hd'RowUp
       rBitJ_eq := hd'BitJ, rStamp_eq := hd'Stamp, rSub_eq := hd'Sub, rDone_eq := hd'Done
@@ -2601,49 +2521,51 @@ private theorem canonInnerInv_miss (x : MCSP.Instance) {U U' bitJ sub : ℕ}
         have := hst_lt_val key hkey
         by_cases hkeq : key = keyS
         · subst hkeq
-          rw [hd'm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_self]
-        · rw [hwr_other _ (by omega) (by omega) (by omega)]
+          update_simp [hd'm]
+          exact le_rfl
+        · update_simp [hd'm]
           exact hInv.stamp_le key hkey
       frame := fun a ha => by
         have ha_lt : a < stampBase x.arity := by rcases ha with h1 | ⟨_, h2⟩ <;> omega
-        rw [hwr_other a (by rcases ha with h1 | ⟨h1, _⟩ <;> omega) (by omega) (by omega)]
+        have ha_ne : a ≠ idBase x.arity + (U <<< x.arity) + sub := by
+          rcases ha with h1 | ⟨h1, _⟩ <;> omega
+        update_simp [hd'm]
         exact hInv.frame a ha }
   · rw [hd'Next]
     rcases Finset.mem_insert.mp (hproc_step ▸ ht) with rfl | ht
     · change d'.mem _ < _ ∧ d'.mem (stampBase x.arity + keyS) = U + 1 ∧
         d'.mem (valBase x.arity + keyS) = d'.mem _
-      rw [hd'm]
-      refine ⟨by simp, ?_, ?_⟩
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_self]
-      · rw [Function.update_self, Function.update_of_ne (by omega), Function.update_self]
+      update_simp [hd'm]
+      exact ⟨Nat.lt_succ_self _, rfl, rfl⟩
     · set keyT := canonPairKey x.arity U' bitJ d0.mem t
       change d'.mem _ < _ ∧ d'.mem (stampBase x.arity + keyT) = U + 1 ∧
         d'.mem (valBase x.arity + keyT) = d'.mem _
       have hkne : keyT ≠ keyS := fun h => hcur_ne (h ▸ (hInv.proc_mem t ht).2.1)
       have hst_t := hst_lt_val keyT (hpairKey_lt t (hproc_sub t ht).1)
       have hm := hInv.proc_mem t ht
-      rw [hread_proc t ht, hwr_other (stampBase x.arity + keyT) (by omega) (by omega) (by omega),
-        hwr_other (valBase x.arity + keyT) (by omega) (by omega) (by omega)]
+      rw [hread_proc t ht]
+      update_simp [hd'm]
       exact ⟨Nat.lt_succ_of_lt hm.1, hm.2.1, hm.2.2⟩
   · have := hst_lt_val key hkey
     by_cases hkeq : key = keyS
     · subst hkeq
       refine ⟨sub, hproc_step ▸ Finset.mem_insert_self _ _, rfl, ?_⟩
-      rw [hd'm, Function.update_of_ne (by omega), Function.update_self, Function.update_self]
-    · rw [hwr_other _ (by omega) (by omega) (by omega)] at hst
+      update_simp [hd'm]
+    · update_simp [hd'm] at hst
       obtain ⟨t, ht, htk, htv⟩ := hInv.stamp_back key hkey hst
       refine ⟨t, hproc_step ▸ Finset.mem_insert_of_mem ht, htk, ?_⟩
-      rw [hread_proc t ht, hwr_other (valBase x.arity + key) (by omega) (by omega) (by omega)]
+      rw [hread_proc t ht]
+      update_simp [hd'm]
       exact htv
   · rcases Finset.mem_insert.mp (hproc_step ▸ ht₁) with rfl | ht₁ <;>
       rcases Finset.mem_insert.mp (hproc_step ▸ ht₂) with rfl | ht₂
     · simp
-    · rw [hread_proc t₂ ht₂, hd'm, Function.update_self]
+    · rw [hread_proc t₂ ht₂]
+      update_simp [hd'm]
       exact ⟨fun h => absurd h (ne_of_gt (hInv.proc_mem t₂ ht₂).1),
         fun h => absurd (h ▸ Finset.mem_image_of_mem _ ht₂) hsf_notmem⟩
-    · rw [hread_proc t₁ ht₁, hd'm, Function.update_self]
+    · rw [hread_proc t₁ ht₁]
+      update_simp [hd'm]
       exact ⟨fun h => absurd h (ne_of_lt (hInv.proc_mem t₁ ht₁).1),
         fun h => absurd (h.symm ▸ Finset.mem_image_of_mem _ ht₁) hsf_notmem⟩
     · rw [hread_proc t₁ ht₁, hread_proc t₂ ht₂]
@@ -2677,9 +2599,6 @@ private theorem exec_canonHashStoreCode (x : MCSP.Instance) {w U U' sub : ℕ} {
   have hn_pos : 0 < x.arity := Fin.pos j
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have h_idB : idBase x.arity = 3 * 2 ^ x.arity + 4 := rfl
-  have h_stB : stampBase x.arity = 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
-  have h_valB : valBase x.arity = 2 * 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
   set N := 2 ^ x.arity
   set S := N - 1 - U
   let bitJ := 2 ^ j.val
@@ -2701,9 +2620,9 @@ private theorem exec_canonHashStoreCode (x : MCSP.Instance) {w U U' sub : ℕ} {
       obdd_row_lt_of_lt hU'_lt hsub_add_ltN))
   dsimp only [bitJ] at hread1
   have hid0_lt := hc.id_lt U' hU'_lt sub hsub1 hn_pos
-  have hkey_lt : d0.mem (idBase x.arity + (U' <<< x.arity) + sub) <<< x.arity +
-      d0.mem (idBase x.arity + (U' <<< x.arity) + sub + bitJ) < 4 ^ x.arity :=
-    hpairKey_lt sub hsubS
+  set key := d0.mem (idBase x.arity + (U' <<< x.arity) + sub) <<< x.arity +
+    d0.mem (idBase x.arity + (U' <<< x.arity) + sub + bitJ)
+  have hkey_lt : key < 4 ^ x.arity := hpairKey_lt sub hsubS
   have hnext_lt : d.regs rNextId < N := by
     have hproc_ss : canonProc x.arity U sub 1 ⊂ submaskSet S :=
       (Finset.ssubset_iff_of_subset (by simp [canonProc, S, N])).mpr
@@ -2717,20 +2636,15 @@ private theorem exec_canonHashStoreCode (x : MCSP.Instance) {w U U' sub : ℕ} {
   have hshU' := obdd_shift_add_lt_four_pow hU'_ltN hsub_ltN
   have hshU'1 := obdd_shift_add_lt_four_pow hU'_ltN hsub_add_ltN
   have hshId0 := obdd_shift_add_lt_four_pow hid0_lt (Nat.two_pow_pos x.arity)
-  have hfa0 : Fits w (idBase x.arity + (U' <<< x.arity) + sub) := obdd_addr_fits hw (by omega)
+  have hfa0 : Fits w (idBase x.arity + (U' <<< x.arity) + sub) := obdd_addr_fits hw (by wram_omega)
   have hfa1 : Fits w (idBase x.arity + (U' <<< x.arity) + sub + bitJ) :=
-    obdd_addr_fits hw (by omega)
+    obdd_addr_fits hw (by wram_omega)
   have hfsh0 : Fits w (d0.mem (idBase x.arity + (U' <<< x.arity) + sub) <<< x.arity) :=
     obdd_addr_fits hw (by omega)
-  have hfkey : Fits w (d0.mem (idBase x.arity + (U' <<< x.arity) + sub) <<< x.arity +
-      d0.mem (idBase x.arity + (U' <<< x.arity) + sub + bitJ)) := obdd_addr_fits hw (by omega)
-  have hfsAddr : Fits w (stampBase x.arity +
-      (d0.mem (idBase x.arity + (U' <<< x.arity) + sub) <<< x.arity +
-        d0.mem (idBase x.arity + (U' <<< x.arity) + sub + bitJ))) := obdd_addr_fits hw (by omega)
-  have hfvAddr : Fits w (valBase x.arity +
-      (d0.mem (idBase x.arity + (U' <<< x.arity) + sub) <<< x.arity +
-        d0.mem (idBase x.arity + (U' <<< x.arity) + sub + bitJ))) := obdd_addr_fits hw (by omega)
-  have hfdst : Fits w (idBase x.arity + (U <<< x.arity) + sub) := obdd_addr_fits hw (by omega)
+  have hfkey : Fits w key := obdd_addr_fits hw (by omega)
+  have hfsAddr : Fits w (stampBase x.arity + key) := obdd_addr_fits hw (by wram_omega)
+  have hfvAddr : Fits w (valBase x.arity + key) := obdd_addr_fits hw (by wram_omega)
+  have hfdst : Fits w (idBase x.arity + (U <<< x.arity) + sub) := obdd_addr_fits hw (by wram_omega)
   have hfnext1 : Fits w (d.regs rNextId + 1) := obdd_addr_fits hw (by omega)
   have hdb := hInv.base
   let st' : ℕ × ℕ := if sub = 0 then (0, 0) else ((sub - 1) &&& S, 1)
@@ -2828,7 +2742,7 @@ private theorem exec_canonOuterSetupCode (x : MCSP.Instance) {w U : ℕ}
   have h24 := obdd_two_pow_le_four_pow x.arity
   set S := 2 ^ x.arity - 1 - U
   set U' := U &&& (U - 1)
-  have hU'_lt : U' < U := by have : 0 < 2 ^ j.val := Nat.two_pow_pos j.val; omega
+  have hU'_lt : U' < U := hU'_eq ▸ Nat.sub_lt hUpos (Nat.two_pow_pos j.val)
   have hU'_ltN : U' < 2 ^ x.arity := lt_trans hU'_lt hUlt
   have hS_sub : S ∈ submaskSet S := by rw [mem_submaskSet_iff, Nat.and_self]
   have hshU : U <<< x.arity < 4 ^ x.arity := by
@@ -2841,10 +2755,8 @@ private theorem exec_canonOuterSetupCode (x : MCSP.Instance) {w U : ℕ}
   have hfbitJ : Fits w (2 ^ j.val) := obdd_addr_fits hw (by omega)
   have hfshU : Fits w (U <<< x.arity) := obdd_addr_fits hw (by omega)
   have hfshU' : Fits w (U' <<< x.arity) := obdd_addr_fits hw (by omega)
-  have hfrowU : Fits w (idBase x.arity + (U <<< x.arity)) :=
-    obdd_addr_fits hw (by dsimp only [idBase]; omega)
-  have hfrowUp : Fits w (idBase x.arity + (U' <<< x.arity)) :=
-    obdd_addr_fits hw (by dsimp only [idBase]; omega)
+  have hfrowU : Fits w (idBase x.arity + (U <<< x.arity)) := obdd_addr_fits hw (by wram_omega)
+  have hfrowUp : Fits w (idBase x.arity + (U' <<< x.arity)) := obdd_addr_fits hw (by wram_omega)
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   have hfStamp : Fits w (U + 1) := obdd_addr_fits hw (by omega)
@@ -2894,14 +2806,14 @@ private theorem exec_canonInnerLoop (x : MCSP.Instance) {w U U' : ℕ} {j : Fin 
         (2 ^ (x.arity - (maskToFinset (n := x.arity) U).card) * (21 + 2) + 2) ∧
       CanonInnerInv x U U' (2 ^ j.val) d0 st'.1 st'.2 z ∧ ¬Cond.Holds (.lt rZero rDone) z := by
   set S := 2 ^ x.arity - 1 - U
-  have hS_lt : S < 2 ^ x.arity := by have := Nat.one_le_two_pow (n := x.arity); omega
+  have hS_lt : S < 2 ^ x.arity :=
+    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (Nat.two_pow_pos x.arity) Nat.zero_lt_one)
   let μ : ℕ × ℕ → ℕ := fun st =>
     if st.2 = 1 then ((submaskSet S).filter (· ≤ st.1)).card else 0
   have hμ_init : μ (S, 1) = 2 ^ (x.arity - (maskToFinset (n := x.arity) U).card) := by
     simp only [μ, ↓reduceIte]
-    have hfilt : (submaskSet S).filter (· ≤ S) = submaskSet S := by
-      ext t; simp only [Finset.mem_filter, and_iff_left_iff_imp]
-      intro ht; have := mem_submaskSet_iff.mp ht; rw [← this]; exact Nat.and_le_right
+    have hfilt : (submaskSet S).filter (· ≤ S) = submaskSet S :=
+      Finset.filter_true_of_mem fun t ht => mem_submaskSet_iff.mp ht ▸ Nat.and_le_right
     rw [hfilt, card_submaskSet hS_lt, maskToFinset_compl hUlt, Finset.card_compl, Fintype.card_fin]
   rw [← hμ_init]
   refine ExecWithin.loop_invariant_state (T := 21)
@@ -2918,14 +2830,15 @@ private theorem exec_canonInnerLoop (x : MCSP.Instance) {w U U' : ℕ} {j : Fin 
   let st' : ℕ × ℕ := if sub = 0 then (0, 0) else ((sub - 1) &&& S, 1)
   have hrem_dec : μ st' < μ (sub, 1) := by
     by_cases hsub0 : sub = 0
-    · subst hsub0; simp only [st', ↓reduceIte, μ]
+    · subst hsub0
+      simp only [st', ↓reduceIte, μ]
       exact Finset.card_pos.mpr ⟨0, Finset.mem_filter.mpr ⟨hsubS, le_rfl⟩⟩
     · simp only [st', hsub0, ↓reduceIte, μ]
       obtain ⟨_, hstep_lt, _⟩ := submask_step_spec hsubS (by omega)
       refine Finset.card_lt_card ?_
       rw [Finset.ssubset_iff_of_subset]
       · exact ⟨sub, Finset.mem_filter.mpr ⟨hsubS, le_rfl⟩,
-          fun h => by have := (Finset.mem_filter.mp h).2; omega⟩
+          fun h => Nat.not_le.mpr hstep_lt (Finset.mem_filter.mp h).2⟩
       · intro t ht
         obtain ⟨htS, htle⟩ := Finset.mem_filter.mp ht
         exact Finset.mem_filter.mpr ⟨htS, htle.trans hstep_lt.le⟩
@@ -2979,11 +2892,10 @@ private theorem exec_canonOuterBody (x : MCSP.Instance) {w U : ℕ}
       _ = 2 ^ (maskToFinset (n := x.arity) S).card := card_submaskSet hS_lt
       _ ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos
         ((Finset.card_le_univ _).trans_eq (Fintype.card_fin x.arity))
-  have hfcntU : Fits w (cntBase x.arity + U) := obdd_addr_fits hw (by dsimp only [cntBase]; omega)
+  have hfcntU : Fits w (cntBase x.arity + U) := obdd_addr_fits hw (by wram_omega)
   have hfU1' : Fits w (U + 1) := obdd_addr_fits hw (by omega)
   have hcnt_lt_id : ∀ V < N, cntBase x.arity + V < idBase x.arity := fun V hV => by
-    dsimp only [cntBase, idBase]
-    omega
+    wram_omega
   have hcntU_lt_row (V sub : ℕ) : cntBase x.arity + U < idBase x.arity + (V <<< x.arity) + sub :=
     Nat.lt_of_lt_of_le (hcnt_lt_id U hUlt)
       (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))
@@ -3020,14 +2932,11 @@ private theorem exec_canonOuterBody (x : MCSP.Instance) {w U : ℕ}
         hInvZ.frame _ (Or.inl (obdd_row_lt_of_lt (by omega) hlt₂))]
       exact hc.id_iff V (by omega) sub₁ hsub₁ sub₂ hsub₂
   · intro key hkey
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by dsimp only [cntBase, stampBase]; omega)]
+    update_simp
     exact hInvZ.stamp_le key hkey
   · intro t ht
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by dsimp only [cntBase]; omega),
-      hInvZ.frame _ (Or.inl (lt_of_lt_of_le (by dsimp only [idBase]; omega)
-        (Nat.le_add_right _ _)))]
+    update_simp
+    rw [hInvZ.frame _ (Or.inl (lt_of_lt_of_le (by wram_omega) (Nat.le_add_right _ _)))]
     exact hc.table_eq t ht
 
 /-- Execution of the shared `canonicalizeCode` across all `3 ^ x.arity` subcubes. -/
@@ -3061,7 +2970,7 @@ private theorem exec_canonicalizeCode (x : MCSP.Instance) {w : ℕ}
       omega
     · intro rem U d ⟨hsum, hU1, hdb, hdU, hcd⟩
       have hUlt : U < N := by omega
-      refine ⟨by simp only [Cond.holds_lt, hdU, hdb.twoN]; exact hUlt, ?_⟩
+      refine ⟨by simpa only [Cond.holds_lt, hdU, hdb.twoN] using hUlt, ?_⟩
       obtain ⟨y, hy, hyb, hyU, hyc⟩ := exec_canonOuterBody x hw hU1 hUlt hdb hdU hcd
       refine ⟨y, hy.mono (by dsimp only [charge]; omega), by omega, by omega, hyb, hyU, hyc⟩
     · refine ⟨by omega, le_rfl, ?_, by wram_simp, by wram_simp [hc2]⟩
@@ -3107,7 +3016,7 @@ private theorem widthDP_le_two_pow {n : ℕ} (f : BooleanFunction n) (T : Finset
       ((Finset.card_le_univ T).trans_eq (Fintype.card_fin n))), ?_⟩
     obtain ⟨v, hv⟩ := hne
     exact (Finset.inf'_le (f := fun i => widthDP f (T.erase i)) hv).trans
-      (ih (T.erase v) (by rw [Finset.card_erase_of_mem hv, hk]; omega))
+      (ih (T.erase v) (by simpa [hk] using Finset.card_erase_of_mem hv))
 
 private def WidthDPInv (x : MCSP.Instance) (lim : ℕ) (d : Data 28) : Prop :=
   1 ≤ lim ∧
@@ -3135,7 +3044,6 @@ private theorem exec_widthInnerBody (x : MCSP.Instance) {w S i : ℕ} {mem0 : �
       WidthInnerInv x S mem0 (i + 1) z ∧ z.regs rRowU = i + 1 := by
   obtain ⟨hdb, hdU, hdi, hdbit, hdsub, hdmem⟩ := hd
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have h_dpB : dpBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
   let fi : Fin x.arity := ⟨i, hilt⟩
   have h2i_lt : 2 ^ i < 2 ^ x.arity := Nat.pow_lt_pow_right Nat.one_lt_two hilt
   have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := by
@@ -3149,7 +3057,7 @@ private theorem exec_widthInnerBody (x : MCSP.Instance) {w S i : ℕ} {mem0 : �
   have hfi1 : Fits w (i + 1) := obdd_addr_fits hw (by omega)
   have hf2i1 : Fits w (2 ^ (i + 1)) := obdd_addr_fits hw (by omega)
   have hfSsub : Fits w (S - 2 ^ i) := obdd_addr_fits hw (by omega)
-  have hfdpSub : Fits w (dpBase x.arity + (S - 2 ^ i)) := obdd_addr_fits hw (by omega)
+  have hfdpSub : Fits w (dpBase x.arity + (S - 2 ^ i)) := obdd_addr_fits hw (by wram_omega)
   have hbit1 : ¬S &&& 2 ^ i = 0 →
       d.mem (dpBase x.arity + (S - 2 ^ i)) =
         widthDP x.function ((maskToFinset (n := x.arity) S).erase fi) ∧
@@ -3200,15 +3108,8 @@ private theorem exec_widthOuterBody (x : MCSP.Instance) {w S : ℕ}
       WidthDPInv x (S + 1) z ∧ z.regs rU = S + 1 := by
   obtain ⟨hS_pos, hyb, hyU, hydp, hycnt⟩ := hy
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have hS_ne : (maskToFinset (n := x.arity) S).Nonempty := by
-    obtain ⟨j, hj, _⟩ := exists_min_testBit_of_pos (by omega : 0 < S)
-    have hjlt : j < x.arity := by
-      by_contra hge
-      have hf := Nat.testBit_lt_two_pow
-        (hS_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (Nat.le_of_not_lt hge)))
-      rw [hj] at hf
-      exact Bool.noConfusion hf
-    exact ⟨⟨j, hjlt⟩, by simp [maskToFinset, hj]⟩
+  have hS_ne : (maskToFinset (n := x.arity) S).Nonempty :=
+    maskToFinset_nonempty_of_pos hS_pos hS_lt
   have hfN1 : Fits w (2 ^ x.arity + 1) := obdd_addr_fits hw (by omega)
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
@@ -3216,12 +3117,11 @@ private theorem exec_widthOuterBody (x : MCSP.Instance) {w S : ℕ}
   refine (WP.seq ?_).exists_execWithin
   wram_exec [hyb.twoN, hyb.one, hyb.n, hyb.all, hyb.cntB, hyb.dpB, hyU]
   refine WP.name fun d2 hd2 => ?_
-  have hd2_rRowU : d2.regs rRowU = 0 := by subst hd2; wram_simp
+  have hd2_rRowU : d2.regs rRowU = 0 := by wram_simp [hd2]
   have hd2_Iin : WidthInnerInv x S y.mem 0 d2 := by
     subst hd2
     refine ⟨by repeat (first | exact hyb | apply BaseRegs.st _ (by decide)),
-      by wram_simp [hyU], by wram_simp, by wram_simp [Nat.pow_zero], ?_,
-      by simp only [Data.set_mem]⟩
+      by wram_simp [hyU], by wram_simp, by wram_simp [Nat.pow_zero], ?_, rfl⟩
     wram_simp [widthMinUpTo, Nat.not_lt_zero, Finset.filter_false, Finset.not_nonempty_empty,
       dite_false]
   have hinner : ∃ z1, ExecWithin w (.loop (.lt rRowU rN) widthInnerBody) d2 z1
@@ -3248,8 +3148,8 @@ private theorem exec_widthOuterBody (x : MCSP.Instance) {w S : ℕ}
     rw [hz1mem, hycnt (2 ^ x.arity - 1 - S) (by omega), maskToFinset_compl hS_lt]
   have hfallS : Fits w (2 ^ x.arity - 1 - S) := obdd_addr_fits hw (by omega)
   have hfcntS : Fits w (cntBase x.arity + (2 ^ x.arity - 1 - S)) :=
-    obdd_addr_fits hw (by dsimp only [cntBase]; omega)
-  have hfdpS : Fits w (dpBase x.arity + S) := obdd_addr_fits hw (by dsimp only [dpBase]; omega)
+    obdd_addr_fits hw (by wram_omega)
+  have hfdpS : Fits w (dpBase x.arity + S) := obdd_addr_fits hw (by wram_omega)
   have hfS1 : Fits w (S + 1) := obdd_addr_fits hw (by omega)
   have hupd_mem (v : ℕ) (hmax_eq : widthDP x.function (maskToFinset (n := x.arity) S) = v) :
       (∀ T < S + 1, Function.update z1.mem (dpBase x.arity + S) v (dpBase x.arity + T) =
@@ -3260,31 +3160,27 @@ private theorem exec_widthOuterBody (x : MCSP.Instance) {w S : ℕ}
     · by_cases hTS : T = S
       · subst hTS
         rw [Function.update_self, hmax_eq]
-      · rw [Function.update_of_ne (by omega), hz1mem]
+      · update_simp
+        rw [hz1mem]
         exact hydp T (by omega)
-    · rw [Function.update_of_ne (by dsimp only [cntBase, dpBase]; omega), hz1mem]
+    · update_simp
+      rw [hz1mem]
       exact hycnt U hU
+  have hfinish (v : ℕ) (hv : widthDP x.function (maskToFinset (n := x.arity) S) = v)
+      {d' : Data 28} (hdb' : BaseRegs x d') (hdU' : d'.regs rU = S + 1)
+      (hdm' : d'.mem = Function.update z1.mem (dpBase x.arity + S) v) :
+      WidthDPInv x (S + 1) d' ∧ d'.regs rU = S + 1 := by
+    obtain ⟨hdp_u, hcnt_u⟩ := hupd_mem v hv
+    exact ⟨⟨by omega, hdb', hdU', fun T hT => hdm' ▸ hdp_u T hT, fun U hU => hdm' ▸ hcnt_u U hU⟩,
+      hdU'⟩
   wram_exec [hz1b.all, hz1b.cntB, hz1b.dpB, hz1b.one, hz1U, hz1sub, hcnt_comp, hmin_all]
-  · have hlt_cur : (maskToFinset (n := x.arity) S).inf' hS_ne
-        (fun v => widthDP x.function ((maskToFinset (n := x.arity) S).erase v)) <
-        (subfunctions x.function (maskToFinset (n := x.arity) S)ᶜ).card := ‹_›
-    obtain ⟨hdp_u, hcnt_u⟩ := hupd_mem _
-      (by rw [widthDP_eq_of_nonempty x.function hS_ne, max_eq_left hlt_cur.le])
-    refine ⟨⟨by omega,
-      by repeat (first | exact hz1b | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)),
-      by wram_simp,
-      fun T hT => by simpa only [Data.set_mem, Data.write_mem] using hdp_u T hT,
-      fun U hU => by simpa only [Data.set_mem, Data.write_mem] using hcnt_u U hU⟩, by wram_simp⟩
-  · have hge_cur : ¬(maskToFinset (n := x.arity) S).inf' hS_ne
-        (fun v => widthDP x.function ((maskToFinset (n := x.arity) S).erase v)) <
-        (subfunctions x.function (maskToFinset (n := x.arity) S)ᶜ).card := ‹_›
-    obtain ⟨hdp_u, hcnt_u⟩ := hupd_mem _
-      (by rw [widthDP_eq_of_nonempty x.function hS_ne, max_eq_right (Nat.le_of_not_lt hge_cur)])
-    refine ⟨⟨by omega,
-      by repeat (first | exact hz1b | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)),
-      by wram_simp,
-      fun T hT => by simpa only [Data.set_mem, Data.write_mem] using hdp_u T hT,
-      fun U hU => by simpa only [Data.set_mem, Data.write_mem] using hcnt_u U hU⟩, by wram_simp⟩
+  · exact hfinish _ ((widthDP_eq_of_nonempty x.function hS_ne).trans (max_eq_left (le_of_lt ‹_›)))
+      (by repeat (first | exact hz1b | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)))
+      (by wram_simp) (by simp only [Data.set_mem, Data.write_mem])
+  · exact hfinish _
+      ((widthDP_eq_of_nonempty x.function hS_ne).trans (max_eq_right (Nat.le_of_not_lt ‹_›)))
+      (by repeat (first | exact hz1b | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)))
+      (by wram_simp) (by simp only [Data.set_mem, Data.write_mem])
 
 /-- Execution of `widthDPCode` starting from the canonicalized subcube table. -/
 private theorem exec_widthDPCode (x : MCSP.Instance) {w : ℕ}
@@ -3295,8 +3191,7 @@ private theorem exec_widthDPCode (x : MCSP.Instance) {w : ℕ}
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h24 := obdd_two_pow_le_four_pow x.arity
   set N := 2 ^ x.arity
-  have hfcntAll : Fits w (cntBase x.arity + (N - 1)) :=
-    obdd_addr_fits hw (by dsimp only [cntBase]; omega)
+  have hfcntAll : Fits w (cntBase x.arity + (N - 1)) := obdd_addr_fits hw (by wram_omega)
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   have hcnt_all : d0.mem (cntBase x.arity + (N - 1)) = widthDP x.function ∅ := by
     rw [hc.cnt (N - 1) (by omega), widthDP_empty, maskToFinset_all]
@@ -3304,7 +3199,7 @@ private theorem exec_widthDPCode (x : MCSP.Instance) {w : ℕ}
   refine (WP.seq ?_).exists_execWithin
   wram_exec [hb.cntB, hb.all, hb.dpB, hcnt_all]
   refine WP.name fun d1 hd1 => ?_
-  have hd1_rU : d1.regs rU = 1 := by subst hd1; wram_simp
+  have hd1_rU : d1.regs rU = 1 := hd1 ▸ (by wram_simp)
   have hd1_I : WidthDPInv x 1 d1 := by
     subst hd1
     refine ⟨le_rfl,
@@ -3315,8 +3210,7 @@ private theorem exec_widthDPCode (x : MCSP.Instance) {w : ℕ}
       rw [maskToFinset_zero]
       simpa only [Data.set_mem, Data.write_mem, Nat.add_zero, Function.update_self] using hcnt_all
     · intro U hU
-      simp only [Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by dsimp only [cntBase, dpBase]; omega)]
+      update_simp
       exact hc.cnt U hU
   have hloop : ∃ z, ExecWithin w (.loop (.lt rU rTwoN) widthOuterBody) d1 z
       ((N - 1) * ((13 * x.arity + 21) + 2) + 2) ∧ WidthDPInv x N z ∧ z.regs rU = N := by
@@ -3428,13 +3322,13 @@ private theorem card_stampedNodeIds_all (x : MCSP.Instance) {mem0 memId : ℕ �
       levelNodes x.function (maskToFinset (n := x.arity) S') fi := by
   let N := 2 ^ x.arity
   let U := N - 1 - S'
-  have hU_lt : U < N := by have := Nat.one_le_two_pow (n := x.arity); omega
+  have hU_lt : U < N :=
+    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (Nat.two_pow_pos x.arity) Nat.zero_lt_one)
   have hS'_eq : N - 1 - U = S' := by omega
   have hmaskU : maskToFinset (n := x.arity) U = (maskToFinset (n := x.arity) S')ᶜ := by
     simpa only [U, N] using maskToFinset_compl hS'
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have hN2 : 2 ^ x.arity * 2 ^ x.arity = 4 ^ x.arity := by
-    rw [← pow_add, show x.arity + x.arity = 2 * x.arity by omega, pow_mul]; norm_num
+  have hN2 : 2 ^ x.arity * 2 ^ x.arity = 4 ^ x.arity := (mul_pow 2 2 x.arity).symm
   have hmem_sub : ∀ sub ∈ submaskSet S',
       mem0 (idBase x.arity + (U <<< x.arity) + sub) =
         memId (idBase x.arity + (U <<< x.arity) + sub) := by
@@ -3445,10 +3339,10 @@ private theorem card_stampedNodeIds_all (x : MCSP.Instance) {mem0 memId : ℕ �
       have hmul : U * 2 ^ x.arity ≤ (2 ^ x.arity - 1) * 2 ^ x.arity :=
         Nat.mul_le_mul_right (2 ^ x.arity) (by dsimp only [U, N]; omega)
       have hmul2 : (2 ^ x.arity - 1) * 2 ^ x.arity + 2 ^ x.arity = 4 ^ x.arity := by
-        rw [Nat.sub_mul, Nat.one_mul, hN2]; have := obdd_two_pow_le_four_pow x.arity; omega
+        rw [Nat.sub_mul, Nat.one_mul, hN2]
+        exact Nat.sub_add_cancel (obdd_two_pow_le_four_pow x.arity)
       omega
-    exact hmem_id _ (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))
-      (by dsimp only [idBase, stampBase]; omega)
+    exact hmem_id _ (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)) (by wram_omega)
   let P := (submaskSet S').filter fun sub => isNonRedSub x S' fi sub
   let gId : ℕ → ℕ := fun sub => mem0 (idBase x.arity + (U <<< x.arity) + sub)
   let gFun : ℕ → BooleanFunction x.arity := subfunAt x.function U
@@ -3456,8 +3350,8 @@ private theorem card_stampedNodeIds_all (x : MCSP.Instance) {mem0 memId : ℕ �
     have h1 : ∀ a ∈ P, ∀ b ∈ P, gId a = gId b ↔ gFun a = gFun b := fun a ha b hb => by
       have haS : a ∈ submaskSet S' := (Finset.mem_filter.mp ha).1
       have hbS : b ∈ submaskSet S' := (Finset.mem_filter.mp hb).1
-      have ha' : a ∈ submaskSet (N - 1 - U) := by rw [hS'_eq]; exact haS
-      have hb' : b ∈ submaskSet (N - 1 - U) := by rw [hS'_eq]; exact hbS
+      have ha' : a ∈ submaskSet (N - 1 - U) := hS'_eq.symm ▸ haS
+      have hb' : b ∈ submaskSet (N - 1 - U) := hS'_eq.symm ▸ hbS
       dsimp only [gId, gFun]
       rw [hmem_sub a haS, hmem_sub b hbS]
       exact hc.id_iff U hU_lt a ha' b hb'
@@ -3612,8 +3506,8 @@ private theorem nodeCheckPost_keep (x : MCSP.Instance) {mem0 : ℕ → ℕ} {S e
     (hr rEpoch (by simp)).trans hInv.rEpoch_eq, (hr rSub (by simp)).trans hInv.rSub_eq,
     (hr rDone (by simp)).trans hdDone, hSt,
     (hr rNextId (by simp)).trans (by rw [hInv.rNextId_eq, hst_eq]),
-    fun key hkey => by rw [hm, hst_eq]; exact hInv.stamp_spec key hkey,
-    fun a ha => by rw [hm]; exact hInv.frame a ha⟩
+    fun key hkey => by simpa only [hm, hst_eq] using hInv.stamp_spec key hkey,
+    fun a ha => hm ▸ hInv.frame a ha⟩
 
 /-- First half of `nodeInnerBody`: checks non-redundancy of submask `rStamp` and deduplicates its
 canonical ID via `stampTable` at `epoch`. -/
@@ -3633,9 +3527,6 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
   intro S' cur P'
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have h_idB : idBase x.arity = 3 * 2 ^ x.arity + 4 := rfl
-  have h_stB : stampBase x.arity = 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
-  have h_valB : valBase x.arity = 2 * 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
   let Uafter := 2 ^ x.arity - 1 - S
   let Ubefore := 2 ^ x.arity - 1 - S'
   have hS'_lt : S' < 2 ^ x.arity := lt_of_le_of_lt (Nat.sub_le S _) hS_lt
@@ -3648,13 +3539,15 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
   have hUb_sh := obdd_shift_add_lt_four_pow (by omega : Ubefore < 2 ^ x.arity) hcur_lt
   have hUa_sh := obdd_shift_add_lt_four_pow (by omega : Uafter < 2 ^ x.arity) hcur_lt
   have hUa_sh1 := obdd_shift_add_lt_four_pow (by omega : Uafter < 2 ^ x.arity) hcur_add_lt
-  have hf_a0 : Fits w (idBase x.arity + (Uafter <<< x.arity) + cur) := obdd_addr_fits hw (by omega)
+  have hf_a0 : Fits w (idBase x.arity + (Uafter <<< x.arity) + cur) :=
+    obdd_addr_fits hw (by wram_omega)
   have hf_a1 : Fits w (idBase x.arity + (Uafter <<< x.arity) + cur + 2 ^ fi.val) :=
-    obdd_addr_fits hw (by omega)
-  have hf_ab : Fits w (idBase x.arity + (Ubefore <<< x.arity) + cur) := obdd_addr_fits hw (by omega)
+    obdd_addr_fits hw (by wram_omega)
+  have hf_ab : Fits w (idBase x.arity + (Ubefore <<< x.arity) + cur) :=
+    obdd_addr_fits hw (by wram_omega)
   have hmem_at : ∀ U t, U <<< x.arity + t < 4 ^ x.arity →
       d.mem (idBase x.arity + (U <<< x.arity) + t) = mem0 (idBase x.arity + (U <<< x.arity) + t) :=
-    fun U t hlt => hInv.frame _ (by omega)
+    fun U t hlt => hInv.frame _ (by wram_omega)
   have hmem_a0 := hmem_at Uafter cur hUa_sh
   have hmem_a1 : d.mem (idBase x.arity + (Uafter <<< x.arity) + cur + 2 ^ fi.val) =
       mem0 (idBase x.arity + (Uafter <<< x.arity) + (cur + 2 ^ fi.val)) :=
@@ -3663,7 +3556,8 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
   have hmem_ab := hmem_at Ubefore cur hUb_sh
   have hid_eq : ∀ U t, U <<< x.arity + t < 4 ^ x.arity →
       mem0 (idBase x.arity + (U <<< x.arity) + t) = memId (idBase x.arity + (U <<< x.arity) + t) :=
-    fun U t hlt => hmem_id _ (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)) (by omega)
+    fun U t hlt =>
+      hmem_id _ (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)) (by wram_omega)
   dsimp only [Uafter, Ubefore, S', cur] at hmem_a0 hmem_a1 hmem_ab
   set idCur := mem0 (idBase x.arity + ((2 ^ x.arity - 1 - (S - 2 ^ fi.val)) <<< x.arity) +
     d.regs rStamp)
@@ -3671,7 +3565,7 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
     change mem0 (idBase x.arity + (Ubefore <<< x.arity) + cur) < 2 ^ x.arity
     rw [hid_eq Ubefore cur hUb_sh]
     exact hc.id_lt Ubefore (by omega) cur hcur_Ub (Fin.pos fi)
-  have hf_st : Fits w (stampBase x.arity + idCur) := obdd_addr_fits hw (by omega)
+  have hf_st : Fits w (stampBase x.arity + idCur) := obdd_addr_fits hw (by wram_omega)
   have hcard_le := card_stampedNodeIds_le x mem0 hS'_lt fi d
   dsimp only [S'] at hcard_le
   have hf_next1 : Fits w (d.regs rNextId + 1) := hInv.rNextId_eq ▸ obdd_addr_fits hw (by omega)
@@ -3688,13 +3582,11 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
   wram_exec [nodeCheckCountCode, hInv.rRowUp_eq, hInv.rBitJ_eq, hInv.rTmp4_eq,
     hInv.base.stampB, hInv.base.one, hInv.rEpoch_eq, hmem_a0, hmem_a1, hmem_ab]
   · refine nodeCheckPost_keep x hInv hdDone
-      (by rintro r (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> wram_simp)
-      (by wram_simp) (by simp only [Data.set_mem]) ?_
+      (by rintro r (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> wram_simp) (by wram_simp) rfl ?_
     simp only [stampedNodeIds, P', S', cur, Finset.filter_insert,
       ite_eq_right (fun h => hnr_iff.mp h ‹_›)]
   · refine nodeCheckPost_keep x hInv hdDone
-      (by rintro r (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> wram_simp)
-      (by wram_simp) (by simp only [Data.set_mem]) ?_
+      (by rintro r (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> wram_simp) (by wram_simp) rfl ?_
     simp only [stampedNodeIds, P', S', cur, Finset.filter_insert,
       ite_eq_left (hnr_iff.mpr ‹_›), Finset.image_insert]
     exact Finset.insert_eq_of_mem ((hInv.stamp_spec idCur (lt_of_lt_of_le hidCur_lt h24)).1.mp ‹_›)
@@ -3713,17 +3605,17 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
       by wram_simp [hdDone], by wram_simp [cur],
       by wram_simp [hInv.rNextId_eq, hst_ins, Finset.card_insert_of_notMem hid_notmem], ?_, ?_⟩
     · intro key hkey
-      simp only [Data.set_mem, Data.write_mem]
       by_cases hkeq : key = idCur
       · subst hkeq
-        rw [Function.update_self, hst_ins]
+        update_simp
+        rw [hst_ins]
         exact ⟨by simp, le_rfl⟩
-      · rw [Function.update_of_ne (by omega), hst_ins, Finset.mem_insert]
+      · update_simp
+        rw [hst_ins, Finset.mem_insert]
         exact ⟨(hInv.stamp_spec key hkey).1.trans (or_iff_right hkeq).symm,
           (hInv.stamp_spec key hkey).2⟩
     · intro a ha
-      simp only [Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact hInv.frame a ha
 
 /-- Second half of `nodeInnerBody`: advances `rStamp` to the next submask of `rS`. -/
@@ -3748,8 +3640,8 @@ private theorem exec_nodeSubStepCode (x : MCSP.Instance) {w S : ℕ} {fi : Fin x
   have hS'_lt : S' < 2 ^ x.arity := lt_of_le_of_lt (Nat.sub_le S _) hS_lt
   have hcur_lt : cur < 2 ^ x.arity := ((mem_submaskSet_iff_subset hS'_lt).mp hcur).1
   have hf_sub : Fits w (cur - 1) := obdd_addr_fits hw (by omega)
-  have hf_and : Fits w ((cur - 1) &&& S') :=
-    obdd_addr_fits hw (by have := Nat.and_le_right (n := cur - 1) (m := S'); omega)
+  have hf_and : Fits w ((cur - 1) &&& S') := obdd_addr_fits hw
+    (by linarith [Nat.and_le_right (n := cur - 1) (m := S'), obdd_two_pow_le_four_pow x.arity])
   refine (WP.mono' (Q := fun y t => t ≤ 4 ∧
       y.regs rU = d.regs rU ∧ y.regs rS = S' ∧ y.regs rRowU = d.regs rRowU ∧
       y.regs rBitJ = d.regs rBitJ ∧ y.regs rRowUp = d.regs rRowUp ∧
@@ -3840,7 +3732,7 @@ private theorem exec_nodeInnerLoop (x : MCSP.Instance) {w S epoch best : ℕ}
           rEpoch_eq := hy2Ep.trans hy1Ep, rSub_eq := hy2Sub.trans hy1Sub,
           rDone_le := hy2Done, rStamp_mem := hy2StMem,
           rNextId_eq := by rw [hy2Next, hy1Next, hy2Proc'],
-          stamp_spec := fun key hkey => by rw [hy2Mem, hy2Proc']; exact hy1Stamp key hkey,
+          stamp_spec := fun key hkey => hy2Mem ▸ hy2Proc'.symm ▸ hy1Stamp key hkey,
           frame := fun a ha => hy2Mem ▸ hy1Fr a ha }
       have hμ_lt : μ y2 < μ d := by
         dsimp only [μ]
@@ -3881,23 +3773,23 @@ private theorem exec_nodeMidSetupCode (x : MCSP.Instance) {w S epoch best : ℕ}
   let allM := 2 ^ x.arity - 1
   let S' := S - 2 ^ fi.val
   have hS'_lt : S' < 2 ^ x.arity := lt_of_le_of_lt (Nat.sub_le S _) hS_lt
-  have hUa_lt : allM - S < 2 ^ x.arity := by dsimp only [allM]; omega
-  have hUb_lt : allM - S' < 2 ^ x.arity := by dsimp only [allM]; omega
+  have hUa_lt : allM - S < 2 ^ x.arity := by omega
+  have hUb_lt : allM - S' < 2 ^ x.arity := by omega
   have hsh_lt (U : ℕ) (hU : U < 2 ^ x.arity) : U <<< x.arity < 4 ^ x.arity := by
     simpa only [Nat.add_zero] using obdd_shift_add_lt_four_pow hU (Nat.two_pow_pos x.arity)
+  have hshUa := hsh_lt _ hUa_lt
+  have hshUb := hsh_lt _ hUb_lt
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   have hfS' : Fits w S' := obdd_addr_fits hw (by omega)
   have hfUa : Fits w (allM - S) := obdd_addr_fits hw (by omega)
   have hfUb : Fits w (allM - S') := obdd_addr_fits hw (by omega)
-  have hfUaSh : Fits w ((allM - S) <<< x.arity) :=
-    obdd_addr_fits hw (by have := hsh_lt _ hUa_lt; omega)
-  have hfUbSh : Fits w ((allM - S') <<< x.arity) :=
-    obdd_addr_fits hw (by have := hsh_lt _ hUb_lt; omega)
+  have hfUaSh : Fits w ((allM - S) <<< x.arity) := obdd_addr_fits hw (by omega)
+  have hfUbSh : Fits w ((allM - S') <<< x.arity) := obdd_addr_fits hw (by omega)
   have hfRowUp : Fits w (idBase x.arity + ((allM - S) <<< x.arity)) :=
-    obdd_addr_fits hw (by dsimp only [idBase]; have := hsh_lt _ hUa_lt; omega)
+    obdd_addr_fits hw (by wram_omega)
   have hfTmp4 : Fits w (idBase x.arity + ((allM - S') <<< x.arity)) :=
-    obdd_addr_fits hw (by dsimp only [idBase]; have := hsh_lt _ hUb_lt; omega)
+    obdd_addr_fits hw (by wram_omega)
   have hS'_self : S' ∈ submaskSet S' :=
     (mem_submaskSet_iff_subset hS'_lt).mpr ⟨hS'_lt, subset_rfl⟩
   refine (WP.mono' (Q := fun y t => t ≤ 10 ∧
@@ -3966,7 +3858,7 @@ private theorem exec_nodeMidPostCode (x : MCSP.Instance) {w S epoch best : ℕ}
   have h4n : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by omega)
   have h24 := obdd_two_pow_le_four_pow x.arity
   have hf_dp : Fits w (dpBase x.arity + (S - 2 ^ fi.val)) :=
-    obdd_addr_fits hw (by dsimp only [dpBase]; omega)
+    obdd_addr_fits hw (by wram_omega)
   have hcand_lt : nodeDP x.function ((maskToFinset (n := x.arity) S).erase fi) +
       levelNodes x.function ((maskToFinset (n := x.arity) S).erase fi) fi < 2 ^ x.arity :=
     nodeDP_add_levelNodes_lt x.function (maskToFinset (n := x.arity) S) fi
@@ -4018,8 +3910,7 @@ private theorem obdd_epoch_fits {n w e : ℕ} (hw : 2 * n + 4 ≤ w)
   have h4n : 1 ≤ 4 ^ n := Nat.one_le_pow _ _ (by omega)
   have hn2 : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
   have hmul : n * 2 ^ n ≤ 2 ^ n * 2 ^ n := Nat.mul_le_mul_right _ hn2
-  have hsq : 2 ^ n * 2 ^ n = 4 ^ n := by
-    rw [← pow_add, show n + n = 2 * n by omega, pow_mul]; norm_num
+  have hsq : 2 ^ n * 2 ^ n = 4 ^ n := (mul_pow 2 2 n).symm
   exact obdd_fits_bound hw (by omega)
 
 private def nodeMinUpTo (x : MCSP.Instance) (S i : ℕ) : ℕ :=
@@ -4053,9 +3944,7 @@ private theorem exec_nodeMidBody_zero (x : MCSP.Instance) {w S mrem i : ℕ} {me
     ∃ z, ExecWithin w nodeMidBody y z 4 ∧ NodeMidInv x memId S mrem (i + 1) z := by
   obtain ⟨hmrem, hyb, hyU, hyRU, hyBJ, hySub, hyEp, hyDp, hySt, hyId⟩ := hy
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := by
-    rw [pow_succ]
-    omega
+  have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := (two_mul _).symm.trans (pow_succ' 2 i).symm
   have hand_le := Nat.and_le_left (n := S) (m := 2 ^ i)
   have h2i_le := Nat.pow_le_pow_right Nat.two_pos hi_lt
   have hn_lt := Nat.lt_two_pow_self (n := x.arity)
@@ -4068,40 +3957,11 @@ private theorem exec_nodeMidBody_zero (x : MCSP.Instance) {w S mrem i : ℕ} {me
     dsimp only [nodeMinUpTo]
     rw [finsetFilter_lt_succ_of_notMem (i := i) hi_lt hnotmem]
   have hand0 : S &&& 2 ^ i = 0 := (and_two_pow_eq_zero_iff S i).mpr hbit
-  let y0 := y.set rTmp1 (S &&& 2 ^ i)
-  let y1 := y0.set rRowU (i + 1)
-  let y2 := y1.set rBitJ (2 ^ i + 2 ^ i)
-  have he0 : ExecWithin w (.op (.bin .and rTmp1 rU rBitJ)) y y0 1 := by
-    simpa only [y0, BinOp.eval, hyU, hyBJ] using
-      ExecWithin.bin (w := w) (x := y) (d := rTmp1) (i := rU) (j := rBitJ)
-        (f := .and) (by simpa only [BinOp.eval, hyU, hyBJ] using hf_and)
-  have hcond0 : Cond.Holds (.eq rTmp1 rZero) y0 := by
-    simp only [Cond.holds_eq]
-    wram_simp [y0, hyb.zero, hand0]
-  have he1 : ExecWithin w (.op (.bin .add rRowU rRowU rOne)) y0 y1 1 := by
-    have hRU0 : y0.regs rRowU = i := by wram_simp [y0, hyRU]
-    have hOne0 : y0.regs rOne = 1 := by wram_simp [y0, hyb.one]
-    simpa only [y1, BinOp.eval, hRU0, hOne0] using
-      ExecWithin.bin (w := w) (x := y0) (d := rRowU) (i := rRowU) (j := rOne)
-        (f := .add) (by simpa only [BinOp.eval, hRU0, hOne0] using hf_i1)
-  have he2 : ExecWithin w (.op (.bin .add rBitJ rBitJ rBitJ)) y1 y2 1 := by
-    have hBJ1 : y1.regs rBitJ = 2 ^ i := by wram_simp [y1, y0, hyBJ]
-    simpa only [y2, BinOp.eval, hBJ1] using
-      ExecWithin.bin (w := w) (x := y1) (d := rBitJ) (i := rBitJ) (j := rBitJ)
-        (f := .add) (by simpa only [BinOp.eval, hBJ1] using hf_2i1)
-  refine ⟨y2, (he0.seq ((ExecWithin.branch_pos hcond0 he1).seq he2)).mono (by omega),
-    by omega, ?_, by wram_simp [y2, y1, y0, hyU], by wram_simp [y2, y1, y0],
-    by wram_simp [y2, y1, y0, h2i_add], by wram_simp [y2, y1, y0, hySub, hmin_eq], ?_,
-    fun T hT => by simp only [y2, y1, y0, Data.set_mem]; exact hyDp T hT,
-    fun key hkey => by
-      simp only [y2, y1, y0, Data.set_mem]
-      wram_simp
-      exact hySt key hkey,
-    fun a ha1 ha2 => by simp only [y2, y1, y0, Data.set_mem]; exact hyId a ha1 ha2⟩
-  · simp only [y2, y1, y0]
-    repeat (first | exact hyb | apply BaseRegs.st _ (by decide))
-  · wram_simp [y2, y1, y0]
-    omega
+  wram_exec [nodeMidBody, hyU, hyBJ, hyb.zero, hyRU, hyb.one, hand0]
+  refine ⟨by omega, ?_, by wram_simp [hyU], by wram_simp, by wram_simp [h2i_add],
+    by wram_simp [hySub, hmin_eq], by wram_simp; omega, hyDp,
+    fun key hkey => by simpa [Data.set_mem, Data.set_regs] using hySt key hkey, hyId⟩
+  repeat (first | exact hyb | apply BaseRegs.st _ (by decide))
 
 private theorem exec_nodeMidBody_one (x : MCSP.Instance) {w S mrem i : ℕ} {memId : ℕ → ℕ}
     (hw : 2 * x.arity + 4 ≤ w) (hS1 : 1 ≤ S) (hS_lt : S < 2 ^ x.arity) (hi_lt : i < x.arity)
@@ -4110,18 +3970,14 @@ private theorem exec_nodeMidBody_one (x : MCSP.Instance) {w S mrem i : ℕ} {mem
     ∃ z, ExecWithin w nodeMidBody y z (20 * (nodeMidCharge x.arity S i + 1) + 4) ∧
       NodeMidInv x memId S mrem (i + 1) z := by
   obtain ⟨hmrem, hyb, hyU, hyRU, hyBJ, hySub, hyEp, hyDp, hySt, hyId⟩ := hy
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have h_dpB : dpBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
-  have h_stB : stampBase x.arity = 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
-  have h_valB : valBase x.arity = 2 * 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
   let fi : Fin x.arity := ⟨i, hi_lt⟩
   have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := (two_mul _).symm.trans (pow_succ' 2 i).symm
-  have hand_le := Nat.and_le_left (n := S) (m := 2 ^ i)
-  have h2i_le := Nat.pow_le_pow_right Nat.two_pos hi_lt
-  have h2i_pos := Nat.two_pow_pos i
-  have hf_and : Fits w (S &&& 2 ^ i) := obdd_addr_fits hw (by omega)
-  have hf_2i1 : Fits w (2 ^ i + 2 ^ i) := obdd_addr_fits hw (by omega)
+  have hf_and : Fits w (S &&& 2 ^ i) :=
+    obdd_addr_fits hw (by linarith [Nat.and_le_left (n := S) (m := 2 ^ i)])
+  have hf_2i1 : Fits w (2 ^ i + 2 ^ i) := obdd_addr_fits hw
+    (by linarith [(Nat.pow_le_pow_right Nat.two_pos (Nat.succ_le_of_lt hi_lt) : 2 ^ (i + 1) ≤ _),
+      h2i_add])
   have hand_ne : S &&& 2 ^ i ≠ 0 :=
     fun h => Bool.noConfusion (hbit ▸ (and_two_pow_eq_zero_iff S i).mp h)
   have hfi : fi ∈ maskToFinset (n := x.arity) S := by simp [maskToFinset, fi, hbit]
@@ -4130,36 +3986,31 @@ private theorem exec_nodeMidBody_one (x : MCSP.Instance) {w S mrem i : ℕ} {mem
       (maskToFinset (n := x.arity) S).card - 1 :=
     hmaskS'.symm ▸ Finset.card_erase_of_mem hfi
   have hf_ep1 : Fits w (y.regs rEpoch + 1) := by
-    have hmul1 : (S - 1) * x.arity + x.arity = S * x.arity := by
-      rw [← Nat.add_one_mul, Nat.sub_add_cancel hS1]
-    have hmul2 : S * x.arity ≤ x.arity * 2 ^ x.arity :=
-      Nat.mul_comm x.arity S ▸ Nat.mul_le_mul_left _ hS_lt.le
+    have hmul : (S - 1) * x.arity + x.arity ≤ x.arity * 2 ^ x.arity := by
+      rw [← Nat.add_one_mul, Nat.sub_add_cancel hS1, mul_comm]
+      exact Nat.mul_le_mul_left _ hS_lt.le
     exact obdd_epoch_fits hw (by omega)
-  let y0 := y.set rTmp1 (S &&& 2 ^ i)
-  have he0 : ExecWithin w (.op (.bin .and rTmp1 rU rBitJ)) y y0 1 := by wram_exec [hyU, hyBJ]
-  have hy0b : BaseRegs x y0 := hyb.st (Or.inr (by decide)) _
-  have hy0_cond : ¬Cond.Holds (.eq rTmp1 rZero) y0 := by
-    simp only [Cond.holds_eq]
-    wram_simp [y0, hyb.zero, hand_ne]
-  obtain ⟨y1, he1, hInv1, hproc1⟩ :=
-    exec_nodeMidSetupCode x (fi := fi) (epoch := y.regs rEpoch) (best := nodeMinUpTo x S i)
-      hw hS_lt hy0b (by wram_simp [y0, hyU]) (by wram_simp [y0, hyRU, fi])
-      (by wram_simp [y0, hyBJ, fi]) (by wram_simp [y0]) (by wram_simp [y0, hySub]) rfl hySt
-  obtain ⟨y2, he2, hInv2, _, hnext2⟩ :=
-    exec_nodeInnerLoop x hw hS_lt hfi hc hyId hInv1 hproc1
+  unfold nodeMidBody
+  refine (WP.seq ?_).exists_execWithin
+  wram_exec [hyU, hyBJ, hyb.zero, hand_ne]
+  wram_call (exec_nodeMidSetupCode x (fi := fi) (epoch := y.regs rEpoch) (best := nodeMinUpTo x S i)
+      hw hS_lt (hyb.st (Or.inr (by decide)) _) (by wram_simp [hyU]) (by wram_simp [hyRU, fi])
+      (by wram_simp [hyBJ, fi]) (by wram_simp) (by wram_simp [hySub]) rfl hySt)
+    with y1 ⟨hInv1, hproc1⟩
+  wram_call (exec_nodeInnerLoop x hw hS_lt hfi hc hyId hInv1 hproc1)
+    with y2 ⟨hInv2, _, hnext2⟩
   have hdp_y2 : y2.mem (dpBase x.arity + (S - 2 ^ fi.val)) =
       nodeDP x.function ((maskToFinset (n := x.arity) S).erase fi) := by
-    have h2fi : 2 ^ fi.val = 2 ^ i := rfl
-    rw [hInv2.frame _ (by omega), hyDp (S - 2 ^ fi.val) (by omega)]
+    rw [hInv2.frame _ (by wram_omega),
+      hyDp (S - 2 ^ fi.val) (Nat.sub_lt (by omega) (Nat.two_pow_pos _))]
     exact congrArg (nodeDP x.function) hmaskS'
   have hnext2' : y2.regs rNextId =
       levelNodes x.function ((maskToFinset (n := x.arity) S).erase fi) fi :=
     hnext2.trans (congrArg (fun T => levelNodes x.function T fi) hmaskS')
-  obtain ⟨y3, he3, hy3b, hy3U, hy3RU, hy3BJ, hy3Ep, hy3Sub, hy3Mem⟩ :=
-    exec_nodeMidPostCode x hw hS_lt hInv2.base hInv2.rU_eq hInv2.rS_eq
-      hInv2.rRowU_eq hInv2.rBitJ_eq hInv2.rEpoch_eq hf_ep1 hInv2.rSub_eq hnext2' hdp_y2
-  let y4 := y3.set rBitJ (2 ^ i + 2 ^ i)
-  have he4 : ExecWithin w (.op (.bin .add rBitJ rBitJ rBitJ)) y3 y4 1 := by wram_exec [hy3BJ]
+  wram_call (exec_nodeMidPostCode x hw hS_lt hInv2.base hInv2.rU_eq hInv2.rS_eq
+      hInv2.rRowU_eq hInv2.rBitJ_eq hInv2.rEpoch_eq hf_ep1 hInv2.rSub_eq hnext2' hdp_y2)
+    with y3 ⟨hy3b, hy3U, hy3RU, hy3BJ, hy3Ep, hy3Sub, hy3Mem⟩
+  wram_exec [hy3BJ]
   have hmin_next : min (nodeDP x.function ((maskToFinset (n := x.arity) S).erase fi) +
       levelNodes x.function ((maskToFinset (n := x.arity) S).erase fi) fi)
       (nodeMinUpTo x S i) = nodeMinUpTo x S (i + 1) := by
@@ -4170,31 +4021,18 @@ private theorem exec_nodeMidBody_one (x : MCSP.Instance) {w S mrem i : ℕ} {mem
         levelNodes x.function ((maskToFinset (n := x.arity) S).erase v) v)
       (2 ^ x.arity)
       (nodeDP_add_levelNodes_lt x.function (maskToFinset (n := x.arity) S) fi).le).symm
-  have hneg := ExecWithin.branch_neg (pos := .op (.bin .add rRowU rRowU rOne))
-    hy0_cond (he1.seq (he2.seq he3))
-  refine ⟨y4, (he0.seq (hneg.seq he4)).mono ?_, by omega, hy3b.st (Or.inr (by decide)) _,
-    by wram_simp [y4, hy3U], by wram_simp [y4, hy3RU, fi], by wram_simp [y4, h2i_add], ?_,
-    ?_, ?_, ?_, ?_⟩
-  · dsimp only [nodeMidCharge, fi]
-    simp only [hbit, ↓reduceIte, ← hcardS']
-    omega
-  · wram_simp [y4, hy3Sub]
-    exact hmin_next
-  · wram_simp [y4, hy3Ep]
-    omega
-  · intro T hT
-    simp only [y4, Data.set_mem, hy3Mem]
-    rw [hInv2.frame _ (by omega)]
-    exact hyDp T hT
-  · intro key hkey
-    simp only [y4, Data.set_mem, hy3Mem]
-    have hle := (hInv2.stamp_spec key hkey).2
-    wram_simp [hy3Ep]
-    omega
-  · intro a ha1 ha2
-    simp only [y4, Data.set_mem, hy3Mem]
-    rw [hInv2.frame _ (by omega)]
-    exact hyId a ha1 ha2
+  refine ⟨?_, by omega, hy3b.st (Or.inr (by decide)) _, by wram_simp [hy3U],
+    by wram_simp [hy3RU, fi], by wram_simp [fi, h2i_add], by wram_simp [hy3Sub, hmin_next],
+    by wram_simp [hy3Ep]; omega,
+    fun T hT => (congrFun hy3Mem _).trans ((hInv2.frame _ (by wram_omega)).trans (hyDp T hT)),
+    fun key hkey => by
+      have hle := (hInv2.stamp_spec key hkey).2
+      wram_simp [hy3Mem, hy3Ep]
+      omega,
+    fun a ha1 ha2 => (congrFun hy3Mem _).trans ((hInv2.frame _ (by omega)).trans (hyId a ha1 ha2))⟩
+  dsimp only [nodeMidCharge, fi]
+  simp only [hbit, ↓reduceIte, ← hcardS']
+  omega
 
 private theorem exec_nodeOuterBody (x : MCSP.Instance) {w rem S : ℕ} {memId : ℕ → ℕ}
     (hw : 2 * x.arity + 4 ≤ w) (hc : CanonUpTo x (2 ^ x.arity) memId)
@@ -4203,15 +4041,9 @@ private theorem exec_nodeOuterBody (x : MCSP.Instance) {w rem S : ℕ} {memId : 
       NodeOuterInv x memId rem (S + 1) z := by
   obtain ⟨hsum, hS1, hdb, hdU, hdep, hddp, hdstamp, hdid⟩ := hd
   have h24 := obdd_two_pow_le_four_pow x.arity
-  have h_dpB : dpBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
-  have h_idB : idBase x.arity = 3 * 2 ^ x.arity + 4 := rfl
-  have h_stB : stampBase x.arity = 4 ^ x.arity + 3 * 2 ^ x.arity + 4 := rfl
   have hS_lt : S < 2 ^ x.arity := by omega
-  have hS_ne : (maskToFinset (n := x.arity) S).Nonempty := by
-    by_contra h0
-    have hmask := finsetToMask_maskToFinset hS_lt
-    rw [Finset.not_nonempty_iff_eq_empty.mp h0, finsetToMask, Finset.sum_empty] at hmask
-    omega
+  have hS_ne : (maskToFinset (n := x.arity) S).Nonempty :=
+    maskToFinset_nonempty_of_pos hS1 hS_lt
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   unfold nodeOuterBody
@@ -4266,7 +4098,7 @@ private theorem exec_nodeOuterBody (x : MCSP.Instance) {w rem S : ℕ} {memId : 
       simp
     simp only [nodeMinUpTo, hfilt, dite_eq_left hS_ne]
     exact (nodeDP_eq_of_nonempty x.function hS_ne).symm
-  have hf_dpS : Fits w (dpBase x.arity + S) := obdd_addr_fits hw (by omega)
+  have hf_dpS : Fits w (dpBase x.arity + S) := obdd_addr_fits hw (by wram_omega)
   have hf_S1 : Fits w (S + 1) := obdd_addr_fits hw (by omega)
   wram_exec [hz1b.dpB, hz1b.one, hz1U, hz1Sub, hmin_all, hsum_mid]
   refine ⟨by omega, by omega,
@@ -4277,20 +4109,16 @@ private theorem exec_nodeOuterBody (x : MCSP.Instance) {w rem S : ℕ} {memId : 
     wram_simp
     omega
   · intro T hT
-    simp only [Data.set_mem, Data.write_mem]
     by_cases hTS : T = S
     · subst hTS
-      rw [Function.update_self]
-    · rw [Function.update_of_ne (by omega)]
+      update_simp
+    · update_simp
       exact hz1Dp T (by omega)
   · intro key hkey
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega)]
-    wram_simp
+    update_simp
     exact hz1St key hkey
   · intro a ha1 ha2
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega)]
+    update_simp
     exact hz1Id a ha1 ha2
 
 /-- Phase 2 execution for `PermOBDDReducedNodeMCSP` (`nodeDPCode`). -/
@@ -4320,14 +4148,11 @@ private theorem exec_nodeDPCode (x : MCSP.Instance) {w : ℕ}
       obtain rfl : T = 0 := by omega
       simp only [Data.set_mem, Data.write_mem, Nat.add_zero, Function.update_self, hdp0_eq]
     · intro key hkey
-      simp only [Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by dsimp only [dpBase, stampBase]; omega)]
+      update_simp
       have hst := hc.stamp_le key hkey
-      wram_simp
       omega
     · intro a ha1 ha2
-      simp only [Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by dsimp only [dpBase, idBase] at ha1 ⊢; omega)]
+      update_simp
   have hloop : ∃ z, ExecWithin w (.loop (.lt rU rTwoN) nodeOuterBody) d1 z
       (20 * iterationSum (· + 1) (nodeOuterCharge x.arity) (N - 1) 1 +
         (20 + (26 * x.arity) + 2) * (N - 1) + 2) ∧
@@ -4338,8 +4163,8 @@ private theorem exec_nodeDPCode (x : MCSP.Instance) {w : ℕ}
       simp only [Cond.holds_lt, hdU, hdb.twoN]
       omega
     · intro rem S d hd
-      refine ⟨by simp only [Cond.holds_lt, hd.2.2.2.1, hd.2.2.1.twoN]; have := hd.1; omega,
-        exec_nodeOuterBody x hw hc hd⟩
+      refine ⟨by simpa only [Cond.holds_lt, hd.2.2.2.1, hd.2.2.1.twoN] using
+          (show S < 2 ^ x.arity by linarith [hd.1]), exec_nodeOuterBody x hw hc hd⟩
     · exact hd1_I
   wram_call hloop with z ⟨hz_sum, _, hzb, _, _, hzdp, _, _⟩
   have hsum_out : 3 * iterationSum (· + 1) (nodeOuterCharge x.arity) (N - 1) 1 =
@@ -4360,7 +4185,7 @@ private theorem exec_nodeDPCode (x : MCSP.Instance) {w : ℕ}
     rw [show 20 + 26 * x.arity + 2 = 26 * x.arity + 22 by omega]
     exact Nat.mul_le_mul_left _ (Nat.sub_le _ 1)
   have hdp_all : z.mem (dpBase x.arity + (2 ^ x.arity - 1)) = nodeDP x.function Finset.univ := by
-    rw [hzdp (N - 1) (by rw [iterate_add_one]; omega), maskToFinset_all]
+    rw [hzdp (N - 1) (by linarith [iterate_add_one (N - 1) 1]), maskToFinset_all]
   wram_call (exec_dpDecisionCode x hw hzb hdp_all) with y ⟨hy1, hyiff⟩
   exact ⟨by omega, hy1, hyiff.trans (mem_permOBDDReducedNodeMCSP_iff_nodeDP_le x).symm⟩
 
@@ -4482,7 +4307,7 @@ private theorem finrank_sup_span_singleton_of_notMem {n : ℕ} (V : Submodule Bo
     obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hyS
     cases c
     · change (0 : Bool) • δ ∈ (⊥ : Submodule Bool (BitString n))
-      rw [zero_smul]; exact Submodule.zero_mem _
+      simpa only [zero_smul] using Submodule.zero_mem (⊥ : Submodule Bool (BitString n))
     · change (1 : Bool) • δ ∈ V at hyV
       rw [one_smul] at hyV
       exact False.elim (hδ hyV)
@@ -4566,11 +4391,14 @@ private abbrev rTmp2 : Fin 20 := ⟨19, by omega⟩
 private def markBase (n : ℕ) : ℕ := 2 ^ n + 4
 private def cosetBase (n : ℕ) : ℕ := 2 * 2 ^ n + 4
 
+attribute [local wram_arith] markBase cosetBase
+
 private theorem affine_fits_bound {n w v : ℕ} (hw : n + 4 ≤ w) (hv : v < 16 * 2 ^ n) :
     Fits w v := by
-  have h1 : 16 * 2 ^ n = 2 ^ (n + 4) := by rw [pow_add]; norm_num; ring
+  have h1 : 16 * 2 ^ n = 2 ^ (n + 4) := by ring
   have h2 : 2 ^ (n + 4) ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hw
-  rw [fits_iff]; omega
+  rw [fits_iff]
+  omega
 
 private theorem affine_addr_fits {n w a : ℕ} (hw : n + 4 ≤ w) (ha : a ≤ 3 * 2 ^ n + 4) :
     Fits w a := by
@@ -4602,7 +4430,7 @@ private theorem AffineBase.of_regs_eq {x : MCSP.Instance} {d y : Data 20} (hb : 
 private theorem AffineBase.st {x : MCSP.Instance} {d : Data 20} (hb : AffineBase x d)
     {r : Fin 20} (hr : r.val = 0 ∨ 8 < r.val) (v : ℕ) : AffineBase x (d.set r v) :=
   hb.of_regs_eq fun i h1 h2 => by
-    have hne : i ≠ r := fun h => by subst h; omega
+    have hne : i ≠ r := fun h => absurd h (by omega)
     wram_simp [hne]
 
 private theorem AffineBase.of_preserves {x : MCSP.Instance} {w T : ℕ} {c : Code .standard 20}
@@ -4726,10 +4554,7 @@ private theorem exec_setupCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 4 �
       AffineBase x y ∧ y.regs rI = 0 ∧ y.regs rSize = 0 ∧
       y.mem = (Data.init (encodeMCSPWords x) : Data 20).mem := by
   obtain ⟨hf0, hf1, hf2, hf3, hf4, hf2n, hfm, hfc⟩ := setup_fits_common hw
-  have hsh : 1 <<< x.arity = 2 ^ x.arity := by rw [Nat.shiftLeft_eq, one_mul]
-  have hmem1 : (Data.init (encodeMCSPWords x) : Data 20).mem 1 = x.arity := init_mem_one x
-  have hmem2 : (Data.init (encodeMCSPWords x) : Data 20).mem 2 = x.threshold := init_mem_two x
-  wram_exec [setupCode, hmem1, hmem2, hsh]
+  wram_exec [setupCode, init_mem_one x, init_mem_two x, Nat.shiftLeft_eq, one_mul]
   refine ⟨?_, by wram_simp, by wram_simp, rfl⟩
   exact
     { zero := by wram_simp, one := by wram_simp, three := by wram_simp
@@ -4825,35 +4650,25 @@ private def DoubleInv (x : MCSP.Instance) (v0 curI : ℕ)
 
 private theorem exec_doubleStepBody_fail (x : MCSP.Instance) {w v0 curI k : ℕ}
     {V : Submodule Bool (BitString x.arity)} (hw : x.arity + 4 ≤ w)
-    (hi_lt : curI < 2 ^ x.arity) (hcurI_true : x.function (decodeBit x.arity curI) = true)
+    (hcurI_true : x.function (decodeBit x.arity curI) = true)
     (hv0_true : x.function (decodeBit x.arity v0) = true)
     (hk_lt : k < 2 ^ Module.finrank Bool V)
     {d0 d : Data 20} (hInv : CosetInv x v0 V d0) (hok0 : d0.regs rOk = 1)
     (hIn : DoubleInv x v0 curI V d0 (k, 1) d)
-    (hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0),
-      xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)⟩ = false) :
+    {hu_lt : d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0) < 2 ^ x.arity}
+    (hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = false) :
     ∃ y, ExecWithin w doubleStepBody d y 8 ∧ DoubleInv x v0 curI V d0 (k, 0) y := by
   set S := 2 ^ Module.finrank Bool V
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have hS_le : S ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (finrank_le_arity_bool V)
-  have h_cosB : cosetBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
   obtain ⟨_, _, hdb, hdI, hdV0, hdSz, hdDim, hdDel, hdDst, _, _, hd1, hdTab⟩ := hIn
   obtain ⟨hdK, hdOld, _, _, _⟩ := hd1 rfl
-  set cK := d0.mem (cosetBase x.arity + k)
-  have hcK_lt : cK < 2 ^ x.arity := hInv.ok_coset_lt hok0 k hk_lt
-  have hcK_read : d.mem (cosetBase x.arity + k) = cK := hdOld k hk_lt
-  set u := cK ^^^ (curI ^^^ v0)
-  have hu_lt : u < 2 ^ x.arity := xor_lt_two_pow hcK_lt (xor_lt_two_pow hi_lt hInv.v0_lt)
-  have hu_tab0 : d.mem (3 + u) = 0 := by
-    rw [hdTab u hu_lt, hu_val]
-    rfl
-  have hf_ck : Fits w (cosetBase x.arity + k) := affine_addr_fits hw (by omega)
-  have hf_u : Fits w u := affine_addr_fits hw (by omega)
-  have hf_3u : Fits w (3 + u) := affine_addr_fits hw (by omega)
+  set u := d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0)
+  have hu_tab0 : d.mem (3 + u) = 0 := by simpa [u, hu_val] using hdTab u hu_lt
   have hnot_aff : x ∉ AffineSubspaceMCSP := by
+    let cK := d0.mem (cosetBase x.arity + k)
     have hu_eq : decodeBit x.arity cK + decodeBit x.arity v0 + decodeBit x.arity curI =
         decodeBit x.arity u := by
-      dsimp only [u]
+      dsimp only [u, cK]
       rw [decodeBit_xor, decodeBit_xor]
       abel
     have hu_false : x.function (decodeBit x.arity cK + decodeBit x.arity v0 +
@@ -4873,40 +4688,24 @@ private theorem exec_doubleStepBody_fail (x : MCSP.Instance) {w v0 curI k : ℕ}
         AffineBase.of_preserves hdb he (fun _ => preserves_base_doubleStepBody),
         h1, h2, h3, h4, h5, h6, h7, fun _ => ⟨h8, hnot_aff⟩, fun h => by omega,
         h9⟩)).exists_execWithin
-  wram_exec [doubleStepBody, hdb.cosetB, hdb.three, hdb.zero, hdK, hdDel, hdSz, hcK_read, hu_tab0]
-  refine ⟨by wram_simp [hdI], by wram_simp [hdV0], by wram_simp [hdSz, S], by wram_simp [hdDim],
-    by wram_simp [hdDel], by wram_simp [hdDst, S], by wram_simp, by wram_simp [S],
-    fun j hj => by simp only [Data.set_mem]; exact hdTab j hj⟩
+  wram_exec [doubleStepBody, affine_addr_fits hw, hdb.cosetB, hdb.three, hdb.zero,
+    hdK, hdDel, hdSz, hdOld k hk_lt, hu_tab0]
+  exact ⟨by wram_simp [hdI], by wram_simp [hdV0], by wram_simp [hdSz, S], by wram_simp [hdDim],
+    by wram_simp [hdDel], by wram_simp [hdDst, S], by wram_simp, by wram_simp [S], hdTab⟩
 
 private theorem exec_doubleStepBody_ok (x : MCSP.Instance) {w v0 curI k : ℕ}
     {V : Submodule Bool (BitString x.arity)} (hw : x.arity + 4 ≤ w)
-    (hi_lt : curI < 2 ^ x.arity) (h2S_le : 2 * 2 ^ Module.finrank Bool V ≤ 2 ^ x.arity)
+    (h2S_le : 2 * 2 ^ Module.finrank Bool V ≤ 2 ^ x.arity)
     (hk_lt : k < 2 ^ Module.finrank Bool V)
-    {d0 d : Data 20} (hInv : CosetInv x v0 V d0) (hok0 : d0.regs rOk = 1)
-    (hIn : DoubleInv x v0 curI V d0 (k, 1) d)
-    (hu_true : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0),
-      xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)⟩ = true) :
+    {d0 d : Data 20} (hIn : DoubleInv x v0 curI V d0 (k, 1) d)
+    {hu_lt : d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0) < 2 ^ x.arity}
+    (hu_true : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = true) :
     ∃ y, ExecWithin w doubleStepBody d y 12 ∧ DoubleInv x v0 curI V d0 (k + 1, 1) y := by
   set S := 2 ^ Module.finrank Bool V
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h_mkB : markBase x.arity = 2 ^ x.arity + 4 := rfl
-  have h_cosB : cosetBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
   obtain ⟨_, _, hdb, hdI, hdV0, hdSz, hdDim, hdDel, hdDst, hdOk, _, hd1, hdTab⟩ := hIn
   obtain ⟨hdK, hdOld, hdNew, hdNewT, hdMark⟩ := hd1 rfl
-  set cK := d0.mem (cosetBase x.arity + k)
-  have hcK_lt : cK < 2 ^ x.arity := hInv.ok_coset_lt hok0 k hk_lt
-  have hcK_read : d.mem (cosetBase x.arity + k) = cK := hdOld k hk_lt
-  set u := cK ^^^ (curI ^^^ v0)
-  have hu_lt : u < 2 ^ x.arity := xor_lt_two_pow hcK_lt (xor_lt_two_pow hi_lt hInv.v0_lt)
-  have hu_tab1 : d.mem (3 + u) = 1 := by
-    rw [hdTab u hu_lt, hu_true]
-    rfl
-  have hf_ck : Fits w (cosetBase x.arity + k) := affine_addr_fits hw (by omega)
-  have hf_u : Fits w u := affine_addr_fits hw (by omega)
-  have hf_3u : Fits w (3 + u) := affine_addr_fits hw (by omega)
-  have hf_dstk : Fits w (cosetBase x.arity + S + k) := affine_addr_fits hw (by omega)
-  have hf_mu : Fits w (markBase x.arity + u) := affine_addr_fits hw (by omega)
-  have hf_k1 : Fits w (k + 1) := affine_addr_fits hw (by omega)
+  set u := d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0)
+  have hu_tab1 : d.mem (3 + u) = 1 := by simpa [u, hu_true] using hdTab u hu_lt
   refine (WP.mono' (Q := fun y t => t ≤ 12 ∧
       y.regs rI = curI ∧ y.regs rV0 = v0 ∧
       y.regs rSize = S ∧ y.regs rDim = Module.finrank Bool V ∧
@@ -4927,23 +4726,22 @@ private theorem exec_doubleStepBody_ok (x : MCSP.Instance) {w v0 curI k : ℕ}
         AffineBase.of_preserves hdb he (fun _ => preserves_base_doubleStepBody),
         h1, h2, h3, h4, h5, h6, h7, fun h => by omega,
         fun _ => ⟨h8, h9, h10, h11, h12⟩, h13⟩)).exists_execWithin
-  wram_exec [doubleStepBody, hdb.cosetB, hdb.three, hdb.zero, hdb.one, hdb.markB,
-    hdK, hdDel, hdSz, hdDst, hcK_read, hu_tab1]
+  wram_exec [doubleStepBody, affine_addr_fits hw, hdb.cosetB, hdb.three, hdb.zero, hdb.one,
+    hdb.markB, hdK, hdDel, hdSz, hdDst, hdOld k hk_lt, hu_tab1]
   refine ⟨by wram_simp [hdI], by wram_simp [hdV0], by wram_simp [hdSz, S], by wram_simp [hdDim],
     by wram_simp [hdDel], by wram_simp [hdDst, S], by wram_simp [hdOk], by wram_simp,
-    ?_, ?_, ?_, ?_, ?_⟩
+    fun j hj => by
+      update_simp
+      exact hdOld j hj,
+    ?_, ?_, ?_,
+    fun j hj => by
+      update_simp
+      exact hdTab j hj⟩
   · intro j hj
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    exact hdOld j hj
-  · intro j hj
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega)]
     by_cases hjk : j = k
     · subst hjk
-      rw [show cosetBase x.arity + (S + j) = cosetBase x.arity + S + j by omega,
-        Function.update_self]
-    · rw [Function.update_of_ne (by omega)]
+      update_simp
+    · update_simp
       exact hdNew j (by omega)
   · intro j hj
     by_cases hjk : j = k
@@ -4953,12 +4751,11 @@ private theorem exec_doubleStepBody_ok (x : MCSP.Instance) {w v0 curI k : ℕ}
       exact hu_true
     · exact hdNewT j (by omega)
   · intro z hz
-    simp only [Data.set_mem, Data.write_mem]
     by_cases hzu : z = u
     · subst hzu
-      rw [Function.update_self]
+      update_simp
       exact ⟨le_rfl, ⟨fun _ => Or.inr ⟨k, Nat.lt_succ_self k, rfl⟩, fun _ => rfl⟩⟩
-    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    · update_simp
       have hm := hdMark z hz
       refine ⟨hm.1, hm.2.trans ⟨?_, ?_⟩⟩
       · rintro (hv | ⟨j, hj, rfl⟩)
@@ -4970,10 +4767,6 @@ private theorem exec_doubleStepBody_ok (x : MCSP.Instance) {w v0 curI k : ℕ}
           · subst hjk
             exact False.elim (hzu hjeq.symm)
           · exact Or.inr ⟨j, by omega, hjeq⟩
-  · intro j hj
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    exact hdTab j hj
 
 private theorem doubleLoop_post (x : MCSP.Instance) {v0 curI : ℕ}
     {V : Submodule Bool (BitString x.arity)} (hi_lt : curI < 2 ^ x.arity)
@@ -5005,89 +4798,60 @@ private theorem doubleLoop_post (x : MCSP.Instance) {v0 curI : ℕ}
   intro S δ V'
   have hdelta_dec : decodeBit x.arity (curI ^^^ v0) = δ := decodeBit_xor
   have hdelta_lt : curI ^^^ v0 < 2 ^ x.arity := xor_lt_two_pow hi_lt hInv.v0_lt
+  have hy_new : ∀ k, S ≤ k → k < 2 * S →
+      y.mem (cosetBase x.arity + k) = d0.mem (cosetBase x.arity + (k - S)) ^^^ (curI ^^^ v0) := by
+    intro k hk1 hk2
+    conv_lhs => rw [show k = S + (k - S) by omega]
+    exact hyNew (k - S) (by omega)
   have hcancel : ∀ a b : BitString x.arity, a + δ + b + δ = a + b := fun a b => by
-    calc a + δ + b + δ = a + b + (δ + δ) := by abel
-      _ = a + b := by rw [bitString_add_self, add_zero]
-  have hcross_ne : ∀ a b, a < S → b < S →
-      d0.mem (cosetBase x.arity + a) ≠ d0.mem (cosetBase x.arity + b) ^^^ (curI ^^^ v0) := by
-    intro a b ha hb heq
-    have hdec : decodeBit x.arity (d0.mem (cosetBase x.arity + a)) =
-        decodeBit x.arity (d0.mem (cosetBase x.arity + b)) + δ := by
-      rw [heq, decodeBit_xor, hdelta_dec]
-    have hδ_eq : δ =
-        (decodeBit x.arity (d0.mem (cosetBase x.arity + a)) + decodeBit x.arity v0) +
-        (decodeBit x.arity (d0.mem (cosetBase x.arity + b)) + decodeBit x.arity v0) := by
-      rw [hdec]
-      calc δ = δ + (decodeBit x.arity (d0.mem (cosetBase x.arity + b)) +
-            decodeBit x.arity (d0.mem (cosetBase x.arity + b))) +
-            (decodeBit x.arity v0 + decodeBit x.arity v0) := by
-              rw [bitString_add_self, bitString_add_self, add_zero, add_zero]
-        _ = _ := by abel
-    apply hnotV
-    change δ ∈ V
-    rw [hδ_eq]
-    exact V.add_mem (hInv.ok_coset_mem hok0 a ha) (hInv.ok_coset_mem hok0 b hb)
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro k hk
+    rw [add_right_comm a δ b, add_assoc, bitString_add_self, add_zero]
+  have hcoset : ∀ k < 2 * S,
+      y.mem (cosetBase x.arity + k) < 2 ^ x.arity ∧
+      decodeBit x.arity (y.mem (cosetBase x.arity + k)) + decodeBit x.arity v0 ∈ V' ∧
+      x.function (decodeBit x.arity (y.mem (cosetBase x.arity + k))) = true := by
+    intro k hk
     by_cases hkS : k < S
-    · rw [hyOld k hkS]
-      exact hInv.ok_coset_lt hok0 k hkS
-    · rw [show k = S + (k - S) by omega, hyNew (k - S) (by omega)]
-      exact xor_lt_two_pow (hInv.ok_coset_lt hok0 (k - S) (by omega)) hdelta_lt
-  · intro k hk
-    rw [mem_sup_span_singleton_bool]
-    by_cases hkS : k < S
-    · left
-      rw [hyOld k hkS]
-      exact hInv.ok_coset_mem hok0 k hkS
-    · right
-      rw [show k = S + (k - S) by omega, hyNew (k - S) (by omega), decodeBit_xor, hdelta_dec,
-        hcancel]
-      exact hInv.ok_coset_mem hok0 (k - S) (by omega)
+    · rw [hyOld k hkS, mem_sup_span_singleton_bool]
+      exact ⟨hInv.ok_coset_lt hok0 k hkS, Or.inl (hInv.ok_coset_mem hok0 k hkS),
+        hInv.ok_coset_true hok0 k hkS⟩
+    · rw [hy_new k (by omega) hk]
+      refine ⟨xor_lt_two_pow (hInv.ok_coset_lt hok0 (k - S) (by omega)) hdelta_lt, ?_,
+        hyNewT (k - S) (by omega)⟩
+      rw [mem_sup_span_singleton_bool, decodeBit_xor, hdelta_dec, hcancel]
+      exact Or.inr (hInv.ok_coset_mem hok0 (k - S) (by omega))
+  refine ⟨fun k hk => (hcoset k hk).1, fun k hk => (hcoset k hk).2.1, ?_,
+    fun k hk => (hcoset k hk).2.2, ?_⟩
   · intro k₁ hk₁ k₂ hk₂ heq
+    wlog hle : k₁ ≤ k₂ generalizing k₁ k₂
+    · exact (this k₂ hk₂ k₁ hk₁ heq.symm (by omega)).symm
     by_cases h1 : k₁ < S <;> by_cases h2 : k₂ < S
     · rw [hyOld k₁ h1, hyOld k₂ h2] at heq
       exact hInv.ok_coset_inj hok0 k₁ h1 k₂ h2 heq
-    · rw [hyOld k₁ h1, show k₂ = S + (k₂ - S) by omega, hyNew (k₂ - S) (by omega)] at heq
-      exact False.elim (hcross_ne k₁ (k₂ - S) h1 (by omega) heq)
-    · rw [show k₁ = S + (k₁ - S) by omega, hyNew (k₁ - S) (by omega), hyOld k₂ h2] at heq
-      exact False.elim (hcross_ne k₂ (k₁ - S) h2 (by omega) heq.symm)
-    · rw [show k₁ = S + (k₁ - S) by omega, hyNew (k₁ - S) (by omega),
-        show k₂ = S + (k₂ - S) by omega, hyNew (k₂ - S) (by omega)] at heq
+    · rw [hyOld k₁ h1, hy_new k₂ (by omega) hk₂] at heq
+      have hδ_eq : δ =
+          (decodeBit x.arity (d0.mem (cosetBase x.arity + k₁)) + decodeBit x.arity v0) +
+          (decodeBit x.arity (d0.mem (cosetBase x.arity + (k₂ - S))) + decodeBit x.arity v0) := by
+        rw [heq, decodeBit_xor, hdelta_dec, add_right_comm _ δ, add_comm _ δ, add_assoc,
+          bitString_add_self, add_zero]
+      exact False.elim (hnotV (show δ ∈ V from hδ_eq ▸
+        V.add_mem (hInv.ok_coset_mem hok0 k₁ h1) (hInv.ok_coset_mem hok0 (k₂ - S) (by omega))))
+    · omega
+    · rw [hy_new k₁ (by omega) hk₁, hy_new k₂ (by omega) hk₂] at heq
       have hxor : d0.mem (cosetBase x.arity + (k₁ - S)) =
           d0.mem (cosetBase x.arity + (k₂ - S)) := by
-        have h1 := congrArg (· ^^^ (curI ^^^ v0)) heq
-        simpa only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] using h1
+        simpa only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] using
+          congrArg (· ^^^ (curI ^^^ v0)) heq
       have := hInv.ok_coset_inj hok0 (k₁ - S) (by omega) (k₂ - S) (by omega) hxor
       omega
-  · intro k hk
-    by_cases hkS : k < S
-    · rw [hyOld k hkS]
-      exact hInv.ok_coset_true hok0 k hkS
-    · rw [show k = S + (k - S) by omega, hyNew (k - S) (by omega)]
-      exact hyNewT (k - S) (by omega)
   · intro u hu
-    have hm := hyMark u hu
-    refine ⟨hm.1, hm.2.trans ?_⟩
+    refine ⟨(hyMark u hu).1, (hyMark u hu).2.trans ?_⟩
     rw [mem_sup_span_singleton_bool]
-    constructor
-    · rintro (hv | ⟨j, hj, rfl⟩)
-      · exact Or.inl hv
-      · right
-        rw [decodeBit_xor, hdelta_dec, hcancel]
-        exact hInv.ok_coset_mem hok0 j hj
-    · rintro (hv | hvd)
-      · exact Or.inl hv
-      · right
-        have hud_lt : u ^^^ (curI ^^^ v0) < 2 ^ x.arity := xor_lt_two_pow hu hdelta_lt
-        have hud_mem : decodeBit x.arity (u ^^^ (curI ^^^ v0)) + decodeBit x.arity v0 ∈ V := by
-          rw [decodeBit_xor, hdelta_dec]
-          have : decodeBit x.arity u + δ + decodeBit x.arity v0 =
-              decodeBit x.arity u + decodeBit x.arity v0 + δ := by abel
-          rwa [this]
-        obtain ⟨j, hj, hjeq⟩ := coset_surj_of_inv hInv hok0 (u ^^^ (curI ^^^ v0)) hud_lt hud_mem
-        refine ⟨j, hj, ?_⟩
-        rw [hjeq, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    refine or_congr_right ⟨fun ⟨j, hj, hju⟩ => ?_, fun hvd => ?_⟩
+    · rw [← hju, decodeBit_xor, hdelta_dec, hcancel]
+      exact hInv.ok_coset_mem hok0 j hj
+    · obtain ⟨j, hj, hjeq⟩ := coset_surj_of_inv hInv hok0 (u ^^^ (curI ^^^ v0))
+        (xor_lt_two_pow hu hdelta_lt) (by rwa [decodeBit_xor, hdelta_dec, add_right_comm])
+      exact ⟨j, hj, by rw [hjeq, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]⟩
 
 private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
     {V : Submodule Bool (BitString x.arity)}
@@ -5122,7 +4886,7 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
   have h2S_le : 2 * S ≤ 2 ^ x.arity := two_mul_two_pow_finrank_le_of_notMem V hnotV
   have hv0_true : x.function (decodeBit x.arity v0) = true := by
     obtain ⟨k0, hk0, hmem0⟩ := coset_surj_of_inv hInv hok0 v0 hInv.v0_lt
-      (by rw [bitString_add_self]; exact V.zero_mem)
+      (bitString_add_self _ ▸ V.zero_mem)
     rw [← hmem0]
     exact hInv.ok_coset_true hok0 k0 hk0
   have hcurI_true : x.function (decodeBit x.arity curI) = true := by
@@ -5142,7 +4906,7 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
         simp only [Cond.holds_lt, hIn.2.2.2.2.2.1, (hIn.2.2.2.2.2.2.2.2.2.2.2.1 rfl).1]
         omega
       exact ⟨d, 2, ExecWithin.loop_exit hcond, ⟨(S, 1), hIn, hcond,
-        fun h0 => by have := hIn.2.2.2.2.2.2.2.2.2.1; omega, fun _ => ⟨le_rfl, rfl⟩⟩⟩
+        fun h0 => absurd h0 (by linarith [hIn.2.2.2.2.2.2.2.2.2.1]), fun _ => ⟨le_rfl, rfl⟩⟩⟩
     | succ rem ih =>
       intro k d hsum hIn
       have hk_lt : k < S := by omega
@@ -5152,18 +4916,18 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
       have hu_lt := xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)
       by_cases hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = false
       · obtain ⟨y, he_step, hIy⟩ :=
-          exec_doubleStepBody_fail x hw hi_lt hcurI_true hv0_true hk_lt hInv hok0 hIn hu_val
+          exec_doubleStepBody_fail x hw hcurI_true hv0_true hk_lt hInv hok0 hIn hu_val
         have hexit : ¬Cond.Holds (.lt rK rSize) y := by
           simp only [Cond.holds_lt, hIy.2.2.2.2.2.1, (hIy.2.2.2.2.2.2.2.2.2.2.1 rfl).1]
           omega
         exact ⟨y, 12, ExecWithin.loop_once hcond he_step hexit, ⟨(k, 0), hIy, hexit,
-          fun _ => by omega, fun h1 => by have := hIy.2.2.2.2.2.2.2.2.2.1; omega⟩⟩
+          fun _ => by omega, fun h1 => absurd h1 (by linarith [hIy.2.2.2.2.2.2.2.2.2.1])⟩⟩
       · have hu_true : x.table ⟨_, hu_lt⟩ = true := by cases h : x.table ⟨_, hu_lt⟩ <;> simp_all
         obtain ⟨y1, he1, hIy1⟩ :=
-          exec_doubleStepBody_ok x hw hi_lt h2S_le hk_lt hInv hok0 hIn hu_true
+          exec_doubleStepBody_ok x hw h2S_le hk_lt hIn hu_true
         obtain ⟨y2, t2, he2, st', hIst', hexit, hfail, hsucc⟩ := ih (k + 1) y1 (by omega) hIy1
         refine ⟨y2, 12 + t2 + 2, ExecWithin.loop_iter hcond he1 he2, ⟨st', hIst', hexit,
-          fun h0 => by have := hfail h0; omega, fun h1 => ?_⟩⟩
+          fun h0 => by linarith [hfail h0], fun h1 => ?_⟩⟩
         obtain ⟨ht2, hst⟩ := hsucc h1
         exact ⟨by omega, hst⟩
   have hIn0 : DoubleInv x v0 curI V d0 (0, 1) d0 :=
@@ -5258,12 +5022,11 @@ private theorem exec_scanDoubleCode (x : MCSP.Instance) {w v0 : ℕ}
   set curI := d.regs rI
   set S := 2 ^ Module.finrank Bool V
   have h2n : 1 ≤ N := Nat.one_le_two_pow
-  have h_cosB : cosetBase x.arity = 2 * N + 4 := rfl
   have hS_pos : 1 ≤ S := Nat.one_le_two_pow
   have h2S_le : 2 * S ≤ N := two_mul_two_pow_finrank_le_of_notMem V hmemV
   have hxor_lt : curI ^^^ v0 < N := xor_lt_two_pow hi_lt hInv.v0_lt
   have hf_del : Fits w (curI ^^^ v0) := affine_addr_fits hw (by omega)
-  have hf_dst : Fits w (cosetBase x.arity + S) := affine_addr_fits hw (by omega)
+  have hf_dst : Fits w (cosetBase x.arity + S) := affine_addr_fits hw (by wram_omega)
   have hf_i1 : Fits w (curI + 1) := affine_addr_fits hw (by omega)
   have hf0 : Fits w 0 := fits_zero w
   have hpot_d : scanPot x.arity V d = 10 * (N - curI) + 24 * (N - S) := by
@@ -5274,25 +5037,18 @@ private theorem exec_scanDoubleCode (x : MCSP.Instance) {w v0 : ℕ}
   obtain ⟨y7, t7, he7, hy7b, hy7I, hy7V0, hy7Sz, hy7Dim, hy7Ok, hy7Tab, hfail, hsucc⟩ :=
     exec_doubleLoop x hw hi_lt hval1 hmemV hInv6 (by wram_simp [y6, hok])
       (by wram_simp [y6, curI]) (by wram_simp [y6]) (by wram_simp [y6, S]) (by wram_simp [y6])
-  have htail_code : ∀ {y : Data 20} {t : ℕ},
-      ExecWithin w (ram[ if rOk = rZero then [ rI ← rTwoN ] else [
-        rSize ← rSize + rSize; rDim ← rDim + rOne; rI ← rI + rOne ] ]) y7 y t →
-      ExecWithin w scanDoubleCode d y (3 + (t7 + t)) := fun het => by
-    have h4 : ExecWithin w (.op (.bin .xor rDelta rI rV0)) d (d.set rDelta (curI ^^^ v0)) 1 := by
-      wram_exec [hInv.rV0_eq]
-    have h5 : ExecWithin w (.op (.bin .add rDst rCosetBase rSize)) (d.set rDelta (curI ^^^ v0))
-        ((d.set rDelta (curI ^^^ v0)).set rDst (cosetBase x.arity + S)) 1 := by
-      wram_exec [hInv.base.cosetB, hInv.rSize_eq]
-    exact (h4.seq (h5.seq ((ExecWithin.const hf0).seq (he7.seq het)))).mono (by omega)
   by_cases hok7 : y7.regs rOk = 0
   · obtain ⟨ht7, hnot_aff⟩ := hfail hok7
-    have hbr : ∃ y8, ExecWithin w (ram[ if rOk = rZero then [ rI ← rTwoN ] else [
-        rSize ← rSize + rSize; rDim ← rDim + rOne; rI ← rI + rOne ] ]) y7 y8 3 ∧
-        y8 = y7.set rI N := by
+    have hrun : ∃ y8, ExecWithin w scanDoubleCode d y8 (3 + (t7 + 3)) ∧ y8 = y7.set rI N := by
+      unfold scanDoubleCode
+      refine (WP.seq ?_).exists_execWithin
+      wram_exec [hInv.rV0_eq, hInv.base.cosetB, hInv.rSize_eq]
+      wram_call he7
       wram_exec [hok7, hy7b.zero, hy7b.twoN]
       rfl
-    obtain ⟨y8, he8, rfl⟩ := hbr
-    refine ⟨V, y7.set rI N, 3 + (t7 + 3), htail_code he8,
+    obtain ⟨_, he8, hy8⟩ := hrun
+    rw [hy8] at he8
+    refine ⟨V, y7.set rI N, 3 + (t7 + 3), he8,
       { base := hy7b.st (Or.inr (by decide)) _, v0_lt := hInv.v0_lt
         rV0_eq := by wram_simp [hy7V0], rDim_eq := by wram_simp [hy7Dim]
         rSize_eq := by wram_simp [hy7Sz, S], rI_le := by wram_simp [N, le_rfl]
@@ -5319,12 +5075,16 @@ private theorem exec_scanDoubleCode (x : MCSP.Instance) {w v0 : ℕ}
       affine_addr_fits hw (le_trans (hdim' ▸ finrank_le_arity_bool V')
         (Nat.lt_two_pow_self.le.trans (by omega)))
     let y10 := ((y7.set rSize (S + S)).set rDim (Module.finrank Bool V + 1)).set rI (curI + 1)
-    have hbr : ∃ y, ExecWithin w (ram[ if rOk = rZero then [ rI ← rTwoN ] else [
-        rSize ← rSize + rSize; rDim ← rDim + rOne; rI ← rI + rOne ] ]) y7 y 5 ∧ y = y10 := by
+    have hrun : ∃ y8, ExecWithin w scanDoubleCode d y8 (3 + (t7 + 5)) ∧ y8 = y10 := by
+      unfold scanDoubleCode
+      refine (WP.seq ?_).exists_execWithin
+      wram_exec [hInv.rV0_eq, hInv.base.cosetB, hInv.rSize_eq]
+      wram_call he7
       wram_exec [hok7', hy7b.zero, hy7b.one, hy7Sz, hy7Dim, hy7I]
       rfl
-    obtain ⟨y, he10, rfl⟩ := hbr
-    refine ⟨V', y10, 3 + (t7 + 5), htail_code he10,
+    obtain ⟨_, he10, hy10⟩ := hrun
+    rw [hy10] at he10
+    refine ⟨V', y10, 3 + (t7 + 5), he10,
       { base := ((hy7b.st (Or.inr (by decide)) _).st (Or.inr (by decide)) _).st
           (Or.inr (by decide)) _
         v0_lt := hInv.v0_lt, rV0_eq := by wram_simp [y10, hy7V0]
@@ -5343,7 +5103,7 @@ private theorem exec_scanDoubleCode (x : MCSP.Instance) {w v0 : ℕ}
           rw [mem_sup_span_singleton_bool]
           by_cases hji : j = curI
           · subst hji
-            exact Or.inr (by rw [bitString_add_self]; exact V.zero_mem)
+            exact Or.inr (bitString_add_self _ ▸ V.zero_mem)
           · exact Or.inl (hInv.ok_covered hok j (by omega) hjN hjt) }, ?_⟩
     rw [hpot_d]
     simp only [scanPot, h2S_eq, N, S, y10]
@@ -5360,97 +5120,67 @@ private theorem exec_scanBody (x : MCSP.Instance) {w v0 : ℕ}
   set N := 2 ^ x.arity
   set curI := d.regs rI
   have h2n : 1 ≤ N := Nat.one_le_two_pow
-  have h_mkB : markBase x.arity = N + 4 := rfl
   have hi_lt : curI < N := by
     simp only [Cond.holds_lt, hInv.base.twoN] at hcond
     exact hcond
   have htab : d.mem (3 + curI) = (x.table ⟨curI, hi_lt⟩).toNat := hInv.table_eq curI hi_lt
   have hf_3i : Fits w (3 + curI) := affine_addr_fits hw (by omega)
   have hf_i1 : Fits w (curI + 1) := affine_addr_fits hw (by omega)
-  have hf_mi : Fits w (markBase x.arity + curI) := affine_addr_fits hw (by omega)
+  have hf_mi : Fits w (markBase x.arity + curI) := affine_addr_fits hw (by wram_omega)
   have hpot_d : scanPot x.arity V d = 10 * (N - curI) + 24 * (N - 2 ^ Module.finrank Bool V) := by
     simp only [scanPot, show d.regs rOk ≠ 0 by omega, ↓reduceIte, N, curI]
   have hpot_inc : ∀ z : Data 20, z.regs rOk = 1 → z.regs rI = curI + 1 →
       scanPot x.arity V z = 10 * (N - (curI + 1)) + 24 * (N - 2 ^ Module.finrank Bool V) :=
     fun z h1 h2 => by simp only [scanPot, h1, h2, Nat.one_ne_zero, ↓reduceIte, N]
-  have hstepI : ∀ (z : Data 20), z.regs rI = curI → z.regs rOne = 1 →
-      ExecWithin w (.op (.bin .add rI rI rOne)) z (z.set rI (curI + 1)) 1 := fun z hI hO => by
-    wram_exec [hI, hO]
-  have hload : ∀ (z : Data 20) (rA : Fin 20) (base : ℕ) (c : Code .standard 20) (y : Data 20)
-      (t : ℕ), z.regs rA = base → z.regs rI = curI → Fits w (base + curI) → z.mem = d.mem →
-      ExecWithin w c ((z.set rTmp1 (base + curI)).set rTmp2 (d.mem (base + curI))) y t →
-      ExecWithin w (.seq (.op (.bin .add rTmp1 rA rI)) (.seq (.op (.load rTmp2 rTmp1)) c))
-        z y (1 + (1 + t)) :=
-    fun z rA base c y t hA hI hf hm htail =>
-      (by wram_exec [hA, hI] : ExecWithin w (.op (.bin .add rTmp1 rA rI))
-        z (z.set rTmp1 (base + curI)) 1).seq
-        ((by wram_exec [hm] : ExecWithin (B := .standard) w (.op (.load rTmp2 rTmp1))
-          (z.set rTmp1 (base + curI))
-          ((z.set rTmp1 (base + curI)).set rTmp2 (d.mem (base + curI))) 1).seq htail)
   let y1 := (d.set rTmp1 (3 + curI)).set rTmp2 (d.mem (3 + curI))
   have hInv1 : CosetInv x v0 V y1 :=
     (hInv.set_scratch (by decide) _).set_scratch (by decide) _
   by_cases hval : x.table ⟨curI, hi_lt⟩ = false
   · have htab0 : d.mem (3 + curI) = 0 := by simpa [hval] using htab
-    have hc1 : Cond.Holds (.eq rTmp2 rZero) y1 :=
-      Cond.holds_eq.mpr (by wram_simp [y1, hInv.base.zero, htab0])
     have hI1 : y1.regs rI = curI := by wram_simp [y1, curI]
-    have he2 := hstepI y1 hI1 (by wram_simp [y1, hInv.base.one])
-    have hInv2 : CosetInv x v0 V (y1.set rI (curI + 1)) := by
-      simpa only [hI1] using hInv1.advance_i (by wram_simp [y1, hok]) (hI1.symm ▸ hi_lt)
+    refine ⟨V, y1.set rI (curI + 1), 4, ?_, ?_, ?_⟩
+    · wram_exec [scanBody, hInv.base.three, hInv.base.zero, hInv.base.one, htab0]
+    · simpa only [hI1] using hInv1.advance_i (by wram_simp [y1, hok]) (hI1.symm ▸ hi_lt)
         fun ht => Bool.noConfusion
           ((congrArg x.table (Fin.ext hI1 :
             (⟨y1.regs rI, hI1.symm ▸ hi_lt⟩ : Fin (2 ^ x.arity)) =
               (⟨curI, hi_lt⟩ : Fin (2 ^ x.arity))) ▸ ht).symm.trans hval)
-    refine ⟨V, y1.set rI (curI + 1), 4,
-      (hload d rThree 3 _ _ _ hInv.base.three rfl hf_3i rfl
-        (ExecWithin.branch_pos hc1 he2)).mono (by omega), hInv2, ?_⟩
-    rw [hpot_d, hpot_inc _ (by wram_simp [y1, hok]) (by wram_simp)]
-    omega
+    · rw [hpot_d, hpot_inc _ (by wram_simp [y1, hok]) (by wram_simp)]
+      omega
   · have hval1 : x.table ⟨curI, hi_lt⟩ = true := by cases h : x.table ⟨curI, hi_lt⟩ <;> simp_all
     have htab1 : d.mem (3 + curI) = 1 := by simpa [hval1] using htab
-    have hc1 : ¬Cond.Holds (.eq rTmp2 rZero) y1 :=
-      fun h => by wram_simp [Cond.holds_eq, y1, hInv.base.zero, htab1] at h
     let y3 := (y1.set rTmp1 (markBase x.arity + curI)).set rTmp2 (d.mem (markBase x.arity + curI))
     have hInv3 : CosetInv x v0 V y3 :=
       (hInv1.set_scratch (by decide) _).set_scratch (by decide) _
     have hI3 : y3.regs rI = curI := by wram_simp [y3, y1, curI]
     by_cases hmemV : decodeBit x.arity curI + decodeBit x.arity v0 ∈ V
     · have hmk1 : d.mem (markBase x.arity + curI) = 1 := (hInv.ok_mark hok curI hi_lt).2.mpr hmemV
-      have hc2 : Cond.Holds (.eq rTmp2 rOne) y3 :=
-        Cond.holds_eq.mpr (by wram_simp [y3, y1, hInv.base.one, hmk1])
-      have he4 := hstepI y3 hI3 (by wram_simp [y3, y1, hInv.base.one])
-      have hInv4 : CosetInv x v0 V (y3.set rI (curI + 1)) := by
-        simpa only [hI3] using hInv3.advance_i (by wram_simp [y3, y1, hok]) (hI3.symm ▸ hi_lt)
+      refine ⟨V, y3.set rI (curI + 1), 8, ?_, ?_, ?_⟩
+      · wram_exec [scanBody, hInv.base.three, hInv.base.zero, hInv.base.one, hInv.base.markB,
+          htab1, hmk1]
+      · simpa only [hI3] using hInv3.advance_i (by wram_simp [y3, y1, hok]) (hI3.symm ▸ hi_lt)
           (fun _ => by simpa only [hI3] using hmemV)
-      have hneg1 := ExecWithin.branch_neg (pos := .op (.bin .add rI rI rOne)) hc1
-        (hload y1 rMarkBase (markBase x.arity) _ _ _ (by wram_simp [y1, hInv.base.markB])
-          (by wram_simp [y1, curI]) hf_mi rfl
-          (ExecWithin.branch_pos (neg := scanDoubleCode) hc2 he4))
-      refine ⟨V, y3.set rI (curI + 1), 8,
-        (hload d rThree 3 _ _ _ hInv.base.three rfl hf_3i rfl hneg1).mono (by omega), hInv4, ?_⟩
-      rw [hpot_d, hpot_inc _ (by wram_simp [y3, y1, hok]) (by wram_simp)]
-      omega
+      · rw [hpot_d, hpot_inc _ (by wram_simp [y3, y1, hok]) (by wram_simp)]
+        omega
     · have hmk0 : d.mem (markBase x.arity + curI) = 0 := by
         have hm := hInv.ok_mark hok curI hi_lt
         have hne1 : d.mem (markBase x.arity + curI) ≠ 1 := fun h => hmemV (hm.2.mp h)
         omega
-      have hc2 : ¬Cond.Holds (.eq rTmp2 rOne) y3 :=
-        fun h => by wram_simp [Cond.holds_eq, y3, y1, hInv.base.one, hmk0] at h
       have hpot3 : scanPot x.arity V y3 = scanPot x.arity V d := by
         simp only [scanPot]
         wram_simp [y3, y1, curI]
       obtain ⟨V', y, t, heC, hInv', hpay⟩ :=
         exec_scanDoubleCode x hw hInv3 (by wram_simp [y3, y1, hok])
           (hI3.symm ▸ hi_lt) (by simpa only [hI3] using hval1) (by simpa only [hI3] using hmemV)
-      have hneg1 := ExecWithin.branch_neg (pos := .op (.bin .add rI rI rOne)) hc1
-        (hload y1 rMarkBase (markBase x.arity) _ _ _ (by wram_simp [y1, hInv.base.markB])
-          (by wram_simp [y1, curI]) hf_mi rfl
-          (ExecWithin.branch_neg (pos := .op (.bin .add rI rI rOne)) hc2 heC))
-      refine ⟨V', y, t + 8,
-        (hload d rThree 3 _ _ _ hInv.base.three rfl hf_3i rfl hneg1).mono (by omega), hInv', ?_⟩
-      rw [hpot3] at hpay
-      omega
+      have hstepC : ∃ y', ExecWithin w scanBody d y' (t + 8) ∧ y' = y := by
+        unfold scanBody
+        refine (WP.seq ?_).exists_execWithin
+        wram_exec [hInv.base.three, hInv.base.zero, hInv.base.one, hInv.base.markB, htab1, hmk0]
+        wram_call heC
+        exact ⟨by omega, trivial⟩
+      obtain ⟨_, he_body, hy'⟩ := hstepC
+      rw [hy'] at he_body
+      exact ⟨V', y, t + 8, he_body, hInv', by linarith [hpot3]⟩
 
 private def FindFirstInv (x : MCSP.Instance) (i0 : ℕ) (st : ℕ × Bool) (d : Data 20) : Prop :=
   AffineBase x d ∧
@@ -5471,8 +5201,12 @@ private theorem cosetInv_singleton (x : MCSP.Instance) {i0 : ℕ}
         (cosetBase x.arity) i0) (markBase x.arity + i0) 1) :
     CosetInv x i0 ⊥ (y.set rI (i0 + 1)) := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h_mkB : markBase x.arity = 2 ^ x.arity + 4 := rfl
-  have h_cosB : cosetBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
+  have hcos0 : ∀ k < 2 ^ Module.finrank Bool (⊥ : Submodule Bool (BitString x.arity)),
+      (y.set rI (i0 + 1)).mem (cosetBase x.arity + k) = i0 := by
+    intro k hk
+    simp only [finrank_bot, pow_zero] at hk
+    obtain rfl : k = 0 := by omega
+    update_simp [h7]
   exact
     { base := hyb.st (Or.inr (by decide)) _, v0_lt := hi0_lt
       rV0_eq := by wram_simp [h3]
@@ -5483,38 +5217,28 @@ private theorem cosetInv_singleton (x : MCSP.Instance) {i0 : ℕ}
       ok0_exit := fun h0 => by wram_simp [h5] at h0
       not_aff := fun h0 => by wram_simp [h5] at h0
       table_eq := fun j hj => by
-        simp only [Data.set_mem, h7]
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        update_simp [h7]
         exact init_mem_table x hj
       ok_coset_lt := fun _ k hk => by
-        simp only [finrank_bot, pow_zero] at hk
-        obtain rfl : k = 0 := by omega
-        simp only [Data.set_mem, h7, Nat.add_zero]
-        rw [Function.update_of_ne (by omega), Function.update_self]
+        rw [hcos0 k hk]
         exact hi0_lt
       ok_coset_mem := fun _ k hk => by
-        simp only [finrank_bot, pow_zero] at hk
-        obtain rfl : k = 0 := by omega
-        simp only [Data.set_mem, h7, Nat.add_zero]
-        rw [Function.update_of_ne (by omega), Function.update_self, bitString_add_self]
+        rw [hcos0 k hk, bitString_add_self]
         exact Submodule.zero_mem _
       ok_coset_inj := fun _ k₁ hk₁ k₂ hk₂ _ => by
         simp only [finrank_bot, pow_zero] at hk₁ hk₂
         omega
       ok_coset_true := fun _ k hk => by
-        simp only [finrank_bot, pow_zero] at hk
-        obtain rfl : k = 0 := by omega
-        simp only [Data.set_mem, h7, Nat.add_zero]
-        rw [Function.update_of_ne (by omega), Function.update_self, function_decodeBit x hi0_lt]
+        rw [hcos0 k hk, function_decodeBit x hi0_lt]
         exact htr
       ok_mark := fun _ u hu => by
-        simp only [Data.set_mem, h7]
         by_cases hui : u = i0
         · subst hui
-          rw [Function.update_self, bitString_add_self]
+          update_simp [h7]
+          rw [bitString_add_self]
           exact ⟨le_rfl, ⟨fun _ => Submodule.zero_mem _, fun _ => rfl⟩⟩
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            init_mem_of_ge x (by omega)]
+        · update_simp [h7]
+          rw [init_mem_of_ge x (by wram_omega)]
           refine ⟨Nat.zero_le 1, ⟨fun h => by omega, fun hmem => ?_⟩⟩
           rw [Submodule.mem_bot] at hmem
           have hdec : decodeBit x.arity u = decodeBit x.arity i0 := by
@@ -5540,7 +5264,6 @@ private theorem exec_findFirstLoop (x : MCSP.Instance) {w i0 : ℕ} (hw : x.arit
       FindFirstInv x i0 st' d2 ∧ ¬Cond.Holds (.lt rI rTwoN) d2 := by
   let μ : ℕ × Bool → ℕ := fun st => if st.2 then 0 else 6 * (i0 - st.1) + 15
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h_mkB : markBase x.arity = 2 ^ x.arity + 4 := rfl
   have hloop : ∃ st' d2, ExecWithin w (.loop (.lt rI rTwoN) findFirstBody) d1 d2
       (μ (0, false) + 2) ∧ FindFirstInv x i0 st' d2 ∧ ¬Cond.Holds (.lt rI rTwoN) d2 := by
     apply ExecWithin.loop_potential_state (FindFirstInv x i0) μ
@@ -5552,7 +5275,7 @@ private theorem exec_findFirstLoop (x : MCSP.Instance) {w i0 : ℕ} (hw : x.arit
           exact hcond
         have hf_3i : Fits w (3 + i) := affine_addr_fits hw (by omega)
         have hf_i1 : Fits w (i + 1) := affine_addr_fits hw (by omega)
-        have hf_mi : Fits w (markBase x.arity + i) := affine_addr_fits hw (by omega)
+        have hf_mi : Fits w (markBase x.arity + i) := affine_addr_fits hw (by wram_omega)
         have htab : d.mem (3 + i) = (x.table ⟨i, hi_lt⟩).toNat := by
           rw [hdMem]
           exact init_mem_table x hi_lt
@@ -5580,7 +5303,7 @@ private theorem exec_findFirstLoop (x : MCSP.Instance) {w i0 : ℕ} (hw : x.arit
             exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
               by wram_simp, by simp only [Data.set_mem, Data.write_mem, hdMem]⟩
           obtain ⟨y, he, hIy⟩ := hstep
-          exact ⟨(i0, true), y, 13, he, hIy, by dsimp only [μ]; simp⟩
+          exact ⟨(i0, true), y, 13, he, hIy, by simp [μ]⟩
         · have htab0 : d.mem (3 + i) = 0 := by
             rw [htab, hi0_before i (by omega) hi_lt]
             rfl
@@ -5773,12 +5496,12 @@ private theorem invarianceSubspace_eq_orthogonal_span_wht {n : ℕ} (f : Boolean
       exact (chi_real_eq_one_iff_dotProduct δ γ).mp hchi
     · intro hγ S
       let γ : BitString n := fun i => decide (i ∈ S)
-      have hS : S = Finset.univ.filter fun i : Fin n => γ i = true := by
-        ext i; simp [γ]
+      have hS : S = Finset.univ.filter fun i : Fin n => γ i = true :=
+        Finset.ext fun i => by simp [γ]
       rw [hS, BitString.fourierCoeff_comp_add fR δ, fourierCoeff_toNat_eq_wht]
       by_cases h0 : wht f γ = 0
       · simp [h0]
-      · have hdot : δ ⬝ᵥ γ = 0 := by rw [dotProduct_comm]; exact hγ γ h0
+      · have hdot : δ ⬝ᵥ γ = 0 := dotProduct_comm γ δ ▸ hγ γ h0
         rw [(chi_real_eq_one_iff_dotProduct δ γ).mpr hdot, one_mul]
   rw [h1]
   constructor
@@ -5814,8 +5537,8 @@ private def whtStage {n : ℕ} (f : BooleanFunction n) (s u : ℕ) : ℤ :=
 private theorem whtStage_zero {n : ℕ} (f : BooleanFunction n) (u : ℕ) :
     whtStage f 0 u = (f (decodeBit n u)).toNat := by
   unfold whtStage
-  have hfilt : (Finset.univ.filter fun i : Fin n => i.val < 0 ∧ u.testBit i.val = true) = ∅ := by
-    ext i; simp
+  have hfilt : (Finset.univ.filter fun i : Fin n => i.val < 0 ∧ u.testBit i.val = true) = ∅ :=
+    Finset.ext fun i => by simp
   simp only [hfilt, BitString.chi_empty, mul_one, Nat.zero_le, forall_true_left]
   have hcond : ∀ a : BitString n, (∀ i : Fin n, a i = u.testBit i.val) ↔ a = decodeBit n u :=
     fun a => ⟨fun h => funext h, fun h i => congrFun h i⟩
@@ -5826,11 +5549,11 @@ private theorem whtStage_arity {n : ℕ} (f : BooleanFunction n) (u : ℕ) :
     whtStage f n u = wht f (decodeBit n u) := by
   unfold whtStage wht decodeBit
   refine Finset.sum_congr rfl fun a _ => ?_
-  have htr : ∀ i : Fin n, n ≤ i.val → a i = u.testBit i.val := fun i hi => by
-    have := i.isLt; omega
+  have htr : ∀ i : Fin n, n ≤ i.val → a i = u.testBit i.val :=
+    fun i hi => absurd hi (not_le.mpr i.isLt)
   have hfilt : (Finset.univ.filter fun i : Fin n => i.val < n ∧ u.testBit i.val = true) =
-      (Finset.univ.filter fun i : Fin n => u.testBit i.val = true) := by
-    ext i; simp
+      (Finset.univ.filter fun i : Fin n => u.testBit i.val = true) :=
+    Finset.ext fun i => by simp
   rw [hfilt, ite_eq_left_of_eq_true _ _ (eq_true htr)]
 
 private theorem whtStage_succ_aux {n s p : ℕ} (hs : s < n) (hp : p.testBit s = false)
@@ -5884,9 +5607,10 @@ private theorem whtStage_succ_false {n s p : ℕ} (f : BooleanFunction n)
   unfold whtStage
   have hfilt_p : (Finset.univ.filter fun i : Fin n => i.val < s + 1 ∧ p.testBit i.val = true) =
       (Finset.univ.filter fun i : Fin n => i.val < s ∧ p.testBit i.val = true) := by
-    ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    refine ⟨fun ⟨hlt, hbit⟩ => ⟨by
-      by_contra hge; rw [show i.val = s by omega, hp] at hbit; exact Bool.noConfusion hbit, hbit⟩,
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    refine ⟨fun ⟨hlt, hbit⟩ => ⟨lt_of_le_of_ne (Nat.lt_succ_iff.mp hlt)
+      fun heq => Bool.noConfusion ((heq ▸ hp).symm.trans hbit), hbit⟩,
       fun ⟨hlt, hbit⟩ => ⟨by omega, hbit⟩⟩
   rw [← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun a _ => ?_
@@ -5894,7 +5618,9 @@ private theorem whtStage_succ_false {n s p : ℕ} (f : BooleanFunction n)
   rw [hfilt_p, hfilt_q]
   by_cases hhi : ∀ i : Fin n, s + 1 ≤ i.val → a i = p.testBit i.val
   · obtain ⟨hcp, hcq⟩ := hpos hhi
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hhi)]; simp only [hcp, hcq]; cases a ⟨s, hs⟩ <;> simp
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hhi)]
+    simp only [hcp, hcq]
+    cases a ⟨s, hs⟩ <;> simp
   · obtain ⟨hnp, hnq⟩ := hneg hhi
     rw [ite_eq_right_of_eq_false _ _ (eq_false hhi), ite_eq_right_of_eq_false _ _ (eq_false hnp),
       ite_eq_right_of_eq_false _ _ (eq_false hnq), add_zero]
@@ -5908,16 +5634,19 @@ private theorem whtStage_succ_true {n s p : ℕ} (f : BooleanFunction n)
   have hfs_not : fs ∉ Ss := by simp [Ss, fs]
   have hfilt_q1 : (Finset.univ.filter fun i : Fin n =>
       i.val < s + 1 ∧ (p + 2 ^ s).testBit i.val = true) = insert fs Ss := by
-    ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Ss, fs,
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Ss, fs,
       testBit_add_two_pow_of_false hp]
     constructor
     · rintro ⟨hlt, hbit⟩
       by_cases his : i.val = s
-      · left; exact Fin.ext his
-      · right; simp only [his, ↓reduceIte] at hbit; exact ⟨by omega, hbit⟩
+      · exact Or.inl (Fin.ext his)
+      · simp only [his, ↓reduceIte] at hbit
+        exact Or.inr ⟨by omega, hbit⟩
     · rintro (rfl | ⟨hlt, hbit⟩)
       · simp
-      · simp only [show i.val ≠ s by omega, ↓reduceIte]; exact ⟨by omega, hbit⟩
+      · simp only [show i.val ≠ s by omega, ↓reduceIte]
+        exact ⟨by omega, hbit⟩
   rw [← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun a _ => ?_
   obtain ⟨hfilt_q0, hhi_iff, hpos, hneg⟩ := whtStage_succ_aux hs hp a
@@ -5928,7 +5657,8 @@ private theorem whtStage_succ_true {n s p : ℕ} (f : BooleanFunction n)
   by_cases hhi : ∀ i : Fin n, s + 1 ≤ i.val → a i = p.testBit i.val
   · obtain ⟨hcp, hcq⟩ := hpos hhi
     rw [ite_eq_left_of_eq_true _ _ (eq_true (hhi_iff.mpr hhi))]
-    simp only [hcp, hcq, hchi_ins, Ss]; cases a fs <;> simp
+    simp only [hcp, hcq, hchi_ins, Ss]
+    cases a fs <;> simp
   · obtain ⟨hnp, hnq⟩ := hneg hhi
     rw [ite_eq_right_of_eq_false _ _ (eq_false fun h => hhi (hhi_iff.mp h)),
       ite_eq_right_of_eq_false _ _ (eq_false hnp),
@@ -5946,20 +5676,22 @@ private theorem whtStage_bounds {n s u : ℕ} (f : BooleanFunction n) (hs : s �
     · rw [whtStage_succ_false f hs_lt hbit]
       have h1 := ih (u := u) (by omega)
       have h2 := ih (u := u + 2 ^ s) (by omega)
-      rw [pow_succ]; omega
+      rw [pow_succ]
+      omega
     · have hbit_t : u.testBit s = true := by cases h : u.testBit s <;> simp_all
+      have hlt : 2 ^ s ≤ u := by
+        by_contra hgt
+        have := Nat.testBit_lt_two_pow (show u < 2 ^ s by omega)
+        rw [hbit_t] at this
+        exact Bool.noConfusion this
       let p := u - 2 ^ s
       have hp_false : p.testBit s = false := by
-        have hlt : 2 ^ s ≤ u := by
-          by_contra hgt
-          have := Nat.testBit_lt_two_pow (show u < 2 ^ s by omega)
-          rw [hbit_t] at this; exact Bool.noConfusion this
         have hdiv : u / 2 ^ s % 2 = 1 := by
           have := Nat.testBit_eq_decide_div_mod_eq (x := u) (i := s)
           rw [hbit_t] at this
           simpa using this
         have hp_div : p / 2 ^ s = u / 2 ^ s - 1 := by
-          have hadd : u = p + 2 ^ s := by dsimp only [p]; omega
+          have hadd : u = p + 2 ^ s := by omega
           have h1 := Nat.add_div_right p (Nat.two_pow_pos s)
           rw [hadd, h1, Nat.add_sub_cancel]
         rw [Nat.testBit_eq_decide_div_mod_eq, hp_div]
@@ -5967,16 +5699,12 @@ private theorem whtStage_bounds {n s u : ℕ} (f : BooleanFunction n) (hs : s �
         change q % 2 = 1 at hdiv
         have : (q - 1) % 2 = 0 := by omega
         simp [this]
-      have hu_eq : p + 2 ^ s = u := by
-        have hlt : 2 ^ s ≤ u := by
-          by_contra hgt
-          have := Nat.testBit_lt_two_pow (show u < 2 ^ s by omega)
-          rw [hbit_t] at this; exact Bool.noConfusion this
-        dsimp only [p]; omega
+      have hu_eq : p + 2 ^ s = u := by omega
       rw [← hu_eq, whtStage_succ_true f hs_lt hp_false]
       have h1 := ih (u := p) (by omega)
       have h2 := ih (u := p + 2 ^ s) (by omega)
-      rw [pow_succ]; omega
+      rw [pow_succ]
+      omega
 
 /-- `p` has lowest set bit at position `j` inside `n`-bit vectors. -/
 private def isLowestBit (n p j : ℕ) : Prop :=
@@ -5995,7 +5723,7 @@ private theorem finrank_span_pivots {n : ℕ} (piv : ℕ → ℕ)
     refine Finset.card_bij (fun j _ => j.val) ?_ ?_ ?_
     · intro j hj
       exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr j.isLt, (Finset.mem_filter.mp hj).2⟩
-    · intro j₁ _ j₂ _ h; exact Fin.ext h
+    · exact fun _ _ _ _ h => Fin.ext h
     · intro j hj
       obtain ⟨hjr, hne⟩ := Finset.mem_filter.mp hj
       exact ⟨⟨j, Finset.mem_range.mp hjr⟩,
@@ -6079,11 +5807,14 @@ private abbrev rTmp2 : Fin 20 := ⟨19, by omega⟩
 private def fwhtBase (n : ℕ) : ℕ := 2 ^ n + 4
 private def pivBase (n : ℕ) : ℕ := 2 * 2 ^ n + 4
 
+attribute [local wram_arith] fwhtBase pivBase
+
 private theorem fwht_fits_bound {n w v : ℕ} (hw : n + 6 ≤ w) (hv : v < 64 * 2 ^ n) :
     Fits w v := by
-  have h1 : 64 * 2 ^ n = 2 ^ (n + 6) := by rw [pow_add]; norm_num; ring
+  have h1 : 64 * 2 ^ n = 2 ^ (n + 6) := by ring
   have h2 : 2 ^ (n + 6) ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hw
-  rw [fits_iff]; omega
+  rw [fits_iff]
+  omega
 
 private theorem fwht_val_fits {n w v : ℕ} (hw : n + 6 ≤ w) (hv : v ≤ 5 * 2 ^ n + 4) :
     Fits w v := by
@@ -6115,7 +5846,7 @@ private theorem FWHTBase.of_regs_eq {x : MCSP.Instance} {d y : Data 20} (hb : FW
 private theorem FWHTBase.st {x : MCSP.Instance} {d : Data 20} (hb : FWHTBase x d)
     {r : Fin 20} (hr : r.val = 0 ∨ 8 < r.val) (v : ℕ) : FWHTBase x (d.set r v) :=
   hb.of_regs_eq fun i h1 h2 => by
-    have hne : i ≠ r := fun h => by subst h; omega
+    have hne : i ≠ r := fun h => absurd h (by omega)
     wram_simp [hne]
 
 private theorem FWHTBase.wr {x : MCSP.Instance} {d : Data 20} (hb : FWHTBase x d) (a v : ℕ) :
@@ -6248,10 +5979,7 @@ private theorem exec_setupCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
       FWHTBase x y ∧ y.mem = (Data.init (encodeMCSPWords x) : Data 20).mem := by
   obtain ⟨hf0, hf1, hf2, hf3, hf4, hf2n, hff, hfp⟩ :=
     setup_fits_common (n := x.arity) (by omega : x.arity + 4 ≤ w)
-  have hsh : 1 <<< x.arity = 2 ^ x.arity := by rw [Nat.shiftLeft_eq, one_mul]
-  have hmem1 : (Data.init (encodeMCSPWords x) : Data 20).mem 1 = x.arity := init_mem_one x
-  have hmem2 : (Data.init (encodeMCSPWords x) : Data 20).mem 2 = x.threshold := init_mem_two x
-  wram_exec [setupCode, hmem1, hmem2, hsh]
+  wram_exec [setupCode, init_mem_one x, init_mem_two x, Nat.shiftLeft_eq, one_mul]
   refine ⟨?_, rfl⟩
   exact
     { zero := by wram_simp, one := by wram_simp, three := by wram_simp
@@ -6269,40 +5997,34 @@ private theorem exec_initFwhtCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 
       (∀ j < x.arity, y.mem (pivBase x.arity + j) = 0) := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   let N := 2 ^ x.arity
-  have hf0 : Fits w 0 := fits_zero w
   let I : ℕ → Data 20 → Prop := fun k d =>
     k ≤ N ∧ FWHTBase x d ∧ d.regs rK = k ∧
     (∀ u < k, (d.mem (fwhtBase x.arity + u) : ℤ) = whtStage x.function 0 u + (N : ℤ)) ∧
     (∀ a, ¬(fwhtBase x.arity ≤ a ∧ a < fwhtBase x.arity + k) →
       d.mem a = (Data.init (encodeMCSPWords x) : Data 20).mem a)
-  unfold initFwhtCode
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hb.zero, hb.one, hb.three, hb.n, hb.thr, hb.twoN, hb.fwhtB, hb.pivB]
-  refine WP.name fun d1 hd1 => ?_
-  have hd1_rK : d1.regs rK = 0 := by subst hd1; wram_simp
-  have hd1_I : I 0 d1 := by
-    subst hd1
-    refine ⟨Nat.zero_le N, ?_, by wram_simp, fun _ h => by omega,
-      fun a _ => by simp [Data.set_mem, hmem]⟩
-    repeat (first | exact hb | apply FWHTBase.st _ (by decide))
-  have hloop : ∃ z, ExecWithin w (.loop (.lt rK rTwoN) initFwhtBody) d1 z
-      ((N - 0) * (6 + 2) + 2) ∧ I N z ∧ z.regs rK = N := by
+  let d1 := d0.set rK 0
+  have hd1_rK : d1.regs rK = 0 := by wram_simp [d1]
+  have hd1_I : I 0 d1 :=
+    ⟨Nat.zero_le N, hb.st (Or.inr (by decide)) _, hd1_rK, fun _ h => by omega,
+      fun a _ => hmem ▸ rfl⟩
+  obtain ⟨z, hloop, ⟨_, hzb, _, hzFw, hzFr⟩, _⟩ :
+      ∃ z, ExecWithin w (.loop (.lt rK rTwoN) initFwhtBody) d1 z
+        ((N - 0) * (6 + 2) + 2) ∧ I N z ∧ z.regs rK = N := by
     rw [← hd1_rK]
     apply ExecWithin.loop_count (index := rK) (limit := rTwoN) (N := N) (T := 6) I
-    · intro y hy; exact hy.2.1.twoN
+    · exact fun _ hy => hy.2.1.twoN
     · intro y hy hlt
       obtain ⟨hkle, hyb, hyK, hyFw, hyFr⟩ := hy
       set k := y.regs rK
       have hk_lt : k < N := hlt
       have htab : y.mem (3 + y.regs rK) = (x.table ⟨k, hk_lt⟩).toNat := by
-        rw [hyFr (3 + y.regs rK) (by dsimp only [fwhtBase]; omega)]
+        rw [hyFr (3 + y.regs rK) (by wram_omega)]
         exact init_mem_table x hk_lt
       have hf_3k : Fits w (3 + k) := fwht_val_fits hw (by omega)
       have hf_val : Fits w ((x.table ⟨k, hk_lt⟩).toNat + N) := by
         have : (x.table ⟨k, hk_lt⟩).toNat ≤ 1 := by cases x.table ⟨k, hk_lt⟩ <;> decide
         exact fwht_val_fits hw (by omega)
-      have hf_fw : Fits w (fwhtBase x.arity + k) :=
-        fwht_val_fits hw (by dsimp only [fwhtBase]; omega)
+      have hf_fw : Fits w (fwhtBase x.arity + k) := fwht_val_fits hw (by wram_omega)
       have hf_k1 : Fits w (k + 1) := fwht_val_fits hw (by omega)
       refine (WP.mono' (Q := fun z t => t ≤ 6 ∧ z.regs rK = k + 1 ∧
           (∀ u < k + 1, (z.mem (fwhtBase x.arity + u) : ℤ) = whtStage x.function 0 u + (N : ℤ)) ∧
@@ -6312,25 +6034,24 @@ private theorem exec_initFwhtCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 
           ⟨ht, ⟨by omega, FWHTBase.of_preserves hyb he (fun _ => preserves_base_initFwhtBody),
             hK, hFw, hFr⟩, hK⟩)).exists_execWithin
       wram_exec [initFwhtBody, hyb.three, hyb.twoN, hyb.fwhtB, hyb.one, hyK, htab]
-      refine ⟨by wram_simp; rfl, ?_, ?_⟩
+      refine ⟨by wram_simp [k], ?_, ?_⟩
       · intro u hu
-        simp only [Data.set_mem, Data.write_mem]
         by_cases huk : u = k
         · subst huk
-          rw [Function.update_self, whtStage_zero, function_decodeBit x hk_lt]
-          push_cast; rfl
-        · rw [Function.update_of_ne (by change fwhtBase x.arity + u ≠ fwhtBase x.arity + k; omega)]
+          update_simp
+          rw [whtStage_zero, function_decodeBit x hk_lt]
+          exact_mod_cast rfl
+        · update_simp
           exact hyFw u (by omega)
       · intro a ha
-        simp only [Data.set_mem, Data.write_mem]
-        rw [Function.update_of_ne (by change a ≠ fwhtBase x.arity + k; omega)]
+        update_simp
         exact hyFr a (by omega)
     · omega
     · simpa only [hd1_rK] using hd1_I
-  wram_call hloop with z ⟨⟨_, hzb, _, hzFw, hzFr⟩, _⟩
-  refine ⟨by dsimp only [N]; omega, hzb, hzFw, fun j hj => ?_⟩
-  rw [hzFr (pivBase x.arity + j) (by dsimp only [fwhtBase, pivBase]; omega)]
-  exact init_mem_of_ge x (by dsimp only [pivBase]; omega)
+  refine ⟨z, ((ExecWithin.const (fits_zero w)).seq hloop).mono (by dsimp only [N]; omega),
+    hzb, hzFw, fun j hj => ?_⟩
+  rw [hzFr (pivBase x.arity + j) (by wram_omega)]
+  exact init_mem_of_ge x (by wram_omega)
 
 private theorem exec_butterflyBody (x : MCSP.Instance) {w s b k : ℕ}
     (hw : x.arity + 6 ≤ w) (hs : s < x.arity)
@@ -6361,8 +6082,6 @@ private theorem exec_butterflyBody (x : MCSP.Instance) {w s b k : ℕ}
       (∀ j < x.arity, z.mem (pivBase x.arity + j) = 0) := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have hstep_pos : 1 ≤ 2 ^ s := Nat.one_le_two_pow
-  have h_fwB : fwhtBase x.arity = 2 ^ x.arity + 4 := rfl
-  have h_pivB : pivBase x.arity = 2 * 2 ^ x.arity + 4 := rfl
   have hstride_eq : 2 ^ (s + 1) = 2 ^ s + 2 ^ s := (pow_succ' 2 s).trans (two_mul _)
   have hstride_le : 2 ^ (s + 1) ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (by omega)
   set p := b * 2 ^ (s + 1) + k
@@ -6371,7 +6090,6 @@ private theorem exec_butterflyBody (x : MCSP.Instance) {w s b k : ℕ}
   have hp_bit : p.testBit s = false := by
     have hp_rew : p = k + (2 * b) * 2 ^ s := by
       dsimp only [p]
-      rw [pow_succ]
       ring
     have hdiv2 : p / 2 ^ s = 2 * b := by
       rw [hp_rew, Nat.add_mul_div_right _ _ hstep_pos, Nat.div_eq_of_lt hk, Nat.zero_add]
@@ -6403,8 +6121,8 @@ private theorem exec_butterflyBody (x : MCSP.Instance) {w s b k : ℕ}
   have hf_uvN : Fits w (uVal + vVal - 2 ^ x.arity) := fwht_val_fits hw (by omega)
   have hf_uN : Fits w (uVal + 2 ^ x.arity) := fwht_val_fits hw (by omega)
   have hf_uNv : Fits w (uVal + 2 ^ x.arity - vVal) := fwht_val_fits hw (by omega)
-  have hf_p1 : Fits w (fwhtBase x.arity + p + 1) := fwht_val_fits hw (by omega)
-  have hf_q1 : Fits w (fwhtBase x.arity + q + 1) := fwht_val_fits hw (by omega)
+  have hf_p1 : Fits w (fwhtBase x.arity + p + 1) := fwht_val_fits hw (by wram_omega)
+  have hf_q1 : Fits w (fwhtBase x.arity + q + 1) := fwht_val_fits hw (by wram_omega)
   have hf_k1 : Fits w (k + 1) := fwht_val_fits hw (by omega)
   have hmP' : m.regs rP = fwhtBase x.arity + p := by omega
   have hmQ' : m.regs rQ = fwhtBase x.arity + q := by omega
@@ -6413,34 +6131,31 @@ private theorem exec_butterflyBody (x : MCSP.Instance) {w s b k : ℕ}
     by wram_simp [hmS], by wram_simp [hmStep], by wram_simp [hmStr], by wram_simp [hmBase],
     by wram_simp [p]; omega, by wram_simp [q]; omega, by wram_simp, ?_, ?_⟩
   · intro u hu
-    simp only [Data.set_mem, Data.write_mem]
     by_cases huq : u = q
     · subst huq
-      rw [Function.update_self, ite_eq_left (by dsimp only [P, q]; omega)]
+      update_simp
       have hcast : ((uVal + 2 ^ x.arity - vVal : ℕ) : ℤ) =
           (uVal : ℤ) + ((2 ^ x.arity : ℕ) : ℤ) - (vVal : ℤ) := by omega
       change ((uVal + 2 ^ x.arity - vVal : ℕ) : ℤ) = _
       rw [hcast, hread_p, hread_q, hq_eq, whtStage_succ_true x.function hs hp_bit, ← hcastN]
       ring
-    · rw [Function.update_of_ne (by omega)]
-      by_cases hup : u = p
+    · by_cases hup : u = p
       · subst hup
-        rw [Function.update_self, ite_eq_left (by dsimp only [P, p]; omega)]
+        update_simp
         have hcast : ((uVal + vVal - 2 ^ x.arity : ℕ) : ℤ) =
             (uVal : ℤ) + (vVal : ℤ) - ((2 ^ x.arity : ℕ) : ℤ) := by omega
         change ((uVal + vVal - 2 ^ x.arity : ℕ) : ℤ) = _
         rw [hcast, hread_p, hread_q, hq_eq, whtStage_succ_false x.function hs hp_bit, ← hcastN]
         ring
-      · rw [Function.update_of_ne (by omega), hmFw u hu]
+      · update_simp
+        rw [hmFw u hu]
         have hiff : P k u ↔ P (k + 1) u := by
           dsimp only [P, p, q] at hup huq ⊢
           omega
-        by_cases hc : P k u
-        · rw [ite_eq_left hc, ite_eq_left (hiff.mp hc)]
-        · rw [ite_eq_right hc, ite_eq_right (mt hiff.mpr hc)]
+        change (if P k u then _ else _) + _ = (if P (k + 1) u then _ else _) + _
+        simp only [hiff]
   · intro j hj
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    update_simp
     exact hmPiv j hj
 
 private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
@@ -6460,12 +6175,11 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
         (if u < (b + 1) * 2 ^ (s + 1) then whtStage x.function (s + 1) u
           else whtStage x.function s u) + (2 ^ x.arity : ℤ)) ∧
       (∀ j < x.arity, d'.mem (pivBase x.arity + j) = 0) := by
-  have hstride_eq : 2 ^ (s + 1) = 2 ^ s + 2 ^ s := by rw [pow_succ]; omega
+  have hstride_eq : 2 ^ (s + 1) = 2 ^ s + 2 ^ s := (pow_succ' 2 s).trans (two_mul _)
   have hf0 : Fits w 0 := fits_zero w
-  have hf_p0 : Fits w (fwhtBase x.arity + b * 2 ^ (s + 1)) :=
-    fwht_val_fits hw (by dsimp only [fwhtBase]; omega)
+  have hf_p0 : Fits w (fwhtBase x.arity + b * 2 ^ (s + 1)) := fwht_val_fits hw (by wram_omega)
   have hf_q0 : Fits w (fwhtBase x.arity + b * 2 ^ (s + 1) + 2 ^ s) :=
-    fwht_val_fits hw (by dsimp only [fwhtBase]; omega)
+    fwht_val_fits hw (by wram_omega)
   have hf_bnext : Fits w (b * 2 ^ (s + 1) + 2 ^ (s + 1)) := fwht_val_fits hw (by omega)
   unfold blockBody
   refine (WP.seq ?_).exists_execWithin
@@ -6483,12 +6197,12 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
         then whtStage x.function (s + 1) u
         else whtStage x.function s u) + (2 ^ x.arity : ℤ)) ∧
     (∀ j < x.arity, m.mem (pivBase x.arity + j) = 0)
-  have hd3_rK : d3.regs rK = 0 := by subst hd3; wram_simp
+  have hd3_rK : d3.regs rK = 0 := hd3 ▸ (by wram_simp)
   have hd3_I : Ibut 0 d3 := by
     subst hd3
     refine ⟨Nat.zero_le _, ?_, by wram_simp [hdS], by wram_simp [hdStep],
       by wram_simp [hdStr], by wram_simp [hdBase], by wram_simp, by wram_simp,
-      by wram_simp, fun u hu => ?_, fun j hj => by simp only [Data.set_mem]; exact hdPiv j hj⟩
+      by wram_simp, fun u hu => ?_, hdPiv⟩
     · repeat (first | exact hdb | apply FWHTBase.st _ (by decide))
     · simp only [Data.set_mem, Nat.add_zero]
       rw [hdFw u hu]
@@ -6497,7 +6211,7 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
       ((2 ^ s - 0) * (11 + 2) + 2) ∧ Ibut (2 ^ s) z2 ∧ z2.regs rK = 2 ^ s := by
     rw [← hd3_rK]
     apply ExecWithin.loop_count (index := rK) (limit := rStep) (N := 2 ^ s) (T := 11) Ibut
-    · intro m hm; exact hm.2.2.2.1
+    · exact fun _ hm => hm.2.2.2.1
     · intro m hm hklt
       obtain ⟨_, hmb, hmS, hmStep, hmStr, hmBase, hmP, hmQ, hmK, hmFw, hmPiv⟩ := hm
       obtain ⟨z, he, hzb, hzS, hzStep, hzStr, hzBase, hzP, hzQ, hzK, hzFw, hzPiv⟩ :=
@@ -6509,8 +6223,7 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
     hz2Fw, hz2Piv⟩, _⟩
   wram_exec [hz2Base, hz2Str]
   refine ⟨?_, by wram_simp [hz2S], by wram_simp [hz2Step], by wram_simp [hz2Str],
-    by wram_simp; rw [Nat.succ_mul], ?_,
-    fun j hj => by simp only [Data.set_mem]; exact hz2Piv j hj⟩
+    by wram_simp [Nat.succ_mul], ?_, hz2Piv⟩
   · repeat (first | exact hz2b | apply FWHTBase.st _ (by decide))
   · intro u hu
     simp only [Data.set_mem]
@@ -6518,13 +6231,9 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
     have hiff : (u < b * 2 ^ (s + 1) ∨ (b * 2 ^ (s + 1) ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s) ∨
         (b * 2 ^ (s + 1) + 2 ^ s ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s + 2 ^ s)) ↔
         u < (b + 1) * 2 ^ (s + 1) := by
-      rw [Nat.succ_mul]; omega
-    by_cases hc : u < (b + 1) * 2 ^ (s + 1)
-    · simp only [hc, hiff.mpr hc, ↓reduceIte]
-    · have hc' : ¬(u < b * 2 ^ (s + 1) ∨ (b * 2 ^ (s + 1) ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s) ∨
-          (b * 2 ^ (s + 1) + 2 ^ s ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s + 2 ^ s)) :=
-        fun h => hc (hiff.mp h)
-      simp only [hc, hc', ↓reduceIte]
+      rw [Nat.succ_mul]
+      omega
+    simp only [hiff]
 
 private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
     (hw : x.arity + 6 ≤ w) (hs : s < x.arity)
@@ -6540,7 +6249,7 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
       (∀ j < x.arity, z.mem (pivBase x.arity + j) = 0) := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have hstep_pos : 1 ≤ 2 ^ s := Nat.one_le_two_pow
-  have hstride_add : 2 ^ s + 2 ^ s = 2 ^ (s + 1) := by rw [pow_succ]; omega
+  have hstride_add : 2 ^ s + 2 ^ s = 2 ^ (s + 1) := (two_mul _).symm.trans (pow_succ' 2 s).symm
   have hstride_le : 2 ^ (s + 1) ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (by omega)
   let numB := 2 ^ (x.arity - 1 - s)
   have hnum_blocks : 2 ^ x.arity = numB * 2 ^ (s + 1) := by
@@ -6573,8 +6282,8 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
     refine ⟨Nat.zero_le _, ?_, by wram_simp [hyS], by wram_simp [hyStep],
       by wram_simp, by wram_simp [Nat.zero_mul],
       fun u hu => by
-        simp only [Data.set_mem, Nat.zero_mul, Nat.not_lt_zero, ↓reduceIte]; exact hyFw u hu,
-      fun j hj => by simp only [Data.set_mem]; exact hyPiv j hj⟩
+        simpa only [Data.set_mem, Nat.zero_mul, Nat.not_lt_zero, ↓reduceIte] using hyFw u hu,
+      hyPiv⟩
     repeat (first | exact hyb | apply FWHTBase.st _ (by decide))
   have hblk_loop : ∃ z1, ExecWithin w (.loop (.lt rBase rTwoN) blockBody) d2 z1
       (numB * ((13 * 2 ^ s + 6) + 2) + 2) ∧ Iblk numB z1 := by
@@ -6588,11 +6297,11 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
           by_contra hge
           have hmul : numB * 2 ^ (s + 1) ≤ b * 2 ^ (s + 1) :=
             Nat.mul_le_mul_right _ (by omega)
-          rw [← hnum_blocks] at hmul; omega
+          linarith
         have hbase_lt : b * 2 ^ (s + 1) + 2 ^ (s + 1) ≤ 2 ^ x.arity := by
           have h1 : (b + 1) * 2 ^ (s + 1) ≤ numB * 2 ^ (s + 1) :=
             Nat.mul_le_mul_right _ (by omega)
-          rw [← hnum_blocks, Nat.succ_mul] at h1; exact h1
+          linarith [Nat.succ_mul b (2 ^ (s + 1))]
         obtain ⟨d', he', hdb', hdS', hdStep', hdStr', hdBase', hdFw', hdPiv'⟩ :=
           exec_blockBody x hw hs hbase_lt hdb hdS hdStep hdStr hdBase hdFw hdPiv
         exact ⟨b + 1, d', he', ⟨by omega, hdb', hdS', hdStep', hdStr', hdBase', hdFw', hdPiv'⟩,
@@ -6604,7 +6313,7 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
       by_contra hne
       have hmul : (bEnd + 1) * 2 ^ (s + 1) ≤ numB * 2 ^ (s + 1) :=
         Nat.mul_le_mul_right _ (by omega)
-      rw [← hnum_blocks, Nat.succ_mul] at hmul; omega
+      linarith [Nat.succ_mul bEnd (2 ^ (s + 1))]
     subst hbEnd_eq
     exact ⟨z1, by simpa only [Nat.sub_zero] using he_blk, hIbEnd⟩
   wram_call hblk_loop with z1 ⟨_, hz1b, hz1S, hz1Step, hz1Str, _, hz1Fw, hz1Piv⟩
@@ -6613,8 +6322,7 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
         13 * (numB * 2 ^ s * 2) + 8 * (numB * 2) := by ring
     omega
   wram_exec [hz1Str, hz1S, hz1b.one]
-  refine ⟨?_, by wram_simp, by wram_simp, ?_,
-    fun j hj => by simp only [Data.set_mem]; exact hz1Piv j hj⟩
+  refine ⟨?_, by wram_simp, by wram_simp, ?_, hz1Piv⟩
   · repeat (first | exact hz1b | apply FWHTBase.st _ (by decide))
   · intro u hu
     simp only [Data.set_mem]
@@ -6639,24 +6347,19 @@ private theorem exec_fwhtCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
     (∀ u < 2 ^ x.arity, (d.mem (fwhtBase x.arity + u) : ℤ) =
       whtStage x.function s u + (2 ^ x.arity : ℤ)) ∧
     (∀ j < x.arity, d.mem (pivBase x.arity + j) = 0)
-  unfold fwhtCode
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hb.zero, hb.one, hb.three, hb.n, hb.thr, hb.twoN, hb.fwhtB, hb.pivB]
-  refine WP.name fun d1 hd1 => ?_
-  have hd1_rS : d1.regs rS = 0 := by subst hd1; wram_simp
-  have hd1_I : Istage 0 d1 := by
-    subst hd1
-    refine ⟨Nat.zero_le _, ?_, by wram_simp, by wram_simp [Nat.pow_zero],
-      fun u hu => by simp only [Data.set_mem]; exact hfw0 u hu,
-      fun j hj => by simp only [Data.set_mem]; exact hpiv0 j hj⟩
-    repeat (first | exact hb | apply FWHTBase.st _ (by decide))
-  have hstage_loop : ∃ z, ExecWithin w (.loop (.lt rS rN) stageBody) d1 z
-      ((x.arity - 0) * ((12 * 2 ^ x.arity + 10) + 2) + 2) ∧
-      Istage x.arity z ∧ z.regs rS = x.arity := by
+  let d1 := (d0.set rS 0).set rStep 1
+  have hd1_rS : d1.regs rS = 0 := by wram_simp [d1]
+  have hd1_I : Istage 0 d1 :=
+    ⟨Nat.zero_le _, (hb.st (Or.inr (by decide)) _).st (Or.inr (by decide)) _, hd1_rS,
+      by wram_simp [d1, Nat.pow_zero], hfw0, hpiv0⟩
+  obtain ⟨z, hstage_loop, ⟨_, hzb, _, _, hzFw, hzPiv⟩, _⟩ :
+      ∃ z, ExecWithin w (.loop (.lt rS rN) stageBody) d1 z
+        ((x.arity - 0) * ((12 * 2 ^ x.arity + 10) + 2) + 2) ∧
+        Istage x.arity z ∧ z.regs rS = x.arity := by
     rw [← hd1_rS]
     apply ExecWithin.loop_count (index := rS) (limit := rN) (N := x.arity)
       (T := 12 * 2 ^ x.arity + 10) Istage
-    · intro y hy; exact hy.2.1.n
+    · exact fun _ hy => hy.2.1.n
     · intro y hy hs_lt
       obtain ⟨_, hyb, hyS, hyStep, hyFw, hyPiv⟩ := hy
       obtain ⟨z, he, hzb, hzS, hzStep, hzFw, hzPiv⟩ :=
@@ -6666,9 +6369,10 @@ private theorem exec_fwhtCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
     · simpa only [hd1_rS] using hd1_I
   have hmul_eq : (x.arity - 0) * (12 * 2 ^ x.arity + 10 + 2) =
       12 * x.arity * 2 ^ x.arity + 12 * x.arity := by
-    rw [Nat.sub_zero]; ring
-  wram_call hstage_loop with z ⟨⟨_, hzb, _, _, hzFw, hzPiv⟩, _⟩
-  refine ⟨by omega, hzb, fun u hu => ?_, hzPiv⟩
+    rw [Nat.sub_zero]
+    ring
+  refine ⟨z, ((ExecWithin.const hf0).seq ((ExecWithin.const hf1).seq hstage_loop)).mono (by omega),
+    hzb, fun u hu => ?_, hzPiv⟩
   rw [hzFw u hu, whtStage_arity]
 
 private def pivSpan (n : ℕ) (mem : ℕ → ℕ) : Submodule Bool (BitString n) :=
@@ -6724,12 +6428,11 @@ private theorem pivSpan_insert_eq {n j vec g : ℕ} {mem : ℕ → ℕ}
         rw [Function.update_of_ne (by omega)] at hne ⊢
         exact ⟨k, hk, hne, rfl⟩
     · rintro (rfl | ⟨k, hk, hne, rfl⟩)
-      · exact ⟨j, hj, by rw [Function.update_self]; exact hvec_ne0, by rw [Function.update_self]⟩
+      · exact ⟨j, hj, by simpa using hvec_ne0, by simp⟩
       · by_cases hkj : k = j
         · subst hkj
           exact absurd hp0 hne
-        · exact ⟨k, hk, by rw [Function.update_of_ne (by omega)]; exact hne,
-            by rw [Function.update_of_ne (by omega)]⟩
+        · exact ⟨k, hk, by simpa [hkj] using hne, by simp [hkj]⟩
   dsimp only [pivSpan]
   rw [hset_eq, Submodule.span_insert, sup_comm]
   apply le_antisymm
@@ -6759,8 +6462,6 @@ private theorem exec_pivotInnerBody (x : MCSP.Instance) {w g j : ℕ}
   set N := 2 ^ x.arity
   have h2n : 1 ≤ N := Nat.one_le_two_pow
   have hn2 : x.arity ≤ N := Nat.lt_two_pow_self.le
-  have h_fwB : fwhtBase x.arity = N + 4 := rfl
-  have h_pivB : pivBase x.arity = 2 * N + 4 := rfl
   obtain ⟨_, hmb, hmS, hmRank, hmFw, hmLow, hnf, _⟩ := hIm
   obtain ⟨hmJ, hmP, hmVecLt, hmZero, hmDiff, hmMem⟩ := hnf rfl
   set vec := m.regs rStride
@@ -6770,7 +6471,7 @@ private theorem exec_pivotInnerBody (x : MCSP.Instance) {w g j : ℕ}
   have hf_and : Fits w (vec &&& 2 ^ j) := fwht_val_fits hw (le_trans Nat.and_le_left (by omega))
   have hf_j1 : Fits w (j + 1) := fwht_val_fits hw (by omega)
   have hf_2j1 : Fits w (2 ^ j + 2 ^ j) := fwht_val_fits hw (by omega)
-  have hf_pj : Fits w (pivBase x.arity + j) := fwht_val_fits hw (by omega)
+  have hf_pj : Fits w (pivBase x.arity + j) := fwht_val_fits hw (by wram_omega)
   have hrank_le : m.regs rStep ≤ x.arity :=
     hmRank ▸ (Finset.card_filter_le _ _).trans_eq (Finset.card_range _)
   have hf_rk1 : Fits w (m.regs rStep + 1) := fwht_val_fits hw (by omega)
@@ -6806,9 +6507,7 @@ private theorem exec_pivotInnerBody (x : MCSP.Instance) {w g j : ℕ}
       by repeat (first | exact hmb | apply FWHTBase.wr | apply FWHTBase.st _ (by decide)),
       by wram_simp [hmS], ?_,
       fun u hu => by
-        have : u < N := hu
-        simp only [Data.set_mem, Data.write_mem]
-        rw [Function.update_of_ne (by omega)]
+        update_simp
         exact hmFw u hu,
       fun k hk hne => ?_, fun h => Bool.noConfusion h, fun _ => ?_⟩,
       show 0 < x.arity - j by omega⟩
@@ -6818,12 +6517,11 @@ private theorem exec_pivotInnerBody (x : MCSP.Instance) {w g j : ℕ}
       rw [hfilt_ins]
       symm
       exact Finset.card_insert_of_notMem fun hm => (Finset.mem_filter.mp hm).2 hp0
-    · simp only [Data.set_mem, Data.write_mem] at hne ⊢
-      by_cases hkj : k = j
+    · by_cases hkj : k = j
       · subst hkj
-        rw [Function.update_self]
+        update_simp
         exact ⟨hmVecLt, hbit1, hmZero⟩
-      · rw [Function.update_of_ne (by omega)] at hne ⊢
+      · update_simp at hne ⊢
         exact hmLow k hk hne
     · exact ⟨by wram_simp, by
         simpa only [Data.set_mem, Data.write_mem, hmMem] using
@@ -6860,11 +6558,10 @@ private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
       PivotOuterInv x d0 (g + 1) z ∧ z.regs rS = g + 1 := by
   set N := 2 ^ x.arity
   have h2n : 1 ≤ N := Nat.one_le_two_pow
-  have h_fwB : fwhtBase x.arity = N + 4 := rfl
   obtain ⟨_, hyb, hyS, hyRank, hyFw, hyLow, hySpan⟩ := hy
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := fwht_fits_bound hw (by omega)
-  have hf_fw : Fits w (fwhtBase x.arity + g) := fwht_val_fits hw (by omega)
+  have hf_fw : Fits w (fwhtBase x.arity + g) := fwht_val_fits hw (by wram_omega)
   have hf_g1 : Fits w (g + 1) := fwht_val_fits hw (by omega)
   have hread_fw : y.mem (fwhtBase x.arity + g) = d0.mem (fwhtBase x.arity + g) := hyFw g hg
   have hwht_iff : d0.mem (fwhtBase x.arity + g) = N ↔ wht x.function (decodeBit x.arity g) = 0 := by
@@ -6945,7 +6642,7 @@ private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
           funext fun i => hz2Zero i.val (by omega)
         rw [hdec0, zero_add] at hz2Diff
         rw [hz2Mem]
-        exact (sup_eq_left.mpr (Submodule.span_le.mpr (by rintro v rfl; exact hz2Diff))).symm
+        exact (sup_eq_left.mpr (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hz2Diff))).symm
       · exact (hf2 rfl).2
     wram_exec [hz2S, hz2b.one]
     refine ⟨⟨by omega, hz2b.st (Or.inr (by decide)) _, by wram_simp,
@@ -7003,7 +6700,7 @@ private theorem exec_pivotCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
     simp only [Set.mem_ofPred_eq]
     refine ⟨fun ⟨_, _, _, hne, h⟩ => h ▸ hne, fun hne =>
       ⟨(BitString.equivFin x.arity γ : ℕ), (BitString.equivFin x.arity γ).isLt,
-        (BitString.equivFin x.arity γ).isLt, by rw [decodeBit_equivFin]; exact hne,
+        (BitString.equivFin x.arity γ).isLt, by rwa [decodeBit_equivFin],
         (decodeBit_equivFin γ).symm⟩⟩
   have hrank_eq : z.regs rStep = x.arity - Module.finrank Bool (invarianceSubspace x.function) := by
     rw [linearJuntaDim_eq_finrank_wht, ← hwhtSpan_all, ← hzSpan, hzRank]
@@ -7034,12 +6731,7 @@ private theorem exec_mainCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
   obtain ⟨y4, he4, hle4, hiff4⟩ := exec_pivotCode x hw hb3 hfw3 hpiv3
   refine ⟨y4, (he1.seq (he2.seq (he3.seq he4))).mono ?_, hle4, hiff4⟩
   have hn2 : x.arity ≤ 2 ^ x.arity := Nat.lt_two_pow_self.le
-  have hexp1 : 44 * (x.arity + 1) * 2 ^ x.arity =
-      44 * (x.arity * 2 ^ x.arity) + 44 * 2 ^ x.arity := by ring
-  have hexp2 : 12 * x.arity * 2 ^ x.arity = 12 * (x.arity * 2 ^ x.arity) := by ring
-  have hexp3 : (13 * x.arity + 13) * 2 ^ x.arity =
-      13 * (x.arity * 2 ^ x.arity) + 13 * 2 ^ x.arity := by ring
-  omega
+  nlinarith
 
 end FWHTReg
 
@@ -7092,13 +6784,13 @@ theorem permOBDDReducedNodeCode_answers (x : MCSP.Instance) (w : ℕ)
     obtain ⟨y2, he2, hle, hiff⟩ := OBDDReg.exec_nodeDPCode x hw hb1 hc1
     refine ⟨y2, (he1.seq he2).mono ?_, hle, hiff⟩
     have h23 : 2 ^ x.arity ≤ 3 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
-    have h23n : x.arity * 2 ^ x.arity ≤ x.arity * 3 ^ x.arity := Nat.mul_le_mul_left _ h23
-    have hexp : 80 * (x.arity + 1) * 3 ^ x.arity =
-        80 * (x.arity * 3 ^ x.arity) + 80 * 3 ^ x.arity := by ring
-    have h7 : 7 * x.arity * 3 ^ x.arity = 7 * (x.arity * 3 ^ x.arity) := by ring
-    have h26 : (26 * x.arity + 22) * 2 ^ x.arity =
-        26 * (x.arity * 2 ^ x.arity) + 22 * 2 ^ x.arity := by ring
-    omega
+    calc 23 * 3 ^ x.arity + 29 * 2 ^ x.arity + 26 +
+          (7 * x.arity * 3 ^ x.arity + (26 * x.arity + 22) * 2 ^ x.arity + 16)
+        ≤ 23 * 3 ^ x.arity + 29 * 3 ^ x.arity + 26 +
+          (7 * x.arity * 3 ^ x.arity + (26 * x.arity + 22) * 3 ^ x.arity + 16) := by gcongr
+      _ = 33 * (x.arity * 3 ^ x.arity) + 74 * 3 ^ x.arity + 42 := by ring
+      _ ≤ 80 * (x.arity * 3 ^ x.arity) + 80 * 3 ^ x.arity + 255 := by omega
+      _ = 80 * (x.arity + 1) * 3 ^ x.arity + 255 := by ring
   exact hcode.program
 
 /-! ### Section 4: `Complexity.P` transfers and constructive `levinKt` upper bounds -/
@@ -7127,7 +6819,8 @@ private theorem inputFits_encodeMCSPWords_width (x : MCSP.Instance) :
   refine ⟨?_, ?_⟩
   · rw [encodeMCSPWords_length, fits_iff]
     have h1 : 2 ^ x.arity + 2 < 2 ^ (x.arity + 2) := by
-      have := Nat.one_le_two_pow (n := x.arity); rw [pow_add]; norm_num; omega
+      have : 2 ^ (x.arity + 2) = 4 * 2 ^ x.arity := by ring
+      linarith [Nat.one_le_two_pow (n := x.arity)]
     exact h1.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
   · intro v hv
     simp only [encodeMCSPWords, List.mem_cons, List.mem_ofFn] at hv
@@ -7142,32 +6835,27 @@ private theorem inputFits_encodeMCSPWords_width (x : MCSP.Instance) :
 
 private theorem computableInPolyTime_encodeMCSPWords :
     ComputableInPolyTime encodeMCSPWords MCSP.encInstance (encList encNat) := by
-  open ComputableInPolyTime in
-  have hraw : ComputableInPolyTime
-      (fun x : MCSP.Instance => (List.ofFn x.table, x.threshold))
-      MCSP.encInstance (encProd encBits encNat) := of_eq fun _ => rfl
-  have htabBits : ComputableInPolyTime (fun x : MCSP.Instance => List.ofFn x.table)
-      MCSP.encInstance encBits := (fst encBits encNat).comp hraw
-  have hthr : ComputableInPolyTime (fun x : MCSP.Instance => x.threshold)
-      MCSP.encInstance encNat := (snd encBits encNat).comp hraw
-  have hlen : ComputableInPolyTime (fun x : MCSP.Instance => (List.ofFn x.table).length)
-      MCSP.encInstance encUnary := (encoding_length encBits).comp htabBits
-  have harityU : ComputableInPolyTime (fun x : MCSP.Instance => x.arity)
-      MCSP.encInstance encUnary := by
-    have hlog := binary_log_two.comp (unary_to_binary.comp hlen)
-    convert hlog using 1
-    funext x
-    simp [Nat.log_pow Nat.one_lt_two]
-  have harity : ComputableInPolyTime (fun x : MCSP.Instance => x.arity)
-      MCSP.encInstance encNat := unary_to_binary.comp harityU
-  have htabList : ComputableInPolyTime
-      (fun x : MCSP.Instance => (List.ofFn x.table).map Bool.toNat)
+  let raw : MCSP.Instance → List Bool × ℕ := fun x => (List.ofFn x.table, x.threshold)
+  have hraw : ComputableInPolyTime raw MCSP.encInstance (encProd encBits encNat) :=
+    .of_eq fun _ => rfl
+  have htabBits : ComputableInPolyTime (fun x => (raw x).1) MCSP.encInstance encBits := by polytime
+  have hthr : ComputableInPolyTime (fun x => (raw x).2) MCSP.encInstance encNat := by polytime
+  have hlenB : ComputableInPolyTime (fun x => (raw x).1.length) MCSP.encInstance encNat := by
+    polytime
+  have hlogU : ComputableInPolyTime (fun x => Nat.log 2 (raw x).1.length)
+      MCSP.encInstance encUnary := ComputableInPolyTime.binary_log_two.comp hlenB
+  have hlog : ComputableInPolyTime (fun x => Nat.log 2 (raw x).1.length)
+      MCSP.encInstance encNat := ComputableInPolyTime.unary_to_binary.comp hlogU
+  have htabList : ComputableInPolyTime (fun x => (raw x).1.map Bool.toNat)
       MCSP.encInstance (encList encNat) :=
-    (map (of_finite Bool.toNat)).comp ((bits_encList_polyTime encBool).1.comp htabBits)
-  have hcons := harity.cons' (hthr.cons' htabList)
+    (ComputableInPolyTime.map (.of_finite Bool.toNat)).comp
+      ((bits_encList_polyTime encBool).1.comp htabBits)
+  have hcons : ComputableInPolyTime
+      (fun x => Nat.log 2 (raw x).1.length :: (raw x).2 :: (raw x).1.map Bool.toNat)
+      MCSP.encInstance (encList encNat) := by polytime
   convert hcons using 1
   funext x
-  simp [encodeMCSPWords, List.map_ofFn, Function.comp_def]
+  simp [encodeMCSPWords, raw, Nat.log_pow Nat.one_lt_two, List.map_ofFn, Function.comp_def]
 
 /-- Shared transfer from any checked polynomial-time `WordRAM` MCSP decider to
 `Complexity.P MCSP.encInstance` via Cook–Reckhow simulation (`turingComputableInPolyTime_of_width`).
@@ -7186,9 +6874,7 @@ private theorem mem_P_of_mcsp_wordRAM {r : ℕ} (p : WordRAM.Program .standard r
     hans x w hw (hfit.2 x.threshold (by simp [encodeMCSPWords]))
   have hcomp := hdec.computesInTime
   have hwidth : ComputableInPolyTime width MCSP.encInstance encUnary := by
-    open ComputableInPolyTime in
-    exact unary_add.comp
-      ((unary_mul.comp ((const 4).prod (encoding_length MCSP.encInstance))).prod (const 8))
+    polytime [width]
   have hnat : ComputableInPolyTime (fun x => if x ∈ A then 1 else 0)
       MCSP.encInstance encNat :=
     hcomp.turingComputableInPolyTime_of_width (encIn := MCSP.encInstance)
@@ -7196,12 +6882,13 @@ private theorem mem_P_of_mcsp_wordRAM {r : ℕ} (p : WordRAM.Program .standard r
       (fun x => by
         have h1 := two_pow_le_length_encInstance x
         have h2 : x.arity < 2 ^ x.arity := Nat.lt_two_pow_self
-        dsimp only [width]; omega)
+        dsimp only [width]
+        omega)
       inputFits_encodeMCSPWords_width
       computableInPolyTime_encodeMCSPWords hT
   have hbool : ComputableInPolyTime (fun x => decide (0 < if x ∈ A then 1 else 0))
-      MCSP.encInstance encBool :=
-    ComputableInPolyTime.binary_lt' (.const 0) hnat
+      MCSP.encInstance encBool := by
+    polytime
   refine ⟨fun x => decide (0 < if x ∈ A then 1 else 0), hbool, fun x => ?_⟩
   by_cases hx : x ∈ A <;> simp [hx]
 
@@ -7211,10 +6898,12 @@ private theorem polyBounded_obdd_three_pow (c : ℕ) :
   refine PolyBounded.of_forall_le (c + 256) 3 fun x => ?_
   set L := (MCSP.encInstance x).length
   have h2n : 2 ^ x.arity ≤ L := two_pow_le_length_encInstance x
-  have hn : x.arity + 1 ≤ L + 1 := by have := Nat.lt_two_pow_self (n := x.arity); omega
+  have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
   have h3n : 3 ^ x.arity ≤ (L + 1) ^ 2 := by
     have h34 : 3 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
-    have h42 : 4 ^ x.arity = (2 ^ x.arity) ^ 2 := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
+    have h42 : 4 ^ x.arity = (2 ^ x.arity) ^ 2 := by
+      rw [← pow_mul, mul_comm, pow_mul]
+      norm_num
     have hsq : (2 ^ x.arity) ^ 2 ≤ (L + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
     omega
   have h1 : (x.arity + 1) * 3 ^ x.arity ≤ (L + 1) ^ 3 :=
@@ -7285,7 +6974,7 @@ theorem affineSubspaceMCSP_mem_P : AffineSubspaceMCSP ∈ Complexity.P MCSP.encI
     (fun x w hw hfit => affineSubspaceCosetCode_answers x w (by omega) hfit)
   refine PolyBounded.of_forall_le 100 1 fun x => ?_
   have h2n : 2 ^ x.arity ≤ (MCSP.encInstance x).length := two_pow_le_length_encInstance x
-  rw [pow_one]; omega
+  linarith [pow_one ((MCSP.encInstance x).length + 1)]
 
 /-- **`LinearJuntaDimMCSP` lies in `P`**. -/
 theorem linearJuntaDimMCSP_mem_P : LinearJuntaDimMCSP ∈ Complexity.P MCSP.encInstance := by
@@ -7296,7 +6985,7 @@ theorem linearJuntaDimMCSP_mem_P : LinearJuntaDimMCSP ∈ Complexity.P MCSP.encI
   refine PolyBounded.of_forall_le 172 2 fun x => ?_
   set L := (MCSP.encInstance x).length
   have h2n : 2 ^ x.arity ≤ L := two_pow_le_length_encInstance x
-  have hn : x.arity + 1 ≤ L + 1 := by have := Nat.lt_two_pow_self (n := x.arity); omega
+  have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
   have h1 : (x.arity + 1) * 2 ^ x.arity ≤ (L + 1) ^ 2 := by
     calc (x.arity + 1) * 2 ^ x.arity
         ≤ (L + 1) * (L + 1) := Nat.mul_le_mul hn (by omega)
@@ -7346,10 +7035,8 @@ private theorem exists_const_levinKt_le_of_pad {α : Type} {enc : α ↪ List Bo
   have hclog : Nat.clog 2 (C1 * (C0 * 2 ^ (D * n) * (L + 1) ^ D + 1)) ≤
       (C1 * C0 + C1) + D * n + D * (L + 1) := by
     rw [Nat.clog_le_iff_le_pow one_lt_two]
-    have hL : (L + 1) ^ D ≤ 2 ^ (D * (L + 1)) := by
-      calc (L + 1) ^ D ≤ (2 ^ (L + 1)) ^ D := Nat.pow_le_pow_left Nat.lt_two_pow_self.le D
-        _ = 2 ^ ((L + 1) * D) := (pow_mul 2 (L + 1) D).symm
-        _ = 2 ^ (D * (L + 1)) := by rw [Nat.mul_comm]
+    have hL : (L + 1) ^ D ≤ 2 ^ (D * (L + 1)) :=
+      (Nat.pow_le_pow_left Nat.lt_two_pow_self.le D).trans_eq (by rw [← pow_mul, mul_comm])
     have hA : C1 * C0 + C1 ≤ 2 ^ (C1 * C0 + C1) := Nat.lt_two_pow_self.le
     have hpos1 : 1 ≤ 2 ^ (D * n) * (L + 1) ^ D :=
       Nat.mul_pos (Nat.two_pow_pos (D * n)) (Nat.pow_pos (Nat.succ_pos L))
@@ -7408,20 +7095,6 @@ private theorem bits_getD_eq_testBit (n j : ℕ) : n.bits.getD j false = n.testB
 private theorem computableInPolyTime_evalOBDD :
     ComputableInPolyTime (fun p : OBDDWitness × ℕ => evalOBDD p.1 p.2)
       (encProd encOBDD encUnary) encBool := by
-  open ComputableInPolyTime in
-  let encIn := encProd encOBDD encUnary
-  have hob := fst encOBDD encUnary
-  have hidxB := natBits.comp (unary_to_binary.comp (snd encOBDD encUnary))
-  have htop := (fst (encProd (encProd (encList encNat) encNat) encBits)
-    (encList (encList (encProd encNat encNat)))).comp hob
-  have hlayers := (snd (encProd (encProd (encList encNat) encNat) encBits)
-    (encList (encList (encProd encNat encNat)))).comp hob
-  have hpermStart := (fst (encProd (encList encNat) encNat) encBits).comp htop
-  have haccept := (snd (encProd (encList encNat) encNat) encBits).comp htop
-  have hperm := (fst (encList encNat) encNat).comp hpermStart
-  have hstart := (snd (encList encNat) encNat).comp hpermStart
-  have hpermLen := (length encNat).comp hperm
-  have hzip := (zip encNat (encList (encProd encNat encNat))).comp (hperm.prod hlayers)
   let encPar := encProd encBits encUnary
   let encElem := encProd encNat (encList (encProd encNat encNat))
   let stepFn : (List Bool × ℕ) → ℕ → (ℕ × List (ℕ × ℕ)) → ℕ := fun par state elem =>
@@ -7431,21 +7104,11 @@ private theorem computableInPolyTime_evalOBDD :
   have hstep : ComputableInPolyTime
       (fun q : ((List Bool × ℕ) × ℕ) × (ℕ × List (ℕ × ℕ)) => stepFn q.1.1 q.1.2 q.2)
       (encProd (encProd encPar encNat) encElem) encNat := by
-    have hpar := (fst encPar encNat).comp (fst (encProd encPar encNat) encElem)
-    have hst := (snd encPar encNat).comp (fst (encProd encPar encNat) encElem)
-    have helem := snd (encProd encPar encNat) encElem
-    have he2 := (snd encNat (encList (encProd encNat encNat))).comp helem
-    have hbit := bitsGetDWithInput ((fst encBits encUnary).comp hpar)
-      (binary_min_unary' ((snd encBits encUnary).comp hpar)
-        ((fst encNat (encList (encProd encNat encNat))).comp helem)) false
-    have hpair := listGetDWithInput he2
-      (binary_min_unary' ((length (encProd encNat encNat)).comp he2) hst) (0, 0)
-    exact hbit.ite ((snd encNat encNat).comp hpair) ((fst encNat encNat).comp hpair)
+    polytime [stepFn, encPar, encElem]
   have hstate_le : ∀ (ob : OBDDWitness) (idx i : ℕ),
       (encNat (((ob.1.1.1.zip ob.2).take i).foldl
         (stepFn (idx.bits, ob.1.1.1.length)) ob.1.1.2)).length ≤ (encOBDD ob).length := by
     intro ob idx i
-    have hstart_le : (encNat ob.1.1.2).length ≤ (encOBDD ob).length := by enc_len [encOBDD]
     have hstep_mem : ∀ l : List (ℕ × List (ℕ × ℕ)),
         (∀ elem ∈ l, elem.2 ∈ ob.2) → ∀ st, (encNat st).length ≤ (encOBDD ob).length →
         (encNat (l.foldl (stepFn (idx.bits, ob.1.1.1.length)) st)).length ≤
@@ -7460,37 +7123,33 @@ private theorem computableInPolyTime_evalOBDD :
         by_cases hlt : min elem.2.length st < elem.2.length
         · rw [List.getD_eq_getElem _ _ hlt]
           set pr := elem.2[min elem.2.length st]'hlt
-          have h1 : (encProd encNat encNat pr).length ≤
-              (encList (encProd encNat encNat) elem.2).length :=
-            (List.le_sum_of_mem (List.mem_map_of_mem (List.getElem_mem hlt))).trans
-              (sum_length_le_length_encList _ elem.2)
-          have h2 : (encList (encProd encNat encNat) elem.2).length ≤
-              (encList (encList (encProd encNat encNat)) ob.2).length :=
-            (List.le_sum_of_mem (List.mem_map_of_mem he_mem)).trans
-              (sum_length_le_length_encList _ ob.2)
-          have h3 : (encList (encList (encProd encNat encNat)) ob.2).length ≤
-              (encOBDD ob).length := by enc_len [encOBDD]
-          have hpr1 : (encNat pr.1).length ≤ (encProd encNat encNat pr).length := by enc_len
-          have hpr2 : (encNat pr.2).length ≤ (encProd encNat encNat pr).length := by enc_len
-          split_ifs <;> omega
+          have h12 : (encProd encNat encNat pr).length ≤ (encOBDD ob).length :=
+            (((List.le_sum_of_mem (List.mem_map_of_mem (List.getElem_mem hlt))).trans
+              (sum_length_le_length_encList _ elem.2)).trans
+              ((List.le_sum_of_mem (List.mem_map_of_mem he_mem)).trans
+                (sum_length_le_length_encList _ ob.2))).trans (by enc_len [encOBDD])
+          split_ifs <;> exact le_trans (by enc_len) h12
         · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hlt)]
           split_ifs <;> simp [encNat_apply]
     exact hstep_mem _ (fun elem he => (List.of_mem_zip (List.mem_of_mem_take he)).2)
-      ob.1.1.2 hstart_le
-  have hfinal := foldlWith (encA := encElem) (encL := encList encElem) (encP := encPar)
-    (encB := encNat) (hidxB.prod hpermLen) hzip hstart hstep
-    (B := fun p : OBDDWitness × ℕ => (encOBDD p.1).length)
-    ((fst encOBDD encUnary).polyBounded_length) (fun p i _ => hstate_le p.1 p.2 i)
-  exact bitsGetDWithInput haccept
-    (binary_min_unary' ((encoding_length encBits).comp haccept) hfinal) false
+      ob.1.1.2 (by enc_len [encOBDD])
+  have hfinal : ComputableInPolyTime
+      (fun p : OBDDWitness × ℕ =>
+        (p.1.1.1.1.zip p.1.2).foldl (stepFn (p.2.bits, p.1.1.1.1.length)) p.1.1.1.2)
+      (encProd encOBDD encUnary) encNat :=
+    ComputableInPolyTime.foldlWith (encA := encElem) (encL := encList encElem) (encP := encPar)
+      (encB := encNat) (by polytime [encOBDD, encPar]) (by polytime [encOBDD, encElem])
+      (by polytime [encOBDD]) hstep
+      (B := fun p : OBDDWitness × ℕ => (encOBDD p.1).length)
+      ((ComputableInPolyTime.fst encOBDD encUnary).polyBounded_length)
+      (fun p i _ => hstate_le p.1 p.2 i)
+  polytime [evalOBDD, encOBDD]
 
 private theorem computableInPolyTime_decodeOBDD :
     ComputableInPolyTime decodeOBDD (encProd encOBDD encUnary) encBits := by
-  open ComputableInPolyTime in
-  have hlist : ComputableInPolyTime decodeOBDD (encProd encOBDD encUnary) (encList encBool) :=
-    mapWithInput (range.comp (snd encOBDD encUnary))
-      (computableInPolyTime_evalOBDD.comp
-        (((fst encOBDD encUnary).comp (fst _ _)).prod (snd _ _)))
+  have := computableInPolyTime_evalOBDD
+  have hlist : ComputableInPolyTime decodeOBDD (encProd encOBDD encUnary) (encList encBool) := by
+    polytime [decodeOBDD]
   exact (bits_encList_polyTime encBool).2.comp hlist
 
 private def obddWitnessOf {n w : ℕ} (π : Equiv.Perm (Fin n)) (P : ReadOnceProgram n (Fin w) Bool) :
@@ -7587,10 +7246,9 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
   have hclog_pos : 1 ≤ Lc := by
     have h := (Nat.lt_clog_iff_pow_lt one_lt_two (x := w + 2) (y := 0)).mpr (by omega)
     omega
-  let perm : List ℕ := List.ofFn fun i : Fin n => (π i).val
-  let accept : List Bool := List.ofFn fun q : Fin w => P.accept q
-  let layers : List (List (ℕ × ℕ)) := List.ofFn fun i : Fin n =>
-    List.ofFn fun q : Fin w => ((P.step i q false).val, (P.step i q true).val)
+  let perm : List ℕ := (obddWitnessOf π P).1.1.1
+  let accept : List Bool := (obddWitnessOf π P).1.2
+  let layers : List (List (ℕ × ℕ)) := (obddWitnessOf π P).2
   have hencNat_q : ∀ q : Fin w, (encNat q.val).length ≤ Lc := fun q => by
     rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
     exact (lt_of_lt_of_le q.isLt (by omega)).trans_le (Nat.le_pow_clog one_lt_two (w + 2))
@@ -7605,7 +7263,7 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm
       have := hencNat_i (π i)
       omega
-    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [perm])
+    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [perm, obddWitnessOf])
   have hlayer_len : ∀ lay ∈ layers,
       (encList (encProd encNat encNat) lay).length ≤ w * (6 * Lc + 3) := by
     rintro lay hlay
@@ -7619,9 +7277,7 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
       obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hpr
       have h1 := hencNat_q (P.step i q false)
       have h2 := hencNat_q (P.step i q true)
-      rw [length_encProd]
-      dsimp only
-      omega
+      enc_len
     exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp)
   have hlayers_len : (encList (encList (encProd encNat encNat)) layers).length ≤
       n * (2 * (w * (6 * Lc + 3)) + 1) := by
@@ -7633,7 +7289,7 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
       obtain ⟨lay, hlay, rfl⟩ := List.mem_map.mp ha
       have := hlayer_len lay hlay
       omega
-    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [layers])
+    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [layers, obddWitnessOf])
   have hstart_len : (encNat P.start.val).length ≤ Lc := hencNat_q P.start
   have hlen_ob : (encOBDD (obddWitnessOf π P)).length =
       2 * (2 * (2 * (encList encNat perm).length + 1 + (encNat P.start.val).length) + 1 +
@@ -7641,7 +7297,7 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
       (encList (encList (encProd encNat encNat)) layers).length := by
     simp only [encOBDD, obddWitnessOf, length_encProd, perm, accept, layers]
   have hplen : (obddWitnessOf π P).1.1.1.length = n := by simp [obddWitnessOf]
-  have hacc_len : (encBits accept).length = w := by simp [accept]
+  have hacc_len : (encBits accept).length = w := by simp [accept, obddWitnessOf]
   rw [hlen_ob, hplen, hacc_len]
   have h1 : n * (2 * n + 1) ≤ 2 * (n + 1) ^ 2 := by nlinarith
   have h2 : w ≤ w * Lc * (n + 1) := by
@@ -7666,8 +7322,7 @@ theorem exists_const_levinKt_le_of_mem_permOBDDWidthMCSP :
         (C * (x.threshold * Nat.clog 2 (x.threshold + 2) * (x.arity + 1) +
           (x.arity + 1) ^ 2) : ℕ) := by
   have hν : ComputableInPolyTime (fun ob : OBDDWitness => ob.1.1.1.length) encOBDD encUnary := by
-    open ComputableInPolyTime in
-    exact (length encNat).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
+    polytime [encOBDD]
   obtain ⟨C0, hpad⟩ := exists_const_levinKt_le_of_pad computableInPolyTime_decodeOBDD hν
   refine ⟨C0 * 128 + 128, fun x ⟨π, P, hP⟩ => ?_⟩
   rw [← decodeOBDD_obddWitnessOf x hP]
@@ -7696,59 +7351,34 @@ private def decodeAff (p : AffWitness × ℕ) : List Bool :=
 private theorem computableInPolyTime_evalAffEq :
     ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => evalAffEq p.2 p.1)
       (encProd encUnary (encProd encBits encBool)) encBool := by
-  open ComputableInPolyTime in
   let encIn := encProd encUnary (encProd encBits encBool)
-  have hbits : ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => p.1.bits) encIn encBits :=
-    natBits.comp (unary_to_binary.comp (fst encUnary (encProd encBits encBool)))
-  have heq1 : ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => p.2.1) encIn encBits :=
-    (fst encBits encBool).comp (snd encUnary (encProd encBits encBool))
-  have heq2 : ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => p.2.2) encIn encBool :=
-    (snd encBits encBool).comp (snd encUnary (encProd encBits encBool))
-  have hzip : ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => p.2.1.zipIdx) encIn
-      (encList (encProd encBool encUnary)) :=
-    (zipIdx encBool).comp ((bits_encList_polyTime encBool).1.comp heq1)
-  have hstep : ComputableInPolyTime
-      (fun q : (List Bool × Bool) × (Bool × ℕ) => q.1.2 ^^ (q.2.1 && q.1.1.getD q.2.2 false))
-      (encProd (encProd encBits encBool) (encProd encBool encUnary)) encBool := by
-    let encQ := encProd (encProd encBits encBool) (encProd encBool encUnary)
-    have hpar : ComputableInPolyTime (fun q : (List Bool × Bool) × (Bool × ℕ) => q.1.1) encQ
-        encBits := (fst encBits encBool).comp (fst _ _)
-    have hacc : ComputableInPolyTime (fun q : (List Bool × Bool) × (Bool × ℕ) => q.1.2) encQ
-        encBool := (snd encBits encBool).comp (fst _ _)
-    have hb1 : ComputableInPolyTime (fun q : (List Bool × Bool) × (Bool × ℕ) => q.2.1) encQ
-        encBool := (fst encBool encUnary).comp (snd _ _)
-    have hj : ComputableInPolyTime (fun q : (List Bool × Bool) × (Bool × ℕ) => q.2.2) encQ
-        encUnary := (snd encBool encUnary).comp (snd _ _)
-    have hbit := bitsGetDWithInput hpar hj false
-    have hconj : ComputableInPolyTime
-        (fun q : (List Bool × Bool) × (Bool × ℕ) => q.2.1 && q.1.1.getD q.2.2 false) encQ encBool :=
-      (of_finite (fun r : Bool × Bool => r.1 && r.2)).comp (hb1.prod hbit)
-    exact (of_finite (fun r : Bool × Bool => r.1 ^^ r.2)).comp (hacc.prod hconj)
   let stepAff : List Bool → Bool → (Bool × ℕ) → Bool :=
     fun bits acc r => acc ^^ (r.1 && bits.getD r.2 false)
+  have hzip : ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => p.2.1.zipIdx) encIn
+      (encList (encProd encBool encUnary)) := by
+    have hbools : ComputableInPolyTime (fun p : ℕ × (List Bool × Bool) => p.2.1) encIn
+        (encList encBool) :=
+      (bits_encList_polyTime encBool).1.comp (by polytime)
+    polytime
   have hfold : ComputableInPolyTime
       (fun p : ℕ × (List Bool × Bool) => p.2.1.zipIdx.foldl (stepAff p.1.bits) false)
       encIn encBool :=
-    foldlWith (encA := encProd encBool encUnary) (encL := encList (encProd encBool encUnary))
-      (encP := encBits) (encB := encBool) (step := stepAff) hbits hzip (const false) hstep
+    ComputableInPolyTime.foldlWith (encA := encProd encBool encUnary)
+      (encL := encList (encProd encBool encUnary)) (encP := encBits) (encB := encBool)
+      (step := stepAff) (by polytime) hzip (by polytime) (by polytime [stepAff])
       (B := fun _ => 1) (PolyBounded.of_forall_le 1 0 fun _ => by simp)
       (fun _ _ _ => by simp [encBool_apply])
-  exact hfold.beq heq2
+  polytime [evalAffEq]
 
 private theorem computableInPolyTime_decodeAff :
     ComputableInPolyTime decodeAff (encProd encAff encUnary) encBits := by
-  open ComputableInPolyTime in
-  let encP := encProd (encProd encAff encUnary) encUnary
+  have := computableInPolyTime_evalAffEq
   have hall : ComputableInPolyTime
       (fun p : (AffWitness × ℕ) × ℕ => p.1.1.2.all fun eq => evalAffEq eq p.2)
-      encP encBool :=
-    allWith (encIn := encP) (encP := encUnary) (encA := encProd encBits encBool)
-      computableInPolyTime_evalAffEq
-      (snd (encProd encAff encUnary) encUnary)
-      ((snd encUnary (encList (encProd encBits encBool))).comp
-        ((fst encAff encUnary).comp (fst _ _)))
-  have hlist : ComputableInPolyTime decodeAff (encProd encAff encUnary) (encList encBool) :=
-    mapWithInput (range.comp (snd encAff encUnary)) hall
+      (encProd (encProd encAff encUnary) encUnary) encBool := by
+    polytime [encAff]
+  have hlist : ComputableInPolyTime decodeAff (encProd encAff encUnary) (encList encBool) := by
+    polytime [decodeAff]
   exact (bits_encList_polyTime encBool).2.comp hlist
 
 private theorem foldl_zipIdx_eq_dotProduct {n : ℕ} (h : BitString n) (idx : ℕ) :
@@ -7851,9 +7481,7 @@ theorem exists_const_levinKt_le_of_mem_affineSubspaceMCSP :
         rintro a ha
         obtain ⟨eq, heq, rfl⟩ := List.mem_map.mp ha
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp heq
-        simp only [length_encProd, encBits_apply, encBool_apply, List.length_ofFn,
-          List.length_singleton]
-        omega
+        enc_len [List.length_ofFn, List.length_singleton]
       exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [eqs])
     have hlen_wit : (encAff wit).length =
         2 * n + 1 + (encList (encProd encBits encBool) eqs).length := by

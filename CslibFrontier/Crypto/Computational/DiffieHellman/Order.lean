@@ -30,8 +30,10 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`: `F.DDH setup` implies
-  that the expected inverse group order is negligible.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_inv_order`: `F.DDH` implies that the expected
+  inverse group order (and along a deterministic schedule `d`, `(F.order (d n) : ℝ≥0)⁻¹`) is
+  negligible.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_expected_inv_order`: `F.CDH setup` implies
   that the expected inverse group order is negligible.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_inv_order`: deterministic-schedule corollary
@@ -39,9 +41,9 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_expected_inv_order`: averaging a pointwise
   `(F.order d)⁻¹` advantage bound over `setup` yields advantage at most the expected inverse group
   order.
-* `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind`: bounding the
-  expected inverse group order by `c * Game.advantage (setup.bind f) (setup.bind g)` from a
-  pointwise `(c * F.order d)⁻¹` acceptance gap on supported group descriptions.
+* `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_advantage_of_inv_sq`: bounding
+  the expected inverse group order from a pointwise acceptance gap on supported group descriptions.
 
 ## References
 
@@ -131,6 +133,23 @@ theorem expected_inv_order_le_mul_advantage_bind (F : PrimeOrderGroupFamily)
   rw [← mul_sub]
   exact mul_le_mul_of_nonneg_left (le_abs_self _) (NNReal.coe_nonneg c)
 
+/-- Specialization of `expected_inv_order_le_mul_advantage_bind` to an identity test that accepts
+with probability `(F.order d)⁻¹` in `f d` and `(F.order d)⁻¹ * (F.order d)⁻¹` in `g d` (original).
+-/
+theorem expected_inv_order_le_two_mul_advantage_of_inv_sq (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (f g : F.Desc → Game)
+    (hf : ∀ d, f d true = (F.order d : ℝ≥0∞)⁻¹)
+    (hg : ∀ d, g d true = (F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) :
+    (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage (setup.bind f) (setup.bind g) := by
+  refine F.expected_inv_order_le_mul_advantage_bind setup f g 2 fun d _ => ?_
+  rw [hf d, hg d, ENNReal.coe_ofNat, ← mul_assoc]
+  have h2inv : (2 : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ ≤ 1 :=
+    (mul_le_mul_of_nonneg_right (by exact_mod_cast (F.prime_order d).two_le) zero_le).trans
+      (ENNReal.mul_inv_le_one _)
+  exact (add_le_add ((mul_le_mul_of_nonneg_right h2inv zero_le).trans_eq (one_mul _))
+    le_rfl).trans_eq (two_mul _).symm
+
 /-- For any setup distribution `setup`, the expected inverse group order
 `∑' d, setup n d * (F.order d)⁻¹` is at most twice the DDH advantage of testing whether the
 candidate shared element is the identity (original). -/
@@ -177,6 +196,14 @@ theorem DDH.negligible_expected_inv_order {F : PrimeOrderGroupFamily} {setup : �
   negligible_of_le
     ((hDDH (ddhZeroDistinguisher F) (isPPT_ddhZeroDistinguisher F)).const_mul 2)
     (expected_inv_order_le_two_mul_advantage_ddh F setup)
+
+/-- Along a deterministic group-parameter schedule `d : ℕ → F.Desc`, `F.DDH` at
+`fun n => PMF.pure (d n)` implies that `(F.order (d n) : ℝ≥0)⁻¹` is negligible (original). -/
+theorem DDH.negligible_inv_order {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDDH : F.DDH (fun n => PMF.pure (d n))) :
+    Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ := by
+  refine hDDH.negligible_expected_inv_order.congr fun n => ?_
+  simp [PMF.pure_apply]
 
 /-- Constant-identity CDH adversary that always outputs `0 : F.Carrier d` (original). -/
 private def cdhZeroAdversary (F : PrimeOrderGroupFamily) : F.CDHAdversary :=

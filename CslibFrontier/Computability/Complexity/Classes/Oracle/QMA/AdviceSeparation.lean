@@ -1044,38 +1044,6 @@ private def blockMarkedStateVerifier : UniformUnitaryOracleVerifierFamily where
     exact ComputableInPolyTime.ite_decide hcond (.const _) (by fun_prop)
   wellFormed := blockVerifierDesc_wellFormed
 
-/-- Restricting a sum over `Fin W → Bool` against `embedState e s w` collapses to the `n`-bit
-witness register `Fin n → Bool` via `glue e · s`. -/
-private theorem sum_embedState_eq_sum_glue {n W : ℕ} (e : Fin n ↪ Fin W)
-    (s : Fin W → Bool) (w : Qubits n) (f : (Fin W → Bool) → ℂ) :
-    ∑ z : Fin W → Bool, f z * (embedState e s w).ofLp z =
-      ∑ x' : Fin n → Bool, f (glue e x' s) * w.ofLp x' := by
-  have hzero : ∀ z : Fin W → Bool, ¬AgreeOff e z s → f z * (embedState e s w).ofLp z = 0 :=
-    fun z hz => by rw [embedState_apply, ite_eq_right hz, mul_zero]
-  rw [← Finset.sum_subset (Finset.subset_univ (univ.filter fun z => AgreeOff e z s))
-    (fun z _ hz => hzero z (by simpa only [mem_filter, mem_univ, true_and] using hz))]
-  refine Finset.sum_bij (fun z _ => z ∘ e) (fun _ _ => mem_univ _) ?_ ?_ ?_
-  · intro z₁ hz₁ z₂ hz₂ heq
-    simp only [mem_filter, mem_univ, true_and] at hz₁ hz₂
-    funext j
-    by_cases hj : ∃ i, e i = j
-    · obtain ⟨i, rfl⟩ := hj
-      exact congrFun heq i
-    · push Not at hj
-      exact (hz₁ j hj).trans (hz₂ j hj).symm
-  · intro x' _
-    exact ⟨glue e x' s, mem_filter.mpr ⟨mem_univ _, agreeOff_glue e x' s⟩, glue_comp e x' s⟩
-  · intro z hz
-    simp only [mem_filter, mem_univ, true_and] at hz
-    have hglue : glue e (z ∘ e) s = z := by
-      funext j
-      by_cases hj : ∃ i, e i = j
-      · obtain ⟨i, rfl⟩ := hj
-        rw [glue_apply_emb, Function.comp_apply]
-      · push Not at hj
-        rw [glue_of_not _ _ _ hj, hz j hj]
-    rw [embedState_apply, ite_eq_left hz, hglue]
-
 private theorem agreeOff_blockEmb_iff {n : ℕ} (u s : Fin (2 * n + 1) → Bool) :
     AgreeOff (blockEmb n (by omega : n + n ≤ 2 * n + 1)) u s ↔
       u ⟨2 * n, by omega⟩ = s ⟨2 * n, by omega⟩ ∧
@@ -1195,7 +1163,7 @@ private theorem eval_controlled_blockReflectGate_embedState {n : ℕ}
   ext y
   rw [unitaryEquiv_apply, mulVec, dotProduct, embedState_apply]
   by_cases hy : AgreeOff e y s
-  · rw [ite_eq_left hy, sum_embedState_eq_sum_glue]
+  · rw [ite_eq_left hy, sum_mul_embedState]
     have hentry (x' : Fin n → Bool) :
         (place A' (Gate.controlledGate (blockReflectGate g ψ hψ)) : Matrix _ _ ℂ) y (glue e x' s) =
           if s ⟨2 * n, by omega⟩ = true ∧ g (fun i : Fin n => s ⟨i.val, by omega⟩) = true then
@@ -1222,7 +1190,7 @@ private theorem eval_controlled_blockReflectGate_embedState {n : ℕ}
         simp [Ne.symm hx']
       · intro hm
         exact absurd (mem_univ _) hm
-  · rw [ite_eq_right hy, sum_embedState_eq_sum_glue]
+  · rw [ite_eq_right hy, sum_mul_embedState]
     refine Finset.sum_eq_zero fun x' _ => ?_
     obtain ⟨hz2n, hzlow⟩ := (agreeOff_blockEmb_iff (glue e x' s) s).mp (agreeOff_glue e x' s)
     rw [place_apply, ite_eq_left (hoff_vac _ _), Gate.controlledGate_apply]
@@ -1264,30 +1232,12 @@ private theorem blockMarkedStateVerifier_acceptProb_eq_of_pos (U : UnitaryOracle
         ((UnitaryOracleCircuit.toCircuit W U (blockVerifierInstructions n)).eval
           (embedState (blockEmb n (by omega : n + n ≤ W)) (inputState W x) φ))
         (accepting W) := by
-  intro n W φ
-  unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-    UniformUnitaryOracleVerifierFamily.initialState UniformUnitaryOracleVerifierFamily.witnessQubits
-  have hne : x.length ≠ 0 := by omega
-  have haux :
-      ∀ (D : UnitaryOracleCircuitDescription)
-        (hD : D = { width := W, witnessLength := n, instructions := blockVerifierInstructions n })
-        (hwf : D.WellFormed x.length) (w' : Qubits D.witnessLength)
-        (hw' : ∀ z : Fin n → Bool, φ.ofLp z = w'.ofLp (z ∘ Fin.cast (by rw [hD]))),
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
-            (embedState (blockEmb x.length hwf.input_le) (inputState D.width x) w'))
-          (accepting D.width) =
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit W U (blockVerifierInstructions n)).eval
-            (embedState (blockEmb n (by omega : n + n ≤ W)) (inputState W x) φ))
-          (accepting W) := by
-    intro D hD hwf w' hw'
-    subst hD
-    have hweq : w' = φ := by ext z; exact (hw' z).symm
-    rw [hweq]
-  exact haux (blockMarkedStateVerifier.description x.length)
-    (by change blockVerifierDesc x.length = _; unfold blockVerifierDesc; rw [ite_eq_right hne])
-    (blockMarkedStateVerifier.wellFormed x.length) w (fun _ => rfl)
+  exact blockMarkedStateVerifier.acceptProb_eq_of_description_eq U x
+    (blockVerifierInstructions x.length)
+    (by
+      change blockVerifierDesc x.length = _
+      unfold blockVerifierDesc
+      rw [ite_eq_right (by omega)]) w
 
 /-- Shared controlled-`U_{2n}` query action inside `blockVerifierInstructions n` on an embedded
 witness state with control qubit `2n` set to `b` and input register initialized to `x`. -/
@@ -1472,24 +1422,8 @@ private theorem blockMarkedStateVerifier_acceptProb_yes {n : ℕ} (hn : 1 ≤ n)
 /-- Exact soundness `= 0` on the empty string `x = []` for any oracle `U` and any witness `w`. -/
 private theorem blockMarkedStateVerifier_acceptProb_nil (U : UnitaryOracle)
     (w : Qubits (blockMarkedStateVerifier.description 0).witnessLength) :
-    blockMarkedStateVerifier.acceptProb U [] w = 0 := by
-  unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-    UniformUnitaryOracleVerifierFamily.initialState UniformUnitaryOracleVerifierFamily.witnessQubits
-  change measureProb
-    ((UnitaryOracleCircuit.toCircuit 1 U []).eval
-      (embedState (blockEmb 0 (by omega : 0 + 0 ≤ 1)) (inputState 1 [])
-        (WithLp.toLp 2 fun z => w.ofLp z)))
-    (accepting 1) = 0
-  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil]
-  unfold measureProb
-  refine Finset.sum_eq_zero fun y hy => ?_
-  rw [mem_accepting Nat.one_pos] at hy
-  have hnot : ¬AgreeOff (blockEmb 0 (by omega : 0 + 0 ≤ 1)) y (inputState 1 []) := by
-    intro hagree
-    have h0 := hagree ⟨0, Nat.one_pos⟩ (fun i => Fin.elim0 i)
-    rw [hy] at h0
-    simp [inputState] at h0
-  rw [embedState_apply, ite_eq_right hnot, norm_zero, zero_pow two_ne_zero]
+    blockMarkedStateVerifier.acceptProb U [] w = 0 :=
+  blockMarkedStateVerifier.acceptProb_nil_of_description_eq U rfl w
 
 /-- Exact soundness `= 0` when `g x = false` (for any witness state `w`). -/
 private theorem blockMarkedStateVerifier_acceptProb_no {n : ℕ} (hn : 1 ≤ n) {U : UnitaryOracle}
@@ -1710,56 +1644,8 @@ private theorem exists_blockStageLen (V : UniformUnitaryOracleVerifierFamily) (B
     (c * (n + 1) ^ d + 1) +
       1152 * (c * (n + 1) ^ d) ^ 2 * (2 * (c * (n + 1) ^ d) + 2)
   have hg : Cslib.PolynomiallyBounded g := by
-    refine ⟨3 * d + 1, ?_⟩
-    filter_upwards [eventually_ge_atTop (max 2 (2306 * (c + 1) ^ 3 * 2 ^ (3 * d + 1)))] with n hn
-    have hn2 : 2 ≤ n := (le_max_left _ _).trans hn
-    have hnC : 2306 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) ≤ n := (le_max_right _ _).trans hn
-    have hadd : n + 1 ≤ 2 * n := by omega
-    have hpow : (n + 1) ^ d ≤ 2 ^ d * n ^ d := by
-      calc (n + 1) ^ d ≤ (2 * n) ^ d := Nat.pow_le_pow_left hadd d
-        _ = 2 ^ d * n ^ d := mul_pow 2 n d
-    have h1 : c * (n + 1) ^ d ≤ (c + 1) * 2 ^ d * n ^ d := by
-      calc c * (n + 1) ^ d ≤ (c + 1) * (2 ^ d * n ^ d) :=
-            Nat.mul_le_mul (Nat.le_succ c) hpow
-        _ = (c + 1) * 2 ^ d * n ^ d := (mul_assoc _ _ _).symm
-    have hpos : 1 ≤ (c + 1) * 2 ^ d * n ^ d :=
-      Nat.mul_pos (Nat.mul_pos (Nat.succ_pos c) (Nat.two_pow_pos d)) (Nat.pow_pos (by omega))
-    have h2 : c * (n + 1) ^ d + 1 ≤ (c + 1) * 2 ^ (d + 1) * n ^ d := by
-      calc c * (n + 1) ^ d + 1
-          ≤ (c + 1) * 2 ^ d * n ^ d + (c + 1) * 2 ^ d * n ^ d := Nat.add_le_add h1 hpos
-        _ = (c + 1) * 2 ^ (d + 1) * n ^ d := by ring
-    have h2a : c * (n + 1) ^ d + 1 ≤ (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by
-      have hge1 : 1 ≤ (c + 1) ^ 2 * 2 ^ (2 * d) * n ^ (2 * d) :=
-        Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos c)) (Nat.two_pow_pos _))
-          (Nat.pow_pos (by omega))
-      calc c * (n + 1) ^ d + 1
-          ≤ (c + 1) * 2 ^ (d + 1) * n ^ d * 1 := by omega
-        _ ≤ (c + 1) * 2 ^ (d + 1) * n ^ d * ((c + 1) ^ 2 * 2 ^ (2 * d) * n ^ (2 * d)) :=
-            Nat.mul_le_mul_left _ hge1
-        _ = (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by ring
-    have h2b : 2 * (c * (n + 1) ^ d) + 2 ≤ 2 * ((c + 1) * 2 ^ (d + 1) * n ^ d) := by omega
-    have hmul :
-        g n ≤ 2306 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by
-      dsimp only [g]
-      have hterm2 :
-          1152 * (c * (n + 1) ^ d) ^ 2 * (2 * (c * (n + 1) ^ d) + 2) ≤
-            2304 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by
-        calc
-          1152 * (c * (n + 1) ^ d) ^ 2 * (2 * (c * (n + 1) ^ d) + 2)
-            ≤ 1152 * ((c + 1) * 2 ^ d * n ^ d) ^ 2 * (2 * ((c + 1) * 2 ^ (d + 1) * n ^ d)) :=
-              Nat.mul_le_mul (Nat.mul_le_mul_left 1152 (Nat.pow_le_pow_left h1 2)) h2b
-          _ = 2304 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by ring
-      calc (c * (n + 1) ^ d + 1) + 1152 * (c * (n + 1) ^ d) ^ 2 * (2 * (c * (n + 1) ^ d) + 2)
-          ≤ (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) +
-              2304 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := Nat.add_le_add h2a hterm2
-        _ = 2305 * ((c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d)) := by ring
-        _ ≤ 2306 * ((c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d)) :=
-            Nat.mul_le_mul_right _ (by omega)
-        _ = 2306 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by ring
-    exact hmul.trans (by
-      calc 2306 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d)
-          ≤ n * n ^ (3 * d) := Nat.mul_le_mul_right _ hnC
-        _ = n ^ (3 * d + 1) := by rw [pow_succ, mul_comm])
+    dsimp only [g]
+    fun_prop
   have hev := hg.eventually_lt_two_pow
   rw [Filter.eventually_atTop] at hev
   obtain ⟨N, hN⟩ := hev
@@ -2053,33 +1939,6 @@ private theorem blockDiagStep_spec (V : UniformUnitaryOracleVerifierFamily) (st 
   intro r hr
   exact plantBlockReflection_ne st.oracle g _ _ (by omega)
 
-private theorem blockDiagSeq_bound_strictMono (enum : ℕ → UniformUnitaryOracleVerifierFamily) :
-    StrictMono (fun k => (blockDiagSeq enum k).bound) := by
-  refine strictMono_nat_of_lt_succ fun k => ?_
-  have hsp := blockDiagStep_spec (enum k) (blockDiagSeq enum k)
-  exact lt_of_lt_of_le hsp.2.1 hsp.2.2.1
-
-private theorem le_blockDiagSeq_bound (enum : ℕ → UniformUnitaryOracleVerifierFamily) (k : ℕ) :
-    k ≤ (blockDiagSeq enum k).bound := by
-  induction k with
-  | zero => exact Nat.zero_le _
-  | succ k ih =>
-    have hlt : (blockDiagSeq enum k).bound < (blockDiagSeq enum (k + 1)).bound :=
-      blockDiagSeq_bound_strictMono enum (Nat.lt_succ_self k)
-    omega
-
-private theorem blockDiagSeq_oracle_stable (enum : ℕ → UniformUnitaryOracleVerifierFamily)
-    {k j r : ℕ} (hkj : k ≤ j) (hr : r ≤ (blockDiagSeq enum k).bound) :
-    (blockDiagSeq enum j).oracle r = (blockDiagSeq enum k).oracle r := by
-  induction j, hkj using Nat.le_induction with
-  | base => rfl
-  | succ m hkm ih =>
-    have hbound_le : (blockDiagSeq enum k).bound ≤ (blockDiagSeq enum m).bound :=
-      (blockDiagSeq_bound_strictMono enum).monotone hkm
-    have hstep :=
-      (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.2.2.2.1 r (hr.trans hbound_le)
-    exact hstep.trans ih
-
 /-! ### Headline separation theorems -/
 
 /-- **Aaronson–Kuperberg Block-Reflection Oracle Separation**
@@ -2096,13 +1955,12 @@ theorem exists_blockReflectionOracle_advice_and_proof_separation :
   obtain ⟨enum, henum⟩ := exists_surjective_nat UniformUnitaryOracleVerifierFamily
   let U : UnitaryOracle := fun r => (blockDiagSeq enum (r + 1)).oracle r
   have hU_eq (k r : ℕ) (hr : r ≤ (blockDiagSeq enum k).bound) :
-      U r = (blockDiagSeq enum k).oracle r := by
-    by_cases hk : k ≤ r + 1
-    · exact blockDiagSeq_oracle_stable enum hk hr
-    · have hrk : r + 1 ≤ k := by omega
-      have hrb : r ≤ (blockDiagSeq enum (r + 1)).bound := by
-        have := le_blockDiagSeq_bound enum (r + 1); omega
-      exact (blockDiagSeq_oracle_stable enum hrk hrb).symm
+      U r = (blockDiagSeq enum k).oracle r :=
+    diagOracle_eq_of_stable (fun m => (blockDiagSeq enum m).oracle)
+      (fun m => (blockDiagSeq enum m).bound)
+      (fun m => lt_of_lt_of_le (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.1
+        (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.2.1)
+      (fun m => (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.2.2.2.1) k r hr
   have hU_refl : IsBlockReflectionOracle U :=
     ⟨fun n hn => (blockDiagSeq enum (2 * n + 1)).isBlockRefl.1 n hn,
       fun r hr => (blockDiagSeq enum (r + 1)).isBlockRefl.2 r hr⟩

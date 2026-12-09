@@ -281,11 +281,7 @@ variable {α : Type} {input : α ↪ List Bool}
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.nonceWord {P : α → Params} {N : α → ℕ}
     (hP : ComputableInPolyTime P input encParams) (hN : ComputableInPolyTime N input encUnary) :
     ComputableInPolyTime (fun a => nonceWord (P a) (N a)) input encBits := by
-  unfold Cslib.Crypto.MLKEM.nonceWord Cslib.Crypto.MLKEM.nonceLen
-  exact ComputableInPolyTime.bitsLow
-    (ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp
-      (by realize_ppt)))
-    (ComputableInPolyTime.unary_to_binary.comp hN)
+  realize_ppt [Cslib.Crypto.MLKEM.nonceWord, Cslib.Crypto.MLKEM.nonceLen]
 
 /-- Seed expansion with computed parameters, seed, count and widths, for a keyed function
 evaluated in polynomial time. -/
@@ -300,9 +296,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.expandNoise {P : α → P
       encUnary) :
     ComputableInPolyTime (fun a => expandNoise (P a) F (seed a) (count a) (width a)) input
       encBits := by
-  unfold Cslib.Crypto.MLKEM.expandNoise
-  exact .flatMapToBitsWithInput (enc := encUnary) (by realize_ppt)
-    (.bitsTakeWithInput (by realize_ppt) hwidth)
+  realize_ppt [Cslib.Crypto.MLKEM.expandNoise]
 
 /-- The noise widths of encryption, with computed parameters and counter. -/
 @[local fun_prop]
@@ -350,15 +344,10 @@ theorem kpkePRF_isEfficient {P : ℕ → Params} {F : List Bool → List Bool �
   coinLen := ComputableInPolyTime.id'
   ctLen := (kpke_isEfficient hP).ctLen
   keyGen := by
-    have _ := ComputableInPolyTime.keyNoise
-      (input := encProd (encProd encUnary encMatrixResidues) encBits)
-      (P := fun y : (ℕ × List (List (List ℕ))) × List Bool => P y.1.1) (σ := Prod.snd)
-      (by realize_ppt) hF (by realize_ppt)
+    have _ := @ComputableInPolyTime.keyNoise
     realize_ppt [kpkePRF, keyGenPRFWord]
   encDet := by
-    have _ := ComputableInPolyTime.encNoise (input := encEncDetInput)
-      (P := fun x : ℕ × List Bool × List Bool × List Bool => P x.1) (r := fun x => x.2.2.2)
-      (by realize_ppt) hF (by realize_ppt)
+    have _ := @ComputableInPolyTime.encNoise
     realize_ppt [kpkePRF]
   dec := (kpke_isEfficient hP).dec
 

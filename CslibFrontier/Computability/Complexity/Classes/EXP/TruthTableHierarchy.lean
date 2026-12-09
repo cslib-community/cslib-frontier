@@ -1465,47 +1465,68 @@ private noncomputable def bttInitEntry (p : List Bool × ℕ) (idx : ℕ) : BTTE
     (((out_q.1.map (· != 0)).take N), (none : Option Bool))
   { id := idx, pairs := qs }
 
+/-- Private input record `(word, budget, idx)` for `computableInPolyTime_bttInitEntry`, eliminating
+nested `.1.1.1` / `.1.1.2` projection chains inside the query-generation loop. -/
+private structure BTTInitIn where
+  /-- Encoded diagonalization word `w`. -/
+  word : List Bool
+  /-- Unary step/time budget `N`. -/
+  budget : ℕ
+  /-- Entry index within the current `bttWords` block. -/
+  idx : ℕ
+
+/-- Private flattened right-nested `encProd` encoding of `BTTInitIn` (`word` via `encBits`,
+`budget` in unary `encUnary`, `idx` in unary `encUnary`); purely private helper layout (no public
+encoded words change). -/
+private enc_structure encBTTInitIn : BTTInitIn where
+  word : encBits,
+  budget : encUnary,
+  idx : encUnary
+
 private theorem computableInPolyTime_bttInitEntry :
-    ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => bttInitEntry q.1 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBTTEntry := by
-  have hwi : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => (bttWords q.1).getD q.2 [])
-      (encProd (encProd encBits encUnary) encUnary) encBits := by
+    ComputableInPolyTime (fun q : BTTInitIn => bttInitEntry (q.word, q.budget) q.idx)
+      encBTTInitIn encBTTEntry := by
+  have hwi : ComputableInPolyTime (fun q : BTTInitIn => (bttWords (q.word, q.budget)).getD q.idx [])
+      encBTTInitIn encBits := by
     simpa only [List.getD_eq_getElem?_getD] using
       (by polytime : ComputableInPolyTime
-        (fun q : (List Bool × ℕ) × ℕ => (bttWords q.1)[q.2]?.getD [])
-        (encProd (encProd encBits encUnary) encUnary) encBits)
+        (fun q : BTTInitIn => (bttWords (q.word, q.budget))[q.idx]?.getD [])
+        encBTTInitIn encBits)
   have hri : ComputableInPolyTime
-      (fun q : (List Bool × ℕ) × ℕ =>
-        min (universal (decodeDesc (undelimit (dropDelimited q.1.1)),
-          ((bttWords q.1).getD q.2 []).map eBit, q.1.2)).1.length (undelimit q.1.1).length)
-      (encProd (encProd encBits encUnary) encUnary) encUnary :=
+      (fun q : BTTInitIn =>
+        min (universal (decodeDesc (undelimit (dropDelimited q.word)),
+          ((bttWords (q.word, q.budget)).getD q.idx []).map eBit, q.budget)).1.length
+          (undelimit q.word).length)
+      encBTTInitIn encUnary :=
     ComputableInPolyTime.unary_min' (by polytime) (by polytime)
   have hqs : ComputableInPolyTime
-      (fun q : (List Bool × ℕ) × ℕ =>
-        let ri := min (universal (decodeDesc (undelimit (dropDelimited q.1.1)),
-          ((bttWords q.1).getD q.2 []).map eBit, q.1.2)).1.length (undelimit q.1.1).length
+      (fun q : BTTInitIn =>
+        let ri := min (universal (decodeDesc (undelimit (dropDelimited q.word)),
+          ((bttWords (q.word, q.budget)).getD q.idx []).map eBit, q.budget)).1.length
+          (undelimit q.word).length
         (List.range ri).map fun j =>
-          let out_q := universal (decodeDesc (undelimit (dropDelimited (dropDelimited q.1.1))),
-            (encProd encBits encUnary ((bttWords q.1).getD q.2 [], j)).map eBit, q.1.2)
-          (((out_q.1.map (· != 0)).take q.1.2), (none : Option Bool)))
-      (encProd (encProd encBits encUnary) encUnary)
+          let out_q := universal (decodeDesc (undelimit (dropDelimited (dropDelimited q.word))),
+            (encProd encBits encUnary ((bttWords (q.word, q.budget)).getD q.idx [], j)).map eBit,
+            q.budget)
+          (((out_q.1.map (· != 0)).take q.budget), (none : Option Bool)))
+      encBTTInitIn
       (encList (encProd encBits (encOption encBool))) := by
     refine ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hri) ?_
     have hwi' := hwi.comp (by polytime : ComputableInPolyTime Prod.fst
-      (encProd (encProd (encProd encBits encUnary) encUnary) encUnary)
-      (encProd (encProd encBits encUnary) encUnary))
+      (encProd encBTTInitIn encUnary) encBTTInitIn)
     have hpair : ComputableInPolyTime
-        (fun r : ((List Bool × ℕ) × ℕ) × ℕ =>
-          encProd encBits encUnary ((bttWords r.1.1).getD r.1.2 [], r.2))
-        (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encBits :=
+        (fun r : BTTInitIn × ℕ =>
+          encProd encBits encUnary ((bttWords (r.1.word, r.1.budget)).getD r.1.idx [], r.2))
+        (encProd encBTTInitIn encUnary) encBits :=
       ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hwi')
         ((ComputableInPolyTime.bitsReplicate true).comp (by polytime))
     have hqword : ComputableInPolyTime
-        (fun r : ((List Bool × ℕ) × ℕ) × ℕ =>
-          ((universal (decodeDesc (undelimit (dropDelimited (dropDelimited r.1.1.1))),
-            (encProd encBits encUnary ((bttWords r.1.1).getD r.1.2 [], r.2)).map eBit,
-            r.1.1.2)).1.map (· != 0)).take r.1.1.2)
-        (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encBits := by polytime
+        (fun r : BTTInitIn × ℕ =>
+          ((universal (decodeDesc (undelimit (dropDelimited (dropDelimited r.1.word))),
+            (encProd encBits encUnary
+              ((bttWords (r.1.word, r.1.budget)).getD r.1.idx [], r.2)).map eBit,
+            r.1.budget)).1.map (· != 0)).take r.1.budget)
+        (encProd encBTTInitIn encUnary) encBits := by polytime
     exact hqword.prod (.const (none : Option Bool))
   exact encBTTEntry_mk_polyTime (by polytime) hqs
 
@@ -1517,7 +1538,12 @@ private noncomputable def bttInitState (p : List Bool × ℕ) : BTTState :=
 private theorem computableInPolyTime_bttInitState :
     ComputableInPolyTime bttInitState (encProd encBits encUnary) encBTTState := by
   have := computableInPolyTime_bttWords
-  have := computableInPolyTime_bttInitEntry
+  have _ : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => bttInitEntry q.1 q.2)
+      (encProd (encProd encBits encUnary) encUnary) encBTTEntry :=
+    computableInPolyTime_bttInitEntry.comp
+      (by polytime : ComputableInPolyTime
+        (fun q : (List Bool × ℕ) × ℕ => (⟨q.1.1, q.1.2, q.2⟩ : BTTInitIn))
+        (encProd (encProd encBits encUnary) encUnary) encBTTInitIn)
   polytime [bttInitState]
 
 /-- Run `diagStep` for `k + 1` rounds on the `enumList L_eff` block decoded from `(w, N)`. -/
@@ -3193,70 +3219,92 @@ private noncomputable def turingDiagAnswer (w : List Bool) (N : ℕ) (Qs : List 
   else if y.headD false then turingDiagAnswerTrue w N y
   else turingDiagAnswerFalse w N Qs y
 
+/-- Private input record `(word, budget, batch, query)` shared by `turingDiagAnswerFalse`,
+`turingDiagAnswerTrue`, and `turingDiagAnswer`. -/
+private structure TuringDiagAnswerIn where
+  /-- Encoded diagonalization word `w`. -/
+  word : List Bool
+  /-- Unary step/time budget `N`. -/
+  budget : ℕ
+  /-- Simulated query batch `Qs`. -/
+  batch : List (List Bool)
+  /-- Individual query `y` being answered. -/
+  query : List Bool
+
+/-- Private flattened right-nested `encProd` encoding of `TuringDiagAnswerIn` (`word` via `encBits`,
+`budget` in unary `encUnary`, `batch` via `encList encBits`, `query` via `encBits`); purely private
+helper layout (no public encoded words change). -/
+private enc_structure encTuringDiagAnswerIn : TuringDiagAnswerIn where
+  word : encBits,
+  budget : encUnary,
+  batch : (encList encBits),
+  query : encBits
+
 @[fun_prop]
 private theorem computableInPolyTime_turingDiagAnswerFalse :
     ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        turingDiagAnswerFalse q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encBits encUnary) (encList encBits)) encBits) encBool := by
-  let encQ := encProd (encProd (encProd encBits encUnary) (encList encBits)) encBits
+      (fun q : TuringDiagAnswerIn =>
+        turingDiagAnswerFalse q.word q.budget q.batch q.query)
+      encTuringDiagAnswerIn encBool := by
   have hfmt : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        delimit (encUnary (undelimit q.2.tail).length) ++ dropDelimited q.2.tail) encQ encBits :=
+      (fun q : TuringDiagAnswerIn =>
+        delimit (encUnary (undelimit q.query.tail).length) ++ dropDelimited q.query.tail)
+      encTuringDiagAnswerIn encBits :=
     ComputableInPolyTime.bitsAppend
       (ComputableInPolyTime.delimit.comp
         ((ComputableInPolyTime.bitsReplicate true).comp (by polytime)))
       (by polytime)
   have hbit : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        (turingPickFromQs q.1.2 (dropDelimited q.2.tail)).getD (undelimit q.2.tail).length false)
-      encQ encBool := by
+      (fun q : TuringDiagAnswerIn =>
+        (turingPickFromQs q.batch (dropDelimited q.query.tail)).getD
+          (undelimit q.query.tail).length false)
+      encTuringDiagAnswerIn encBool := by
     simpa only [List.getD_eq_getElem?_getD] using
       (by polytime : ComputableInPolyTime
-        (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-          (turingPickFromQs q.1.2 (dropDelimited q.2.tail))[(undelimit q.2.tail).length]?.getD
-            false)
-        encQ encBool)
+        (fun q : TuringDiagAnswerIn =>
+          (turingPickFromQs q.batch (dropDelimited q.query.tail))[(undelimit
+            q.query.tail).length]?.getD false)
+        encTuringDiagAnswerIn encBool)
   have hinner : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        if (dropDelimited q.2.tail).length ≤ q.1.1.1.length then turingLangTest (q.2, q.1.1.2)
-        else (turingPickFromQs q.1.2 (dropDelimited q.2.tail)).getD (undelimit q.2.tail).length
-          false) encQ encBool := by polytime
+      (fun q : TuringDiagAnswerIn =>
+        if (dropDelimited q.query.tail).length ≤ q.word.length then
+          turingLangTest (q.query, q.budget)
+        else (turingPickFromQs q.batch (dropDelimited q.query.tail)).getD
+          (undelimit q.query.tail).length false)
+      encTuringDiagAnswerIn encBool := by polytime
   unfold turingDiagAnswerFalse
   polytime
 
 @[fun_prop]
 private theorem computableInPolyTime_turingDiagAnswerTrue :
     ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        turingDiagAnswerTrue q.1.1.1 q.1.1.2 q.2)
-      (encProd (encProd (encProd encBits encUnary) (encList encBits)) encBits) encBool := by
-  let encQ := encProd (encProd (encProd encBits encUnary) (encList encBits)) encBits
+      (fun q : TuringDiagAnswerIn => turingDiagAnswerTrue q.word q.budget q.query)
+      encTuringDiagAnswerIn encBool := by
   have hm : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool => q.2.tail.length / 2)
-      encQ encUnary :=
+      (fun q : TuringDiagAnswerIn => q.query.tail.length / 2)
+      encTuringDiagAnswerIn encUnary :=
     (ComputableInPolyTime.unary_div_const 2).comp (by polytime)
   have hx : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        q.2.tail.drop (q.2.tail.length / 2)) encQ encBits :=
+      (fun q : TuringDiagAnswerIn => q.query.tail.drop (q.query.tail.length / 2))
+      encTuringDiagAnswerIn encBits :=
     ComputableInPolyTime.bitsDropWithInput (by polytime) hm
   have hmod : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool => q.2.tail.length % 2)
-      encQ encUnary :=
+      (fun q : TuringDiagAnswerIn => q.query.tail.length % 2)
+      encTuringDiagAnswerIn encUnary :=
     ComputableInPolyTime.unary_mod' (by polytime) (.const 2)
   have hcond := ComputableInPolyTime.unary_beq hmod (.const 0)
   have hinner : ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        if (q.2.tail.drop (q.2.tail.length / 2)).length ≤ q.1.1.1.length then
-          turingLangTest (q.2, q.1.1.2)
-        else false) encQ encBool := by polytime
+      (fun q : TuringDiagAnswerIn =>
+        if (q.query.tail.drop (q.query.tail.length / 2)).length ≤ q.word.length then
+          turingLangTest (q.query, q.budget)
+        else false) encTuringDiagAnswerIn encBool := by polytime
   exact hcond.ite hinner (.const false)
 
 private theorem computableInPolyTime_turingDiagAnswer :
     ComputableInPolyTime
-      (fun q : ((List Bool × ℕ) × List (List Bool)) × List Bool =>
-        turingDiagAnswer q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encBits encUnary) (encList encBits)) encBits) encBool := by
+      (fun q : TuringDiagAnswerIn =>
+        turingDiagAnswer q.word q.budget q.batch q.query)
+      encTuringDiagAnswerIn encBool := by
   unfold turingDiagAnswer
   polytime
 
@@ -3283,9 +3331,9 @@ private theorem computableInPolyTime_turingDiagTest :
     ComputableInPolyTime.mapToBitsWithInput computableInPolyTime_turingSimBatch
       (computableInPolyTime_turingDiagAnswer.comp
         (by polytime : ComputableInPolyTime
-          (fun q : (List Bool × ℕ) × List Bool => ((q.1, turingSimBatch q.1.1 q.1.2), q.2))
-          (encProd (encProd encBits encUnary) encBits)
-          (encProd (encProd (encProd encBits encUnary) (encList encBits)) encBits)))
+          (fun q : (List Bool × ℕ) × List Bool =>
+            (⟨q.1.1, q.1.2, turingSimBatch q.1.1 q.1.2, q.2⟩ : TuringDiagAnswerIn))
+          (encProd (encProd encBits encUnary) encBits) encTuringDiagAnswerIn))
   have hpair : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
         encProd encBits encBits

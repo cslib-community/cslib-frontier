@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Params
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.RpowAbsSum
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -60,15 +61,9 @@ theorem Good.q_le_one (hp : p.Good) : p.q ≤ 1 := hp.q_le_half.trans (by norm_n
 
 /-- `q ^ (1 / 4) ≤ 1 / 4`. -/
 theorem Good.q_rpow_quarter_le (hp : p.Good) : p.q ^ (1 / 4 : ℝ) ≤ 1 / 4 := by
-  calc p.q ^ (1 / 4 : ℝ) ≤ ((p.n : ℝ) ^ (-(2 : ℝ) / 5)) ^ (1 / 4 : ℝ) :=
-        Real.rpow_le_rpow hp.q_pos.le hp.q_le_rpow (by norm_num)
-    _ = (p.n : ℝ) ^ (-(1 : ℝ) / 10) := by
-        rw [← Real.rpow_mul p.n.cast_nonneg]; norm_num
-    _ ≤ ((2 : ℝ) ^ 20) ^ (-(1 : ℝ) / 10) :=
-        Real.rpow_le_rpow_of_nonpos (by positivity) (by exact_mod_cast hp.n_ge) (by norm_num)
-    _ = 1 / 4 := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-        norm_num
+  have hq := hp.q_pos
+  have hng : (2 : ℝ) ^ 20 ≤ p.n := by exact_mod_cast hp.n_ge
+  real_log [hp.q_le_rpow, hng]
 
 /-- `λ e = e / 2 - s e / (2 n)`. -/
 theorem Good.lam_mul (hp : p.Good) (e : ℝ) : p.lam * e = e / 2 - p.s * e / (2 * p.n) := by
@@ -88,11 +83,9 @@ theorem Good.sqrt_le_of_le (hp : p.Good) {e : ℕ} (he : p.n ≤ 4 * p.s * e) :
 /-- If `x ≥ √n / 40`, then `q ^ x ≤ n ^ (-√n / 100)`. -/
 theorem Good.q_rpow_le (hp : p.Good) {x : ℝ} (hx : √(p.n : ℝ) / 40 ≤ x) :
     p.q ^ x ≤ (p.n : ℝ) ^ (-√(p.n : ℝ) / 100) := by
-  calc p.q ^ x ≤ ((p.n : ℝ) ^ (-(2 : ℝ) / 5)) ^ x :=
-        Real.rpow_le_rpow hp.q_pos.le hp.q_le_rpow (le_trans (by positivity) hx)
-    _ = (p.n : ℝ) ^ (-(2 : ℝ) / 5 * x) := (Real.rpow_mul p.n.cast_nonneg _ _).symm
-    _ ≤ (p.n : ℝ) ^ (-√(p.n : ℝ) / 100) :=
-        Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hp.n_pos) (by linarith)
+  have hq := hp.q_pos
+  have hn1 : (1 : ℝ) ≤ p.n := by exact_mod_cast hp.n_pos
+  real_log [hp.q_le_rpow, hx]
 
 theorem Good.H_nonneg (hp : p.Good) (e : ℕ) : 0 ≤ p.H e :=
   sum_nonneg fun _ _ => Real.rpow_nonneg hp.q_pos.le _
@@ -108,8 +101,7 @@ theorem Good.H_le_of_mid (hp : p.Good) {e i₀ : ℕ} (h₀ : i₀ + 3 / 8 ≤ p
   have hb : p.q ^ (i₀ + 1 - p.lam * e) ≤ p.q ^ (3 / 8 : ℝ) :=
     Real.rpow_le_rpow_of_exponent_ge hq hp.q_le_one (by linarith)
   have hmul : p.q ^ (3 / 8 : ℝ) ≤ p.q ^ (1 / 8 : ℝ) * (1 / 4) := by
-    rw [show (3 / 8 : ℝ) = 1 / 8 + 1 / 4 by norm_num, Real.rpow_add hq]
-    exact mul_le_mul_of_nonneg_left hp.q_rpow_quarter_le (Real.rpow_pos_of_pos hq _).le
+    real_log [hp.q_rpow_quarter_le]
   have h2 : 1 + 2 * p.q ≤ 2 := by linarith [hp.q_le_half]
   calc p.H e ≤ (1 + 2 * p.q) * (p.q ^ (p.lam * e - i₀) + p.q ^ (i₀ + 1 - p.lam * e)) := h
     _ ≤ 2 * (p.q ^ (3 / 8 : ℝ) + p.q ^ (3 / 8 : ℝ)) := by gcongr
@@ -131,11 +123,9 @@ private theorem rpow_add_rpow_le {q ε : ℝ} (hq : 0 < q) (hq1 : q ≤ 1)
   have hw := Real.rpow_pos_of_pos hq (1 - 3 * (ε / 2))
   have hw4 : q ^ (1 - 3 * (ε / 2)) ≤ 1 / 4 :=
     (Real.rpow_le_rpow_of_exponent_ge hq hq1 (by linarith)).trans hq4
-  have e3 : q ^ (1 - 3 * (ε / 2)) * (q ^ (ε / 2)) ^ 3 = q := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hq.le, ← Real.rpow_add hq,
-      show 1 - 3 * (ε / 2) + ε / 2 * (3 : ℕ) = 1 by push_cast; ring, Real.rpow_one]
-  rw [show 1 - ε = 1 - 3 * (ε / 2) + ε / 2 by ring, Real.rpow_add hq,
-    show q ^ ε = q ^ (ε / 2) * q ^ (ε / 2) by rw [← Real.rpow_add hq, add_halves], ← add_mul]
+  have e3 : q ^ (1 - 3 * (ε / 2)) * (q ^ (ε / 2)) ^ 3 = q := by real_log
+  rw [show q ^ (1 - ε) = q ^ (1 - 3 * (ε / 2)) * q ^ (ε / 2) by real_log,
+    show q ^ ε = q ^ (ε / 2) * q ^ (ε / 2) by real_log, ← add_mul]
   refine mul_le_mul_of_nonneg_right ?_ hz.le
   rcases le_total (q ^ (ε / 2)) (1 / 4) with h | h
   · linarith
@@ -172,10 +162,7 @@ theorem Good.H_le_of_low (hp : p.Good) {e : ℕ} (he : 4 * p.s * e < p.n) :
       _ ≤ p.q ^ (p.s * (2 * (c + 1)) / (2 * p.n) / 2 : ℝ) *
             (Real.exp (2 * p.q) * Real.exp (64 * p.q)) := by
           gcongr <;> linarith [Real.add_one_le_exp (2 * p.q), Real.add_one_le_exp (64 * p.q)]
-      _ ≤ _ := by
-          rw [← Real.exp_add, hexp]
-          gcongr
-          linarith
+      _ ≤ _ := by rw [hexp]; real_log [h66]
   · push_cast at hlam hε0 hε1 hexp ⊢
     calc p.H (2 * c + 1) ≤ p.q ^ (1 / 8 : ℝ) :=
           hp.H_le_of_mid (e := 2 * c + 1) (i₀ := c) (by cast_linarith) (by cast_linarith)
@@ -243,8 +230,7 @@ theorem Good.H_one_pow_mul_prod_H_le (hp : p.Good) {d : ℕ} (hd : p.n ≤ 4 * p
   refine mul_le_mul (hp.prod_H_le_exp (by lia)) ?_ (pow_nonneg (hp.H_nonneg 1) d)
     (Real.exp_nonneg _)
   calc p.H 1 ^ d ≤ (p.q ^ (1 / 8 : ℝ)) ^ d := pow_le_pow_left₀ (hp.H_nonneg 1) hp.H_one_le d
-    _ = p.q ^ (d / 8 : ℝ) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hp.q_pos.le]; congr 1; ring
+    _ = p.q ^ (d / 8 : ℝ) := by have := hp.q_pos; real_log
     _ ≤ _ := hp.q_rpow_le (by linarith [hp.sqrt_le_of_le hd])
 
 end Cslib.Circuits.DepthFive.Params

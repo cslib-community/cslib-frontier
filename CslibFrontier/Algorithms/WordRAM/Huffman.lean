@@ -1089,13 +1089,11 @@ private theorem gather_exec {w kb pb wtb : ℕ} (ws perm sws : List ℕ) (yS : D
       exact h.get _ hp_lt_n
     wram_exec * [gatherBody, hstep, hread_p, hread_w]
     refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame, fun j hj hj' => ?_⟩
-    wram_simp [Data.write_mem]
     by_cases hjeq : j = k
     · subst hjeq
-      rw [Function.update_self]
+      update_simp
       simp [hsws_def]
-    · rw [Function.update_of_ne (by omega)]
-      exact hpreG j (by omega) hj'
+    · update_simp using hpreG j (by omega) hj'
   · intro v m _ ⟨hmodG, hdone⟩
     wram_simp [Data.havoc_mem] at hmodG hdone ⊢
     exact ⟨by omega, hmodG,
@@ -1132,8 +1130,7 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
   wram_exec *
   refine WP.loop_count (N := ws.length) (T := 9) Inv (by decide) (by wram_simp *)
     (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
-  · refine ⟨by wram_simp [Data.write_mem]; exact Function.update_self _ _ _, ?_,
-      fun _ hj => by wram_simp at hj⟩
+  · refine ⟨by update_simp, ?_, fun _ hj => by wram_simp at hj⟩
     wram_simp [Data.write_mem]
     exact Modifies.write_of_owns (base := fo) (n := ws.length + 1) ⟨le_rfl, by omega⟩ ws.length
   · intro k hk v m hstep ⟨hv_mfo, hmodSc, hpreSc⟩
@@ -1150,19 +1147,17 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
     wram_exec * [scatterBody, hstep, hread_p, hread_d]
     refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame,
       by wram_simp [Data.write_mem]; mem_frame, fun j hj hjp => ?_⟩
-    wram_simp [Data.write_mem]
     by_cases hjeq : j = k
     · subst hjeq
-      exact Function.update_self _ _ _
+      update_simp
     · have hne_idx : perm[j] ≠ perm[k] := fun heq =>
         hjeq ((hperm_nodup.getElem_inj_iff (i := j) (j := k)).mp heq)
-      rw [Function.update_of_ne (by omega)]
-      exact hpreSc j (by omega) hjp
+      update_simp using hpreSc j (by omega) hjp
   · intro v m _ ⟨hyF_mfo, hmodSc_end, hscat_done⟩
     wram_simp [Data.havoc_mem] at hyF_mfo hmodSc_end hscat_done ⊢
     wram_exec *
-    wram_simp [Data.set_mem, Data.havoc_mem]
-    exact ⟨hmodSc_end, hyF_mfo, fun j hjp => hscat_done j (by omega) hjp⟩
+    exact ⟨by update_simp using hmodSc_end, by wram_simp, by update_simp using hyF_mfo,
+      fun j hjp => by update_simp using hscat_done j (by omega) hjp⟩
 
 private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : List ℕ)
     (hperm_range : perm.Perm (List.range ws.length))

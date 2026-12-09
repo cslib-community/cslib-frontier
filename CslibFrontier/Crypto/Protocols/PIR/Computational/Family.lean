@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
+public import Mathlib.Logic.Equiv.Fin.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -40,6 +41,10 @@ size `N(n)` as `n → ∞` while privacy holds against uniform strict-PPT advers
   chosen-index privacy over growing index types against uniform strict-PPT adversaries.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIRFamily.IsEfficient`: honest-party
   efficiency (strict-PPT query generation, polynomial-time answer and reconstruction).
+* `Cslib.Crypto.Protocols.PIR.Computational.encFinNat`: binary encoding of `Fin N` via `encNat`.
+* `Cslib.Crypto.Protocols.PIR.Computational.flatToMatrixIdx`,
+  `Cslib.Crypto.Protocols.PIR.Computational.flatToMatrixDb`: row-major flattening between
+  `Fin (s ^ 2)` and `Fin s × Fin s`.
 
 ## Main results
 
@@ -49,6 +54,9 @@ size `N(n)` as `n → ∞` while privacy holds against uniform strict-PPT advers
   pointwise guarantees.
 * `SingleServerCPIRFamily.IsChosenIndexPrivate.isCompPrivate`: adaptive chosen-index privacy
   implies query privacy along polynomial-time index sequences.
+* `SingleServerCPIRFamily.isChosenIndexPrivate_of_serverQuery`: transfers adaptive chosen-index
+  privacy from a fixed-type word-indexed protocol `Q` whose server query agrees in law on encoded
+  indices `encIdx n i`.
 * `SingleServerCPIRFamily.wordINDCPA_chosenIndexPrivate_family`: `Encryption.WordINDCPA` implies
   adaptive chosen-index privacy for every family whose server query matches `pkCiphertextQuery` on
   a polynomial-time encoder with equal lengths on valid encoded indices `encIdx n i`.
@@ -284,6 +292,32 @@ theorem IsChosenIndexPrivate.isCompPrivate {P : SingleServerCPIRFamily ι β}
   simpa only [A, chosenIndexGame, distinguishingGame_eq_bind, Bool.false_eq_true, ↓reduceIte,
     pmf_norm] using h A hA
 
+/-- Transfer of adaptive chosen-index privacy: if a fixed-type protocol `Q` over index words is
+chosen-index private and `P`'s server query at `i` agrees in law with `Q`'s server query at
+`encIdx n i`, then `P` is chosen-index private. -/
+theorem isChosenIndexPrivate_of_serverQuery {γ : Type} {P : SingleServerCPIRFamily ι β}
+    {encIdx : ∀ n, ι n ↪ List Bool} {Q : SingleServerCPIR (List Bool) γ}
+    (hQ : Q.IsChosenIndexPrivate encBits)
+    (hq : ∀ n i, ProbComp.eval (P.serverQuery n i) =
+      ProbComp.eval (Q.serverQuery n (encIdx n i))) :
+    P.IsChosenIndexPrivate encIdx := by
+  intro A hA
+  let A' : ChosenIndexAdversary (List Bool) :=
+    { choose := fun n =>
+        (fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n
+      guess := A.guess }
+  have hA' : A'.IsPPT encBits := hA
+  refine Eq.mp ?_ (hQ A' hA')
+  congr 1
+  funext n
+  have hgame : ∀ bit, ProbComp.eval (Q.chosenIndexGame A' bit n) =
+      ProbComp.eval (P.chosenIndexGame A bit n) := by
+    intro bit
+    simp only [SingleServerCPIR.chosenIndexGame_eq, chosenIndexGame_eq, A', pmf_norm]
+    congr 1 with c
+    cases bit <;> simp [hq]
+  exact congrArg₂ Game.advantage (hgame false) (hgame true)
+
 private def chosenIndexFamilyToWordAdversary (encIdx : ∀ n, ι n ↪ List Bool)
     (encodeWord : ℕ → List Bool → List Bool) (A : ChosenIndexAdversaryFamily ι) :
     Encryption.WordAdversary where
@@ -369,5 +403,36 @@ structure IsEfficient (P : SingleServerCPIRFamily ι β) (encIdx : ∀ n, ι n �
       (encSigma encUnary (fun n => encProd (encIdx n) (encProd encBits encBits))) encBits
 
 end SingleServerCPIRFamily
+
+/-! ### Row-Major Square-Matrix Family Helpers -/
+
+/-- Binary encoding of `Fin N` via its natural value (`encNat i.val`). -/
+@[expose] def encFinNat (N : ℕ) : Fin N ↪ List Bool :=
+  ⟨fun i => encNat i.val, fun _ _ h => Fin.ext (encNat.injective h)⟩
+
+@[simp] theorem encFinNat_apply (N : ℕ) (i : Fin N) : encFinNat N i = encNat i.val := rfl
+
+/-- Row-major reindexing of a flat index `Fin (s ^ 2)` into a 2D `s × s` matrix index. -/
+@[expose] def flatToMatrixIdx (s : ℕ) (i : Fin (s ^ 2)) : Fin s × Fin s :=
+  finProdFinEquiv.symm (i.cast (sq s))
+
+/-- Row-major view of a flat database `Fin (s ^ 2) → α` as an `s × s` matrix. -/
+@[expose] def flatToMatrixDb {α : Type} (s : ℕ) (x : Fin (s ^ 2) → α) : Fin s × Fin s → α :=
+  fun p => x ((finProdFinEquiv p).cast (sq s).symm)
+
+@[simp] theorem flatToMatrixDb_flatToMatrixIdx {α : Type} (s : ℕ) (x : Fin (s ^ 2) → α)
+    (i : Fin (s ^ 2)) :
+    flatToMatrixDb s x (flatToMatrixIdx s i) = x i := by
+  rw [flatToMatrixDb, flatToMatrixIdx, Equiv.apply_symm_apply, Fin.cast_cast, Fin.cast_refl]; rfl
+
+/-- Row coordinate of `flatToMatrixIdx s i` is `i.val / s`. -/
+theorem val_flatToMatrixIdx_fst (s : ℕ) (i : Fin (s ^ 2)) :
+    (flatToMatrixIdx s i).1.val = i.val / s := by
+  simp [flatToMatrixIdx, finProdFinEquiv_symm_apply, Fin.divNat]
+
+/-- Column coordinate of `flatToMatrixIdx s i` is `i.val % s`. -/
+theorem val_flatToMatrixIdx_snd (s : ℕ) (i : Fin (s ^ 2)) :
+    (flatToMatrixIdx s i).2.val = i.val % s := by
+  simp [flatToMatrixIdx, finProdFinEquiv_symm_apply, Fin.modNat]
 
 end Cslib.Crypto.Protocols.PIR.Computational

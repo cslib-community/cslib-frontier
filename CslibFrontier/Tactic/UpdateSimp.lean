@@ -30,19 +30,20 @@ linear top-down pass without splitting `if` branches**:
 * Preserves `let`-sharing for nested maps (`let gm₁ := ...; let gm₂ := ...`) by peeling one head
   binding at a time instead of eagerly zeta-reducing, keeping proof and term sizes `O(depth)`.
 * Silently discharges index equality/disequality and guard truth/falsity via local hypotheses,
-  `isDefEq`, `decide`, `omega` with `@[wram_arith]` unfolding, and `StrideOmega.prove?` (which
-  handles strided 2D bounds and injectivity `b' * S + s ≠ b * S + q₀`), without triggering
+  `isDefEq`, verified ground `decide`, `omega` with `@[wram_arith]` unfolding, `StrideOmega.prove?`
+  (strided 2D bounds and injectivity `b' * S + s ≠ b * S + q₀`), and `Fin.ne_of_val_ne` value
+  reduction (`Fin.mk`, `Fin.castAdd`, `Fin` numerals, unfolded definitions), without triggering
   `linter.unnecessaryWramOmega`.
-* Supports `Data.write` / `Data.set` projections (`(d.write a v).mem`, `(d.set i v).regs`,
-  `(d.write a v).regs`, `(d.set i v).mem`), general structure projections
-  (`{ s with f := Function.update ... }.f k` and `(if p then s₁ else s₂).f k`), equation-theorem
-  unfolding of recursive definitions, and local/global function or structure equality rewrites
-  passed in `[h₁, h₂, ...]`.
+* Supports `Data.write` / `Data.set` / `Data.havoc` projections (`(d.write a v).mem`,
+  `(d.set i v).regs`, `(d.write a v).regs`, `(d.set i v).mem`, `(Data.havoc c x v m).mem`),
+  general structure projections (`{ s with f := ... }.f k`, `(let x := ...; s).f k`,
+  `(if p then s₁ else s₂).f k`), equation-theorem unfolding of recursive definitions, and
+  local/global function or structure equality rewrites passed in `[h₁, h₂, ...]`.
 
 ## Main definitions
 
-* `update_simp`: tactic simplifying chained/conditional `Function.update` applications in the goal
-  and/or specified hypotheses (`update_simp [def₁, h₁, ...] at loc`).
+* `update_simp`: tactic simplifying chained/conditional `Function.update` applications in the goal,
+  specified hypotheses (`at loc`), or closing via `update_simp [...] using e`.
 * `Cslib.Tactic.UpdateSimp.reduceUpdate`: `simp` procedure simplifying `Function.update f a v k`.
 -/
 
@@ -206,18 +207,81 @@ private def findExactProof? (prop : Expr) : MetaM (Option Expr) := do
         if t == ne2 then return some (← mkAppM ``Ne.symm #[d.toExpr])
   return none
 
-/-- Try to decide a ground proposition via `decide`. -/
+/-- Try to decide a ground proposition via `decide`, verifying that `decide prop` reduces to
+`true` under default transparency inside a fresh metavariable depth so false propositions,
+non-reducing instances, and outer metavariable assignments are rejected. -/
 private def tryDecide? (prop : Expr) : MetaM (Option Expr) := do
-  if prop.hasFVar || prop.hasMVar then return none
+  if prop.hasFVar || prop.hasMVar || prop.hasLevelMVar then return none
   let saved ← saveState
   try
-    return some (← mkDecideProof prop)
+    let res? ← withNewMCtxDepth do
+      let dec ← mkDecide prop
+      unless dec.isAppOfArity ``decide 2 do return none
+      unless (← withDefault <| whnf dec).isConstOf ``Bool.true do return none
+      let rflTrue ← mkAppOptM ``Eq.refl #[some (mkConst ``Bool), some (mkConst ``Bool.true)]
+      let eqProof ← mkExpectedTypeHint rflTrue (← mkEq dec (mkConst ``Bool.true))
+      let pf ← instantiateMVars (mkApp3 (mkConst ``of_decide_eq_true) prop dec.appArg! eqProof)
+      if pf.hasMVar then return none
+      return some pf
+    if res?.isNone then saved.restore
+    return res?
+  catch _ =>
+    saved.restore
+    return none
+
+/-- Reduce `e.val` for `e : Fin n` structurally through `cfg.unfoldDefs`, `Fin.castAdd`, `Fin.mk`,
+and `Fin n` numerals (`k % n`) so `StrideOmega` sees plain `ℕ` atoms (keeping `Fin.val x`). -/
+private def finValExpr (cfg : Config) (n e : Expr) : MetaM Expr := do
+  let mut cur := e
+  let mut curN := n
+  for _ in [:8] do
+    if cur.isAppOfArity ``Fin.mk 3 then
+      return cur.getAppArgs[1]!
+    if let some k := cur.nat? then
+      return ← mkAppM ``HMod.hMod #[mkNatLit k, curN]
+    if cur.isAppOfArity ``Fin.castAdd 3 then
+      curN := cur.getAppArgs[0]!
+      cur := cur.appArg!
+      continue
+    if let .const name us := cur.getAppFn then
+      if cfg.unfoldDefs.contains name then
+        let info ← getConstInfo name
+        if info.hasValue && info.levelParams.length == us.length then
+          let val ← instantiateValueLevelParams info us
+          cur := val.betaRev cur.getAppRevArgs (useZeta := false)
+          continue
+    break
+  mkAppM ``Fin.val #[cur]
+
+/-- Prove `a ≠ b` on `Fin n` via `Fin.ne_of_val_ne` when reducing `.val` through `Fin.mk`,
+`Fin.castAdd`, `Fin n` numerals, or `cfg.unfoldDefs` exposes an underlying `ℕ` disequality. -/
+private def tryFinValNe? (cfg : Config) (n a b : Expr) : MetaM (Option Expr) := do
+  if a.hasMVar || b.hasMVar || n.hasMVar then return none
+  let saved ← saveState
+  try
+    let res? ← withNewMCtxDepth do
+      let finAVal ← mkAppM ``Fin.val #[a]
+      let finBVal ← mkAppM ``Fin.val #[b]
+      let aVal ← finValExpr cfg n a
+      let bVal ← finValExpr cfg n b
+      if aVal == finAVal && bVal == finBVal then return none
+      let valNe ← mkAppM ``Ne #[aVal, bVal]
+      let expectedValNe ← mkAppM ``Ne #[finAVal, finBVal]
+      let some hVal ←
+          Cslib.Tactic.StrideOmega.prove? valNe cfg.unfoldDefs cfg.extraHints cfg.heartbeatCap
+        | return none
+      unless ← withDefault <| isDefEq valNe expectedValNe do return none
+      let hVal ← instantiateMVars (← mkExpectedTypeHint hVal expectedValNe)
+      if hVal.hasMVar then return none
+      return some (← mkAppOptM ``Fin.ne_of_val_ne #[none, some a, some b, some hVal])
+    if res?.isNone then saved.restore
+    return res?
   catch _ =>
     saved.restore
     return none
 
 /-- Silently attempt to prove an arithmetic/boolean proposition `prop` using exact lookup,
-`decide`, or `StrideOmega.prove?`. -/
+`decide`, `StrideOmega.prove?`, or `Fin.ne_of_val_ne` value reduction. -/
 private def proveProp? (cfg : Config) (prop : Expr) : MetaM (Option Expr) := do
   let prop ← instantiateMVars prop
   if let some h ← findExactProof? prop then
@@ -228,18 +292,26 @@ private def proveProp? (cfg : Config) (prop : Expr) : MetaM (Option Expr) := do
     let args := prop.getAppArgs
     if args[1]! == args[2]! then
       return some (← mkEqRefl args[1]!)
-    if let (some m, some n) := (args[1]!.nat?, args[2]!.nat?) then
-      if m == n then return some (← mkEqRefl args[1]!)
-      return none
+    if args[0]!.isConstOf ``Nat then
+      if let (some m, some n) := (args[1]!.nat?, args[2]!.nat?) then
+        if m == n then return some (← mkEqRefl args[1]!)
+        return none
   if prop.isAppOfArity ``Ne 3 then
     let args := prop.getAppArgs
     if args[1]! == args[2]! then return none
-    if let (some m, some n) := (args[1]!.nat?, args[2]!.nat?) then
-      if m != n then
-        try return some (← mkDecideProof prop) catch _ => pure ()
-      else
-        return none
-  Cslib.Tactic.StrideOmega.prove? prop cfg.unfoldDefs cfg.extraHints cfg.heartbeatCap
+    if args[0]!.isConstOf ``Nat then
+      if let (some m, some n) := (args[1]!.nat?, args[2]!.nat?) then
+        if m == n then return none
+  if let some h ← Cslib.Tactic.StrideOmega.prove? prop cfg.unfoldDefs cfg.extraHints
+      cfg.heartbeatCap then
+    return some h
+  if prop.isAppOfArity ``Ne 3 then
+    let args := prop.getAppArgs
+    let ty ← whnfR args[0]!
+    if ty.isAppOfArity ``Fin 1 then
+      if let some h ← tryFinValNe? cfg ty.appArg! args[1]! args[2]! then
+        return some h
+  return none
 
 /-- Non-dependent `Function.update f a v` parts when `fn` has arity 6:
 `@Function.update α (fun _ => β) inst f a v`. -/
@@ -353,10 +425,10 @@ private def isStructProjApp (e : Expr) : MetaM Bool := do
   let some info ← getProjectionFnInfo? name | return false
   return !info.fromClass
 
-/-- Reduce `Data.mem` / `Data.regs` projections on `Data.write` / `Data.set` / `ite`, or any
-non-class structure projection on a constructor / `ite` / unfolded-or-rewritten struct.
-Returns `(result, isDataProj)` where `isDataProj` marks `Data.write`/`Data.set`/`ite` steps that
-commit even if the outer index cannot peel further. -/
+/-- Reduce `Data.mem` / `Data.regs` projections on `Data.write` / `Data.set` / `Data.havoc` / `ite`,
+or any non-class structure projection on a constructor / `ite` / unfolded-or-rewritten struct.
+Returns `(result, isDataProj)` where `isDataProj` marks `Data.write`/`Data.set`/`Data.havoc`/`ite`
+steps that commit even if the outer index cannot peel further. -/
 private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result × Bool)) := do
   if let .proj _ idx d := fn then
     if let some field ← projectCore? d idx then
@@ -370,6 +442,13 @@ private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result 
   let extra := args.extract (info.numParams + 1) args.size
   let isData := (projName == `Cslib.WordRAM.Data.mem || projName == `Cslib.WordRAM.Data.regs) &&
     args.size == 2
+  if isData && projName == `Cslib.WordRAM.Data.mem &&
+      d.isAppOfArity `Cslib.WordRAM.Data.havoc 6 then
+    let dArgs := d.getAppArgs
+    if (← getEnv).contains `Cslib.WordRAM.Data.havoc_mem then
+      let pf ← mkAppM `Cslib.WordRAM.Data.havoc_mem #[dArgs[2]!, dArgs[3]!, dArgs[4]!, dArgs[5]!]
+      let some (_, _, rhs) := (← inferType pf).eq? | return none
+      return some ({ expr := rhs, proof? := some pf }, true)
   if isData && (d.isAppOfArity `Cslib.WordRAM.Data.write 4 ||
       d.isAppOfArity `Cslib.WordRAM.Data.set 4) then
     let isMem := projName == `Cslib.WordRAM.Data.mem
@@ -390,6 +469,9 @@ private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result 
     let projFn := mkAppN fn.getAppFn (args.extract 0 info.numParams)
     let .forallE _ dom cod _ ← whnf (← inferType projFn) | return none
     if cod.hasLooseBVars then return none
+    if let .letE n ty val body _ := d then
+      let res := Expr.letE n ty val (mkApp (projFn.liftLooseBVars 0 1) body) false
+      return some ({ expr := res, proof? := none }, isData)
     if let some it := matchIte? d then
       let saved ← saveState
       try
@@ -408,7 +490,9 @@ private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result 
     let allowStruct (e : Expr) : MetaM Bool := do
       if e.isAppOfArity ``ite 5 || e.isLet then return true
       if isData && (e.isAppOfArity `Cslib.WordRAM.Data.write 4 ||
-          e.isAppOfArity `Cslib.WordRAM.Data.set 4) then
+          e.isAppOfArity `Cslib.WordRAM.Data.set 4 ||
+          (projName == `Cslib.WordRAM.Data.mem &&
+            e.isAppOfArity `Cslib.WordRAM.Data.havoc 6)) then
         return true
       if let .const n _ := e.getAppFn then
         if cfg.unfoldDefs.contains n then return true
@@ -646,6 +730,8 @@ private def simpPreStep (cfg : Config) (e : Expr) : SimpM Simp.Step := do
   if let .app fn k := e then
     if let some r ← peelApplied cfg fn k maxPeelSteps then
       return .visit r
+    if let some (r, true) ← reduceProj? cfg e then
+      return .visit r
     -- Lean's default congruence skips the index argument of `Function.update` because its
     -- declared codomain `(fun _ => β) a` has a unreduced beta-redex mentioning `a`. When `fn`
     -- has non-dependent codomain after `headBeta`, simplify `k` first and then peel `fn k'`.
@@ -727,19 +813,71 @@ private def parseArgs (args : Array Term) :
 * `update_simp [d₁, h_eq, h₁]` additionally unfolds head definitions `d₁`, rewrites head maps or
   projected structures using function/structure equalities `h_eq` (e.g. `ym : y.mem = ...` or
   `step_mem : ∀ x, (stepData x).mem = ...`), and supplies arithmetic hints `h₁` to `StrideOmega`.
-* `update_simp [...] at h₁ h₂ ⊢` rewrites in the named hypotheses and/or the goal. -/
+* `update_simp [...] at h₁ h₂ ⊢` rewrites in the named hypotheses and/or the goal.
+* `update_simp [...] using e` simplifies both the goal and `e`'s type and closes the goal with
+  `e`, exposing any explicit `?_` holes in `e` as subgoals. -/
 syntax (name := updateSimp)
-  "update_simp" (" [" term,* "]")? (ppSpace Lean.Parser.Tactic.location)? : tactic
+  "update_simp" (" [" term,* "]")? (ppSpace Lean.Parser.Tactic.location)? (" using " term)? : tactic
+
+private def mkConfig (args : Option (Syntax.TSepArray `term ",")) : TacticM Config := do
+  recordExtraModUse (isMeta := false) `Init.Omega
+  recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.StrideOmega
+  recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.UpdateSimp
+  let rawArgs := (args.map (·.getElems)).getD #[]
+  let (unfoldDefs, eqRewrites, extraHints) ← parseArgs rawArgs
+  return { unfoldDefs, eqRewrites, extraHints }
 
 @[inherit_doc updateSimp]
 elab_rules : tactic
+  | `(tactic| update_simp $[[$_args,*]]? $_loc:location using $_e) =>
+    throwError "update_simp: `at` and `using` cannot be combined"
+  | `(tactic| update_simp $[[$args,*]]? using $e) => focus do
+    let cfg ← mkConfig args
+    let g ← getMainGoal
+    g.withContext do
+      let target ← instantiateMVars (← g.getType)
+      let r ← simpProp cfg target
+      let g' ← if r.expr != target then applySimpResultToTarget g target r else pure g
+      replaceMainGoal [g']
+      g'.withContext do
+        let target' ← instantiateMVars (← g'.getType)
+        let mvarCounterSaved := (← getMCtx).mvarCounter
+        let runElab (expected? : Option Expr) : TacticM Expr := do
+          let savedMsgs ← Core.getMessageLog
+          Core.resetMessageLog
+          let v ← try
+            let v ← withoutRecover <| Term.withoutErrToSorry <|
+              match expected? with | none => elabTerm e none | some ty => elabTermEnsuringType e ty
+            withoutRecover <| Term.synthesizeSyntheticMVarsNoPostponing
+            instantiateMVars v
+          catch ex => Core.setMessageLog savedMsgs; throw ex
+          let newMsgs ← Core.getMessageLog
+          Core.setMessageLog savedMsgs
+          if newMsgs.hasErrors then
+            throwError ((newMsgs.toList.find? (·.severity == .error)).map (·.data)
+              |>.getD m!"update_simp using: failed to elaborate term")
+          Core.setMessageLog (savedMsgs ++ newMsgs)
+          return v
+        let saved ← saveState
+        let eVal ← try runElab none catch _ => saved.restore; runElab (some target')
+        let eTy ← instantiateMVars (← inferType eVal)
+        let rE ← simpProp cfg eTy
+        let eVal' ← match rE.proof? with | some h => mkEqMP h eVal | none => pure eVal
+        let eTy' ← instantiateMVars (← inferType eVal')
+        unless (← isDefEq eTy' target') do
+          throwError "update_simp using: term has simplified type{indentExpr eTy'}\n\
+            expected{indentExpr target'}"
+        let eVal' ← instantiateMVars eVal'
+        let fresh ← (← filterOldMVars (← getMVars eVal') mvarCounterSaved).toList.filterM fun m =>
+          return !(← m.isAssigned) && !(← Term.isLetRecAuxMVar m)
+        if ← fresh.anyM fun m => return (← m.getKind).isNatural then
+          throwError "update_simp using: term has unassigned placeholder(s)"
+        tagUntaggedGoals (← g'.getTag) `update_simp fresh
+        unless (← g'.checkedAssign eVal') do
+          throwTacticEx `update_simp g' m!"attempting to close the goal using{indentExpr eVal'}"
+        replaceMainGoal fresh
   | `(tactic| update_simp $[[$args,*]]? $(loc)?) => do
-    recordExtraModUse (isMeta := false) `Init.Omega
-    recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.StrideOmega
-    recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.UpdateSimp
-    let rawArgs := (args.map (·.getElems)).getD #[]
-    let (unfoldDefs, eqRewrites, extraHints) ← parseArgs rawArgs
-    let cfg : Config := { unfoldDefs, eqRewrites, extraHints }
+    let cfg ← mkConfig args
     let loc := expandOptLocation (Lean.mkNullNode (loc.toArray.map (·.raw)))
     withLocation loc
       (atLocal := fun fvarId => do

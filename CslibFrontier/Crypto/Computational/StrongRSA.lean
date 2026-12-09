@@ -219,8 +219,8 @@ theorem isPPT_knownOrderAdversary {u v : ℕ → GUOParams → ℕ}
     (hv : ComputableInPolyTime (fun p : ℕ × GUOParams => v p.1 p.2)
       (encProd encUnary encGUOParams) encNat) :
     (knownOrderAdversary u v).IsPPT := by
-  exact ((computableInPolyTime_powMod (by fun_prop) (by fun_prop)
-    (ComputableInPolyTime.binary_modInv' hv hu)).prod hv).isPPTOn
+  have _ := @computableInPolyTime_powMod
+  realize_ppt [StrongRSAAdversary.IsPPT, knownOrderAdversary, knownOrderRoot]
 
 /-- The known-order adversary wins `strongRSAGame` with probability `1` at a security parameter
 `n` where, for every `(N, g)` in the support of `setup n`, `g ^ u ≡ 1 [MOD N]`, `v` is coprime to
@@ -307,10 +307,7 @@ theorem isPPT_factoringToStrongRSA {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     (factoringToStrongRSA F).IsPPT := by
-  have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => powMod p.1.1 p.1.2 p.2)
-      (encProd (encProd encNat encNat) encNat) encNat :=
-    computableInPolyTime_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ := ComputableInPolyTime.binary_modInv
+  have _ := @computableInPolyTime_powMod
   realize_ppt [StrongRSAAdversary.IsPPT, factoringToStrongRSA, knownOrderRoot]
 
 /-- The factoring success probability of `F` against RSA moduli `(gen n).map RSADesc.modulus` is
