@@ -13,12 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Games.PolyRounds
 
 import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
 import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -27,6 +21,7 @@ import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -129,9 +124,7 @@ theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
   constructor
   · rintro ⟨G, ρ, msg, dec, hG, _, hdec, hA⟩
     obtain rfl : G = [] := List.map_eq_nil_iff.1 hG
-    refine ⟨ρ, fun x => dec (x.1, x.2, []),
-      hdec.comp ((ComputableInPolyTime.fst _ _).prod
-        ((ComputableInPolyTime.snd _ _).prod (.const []))), fun a => ?_⟩
+    refine ⟨ρ, fun x => dec (x.1, x.2, []), by polytime, fun a => ?_⟩
     have hbest : IPGame.countAt enc [] ρ msg dec a =
         acceptCount (fun x => dec (x.1, x.2, [])) a (ρ.eval (enc a).length) := by
       simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
@@ -141,8 +134,7 @@ theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
     exact ⟨hA'.1, fun ha => boundedErrorAt_false_iff.2 (hA'.2 ha)⟩
   · rintro ⟨p, V, hV, hA⟩
     refine ⟨[], p, fun _ => [], fun x => V (x.1, x.2.1), rfl, .const [],
-      hV.comp ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.snd _ _).fst'),
-      fun a => ?_⟩
+      by polytime, fun a => ?_⟩
     have hbest : IPGame.countAt enc [] p (fun _ => []) (fun x => V (x.1, x.2.1)) a =
         acceptCount V a (p.eval (enc a).length) := by
       simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
@@ -155,12 +147,7 @@ theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
 private theorem computableInPolyTime_encodeWord :
     ComputableInPolyTime (fun p : ℕ × List Bool => Interaction.encodeWord p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  have hw : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-      (encProd encUnary encBits) encBits := .snd _ _
-  have hrep := (ComputableInPolyTime.bitsReplicate false).comp
-    ((ComputableInPolyTime.fst _ _).unary_sub' (ComputableInPolyTime.length_bits.comp hw))
-  exact (hrep.bitsAppend ((ComputableInPolyTime.const [true]).bitsAppend hw)).of_enc_eq fun p => by
-    simp [Interaction.encodeWord]
+  polytime [Interaction.encodeWord]
 
 
 /-- State for extracting interaction history from a transcript. -/
@@ -218,38 +205,13 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
     (hp : ComputableInPolyTime p encIn encBits) :
     ComputableInPolyTime (fun x => extractHistory (t x) (p x))
       encIn Interaction.encHistory := by
-  let encStep : ((ℕ × ExtractState) × Bool) ↪ List Bool :=
-    encProd (encProd encUnary encExtractState) encBool
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × ExtractState) × Bool => extractStep q.1.1 q.1.2)
-      encStep encExtractState := by
-    have htq : ComputableInPolyTime (fun q : (ℕ × ExtractState) × Bool => q.1.1)
-        encStep encUnary := (ComputableInPolyTime.fst _ _).fst'
-    have hst : ComputableInPolyTime (fun q : (ℕ × ExtractState) × Bool => q.1.2)
-        encStep encExtractState := (ComputableInPolyTime.fst _ _).snd'
-    have hrem := encExtractState_rem_polyTime hst
-    have hhist := encExtractState_hist_polyTime hst
-    have h2t3 := (ComputableInPolyTime.unary_mul' (.const 2) htq).unary_add' (.const 3)
-    have ht2 := htq.unary_add' (.const 2)
-    have hcond := ((encExtractState_ok_polyTime hst).bool_and'
-      (h2t3.unary_le' (ComputableInPolyTime.length_bits.comp hrem))).bool_and'
-        (hrem.bitsGetDWithInput (.const 0) false)
-    have hm := Interaction.computableInPolyTime_decodeWord.comp
-      ((hrem.bitsTakeWithInput ht2).bitsDropWithInput (.const 1))
-    have hy := Interaction.computableInPolyTime_decodeWord.comp
-      ((hrem.bitsDropWithInput ht2).bitsTakeWithInput (htq.unary_add' (.const 1)))
-    exact (hcond.ite
-      (encExtractState_mk_polyTime (hrem.bitsDropWithInput h2t3)
-        (hhist.listAppend' ((hm.prod hy).cons' (.const []))) (.const true))
-      (encExtractState_mk_polyTime hrem hhist (.const false))).of_enc_eq fun _ => rfl
-  have hlist := (ComputableInPolyTime.bitsReplicate false).comp
-    (ComputableInPolyTime.length_bits.comp hp)
+  have _ := Interaction.computableInPolyTime_decodeWord
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encUnary) (encB := encExtractState) (encA := encBool) (encL := encBits)
     (par := t) (list := fun x => List.replicate (p x).length false)
     (init := fun x => ExtractState.mk (p x) ([] : Interaction.History) true)
     (step := fun t' st _ => extractStep t' st)
-    ht hlist (encExtractState_mk_polyTime hp (.const []) (.const true)) hstep
+    ht (by polytime) (by polytime) (by polytime [extractStep])
     (fun x _ st => 6 * st.rem.length + (Interaction.encHistory st.hist).length ≤
       6 * (p x).length + 1)
     (fun _ => by simp [Interaction.encHistory, encList_nil])
@@ -268,7 +230,7 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
           List.length_drop
         enc_len [Interaction.encHistory, encList_append, List.append_nil] at *
       · exact hs)
-    (((PolyBounded.const 12).mul hp.polyBounded_length).add (.const 6))
+    (size := fun x => 12 * (encBits (p x)).length + 6) (by growth_poly)
     (fun x _ st _ hs => by enc_len [encExtractState_apply, encExtractStateFields] at *)
   exact encExtractState_hist_polyTime hspec.1
 
@@ -546,18 +508,14 @@ private theorem computableInPolyTime_simDec {enc : α ↪ List Bool} {k : ℕ} {
     [Finite Control] (MUnit : Turing.MultiTapePTM k Bool Control Unit) {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (simDec enc MUnit t) (IPGame.encDecInput enc) encBool := by
-  have ha : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.1)
-      (IPGame.encDecInput enc) enc := .fst _ _
-  have hxa := ha.encoding_comp
-  have hc : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.1)
-      (IPGame.encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).fst'
-  have hp : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.2)
-      (IPGame.encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'
-  have hh := computableInPolyTime_extractHistory
-    (ht.comp ((ComputableInPolyTime.encoding_length enc).comp ha)) hp
-  exact ((Interaction.computableInPolyTime_accepts (fun _ _ => true) id MUnit
-      (encEntry := encProd encBits encBits) (fun _ => .const true) .id').comp
-    (hxa.prod (hc.prod hh))).of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime
+      (fun x : α × List Bool × List Bool => extractHistory (t (enc x.1).length) x.2.2)
+      (IPGame.encDecInput enc) Interaction.encHistory :=
+    computableInPolyTime_extractHistory (by polytime [IPGame.encDecInput])
+      (by polytime [IPGame.encDecInput])
+  have _ := Interaction.computableInPolyTime_accepts (fun _ _ => true) id MUnit
+    (encEntry := encProd encBits encBits) (fun _ => .const true) .id'
+  polytime [simDec, IPGame.encDecInput]
 
 private noncomputable def simGameShape (t q : ℕ) : GameShape :=
   (List.replicate q [(.verifier, t + 2), (.prover, t + 1)]).flatten
@@ -1002,18 +960,12 @@ private theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} 
     sim_verifier_bounds hV hq hproof
   have hflat : ComputableInPolyTime (fun n => simGameShape (tPoly.eval n) (q n))
       encUnary encGameShape := by
-    have htv : ComputableInPolyTime (fun x : ℕ × Bool => tPoly.eval x.1)
-        (encProd encUnary encBool) encUnary :=
-      (ComputableInPolyTime.unary_eval tPoly).comp (.fst _ _)
-    have hstep : ComputableInPolyTime
-        (fun x : ℕ × Bool => [(.verifier, tPoly.eval x.1 + 2), (.prover, tPoly.eval x.1 + 1)])
-        (encProd encUnary encBool) encGameShape :=
-      ((ComputableInPolyTime.const GamePlayer.verifier).prod (htv.unary_add' (.const 2))).cons'
-        (((ComputableInPolyTime.const GamePlayer.prover).prod (htv.unary_add' (.const 1))).cons'
-          (.const []))
     refine (ComputableInPolyTime.flatMapWithInput
       (f := fun n (_ : Bool) => [(.verifier, tPoly.eval n + 2), (.prover, tPoly.eval n + 1)])
-      (ComputableInPolyTime.replicate hqPoly (.const false)) hstep).of_enc_eq fun n =>
+      (ComputableInPolyTime.replicate hqPoly (.const false))
+      (by polytime : ComputableInPolyTime
+        (fun x : ℕ × Bool => [(.verifier, tPoly.eval x.1 + 2), (.prover, tPoly.eval x.1 + 1)])
+        (encProd encUnary encBool) encGameShape)).of_enc_eq fun n =>
         congrArg encGameShape (by
           induction q n with
           | zero => rfl
@@ -1071,30 +1023,8 @@ private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → G
     (hg : ComputableInPolyTime g encUnary encGameShape)
     (hmsg : ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits) :
     IsOraclePPTOn (encProd (encProd enc encBits) encSimState) encSimState
-      (fun arg => oracleStep enc g msg arg.1 arg.2) := by
-  let encAC : (α × List Bool) ↪ List Bool := encProd enc encBits
-  let encArg : ((α × List Bool) × SimState) ↪ List Bool := encProd encAC encSimState
-  have ha : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.1.1) encArg enc :=
-    (ComputableInPolyTime.fst _ _).fst'
-  have hc : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.1.2) encArg encBits :=
-    (ComputableInPolyTime.fst _ _).snd'
-  have hst : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.2)
-      encArg encSimState := .snd _ _
-  have hj := encSimState_round_polyTime hst
-  have hp := encSimState_transcript_polyTime hst
-  have hgn := hg.comp ((ComputableInPolyTime.encoding_length enc).comp ha)
-  have hnv := (ComputableInPolyTime.listGetDWithInput hgn hj (.verifier, 0)).snd'
-  have hnp := (ComputableInPolyTime.listGetDWithInput hgn
-    (hj.unary_add' (.const 1)) (.prover, 0)).snd'
-  have hm := hnv.bitsRowWithInput (.const 0) (hmsg.comp (ha.prod (hc.prod (hj.prod hp))))
-  have ha1 : ComputableInPolyTime (fun p : ((α × List Bool) × SimState) × List Bool => p.1)
-      (encProd encArg encBits) encArg := .fst _ _
-  have hy2 : ComputableInPolyTime (fun p : ((α × List Bool) × SimState) × List Bool => p.2)
-      (encProd encArg encBits) encBits := .snd _ _
-  have hy := encSimState_mk_polyTime ((hj.comp ha1).unary_add' (.const 2))
-    (((hp.comp ha1).bitsAppend (hm.comp ha1)).bitsAppend
-      ((hnp.comp ha1).bitsRowWithInput (.const 0) hy2))
-  exact (IsOraclePPTOn.query_take () hm hnp).map_with hy
+      (fun arg => oracleStep enc g msg arg.1 arg.2) :=
+  (IsOraclePPTOn.query_take () (by polytime) (by polytime)).map_with (by polytime)
 
 private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
     {g : ℕ → GameShape} {ρ q : ℕ → ℕ}
@@ -1108,18 +1038,15 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
     IsOraclePPTOn enc encBool (oracleVerifier enc g ρ q msg dec) := by
   let encAC : (α × List Bool) ↪ List Bool := encProd enc encBits
   have hsample := (ComputableInPolyTime.sampleList
-    (hρ.comp (ComputableInPolyTime.encoding_length enc))).isOraclePPTOn (Operation := Unit)
-  have hnAC : ComputableInPolyTime (fun ac : α × List Bool => (enc ac.1).length)
-      encAC encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
+    (by polytime : ComputableInPolyTime (fun a : α => ρ (enc a).length) enc encUnary)).isOraclePPTOn
+    (Operation := Unit)
   have hcount : ComputableInPolyTime (fun ac : α × List Bool => q (enc ac.1).length)
-      encAC encUnary := hq.comp hnAC
+      encAC encUnary := by polytime
   have hgn : ComputableInPolyTime (fun ac : α × List Bool => g (enc ac.1).length)
-      encAC encGameShape := hg.comp hnAC
+      encAC encGameShape := by polytime
   have hbound : PolyBounded (fun ac : α × List Bool => (encAC ac).length)
       (fun ac => 4 * (encUnary (q (enc ac.1).length)).length +
-        2 * (encGameShape (g (enc ac.1).length)).length + 3) :=
-    (((PolyBounded.const 4).mul hcount.polyBounded_length).add
-      ((PolyBounded.const 2).mul hgn.polyBounded_length)).add (.const 3)
+        2 * (encGameShape (g (enc ac.1).length)).length + 3) := by growth_poly
   have hiter := IsOraclePPTOn.iterateWith_spec (input := encAC) (stateEncoding := encSimState)
     hcount (.const (SimState.mk 0 [])) (isOraclePPTOn_oracleStep hg hmsg)
     (fun ac i st => st.round = 2 * i ∧
@@ -1158,9 +1085,9 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
       enc_len [encSimState_apply, encSimStateFields])
   have hdecPPT : IsOraclePPTOn (Operation := Unit) (encProd encAC encSimState) encBool
       (fun x : (α × List Bool) × SimState => pure (dec (x.1.1, x.1.2, x.2.transcript))) :=
-    (hdec.comp ((ComputableInPolyTime.fst _ _).fst'.prod
-      ((ComputableInPolyTime.fst _ _).snd'.prod
-        (encSimState_transcript_polyTime (.snd _ _))))).isOraclePPTOn (Operation := Unit)
+    (by polytime : ComputableInPolyTime
+      (fun x : (α × List Bool) × SimState => dec (x.1.1, x.1.2, x.2.transcript))
+      (encProd encAC encSimState) encBool).isOraclePPTOn (Operation := Unit)
   exact hsample.bind_with (hiter.1.bind_with hdecPPT)
 
 private theorem acceptProb_sample_uniformList {k : ℕ} (next : List Bool → WordOracleComp Unit Bool)
@@ -1451,12 +1378,7 @@ polynomial-time round count `k`. -/
 theorem IP_subset_AMPolyRounds {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ IP enc) :
     ∃ k : ℕ → ℕ, ComputableInPolyTime k encUnary encUnary ∧ A ∈ AMPolyRounds enc k := by
   obtain ⟨c, d, hq⟩ := IP_subset_exists_IPPolyQueryBounded hA
-  have hqPoly : ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary :=
-    (ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).of_enc_eq
-      fun n => by simp
-  exact ⟨fun n => 2 * (c * (n + 1) ^ d) + 2,
-    ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (.const 2) hqPoly) (.const 2),
-    IPPolyQueryBounded_subset_AMPolyRounds hqPoly hq⟩
+  exact ⟨fun n => 2 * (c * (n + 1) ^ d) + 2, by polytime,
+    IPPolyQueryBounded_subset_AMPolyRounds (by polytime) hq⟩
 
 end Cslib.Complexity

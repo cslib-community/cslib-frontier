@@ -12,11 +12,8 @@ public import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
@@ -830,8 +827,7 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
 @[local fun_prop]
 private theorem computableInPolyTime_blockSize :
     ComputableInPolyTime blockSize encUnary encUnary := by
-  unfold blockSize
-  fun_prop
+  polytime [blockSize]
 
 @[local fun_prop]
 private theorem computableInPolyTime_numAssignments :
@@ -852,31 +848,26 @@ private theorem computableInPolyTime_numAssignments :
 @[local fun_prop]
 private theorem computableInPolyTime_numBlocks :
     ComputableInPolyTime numBlocks encUnary encUnary := by
-  unfold numBlocks
-  fun_prop
+  polytime [numBlocks]
 
 @[local fun_prop]
 private theorem computableInPolyTime_wordLen :
     ComputableInPolyTime wordLen encUnary encUnary := by
-  unfold wordLen
-  fun_prop
+  polytime [wordLen]
 
 /-- Computing `searchBits` is polynomial-time in the plain machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_searchBits :
     ComputableInPolyTime searchBits encUnary encUnary := by
-  unfold searchBits
-  fun_prop
+  polytime [searchBits]
 
 @[local fun_prop]
 private theorem computableInPolyTime_extractColor
     {γ : Type} {encIn : γ ↪ List Bool} {c u : γ → ℕ}
-    (hc : ComputableInPolyTime c encIn encUnary)
+    (_hc : ComputableInPolyTime c encIn encUnary)
     (_hu : ComputableInPolyTime u encIn encUnary) :
     ComputableInPolyTime (fun x => extractColor (c x) (u x)) encIn encUnary := by
-  have hc_bin : ComputableInPolyTime c encIn encNat := unary_to_binary.comp hc
-  unfold extractColor
-  fun_prop
+  polytime [extractColor]
 
 @[local fun_prop]
 private theorem computableInPolyTime_validAssignment
@@ -884,8 +875,7 @@ private theorem computableInPolyTime_validAssignment
     (_hb : ComputableInPolyTime b encIn encUnary)
     (_hc : ComputableInPolyTime c encIn encUnary) :
     ComputableInPolyTime (fun x => validAssignment (b x) (c x)) encIn encBool := by
-  unfold validAssignment
-  fun_prop
+  polytime [validAssignment]
 
 @[local fun_prop]
 private theorem computableInPolyTime_thresholdOf
@@ -895,8 +885,7 @@ private theorem computableInPolyTime_thresholdOf
     (_hr : ComputableInPolyTime r encIn encNat)
     (_hv : ComputableInPolyTime v encIn encUnary) :
     ComputableInPolyTime (fun x => thresholdOf (n x) (L x) (r x) (v x)) encIn encUnary := by
-  unfold thresholdOf
-  fun_prop
+  polytime [thresholdOf]
 
 @[local fun_prop]
 private theorem computableInPolyTime_bucketOf
@@ -908,8 +897,7 @@ private theorem computableInPolyTime_bucketOf
     (_hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => bucketOf (B x) (n x) (L x) (r x) (j x))
       encIn encUnary := by
-  unfold bucketOf
-  fun_prop
+  polytime [bucketOf]
 
 @[local fun_prop]
 private theorem computableInPolyTime_colorAt
@@ -919,21 +907,18 @@ private theorem computableInPolyTime_colorAt
     (_hj : ComputableInPolyTime j encIn encUnary)
     (_hu : ComputableInPolyTime u encIn encUnary) :
     ComputableInPolyTime (fun x => colorAt (N x) (r x) (j x) (u x)) encIn encUnary := by
-  unfold colorAt
-  fun_prop
+  polytime [colorAt]
 
 private theorem computableInPolyTime_consistencyEdges :
     ComputableInPolyTime consistencyEdges encUnary
       (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold consistencyEdges
-  fun_prop
+  polytime [consistencyEdges]
 
 private theorem computableInPolyTime_invalidBucketEdges :
     ComputableInPolyTime (fun p : ℕ × ℕ => invalidBucketEdges p.1 p.2)
       (encProd encUnary encNat)
       (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold invalidBucketEdges
-  fun_prop
+  polytime [invalidBucketEdges]
 
 @[local fun_prop]
 private theorem computableInPolyTime_innerConflictTest
@@ -947,8 +932,7 @@ private theorem computableInPolyTime_innerConflictTest
     ComputableInPolyTime
       (fun x => innerConflictTest (N x) (r x) (p x) (q x) (j₁ x) (j₂ x))
       encIn encBool := by
-  unfold innerConflictTest
-  exact bool_and' (bool_or' (by fun_prop) (by fun_prop)) (by fun_prop)
+  polytime [innerConflictTest]
 
 @[local fun_prop]
 private theorem computableInPolyTime_innerConflictBuckets
@@ -961,8 +945,7 @@ private theorem computableInPolyTime_innerConflictBuckets
     ComputableInPolyTime
       (fun x => innerConflictBuckets (N x) (r x) (p x) (q x) (j₁ x))
       encIn (encList encUnary) := by
-  unfold innerConflictBuckets
-  fun_prop
+  polytime [innerConflictBuckets]
 
 @[local fun_prop]
 private theorem computableInPolyTime_innerConflictEdges
@@ -975,8 +958,7 @@ private theorem computableInPolyTime_innerConflictEdges
     ComputableInPolyTime
       (fun x => innerConflictEdges (N x) (r x) (p x) (q x) (j₁ x))
       encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold innerConflictEdges
-  fun_prop
+  polytime [innerConflictEdges]
 
 @[local fun_prop]
 private theorem computableInPolyTime_pairConflictEdges
@@ -988,50 +970,34 @@ private theorem computableInPolyTime_pairConflictEdges
     ComputableInPolyTime
       (fun x => pairConflictEdges (N x) (r x) (p x) (q x))
       encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold pairConflictEdges
-  fun_prop
+  polytime [pairConflictEdges]
 
 @[local fun_prop]
 private theorem computableInPolyTime_vertexConflictEdges
     {γ : Type} {encIn : γ ↪ List Bool} {H : γ → Graph} {r p : γ → ℕ}
-    (hH : ComputableInPolyTime H encIn encGraph)
+    (_hH : ComputableInPolyTime H encIn encGraph)
     (_hr : ComputableInPolyTime r encIn encNat)
     (_hp : ComputableInPolyTime p encIn encUnary) :
     ComputableInPolyTime
       (fun x => vertexConflictEdges (H x) (r x) (p x))
       encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  have hverts : ComputableInPolyTime (fun x => (H x).vertices) encIn (encList encNat) :=
-    encGraph_vertices_polyTime hH
-  have hlen : ComputableInPolyTime (fun x => (H x).vertices.length) encIn encUnary :=
-    (length_list encNat).comp hverts
-  unfold vertexConflictEdges
-  fun_prop
+  polytime [vertexConflictEdges]
 
 private theorem computableInPolyTime_conflictEdges :
     ComputableInPolyTime (fun p : Graph × ℕ => conflictEdges p.1 p.2)
       (encProd encGraph encNat)
       (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  have hH := fst encGraph encNat
-  have hlen : ComputableInPolyTime (fun p : Graph × ℕ => p.1.vertices.length)
-      (encProd encGraph encNat) encUnary :=
-    (length_list encNat).comp (encGraph_vertices_polyTime hH)
-  exact flatMapWithInput (range.comp hlen)
-    (computableInPolyTime_vertexConflictEdges (hH.comp (fst _ _))
-      ((snd encGraph encNat).comp (fst _ _)) (snd _ _))
+  polytime [conflictEdges]
 
 /-- Constructing `bpisOfColoring (H, r)` is polynomial-time in the plain machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_bpisOfColoring :
     ComputableInPolyTime bpisOfColoring (encProd encGraph encNat)
       encBipartitePermutationGraph := by
-  have hN : ComputableInPolyTime (fun x : Graph × ℕ => x.1.vertices.length)
-      (encProd encGraph encNat) encUnary :=
-    (length_list encNat).comp (encGraph_vertices_polyTime (fst encGraph encNat))
-  have hn := computableInPolyTime_numBlocks.comp hN
-  have hc1 := computableInPolyTime_consistencyEdges.comp hn
-  have hc2 := computableInPolyTime_invalidBucketEdges.comp (hN.prod (snd encGraph encNat))
-  exact encBipartitePermutationGraph_mk_polyTime hn
-    (listAppend' (listAppend' hc1 hc2) computableInPolyTime_conflictEdges)
+  have _ := computableInPolyTime_consistencyEdges
+  have _ := computableInPolyTime_invalidBucketEdges
+  have _ := computableInPolyTime_conflictEdges
+  polytime [bpisOfColoring]
 
 /-- Converting a `BipartitePermutationGraph` from unary to binary coordinate encoding is
 polynomial-time in the plain machine model. -/
@@ -1060,8 +1026,7 @@ machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_searchBits_length :
     ComputableInPolyTime (fun H : Graph => searchBits H.vertices.length) encGraph encUnary := by
-  refine computableInPolyTime_searchBits.comp ?_
-  fun_prop
+  polytime
 
 /-! ### Exhaustive search over threshold tables -/
 

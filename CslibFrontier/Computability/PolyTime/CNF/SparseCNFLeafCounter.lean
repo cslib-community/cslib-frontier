@@ -17,12 +17,10 @@ public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -495,17 +493,13 @@ private abbrev toSysInput (k : ℕ) (q : (ℕ × CNF ℕ) × List (List Bool)) :
     ℕ × List (List (List ℕ)) := (q.1.1, compileParitySystemBounded k q.1.2 q.2)
 
 private theorem computableInPolyTime_toSysInput (k : ℕ) :
-    ComputableInPolyTime (toSysInput k) encCandIn (encProd encUnary encSparseSystem) :=
-  ((fst encCandCtx (encList encBits)).fst').prod
-    (((computableInPolyTime_compileParitySystemBounded k (encRow := encBits)).comp'
-      (((fst encCandCtx (encList encBits)).snd').prod
-        (snd encCandCtx (encList encBits)))).of_enc_eq fun _ => rfl)
+    ComputableInPolyTime (toSysInput k) encCandIn (encProd encUnary encSparseSystem) := by
+  polytime [toSysInput, encCandIn, encCandCtx]
 
 private theorem computableInPolyTime_rowLenGuard :
     ComputableInPolyTime (fun q : (ℕ × CNF ℕ) × List (List Bool) => decide (q.2.length ≤ 6 * q.1.1))
-      encCandIn encBool :=
-  unary_le' ((length_list encBits).comp' (snd encCandCtx (encList encBits)))
-    (unary_mul' (.const 6) ((fst encCandCtx (encList encBits)).fst'))
+      encCandIn encBool := by
+  polytime [encCandIn, encCandCtx]
 
 private noncomputable def compiledRowCertificate (k : ℕ)
     (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
@@ -610,10 +604,8 @@ private theorem computableInPolyTime_entersSparseFastPath (k N₀ : ℕ)
     ComputableInPolyTime
       (fun x : P × CNF ℕ => entersSparseFastPath k N₀ (NOf x.1) (BOf x.1) x.2)
       (encProd encP encCNF) encBool := by
-  have hfst := fst encP encCNF; have hN := hNOf.comp' hfst; have hB := hBOf.comp' hfst
-  have hm := SAT.computableInPolyTime_length (snd encP encCNF)
-  exact ((computableInPolyTime_baseGuard k hNOf).bool_and'
-    (bool_not.comp' (unary_lt' hN (.const N₀)))).bool_and' (unary_le' hm (unary_mul' hB hN))
+  have _ := computableInPolyTime_baseGuard k hNOf
+  polytime [entersSparseFastPath]
 
 private def nonExhGuard {P : Type*} (NOf : P → ℕ) (k N₀ : ℕ) (x : P × CNF ℕ) : Bool :=
   !(validDeclaredInput k (NOf x.1) x.2 && !x.2.isEmpty && !hasEmptyClause x.2 &&
@@ -696,12 +688,7 @@ private theorem computableInPolyTime_assembleGreedyInput
     (hBOf : ComputableInPolyTime BOf encP encUnary) :
     ComputableInPolyTime (assembleGreedyInput NOf BOf)
       (encProd (encProd encP encCNF) (encList encBits)) (encGreedyInput encCandCtx) := by
-  have hfst := fst (encProd encP encCNF) (encList encBits)
-  have hp := hfst.fst'; have hψ := hfst.snd'
-  have hN := hNOf.comp' hp; have hm := SAT.computableInPolyTime_length hψ
-  exact (hN.prod hψ).prod (hN.prod (hm.prod
-    ((greedyRowListLength_polyTime hm (hBOf.comp' hp)).prod
-      (snd (encProd encP encCNF) (encList encBits)))))
+  polytime [assembleGreedyInput, encGreedyInput, encCandCtx]
 
 private def assembleFinalCand (NOf : P → ℕ) (y : (P × CNF ℕ) × List (List Bool)) :
     (ℕ × CNF ℕ) × List (List Bool) := ((NOf y.1.1, y.1.2), y.2)
@@ -709,10 +696,8 @@ private def assembleFinalCand (NOf : P → ℕ) (y : (P × CNF ℕ) × List (Lis
 private theorem computableInPolyTime_assembleFinalCand
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (assembleFinalCand NOf)
-      (encProd (encProd encP encCNF) (encList encBits)) encCandIn :=
-  (((hNOf.comp' ((fst (encProd encP encCNF) (encList encBits)).fst')).prod
-    ((fst (encProd encP encCNF) (encList encBits)).snd')).prod
-    (snd (encProd encP encCNF) (encList encBits)))
+      (encProd (encProd encP encCNF) (encList encBits)) encCandIn := by
+  polytime [assembleFinalCand, encCandIn, encCandCtx]
 
 private def capByTwoPow (NOf : P → ℕ) (y : (P × CNF ℕ) × ℕ) : ℕ := min (2 ^ NOf y.1.1) y.2
 
@@ -906,11 +891,7 @@ private theorem exists_compiledRowCertificate_bounds (k N₀ : ℕ)
   obtain ⟨pNLen, hpNLen, _, hNLen⟩ := exists_mono_poly
     ((hNOf.comp' (fst encP encCNF)).polyBounded_length)
   let candInBound (L : ℕ) : ℕ := 2 * (2 * pNLen L + L + 2) + (7 * pNLen L) * (2 * L + 1) + 2
-  have hcandInBound_poly : Cslib.PolynomiallyBounded candInBound :=
-    (((Cslib.PolynomiallyBounded.const 2).mul
-      ((((Cslib.PolynomiallyBounded.const 2).mul hpNLen).add .id).add (.const 2))).add
-      (((Cslib.PolynomiallyBounded.const 7).mul hpNLen).mul
-        (((Cslib.PolynomiallyBounded.const 2).mul .id).add (.const 1)))).add (.const 2)
+  have hcandInBound_poly : Cslib.PolynomiallyBounded candInBound := by growth_poly
   let polySys (L : ℕ) : ℕ := pSysLen (candInBound L)
   let pCandOver (L : ℕ) : ℕ := pRowG (candInBound L) + pToSys (candInBound L) + candInBound L
   refine ⟨pCandOver, polySys,
@@ -1095,12 +1076,7 @@ private def shiftAmount (NOf : P → ℕ) (x : P × CNF ℕ) : ℕ := NOf x.1 - 
 private theorem computableInPolyTime_shiftAmount
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (shiftAmount NOf) (encProd encP encCNF) encNat := by
-  have hN := ComputableInPolyTime.unary_to_binary.comp'
-    (hNOf.comp' (ComputableInPolyTime.fst encP encCNF))
-  have hnv := ComputableInPolyTime.unary_to_binary.comp'
-    (SAT.computableInPolyTime_numVars.comp' (ComputableInPolyTime.snd encP encCNF))
-  refine (ComputableInPolyTime.binary_sub' hN hnv).of_enc_eq fun x => congrArg encNat ?_
-  rw [shiftAmount, CNF.length_distinctVars]
+  polytime [shiftAmount]
 
 /-- **Native resource certificate for `normalizeDeclaredLeaf NOf h`**, composing `cLeaf` with
 `ComputableInPolyTime.binary_shiftRight` on `NOf x.1 - x.2.distinctVars.length`. -/

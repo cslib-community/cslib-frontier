@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Combinatorics.TupleCover
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -895,31 +896,20 @@ private theorem advice_encList_length_le (oracle : List Bool → List Bool)
       cardBound * (2 * (2 * msgBound + 1 + msgBound * (2 * replyBound + 1)) + 1) := by
   let encEntry := encProd encBits (encList encBits)
   let entryBound := 2 * msgBound + 1 + msgBound * (2 * replyBound + 1)
-  rw [length_encList]
-  have hsum := List.sum_le_length_nsmul
-    ((S.toList.map fun w => (w, OracleProtocol.reconstructHist oracle w)).map fun e =>
-      2 * (encEntry e).length + 1)
-    (2 * entryBound + 1) (by
-      simp only [List.mem_map, Finset.mem_toList]
-      rintro _ ⟨_, ⟨w, hw, rfl⟩, rfl⟩
-      have hwlen := hmsg w hw
-      have hhistLen : (encList encBits (OracleProtocol.reconstructHist oracle w)).length ≤
-          msgBound * (2 * replyBound + 1) := by
-        rw [length_encList]
-        have hhs := List.sum_le_length_nsmul
-          ((OracleProtocol.reconstructHist oracle w).map fun ans => 2 * (encBits ans).length + 1)
-          (2 * replyBound + 1) (by
-            simp only [List.mem_map, encBits_apply]
-            rintro _ ⟨ans, hans, rfl⟩
-            have := hrep w hw ans hans; omega)
-        simp only [List.length_map, OracleProtocol.length_reconstructHist, smul_eq_mul] at hhs
-        exact hhs.trans (Nat.mul_le_mul_right _ hwlen)
-      have hentry :
-          (encEntry (w, OracleProtocol.reconstructHist oracle w)).length ≤ entryBound := by
-        simp only [encEntry, length_encProd, encBits_apply, entryBound]; omega
-      omega)
-  simp only [List.length_map, Finset.length_toList, smul_eq_mul] at hsum
-  exact hsum.trans (Nat.mul_le_mul_right _ hcard)
+  have h := length_encList_le encEntry
+    (S.toList.map fun w => (w, OracleProtocol.reconstructHist oracle w)) (b := entryBound)
+    fun e he => by
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp he
+    have hwS : w ∈ S := Finset.mem_toList.mp hw
+    have hhistLen : (encList encBits (OracleProtocol.reconstructHist oracle w)).length ≤
+        msgBound * (2 * replyBound + 1) :=
+      (length_encList_le encBits _ (b := replyBound) fun ans hans => by
+        simpa only [encBits_apply] using hrep w hwS ans hans).trans
+        (by rw [OracleProtocol.length_reconstructHist]; exact Nat.mul_le_mul_right _ (hmsg w hwS))
+    have := hmsg w hwS
+    enc_len [encEntry, entryBound]
+  rw [List.length_map, Finset.length_toList] at h
+  exact h.trans (Nat.mul_le_mul_right _ hcard)
 
 open scoped Classical in
 /-- `NP` membership of the transcript-advice tuple verifier used in

@@ -12,18 +12,12 @@ public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.Low
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Log
@@ -1099,16 +1093,13 @@ section TowerPolyTime
 
 open ComputableInPolyTime
 
-private theorem rwPrimeBound_pt {α : Type} {enc : α ↪ List Bool} {h m : α → ℕ}
-    (hh : ComputableInPolyTime h enc encUnary) (hm : ComputableInPolyTime m enc encUnary) :
-    ComputableInPolyTime (fun x => rwPrimeBound (h x) (m x)) enc encUnary := by
-  unfold rwPrimeBound; fun_prop
-
+@[local fun_prop]
 private theorem rwBertrandPrime_pt {α : Type} {enc : α ↪ List Bool} {B : α → ℕ}
     (hB : ComputableInPolyTime B enc encUnary) :
     ComputableInPolyTime (fun x => rwBertrandPrime (B x)) enc encUnary :=
   computableInPolyTime_rwBertrandPrime.comp hB
 
+@[local fun_prop]
 private theorem unary_size_of {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
     (hf : ComputableInPolyTime f enc encUnary) :
     ComputableInPolyTime (fun x => (f x).size) enc encUnary :=
@@ -1117,104 +1108,35 @@ private theorem unary_size_of {α : Type} {enc : α ↪ List Bool} {f : α → �
 theorem computableInPolyTime_rwBaseGridParamsCap :
     ComputableInPolyTime (fun q : ℕ × ℕ => rwBaseGridParamsCap q.1 q.2)
       (encProd encUnary encUnary) encRWGridParams := by
-  let encIn := encProd encUnary encUnary
-  have hn : ComputableInPolyTime (fun q : ℕ × ℕ => q.1) encIn encUnary := fst _ _
-  have hN : ComputableInPolyTime (fun q : ℕ × ℕ => q.2) encIn encUnary := snd _ _
-  have he : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 + 2) encIn encUnary :=
-    unary_add' hn (const 2)
-  have hh : ComputableInPolyTime (fun q : ℕ × ℕ => 4 * (2 * q.2)) encIn encUnary :=
-    unary_mul' (const 4) (unary_mul' (const 2) hN)
-  have hm : ComputableInPolyTime (fun q : ℕ × ℕ => (2 * q.2 + (q.1 + 2) - 1) / (q.1 + 2))
-      encIn encUnary :=
-    unary_div' (unary_sub' (unary_add' (unary_mul' (const 2) hN) he) (const 1)) he
-  have hp : ComputableInPolyTime
-      (fun q : ℕ × ℕ =>
-        rwBertrandPrime (rwPrimeBound (4 * (2 * q.2)) ((2 * q.2 + (q.1 + 2) - 1) / (q.1 + 2))))
-      encIn encUnary :=
-    rwBertrandPrime_pt (rwPrimeBound_pt hh hm)
-  have hw : ComputableInPolyTime
-      (fun q : ℕ × ℕ =>
-        (rwBertrandPrime (rwPrimeBound (4 * (2 * q.2))
-          ((2 * q.2 + (q.1 + 2) - 1) / (q.1 + 2)))).size)
-      encIn encUnary :=
-    unary_size_of hp
-  unfold rwBaseGridParamsCap
-  exact encRWGridParams_mk_polyTime hn hN he hm (const 1) hp hw
+  polytime [rwBaseGridParamsCap, rwPrimeBound]
 
 private theorem rwNextQStep_pt :
     ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => rwNextQStep q.1 q.2.1)
       (encProd encRWGridParams (encProd encUnary encUnary)) encUnary := by
-  let encIn := encProd encRWGridParams (encProd encUnary encUnary)
-  have hprevW : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.1.w) encIn encUnary :=
-    encRWGridParams_w_polyTime (fst _ _)
-  have hn : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.2.1) encIn encUnary :=
-    (snd _ _).fst'
-  have hwPrev : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => max q.1.w 1)
-      encIn encUnary :=
-    (ite' (unary_le' hprevW (const 1)) (const 1) hprevW).of_enc_eq fun q => by
-      by_cases h : q.1.w ≤ 1 <;> simp [h, Nat.le_of_not_le]
-  unfold rwNextQStep
-  exact unary_div' (unary_sub' (unary_add' hn hwPrev) (const 1)) hwPrev
-
-private theorem rwNextE_pt :
-    ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => rwNextE q.1 q.2.1)
-      (encProd encRWGridParams (encProd encUnary encUnary)) encUnary := by
-  let encIn := encProd encRWGridParams (encProd encUnary encUnary)
-  have hprevW : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.1.w) encIn encUnary :=
-    encRWGridParams_w_polyTime (fst _ _)
-  have hwPrev : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => max q.1.w 1)
-      encIn encUnary :=
-    (ite' (unary_le' hprevW (const 1)) (const 1) hprevW).of_enc_eq fun q => by
-      by_cases h : q.1.w ≤ 1 <;> simp [h, Nat.le_of_not_le]
-  unfold rwNextE
-  exact unary_mul' rwNextQStep_pt hwPrev
+  polytime [rwNextQStep]
 
 private theorem rwNextHCap_pt :
     ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => rwNextHCap q.1 q.2.1 q.2.2)
-      (encProd encRWGridParams (encProd encUnary encUnary)) encUnary := by
-  let encIn := encProd encRWGridParams (encProd encUnary encUnary)
-  have hN : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.2.2) encIn encUnary :=
-    (snd _ _).snd'
-  have hcap : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => 4 * (q.2.2 + 1) ^ 2)
-      encIn encUnary :=
-    unary_mul' (const 4) ((unary_pow 2).comp (unary_add' hN (const 1)))
-  unfold rwNextHCap
-  exact binary_min_unary' hcap (binary_two_pow.comp rwNextE_pt)
+      (encProd encRWGridParams (encProd encUnary encUnary)) encUnary :=
+  binary_min_unary' (by polytime)
+    (binary_two_pow.comp (g := fun q : RWGridParams × (ℕ × ℕ) => rwNextE q.1 q.2.1) (by
+      have _ := rwNextQStep_pt
+      polytime [rwNextE]))
 
 private theorem rwNextM_pt :
     ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => rwNextM q.1 q.2.1)
       (encProd encRWGridParams (encProd encUnary encUnary)) encUnary := by
-  let encIn := encProd encRWGridParams (encProd encUnary encUnary)
-  have hprevM : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.1.m) encIn encUnary :=
-    encRWGridParams_m_polyTime (fst _ _)
-  unfold rwNextM
-  exact unary_add' (const 1) (unary_div' (unary_sub'
-    (unary_add' (unary_mul' (const 2) hprevM) rwNextQStep_pt) (const 1)) rwNextQStep_pt)
-
-private theorem rwNextPCap_pt :
-    ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => rwNextPCap q.1 q.2.1 q.2.2)
-      (encProd encRWGridParams (encProd encUnary encUnary)) encUnary := by
-  unfold rwNextPCap
-  exact rwBertrandPrime_pt (rwPrimeBound_pt rwNextHCap_pt rwNextM_pt)
-
-private theorem rwNextPCap_size_pt :
-    ComputableInPolyTime
-      (fun q : RWGridParams × (ℕ × ℕ) => (rwNextPCap q.1 q.2.1 q.2.2).size)
-      (encProd encRWGridParams (encProd encUnary encUnary)) encUnary :=
-  unary_size_of rwNextPCap_pt
+  have _ := rwNextQStep_pt
+  polytime [rwNextM]
 
 theorem computableInPolyTime_rwNextGridParamsCap :
     ComputableInPolyTime
       (fun q : RWGridParams × (ℕ × ℕ) => rwNextGridParamsCap q.1 q.2.1 q.2.2)
       (encProd encRWGridParams (encProd encUnary encUnary)) encRWGridParams := by
-  let encIn := encProd encRWGridParams (encProd encUnary encUnary)
-  have hn : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.2.1) encIn encUnary :=
-    (snd _ _).fst'
-  have hN : ComputableInPolyTime (fun q : RWGridParams × (ℕ × ℕ) => q.2.2) encIn encUnary :=
-    (snd _ _).snd'
-  unfold rwNextGridParamsCap
-  exact encRWGridParams_mk_polyTime hn hN rwNextE_pt rwNextM_pt rwNextQStep_pt rwNextPCap_pt
-    rwNextPCap_size_pt
+  have _ := rwNextQStep_pt
+  have _ := rwNextHCap_pt
+  have _ := rwNextM_pt
+  polytime [rwNextGridParamsCap, rwNextPCap, rwNextE, rwPrimeBound]
 
 end TowerPolyTime
 

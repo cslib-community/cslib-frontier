@@ -11,11 +11,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -107,9 +108,8 @@ and `s`. -/
 theorem computableInO_unary_roundedPower {k : ℕ} (hk : 1 ≤ k) (s : ℕ) :
     ComputableInO (fun n : ℕ => 2 ^ (k * Nat.size (n + 1) + s)) encNat encUnary
       (fun n => (n + 1) ^ (k + 1)) (fun n => (n + 1) ^ k) := by
-  have hp : ComputableInPolyTime (fun n : ℕ => k * Nat.size (n + 1) + s) encNat encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const k)
-      (ComputableInPolyTime.binary_size.comp (by fun_prop))) (.const s)
+  have hp : ComputableInPolyTime (fun n : ℕ => k * Nat.size (n + 1) + s) encNat encUnary := by
+    polytime
   refine (ComputableInO.unary_two_pow.comp hp.nat_inO).mono ((k + s + 1) * 2 ^ (k + s) + 1)
     (fun n => ?_) fun n => ?_
   all_goals
@@ -142,15 +142,9 @@ numeral of `2 ^ (e * Nat.size (n + 1) + s) - 1`. -/
 theorem exists_computableInO_replicate_size : ∃ c : ℕ, 0 < c ∧ ∀ e s : ℕ,
     ComputableInO (fun n : ℕ => List.replicate (e * (n + 1).size + s) true) encUnary encBits
       (fun n => (n + 1) ^ c) fun n => (n + 1) ^ c := by
-  have hsize : ComputableInPolyTime (fun y : (ℕ × ℕ) × ℕ => (y.2 + 1).size)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)) (.const 1))
   have hcount : ComputableInPolyTime
       (fun y : (ℕ × ℕ) × ℕ => y.1.1 * (y.2 + 1).size + y.1.2)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (by fun_prop) hsize)
-      (by fun_prop)
+      (encProd (encProd encUnary encUnary) encUnary) encUnary := by polytime
   obtain ⟨d, _, hd⟩ := hcount.exists_degree
   refine ⟨d + 1, Nat.succ_pos _, fun e s => ?_⟩
   have hid : ComputableInO (fun n : ℕ => n) encUnary encUnary (fun n => (encUnary n).length)
@@ -162,9 +156,7 @@ theorem exists_computableInO_replicate_size : ∃ c : ℕ, 0 < c ∧ ∀ e s : �
     ((4 * e + 2 * s + 4) ^ d + 2) (fun n => ?_) fun n => ?_
   all_goals
     have hlen : (encProd (encProd encUnary encUnary) encUnary ((e, s), n)).length =
-        4 * e + 2 * s + 3 + n := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega
+        4 * e + 2 * s + 3 + n := by enc_len
     have h1 : (4 * e + 2 * s + 3 + n + 1) ^ d ≤ (4 * e + 2 * s + 4) ^ d * (n + 1) ^ d := by
       rw [← mul_pow]
       exact Nat.pow_le_pow_left (by nlinarith) _
@@ -213,10 +205,7 @@ theorem computableInO_polynomialPaddingGuard (k : ℕ) :
       encBits encBool (fun x => (x.length + 1) ^ 2) (fun x => x.length + 1) := by
   have hp : ComputableInPolyTime
       (fun p : ℕ × ℕ => decide ((p.1 + 1) ^ k ≤ p.2))
-      (encProd encNat encNat) encBool :=
-    ComputableInPolyTime.binary_le'
-      (ComputableInPolyTime.binary_pow' (by fun_prop) (.const k))
-      (.snd encNat encNat)
+      (encProd encNat encNat) encBool := by polytime
   have hu := ComputableInO.undelimit
   have h := hp.natPair_inO.comp
     ((ComputableInO.lengthNat.comp hu).prod ComputableInO.lengthNat)

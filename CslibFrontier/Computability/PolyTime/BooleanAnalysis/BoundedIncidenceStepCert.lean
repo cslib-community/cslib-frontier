@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
@@ -241,22 +242,13 @@ private theorem computableInPolyTime_applyGroupBits {α : Type} {encIn : α ↪ 
     (hbase : ComputableInPolyTime base encIn encBits) :
     ComputableInPolyTime (fun x => applyGroupBits (n' x) (Vg x) (ug x) (base x))
       encIn encBits := by
-  let e1 := encProd encIn encUnary
-  have hpar : ComputableInPolyTime
-      (fun p : α × ℕ => ApplyGroupPar.mk (n' p.1) p.2 (Vg p.1) (ug p.1))
-      e1 encApplyGroupPar :=
-    encApplyGroupPar_mk_polyTime (unary_to_binary.comp' (by polytime))
-      (unary_to_binary.comp' (by polytime)) (by polytime) (by polytime)
-  have hlist : ComputableInPolyTime (fun p : α × ℕ => List.range (Vg p.1).length)
-      e1 (encList encUnary) := by polytime
-  have hinit : ComputableInPolyTime (fun p : α × ℕ => (base p.1).getD p.2 false)
-      e1 encBool := by polytime
   let stepFn (par : ApplyGroupPar) (cur : Bool) (j : ℕ) : Bool :=
     if par.varGroup.getD j par.numVars == par.pos then par.groupBits.getD j false else cur
-  have hstep : ComputableInPolyTime
-      (fun q : (ApplyGroupPar × Bool) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encProd (encProd encApplyGroupPar encBool) encUnary) encBool := by polytime [stepFn]
-  have hfold := foldlWith hpar hlist hinit hstep (.const 1)
+  have hfold := foldlWith (encIn := encProd encIn encUnary) (encP := encApplyGroupPar)
+    (encA := encUnary) (encL := encList encUnary) (encB := encBool)
+    (par := fun p => ApplyGroupPar.mk (n' p.1) p.2 (Vg p.1) (ug p.1))
+    (list := fun p => List.range (Vg p.1).length) (init := fun p => (base p.1).getD p.2 false)
+    (step := stepFn) (by polytime) (by polytime) (by polytime) (by polytime [stepFn]) (.const 1)
     (fun _ _ _ => by simp only [encBool_apply, List.length_singleton, le_rfl])
   exact (bits_encList_polyTime encBool).2.comp (mapWithInput (range.comp hn') hfold)
 
@@ -268,27 +260,21 @@ private theorem computableInPolyTime_buildBaseAssignment {α : Type} {encIn : α
     (hreps : ComputableInPolyTime reps encIn (encList encBits)) :
     ComputableInPolyTime (fun x => buildBaseAssignment (n' x) (r_u x) (vGroups_t x) (reps x))
       encIn encBits := by
-  have hpar : ComputableInPolyTime
-      (fun x => BuildBasePar.mk (n' x) (vGroups_t x) (reps x)) encIn encBuildBasePar := by
-    polytime
-  have hlist : ComputableInPolyTime (fun x => List.range (r_u x)) encIn (encList encUnary) := by
-    polytime
-  have hinit : ComputableInPolyTime (fun x => List.replicate (n' x) false) encIn encBits := by
-    polytime
   let stepFn (par : BuildBasePar) (acc : List Bool) (g : ℕ) : List Bool :=
     applyGroupBits par.numVars (par.varGroups.getD g []) (par.reps.getD g []) acc
-  have hstep : ComputableInPolyTime
-      (fun q : (BuildBasePar × List Bool) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encProd (encProd encBuildBasePar encBits) encUnary) encBits := by polytime [stepFn]
   have hlen_fold (n : ℕ) (vgs : List (List ℕ)) (rps : List (List Bool)) :
       ∀ (xs : List ℕ) (acc : List Bool), acc.length = n →
         (xs.foldl (stepFn ⟨n, vgs, rps⟩) acc).length = n := by
     intro xs; induction xs with
     | nil => exact fun _ h => h
     | cons _ _ ih => intro _ _; exact ih _ (length_applyGroupBits _ _ _ _)
-  exact foldlWith hpar hlist hinit hstep hn'.polyBounded fun x _ _ => by
-    simp only [encBits_apply]
-    exact (hlen_fold (n' x) (vGroups_t x) (reps x) _ _ List.length_replicate).le
+  exact foldlWith (encP := encBuildBasePar) (encA := encUnary) (encL := encList encUnary)
+    (encB := encBits) (par := fun x => BuildBasePar.mk (n' x) (vGroups_t x) (reps x))
+    (list := fun x => List.range (r_u x)) (init := fun x => List.replicate (n' x) false)
+    (step := stepFn) (by polytime) (by polytime) (by polytime) (by polytime [stepFn])
+    hn'.polyBounded fun x _ _ => by
+      simp only [encBits_apply]
+      exact (hlen_fold (n' x) (vGroups_t x) (reps x) _ _ List.length_replicate).le
 
 @[local fun_prop]
 private theorem computableInPolyTime_checkRestrictedGroup {α : Type} {encIn : α ↪ List Bool}
@@ -344,7 +330,6 @@ theorem computableInPolyTime_groupEquationsAt {α : Type} {encIn : α ↪ List B
     ComputableInPolyTime
       (fun x => groupEquationsAt (eqs' x) (factorGroups x) (eqRowTables x) (t x) (g x))
       encIn (encList encGroupEqEntry) := by
-  have _ : ComputableInPolyTime g encIn encNat := unary_to_binary.comp hg
   polytime [groupEquationsAt]
 
 /-- `evalGroupFactorJet` is computable in polynomial time on
@@ -436,8 +421,7 @@ private theorem exists_factorTimePolySpace_groupMap {ι δ : Type} {encIn : ι �
     (fun x => if m x = 0 then 0 else (2 ^ D x + 1) * P x) fun x g hg => by
       simp only [show m x ≠ 0 by omega, ↓reduceIte]
       have hlen : (encProd encIn encUnary (x, g)).length ≤
-          2 * (encIn x).length + 2 * m x + 1 := by
-        simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+          2 * (encIn x).length + 2 * m x + 1 := by enc_len
       exact (ht (x, g)).trans (Nat.mul_le_mul (hK x g hg) ((hc (x, g)).trans
         (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d))))
   exact ⟨⟨_, S, hcomp⟩, .of_polyBounded
@@ -534,9 +518,6 @@ theorem exists_computableInO_measPayload :
       (Nat.pow_le_pow_right Nat.zero_lt_two
         (min_length_le_maxGroupDim (n' := wc.2.numVars) (vGroups_t := wc.2.varGroups) hg))
   let eWR := encProd eWC (encList (encSilentOption encBits))
-  have hcond : ComputableInPolyTime
-      (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) => wr.2.all Option.isSome)
-      eWR encBool := by fun_prop
   have hxStar : ComputableInPolyTime
       (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) =>
         MeasAssigned.mk wr.1.1 wr.1.2 (buildBaseAssignment wr.1.2.numVars wr.1.2.numGroups
@@ -567,10 +548,6 @@ theorem exists_computableInO_measPayload :
     (cf := ⟨_, Pg0, hstreamOne⟩) hru_wx (.of_polyBounded hPg0_pb hPg0_pb fun _ => le_rfl)
     fun wx g hg => Nat.succ_le_succ (Nat.pow_le_pow_right Nat.zero_lt_two
       (min_length_le_maxGroupDim (n' := wx.ctx.numVars) (vGroups_t := wx.ctx.varGroups) hg))
-  have hprodSome : ComputableInPolyTime
-      (fun wj : MeasAssigned × List JetRows =>
-        some (CommonCountingAccum.prodJet wj.1.ctx.jetOrder wj.1.ctx.precision wj.2))
-      (encProd encMeasAssigned (encList encIntTable)) (encSilentOption encIntTable) := by fun_prop
   let K (wc : List ℤ × MeasStepCtx) : ℕ :=
     wc.2.numGroups * (2 ^ maxGroupDim wc.2.numVars wc.2.numGroups wc.2.varGroups + 1) + 1
   have hIdWX : (NativeCertificate.linear (ei := encMeasAssigned)
@@ -580,9 +557,15 @@ theorem exists_computableInO_measPayload :
         (ComputableInO.of_eq fun _ => rfl))).mono
       fun _ => Nat.succ_pos _
   have hYesWR := ((hIdWX.prod_same hGrpJets).comp_ofPolyTime
-    (fun _ => Nat.succ_pos _) hprodSome).comp_polyPre hxStar fun _ => Nat.succ_pos _
+    (fun _ => Nat.succ_pos _) (by fun_prop : ComputableInPolyTime
+      (fun wj : MeasAssigned × List JetRows =>
+        some (CommonCountingAccum.prodJet wj.1.ctx.jetOrder wj.1.ctx.precision wj.2))
+      (encProd encMeasAssigned (encList encIntTable)) (encSilentOption encIntTable))).comp_polyPre
+    hxStar fun _ => Nat.succ_pos _
   have hBrWR := NativeCertificate.FactorTimePolySpace.branch (K := fun wr => K wr.1)
-    ((NativeCertificate.FactorTimePolySpace.ofPolyTime hcond).mono fun _ => Nat.succ_pos _)
+    ((NativeCertificate.FactorTimePolySpace.ofPolyTime (by fun_prop : ComputableInPolyTime
+      (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) => wr.2.all Option.isSome)
+      eWR encBool)).mono fun _ => Nat.succ_pos _)
     hYesWR (fun _ _ => le_rfl)
     ((NativeCertificate.FactorTimePolySpace.ofPolyTime
       (const (encIn := eWR) (encOut := encSilentOption encIntTable) none)).mono
@@ -595,7 +578,7 @@ theorem exists_computableInO_measPayload :
   have hFull := (((hIdWC.prod_same hPass1).comp hBrWR).mono_const (K' := K) 2
     fun _ => by dsimp only [K]; omega).congr (f' := evalMeasPayload) fun _ => rfl
   obtain ⟨e, hc⟩ := hFull.computableInO
-  exact ⟨_, (PolyBounded.self.add (.const 1)).pow e, hc⟩
+  exact ⟨_, by growth_poly, hc⟩
 
 end LoopCertificates
 

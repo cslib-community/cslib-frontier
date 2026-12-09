@@ -21,16 +21,10 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.ToLin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -3192,51 +3186,14 @@ theorem twinAffineGIDecide_sound {x : GraphIsomorphismInstance}
 private theorem computableInPolyTime_withPrefix :
     ComputableInPolyTime (fun p : Input × List Bool => withPrefix p.1 p.2)
       (encProd encInput encBits) encInput := by
-  have hw : ComputableInPolyTime (fun p : Input × List Bool => p.1.width)
-      (encProd encInput encBits) encUnary := by fun_prop
-  have hlen : ComputableInPolyTime (fun p : Input × List Bool => p.2.length)
-      (encProd encInput encBits) encUnary := by fun_prop
-  have hextra : ComputableInPolyTime
-      (fun p : Input × List Bool =>
-        (List.range p.2.length).map (fun idx =>
-          prefixUnitRow p.1.width idx (p.2.getD idx false)))
-      (encProd encInput encBits) encSystem := by
-    refine mapWithInput (range.comp hlen) ?_
-    unfold prefixUnitRow
-    have hcoeffs : ComputableInPolyTime
-        (fun q : (Input × List Bool) × ℕ =>
-          (List.range q.1.1.width).map (fun j => decide (j = q.2)))
-        (encProd (encProd encInput encBits) encUnary) encBits :=
-      mapToBitsWithInput (range.comp (hw.comp (fst _ _))) (by fun_prop)
-    have hrhs : ComputableInPolyTime
-        (fun q : (Input × List Bool) × ℕ => q.1.2.getD q.2 false)
-        (encProd (encProd encInput encBits) encUnary) encBool := by fun_prop
-    exact encRow_mk_polyTime hcoeffs hrhs
-  unfold withPrefix
-  have hrows : ComputableInPolyTime (fun p : Input × List Bool => p.1.rows)
-      (encProd encInput encBits) encSystem := by fun_prop
-  exact encInput_mk_polyTime hw (listAppend' hrows hextra)
+  polytime [withPrefix, prefixUnitRow]
 
 private theorem computableInPolyTime_solveBits :
     ComputableInPolyTime solveBits encInput encBits := by
-  have hw : ComputableInPolyTime Input.width encInput encUnary := by fun_prop
-  have hstep : ComputableInPolyTime
-      (fun p : (Input × List Bool) × ℕ => solveBitsStep p.1.1 p.1.2 p.2)
-      (encProd (encProd encInput encBits) encUnary) encBits := by
-    unfold solveBitsStep
-    have hcand : ∀ b : Bool, ComputableInPolyTime
-        (fun p : (Input × List Bool) × ℕ => p.1.2 ++ [b])
-        (encProd (encProd encInput encBits) encUnary) encBits :=
-      fun b => bitsAppend (by fun_prop) (const [b])
-    have hcond : ComputableInPolyTime
-        (fun p : (Input × List Bool) × ℕ =>
-          XORSAT.Dense.decide (withPrefix p.1.1 (p.1.2 ++ [false])))
-        (encProd (encProd encInput encBits) encUnary) encBool :=
-      XORSAT.Dense.computableInPolyTime_decide.comp
-        (computableInPolyTime_withPrefix.comp ((by fun_prop : ComputableInPolyTime
-          (fun p : (Input × List Bool) × ℕ => p.1.1) _ encInput).prod (hcand false)))
-    exact ite hcond (hcand false) (hcand true)
-  exact foldlWith_of_bounded_growth id' (range.comp hw) (const []) hstep
+  have _ := computableInPolyTime_withPrefix
+  have _ := XORSAT.Dense.computableInPolyTime_decide
+  exact foldlWith_of_bounded_growth (encA := encUnary) (encL := encList encUnary) id'
+    (by polytime) (const []) (by polytime [solveBitsStep])
     (growth := fun _ => 1) (PolyBounded.const 1) fun q state _ _ => by
       unfold solveBitsStep
       split <;> simp
@@ -3300,74 +3257,27 @@ private theorem jointWL1StepPair_iterate (x : GraphIsomorphismInstance) :
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply', jointWL1StepPair_iterate x r]
     rfl
 
-private theorem computableInPolyTime_first_numVerts :
-    ComputableInPolyTime (fun x : GraphIsomorphismInstance => x.first.distinctVertices.length)
-      encGraphIsomorphism encUnary :=
-  (length_list encNat).comp (by fun_prop)
-
 private theorem computableInPolyTime_jointWL1Final_pair :
     ComputableInPolyTime
       (fun x : GraphIsomorphismInstance => ((jointWL1Final x).colorsG, (jointWL1Final x).colorsH))
       encGraphIsomorphism (encProd (encList encUnary) (encList encUnary)) := by
   let encSt := encProd (encList encUnary) (encList encUnary)
-  have hn := computableInPolyTime_first_numVerts
-  have h2n : ComputableInPolyTime (fun x : GraphIsomorphismInstance =>
-      x.first.distinctVertices.length + x.first.distinctVertices.length)
-      encGraphIsomorphism encUnary := unary_add.comp (hn.prod hn)
-  have hinit : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance =>
-        (List.replicate x.first.distinctVertices.length 0,
-         List.replicate x.first.distinctVertices.length 0))
-      encGraphIsomorphism encSt := by
-    have hrep : ComputableInPolyTime
-        (fun x : GraphIsomorphismInstance => List.replicate x.first.distinctVertices.length 0)
-        encGraphIsomorphism (encList encUnary) := by fun_prop
-    exact hrep.prod hrep
-  have hsig : ∀ {fG : GraphIsomorphismInstance → Graph} {fc : List ℕ × List ℕ → List ℕ},
-      ComputableInPolyTime fG encGraphIsomorphism encGraph →
-      ComputableInPolyTime fc encSt (encList encUnary) →
-      ComputableInPolyTime
-        (fun p : (GraphIsomorphismInstance × (List ℕ × List ℕ)) × ℕ =>
-          wl1Sig (fG p.1.1) p.1.1.first.distinctVertices.length (fc p.1.2) p.2)
-        (encProd (encProd encGraphIsomorphism encSt) encUnary) (encList encUnary) :=
-    fun hfG hfc => by
-      unfold wl1Sig
-      let enc3 := encProd (encProd encGraphIsomorphism encSt) encUnary
-      have hp1 : ComputableInPolyTime (fun p : (GraphIsomorphismInstance × _) × ℕ => p.1)
-          enc3 (encProd encGraphIsomorphism encSt) := fst _ _
-      have hfx : ComputableInPolyTime (fun p : (GraphIsomorphismInstance × _) × ℕ => p.1.1)
-          enc3 encGraphIsomorphism := (fst _ _).comp hp1
-      have hst_p := (snd _ _).comp hp1
-      have hn_p := hn.comp hfx
-      have h2n_p := unary_add.comp (hn_p.prod hn_p)
-      have hc_p := hfc.comp hst_p
-      have hu_p := snd (encProd encGraphIsomorphism encSt) encUnary
-      refine cons' (listGetDWithInput hc_p hu_p 0) (mapWithInput (range.comp h2n_p) ?_)
-      let enc4 := encProd enc3 encUnary
-      have hp4_3 := fst enc3 encUnary
-      refine countPWithInput (range.comp (hn_p.comp hp4_3)) ?_
-      let enc5 := encProd enc4 encUnary
-      have hp5_4 := fst enc4 encUnary
-      have hp5_3 := hp4_3.comp hp5_4
-      have hv5 := snd enc4 encUnary
-      have hk5 := (snd enc3 encUnary).comp hp5_4
-      refine bool_and'
-        (Graph.computableInPolyTime_adjIndex (hfG.comp (hfx.comp hp5_3)) (hu_p.comp hp5_3) hv5) ?_
-      exact (listGetDWithInput (hc_p.comp hp5_3) hv5 0).decide_eq' hk5
-  have hsigG := hsig (encGraphIsomorphism_first_polyTime id')
-    (fst (encList encUnary) (encList encUnary))
-  have hsigH := hsig (encGraphIsomorphism_second_polyTime id')
-    (snd (encList encUnary) (encList encUnary))
   have hstep : ComputableInPolyTime
       (fun p : GraphIsomorphismInstance × (List ℕ × List ℕ) => jointWL1StepPair p.1 p.2)
       (encProd encGraphIsomorphism encSt) encSt := by
     unfold jointWL1StepPair jointWL1Step
-    have hn_q := hn.comp (fst encGraphIsomorphism encSt)
-    have hsigsG := mapWithInput (f := fun p : GraphIsomorphismInstance × (List ℕ × List ℕ) =>
-      wl1Sig p.1.first p.1.first.distinctVertices.length p.2.1) (range.comp hn_q) hsigG
-    have hsigsH := mapWithInput (f := fun p : GraphIsomorphismInstance × (List ℕ × List ℕ) =>
-      wl1Sig p.1.second p.1.first.distinctVertices.length p.2.2) (range.comp hn_q) hsigH
-    have hpal := listAppend' hsigsG hsigsH
+    have hsigsG : ComputableInPolyTime
+        (fun p : GraphIsomorphismInstance × (List ℕ × List ℕ) =>
+          (List.range p.1.first.distinctVertices.length).map
+            (wl1Sig p.1.first p.1.first.distinctVertices.length p.2.1))
+        (encProd encGraphIsomorphism encSt) (encList (encList encUnary)) := by
+      polytime [wl1Sig]
+    have hsigsH : ComputableInPolyTime
+        (fun p : GraphIsomorphismInstance × (List ℕ × List ℕ) =>
+          (List.range p.1.first.distinctVertices.length).map
+            (wl1Sig p.1.second p.1.first.distinctVertices.length p.2.2))
+        (encProd encGraphIsomorphism encSt) (encList (encList encUnary)) := by
+      polytime [wl1Sig]
     have hidx : ComputableInPolyTime
         (fun q : (GraphIsomorphismInstance × (List ℕ × List ℕ)) × List ℕ =>
           (let n := q.1.1.first.distinctVertices.length
@@ -3381,7 +3291,7 @@ private theorem computableInPolyTime_jointWL1Final_pair :
                (List.range n).map (wl1Sig q.1.1.first n q.1.2.1) ++
                  (List.range n).map (wl1Sig q.1.1.second n q.1.2.2)))
           (encProd (encProd encGraphIsomorphism encSt) (encList encUnary)) encUnary :=
-        idxOfWithInput (hpal.comp (fst _ _)) (snd _ _)
+        idxOfWithInput (by polytime [wl1Sig]) (snd _ _)
       have heq : (fun q : (GraphIsomorphismInstance × (List ℕ × List ℕ)) × List ℕ =>
           @List.idxOf (List ℕ) instBEqOfDecidableEq q.2
             (let n := q.1.1.first.distinctVertices.length
@@ -3400,287 +3310,134 @@ private theorem computableInPolyTime_jointWL1Final_pair :
           (List.replicate x.first.distinctVertices.length 0,
            List.replicate x.first.distinctVertices.length 0))
       encGraphIsomorphism encSt := by
-    refine iterateWith id' h2n hinit hstep
+    refine iterateWith id' (by polytime) (by polytime) hstep
       (bound := fun x => 16 * ((encGraphIsomorphism x).length + 1) ^ 2)
       (PolyBounded.of_forall_le 16 2 fun _ => le_rfl) fun x i _ => ?_
     rw [jointWL1StepPair_iterate x i]
     obtain ⟨hlenG, hlenH, hbG, hbH⟩ := jointWL1_iter_bounds x i
     set n := x.first.distinctVertices.length
     have hn_le : n ≤ (encGraphIsomorphism x).length :=
-      x.first.length_distinctVertices_le.trans
-        (by simp only [encGraphIsomorphism_apply, length_encProd]; omega)
+      x.first.length_distinctVertices_le.trans (by enc_len [encGraphIsomorphism_apply])
     have h1 := length_encList_unary_le hbG
     have h2 := length_encList_unary_le hbH
     rw [hlenG] at h1
     rw [hlenH] at h2
     simp only [encSt, length_encProd]
     nlinarith
-  have heq_fn : (fun x : GraphIsomorphismInstance =>
-      (jointWL1StepPair x)^[x.first.distinctVertices.length + x.first.distinctVertices.length]
-        (List.replicate x.first.distinctVertices.length 0,
-         List.replicate x.first.distinctVertices.length 0)) =
-      (fun x : GraphIsomorphismInstance =>
-        ((jointWL1Final x).colorsG, (jointWL1Final x).colorsH)) :=
-    funext fun x => jointWL1StepPair_iterate x _
-  rwa [heq_fn] at hiter
+  exact hiter.of_enc_eq fun x => congrArg encSt (jointWL1StepPair_iterate x _).symm
+
+
+@[local fun_prop]
+private theorem computableInPolyTime_classVerts {γ : Type} {enc : γ ↪ List Bool}
+    {n k : γ → ℕ} {c : γ → List ℕ}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hc : ComputableInPolyTime c enc (encList encUnary))
+    (hk : ComputableInPolyTime k enc encUnary) :
+    ComputableInPolyTime (fun x => classVerts (n x) (c x) (k x)) enc (encList encUnary) := by
+  polytime [classVerts]
+
+@[local fun_prop]
+private theorem computableInPolyTime_isTwinColor {γ : Type} {enc : γ ↪ List Bool}
+    {G : γ → Graph} {n k : γ → ℕ} {c : γ → List ℕ}
+    (hG : ComputableInPolyTime G enc encGraph) (hn : ComputableInPolyTime n enc encUnary)
+    (hc : ComputableInPolyTime c enc (encList encUnary))
+    (hk : ComputableInPolyTime k enc encUnary) :
+    ComputableInPolyTime (fun x => isTwinColor (G x) (n x) (c x) (k x)) enc encBool := by
+  polytime [isTwinColor]
+
+@[local fun_prop]
+private theorem computableInPolyTime_twinColors {γ : Type} {enc : γ ↪ List Bool}
+    {G : γ → Graph} {n : γ → ℕ} {c : γ → List ℕ}
+    (hG : ComputableInPolyTime G enc encGraph) (hn : ComputableInPolyTime n enc encUnary)
+    (hc : ComputableInPolyTime c enc (encList encUnary)) :
+    ComputableInPolyTime (fun x => twinColors (G x) (n x) (c x)) enc (encList encUnary) := by
+  polytime [twinColors]
+
+@[local fun_prop]
+private theorem computableInPolyTime_gadgetColors {γ : Type} {enc : γ ↪ List Bool}
+    {G : γ → Graph} {n : γ → ℕ} {c : γ → List ℕ}
+    (hG : ComputableInPolyTime G enc encGraph) (hn : ComputableInPolyTime n enc encUnary)
+    (hc : ComputableInPolyTime c enc (encList encUnary)) :
+    ComputableInPolyTime (fun x => gadgetColors (G x) (n x) (c x)) enc (encList encUnary) := by
+  unfold gadgetColors isGadgetColor
+  exact filterWithInput (by polytime)
+    (bool_and' ((const 2).unary_le' ((length_list encUnary).comp (by polytime))) (by polytime))
+
+@[local fun_prop]
+private theorem computableInPolyTime_jointWL1Final_colorsG {γ : Type} {enc : γ ↪ List Bool}
+    {f : γ → GraphIsomorphismInstance}
+    (hf : ComputableInPolyTime f enc encGraphIsomorphism) :
+    ComputableInPolyTime (fun x => (jointWL1Final (f x)).colorsG) enc (encList encUnary) :=
+  computableInPolyTime_jointWL1Final_pair.fst'.comp hf
+
+@[local fun_prop]
+private theorem computableInPolyTime_jointWL1Final_colorsH {γ : Type} {enc : γ ↪ List Bool}
+    {f : γ → GraphIsomorphismInstance}
+    (hf : ComputableInPolyTime f enc encGraphIsomorphism) :
+    ComputableInPolyTime (fun x => (jointWL1Final (f x)).colorsH) enc (encList encUnary) :=
+  computableInPolyTime_jointWL1Final_pair.snd'.comp hf
+
+private theorem computableInPolyTime_twinAffineSystem :
+    ComputableInPolyTime twinAffineSystem encGraphIsomorphism encInput := by
+  have hEqRow : ComputableInPolyTime
+      (fun p : (GraphIsomorphismInstance × ℕ) × ℕ =>
+        twinAffineEqRow p.1.1.first p.1.1.second p.1.1.first.distinctVertices.length
+          (jointWL1Final p.1.1).colorsG (jointWL1Final p.1.1).colorsH p.1.2 p.2)
+      (encProd (encProd encGraphIsomorphism encUnary) encUnary) encRow := by
+    unfold twinAffineEqRow
+    exact encRow_mk_polyTime
+      (bitsAppend (mapToBitsWithInput (by polytime) (by polytime))
+        (mapToBitsWithInput (by polytime) (by polytime))) (by polytime)
+  unfold twinAffineSystem
+  exact encInput_mk_polyTime (by polytime)
+    (flatMapWithInput (by polytime)
+      (mapWithInput (filterWithInput (by polytime) (by polytime)) hEqRow))
+
+private theorem computableInPolyTime_verifyPermIdx :
+    ComputableInPolyTime (fun p : (Graph × Graph) × List ℕ => verifyPermIdx p.1.1 p.1.2 p.2)
+      (encProd (encProd encGraph encGraph) (encList encUnary)) encBool := by
+  unfold verifyPermIdx
+  simp only [_root_.ne_eq, _root_.decide_not]
+  polytime
 
 /-- **`twinAffineGIDecide` is computable in polynomial time on multi-tape Turing machines** with
 respect to the canonical `encGraphIsomorphism` encoding (`0 TimeM`). -/
 theorem computableInPolyTime_twinAffineGIDecide :
     ComputableInPolyTime twinAffineGIDecide encGraphIsomorphism encBool := by
-  have hn := computableInPolyTime_first_numVerts
-  have hnH : ComputableInPolyTime (fun x : GraphIsomorphismInstance =>
-      x.second.distinctVertices.length) encGraphIsomorphism encUnary :=
-    (length_list encNat).comp (by fun_prop)
-  have h2n : ComputableInPolyTime (fun x : GraphIsomorphismInstance =>
-      x.first.distinctVertices.length + x.first.distinctVertices.length)
-      encGraphIsomorphism encUnary := unary_add.comp (hn.prod hn)
-  have hst := computableInPolyTime_jointWL1Final_pair
-  have hcG : ComputableInPolyTime (fun x => (jointWL1Final x).colorsG)
-      encGraphIsomorphism (encList encUnary) :=
-    (fst (encList encUnary) (encList encUnary)).comp hst
-  have hcH : ComputableInPolyTime (fun x => (jointWL1Final x).colorsH)
-      encGraphIsomorphism (encList encUnary) :=
-    (snd (encList encUnary) (encList encUnary)).comp hst
-  have hcls : ∀ {fc : GraphIsomorphismInstance → List ℕ}
-      {γ : Type} {enc : γ ↪ List Bool} {fx : γ → GraphIsomorphismInstance} {fk : γ → ℕ},
-      ComputableInPolyTime fc encGraphIsomorphism (encList encUnary) →
-      ComputableInPolyTime fx enc encGraphIsomorphism →
-      ComputableInPolyTime fk enc encUnary →
-      ComputableInPolyTime
-        (fun a => classVerts (fx a).first.distinctVertices.length (fc (fx a)) (fk a))
-        enc (encList encUnary) := fun hfc hfx hfk => by
-    unfold classVerts
-    refine filterWithInput (range.comp (hn.comp hfx)) ?_
-    have hcol := listGetDWithInput (hfc.comp (hfx.comp (fst _ _))) (snd _ _) 0
-    exact hcol.decide_eq' (hfk.comp (fst _ _))
-  have htwinPred : ∀ {γ : Type} {enc : γ ↪ List Bool} {fx : γ → GraphIsomorphismInstance}
-      {fk : γ → ℕ},
-      ComputableInPolyTime fx enc encGraphIsomorphism →
-      ComputableInPolyTime fk enc encUnary →
-      ComputableInPolyTime
-        (fun a => isTwinColor (fx a).first (fx a).first.distinctVertices.length
-          (jointWL1Final (fx a)).colorsG (fk a))
-        enc encBool := fun hfx hfk => by
-    unfold isTwinColor
-    have hvs := hcls hcG hfx hfk
-    refine bool_and' (((length_list encUnary).comp hvs).decide_eq' (const 2)) ?_
-    exact Graph.computableInPolyTime_adjIndex (by fun_prop)
-      (listGetDWithInput hvs (const 0) 0) (listGetDWithInput hvs (const 1) 0)
-  have htCols : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance =>
-        twinColors x.first x.first.distinctVertices.length (jointWL1Final x).colorsG)
-      encGraphIsomorphism (encList encUnary) := by
-    unfold twinColors
-    exact filterWithInput (range.comp h2n) (htwinPred (fst _ _) (snd _ _))
-  have hgCols : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance =>
-        gadgetColors x.first x.first.distinctVertices.length (jointWL1Final x).colorsG)
-      encGraphIsomorphism (encList encUnary) := by
-    unfold gadgetColors isGadgetColor
-    refine filterWithInput (range.comp h2n) ?_
-    have hvs := hcls hcG (fst _ _) (snd _ _)
-    exact bool_and'
-      ((const 2).unary_le' ((length_list encUnary).comp hvs))
-      (bool_not.comp (htwinPred (fst _ _) (snd _ _)))
-  have hsys : ComputableInPolyTime twinAffineSystem encGraphIsomorphism encInput := by
-    unfold twinAffineSystem
-    refine encInput_mk_polyTime h2n ?_
-    refine flatMapWithInput hgCols ?_
-    have hCG1 := hcls hcG (fst _ _) (snd _ _)
-    have hv0_1 := listHeadDWithInput hCG1 (const 0)
-    have hfilt : ComputableInPolyTime
-        (fun p : GraphIsomorphismInstance × ℕ =>
-          (twinColors p.1.first p.1.first.distinctVertices.length
-            (jointWL1Final p.1).colorsG).filter fun tk =>
-            let TG := classVerts p.1.first.distinctVertices.length
-              (jointWL1Final p.1).colorsG tk
-            p.1.first.adjIndex
-              ((classVerts p.1.first.distinctVertices.length
-                (jointWL1Final p.1).colorsG p.2).headD 0) (TG.getD 0 0) !=
-            p.1.first.adjIndex
-              ((classVerts p.1.first.distinctVertices.length
-                (jointWL1Final p.1).colorsG p.2).headD 0) (TG.getD 1 0))
-        (encProd encGraphIsomorphism encUnary) (encList encUnary) := by
-      refine filterWithInput (htCols.comp (fst encGraphIsomorphism encUnary)) ?_
-      have hq1 := fst (encProd encGraphIsomorphism encUnary) encUnary
-      have hTG := hcls hcG ((fst encGraphIsomorphism encUnary).comp hq1)
-        (snd (encProd encGraphIsomorphism encUnary) encUnary)
-      have hv0_q := hv0_1.comp hq1
-      have hG_q := encGraphIsomorphism_first_polyTime ((fst encGraphIsomorphism encUnary).comp hq1)
-      have hadj0 := Graph.computableInPolyTime_adjIndex hG_q hv0_q
-        (listGetDWithInput hTG (const 0) 0)
-      have hadj1 := Graph.computableInPolyTime_adjIndex hG_q hv0_q
-        (listGetDWithInput hTG (const 1) 0)
-      exact bool_not.comp (hadj0.beq hadj1)
-    refine mapWithInput hfilt ?_
-    unfold twinAffineEqRow
-    have hp12 := fst (encProd encGraphIsomorphism encUnary) encUnary
-    have hfx := (fst encGraphIsomorphism encUnary).comp hp12
-    have hgk := (snd encGraphIsomorphism encUnary).comp hp12
-    have htk := snd (encProd encGraphIsomorphism encUnary) encUnary
-    have hG := encGraphIsomorphism_first_polyTime hfx
-    have hH := encGraphIsomorphism_second_polyTime hfx
-    have hCG := hcls hcG hfx hgk
-    have hCH := hcls hcH hfx hgk
-    have hTG := hcls hcG hfx htk
-    have hTH := hcls hcH hfx htk
-    have hv0 := listHeadDWithInput hCG (const 0)
-    have hz0 := listHeadDWithInput hCH (const 0)
-    have hu0 := listGetDWithInput hTG (const 0) 0
-    have hu1 := listGetDWithInput hTG (const 1) 0
-    have hw1 := listGetDWithInput hTH (const 1) 0
-    let enc3 := encProd (encProd encGraphIsomorphism encUnary) encUnary
-    have hc1 := mapToBitsWithInput
-      (f := fun (q : (GraphIsomorphismInstance × ℕ) × ℕ) (i : ℕ) =>
-        decide (i = (classVerts q.1.1.first.distinctVertices.length
-          (jointWL1Final q.1.1).colorsG q.2).getD 0 0))
-      (range.comp (hn.comp hfx))
-      ((snd enc3 encUnary).decide_eq' (hu0.comp (fst enc3 encUnary)))
-    have hc2 := mapToBitsWithInput
-      (f := fun (q : (GraphIsomorphismInstance × ℕ) × ℕ) (v : ℕ) =>
-        let G := q.1.1.first
-        let n := G.distinctVertices.length
-        let cG := (jointWL1Final q.1.1).colorsG
-        let CG := classVerts n cG q.1.2
-        let u₁ := (classVerts n cG q.2).getD 1 0
-        CG.any (fun w => decide (v = w)) && (G.adjIndex v u₁ != G.adjIndex (CG.headD 0) u₁))
-      (range.comp (hn.comp hfx)) (by
-      have hp3 := fst enc3 encUnary
-      have hv_idx := snd enc3 encUnary
-      refine bool_and' (anyWithInput
-        (test := fun (r : ((GraphIsomorphismInstance × ℕ) × ℕ) × ℕ) (w : ℕ) => decide (r.2 = w))
-        (hCG.comp hp3)
-        ((hv_idx.comp (fst (encProd enc3 encUnary) encUnary)).decide_eq'
-          (snd (encProd enc3 encUnary) encUnary))) ?_
-      have hadj_v := Graph.computableInPolyTime_adjIndex (hG.comp hp3) hv_idx (hu1.comp hp3)
-      have hadj_v0 := Graph.computableInPolyTime_adjIndex (hG.comp hp3)
-        (hv0.comp hp3) (hu1.comp hp3)
-      exact bool_not.comp (hadj_v.beq hadj_v0))
-    have hrhs := bool_not.comp
-      ((Graph.computableInPolyTime_adjIndex hG hv0 hu1).beq
-        (Graph.computableInPolyTime_adjIndex hH hz0 hw1))
-    exact encRow_mk_polyTime (bitsAppend hc1 hc2) hrhs
-  have hbits : ComputableInPolyTime (fun x => solveBits (twinAffineSystem x))
+  have hSolve : ComputableInPolyTime (fun x => solveBits (twinAffineSystem x))
       encGraphIsomorphism encBits :=
-    computableInPolyTime_solveBits.comp hsys
-  have hperm : ComputableInPolyTime
-      (fun x => twinAffineCandidatePerm x (solveBits (twinAffineSystem x)))
-      encGraphIsomorphism (encList encUnary) := by
-    unfold twinAffineCandidatePerm
-    refine mapWithInput (range.comp hn) ?_
-    have hfx := fst encGraphIsomorphism encUnary
-    have hu := snd encGraphIsomorphism encUnary
-    have hk := listGetDWithInput (hcG.comp hfx) hu 0
-    have hCG := hcls hcG hfx hk
-    have hCH := hcls hcH hfx hk
-    have hcond1 := ((length_list encUnary).comp hCG).decide_eq' (const 1)
-    have hbr1 := listHeadDWithInput hCH (const 0)
-    have hcond2 := htwinPred hfx hk
-    have hu0 := listGetDWithInput hCG (const 0) 0
-    have hflip := bool_xor.comp
-      ((bool_not.comp (hu.decide_eq' hu0)).prod
-        (bitsGetDWithInput (hbits.comp hfx) hu0 false))
-    have hbr2 := ite hflip (listGetDWithInput hCH (const 1) 0)
-      (listGetDWithInput hCH (const 0) 0)
-    have htCols2 : ComputableInPolyTime
-        (fun q : (GraphIsomorphismInstance × ℕ) × ℕ =>
-          twinColors q.1.1.first q.1.1.first.distinctVertices.length
-            (jointWL1Final q.1.1).colorsG)
-        (encProd (encProd encGraphIsomorphism encUnary) encUnary) (encList encUnary) :=
-      htCols.comp (hfx.comp (fst _ _))
-    have hfound := findWithInput (test := fun (p : GraphIsomorphismInstance × ℕ) (z : ℕ) =>
+    computableInPolyTime_solveBits.comp computableInPolyTime_twinAffineSystem
+  have hFind : ComputableInPolyTime
+      (fun p : GraphIsomorphismInstance × ℕ =>
         let G := p.1.first
         let H := p.1.second
         let n := G.distinctVertices.length
         let st := jointWL1Final p.1
         let CG := classVerts n st.colorsG (st.colorsG.getD p.2 0)
-        (twinColors G n st.colorsG).all fun tk =>
-          let TG := classVerts n st.colorsG tk
-          let TH := classVerts n st.colorsH tk
-          let u₀ := TG.getD 0 0
-          let u₁ := TG.getD 1 0
-          let w₁ := TH.getD 1 0
-          if G.adjIndex (CG.headD 0) u₀ != G.adjIndex (CG.headD 0) u₁ then
-            H.adjIndex z w₁ ==
-              (G.adjIndex p.2 u₁ ^^ (solveBits (twinAffineSystem p.1)).getD u₀ false)
-          else true) hCH (by
-      refine allWithInput (test := fun (q : (GraphIsomorphismInstance × ℕ) × ℕ) (tk : ℕ) =>
-        let G := q.1.1.first
-        let H := q.1.1.second
-        let n := G.distinctVertices.length
-        let st := jointWL1Final q.1.1
-        let CG := classVerts n st.colorsG (st.colorsG.getD q.1.2 0)
-        let TG := classVerts n st.colorsG tk
-        let TH := classVerts n st.colorsH tk
-        let u₀ := TG.getD 0 0
-        let u₁ := TG.getD 1 0
-        let w₁ := TH.getD 1 0
-        if G.adjIndex (CG.headD 0) u₀ != G.adjIndex (CG.headD 0) u₁ then
-          H.adjIndex q.2 w₁ ==
-            (G.adjIndex q.1.2 u₁ ^^ (solveBits (twinAffineSystem q.1.1)).getD u₀ false)
-        else true) htCols2 ?_
-      let enc2 := encProd encGraphIsomorphism encUnary
-      let enc3 := encProd enc2 encUnary
-      have hq3_1 := fst enc3 encUnary
-      have hq2_1 := (fst enc2 encUnary).comp hq3_1
-      have hfx3 := hfx.comp hq2_1
-      have hG3 := encGraphIsomorphism_first_polyTime hfx3
-      have hH3 := encGraphIsomorphism_second_polyTime hfx3
-      have hu3 := hu.comp hq2_1
-      have hz3 := (snd enc2 encUnary).comp hq3_1
-      have htk3 := snd enc3 encUnary
-      have hCG3 := hCG.comp hq2_1
-      have hTG3 := hcls hcG hfx3 htk3
-      have hTH3 := hcls hcH hfx3 htk3
-      have hv0_3 := listHeadDWithInput hCG3 (const 0)
-      have hu0_3 := listGetDWithInput hTG3 (const 0) 0
-      have hu1_3 := listGetDWithInput hTG3 (const 1) 0
-      have hw1_3 := listGetDWithInput hTH3 (const 1) 0
-      have hact := bool_not.comp
-        ((Graph.computableInPolyTime_adjIndex hG3 hv0_3 hu0_3).beq
-          (Graph.computableInPolyTime_adjIndex hG3 hv0_3 hu1_3))
-      have heq_bit := (Graph.computableInPolyTime_adjIndex hH3 hz3 hw1_3).beq
-        (bool_xor.comp ((Graph.computableInPolyTime_adjIndex hG3 hu3 hu1_3).prod
-          (bitsGetDWithInput (hbits.comp hfx3) hu0_3 false)))
-      exact ite hact heq_bit (const true))
-    have hbr3 := optionGetDWithInput hfound (const 0)
-    exact ite hcond1 hbr1 (ite hcond2 hbr2 hbr3)
-  have hver : ComputableInPolyTime
-      (fun x => verifyPermIdx x.first x.second
-        (twinAffineCandidatePerm x (solveBits (twinAffineSystem x))))
-      encGraphIsomorphism encBool := by
-    unfold verifyPermIdx
-    refine bool_and' (bool_and' (bool_and' (hnH.decide_eq' hn)
-      (((length_list encUnary).comp hperm).decide_eq' hn)) ?_) ?_
-    · let enc2 := encProd encGraphIsomorphism encUnary
-      refine allWithInput (range.comp hn) ?_
-      have hp_i := listGetDWithInput (hperm.comp (fst encGraphIsomorphism encUnary))
-        (snd encGraphIsomorphism encUnary) 0
-      refine bool_and' (hp_i.unary_lt' (hn.comp (fst encGraphIsomorphism encUnary))) ?_
-      refine allWithInput (range.comp (hn.comp (fst encGraphIsomorphism encUnary))) ?_
-      have hq1 := fst enc2 encUnary
-      have hi := (snd encGraphIsomorphism encUnary).comp hq1
-      have hj := snd enc2 encUnary
-      have hp_i2 := hp_i.comp hq1
-      have hp_j2 := listGetDWithInput (hperm.comp ((fst encGraphIsomorphism encUnary).comp hq1))
-        hj 0
-      exact bool_or' (hi.decide_eq' hj) (bool_not.comp (hp_i2.decide_eq' hp_j2))
-    · let enc2 := encProd encGraphIsomorphism encUnary
-      refine allWithInput (range.comp hn) ?_
-      refine allWithInput (range.comp (hn.comp (fst encGraphIsomorphism encUnary))) ?_
-      have hq1 := fst enc2 encUnary
-      have hfx2 := (fst encGraphIsomorphism encUnary).comp hq1
-      have hG2 := encGraphIsomorphism_first_polyTime hfx2
-      have hH2 := encGraphIsomorphism_second_polyTime hfx2
-      have hi := (snd encGraphIsomorphism encUnary).comp hq1
-      have hj := snd enc2 encUnary
-      have hp_i := listGetDWithInput (hperm.comp hfx2) hi 0
-      have hp_j := listGetDWithInput (hperm.comp hfx2) hj 0
-      exact (Graph.computableInPolyTime_adjIndex hH2 hp_i hp_j).beq
-        (Graph.computableInPolyTime_adjIndex hG2 hi hj)
-  unfold twinAffineGIDecide
-  exact bool_and' (XORSAT.Dense.computableInPolyTime_decide.comp hsys) hver
+        (classVerts n st.colorsH (st.colorsG.getD p.2 0)).find? fun z =>
+          (twinColors G n st.colorsG).all fun tk =>
+            let TG := classVerts n st.colorsG tk
+            let TH := classVerts n st.colorsH tk
+            if G.adjIndex (CG.headD 0) (TG.getD 0 0) != G.adjIndex (CG.headD 0) (TG.getD 1 0) then
+              H.adjIndex z (TH.getD 1 0) ==
+                (G.adjIndex p.2 (TG.getD 1 0) ^^
+                  (solveBits (twinAffineSystem p.1)).getD (TG.getD 0 0) false)
+            else true)
+      (encProd encGraphIsomorphism encUnary) (encOption encUnary) := by
+    refine findWithInput (by polytime) (allWithInput (by polytime) ?_)
+    exact ite' (by polytime) (by polytime) (const true)
+  have hCand : ComputableInPolyTime
+      (fun x => twinAffineCandidatePerm x (solveBits (twinAffineSystem x)))
+      encGraphIsomorphism (encList encUnary) := by
+    unfold twinAffineCandidatePerm
+    exact mapWithInput (by polytime)
+      (ite' (by polytime) (by polytime)
+        (ite' (by polytime) (by polytime) (optionGetDWithInput hFind (const 0))))
+  have _ := XORSAT.Dense.computableInPolyTime_decide.comp computableInPolyTime_twinAffineSystem
+  have _ := computableInPolyTime_verifyPermIdx.comp
+    (((by polytime : ComputableInPolyTime (fun x : GraphIsomorphismInstance => (x.first, x.second))
+      encGraphIsomorphism (encProd encGraph encGraph)).prod hCand))
+  polytime [twinAffineGIDecide]
 
 end TwinAffineSolver
 

@@ -21,6 +21,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -629,19 +630,6 @@ def encScoreParams : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ↪ Lis
   encProd (encProd encUnary encUnary)
     (encProd (encProd encNat encNat) (encList (encProd encNat encNat)))
 
-private theorem computableInPolyTime_coordProject :
-    ComputableInPolyTime
-      (fun q : List (Option (List ℕ)) × ℕ => q.1.map (Option.map fun w => w.getD q.2 0))
-      (encProd (encList (encSilentOption (encList encNat))) encUnary)
-      (encList (encSilentOption encNat)) := by
-  have h : ComputableInPolyTime
-      (fun q : List (Option (List ℕ)) × ℕ =>
-        q.1.map fun o => o.elim none fun w => some (w.getD q.2 0))
-      (encProd (encList (encSilentOption (encList encNat))) encUnary)
-      (encList (encSilentOption encNat)) := by polytime
-  exact h.of_enc_eq fun q => by
-    congr 1; apply List.map_congr_left; intro o _; cases o <;> rfl
-
 /-- `clearedJointScore` is computable in polynomial time in its encoded inputs. -/
 @[fun_prop] theorem computableInPolyTime_clearedJointScore :
     ComputableInPolyTime
@@ -651,62 +639,30 @@ private theorem computableInPolyTime_coordProject :
         clearedJointScore n Q r C edges varSched facSched)
       (encProd encScoreParams encPartialSchedules) encNat := by
   let eIn := encProd encScoreParams encPartialSchedules
+  have _ := ComputableInPolyTime.binary_sum
   have hinc : ComputableInPolyTime (fun p : _ × _ =>
       clearedIncidenceCollisions (p.1.2.1.1 ^ p.1.1.2) p.1.2.2 p.2.1 p.2.2) eIn encNat := by
-    unfold clearedIncidenceCollisions
-    exact ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
-      (by polytime [eIn, encScoreParams, encPartialSchedules])
-      (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
-        (by polytime [eIn, encScoreParams, encPartialSchedules])
-        (by polytime [eIn, encScoreParams, encPartialSchedules]))))
+    polytime [clearedIncidenceCollisions, eIn, encScoreParams, encPartialSchedules]
   have hgrp : ComputableInPolyTime (fun p : _ × _ =>
       clearedGroupCollisions p.1.1.1 p.1.1.2 p.1.2.1.1 p.2.1) eIn encNat := by
     unfold clearedGroupCollisions
-    have _ : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ =>
-          p.1.2.1.map (Option.map fun w => w.getD p.2 0))
-        (encProd eIn encUnary) (encList (encSilentOption encNat)) := by
-      refine computableInPolyTime_coordProject.comp'
-        (g := fun p : (((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ => (p.1.2.1, p.2)) ?_
-      polytime [eIn, encPartialSchedules]
     refine ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
       (by polytime [eIn, encScoreParams])
       (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
         (by polytime [eIn, encScoreParams])
         (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
-          (by polytime [eIn, encScoreParams]) ?_)))))
-    have _ : ComputableInPolyTime
-        (fun p : (((((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ) × ℕ) × ℕ => p.1.2)
-        (encProd (encProd (encProd eIn encUnary) encUnary) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by polytime)
-    have _ : ComputableInPolyTime
-        (fun p : (((((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ) × ℕ) × ℕ => p.2)
-        (encProd (encProd (encProd eIn encUnary) encUnary) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by polytime)
-    polytime [eIn, encScoreParams]
-  have heLen : ComputableInPolyTime (fun p : _ × _ => p.1.2.2.length) eIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn, encScoreParams])
-  have hnBin : ComputableInPolyTime (fun p : _ × _ => p.1.1.1) eIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn, encScoreParams])
-  have hQBin : ComputableInPolyTime (fun p : _ × _ => p.1.1.2) eIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn, encScoreParams])
-  unfold eIn at hinc hgrp heLen hnBin hQBin
-  unfold encScoreParams encPartialSchedules at hinc hgrp heLen hnBin hQBin ⊢
-  change ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-      (List (Option (List ℕ)) × List (Option (List ℕ))) =>
-    clearedJointScore p.1.1.1 p.1.1.2 p.1.2.1.1 p.1.2.1.2 p.1.2.2 p.2.1 p.2.2) _ encNat
-  unfold clearedJointScore clearedIncidencePotential clearedGroupPotential
-  refine ComputableInPolyTime.binary_add'
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (by polytime) (.const (encOut := encNat) 0))
-      (.const 0) (by polytime))
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (by polytime) (.const (encOut := encNat) 0))
-      (.const 0) (by polytime))
+          (by polytime [eIn, encScoreParams])
+          (computableInPolyTime_clearedPartialCollision (by polytime [eIn, encScoreParams])
+            (by polytime [eIn, encPartialSchedules])
+            (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+            (ComputableInPolyTime.unary_to_binary.comp (by polytime))))))))
+  refine (by polytime [clearedJointScore, clearedIncidencePotential, clearedGroupPotential,
+      eIn, encScoreParams, encPartialSchedules] :
+    ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
+        (List (Option (List ℕ)) × List (Option (List ℕ))) =>
+      clearedJointScore p.1.1.1 p.1.1.2 p.1.2.1.1 p.1.2.1.2 p.1.2.2 p.2.1 p.2.2)
+      eIn encNat).of_enc_eq
+    fun ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩ => rfl
 
 /-! ### Section 3: Streaming `IndexFold` slot selector and rational minimizer bridges -/
 
@@ -963,7 +919,7 @@ theorem length_encSlotSelectState_run_le (n Q r C : ℕ) (edges : List (ℕ × �
       6 * Q * (encNat r).length + 4 * Q + 2 * (encNat r).length + (encNat C).length +
         2 * (encNat edges.length).length + 2 * (encNat n).length + 2 * (encNat Q).length + 20 := by
     rcases Nat.eq_zero_or_pos j with rfl | hjpos
-    · simp only [IndexFold.run_zero, init, encSilentOption_none, List.length_nil]; omega
+    · enc_len [IndexFold.run_zero, init]
     · obtain ⟨jStar, hjStar_lt, hopt, _, _, _⟩ :=
         run_selectSlotStep_spec n Q r C edges scheds slot hjpos
       rw [hopt, encSilentOption_some, List.length_cons, length_encProd]

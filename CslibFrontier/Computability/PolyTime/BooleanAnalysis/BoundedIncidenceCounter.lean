@@ -268,10 +268,7 @@ private theorem computableInPolyTime_ctxAddJet
     PolyT (fun q : (α × (Ctx × JetRows)) × JetRows =>
       (q.1.2.1, addJet (J q.1.2.1) (ℓ q.1.2.1) q.1.2.2 q.2))
       (encProd (encProd eα (encProd eCtx encIntTable)) encIntTable) (encProd eCtx encIntTable) := by
-  have hq1 := fst (encProd eα (encProd eCtx encIntTable)) encIntTable
-  have hq2 := snd (encProd eα (encProd eCtx encIntTable)) encIntTable
-  have hctx := hq1.snd'.fst'
-  exact hctx.prod (computableInPolyTime_addJet (hJ.comp hctx) (hℓ.comp hctx) hq1.snd'.snd' hq2)
+  polytime
 
 private def jetFoldBound (J ℓ bN bM : ℕ) : ℕ :=
   J * (2 * (ℓ * (2 * (bN + (bM + 1)) + 3)) + 1)
@@ -804,24 +801,13 @@ private theorem computableInPolyTime_branchClamped :
     PolyT branchD_cap encBranchEvalInput encUnary ∧
     PolyT branchTruncQ encBranchEvalInput encUnary ∧
     PolyT branchAugScopes encBranchEvalInput (encList (encList encNat)) := by
-  have hn' : PolyT (fun inp : BranchEvalInput => inp.numVars) encBranchEvalInput encUnary := by
-    fun_prop
-  have hQu : PolyT branchQ_u encBranchEvalInput encUnary := by unfold branchQ_u; fun_prop
-  have hRu : PolyT branchR_u encBranchEvalInput encUnary := by unfold branchR_u; fun_prop
-  have hru : PolyT branchr_u encBranchEvalInput encUnary := by unfold branchr_u; fun_prop
-  have hA₀u : PolyT branchA₀_u encBranchEvalInput encUnary := by unfold branchA₀_u; fun_prop
-  have hDcap : PolyT branchD_cap encBranchEvalInput encUnary := by
-    unfold branchD_cap branchr_u branchQ_u; fun_prop
-  have hnum : PolyT (fun inp : BranchEvalInput =>
-      (inp.maxDegree * (branchR_u inp - 1)) * (inp.equations.length + 2 * inp.numVars))
-      encBranchEvalInput encUnary := by unfold branchR_u; fun_prop
-  have hdiv : PolyT branchTruncQ encBranchEvalInput encNat := by
-    unfold branchTruncQ branchR_u branchQ_u; fun_prop
   have hq : PolyT branchTruncQ encBranchEvalInput encUnary :=
-    (binary_min_unary' hnum hdiv).of_enc_eq fun _ =>
+    (binary_min_unary' (by polytime [branchR_u])
+      (by polytime [branchR_u, branchQ_u])).of_enc_eq fun _ =>
       congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
-  exact ⟨hn', by fun_prop, by fun_prop, hQu, hRu, hru, hA₀u, hDcap, hq,
-    by polytime [branchAugScopes]⟩
+  exact ⟨by polytime, by polytime, by polytime, by polytime [branchQ_u], by polytime [branchR_u],
+    by polytime [branchr_u], by polytime [branchA₀_u],
+    by polytime [branchD_cap, branchr_u, branchQ_u], hq, by polytime [branchAugScopes]⟩
 
 private def prepScheduleParams (inp : BranchEvalInput) : BalancedSchedules.ScheduleParams :=
   let aug := branchAugScopes inp
@@ -969,22 +955,15 @@ private theorem computableInPolyTime_mkNodeSubIn :
 private theorem computableInPolyTime_finalizeDesignStage :
     PolyT finalizeDesignStage (encProd encDesignStageIn (encList encIntTable)) encNat := by
   obtain ⟨_, _, _, hQu, _, _, _, _, hq, _⟩ := computableInPolyTime_branchClamped
-  let eF := encProd encDesignStageIn (encList encIntTable)
-  have hQu' := hQu.comp (encDesignStageIn_inp_polyTime (fst encDesignStageIn (encList encIntTable)))
-  have hnodes := mapWithInput (f := fun _ (t : ℕ) => (t : ℤ) + 1) (range.comp hQu')
-    (intBin_add' (intBin_natCast.comp (unary_to_binary.comp (snd eF encUnary))) (const 1))
-  have hrec : PolyT (fun p : DesignStageIn × List JetRows =>
-      (CommonCountingAccum.recoverOuterJetSumModPowTwo
-        ((List.range (branchQ_u p.1.inp)).map fun t : ℕ => (t : ℤ) + 1)
-        (branchTruncQ p.1.inp + 1) (p.1.inp.numVars + 1)
-        (((p.1.data.denom ^ p.1.inp.maxDegree) ^ (2 * (p.1.inp.numVars + 1) - 1)) ^
-          p.1.inp.equations.length) p.2).toNat) eF encNat :=
-    intBin_toNat.comp (CommonCountingAccum.computableInPolyTime_recoverOuterJetSumModPowTwo
-      hnodes (by polytime) (by polytime) (by polytime) (by polytime))
-  have h2pow : PolyT (fun p : DesignStageIn × List JetRows => 2 ^ p.1.inp.numVars) eF encNat := by
-    polytime
-  refine ((binary_le' h2pow hrec).ite' h2pow hrec).of_enc_eq fun p => congrArg encNat ?_
-  simp only [finalizeDesignStage, Nat.min_def, decide_eq_true_eq]
+  exact (by polytime : PolyT (fun p : DesignStageIn × List JetRows =>
+    let r := (CommonCountingAccum.recoverOuterJetSumModPowTwo
+      ((List.range (branchQ_u p.1.inp)).map fun t : ℕ => (t : ℤ) + 1)
+      (branchTruncQ p.1.inp + 1) (p.1.inp.numVars + 1)
+      (((p.1.data.denom ^ p.1.inp.maxDegree) ^ (2 * (p.1.inp.numVars + 1) - 1)) ^
+        p.1.inp.equations.length) p.2).toNat
+    if 2 ^ p.1.inp.numVars ≤ r then 2 ^ p.1.inp.numVars else r)
+    (encProd encDesignStageIn (encList encIntTable)) encNat).of_enc_eq fun _ =>
+    congrArg encNat (by simp only [finalizeDesignStage, Nat.min_def])
 
 private theorem exists_computableInO_evalDesignStage :
     ∃ P : DesignStageIn → ℕ,

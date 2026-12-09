@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Bas
 import CslibFrontier.Computability.Circuit.Boolean.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -2161,8 +2162,7 @@ private theorem computableInPolyTime_unionCap3 :
   unfold unionCap3 unionCap
   refine foldl' (encA := encNat) (encB := encList encNat) (encL := encList encNat)
     (snd _ _) (fst _ _) computableInPolyTime_insertCap3
-    (B := fun p => (encProd (encList encNat) (encList encNat) p).length)
-    (PolyBounded.of_forall_le 1 1 fun p => by simp only [pow_one, one_mul]; omega)
+    (B := fun p => (encProd (encList encNat) (encList encNat) p).length) (by growth_poly)
     fun p i _ => ?_
   have h1 := length_encList_unionCap3_le p.1 (p.2.take i)
   have h2 : (encList encNat (p.2.take i)).length ≤ (encList encNat p.2).length := by
@@ -2185,19 +2185,7 @@ private theorem computableInPolyTime_coneStep :
     (encA := encNat) (encB := encList encNat) (encL := encList encNat)
     (step := fun tbl acc w => unionCap3 acc (tbl.getD w []))
     (by polytime) (by polytime) (by polytime) (by polytime)
-    (B := fun p => (p.2.2.length + 1) * (encList (encList encNat) p.1).length)
-    (by
-      refine PolyBounded.of_forall_le 1 2 fun p => ?_
-      rcases p with ⟨tbl, ⟨op, ws⟩⟩
-      have h1 : (encList (encList encNat) tbl).length ≤
-          (encProd (encList (encList encNat)) encGate (tbl, (op, ws))).length :=
-        length_le_encProd_left _ _ (tbl, (op, ws))
-      have h2 : ws.length ≤ (encList encNat ws).length :=
-        SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) ws
-      have h3 : (encList encNat ws).length ≤
-          (encProd (encList (encList encNat)) encGate (tbl, (op, ws))).length := by
-        enc_len [encGate]
-      nlinarith)
+    (B := fun p => (p.2.2.length + 1) * (encList (encList encNat) p.1).length) (by growth_poly)
     fun p i _ => ?_
   rcases p with ⟨tbl, ⟨op, ws⟩⟩
   have hfold_le : ∀ (us : List ℕ) (acc : List ℕ),
@@ -2233,11 +2221,7 @@ private theorem computableInPolyTime_coneInputs :
   refine foldl' (encA := encGate) (encB := encList (encList encNat)) (encL := encList encGate)
     (by polytime) (by polytime) (by polytime)
     (B := fun d => (2 * (encRangeAvoidanceData d).length + 1) *
-      (2 * (3 * (2 * (encRangeAvoidanceData d).length + 1)) + 1))
-    (by
-      refine PolyBounded.of_forall_le 24 2 fun d => by
-        set L := (encRangeAvoidanceData d).length
-        nlinarith)
+      (2 * (3 * (2 * (encRangeAvoidanceData d).length + 1)) + 1)) (by growth_poly)
     fun d i _ => ?_
   change (encList (encList encNat) (coneInputs d.inputLen (d.code.1.take i))).length ≤ _
   obtain ⟨hlen_c, hprops_c⟩ := coneInputs_basic d.inputLen (d.code.1.take i)
@@ -2375,25 +2359,17 @@ private theorem computableInPolyTime_findLinDep {α : Type} {enc : α ↪ List B
     (hn : ComputableInPolyTime n enc encUnary)
     (hA : ComputableInPolyTime A enc (encList encBits)) :
     ComputableInPolyTime (fun a => findLinDep (m a) (n a) (A a)) enc encBits := by
-  have hinitAug : ComputableInPolyTime
-      (fun p : ℕ × List (List Bool) => initAugRows p.1 p.2)
-      (encProd encUnary (encList encBits)) (encList encAugRow) := by
-    polytime [initAugRows]
-  have hfinal : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun a => augStep^[m a] (initAugRows (n a) (A a))) enc (encList encAugRow) :=
-    iterate_of_bounded_growth hm (hinitAug.comp (hn.prod hA)) computableInPolyTime_augStep
+    iterate_of_bounded_growth hm (by polytime [initAugRows]) computableInPolyTime_augStep
       (growth := 0) fun R => by simpa using length_encList_encAugRow_step_le R
-  have h : ∀ R : α → List AugRow, ComputableInPolyTime R enc (encList encAugRow) →
-      ComputableInPolyTime (fun a => ((R a).getD ((R a).findIdx fun row => !row.used)
-        ⟨[], [], true⟩).comb) enc encBits := fun _ _ => by polytime
-  exact h _ hfinal
+  polytime [findLinDep]
 
 /-- `solveTwoLocal` is computable in polynomial time on native multi-tape Turing machines without
 any oracle. -/
 theorem computableInPolyTime_solveTwoLocal :
     ComputableInPolyTime solveTwoLocal encRangeAvoidanceData encBits := by
-  unfold solveTwoLocal
-  exact listToBits.comp (by polytime)
+  polytime [solveTwoLocal]
 
 end PolyTime
 

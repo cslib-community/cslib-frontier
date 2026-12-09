@@ -17,12 +17,8 @@ import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Complexity.Classes.PP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -166,14 +162,9 @@ private theorem two_pow_arity_le (k n : ℕ) : 2 ^ Kannan.arity k n ≤ Kannan.t
 bitstring projection `proj`. -/
 theorem computableInPolyTime_two_pow_arity {α : Type} {enc : α ↪ List Bool} (k : ℕ)
     {proj : α → List Bool} (hproj : ComputableInPolyTime proj enc encBits) :
-    ComputableInPolyTime (fun q => 2 ^ Kannan.arity k (proj q).length) enc encUnary := by
-  open ComputableInPolyTime in
-  have hn := length_bits.comp hproj
-  have hm : ComputableInPolyTime (fun q => Kannan.arity k (proj q).length) enc encUnary := by
-    unfold Kannan.arity; fun_prop
-  have htb : ComputableInPolyTime (fun q => Kannan.tableBound k (proj q).length) enc encUnary := by
-    unfold Kannan.tableBound; fun_prop
-  exact binary_to_unary_bounded (binary_two_pow.comp hm) htb fun _ => two_pow_arity_le k _
+    ComputableInPolyTime (fun q => 2 ^ Kannan.arity k (proj q).length) enc encUnary :=
+  ComputableInPolyTime.binary_to_unary_bounded (by polytime [Kannan.arity])
+    (by polytime [Kannan.tableBound]) fun _ => two_pow_arity_le k _
 
 /-- **Generic `PP` membership of `firstHardLanguage (Kannan.arity k) Hard`**: given an `Easy`
 predicate in `PP (encProd encBits encBits)` characterizing `¬ Hard x.length (T.take (2 ^ m))` on
@@ -200,12 +191,15 @@ theorem firstHardLanguage_mem_PP_of_easy_mem_PP (k : ℕ)
   have hEasy_on_T' : {q : (List Bool × List Bool) × List Bool | (q.1.1, q.2) ∈ Easy} ∈
       PP encXTT' :=
     (show PolyTimeReducible encXTT' encXT _ Easy from
-      ⟨fun q => (q.1.1, q.2), ((fst encXT encBits).fst').prod (snd encXT encBits),
-        fun _ => Iff.rfl⟩).mem_PP hEasy_PP
+      ⟨fun q => (q.1.1, q.2), by polytime, fun _ => Iff.rfl⟩).mem_PP hEasy_PP
   obtain ⟨gEasy', hgEasy'_mem, hgEasy'_spec⟩ := mem_PP_iff_exists_GapP.mp hEasy_on_T'
-  have h2m' := computableInPolyTime_two_pow_arity k ((fst encXT encBits).fst')
-  have hlt_T'_pt := binary_lt' (bitsBinaryValue.comp' (bitsTakeWithInput (snd encXT encBits) h2m'))
-    (bitsBinaryValue.comp' (bitsTakeWithInput ((fst encXT encBits).snd') h2m'))
+  have _ := computableInPolyTime_two_pow_arity k (by polytime :
+    ComputableInPolyTime (fun q : (List Bool × List Bool) × List Bool => q.1.1) encXTT' encBits)
+  have hlt_T'_pt : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × List Bool =>
+        decide (BitString.binaryValue (q.2.take (2 ^ Kannan.arity k q.1.1.length)) <
+          BitString.binaryValue (q.1.2.take (2 ^ Kannan.arity k q.1.1.length))))
+      encXTT' encBool := by polytime
   let ImpEasy : Set ((List Bool × List Bool) × List Bool) :=
     {q | BitString.binaryValue (q.2.take (2 ^ Kannan.arity k q.1.1.length)) <
       BitString.binaryValue (q.1.2.take (2 ^ Kannan.arity k q.1.1.length)) → (q.1.1, q.2) ∈ Easy}
@@ -226,12 +220,8 @@ theorem firstHardLanguage_mem_PP_of_easy_mem_PP (k : ℕ)
       (fun p : List Bool × List Bool =>
         MCSP.tableValue (p.2.take (2 ^ Kannan.arity k p.1.length))
           (p.1.take (Kannan.arity k p.1.length))) encXT encBool := by
-    have hx := fst encBits encBits
-    have hm : ComputableInPolyTime (fun p : List Bool × List Bool => Kannan.arity k p.1.length)
-        encXT encUnary := by unfold Kannan.arity; fun_prop
-    exact MCSP.computableInPolyTime_tableValue.comp
-      ((bitsTakeWithInput (snd encBits encBits) (computableInPolyTime_two_pow_arity k hx)).prod
-        (bitsTakeWithInput hx hm))
+    have _ := computableInPolyTime_two_pow_arity k (fst encBits encBits)
+    polytime [Kannan.arity]
   let FirstTrue : Set (List Bool × List Bool) :=
     {p | (p ∈ Easyᶜ ∧ ∀ wT' : List Bool, wT'.length = (Kannan.tablePoly k).eval (encXT p).length →
           (p, wT') ∈ ImpEasy) ∧
@@ -254,8 +244,7 @@ theorem firstHardLanguage_mem_PP_of_easy_mem_PP (k : ℕ)
     two_pow_arity_le k x.length
   have h2m_le_pair (wT : List Bool) :
       2 ^ Kannan.arity k x.length ≤ (Kannan.tablePoly k).eval (encXT (x, wT)).length := by
-    have hx_le : x.length ≤ (encXT (x, wT)).length := by
-      simp only [encXT, length_encProd, encBits_apply]; omega
+    have hx_le : x.length ≤ (encXT (x, wT)).length := by enc_len [encXT]
     exact (h2m_le.trans_eq (Kannan.eval_tablePoly k x.length).symm).trans
       (Polynomial.eval_mono (Kannan.tablePoly k) hx_le)
   constructor

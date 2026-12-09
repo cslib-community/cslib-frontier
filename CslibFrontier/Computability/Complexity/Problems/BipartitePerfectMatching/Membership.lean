@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -319,17 +320,9 @@ private theorem augmentStep_path_size (w : List Bool) (n : ℕ) (M : List (ℕ �
 private theorem computableInPolyTime_augmentStep : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => augmentStep x.1 x.2.1 x.2.2) encRound
       (encList encEdge) := by
-  have hp : ComputableInPolyTime
-      (fun x : List Bool × ℕ × List (ℕ × ℕ) =>
-        (augmentingPaths x.1 x.2.1 x.2.2 (labelling x.1 x.2.1 x.2.2)).headD [])
-      encRound (encList encEdge) :=
-    (ComputableInPolyTime.headD []).comp'
-      (computableInPolyTime_augmentingPaths.comp'
-        (ComputableInPolyTime.id'.prod computableInPolyTime_labelling))
-  have h : ComputableInPolyTime (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => augmentAlong p.1 p.2)
-      (encProd (encList encEdge) (encList encEdge)) (encList encEdge) := by
-    polytime [augmentAlong]
-  exact h.comp' (ComputableInPolyTime.prod (by polytime) hp)
+  have _ := computableInPolyTime_labelling
+  have _ := computableInPolyTime_augmentingPaths
+  polytime [augmentStep, augmentAlong]
 
 attribute [local fun_prop] computableInPolyTime_augmentStep
 
@@ -340,21 +333,15 @@ theorem computableInPolyTime_maximumMatching :
       (encProd encBits encUnary) encUnaryEdges := by
   refine ComputableInPolyTime.iterateWith_of_bounded_growth ComputableInPolyTime.id'
     (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.const [])
-    (by polytime) (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) ?_ fun x M => ?_
-  · refine PolyBounded.of_forall_le 7 2 fun x => ?_
-    have : x.2 ≤ (encProd encBits encUnary x).length := by
-      have := length_le_encProd_right encBits encUnary x
-      simp only [encUnary_apply, List.length_replicate] at this
-      exact this
-    nlinarith
-  · have hpath := augmentStep_path_size x.1 x.2 M
-    simp only [augmentStep, augmentAlong, encList_append, List.length_append]
-    have h1 := length_encPath_le hpath.1 hpath.2
-    have h2 := length_encList_sublist encEdge (List.filter_sublist (l := M)
-      (p := fun e => !(((augmentingPaths x.1 x.2 M (labelling x.1 x.2 M)).headD []).any
-        fun f => decide (f.1 = e.1))))
-    simp only [encUnaryEdges, encEdge] at h1 h2 ⊢
-    omega
+    (by polytime) (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) (by growth_poly) fun x M => ?_
+  have hpath := augmentStep_path_size x.1 x.2 M
+  simp only [augmentStep, augmentAlong, encList_append, List.length_append]
+  have h1 := length_encPath_le hpath.1 hpath.2
+  have h2 := length_encList_sublist encEdge (List.filter_sublist (l := M)
+    (p := fun e => !(((augmentingPaths x.1 x.2 M (labelling x.1 x.2 M)).headD []).any
+      fun f => decide (f.1 = e.1))))
+  simp only [encUnaryEdges, encEdge] at h1 h2 ⊢
+  omega
 
 attribute [local fun_prop] computableInPolyTime_maximumMatching
 
@@ -364,11 +351,9 @@ private theorem computableInPolyTime_deciderAt :
   polytime [deciderAt, acceptsAt]
 
 private theorem computableInPolyTime_sqrt_length :
-    ComputableInPolyTime (fun w : List Bool => w.length.sqrt) encBits encUnary := by
-  refine ComputableInPolyTime.binary_to_unary_bounded (bound := fun w => w.length) ?_ (by fun_prop)
-    fun w => Nat.sqrt_le_self _
-  exact ComputableInPolyTime.binary_sqrt'
-    (ComputableInPolyTime.unary_to_binary.comp' ComputableInPolyTime.length_bits)
+    ComputableInPolyTime (fun w : List Bool => w.length.sqrt) encBits encUnary :=
+  ComputableInPolyTime.binary_to_unary_bounded (bound := fun w => w.length)
+    (ComputableInPolyTime.binary_sqrt' (by polytime)) (by polytime) fun _ => Nat.sqrt_le_self _
 
 attribute [local fun_prop] computableInPolyTime_deciderAt computableInPolyTime_sqrt_length
 

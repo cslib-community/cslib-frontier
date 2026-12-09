@@ -16,15 +16,9 @@ public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
@@ -1158,339 +1152,86 @@ section PolyTimeGen
 
 open ComputableInPolyTime
 
-private theorem rwGateBudget_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwGateBudget p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwGateBudget; fun_prop
+@[local fun_prop]
+private theorem computableInPolyTime_rwGateBudget {γ : Type} {enc : γ ↪ List Bool}
+    {a b : γ → ℕ} (ha : ComputableInPolyTime a enc encUnary)
+    (hb : ComputableInPolyTime b enc encUnary) :
+    ComputableInPolyTime (fun x => rwGateBudget (a x) (b x)) enc encUnary := by
+  polytime [rwGateBudget]
 
-private theorem rwNumWires_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwNumWires p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwNumWires; exact unary_add' (fst _ _) rwGateBudget_pt
-
-private theorem rwNumEqSlots_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwNumEqSlots p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwNumEqSlots; exact unary_add' (const 1) (unary_mul' (const 2) rwGateBudget_pt)
-
-private theorem rwEvalBase_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwEvalBase p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwEvalBase rwEqBase
-  exact unary_add' (unary_add' (unary_mul' (const 2) (snd _ _)) (const 2))
-    (unary_mul' (unary_mul' rwNumEqSlots_pt rwNumWires_pt) (fst _ _))
-
-private theorem rwGateBlockLen_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwGateBlockLen p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwGateBlockLen; exact unary_add' (unary_mul' (const 4) rwNumWires_pt) (const 15)
-
-private theorem rwIdxBlockLen_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwIdxBlockLen p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwIdxBlockLen
-  exact unary_add' (unary_add' (fst _ _) (unary_mul' rwGateBudget_pt rwGateBlockLen_pt))
-    (unary_mul' (const 2) rwNumWires_pt)
-
-private theorem rwIdxStart_pt :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => rwIdxStart p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
-  unfold rwIdxStart
-  exact unary_add' (rwEvalBase_pt.comp (fst _ _))
-    (unary_mul' (snd _ _) (rwIdxBlockLen_pt.comp (fst _ _)))
-
-private theorem rwValWire_pt :
-    ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwValWire p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encUnary := by
-  let encIn := encProd (encProd (encProd encUnary encUnary) encUnary) encUnary
-  have hn : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.1) encIn encUnary := by
-    fun_prop
-  have hu : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.2) encIn encUnary := snd _ _
-  have hst : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwIdxStart p.1.1.1 p.1.1.2 p.1.2) encIn encUnary :=
-    rwIdxStart_pt.comp (fst (encProd (encProd encUnary encUnary) encUnary) encUnary)
-  have hgb : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwGateBlockLen p.1.1.1 p.1.1.2) encIn encUnary :=
-    rwGateBlockLen_pt.comp (fst (encProd (encProd encUnary encUnary) encUnary) encUnary).fst'
-  have hbr1 : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwIdxStart p.1.1.1 p.1.1.2 p.1.2 + p.2)
-      encIn encUnary := unary_add' hst hu
-  have hbr2 : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
-      rwIdxStart p.1.1.1 p.1.1.2 p.1.2 + p.1.1.1 +
-        (p.2 - p.1.1.1) * rwGateBlockLen p.1.1.1 p.1.1.2 + (rwGateBlockLen p.1.1.1 p.1.1.2 - 1))
-      encIn encUnary :=
-    unary_add' (unary_add' (unary_add' hst hn) (unary_mul' (unary_sub' hu hn) hgb))
-      (unary_sub' hgb (const 1))
-  unfold rwValWire
-  exact (ite' (unary_lt' hu hn) hbr1 hbr2).of_enc_eq fun p => by
-    by_cases h : p.2 < p.1.1.1 <;> simp [h]
-
-private theorem rwEqWire_pt :
-    ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwEqWire p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encUnary := by
-  let encIn := encProd (encProd (encProd encUnary encUnary) encUnary) encUnary
-  unfold rwEqWire rwEqBase
-  have hW : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwNumWires p.1.1.1 p.1.1.2) encIn encUnary :=
-    rwNumWires_pt.comp (fst (encProd (encProd encUnary encUnary) encUnary) encUnary).fst'
-  exact unary_add' (unary_add' (unary_add' (unary_mul' (const 2) (by fun_prop)) (const 2))
-    (unary_mul' (unary_add' (unary_mul' (by fun_prop) hW) (snd _ _)) (by fun_prop)))
-    (unary_sub' (by fun_prop) (const 1))
-
-private theorem rwSlotBitBase_pt :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rwSlotBitBase p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold rwSlotBitBase
-  have hc0 : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 ≤ 0))
-      (encProd encUnary encUnary) encBool := unary_le' (snd _ _) (const 0)
-  have hc1 : ComputableInPolyTime (fun p : ℕ × ℕ => decide ((p.2 - 1) % 2 ≤ 0))
-      (encProd encUnary encUnary) encBool := unary_le' (by fun_prop) (const 0)
-  have hb1 : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.2 - 1) / 2 * (3 + 2 * p.1) + 3)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hb2 : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.2 - 1) / 2 * (3 + 2 * p.1) + 3 + p.1)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hbr : ComputableInPolyTime (fun p : ℕ × ℕ =>
-      if (p.2 - 1) % 2 = 0 then p.1 + (p.2 - 1) / 2 * (3 + 2 * p.1) + 3
-      else p.1 + (p.2 - 1) / 2 * (3 + 2 * p.1) + 3 + p.1)
-      (encProd encUnary encUnary) encUnary :=
-    (ite' hc1 hb1 hb2).of_enc_eq fun p => by by_cases h : (p.2 - 1) % 2 = 0 <;> simp [h]
-  exact (ite' hc0 (const 0) hbr).of_enc_eq fun p => by by_cases h : p.2 = 0 <;> simp [h]
-
-private theorem rwEqGates_pt :
-    ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => rwEqGates q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encUnary)
-      (encList encGate) := by
-  let encQ := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encUnary
-  unfold rwEqGates
-  refine mapWithInput (range.comp (by fun_prop : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => q.1.1.2) encQ encUnary)) ?_
-  have hc0 : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ => decide (p.2 ≤ 0))
-      (encProd encQ encUnary) encBool := unary_le' (snd _ _) (const 0)
-  have hprev : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ =>
-        if p.2 = 0 then rwConstTrue p.1.1.1.1 else p.1.1.2.1 + p.2 - 1)
-      (encProd encQ encUnary) encNat := by
-    unfold rwConstTrue
-    exact unary_to_binary.comp ((ite' hc0
-      (by fun_prop : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ => p.1.1.1.1 + 1)
-        (encProd encQ encUnary) encUnary)
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ => p.1.1.2.1 + p.2 - 1)
-        (encProd encQ encUnary) encUnary)).of_enc_eq fun p => by by_cases h : p.2 = 0 <;> simp [h])
-  have htb : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ => p.1.2.testBit p.2)
-      (encProd encQ encUnary) encBool :=
-    binary_testBit (unary_to_binary.comp (by fun_prop)) (snd _ _)
-  have hlit : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ =>
-        rwInLit p.1.1.1.1 (p.1.1.2.2 + p.2) (p.1.2.testBit p.2))
-      (encProd encQ encUnary) encNat := by
-    unfold rwInLit
-    exact unary_to_binary.comp (ite' htb
-      (by fun_prop : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ => p.1.1.2.2 + p.2)
-        (encProd encQ encUnary) encUnary)
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ => p.1.1.1.1 + 2 + (p.1.1.2.2 + p.2))
-        (encProd encQ encUnary) encUnary))
-  exact ((const Op.and).prod (cons' hprev (cons' hlit (const [])))).of_enc_eq fun _ => rfl
-
-private theorem rwSelectGates_pt :
-    ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) =>
-        rwSelectGates q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2.1 q.2.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
-        (encProd encUnary encUnary))
-      (encList encGate) := by
-  let encQ := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
-    (encProd encUnary encUnary)
-  unfold rwSelectGates
-  refine flatMapWithInput (range.comp (rwNumWires_pt.comp (fst _ _).fst')) ?_
-  have hc1 : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => decide (p.2 < p.1.2.1))
-      (encProd encQ encUnary) encBool := by fun_prop
-  have hvw := rwValWire_pt.comp
-    ((((fst _ _).fst'.fst'.prod (fst _ _).fst'.snd'.fst').prod (snd _ _)) :
-      ComputableInPolyTime (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ =>
-        (((p.1.1.1.1, p.1.1.1.2), p.1.1.2.1), p.2)) (encProd encQ encUnary) _)
-  have hwVal : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ =>
-        if p.2 < p.1.2.1 then rwValWire p.1.1.1.1 p.1.1.1.2 p.1.1.2.1 p.2
-        else rwConstFalse p.1.1.1.2)
-      (encProd encQ encUnary) encNat := by
-    unfold rwConstFalse
-    exact unary_to_binary.comp ((ite' hc1 hvw
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => p.1.1.1.2)
-        (encProd encQ encUnary) encUnary)).of_enc_eq
-        fun p => by by_cases h : p.2 < p.1.2.1 <;> simp [h])
-  have heqW : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ =>
-        rwEqWire p.1.1.1.1 p.1.1.1.2 p.1.1.2.2 p.2)
-      (encProd encQ encUnary) encNat :=
-    unary_to_binary.comp (rwEqWire_pt.comp
-      (((fst _ _).fst'.fst'.prod (fst _ _).fst'.snd'.snd').prod (snd _ _)))
-  have handW : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => p.1.2.2 + 2 * p.2)
-      (encProd encQ encUnary) encNat := unary_to_binary.comp (by fun_prop)
-  have hc0 : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => decide (p.2 ≤ 0))
-      (encProd encQ encUnary) encBool := unary_le' (snd _ _) (const 0)
-  have hprevO : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ =>
-        if p.2 = 0 then rwConstFalse p.1.1.1.2 else p.1.2.2 + 2 * (p.2 - 1) + 1)
-      (encProd encQ encUnary) encNat := by
-    unfold rwConstFalse
-    exact unary_to_binary.comp ((ite' hc0
-      (by fun_prop : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => p.1.1.1.2)
-        (encProd encQ encUnary) encUnary)
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => p.1.2.2 + 2 * (p.2 - 1) + 1)
-        (encProd encQ encUnary) encUnary)).of_enc_eq fun p => by by_cases h : p.2 = 0 <;> simp [h])
-  exact cons' (((const Op.and).prod (cons' heqW (cons' hwVal (const [])))).of_enc_eq fun _ => rfl)
-    (cons' (((const Op.or).prod (cons' hprevO (cons' handW (const [])))).of_enc_eq fun _ => rfl)
-      (const []))
-
-private theorem rwOpGates_pt {α : Type} {encIn : α ↪ List Bool}
-    {st op0 op1 op2 vA vB : α → ℕ}
-    (hst : ComputableInPolyTime st encIn encNat) (h0 : ComputableInPolyTime op0 encIn encNat)
-    (h1 : ComputableInPolyTime op1 encIn encNat) (h2 : ComputableInPolyTime op2 encIn encNat)
-    (hvA : ComputableInPolyTime vA encIn encNat) (hvB : ComputableInPolyTime vB encIn encNat) :
-    ComputableInPolyTime (fun a => rwOpGates (st a) (op0 a) (op1 a) (op2 a) (vA a) (vB a))
-      encIn (encList encGate) := by
-  have mkG (op : Op) {xs : α → List ℕ} (hxs : ComputableInPolyTime xs encIn (encList encNat)) :
-      ComputableInPolyTime (fun a => (op, xs a)) encIn encGate :=
-    ((const op).prod hxs).of_enc_eq fun _ => rfl
-  have mk1 (op : Op) {x : α → ℕ} (hx : ComputableInPolyTime x encIn encNat) :=
-    mkG op (cons' hx (const []))
-  have mk2 (op : Op) {x y : α → ℕ} (hx : ComputableInPolyTime x encIn encNat)
-      (hy : ComputableInPolyTime y encIn encNat) :=
-    mkG op (cons' hx (cons' hy (const [])))
-  have mkMux {s sel lo hi : α → ℕ}
-      (hs : ComputableInPolyTime s encIn encNat) (hsel : ComputableInPolyTime sel encIn encNat)
-      (hlo : ComputableInPolyTime lo encIn encNat) (hhi : ComputableInPolyTime hi encIn encNat) :
-      ComputableInPolyTime (fun a => rwMuxGates (s a) (sel a) (lo a) (hi a))
-        encIn (encList encGate) := by
-    unfold rwMuxGates
-    exact cons' (mk1 .not hsel) (cons' (mk2 .and hs hlo)
-      (cons' (mk2 .and hsel hhi)
-        (cons' (mk2 .or (binary_add' hs (const 1)) (binary_add' hs (const 2))) (const []))))
-  unfold rwOpGates
-  exact listAppend' (listAppend' (listAppend'
-    (cons' (mk1 .not hvA) (cons' (mk2 .and hvA hvB) (cons' (mk2 .or hvA hvB) (const []))))
-    (mkMux (binary_add' hst (const 3)) h0 hst (binary_add' hst (const 1))))
-    (mkMux (binary_add' hst (const 7)) h1 h0 (binary_add' hst (const 6))))
-    (mkMux (binary_add' hst (const 11)) h2 (binary_add' hst (const 10)) (binary_add' hst (const 2)))
+@[local fun_prop]
+private theorem computableInPolyTime_rwIdxStart {γ : Type} {enc : γ ↪ List Bool}
+    {a b c : γ → ℕ} (ha : ComputableInPolyTime a enc encUnary)
+    (hb : ComputableInPolyTime b enc encUnary) (hc : ComputableInPolyTime c enc encUnary) :
+    ComputableInPolyTime (fun x => rwIdxStart (a x) (b x) (c x)) enc encUnary := by
+  polytime [rwIdxStart, rwIdxBlockLen, rwGateBlockLen, rwEvalBase, rwEqBase, rwNumEqSlots,
+    rwNumWires]
 
 theorem computableInPolyTime_rwGenCode :
     ComputableInPolyTime (fun p : ℕ × ℕ => rwGenCode p.1 p.2)
       (encProd encUnary encUnary) encCode := by
-  let encP := encProd encUnary encUnary
-  have hconst : ComputableInPolyTime (fun _ : ℕ × ℕ => rwConstBlock)
-      encP (encList encGate) := const _
-  have hneg : ComputableInPolyTime (fun p : ℕ × ℕ => rwNegBlock p.2) encP (encList encGate) :=
-    mapWithInput (range.comp (snd _ _))
-      (((const Op.not).prod (cons' (unary_to_binary.comp (snd _ _)) (const []))).of_enc_eq
-        fun _ => rfl)
-  have heqG : ComputableInPolyTime (fun p : ℕ × ℕ => rwEqBlock p.1 p.2) encP (encList encGate) := by
-    unfold rwEqBlock
-    refine flatMapWithInput (range.comp rwNumEqSlots_pt) ?_
-    refine flatMapWithInput (range.comp (rwNumWires_pt.comp (fst _ _))) ?_
-    let encE := encProd (encProd encP encUnary) encUnary
-    have hW : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwNumWires p.1.1.1 p.1.1.2) encE encUnary :=
-      rwNumWires_pt.comp (fst (encProd encP encUnary) encUnary).fst'
-    have hst : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
-        rwEqBase p.1.1.2 + (p.1.2 * rwNumWires p.1.1.1 p.1.1.2 + p.2) * p.1.1.1) encE encUnary := by
-      unfold rwEqBase
-      exact unary_add' (unary_add' (unary_mul' (const 2) (by fun_prop)) (const 2))
-        (unary_mul' (unary_add' (unary_mul' (by fun_prop) hW) (snd _ _)) (by fun_prop))
-    have hsb := rwSlotBitBase_pt.comp
-      ((by fun_prop : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => (p.1.1.1, p.1.2)) encE _))
-    exact rwEqGates_pt.comp
-      ((((by fun_prop : ComputableInPolyTime
-          (fun p : ((ℕ × ℕ) × ℕ) × ℕ => (p.1.1.2, p.1.1.1)) encE _).prod
-        (hst.prod hsb)).prod (snd _ _)))
-  have hsimG : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × ℕ) × ℕ => rwSimGateGates q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd encP encUnary) encUnary) (encList encGate) := by
-    let encS := encProd (encProd encP encUnary) encUnary
-    have hW : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ℕ) × ℕ => rwNumWires q.1.1.1 q.1.1.2) encS encUnary :=
-      rwNumWires_pt.comp (fst (encProd encP encUnary) encUnary).fst'
-    have hgb : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ℕ) × ℕ => rwGateBlockLen q.1.1.1 q.1.1.2) encS encUnary :=
-      rwGateBlockLen_pt.comp (fst (encProd encP encUnary) encUnary).fst'
-    have hst : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
-        rwIdxStart q.1.1.1 q.1.1.2 q.1.2 + q.1.1.1 + q.2 * rwGateBlockLen q.1.1.1 q.1.1.2)
-        encS encUnary :=
-      unary_add' (unary_add' (rwIdxStart_pt.comp (fst _ _)) (by fun_prop))
-        (unary_mul' (snd _ _) hgb)
-    have hlim : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1 + q.2)
-        encS encUnary := by
-      fun_prop
-    have hselA := rwSelectGates_pt.comp
-      ((((fst _ _).fst'.prod ((fst _ _).snd'.prod (by fun_prop :
-        ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => 1 + 2 * q.2) encS encUnary))).prod
-        (hlim.prod hst)))
-    have hselB := rwSelectGates_pt.comp
-      ((((fst _ _).fst'.prod ((fst _ _).snd'.prod (by fun_prop :
-        ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => 2 + 2 * q.2) encS encUnary))).prod
-        (hlim.prod (unary_add' hst (unary_mul' (const 2) hW)))))
-    have hop := rwOpGates_pt
-      (unary_to_binary.comp (unary_add' hst (unary_mul' (const 4) hW)))
-      (unary_to_binary.comp (by fun_prop : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1 + q.2 * (3 + 2 * q.1.1.1)) encS encUnary))
-      (unary_to_binary.comp (by fun_prop : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1 + q.2 * (3 + 2 * q.1.1.1) + 1) encS encUnary))
-      (unary_to_binary.comp (by fun_prop : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1 + q.2 * (3 + 2 * q.1.1.1) + 2) encS encUnary))
-      (unary_to_binary.comp (unary_sub' (unary_add' hst (unary_mul' (const 2) hW)) (const 1)))
-      (unary_to_binary.comp (unary_sub' (unary_add' hst (unary_mul' (const 4) hW)) (const 1)))
+  have _ : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => rwEqGates q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encUnary)
+      (encList encGate) := by
+    polytime [rwEqGates, rwConstTrue, rwInLit, encGate]
+  have hSel0 : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) =>
+        rwSelectGates q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2.1 q.2.2)
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
+        (encProd encUnary encUnary)) (encList encGate) := by
+    polytime [rwSelectGates, rwEqWire, rwValWire, rwEqBase, rwGateBlockLen, rwNumWires,
+      rwConstFalse, encGate]
+  have hSel {γ : Type} {enc : γ ↪ List Bool} {a b c d e f : γ → ℕ}
+      (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
+      (hc : ComputableInPolyTime c enc encUnary) (hd : ComputableInPolyTime d enc encUnary)
+      (he : ComputableInPolyTime e enc encUnary) (hf : ComputableInPolyTime f enc encUnary) :
+      ComputableInPolyTime (fun x => rwSelectGates (a x) (b x) (c x) (d x) (e x) (f x))
+        enc (encList encGate) :=
+    hSel0.comp (((ha.prod hb).prod (hc.prod hd)).prod (he.prod hf))
+  have hOp0 : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) =>
+        rwOpGates q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2.1 q.2.2)
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
+        (encProd encUnary encUnary)) (encList encGate) := by
+    polytime [rwOpGates, rwMuxGates, encGate]
+  have hOp {γ : Type} {enc : γ ↪ List Bool} {a b c d e f : γ → ℕ}
+      (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
+      (hc : ComputableInPolyTime c enc encUnary) (hd : ComputableInPolyTime d enc encUnary)
+      (he : ComputableInPolyTime e enc encUnary) (hf : ComputableInPolyTime f enc encUnary) :
+      ComputableInPolyTime (fun x => rwOpGates (a x) (b x) (c x) (d x) (e x) (f x))
+        enc (encList encGate) :=
+    hOp0.comp (((ha.prod hb).prod (hc.prod hd)).prod (he.prod hf))
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => rwNegBlock p.2)
+      (encProd encUnary encUnary) (encList encGate) := by
+    polytime [rwNegBlock, encGate]
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => rwEqBlock p.1 p.2)
+      (encProd encUnary encUnary) (encList encGate) := by
+    polytime [rwEqBlock, rwSlotBitBase, rwEqBase, rwNumEqSlots, rwNumWires]
+  have _ : ComputableInPolyTime
+      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => rwSimGateGates p.1.1.1 p.1.1.2 p.1.2 p.2)
+      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) (encList encGate) := by
     unfold rwSimGateGates
-    exact listAppend' (listAppend' hselA hselB) hop
-  have hidxG : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => rwIdxGates q.1.1 q.1.2 q.2)
-      (encProd encP encUnary) (encList encGate) := by
-    let encI := encProd encP encUnary
-    have hinit : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ =>
-        (List.range q.1.1).map fun r => (Op.const (q.2.testBit r), ([] : List ℕ)))
-        encI (encList encGate) := by
-      refine mapWithInput (range.comp (by fun_prop)) ?_
-      have htb := binary_testBit (unary_to_binary.comp (by fun_prop :
-        ComputableInPolyTime (fun r : ((ℕ × ℕ) × ℕ) × ℕ => r.1.2) (encProd encI encUnary) encUnary))
-        (snd _ _)
-      have hop : ComputableInPolyTime
-          (fun r : ((ℕ × ℕ) × ℕ) × ℕ => Op.const (r.1.2.testBit r.2))
-          (encProd encI encUnary) encOp :=
-        (ite' (encMid := encOp) htb (const (Op.const true)) (const (Op.const false))).of_enc_eq
-          fun r => by cases h : r.1.2.testBit r.2 <;> simp [h]
-      exact (hop.prod (const [])).of_enc_eq fun _ => rfl
-    have hsim : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ =>
-        (List.range (rwGateBudget q.1.1 q.1.2)).flatMap fun t => rwSimGateGates q.1.1 q.1.2 q.2 t)
-        encI (encList encGate) :=
-      flatMapWithInput (range.comp (rwGateBudget_pt.comp (fst _ _))) hsimG
-    have hstO := unary_add'
-      (unary_add' rwIdxStart_pt (by fun_prop : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × ℕ => q.1.1) encI encUnary))
-      (unary_mul' (rwGateBudget_pt.comp (fst _ _)) (rwGateBlockLen_pt.comp (fst _ _)))
-    have houtS := rwSelectGates_pt.comp
-      ((((fst _ _).prod ((snd _ _).prod (const 0))).prod
-        ((rwNumWires_pt.comp (fst _ _)).prod hstO)))
+    exact listAppend' (listAppend'
+      (hSel (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+        (by polytime [rwGateBlockLen, rwNumWires]))
+      (hSel (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+        (by polytime [rwGateBlockLen, rwNumWires])))
+      (hOp (by polytime [rwGateBlockLen, rwNumWires]) (by polytime) (by polytime) (by polytime)
+        (by polytime [rwGateBlockLen, rwNumWires]) (by polytime [rwGateBlockLen, rwNumWires]))
+  have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => rwIdxGates p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encUnary) encUnary) (encList encGate) := by
+    have _ : ComputableInPolyTime (fun _ : ((ℕ × ℕ) × ℕ) × ℕ => ([] : List ℕ))
+        (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) (encList encUnary) :=
+      const []
     unfold rwIdxGates
-    exact listAppend' (listAppend' hinit hsim) houtS
-  have hevalG : ComputableInPolyTime (fun p : ℕ × ℕ => rwEvalBlock p.1 p.2)
-      encP (encList encGate) :=
-    flatMapWithInput (range.comp (by fun_prop)) hidxG
-  have houts : ComputableInPolyTime
-      (fun p : ℕ × ℕ => (List.range (2 * p.2)).map fun idx => rwOutWire p.1 p.2 idx)
-      encP (encList encNat) :=
-    mapWithInput (range.comp (by fun_prop)) (unary_to_binary.comp
-      (show ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => rwOutWire p.1.1 p.1.2 p.2)
-          (encProd encP encUnary) encUnary by
-        unfold rwOutWire
-        exact unary_sub' (unary_add' rwIdxStart_pt (rwIdxBlockLen_pt.comp (fst _ _))) (const 1)))
-  unfold rwGenCode
-  exact ((listAppend' (listAppend' (listAppend' hconst hneg) heqG) hevalG).prod houts).of_enc_eq
-    fun _ => rfl
+    exact listAppend' (by polytime [encGate])
+      (hSel (by polytime) (by polytime) (by polytime) (by polytime) (by polytime [rwNumWires])
+        (by polytime [rwGateBlockLen, rwNumWires]))
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => rwEvalBlock p.1 p.2)
+      (encProd encUnary encUnary) (encList encGate) := by
+    polytime [rwEvalBlock]
+  polytime [rwGenCode, rwOutWire, rwIdxBlockLen, rwGateBlockLen, rwNumWires, encCode]
 
 end PolyTimeGen
 

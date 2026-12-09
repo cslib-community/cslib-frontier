@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.MCSP.PartialHardness.Evaluator
 public import CslibFrontier.Computability.MCSP.PartialNP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.PolyTime
@@ -200,16 +198,8 @@ theorem computableInPolyTime_two_pow_inputLength {I : α → CMMSAInstance} {lam
     (Δ k : ℕ) (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hlam : ComputableInPolyTime lam input encUnary) :
     ComputableInPolyTime (fun a => 2 ^ inputLength (I a) Δ k (lam a)) input encUnary := by
-  simp only [two_pow_inputLength_eq, seedWidth_eq]
-  exact ComputableInPolyTime.unary_mul'
-    (ComputableInPolyTime.unary_pow_clog_const
-      ((ComputableInPolyTime.length_list _).comp (CMMSAInstance.isPolyTime_formulas hI)) 2 2)
-    ((ComputableInPolyTime.unary_pow (Δ * Δ)).comp
-      (ComputableInPolyTime.unary_mul'
-        ((ComputableInPolyTime.unary_pow k).comp
-          (ComputableInPolyTime.unary_pow_clog_const
-            (ComputableInPolyTime.unary_mul' (computableInPolyTime_maxWeight hI) hlam) 2 2))
-        (ComputableInPolyTime.const 2)))
+  simp only [two_pow_inputLength_eq, seedWidth_eq, indexWidth]
+  polytime
 
 /-- **The number of table entries is polynomial**, for every instance `I` and every `λ`:
 `2 ^ L ≤ 2 (m + 1) (2 (2 (w_max λ + 1)) ^ k) ^ Δ²` for `m` formulas and largest weight `w_max`. -/

@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Tactic.FunProp
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Dense Gaussian elimination over the Boolean ring
@@ -246,32 +247,19 @@ theorem length_step_le (F : System) : (encSystem (step F)).length ≤ (encSystem
 /-- Clearing one dense `𝔽₂` row against a pivot row is computable in polynomial time. -/
 theorem clear_polyTime : ComputableInPolyTime
     (fun q : Row × Row => clear q.1 q.2) (encProd encRow encRow) encRow := by
-  unfold clear
-  fun_prop
+  polytime [clear]
 
 private theorem step_polyTime : ComputableInPolyTime step encSystem encSystem := by
-  have hp : ComputableInPolyTime
-      (fun F : System => (F.find? fun e => e.coeffs.headD false).getD ⟨[], false⟩)
-      encSystem encRow := by
-    fun_prop
-  exact ComputableInPolyTime.mapWithInput .id'
-    (clear_polyTime.comp
-      ((hp.comp (ComputableInPolyTime.fst encSystem encRow)).prod
-        (ComputableInPolyTime.snd encSystem encRow)))
+  have _ := clear_polyTime
+  polytime [step]
 
 /-- The actual Gaussian-elimination decider is computable in polynomial time on native
 multi-tape Turing machines, with unary width and raw binary coefficient words. -/
 theorem computableInPolyTime_decide : ComputableInPolyTime decide encInput encBool := by
-  have hloop : ComputableInPolyTime
-      (fun q : Input => step^[q.width] q.rows) encInput encSystem :=
-    .iterate_of_bounded_growth (by fun_prop) (by fun_prop)
+  have _ : ComputableInPolyTime (fun q : Input => step^[q.width] q.rows) encInput encSystem :=
+    .iterate_of_bounded_growth (by polytime) (by polytime)
       step_polyTime (growth := 0) (fun F => by simpa using length_step_le F)
-  unfold decide
-  exact (by fun_prop : ComputableInPolyTime
-      (fun q : Input => q.rows.all (fun e => Decidable.decide (e.coeffs.length = q.width)))
-      encInput encBool).bool_and'
-    ((by fun_prop : ComputableInPolyTime (fun F : System => F.all (fun e => !e.rhs))
-      encSystem encBool).comp hloop)
+  polytime [decide]
 
 /-- Dense XOR-SAT is in the native Turing-machine class `P`. -/
 theorem satisfiable_mem_P :

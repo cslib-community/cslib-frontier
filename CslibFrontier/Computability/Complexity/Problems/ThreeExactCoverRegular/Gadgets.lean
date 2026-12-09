@@ -80,13 +80,7 @@ def varGadget (base : ℕ) (O : List ℕ) : List (List ℕ) :=
 private theorem computableInPolyTime_gadgetTrue :
     ComputableInPolyTime (fun p : ℕ × List ℕ ↦ gadgetTrue p.1 p.2)
       (encProd encNat (encList encNat)) encNatSetList := by
-  unfold gadgetTrue
-  refine ComputableInPolyTime.flatMapWithInput
-    ((ComputableInPolyTime.zipIdx encNat).comp (by polytime)) ?_
-  have _ : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) ↦ q.2.2)
-      (encProd (encProd encNat (encList encNat)) (encProd encNat encUnary)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  polytime
+  polytime [gadgetTrue]
 
 private theorem computableInPolyTime_cyclic {f g : ℕ → ℕ → ℕ}
     (hf : ComputableInPolyTime (fun p : ℕ × ℕ ↦ f p.1 p.2) (encProd encUnary encUnary) encUnary)
@@ -95,20 +89,9 @@ private theorem computableInPolyTime_cyclic {f g : ℕ → ℕ → ℕ}
       (fun p : ℕ × List ℕ ↦
         (List.range (2 * p.2.length)).map (cyclicTriple f g p.1 (2 * p.2.length)))
       (encProd encNat (encList encNat)) encNatSetList := by
-  unfold cyclicTriple
-  refine ComputableInPolyTime.mapWithInput (by polytime) ?_
-  let encQ := encProd (encProd encNat (encList encNat)) encUnary
-  have hm : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ q.2) encQ encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have hf_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ f (2 * q.1.2.length) q.2)
-      encQ encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have h3 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × ℕ ↦ q.1.1 + 2 * (2 * q.1.2.length) + g (2 * q.1.2.length) q.2)
-      encQ encNat :=
-    (ComputableInPolyTime.binary_add' (by polytime)
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime))).binary_add'
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-  polytime
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ ↦ g p.1 p.2) (encProd encUnary encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp hg
+  polytime [cyclicTriple]
 
 private theorem computableInPolyTime_cycPrev :
     ComputableInPolyTime (fun p : ℕ × ℕ ↦ cycPrev p.1 p.2)

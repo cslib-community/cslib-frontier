@@ -24,20 +24,12 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -934,37 +926,19 @@ private theorem isOraclePPTOn_bisectStepProgram {α : Type} {encA : α ↪ List 
         (bisectStepProgram req pair.1 pair.2)) := by
   have hmid : ComputableInPolyTime (fun p : α × BisectInterval => (p.2.lo + p.2.hi) / 2)
       (encProd encA encBisectInterval) encNat :=
-    (binary_shiftRight' (binary_add' (encBisectInterval_lo_polyTime (snd _ _))
-      (encBisectInterval_hi_polyTime (snd _ _))) (const 1)).of_enc_eq fun _ => by
+    (by polytime : ComputableInPolyTime (fun p : α × BisectInterval => (p.2.lo + p.2.hi) >>> 1)
+      (encProd encA encBisectInterval) encNat).of_enc_eq fun _ => by
       rw [Nat.shiftRight_eq_div_pow, pow_one]
-  have hword : ComputableInPolyTime
-      (fun p : α × BisectInterval => req p.1 ((p.2.lo + p.2.hi) / 2))
-      (encProd encA encBisectInterval) encBits :=
-    hreq.comp (encOracleThresholdQuery_mk_polyTime (fst _ _) hmid)
-  have hcond : ComputableInPolyTime (fun p : α × BisectInterval => decide (p.2.lo < p.2.hi))
-      (encProd encA encBisectInterval) encBool :=
-    binary_lt' (encBisectInterval_lo_polyTime (snd _ _)) (encBisectInterval_hi_polyTime (snd _ _))
-  have hmid' := hmid.comp (fst (encProd encA encBisectInterval) encBool)
-  have hbranch : ComputableInPolyTime
-      (fun p : (α × BisectInterval) × Bool =>
-        let mid := (p.1.2.lo + p.1.2.hi) / 2
-        if p.2 then BisectInterval.mk (mid + 1) p.1.2.hi else ⟨p.1.2.lo, mid⟩)
-      (encProd (encProd encA encBisectInterval) encBool) encBisectInterval :=
-    (ite' (snd _ _)
-      (encBisectInterval_mk_polyTime (binary_add' hmid' (const 1))
-        (encBisectInterval_hi_polyTime ((snd _ _).comp (fst _ _))))
-      (encBisectInterval_mk_polyTime
-        (encBisectInterval_lo_polyTime ((snd _ _).comp (fst _ _))) hmid')).of_enc_eq fun p => by
-      cases p.2 <;> rfl
-  have hyes := (isOraclePPTOn_queryBit hword).map_with
+  have hyes := (isOraclePPTOn_queryBit
+    (hreq.comp (encOracleThresholdQuery_mk_polyTime (fst _ _) hmid))).map_with
     (f := fun (p : α × BisectInterval) (b : Bool) =>
       let mid := (p.2.lo + p.2.hi) / 2
       if b then BisectInterval.mk (mid + 1) p.2.hi else BisectInterval.mk p.2.lo mid)
-    hbranch
+    (by polytime)
   refine (IsOraclePPTOn.ite (condition := fun p : α × BisectInterval => p.2.lo < p.2.hi)
-    hcond hyes (snd encA encBisectInterval).isOraclePPTOn).congr fun p State oracle s => ?_
+    (by polytime) hyes (snd encA encBisectInterval).isOraclePPTOn).congr fun p State oracle s => ?_
   unfold bisectStepProgram
-  split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
+  split_ifs <;> simp only [Function.comp_apply, OracleComp.interpret_map, OracleComp.interpret_pure]
 
 /-- `bisectProgram` is strict oracle PPT whenever `lo`, `hi`, and the threshold request builder
 `req` are polynomial-time. -/
@@ -1414,56 +1388,30 @@ theorem target_le_countP_recoverBits {D : MaxSATQuery → Bool} {q : MaxSATQuery
     exact (lookupVar_eq_of_mem (hfst ▸ hnodup_dv) hmem).trans (hagree (v', b) hmem).symm
   exact hcongr ▸ hσ
 
-open ComputableInPolyTime in
-private theorem computableInPolyTime_nextRecoverVar :
-    ComputableInPolyTime
-      (fun p : MaxSATQuery × List (Literal ℕ) => p.1.formula.distinctVars.getD p.2.length 0)
-      (encProd encMaxSATQuery (encList (encProd encNat encBool))) encNat :=
-  listGetDWithInput
-    (SAT.computableInPolyTime_distinctVars.comp (encMaxSATQuery_formula_polyTime (fst _ _)))
-    ((length_list _).comp (snd _ _)) 0
+@[local fun_prop]
+private theorem computableInPolyTime_literalBEq {γ : Type} {enc : γ ↪ List Bool}
+    {a b : γ → Literal ℕ}
+    (ha : ComputableInPolyTime a enc (encProd encNat encBool))
+    (hb : ComputableInPolyTime b enc (encProd encNat encBool)) :
+    ComputableInPolyTime (fun x => a x == b x) enc encBool :=
+  (ComputableInPolyTime.decide_eq' ha hb).of_enc_eq fun _ =>
+    congrArg encBool (Bool.eq_iff_iff.2 (beq_iff_eq.trans decide_eq_true_iff.symm))
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_recoverQuery :
     ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) => recoverQuery p.1 p.2)
       (encProd encMaxSATQuery (encList (encProd encNat encBool))) encMaxSATQuery := by
-  let ELit := encProd encNat encBool
-  let E := encProd encMaxSATQuery (encList ELit)
-  have hφ : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) => p.1.formula)
-      E (encList (encList ELit)) :=
-    encMaxSATQuery_formula_polyTime (fst _ _)
-  have hcand : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) =>
-      p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]) E (encList ELit) :=
-    listAppend' (snd _ _) (cons' (computableInPolyTime_nextRecoverVar.prod (const true)) (const []))
-  have hlitEq : ComputableInPolyTime (fun x : Literal ℕ × Literal ℕ => x.1 == x.2)
-      (encProd ELit ELit) encBool :=
-    (bool_and' (decide_eq' (encB := encNat) (fst ELit ELit).fst' (snd ELit ELit).fst')
-      (decide_eq' (encB := encBool) (fst ELit ELit).snd' (snd ELit ELit).snd')).of_enc_eq
-      fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-  have hclauseSat : ComputableInPolyTime
-      (fun x : List (Literal ℕ) × Clause ℕ => x.2.any fun l => x.1.any (· == l))
-      (encProd (encList ELit) (encList ELit)) encBool :=
-    anyWithInput (snd _ _) (anyWithInput ((fst _ _).comp (fst _ _))
-      (hlitEq.comp ((snd _ _).prod ((snd _ _).comp (fst _ _)))))
-  have hf1 := filterWithInput
-    (test := fun (p : MaxSATQuery × List (Literal ℕ)) (c : Clause ℕ) =>
-      !c.any fun l =>
-        (p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]).any (· == l))
-    hφ (bool_not.comp (hclauseSat.comp ((hcand.comp (fst _ _)).prod (snd _ _))))
-  have hnegLit : ComputableInPolyTime (fun y : ((MaxSATQuery × List (Literal ℕ)) × Clause ℕ) ×
-      Literal ℕ => (y.2.1, !y.2.2)) (encProd (encProd E (encList ELit)) ELit) ELit :=
-    (snd _ _).fst'.prod (bool_not.comp (snd _ _).snd')
-  have hkeepLit := bool_not.comp (anyWithInput
-    (test := fun (y : ((MaxSATQuery × List (Literal ℕ)) × Clause ℕ) × Literal ℕ)
-      (m : Literal ℕ) => m == (y.2.1, !y.2.2))
-    ((hcand.comp (fst _ _)).comp (fst _ _)) (hlitEq.comp ((snd _ _).prod (hnegLit.comp (fst _ _)))))
-  have hap : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) =>
-      applyPartial (p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]) p.1.formula)
-      E (encList (encList ELit)) :=
-    mapWithInput hf1 (filterWithInput (snd _ _) hkeepLit)
-  exact encMaxSATQuery_mk_polyTime hap
-    (binary_sub' (encMaxSATQuery_target_polyTime (fst _ _))
-      (unary_to_binary.comp (countPWith hclauseSat hcand hφ)))
+  have hsat : ComputableInPolyTime
+      (fun p : MaxSATQuery × List (Literal ℕ) =>
+        satisfiedBy (p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]) p.1.formula)
+      (encProd encMaxSATQuery (encList (encProd encNat encBool))) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have hform : ComputableInPolyTime
+      (fun p : MaxSATQuery × List (Literal ℕ) =>
+        applyPartial (p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]) p.1.formula)
+      (encProd encMaxSATQuery (encList (encProd encNat encBool))) encCNF := by
+    polytime [applyPartial, encCNF]
+  exact encMaxSATQuery_mk_polyTime hform
+    (ComputableInPolyTime.binary_sub' (encMaxSATQuery_target_polyTime (.fst _ _)) hsat)
 
 open ComputableInPolyTime in
 private theorem isOraclePPTOn_recoverStepProgram :
@@ -1472,22 +1420,11 @@ private theorem isOraclePPTOn_recoverStepProgram :
       (fun pair => OracleComp.interpret ProbOracleComp.query
         (recoverStepProgram pair.1 pair.2)) := by
   let EL := encList (encProd encNat encBool)
-  have hcond : ComputableInPolyTime
-      (fun p : MaxSATQuery × List (Literal ℕ) =>
-        decide (p.2.length < p.1.formula.distinctVars.length))
-      (encProd encMaxSATQuery EL) encBool :=
-    unary_lt.comp (((length_list _).comp (snd _ _)).prod ((length_list _).comp
-      (SAT.computableInPolyTime_distinctVars.comp (encMaxSATQuery_formula_polyTime (fst _ _)))))
-  have hpost : ComputableInPolyTime
-      (fun p : (MaxSATQuery × List (Literal ℕ)) × Bool =>
-        p.1.2 ++ [(p.1.1.formula.distinctVars.getD p.1.2.length 0, p.2)])
-      (encProd (encProd encMaxSATQuery EL) encBool) EL :=
-    listAppend' ((snd _ _).comp (fst _ _))
-      (cons' ((computableInPolyTime_nextRecoverVar.comp (fst _ _)).prod (snd _ _)) (const []))
   refine (IsOraclePPTOn.ite (condition := fun p : MaxSATQuery × List (Literal ℕ) =>
-      p.2.length < p.1.formula.distinctVars.length) hcond
+      p.2.length < p.1.formula.distinctVars.length) (by polytime)
     ((isOraclePPTOn_queryBit computableInPolyTime_recoverQuery.encoding_comp).map_with
-      (f := fun p b => p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, b)]) hpost)
+      (f := fun p b => p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, b)])
+      (by polytime))
     (snd encMaxSATQuery EL).isOraclePPTOn).congr fun p State oracle s => ?_
   unfold recoverStepProgram; split_ifs <;>
     simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
@@ -1503,8 +1440,7 @@ theorem isOraclePPTOn_recoverProgram :
   have hit := IsOraclePPTOn.iterateWith_spec (input := encMaxSATQuery) (stateEncoding := EL)
     (count := fun q => CNF.numVars q.formula) (initial := fun _ => [])
     (step := fun q ans => OracleComp.interpret ProbOracleComp.query (recoverStepProgram q ans))
-    (SAT.computableInPolyTime_numVars.comp (encMaxSATQuery_formula_polyTime id'))
-    (const []) isOraclePPTOn_recoverStepProgram
+    (by polytime) (const []) isOraclePPTOn_recoverStepProgram
     (fun q i ans => ans.map Prod.fst = q.formula.distinctVars.take i) (fun _ => rfl)
     (fun q i ans hi hinv next hnext => by
       have hnv := (CNF.length_distinctVars q.formula).symm
@@ -1527,29 +1463,16 @@ theorem isOraclePPTOn_recoverProgram :
         CNF.mem_distinctVars.mp (List.mem_of_mem_take (hinv ▸ List.mem_map_of_mem hl))
       exact (SAT.length_encList_le_of_mem_vars hmem).trans
         (Nat.mul_le_mul (hlen.trans hnv_le) (by omega)))
-  have heq_var : ComputableInPolyTime
-      (fun p : ((MaxSATQuery × List (Literal ℕ)) × ℕ) × Literal ℕ => p.2.1 == p.1.2)
-      (encProd (encProd (encProd encMaxSATQuery EL) encNat) (encProd encNat encBool)) encBool :=
-    (decide_eq' (encB := encNat) ((fst encNat encBool).comp (snd _ _))
-      ((snd (encProd encMaxSATQuery EL) encNat).comp (fst _ _))).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
   have hget : ComputableInPolyTime
       (fun o : Option (Literal ℕ) => match o with | some l => l.2 | none => false)
       (encSilentOption (encProd encNat encBool)) encBool :=
-    (ite' (by fun_prop : ComputableInPolyTime Option.isSome
-        (encSilentOption (encProd encNat encBool)) encBool)
-      (by fun_prop : ComputableInPolyTime (fun o : Option (Literal ℕ) => (o.getD (0, false)).2)
-        (encSilentOption (encProd encNat encBool)) encBool)
-      (const false)).of_enc_eq fun o => by cases o <;> rfl
-  have hlookup := hget.comp (findWithInput
-    (test := fun (x : (MaxSATQuery × List (Literal ℕ)) × ℕ) (l : Literal ℕ) => l.1 == x.2)
-    (list := fun x : (MaxSATQuery × List (Literal ℕ)) × ℕ => x.1.2)
-    ((snd encMaxSATQuery (encList (encProd encNat encBool))).comp (fst _ _)) heq_var)
+    (by polytime : ComputableInPolyTime
+      (fun o : Option (Literal ℕ) => if o.isSome then (o.getD (0, false)).2 else false)
+      (encSilentOption (encProd encNat encBool)) encBool).of_enc_eq fun o => by cases o <;> rfl
   have hpost : ComputableInPolyTime
       (fun p : MaxSATQuery × List (Literal ℕ) => p.1.formula.vars.map (lookupVar p.2))
-      (encProd encMaxSATQuery EL) encBits :=
-    listToBits.comp (mapWithInput
-      (SAT.computableInPolyTime_vars.comp (encMaxSATQuery_formula_polyTime (fst _ _))) hlookup)
+      (encProd encMaxSATQuery EL) encBits := by
+    polytime [lookupVar]
   simpa only [recoverProgram, OracleComp.interpret_map, OracleComp.interpret_iterate] using
     hit.1.map_with (f := fun q ans => q.formula.vars.map (lookupVar ans)) hpost
 

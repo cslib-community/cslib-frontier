@@ -16,17 +16,13 @@ public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Field.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Choose.Sum
@@ -1065,9 +1061,8 @@ theorem polyNorm1_le_two_pow_encList (l : List ℤ) :
     (hJ : ComputableInPolyTime J encIn encUnary)
     (hu : ComputableInPolyTime u encIn (encList encIntBin))
     (hv : ComputableInPolyTime v encIn (encList encIntBin)) :
-    ComputableInPolyTime (fun x => mulZJet (J x) (u x) (v x)) encIn (encList encIntBin) :=
-  mapWithInput (range.comp' hJ)
-    (computableInPolyTime_cauchyCoeff (hu.comp' (fst _ _)) (hv.comp' (fst _ _)) (snd _ _))
+    ComputableInPolyTime (fun x => mulZJet (J x) (u x) (v x)) encIn (encList encIntBin) := by
+  polytime [mulZJet]
 
 /-- Polynomial-time certificate for `polyMul`. -/
 @[fun_prop] theorem computableInPolyTime_polyMul {p q : α → List ℤ}
@@ -1157,20 +1152,12 @@ private theorem oneSubPow_polytime {ℓ : α → ℕ}
     (hℓ : ComputableInPolyTime ℓ encIn encUnary) :
     ComputableInPolyTime (fun x => parityLinearCoeffs (ℓ x))
       encIn (encList (encProd encIntBin encIntBin)) := by
-  have hpoly_coeffs := computableInPolyTime_parityPolyCoeffs hℓ
-  have hdm : ComputableInPolyTime (fun s : List ℤ × List (ℤ × ℤ) => divModByH s.1)
-      (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin)))
-      (encProd (encList encIntBin) (encProd encIntBin encIntBin)) :=
-    computableInPolyTime_divModByH (fst _ _)
-  have hstep : ComputableInPolyTime ParityFactorEval.parityDivStep
-      (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin)))
-      (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin))) :=
-    hdm.fst'.prod (listAppend' (snd _ _) (cons' hdm.snd' (const [])))
   let bElem (k : ℕ) : ℕ := 7 * (k * k) + 2
   let bound (k : ℕ) : ℕ :=
     2 * (4 * k * (2 * bElem k + 1)) + 1 + k * (2 * (3 * bElem k + 1) + 1)
   have hpb_bound : PolyBounded (fun x => (encIn x).length) (fun x => bound (ℓ x)) := by growth_poly
-  refine ((iterate hℓ (hpoly_coeffs.prod (const [])) hstep hpb_bound fun x s hs =>
+  refine ((iterate hℓ (by polytime)
+    (by polytime [ParityFactorEval.parityDivStep]) hpb_bound fun x s hs =>
     ?_).snd').of_enc_eq fun _ => rfl
   set k := ℓ x; set st := ParityFactorEval.parityDivStep^[s] (parityPolyCoeffs k, [])
   obtain ⟨hlen1, hlen2, hnorm1, hmem2⟩ := parityDivStep_iterate_bounds k s hs
@@ -1187,8 +1174,8 @@ private theorem oneSubPow_polytime {ℓ : α → ℕ}
     obtain ⟨ha, hb⟩ := hmem2 ab hab
     have ha' : (encIntBin ab.1).length ≤ bElem k := hsq ▸ length_encIntBin_le_of_natAbs_le ha
     have hb' : (encIntBin ab.2).length ≤ bElem k := hsq ▸ length_encIntBin_le_of_natAbs_le hb
-    rw [length_encProd]; omega
-  rw [length_encProd]; dsimp only [bound]; omega
+    enc_len
+  enc_len [bound]
 
 /-- Standalone plain polynomial-time certificate for `parityLinearCoeffs` on unary $\ell$. -/
 theorem parityLinearCoeffs_polytime :
@@ -1214,9 +1201,7 @@ theorem parityLinearCoeffs_polytime :
       (fun x => bound (J x) (encList encIntBin (u x)).length (s x)) := by growth_poly
   refine iterateWith (par := fun x => (J x, u x)) (count := s)
     (init := fun x => truncZJet (J x) [1]) (step := fun par acc => mulZJet par.1 par.2 acc)
-    (hJ.prod hu) hs (computableInPolyTime_truncZJet hJ (const [1]))
-    (computableInPolyTime_mulZJet (fst _ _).fst' (fst _ _).snd' (snd _ _)) hpb_bound
-    fun x i hi => ?_
+    (hJ.prod hu) hs (by polytime) (by polytime) hpb_bound fun x i hi => ?_
   change (encList encIntBin (powZJet (J x) (u x) i)).length ≤
     bound (J x) (encList encIntBin (u x)).length (s x)
   set Lu := (encList encIntBin (u x)).length
@@ -1234,47 +1219,6 @@ theorem singleton_intBin_polytime {z : α → ℤ}
     ComputableInPolyTime (fun x => [z x]) encIn (encList encIntBin) :=
   cons' hz (const [])
 
-private theorem parityFactorColJet_polytime {J ℓ s : α → ℕ} {Δ : α → ℤ}
-    {yJet hJet : α → List ℤ} {coeffs : α → List (ℤ × ℤ)}
-    (hJ : ComputableInPolyTime J encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary)
-    (hΔ : ComputableInPolyTime Δ encIn encIntBin)
-    (hyJet : ComputableInPolyTime yJet encIn (encList encIntBin))
-    (hcoeffs : ComputableInPolyTime coeffs encIn (encList (encProd encIntBin encIntBin)))
-    (hhJet : ComputableInPolyTime hJet encIn (encList encIntBin))
-    (hs : ComputableInPolyTime s encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => ParityFactorEval.colJet (J x) (ℓ x) (Δ x) (yJet x) (coeffs x) (hJet x) (s x))
-      encIn (encList encIntBin) := by
-  have hab : ComputableInPolyTime (fun x => (coeffs x).getD (s x) (0, 0))
-      encIn (encProd encIntBin encIntBin) :=
-    listGetDWithInput hcoeffs hs (0, 0)
-  have hexp : ComputableInPolyTime (fun x => 2 * (ℓ x - 1 - s x)) encIn encUnary :=
-    unary_mul' (const 2) (unary_sub.comp' ((unary_sub.comp' (hℓ.prod (const 1))).prod hs))
-  have hscale := singleton_intBin_polytime (intBin_pow' hΔ hexp)
-  have hlin := computableInPolyTime_polyAdd
-    (singleton_intBin_polytime (intBin_mul' hΔ hab.fst'))
-    (computableInPolyTime_polyMul (singleton_intBin_polytime hab.snd')
-      (computableInPolyTime_truncZJet hJ hyJet))
-  exact computableInPolyTime_mulZJet hJ hscale
-    (computableInPolyTime_mulZJet hJ hlin (computableInPolyTime_powZJet hJ hhJet hs))
-
-private theorem parityFactorCols_polytime {J ℓ : α → ℕ} {Δ : α → ℤ} {yJet : α → List ℤ}
-    (hJ : ComputableInPolyTime J encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary)
-    (hΔ : ComputableInPolyTime Δ encIn encIntBin)
-    (hyJet : ComputableInPolyTime yJet encIn (encList encIntBin)) :
-    ComputableInPolyTime (fun x => ParityFactorEval.cols (J x) (ℓ x) (Δ x) (yJet x))
-      encIn (encList (encList encIntBin)) := by
-  have hcoeffs := computableInPolyTime_parityLinearCoeffs hℓ
-  have hyT := computableInPolyTime_truncZJet hJ hyJet
-  have hhJet := computableInPolyTime_mulZJet hJ hyT
-    (computableInPolyTime_polyAdd hyT (q := fun x => [-Δ x]) (by fun_prop))
-  have hp1 : ComputableInPolyTime (Prod.fst (α := α) (β := ℕ))
-      (encProd encIn encUnary) encIn := fst _ _
-  have hstep := parityFactorColJet_polytime
-    (hJ.comp' hp1) (hℓ.comp' hp1) (hΔ.comp' hp1) (hyJet.comp' hp1)
-    (hcoeffs.comp' hp1) (hhJet.comp' hp1) (snd _ _)
-  exact mapWithInput (range.comp' hℓ) hstep
-
 /-- **Compositional plain polynomial-time certificate for `evalParityFactorJet`**
 ([OpenAI2026ETH], Appendix B.2) on unary $(J, \ell)$ and binary $(\Delta, \text{yJet})$. -/
 @[fun_prop] theorem computableInPolyTime_evalParityFactorJet {J ℓ : α → ℕ} {Δ : α → ℤ}
@@ -1284,11 +1228,7 @@ private theorem parityFactorCols_polytime {J ℓ : α → ℕ} {Δ : α → ℤ}
     (hyJet : ComputableInPolyTime yJet encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => evalParityFactorJet (J x) (ℓ x) (Δ x) (yJet x))
       encIn (encList (encList encIntBin)) := by
-  have hcols := parityFactorCols_polytime hJ hℓ hΔ hyJet
-  have hp1 := fst (encProd encIn encUnary) encUnary
-  exact computableInPolyTime_tabulateTable hJ hℓ
-    (computableInPolyTime_rowEntry (hcols.comp' ((fst _ _).comp' hp1))
-      (snd _ _) ((snd _ _).comp' hp1))
+  polytime [evalParityFactorJet, ParityFactorEval.cols, ParityFactorEval.colJet]
 
 /-- **Standalone plain polynomial-time certificate for `evalParityFactorJet`** on unary $(J, \ell)$
 and binary $(\Delta, \text{yJet})$. -/
@@ -1297,10 +1237,7 @@ theorem evalParityFactorJet_polytime :
       (fun (((J, ℓ), (Δ, yJet)) : (ℕ × ℕ) × (ℤ × List ℤ)) => evalParityFactorJet J ℓ Δ yJet)
       (encProd (encProd encUnary encUnary) (encProd encIntBin (encList encIntBin)))
       (encList (encList encIntBin)) := by
-  have h1 := fst (encProd encUnary encUnary) (encProd encIntBin (encList encIntBin))
-  have h2 := snd (encProd encUnary encUnary) (encProd encIntBin (encList encIntBin))
-  exact (computableInPolyTime_evalParityFactorJet
-    h1.fst' h1.snd' h2.fst' h2.snd').of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
+  polytime
 
 end PolyTime
 

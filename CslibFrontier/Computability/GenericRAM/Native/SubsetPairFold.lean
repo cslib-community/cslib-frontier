@@ -13,13 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Combinatorics.SubsetPairCount
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.Support
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Algebra.Ring.Parity
@@ -29,6 +24,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Combinatorial subset-pair unranking and streaming folds
@@ -647,37 +643,13 @@ open ComputableInPolyTime
 /-- `pascalTable` is computable in polynomial time from `n` in unary. -/
 @[fun_prop, program_certificate] theorem pascalTable_polyTime :
     ComputableInPolyTime pascalTable encUnary encPascalTable := by
-  let encRow := encList encNat; let encTab := encList encRow
-  have hrep0 : ComputableInPolyTime (fun n : ℕ => List.replicate n 0) encUnary encRow :=
-    ((map (const (encIn := encUnary) (encOut := encNat) 0)).comp range).of_enc_eq fun n => by
-      dsimp only [encRow]; simp [List.map_const']
-  have hinit : ComputableInPolyTime (fun n : ℕ => [1 :: List.replicate n 0])
-      encUnary encTab :=
-    ((const (encOut := encNat) 1).cons' hrep0).cons' (const [])
-  have hstep : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => Internal.pascalStep p.1 p.2)
-      (encProd encUnary encTab) encTab := by
-    let encP := encProd encUnary encTab
-    have hprev := (headD (encA := encRow) []).comp (listReverseWithInput (snd encUnary encTab))
-    have hmap : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => (List.range p.1).map
-        fun s => if s == 0 then 1
-          else (p.2.reverse.headD []).getD (s - 1) 0 + (p.2.reverse.headD []).getD s 0)
-        encP encRow := by
-      refine mapWithInput (range.comp (fst encUnary encTab)) ?_
-      have hq_prev := hprev.comp (fst encP encUnary); have hq_s := snd encP encUnary
-      have hleft := (listGetD (encA := encNat) 0).comp
-        (hq_prev.prod (unary_sub.comp (hq_s.prod (const 1))))
-      have hright := (listGetD (encA := encNat) 0).comp (hq_prev.prod hq_s)
-      have hadd := binary_add.comp (hleft.prod hright)
-      exact (hq_s.beq (const 0)).ite (const 1) hadd
-    exact listAppend' (snd encUnary encTab) (hmap.cons' (const []))
-  exact iterateWith (par := fun n : ℕ => n + 1) (count := fun n : ℕ => n)
+  let encRow := encList encNat
+  let encTab := encList encRow
+  exact iterateWith (encPar := encUnary) (encState := encTab)
+    (par := fun n : ℕ => n + 1) (count := fun n : ℕ => n)
     (init := fun n : ℕ => [1 :: List.replicate n 0]) (step := Internal.pascalStep)
-    (unary_add.comp (id'.prod (const 1))) id' hinit hstep
-    (bound := fun n => (n + 1) * (2 * ((n + 1) * (2 * (n + 1) + 1)) + 1))
-    (by
-      have h1 := (id' (encIn := encUnary)).polyBounded.add (.const 1)
-      have h2 := h1.mul (((PolyBounded.const 2).mul h1).add (.const 1))
-      exact h1.mul (((PolyBounded.const 2).mul h2).add (.const 1)))
+    (by polytime) id' (by polytime) (by polytime [Internal.pascalStep])
+    (bound := fun n => (n + 1) * (2 * ((n + 1) * (2 * (n + 1) + 1)) + 1)) (by growth_poly)
     (fun n k hk => by
       rcases pascalStep_iterate_spec n k with ⟨hlen, _, hrows⟩
       refine (length_encList_le encRow _
@@ -686,23 +658,15 @@ open ComputableInPolyTime
         rcases hrows i hi with ⟨hrlen, hrentry⟩
         refine (length_encList_le encNat _ (b := n + 1) fun x hx => ?_).trans (by rw [hrlen])
         obtain ⟨s, hs, rfl⟩ := List.getElem_of_mem hx
-        rw [hrentry s hs]; exact length_encNat_choose_le (by omega) s
-      · rw [hlen]; exact Nat.mul_le_mul_right _ (Nat.add_le_add_right hk 1))
+        rw [hrentry s hs]
+        exact length_encNat_choose_le (by omega) s
+      · rw [hlen]
+        exact Nat.mul_le_mul_right _ (Nat.add_le_add_right hk 1))
 
 /-- `subsetPairCount` is computable in polynomial time from `(n, q)` in unary. -/
 @[fun_prop, program_certificate] theorem subsetPairCount_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => subsetPairCount p.1 p.2) encParams encNat := by
-  have hfst := fst encUnary encUnary; have hsnd := snd encUnary encUnary
-  have hrow := (listGetD (encA := encList encNat) []).comp
-    ((pascalTable_polyTime.comp hfst).prod hfst)
-  have humin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hcnt := unary_add.comp ((humin.comp (hsnd.prod hfst)).prod (const 1))
-  have hbsum : ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
-  refine hbsum.comp (mapWithInput (range.comp hcnt) ?_); have hq_s := snd encParams encUnary
-  have hpow := binary_two_pow.comp hq_s
-  have hget := (listGetD (encA := encNat) 0).comp ((hrow.comp (fst encParams encUnary)).prod hq_s)
-  exact binary_mul' hpow hget
+  polytime [subsetPairCount]
 
 private theorem length_bucketState_le (rowN : List ℕ) (n j i L : ℕ)
     (hi : i ≤ n + 1) (hj_le : (encNat j).length ≤ L) (hn_le : n ≤ L) :
@@ -729,48 +693,26 @@ private theorem computableInPolyTime_bucketStep :
         (encProd (encList encNat) (encProd encNat (encSilentOption (encProd encUnary encNat))))
         encUnary)
       (encProd encNat (encSilentOption (encProd encUnary encNat))) := by
-  let encOpt := encSilentOption (encProd encUnary encNat); let encSt := encProd encNat encOpt
-  let encQ := encProd (encProd (encList encNat) encSt) encUnary
-  have hrow := (fst (encProd (encList encNat) encSt) encUnary).fst'
-  have hst := (fst (encProd (encList encNat) encSt) encUnary).snd'
-  have hs := snd (encProd (encList encNat) encSt) encUnary; have hrem := hst.fst'
-  have hcap := binary_mul' (binary_two_pow.comp hs)
-    ((listGetD (encA := encNat) 0).comp (hrow.prod hs))
-  have hsome := hrem.prod ((optionSome (encProd encUnary encNat)).comp (hs.prod hrem))
-  have hnone := (binary_sub' hrem hcap).prod
-    (const (encIn := encQ) (encOut := encOpt) (none : Option (ℕ × ℕ)))
-  have hinner : ComputableInPolyTime
-      (fun q : (List ℕ × (ℕ × Option (ℕ × ℕ))) × ℕ =>
-        if q.1.2.1 < 2 ^ q.2 * q.1.1.getD q.2 0 then (q.1.2.1, some (q.2, q.1.2.1))
-        else (q.1.2.1 - 2 ^ q.2 * q.1.1.getD q.2 0, none))
-      encQ encSt := by
-    dsimp only [encQ, encSt, encOpt]
-    simpa only [Function.comp_def, decide_eq_true_eq] using (binary_lt' hrem hcap).ite hsome hnone
-  exact hst.snd'.optionIsSome.ite hst hinner
+  polytime [Internal.bucketStep]
 
 private theorem computableInPolyTime_findBucket :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => Internal.findBucket p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd encParams encNat) encPascalTable)
       (encSilentOption (encProd encUnary encNat)) := by
-  let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
+  let encTab := encList (encList encNat)
+  let encIn := encProd (encProd encParams encNat) encTab
   let encSt := encProd encNat (encSilentOption (encProd encUnary encNat))
-  have hp1 := fst (encProd encParams encNat) encTab
-  have hn := hp1.fst'.fst'; have hq := hp1.fst'.snd'
-  have hpar := (listGetD (encA := encList encNat) []).comp
-    ((snd (encProd encParams encNat) encTab).prod hn)
-  have humin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hlist := range.comp (unary_add.comp ((humin.comp (hq.prod hn)).prod (const 1)))
-  have hinit : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => (p.1.2, (none : Option (ℕ × ℕ)))) encIn encSt :=
-    hp1.snd'.prod (const none)
-  have hfold := foldlWith (encA := encUnary) (encL := encList encUnary) (encP := encList encNat)
-    (encB := encSt) hpar hlist hinit computableInPolyTime_bucketStep
-    (B := fun p => 6 * (encIn p).length + 6) (((PolyBounded.const 6).mul .self).add (.const 6))
+  have hfold := foldlWith (encIn := encIn) (encA := encUnary) (encL := encList encUnary)
+    (encP := encList encNat) (encB := encSt)
+    (par := fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => p.2.getD p.1.1.1 [])
+    (list := fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => List.range (min p.1.1.2 p.1.1.1 + 1))
+    (init := fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => (p.1.2, (none : Option (ℕ × ℕ))))
+    (by polytime) (by polytime) (by polytime) computableInPolyTime_bucketStep
+    (B := fun p => 6 * (encIn p).length + 6) (by growth_poly)
     (fun p i hi => by
-      dsimp only [Function.comp_apply] at hi ⊢
-      rw [List.length_range] at hi; rw [List.take_range, Nat.min_eq_left hi]
+      rw [List.length_range] at hi
+      rw [List.take_range, Nat.min_eq_left hi]
       have hj_le : (encNat p.1.2).length ≤ (encIn p).length :=
         (length_le_encProd_right encParams encNat p.1).trans (length_le_encProd_left _ _ p)
       have hn_le : p.1.1.1 ≤ (encIn p).length := by
@@ -789,36 +731,22 @@ the table. -/
       (fun ((((n, k), rank), table) : ((ℕ × ℕ) × ℕ) × List (List ℕ)) =>
         Internal.unrankComb n k rank table)
       (encProd (encProd encParams encNat) encPascalTable) encBits := by
-  let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
+  let encTab := encList (encList encNat)
+  let encIn := encProd (encProd encParams encNat) encTab
   let encSt := encProd (encProd encUnary encNat) encBits
-  have hp1 := fst (encProd encParams encNat) encTab
-  have hstep : ComputableInPolyTime
-      (fun q : (List (List ℕ) × ((ℕ × ℕ) × List Bool)) × ℕ =>
-        Internal.unrankCombStep q.1.1 q.1.2 q.2)
-      (encProd (encProd encTab encSt) encUnary) encSt := by
-    have htab := (fst (encProd encTab encSt) encUnary).fst'
-    have hst := (fst (encProd encTab encSt) encUnary).snd'
-    have hm := snd (encProd encTab encSt) encUnary
-    have hk := hst.fst'.fst'; have hr := hst.fst'.snd'; have hbits := hst.snd'
-    have hc := (listGetD (encA := encNat) 0).comp
-      (((listGetD (encA := encList encNat) []).comp (htab.prod hm)).prod hk)
-    dsimp only [encSt]
-    simpa only [Internal.unrankCombStep, Function.comp_def, decide_eq_true_eq] using
-      (binary_lt' hr hc).ite ((hk.prod hr).prod (bitsAppend hbits (const [false])))
-        (((unary_sub.comp (hk.prod (const 1))).prod
-          (binary_sub' hr hc)).prod (bitsAppend hbits (const [true])))
-  have hinit : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => ((p.1.1.2, p.1.2), ([] : List Bool)))
-      encIn encSt := (hp1.fst'.snd'.prod hp1.snd').prod (const [])
   refine (foldlWith_of_bounded_growth (encIn := encIn) (encP := encTab) (encA := encUnary)
     (encL := encList encUnary) (encB := encSt) (par := Prod.snd)
     (list := fun p => (List.range p.1.1.1).reverse) (init := fun p => ((p.1.1.2, p.1.2), []))
-    (step := Internal.unrankCombStep) (snd (encProd encParams encNat) encTab)
-    (listReverseWithInput (range.comp hp1.fst'.fst')) hinit hstep
+    (step := Internal.unrankCombStep) (by polytime) (by polytime) (by polytime)
+    (by
+      unfold Internal.unrankCombStep Internal.UnrankCombState.k Internal.UnrankCombState.r
+        Internal.UnrankCombState.kr Internal.UnrankCombState.bits
+      exact ite_decide (by polytime) (by polytime) (by polytime))
     (growth := fun _ => 1) (.const 1) fun p state m _ => ?_).snd'
   simp only [encSt, Internal.unrankCombStep, Internal.UnrankCombState.k,
     Internal.UnrankCombState.r, Internal.UnrankCombState.kr,
-    Internal.UnrankCombState.bits]; split_ifs
+    Internal.UnrankCombState.bits]
+  split_ifs
   · enc_len
   · have : (encNat (state.1.2 - (p.2.getD m []).getD state.1.1 0)).length ≤
         (encNat state.1.2).length := by
@@ -830,18 +758,12 @@ private theorem computableInPolyTime_scatterMask :
     ComputableInPolyTime (fun p : List Bool × ℕ => Internal.scatterMask p.1 p.2)
       (encProd encBits encNat) encBits := by
   let encSt := encProd encNat encBits
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × Bool => Internal.scatterStep q.1 q.2)
-      (encProd encSt encBool) encSt := by
-    have hmask := (fst encSt encBool).fst'; have hbits := (fst encSt encBool).snd'
-    have hyes := (binary_div.comp (hmask.prod (const 2))).prod
-      (bitsAppend hbits (bitsCons (binary_testBit hmask (const 0)) (const [])))
-    exact (snd encSt encBool).ite hyes (hmask.prod (bitsAppend hbits (const [false])))
   refine (foldl_of_bounded_growth (encIn := encProd encBits encNat) (encA := encBool)
     (encL := encBits) (encB := encSt) (list := Prod.fst) (init := fun p => (p.2, []))
-    (step := Internal.scatterStep) (fst encBits encNat) ((snd encBits encNat).prod (const []))
-    hstep (growth := 1) fun state bitE => ?_).snd'
-  simp only [encSt, Internal.scatterStep]; cases bitE
+    (step := Internal.scatterStep) (by polytime) (by polytime)
+    (by polytime [Internal.scatterStep]) (growth := 1) fun state bitE => ?_).snd'
+  simp only [encSt, Internal.scatterStep]
+  cases bitE
   · enc_len [Bool.false_eq_true, ↓reduceIte]
   · have : (encNat (state.1 / 2)).length ≤ (encNat state.1).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size (Nat.div_le_self state.1 2)

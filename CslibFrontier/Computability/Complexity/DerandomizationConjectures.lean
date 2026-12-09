@@ -17,10 +17,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CircuitPRG
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Explicit logarithmic-seed pseudorandom generator conjectures
@@ -116,38 +113,12 @@ private theorem LogSeedPRGExists.BPP_subset_P (hPRG : LogSeedPRGExists)
   let seed : α → ℕ := fun x => c * (Nat.log 2 (M x + 1) + 1)
   let gen : α → List Bool → List Bool := fun x z => (G (M x, z)).take (p.eval (enc x).length)
   have hM_poly : ComputableInPolyTime M enc encUnary := by
-    let q : Polynomial ℕ := Polynomial.C cV * (Polynomial.X + 1) ^ aV + 1
-    have hq : M = fun x => q.eval (enc x).length := by
-      funext x
-      simp only [M, q, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-        Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-    rw [hq]
-    exact (unary_eval q).comp (encoding_length enc)
+    polytime [M]
   have hseed_poly : ComputableInPolyTime seed enc encUnary := by
-    have hlog : ComputableInPolyTime (fun x => Nat.log 2 (M x + 1) + 1) enc encUnary := by
-      have hraw := (unary_eval (Polynomial.X + 1)).comp
-        (unary_log_two.comp ((unary_eval (Polynomial.X + 1)).comp hM_poly))
-      have hfn : (fun x => Nat.log 2 (M x + 1) + 1) =
-          (fun n => (Polynomial.X + 1).eval n) ∘ Nat.log 2 ∘
-            (fun n => (Polynomial.X + 1).eval n) ∘ M := by
-        funext x
-        simp only [Function.comp_apply, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-      rw [hfn]
-      exact hraw
-    have hmul : seed = fun x => (Polynomial.C c * Polynomial.X).eval (Nat.log 2 (M x + 1) + 1) := by
-      funext x
-      simp only [seed, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-    rw [hmul]
-    exact (unary_eval (Polynomial.C c * Polynomial.X)).comp hlog
+    polytime [seed]
   have hgen_poly : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2)
       (encProd enc encBits) encBits := by
-    have hGcomp : ComputableInPolyTime (fun q : α × List Bool => G (M q.1, q.2))
-        (encProd enc encBits) encBits :=
-      hG.comp ((hM_poly.comp (fst enc encBits)).prod (snd enc encBits))
-    have hpcomp : ComputableInPolyTime (fun q : α × List Bool => p.eval (enc q.1).length)
-        (encProd enc encBits) encUnary :=
-      (unary_eval p).comp ((encoding_length enc).comp (fst enc encBits))
-    exact bitsTake.comp (hGcomp.prod hpcomp)
+    polytime [gen]
   have hbudget : PolyBounded (fun x => (enc x).length) fun x => 2 ^ seed x := by
     refine ⟨fun n => 2 ^ c * (cV * (n + 1) ^ aV + 2) ^ c, by fun_prop, fun x => ?_⟩
     calc

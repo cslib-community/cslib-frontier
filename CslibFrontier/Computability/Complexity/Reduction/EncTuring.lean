@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -20,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time Turing reductions between general encoded functions
@@ -249,9 +247,8 @@ theorem PolyTimeOracleProgram.substOracle {α Y : Type}
   obtain ⟨_, hcertA, hspecA⟩ := houter
   obtain ⟨k, m, machine, c, d, hrun⟩ := hcertA.exists_fin_run_pure_false
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
-  have hcount : ComputableInPolyTime (fun a => c * ((encA a).length + 1) ^ d) encA encUnary :=
-    ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-      (ComputableInPolyTime.encoding_length encA)).of_enc_eq fun a => by simp
+  have hcount : ComputableInPolyTime (fun a => c * ((encA a).length + 1) ^ d) encA encUnary := by
+    polytime
   have hinit : ComputableInPolyTime
       (fun a => Turing.MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit)
         machine.initial (encA a)) encA encFiniteConfig := by
@@ -319,23 +316,12 @@ theorem PolyTimeOracleProgram.substAnswersBits {α β Y : Type}
   have hdec_pt : ComputableInPolyTime decPair.decode encBits (encProd encB encNat) :=
     decPair.computableInPolyTime
   have hcond_pt : ComputableInPolyTime
-      (fun w => encProd encB encNat (decPair.decode w) == w) encBits encBool :=
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.encoding_comp hdec_pt)
-      ComputableInPolyTime.id').of_enc_eq fun w =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (beq_iff_eq.trans decide_eq_true_iff.symm))
+      (fun w => encProd encB encNat (decPair.decode w) == w) encBits encBool := by
+    polytime
   have htest_pt : ComputableInPolyTime
       (fun q : List Bool × ℕ => q.2.testBit (min q.2.size (decPair.decode q.1).2))
       (encProd encBits encNat) encBool := by
-    have hn := ComputableInPolyTime.snd encBits encNat
-    have hi := (ComputableInPolyTime.snd encB encNat).comp
-      (hdec_pt.comp (ComputableInPolyTime.fst encBits encNat))
-    have hbits : ComputableInPolyTime Nat.bits encNat encBits :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    have hsize : ComputableInPolyTime (fun q : List Bool × ℕ => q.2.size)
-        (encProd encBits encNat) encUnary := by
-      simpa only [Function.comp_def, Nat.size_eq_bits_len] using
-        ComputableInPolyTime.length_bits_comp (hbits.comp hn)
-    exact ComputableInPolyTime.binary_testBit hn (ComputableInPolyTime.binary_min_unary' hsize hi)
+    polytime
   refine houter.substOracle decY (inner := inner) ?_ fun O hO b i => ?_
   · have heq : (fun w => OracleComp.interpret ProbOracleComp.query (inner w)) =
         fun w => if encProd encB encNat (decPair.decode w) == w then
@@ -445,11 +431,10 @@ theorem EncTuringReducible.of_batchEncBits
     EncTuringReducible encA encB encY encZ f g := by
   let combineNat : α × List ℕ → ℕ := fun p =>
     delimCode encY (combine (p.1, p.2.map (decodeDelim decZ)))
-  have hcombineNat : ComputableInPolyTime combineNat (encProd encA (encList encNat)) encNat :=
-    (computableInPolyTime_delimCode encY).comp (hcombine.comp
-      ((ComputableInPolyTime.fst _ _).prod
-        ((ComputableInPolyTime.map (computableInPolyTime_decodeDelim decZ)).comp
-          (ComputableInPolyTime.snd _ _))))
+  have hcombineNat : ComputableInPolyTime combineNat (encProd encA (encList encNat)) encNat := by
+    have _ := computableInPolyTime_delimCode encY
+    have _ := computableInPolyTime_decodeDelim decZ
+    polytime [combineNat]
   have hnat : EncTuringReducible encA encB encNat encZ (fun a => delimCode encY (f a)) g :=
     PolyTimeOracleProgram.of_batchNatBits queries (fun a => bound a + 1) combineNat
       hqueries (by fun_prop) hcombineNat
@@ -520,11 +505,10 @@ theorem countingTuringReducible_of_encTuringReducible
     {f : α → ℕ} {g : β → ℕ} (hsize : ∀ b, (g b).size ≤ bound b)
     (hfg : EncTuringReducible encA encB encNat encNat f g) :
     CountingTuringReducible encA encB f g := by
-  have hg : CountingTuringReducible encB encB (fun b => delimCode encNat (g b)) g :=
-    PolyTimeOracleProgram.of_batchNatBits (fun b => [b]) bound
-      (fun p => delimCode encNat (p.2.headD 0)) (by fun_prop) hbound
-      ((computableInPolyTime_delimCode encNat).comp
-        ((ComputableInPolyTime.headD 0).comp (ComputableInPolyTime.snd _ _)))
+  have hg : CountingTuringReducible encB encB (fun b => delimCode encNat (g b)) g := by
+    have _ := computableInPolyTime_delimCode encNat
+    exact PolyTimeOracleProgram.of_batchNatBits (fun b => [b]) bound
+      (fun p => delimCode encNat (p.2.headD 0)) (by polytime) hbound (by polytime)
       (fun b b' hb' => by rw [List.mem_singleton.mp hb']; exact hsize b)
       fun _ => rfl
   exact hfg.substAnswersBits decB Decoder.nat hg

@@ -22,9 +22,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lis
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
@@ -1696,25 +1693,13 @@ theorem listSet_polyTime :
     MultiTapeTM.ComputableInPolyTime (fun (xs, idx, val) => xs.set idx val)
       (encProd (encList encNat) (encProd encNat encNat)) (encList encNat) := by
   open MultiTapeTM.ComputableInPolyTime in
-  let encIn := encProd (encList encNat) (encProd encNat encNat)
-  have hxs := fst (encList encNat) (encProd encNat encNat)
-  have hidx := (fst encNat encNat).comp (snd (encList encNat) (encProd encNat encNat))
-  have hval := (snd encNat encNat).comp (snd (encList encNat) (encProd encNat encNat))
-  have hzip : TMPoly (fun q : List ℕ × (ℕ × ℕ) => q.1.zipIdx 0) encIn
-      (encList (encProd encNat encUnary)) :=
-    (zipIdx encNat).comp hxs
-  have hbody : TMPoly
-      (fun r : (List ℕ × (ℕ × ℕ)) × (ℕ × ℕ) =>
-        if r.2.2 == r.1.2.1 then r.1.2.2 else r.2.1)
-      (encProd encIn (encProd encNat encUnary)) encNat := by
-    have hq := fst encIn (encProd encNat encUnary)
-    have hp := snd encIn (encProd encNat encUnary)
-    exact (beq (unary_to_binary.comp ((snd encNat encUnary).comp hp)) (hidx.comp hq)).ite'
-      (hval.comp hq) ((fst encNat encUnary).comp hp)
-  have hset : TMPoly (fun q : List ℕ × (ℕ × ℕ) =>
-      (q.1.zipIdx 0).map fun p => if p.2 == q.2.1 then q.2.2 else p.1) encIn (encList encNat) :=
-    mapWithInput hzip hbody
-  refine hset.of_enc_eq fun ⟨xs, idx, val⟩ => congrArg (encList encNat) ?_
+  refine (mapWithInput ((zipIdx encNat).comp (fst _ _))
+      ((beq (unary_to_binary.comp ((snd encNat encUnary).comp (snd _ _)))
+        (by polytime)).ite' (by polytime) (by polytime)) :
+      MultiTapeTM.ComputableInPolyTime (fun q : List ℕ × (ℕ × ℕ) =>
+        (q.1.zipIdx 0).map fun p => if p.2 == q.2.1 then q.2.2 else p.1)
+        (encProd (encList encNat) (encProd encNat encNat)) (encList encNat)).of_enc_eq
+    fun ⟨xs, idx, val⟩ => congrArg (encList encNat) ?_
   apply List.ext_getElem (by simp)
   intro j hj _
   simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, List.getElem_set]
@@ -2035,6 +2020,8 @@ private theorem dec_poly_of_W {α β : Type} {encA : α ↪ List Bool} {encB : �
       K ^ d * decSnapT (max D (k * d)) q + 4 * decSnapT (max D (k * d)) q + K ^ d + 4 := by ring
   omega
 
+attribute [local fun_prop] nat_fits_polyTime
+
 private theorem dec_hdr_poly :
     TMPoly (fun p : (ℕ × ℕ) × (ℕ × (List Bool × List Bool)) =>
       let maxPC := p.1.1; let r := p.1.2; let w := p.2.1
@@ -2044,31 +2031,7 @@ private theorem dec_hdr_poly :
         (pc, regs)))
       (encProd (encProd encNat encNat) (encProd encNat (encProd encBits encBits)))
       (encProd encBool (encProd encNat (encList encNat))) := by
-  open MultiTapeTM.ComputableInPolyTime in
-  let encA := encProd encNat encNat
-  let encB := encProd encNat (encProd encBits encBits)
-  have hmaxPC := (fst encNat encNat).comp (fst encA encB)
-  have hr := (snd encNat encNat).comp (fst encA encB)
-  have hw := (fst encNat (encProd encBits encBits)).comp (snd encA encB)
-  have hpair := (snd encNat (encProd encBits encBits)).comp (snd encA encB)
-  have hpc := bitsToNat.comp ((fst encBits encBits).comp hpair)
-  have hregs := (map bitsToNat).comp (computableInPolyTime_frames.comp
-    ((snd encBits encBits).comp hpair))
-  have hlen := unary_to_binary.comp ((length_list encNat).comp hregs)
-  have hfit_all : TMPoly (fun p : (ℕ × ℕ) × (ℕ × (List Bool × List Bool)) =>
-      ((frames p.2.2.2).map ofBits).all fun v => decide (Fits p.2.1 v))
-      (encProd encA encB) encBool := by
-    have hnot := anyWithEncoding (encA := encNat) (encL := encList encNat)
-      (htest := bool_not.comp (nat_fits_polyTime (fst encNat encNat) (snd encNat encNat)))
-      hw hregs
-    exact (bool_not.comp hnot).of_enc_eq fun p => congrArg encBool (by
-      have hall_any : ∀ (l : List ℕ) (f : ℕ → Bool), l.all f = !l.any fun x => !f x := by
-        intro l f; induction l with
-        | nil => rfl
-        | cons x t ih => cases f x <;> simp [ih]
-      simpa only [Function.comp_apply] using hall_any _ _)
-  have hok := bool_and' (bool_and' (binary_le' hpc hmaxPC) (decide_eq' hlen hr)) hfit_all
-  exact (hok.prod (hpc.prod hregs)).of_enc_eq fun _ => rfl
+  polytime [TMPoly]
 
 /-- `writesWFStep` is computable in polynomial time. -/
 private theorem writesWFStep_polyTime :
@@ -2076,21 +2039,14 @@ private theorem writesWFStep_polyTime :
       (fun p : (Bool × Bool × ℕ × ℕ) × RAMWriteEntry => writesWFStep p.1 p.2)
       (encProd (encProd encBool (encProd encBool (encProd encNat encNat))) encRAMWriteEntry)
       (encProd encBool (encProd encBool (encProd encNat encNat))) := by
-  open MultiTapeTM.ComputableInPolyTime in
-  let encS := encProd encBool (encProd encBool (encProd encNat encNat))
-  have hst := fst encS encRAMWriteEntry
-  have he := snd encS encRAMWriteEntry
-  have hok := (fst encBool _).comp hst
-  have h1 := (snd encBool _).comp hst
-  have hhp := (fst encBool (encProd encNat encNat)).comp h1
-  have h2 := (snd encBool (encProd encNat encNat)).comp h1
-  have hpa := (fst encNat encNat).comp h2
-  have hw := (snd encNat encNat).comp h2
-  have hea := encRAMWriteEntry_addr_polyTime he
-  have hev := encRAMWriteEntry_val_polyTime he
-  have hok' := bool_and' (bool_and' (bool_and' hok (bool_or' (bool_not.comp hhp)
-    (binary_lt' hpa hea))) (nat_fits_polyTime hw hea)) (nat_fits_polyTime hw hev)
-  exact (hok'.prod ((const true).prod (hea.prod hw))).of_enc_eq fun _ => rfl
+  refine (by polytime : MultiTapeTM.ComputableInPolyTime
+      (fun p : (Bool × Bool × ℕ × ℕ) × RAMWriteEntry =>
+        (p.1.1 && (!p.1.2.1 || decide (p.1.2.2.1 < p.2.addr)) &&
+          decide (Fits p.1.2.2.2 p.2.addr) && decide (Fits p.1.2.2.2 p.2.val),
+          (true, (p.2.addr, p.1.2.2.2))))
+      (encProd (encProd encBool (encProd encBool (encProd encNat encNat))) encRAMWriteEntry)
+      (encProd encBool (encProd encBool (encProd encNat encNat)))).of_enc_eq
+    fun ⟨⟨_, _, _, _⟩, _⟩ => rfl
 
 private theorem listMax_enc_le_encList {α : Type} (encA : α ↪ List Bool) (xs : List α) :
     listMax (fun a => (encA a).length) xs ≤ (encList encA xs).length := by
@@ -3015,62 +2971,56 @@ private theorem progGetD_polyTime (prog : List FlatAddInstr) :
   exact listGetD_binary (encA := encFlatAddInstr) (encL := encList encFlatAddInstr)
     faultFlatInstr (const prog) id'
 
+attribute [local fun_prop] nat_fits_polyTime
+
+@[local fun_prop]
+private theorem listGetD_binary_nat' {γ : Type} {enc : γ ↪ List Bool}
+    {xs : γ → List ℕ} {idx : γ → ℕ}
+    (hxs : MultiTapeTM.ComputableInPolyTime xs enc (encList encNat))
+    (hidx : MultiTapeTM.ComputableInPolyTime idx enc encNat) :
+    MultiTapeTM.ComputableInPolyTime (fun a => (xs a)[idx a]?.getD 0) enc encNat :=
+  (MultiTapeTM.ComputableInPolyTime.listGetD_binary (encA := encNat) (encL := encList encNat)
+    0 hxs hidx).of_enc_eq fun _ => congrArg encNat (List.getD_eq_getElem?_getD ..)
+
+@[local fun_prop]
+private theorem listSet_polyTime' {γ : Type} {enc : γ ↪ List Bool}
+    {xs : γ → List ℕ} {idx val : γ → ℕ}
+    (hxs : MultiTapeTM.ComputableInPolyTime xs enc (encList encNat))
+    (hidx : MultiTapeTM.ComputableInPolyTime idx enc encNat)
+    (hval : MultiTapeTM.ComputableInPolyTime val enc encNat) :
+    MultiTapeTM.ComputableInPolyTime (fun a => (xs a).set (idx a) (val a))
+      enc (encList encNat) := by
+  have _ := listSet_polyTime
+  polytime
+
 private theorem blockSimCore_polyTime (prog : List FlatAddInstr) :
     TMPoly (fun q : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) =>
       blockSimCore prog ⟨q.1.1, q.1.2.1, 0, [], q.1.2.2.1, q.1.2.2.2, []⟩ q.2.1 q.2.2)
       (encProd (encProd encBool (encProd encNat (encProd encNat (encList encNat))))
         (encProd encNat encBool))
       (encProd encBool (encProd encNat (encList encNat))) := by
-  open MultiTapeTM.ComputableInPolyTime in
-  let encL := encProd encBool (encProd encNat (encProd encNat (encList encNat)))
-  let encR := encProd encNat encBool
-  have hL := fst encL encR
-  have hR := snd encL encR
-  have hok := (fst encBool _).comp hL
-  have hL1 := (snd encBool _).comp hL
-  have hw := (fst encNat _).comp hL1
-  have hL2 := (snd encNat _).comp hL1
-  have hpc := (fst encNat (encList encNat)).comp hL2
-  have hregs := (snd encNat (encList encNat)).comp hL2
-  have hlook := (fst encNat encBool).comp hR
-  have hhas := (snd encNat encBool).comp hR
-  have hins := (progGetD_polyTime prog).comp hpc
+  dsimp only [TMPoly, blockSimCore]
+  have hins : MultiTapeTM.ComputableInPolyTime
+      (fun q : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) => prog.getD q.1.2.2.1 faultFlatInstr)
+      (encProd (encProd encBool (encProd encNat (encProd encNat (encList encNat))))
+        (encProd encNat encBool)) encFlatAddInstr :=
+    (progGetD_polyTime prog).comp
+      (g := fun q : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) => q.1.2.2.1) (by polytime)
   have htag := encFlatAddInstr_tag_polyTime hins
-  have ha := encFlatAddInstr_a_polyTime hins
-  have hb := encFlatAddInstr_b_polyTime hins
-  have hc := encFlatAddInstr_c_polyTime hins
-  have hva := listGetD_binary (encA := encNat) (encL := encList encNat) 0 hregs ha
-  have hvb := listGetD_binary (encA := encNat) (encL := encList encNat) 0 hregs hb
-  have hvc := listGetD_binary (encA := encNat) (encL := encList encNat) 0 hregs hc
-  have hpc1 := binary_add' hpc (const 1)
-  have hF : TMPoly (fun _ : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) => false)
-      (encProd encL encR) encBool := const false
-  have hT : TMPoly (fun _ : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) => true)
-      (encProd encL encR) encBool := const true
-  have hfail := hF.prod (hpc.prod hregs)
-  have h0 := (nat_fits_polyTime hw hb).ite'
-    (hT.prod (hpc1.prod (listSet_polyTime.comp (hregs.prod (ha.prod hb))))) hfail
-  have h1 := hT.prod (hpc1.prod (listSet_polyTime.comp (hregs.prod (ha.prod hvb))))
-  have hadd := binary_add' hvb hvc
-  have h2 := (nat_fits_polyTime hw hadd).ite'
-    (hT.prod (hpc1.prod (listSet_polyTime.comp (hregs.prod (ha.prod hadd))))) hfail
-  have hsub := binary_sub' hvb hvc
-  have h3 := hT.prod (hpc1.prod (listSet_polyTime.comp (hregs.prod (ha.prod hsub))))
-  have h4 := hT.prod (hpc1.prod (listSet_polyTime.comp (hregs.prod (ha.prod hlook))))
-  have h5 := hhas.ite' (hT.prod (hpc1.prod hregs)) hfail
-  have h6 := hT.prod (ha.prod hregs)
-  have h7 := hT.prod (((beq hva hvb).ite' hc hpc1).prod hregs)
-  have h8 := hT.prod (((binary_lt' hva hvb).ite' hc hpc1).prod hregs)
-  have hbody := (beq htag (const 0)).ite' h0 <|
-    (beq htag (const 1)).ite' h1 <|
-    (beq htag (const 2)).ite' h2 <|
-    (beq htag (const 3)).ite' h3 <|
-    (beq htag (const 4)).ite' h4 <|
-    (beq htag (const 5)).ite' h5 <|
-    (beq htag (const 6)).ite' h6 <|
-    (beq htag (const 7)).ite' h7 <|
-    (beq htag (const 8)).ite' h8 hfail
-  exact ((bool_not.comp hok).ite' hfail hbody).of_enc_eq fun _ => rfl
+  refine MultiTapeTM.ComputableInPolyTime.ite' (by polytime) (by polytime) ?_
+  iterate 8
+    refine MultiTapeTM.ComputableInPolyTime.ite'
+      (MultiTapeTM.ComputableInPolyTime.beq htag (.const _)) (by polytime) ?_
+  refine MultiTapeTM.ComputableInPolyTime.ite'
+    (MultiTapeTM.ComputableInPolyTime.beq htag (.const _)) ?_ (by polytime)
+  have _ : MultiTapeTM.ComputableInPolyTime
+      (fun q : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) =>
+        decide (q.1.2.2.2[(prog[q.1.2.2.1]?.getD faultFlatInstr).a]?.getD 0 <
+          q.1.2.2.2[(prog[q.1.2.2.1]?.getD faultFlatInstr).b]?.getD 0))
+      (encProd (encProd encBool (encProd encNat (encProd encNat (encList encNat))))
+        (encProd encNat encBool)) encBool :=
+    MultiTapeTM.ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
+  polytime
 
 /-- Single-step width measure for `BlockSimState` (independent of list lengths `inputPrefix` /
 `memTable`). -/

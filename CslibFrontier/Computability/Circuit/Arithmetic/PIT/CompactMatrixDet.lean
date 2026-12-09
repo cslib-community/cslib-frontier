@@ -13,10 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SDIT
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Data.List.GetD
 
@@ -287,23 +284,7 @@ theorem hasCircuit_compactRatMatrix_submatrix_det (A : SymbolicLinearMatrix) {k 
 /-- `symbolicRankSizeBound` is computable in polynomial time on `MultiTapeTM`. -/
 theorem computableInPolyTime_symbolicRankSizeBound :
     ComputableInPolyTime symbolicRankSizeBound encSymbolicLinearMatrix encUnary := by
-  unfold symbolicRankSizeBound
-  have hdim : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.dim)
-      encSymbolicLinearMatrix encUnary :=
-    encSymbolicLinearMatrix_dim_polyTime ComputableInPolyTime.id'
-  have hterms : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.terms.length)
-      encSymbolicLinearMatrix encUnary :=
-    (ComputableInPolyTime.length_list encSymbolicMatrixTerm).comp
-      (encSymbolicLinearMatrix_terms_polyTime ComputableInPolyTime.id')
-  have hleft : ComputableInPolyTime
-      (fun A : SymbolicLinearMatrix =>
-        3 * A.dim ^ 4 + 4 + A.dim * A.dim * (4 * A.terms.length + 1))
-      encSymbolicLinearMatrix encUnary := by fun_prop
-  have hright : ComputableInPolyTime
-      (fun A : SymbolicLinearMatrix => max A.dim A.terms.length)
-      encSymbolicLinearMatrix encUnary :=
-    ComputableInPolyTime.unary_max.comp (hdim.prod hterms)
-  exact ComputableInPolyTime.unary_max.comp (hleft.prod hright)
+  polytime [symbolicRankSizeBound]
 
 private def sditEntry (p : SymbolicLinearMatrix × List ℤ) (i j : ℕ) : ℤ :=
   (p.1.terms.map fun t =>
@@ -315,68 +296,8 @@ private def sditEntry (p : SymbolicLinearMatrix × List ℤ) (i j : ℕ) : ℤ :
 theorem computableInPolyTime_sditEvalRows :
     ComputableInPolyTime (fun p : SymbolicLinearMatrix × List ℤ => sditEvalRows p.1 p.2)
       (encProd encSymbolicLinearMatrix (encList encIntBin)) encIntTable := by
-  let encCtx := encProd encSymbolicLinearMatrix (encList encIntBin)
-  let encIdx := encProd (encProd encCtx encUnary) encUnary
-  let encStep := encProd encIdx encSymbolicMatrixTerm
-  have hA_ctx : ComputableInPolyTime (fun p : SymbolicLinearMatrix × List ℤ => p.1)
-      encCtx encSymbolicLinearMatrix := ComputableInPolyTime.fst _ _
-  have hy_ctx : ComputableInPolyTime (fun p : SymbolicLinearMatrix × List ℤ => p.2)
-      encCtx (encList encIntBin) := ComputableInPolyTime.snd _ _
-  have hctx_idx : ComputableInPolyTime
-      (fun q : TableIndex (SymbolicLinearMatrix × List ℤ) => q.ctx) encIdx encCtx :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hi_idx : ComputableInPolyTime
-      (fun q : TableIndex (SymbolicLinearMatrix × List ℤ) => q.row) encIdx encUnary :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-  have hj_idx : ComputableInPolyTime
-      (fun q : TableIndex (SymbolicLinearMatrix × List ℤ) => q.col) encIdx encUnary :=
-    ComputableInPolyTime.snd _ _
-  have hidx_s : ComputableInPolyTime
-      (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm => r.1)
-      encStep encIdx := ComputableInPolyTime.fst _ _
-  have ht_s : ComputableInPolyTime
-      (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm => r.2)
-      encStep encSymbolicMatrixTerm := ComputableInPolyTime.snd _ _
-  have hA_s := hA_ctx.comp (hctx_idx.comp hidx_s)
-  have hy_s := hy_ctx.comp (hctx_idx.comp hidx_s)
-  have hterms_idx := encSymbolicLinearMatrix_terms_polyTime (hA_ctx.comp hctx_idx)
-  have hvars_s : ComputableInPolyTime
-      (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm =>
-        r.1.ctx.1.terms.map (·.var)) encStep (encList encNat) :=
-    (ComputableInPolyTime.map (encSymbolicMatrixTerm_var_polyTime ComputableInPolyTime.id')).comp
-      (encSymbolicLinearMatrix_terms_polyTime hA_s)
-  have hvarIdx_s := ComputableInPolyTime.idxOfWithInput hvars_s
-    (encSymbolicMatrixTerm_var_polyTime ht_s)
-  have hyGet_s := ComputableInPolyTime.listGetDWithInput hy_s hvarIdx_s (0 : ℤ)
-  have hprod_s := ComputableInPolyTime.intBin_mul'
-    (encSymbolicMatrixTerm_coeff_polyTime ht_s) hyGet_s
-  have hrowEq : ComputableInPolyTime
-      (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm =>
-        r.2.row == r.1.row) encStep encBool :=
-    (encSymbolicMatrixTerm_row_polyTime ht_s).beq
-      (ComputableInPolyTime.unary_to_binary.comp (hi_idx.comp hidx_s))
-  have hcolEq : ComputableInPolyTime
-      (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm =>
-        r.2.col == r.1.col) encStep encBool :=
-    (encSymbolicMatrixTerm_col_polyTime ht_s).beq
-      (ComputableInPolyTime.unary_to_binary.comp (hj_idx.comp hidx_s))
-  have htermVal : ComputableInPolyTime
-      (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm =>
-        if (r.2.row == r.1.row && r.2.col == r.1.col) = true then
-          r.2.coeff * r.1.ctx.2.getD ((r.1.ctx.1.terms.map (·.var)).idxOf r.2.var) 0
-        else 0) encStep encIntBin := by
-    have hcond : ComputableInPolyTime
-        (fun r : TableIndex (SymbolicLinearMatrix × List ℤ) × SymbolicMatrixTerm =>
-          r.2.row == r.1.row && r.2.col == r.1.col) encStep encBool := by fun_prop
-    exact ComputableInPolyTime.ite hcond hprod_s
-      (ComputableInPolyTime.const (encOut := encIntBin) 0)
-  have hentry : ComputableInPolyTime
-      (fun q : TableIndex (SymbolicLinearMatrix × List ℤ) => sditEntry q.ctx q.row q.col)
-      encIdx encIntBin :=
-    ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput hterms_idx htermVal)
-  have hdim_ctx : ComputableInPolyTime (fun p : SymbolicLinearMatrix × List ℤ => p.1.dim)
-      encCtx encUnary := encSymbolicLinearMatrix_dim_polyTime hA_ctx
-  exact (computableInPolyTime_tabulateTable (g := sditEntry) hdim_ctx hdim_ctx hentry).of_enc_eq
+  exact (computableInPolyTime_tabulateTable (g := sditEntry) (by polytime) (by polytime)
+    (by polytime [sditEntry, TableIndex.ctx, TableIndex.row, TableIndex.col])).of_enc_eq
     fun _ => rfl
 
 end Cslib.Circuits.Arithmetic

@@ -16,15 +16,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -120,32 +115,18 @@ theorem computableInPolyTime_clmulWord :
   let step : ℕ → ℕ → Bool → ℕ := fun a acc bit => (2 * acc) ^^^ (if bit then a else 0)
   have hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool => step q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encNat) encBool) encNat := by
-    have hq := fst (encProd encNat encNat) encBool
-    have ha := (fst encNat encNat).comp hq
-    have hacc := (snd encNat encNat).comp hq
-    have hbit := snd (encProd encNat encNat) encBool
-    have hmul2 := binary_mul' (const 2) hacc
-    have hcond := ite' hbit ha (const 0)
-    exact (binary_xor' hmul2 hcond).of_enc_eq fun _ => rfl
-  have hsz1 : PolyBounded (fun p : ℕ × ℕ => (encProd encNat encNat p).length)
-      (fun p : ℕ × ℕ => p.1.size) :=
-    (binary_size.comp (fst encNat encNat)).polyBounded
-  have hsz2 : PolyBounded (fun p : ℕ × ℕ => (encProd encNat encNat p).length)
-      (fun p : ℕ × ℕ => p.2.size) :=
-    (binary_size.comp (snd encNat encNat)).polyBounded
+    polytime [step]
   have hfold := (foldlWith_spec (encIn := encProd encNat encNat) (encA := encBool)
     (encB := encNat) (encL := encBits) (encP := encNat)
     (par := Prod.fst) (list := fun p : ℕ × ℕ => p.2.bits.reverse)
     (init := fun _ => 0) (step := step)
-    (fst encNat encNat) (bitsReverse.comp (natBits.comp (snd encNat encNat)))
-    (const 0) hstep
+    (fst encNat encNat) (by polytime) (const 0) hstep
     (fun p pref st => st < 2 ^ (pref.length + p.1.size))
     (by intro p; simp)
     (fun p pref st bit _ hst => by
       simp only [step, List.length_append, List.length_singleton]
       exact (clmulWord_step_lt bit hst).trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
-    (size := fun p => p.1.size + p.2.size + 1)
-    ((hsz1.add hsz2).add (PolyBounded.const 1))
+    (size := fun p => (encNat p.1).length + (encNat p.2).length + 1) (by growth_poly)
     (fun p pref st hpref hst => by
       have hlen : pref.length ≤ p.2.bits.length := by simpa using hpref.length_le
       have hlen2 : pref.length ≤ p.2.size := Nat.size_eq_bits_len p.2 ▸ hlen
@@ -198,23 +179,7 @@ code `c`. -/
 theorem computableInPolyTime_reduceTrinomialWord :
     ComputableInPolyTime (fun p : ℕ × ℕ => reduceTrinomialWord p.1 p.2)
       (encProd encUnary encNat) encNat := by
-  have hr := fst encUnary encNat
-  have hc := snd encUnary encNat
-  have h2r : ComputableInPolyTime (fun p : ℕ × ℕ => 2 * p.1) (encProd encUnary encNat) encUnary :=
-    unary_mul.comp ((const 2).prod hr)
-  have h3r : ComputableInPolyTime (fun p : ℕ × ℕ => 3 * p.1) (encProd encUnary encNat) encUnary :=
-    unary_mul.comp ((const 3).prod hr)
-  have hpr : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ p.1) (encProd encUnary encNat) encNat :=
-    binary_two_pow.comp hr
-  have hp2r : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ (2 * p.1))
-      (encProd encUnary encNat) encNat :=
-    binary_two_pow.comp h2r
-  have hc3 := binary_shiftRight' hc (unary_to_binary.comp h3r)
-  have hc2 := binary_and' (binary_shiftRight' hc (unary_to_binary.comp h2r))
-    (binary_sub' hpr (const 1))
-  have hcLow := binary_and' hc (binary_sub' hp2r (const 1))
-  have hmul := binary_mul' hc2 hpr
-  exact (binary_xor' (binary_xor' (binary_xor' hcLow hc3) hc2) hmul).of_enc_eq fun _ => rfl
+  polytime [reduceTrinomialWord]
 
 /-- Field multiplication in `TrinomialField t` parameterized by the unary half-degree `r = 3 ^ t`,
 masking operands to `2 * r` bits so the output is unconditionally `< 2 ^ (2 * r)`. -/
@@ -253,16 +218,9 @@ theorem trinomialMul_equivFin (t : ℕ) (x y : TrinomialField t) :
 theorem computableInPolyTime_trinomialMul :
     ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => trinomialMul p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encNat encNat)) encNat := by
-  have hr := fst encUnary (encProd encNat encNat)
-  have hab := snd encUnary (encProd encNat encNat)
-  have ha := (fst encNat encNat).comp hab
-  have hb := (snd encNat encNat).comp hab
-  have hm := binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr))) (const 1)
-  have ha' := binary_and' ha hm
-  have hb' := binary_and' hb hm
-  have hcl := computableInPolyTime_clmulWord.comp (ha'.prod hb')
-  refine (computableInPolyTime_reduceTrinomialWord.comp (hr.prod hcl)).of_enc_eq fun _ => ?_
-  simp only [Function.comp_apply, trinomialMul]
+  have _ := computableInPolyTime_clmulWord
+  have _ := computableInPolyTime_reduceTrinomialWord
+  polytime [trinomialMul]
 
 /-- Masked Horner evaluation in `TrinomialField` parameterized by half-degree `r`, keeping all
 intermediate words strictly `< 2 ^ (2 * r)`. -/
@@ -315,32 +273,21 @@ theorem computableInPolyTime_trinomialHornerWord :
       (encProd encUnary (encProd (encList encNat) encNat)) encNat := by
   let encIn := encProd encUnary (encProd (encList encNat) encNat)
   let encP := encProd encUnary (encProd encNat encNat)
-  have hr : ComputableInPolyTime (fun p : ℕ × List ℕ × ℕ => p.1) encIn encUnary := fst _ _
-  have hcs : ComputableInPolyTime (fun p : ℕ × List ℕ × ℕ => p.2.1) encIn (encList encNat) :=
-    (snd _ _).fst'
-  have ha : ComputableInPolyTime (fun p : ℕ × List ℕ × ℕ => p.2.2) encIn encNat :=
-    (snd _ _).snd'
-  have hmask : ComputableInPolyTime (fun p : ℕ × List ℕ × ℕ => 2 ^ (2 * p.1) - 1) encIn encNat :=
-    binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr))) (const 1)
-  have hpar : ComputableInPolyTime
-      (fun p : ℕ × List ℕ × ℕ => (p.1, (2 ^ (2 * p.1) - 1, p.2.2 &&& (2 ^ (2 * p.1) - 1))))
-      encIn encP :=
-    hr.prod (hmask.prod (binary_and' ha hmask))
   let hstepFn (par : ℕ × ℕ × ℕ) (acc c : ℕ) : ℕ :=
     (c &&& par.2.1) ^^^ reduceTrinomialWord par.1 (clmul acc par.2.2)
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ × ℕ) × ℕ) × ℕ => hstepFn q.1.1 q.1.2 q.2)
       (encProd (encProd encP encNat) encNat) encNat := by
-    have hq1 := fst (encProd encP encNat) encNat
-    have hp := hq1.fst'
-    have hacc := hq1.snd'
-    have hc := snd (encProd encP encNat) encNat
-    exact binary_xor' (binary_and' hc hp.snd'.fst')
-      (computableInPolyTime_reduceTrinomialWord.comp
-        (hp.fst'.prod (computableInPolyTime_clmul.comp (hacc.prod hp.snd'.snd'))))
-  have hfold := foldlWith (encA := encNat) (encL := encList encNat) (encB := encNat) (encP := encP)
-    (step := hstepFn) hpar ((listReverse encNat).comp hcs) (const 0) hstep
-    (B := fun p => 2 * p.1) (PolyBounded.mul (.const 2) hr.polyBounded) fun p i _ => by
+    have _ := computableInPolyTime_reduceTrinomialWord
+    have _ := computableInPolyTime_clmul
+    polytime [hstepFn]
+  have hfold := foldlWith (encIn := encIn) (encA := encNat) (encL := encList encNat)
+    (encB := encNat) (encP := encP)
+    (par := fun p : ℕ × List ℕ × ℕ =>
+      (p.1, (2 ^ (2 * p.1) - 1, p.2.2 &&& (2 ^ (2 * p.1) - 1))))
+    (list := fun p : ℕ × List ℕ × ℕ => p.2.1.reverse)
+    (init := fun _ => 0) (step := hstepFn) (by polytime) (by polytime) (const 0) hstep
+    (B := fun p => 2 * p.1) (by growth_poly) fun p i _ => by
       have hsub := trinomialHornerWord_lt p.1 ((p.2.1.reverse).take i).reverse p.2.2
       have hsize :
           (((p.2.1.reverse).take i).foldl
@@ -360,14 +307,10 @@ theorem computableInPolyTime_threePow_trinomialStepAux :
   let step (st : ℕ × ℕ) : ℕ × ℕ := if st.1 ≤ 2 then st else ((st.1 + 2) / 3, 3 * st.2)
   have hstep : ComputableInPolyTime step
       (encProd encUnary encUnary) (encProd encUnary encUnary) := by
-    have hs1 := fst encUnary encUnary
-    have hs2 := snd encUnary encUnary
-    exact (unary_le' hs1 (const 2)).ite_decide id'
-      ((unary_div.comp ((unary_add.comp (hs1.prod (const 2))).prod (const 3))).prod
-        (unary_mul.comp ((const 3).prod hs2)))
+    polytime [step]
   obtain ⟨heff, hspec⟩ := iterate_spec (count := id) (init := fun B : ℕ => (B, 1))
     (step := step) (encIn := encUnary) (encState := encProd encUnary encUnary)
-    id' (id'.prod (const 1)) hstep
+    id' (by polytime) hstep
     (fun B i st =>
       st.1 ≤ B ∧ (st.1 ≤ 2 ∨ st.1 + i ≤ B) ∧
       st.2 * 3 ^ Cslib.Probability.trinomialStepAux st.1 =
@@ -384,9 +327,7 @@ theorem computableInPolyTime_threePow_trinomialStepAux :
         refine ⟨by omega, Or.inr (by omega), ?_⟩
         rw [htr, pow_succ] at h
         linarith [h.2.2])
-    (size := fun B => 6 * B + 12)
-    (PolyBounded.of_forall_le 12 1 fun B => by
-      simp only [encUnary_apply, List.length_replicate, pow_one]; omega)
+    (size := fun B => 6 * B + 12) (by growth_poly)
     (fun B _ st _ h => by
       simp only [length_encProd, encUnary_apply, List.length_replicate]
       have h3le : st.2 ≤ 3 ^ Cslib.Probability.trinomialStepAux B :=
@@ -407,20 +348,9 @@ theorem computableInPolyTime_bitListToCodes :
     ComputableInPolyTime (fun p : ℕ × ℕ × List Bool =>
         Cslib.Probability.bitListToCodes p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encUnary encBits)) (encList encNat) := by
-  let encIn := encProd encUnary (encProd encUnary encBits)
-  have hq : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => p.1) encIn encUnary := fst _ _
-  have hk : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => p.2.1) encIn encUnary :=
-    (snd _ _).fst'
-  have hx : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => p.2.2) encIn encBits :=
-    (snd _ _).snd'
-  have hlsb : ComputableInPolyTime BitString.lsbValue encBits encNat :=
+  have _ : ComputableInPolyTime BitString.lsbValue encBits encNat :=
     (bitsBinaryValue.comp bitsReverse).of_enc_eq fun w =>
       congrArg encNat (BitString.lsbValue_eq_binaryValue_reverse w)
-  refine mapWithInput (range.comp hk) ?_
-  have hp := fst encIn encUnary
-  have hj := snd encIn encUnary
-  exact hlsb.comp
-    (bitsTakeWithInput (bitsDropWithInput (hx.comp hp) (unary_mul.comp (hj.prod (hq.comp hp))))
-      (hq.comp hp))
+  polytime [Cslib.Probability.bitListToCodes]
 
 end Cslib

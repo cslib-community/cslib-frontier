@@ -16,15 +16,12 @@ import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Orthogonal vectors hardness of diameter two versus three
@@ -821,15 +818,7 @@ theorem computableInPolyTime_parseEmit {β : Type} {enc : β ↪ List Bool} {f :
     (hg : ComputableInPolyTime (fun p : ParseState × Bool => g p.1.inSecond p.1.vec)
       (encProd encParseState encBool) (encList enc)) :
     ComputableInPolyTime (parseEmit f g) (encProd encParseState encBool) (encList enc) := by
-  have hnil : ComputableInPolyTime (fun _ : ParseState × Bool => ([] : List β))
-      (encProd encParseState encBool) (encList enc) := by fun_prop
-  have hc₁ : ComputableInPolyTime (fun p : ParseState × Bool => !p.1.inSecond && !p.1.afterOuter)
-      (encProd encParseState encBool) encBool := by fun_prop
-  have hc₂ : ComputableInPolyTime (fun p : ParseState × Bool => p.1.expectBit)
-      (encProd encParseState encBool) encBool := by fun_prop
-  have hc₃ : ComputableInPolyTime (fun p : ParseState × Bool => p.2)
-      (encProd encParseState encBool) encBool := by fun_prop
-  exact ite' hc₁ hnil (ite' hc₂ hf (ite' hc₃ hnil hg))
+  polytime [parseEmit]
 
 open ComputableInPolyTime in
 /-- **One pass of the parser** over an encoded instance runs within time `L (log L) ^ D` on inputs

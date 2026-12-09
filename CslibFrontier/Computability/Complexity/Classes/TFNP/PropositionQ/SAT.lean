@@ -74,22 +74,17 @@ private theorem exists_padded {M : NPRelation encBits} (hM : ∀ x, x ∈ M.lang
   classical
   obtain ⟨r⟩ := CookLevin.SAT_levinHard encBits M
   have hto := r.computableInPolyTime_toFun
-  have hpad : ComputableInPolyTime (fun x => SAT.pad (r.toFun x) x) encBits encCNF :=
-    SAT.computableInPolyTime_pad.comp' (hto.prod ComputableInPolyTime.id')
   have hback := r.computableInPolyTime_backwardWitness
-  have hσ : ComputableInPolyTime (fun p : (List Bool × List Bool) × ℕ =>
-      SAT.assignment (SAT.pad (r.toFun p.1.1) p.1.1) p.1.2 p.2)
-      (encProd (encProd encBits encBits) encNat) encBool :=
-    SAT.computableInPolyTime_assignment.comp' (((hpad.comp' ((ComputableInPolyTime.fst _ _).comp'
-      (.fst _ _))).prod ((ComputableInPolyTime.snd _ _).comp' (.fst _ _))).prod (.snd _ _))
+  have _ := SAT.computableInPolyTime_pad
+  have _ := SAT.computableInPolyTime_unpad
+  have _ := SAT.computableInPolyTime_assignment
   refine ⟨fun x => SAT.pad (r.toFun x) x,
     fun ψ => decide (SAT.pad (r.toFun (SAT.unpad ψ)) (SAT.unpad ψ) = ψ),
     fun xw => r.backwardWitness (xw.1, SAT.padCertificate (r.toFun xw.1)
       ((r.toFun xw.1).vars.map (SAT.assignment (SAT.pad (r.toFun xw.1) xw.1) xw.2))),
-    hpad, decide_eq' (hpad.comp' SAT.computableInPolyTime_unpad) ComputableInPolyTime.id',
+    by polytime, by polytime,
     hback.comp' ((ComputableInPolyTime.fst _ _).prod (SAT.computableInPolyTime_padCertificate
-      (hto.comp' (.fst _ _)) (mapToBitsWithInput
-        (SAT.computableInPolyTime_vars.comp' (hto.comp' (.fst _ _))) hσ))),
+      (by polytime) (mapToBitsWithInput (by polytime) (by polytime)))),
     fun ψ hψ => ?_, fun x => by simp [SAT.unpad_pad],
     fun x w hw => r.isWitness_backwardWitness x _ (SAT.isWitness_padCertificate ?_)⟩
   · rw [← of_decide_eq_true hψ]
@@ -163,9 +158,8 @@ theorem propositionQ_iff_SAT_translate {O : Set (List Bool)} (hO : O ∈ P encBi
     ComputableInPolyTime.id'.encoding_comp
   -- At `delimit (encCNF φ) ++ c`: a satisfying assignment of `φ` when `c` is accepted.
   let φ' : List Bool → CNF ℕ := fun y => cnfDecoder.decode (undelimit y)
-  have hφ' : ComputableInPolyTime φ' encBits encCNF := hdec.comp' (by fun_prop)
-  have hencφ' : ComputableInPolyTime (fun y => encCNF (φ' y)) encBits encBits :=
-    hφ'.encoding_comp
+  have hφ' : ComputableInPolyTime φ' encBits encCNF := by polytime [φ']
+  have hencφ' : ComputableInPolyTime (fun y => encCNF (φ' y)) encBits encBits := hφ'.encoding_comp
   have hlen : ComputableInPolyTime (fun yw : List Bool × List Bool =>
       decide ((dropDelimited yw.1).length = R.certLength.eval (encCNF (φ' yw.1)).length))
       (encProd encBits encBits) encBool :=

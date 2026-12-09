@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Fagin.Verifier
 public import CslibFrontier.Logics.FirstOrder.Encoding.Sum
 public import CslibFrontier.Logics.SecondOrder.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.ModelTheory.Basic
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Materializing existential relation witnesses
@@ -169,16 +168,7 @@ open ComputableInPolyTime
 theorem computableInPolyTime_witnessTable (i : Φ.Var) :
     ComputableInPolyTime (fun p : EncodedStructure × List Bool => ℓ.witnessTable p.1 p.2 i)
       (encProd encStructure encBits) encBits := by
-  unfold witnessTable
-  refine mapToBitsWithInput (range.comp ((unary_pow _).comp
-    ((fst encUnary (encList encBits)).comp (fst encStructure encBits)))) ?_
-  refine bitsGetDWithInput
-    ((snd encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)) ?_ false
-  unfold position
-  exact unary_add' (unary_mul' (const (ℓ.block i : ℕ))
-    ((unary_pow ℓ.degree).comp ((encoding_length encStructure).comp
-      ((fst encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)))))
-    (snd (encProd encStructure encBits) encUnary)
+  polytime [witnessTable, position]
 
 /-- The entire witness expansion is computed by an actual polynomial-time machine on the input
 and certificate. No well-formedness or certificate-length premise is needed for its running time. -/

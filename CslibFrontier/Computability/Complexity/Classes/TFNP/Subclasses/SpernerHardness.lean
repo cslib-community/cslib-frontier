@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Sperner
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.FinEnum
 import Mathlib.Tactic.FinCases
 
@@ -1025,13 +1023,9 @@ private theorem computableInPolyTime_mod16 {α : Type} {enc : α ↪ List Bool} 
     (hf : ComputableInPolyTime f enc encNat) :
     ComputableInPolyTime (fun a => (⟨f a % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16))
       enc (encFinEnum (Fin 16)) := by
-  have hmin : ComputableInPolyTime (fun a => min 15 (f a &&& 15)) enc encUnary :=
-    binary_min_unary' (const 15) (binary_and' hf (const 15))
-  have hmin_eq (x : ℕ) : min 15 (x &&& 15) = x % 16 := by
-    rw [show x &&& 15 = x % 16 by simpa using Nat.and_two_pow_sub_one_eq_mod x 4]
-    omega
-  have hunary : ComputableInPolyTime (fun a => f a % 16) enc encUnary := by
-    simpa only [hmin_eq] using hmin
+  have hunary : ComputableInPolyTime (fun a => f a % 16) enc encUnary :=
+    binary_to_unary_bounded (bound := fun _ => 16) (binary_mod' hf (const 16)) (.const 16)
+      fun a => (Nat.mod_lt (f a) (by decide : 0 < 16)).le
   refine ((unary_finMod (by decide : 0 < 16) (encFinEnum (Fin 16))).comp hunary).of_enc_eq
     fun a => ?_
   simp [Nat.mod_eq_of_lt (Nat.mod_lt (f a) (by decide : 0 < 16))]
@@ -1143,9 +1137,7 @@ private def decodeSol (p : (ℕ × CircuitCode × CircuitCode) × List Bool) : L
 
 private theorem computableInPolyTime_decodeSol :
     ComputableInPolyTime decodeSol (encProd encEndOfLine encBits) encBits := by
-  unfold decodeSol Sperner2D.decodeTriangle
-  dsimp only
-  fun_prop
+  polytime [decodeSol, Sperner2D.decodeTriangle]
 
 /-- `EndOfLine` reduces in polynomial time to `Sperner2D`. -/
 theorem EndOfLine_searchReducible_Sperner2D :

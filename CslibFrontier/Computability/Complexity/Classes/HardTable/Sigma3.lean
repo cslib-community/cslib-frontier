@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.MCSP.NP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -201,27 +199,13 @@ theorem computableInPolyTime_firstHardSigma3 {α : Type} {enc : α ↪ List Bool
       (firstHardSigma3Verifier enc chk tableLen tablePoly certPoly proj refuter)
       (encProd enc encBits) encBool := by
   open ComputableInPolyTime in
-  have hx : ComputableInPolyTime (fun z : α × List Bool => z.1) (encProd enc encBits) enc :=
-    fst enc encBits
-  have hw : ComputableInPolyTime (fun z : α × List Bool => z.2) (encProd enc encBits) encBits :=
-    snd enc encBits
-  have hlen := (encoding_length enc).comp hx
-  have htb : ComputableInPolyTime (fun z : α × List Bool => tablePoly.eval (enc z.1).length)
-      (encProd enc encBits) encUnary := (unary_eval tablePoly).comp hlen
-  have hcb : ComputableInPolyTime (fun z : α × List Bool => certPoly.eval (enc z.1).length)
-      (encProd enc encBits) encUnary := (unary_eval certPoly).comp hlen
-  have hM : ComputableInPolyTime (fun z : α × List Bool => tableLen z.1)
-      (encProd enc encBits) encUnary := htableLen_pt.comp hx
-  have hT := bitsTakeWithInput hw hM
-  have hT' := bitsTakeWithInput (bitsDropWithInput hw htb) hM
-  have hc := bitsDropWithInput hw (unary_mul' (const 2) htb)
-  have hc' := bitsDropWithInput hw (unary_add' (unary_mul' (const 2) htb) hcb)
-  have hnotV := bool_not.comp' (hrefuter_pt hT hc)
-  have hlt := bool_not.comp' (binary_lt' (bitsBinaryValue.comp' hT') (bitsBinaryValue.comp' hT))
-  have hV' := hrefuter_pt hT' hc'
-  have hval := MCSP.computableInPolyTime_tableValue.comp (hT.prod (hproj_pt.comp hx))
-  unfold firstHardSigma3Verifier
-  exact bool_and' (bool_and' (hchk_pt.comp hx) (bool_and' hnotV (bool_or' hlt hV'))) hval
+  have hlen := (encoding_length enc).comp (fst enc encBits)
+  have htb := (unary_eval tablePoly).comp hlen
+  have hcb := (unary_eval certPoly).comp hlen
+  have hT := bitsTakeWithInput (snd enc encBits) (htableLen_pt.comp (fst enc encBits))
+  have hT' := bitsTakeWithInput (bitsDropWithInput (snd enc encBits) htb)
+    (htableLen_pt.comp (fst enc encBits))
+  polytime [firstHardSigma3Verifier]
 
 /-- **`SigmaP 3 enc` membership via `firstHardSigma3Verifier`**: packages
 `computableInPolyTime_firstHardSigma3` and `isAlternatingVerifier_firstHardSigma3`. -/

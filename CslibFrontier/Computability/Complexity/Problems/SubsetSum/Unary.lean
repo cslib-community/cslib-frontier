@@ -11,11 +11,10 @@ public import CslibFrontier.Computability.Complexity.Problems.Partition
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -187,29 +186,7 @@ theorem targetUnaryDecider_eq_true_iff (x : SubsetSumInstance) :
 private theorem computableInPolyTime_boolStep :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => boolStep p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encBits) encUnary) encBits := by
-  let encStep := encProd (encProd encUnary encBits) encUnary
-  let encItem := encProd encStep encUnary
-  have hlist : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ =>
-        (List.range (p.1.1 + 1)).map fun j =>
-          p.1.2.getD j false || (decide (p.2 ≤ j) && p.1.2.getD (j - p.2) false))
-      encStep (encList encBool) := by
-    refine mapWith (encP := encStep) (encA := encUnary) (encB := encBool)
-      (par := id) (list := fun p => List.range (p.1.1 + 1))
-      (f := fun q =>
-        let ((_, dp), a) := q.1
-        dp.getD q.2 false || (decide (a ≤ q.2) && dp.getD (q.2 - a) false))
-      ?_ id' (by fun_prop)
-    have hdp : ComputableInPolyTime (fun q : ((ℕ × List Bool) × ℕ) × ℕ =>
-        let ((_, dp), _) := q.1; dp) encItem encBits := by fun_prop
-    have hj : ComputableInPolyTime Prod.snd encItem encUnary := by fun_prop
-    have ha : ComputableInPolyTime (fun q : ((ℕ × List Bool) × ℕ) × ℕ =>
-        let (_, a) := q.1; a) encItem encUnary := by fun_prop
-    have h1 := bitsGetDWithInput hdp hj false
-    have h2 := unary_le' ha hj
-    have h3 := bitsGetDWithInput hdp (unary_sub' hj ha) false
-    fun_prop
-  exact (bits_encList_polyTime encBool).2.comp hlist
+  polytime [boolStep]
 
 /-- `boolTable` is computable in polynomial time when the candidate numbers and target are encoded
 in unary. -/
@@ -217,41 +194,27 @@ in unary. -/
 theorem computableInPolyTime_boolTable :
     ComputableInPolyTime (fun p : List ℕ × ℕ => boolTable p.1 p.2)
       (encProd (encList encUnary) encUnary) encBits := by
-  have hpar : ComputableInPolyTime Prod.snd (encProd (encList encUnary) encUnary) encUnary := by
-    fun_prop
-  have hlist : ComputableInPolyTime Prod.fst
-      (encProd (encList encUnary) encUnary) (encList encUnary) := by fun_prop
-  have hinit : ComputableInPolyTime (fun p : List ℕ × ℕ => true :: List.replicate p.2 false)
-      (encProd (encList encUnary) encUnary) encBits :=
-    bitsCons (const true) ((bitsReplicate false).comp hpar)
   refine foldlWith (encA := encUnary) (encL := encList encUnary) (encB := encBits)
-    (encP := encUnary) hpar hlist hinit computableInPolyTime_boolStep (B := fun p => p.2 + 1) ?_ ?_
-  · refine PolyBounded.of_forall_le 1 1 fun p => ?_
-    have hlen := length_le_encProd_right (encList encUnary) encUnary p
-    simp only [encUnary_apply, List.length_replicate, pow_one, Nat.one_mul] at hlen ⊢
-    omega
-  · intro p i _
-    simp only [encBits_apply]
-    have hlen := boolTable_length (p.1.take i) p.2
-    unfold boolTable at hlen
-    omega
+    (encP := encUnary) (by polytime) (by polytime) (by polytime) computableInPolyTime_boolStep
+    (B := fun p => p.2 + 1) (by growth_poly) ?_
+  intro p i _
+  simp only [encBits_apply]
+  have hlen := boolTable_length (p.1.take i) p.2
+  unfold boolTable at hlen
+  omega
 
 /-- `targetUnaryDecider` runs in polynomial time with binary candidate numbers and unary target. -/
 @[fun_prop]
 theorem computableInPolyTime_targetUnaryDecider :
     ComputableInPolyTime targetUnaryDecider encSubsetSumTargetUnary encBool := by
-  have ht : ComputableInPolyTime SubsetSumInstance.target encSubsetSumTargetUnary encUnary := by
-    fun_prop
-  have hclamp : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : SubsetSumInstance => x.numbers.map fun a => min a (x.target + 1))
       encSubsetSumTargetUnary (encList encUnary) :=
-    (mapWith (encP := encUnary) (encA := encNat) (encB := encUnary)
-      (par := fun x : SubsetSumInstance => x.target + 1) (list := SubsetSumInstance.numbers)
-      (f := fun q => min q.1 q.2)
-      (binary_min_unary' (fst encUnary encNat) (snd encUnary encNat))
-      (unary_add' ht (const 1)) (by fun_prop)).of_enc_eq fun x =>
-      congrArg (encList encUnary) (by simp [Nat.min_comm])
-  exact bitsGetDWithInput (computableInPolyTime_boolTable.comp (hclamp.prod ht)) ht false
+    (mapWithInput (encA := encNat) (by polytime) (by polytime : ComputableInPolyTime
+      (fun p : SubsetSumInstance × ℕ => min (p.1.target + 1) p.2)
+      (encProd encSubsetSumTargetUnary encNat) encUnary)).of_enc_eq fun x =>
+      congrArg (encList encUnary) (List.map_congr_left fun _ _ => Nat.min_comm _ _)
+  polytime [targetUnaryDecider]
 
 /-- **Subset sum with unary target is in `P`**: `SubsetSum` is decidable in polynomial time when
 the target is encoded in unary, even with candidate numbers in binary [Garey and Johnson,
@@ -267,26 +230,12 @@ theorem numbersUnary_mem_P : SubsetSum ∈ P encSubsetSumNumbersUnary := by
   let reduce : SubsetSumInstance → SubsetSumInstance := fun x =>
     if x.target ≤ x.numbers.sum then ⟨x.numbers, min x.numbers.sum x.target⟩ else ⟨[], 1⟩
   refine PolyTimeReducible.mem_P ⟨reduce, ?_, fun x => ?_⟩ targetUnary_mem_P
-  · have hnums_u : ComputableInPolyTime SubsetSumInstance.numbers
-        encSubsetSumNumbersUnary (encList encUnary) := by fun_prop
-    have hnums_b : ComputableInPolyTime SubsetSumInstance.numbers
+  · have _ : ComputableInPolyTime SubsetSumInstance.numbers
         encSubsetSumNumbersUnary (encList encNat) :=
-      ((map unary_to_binary).comp hnums_u).of_enc_eq fun x =>
+      ((map unary_to_binary).comp (by polytime : ComputableInPolyTime SubsetSumInstance.numbers
+        encSubsetSumNumbersUnary (encList encUnary))).of_enc_eq fun x =>
         congrArg (encList encNat) (by simp)
-    have ht_b : ComputableInPolyTime SubsetSumInstance.target
-        encSubsetSumNumbersUnary encNat := by fun_prop
-    have hsum_u : ComputableInPolyTime (fun x : SubsetSumInstance => x.numbers.sum)
-        encSubsetSumNumbersUnary encUnary := unary_sum.comp hnums_u
-    have hcond : ComputableInPolyTime
-        (fun x : SubsetSumInstance => decide (x.target ≤ x.numbers.sum))
-        encSubsetSumNumbersUnary encBool := binary_le' ht_b (unary_to_binary.comp hsum_u)
-    have hthen : ComputableInPolyTime
-        (fun x : SubsetSumInstance =>
-          SubsetSumInstance.mk x.numbers (min x.numbers.sum x.target))
-        encSubsetSumNumbersUnary encSubsetSumTargetUnary :=
-      encSubsetSumTargetUnary_mk_polyTime hnums_b (binary_min_unary' hsum_u ht_b)
-    exact (ComputableInPolyTime.ite hcond hthen (const ⟨[], 1⟩)).of_enc_eq fun x =>
-      congrArg encSubsetSumTargetUnary (by simp [reduce])
+    polytime [reduce]
   · dsimp only [reduce]
     split_ifs with hle
     · rw [Nat.min_eq_right hle]
@@ -304,13 +253,11 @@ theorem numbersUnary_mem_P : SubsetSum ∈ P encSubsetSumNumbersUnary := by
 numbers and target are encoded in unary [Garey and Johnson, Section 4.2][GareyJohnson1979]. -/
 theorem unary_mem_P : SubsetSum ∈ P encSubsetSumUnary := by
   refine PolyTimeReducible.mem_P ⟨id, ?_, fun _ => Iff.rfl⟩ targetUnary_mem_P
-  have hnums_u : ComputableInPolyTime SubsetSumInstance.numbers
-      encSubsetSumUnary (encList encUnary) := by fun_prop
-  have hnums_b : ComputableInPolyTime SubsetSumInstance.numbers
-      encSubsetSumUnary (encList encNat) :=
-    ((map unary_to_binary).comp hnums_u).of_enc_eq fun x =>
+  have _ : ComputableInPolyTime SubsetSumInstance.numbers encSubsetSumUnary (encList encNat) :=
+    ((map unary_to_binary).comp (by polytime : ComputableInPolyTime SubsetSumInstance.numbers
+      encSubsetSumUnary (encList encUnary))).of_enc_eq fun x =>
       congrArg (encList encNat) (by simp)
-  exact encSubsetSumTargetUnary_mk_polyTime hnums_b (by fun_prop)
+  exact encSubsetSumTargetUnary_mk_polyTime (by polytime) (by polytime)
 
 end SubsetSum
 
@@ -320,21 +267,17 @@ namespace Partition
 input list encoded in unary it belongs to `P` [Garey and Johnson, Section 4.2 and Appendix A3.2,
 Problem SP12][GareyJohnson1979]. -/
 theorem unary_mem_P : Partition ∈ P (encList encUnary) := by
-  refine PolyTimeReducible.mem_P ⟨fun l => ⟨l.map (2 * ·), l.sum⟩, ?_, fun l => ?_⟩
+  refine PolyTimeReducible.mem_P ⟨fun l => ⟨l.map (2 * ·), l.sum⟩, by polytime, fun l => ?_⟩
     SubsetSum.targetUnary_mem_P
-  · have hdouble : ComputableInPolyTime (fun n : ℕ => 2 * n) encUnary encNat :=
-      unary_to_binary.comp ((unary_add' id' id').of_enc_eq fun n =>
-        congrArg encUnary (by omega))
-    exact encSubsetSumTargetUnary_mk_polyTime (map hdouble) unary_sum
-  · simp only [mem_Partition_iff_sublist, mem_SubsetSum_iff_sublist]
-    have hmap : ∀ s : List ℕ, (s.map (2 * ·)).sum = 2 * s.sum := fun s => by
-      simpa using List.sum_map_mul_left s id 2
-    constructor
-    · rintro ⟨s, hs, hsum⟩
-      exact ⟨s.map (2 * ·), hs.map _, (hmap s).trans hsum⟩
-    · rintro ⟨_, hs, hsum⟩
-      obtain ⟨s, hs', rfl⟩ := List.sublist_map_iff.mp hs
-      exact ⟨s, hs', (hmap s).symm.trans hsum⟩
+  simp only [mem_Partition_iff_sublist, mem_SubsetSum_iff_sublist]
+  have hmap : ∀ s : List ℕ, (s.map (2 * ·)).sum = 2 * s.sum := fun s => by
+    simpa using List.sum_map_mul_left s id 2
+  constructor
+  · rintro ⟨s, hs, hsum⟩
+    exact ⟨s.map (2 * ·), hs.map _, (hmap s).trans hsum⟩
+  · rintro ⟨_, hs, hsum⟩
+    obtain ⟨s, hs', rfl⟩ := List.sublist_map_iff.mp hs
+    exact ⟨s, hs', (hmap s).symm.trans hsum⟩
 
 end Partition
 

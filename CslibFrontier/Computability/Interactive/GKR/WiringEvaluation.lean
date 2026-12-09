@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -144,27 +144,19 @@ private theorem address_weight_pt {encLayer : ℕ ↪ List Bool}
       (encWiringQuery I encI encLayer) ∧
     ComputableInPolyTime (fun u => wiringWeight u.1 (address u))
       (encProd (encWiringMLEQuery I encI encLayer) encNat) encNat := by
-  let encQ := encWiringMLEQuery I encI encLayer
-  have hq := fst encQ encNat
-  have hj := snd encQ encNat
-  have hi := encWiringMLEQuery_layer_polyTime I encI encLayer hq
-  have hidx := encWiringMLEQuery_index_polyTime I encI encLayer hq
-  have hp := encWiringMLEQuery_modulus_polyTime I encI encLayer hq
-  have hIn := hwidth.comp (hidx.prod hi)
-  have hOut := hwidth.comp (hidx.prod (hsucc.comp hi))
-  have hn := binary_two_pow.comp hIn
-  have ha := binaryWord_polyTime hOut (binary_div' (binary_div' hj hn) hn)
-  have hb := binaryWord_polyTime hIn (binary_mod' (binary_div' hj hn) hn)
-  have hc := binaryWord_polyTime hIn (binary_mod' hj hn)
-  have haWeight := computableInPolyTime_evalIndicatorMod hp ha
-    (encWiringMLEQuery_z_polyTime I encI encLayer hq)
-  have hbWeight := computableInPolyTime_evalIndicatorMod hp hb
-    (encWiringMLEQuery_y_polyTime I encI encLayer hq)
-  have hcWeight := computableInPolyTime_evalIndicatorMod hp hc
-    (encWiringMLEQuery_w_polyTime I encI encLayer hq)
-  exact ⟨encWiringQuery_mk_polyTime I encI encLayer hidx
-      (encWiringMLEQuery_gate_polyTime I encI encLayer hq) hi ha hb hc,
-    binary_mod' (binary_mul' (binary_mul' haWeight hbWeight) hcWeight) (binary_max' hp (const 1))⟩
+  have _ : ComputableInPolyTime (fun n => n + 1) encLayer encLayer := hsucc
+  have _ := binary_two_pow
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => binaryWord p.1 p.2)
+      (encProd encUnary encNat) encBits := binaryWord_polyTime (fst _ _) (snd _ _)
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2) (encProd encNat encNat) encNat :=
+    binary_max' (fst _ _) (snd _ _)
+  have ha : ComputableInPolyTime (fun u : WiringMLEQuery I × ℕ =>
+      enumeratedAddress ((C u.1.index).width (u.1.layer + 1)) ((C u.1.index).width u.1.layer)
+        u.1 u.2) (encProd (encWiringMLEQuery I encI encLayer) encNat)
+      (encWiringQuery I encI encLayer) :=
+    encWiringQuery_mk_polyTime I encI encLayer (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) (by polytime)
+  exact ⟨ha, by polytime [wiringWeight]⟩
 
 private theorem wiringTripleCount_pt {encLayer : ℕ ↪ List Bool}
     (hwidth : ComputableInPolyTime (fun p : I × ℕ => (C p.1).width p.2)
@@ -172,11 +164,9 @@ private theorem wiringTripleCount_pt {encLayer : ℕ ↪ List Bool}
     (hsucc : ComputableInPolyTime Nat.succ encLayer encLayer) :
     ComputableInPolyTime (fun q : WiringMLEQuery I => (C q.index).wiringTripleCount q.layer)
       (encWiringMLEQuery I encI encLayer) encNat := by
-  have hi := encWiringMLEQuery_layer_polyTime I encI encLayer id'
-  have hidx := encWiringMLEQuery_index_polyTime I encI encLayer id'
-  have hn := binary_two_pow.comp (hwidth.comp (hidx.prod hi))
-  have hm := binary_two_pow.comp (hwidth.comp (hidx.prod (hsucc.comp hi)))
-  exact binary_mul' (binary_mul' hm hn) hn
+  have _ : ComputableInPolyTime (fun n => n + 1) encLayer encLayer := hsucc
+  have _ := binary_two_pow
+  polytime [LayeredCircuit.wiringTripleCount]
 
 /-- The native machine runs in time polynomial in the query length times the number of wiring
 triples, and in space polynomial in the query length. The triple count may be exponential in

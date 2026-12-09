@@ -13,9 +13,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -446,20 +448,14 @@ private theorem q_len_le_encList_len (Q : List (List ℕ)) :
   SizedListEncoding.length_le (encList encNat) Q
 
 private theorem computableInPolyTime_maxRowLen :
-    ComputableInPolyTime maxRowLen (encList (encList encNat)) encUnary := by
-  have hstep : ComputableInPolyTime (fun p : ℕ × List ℕ => max p.1 p.2.length)
-      (encProd encUnary (encList encNat)) encUnary := by
-    have hm := fst encUnary (encList encNat)
-    have hr := (length_list encNat).comp (snd encUnary (encList encNat))
-    exact unary_max.comp (hm.prod hr)
-  have hfold := foldl' (encA := encList encNat) (encL := encList (encList encNat))
+    ComputableInPolyTime maxRowLen (encList (encList encNat)) encUnary :=
+  (foldl' (encA := encList encNat) (encL := encList (encList encNat))
     (encB := encUnary) (list := id) (step := fun acc row => max acc row.length)
-    id' (const 0) hstep (B := fun Q => (encList (encList encNat) Q).length)
+    id' (const 0) (by polytime) (B := fun Q => (encList (encList encNat) Q).length)
     .self (fun Q i _ => by
       simp only [encUnary_apply, List.length_replicate]
       exact maxRowLen_le fun row hrow =>
-        row_len_le_encList_len Q (List.mem_of_mem_take hrow))
-  exact hfold.of_enc_eq fun _ => rfl
+        row_len_le_encList_len Q (List.mem_of_mem_take hrow))).of_enc_eq fun _ => rfl
 
 /-! ### 2. Inner Hadamard filtering and Sudan box linear system -/
 
@@ -480,18 +476,12 @@ theorem hadamardDotWord_eq {w y β : ℕ} (hy : y < 2 ^ w) (hβ : β < 2 ^ w) :
 
 theorem computableInPolyTime_hadamardDotWord :
     ComputableInPolyTime (fun p : ℕ × ℕ => hadamardDotWord p.1 p.2)
-      (encProd encNat encNat) encBool := by
-  have hbits : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 &&& p.2).bits)
-      (encProd encNat encNat) encBits :=
-    (of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp binary_and
-  have hstep : ComputableInPolyTime (fun q : Bool × Bool => xor q.1 q.2)
-      (encProd encBool encBool) encBool :=
-    of_finite _
-  have hfold := foldl' (encA := encBool) (encL := encBits) (encB := encBool)
-    (list := fun p : ℕ × ℕ => (p.1 &&& p.2).bits)
-    (step := fun acc bit => xor acc bit) hbits (const false) hstep
-    (B := fun _ => 1) (.const 1) (fun _ _ _ => by simp [encBool_apply])
-  exact hfold.of_enc_eq fun _ => rfl
+      (encProd encNat encNat) encBool :=
+  (foldl' (encA := encBool) (encL := encBits) (encB := encBool)
+    (list := fun p : ℕ × ℕ => (p.1 &&& p.2).bits) (step := fun acc bit => xor acc bit)
+    ((of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp binary_and)
+    (const false) (of_finite _) (B := fun _ => 1) (.const 1)
+    (fun _ _ _ => by simp [encBool_apply])).of_enc_eq fun _ => rfl
 
 /-- Agreement count of `table[α + β * Qsize]` with `hadamardDotWord y β` over `β < Qsize`. -/
 def hadamardAgreeWord (Qsize α : ℕ) (table : List Bool) (y : ℕ) : ℕ :=
@@ -552,28 +542,8 @@ private theorem computableInPolyTime_hadamardAgreeWord :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × List Bool) × ℕ => hadamardAgreeWord p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encUnary) encBits) encNat) encUnary := by
-  let encQ := encProd encUnary encUnary
-  let encQT := encProd encQ encBits
-  let encIn := encProd encQT encNat
-  have hp := fst encQT encNat
-  have hqt := fst encQ encBits
-  have hQsize := (fst encUnary encUnary).comp (hqt.comp hp)
-  have hr := range.comp hQsize
-  refine (countPWithInput hr ?_).of_enc_eq fun _ => rfl
-  have hin := fst encIn encUnary
-  have hβ := snd encIn encUnary
-  have hp' := (fst encQT encNat).comp hin
-  have hy := (snd encQT encNat).comp hin
-  have hQsize' := ((fst encUnary encUnary).comp hqt).comp hp'
-  have hα' := ((snd encUnary encUnary).comp hqt).comp hp'
-  have htbl := (snd encQ encBits).comp hp'
-  have hidx := unary_add.comp (hα'.prod (unary_mul.comp (hβ.prod hQsize')))
-  have hlhs := bitsGetDWithInput htbl hidx false
-  have hβn := unary_to_binary.comp hβ
-  have hrhs := (computableInPolyTime_hadamardDotWord.comp (hy.prod hβn)).of_enc_eq fun _ => rfl
-  have hbeq : ComputableInPolyTime (fun p : Bool × Bool => p.1 == p.2)
-      (encProd encBool encBool) encBool := of_finite _
-  exact (hbeq.comp (hlhs.prod hrhs)).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_hadamardDotWord
+  polytime [hadamardAgreeWord]
 
 /-- Word-level Sudan candidate inner points `(α, y)` matching `rsHadamardInnerPoints`. -/
 def rsHadamardInnerPointsWord (Qsize M : ℕ) (table : List Bool) : List (ℕ × ℕ) :=
@@ -663,12 +633,8 @@ private theorem computableInPolyTime_rsHadamardInnerPointsWord :
       (fun p : (ℕ × ℕ) × List Bool => rsHadamardInnerPointsWord p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits)
       (encList (encProd encUnary encUnary)) := by
-  let encQM := encProd encUnary encUnary
-  let encIn := encProd encQM encBits
+  let encIn := encProd (encProd encUnary encUnary) encBits
   let encB := encList (encProd encUnary encUnary)
-  have hqm := fst encQM encBits
-  have hQ := (fst encUnary encUnary).comp hqm
-  have hlist := range.comp (unary_mul.comp (hQ.prod hQ))
   let step : ((ℕ × ℕ) × List Bool) → List (ℕ × ℕ) → ℕ → List (ℕ × ℕ) :=
     fun p acc idx =>
       let α := idx / p.1.1
@@ -679,28 +645,28 @@ private theorem computableInPolyTime_rsHadamardInnerPointsWord :
   have hstep : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => step q.1.1 q.1.2 q.2)
       (encProd (encProd encIn encB) encUnary) encB := by
-    have hq := fst (encProd encIn encB) encUnary
-    have hidx := snd (encProd encIn encB) encUnary
-    have hin := (fst encIn encB).comp hq
-    have hacc := (snd encIn encB).comp hq
-    have hqm' := (fst encQM encBits).comp hin
-    have htbl' := (snd encQM encBits).comp hin
-    have hQ' := (fst encUnary encUnary).comp hqm'
-    have hM' := (snd encUnary encUnary).comp hqm'
-    have hα := unary_div.comp (hidx.prod hQ')
-    have hy := unary_mod.comp (hidx.prod hQ')
-    have hlhs := unary_mul.comp ((unary_add.comp (hM'.prod (const 1))).prod hQ')
-    have hagree := (computableInPolyTime_hadamardAgreeWord.comp
-      ((hQ'.prod hα).prod htbl' |>.prod (unary_to_binary.comp hy))).of_enc_eq fun _ => rfl
-    have hrhs := unary_mul.comp ((unary_mul.comp ((const 2).prod hM')).prod hagree)
-    have hcond := unary_le.comp (hlhs.prod hrhs)
-    have hsnoc := listSnocWith hacc (hα.prod hy)
-    exact (ite_decide hcond hsnoc hacc).of_enc_eq fun _ => rfl
+    let encS := encProd (encProd encIn encB) encUnary
+    have hα := unary_div.comp (by polytime : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => (q.2, q.1.1.1.1))
+      encS (encProd encUnary encUnary))
+    have hy := unary_mod.comp (by polytime : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => (q.2, q.1.1.1.1))
+      encS (encProd encUnary encUnary))
+    have hQ' : ComputableInPolyTime
+        (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => q.1.1.1.1) encS encUnary := by
+      polytime
+    have htbl' : ComputableInPolyTime
+        (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => q.1.1.2) encS encBits := by
+      polytime
+    have hagree := computableInPolyTime_hadamardAgreeWord.comp
+      (((hQ'.prod hα).prod htbl').prod (unary_to_binary.comp hy))
+    exact ite_decide (unary_le' (by polytime) (unary_mul' (by polytime) hagree))
+      (listSnocWith (by polytime) (hα.prod hy)) (by polytime)
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encB)
     (encL := encList encUnary) (encP := encIn)
     (par := id) (list := fun p => List.range (p.1.1 * p.1.1))
     (init := fun _ => []) (step := step)
-    id' hlist (const []) hstep
+    id' (by polytime) (const []) hstep
     (fun p l st =>
       st.length ≤ l.length ∧
         ∀ ab ∈ st, ab.1 < max 1 p.1.1 ∧ ab.2 < max 1 p.1.1)
@@ -730,20 +696,14 @@ private theorem computableInPolyTime_rsHadamardInnerPointsWord :
           exact ⟨hαlt, hylt⟩
       · exact ⟨by simp; omega, hinv.2⟩)
     (size := fun p =>
-      p.1.1 * p.1.1 * (2 * (3 * (p.1.1 + 1) + 2) + 1))
-    ((hQ.polyBounded.mul hQ.polyBounded).mul
-      ((PolyBounded.const 2).mul
-        (((PolyBounded.const 3).mul (hQ.polyBounded.add (PolyBounded.const 1))).add
-          (PolyBounded.const 2))
-        |>.add (PolyBounded.const 1)))
+      p.1.1 * p.1.1 * (2 * (3 * (p.1.1 + 1) + 2) + 1)) (by growth_poly)
     (fun p l st hlen_l hinv => by
       have hlen_st : st.length ≤ p.1.1 * p.1.1 :=
         hinv.1.trans (hlen_l.length_le.trans (by simp))
       have hsz := length_encList_le (encProd encUnary encUnary) st
         (b := 3 * (p.1.1 + 1) + 2) fun ab hab => by
           have hab' := hinv.2 ab hab
-          simp only [length_encProd, encUnary_apply, List.length_replicate]
-          omega
+          enc_len
       exact hsz.trans (Nat.mul_le_mul_right _ hlen_st))).1
   exact hfold.of_enc_eq fun _ => rfl
 
@@ -773,85 +733,27 @@ private theorem computableInPolyTime_sudanBoxRowsWord :
       (fun p : ((ℕ × ℕ) × ℕ) × List Bool => sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encUnary) encUnary) encBits)
       (encList (encList encNat)) := by
-  let encRQ := encProd encUnary encUnary
-  let encRQM := encProd encRQ encUnary
-  let encIn := encProd encRQM encBits
-  have hrqm := fst encRQM encBits
-  have htbl := snd encRQM encBits
-  have hrq := (fst encRQ encUnary).comp hrqm
-  have hM := (snd encRQ encUnary).comp hrqm
-  have hQ := (snd encUnary encUnary).comp hrq
-  have hpts := (computableInPolyTime_rsHadamardInnerPointsWord.comp
-    ((hQ.prod hM).prod htbl)).of_enc_eq fun _ => rfl
-  refine (mapWithInput hpts ?_).of_enc_eq fun _ => rfl
-  have hin := fst encIn (encProd encUnary encUnary)
-  have hrqm' := (fst encRQM encBits).comp hin
-  have hrq' := (fst encRQ encUnary).comp hrqm'
-  have hQ' := (snd encUnary encUnary).comp hrq'
-  have hM' := (snd encRQ encUnary).comp hrqm'
-  have hAX := unary_div.comp (hQ'.prod (unary_mul.comp ((const 2).prod hM')))
-  have hBY := unary_mul.comp ((const 4).prod ((unary_pow 3).comp hM'))
-  have hcols := range.comp (unary_mul.comp (hAX.prod hBY))
-  refine (mapWithInput hcols ?_).of_enc_eq fun _ => rfl
-  have houter := fst (encProd encIn (encProd encUnary encUnary)) encUnary
-  have hcol := snd (encProd encIn (encProd encUnary encUnary)) encUnary
-  have hin2 := (fst encIn (encProd encUnary encUnary)).comp houter
-  have hpt2 := (snd encIn (encProd encUnary encUnary)).comp houter
-  have hrqm2 := (fst encRQM encBits).comp hin2
-  have hrq2 := (fst encRQ encUnary).comp hrqm2
-  have hr2 := (fst encUnary encUnary).comp hrq2
-  have hQ2 := (snd encUnary encUnary).comp hrq2
-  have hM2 := (snd encRQ encUnary).comp hrqm2
-  have hAX2 := unary_div.comp (hQ2.prod (unary_mul.comp ((const 2).prod hM2)))
-  have hαn := unary_to_binary.comp ((fst encUnary encUnary).comp hpt2)
-  have hyn := unary_to_binary.comp ((snd encUnary encUnary).comp hpt2)
-  have ha := unary_mod.comp (hcol.prod hAX2)
-  have hb := unary_div.comp (hcol.prod hAX2)
-  have hpx := (computableInPolyTime_gfPowWord.comp ((hr2.prod hαn).prod ha)).of_enc_eq fun _ => rfl
-  have hpy := (computableInPolyTime_gfPowWord.comp ((hr2.prod hyn).prod hb)).of_enc_eq fun _ => rfl
-  exact (computableInPolyTime_trinomialMul.comp (hr2.prod (hpx.prod hpy))).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_rsHadamardInnerPointsWord
+  have _ := computableInPolyTime_gfPowWord
+  have _ := computableInPolyTime_trinomialMul
+  polytime [sudanBoxRowsWord]
 
 private theorem computableInPolyTime_bivOfBoxVecWord :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List ℕ => bivOfBoxVecWord p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) (encList encNat))
       (encList (encList encNat)) := by
-  let encAB := encProd encUnary encUnary
-  let encIn := encProd encAB (encList encNat)
-  have hBY := (snd encUnary encUnary).comp (fst encAB (encList encNat))
-  refine (mapWithInput (range.comp hBY) ?_).of_enc_eq fun _ => rfl
-  have hin := fst encIn encUnary
-  have hAX := (fst encUnary encUnary).comp ((fst encAB (encList encNat)).comp hin)
-  refine (mapWithInput (range.comp hAX) ?_).of_enc_eq fun _ => rfl
-  have houter := fst (encProd encIn encUnary) encUnary
-  have ha := snd (encProd encIn encUnary) encUnary
-  have hin2 := (fst encIn encUnary).comp houter
-  have hb := (snd encIn encUnary).comp houter
-  have hAX2 := (fst encUnary encUnary).comp ((fst encAB (encList encNat)).comp hin2)
-  have hvec := (snd encAB (encList encNat)).comp hin2
-  have hidx := unary_add.comp ((unary_mul.comp (hb.prod hAX2)).prod ha)
-  exact listGetDWithInput hvec hidx 0
+  polytime [bivOfBoxVecWord]
 
 private theorem computableInPolyTime_sudanBoxBivWord :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List Bool => sudanBoxBivWord p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encUnary) encUnary) encBits)
       (encList (encList encNat)) := by
-  let encRQ := encProd encUnary encUnary
-  let encRQM := encProd encRQ encUnary
-  have hrqm := fst encRQM encBits
-  have hrq := (fst encRQ encUnary).comp hrqm
-  have hr := (fst encUnary encUnary).comp hrq
-  have hQ := (snd encUnary encUnary).comp hrq
-  have hM := (snd encRQ encUnary).comp hrqm
-  have hAX := unary_div.comp (hQ.prod (unary_mul.comp ((const 2).prod hM)))
-  have hBY := unary_mul.comp ((const 4).prod ((unary_pow 3).comp hM))
-  have hcols := unary_mul.comp (hAX.prod hBY)
-  have hrows := computableInPolyTime_sudanBoxRowsWord
-  have hvec := (computableInPolyTime_kernelVecWord.comp
-    ((hr.prod hcols).prod hrows)).of_enc_eq fun _ => rfl
-  exact (computableInPolyTime_bivOfBoxVecWord.comp ((hAX.prod hBY).prod hvec)).of_enc_eq
-    fun _ => rfl
+  have _ := computableInPolyTime_sudanBoxRowsWord
+  have _ := computableInPolyTime_bivOfBoxVecWord
+  have _ := computableInPolyTime_kernelVecWord
+  polytime [sudanBoxBivWord]
 
 /-! ### 3. Word bivariate polynomials and Roth–Ruckenstein solver -/
 
@@ -1022,24 +924,13 @@ private theorem polyOfBivWord_eq_zero_iff (t : ℕ) {Q : List (List ℕ)}
 private theorem computableInPolyTime_rowIsZeroWord :
     ComputableInPolyTime (fun p : ℕ × List ℕ => rowIsZeroWord p.1 p.2)
       (encProd encUnary (encList encNat)) encBool := by
-  have hr := fst encUnary (encList encNat)
-  have hrow := snd encUnary (encList encNat)
-  refine (allWith (encA := encNat) (encP := encUnary) (test := fun q : ℕ × ℕ =>
-      (q.2 &&& (2 ^ (2 * q.1) - 1)) == 0) ?_ hr hrow).of_enc_eq fun _ => rfl
-  have hr' := fst encUnary encNat
-  have hv := snd encUnary encNat
-  have hm := binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr'))) (const 1)
-  have hmask := binary_and' hv hm
-  exact (decide_eq' hmask (const 0)).of_enc_eq fun p => congrArg encBool (by
-    dsimp only [Function.comp_apply]
-    exact Bool.eq_iff_iff.mpr (by rw [beq_iff_eq, decide_eq_true_eq]))
+  polytime [rowIsZeroWord]
 
 private theorem computableInPolyTime_bivIsZeroWord :
     ComputableInPolyTime (fun p : ℕ × List (List ℕ) => bivIsZeroWord p.1 p.2)
       (encProd encUnary (encList (encList encNat))) encBool := by
-  have hr := fst encUnary (encList (encList encNat))
-  have hQ := snd encUnary (encList (encList encNat))
-  exact (allWith computableInPolyTime_rowIsZeroWord hr hQ).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_rowIsZeroWord
+  polytime [bivIsZeroWord]
 
 /-- Evaluate `Q(0, Y)` by taking the `X^0` entry of each row. -/
 def evalZeroPolyWord (Q : List (List ℕ)) : List ℕ :=
@@ -1067,8 +958,7 @@ private theorem evalZeroPolyWord_equiv (t : ℕ) (Q : List (List ℕ)) :
 
 private theorem computableInPolyTime_evalZeroPolyWord :
     ComputableInPolyTime evalZeroPolyWord (encList (encList encNat)) (encList encNat) := by
-  refine (mapWithInput id' ?_).of_enc_eq fun _ => rfl
-  exact listGetDWithInput (snd (encList (encList encNat)) (encList encNat)) (const 0) 0
+  polytime [evalZeroPolyWord]
 
 /-- Largest common power `X^k` dividing every row of `Q` (`0` if all rows vanish). -/
 def xValWord (r_tr : ℕ) (Q : List (List ℕ)) : ℕ :=
@@ -1133,11 +1023,8 @@ private theorem computableInPolyTime_xValWord :
       (encProd encUnary (encList (encList encNat))) encUnary := by
   let encIn := encProd encUnary (encList (encList encNat))
   let encP := encProd encIn encUnary
-  have hQ := snd encUnary (encList (encList encNat))
   have hW : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => maxRowLen p.2) encIn encUnary :=
-    computableInPolyTime_maxRowLen.comp hQ
-  have hpar := id'.prod hW
-  have hlist := range.comp hW
+    computableInPolyTime_maxRowLen.comp (snd _ _)
   let step : ((ℕ × List (List ℕ)) × ℕ) → ℕ → ℕ → ℕ :=
     fun pw acc i =>
       if acc == pw.2 && pw.1.2.any fun row => (row.getD i 0 &&& (2 ^ (2 * pw.1.1) - 1)) != 0 then
@@ -1146,36 +1033,18 @@ private theorem computableInPolyTime_xValWord :
   have hstep : ComputableInPolyTime
       (fun q : (((ℕ × List (List ℕ)) × ℕ) × ℕ) × ℕ => step q.1.1 q.1.2 q.2)
       (encProd (encProd encP encUnary) encUnary) encUnary := by
-    have hq := fst (encProd encP encUnary) encUnary
-    have hi := snd (encProd encP encUnary) encUnary
-    have hpw := (fst encP encUnary).comp hq
-    have hacc := (snd encP encUnary).comp hq
-    have hin' := (fst encIn encUnary).comp hpw
-    have hW' := (snd encIn encUnary).comp hpw
-    have hQ' := (snd encUnary (encList (encList encNat))).comp hin'
-    have heqW := unary_beq hacc hW'
-    have hany : ComputableInPolyTime
+    have hcond : ComputableInPolyTime
         (fun q : (((ℕ × List (List ℕ)) × ℕ) × ℕ) × ℕ =>
           q.1.1.1.2.any fun row => (row.getD q.2 0 &&& (2 ^ (2 * q.1.1.1.1) - 1)) != 0)
-        (encProd (encProd encP encUnary) encUnary) encBool := by
-      refine anyWithInput hQ' ?_
-      have houter := fst (encProd (encProd encP encUnary) encUnary) (encList encNat)
-      have hrow := snd (encProd (encProd encP encUnary) encUnary) (encList encNat)
-      have hi2 := (snd (encProd encP encUnary) encUnary).comp houter
-      have hq2 := (fst (encProd encP encUnary) encUnary).comp houter
-      have hpw2 := (fst encP encUnary).comp hq2
-      have hin2 := (fst encIn encUnary).comp hpw2
-      have hr2 := (fst encUnary (encList (encList encNat))).comp hin2
-      have hm2 := binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr2))) (const 1)
-      have hval := binary_and' (listGetDWithInput hrow hi2 0) hm2
-      have hzero := decide_eq' hval (const 0)
-      exact (bool_not.comp hzero).of_enc_eq fun _ => rfl
-    have handb : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
-        (encProd encBool encBool) encBool := of_finite _
-    have hand := (handb.comp (heqW.prod hany)).of_enc_eq fun _ => rfl
-    exact (ite_decide hand hi hacc).of_enc_eq fun _ => rfl
+        (encProd (encProd encP encUnary) encUnary) encBool :=
+      anyWithInput (by polytime) (bool_not.comp
+        ((binary_and' (by polytime)
+          (binary_sub' (binary_two_pow.comp (by polytime)) (const 1))).beq (const 0)))
+    exact (bool_and' (by polytime) hcond).ite' (by polytime) (by polytime)
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encUnary)
-    (encL := encList encUnary) (encP := encP) hpar hlist hW (step := step) hstep
+    (encL := encList encUnary) (encP := encP)
+    (par := fun p => (p, maxRowLen p.2)) (list := fun p => List.range (maxRowLen p.2))
+    (by polytime) (by polytime) hW (step := step) hstep
     (fun p _ st => st ≤ maxRowLen p.2)
     (fun _ => le_rfl)
     (fun p l st i hi_mem hst => by
@@ -1183,7 +1052,6 @@ private theorem computableInPolyTime_xValWord :
       obtain ⟨tl, htl⟩ := hi_mem
       have hilt : i < maxRowLen p.2 := by
         have hmem : i ∈ List.range (maxRowLen p.2) := by
-          change i ∈ (List.range ∘ fun q : ℕ × List (List ℕ) => maxRowLen q.2) p
           rw [← htl]
           simp
         exact List.mem_range.mp hmem
@@ -1397,18 +1265,9 @@ private theorem stripXWord_equiv (t : ℕ) {Q : List (List ℕ)} (hQ : BivBounde
 private theorem computableInPolyTime_stripXWord :
     ComputableInPolyTime (fun p : ℕ × List (List ℕ) => stripXWord p.1 p.2)
       (encProd encUnary (encList (encList encNat))) (encList (encList encNat)) := by
-  let encIn := encProd encUnary (encList (encList encNat))
-  have hQ := snd encUnary (encList (encList encNat))
-  have hz := computableInPolyTime_bivIsZeroWord
-  have hk := computableInPolyTime_xValWord
-  have hmap : ComputableInPolyTime
-      (fun p : ℕ × List (List ℕ) => p.2.map fun row => row.drop (xValWord p.1 p.2))
-      encIn (encList (encList encNat)) := by
-    refine mapWithInput hQ ?_
-    have hp := fst encIn (encList encNat)
-    have hrow := snd encIn (encList encNat)
-    exact listDropWithInput hrow (hk.comp hp)
-  exact (ite_decide hz (const []) hmap).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_bivIsZeroWord
+  have _ := computableInPolyTime_xValWord
+  polytime [stripXWord]
 
 /-- Mask every element of a row to `2 * r_tr` bits. -/
 def maskRowWord (r_tr : ℕ) (row : List ℕ) : List ℕ :=
@@ -1658,50 +1517,33 @@ private theorem shiftYWord_equiv (t : ℕ) (Q : List (List ℕ)) (β : Trinomial
     simp only [eval_shiftY, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul,
       Polynomial.eval_X]
 
-private theorem computableInPolyTime_maskRowWord :
-    ComputableInPolyTime (fun p : ℕ × List ℕ => maskRowWord p.1 p.2)
-      (encProd encUnary (encList encNat)) (encList encNat) := by
-  have hrow := snd encUnary (encList encNat)
-  refine (mapWithInput hrow ?_).of_enc_eq fun _ => rfl
-  have hp := fst (encProd encUnary (encList encNat)) encNat
-  have hv := snd (encProd encUnary (encList encNat)) encNat
-  have hr := (fst encUnary (encList encNat)).comp hp
-  have hm := binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr))) (const 1)
-  exact binary_and' hv hm
+@[local fun_prop]
+private theorem computableInPolyTime_maskRowWord {γ : Type} {enc : γ ↪ List Bool}
+    {r : γ → ℕ} {u : γ → List ℕ}
+    (hr : ComputableInPolyTime r enc encUnary)
+    (hu : ComputableInPolyTime u enc (encList encNat)) :
+    ComputableInPolyTime (fun x => maskRowWord (r x) (u x)) enc (encList encNat) := by
+  polytime [maskRowWord]
 
-private theorem computableInPolyTime_addRowWord :
-    ComputableInPolyTime (fun p : ℕ × List ℕ × List ℕ => addRowWord p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd (encList encNat) (encList encNat))) (encList encNat) := by
-  let encP := encProd encUnary (encProd (encList encNat) (encList encNat))
-  have huv := snd encUnary (encProd (encList encNat) (encList encNat))
-  have hu := (fst (encList encNat) (encList encNat)).comp huv
-  have hv := (snd (encList encNat) (encList encNat)).comp huv
-  have hlen := unary_max.comp (((length_list encNat).comp hu).prod ((length_list encNat).comp hv))
-  refine (mapWithInput (range.comp hlen) ?_).of_enc_eq fun _ => rfl
-  have hin := fst encP encUnary
-  have hi := snd encP encUnary
-  have hr := (fst encUnary (encProd (encList encNat) (encList encNat))).comp hin
-  have huv' := (snd encUnary (encProd (encList encNat) (encList encNat))).comp hin
-  have hu' := (fst (encList encNat) (encList encNat)).comp huv'
-  have hv' := (snd (encList encNat) (encList encNat)).comp huv'
-  have hm := binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr))) (const 1)
-  have hgu := binary_and' (listGetDWithInput hu' hi 0) hm
-  have hgv := binary_and' (listGetDWithInput hv' hi 0) hm
-  exact (computableInPolyTime_gfAddWord.comp (hgu.prod hgv)).of_enc_eq fun _ => rfl
+@[local fun_prop]
+private theorem computableInPolyTime_addRowWord {γ : Type} {enc : γ ↪ List Bool}
+    {r : γ → ℕ} {u v : γ → List ℕ}
+    (hr : ComputableInPolyTime r enc encUnary)
+    (hu : ComputableInPolyTime u enc (encList encNat))
+    (hv : ComputableInPolyTime v enc (encList encNat)) :
+    ComputableInPolyTime (fun x => addRowWord (r x) (u x) (v x)) enc (encList encNat) := by
+  have _ := computableInPolyTime_gfAddWord
+  polytime [addRowWord]
 
-private theorem computableInPolyTime_scaleRowWord :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => scaleRowWord p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encNat) (encList encNat)) (encList encNat) := by
-  let encRA := encProd encUnary encNat
-  let encIn := encProd encRA (encList encNat)
-  have hrow := snd encRA (encList encNat)
-  refine (mapWithInput hrow ?_).of_enc_eq fun _ => rfl
-  have hin := fst encIn encNat
-  have hv := snd encIn encNat
-  have hra := (fst encRA (encList encNat)).comp hin
-  have hr := (fst encUnary encNat).comp hra
-  have hα := (snd encUnary encNat).comp hra
-  exact (computableInPolyTime_trinomialMul.comp (hr.prod (hα.prod hv))).of_enc_eq fun _ => rfl
+@[local fun_prop]
+private theorem computableInPolyTime_scaleRowWord {γ : Type} {enc : γ ↪ List Bool}
+    {r α : γ → ℕ} {u : γ → List ℕ}
+    (hr : ComputableInPolyTime r enc encUnary)
+    (hα : ComputableInPolyTime α enc encNat)
+    (hu : ComputableInPolyTime u enc (encList encNat)) :
+    ComputableInPolyTime (fun x => scaleRowWord (r x) (α x) (u x)) enc (encList encNat) := by
+  have _ := computableInPolyTime_trinomialMul
+  polytime [scaleRowWord]
 
 private theorem computableInPolyTime_shiftYStepWord :
     ComputableInPolyTime
@@ -1709,73 +1551,22 @@ private theorem computableInPolyTime_shiftYStepWord :
         shiftYStepWord q.1.1.1 q.1.1.2 q.2 q.1.2)
       (encProd (encProd (encProd encUnary encNat) (encList (encList encNat))) (encList encNat))
       (encList (encList encNat)) := by
-  let encRB := encProd encUnary encNat
-  let encRBR := encProd encRB (encList (encList encNat))
-  let encIn := encProd encRBR (encList encNat)
-  have hq := fst encRBR (encList encNat)
-  have hc := snd encRBR (encList encNat)
-  have hrb := (fst encRB (encList (encList encNat))).comp hq
-  have hR := (snd encRB (encList (encList encNat))).comp hq
-  have hr := (fst encUnary encNat).comp hrb
-  have hβ := (snd encUnary encNat).comp hrb
-  have hR0 := listGetDWithInput hR (const 0) []
-  have hsc0 := (computableInPolyTime_scaleRowWord.comp ((hr.prod hβ).prod hR0)).of_enc_eq
-    fun _ => rfl
-  have hhead := (computableInPolyTime_addRowWord.comp (hr.prod (hc.prod hsc0))).of_enc_eq
-    fun _ => rfl
-  have htail : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List (List ℕ)) × List ℕ =>
-        (List.range q.1.2.length).map fun j =>
-          addRowWord q.1.1.1 (scaleRowWord q.1.1.1 q.1.1.2 (q.1.2.getD (j + 1) []))
-            (0 :: maskRowWord q.1.1.1 (q.1.2.getD j [])))
-      encIn (encList (encList encNat)) := by
-    refine (mapWithInput (range.comp ((length_list (encList encNat)).comp hR)) ?_).of_enc_eq
-      fun _ => rfl
-    have hin2 := fst encIn encUnary
-    have hj := snd encIn encUnary
-    have hq2 := (fst encRBR (encList encNat)).comp hin2
-    have hrb2 := (fst encRB (encList (encList encNat))).comp hq2
-    have hR2 := (snd encRB (encList (encList encNat))).comp hq2
-    have hr2 := (fst encUnary encNat).comp hrb2
-    have hβ2 := (snd encUnary encNat).comp hrb2
-    have hj1 := unary_add.comp (hj.prod (const 1))
-    have hRj1 := listGetDWithInput hR2 hj1 []
-    have hRj := listGetDWithInput hR2 hj []
-    have hsc := (computableInPolyTime_scaleRowWord.comp ((hr2.prod hβ2).prod hRj1)).of_enc_eq
-      fun _ => rfl
-    have hmask := (computableInPolyTime_maskRowWord.comp (hr2.prod hRj)).of_enc_eq fun _ => rfl
-    have hsh := (const 0).cons' hmask
-    exact (computableInPolyTime_addRowWord.comp (hr2.prod (hsc.prod hsh))).of_enc_eq fun _ => rfl
-  exact (hhead.cons' htail).of_enc_eq fun _ => rfl
+  polytime [shiftYStepWord]
 
 private theorem computableInPolyTime_shiftYWord :
     ComputableInPolyTime
       (fun p : (ℕ × List (List ℕ)) × ℕ => shiftYWord p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encList (encList encNat))) encNat)
       (encList (encList encNat)) := by
-  let encRQ := encProd encUnary (encList (encList encNat))
-  let encIn := encProd encRQ encNat
-  have hrq := fst encRQ encNat
-  have hr := (fst encUnary (encList (encList encNat))).comp hrq
-  have hQ := (snd encUnary (encList (encList encNat))).comp hrq
-  have hβ := snd encRQ encNat
-  have hrev : ComputableInPolyTime (fun p : (ℕ × List (List ℕ)) × ℕ => p.1.2.reverse)
-      encIn (encList (encList encNat)) := by
-    have h1 : ComputableInPolyTime (List.reverse : List (List ℕ) → List (List ℕ))
-        (encList (encList encNat)) (encList (encList encNat)) := by fun_prop
-    exact h1.comp hQ
-  have hmax : ComputableInPolyTime (fun p : (ℕ × List (List ℕ)) × ℕ => maxRowLen p.1.2)
-      encIn encUnary :=
-    computableInPolyTime_maxRowLen.comp hQ
-  have hqlen : ComputableInPolyTime (fun p : (ℕ × List (List ℕ)) × ℕ => p.1.2.length)
-      encIn encUnary :=
-    (length_list (encList encNat)).comp hQ
+  let encIn := encProd (encProd encUnary (encList (encList encNat))) encNat
+  have _ : ComputableInPolyTime (fun p : (ℕ × List (List ℕ)) × ℕ => maxRowLen p.1.2)
+      encIn encUnary := computableInPolyTime_maxRowLen.comp (by polytime)
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encList encNat)
     (encB := encList (encList encNat)) (encL := encList (encList encNat))
     (encP := encProd encUnary encNat)
     (par := fun p => (p.1.1, p.2)) (list := fun p => p.1.2.reverse)
     (init := fun _ => []) (step := fun rb R c => shiftYStepWord rb.1 rb.2 c R)
-    (hr.prod hβ) hrev (const []) computableInPolyTime_shiftYStepWord
+    (by polytime) (by polytime) (const []) computableInPolyTime_shiftYStepWord
     (fun p l st =>
       BivBounded p.1.1 st ∧ st.length = l.length ∧
         maxRowLen st ≤ maxRowLen p.1.2 + l.length)
@@ -1795,11 +1586,7 @@ private theorem computableInPolyTime_shiftYWord :
       simpa [List.length_append, List.length_singleton] using hstep.trans hle)
     (size := fun p =>
       p.1.2.length * (2 * ((maxRowLen p.1.2 + p.1.2.length) * (4 * p.1.1 + 1)) + 1))
-    (hqlen.polyBounded.mul
-      ((PolyBounded.const 2).mul
-        ((hmax.polyBounded.add hqlen.polyBounded).mul
-          (((PolyBounded.const 4).mul hr.polyBounded).add (PolyBounded.const 1)))
-        |>.add (PolyBounded.const 1)))
+    (by growth_poly)
     (fun p l st hpref hinv => by
       have hlen_l : l.length ≤ p.1.2.length := by
         simpa using hpref.length_le
@@ -2349,44 +2136,36 @@ private theorem computableInPolyTime_rrStepOneWord :
         (encList (encProd (encList encNat) (encList (encList encNat)))))
         (encList (encProd (encList encNat) (encList (encList encNat))))) encUnary)
       (encList (encProd (encList encNat) (encList (encList encNat)))) := by
-  let encPairItem := encProd (encList encNat) (encList (encList encNat))
-  let encL := encList encPairItem
-  let encRQ := encProd encUnary encUnary
-  let encIn := encProd encRQ encL
-  have hq := fst (encProd encIn encL) encUnary
-  have hidx := snd (encProd encIn encL) encUnary
-  have hin := (fst encIn encL).comp hq
-  have hacc := (snd encIn encL).comp hq
-  have hrq' := (fst encRQ encL).comp hin
-  have hL' := (snd encRQ encL).comp hin
-  have hr' := (fst encUnary encUnary).comp hrq'
-  have hQ' := (snd encUnary encUnary).comp hrq'
-  have hi := unary_div.comp (hidx.prod hQ')
-  have hβ := unary_mod.comp (hidx.prod hQ')
-  have hitem := listGetDWithInput hL' hi ([], [])
-  have hp1 := (fst (encList encNat) (encList (encList encNat))).comp hitem
-  have hp2 := (snd (encList encNat) (encList (encList encNat))).comp hitem
-  have hm := binary_sub' (binary_two_pow.comp (unary_mul.comp ((const 2).prod hr'))) (const 1)
-  have hmβ := binary_and' (unary_to_binary.comp hβ) hm
-  have hev0 := computableInPolyTime_evalZeroPolyWord.comp hp2
-  have heval := (computableInPolyTime_evalPolyGFWord.comp ((hr'.prod hmβ).prod hev0)).of_enc_eq
-    fun _ => rfl
-  have hcond := decide_eq' heval (const 0)
-  have hp1' := listSnocWith hp1 hmβ
-  have hsh := (computableInPolyTime_shiftYWord.comp ((hr'.prod hp2).prod hmβ)).of_enc_eq
-    fun _ => rfl
-  have hst := (computableInPolyTime_stripXWord.comp (hr'.prod hsh)).of_enc_eq fun _ => rfl
-  have hsnoc := listSnocWith hacc (hp1'.prod hst)
-  exact (ite_decide hcond hsnoc hacc).of_enc_eq fun x => congrArg (encList encPairItem) (by
-    dsimp only [rrStepOneWord, Function.comp_apply]
-    set ev := evalPolyGFWord x.1.1.1.1
-      (evalZeroPolyWord (x.1.1.2.getD (x.2 / x.1.1.1.2) ([], [])).2)
-      (x.2 % x.1.1.1.2 &&& (2 ^ (2 * x.1.1.1.1) - 1))
-    by_cases h : ev = 0
-    · have hb : (ev == 0) = true := beq_iff_eq.mpr h
-      rw [ite_eq_left hb, ite_eq_left h]
-    · have hb : (ev == 0) ≠ true := fun hc => h (beq_iff_eq.mp hc)
-      rw [ite_eq_right hb, ite_eq_right h])
+  let encPair := encProd (encList encNat) (encList (encList encNat))
+  let encIn := encProd (encProd (encProd (encProd encUnary encUnary) (encList encPair))
+    (encList encPair)) encUnary
+  have hitem : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) ×
+          List (List ℕ × List (List ℕ))) × ℕ => q.1.1.2.getD (q.2 / q.1.1.1.2) ([], []))
+      encIn encPair :=
+    listGetDWithInput (encA := encPair) (by polytime)
+      (unary_div.comp (by polytime : ComputableInPolyTime
+        (fun q : (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) ×
+            List (List ℕ × List (List ℕ))) × ℕ => (q.2, q.1.1.1.2))
+        encIn (encProd encUnary encUnary))) ([], [])
+  have hmβ : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) ×
+          List (List ℕ × List (List ℕ))) × ℕ => (q.2 % q.1.1.1.2) &&& (2 ^ (2 * q.1.1.1.1) - 1))
+      encIn encNat :=
+    binary_and' (unary_to_binary.comp (unary_mod.comp (by polytime : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) ×
+          List (List ℕ × List (List ℕ))) × ℕ => (q.2, q.1.1.1.2))
+      encIn (encProd encUnary encUnary))))
+      (binary_sub' (binary_two_pow.comp (by polytime)) (const 1))
+  have hr_q : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List (List ℕ × List (List ℕ))) ×
+          List (List ℕ × List (List ℕ))) × ℕ => q.1.1.1.1) encIn encUnary := by polytime
+  have hev := computableInPolyTime_evalPolyGFWord.comp
+    ((hr_q.prod hmβ).prod (computableInPolyTime_evalZeroPolyWord.comp hitem.snd'))
+  have hnewQ := computableInPolyTime_stripXWord.comp
+    (hr_q.prod (computableInPolyTime_shiftYWord.comp ((hr_q.prod hitem.snd').prod hmβ)))
+  exact (hev.beq (const 0)).ite'
+    (listSnocWith (by polytime) ((listSnocWith hitem.fst' hmβ).prod hnewQ)) (by polytime)
 
 private theorem computableInPolyTime_rrStepWord :
     ComputableInPolyTime
@@ -2396,27 +2175,15 @@ private theorem computableInPolyTime_rrStepWord :
       (encList (encProd (encList encNat) (encList (encList encNat)))) := by
   let encPairItem := encProd (encList encNat) (encList (encList encNat))
   let encL := encList encPairItem
-  let encRQ := encProd encUnary encUnary
-  let encIn := encProd encRQ encL
-  have hrq := fst encRQ encL
-  have hL := snd encRQ encL
-  have hQ := (snd encUnary encUnary).comp hrq
-  have hr := (fst encUnary encUnary).comp hrq
-  have hlenL := (length_list encPairItem).comp hL
-  have hlist := range.comp (unary_mul.comp (hlenL.prod hQ))
+  let encIn := encProd (encProd encUnary encUnary) encL
   have hsnoc_poly :=
     ((listSnocWith (fst (encList encNat) encNat) (snd (encList encNat) encNat))).polyBounded_length
   obtain ⟨Cs, Ds, hCs⟩ := hsnoc_poly.exists_le
-  have hNL : PolyBounded (fun p : (ℕ × ℕ) × List (List ℕ × List (List ℕ)) => (encIn p).length)
-      (fun p => (encL p.2).length) := by
-    have h0 := ((length_bits.comp (of_eq (f := encL) (encOut := encBits) fun _ => rfl)).comp
-      hL).polyBounded
-    exact h0
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encL)
     (encL := encList encUnary) (encP := encIn)
     (par := id) (list := fun p => List.range (p.2.length * p.1.2))
     (init := fun _ => []) (step := fun p acc idx => rrStepOneWord p.1.1 p.1.2 p.2 acc idx)
-    id' hlist (const []) computableInPolyTime_rrStepOneWord
+    id' (by polytime) (const []) computableInPolyTime_rrStepOneWord
     (fun p l st =>
       st.length ≤ l.length ∧
         ∀ item ∈ st, ∃ orig ∈ p.2,
@@ -2459,8 +2226,7 @@ private theorem computableInPolyTime_rrStepWord :
               simpa [encNat_apply, Nat.size_eq_bits_len] using h1
             have hbound := hCs (p.2[idx / p.1.2].1, mβ)
             refine hbound.trans (Nat.mul_le_mul_left Cs (Nat.pow_le_pow_left ?_ Ds))
-            simp only [length_encProd]
-            omega
+            enc_len
           · exact bivBounded_stripXWord (bivBounded_shiftYWord _ _ _)
           · dsimp only [id]
             rw [hget]
@@ -2472,23 +2238,7 @@ private theorem computableInPolyTime_rrStepWord :
     (size := fun p =>
       (encL p.2).length * p.1.2 * (2 * (2 * (Cs * (2 * (encL p.2).length + 2 * p.1.1 + 3) ^ Ds) +
         ((encL p.2).length * (2 * (((encL p.2).length + (encL p.2).length) *
-          (4 * p.1.1 + 1)) + 1)) + 2) + 1))
-    (by
-      have h1 := ((hNL.mul hQ.polyBounded).mul
-        ((PolyBounded.const 2).mul
-          (((PolyBounded.const 2).mul
-              ((PolyBounded.const Cs).mul
-                (((((PolyBounded.const 2).mul hNL).add
-                  ((PolyBounded.const 2).mul hr.polyBounded)).add
-                  (PolyBounded.const 3)).pow Ds))).add
-            (hNL.mul
-              ((PolyBounded.const 2).mul
-                ((hNL.add hNL).mul
-                  (((PolyBounded.const 4).mul hr.polyBounded).add (PolyBounded.const 1)))
-                |>.add (PolyBounded.const 1)))
-            |>.add (PolyBounded.const 2))
-          |>.add (PolyBounded.const 1)))
-      exact h1)
+          (4 * p.1.1 + 1)) + 1)) + 2) + 1)) (by growth_poly)
     (fun p l st hpref hinv => by
       have hlen_l : l.length ≤ p.2.length * p.1.2 := by
         simpa using hpref.length_le
@@ -2534,8 +2284,7 @@ private theorem computableInPolyTime_rrStepWord :
                   simpa [show 2 * (2 * p.1.1) + 1 = 4 * p.1.1 + 1 by omega] using hrs
                 exact hrs'.trans (Nat.mul_le_mul_right _ hrl)
             exact hs2.trans (Nat.mul_le_mul_right _ (h3.trans h2_le))
-          simp only [encPairItem, length_encProd]
-          omega
+          enc_len [encPairItem]
       refine hsz.trans (Nat.mul_le_mul_right _ (hinv.1.trans (hlen_l.trans ?_)))
       exact Nat.mul_le_mul_right _ hNp)).1
   exact hfold.of_enc_eq fun p => rfl
@@ -2551,27 +2300,13 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
     ComputableInPolyTime (fun a => rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a))
       encIn (encList (encProd (encList encNat) (encList (encList encNat)))) := by
   let encPairItem := encProd (encList encNat) (encList (encList encNat))
-  let encL := encList encPairItem
-  have hinit : ComputableInPolyTime
-      (fun a => if bivIsZeroWord (r_tr a) (Q a) then [] else [([], stripXWord (r_tr a) (Q a))])
-      encIn encL := by
-    have hz := computableInPolyTime_bivIsZeroWord.comp (hr.prod hQ)
-    have hstrip := computableInPolyTime_stripXWord.comp (hr.prod hQ)
-    have hp0 : ComputableInPolyTime (fun a : γ => ([], stripXWord (r_tr a) (Q a)))
-        encIn encPairItem :=
-      (const (encOut := encList encNat) []).prod hstrip
-    have hsingle : ComputableInPolyTime
-        (fun a : γ => [([], stripXWord (r_tr a) (Q a))]) encIn encL :=
-      hp0.cons' (const (encOut := encL) [])
-    exact (ite_decide hz (const (encOut := encL) []) hsingle).of_enc_eq fun _ => rfl
-  have hstep := computableInPolyTime_rrStepWord
-  have hN := ((length_bits.comp (of_eq (f := encList (encList encNat)) (encOut := encBits)
-    fun _ => rfl)).comp hQ).polyBounded
+  have _ := computableInPolyTime_bivIsZeroWord
+  have _ := computableInPolyTime_stripXWord
   have hiter := (iterateWith_spec (par := fun a => (r_tr a, Qsize a)) (count := k_rs)
     (init := fun a => if bivIsZeroWord (r_tr a) (Q a) then []
       else [([], stripXWord (r_tr a) (Q a))])
     (step := fun rq L => rrStepWord rq.1 rq.2 L)
-    (hr.prod hQsize) hk hinit hstep
+    (hr.prod hQsize) hk (by polytime) computableInPolyTime_rrStepWord
     (fun a i L => L = rrLevelsWord (r_tr a) (Qsize a) i (Q a))
     (fun a => by simp [rrLevelsWord])
     (fun a i L _ hL => by
@@ -2583,18 +2318,7 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
           ((encList (encList encNat) (Q a)).length *
             (2 * (((encList (encList encNat) (Q a)).length +
               k_rs a * (encList (encList encNat) (Q a)).length) * (4 * r_tr a + 1)) + 1)) + 2) + 1))
-    ((hN.add (PolyBounded.const 1)).mul
-      ((PolyBounded.const 2).mul
-        (((PolyBounded.const 2).mul
-            (hk.polyBounded.mul (((PolyBounded.const 4).mul hr.polyBounded).add
-              (PolyBounded.const 1)))).add
-          (hN.mul
-            ((PolyBounded.const 2).mul
-              ((hN.add (hk.polyBounded.mul hN)).mul
-                (((PolyBounded.const 4).mul hr.polyBounded).add (PolyBounded.const 1)))
-              |>.add (PolyBounded.const 1)))
-          |>.add (PolyBounded.const 2))
-        |>.add (PolyBounded.const 1)))
+    (by growth_poly)
     (fun a i L hi hL => by
       subst hL
       obtain ⟨t, ht_r, ht_Q⟩ := ht a
@@ -2641,8 +2365,7 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
                   simpa [show 2 * (2 * r_tr a) + 1 = 4 * r_tr a + 1 by omega] using hrs
                 exact hrs'.trans (Nat.mul_le_mul_right _ hrl)
             exact hs2.trans (Nat.mul_le_mul_right _ (h4.trans hN_len))
-          simp only [encPairItem, length_encProd]
-          omega
+          enc_len [encPairItem]
       exact hsz.trans (Nat.mul_le_mul_right _ (hlen.trans (Nat.add_le_add_right hN_len 1))))).1
   exact hiter.of_enc_eq fun _ => rfl
 
@@ -2659,6 +2382,7 @@ private theorem computableInPolyTime_rrRootsWord {γ : Type} {encIn : γ ↪ Lis
   let encPairItem := encProd (encList encNat) (encList (encList encNat))
   let encL := encList encPairItem
   have hlev := computableInPolyTime_rrLevelsWord hr hQsize hk hQ ht hBiv
+  have _ := computableInPolyTime_rowIsZeroWord
   have hfold_eq : ∀ a, rrRootsWord (r_tr a) (Qsize a) (k_rs a) (Q a) =
       (rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a)).foldl (fun acc p =>
         if rowIsZeroWord (r_tr a) (p.2.getD 0 []) then acc ++ [p.1] else acc) [] := by
@@ -2669,23 +2393,9 @@ private theorem computableInPolyTime_rrRootsWord {γ : Type} {encIn : γ ↪ Lis
       (fun p => rowIsZeroWord (r_tr a) (p.2.getD 0 [])) Prod.fst []
   let step : ℕ → List (List ℕ) → List ℕ × List (List ℕ) → List (List ℕ) :=
     fun r acc p => if rowIsZeroWord r (p.2.getD 0 []) then acc ++ [p.1] else acc
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List (List ℕ)) × (List ℕ × List (List ℕ)) => step q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary (encList (encList encNat))) encPairItem)
-      (encList (encList encNat)) := by
-    have hq := fst (encProd encUnary (encList (encList encNat))) encPairItem
-    have hp := snd (encProd encUnary (encList (encList encNat))) encPairItem
-    have hr' := (fst encUnary (encList (encList encNat))).comp hq
-    have hacc := (snd encUnary (encList (encList encNat))).comp hq
-    have hp1 := (fst (encList encNat) (encList (encList encNat))).comp hp
-    have hp2 := (snd (encList encNat) (encList (encList encNat))).comp hp
-    have hrow0 := listGetDWithInput hp2 (const 0) []
-    have hcond := computableInPolyTime_rowIsZeroWord.comp (hr'.prod hrow0)
-    have hsnoc := listSnocWith hacc hp1
-    exact (ite_decide hcond hsnoc hacc).of_enc_eq fun _ => rfl
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encPairItem)
     (encB := encList (encList encNat)) (encL := encL) (encP := encUnary)
-    hr hlev (const []) (step := step) hstep
+    hr hlev (const []) (step := step) (by polytime [step])
     (fun a l st =>
       st.length ≤ l.length ∧
         ∀ cs ∈ st, ∃ p ∈ rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a), cs = p.1)
@@ -2704,11 +2414,7 @@ private theorem computableInPolyTime_rrRootsWord {γ : Type} {encIn : γ ↪ Lis
       · exact ⟨by simp; omega, hinv.2⟩)
     (size := fun a =>
       (encL (rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a))).length *
-        (2 * (encL (rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a))).length + 1))
-    (by
-      have hN := ((length_bits.comp (of_eq (f := encL) (encOut := encBits) fun _ => rfl)).comp
-        hlev).polyBounded
-      exact hN.mul (((PolyBounded.const 2).mul hN).add (PolyBounded.const 1)))
+        (2 * (encL (rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a))).length + 1)) (by growth_poly)
     (fun a l st hpref hinv => by
       set L := rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a)
       have hlen_l : l.length ≤ L.length := hpref.length_le
@@ -2749,24 +2455,6 @@ def rsHadamardRootsWord (r_tr Qsize k_rs M : ℕ) (table : List Bool) : List (Li
 def rsHadamardDecodeWord (r_tr Qsize k_rs M : ℕ) (table : List Bool) (k : ℕ) : List Bool :=
   wordsToBits k_rs (2 * r_tr) ((rsHadamardRootsWord r_tr Qsize k_rs M table).getD k [])
 
-private theorem computableInPolyTime_decodeNatSegments :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool =>
-        (List.range p.1.1).map fun i =>
-          Turing.MultiTapeTM.ofBits ((p.2.drop (i * p.1.2)).take p.1.2))
-      (encProd (encProd encUnary encUnary) encBits) (encList encNat) := by
-  let encKW := encProd encUnary encUnary
-  let encIn := encProd encKW encBits
-  have hk := (fst encUnary encUnary).comp (fst encKW encBits)
-  refine (mapWithInput (range.comp hk) ?_).of_enc_eq fun _ => rfl
-  have hin := fst encIn encUnary
-  have hi := snd encIn encUnary
-  have hw := (snd encUnary encUnary).comp ((fst encKW encBits).comp hin)
-  have hbits := (snd encKW encBits).comp hin
-  have hstart := unary_mul.comp (hi.prod hw)
-  exact (bitsToNat.comp (bitsTakeWithInput (bitsDropWithInput hbits hstart) hw)).of_enc_eq
-    fun _ => rfl
-
 theorem computableInPolyTime_rsHadamardEncodeWord {γ : Type} {encIn : γ ↪ List Bool}
     {r_tr k_rs : γ → ℕ} {xBits zBits : γ → List Bool}
     (hr : ComputableInPolyTime r_tr encIn encUnary)
@@ -2776,58 +2464,27 @@ theorem computableInPolyTime_rsHadamardEncodeWord {γ : Type} {encIn : γ ↪ Li
     ComputableInPolyTime
       (fun a => rsHadamardEncodeWord (r_tr a) (k_rs a) (xBits a) (zBits a))
       encIn encBool := by
-  have hw := unary_mul.comp ((const 2).prod hr)
-  have hcs := (computableInPolyTime_decodeNatSegments.comp
-    ((hk.prod hw).prod hx)).of_enc_eq fun _ => rfl
-  have hα := (bitsToNat.comp (bitsTakeWithInput hz hw)).of_enc_eq fun _ => rfl
-  have hβ := (bitsToNat.comp (bitsTakeWithInput (bitsDropWithInput hz hw) hw)).of_enc_eq
-    fun _ => rfl
-  have hy := (computableInPolyTime_evalPolyGFWord.comp ((hr.prod hα).prod hcs)).of_enc_eq
-    fun _ => rfl
-  exact (computableInPolyTime_hadamardDotWord.comp (hy.prod hβ)).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_evalPolyGFWord
+  have _ := computableInPolyTime_hadamardDotWord
+  polytime [rsHadamardEncodeWord]
 
 private theorem computableInPolyTime_wordToLowBits :
     ComputableInPolyTime (fun p : ℕ × ℕ => wordToLowBits p.1 p.2)
       (encProd encUnary encNat) encBits := by
-  let encIn := encProd encUnary encNat
-  have hw := fst encUnary encNat
-  have hmap : ComputableInPolyTime (fun p : ℕ × ℕ => wordToLowBits p.1 p.2)
-      (encProd encUnary encNat) (encList encBool) := by
-    refine (mapWithInput (range.comp hw) ?_).of_enc_eq fun _ => rfl
-    have hv := (snd encUnary encNat).comp (fst encIn encUnary)
-    have hj := snd encIn encUnary
-    have hbits := (of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp hv
-    exact bitsGetDWithInput hbits hj false
-  exact ((bits_encList_polyTime encBool).2.comp hmap).of_enc_eq fun _ => rfl
+  polytime [wordToLowBits]
 
 private theorem computableInPolyTime_wordsToBits :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => wordsToBits p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) (encList encNat)) encBits := by
-  let encKW := encProd encUnary encUnary
-  let encIn := encProd encKW (encList encNat)
-  have hkw := fst encKW (encList encNat)
-  have hk := (fst encUnary encUnary).comp hkw
-  have hw := (snd encUnary encUnary).comp hkw
-  have hcs := snd encKW (encList encNat)
+  let encIn := encProd (encProd encUnary encUnary) (encList encNat)
+  have _ := computableInPolyTime_wordToLowBits
   let step : (ℕ × List ℕ) → List Bool → ℕ → List Bool :=
     fun wcs acc i => acc ++ wordToLowBits wcs.1 (wcs.2.getD i 0)
-  have hstep : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × List Bool) × ℕ => step q.1.1 q.1.2 q.2)
-      (encProd (encProd (encProd encUnary (encList encNat)) encBits) encUnary) encBits := by
-    have hq := fst (encProd (encProd encUnary (encList encNat)) encBits) encUnary
-    have hi := snd (encProd (encProd encUnary (encList encNat)) encBits) encUnary
-    have hwcs := (fst (encProd encUnary (encList encNat)) encBits).comp hq
-    have hacc := (snd (encProd encUnary (encList encNat)) encBits).comp hq
-    have hw' := (fst encUnary (encList encNat)).comp hwcs
-    have hcs' := (snd encUnary (encList encNat)).comp hwcs
-    have hword := (computableInPolyTime_wordToLowBits.comp
-      (hw'.prod (listGetDWithInput hcs' hi 0))).of_enc_eq fun _ => rfl
-    exact (bitsAppend hacc hword).of_enc_eq fun _ => rfl
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encBits)
     (encL := encList encUnary) (encP := encProd encUnary (encList encNat))
     (par := fun p => (p.1.2, p.2)) (list := fun p => List.range p.1.1)
     (init := fun _ => []) (step := step)
-    (hw.prod hcs) (range.comp hk) (const []) hstep
+    (by polytime) (by polytime) (const []) (by polytime [step])
     (fun p l st => st.length = l.length * p.1.2)
     (fun _ => by simp)
     (fun p l st i _ hst => by
@@ -2835,8 +2492,7 @@ private theorem computableInPolyTime_wordsToBits :
       simp only [List.length_append, wordToLowBits, List.length_map, List.length_range,
         List.length_singleton, Nat.succ_mul]
       omega)
-    (size := fun p => p.1.1 * p.1.2)
-    (hk.polyBounded.mul hw.polyBounded)
+    (size := fun p => p.1.1 * p.1.2) (by growth_poly)
     (fun p l st hpref hinv => by
       have hlen_l : l.length ≤ p.1.1 := by simpa using hpref.length_le
       simp only [encBits_apply, hinv]
@@ -2855,13 +2511,11 @@ theorem computableInPolyTime_rsHadamardDecodeWord {γ : Type} {encIn : γ ↪ Li
     ComputableInPolyTime
       (fun a => rsHadamardDecodeWord (r_tr a) (Qsize a) (k_rs a) (M a) (table a) (k a))
       encIn encBits := by
-  have hbiv := (computableInPolyTime_sudanBoxBivWord.comp
-    (((hr.prod hQsize).prod hM).prod htbl)).of_enc_eq fun _ => rfl
-  have hroots := computableInPolyTime_rrRootsWord hr hQsize hk hbiv ht
-    fun a => bivBounded_sudanBoxBivWord (r_tr a) (Qsize a) (M a) (table a)
-  have hcs := listGetDWithInput hroots hkIdx []
-  have hw := unary_mul.comp ((const 2).prod hr)
-  exact (computableInPolyTime_wordsToBits.comp ((hk.prod hw).prod hcs)).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_wordsToBits
+  have hbiv := computableInPolyTime_sudanBoxBivWord.comp (((hr.prod hQsize).prod hM).prod htbl)
+  have _ := computableInPolyTime_rrRootsWord hr hQsize hk hbiv ht fun a =>
+    bivBounded_sudanBoxBivWord (r_tr a) (Qsize a) (M a) (table a)
+  polytime [rsHadamardDecodeWord, rsHadamardRootsWord]
 
 /-- Polynomial in `(TrinomialField t)[X]` associated to message `x : BitString (k_rs * w)`. -/
 noncomputable def rsPolyOfMsg (t k_rs : ℕ) (x : BitString (k_rs * (2 * 3 ^ t))) :

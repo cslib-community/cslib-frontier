@@ -16,16 +16,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The unconditional upper bound `MIP ⊆ NEXP`
@@ -209,31 +205,23 @@ theorem consistentHistStep_suffix {h₂ : History} {s : History × Bool × Bool}
 theorem computableInPolyTime_consistentHist :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : History × History => consistentHist p.1 p.2)
       (encProd encHistory encHistory) encBool := by
-  have hstep : ComputableInPolyTime
-      (fun q : (History × Bool × Bool) × (List Bool × List Bool) => consistentHistStep q.1 q.2)
-      (encProd (encProd encHistory (encProd encBool encBool)) (encProd encBits encBits))
-      (encProd encHistory (encProd encBool encBool)) := by
-    unfold consistentHistStep
-    fun_prop
-  have hfold := (foldl_spec (encIn := encProd encHistory encHistory)
+  have _ := (foldl_spec (encIn := encProd encHistory encHistory)
     (encA := encProd encBits encBits) (encL := encHistory)
     (encB := encProd encHistory (encProd encBool encBool))
     (list := Prod.fst) (init := fun p => (p.2, true, true)) (step := consistentHistStep)
-    (by fun_prop) (by fun_prop) hstep
+    (by polytime) (by polytime) (by polytime [consistentHistStep])
     (fun p _ s => s.1 <:+ p.2)
     (fun p => List.suffix_refl p.2)
     (fun _ _ s e₁ _ hs => consistentHistStep_suffix hs e₁)
-    (size := fun p => 2 * (encProd encHistory encHistory p).length + 6)
-    (PolyBounded.of_forall_le 8 1 fun p => by simp only [pow_one]; lia)
+    (size := fun p => 2 * (encProd encHistory encHistory p).length + 6) (by growth_poly)
     (fun p _ s _ hs => by
       have hlen := length_encList_sublist (encProd encBits encBits) hs.sublist
       have hp := length_le_encProd_right encHistory encHistory p
       simp only [length_encProd, encBool_apply, List.length_singleton]
       lia)).1
-  have hres : ComputableInPolyTime
-      (fun p : History × History => (p.1.foldl consistentHistStep (p.2, true, true)).2.2)
-      (encProd encHistory encHistory) encBool := by fun_prop
-  exact hres.of_enc_eq fun p => congrArg encBool <|
+  exact (by polytime : ComputableInPolyTime
+    (fun p : History × History => (p.1.foldl consistentHistStep (p.2, true, true)).2.2)
+    (encProd encHistory encHistory) encBool).of_enc_eq fun p => congrArg encBool <|
     ((foldl_consistentHistStep_true p.1 p.2 true).trans (Bool.true_and _)).symm
 
 /-! ### Multi-channel live replay in polynomial time -/
@@ -593,20 +581,14 @@ variable [Finite Control]
 theorem computableInPolyTime_checkCert (c d : ℕ) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × Cert => checkCert M c d q.1 q.2)
       (encProd encBits encCert) encBool := by
-  dsimp only [checkCert]
-  have ht : ComputableInPolyTime (fun q : List Bool × Cert => c * (q.1.length + 1) ^ d)
-      (encProd encBits encCert) encUnary := by fun_prop
-  refine ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' ?_ ?_) ?_) ?_ <;> fun_prop
+  polytime [checkCert]
 
 /-- `checkPaddedCert` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPaddedCert (c d : ℕ) :
     Turing.MultiTapeTM.ComputableInPolyTime (checkPaddedCert M c d) (encProd encBits encCert)
       encBool := by
-  unfold checkPaddedCert
-  have := computableInPolyTime_checkCert M c d
-  fun_prop
+  polytime [checkPaddedCert]
 
 /-- The padded multiprover language `paddedMIP M c d` belongs to `NP encBits`. -/
 theorem paddedMIP_mem_NP (c d : ℕ) : paddedMIP M c d ∈ NP encBits := by

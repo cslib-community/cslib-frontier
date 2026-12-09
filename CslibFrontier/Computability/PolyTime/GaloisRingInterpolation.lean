@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 public import Mathlib.Algebra.Polynomial.BigOperators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
@@ -18,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
@@ -439,15 +438,7 @@ theorem computableInPolyTime_padd {p : α → ℕ} {fl : α → List ℕ} {P Q :
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hP : ComputableInPolyTime P encIn encPoly) (hQ : ComputableInPolyTime Q encIn encPoly) :
     ComputableInPolyTime (fun x => padd (p x) (fl x) (P x) (Q x)) encIn encPoly := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  have hmax : ComputableInPolyTime (fun x => max (P x).length (Q x).length) encIn encUnary :=
-    (ComputableInPolyTime.unary_add' hP.length_list'
-      (ComputableInPolyTime.unary_sub' hQ.length_list' hP.length_list')).of_enc_eq
-      fun x => by congr 1; omega
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hmax)
-    (computableInPolyTime_add (hp.comp h1) (hfl.comp h1) ((hP.comp h1).listGetDWithInput h2 [])
-      ((hQ.comp h1).listGetDWithInput h2 []))
+  polytime [padd]
 
 /-- **Scaling a polynomial is polynomial-time**, with the precision in unary. -/
 @[fun_prop]
@@ -468,15 +459,7 @@ theorem computableInPolyTime_pmulLinear {p : α → ℕ} {fl v : α → List ℕ
     (hv : ComputableInPolyTime v encIn (encList encNat))
     (hP : ComputableInPolyTime P encIn encPoly) :
     ComputableInPolyTime (fun x => pmulLinear (p x) (fl x) (v x) (P x)) encIn encPoly := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp
-    (ComputableInPolyTime.unary_add' hP.length_list' (ComputableInPolyTime.const 1)))
-    (computableInPolyTime_sub (hp.comp h1) (hfl.comp h1)
-      ((ComputableInPolyTime.cons' (ComputableInPolyTime.const []) (hP.comp h1)).listGetDWithInput
-        h2 [])
-      (computableInPolyTime_mul (hp.comp h1) (hfl.comp h1) (hv.comp h1)
-        ((hP.comp h1).listGetDWithInput h2 [])))
+  polytime [pmulLinear]
 
 /-- The bound `n (2 e (2 (p + 1) + 1) + 1)` of `length_encPoly_le`, on the encoding of at most `n`
 small coefficient lists, is polynomially bounded when `n` is. -/
@@ -497,17 +480,10 @@ theorem computableInPolyTime_peval {p : α → ℕ} {fl z : α → List ℕ} {P 
     (hz : ComputableInPolyTime z encIn (encList encNat)) :
     ComputableInPolyTime (fun x => peval (p x) (fl x) (P x) (z x)) encIn (encList encNat) := by
   simp only [peval, List.foldr_eq_foldl_reverse]
-  have hstep : ComputableInPolyTime
-      (fun q : (α × List ℕ) × List ℕ => add (p q.1.1) (fl q.1.1) q.2 (mul (p q.1.1) (fl q.1.1)
-        (z q.1.1) q.1.2)) (encProd (encProd encIn (encList encNat)) (encList encNat))
-      (encList encNat) := by fun_prop
-  have hzero : ComputableInPolyTime (fun x => zero (fl x)) encIn (encList encNat) :=
-    computableInPolyTime_tabulate (g := fun _ _ => 0) hfl.length_list'
-      (ComputableInPolyTime.const 0)
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encList encNat) (encL := encList (encList encNat))
-    (step := fun x acc a => add (p x) (fl x) a (mul (p x) (fl x) (z x) acc)) hzero
-    ⟨ComputableInPolyTime.listReverseWithInput hP, hstep, inferInstance, inferInstance⟩
+    (step := fun x acc a => add (p x) (fl x) a (mul (p x) (fl x) (z x) acc))
+    (by polytime [zero]) ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     ⟨(polyBounded_polyLength hp hfl (PolyBounded.const 1)), fun x acc a _ => by
       have := length_encList_le_of_small (small_add (p := p x) (fl := fl x) a
         (mul (p x) (fl x) (z x) acc))
@@ -521,18 +497,12 @@ theorem computableInPolyTime_basisNum {p : α → ℕ} {fl : α → List ℕ} {v
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hv : ComputableInPolyTime v encIn encElems)
     (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => basisNum (p x) (fl x) (v x) (i x)) encIn encPoly := by
-  let encS := encList (encList encNat)
-  have hstep : ComputableInPolyTime
-      (fun q : (α × List (List ℕ)) × ℕ => if q.2 = i q.1.1 then q.1.2
-        else pmulLinear (p q.1.1) (fl q.1.1) ((v q.1.1).getD q.2 []) q.1.2)
-      (encProd (encProd encIn encS) encUnary) encS := by fun_prop
-  have hfold := ComputableInPolyTime.foldlWith_spec (encA := encUnary)
+    ComputableInPolyTime (fun x => basisNum (p x) (fl x) (v x) (i x)) encIn encPoly :=
+  (ComputableInPolyTime.foldlWith_spec (encA := encUnary)
     (encL := encList encUnary) (par := fun x => x)
     (step := fun x P j => if j = i x then P else pmulLinear (p x) (fl x) ((v x).getD j []) P)
-    ComputableInPolyTime.id' (ComputableInPolyTime.range.comp hv.length_list')
-    (ComputableInPolyTime.cons' (computableInPolyTime_one hfl) (ComputableInPolyTime.const []))
-    hstep (fun x consumed P => P.length ≤ consumed.length + 1 ∧ ∀ c ∈ P, Small (p x) (fl x) c)
+    ComputableInPolyTime.id' (by polytime) (by polytime) (by polytime)
+    (fun x consumed P => P.length ≤ consumed.length + 1 ∧ ∀ c ∈ P, Small (p x) (fl x) c)
     (fun x => ⟨by simp, by simp [small_one]⟩)
     (fun x consumed P j _ hP => by
       refine ⟨?_, ?_⟩
@@ -548,8 +518,7 @@ theorem computableInPolyTime_basisNum {p : α → ℕ} {fl : α → List ℕ} {v
     (fun x consumed P hpre hP => by
       have hlen : consumed.length ≤ (v x).length := by
         simpa using hpre.length_le
-      exact length_encPoly_le (n := (v x).length + 1) (by omega) hP.2)
-  exact hfold.1
+      exact length_encPoly_le (n := (v x).length + 1) (by omega) hP.2)).1
 
 /-- **Lagrange denominators are polynomial-time**, with the precision and the index in unary. -/
 @[fun_prop]
@@ -559,18 +528,12 @@ theorem computableInPolyTime_basisDen {p : α → ℕ} {fl : α → List ℕ} {v
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hv : ComputableInPolyTime v encIn encElems)
     (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => basisDen (p x) (fl x) (v x) (i x)) encIn (encList encNat) := by
-  have hstep : ComputableInPolyTime
-      (fun q : (α × List ℕ) × ℕ => if q.2 = i q.1.1 then q.1.2
-        else mul (p q.1.1) (fl q.1.1) q.1.2 (sub (p q.1.1) (fl q.1.1) ((v q.1.1).getD (i q.1.1) [])
-          ((v q.1.1).getD q.2 [])))
-      (encProd (encProd encIn (encList encNat)) encUnary) (encList encNat) := by fun_prop
-  exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    ComputableInPolyTime (fun x => basisDen (p x) (fl x) (v x) (i x)) encIn (encList encNat) :=
+  ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary)
     (step := fun x d j => if j = i x then d
       else mul (p x) (fl x) d (sub (p x) (fl x) ((v x).getD (i x) []) ((v x).getD j [])))
-    (computableInPolyTime_one hfl)
-    ⟨ComputableInPolyTime.range.comp hv.length_list', hstep, inferInstance, inferInstance⟩
+    (computableInPolyTime_one hfl) ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     ⟨polyBounded_polyLength hp hfl (PolyBounded.const 1), fun x d j _ => by
       split
       · omega
@@ -585,21 +548,13 @@ theorem computableInPolyTime_interp {p : α → ℕ} {fl : α → List ℕ} {v y
     (hp : ComputableInPolyTime p encIn encUnary)
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hv : ComputableInPolyTime v encIn encElems) (hy : ComputableInPolyTime y encIn encElems) :
-    ComputableInPolyTime (fun x => interp (p x) (fl x) (v x) (y x)) encIn encPoly := by
-  let encS := encList (encList encNat)
-  have hstep : ComputableInPolyTime
-      (fun q : (α × List (List ℕ)) × ℕ => padd (p q.1.1) (fl q.1.1) q.1.2
-        (psmul (p q.1.1) (fl q.1.1) (mul (p q.1.1) (fl q.1.1) ((y q.1.1).getD q.2 [])
-          (inv (p q.1.1) (fl q.1.1) (basisDen (p q.1.1) (fl q.1.1) (v q.1.1) q.2)))
-          (basisNum (p q.1.1) (fl q.1.1) (v q.1.1) q.2)))
-      (encProd (encProd encIn encS) encUnary) encS := by fun_prop
-  have hfold := ComputableInPolyTime.foldlWith_spec (encA := encUnary)
+    ComputableInPolyTime (fun x => interp (p x) (fl x) (v x) (y x)) encIn encPoly :=
+  (ComputableInPolyTime.foldlWith_spec (encA := encUnary)
     (encL := encList encUnary) (par := fun x => x)
     (step := fun x P i => padd (p x) (fl x) P
       (psmul (p x) (fl x) (mul (p x) (fl x) ((y x).getD i []) (inv (p x) (fl x)
         (basisDen (p x) (fl x) (v x) i))) (basisNum (p x) (fl x) (v x) i)))
-    ComputableInPolyTime.id' (ComputableInPolyTime.range.comp hv.length_list')
-    (ComputableInPolyTime.const []) hstep
+    ComputableInPolyTime.id' (by polytime) (ComputableInPolyTime.const []) (by polytime)
     (fun x _ P => P.length ≤ (v x).length + 1 ∧ ∀ c ∈ P, Small (p x) (fl x) c)
     (fun x => ⟨by simp, by simp⟩)
     (fun x consumed P j _ hP => by
@@ -610,8 +565,7 @@ theorem computableInPolyTime_interp {p : α → ℕ} {fl : α → List ℕ} {v y
       split <;> omega)
     (by growth_poly : PolyBounded (fun x => (encIn x).length)
       fun x => ((v x).length + 1) * (2 * ((fl x).length * (2 * (p x + 1) + 1)) + 1))
-    (fun x _ P _ hP => length_encPoly_le hP.1 hP.2)
-  exact hfold.1
+    (fun x _ P _ hP => length_encPoly_le hP.1 hP.2)).1
 
 end PolyTime
 

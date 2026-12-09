@@ -12,9 +12,7 @@ public import CslibFrontier.Logics.RealArithmetic.TokenEvaluationPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Basic.Sign.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
 import CslibFrontier.Tactic.PolyTime
@@ -469,37 +467,12 @@ theorem formulaWordComparisonRequest_termWord_length_lt {word : List Bool} {inde
 private theorem comparisonRequest_polyTime :
     ComputableInPolyTime comparisonRequest encFormulaToken
       (encSilentOption encFormulaComparisonRequest) := by
-  let connectives := encSum encUnit (encSum encUnit encUnit)
-  let strictTail := encSum encBits connectives
-  let comparisonTail := encSum encBits strictTail
-  have heq : ComputableInPolyTime (fun term => FormulaComparisonRequest.mk term false)
-      encBits encFormulaComparisonRequest := by fun_prop
-  have hlt : ComputableInPolyTime (fun term => FormulaComparisonRequest.mk term true)
-      encBits encFormulaComparisonRequest := by fun_prop
-  let readStrict (token : List Bool ⊕ Unit ⊕ Unit ⊕ Unit) : Option FormulaComparisonRequest :=
-    token.getLeft?.map fun term => ⟨term, true⟩
-  have hstrict : ComputableInPolyTime readStrict strictTail
-      (encSilentOption encFormulaComparisonRequest) :=
-    (ComputableInO.getLeft?_deg encBits connectives).computableInPolyTime
-      |>.optionMapWithInput (f := fun _ term => FormulaComparisonRequest.mk term true)
-        (hlt.comp (snd strictTail encBits))
-  have hright := (ComputableInO.getRight?_deg encBits strictTail).computableInPolyTime
-    |>.optionElimWithInput (body := fun _ payload => readStrict payload) (const none)
-      (hstrict.comp (snd comparisonTail strictTail))
-  let readComparison (token : List Bool ⊕ List Bool ⊕ Unit ⊕ Unit ⊕ Unit) :
-      Option FormulaComparisonRequest :=
-    token.getLeft?.elim (token.getRight?.elim none readStrict) (fun term => some ⟨term, false⟩)
-  have hcompare : ComputableInPolyTime readComparison comparisonTail
-      (encSilentOption encFormulaComparisonRequest) :=
-    (ComputableInO.getLeft?_deg encBits strictTail).computableInPolyTime
-      |>.optionElimWithInput
-        (body := fun _ term => some (FormulaComparisonRequest.mk term false)) hright
-        ((optionSome encFormulaComparisonRequest).comp (heq.comp (snd comparisonTail encBits)))
-  have h := (ComputableInO.getRight?_deg encUnit comparisonTail).computableInPolyTime
-    |>.optionElimWithInput (body := fun _ payload => readComparison payload) (const none)
-      (hcompare.comp (snd encFormulaToken comparisonTail))
-  apply h.of_enc_eq
-  rintro (_ | (_ | (_ | _))) <;> rfl
+  have heq : ComputableInPolyTime (fun term => some (FormulaComparisonRequest.mk term false))
+      encBits (encSilentOption encFormulaComparisonRequest) := by polytime
+  have hlt : ComputableInPolyTime (fun term => some (FormulaComparisonRequest.mk term true))
+      encBits (encSilentOption encFormulaComparisonRequest) := by polytime
+  exact (sumElim (const none) (sumElim heq (sumElim hlt (const none)))).of_enc_eq fun t => by
+    rcases t with _ | (_ | (_ | (_ | (_ | _)))) <;> rfl
 
 /-- Extract the optional comparison request in polynomial time on the raw word and binary
 index. The term payload is copied unchanged. -/
@@ -761,10 +734,6 @@ theorem formulaWordGateValueWithAnswer_polyTime {α : Type} {input : α ↪ List
   have := formulaWordTokenAt_polyTime
   have := formulaWordChildIndices_polyTime
   have := comparisonRequest_polyTime
-  have hc : ComputableInPolyTime (fun a => formulaWordChildIndices (word a) (index a))
-      input (encList encNat) := by polytime
-  have h0 := listGetD_binary (encA := encNat) 0 hc (const 0)
-  have h1 := listGetD_binary (encA := encNat) 0 hc (const 1)
   polytime [formulaWordGateValueWithAnswer, gateValueWithAnswer]
 
 /-- Evaluate one Boolean gate of the total formula view. Comparison gates ask for the sign
