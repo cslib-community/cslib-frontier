@@ -307,10 +307,10 @@ private theorem computableInPolyTime_ofVertexCover :
     split_ifs with h
     · rw [min_eq_right h]
     · rfl
+  have hyes := computableInPolyTime_listed hn computableInPolyTime_positionEdges
+    (binary_min_unary' hn hk)
   rw [hfn]
-  exact ite_decide (binary_le' hk (unary_to_binary.comp hn))
-    (computableInPolyTime_listed hn computableInPolyTime_positionEdges (binary_min_unary' hn hk))
-    (const _)
+  polytime
 
 end MinCC
 
