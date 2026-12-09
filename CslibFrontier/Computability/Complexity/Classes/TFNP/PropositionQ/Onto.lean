@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
 /-!
 # Inverting onto functions
@@ -38,8 +37,8 @@ Without honesty an onto function can have only long preimages, so that no polyno
 can output one; the statements here assume honesty.
 
 From a total search problem `R`, both proofs build the onto function `f` on words `c :: z` that
-maps `c :: delimit x ++ w` to `true :: x` when `w` is a solution of `x` (and, for Q′, `c` is the
-first bit of `w`), and every other nonempty word `c :: z` to `false :: z`. Of the two words `c :: z`
+maps `c :: delimit x ++ w` to `true :: x` when `w` is a solution of `x` and `c` is the first bit of
+`w`, and every other nonempty word `c :: z` to `false :: z`. Of the two words `c :: z`
 with the same `z`, at most one has the first form, so every word `false :: z` has a preimage, and
 the preimages of `true :: x` carry solutions of `x`.
 
@@ -71,42 +70,33 @@ length, so the inverse relation of an honest onto function computed in polynomia
 private theorem inverse_mem_TFNPWithOracle {f : List Bool → List Bool}
     (hf : ComputableInPolyTimeWithOracle A f encBits encBits) {q : Polynomial ℕ}
     (hq : ∀ x, x.length ≤ q.eval (f x).length) (hfs : Function.Surjective f) :
-    (fun y x => f x = y ∧ x.length ≤ q.eval y.length) ∈ TFNPWithOracle A encBits := by
-  refine ⟨⟨⟨q, fun y x h => h.2⟩, fun yx => decide (f yx.2 = yx.1) &&
-      decide (yx.2.length ≤ q.eval yx.1.length), ?_, fun y x => by simp⟩, fun y => ?_⟩
-  · exact (hf.preprocess (input := encProd encBits encBits)
-      (g := fun yx : List Bool × List Bool => yx.2) (by fun_prop)).map_with (output := encBool)
-      (g := fun yx v => decide (v = yx.1) && decide (yx.2.length ≤ q.eval yx.1.length))
-      (by fun_prop)
-  · obtain ⟨x, rfl⟩ := hfs y
-    exact ⟨x, rfl, hq x⟩
+    (fun y x => f x = y) ∈ TFNPWithOracle A encBits := by
+  refine ⟨⟨⟨q, fun y x h => h ▸ hq x⟩, fun yx => decide (f yx.2 = yx.1), ?_,
+      fun y x => by simp⟩, fun y => (hfs y).imp fun _ h => h⟩
+  exact (hf.preprocess (input := encProd encBits encBits)
+    (g := fun yx : List Bool × List Bool => yx.2) (by fun_prop)).map_with (output := encBool)
+    (g := fun yx v => decide (v = yx.1)) (by fun_prop)
 
 /-- The onto function of a total search problem `R` with decider `V` and balance `p`: the word
-`c :: z` with `z = delimit x ++ w` maps to `true :: x` when `w` is a solution of `x` and `ok c w`
-holds, and to `false :: z` otherwise; the empty word maps to itself. -/
-private def ontoOf (V : List Bool × List Bool → Bool) (p : Polynomial ℕ)
-    (ok : Bool → List Bool → Bool) (z : List Bool) : List Bool :=
+`c :: z` with `z = delimit x ++ w` maps to `true :: x` when `w` is a solution of `x` and `c` is the
+first bit of `w`, and to `false :: z` otherwise; the empty word maps to itself. -/
+private def ontoOf (V : List Bool × List Bool → Bool) (p : Polynomial ℕ) (z : List Bool) :
+    List Bool :=
   if z = [] then []
   else if V (undelimit z.tail, dropDelimited z.tail) &&
       decide ((dropDelimited z.tail).length ≤ p.eval (undelimit z.tail).length) &&
-      ok (z.headD false) (dropDelimited z.tail)
+      (z.headD false == (dropDelimited z.tail).headD false)
     then true :: undelimit z.tail else false :: z.tail
 
 private theorem ontoOf_computable {V : List Bool × List Bool → Bool} {p : Polynomial ℕ}
-    {ok : Bool → List Bool → Bool}
-    (hV : ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool)
-    (hok : ComputableInPolyTime (fun bw : Bool × List Bool => ok bw.1 bw.2)
-      (encProd encBool encBits) encBool) :
-    ComputableInPolyTimeWithOracle A (ontoOf V p ok) encBits encBits := by
-  have hok' : ComputableInPolyTime (fun zb : List Bool × Bool =>
-      ok (zb.1.headD false) (dropDelimited zb.1.tail)) (encProd encBits encBool) encBool :=
-    hok.comp' (g := fun zb : List Bool × Bool => (zb.1.headD false, dropDelimited zb.1.tail))
-      (by fun_prop)
-  exact (hV.preprocess (input := encBits)
+    (hV : ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool) :
+    ComputableInPolyTimeWithOracle A (ontoOf V p) encBits encBits :=
+  (hV.preprocess (input := encBits)
     (g := fun z : List Bool => (undelimit z.tail, dropDelimited z.tail)) (by fun_prop)).map_with
     (output := encBits) (g := fun z b => if z = [] then [] else if b &&
       decide ((dropDelimited z.tail).length ≤ p.eval (undelimit z.tail).length) &&
-      ok (z.headD false) (dropDelimited z.tail) then true :: undelimit z.tail else false :: z.tail)
+      (z.headD false == (dropDelimited z.tail).headD false)
+      then true :: undelimit z.tail else false :: z.tail)
     (by fun_prop)
 
 /-- A word is at most as long as its framed prefix, read back, framed again, plus the rest. -/
@@ -122,8 +112,7 @@ private theorem length_le_undelimit_dropDelimited :
 
 /-- The onto function of a search problem is honest. -/
 private theorem length_le_ontoOf (V : List Bool × List Bool → Bool) (p : Polynomial ℕ)
-    (ok : Bool → List Bool → Bool) (z : List Bool) :
-    z.length ≤ (2 * Polynomial.X + p + 2).eval (ontoOf V p ok z).length := by
+    (z : List Bool) : z.length ≤ (2 * Polynomial.X + p + 2).eval (ontoOf V p z).length := by
   unfold ontoOf
   split_ifs with h0 h
   · simp [h0]
@@ -140,36 +129,32 @@ private theorem length_le_ontoOf (V : List Bool × List Bool → Bool) (p : Poly
       Polynomial.eval_ofNat, Polynomial.eval_X]
     omega
 
-/-- A preimage of `true :: x` carries a solution of `x`. -/
+/-- A preimage of `true :: x` carries a solution of `x`, preceded by its first bit. -/
 private theorem of_ontoOf_eq_true_cons {V : List Bool × List Bool → Bool} {p : Polynomial ℕ}
-    {ok : Bool → List Bool → Bool} {z x : List Bool} (h : ontoOf V p ok z = true :: x) :
+    {z x : List Bool} (h : ontoOf V p z = true :: x) :
     ∃ c z', z = c :: z' ∧ undelimit z' = x ∧ V (x, dropDelimited z') = true ∧
-      ok c (dropDelimited z') = true := by
+      c = (dropDelimited z').headD false := by
   unfold ontoOf at h
   split_ifs at h with h0 hv
   · obtain ⟨c, z', rfl⟩ := List.exists_cons_of_ne_nil h0
     simp only [List.tail_cons, List.headD_cons, Bool.and_eq_true] at hv h
     obtain rfl := (List.cons_eq_cons.1 h).2
-    exact ⟨c, z', rfl, rfl, hv.1.1, hv.2⟩
+    exact ⟨c, z', rfl, rfl, hv.1.1, beq_iff_eq.1 hv.2⟩
   · exact absurd h (by simp)
 
-/-- The checks of `ontoOf` that the first bit is that of the solution: `c :: z'` with `c` not the
-first bit of `dropDelimited z'` maps to `false :: z'`. -/
-private def firstBitOk (c : Bool) (w : List Bool) : Bool := c == w.headD false
-
-/-- For every search problem, `ontoOf` with `firstBitOk` is onto. -/
+/-- For every total search problem, `ontoOf` is onto. -/
 private theorem surjective_ontoOf {R : List Bool → List Bool → Prop}
     {V : List Bool × List Bool → Bool} {p : Polynomial ℕ}
     (hRV : ∀ x w, R x w ↔ V (x, w) = true) (hp : ∀ x w, R x w → w.length ≤ p.eval x.length)
-    (htot : IsTotalSearch R) : Function.Surjective (ontoOf V p firstBitOk) := by
+    (htot : IsTotalSearch R) : Function.Surjective (ontoOf V p) := by
   intro y
   rcases y with _ | ⟨_ | _, u⟩
   · exact ⟨[], by simp [ontoOf]⟩
   · refine ⟨(!((dropDelimited u).headD false)) :: u, ?_⟩
-    simp [ontoOf, firstBitOk]
+    simp [ontoOf]
   · obtain ⟨w, hw⟩ := htot u
     refine ⟨w.headD false :: (delimit u ++ w), ?_⟩
-    simp [ontoOf, firstBitOk, undelimit_delimit_append, dropDelimited_delimit_append,
+    simp [ontoOf, undelimit_delimit_append, dropDelimited_delimit_append,
       (hRV u w).1 hw, hp u w hw]
 
 /-- **Q holds exactly when honest onto functions have inverses computable in polynomial time**,
@@ -185,14 +170,13 @@ theorem propositionQ_iff_onto :
     have hT := inverse_mem_TFNPWithOracle hf hq hfs
     obtain ⟨g, hg, hgR⟩ := (mem_FPSearchWithOracle_iff_polyTimeSelectable hT.1 hT.2).1
       (propositionQ_iff_TFNP_subset_FPSearch.1 hQ hT)
-    exact ⟨g, hg, fun y => (hgR y).1⟩
+    exact ⟨g, hg, hgR⟩
   · intro h
     refine propositionQ_iff_TFNP_subset_FPSearch.2 fun R ⟨hR, htot⟩ => ?_
     rw [mem_FPSearchWithOracle_iff_polyTimeSelectable hR htot]
     obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := hR
-    obtain ⟨g, hg, hfg⟩ := h (ontoOf V p firstBitOk)
-      (ontoOf_computable hV (by unfold firstBitOk; fun_prop))
-      ⟨_, length_le_ontoOf V p firstBitOk⟩ (surjective_ontoOf hRV hp htot)
+    obtain ⟨g, hg, hfg⟩ := h (ontoOf V p) (ontoOf_computable hV) ⟨_, length_le_ontoOf V p⟩
+      (surjective_ontoOf hRV hp htot)
     refine ⟨fun x => dropDelimited (g (true :: x)).tail,
       (hg.preprocess (input := encBits) (g := fun x => true :: x) (by fun_prop)).map
         (g := fun z => dropDelimited z.tail) (by fun_prop), fun x => ?_⟩
@@ -212,12 +196,11 @@ theorem propositionQ'_iff_onto :
   constructor
   · rintro hQ f hf ⟨q, hq⟩ hfs
     obtain ⟨g, hg, hgR⟩ := propositionQ'_iff_TFNP.1 hQ _ (inverse_mem_TFNPWithOracle hf hq hfs)
-    exact ⟨g, hg, fun y => (hgR y).imp fun x hx => ⟨hx.1.1, hx.2⟩⟩
+    exact ⟨g, hg, hgR⟩
   · intro h
     refine propositionQ'_iff_TFNP.2 fun R ⟨⟨⟨p, hp⟩, V, hV, hRV⟩, htot⟩ => ?_
-    obtain ⟨g, hg, hfg⟩ := h (ontoOf V p firstBitOk)
-      (ontoOf_computable hV (by unfold firstBitOk; fun_prop))
-      ⟨_, length_le_ontoOf V p firstBitOk⟩ (surjective_ontoOf hRV hp htot)
+    obtain ⟨g, hg, hfg⟩ := h (ontoOf V p) (ontoOf_computable hV) ⟨_, length_le_ontoOf V p⟩
+      (surjective_ontoOf hRV hp htot)
     refine ⟨fun x => if V (x, []) then [] else g (true :: x),
       ((hV.preprocess (input := encBits) (g := fun x => (x, ([] : List Bool))) (by fun_prop)).prod
         (hg.preprocess (input := encBits) (g := fun x => true :: x) (by fun_prop))).map
@@ -229,10 +212,9 @@ theorem propositionQ'_iff_onto :
       obtain ⟨z, hz, hzg⟩ := hfg (true :: x)
       obtain ⟨c, z', rfl, rfl, hVz, hok⟩ := of_ontoOf_eq_true_cons hz
       refine ⟨_, (hRV _ _).2 hVz, ?_⟩
-      simp only [hV', Bool.false_eq_true, ↓reduceIte, ← hzg, firstBitOk, beq_iff_eq] at hok ⊢
+      simp only [hV', Bool.false_eq_true, ↓reduceIte, ← hzg] at hok ⊢
       rcases hw : dropDelimited z' with _ | ⟨b, w⟩
       · exact absurd (hw ▸ (hRV _ _).2 hVz) hnil
-      · simp only [hw, List.headD_cons] at hok
-        simp [hok]
+      · simp [hw ▸ hok]
 
 end Cslib.Complexity

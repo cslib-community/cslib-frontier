@@ -22,9 +22,13 @@ register_result "ffnr-onto-functions" where
     Cslib.Complexity.propositionQ_iff_onto,
     Cslib.Complexity.propositionQ'_iff_onto
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12805 (issuecomment-7535234725) against the \
+    6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
     case of an oracle in P. The functions are assumed honest: the 1995 version omits the word in \
     these two items but requires it in its introduction, and the 2003 journal version (where \
-    Theorems 1 and 3 are Theorems 2 and 4) states it. Numbering follows the 6 Nov 1995 \
+    Theorems 1 and 3 are Theorems 2 and 4) states it. The first bit of a preimage is its prefix \
+    of length at most one, so an empty preimage has the empty first bit; the source does not \
+    consider empty ones. Numbering follows the 6 Nov 1995 \
     preliminary version."
