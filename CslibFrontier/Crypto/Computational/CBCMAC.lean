@@ -111,8 +111,8 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
 
 ## Main results
 
-* `cbcMacWord_append_block`: one-step chaining on aligned words, which preserves equal tags
-  under a common block extension.
+* `cbcMacWord_append_block`: one-step chaining on aligned words.
+* `cbcMacFamily_append_block_congr`: a common whole-block extension preserves equal tags.
 
 * `computableInPolyTime_cbcMacFamily`, `computableInPolyTime_lengthPrependedCbcMacFamily`,
   `ofFn_blockCountBlock`: polynomial-time evaluation and exact bit-level agreement with
@@ -199,6 +199,20 @@ theorem cbcMacWord_append_block (family : List Bool → List Bool → List Bool)
 @[expose]
 def cbcMacFamily (family : List Bool → List Bool → List Bool) (key msg : List Bool) : List Bool :=
   cbcMacWord family key.length key msg
+
+/-- Equal CBC-MAC tags on aligned messages remain equal after appending a common whole block.
+At width zero the appended block is empty. -/
+theorem cbcMacFamily_append_block_congr (family : List Bool → List Bool → List Bool)
+    {key left right block : List Bool} (hLeft : key.length ∣ left.length)
+    (hRight : key.length ∣ right.length) (hBlock : block.length = key.length)
+    (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
+    cbcMacFamily family key (left ++ block) = cbcMacFamily family key (right ++ block) := by
+  rcases Nat.eq_zero_or_pos key.length with hzero | hPos
+  · have hEmpty : block = [] := List.length_eq_zero_iff.mp (hBlock.trans hzero)
+    simpa only [hEmpty, List.append_nil] using hEq
+  simp only [cbcMacFamily] at hEq ⊢
+  rw [cbcMacWord_append_block family hPos key hLeft hBlock,
+    cbcMacWord_append_block family hPos key hRight hBlock, hEq]
 
 /-- Prepend the `n`-bit little-endian binary block count `BitString.lowBits n (msg.length / n)` to
 `msg` ([BonehShoup2023], Section 6.6.1, Method 1, printed p. 235). -/

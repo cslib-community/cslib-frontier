@@ -66,11 +66,9 @@ example :
 
 -- A common full block preserves this collision between a one- and a two-block message.
 example :
-    cbcMacWord xnorFamily 2 [true, false] ([false, false] ++ [true, true]) =
-      cbcMacWord xnorFamily 2 [true, false] ([false, false, false, true] ++ [true, true]) := by
-  rw [cbcMacWord_append_block xnorFamily (by decide) _ (by decide) (by decide),
-    cbcMacWord_append_block xnorFamily (by decide) _ (by decide) (by decide)]
-  decide
+    cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true]) =
+      cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true]) :=
+  cbcMacFamily_append_block_congr xnorFamily (by decide) (by decide) (by decide) (by decide)
 
 -- Empty-message (`0`-block) and 1-block evaluations of `prependLengthWord` and
 -- `lengthPrependedCbcMacFamily` at `n = 2`: `[]` prepends `0^2 = [false, false]`, while a 1-block

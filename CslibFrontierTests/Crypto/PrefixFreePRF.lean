@@ -49,11 +49,9 @@ private theorem cbcMacFamily_extend (family : List Bool → List Bool → List B
     (hBlock : block.length = n)
     (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
     cbcMacFamily family key (left ++ block) = cbcMacFamily family key (right ++ block) := by
-  obtain ⟨hPos, hl⟩ := aligned_of_cbcBlockValid hLeft
-  have hr := (aligned_of_cbcBlockValid hRight).2
-  simp only [cbcMacFamily, hKey] at hEq ⊢
-  rw [cbcMacWord_append_block family hPos key hl hBlock,
-    cbcMacWord_append_block family hPos key hr hBlock, hEq]
+  subst n
+  exact cbcMacFamily_append_block_congr family
+    (aligned_of_cbcBlockValid hLeft).2 (aligned_of_cbcBlockValid hRight).2 hBlock hEq
 
 example : IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 3)) id
     (prefixFreeCollisionReduction id id (nonemptyBlockWordValid id (fun _ => 2))
