@@ -17,6 +17,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # HMQV Raw Diffie–Hellman Key Derivation: Algebraic Core and Passive Key Exchange
@@ -195,16 +196,8 @@ private theorem uniformOfFintype_map_affSmul (hcard : Fintype.card G = q) (s c :
     (hc : c ≠ 0) (peerTerm : G) (hpeer : peerTerm ≠ 0) :
     (PMF.uniformOfFintype (ZMod q)).map (fun z => (s + c * z) • peerTerm) =
       PMF.uniformOfFintype G := by
-  let act : ZMod q → G := fun z => z • peerTerm
-  have hinj : Function.Injective act := smul_left_injective (ZMod q) hpeer
-  have hbij : Function.Bijective act :=
-    (Fintype.bijective_iff_injective_and_card act).mpr ⟨hinj, by rw [ZMod.card, hcard]⟩
-  have hcomp :
-      (fun z : ZMod q => (s + c * z) • peerTerm) =
-        Equiv.ofBijective act hbij ∘ (Equiv.addLeft s ∘ Equiv.mulLeft₀ c hc) := rfl
-  rw [hcomp, ← PMF.map_comp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (Equiv.mulLeft₀ c hc),
-    PMF.uniformOfFintype_map_equiv (Equiv.addLeft s)]
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective act hbij)
+  relabel_uniform (fun z : ZMod q => (s + c * z) • peerTerm)
+  rw [ZMod.card, hcard]
 
 /-- **Unconditioned static marginal uniformity**: for fixed `x : ZMod q` with `H (x • g) idB ≠ 0`
 and `Y + H Y idA • B ≠ 0`, sampling `a` uniformly over `ZMod q` induces `PMF.uniformOfFintype G`

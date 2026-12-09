@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Padda
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Optimal and p-optimal proof systems
@@ -352,15 +350,12 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
   obtain ⟨pad, unpad, hpad, hunpad, hdec, hmem⟩ := hL
   obtain ⟨a₀, ha₀⟩ := P.nonempty
   obtain ⟨_, _, hD⟩ := D.computable
-  have hDpoly : ComputableInPolyTime D.decode encBits enc := hD.computableInPolyTime
   let unpadInst : α → α := fun b =>
     let y := unpad b
     let a := D.decode (undelimit y)
     if decide (pad a y = b) then a else a₀
   have hunpadInst_poly : ComputableInPolyTime unpadInst enc enc := by
-    have ha : ComputableInPolyTime (fun b => D.decode (undelimit (unpad b))) enc enc :=
-      hDpoly.comp (undelimit.comp hunpad)
-    exact (decide_eq' (hpad.comp (ha.prod hunpad)) id').ite' ha (const a₀)
+    polytime [unpadInst]
   have hunpadInst_pad : ∀ a w, unpadInst (pad a (delimit (enc a) ++ w)) = a := by
     intro a w
     simp [unpadInst, hdec, undelimit_delimit_append, D.decode_enc]
@@ -382,15 +377,15 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
   }
   refine ⟨P', fun Q => ?_⟩
   let embed : List Bool → α := fun w => pad (Q w) (delimit (enc (Q w)) ++ w)
-  have hembed : ComputableInPolyTime embed encBits enc :=
-    hpad.comp (Q.computable.prod (bitsAppend ((bitsFrame enc).comp Q.computable) id'))
+  have hembed : ComputableInPolyTime embed encBits enc := by
+    polytime [embed]
   let X : Set α := {b | ∃ w : List Bool, embed w = b}
   have hX_sub : X ⊆ L := by
     rintro _ ⟨w, rfl⟩
     exact (hmem _ _).2 (Q.mem w)
   have hX_NP : X ∈ NP enc := P_subset_NP ⟨
     fun b => decide (embed (dropDelimited (unpad b)) = b),
-    decide_eq' (hembed.comp (dropDelimited.comp hunpad)) id',
+    by polytime,
     fun b => by
       simp only [decide_eq_true_eq]
       exact ⟨fun ⟨w, hw⟩ => by rw [← hw]; simp [embed, hdec, dropDelimited_delimit_append],

@@ -18,8 +18,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Single-Variable Elimination Step (`elimVarProg`)
 
-Composes `partitionLive`, `filterNe`, `buildOutScope`, `buildOutEntries`, `writeDesc`, and
-`copyWords` to implement one exact-basis step of `eliminateVar`.
+Composes `partitionLive`, `filterNe`, `buildOutScope`, `buildOutEntries`, and `writeDesc`
+to implement one exact-basis step of `eliminateVar`.
 
 ## Main definitions
 

@@ -38,7 +38,6 @@ example {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adve
   ⟨isOraclePPT_ivModeToPrfDistinguisher
       (ComputableInPolyTime.isOraclePPTOn (f := fun a : ℕ × List Bool × List Bool => a.2.2)
         (by fun_prop))
-      (fun _ _ _ _ hreply => by rw [OracleComp.eq_of_mem_supportWith_pure hreply])
       hadversary bit,
     eval_prfRealGame_ivModeToPrfDistinguisher (fun _ _ _ _ _ _ => by simp) adversary bit⟩
 
@@ -61,9 +60,6 @@ example {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adve
             (prfOracle family n k (List.zipWith xor iv msg)).take msg.length) adversary bit n) :=
   ⟨isOraclePPT_ivModeToPrfDistinguisher
       (IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
-      (fun _ _ _ _ hreply => by
-        obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        exact List.length_take_le _ _)
       hadversary bit,
     eval_prfRealGame_ivModeToPrfDistinguisher (fun _ _ _ _ _ _ => by
       simp [xorQueryBody, ProbOracleComp.run_map, ProbOracleComp.run_query]) adversary bit⟩

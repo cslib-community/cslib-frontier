@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.OfFn
@@ -1299,30 +1300,17 @@ private theorem bcsJointExec_apply_eq_of_not_flagBad [DecidableEq Stmt] [Decidab
             (bcsChallengesProg xp.1 xp.2.roots))).run s₁) (ch, s₂) *
           ((OracleComp.interpret h (OracleComp.liftLeft (spec₂ := BCSFSSpec Stmt Chal)
             (bcsVerifyOpeningsProg iop encSym xp.1 xp.2 ch))).run s₂) (ok, s₃) := by
-    simp only [bcsJointExec, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.bind_apply, PMF.pure_apply]
-    rw [tsum_eq_single (xp, s₁)]
-    · rw [tsum_eq_single (ch, s₂)]
-      · rw [tsum_eq_single (ok, s₃)]
-        · simp [mul_assoc]
-        · rintro y hy
-          split_ifs with heq
-          · exact False.elim (hy (Prod.ext (congrArg (fun t => t.2.2.1) heq.symm)
-              (congrArg (fun t => t.2.2.2) heq.symm)))
-          · simp
-      · rintro y hy
-        refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun a => ?_)
-        split_ifs with heq
-        · exact False.elim (hy (Prod.ext (congrArg (fun t => t.2.1.1) heq.symm)
-            (congrArg (fun t => t.2.1.2) heq.symm)))
-        · simp
-    · rintro y hy
-      refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun a =>
-        mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun b => ?_))
-      split_ifs with heq
-      · exact False.elim (hy (Prod.ext (congrArg (fun t => t.1.1) heq.symm)
-          (congrArg (fun t => t.1.2) heq.symm)))
-      · simp
+    simp only [bcsJointExec, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+    rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := (xp, s₁)) fun y _ hy =>
+        Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+          Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+            PMF.pure_apply_of_ne _ _ fun h => hy (congrArg Prod.fst h).symm,
+      Probability.PMF.bind_apply_eq_of_unique _ (a₀ := (ch, s₂)) fun y _ hy =>
+        Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+          PMF.pure_apply_of_ne _ _ fun h => hy (congrArg (·.2.1) h).symm,
+      Probability.PMF.bind_apply_eq_of_unique _ (a₀ := (ok, s₃)) fun y _ hy =>
+        PMF.pure_apply_of_ne _ _ fun h => hy (congrArg (·.2.2) h).symm]
+    simp [mul_assoc]
   rw [hval _, hval _]
   by_cases hs₁ : FlagBad s₁
   · have h0 (h : (q : List Bool ⊕ BCSFSQuery Stmt Chal) →

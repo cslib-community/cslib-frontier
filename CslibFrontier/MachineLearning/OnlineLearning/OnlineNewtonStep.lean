@@ -367,12 +367,9 @@ private noncomputable def sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.Pos
 
 open scoped MatrixOrder in
 private theorem sqrt_symm_mul_det {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
-    (CFC.sqrt A)ᵀ = CFC.sqrt A ∧ CFC.sqrt A * CFC.sqrt A = A ∧ (CFC.sqrt A).det ≠ 0 := by
-  refine ⟨(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.isSymm.eq,
-    CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg, ?_⟩
-  have hdet : (CFC.sqrt A).det = √A.det := by simpa using hA.posSemidef.det_sqrt
-  rw [hdet]
-  exact (Real.sqrt_pos.mpr hA.det_pos).ne'
+    (CFC.sqrt A)ᵀ = CFC.sqrt A ∧ CFC.sqrt A * CFC.sqrt A = A ∧ (CFC.sqrt A).det ≠ 0 :=
+  ⟨hA.isStrictlyPositive.sqrt.posDef.isHermitian.isSymm.eq,
+    CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg, hA.isStrictlyPositive.sqrt.posDef.det_pos.ne'⟩
 
 open scoped MatrixOrder in
 private theorem inner_sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)

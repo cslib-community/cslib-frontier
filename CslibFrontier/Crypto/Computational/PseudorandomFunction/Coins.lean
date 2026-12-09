@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -207,14 +206,11 @@ theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (coinDistinguisher adversary) := by
   have hdecode := coinRequestDecoder.computableInPolyTime
-  refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (handler := fun c => coinQuery c.1) (prepare := id) (resources := fun _ w => w.length)
-    ComputableInPolyTime.id' ?_ (by polytime) fun _ request reply hreply => ?_).isOraclePPT
-  · refine IsOraclePPTOn.query_take () ?_ (by polytime)
-    unfold padRequest
-    polytime
-  · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (length_dropDelimited_le request.2)
+  refine (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    (handler := fun c => coinQuery c.1) (prepare := id) ComputableInPolyTime.id' ?_).isOraclePPT
+  refine IsOraclePPTOn.query_take () ?_ (by polytime)
+  unfold padRequest
+  polytime
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

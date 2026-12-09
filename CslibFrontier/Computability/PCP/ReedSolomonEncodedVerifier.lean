@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.PolyTime.BinaryField
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
@@ -429,27 +429,16 @@ private theorem isOraclePPTOn_checkEncodedOnTapeWithTransform {Op γ : Type}
     (hparent : ComputableInPolyTime parent input (encList encBits))
     (htape : ComputableInPolyTime tape input encBits)
     (htransform : ComputableInPolyTime (fun p => transform p.1.1 p.1.2 p.2)
-      (encProd (encProd input encBits) encBits) encBits)
-    (hbound : ∀ x address value, value.length ≤ width x →
-      (transform x address value).length ≤ width x) :
+      (encProd (encProd input encBits) encBits) encBits) :
     IsOraclePPTOn input encBool (fun x => checkEncodedOnTapeWithTransform
       inputChannel proofChannel (width x) (table x) (parent x) (tape x) (transform x)) := by
   have hread' : IsOraclePPTOn (encProd input (encProd encBool encBits)) encBits (fun p =>
       routedReedSolomonReply inputChannel proofChannel (width p.1) (transform p.1) p.2) := by
     realize_ppt [routedReedSolomonReply]
   have hprogram := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape hwidth htable hparent htape
-  refine (hprogram.interpret_preprocess_open' (operationEncoding := encBool)
+  exact hprogram.isOraclePPTOn_simulate (operationEncoding := encBool)
     (handler := fun x => routedReedSolomonReply inputChannel proofChannel (width x) (transform x))
-    (prepare := id) (resources := fun x _ => width x) .id' hread' (by realize_ppt) ?_).of_eq ?_
-  · rintro x ⟨tag, address⟩ value hvalue
-    cases tag
-    · supp_cases hvalue [routedReedSolomonReply, Bool.false_eq_true]
-      exact hbound x address _ (List.length_take_le _ _)
-    · supp_cases hvalue [routedReedSolomonReply]
-      exact List.length_take_le _ _
-  · intro x
-    simp only [checkEncodedOnTapeWithTransform, ProbOracleComp.simulate,
-      OracleComp.substitute_eq_interpret, id]
+    (prepare := id) .id' hread'
 
 /-- Bounded routing to named channels preserves the strict oracle-PPT certificate. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op γ : Type}
@@ -463,7 +452,7 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op γ : T
     IsOraclePPTOn input encBool (fun x => reedSolomonEncodedOracleCheckOnTapeWithChannels
       inputChannel proofChannel (width x) (table x) (parent x) (tape x)) :=
   isOraclePPTOn_checkEncodedOnTapeWithTransform inputChannel proofChannel
-    hwidth htable hparent htape (.snd _ _) (fun _ _ _ h => h)
+    hwidth htable hparent htape (.snd _ _)
 
 /-- The shifted checker is strict oracle PPT in the unary width, table, framed basis, tape and
 binary exponent. The bound holds for arbitrary supplied tables and replies. -/
@@ -488,7 +477,6 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted {Op γ : Type}
     BinaryField.computableInPolyTime_fieldMul' (by realize_ppt) (by realize_ppt) (by realize_ppt)
   exact isOraclePPTOn_checkEncodedOnTapeWithTransform inputChannel proofChannel
     hwidth htable hparent htape (by realize_ppt [powerShiftWord])
-    (fun _ _ _ _ => List.length_take_le _ _)
 
 /-- The paired checker is strict oracle PPT in the same prepared inputs as the shifted check. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired {Op γ : Type}

@@ -15,7 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.RealizeRand
 import CslibFrontier.Tactic.StrideOmega
@@ -538,9 +538,8 @@ private theorem samplePerm_law {w permBitOff m : ℕ} {senv : FySchemeEnv}
           exact extractPerm_of_isPermSlice
             (fySwapMem_isPermSlice hw hpow (hsl_m 1 (by omega) fun k => Fin.elim0 k) c)
       _ = _ := by
-          rw [ih (by omega), PMF.uniformOfFintype_bind_map]
-          exact PMF.uniformOfFintype_map_equiv
-            ((Equiv.prodComm (Equiv.Perm (Fin m)) (Fin (m + 1))).trans (fyStepEquiv m))
+          rw [ih (by omega)]
+          relabel_uniform ((Equiv.prodComm _ _).trans (fyStepEquiv m))
 
 private def sampleSchemeStepGenProg : FySchemeEnv × ℕ → ProbOracleComp Memory.Op.Result ℕ
   | (senv, curOff) =>

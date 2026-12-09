@@ -665,8 +665,7 @@ private theorem exists_farkasCertCheck_of_notMem {O : List CompoundOrder}
 @[fun_prop]
 theorem computableInPolyTime_orderVars :
     ComputableInPolyTime orderVars encOrderList (encList encNat) := by
-  unfold orderVars
-  fun_prop
+  polytime [orderVars]
 
 @[fun_prop]
 theorem computableInPolyTime_orderAssignment :
@@ -762,11 +761,7 @@ private theorem unsatToOrderMatching_mem_iff (φ : CNF ℕ) :
 
 private theorem computableInPolyTime_unsatToOrderMatching :
     ComputableInPolyTime unsatToOrderMatching encCNF encOrderList := by
-  have hord : ComputableInPolyTime (fun φ : CNF ℕ => (⟨1, 1 / 2, φ, []⟩ : CompoundOrder))
-      encCNF encCompoundOrder :=
-    encCompoundOrder_mk_polyTime (const (1 : ℚ)) (const (1 / 2 : ℚ)) id' (const ([] : CNF ℕ))
-  exact ((ComputableInPolyTime.cons encCompoundOrder).comp (hord.prod (const []))).of_enc_eq
-    fun _ => rfl
+  polytime [unsatToOrderMatching]
 
 /-- Polynomial-time many-one reduction `UNSAT ≤ₚ DivisibleOrderMatching`
 [PennockSami2007, Theorem 26.6(ii) proof, p. 661]. -/

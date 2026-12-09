@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Foundations.Combinatorics.Lautemann
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
@@ -565,45 +566,88 @@ private def simZPPOracle (Tpoly pO : Polynomial ℕ) (VO : List Bool × List Boo
   then some false
   else none
 
+/-- Parameters `(inputLen, coins)` carried by the simulated ZPP oracle. -/
+private structure ZPPOracleParam where
+  /-- Unary input length `n`. -/
+  inputLen : ℕ
+  /-- Packed witness coins `s`. -/
+  coins : List Bool
+
+private enc_structure encZPPOracleParam : ZPPOracleParam where
+  inputLen : encUnary,
+  coins : encBits
+
+/-- Oracle parameters paired with a queried word `q` for `simZPPOracle`. -/
+private structure ZPPOracleQuery where
+  /-- Input length and packed witness coins. -/
+  param : ZPPOracleParam
+  /-- Queried bit string `q`. -/
+  query : List Bool
+
+private enc_structure encZPPOracleQuery : ZPPOracleQuery where
+  param : encZPPOracleParam,
+  query : encBits
+
+/-- Step input for `zppSimStep`: oracle parameters, verifier configuration, and validity flag. -/
+private structure ZPPSimStepIn (k m : ℕ) where
+  /-- Input length and packed witness coins. -/
+  param : ZPPOracleParam
+  /-- Current verifier finite configuration. -/
+  cfg : FiniteConfig k Bool (Fin m) Unit
+  /-- Whether all prior oracle answers were definitive. -/
+  valid : Bool
+
+noncomputable section
+
+private enc_structure encZPPSimStepIn (k : ℕ) (m : ℕ) : ZPPSimStepIn k m where
+  param : encZPPOracleParam,
+  cfg : (encFiniteConfig (k := k) (State := Fin m) (Oracle := Unit)),
+  valid : encBool
+
+end
+
+attribute [local fun_prop] encZPPSimStepIn_param_polyTime encZPPSimStepIn_cfg_polyTime
+  encZPPSimStepIn_valid_polyTime
+
 private theorem computableInPolyTime_simZPPOracle (Tpoly pO : Polynomial ℕ)
     {VO : List Bool × List Bool → Option Bool}
     (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
     ComputableInPolyTime
-      (fun z : (ℕ × List Bool) × List Bool => simZPPOracle Tpoly pO VO z.1 z.2)
-      (encProd (encProd encUnary encBits) encBits) (encOption encBool) := by
+      (fun z : ZPPOracleQuery =>
+        simZPPOracle Tpoly pO VO (z.param.inputLen, z.param.coins) z.query)
+      encZPPOracleQuery (encOption encBool) := by
   have hM : ComputableInPolyTime
-      (fun z : (ℕ × List Bool) × List Bool => pO.eval (Tpoly.eval z.1.1))
-      (encProd (encProd encUnary encBits) encBits) encUnary := by polytime
+      (fun z : ZPPOracleQuery => pO.eval (Tpoly.eval z.param.inputLen))
+      encZPPOracleQuery encUnary := by polytime
   have hrange : ComputableInPolyTime
-      (fun z : (ℕ × List Bool) × List Bool => List.range (Tpoly.eval z.1.1 + 2))
-      (encProd (encProd encUnary encBits) encBits) (encList encUnary) := by polytime
+      (fun z : ZPPOracleQuery => List.range (Tpoly.eval z.param.inputLen + 2))
+      encZPPOracleQuery (encList encUnary) := by polytime
   have heval : ComputableInPolyTime
-      (fun u : ((ℕ × List Bool) × List Bool) × ℕ =>
-        VO (u.1.2,
-          (BitString.listRow (pO.eval (Tpoly.eval u.1.1.1)) u.2 u.1.1.2).take
-            (pO.eval u.1.2.length)))
-      (encProd (encProd (encProd encUnary encBits) encBits) encUnary) (encOption encBool) := by
+      (fun u : ZPPOracleQuery × ℕ =>
+        VO (u.1.query,
+          (BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2
+            u.1.param.coins).take (pO.eval u.1.query.length)))
+      (encProd encZPPOracleQuery encUnary) (encOption encBool) := by
     have hrow : ComputableInPolyTime
-        (fun u : ((ℕ × List Bool) × List Bool) × ℕ =>
-          BitString.listRow (pO.eval (Tpoly.eval u.1.1.1)) u.2 u.1.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits :=
+        (fun u : ZPPOracleQuery × ℕ =>
+          BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2 u.1.param.coins)
+        (encProd encZPPOracleQuery encUnary) encBits :=
       ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime) (by polytime)
     have htake : ComputableInPolyTime
-        (fun u : ((ℕ × List Bool) × List Bool) × ℕ =>
-          (BitString.listRow (pO.eval (Tpoly.eval u.1.1.1)) u.2 u.1.1.2).take
-            (pO.eval u.1.2.length))
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits :=
+        (fun u : ZPPOracleQuery × ℕ =>
+          (BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2
+            u.1.param.coins).take (pO.eval u.1.query.length))
+        (encProd encZPPOracleQuery encUnary) encBits :=
       ComputableInPolyTime.bitsTakeWithInput hrow (by polytime)
-    have hq : ComputableInPolyTime
-        (fun u : ((ℕ × List Bool) × List Bool) × ℕ => u.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits := by polytime
+    have hq : ComputableInPolyTime (fun u : ZPPOracleQuery × ℕ => u.1.query)
+        (encProd encZPPOracleQuery encUnary) encBits := by polytime
     exact hVO.comp (hq.prod htake)
   have hhas (b : Bool) : ComputableInPolyTime
-      (fun z : (ℕ × List Bool) × List Bool =>
-        (List.range (Tpoly.eval z.1.1 + 2)).any fun j =>
-          VO (z.2, (BitString.listRow (pO.eval (Tpoly.eval z.1.1)) j z.1.2).take
-            (pO.eval z.2.length)) == some b)
-      (encProd (encProd encUnary encBits) encBits) encBool :=
+      (fun z : ZPPOracleQuery =>
+        (List.range (Tpoly.eval z.param.inputLen + 2)).any fun j =>
+          VO (z.query, (BitString.listRow (pO.eval (Tpoly.eval z.param.inputLen)) j
+            z.param.coins).take (pO.eval z.query.length)) == some b)
+      encZPPOracleQuery encBool :=
     ComputableInPolyTime.anyWithInput (encA := encUnary) hrange
       ((ComputableInPolyTime.of_finite (fun o : Option Bool => o == some b)).comp heval)
   exact ComputableInPolyTime.ite (hhas true) (.const (some true))
@@ -844,41 +888,58 @@ private def zppSimVerifier {k m : ℕ} (enc : α ↪ List Bool)
   let final := (zppSimStep machine Tpoly pO VO (n, s))^[Tpoly.eval n] init
   final.2 && final.1.tapes.output.headD false
 
-private theorem computableInPolyTime_zppSimVerifier {k m : ℕ} (enc : α ↪ List Bool)
-    (machine : MultiTapePTM k Bool (Fin m) Unit) (p Tpoly pO : Polynomial ℕ)
+private theorem computableInPolyTime_zppSimStep {k m : ℕ}
+    (machine : MultiTapePTM k Bool (Fin m) Unit) (Tpoly pO : Polynomial ℕ)
     {VO : List Bool × List Bool → Option Bool}
     (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
-    ComputableInPolyTime (zppSimVerifier enc machine p Tpoly pO VO)
-      (encProd enc encBits) encBool := by
-  have hsim := computableInPolyTime_simZPPOracle Tpoly pO hVO
-  have hstep : ComputableInPolyTime
+    ComputableInPolyTime
       (fun u : (ℕ × List Bool) × (FiniteConfig k Bool (Fin m) Unit × Bool) =>
         zppSimStep machine Tpoly pO VO u.1 u.2)
       (encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))
       (encProd encFiniteConfig encBool) := by
-    let encU : ((ℕ × List Bool) × (FiniteConfig k Bool (Fin m) Unit × Bool)) ↪ List Bool :=
-      encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool)
-    have hcfg : ComputableInPolyTime (fun u => u.2.1) encU encFiniteConfig := by polytime
-    have hu1 : ComputableInPolyTime (fun u => u.1) encU (encProd encUnary encBits) := by polytime
+  have hsim := computableInPolyTime_simZPPOracle Tpoly pO hVO
+  have hstepStruct : ComputableInPolyTime
+      (fun u : ZPPSimStepIn k m =>
+        zppSimStep machine Tpoly pO VO (u.param.inputLen, u.param.coins) (u.cfg, u.valid))
+      (encZPPSimStepIn k m) (encProd encFiniteConfig encBool) := by
+    have hcfg : ComputableInPolyTime (fun u : ZPPSimStepIn k m => u.cfg)
+        (encZPPSimStepIn k m) encFiniteConfig := by polytime
     have hopt : ComputableInPolyTime
-        (fun u => simZPPOracle Tpoly pO VO u.1 (machine.pendingRequest u.2.1))
-        encU (encOption encBool) :=
-      hsim.comp (hu1.prod (machine.pendingRequest_pt.comp hcfg))
-    have hcond : ComputableInPolyTime (fun u => (machine.pendingQuery u.2.1).isSome)
-        encU encBool :=
+        (fun u : ZPPSimStepIn k m =>
+          simZPPOracle Tpoly pO VO (u.param.inputLen, u.param.coins)
+            (machine.pendingRequest u.cfg))
+        (encZPPSimStepIn k m) (encOption encBool) :=
+      hsim.comp (encZPPOracleQuery_mk_polyTime (by polytime) (machine.pendingRequest_pt.comp hcfg))
+    have hcond : ComputableInPolyTime
+        (fun u : ZPPSimStepIn k m => (machine.pendingQuery u.cfg).isSome)
+        (encZPPSimStepIn k m) encBool :=
       (ComputableInPolyTime.of_finite Option.isSome).comp (machine.pendingQuery_pt.comp hcfg)
     have hthen : ComputableInPolyTime
-        (fun u =>
+        (fun u : ZPPSimStepIn k m =>
           (machine.receiveBit
-              (u.2.1, (simZPPOracle Tpoly pO VO u.1 (machine.pendingRequest u.2.1)).getD false),
-            (simZPPOracle Tpoly pO VO u.1 (machine.pendingRequest u.2.1)).isSome && u.2.2))
-        encU (encProd encFiniteConfig encBool) :=
+              (u.cfg, (simZPPOracle Tpoly pO VO (u.param.inputLen, u.param.coins)
+                (machine.pendingRequest u.cfg)).getD false),
+            (simZPPOracle Tpoly pO VO (u.param.inputLen, u.param.coins)
+              (machine.pendingRequest u.cfg)).isSome && u.valid))
+        (encZPPSimStepIn k m) (encProd encFiniteConfig encBool) :=
       (machine.receiveBit_pt.comp (hcfg.prod
         ((ComputableInPolyTime.of_finite fun o : Option Bool => o.getD false).comp hopt))).prod
         (ComputableInPolyTime.bool_and'
           ((ComputableInPolyTime.of_finite Option.isSome).comp hopt) (by polytime))
     exact (ComputableInPolyTime.ite hcond hthen
       ((machine.localStep_pt.comp hcfg).prod (by polytime))).of_enc_eq fun _ => rfl
+  exact hstepStruct.comp (ComputableInPolyTime.of_eq
+    (encIn := encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))
+    (f := fun ((n, s), (cfg, ok)) => ZPPSimStepIn.mk ⟨n, s⟩ cfg ok)
+    fun ((_, _), (_, _)) => rfl)
+
+private theorem computableInPolyTime_zppSimVerifier {k m : ℕ} (enc : α ↪ List Bool)
+    (machine : MultiTapePTM k Bool (Fin m) Unit) (p Tpoly pO : Polynomial ℕ)
+    {VO : List Bool × List Bool → Option Bool}
+    (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
+    ComputableInPolyTime (zppSimVerifier enc machine p Tpoly pO VO)
+      (encProd enc encBits) encBool := by
+  have hstep := computableInPolyTime_zppSimStep machine Tpoly pO hVO
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
   let inputWord : α × List Bool → List Bool :=
     fun x => encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length))

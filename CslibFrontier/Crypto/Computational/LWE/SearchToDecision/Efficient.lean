@@ -25,7 +25,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Tactic.RealizePPT
@@ -746,9 +746,8 @@ private theorem eval_uniformTrialExact (κ m n q : ℕ) [Fact (Nat.Prime q)]
         ext i c
         simp [Nat.mul_comm i.val (n + 1), Nat.mul_add_div (Nat.succ_pos n),
           Nat.div_eq_of_lt c.isLt, Nat.mod_eq_of_lt c.isLt] }
-  rw [hrep, PMF.bind_map, ← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  simp only [Function.comp_def]
-  refine congrArg _ (funext fun flat => ?_)
+  rw [hrep]
+  relabel_uniform e with flat
   exact congrArg (fun w => ProbComp.eval (adversary κ w)) (encodeNatRows_unflattenRows flat)
 
 private theorem eval_coordTrialExact {n m q : ℕ} [Fact (Nat.Prime q)] (κ : ℕ)

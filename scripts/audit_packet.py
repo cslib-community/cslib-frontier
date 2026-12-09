@@ -50,7 +50,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
+if str(ROOT / "tools") not in sys.path:
+    sys.path.append(str(ROOT / "tools"))
 
+from _md_links import iter_md_links as _iter_md_links  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_hygiene  # noqa: E402
 import proof_lengths  # noqa: E402
@@ -124,8 +127,13 @@ _URL_RE = re.compile(r"https?://[^\s<>()\[\]{}\"']+", re.I)
 _YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
 _PREPRINT_2026_KEY_RE = re.compile(r"(?:202[6-9]|(?<![0-9])2[6-9])(?=[A-Za-z]*$)")
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _BIB_START_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.M)
+_TRAILING_ANCHOR_RE = re.compile(r'<a id="[^"]+"></a>\s*$')
+
+
+def _extract_md_links(text: str) -> list[tuple[str, str]]:
+    """Extract `(label, target)` Markdown links without whitespace in `target` in O(n) time."""
+    return [(label, target) for _, _, label, target in _iter_md_links(text, allow_ws=False)]
 
 
 def _normalize_url(url: str) -> str:
@@ -314,7 +322,7 @@ class SourcesIndex:
             sec_start = hm.start()
             sec_end = headings[idx + 1].start() if idx + 1 < len(headings) else len(text)
             body = text[hm.end() : sec_end].strip()
-            body = re.sub(r"\n*<a id=\"[^\"]+\"></a>\s*$", "", body).strip()
+            body = _TRAILING_ANCHOR_RE.sub("", body).strip()
             start_line = text.count("\n", 0, sec_start) + 1
             end_line = start_line + max(0, text[sec_start:sec_end].rstrip().count("\n"))
             note = SourceNote(slug, start_line, end_line, body)
@@ -1549,7 +1557,7 @@ def load_assumptions_inventory(root: Path) -> list[dict]:
     rows: list[dict] = []
     for r in parsed_rows:
         nonvac_files: list[str] = []
-        for _, target in _MD_LINK_RE.findall(r.nonvacuity):
+        for _, target in _extract_md_links(r.nonvacuity):
             resolved = (base / target).resolve()
             try:
                 nonvac_files.append(resolved.relative_to(root.resolve()).as_posix())

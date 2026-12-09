@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Languages.Probabilistic.Sum.Lift
 
 /-!
 # Polynomial-time guarded word-oracle substitution
@@ -45,32 +44,18 @@ theorem IsOraclePPT.interpret_wordGuard {External result : Type} [DecidableEq Ex
     IsOraclePPT output (fun n aux => OracleComp.interpret
       (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) (handler n))
       (program n aux)) := by
-  let EIn := encHandlerCall (encProd encUnary encBits) encUnit encUnit
+  let EIn := encProd (encProd encUnary encBits) (encProd encUnit encBits)
   have hinput : ComputableInPolyTime
-      (fun c : (ℕ × List Bool) × ((Unit × List Bool) × Unit) => (c.1.1, c.2.1.2))
+      (fun c : (ℕ × List Bool) × (Unit × List Bool) => (c.1.1, c.2.2))
       EIn (encProd encUnary encBits) := by
-    dsimp only [EIn, encHandlerCall]
+    dsimp only [EIn]
     fun_prop
   have hhandler : IsOraclePPTOn EIn encBits
-      (fun c : (ℕ × List Bool) × ((Unit × List Bool) × Unit) => handler c.1.1 c.2.1) := by
+      (fun c : (ℕ × List Bool) × (Unit × List Bool) => handler c.1.1 c.2) := by
     have : Finite External := hcall.finite_operations
     simp only [hdef]
     exact IsOraclePPTOn.cond (hvalid.comp hinput) (hcall.preprocess hinput) (by fun_prop)
-  have hlift := hhandler.map_with (f := fun c reply => (reply, c.2.2))
-    (output := encProd encBits encUnit) (by
-      dsimp only [EIn, encHandlerCall]
-      fun_prop)
-  apply IsOraclePPTOn.isOraclePPT
-  convert (hprogram.on.run_interpret_preprocess_open_of_state_le
-    (operationEncoding := encUnit) (stateEncoding := encUnit)
-    (handler := fun caller req (state : Unit) => (·, state) <$> handler caller.1 req)
-    (prepare := id) ComputableInPolyTime.id' hlift (.const ())
-    (.const (encUnit ()).length) (fun _ state => by
-      cases state
-      exact le_rfl)).map
-    (.fst output encUnit) using 1
-  funext a
-  rw [OracleComp.run_interpret_sumHandler_readOnly]
-  simp
+  exact (hprogram.interpret_preprocess_open (operationEncoding := encUnit)
+    (handler := fun caller => handler caller.1) (prepare := id) .id' hhandler).isOraclePPT
 
 end Cslib.Probability

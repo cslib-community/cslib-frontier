@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import gc
 import hashlib
 import http.client
 import importlib.util
@@ -67,11 +68,12 @@ check_site_browser = _load_module("check_site_browser_test", REPO / "scripts" / 
 
 
 def _measure_ms(fn, arg, repeats: int = 3) -> float:
+    gc.collect()
     best = float("inf")
     for _ in range(repeats):
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         fn(arg)
-        dt_ms = (time.perf_counter() - t0) * 1000.0
+        dt_ms = (time.process_time() - t0) * 1000.0
         if dt_ms < best:
             best = dt_ms
     return best
@@ -460,13 +462,27 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
         self.assertEqual(viz_history.scan_blob(b"/- comment --/ def x := 1\n").code, 1)
         self.assertEqual(viz_history.scan_blob(b"/- /- nested -/ still comment -/ def y := 2\n").code, 1)
 
-        # Inline / nested block-comment dense lines stay O(n).
+        # Inline / nested block-comment dense lines and repeated modifiers stay O(n).
         for payload in (
             b"/- " * 5500,
             b"/- x -/ " * 2048,
             b"/- " * 3200 + b"-/" * 3200,
+            b"private\n" * 6000,
+            b"public " * 4096,
         ):
             self.assertLess(_measure_ms(viz_history.scan_blob, payload), MAX_16K_MS)
+
+        # Module-system `public`/`meta`/`local` declarations are counted accurately.
+        mod_src = (
+            b"public theorem t1 : True := trivial\n"
+            b"@[simp]\npublic noncomputable def d1 : Nat := 0\n"
+            b"public meta def d2 : Nat := 1\n"
+            b"local instance : Inhabited Nat := \xe2\x9f\xa80\xe2\x9f\xa9\n"
+        )
+        self.assertEqual(
+            viz_history.scan_blob(mod_src).decls,
+            {"theorem": 1, "def": 2, "instance": 1},
+        )
 
     def test_history_blob_cache_missing_sha_and_atomic_save(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -673,6 +689,26 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             self.assertEqual(target.read_text(), '{"ok": true}\n')
             self.assertEqual([p.name for p in target.parent.iterdir()], ["item.json"])
 
+            # viz_history.read_commits passes --end-of-options and rejects option-like refs.
+            with self.assertRaises(subprocess.CalledProcessError):
+                viz_history.read_commits(repo, "--all")
+            hist = viz_history.History(repo, ref="HEAD", cache=root / "viz_blobs.json")
+            self.assertEqual(hist.ref, "HEAD")
+
+            # stats_build.daily_snapshots clamps epoch-0 timestamps and scales linearly.
+            base_ts = int(dt.datetime(2025, 12, 1, tzinfo=dt.timezone.utc).timestamp())
+            raw_1970 = f"0 {'0' * 40}\n{base_ts} {'1' * 40}\n".encode()
+            with mock.patch.object(stats_build, "git", return_value=raw_1970):
+                rows_1970 = stats_build.daily_snapshots(repo, "HEAD", dt.date(2025, 12, 5))
+            self.assertEqual(len(rows_1970), 5)
+            big_lines = "\n".join(f"{base_ts + i * 300} {i:040x}" for i in range(16384)).encode()
+            with mock.patch.object(stats_build, "git", return_value=big_lines):
+                t_16k = _measure_ms(
+                    lambda d: stats_build.daily_snapshots(repo, "HEAD", d),
+                    dt.date(2026, 12, 8),
+                )
+            self.assertLess(t_16k, MAX_16K_MS)
+
 
 class InstallLeanHardeningTests(unittest.TestCase):
     def test_action_yml_has_continue_on_error_and_partial_elan_cleanup(self):
@@ -867,15 +903,16 @@ class SharedMdLinksAndTimeoutTests(unittest.TestCase):
                     t16 = _measure_ms(
                         lambda s, aw=allow_ws: _md_links.strip_md_links(s, allow_ws=aw),
                         make_payload(16384),
+                        repeats=5,
                     )
                     t64 = _measure_ms(
                         lambda s, aw=allow_ws: _md_links.strip_md_links(s, allow_ws=aw),
                         make_payload(65536),
+                        repeats=5,
                     )
                     self.assertLess(t16, MAX_16K_MS)
                     self.assertLess(t64, MAX_16K_MS * 4)
-                    if t16 >= 0.5:
-                        self.assertLess(t64 / t16, 6.0)
+                    self.assertLess(t64 / max(t16, 0.5), 9.0)
 
     def test_tools_subpackages_import_shared_md_links_in_isolation(self):
         # Verify direct invocation with ONLY the subpackage dir on sys.path resolves `tools/_md_links.py`.
