@@ -51,8 +51,7 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   `Cslib.WordRAM.FourRussians.expandCode_execCodeDist_inv`,
   `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_demonicExec_if`,
   `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_execRCodeDist_if`: dilated semantic lifting
-  and width-independence across deterministic, trace, bounded, randomized, and resizable
-  Word-RAM executions.
+  across trace, bounded, randomized, and resizable Word-RAM executions.
 * `Cslib.WordRAM.FourRussians.ofProgramCode_execBounded`,
   `Cslib.WordRAM.FourRussians.pc_lt_of_exec`: flat-to-structured dispatch correctness and PC
   bounds.
