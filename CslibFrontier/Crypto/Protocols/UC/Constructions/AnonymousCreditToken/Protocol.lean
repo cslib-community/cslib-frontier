@@ -1256,14 +1256,9 @@ theorem voleACTProtocol_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded cSign)
     (hnull : ∀ κ, (cfg.nullifierSample κ).IsQueryBounded (pNf.eval κ)) :
     (voleACTProtocol cfg n).PolyBounded
-      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := by
-  have h := compose_polyBounded
-    (voleACTHybrid_polyBounded cfg n hcomKey hopen hsigKey hsign hnull)
-    (fnizk_polyBounded n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
-      cfg.proofBound)
-  have hpoly : ((pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) + 1) *
-      ((0 : Polynomial ℕ) + 1) + 0 = pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2 := by
-    ring
-  rwa [hpoly] at h
+      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := fun κ C =>
+  (voleACTProtocol_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono
+    (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_ofNat]; omega)
 
 end Cslib.Crypto.Protocols.UC.VOLEACT
