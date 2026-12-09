@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DoubleCount
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Lift
-import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Separable
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.ShiftAndFactor
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Hamming

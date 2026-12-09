@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 OpenAI. All rights reserved.
+Copyright (c) 2026 OpenAI, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI
+Authors: OpenAI, Erik Demaine
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
+import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.SplitIfs
 
@@ -19,6 +20,10 @@ import Mathlib.Tactic.SplitIfs
 Explicit coordinate maps for adjacent identification and the two-difference cap. These are
 operations on Boolean tuples, with the cyclic order retained. In particular the last edge of
 an adjacent identification is the last-to-first edge, rather than an implicit permutation.
+
+The prescribed `zeroPort` quotient identifies exactly the selected cyclic pair. Its public
+retained-port identities supply the characterization, including the two-port and wrap cases,
+without unfolding the coordinate arithmetic or using graph infrastructure.
 
 ## Main definitions
 
@@ -392,5 +397,21 @@ theorem cyclicDifference_comp_finCycle_symm {n : ℕ} (e : Fin n) (x : Fin n →
   funext i
   simp only [cyclicDifference, Function.comp_apply, finCycle_symm_apply, finRotate_apply,
     add_sub_right_comm i 1 e]
+
+end Cslib.BitString
+
+namespace Cslib.BitString
+
+/-- The prescribed adjacent quotient merges exactly the selected cyclic pair. -/
+theorem zeroPort_kernel {n : ℕ} (i a b : Fin (n + 2)) :
+    zeroPort i a = zeroPort i b ↔
+      Function.update id (finRotate (n + 2) i) i a =
+        Function.update id (finRotate (n + 2) i) i b := by
+  rw [Function.update_id_apply_eq_iff]
+  refine ⟨fun h => ?_, ?_⟩
+  · grind [congrArg (retainPort i) h, retainPort_zeroPort i a, retainPort_zeroPort i b]
+  · rintro (hab | ⟨ha, hb⟩ | ⟨ha, hb⟩)
+    exacts [congrArg (zeroPort i) hab, by simp only [ha, hb, zeroPort_next],
+      by simp only [ha, hb, zeroPort_next]]
 
 end Cslib.BitString

@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 import CslibFrontier.Crypto.Computational.CMAC
-import CslibFrontier.Foundations.Data.List.ModifyLast
+import CslibFrontier.Foundations.Data.List.Last
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import Mathlib.Probability.ProbabilityMassFunction.Basic
 

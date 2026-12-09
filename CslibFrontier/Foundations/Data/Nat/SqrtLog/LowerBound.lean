@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Set
 
 /-!
@@ -26,6 +28,28 @@ is equivalent to `a < v * K` when `K > 0`. The infinitely-often version keeps th
 coefficient `1 / (2 * K * d)` explicit. In particular, the budget `K = 12 * (A + 1)`
 gives the coefficient `1 / (24 * (A + 1) * d)`.
 
+Write `q(n) = Nat.sqrt (Nat.log 2 (n + 2))`. A size bound of
+`3 * (n * q(n) / (12 * (A + 1))) + D * (n + 1) + n` permits three copies of a circuit
+of size `n * q(n) / (12 * (A + 1))` and linear additional work. For any padded size `M`
+between `n` and this bound, the shifted exponent `A * (M + 1) / q(M)` is at most `n / 2`
+once `q(n) ≥ 8 * A * (D + 1)`.
+
+These are natural-number inequalities, including every division and square-root rounding.
+They provide the arithmetic for transferring the quantitative counting bound to a circuit
+lower bound; they do not assert a complexity-class separation. The coefficient `A` remains
+an explicit parameter. The overhead coefficient `D` affects the starting length, not the
+coefficient `12 * (A + 1)` in the circuit-size budget.
+
+Bounds on the scale `n / √⌊log₂ n⌋` that compare it with `n`, behind the separations of the counting
+simulation at time `T · h` (#1833). The divisor `√⌊log₂ n⌋` tends to infinity
+(`Nat.tendsto_sqrt_log_two_atTop`), so the scale is `o(n)`: every multiple `C * n` is eventually at
+most `n * √⌊log₂ n⌋` (`Nat.eventually_mul_le_mul_sqrt_log_two`).
+
+Multiplying `a` by a factor `b ≥ 1` keeps its scale below `a / C` as long as `C * b ≤ √⌊log₂ a⌋`
+(`Nat.mul_mul_le_mul_sqrt_log_two_mul`). The fourth root `⌊√⌊√⌊log₂ n⌋⌋⌋` of the logarithm is such
+a factor for every `C` from some `n` on (`Nat.eventually_mul_sqrt_sqrt_log_two_le`), and it is
+positive from `n = 2` on (`Nat.one_le_sqrt_sqrt_log_two`).
+
 ## Main results
 
 * `Nat.sqrt_logb_mul_le_two_mul_sqrt_log_two`: an explicit comparison of real and natural
@@ -33,6 +57,15 @@ gives the coefficient `1 / (24 * (A + 1) * d)`.
 * `Nat.mul_sqrt_logb_div_lt_of_div_lt`: the pointwise transfer, including natural division.
 * `Nat.frequently_mul_sqrt_logb_div_lt`: the transfer of an infinitely-often lower bound
   from the subsequence of lengths `d * n` to the full sequence.
+* `Nat.two_mul_mul_succ_div_sqrt_log_two_le`: twice the shifted exponent is at most `n`
+  under an explicit lower bound on `q(n)`.
+* `Nat.two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le`: the same conclusion once
+  `2 ^ ((8 * A * (D + 1)) ^ 2) ≤ n + 2`.
+* `Nat.tendsto_sqrt_log_two_atTop`: `√⌊log₂ n⌋` tends to infinity.
+* `Nat.eventually_mul_le_mul_sqrt_log_two`: `C * n ≤ n * √⌊log₂ n⌋` eventually.
+* `Nat.mul_mul_le_mul_sqrt_log_two_mul`: `C * b ≤ √⌊log₂ a⌋` and `1 ≤ b` give
+  `C * (a * b) ≤ a * √⌊log₂ (a * b)⌋`.
+* `Nat.eventually_mul_sqrt_sqrt_log_two_le`: `C * ⌊√⌊√⌊log₂ n⌋⌋⌋ ≤ √⌊log₂ n⌋` eventually.
 -/
 
 public section
@@ -92,3 +125,91 @@ theorem frequently_mul_sqrt_logb_div_lt {f : ℕ → ℕ} {K d : ℕ}
   omega
 
 end Nat
+
+namespace Nat
+
+/-- **An explicit size budget.** Three copies of a circuit with at most
+`n * √⌊log₂ (n + 2)⌋ / (12 * (A + 1))` gates, plus linear overhead, give a shifted
+exponent at most `n / 2`. The tested size is padded to be at least `n`. -/
+theorem two_mul_mul_succ_div_sqrt_log_two_le {A D n M : ℕ}
+    (hn : 1 ≤ n) (hnM : n ≤ M)
+    (hM : M ≤ 3 * (n * sqrt (log 2 (n + 2)) / (12 * (A + 1))) + D * (n + 1) + n)
+    (hq : 8 * A * (D + 1) ≤ sqrt (log 2 (n + 2))) :
+    2 * (A * (M + 1) / sqrt (log 2 (M + 2))) ≤ n := by
+  set q := sqrt (log 2 (n + 2))
+  set s := n * q / (12 * (A + 1))
+  have hs : 12 * (A + 1) * s ≤ n * q := by
+    simpa only [s, mul_comm] using div_mul_le_self (n * q) (12 * (A + 1))
+  have hDn : D ≤ D * n := Nat.le_mul_of_pos_right D hn
+  have hM' : M + 1 ≤ 3 * s + (2 * D + 2) * n := by
+    change M ≤ 3 * s + D * (n + 1) + n at hM
+    nlinarith
+  have hqn : 8 * A * (D + 1) * n ≤ n * q := by
+    simpa only [mul_comm] using Nat.mul_le_mul_left n hq
+  have hnum : 2 * (A * (M + 1)) ≤ n * q := by
+    nlinarith [Nat.mul_le_mul_left (4 * A) hM']
+  have hmono : q ≤ sqrt (log 2 (M + 2)) :=
+    sqrt_log_two_mono (Nat.add_le_add_right hnM 2)
+  calc
+    2 * (A * (M + 1) / sqrt (log 2 (M + 2)))
+        ≤ 2 * (A * (M + 1)) / sqrt (log 2 (M + 2)) :=
+      mul_div_le_mul_div_assoc _ _ _
+    _ ≤ n := Nat.div_le_of_le_mul (by
+      calc
+        2 * (A * (M + 1)) ≤ n * q := hnum
+        _ ≤ n * sqrt (log 2 (M + 2)) := Nat.mul_le_mul_left n hmono
+        _ = sqrt (log 2 (M + 2)) * n := mul_comm _ _)
+
+/-- The size-budget inequality has the explicit starting-length condition
+`2 ^ ((8 * A * (D + 1)) ^ 2) ≤ n + 2`. -/
+theorem two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le {A D n M : ℕ}
+    (hn : 1 ≤ n) (hnM : n ≤ M)
+    (hM : M ≤ 3 * (n * sqrt (log 2 (n + 2)) / (12 * (A + 1))) + D * (n + 1) + n)
+    (hpow : 2 ^ ((8 * A * (D + 1)) ^ 2) ≤ n + 2) :
+    2 * (A * (M + 1) / sqrt (log 2 (M + 2))) ≤ n := by
+  apply two_mul_mul_succ_div_sqrt_log_two_le hn hnM hM
+  exact le_sqrt'.2 (le_log_of_pow_le one_lt_two hpow)
+
+end Nat
+
+section
+
+open Filter
+
+namespace Nat
+
+/-- The divisor `√⌊log₂ n⌋` tends to infinity. -/
+theorem tendsto_sqrt_log_two_atTop : Tendsto (fun n => sqrt (log 2 n)) atTop atTop :=
+  tendsto_atTop_atTop.2 fun C => ⟨2 ^ (C * C), fun _ hn =>
+    le_sqrt.2 (le_log_of_pow_le one_lt_two hn)⟩
+
+/-- **The scale `n / √⌊log₂ n⌋` is `o(n)`**: every multiple `C * n` is eventually at most
+`n * √⌊log₂ n⌋`. -/
+theorem eventually_mul_le_mul_sqrt_log_two (C : ℕ) :
+    ∀ᶠ n in atTop, C * n ≤ n * sqrt (log 2 n) :=
+  (tendsto_sqrt_log_two_atTop.eventually_ge_atTop C).mono fun n hn =>
+    (Nat.mul_comm C n).trans_le (Nat.mul_le_mul_left n hn)
+
+/-- **A factor below `√⌊log₂ a⌋ / C`**: if `b ≥ 1` and `C * b ≤ √⌊log₂ a⌋`, then
+`C * (a * b) ≤ a * √⌊log₂ (a * b)⌋`, so the scale of `a * b` is at most `a / C`. -/
+theorem mul_mul_le_mul_sqrt_log_two_mul {C a b : ℕ} (hb : 1 ≤ b) (h : C * b ≤ sqrt (log 2 a)) :
+    C * (a * b) ≤ a * sqrt (log 2 (a * b)) :=
+  calc C * (a * b) = a * (C * b) := by rw [Nat.mul_left_comm]
+    _ ≤ a * sqrt (log 2 a) := Nat.mul_le_mul_left a h
+    _ ≤ a * sqrt (log 2 (a * b)) :=
+        Nat.mul_le_mul_left a (sqrt_log_two_mono (Nat.le_mul_of_pos_right a hb))
+
+/-- The fourth root `⌊√⌊√⌊log₂ n⌋⌋⌋` of the logarithm is positive from `n = 2` on. -/
+theorem one_le_sqrt_sqrt_log_two {n : ℕ} (hn : 2 ≤ n) : 1 ≤ sqrt (sqrt (log 2 n)) :=
+  le_sqrt.2 ((Nat.one_mul 1).trans_le (one_le_sqrt_log_two hn))
+
+/-- **The fourth root of the logarithm is `o(√log)`**: every multiple of `⌊√⌊√⌊log₂ n⌋⌋⌋` is
+eventually at most `√⌊log₂ n⌋`. -/
+theorem eventually_mul_sqrt_sqrt_log_two_le (C : ℕ) :
+    ∀ᶠ n in atTop, C * sqrt (sqrt (log 2 n)) ≤ sqrt (log 2 n) :=
+  (tendsto_sqrt_log_two_atTop.eventually_ge_atTop (C * C)).mono fun _ hn =>
+    (Nat.mul_le_mul_right _ (le_sqrt.2 hn)).trans (sqrt_le _)
+
+end Nat
+
+end

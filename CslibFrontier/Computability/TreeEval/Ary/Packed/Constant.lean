@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed
-public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.Constant
+public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
 
 /-!
 # Constant packed gate extensions

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCircuitCounting
-import CslibFrontier.Foundations.Data.Nat.SqrtLog.Budget
+import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
 
 /-!

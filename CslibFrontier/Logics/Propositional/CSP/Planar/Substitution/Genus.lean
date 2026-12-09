@@ -11,7 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Rotatio
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArityOccurrence
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.ProbeParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
-import CslibFrontier.Foundations.Data.BitString.CyclicSeam
+import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Darts
 import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.BoundaryColors

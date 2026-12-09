@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasure
-public import CslibFrontier.Foundations.Data.MvPolynomial.SliceMatrix
+public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!

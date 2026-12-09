@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceH
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceListDecoding
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceMCA
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Char2AdditiveFold
-public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Char2FoldableWitness
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs

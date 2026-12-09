@@ -1,18 +1,20 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner, Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner, Vincent Liew
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
+public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
+import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Combinatorics.Nullstellensatz
-public import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Low-degree extensions
@@ -40,6 +42,27 @@ elements. Informally, evaluating the extension at a point costs `|H| ^ m` terms,
 size of the truth table, which is what makes encodings of functions computable in exponential time;
 no running time is formalized in this module.
 
+Interpolation on a nonempty alphabet preserves constant tables at every field point.
+
+Summing a low-degree function along a punctured affine line removes its mask. This combines the
+existing Reed–Muller polynomial witness with the finite-field unit-sum identity. For a function
+on `n` coordinates over an alphabet `H`, the sufficient bound is strictly
+`n * (|H| - 1) < |F| - 1`.
+
+Take distinct nodes `u₀^0, u₀^1, …, u₀^D` of a field `F` and an integral polynomial `P` in `N`
+variables of degree at most `D` in each variable. At a grid point, the value
+`P(u₀^{a_1}, …, u₀^{a_N})` is the univariate integral polynomial `P(t^{a_1}, …, t^{a_N})`, a
+substitution of powers of one variable as in `MvPolynomial.coeff_aeval_X_pow`, evaluated at `u₀`.
+Interpolating on the grid (`Cslib.Code.eval_eq_lowDegreeExtension`), every value `P(ξ)` is a linear
+combination of the integers `[t^k] P(t^{a_1}, …, t^{a_N})`, with coefficients
+`(∏_j L_{a_j}(ξ_j)) u₀^k` that factor over the variables and the exponent
+(`Cslib.Code.eval_map_eq_lowDegreeExtension_powers`).
+
+This is the identity behind "one binary tensor for all Vandermonde matrices" in the proof of
+Theorem 11.2 of [OpenAI2026HamiltonianPermanent]: by it, every specialization of the symbolic
+minors is a rowwise restriction of one integer tensor. The tensor, its binary encoding and the
+rest of Theorem 11.2 are not formalized here.
+
 ## Main definitions
 
 * `Cslib.Code.lowDegreeExtension`: the low-degree extension.
@@ -52,6 +75,11 @@ no running time is formalized in this module.
   `|H| - 1` (Goldreich, Exercise 7.12).
 * `Cslib.Code.eval_eq_lowDegreeExtension`: a polynomial of individual degree at most `|H| - 1` is
   the low-degree extension of its values on the grid.
+* `Cslib.Code.lowDegreeExtension_const`: the extension of a constant table is constant.
+* `Cslib.Code.sum_units_mul_add_of_mem_reedMuller`: unmask a Reed–Muller codeword.
+* `Cslib.Code.sum_units_lowDegreeExtension_mul_add`: unmask an extension at a grid point.
+* `Cslib.Code.eval_map_eq_lowDegreeExtension_powers`: interpolation at the power nodes, through
+  the coefficients of the power substitutions.
 
 ## References
 
@@ -60,6 +88,11 @@ no running time is formalized in this module.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 19
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft `r4.pdf` (March
   2007)][Goldreich2007DraftR4], Exercise 7.12 (printed p. 307)
+* [R. Williams, *Simulating Time With Square-Root Space*][Williams2025], Appendix A,
+  equations (5)–(6). The signed identity here works in arbitrary finite characteristic;
+  in characteristic two its minus sign disappears.
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of
+  Theorem 11.2][OpenAI2026HamiltonianPermanent]
 -/
 
 @[expose] public section
@@ -146,5 +179,92 @@ theorem lowDegreeExtension_mem_reedMuller (h : H ↪ F) (f : (Fin m → H) → F
   exact mem_reedMuller.2 ⟨P,
     (MvPolynomial.totalDegree_le_card_mul_of_degreeOf_le hdeg).trans_eq (by rw [Fintype.card_fin]),
     funext heval⟩
+
+end Cslib.Code
+
+end
+
+public section
+
+namespace Cslib.Code
+
+open Finset
+
+/-- A constant table has the same constant extension at arbitrary field points.
+The nonempty alphabet ensures that the Lagrange basis sums to one. -/
+theorem lowDegreeExtension_const {F H : Type*} [Field F] [Fintype H] [DecidableEq H]
+    [Nonempty H] {m : ℕ} (h : H ↪ F) (c : F) (x : Fin m → F) :
+    lowDegreeExtension h (fun _ => c) x = c := by
+  classical
+  have hs (i : Fin m) : ∑ a : H, (Lagrange.basis univ h a).eval (x i) = 1 := by
+    simpa only [Polynomial.eval_finsetSum, Polynomial.eval_one] using
+      congrArg (Polynomial.eval (x i))
+        (Lagrange.sum_basis h.injective.injOn univ_nonempty)
+  rw [lowDegreeExtension, ← mul_sum,
+    ← Fintype.prod_sum (κ := fun _ : Fin m => H)
+      (fun i a => (Lagrange.basis univ h a).eval (x i))]
+  simp only [hs, prod_const_one, mul_one]
+
+end Cslib.Code
+
+namespace Cslib.Code
+
+variable {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n D : ℕ}
+
+/-- A Reed–Muller codeword below the strict unit-sum degree threshold loses its mask when
+summed over the units. -/
+theorem sum_units_mul_add_of_mem_reedMuller {f : (Fin n → F) → F}
+    (hf : f ∈ reedMuller F n D) (hD : D < Fintype.card F - 1) (τ x : Fin n → F) :
+    ∑ u : Fˣ, f (fun i => (u : F) * τ i + x i) = -f x := by
+  obtain ⟨P, hP, rfl⟩ := mem_reedMuller.mp hf
+  exact FiniteField.sum_units_eval_mul_add (hP.trans_lt hD) τ x
+
+/-- Summing the masked extension at a grid point gives minus the original table entry.
+The strict bound is on the total degree, not just on the alphabet size. -/
+theorem sum_units_lowDegreeExtension_mul_add {H : Type*} [Fintype H] [DecidableEq H]
+    (h : H ↪ F) (f : (Fin n → H) → F)
+    (hD : n * (Fintype.card H - 1) < Fintype.card F - 1)
+    (τ : Fin n → F) (a : Fin n → H) :
+    ∑ u : Fˣ, lowDegreeExtension h f (fun i => (u : F) * τ i + h (a i)) = -f a := by
+  rw [sum_units_mul_add_of_mem_reedMuller
+    (lowDegreeExtension_mem_reedMuller h f) hD, lowDegreeExtension_apply_embed]
+
+end Cslib.Code
+
+namespace Cslib.Code
+
+open Finset Polynomial
+
+variable {F : Type*} [Field F] {D N S : ℕ}
+
+/-- **Interpolation at power nodes** [OpenAI2026HamiltonianPermanent, proof of Theorem 11.2]: if
+`u₀^0, …, u₀^D` are distinct and the integral polynomial `P` has degree at most `D` in each
+variable, then `P(ξ)` is the low-degree extension, along the nodes `u₀^a`, of the grid values
+`∑_{k ≤ S} [t^k] P(t^{a_1}, …, t^{a_N}) u₀^k`, whenever all the substituted polynomials have
+degree at most `S`. Unfolded,
+`P(ξ) = ∑_a (∑_{k ≤ S} [t^k] P(t^{a_1}, …, t^{a_N}) u₀^k) ∏_j L_{a_j}(ξ_j)`. -/
+theorem eval_map_eq_lowDegreeExtension_powers (u₀ : F)
+    (hu : Function.Injective fun a : Fin (D + 1) => u₀ ^ (a : ℕ))
+    {P : MvPolynomial (Fin N) ℤ} (hP : ∀ j, P.degreeOf j ≤ D)
+    (hS : ∀ a : Fin N → Fin (D + 1),
+      (MvPolynomial.aeval (fun j => (X : ℤ[X]) ^ (a j : ℕ)) P).natDegree ≤ S)
+    (ξ : Fin N → F) :
+    MvPolynomial.eval ξ (MvPolynomial.map (Int.castRingHom F) P) =
+      lowDegreeExtension ⟨fun a : Fin (D + 1) => u₀ ^ (a : ℕ), hu⟩
+        (fun a => ∑ k ∈ range (S + 1),
+          ((MvPolynomial.aeval (fun j => (X : ℤ[X]) ^ (a j : ℕ)) P).coeff k : F) * u₀ ^ k) ξ := by
+  have hdeg (j : Fin N) : (MvPolynomial.map (Int.castRingHom F) P).degreeOf j ≤
+      Fintype.card (Fin (D + 1)) - 1 := by
+    rw [Fintype.card_fin, Nat.add_sub_cancel]
+    exact MvPolynomial.degreeOf_le_iff.2 fun μ hμ =>
+      MvPolynomial.degreeOf_le_iff.1 (hP j) μ (MvPolynomial.support_map_subset _ _ hμ)
+  rw [eval_eq_lowDegreeExtension _ hdeg ξ]
+  refine congrFun (congrArg (lowDegreeExtension _) (funext fun a => ?_)) ξ
+  have h : (eval₂RingHom (Int.castRingHom F) u₀).comp
+      (MvPolynomial.aeval fun j => (X : ℤ[X]) ^ (a j : ℕ)).toRingHom =
+      (MvPolynomial.eval fun j => u₀ ^ (a j : ℕ)).comp (MvPolynomial.map (Int.castRingHom F)) :=
+    MvPolynomial.ringHom_ext (fun c => by simp) (fun j => by simp)
+  exact (RingHom.congr_fun h P).symm.trans
+    (eval₂_eq_sum_range' _ (Nat.lt_succ_of_le (hS a)) u₀)
 
 end Cslib.Code

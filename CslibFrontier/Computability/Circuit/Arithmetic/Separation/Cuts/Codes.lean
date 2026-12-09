@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
 public import Mathlib.Algebra.BigOperators.Fin
-import CslibFrontier.Foundations.Data.List.SelfDelimiting
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!

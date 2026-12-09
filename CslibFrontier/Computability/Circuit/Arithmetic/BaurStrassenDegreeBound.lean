@@ -19,7 +19,6 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Nat.Factorial

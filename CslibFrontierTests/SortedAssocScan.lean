@@ -7,7 +7,7 @@ Authors: Jesse Alama
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Foundations.Data.List.SortedAssoc.Scan
+public import CslibFrontier.Foundations.Data.List.SortedAssoc
 public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
 
 /-!

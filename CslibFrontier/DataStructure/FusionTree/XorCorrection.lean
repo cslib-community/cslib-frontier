@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.FusionTree.Correction
-public import CslibFrontier.Foundations.Data.Nat.Bitwise.HighestDiff
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Batteries.Data.Nat.Bitwise.Lemmas
 
 /-!

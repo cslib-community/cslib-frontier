@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Re
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
 public import CslibFrontier.Crypto.Primitives.HQC.SupportProbability
-public import CslibFrontier.Foundations.Data.BitString.Support.Weight
+public import CslibFrontier.Foundations.Data.BitString.Support
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.UniformRelabel
 

@@ -22,7 +22,7 @@ run_cmd do
       n == `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentifyAt ||
       n == `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.FreshSpoke ||
       n == `CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DegreeTwo ||
-      n == `CslibFrontier.Foundations.Data.BitString.CyclicDifference.BoundaryKernel
+      n == `CslibFrontier.Foundations.Data.BitString.CyclicDifference.Boundary
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
   let mut publicImports : NameMap (Array Name) := {}
   let mut modules := #[]

@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.PreloadedIteration
-import CslibFrontier.Foundations.Data.Finset.KthLargest.Truncation
+import CslibFrontier.Foundations.Data.Finset.KthLargest
 
 /-!
 # Sharp comparison for a general row function

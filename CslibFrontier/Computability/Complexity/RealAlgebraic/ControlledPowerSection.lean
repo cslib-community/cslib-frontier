@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeValue
-public import CslibFrontier.Foundations.Data.MvPolynomial.PowerSection
+public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 import CslibFrontier.Tactic.PolyTime
 
 /-!

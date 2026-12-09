@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Foundations.Data.BitString.CyclicDifference.BoundaryKernel
+import CslibFrontier.Foundations.Data.BitString.CyclicDifference.Boundary
 
 /-! The pure quotient kernel needs no ordered-incidence or embedding imports. Its minimal
 two-port case and wrap edge use the same theorem and literal coordinate maps.

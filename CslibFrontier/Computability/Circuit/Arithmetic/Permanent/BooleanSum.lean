@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
-import CslibFrontier.Foundations.Data.Matrix.Permanent.BooleanSum
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Matrix.Permanent.TwoEntrySelector
 
 /-!
@@ -47,7 +47,7 @@ VP-based witnesses to formulas remain open in #321.
   §3.2, proof of Claim 8, and §3.3, Claim 13
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Arithmetic
 

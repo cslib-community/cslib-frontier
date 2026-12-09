@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
-import CslibFrontier.Foundations.Data.Matrix.Permanent.BooleanSum
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Gadget
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.LinearCombination

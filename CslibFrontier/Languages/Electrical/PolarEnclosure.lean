@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
-public import CslibFrontier.Foundations.Data.Rat.Rounding
+public import CslibFrontier.Foundations.Data.Rat.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 import CslibFrontier.Tactic.LinarithCast

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPartDerivative
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPartEval
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
-public import CslibFrontier.Foundations.Data.MvPolynomial.SetPartitioned
+public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
 
 /-!
 # From support-concentrating shifts to hitting sets, for set-partitioned polynomials

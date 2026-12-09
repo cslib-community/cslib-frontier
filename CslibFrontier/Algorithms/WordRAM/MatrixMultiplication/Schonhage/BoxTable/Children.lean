@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Index
-import CslibFrontier.Foundations.Data.Finset.LowestMax
+import CslibFrontier.Foundations.Data.Finset.Lowest
 
 /-!
 # Earlier native entries for a box's ten children

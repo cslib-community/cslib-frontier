@@ -7,7 +7,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/SpecialFunctions/Exponential.lean`)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Rat.Rounding
+public import CslibFrontier.Foundations.Data.Rat.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.LinarithCast
 

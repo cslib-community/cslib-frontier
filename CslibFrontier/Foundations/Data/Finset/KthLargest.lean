@@ -25,6 +25,10 @@ It is characterized by threshold counts: for `0 < k` and `0 ≤ t`, the `k`-th l
 `t` exactly when at least `k` values exceed `t` (`Finset.lt_kthLargest_iff`), and for `0 < t` it
 is at least `t` exactly when at least `k` values are at least `t` (`Finset.le_kthLargest_iff`).
 
+Capping every value at a nonnegative threshold caps the positive-order `k`-th largest value
+at the same threshold. Nonnegativity of the cap preserves the zero padding. Input values may
+be negative, and the retained cardinality may be smaller than the requested rank.
+
 ## Main definitions
 
 * `Finset.kthLargest`: the `k`-th largest value, padded with zeros.
@@ -40,6 +44,7 @@ is at least `t` exactly when at least `k` values are at least `t` (`Finset.le_kt
 * `Finset.kthLargest_eq_of_eq_or_gt`: replacing values strictly above a bounded rank preserves it.
 * `Finset.kthLargest_le_kthLargest_add`, `Finset.abs_kthLargest_sub_kthLargest_le`: stability
   under perturbation of the values.
+* `Finset.kthLargest_min`: upper truncation commutes with the padded order statistic.
 
 ## References
 
@@ -241,5 +246,26 @@ lemma abs_le_kthLargest_one {ι R' : Type*} [AddCommGroup R'] [LinearOrder R']
   · exact (le_kthLargest_iff (by decide : 0 < 1) (abs_pos.mpr hz)).mpr
       (card_pos.mpr ⟨y, mem_filter.mpr ⟨hy, le_rfl⟩⟩)
 
+
+end Finset
+
+namespace Finset
+
+variable {α R : Type*} [LinearOrder R] [Zero R] {s : Finset α} {k : ℕ} {f : α → R} {t : R}
+
+/-- An upper cap that preserves zero commutes with every positive-order padded rank. -/
+theorem kthLargest_min (hk : 0 < k) (ht : 0 ≤ t) :
+    kthLargest k s (fun x => min t (f x)) = min t (kthLargest k s f) := by
+  classical
+  refine le_antisymm (le_min (kthLargest_le ht fun _ _ => min_le_left _ _)
+    (not_lt.mp fun hlt => ?_)) ?_
+  · refine lt_irrefl (kthLargest k s f) ((lt_kthLargest_iff hk kthLargest_nonneg).mpr
+      (((lt_kthLargest_iff hk kthLargest_nonneg).mp hlt).trans (card_le_card fun x hx => ?_)))
+    exact mem_filter.mpr ⟨(mem_filter.mp hx).1, (mem_filter.mp hx).2.trans_le (min_le_right _ _)⟩
+  · rcases le_or_gt (min t (kthLargest k s f)) 0 with hzero | hpos
+    · exact hzero.trans kthLargest_nonneg
+    exact (le_kthLargest_iff hk hpos).mpr
+      (((le_kthLargest_iff hk hpos).mp (min_le_right _ _)).trans (card_le_card fun x hx =>
+        mem_filter.mpr ⟨(mem_filter.mp hx).1, le_min (min_le_left _ _) (mem_filter.mp hx).2⟩))
 
 end Finset
