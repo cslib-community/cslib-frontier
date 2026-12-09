@@ -93,14 +93,13 @@ theorem exec_layout {w n p k scratch : ℕ} (x : Data 128)
   have hsquare : 2 ^ k * 2 ^ k = 4 ^ k := by rw [← mul_pow]; rfl
   have harea : 4 ^ k ≤ 4 ^ k * p := by
     simpa only [Nat.mul_one] using Nat.mul_le_mul_left (4 ^ k) (Nat.succ_le_of_lt hp)
-  have hwb : Fits w (scratch + 3 * (n * n) + 2 ^ k + 4 * (4 ^ k * p) + k + 2 * p + 16) := hw
+  unfold layoutWordBound at hw
   refine WP.exists_execWithin ?_
-  wram_exec [layout, h2, hk]
-  wram_call (Power.exec 2 k (by decide) _
-    (by wram_simp) (by wram_simp) (hwb.of_le (by omega)))
+  wram_exec * [layout]
+  wram_call (Power.exec 2 k (by decide) _ (by wram_simp) (by wram_simp) (by fits))
     canonical (Fin.castLE_injective _) with s ⟨value, _, _, memory, _, _⟩
   have value' : s.regs 0 = 2 ^ k := value
-  wram_exec [value', hn, hpr, hs, h2, hsquare]
+  wram_exec * [value', hsquare]
   refine ⟨⟨by wram_simp [hn], by wram_simp [hpr], by wram_simp [hk], by wram_simp [hs],
       by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp; omega, by wram_simp, by wram_simp,

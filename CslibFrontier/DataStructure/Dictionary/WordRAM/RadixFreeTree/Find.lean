@@ -280,13 +280,9 @@ private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
       hv hrep hh hnd).2.mono (Q' := fun res t => res = c ∧ t = s)
       le_rfl fun _ _ h => ⟨h.2, h.1⟩
     unfold freeTreeFindAtGenProg
-    refine (Memory.FramedTriple.call_eq (c₂ := (h + 2) * (5 * p.nodeChunks)) hpow
-      (Set.empty_subset _) ?_).mono (Nat.zero_add _).le fun _ _ => id
-    simp only [hnd, ↓reduceIte]
-    refine (Memory.FramedTriple.call_eq (c₂ := (h + 1) * (5 * p.nodeChunks)) hnfz
-      (Set.empty_subset _) ?_).mono (le_of_eq (by ring)) fun _ _ => id
-    by_cases hc : c < p.B
-    · have hhead := freeTreeFindAt_head_some (p := p) (lvl := h + 1) (nodeIdx := nodeIdx)
+    framed_triple [hnd]
+    · rename_i hc
+      have hhead := freeTreeFindAt_head_some (p := p) (lvl := h + 1) (nodeIdx := nodeIdx)
         (mem := s.mem) hc
       change _ = some (⟨c, hc⟩ : Fin p.B) at hhead
       obtain ⟨slot, hfind, hslot_lt, hbd', hch_v⟩ :=
@@ -294,18 +290,17 @@ private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
       have ih := (framedTriple_freeTreeFindAt h (by omega) hv hrep hbd' hch_v).mono
         (Q' := fun res t => res = slot ∧ t = s) le_rfl fun _ _ ⟨ht, hr⟩ =>
         ⟨by rw [hr, hfind, Option.getD_some], ht⟩
-      simp only [hc, ↓reduceIte]
-      refine (Memory.FramedTriple.call_eq (c₂ := 0) ih (Set.empty_subset _) ?_).mono
-        (Nat.add_zero _).le fun _ _ => id
-      simp only [hslot_lt, ↓reduceIte]
-      refine Memory.FramedTriple.pure ⟨rfl, ?_⟩
-      simp only [extractFreeTreeAt, FreeSlotTree.findFree?, hhead, hfind, Option.getD_some]
-    · have hnone := freeTreeFindAt_head_none (p := p) (lvl := h + 1) (nodeIdx := nodeIdx)
+      framed_triple [hslot_lt]
+      exact ⟨rfl, by simp only [extractFreeTreeAt, FreeSlotTree.findFree?, hhead, hfind,
+        Option.getD_some]⟩
+    · rename_i hc
+      have hnone := freeTreeFindAt_head_none (p := p) (lvl := h + 1) (nodeIdx := nodeIdx)
         (mem := s.mem) hc
-      simp only [hc, ↓reduceIte]
-      exact Memory.FramedTriple.pure ⟨rfl, by
+      exact ⟨rfl, by
         simp [extractFreeTreeAt, FreeSlotTree.findFree?, hnone]
         ring⟩
+    · simp only [Nat.max_eq_left (Nat.zero_le _)]
+      exact le_of_eq (by ring)
 
 /-- `Memory.FramedTriple` specification for `freeTreeFindGenProg`: returns the least free slot
 `< p.B ^ 6` matching `FreeSlotTree.findFree?` (`p.B ^ 6` if full) within `42 * p.nodeChunks`. -/
@@ -635,17 +630,15 @@ private theorem findInRange_nonzero_ft {p : FreeTreeParams} {treeIdx hintSlot bi
     rcases Nat.eq_zero_or_pos p.nodeChunks with h0 | hpos
     · simp_all
     · omega
+  have htail := findInRange_nonzero_tail (treeIdx := treeIdx) (s := s) hv hbz hbs_lt hlen_le
+  simp only [hbz] at htail
   unfold freeTreeFindInRangeGenProg
   simp only [hbz, ↓reduceIte]
-  refine (Memory.FramedTriple.call_eq (c₂ := 42 * p.nodeChunks) hpow
-    (Set.empty_subset _) ?_).mono (Nat.zero_add _).le fun _ _ => id
+  refine (Memory.FramedTriple.mono (c := 0 + (2 + (2 + 0))) ?_ (by omega) fun _ _ => id)
+  framed_triple_step
   simp only [hbs, hhs, htree, and_self, ↓reduceIte, hlen_min]
-  refine (Memory.FramedTriple.call_eq (c₂ := 2) hps (Set.empty_subset _) ?_).mono
-    (by omega) fun _ _ => id
-  refine (Memory.FramedTriple.call_eq (c₂ := 0) hfz (Set.empty_subset _) ?_).mono
-    le_rfl fun _ _ => id
-  simpa only [hbz] using
-    findInRange_nonzero_tail (treeIdx := treeIdx) (s := s) hv hbz hbs_lt hlen_le
+  iterate 2 framed_triple_step
+  exact htail
 
 /-- `Memory.FramedTriple` specification for `freeTreeFindInRangeGenProg`: returns the least
 free slot in `[binStart, binStart + binSz)` when `0 < binSz ≤ p.frp.b` (or globally when

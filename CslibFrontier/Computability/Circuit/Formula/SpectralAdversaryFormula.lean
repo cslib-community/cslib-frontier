@@ -375,30 +375,6 @@ private theorem maxDiffNorm_transpose {N : ℕ} (M : Matrix (BitString N) (BitSt
     exact norm_toEuclideanCLM_hadamard_le_maxDiffNorm A i
   exact le_antisymm (hle M) (by simpa [Matrix.transpose_transpose] using hle Mᵀ)
 
-private theorem opNorm_submatrix_mask_le {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (p q : κ → Prop) [DecidablePred p] [DecidablePred q] (A : Matrix κ κ ℝ) :
-    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.of fun x y => if p x ∧ q y then A x y else 0)‖ ≤
-      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ := by
-  refine Matrix.opNorm_toEuclideanCLM_le_of_inner _ (norm_nonneg _) fun u v hu hv => ?_
-  let u' : EuclideanSpace ℝ κ := WithLp.toLp 2 fun x => if p x then u.ofLp x else 0
-  let v' : EuclideanSpace ℝ κ := WithLp.toLp 2 fun y => if q y then v.ofLp y else 0
-  have hmask_norm (r : κ → Prop) [DecidablePred r] (w : EuclideanSpace ℝ κ) (hw : ‖w‖ ≤ 1) :
-      ‖(WithLp.toLp 2 fun x => if r x then w.ofLp x else 0 : EuclideanSpace ℝ κ)‖ ≤ 1 := by
-    rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one] at hw ⊢
-    refine (Finset.sum_le_sum fun x _ => ?_).trans hw
-    by_cases hx : r x <;> simp [hx, sq_nonneg]
-  have heq :
-      inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ)
-          (Matrix.of fun x y => if p x ∧ q y then A x y else 0) v) =
-        inner ℝ u' (Matrix.toEuclideanCLM (𝕜 := ℝ) A v') := by
-    simp only [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.of_apply, mul_sum,
-      u', v']
-    refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-    by_cases hx : p x <;> by_cases hy : q y <;> simp [hx, hy]
-  rw [heq]
-  exact (le_abs_self _).trans
-    (Matrix.abs_inner_toEuclideanCLM_le_opNorm A (hmask_norm p u hu) (hmask_norm q v hv))
-
 private theorem maxDiffNorm_mask_le {N : ℕ} (p q : BitString N → Prop)
     [DecidablePred p] [DecidablePred q] (M : Matrix (BitString N) (BitString N) ℝ) :
     maxDiffNorm (Matrix.of fun x y => if p x ∧ q y then M x y else 0) ≤ maxDiffNorm M := by
@@ -410,7 +386,8 @@ private theorem maxDiffNorm_mask_le {N : ℕ} (p q : BitString N → Prop)
     ext x y
     by_cases h : p x ∧ q y <;> simp [Matrix.hadamard_apply, h]
   rw [heq]
-  exact (opNorm_submatrix_mask_le p q _).trans (norm_toEuclideanCLM_hadamard_le_maxDiffNorm M i)
+  exact (Matrix.opNorm_toEuclideanCLM_mask_le p q _).trans
+    (norm_toEuclideanCLM_hadamard_le_maxDiffNorm M i)
 
 /-- Pythagorean operator-norm bound for splitting columns along a predicate `q`:
 `‖M‖² ≤ ‖M₁‖² + ‖M₂‖²`. -/

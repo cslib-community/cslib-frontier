@@ -22,6 +22,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Shearer
 import CslibFrontier.Tactic.PMFSwap
@@ -1379,12 +1380,7 @@ theorem conditionalEntropy_kwLeaf_add_restrict_le {n : ℕ}
           ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal *
             ((S.card : ℝ) - (if prot.leafOutput l ∈ S then 1 else 0)) :=
         Finset.sum_le_sum fun l _ => hterm l
-    _ = (∑ l : Fin prot.leafCount, ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal) *
-          (S.card : ℝ) -
-          ∑ l : Fin prot.leafCount, ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal *
-            (if prot.leafOutput l ∈ S then 1 else 0) := by
-        simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul]
-    _ = _ := by rw [sum_toReal, one_mul]
+    _ = _ := by simp_rw [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
 
 /-- **KW protocol information lower bound on coordinate subsets `S`:**
 `Pr[prot.leafOutput L ∈ S] ≤ |S| - H((X + Y)_S) + I((X + Y)_S; L)`. -/

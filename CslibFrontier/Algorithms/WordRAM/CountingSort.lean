@@ -253,9 +253,9 @@ private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ
     simp only [bucket, filter_take_succ keyOf hk, ↓reduceIte, List.length_append,
       List.length_singleton] at hle
     rw [hkey_read, hcnt _ hkv]
-    exact hfit_cnt.of_le (by omega)
-  refine ⟨by
-    dsimp only [csortCountStepSafe]; exact ⟨by omega, by omega, hfit_next, hfit_cnt.of_le hk⟩, ?_⟩
+    dsimp only [bucket]
+    fits
+  refine ⟨by dsimp only [csortCountStepSafe]; exact ⟨by omega, by omega, hfit_next, by fits⟩, ?_⟩
   dsimp only [csortCountStep]
   framed_triple
   refine ⟨rfl, htfr, hwt.step (o := .write _ _) ⟨by omega, hfit_next⟩, fun v hv => ?_⟩
@@ -344,28 +344,25 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
   have hout_slot : stride * pos + stride ≤ stride * rows.length := by stride_omega
   let mid : ℕ → ℕ := Function.update t.mem (cntBase + kv) (pos + 1)
   have hmid_wf : Memory.WellFormed w ⟨mid, t.frontier⟩ :=
-    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, hfit_cnt.of_le hpos_lt⟩
+    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, by fits⟩
+  have hcp := Memory.FramedTriple.copy (w := w) (s := ⟨mid, t.frontier⟩)
+    (src := inBase + stride * i) (dst := outBase + stride * pos) (n := stride)
+    (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
+    (fun _ _ => hmid_wf.mem_fits _)
+    (Q := fun r t' => r = () ∧ t' =
+      ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
+        t.frontier⟩) ⟨rfl, rfl⟩
   have hstep : Memory.FramedTriple w t
       (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), i))
-      (2 * stride + 0 + 1 + 1 + 1) S₃ fun res t' => res = i + 1 ∧
+      (2 * stride + 3) S₃ fun res t' => res = i + 1 ∧
         t' = ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
           t.frontier⟩ := by
     dsimp only [csortScatterStep]
-    refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [hkey_read]
-    refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [← hpos_def]
-    refine Memory.FramedTriple.write_bind_of_mem (by omega) (hfit_cnt.of_le hpos_lt)
-      (by region_omega) ?_
-    refine Memory.FramedTriple.bind_same (c₂ := 0) (Memory.FramedTriple.frame_mono
-      (Memory.FramedTriple.copy (src := inBase + stride * i) (dst := outBase + stride * pos)
-        (n := stride) (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
-        (fun _ _ => hmid_wf.mem_fits _) ?_) (by region_omega))
-    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-  refine ⟨?_, (hstep.wellFormed hwt).mono (by omega) fun res t' ⟨⟨hres, ht'⟩, hwt'⟩ => ?_⟩
+    framed_triple [hkey_read, ← hpos_def]
+  refine ⟨?_, (hstep.wellFormed hwt).mono le_rfl fun res t' ⟨⟨hres, ht'⟩, hwt'⟩ => ?_⟩
   · dsimp only [csortScatterStepSafe]
     rw [hkey_read, ← hpos_def]
-    exact ⟨by omega, hkey, by omega, hfit_cnt.of_le hpos_lt, by omega, hfit_cnt.of_le hi⟩
+    exact ⟨by omega, hkey, by omega, by fits, by omega, by fits⟩
   subst ht'
   -- The step changes the count of `kv` and the output slot `pos`, and nothing else.
   have hfar (x : ℕ) (hx : x < outBase + stride * pos ∨ outBase + stride * pos + stride ≤ x)
@@ -526,7 +523,7 @@ theorem realizes_countingSortProg :
         ⟨clear s.mem s.frontier d.numKeys, s.frontier + d.numKeys⟩ := rfl
     simp only [hres_cnt, hst_cnt, ← hlen] at *
     first
-    | exact hfit.of_le (by omega)
+    | fits
     | exact hcnt_fr
     | exact hfit_sum
     | exact iterationSafe_imp hsafe₁ (fun _ => rfl) (fun _ _ hp => hp)
