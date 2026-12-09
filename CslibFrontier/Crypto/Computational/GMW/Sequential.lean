@@ -755,8 +755,8 @@ theorem isPPTOn_finishSessionRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) :
     IsPPTOn (encProd encUnary (encProd encUnary encFiniteConfig)) encBits
       (fun p => finishSessionRun machine p.1 p.2) := by
-  have := isOraclePPTOn_sessionStep machine
-  exact IsOraclePPTOn.isPPTOn_runEmptyOracle (by ppt)
+  have _ := isOraclePPTOn_sessionStep machine
+  exact IsOraclePPTOn.isPPTOn_runEmptyOracle (by realize_ppt)
 
 private theorem runSeq_sessionStep_split {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit)

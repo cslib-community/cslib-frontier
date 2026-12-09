@@ -297,7 +297,6 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-
 /-- Compression of a computed residue list, with a computed binary modulus and unary width. -/
 @[fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.compressResidues {q d : α → ℕ}

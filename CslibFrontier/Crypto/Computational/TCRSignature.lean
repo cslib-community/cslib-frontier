@@ -371,7 +371,6 @@ theorem computableInPolyTime_finiteConfig_reqWord {k : ℕ} {Control α : Type} 
     ComputableInPolyTime (fun a => ((cfg a).channels ()).1) encIn encBits := by
   realize_ppt
 
-
 /-- Finite-tag transition dispatch on `FiniteConfig`: given polynomial-time projections for a
 `FiniteConfig` `cfg` and a coin `coin`, plus polynomial-time handlers for the halted branch, each
 `(action, symbol, move)` step branch, and each `next` query branch, the full transition is

@@ -346,15 +346,6 @@ theorem eval_replicate_runAllSessionsWithPads_uniform {tapes : ℕ} {Control : T
 
 /-! ### Step 3: Strict polynomial-time certificates for session and multi-session loops -/
 
-private theorem computableInPolyTime_optionOr {α β : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {left right : α → Option β}
-    (hleft : ComputableInPolyTime left encA (encSilentOption encB))
-    (hright : ComputableInPolyTime right encA (encSilentOption encB)) :
-    ComputableInPolyTime (fun a => (left a).or (right a)) encA (encSilentOption encB) :=
-  (congrArg (ComputableInPolyTime · encA (encSilentOption encB))
-    (by funext a; cases left a <;> rfl)).mp
-    ((hleft.optionIsSome).ite' hleft hright)
-
 private abbrev SessionCtx (α : Type) (tapes : ℕ) (Control : Type) :=
   α × (ℕ × (ℕ × FiniteConfig tapes Bool Control Unit))
 
@@ -392,19 +383,16 @@ theorem isPPTOn_simSessionStep {α Param : Type} {enc : α ↪ List Bool}
     IsPPTOn input (encProd encUnary encFiniteConfig) (fun p =>
       simSessionStep machine generator (n p + 7) (length (n p + 7))
         (limit p) (att p) (f (a p)) (st p)) := by
-  let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encProd encUnary encCfg
-  let encCtx := encProd enc (encProd encUnary encSt)
-  have hfCtx := hf.comp' (ComputableInPolyTime.fst enc (encProd encUnary encSt))
-  have hattempt := isPPTOn_gmwSimAttempt (Vstar := VstarSession (α := α) machine) hg hlen hfCtx
-    (isOraclePPTOn_VstarSession (α := α) (enc := enc) machine)
-  have hsingle := hattempt.preprocess
-    (hn.prod ((ha.prod (hlimit.prod hst)).prod (.const ([] : List Bool))))
-  have hfirst := computableInPolyTime_firstSuccess (enc := encSt)
-    (hst.comp' (.fst input (encList (encSilentOption encSt))))
-    (.snd input (encList (encSilentOption encSt)))
-  have hres := (hsingle.replicate hatt).map_with (f := fun p xs => firstSuccess (st p) xs) hfirst
-  exact (congrArg (IsPPTOn _ _) (by funext p; rfl)).mp hres
+  let encSt := encProd encUnary (encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit))
+  have hsingle := (isPPTOn_gmwSimAttempt (Vstar := VstarSession (α := α) machine) hg hlen
+    (hf.comp' (.fst enc _)) (isOraclePPTOn_VstarSession (α := α) (enc := enc) machine)).preprocess
+    (prepare := fun p => (n p, (a p, limit p, st p), ([] : List Bool))) (by realize_ppt)
+  dsimp only [VstarSession] at hsingle
+  have _ := hsingle.replicate hatt
+  have _ := computableInPolyTime_firstSuccess (enc := encSt)
+    (input := encProd input (encList (encSilentOption encSt)))
+    (d := fun p => st p.1) (attempts := Prod.snd) (by realize_ppt) (by realize_ppt)
+  realize_ppt [simSessionStep]
 
 theorem mem_support_simSessionStep {tapes : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit)
@@ -532,22 +520,14 @@ theorem isPPTOn_attemptWithPadsStep {α Param : Type}
     IsPPTOn input (encProd (encSilentOption (encProd encUnary encFiniteConfig)) (encList encBits))
       (fun p => attemptWithPadsStep machine generator (s p) (m p) (limit p)
         (f (a p)) (w p) (st p) (state p)) := by
-  let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encProd encUnary encCfg
-  have htotal := (computableInPolyTime_totalLen hf).comp' ha
-  have htake := ComputableInPolyTime.listTakeWithInput hstate.snd' htotal
+  have _ := computableInPolyTime_totalLen hf
   have hreal := isPPTOn_gmwRealWithPads (Vstar := VstarSession (α := α) machine) hg
     (isOraclePPTOn_VstarSession (α := α) (enc := enc) machine)
-    hn hs hm (ha.prod (hlimit.prod hst)) (.const ([] : List Bool)) hw (hf.comp' ha) htake
-  have hp1 := ComputableInPolyTime.fst input (encSilentOption encSt)
-  have hp2 := ComputableInPolyTime.snd input (encSilentOption encSt)
-  have hdrop := ComputableInPolyTime.listDropWithInput
-    (hstate.comp' hp1).snd' (htotal.comp' hp1)
-  have hpost := (computableInPolyTime_optionOr (hstate.comp' hp1).fst' hp2).prod hdrop
-  have hres := hreal.map_with
-    (f := fun p res => ((state p).1.or res, (state p).2.drop (totalLen (f (a p))))) hpost
-  exact (congrArg (IsPPTOn _ _) (by funext p; simp only [attemptWithPadsStep, VstarSession,
-    bind_pure_comp])).mp hres
+    hn hs hm (a := fun p => (a p, limit p, st p)) (z := fun _ => [])
+    (φ := fun p => f (a p)) (pads := fun p => (state p).2.take (totalLen (f (a p))))
+    (by realize_ppt) (by realize_ppt) hw (by realize_ppt) (by realize_ppt)
+  dsimp only [VstarSession] at hreal
+  realize_ppt [attemptWithPadsStep, Option.or]
 
 theorem mem_support_attemptWithPadsStep {tapes : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit)
