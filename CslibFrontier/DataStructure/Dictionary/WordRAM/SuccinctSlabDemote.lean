@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -427,7 +427,7 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
   have harr_last : arr g_last = arr₀ ((gm₀ 0 - 1) * slabSize n_max + u_k) := by
     dsimp only [g_last]; rw [h0]; exact harr.rem_last u_k hu_k_lt
   have harr_ne (a : ℕ) (h1 : a ≠ g_tail) (h2 : a ≠ g_del) : arr' a = arr a := by
-    dsimp only [arr']; rw [Function.update_of_ne h1, Function.update_of_ne h2]
+    update_simp [arr']
   have haddr_inj {p₁ p₂ u₁ u₂ : ℕ} (hu₁ : u₁ < slabSize n_max) (hu₂ : u₂ < slabSize n_max)
       (heq : p₁ * slabSize n_max + u₁ = p₂ * slabSize n_max + u₂) : p₁ = p₂ ∧ u₁ = u₂ := by
     clear * - hu₁ hu₂ heq
@@ -452,15 +452,13 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
     exact harr.rem_last u (by omega)
   · intro hp_lt_last u hu_ge hu_lt
     have := hlt_last (h0 ▸ hp_lt_last) hu_lt
-    dsimp only [arr']
-    rw [Function.update_of_ne (by omega)]
+    update_simp [arr']
     by_cases hueq : u = u_k
     · subst hueq
       rw [show gm₀ (gmSlabTopIdx b) * slabSize n_max + u_k = g_del by
           dsimp only [g_del]; rw [htop_b],
         Function.update_self, harr_last]
-    · rw [Function.update_of_ne (by dsimp only [g_del]; rw [htop_b]; omega)]
-      exact harr.moved_last hp_lt_last u (by omega) hu_lt
+    · update_simp [g_del, htop_b] using harr.moved_last hp_lt_last u (by omega) hu_lt
   · intro r hr
     have hr_cap' : r < tailCapPerBucket n_max := by
       unfold tailCapPerBucket; rw [ite_eq_right hb0]; omega

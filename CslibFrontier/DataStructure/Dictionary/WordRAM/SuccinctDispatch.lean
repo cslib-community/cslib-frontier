@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -886,8 +887,7 @@ private theorem exec_loadParamsUpTo {w : ℕ} {dp : DictParams}
       · rw [Data.set_regs, Function.update_self]
       · rw [Data.set_regs, Function.update_of_ne (by fin_index [val_paramReg])]
         exact hparam₀ j (by fin_index)
-    · rw [Data.set_regs, Function.update_of_ne (ne_paramReg_of_lt hr _)]
-      exact hlow₀ r hr
+    · update_simp [ne_paramReg_of_lt hr] using hlow₀ r hr
 
 private theorem exec_loadParamsCode {U V w n_max base : ℕ}
     (hwf : DictParamsWf U V w n_max)
@@ -1012,8 +1012,7 @@ private theorem OpState.set_sReg {U V w n_max base : ℕ} {θ : QuotHashSeed U n
     (hkeep (by decide)).trans hs.frontier, (hkeep (by decide)).trans hs.base_reg,
     (hkeep (by decide)).trans hs.tag, (hkeep (by decide)).trans hs.argU,
     (hkeep (by decide)).trans hs.argV, (hkeep (by decide)).trans hs.hashOut, fun j => ?_⟩
-  rw [Data.set_regs, Function.update_of_ne (ne_paramReg_of_lt hlt j).symm]
-  exact hs.params j
+  update_simp [ne_paramReg_of_lt (r := sReg k) hlt] using hs.params j
 
 /-- Shared prefix execution helper for `opCode`: executes `loadParamsCode U V w n_max`, `extCode`,
 `hashEvalCode U w n_max`, and `zeroReg := 0`, producing the state `x₃` at the entry of the

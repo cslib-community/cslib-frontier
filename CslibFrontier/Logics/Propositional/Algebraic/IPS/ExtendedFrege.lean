@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.TotalDegree
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1647,8 +1648,7 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
   let env' : VarEnv V st₇.n st₇.g := Function.update (liftEnv eTail env₁) v (some (rψ.lift eTail))
   have htψ_congr : aeval ρ' (ψ.truthPoly R) = tψ :=
     Proposition.aeval_truthPoly_congr fun u hu => by
-      have huv : u ≠ v := fun h => hvψ (h ▸ hu)
-      simp only [ρ', Function.update_of_ne huv]
+      update_simp [ρ', fun h : u = v => hvψ (h ▸ hu)]
   have hsub_new : IPS.substAxioms F (st₇.eval w₇) =
       aeval ρ' ((Frege.Formula.iff (Frege.Formula.var v) ψ).falsityPoly R) := by
     rw [hev_w7, substAxioms_mul, substAxioms_rename_inl, hv_bsub, Proposition.falsityPoly,
@@ -1661,9 +1661,7 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
   · simp only [Frege.proofSize_cons, Frege.Formula.size_iff, Proposition.size]
     omega
   · intro u hu
-    have huv : u ≠ v := fun h => hvφ (h ▸ hu)
-    simp only [ρ', Function.update_of_ne huv]
-    exact hρφ u hu
+    update_simp [ρ', fun h : u = v => hvφ (h ▸ hu)] using hρφ u hu
   · intro u hu
     by_cases huv : u = v
     · subst huv
@@ -1679,16 +1677,14 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
       rintro rfl
       simp [env'] at hu
     simp only [env', Function.update_of_ne huv, liftEnv, Option.map_eq_none_iff] at hu
-    simp only [ρ', Function.update_of_ne huv]
-    exact hub₁ u hu
+    update_simp [ρ'] using hub₁ u hu
   · intro k
     refine Fin.cases ⟨hev_w7 ▸ hv_blin.rename_inl_mul _, hsub_new⟩ (fun k' => ?_) k
     obtain ⟨hlk, hsk⟩ := hinv k'
     refine ⟨by simpa only [Fin.cases_succ, ext.eval_lift] using hlk, ?_⟩
     simp only [Fin.cases_succ, ext.eval_lift, hsk]
     exact Proposition.aeval_falsityPoly_congr fun u hu => by
-      have huv : u ≠ v := fun h => hvL _ (List.get_mem L k') (h ▸ hu)
-      simp only [ρ', Function.update_of_ne huv]
+      update_simp [ρ', fun h : u = v => hvL _ (List.get_mem L k') (h ▸ hu)]
 
 private theorem compileEF_program [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)

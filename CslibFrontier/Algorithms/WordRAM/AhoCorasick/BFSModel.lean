@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.TrieModel
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Pure BFS Automaton Model and Root-Loop Specification
@@ -287,25 +288,24 @@ theorem tablesInv_push {P : List (List ℕ)} {σ : ℕ} {T : PTrie}
     followOut_congr_on (fun x hx hxp => (htab.outNext_spec x hx hxp).1) fun x hx => by
       rw [houtNext', Function.update_of_ne (hne_s hx)]
   refine ⟨?_, fun x hx hxp => ?_, fun x hx => ?_, fun x hx hxp => ?_, fun x hx => ?_⟩
-  · simpa only [hfail', houtHead', houtNext', Function.update_of_ne hs_pos.ne] using
-      htab.zero_vals
+  · update_simp [hfail', houtHead', houtNext', hs_pos.ne] using htab.zero_vals
   · rw [hdisc'] at hx ⊢
     rcases Finset.mem_insert.mp hx with rfl | hx_old
     · simpa only [hfail', Function.update_self] using ⟨Finset.mem_insert_of_mem hdf_disc, hdf_str⟩
-    · simpa only [hfail', Function.update_of_ne (hne_s hx_old)] using
+    · update_simp [hfail', hne_s hx_old] using
         (htab.fail_spec x hx_old hxp).imp_left Finset.mem_insert_of_mem
   · rw [hdisc'] at hx ⊢
     rcases Finset.mem_insert.mp hx with rfl | hx_old
     · rw [houtHead', Function.update_self]
       split_ifs
       exacts [⟨Finset.mem_insert_self _ _, le_rfl⟩, ⟨Finset.mem_insert_of_mem hoh_disc, by omega⟩]
-    · simpa only [houtHead', Function.update_of_ne (hne_s hx_old)] using
+    · update_simp [houtHead', hne_s hx_old] using
         (htab.outHead_spec x hx_old).imp_left Finset.mem_insert_of_mem
   · rw [hdisc'] at hx ⊢
     rcases Finset.mem_insert.mp hx with rfl | hx_old
     · simpa only [houtNext', Function.update_self] using
         ⟨Finset.mem_insert_of_mem hoh_disc, Or.inr (hoh_depth.trans_lt hdf_depth_lt)⟩
-    · simpa only [houtNext', Function.update_of_ne (hne_s hx_old)] using
+    · update_simp [houtNext', hne_s hx_old] using
         (htab.outNext_spec x hx_old hxp).imp_left Finset.mem_insert_of_mem
   · rcases Finset.mem_insert.mp (hdisc' ▸ hx) with hxs | hx_old
     · subst x
@@ -358,8 +358,7 @@ theorem delta_row_update {P : List (List ℕ)} {T : PTrie} {D D' : Finset ℕ}
       Function.update row a v c ∈ D' ∧ T.strOf (Function.update row a v c) = nextMove P word c := by
   intro c hc
   rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | rfl
-  · rw [Function.update_of_ne hlt.ne]
-    exact (hrow c hlt).imp_left fun hm => hsub hm
+  · update_simp [hlt.ne] using (hrow c hlt).imp_left fun hm => hsub hm
   · simpa only [Function.update_self] using hv
 
 theorem rootStep_spec {P : List (List ℕ)} {σ : ℕ} {T : PTrie}

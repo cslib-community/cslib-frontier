@@ -13,7 +13,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -1493,7 +1493,7 @@ private theorem rwkWriteAcc_ft {w w₀ b b' k hashBase scratchBase rVal m val : 
     rfl, fun d hd => Function.update_of_ne (by wram_omega) _ _, fun i hi => ?_⟩
   rcases eq_or_ne i m with rfl | hne
   · simp only [Function.update_self, ↓reduceIte]
-  · dsimp only; rw [Function.update_of_ne (by omega)]; simp only [hne, ↓reduceIte]
+  · update_simp
 
 private theorem rwkWriteProd_ft {w w₀ b b' k hashBase scratchBase rVal d val : ℕ}
     {θ : ReducedPolySeed w₀ b b' k} {s₀ t : Memory.State}
@@ -1525,7 +1525,7 @@ private theorem rwkWriteProd_ft {w w₀ b b' k hashBase scratchBase rVal d val :
     rfl, fun i hi => Function.update_of_ne (by wram_omega) _ _, fun j hj => ?_⟩
   rcases eq_or_ne j d with rfl | hne
   · simp only [Function.update_self, ↓reduceIte]
-  · dsimp only; rw [Function.update_of_ne (by omega)]; simp only [hne, ↓reduceIte]
+  · update_simp
 
 private theorem rwkReadClmul_ft {w w₀ b b' k hashBase scratchBase rVal u v : ℕ}
     {θ : ReducedPolySeed w₀ b b' k} {s₀ t : Memory.State}
@@ -1598,12 +1598,10 @@ private theorem rwkZeroProd_ft {w w₀ b b' k hashBase scratchBase rVal : ℕ}
   refine Memory.FramedTriple.pure ⟨⟨hfr_z'.trans hfr,
     tableRep_congr htab fun a h1 h2 => ?_,
     seedRep_congr (w := w) hseed fun a h1 h2 => ?_⟩, hfr_z', fun i hi => ?_, hz_mem⟩
-  · have hupd : t₁.mem a = t.mem a := by
-      rw [ht₁]; exact Function.update_of_ne (by wram_omega) _ _
-    exact ((hout_z a (by wram_omega)).trans hupd).symm
-  · have hupd : t₁.mem a = t.mem a := by
-      rw [ht₁]; exact Function.update_of_ne (by wram_omega) _ _
-    exact ((hout_z a (by wram_omega)).trans hupd).symm
+  · rw [hout_z a (by wram_omega), ht₁]
+    exact (Function.update_of_ne (by wram_omega) _ _).symm
+  · rw [hout_z a (by wram_omega), ht₁]
+    exact (Function.update_of_ne (by wram_omega) _ _).symm
   · rw [hout_z _ (Or.inl (by wram_omega)), ht₁]; exact Function.update_of_ne (by wram_omega) _ _
 
 private def rwkContract {w w₀ b b' k hashBase scratchBase rVal : ℕ}

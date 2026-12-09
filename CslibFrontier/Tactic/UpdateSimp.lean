@@ -172,48 +172,103 @@ private def isMapOrStructEqType (ty : Expr) : MetaM Bool := do
       return isStructure (← getEnv) n
     return false
 
-/-- Look up an exact proof of `prop` in the local context (plus symmetric equality/disequality). -/
-private def findExactProof? (prop : Expr) : MetaM (Option Expr) := do
-  let prop ← instantiateMVars prop
-  for d in ← getLCtx do
-    if d.isImplementationDetail then continue
-    let t ← instantiateMVars d.type
-    if t == prop then
-      return some d.toExpr
+/-- Match a `(pf, ty)` candidate against `prop` (including symmetric `Eq`/`Ne`, `¬ (a = b)` /
+`a = b → False` ↔ `a ≠ b`, quantified hints, and reducible `isDefEq` inside a fresh metavariable
+depth). -/
+private def matchExactCandidate? (pf ty prop : Expr) (tryDefEq : Bool)
+    (allowQuant : Bool := false) : MetaM (Option Expr) := do
+  let ty := if ty.isForall && !ty.bindingBody!.hasLooseBVars && ty.bindingBody!.isConstOf ``False
+    then mkApp (mkConst ``Not) ty.bindingDomain!
+    else ty
+  if ty == prop then return some pf
   if prop.isAppOfArity ``Eq 3 then
     let args := prop.getAppArgs
-    let sym := mkApp3 (prop.getAppFn) args[0]! args[2]! args[1]!
-    for d in ← getLCtx do
-      if d.isImplementationDetail then continue
-      if (← instantiateMVars d.type) == sym then
-        return some (← mkEqSymm d.toExpr)
+    let sym := mkApp3 prop.getAppFn args[0]! args[2]! args[1]!
+    if ty == sym then return some (← mkEqSymm pf)
   if prop.isAppOfArity ``Ne 3 then
     let args := prop.getAppArgs
-    let sym := mkApp3 (prop.getAppFn) args[0]! args[2]! args[1]!
-    for d in ← getLCtx do
-      if d.isImplementationDetail then continue
-      if (← instantiateMVars d.type) == sym then
-        return some (← mkAppM ``Ne.symm #[d.toExpr])
+    let sym := mkApp3 prop.getAppFn args[0]! args[2]! args[1]!
+    if ty == sym then return some (← mkAppM ``Ne.symm #[pf])
+    if prop.hasFVar || tryDefEq then
+      let neq1 :=
+        mkApp (mkConst ``Not) (← mkAppOptM ``Eq #[some args[0]!, some args[1]!, some args[2]!])
+      let neq2 :=
+        mkApp (mkConst ``Not) (← mkAppOptM ``Eq #[some args[0]!, some args[2]!, some args[1]!])
+      if ty == neq1 then return some pf
+      if ty == neq2 then return some (← mkAppM ``Ne.symm #[pf])
   if prop.isAppOfArity ``Not 1 then
     let inner := prop.appArg!
     if inner.isAppOfArity ``Eq 3 then
       let args := inner.getAppArgs
       let ne1 ← mkAppOptM ``Ne #[some args[0]!, some args[1]!, some args[2]!]
       let ne2 ← mkAppOptM ``Ne #[some args[0]!, some args[2]!, some args[1]!]
-      for d in ← getLCtx do
-        if d.isImplementationDetail then continue
-        let t ← instantiateMVars d.type
-        if t == ne1 then return some d.toExpr
-        if t == ne2 then return some (← mkAppM ``Ne.symm #[d.toExpr])
-  return none
-
-/-- Try to decide a ground proposition via `decide`, verifying that `decide prop` reduces to
-`true` under default transparency inside a fresh metavariable depth so false propositions,
-non-reducing instances, and outer metavariable assignments are rejected. -/
-private def tryDecide? (prop : Expr) : MetaM (Option Expr) := do
-  if prop.hasFVar || prop.hasMVar || prop.hasLevelMVar then return none
+      if ty == ne1 then return some pf
+      if ty == ne2 then return some (← mkAppM ``Ne.symm #[pf])
+  if !tryDefEq || prop.hasMVar || ty.hasMVar then return none
   let saved ← saveState
   try
+    let res? ← withNewMCtxDepth do
+      let (mvars, _, body) ← if allowQuant && ty.isForall && !ty.isAppOfArity ``Not 1 then
+        forallMetaTelescopeReducing ty
+      else
+        pure (#[], #[], ty)
+      let mkPf := do
+        unless ← mvars.allM fun m => return (← m.mvarId!.isAssigned) do return none
+        return some (← instantiateMVars (mkAppN pf mvars))
+      if ← withReducible <| isDefEq body prop then
+        if let some pf' ← mkPf then return some (← mkExpectedTypeHint pf' prop)
+      if prop.isAppOfArity ``Eq 3 then
+        let args := prop.getAppArgs
+        let sym := mkApp3 prop.getAppFn args[0]! args[2]! args[1]!
+        if ← withReducible <| isDefEq body sym then
+          if let some pf' ← mkPf then return some (← mkExpectedTypeHint (← mkEqSymm pf') prop)
+      if prop.isAppOfArity ``Ne 3 then
+        let args := prop.getAppArgs
+        let sym := mkApp3 prop.getAppFn args[0]! args[2]! args[1]!
+        if ← withReducible <| isDefEq body sym then
+          if let some pf' ← mkPf then
+            return some (← mkExpectedTypeHint (← mkAppM ``Ne.symm #[pf']) prop)
+      return none
+    if res?.isNone then saved.restore
+    return res?
+  catch _ =>
+    saved.restore
+    return none
+
+/-- Look up a proof of `prop` in `cfg.extraHints` or the local context (including symmetric
+equality/disequality, `¬ (a = b)` / `a = b → False` ↔ `a ≠ b`, and quantified/reducible extra
+hints). -/
+private def findExactProof? (cfg : Config) (prop : Expr) : MetaM (Option Expr) := do
+  let prop ← instantiateMVars prop
+  for h in cfg.extraHints do
+    let ty ← instantiateMVars (← inferType h)
+    if let some pf ← matchExactCandidate? h ty prop true true then
+      return some pf
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    if let some pf ← matchExactCandidate? d.toExpr ty prop false then
+      return some pf
+  return none
+
+/-- Guard `tryDecide?` against large ground powers/shifts (`2 ^ 100000`, `1 <<< 100000`)
+that could stall kernel/WHNF evaluation. -/
+private def hasHugePowOrShift (e : Expr) : Bool :=
+  (e.find? fun cur =>
+    if cur.isAppOfArity ``HPow.hPow 6 || cur.isAppOfArity ``HShiftLeft.hShiftLeft 6 ||
+        cur.isAppOfArity ``Nat.pow 2 || cur.isAppOfArity ``Nat.shiftLeft 2 then
+      match cur.appArg!.nat? with
+      | some n => n > 64
+      | none => !cur.appArg!.hasFVar
+    else false).isSome
+
+/-- Try to decide a ground proposition via `decide`, verifying that `decide prop` reduces to
+`true` under default transparency inside a fresh metavariable depth and tight heartbeat cap so
+false propositions, huge powers, non-reducing instances, and outer mvars are never affected. -/
+private def tryDecide? (prop : Expr) : MetaM (Option Expr) := do
+  if prop.hasFVar || prop.hasMVar || prop.hasLevelMVar || hasHugePowOrShift prop then return none
+  let saved ← saveState
+  let attempt : MetaM (Option Expr) := do
     let res? ← withNewMCtxDepth do
       let dec ← mkDecide prop
       unless dec.isAppOfArity ``decide 2 do return none
@@ -225,9 +280,10 @@ private def tryDecide? (prop : Expr) : MetaM (Option Expr) := do
       return some pf
     if res?.isNone then saved.restore
     return res?
-  catch _ =>
-    saved.restore
-    return none
+  tryCatchRuntimeEx
+    (withCurrHeartbeats <|
+      withTheReader Core.Context (fun ctx => { ctx with maxHeartbeats := 2_000_000 }) attempt)
+    (fun _ => do saved.restore; return none)
 
 /-- Reduce `e.val` for `e : Fin n` structurally through `cfg.unfoldDefs`, `Fin.castAdd`, `Fin.mk`,
 and `Fin n` numerals (`k % n`) so `StrideOmega` sees plain `ℕ` atoms (keeping `Fin.val x`). -/
@@ -280,13 +336,13 @@ private def tryFinValNe? (cfg : Config) (n a b : Expr) : MetaM (Option Expr) := 
     saved.restore
     return none
 
-/-- Silently attempt to prove an arithmetic/boolean proposition `prop` using exact lookup,
-`decide`, `StrideOmega.prove?`, or `Fin.ne_of_val_ne` value reduction. -/
+/-- Silently attempt to prove an arithmetic/boolean proposition `prop` using `decide`, exact lookup,
+`StrideOmega.prove?`, or `Fin.ne_of_val_ne` value reduction. -/
 private def proveProp? (cfg : Config) (prop : Expr) : MetaM (Option Expr) := do
   let prop ← instantiateMVars prop
-  if let some h ← findExactProof? prop then
-    return some h
   if let some h ← tryDecide? prop then
+    return some h
+  if let some h ← findExactProof? cfg prop then
     return some h
   if prop.isAppOfArity ``Eq 3 then
     let args := prop.getAppArgs
@@ -539,18 +595,19 @@ private def reduceIte? (cfg : Config) (it : IteApp) : MetaM (Option Simp.Result)
     return some { expr := it.eBranch, proof? := some pf }
   return none
 
-/-- Try proving `k ≠ a` via exact/reducible-defeq lookup, `decide`, or `StrideOmega.prove?`
-(for arithmetic types). -/
+/-- Try proving `k ≠ a` via exact/reducible-defeq lookup (in hints and local context), `decide`,
+or `StrideOmega.prove?` (for arithmetic types). -/
 private def proveNe? (cfg : Config) (α k a : Expr) : MetaM (Option Expr) := do
+  if k == a then return none
   let neProp ← mkAppOptM ``Ne #[some α, some k, some a]
-  if let some h ← findExactProof? neProp then return some h
+  if let some h ← findExactProof? cfg neProp then return some h
   if !isArithType (← whnfR α) then return none
   proveProp? cfg neProp
 
 private def proveEq? (cfg : Config) (α k a : Expr) : MetaM (Option Expr) := do
   if k == a then return some (← mkEqRefl k)
   let eqProp ← mkEq k a
-  if let some h ← findExactProof? eqProp then return some h
+  if let some h ← findExactProof? cfg eqProp then return some h
   if !isArithType (← whnfR α) then return none
   proveProp? cfg eqProp
 
@@ -900,13 +957,15 @@ elab_rules : tactic
           else
             pure g
           let closed ← g'.withContext do
+            if let some (_, lhs, rhs) := (← instantiateMVars (← g'.getType)).eq? then
+              if lhs == rhs then
+                g'.assign (← mkEqRefl lhs)
+                return true
+            if hasHugePowOrShift r.expr then return false
             let saved ← saveState
-            try
-              g'.refl
-              return true
-            catch _ =>
-              saved.restore
-              return false
+            tryCatchRuntimeEx
+              (do g'.refl; return true)
+              (fun _ => do saved.restore; return false)
           if closed then
             replaceMainGoal []
           else if r.expr == target then

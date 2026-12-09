@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 -- `import all`: reads private invariant-transfer helper `step_of_inLiveTree_eq` from `Common`.
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Epoch Rebuild Stage 2 (Candidate-Salt Scanning and Live-Slice Swap)
@@ -206,27 +207,23 @@ private theorem epochTickStage2Swap_spec {c U V n_max b : ℕ} {θ : SeedWhp c U
         simp only [inLiveTree, FastState.oldEp, beq_self_eq_true, Bool.and_true, Bool.true_or,
           Bool.or_eq_true, beq_iff_eq]⟩
     · have hl_idx : fsSw.liveSliceIdx b' = fsScan.liveSliceIdx b' := by
-        simp only [fsSw, epochTickStage2Swap, FastState.liveSliceIdx,
-          Function.update_of_ne hbb.symm]
+        update_simp [fsSw, epochTickStage2Swap, FastState.liveSliceIdx]
       have hne_lo : fsScan.liveSliceIdx b' ≠ fsScan.overmarsSliceIdx b :=
         sliceIdx_ne (hc.roles_valid b' hb').1 hor_b fun h => absurd h hbb.symm
       rw [hl_idx, show fsSw.slices (fsScan.liveSliceIdx b') =
         fsScan.slices (fsScan.liveSliceIdx b') from Function.update_of_ne hne_lo _ _]
-      simp only [fsSw, epochTickStage2Swap, Function.update_of_ne hbb.symm, ← hs2]
-      exact hc.live_valid b' hb'
+      update_simp [fsSw, epochTickStage2Swap] using hs2 ▸ hc.live_valid b' hb'
   refine ⟨{ hc with
       rebCollision_zero := rfl
       roles_valid := fun b' hb' => by
         rcases eq_or_ne b b' with rfl | hbb
         · simpa only [fsSw, epochTickStage2Swap, Function.update_self] using
             ⟨hrr_b.1, hor_b, hrr_b.2.2⟩
-        · simpa only [fsSw, epochTickStage2Swap, Function.update_of_ne hbb.symm] using
-            hc.roles_valid b' hb'
+        · update_simp [fsSw, epochTickStage2Swap] using hc.roles_valid b' hb'
       bktSalt_lt := fun b' hb' => by
         rcases eq_or_ne b b' with rfl | hbb
         · simpa only [fsSw, epochTickStage2Swap, Function.update_self] using hcs_lt
-        · simpa only [fsSw, epochTickStage2Swap, Function.update_of_ne hbb.symm] using
-            hc.bktSalt_lt b' hb'
+        · update_simp [fsSw, epochTickStage2Swap] using hc.bktSalt_lt b' hb'
       live_fp_inj := fun b' hb' _ hl₁ _ hl₂ hin₁ hin₂ hfeq =>
         let ⟨_, _, hrel⟩ := hlive b' hb'
         hrel.inj hl₁ hl₂ hin₁ hin₂ hfeq

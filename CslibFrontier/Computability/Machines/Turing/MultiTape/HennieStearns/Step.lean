@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Rep
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -105,13 +106,10 @@ theorem runFrom_ops_confined (q : State) (mv : Fin k → SignType) (p : Fin (inp
         split_ifs with hj
         · exact (hV i').move s
         · exact (hV i').move_of_lt (lt_of_le_of_ne (ZTrack.trig_le (hV i') s) hj)
-      · simp only [Z₁, Function.update_of_ne h]
-        exact (hV i').mono hJ₁
+      · update_simp [Z₁] using (hV i').mono hJ₁
     have hB₁ (i' : Fin k) (hi' : i.val + 1 ≤ i'.val) (hm : mv i' ≠ 0) :
         2 ^ (Z₁ i').trig J₁ (srcSide mv i') ≤ B := by
-      have hne : i' ≠ i := fun e => by subst i'; omega
-      simpa only [Z₁, Function.update_of_ne hne, ZTrack.trig_mono (hV i') hJ₁] using
-        hB i' (by omega) hm
+      update_simp [Z₁] using ZTrack.trig_mono (hV i') hJ₁ _ ▸ hB i' (by omega) hm
     obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops_confined q mv p out (i.val + 1) Z₁ J₁ hV₁ hB₁
     have hZ : movedFrom mv (i.val + 1) Z₁ J₁ = movedFrom mv i₀ Z J := funext fun i' => by
       simp only [movedFrom, Z₁]

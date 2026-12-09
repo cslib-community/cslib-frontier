@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 -- `import all`: reads private invariant-transfer helpers (`core_and_om_of_inLiveTree_eq`,
 -- `step_of_inLiveTree_eq`) from `Common`.
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Epoch Rebuild Stages 0 and 1 (Flag Reset and Dirty-Bucket Collection)
@@ -307,8 +308,7 @@ theorem epochTickStage1_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         refine ⟨hc', hom', hs1, rfl, rfl, rfl, by omega, ?_, ?_, ?_, ?_⟩
         · intro j hj
           rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj' | rfl
-          · simpa only [Function.update_of_ne hj'.ne, Function.update_of_ne (hne_prev j hj')] using
-              hd_props j hj'
+          · update_simp [hne_prev j hj'] using hd_props j hj'
           · simp [hb₀, hdf₀]
         · intro j₁ hj₁ j₂ hj₂ heq
           rcases Nat.lt_succ_iff_lt_or_eq.mp hj₁ with hj₁' | rfl <;>
@@ -323,8 +323,7 @@ theorem epochTickStage1_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         · intro id hid b' loc' hc'
           rcases eq_or_ne b' b₀ with rfl | hbb
           · exact Or.inr ⟨fs.dirtyCount, Nat.lt_succ_self _, by simp⟩
-          · rw [Function.update_of_ne hbb]
-            exact (hall_or id hid b' loc' hc').imp_right fun ⟨j, hj, hdb⟩ =>
+          · update_simp using (hall_or id hid b' loc' hc').imp_right fun ⟨j, hj, hdb⟩ =>
               ⟨j, Nat.lt_succ_of_lt hj, Function.update_of_ne hj.ne _ _ ▸ hdb⟩
         · intro id hid b' loc' hc'
           rcases Nat.lt_succ_iff_lt_or_eq.mp hid with hid' | rfl

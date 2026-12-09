@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Eliminating the minimal AND
@@ -172,9 +173,8 @@ private theorem Valid.exists_reduction_sharedEqn {S : State n} (hS : S.Valid f) 
     Arg.node.inj ht ▸ ⟨h.mem_params_y, hyx, by rw [hcx, hcy],
       fun hp => absurd hp (mem_unpaired.1 h.unpaired_x).2⟩
   have h₂ := h₁.valid.reduction_deleteConst (J := G) (c := φ c false) h.mem fun val _ _ => by
-    rw [restrict_gate, Gate.eval_subst_update hxy', hG, Function.update_self,
-      Function.update_of_ne hyx]
-    exact hφc _
+    rw [restrict_gate, Gate.eval_subst_update hxy', hG]
+    update_simp using hφc _
   have hc_ne : (Lit.const (φ c false)).arg ≠ .node G := by simp [Lit.const]
   exact ⟨_, (h₁.trans_delete h₂).trans_delete
     (h₂.valid.reduction_deleteEqn (e := e) (v := v) (ℓ := Lit.const ((S.eqn e).rhs ^^ c))
@@ -480,8 +480,7 @@ private theorem Valid.exists_reduction_bottleneck_and {S : State n} (hS : S.Vali
     (Finset.mem_erase.2 ⟨hDG', hD⟩) fun val _ _ => by
       rw [deleteGate_gate, Gate.eval_subst_const, fixConst_gate, Gate.eval_subst_const,
         fixConst_gate, Gate.eval_subst_const]
-      exact hc _ (by rw [Function.update_of_ne hxG.symm, Function.update_of_ne hyG.symm,
-        Function.update_self])
+      exact hc _ (by update_simp [hxG, hyG])
   obtain ⟨S', h₅⟩ := h₄.valid.exists_reduction_deleteAll [Bx, By] (by simp [hBxy]) (by
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     rintro N (rfl | rfl)

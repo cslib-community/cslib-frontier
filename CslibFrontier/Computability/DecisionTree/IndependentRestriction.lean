@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -135,13 +136,11 @@ private theorem exists_mem_meets_subtree {i : ι} {t₀ t₁ : DecisionTree ι �
   have hcyl : ρ ∈ cylinder (insert i A) (Function.update v i (ρ i)) := fun j hj => by
     rcases eq_or_ne j i with rfl | hji
     · rw [Function.update_self]
-    · rw [Function.update_of_ne hji]
-      exact hv j ((mem_insert.1 hj).resolve_left hji)
+    · update_simp using hv j ((mem_insert.1 hj).resolve_left hji)
   have hagree : ∀ j ∈ insert i A, y j = Function.update a i (y i) j := fun j hj => by
     rcases eq_or_ne j i with rfl | hji
     · rw [Function.update_self]
-    · rw [Function.update_of_ne hji]
-      exact hya j ((mem_insert.1 hj).resolve_left hji)
+    · update_simp using hya j ((mem_insert.1 hj).resolve_left hji)
   have hq : (node i t₀ t₁).queries y = insert i ((bif y i then t₁ else t₀).queries y) := by
     rw [queries_node]
     cases y i <;> rfl

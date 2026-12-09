@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Greedy coloring
@@ -54,13 +55,10 @@ theorem colorable_of_maxDegree_lt {q : ℕ} (hq : G.maxDegree < q) : G.Colorable
     refine ⟨Function.update x a c, fun u hu v hv huv => ?_⟩
     rcases Finset.mem_insert.1 hu with rfl | hu <;> rcases Finset.mem_insert.1 hv with rfl | hv
     · exact absurd rfl (G.ne_of_adj huv)
-    · rw [Function.update_self, Function.update_of_ne (G.ne_of_adj huv).symm]
-      exact hc' v huv
-    · rw [Function.update_self, Function.update_of_ne (G.ne_of_adj huv)]
-      exact (hc' u huv.symm).symm
-    · rw [Function.update_of_ne (show u ≠ a from fun h => ha (h ▸ hu)),
-        Function.update_of_ne (show v ≠ a from fun h => ha (h ▸ hv))]
-      exact hx u hu v hv huv
+    · update_simp [G.ne_of_adj huv] using hc' v huv
+    · update_simp [G.ne_of_adj huv] using (hc' u huv.symm).symm
+    · update_simp [show u ≠ a from fun h => ha (h ▸ hu), show v ≠ a from fun h => ha (h ▸ hv)] using
+        hx u hu v hv huv
 
 /-- **Greedy coloring bound**: `χ(G) ≤ Δ(G) + 1`. -/
 theorem chromaticNumber_le_maxDegree_add_one : G.chromaticNumber ≤ G.maxDegree + 1 := by

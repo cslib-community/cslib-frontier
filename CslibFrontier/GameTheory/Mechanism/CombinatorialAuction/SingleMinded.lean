@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.GameTheory.Mechanism.CriticalValue
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
@@ -682,8 +683,7 @@ theorem losWinnersWithout_update {N M : Type*} [Fintype N] [LinearOrder N] [Deci
   unfold losWinnersWithout
   rw [losSort_erase_update]
   refine greedySelect_congr (fun k hk => ?_) ∅ (fun _ h => (Finset.notMem_empty _ h).elim)
-  have hne : k ≠ i := (Finset.mem_erase.mp ((mem_losSort b _ k).1 hk)).1
-  exact Function.update_of_ne hne bid b
+  update_simp [(Finset.mem_erase.mp ((mem_losSort b _ k).1 hk)).1]
 
 /-- The greedy winner set `losWinners b` is always feasible (pairwise disjoint desired bundles). -/
 theorem losWinners_isCompatible {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq M]
@@ -885,13 +885,11 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
       by_contra hnd
       have hjb : j ∈ losBlockers b i := by
         refine Finset.mem_filter.2 ⟨hj, ?_⟩
-        simpa only [Function.update_self,
-          Function.update_of_ne (losWinnersWithout_subset_ne b hj)] using hnd
+        update_simp [losWinnersWithout_subset_ne b hj] using hnd
       have hsc_le : losScore (b j) ≤ sMax :=
         Finset.le_max' _ _ (Finset.mem_image_of_mem (fun k => losScore (b k)) hjb)
       have hj_le := losScore_le_of_losLt hlt
-      simp only [Function.update_self,
-        Function.update_of_ne (losWinnersWithout_subset_ne b hj)] at hj_le
+      update_simp [losWinnersWithout_subset_ne b hj] at hj_le
       have hlt' : sMax < losScore ⟨(b i).bundle, z⟩ := (lt_div_iff₀ hsq_pos).2 hz
       linarith
     · intro z _ hwin_z
@@ -899,12 +897,10 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
       have hjStar_w : jStar ∈ losWinnersWithout b i := (Finset.mem_filter.1 hjStar_mem).1
       have hjStar_ne : jStar ≠ i := losWinnersWithout_subset_ne b hjStar_w
       have hlt_ji : losLt (Function.update b i ⟨(b i).bundle, z⟩) jStar i := Or.inl <| by
-        simpa only [Function.update_self, Function.update_of_ne hjStar_ne] using
-          hjStar_eq.symm ▸ (div_lt_iff₀ hsq_pos).2 hlt
+        update_simp [hjStar_ne] using hjStar_eq.symm ▸ (div_lt_iff₀ hsq_pos).2 hlt
       have hdisj := (mem_losWinners_iff _ i).1 hwin_z jStar
         (by rwa [losWinnersWithout_update]) hlt_ji
-      simp only [Function.update_self, Function.update_of_ne hjStar_ne] at hdisj
-      exact hnd_ij hdisj
+      exact hnd_ij (by update_simp [hjStar_ne] using hdisj)
   · symm
     refine CriticalValue.criticalVal_eq_of_threshold (served := servedAt losWinners b i)
       (q := OrderDual.toDual (b i).bundle) le_rfl ?_ (fun z hz _ => hz)
@@ -912,8 +908,7 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
     simp only [servedAt, OrderDual.ofDual_toDual]
     rw [mem_losWinners_iff, losWinnersWithout_update]
     intro j hj _
-    have hjne : j ≠ i := losWinnersWithout_subset_ne b hj
-    simp only [Function.update_self, Function.update_of_ne hjne]
+    update_simp [losWinnersWithout_subset_ne b hj]
     by_contra hnd
     exact hne ⟨j, Finset.mem_filter.2 ⟨hj, hnd⟩⟩
 

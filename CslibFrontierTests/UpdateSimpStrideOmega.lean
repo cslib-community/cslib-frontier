@@ -37,8 +37,9 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## 1. `stride_omega`: 2D strided bounds, trichotomy, `2 ^ k`, and `div`/`mod` -/
 
-/-- Tagged layout helpers for testing `@[wram_arith]` unfolding inside `stride_omega`. -/
+/-- Tagged bucket-start helper for testing `@[wram_arith]` unfolding inside `stride_omega`. -/
 @[wram_arith, expose] def bucketBase (base b S : ℕ) : ℕ := base + b * S
+/-- Tagged total-end helper for testing `@[wram_arith]` unfolding inside `stride_omega`. -/
 @[wram_arith, expose] def totalEnd (base B S : ℕ) : ℕ := base + B * S
 
 section StrideOmegaTests
@@ -372,14 +373,61 @@ example (x : Data 4) (i : Fin 4) (_ : 2 ≤ i.val) (a : ℕ) (h1 : x.mem a = 5) 
   · update_simp using ?_
     exact h1
 
--- Outer metavariable safety: `tryDecide?` and `tryFinValNe?` never assign outer mvars
-example (r : ℕ) (f2 : Fin 2 → ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r) (v : ℕ) :
+-- Outer metavariable safety: `tryDecide?`, `tryFinValNe?`, and quantified/reducible exact
+-- hint probes never assign outer mvars
+example {α : Type} [DecidableEq α] (r : ℕ) (f2 : Fin 2 → ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r)
+    (g : α → ℕ) (p : α → α) (a k : α) (v : ℕ) (hq : ∀ j : α, p j ≠ a)
+    (hfail : Function.update g a v k = g k) :
     ∃ x : ℕ, Function.update f2 0 v 1 = f2 1 ∧
-      Function.update f ⟨r + 4, by omega⟩ v (Fin.castAdd 5 b) = f (Fin.castAdd 5 b) ∧ x = 42 := by
-  refine ⟨?x, ?h1, ?h2, ?h3⟩
+      Function.update f ⟨r + 4, by omega⟩ v (Fin.castAdd 5 b) = f (Fin.castAdd 5 b) ∧
+      Function.update g a v (p k) = g (p k) ∧ Function.update g a v k = g k ∧ x = 42 := by
+  refine ⟨?x, ?h1, ?h2, ?h3, ?h4, ?h5⟩
   case h1 => update_simp
   case h2 => update_simp
-  case h3 => exact rfl
+  case h3 => update_simp [hq]
+  case h4 =>
+    fail_if_success update_simp [hq]
+    exact hfail
+  case h5 => exact rfl
+
+-- Non-arithmetic updates (`α`, `Bool`): `extraHints`, symmetric `Ne`, `a = b → False` lambdas,
+-- quantified hints, closed `decide`, `by_cases` `¬ (a = b)`, and exotic `DecidableEq` instances
+example {α : Type} (inst₁ : DecidableEq α) [DecidableEq α] (f : α → ℕ) (fb : Bool → ℕ)
+    (p : α → α) (a k : α) (v : ℕ) (hsym : a ≠ k) (hquant : ∀ j, p j ≠ a) (hP : k = a → False) :
+    @Function.update α (fun _ => ℕ) inst₁ f a v k = f k ∧
+      Function.update f a v k = f k ∧ Function.update f a v (p k) = f (p k) ∧
+      Function.update fb false v true = fb true := by
+  refine ⟨by update_simp [hsym], by update_simp [hP], by update_simp [hquant], by update_simp⟩
+
+-- Reducible `isDefEq` on extra hints (`Fin.mk` proof irrelevance) and `by_cases` `¬ (k = a)`
+example {α : Type} [DecidableEq α] (f : α → ℕ) (a k : α) (v : ℕ) (n : ℕ) (g : Fin n → ℕ)
+    (i j : ℕ) (hi₁ hi₂ : i < n) (hj : j < n) (hne : (⟨i, hi₁⟩ : Fin n) ≠ ⟨j, hj⟩) :
+    Function.update f a v k = (if k = a then v else f k) ∧
+      Function.update g ⟨j, hj⟩ v ⟨i, hi₂⟩ = g ⟨i, hi₂⟩ := by
+  refine ⟨?_, by update_simp [hne]⟩
+  by_cases h : k = a
+  · subst h; update_simp
+  · update_simp
+
+-- Adversarial: huge powers/shifts fail fast without stalling `tryDecide?`, and `reduceUpdate`
+-- never captures a binder-local fvar into `Simp.State.cache` for a closed `Function.update`
+example (f : Option ℕ → ℕ) (f2 : Fin 2 → ℕ) (v : ℕ)
+    (h₁ : Function.update f (some (2 ^ 1000000)) v (some (2 ^ 1000000 + 1)) =
+      f (some (2 ^ 1000000 + 1)))
+    (h₂ : Function.update f (some (1 <<< 1000000)) v (some (1 <<< 1000000 + 1)) =
+      f (some (1 <<< 1000000 + 1))) :
+    Function.update f (some (2 ^ 1000000)) v (some (2 ^ 1000000 + 1)) =
+        f (some (2 ^ 1000000 + 1)) ∧
+      Function.update f (some (1 <<< 1000000)) v (some (1 <<< 1000000 + 1)) =
+        f (some (1 <<< 1000000 + 1)) ∧
+      (if _ : (1 : Fin 2) = 0 then 0 else Function.update f2 0 v 1) +
+        Function.update f2 0 v 1 = f2 1 + f2 1 := by
+  refine ⟨?_, ?_, ?_⟩
+  · fail_if_success update_simp
+    exact h₁
+  · fail_if_success update_simp
+    exact h₂
+  · simp only [reduceUpdate, show (1 : Fin 2) ≠ 0 by decide, ↓reduceDIte]
 
 end UpdateSimpTests
 
