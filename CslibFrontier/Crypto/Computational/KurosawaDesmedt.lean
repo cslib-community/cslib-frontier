@@ -15,16 +15,14 @@ import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Kurosawa–Desmedt KEM: fixed-group raw group-key variant
 
 This module formalizes a **fixed-group raw group-key variant** of the Kurosawa–Desmedt key
-encapsulation mechanism (`[KurosawaDesmedt2004]`, Section 4.3,
-[source key generation](https://iacr.org/archive/crypto2004/31520425/crypto-hybrid-04.pdf#page=7)
-p. 7 and
-[encaps/decaps](https://iacr.org/cryptodb/archive/2004/CRYPTO/1509/1509.pdf#page=8)
-p. 8) over a prime-order group description `d : F.Desc` with generator `g = F.generator d` and the
+encapsulation mechanism (`[KurosawaDesmedt2004]`, primary-source locator not verified) over a
+prime-order group description `d : F.Desc` with generator `g = F.generator d` and the
 $\text{universal}_2$ projective hash family of
 `CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash`
 (`[BonehShoup2023]`, Section 12.5.2, printed pp. 487–488):
@@ -35,13 +33,13 @@ $\text{universal}_2$ projective hash family of
   `ZMod (F.order d)` (the sampling law required by the fixed-group DDH reduction `kdCPAToDDH` /
   `kdCPAToDDHRand`), so `u` is not guaranteed to be a distinct second generator: the identity case
   `u = 0` (`α = 0`) and equal-base case `u = g` (`α = 1`) each occur with probability
-  `1 / q = (F.order d : ℝ≥0)⁻¹`, whereas `[KurosawaDesmedt2004]`, Section 4.3 samples two distinct
-  random generators.
+  `1 / q = (F.order d : ℝ≥0)⁻¹`, whereas the reference construction (`[KurosawaDesmedt2004]`,
+  primary-source locator not verified) draws two distinct random generators.
 * Encapsulation draws `r ← $ᵗ ZMod q`, outputs ciphertext `(u₁, u₂) = (r • g, r • u)`
   (`encapsCt`), and outputs the raw group-element key `v = r • (c + t • e)` (`encapsKey`) with a
   fixed external tag map `t = tagFn u₁ u₂`, omitting both the random hash key index published in
-  `pk` for a target-collision-resistant hash family and the key derivation step `K = H(v)` of
-  `[KurosawaDesmedt2004]`, Section 4.3.
+  `pk` for a target-collision-resistant hash family and the key derivation step `K = H(v)`
+  (`[KurosawaDesmedt2004]`, primary-source locator not verified).
 * Decapsulation evaluates `(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂` (`decaps`, via `projHash2`) at
   `t = tagFn ct.u₁ ct.u₂`, recovering the raw group element `v` (`decaps_encaps`).
 
@@ -91,10 +89,7 @@ Issue #2749 separately tracks the generic arbitrary-message symmetric/hybrid enc
 ## References
 
 * `[KurosawaDesmedt2004]` K. Kurosawa and Y. Desmedt, *A New Paradigm of Hybrid Encryption Scheme*,
-  CRYPTO 2004, Section 4.3, pp. 7–8 (key generation at
-  <https://iacr.org/archive/crypto2004/31520425/crypto-hybrid-04.pdf#page=7>,
-  encapsulation and decapsulation at
-  <https://iacr.org/cryptodb/archive/2004/CRYPTO/1509/1509.pdf#page=8>).
+  CRYPTO 2004 (primary-source locator not verified).
 * `[BonehShoup2023]` D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6, Attack Game 10.6 (pp. 409–410) and Sections 12.5.1–12.5.2 (pp. 484–488).
 -/
@@ -119,16 +114,10 @@ structure SecretKey where
   /-- The coefficient of `u` in `e`. -/
   y₂ : ZMod (F.order d)
 
-/-- Computable `DecidableEq` for `SecretKey`. -/
-instance : DecidableEq (SecretKey F d) :=
-  fun ⟨x₁, x₂, y₁, y₂⟩ ⟨x₁', x₂', y₁', y₂'⟩ =>
-    decidable_of_iff (x₁ = x₁' ∧ x₂ = x₂' ∧ y₁ = y₁' ∧ y₂ = y₂')
-      (by simp only [SecretKey.mk.injEq])
-
 /-- Public key `(u, c, e)` for the fixed-group raw group-key KD variant (`[KurosawaDesmedt2004]`,
-Section 4.3): `u = α • g` is drawn with `α ← $ᵗ ZMod (F.order d)` in `kdKEM.keyGen` (so `u = 0`
-and `u = g` each occur with mass `1 / q`, unlike Section 4.3's two distinct random generators), and
-no random TCR hash key index is stored. -/
+primary-source locator not verified): `u = α • g` is drawn with `α ← $ᵗ ZMod (F.order d)` in
+`kdKEM.keyGen` (so `u = 0` and `u = g` each occur with mass `1 / q`, unlike drawing two distinct
+random generators), and no random TCR hash key index is stored. -/
 structure PublicKey where
   /-- The secondary base element `u = α • g` (may equal `0` or `g` under `α ← $ᵗ ZMod q`). -/
   u : F.Carrier d
@@ -147,7 +136,8 @@ structure Ciphertext where
 variable {F d}
 
 /-- Public key `(u, projHashAux sk.x₁ sk.x₂ u, projHashAux sk.y₁ sk.y₂ u)` for the fixed-group
-raw group-key variant (without a random hash index as in `[KurosawaDesmedt2004]`, Section 4.3). -/
+raw group-key variant (without a random hash index as in `[KurosawaDesmedt2004]`,
+primary-source locator not verified). -/
 @[expose] def publicKey (sk : SecretKey F d) (u : F.Carrier d) : PublicKey F d where
   u := u
   c := projHashAux F d sk.x₁ sk.x₂ u
@@ -159,8 +149,8 @@ raw group-key variant (without a random hash index as in `[KurosawaDesmedt2004]`
   u₂ := r • pk.u
 
 /-- Raw group-element session key `v = r • (c + t • e)` for the fixed-group raw group-key KD
-variant: uses fixed external `tagFn` and omits the key derivation `K = H(v)` of
-`[KurosawaDesmedt2004]`, Section 4.3. -/
+variant: uses fixed external `tagFn` and omits the key derivation `K = H(v)`
+(`[KurosawaDesmedt2004]`, primary-source locator not verified). -/
 @[expose] def encapsKey (tagFn : F.Carrier d → F.Carrier d → ZMod (F.order d))
     (pk : PublicKey F d) (r : ZMod (F.order d)) : F.Carrier d :=
   r • (pk.c + tagFn (r • F.generator d) (r • pk.u) • pk.e)
@@ -168,7 +158,7 @@ variant: uses fixed external `tagFn` and omits the key derivation `K = H(v)` of
 /-- Decapsulation for the fixed-group raw group-key KD variant: evaluates the $\text{universal}_2$
 projective hash `(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂` at fixed `t = tagFn ct.u₁ ct.u₂`,
 outputting the raw group element `v` without `K = H(v)` key derivation
-(`[KurosawaDesmedt2004]`, Section 4.3). -/
+(`[KurosawaDesmedt2004]`, primary-source locator not verified). -/
 @[expose] def decaps (tagFn : F.Carrier d → F.Carrier d → ZMod (F.order d)) (sk : SecretKey F d)
     (ct : Ciphertext F d) : F.Carrier d :=
   projHash2 F d sk.x₁ sk.x₂ sk.y₁ sk.y₂ (tagFn ct.u₁ ct.u₂) ct.u₁ ct.u₂
@@ -186,7 +176,7 @@ private def fiberKey (α ρ δ₁ δ₂ ξ τ₂ : ZMod (F.order d)) : SecretKey
   let ((x₁, x₂), (y₁, y₂)) := projHash2FiberChangeEquiv F d α ρ ((δ₁, δ₂), (ξ, τ₂))
   { x₁ := x₁, x₂ := x₂, y₁ := y₁, y₂ := y₂ }
 
-@[simp] private theorem publicKey_fiberKey (α ρ δ₁ δ₂ ξ τ₂ : ZMod (F.order d)) :
+private theorem publicKey_fiberKey (α ρ δ₁ δ₂ ξ τ₂ : ZMod (F.order d)) :
     publicKey (fiberKey α ρ δ₁ δ₂ ξ τ₂) (α • F.generator d) =
       ⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩ := by
   simp only [publicKey, fiberKey, projHash2FiberChangeEquiv_apply, projHashAux_fiber_eq]
@@ -222,10 +212,10 @@ variable (F d)
   let y₂ ← $ᵗ ZMod (F.order d)
   return { x₁ := x₁, x₂ := x₂, y₁ := y₁, y₂ := y₂ }
 
-/-- Fixed-group raw group-key variant of `[KurosawaDesmedt2004]`, Section 4.3 as a
-`Cslib.Crypto.KEM`: draws `α ← $ᵗ ZMod (F.order d)` for `u = α • g` (including `u = 0` and
-`u = g`, each with mass `1 / q`, as required by the DDH reduction), fixes external `tagFn`, and
-outputs the raw group element `v` without `K = H(v)` key derivation. -/
+/-- Fixed-group raw group-key variant (`[KurosawaDesmedt2004]`, primary-source locator not
+verified) as a `Cslib.Crypto.KEM`: draws `α ← $ᵗ ZMod (F.order d)` for `u = α • g` (including
+`u = 0` and `u = g`, each with mass `1 / q`, as required by the DDH reduction), fixes external
+`tagFn`, and outputs the raw group element `v` without `K = H(v)` key derivation. -/
 @[expose] noncomputable def kdKEM :
     KEM (PublicKey F d) (SecretKey F d) (Ciphertext F d) (F.Carrier d) where
   keyGen := do
@@ -261,15 +251,19 @@ private theorem eval_sampleSecretKey_bind_fiber (α ρ : ZMod (F.order d))
   simp only [sampleSecretKey, ProbComp.eval_uniform, pmf_norm,
     fiberKey, projHash2FiberChangeEquiv_apply]
   rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right _ (fun x₂ => α * x₂)]
-  refine congrArg _ (funext fun δ₁ => ?_)
   conv_lhs =>
-    enter [2, x₂]
+    enter [2, δ₁, 2, x₂]
     rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right _ (fun τ₂ => α * τ₂)]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun δ₂ => ?_)
-  exact (Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right
-    (PMF.uniformOfFintype (ZMod (F.order d))) (fun τ₂ => ρ * τ₂)
-    fun a y => f { x₁ := δ₁ - α * a, x₂ := a, y₁ := δ₂ - α * y, y₂ := y }).symm
+  trans (PMF.uniformOfFintype (ZMod (F.order d))).bind fun δ₁ =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun δ₂ =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₂ =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
+      f { x₁ := δ₁ - α * x₂, x₂ := x₂, y₁ := δ₂ - α * τ₂, y₂ := τ₂ }
+  · pmf_swap
+  · pmf_swap with δ₁ δ₂
+    exact (Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right
+      (PMF.uniformOfFintype (ZMod (F.order d))) (fun τ₂ => ρ * τ₂)
+      fun a y => f { x₁ := δ₁ - α * a, x₂ := a, y₁ := δ₂ - α * y, y₂ := y }).symm
 
 /-! ### Concrete fixed-group CPA-to-DDH reduction step -/
 
@@ -312,13 +306,7 @@ private theorem eval_kdKEM_cpa_false_eq
       ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d) (kdCPAToDDH F d tagFn A)) := by
   simp only [KEM.cpaExperiment, kdKEM, ddhRealExperiment, kdCPAToDDH,
     Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
-  congr 1
-  funext α
-  rw [PMF.bind_comm]
-  congr 1
-  funext β
-  congr 1
-  funext sk
+  pmf_swap with α β sk
   have hkey : encapsKey tagFn (publicKey sk (α • F.generator d)) β =
       decaps tagFn sk ⟨β • F.generator d, (α * β) • F.generator d⟩ := by
     rw [← decaps_encaps tagFn sk (α • F.generator d) β, encapsCt_publicKey_smul]
@@ -332,13 +320,7 @@ private theorem eval_kdKEM_cpa_true_eq
           ((fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d))) A true) := by
   simp only [KEM.cpaExperiment, kdKEM, ddhRealExperiment, kdCPAToDDHRand,
     ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
-  congr 1
-  funext α
-  rw [PMF.bind_comm]
-  congr 1
-  funext sk
-  congr 1
-  funext ζ
+  pmf_swap with α sk r ζ
   rw [encapsCt_publicKey_smul]
 
 private theorem advantage_kdCPAToDDH_rand_le
@@ -362,33 +344,43 @@ private theorem advantage_kdCPAToDDH_rand_le
     fun γ hγ => ?_).trans_eq (one_div _)
   set ρ := tagFn (β • F.generator d) (γ • F.generator d)
   rw [eval_sampleSecretKey_bind_fiber α ρ, eval_sampleSecretKey_bind_fiber α 0]
-  congr 1
-  funext δ₁
-  congr 1
-  funext δ₂
-  simp only [publicKey_fiberKey, PMF.bind_const]
-  rw [PMF.bind_comm]
-  have hinner : ∀ τ₂ : ZMod (F.order d),
+  have hfiber (δ₁ δ₂ : ZMod (F.order d)) :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun ξ =>
-        ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
-          ⟨β • F.generator d, γ • F.generator d⟩,
-          decaps tagFn (fiberKey α ρ δ₁ δ₂ ξ τ₂) ⟨β • F.generator d, γ • F.generator d⟩⟩)) =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
+          ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
+            ⟨β • F.generator d, γ • F.generator d⟩,
+            decaps tagFn (fiberKey α ρ δ₁ δ₂ ξ τ₂) ⟨β • F.generator d, γ • F.generator d⟩⟩)) =
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun ζ =>
           ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
-            ⟨β • F.generator d, γ • F.generator d⟩, ζ • F.generator d⟩) :=
-    fun τ₂ => uniform_decaps_fiberKey_of_ne tagFn hγ δ₁ δ₂ τ₂ fun k =>
-      ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
-        ⟨β • F.generator d, γ • F.generator d⟩, k⟩)
-  simp only [hinner, PMF.bind_const]
+            ⟨β • F.generator d, γ • F.generator d⟩, ζ • F.generator d⟩) := by
+    trans (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun ξ =>
+        ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
+          ⟨β • F.generator d, γ • F.generator d⟩,
+          decaps tagFn (fiberKey α ρ δ₁ δ₂ ξ τ₂) ⟨β • F.generator d, γ • F.generator d⟩⟩)
+    · pmf_swap
+    · have hinner (τ₂ : ZMod (F.order d)) :
+          ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun ξ =>
+            ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
+              ⟨β • F.generator d, γ • F.generator d⟩,
+              decaps tagFn (fiberKey α ρ δ₁ δ₂ ξ τ₂) ⟨β • F.generator d, γ • F.generator d⟩⟩)) =
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun ζ =>
+              ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
+                ⟨β • F.generator d, γ • F.generator d⟩, ζ • F.generator d⟩) :=
+        uniform_decaps_fiberKey_of_ne tagFn hγ δ₁ δ₂ τ₂ fun k =>
+          ProbComp.eval (A ⟨⟨α • F.generator d, δ₁ • F.generator d, δ₂ • F.generator d⟩,
+            ⟨β • F.generator d, γ • F.generator d⟩, k⟩)
+      simp only [hinner, PMF.bind_const]
+  simp only [publicKey_fiberKey, PMF.bind_const, hfiber]
 
 /-- Concrete fixed-group distributional reduction step for the raw group-key KD variant
-(`[KurosawaDesmedt2004]`, Section 4.3, fixed-group step tracked in #5293; not an asymptotic
-IND-CPA theorem): for any `ProbComp` adversary `A` using ideal uniform group-element sampling
-`(fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d))`, the advantage of
-`A` in `KEM.cpaExperiment` is bounded by the DDH advantages of `kdCPAToDDH` and `kdCPAToDDHRand`
-plus `1 / q` (the chance `γ = α * β` in the random world; includes `α ∈ {0, 1}`). Makes no DDH
-hardness assumption and gives no `IsPPT` certificates (`scripts/reduction_witnesses_baseline.json`).
--/
+(`[KurosawaDesmedt2004]`, primary-source locator not verified; fixed-group step tracked in #5293;
+not an asymptotic IND-CPA theorem): for any `ProbComp` adversary `A` using ideal uniform
+group-element sampling `(fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d))`,
+the advantage of `A` in `KEM.cpaExperiment` is bounded by the DDH advantages of `kdCPAToDDH` and
+`kdCPAToDDHRand` plus `1 / q` (the chance `γ = α * β` in the random world; includes `α ∈ {0, 1}`).
+Makes no DDH hardness assumption and gives no `IsPPT` certificates
+(`scripts/reduction_witnesses_baseline.json`). -/
 theorem advantage_kdKEM_cpaExperiment_le
     (A : KEM.Challenge (PublicKey F d) (Ciphertext F d) (F.Carrier d) → ProbComp Bool) :
     Experiment.advantage

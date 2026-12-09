@@ -28,7 +28,8 @@ Concrete `decide` and numeric boundary tests in `ZMod 7` (`PrimeFieldGroups.prim
    has a distinct tag (`tag₇ 2 4 = 6 ≠ 3 = tag₇ 1 2`) and satisfies the single-input inequality
    `decaps tag₇ sk₁ (ct 2 4) ≠ 2 • decaps tag₇ sk₁ (ct 1 2)`.
 3. **Concrete `< 1` regime check**: instantiating `advantage_kdKEM_cpaExperiment_le` on
-   `constFalseAdv` yields `Experiment.advantage ≤ 1 / 7 < 1`.
+   `constFalseAdv` yields the explicit upper bound `ddhAdvantage ... (kdCPAToDDH ...) +
+   ddhAdvantage ... (kdCPAToDDHRand ...) + (primeFields.order d₇ : ℝ≥0)⁻¹ = 1 / 7 < 1`.
 -/
 
 namespace CslibFrontierTests.Crypto.KurosawaDesmedt
@@ -90,7 +91,17 @@ example :
             ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv false)
         ((kdKEM primeFields d₇ tag₇).cpaExperiment
           ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
-            ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv true) < 1 := by
+            ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv true) ≤
+      ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
+        (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) +
+        ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
+          (kdCPAToDDHRand primeFields d₇ constFalseAdv) +
+        (primeFields.order d₇ : ℝ≥0)⁻¹ ∧
+    ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
+      (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) +
+      ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
+        (kdCPAToDDHRand primeFields d₇ constFalseAdv) +
+      (primeFields.order d₇ : ℝ≥0)⁻¹ < 1 := by
   have hle := advantage_kdKEM_cpaExperiment_le tag₇ constFalseAdv
   have hddh1 :
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
@@ -107,7 +118,8 @@ example :
   have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := by
     have hord : primeFields.order d₇ = 7 := rfl
     rw [hord]; norm_num
-  rw [hddh1, hddh2, hinv, zero_add, zero_add] at hle
-  exact lt_of_le_of_lt hle (by norm_num)
+  refine ⟨hle, ?_⟩
+  rw [hddh1, hddh2, hinv, zero_add, zero_add]
+  norm_num
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt
