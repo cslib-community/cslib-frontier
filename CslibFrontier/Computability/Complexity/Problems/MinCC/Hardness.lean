@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.MinCC.NP
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Complexity.Problems.MinCC.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -234,27 +233,20 @@ private theorem reducedEntry_eq_blocks (n : ℕ) (E : List (ℕ × ℕ)) (k x y 
   simp only [reducedEntry, vertexEntry, coreEntry, paddingEntry, edgeCoreEntry_eq, edgeUEntry,
     edgeVEntry]
 
+@[local fun_prop]
 private theorem computableInPolyTime_vertexEntry {α : Type} {enc : α ↪ List Bool}
     {n x y : α → ℕ} {E : α → List (ℕ × ℕ)} (hn : ComputableInPolyTime n enc encUnary)
     (hE : ComputableInPolyTime E enc (encList (encProd encUnary encUnary)))
     (hx : ComputableInPolyTime x enc encUnary) (hy : ComputableInPolyTime y enc encUnary) :
     ComputableInPolyTime (fun a => vertexEntry (n a) (E a) (x a) (y a)) enc encBool := by
-  have hi : ComputableInPolyTime (fun a => (y a - n a) / 5) enc encUnary := by polytime
   have he : ComputableInPolyTime (fun a => (E a).getD ((y a - n a) / 5) (0, 0)) enc
-      (encProd encUnary encUnary) := listGetDWithInput hE hi (0, 0)
-  have hv : ComputableInPolyTime (fun a => x a / 2) enc encUnary := by polytime
-  have hc : ComputableInPolyTime (fun a => (y a - n a) % 5) enc encUnary := by polytime
-  have hleft : ComputableInPolyTime (fun a => decide (y a < n a)) enc encBool := by polytime
-  have hodd : ComputableInPolyTime (fun a => decide (x a % 2 = 1)) enc encBool := by polytime
-  have hfst : ComputableInPolyTime (fun a => decide ((y a - n a) % 5 < 3)) enc encBool := by
-    polytime
-  have hsnd : ComputableInPolyTime (fun a => decide ((y a - n a) % 5 = 0 ∨
-      (y a - n a) % 5 = 1 ∨ (y a - n a) % 5 = 3)) enc encBool := by polytime
+      (encProd encUnary encUnary) := listGetDWithInput hE (by polytime) (0, 0)
+  have hfst := he.fst'
+  have hsnd := he.snd'
   unfold vertexEntry
-  exact ite_decide hleft (unary_decide_eq hy hv) (ite_decide hodd (const false)
-    (ite_decide (unary_decide_eq hv he.fst') hfst
-      (ite_decide (unary_decide_eq hv he.snd') hsnd (const false))))
+  polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_coreEntry {α : Type} {enc : α ↪ List Bool}
     {n i y : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hi : ComputableInPolyTime i enc encUnary) (hy : ComputableInPolyTime y enc encUnary) :
@@ -262,6 +254,7 @@ private theorem computableInPolyTime_coreEntry {α : Type} {enc : α ↪ List Bo
   unfold coreEntry
   polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_paddingEntry {α : Type} {enc : α ↪ List Bool}
     {a b r s x y : α → ℕ} (ha : ComputableInPolyTime a enc encUnary)
     (hb : ComputableInPolyTime b enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
@@ -269,45 +262,18 @@ private theorem computableInPolyTime_paddingEntry {α : Type} {enc : α ↪ List
     (hy : ComputableInPolyTime y enc encUnary) :
     ComputableInPolyTime (fun z => paddingEntry (a z) (b z) (r z) (s z) (x z) (y z)) enc
       encBool := by
-  have hT : ComputableInPolyTime (fun z => decide (a z ≤ x z ∧ x z < a z + r z + 1 ∧
-      b z ≤ y z ∧ y z < b z + r z + 1)) enc encBool := by polytime
-  have hTrow : ComputableInPolyTime
-      (fun z => decide (x z - a z = r z ∨ x z - a z = y z - b z)) enc encBool := by polytime
-  have hI : ComputableInPolyTime (fun z => decide (a z + r z + 1 ≤ x z ∧
-      x z < a z + r z + 1 + s z ∧ b z + r z + 1 ≤ y z ∧ y z < b z + r z + 1 + s z)) enc
-      encBool := by polytime
-  have hIrow : ComputableInPolyTime
-      (fun z => decide (x z - (a z + r z + 1) = y z - (b z + r z + 1))) enc encBool := by
-    polytime
   unfold paddingEntry
-  exact ite_decide hT hTrow (ite_decide hI hIrow (const false))
+  polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_reducedEntry {α : Type} {enc : α ↪ List Bool}
     {n k x y : α → ℕ} {E : α → List (ℕ × ℕ)} (hn : ComputableInPolyTime n enc encUnary)
     (hE : ComputableInPolyTime E enc (encList (encProd encUnary encUnary)))
     (hk : ComputableInPolyTime k enc encUnary) (hx : ComputableInPolyTime x enc encUnary)
     (hy : ComputableInPolyTime y enc encUnary) :
     ComputableInPolyTime (fun a => reducedEntry (n a) (E a) (k a) (x a) (y a)) enc encBool := by
-  have hm : ComputableInPolyTime (fun a => (E a).length) enc encUnary := by fun_prop
-  have hrows : ComputableInPolyTime (fun a => 2 * n a + 4 * (E a).length) enc encUnary := by
-    polytime
-  have hcols : ComputableInPolyTime (fun a => n a + 5 * (E a).length) enc encUnary := by polytime
-  have hr : ComputableInPolyTime (fun a => reducedR (n a) (E a).length (k a)) enc encUnary := by
-    simp only [reducedR, reducedHalf]
-    polytime
-  have hs : ComputableInPolyTime (fun a => reducedS (n a) (E a).length) enc encUnary := by
-    simp only [reducedS, reducedHalf]
-    polytime
-  have hcore : ComputableInPolyTime (fun a => x a - 2 * n a) enc encUnary := by polytime
-  have htop : ComputableInPolyTime (fun a => decide (x a < 2 * n a)) enc encBool := by polytime
-  have hgraph : ComputableInPolyTime
-      (fun a => decide (x a < 2 * n a + 4 * (E a).length ∧ y a < n a + 5 * (E a).length))
-      enc encBool := by polytime
-  simp only [reducedEntry_eq_blocks]
-  exact ite_decide hgraph
-    (ite_decide htop (computableInPolyTime_vertexEntry hn hE hx hy)
-      (computableInPolyTime_coreEntry hn hcore hy))
-    (computableInPolyTime_paddingEntry hrows hcols hr hs hx hy)
+  simp only [reducedEntry_eq_blocks, reducedR, reducedS, reducedHalf]
+  polytime
 
 private theorem computableInPolyTime_positionEdges :
     ComputableInPolyTime (fun x : VertexCoverInstance => positionEdges x.graph)
@@ -320,60 +286,31 @@ private theorem computableInPolyTime_listed {α : Type} {enc : α ↪ List Bool}
     (hE : ComputableInPolyTime E enc (encList (encProd encUnary encUnary)))
     (hk : ComputableInPolyTime k enc encUnary) :
     ComputableInPolyTime (fun x => listed (n x) (E x) (k x)) enc encMinCCInstance := by
-  have hm : ComputableInPolyTime (fun x => (E x).length) enc encUnary := by fun_prop
-  have hrows : ComputableInPolyTime (fun x => reducedRows (n x) (E x).length (k x)) enc
-      encUnary := by
-    simp only [reducedRows, reducedR, reducedS, reducedHalf]
-    polytime
-  have hcols : ComputableInPolyTime (fun x => reducedCols (n x) (E x).length (k x)) enc
-      encUnary := by
-    simp only [reducedCols, reducedR, reducedS, reducedHalf]
-    polytime
-  have hbound : ComputableInPolyTime (fun x => reducedDepth (n x) (E x).length) enc encNat := by
-    simp only [reducedDepth]
-    polytime
-  have hx : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.1.1)
-      (encProd (encProd enc encUnary) encUnary) enc :=
-    (fst enc encUnary).comp (fst (encProd enc encUnary) encUnary)
-  have hentry : ComputableInPolyTime
-      (fun p : (α × ℕ) × ℕ => reducedEntry (n p.1.1) (E p.1.1) (k p.1.1) p.1.2 p.2)
-      (encProd (encProd enc encUnary) encUnary) encBool :=
-    computableInPolyTime_reducedEntry (hn.comp hx) (hE.comp hx) (hk.comp hx)
-      ((snd enc encUnary).comp (fst (encProd enc encUnary) encUnary))
-      (snd (encProd enc encUnary) encUnary)
-  exact encMinCCInstance_mk_polyTime
-    (mapWithInput (range.comp hrows)
-      (mapToBitsWithInput (range.comp (hcols.comp (fst enc encUnary))) hentry)) hbound
+  unfold listed
+  simp only [reducedRows, reducedCols, reducedDepth, reducedR, reducedS, reducedHalf]
+  refine encMinCCInstance_mk_polyTime ?_ (by polytime)
+  polytime
 
 private theorem computableInPolyTime_ofVertexCover :
     ComputableInPolyTime ofVertexCover encVertexCoverInstance encMinCCInstance := by
   have hn : ComputableInPolyTime
       (fun x : VertexCoverInstance => x.graph.distinctVertices.length)
       encVertexCoverInstance encUnary := by fun_prop
-  -- `min n k`, decoded from the binary target under the unary cap `n`.
-  have hmin : ComputableInPolyTime
-      (fun x : VertexCoverInstance => Cslib.BitString.boundedBinaryValue
-        x.graph.distinctVertices.length (encNat x.k).reverse) encVertexCoverInstance encUnary :=
-    bitsBoundedBinaryValueWithInput hn (bitsReverse.comp (encoding_comp (by fun_prop)))
+  have hk : ComputableInPolyTime (fun x : VertexCoverInstance => x.k) encVertexCoverInstance
+      encNat := by fun_prop
   have hfn : ofVertexCover = fun x : VertexCoverInstance =>
-      if decide (Cslib.BitString.boundedBinaryValue x.graph.distinctVertices.length
-          (encNat x.k).reverse = x.k)
+      if decide (x.k ≤ x.graph.distinctVertices.length)
       then listed x.graph.distinctVertices.length (positionEdges x.graph)
-        (Cslib.BitString.boundedBinaryValue x.graph.distinctVertices.length (encNat x.k).reverse)
+        (min x.graph.distinctVertices.length x.k)
       else ⟨[[true, false]], 0⟩ := funext fun x => by
-    simp only [ofVertexCover, encNat_apply, Cslib.BitString.boundedBinaryValue_eq,
-      Cslib.BitString.binaryValue_reverse_bits, decide_eq_true_eq, min_eq_right_iff]
+    simp only [ofVertexCover, decide_eq_true_eq]
     split_ifs with h
     · rw [min_eq_right h]
     · rfl
-  have htest : ComputableInPolyTime
-      (fun x : VertexCoverInstance => decide (Cslib.BitString.boundedBinaryValue
-        x.graph.distinctVertices.length (encNat x.k).reverse = x.k))
-      encVertexCoverInstance encBool :=
-    (unary_to_binary.comp hmin).decide_eq' (by fun_prop)
-  have hyes := computableInPolyTime_listed hn computableInPolyTime_positionEdges hmin
   rw [hfn]
-  polytime
+  exact ite_decide (binary_le' hk (unary_to_binary.comp hn))
+    (computableInPolyTime_listed hn computableInPolyTime_positionEdges (binary_min_unary' hn hk))
+    (const _)
 
 end MinCC
 
