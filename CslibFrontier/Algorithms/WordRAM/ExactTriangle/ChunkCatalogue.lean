@@ -199,7 +199,6 @@ theorem exec {w : ℕ} (x : Data 32) (C : ℕ → ℕ)
   have h2N : x.regs size * x.regs size + x.regs size * x.regs size = 2 * N := by omega
   have htot : ∀ h (z : Data 32), z.regs (Fin.castLE h Chunks.total) = z.regs chunkTotal :=
     fun _ _ => rfl
-  refine WP.exists_execWithin ?_
   wram_exec [program, h2N]
   wram_fold (fun rest y =>
       y.regs cursor + rest.length = p ∧

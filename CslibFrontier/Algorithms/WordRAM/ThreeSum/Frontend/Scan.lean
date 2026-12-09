@@ -77,7 +77,6 @@ theorem step {w : ℕ} (x : Data 48)
     split_ifs
     · exact hdouble.of_le (Nat.sub_le _ _)
     · exact hkey
-  refine WP.exists_execWithin ?_
   wram_exec [body]
   wram_call (Select.exec _ ..) framed [hz, h1, h2, h3, h4, h5] with v m ⟨hut, hyk, hym⟩
   wram_exec [hut, hyk, hym, h1, hv] <;>
@@ -117,7 +116,6 @@ theorem exec {w : ℕ} (rs : List (ℕ × ℕ)) (x : Data 48)
     (x.regs digit) (x.regs mode) (rs.take i)
   have hselected (i : ℕ) : (selected i).length ≤ min i rs.length :=
     (Math.length_select_le _ _ _ _ _ _).trans_eq List.length_take
-  refine WP.exists_execWithin ?_
   wram_exec [program]
   wram_fold (fun rest y =>
       y.regs idx + rest.length = rs.length ∧

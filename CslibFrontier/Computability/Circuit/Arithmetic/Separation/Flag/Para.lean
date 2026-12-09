@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Len
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Quadrangles in a metric on the matrices over `F₂`
@@ -117,17 +118,14 @@ theorem exists_X (M : Mt m) : ∃ (p q : GLM (Fin m)) (S : Finset (Fin m)),
 
 theorem MD_eq (S : Finset (Fin m)) : MD w (dg S) =
     ∑ p : GLM (Fin m), ∑ q : GLM (Fin m), ∑ a, nn w a (X p q S) := by
-  unfold MD DM
-  rw [sum_comm]
-  exact sum_congr rfl fun _ _ => sum_comm
+  sum_ring [MD, DM, nn, X]
 
 /-- The defects of the quadrangles with sides W = X p q S and W' = X p q T, added over all frames
 and all a. -/
 theorem sum_all_defect (hw : ∀ a b, w a b = w b a) {S T : Finset (Fin m)} (h : Disjoint S T) :
     ∑ p : GLM (Fin m), ∑ q : GLM (Fin m), ∑ a, defect w a (X p q S) (X p q T) =
       2 * (MD w (dg S) + MD w (dg T) - MD w (dg (S ∪ T))) := by
-  simp only [sum_defect hw, MD_eq, ← sum_add_distrib, ← sum_sub_distrib, mul_sum]
-  exact sum_congr rfl fun p _ => sum_congr rfl fun q _ => by rw [X_union p q h]
+  sum_ring [sum_defect hw, MD_eq, X_union _ _ h]
 
 /-- The scalar product B_a(M, N) = ½(n_a(M+N) − n_a(M) − n_a(N)). -/
 @[expose] noncomputable def BB (w : Mt m → Mt m → ℝ) (a M N : Mt m) : ℝ :=

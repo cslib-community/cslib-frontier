@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic
@@ -213,8 +214,7 @@ private theorem uniformOfFintype_fiber_map_val_apply {n : ℕ} {Image : Type*} [
   · rw [map_apply_of_injective _ Subtype.val_injective ⟨z, hfz⟩, PMF.uniformOfFintype_apply]
     congr 2
     exact Fintype.card_congr (Equiv.subtypeEquivRight fun x => by rw [hfz])
-  · rw [PMF.map_apply, tsum_fintype]
-    exact Finset.sum_eq_zero fun b _ => ite_eq_right fun h : z = b.val => hfz (h ▸ b.property)
+  · exact PMF.map_apply_eq_zero_of_forall_ne _ fun b _ h => hfz (h ▸ b.property)
 
 /-- Resampling a preimage uniformly from the fiber of an element drawn uniformly from a
 nonempty regularity bucket recovers `uniformOfFinset (regularityBucket f r) hS`. -/
@@ -584,11 +584,9 @@ private theorem uniformOfFinset_map {α β : Type*} [Finite α]
   · obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hb
     rw [ite_eq_left (Finset.mem_map_of_mem e ha), map_apply_of_injective _ e.injective,
       PMF.uniformOfFinset_apply, ite_eq_left ha]
-  · rw [ite_eq_right hb, PMF.map_apply, tsum_fintype]
-    exact (Finset.sum_eq_zero fun a _ => by
-      by_cases ha : a ∈ s
-      · exact ite_eq_right fun h : b = e a => hb (h ▸ Finset.mem_map_of_mem e ha)
-      · simp only [PMF.uniformOfFinset_apply, ha, ↓reduceIte, ite_self]).symm
+  · rw [ite_eq_right hb]
+    exact (PMF.map_apply_eq_zero_of_forall_ne (f := e) _ fun a ha h =>
+      hb (Finset.mem_map.mpr ⟨a, (PMF.mem_support_uniformOfFinset_iff _ _).mp ha, h⟩)).symm
 
 /-- Product of a nonempty finset with `Finset.univ` under `PMF.uniformOfFinset` factors into
 independent sampling from `PMF.uniformOfFinset` and `PMF.uniformOfFintype`. -/

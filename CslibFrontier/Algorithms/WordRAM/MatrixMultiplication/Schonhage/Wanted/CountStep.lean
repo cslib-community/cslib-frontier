@@ -30,6 +30,8 @@ open Cslib.Algorithms.MatrixMultiplication.Schonhage
 def tileKey (L m N : ℕ) (q : ℕ × ℕ) : ℕ :=
   bandOf L m q.1 * numBands L m N + bandOf L m q.2
 
+attribute [local wram_arith] countAddress tableAddress inputLimit tileKey bandOf
+
 /-- Admitted original positions always name one of the actual tiles. -/
 theorem tileKey_lt {L m N : ℕ} (hm : m ≤ L) (q : ℕ × ℕ)
     (hr : q.1 < N) (hc : q.2 < N) : tileKey L m N q < numBands L m N ^ 2 := by
@@ -71,27 +73,14 @@ theorem exec_countStep {w L m N Q n : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ �
   have hcle : c ≤ n := Nat.count_le _
   have hl := local_fits hfit
   have hend := memoryLimit_eq L m N Q
-  have hf (v : ℕ) (hv : v ≤ memoryLimit L m N Q) : Fits w v := hl.of_le (by omega)
-  have hcn : Fits w (c + 1) := hf _ (by omega)
-  have hn1 : Fits w (n + 1) := hf _ (by omega)
-  have hn2 : Fits w (n * 2) := hf _ (by omega)
-  have ha : Fits w (n * 2 + 5) := hf _ (by omega)
-  have ha1 : Fits w (n * 2 + 5 + 1) := hf _ (by omega)
-  have hβf : Fits w β := hf _ (by omega)
-  have hγf : Fits w γ := hf _ (by omega)
-  have hpf : Fits w (β * B) := hf _ (by omega)
-  have hkf : Fits w (key n) := hf _ (by omega)
-  have hcf : Fits w (countAddress L Q + key n) :=
-    hf _ (by unfold countAddress tableAddress inputLimit; omega)
+  have hcf : Fits w (countAddress L Q + key n) := by wram_omega
   have hload : x.mem (countAddress L Q + key n) = c := hcounts _ ht
   obtain ⟨hI, hJ⟩ : x.mem (n * 2 + 5) = I ∧ x.mem (n * 2 + 5 + 1) = J := by
     simpa only [Nat.mul_comm n 2, Nat.add_comm (2 * n) 5] using hinput
-  dsimp only [β, γ, B, I, J, bandOf] at hβf hγf hpf
   dsimp only [I, J] at hI hJ
-  dsimp only [key, Function.comp_def, tileKey, bandOf] at hkf hcf hload
+  dsimp only [key, Function.comp_def, tileKey, bandOf] at hcf hload
   refine WP.exists_execWithin ?_
-  wram_exec * [countStep, loadQuery, tileCode,
-    hI, hJ, hload, hn2, ha, ha1, hβf, hγf, hpf, hkf, hcf, hcn, hn1]
+  wram_exec * [countStep, loadQuery, tileCode, hI, hJ, hload, hcf]
   refine ⟨by regs_frame, by wram_simp, fun t ht' => ?_, fun a ha' => ?_⟩
   · rw [Nat.count_succ]
     by_cases h : key n = t
@@ -100,8 +89,8 @@ theorem exec_countStep {w L m N Q n : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ �
     · have hne : countAddress L Q + t ≠
           countAddress L Q + ((pairs n).1 / bandSize L m * numBands L m N +
             (pairs n).2 / bandSize L m) := by
-        dsimp only [key, Function.comp_def, tileKey, bandOf] at h
-        omega
+        dsimp only [key, Function.comp_def] at h
+        wram_omega
       wram_simp [hne, hcounts t ht']
       dsimp only [key] at h
       rw [ite_eq_right h, Nat.add_zero]

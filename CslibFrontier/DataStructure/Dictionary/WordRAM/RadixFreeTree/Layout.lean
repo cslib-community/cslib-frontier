@@ -637,13 +637,6 @@ private theorem firstZeroNodePure_le_B {p : FreeTreeParams} {lvl nodeIdx k : ℕ
   | some j =>
     exact (List.mem_range.mp (List.mem_of_find?_eq_some h)).le.trans (Nat.min_le_right _ _)
 
-private theorem framed_pure_bind {α β : Type} {w c : ℕ} {S : Set ℕ} {s : Memory.State} {v : α}
-    {k : α → Memory.Prog β} {Q : β → Memory.State → Prop}
-    (h : Memory.FramedTriple w s (k v) c S Q) :
-    Memory.FramedTriple w s (pure v >>= k) c S Q :=
-  (Memory.FramedTriple.call_eq (c₂ := c) (Memory.FramedTriple.pure ⟨rfl, rfl⟩)
-    (Set.empty_subset _) h).mono (Nat.zero_add _).le fun _ _ => id
-
 private theorem nodeFirstZeroStep_pos_framedTriple {p : FreeTreeParams} {s : Memory.State}
     {lvl nodeIdx c best : ℕ} (hv : p.Valid s.frontier) (hrep : FRTablesRep p.frp s.mem)
     (hlvl : lvl < 6) (hnd : nodeIdx ≤ p.maxNodeIdx) (hc : c < p.nodeChunks)
@@ -675,25 +668,19 @@ private theorem nodeFirstZeroStep_pos_framedTriple {p : FreeTreeParams} {s : Mem
       (if p.frp.b ≤ p.B - c * p.frp.b then p.frp.b else p.B - c * p.frp.b) = len := by
     split_ifs <;> omega
   unfold nodeFirstZeroStepProg
-  dsimp only
-  refine (Memory.FramedTriple.read_bind (c := 4) hbase_lt ?_).mono (by decide) fun _ _ => id
-  simp only [hc, hbest, hlvl, hnd, ↓reduceIte]
-  refine framed_pure_bind ?_
-  simp only [hcB, ↓reduceIte]
-  refine framed_pure_bind ?_
-  refine framed_pure_bind ?_
-  rw [hlen_min]
-  refine framed_pure_bind ?_
-  refine framed_pure_bind ?_
-  refine (Memory.FramedTriple.call_eq (c₂ := 2) hps (Set.empty_subset _) ?_).mono
-    le_rfl fun _ _ => id
-  refine (Memory.FramedTriple.call_eq (c₂ := 0) hfz (Set.empty_subset _) ?_).mono
-    (Nat.add_zero _).le fun _ _ => id
-  rw [hst_eq]
-  simp only [hb_not_lt, ↓reduceIte]
-  split_ifs
-  · exact Memory.FramedTriple.pure ⟨rfl, rfl, rfl⟩
-  · exact Memory.FramedTriple.pure ⟨rfl, rfl, hbe⟩
+  framed_triple [hc, hbest, hlvl, hnd, hcB, hlen_min, pure_bind]
+  · rename_i hpos
+    rw [hst_eq]
+    simp only [hb_not_lt, ↓reduceIte]
+    split_ifs
+    · exact ⟨trivial, trivial, rfl⟩
+    · exact absurd hpos ‹_›
+  · rename_i hpos
+    rw [hst_eq]
+    simp only [hb_not_lt, ↓reduceIte]
+    split_ifs
+    · exact absurd ‹_› hpos
+    · exact ⟨trivial, trivial, hbe⟩
 
 private theorem nodeFirstZeroStep_framedTriple {p : FreeTreeParams} {s : Memory.State}
     {lvl nodeIdx c best : ℕ} (hv : p.Valid s.frontier) (hrep : FRTablesRep p.frp s.mem)
@@ -722,14 +709,7 @@ private theorem nodeFirstZeroStep_framedTriple {p : FreeTreeParams} {s : Memory.
       rw [Nat.succ_mul, Nat.min_eq_right ((Nat.le_of_not_lt hcB).trans (Nat.le_add_right _ _)),
         Nat.min_eq_right (Nat.le_of_not_lt hcB)]
     unfold nodeFirstZeroStepProg
-    dsimp only
-    refine (Memory.FramedTriple.read_bind (c := 0) hbase_lt ?_).mono (by decide) fun _ _ => id
-    simp only [hc, hlvl, hnd, ↓reduceIte]
-    split_ifs
-    · exact Memory.FramedTriple.pure ⟨rfl, rfl, hge⟩
-    · refine framed_pure_bind ?_
-      simp only [hcB, ↓reduceIte]
-      exact Memory.FramedTriple.pure ⟨rfl, rfl, hge⟩
+    framed_triple [hc, hlvl, hnd, hcB, pure_bind]
 
 /-- `Memory.FramedTriple` and `iterationSafe` specification for `nodeFirstZeroProg`. -/
 theorem nodeFirstZero_framedTriple {p : FreeTreeParams} {s : Memory.State}
@@ -769,15 +749,9 @@ theorem nodeFirstZero_framedTriple {p : FreeTreeParams} {s : Memory.State}
       rw [hst2]
       simp [firstZeroNodePure, hmin_full]⟩
   refine ⟨⟨hit.1, rfl, hv, hrep⟩, ?_⟩
+  obtain ⟨res, t, -, -, hiter', -, ht, hst2⟩ := hit.2.exists_eq
   unfold nodeFirstZeroProg
-  have hiter : Memory.FramedTriple p.frp.w s
-      (nodeFirstZeroIterProg ((((p, lvl), nodeIdx), (0, p.B)), p.nodeChunks))
-      (5 * p.nodeChunks) ∅ fun res t =>
-        t = s ∧ res.2 = firstZeroNodePure p lvl nodeIdx p.B s.mem := hit.2
-  refine (Memory.FramedTriple.call (c₂ := 0) hiter (Set.empty_subset _)
-    fun st t ⟨ht, hst2⟩ _ => ?_).mono (Nat.add_zero _).le fun _ _ => id
-  subst ht
-  exact Memory.FramedTriple.pure ⟨rfl, hst2⟩
+  framed_triple
 
 /-- Express `firstZeroNodePure` via `(BitString.positions ...).head?`. -/
 theorem firstZeroNodePure_eq_head? {p : FreeTreeParams}
@@ -851,13 +825,9 @@ theorem powLitProg_framedTriple (w : ℕ) (k b : ℕ) (s : Memory.State) :
   induction k with
   | zero => exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
   | succ k ih =>
-    rw [show powLitProg (k + 1) b = (do
-        let p ← powLitProg k b
-        pure (p * b)) from rfl]
-    refine Memory.FramedTriple.call_eq (c₂ := 0)
-      (ih.mono (Q' := fun res t => res = b ^ k ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩)
-      (Set.empty_subset _) ?_
-    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+    have ih' := ih.mono (Q' := fun res t => res = b ^ k ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
+    dsimp only [powLitProg]
+    framed_triple
 
 /-- `RealizesBounded .exact` certificate for `powLitProg k`. -/
 theorem realizesBounded_powLit : ∀ k : ℕ,

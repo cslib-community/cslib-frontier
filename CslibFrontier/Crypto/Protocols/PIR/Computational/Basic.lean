@@ -38,8 +38,10 @@ live in `CslibFrontier.Crypto.Protocols.PIR.Computational.Family`.
   `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.serverQuery`: execution and
   server-view distributions.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCorrect`,
-  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsStatCorrect`: perfect and
-  `δ`-statistical correctness.
+  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCorrectOn`,
+  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsStatCorrect`,
+  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsStatCorrectOn`: perfect and
+  `δ`-statistical correctness (global and per-database).
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCompPrivate`: computational
   indistinguishability of query distributions for every pair of database indices.
 * `Cslib.Crypto.Protocols.PIR.Computational.ChosenIndexAdversary`,
@@ -160,6 +162,24 @@ output distribution is within statistical distance `δ n` of `PMF.pure (x i)`. -
 @[expose] def IsStatCorrect (P : SingleServerCPIR ι β) (δ : ℕ → ℝ≥0) : Prop :=
   ∀ n x i, CloseTo (ProbComp.eval (P.run n x i)) (PMF.pure (x i)) (δ n)
 
+/-- Per-database perfect correctness for a `SingleServerCPIR` scheme on a fixed database `D`. -/
+@[expose] def IsCorrectOn (P : SingleServerCPIR ι β) (D : ι → β) : Prop :=
+  ∀ n i, ProbComp.eval (P.run n D i) = PMF.pure (D i)
+
+/-- Per-database statistical correctness for a `SingleServerCPIR` scheme on a fixed database `D`. -/
+@[expose] def IsStatCorrectOn (P : SingleServerCPIR ι β) (D : ι → β) (δ : ℕ → ℝ≥0) : Prop :=
+  ∀ n i, CloseTo (ProbComp.eval (P.run n D i)) (PMF.pure (D i)) (δ n)
+
+/-- Global `IsCorrect` implies `IsCorrectOn` for every database `D`. -/
+theorem IsCorrect.isCorrectOn {P : SingleServerCPIR ι β} (h : P.IsCorrect) (D : ι → β) :
+    P.IsCorrectOn D :=
+  fun n i => h n D i
+
+/-- Global `IsStatCorrect` implies `IsStatCorrectOn` for every database `D`. -/
+theorem IsStatCorrect.isStatCorrectOn {P : SingleServerCPIR ι β} {δ : ℕ → ℝ≥0}
+    (h : P.IsStatCorrect δ) (D : ι → β) : P.IsStatCorrectOn D δ :=
+  fun n i => h n D i
+
 /-- Static pairwise query-level computational privacy, novel to this library: for any two target
 indices `i₀, i₁ : ι` (of a fixed database shape outside `n`), the ensembles of server queries
 generated for `i₀` and `i₁` are computationally indistinguishable against all uniform strict-PPT
@@ -221,6 +241,21 @@ section Comap
 
 variable {ι' β' : Type} {P : SingleServerCPIR ι' β'} {e : ι → ι'}
   {embed : (ι → β) → ι' → β'} {proj : β' → β}
+
+/-- The query of `P.comap e embed proj` for `i` is the query of `P` for `e i`. -/
+@[simp] theorem query_comap (n : ℕ) (i : ι) :
+    (P.comap e embed proj).query n i = P.query n (e i) := by
+  rw [comap]
+
+/-- The answer of `P.comap e embed proj` on `x` is the answer of `P` on `embed x`. -/
+@[simp] theorem answer_comap (n : ℕ) (x : ι → β) (q : List Bool) :
+    (P.comap e embed proj).answer n x q = P.answer n (embed x) q := by
+  rw [comap]
+
+/-- Reconstruction of `P.comap e embed proj` projects `P`'s reconstruction along `proj`. -/
+@[simp] theorem reconstruct_comap (n : ℕ) (i : ι) (st ans : List Bool) :
+    (P.comap e embed proj).reconstruct n i st ans = proj (P.reconstruct n (e i) st ans) := by
+  rw [comap]
 
 /-- The server query of `P.comap e embed proj` for `i` is the server query of `P` for `e i`. -/
 @[simp] theorem serverQuery_comap (n : ℕ) (i : ι) :

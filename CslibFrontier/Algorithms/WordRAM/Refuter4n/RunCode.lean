@@ -111,7 +111,6 @@ private theorem exec_enterCode {w n s : ℕ} (x : Data 32) (h1 : x.mem 1 = n) (h
     omega
   have f7 : Fits w 7 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h3)
   unfold enterCode
-  refine WP.exists_execWithin ?_
   wram_exec *
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp; omega⟩
 

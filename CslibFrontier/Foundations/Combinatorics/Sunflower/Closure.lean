@@ -40,8 +40,10 @@ of at most `s` elements has at most `(r - 1) ^ s` minimal members
 ## Main results
 
 * `Cslib.ImplicationClosure.relatesInSteps_closure`: the closure is reached in at most `#P` steps.
-* `Cslib.ImplicationClosure.card_minimals_le`: a closed family of sets of at most `s` elements has
-  at most `(r - 1) ^ s` minimal members.
+* `Cslib.ImplicationClosure.card_filter_closure_le`: a per-step bound on newly satisfied samples
+  lifts to `P.card` times the bound for the closure.
+* `Cslib.ImplicationClosure.card_filter_minimals_le`, `Cslib.ImplicationClosure.card_minimals_le`:
+  a closed family has at most `(r - 1) ^ j` minimal members of at most `j` elements.
 
 ## References
 
@@ -84,6 +86,13 @@ theorem isClosed_self : IsClosed r P P :=
 /-- The empty family is closed: no set is implied by members of it. -/
 theorem isClosed_empty : IsClosed r P ∅ :=
   fun _ ⟨_, h⟩ => absurd h not_impliedBy_empty
+
+/-- The principal upset of `E` inside `P` is closed under `r`-fold implication. -/
+theorem isClosed_filter_subset (E : Finset α) : IsClosed r P (P.filter (E ⊆ ·)) := by
+  rintro W ⟨hW, ⟨V, hV, hVW⟩ | ⟨hr, V, hV, hVW⟩⟩
+  · exact mem_filter.2 ⟨hW, (mem_filter.1 hV).2.trans hVW⟩
+  · refine mem_filter.2 ⟨hW, (subset_inter (mem_filter.1 (hV ⟨0, by omega⟩)).2
+      (mem_filter.1 (hV ⟨1, by omega⟩)).2).trans (hVW _ _ (by simp))⟩
 
 /-- A closure step: add one derived set. -/
 def Step (r : ℕ) (P F G : Finset (Finset α)) : Prop :=
@@ -150,6 +159,36 @@ theorem closure_subset (hF : F ⊆ P) : closure r P F ⊆ P :=
   let ⟨_, _, h⟩ := relatesInSteps_closure (r := r) (P := P) F
   subset_of_relatesInSteps_of_subset h hF
 
+/-- If every closure step inside `P` newly satisfies `q` on at most `B` elements of `S`, then
+closing a subfamily `F ⊆ P` newly satisfies `q` on at most `P.card * B` elements of `S`. -/
+theorem card_filter_closure_le {β : Type*} {S : Finset β}
+    {q : Finset (Finset α) → β → Prop} [∀ G, DecidablePred (q G)] {B : ℕ} (hF : F ⊆ P)
+    (hstep : ∀ {G H}, G ⊆ P → Step r P G H → (S.filter fun b => q H b ∧ ¬q G b).card ≤ B) :
+    (S.filter fun b => q (closure r P F) b ∧ ¬q F b).card ≤ P.card * B := by
+  have : DecidableEq β := Classical.decEq β
+  obtain ⟨m, hm, hrel⟩ := relatesInSteps_closure (r := r) (P := P) F
+  suffices ∀ {G m}, RelatesInSteps (Step r P) F G m →
+      (S.filter fun b => q G b ∧ ¬q F b).card ≤ m * B from
+    (this hrel).trans (Nat.mul_le_mul_right B hm)
+  intro G m h
+  induction h with
+  | refl => simp
+  | tail G H m hFG hGH ih =>
+    have hsub : (S.filter fun b => q H b ∧ ¬q F b) ⊆
+        (S.filter fun b => q G b ∧ ¬q F b) ∪ (S.filter fun b => q H b ∧ ¬q G b) := by
+      intro b hb
+      obtain ⟨hbS, hH, hnotF⟩ := mem_filter.1 hb
+      by_cases hG : q G b
+      · exact mem_union_left _ (mem_filter.2 ⟨hbS, hG, hnotF⟩)
+      · exact mem_union_right _ (mem_filter.2 ⟨hbS, hH, hG⟩)
+    calc (S.filter fun b => q H b ∧ ¬q F b).card
+        ≤ (S.filter fun b => q G b ∧ ¬q F b).card +
+            (S.filter fun b => q H b ∧ ¬q G b).card :=
+          (card_le_card hsub).trans (card_union_le _ _)
+      _ ≤ m * B + B :=
+          Nat.add_le_add ih (hstep (subset_of_relatesInSteps_of_subset hFG hF) hGH)
+      _ = (m + 1) * B := (Nat.succ_mul m B).symm
+
 /-! ### Minimal members -/
 
 /-- The minimal members of a family. -/
@@ -167,16 +206,26 @@ theorem exists_mem_minimals_subset {W : Finset α} (hW : W ∈ F) : ∃ X ∈ mi
   refine ⟨X, mem_filter.2 ⟨hXF, fun U hU hUX => ?_⟩, hXW⟩
   exact subset_antisymm hUX (hmin (mem_filter.2 ⟨hU, hUX.trans hXW⟩) hUX)
 
+/-- **Minimal members of bounded size in a closed family**
+[Alon and Boppana, Corollary 3.3][AlonBoppana1987]. If `P` is closed under subsets and `r ≥ 2`, a
+closed subfamily of `P` has at most `(r - 1) ^ j` minimal members of at most `j` elements. -/
+theorem card_filter_minimals_le (hr : 2 ≤ r) (hP : ∀ W ∈ P, ∀ U ⊆ W, U ∈ P) (hFP : F ⊆ P)
+    (hF : IsClosed r P F) (j : ℕ) :
+    ((minimals F).filter (·.card ≤ j)).card ≤ (r - 1) ^ j := by
+  refine card_le_pow_of_isImplicationMinimal hr (fun W hW => (mem_filter.1 hW).2) ?_
+  intro W hW U hUW hU
+  obtain ⟨hWF, hmin⟩ := mem_filter.1 (mem_filter.1 hW).1
+  have hUF : U ∈ F := hF U ⟨hP W (hFP hWF) U hUW.subset,
+    hU.mono ((filter_subset _ _).trans (minimals_subset F))⟩
+  exact hUW.ne (hmin U hUF hUW.subset)
+
 /-- **Minimal members of a closed family.** If `P` is closed under subsets and `r ≥ 2`, a closed
 subfamily of `P` whose members have at most `s` elements has at most `(r - 1) ^ s` minimal members:
 they form an implication-minimal family, to which the Alon–Boppana family bound
 (`Cslib.card_le_pow_of_isImplicationMinimal`) [AlonBoppana1987] applies. -/
 theorem card_minimals_le (hr : 2 ≤ r) (hP : ∀ W ∈ P, ∀ U ⊆ W, U ∈ P) (hFP : F ⊆ P)
     (hF : IsClosed r P F) {s : ℕ} (hs : ∀ W ∈ F, W.card ≤ s) : (minimals F).card ≤ (r - 1) ^ s := by
-  refine card_le_pow_of_isImplicationMinimal hr (fun W hW => hs W (minimals_subset F hW)) ?_
-  intro W hW U hUW hU
-  obtain ⟨hWF, hmin⟩ := mem_filter.1 hW
-  have hUF : U ∈ F := hF U ⟨hP W (hFP hWF) U hUW.subset, hU.mono (minimals_subset F)⟩
-  exact hUW.ne (hmin U hUF hUW.subset)
+  rw [← filter_true_of_mem (s := minimals F) fun W hW => hs W (minimals_subset F hW)]
+  exact card_filter_minimals_le hr hP hFP hF s
 
 end Cslib.ImplicationClosure

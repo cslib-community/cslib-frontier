@@ -193,27 +193,6 @@ private theorem edgeQuery_budget {α : Type} {encA : α ↪ List Bool} {S : α �
     (decide ((q a).fromOffset = weight a) && decide ((q a).toOffset = 0) && edge a))
     encA encBool S).of_enc_eq fun _ => by congr 1
 
-/-- Preparing the original edge request uses only the compact query. -/
-private theorem request_inSpace (baseRequest : Query Context → τ)
-    (hr : ComputableInSpace baseRequest (encQuery encContext) encT
-      (fun q => (encQuery encContext q).length)) :
-    ComputableInSpace (request baseRequest) (encCaller encContext) (encSilentOption encT)
-      (fun s => (encCaller encContext s).length) :=
-  sumElim (budget_optionSome hr) (budget_const (encIn := encBool) none)
-
-/-- The return transition has native linear workspace relative to the supplied weight
-routine and decoder for the original-edge callee's final state. -/
-private theorem resume_inSpace (weight : Query Context → ℕ) (answer : τ → Bool)
-    (hw : ComputableInSpace weight (encQuery encContext) encNat
-      (fun q => (encQuery encContext q).length))
-    (ha : ComputableInSpace answer encT encBool (fun t => (encT t).length)) :
-    ComputableInSpace (fun p : (Query Context ⊕ Bool) × τ => resume weight answer p.1 p.2)
-      (encProd (encCaller encContext) encT) (encCaller encContext)
-      (fun p => (encProd (encCaller encContext) encT p).length) := by
-  refine sumElimFst
-    (f := fun p : Query Context × τ => Sum.inr (edgeQuery p.1 (weight p.1) (answer p.2)))
-    (g := fun p : Bool × τ => Sum.inr p.1) ?_ ?_ <;> space
-
 /-- All five components of the same-input subdivision callback use linear compact-state
 workspace, relative to the native weight routine and original-edge callee. The callee's
 emissions and finish routine are discarded by the state-returning call and need no bounds. -/
@@ -242,16 +221,14 @@ theorem callback_parts_inSpace (N : QueryMachine τ) (baseRequest : Query Contex
       (encCallback encContext encT) encBits (fun s => (encCallback encContext encT s).length) := by
   let M := caller (Context := Context)
   let encS := encCaller encContext
-  have hreq := request_inSpace encContext encT baseRequest hr
-  have hres := resume_inSpace encContext encT weight answer hw ha
-  exact ⟨QueryMachine.withCalls_query_inSpace M N _ _ encS encT (budget_const 0) hnq hreq,
-    QueryMachine.withCalls_next_inSpace M N _ _ encS encT (fst encS (encSilentOption encBool))
-      hnn hnh hreq hres,
-    QueryMachine.withCalls_halted_inSpace M N _ _ encS encT
-      (sumElim (budget_const (encIn := encQuery encContext) false)
-        (budget_const (encIn := encBool) true)),
-    QueryMachine.withCalls_emit_inSpace M N _ _ encS encT (budget_const []) hreq,
-    QueryMachine.withCalls_finish_inSpace M N _ _ encS encT (budget_const [])⟩
+  have hreq : ComputableInSpace (request baseRequest) encS (encSilentOption encT)
+      (fun s => (encS s).length) := by space [request]
+  exact ⟨QueryMachine.withCalls_query_inSpace M N _ _ encS encT (by space [M, caller]) hnq hreq,
+    QueryMachine.withCalls_next_inSpace M N _ _ encS encT (by space [M, caller])
+      hnn hnh hreq (by space [resume]),
+    QueryMachine.withCalls_halted_inSpace M N _ _ encS encT (by space [M, caller]),
+    QueryMachine.withCalls_emit_inSpace M N _ _ encS encT (by space [M, caller]) hreq,
+    QueryMachine.withCalls_finish_inSpace M N _ _ encS encT (by space [M, caller])⟩
 
 /-- If the request has at most `C` bits and the base edge callee has at most `D` bits
 through its first halt, the whole call has at most `2*C+D+6` bits through its return.

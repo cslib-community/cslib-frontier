@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import CslibFrontier.Foundations.Algebra.Shear
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The discrete Fourier transform on `ZMod N × ZMod N`
@@ -83,31 +84,21 @@ theorem sum_norm_sq_dftProd (f : ZMod N × ZMod N → ℂ) :
     ∑ ξ, ‖dftProd f ξ‖ ^ 2 = N ^ 2 * ∑ v, ‖f v‖ ^ 2 := by
   apply Complex.ofReal_injective
   push_cast
-  simp only [← Complex.mul_conj', dftProd, map_sum, map_mul, ← AddChar.map_neg_eq_conj, neg_neg,
-    sum_mul_sum]
-  calc ∑ ξ : ZMod N × ZMod N, ∑ v, ∑ w,
-        stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * f v * (stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) *
-          conj (f w))
-      = ∑ v, ∑ w, f v * conj (f w) *
-          ∑ ξ : ZMod N × ZMod N, stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) := by
-        rw [sum_comm]
-        refine sum_congr rfl fun v _ ↦ ?_
-        rw [sum_comm]
-        refine sum_congr rfl fun w _ ↦ ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun ξ _ ↦ ?_
-        have : stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) =
-            stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) := by
-          rw [← AddChar.map_add_eq_mul]
-          congr 1
-          simp only [Prod.fst_sub, Prod.snd_sub]
-          ring
-        rw [this]
-        ring
-    _ = (N : ℂ) ^ 2 * ∑ v, f v * conj (f v) := by
-        simp only [sum_stdAddChar_mul_add, sub_eq_zero, mul_ite, mul_zero, sum_ite_eq',
-          mem_univ, ite_true, mul_sum]
-        exact sum_congr rfl fun v _ ↦ by ring
+  simp only [← Complex.mul_conj', dftProd, map_sum, map_mul, ← AddChar.map_neg_eq_conj, neg_neg]
+  have hchar (ξ v w : ZMod N × ZMod N) :
+      stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) =
+        stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) := by
+    rw [← AddChar.map_add_eq_mul]
+    congr 1
+    simp only [Prod.fst_sub, Prod.snd_sub]
+    ring
+  rw [show (∑ ξ : ZMod N × ZMod N,
+        (∑ v, stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * f v) *
+          ∑ w, stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) * conj (f w)) =
+      ∑ v, ∑ w, f v * conj (f w) *
+        ∑ ξ : ZMod N × ZMod N, stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) by
+    sum_ring [hchar]]
+  sum_ring [sum_stdAddChar_mul_add, sub_eq_zero, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
 
 /-- **Translation** multiplies the transform at `ξ` by `e (ξ.1 * t.1 + ξ.2 * t.2)`. -/
 theorem dftProd_comp_add (f : ZMod N × ZMod N → ℂ) (t ξ : ZMod N × ZMod N) :
@@ -145,8 +136,7 @@ theorem dftProd_add (f g : ZMod N × ZMod N → ℂ) : dftProd (f + g) = dftProd
 /-- The transform is homogeneous. -/
 theorem dftProd_smul (c : ℂ) (f : ZMod N × ZMod N → ℂ) : dftProd (c • f) = c • dftProd f := by
   ext ξ
-  simp only [dftProd, Pi.smul_apply, smul_eq_mul, mul_sum]
-  exact sum_congr rfl fun _ _ ↦ by ring
+  sum_ring [dftProd, Pi.smul_apply, smul_eq_mul]
 
 /-- The transform is injective, by Parseval's identity. -/
 theorem dftProd_injective : Function.Injective (dftProd (N := N)) := by

@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
@@ -3281,14 +3282,6 @@ private theorem pmf_iid_expect_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF 
 
 /-! ### Weighted-PMF Median Trick -/
 
-private theorem pmf_map_decide_bad_le {α : Type*} (p : PMF α) (g : α → ℝ) {μ t q : ℝ}
-    (hfail : (p.toOuterMeasure {x | t < |g x - μ|}).toReal ≤ q) :
-    ((PMF.map (fun x => decide (t < |g x - μ|)) p) true).toReal ≤ q := by
-  have hpre : (fun x => decide (t < |g x - μ|)) ⁻¹' ({true} : Set Bool) =
-      {x : α | t < |g x - μ|} := by ext x; simp
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, hpre]
-  exact hfail
-
 private theorem pmf_iid_abs_median_sub_gt_le {α : Type*} (p : PMF α) (g : α → ℝ)
     {μ t q : ℝ} (hfail : (p.toOuterMeasure {x | t < |g x - μ|}).toReal ≤ q)
     (hq : q ≤ 1 / 2) (r : ℕ) :
@@ -3296,7 +3289,8 @@ private theorem pmf_iid_abs_median_sub_gt_le {α : Type*} (p : PMF α) (g : α �
       {ω | t < |Cslib.median (fun i => g (ω i)) - μ|}).toReal ≤
       (4 * q * (1 - q)) ^ r := by
   let bad : α → Bool := fun x => decide (t < |g x - μ|)
-  have hbad_prob : ((PMF.map bad p) true).toReal ≤ q := pmf_map_decide_bad_le p g hfail
+  have hbad_prob : ((PMF.map bad p) true).toReal ≤ q := by
+    simpa only [bad, Cslib.Probability.PMF.map_decide_apply_true] using hfail
   have hsub :
       {ω : Fin (2 * r) → α | t < |Cslib.median (fun i => g (ω i)) - μ|} ⊆
         (fun ω i => bad (ω i)) ⁻¹'

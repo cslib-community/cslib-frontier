@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.BranchingProgram.PaddedEpochColoring
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Pi
@@ -4581,9 +4582,7 @@ private theorem greedyCross_exp_bound {m s : ℕ} (hs1 : 1 ≤ s) (hsm : s ≤ m
       _ ≤ 4 * m * ∑ v ∈ Rem, ((if v ∈ B then 1 else 2) * (8 * m - s) ^ d * K) :=
           Nat.mul_le_mul_left _ (Finset.sum_le_sum hstep_v)
       _ = 4 * m * ((∑ v ∈ Rem, if v ∈ B then (1 : ℕ) else 2) * ((8 * m - s) ^ d * K)) := by
-          congr 1
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun v _ => by ring
+          sum_ring
       _ = (4 * m * (2 * Rem.card - h)) * ((8 * m - s) ^ d * K) := by rw [hwt_sum]; ring
       _ ≤ ((8 * m - s) * Rem.card) * ((8 * m - s) ^ d * K) := Nat.mul_le_mul_right _ hlin
       _ = (8 * m - s) ^ (d + 1) * Ext.card := by rw [hExt_card, pow_succ']; ring
@@ -4779,19 +4778,7 @@ private theorem sq_sum_le_card_mul_sum_sq_int {ι : Type*} (S : Finset ι) (f : 
     Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hexp : ∑ i ∈ S, ∑ j ∈ S, (f i - f j) ^ 2 =
       2 * ((S.card : ℤ) * (∑ i ∈ S, (f i) ^ 2) - (∑ i ∈ S, f i) ^ 2) := by
-    have h1 : ∀ i ∈ S, ∑ j ∈ S, (f i - f j) ^ 2 =
-        (S.card : ℤ) * (f i) ^ 2 - 2 * f i * (∑ j ∈ S, f j) + ∑ j ∈ S, (f j) ^ 2 := fun i _ => by
-      have hsq : ∀ j ∈ S, (f i - f j) ^ 2 = (f i) ^ 2 + (-(2 * f i * f j) + (f j) ^ 2) :=
-        fun j _ => by ring
-      rw [Finset.sum_congr rfl hsq, Finset.sum_add_distrib, Finset.sum_add_distrib,
-        Finset.sum_const, nsmul_eq_mul]
-      have hmid : ∑ j ∈ S, -(2 * f i * f j) = -(2 * f i * ∑ j ∈ S, f j) := by
-        rw [Finset.sum_neg_distrib, ← Finset.mul_sum]
-      rw [hmid]; ring
-    rw [Finset.sum_congr rfl h1]
-    simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.sum_mul,
-      Finset.sum_const, nsmul_eq_mul]
-    ring
+    sum_ring [sub_sq]
   linarith
 
 private theorem boolIP_mono_rect_bound {r : ℕ} (P Q : Finset (Fin r → Bool))
@@ -4819,25 +4806,10 @@ private theorem boolIP_mono_rect_bound {r : ℕ} (P Q : Finset (Fin r → Bool))
     Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
   have hparseval : ∑ x : Fin r → Bool, (∑ y ∈ Q, boolChi (g y) * boolChi (boolIP x y)) ^ 2 =
       (Q.card : ℤ) * (2 ^ r : ℤ) := by
-    have hexp : ∀ x : Fin r → Bool,
-        (∑ y ∈ Q, boolChi (g y) * boolChi (boolIP x y)) ^ 2 =
-          ∑ y₁ ∈ Q, ∑ y₂ ∈ Q,
-            boolChi (g y₁) * boolChi (g y₂) * boolChi (boolIP x (fun i => xor (y₁ i) (y₂ i))) := by
-      intro x
-      rw [sq, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun y₁ _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y₂ _ => ?_
-      rw [boolIP_xor_right, boolChi_xor]; ring
-    simp_rw [hexp]
-    rw [Finset.sum_comm]
-    have hswap : ∀ y₁ ∈ Q, ∑ x : Fin r → Bool, ∑ y₂ ∈ Q,
-        boolChi (g y₁) * boolChi (g y₂) * boolChi (boolIP x (fun i => xor (y₁ i) (y₂ i))) =
-        ∑ y₂ ∈ Q, boolChi (g y₁) * boolChi (g y₂) *
-          ∑ x : Fin r → Bool, boolChi (boolIP x (fun i => xor (y₁ i) (y₂ i))) := fun y₁ _ => by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun y₂ _ => (Finset.mul_sum _ _ _).symm
-    rw [Finset.sum_congr rfl hswap]
+    rw [show (∑ x : Fin r → Bool, (∑ y ∈ Q, boolChi (g y) * boolChi (boolIP x y)) ^ 2) =
+        ∑ y₁ ∈ Q, ∑ y₂ ∈ Q, boolChi (g y₁) * boolChi (g y₂) *
+          ∑ x : Fin r → Bool, boolChi (boolIP x (fun i => xor (y₁ i) (y₂ i))) by
+      sum_ring [boolIP_xor_right, boolChi_xor]]
     have hdiag : ∀ y₁ ∈ Q, ∑ y₂ ∈ Q, boolChi (g y₁) * boolChi (g y₂) *
         (∑ x : Fin r → Bool, boolChi (boolIP x (fun i => xor (y₁ i) (y₂ i)))) = (2 ^ r : ℤ) := by
       intro y₁ hy₁

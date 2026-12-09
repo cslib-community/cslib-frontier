@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
@@ -569,29 +570,26 @@ private theorem sampleZFinSpec_singleLaw_some (inp : SampleZInput)
     rw [BitString.uniformList_binaryValue, PMF.map_comp]
     rfl
   have hi_lt : i.val < 2 ^ k := i.isLt.trans_le (Nat.le_pow_clog (by omega) _)
-  rw [hlaw, PMF.bind_apply, tsum_eq_single ⟨i.val, hi_lt⟩]
-  · -- Only the index of `i` contributes, and its coin accepts exactly below `w`.
-    have hmap : (fun coin : Fin (2 ^ inp.prec) => g i.val coin.val) =
-        (fun b : Bool => if b then some i else none) ∘ fun coin => decide (coin.val < w) := by
-      funext coin
-      simp only [g, i.isLt, ↓reduceDIte, Function.comp_apply, decide_eq_true_eq]
-      rfl
-    have hinj : Function.Injective fun b : Bool => if b then some i else none := by
-      intro a b h; cases a <;> cases b <;> simp_all
-    rw [hmap, ← PMF.map_comp]
-    refine (congrArg _ (PMF.map_apply_of_injective _ hinj true)).trans ?_
-    rw [uniformFin_decide_lt, min_eq_right (sampleZWeightNum_le inp _),
-      PMF.uniformOfFintype_apply, Fintype.card_fin,
-      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity)]
-    simp only [ENNReal.ofReal_natCast, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat,
-      Nat.cast_pow, Nat.cast_ofNat, ENNReal.div_eq_inv_mul]
+  rw [hlaw, PMF.bind_apply_eq_of_unique _ (a₀ := ⟨i.val, hi_lt⟩) fun idx _ hne =>
+    PMF.map_apply_eq_zero_of_forall_ne _ fun coin _ => by
+      have hne_val : i.val ≠ idx.val := fun h => hne (Fin.ext h.symm)
+      simp only [g]; split_ifs <;> simp_all [Fin.ext_iff]]
+  -- Only the index of `i` contributes, and its coin accepts exactly below `w`.
+  have hmap : (fun coin : Fin (2 ^ inp.prec) => g i.val coin.val) =
+      (fun b : Bool => if b then some i else none) ∘ fun coin => decide (coin.val < w) := by
+    funext coin
+    simp only [g, i.isLt, ↓reduceDIte, Function.comp_apply, decide_eq_true_eq]
     rfl
-  · intro idx hne
-    refine mul_eq_zero_of_right _ ((PMF.map_apply _ _ _).trans
-      (tsum_eq_zero_iff.mpr fun coin => ?_))
-    have hne_val : i.val ≠ idx.val := fun h => hne (Fin.ext h.symm)
-    simp only [g]
-    split_ifs <;> simp_all [Fin.ext_iff]
+  have hinj : Function.Injective fun b : Bool => if b then some i else none := by
+    intro a b h; cases a <;> cases b <;> simp_all
+  rw [hmap, ← PMF.map_comp]
+  refine (congrArg _ (PMF.map_apply_of_injective _ hinj true)).trans ?_
+  rw [uniformFin_decide_lt, min_eq_right (sampleZWeightNum_le inp _),
+    PMF.uniformOfFintype_apply, Fintype.card_fin,
+    ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity)]
+  simp only [ENNReal.ofReal_natCast, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat,
+    Nat.cast_pow, Nat.cast_ofNat, ENNReal.div_eq_inv_mul]
+  rfl
 
 /-- The law on `Fin n` proportional to nonnegative real weights `w` with positive total. -/
 private noncomputable def finWeightLaw {n : ℕ} (w : Fin n → ℝ) (hw : ∀ i, 0 ≤ w i)
@@ -800,10 +798,9 @@ theorem closeTo_eval_sampleZ_discreteGaussian
         (1 - tailErr) * (v i / V) ≤ V / M * (v i / V) :=
           mul_le_mul_of_nonneg_right hVM (div_nonneg (hv i) hV_pos.le)
         _ = v i / M := by field_simp)
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hx' => hx ?_, mul_zero]
-      · exact zero_le
-      obtain ⟨i, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx'
-      exact Finset.mem_image_of_mem _ (Finset.mem_univ i)
+    · rw [show (pTrunc.map f) x = 0 from PMF.map_apply_eq_zero_of_forall_ne _ fun i _ h =>
+          hx (h ▸ Finset.mem_image_of_mem f (Finset.mem_univ i)), mul_zero]
+      exact zero_le
   -- Combine all 3 steps via `CloseTo.map` and `CloseTo.trans`.
   rw [eval_sampleZ_eq_map_runCapped]
   have h123 := ((hstep1.trans hstep2).map f).trans hstep3

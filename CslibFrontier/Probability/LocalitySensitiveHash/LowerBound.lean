@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Probability.LocalitySensitiveHash.NoiseStability
+import CslibFrontier.Tactic.RealLog
 import Mathlib.MeasureTheory.Measure.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -343,21 +344,11 @@ private theorem lshExponent_ge_of_rpow_bound {p₁ p₂ e₁ e₂ θ : ℝ}
       _ ≤ p₁ * (1 - e₁) := mul_le_mul_of_nonneg_left (by linarith) hp₁.le
       _ ≤ (p₂ + e₂) ^ θ := hbound
       _ ≤ (2 * p₂) ^ θ := Real.rpow_le_rpow (by linarith) (by linarith) hθ0
-  have hlog := Real.log_le_log (by positivity) hhalf
-  rw [Real.log_div hp₁.ne' (by norm_num), Real.log_rpow (by positivity),
-    Real.log_mul (by norm_num) hp₂0.ne'] at hlog
-  have hlog_inv₁ : Real.log (1 / p₁) = -Real.log p₁ := by
-    rw [one_div, Real.log_inv]
-  have hlog_inv₂ : Real.log (1 / p₂) = -Real.log p₂ := by
-    rw [one_div, Real.log_inv]
   have hlog_inv₂_pos : 0 < Real.log (1 / p₂) := by
-    rw [hlog_inv₂, neg_pos]
+    rw [one_div, Real.log_inv, neg_pos]
     exact Real.log_neg hp₂0 hp₂1
-  have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hineq : θ * Real.log (1 / p₂) - 2 * Real.log 2 ≤ Real.log (1 / p₁) := by
-    rw [hlog_inv₁, hlog_inv₂]
-    have hθlog2 : θ * Real.log 2 ≤ Real.log 2 := mul_le_of_le_one_left hlog2_pos.le hθ1
-    linarith
+    real_log [hhalf]
   rw [le_div_iff₀ hlog_inv₂_pos, sub_mul, div_mul_cancel₀ _ hlog_inv₂_pos.ne']
   exact hineq
 
@@ -389,11 +380,7 @@ private theorem two_mul_log_two_div_log_inv_le {p₂ η : ℝ} (hp₂0 : 0 < p�
     (hp₂_small : p₂ ≤ Real.exp (-(4 * Real.log 2 / η))) :
     2 * Real.log 2 / Real.log (1 / p₂) ≤ η / 2 := by
   have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hlog_inv : 4 * Real.log 2 / η ≤ Real.log (1 / p₂) := by
-    have h := Real.log_le_log hp₂0 hp₂_small
-    rw [Real.log_exp] at h
-    rw [one_div, Real.log_inv]
-    linarith
+  have hlog_inv : 4 * Real.log 2 / η ≤ Real.log (1 / p₂) := by real_log [hp₂_small]
   have hlog_pos : 0 < Real.log (1 / p₂) := by
     have : 0 < 4 * Real.log 2 / η := by positivity
     linarith
@@ -547,24 +534,12 @@ private theorem exists_and_amplify_params {p₁ p₂ η : ℝ}
       simpa [k, hm_def] using Nat.lt_floor_add_one ((4 * Real.log 2 / η) / Real.log (1 / p₂))
     have hmul : 4 * Real.log 2 / η < (k : ℝ) * Real.log (1 / p₂) :=
       (div_lt_iff₀ hlog_inv₂_pos).mp hlt
-    rw [hlog_inv₂] at hmul
-    rw [← Real.exp_log (pow_pos hp₂0 k)]
-    refine Real.exp_le_exp.mpr ?_
-    rw [Real.log_pow]
-    linarith
+    real_log [hmul]
   · have hnn : 0 ≤ (4 * Real.log 2 / η) / Real.log (1 / p₂) := by positivity
     have hle : (m : ℝ) ≤ (4 * Real.log 2 / η) / Real.log (1 / p₂) := Nat.floor_le hnn
     have hmul : (m : ℝ) * Real.log (1 / p₂) ≤ 4 * Real.log 2 / η :=
       (le_div_iff₀ hlog_inv₂_pos).mp hle
-    rw [hlog_inv₂] at hmul
-    have hk_cast : (k : ℝ) = (m : ℝ) + 1 := by simp [k]
-    calc p₂ * Real.exp (-(4 * Real.log 2 / η))
-        = Real.exp (Real.log p₂ + -(4 * Real.log 2 / η)) := by rw [Real.exp_add, Real.exp_log hp₂0]
-      _ ≤ Real.exp (Real.log (p₂ ^ k)) := by
-          refine Real.exp_le_exp.mpr ?_
-          rw [Real.log_pow, hk_cast]
-          linarith
-      _ = p₂ ^ k := Real.exp_log (pow_pos hp₂0 k)
+    real_log [k, hmul]
   · have hkR : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk_pos.ne'
     rw [← one_div_pow, ← one_div_pow, Real.log_pow, Real.log_pow, mul_div_mul_left _ _ hkR]
 
@@ -576,10 +551,7 @@ private theorem mul_exp_neg_four_log_two_div_le_half {p₂ η : ℝ}
   have h4η : Real.log 2 ≤ 4 * Real.log 2 / η := by
     rw [le_div_iff₀ hη0]
     nlinarith
-  have hexp : Real.exp (-(4 * Real.log 2 / η)) ≤ 1 / 2 := by
-    calc Real.exp (-(4 * Real.log 2 / η))
-        ≤ Real.exp (-Real.log 2) := Real.exp_le_exp.mpr (by linarith)
-      _ = 1 / 2 := by rw [Real.exp_neg, Real.exp_log (by norm_num), one_div]
+  have hexp : Real.exp (-(4 * Real.log 2 / η)) ≤ 1 / 2 := by real_log [h4η]
   calc p₂ * Real.exp (-(4 * Real.log 2 / η))
       ≤ 1 * Real.exp (-(4 * Real.log 2 / η)) :=
         mul_le_mul_of_nonneg_right hp₂1.le (Real.exp_pos _).le
