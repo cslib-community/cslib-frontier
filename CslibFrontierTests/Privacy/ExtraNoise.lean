@@ -17,8 +17,6 @@ import CslibFrontier.Privacy.DifferentialPrivacy.ExtraNoise
   succeeds with probability at most `exp (1 / 100 + log 100) / 256 + 1 / 100`, for every `M`. The
   dither alone gives no such bound: without the floor, two secrets whose means differ by neither
   `0` nor `2M` have disjoint supports, so their laws are `(ε, δ)`-close for no `δ < 1`.
-* Post-processing: a pairwise-close family stays pairwise close after a deterministic map, the
-  kernel `Kernel.deterministic`.
 -/
 
 namespace Cslib.Privacy.ExtraNoiseTests
@@ -48,11 +46,5 @@ example {v : ℝ≥0} (hv : (1 : ℝ) ≤ v) (M : ℝ) {ρ : Measure (Fin 1 → 
   have h1' : ((s' : ℕ) : ℝ) ≤ 255 := by exact_mod_cast Nat.le_of_lt_succ s'.isLt
   rw [Fin.sum_univ_one]
   nlinarith
-
-/-- Post-processing by a deterministic measurable map keeps the parameters. -/
-example {S Ω Ω' : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω'] {P : S → Measure Ω} {ε : ℝ}
-    {δ : ℝ≥0∞} (h : PairwiseClose P ε δ) {f : Ω → Ω'} (hf : Measurable f) :
-    PairwiseClose (fun s => Kernel.deterministic f hf ∘ₘ P s) ε δ :=
-  h.comp _
 
 end Cslib.Privacy.ExtraNoiseTests

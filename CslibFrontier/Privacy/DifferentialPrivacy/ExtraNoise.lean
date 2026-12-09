@@ -7,8 +7,13 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
-public import CslibFrontier.Probability.Distinguishing.IndependentNoise
+public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
+public import Mathlib.MeasureTheory.Constructions.Pi
+public import Mathlib.MeasureTheory.Group.Convolution
+public import Mathlib.Probability.Distributions.Gaussian.Real
+public import Mathlib.Probability.Kernel.Composition.MeasureComp
+import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
+import CslibFrontier.Probability.Distinguishing.IndependentNoise
 
 /-!
 # Pairwise closeness survives extra independent noise
@@ -28,10 +33,12 @@ Each is the event bound of `CslibFrontier.Probability.Distinguishing.Independent
 of `X` is post-processing by the kernel `x ↦ ρ.map (g (x, ·))`; that identity of laws is not
 proved here.
 
-For Gaussian traces this is milestone 4b's "only a certified Gaussian component counts" in the
-form of pairwise closeness. If every sample carries Gaussian noise of variance at least `σ²` and
-the record carries, on top of it, further noise of any law `ρ` independent of the secret (not
-necessarily Gaussian, possibly correlated across samples and traces), then the laws are
+For Gaussian traces this says that only a certified Gaussian component counts, in the
+form of pairwise closeness. Let secret `s` give `N` traces of samples, and let the means of any
+two secrets have total squared Euclidean distance at most `E` (for instance `E = N a²` when they
+differ by at most `a` per trace). If every sample carries Gaussian noise of variance at least
+`σ²` and the record carries, on top of it, further noise of any law `ρ` independent of the secret
+(not necessarily Gaussian, possibly correlated across samples and traces), then the laws are
 `(E / σ² + log (1 / δ), δ)`-pairwise close as without `ρ`
 (`Cslib.Privacy.pairwiseClose_pi_gaussianReal`, then `Cslib.Privacy.PairwiseClose.conv`), and a
 uniform secret on `S` is guessed within `q` tries with probability at most
