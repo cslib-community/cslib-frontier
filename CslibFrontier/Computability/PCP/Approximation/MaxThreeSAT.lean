@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Filter
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -119,9 +120,8 @@ theorem length_of_mem_toCNF {g : Graph (α → α → Bool)} {c : Clause ℕ}
 private theorem length_toCNF_le (g : Graph (α → α → Bool)) :
     (toCNF e pairs g).length ≤ g.edges.length * pairs.length := by
   rw [toCNF, List.length_flatMap]
-  refine (List.sum_le_length_nsmul _ pairs.length fun n hn => ?_).trans (by simp)
-  obtain ⟨d, -, rfl⟩ := List.mem_map.1 hn
-  exact (List.length_map _).trans_le (List.length_filter_le _ _)
+  exact List.sum_map_le_length_mul fun _ _ =>
+    (List.length_map _).trans_le (List.length_filter_le _ _)
 
 /-- A labelling satisfying the constraint graph, written in bits, satisfies its formula. -/
 theorem satisfiable_toCNF {g : Graph (α → α → Bool)} (h : (g.toGraph id).Satisfiable) :
@@ -164,9 +164,8 @@ theorem satisfiable_toCNF_iff (hpairs : ∀ p, p ∈ pairs) {g : Graph (α → �
 least one. -/
 private theorem length_toThreeSAT_toCNF (g : Graph (α → α → Bool)) :
     (toThreeSAT (toCNF e pairs g)).length = (toCNF e pairs g).length * max 1 (2 * k - 2) := by
-  rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF,
-    List.map_congr_left fun c hc => by rw [length_of_mem_toCNF e pairs hc], List.map_const',
-    List.sum_replicate, smul_eq_mul]
+  rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF]
+  exact List.sum_map_eq_length_mul fun c hc => by rw [length_of_mem_toCNF e pairs hc]
 
 private theorem length_toThreeSAT_toCNF_le (g : Graph (α → α → Bool)) :
     (toThreeSAT (toCNF e pairs g)).length ≤

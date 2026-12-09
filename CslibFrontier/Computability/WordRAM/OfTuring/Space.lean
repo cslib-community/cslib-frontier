@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.OfTuring
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Word RAMs simulate space-bounded multi-tape Turing machines
@@ -73,14 +73,13 @@ theorem executes_simProgram_of_runsInSpace {tm : MultiTapeTM k Bool Q} {inp : Li
     ∃ n ≤ simTime k m t, Executes w (simProgram δ tm.q₀ e) (State.init (inp.map Bool.toNat))
       (BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output) n := by
   obtain ⟨t₀, ht₀, hhalts⟩ := MultiTapeTM.exists_haltsAt ht
-  have hk : 2 * k ≤ 2 * k * (s + 1) := Nat.le_mul_of_pos_right _ (by omega)
-  have hbound : inp.length + 2 * k + m + 2 < 2 ^ w := by wram_omega [hw]
+  have hbound : inp.length + 2 * k + m + 2 < 2 ^ w := by stride_omega
   have hfit : ∀ j ≤ t₀, ∀ i,
       Fits w (tapeAddr k inp.length i ((tm.runFrom (tm.initCfg inp) j).workTapePos i)) :=
     fun j _ i => by
       have h1 := tapeAddr_lt (n := inp.length) i
         (MultiTapeTM.natAbs_workTapePos_runFrom_le_of_runsInSpace hs j i)
-      wram_omega [hw]
+      stride_omega
   obtain ⟨x, hx₁, hsx⟩ := setupCode_spec (e := e) (w := w) tm.q₀ inp hbound
   obtain ⟨y, hy₁, hsy⟩ := loop_spec (δ := δ) hδ e (fun _ hj => hhalts.not_halted hj)
     hhalts.halted hfit hbound
@@ -91,8 +90,7 @@ theorem executes_simProgram_of_runsInSpace {tm : MultiTapeTM k Bool Q} {inp : Li
     have h := hexec.executes rVal
     rwa [hsy.val, ← hhalts.runFrom_eq ht₀] at h⟩
   unfold simTime
-  have := Nat.mul_le_mul_right (stepCost k m + 2) ht₀
-  omega
+  stride_omega
 
 end Cslib.WordRAM.OfTuring
 

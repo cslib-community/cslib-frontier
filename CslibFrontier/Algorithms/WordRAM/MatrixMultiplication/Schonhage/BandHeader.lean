@@ -26,6 +26,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparatio
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] wordBudget catalogueBase tableBase inverseBase snapshotBase inputEnd
+  Encoding.scratchBase Encoding.outputBase
+
 /-- Renaming the actual power routine has no instruction overhead and changes only its
 accumulator, counter and constant-one register. -/
 theorem exec_powerCode {w : ℕ} (v b n : Fin 96)
@@ -69,10 +72,8 @@ theorem power_fits {w L m N : ℕ} (hfit : Fits w (wordBudget L m N))
   have hp : b ^ n ≤ 10 ^ L :=
     (Nat.pow_le_pow_left hb _).trans (Nat.pow_le_pow_right (by decide) hn)
   have hpos : 1 ≤ 10 ^ L := Nat.one_le_pow L 10 (by decide)
-  apply hfit.of_le
-  unfold wordBudget
-  nlinarith only [hp, hn, hpos, Nat.zero_le N, Nat.zero_le (N * D m),
-    Nat.zero_le (2 ^ L), Nat.zero_le (2 * numBands L m N * 10 ^ L)]
+  dsimp only [wordBudget] at hfit
+  fits
 
 /-- All header powers are computed by five actual native loops. Their register embeddings
 are injective and their complete cost is linear in the original depth. -/
@@ -131,15 +132,14 @@ theorem exec_header {w L m N : ℕ} (hm : m ≤ L) (x : Data 96)
     (hL : x.mem 1 = L) (hmemory : x.mem 2 = m) (hN : x.mem 3 = N)
     (hfit : Fits w (wordBudget L m N)) :
     ∃ y, ExecWithin w header x y (16 * L + 49) ∧ HeaderPost L m N y ∧ y.mem = x.mem := by
-  have h256 : Fits w 256 := hfit.of_le (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  have hfit' := hfit
+  dsimp only [wordBudget] at hfit'
+  have h256 : Fits w 256 := by fits
   have h7 : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
   have h2 : 2 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
-  have hlocal : Fits w (4 * (N * D m) + 8 * 10 ^ L + 16) := hfit.of_le (by
-    unfold wordBudget
-    nlinarith only [Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-      Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L), Nat.zero_le (2 * numBands L m N * 10 ^ L)])
+  have hlocal : Fits w (4 * (N * D m) + 8 * 10 ^ L + 16) := by fits
   unfold header headerLoads headerLayout
-  wram_exec [hL, hmemory, hN]
+  wram_exec * [hL, hmemory, hN]
   wram_call (exec_headerPowers hm _ (by constructor <;> wram_simp) hfit)
     with z ⟨hbasic, hD, hN0, hS2, hS7, hS10, hzmem⟩
   wram_exec *
@@ -148,8 +148,6 @@ theorem exec_header {w L m N : ℕ} (hm : m ≤ L) (x : Data 96)
     by wram_simp [hS7], by wram_simp [hS10], ?_, ?_, ?_, ?_, ?_⟩
   all_goals
     wram_simp [hD, hN0, hS2, hS7, hS10]
-    dsimp only [catalogueBase, tableBase, inverseBase, snapshotBase, inputEnd,
-      Encoding.scratchBase, Encoding.outputBase]
-    omega
+    wram_omega
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparation

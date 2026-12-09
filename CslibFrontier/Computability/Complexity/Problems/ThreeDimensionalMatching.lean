@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Redu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -155,13 +156,10 @@ private theorem perm_range_iff_nodup_length_lt {l : List ℕ} {q : ℕ} :
       h.length_eq.trans List.length_range,
       fun x hx => List.mem_range.mp (h.subset hx)⟩
   · rintro ⟨hnd, hlen, hlt⟩
-    have hsub : l.toFinset ⊆ Finset.range q :=
-      fun x hx => Finset.mem_range.mpr (hlt x (List.mem_toFinset.mp hx))
-    have hcard : (Finset.range q).card ≤ l.toFinset.card := by
-      rw [Finset.card_range, List.toFinset_card_of_nodup hnd, hlen]
-    have heq := Finset.eq_of_subset_of_card_le hsub hcard
-    refine (List.perm_ext_iff_of_nodup hnd List.nodup_range).mpr fun x => ?_
-    rw [← List.mem_toFinset, heq, Finset.mem_range, List.mem_range]
+    refine (List.perm_ext_iff_of_nodup hnd List.nodup_range).mpr fun x =>
+      ⟨fun hx => List.mem_range.mpr (hlt x hx), fun hx => hnd.mem_of_subset_of_card_le_length
+        (fun y hy => Finset.mem_range.mpr (hlt y hy)) (by rw [Finset.card_range, hlen])
+        (Finset.mem_range.mpr (List.mem_range.mp hx))⟩
 
 private theorem perm_range_iff_count {l : List ℕ} {q : ℕ} :
     l.Perm (List.range q) ↔ (∀ x ∈ l, x < q) ∧ ∀ u < q, l.count u = 1 := by

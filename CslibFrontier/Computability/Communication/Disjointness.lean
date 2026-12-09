@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.Functions
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Computability.Communication.Amplification
 import CslibFrontier.Foundations.Combinatorics.PowersetTail
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
@@ -421,12 +422,10 @@ private theorem high_univ {i : U} {s : Finset U} (hi : i ∉ s) :
       and_comm])
   have h2 : {x ∈ sᶜ.powerset | i ∉ x} = (sᶜ.erase i).powerset :=
     ext fun _ => by simp only [mem_filter, mem_powerset, subset_erase]
-  have h3 := (card_filter_add_card_filter_not (s := sᶜ.powerset) fun x => i ∈ x).trans
-    (card_powerset sᶜ)
   have h5 : 2 ^ #sᶜ = 2 ^ (#sᶜ - 1) * 2 := by
     rw [← pow_succ, Nat.sub_add_cancel (card_pos.mpr ⟨i, hi'⟩)]
-  rw [h2, card_powerset, card_erase_of_mem hi', h5] at h3
-  rw [h1]; omega
+  rw [h1, card_filter_eq_sub, h2, card_powerset, card_powerset, card_erase_of_mem hi', h5]
+  omega
 
 /-- Half of the weight lies on disjoint pairs. -/
 private theorem sum_sum_ite_hardWeight_univ (hU : Fintype.card U = 2 * m + 1) :
