@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction
 public import
   CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind

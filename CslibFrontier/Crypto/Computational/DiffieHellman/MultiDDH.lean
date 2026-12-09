@@ -351,18 +351,18 @@ theorem isPPTOn_encode_ddhFixedURerandomizeComp {α : Type} {enc : α ↪ List B
       (fun p => (F.encode (d a) p.1, F.encode (d a) p.2)) <$>
         F.ddhFixedURerandomizeComp (n a) (d a) (u a) (v a) (w a) := by
   have _ := F.isPPTOn_sampleExp hn hd
+  have ha : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.1.1)
+      (encProd (encProd enc encNat) encNat) enc := by realize_ppt
   have _ := computableInPolyTime_encode_ddhFixedURerandomize
-    (enc := encProd (encProd enc encNat) encNat)
-    (d := fun p => d p.1.1) (u := fun p => u p.1.1) (v := fun p => v p.1.1)
-    (w := fun p => w p.1.1) (σ := fun p => p.1.2) (τ := Prod.snd)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt)
-  exact (by realize_ppt : IsPPTOn enc (encProd encBits encBits) (fun a => do
+    (hd.comp ha) (hu.comp ha) (hv.comp ha) (hw.comp ha)
+    (σ := fun p => p.1.2) (τ := Prod.snd) (by realize_ppt) (by realize_ppt)
+  have hprog : IsPPTOn enc (encProd encBits encBits) (fun a => do
       let σ ← F.sampleExp (n a) (d a)
       let τ ← F.sampleExp (n a) (d a)
       let p := F.ddhFixedURerandomize (d a) (u a) (v a) (w a) σ τ
-      return (F.encode (d a) p.1, F.encode (d a) p.2))).congr
-    fun a => by simp [ddhFixedURerandomizeComp, map_bind]
+      return (F.encode (d a) p.1, F.encode (d a) p.2)) := by
+    realize_ppt
+  exact hprog.congr fun a => by simp [ddhFixedURerandomizeComp, map_bind]
 
 private theorem isPPTOn_encode_ddhFixedURerandomizeComp_ddhInput :
     IsPPTOn F.encDDHInput (encProd encBits encBits) fun x =>

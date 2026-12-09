@@ -312,7 +312,6 @@ theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool}
   realize_ppt [ciphertext]
 
 /-- `isQuadResidueNat` is computable in polynomial time. -/
-@[local fun_prop]
 theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
@@ -324,8 +323,8 @@ theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List B
 theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
-    ComputableInPolyTime (fun a => decryptNat (p a) (q a) (c a)) input encBool := by
-  realize_ppt [decryptNat]
+    ComputableInPolyTime (fun a => decryptNat (p a) (q a) (c a)) input encBool :=
+  ComputableInPolyTime.bool_not.comp (computableInPolyTime_isQuadResidueNat hp hq hc)
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :

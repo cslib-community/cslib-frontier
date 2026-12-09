@@ -314,6 +314,12 @@ include hf in
 private theorem evalWord_polyTime :
     ComputableInPolyTime (fun (F, X) => evalWord hash F X) (encProd encBits encBits) encBits := by
   let dec (p : List Bool × List Bool) := PointPermute.fnDecoder.decode p.1
+  have _ : ComputableInPolyTime dec (encProd encBits encBits) PointPermute.encFn :=
+    PointPermute.fnDecoder.computableInPolyTime.comp (ComputableInPolyTime.fst _ _)
+  have _ : ComputableInPolyTime (fun p : List Bool × List Bool =>
+      8 * ((dec p).1.1 + 2) + 2 * PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2 + 10)
+      (encProd encBits encBits) encUnary := by
+    realize_ppt
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encProd encUnary (encProd encUnary encBits)) (encL := encList encUnary)
     (encB := encProd (encList encBits) encUnary) (encA := encUnary)
@@ -322,26 +328,20 @@ private theorem evalWord_polyTime :
     (par := fun p => ((dec p).1.1, PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2, (dec p).2))
     (list := fun p => List.range (dec p).1.2.2.2)
     (init := fun p => (BitString.listRows (dec p).1.2.1 ((dec p).1.1 + 2) p.2, 0))
-    (by realize_ppt [dec]) (by realize_ppt [dec])
-    (by realize_ppt [dec, BitString.listRows, BitString.listRow])
-    (evalGateCut_polyTime hf)
-    (growth := fun p => 8 * ((dec p).1.1 + 2) +
-      2 * PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2 + 10)
-    (show ComputableInPolyTime _ (encProd encBits encBits) encUnary by
-      realize_ppt [dec]).polyBounded
-    (fun _ _ _ _ => length_evalGateCut_le hash _ _ _ _ _)
-  have heq : (fun (F, X) => evalWord hash F X) = fun p =>
-      (((List.range (dec p).1.2.2.2).foldl (evalGateCut hash (dec p).1.1
-        (PointPermute.wireWidth (dec p).1.2.1 (dec p).1.2.2.2) (dec p).2)
-        (BitString.listRows (dec p).1.2.1 ((dec p).1.1 + 2) p.2, 0)).1.drop
-        ((dec p).1.2.1 + (dec p).1.2.2.2 - (dec p).1.2.2.1)).flatten := funext fun p => by
-    dsimp only [evalWord, dec]
-    refine congrArg (fun s : List (List Bool) × ℕ => (s.1.drop _).flatten)
-      (foldl_evalGate_eq hash _ _ _ _ _ fun l hl => ?_)
-    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hl
-    simp
-  rw [heq]
-  realize_ppt [dec]
+    (by realize_ppt) (by realize_ppt) (by realize_ppt [BitString.listRows, BitString.listRow])
+    (evalGateCut_polyTime hf) (by growth_poly) (fun _ _ _ _ => length_evalGateCut_le hash _ _ _ _ _)
+  have hfin : ComputableInPolyTime (fun p : List (List Bool) × ℕ => (p.1.drop p.2).flatten)
+      (encProd (encList encBits) encUnary) encBits := by
+    realize_ppt
+  convert hfin.comp (hfold.fst'.prod (by realize_ppt : ComputableInPolyTime
+    (fun p : List Bool × List Bool => (dec p).1.2.1 + (dec p).1.2.2.2 - (dec p).1.2.2.1)
+    (encProd encBits encBits) encUnary)) using 1
+  funext p
+  dsimp only [evalWord, Function.comp_def, dec]
+  refine congrArg (fun s : List (List Bool) × ℕ => (s.1.drop _).flatten)
+    (foldl_evalGate_eq hash _ _ _ _ _ fun l hl => ?_)
+  obtain ⟨i, -, rfl⟩ := List.mem_map.mp hl
+  simp
 
 @[local fun_prop] private theorem propagateWords_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {f : γ → ValidCircuit} {coins : γ → List Bool}
