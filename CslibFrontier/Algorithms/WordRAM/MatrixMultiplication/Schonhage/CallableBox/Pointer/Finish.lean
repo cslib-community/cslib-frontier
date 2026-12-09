@@ -43,7 +43,6 @@ theorem exec_finish {W b I Q O M : ℕ} (x : Data 163)
       (∀ i : Fin Q, y.mem (b + (O + i.val)) = answers i) ∧
       ∀ a, (a < b ∨ b + (I + 1) ≤ a) → (a < b + O ∨ b + O + Q ≤ a) →
         y.mem a = x.mem a := by
-  refine WP.exists_execWithin ?_
   wram_exec * [finish, CallableBoxProduct.includeThreshold]
   wram_call exec_restoreInput with s ⟨sm, sf⟩
   wram_call exec_returnOutput with y ⟨ym, yr, _⟩

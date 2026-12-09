@@ -77,7 +77,8 @@ example :
 
 /-- Changing non-XOR truth tables does not change the garbled function bit length. -/
 example : garbled₁.fn.length = garbled₂.fn.length := by
-  simp only [garbled₁, garbled₂, FreeXOR.scheme, FreeXOR.fnWord]
+  simp only [garbled₁, garbled₂, FreeXOR.scheme, GateGadget.WordGadget.scheme,
+    GateGadget.WordGadget.fnWord]
   decide
 
 /-- Encoding, evaluating and decoding `garbled₁` computes the mixed AND/OR/XOR outputs on all
@@ -87,7 +88,8 @@ example : ∀ x₀ x₁ x₂ : Bool,
       ((FreeXOR.scheme toyHash).evalGarbled garbled₁.fn
         ((FreeXOR.scheme toyHash).encode garbled₁.encInfo [x₀, x₁, x₂])) =
       some [xor x₀ (x₀ && x₁), xor (x₀ && x₁) (x₁ || x₂)] := by
-  simp only [garbled₁, FreeXOR.scheme, FreeXOR.fnWord, FreeXOR.evalWord,
+  simp only [garbled₁, FreeXOR.scheme, GateGadget.WordGadget.scheme,
+    GateGadget.WordGadget.fnWord, GateGadget.WordGadget.evalWord,
     PointPermute.fnDecoder.decode_enc]
   decide
 
@@ -135,13 +137,15 @@ def simView : PrvView :=
 
 /-- The simulated garbled function matches the real garbled function bit length. -/
 example : simView.fn.length = garbled₁.fn.length := by
-  simp only [simView, FreeXOR.simViewWord, garbled₁, FreeXOR.scheme, FreeXOR.fnWord]
+  simp only [simView, FreeXOR.simViewWord, garbled₁, FreeXOR.scheme,
+    GateGadget.WordGadget.scheme, GateGadget.WordGadget.fnWord]
   decide
 
 /-- The simulated view decodes to the output `[true, false]`. -/
 example : PointPermute.decodeWord simView.decInfo
     (FreeXOR.evalWord toyHash simView.fn simView.input) = some [true, false] := by
-  simp only [simView, FreeXOR.simViewWord, FreeXOR.evalWord, PointPermute.fnDecoder.decode_enc]
+  simp only [simView, FreeXOR.simViewWord, FreeXOR.evalWord, GateGadget.WordGadget.evalWord,
+    PointPermute.fnDecoder.decode_enc]
   decide
 
 /-- The query of the stateful `prv.sim` adversary: `validCircuit₁` on `[true, false, true]`. -/

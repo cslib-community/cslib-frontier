@@ -86,6 +86,10 @@ leaves the reader to work out which is authoritative. Bridging lemmas between pa
 are a sign that one of them should go ([Faithful headlines](../AGENTS.md#faithful-headlines),
 rule 4).
 
+Do not fork an existing Mathlib, CSLib, or library API solely to avoid a transitive import or
+satisfy a local `assert_not_exists` guard: parameterize or generalize the shared definition (or
+factor out the heavier import) instead of maintaining a parallel copy.
+
 ## Hypotheses are checked one at a time
 
 - Decide whether each hypothesis is necessary from the *statement*, not only from Lean's

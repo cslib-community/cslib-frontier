@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Sampler Total-Variation Transfer and `1`-Query Evaluation for `fcrs`
@@ -100,8 +101,7 @@ theorem advantage_fcrs_le_of_closeTo {n : ℕ} {CRS AdvQ AdvR : Type}
           (s κ).eval.bind fun crs => ((liftAdversary (A κ C)).init).eval.bind fun u =>
             k (u, crs) := by
       intro s k
-      dsimp only [execMachine, Machine.comp, corruptRouter, IdealFunctionality.toProtocol, fcrs]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      uc_norm [execMachine, Machine.comp, corruptRouter, IdealFunctionality.toProtocol, fcrs]
     rw [hinit sample₁ k₁, hinit sample₂ k₂]
     exact (hclose.bind (ν := (sample₂ κ).eval)
       fun crs _ => CloseTo.bind_right ((liftAdversary (A κ C)).init).eval
@@ -162,12 +162,8 @@ theorem exec_fcrs_dummy_crsDistinguishEnv {n : ℕ} {CRS : Type}
       (sample κ).eval.map (pred κ) := by
   rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
   refine congrArg (PMF.bind (sample κ).eval) (funext fun crs => ?_)
-  dsimp only [crsDistinguishEnv, queryAdv]
-  rw [Machine.runFrom_bind, Machine.runFrom_query, corruptRouter_handle_inr_inr]
-  dsimp only [IdealFunctionality.toProtocol, fcrs]
-  erw [StateT.run_map, Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-    ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure,
-    PMF.pure_map]
-  rfl
+  uc_norm [crsDistinguishEnv, queryAdv, corruptRouter_handle_inr_inr,
+    IdealFunctionality.toProtocol, fcrs]
+  uc_norm [StateT.run]
 
 end Cslib.Crypto.Protocols.UC

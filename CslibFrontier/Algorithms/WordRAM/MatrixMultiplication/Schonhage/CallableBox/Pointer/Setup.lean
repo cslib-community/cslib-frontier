@@ -27,18 +27,16 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PointerBoxProd
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] BoxProduct.wordBudget QueriedProduct.wordBudget
+
 /-- The original callable register bank retains its distinct register identities. -/
-theorem callableBank_injective : Function.Injective callableBank := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin 173 => k.val) h)
+theorem callableBank_injective : Function.Injective callableBank :=
+  fun _ _ h => Fin.ext (congrArg (Fin.val (n := 173)) h)
 
 /-- Registers at or above `163` lie outside the `163`-register callable bank. -/
 theorem callableBank_ne_of_le {i : Fin 173} (hi : 163 ≤ i.val) (j : Fin 163) :
-    callableBank j ≠ i := by
-  intro hj
-  have hv := congrArg Fin.val hj
-  change j.val = i.val at hv
-  omega
+    callableBank j ≠ i :=
+  fun hj => Nat.ne_of_lt (lt_of_lt_of_le j.isLt hi) (congrArg Fin.val hj)
 
 /-- The original source data represented in the native pointer front. -/
 @[expose] def view (w b : ℕ) (x : Data 173) : Data 160 :=
@@ -83,15 +81,12 @@ theorem exec_setupLayout {W b m t N Q : ℕ} (x : Data 173)
       (hle : k ≤ BoxProduct.wordBudget (21 * m) m t N Q) : v.mem a = k := by
     change s.mem (b + a) % _ = k
     rw [sm, hk, Nat.mod_eq_of_lt (hbudget.of_le hle)]
-  have hwb : 21 * m + N + Q + t ≤ BoxProduct.wordBudget (21 * m) m t N Q := by
-    unfold BoxProduct.wordBudget QueriedProduct.wordBudget
-    omega
+  have hwb : 21 * m + N + Q + t ≤ BoxProduct.wordBudget (21 * m) m t N Q := by wram_omega
   obtain ⟨p, hp, pp, pt, pm⟩ := PointerInput.exec_setupLayout (by omega) v
     (vread hL (by omega)) (vread hm (by omega)) (vread hN (by omega))
     (vread hQ (by omega)) (vread ht (by omega)) hbudget
   obtain ⟨y, hy, ym, _, yf⟩ := exec_source hp (by decide) sbound s smatch
-    (CallableProduct.setup_fits hfit).1 (hfit.of_le (by
-      change b + CallableProduct.windowSize N Q ≤ _; omega))
+    (CallableProduct.setup_fits hfit).1 (show Fits W (b + CallableProduct.windowSize N Q) by fits)
   have yview : view (CallableProduct.sourceWidth N Q) b y = p := ym.view_eq
   refine ⟨y, hs.seq hy, yview.symm ▸ pp, yview.symm ▸ pt, ym.base_eq, ym.modulus_eq,
     yview.symm ▸ hp.bounded sbound, ?_,

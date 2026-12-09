@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
 public import Cslib.Foundations.Relation.Defs
 public import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Relation.Acyclic
 
 /-!
@@ -89,11 +90,8 @@ def topologicalSort [DecidableEq V] (adj : V → List V) (vs : List V) : List V 
   (dfs adj vs.length vs).finished
 
 theorem card_le_length [Fintype V] {vs : List V} (hvs : ∀ v, v ∈ vs) :
-    Fintype.card V ≤ vs.length := by
-  classical
-  calc Fintype.card V = (Finset.univ : Finset V).card := rfl
-    _ ≤ vs.toFinset.card := Finset.card_le_card fun v _ => List.mem_toFinset.2 (hvs v)
-    _ ≤ vs.length := List.toFinset_card_le vs
+    Fintype.card V ≤ vs.length :=
+  Finset.card_le_length_of_subset fun v _ => hvs v
 
 section TopologicalSort
 
@@ -135,11 +133,8 @@ end TopologicalSort
 
 /-- Topological sort of `List.finRange N` has length `N`. -/
 theorem length_topologicalSort_finRange {N : ℕ} (adj : Fin N → List (Fin N)) :
-    (topologicalSort adj (List.finRange N)).length = N := by
-  have hnd := nodup_topologicalSort (adj := adj) List.mem_finRange
-  have huniv : (topologicalSort adj (List.finRange N)).toFinset = Finset.univ := by
-    ext v; simp [mem_topologicalSort List.mem_finRange]
-  rw [← List.toFinset_card_of_nodup hnd, huniv]
-  simp
+    (topologicalSort adj (List.finRange N)).length = N :=
+  ((nodup_topologicalSort (adj := adj) List.mem_finRange).length_eq_card_of_forall_mem
+    (mem_topologicalSort List.mem_finRange)).trans (Fintype.card_fin N)
 
 end Cslib.Algorithms.Lean.DFS

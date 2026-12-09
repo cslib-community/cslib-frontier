@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -240,13 +241,9 @@ theorem succProbability_deterministicCollisionAttack {PK Msg C : ℕ → Type}
     (hdet : ProbComp.eval (encrypt n (pk n) (m n)) = PMF.pure (some c₀)) :
     Game.succProbability (ciphertextCollisionGame encrypt (deterministicCollisionAttack pk m) n) =
       1 := by
-  have hgame : ciphertextCollisionGame encrypt (deterministicCollisionAttack pk m) n =
-      PMF.pure true := by
-    unfold ciphertextCollisionGame deterministicCollisionAttack
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hdet]
-    simp
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp [ciphertextCollisionGame, deterministicCollisionAttack, ProbComp.eval_bind, PMF.pure_bind,
+    hdet]
 
 /-- Exact `= 1` single-parameter hit refutation over arbitrary `{Within}` whenever
 `ProbComp.eval (encrypt n (pk n) (m n))` is a point mass `PMF.pure (some (c n))`. -/

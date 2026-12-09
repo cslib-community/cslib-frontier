@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Prenex
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Generalized Geography is `PSPACE`-hard
@@ -454,28 +453,23 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 @[fun_prop]
 theorem computableInPolyTime_topNode {j : γ → ℕ}
     (hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun x => topNode (j x)) encIn encNat :=
-  unary_to_binary.comp (show ComputableInPolyTime (fun x => Nat.pair 0 (j x)) _ _ by fun_prop)
+    ComputableInPolyTime (fun x => topNode (j x)) encIn encNat := by polytime [topNode]
 
 @[fun_prop]
 theorem computableInPolyTime_valueNode {j : γ → ℕ} {b : γ → Bool}
     (hj : ComputableInPolyTime j encIn encUnary)
     (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => valueNode (j x) (b x)) encIn encNat :=
-  unary_to_binary.comp (show ComputableInPolyTime
-    (fun x => Nat.pair 1 (Nat.pair (j x) (b x).toNat)) _ _ by fun_prop)
+    ComputableInPolyTime (fun x => valueNode (j x) (b x)) encIn encNat := by polytime [valueNode]
 
 @[fun_prop]
 theorem computableInPolyTime_bottomNode {j : γ → ℕ}
     (hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun x => bottomNode (j x)) encIn encNat :=
-  unary_to_binary.comp (show ComputableInPolyTime (fun x => Nat.pair 2 (j x)) _ _ by fun_prop)
+    ComputableInPolyTime (fun x => bottomNode (j x)) encIn encNat := by polytime [bottomNode]
 
 @[fun_prop]
 theorem computableInPolyTime_clauseNode {i : γ → ℕ}
     (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => clauseNode (i x)) encIn encNat :=
-  unary_to_binary.comp (show ComputableInPolyTime (fun x => Nat.pair 4 (i x)) _ _ by fun_prop)
+    ComputableInPolyTime (fun x => clauseNode (i x)) encIn encNat := by polytime [clauseNode]
 
 private theorem computableInPolyTime_diamondArcs {j : γ → ℕ}
     (hj : ComputableInPolyTime j encIn encUnary) :
@@ -515,10 +509,9 @@ theorem computableInPolyTime_formulaGraph {xs : γ → List ℕ} {ψ : γ → CN
 /-- **The reduction is polynomial-time.** -/
 theorem computableInPolyTime_reduce :
     ComputableInPolyTime reduce encPrenexCNF encGeneralizedGeography := by
-  have hmat := encPrenexCNF_matrix_polyTime id'
   unfold reduce QBF.roundVars
   simp only [List.decide_mem_eq_any]
-  fun_prop
+  polytime
 
 end PolyTime
 

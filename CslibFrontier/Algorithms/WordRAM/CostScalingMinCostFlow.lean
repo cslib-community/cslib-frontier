@@ -23,6 +23,7 @@ import CslibFrontier.Computability.WordRAM.Signed.Comparison
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Turing.ListOutput
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
@@ -30,11 +31,6 @@ import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Deterministic Integer Cost-Scaling Minimum-Cost Flow on the Word RAM
@@ -1194,10 +1190,8 @@ private theorem admissible_ne_endpoints {n : ℕ} {M : CostNetwork (Fin n) ℤ}
   exact Nat.lt_irrefl _ hlt
 
 private theorem ord_length_eq {n : ℕ} {ord : List (Fin n)} (hnd : ord.Nodup)
-    (hmem : ∀ v : Fin n, v ∈ ord) : ord.length = n := by
-  have hfs : ord.toFinset = Finset.univ :=
-    Finset.eq_univ_iff_forall.mpr fun v => List.mem_toFinset.mpr (hmem v)
-  rw [← List.toFinset_card_of_nodup hnd, hfs, Finset.card_univ, Fintype.card_fin]
+    (hmem : ∀ v : Fin n, v ∈ ord) : ord.length = n :=
+  (hnd.length_eq_card_of_forall_mem hmem).trans (Fintype.card_fin n)
 
 private theorem moveToFront_eq_cons {α : Type*} {ord : List α} {pos : ℕ} {u : α}
     (hget : ord[pos]? = some u) :

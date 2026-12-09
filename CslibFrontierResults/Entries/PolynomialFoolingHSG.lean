@@ -107,6 +107,6 @@ register_result "mod-composite-low-degree-fourier-growth" where
     locators claimed). Proves via short-interval Lagrange interpolation, iterated discrete \
     derivatives, modulus reduction, and domain reduction that for every modulus m ≥ 2 (prime or \
     composite), alphabet 2 ≤ r ≤ m.minFac, degree d, and level k, every P ∈ modLowDegree r m ι d \
-    satisfies levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ (2 * m ^ 2 * d)) ^ k \
+    satisfies Cslib.Fourier.levelL1 (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ (2 * m ^ 2 * d)) ^ k \
     independently of |ι|, with specialization to lowDegree (ZMod m) ι d on the Boolean cube. \
     Downstream PRG constructions are not included."

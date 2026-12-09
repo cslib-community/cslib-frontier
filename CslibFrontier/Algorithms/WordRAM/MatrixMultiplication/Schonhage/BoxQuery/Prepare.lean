@@ -26,6 +26,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] directoryBase recordBase valueBase stackBase
+  originalAddressBound preparationTime
+
 /-- Read the four actual scalar input words, leaving memory unchanged. -/
 theorem exec_inputHeaders {w L m t Q : ℕ} (x : Data registers)
     (hL : x.mem 1 = L) (hm : x.mem 2 = m) (ht : x.mem 3 = t) (hQ : x.mem 4 = Q)
@@ -33,7 +36,7 @@ theorem exec_inputHeaders {w L m t Q : ℕ} (x : Data registers)
     ∃ y, ExecWithin w inputHeaders x y 8 ∧ y.regs BoxTable.Reg.levels = L ∧
       y.regs BoxTable.Reg.inner = m ∧ y.regs BoxTable.Reg.threshold = t ∧
       y.regs Reg.query = Q ∧ y.mem = x.mem := by
-  wram_exec [inputHeaders, hL, hm, ht, hQ]
+  wram_exec * [inputHeaders, hL, hm, ht, hQ]
   wram_simp
 
 /-- Complete original-input adaptation computes the actual span and array/directory pointers. -/
@@ -47,18 +50,16 @@ theorem exec_loadInput {w L m t Q : ℕ} (x : Data registers)
       y.regs BoxTable.Reg.directory = directoryBase L ∧ y.mem = x.mem := by
   refine WP.exists_execWithin ?_
   unfold loadInput inputPointers
-  wram_call (exec_inputHeaders x hL hm ht hQ (hfit.of_le (by omega)))
+  wram_call (exec_inputHeaders x hL hm ht hQ (by fits))
     with a ⟨aL, am, ath, aQ, haμ⟩
-  wram_call (BoxTable.exec_constants a (hfit.of_le (by omega)))
+  wram_call (BoxTable.exec_constants a (by fits))
     with b ⟨_, _, b10, _, _, hbμ, bf⟩
-  wram_call (BoxTable.exec_span b (by regs_frame) b10 (hfit.of_le (by omega)))
+  wram_call (BoxTable.exec_span b (by regs_frame) b10 (by fits))
     with c ⟨cT, _, hcμ, cf⟩
-  wram_exec [*]
+  wram_exec *
   refine ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by wram_simp, by wram_simp, ?_, by wram_simp; exact hcμ.trans (hbμ.trans haμ)⟩
-  wram_simp
-  unfold directoryBase
-  omega
+    by wram_simp, by wram_simp, by wram_simp; wram_omega,
+    by wram_simp; exact hcμ.trans (hbμ.trans haμ)⟩
 
 /-- Prepare the real query table from original caller words and canonical signed leaf arrays. -/
 theorem exec_prepare {w L m t A B : ℕ} (hmL : m ≤ L) (x : Data registers)
@@ -83,8 +84,8 @@ theorem exec_prepare {w L m t A B : ℕ} (hmL : m ≤ L) (x : Data registers)
       (∀ p, ¬(directoryBase L ≤ p ∧ p < stackBase L m t) → y.mem p = x.mem p) := by
   have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
   obtain ⟨u, hu, uL, um, ut, uQ, uA, uB, uD, uμ⟩ :=
-    exec_loadInput (L := L) (m := m) (t := t) (Q := q.val) x hL hm ht hQ
-      (haddr.of_le (by unfold originalAddressBound; omega))
+    exec_loadInput (w := w + 2) (L := L) (m := m) (t := t) (Q := q.val) x hL hm ht hQ
+      (by wram_omega)
   have htable : GenericRAM.Signed.Fits w (A + B + 10 ^ L * (A * B) : ℕ) :=
     hmag.of_natAbs_le (by
       simpa only [← Int.natCast_add, ← Int.natCast_mul, ← Int.natCast_pow,
@@ -94,25 +95,19 @@ theorem exec_prepare {w L m t A B : ℕ} (hmL : m ≤ L) (x : Data registers)
       (AA := 5) (BB := 5 + 10 ^ L) u
       (fun τ => a (Encoding.leafIndex τ)) (fun τ => b (Encoding.leafIndex τ))
       (fun τ => ha _) (fun τ => hb _) uL um ut uD uA uB
-      (by unfold directoryBase; omega) (by unfold directoryBase; omega)
+      (by wram_omega) (by wram_omega)
       (fun i => by simpa only [uμ, BoxTable.leafIndex_leafAt] using hleft i)
       (fun i => by simpa only [uμ, BoxTable.leafIndex_leafAt] using hright i)
       (haddr.of_le (constructor_address_le L m t hmL)) htable
   have yQ : y.regs Reg.query = q.val := by regs_frame
-  have he : ExecWithin (w + 2) prepare x y (preparationTime L m t) :=
-    (hu.seq hy).mono (by unfold preparationTime; omega)
-  refine ⟨y, he, yL, ym, yt, yQ, yH, yT, yD, yR, yV, yK, yA, yB, ?_, ?_⟩
-  · constructor
-    · intro i
-      rw [yframe _ (by unfold directoryBase; have := i.isLt; omega), uμ]
+  refine ⟨y, (hu.seq hy).mono (by wram_omega),
+    yL, ym, yt, yQ, yH, yT, yD, yR, yV, yK, yA, yB, ?_, fun p hp => ?_⟩
+  · refine ⟨fun i => ?_, fun i => ?_, ydir, yvalues⟩
+    · rw [yframe _ (by have := i.isLt; wram_omega), uμ]
       simpa only [BoxTable.leafIndex_leafAt] using hleft i
-    · intro i
-      rw [yframe _ (by unfold directoryBase; have := i.isLt; omega), uμ]
+    · rw [yframe _ (by have := i.isLt; wram_omega), uμ]
       simpa only [BoxTable.leafIndex_leafAt] using hright i
-    · exact ydir
-    · exact yvalues
-  · intro p hp
-    rw [yframe p (by unfold stackBase valueBase recordBase at hp; omega), uμ]
+  · rw [yframe p (by wram_omega), uμ]
 
 /-- Actual initialized preparation derives input fit and bounded final data while exposing
 the same native table witness consumed by the subsequent query. -/

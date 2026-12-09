@@ -28,6 +28,7 @@ import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
@@ -530,21 +531,16 @@ theorem isQueryBounded_cca2MultiToSingleAt {Msg : Type} [Inhabited Msg]
     (cca2MultiToSingleAt valid encrypt decBound adversary split).IsQueryBounded Q₁ Q₂ := by
   refine ⟨fun n pk => ?_, fun n state ct => ?_⟩
   · dsimp only [cca2MultiToSingleAt]
-    exact (hQ.1 n pk).bind (m := 0) fun _ => by
+    exact (hQ.1 n pk).bind_zero_right fun _ => by
       split_ifs
-      · exact (ProbOracleComp.IsQueryBounded.sample _).bind (m := 0) fun _ =>
-          (ProbOracleComp.IsQueryBounded.sample _).bind (m := 0) fun _ =>
-            OracleComp.IsCostBounded.pure _ 0
+      · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          ProbOracleComp.isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 0
       · exact OracleComp.IsCostBounded.pure _ 0
   · dsimp only [cca2MultiToSingleAt]
     split_ifs
-    · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
-        OracleComp.IsCostBounded.run_interpret (fun q s => ?_)
-          (hQ.2 n (multiCCA2StateDecoder.decode state).stateA _) ()
-      rcases q with m | req
-      · simpa [OracleComp.sumHandler, StateT.lift, OracleComp.isCostBounded_map_iff] using
-          ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-      · exact isQueryBounded_multiPhase2FilterHandler (decBound n) _ req s
+    · exact ProbOracleComp.IsCostBounded.run_interpret_map_fst
+        (fun req s => isQueryBounded_multiPhase2FilterHandler (decBound n) _ req s)
+        (hQ.2 n (multiCCA2StateDecoder.decode state).stateA _) ()
     · exact OracleComp.IsCostBounded.pure false (Q₂ n)
 
 /-- `cca2MultiToSingle` preserves both Phase 1 (`Q₁ n`) and Phase 2 (`Q₂ n`) decryption query
@@ -558,9 +554,7 @@ theorem isQueryBounded_cca2MultiToSingle {Msg : Type} [Inhabited Msg]
     (cca2MultiToSingle valid encrypt decBound Q adversary).IsQueryBounded Q₁ Q₂ := by
   have hat := isQueryBounded_cca2MultiToSingleAt valid encrypt decBound hQ
   refine ⟨fun n pk => ?_, fun n state ct => (hat 0).2 n state ct⟩
-  simpa only [cca2MultiToSingle, Nat.zero_add] using
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.sampleDyadicIndex (Q n))).bind
-      fun split => (hat split).1 n pk
+  exact ProbOracleComp.isCostBounded_sample_bind fun split => (hat split).1 n pk
 
 /-- Running `cca2MultiToSingle` in `cca2GameOn` averages `cca2MultiToSingleAt` uniformly over
 `Fin (dyadicSize (Q n))`. -/

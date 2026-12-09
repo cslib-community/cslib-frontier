@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Single-Tape `1 · OPT` Capacity Migration and Trajectory-Relative Dispatcher
@@ -1006,10 +1007,8 @@ private theorem of_uniform {N_new : ℕ} {c : RCode .exact rResize}
     obtain ⟨hzb, hzf, hsp, hzb_reg, hdec, hbel⟩ := hout θ'
     exact ⟨⟨rfl, compactedRep_of_split hzb hzf hev' hsp, hzb_reg,
       fun _ => by simpa only [mkOut, LatentSeed.seedAt_mk] using hsp⟩, rfl, hdec, hbel⟩
-  · rw [ite_eq_right hcap_ne, PMF.map_comp,
-      show (fun q => q.latent.seedAt (st.step V o).cap) ∘ mkOut = id from
-        funext fun _ => by simp only [Function.comp_apply, mkOut, LatentSeed.seedAt_mk, id_eq],
-      PMF.map_id]
+  · rw [ite_eq_right hcap_ne]
+    exact Cslib.Probability.PMF.map_map_eq_self _ fun _ => LatentSeed.seedAt_mk _ _
   · refine le_trans ?_ (add_le_add le_rfl le_self_add)
     rw [Cslib.Probability.PMF.tsum_map_mul]
     have hpot := Cslib.Probability.PMF.tsum_mul_affine μ_u

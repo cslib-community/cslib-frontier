@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.Basic
 public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Div
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.Algebra.BigOperators.Associated
@@ -458,9 +459,7 @@ private lemma bezoutInvPoly_modByMonic {R : Type*} [CommRing R] [Nontrivial R]
       refine Finset.sum_congr rfl fun i _ => ?_
       rw [← map_sum]
       congr 1
-      rw [Matrix.mul_apply, map_sum, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [map_mul]; ring
+      sum_ring [Matrix.mul_apply, map_sum, map_mul]
     rw [hsum_i, Matrix.mul_adjugate]
     rw [Finset.sum_eq_single ⟨0, hd⟩]
     · simp
@@ -481,15 +480,6 @@ private lemma mulMat_map {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S)
   ext i j
   simp only [RingHom.mapMatrix_apply, Matrix.map_apply, mulMat, Matrix.of_apply,
     ← coeff_map, map_modByMonic _ hΦ, Polynomial.map_mul, Polynomial.map_pow, map_X]
-
-private lemma sum_C_mul_C_mul_X_pow {R : Type*} [CommRing R] {d : ℕ}
-    (f g : Fin d → R) (n : ℕ) :
-    ∑ x : Fin d, C (f x) * (C (g x) * X ^ n) =
-      C (∑ j : Fin d, g j * f j) * X ^ n := by
-  rw [map_sum, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [map_mul]
-  ring
 
 private lemma mulMat_det_ne_zero_of_irred {K : Type*} [Field K] {d : ℕ} (hd : 0 < d)
     {ψ δ : K[X]} (hψ_mon : ψ.Monic) (hψ_irr : Irreducible ψ) (hψ_deg : ψ.natDegree = d)
@@ -512,9 +502,7 @@ private lemma mulMat_det_ne_zero_of_irred {K : Type*} [Field K] {d : ℕ} (hd : 
       have h1 : AdjoinRoot.mk ψ (V * X ^ k.val %ₘ ψ) = AdjoinRoot.mk ψ (V * X ^ k.val) := by
         rw [← AdjoinRoot.modByMonicHom_mk hψ_mon, AdjoinRoot.mk_leftInverse hψ_mon]
       have h2 : ∑ j : Fin d, C (M_V j k) * (δ * X ^ j.val) =
-          δ * ∑ j : Fin d, C (M_V j k) * X ^ j.val := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ => by ring
+          δ * ∑ j : Fin d, C (M_V j k) * X ^ j.val := by sum_ring
       rw [h2, map_mul, ← hV_exp, h1, ← map_mul]
       have hkey : δ * (V * X ^ k.val) - X ^ k.val = -(ψ * (U * X ^ k.val)) := by
         calc δ * (V * X ^ k.val) - X ^ k.val
@@ -545,7 +533,7 @@ private lemma mulMat_det_ne_zero_of_irred {K : Type*} [Field K] {d : ℕ} (hd : 
       refine Finset.sum_congr rfl fun r _ => ?_
       rw [← map_sum]
       congr 1
-      exact sum_C_mul_C_mul_X_pow (fun j => M_V j k) (fun j => M_δ r j) r.val
+      sum_ring [map_sum, map_mul]
     rw [hstep_sum] at hmk
     have hmod_eq := (modByMonic_eq_iff_mk_eq hψ_mon).mpr hmk
     have hlhs_deg : (∑ r : Fin d, C (∑ j : Fin d, M_δ r j * M_V j k) * X ^ r.val) %ₘ ψ =
