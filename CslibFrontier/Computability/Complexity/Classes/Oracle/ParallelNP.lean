@@ -1309,13 +1309,6 @@ private theorem computableInPolyTime_wagnerBlock {α : Type} {enc : α ↪ List 
     ComputableInPolyTime
       (fun x : α × ℕ => gapBoost (shiftCNF (stride x.1) x.2 (redW x)) x.2)
       (encProd enc encUnary) encCNF := by
-  have _ : ComputableInPolyTime (fun x : α × ℕ => stride x.1) (encProd enc encUnary) encNat :=
-    hstride.comp (.fst _ _)
-  have _ : ComputableInPolyTime (fun x : α × ℕ => x.2) (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (.snd _ _)
-  have _ : ComputableInPolyTime redW (encProd enc encUnary)
-      (encList (encList (encProd encNat encBool))) :=
-    hredW_u.of_enc_eq fun _ => rfl
   have _ := computableInPolyTime_boostClause
   refine (by realize_ppt : ComputableInPolyTime
     (fun x : α × ℕ =>
@@ -1497,12 +1490,9 @@ theorem OddMaxSAT_PNPLogComplete : PolyTimeComplete @PNPLog encCNF OddMaxSAT := 
       if (totalClauses a).testBit 0 then [[(numBlocks a, true)]] else []
   have hnumBlocks : ComputableInPolyTime numBlocks enc encUnary := by
     realize_ppt [numBlocks]
-  have hstride : ComputableInPolyTime stride enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  have hstride : ComputableInPolyTime stride enc encNat := by realize_ppt [stride]
   have hredW_u : ComputableInPolyTime (fun x : α × ℕ => redW x)
-      (encProd enc encUnary) encCNF :=
-    hredW.comp ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
+      (encProd enc encUnary) encCNF := by realize_ppt
   have hblockCNF : ComputableInPolyTime blockCNF (encProd enc encUnary) encCNF :=
     computableInPolyTime_wagnerBlock hstride hredW_u
   have hF : ComputableInPolyTime F enc encCNF := by
