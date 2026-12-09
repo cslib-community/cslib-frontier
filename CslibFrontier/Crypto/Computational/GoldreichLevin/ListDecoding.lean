@@ -527,14 +527,6 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
   have hγ : 0 ≤ γ := by positivity
   let E : ℝ := 2 * Real.exp (-(m * γ ^ 2) / 2)
   have hE_nonneg : 0 ≤ E := by positivity
-  have hsub :
-      {samples : Fin m → BitString n |
-          ∃ x ∈ C,
-            γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} ⊆
-        ⋃ x ∈ C,
-          {samples : Fin m → BitString n |
-            γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} :=
-    fun _ ⟨_, hx, hdev⟩ => Set.mem_biUnion hx hdev
   have hexp_eq : -((m : ℝ) * γ ^ 2) / 2 = -((k + 3 : ℕ) : ℝ) := by
     dsimp [m, γ, k, pruneSampleCount]
     push_cast
@@ -556,8 +548,7 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
   calc
     _ ≤ (C.card : ℝ≥0∞) * ENNReal.ofReal E :=
         MeasureTheory.measure_le_card_mul _ C
-          (fun x _ => empiricalHits_div_sub_agreement_ge_le predictor x hγ)
-          fun _ h => let ⟨x, hx, hdev⟩ := Set.mem_iUnion₂.mp (hsub h); ⟨x, hx, hdev⟩
+          (fun x _ => empiricalHits_div_sub_agreement_ge_le predictor x hγ) fun _ h => h
     _ = ENNReal.ofReal ((C.card : ℝ) * E) := by
         rw [ENNReal.ofReal_mul (Nat.cast_nonneg C.card), ENNReal.ofReal_natCast]
     _ ≤ ENNReal.ofReal (1 / 4) := ENNReal.ofReal_le_ofReal hprod

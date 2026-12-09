@@ -185,7 +185,8 @@ private theorem bot_family_bucket_bad_le {c U N m mult : ℕ} (hth : whpThreshol
         (#(sets i) : ℝ) / (numBucketsWhp N : ℝ))
     linarith only [hgt, hcap, hmu_le, habs]
   refine (MeasureTheory.measure_le_card_mul _ Finset.univ (fun p _ => hsingle p) ?_).trans ?_
-  · rintro _ ⟨i, b, hb, hgt⟩; exact ⟨(i, ⟨b, hb⟩), Finset.mem_univ _, hgt⟩
+  · rintro _ ⟨i, b, hb, hgt⟩
+    exact ⟨(i, ⟨b, hb⟩), Finset.mem_univ _, hgt⟩
   · rw [card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
     have hM := numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     exact mul_inv_two_pow_sMaxWhp_le hth (by nlinarith)
