@@ -70,8 +70,9 @@ multi-tape oracle machine model, and proves three structural results:
    `T(n) + 2` independent runs of a zero-error decider for `O`, tracking whether every queried step
    received a definitive `some b` answer. Zero-error soundness prevents any false positive on
    non-members, a union bound over at most `T(n)` queries gives acceptance probability at least
-   `3 / 8` on members, and two independent runs (`repeatAny`) boost acceptance to at least
-   `39 / 64 > 1 / 2` (`RPWithOracle_eq_RP_of_mem_ZPP`). Conversely, any language low for `RP`,
+   `3 / 8 ≥ 1 / 3` on members, and three independent runs (`repeatAny` via
+   `decidesWithOneSidedError_repeatAny_of_inv_bound`) boost acceptance to at least `1 / 2`
+   (`RPWithOracle_eq_RP_of_mem_ZPP`). Conversely, any language low for `RP`,
    `ZPP`, or `P ⊆ ZPP` must belong to `ZPP` (`RPWithOracle_eq_RP_iff`, `ZPPWithOracle_eq_ZPP_iff`,
    `PWithOracle_subset_ZPP_iff`).
 
@@ -1109,51 +1110,6 @@ private theorem three_mul_two_pow_le_four_mul_card_zppSimVerifier {O : Set (List
   dsimp only [n, Spoly] at hpart h4
   omega
 
-/-- Two independent OR-repeated trials boost one-sided acceptance from `≥ 3 / 8` to
-`≥ 39 / 64 > 1 / 2` while preserving zero false positives. -/
-private theorem decidesWithOneSidedError_repeatAny_two_of_three_eighths {enc : α ↪ List Bool}
-    {q : Polynomial ℕ} {W : α × List Bool → Bool} {L : Set α}
-    (hW_yes : ∀ a ∈ L, 3 * 2 ^ q.eval (enc a).length ≤ 8 * acceptCount W a (q.eval (enc a).length))
-    (hW_no : ∀ a ∉ L, ∀ x : BitString (q.eval (enc a).length), W (a, List.ofFn x) = false) :
-    DecidesWithOneSidedError enc (2 * q) (repeatAny enc 2 q W) L := by
-  intro a
-  have hlen_two : (2 * q).eval (enc a).length =
-      (2 : Polynomial ℕ).eval (enc a).length * q.eval (enc a).length :=
-    Polynomial.eval_mul
-  constructor
-  · intro ha
-    have hrej : 8 * (univ.filter fun x : Fin (q.eval (enc a).length) → Bool =>
-          W (a, List.ofFn x) = false).card ≤ 5 * 2 ^ q.eval (enc a).length := by
-      have hsum :=
-        acceptCount_add_card_filter_eq_false (V := W) (a := a) (n := q.eval (enc a).length)
-      have hyes := hW_yes a ha
-      omega
-    have hrep := card_filter_repeatAny_eq_false (enc := enc) (q := 2) (p := q) (V := W) a
-    rw [Polynomial.eval_ofNat] at hrep
-    have hrep_bound :
-        64 * (univ.filter fun y : Fin (2 * q.eval (enc a).length) → Bool =>
-            repeatAny enc 2 q W (a, List.ofFn y) = false).card ≤
-          25 * 2 ^ (2 * q.eval (enc a).length) := by
-      rw [hrep]
-      calc 64 * ((univ.filter fun x : Fin (q.eval (enc a).length) → Bool =>
-              W (a, List.ofFn x) = false).card) ^ 2
-          = (8 * (univ.filter fun x : Fin (q.eval (enc a).length) → Bool =>
-              W (a, List.ofFn x) = false).card) ^ 2 := by ring
-        _ ≤ (5 * 2 ^ q.eval (enc a).length) ^ 2 := Nat.pow_le_pow_left hrej 2
-        _ = 25 * 2 ^ (2 * q.eval (enc a).length) := by
-            rw [mul_pow, ← pow_mul, Nat.mul_comm _ 2]; ring
-    have hsum := acceptCount_add_card_filter_eq_false (V := repeatAny enc 2 q W)
-      (a := a) (n := 2 * q.eval (enc a).length)
-    rw [hlen_two, Polynomial.eval_ofNat]
-    omega
-  · intro ha y
-    let y' : BitString ((2 : Polynomial ℕ).eval (enc a).length * q.eval (enc a).length) :=
-      fun i => y (i.cast hlen_two.symm)
-    have hy' : List.ofFn y' = List.ofFn y := (List.ofFn_congr hlen_two y).symm
-    rw [← hy', ← Bool.not_eq_true, repeatAny_ofFn_eq_true_iff]
-    rintro ⟨i, hi⟩
-    exact Bool.false_ne_true ((hW_no a ha (BitString.block y' i)).symm.trans hi)
-
 /-- **`RP^{ZPP} = RP`** [Gill][Gill1977], [Zachos][Zachos1988]: any oracle in `ZPP` adds zero
 power to `RP`, for every instance encoding. -/
 theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encBits)
@@ -1185,27 +1141,27 @@ theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encB
       funext fun _ => rfl
     rw [hlo] at hr
     simpa only [encBool_apply, List.headD_cons] using congrArg (fun w => w.headD false) hr
-  refine ⟨2 * (p + Spoly), repeatAny enc 2 (p + Spoly) Wsim,
-    computableInPolyTime_repeatAny hWsim 2 (p + Spoly),
-    decidesWithOneSidedError_repeatAny_two_of_three_eighths (fun a ha => ?_) (fun a ha =>
+  refine ⟨3 * (p + Spoly), repeatAny enc 3 (p + Spoly) Wsim,
+    computableInPolyTime_repeatAny hWsim 3 (p + Spoly),
+    decidesWithOneSidedError_repeatAny_of_inv_bound enc (q := 3) (fun a ha => ?_) (fun a ha =>
       zppSimVerifier_false_of_notMem machine hVO_dec (htrue_out a) ((hL a).2 ha))⟩
   set mr := p.eval (enc a).length
   set ms := Spoly.eval (enc a).length
   have hlen_add : (p + Spoly).eval (enc a).length = mr + ms := Polynomial.eval_add
-  rw [hlen_add, acceptCount]
-  have hsum_ge :
-      3 * 2 ^ ms * acceptCount V a mr ≤
-        4 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = true).card :=
+  rw [hlen_add, Polynomial.eval_ofNat, acceptCount]
+  set acc := (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = true).card
+  have hsum_ge : 3 * 2 ^ ms * acceptCount V a mr ≤ 4 * acc :=
     mul_two_pow_mul_card_filter_le (fun r => V (a, List.ofFn r) = true)
       (fun w => Wsim (a, w) = true) fun r hr =>
         three_mul_two_pow_le_four_mul_card_zppSimVerifier machine hVO_dec r (htrue_out a r) hr
-  calc 3 * 2 ^ (mr + ms) = 3 * 2 ^ ms * 2 ^ mr := by rw [pow_add]; ring
-    _ ≤ 3 * 2 ^ ms * (2 * acceptCount V a mr) := Nat.mul_le_mul_left _ ((hL a).1 ha)
-    _ = 2 * (3 * 2 ^ ms * acceptCount V a mr) := by ring
-    _ ≤ 2 * (4 * (univ.filter fun x : Fin (mr + ms) → Bool =>
-          Wsim (a, List.ofFn x) = true).card) := Nat.mul_le_mul_left 2 hsum_ge
-    _ = 8 * (univ.filter fun x : Fin (mr + ms) → Bool =>
-          Wsim (a, List.ofFn x) = true).card := by ring
+  have h38 : 3 * 2 ^ (mr + ms) ≤ 8 * acc := by
+    calc 3 * 2 ^ (mr + ms) = 3 * 2 ^ ms * 2 ^ mr := by
+          rw [pow_add, Nat.mul_comm (2 ^ mr), mul_assoc]
+      _ ≤ 3 * 2 ^ ms * (2 * acceptCount V a mr) := Nat.mul_le_mul_left _ ((hL a).1 ha)
+      _ = 2 * (3 * 2 ^ ms * acceptCount V a mr) := by ring
+      _ ≤ 2 * (4 * acc) := Nat.mul_le_mul_left 2 hsum_ge
+      _ = 8 * acc := by ring
+  omega
 
 /-- **`coRP^{ZPP} = coRP`** [Gill][Gill1977], [Zachos][Zachos1988]. -/
 theorem coRPWithOracle_eq_coRP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encBits)
