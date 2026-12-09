@@ -207,18 +207,22 @@ five seconds and the largest decrease. Compare warm PRs, cold pin builds, merge 
 publication before setting the repository variable `SDK_CLEANUP_MIN_GIB`. Keep margin for short
 peaks between samples. Unset the variable to restore the default.
 
-## Runner for `main`, merge-group and docs builds
+## Runner for `main`, merge-group, pull-request and docs builds
 
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
-`merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. The `docs`
+`merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
+`pull_request` run from a branch of this repository likewise runs on the runner named by
+`PR_BUILD_RUNNER` when set. GitHub does not pass repository variables to `pull_request` runs from
+forks, so those stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
---body cslib-ubuntu-24.04-8core`). Pull requests, manual runs of `lean_action_ci.yml`, non-`main`
-runs of `docs.yml`, and events whose variable is unset always use the standard `ubuntu-24.04`
-runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
+--body cslib-ubuntu-24.04-8core`). Pull requests from forks, manual runs of `lean_action_ci.yml`,
+non-`main` runs of `docs.yml`, and events whose variable is unset always use the standard
+`ubuntu-24.04` runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
 faster one publishes caches for more landed commits; setting `MERGE_GROUP_RUNNER` likewise drains
-queued merge batches sooner when queue wait rises; setting `DOCS_BUILD_RUNNER` speeds up uncached
+queued merge batches sooner when queue wait rises; setting `PR_BUILD_RUNNER` shortens
+pull-request builds; setting `DOCS_BUILD_RUNNER` speeds up uncached
 `doc-gen4` generation across the library and its dependencies. The cache keys depend on the
 operating system, architecture and base image family (`ImageOS`), not the runner size or image
 patch version, so standard and larger runners share `.lake` snapshots, Guide dependency caches and
@@ -227,8 +231,9 @@ merge-group handoffs.
 Larger runners are billed per minute even in public repositories. If the organization's Actions
 budget is exhausted or the runner is unavailable, the job fails before a runner is allocated:
 `main` shows a failed run and publishes no cache, a `docs` run fails without deploying, and merge
-groups stall until `MERGE_GROUP_RUNNER` is deleted. Delete a variable (`gh variable delete
-MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
+groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
+repository until `PR_BUILD_RUNNER` is deleted. Delete a variable (`gh variable delete MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER`,
+`PR_BUILD_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
 standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
@@ -265,6 +270,15 @@ the job does not use the volume, and warns, when less than 30 GiB is free
 Without a volume, and on every other event, the job runs the same steps as with the variable
 unset. To start over, delete the variable, or change `CACHE_RECOVERY_GENERATION`, which is part of
 the key.
+
+With the variable set to `all`, merge groups read the volume as well
+([#10370](https://github.com/cslib-community/cslib-frontier/issues/10370)). A merge-group job
+mounts a copy only if it has a marker, and then skips the packages and Mathlib downloads like a
+push. Otherwise it leaves the volume as it found it and runs the usual steps. It writes no
+marker, and the runner discards whatever it leaves on the volume. Its ancestor handoff still
+replaces `.lake/build`: the copy is what a `main` job built, usually several commits back, and
+the handoff comes from a merge group just ahead in the queue. Each job's `LAKE_VOLUME {…}` line
+gives the copy's commit and age, to compare with the distance the handoff step logs.
 
 A report-only probe ran on both profiles from December 7 to 9, 2026: 142 of 170 `main` jobs and
 510 of 617 merge-group jobs found what an earlier `main` job had written (20 of the 28 `main`

@@ -257,11 +257,13 @@ jobs:
   lean-checks:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
-    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, and merge groups run
-    # on MERGE_GROUP_RUNNER when set; larger runners are billed even in public repositories. Pull
-    # requests, manual runs, and events whose variable is unset always use the standard runner.
-    # Delete either variable to return to `ubuntu-24.04` without a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
+    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, merge groups on
+    # MERGE_GROUP_RUNNER when set, and pull requests from branches of this repository on
+    # PR_BUILD_RUNNER when set; larger runners are billed even in public repositories. Pull
+    # requests from forks (GitHub passes them no repository variables), manual runs, and events
+    # whose variable is unset always use the standard runner. Delete a variable to return to
+    # `ubuntu-24.04` without a commit (scripts/cache/README.md).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
       # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
@@ -287,22 +289,25 @@ jobs:
         id: disk-sample
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py start
-      # With the repository variable LAKE_CACHE_VOLUME set to `main`, a push to `main` keeps `.lake`
-      # on the runner's cache volume, which only `main` jobs may commit (#12122,
+      # With the repository variable LAKE_CACHE_VOLUME set to `main` or `all`, a push to `main`
+      # keeps `.lake` on the runner's cache volume, which only `main` jobs may commit (#12122,
       # scripts/cache/README.md). After a hit the packages restore below only looks the entry up
       # and the Mathlib download is skipped; a missing entry is saved again from the volume's
-      # packages. Without a volume, or after a miss, the job runs the same steps as with the
-      # variable unset. Delete the variable to turn it off.
+      # packages. With `all`, a merge group uses a complete copy that `main` left and otherwise
+      # leaves the volume alone (#10370). Without a volume, or after a miss, the job runs the
+      # same steps as with the variable unset. Delete the variable to turn it off.
       - name: Attach .lake from the runner's cache volume
         id: lake-volume
         if: >-
-          vars.LAKE_CACHE_VOLUME == 'main' &&
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          ((vars.LAKE_CACHE_VOLUME == 'main' || vars.LAKE_CACHE_VOLUME == 'all') &&
+             github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+           vars.LAKE_CACHE_VOLUME == 'all' && github.event_name == 'merge_group') &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
         continue-on-error: true
         env:
           LAKE_VOLUME_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
           LAKE_VOLUME_MIN_FREE_GIB: ${{ vars.LAKE_VOLUME_MIN_FREE_GIB }}
+          LAKE_VOLUME_READ_ONLY: ${{ github.event_name == 'merge_group' }}
         run: python3 -B scripts/ci/lake_volume.py attach
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
@@ -858,11 +863,12 @@ jobs:
           retention-days: 2
           if-no-files-found: error
       # The copy on the cache volume counts for later jobs only with this marker: the build
-      # succeeded and `.lake/packages` is complete, as for the packages entry above.
+      # succeeded and `.lake/packages` is complete, as for the packages entry above. Merge groups
+      # write none: the runner discards what they leave on the volume.
       - name: Mark .lake on the cache volume complete
         if: >-
-          steps.lake-volume.outputs.attached == 'true' &&
-          (steps.build.outcome == 'success' || steps.build-fail-fast.outcome == 'success') &&
+          github.event_name == 'push' &&
+          steps.lake-volume.outputs.attached == 'true' && steps.build.outcome == 'success' &&
           (steps.lake-volume.outputs.hit == 'true' ||
            steps.packages-cache.outputs.cache-hit == 'true' ||
            steps.mathlib-cache.outputs.restored == 'true')
