@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Header
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Queries
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Complete per-record candidate consumption

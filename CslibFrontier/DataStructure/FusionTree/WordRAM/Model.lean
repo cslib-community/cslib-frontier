@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.FusionTree.Tree
 public import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 
 /-!

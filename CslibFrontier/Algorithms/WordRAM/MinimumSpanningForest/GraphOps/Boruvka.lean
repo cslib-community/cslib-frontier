@@ -860,8 +860,7 @@ private theorem boruvkaSelectProg_word_spec {w n m edgeBase minIdxBase : ℕ} {s
     (by omega) (by fits) (fits_edges_succ h16 hin_lt hfit)
   obtain ⟨res, s', -, -, hcol_eq, -, _, hlen_le, hfr', hwf', selIdxs, hsl_len, hnd, hvals,
     hsrc, hcov⟩ := hcol.2.exists_eq
-  refine ⟨hcol.1, ?_⟩
-  apply Memory.FramedTriple.drop_fresh
+  refine ⟨hcol.1, Memory.FramedTriple.drop_fresh ?_⟩
   unfold boruvkaSelectProg
   framed_triple
   exact ⟨rfl, hlen_le, by

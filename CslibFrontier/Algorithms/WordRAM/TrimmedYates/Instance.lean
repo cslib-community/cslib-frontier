@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.Computability.WordRAM.InputArray
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Sparse set-function entries and problem instances for trimmed Yates

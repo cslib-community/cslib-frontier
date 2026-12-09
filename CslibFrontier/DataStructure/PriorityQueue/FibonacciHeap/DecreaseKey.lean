@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Fibonacci-heap `decreaseKey` over a record of named cells

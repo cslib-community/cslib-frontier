@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Input
 public import CslibFrontier.Computability.WordRAM.PreservesMask
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Word-RAM Memory and Register Layout for Aho–Corasick

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Flat programs from graded memory-client realizations

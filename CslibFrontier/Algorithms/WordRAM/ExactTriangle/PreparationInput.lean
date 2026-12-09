@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.PowClog
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -196,7 +195,6 @@ theorem exec_at {n D g p A W : ℕ} (values : List ℤ)
         (Instances.timeBound n D p K (numPieces n D g) - 1) ∧
       Instances.Output n D g p (fun q => values.getD q 0) initial y := by
   obtain ⟨hmag, hbudget⟩ := fits_at_width n D g p A
-  dsimp only [Instances.budget, Catalogue.budget] at hbudget
   have hmod : GenericRAM.Signed.Fits (Nat.clog 2 (envelope n D g p A) + 1) (p : ℤ) :=
     hmag.of_natAbs_le (by simp only [Int.natAbs_natCast]; omega)
   have hvalues (q : ℕ) (hq : q < 3 * (n * n)) :

@@ -81,9 +81,9 @@ private theorem emitFields_exec {w r k : ℕ} [NeZero k] (out one : Fin r) (fiel
       writeWords_add_fin d.mem (d.regs out) (fun j => d.regs (fields j)) ⟨i.val, hi⟩
   · exact fun i hi => (Function.update_of_ne hi _ _).trans (hf i hi)
   · intro a ha
-    refine (congrFun hm a).trans (writeWords_of_not_owns fun h => ?_)
-    dsimp only [Block.Owns] at h
-    omega
+    exact (congrFun hm a).trans (writeWords_of_not_owns (by
+      change ¬(d.regs out ≤ a ∧ a < d.regs out + k)
+      omega))
 
 private theorem append_exec {w r n : ℕ} (g : Fin 9 ↪ Fin r) (x : Option (Fin n)) (y : Fin n)
     (yes : Bool) (d : Data r) (hx : ∀ i ∈ x, d.regs (g 1) = i.val)

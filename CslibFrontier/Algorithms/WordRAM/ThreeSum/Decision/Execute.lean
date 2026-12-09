@@ -14,7 +14,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorCost
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Composing initialized ordinary 3SUM with the native visitor

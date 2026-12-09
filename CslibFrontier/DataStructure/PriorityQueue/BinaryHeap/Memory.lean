@@ -13,7 +13,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Order
 public import CslibFrontier.DataStructure.StateTransition.Refinement
 public import Mathlib.Data.Nat.Log
 public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
