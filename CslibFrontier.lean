@@ -2326,6 +2326,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactTimeLayer
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Incidence
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreStep
+public import CslibFrontier.Computability.WordRAM.Tape.Structured
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCycleWords
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 public import CslibFrontier.Computability.Streaming.MultiPass
@@ -13418,6 +13419,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.Helpers
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkTable
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
+public import CslibFrontier.Computability.WordRAM.Tape.Randomized
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.MildHardness
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
