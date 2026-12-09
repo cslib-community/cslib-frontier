@@ -102,11 +102,13 @@ private theorem eq_of_mem_searchLengths {k n : ℕ} (hn : n ∈ searchLengths) (
 /-- Every length beyond `s_m` lies in `(s_k, s_{k+1}]` for some `k ≥ m`. -/
 private theorem exists_stage_lt_le {m n : ℕ} (h : stage m < n) :
     ∃ k, m ≤ k ∧ stage k < n ∧ n ≤ stage (k + 1) := by
-  set K := Nat.clog 2 (Nat.clog 2 n)
-  have hK : n ≤ stage K := le_stage_iff.2 le_rfl
+  obtain ⟨⟨K, hKeq⟩, hK⟩ := (isLeast_stageCeil n).1
+  rw [← hKeq] at hK
   have hmK : m < K := stage_strictMono.lt_iff_lt.1 (h.trans_le hK)
   refine ⟨K - 1, by omega, lt_of_not_ge fun h' => ?_, by rwa [Nat.sub_add_cancel (by omega)]⟩
-  have := le_stage_iff.1 h'
+  have := (isLeast_stageCeil n).2 ⟨⟨K - 1, rfl⟩, h'⟩
+  rw [← hKeq] at this
+  have := stage_strictMono.le_iff_le.1 this
   omega
 
 /-! ### Oracles defined up to a length -/
