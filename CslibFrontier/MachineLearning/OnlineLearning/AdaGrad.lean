@@ -521,9 +521,7 @@ theorem adaGradDiag_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace
     have hrhs : ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(s (m + 1) i) +
         ∑ i : ι, γ * (√(s (m + 1) i) - √ε) =
         ∑ i : ι, ((D i) ^ 2 / (2 * γ) + γ) * √(s (m + 1) i) - γ * (Fintype.card ι : ℝ) * √ε := by
-      simp only [mul_sub, add_mul, sum_sub_distrib, sum_add_distrib, sum_const, card_univ,
-        nsmul_eq_mul]
-      ring
+      sum_ring [mul_sub]
     linarith
 
 /-- **Optimally scaled general diagonal `AdaGrad` on an `ℓ∞`-bounded convex domain**: whenever

@@ -152,13 +152,10 @@ private theorem sum_sum_sub_sq (L m : ℝ) (f₁ f₂ : (Fin k → α) → ℝ)
         2 * L * ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * (f₃ x y * f₂ y) -
         2 * m * ∑ x, (iid p k x).toReal * f₁ x - 2 * m * ∑ y, (iid q k y).toReal * f₂ y +
         2 * L * m * ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * f₃ x y := by
-  have hmul : (∑ x, (iid p k x).toReal * f₁ x) * ∑ y, (iid q k y).toReal * f₂ y =
-      ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * (f₁ x * f₂ y) := by sum_ring
-  have hm : m ^ 2 = ∑ x, ∑ y, (iid p k x).toReal * (iid q k y).toReal * m ^ 2 := by
-    rw [sum_sum_left, ← sum_mul, sum_toReal, one_mul]
-  rw [hmul, ← sum_sum_left p q k (fun x => f₁ x ^ 2), ← sum_sum_right p q k (fun y => f₂ y ^ 2),
-    ← sum_sum_left p q k f₁, ← sum_sum_right p q k f₂]
-  conv_rhs => rw [hm]
+  rw [Finset.sum_mul_sum, ← sum_sum_left p q k (fun x => f₁ x ^ 2),
+    ← sum_sum_right p q k (fun y => f₂ y ^ 2), ← sum_sum_left p q k f₁, ← sum_sum_right p q k f₂,
+    show m ^ 2 = (∑ y, (iid q k y).toReal) * (∑ x, (iid p k x).toReal) * m ^ 2 by
+      rw [sum_toReal, sum_toReal, one_mul, one_mul]]
   sum_ring
 
 /-- **Mean of the collision statistic**: for `k` independent samples of each of `p` and `q`, the

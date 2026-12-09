@@ -160,11 +160,10 @@ theorem weighted_discrepancy_eq_of_ge_half [Fintype α] {H : ι → α → Bool}
     have hmul_sign : BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) =
         w a₁ + ∑ a ∈ Finset.univ.erase a₁,
           w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) := by
-      rw [hsplit]
-      conv_rhs =>
-        lhs
-        rw [← mul_one (w a₁), ← BitString.signVal_mul_self (H i a₁)]
-      sum_ring
+      rw [hsplit, mul_add, ← mul_assoc, mul_comm (BitString.signVal _) (w a₁), mul_assoc,
+        BitString.signVal_mul_self, mul_one, Finset.mul_sum]
+      congr 1
+      refine Finset.sum_congr rfl fun a _ => by ring
     have hnonneg : 0 ≤ BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) := by
       rw [hmul_sign]
       have hbound : -(1 - w a₁) ≤
