@@ -45,8 +45,7 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   `Cslib.WordRAM.FourRussians.demonicGrow_memInsert`: table insertion and demonic-growth lifting.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
-* `Cslib.WordRAM.FourRussians.expandCode_not_readsWidth_of`,
-  `Cslib.WordRAM.FourRussians.expandCode_traceExec`,
+* `Cslib.WordRAM.FourRussians.expandCode_traceExec`,
   `Cslib.WordRAM.FourRussians.expandCode_execBounded`,
   `Cslib.WordRAM.FourRussians.expandCode_execRandBounded_inv`,
   `Cslib.WordRAM.FourRussians.expandCode_execCodeDist_inv`,
@@ -277,20 +276,6 @@ registers along `liftReg`. -/
       (expandCode compileOp liftReg neg)
   | .loop t body => .loop (t.rename liftReg) (expandCode compileOp liftReg body)
   | .loopUntil t body => .loopUntil (t.rename liftReg) (expandCode compileOp liftReg body)
-
-/-- Preserve `¬ReadsWidth` across `expandCode` whenever `compileOp` preserves it. -/
-theorem expandCode_not_readsWidth_of {B B' : Basis} {r r' : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} {c : Code B r}
-    (hc : ¬c.ReadsWidth) (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth) :
-    ¬(expandCode compileOp liftReg c).ReadsWidth := by
-  induction c with
-  | skip | rand => exact id
-  | op o => exact hOp o hc
-  | seq _ _ ih1 ih2 =>
-    exact not_or.mpr ⟨ih1 (fun h => hc (Or.inl h)), ih2 (fun h => hc (Or.inr h))⟩
-  | branch _ _ _ ih1 ih2 =>
-    exact not_or.mpr ⟨ih1 (fun h => hc (Or.inl h)), ih2 (fun h => hc (Or.inr h))⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih hc
 
 /-- General resizable code expansion replacing `.op o` by `compileOp o` and `.grow dst` by
 `compileGrow dst`, and renaming conditions and `rand` registers along `liftReg`. -/
