@@ -28,6 +28,8 @@ combines the two.
 
 * `Cslib.Complexity.EgidyGlasserPleyer.lemma64`: the statement `Lemma64` holds.
 * `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ`: Theorem 58.
+* `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_prefixSearchProblem`: its
+  witness, `S′^O ∈ TFNP^O \ FP^O` relative to an oracle with Q′.
 
 ## References
 
@@ -47,15 +49,23 @@ theorem lemma64 : Lemma64 := fun _ ht j hj hjΔ => by
   obtain ⟨w', d, hext, hs⟩ := ht.exists_safe_update_delta hj hjΔ
   exact ⟨w', d, hext, (hs.toValid.delta_mem (i := j) (by simp)).2, hs⟩
 
-/-- **Theorem 58** [EgidyGlasserPleyer2026]: there is an oracle `O` relative to which Q′ holds and Q
-fails. The witness is the total search problem `S′^O`: it is in `TFNP` relative to `O`, its
-solutions have length `l(|x|) = min(|x|, ⌈log₂ |x|⌉²)` (so it is in the source's `TFNP′`), and it is
-not solvable in polynomial time relative to `O`. -/
+/-- **Theorem 58** [EgidyGlasserPleyer2026]: there is an oracle relative to which Q′ holds and Q
+fails, so no relativizing proof shows that Q′ implies Q. -/
 theorem exists_oracle_propositionQ'_not_propositionQ :
-    ∃ O : Set (List Bool), PropositionQ' O ∧ ¬ PropositionQ O ∧
+    ∃ O : Set (List Bool), PropositionQ' O ∧ ¬ PropositionQ O := by
+  obtain ⟨O, hQ', hQ, -⟩ := exists_oracle_propositionQ'_not_propositionQ_of_lemma64 lemma64
+  exact ⟨O, hQ', hQ⟩
+
+/-- **The witness of Theorem 58** [EgidyGlasserPleyer2026]: relative to an oracle `O` with Q′, the
+search problem `S′^O` is total and in `TFNP` relative to `O` but not solvable in polynomial time
+relative to `O`; by `propositionQ_iff_TFNP_subset_FPSearch` this refutes Q. Its solutions have
+length `l(|x|) = min(|x|, ⌈log₂ |x|⌉²)` for every oracle (`length_eq_of_prefixSearchProblem`), so
+`S′^O` is in the source's `TFNP′`. -/
+theorem exists_oracle_propositionQ'_prefixSearchProblem :
+    ∃ O : Set (List Bool), PropositionQ' O ∧
       prefixSearchProblem O ∈ TFNPWithOracle O encBits ∧
-      (∀ x w, prefixSearchProblem O x w → w.length = solutionLength x.length) ∧
-      prefixSearchProblem O ∉ FPSearchWithOracle O encBits :=
-  exists_oracle_propositionQ'_not_propositionQ_of_lemma64 lemma64
+      prefixSearchProblem O ∉ FPSearchWithOracle O encBits := by
+  obtain ⟨O, hQ', -, hT, -, hF⟩ := exists_oracle_propositionQ'_not_propositionQ_of_lemma64 lemma64
+  exact ⟨O, hQ', hT, hF⟩
 
 end Cslib.Complexity.EgidyGlasserPleyer

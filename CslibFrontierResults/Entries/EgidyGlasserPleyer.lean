@@ -18,12 +18,14 @@ register_result "egp-q-prime-without-q-oracle" where
       locator := "arXiv:2612.11447v1, §3, pp. 15–24" }
   ]
   theorems := [
-    Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ
+    Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ,
+    Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_prefixSearchProblem
   ]
   review := .recorded
-  scope := "Theorem 58: an oracle O with Q′ relative to O, Q failing relative to O, and the search \
-    problem S′^O in TFNP relative to O with solutions of length min(n, ⌈log₂ n⌉²), but not \
-    solvable in polynomial time relative to O. Q and Q′ are the library's PropositionQ and \
+  scope := "Theorem 58: an oracle O with Q′ relative to O and Q failing relative to O (first \
+    theorem); the second gives the witness, the search problem S′^O in TFNP relative to O (its \
+    solutions have length min(n, ⌈log₂ n⌉²) for every oracle) but not solvable in polynomial \
+    time relative to O. Q and Q′ are the library's PropositionQ and \
     PropositionQ' (FFNR). The source's enumerations of polynomial-time oracle transducers and \
     nondeterministic machines are clocked oracle machines, with nondeterministic machines as \
     verifiers whose accepting paths are certificates. Lemma 57 (Glock–Sudakov, ratio 6) is \
