@@ -2929,6 +2929,7 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.B
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree
 public import CslibFrontier.Crypto.Primitives.ByteString.Blocks
 public import CslibFrontier.Computability.GenericRAM.Native.Combinators
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivityFeketeAndLoewnerWhitney
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStackLoop
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Counts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.AuxiliaryTape
@@ -5138,6 +5139,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunGood
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.OrdinaryRing
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.BenesButterflyLinearB2
+public import CslibFrontier.Foundations.GroupTheory.SymplecticGroupsIwasawaPSLAndBruhatBNPair
 public import CslibFrontier.Computability.Complexity.Gradel.Tableau
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMerge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
@@ -13824,6 +13826,7 @@ public import CslibFrontier.Logics.FirstOrder.Projection.Graph
 public import CslibFrontier.Foundations.Data.List.FilterPos
 public import CslibFrontier.Computability.Circuit.Boolean.DuplicateFlags
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0WindowEncoding
+public import CslibFrontier.Foundations.Quantum.RankOneKet
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Counting
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
 public import CslibFrontier.Probability.LampChart.Reports
