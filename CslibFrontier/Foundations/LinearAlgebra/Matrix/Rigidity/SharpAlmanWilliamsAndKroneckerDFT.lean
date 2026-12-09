@@ -23,6 +23,7 @@ import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -771,19 +772,16 @@ private theorem exists_choose_interpolant_ring {K : Type*} [CommRing K] (k t : �
   choose c hc using hbasis
   let S : Finset ℕ := (range (k + t)).filter (k ≤ ·)
   refine ⟨fun j => ∑ u ∈ S, value u * (c u j : K), fun w hw hwt => ?_⟩
-  simp_rw [sum_mul]
-  rw [sum_comm]
+  have hswap : ∑ j : Fin t, (∑ u ∈ S, value u * (c u j : K)) * (w.choose j.val : K) =
+      ∑ u ∈ S, value u * ∑ j : Fin t, (c u j : K) * (w.choose j.val : K) := by sum_ring
   have hterm : ∀ u ∈ S,
-      (∑ j : Fin t, value u * (c u j : K) * (w.choose j.val : K)) =
+      value u * (∑ j : Fin t, (c u j : K) * (w.choose j.val : K)) =
         value u * if w = u then 1 else 0 := fun u _ => by
     have hcast : (∑ j : Fin t, (c u j : K) * (w.choose j.val : K)) =
         ((∑ j : Fin t, c u j * (w.choose j.val : ℤ) : ℤ) : K) := by push_cast; rfl
-    calc (∑ j : Fin t, value u * (c u j : K) * (w.choose j.val : K))
-        = value u * ∑ j : Fin t, (c u j : K) * (w.choose j.val : K) := by
-          rw [mul_sum]; exact sum_congr rfl fun _ _ => mul_assoc _ _ _
-      _ = value u * if w = u then 1 else 0 := by
-          rw [hcast, hc u w hw hwt]; by_cases hwu : w = u <;> simp [hwu]
-  rw [sum_congr rfl hterm, Finset.sum_eq_single w]
+    rw [hcast, hc u w hw hwt]
+    by_cases hwu : w = u <;> simp [hwu]
+  rw [hswap, sum_congr rfl hterm, Finset.sum_eq_single w]
   · simp
   · intro u _ hne; simp [hne.symm]
   · intro hnot; exact absurd (mem_filter.mpr ⟨mem_range.mpr hwt, hw⟩) hnot
@@ -1456,10 +1454,7 @@ private theorem kroneckerDFT_expDrop_mean_le {q n : ℕ} (hq : 2 ≤ q) (hn : 1 
     · exact mul_le_mul_of_nonneg_right (hx_good a ha0) (by positivity)
   have h2 : (∑ a : Fin q, ((1 / (q : ℝ) + γ) * (n : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ))) =
       pStar * (n : ℝ) + γ * ((mulModTotal q r : ℝ) / (q : ℝ)) * (n : ℝ) := by
-    rw [← mul_sum, ← sum_div]
-    dsimp only [pStar, mulModTotal]
-    rw [Nat.cast_sum]
-    field_simp [hq_pos.ne']
+    sum_ring [pStar, mulModTotal, Nat.cast_sum]
   have hM_le : (mulModTotal q r : ℝ) ≤ (q : ℝ) ^ 2 := by exact_mod_cast mulModTotal_le_sq q r
   have h3 : γ * ((mulModTotal q r : ℝ) / (q : ℝ)) ≤ δ / 2 := by
     dsimp only [γ, δ]
@@ -1668,10 +1663,7 @@ private theorem kroneckerDFT_subpoly_mean_shift_le {q n : ℕ} (hq : 2 ≤ q) (h
   set pStar : ℝ := (mulModTotal q r : ℝ) / (q : ℝ) ^ 2
   have hpStar_eq : pStar * (n : ℝ) =
       ∑ a : Fin q, ((n : ℝ) / (q : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ)) := by
-    rw [← mul_sum, ← sum_div]
-    dsimp only [pStar, mulModTotal]
-    rw [Nat.cast_sum]
-    field_simp [hq_pos.ne']
+    sum_ring [pStar, mulModTotal, Nat.cast_sum]
   rw [hpStar_eq, modResidueMean, ← Finset.sum_sub_distrib]
   have h1 : |∑ a : Fin q, ((rowCount a x : ℝ) * ((mulModCount q a r : ℝ) / (q : ℝ)) -
         ((n : ℝ) / (q : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ)))| ≤
@@ -1689,9 +1681,7 @@ private theorem kroneckerDFT_subpoly_mean_shift_le {q n : ℕ} (hq : 2 ≤ q) (h
     · exact mul_le_mul_of_nonneg_right (hx_good a ha0) (by positivity)
   have h3 : (∑ a : Fin q, (τ / (2 * (q : ℝ)) * (n : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ))) =
       τ / (2 * (q : ℝ)) * (n : ℝ) * ((mulModTotal q r : ℝ) / (q : ℝ)) := by
-    rw [← mul_sum, ← sum_div]
-    dsimp only [mulModTotal]
-    rw [Nat.cast_sum]
+    sum_ring [mulModTotal, Nat.cast_sum]
   have hM_le : (mulModTotal q r : ℝ) ≤ (q : ℝ) ^ 2 := by exact_mod_cast mulModTotal_le_sq q r
   have h4 : τ / (2 * (q : ℝ)) * (n : ℝ) * ((mulModTotal q r : ℝ) / (q : ℝ)) ≤
       (τ / 2) * (n : ℝ) := by

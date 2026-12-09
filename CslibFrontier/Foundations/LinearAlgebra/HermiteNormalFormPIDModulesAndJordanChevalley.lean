@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
 public import Mathlib.LinearAlgebra.Eigenspace.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Module.PID
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 
@@ -3128,18 +3129,14 @@ private theorem jordanBlock_cyclic_equiv {K : Type u} [Field K] (μ : K) {k : �
       map_add' := fun a b => by
         rw [← RingHom.map_add]
         congr 1
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Pi.add_apply, Polynomial.C_add, add_mul]
+        sum_ring [Pi.add_apply, Polynomial.C_add]
       map_smul' := fun r c => by
         let p : Polynomial K :=
           ∑ j : Fin (k' + 1), Polynomial.C (c j) * (Polynomial.X - Polynomial.C μ) ^ (k' - j.val)
         have hsum : (∑ j : Fin (k' + 1),
             Polynomial.C ((r • c) j) * (Polynomial.X - Polynomial.C μ) ^ (k' - j.val)) =
             Polynomial.C r * p := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [Pi.smul_apply, smul_eq_mul, Polynomial.C_mul, mul_assoc]
+          sum_ring [p, Pi.smul_apply, smul_eq_mul, Polynomial.C_mul]
         change mkI _ = r • mkI p
         rw [hsum, RingHom.map_mul]
         exact (Algebra.smul_def r (mkI p)).symm }
@@ -3267,12 +3264,7 @@ private theorem jordanBlock_cyclic_equiv {K : Type u} [Field K] (μ : K) {k : �
       (∑ j : Fin (k' + 1),
         Polynomial.C (c j) * (Polynomial.X - Polynomial.C μ) ^ (k' - j.val + 1)) := by
     conv_lhs => arg 1; rw [hX_split]
-    rw [add_mul, Finset.mul_sum, Finset.mul_sum]
-    congr 1
-    · refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Polynomial.C_mul, mul_assoc]
-    · refine Finset.sum_congr rfl fun j _ => ?_
-      rw [pow_succ', mul_left_comm]
+    sum_ring [Polynomial.C_mul, pow_succ']
   have hRHS : ∑ i : Fin (k' + 1), Polynomial.C ((jordanBlockMatrix μ (k' + 1)).mulVec c i) *
         (Polynomial.X - Polynomial.C μ) ^ (k' - i.val) =
       (∑ i : Fin (k' + 1),

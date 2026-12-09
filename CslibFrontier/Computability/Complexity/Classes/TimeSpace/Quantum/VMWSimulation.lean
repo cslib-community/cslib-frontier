@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Tactic.FinCases
@@ -1049,11 +1050,6 @@ private theorem shiftBranchPMF_true (h : ℕ) :
 private theorem pairReadoutPMF_true_toReal {q : ℕ} (hq : 0 < q) (μ : PMF (PairState q)) :
     ((μ.bind (pairReadoutPMF q)) true).toReal =
       1 / 2 + (1 / 2 : ℝ) * (∑ y ∈ onesAt q [0], (signedExpectMat μ y y).re) := by
-  have hsum1 : ∑ st : PairState q, (μ st).toReal = 1 := by
-    have htsum : (∑ st : PairState q, μ st).toReal = 1 := by
-      have h := congrArg ENNReal.toReal (PMF.tsum_coe μ)
-      simpa only [tsum_fintype, ENNReal.toReal_one] using h
-    rw [← htsum, ENNReal.toReal_sum fun st _ => PMF.apply_ne_top μ st]
   have hdiff :
       ((μ.bind (pairReadoutPMF q)) true).toReal -
         (1 / 2 : ℝ) * (∑ st : PairState q, (μ st).toReal) =
@@ -1099,7 +1095,7 @@ private theorem pairReadoutPMF_true_toReal {q : ℕ} (hq : 0 < q) (μ : PMF (Pai
         ring
     simp_rw [hinner]
     rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.mul_sum]
-  rw [hsum1, mul_one] at hdiff
+  rw [mul_comm (1 / 2 : ℝ), Finset.sum_mul, Cslib.Probability.PMF.sum_toReal_mul_const] at hdiff
   linarith
 
 /-- **Exact van Melkebeek–Watson acceptance probability identity:** for every well-formed channel

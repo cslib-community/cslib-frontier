@@ -24,6 +24,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.NumberTheory.Padics.PadicVal.Defs
 
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Nat.Choose.Sum
@@ -404,12 +405,10 @@ private theorem exists_choose_boolMonom_sum {n d : ℕ} (c₀ : ℕ)
           rw [sum_mul]
           refine sum_congr rfl fun B hB => ?_
           rw [(mem_filter.mp hB).right]
-        rw [sum_congr rfl hterm, sum_comm]
-        refine sum_congr rfl fun B' _ => ?_
-        rw [sum_mul]
-      rw [hpos_eq, ← sum_add_distrib]
-      refine sum_congr rfl fun B' _ => ?_
-      simp only [b', add_mul]
+        rw [sum_congr rfl hterm]
+        sum_ring
+      rw [hpos_eq]
+      sum_ring [b']
 
 private theorem lucas_prime_pow_zero_iff {p n e d : ℕ} [hp : Fact p.Prime]
     (P : MvPolynomial (Fin n) (ZMod (p ^ e))) (hdeg : P.totalDegree ≤ d) :
@@ -1335,16 +1334,12 @@ private theorem cycP_indicator_expansion {p n : ℕ} [hp : Fact p.Prime]
         _ = (-1 : CycPow p 1) ^ (𝒯.card - J.card) * ζ ^ (a * (c₀ + ∑ B ∈ J, b B)) := by
             rw [← pow_add, ← mul_add]
     rw [sum_congr rfl hprod, sum_comm]
-    have hZcast : (p : CycPow p 1) * (Z 𝒯 : CycPow p 1) =
-        ∑ J ∈ 𝒯.powerset, (-1 : CycPow p 1) ^ (𝒯.card - J.card) *
-          (if p ∣ c₀ + ∑ B ∈ J, b B then (p : CycPow p 1) else 0) := by
-      simp only [Z, Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
-        mul_sum]
-      refine sum_congr rfl fun J _ => ?_
-      split_ifs <;> simp [mul_comm]
-    rw [hZcast]
-    refine sum_congr rfl fun J _ => ?_
-    rw [← mul_sum, sum_cycZeta_pow_mul]
+    simp_rw [← mul_sum, ζ, sum_cycZeta_pow_mul]
+    have hp_ite (P : Prop) [Decidable P] :
+        (if P then (p : CycPow p 1) else 0) = (p : CycPow p 1) * if P then 1 else 0 := by
+      split_ifs <;> simp
+    sum_ring [Z, Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+      Int.cast_ite, Int.cast_zero, hp_ite]
   refine ⟨Z, ?_, ?_⟩
   · intro 𝒯 _
     by_cases hlt : 𝒯.card < p - 1
@@ -1585,9 +1580,7 @@ theorem prime_pow_dvd_signedBoolZeroSum {p n r M : ℕ} [hp : Fact p.Prime] (hM 
         linarith
       simpa using h1
     calc ∑ k : Fin (e i), (p - 1) * (p ^ k.val * d i)
-        = ((p - 1) * ∑ k : Fin (e i), p ^ k.val) * d i := by
-          rw [mul_sum, sum_mul]
-          refine sum_congr rfl fun k _ => by ring
+        = ((p - 1) * ∑ k : Fin (e i), p ^ k.val) * d i := by sum_ring
       _ = (p ^ e i - 1) * d i := by rw [hgeom]
   have hexp : ∀ j : J, ∃ Z : Finset (Finset (Fin n)) → ℤ,
       (∀ 𝒯 ∈ (supp j.fst j.snd).powerset,
@@ -1644,10 +1637,8 @@ theorem prime_pow_dvd_signedBoolZeroSum {p n r M : ℕ} [hp : Fact p.Prime] (hM 
               (boolMonom (univ.biUnion fun j : J => (f j).biUnion id) x : CycPow p 1)) := by
       intro x
       simp_rw [hZeq _ x]
-      rw [Finset.prod_univ_sum, mul_sum]
-      refine sum_congr rfl fun f _ => ?_
-      rw [prod_mul_distrib, prod_boolMonom_cast univ (fun j => (f j).biUnion id) x]
-      ring
+      rw [Finset.prod_univ_sum]
+      sum_ring [prod_mul_distrib, prod_boolMonom_cast]
     rw [sum_congr rfl fun x _ => hexpand x, sum_comm]
     refine Finset.dvd_sum fun f hf => ?_
     rw [← mul_sum]
@@ -3062,10 +3053,8 @@ theorem two_pow_dvd_charBoolZeroSum {n r M : ℕ} (hM : 1 ≤ M)
             (boolMonom (univ.biUnion fun j : J => (f j).biUnion id) x : ℤ)) := by
     intro x
     simp_rw [hceq _ x]
-    rw [Finset.prod_univ_sum, mul_sum]
-    refine sum_congr rfl fun f _ => ?_
-    rw [prod_mul_distrib, prod_boolMonom_cast univ (fun j => (f j).biUnion id) x]
-    ring
+    rw [Finset.prod_univ_sum]
+    sum_ring [prod_mul_distrib, prod_boolMonom_cast]
   rw [sum_congr rfl fun x _ => hexpand x, sum_comm]
   refine Finset.dvd_sum fun f hf => ?_
   rw [← mul_sum, sum_char_boolMonom]

@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Path coupling
@@ -212,9 +213,7 @@ theorem lipschitz_sum_of_coupling_on {C : Set S} {f : S → ℝ} {L κ : ℝ} (h
         sum_toReal_mul_mono_support ω fun p hp =>
           hf _ (hxC (h1 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨p, hp, rfl⟩))
             _ (hyC (h2 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨p, hp, rfl⟩))
-    _ = L * ∑ p, (ω p).toReal * ρ p.1 p.2 := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring
+    _ = L * ∑ p, (ω p).toReal * ρ p.1 p.2 := by sum_ring
     _ ≤ L * (κ * ρ x y) := mul_le_mul_of_nonneg_left hω hL
     _ = L * κ * ρ x y := by ring
 
