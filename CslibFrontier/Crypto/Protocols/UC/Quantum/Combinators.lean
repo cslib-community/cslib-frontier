@@ -439,11 +439,6 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
       rfl
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
 
-/-- Comparing two runs with the same state through `Prod.map id id`. -/
-private theorem map_prodMap_id {m : Type → Type} [Functor m] [LawfulFunctor m] {β σ : Type}
-    (x : m (β × σ)) : Prod.map _root_.id _root_.id <$> x = x := by
-  simp
-
 /-- Renaming the wires commutes with sending the imports to the right summand. -/
 theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
     (g : V ↪ V') (p : ProbOracleComp (QPorts V LR R) β) :
@@ -462,12 +457,12 @@ theorem liftRight_below_runFrom (LL : ιL → Type) (L : ιL → Type) {OA OP ι
     ((P.liftRight LL L).below OA ρ).runFrom (ProbOracleComp.simulate (liftImports LL L) X) s =
       ProbOracleComp.simulate (liftImports LL L) ((P.below OA ρ).runFrom X s) := by
   refine (Machine.runFrom_simulate_left ((P.liftRight LL L).below OA ρ) (P.below OA ρ) _root_.id
-    (liftImports LL L) (liftImports LL L) (fun q s => ?_) X s).trans (map_prodMap_id _)
+    (liftImports LL L) (liftImports LL L) (fun q s => ?_) X s).trans (id_map _)
   rcases q with op | ⟨j, f⟩ <;> refine (Machine.runFrom_query _ _ _).trans ?_
   · refine (below_handle_inl _ _ _ _ _).trans ?_
     rw [below_handle_inl, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    exact (map_prodMap_id _).symm
-  · exact (simulate_wireMap_liftImports LL L _ _).trans (map_prodMap_id _).symm
+    exact (id_map _).symm
+  · exact (simulate_wireMap_liftImports LL L _ _).trans (id_map _).symm
 
 /-- **Lifting a composition lifts both machines**: passing the port `L` through `A.comp P` is
 passing it through `A` and then through `P`, as the classical `Machine.liftRight_comp`. -/

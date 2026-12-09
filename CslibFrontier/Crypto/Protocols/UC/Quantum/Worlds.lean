@@ -12,6 +12,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Worlds and hybrid arguments for quantum UC
@@ -51,6 +52,7 @@ introduced.
 
 ## Main definitions
 
+* `QMachine.closedCall`: the hosted machine and the joint device answering one call.
 * `QWorld`, `QWorld.dist`: worlds of an interface, and the advantage of an environment in telling
   two apart.
 * `execWorld`: the closed system of the UC execution as a world.
@@ -59,6 +61,9 @@ introduced.
 
 ## Main results
 
+* `QMachine.run_eq_closedCall`, `QMachine.runState_eq_closedCall`: evaluation by iterating
+  the closed handler, with or without the final machine state.
+* `QMachine.closedCall_inl`, `QMachine.closedCall_inr`: the device and port cases of that handler.
 * `QWorld.dist_self`, `QWorld.dist_comm`, `QWorld.dist_triangle`, `QWorld.dist_le_sum`,
   `QWorld.dist_congr`: the distance of worlds, and the hybrid argument.
 * `qAdvantage_eq_dist`: the advantage of the execution is the distance of its worlds.
@@ -181,6 +186,17 @@ variable {O : Type} {ιE : Type} {LE : ιE → Type} {E : ιE → Type} {α : Ty
 
 namespace QMachine
 
+/-- One call of a program with wires `WZ` against a closed machine, with the device closed: the
+hosted activation run against the device of the joint register `WZ ⊕ O`, as a stateful oracle on
+the joint state of the machine and the register. -/
+@[expose] noncomputable def closedCall
+    (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E) (WZ : Type) [Wires WZ]
+    [Wires O] (Ref : Type) [Fintype Ref] [DecidableEq Ref] :
+    (q : QOp WZ ⊕ (Σ i : ιE, LE i ↪ WZ)) →
+      StateT (M.State × DeviceState (Wires.card (WZ ⊕ O)) Ref Unit) PMF ((QPorts WZ LE E) q) :=
+  fun q st => (ProbOracleComp.runWith (closedHandler (WZ ⊕ O)) (((M.host WZ).handle q).run st.1)
+    st.2).map fun ⟨⟨a, b⟩, c⟩ => (a, b, c)
+
 variable {WZ : Type} [Wires WZ] [Wires O] {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- Run a program with wires `WZ` against a closed machine, as `QMachine.run`, and keep the
@@ -204,24 +220,13 @@ theorem run_eq_map_runState (M : QMachine O (fun _ : Empty => Empty) OracleSpec.
     PMF.map_comp]
   rfl
 
-/-- One call of a program with wires `WZ` against a closed machine, with the device closed: the
-hosted activation run against the device of the joint register `WZ ⊕ O`, as a stateful oracle on
-the joint state of the machine and the register. -/
-private noncomputable def closedStep
-    (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E) (WZ : Type) [Wires WZ]
-    (Ref : Type) [Fintype Ref] [DecidableEq Ref] :
-    (q : QOp WZ ⊕ (Σ i : ιE, LE i ↪ WZ)) →
-      StateT (M.State × DeviceState (Wires.card (WZ ⊕ O)) Ref Unit) PMF ((QPorts WZ LE E) q) :=
-  fun q st => (ProbOracleComp.runWith (closedHandler (WZ ⊕ O)) (((M.host WZ).handle q).run st.1)
-    st.2).map fun ⟨⟨a, b⟩, c⟩ => (a, b, c)
-
-/-- `runState` is a run against the closed steps, from the machine's initial state. -/
-private theorem runState_eq_closedStep
+/-- **`runState` is a run against the closed calls**, from the machine's initial state. -/
+theorem runState_eq_closedCall
     (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     M.runState Z ρ = M.init.eval.bind fun s =>
-      (ProbOracleComp.runWith (closedStep M WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).map
-        fun x => (x.1, x.2.1) := by
+      (ProbOracleComp.runWith (closedCall M WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).map
+        fun ⟨reply, state, _⟩ => (reply, state) := by
   rw [QMachine.runState, ProbOracleComp.runWith_sample_bind, PMF.map_bind]
   refine congrArg _ (funext fun s => ?_)
   refine (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_run_interpret
@@ -229,22 +234,22 @@ private theorem runState_eq_closedStep
   rw [PMF.map_comp]
   rfl
 
-/-- `run` is a run against the closed steps, from the machine's initial state. -/
-private theorem run_eq_closedStep
+/-- **`run` is a run against the closed calls**, from the machine's initial state. -/
+theorem run_eq_closedCall
     (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     M.run Z ρ = M.init.eval.bind fun s =>
-      (ProbOracleComp.runWith (closedStep M WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).map
+      (ProbOracleComp.runWith (closedCall M WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).map
         Prod.fst := by
-  rw [run_eq_map_runState, runState_eq_closedStep, PMF.map_bind]
+  rw [run_eq_map_runState, runState_eq_closedCall, PMF.map_bind]
   simp only [PMF.map_comp]
   rfl
 
-/-- A device call of the program passes through the closed step, leaving the machine's state. -/
-private theorem closedStep_inl
+/-- A device call of the program passes through the closed call, leaving the machine's state. -/
+theorem closedCall_inl
     (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E) (op : QOp WZ)
     (st : M.State × DeviceState (Wires.card (WZ ⊕ O)) Ref Unit) :
-    closedStep M WZ Ref (.inl op) st =
+    closedCall M WZ Ref (.inl op) st =
       (closedHandler (WZ ⊕ O) (.inl (op.map Function.Embedding.inl)) st.2).map
         fun x => (x.1, st.1, x.2) := by
   change PMF.map _ (ProbOracleComp.runWith _ (((M.host WZ).handle (.inl op)).run st.1) st.2) = _
@@ -252,13 +257,13 @@ private theorem closedStep_inl
   rfl
 
 /-- A call lending `e` runs the activation, renamed by `resolve e`, against the closed device. -/
-private theorem closedStep_inr
+theorem closedCall_inr
     (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E) (i : ιE) (e : LE i ↪ WZ)
     (st : M.State × DeviceState (Wires.card (WZ ⊕ O)) Ref Unit) :
-    closedStep M WZ Ref (.inr ⟨i, e⟩) st =
+    closedCall M WZ Ref (.inr ⟨i, e⟩) st =
       (ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
         (ProbOracleComp.simulate (wireMap (resolve e)) ((M.handle i).run st.1)) st.2).map
-        fun x => (x.1.1, x.1.2, x.2) :=
+        fun ⟨⟨reply, state⟩, device⟩ => (reply, state, device) :=
   rfl
 
 /-! ### Exact steps -/
@@ -312,54 +317,54 @@ theorem run_eq_of_kernel (M₁ M₂ : QMachine O (fun _ : Empty => Empty) Oracle
     (init : M₁.init.eval = M₂.init.eval.bind μ) (hinit : ∀ s ∈ M₂.init.eval.support, Inv s)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     M₁.run Z ρ = M₂.run Z ρ := by
-  rw [run_eq_closedStep, run_eq_closedStep (M := M₂), init, PMF.bind_bind]
+  rw [run_eq_closedCall, run_eq_closedCall (M := M₂), init, PMF.bind_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
-  have hsim := ProbOracleComp.runWith_simulation_of_invariant (closedStep M₂ WZ Ref)
-    (closedStep M₁ WZ Ref) (fun st => (μ st.1).map (·, st.2)) (fun st => Inv st.1) ?preserve
+  have hsim := ProbOracleComp.runWith_simulation_of_invariant (closedCall M₂ WZ Ref)
+    (closedCall M₁ WZ Ref) (fun st => (μ st.1).map (·, st.2)) (fun st => Inv st.1) ?preserve
     ?step Z (s, zeroExtend ρ (Wires.card O)) (hinit s hs)
   case preserve =>
     rintro (op | ⟨i, e⟩) ⟨s', d⟩ hs' a st' hst'
-    · rw [closedStep_inl, PMF.mem_support_map_iff] at hst'
+    · rw [closedCall_inl, PMF.mem_support_map_iff] at hst'
       obtain ⟨x, -, hx⟩ := hst'
       rw [← (Prod.mk.inj hx).2]
       exact hs'
-    · rw [closedStep_inr, ProbOracleComp.runWith_simulate, PMF.mem_support_map_iff] at hst'
+    · rw [closedCall_inr, ProbOracleComp.runWith_simulate, PMF.mem_support_map_iff] at hst'
       obtain ⟨x, hx, hxa⟩ := hst'
       rw [← (Prod.mk.inj hxa).2]
       rcases x with ⟨⟨r, s''⟩, t'⟩
       exact keep i s' hs' _ d r s'' t' hx
   case step =>
     rintro (op | ⟨i, e⟩) ⟨s', d⟩ hs'
-    · have hR : ((μ s').map (·, d)).bind (closedStep M₁ WZ Ref (.inl op)) =
+    · have hR : ((μ s').map (·, d)).bind (closedCall M₁ WZ Ref (.inl op)) =
           (μ s').bind fun s₁ =>
             (closedHandler (WZ ⊕ O) (.inl (op.map Function.Embedding.inl)) d).map
               fun x => (x.1, s₁, x.2) := by
         rw [PMF.bind_map]
-        exact congrArg (PMF.bind (μ s')) (funext fun s₁ => closedStep_inl M₁ op (s₁, d))
-      rw [hR, closedStep_inl, PMF.bind_map]
+        exact congrArg (PMF.bind (μ s')) (funext fun s₁ => closedCall_inl M₁ op (s₁, d))
+      rw [hR, closedCall_inl, PMF.bind_map]
       simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       exact PMF.bind_comm _ _ _
-    · have h₁ : (closedStep M₁ WZ Ref (.inr ⟨i, e⟩) ∘ fun s₁ => (s₁, d)) = fun s₁ =>
+    · have h₁ : (closedCall M₁ WZ Ref (.inr ⟨i, e⟩) ∘ fun s₁ => (s₁, d)) = fun s₁ =>
           (ProbOracleComp.runWith (fun x => ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
             (wireMap (resolve e) x)) ((M₁.handle i).run s₁) d).map
             fun x => (x.1.1, x.1.2, x.2) :=
-        funext fun s₁ => (closedStep_inr M₁ i e (s₁, d)).trans
+        funext fun s₁ => (closedCall_inr M₁ i e (s₁, d)).trans
           (by rw [ProbOracleComp.runWith_simulate])
-      rw [closedStep_inr, ProbOracleComp.runWith_simulate, PMF.bind_map, PMF.bind_map, h₁,
+      rw [closedCall_inr, ProbOracleComp.runWith_simulate, PMF.bind_map, PMF.bind_map, h₁,
         ← PMF.map_bind, step i s' hs' _ d, PMF.map_bind]
       refine congrArg _ (funext fun y => ?_)
       simp only [Function.comp_def, PMF.map_comp]
-  calc (μ s).bind (fun s₁ => (ProbOracleComp.runWith (closedStep M₁ WZ Ref) Z
+  calc (μ s).bind (fun s₁ => (ProbOracleComp.runWith (closedCall M₁ WZ Ref) Z
         (s₁, zeroExtend ρ (Wires.card O))).map Prod.fst)
       = (((μ s).map (·, zeroExtend ρ (Wires.card O))).bind
-          (ProbOracleComp.runWith (closedStep M₁ WZ Ref) Z)).map Prod.fst := by
+          (ProbOracleComp.runWith (closedCall M₁ WZ Ref) Z)).map Prod.fst := by
         rw [PMF.map_bind, PMF.bind_map]
         rfl
-    _ = ((ProbOracleComp.runWith (closedStep M₂ WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).bind
+    _ = ((ProbOracleComp.runWith (closedCall M₂ WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).bind
           fun (a, s') => ((μ s'.1).map (·, s'.2)).map (a, ·)).map Prod.fst := by
         rw [hsim]
         rfl
-    _ = (ProbOracleComp.runWith (closedStep M₂ WZ Ref) Z
+    _ = (ProbOracleComp.runWith (closedCall M₂ WZ Ref) Z
           (s, zeroExtend ρ (Wires.card O))).map Prod.fst := by
         rw [PMF.map_bind]
         refine (congrArg _ (funext fun x => ?_)).trans (PMF.bind_pure_comp _ _)
@@ -513,40 +518,33 @@ private theorem map_apply_eq_zero {X Y : Type} (p : PMF X) (g : X → Y) (P : Y 
     obtain ⟨x, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
     exact hy (hg x)
 
-/-- The probability of `true` of a decided event is the probability of the event. -/
-private theorem map_decide_apply_true {X : Type} (p : PMF X) (P : X → Prop) [DecidablePred P] :
-    p.map (fun x => decide (P x)) true = p.toOuterMeasure {x | P x} := by
-  rw [PMF.map_apply, PMF.toOuterMeasure_apply]
-  refine tsum_congr fun x => ?_
-  by_cases hx : P x <;> simp [hx]
-
 /-- The closed step of an activation that ends in bad states ends in bad states. -/
-private theorem closedStep_inr_bad (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+private theorem closedCall_inr_bad (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
     (bad : M.State → Prop) (i : ιE) (e : LE i ↪ WZ)
     (st : M.State × DeviceState (Wires.card (WZ ⊕ O)) Ref Unit)
     (b : ProbOracleComp (QPorts (O ⊕ LE i) (fun _ : Empty => Empty) OracleSpec.empty)
       (E i × {t // bad t}))
     (hb : (M.handle i).run st.1 = (fun y => (y.1, y.2.val)) <$> b) :
-    closedStep M WZ Ref (.inr ⟨i, e⟩) st =
+    closedCall M WZ Ref (.inr ⟨i, e⟩) st =
       (ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
         (ProbOracleComp.simulate (wireMap (resolve e)) b) st.2).map
         fun x => (x.1.1, x.1.2.val, x.2) := by
-  rw [closedStep_inr, hb, ProbOracleComp.simulate_map, ProbOracleComp.runWith_map, PMF.map_comp]
+  rw [closedCall_inr, hb, ProbOracleComp.simulate_map, ProbOracleComp.runWith_map, PMF.map_comp]
   rfl
 
 /-- Activations identical until bad as programs give closed steps identical until bad as
 distributions, below every program. -/
-private theorem identicalUntilBad_closedStep {σ : Type} {init₁ init₂ : ProbComp σ}
+private theorem identicalUntilBad_closedCall {σ : Type} {init₁ init₂ : ProbComp σ}
     {h₁ h₂ : (q : ιE) →
       StateT σ (ProbOracleComp (QPorts (O ⊕ LE q) (fun _ : Empty => Empty) OracleSpec.empty)) (E q)}
     {bad : σ → Prop} (h : IdenticalUntilBad h₁ h₂ bad) :
-    OracleComp.IdenticalUntilBad (closedStep (QMachine.mk σ init₁ h₁) WZ Ref)
-      (closedStep (QMachine.mk σ init₂ h₂) WZ Ref) (fun st => bad st.1) where
+    OracleComp.IdenticalUntilBad (closedCall (QMachine.mk σ init₁ h₁) WZ Ref)
+      (closedCall (QMachine.mk σ init₂ h₂) WZ Ref) (fun st => bad st.1) where
   agree q st hs a st' hs' := by
     rcases q with op | ⟨i, e⟩
     · rfl
     · obtain ⟨γ, p, b₁, b₂, e₁, e₂⟩ := h.agree i st.1 hs
-      rw [closedStep_inr, closedStep_inr]
+      rw [closedCall_inr, closedCall_inr]
       dsimp only
       rw [e₁, e₂, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_bind,
         ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_bind,
@@ -560,20 +558,20 @@ private theorem identicalUntilBad_closedStep {σ : Type} {init₁ init₂ : Prob
           map_apply_eq_zero _ _ (fun t => bad t.2.1) (fun z => z.1.2.property) _ hs']
   absorb_first q st hs x hx := by
     rcases q with op | ⟨i, e⟩
-    · rw [closedStep_inl] at hx
+    · rw [closedCall_inl] at hx
       obtain ⟨y, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
       exact hs
     · obtain ⟨b, hb⟩ := h.absorb_first i st.1 hs
-      rw [closedStep_inr_bad (QMachine.mk σ init₁ h₁) bad i e st b hb] at hx
+      rw [closedCall_inr_bad (QMachine.mk σ init₁ h₁) bad i e st b hb] at hx
       obtain ⟨y, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
       exact y.1.2.property
   absorb_second q st hs x hx := by
     rcases q with op | ⟨i, e⟩
-    · rw [closedStep_inl] at hx
+    · rw [closedCall_inl] at hx
       obtain ⟨y, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
       exact hs
     · obtain ⟨b, hb⟩ := h.absorb_second i st.1 hs
-      rw [closedStep_inr_bad (QMachine.mk σ init₂ h₂) bad i e st b hb] at hx
+      rw [closedCall_inr_bad (QMachine.mk σ init₂ h₂) bad i e st b hb] at hx
       obtain ⟨y, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
       exact y.1.2.property
 
@@ -592,23 +590,23 @@ theorem advantage_run_le_of_identicalUntilBad {σ : Type} {init₁ init₂ : Pro
     Game.advantage ((QMachine.mk σ init₁ h₁).run Z ρ) ((QMachine.mk σ init₂ h₂).run Z ρ) ≤
       Game.succProbability
         (((QMachine.mk σ init₁ h₁).runState Z ρ).map fun x => decide (bad x.2)) := by
-  have hP : ProbOracleComp.IdenticalUntilBad (closedStep (QMachine.mk σ init₁ h₁) WZ Ref)
-      (closedStep (QMachine.mk σ init₂ h₂) WZ Ref) (fun st => bad st.1) :=
-    (identicalUntilBad_closedStep h).probOracleComp
-  have e₁ := run_eq_closedStep (QMachine.mk σ init₁ h₁) Z ρ
-  have e₂ := run_eq_closedStep (QMachine.mk σ init₂ h₂) Z ρ
-  rw [e₁, e₂, runState_eq_closedStep, PMF.map_bind]
+  have hP : ProbOracleComp.IdenticalUntilBad (closedCall (QMachine.mk σ init₁ h₁) WZ Ref)
+      (closedCall (QMachine.mk σ init₂ h₂) WZ Ref) (fun st => bad st.1) :=
+    (identicalUntilBad_closedCall h).probOracleComp
+  have e₁ := run_eq_closedCall (QMachine.mk σ init₁ h₁) Z ρ
+  have e₂ := run_eq_closedCall (QMachine.mk σ init₂ h₂) Z ρ
+  rw [e₁, e₂, runState_eq_closedCall, PMF.map_bind]
   dsimp only
   rw [← hinit]
   refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun s => ⟨?_, ?_⟩
   · refine (hP.bind_apply_le Z _ (fun x => PMF.pure x.1) true).trans_eq ?_
     simp only [PMF.map_comp, Function.comp_def]
-    rw [map_decide_apply_true]
+    rw [Cslib.Probability.PMF.map_decide_apply_true]
     rfl
   · refine (hP.symm.bind_apply_le Z _ (fun x => PMF.pure x.1) true).trans_eq ?_
     rw [← hP.bad_eq]
     simp only [PMF.map_comp, Function.comp_def]
-    rw [map_decide_apply_true]
+    rw [Cslib.Probability.PMF.map_decide_apply_true]
     rfl
 
 end QMachine

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Coupled oracle handlers and the gates of whole runs
@@ -124,6 +125,23 @@ inductive GatesCoupled (c : ℝ) (P : (N → α) → (N → α) → Prop) :
         (fun n => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (UA n)⟩)) (contA n))
         (fun n => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary UB⟩)) (contB n))
 
+/-- A wire renaming preserves a sample and renames the wires in its continuation. -/
+theorem simulate_wireMap_sample (f : V ↪ V') (k : ℕ)
+    (cont : Fin (k + 1) → ProbOracleComp (ClosedPorts V) α) :
+    ProbOracleComp.simulate (wireMap f)
+        (PFunctor.FreeM.liftBind (Sum.inl k) cont : ProbOracleComp (ClosedPorts V) α) =
+      PFunctor.FreeM.liftBind (Sum.inl k) fun i => ProbOracleComp.simulate (wireMap f) (cont i) :=
+  rfl
+
+/-- A wire renaming acts on the device operation and then on its continuation. -/
+theorem simulate_wireMap_op (f : V ↪ V') (op : QOp V)
+    (cont : ClosedPorts V (.inl op) → ProbOracleComp (ClosedPorts V) α) :
+    ProbOracleComp.simulate (wireMap f)
+        (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl op)) cont : ProbOracleComp (ClosedPorts V) α) =
+      PFunctor.FreeM.liftBind (Sum.inr (Sum.inl (op.map f))) fun x =>
+        ProbOracleComp.simulate (wireMap f) (cont x) :=
+  rfl
+
 namespace GatesCoupled
 
 variable {c : ℝ}
@@ -160,23 +178,6 @@ theorem map {P : (N → α) → (N → α) → Prop} {P' : (N → β) → (N →
     fun Y => funext fun n => map_eq_bind_pure_comp _ f (Y n)
   rw [hmap YA, hmap YB, ← Nat.add_zero q]
   exact h.bind (fun a b hab => .ret _ _ (hf a b hab)) hP'
-
-/-- Renaming the wires of a sample. -/
-private theorem simulate_wireMap_sample (f : V ↪ V') (k : ℕ)
-    (cont : Fin (k + 1) → ProbOracleComp (ClosedPorts V) α) :
-    ProbOracleComp.simulate (wireMap f)
-        (PFunctor.FreeM.liftBind (Sum.inl k) cont : ProbOracleComp (ClosedPorts V) α) =
-      PFunctor.FreeM.liftBind (Sum.inl k) fun i => ProbOracleComp.simulate (wireMap f) (cont i) :=
-  rfl
-
-/-- Renaming the wires of a device operation. -/
-private theorem simulate_wireMap_op (f : V ↪ V') (op : QOp V)
-    (cont : ClosedPorts V (.inl op) → ProbOracleComp (ClosedPorts V) α) :
-    ProbOracleComp.simulate (wireMap f)
-        (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl op)) cont : ProbOracleComp (ClosedPorts V) α) =
-      PFunctor.FreeM.liftBind (Sum.inr (Sum.inl (op.map f))) fun x =>
-        ProbOracleComp.simulate (wireMap f) (cont x) :=
-  rfl
 
 /-- **Renaming wires keeps the relation**, with the same budget and postcondition: the gates are
 unchanged, only the wires they act on move. -/
@@ -264,7 +265,7 @@ namespace QMachine
 variable {M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E} {WZ : Type}
 
 /-- A private sample of the program stays a sample of the hosted run. -/
-private theorem host_runFrom_sample_bind (k : ℕ)
+theorem host_runFrom_sample_bind (k : ℕ)
     (cont : Fin (k + 1) → ProbOracleComp (QPorts WZ LE E) α)
     (s : M.State) :
     (M.host WZ).runFrom (OracleComp.query (spec := probOracleSpec (QPorts WZ LE E)) (Sum.inl k) >>=
@@ -273,7 +274,7 @@ private theorem host_runFrom_sample_bind (k : ℕ)
   rfl
 
 /-- A device operation of the program passes through, on the left of the joint register. -/
-private theorem host_runFrom_op_bind (op : QOp WZ)
+theorem host_runFrom_op_bind (op : QOp WZ)
     (cont : QDevice WZ op → ProbOracleComp (QPorts WZ LE E) α) (s : M.State) :
     (M.host WZ).runFrom (OracleComp.query (spec := probOracleSpec (QPorts WZ LE E))
         (Sum.inr (Sum.inl op)) >>= cont) s =
@@ -282,7 +283,7 @@ private theorem host_runFrom_op_bind (op : QOp WZ)
   rfl
 
 /-- A port call of the program runs the activation with its wires resolved, then the rest. -/
-private theorem host_runFrom_port_bind (q : ιE) (e : LE q ↪ WZ)
+theorem host_runFrom_port_bind (q : ιE) (e : LE q ↪ WZ)
     (cont : E q → ProbOracleComp (QPorts WZ LE E) α) (s : M.State) :
     (M.host WZ).runFrom (OracleComp.query (spec := probOracleSpec (QPorts WZ LE E))
         (Sum.inr (Sum.inr ⟨q, e⟩)) >>= cont) s =
@@ -375,17 +376,14 @@ private theorem le_add_ofReal_of_abs_toReal_sub_le {a b : ℝ≥0∞} {δ : ℝ}
     ← ENNReal.ofReal_add ENNReal.toReal_nonneg hδ]
   exact ENNReal.ofReal_le_ofReal (by linarith [(abs_sub_le_iff.mp h).1])
 
-/-- Every event has finite probability. -/
-private theorem pmf_toOuterMeasure_ne_top (p : PMF α) (S : Set α) : p.toOuterMeasure S ≠ ⊤ := by
-  rw [PMF.toOuterMeasure_apply]
-  exact p.tsum_coe_indicator_ne_top S
+open Cslib.Probability.PMF (toOuterMeasure_ne_top)
 
 /-- The probability of an event under a uniform mixture is the mean over the mixture. -/
 private theorem toReal_toOuterMeasure_uniform_bind [Nonempty N] (G : N → PMF α) (S : Set α) :
     (((PMF.uniformOfFintype N).bind G).toOuterMeasure S).toReal =
       (∑ n, ((G n).toOuterMeasure S).toReal) / Fintype.card N := by
   rw [PMF.toOuterMeasure_bind_apply, tsum_fintype, ENNReal.toReal_sum fun n _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ n) (pmf_toOuterMeasure_ne_top _ _)]
+    ENNReal.mul_ne_top (PMF.apply_ne_top _ n) (toOuterMeasure_ne_top _ _)]
   simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_mul, ENNReal.toReal_inv,
     ENNReal.toReal_natCast, ← Finset.mul_sum]
   rw [div_eq_inv_mul]
@@ -446,13 +444,13 @@ theorem QMachine.abs_sub_run_withInit_le [Nonempty N]
         ≤ ∑' x, μ x * (((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S +
             ENNReal.ofReal δ) :=
           tsum_le_tsum fun x => mul_le_mul' le_rfl
-            (le_add_ofReal_of_abs_toReal_sub_le hδ0 (pmf_toOuterMeasure_ne_top _ _)
-              (pmf_toOuterMeasure_ne_top _ _) (h x))
+            (le_add_ofReal_of_abs_toReal_sub_le hδ0 (toOuterMeasure_ne_top _ _)
+              (toOuterMeasure_ne_top _ _) (h x))
       _ = (∑' x, μ x * ((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S) +
             ENNReal.ofReal δ := by
           simp only [mul_add]
           rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-  refine abs_toReal_sub_le hδ0 (pmf_toOuterMeasure_ne_top _ _) (pmf_toOuterMeasure_ne_top _ _)
+  refine abs_toReal_sub_le hδ0 (toOuterMeasure_ne_top _ _) (toOuterMeasure_ne_top _ _)
     ?_ ?_
   · rw [hrun initA sA hA, hrun initB sB hB]
     exact hle sA sB hx

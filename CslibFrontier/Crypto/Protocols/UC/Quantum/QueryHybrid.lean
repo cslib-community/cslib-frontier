@@ -127,7 +127,7 @@ inductive GatesDifferUntil (c : ℝ) :
 section Real
 
 /-- The norm of a real Euclidean vector given by its coordinates. -/
-private theorem norm_toLp_real {ι : Type} [Fintype ι] (g : ι → ℝ) :
+theorem norm_toLp_real {ι : Type} [Fintype ι] (g : ι → ℝ) :
     ‖(WithLp.toLp 2 g : EuclideanSpace ℝ ι)‖ = √(∑ i, g i ^ 2) := by
   rw [EuclideanSpace.norm_eq]
   simp
@@ -216,7 +216,7 @@ end Real
 section PathForm
 
 /-- A matrix product on the register acts, next to the reference, factor by factor. -/
-private theorem toEuclideanLin_mul_kronecker_one {ι : Type} [Fintype ι] [DecidableEq ι]
+theorem toEuclideanLin_mul_kronecker_one {ι : Type} [Fintype ι] [DecidableEq ι]
     (K P : Matrix ι ι ℂ) (v : EuclideanSpace ℂ (ι × Ref)) :
     ((K * P) ⊗ₖ (1 : Matrix Ref Ref ℂ)).toEuclideanLin v =
       (K ⊗ₖ (1 : Matrix Ref Ref ℂ)).toEuclideanLin

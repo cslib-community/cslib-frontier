@@ -178,11 +178,6 @@ end QMachine
 
 /-! ### Laws of `host` -/
 
-/-- Comparing two machines with the same state through `Prod.map id id`. -/
-private theorem map_prodMap_id {m : Type → Type} [Functor m] [LawfulFunctor m] {β σ : Type}
-    (x : m (β × σ)) : Prod.map _root_.id _root_.id <$> x = x := by
-  simp
-
 /-- Renaming twice is renaming along the composite. -/
 theorem simulate_wireMap_wireMap {ι : Type} {L Q : ι → Type} {V V' V'' β : Type} (f : V ↪ V')
     (g : V' ↪ V'') (p : ProbOracleComp (QPorts V L Q) β) :
@@ -240,8 +235,8 @@ theorem host_runFrom_wireMap (M : QMachine O LI I LE E) {WC WC' β : Type}
         ((M.host WC).runFrom Y s) := by
   refine (Machine.runFrom_simulate_left (M.host WC') (M.host WC) _root_.id (wireMap f)
     (wireMap (Function.Embedding.sumMap f (Function.Embedding.refl O)))
-    (fun q s => (M.host_wireMap_handle f q s).trans (map_prodMap_id _).symm) Y s).trans ?_
-  exact map_prodMap_id _
+    (fun q s => (M.host_wireMap_handle f q s).trans (id_map _).symm) Y s).trans ?_
+  exact id_map _
 
 /-- `host_runFrom_wireMap` for linking: a program with renamed wires, linked against the hosted
 machine, is the linked program with renamed wires. -/
@@ -288,7 +283,7 @@ theorem host_comp_link (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J)
         (((A.host WC).comp (P.host (WC ⊕ OA))).link Z) :=
   Machine.link_simulate ((A.comp P).host WC) ((A.host WC).comp (P.host (WC ⊕ OA))) _root_.id
     (wireMap (Equiv.sumAssoc WC OA OP).toEmbedding) (id_map _).symm
-    (fun q s => (A.host_comp_handle P WC q s).trans (map_prodMap_id _).symm) Z
+    (fun q s => (A.host_comp_handle P WC q s).trans (id_map _).symm) Z
 
 end QMachine
 
@@ -376,9 +371,9 @@ theorem simulate_host_runFrom (P : QMachine OP LI I LJ J) {L V β : Type}
   refine (((Machine.runFrom_simulate (P.below OA ρ) (P.host (L ⊕ OA)) _root_.id
     (fun q => ProbOracleComp.query q) (wireMap (resolve (Function.Embedding.refl L)))
     (wireMap (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans ρ))
-    (fun q s => ?_) Y s).trans (map_prodMap_id _)).symm.trans
+    (fun q s => ?_) Y s).trans (id_map _)).symm.trans
     (congrArg (fun p => (P.below OA ρ).runFrom p s) (ProbOracleComp.simulate_query_self Y)))
-  refine (Machine.runFrom_query _ _ _).trans ((map_prodMap_id _).trans ?_).symm
+  refine (Machine.runFrom_query _ _ _).trans ((id_map _).trans ?_).symm
   rcases q with op | ⟨j, f⟩
   · rw [below_handle_inl]
     change ProbOracleComp.simulate _ ((P.host (L ⊕ OA)).runFrom
@@ -482,8 +477,8 @@ theorem ofMachine_host_runFrom (M : Machine I E) (WC : Type) {β : Type}
   refine (Machine.runFrom_simulate_left ((ofMachine LI LE M).host WC) M _root_.id liftC liftC
     (fun q s => (Machine.runFrom_query _ _ _).trans <|
       (simulate_wireMap_liftC (resolve (O := Empty) (Function.Embedding.ofIsEmpty : LE q ↪ WC))
-        ((M.handle q).run s)).trans (map_prodMap_id _).symm) Y s).trans ?_
-  exact map_prodMap_id _
+        ((M.handle q).run s)).trans (id_map _).symm) Y s).trans ?_
+  exact id_map _
 
 /-- A classical program linked against a hosted classical machine is the program linked against
 the machine. -/
