@@ -8,7 +8,7 @@ module
 
 -- upstream: candidate
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.BoundedAllocation
+import CslibFrontier.Computability.WordRAM.BoundedAllocation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 
 /-!
@@ -16,12 +16,11 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 
 Implements runtime scratch-base relocation for `Cslib.WordRAM.FourRussians.ofProgramCode`,
 composing `Cslib.WordRAM.readAt` and `Cslib.WordRAM.writeAt` from
-`CslibFrontier/Computability/WordRAM/BoundedAllocation.lean` with scratch-address reset.
+`CslibFrontier/Computability/WordRAM/Allocation.lean` (using their frontier-bounded specs from
+`CslibFrontier/Computability/WordRAM/BoundedAllocation.lean`) with scratch-address reset.
 
 ## Main definitions
 
-* `Cslib.WordRAM.FourRussians.relocateEvalOp`: single-op relocation of `.load`/`.store` via
-  `readAt`/`writeAt` by `rScrBase` using `rAddr`.
 * `Cslib.WordRAM.FourRussians.relocateEvalCode`: relocates all loads and stores of
   `Cslib.WordRAM.FourRussians.ofProgramCode p` by a runtime scratch base register `rScrBase`,
   leaving all memory outside `[scrBase, scrBase + 2 ^ w₀)` unchanged.
@@ -42,7 +41,7 @@ open Cslib.WordRAM
 
 /-- Relocate `.load` and `.store` operations of `ofProgramCode p` by adding register `rScrBase`
 (`r_p + 3`), using `rAddr` (`r_p + 4`, kept `0` on entry and exit) as scratch address register. -/
-@[expose] def relocateEvalOp (r_p : ℕ) : Op .standard (r_p + 3) → Code .standard (r_p + 5)
+private def relocateEvalOp (r_p : ℕ) : Op .standard (r_p + 3) → Code .standard (r_p + 5)
   | .load d a =>
     let lift := Fin.castAdd 2
     let rScrBase : Fin (r_p + 5) := ⟨r_p + 3, by omega⟩
