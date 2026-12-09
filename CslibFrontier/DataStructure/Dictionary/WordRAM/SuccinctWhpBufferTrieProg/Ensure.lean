@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Internal Path-Allocation Loop (`bufEnsureLoopGenProg`)
@@ -188,7 +189,7 @@ private theorem bufAllocNodeRt_step {w cur ch r_nxt : ℕ} {rt : BufRt}
   unfold bufAllocNodeRtProg bufAllocMetaRtProg
   simp only [pure_bind]
   exact .mono ((CostBoundedStep.memRead hv.hdrNA_lt_end hT.hdrNA_eq).bind
-    ((CostBoundedStep.memWrite hv.hdrNA_lt_end (hv.fits_four_maxNodes.of_le (by omega))).bind
+    ((CostBoundedStep.memWrite hv.hdrNA_lt_end (by fits [hv.fits_four_maxNodes])).bind
     ((CostBoundedStep.writePackedGen hw hgk hidxC hc_seg).bind
     (((CostBoundedStep.writePackedGen hw hgk hi0 hm_seg).bind
       ((CostBoundedStep.writePackedGen hw hgk hi1 hm_seg).bind
@@ -236,18 +237,10 @@ private theorem bufAllocNodeRtProg_spec {w cur ch r_nxt : ℕ} {rt : BufRt}
     (show 4 * u + 2 < 6 * rt.maxNodes by omega)
     (Nat.two_pow_pos _)).memRep (show u + 1 ≤ _ by omega) hia (fun _ _ _ _ => rfl)
     (fun v hv1 hv' => ?_) (fun v hv' => ?_) hit
-  · obtain hv' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hv'
-    · have := hpar v hv1 hv'
-      simp only [Function.update_apply]
-      split_ifs <;> omega
-    · simp only [Function.update_apply]
-      split_ifs <;> omega
-  · obtain hv' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hv'
-    · have := hlf v hv'
-      simp only [Function.update_apply]
-      split_ifs <;> omega
-    · simp only [Function.update_apply]
-      split_ifs <;> omega
+  · obtain hv' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hv' <;> update_simp
+    exacts [hpar v hv1 hv', ⟨rfl, rfl⟩]
+  · obtain hv' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hv' <;> update_simp
+    exacts [hlf v hv', ⟨rfl, fun h => absurd rfl h⟩]
 
 /-- Precondition for one step of `bufEnsurePath` (`p = (rt, (cur, r_cur))`). -/
 def BufEnsureStepPre (w : ℕ) : BufRt × (ℕ × ℕ) → Memory.State → Prop
@@ -436,11 +429,8 @@ private theorem bufEnsureStep_spec {w rem k r_cur cur : ℕ} {rt : BufRt}
         · simp
         · simp [hne', (hchild_lt v c').trans (Nat.lt_succ_self u)]
       · simp [hne, (hchild_lt v c').trans (Nat.lt_succ_self u)]
-    · dsimp only [tr_step] at hw' ⊢
-      simp only [Function.update_apply]
-      split_ifs with hwu
-      · exact Nat.zero_le _
-      · exact hli_ia w' (by omega)
+    · obtain hw' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hw' <;> update_simp [tr_step]
+      exacts [hli_ia w' hw', Nat.zero_le _]
   · rw [ite_eq_right hn0, bufEnsurePath_add_off] at hpath
     have hnext : (if trk.trieChild cu ch = 0 then
         bufAllocNodeRtProg ((rt, (cu, ch)), rc / 2 ^ rt.bChar)

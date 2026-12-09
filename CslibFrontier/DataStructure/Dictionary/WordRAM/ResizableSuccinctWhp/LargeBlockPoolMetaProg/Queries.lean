@@ -325,13 +325,8 @@ private theorem toPhysTailProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp 
   rw [htr_eq] at hr_tr
   rw [htp_eq] at hr_tp
   unfold toPhysTailProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _ (2 + (2 + (2 + (4 + 0)))) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hr2 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_tr Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hr_tp Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq heff Set.Subset.rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩)
+  framed_triple
+  refine ⟨?_, rfl⟩
   have hloc' : bp.q b * bp.K + (loc - bp.q b * bp.K) = loc := by
     rw [← hK] at hnsl
     omega
@@ -355,12 +350,10 @@ private theorem toPhysProg_framed_slab {w b loc : ℕ} {L : BlockPoolLayout} {bp
   unfold BlockPoolLayout.rdSlabOf at hsl'
   rw [hsl'] at hrsl
   have heff := effBlkProg_framedTriple (w := w) hfr hrep (bp.slabOf b (loc / L.K)) (loc % L.K)
-  refine (show Memory.FramedTriple w s₀ _ (2 + (4 + 0)) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hrsl Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq heff Set.Subset.rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩)
-  unfold BlockPoolState.toPhys
-  rw [ite_eq_left (hK ▸ hlt), hK]
+  framed_triple
+  exact ⟨by
+    unfold BlockPoolState.toPhys
+    rw [ite_eq_left (hK ▸ hlt), hK], rfl⟩
 
 /-- Read-only `FramedTriple` for `toPhysProg`. -/
 theorem toPhysProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -381,13 +374,12 @@ theorem toPhysProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
   unfold toPhysProg
   dsimp only
   refine (show Memory.FramedTriple w s₀ _ (2 + 12) ∅ _ from ?_).mono (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hrq Set.Subset.rfl ?_
+  framed_triple_step
   refine show Memory.FramedTriple w s₀ _ 12 ∅ _ from
     Memory.FramedTriple.ite (fun hlt => (toPhysProg_framed_slab hval hfr hrep hcv hb hloc hlt).mono
       (by decide) fun _ _ h => h) fun hlt => ?_
-  refine (show Memory.FramedTriple w s₀ _ (2 + 10) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hrc Set.Subset.rfl ?_
+  refine (show Memory.FramedTriple w s₀ _ (2 + 10) ∅ _ from ?_).mono (by decide) fun _ _ h => h
+  framed_triple_step
   refine show Memory.FramedTriple w s₀ _ 10 ∅ _ from Memory.FramedTriple.ite (fun hka => ?_)
     fun hka => toPhysTailProg_framedTriple hval hfr hrep hcv hb hloc hlt
       (by simpa only [BlockPoolState.actCode, BlockPoolState.actCur, ← hK] using hka)
@@ -395,12 +387,10 @@ theorem toPhysProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
     simpa only [BlockPoolState.actCode, BlockPoolState.actCur, ← hK] using hka
   have heff := effBlkProg_framedTriple (w := w) hfr hrep (bp.actBlk b) (loc - bp.q b * L.K)
   rw [hrep.bkt_actBlk b hb (htb_bd.2.1 hlt hka').1] at hra
-  refine (show Memory.FramedTriple w s₀ _ (2 + (4 + 0)) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hra Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq heff Set.Subset.rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩)
-  unfold BlockPoolState.toPhys
-  rw [ite_eq_right (hK ▸ hlt), ite_eq_left (hK ▸ hka'), hK]
+  framed_triple
+  exact ⟨by
+    unfold BlockPoolState.toPhys
+    rw [ite_eq_right (hK ▸ hlt), ite_eq_left (hK ▸ hka'), hK], rfl⟩
 
 private theorem toPhysProg_realize_slab_act {w b loc : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m)
