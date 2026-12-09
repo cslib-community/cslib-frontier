@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Init
@@ -27,6 +28,8 @@ bridge, Weyl/Hard Lefschetz/classification/Clebsch–Gordan, and `BoxPartition` 
 
 assert_not_exists Real
 assert_not_exists Complex
+
+set_option linter.privateModule false
 
 namespace Cslib.Algebra.LieAndSl2.Tests
 

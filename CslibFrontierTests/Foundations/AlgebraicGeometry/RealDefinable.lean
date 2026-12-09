@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
 import Mathlib.Analysis.Real.Sqrt
