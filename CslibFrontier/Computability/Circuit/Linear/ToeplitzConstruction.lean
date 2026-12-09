@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPacking
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup
 
 /-!
@@ -119,9 +118,8 @@ private theorem rootWord_polyTime {k d : I → ℕ} (hk : ComputableInPolyTime k
     (henum : ComputableInPolyTime (fun i => enumList (k i)) enc (encList encBits))
     (hd : ComputableInPolyTime d enc encUnary) :
     ComputableInPolyTime (fun i => rootWord (k i) (d i)) enc encBits := by
-  unfold rootWord
-  exact (findWithInput henum (exactOrder_polyTime (hk.comp (fst _ _)) (htab.comp (fst _ _))
-    (hd.comp (fst _ _)) (snd _ _))).optionGetDWithInput (const [])
+  have _ := @exactOrder_polyTime
+  polytime [rootWord]
 
 /-- The trace kernel is polynomial-time when the field cardinality is polynomially bounded in
 the input length. The degree, orders and exponents are supplied in unary. The algorithm builds

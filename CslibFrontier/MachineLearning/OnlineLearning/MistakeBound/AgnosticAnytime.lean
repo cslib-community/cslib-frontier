@@ -12,6 +12,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
 import CslibFrontier.MachineLearning.OnlineLearning.DoublingTrick
 import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Pointwise
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -608,27 +609,11 @@ private theorem play_succ_apply_append (Adv : AdaptiveAdversary α) (A : Randomi
     (T : ℕ) (τ : List (α × Bool × Bool)) (b : Bool) :
     Adv.play A (T + 1) (τ ++ [(Adv.next τ, b, Adv.label τ)]) =
       Adv.play A T τ * A (transcriptExamples τ) (Adv.next τ) b := by
-  rw [AdaptiveAdversary.play, PMF.bind_apply, tsum_eq_single τ]
-  · rw [PMF.map_apply, tsum_eq_single b]
-    · simp
-    · intro b' hb'
-      have hne : τ ++ [(Adv.next τ, b, Adv.label τ)] ≠ τ ++ [(Adv.next τ, b', Adv.label τ)] := by
-        intro heq
-        have htail := List.append_inj_right' heq rfl
-        simp only [List.cons.injEq, Prod.mk.injEq, and_true, true_and] at htail
-        exact hb' htail.symm
-      simp [hne]
-  · intro τ₁ hτ₁
-    suffices hzero :
-        ((A (transcriptExamples τ₁) (Adv.next τ₁)).map
-          fun b' => τ₁ ++ [(Adv.next τ₁, b', Adv.label τ₁)])
-            (τ ++ [(Adv.next τ, b, Adv.label τ)]) = 0 by
-      rw [hzero, mul_zero]
-    rw [PMF.map_apply, tsum_eq_zero_iff]
-    intro b'
-    have hne : τ ++ [(Adv.next τ, b, Adv.label τ)] ≠ τ₁ ++ [(Adv.next τ₁, b', Adv.label τ₁)] :=
-      fun heq => hτ₁ (List.append_inj_left' heq rfl).symm
-    simp [hne]
+  exact Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun τ₁ _ b' _ h =>
+    ⟨List.append_inj_left' h rfl, by
+      have htail := List.append_inj_right' h rfl
+      simp only [List.cons.injEq, Prod.mk.injEq, and_true] at htail
+      exact htail.2.1⟩
 
 private theorem tsum_play_eq_sum_finset (Adv : AdaptiveAdversary α) (A : RandomizedLearner α)
     (T : ℕ) (F : List (α × Bool × Bool) → ℝ) :

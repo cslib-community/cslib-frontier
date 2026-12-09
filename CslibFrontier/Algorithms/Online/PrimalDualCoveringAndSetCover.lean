@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product
@@ -1232,23 +1233,6 @@ private theorem onlineSetCoverRoundAux_eq_map_replay {m d r : ℕ} {c : Fin m �
     rw [hpi_eq]
     rfl
 
-private theorem sum_union_le_of_nonneg {α : Type*} [DecidableEq α] {f : α → ℝ}
-    (hf : ∀ a, 0 ≤ f a) (s t : Finset α) :
-    ∑ a ∈ s ∪ t, f a ≤ (∑ a ∈ s, f a) + ∑ a ∈ t, f a := by
-  have h := Finset.sum_union_inter (s₁ := s) (s₂ := t) (f := f)
-  have hi : 0 ≤ ∑ a ∈ s ∩ t, f a := Finset.sum_nonneg fun a _ => hf a
-  linarith
-
-private theorem sum_biUnion_le_of_nonneg {ι α : Type*} [DecidableEq α] {f : α → ℝ}
-    (hf : ∀ a, 0 ≤ f a) (idx : Finset ι) (g : ι → Finset α) :
-    ∑ a ∈ idx.biUnion g, f a ≤ ∑ i ∈ idx, ∑ a ∈ g i, f a := by
-  classical
-  induction idx using Finset.induction_on with
-  | empty => simp only [Finset.biUnion_empty, Finset.sum_empty, le_refl]
-  | insert i s hi ih =>
-    rw [Finset.biUnion_insert, Finset.sum_insert hi]
-    exact le_trans (sum_union_le_of_nonneg hf (g i) (s.biUnion g)) (add_le_add (le_refl _) ih)
-
 private theorem roundStep_backup_cost_le {m r : ℕ} {c : Fin m → ℝ} {opt : Finset (Fin m)}
     (hc : ∀ j, 0 < c j) {S : Finset (Fin m)} (hS : S.Nonempty) (hSopt : (S ∩ opt).Nonempty)
     (streams : Fin r → Finset (Fin m)) (backup : Finset (Fin m))
@@ -1370,12 +1354,12 @@ private theorem replaySetCover_cost_le_singleton {m d r : ℕ} {c : Fin m → �
   have hcov_le : integralCost c cur ≤ integralCost c st.2 +
       ∑ k : Fin r, ∑ j : Fin m, if j ∈ st.1 k then c j else 0 := by
     have h1 : integralCost c cur ≤ integralCost c (univ.biUnion st.1) + integralCost c st.2 :=
-      sum_union_le_of_nonneg (fun j => (hc j).le) (univ.biUnion st.1) st.2
+      Finset.sum_union_le_of_nonneg fun j _ => (hc j).le
     have h2 : integralCost c (univ.biUnion st.1) ≤
         ∑ k : Fin r, ∑ j : Fin m, if j ∈ st.1 k then c j else 0 := by
       calc
         ∑ j ∈ univ.biUnion st.1, c j ≤ ∑ k : Fin r, ∑ j ∈ st.1 k, c j :=
-          sum_biUnion_le_of_nonneg (fun j => (hc j).le) Finset.univ st.1
+          Finset.sum_biUnion_le_of_nonneg Finset.univ st.1 fun j _ => (hc j).le
         _ = ∑ k : Fin r, ∑ j : Fin m, if j ∈ st.1 k then c j else 0 := by
           refine Finset.sum_congr rfl fun k _ => ?_
           simp only [Finset.sum_ite_mem, Finset.univ_inter]

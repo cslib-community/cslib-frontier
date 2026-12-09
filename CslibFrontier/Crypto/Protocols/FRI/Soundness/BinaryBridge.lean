@@ -44,12 +44,6 @@ private theorem sum_filter_equiv {α β : Type*} [Fintype α] [Fintype β]
     (fun a => by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hP a)
     (fun a _ => hw a)
 
-/-- Equivalence between `Fin (params.arity i * params.domainSize (i.val + 1))` and
-`Fin (params.domainSize i.val)` for a smooth folding round `i : Fin params.m`. -/
-private abbrev FRISmoothParams.fiberDomainEquiv (params : FRISmoothParams F) (i : Fin params.m) :
-    Fin (params.arity i * params.domainSize (i.val + 1)) ≃ Fin (params.domainSize i.val) :=
-  finCongr (params.domainSize_eq_arity_mul_succ i).symm
-
 /-! #### Binary-to-Smooth State and Game Bridges -/
 
 private def toSmoothDomEquiv (params : FRIParams F) {i : ℕ} (hi : i ≤ params.m) :

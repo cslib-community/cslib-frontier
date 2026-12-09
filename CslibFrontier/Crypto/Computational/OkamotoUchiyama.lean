@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Okamoto–Uchiyama Additively Homomorphic Encryption
@@ -355,10 +356,8 @@ theorem eval_rerandSubgroup_of_mem {p q : ℕ} [NeZero (modulus p q)] (g : ZMod 
   classical
   simp only [encSubgroup, rerandSubgroup, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
-  conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulLeft u₀), PMF.bind_map]
-  congr 1 with u
-  simp only [Function.comp_apply, Equiv.coe_mulLeft, Subgroup.coe_mul, Units.val_mul]
-  rw [mul_assoc]
+  relabel_uniform (fun u => u₀ * u) with u
+  simp only [Subgroup.coe_mul, Units.val_mul, mul_assoc]
 
 /-- **Exact coset rerandomization invariance** over `Subgroup.zpowers hUnit`: rerandomizing a
 fresh ciphertext from `encSubgroup` leaves the idealized subgroup-uniform distribution invariant. -/

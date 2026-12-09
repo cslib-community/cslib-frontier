@@ -71,9 +71,38 @@ example {q : ℕ} [NeZero q] (c d : ZMod q) {γ : Type*} (f : ZMod q → ZMod q 
         ((PMF.uniformOfFintype (ZMod q)).map (· + d)).map fun y => f x y) =
       (PMF.uniformOfFintype (ZMod q × ZMod q)).map fun p => f (p.1 + c) (p.2 + d) := by
   relabel_uniform (Equiv.refl (ZMod q × ZMod q))
+example {q : ℕ} [NeZero q] (c : ZMod q) {γ : Type*} (k₁ k₂ : ZMod q → PMF γ)
+    (h : ∀ x, k₁ (x + c) = k₂ x) :
+    (PMF.uniformOfFintype (ZMod q)).bind k₁ = (PMF.uniformOfFintype (ZMod q)).bind k₂ := by
+  relabel_uniform ← (Equiv.addRight c) with x
+  exact h x
+example {q : ℕ} [NeZero q] (e : ZMod q × ZMod q ≃ ZMod q × ZMod q) :
+    ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun b => PMF.pure (e (a, b))) =
+      PMF.uniformOfFintype (ZMod q × ZMod q) := by relabel_uniform e
+example {q : ℕ} [NeZero q] (e : ZMod q × ZMod q ≃ ZMod q × ZMod q) :
+    PMF.uniformOfFintype (ZMod q × ZMod q) =
+      ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun b => PMF.pure (e (a, b))) := by relabel_uniform e
+example {q : ℕ} [NeZero q] (u : (ZMod q)ˣ) {γ β : Type*} (k : (ZMod q)ˣ → PMF γ)
+    (f g : β → β) (a b : β) (h₁ : a = f b) (h₂ : b = g a) :
+    (PMF.uniformOfFintype (ZMod q)ˣ).bind (fun x => k (u * x)) =
+      (PMF.uniformOfFintype (ZMod q)ˣ).bind k := by
+  have _ : a = f b ∧ b = g a := ⟨h₁, h₂⟩
+  relabel_uniform (fun x => u * x)
+example {q : ℕ} [NeZero q] (u : (ZMod q)ˣ) {γ β : Type*} (k : (ZMod q)ˣ → PMF γ)
+    (f g : β → β) (a b : β) (h₁ : a = f b) (h₂ : b = g a) :
+    (PMF.uniformOfFintype (ZMod q)ˣ).bind (fun x => k (x * u)) =
+      (PMF.uniformOfFintype (ZMod q)ˣ).bind k := by
+  have _ : a = f b ∧ b = g a := ⟨h₁, h₂⟩
+  relabel_uniform (fun x => x * u)
 example (n m : ℕ) (h : n = m) : n = m := by
   fail_if_success relabel_uniform (Equiv.refl Bool)
+  fail_if_success relabel_uniform ← (Equiv.refl Bool)
   fail_if_success drop_uniform with x
   exact h
+/-- error: relabel_uniform: no matching uniform draw equality for (Equiv.refl Bool) -/
+#guard_msgs in
+example (n m : ℕ) : n = m := by relabel_uniform ← (Equiv.refl Bool)
 
 end CslibFrontierTests.UniformRelabelTactic

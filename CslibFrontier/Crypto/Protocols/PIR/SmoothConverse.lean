@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
@@ -378,7 +379,7 @@ private theorem toReal_eval_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintyp
   let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
   let embed : Fin (smoothCopies P i₀ (s, q)) → Option (SmoothPos P i₀) :=
     fun u => some ⟨(s, q), u⟩
-  rw [smoothSlotCoins, ProbComp.eval_bind, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+  rw [smoothSlotCoins, ProbComp.eval_bind, Probability.PMF.bind_bool_apply]
   simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.pure_apply, reduceCtorEq, mul_zero, add_zero]
   change (_ * (((PMF.uniformOfFintype (Fin (smoothCopies P i₀ (s, q)))).map embed)
@@ -390,19 +391,16 @@ private theorem toReal_eval_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintyp
     have hinj : Function.Injective embed := (Option.some_injective _).comp sigma_mk_injective
     rw [Probability.PMF.map_apply_of_injective _ hinj idx']
     simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
-  · have hz : ((PMF.uniformOfFintype (Fin (smoothCopies P i₀ (s, q)))).map embed)
-        (some ⟨sq', idx'⟩) = 0 :=
-      (PMF.apply_eq_zero_iff _ _).mpr fun h => by
-        supp_cases h with ⟨_, hu⟩
-        exact hsq (congrArg Sigma.fst (Option.some.inj hu)).symm
-    simp [hsq, hz]
+  · rw [Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ hu =>
+      hsq (congrArg Sigma.fst (Option.some.inj hu)).symm]
+    simp [hsq]
 
 private theorem eval_smoothSlotCoins_none (P : Scheme ι S R Q A) [Fintype S]
     [Fintype Q] [DecidableEq Q] (i₀ i : ι) (s : S) (q : Q) :
     ProbComp.eval (smoothSlotCoins P i₀ i s q) none =
       ProbComp.eval (ProbComp.bernoulliRat (smoothKeepRatio P i₀ i s q)) false := by
   let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
-  rw [smoothSlotCoins, ProbComp.eval_bind, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+  rw [smoothSlotCoins, ProbComp.eval_bind, Probability.PMF.bind_bool_apply]
   simp [ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_apply]
 
 private theorem mul_keepProb_eq_min (P : Scheme ι S R Q A) [DecidableEq Q]

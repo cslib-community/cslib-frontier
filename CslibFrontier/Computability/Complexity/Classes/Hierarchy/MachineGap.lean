@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedS
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TotalComputability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
@@ -269,42 +270,75 @@ private theorem IsComputable.find {α : Type} {encA : α ↪ List Bool} {p : α 
   exact IsComputable.iterateWhileOption (a₀, 0) 0 hinit hstep
     (by polytime : ComputableInPolyTime (fun q : α × ℕ => q.2) encP encNat).isComputable hreach hr
 
+/-- Query argument and upper bound for bounded universal quantification `IsComputable.forall_lt`. -/
+private structure ForallLtQuery (α : Type) where
+  /-- Fixed query parameter. -/
+  arg : α
+  /-- Binary upper bound on the loop index. -/
+  bound : ℕ
+
+private enc_structure encForallLtQuery (α : Type) (encA : α ↪ List Bool) : ForallLtQuery α where
+  arg : encA,
+  bound : encNat
+
+/-- Full loop state for `IsComputable.forall_lt`. -/
+private structure ForallLtState (α : Type) where
+  /-- Fixed argument and upper bound. -/
+  query : ForallLtQuery α
+  /-- Current binary loop index. -/
+  idx : ℕ
+  /-- Conjunction of predicate results so far. -/
+  acc : Bool
+
+private enc_structure encForallLtState (α : Type) (encA : α ↪ List Bool) : ForallLtState α where
+  query : (encForallLtQuery α encA),
+  idx : encNat,
+  acc : encBool
+
 private theorem IsComputable.forall_lt_step {α : Type} {encA : α ↪ List Bool}
     {p : α × ℕ → Bool} (hp : IsComputable p (encProd encA encNat) encBool) :
     IsComputable
-      (fun st : (α × ℕ) × (ℕ × Bool) =>
-        let (q, i, acc) := st
-        if i < q.2 then some (q, (i + 1, acc && p (q.1, i))) else none)
-      (encProd (encProd encA encNat) (encProd encNat encBool))
-      (encOption (encProd (encProd encA encNat) (encProd encNat encBool))) := by
+      (fun st : ForallLtState α =>
+        if st.idx < st.query.bound then
+          some (ForallLtState.mk st.query (st.idx + 1) (st.acc && p (st.query.arg, st.idx)))
+        else none)
+      (encForallLtState α encA) (encOption (encForallLtState α encA)) := by
   let encIn := encProd encA encNat
-  let encAcc := encProd encNat encBool
-  let encP := encProd encIn encAcc
-  have hfst : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => st.1) encP encIn :=
+  let encQ := encForallLtQuery α encA
+  let encP := encForallLtState α encA
+  have hquery : IsComputable (fun st : ForallLtState α => st.query) encP encQ :=
+    (by polytime :
+      ComputableInPolyTime (fun st : ForallLtState α => st.query) encP encQ).isComputable
+  have hacc : IsComputable (fun st : ForallLtState α => st.acc) encP encBool :=
+    (by polytime :
+      ComputableInPolyTime (fun st : ForallLtState α => st.acc) encP encBool).isComputable
+  have harg : IsComputable (fun st : ForallLtState α => (st.query.arg, st.idx)) encP encIn :=
     (by polytime : ComputableInPolyTime
-      (fun st : (α × ℕ) × (ℕ × Bool) => st.1) encP encIn).isComputable
-  have hacc : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => st.2.2) encP encBool :=
-    (by polytime : ComputableInPolyTime
-      (fun st : (α × ℕ) × (ℕ × Bool) => st.2.2) encP encBool).isComputable
-  have harg : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => (st.1.1, st.2.1)) encP encIn :=
-    (by polytime : ComputableInPolyTime
-      (fun st : (α × ℕ) × (ℕ × Bool) => (st.1.1, st.2.1)) encP encIn).isComputable
-  have hlt : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => decide (st.2.1 < st.1.2))
+      (fun st : ForallLtState α => (st.query.arg, st.idx)) encP encIn).isComputable
+  have hlt : IsComputable (fun st : ForallLtState α => decide (st.idx < st.query.bound))
       encP encBool :=
     (by polytime : ComputableInPolyTime
-      (fun st : (α × ℕ) × (ℕ × Bool) => decide (st.2.1 < st.1.2)) encP encBool).isComputable
-  have hi1 : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => st.2.1 + 1) encP encNat :=
+      (fun st : ForallLtState α => decide (st.idx < st.query.bound)) encP encBool).isComputable
+  have hi1 : IsComputable (fun st : ForallLtState α => st.idx + 1) encP encNat :=
     (by polytime : ComputableInPolyTime
-      (fun st : (α × ℕ) × (ℕ × Bool) => st.2.1 + 1) encP encNat).isComputable
-  have hand : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => st.2.2 && p (st.1.1, st.2.1))
+      (fun st : ForallLtState α => st.idx + 1) encP encNat).isComputable
+  have hand : IsComputable
+      (fun st : ForallLtState α => st.acc && p (st.query.arg, st.idx))
       encP encBool :=
     (IsComputable.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
       fun b : Bool × Bool => b.1 && b.2).comp (hacc.prod (hp.comp harg))
-  have hnext : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) =>
-      (st.1, (st.2.1 + 1, st.2.2 && p (st.1.1, st.2.1)))) encP encP :=
-    hfst.prod (enc := encP) (hi1.prod (enc := encAcc) hand)
+  have hnext : IsComputable
+      (fun st : ForallLtState α =>
+        ForallLtState.mk st.query (st.idx + 1) (st.acc && p (st.query.arg, st.idx)))
+      encP encP :=
+    (ComputableInPolyTime.of_eq (encIn := encProd encQ (encProd encNat encBool))
+      (f := fun (q, (i, b)) => ForallLtState.mk q i b)
+      fun (_, (_, _)) => rfl).isComputable.comp
+        (hquery.prod
+          (enc := encProd encQ (encProd encNat encBool))
+          (hi1.prod (enc := encProd encNat encBool) hand))
   exact (IsComputable.ite' hlt ((ComputableInPolyTime.optionSome encP).isComputable.comp hnext)
-    (IsComputable.const none)).of_eq fun ⟨_, _, _⟩ => by
+    (IsComputable.const none)).of_eq fun _ => by
       simp only [decide_eq_true_eq, Function.comp_apply]
 
 private theorem IsComputable.forall_lt {α : Type} {encA : α ↪ List Bool} {p : α × ℕ → Bool}
@@ -315,18 +349,20 @@ private theorem IsComputable.forall_lt {α : Type} {encA : α ↪ List Bool} {p 
   · exact (IsComputable.const false).of_eq fun q => h.elim q.1
   obtain ⟨a₀⟩ := h
   let encIn := encProd encA encNat
-  let encAcc := encProd encNat encBool
-  let encP := encProd encIn encAcc
-  let someStep : (α × ℕ) × (ℕ × Bool) → Option ((α × ℕ) × (ℕ × Bool)) :=
-    fun (q, i, acc) => if i < q.2 then some (q, (i + 1, acc && p (q.1, i))) else none
-  have hinit : IsComputable (fun q : α × ℕ => (q, (0, true))) encIn encP :=
-    (by polytime : ComputableInPolyTime (fun q : α × ℕ => (q, (0, true))) encIn encP).isComputable
-  have hfin : IsComputable (fun st : (α × ℕ) × (ℕ × Bool) => st.2.2) encP encBool :=
+  let encP := encForallLtState α encA
+  let someStep : ForallLtState α → Option (ForallLtState α) := fun st =>
+    if st.idx < st.query.bound then
+      some (ForallLtState.mk st.query (st.idx + 1) (st.acc && p (st.query.arg, st.idx)))
+    else none
+  have hinit : IsComputable (fun q : α × ℕ => ForallLtState.mk ⟨q.1, q.2⟩ 0 true) encIn encP :=
     (by polytime : ComputableInPolyTime
-      (fun st : (α × ℕ) × (ℕ × Bool) => st.2.2) encP encBool).isComputable
+      (fun q : α × ℕ => ForallLtState.mk ⟨q.1, q.2⟩ 0 true) encIn encP).isComputable
+  have hfin : IsComputable (fun st : ForallLtState α => st.acc) encP encBool :=
+    (by polytime : ComputableInPolyTime
+      (fun st : ForallLtState α => st.acc) encP encBool).isComputable
   have hiter : ∀ (q : α × ℕ) (m : ℕ), m ≤ q.2 →
-      (fun s : Option ((α × ℕ) × (ℕ × Bool)) => s.bind someStep)^[m] (some (q, (0, true))) =
-        some (q, (m, decide (∀ i < m, p (q.1, i) = true))) := by
+      (fun s : Option (ForallLtState α) => s.bind someStep)^[m] (some ⟨⟨q.1, q.2⟩, 0, true⟩) =
+        some ⟨⟨q.1, q.2⟩, m, decide (∀ i < m, p (q.1, i) = true)⟩ := by
     intro q m
     induction m with
     | zero =>
@@ -337,7 +373,7 @@ private theorem IsComputable.forall_lt {α : Type} {encA : α ↪ List Bool} {p 
       rw [Function.iterate_succ_apply', ih (Nat.le_of_succ_le hm)]
       have hlt' : m < q.2 := hm
       simp only [Option.bind_some, someStep, hlt', ↓reduceIte]
-      congr 3
+      congr 2
       apply Bool.eq_iff_iff.mpr
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       constructor
@@ -349,8 +385,8 @@ private theorem IsComputable.forall_lt {α : Type} {encA : α ↪ List Bool} {p 
         exact ⟨fun i hi => hall i (Nat.lt_succ_of_lt hi), hall m (Nat.lt_succ_self m)⟩
   have hr : ∀ q : α × ℕ,
       IsLeast
-        {n | (fun s : Option ((α × ℕ) × (ℕ × Bool)) => s.bind someStep)^[n + 1]
-          (some (q, (0, true))) = none} q.2 := by
+        {n | (fun s : Option (ForallLtState α) => s.bind someStep)^[n + 1]
+          (some ⟨⟨q.1, q.2⟩, 0, true⟩) = none} q.2 := by
     intro q
     refine ⟨?_, fun n hn => ?_⟩
     · simp only [Set.mem_ofPred_eq, Function.iterate_succ_apply', hiter q q.2 le_rfl,
@@ -359,42 +395,61 @@ private theorem IsComputable.forall_lt {α : Type} {encA : α ↪ List Bool} {p 
       push Not at hlt'
       rw [Set.mem_ofPred_eq, hiter q (n + 1) hlt'] at hn
       exact absurd hn (Option.some_ne_none _)
-  exact IsComputable.iterateWhileOption ((a₀, 0), (0, true)) false hinit
+  exact IsComputable.iterateWhileOption (ForallLtState.mk ⟨a₀, 0⟩ 0 true) false hinit
     (IsComputable.forall_lt_step hp) hfin (fun q => hiter q q.2 le_rfl) hr
+
+/-- Loop state for primitive-style natural recursion `IsComputable.natRec`. -/
+private structure NatRecState where
+  /-- Target recursion depth `n` (binary). -/
+  limit : ℕ
+  /-- Current iteration index `i` (binary). -/
+  idx : ℕ
+  /-- Current accumulator value (binary). -/
+  acc : ℕ
+
+private enc_structure encNatRecState : NatRecState where
+  limit : encNat,
+  idx : encNat,
+  acc : encNat
 
 private theorem IsComputable.natRec {b₀ : ℕ} {stepFn : ℕ × ℕ → ℕ}
     (hstepFn : IsComputable stepFn (encProd encNat encNat) encNat) :
     IsComputable (fun n : ℕ => Nat.rec (motive := fun _ => ℕ) b₀
       (fun i acc => stepFn (i, acc)) n) encNat encNat := by
-  let encAcc := encProd encNat encNat
-  let encP := encProd encNat encAcc
-  let someStep : ℕ × (ℕ × ℕ) → Option (ℕ × (ℕ × ℕ)) :=
-    fun (n, i, acc) => if i < n then some (n, (i + 1, stepFn (i, acc))) else none
-  have hinit : IsComputable (fun n : ℕ => (n, (0, b₀))) encNat encP :=
-    (by polytime : ComputableInPolyTime (fun n : ℕ => (n, (0, b₀))) encNat encP).isComputable
-  have hsnd : IsComputable (fun st : ℕ × (ℕ × ℕ) => st.2) encP encAcc :=
-    (by polytime : ComputableInPolyTime (fun st : ℕ × (ℕ × ℕ) => st.2) encP encAcc).isComputable
-  have hfin : IsComputable (fun st : ℕ × (ℕ × ℕ) => st.2.2) encP encNat :=
-    (by polytime : ComputableInPolyTime (fun st : ℕ × (ℕ × ℕ) => st.2.2) encP encNat).isComputable
-  have hstep : IsComputable someStep encP (encOption encP) := by
-    have hlt : IsComputable (fun st : ℕ × (ℕ × ℕ) => decide (st.2.1 < st.1)) encP encBool :=
+  let someStep : NatRecState → Option NatRecState := fun st =>
+    if st.idx < st.limit then some ⟨st.limit, st.idx + 1, stepFn (st.idx, st.acc)⟩ else none
+  have hinit : IsComputable (fun n : ℕ => NatRecState.mk n 0 b₀) encNat encNatRecState :=
+    (by polytime : ComputableInPolyTime
+      (fun n : ℕ => NatRecState.mk n 0 b₀) encNat encNatRecState).isComputable
+  have hpair : IsComputable (fun st : NatRecState => (st.idx, st.acc))
+      encNatRecState (encProd encNat encNat) :=
+    (by polytime : ComputableInPolyTime
+      (fun st : NatRecState => (st.idx, st.acc))
+      encNatRecState (encProd encNat encNat)).isComputable
+  have hfin : IsComputable (fun st : NatRecState => st.acc) encNatRecState encNat :=
+    (by polytime : ComputableInPolyTime (fun st : NatRecState => st.acc)
+      encNatRecState encNat).isComputable
+  have hstep : IsComputable someStep encNatRecState (encOption encNatRecState) := by
+    have hlt : IsComputable (fun st : NatRecState => decide (st.idx < st.limit))
+        encNatRecState encBool :=
       (by polytime : ComputableInPolyTime
-        (fun st : ℕ × (ℕ × ℕ) => decide (st.2.1 < st.1)) encP encBool).isComputable
-    have hi1 : IsComputable (fun st : ℕ × (ℕ × ℕ) => st.2.1 + 1) encP encNat :=
+        (fun st : NatRecState => decide (st.idx < st.limit)) encNatRecState encBool).isComputable
+    have hnext : IsComputable
+        (fun st : NatRecState => NatRecState.mk st.limit (st.idx + 1) (stepFn (st.idx, st.acc)))
+        encNatRecState encNatRecState :=
       (by polytime : ComputableInPolyTime
-        (fun st : ℕ × (ℕ × ℕ) => st.2.1 + 1) encP encNat).isComputable
-    have hfst : IsComputable (fun st : ℕ × (ℕ × ℕ) => st.1) encP encNat :=
-      (by polytime : ComputableInPolyTime (fun st : ℕ × (ℕ × ℕ) => st.1) encP encNat).isComputable
-    have hnext : IsComputable (fun st : ℕ × (ℕ × ℕ) => (st.1, (st.2.1 + 1, stepFn st.2)))
-        encP encP :=
-      hfst.prod (enc := encP) (hi1.prod (enc := encAcc) (hstepFn.comp hsnd))
-    exact (IsComputable.ite' hlt ((ComputableInPolyTime.optionSome encP).isComputable.comp hnext)
-      (IsComputable.const none)).of_eq fun ⟨_, _, _⟩ => by
+        (fun q : NatRecState × ℕ => NatRecState.mk q.1.limit (q.1.idx + 1) q.2)
+        (encProd encNatRecState encNat) encNatRecState).isComputable.comp
+        ((by polytime : ComputableInPolyTime (fun st : NatRecState => st)
+          encNatRecState encNatRecState).isComputable.prod (hstepFn.comp hpair))
+    exact (IsComputable.ite' hlt
+      ((ComputableInPolyTime.optionSome encNatRecState).isComputable.comp hnext)
+      (IsComputable.const none)).of_eq fun _ => by
         simp only [someStep, decide_eq_true_eq, Function.comp_apply]
   let val : ℕ → ℕ := fun m => Nat.rec (motive := fun _ => ℕ) b₀ (fun i acc => stepFn (i, acc)) m
   have hiter : ∀ (n m : ℕ), m ≤ n →
-      (fun s : Option (ℕ × (ℕ × ℕ)) => s.bind someStep)^[m] (some (n, (0, b₀))) =
-        some (n, (m, val m)) := by
+      (fun s : Option NatRecState => s.bind someStep)^[m] (some ⟨n, 0, b₀⟩) =
+        some ⟨n, m, val m⟩ := by
     intro n m
     induction m with
     | zero =>
@@ -407,7 +462,7 @@ private theorem IsComputable.natRec {b₀ : ℕ} {stepFn : ℕ × ℕ → ℕ}
       simp only [Option.bind_some, someStep, hlt', ↓reduceIte, val]
   have hr : ∀ n : ℕ,
       IsLeast
-        {k | (fun s : Option (ℕ × (ℕ × ℕ)) => s.bind someStep)^[k + 1] (some (n, (0, b₀))) = none}
+        {k | (fun s : Option NatRecState => s.bind someStep)^[k + 1] (some ⟨n, 0, b₀⟩) = none}
         n := by
     intro n
     refine ⟨?_, fun k hk => ?_⟩
@@ -417,7 +472,7 @@ private theorem IsComputable.natRec {b₀ : ℕ} {stepFn : ℕ × ℕ → ℕ}
       push Not at hlt'
       rw [Set.mem_ofPred_eq, hiter n (k + 1) hlt'] at hk
       exact absurd hk (Option.some_ne_none _)
-  exact IsComputable.iterateWhileOption (0, (0, 0)) 0 hinit hstep hfin
+  exact IsComputable.iterateWhileOption (NatRecState.mk 0 0 0) 0 hinit hstep hfin
     (fun n => hiter n n le_rfl) hr
 
 /-- Every `MultiTapeTM`-computable function `f : ℕ → ℕ` (under binary `encNat`) is also `Computable`
@@ -436,6 +491,64 @@ end Turing.MultiTapeTM
 namespace Cslib.Complexity
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Filter
+
+/-- Full halting predicate query: machine description bits, resource bound, and input word. -/
+private structure HaltCall where
+  /-- Encoded machine description bit string. -/
+  descBits : List Bool
+  /-- Resource bound (time or space). -/
+  bound : ℕ
+  /-- Input bit string `w`. -/
+  word : List Bool
+
+private enc_structure encHaltCall : HaltCall where
+  descBits : encBits,
+  bound : encNat,
+  word : encBits
+
+private enc_structure encHaltCallUnary : HaltCall where
+  descBits : encBits,
+  bound : encUnary,
+  word : encBits
+
+/-- Machine description bits paired with a Borodin gap interval `(low, high)`. -/
+private structure GapDescCtx where
+  /-- Encoded machine description bit string. -/
+  descBits : List Bool
+  /-- Lower resource threshold `k`. -/
+  low : ℕ
+  /-- Upper resource threshold `B = G n k`. -/
+  high : ℕ
+
+private enc_structure encGapDescCtx : GapDescCtx where
+  descBits : encBits,
+  low : encNat,
+  high : encNat
+
+/-- Input length paired with a Borodin gap interval `(low, high)`. -/
+private structure GapLenCtx where
+  /-- Input word length `n`. -/
+  len : ℕ
+  /-- Lower resource threshold `k`. -/
+  low : ℕ
+  /-- Upper resource threshold `B = G n k`. -/
+  high : ℕ
+
+private enc_structure encGapLenCtx : GapLenCtx where
+  len : encNat,
+  low : encNat,
+  high : encNat
+
+/-- Input length paired with a minimum lower bound `L` for Borodin gap search. -/
+private structure GapFloorSpec where
+  /-- Input word length `n`. -/
+  len : ℕ
+  /-- Lower bound `L` on the searched threshold `k`. -/
+  floor : ℕ
+
+private enc_structure encGapFloorSpec : GapFloorSpec where
+  len : encNat,
+  floor : encNat
 
 section GenericMachineGap
 
@@ -463,97 +576,99 @@ private theorem computable_affineStretch {g : ℕ → ℕ → ℕ}
   exact (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 + q.2)
     (encProd encNat encNat) encNat).isComputable.comp (hmul.prod hn1)
 
-private def noHaltPair (halts : Desc → List Bool → ℕ → Bool) :
-    ((List Bool × (ℕ × ℕ)) × List Bool) → Bool
-  | ((db, (k, B)), w) => !(halts (decodeDesc db) w B && !(halts (decodeDesc db) w k))
+private def noHaltPair (halts : Desc → List Bool → ℕ → Bool) (p : GapDescCtx × List Bool) : Bool :=
+  !(halts (decodeDesc p.1.descBits) p.2 p.1.high &&
+    !(halts (decodeDesc p.1.descBits) p.2 p.1.low))
 
-private def noHaltWords (halts : Desc → List Bool → ℕ → Bool) :
-    (List Bool × (ℕ × ℕ)) × ℕ → Bool
-  | (c, n) => (Cslib.BitString.enumList n).all fun w => noHaltPair halts (c, w)
+private def noHaltWords (halts : Desc → List Bool → ℕ → Bool) (p : GapDescCtx × ℕ) : Bool :=
+  (Cslib.BitString.enumList p.2).all fun w => noHaltPair halts (p.1, w)
 
-private def noHaltDescLen (halts : Desc → List Bool → ℕ → Bool) :
-    (ℕ × (ℕ × ℕ)) × ℕ → Bool
-  | ((n, b), ℓ) => (Cslib.BitString.enumList ℓ).all fun db => noHaltWords halts ((db, b), n)
+private def noHaltDescLen (halts : Desc → List Bool → ℕ → Bool) (p : GapLenCtx × ℕ) : Bool :=
+  (Cslib.BitString.enumList p.2).all fun db => noHaltWords halts (⟨db, p.1.low, p.1.high⟩, p.1.len)
 
-private def noHaltAll (halts : Desc → List Bool → ℕ → Bool) (G : ℕ → ℕ → ℕ) :
-    (ℕ × ℕ) × ℕ → Bool
-  | ((n, L), k) =>
-    decide (L ≤ k) &&
-      decide (∀ ℓ < n + 1, noHaltDescLen halts ((n, (k, G n k)), ℓ) = true)
+private def noHaltAll (halts : Desc → List Bool → ℕ → Bool) (G : ℕ → ℕ → ℕ)
+    (p : GapFloorSpec × ℕ) : Bool :=
+  decide (p.1.floor ≤ p.2) &&
+    decide (∀ ℓ < p.1.len + 1, noHaltDescLen halts (⟨p.1.len, p.2, G p.1.len p.2⟩, ℓ) = true)
 
 private theorem isComputable_noHaltDescLen {halts : Desc → List Bool → ℕ → Bool}
-    (hcomp : IsComputable (fun q : (List Bool × ℕ) × List Bool =>
-        halts (decodeDesc q.1.1) q.2 q.1.2)
-      (encProd (encProd encBits encNat) encBits) encBool) :
-    IsComputable (noHaltDescLen halts)
-      (encProd (encProd encNat (encProd encNat encNat)) encNat) encBool := by
-  let encB2 := encProd encNat encNat
-  have hnoHaltPair : IsComputable (noHaltPair halts)
-      (encProd (encProd encBits encB2) encBits) encBool := by
-    let encIn := encProd (encProd encBits encB2) encBits
-    let encArg := encProd (encProd encBits encNat) encBits
-    have h1 := hcomp.comp (by polytime : ComputableInPolyTime
-      (fun q : (List Bool × (ℕ × ℕ)) × List Bool => ((q.1.1, q.1.2.1), q.2))
-      encIn encArg).isComputable
-    have h2 := hcomp.comp (by polytime : ComputableInPolyTime
-      (fun q : (List Bool × (ℕ × ℕ)) × List Bool => ((q.1.1, q.1.2.2), q.2))
-      encIn encArg).isComputable
+    (hcomp : IsComputable
+      (fun q : HaltCall => halts (decodeDesc q.descBits) q.word q.bound)
+      encHaltCall encBool) :
+    IsComputable (noHaltDescLen halts) (encProd encGapLenCtx encNat) encBool := by
+  have hnoHaltPair : IsComputable (noHaltPair halts) (encProd encGapDescCtx encBits) encBool := by
+    have h1 := hcomp.comp (show ComputableInPolyTime
+      (fun q : GapDescCtx × List Bool => HaltCall.mk q.1.descBits q.1.low q.2)
+      (encProd encGapDescCtx encBits) encHaltCall from
+      encHaltCall_mk_polyTime (by polytime) (by polytime) (by polytime)).isComputable
+    have h2 := hcomp.comp (show ComputableInPolyTime
+      (fun q : GapDescCtx × List Bool => HaltCall.mk q.1.descBits q.1.high q.2)
+      (encProd encGapDescCtx encBits) encHaltCall from
+      encHaltCall_mk_polyTime (by polytime) (by polytime) (by polytime)).isComputable
     exact ((IsComputable.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-      fun b : Bool × Bool => !(b.2 && !b.1)).comp (h1.prod h2)).of_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
+      fun b : Bool × Bool => !(b.2 && !b.1)).comp (h1.prod h2)).of_eq fun ⟨_, _⟩ => rfl
   have hnoHaltAtLen : IsComputable
-      (fun p : (ℕ × (ℕ × ℕ)) × List Bool => noHaltWords halts ((p.2, p.1.2), p.1.1))
-      (encProd (encProd encNat encB2) encBits) encBool := by
-    let encIn := encProd (encProd encNat encB2) encBits
-    have hn : IsComputable (fun p : (ℕ × (ℕ × ℕ)) × List Bool => p.1.1) encIn encUnary :=
+      (fun p : GapLenCtx × List Bool => noHaltWords halts (⟨p.2, p.1.low, p.1.high⟩, p.1.len))
+      (encProd encGapLenCtx encBits) encBool := by
+    have hn : IsComputable (fun p : GapLenCtx × List Bool => p.1.len)
+        (encProd encGapLenCtx encBits) encUnary :=
       ComputableInO.natToUnary.isComputable.comp
         (by polytime : ComputableInPolyTime
-          (fun p : (ℕ × (ℕ × ℕ)) × List Bool => p.1.1) encIn encNat).isComputable
-    have harg : IsComputable (fun p : (ℕ × (ℕ × ℕ)) × List Bool => (p.2, p.1.2))
-        encIn (encProd encBits encB2) :=
+          (fun p : GapLenCtx × List Bool => p.1.len)
+          (encProd encGapLenCtx encBits) encNat).isComputable
+    have harg : IsComputable
+        (fun p : GapLenCtx × List Bool => GapDescCtx.mk p.2 p.1.low p.1.high)
+        (encProd encGapLenCtx encBits) encGapDescCtx :=
       (by polytime : ComputableInPolyTime
-        (fun p : (ℕ × (ℕ × ℕ)) × List Bool => (p.2, p.1.2))
-        encIn (encProd encBits encB2)).isComputable
+        (fun p : GapLenCtx × List Bool => GapDescCtx.mk p.2 p.1.low p.1.high)
+        (encProd encGapLenCtx encBits) encGapDescCtx).isComputable
     exact hnoHaltPair.forall_bits.comp (harg.prod hn)
-  have hconv : IsComputable (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p)
-      (encProd (encProd encNat encB2) encNat) (encProd (encProd encNat encB2) encUnary) :=
-    (by polytime : ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p.1)
-      (encProd (encProd encNat encB2) encNat) (encProd encNat encB2)).isComputable.prod
+  have hconv : IsComputable (fun p : GapLenCtx × ℕ => p)
+      (encProd encGapLenCtx encNat) (encProd encGapLenCtx encUnary) :=
+    (by polytime : ComputableInPolyTime (fun p : GapLenCtx × ℕ => p.1)
+      (encProd encGapLenCtx encNat) encGapLenCtx).isComputable.prod
       (ComputableInO.natToUnary.isComputable.comp
-        (by polytime : ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p.2)
-          (encProd (encProd encNat encB2) encNat) encNat).isComputable)
-  exact (hnoHaltAtLen.forall_bits.comp hconv).of_eq fun ⟨⟨_, _⟩, _⟩ => rfl
+        (by polytime : ComputableInPolyTime (fun p : GapLenCtx × ℕ => p.2)
+          (encProd encGapLenCtx encNat) encNat).isComputable)
+  exact (hnoHaltAtLen.forall_bits.comp hconv).of_eq fun ⟨_, _⟩ => rfl
 
 private theorem isComputable_noHaltAll {halts : Desc → List Bool → ℕ → Bool}
     {G : ℕ → ℕ → ℕ}
-    (hcomp : IsComputable (fun q : (List Bool × ℕ) × List Bool =>
-        halts (decodeDesc q.1.1) q.2 q.1.2)
-      (encProd (encProd encBits encNat) encBits) encBool)
+    (hcomp : IsComputable
+      (fun q : HaltCall => halts (decodeDesc q.descBits) q.word q.bound)
+      encHaltCall encBool)
     (hG : IsComputable (fun p : ℕ × ℕ => G p.1 p.2) (encProd encNat encNat) encNat) :
-    IsComputable (noHaltAll halts G) (encProd (encProd encNat encNat) encNat) encBool := by
+    IsComputable (noHaltAll halts G) (encProd encGapFloorSpec encNat) encBool := by
   have hfor := IsComputable.forall_lt (isComputable_noHaltDescLen hcomp)
-  let encNL := encProd encNat encNat
-  let encIn := encProd encNL encNat
-  have hn : IsComputable (fun x : (ℕ × ℕ) × ℕ => x.1.1) encIn encNat :=
-    (by polytime : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => x.1.1) encIn encNat).isComputable
-  have hk : IsComputable (fun x : (ℕ × ℕ) × ℕ => x.2) encIn encNat :=
-    (by polytime : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => x.2) encIn encNat).isComputable
-  have hle : IsComputable (fun x : (ℕ × ℕ) × ℕ => decide (x.1.2 ≤ x.2)) encIn encBool :=
+  let encIn := encProd encGapFloorSpec encNat
+  have hn : IsComputable (fun x : GapFloorSpec × ℕ => x.1.len) encIn encNat :=
     (by polytime : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × ℕ => decide (x.1.2 ≤ x.2)) encIn encBool).isComputable
-  have hGnk : IsComputable (fun x : (ℕ × ℕ) × ℕ => G x.1.1 x.2) encIn encNat :=
+      (fun x : GapFloorSpec × ℕ => x.1.len) encIn encNat).isComputable
+  have hk : IsComputable (fun x : GapFloorSpec × ℕ => x.2) encIn encNat :=
+    (by polytime : ComputableInPolyTime
+      (fun x : GapFloorSpec × ℕ => x.2) encIn encNat).isComputable
+  have hle : IsComputable (fun x : GapFloorSpec × ℕ => decide (x.1.floor ≤ x.2)) encIn encBool :=
+    (by polytime : ComputableInPolyTime
+      (fun x : GapFloorSpec × ℕ => decide (x.1.floor ≤ x.2)) encIn encBool).isComputable
+  have hGnk : IsComputable (fun x : GapFloorSpec × ℕ => G x.1.len x.2) encIn encNat :=
     hG.comp (hn.prod hk)
-  have hn1 : IsComputable (fun x : (ℕ × ℕ) × ℕ => x.1.1 + 1) encIn encNat :=
+  have hctx : IsComputable
+      (fun x : GapFloorSpec × ℕ => GapLenCtx.mk x.1.len x.2 (G x.1.len x.2)) encIn encGapLenCtx :=
+    (ComputableInPolyTime.of_eq (encIn := encProd encNat (encProd encNat encNat))
+      (f := fun p : ℕ × ℕ × ℕ => GapLenCtx.mk p.1 p.2.1 p.2.2)
+      fun (_, _, _) => rfl).isComputable.comp
+      (hn.prod (enc := encProd encNat (encProd encNat encNat))
+        (hk.prod (enc := encProd encNat encNat) hGnk))
+  have hn1 : IsComputable (fun x : GapFloorSpec × ℕ => x.1.len + 1) encIn encNat :=
     (by polytime : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × ℕ => x.1.1 + 1) encIn encNat).isComputable
-  have hcheck := hfor.comp
-    ((hn.prod (enc := encProd encNat (encProd encNat encNat))
-      (hk.prod (enc := encProd encNat encNat) hGnk)).prod hn1)
+      (fun x : GapFloorSpec × ℕ => x.1.len + 1) encIn encNat).isComputable
+  have hcheck := hfor.comp (hctx.prod hn1)
   exact ((IsComputable.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun b : Bool × Bool => b.1 && b.2).comp (hle.prod hcheck)).of_eq fun ⟨⟨_, _⟩, _⟩ => rfl
+    fun b : Bool × Bool => b.1 && b.2).comp (hle.prod hcheck)).of_eq fun ⟨_, _⟩ => rfl
 
 private theorem noHaltAll_eq_true_iff (halts : Desc → List Bool → ℕ → Bool) (G : ℕ → ℕ → ℕ)
     (n L k : ℕ) :
-    noHaltAll halts G ((n, L), k) = true ↔
+    noHaltAll halts G (⟨n, L⟩, k) = true ↔
       L ≤ k ∧ ∀ db w : List Bool, db.length ≤ n → w.length = n →
         halts (decodeDesc db) w (G n k) = true → halts (decodeDesc db) w k = true := by
   simp only [noHaltAll, Bool.and_eq_true, decide_eq_true_eq]
@@ -578,7 +693,7 @@ described machine of description length `≤ n` halts on any input of length `n`
 private theorem exists_noHaltAll_true
     (halts : Desc → List Bool → ℕ → Bool)
     (hmono : ∀ d w {b₁ b₂}, b₁ ≤ b₂ → halts d w b₁ = true → halts d w b₂ = true)
-    (G : ℕ → ℕ → ℕ) (x : ℕ × ℕ) :
+    (G : ℕ → ℕ → ℕ) (x : GapFloorSpec) :
     ∃ k, noHaltAll halts G (x, k) = true := by
   rcases x with ⟨n, L⟩
   let s : ℕ → ℕ := fun j => (fun k => max k (G n k))^[j] L
@@ -627,9 +742,9 @@ every description word `db` of length `≤ n`, and every input `w` of length `n`
 private theorem exists_monotone_halt_gap
     (halts : Desc → List Bool → ℕ → Bool)
     (hmono : ∀ d w {b₁ b₂}, b₁ ≤ b₂ → halts d w b₁ = true → halts d w b₂ = true)
-    (hcomp : IsComputable (fun q : (List Bool × ℕ) × List Bool =>
-        halts (decodeDesc q.1.1) q.2 q.1.2)
-      (encProd (encProd encBits encNat) encBits) encBool)
+    (hcomp : IsComputable
+      (fun q : HaltCall => halts (decodeDesc q.descBits) q.word q.bound)
+      encHaltCall encBool)
     {G : ℕ → ℕ → ℕ} {a : ℕ → ℕ}
     (hG : IsComputable (fun p : ℕ × ℕ => G p.1 p.2) (encProd encNat encNat) encNat)
     (ha : IsComputable a encNat encNat) :
@@ -637,14 +752,14 @@ private theorem exists_monotone_halt_gap
       ∀ n (db w : List Bool), db.length ≤ n → w.length = n →
         halts (decodeDesc db) w (G n (t n)) = true → halts (decodeDesc db) w (t n) = true := by
   have hex := exists_noHaltAll_true halts hmono G
-  let F : ℕ × ℕ → ℕ := fun x => Nat.find (hex x)
-  have hF : IsComputable F (encProd encNat encNat) encNat :=
+  let F : GapFloorSpec → ℕ := fun x => Nat.find (hex x)
+  have hF : IsComputable F encGapFloorSpec encNat :=
     IsComputable.find (isComputable_noHaltAll hcomp hG) hex
-  have hF_spec : ∀ n L, L ≤ F (n, L) ∧ ∀ db w : List Bool, db.length ≤ n → w.length = n →
-      halts (decodeDesc db) w (G n (F (n, L))) = true →
-      halts (decodeDesc db) w (F (n, L)) = true := fun n L =>
-    (noHaltAll_eq_true_iff halts G n L (F (n, L))).mp (Nat.find_spec (hex (n, L)))
-  let stepFn : ℕ × ℕ → ℕ := fun p => F (p.1 + 1, max (a (p.1 + 1)) (p.2 + 1))
+  have hF_spec : ∀ n L, L ≤ F ⟨n, L⟩ ∧ ∀ db w : List Bool, db.length ≤ n → w.length = n →
+      halts (decodeDesc db) w (G n (F ⟨n, L⟩)) = true →
+      halts (decodeDesc db) w (F ⟨n, L⟩) = true := fun n L =>
+    (noHaltAll_eq_true_iff halts G n L (F ⟨n, L⟩)).mp (Nat.find_spec (hex ⟨n, L⟩))
+  let stepFn : ℕ × ℕ → ℕ := fun p => F ⟨p.1 + 1, max (a (p.1 + 1)) (p.2 + 1)⟩
   have hstepFn : IsComputable stepFn (encProd encNat encNat) encNat := by
     have hi1 : IsComputable (fun p : ℕ × ℕ => p.1 + 1) (encProd encNat encNat) encNat :=
       (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 1)
@@ -652,8 +767,12 @@ private theorem exists_monotone_halt_gap
     have hacc1 : IsComputable (fun p : ℕ × ℕ => p.2 + 1) (encProd encNat encNat) encNat :=
       (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 + 1)
         (encProd encNat encNat) encNat).isComputable
-    exact hF.comp (hi1.prod (isComputable_max.comp ((ha.comp hi1).prod hacc1)))
-  let t : ℕ → ℕ := fun n => Nat.rec (motive := fun _ => ℕ) (F (0, a 0))
+    have hpack : IsComputable (fun p : ℕ × ℕ => GapFloorSpec.mk p.1 p.2)
+        (encProd encNat encNat) encGapFloorSpec :=
+      (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => GapFloorSpec.mk p.1 p.2)
+        (encProd encNat encNat) encGapFloorSpec).isComputable
+    exact hF.comp (hpack.comp (hi1.prod (isComputable_max.comp ((ha.comp hi1).prod hacc1))))
+  let t : ℕ → ℕ := fun n => Nat.rec (motive := fun _ => ℕ) (F ⟨0, a 0⟩)
     (fun i ti => stepFn (i, ti)) n
   have hstep : ∀ n, max (a (n + 1)) (t n + 1) ≤ t (n + 1) := fun n =>
     (hF_spec (n + 1) (max (a (n + 1)) (t n + 1))).1
@@ -711,22 +830,18 @@ private theorem haltsInTime_mono (d : Desc) (w : List Bool) {T₁ T₂ : ℕ} (h
   exact ht
 
 private theorem isComputable_haltsInTime :
-    IsComputable (fun q : (List Bool × ℕ) × List Bool => haltsInTime (decodeDesc q.1.1) q.2 q.1.2)
-      (encProd (encProd encBits encNat) encBits) encBool := by
-  let encIn := encProd (encProd encBits encNat) encBits
-  have hd : IsComputable (fun q : (List Bool × ℕ) × List Bool => decodeDesc q.1.1) encIn eDesc :=
+    IsComputable (fun q : HaltCall => haltsInTime (decodeDesc q.descBits) q.word q.bound)
+      encHaltCall encBool := by
+  have hd : IsComputable (fun q : HaltCall => decodeDesc q.descBits) encHaltCall eDesc :=
     computableInPolyTime_decodeDesc.isComputable.comp
-      (by polytime : ComputableInPolyTime
-        (fun q : (List Bool × ℕ) × List Bool => q.1.1) encIn encBits).isComputable
-  have hw : IsComputable (fun q : (List Bool × ℕ) × List Bool => q.2.map eBit)
-      encIn (encList encUnary) :=
+      (encHaltCall_descBits_polyTime .id').isComputable
+  have hw : IsComputable (fun q : HaltCall => q.word.map eBit)
+      encHaltCall (encList encUnary) :=
     computableInPolyTime_map_eBit.isComputable.comp
-      (by polytime : ComputableInPolyTime
-        (fun q : (List Bool × ℕ) × List Bool => q.2) encIn encBits).isComputable
-  have hT : IsComputable (fun q : (List Bool × ℕ) × List Bool => q.1.2) encIn encUnary :=
+      (encHaltCall_word_polyTime .id').isComputable
+  have hT : IsComputable (fun q : HaltCall => q.bound) encHaltCall encUnary :=
     ComputableInO.natToUnary.isComputable.comp
-      (by polytime : ComputableInPolyTime
-        (fun q : (List Bool × ℕ) × List Bool => q.1.2) encIn encNat).isComputable
+      (encHaltCall_bound_polyTime .id').isComputable
   exact (by polytime : ComputableInPolyTime
     (fun r : List ℕ × Bool => r.2) (encProd (encList encUnary) encBool) encBool).isComputable.comp
     (computableInPolyTime_universal.isComputable.comp
@@ -838,24 +953,24 @@ private theorem haltsInSpace_mono (d : Desc) (w : List Bool) {S₁ S₂ : ℕ} (
   exact ⟨t, hsp.trans h, hhalt⟩
 
 private theorem isComputable_haltsInSpace :
-    IsComputable (fun q : (List Bool × ℕ) × List Bool => haltsInSpace (decodeDesc q.1.1) q.2 q.1.2)
-      (encProd (encProd encBits encNat) encBits) encBool := by
-  let encIn := encProd (encProd encBits encNat) encBits
-  let encU := encProd (encProd encBits encUnary) encBits
-  have hconv : IsComputable (fun q : (List Bool × ℕ) × List Bool => q) encIn encU :=
-    ((by polytime : ComputableInPolyTime
-        (fun q : (List Bool × ℕ) × List Bool => q.1.1) encIn encBits).isComputable.prod
-      (enc := encProd encBits encUnary)
-      (ComputableInO.natToUnary.isComputable.comp
-        (by polytime : ComputableInPolyTime
-          (fun q : (List Bool × ℕ) × List Bool => q.1.2) encIn encNat).isComputable)).prod
-      (by polytime : ComputableInPolyTime
-        (fun q : (List Bool × ℕ) × List Bool => q.2) encIn encBits).isComputable
+    IsComputable (fun q : HaltCall => haltsInSpace (decodeDesc q.descBits) q.word q.bound)
+      encHaltCall encBool := by
+  have hconv : IsComputable (fun q : HaltCall => q) encHaltCall encHaltCallUnary :=
+    (ComputableInPolyTime.of_eq
+      (encIn := encProd encBits (encProd encUnary encBits))
+      (f := fun p : List Bool × ℕ × List Bool => HaltCall.mk p.1 p.2.1 p.2.2)
+      fun (_, _, _) => rfl).isComputable.comp
+      ((encHaltCall_descBits_polyTime .id').isComputable.prod
+        (enc := encProd encBits (encProd encUnary encBits))
+        ((ComputableInO.natToUnary.isComputable.comp
+          (encHaltCall_bound_polyTime .id').isComputable).prod
+          (enc := encProd encUnary encBits)
+          (encHaltCall_word_polyTime .id').isComputable))
   have hbuild : ComputableInPolyTime
-      (fun q : (List Bool × ℕ) × List Bool =>
-        let d := decodeDesc q.1.1
-        (d, q.2.map eBit, 2 ^ (spaceCfgBound d q.2 q.1.2 + 1), q.1.2))
-      encU eInS := by
+      (fun q : HaltCall =>
+        let d := decodeDesc q.descBits
+        (d, q.word.map eBit, 2 ^ (spaceCfgBound d q.word q.bound + 1), q.bound))
+      encHaltCallUnary eInS := by
     have := computableInPolyTime_decodeDesc
     have := computableInPolyTime_map_eBit
     have := ComputableInPolyTime.encoding_length eDesc

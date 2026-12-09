@@ -23,7 +23,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Crypto.Game.Order
@@ -303,21 +303,13 @@ theorem isOraclePPT_rangeBoundedAdversaryWord
     {A : Conservation.WordExtractedAdversary} (hA : IsOraclePPT encBits A) :
     IsOraclePPT encBits (rangeBoundedAdversaryWord replyBound bound A) := by
   have := computableInPolyTime_requestInRange
-  refine ((hA.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+  exact (hA.on.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
     (handler := fun (p : ℕ × List Bool) (req : Unit × List Bool) =>
       if requestInRange (bound p.1) (Conservation.wordRequestDecoder.decode req.2) then
         List.take (replyBound p.1 (p.2.length + req.2.length) + 1) <$> ProbOracleComp.query req
       else
         pure (encSilentOption encBits none))
-    (prepare := id) (resources := fun p w => replyBound p.1 (p.2.length + w.length) + 1)
-    ComputableInPolyTime.id' (by realize_ppt) (by realize_ppt) fun p req reply hreply => by
-      supp_cases hreply
-      · exact List.length_take_le _ _
-      · have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
-        exact hlen0.trans (Nat.le_add_left _ _)).congr
-    fun _ _ _ _ => by
-      simp only [rangeBoundedAdversaryWord, ProbOracleComp.simulate,
-        OracleComp.substitute_eq_interpret, id_eq]).isOraclePPT
+    (prepare := id) ComputableInPolyTime.id' (by realize_ppt)).isOraclePPT
 
 end
 

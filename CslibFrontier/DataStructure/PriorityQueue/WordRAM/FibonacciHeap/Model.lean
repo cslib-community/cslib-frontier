@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.List.Nodup
 public import Mathlib.Data.List.Perm.Basic
 public import Mathlib.Logic.Relation
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Mathematical model of a static-array Fibonacci heap
@@ -132,16 +133,13 @@ theorem IsCircList.insertAfter {n : ℕ} {left right : Fin n → ℕ} {h u : Fin
     have hr_ne_h : r ≠ h := fun e => hh_not (e ▸ List.mem_cons_self)
     have hu_ne_r : u ≠ r := fun e => hu_tail (e ▸ List.mem_cons_self)
     refine ⟨hnodup', ?_⟩
-    simp only [ChainLinks, Function.update_self, Function.update_of_ne hu_ne_r,
-      Function.update_of_ne huh, true_and]
-    refine hc.2.2.frame ?_ ?_ fun x hx => ?_
-    · simp only [Function.update_of_ne hr_ne_h.symm, Function.update_of_ne huh.symm]
-    · simp only [Function.update_of_ne hr_ne_h, Function.update_of_ne hu_ne_r.symm]
-    · have hxr : x ≠ r := fun e => (List.nodup_cons.mp hnd_r).1 (e ▸ hx)
-      have hxu : x ≠ u := fun e => hu_tail (List.mem_cons_of_mem r (e ▸ hx))
-      have hxh : x ≠ h := fun e => hh_not (List.mem_cons_of_mem r (e ▸ hx))
-      simp only [Function.update_of_ne hxr, Function.update_of_ne hxu, Function.update_of_ne hxh,
-        and_self]
+    dsimp only [ChainLinks]
+    update_simp
+    refine ⟨rfl, rfl, rfl, rfl, hc.2.2.frame (by update_simp) (by update_simp) fun x hx => ?_⟩
+    have hxr : x ≠ r := fun e => (List.nodup_cons.mp hnd_r).1 (e ▸ hx)
+    have hxu : x ≠ u := fun e => hu_tail (List.mem_cons_of_mem r (e ▸ hx))
+    have hxh : x ≠ h := fun e => hh_not (List.mem_cons_of_mem r (e ▸ hx))
+    exact ⟨by update_simp, by update_simp⟩
 
 private theorem ChainLinks.snoc {n : ℕ} {left right : Fin n → ℕ} {h a prev : Fin n}
     {xs : List (Fin n)} (hc : ChainLinks left right h prev xs)

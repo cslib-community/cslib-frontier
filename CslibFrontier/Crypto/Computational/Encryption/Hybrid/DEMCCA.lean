@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -393,22 +393,7 @@ private theorem isOraclePPTOn_hybridDEMInterpret (E : SymmetricCipher)
         hybridDEMHandler E ctSpace decaps decBound (n p.1) (sk p.1) (ctK p.1) p.2) :=
     isOraclePPTOn_hybridDEMHandler E hctSpace hdecaps hdecBound
       (by polytime) (by polytime) (by polytime) (by polytime)
-  let resources := fun (a : α) (ct : List Bool) => decBound (n a) (dropDelimited ct) +
-    (encSilentOption encBits (hybridDecrypt ctSpace decaps E.decrypt (n a) (sk a) ct)).length
-  have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
-      (encProd input encBits) encUnary := by
-    polytime [resources]
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  apply hprogram.interpret_preprocess_open' ComputableInPolyTime.id' hhandler hres
-  intro a request reply hreply
-  unfold hybridDEMHandler at hreply
-  split_ifs at hreply
-  · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (Nat.le_add_right _ _)
-  · cases OracleComp.eq_of_mem_supportWith_pure hreply
-    exact Nat.le_add_left _ _
-  · cases OracleComp.eq_of_mem_supportWith_pure hreply
-    exact Nat.zero_le _
+  exact hprogram.isOraclePPTOn_simulate ComputableInPolyTime.id' hhandler
 
 /-- Native implementation of both phases with a captured KEM environment. External replies
 are read only up to the supplied unary-computable limits. -/

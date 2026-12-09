@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -215,25 +216,20 @@ private theorem map_swap_eval_randomPrime {n p q : ℕ} (hp : p.Prime) (hq : q.P
     | none => rfl
     | some r => simp [Equiv.swap_apply_self]
   ext x
-  rw [PMF.map_apply, tsum_eq_single (x.map (Equiv.swap p q))]
-  · rw [hinv x]
-    simp only [↓reduceIte]
-    rcases x with _ | r
-    · rfl
-    · rw [Option.map_some]
-      by_cases hrp : r = p
-      · subst hrp
-        rw [Equiv.swap_apply_left]
-        exact (eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high).symm
-      · by_cases hrq : r = q
-        · subst hrq
-          rw [Equiv.swap_apply_right]
-          exact eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high
-        · rw [Equiv.swap_apply_of_ne_of_ne hrp hrq]
-  · intro y hy
-    rcases eq_or_ne (y.map (Equiv.swap p q)) x with rfl | hne
-    · exact (hy (hinv y).symm).elim
-    · simp [Ne.symm hne]
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := x.map (Equiv.swap p q)) (hinv x)
+    fun y _ h => h ▸ (hinv y).symm]
+  rcases x with _ | r
+  · rfl
+  · rw [Option.map_some]
+    by_cases hrp : r = p
+    · subst hrp
+      rw [Equiv.swap_apply_left]
+      exact (eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high).symm
+    · by_cases hrq : r = q
+      · subst hrq
+        rw [Equiv.swap_apply_right]
+        exact eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high
+      · rw [Equiv.swap_apply_of_ne_of_ne hrp hrq]
 
 /-- **Exact `0`-error prime-output symmetry**: for any `n`-bit primes `p` and `q`, swapping
 `some p` and `some q` yields `0` distinguishing advantage over arbitrary `{Within}`. -/
