@@ -188,7 +188,7 @@ private theorem Realizable.of_extends {B B' : PartialOracle} {Q : Set (List Bool
 
 /-- Rule A1a [EgidyGlasserPleyer2026, Definition 67]: when an assurance of `u ∈ R_ϱ` agrees with
 `B`, one of them answers `u` as `approxBit` does. -/
-private theorem exists_eqOn_approxBit (ht : t.Valid) {s : ℕ} {B : PartialOracle} {u : List Bool}
+private theorem exists_eqOn_approxBit {s : ℕ} {B : PartialOracle} {u : List Bool}
     (hR : u ∈ requiredCodewords t.rho)
     (h : ∃ τ ∈ assurances t u, Set.EqOn τ B (τ.dom ∩ B.dom)) :
     ∃ τ ∈ assurances t u, Set.EqOn τ B (τ.dom ∩ B.dom) ∧ τ u = some (approxBit t s B u) := by
@@ -201,7 +201,7 @@ private theorem exists_eqOn_approxBit (ht : t.Valid) {s : ℕ} {B : PartialOracl
     rfl
   · obtain ⟨τ, hτ, heq⟩ := h
     refine ⟨τ, hτ, heq, ?_⟩
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (ht.mem_dom_of_mem_assurances hτ)
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (mem_dom_of_mem_assurances hτ)
     cases b
     · exact absurd ⟨τ, hτ, heq, hb⟩ h0
     · rw [hb, decide_eq_false h0]
@@ -239,14 +239,14 @@ theorem hard_cases (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m}
     have := stage_strictMono.lt_iff_lt.1 hlt
     rw [show n = m + i + 1 by omega]
   refine ⟨hR, hlen, fun h => hhard ?_⟩
-  obtain ⟨τ, hτ, heq, hτq⟩ := exists_eqOn_approxBit (s := r i) ht.toValid hR h
+  obtain ⟨τ, hτ, heq, hτq⟩ := exists_eqOn_approxBit (s := r i) hR h
   refine ⟨τ, hτ, fun v hv => ?_⟩
   by_cases hvq : v = q
   · subst hvq
     rw [hτq, hval]
   · have hvB : v ∈ (approx t m r i).dom := by
       rw [dom_approx hm, Set.mem_ofPred_eq, ← hlen]
-      exact ht.toValid.length_lt_of_mem_assurances hτ hv.1 hvq
+      exact length_lt_of_mem_assurances hτ hv.1 hvq
     exact (heq ⟨hv.1, hvB⟩).trans (extends_iff_eqOn.mp (extends_approx_succ i) hvB).symm
 
 /-- **Claims 73 and 74, for rules A1b and A1c** [EgidyGlasserPleyer2026]: if every set of at most
@@ -340,7 +340,7 @@ private theorem exists_new_assurance (ht : t.Safe) (hm : t.oracle.dom = {v | v.l
   set B' := approx t m r (i + 1)
   set S : Set (List Bool) := ⋃ τ ∈ T, τ.dom
   have hS : S.Finite := (List.finite_length_le Bool q.length).subset <|
-    Set.iUnion₂_subset fun τ hτ => ht.toValid.dom_subset_of_mem_assurances (hT τ hτ)
+    Set.iUnion₂_subset fun τ hτ => dom_subset_of_mem_assurances (hT τ hτ)
   have hcard : 2 * (hS.toFinset.erase q).card ≤ r i := by
     refine le_trans ?_ hc
     rw [mul_assoc]
@@ -348,11 +348,11 @@ private theorem exists_new_assurance (ht : t.Safe) (hm : t.oracle.dom = {v | v.l
     rw [← Set.ncard_eq_toFinset_card S hS]
     refine (Finset.set_ncard_biUnion_le T _).trans ?_
     refine (Finset.sum_le_sum fun τ hτ => ?_).trans_eq (Finset.sum_const_nat fun _ _ => rfl)
-    exact (ht.toValid.ncard_dom_le_of_mem_assurances (hT τ hτ)).trans hN
+    exact (ncard_dom_le_of_mem_assurances (hT τ hτ)).trans hN
   obtain ⟨w', hv, hle, heq⟩ := realizable_insert ht hm IH hr hq hhard
     (W := hS.toFinset) (fun v hv hvq => by
       obtain ⟨τ, hτ, hvτ⟩ := Set.mem_iUnion₂.1 (hS.mem_toFinset.1 hv)
-      exact ht.toValid.length_lt_of_mem_assurances (hT τ hτ) hvτ hvq) hcard
+      exact length_lt_of_mem_assurances (hT τ hτ) hvτ hvq) hcard
   have hwq : w' q = B' q := heq (Finset.mem_insert_self _ _)
   have hqw : q ∈ w'.dom := by
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hq
@@ -365,7 +365,7 @@ private theorem exists_new_assurance (ht : t.Safe) (hm : t.oracle.dom = {v | v.l
     (hτw u hu).trans (heq (Finset.mem_insert_of_mem (hS.mem_toFinset.2
       (Set.mem_iUnion₂.2 ⟨τ', hτ'T, hu'⟩))))
   refine ⟨τ, hτ, fun hτT => hhard ⟨τ, hτ, fun u hu => hagree u hu.1 ⟨τ, hτT, hu.1⟩⟩,
-    (hτw q (ht.toValid.mem_dom_of_mem_assurances hτ)).trans hwq, hagree⟩
+    (hτw q (mem_dom_of_mem_assurances hτ)).trans hwq, hagree⟩
 
 open Classical in
 /-- **Claim 75** [EgidyGlasserPleyer2026]: assume Claim 71 for `A_i`. A word `q ∈ dom A_{i+1}`
