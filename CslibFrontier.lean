@@ -2167,6 +2167,7 @@ public import CslibFrontier.Probability.IID.Occurrence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZipTransducer
 public import CslibFrontier.Computability.Complexity.Classes.QIP.QMA
 public import CslibFrontier.Computability.Complexity.CookLevin.Tableau
+public import CslibFrontier.Languages.Electrical.NoiseFloor
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.Edge
 public import CslibFrontier.Computability.Circuit.Rational.QuantumSeries
