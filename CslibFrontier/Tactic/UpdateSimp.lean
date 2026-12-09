@@ -827,10 +827,9 @@ def reduceUpdateStep : Simp.Simproc := fun e => do
 /-- Run `update_simp` over a single proposition `e`, returning the `Simp.Result`. -/
 private def simpProp (cfg : Config) (e : Expr) : MetaM Simp.Result := do
   let ctx ← Simp.mkContext
-    (config := { zeta := false, beta := true, eta := false, decide := false, memoize := false })
-  let methods : Simp.Methods := { pre := simpPreStep cfg }
-  let (r, _) ← Simp.main e ctx (methods := methods)
-  return r
+    (config := { zeta := false, beta := true, eta := false, decide := false })
+  let methods : Simp.Methods := { pre := simpPreStep cfg, wellBehavedDischarge := false }
+  return (← Simp.main e ctx (methods := methods)).1
 
 /-- Parse the bracket arguments `update_simp [x₁, x₂, ...]` into constant definitions to unfold,
 non-arithmetic function/structure equality rewrites, and extra arithmetic hints. -/

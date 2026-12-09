@@ -407,10 +407,10 @@ example {α : Type} (inst₁ : DecidableEq α) [DecidableEq α] (f : α → ℕ)
     update_simp
   · update_simp
 
--- Adversarial: `reduceUpdate` never captures escaping `dite` fvars into `Simp.State.cache`
--- (closed `Fin 2` `Ne`/`symm Ne`, `Bool`, open `¬ (k = a)` / `k ≠ a`, even under an outer `g`)
+-- Adversarial: `reduceUpdate`/`update_simp` isolate cache across `dite`/`∀` and keep memoization
+-- (closed `Fin 2` `Ne`/`symm Ne`, `Bool`, open `¬ (k = a)` / `k ≠ a`, `∀`, and deep shared apps)
 example {α : Type} [DecidableEq α] (f : α → ℕ) (f2 : Fin 2 → ℕ) (fb : Bool → ℕ) (g : ℕ → ℕ)
-    (a k : α) (v : ℕ) :
+    (a k : α) (v : ℕ) (P : k ≠ a → ℕ → Prop) (Q : ℕ → Prop) :
     ((if _ : (1 : Fin 2) ≠ 0 then g (Function.update f2 0 v 1) else 0) +
         g (Function.update f2 0 v 1) = g (f2 1) + g (f2 1)) ∧
       ((if _ : (0 : Fin 2) ≠ 1 then Function.update f2 0 v 1 else 0) +
@@ -422,9 +422,17 @@ example {α : Type} [DecidableEq α] (f : α → ℕ) (f2 : Fin 2 → ℕ) (fb :
       ((if _ : ¬ (k = a) then g (Function.update f a v k) else 0) + g (Function.update f a v k) =
         (if _ : ¬ (k = a) then g (f k) else 0) + g (Function.update f a v k)) ∧
       ((if _ : k ≠ a then g (Function.update f a v k) else 0) + g (Function.update f a v k) =
-        (if _ : k ≠ a then g (f k) else 0) + g (Function.update f a v k)) := by
+        (if _ : k ≠ a then g (f k) else 0) + g (Function.update f a v k)) ∧
+      (g (Function.update f a v k) + (if _ : k = a then g (Function.update f a v k) else
+          g (Function.update f a v k)) =
+        g (Function.update f a v k) + if _ : k = a then g v else g (f k)) ∧
+      (((∀ h : k ≠ a, P h (Function.update f a v k)) ∧ Q (Function.update f a v k)) ↔
+        ((∀ h : k ≠ a, P h (f k)) ∧ Q (Function.update f a v k))) ∧
+      (let t x := g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g x)))))))))))))))));
+        t (Function.update f2 1 v 0) = t (f2 0)) := by
   refine ⟨by simp only [reduceUpdate, dite_eq_left (by decide : (1 : Fin 2) ≠ 0)],
-    by simp only [reduceUpdate, dite_eq_left (by decide : (0 : Fin 2) ≠ 1)], ?_, ?_, ?_⟩
+    by simp only [reduceUpdate, dite_eq_left (by decide : (0 : Fin 2) ≠ 1)], ?_, ?_, ?_,
+    by update_simp, by update_simp using Iff.rfl, by update_simp⟩
   · fail_if_success simp only [reduceUpdate]
     simp +contextual only [reduceUpdate]
   · fail_if_success simp only [reduceUpdate]
