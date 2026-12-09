@@ -390,44 +390,89 @@ example {α : Type} [DecidableEq α] (r : ℕ) (f2 : Fin 2 → ℕ) (f : Fin (r 
     exact hfail
   case h5 => exact rfl
 
--- Non-arithmetic updates (`α`, `Bool`): `extraHints`, symmetric `Ne`, `a = b → False` lambdas,
--- quantified hints, closed `decide`, `by_cases` `¬ (a = b)`, and exotic `DecidableEq` instances
-example {α : Type} (inst₁ : DecidableEq α) [DecidableEq α] (f : α → ℕ) (fb : Bool → ℕ)
-    (p : α → α) (a k : α) (v : ℕ) (hsym : a ≠ k) (hquant : ∀ j, p j ≠ a) (hP : k = a → False) :
-    @Function.update α (fun _ => ℕ) inst₁ f a v k = f k ∧
-      Function.update f a v k = f k ∧ Function.update f a v (p k) = f (p k) ∧
-      Function.update fb false v true = fb true := by
-  refine ⟨by update_simp [hsym], by update_simp [hP], by update_simp [hquant], by update_simp⟩
-
--- Reducible `isDefEq` on extra hints (`Fin.mk` proof irrelevance) and `by_cases` `¬ (k = a)`
-example {α : Type} [DecidableEq α] (f : α → ℕ) (a k : α) (v : ℕ) (n : ℕ) (g : Fin n → ℕ)
-    (i j : ℕ) (hi₁ hi₂ : i < n) (hj : j < n) (hne : (⟨i, hi₁⟩ : Fin n) ≠ ⟨j, hj⟩) :
-    Function.update f a v k = (if k = a then v else f k) ∧
-      Function.update g ⟨j, hj⟩ v ⟨i, hi₂⟩ = g ⟨i, hi₂⟩ := by
-  refine ⟨?_, by update_simp [hne]⟩
+-- Non-arithmetic updates (`α`): `extraHints`, symmetric `Ne`, `a = b → False` lambdas, quantified
+-- hints, exotic `DecidableEq`, non-`rfl` closed `decide`, reducible `Fin.mk`, `by_cases` `¬(k = a)`
+example {α : Type} (inst₁ : DecidableEq α) [DecidableEq α] (f : α → ℕ) (f2 : Fin 2 → ℕ)
+    (P : ℕ → Prop) (p : α → α) (a k : α) (v n i j : ℕ) (g : Fin n → ℕ) (hi₁ hi₂ : i < n)
+    (hj : j < n) (hsym : a ≠ k) (hquant : ∀ t, p t ≠ a) (hP : k = a → False) (hdec : P (f2 1))
+    (hne : (⟨i, hi₁⟩ : Fin n) ≠ ⟨j, hj⟩) :
+    @Function.update α (fun _ => ℕ) inst₁ f a v k = f k ∧ Function.update f a v k = f k ∧
+      Function.update f a v (p k) = f (p k) ∧ P (Function.update f2 0 v 1) ∧
+      Function.update g ⟨j, hj⟩ v ⟨i, hi₂⟩ = g ⟨i, hi₂⟩ ∧
+      Function.update f a v k = (if k = a then v else f k) := by
+  refine ⟨by update_simp [hsym], by update_simp [hP], by update_simp [hquant],
+    by update_simp using hdec, by update_simp [hne], ?_⟩
   by_cases h : k = a
-  · subst h; update_simp
+  · subst h
+    update_simp
   · update_simp
 
--- Adversarial: huge powers/shifts fail fast without stalling `tryDecide?`, and `reduceUpdate`
--- never captures a binder-local fvar into `Simp.State.cache` for a closed `Function.update`
-example (f : Option ℕ → ℕ) (f2 : Fin 2 → ℕ) (v : ℕ)
-    (h₁ : Function.update f (some (2 ^ 1000000)) v (some (2 ^ 1000000 + 1)) =
-      f (some (2 ^ 1000000 + 1)))
-    (h₂ : Function.update f (some (1 <<< 1000000)) v (some (1 <<< 1000000 + 1)) =
-      f (some (1 <<< 1000000 + 1))) :
-    Function.update f (some (2 ^ 1000000)) v (some (2 ^ 1000000 + 1)) =
-        f (some (2 ^ 1000000 + 1)) ∧
-      Function.update f (some (1 <<< 1000000)) v (some (1 <<< 1000000 + 1)) =
-        f (some (1 <<< 1000000 + 1)) ∧
-      (if _ : (1 : Fin 2) = 0 then 0 else Function.update f2 0 v 1) +
-        Function.update f2 0 v 1 = f2 1 + f2 1 := by
-  refine ⟨?_, ?_, ?_⟩
-  · fail_if_success update_simp
-    exact h₁
-  · fail_if_success update_simp
-    exact h₂
-  · simp only [reduceUpdate, show (1 : Fin 2) ≠ 0 by decide, ↓reduceDIte]
+-- Adversarial: `reduceUpdate` never captures escaping `dite` fvars into `Simp.State.cache`
+-- (closed `Fin 2` `Ne`/`symm Ne`, `Bool`, open `¬ (k = a)` / `k ≠ a`, even under an outer `g`)
+example {α : Type} [DecidableEq α] (f : α → ℕ) (f2 : Fin 2 → ℕ) (fb : Bool → ℕ) (g : ℕ → ℕ)
+    (a k : α) (v : ℕ) :
+    ((if _ : (1 : Fin 2) ≠ 0 then g (Function.update f2 0 v 1) else 0) +
+        g (Function.update f2 0 v 1) = g (f2 1) + g (f2 1)) ∧
+      ((if _ : (0 : Fin 2) ≠ 1 then Function.update f2 0 v 1 else 0) +
+        Function.update f2 0 v 1 = f2 1 + f2 1) ∧
+      ((if _ : (true : Bool) ≠ false then g (Function.update fb false v true) else 0) +
+        g (Function.update fb false v true) =
+        (if _ : (true : Bool) ≠ false then g (fb true) else 0) +
+          g (Function.update fb false v true)) ∧
+      ((if _ : ¬ (k = a) then g (Function.update f a v k) else 0) + g (Function.update f a v k) =
+        (if _ : ¬ (k = a) then g (f k) else 0) + g (Function.update f a v k)) ∧
+      ((if _ : k ≠ a then g (Function.update f a v k) else 0) + g (Function.update f a v k) =
+        (if _ : k ≠ a then g (f k) else 0) + g (Function.update f a v k)) := by
+  refine ⟨by simp only [reduceUpdate, dite_eq_left (by decide : (1 : Fin 2) ≠ 0)],
+    by simp only [reduceUpdate, dite_eq_left (by decide : (0 : Fin 2) ≠ 1)], ?_, ?_, ?_⟩
+  · fail_if_success simp only [reduceUpdate]
+    simp +contextual only [reduceUpdate]
+  · fail_if_success simp only [reduceUpdate]
+    simp +contextual only [reduceUpdate]
+  · fail_if_success simp only [reduceUpdate]
+    update_simp
+
+-- Adversarial: huge single/nested/`let`-bound powers & shifts fail fast without stalling, warnings,
+-- or `Omega` crashes (`SIGFPE` / `INTERNAL PANIC`), unused huge-power hyps/lets do not block
+-- unrelated goals, `update_simp using` guards `isDefEq`, and level mvars are rejected
+private theorem univNe.{u} (α : Type u) (x : ℕ) : x + 1 ≠ 0 :=
+  let _ := α
+  Nat.succ_ne_zero x
+
+private abbrev NoOp (P : Prop) : Prop := P → P
+
+private abbrev UFail (fn : ℕ → ℕ) (v x : ℕ) : Prop :=
+  NoOp (Function.update fn x v (x + 1) = fn (x + 1))
+
+private abbrev UFailOpt (f : Option ℕ → ℕ) (v x : ℕ) : Prop :=
+  NoOp (Function.update f (some x) v (some (x + 1)) = f (some (x + 1)))
+
+example (f : Option ℕ → ℕ) (fn : ℕ → ℕ) (a k v y : ℕ) (_hbig : 2 ^ (2 ^ 65) ≤ y)
+    (_hne : k ≠ a) (_hu : fn k = (2 ^ (2 ^ 65)) ^ 1) :
+    Function.update fn 0 v (k + 1) = fn (k + 1) ∧ Function.update fn 0 v (k + 1) = fn (k + 1) ∧
+    (let big := 2 ^ (2 ^ 65); let _hb : big ≤ big := le_rfl
+      Function.update fn (a + 1) v a = fn a) ∧
+    (let m := 1000000; UFailOpt f v (2 ^ m)) ∧
+    NoOp (Function.update fn a v k = 2 ^ (2 ^ 65)) ∧
+    UFailOpt f v (((((2 ^ 64) ^ 64) ^ 64) ^ 64) ^ 64) ∧
+    UFail fn v (((2 ^ 10000) ^ 10000) ^ 10000) ∧ UFail fn v (2 ^ (2 ^ 65)) ∧
+    UFail fn v (1 <<< 100000000000000000000) ∧
+    NoOp ((if ((((((((((2 ^ 10) ^ 10) ^ 10) ^ 10) ^ 10) ^ 10) ^ 10) ^ 10) ^ 10) ^ 10) = 0
+      then (1 : ℕ) else 2) = 2) := by
+  refine ⟨by update_simp [univNe PUnit], by update_simp [univNe PUnit k], ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_⟩
+  · intro big _hb
+    update_simp
+  · intro m h
+    fail_if_success update_simp
+    exact h
+  · intro h
+    fail_if_success update_simp [_hne] using _hu
+    exact h
+  all_goals
+    intro h
+    fail_if_success update_simp
+    exact h
 
 end UpdateSimpTests
 
