@@ -1236,7 +1236,6 @@ public import CslibFrontier.Tactic.Fits
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.TableauReduction
 public import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.DyadicSpine
 public import CslibFrontier.Logics.Propositional.CNF.ExactlyOne
-public import CslibFrontier.Algorithms.Lean.Query.Select.SecondSmallestLowerBound
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.UsedAxioms
