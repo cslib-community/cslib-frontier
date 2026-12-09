@@ -36,9 +36,9 @@ and parametric `8`-call zero-pad DDH lower bounds (`#11047`, `#4088`).
   (`bhOTP_vs_bhMid_indistinguishableWithin_of_nonempty`) whenever `∀ κ, C₀ κ ≠ ∅`; no theorem
   here claims UC emulation of `fsmtGroupAdaptive` or any positive indistinguishability bound when
   `C₀ κ = ∅`.
-* Proves honest `1`-completeness (`bhHonest_succProbability_eq_one`) and parametric `8`-call
-  zero-padding separating advantages `(q - 1) / q ^ 2 ∈ (0, 1)` (`q = F.order (d κ)`) together with
-  concrete DDH lower bounds (`bhZeroPadEnv_ddh_lower_bound`).
+* Proves parametric `8`-call zero-padding separating advantages `(q - 1) / q ^ 2 ∈ (0, 1)`
+  (`q = F.order (d κ)`) together with concrete DDH lower bounds (`bhZeroPadEnv_ddh_lower_bound`)
+  and `AdaptiveEnvWithin` refutations (`not_bhOTP_vs_bhMid_indistinguishableWithin_of_lt`).
 
 ## Main definitions
 
@@ -48,9 +48,6 @@ and parametric `8`-call zero-pad DDH lower bounds (`#11047`, `#4088`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.bhHonest_succProbability_eq_one`,
-  `Cslib.Crypto.Protocols.UC.not_bhReal_pure_false_calls_of_lt`: honest `1`-completeness and
-  `8`-call separation against `PMF.pure false`.
 * `Cslib.Crypto.Protocols.UC.bhOTP_vs_bhMid_indistinguishableWithin_of_nonempty`: `0`-error
   real-vs-`bhMidMachine ... true` indistinguishability whenever `∀ κ, C₀ κ ≠ ∅`.
 * `Cslib.Crypto.Protocols.UC.bhZeroPadEnv_isQueryBounded`,
@@ -80,17 +77,7 @@ open scoped ENNReal NNReal
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView) → ℕ → Game :=
   fun test κ => ((bhMidMachine F (d κ) (C₀ κ) useRand).run (test.env κ test.aux)).eval
 
-/-! ### Honest completeness and non-empty corruption regime -/
-
-/-- Exact `1`-completeness of `bhOTPChannel F d` on `bhHonestEnv` in `Game.succProbability`
-form. -/
-theorem bhHonest_succProbability_eq_one (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (m : (κ : ℕ) → F.Carrier (d κ)) (z : List Bool) (κ : ℕ) :
-    Game.succProbability
-      (adaptiveWorld .adaptive (bhOTPChannel F d)
-        (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) ⟨bhHonestEnv F d m, z⟩ κ) = 1 := by
-  rw [adaptiveWorld, eval_adaptiveExec_bhOTP_honest_complete]
-  simp [Game.succProbability]
+/-! ### Non-empty corruption regime -/
 
 /-- Whenever initial corruptions `C₀ κ` are non-empty, `bhOTPChannel F d` and `bhMidMachine ...
 true` are concretely `(Within, 0)`-indistinguishable for every environment class `Within`. -/
@@ -393,21 +380,6 @@ theorem bhZeroPadEnv_advantage_pos_and_lt_one (F : DecodablePrimeOrderGroupFamil
   rw [sq]
   exact_mod_cast (by omega : q - 1 < q * q)
 
-/-- `8`-call non-triviality break against `PMF.pure false`: at budget `q ≥ 8` and
-`ε κ q < (2 * F.order (d κ) - 1) / (F.order (d κ)) ^ 2`, `bhOTPChannel` is not
-`(AdaptiveEnvWithin, ε)`-indistinguishable from `PMF.pure false`. -/
-theorem not_bhReal_pure_false_calls_of_lt
-    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (z : List Bool)
-    {ε : ℕ → ℕ → ℝ≥0} (κ q : ℕ) (hq : 8 ≤ q)
-    (hε : ε κ q < ((2 * F.order (d κ) - 1 : ℕ) : ℝ≥0) / (F.order (d κ) : ℝ≥0) ^ 2) :
-    ¬ Game.IndistinguishableWithin
-        (adaptiveWorld .adaptive (bhOTPChannel F d)
-          (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR))
-        (fun _ _ => PMF.pure false) AdaptiveEnvWithin ε := by
-  refine Game.IndistinguishableWithin.not_of_lt κ q ⟨bhZeroPadEnv F d, z⟩
-    ((bhZeroPadEnv_isQueryBounded F d κ z).mono hq) ?_
-  simpa [Game.advantage_pure_false, bhZeroPadEnv_real_succProbability] using hε
-
 /-- Concrete DDH lower bound from `bhZeroPadEnv`: `bhDDHDistinguisher` achieves DDH distinguishing
 advantage at least `(F.order (d κ) - 1) / (F.order (d κ)) ^ 2`. -/
 theorem bhZeroPadEnv_ddh_lower_bound (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -421,20 +393,20 @@ theorem bhZeroPadEnv_ddh_lower_bound (F : DecodablePrimeOrderGroupFamily) (d : �
   rw [← bhZeroPadEnv_advantage_eq F d z κ]
   exact advantage_bhReal_bhMid_true_le_ddh F d (fun _ => ∅) (bhZeroPadEnv F d) κ z
 
-/-- Concrete call-bounded refutation: at any budget `q ≥ 8` and error threshold
-`ε κ q < (F.order (d κ) - 1) / (F.order (d κ)) ^ 2`, `bhOTPChannel` is not concretely
+/-- Concrete call-bounded refutation: at any call budget `b ≥ 8` and error threshold
+`ε κ b < (F.order (d κ) - 1) / (F.order (d κ)) ^ 2`, `bhOTPChannel` is not concretely
 `(AdaptiveEnvWithin, ε)`-indistinguishable from `bhMidMachine ... true`. -/
 theorem not_bhOTP_vs_bhMid_indistinguishableWithin_of_lt
-    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (z : List Bool)
-    {ε : ℕ → ℕ → ℝ≥0} (κ q : ℕ) (hq : 8 ≤ q)
-    (hε : ε κ q < ((F.order (d κ) - 1 : ℕ) : ℝ≥0) / (F.order (d κ) : ℝ≥0) ^ 2) :
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {ε : ℕ → ℕ → ℝ≥0} (κ b : ℕ) (hb : 8 ≤ b)
+    (hε : ε κ b < ((F.order (d κ) - 1 : ℕ) : ℝ≥0) / (F.order (d κ) : ℝ≥0) ^ 2) :
     ¬ Game.IndistinguishableWithin
         (adaptiveWorld .adaptive (bhOTPChannel F d)
           (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR))
         (bhMidWorld F d (fun _ => ∅) true)
         AdaptiveEnvWithin ε := by
-  refine Game.IndistinguishableWithin.not_of_lt κ q ⟨bhZeroPadEnv F d, z⟩
-    ((bhZeroPadEnv_isQueryBounded F d κ z).mono hq) ?_
+  refine Game.IndistinguishableWithin.not_of_lt κ b ⟨bhZeroPadEnv F d, []⟩
+    ((bhZeroPadEnv_isQueryBounded F d κ []).mono hb) ?_
   rwa [bhZeroPadEnv_advantage_eq]
 
 end Cslib.Crypto.Protocols.UC
