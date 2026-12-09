@@ -13,8 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChann
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingDDH
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.UnifFinZMod
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -149,19 +148,6 @@ theorem bhZeroPadEnv_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
   rw [Polynomial.eval_C]
   exact bhZeroPadEnv_isQueryBounded F d κ z
 
-private theorem mid_step_map {α : Type} (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (useRand : Bool) (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput BHNetQ)
-    (k : BHDummySpec q → ProbOracleComp BHDummySpec α) (st : BHMidState) :
-    let M := bhMidMachine F desc ∅ useRand
-    (Machine.closeEval (M.runFrom (ProbOracleComp.query q >>= k) st)).map Prod.fst =
-      (Machine.closeEval (bhMidHandle F desc useRand q st)).bind fun x =>
-        (Machine.closeEval (M.runFrom (k x.1) x.2)).map Prod.fst := by
-  intro M
-  refine (congrArg (PMF.map Prod.fst)
-    ((congrArg Machine.closeEval ((Machine.runFrom_bind M (ProbOracleComp.query q) k st).trans
-      (congrArg (· >>= _) (Machine.runFrom_query M q st)))).trans
-      (Machine.closeEval_bind _ _))).trans (PMF.map_bind _ _ _)
-
 private theorem encode_smul_eq_encode_zero (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (x : ZMod (F.order desc)) :
     decide (F.encode desc (0 + x • F.generator desc) = F.encode desc 0) = decide (x = 0) := by
@@ -171,6 +157,16 @@ private theorem encode_smul_eq_encode_zero (F : DecodablePrimeOrderGroupFamily) 
       fun h => hx ((F.smul_generator_injective desc) h)
     rw [zero_smul] at hne
     simp [hx, (F.encode_injective desc).ne hne]
+
+private theorem bind_unifFin_congr {α : Type} (q : ℕ) [NeZero q]
+    (f : Fin (q - 1 + 1) → PMF α) (g : ZMod q → PMF α)
+    (h : ∀ (a : Fin (q - 1 + 1)) (z : ZMod q), a.val = z.val → f a = g z) :
+    (ProbComp.unifFin (q - 1)).eval.bind f = (PMF.uniformOfFintype (ZMod q)).bind g := by
+  let e : Fin (q - 1 + 1) ≃ ZMod q :=
+    (finCongr (Nat.sub_add_cancel (NeZero.pos q))).trans (ZMod.finEquiv q).toEquiv
+  rw [ProbComp.eval_unifFin, ← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
+  exact PMF.bind_congr_on_support _ _ _ fun a _ =>
+    h a (e a) (by cases q with | zero => exact absurd rfl (NeZero.ne 0) | succ _ => rfl)
 
 private theorem bhZeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (useRand : Bool) (k : Unit → ProbOracleComp BHDummySpec Bool) :
@@ -183,42 +179,25 @@ private theorem bhZeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (d
               earlyCorrupt := false, bothHonestAtSend := false })).map Prod.fst := by
   intro M
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  dsimp only [bhZeroPadPrefix]; simp only [bind_assoc]
-  refine (mid_step_map F desc useRand (.inl (.party 0 (.send (F.encode desc 0)))) _ _).trans ?_
-  simp only [bhMidHandle, bhMidInit, ne_self_iff_false, decide_false, Finset.notMem_empty,
-    ↓reduceIte, Option.isNone_none, Bool.not_false, Bool.and_self, F.isElem_encode,
-    Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map_unifFinVal]
-  simp only [pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-  simp only [bhMidFinishSender, bhFinishArgs, Bool.not_false, ↓reduceIte, Machine.closeEval_pure,
-    PMF.pure_bind]
-  refine (mid_step_map F desc useRand (.inr (.net .leakA)) _ _).trans ?_
-  simp only [bhMidHandle, bhNetStep, Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind]
-  refine (mid_step_map F desc useRand (.inr (.net (.deliverA _))) _ _).trans ?_
+  uc_norm [bhZeroPadPrefix, M, bhMidMachine, bhMidHandle, StateT.run, bhMidInit, ne_self_iff_false,
+    decide_false, Finset.notMem_empty, ↓reduceIte, Option.isNone_none, Bool.not_false,
+    Bool.and_self, F.isElem_encode]
+  refine bind_unifFin_congr (F.order desc) _ _ fun a za ha => ?_
   have hdelA : bhDeliverA F desc
-      (F.encode desc ((a.val : ZMod (F.order desc)) • F.generator desc))
-      (bhHonestStateA F desc 0 a.val) = pure (.ack, bhHonestStateADel F desc 0 a.val) :=
-    bhDeliverA_honest_fresh F desc 0 a.val
-  simp only [bhMidHandle, bhNetStep, show ({ pubA := some _, senderExp := some a.val,
-                                             pendingMsg := some (F.encode desc 0),
-                                             honestSubmitted := true } : BHState) =
-    bhHonestStateA F desc 0 a.val from rfl, hdelA, Machine.closeEval_bind, Machine.closeEval_pure,
-    PMF.pure_bind]
-  refine (mid_step_map F desc useRand (.inl (.party 1 .recv)) _ _).trans ?_
-  simp only [bhMidHandle, show (bhHonestStateADel F desc 0 a.val).corrupted = ∅ from rfl,
-    Finset.notMem_empty, h10, ↓reduceIte, bhRecvStep_honest_afterA, Machine.closeEval_bind,
-    Machine.closeEval_sample, ProbComp.eval_map_unifFinVal]
-  simp only [pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-  simp only [Machine.closeEval_pure, PMF.pure_bind]
-  refine (mid_step_map F desc useRand (.inr (.net .leakB)) _ _).trans ?_
-  simp only [bhMidHandle, bhNetStep, show (bhHonestStateB F desc 0 a.val b.val).pubB =
-    some (F.encode desc ((b.val : ZMod (F.order desc)) • F.generator desc)) from rfl,
-    Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind]
-  refine (mid_step_map F desc useRand (.inr (.net (.deliverB _))) _ _).trans ?_
-  simp only [bhMidHandle, bhNetStep, bhDeliverB_honest_afterB, Machine.closeEval_pure,
-    PMF.pure_bind, pure_bind]
-  rfl
+      (F.encode desc ((za.val : ZMod (F.order desc)) • F.generator desc))
+      (bhHonestStateA F desc 0 za.val) = pure (.ack, bhHonestStateADel F desc 0 za.val) :=
+    bhDeliverA_honest_fresh F desc 0 za.val
+  uc_norm [ha, bhMidFinishSender, bhFinishArgs, bhMidHandle, StateT.run, bhNetStep, hdelA, h10,
+    show ({ pubA := some _, senderExp := some za.val, pendingMsg := some (F.encode desc 0),
+            honestSubmitted := true } : BHState) = bhHonestStateA F desc 0 za.val from rfl,
+    show (bhHonestStateA F desc 0 za.val).pubA =
+      some (F.encode desc ((za.val : ZMod (F.order desc)) • F.generator desc)) from rfl,
+    show (bhHonestStateADel F desc 0 za.val).corrupted = ∅ from rfl,
+    Finset.notMem_empty, Bool.not_false, ↓reduceIte, bhRecvStep_honest_afterA]
+  refine bind_unifFin_congr (F.order desc) _ _ fun b zb hb => ?_
+  uc_norm [hb, bhMidHandle, StateT.run, bhNetStep, bhDeliverB_honest_afterB,
+    show (bhHonestStateB F desc 0 za.val zb.val).pubB =
+      some (F.encode desc ((zb.val : ZMod (F.order desc)) • F.generator desc)) from rfl]
 
 private theorem bhZeroPadEnv_mid_false_eval (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (z : List Bool) :
@@ -228,19 +207,14 @@ private theorem bhZeroPadEnv_mid_false_eval (F : DecodablePrimeOrderGroupFamily)
           PMF.pure (decide (a * b = 0)) := by
   change Machine.closeEval ((bhMidMachine F desc ∅ false).link
     (bhZeroPadEnv F (fun _ => desc) κ z)) = _
-  simp only [Machine.link, bhMidMachine, Machine.closeEval_bind, Machine.closeEval_sample,
-    ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_map, bhZeroPadEnv]
+  rw [Machine.link, show (bhMidMachine F desc ∅ false).init = pure (bhMidInit ∅) from rfl]
+  uc_norm
   refine (bhZeroPadPrefix_mid_eval F desc false (fun _ => bhZeroPadTail F desc)).trans ?_
   refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-  dsimp only [bhZeroPadTail]
-  refine (mid_step_map F desc false (.inl (.party 0 .recv)) _ _).trans ?_
-  simp only [bhMidHandle, bhMidFinishSender, bhFinishArgs, bhHonestStateBDel, Finset.notMem_empty,
-    F.decode_encode, Bool.not_false, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true,
-    Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind]
-  refine (mid_step_map F desc false (.inr (.net .leakC)) _ _).trans ?_
-  simp only [bhMidMachine, bhMidHandle, bhNetStep, Machine.closeEval_bind, Machine.closeEval_pure,
-    PMF.pure_bind, ZMod.natCast_zmod_val, smul_smul, encode_smul_eq_encode_zero,
-    Machine.runFrom_pure, PMF.pure_map]
+  uc_norm [bhZeroPadTail, bhMidMachine, bhMidHandle, StateT.run, bhMidFinishSender, bhFinishArgs,
+    bhHonestStateBDel, bhNetStep, Finset.notMem_empty, F.decode_encode, Bool.not_false, and_self,
+    not_false_eq_true, ↓reduceIte, Bool.false_eq_true, ZMod.natCast_zmod_val, smul_smul,
+    encode_smul_eq_encode_zero]
 
 private theorem bhZeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (z : List Bool) :
@@ -248,24 +222,18 @@ private theorem bhZeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) 
       (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun r => PMF.pure (decide (r = 0)) := by
   change Machine.closeEval ((bhMidMachine F desc ∅ true).link
     (bhZeroPadEnv F (fun _ => desc) κ z)) = _
-  simp only [Machine.link, bhMidMachine, Machine.closeEval_bind, Machine.closeEval_sample,
-    ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_map, bhZeroPadEnv]
+  rw [Machine.link, show (bhMidMachine F desc ∅ true).init = pure (bhMidInit ∅) from rfl]
+  uc_norm
   refine (bhZeroPadPrefix_mid_eval F desc true (fun _ => bhZeroPadTail F desc)).trans ?_
   refine (PMF.bind_congr_on_support _ _ _ fun a _ =>
     (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)).trans
     (PMF.bind_const _ _)
-  dsimp only [bhZeroPadTail]
-  refine (mid_step_map F desc true (.inl (.party 0 .recv)) _ _).trans ?_
-  simp only [bhMidHandle, bhMidFinishSender, bhFinishArgs, bhHonestStateBDel, Finset.notMem_empty,
-    F.decode_encode, Bool.not_false, and_self, not_false_eq_true, ↓reduceIte,
-    Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map_unifFinVal]
-  simp only [pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  simp only [Machine.closeEval_pure, PMF.pure_bind]
-  refine (mid_step_map F desc true (.inr (.net .leakC)) _ _).trans ?_
-  simp only [bhMidMachine, bhMidHandle, bhNetStep, Machine.closeEval_bind, Machine.closeEval_pure,
-    PMF.pure_bind, ZMod.natCast_zmod_val, encode_smul_eq_encode_zero, Machine.runFrom_pure,
-    PMF.pure_map]
+  uc_norm [bhZeroPadTail, bhMidMachine, bhMidHandle, StateT.run, bhMidFinishSender, bhFinishArgs,
+    bhHonestStateBDel, Finset.notMem_empty, F.decode_encode, Bool.not_false, and_self,
+    not_false_eq_true, ↓reduceIte]
+  refine bind_unifFin_congr (F.order desc) _ _ fun r zr hr => ?_
+  uc_norm [hr, bhMidHandle, StateT.run, bhNetStep, ZMod.natCast_zmod_val,
+    encode_smul_eq_encode_zero]
 
 private theorem prob_unif_mul_eq_zero (q : ℕ) [Fact q.Prime] :
     ((PMF.uniformOfFintype (ZMod q)).bind fun a =>

@@ -15,7 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracl
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -235,7 +236,7 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
   have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
     (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
   by_cases hi : i ∈ C
-  · erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure] at hx
+  · uc_norm [corruptRouter_handle_inl_of_mem _ _ hi] at hx
     supp_cases hx
     exact ⟨hrep _, hsec, hca, hcomm⟩
   have ofInl {st' r} (hp : ((roCommitHybrid sb κ C).handle (.inl (i, inp))).run (comm, recS) =
@@ -304,8 +305,8 @@ private theorem mem_support_of_runFrom_lift {ιL ιR α : Type} {L : ιL → Typ
   | pure b =>
     change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L (pure b)) s)).support
       at h
-    supp_cases h [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
-    exact Set.mem_singleton _
+    uc_norm at h
+    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)).1 ▸ Set.mem_singleton _
   | liftBind op cont ih =>
     cases op with
     | inl k =>
@@ -334,7 +335,7 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
   · have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
       (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
     by_cases hi : i ∈ C
-    · erw [execMachine_handle_inl_of_mem _ _ _ _ hi, StateT.run_pure, Machine.closeEval_pure] at hx
+    · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi] at hx
       supp_cases hx
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
     · have hmem := (closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim sb ob)
@@ -389,30 +390,23 @@ private theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : 
   | liftBind op cont ih =>
     cases op with
     | inl k =>
-      change ProbOracleComp.runWith (I.encodeOracle oracle)
-          ((ProbOracleComp.sample (ProbComp.unifFin k) >>= cont).lowerWith I limit) s =
-        ProbOracleComp.runWith oracle (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        PMF.bind_map, Function.comp_def]
-      congr 1
-      funext u
-      exact ih u s hs
+      have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ι) cont =
+          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
+      uc_norm [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
+      exact congrArg _ (funext fun u => ih u s hs)
     | inr q =>
-      change ProbOracleComp.runWith (I.encodeOracle oracle)
-          ((ProbOracleComp.query q >>= cont).lowerWith I limit) s =
-        ProbOracleComp.runWith oracle (ProbOracleComp.query q >>= cont) s
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ι) cont =
+          (ProbOracleComp.query q >>= cont) := rfl
+      uc_norm [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_query, WordInterface.lowerQuery, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
         WordInterface.encodeOracle_eq_wordOracle, WordInterface.toOracleCodec,
-        OracleCodec.wordOracle, I.decodeQuery_request, ↓reduceIte, PMF.bind_map, Function.comp_def]
-      rw [show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl,
-        PMF.bind_map]
+        OracleCodec.wordOracle, I.decodeQuery_request, ↓reduceIte,
+        show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_
       obtain ⟨hfit, hs'⟩ := hstep q s hs (r, s') hm
-      simp only [Function.comp_def, Prod.map_apply, id_eq, List.take_of_length_le hfit,
-        I.decodeReply_reply]
+      simp only [List.take_of_length_le hfit, I.decodeReply_reply]
       exact ih r s' hs'
 
 private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [DecidableEq Op]
@@ -479,18 +473,14 @@ private theorem exists_polyBounded_equiv_of_isPPT {Z : ROEnv}
         (M.runOracle (fuel κ z) (encEnvParam (ep κ z)))) s =
         ProbOracleComp.runWith (execIface.encodeOracle oracle)
           (M.runOracle (fuel κ z) (encEnvParam (ep κ z))) s := by
-      rw [ProbOracleComp.runWith_simulate]
-      congr 1
-      funext ⟨ch, w⟩ t
-      simp only [lift, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+      uc_norm [runWith_norm, lift]
+      congr 1; funext ⟨ch, w⟩ t
       exact (execIface.encodeOracle_apply oracle ch w t).symm
     change PMF.map Prod.fst (ProbOracleComp.runWith oracle (Z κ z) s) =
       PMF.map Prod.fst (ProbOracleComp.runWith oracle (Decoder.bool.decode <$>
         ProbOracleComp.simulate lift (M.runOracle (fuel κ z) (encEnvParam (ep κ z)))) s)
-    rw [ProbOracleComp.runWith_map, hsim, ← hM (ep κ z) σ (execIface.encodeOracle oracle) s, he,
-      ProbOracleComp.runWith_map, runWith_lowerWith_of_inv execIface oracle inv hstep _ s hs,
-      PMF.map_comp, PMF.map_comp]
-    congr 1
+    rw [ProbOracleComp.runWith_map, hsim, ← hM (ep κ z) σ (execIface.encodeOracle oracle) s, he]
+    uc_norm [runWith_norm, runWith_lowerWith_of_inv execIface oracle inv hstep _ s hs]
 
 private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ sb κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ ob κ)
