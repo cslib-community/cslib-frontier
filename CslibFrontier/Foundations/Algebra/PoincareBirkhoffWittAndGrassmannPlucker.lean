@@ -166,27 +166,23 @@ theorem lieBracketVec_lie_axioms {R : Type u} [CommRing R] {d : ℕ} (L : FreeLi
             v j * w k * u i * (∑ m : Fin d, L.structConst k i m * L.structConst j m r')) =
           ∑ i : Fin d, ∑ j : Fin d, ∑ k : Fin d,
             u i * v j * w k * (∑ m : Fin d, L.structConst k i m * L.structConst j m r') := by
-      have h2' :
-          (∑ j : Fin d, ∑ k : Fin d, ∑ i : Fin d,
-              v j * w k * u i * (∑ m : Fin d, L.structConst k i m * L.structConst j m r')) =
-            ∑ j : Fin d, ∑ i : Fin d, ∑ k : Fin d,
-              u i * v j * w k * (∑ m : Fin d, L.structConst k i m * L.structConst j m r') := by
-        sum_ring
-      rw [h2']
-      sum_ring
+      trans (∑ j : Fin d, ∑ i : Fin d, ∑ k : Fin d,
+          u i * v j * w k * (∑ m : Fin d, L.structConst k i m * L.structConst j m r'))
+      · refine Finset.sum_congr rfl fun j _ => ?_
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ => ?_
+        rw [mul_comm (v j * w k) (u i), ← mul_assoc]
+      · rw [Finset.sum_comm]
     have h3 :
         (∑ k : Fin d, ∑ i : Fin d, ∑ j : Fin d,
             w k * u i * v j * (∑ m : Fin d, L.structConst i j m * L.structConst k m r')) =
           ∑ i : Fin d, ∑ j : Fin d, ∑ k : Fin d,
             u i * v j * w k * (∑ m : Fin d, L.structConst i j m * L.structConst k m r') := by
-      have h3' :
-          (∑ k : Fin d, ∑ i : Fin d, ∑ j : Fin d,
-              w k * u i * v j * (∑ m : Fin d, L.structConst i j m * L.structConst k m r')) =
-            ∑ i : Fin d, ∑ k : Fin d, ∑ j : Fin d,
-              u i * v j * w k * (∑ m : Fin d, L.structConst i j m * L.structConst k m r') := by
-        sum_ring
-      rw [h3']
-      sum_ring
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun k _ => ?_
+      rw [mul_comm (w k) (u i), mul_assoc (u i), mul_comm (w k) (v j), ← mul_assoc]
     rw [h2, h3, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
     refine Finset.sum_eq_zero fun i _ => ?_
     rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]

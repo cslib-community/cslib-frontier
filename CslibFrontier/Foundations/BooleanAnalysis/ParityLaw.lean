@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.NormNum
 
 /-!
