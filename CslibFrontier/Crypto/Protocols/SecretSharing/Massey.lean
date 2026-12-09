@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.SpanProgram.Composition
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Symmetry
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.Algebra.BigOperators.Fin
@@ -780,7 +779,6 @@ theorem joint_masseyShareDist_eq_uniform (G : Matrix (Fin k) (Fin (n + 1)) F)
     ← Cslib.Probability.PMF.uniformOfFintype_map_equiv eFull, PMF.map_comp]
   rfl
 
-open scoped ENNReal in
 /-- Rank-independent codeword uniformity: for every generator matrix `G` with
 `masseyTargetCol G ≠ 0` (even when rows are linearly dependent), prepending `secret` to
 `masseyCodewordDist G htarget secret` gives the uniform distribution over

@@ -313,14 +313,14 @@ private theorem reconstruct?_benalohLeichter_eq_some_reconstruct (F : Type*) [Fi
         fun i r₁ => v i (Fin.castAdd ((posFormulaMSP F R).rowDim i.val) r₁)
       let vR : (i : S) → LinearShare (posFormulaMSP F R) i.val :=
         fun i r₂ => v i (Fin.natAdd ((posFormulaMSP F L).rowDim i.val) r₂)
+      simp only [BenalohLeichter.reconstruct?, posFormulaPartyShareEquiv]
+      change (match BenalohLeichter.reconstruct? L S
+            (fun i => (posFormulaPartyShareEquiv F L i.val).symm (vL i)) with
+        | some a => some a
+        | none => BenalohLeichter.reconstruct? R S
+            (fun i => (posFormulaPartyShareEquiv F R i.val).symm (vR i))) = _
       by_cases hL : L.eval (fun i => decide (i ∈ S)) = true
       · have hrecL := reconstruct?_benalohLeichter_eq_some_reconstruct F L S hL vL
-        simp only [BenalohLeichter.reconstruct?, posFormulaPartyShareEquiv]
-        change (match BenalohLeichter.reconstruct? L S
-              (fun i => (posFormulaPartyShareEquiv F L i.val).symm (vL i)) with
-          | some a => some a
-          | none => BenalohLeichter.reconstruct? R S
-              (fun i => (posFormulaPartyShareEquiv F R i.val).symm (vR i))) = _
         rw [hrecL]
         simp only [PosFormula.reconstruct, PosFormula.recombWeights, hL, ↓reduceIte]
         exact congrArg some (MonotoneSpanProgram.sum_dotProduct_recombWeightsOrLeft
@@ -330,12 +330,6 @@ private theorem reconstruct?_benalohLeichter_eq_some_reconstruct (F : Type*) [Fi
         have hnoneL := BenalohLeichter.reconstruct?_eq_none_of_eval_false (G := F) L S hLf
           (fun i => (posFormulaPartyShareEquiv F L i.val).symm (vL i))
         have hrecR := reconstruct?_benalohLeichter_eq_some_reconstruct F R S hR vR
-        simp only [BenalohLeichter.reconstruct?, posFormulaPartyShareEquiv]
-        change (match BenalohLeichter.reconstruct? L S
-              (fun i => (posFormulaPartyShareEquiv F L i.val).symm (vL i)) with
-          | some a => some a
-          | none => BenalohLeichter.reconstruct? R S
-              (fun i => (posFormulaPartyShareEquiv F R i.val).symm (vR i))) = _
         rw [hnoneL, hrecR]
         simp only [PosFormula.reconstruct, PosFormula.recombWeights, hLf, Bool.false_eq_true,
           ↓reduceIte]
