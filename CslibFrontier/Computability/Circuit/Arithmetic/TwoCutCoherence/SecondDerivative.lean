@@ -11,6 +11,7 @@ public import Mathlib.Algebra.MvPolynomial.Derivation
 public import Mathlib.LinearAlgebra.Dual.Defs
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Funext
@@ -219,32 +220,18 @@ theorem three_group_leibniz_identity {σ F : Type*} [CommSemiring F] {r : ℕ}
     rw [dirDerivSq_mul, dirDerivSq_mul, Derivation.leibniz,
       dirDerivSq_of_isHomogeneous_one (hp i) u]
     ring
-  calc
-    dirDerivSq u (∑ i, ∑ j, p i * m i j * q j)
-      = ∑ i, ∑ j, dirDerivSq u (p i * m i j * q j) := by simp_rw [dirDerivSq_sum]
-    _ = ∑ i, ∑ j,
-          ((2 * dirDeriv u (p i) * dirDeriv u (m i j) + p i * dirDerivSq u (m i j)) * q j +
-           (2 * dirDeriv u (p i) * m i j + 2 * p i * dirDeriv u (m i j)) * dirDeriv u (q j) +
-           p i * (m i j * dirDerivSq u (q j))) :=
-          Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ hterm i j
-    _ = (∑ i, ∑ j,
-            (2 * dirDeriv u (p i) * dirDeriv u (m i j) + p i * dirDerivSq u (m i j)) * q j) +
-        (∑ i, ∑ j,
-            (2 * dirDeriv u (p i) * m i j + 2 * p i * dirDeriv u (m i j)) * dirDeriv u (q j)) +
-        (∑ i, ∑ j, p i * (m i j * dirDerivSq u (q j))) := by
-          simp only [Finset.sum_add_distrib]
-    _ = (∑ j, (∑ i, (2 * dirDeriv u (p i) * dirDeriv u (m i j) + p i * dirDerivSq u (m i j))) *
-            q j) +
-        (∑ j, (∑ i, (2 * dirDeriv u (p i) * m i j + 2 * p i * dirDeriv u (m i j))) *
-            dirDeriv u (q j)) +
-        (∑ i, p i * (∑ j, m i j * dirDerivSq u (q j))) := by
-          congr 1
-          · congr 1
-            · rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl fun j _ ↦ (Finset.sum_mul ..).symm
-            · rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl fun j _ ↦ (Finset.sum_mul ..).symm
-          · refine Finset.sum_congr rfl fun i _ ↦ (Finset.mul_sum ..).symm
+  have h1 : dirDerivSq u (∑ i, ∑ j, p i * m i j * q j) =
+      (∑ i, ∑ j, (2 * dirDeriv u (p i) * dirDeriv u (m i j) + p i * dirDerivSq u (m i j)) * q j) +
+      (∑ i, ∑ j, (2 * dirDeriv u (p i) * m i j + 2 * p i * dirDeriv u (m i j)) * dirDeriv u (q j)) +
+      (∑ i, p i * ∑ j, m i j * dirDerivSq u (q j)) := by
+    sum_ring [dirDerivSq_sum, hterm]
+  rw [h1]
+  congr 1
+  congr 1
+  · rw [Finset.sum_comm]
+    sum_ring
+  · rw [Finset.sum_comm]
+    sum_ring
 
 /-- Every width-`r` two-cut representation of a quintic `H` at cuts `(1, 3)` satisfies
 `C_1(∂_u^2 H) ≤ 3 r` for every direction `u`. -/

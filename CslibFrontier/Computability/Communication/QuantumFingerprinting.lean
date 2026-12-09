@@ -17,6 +17,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -782,13 +783,7 @@ theorem card_image_le_two_pow_mul [Fintype X] [DecidableEq (Y → Bool)]
           ∑ b : BitString c, (P.bob y b).toReal *
             ((∑ i : Fin t, P.referee (S z i) b) -
               (t : ℝ) * (∑ a : BitString c, (P.alice z a).toReal * P.referee a b)) := by
-        rw [Finset.sum_comm]
-        simp only [acceptProb, mul_sub, Finset.sum_sub_distrib, ← Finset.mul_sum]
-        congr 1
-        rw [Finset.sum_comm]
-        simp_rw [Finset.mul_sum]
-        refine sum_congr rfl fun b _ => sum_congr rfl fun a _ => ?_
-        ring
+        sum_ring [acceptProb]
       rw [hrew]
       have htri := Finset.abs_sum_le_sum_abs
         (fun b : BitString c => (P.bob y b).toReal *

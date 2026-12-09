@@ -656,6 +656,7 @@ _CSLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
     "PMFSwap",
     "PPT",
     "PolyTime",
+    "RealLog",
     "Realize",
     "RealizePPT",
     "RealizeRand",

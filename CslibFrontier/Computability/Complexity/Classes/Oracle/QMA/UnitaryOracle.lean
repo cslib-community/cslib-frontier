@@ -821,6 +821,57 @@ theorem acceptProb_congr_of_oracle_eq {U₁ U₂ : UnitaryOracle} (x : List Bool
     V.acceptProb U₁ x ψ = V.acceptProb U₂ x ψ := by
   rw [acceptProb, acceptProb, V.run_congr_of_oracle_eq x ψ h]
 
+/-- Unfolding `V.acceptProb U x w` along an explicit description equality
+`V.description x.length = { width := W, witnessLength := n, instructions := ins }`. -/
+theorem acceptProb_eq_of_description_eq (U : UnitaryOracle) (x : List Bool) {W n : ℕ}
+    (ins : UnitaryOracleCircuit)
+    (hD : V.description x.length = { width := W, witnessLength := n, instructions := ins })
+    (w : Qubits (V.description x.length).witnessLength) :
+    V.acceptProb U x w =
+      measureProb
+        ((UnitaryOracleCircuit.toCircuit W U ins).eval
+          (embedState
+            (blockEmb x.length (by simpa only [hD] using (V.wellFormed x.length).input_le))
+            (inputState W x)
+            (WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (congrArg (·.witnessLength) hD)))))
+        (accepting W) := by
+  unfold acceptProb run initialState witnessQubits
+  have haux :
+      ∀ (D : UnitaryOracleCircuitDescription)
+        (hD' : D = { width := W, witnessLength := n, instructions := ins })
+        (hwf : D.WellFormed x.length) (w' : Qubits D.witnessLength),
+        measureProb
+          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
+            (embedState (blockEmb x.length hwf.input_le) (inputState D.width x) w'))
+          (accepting D.width) =
+        measureProb
+          ((UnitaryOracleCircuit.toCircuit W U ins).eval
+            (embedState (blockEmb x.length (by simpa only [hD'] using hwf.input_le))
+              (inputState W x)
+              (WithLp.toLp 2 fun z => w'.ofLp (z ∘ Fin.cast (congrArg (·.witnessLength) hD')))))
+          (accepting W) := by
+    rintro D rfl hwf w'
+    congr 3
+  exact haux (V.description x.length) hD (V.wellFormed x.length) w
+
+/-- A verifier whose empty-input description is the 1-qubit trivial circuit rejects `[]` with
+probability `0` for every oracle and witness. -/
+theorem acceptProb_nil_of_description_eq (U : UnitaryOracle)
+    (hD : V.description 0 = { width := 1, witnessLength := 0, instructions := [] })
+    (w : Qubits (V.description 0).witnessLength) :
+    V.acceptProb U [] w = 0 := by
+  rw [V.acceptProb_eq_of_description_eq U [] [] hD w]
+  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil]
+  refine Finset.sum_eq_zero fun y hy => ?_
+  rw [mem_accepting Nat.one_pos] at hy
+  have hnot : ¬AgreeOff (blockEmb ([] : List Bool).length (by omega : 0 + 0 ≤ 1)) y
+      (inputState 1 []) := by
+    intro hagree
+    have h0 := hagree ⟨0, Nat.one_pos⟩ fun i => Fin.elim0 i
+    rw [hy] at h0
+    simp [inputState] at h0
+  rw [embedState_apply, ite_eq_right hnot, norm_zero, zero_pow two_ne_zero]
+
 /-- Polynomial resource bound: a single polynomial bounds register width, witness length, and
 instruction count simultaneously. -/
 theorem exists_poly_bound :
@@ -1746,5 +1797,24 @@ theorem BQPWithOracle_subset_BQPWithUnitaryOracle (A : Set (List Bool)) (enc : �
     fun ℓ => UniformUnitaryOracleVerifierFamily.witnessLength_ofOracleCircuitFamily F ℓ,
     fun a => ?_⟩
   simpa only [UniformUnitaryOracleVerifierFamily.acceptProb_ofOracleCircuitFamily] using hF a
+
+/-- **Diagonalization limit stability**: if a sequence of arity-indexed oracle families `oracle`
+with strictly increasing freeze bounds `bound` preserves every arity `r ≤ bound m` across step
+`m → m + 1`, then the diagonal limit `fun r => oracle (r + 1) r` agrees with `oracle k` on every
+arity `r ≤ bound k`. -/
+theorem diagOracle_eq_of_stable {α : ℕ → Type*} (oracle : ℕ → (r : ℕ) → α r) (bound : ℕ → ℕ)
+    (hmono : ∀ m, bound m < bound (m + 1))
+    (hstep : ∀ m r, r ≤ bound m → oracle (m + 1) r = oracle m r)
+    (k r : ℕ) (hr : r ≤ bound k) :
+    oracle (r + 1) r = oracle k r := by
+  have hsm : StrictMono bound := strictMono_nat_of_lt_succ hmono
+  have hstable : ∀ {i j : ℕ}, i ≤ j → r ≤ bound i → oracle j r = oracle i r := by
+    intro i j hij hri
+    induction j, hij using Nat.le_induction with
+    | base => rfl
+    | succ m him ih => exact (hstep m r (hri.trans (hsm.monotone him))).trans ih
+  by_cases hk : k ≤ r + 1
+  · exact hstable hk hr
+  · exact (hstable (by omega) ((Nat.le_succ r).trans (hsm.id_le (r + 1)))).symm
 
 end Cslib.Complexity

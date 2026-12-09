@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level Camenisch–Lysyanskaya signatures (Scheme A)
@@ -286,22 +284,7 @@ time. -/
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
     IsPPTOn encIn (encWordKeyPair P) (fun a => clKeyGenWord P (n a) (d a)) := by
-  let E1 := encProd encIn encNat
-  let E2 := encProd E1 encNat
-  have h1 : IsPPTOn encIn encNat (fun a => P.G₀.sampleExp (n a) (d a)) :=
-    P.G₀.isPPTOn_sampleExp hn hd
-  have h2 : IsPPTOn E1 encNat (fun q => P.G₀.sampleExp (n q.1) (d q.1)) :=
-    P.G₀.isPPTOn_sampleExp (by polytime) (by polytime)
-  let outFn (q : γ × ℕ) (y : ℕ) : WordKeyPair P :=
-    let g₁ := P.G₁.encode (d q.1) (P.G₁.generator (d q.1))
-    ⟨⟨d q.1, P.G₁.smul (d q.1, q.2, g₁), P.G₁.smul (d q.1, y, g₁)⟩, ⟨d q.1, q.2, y⟩⟩
-  have hout : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => outFn p.1 p.2)
-      E2 (encWordKeyPair P) := by
-    polytime [outFn]
-  have hmain := h1.bind_with (second := fun a x => outFn (a, x) <$> P.G₀.sampleExp (n a) (d a))
-    (h2.map_with hout)
-  refine hmain.congr fun a => ?_
-  simp [clKeyGenWord, outFn, bind_pure_comp]
+  realize_ppt [clKeyGenWord]
 
 /-- `clSignWord` is uniformly strict PPT whenever `n`, `sk`, and `msg` are computable in
 polynomial time. -/
@@ -312,26 +295,7 @@ polynomial time. -/
     (hsk : ComputableInPolyTime sk encIn (encWordSecretKey P))
     (hmsg : ComputableInPolyTime msg encIn encBits) :
     IsPPTOn encIn encBits (fun a => clSignWord P (n a) (sk a) (msg a)) := by
-  let E1 := encProd encIn encNat
-  have hsamp : IsPPTOn encIn encNat
-      (fun a => P.G₀.sampleNonzeroExp (n a) (sk a).groupParameters) :=
-    P.G₀.isPPTOn_sampleNonzeroExp hn (by polytime)
-  have hyq : ComputableInPolyTime
-      (fun p : γ × ℕ => (sk p.1).expY % P.G₀.order (sk p.1).groupParameters) E1 encNat :=
-    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
-  have he : ComputableInPolyTime
-      (fun p : γ × ℕ =>
-        ((sk p.1).expX + ofBits (msg p.1) * (sk p.1).expX * (sk p.1).expY) %
-          P.G₀.order (sk p.1).groupParameters) E1 encNat :=
-    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
-  let outFn (a : γ) (r : ℕ) : List Bool :=
-    let d := (sk a).groupParameters; let q := P.G₀.order d
-    let aW := P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d))
-    encWordSig ⟨aW, P.G₀.smul (d, (sk a).expY % q, aW),
-      P.G₀.smul (d, ((sk a).expX + ofBits (msg a) * (sk a).expX * (sk a).expY) % q, aW)⟩
-  have hout : ComputableInPolyTime (fun p : γ × ℕ => outFn p.1 p.2) E1 encBits := by
-    polytime [outFn]
-  exact (hsamp.map_with hout).congr fun a => by simp [clSignWord, outFn, bind_pure_comp]
+  realize_ppt [clSignWord]
 
 /-- `clRerandWord` is uniformly strict PPT whenever `n`, `d`, and `sig` are computable in
 polynomial time. -/
@@ -342,17 +306,8 @@ polynomial time. -/
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
     (hsig : ComputableInPolyTime sig encIn encBits) :
     IsPPTOn encIn encBits (fun a => clRerandWord P (n a) (d a) (sig a)) := by
-  let E1 := encProd encIn encNat
-  have hsamp : IsPPTOn encIn encNat (fun a => P.G₀.sampleNonzeroExp (n a) (d a)) :=
-    P.G₀.isPPTOn_sampleNonzeroExp hn hd
-  have hdec : ComputableInPolyTime (fun p : γ × ℕ => clSigDecoder.decode (sig p.1)) E1
-      encWordSig := clSigDecoder.computableInPolyTime.comp (by polytime)
-  let outFn (a : γ) (t : ℕ) : List Bool :=
-    let ws := clSigDecoder.decode (sig a)
-    encWordSig ⟨P.G₀.smul (d a, t, ws.a), P.G₀.smul (d a, t, ws.b), P.G₀.smul (d a, t, ws.c)⟩
-  have hout : ComputableInPolyTime (fun p : γ × ℕ => outFn p.1 p.2) E1 encBits := by
-    polytime [outFn]
-  exact (hsamp.map_with hout).congr fun a => by simp [clRerandWord, outFn, bind_pure_comp]
+  have _ := clSigDecoder.computableInPolyTime
+  realize_ppt [clRerandWord]
 
 /-- `clVerifyWord` is computable in plain polynomial time whenever `pk`, `msg`, and `sig` are
 computable in polynomial time. -/
@@ -364,8 +319,7 @@ computable in polynomial time. -/
     (hmsg : ComputableInPolyTime msg encIn encBits)
     (hsig : ComputableInPolyTime sig encIn encBits) :
     ComputableInPolyTime (fun a => clVerifyWord P (pk a) (msg a) (sig a)) encIn encBool := by
-  have hdec : ComputableInPolyTime (fun a => clSigDecoder.decode (sig a)) encIn encWordSig :=
-    clSigDecoder.computableInPolyTime.comp hsig
+  have _ := clSigDecoder.computableInPolyTime
   polytime [clVerifyWord]
 
 /-! ### Correctness, soundness, binding, and statistical unlinkability -/

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandEncode
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -79,56 +78,54 @@ theorem exec_encodeBands {w L m N : ℕ} (hw : 0 < w) (side : Bool) (x : Data 96
           b < catalogueAddress L m N side (numBands L m N) 0) →
         y.mem b = x.mem b) := by
   have hbfit : Fits (w + 2) (numBands L m N) := bands_fits hfit
-  let P (j : ℕ) (y : Data 96) : Prop := BandParameters L m N y ∧
-    (∀ β < j, ∀ p < 10 ^ L,
-      y.mem (catalogueAddress L m N side β p) =
-        encode (catalogueValue L m N side matrix β p)) ∧
-    (∀ b, ¬(1 ≤ b ∧ b < Encoding.scratchBase L + 10 ^ L) →
-      ¬(catalogueAddress L m N side 0 0 ≤ b ∧
-        b < catalogueAddress L m N side (numBands L m N) 0) →
-      y.mem b = x.mem b)
-  have hbody (y : Data 96) (hy : P (y.regs band) y) (hc : y.regs band < numBands L m N) :
-      ∃ z, ExecWithin (w + 2) (bandBody side) y z (bandTime L + 1) ∧
-        P (y.regs band + 1) z ∧ z.regs band = y.regs band + 1 := by
-    let β := y.regs band
-    have hβ : β < numBands L m N := hc
+  wram_exec * [encodeBands]
+  wram_loop_count
+    (fun j y => BandParameters L m N y ∧
+      (∀ β < j, ∀ p < 10 ^ L,
+        y.mem (catalogueAddress L m N side β p) =
+          encode (catalogueValue L m N side matrix β p)) ∧
+      ∀ b, ¬(1 ≤ b ∧ b < Encoding.scratchBase L + 10 ^ L) →
+        ¬(catalogueAddress L m N side 0 0 ≤ b ∧
+          b < catalogueAddress L m N side (numBands L m N) 0) →
+        y.mem b = x.mem b)
+    limit (numBands L m N) cost (bandTime L + 1) [hx.bands]
+  · cases side <;> decide
+  · exact by regs_frame
+  · intro β hβ v mem hband ⟨hyp, hyval, hyframe⟩
     have hlow := workspace_le_snapshot L m N
     have hcat := catalogue_le_address L m N 0 side
     have htable' (t : ℕ) (ht : t < 2 ^ L) :
-        y.mem (inverseBase L m N + t) = MaskTable.lookup L m t := by
-      rw [hy.2.2 _ (by wram_omega) (by wram_omega)]
+        mem (inverseBase L m N + t) = MaskTable.lookup L m t := by
+      rw [hyframe _ (by wram_omega) (by wram_omega)]
       exact htable t ht
     have hmat' (r : ℕ) (hr : r < N) (k : ℕ) (hk : k < D m) :
-        y.mem (matrixAddress L m N side r k) = encode (matrix r k) := by
+        mem (matrixAddress L m N side r k) = encode (matrix r k) := by
       have hbound := matrixAddress_lt_inverse (L := L) side hr hk
-      rw [hy.2.2 _ (by wram_omega) (by wram_omega)]
+      rw [hyframe _ (by wram_omega) (by wram_omega)]
       exact hmat r hr k hk
-    refine WP.exists_execWithin ?_
     unfold bandBody
-    wram_call (exec_band hw side β y hy.1 hβ rfl htable' matrix hmat' A hA ha hmag hfit)
+    wram_call (exec_band hw side β _ hyp hβ (by wram_simp [hband])
+        (fun t ht => by wram_simp [htable' t ht]) matrix
+        (fun r hr k hk => by wram_simp [hmat' r hr k hk]) A hA ha hmag hfit)
       with t ⟨htp, htb, hvalues, hframe⟩
+    wram_simp at hframe
     wram_exec *
-    refine ⟨⟨by regs_frame, ?_, ?_⟩, by wram_simp; rfl⟩
-    · intro γ hγ p hp'
-      wram_simp
+    refine ⟨by wram_simp, by regs_frame, fun γ hγ p hp' => ?_, fun b hb hc' => ?_⟩
+    · wram_simp
       by_cases hγβ : γ = β
-      · subst γ; exact hvalues p hp'
+      · subst γ
+        exact hvalues p hp'
       · have hγlt : γ < β := by omega
         have hprior := catalogue_address_lt (m := m) (N := N) side hγlt hp'
         rw [hframe _ ?_ (by omega)]
-        · exact hy.2.1 γ hγlt p hp'
+        · exact hyval γ hγlt p hp'
         · have haddr := catalogue_le_address L m N γ side
           wram_omega
-    · intro b hb hc'
-      wram_simp
+    · wram_simp
       have hinside := catalogue_block_inside side hβ
       rw [hframe b hb (by omega)]
-      exact hy.2.2 b hb hc'
-  wram_exec * [encodeBands]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.bands) hbody
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by regs_frame, by wram_simp; nofun, fun _ _ _ => rfl⟩)
-    with y ⟨⟨hyp, hyval, hyframe⟩, hbnd⟩
-  exact ⟨by wram_simp [hbnd, Nat.add_assoc]; exact le_rfl, hyp, hyval, hyframe⟩
+      exact hyframe b hb hc'
+  · intro v mem _ ⟨hyp, hyval, hyframe⟩
+    exact ⟨le_rfl, hyp, hyval, hyframe⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparation

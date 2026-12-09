@@ -577,9 +577,7 @@ private theorem isPPTOn_runBadH5WordWithChallenge (setup : WordG85Setup)
     IsPPTOn.mapMWith (element := encUnary)
       (IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)) (by realize_ppt)
   have _ := isPPTOn_runLazyH5 setup adv hadv
-  unfold runBadH5WordWithChallenge
-  dsimp only
-  realize_ppt
+  realize_ppt [runBadH5WordWithChallenge]
 
 private theorem computableInPolyTime_badH5WordPred (setup : WordG85Setup)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -605,13 +603,8 @@ attribute [local fun_prop] computableInPolyTime_badH5WordPred
 theorem isPPT_badH5HidingReductionWord (setup : WordG85Setup) (adv : WordCRTAdversary)
     (hadv : IsOraclePPT encBool adv) :
     (badH5HidingReductionWord setup adv).IsPPT := by
-  constructor
-  · have _ : IsPPTOn (encProd encUnary encBits) encUnary
-        (fun p => ProbComp.sampleDyadicIndex (setup.qTok p.1)) :=
-      Cslib.Probability.isPPTOn_sampleDyadicIndex (by realize_ppt)
-    realize_ppt [badH5HidingReductionWord]
-  · have _ := isPPTOn_runBadH5WordWithChallenge setup adv hadv
-    realize_ppt [badH5HidingReductionWord]
+  have _ := isPPTOn_runBadH5WordWithChallenge setup adv hadv
+  exact ⟨by realize_ppt [badH5HidingReductionWord], by realize_ppt [badH5HidingReductionWord]⟩
 
 /-- `badH5BindingReductionWord` is uniform strict PPT in the sense required by
 `CommitmentScheme.Binding`. -/
@@ -619,9 +612,6 @@ theorem isPPTOn_badH5BindingReductionWord (setup : WordG85Setup) (adv : WordCRTA
     (hadv : IsOraclePPT encBool adv) :
     IsPPTOn (encProd encUnary encBits) encWordBindingCollision
       (fun p => badH5BindingReductionWord setup adv p.1 p.2) := by
-  have _ : IsPPTOn (encProd encUnary encBits) encUnary
-      (fun p => ProbComp.sampleDyadicIndex (setup.qTok p.1)) :=
-    Cslib.Probability.isPPTOn_sampleDyadicIndex (by realize_ppt)
   have _ := isPPTOn_runBadH5WordWithChallenge setup adv hadv
   have _ := setup.Com.openSample_ppt
   realize_ppt [badH5BindingReductionWord]

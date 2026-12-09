@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -117,10 +118,8 @@ theorem evalFcomSimProg_bind {α β : Type} (C : Finset (Fin 2))
       (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β)
     (fSt : CommitmentState) :
     evalFcomSimProg C (p >>= k) fSt =
-      (evalFcomSimProg C p fSt).bind fun x => evalFcomSimProg C (k x.1) x.2 := by
-  dsimp only [evalFcomSimProg]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind]
-  rfl
+      (evalFcomSimProg C p fSt).bind fun x => evalFcomSimProg C (k x.1) x.2 :=
+  Machine.closeEval_runFrom_liftRightProgram_bind _ (corruptRouter C (fcom.toProtocol 0 C)) p k fSt
 
 /-- Backdoor query law for `evalFcomSimProg` against `fcom`. -/
 theorem evalFcomSimProg_query_inr (C : Finset (Fin 2)) (bd : CommitmentBackdoor)
@@ -201,9 +200,7 @@ private theorem evalFcrsProg_bind {α β : Type} (F : PrimeOrderGroupFamily) (d 
     (k : α → ProbOracleComp (partySpec 2 Unit CRSTriple) β) (crs : CRSTriple) :
     evalFcrsProg F d κ C (p >>= k) crs =
       (evalFcrsProg F d κ C p crs).bind fun x => evalFcrsProg F d κ C (k x.1) x.2 := by
-  unfold evalFcrsProg
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]
+  erw [evalFcrsProg, liftParty_bind, Machine.closeEval_runFrom_bind]
   rfl
 
 private theorem evalFcrsProg_sample {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
