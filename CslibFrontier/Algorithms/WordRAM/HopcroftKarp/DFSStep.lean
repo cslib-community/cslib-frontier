@@ -396,7 +396,6 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6 ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [copyAugCode, hb.hone]
   let P (t : ℕ) (y : Data 34) : Prop :=
     y.regs augLen = augPairs.length + t ∧
@@ -571,7 +570,6 @@ theorem exec_dfsStep_pop {w bOff k d : ℕ} {inst : SparseInstance}
   have hoff_u1 : x.mem (bOff + u.val + 1) = inst.offset (u.val + 1) := by
     simpa [Nat.add_assoc] using hfr.hcsr.hoff hu_lt
   have hnl : ¬inst.offset u.val + pre.length < inst.offset (u.val + 1) := by omega
-  refine WP.exists_execWithin ?_
   unfold dfsStepBody
   by_cases hd0 : d = 0
   · subst hd0
@@ -637,7 +635,6 @@ theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
       x₁.mem = Function.update x.mem
         (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + d)
         (inst.offset u.val + pre.length + 1) := by
-    refine WP.exists_execWithin ?_
     unfold dfsStepBody
     by_cases hvv_t : vget vis v = true
     · have hvis_v :
@@ -830,7 +827,6 @@ theorem exec_dfsStep_push {w bOff k d : ℕ} {inst : SparseInstance}
       x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + (d + 1)) =
         inst.offset w₀.val ∧
       (∀ a, DfsSubtreeOutside inst bOff d a → x_push.mem a = x.mem a) := by
-    refine WP.exists_execWithin ?_
     wram_exec * [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
       hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone,
       hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt_k, hfr.hsu, hfr.hsp, hlt_lim, henc_m,

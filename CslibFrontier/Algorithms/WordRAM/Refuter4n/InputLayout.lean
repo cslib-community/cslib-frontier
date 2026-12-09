@@ -907,7 +907,6 @@ private theorem exec_classBlk {w W : ℕ} (y : Data 24) (hW : Fits w W) (hw : 5 
       ∀ a, (a < y.regs rRow + 3 * (y.regs rN + y.regs rI) ∨
         y.regs rRow + 3 * (y.regs rN + y.regs rI) + 3 ≤ a) → z.mem a = y.mem a := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
-  refine WP.exists_execWithin ?_
   wram_exec * [classBlk, hone, hzero, htwo, hthree, hfour, hfive]
   all_goals
     refine ⟨fun i h1 h2 h3 h4 h5 => by wram_simp, ?_, ?_, fun c hc3 => ?_, fun a ha => ?_⟩
@@ -980,7 +979,6 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
       y₂.regs rC = o.lit ∧ y₂.regs rG = y.regs rG + (if o.row.isSome then y.regs rP else 0) ∧
       (∀ c < 3, y₂.mem (R + c) = rowField o.row c) ∧
       ∀ a, (a < R ∨ R + 3 ≤ a) → y₂.mem a = y.mem a := by
-    refine WP.exists_execWithin ?_
     by_cases ht : tr.tag < 16
     · obtain ⟨ha₀, ha₁⟩ := hok.2.1 ht
       have hlook (x) (hx : n ≤ x) (hxj : x < n + j) :

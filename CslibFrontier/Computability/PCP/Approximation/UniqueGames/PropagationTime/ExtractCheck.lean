@@ -121,7 +121,7 @@ theorem extractCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x
       have h0 : 0 = labVal v := by
         simp only [labVal, labelling, hgv, Option.elim_none, default, Fin.val_zero]
       wram_exec * [extractBody, hidx, hvis0]
-      wram_simp [P, Data.write_mem, Data.havoc_mem]
+      wram_simp [P, Data.write_mem]
       exact prefix_write_step hzOut hzFr (congrArg _ h0)
     | some fn =>
       obtain ⟨hvis1, htab_fn⟩ := hT.vis_some v hv fn hgv
@@ -134,7 +134,7 @@ theorem extractCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x
       have hfn : (fn default).val = labVal v := by
         simp only [labVal, labelling, hgv, Option.elim_some]
       wram_exec * [extractBody, hidx, hvis1', hf0_mem]
-      wram_simp [P, Data.write_mem, Data.havoc_mem]
+      wram_simp [P, Data.write_mem]
       exact prefix_write_step hzOut hzFr (congrArg _ hfn)
   · intro regs m _ ⟨hyOut, hyFr⟩
     refine ⟨by omega, by wram_simp [hC],

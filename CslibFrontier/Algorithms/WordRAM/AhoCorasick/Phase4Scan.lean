@@ -202,7 +202,6 @@ private theorem exec_scanLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
       rw [hu'_lns, output_longestNodeSuffix]
     wram_call he_st with x₂' hx₂'
     subst x₂'
-    apply WP.seq
     wram_call (exec_emitCode inp w hvalid hw (encodeOccurrences (occurrences inp.patterns pref)) x₂
         hL₂ (by rwa [hm2]) (by rwa [hs2])
         (by rw [h22, hr2, length_encodeOccurrences]) (by rwa [hm2])

@@ -308,7 +308,6 @@ private theorem exec_gridCode {α : Type*} {w : ℕ} (Ti Tb Tc : ℕ)
   have hx_rev {mem : ℕ → ℕ} (hlt : ∀ a < dpBase, mem a = x₀.mem a) {s : ℕ} (hs : s < x.length) :
       mem (x₀.regs regXBase + x.length - 1 - s) = encSym x[x.length - 1 - s] := by
     rw [hlt _ (by omega), ← hxmem _ (by omega)]; congr 1; omega
-  refine WP.exists_execWithin ?_
   wram_exec * [gridCode, gridSetup, hfit1, hfitNil]
   -- Row `0`: `D.value [] (y.rtake t)` for `t = 0, …, |y|`.
   wram_fold (fun rest z => z.regs regT + rest.length = y.length ∧ GridFixedRegs x₀ z ∧

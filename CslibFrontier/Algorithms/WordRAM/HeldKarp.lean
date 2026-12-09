@@ -347,7 +347,6 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
   have hmul : I.n + 1 ≤ 2 ^ I.n * (I.n + 1) := Nat.le_mul_of_pos_left _ hpow1
   have hpow_mul : 2 ^ I.n ≤ 2 ^ I.n * (I.n + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [setupCode, setupInit, hn_mem]
   wram_loop_count
     (fun k y => y.mem = (Data.init I.encode : Data 18).mem ∧ y.regs rDpBase = 2 + k * (I.n + 1))

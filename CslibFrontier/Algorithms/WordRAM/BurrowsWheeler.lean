@@ -536,7 +536,6 @@ theorem lfDecodeCode_exec {w : ℕ} (x : Data 16) (L : List ℕ) (σ : ℕ)
       outputList y.mem (y.regs out) = inverseBwt (L, x.regs row) ∧
       x.regs buf ≤ y.regs out ∧
       y.regs out + (inverseBwt (L, x.regs row)).length = x.regs buf + L.length := by
-  refine WP.exists_execWithin ?_
   unfold lfDecodeCode
   wram_exec * [hlen_eq]
   wram_call (while_lfStepBody_spec L σ hvalid L.length _ [] ..)
@@ -570,7 +569,6 @@ theorem decodeCode_exec (inp : Input) (w : ℕ)
     rw [haddr, Data.init_mem_succ]
     simpa only [Input.encode, List.getD_cons_succ] using List.getD_eq_getElem inp.last 0 hi
   dsimp only [Input.Valid] at hvalid
-  refine WP.exists_execWithin ?_
   unfold decodeCode
   wram_exec * [hm0, hm1, hm2]
   wram_call (buildTablesCode_exec _ inp.last ..) framed

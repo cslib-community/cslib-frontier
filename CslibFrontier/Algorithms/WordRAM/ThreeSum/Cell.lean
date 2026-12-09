@@ -165,7 +165,6 @@ private theorem exec_prepare {w q t : ℕ} {F : ℤ} (x : Data 28)
     ∃ y, ExecWithin (w + 2) prepare x y 23 ∧ y.mem = x.mem ∧
       y.regs row = q / t ∧ y.regs col = q % t ∧
       y.regs saved = encode F ∧ y.regs negFill = encode (-F) := by
-  refine WP.exists_execWithin ?_
   wram_exec [prepare, prepareSetup, hq, ht, hf]
   wram_call (exec_subtract (GenericRAM.Signed.fits_zero hF.1) hF _
     (by wram_simp [encode]; decide) (by wram_simp)) framed with v m ⟨hur, hum, _⟩
@@ -291,7 +290,6 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       (hfits _ (Nat.le_trans (Nat.div_le_self _ _) (by omega)))
       (hfits _ (Nat.le_trans (Nat.mod_le _ _) (by omega))) hF)
       framed with v₁ m₁ ⟨hpm, hpr, hpc, hpF, hpnF⟩
-    refine WP.seq ?_
     wram_call (exec_AB _ (by wram_simp [hcell]) (by wram_simp [hab]) (by wram_simp [hlen])
       (by wram_simp [hbase]) (by wram_simp [hf]) (by wram_simp [hpm]; exact hmem)
       (hnat _ (by omega)) hF hμ haddr habfit) framed with v₂ m₂ ham

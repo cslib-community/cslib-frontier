@@ -380,7 +380,6 @@ private theorem SetupState.numStep₁ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
       SetupState φ k c A (mulStep (2 * (k - 1)) ds) y := by
   unfold mulStep at hfit ⊢
   unfold Schoening.numStep₁
-  refine WP.exists_execWithin ?_
   wram_exec * [h.kReg_eq, h.frame.one_eq, h.frame.zero_eq]
   wram_call ((((h.set (by decide) _).set (by decide) _).set (by decide) _).mulAdd
     (a := 2 * (k - 1)) (cy := 0) (Bd := 2 * (k - 1)) ..) framed with v m hyS
@@ -467,7 +466,6 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     with y₂ hS₂
   change SetupState φ k c A (numeratorDigits k n) y₂ at hS₂
   -- divide by `k`, `n` times
-  refine WP.seq ?_
   wram_call (hS₂.repeatCode (w := w) (lim := nReg) (body := denStep₁) (j := n) (Tb := 20 * ℓ + 13)
     (by decide) (by decide) (by decide) (ceilStep k) (fun i hi z hz => by
       have hb := (hs3 (i + 1) hi).trans hlast
@@ -477,7 +475,6 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     (by fits) hS₂.frame.nReg_eq)
     with y₃ hS₃
   -- divide by `k - 1`, `k - 3` times
-  refine WP.seq ?_
   wram_call (hS₃.repeatCode (w := w) (lim := kSub) (body := denStep₂) (j := k - 3)
     (Tb := 20 * ℓ + 13) (by decide) (by decide) (by decide) (ceilStep (k - 1)) (fun i hi z hz => by
       have hb := (hs4 (i + 1) hi).trans hlast

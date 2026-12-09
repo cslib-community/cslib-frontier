@@ -162,7 +162,6 @@ private theorem exec_foldCode {w K T : ℕ} (item : Code .standard 32)
     z.regs fI ≤ K ∧ z.mem = x.mem ∧ (∀ i : Fin 32, keep i → i ≠ fI → z.regs i = x.regs i) ∧
       z.regs fA = ((List.range (z.regs fI)).foldl step (0, 0)).1 ∧
       z.regs fB = ((List.range (z.regs fI)).foldl step (0, 0)).2
-  refine WP.exists_execWithin ?_
   wram_exec * [foldCode]
   refine WP.loop_invariant (T := T + 2) Inv (fun z => K - z.regs fI)
     ⟨by wram_simp [Nat.zero_le], rfl,
@@ -243,7 +242,6 @@ private theorem exec_gateItem {w b N E n j A B : ℕ} {P : PackedState} (z : Dat
   have f₇ : Fits w (B ||| (A &&& gateMask P j)) :=
     Nat.or_lt_two_pow hBw (Nat.and_lt_two_pow _ f₆)
   have f₈ : Fits w (A ||| gateMask P j) := Nat.or_lt_two_pow hAw f₆
-  refine WP.exists_execWithin ?_
   wram_exec * [gateItem, hb, hj, hA, hB, hl', hr', hg, hcl, hcr, ← hmul, Nat.shiftRight_and_one]
   exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl,
     fun i ⟨hi, h₁, h₂⟩ => by have := not_mem_lowRegs hi; wram_simp⟩
@@ -489,7 +487,6 @@ private theorem exec_pairHead {w b N E n j A : ℕ} {P : PackedState} (z : Data 
   have s₂ : c.2 >>> 1 = c.2 / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
   have t₁ : 1 <<< (c.1 / 2) = 2 ^ (c.1 / 2) := Nat.one_shiftLeft _
   have t₂ : 1 <<< (c.2 / 2) = 2 ^ (c.2 / 2) := Nat.one_shiftLeft _
-  refine WP.exists_execWithin ?_
   wram_exec * [pairHead, hb, hN, hE, hn, hj, hA, c₁', c₂', s₁, s₂, t₁, t₂]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi => by
     fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
@@ -513,7 +510,6 @@ private theorem exec_pairTail {w N E a B H F : ℕ} (z : Data 32) (hN : z.regs R
       z'.regs fB = (if H = N ∧ F = E then B else B ||| 2 ^ a) ∧
       ∀ i : Fin 32, (keepPair i ∨ i = fA) → z'.regs i = z.regs i := by
   have t₁ : 1 <<< a = 2 ^ a := Nat.one_shiftLeft _
-  refine WP.exists_execWithin ?_
   by_cases h₁ : H = N <;> by_cases h₂ : F = E
   all_goals
     wram_exec * [pairTail, hN, hE, ha, hB, hH, hF, t₁, h₁, h₂]
@@ -670,7 +666,6 @@ theorem exec_maskCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
   have fg₂ : Fits w (pGateDeg N P).2 := (hg₂.trans_le hNw').trans_le hNw
   have fe₁ : Fits w (pEqnDeg N E P).1 := he₁.trans_le hNw
   have fe₂ : Fits w (pEqnDeg N E P).2 := he₂.trans_le hNw
-  refine WP.exists_execWithin ?_
   unfold maskCode
   wram_exec * [hN]
   wram_call (exec_gateFold (b := b) (N := N) (E := E) (n := n) (P := P)) [hb, hw, hI, hP]

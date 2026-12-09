@@ -1329,7 +1329,7 @@ private theorem evictRoundBodyCode_execWithin {w base c_exp n_max U fuel : ℕ}
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   unfold evictRoundBodyCode evictRoundSteps branchHeaderPosCode decHeader15Code
     storeHeaderCode loadHeaderCode
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call (putTableSlotCode_execWithin false hhdr hrep_hash hslots htiv he hlen_le hmem_keys
       h0 hm11 hm12 hw hfit_end)
     with s1 ⟨hs1_0, hs1_slots, hs1_tiv, hs1_out, hs1_frame⟩

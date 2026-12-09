@@ -80,7 +80,6 @@ private theorem exec_augCode {w n bC M : ℕ} {c : Fin n × Fin n → ℤ} {W : 
     simp only [rank]
     wram_simp [j₁.isLt]
     exact hSI.length_path_le j₁
-  refine WP.exists_execWithin ?_
   wram_exec * [augCode]
   wram_loop_invariant I measure rank cost 7 [hb.hrn]
   · exact .inr ⟨j₁, [], rfl, rfl, hSM.hcol⟩
@@ -105,7 +104,7 @@ private theorem exec_augCode {w n bC M : ℕ} {c : Fin n × Fin n → ℤ} {W : 
     wram_exec * [augBody, hj_eq, hbest_j, hrow]
     by_cases hex : ∃ j' : Fin n, vget s.mate j' = some u
     · obtain ⟨j', hj'⟩ := hex
-      refine ⟨⟨fun a ha => by wram_simp [Data.havoc_mem, hf a ha],
+      refine ⟨⟨fun a ha => by wram_simp [hf a ha],
           .inr ⟨j', pref ++ [(u, j)], by wram_simp [hSM.hrow_some j' u hj'], ?_, fun k => ?_⟩⟩, ?_⟩
       · rw [hpath_eq, hSI.path_eq_cons hj', List.append_assoc, List.singleton_append]
       · wram_simp
@@ -115,7 +114,7 @@ private theorem exec_augCode {w n bC M : ℕ} {c : Fin n × Fin n → ℤ} {W : 
         simp only [↓reduceDIte, Fin.eta, List.length_cons]
         omega
     · have hfree : ∀ j' : Fin n, vget s.mate j' ≠ some u := fun j' h => hex ⟨j', h⟩
-      refine ⟨⟨fun a ha => by wram_simp [Data.havoc_mem, hf a ha],
+      refine ⟨⟨fun a ha => by wram_simp [hf a ha],
           .inl ⟨by wram_simp [hSM.hrow_none u hfree], fun k => ?_⟩⟩, ?_⟩
       · wram_simp
         simpa [dC, Data.havoc_mem, hpath_eq, hSI.path_eq_singleton hfree,
@@ -164,20 +163,20 @@ private theorem exec_rebuildRowMateCode {w n bC M : ℕ} {mate : Vector (Option 
     cases hmj : vget mate j₀ with
     | none =>
       wram_exec * [scatterRowMateBody, hidx, hcol_j₀, hmj, encodeOptFin]
-      refine ⟨by wram_simp, fun a ha => by wram_simp [Data.havoc_mem, hf a ha],
+      refine ⟨by wram_simp, fun a ha => by wram_simp [hf a ha],
         fun j hj i hm => ?_, fun i hall => ?_⟩
-      · wram_simp [Data.havoc_mem]
+      · wram_simp
         have hj_ne : j.val ≠ k := fun h => by
           have : j = j₀ := Fin.ext h
           rw [this, hmj] at hm
           cases hm
         exact hsome j (by omega) i hm
-      · wram_simp [Data.havoc_mem]
+      · wram_simp
         exact hnone i fun j hj => hall j (by omega)
     | some i₀ =>
       wram_exec * [scatterRowMateBody, hidx, hcol_j₀, hmj, encodeOptFin, i₀.isLt]
       refine ⟨by wram_simp, fun a ha => ?_, fun j hj i hm => ?_, fun i hall => ?_⟩
-      · wram_simp [Data.havoc_mem,
+      · wram_simp [
           show a ≠ bC + n * n + 7 * n + 1 + i₀.val by simp only [bRM] at ha; have := i₀.isLt; omega]
         exact hf a ha
       · by_cases hii : i = i₀
@@ -188,10 +187,10 @@ private theorem exec_rebuildRowMateCode {w n bC M : ℕ} {mate : Vector (Option 
           rfl
         · have hj_ne : j.val ≠ k := fun h =>
             hii (Option.some.inj (hm.symm.trans ((congrArg (vget mate) (Fin.ext h)).trans hmj)))
-          wram_simp [Data.havoc_mem, bRM, show i.val ≠ i₀.val from fun h => hii (Fin.ext h)]
+          wram_simp [bRM, show i.val ≠ i₀.val from fun h => hii (Fin.ext h)]
           exact hsome j (by omega) i hm
       · have hii : i ≠ i₀ := fun h => hall j₀ (Nat.lt_succ_self _) (h ▸ hmj)
-        wram_simp [Data.havoc_mem, bRM, show i.val ≠ i₀.val from fun h => hii (Fin.ext h)]
+        wram_simp [bRM, show i.val ≠ i₀.val from fun h => hii (Fin.ext h)]
         exact hnone i fun j hj => hall j (by omega)
   · intro v m _ ⟨hf, hsome, hnone⟩
     exact ⟨by omega,

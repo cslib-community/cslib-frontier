@@ -571,7 +571,6 @@ theorem decCounter_spec {ds : List ℕ} {x : Data 24} (hz : x.regs zero = 0)
       HoldsList (x.regs bBase) (decDigits ds) y.mem ∧
       y.regs found = (if ∀ d ∈ ds, d = 0 then 0 else 1) ∧
       ∀ b, b < x.regs bBase → y.mem b = x.mem b := by
-  refine WP.exists_execWithin ?_
   wram_exec * [decCounter]
   wram_call (decLoop_spec ds [] _ ..) framed [List.length_nil, List.nil_append, Nat.zero_add]
     with v m ⟨hyh, hyf, hym⟩

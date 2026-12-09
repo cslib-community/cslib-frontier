@@ -851,7 +851,6 @@ private theorem cmpSuffixCode_spec (I : SearchInput) {w : ℕ}
     ∃ s', ExecWithin w cmpSuffixCode s s' (16 * I.pat.length + 23) ∧
       s'.regs resReg = encodeOrd (cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg]) ∧
       s'.mem = s.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec * [cmpSuffixCode, cmpPrep, hs.sa_holds.get (s.regs midReg) hm]
   wram_call (cmpLoop_spec I hw I.pat.length _ (by wram_simp) (by struct_frame hs)
     (by wram_simp) (by wram_simp)) framed with v m ⟨hres, hmem⟩
@@ -921,7 +920,6 @@ private theorem twoBisections_spec (I : SearchInput) {w : ℕ}
       refine ⟨by struct_frame hs, by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_⟩
       wram_simp [hres, probeBelow, hget]
       cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
-  refine WP.exists_execWithin ?_
   wram_exec * [searchSetup, twoBisectionsCode, Data.init_regs, hm1, hm2, hm3]
   wram_call (searchBisect_exec I hw _ (hprobe true)
     (by constructor <;> first | assumption | wram_simp)
@@ -951,7 +949,6 @@ theorem rangeSearchCode_exec (I : SearchInput) {w : ℕ}
       Block.HoldsList (4 + I.text.length + I.sa.length) I.pat y.mem := by
   refine WP.exists_execWithin ?_
   unfold rangeSearchCode
-  refine WP.seq ?_
   wram_call (twoBisections_spec I hw) with x₂ ⟨hrx₂, hx₂_sv, hx₂_lo⟩
   wram_exec * [rangeSearchFinish]
   refine ⟨?_, by wram_simp [hrx₂.out_eq], by wram_simp [hrx₂.out_eq]; fits,
