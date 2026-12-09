@@ -617,17 +617,6 @@ theorem composeFamily_polyBounded {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ 
   let hpkg := pkgComposeHetFamily_polyBounded (multiReplyPkg m SubOut NR) hρ hσ κ C
   ⟨hpkg.1, fun q s => by rw [composeFamily_handle_eq_pkgCompose]; exact hpkg.2 q s⟩
 
-/-- Pointwise-at-`(κ, C)` call budget of `multiHybridSim S`. -/
-theorem multiHybridSim_isBounded_at {m n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
-    {S : (j : Fin m) →
-      Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : ∀ j, (S j κ C).IsBounded qS) :
-    ((multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S) κ C).IsBounded
-      (m * qS + 1) :=
-  pkgMultiHybridSim_isBounded_at (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) hS
-
 /-- Parallel composition `multiHybridSim S` of `pS`-bounded simulators has polynomial call budget
 `Polynomial.C m * pS + 1`. -/
 theorem multiHybridSim_polyBounded {m n : ℕ}
