@@ -17,7 +17,6 @@ import CslibFrontier.Computability.MCSP.FormulaMagnification.SublinearAverageCas
 import CslibFrontier.Computability.MCSP.Magnification.MaskOracle
 import CslibFrontier.Computability.MCSP.XorLocality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.SmallBias.Code
@@ -271,19 +270,13 @@ private theorem exists_entries (s : ℕ → ℕ) (F : ∀ ℓ, Formula signature
   have hn : Nat.log 2 (2 ^ n) = n := Nat.log_pow one_lt_two n
   set k := kAt s (2 ^ n)
   set m := Nat.sqrt (4 * n + 9)
-  have hm : 4 * n + 9 ≤ (m + 1) ^ 2 := by
-    have h := Nat.lt_succ_sqrt (4 * n + 9)
-    rw [sq]
-    exact h.le
+  have hm : 4 * n + 9 ≤ (m + 1) ^ 2 := (Nat.lt_succ_sqrt _).le.trans_eq (sq _).symm
   -- the yes-instances and the positions of the entries
-  let Y : Finset (BitString (2 ^ n)) := {x | List.ofFn x ∈ yesSet s}
+  let Y : Finset (BitString (2 ^ n)) := {x : BitString (2 ^ n) | List.ofFn x ∈ yesSet s}.toFinset
+  have hYmem (x : BitString (2 ^ n)) : x ∈ Y ↔ List.ofFn x ∈ yesSet s := Set.mem_toFinset
   have hY : #Y ≤ 2 ^ k := by
-    have h := ncard_setOf_ofFn_mem_yesSet_le s (2 ^ n)
-    have hc : (Y : Set (BitString (2 ^ n))) = {x | List.ofFn x ∈ yesSet s} := by
-      ext x
-      simp [Y]
-    rw [← Set.ncard_coe_finset, hc]
-    exact h
+    rw [← Set.ncard_eq_toFinset_card']
+    exact ncard_setOf_ofFn_mem_yesSet_le s (2 ^ n)
   obtain ⟨A, hA⟩ := Fintype.exists_mostly_separating (val := posVal)
     (two_mul_card_posVal_eq_le) hY (by simp) (Nat.lt_succ_self (2 ^ n))
   -- the entry `r` with its query
@@ -313,110 +306,37 @@ private theorem exists_entries (s : ℕ → ℕ) (F : ∀ ℓ, Formula signature
     change MaskOracle.query (headerOf n (s n) m (A r)) (List.ofFn (codeBits (A r) x)) ∈
       MaskOracle.language ↔ _
     rw [query_mem_language_iff hm, Fintype.confusedTuples, mem_biUnion]
-    constructor
-    · rintro ⟨y, hy, hxy⟩
-      refine ⟨y, ?_, ?_⟩
-      · simp only [Y, mem_filter, mem_univ, true_and]
-        exact ofFn_mem_yesSet_iff.2 hy
-      · simpa [Fintype.mem_piFinset] using hxy
-    · rintro ⟨y, hy, hxy⟩
-      simp only [Y, mem_filter, mem_univ, true_and] at hy
-      exact ⟨y, ofFn_mem_yesSet_iff.1 hy, by simpa [Fintype.mem_piFinset] using hxy⟩
+    simp only [hYmem, ofFn_mem_yesSet_iff, Fintype.mem_piFinset, mem_filter, mem_univ, true_and]
   refine ⟨E, fun r => (hEsize r).trans (max_le_max ?_ le_rfl), fun x hx r => ?_,
     fun x hx => ?_⟩
   · rw [← hP r]
     exact leafSize_fixPrefix_le _ _
   · rw [hval, Fintype.confusedTuples, mem_biUnion]
-    refine ⟨x, ?_, by simp⟩
-    simp only [Y, mem_filter, mem_univ, true_and]
-    exact hx
-  · have hxY : x ∉ Y := by
-      simp only [Y, mem_filter, mem_univ, true_and]
-      exact hx
-    refine (Nat.mul_le_mul_left 10 (card_le_card fun r hr => ?_)).trans (hA x hxY)
+    exact ⟨x, (hYmem x).2 hx, by simp⟩
+  · refine (Nat.mul_le_mul_left 10 (card_le_card fun r hr => ?_)).trans
+      (hA x ((hYmem x).not.2 hx))
     simp only [mem_filter, mem_univ, true_and] at hr ⊢
     exact (hval x r).1 hr
 
 /-! ### Sizes `N ^ o(1)` -/
 
-/-- `f N = N ^ o(1)`: for every `ε > 0`, eventually `f N ≤ N ^ ε`. -/
-private def SubpolyBounded (f : ℕ → ℕ) : Prop :=
-  ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (f N : ℝ) ≤ (N : ℝ) ^ ε
-
-namespace SubpolyBounded
-
-variable {f g : ℕ → ℕ}
-
-private theorem const (c : ℕ) : SubpolyBounded fun _ => c := fun _ hε =>
-  tendsto_natCast_atTop_atTop.eventually ((tendsto_rpow_atTop hε).eventually_ge_atTop (c : ℝ))
-
-private theorem add (hf : SubpolyBounded f) (hg : SubpolyBounded g) :
-    SubpolyBounded fun N => f N + g N := by
-  intro ε hε
-  filter_upwards [hf _ (half_pos hε), hg _ (half_pos hε), tendsto_natCast_atTop_atTop.eventually
-      (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 2 0)] with N h1 h2 h3
-  cast_linarith
-
-private theorem mul (hf : SubpolyBounded f) (hg : SubpolyBounded g) :
-    SubpolyBounded fun N => f N * g N := by
-  intro ε hε
-  filter_upwards [hf _ (half_pos hε), hg _ (half_pos hε)] with N h1 h2
-  push_cast
-  calc (f N : ℝ) * g N ≤ (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) :=
-        mul_le_mul h1 h2 (by positivity) (by positivity)
-    _ = (N : ℝ) ^ ε := by
-        rw [← Real.rpow_add' (Nat.cast_nonneg _) (by linarith), add_halves]
-
-private theorem pow (hf : SubpolyBounded f) (d : ℕ) : SubpolyBounded fun N => f N ^ d := by
-  induction d with
-  | zero => simpa using const 1
-  | succ d ih => simpa [pow_succ] using ih.mul hf
-
-private theorem mono (hg : SubpolyBounded g) (h : ∀ N, f N ≤ g N) : SubpolyBounded f :=
-  fun ε hε => (hg ε hε).mono fun N hN => (Nat.cast_le.2 (h N)).trans hN
-
-private theorem log : SubpolyBounded (Nat.log 2) := by
-  intro ε hε
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually
-    (Real.eventually_mul_log_add_le_rpow (1 / Real.log 2) 0 hε)] with N h
-  have h' : (Nat.log 2 N : ℝ) ≤ Real.log N / Real.log 2 := by
-    simpa [Real.logb] using Real.natLog_le_logb N 2
-  calc (Nat.log 2 N : ℝ) ≤ Real.log N / Real.log 2 := h'
-    _ = 1 / Real.log 2 * Real.log N + 0 := by ring
-    _ ≤ _ := h
-
-/-- The padding `2 ^ √(4 log₂ N + 9)` is `N ^ o(1)`. -/
-private theorem two_pow_sqrt : SubpolyBounded fun N => 2 ^ Nat.sqrt (4 * Nat.log 2 N + 9) := by
-  intro ε hε
-  obtain ⟨d, hd⟩ := exists_nat_one_div_lt hε
-  have hlog : Tendsto (Nat.log 2) atTop atTop :=
-    tendsto_atTop_atTop_of_monotone (fun _ _ h => Nat.log_mono_right h)
-      fun n => ⟨2 ^ n, (Nat.log_pow one_lt_two n).ge⟩
-  filter_upwards [hlog.eventually (eventually_ge_atTop (13 * (d + 1) ^ 2)),
-    eventually_gt_atTop 0] with N hn hN
-  set n := Nat.log 2 N
+/-- The padding `2 ^ √(4 n + 9)` is `2 ^ o(n)`. -/
+private theorem subexponentiallyBounded_two_pow_sqrt :
+    SubexponentiallyBounded fun n => 2 ^ Nat.sqrt (4 * n + 9) := by
+  intro c
+  filter_upwards [eventually_ge_atTop (13 * (c * c) + 28)] with n hn
   set r := Nat.sqrt (4 * n + 9)
   have hr : r * r ≤ 4 * n + 9 := Nat.sqrt_le _
-  have hd1 : 1 ≤ (d + 1) ^ 2 := Nat.one_le_pow _ _ d.succ_pos
-  have hrd : r * (d + 1) ≤ n := by
-    refine Nat.mul_self_le_mul_self_iff.1 ?_
-    calc r * (d + 1) * (r * (d + 1)) = r * r * (d + 1) ^ 2 := by ring
-      _ ≤ (4 * n + 9) * (d + 1) ^ 2 := Nat.mul_le_mul_right _ hr
-      _ ≤ 13 * n * (d + 1) ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      _ = n * (13 * (d + 1) ^ 2) := by ring
-      _ ≤ n * n := Nat.mul_le_mul_left _ hn
-  have hr' : r ≤ n / (d + 1) := (Nat.le_div_iff_mul_le d.succ_pos).2 hrd
-  have hexp : ((n / (d + 1) : ℕ) : ℝ) ≤ (n : ℝ) * ε := by
-    refine Nat.cast_div_le.trans ?_
-    rw [Nat.cast_add, Nat.cast_one, div_eq_mul_one_div]
-    exact mul_le_mul_of_nonneg_left hd.le (Nat.cast_nonneg _)
-  refine (Nat.cast_le.2 (Nat.pow_le_pow_right two_pos hr')).trans ?_
-  rw [Nat.cast_pow, Nat.cast_two, ← Real.rpow_natCast]
-  refine (Real.rpow_le_rpow_of_exponent_le one_le_two hexp).trans ?_
-  rw [Real.rpow_mul zero_le_two, Real.rpow_natCast]
-  exact Real.rpow_le_rpow (by positivity) (by exact_mod_cast Nat.pow_log_le_self 2 hN.ne') hε.le
-
-end SubpolyBounded
+  have hlog : Nat.clog 2 (2 ^ r + 1) ≤ r + 1 := (Nat.clog_le_iff_le_pow one_lt_two).2 (by
+    rw [pow_succ]
+    have := Nat.one_le_two_pow (n := r)
+    omega)
+  have h1 : (r + 1) * (r + 1) ≤ 13 * n := by nlinarith [Nat.le_mul_self r]
+  refine (Nat.mul_le_mul_left c hlog).trans (Nat.mul_self_le_mul_self_iff.1 ?_)
+  calc c * (r + 1) * (c * (r + 1)) = c * c * ((r + 1) * (r + 1)) := by ring
+    _ ≤ c * c * (13 * n) := Nat.mul_le_mul_left _ h1
+    _ = 13 * (c * c) * n := by ring
+    _ ≤ n * n := Nat.mul_le_mul_right _ (by omega)
 
 /-- The field degree is at most `log₂ N + 3`. -/
 private theorem smallBiasDegree_le (N : ℕ) : smallBiasDegree N 4 ≤ Nat.log 2 N + 3 := by
@@ -430,35 +350,38 @@ private theorem smallBiasDegree_le (N : ℕ) : smallBiasDegree N 4 ≤ Nat.log 2
   omega
 
 /-- The query length is `N ^ o(1)` when `s n = 2 ^ o(n)`. -/
-private theorem subpolyBounded_lengthAt {s : ℕ → ℕ} (hs : SubexponentiallyBounded s) (c d : ℕ) :
-    SubpolyBounded fun N => max (c * (lengthAt s N + 1) ^ d) 1 := by
-  let B (N : ℕ) : ℕ := Nat.log 2 N + kAt s N + 2 ^ Nat.sqrt (4 * Nat.log 2 N + 9) + 1
-  have hB : SubpolyBounded B :=
-    ((SubpolyBounded.log.add (eventually_computableFunctionsLogBound_le_rpow hs)).add
-      SubpolyBounded.two_pow_sqrt).add (SubpolyBounded.const 1)
-  refine (((SubpolyBounded.const c).mul (((SubpolyBounded.const 2001).mul
-    (hB.pow 2)).pow d)).add (SubpolyBounded.const 1)).mono fun N => ?_
-  have hlen : lengthAt s N + 1 ≤ 2001 * B N ^ 2 := by
+private theorem eventually_lengthAt_le_rpow {s : ℕ → ℕ} (hs : SubexponentiallyBounded s)
+    (c d : ℕ) : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
+      ((max (c * (lengthAt s N + 1) ^ d) 1 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
+  let B (n : ℕ) : ℕ := n + computableFunctionsLogBound n (s n) + 2 ^ Nat.sqrt (4 * n + 9) + 1
+  have hB : SubexponentiallyBounded B :=
+    ((SubexponentiallyBounded.id.add (subexponentiallyBounded_computableFunctionsLogBound hs)).add
+      subexponentiallyBounded_two_pow_sqrt).add (.const 1)
+  have hlen (N : ℕ) : lengthAt s N + 1 ≤ 2001 * B (Nat.log 2 N) ^ 2 := by
     have hw := smallBiasDegree_le N
     have hbits : (Nat.bits (s (Nat.log 2 N))).length ≤ kAt s N := by
       rw [Nat.size_eq_bits_len]
       refine (Nat.size_le.2 Nat.lt_two_pow_self).trans ?_
       unfold kAt computableFunctionsLogBound
       nlinarith
-    have hBdef : B N = Nat.log 2 N + kAt s N + 2 ^ Nat.sqrt (4 * Nat.log 2 N + 9) + 1 := rfl
+    have hBdef : B (Nat.log 2 N) =
+        Nat.log 2 N + kAt s N + 2 ^ Nat.sqrt (4 * Nat.log 2 N + 9) + 1 := rfl
     have hP1 := Nat.one_le_two_pow (n := Nat.sqrt (4 * Nat.log 2 N + 9))
-    have ht : kAt s N + 20 ≤ 20 * B N := by
+    have ht : kAt s N + 20 ≤ 20 * B (Nat.log 2 N) := by
       rw [hBdef]
       omega
-    have hw' : 24 * smallBiasDegree N 4 + 14 ≤ 86 * B N := by
+    have hw' : 24 * smallBiasDegree N 4 + 14 ≤ 86 * B (Nat.log 2 N) := by
       rw [hBdef]
       omega
     have hprod := Nat.mul_le_mul ht hw'
-    have hsq : B N ≤ B N ^ 2 := Nat.le_self_pow two_ne_zero _
+    have hsq : B (Nat.log 2 N) ≤ B (Nat.log 2 N) ^ 2 := Nat.le_self_pow two_ne_zero _
     simp only [lengthAt, queryLength]
     nlinarith
-  refine max_le ?_ (by omega)
-  have := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hlen d)
+  intro ε hε
+  filter_upwards [(((SubexponentiallyBounded.const c).mul (((SubexponentiallyBounded.const 2001).mul
+    (hB.pow 2)).pow d)).add (.const 1)).eventually_comp_log_le_rpow ε hε] with N hN
+  refine (Nat.cast_le.2 (max_le ?_ (by omega))).trans hN
+  have := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (hlen N) d)
   omega
 
 /-! ### The theorem -/
@@ -478,7 +401,7 @@ theorem gapAndFormulaXorClass_yesSet_of_NQuasiP_subset_NC_one
   obtain ⟨F, p, hp, hF⟩ := mem_FormulaPoly_iff_exists_formulas.1
     (NC_one_subset_FormulaPoly (hN MaskOracle.language MaskOracle.language_mem_NQuasiP))
   obtain ⟨c, d, hpc⟩ := polynomiallyBounded_iff_le.1 hp
-  refine ⟨fun N => max (c * (lengthAt s N + 1) ^ d) 1, subpolyBounded_lengthAt hs c d,
+  refine ⟨fun N => max (c * (lengthAt s N + 1) ^ d) 1, eventually_lengthAt_le_rpow hs c d,
     fun N => ⟨N.succ_pos, ?_⟩⟩
   obtain ⟨E, hsize, hyes, hno⟩ := exists_entries s F (fun ℓ => (hF ℓ).2) N
   exact ⟨E, fun r => (hsize r).trans (max_le_max ((hF _).1.trans (hpc _)) le_rfl), hyes, hno⟩

@@ -8,14 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.NQuasiP
-public import CslibFrontier.Computability.MCSP.NP
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.BitString.SmallBias
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Verifier
+import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -32,11 +33,11 @@ Justesen code of the source: its bits are parities, computable in polynomial tim
 words agree on at most `5 / 8` of them.
 
 A query (`MaskOracle.query`) is a framed header followed by value bits. The header lists the arity
-`n`, a size bound `σ`, padding, and seeds `(a, b)` of masks. The oracle (`MaskOracle.language`,
-checked by `MaskOracle.verify`) accepts when `4 n + 9 ≤ (log₂ |x| + 1) ^ 2` (`MaskOracle.arityOk`),
-so that the padding pays for time `2 ^ O(n)`, and some truth table of `2 ^ n` bits with circuit
-complexity at most `σ` has the listed mask bits at the seeds (`MaskOracle.mem_language_query_iff`).
-A witness is the framed truth table followed by an `MCSP` certificate (`Cslib.MCSP.tableVerifier`).
+`n`, a size bound `σ`, padding, and seeds `(a, b)` of masks. The oracle (`MaskOracle.language`)
+accepts when `4 n + 9 ≤ (log₂ |x| + 1) ^ 2` (`MaskOracle.arityOk`), so that the padding pays for
+time `2 ^ O(n)`, and some truth table of `2 ^ n` bits with circuit complexity at most `σ` has the
+listed mask bits at the seeds (`MaskOracle.mem_language_query_iff`). A witness is the framed truth
+table followed by an `MCSP` certificate (`Cslib.MCSP.tableVerifier`).
 
 ## Main definitions
 
@@ -44,7 +45,6 @@ A witness is the framed truth table followed by an `MCSP` certificate (`Cslib.MC
 * `Cslib.GapMCSP.MaskOracle.Header`, `Cslib.GapMCSP.MaskOracle.encHeader`: query headers and
   their encoding.
 * `Cslib.GapMCSP.MaskOracle.query`: a query word.
-* `Cslib.GapMCSP.MaskOracle.verify`: the check of a query and a witness.
 * `Cslib.GapMCSP.MaskOracle.language`: the oracle.
 
 ## Main results
@@ -100,17 +100,17 @@ private def headerDecoder : Decoder encHeader :=
     (fun _ => rfl) (fun a => by simp [encHeader_apply, encHeaderFields])
 
 /-- The header of a word: the decoded first frame. -/
-def header (x : List Bool) : Header :=
+private def header (x : List Bool) : Header :=
   headerDecoder.decode (undelimit x)
 
 /-- The query with header `h` and value bits `v`: the framed header, then `v`. -/
 @[expose] def query (h : Header) (v : List Bool) : List Bool :=
   delimit (encHeader h) ++ v
 
-@[simp] theorem header_query (h : Header) (v : List Bool) : header (query h v) = h := by
+@[simp] private theorem header_query (h : Header) (v : List Bool) : header (query h v) = h := by
   rw [header, query, undelimit_delimit_append, headerDecoder.decode_enc]
 
-@[simp] theorem dropDelimited_query (h : Header) (v : List Bool) :
+@[simp] private theorem dropDelimited_query (h : Header) (v : List Bool) :
     dropDelimited (query h v) = v :=
   dropDelimited_delimit_append _ _
 
@@ -147,7 +147,7 @@ theorem arityOk_query {h : Header} (v : List Bool) {m : ℕ}
 
 /-- The length of witnesses: a framed truth table of `2 ^ n` bits, then an `MCSP` certificate for
 the size bound `σ`. -/
-def witnessLen (x : List Bool) : ℕ :=
+private def witnessLen (x : List Bool) : ℕ :=
   if arityOk x then
     2 * 2 ^ (header x).arity + 1 +
       certLength (header x).arity (MCSP.budget (header x).arity (header x).size)
@@ -156,7 +156,7 @@ def witnessLen (x : List Bool) : ℕ :=
 /-- The check of a witness `c` for a word `x`: the arity is small, the first frame of `c` is a truth
 table of `2 ^ n` bits, the rest is an `MCSP` certificate that its circuit complexity is at most `σ`,
 and the table has the mask bits of `x` at the seeds of `x`. -/
-def verify (p : List Bool × List Bool) : Bool :=
+private def verify (p : List Bool × List Bool) : Bool :=
   arityOk p.1 && decide ((undelimit p.2).length = 2 ^ (header p.1).arity) &&
     MCSP.tableVerifier ((undelimit p.2, (header p.1).size), dropDelimited p.2) &&
     seedsOk (undelimit p.2) (header p.1).seeds (dropDelimited p.1)
@@ -252,14 +252,10 @@ private theorem computableInPolyTime_arityOk : ComputableInPolyTime arityOk encB
 private theorem computableInPolyTime_witnessLen :
     ComputableInPolyTime witnessLen encBits encNat := by
   have hH := computableInPolyTime_header
-  have hn : ComputableInPolyTime (fun x => (header x).arity) encBits encUnary :=
-    encHeader_arity_polyTime hH
-  have hσ : ComputableInPolyTime (fun x => (header x).size) encBits encNat :=
-    encHeader_size_polyTime hH
-  have hnb : ComputableInPolyTime (fun x => (header x).arity) encBits encNat :=
-    unary_to_binary.comp hn
-  have hp : ComputableInPolyTime (fun x => 2 ^ (header x).arity) encBits encNat :=
-    binary_two_pow.comp hn
+  have hn := encHeader_arity_polyTime hH
+  have hσ := encHeader_size_polyTime hH
+  have hnb := unary_to_binary.comp hn
+  have hp := binary_two_pow.comp hn
   have hb : ComputableInPolyTime (fun x => MCSP.budget (header x).arity (header x).size) encBits
       encNat := by
     have : ComputableInPolyTime (fun x => 2 ^ (header x).arity * (2 * (header x).arity + 3) + 1)
@@ -320,37 +316,21 @@ private theorem computableInPolyTime_maskTest :
 /-- The check of witnesses is polynomial-time. -/
 private theorem computableInPolyTime_verify :
     ComputableInPolyTime verify (encProd encBits encBits) encBool := by
-  have hH : ComputableInPolyTime (fun p : List Bool × List Bool => header p.1)
-      (encProd encBits encBits) encHeader :=
-    computableInPolyTime_header.comp (ComputableInPolyTime.fst encBits encBits)
-  have hy : ComputableInPolyTime (fun p : List Bool × List Bool => undelimit p.2)
-      (encProd encBits encBits) encBits :=
-    ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.snd encBits encBits)
-  have hu : ComputableInPolyTime (fun p : List Bool × List Bool => dropDelimited p.2)
-      (encProd encBits encBits) encBits :=
-    ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.snd encBits encBits)
-  have hv : ComputableInPolyTime (fun p : List Bool × List Bool => dropDelimited p.1)
-      (encProd encBits encBits) encBits :=
-    ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst encBits encBits)
-  have hok : ComputableInPolyTime (fun p : List Bool × List Bool => arityOk p.1)
-      (encProd encBits encBits) encBool :=
-    computableInPolyTime_arityOk.comp (ComputableInPolyTime.fst encBits encBits)
-  have hn : ComputableInPolyTime (fun p : List Bool × List Bool => (header p.1).arity)
-      (encProd encBits encBits) encUnary := encHeader_arity_polyTime hH
-  have hσ : ComputableInPolyTime (fun p : List Bool × List Bool => (header p.1).size)
-      (encProd encBits encBits) encNat := encHeader_size_polyTime hH
-  have hseeds : ComputableInPolyTime (fun p : List Bool × List Bool => (header p.1).seeds)
-      (encProd encBits encBits) (encList (encProd encBits encBits)) := encHeader_seeds_polyTime hH
+  have hH := computableInPolyTime_header.comp (ComputableInPolyTime.fst encBits encBits)
+  have hy := ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.snd encBits encBits)
+  have hu := ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.snd encBits encBits)
+  have hv := ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst encBits encBits)
+  have hok := computableInPolyTime_arityOk.comp (ComputableInPolyTime.fst encBits encBits)
+  have hn := encHeader_arity_polyTime hH
+  have hσ := encHeader_size_polyTime hH
+  have hseeds := encHeader_seeds_polyTime hH
   have hlen : ComputableInPolyTime
       (fun p : List Bool × List Bool => decide ((undelimit p.2).length = 2 ^ (header p.1).arity))
       (encProd encBits encBits) encBool := by
     have := unary_to_binary.comp (length_bits.comp hy)
     have := binary_two_pow.comp hn
     polytime
-  have htab : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      MCSP.tableVerifier ((undelimit p.2, (header p.1).size), dropDelimited p.2))
-      (encProd encBits encBits) encBool :=
-    MCSP.computableInPolyTime_tableVerifier.comp ((hy.prod hσ).prod hu)
+  have htab := MCSP.computableInPolyTime_tableVerifier.comp ((hy.prod hσ).prod hu)
   have hall : ComputableInPolyTime (fun p : List Bool × List Bool =>
       ((header p.1).seeds.zip (dropDelimited p.1)).all fun ((a, b), c) =>
         maskBit (undelimit p.2) a b == c) (encProd encBits encBits) encBool :=

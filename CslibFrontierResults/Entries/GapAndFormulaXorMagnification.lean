@@ -19,7 +19,7 @@ register_result "chen-et-al-magnification-gapand-formula-xor" where
   sources := [
     { paper := ChenHiraharaOliveiraPichRajgopalSanthanam2020,
       theorem := "Theorem 25",
-      locator := "ITCS 2020, Section 3.2.2, pp. 70:18–19; Formula-XOR size, Section 2.1" }
+      locator := "ITCS 2020, Section 3.2.2, pp. 70:18–19; Formula-XOR size, Section 2.1, p. 70:11" }
   ]
   theorems := [Cslib.GapMCSP.not_NQuasiP_subset_NC_one_of_forall_not_gapAndFormulaXorClass]
   corollaries := [Cslib.GapMCSP.gapAndFormulaXorClass_yesSet_of_NQuasiP_subset_NC_one]
