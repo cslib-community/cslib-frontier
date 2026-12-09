@@ -9233,7 +9233,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.GameTheory.Congestion.Queueing
 public import CslibFrontier.Probability.Rewinding
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
-public import CslibFrontier.Computability.PolyTime.Int.Jet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.WordCode
 public import CslibFrontier.Computability.Circuit.Boolean.Layered
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
@@ -11048,7 +11047,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.ProgramLoads
 public import CslibFrontier.Crypto.Primitives.UHF.Finite
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RewindWork
 public import CslibFrontier.Computability.Complexity.Classes.S2P
 public import CslibFrontier.Foundations.Quantum.POVM.Mixture
 public import CslibFrontier.Computability.Circuit.SignedTropical.Basic
