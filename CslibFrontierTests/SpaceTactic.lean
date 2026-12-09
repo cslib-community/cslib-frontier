@@ -327,4 +327,40 @@ example (_S : List ℕ × ℕ → ℕ) : True := by
         (encProd (encList encNat) encNat) (encList encNat) _S := by space
   trivial
 
+-- Multi-goal stack regressions: `space` focuses on the main goal and preserves sibling goals across
+-- both `tryBranchRule` and `tryElimRule` on unbulleted 2-goal stacks.
+set_option linter.style.multiGoal false in
+example :
+    ComputableInSpace
+      (Sum.elim (fun n : ℕ => n + 1) (fun b : Bool => if b then 1 else 0))
+      (encSum encNat encBool) encNat (fun x => (encSum encNat encBool x).length) ∧ True := by
+  constructor
+  space
+  trivial
+
+set_option linter.style.multiGoal false in
+example (f : ℕ → Option ℕ)
+    (hf : ComputableInSpace f encNat (encOption encNat) (fun n => (encNat n).length)) :
+    ComputableInSpace (fun n => match f n with | none => 0 | some m => m + n) encNat encNat
+      (fun n => (encNat n).length) ∧ True := by
+  constructor
+  space
+  trivial
+
+-- Regression: unfolding `ComputableInSpace` itself fails cleanly (no loose-bvar internal error).
+/--
+error: `∃ t c,
+  (ComputableInTimeAndSpace (fun n => n + 1) encNat encNat t fun a => c * ((fun n => (encNat n).length) a + 1)) ∧
+    ∀ (a : ℕ),
+      (encNat ((fun n => n + 1) a)).length ≤
+        c *
+          ((fun n => (encNat n).length) a + 1)` is not a `fun_prop` goal! Consider marking `Exists` with `@[fun_prop]`.
+
+Note: space composes `@[fun_prop]` rules for `ComputableInSpace` within the goal's budget. Supply a certificate for each local routine, unfold a program definition with `space [f]`, and supply a nontrivial input-length allowance `(fun a => (encIn a).length) ≼ S` as a hypothesis.
+-/
+#guard_msgs in
+example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
+    (fun n => (encNat n).length) := by
+  space [ComputableInSpace]
+
 end SpaceTacticCasesAndSlices

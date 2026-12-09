@@ -104,7 +104,6 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
       @replayOrFrame count C (fun g c => Classical.propDecidable (C.orChild g c))
         (parent p) (bits p))
       (encProd encR encA) (encSilentOption encBits) budget := by
-  classical
   let count (p : ρ × α) := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : ρ × α) := decodeFinWord (N := count p) (bits p)
   let child (p : ρ × α) : Fin (count p) := (checked p).getD ⟨0, Nat.zero_lt_succ _⟩
@@ -114,13 +113,11 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
   have hchild : ComputableInSpace (fun p => (child p).val) (encProd encR encA) encNat budget :=
     decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hedge := compileAuxPDA_orChild_inSpace M eStack eState hContext hs hRadius ht hg hchild
-  refine (by space : ComputableInSpace (fun p =>
-      if ((checked p).map Fin.val).isSome then
-        if (compileAuxPDA M eStack eState (encA p.2) (s p) (t p)).orChild (parent p) (child p) then
-          some (bits p).reverse
-        else none
-      else none) (encProd encR encA) (encSilentOption encBits) budget).of_enc_eq
-    fun p => congrArg (encSilentOption encBits) ?_
+  have hframe := budget_comp_linear bitsReverse hb
+  refine (budget_ite ((budget_optionIsSome hdecode).of_enc_eq
+    (g := fun p => (checked p).isSome) fun p => by simp [checked])
+    (budget_ite hedge (budget_optionSome hframe) (budget_const none))
+    (budget_const none)).of_enc_eq fun p => congrArg (encSilentOption encBits) ?_
   cases h : checked p with
   | none => simp [replayOrFrame, replayOrChild, checked, h, count]
   | some g =>
@@ -419,15 +416,11 @@ theorem compileAuxPDA_replayWeightAdvance_inSpace {α : Type} {encA : α ↪ Lis
     decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hweight := compileAuxPDA_weightAt_inSpace M eStack eState hn hs hRadius ht hgate
     (encReplayWeightState_seed_budget (snd' hr))
-  dsimp only at hweight
-  refine (by space : ComputableInSpace (fun p =>
-      if ((decoded p).map Fin.val).isSome then
-        ReplayWeightState.mk p.1.2.seed (p.1.2.total + WeightGenerator.evalInput
-          ⟨⟨count p, (compileAuxPDA M eStack eState (encA p.2) (s p) (t p)).andLevel (gate p),
-            (compileAuxPDA M eStack eState (encA p.2) (s p) (t p)).isAndGate (gate p),
-            (gate p).val⟩, p.1.2.seed⟩)
-      else p.1.2) (encProd encReplayWeightQuery encA) encReplayWeightState budget).of_enc_eq
-    fun p => congrArg encReplayWeightState ?_
+  have hnext := encReplayWeightState_mk_budget (encReplayWeightState_seed_budget (snd' hr))
+    (budget_natAdd (encReplayWeightState_total_budget (snd' hr)) hweight)
+  apply (budget_ite (budget_optionIsSome hdecode) hnext (snd' hr)).of_enc_eq
+  intro p
+  apply congrArg encReplayWeightState
   cases hd : decoded p with
   | none => simp [replayWeightAdvance, decoded, count, hd]
   | some g => simp [replayWeightAdvance, gate, decoded, count, hd]

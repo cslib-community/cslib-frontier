@@ -77,9 +77,9 @@ theorem blank_inSpace : ComputableInSpace (List.map (fun _ : Bool => false)) enc
 
 /-- Queries preserve the active gate's original-input interface. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) := by
-  have := Gate.machine_query_inSpace M e
-  space [machine, encState]
+    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) :=
+  sumElim (budget_const (encIn := encBits) (encB := encNat) 0)
+    (Gate.machine_query_inSpace M e)
 
 /-- A transition preserves its sum tag and charges the complete actual active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -96,16 +96,14 @@ theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Rejection is immediately halted; accepted calls use the replay counter. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) := by
-  have := Gate.machine_halted_inSpace M e
-  space [machine, encState]
+    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) :=
+  sumElim (budget_const (encIn := encBits) (encB := encBool) true)
+    (Gate.machine_halted_inSpace M e)
 
 /-- Both final branches are paid by their actual stored words/windows. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) := by
-  have := blank_inSpace
-  have := Gate.machine_finish_inSpace M e
-  space [machine, encState]
+    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
+  sumElim blank_inSpace (Gate.machine_finish_inSpace M e)
 
 omit [Finite Q] in
 /-- Rejection serializes exactly a FAIL word of the stored buffer's width. -/

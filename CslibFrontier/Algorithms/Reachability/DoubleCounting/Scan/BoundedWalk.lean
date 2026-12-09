@@ -882,10 +882,9 @@ theorem choiceWord_budget {r : α → List Bool} {s : α → NondeterministicCho
     (hr : ComputableInSpace r encIn encBits budget)
     (hs : ComputableInSpace s encIn NondeterministicChoice.encState budget) :
     ComputableInSpace (fun a => choiceWord (r a) (s a)) encIn encBits budget :=
-  (by space : ComputableInSpace (fun a => (Sum.inl (r a, s a) :
-        (List Bool × NondeterministicChoice.State) ⊕ List Bool)) encIn
-      (encSum (encProd encBits NondeterministicChoice.encState) encBits) budget).of_enc_eq
-    fun _ => rfl
+  (budget_comp_linear (of_inO (ComputableInO.inl
+    (encProd encBits NondeterministicChoice.encState) encBits)) (budget_prod hr hs)).of_enc_eq
+      fun _ => rfl
 
 private theorem choose_budget {r : α → Registers N} {s : α → NondeterministicChoice.State}
     (hr : ComputableInSpace r encIn (encRegisters N) budget)
@@ -912,11 +911,11 @@ private theorem callWord_budget {dimension : α → ℕ} {r : (a : α) → Regis
     (hs : ComputableInSpace s encIn encCallee budget) :
     ComputableInSpace (fun a => encState encCallee (.call (r a) (v a) (ticks a) (s a)))
       encIn encBits budget :=
-  (by space : ComputableInSpace
-    (fun a => (Sum.inr (Sum.inl (encRegisters (dimension a) (r a), (v a).val, ticks a, s a)) :
-      List Bool ⊕ ((List Bool × ℕ × ℕ × τ) ⊕ Option ℕ))) encIn
-    (encSum encBits (encSum (encCallWord encCallee) (encSilentOption encNat))) budget).of_enc_eq
-    fun _ => rfl
+  let right := encSum (encCallWord encCallee) (encSilentOption encNat)
+  (budget_comp_linear (of_inO (ComputableInO.inr encBits right))
+    (budget_comp_linear
+      (of_inO (ComputableInO.inl (encCallWord encCallee) (encSilentOption encNat)))
+      (budget_prod hr (budget_prod hv (budget_prod hticks hs))))).of_enc_eq fun _ => rfl
 
 private theorem doneWord_budget {dimension : α → ℕ} {f : α → Option ℕ}
     (hf : ComputableInSpace f encIn (encSilentOption encNat) budget) :

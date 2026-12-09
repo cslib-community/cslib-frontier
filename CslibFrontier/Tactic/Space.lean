@@ -295,6 +295,7 @@ private def spaceCore : TacticM Unit := withMainContext do
 head of the goal's function so case-analysis dispatch sees `Sum.casesOn` / `Option.casesOn`. -/
 private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext do
   let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 do return goal
   let args := target.getAppArgs
   let some g0 := args[2]? | return goal
   let mut g ← if g0.isLambda then pure g0 else whnfR g0
@@ -320,10 +321,10 @@ private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext
 
 /-- Bounded recursive solver: tries `spaceCore`, then splits linear-space `Sum`/`Option` input
 encodings or body-level `ite`/`Option` eliminators up to `depth`. -/
-private partial def spaceSolve (depth : Nat) : TacticM Unit := withMainContext do
+private partial def spaceSolve (depth : Nat) : TacticM Unit := focus <| withMainContext do
   let s0 ← saveState
   try
-    spaceCore
+    Term.withoutErrToSorry <| withoutRecover spaceCore
     return
   catch coreErr =>
     if depth == 0 then throw coreErr
@@ -339,8 +340,9 @@ private partial def spaceSolve (depth : Nat) : TacticM Unit := withMainContext d
     let tryBranchRule (rule : Name) : TacticM Bool := do
       let s ← saveState
       try
-        let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
-        finishBranches goals
+        Term.withoutErrToSorry <| withoutRecover do
+          let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
+          finishBranches goals
         return true
       catch _ =>
         s.restore
@@ -348,35 +350,40 @@ private partial def spaceSolve (depth : Nat) : TacticM Unit := withMainContext d
     let tryElimRule (rule : Name) : TacticM Bool := do
       let s ← saveState
       try
-        let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
-        match goals with
-        | scrut :: rest =>
-          let encMVars : Array MVarId ← scrut.withContext do
-            let st ← instantiateMVars (← scrut.getType)
-            let some encOut := st.getAppArgs[4]? | return #[]
-            let mvars ← Meta.getMVarsNoDelayed encOut
-            mvars.filterM fun m => do
-              let mTy ← whnfR (← m.getType)
-              return mTy.isAppOfArity ``Function.Embedding 2
-          setGoals [scrut]
-          spaceSolve (depth - 1)
-          if ← encMVars.allM (·.isAssigned) then
-            finishBranches rest
-            return true
-          s.restore
-          return false
-        | [] => return true
+        Term.withoutErrToSorry <| withoutRecover do
+          let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
+          match goals with
+          | scrut :: rest =>
+            let encOut? : Option Expr ← scrut.withContext do
+              let st ← instantiateMVars (← scrut.getType)
+              return st.getAppArgs[4]?
+            setGoals [scrut]
+            spaceSolve (depth - 1)
+            let encResolved ← match encOut? with
+              | some encOut => scrut.withContext do
+                return !(← instantiateMVars encOut).hasExprMVar
+              | none => pure true
+            if encResolved then
+              finishBranches rest
+            else
+              throwError "unresolved output encoding metavariable"
+          | [] => setGoals []
+        return true
       catch _ =>
         s.restore
         return false
     let goal ← getMainGoal
-    let (encIn, S) ← goal.withContext do
+    let encInAndLin : Option (Expr × Bool) ← goal.withContext do
       let target := (← instantiateMVars (← goal.getType)).consumeMData
-      let args := target.getAppArgs
-      return (args[3]?.getD (.bvar 0), args[5]?.getD (.bvar 0))
-    let lin ← goal.withContext <| isLinearBudget encIn S
+      if target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 then
+        let args := target.getAppArgs
+        let encIn := args[3]!
+        return some (encIn, ← isLinearBudget encIn args[5]!)
+      else
+        return none
+    let lin := (encInAndLin.map Prod.snd).getD false
     -- 1. Linear-space input-encoding dispatch (`encSum` bare/paired, `encSilentOption` snd).
-    if lin then
+    if let some (encIn, true) := encInAndLin then
       let rules : Array Name ← goal.withContext do
         let e ← whnf (← instantiateMVars encIn)
         if e.isAppOf ``Turing.MultiTapeTM.encSum then
@@ -402,11 +409,12 @@ private partial def spaceSolve (depth : Nat) : TacticM Unit := withMainContext d
       replaceMainGoal [goal']
       let sNorm ← saveState
       try
-        spaceCore
+        Term.withoutErrToSorry <| withoutRecover spaceCore
         return
       catch _ => sNorm.restore
     let bodyHead? : Option Name ← (← getMainGoal).withContext do
       let target := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
+      unless target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 do return none
       let some (Expr.lam _ _ body _) := target.getAppArgs[2]? | return none
       return body.getAppFn.constName?
     match bodyHead? with
@@ -444,6 +452,6 @@ elab_rules : tactic
         definition with `space [f]`, and supply a nontrivial input-length allowance \
         `(fun a => (encIn a).length) ≼ S` as a hypothesis." do
       Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
-        spaceSolve 5
+        focus <| spaceSolve 5
 
 end
