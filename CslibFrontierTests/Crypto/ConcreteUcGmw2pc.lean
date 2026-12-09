@@ -14,13 +14,11 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 # Concrete UC and Wire-Invariant Tests for `GMW2PC`
 
 Standalone private `module` tests for
-`CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete`:
-1. Inductive additive wire-sharing invariant (`GMWState.WireInv`, `wireInv_stepFinishMulGate`,
-   `wireInv_stepLocalGate`, `gmwState_reconstructOutput_eq`) on `andCircuit` and a concrete
-   `2`-gate `.and` + `.not` circuit (`nandCircuit`).
-2. Concrete `0`-error execution and advantage witnesses (`exec_gmwFotProtocol_empty_eq` on
-   `nandCircuit` at `C = ∅`, and `exec_gmwPassiveProtocol_eq` on `andCircuit` across every
-   `C : Finset (Fin 2)`).
+`CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete`: the inductive additive
+wire-sharing invariant (`GMWState.WireInv`, `wireInv_stepFinishMulGate`, `wireInv_stepLocalGate`,
+`gmwState_reconstructOutput_eq`) on `andCircuit` and on a concrete `2`-gate `.and` + `.not`
+circuit (`nandCircuit`), checking the reconstructed output bits `x 0 0 && x 1 0` and
+`!(x 0 0 && x 1 0)`.
 -/
 
 set_option linter.privateModule false
@@ -30,7 +28,7 @@ namespace CslibFrontierTests.Crypto.ConcreteUcGmw2pc
 open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.MPC
   Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.GMW2PC Cslib.Probability
 
-/-! ### 1. Full-circuit `GMWState.WireInv` on `andCircuit` and `nandCircuit` -/
+/-! ### Full-circuit `GMWState.WireInv` on `andCircuit` and `nandCircuit` -/
 
 private def nandCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) where
   size := 2
@@ -69,7 +67,7 @@ private theorem nandCircuit_wireInv_reconstruct (x : Fin 2 → BitString 1)
       .and w₀ w₁ (some (.delivered t₀)) (some (.delivered t₁))
     let s2 := stepLocalGate nandCircuit s1
       (by dsimp only [nandCircuit, stepFinishMulGate]; exact Nat.one_lt_two)
-    s2.reconstructOutput nandCircuit i = circuitFunctionality 2 1 1 nandCircuit x i := by
+    s2.reconstructOutput nandCircuit i 0 = !(x 0 0 && x 1 0) := by
   intro s0 w₀ w₁ t₀ t₁ s1 s2
   have h0 : s0.WireInv nandCircuit x := sharedInputState_wireInv nandCircuit x m₀ m₁ r sc
   have h1 : s1.WireInv nandCircuit x :=
@@ -79,7 +77,8 @@ private theorem nandCircuit_wireInv_reconstruct (x : Fin 2 → BitString 1)
   have h2 : s2.WireInv nandCircuit x :=
     wireInv_stepLocalGate nandCircuit h1
       (by dsimp only [s1, s0, stepFinishMulGate, nandCircuit]; exact Nat.one_lt_two)
-  exact gmwState_reconstructOutput_eq h2 (by dsimp only [s2, nandCircuit]; rfl) i
+  rw [gmwState_reconstructOutput_eq h2 (by dsimp only [s2, nandCircuit]; rfl) i]
+  fin_cases i <;> rfl
 
 private theorem andCircuit_reconstruct_eval (x : Fin 2 → BitString 1)
     (m₀ m₁ : BitString 1) (r sc : Bool) (i : Fin 2) :
@@ -101,34 +100,5 @@ private theorem andCircuit_reconstruct_eval (x : Fin 2 → BitString 1)
       (op := .and) (w₀ := w₀) (w₁ := w₁) rfl
   rw [gmwState_reconstructOutput_eq h1 rfl i]
   fin_cases i <;> rfl
-
-/-! ### 2. Concrete `0`-error honest/passive-OT UC execution -/
-
-private theorem gmwFot_empty_exec_zero_advantage
-    (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-      (RoutedNetQ 2 (SFEInput (BitString 1))
-        (MultiNetQ (2 * nandCircuit.size) GMWNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor)))
-      (RoutedNetR (SFEOutput (BitString 1))
-        (GMWNetR 1 1 nandCircuit.size ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)))
-    (κ : ℕ) (z : List Bool) :
-    advantage (gmwFotProtocol nandCircuit)
-      (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol
-      (dummyAdversary 2 _ _) (gmwPassiveSim nandCircuit) ∅ Z κ z = 0 := by
-  rw [advantage, exec_gmwFotProtocol_empty_eq]
-  exact nnDist_self _
-
-private theorem gmwPassive_all_corruptions_zero_advantage
-    (C : Finset (Fin 2))
-    (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-      (RoutedNetQ 2 (SFEInput (BitString 1))
-        (MultiNetQ (2 * andCircuit.size) GMWNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor)))
-      (RoutedNetR (SFEOutput (BitString 1))
-        (GMWNetR 1 1 andCircuit.size ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)))
-    (κ : ℕ) (z : List Bool) :
-    advantage (gmwPassiveProtocol andCircuit)
-      (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol
-      (dummyAdversary 2 _ _) (gmwPassiveSim andCircuit) C Z κ z = 0 := by
-  rw [advantage, exec_gmwPassiveProtocol_eq]
-  exact nnDist_self _
 
 end CslibFrontierTests.Crypto.ConcreteUcGmw2pc

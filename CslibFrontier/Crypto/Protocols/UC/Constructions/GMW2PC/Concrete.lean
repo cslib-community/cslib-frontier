@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSeparation
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -310,6 +312,9 @@ private abbrev PassiveNetQ (gCount n : ℕ) : Type :=
 private abbrev PassiveNetR (gCount n k : ℕ) : Type :=
   RoutedNetR (SFEOutput (BitString k))
     (GMWNetR n k gCount ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)
+
+private abbrev PassiveState (n gCount : ℕ) : Type :=
+  GMWState n gCount × (Fin (2 * gCount) → OTState Bool)
 
 @[ext]
 private structure GMWPassiveSimState (n k gCount : ℕ) : Type where
@@ -710,11 +715,6 @@ private theorem slot_false_ne_true {gCount : ℕ} (g₁ g₂ : Fin gCount) :
   have := (slot_eq_iff g₁ g₂ false true).mp h
   cases this.2
 
-private theorem slot_true_ne_false {gCount : ℕ} (g₁ g₂ : Fin gCount) :
-    slot g₁ true ≠ slot g₂ false := fun h => by
-  have := (slot_eq_iff g₁ g₂ true false).mp h
-  cases this.2
-
 private theorem closeEval_runFrom_liftMultiParty_pure {m n : ℕ}
     {SubIn SubOut NQ NR α : Type} (C : Finset (Fin n))
     (φ : Fin m → Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR))
@@ -738,72 +738,54 @@ private theorem closeEval_runFrom_sessionRouter_query {m n : ℕ} {In Out NQ NR 
   erw [Machine.closeEval_map, h, PMF.pure_map]
   rfl
 
-private theorem gmwPassive_closeEval_inl {n k : ℕ}
+private def gmwPartyStep {n k : ℕ} (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
+    (i : Fin 2) (inp : SFEInput (BitString n)) (g : GMWState n C_circ.size) :
+    Option (SFEOutput (BitString k)) × GMWState n C_circ.size :=
+  match inp with
+  | .input val =>
+    if (g.inputs i).isNone then (none, { g with inputs := Function.update g.inputs i (some val) })
+    else (none, g)
+  | .query => (g.partyOutput C_circ i, g)
+
+private theorem gmwPassive_closeEval_party {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (inp : SFEInput (BitString n))
     (g : GMWState n C_circ.size) (ot : Fin (2 * C_circ.size) → OTState Bool) :
-    Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inl (i, inp))).run (g, ot)) =
-      if i ∈ C then PMF.pure (none, (g, ot))
+    Machine.closeEval (((gmwPassiveProtocol C_circ κ C).handle (.inl (i, inp))).run (g, ot)) =
+      PMF.pure ((gmwPartyStep C_circ i inp g).1, ((gmwPartyStep C_circ i inp g).2, ot)) := by
+  dsimp only [gmwPassiveProtocol]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
+  cases inp <;> dsimp only [gmwHybrid, gmwPartyStep, StateT.run] <;> (try split_ifs) <;>
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map] <;> rfl
+
+private theorem gmwPassive_closeEval_inl {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
+    (i : Fin 2) (inp : SFEInput (BitString n)) (s : PassiveState n C_circ.size) :
+    (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
+        (.inl (i, inp))).run s) :
+        PMF (Option (SFEOutput (BitString k)) × PassiveState n C_circ.size)) =
+      if i ∈ C then PMF.pure (none, s)
       else
-        let r := match inp with
-          | .input val =>
-            if (g.inputs i).isNone then
-              (none, { g with inputs := Function.update g.inputs i (some val) })
-            else (none, g)
-          | .query => (g.partyOutput C_circ i, g)
-        PMF.pure (r.1, (r.2, ot)) := by
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inl_of_mem _ _ hi]
+        PMF.pure ((gmwPartyStep C_circ i inp s.1).1, ((gmwPartyStep C_circ i inp s.1).2, s.2)) := by
+  split_ifs with hi
+  · rw [corruptRouter_handle_inl_of_mem _ _ hi]
     exact Machine.closeEval_pure _
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inl_of_notMem _ _ hi]
-    dsimp only [gmwPassiveProtocol]
-    erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
-    cases inp with
-    | input val =>
-      dsimp only [gmwHybrid, StateT.run]
-      split_ifs <;> erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map] <;> rfl
-    | query =>
-      dsimp only [gmwHybrid, StateT.run]
-      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-      rfl
+  · rw [corruptRouter_handle_inl_of_notMem _ _ hi]
+    exact gmwPassive_closeEval_party C_circ κ C i inp s.1 s.2
 
 private theorem gmwPassive_closeEval_inr_inl {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (inp : SFEInput (BitString n))
-    (g : GMWState n C_circ.size) (ot : Fin (2 * C_circ.size) → OTState Bool) :
-    Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inl (i, inp)))).run (g, ot)) =
+    (i : Fin 2) (inp : SFEInput (BitString n)) (s : PassiveState n C_circ.size) :
+    (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
+        (.inr (.inl (i, inp)))).run s) :
+        PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)) =
       if i ∈ C then
-        let r := match inp with
-          | .input val =>
-            if (g.inputs i).isNone then
-              (none, { g with inputs := Function.update g.inputs i (some val) })
-            else (none, g)
-          | .query => (g.partyOutput C_circ i, g)
-        PMF.pure (.inl r.1, (r.2, ot))
-      else PMF.pure (.inl none, (g, ot)) := by
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
-    dsimp only [gmwPassiveProtocol]
-    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_comp_handle,
-      multiHybridWrap_handle_inl]
-    cases inp with
-    | input val =>
-      dsimp only [gmwHybrid, StateT.run]
-      split_ifs <;>
-        · erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
-          rfl
-    | query =>
-      dsimp only [gmwHybrid, StateT.run]
-      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
-      rfl
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-    exact Machine.closeEval_pure _
+        PMF.pure (.inl (gmwPartyStep C_circ i inp s.1).1, ((gmwPartyStep C_circ i inp s.1).2, s.2))
+      else PMF.pure (.inl none, s) := by
+  split_ifs with hi
+  · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, gmwPassive_closeEval_party, PMF.pure_map]
+    rfl
+  · exact closeEval_corruptRouter_inr_inl_notMem C _ hi _ _
 
 private theorem fot_empty_closeEval_inr (κ : ℕ) (sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor)
     (st : OTState Bool) :
@@ -825,116 +807,46 @@ private theorem fot_empty_closeEval_inr (κ : ℕ) (sq : RoutedNetQ 2 (OTInput B
 private theorem gmwPassive_closeEval_inr_inr_sub {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin (2 * C_circ.size)) (sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-    (g : GMWState n C_circ.size) (ot : Fin (2 * C_circ.size) → OTState Bool) :
-    Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inr (.sub j sq)))).run (g, ot)) =
+    (s : PassiveState n C_circ.size) :
+    (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
+        (.inr (.inr (.sub j sq)))).run s) :
+        PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)) =
       match sq with
-      | .inl _ => PMF.pure (.inr (.inr (.inl none)), (g, ot))
+      | .inl _ => PMF.pure (.inr (.inr (.inl none)), s)
       | .inr bq =>
-        PMF.pure (.inr (.inr (.inr (stepOTStatus bq (ot j).status).1)),
-          (g, Function.update ot j (stepOTState bq (ot j)))) := by
-  rw [corruptRouter_handle_inr_inr]
+        PMF.pure (.inr (.inr (.inr (stepOTStatus bq (s.2 j).status).1)),
+          (s.1, Function.update s.2 j (stepOTState bq (s.2 j)))) := by
+  erw [closeEval_corruptRouter_inr_inr]
   dsimp only [gmwPassiveProtocol]
-  erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_comp_handle,
-    multiHybridWrap_handle_inr_sub, Machine.runFrom_map, Machine.closeEval_map]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_sub, Machine.runFrom_map,
+    Machine.closeEval_map]
   rcases sq with ⟨i, x⟩ | bq
   · erw [closeEval_runFrom_sessionRouter_query ∅ (fun _ => (fot Bool).toProtocol κ ∅)
-        j (.inr (.inl (i, x))) ot _ _ (fot_empty_closeEval_inr κ (.inl (i, x)) (ot j)),
+        j (.inr (.inl (i, x))) s.2 _ _ (fot_empty_closeEval_inr κ (.inl (i, x)) (s.2 j)),
       PMF.pure_map, PMF.pure_map, PMF.pure_map]
     simp only [Equiv.prodAssoc_apply, Prod.map]
     erw [id_eq, Function.update_eq_self]
+    rfl
   · erw [closeEval_runFrom_sessionRouter_query ∅ (fun _ => (fot Bool).toProtocol κ ∅)
-        j (.inr (.inr bq)) ot _ _ (fot_empty_closeEval_inr κ (.inr bq) (ot j)),
+        j (.inr (.inr bq)) s.2 _ _ (fot_empty_closeEval_inr κ (.inr bq) (s.2 j)),
       PMF.pure_map, PMF.pure_map, PMF.pure_map]
     rfl
 
 private theorem gmwPassive_closeEval_inr_inr_outer {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    (gq : GMWNetQ) (g : GMWState n C_circ.size) (ot : Fin (2 * C_circ.size) → OTState Bool) :
-    Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inr (.outer gq)))).run (g, ot)) =
+    (gq : GMWNetQ) (s : PassiveState n C_circ.size) :
+    (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
+        (.inr (.inr (.outer gq)))).run s) :
+        PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)) =
       (Machine.closeEval ((sessionRouter ∅ fun (_ : Fin (2 * C_circ.size)) =>
           (fot Bool).toProtocol κ ∅).runFrom
-          (liftMultiParty (((gmwHybrid C_circ κ C).handle (.inr gq)).run g)) ot)).map
+          (liftMultiParty (((gmwHybrid C_circ κ C).handle (.inr gq)).run s.1)) s.2)).map
         fun x => (.inr (.inl x.1.1), (x.1.2, x.2)) := by
-  rw [corruptRouter_handle_inr_inr]
+  erw [closeEval_corruptRouter_inr_inr]
   dsimp only [gmwPassiveProtocol]
-  erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_comp_handle,
-    multiHybridWrap_handle_inr_outer, Machine.runFrom_map, Machine.closeEval_map,
-    PMF.map_comp, PMF.map_comp]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer, Machine.runFrom_map,
+    Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
   rfl
-
-private theorem gmwPassive_mem_inl {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)} {κ : ℕ} {C : Finset (Fin 2)}
-    {i : Fin 2} {inp : SFEInput (BitString n)}
-    {g : GMWState n C_circ.size} {ot : Fin (2 * C_circ.size) → OTState Bool}
-    {y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
-      (PassiveNetQ C_circ.size n) (PassiveNetR C_circ.size n k) (.inl (i, inp)) ×
-      (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))}
-    (hy : y ∈ (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-      (.inl (i, inp))).run (g, ot))).support) :
-    y ∈ (if i ∈ C then PMF.pure ((none : Option (SFEOutput (BitString k))), (g, ot))
-      else
-        let r := match inp with
-          | .input val =>
-            if (g.inputs i).isNone then
-              (none, { g with inputs := Function.update g.inputs i (some val) })
-            else (none, g)
-          | .query => (g.partyOutput C_circ i, g)
-        PMF.pure (r.1, (r.2, ot))).support := by
-  erw [gmwPassive_closeEval_inl] at hy; exact hy
-
-private theorem gmwPassive_mem_inr_inl {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)} {κ : ℕ} {C : Finset (Fin 2)}
-    {i : Fin 2} {inp : SFEInput (BitString n)}
-    {g : GMWState n C_circ.size} {ot : Fin (2 * C_circ.size) → OTState Bool}
-    {y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
-      (PassiveNetQ C_circ.size n) (PassiveNetR C_circ.size n k) (.inr (.inl (i, inp))) ×
-      (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))}
-    (hy : y ∈ (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-      (.inr (.inl (i, inp)))).run (g, ot))).support) :
-    y ∈ (if i ∈ C then
-        let r := match inp with
-          | .input val =>
-            if (g.inputs i).isNone then
-              (none, { g with inputs := Function.update g.inputs i (some val) })
-            else (none, g)
-          | .query => (g.partyOutput C_circ i, g)
-        PMF.pure ((.inl r.1 : PassiveNetR C_circ.size n k), (r.2, ot))
-      else PMF.pure ((.inl none : PassiveNetR C_circ.size n k), (g, ot))).support := by
-  erw [gmwPassive_closeEval_inr_inl] at hy; exact hy
-
-private theorem gmwPassive_mem_inr_inr_sub {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)} {κ : ℕ} {C : Finset (Fin 2)}
-    {j : Fin (2 * C_circ.size)} {sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor}
-    {g : GMWState n C_circ.size} {ot : Fin (2 * C_circ.size) → OTState Bool}
-    {y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
-      (PassiveNetQ C_circ.size n) (PassiveNetR C_circ.size n k) (.inr (.inr (.sub j sq))) ×
-      (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))}
-    (hy : y ∈ (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-      (.inr (.inr (.sub j sq)))).run (g, ot))).support) :
-    y ∈ (match sq with
-      | .inl _ => PMF.pure ((.inr (.inr (.inl none)) : PassiveNetR C_circ.size n k), (g, ot))
-      | .inr bq =>
-        PMF.pure ((.inr (.inr (.inr (stepOTStatus bq (ot j).status).1)) :
-          PassiveNetR C_circ.size n k), (g, Function.update ot j (stepOTState bq (ot j))))
-      ).support := by
-  erw [gmwPassive_closeEval_inr_inr_sub] at hy; exact hy
-
-private theorem gmwPassive_mem_inr_inr_outer {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)} {κ : ℕ} {C : Finset (Fin 2)}
-    {gq : GMWNetQ} {g : GMWState n C_circ.size} {ot : Fin (2 * C_circ.size) → OTState Bool}
-    {y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
-      (PassiveNetQ C_circ.size n) (PassiveNetR C_circ.size n k) (.inr (.inr (.outer gq))) ×
-      (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))}
-    (hy : y ∈ (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-      (.inr (.inr (.outer gq)))).run (g, ot))).support) :
-    y ∈ ((Machine.closeEval ((sessionRouter ∅ fun (_ : Fin (2 * C_circ.size)) =>
-      (fot Bool).toProtocol κ ∅).runFrom
-      (liftMultiParty (((gmwHybrid C_circ κ C).handle (.inr gq)).run g)) ot)).map
-      fun x => ((.inr (.inl x.1.1) : PassiveNetR C_circ.size n k),
-        (x.1.2, (x.2 : Fin (2 * C_circ.size) → OTState Bool)))).support := by
-  erw [gmwPassive_closeEval_inr_inr_outer] at hy; exact hy
 
 private theorem sessionRouter_queryOT_send {m : ℕ} (κ : ℕ)
     (j : Fin m) (msgs : OTMessages Bool) (ot : Fin m → OTState Bool)
@@ -1018,104 +930,6 @@ private theorem sessionRouter_prepMulOT {gCount : ℕ} (κ : ℕ)
   erw [sessionRouter_queryOT_send κ, sessionRouter_queryOT_send κ,
     sessionRouter_queryOT_choose κ, sessionRouter_queryOT_choose κ]
   rfl
-
-private theorem closeEval_runFrom_liftNet_pure {n : ℕ} {In Out Q R α : Type}
-    (M : Machine OracleSpec.empty (execSpec n In Out Q R)) (a : α) (s : M.State) :
-    Machine.closeEval (M.runFrom (liftNet (pure a)) s) = PMF.pure (a, s) := by
-  rw [closeEval_runFrom_liftNet, ProbOracleComp.runWith_pure]
-
-private theorem closeEval_execMachine_inr_backdoor_bind {n : ℕ}
-    {In Out BackQ BackR SAdv AdvR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR)
-    (κ : ℕ) (C : Finset (Fin n)) (bq : BackQ) (sF : F.State)
-    {R' : Type} (f : R' × SAdv → AdvR × SAdv)
-    (k : RoutedNetR Out BackR → ProbOracleComp
-      (netSpec (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) (R' × SAdv)) :
-    Machine.closeEval
-        ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-          (corruptRouter C (F.toProtocol κ C)).runFrom
-            (liftNet (f <$> (ProbOracleComp.query (.inr bq) >>= k))) sF) =
-      (((F.onBackdoor bq).run sF).eval).bind fun (r, sF') =>
-        Machine.closeEval
-          ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-            (corruptRouter C (F.toProtocol κ C)).runFrom (liftNet (f <$> k (.inr r))) sF') := by
-  have hmb : (f <$> (ProbOracleComp.query (.inr bq) >>= k)) =
-      ProbOracleComp.query (.inr bq) >>= fun r => f <$> k r := by
-    erw [map_bind]
-  rw [hmb]
-  have hib : liftNet (n := n) (In := In) (Out := Out)
-      (ProbOracleComp.query (.inr bq) >>= fun r => f <$> k r) =
-      liftNet (ProbOracleComp.query (.inr bq)) >>= fun r => liftNet (f <$> k r) := by
-    dsimp only [liftNet, Machine.liftRightProgram]
-    exact OracleComp.interpret_bind _ _ _
-  rw [hib]
-  erw [Machine.runFrom_bind, Machine.closeEval_map, Machine.closeEval_bind,
-    closeEval_ideal_queryNet_inr, PMF.bind_map, PMF.map_bind]
-  refine congrArg (((F.onBackdoor bq).run sF).eval.bind) (funext fun p => ?_)
-  dsimp only
-  erw [← Machine.closeEval_map]
-
-private theorem closeEval_execMachine_inl_query_bind {n : ℕ}
-    {In Out BackQ BackR SAdv AdvR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR)
-    (κ : ℕ) (C : Finset (Fin n)) (i : Fin n) (inp : In) (sF : F.State)
-    {R' : Type} (f : R' × SAdv → AdvR × SAdv)
-    (k : RoutedNetR Out BackR → ProbOracleComp
-      (netSpec (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) (R' × SAdv)) :
-    Machine.closeEval
-        ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-          (corruptRouter C (F.toProtocol κ C)).runFrom
-            (liftNet (f <$> (ProbOracleComp.query (.inl (i, inp)) >>= k))) sF) =
-      if i ∈ C then
-        (((F.onInput i inp).run sF).eval).bind fun (r, sF') =>
-          Machine.closeEval
-            ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-              (corruptRouter C (F.toProtocol κ C)).runFrom (liftNet (f <$> k (.inl r))) sF')
-      else
-        Machine.closeEval
-          ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-            (corruptRouter C (F.toProtocol κ C)).runFrom (liftNet (f <$> k (.inl none))) sF) := by
-  have hmb : (f <$> (ProbOracleComp.query (.inl (i, inp)) >>= k)) =
-      ProbOracleComp.query (.inl (i, inp)) >>= fun r => f <$> k r := by
-    erw [map_bind]
-  rw [hmb]
-  have hib : liftNet (n := n) (In := In) (Out := Out)
-      (ProbOracleComp.query (.inl (i, inp)) >>= fun r => f <$> k r) =
-      liftNet (ProbOracleComp.query (.inl (i, inp))) >>= fun r => liftNet (f <$> k r) := by
-    dsimp only [liftNet, Machine.liftRightProgram]
-    exact OracleComp.interpret_bind _ _ _
-  rw [hib]
-  erw [Machine.runFrom_bind, Machine.closeEval_map, Machine.closeEval_bind,
-    closeEval_ideal_queryNet_inl]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    erw [PMF.map_bind, PMF.bind_map]
-    refine congrArg (((F.onInput i inp).run sF).eval.bind) (funext fun p => ?_)
-    erw [Function.comp_apply, ← Machine.closeEval_map]
-  · simp only [hi, ↓reduceIte]
-    erw [PMF.pure_bind, ← Machine.closeEval_map]
-
-private theorem closeEval_execMachine_inl_query_bind_id {n : ℕ}
-    {In Out BackQ BackR SAdv AdvR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR)
-    (κ : ℕ) (C : Finset (Fin n)) (i : Fin n) (inp : In) (sF : F.State)
-    (k : RoutedNetR Out BackR → ProbOracleComp
-      (netSpec (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) (AdvR × SAdv)) :
-    Machine.closeEval
-        ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-          (corruptRouter C (F.toProtocol κ C)).runFrom
-            (liftNet (ProbOracleComp.query (.inl (i, inp)) >>= k)) sF) =
-      if i ∈ C then
-        (((F.onInput i inp).run sF).eval).bind fun (r, sF') =>
-          Machine.closeEval
-            ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-              (corruptRouter C (F.toProtocol κ C)).runFrom (liftNet (k (.inl r))) sF')
-      else
-        Machine.closeEval
-          ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-            (corruptRouter C (F.toProtocol κ C)).runFrom (liftNet (k (.inl none))) sF) := by
-  simpa only [id_map] using
-    closeEval_execMachine_inl_query_bind F κ C i inp sF id k
 
 /-! ### Real-world invariant `GMWRealInv` and shared state-preservation lemmas -/
 
@@ -1260,7 +1074,7 @@ private theorem gmwRealInv_stepPrepMulGate {n k : ℕ}
     dsimp only [stepPrepMulGate, prepMulOT]
     rw [show (⟨s.1.ctrl.gateDone, hlt'⟩ : Fin C_circ.size) = g₀ from rfl]
     simp only [Function.update_of_ne (slot_false_ne_true g₀ g₀),
-      Function.update_of_ne (slot_true_ne_false g₀ g₀), Function.update_self,
+      Function.update_of_ne (slot_false_ne_true g₀ g₀).symm, Function.update_self,
       (hu false).1, (hu true).1, (hu false).2, (hu true).2, Option.isNone_none, ↓reduceIte,
       Option.getD_some, GMWState.wireShare0, GMWState.wireShare1, and_self]
 
@@ -1312,6 +1126,13 @@ private theorem gmwRealInv_stepFinishMulGate_delivered {n k : ℕ}
     rw [Function.update_of_ne hne]
     exact hs.gateOTOut_ge g' (Nat.le_of_succ_le hg')
 
+private theorem receiverOutput_of_some {st : OTState Bool} {m : OTMessages Bool} {b : Bool}
+    (hm : st.senderMsgs = some m) (hb : st.receiverChoice = some b) :
+    st.receiverOutput =
+      if st.aborted then some .aborted
+      else if st.delivered then some (.delivered (m.select b)) else none := by
+  simp [OTState.receiverOutput, hm, hb]
+
 private theorem gmwRealInv_stepFinishMulGate {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
@@ -1324,56 +1145,28 @@ private theorem gmwRealInv_stepFinishMulGate {n k : ℕ}
       (s.2 (slot g₀ false)).receiverOutput (s.2 (slot g₀ true)).receiverOutput, s.2) := by
   intro g₀
   simp only [GMWControl.canFinishMul, Bool.and_eq_true] at hcan
-  have his := hcan.1.2
   obtain ⟨hsf, hcf, hst, hct⟩ := hs.ot_curPrep hcan.2 hlt hbw
-  dsimp only [OTState.receiverOutput, stepFinishMulGate]
-  by_cases hab : (s.2 (slot g₀ false)).aborted || (s.2 (slot g₀ true)).aborted
-  · rcases Bool.or_eq_true_iff.mp hab with ha0 | ha1
-    · simp only [ha0, ↓reduceIte]
-      exact gmwRealInv_set_aborted hs
-    · simp only [ha1, ↓reduceIte]
-      rcases h0a : (s.2 (slot g₀ false)).aborted with _ | _ <;>
-        rcases h0d : (s.2 (slot g₀ false)).delivered with _ | _
-      · exact gmwRealInv_set_aborted hs
-      · cases (s.2 (slot g₀ false)).senderMsgs <;>
-          cases (s.2 (slot g₀ false)).receiverChoice <;> exact gmwRealInv_set_aborted hs
-      · exact gmwRealInv_set_aborted hs
-      · exact gmwRealInv_set_aborted hs
-  · have hab' := Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hab)
-    simp only [hab'.1, hab'.2, Bool.false_eq_true, ↓reduceIte]
-    by_cases hdel : (s.2 (slot g₀ false)).delivered && (s.2 (slot g₀ true)).delivered
-    · simp only [Bool.and_eq_true] at hdel
-      dsimp only [g₀] at hdel ⊢
-      simp only [hdel.1, hdel.2, ↓reduceIte, hsf, hcf, hst, hct, OTMessages.select,
-        ot_select_xor_eq, Bool.and_comm (s.1.wireShare0 w₁) (s.1.wireShare1 w₀)]
-      exact gmwRealInv_stepFinishMulGate_delivered C_circ hs his hlt hbw
-    · have hdel' := Bool.and_eq_false_iff.mp (Bool.eq_false_iff.mpr hdel)
-      rcases hdel' with hd0 | hd1
-      · simp only [hd0, Bool.false_eq_true, ↓reduceIte]
-        rcases h1d : (s.2 (slot g₀ true)).delivered with _ | _ <;>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-        · exact hs
-        · cases (s.2 (slot g₀ true)).senderMsgs <;>
-            cases (s.2 (slot g₀ true)).receiverChoice <;> exact hs
-      · rcases h0d : (s.2 (slot g₀ false)).delivered with _ | _ <;>
-          simp only [hd1, Bool.false_eq_true, ↓reduceIte]
-        · exact hs
-        · cases (s.2 (slot g₀ false)).senderMsgs <;>
-            cases (s.2 (slot g₀ false)).receiverChoice <;> exact hs
+  rw [receiverOutput_of_some hsf hcf, receiverOutput_of_some hst hct]
+  have hdel := gmwRealInv_stepFinishMulGate_delivered C_circ hs hcan.1.2 hlt hbw
+  cases (s.2 (slot g₀ false)).aborted <;> cases (s.2 (slot g₀ true)).aborted <;>
+    cases (s.2 (slot g₀ false)).delivered <;> cases (s.2 (slot g₀ true)).delivered <;>
+    simp only [Bool.false_eq_true, ↓reduceIte] <;>
+    first
+      | exact hs
+      | exact gmwRealInv_set_aborted hs
+      | (simp only [OTMessages.select, ot_select_xor_eq,
+          Bool.and_comm (s.1.wireShare0 w₁) (s.1.wireShare1 w₀)]; exact hdel)
+
+private theorem inputsShared_ne_true_of_inMask_none {n : ℕ} {c : GMWControl n} {i : Fin 2}
+    (h : c.inMask i = none) : c.inputsShared ≠ true := by
+  fin_cases i <;> simp_all [GMWControl.inputsShared]
 
 private theorem gmwRealInv_gateDone_curPrep_of_inMask_none {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) {i : Fin 2} (hnin : s.1.ctrl.inMask i = none) :
     s.1.ctrl.gateDone = 0 ∧ s.1.ctrl.curPrep = false := by
-  have hnot : s.1.ctrl.inputsShared ≠ true := by
-    intro his
-    simp only [GMWControl.inputsShared, Bool.and_eq_true] at his
-    fin_cases i
-    · change s.1.ctrl.inMask 0 = none at hnin
-      simp [hnin] at his
-    · change s.1.ctrl.inMask 1 = none at hnin
-      simp [hnin] at his
+  have hnot := inputsShared_ne_true_of_inMask_none hnin
   refine ⟨?_, ?_⟩
   · by_contra hnz
     exact hnot (hs.pos_gateDone_inputsShared (Nat.pos_of_ne_zero hnz))
@@ -1428,11 +1221,12 @@ private theorem passive_keep_outer_pure_mem {n k : ℕ}
     (hstep : ((gmwHybrid C_circ κ C).handle (.inr gq)).run s.1 = pure (r, s1'))
     (hs' : GMWRealInv C_circ (s1', s.2))
     (hy : y ∈ (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-      (.inr (.inr (.outer gq)))).run s)).support) :
+      (.inr (.inr (.outer gq)))).run s) :
+        PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)).support) :
     GMWRealInv C_circ y.2 := by
-  replace hy := gmwPassive_mem_inr_inr_outer hy
-  erw [hstep, closeEval_runFrom_liftMultiParty_pure, PMF.pure_map] at hy
-  supp_cases hy
+  erw [gmwPassive_closeEval_inr_inr_outer, hstep, closeEval_runFrom_liftMultiParty_pure,
+    PMF.pure_map, PMF.mem_support_pure_iff] at hy
+  subst hy
   exact hs'
 
 private theorem gmwRealInv_update_ot {n k : ℕ}
@@ -1472,24 +1266,33 @@ private theorem gmwRealInv_inputsShared_false_of_input_none {n k : ℕ}
   · change s.1.inputs 1 = none at hni
     simp [hni] at hm1
 
-private theorem gmwRealInv_set_input {n k : ℕ}
+private theorem gmwRealInv_delivered_false {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (i : Fin 2) (val : BitString n) :
-    GMWRealInv C_circ
-      (if (s.1.inputs i).isNone then
-        { s.1 with inputs := Function.update s.1.inputs i (some val) } else s.1, s.2) := by
-  split_ifs with hn
-  · have hni : s.1.inputs i = none := Option.isNone_iff_eq_none.mp hn
-    have hnot := gmwRealInv_inputsShared_false_of_input_none hs hni
-    refine ⟨fun j hm => ?_, hs.gateDone_le, fun his => absurd his hnot,
-      hs.pos_gateDone_inputsShared, hs.curPrep_inputsShared, hs.delivered_ready, hs.curPrep_mul,
-      hs.ot_unused_ge, fun hcp _ => absurd (hs.curPrep_inputsShared hcp) hnot, hs.gateOTOut_ge⟩
-    by_cases hji : j = i
-    · subst hji
-      simp
-    · simpa [Function.update_of_ne hji] using hs.mask_imp_input j hm
-  · exact hs
+    (hs : GMWRealInv C_circ s) (hnot : s.1.ctrl.inputsShared ≠ true) (j : Fin 2) :
+    s.1.ctrl.delivered j = false := by
+  by_contra hd
+  exact hnot (hs.delivered_ready j (by simpa using hd)).1
+
+private theorem gmwRealInv_party {n k : ℕ}
+    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
+    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
+    (hs : GMWRealInv C_circ s) (i : Fin 2) (inp : SFEInput (BitString n)) :
+    GMWRealInv C_circ ((gmwPartyStep C_circ i inp s.1).2, s.2) := by
+  cases inp with
+  | query => exact hs
+  | input val =>
+    dsimp only [gmwPartyStep]
+    split_ifs with hn
+    · have hnot := gmwRealInv_inputsShared_false_of_input_none hs (Option.isNone_iff_eq_none.mp hn)
+      refine ⟨fun j hm => ?_, hs.gateDone_le, fun his => absurd his hnot,
+        hs.pos_gateDone_inputsShared, hs.curPrep_inputsShared, hs.delivered_ready, hs.curPrep_mul,
+        hs.ot_unused_ge, fun hcp _ => absurd (hs.curPrep_inputsShared hcp) hnot, hs.gateOTOut_ge⟩
+      by_cases hji : j = i
+      · subst hji
+        simp
+      · simpa [Function.update_of_ne hji] using hs.mask_imp_input j hm
+    · exact hs
 
 /-! ### All-corruption `0`-error passive-OT UC realization of `gmwPassiveProtocol` -/
 
@@ -1562,36 +1365,39 @@ private theorem passiveIdealOfReal_extractView {n k : ℕ}
   · change (1 : Fin 2) ∈ C at hi
     simp [GMWPassiveSimState.extractView, GMWState.extractView, passiveIdealOfReal, hi]
 
-private theorem gmwRealInv_delivered_false_of_input_none {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
+private theorem passiveIdealOfReal_party {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) {i : Fin 2} (hi : (s.1.inputs i).isNone = true) (j : Fin 2) :
-    s.1.ctrl.delivered j = false := by
-  by_contra hd
-  simp only [Bool.not_eq_false] at hd
-  obtain ⟨his, _⟩ := hs.delivered_ready j hd
-  simp only [GMWControl.inputsShared, Bool.and_eq_true] at his
-  have hni : s.1.inputs i = none := Option.isNone_iff_eq_none.mp hi
-  fin_cases i
-  · have hm := hs.mask_imp_input 0 his.1
-    change s.1.inputs 0 = none at hni; simp [hni] at hm
-  · have hm := hs.mask_imp_input 1 his.2
-    change s.1.inputs 1 = none at hni; simp [hni] at hm
-
-private theorem gmwRealInv_delivered_false_of_mask_none {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) {i : Fin 2} (hm : (s.1.ctrl.inMask i).isNone = true)
-    (j : Fin 2) :
-    s.1.ctrl.delivered j = false := by
-  by_contra hd
-  simp only [Bool.not_eq_false] at hd
-  obtain ⟨his, _⟩ := hs.delivered_ready j hd
-  simp only [GMWControl.inputsShared, Bool.and_eq_true] at his
-  have hnm : s.1.ctrl.inMask i = none := Option.isNone_iff_eq_none.mp hm
-  fin_cases i
-  · change s.1.ctrl.inMask 0 = none at hnm; simp [hnm] at his
-  · change s.1.ctrl.inMask 1 = none at hnm; simp [hnm] at his
+    (hs : GMWRealInv C_circ s) (i : Fin 2) (inp : SFEInput (BitString n)) :
+    let sA := (passiveIdealOfReal C_circ C s).1
+    let sF := (passiveIdealOfReal C_circ C s).2
+    (gmwPartyStep C_circ i inp s.1).1 =
+        (SFEState.input (circuitFunctionality 2 n k C_circ) i inp sF).1 ∧
+      passiveIdealOfReal C_circ C ((gmwPartyStep C_circ i inp s.1).2, s.2) =
+        (if i ∈ C then
+            match inp with
+            | .input val =>
+              if i = 0 then (if sA.in0.isNone then { sA with in0 := some val } else sA)
+              else (if sA.in1.isNone then { sA with in1 := some val } else sA)
+            | .query => sA
+          else sA,
+          (SFEState.input (circuitFunctionality 2 n k C_circ) i inp sF).2) := by
+  intro sA sF
+  cases inp with
+  | query =>
+    refine ⟨(gmwRealInv_partyOutput_eq hs i).symm, ?_⟩
+    split_ifs <;> rfl
+  | input val =>
+    by_cases hn : (s.1.inputs i).isNone = true
+    · have hd := gmwRealInv_delivered_false hs (gmwRealInv_inputsShared_false_of_input_none hs
+        (Option.isNone_iff_eq_none.mp hn))
+      refine ⟨by simp [gmwPartyStep, SFEState.input, sF, passiveIdealOfReal, hn], ?_⟩
+      fin_cases i <;> by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
+        simp_all [gmwPartyStep, SFEState.input, sA, sF, passiveIdealOfReal] <;> rfl
+    · refine ⟨by simp [gmwPartyStep, SFEState.input, sF, passiveIdealOfReal,
+        Bool.eq_false_iff.mpr hn], ?_⟩
+      fin_cases i <;> by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
+        simp_all [gmwPartyStep, SFEState.input, sA, sF, passiveIdealOfReal]
 
 private theorem passive_step_inl {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -1604,54 +1410,16 @@ private theorem passive_step_inl {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inl (i, inp))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
+  obtain ⟨h1, h2⟩ := passiveIdealOfReal_party C_circ C hs i inp
+  erw [closeEval_execMachine_ideal_inl, gmwPassive_closeEval_inl]
   by_cases hi : i ∈ C
-  · erw [execMachine_handle_inl_of_mem _ _ _ _ hi, gmwPassive_closeEval_inl]
-    simp only [hi, ↓reduceIte]; erw [Machine.closeEval_pure, PMF.pure_map]; rfl
-  · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, gmwPassive_closeEval_inl]
-    dsimp only [IdealFunctionality.toProtocol, fsfe, StateT.run]
-    erw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure]
-    simp only [hi, ↓reduceIte]
-    cases inp with
-    | input val =>
-      dsimp only [SFEState.input]
-      by_cases hn : (s.1.inputs i).isNone = true
-      · have hn' : ((passiveIdealOfReal C_circ C s).2.inputs i).isNone = true := hn
-        simp only [hn, hn', ↓reduceIte]
-        have hd0 := gmwRealInv_delivered_false_of_input_none hs hn 0
-        have hd1 := gmwRealInv_delivered_false_of_input_none hs hn 1
-        erw [PMF.pure_map, PMF.pure_map]
-        apply congrArg PMF.pure; refine Prod.ext rfl (Prod.ext ?_ rfl)
-        dsimp only [passiveIdealOfReal]
-        simp only [hd0, hd1, Bool.and_false]
-        by_cases hi0 : i = 0
-        · subst hi0
-          have hgp : passiveGateOTPending ({ s.1 with
-              inputs := Function.update s.1.inputs 0 (some val) }, s.2) =
-              passiveGateOTPending s := rfl
-          dsimp only at hgp
-          rw [Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0) (some val) s.1.inputs, hgp]
-          simp [hi]; rfl
-        · have hi1 : i = 1 := Fin.ext (by omega)
-          subst hi1
-          have hgp : passiveGateOTPending ({ s.1 with
-              inputs := Function.update s.1.inputs 1 (some val) }, s.2) =
-              passiveGateOTPending s := rfl
-          dsimp only at hgp
-          rw [Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1) (some val) s.1.inputs, hgp]
-          simp [hi]; rfl
-      · cases hsi : s.1.inputs i with
-        | none => exact False.elim (hn (by simp [hsi]))
-        | some v =>
-          dsimp only [passiveIdealOfReal]
-          simp only [hsi, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-          erw [PMF.pure_map, PMF.pure_map]; rfl
-    | query =>
-      erw [PMF.pure_map, PMF.pure_map]
-      dsimp only [SFEState.input]
-      rw [show (passiveIdealOfReal C_circ C s).2 = (⟨s.1.inputs, s.1.ctrl.delivered,
-          s.1.ctrl.aborted⟩ : SFEState 2 (BitString n))
-        from rfl, gmwRealInv_partyOutput_eq hs i]
-      rfl
+  · simp only [hi, ↓reduceIte]
+    erw [PMF.pure_map]
+    rfl
+  · simp only [hi, ↓reduceIte] at h2 ⊢
+    simp only [fsfe, StateT.run, ProbComp.eval_pure, PMF.pure_map]
+    erw [PMF.pure_map, h2]
+    exact congrArg PMF.pure (Prod.ext h1.symm rfl)
 
 private theorem passive_step_inr_inl {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -1664,160 +1432,19 @@ private theorem passive_step_inr_inl {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inl (i, inp)))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
-  erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inl]
-  dsimp only [gmwPassiveSim, StateT.run]
-  erw [closeEval_execMachine_inl_query_bind_id]
+  obtain ⟨h1, h2⟩ := passiveIdealOfReal_party C_circ C hs i inp
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inl]
   by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    cases inp with
-    | input val =>
-      dsimp only [fsfe, SFEState.input, passiveIdealOfReal]
-      erw [ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_pure, PMF.pure_map]
-      by_cases hn : (s.1.inputs i).isNone = true
-      · simp only [hn, ↓reduceIte]
-        have hd0 := gmwRealInv_delivered_false_of_input_none hs hn 0
-        have hd1 := gmwRealInv_delivered_false_of_input_none hs hn 1
-        apply congrArg PMF.pure; refine Prod.ext rfl (Prod.ext ?_ rfl)
-        dsimp only [passiveIdealOfReal]
-        simp only [hd0, hd1, Bool.and_false]
-        have hne : s.1.inputs i = none := Option.isNone_iff_eq_none.mp hn
-        have hgp : passiveGateOTPending ({ s.1 with
-            inputs := Function.update s.1.inputs i (some val) }, s.2) =
-            passiveGateOTPending s := rfl
-        dsimp only at hgp
-        by_cases hi0 : i = 0
-        · subst hi0
-          simp [hi, hne, hgp]
-        · have hi1 : i = 1 := Fin.ext (by omega)
-          subst hi1
-          simp [hi, hne, hgp]
-      · cases hsi : s.1.inputs i with
-        | none => exact False.elim (hn (by simp [hsi]))
-        | some v =>
-          by_cases hi0 : i = 0
-          · subst hi0
-            simp only [hi, hsi, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-            rfl
-          · have hi1 : i = 1 := Fin.ext (by omega)
-            subst hi1
-            simp only [hi, hsi, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-            rfl
-    | query =>
-      dsimp only [fsfe, SFEState.input, passiveIdealOfReal]
-      erw [ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_pure, PMF.pure_map]
-      erw [show (passiveIdealOfReal C_circ C s).2 = (⟨s.1.inputs, s.1.ctrl.delivered,
-          s.1.ctrl.aborted⟩ : SFEState 2 (BitString n))
-        from rfl, gmwRealInv_partyOutput_eq hs i]
-      cases s.1.partyOutput C_circ i <;> rfl
-  · simp only [hi, ↓reduceIte]
-    erw [Machine.closeEval_pure, PMF.pure_map]
+  · simp only [hi, ↓reduceIte] at h2 ⊢
+    simp only [gmwPassiveSim, fsfe, StateT.run, runWith_norm, idealNetOracle_inl, hi, ↓reduceIte,
+      ProbComp.eval_pure, pmf_norm]
+    erw [PMF.pure_map, h2]
+    exact congrArg PMF.pure (Prod.ext (congrArg Sum.inl h1.symm) rfl)
+  · simp only [gmwPassiveSim, fsfe, StateT.run, runWith_norm, idealNetOracle_inl, hi, ↓reduceIte,
+      pmf_norm]
+    erw [PMF.pure_map]
     rfl
-
-private theorem closeEval_execMachine_inr_sample_bind {n : ℕ}
-    {In Out BackQ BackR SAdv AdvR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR)
-    (κ : ℕ) (C : Finset (Fin n)) (sF : F.State)
-    {α R' : Type} (p : ProbComp α) (f : R' × SAdv → AdvR × SAdv)
-    (k : α → ProbOracleComp (netSpec (RoutedNetQ n In BackQ) (RoutedNetR Out BackR))
-      (R' × SAdv)) :
-    Machine.closeEval
-        ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-          (corruptRouter C (F.toProtocol κ C)).runFrom
-            (liftNet (f <$> (ProbOracleComp.sample p >>= k))) sF) =
-      p.eval.bind fun a =>
-        Machine.closeEval
-          ((fun x => (x.1.1, (x.1.2, x.2))) <$>
-            (corruptRouter C (F.toProtocol κ C)).runFrom (liftNet (f <$> k a)) sF) := by
-  have hmb : (f <$> (ProbOracleComp.sample p >>= k)) =
-      ProbOracleComp.sample p >>= fun a => f <$> k a := by erw [map_bind]
-  rw [hmb, Machine.closeEval_map]
-  dsimp only [liftNet, Machine.liftRightProgram]
-  erw [closeEval_runFrom_interpret_sumHandler_sample_bind]
-  rw [PMF.map_bind]
-  refine congrArg p.eval.bind (funext fun a => ?_)
-  erw [← Machine.closeEval_map]
-
-private theorem passive_step_outer_pure {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    (gq : GMWNetQ) {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (r : GMWNetR n k C_circ.size) {sA' : GMWPassiveSimState n k C_circ.size}
-    {s1' : GMWState n C_circ.size}
-    (hsim : simHandleOuter C_circ C gq (passiveIdealOfReal C_circ C s).1 = pure (.inl r, sA'))
-    (hreal : (gmwHybrid C_circ κ C).handle (.inr gq) s.1 = pure (r, s1'))
-    (heq : (sA', (⟨s.1.inputs, s.1.ctrl.delivered, s.1.ctrl.aborted⟩ : SFEState 2 (BitString n))) =
-        passiveIdealOfReal C_circ C (s1', s.2)) :
-    Machine.closeEval (((execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
-        (gmwPassiveSim C_circ) κ C).handle (.inr (.inr (.outer gq)))).run
-        (passiveIdealOfReal C_circ C s)) =
-      (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inr (.outer gq)))).run s)).map
-        (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
-  erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-  dsimp only [gmwPassiveSim, StateT.run]
-  rw [hsim, hreal, map_pure]
-  erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure,
-    closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
-  dsimp only
-  exact congrArg PMF.pure (Prod.ext rfl heq)
-
-private theorem passive_step_outer_shareInput_some {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2)
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (hni : (s.1.ctrl.inMask i).isNone = true) :
-    Machine.closeEval
-      ((fun x => (x.1.1, x.1.2, x.2)) <$>
-        (corruptRouter C ((fsfe (circuitFunctionality 2 n k C_circ)).toProtocol κ C)).runFrom
-          (liftNet ((fun p => ((Sum.inr p.1 :
-              RoutedNetR (SFEOutput (BitString k))
-                (GMWNetR n k C_circ.size ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)), p.2)) <$>
-            if 0 ∈ C ∨ 1 ∈ C then do
-              let m ← ProbOracleComp.sample ($ᵗ BitString n)
-              return (.inl .ack, { (passiveIdealOfReal C_circ C s).1 with
-                hasMask := Function.update (passiveIdealOfReal C_circ C s).1.hasMask i true
-                masks := Function.update (passiveIdealOfReal C_circ C s).1.masks i (some m) })
-            else return (.inl .ack, { (passiveIdealOfReal C_circ C s).1 with
-              hasMask := Function.update (passiveIdealOfReal C_circ C s).1.hasMask i true })))
-          (passiveIdealOfReal C_circ C s).2) =
-      (Machine.closeEval
-        ((sessionRouter ∅ fun _ => (fot Bool).toProtocol κ ∅).runFrom
-          (liftMultiParty (do
-            let m ← ProbOracleComp.sample ($ᵗ BitString n)
-            return (.ack, { s.1 with
-              ctrl := { s.1.ctrl with inMask := Function.update s.1.ctrl.inMask i (some m) } })))
-          s.2)).map
-        ((fun y => (y.1, passiveIdealOfReal C_circ C y.2)) ∘
-          fun x => (Sum.inr (Sum.inl x.1.1), x.1.2, x.2)) := by
-  have hd0 := gmwRealInv_delivered_false_of_mask_none hs hni 0
-  have hd1 := gmwRealInv_delivered_false_of_mask_none hs hni 1
-  by_cases h01 : 0 ∈ C ∨ 1 ∈ C
-  · simp only [h01, ↓reduceIte]
-    erw [closeEval_execMachine_inr_sample_bind]
-    erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind]
-    refine congrArg (($ᵗ BitString n).eval.bind) (funext fun m => ?_)
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure,
-      closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
-    apply congrArg PMF.pure
-    refine Prod.ext rfl (Prod.ext ?_ rfl)
-    dsimp only [Function.comp, passiveIdealOfReal, passiveGateOTPending]
-    simp only [hd0, hd1, Bool.and_false, h01, ↓reduceIte]
-    congr 1
-    funext j
-    by_cases hji : j = i <;> simp [hji]
-  · simp only [h01, ↓reduceIte]
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map,
-      closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind]
-    drop_uniform with m
-    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-    apply congrArg PMF.pure
-    refine Prod.ext rfl (Prod.ext ?_ rfl)
-    dsimp only [Function.comp, passiveIdealOfReal, passiveGateOTPending]
-    simp only [hd0, hd1, Bool.and_false, h01, ↓reduceIte]
-    congr 1
-    funext j
-    by_cases hji : j = i <;> simp [hji]
 
 private theorem passive_step_outer_shareInput {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -1830,26 +1457,36 @@ private theorem passive_step_outer_shareInput {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.outer (.shareInput i))))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
-  erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-  dsimp only [gmwPassiveSim, simHandleOuter, gmwHybrid, StateT.run]
-  erw [closeEval_execMachine_inr_backdoor_bind]
-  dsimp only [fsfe, SFEState.backdoor, SFEState.status, passiveIdealOfReal]
-  erw [ProbComp.eval_pure, PMF.pure_bind]
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_outer]
+  simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, gmwHybrid, runWith_norm,
+    idealNetOracle_inr, SFEState.backdoor, SFEState.status, ProbComp.eval_pure, pmf_norm,
+    Option.not_isSome]
   by_cases hc : ((s.1.inputs i).isSome && (s.1.ctrl.inMask i).isNone && !s.1.ctrl.aborted) = true
-  · have hc' : ((s.1.inputs i).isSome && !(s.1.ctrl.inMask i).isSome &&
-        !s.1.ctrl.aborted) = true := by cases hmask : s.1.ctrl.inMask i <;> simp_all
-    have hni : (s.1.ctrl.inMask i).isNone = true := by
-      simp only [Bool.and_eq_true] at hc
-      exact hc.1.2
-    simp only [hc, hc', ↓reduceIte]
-    exact passive_step_outer_shareInput_some C_circ κ C i hs hni
-  · have hc' : ((s.1.inputs i).isSome && !(s.1.ctrl.inMask i).isSome &&
-        !s.1.ctrl.aborted) = false := by cases hmask : s.1.ctrl.inMask i <;> simp_all
-    simp only [hc, hc', Bool.false_eq_true, ↓reduceIte]
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure,
-      closeEval_runFrom_liftMultiParty_pure]
-    simp only [PMF.pure_map]
+  · have hd := gmwRealInv_delivered_false hs (inputsShared_ne_true_of_inMask_none
+      (Option.isNone_iff_eq_none.mp (by simp only [Bool.and_eq_true] at hc; exact hc.1.2)))
+    simp only [hc, ↓reduceIte]
+    erw [closeEval_runFrom_liftMultiParty_sample_bind]
+    by_cases h01 : 0 ∈ C ∨ 1 ∈ C <;> simp only [h01, ↓reduceIte, runWith_norm, pmf_norm] <;>
+      erw [PMF.map_bind]
+    · refine congrArg _ (funext fun m => ?_)
+      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+      refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
+      simp only [passiveIdealOfReal, hd, h01, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      congr 1
+      funext j
+      by_cases hji : j = i <;> simp [hji]
+    · symm
+      drop_uniform with m
+      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+      refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
+      simp only [passiveIdealOfReal, hd, h01, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      congr 1
+      funext j
+      by_cases hji : j = i <;> simp [hji]
+  · have hcf := Bool.eq_false_iff.mpr hc
+    simp only [hcf, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
     rfl
 
 private theorem passiveGateOTPending_advance {n gCount : ℕ}
@@ -1874,104 +1511,29 @@ private theorem passiveGateOTPending_advance {n gCount : ℕ}
       simp only [hfin, hout_cur hlt, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ite_self]
     · simp only [hj1, hj2, Bool.and_false, ↓reduceIte]
 
-private theorem passiveGateOTPending_stepLocal {n gCount : ℕ}
-    {s : GMWState n gCount × (Fin (2 * gCount) → OTState Bool)}
-    (hcp : s.1.ctrl.curPrep = false)
-    (hout_cur : ∀ hlt : s.1.ctrl.gateDone < gCount,
-      s.1.gateOTOut ⟨s.1.ctrl.gateDone, hlt⟩ = none)
-    (gs0 gs1 : Fin gCount → Option Bool) :
-    passiveGateOTPending ({ s.1 with
+private theorem passiveIdealOfReal_stepLocal {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
+    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
+    (hs : GMWRealInv C_circ s) (hcp : s.1.ctrl.curPrep = false)
+    (hlt : s.1.ctrl.gateDone < C_circ.size) {c₀ c₁ c₀' c₁' : Bool}
+    (h0 : 0 ∈ C → c₀' = c₀) (h1 : 1 ∈ C → c₁' = c₁) :
+    let g : Fin C_circ.size := ⟨s.1.ctrl.gateDone, hlt⟩
+    let sA := (passiveIdealOfReal C_circ C s).1
+    let s1' : GMWState n C_circ.size := { s.1 with
       ctrl := { s.1.ctrl with gateDone := s.1.ctrl.gateDone + 1, curPrep := false }
-      gateShare0 := gs0, gateShare1 := gs1 }, s.2) = passiveGateOTPending s :=
-  passiveGateOTPending_advance rfl hcp rfl rfl hout_cur
-
-private theorem passive_step_outer_evalLocalGate_const {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (hcp : s.1.ctrl.curPrep = false)
-    (hlt : s.1.ctrl.gateDone < C_circ.size) (b : Bool)
-    (hd0 : s.1.ctrl.delivered 0 = false) (hd1 : s.1.ctrl.delivered 1 = false) :
-    let g := (⟨s.1.ctrl.gateDone, hlt⟩ : Fin C_circ.size)
-    let sA := (passiveIdealOfReal C_circ C s).1
+      gateShare0 := Function.update s.1.gateShare0 g (some c₀)
+      gateShare1 := Function.update s.1.gateShare1 g (some c₁) }
     ({ sA with
-        gateDone := s.1.ctrl.gateDone + 1
-        curPrep := false
-        gateShare0 := if 0 ∈ C then Function.update sA.gateShare0 g (some b) else sA.gateShare0
-        gateShare1 :=
-          if 1 ∈ C then Function.update sA.gateShare1 g (some false) else sA.gateShare1 },
-      (passiveIdealOfReal C_circ C s).2) =
-      passiveIdealOfReal C_circ C
-        ({ s.1 with
-            ctrl := { s.1.ctrl with gateDone := s.1.ctrl.gateDone + 1, curPrep := false }
-            gateShare0 := Function.update s.1.gateShare0 g (some b)
-            gateShare1 := Function.update s.1.gateShare1 g (some false) }, s.2) := by
-  dsimp only [passiveIdealOfReal]
-  have hp := passiveGateOTPending_stepLocal hcp
-    (fun h => hs.gateOTOut_ge ⟨s.1.ctrl.gateDone, h⟩ (le_refl _))
-    (Function.update s.1.gateShare0 ⟨s.1.ctrl.gateDone, hlt⟩ (some b))
-    (Function.update s.1.gateShare1 ⟨s.1.ctrl.gateDone, hlt⟩ (some false))
-  dsimp only at hp
-  by_cases h0 : 0 ∈ C <;> by_cases h1 : 1 ∈ C <;>
-    simp only [hd0, hd1, h0, h1, ↓reduceIte]
-  · erw [hp]
-    simp only [or_true]
-    rfl
-  · simp only [or_false]
-    rfl
-  · erw [hp]
-    simp only [false_or]
-    rfl
-  · simp only [or_false]
-    rfl
-
-private theorem passive_step_outer_evalLocalGate_not {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (hcp : s.1.ctrl.curPrep = false)
-    (hlt : s.1.ctrl.gateDone < C_circ.size) (w : Wire (2 * n) C_circ.size)
-    (hd0 : s.1.ctrl.delivered 0 = false) (hd1 : s.1.ctrl.delivered 1 = false) :
-    let g := (⟨s.1.ctrl.gateDone, hlt⟩ : Fin C_circ.size)
-    let sA := (passiveIdealOfReal C_circ C s).1
-    ({ sA with
-        gateDone := s.1.ctrl.gateDone + 1
-        curPrep := false
-        gateShare0 := if 0 ∈ C then
-          Function.update sA.gateShare0 g (some !(sA.wireShare0 w)) else sA.gateShare0
-        gateShare1 := if 1 ∈ C then
-          Function.update sA.gateShare1 g (some (sA.wireShare1 w)) else sA.gateShare1 },
-      (passiveIdealOfReal C_circ C s).2) =
-      passiveIdealOfReal C_circ C
-        ({ s.1 with
-            ctrl := { s.1.ctrl with gateDone := s.1.ctrl.gateDone + 1, curPrep := false }
-            gateShare0 := Function.update s.1.gateShare0 g (some !(s.1.wireShare0 w))
-            gateShare1 := Function.update s.1.gateShare1 g (some (s.1.wireShare1 w)) }, s.2) := by
-  dsimp only [passiveIdealOfReal]
-  have hp := passiveGateOTPending_stepLocal hcp
-    (fun h => hs.gateOTOut_ge ⟨s.1.ctrl.gateDone, h⟩ (le_refl _))
-    (Function.update s.1.gateShare0 ⟨s.1.ctrl.gateDone, hlt⟩ (some !(s.1.wireShare0 w)))
-    (Function.update s.1.gateShare1 ⟨s.1.ctrl.gateDone, hlt⟩ (some (s.1.wireShare1 w)))
-  dsimp only at hp
-  by_cases h0 : 0 ∈ C <;> by_cases h1 : 1 ∈ C
-  · have hw0 := passiveIdealOfReal_wireShare0 C_circ s h0
-    have hw1 := passiveIdealOfReal_wireShare1 C_circ s h1
-    dsimp only [passiveIdealOfReal] at hw0 hw1
-    rw [hw0, hw1]
-    simp only [hd0, hd1, h0, h1, ↓reduceIte, Bool.and_false, or_true]
-    erw [hp]
-    rfl
-  · have hw0 := passiveIdealOfReal_wireShare0 C_circ s h0
-    dsimp only [passiveIdealOfReal] at hw0
-    rw [hw0]
-    simp only [hd0, hd1, h0, h1, ↓reduceIte, or_false]
-    rfl
-  · have hw1 := passiveIdealOfReal_wireShare1 C_circ s h1
-    dsimp only [passiveIdealOfReal] at hw1
-    rw [hw1]
-    simp only [hd0, hd1, h0, h1, ↓reduceIte, false_or]
-    erw [hp]
-    rfl
-  · simp only [hd0, hd1, h0, h1, ↓reduceIte, false_or]
-    rfl
+        gateDone := s.1.ctrl.gateDone + 1, curPrep := false
+        gateShare0 := if 0 ∈ C then Function.update sA.gateShare0 g (some c₀') else sA.gateShare0
+        gateShare1 := if 1 ∈ C then Function.update sA.gateShare1 g (some c₁') else sA.gateShare1 },
+      (passiveIdealOfReal C_circ C s).2) = passiveIdealOfReal C_circ C (s1', s.2) := by
+  intro g sA s1'
+  have hd := gmwRealInv_delivered_false_of_lt hs hlt
+  have hp : passiveGateOTPending (s1', s.2) = passiveGateOTPending s :=
+    passiveGateOTPending_advance rfl hcp rfl rfl fun h => hs.gateOTOut_ge ⟨_, h⟩ le_rfl
+  dsimp only [passiveIdealOfReal, sA]
+  by_cases h0' : 0 ∈ C <;> by_cases h1' : 1 ∈ C <;> simp [h0', h1', hd, hp, h0, h1, s1']
 
 private theorem passive_step_outer_evalLocalGate {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -1983,57 +1545,30 @@ private theorem passive_step_outer_evalLocalGate {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.outer .evalLocalGate)))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
-  by_cases hcan : (!s.1.ctrl.aborted &&
-      ((s.1.ctrl.inMask 0).isSome && (s.1.ctrl.inMask 1).isSome) && !s.1.ctrl.curPrep) = true
-  · by_cases hlt : s.1.ctrl.gateDone < C_circ.size
-    · erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-      dsimp only [gmwPassiveSim, simHandleOuter, simStepEvalLocalGate, gmwHybrid, StateT.run]
-      rw [map_pure]
-      erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-      simp only [GMWControl.canStepGate, GMWPassiveSimState.canStepGate,
-        GMWControl.inputsShared, GMWPassiveSimState.inputsShared]
-      have hcp : s.1.ctrl.curPrep = false := by
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcan; exact hcan.2
-      have hcan' : (passiveIdealOfReal C_circ C s).1.canStepGate = true := hcan
-      simp only [GMWPassiveSimState.canStepGate, GMWPassiveSimState.inputsShared] at hcan'
-      have hlt' : (passiveIdealOfReal C_circ C s).1.gateDone < C_circ.size := hlt
-      simp only [hcan, hcan', ↓reduceIte, hlt, hlt', ↓reduceDIte]
-      have hd0 := gmwRealInv_delivered_false_of_lt hs hlt 0
-      have hd1 := gmwRealInv_delivered_false_of_lt hs hlt 1
-      have hline : C_circ.program.lines ⟨(passiveIdealOfReal C_circ C s).1.gateDone, hlt'⟩ =
-          C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩ := rfl
-      rw [hline]
-      dsimp only [stepLocalGate]
-      cases hln : C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩ with
-      | mk op ws =>
-        cases op with
-        | const b =>
-          erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-          exact congrArg PMF.pure (Prod.ext rfl
-            (passive_step_outer_evalLocalGate_const C_circ C hs hcp hlt b hd0 hd1))
-        | not =>
-          erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-          exact congrArg PMF.pure (Prod.ext rfl
-            (passive_step_outer_evalLocalGate_not C_circ C hs hcp hlt (ws 0) hd0 hd1))
-        | and | or =>
-          erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]; rfl
-    · exact passive_step_outer_pure C_circ κ C .evalLocalGate .ack
-        (by
-          dsimp only [simHandleOuter, simStepEvalLocalGate, GMWPassiveSimState.canStepGate,
-            GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-          simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte])
-        (by
-          dsimp only [gmwHybrid, GMWControl.canStepGate, GMWControl.inputsShared]
-          simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte]) rfl
-  · have hcf := Bool.eq_false_iff.mpr hcan
-    exact passive_step_outer_pure C_circ κ C .evalLocalGate .ack
-      (by
-        dsimp only [simHandleOuter, simStepEvalLocalGate, GMWPassiveSimState.canStepGate,
-          GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte])
-      (by
-        dsimp only [gmwHybrid, GMWControl.canStepGate, GMWControl.inputsShared]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte]) rfl
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_outer]
+  simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, simStepEvalLocalGate, gmwHybrid,
+    GMWControl.canStepGate, GMWPassiveSimState.canStepGate, GMWControl.inputsShared,
+    GMWPassiveSimState.inputsShared, runWith_norm, pmf_norm]
+  by_cases hcan : (!s.1.ctrl.aborted && ((s.1.ctrl.inMask 0).isSome &&
+      (s.1.ctrl.inMask 1).isSome) && !s.1.ctrl.curPrep) = true <;>
+    by_cases hlt : s.1.ctrl.gateDone < C_circ.size <;>
+    simp only [hcan, hlt, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, stepLocalGate] <;>
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map] <;>
+    refine congrArg PMF.pure (Prod.ext rfl ?_)
+  · have hcp : s.1.ctrl.curPrep = false := by
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcan; exact hcan.2
+    cases hln : C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩ with
+    | mk op ws =>
+      cases op with
+      | const b =>
+        exact passiveIdealOfReal_stepLocal C_circ C hs hcp hlt (fun _ => rfl) fun _ => rfl
+      | not =>
+        exact passiveIdealOfReal_stepLocal C_circ C hs hcp hlt
+          (fun h => congrArg (! ·) (congrFun (passiveIdealOfReal_wireShare0 C_circ s h) (ws 0)))
+          (fun h => congrFun (passiveIdealOfReal_wireShare1 C_circ s h) (ws 0))
+      | and | or => rfl
+  all_goals rfl
 
 private theorem passive_step_outer_prepMul_ot {n gCount : ℕ}
     {s : GMWState n gCount × (Fin (2 * gCount) → OTState Bool)}
@@ -2047,7 +1582,7 @@ private theorem passive_step_outer_prepMul_ot {n gCount : ℕ}
         (slot g₀ true)
         { (s.2 (slot g₀ true)).status with senderReady := true, receiverReady := true } := by
   have hft : slot g₀ false ≠ slot g₀ true := slot_false_ne_true _ _
-  have htf : slot g₀ true ≠ slot g₀ false := slot_true_ne_false _ _
+  have htf : slot g₀ true ≠ slot g₀ false := (slot_false_ne_true _ _).symm
   funext j
   by_cases hjf : j = slot g₀ false
   · subst hjf
@@ -2074,7 +1609,7 @@ private theorem passiveGateOTPending_prepMul {n gCount : ℕ}
       Function.update (passiveGateOTPending s) g₀
         (some ⟨xor r (a₀ && b₁), xor sc (a₁ && b₀)⟩) := by
   have hft : slot g₀ false ≠ slot g₀ true := slot_false_ne_true _ _
-  have htf : slot g₀ true ≠ slot g₀ false := slot_true_ne_false _ _
+  have htf : slot g₀ true ≠ slot g₀ false := (slot_false_ne_true _ _).symm
   funext j
   by_cases hj : j = g₀
   · subst hj
@@ -2130,7 +1665,7 @@ private theorem passive_step_outer_prepMul_eq {n k : ℕ}
         senderReady := true, receiverReady := true })
       (slot g₀ true) { (s.2 (slot g₀ true)).status with
         senderReady := true, receiverReady := true } := by
-    have htf : slot g₀ true ≠ slot g₀ false := slot_true_ne_false _ _
+    have htf : slot g₀ true ≠ slot g₀ false := (slot_false_ne_true _ _).symm
     simp only [otA2, otA1, sA, passiveIdealOfReal, Function.update_of_ne htf]
   have hpend := passiveGateOTPending_prepMul (s := s) (g₀ := g₀) rfl hcp hu
     (s1' := stepPrepMulGate s.1 g₀ w₀ w₁ r sc) rfl rfl rfl a₀ b₀ a₁ b₁ r sc
@@ -2142,147 +1677,6 @@ private theorem passive_step_outer_prepMul_eq {n k : ℕ}
   by_cases h0 : 0 ∈ C <;> by_cases h1 : 1 ∈ C <;>
     simp only [hd0, hd1, Bool.and_false, h0, h1, ↓reduceIte, or_true, or_false] <;> rfl
 
-private theorem passive_step_outer_prepMul_some_01 {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (hcan : s.1.ctrl.canStepGate = true)
-    (hlt : s.1.ctrl.gateDone < C_circ.size) (w₀ w₁ : Wire (2 * n) C_circ.size)
-    (h0 : 0 ∉ C) (h1 : 1 ∈ C) :
-    let g₀ : Fin C_circ.size := ⟨s.1.ctrl.gateDone, hlt⟩
-    let sA := (passiveIdealOfReal C_circ C s).1
-    let ot1 := Function.update sA.ot (slot g₀ false)
-      { sA.ot (slot g₀ false) with senderReady := true, receiverReady := true }
-    let ot2 := Function.update ot1 (slot g₀ true)
-      { ot1 (slot g₀ true) with senderReady := true, receiverReady := true }
-    Machine.closeEval
-      ((fun x => (x.1.1, x.1.2, x.2)) <$>
-        (corruptRouter C ((fsfe (circuitFunctionality 2 n k C_circ)).toProtocol κ C)).runFrom
-          (liftNet ((fun p => ((Sum.inr p.1 : PassiveNetR C_circ.size n k), p.2)) <$>
-            do
-              let t₀ ← ProbOracleComp.sample ($ᵗ Bool)
-              let t₁ ← ProbOracleComp.sample ($ᵗ Bool)
-              return (Sum.inl GMWNetR.ack, { sA with
-                curPrep := true
-                gateOTChoices := Function.update sA.gateOTChoices g₀
-                  (some ⟨sA.wireShare1 w₁, sA.wireShare1 w₀⟩)
-                gateOTPending := Function.update sA.gateOTPending g₀ (some ⟨t₀, t₁⟩)
-                ot := ot2 })))
-          (passiveIdealOfReal C_circ C s).2) =
-      (($ᵗ Bool).eval.bind fun r =>
-        (Machine.closeEval
-          ((sessionRouter ∅ fun _ => (fot Bool).toProtocol κ ∅).runFrom
-            (liftMultiParty (do
-              let sc ← ProbOracleComp.sample ($ᵗ Bool)
-              let _ ← queryOT (slot g₀ false) 0 (.send ⟨r, r ^^ s.1.wireShare0 w₀⟩)
-              let _ ← queryOT (slot g₀ true) 0 (.send ⟨sc, sc ^^ s.1.wireShare0 w₁⟩)
-              let _ ← queryOT (slot g₀ false) 1 (.choose (s.1.wireShare1 w₁))
-              let _ ← queryOT (slot g₀ true) 1 (.choose (s.1.wireShare1 w₀))
-              pure (GMWNetR.ack, stepPrepMulGate s.1 g₀ w₀ w₁ r sc)))
-            s.2)).map
-          ((fun y => (y.1, passiveIdealOfReal C_circ C y.2)) ∘
-            fun x => (Sum.inr (Sum.inl x.1.1), x.1.2, x.2))) := by
-  dsimp only [passiveIdealOfReal]
-  conv_lhs =>
-    erw [closeEval_execMachine_inr_sample_bind]
-    arg 2
-    ext t₀
-    erw [closeEval_execMachine_inr_sample_bind]
-    arg 2
-    ext t₁
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-  conv_rhs =>
-    arg 2
-    ext r
-    erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind]
-    arg 2
-    ext sc
-    erw [sessionRouter_prepMulOT κ, closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-  rw [ProbComp.eval_uniform]
-  relabel_uniform (fun t₀ : Bool => xor t₀ (s.1.wireShare0 w₀ && s.1.wireShare1 w₁)) with r
-  relabel_uniform (fun t₁ : Bool => xor t₁ (s.1.wireShare1 w₀ && s.1.wireShare0 w₁)) with sc
-  apply congrArg PMF.pure
-  have hweq := passive_step_outer_prepMul_eq C_circ C hs hcan hlt w₀ w₁
-    (xor r (s.1.wireShare0 w₀ && s.1.wireShare1 w₁))
-    (xor sc (s.1.wireShare1 w₀ && s.1.wireShare0 w₁))
-  dsimp only [fsfe, IdealFunctionality.toProtocol, corruptRouter, Function.comp]
-  dsimp only [passiveIdealOfReal] at hweq ⊢
-  simp only [h0, h1, false_or, decide_false, decide_true, Bool.false_and, Bool.true_and,
-    Bool.false_eq_true, ↓reduceIte, GMWPassiveSimState.wireShare1, GMWState.wireShare1,
-    Bool.xor_assoc, Bool.xor_self, Bool.xor_false] at hweq ⊢
-  refine Prod.ext rfl (Prod.ext ?_ rfl)
-  exact hweq.symm
-
-private theorem passive_step_outer_prepMul_some {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s)
-    (hcan : (!s.1.ctrl.aborted && ((s.1.ctrl.inMask 0).isSome &&
-      (s.1.ctrl.inMask 1).isSome) && !s.1.ctrl.curPrep) = true)
-    (hlt : s.1.ctrl.gateDone < C_circ.size) {op : BinaryGate}
-    {w₀ w₁ : Wire (2 * n) C_circ.size}
-    (hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) = some (op, w₀, w₁)) :
-    Machine.closeEval
-      ((fun x => (x.1.1, x.1.2, x.2)) <$>
-        (corruptRouter C ((fsfe (circuitFunctionality 2 n k C_circ)).toProtocol κ C)).runFrom
-          (liftNet ((fun p => ((Sum.inr p.1 : PassiveNetR C_circ.size n k), p.2)) <$>
-            simStepPrepMulGate C_circ C (passiveIdealOfReal C_circ C s).1))
-          (passiveIdealOfReal C_circ C s).2) =
-      (Machine.closeEval
-        ((sessionRouter ∅ fun _ => (fot Bool).toProtocol κ ∅).runFrom
-          (liftMultiParty (handlePrepMulGate C_circ s.1)) s.2)).map
-        ((fun y => (y.1, passiveIdealOfReal C_circ C y.2)) ∘
-          fun x => (Sum.inr (Sum.inl x.1.1), x.1.2, x.2)) := by
-  dsimp only [simStepPrepMulGate, handlePrepMulGate, GMWControl.canStepGate,
-    GMWPassiveSimState.canStepGate, GMWControl.inputsShared, GMWPassiveSimState.inputsShared,
-    passiveIdealOfReal]
-  simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte, hbw]
-  erw [closeEval_runFrom_liftMultiParty_sample_bind]
-  rw [PMF.map_bind]
-  by_cases h0 : 0 ∈ C
-  · simp only [h0, ↓reduceIte]
-    erw [closeEval_execMachine_inr_sample_bind]
-    refine congrArg (($ᵗ Bool).eval.bind) (funext fun r => ?_)
-    erw [closeEval_execMachine_inr_sample_bind, closeEval_runFrom_liftMultiParty_sample_bind,
-      PMF.map_bind]
-    refine congrArg (($ᵗ Bool).eval.bind) (funext fun sc => ?_)
-    erw [sessionRouter_prepMulOT κ, closeEval_runFrom_liftMultiParty_pure]
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map, PMF.pure_map]
-    apply congrArg PMF.pure
-    have hweq := passive_step_outer_prepMul_eq C_circ C hs hcan hlt w₀ w₁ r sc
-    dsimp only [Function.comp]
-    dsimp only [passiveIdealOfReal] at hweq ⊢
-    simp only [h0, true_or, decide_true, Bool.true_and, ↓reduceIte,
-      GMWPassiveSimState.wireShare0, GMWPassiveSimState.wireShare1,
-      GMWState.wireShare0, GMWState.wireShare1] at hweq ⊢
-    refine Prod.ext rfl (Prod.ext ?_ rfl)
-    by_cases h1 : 1 ∈ C <;>
-      simp only [h1, ↓reduceIte] at hweq ⊢ <;>
-      exact hweq.symm
-  · simp only [h0, ↓reduceIte]
-    by_cases h1 : 1 ∈ C
-    · simp only [h1, ↓reduceIte]
-      have h01 := passive_step_outer_prepMul_some_01 C_circ κ C hs hcan hlt w₀ w₁ h0 h1
-      dsimp only [passiveIdealOfReal] at h01
-      simp only [h0, h1, false_or, decide_false, decide_true, Bool.false_and, Bool.true_and,
-        ↓reduceIte] at h01 ⊢
-      exact h01
-    · simp only [h1, ↓reduceIte, map_pure]
-      erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-      drop_uniform with r
-      erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind]
-      drop_uniform with sc
-      erw [sessionRouter_prepMulOT κ, closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-      apply congrArg PMF.pure
-      have hweq := passive_step_outer_prepMul_eq C_circ C hs hcan hlt w₀ w₁ r sc
-      dsimp only [fsfe, IdealFunctionality.toProtocol, corruptRouter, Function.comp]
-      dsimp only [passiveIdealOfReal] at hweq ⊢
-      simp only [h0, h1, or_self, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        at hweq ⊢
-      refine Prod.ext rfl (Prod.ext ?_ rfl)
-      exact hweq
-
 private theorem passive_step_outer_prepMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
@@ -2293,41 +1687,64 @@ private theorem passive_step_outer_prepMul {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.outer .prepMulGate)))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
-  by_cases hcan : (!s.1.ctrl.aborted &&
-      ((s.1.ctrl.inMask 0).isSome && (s.1.ctrl.inMask 1).isSome) && !s.1.ctrl.curPrep) = true
-  · by_cases hlt : s.1.ctrl.gateDone < C_circ.size
-    · cases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with
-      | none =>
-        exact passive_step_outer_pure C_circ κ C .prepMulGate .ack
-          (by
-            dsimp only [simHandleOuter, simStepPrepMulGate, GMWPassiveSimState.canStepGate,
-              GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-            simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte, hbw])
-          (by
-            dsimp only [gmwHybrid, handlePrepMulGate, GMWControl.canStepGate,
-              GMWControl.inputsShared]
-            simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte, hbw]) rfl
-      | some t =>
-        rcases t with ⟨op, w₀, w₁⟩
-        erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-        exact passive_step_outer_prepMul_some C_circ κ C hs hcan hlt hbw
-    · exact passive_step_outer_pure C_circ κ C .prepMulGate .ack
-        (by
-          dsimp only [simHandleOuter, simStepPrepMulGate, GMWPassiveSimState.canStepGate,
-            GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-          simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte])
-        (by
-          dsimp only [gmwHybrid, handlePrepMulGate, GMWControl.canStepGate, GMWControl.inputsShared]
-          simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte]) rfl
-  · have hcf := Bool.eq_false_iff.mpr hcan
-    exact passive_step_outer_pure C_circ κ C .prepMulGate .ack
-      (by
-        dsimp only [simHandleOuter, simStepPrepMulGate, GMWPassiveSimState.canStepGate,
-          GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte])
-      (by
-        dsimp only [gmwHybrid, handlePrepMulGate, GMWControl.canStepGate, GMWControl.inputsShared]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte]) rfl
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_outer]
+  simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, simStepPrepMulGate, gmwHybrid,
+    handlePrepMulGate, GMWControl.canStepGate, GMWPassiveSimState.canStepGate,
+    GMWControl.inputsShared, GMWPassiveSimState.inputsShared]
+  by_cases hcan : (!s.1.ctrl.aborted && ((s.1.ctrl.inMask 0).isSome &&
+      (s.1.ctrl.inMask 1).isSome) && !s.1.ctrl.curPrep) = true <;>
+    by_cases hlt : s.1.ctrl.gateDone < C_circ.size <;>
+    simp only [hcan, hlt, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
+  on_goal 1 =>
+    rcases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with _ | ⟨op, w₀, w₁⟩
+  on_goal 2 =>
+    conv_rhs =>
+      erw [closeEval_runFrom_liftMultiParty_sample_bind]
+      rw [PMF.map_bind]
+      erw [PMF.map_bind]
+      enter [2, r]
+      erw [closeEval_runFrom_liftMultiParty_sample_bind]
+      rw [PMF.map_bind]
+      erw [PMF.map_bind]
+      enter [2, sc]
+      erw [sessionRouter_prepMulOT κ, closeEval_runFrom_liftMultiParty_pure, PMF.pure_map,
+        PMF.pure_map]
+    have hweq := passive_step_outer_prepMul_eq C_circ C hs hcan hlt w₀ w₁
+    by_cases h0 : 0 ∈ C
+    · simp only [h0, ↓reduceIte, runWith_norm, pmf_norm]
+      refine congrArg _ (funext fun r => congrArg _ (funext fun sc =>
+        congrArg PMF.pure (Prod.ext rfl ?_)))
+      have hw := hweq r sc
+      simp only [passiveIdealOfReal, h0, true_or, decide_true, Bool.true_and, ↓reduceIte,
+        GMWPassiveSimState.wireShare0, GMWPassiveSimState.wireShare1,
+        GMWState.wireShare0, GMWState.wireShare1] at hw ⊢
+      refine Prod.ext ?_ rfl
+      by_cases h1 : 1 ∈ C <;> simp only [h1, ↓reduceIte] at hw ⊢ <;> exact hw.symm
+    · by_cases h1 : 1 ∈ C
+      · simp only [h0, h1, ↓reduceIte, runWith_norm, pmf_norm]
+        rw [ProbComp.eval_uniform]
+        relabel_uniform (fun t₀ : Bool => xor t₀ (s.1.wireShare0 w₀ && s.1.wireShare1 w₁)) with r
+        relabel_uniform (fun t₁ : Bool => xor t₁ (s.1.wireShare1 w₀ && s.1.wireShare0 w₁)) with sc
+        refine congrArg PMF.pure (Prod.ext rfl ?_)
+        have hw := hweq (xor r (s.1.wireShare0 w₀ && s.1.wireShare1 w₁))
+          (xor sc (s.1.wireShare1 w₀ && s.1.wireShare0 w₁))
+        simp only [passiveIdealOfReal, h0, h1, false_or, decide_false, decide_true,
+          Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+          GMWPassiveSimState.wireShare1, GMWState.wireShare1, Bool.xor_assoc, Bool.xor_self,
+          Bool.xor_false] at hw ⊢
+        exact Prod.ext hw.symm rfl
+      · simp only [h0, h1, ↓reduceIte, runWith_norm, pmf_norm]
+        symm
+        drop_uniform with r
+        drop_uniform with sc
+        refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
+        simpa only [passiveIdealOfReal, h0, h1, or_self, decide_false, Bool.false_and,
+          Bool.false_eq_true, ↓reduceIte] using hweq r sc
+  all_goals
+    simp only [runWith_norm, pmf_norm]
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+    rfl
 
 private theorem passiveGateOTPending_finishMul {n gCount : ℕ}
     {s : GMWState n gCount × (Fin (2 * gCount) → OTState Bool)}
@@ -2339,51 +1756,19 @@ private theorem passiveGateOTPending_finishMul {n gCount : ℕ}
     (hct : (s.2 (slot g₀ true)).receiverChoice = some c1)
     {s1' : GMWState n gCount}
     (hgdone' : s1'.ctrl.gateDone = s.1.ctrl.gateDone + 1) (hcp' : s1'.ctrl.curPrep = false)
-    (hout_eq : ∀ j : Fin gCount, j ≠ g₀ → s1'.gateOTOut j = s.1.gateOTOut j)
-    (hout_cur : s1'.gateOTOut g₀ = some ⟨((s.2 (slot g₀ false)).senderMsgs.get
-        (by simp [hsf])).select ((s.2 (slot g₀ false)).receiverChoice.get (by simp [hcf])),
-      ((s.2 (slot g₀ true)).senderMsgs.get (by simp [hst])).select
-        ((s.2 (slot g₀ true)).receiverChoice.get (by simp [hct]))⟩) :
+    (hout : s1'.gateOTOut =
+      Function.update s.1.gateOTOut g₀ (some ⟨ms0.select c0, ms1.select c1⟩)) :
     passiveGateOTPending (s1', s.2) = passiveGateOTPending s := by
   funext j
   dsimp only [passiveGateOTPending]
-  rw [hgdone', hcp', hcp]
-  by_cases hjlt : j.val < s.1.ctrl.gateDone
-  · have hsucc : j.val < s.1.ctrl.gateDone + 1 := Nat.lt_trans hjlt (Nat.lt_succ_self _)
-    have hjne : j ≠ g₀ := fun heq => by rw [heq, hg₀] at hjlt; exact Nat.lt_irrefl _ hjlt
-    simp only [hjlt, hsucc, ↓reduceIte, hout_eq j hjne]
-  · by_cases hjeq : j = g₀
-    · subst hjeq
-      simp only [hg₀, Nat.lt_irrefl, Nat.lt_succ_self, decide_true, Bool.true_and, ↓reduceIte,
-        hout_cur, hsf, hcf, hst, hct, Option.isSome_some, Option.get_some, otSelectedBit]
-    · have hjne : j.val ≠ s.1.ctrl.gateDone := fun heq => hjeq (Fin.ext (heq.trans hg₀.symm))
-      have hd : decide (j.val = s.1.ctrl.gateDone) = false := decide_eq_false hjne
-      have hnsucc : ¬ (j.val < s.1.ctrl.gateDone + 1) := by omega
-      simp only [hjlt, hnsucc, hd, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-
-private theorem passiveGateOTPending_finishMul_val {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (hcp : s.1.ctrl.curPrep = true)
-    (hlt : s.1.ctrl.gateDone < C_circ.size) {op : BinaryGate}
-    {w₀ w₁ : Wire (2 * n) C_circ.size}
-    (hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) = some (op, w₀, w₁))
-    (h1 : 1 ∈ C) :
-    let g₀ : Fin C_circ.size := ⟨s.1.ctrl.gateDone, hlt⟩
-    (((passiveIdealOfReal C_circ C s).1.gateOTPending g₀).getD ⟨false, false⟩) =
-      ⟨(OTMessages.mk ((s.1.gateMasks g₀).getD ⟨false, false⟩).fstBit
-          (((s.1.gateMasks g₀).getD ⟨false, false⟩).fstBit ^^ s.1.wireShare0 w₀)).select
-          (s.1.wireShare1 w₁),
-        (OTMessages.mk ((s.1.gateMasks g₀).getD ⟨false, false⟩).sndBit
-          (((s.1.gateMasks g₀).getD ⟨false, false⟩).sndBit ^^ s.1.wireShare0 w₁)).select
-          (s.1.wireShare1 w₀)⟩ := by
-  intro g₀
-  obtain ⟨hsf, hcf, hst, hct⟩ := hs.ot_curPrep hcp hlt hbw
-  dsimp only [passiveIdealOfReal]
-  simp only [h1, ↓reduceIte]
-  dsimp only [passiveGateOTPending, otSelectedBit, g₀]
-  rw [hsf, hcf, hst, hct]
-  simp [hcp]
+  rw [hgdone', hcp', hcp, hout]
+  by_cases hjeq : j = g₀
+  · subst hjeq
+    simp [hg₀, hsf, hcf, hst, hct, otSelectedBit]
+  · have hjne : j.val ≠ s.1.ctrl.gateDone := fun heq => hjeq (Fin.ext (heq.trans hg₀.symm))
+    by_cases hjlt : j.val < s.1.ctrl.gateDone
+    · simp [hjlt, Nat.lt_succ_of_lt hjlt, Function.update_of_ne hjeq]
+    · simp [hjlt, hjne, show ¬ j.val < s.1.ctrl.gateDone + 1 by omega]
 
 private theorem passive_step_outer_finishMul_eq {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
@@ -2391,18 +1776,15 @@ private theorem passive_step_outer_finishMul_eq {n k : ℕ}
     (hs : GMWRealInv C_circ s) (hcp : s.1.ctrl.curPrep = true)
     (hlt : s.1.ctrl.gateDone < C_circ.size) {op : BinaryGate}
     {w₀ w₁ : Wire (2 * n) C_circ.size}
-    (hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) = some (op, w₀, w₁))
-    (hab0 : (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).aborted = false)
-    (hab1 : (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).aborted = false)
-    (hdel0 : (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).delivered = true)
-    (hdel1 : (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).delivered = true) :
+    (hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) = some (op, w₀, w₁)) :
     let g₀ : Fin C_circ.size := ⟨s.1.ctrl.gateDone, hlt⟩
     let sA := (passiveIdealOfReal C_circ C s).1
     let masks := (sA.gateMasks g₀).getD ⟨false, false⟩
     let pend := (sA.gateOTPending g₀).getD ⟨false, false⟩
-    (passiveIdealOfReal C_circ C (stepFinishMulGate s.1 g₀ op w₀ w₁
-      (s.2 (slot g₀ false)).receiverOutput (s.2 (slot g₀ true)).receiverOutput, s.2)).1 =
-      { sA with
+    let rm := (s.1.gateMasks g₀).getD ⟨false, false⟩
+    let t₀ := (OTMessages.mk rm.fstBit (rm.fstBit ^^ s.1.wireShare0 w₀)).select (s.1.wireShare1 w₁)
+    let t₁ := (OTMessages.mk rm.sndBit (rm.sndBit ^^ s.1.wireShare0 w₁)).select (s.1.wireShare1 w₀)
+    { sA with
         gateDone := s.1.ctrl.gateDone + 1, curPrep := false
         gateShare0 := if 0 ∈ C then Function.update sA.gateShare0 g₀ (some
           (mulShare0 op (sA.wireShare0 w₀) (sA.wireShare0 w₁) masks.fstBit masks.sndBit))
@@ -2411,131 +1793,23 @@ private theorem passive_step_outer_finishMul_eq {n k : ℕ}
           (mulShare1 op (sA.wireShare1 w₀) (sA.wireShare1 w₁) pend.fstBit pend.sndBit))
           else sA.gateShare1
         gateOTOut := if 1 ∈ C then Function.update sA.gateOTOut g₀ (some pend)
-          else sA.gateOTOut } := by
-  intro g₀ sA masks pend
-  have hd0 := gmwRealInv_delivered_false_of_lt hs hlt 0
-  have hd1 := gmwRealInv_delivered_false_of_lt hs hlt 1
+          else sA.gateOTOut } =
+      (passiveIdealOfReal C_circ C (stepFinishMulGate s.1 g₀ op w₀ w₁ (some (.delivered t₀))
+        (some (.delivered t₁)), s.2)).1 := by
+  intro g₀ sA masks pend rm t₀ t₁
+  have hd := gmwRealInv_delivered_false_of_lt hs hlt
   obtain ⟨hsf, hcf, hst, hct⟩ := hs.ot_curPrep hcp hlt hbw
-  let out0 : Option (OTOutput Bool) := some (.delivered
-    (((s.2 (slot g₀ false)).senderMsgs.get
-        (by simpa [g₀] using Option.isSome_iff_exists.mpr ⟨_, hsf⟩)).select
-      ((s.2 (slot g₀ false)).receiverChoice.get
-        (by simpa [g₀] using Option.isSome_iff_exists.mpr ⟨_, hcf⟩))))
-  let out1 : Option (OTOutput Bool) := some (.delivered
-    (((s.2 (slot g₀ true)).senderMsgs.get
-        (by simpa [g₀] using Option.isSome_iff_exists.mpr ⟨_, hst⟩)).select
-      ((s.2 (slot g₀ true)).receiverChoice.get
-        (by simpa [g₀] using Option.isSome_iff_exists.mpr ⟨_, hct⟩))))
-  have hro0 : (s.2 (slot g₀ false)).receiverOutput = out0 := by
-    dsimp only [OTState.receiverOutput, out0, g₀]
-    simp only [hab0, hdel0, hsf, hcf, Bool.false_eq_true, ↓reduceIte, Option.get_some]
-  have hro1 : (s.2 (slot g₀ true)).receiverOutput = out1 := by
-    dsimp only [OTState.receiverOutput, out1, g₀]
-    simp only [hab1, hdel1, hst, hct, Bool.false_eq_true, ↓reduceIte, Option.get_some]
-  rw [hro0, hro1]
-  dsimp only [stepFinishMulGate, out0, out1, g₀]
   have hpend := passiveGateOTPending_finishMul (s := s) (g₀ := g₀) rfl hcp hsf hcf hst hct
-    (s1' := stepFinishMulGate s.1 g₀ op w₀ w₁ out0 out1) rfl rfl
-    (fun j hj => Function.update_of_ne hj _ s.1.gateOTOut)
-    (by dsimp only [stepFinishMulGate, out0, out1]; simp only [Function.update, ↓reduceDIte])
-  dsimp only [stepFinishMulGate, out0, out1] at hpend
-  have hpend_val := passiveGateOTPending_finishMul_val C_circ C hs hcp hlt hbw
-  dsimp only [passiveIdealOfReal, masks, sA, pend, g₀]
-  by_cases h0 : 0 ∈ C <;> by_cases h1 : 1 ∈ C
-  · have hw0 := passiveIdealOfReal_wireShare0 C_circ s h0
-    have hw1 := passiveIdealOfReal_wireShare1 C_circ s h1
-    dsimp only [passiveIdealOfReal] at hw0 hw1
-    have hpv := hpend_val h1
-    simp only [passiveIdealOfReal, h1, ↓reduceIte] at hpv
-    simp only [hd0, hd1, h0, h1, decide_true, Bool.true_and, Bool.false_eq_true, true_or,
-      ↓reduceIte] at hw0 hw1 ⊢
-    rw [hw0, hw1, hpv, hpend]
-    simp only [hsf, hcf, hst, hct, Option.get_some]
-  · have hw0 := passiveIdealOfReal_wireShare0 C_circ s h0
-    dsimp only [passiveIdealOfReal] at hw0
-    simp only [hd0, h0, h1, decide_true, Bool.true_and, decide_false, Bool.false_and,
-      Bool.false_eq_true, true_or, ↓reduceIte] at hw0 ⊢
-    rw [hw0]
-  · have hw1 := passiveIdealOfReal_wireShare1 C_circ s h1
-    dsimp only [passiveIdealOfReal] at hw1
-    have hpv := hpend_val h1
-    simp only [passiveIdealOfReal, h1, ↓reduceIte] at hpv
-    simp only [hd1, h0, h1, decide_false, Bool.false_and, decide_true, Bool.true_and,
-      Bool.false_eq_true, false_or, ↓reduceIte] at hw1 ⊢
-    rw [hw1, hpv, hpend]
-    simp only [hsf, hcf, hst, hct, Option.get_some]
-  · simp only [h0, h1, decide_false, Bool.false_and, Bool.false_eq_true, or_self, ↓reduceIte]
-
-private theorem passive_step_outer_finishMul_some {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s)
-    (h1 : (!s.1.ctrl.aborted && ((s.1.ctrl.inMask 0).isSome &&
-      (s.1.ctrl.inMask 1).isSome) && s.1.ctrl.curPrep) = true)
-    (hlt : s.1.ctrl.gateDone < C_circ.size) {op : BinaryGate}
-    {w₀ w₁ : Wire (2 * n) C_circ.size}
-    (hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) = some (op, w₀, w₁)) :
-    Machine.closeEval
-      ((fun x => (x.1.1, x.1.2, x.2)) <$>
-        (corruptRouter C ((fsfe (circuitFunctionality 2 n k C_circ)).toProtocol κ C)).runFrom
-          (liftNet ((fun p => ((Sum.inr p.1 :
-              RoutedNetR (SFEOutput (BitString k))
-                (GMWNetR n k C_circ.size ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)), p.2)) <$>
-            simStepFinishMulGate C_circ C (passiveIdealOfReal C_circ C s).1))
-          (passiveIdealOfReal C_circ C s).2) =
-      (Machine.closeEval
-        ((sessionRouter ∅ fun _ => (fot Bool).toProtocol κ ∅).runFrom
-          (liftMultiParty (handleFinishMulGate C_circ s.1)) s.2)).map
-        ((fun y => (y.1, passiveIdealOfReal C_circ C y.2)) ∘
-          fun x => (Sum.inr (Sum.inl x.1.1), x.1.2, x.2)) := by
-  have hcp : s.1.ctrl.curPrep = true := by simp only [Bool.and_eq_true] at h1; exact h1.2
-  obtain ⟨hsf, hcf, hst, hct⟩ := hs.ot_curPrep hcp hlt hbw
-  dsimp only [simStepFinishMulGate, handleFinishMulGate, GMWControl.canFinishMul,
-    GMWPassiveSimState.canFinishMul, GMWControl.inputsShared, GMWPassiveSimState.inputsShared,
-    passiveIdealOfReal]
-  simp only [h1, ↓reduceIte, hlt, ↓reduceDIte, hbw]
-  erw [sessionRouter_queryOT_query, sessionRouter_queryOT_query,
-    closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-  dsimp only [OTState.receiverOutput, OTState.status]
-  by_cases hab : (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).aborted ||
-      (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).aborted
-  · simp only [hab, ↓reduceIte]
-    simp only [Bool.or_eq_true] at hab
-    erw [closeEval_execMachine_inr_backdoor_bind]
-    dsimp only [fsfe, SFEState.backdoor]
-    erw [ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_pure]
-    rcases hab with ha0 | ha1
-    · simp only [ha0, stepFinishMulGate]
-      rfl
-    · cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).aborted <;>
-        cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).delivered <;>
-        simp only [ha1, stepFinishMulGate, hsf, hcf] <;>
-        rfl
-  · simp only [hab, Bool.false_eq_true, ↓reduceIte]
-    have hab' := Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hab)
-    by_cases hdel : (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).delivered &&
-        (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).delivered
-    · simp only [hdel, ↓reduceIte]
-      simp only [Bool.and_eq_true] at hdel
-      rw [map_pure]
-      erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-      dsimp only [fsfe, IdealFunctionality.toProtocol, corruptRouter, Function.comp]
-      have hfeq := passive_step_outer_finishMul_eq C_circ C hs hcp hlt hbw
-        hab'.1 hab'.2 hdel.1 hdel.2
-      dsimp only [passiveIdealOfReal] at hfeq
-      apply congrArg PMF.pure
-      refine Prod.ext rfl (Prod.ext hfeq.symm ?_)
-      simp only [hab'.1, hab'.2, hdel.1, hdel.2, hsf, hcf, hst, hct, Bool.false_eq_true,
-        ↓reduceIte, stepFinishMulGate]
-    · simp only [hdel, Bool.false_eq_true, ↓reduceIte]
-      rw [map_pure]
-      erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-      have hdel' := Bool.and_eq_false_iff.mp (Bool.eq_false_iff.mpr hdel)
-      rcases hdel' with hd0 | hd1
-      · cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).delivered <;>
-          simp [hab'.1, hab'.2, hd0, hst, hct, stepFinishMulGate] <;> rfl
-      · cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).delivered <;>
-          simp [hab'.1, hab'.2, hd1, hsf, hcf, stepFinishMulGate] <;> rfl
+    (s1' := stepFinishMulGate s.1 g₀ op w₀ w₁ (some (.delivered t₀)) (some (.delivered t₁)))
+    rfl rfl rfl
+  have hpv : ∀ h1 : 1 ∈ C, pend = ⟨t₀, t₁⟩ := fun h1 => by
+    simp [pend, sA, passiveIdealOfReal, h1, passiveGateOTPending, hcp, hsf, hcf, hst, hct,
+      otSelectedBit, g₀, t₀, t₁, rm]
+  dsimp only [passiveIdealOfReal, sA, stepFinishMulGate] at hpend hpv ⊢
+  rw [hpend]
+  by_cases h0 : 0 ∈ C <;> by_cases h1 : 1 ∈ C <;>
+    simp [h0, h1, hd, hpv, GMWPassiveSimState.wireShare0, GMWPassiveSimState.wireShare1,
+      GMWState.wireShare0, GMWState.wireShare1, masks, sA, passiveIdealOfReal]
 
 private theorem passive_step_outer_finishMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -2547,164 +1821,65 @@ private theorem passive_step_outer_finishMul {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.outer .finishMulGate)))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
-  by_cases h1 : (!s.1.ctrl.aborted &&
-      ((s.1.ctrl.inMask 0).isSome && (s.1.ctrl.inMask 1).isSome) && s.1.ctrl.curPrep) = true
-  · by_cases hlt : s.1.ctrl.gateDone < C_circ.size
-    · cases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with
-      | none =>
-        exact passive_step_outer_pure C_circ κ C .finishMulGate .ack
-          (by
-            dsimp only [simHandleOuter, simStepFinishMulGate, GMWPassiveSimState.canFinishMul,
-              GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-            simp only [h1, ↓reduceIte, hlt, ↓reduceDIte, hbw])
-          (by
-            dsimp only [gmwHybrid, handleFinishMulGate, GMWControl.canFinishMul,
-              GMWControl.inputsShared]
-            simp only [h1, ↓reduceIte, hlt, ↓reduceDIte, hbw]) rfl
-      | some t =>
-        rcases t with ⟨op, w₀, w₁⟩
-        erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-        exact passive_step_outer_finishMul_some C_circ κ C hs h1 hlt hbw
-    · exact passive_step_outer_pure C_circ κ C .finishMulGate .ack
-        (by
-          dsimp only [simHandleOuter, simStepFinishMulGate, GMWPassiveSimState.canFinishMul,
-            GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-          simp only [h1, ↓reduceIte, hlt, ↓reduceDIte])
-        (by
-          dsimp only [gmwHybrid, handleFinishMulGate, GMWControl.canFinishMul,
-            GMWControl.inputsShared]
-          simp only [h1, ↓reduceIte, hlt, ↓reduceDIte]) rfl
-  · have hcf := Bool.eq_false_iff.mpr h1
-    exact passive_step_outer_pure C_circ κ C .finishMulGate .ack
-      (by
-        dsimp only [simHandleOuter, simStepFinishMulGate, GMWPassiveSimState.canFinishMul,
-          GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte])
-      (by
-        dsimp only [gmwHybrid, handleFinishMulGate, GMWControl.canFinishMul,
-          GMWControl.inputsShared]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte]) rfl
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_outer]
+  simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, simStepFinishMulGate, gmwHybrid,
+    handleFinishMulGate, GMWControl.canFinishMul, GMWPassiveSimState.canFinishMul,
+    GMWControl.inputsShared, GMWPassiveSimState.inputsShared, OTState.status]
+  by_cases hcan : (!s.1.ctrl.aborted && ((s.1.ctrl.inMask 0).isSome &&
+      (s.1.ctrl.inMask 1).isSome) && s.1.ctrl.curPrep) = true <;>
+    by_cases hlt : s.1.ctrl.gateDone < C_circ.size <;>
+    simp only [hcan, hlt, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
+  · rcases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with _ | ⟨op, w₀, w₁⟩
+    · simp only [runWith_norm, pmf_norm]
+      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+      rfl
+    · have hcp : s.1.ctrl.curPrep = true := by simp only [Bool.and_eq_true] at hcan; exact hcan.2
+      obtain ⟨hsf, hcf, hst, hct⟩ := hs.ot_curPrep hcp hlt hbw
+      erw [sessionRouter_queryOT_query, sessionRouter_queryOT_query,
+        closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+      rw [receiverOutput_of_some hsf hcf, receiverOutput_of_some hst hct]
+      have hfeq := passive_step_outer_finishMul_eq C_circ C hs hcp hlt hbw
+      cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).aborted <;>
+        cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).aborted <;>
+        cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ false)).delivered <;>
+        cases (s.2 (slot ⟨s.1.ctrl.gateDone, hlt⟩ true)).delivered <;>
+        simp only [Bool.false_or, Bool.or_false, Bool.or_self, Bool.and_self, Bool.and_false,
+          Bool.false_and, Bool.false_eq_true, ↓reduceIte, runWith_norm, idealNetOracle_inr,
+          StateT.run, SFEState.backdoor, ProbComp.eval_pure, pmf_norm] <;>
+        first
+          | rfl
+          | (refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl)); exact hfeq)
+  all_goals
+    simp only [runWith_norm, pmf_norm]
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+    rfl
 
-private theorem passive_step_outer_deliverOutput_mem {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {C : Finset (Fin 2)}
+private theorem passiveIdealOfReal_deliver {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    {i : Fin 2} (hi : i ∈ C) {x : Fin 2 → BitString n}
-    (hx : s.1.WireInv C_circ x) (hdone : s.1.ctrl.gateDone = C_circ.size) :
-    let y := circuitFunctionality 2 n k C_circ x
-    ({ (passiveIdealOfReal C_circ C s).1 with
-        delivered := Function.update s.1.ctrl.delivered i true
-        peerOut0 := if i = 0 then
-          some fun j => ({ (passiveIdealOfReal C_circ C s).1 with
-            delivered := Function.update s.1.ctrl.delivered i true } :
-              GMWPassiveSimState n k C_circ.size).wireShare0
-            (C_circ.outputs (finProdFinEquiv (0, j))) ^^ y 0 j
-          else (passiveIdealOfReal C_circ C s).1.peerOut0
-        peerOut1 := if i = 1 then
-          some fun j => y 1 j ^^ ({ (passiveIdealOfReal C_circ C s).1 with
-            delivered := Function.update s.1.ctrl.delivered i true } :
-              GMWPassiveSimState n k C_circ.size).wireShare1
-            (C_circ.outputs (finProdFinEquiv (1, j)))
-          else (passiveIdealOfReal C_circ C s).1.peerOut1 },
-      { inputs := s.1.inputs, delivered := Function.update s.1.ctrl.delivered i true,
-        aborted := s.1.ctrl.aborted }) =
-      passiveIdealOfReal C_circ C
-        ({ s.1 with ctrl := { s.1.ctrl with
-          delivered := Function.update s.1.ctrl.delivered i true } }, s.2) := by
-  have hx0 (a b : Bool) : (a ^^ (a ^^ b)) = b := by cases a <;> cases b <;> rfl
-  have hx1 (a b : Bool) : ((a ^^ b) ^^ b) = a := by cases a <;> cases b <;> rfl
-  have hrec := gmwState_reconstructOutput_eq hx hdone i
-  refine Prod.ext ?_ rfl
-  by_cases hi0 : i = 0
-  · subst hi0
-    dsimp only [passiveIdealOfReal]
-    simp only [hi, true_or, decide_true, Bool.true_and, ↓reduceIte, Function.update, ↓reduceDIte]
-    congr 1
-    refine congrArg some (funext fun j => ?_)
-    change (s.1.wireShare0 _ ^^ _) = s.1.wireShare1 _
-    rw [← congrFun hrec j]
-    exact hx0 _ _
-  · have hi1 : i = 1 := Fin.ext (by omega)
-    subst hi1
-    dsimp only [passiveIdealOfReal]
-    simp only [hi, or_true, decide_true, Bool.true_and, ↓reduceIte, Function.update, ↓reduceDIte]
-    congr 1
-    refine congrArg some (funext fun j => ?_)
-    change (_ ^^ s.1.wireShare1 _) = s.1.wireShare0 _
-    rw [← congrFun hrec j]
-    exact hx1 _ _
-
-private theorem passive_step_outer_deliverOutput_hi {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2)
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hi : i ∈ C) {x : Fin 2 → BitString n}
-    (hx : s.1.WireInv C_circ x) (hdone : s.1.ctrl.gateDone = C_circ.size)
-    (hev : SFEState.eval? (circuitFunctionality 2 n k C_circ)
-      (⟨s.1.inputs, s.1.ctrl.delivered, s.1.ctrl.aborted⟩ : SFEState 2 (BitString n)) =
-      some (circuitFunctionality 2 n k C_circ x)) :
-    Machine.closeEval
-      ((fun x => (x.1.1, x.1.2, x.2)) <$>
-        (corruptRouter C ((fsfe (circuitFunctionality 2 n k C_circ)).toProtocol κ C)).runFrom
-          (liftNet ((fun p => ((Sum.inr p.1 :
-              RoutedNetR (SFEOutput (BitString k))
-                (GMWNetR n k C_circ.size ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)), p.2)) <$>
-            do
-              let r ← ProbOracleComp.query (.inl (i, .query))
-              match r with
-              | .inl (some (.output y)) =>
-                if i = 0 then
-                  return (.inl .ack, { { (passiveIdealOfReal C_circ C s).1 with
-                      delivered := Function.update s.1.ctrl.delivered i true } with
-                    peerOut0 := some (fun j => xor
-                      ({ (passiveIdealOfReal C_circ C s).1 with
-                        delivered := Function.update s.1.ctrl.delivered i true }.wireShare0
-                        (C_circ.outputs (finProdFinEquiv (0, j)))) (y j)) })
-                else
-                  return (.inl .ack, { { (passiveIdealOfReal C_circ C s).1 with
-                      delivered := Function.update s.1.ctrl.delivered i true } with
-                    peerOut1 := some (fun j => xor (y j)
-                      ({ (passiveIdealOfReal C_circ C s).1 with
-                        delivered := Function.update s.1.ctrl.delivered i true }.wireShare1
-                        (C_circ.outputs (finProdFinEquiv (1, j))))) })
-              | _ => return (.inl .ack, { (passiveIdealOfReal C_circ C s).1 with
-                delivered := Function.update s.1.ctrl.delivered i true })))
-          { inputs := s.1.inputs, delivered := Function.update s.1.ctrl.delivered i true,
-            aborted := s.1.ctrl.aborted }) =
-      PMF.pure (Sum.inr (Sum.inl GMWNetR.ack), passiveIdealOfReal C_circ C
-        ({ s.1 with ctrl := { s.1.ctrl with
-          delivered := Function.update s.1.ctrl.delivered i true } }, s.2)) := by
-  erw [closeEval_execMachine_inl_query_bind]
-  simp only [hi, ↓reduceIte]
-  dsimp only [fsfe, IdealFunctionality.toProtocol, corruptRouter,
-    SFEState.input, SFEState.partyOutput]
-  erw [ProbComp.eval_pure, PMF.pure_bind]
-  have hev' : (⟨s.1.inputs, Function.update s.1.ctrl.delivered i true,
-      s.1.ctrl.aborted⟩ : SFEState 2 (BitString n)).eval?
-        (circuitFunctionality 2 n k C_circ) =
-      some (circuitFunctionality 2 n k C_circ x) := hev
-  simp only [Function.update, ↓reduceDIte, ↓reduceIte, hev', Option.map_some]
-  by_cases hi0 : i = 0
-  · subst hi0
-    simp only [↓reduceIte]
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-    dsimp only [fsfe, fot, IdealFunctionality.toProtocol, corruptRouter, Function.comp]
-    apply congrArg PMF.pure
-    have hmem := passive_step_outer_deliverOutput_mem C_circ hi hx hdone
-    have h01 : ((0 : Fin 2) = 1) ↔ False := by decide
-    simp only [↓reduceIte, h01] at hmem
-    exact Prod.ext rfl hmem
-  · have hi1 : i = 1 := Fin.ext (by omega)
-    subst hi1
-    have h10 : ((1 : Fin 2) = 0) ↔ False := by decide
-    simp only [h10, ↓reduceIte]
-    rw [map_pure]
-    erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure, PMF.pure_map]
-    dsimp only [fsfe, fot, IdealFunctionality.toProtocol, corruptRouter, Function.comp]
-    apply congrArg PMF.pure
-    have hmem := passive_step_outer_deliverOutput_mem C_circ hi hx hdone
-    simp only [h10, ↓reduceIte] at hmem
-    exact Prod.ext rfl hmem
+    {x : Fin 2 → BitString n} (hx : s.1.WireInv C_circ x)
+    (hdone : s.1.ctrl.gateDone = C_circ.size) (i : Fin 2) :
+    let y := circuitFunctionality 2 n k C_circ x i
+    let s1 : GMWPassiveSimState n k C_circ.size :=
+      { (passiveIdealOfReal C_circ C s).1 with
+        delivered := Function.update s.1.ctrl.delivered i true }
+    let out0 : BitString k := fun j =>
+      s1.wireShare0 (C_circ.outputs (finProdFinEquiv (0, j))) ^^ y j
+    let out1 : BitString k := fun j =>
+      y j ^^ s1.wireShare1 (C_circ.outputs (finProdFinEquiv (1, j)))
+    (if i ∈ C then
+        (if i = 0 then { s1 with peerOut0 := some out0 } else { s1 with peerOut1 := some out1 })
+      else s1) =
+      (passiveIdealOfReal C_circ C ({ s.1 with ctrl := { s.1.ctrl with
+        delivered := Function.update s.1.ctrl.delivered i true } }, s.2)).1 := by
+  intro y s1 out0 out1
+  have hrec := congrFun (gmwState_reconstructOutput_eq hx hdone i)
+  by_cases hi : i ∈ C <;> obtain rfl | rfl : i = 0 ∨ i = 1 := by omega
+  all_goals simp [passiveIdealOfReal, hi, s1, y, out0, out1, ← hrec, GMWState.reconstructOutput,
+    GMWPassiveSimState.wireShare0, GMWPassiveSimState.wireShare1, GMWState.wireShare0,
+    GMWState.wireShare1, Function.update]
+  all_goals rfl
 
 private theorem passive_step_outer_deliverOutput {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -2717,50 +1892,40 @@ private theorem passive_step_outer_deliverOutput {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.outer (.deliverOutput i))))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_outer]
+  simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, simStepDeliverOutput, gmwHybrid,
+    GMWControl.canDeliver, GMWPassiveSimState.canDeliver, GMWControl.inputsShared,
+    GMWPassiveSimState.inputsShared]
   by_cases hc : (!s.1.ctrl.aborted && ((s.1.ctrl.inMask 0).isSome &&
       (s.1.ctrl.inMask 1).isSome) && decide (s.1.ctrl.gateDone = C_circ.size)) = true
-  · erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-    dsimp only [gmwPassiveSim, simHandleOuter, simStepDeliverOutput, gmwHybrid, StateT.run,
-      GMWControl.canDeliver, GMWPassiveSimState.canDeliver, GMWControl.inputsShared,
-      GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-    simp only [hc, ↓reduceIte]
-    erw [closeEval_execMachine_inr_backdoor_bind]
-    dsimp only [fsfe, SFEState.backdoor]
-    erw [ProbComp.eval_pure, PMF.pure_bind]
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+  · have hc' := hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc'
     obtain ⟨x, hx, hsub, hev⟩ := gmwRealInv_inputsShared_eval hs
-      (by simp only [GMWControl.inputsShared, Bool.and_eq_true]; exact hc.1.2)
-    simp only [hsub, hc.1.1, Bool.and_self, ↓reduceIte]
+      (by simp only [GMWControl.inputsShared, Bool.and_eq_true]; exact hc'.1.2)
+    simp only [hc, ↓reduceIte]
+    have hnab : (!s.1.ctrl.aborted) = true := by simp [hc'.1.1]
+    simp only [hnab, runWith_norm, idealNetOracle_inr, StateT.run, SFEState.backdoor, hsub,
+      Bool.and_self, ↓reduceIte, ProbComp.eval_pure, pmf_norm]
+    have hmem := passiveIdealOfReal_deliver C_circ C hx hc'.2 i
+    have hev' : (⟨s.1.inputs, Function.update s.1.ctrl.delivered i true,
+        s.1.ctrl.aborted⟩ : SFEState 2 (BitString n)).eval?
+          (circuitFunctionality 2 n k C_circ) =
+        some (circuitFunctionality 2 n k C_circ x) := hev
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
     by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-      exact passive_step_outer_deliverOutput_hi C_circ κ C i hi hx hc.2 hev
-    · simp only [hi, ↓reduceIte]
-      erw [Machine.closeEval_pure, closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
-      apply congrArg PMF.pure
-      refine Prod.ext rfl (Prod.ext ?_ rfl)
-      dsimp only [Function.comp, passiveIdealOfReal]
-      have hpend : passiveGateOTPending ({ s.1 with
-          ctrl := { s.1.ctrl with delivered := Function.update s.1.ctrl.delivered i true } }, s.2) =
-          passiveGateOTPending s := rfl
-      erw [hpend]
-      by_cases hi0 : i = 0
-      · subst hi0
-        simp only [hi, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]; rfl
-      · have hi1 : i = 1 := Fin.ext (by omega)
-        subst hi1
-        simp only [hi, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1)]; rfl
+    · simp only [hi, ↓reduceIte, runWith_norm, idealNetOracle_inl, StateT.run, SFEState.input,
+        SFEState.partyOutput, Function.update_self, hev', Option.map_some, ProbComp.eval_pure,
+        pmf_norm] at hmem ⊢
+      by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte, runWith_norm, pmf_norm] at hmem ⊢ <;>
+        (refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl)); exact hmem)
+    · simp only [hi, ↓reduceIte, runWith_norm, pmf_norm] at hmem ⊢
+      refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
+      exact hmem
   · have hcf := Bool.eq_false_iff.mpr hc
-    exact passive_step_outer_pure C_circ κ C (.deliverOutput i) .ack
-      (by
-        dsimp only [simHandleOuter, simStepDeliverOutput, GMWPassiveSimState.canDeliver,
-          GMWPassiveSimState.inputsShared, passiveIdealOfReal]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte])
-      (by
-        dsimp only [gmwHybrid, GMWControl.canDeliver, GMWControl.inputsShared]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte]) rfl
+    simp only [hcf, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+    rfl
 
 private theorem passive_step_outer_abort_readView {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -2772,24 +1937,20 @@ private theorem passive_step_outer_abort_readView {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.outer gq)))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_outer]
   rcases hgq with rfl | ⟨i, rfl⟩
-  · erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-    dsimp only [gmwPassiveSim, simHandleOuter, gmwHybrid, StateT.run]
-    erw [closeEval_execMachine_inr_backdoor_bind]
-    dsimp only [fsfe, SFEState.backdoor]
-    erw [ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_pure,
-      closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
+  · simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, gmwHybrid, runWith_norm,
+      idealNetOracle_inr, ProbComp.eval_pure, pmf_norm]
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
     rfl
-  · erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_outer, PMF.map_comp]
-    dsimp only [gmwPassiveSim, simHandleOuter, gmwHybrid, StateT.run]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      rw [map_pure]; erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure,
-        closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
-      dsimp only; rw [passiveIdealOfReal_extractView C_circ s hi]; rfl
-    · simp only [hi, ↓reduceIte]
-      rw [map_pure]; erw [Machine.closeEval_map, closeEval_runFrom_liftNet_pure,
-        closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]; dsimp only; rfl
+  · by_cases hi : i ∈ C <;>
+      simp only [gmwPassiveSim, fsfe, StateT.run, simHandleOuter, gmwHybrid, hi, ↓reduceIte,
+        runWith_norm, pmf_norm] <;>
+      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.pure_map]
+    · rw [← passiveIdealOfReal_extractView C_circ s hi]
+      rfl
+    · rfl
 
 private theorem passiveGateOTPending_update_ot {n gCount : ℕ}
     {s : GMWState n gCount × (Fin (2 * gCount) → OTState Bool)}
@@ -2823,18 +1984,17 @@ private theorem passive_step_sub {n k : ℕ}
       (Machine.closeEval (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
         (.inr (.inr (.sub j sq)))).run s)).map
         (fun y => (y.1, passiveIdealOfReal C_circ C y.2)) := by
+  refine (closeEval_execMachine_ideal_inr _ _ κ C _ _ _).trans ?_
+  erw [gmwPassive_closeEval_inr_inr_sub]
   rcases sq with ⟨i, x⟩ | bq
-  · erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_sub]
-    dsimp only [gmwPassiveSim, StateT.run]
-    erw [Machine.closeEval_pure, PMF.pure_map]
+  · simp only [gmwPassiveSim, fsfe, StateT.run, runWith_norm, pmf_norm]
+    erw [PMF.pure_map]
     rfl
-  · erw [execMachine_handle_inr, gmwPassive_closeEval_inr_inr_sub]
-    dsimp only [gmwPassiveSim, StateT.run]
-    erw [Machine.closeEval_pure, PMF.pure_map]
+  · simp only [gmwPassiveSim, fsfe, StateT.run, runWith_norm, pmf_norm]
+    erw [PMF.pure_map]
     obtain ⟨hsm, hrc, hst⟩ := stepOTState_fields bq (s.2 j)
     have hp := passiveGateOTPending_update_ot (s := s) j hsm hrc
-    apply congrArg PMF.pure
-    refine Prod.ext rfl (Prod.ext ?_ rfl)
+    refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ rfl))
     dsimp only [passiveIdealOfReal]
     congr 1
     · by_cases h1 : 1 ∈ C <;> simp only [h1, ↓reduceIte]
@@ -2875,38 +2035,6 @@ private theorem passive_step {n k : ℕ}
     | readView i => exact passive_step_outer_abort_readView C_circ κ C (.readView i) (.inr ⟨i, rfl⟩)
   · exact passive_step_sub C_circ κ C j sq
 
-private theorem passive_keep_sfe_input {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (i : Fin 2) (val : BitString n)
-    (y : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))
-    (hy : y = (if (s.1.inputs i).isNone then
-        { s.1 with inputs := Function.update s.1.inputs i (some val) } else s.1, s.2)) :
-    GMWRealInv C_circ y := by
-  subst hy
-  cases hni : (s.1.inputs i).isNone
-  · simp only [Bool.false_eq_true, ↓reduceIte]; exact hs
-  · simpa only [hni, ↓reduceIte] using gmwRealInv_set_input hs i val
-
-private theorem passive_keep_sfe_branch {n k : ℕ}
-    {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
-    {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hs : GMWRealInv C_circ s) (i : Fin 2) (inp : SFEInput (BitString n))
-    {y : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
-    (hy : y = (match inp with
-      | .input val =>
-        if (s.1.inputs i).isNone then
-          { s.1 with inputs := Function.update s.1.inputs i (some val) }
-        else s.1
-      | .query => s.1, s.2)) :
-    GMWRealInv C_circ y := by
-  cases inp with
-  | input val =>
-    exact passive_keep_sfe_input hs i val y
-      (by by_cases hni : (s.1.inputs i).isNone <;>
-        simp only [hni, Bool.false_eq_true, ↓reduceIte] at hy ⊢ <;> exact hy)
-  | query => rw [hy]; exact hs
-
 private theorem passive_keep_prepMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {κ : ℕ} {C : Finset (Fin 2)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
@@ -2917,7 +2045,8 @@ private theorem passive_keep_prepMul {n k : ℕ}
       (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))}
     (hy : y ∈ (Machine.closeEval
       (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inr (.outer .prepMulGate)))).run s)).support) :
+        (.inr (.inr (.outer .prepMulGate)))).run s) :
+          PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)).support) :
     GMWRealInv C_circ y.2 := by
   by_cases hcan : s.1.ctrl.canStepGate = true <;> by_cases hlt : s.1.ctrl.gateDone < C_circ.size
   · cases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with
@@ -2926,15 +2055,18 @@ private theorem passive_keep_prepMul {n k : ℕ}
         (by dsimp only [gmwHybrid, handlePrepMulGate, StateT.run]; simp [hcan, hlt, hbw]) hs hy
     | some t =>
       rcases t with ⟨op, w₀, w₁⟩
-      replace hy := gmwPassive_mem_inr_inr_outer hy
-      dsimp only [gmwHybrid, handlePrepMulGate, StateT.run] at hy
-      simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte, hbw] at hy
-      erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind] at hy
-      supp_cases hy with ⟨r, z, hz, rfl⟩
-      rw [closeEval_runFrom_liftMultiParty_sample_bind] at hz
-      supp_cases hz with ⟨sc, hz⟩
-      erw [sessionRouter_prepMulOT, closeEval_runFrom_liftMultiParty_pure] at hz
-      supp_cases hz
+      erw [gmwPassive_closeEval_inr_inr_outer] at hy
+      simp only [gmwHybrid, handlePrepMulGate, StateT.run, hcan, ↓reduceIte, hlt, ↓reduceDIte,
+        hbw] at hy
+      erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind,
+        PMF.mem_support_bind_iff] at hy
+      obtain ⟨r, -, hy⟩ := hy
+      erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind,
+        PMF.mem_support_bind_iff] at hy
+      obtain ⟨sc, -, hy⟩ := hy
+      erw [sessionRouter_prepMulOT, closeEval_runFrom_liftMultiParty_pure, PMF.pure_map,
+        PMF.mem_support_pure_iff] at hy
+      subst hy
       exact gmwRealInv_stepPrepMulGate C_circ hs hcan hlt hbw r sc
   all_goals
     exact passive_keep_outer_pure_mem .ack
@@ -2950,25 +2082,25 @@ private theorem passive_keep_finishMul {n k : ℕ}
       (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool))}
     (hy : y ∈ (Machine.closeEval
       (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inr (.outer .finishMulGate)))).run s)).support) :
+        (.inr (.inr (.outer .finishMulGate)))).run s) :
+          PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)).support) :
     GMWRealInv C_circ y.2 := by
-  by_cases hcan : s.1.ctrl.canFinishMul = true <;> by_cases hlt : s.1.ctrl.gateDone < C_circ.size
-  · cases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with
-    | none =>
-      exact passive_keep_outer_pure_mem .ack
-        (by dsimp only [gmwHybrid, handleFinishMulGate, StateT.run]; simp [hcan, hlt, hbw]) hs hy
-    | some t =>
-      rcases t with ⟨op, w₀, w₁⟩
-      replace hy := gmwPassive_mem_inr_inr_outer hy
-      dsimp only [gmwHybrid, handleFinishMulGate, StateT.run] at hy
-      simp only [hcan, ↓reduceIte, hlt, ↓reduceDIte, hbw] at hy
-      erw [sessionRouter_queryOT_query, sessionRouter_queryOT_query,
-        closeEval_runFrom_liftMultiParty_pure, PMF.pure_map] at hy
-      supp_cases hy
+  erw [gmwPassive_closeEval_inr_inr_outer] at hy
+  dsimp only [gmwHybrid, handleFinishMulGate, StateT.run] at hy
+  split_ifs at hy with hcan hlt
+  · rcases hbw : binaryWires (C_circ.program.lines ⟨s.1.ctrl.gateDone, hlt⟩) with
+        _ | ⟨op, w₀, w₁⟩ <;> simp only [hbw] at hy
+    · erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hy
+      subst hy
+      exact hs
+    · erw [sessionRouter_queryOT_query, sessionRouter_queryOT_query,
+        closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hy
+      subst hy
       exact gmwRealInv_stepFinishMulGate C_circ hs hcan hlt hbw
   all_goals
-    exact passive_keep_outer_pure_mem .ack
-      (by dsimp only [gmwHybrid, handleFinishMulGate, StateT.run]; simp [*]) hs hy
+    erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hy
+    subst hy
+    exact hs
 
 private theorem passive_keep_outer {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
@@ -2979,19 +2111,20 @@ private theorem passive_keep_outer {n k : ℕ}
       (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)))
     (hy : y ∈ (Machine.closeEval
       (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle
-        (.inr (.inr (.outer gq)))).run s)).support) :
+        (.inr (.inr (.outer gq)))).run s) :
+          PMF (PassiveNetR C_circ.size n k × PassiveState n C_circ.size)).support) :
     GMWRealInv C_circ y.2 := by
   cases gq with
   | shareInput i =>
     by_cases hc :
         ((s.1.inputs i).isSome && (s.1.ctrl.inMask i).isNone && !s.1.ctrl.aborted) = true
-    · replace hy := gmwPassive_mem_inr_inr_outer hy
-      dsimp only [gmwHybrid, StateT.run] at hy
-      simp only [hc, ↓reduceIte] at hy
-      erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind] at hy
-      supp_cases hy with ⟨m, z, hz, rfl⟩
-      erw [closeEval_runFrom_liftMultiParty_pure] at hz
-      supp_cases hz
+    · erw [gmwPassive_closeEval_inr_inr_outer] at hy
+      simp only [gmwHybrid, StateT.run, hc, ↓reduceIte] at hy
+      erw [closeEval_runFrom_liftMultiParty_sample_bind, PMF.map_bind,
+        PMF.mem_support_bind_iff] at hy
+      obtain ⟨m, -, hy⟩ := hy
+      erw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hy
+      subst hy
       exact passive_keep_shareInput_some hs i hc m
     · exact passive_keep_outer_pure_mem (C := C) .ack
         (by simp [gmwHybrid, StateT.run, hc]) hs hy
@@ -3041,34 +2174,23 @@ private theorem passive_keep {n k : ℕ}
       (PassiveNetQ C_circ.size n) (PassiveNetR C_circ.size n k) q ×
       (GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)))
     (hy : y ∈ (Machine.closeEval
-      (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle q).run s)).support) :
+      (((corruptRouter C (gmwPassiveProtocol C_circ κ C)).handle q).run s) :
+        PMF (protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
+          (PassiveNetQ C_circ.size n) (PassiveNetR C_circ.size n k) q ×
+            PassiveState n C_circ.size)).support) :
     GMWRealInv C_circ y.2 := by
   rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | ⟨gq | ⟨j, sq⟩⟩⟩
-  · replace hy := gmwPassive_mem_inl hy
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hy
-      supp_cases hy
-      exact hs
-    · simp only [hi, ↓reduceIte] at hy
-      supp_cases hy
-      refine passive_keep_sfe_branch hs i inp ?_
-      cases inp <;> split_ifs <;> rfl
-  · replace hy := gmwPassive_mem_inr_inl hy
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hy
-      supp_cases hy
-      refine passive_keep_sfe_branch hs i inp ?_
-      cases inp <;> split_ifs <;> rfl
-    · simp only [hi, ↓reduceIte] at hy
-      supp_cases hy
-      exact hs
+  · erw [gmwPassive_closeEval_inl] at hy
+    split_ifs at hy <;> supp_cases hy
+    exacts [hs, gmwRealInv_party hs i inp]
+  · erw [gmwPassive_closeEval_inr_inl] at hy
+    split_ifs at hy <;> supp_cases hy
+    exacts [gmwRealInv_party hs i inp, hs]
   · exact passive_keep_outer C_circ κ C gq s hs y hy
-  · replace hy := gmwPassive_mem_inr_inr_sub hy
-    rcases sq with ⟨i, x⟩ | bq
-    · supp_cases hy
-      exact hs
-    · supp_cases hy
-      obtain ⟨hsm, hrc, _⟩ := stepOTState_fields bq (s.2 j)
+  · erw [gmwPassive_closeEval_inr_inr_sub] at hy
+    rcases sq with ⟨i, x⟩ | bq <;> supp_cases hy
+    · exact hs
+    · obtain ⟨hsm, hrc, _⟩ := stepOTState_fields bq (s.2 j)
       exact gmwRealInv_update_ot hs j hsm hrc
 
 /-- For every static corruption set `C : Finset (Fin 2)`, dummy-adversary execution of
@@ -3144,10 +2266,7 @@ theorem gmwFotProtocol_honest_indistinguishableWithin {n k : ℕ}
       (ucGame (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol (gmwPassiveSim C_circ))
       (fun (_ : ℕ) (_ : Resource) test => test.corrupted = ∅) (fun _ _ => 0) := by
   intro κ r test hc
-  dsimp only [ucDummyGame, ucGame]
-  rw [← UC.advantage, hc, UC.advantage, exec_gmwFotProtocol_empty_eq]
-  dsimp only [Game.advantage]
-  exact le_of_eq (nnDist_self _)
+  simp only [ucDummyGame, ucGame, hc, exec_gmwFotProtocol_empty_eq, Game.advantage_self, le_rfl]
 
 /-- Concrete `0`-error dummy-adversary realization for `gmwPassiveProtocol C_circ` across every
 static corruption set `C : Finset (Fin 2)` and arbitrary resource predicate `Within`. -/
@@ -3162,10 +2281,7 @@ theorem gmwPassiveProtocol_indistinguishableWithin {n k : ℕ}
       (ucGame (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol (gmwPassiveSim C_circ))
       Within (fun _ _ => 0) := by
   intro κ r test _
-  dsimp only [ucDummyGame, ucGame]
-  rw [← UC.advantage, UC.advantage, exec_gmwPassiveProtocol_eq]
-  dsimp only [Game.advantage]
-  exact le_of_eq (nnDist_self _)
+  simp only [ucDummyGame, ucGame, exec_gmwPassiveProtocol_eq, Game.advantage_self, le_rfl]
 
 /-- Concrete `0`-error `EmulatesDummyWithin` realization of
 `fsfe (MPC.circuitFunctionality 2 n k C_circ)` by `gmwPassiveProtocol C_circ` with simulator call
