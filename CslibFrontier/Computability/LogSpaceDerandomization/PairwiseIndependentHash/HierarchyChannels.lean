@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierar
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.DetectorChannels
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Nat.Size
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Prime.Infinite
 import Mathlib.NumberTheory.Bertrand
 
@@ -99,25 +99,22 @@ theorem stageModulus_le_two_mul (l : ℕ) : stageModulus M l ≤ 2 * max (2 ^ l)
 /-- The base-two logarithm costs at most one above the larger input logarithm. -/
 theorem log2_stageModulus_le (l : ℕ) :
     (stageModulus M l).log2 ≤ max l (M l).log2 + 1 := by
-  have hbound : 0 < max (2 ^ l) (M l) := (pow_pos (by norm_num) l).trans_le (le_max_left _ _)
-  simp only [Nat.log2_eq_log_two]
-  calc Nat.log 2 (stageModulus M l) ≤ Nat.log 2 (2 * max (2 ^ l) (M l)) :=
-      Nat.log_monotone (stageModulus_le_two_mul M l)
-    _ = Nat.log 2 (max (2 ^ l) (M l)) + 1 := by
-      rw [Nat.mul_comm, Nat.log_mul_base (by norm_num) hbound.ne']
-    _ = max l (Nat.log 2 (M l)) + 1 := by
-      rw [(Nat.log_monotone (b := 2)).map_max, Nat.log_pow (by norm_num)]
+  have h := stageModulus_le_two_mul M l
+  rcases max_choice (2 ^ l) (M l) with h' | h'
+  · rw [h'] at h
+    nat_log
+  · rw [h'] at h
+    nat_log
 
 /-- The binary length is at most one more than the larger input length. -/
 theorem size_stageModulus_le (l : ℕ) :
     (stageModulus M l).size ≤ max (l + 1) (M l).size + 1 := by
-  have hbound : 0 < max (2 ^ l) (M l) := (pow_pos (by norm_num) l).trans_le (le_max_left _ _)
-  have hsize : Monotone Nat.size := fun _ _ h => Nat.size_le_size h
-  calc (stageModulus M l).size ≤ (2 * max (2 ^ l) (M l)).size :=
-      Nat.size_le_size (stageModulus_le_two_mul M l)
-    _ = (max (2 ^ l) (M l) <<< 1).size := by rw [Nat.shiftLeft_eq]; norm_num [Nat.mul_comm]
-    _ = (max (2 ^ l) (M l)).size + 1 := Nat.size_shiftLeft hbound.ne' 1
-    _ = max (l + 1) (M l).size + 1 := by rw [hsize.map_max, Nat.size_pow]
+  have h := stageModulus_le_two_mul M l
+  rcases max_choice (2 ^ l) (M l) with h' | h'
+  · rw [h'] at h
+    nat_log
+  · rw [h'] at h
+    nat_log
 
 /-- The stage modulus is prime, so its finite-field and seed instances are available to
 importers. -/

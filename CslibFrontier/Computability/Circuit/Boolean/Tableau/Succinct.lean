@@ -13,7 +13,7 @@ public import Mathlib.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Fields
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The tableau formula on bit-field labels
@@ -602,8 +602,7 @@ theorem satisfiable_succinctCNF_iff_tseitin {n T : ℕ} (hn : n < 2 * T) {x : Li
       (tseitinSatCNF x n (gates tm n T) (outWire k State n T)).Satisfiable := by
   have hcb : 2 * T < 2 ^ colBits T := Nat.lt_size_self _
   have hpay {p : ℕ} (hp : p < 2 ^ colBits T) :
-      p < 2 ^ (slotBits k State + colBits T + timeBits T) :=
-    hp.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
+      p < 2 ^ (slotBits k State + colBits T + timeBits T) := by nat_log
   have hout_ok : (Loc.gf (k := k) (State := State) (.out (.one true)) true 7).ColOK T 0 := rfl
   constructor
   · rintro ⟨σ, hσ⟩
@@ -697,10 +696,9 @@ theorem posLabel_lt {T t c : ℕ} (l : Loc k State) (hc : c < 2 ^ colBits T) (ht
 omit [DecidableEq State] in
 /-- The labels of the inputs `i < 2 T` fit in `labelBits` bits. -/
 theorem inputLabel_lt {T i : ℕ} (hi : i < 2 * T) : inputLabel i < 2 ^ labelBits k State T := by
-  have := (Nat.lt_size_self (2 * T)).trans_le (Nat.pow_le_pow_right (by norm_num)
-    (by omega : colBits T ≤ slotBits k State + colBits T + timeBits T))
-  rw [labelBits, Nat.pow_add, inputLabel]
-  omega
+  dsimp only [labelBits, colBits, inputLabel]
+  have : 1 + 4 * i < 4 * (2 * T) := by omega
+  nat_log
 
 omit [DecidableEq State] in
 /-- The labels of the constants fit in `labelBits` bits, for `1 ≤ T`. -/

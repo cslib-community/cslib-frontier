@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIt
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Evaluating a `SYM ∘ AND` circuit on all inputs
@@ -451,9 +452,8 @@ private theorem two_pow_mul_log2_pow_le (n s d : ℕ) :
       _ ≤ (2 ^ n + (s + 2) ^ (d + 1)) * (n + 2) ^ d := Nat.mul_le_mul_right _ (Nat.le_add_right _ _)
   · have hlt : n < Nat.log2 s := by omega
     have hs_pos : s ≠ 0 := by rintro rfl; simp at hlt
-    have hpow : 2 ^ n ≤ s :=
-      (Nat.pow_le_pow_right (by decide) hlt.le).trans (Nat.log2_self_le hs_pos)
-    have hlog : Nat.log2 s ≤ s := Nat.lt_two_pow_self.le.trans (Nat.log2_self_le hs_pos)
+    have hpow : 2 ^ n ≤ s := by nat_log
+    have hlog : Nat.log2 s ≤ s := by nat_log
     have h1 : 1 ≤ (n + 2) ^ d := Nat.one_le_pow _ _ (by omega)
     calc 2 ^ n * (Nat.log2 s + 2) ^ d
         ≤ s * (s + 2) ^ d := Nat.mul_le_mul hpow (Nat.pow_le_pow_left (by omega) d)
@@ -477,13 +477,8 @@ private theorem countMasks_mem_le (x : SymAndInstance) {v : ℕ} (hv : v ∈ cou
 
 private theorem length_encNat_mul_pow_le (n m : ℕ) :
     (encNat (2 ^ n * (m + 1))).length ≤ n + Nat.log2 (m + 1) + 1 := by
-  rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
-  have hm : m + 1 < 2 ^ (Nat.log2 (m + 1) + 1) := by
-    rw [Nat.log2_eq_log_two]
-    exact Nat.lt_pow_succ_log_self (by decide : 1 < 2) (m + 1)
-  calc 2 ^ n * (m + 1) < 2 ^ n * 2 ^ (Nat.log2 (m + 1) + 1) :=
-        Nat.mul_lt_mul_of_pos_left hm (Nat.two_pow_pos n)
-    _ = 2 ^ (n + Nat.log2 (m + 1) + 1) := by rw [← pow_add, Nat.add_assoc]
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  nat_log
 
 private theorem radix_log_absorb (n A k : ℕ) (hA : 1 ≤ A) :
     (2 ^ n + A) * (Nat.log2 A + 2) ^ k ≤
@@ -795,13 +790,8 @@ private theorem computableInO_countMasks :
     (fun x => (hlen_le x).trans (by omega)) fun x => by
       set A := (encSymAndInstance x).length + 1
       have hlog : Nat.log2 ((sorted x).length + 1) ≤ x.n + Nat.log2 A + 1 := by
-        have hA := (Nat.lt_log2_self (n := A)).trans_le (Nat.pow_le_pow_right (by decide : 1 ≤ 2)
-          (by omega : Nat.log2 A + 1 ≤ x.n + Nat.log2 A + 1))
-        have hn := Nat.pow_le_pow_right (by decide : 1 ≤ 2)
-          (by omega : x.n ≤ x.n + Nat.log2 A + 1)
         have hl := hlen_le x
-        rw [← Nat.lt_succ_iff, Nat.log2_lt (by omega), pow_succ]
-        omega
+        nat_log
       have hmax : listMax (fun p => (encProd encBits encBool p).length) (sorted x) ≤ 2 * x.n + 8 :=
         listMax_le fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
       dsimp only [width]
@@ -1569,11 +1559,8 @@ private theorem computableInO_queryEntries :
     set g := yatesZeta x.n (countMasks x)
     have hlen : g.length = 2 ^ x.n := by simp [g, yatesZeta_eq_countList]
     have hlog : Nat.log2 (g.length + 1) ≤ x.n + 1 := by
-      rw [hlen, ← Nat.log2_two_pow (n := x.n + 1)]
-      apply log2_mono
-      rw [pow_succ]
-      have := Nat.two_pow_pos x.n
-      omega
+      rw [hlen]
+      nat_log
     have hmax : listMax (fun v => (encNat v).length) g ≤
         Nat.log2 ((encSymAndInstance x).length + 1) + 1 :=
       listMax_le fun v hv => length_encNat_le_log2 ((yatesZeta_mem_le x hv).trans
@@ -1717,9 +1704,7 @@ private theorem computableInO_joined_of {out : ℕ → Bool} {T S : ℕ → ℕ}
   refine symBox_radixSort (k := 20) hsz hjoin_in (length_encJoinItem_joinInput_le out)
     (length_joinInput_le out) fun x => ?_
   have hg := gates_length_le_encSymAndInstance x
-  have hb : Nat.size x.gates.length ≤ Nat.log2 ((encSymAndInstance x).length + 1) + 1 := by
-    rw [← Nat.size_eq_bits_len]
-    exact length_encNat_le_log2 (hg.trans (Nat.le_succ _))
+  have hb : Nat.size x.gates.length ≤ Nat.log2 ((encSymAndInstance x).length + 1) + 1 := by nat_log
   have henc := length_encNat_le_log2 (((Nat.size_le_self _).trans hg).trans (Nat.le_succ _))
   nlinarith
 

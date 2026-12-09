@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Complexity.Classes.Alternation.LogSpaceGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
 # Deterministic time `2 ^ O(s)` in alternating space `s`
@@ -85,21 +85,16 @@ theorem DTIME_two_pow_mul_subset_ASPACE_of_spaceConstructible {s : ℕ → ℕ}
       simp only [E, S]
       nlinarith⟩
   have hnT (a : α) : (enc a).length < 2 * T a := by
-    refine Nat.lt_log2_self.trans_le ?_
-    rw [pow_succ, mul_comm]
-    refine Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by norm_num) ?_)
     have := hlog (enc a).length
-    simp only [E, n]
-    omega
+    dsimp only [T, E, n]
+    nat_log
   have hA (a : α) :
       a ∈ A ↔ OutView.ofList (tm.runFrom (tm.initCfg (enc a)) (T a)).output = .one true := by
-    have hle : c₁ * 2 ^ (c * s (enc a).length) + c₂ ≤ T a :=
-      calc c₁ * 2 ^ (c * s (n a)) + c₂ ≤ (c₁ + c₂) * 2 ^ (c * s (n a)) := by
-            nlinarith [Nat.one_le_two_pow (n := c * s (n a))]
-        _ ≤ 2 ^ (c₁ + c₂) * 2 ^ (c * s (n a)) := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-        _ ≤ 2 ^ (c₁ + c₂) * 2 ^ (c * s (n a)) * 2 ^ s (n a) :=
-            Nat.le_mul_of_pos_right _ Nat.one_le_two_pow
-        _ = T a := by simp only [T, E, pow_add]; ring
+    have hle : c₁ * 2 ^ (c * s (enc a).length) + c₂ ≤ T a := by
+      have : c₁ * 2 ^ (c * s (n a)) + c₂ ≤ 2 ^ (c₁ + c₂) * 2 ^ (c * s (n a)) := by
+        nlinarith [Nat.one_le_two_pow (n := c * s (n a)), Nat.lt_two_pow_self (n := c₁ + c₂)]
+      dsimp only [T, E, n] at this ⊢
+      nat_log
     rw [((htm a).runFrom_of_le hle).2]
     by_cases h : a ∈ A <;> simp [h, indicator, OutView.ofList]
   obtain ⟨k', State', hfin', atm, c', hatm⟩ := exists_decidesInSpace_of_runFrom tm T S hT

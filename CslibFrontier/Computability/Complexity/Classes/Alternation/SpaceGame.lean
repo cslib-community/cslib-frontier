@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpac
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -197,13 +198,9 @@ open ComputableInSpace
 /-- The time bound `c₁ * 2 ^ m + c₂` is at most `2 ^ (m + c₁ + c₂ + n)`. -/
 private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
     c₁ * 2 ^ m + c₂ ≤ 2 ^ (m + c₁ + c₂ + n) := by
-  have h₁ : c₁ < 2 ^ c₁ := Nat.lt_two_pow_self
-  have h₂ : c₂ < 2 ^ c₂ := Nat.lt_two_pow_self
-  have hX : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-  have hR : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  rw [pow_add, pow_add, pow_add]
-  have hPQ : 2 ^ c₁ + 2 ^ c₂ ≤ 2 ^ c₁ * 2 ^ c₂ + 1 := by nlinarith
-  nlinarith [Nat.mul_le_mul_left (2 ^ m * 2 ^ c₁ * 2 ^ c₂) hR]
+  have : c₁ * 2 ^ m + c₂ ≤ 2 ^ (c₁ + c₂) * 2 ^ m := by
+    nlinarith [Nat.one_le_two_pow (n := m), Nat.lt_two_pow_self (n := c₁ + c₂)]
+  nat_log
 
 /-- **`EXP ⊆ APSPACE`**: the circuit-value game on the tableau of an exponential-time decider is
 played in alternating polynomial space. -/
@@ -254,10 +251,8 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   · exact fun a => ⟨N a, ends_position (tm := tm) encClaim (enc a) (T a) (N a) (hNM a) true⟩
   · intro a
     have hnT : (enc a).length < 2 * T a := by
-      have : n a < 2 ^ n a := Nat.lt_two_pow_self
-      have : 2 ^ n a ≤ T a := Nat.pow_le_pow_right (by norm_num) (by simp only [E]; omega)
-      simp only [n] at *
-      omega
+      dsimp only [T, E, n]
+      nat_log
     have hle : c₁ * 2 ^ (enc a).length ^ d + c₂ ≤ T a := two_pow_bound _ _ _ _
     obtain ⟨-, hout⟩ := (htm a).runFrom_of_le hle
     refine Iff.trans ?_ (wins_position_outWire_iff (tm := tm) encClaim hnT).symm

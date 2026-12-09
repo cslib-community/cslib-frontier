@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -2425,9 +2425,7 @@ private theorem entry_pow_lt_two_pow_succ {V T t : ℕ} {A : Matrix (Fin V) (Fin
   have h1 : (A ^ t) u v ≤ ∑ z : Fin V, (A ^ t) u z :=
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ v)
   have h2 : ∑ z : Fin V, (A ^ t) u z ≤ 2 ^ t := row_sum_pow_le hrow t u
-  have h3 : 2 ^ t ≤ 2 ^ T := Nat.pow_le_pow_right two_pos ht
-  have h4 : 2 ^ T < 2 ^ (T + 1) := Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self T)
-  omega
+  nat_log
 
 private theorem mod_two_pow_succ_eq {T s : ℕ} (hs : s < Nat.size T) :
     T % 2 ^ (s + 1) = T % 2 ^ s + if bitAt T s then 2 ^ s else 0 := by
@@ -2457,13 +2455,6 @@ private theorem mod_two_pow_succ_eq {T s : ℕ} (hs : s < Nat.size T) :
       ↓reduceIte, Nat.add_zero]
   · simp only [h1, one_mul, ↓reduceIte, decide_true]
     omega
-
-private theorem two_pow_pred_size_le {T : ℕ} (hT : 1 ≤ T) : 2 ^ (Nat.size T - 1) ≤ T := by
-  by_contra hlt
-  push Not at hlt
-  have hsz : Nat.size T ≤ Nat.size T - 1 := Nat.size_le.mpr hlt
-  have hpos : 1 ≤ Nat.size T := Nat.size_pos.mpr hT
-  omega
 
 private theorem eval_idWire_wordVal {n V W : ℕ} {x : BitString n} {gs : List (Op × List ℕ)}
     (hW : 1 ≤ W) (hz : evalW gs x (zeroWire n) = false) (ho : evalW gs x (oneWire n) = true)
@@ -2624,9 +2615,7 @@ private theorem eval_round_P_step {n V T s : ℕ} {baseBitGate : ℕ → ℕ →
     rw [pow_succ, Nat.mul_two, pow_add]
     change _ = ∑ k : Fin V, (A ^ (2 ^ s)) u k * (A ^ (2 ^ s)) k v
     exact Finset.sum_congr rfl fun k _ => by rw [hPs u k, hPs k v]
-  have hpow_le : 2 ^ (s + 1) ≤ T :=
-    (Nat.pow_le_pow_right two_pos (by omega : s + 1 ≤ Nat.size T - 1)).trans
-      (two_pow_pred_size_le hT)
+  have hpow_le : 2 ^ (s + 1) ≤ T := by nat_log
   rw [hsum_eq]
   exact Nat.mod_eq_of_lt (entry_pow_lt_two_pow_succ hrowA hpow_le u v)
 

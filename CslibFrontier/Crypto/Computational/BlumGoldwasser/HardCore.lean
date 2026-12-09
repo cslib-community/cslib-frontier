@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -142,21 +143,20 @@ theorem uniformQR_map_sq (d : BlumDesc) :
     (⟨s.val ^ 2, hbij.mapsTo s.property⟩ : quadResidueSet d.p d.q))
   exact fun a b hab => Subtype.ext (hbij.injOn a.property b.property (congrArg Subtype.val hab))
 
+/-- For any Blum modulus with `n`-bit primes, `n ≤ N.bits.length`. -/
+private theorem le_bits_length_of_size (d : BlumDesc) {n : ℕ}
+    (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) : n ≤ d.modulus.bits.length := by
+  rw [Nat.size_eq_bits_len, BlumDesc.modulus]
+  exact hsize.1.trans (Nat.size_le_size (Nat.le_mul_of_pos_right d.p d.hq.pos))
+
 /-- For a Blum modulus with `n`-bit primes, `N / 2 ^ (2 * N.bits.length) ≤ 1 / 2 ^ n`. -/
 private theorem modulus_div_two_pow_two_mul_bits_le (d : BlumDesc) {n : ℕ}
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
     (d.modulus : ℝ≥0) / 2 ^ (2 * d.modulus.bits.length) ≤ 1 / 2 ^ n := by
   have hNlt : d.modulus < 2 ^ d.modulus.bits.length :=
     Nat.size_eq_bits_len d.modulus ▸ Nat.lt_size_self d.modulus
-  have h2n : 2 ^ n ≤ 2 ^ d.modulus.bits.length := by
-    cases n with
-    | zero => exact Nat.one_le_pow _ _ (by omega)
-    | succ m =>
-      have hp : 2 ^ m ≤ d.p := Nat.lt_size.mp (by omega)
-      have hNge : 2 ^ (m + 1) ≤ d.modulus := by
-        rw [pow_succ]
-        exact Nat.mul_le_mul hp d.hq.two_le
-      exact le_trans hNge hNlt.le
+  have h2n : 2 ^ n ≤ 2 ^ d.modulus.bits.length :=
+    Nat.pow_le_pow_right two_pos (le_bits_length_of_size d hsize)
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, two_mul, pow_add]
   exact_mod_cast Nat.mul_le_mul hNlt.le h2n
 
@@ -292,18 +292,6 @@ private theorem ofBits_ofFn_checkCandidates {dim : ℕ} (N y : ℕ) (clist : Lis
     simp only [Option.map_none, Option.getD_none]
     exact hzero
   | some c => simp
-
-/-- For any Blum modulus with `n`-bit primes, `n ≤ N.bits.length`. -/
-private theorem le_bits_length_of_size (d : BlumDesc) {n : ℕ}
-    (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) : n ≤ d.modulus.bits.length := by
-  cases n with
-  | zero => exact Nat.zero_le _
-  | succ m =>
-    have hp : 2 ^ m ≤ d.p := Nat.lt_size.mp (by omega)
-    have hNge : 2 ^ (m + 1) ≤ d.modulus := by rw [pow_succ]; exact Nat.mul_le_mul hp d.hq.two_le
-    have hNlt : d.modulus < 2 ^ d.modulus.bits.length :=
-      Nat.size_eq_bits_len d.modulus ▸ Nat.lt_size_self d.modulus
-    exact ((Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp (lt_of_le_of_lt hNge hNlt)).le
 
 /-- Pointwise decoding bound for a fixed Blum modulus `d`, quadratic residue `s`, and deterministic
 predictor `pred`. -/

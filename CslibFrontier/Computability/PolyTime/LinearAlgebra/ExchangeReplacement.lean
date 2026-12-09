@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -957,18 +958,11 @@ theorem length_encIntBin_mem_auxReplacementRowCoeffs_le {Q r A₀ R : ℕ} {u y 
     (encIntBin c).length ≤
       (commonDenom Q R).size + Q + R.size + (R - 1) * (2 * (Q + A₀ + R)).size + 5 := by
   rw [length_encIntBin]
-  have h2Q : (1 + 2 ^ Q).size ≤ Q + 2 := Nat.size_le.2 (by
-    have := Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_succ_self Q)
-    rw [pow_succ _ (Q + 1)]; omega)
-  have hX : ((1 + 2 ^ Q) * R * (2 * (Q + A₀ + R)) ^ (R - 1)).size ≤
-      Q + R.size + (R - 1) * (2 * (Q + A₀ + R)).size + 3 := by
-    have := Nat.size_mul_le ((1 + 2 ^ Q) * R) ((2 * (Q + A₀ + R)) ^ (R - 1))
-    have := Nat.size_mul_le (1 + 2 ^ Q) R
-    have := Nat.size_pow_le (2 * (Q + A₀ + R)) (R - 1); omega
-  set X := (1 + 2 ^ Q) * R * (2 * (Q + A₀ + R)) ^ (R - 1)
-  have := (Nat.size_le_size (natAbs_mem_auxReplacementRowCoeffsDigits_le hc)).trans
-    (Nat.size_mul_le (commonDenom Q R) (1 + X))
-  have := Nat.size_add_le_max 1 X; have : (1 : ℕ).size = 1 := Nat.size_one; omega
+  have := natAbs_mem_auxReplacementRowCoeffsDigits_le hc
+  have : (2 * (Q + A₀ + R)).size * (R - 1) = (R - 1) * (2 * (Q + A₀ + R)).size := mul_comm ..
+  have : c.natAbs.size ≤
+      (commonDenom Q R).size + Q + R.size + (R - 1) * (2 * (Q + A₀ + R)).size + 4 := by nat_log
+  omega
 
 /-- **Row-`ℓ₁` coefficient bound (Lemma 4.6, p. 33)**: when `0 < Q` and `∀ a < R - 1, A₀ + a ≤ Q`,
 the sum of absolute values across row `u` of `auxReplacementRowCoeffs` is at most

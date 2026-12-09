@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Data.Nat.Size
 import Mathlib.Data.ZMod.Basic
@@ -839,16 +840,10 @@ theorem abs_det_lt_two_pow_detWordWidth {n b : ℕ} {A : Matrix (Fin n) (Fin n) 
     |A.det| < (2 : ℤ) ^ (detWordWidth n b - 1) := by
   have hle := abs_det_le_pow_of_entries_le hA
   have hnat : (n * 2 ^ b) ^ n < 2 ^ (detWordWidth n b - 1) := by
-    have h1 : n < 2 ^ Nat.size (n + 1) := (Nat.lt_succ_self n).trans (Nat.lt_size_self (n + 1))
-    have h2 : n * 2 ^ b ≤ 2 ^ (b + Nat.size (n + 1)) := by
-      rw [pow_add, mul_comm (2 ^ b)]
-      exact Nat.mul_le_mul_right (2 ^ b) h1.le
-    calc (n * 2 ^ b) ^ n
-        ≤ (2 ^ (b + Nat.size (n + 1))) ^ n := Nat.pow_le_pow_left h2 n
-      _ = 2 ^ (n * (b + Nat.size (n + 1))) := by rw [← pow_mul, mul_comm]
-      _ < 2 ^ (n * (b + Nat.size (n + 1)) + 1) :=
-          Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)
-      _ = 2 ^ (detWordWidth n b - 1) := by dsimp only [detWordWidth]; simp
+    have : n ≤ n + 1 := Nat.le_succ n
+    have : ((n + 1).size + b) * n = n * (b + (n + 1).size) := by ring
+    dsimp only [detWordWidth]
+    nat_log
   exact hle.trans_lt (by exact_mod_cast hnat)
 
 /-- Signed two's-complement integer value of a `W`-bit little-endian function `f : ℕ → Bool`

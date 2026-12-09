@@ -193,3 +193,65 @@ example : True := by
   intro b k; nat_log
 example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) (_ : h = h) : Nat.log 2 x ≤ x + 1 := by nat_log
 example (x y : ℕ) (h : let k := 2 ^ 65; 2 ^ k ≤ y) (_ : h = h) : Nat.log 2 x ≤ x + 1 := by nat_log
+
+-- Wave 2: `Nat.size`, `Nat.log2`, strict `HAdd`, `Nat.clog_mono_right`, `1 ≤ b`, `e ≤ b ^ 1`.
+example (a b c d : ℕ) : (a * b + c * d).size ≤ a.size + b.size + c.size + d.size + 1 := by nat_log
+example (n D : ℕ) (hD : D ≠ 0) : ((n + 2) ^ D).size ≤ (Nat.log2 n + 2) * D := by nat_log
+example (n m : ℕ) : (2 ^ n * (m + 1)).size ≤ n + Nat.log2 (m + 1) + 1 := by nat_log
+example (x : ℕ) (hx : 0 < x) : 2 ^ (x.size - 1) ≤ x ∧ x.size ≤ x := ⟨by nat_log, by nat_log⟩
+example (x y : ℕ) (h : x ≤ y) : Nat.clog 2 x ≤ Nat.clog 2 y := by nat_log
+example (a b k : ℕ) (h1 : 0 < b) (h2 : a ≤ b) : a * b ^ k ≤ b ^ (k + 1) := by nat_log
+example (n : ℕ) (h : Nat.log2 n < 5) : n < 2 ^ 5 := by nat_log
+
+-- Wave 2 guards: huge ground exponents, outer metavariables, and `.reducible` `ac_rfl`.
+/-- error: nat_log could not close
+  x.size ≤ 2 ^ 65 -/
+#guard_msgs in example (x : ℕ) : Nat.size x ≤ 2 ^ 65 := by nat_log
+example (n : ℕ) (h : 2 ^ (2 ^ 65) ≤ n) (_ : h = h) : Nat.log2 n ≤ n + 1 := by nat_log
+example : ∃ k : ℕ, (5 : ℕ).size ≤ k := by
+  fail_if_success (apply Exists.intro; · nat_log)
+  exact ⟨3, by decide⟩
+example : ∃ k : ℕ, Nat.log2 5 ≤ k := by
+  fail_if_success (apply Exists.intro; · nat_log)
+  exact ⟨3, by decide⟩
+example (n : ℕ) : Nat.add (Nat.pow 2 n) 1 ≤ 2 ^ n + 1 := by
+  fail_if_success nat_log
+  exact Nat.le_of_eq (by simp)
+
+-- Wave 2 adversarial guards: nested ground powers, huge/exotic shifts, non-`Prop` subtype & `let`.
+/-- error: nat_log could not close
+  ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y -/
+#guard_msgs in example (y : ℕ) : ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y := by nat_log
+/-- error: nat_log could not close
+  ((((2 ^ 100) ^ 100) ^ 100) ^ 100) ^ 100 ≤ y -/
+#guard_msgs in example (y : ℕ) : ((((2 ^ 100) ^ 100) ^ 100) ^ 100) ^ 100 ≤ y := by nat_log
+/-- error: nat_log could not close
+  1 <<< 2 ^ 65 ≤ y -/
+#guard_msgs in example (y : ℕ) : 1 <<< (2 ^ 65) ≤ y := by nat_log
+/-- error: nat_log could not close
+  1 >>> 2 ^ 65 ≤ y -/
+#guard_msgs in example (y : ℕ) : 1 >>> (2 ^ 65) ≤ y := by nat_log
+/-- error: nat_log could not close
+  a <<< b ≤ 2 ^ (a + b) -/
+#guard_msgs in example (a b : ℕ) :
+    let _ : ShiftLeft ℕ := ⟨fun x y => x + y + 1000⟩; a <<< b ≤ 2 ^ (a + b) := by
+  intro; nat_log
+/-- error: nat_log could not close
+  a >>> b ≤ a -/
+#guard_msgs in example (a b : ℕ) :
+    let _ : ShiftRight ℕ := ⟨fun x y => x + y + 1000⟩; a >>> b ≤ a := by
+  intro; nat_log
+example (x : ℕ) (_p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y }) : Nat.log 2 x ≤ x + 1 := by nat_log
+example (x : ℕ) (_p : { y : ℕ // y ^ (2 ^ 65) ≤ 1 }) : Nat.log 2 x ≤ x + 1 := by nat_log
+example (x : ℕ) : let _k : ℕ := ((2 ^ 10000) ^ 10000) ^ 10000; Nat.log 2 x ≤ x + 1 := by
+  intro _; nat_log
+example (x : ℕ) :
+    let _p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y } := ⟨2 ^ (2 ^ 65), le_refl _⟩
+    Nat.log 2 x ≤ x + 1 := by
+  intro _; nat_log
+/-- error: nat_log could not close
+  2 ^ k ≤ y -/
+#guard_msgs in example (y : ℕ) : let k := 1000000; 2 ^ k ≤ y := by intro k; nat_log
+example (x : ℕ) :
+    let big := 2 ^ (2 ^ 65); let _h : big ≤ big := le_rfl; Nat.log 2 x ≤ x + 1 := by
+  intro _ _; nat_log

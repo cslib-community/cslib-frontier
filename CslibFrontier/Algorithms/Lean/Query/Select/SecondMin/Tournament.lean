@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Spec
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Second smallest by a balanced knockout tournament
@@ -67,10 +68,6 @@ private theorem knockout_cost (oracle : {ι : Type} → LEQuery α ι → ι) (x
     obtain ⟨ca, ha⟩ := knockout_cost oracle x (ys.take (ys.length / 2))
     obtain ⟨cb, hb⟩ := knockout_cost oracle y (ys.drop (ys.length / 2))
     have hsplit := Nat.clog_of_two_le (b := 2) (n := ys.length + 1 + 1) (by decide) (by omega)
-    have hleft := Nat.clog_mono_right 2 (show (ys.take (ys.length / 2)).length + 1 ≤
-        (ys.length + 1 + 1 + 2 - 1) / 2 by simp; omega)
-    have hright := Nat.clog_mono_right 2 (show (ys.drop (ys.length / 2)).length + 1 ≤
-        (ys.length + 1 + 1 + 2 - 1) / 2 by simp; omega)
     simp only [knockout, FreeM.countQueries_bind, FreeM.eval_bind, LEQuery.ask,
       FreeM.eval_lift, FreeM.countQueries_lift, FreeM.countQueries_pure, FreeM.eval_pure, ca, cb]
     constructor
@@ -79,9 +76,10 @@ private theorem knockout_cost (oracle : {ι : Type} → LEQuery α ι → ι) (x
     · let a := (knockout x (ys.take (ys.length / 2))).eval oracle
       let b := (knockout y (ys.drop (ys.length / 2))).eval oracle
       change (if oracle (.le a.winner b.winner) then a.beats b else b.beats a).opponents.length ≤ _
+      simp only [List.length_take, List.length_drop] at ha hb
       rcases Bool.eq_false_or_eq_true (oracle (.le a.winner b.winner)) with h | h <;>
         simp only [h, Bool.false_eq_true, ↓reduceIte, Champion.beats, List.length_cons, a, b] <;>
-        omega
+        nat_log
 termination_by xs.length
 decreasing_by all_goals simp
 

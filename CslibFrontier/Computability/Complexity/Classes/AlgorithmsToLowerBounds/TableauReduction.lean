@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBo
 import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
@@ -108,20 +109,13 @@ private theorem tT_le (c c' : ℕ) (x : List Bool) :
 
 private theorem size_tT_le (c c' : ℕ) (x : List Bool) :
     Nat.size (tT c c' x) ≤ x.length + Nat.size ((c' + 1) * (2 * c + 2)) := by
-  rw [Nat.size_le]
-  have hK := Nat.lt_size_self ((c' + 1) * (2 * c + 2))
-  have hP := Nat.two_pow_pos x.length
-  calc tT c c' x ≤ ((c' + 1) * (2 * c + 2)) * 2 ^ x.length := tT_le c c' x
-    _ < 2 ^ Nat.size ((c' + 1) * (2 * c + 2)) * 2 ^ x.length := by nlinarith
-    _ = 2 ^ (x.length + Nat.size ((c' + 1) * (2 * c + 2))) := by rw [← pow_add, add_comm]
+  have := tT_le c c' x
+  nat_log
 
 private theorem size_two_mul_tT_le (c c' : ℕ) (x : List Bool) :
     Nat.size (2 * tT c c' x) ≤ x.length + Nat.size ((c' + 1) * (2 * c + 2)) + 1 := by
-  rw [Nat.size_le]
-  have h := (Nat.size_le (m := tT c c' x) (n := x.length + Nat.size ((c' + 1) * (2 * c + 2)))).1
-    (size_tT_le c c' x)
-  calc 2 * tT c c' x < 2 * 2 ^ (x.length + Nat.size ((c' + 1) * (2 * c + 2))) := by omega
-    _ = 2 ^ (x.length + Nat.size ((c' + 1) * (2 * c + 2)) + 1) := by rw [pow_succ]; ring
+  have := tT_le c c' x
+  nat_log
 
 /-! ### Uniform construction of the decoder -/
 

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Combinatorics.MajorityTree
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -337,9 +338,8 @@ private theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [None
           exact mul_le_mul_of_nonneg_right this (by positivity))
     (by
       rw [Finset.card_univ]
-      calc Fintype.card (X ⊕ Y) ≤ 2 ^ Nat.clog 2 (Fintype.card (X ⊕ Y)) :=
-            Nat.le_pow_clog one_lt_two _
-        _ ≤ 2 ^ 2 ^ m₂ := Nat.pow_le_pow_right two_pos (Nat.le_pow_clog one_lt_two _))
+      have := Nat.le_pow_clog one_lt_two (Nat.clog 2 (Fintype.card (X ⊕ Y)))
+      nat_log)
   have hleaf (i : I) (x : X) (y : Y) (hx : a x i = true) (hy : b y i = false) :
       R x y ((rep i).protocol.run x y) := by
     simp only [a, b, decide_eq_true_eq, decide_eq_false_iff_not, not_not] at hx hy
@@ -364,15 +364,9 @@ private theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [None
 /-- The additive term of Theorem 1.2 in terms of `k` and an `n` with `|X|, |Y| ≤ 2ⁿ`. -/
 private theorem three_mul_levels_le {N n : ℕ} (hN : N ≤ 2 ^ (n + 1)) (k : ℕ) :
     3 * levels k N ≤ 18 * Nat.clog 2 k + 3 * Nat.clog 2 (n + 1) + 3 := by
-  have hk : Nat.clog 2 (k ^ 2) ≤ 2 * Nat.clog 2 k := by
-    refine Nat.clog_le_of_le_pow ?_
-    rw [pow_mul, sq]
-    have := Nat.le_pow_clog one_lt_two k
-    rw [show (2 : ℕ) ^ 2 = 4 from rfl] at *
-    calc k * k ≤ 2 ^ Nat.clog 2 k * 2 ^ Nat.clog 2 k := Nat.mul_le_mul this this
-      _ = 4 ^ Nat.clog 2 k := by rw [← mul_pow]; norm_num
-  have hN' : Nat.clog 2 (Nat.clog 2 N) ≤ Nat.clog 2 (n + 1) :=
-    Nat.clog_mono_right 2 (Nat.clog_le_of_le_pow hN)
+  have hk : Nat.clog 2 (k ^ 2) ≤ 2 * Nat.clog 2 k := by nat_log
+  have : Nat.clog 2 N ≤ n + 1 := by nat_log
+  have hN' : Nat.clog 2 (Nat.clog 2 N) ≤ Nat.clog 2 (n + 1) := by nat_log
   unfold levels
   omega
 

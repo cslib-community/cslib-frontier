@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -255,37 +256,15 @@ private theorem log_params_le {n : ℕ} (hn : 2 ^ 128 ≤ n) :
     let LL := Nat.log 2 L
     128 ≤ L ∧ 7 ≤ LL ∧ 7 * LL + 15 ≤ L ∧ 2 ^ L ≤ n ∧ L < 2 ^ (LL + 1) := by
   intro L LL
-  have hL : 128 ≤ L := by
-    simpa [Nat.log_pow (by decide : 1 < 2) 128] using Nat.log_mono_right (b := 2) hn
-  have hLL : 7 ≤ LL := by
-    simpa [Nat.log_pow (by decide : 1 < 2) 7] using Nat.log_mono_right (b := 2) hL
-  have h2LL : 2 ^ LL ≤ L := Nat.pow_log_le_self 2 (by omega)
-  have hlin : 7 * LL + 15 ≤ L := (seven_mul_add_fifteen_le_two_pow LL hLL).trans h2LL
-  have h2L : 2 ^ L ≤ n := Nat.pow_log_le_self 2 (by omega)
-  have hLlt : L < 2 ^ (LL + 1) := Nat.lt_pow_succ_log_self (by decide : 1 < 2) L
-  exact ⟨hL, hLL, hlin, h2L, hLlt⟩
-
-private theorem pow_two_log_pow_lt {L LL : ℕ} (k : ℕ) (hk : k ≠ 0) (hLlt : L < 2 ^ (LL + 1)) :
-    L ^ k < 2 ^ (k * LL + k) := by
-  calc
-    L ^ k < (2 ^ (LL + 1)) ^ k := Nat.pow_lt_pow_left hLlt hk
-    _ = 2 ^ (k * LL + k) := by rw [← pow_mul]; ring_nf
+  have hL : 128 ≤ L := by nat_log
+  have hLL : 7 ≤ LL := by nat_log
+  have h2LL : 2 ^ LL ≤ L := by nat_log
+  exact ⟨hL, hLL, (seven_mul_add_fifteen_le_two_pow LL hLL).trans h2LL, by nat_log, by nat_log⟩
 
 private theorem four_mul_log_pow_four_le {n : ℕ} (hn : 2 ^ 128 ≤ n) :
     4 * (Nat.log 2 n) ^ 4 ≤ n := by
-  set L := Nat.log 2 n
-  set LL := Nat.log 2 L
-  obtain ⟨_, hLL, hlin, h2L, hLlt⟩ := log_params_le hn
-  change 7 ≤ LL at hLL; change 7 * LL + 15 ≤ L at hlin
-  change 2 ^ L ≤ n at h2L; change L < 2 ^ (LL + 1) at hLlt
-  have hL4 := pow_two_log_pow_lt 4 (by decide) hLlt
-  have h4pow : 4 * 2 ^ (4 * LL + 4) = 2 ^ (4 * LL + 6) := by
-    rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_add]; ring_nf
-  calc
-    4 * L ^ 4 ≤ 4 * 2 ^ (4 * LL + 4) := Nat.mul_le_mul_left 4 hL4.le
-    _ = 2 ^ (4 * LL + 6) := h4pow
-    _ ≤ 2 ^ L := Nat.pow_le_pow_right (by decide) (by omega)
-    _ ≤ n := h2L
+  obtain ⟨_, _, hlin, h2L, hLlt⟩ := log_params_le hn
+  nat_log
 
 private theorem sharp_r_le_half {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ_ub : ℓ ≤ (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))) :
@@ -322,13 +301,9 @@ private theorem sharp_ball_bound {n : ℕ} (hn : 2 ^ 128 ≤ n) :
   obtain ⟨hL, hLL, hlin, h2L, hLlt⟩ := log_params_le hn
   change 128 ≤ L at hL; change 7 ≤ LL at hLL; change 7 * LL + 15 ≤ L at hlin
   change 2 ^ L ≤ n at h2L; change L < 2 ^ (LL + 1) at hLlt
-  have hL2 := pow_two_log_pow_lt 2 (by decide) hLlt
   have hbase : 2 * (2 * L ^ 2 + 2) + 1 ≤ 2 ^ (2 * LL + 5) := by
-    have h1 : 1 ≤ L ^ 2 := by nlinarith
     have h8 : 2 * (2 * L ^ 2 + 2) + 1 ≤ 8 * L ^ 2 := by nlinarith
-    have hpow : 2 ^ (2 * LL + 5) = 8 * 2 ^ (2 * LL + 2) := by
-      rw [show (8 : ℕ) = 2 ^ 3 by decide, ← pow_add]; ring_nf
-    exact h8.trans (hpow ▸ Nat.mul_le_mul_left 8 hL2.le)
+    nat_log
   have hexp : (2 * LL + 5) * (L / (8 * LL) + 1) + (2 * LL + 3) ≤ L := by
     have h1 : 2 * LL + 5 ≤ 3 * LL := by omega
     have hmul : (2 * LL + 5) * (L / (8 * LL)) ≤ (3 * LL) * (L / (8 * LL)) :=
@@ -344,25 +319,13 @@ private theorem sharp_ball_bound {n : ℕ} (hn : 2 ^ 128 ≤ n) :
     have hdiv38 : 8 * (3 * L / 8) ≤ 3 * L := Nat.mul_div_le (3 * L) 8
     omega
   have hm_pow : 2 ^ (L - (2 * LL + 3)) ≤ (n / L ^ 2) / 2 := by
-    have h2L2 : 2 * L ^ 2 ≤ 2 ^ (2 * LL + 3) := by
-      rw [show 2 ^ (2 * LL + 3) = 2 * 2 ^ (2 * LL + 2) by rw [pow_succ']]
-      exact Nat.mul_le_mul_left 2 hL2.le
-    have hsub : 2 * L ^ 2 * 2 ^ (L - (2 * LL + 3)) ≤ n := by
-      calc
-        2 * L ^ 2 * 2 ^ (L - (2 * LL + 3))
-          ≤ 2 ^ (2 * LL + 3) * 2 ^ (L - (2 * LL + 3)) := Nat.mul_le_mul_right _ h2L2
-        _ = 2 ^ L := by rw [← pow_add]; congr 1; omega
-        _ ≤ n := h2L
     have hL2_pos : 0 < L ^ 2 * 2 := by nlinarith
-    rw [Nat.div_div_eq_div_mul, Nat.le_div_iff_mul_le hL2_pos]
-    linarith
+    rw [Nat.div_div_eq_div_mul]
+    nat_log
   have hpow_g : (2 * (2 * L ^ 2 + 2) + 1) ^ (L / (8 * LL) + 3 - 2) ≤
       2 ^ (L - (2 * LL + 3)) := by
-    calc
-      (2 * (2 * L ^ 2 + 2) + 1) ^ (L / (8 * LL) + 3 - 2)
-        ≤ (2 ^ (2 * LL + 5)) ^ (L / (8 * LL) + 1) := Nat.pow_le_pow_left hbase _
-      _ = 2 ^ ((2 * LL + 5) * (L / (8 * LL) + 1)) := (pow_mul 2 _ _).symm
-      _ ≤ 2 ^ (L - (2 * LL + 3)) := Nat.pow_le_pow_right (by decide) (by omega)
+    rw [show L / (8 * LL) + 3 - 2 = L / (8 * LL) + 1 from rfl]
+    nat_log
   exact hpow_g.trans hm_pow
 
 private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
@@ -434,10 +397,7 @@ private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     have h2L1 : 2 * 2 ^ (L - 1) = 2 ^ L := by rw [← pow_succ']; congr 1; omega
     omega
   have ha_div : (2 : ℝ) ^ (L / 2) ≤ ((n - r + α : ℕ) : ℝ) / α := by
-    have hexp_le : L / 2 + (LL + 1) ≤ L - 1 := by omega
-    have hpow_nat : 2 ^ (L / 2) * α ≤ n - r + α :=
-      (Nat.mul_le_mul_left _ (hα_le_L.trans hLlt.le)).trans
-        ((pow_add 2 (L / 2) (LL + 1)).symm ▸ (Nat.pow_le_pow_right (by decide) hexp_le).trans hnr)
+    have hpow_nat : 2 ^ (L / 2) * α ≤ n - r + α := by nat_log
     rw [le_div_iff₀ (by positivity : (0 : ℝ) < α)]
     exact_mod_cast hpow_nat
   have hpow_choose : (2 : ℝ) ^ ℓ ≤ ((n - r + α).choose α : ℝ) := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModeExp
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 import CslibFrontier.Foundations.Combinatorics.WeightBudget
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -199,11 +200,8 @@ theorem slotBits_le (s d : ℕ) : slotBits s d ≤ Nat.log 2 s / 32768 :=
 
 /-- **The degree bound is at least `s ^ (9/10)`**: `s ^ 9 ≤ Δ ^ 10`. -/
 theorem pow_nine_le_degreeBound_pow_ten (s : ℕ) : s ^ 9 ≤ degreeBound s ^ 10 := by
-  have hs : s < 2 ^ (Nat.log 2 s + 1) := Nat.lt_pow_succ_log_self one_lt_two s
-  calc s ^ 9 ≤ (2 ^ (Nat.log 2 s + 1)) ^ 9 := Nat.pow_le_pow_left hs.le 9
-    _ = 2 ^ (9 * Nat.log 2 s + 9) := by rw [← pow_mul]; ring_nf
-    _ ≤ 2 ^ (10 * (9 * Nat.log 2 s / 10 + 2)) := Nat.pow_le_pow_right two_pos (by omega)
-    _ = degreeBound s ^ 10 := by rw [degreeBound, ← pow_mul, mul_comm]
+  dsimp only [degreeBound]
+  nat_log
 
 /-- A degree `x` with `x ^ 10 ≤ s ^ 9` is at most the degree bound. -/
 theorem le_degreeBound_of_pow_ten_le {x s : ℕ} (h : x ^ 10 ≤ s ^ 9) : x ≤ degreeBound s :=
@@ -211,12 +209,8 @@ theorem le_degreeBound_of_pow_ten_le {x s : ℕ} (h : x ^ 10 ≤ s ^ 9) : x ≤ 
 
 /-- **The degree bound is at most `2 ^ 2 s ^ (9/10)`**: `Δ ^ 10 ≤ 2 ^ 20 s ^ 9`. -/
 theorem degreeBound_pow_ten_le {s : ℕ} (hs : s ≠ 0) : degreeBound s ^ 10 ≤ 2 ^ 20 * s ^ 9 := by
-  have h2 : 2 ^ Nat.log 2 s ≤ s := Nat.pow_log_le_self 2 hs
-  calc degreeBound s ^ 10 = 2 ^ (10 * (9 * Nat.log 2 s / 10) + 20) := by
-        rw [degreeBound, ← pow_mul]; ring_nf
-    _ ≤ 2 ^ (9 * Nat.log 2 s + 20) := Nat.pow_le_pow_right two_pos (by omega)
-    _ = 2 ^ 20 * (2 ^ Nat.log 2 s) ^ 9 := by rw [← pow_mul, ← pow_add]; ring_nf
-    _ ≤ 2 ^ 20 * s ^ 9 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2 9)
+  dsimp only [degreeBound]
+  nat_log
 
 /-- **The degree bound is monotone.** -/
 theorem degreeBound_mono {a b : ℕ} (h : a ≤ b) : degreeBound a ≤ degreeBound b :=
@@ -433,14 +427,9 @@ private theorem sixtyFour_pow (a : ℕ) : 64 ^ (2 * a) = 2 ^ (12 * a) := by
 /-- A power of two is below `M` when it is below `s / 2 ^ (n / 20)`, since `s < M σ` and
 `σ ≤ 2 ^ (n / 20)`. -/
 private theorem two_pow_lt_of {k n s M σ : ℕ} (hk : k + n / 20 ≤ n) (hσ : σ ≤ 2 ^ (n / 20))
-    (h2n : 2 ^ n ≤ s) (hsM : s < M * σ) : 2 ^ k < M := by
-  have : 2 ^ k * σ < M * σ :=
-    calc 2 ^ k * σ ≤ 2 ^ k * 2 ^ (n / 20) := Nat.mul_le_mul_left _ hσ
-      _ = 2 ^ (k + n / 20) := (pow_add _ _ _).symm
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hk
-      _ ≤ s := h2n
-      _ < M * σ := hsM
-  exact Nat.lt_of_mul_lt_mul_right this
+    (h2n : 2 ^ n ≤ s) (hsM : s < M * σ) : 2 ^ k < M :=
+  Nat.lt_of_mul_lt_mul_right (a := σ)
+    (lt_of_le_of_lt (by nat_log : 2 ^ k * σ ≤ 2 ^ n) (h2n.trans_lt hsM))
 
 /-- The interpolation points: `M (2 L - 1) + 1 ≤ 2 ^ (n / 8 + n + a + 2)`. -/
 private theorem points_le_of {M a C s n : ℕ} (hM1 : 1 ≤ M) (hM : M ≤ C * s)
@@ -481,24 +470,20 @@ private theorem precisionBound_le_sq_of {C s d : ℕ} (hd : d ≤ Nat.log 2 s) (
     (h : 50 * C * (Nat.log 2 s + 1) ^ 2 ≤ 2 ^ (Nat.log 2 s / 2)) :
     precisionBound C s d ≤ s ^ 2 := by
   set n := Nat.log 2 s
-  have h2n : 2 ^ n ≤ s := Nat.pow_log_le_self 2 hs
-  have hpow : 2 ^ prefixBits s d ≤ 2 ^ (n / 32768) :=
-    Nat.pow_le_pow_right two_pos (prefixBits_le s d)
   have hfac : C * (n + 1 + d * (8 * n + 40)) ≤ 50 * C * (n + 1) ^ 2 := by
     have h1 : d * (8 * n + 40) ≤ n * (8 * n + 40) := Nat.mul_le_mul_right _ hd
     have h2 := one_add_mul_le_sq n
     calc C * (n + 1 + d * (8 * n + 40)) ≤ C * (50 * (n + 1) ^ 2) :=
           Nat.mul_le_mul_left _ (by omega)
       _ = 50 * C * (n + 1) ^ 2 := by ring
-  calc precisionBound C s d ≤ C * s * 2 ^ prefixBits s d * (n + 1 + d * (8 * n + 40)) :=
-        precisionBound_le C s d
-    _ = s * (C * (n + 1 + d * (8 * n + 40))) * 2 ^ prefixBits s d := by ring
-    _ ≤ s * 2 ^ (n / 2) * 2 ^ (n / 32768) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ (hfac.trans h)) hpow
-    _ = s * 2 ^ (n / 2 + n / 32768) := by rw [mul_assoc, ← pow_add]
-    _ ≤ s * 2 ^ n := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by omega))
-    _ ≤ s * s := Nat.mul_le_mul_left _ h2n
-    _ = s ^ 2 := (sq s).symm
+  have := hfac.trans h
+  have := prefixBits_le s d
+  have hps : C * (n + 1 + d * (8 * n + 40)) * 2 ^ prefixBits s d ≤ s := by
+    dsimp only [n]
+    nat_log
+  exact ((precisionBound_le C s d).trans_eq (by ring :
+    _ = s * (C * (n + 1 + d * (8 * n + 40)) * 2 ^ prefixBits s d))).trans
+    ((Nat.mul_le_mul_left s hps).trans_eq (sq s).symm)
 
 /-- The certificate at one active call, from the asymptotic inequalities at `λ = ⌊log₂ s⌋`. -/
 private theorem activeBounds_of {C s d M p : ℕ} (hA : Active C s d M p)
@@ -570,27 +555,18 @@ private theorem activeBounds_of {C s d M p : ℕ} (hA : Active C s d M p)
     have := two_pow_lt_of (k := 3 + 9 * Nat.log 2 s / 10 + 24 * slotBits s d) (by omega)
       hσpow h2n hsM
     rw [degreeBound, sixtyFour_pow]
-    calc 2 * 2 ^ (9 * Nat.log 2 s / 10 + 2) * (2 ^ (12 * slotBits s d)) ^ 2
-        = 2 ^ (3 + 9 * Nat.log 2 s / 10 + 24 * slotBits s d) := by
-          rw [← pow_mul, ← pow_succ', ← pow_add]; ring_nf
-      _ ≤ M := this.le
+    nat_log
   · -- `L D_arr ≤ M`.
     have := two_pow_lt_of (k := 13 * slotBits s d) (by omega) hσpow h2n hsM
-    rw [sixtyFour_pow, ← pow_add]
-    calc 2 ^ (slotBits s d + 12 * slotBits s d) = 2 ^ (13 * slotBits s d) := by ring_nf
-      _ ≤ M := this.le
+    rw [sixtyFour_pow]
+    nat_log
   · -- `2 L ≤ Δ`.
-    rw [degreeBound, ← pow_succ']
-    exact Nat.pow_le_pow_right two_pos (by omega)
+    rw [degreeBound]
+    nat_log
   · -- Interpolation points.
-    exact hpoints.trans (Nat.pow_le_pow_right two_pos (by omega))
+    nat_log
   · -- The polynomial branching factor.
-    calc 2 * 2 ^ slotBits s d * (M * (2 * 2 ^ slotBits s d - 1) + 1) * 64
-        ≤ 2 * 2 ^ slotBits s d * 2 ^ (Nat.log 2 s / 8 + Nat.log 2 s + slotBits s d + 2) * 64 :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hpoints)
-      _ = 2 ^ (Nat.log 2 s / 8 + Nat.log 2 s + 2 * slotBits s d + 9) := by
-          rw [show (64 : ℕ) = 2 ^ 6 by norm_num, ← pow_succ', ← pow_add, ← pow_add]; ring_nf
-      _ ≤ 2 ^ (2 * Nat.log 2 s) := Nat.pow_le_pow_right two_pos (by omega)
+    nat_log
   · -- Children's precisions.
     exact nodePrecision_le_of hA.precision_le hh hu1 huM hMCs
   · -- (D.11).
