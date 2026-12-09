@@ -17,6 +17,7 @@ import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Powerset
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Diffie–Hellman Private Set Intersection (`DH-PSI`)
@@ -308,52 +309,19 @@ end Algebra
 
 section Privacy
 
-private theorem exists_perm_image_eq {α : Type*} [Finite α] [DecidableEq α]
-    {S₁ S₂ : Finset α} (hcard : S₁.card = S₂.card) :
-    ∃ π : Equiv.Perm α, S₁.image π = S₂ := by
-  let _ : Fintype α := Fintype.ofFinite α
-  have hsub : Fintype.card {a : α // a ∈ S₁} = Fintype.card {a : α // a ∈ S₂} := by
-    simpa only [Fintype.card_coe] using hcard
-  have hcompl : Fintype.card {a : α // a ∉ S₁} = Fintype.card {a : α // a ∉ S₂} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe, hcard]
-  let e₁ := Fintype.equivOfCardEq hsub
-  let e₂ := Fintype.equivOfCardEq hcompl
-  let π : Equiv.Perm α :=
-    (Equiv.sumCompl (· ∈ S₁)).symm.trans ((Equiv.sumCongr e₁ e₂).trans (Equiv.sumCompl (· ∈ S₂)))
-  refine ⟨π, ?_⟩
-  ext b
-  simp only [Finset.mem_image]
-  constructor
-  · rintro ⟨a, ha, rfl⟩
-    have hsymm : (Equiv.sumCompl (· ∈ S₁)).symm a = Sum.inl ⟨a, ha⟩ :=
-      (Equiv.sumCompl (· ∈ S₁)).symm_apply_eq.mpr rfl
-    simp only [π, Equiv.trans_apply, hsymm, Equiv.sumCongr_apply, Sum.map_inl]
-    exact (e₁ ⟨a, ha⟩).property
-  · intro hb
-    refine ⟨(e₁.symm ⟨b, hb⟩).val, (e₁.symm ⟨b, hb⟩).property, ?_⟩
-    have hsymm : (Equiv.sumCompl (· ∈ S₁)).symm (e₁.symm ⟨b, hb⟩).val =
-        Sum.inl (e₁.symm ⟨b, hb⟩) :=
-      (Equiv.sumCompl (· ∈ S₁)).symm_apply_eq.mpr rfl
-    simp [π, hsymm]
-
-private theorem card_subtype_notMem_eq_card_sdiff {α : Type*} [DecidableEq α] (A B : Finset α) :
-    (B.subtype (· ∉ A)).card = (B \ A).card := by
-  refine Finset.card_bij (fun x _ => x.val) (fun x hx => ?_) (fun _ _ _ _ h => Subtype.ext h)
-    (fun y hy => ?_)
-  · simp only [Finset.mem_subtype] at hx
-    exact Finset.mem_sdiff.mpr ⟨hx, x.property⟩
-  · obtain ⟨hyB, hyA⟩ := Finset.mem_sdiff.mp hy
-    exact ⟨⟨y, hyA⟩, Finset.mem_subtype.mpr hyB, rfl⟩
-
-private theorem exists_perm_fixing_image_eq {α : Type*} [Finite α] [DecidableEq α]
+private theorem exists_perm_fixing_image_eq {α : Type*} [DecidableEq α]
     {A B₁ B₂ : Finset α} (hinter : A ∩ B₁ = A ∩ B₂) (hcard : B₁.card = B₂.card) :
     ∃ π : Equiv.Perm α, (∀ a ∈ A, π a = a) ∧ B₁.image π = B₂ := by
-  let S₁ : Finset {x : α // x ∉ A} := B₁.subtype (· ∉ A)
-  let S₂ : Finset {x : α // x ∉ A} := B₂.subtype (· ∉ A)
   have hsdiff : (B₁ \ A).card = (B₂ \ A).card := by finset_card
-  obtain ⟨π', hπ'⟩ := exists_perm_image_eq
-    ((card_subtype_notMem_eq_card_sdiff A B₁).trans
-      (hsdiff.trans (card_subtype_notMem_eq_card_sdiff A B₂).symm))
+  have hsub (B : Finset α) : (B.subtype (· ∉ A)).card = (B \ A).card := by
+    rw [Finset.card_subtype]
+    refine congrArg Finset.card ?_
+    ext x
+    simp [Finset.mem_sdiff]
+  obtain ⟨π', hπ'⟩ := Equiv.Perm.exists_map_finset_eq (B₁.subtype (· ∉ A)) (B₂.subtype (· ∉ A))
+    ((hsub B₁).trans (hsdiff.trans (hsub B₂).symm))
+  have hπ'_img : (B₁.subtype (· ∉ A)).image π' = B₂.subtype (· ∉ A) := by
+    simpa only [Finset.map_eq_image, Equiv.coe_toEmbedding] using hπ'
   let π : Equiv.Perm α := Equiv.Perm.ofSubtype π'
   refine ⟨π, fun a ha => Equiv.Perm.ofSubtype_apply_of_not_mem π' (not_not.mpr ha), ?_⟩
   ext b
@@ -364,14 +332,14 @@ private theorem exists_perm_fixing_image_eq {α : Type*} [Finite α] [DecidableE
     · rw [Equiv.Perm.ofSubtype_apply_of_not_mem π' (not_not.mpr haA)]
       exact (Finset.mem_inter.mp (hinter ▸ Finset.mem_inter.mpr ⟨haA, haB₁⟩)).right
     · have hm : π' ⟨a, haA⟩ ∈ B₂.subtype (· ∉ A) :=
-        hπ' ▸ Finset.mem_image_of_mem π' (Finset.mem_subtype.mpr haB₁)
+        hπ'_img ▸ Finset.mem_image_of_mem π' (Finset.mem_subtype.mpr haB₁)
       simpa only [π, Equiv.Perm.ofSubtype_apply_of_mem π' haA, Finset.mem_subtype] using hm
   · intro hbB₂
     by_cases hbA : b ∈ A
     · refine ⟨b, (Finset.mem_inter.mp (hinter.symm ▸ Finset.mem_inter.mpr ⟨hbA, hbB₂⟩)).right, ?_⟩
       exact Equiv.Perm.ofSubtype_apply_of_not_mem π' (not_not.mpr hbA)
     · have hm : ⟨b, hbA⟩ ∈ (B₁.subtype (· ∉ A)).image π' :=
-        hπ' ▸ Finset.mem_subtype.mpr hbB₂
+        hπ'_img ▸ Finset.mem_subtype.mpr hbB₂
       obtain ⟨⟨a, haA⟩, haS₁, haeq⟩ := Finset.mem_image.mp hm
       refine ⟨a, Finset.mem_subtype.mp haS₁, ?_⟩
       simp [π, Equiv.Perm.ofSubtype_apply_of_mem π' haA, haeq]
@@ -472,9 +440,11 @@ theorem map_clientRound1_embedding [Nonempty (X ↪ G)] (α : (ZMod q)ˣ) (A : F
     exact (Finset.card_le_univ A).trans (Fintype.card_le_of_injective _ H₀.injective))
   refine PMF.pmf_eq_uniformOfFinset_of_ite_const hP (c := ν S₀) fun S => ?_
   split_ifs with hS
-  · obtain ⟨π, hπ⟩ := exists_perm_image_eq
+  · obtain ⟨π, hπ_map⟩ := Equiv.Perm.exists_map_finset_eq S₀ S
       ((Finset.card_image_of_injective A H₀.injective).trans
         (Finset.mem_powersetCard.mp hS).right.symm)
+    have hπ : S₀.image π = S := by
+      simpa only [Finset.map_eq_image, Equiv.coe_toEmbedding] using hπ_map
     conv_lhs =>
       dsimp only [ν]
       rw [← PMF.uniformOfFintype_map_equiv ((Equiv.refl X).embeddingCongr π), PMF.map_comp]
@@ -485,8 +455,7 @@ theorem map_clientRound1_embedding [Nonempty (X ↪ G)] (α : (ZMod q)ˣ) (A : F
       simp
     have heq : (S = (A.image H).image π) ↔ (S₀ = A.image H) := by
       rw [← hπ]
-      exact ⟨fun h => (Finset.image_injective π.injective h.symm).symm,
-        fun h => by dsimp only [S₀] at h; rw [h]⟩
+      exact ⟨fun h => (Finset.image_injective π.injective h.symm).symm, fun h => by rw [h]⟩
     rw [Function.comp_apply, himg]
     by_cases h0 : S₀ = A.image H
     · simp [h0, heq.mpr h0]

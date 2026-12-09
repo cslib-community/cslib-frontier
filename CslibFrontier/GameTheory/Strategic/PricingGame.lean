@@ -12,12 +12,12 @@ public import Mathlib.Geometry.Convex.Set
 public import Mathlib.MeasureTheory.Function.L1Space.Integrable
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Probability.Minimax
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -187,15 +187,6 @@ private theorem sum_weights_eq_one {α : Type*} (σ : Convexity.StdSimplex ℝ �
     ∑ a ∈ σ.weights.support, σ.weights a = 1 :=
   σ.total
 
-private theorem sum_mul_le_of_forall_le {α : Type*} (σ : Convexity.StdSimplex ℝ α) (f : α → ℝ)
-    (v : ℝ) (hle : ∀ a, f a ≤ v) : σ.weights.sum (fun a w => w * f a) ≤ v :=
-  calc
-    σ.weights.sum (fun a w => w * f a)
-        = ∑ a ∈ σ.weights.support, σ.weights a * f a := rfl
-    _ ≤ ∑ a ∈ σ.weights.support, σ.weights a * v :=
-        Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hle a) (σ.weights_nonneg a)
-    _ = v := by rw [← Finset.sum_mul, sum_weights_eq_one, one_mul]
-
 /-- Pure-deviation optimality is equivalent to optimality against all finitely supported mixed
 deviations. -/
 theorem isFiniteMixedNash_iff_mixedDev (σ₁ σ₂ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1)) :
@@ -206,8 +197,8 @@ theorem isFiniteMixedNash_iff_mixedDev (σ₁ σ₂ : Convexity.StdSimplex ℝ (
           expectedPayoff₂ σ₁ σ₂' ≤ expectedPayoff₂ σ₁ σ₂ := by
   constructor
   · rintro ⟨h₁, h₂⟩
-    exact ⟨fun σ₁' => sum_mul_le_of_forall_le σ₁' (fun x => expectedPayoff₁Pure x σ₂) _ h₁,
-      fun σ₂' => sum_mul_le_of_forall_le σ₂' (expectedPayoff₂Pure σ₁) _ h₂⟩
+    exact ⟨fun σ₁' => σ₁'.sum_mul_le_of_forall_le fun x _ => h₁ x,
+      fun σ₂' => σ₂'.sum_mul_le_of_forall_le fun y _ => h₂ y⟩
   · rintro ⟨h₁, h₂⟩
     refine ⟨fun x => ?_, fun y => ?_⟩
     · simpa [expectedPayoff₁, Convexity.StdSimplex.single] using

@@ -2000,8 +2000,7 @@ theorem twoPassValPermProg_framedTriple {w cR cW : ℕ} {s₀ : Memory.State}
         ∀ i, nV i t = oV i s₀ := by
   have hbd := ha.bounds
   have hfit_len : Fits w a.len := ha.len_lt.trans_le (Nat.pow_le_pow_right two_pos ha.ptrBits_le)
-  have hfit_dw : Fits w a.doneWords := hwf.frontier_fits.of_le (by omega)
-  have hfill := fillConstProg_spec hwf (Nat.two_pow_pos w) hfit_dw hbd.2.2
+  have hfill := fillConstProg_spec hwf (Nat.two_pow_pos w) (by fits) hbd.2.2
   obtain ⟨r₁, s₁, hr₁, hs₁, hfill_eq, hmod₁, hfr₁, hwf₁, hzero₁⟩ :=
     Memory.FramedTriple.exists_eq hfill
   obtain ⟨hsafe_open, hft_open, hcyc_inv0⟩ :=
@@ -3911,10 +3910,9 @@ private theorem buildNextPrevMerge_init_inv {w : ℕ} {s₀ : Memory.State} {e :
       (fun _ t => t = s₂) ∧
     MergeInv w e s₀ oldKey newKey oldIdx newIdx (po0, 0) s₂ := by
   have hbd := hv.bounds
-  have hfit_pw : Fits w e.ptrWords := hwf.frontier_fits.of_le (by omega)
-  have hfn := fillConstProg_spec hwf (Nat.two_pow_pos w) hfit_pw hbd.2.2.1
+  have hfn := fillConstProg_spec hwf (Nat.two_pow_pos w) (by fits) hbd.2.2.1
   obtain ⟨_, s₁, _, hs₁, hfn_eq, hmod₁, hfr₁, hwf₁, hzero₁⟩ := Memory.FramedTriple.exists_eq hfn
-  have hfp := fillConstProg_spec hwf₁ (Nat.two_pow_pos w) hfit_pw (hfr₁ ▸ hbd.2.2.2)
+  have hfp := fillConstProg_spec hwf₁ (Nat.two_pow_pos w) (by fits) (hfr₁ ▸ hbd.2.2.2)
   obtain ⟨_, s₂, _, hs₂, hfp_eq, hmod₂, hfr₂, hwf₂, hzero₂⟩ := Memory.FramedTriple.exists_eq hfp
   let po0 := if e.newLen = 0 then e.oldLen else 0
   have hmod₀₂ : Memory.Modifies e.outReg s₀ s₂ :=
@@ -4055,24 +4053,15 @@ private theorem realizes_mergeStepProg :
     simp only [hcs_rw] at *
     rw [hw] at *
     first
-    | exact hfit_len.of_le ((Nat.succ_le_of_lt hpo).trans hv.oldLen_le)
-    | exact hfit_len.of_le ((Nat.succ_le_of_lt hpn).trans hv.newLen_le)
+    | fits [hv.oldLen_le, hv.newLen_le]
     | exact ⟨e.oldLen, rfl, hv.w_pos, hv.keyBits_le, hpo, hmem.frontier_fits.of_le (hbd.1 ho_pos).1⟩
     | exact ⟨e.newLen, rfl, hv.w_pos, hv.keyBits_le, hpn,
         hmem.frontier_fits.of_le (hbd.2.1 hn_pos).1⟩
     | exact ⟨e.oldLen, rfl, hv.w_pos, hv.idxBits_le, hpo, hmem.frontier_fits.of_le (hbd.1 ho_pos).2⟩
     | exact ⟨e.newLen, rfl, hv.w_pos, hv.idxBits_le, hpn,
         hmem.frontier_fits.of_le (hbd.2.1 hn_pos).2⟩
-    | exact ⟨e.len, rfl, hv.w_pos, hv.ptrBits_le, hin,
-        hmem.frontier_fits.of_le (by
-          rw [← hv.ptrWords_eq]
-          exact hbd.2.2.2)⟩
-    | exact ⟨e.len, rfl, hv.w_pos, hv.ptrBits_le, hio,
-        hmem.frontier_fits.of_le (by
-          rw [← hv.ptrWords_eq]
-          exact hbd.2.2.1)⟩
-    | exact hfit_len.of_le (Nat.succ_le_of_lt hio)
-    | exact hfit_len.of_le (Nat.succ_le_of_lt hin)
+    | exact ⟨e.len, rfl, hv.w_pos, hv.ptrBits_le, hin, by fits [hv.ptrWords_eq, hbd.2.2.2]⟩
+    | exact ⟨e.len, rfl, hv.w_pos, hv.ptrBits_le, hio, by fits [hv.ptrWords_eq, hbd.2.2.1]⟩
 
 private theorem mergeStep_preserves_ft {w : ℕ} {e : NextPrevMergeEnv} {s : Memory.State}
     {st : ℕ × ℕ} (hsafe : mergeStepSafe w (e, st) s) (hwf : Memory.WellFormed w s) :
@@ -4184,13 +4173,9 @@ theorem realizes_buildNextPrevMergeProg :
   all_goals
     obtain ⟨hv, hio, hin⟩ := h
     have hbd := hv.bounds
-    have hfit_pw : Fits w d.ptrWords := hmem.frontier_fits.of_le (by omega)
-    have hfit_len : Fits w d.len := hv.len_lt.trans_le (Nat.pow_le_pow_right two_pos hv.ptrBits_le)
-    have hfn := fillConstProg_spec hmem (Nat.two_pow_pos w) hfit_pw hbd.2.2.1
+    have hfn := fillConstProg_spec hmem (Nat.two_pow_pos w) (by fits) hbd.2.2.1
     obtain ⟨_, s₁, _, hs₁, _, hmod₁, hfr₁, hwf₁, _⟩ := Memory.FramedTriple.exists_eq hfn
-    have hfp := fillConstProg_spec hwf₁ (Nat.two_pow_pos w) hfit_pw (by
-      rw [hfr₁]
-      exact hbd.2.2.2)
+    have hfp := fillConstProg_spec hwf₁ (Nat.two_pow_pos w) (by fits) (hfr₁ ▸ hbd.2.2.2)
     obtain ⟨_, s₂, _, hs₂, _, hmod₂, hfr₂, hwf₂, _⟩ := Memory.FramedTriple.exists_eq hfp
     have hmod₀₂ : Memory.Modifies d.outReg s s₂ :=
       (hmod₁.mono (fun x hx => Or.inl (by simpa [NextPrevMergeEnv.nextReg] using hx))).trans

@@ -156,12 +156,9 @@ private theorem run {w s count : ℕ} (x : Data 14) (fields : Fin count → BitS
     exact ExecWithin.loop_exit (by simp [Cond.Holds, hCount, hZero])
   | succ count ih =>
     have hSpan : (count + 1) * s = count * s + s := Nat.succ_mul count s
-    have hSrc : Fits w (x.regs source + s) := hSpace.of_le (by omega)
-    have hDst : Fits w (x.regs target + 1) := hSpace.of_le (by omega)
     have hRem : 0 < x.regs remaining := by omega
-    have hSub : Fits w (x.regs remaining - 1) := hSpace.of_le (by omega)
     obtain ⟨step, hStep, hs, hd, hn, hw, hz, ho, hm⟩ := one_exec x (fields 0) hTwo hWidth hSize
-      hOne hSrc hDst hRem hSub (fun j => by
+      hOne (by fits) (by fits) hRem (by fits) (fun j => by
         have hr := hRead 0 j
         simpa only [Fin.val_zero, Nat.zero_mul, Nat.add_zero] using hr)
     have hReadTail (i : Fin count) (j : Fin s) :
