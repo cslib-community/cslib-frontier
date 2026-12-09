@@ -862,20 +862,21 @@ private theorem integral_sub_eq_zero_of_not_integrable {α : Type*} [MeasurableS
   integral_undef fun hsub => hF ((hsub.add hG).congr
     (Filter.Eventually.of_forall fun _ => sub_add_cancel _ _))
 
-private theorem integrable_sellerCost {ι : Type*} [Fintype ι] {μ : ι → Measure ℝ}
-    [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) {v₀ : ℝ} (hv₀ : 0 ≤ v₀)
+/-- Integrability of the seller's reservation cost `v ↦ v₀ * ∑ i, x v i` for any measurable
+allocation bounded almost everywhere by `1` in each coordinate. -/
+theorem integrable_sellerCost {ι : Type*} [Fintype ι] {μ : ι → Measure ℝ}
+    [∀ i, IsFiniteMeasure (μ i)] (v₀ : ℝ)
     {x : (ι → ℝ) → ι → ℝ} (hx : ∀ i, Measurable fun v => x v i)
-    (hB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1) :
+    (hB : ∀ᵐ v ∂Measure.pi μ, ∀ i, |x v i| ≤ 1) :
     Integrable (fun v : ι → ℝ => v₀ * ∑ i, x v i) (Measure.pi μ) := by
   refine Integrable.of_bound
     (measurable_const.mul (Finset.measurable_sum _ fun i _ => hx i)).aestronglyMeasurable
-    (v₀ * Fintype.card ι) ?_
-  filter_upwards [ae_nonneg hμ] with v hv
-  rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hv₀]
-  refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans ?_) hv₀
+    (|v₀| * Fintype.card ι) ?_
+  filter_upwards [hB] with v hv
+  rw [Real.norm_eq_abs, abs_mul]
+  refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans ?_) (abs_nonneg v₀)
   simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] using
-    Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hB v hv i
+    Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hv i
 
 /-- **Optimal single-item auction with seller reservation value `v₀ ≥ 0` under regularity**
 ([HartlineKarlin2007], Exercise 13.1, p. 360).
@@ -913,10 +914,12 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     fun v hv => abs_le_one_of_mem_singleItemSimplex (hMX v hv)
   have hB_R : ∀ v, 0 ≤ v → ∀ i : ι, |reserveAllocation φ₀ v i| ≤ 1 := fun v _ i => by
     obtain h | h := reserveAllocation_binary φ₀ v i <;> simp [h]
-  have hc_M := integrable_sellerCost (fun _ : ι => hμ) hv₀ hMm hB_M
+  have hc_M :=
+    integrable_sellerCost v₀ hMm ((ae_nonneg fun _ : ι => hμ).mono fun v hv => hB_M v hv)
   have hRm : ∀ i : ι, Measurable fun v : ι → ℝ => reserveAllocation φ₀ v i :=
     fun i => measurable_reserveAllocation (hμ.measurable_virtualValue.sub measurable_const) i
-  have hc_R := integrable_sellerCost (fun _ : ι => hμ) hv₀ hRm hB_R
+  have hc_R :=
+    integrable_sellerCost v₀ hRm ((ae_nonneg fun _ : ι => hμ).mono fun v hv => hB_R v hv)
   have hdsic_R := myerson_isDSIC (isMonotone_reserveAllocation (ι := ι) hφ₀_mono)
   have heq_R := hdsic_R.integral_profit_eq_virtualSurplus_sub_cost
     (myerson_isNormalized _) (fun _ => hμ) hRm hB_R (c := fun y => v₀ * ∑ i, y i) hc_R

@@ -67,13 +67,13 @@ private theorem pass_exec {w b s d : ℕ} (xs : List ℕ) (x : Data 16)
       Modifies (Block.mk d xs.length).footprint x.mem y.mem := by
   apply WP.exists_execWithin
   unfold pass advance
-  wram_exec
+  wram_exec *
   wram_call (Scan.exec (s := s) (d := d) (b := b) (t := 0) xs [] _
-    (by wram_simp; exact hn) (by wram_simp; exact hs) (by wram_simp; exact hd)
-    (by wram_simp; exact hb) (by wram_simp) (by wram_simp; exact ho) (by wram_simp; exact h2)
+    (by wram_simp [hn]) (by wram_simp [hs]) (by wram_simp [hd])
+    (by wram_simp [hb]) (by wram_simp) (by wram_simp [ho]) (by wram_simp [h2])
     (by wram_simp; rfl) hmem (Block.holdsList_nil _ _) hwords
     (by simpa using length_select_le b 0 xs) hdisj hsfit hdfit) with y ⟨hym, hysrc, hyout, hyf⟩
-  wram_exec
+  wram_exec *
   wram_call (Scan.exec (s := s) (d := d) (b := b) (t := 1) xs (select b 0 xs) _
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp)
     (by regs_frame) (by regs_frame) (by wram_simp; exact hyout) hysrc
@@ -115,25 +115,23 @@ theorem exec {w base keyBits : ℕ} (xs : List ℕ) (x : Data 16)
     obtain ⟨z, he, hzm, hzs, hzd, hzb, hzf⟩ := pass_exec (passes (y.regs bit) xs) y
       (hyn.trans hl.symm) rfl rfl rfl hyo hy2 hym
       (fun v hv => hwords v ((passes_perm _ _).mem_iff.mp hv)) (by rw [hl]; omega)
-      (hfit.of_le (by rw [hl]; omega)) (hfit.of_le (by rw [hl]; omega))
-      (hbits.of_le (by omega)) (h2.of_le (by omega))
+      (by fits [hl]) (by fits [hl]) (by fits) (by fits)
     refine ⟨z, by simpa only [hl] using he, ⟨by regs_frame, by regs_frame, by regs_frame,
       by regs_frame, ?_, by rw [hzs, passes]; exact hzm, fun a hnot => ?_⟩, hzb⟩
     · rw [hzs, hzd]; exact hyp.symm.imp And.symm And.symm
     · refine (hzf a fun ha => hnot ?_).trans (hyf a hnot)
       simp only [Block.mem_footprint, Block.Owns, hl] at ha ⊢
       omega
-  let x₀ := ((x.set one 1).set two 2).set bit 0
-  have hx₀ : P (x₀.regs bit) x₀ := by
-    refine ⟨by regs_frame, by regs_frame, by simp +decide [x₀], by simp +decide [x₀],
-      Or.inl ⟨by regs_frame, by regs_frame⟩, ?_, Modifies.refl _ _⟩
-    simpa +decide [x₀, passes, hs] using hmem
-  obtain ⟨y, he, ⟨_, _, _, _, hyp, hym, hyf⟩, _⟩ := ExecWithin.loop_count P
-    (fun _ ⟨_, hbits, _⟩ => hbits) hbody (by simp [x₀]) hx₀
-  have hinit : ExecWithin (B := .standard) w (ram[ one ← #1; two ← #2; bit ← #0 ]) x x₀ 3 := by
-    wram_exec
-  refine ⟨y, (hinit.seq he).mono (by simp +decide [timeBound, n, x₀, Nat.add_assoc]; omega), hym,
-    (passes_correct keyBits xs hkeys).1, (passes_correct keyBits xs hkeys).2,
-    hyp.imp And.left And.left, hyf⟩
+  refine WP.exists_execWithin ?_
+  wram_exec * [code]
+  refine WP.of_spec (ExecWithin.loop_count P (fun _ ⟨_, hbits, _⟩ => hbits) hbody
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨by wram_simp [hn, n], by wram_simp [hb], by wram_simp, by wram_simp,
+      Or.inl ⟨by wram_simp [hs], by wram_simp [hd, n]⟩,
+      by wram_simp [passes, hs]; exact hmem, Modifies.refl _ _⟩)
+    fun y ⟨⟨_, _, _, _, hyp, hym, hyf⟩, _⟩ =>
+      ⟨by simp +decide [timeBound, n, Nat.add_assoc], hym,
+        (passes_correct keyBits xs hkeys).1, (passes_correct keyBits xs hkeys).2,
+        hyp.imp And.left And.left, hyf⟩
 
 end Cslib.Algorithms.WordRAM.RadixSort

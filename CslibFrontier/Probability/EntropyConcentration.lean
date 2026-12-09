@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Probability.Concentration
 public import CslibFrontier.Probability.Entropy
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -105,8 +105,7 @@ theorem pi_conditional_mass_gt (joint : ∀ i, PMF (α i × β i))
       Real.exp (-2 * ε ^ 2 / (Fintype.card ι * bound ^ 2)) := by
   dsimp only
   rw [PMF.toOuterMeasure_map_apply]
-  refine (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-    ((pi joint).toOuterMeasure_mono fun outcome ⟨hlarge, houtcome⟩ => ?_)).trans
+  refine (toOuterMeasure_toReal_mono_on_support (pi joint) fun outcome houtcome hlarge => ?_).trans
     (pi_sum_conditionalSurprisal_le joint hbound hmass hε)
   have hobserved : (fun i => (outcome i).1) ∈ (pi fun i => (joint i).map Prod.fst).support := by
     rw [pi_map]

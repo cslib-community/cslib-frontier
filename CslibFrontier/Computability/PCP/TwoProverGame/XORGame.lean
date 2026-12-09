@@ -114,12 +114,9 @@ private theorem reindex_euclideanSpace_inner {α β : Type*} [Fintype α] [Finty
 
 private theorem hermitian_quadForm_eq_ofReal_re {α : Type*} [Fintype α]
     {H : Matrix α α ℂ} (hH : H.IsHermitian) (x : α → ℂ) :
-    star x ⬝ᵥ (H *ᵥ x) = ((star x ⬝ᵥ (H *ᵥ x)).re : ℂ) := by
-  have hself : star (star x ⬝ᵥ (H *ᵥ x)) = star x ⬝ᵥ (H *ᵥ x) := by
-    conv_lhs => rw [star_dotProduct, star_star, star_mulVec, hH.eq, ← dotProduct_mulVec]
-  have him := congrArg Complex.im hself
-  simp only [Complex.star_def, Complex.conj_im] at him
-  exact Complex.ext (Complex.ofReal_re _).symm (by rw [Complex.ofReal_im]; linarith)
+    star x ⬝ᵥ (H *ᵥ x) = ((star x ⬝ᵥ (H *ᵥ x)).re : ℂ) :=
+  Complex.ext (Complex.ofReal_re _).symm <| by
+    rw [Complex.ofReal_im, Matrix.isHermitian_iff_im_dotProduct_mulVec_eq_zero_of_complex.mp hH x]
 
 /-- **Tsirelson's correspondence, `(1) ⇒ (2)`** ([Cirel'son][Cirelson1980];
 [Cleve, Høyer, Toner, Watrous, §5.3, Theorem 4][CleveHoyerTonerWatrous2004]): `±1` observables

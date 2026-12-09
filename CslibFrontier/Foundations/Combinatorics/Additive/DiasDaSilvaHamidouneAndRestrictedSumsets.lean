@@ -271,12 +271,9 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
     rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
     rfl
   have hP_deg_le : P.totalDegree ≤ t.degree := by
-    rw [hP_split, ht_deg]
-    have := Nat.mul_le_mul_left N hL
     rcases hrem_deg with rfl | hlt
-    · simp only [zero_mul, add_zero]
-      total_degree
-    · total_degree
+    · total_degree [hP_split, ht_deg, zero_mul, add_zero]
+    · total_degree [hP_split, ht_deg]
   have hP_deg_ge : t.degree ≤ P.totalDegree :=
     MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hP_coeff)
   have hP_deg : P.totalDegree = t.degree := le_antisymm hP_deg_le hP_deg_ge
@@ -698,9 +695,7 @@ theorem factorial_mul_coeff_weighted_sum_pow_mul_vandermonde {R : Type*} [CommRi
 
 private theorem totalDegree_vandermondeMvPoly_le (R : Type*) [CommRing R] (k : ℕ) :
     (vandermondeMvPoly R k).totalDegree ≤ k.choose 2 := by
-  rw [vandermondeMvPoly_eq_sum_perm]
-  total_degree
-  exact (sum_perm_val_eq_choose_two _).le
+  total_degree [vandermondeMvPoly_eq_sum_perm, sum_perm_val_eq_choose_two]
 
 private theorem coeff_id_vandermondeMvPoly (R : Type*) [CommRing R] (k : ℕ) :
     (vandermondeMvPoly R k).coeff (Finsupp.equivFunOnFinite.symm fun i : Fin k => i.val) = 1 := by
@@ -1740,12 +1735,9 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
         hP₁_sq_coeff]
       exact mul_ne_zero (pow_ne_zero _ (by norm_num)) hk
     have hP_deg_le : P.totalDegree ≤ t.degree := by
-      rw [hP_split, ht_deg]
-      refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-      · exact (MvPolynomial.totalDegree_pow P₁ 2).trans (by omega)
-      · by_cases hR0 : R = 0
-        · simp [hR0]
-        · exact (hrem_deg hR0).le
+      by_cases hR0 : R = 0
+      · total_degree [hP_split, ht_deg, hR0, mul_zero, add_zero]
+      · total_degree [hP_split, ht_deg, (hrem_deg hR0).le]
     have hP_deg : P.totalDegree = t.degree :=
       le_antisymm hP_deg_le
         (MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hP_coeff))

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Finsupp.Weight
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Finsupp.Multiset
 
 /-!
@@ -184,10 +185,9 @@ theorem exists_isProof_monomial_mul {F : List (MvPolynomial V R)}
     · simp only [size_cons, map_add, Finsupp.degree_single, Nat.add_mul, Nat.one_mul] at hs ⊢
       lia
     · rw [degree_cons, max_le_iff, ← heq]
-      refine ⟨(totalDegree_mul _ _).trans
-        ((Nat.add_le_add_right (totalDegree_monomial_le _ _) _).trans_eq (Nat.add_comm _ _)), ?_⟩
+      refine ⟨by total_degree, ?_⟩
       rw [map_add, Finsupp.degree_single]
-      exact hd.trans (Nat.add_le_add_left (Nat.le_add_left _ _) _)
+      omega
 
 /-- Derive the nonzero sum `∑ i ∈ t, C (a i) * p i` in one PC proof of degree at most `d`
 and size at most `(∑ i ∈ t, w i) ^ 2 + ∑ i ∈ t, c i`, given support bounds `w i`
@@ -230,8 +230,7 @@ theorem exists_isProof_sum {ι : Type*} {F : List (MvPolynomial V R)}
       simp only [one_mul, pow_two, Nat.add_mul, Nat.mul_add] at this ⊢
       omega
     obtain ⟨ls, hls, hmem, hs, hd⟩ := hp i (Finset.mem_insert_self i t) hpi
-    have hdpi : (C (a i) * p i).totalDegree ≤ d :=
-      (totalDegree_mul _ _).trans (by simpa using degree_le_iff.mp hd _ hmem)
+    have hdpi : (C (a i) * p i).totalDegree ≤ d := by total_degree [degree_le_iff.mp hd _ hmem]
     have hcard : (C (a i) * p i + ∑ j ∈ t, C (a j) * p j).support.card ≤
         w i + ∑ j ∈ t, w j := by
       simpa only [Finset.sum_insert hit] using hsum (insert i t) hw
@@ -249,7 +248,7 @@ theorem exists_isProof_sum {ι : Type*} {F : List (MvPolynomial V R)}
       · rw [size_cons, size_append]
         omega
       · rw [degree_cons, max_le_iff]
-        exact ⟨(totalDegree_add _ _).trans (max_le hdpi (degree_le_iff.mp hd' _ hmem')),
+        exact ⟨by total_degree [degree_le_iff.mp hd' _ hmem'],
           degree_le_iff.mpr (List.forall_mem_append.mpr
             ⟨degree_le_iff.mp hd, degree_le_iff.mp hd'⟩)⟩
 

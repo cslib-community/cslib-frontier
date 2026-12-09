@@ -119,4 +119,137 @@ example [CommSemiring R] (i j : σ) (p : MvPolynomial σ R) (d : ℕ)
     (f (X i + X j)).totalDegree ≤ 1 ∧ (g p).totalDegree ≤ d :=
   ⟨by total_degree, by total_degree⟩
 
+private noncomputable def testLin [CommSemiring R] (i : σ) (c : R) : MvPolynomial σ R :=
+  C c * X i + 1
+
+private noncomputable def testOpaque [CommSemiring R] (p : MvPolynomial σ R) : MvPolynomial σ R :=
+  p + 0
+
+private theorem testOpaque_totalDegree_le [CommSemiring R] (p : MvPolynomial σ R) :
+    (testOpaque p).totalDegree ≤ p.totalDegree := by
+  total_degree [testOpaque]
+
+private def testOpaqueNat : ℕ := 2
+
+private theorem testOpaqueNat_ge : 1 ≤ testOpaqueNat := by decide
+
+example [CommRing R] [DecidableEq σ] (P : σ → Prop) [DecidablePred P] (Q : Prop) [Decidable Q]
+    (s : Finset σ) (i : σ) (c : σ → R) (p : MvPolynomial σ R) (a b : σ → MvPolynomial σ R)
+    (f : ∀ x, P x → MvPolynomial σ R) (d k : ℕ) (hp : p.totalDegree ≤ d)
+    (hf : ∀ x (hx : P x), (f x hx).totalDegree ≤ k)
+    (hab : ∀ x, x ∈ s → True ∧ (a x * b x).totalDegree ≤ k)
+    (g : σ → MvPolynomial σ R) (hg : ∀ x, (g x).totalDegree ≤ k) :
+    (testLin i (c i)).totalDegree ≤ 1 ∧
+      (if Q then (X i : MvPolynomial σ R) else 0).totalDegree ≤ 1 ∧
+      (∏ x ∈ s, if P x then (X x : MvPolynomial σ R) else 1 - X x).totalDegree ≤ s.card ∧
+      (∏ x ∈ s, if hx : P x then f x hx else 0).totalDegree ≤ s.card * k ∧
+      (aeval g p).totalDegree ≤ d * k ∧
+      (∑ x ∈ s, a x * b x).totalDegree ≤ k ∧
+      (∑ m ∈ p.support, monomial m (p.coeff m)).totalDegree ≤ d := by
+  let ψ : MvPolynomial σ R →ₐ[R] MvPolynomial σ R := aeval fun x => X x + C (c x)
+  have hψ : (ψ p).totalDegree ≤ d := by total_degree
+  exact ⟨by total_degree [testLin], by total_degree, by total_degree, by total_degree,
+    by total_degree, by total_degree, by total_degree⟩
+
+example [CommRing R] (s : Finset σ) (i : σ) (p : MvPolynomial σ R) (d k : ℕ)
+    (hp : p.totalDegree ≤ d) :
+    (testOpaque p * X i).totalDegree ≤ d + 1 ∧
+      (X i : MvPolynomial σ R).totalDegree ≤ testOpaqueNat ∧
+      ((p.totalDegree ≤ 0 ↔ True) → p.totalDegree ≤ 0) ∧
+      (p = X i → (p * X i).totalDegree ≤ 2) ∧
+      ((∀ t : Finset σ, t.card ≤ k) → (∏ x ∈ s, (X x : MvPolynomial σ R)).totalDegree ≤ k) ∧
+      ((∀ q : MvPolynomial σ R,
+          (testOpaque q).totalDegree ≤ q.totalDegree ∧ q.totalDegree ≤ 0) →
+        (testOpaque p).totalDegree ≤ 0) := by
+  refine ⟨?_, ?_, fun h => ?_, fun h => ?_, fun hcard => ?_, fun _ => by total_degree⟩
+  · fail_if_success (total_degree; done)
+    total_degree [testOpaque_totalDegree_le]
+  · fail_if_success (total_degree; done)
+    total_degree [testOpaqueNat_ge]
+  · fail_if_success (total_degree; done)
+    total_degree [h]
+  · fail_if_success (total_degree; done)
+    total_degree [h]
+  · fail_if_success (total_degree; done)
+    total_degree [hcard s]
+
+example [CommSemiring R] (i : σ) :
+    ∃ w : ℕ, (X i : MvPolynomial σ R).totalDegree ≤ w ∧ w = 2 := by
+  apply Exists.intro
+  · constructor
+    · total_degree
+      exact Nat.le_succ 1
+    · rfl
+
+example (p : MvPolynomial (Fin 1) (MvPolynomial (Fin 1) ℕ)) (h : p = 0) :
+    letI : Algebra (MvPolynomial (Fin 1) ℕ) (MvPolynomial (Fin 1) (MvPolynomial (Fin 1) ℕ)) :=
+      (eval₂Hom (C.comp C) fun _ =>
+        (X 0 : MvPolynomial (Fin 1) (MvPolynomial (Fin 1) ℕ))).toAlgebra
+    (aeval (R := MvPolynomial (Fin 1) ℕ)
+      (fun _ : Fin 1 => (X 0 : MvPolynomial (Fin 1) (MvPolynomial (Fin 1) ℕ))) p + 0).totalDegree ≤
+      0 := by
+  total_degree
+  simp [h]
+
+/--
+error: total_degree expects `p.totalDegree ≤ d`, got
+  n ≤ n
+-/
+#guard_msgs in
+example (n : ℕ) : n ≤ n := by total_degree
+
+/--
+error: total_degree: nothing to decompose in
+  p.totalDegree ≤ d
+-/
+#guard_msgs in
+example [CommSemiring R] (p : MvPolynomial σ R) (d : ℕ) : p.totalDegree ≤ d := by total_degree
+
+/--
+error: total_degree: argument `42` must be a definition name or a proposition
+-/
+#guard_msgs in
+example [CommSemiring R] (i : σ) : (X i : MvPolynomial σ R).totalDegree ≤ 1 := by
+  total_degree [42]
+
+/--
+error: total_degree: argument `Nat` must be a definition name or a proposition
+-/
+#guard_msgs in
+example [CommSemiring R] (i : σ) : (X i : MvPolynomial σ R).totalDegree ≤ 1 := by
+  total_degree [Nat]
+
+/--
+error: total_degree: argument `h _` has unresolved metavariables
+-/
+#guard_msgs in
+example [CommSemiring R] (i : σ) (h : ∀ n : ℕ, n ≤ n) :
+    (X i : MvPolynomial σ R).totalDegree ≤ 1 := by
+  total_degree [h _]
+
+/--
+error: total_degree: argument `h _` has unresolved metavariables
+-/
+#guard_msgs in
+example [CommSemiring R] (i : σ) (h : ∀ n : ℕ, n = n) :
+    (X i : MvPolynomial σ R).totalDegree ≤ 1 := by
+  total_degree [h _]
+
+/--
+error: total_degree: argument `h 1 _` has unresolved metavariables
+-/
+#guard_msgs in
+example [CommSemiring R] (i : σ) (p : MvPolynomial σ R) (h : ∀ a : ℕ, a = 1 → p = X i) :
+    p.totalDegree ≤ 1 := by
+  total_degree [h 1 _]
+
+/--
+error: total_degree: argument `h 1 _` has unresolved metavariables
+-/
+#guard_msgs in
+example [CommSemiring R] (i : σ)
+    (h : ∀ a : ℕ, a = 1 → ((X i : MvPolynomial σ R).totalDegree ≤ 1 ↔ True)) :
+    (X i : MvPolynomial σ R).totalDegree ≤ 1 := by
+  total_degree [h 1 _]
+
 end CslibFrontierTests.TotalDegree

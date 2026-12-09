@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutin
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.MinSep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -171,30 +172,30 @@ private theorem cutCapacity_le_sdiff_of_sol {n m : ℕ} {G : SimpleGraph (Fin n)
     x.val = 0 ∨
       (∃ v : Fin n, x = inIdx v ∧ (v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v)) ∨
       (∃ v : Fin n, x = outIdx v ∧ v ∉ Wset ∧ v ∉ T ∧ cT v = c₀ v)
+  have hval_in (v : Fin n) : (inIdx v).val = v.val + 2 := rfl
+  have hval_out (v : Fin n) : (outIdx v).val = v.val + n + 2 := rfl
   have hK_in (v : Fin n) : inIdx v ∈ K ↔ v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v := by
     simp only [K, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun h => ?_, fun h => Or.inr (Or.inl ⟨v, rfl, h⟩)⟩
     rcases h with h0 | ⟨u, hu, hup⟩ | ⟨u, hu, _⟩
-    · dsimp only [inIdx] at h0
-      omega
+    · wram_omega [hval_in v]
     · exact inIdx_injective n hu ▸ hup
-    · exact absurd (congrArg Fin.val hu) (by dsimp only [inIdx, outIdx]; omega)
+    · wram_omega [congrArg Fin.val hu, hval_in v, hval_out u]
   have hK_out (v : Fin n) : outIdx v ∈ K ↔ v ∉ Wset ∧ v ∉ T ∧ cT v = c₀ v := by
     simp only [K, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun h => ?_, fun h => Or.inr (Or.inr ⟨v, rfl, h⟩)⟩
     rcases h with h0 | ⟨u, hu, _⟩ | ⟨u, hu, hup⟩
-    · dsimp only [outIdx] at h0
-      omega
-    · exact absurd (congrArg Fin.val hu) (by dsimp only [inIdx, outIdx]; omega)
-    · exact (Fin.ext (by have := congrArg Fin.val hu; dsimp only [outIdx] at this; omega) :
-        v = u) ▸ hup
+    · wram_omega [hval_out v]
+    · wram_omega [congrArg Fin.val hu, hval_out v, hval_in u]
+    · exact (Fin.ext (by wram_omega [congrArg Fin.val hu, hval_out v, hval_out u]) : v = u) ▸ hup
   have hK_cut : N.IsCut K := by
     refine ⟨by simp [K, N, splitNet], fun h1K => ?_⟩
     obtain ⟨_, h1_or⟩ := Finset.mem_filter.mp h1K
-    rcases h1_or with h | ⟨v, hv, _⟩ | ⟨v, hv, _⟩ <;>
-      first
-      | (dsimp only [N, splitNet] at h; omega)
-      | (have := congrArg Fin.val hv; dsimp only [N, splitNet, inIdx, outIdx] at this; omega)
+    have ht : N.t.val = 1 := rfl
+    rcases h1_or with h | ⟨v, hv, _⟩ | ⟨v, hv, _⟩
+    · omega
+    · wram_omega [congrArg Fin.val hv, hval_in v]
+    · wram_omega [congrArg Fin.val hv, hval_out v]
   refine (hmin.2 K hK_cut).trans (cutCapacity_le_card_of_inOut fun x hx y hy hne => ?_)
   have hyK : y ∉ K := (Finset.mem_sdiff.mp hy).2
   rcases splitNet_cap_ne_zero hne with
@@ -355,10 +356,9 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
             hs1_low (colBase n + v.val) (by wram_omega)]
           exact congrArg (c₀ v == ·) (decide_eq_decide.mpr (hdist_iff (outIdx v))))
     · rw [ite_eq_right fun h => hsum_le h.2.2]
-      refine (Memory.FramedTriple.pure
-        ⟨Nat.zero_le 1, fun _ a ha => (hs4_s1 a (by wram_omega)).trans (hs1_low a ha),
-          fun h => absurd h Nat.zero_ne_one, fun T cT hTk hcT hdig_T => ?_⟩).mono (Nat.zero_le _)
-        fun _ _ => id
+      framed_triple
+      refine ⟨Nat.zero_le 1, fun _ a ha => (hs4_s1 a (by wram_omega)).trans (hs1_low a ha),
+        fun h => absurd h Nat.zero_ne_one, fun T cT hTk hcT hdig_T => ?_⟩
       obtain ⟨hdel_T, hσ_T⟩ := unpack_matches_sol hW hg_eq hdig_T
       have hcap_le := cutCapacity_le_sdiff_of_sol hmin
         (fun v =>
@@ -370,9 +370,9 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
       have hsep_le' : sepCnt ≤ (T \ Wset).card := hsepCnt_cap.trans hcap_le
       omega
   · rw [hok, ite_eq_right hprop, ite_eq_right Nat.zero_ne_one]
-    refine (Memory.FramedTriple.pure
-      ⟨Nat.zero_le 1, fun _ => hs1_low, fun h => absurd h Nat.zero_ne_one,
-        fun T cT _ hcT hdig_T => absurd ?_ hprop⟩).mono (Nat.zero_le _) fun _ _ => id
+    framed_triple
+    refine ⟨Nat.zero_le 1, fun _ => hs1_low, fun h => absurd h Nat.zero_ne_one,
+      fun T cT _ hcT hdig_T => absurd ?_ hprop⟩
     obtain ⟨hdel_T, hσ_T⟩ := unpack_matches_sol hW hg_eq hdig_T
     intro u huW v hvW hadj huD hvD
     have huT : u ∉ T := fun h => huD (hdel_T ▸ Finset.mem_inter.mpr ⟨h, huW⟩)
@@ -387,47 +387,29 @@ private theorem incOdomProg_spec {w n L : ℕ} {s : Memory.State} (hL : L ≤ n)
       (Set.Ico (digitBase n) (guessBase n)) fun done' t =>
       (∀ j < L, t.mem (digitBase n + j) ≤ 2) ∧ done' ≤ 1 ∧
         base3At t.mem (digitBase n) L + done' * 3 ^ L = base3At s.mem (digitBase n) L + 1 := by
-  have hw := hs.1.frontier_fits.of_le hs.2
+  have hw : Fits w (octWorkspace n) := by fits [hs.1.frontier_fits, hs.2]
   have hbase : Memory.FramedTriple w s (incOdomProg (n, L)) (3 * (n + 1))
       (Set.Ico (digitBase n) (guessBase n)) fun _ t => ∀ j < L, t.mem (digitBase n + j) ≤ 2 := by
     unfold incOdomProg
-    dsimp only
+    have hloop := oct_iterate_framed (body := incOdomStep) (d := n) (count := L)
+      (a₀ := (0, 1)) (c := 2) (S := Set.Ico (digitBase n) (guessBase n))
+      (fun j jc st => jc.1 = j ∧ ∀ i < L, st.mem (digitBase n + i) ≤ 2) hs ⟨rfl, hdig⟩
+      (fun j hj jc st hrt ⟨hj', hle⟩ _ => by
+        have hfrt := hrt.2
+        unfold incOdomStep
+        dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
+        rw [hj']
+        framed_triple
+        · refine ⟨rfl, fun i hi => ?_⟩
+          rcases eq_or_ne i j with rfl | hne <;> update_simp
+          exacts [by omega, hle i hi]
+        · refine ⟨rfl, fun i hi => ?_⟩
+          rcases eq_or_ne i j with rfl | hne <;> update_simp
+          exacts [Nat.zero_le 2, hle i hi])
+      fun _ _ _ h _ => h.2
     refine (Memory.FramedTriple.read_bind (c := 2 * L) (by have := hs.2; wram_omega) ?_).mono
       (by omega) fun _ _ => id
-    refine Memory.FramedTriple.call (c₂ := 0)
-      (oct_iterate_framed (c := 2) (S := Set.Ico (digitBase n) (guessBase n))
-        (fun j jc st => jc.1 = j ∧ ∀ i < L, st.mem (digitBase n + i) ≤ 2) hs ⟨rfl, hdig⟩
-        (fun j hj jc st hrt ⟨hj', hle⟩ _ => by
-          have hfrt := hrt.2
-          unfold incOdomStep
-          dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
-          rw [hj']
-          refine Memory.FramedTriple.read_bind (c := 1) (by wram_omega) ?_
-          have hwr (v c' : ℕ) (hv : v ≤ 2) :
-              Memory.FramedTriple w st
-                (Memory.write (digitBase n + j) v >>= fun _ => pure (j + 1, c'))
-                1 (Set.Ico (digitBase n) (guessBase n))
-                fun jc' st' => jc'.1 = j + 1 ∧ ∀ i < L, st'.mem (digitBase n + i) ≤ 2 :=
-            Memory.FramedTriple.write_bind_of_mem (c := 0) (by wram_omega)
-              (hw.of_le (by wram_omega)) (by region_omega) (.pure ⟨rfl, fun i hi => by
-                dsimp only
-                by_cases hij : i = j
-                · subst hij
-                  rw [Function.update_self]
-                  exact hv
-                · rw [Function.update_of_ne (by omega)]
-                  exact hle i hi⟩)
-          by_cases hc : jc.2 = 1
-          · rw [ite_eq_left hc]
-            by_cases hlt : st.mem (digitBase n + j) < 2
-            · rw [ite_eq_left hlt]
-              exact hwr _ 0 (by omega)
-            · rw [ite_eq_right hlt]
-              exact hwr 0 1 (by decide)
-          · rw [ite_eq_right hc]
-            exact (Memory.FramedTriple.pure ⟨rfl, hle⟩).mono (Nat.zero_le 1) fun _ _ => id)
-        fun _ _ _ h _ => h.2)
-      subset_rfl fun _ _ h _ => .pure h
+    exact Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ => .pure h
   refine (framedTriple_with_realization hbase).mono le_rfl fun r t ⟨hr, ht, hdig'⟩ => ?_
   obtain ⟨hdone_le, heq⟩ := incOdomProg_base3At n L s
   exact ⟨hdig', hr ▸ hdone_le, by rw [ht, hr]; exact heq⟩

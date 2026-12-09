@@ -154,7 +154,6 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
       Fits w (ws.outBase + ws.n + 1) := by
   let base := s₀.frontier
   let s₁ : Memory.State := ⟨s₀.mem, base + (a.n * a.n + a.n + a.n + a.n + a.n + 1)⟩
-  have hf1 : Fits w 1 := hfit2.of_le (by omega)
   have hf_fr1 : Fits w s₁.frontier :=
     hfit_fr.of_le (by dsimp only [s₁, base]; rw [hs₀_fr]; omega)
   obtain ⟨hsafe_scan, hv_scan, hmc_scan, hs₂_eq, hM_le, hM_ge⟩ :=
@@ -182,7 +181,7 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
     dsimp only [C_work, ws₀]
     exact (Nat.mul_le_mul_left _ hle2M).trans_eq (by ring)
   obtain ⟨hsafe_core, hv_core, hmc_core, hfr_core, ham_core⟩ :=
-    auctionCoreProg_spec ws₀ hε hC_le s₃ hws₃ hC_filled hf1 hfit_ws hfit_core
+    auctionCoreProg_spec ws₀ hε hC_le s₃ hws₃ hC_filled (by fits) hfit_ws hfit_core
   let s₄ := (Memory.spec 0).clientState s₃ (auctionCoreProg ws₀)
   have hws₄ : ValidWS ws₀ s₄ := hws₃.of_frontier_eq hfr_core
   have hC_cast : (fun e => (C_work e : ℤ)) =
@@ -195,7 +194,7 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
     hC_cast ▸ auction_add_const _ _ (Nat.cast_pos.mpr hε)
   obtain ⟨hsafe_scat, hv_scat, hmc_scat, hfr_scat, _, hC_scat, hout_scat⟩ :=
     scatterProg_spec ws₀ (auctionInv_auction (Nat.cast_pos.mpr hε))
-      (auction_free (Nat.cast_pos.mpr hε)) s₄ hws₄ ham_core hf1 hfit_ws
+      (auction_free (Nat.cast_pos.mpr hε)) s₄ hws₄ ham_core (by fits) hfit_ws
   dsimp only [ws₀] at hmc_core hout_scat
   rw [hs_eq] at hmc_core hout_scat
   have h₁ : Memory.FramedTriple w s₁ (scanMaxProg ⟨a.matBase, a.n * a.n⟩)
@@ -208,7 +207,7 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
   refine ⟨?_, ?_⟩
   · dsimp only [SolveAuctionSafe]
     rw [hs₂_eq]
-    exact ⟨hf1, hf_fr1.of_le (by dsimp only [s₁, base]; omega),
+    exact ⟨(by fits), hf_fr1.of_le (by dsimp only [s₁, base]; omega),
       hf_fr1.of_le (by dsimp only [s₁, base]; omega),
       hfit_ws.of_le (by dsimp only [ws₀]; omega),
       hsafe_scan, hsafe_fill, hsafe_core, hsafe_scat⟩

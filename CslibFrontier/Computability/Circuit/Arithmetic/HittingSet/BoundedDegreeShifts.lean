@@ -196,14 +196,12 @@ private theorem natDegree_seedPoint_le (δ : ℕ) (P : Finset (Fin n → Fin k))
   have hinj : Function.Injective fun e : Fin P.card => ((e : ℕ) : F) :=
     Nat.cast_injective.comp Fin.val_injective
   have _ (e : Fin P.card) := Lagrange.natDegree_basis hinj.injOn (mem_univ e)
-  unfold seedPoint
-  nat_degree
+  nat_degree [seedPoint]
 
 omit [CharZero F] in
 private theorem natDegree_eval_C_seedPoint_le (δ : ℕ) (P : Finset (Fin n → Fin k)) (c : F)
     (j : Fin n) : ((seedPoint F δ P j).eval (Polynomial.C c)).natDegree ≤ (δ + 1) ^ k := by
-  rw [eval_C_seedPoint]
-  nat_degree
+  nat_degree [eval_C_seedPoint]
   exact Nat.pow_le_pow_right (Nat.succ_pos _) (Fin.is_lt _).le
 
 /-- **The seed point is concentrating.** For a perfect family `P` of colourings with `k` colours

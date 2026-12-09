@@ -15,10 +15,8 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform computational pseudorandom functions
@@ -94,14 +92,7 @@ theorem computableInPolyTime_prfOracle_comp {γ : Type} {encIn : γ ↪ List Boo
     ComputableInPolyTime
       (fun a => prfOracle family (n a) (key a) (query a))
       encIn encBits := by
-  have hfam : ComputableInPolyTime (fun a => family (key a) (query a)) encIn encBits :=
-    hfamily.comp (hkey.prod hquery)
-  have heq : (fun a => prfOracle family (n a) (key a) (query a)) =
-      (fun a => if (query a).length == n a then family (key a) (query a) else []) := by
-    funext a
-    simp [prfOracle]
-  rw [heq]
-  fun_prop
+  realize_ppt [prfOracle]
 
 /-- Read a fixed random table on `n`-bit inputs, rejecting malformed words before interpreting
 their bits. -/
@@ -254,10 +245,10 @@ theorem prfOutLen_polyTime_of_query {outLen : ℕ → ℕ}
       (encProd encBits encBits) encBits)
     (hquery : ComputableInPolyTime query encUnary encBits)
     (hlen : ∀ n, (family (List.replicate n false) (query n)).length = outLen n) :
-    ComputableInPolyTime outLen encUnary encUnary := by
-  have heval := hfamily.comp ((ComputableInPolyTime.bitsReplicate false).prod hquery)
-  exact (ComputableInPolyTime.length_bits.comp heval).of_enc_eq fun n =>
-    congrArg encUnary (hlen n).symm
+    ComputableInPolyTime outLen encUnary encUnary :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun n => (family (List.replicate n false) (query n)).length) encUnary encUnary).of_enc_eq
+    fun n => congrArg encUnary (hlen n).symm
 
 /-- Evaluate the family at the all-zero key and a valid all-zero query to compute the output width
 in unary. -/
@@ -266,8 +257,8 @@ theorem PseudorandomFunctionOver.outLen_polyTime {inLen outLen : ℕ → ℕ}
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     ComputableInPolyTime outLen encUnary encUnary := by
   refine prfOutLen_polyTime_of_query h.polyTime
-    ((ComputableInPolyTime.bitsReplicate false).comp hinLen) fun n => ?_
-  simpa only [Function.comp_apply, List.length_replicate] using
+    (query := fun n => List.replicate (inLen n) false) (by realize_ppt) fun n => ?_
+  simpa only [List.length_replicate] using
     h.length_eq (List.replicate n false) (List.replicate (inLen n) false)
       (by simp only [List.length_replicate])
 

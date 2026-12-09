@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Persistent AVL map ordering, lookups, and comparator realizations for `CostedIR`
@@ -392,16 +393,12 @@ theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : Op
     have hres_hp : f R.resReg ≠ hp := hlow R.resReg hhp0
     have hl0 : x.regs hp = ((((x.set (f R.hpReg) (x.regs hp)).set (f R.oneReg) (x.regs one)).set
         (f R.lhsReg) (x.regs lhsR)).set (f R.rhsReg) (x.regs rhsR)).regs (f R.hpReg) := by
-      rw [Data.set_regs, Function.update_of_ne h03, Data.set_regs, Function.update_of_ne h02,
-        Data.set_regs, Function.update_of_ne h01, Data.set_regs, Function.update_self]
+      update_simp
     refine ⟨?_, ?_, ?_, fun j hj jhp jcmp => ?_⟩
     · wram_simp [hres_hp]; exact hl0 ▸ hext
     · wram_simp [hres_hp]; exact hl0 ▸ hsp
     · wram_simp [hres_hp]; exact hres
-    · wram_simp [jcmp, jhp]
-      rw [hframe j (hlow · hj), Data.set_regs, Function.update_of_ne (hlow R.rhsReg hj).symm,
-        Data.set_regs, Function.update_of_ne (hlow R.lhsReg hj).symm, Data.set_regs,
-        Function.update_of_ne (hlow R.oneReg hj).symm, Data.set_regs,
-        Function.update_of_ne (hlow R.hpReg hj).symm]
+    · wram_simp [jcmp, jhp, hframe j (hlow · hj), (hlow R.rhsReg hj).symm,
+        (hlow R.lhsReg hj).symm, (hlow R.oneReg hj).symm, (hlow R.hpReg hj).symm]
 
 end Cslib.Computability.CostedIR

@@ -13,14 +13,13 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Guessing
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security, soundness, and sharpness for efficient Sigma protocols
@@ -374,15 +373,8 @@ theorem isPPT_wordGuessingProver {enc : Encoding I Y T C Z}
     (hchall : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i)
     (hsim : IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) wordSim) :
     (wordGuessingProver enc sampleChallenge wordSim).IsPPT enc.index where
-  commit := by
-    change IsPPTOn (encProd enc.index encBits) (encProd encBits encBits) fun p : I × List Bool => do
-      let c ← (fun i => enc.challenge i <$> sampleChallenge i) p.1
-      wordSim (p.1, p.2, c)
-    ppt
-  respond := by
-    change IsPPTOn (encProd enc.index (encProd encBits encBits)) encBits
-      fun p : I × List Bool × List Bool => pure p.2.1
-    fun_prop
+  commit := by realize_ppt [wordGuessingProver]
+  respond := by realize_ppt [wordGuessingProver]
 
 /-- Concrete word-acceptance experiment against the honest uniform verifier at `(i, y)`. -/
 @[expose] noncomputable def wordAcceptanceGame
@@ -678,23 +670,9 @@ theorem isPPT_conversationPredAdversary {enc : Encoding I Y T C Z} {encW : ∀ i
     CHVZKAdversary.IsPPT enc encW encUnit
       (conversationPredAdversary enc predWord x₀ y₀) where
   choose := by
-    have hsnd := ComputableInPolyTime.snd encUnary enc.index
-    refine (((hx₀.comp hsnd).prod (hy₀.comp hsnd)).prod
-        (ComputableInPolyTime.const ())).isPPTOn.congr fun ⟨n, i⟩ =>
-      congrArg ProbComp.eval ?_
-    simp [conversationPredAdversary]
-  guess := by
-    have hg : ComputableInPolyTime
-        (fun g : CHVZKGuessInput I T C Z Unit => g)
-        (encCHVZKGuessInput enc encUnit) (encCHVZKGuessInput enc encUnit) :=
-      ComputableInPolyTime.id'
-    have hi := encCHVZKGuessInput_index_polyTime enc encUnit hg
-    have ht := encCHVZKGuessInput_commitment_polyTime enc encUnit hg
-    have hc := encCHVZKGuessInput_challenge_polyTime enc encUnit hg
-    have hz := encCHVZKGuessInput_response_polyTime enc encUnit hg
-    refine (hpred.comp (hi.prod (ht.prod (hc.prod hz)))).isPPTOn.congr fun g =>
-      congrArg ProbComp.eval ?_
-    simp [conversationPredAdversary]
+    simp only [conversationPredAdversary, map_pure]
+    realize_ppt
+  guess := by realize_ppt [conversationPredAdversary]
 
 private theorem eval_chvzkReal_conversationPred
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
